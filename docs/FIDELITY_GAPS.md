@@ -54,7 +54,11 @@ partial. Final gate evidence: `docs/reports/phase3-final-gates-20261128.md`
   5 partial), 45/120 rows, `route_claim=none`; blockers S12 spawn floor 23.1585
   vs dressing 25.0, S13 local area only 5.81 m, S06 reach 1.9348 vs 1.75 m,
   S19/S20/S22/S23 NPCs 85.4–150.7 m. The driver/scorer/telescope are in place;
-  the remaining work is Phase 3C content.
+  the remaining work is Phase 3C content. **Superseded by the Phase 3C
+  correction below and [`docs/reports/phase3-played-route.md`](reports/phase3-played-route.md):
+  13/27 beats (6 driven + 7 driven_partial), 64/120 rows; only S12 stays
+  blocked** (S06 capsule-centre `driven_partial`, S13 `driven_partial`
+  45.58 m net, S22/S23 reachable via authored Lounge `C_20` ~1.6 m).
 
 ### Phase 3C route correction — 2026-11-28
 

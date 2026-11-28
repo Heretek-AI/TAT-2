@@ -3,7 +3,11 @@
 **Status:** instruments built and headless-verified. This is **not** a played
 route: `route_claim` stays `none`, and no staged frame is relabelled played.
 No GPU, Vulkan, Xvfb or Steam process was started. Measured on the Phase 3
-worktree base `6773977` (headless Godot 4.7.2).
+worktree base `6773977` (headless Godot 4.7.2). **Note:** the `Delivered`
+driver row below is the instrument self-test baseline (`driven=1 partial=1`);
+the Phase 3C run supersedes it at **13/27 beats, 64/120 rows**
+(see [`phase3-played-route.md`](phase3-played-route.md)); this instruments
+doc still describes the instrument design, not the latest run totals.
 
 **Delivered**
 

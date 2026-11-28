@@ -44,10 +44,18 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
-  echo "ABORT: --tag must be [A-Za-z0-9._-]+" >&2
+# SEC-01/02/03: `--tag` names one directory under the driver's evidence root and
+# is interpolated into the `flock ... -c` command line below, so it must be a
+# single safe path component. A line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'`
+# accepted a multi-line value (only the first line matched) and `.`/`..`; a bash
+# `case` rejects empty, any character outside [A-Za-z0-9._-], and `.`/`..`
+# outright, before any flock or Godot invocation.
+case "$TAG" in
+'' | . | .. | *[!A-Za-z0-9._-]*)
+  echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', or multi-line)" >&2
   exit 2
-fi
+  ;;
+esac
 case "$SEED" in
 '' | *[!0-9]*)
   echo "ABORT: --seed must be an integer" >&2

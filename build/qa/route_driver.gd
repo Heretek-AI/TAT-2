@@ -116,6 +116,44 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+## SEC-01/02/03: a tag is exactly one directory component. The shell wrapper
+## (`build/qa/route_driver.sh`) refuses anything outside [A-Za-z0-9._-] before it
+## interpolates the tag into `flock -c`; this is the in-process backstop for a
+## direct `--script route_driver.gd -- --tag=../escape` invocation.
+func _safe_tag(value: String) -> bool:
+	if value.is_empty() or value == "." or value == "..":
+		return false
+	for i: int in range(value.length()):
+		var code: int = value.unicode_at(i)
+		var ok: bool = (
+			(code >= 0x30 and code <= 0x39)  # 0-9
+			or (code >= 0x41 and code <= 0x5A)  # A-Z
+			or (code >= 0x61 and code <= 0x7A)  # a-z
+			or code == 0x2E  # .
+			or code == 0x5F  # _
+			or code == 0x2D  # -
+		)
+		if not ok:
+			return false
+	return true
+
+
+## Resolve an explicit `--out` against the repo root and reject anything a `..`
+## segment would walk outside it. Returns "" when the path escapes. Compared on
+## `simplify_path()` so `docs/../docs/x` still maps inside the repo. This is a
+## *textual* check and does not resolve symlinks; a symlinked escape stays a
+## recorded Low (operator-only, not a privilege boundary).
+func _contain_out(value: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	if full == base or full.begins_with(base + "/"):
+		return full
+	return ""
+
+
 func _rel(path: String) -> String:
 	if path.begins_with(_repo_root):
 		return path.substr(_repo_root.length() + 1)
@@ -301,6 +339,12 @@ func _run() -> void:
 	# `res://` is <repo>/game, so its parent is the repo root.
 	if _repo_root.get_file() == "game":
 		_repo_root = _repo_root.get_base_dir()
+	# SEC-01/02/03: refuse a tag that is not exactly one safe component before it
+	# is ever joined into an output path.
+	if not _safe_tag(_tag):
+		printerr("ROUTE_DRIVER FAIL: --tag must be one [A-Za-z0-9._-]+ component and not '.' or '..' (got %s)" % JSON.stringify(_tag))
+		quit(2)
+		return
 	var gs: Node = root.get_node_or_null("/root/GameState")
 	if gs == null:
 		printerr("ROUTE_DRIVER FAIL: GameState autoload missing")
@@ -308,6 +352,15 @@ func _run() -> void:
 		return
 	if _evidence_dir == "":
 		_evidence_dir = _repo_root.path_join("docs/reports/logs/p0b-route-driver")
+	else:
+		# SEC-03: an explicit `--out` must stay under the repo root; enforce the
+		# containment before make_dir_recursive_absolute() below.
+		var contained: String = _contain_out(_evidence_dir)
+		if contained == "":
+			printerr("ROUTE_DRIVER FAIL: --out must stay under the repo root (got %s)" % _evidence_dir)
+			quit(2)
+			return
+		_evidence_dir = contained
 	_evidence_dir = _evidence_dir.path_join(_tag)
 	_media_dir = _repo_root.path_join("build/qa/route_driver").path_join(_tag)
 	_manifest_path = _evidence_dir.path_join("manifest.json")

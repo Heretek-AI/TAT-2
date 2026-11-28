@@ -518,7 +518,7 @@ gate_marker test_capture_p5_filter "$OUT/test_capture_p5_filter.log" \
 	"CAPTURE_P5_FILTER_TEST PASS checks=5" \
 	flock "$LOCK" "$ROOT/build/qa/test_capture_p5_ui_filter.sh"
 
-gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=9 fails=0" \
+gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=12 fails=0" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_den_spawn.gd
 

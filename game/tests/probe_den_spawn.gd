@@ -19,7 +19,10 @@ extends SceneTree
 ##   * the restored floor carries a layer-1 collider (`ue_mesh` meta
 ##     `/Game/Developers/gjasp/SM_ThievesDen_Floor`) and a downward ray from the
 ##     authored start hits it (the same 7 m query `_spawn_player` uses),
-##   * the Den shell (`gjasp/SM_ThievesDen`) is restored with its collider.
+##   * the Den shell (`gjasp/SM_ThievesDen`) is restored with its collider,
+##   * S06 ledger reach: from the measured walk-up pose the ledger Area3D is
+##     inside the authored 1.75 m capsule-centre range and the prompt resolves,
+##     while a pose beyond 1.75 m returns no interactable (negative control).
 ##
 ## Run:
 ##   tools/godot --headless --path game --script res://tests/probe_den_spawn.gd
@@ -40,6 +43,16 @@ const MARKER_MATCH_M: float = 2.0
 const SPAWN_FLOOR_MARGIN_M: float = 0.5
 const FLOOR_MESH := "/game/developers/gjasp/sm_thievesden_floor"
 const SHELL_MESH := "/game/developers/gjasp/sm_thievesden"
+## S06 ledger pose measured on the durable route walk (feet, not eye): the
+## walk-up point that faces the rolltop desk. The ledger Area3D origin sits
+## 0.885 m above this pose, so a feet-origin metric measured 1.9348 m against
+## the authored 1.75 m range and refused the prompt.
+const LEDGER_LEGAL_POSE := Vector3(-3.0533, 40.1179, 268.7686)
+## Negative control: 1.90 m from the ledger origin (0.18 m behind the legal
+## pose, just past the authored 1.75 m interaction range).
+const LEDGER_NEGATIVE_POSE := Vector3(-3.0533, 40.1179, 268.9837)
+const LEDGER_NAME: String = "DenLedgerArea"
+const LEDGER_PROMPT: String = "[F] READ LEDGER"
 
 var _fails: int = 0
 var _checks: int = 0
@@ -218,6 +231,42 @@ func _run() -> void:
 			"%.3f" % start_y if not is_nan(start_y) else "none",
 			"%.3f" % first_hit_y if not is_nan(first_hit_y) else "none",
 		])
+
+	# S06 ledger reach: the authored 1.75 m range is a capsule-centre distance.
+	# From the measured walk-up pose the ledger Area3D origin is 1.9348 m from
+	# the feet but 1.7207 m from the body centre. This pins the metric, not a
+	# ledger placement or a raised range.
+	var ledger: Node = mission.find_child(LEDGER_NAME, true, false)
+	_check(ledger != null, "Den ledger interactable exists", LEDGER_NAME)
+	if ledger != null:
+		var ledger_3d: Node3D = ledger as Node3D
+		var centre_offset: float = float(player.call("body_height_m")) * 0.5
+		player.set_physics_process(false)
+		player.global_position = LEDGER_LEGAL_POSE
+		await process_frame
+		await physics_frame
+		var legal_origin: Vector3 = player.global_position + Vector3.UP * centre_offset
+		var legal_m: float = legal_origin.distance_to(ledger_3d.global_position)
+		var near: Node = player.call("get_nearest_interactable") as Node
+		var prompt: String = str(player.call("get_look_interact_prompt"))
+		_check(near == ledger and prompt == LEDGER_PROMPT,
+			"S06 legal ledger pose resolves DenLedgerArea and its prompt",
+			"pos=%s centre_dist=%.4f m nearest=%s prompt='%s'" % [
+				_fmt_vec(LEDGER_LEGAL_POSE), legal_m,
+				str(near.name) if near != null else "null", prompt])
+
+		player.global_position = LEDGER_NEGATIVE_POSE
+		await process_frame
+		await physics_frame
+		var neg_origin: Vector3 = player.global_position + Vector3.UP * centre_offset
+		var neg_m: float = neg_origin.distance_to(ledger_3d.global_position)
+		var neg_near: Node = player.call("get_nearest_interactable") as Node
+		var neg_prompt: String = str(player.call("get_look_interact_prompt"))
+		_check(neg_m > 1.75 and neg_near == null and neg_prompt == "",
+			"S06 negative control beyond 1.75 m returns no interactable",
+			"pos=%s centre_dist=%.4f m nearest=%s prompt='%s'" % [
+				_fmt_vec(LEDGER_NEGATIVE_POSE), neg_m,
+				str(neg_near.name) if neg_near != null else "null", neg_prompt])
 
 	print("DEN_SPAWN stats meshes=%d collision_shapes=%d floor_shapes=%d shell_shapes=%d" % [
 		int((mission.get("level_stats") as Dictionary).get("mesh_instances", 0)),

@@ -2504,13 +2504,21 @@ func take_damage(amount: float, source: String = "") -> void:
 
 func get_nearest_interactable() -> Node:
 	var best: Node = null
-	var best_d: float = INTERACT_RANGE
+	var best_ground_d: float = INF
+	var reach_origin: Vector3 = _interaction_origin()
 	for node: Node in get_tree().get_nodes_in_group("interactables"):
 		if not (node is Node3D):
 			continue
 		var node3d: Node3D = node as Node3D
+		# Authored reach qualifies at the capsule centre, so a desk-height prop
+		# is not charged the player's full height. Nearest ordering stays on the
+		# ground (feet) distance: it is the shipped selection semantics, and an
+		# elevated pickup must not outrank the floor-level container the player
+		# is standing at (the GC chest still lockpicks under its spawned loot).
+		if reach_origin.distance_to(node3d.global_position) >= INTERACT_RANGE:
+			continue
 		var d: float = global_position.distance_to(node3d.global_position)
-		if d >= best_d:
+		if d >= best_ground_d:
 			continue
 		# World-geometry LOS (layer 1), no facing cone: the reference lets the
 		# player interact from the side. The interactable's own interaction
@@ -2528,9 +2536,17 @@ func get_nearest_interactable() -> Node:
 		var standoff: float = minf(INTERACT_LOS_STANDOFF_M, maxf(0.0, back.length() - 0.05))
 		if not _los_clear(eye, point + back.normalized() * standoff, [get_rid()]):
 			continue
-		best_d = d
+		best_ground_d = d
 		best = node
 	return best
+
+
+## Interaction reach origin: the capsule centre, not the feet. The authored
+## 1.75 m targeter range is a body-centre distance; measuring from the feet
+## charged the full height of a tall prop, so the Den ledger (Area3D origin
+## 0.88 m above the floor) measured 1.9348 m and refused the prompt.
+func _interaction_origin() -> Vector3:
+	return global_position + Vector3.UP * (body_height_m() * 0.5)
 
 
 ## Eye used by interaction / pickpocket / takedown LOS. The live camera is the
@@ -2681,12 +2697,12 @@ func get_hold_interactable() -> Node:
 
 
 ## The authored steal hold needs the player to stay on the prop: the same
-## 1.75 m authored interaction reach decides whether the release lands.
+## 1.75 m authored interaction reach decides whether the release lands. It is
+## measured exactly like the primary reach path: capsule centre -> node origin.
 func _hold_target_reachable(target: Node) -> bool:
 	if not (target is Node3D):
 		return false
-	var point: Vector3 = _interactable_point(target as Node3D)
-	return global_position.distance_to(point) <= INTERACT_RANGE
+	return _interaction_origin().distance_to((target as Node3D).global_position) <= INTERACT_RANGE
 
 
 func _trigger_thief_ability() -> void:

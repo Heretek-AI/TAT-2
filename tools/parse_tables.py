@@ -1340,6 +1340,48 @@ def _authored_lock_fields(props: dict) -> dict:
     return out
 
 
+def _ref_actor_name(ref: object) -> str:
+    """Short actor name from a UE object reference ``Class'Map:PersistentLevel.Name'``."""
+    if not isinstance(ref, dict):
+        return ""
+    obj_name = ref.get("ObjectName") or ""
+    if "PersistentLevel." in obj_name:
+        return obj_name.split("PersistentLevel.")[-1].rstrip("'")
+    return ""
+
+
+def _authored_safe_room_fields(props: dict) -> dict:
+    """Authored safe-room binding carried 1:1 from a placed actor's Properties.
+
+    The shipped data names the safe-room spawn two ways and the generic actor
+    dict dropped both:
+
+    * ``TATPlayerStart`` carries ``AreaIndex`` (1-based area number, e.g. 6 for
+      ``Area6_PlayerStart``).
+    * ``TATSafeRoomPlayerStart`` carries ``SafeRoom`` (back-link to the owning
+      ``BP_TATSafeRoom``).
+    * ``BP_TATSafeRoom`` carries ``SafeRoomIndex`` (0-based safe-room number,
+      so 6 is the room labelled ``SafeRoom7``) and ``SafeRoomPlayerStart``
+      (forward link to the spawn it owns).
+
+    Direction matters: matching ``AreaIndex`` 6 to ``SafeRoomIndex`` 6 selects
+    ``Area6_PlayerStart`` while the link points at the ``SafeRoom7`` start. Keys
+    are emitted only when the source actor authors them.
+    """
+    out = {}
+    if "AreaIndex" in props:
+        out["area_index"] = int(props.get("AreaIndex") or 0)
+    safe_room = _ref_actor_name(props.get("SafeRoom"))
+    if safe_room:
+        out["safe_room"] = safe_room
+    if "SafeRoomIndex" in props:
+        out["safe_room_index"] = int(props.get("SafeRoomIndex") or 0)
+    start = _ref_actor_name(props.get("SafeRoomPlayerStart"))
+    if start:
+        out["safe_room_player_start"] = start
+    return out
+
+
 def _spawn_bucket_meta(exps, props, comp_by_full_objname):
     """(bucket, layers, reason) for a BP_MissionSpawner_Character_C actor.
 
@@ -2932,6 +2974,7 @@ def extract_levels():
                     "class": et,
                     **trs,
                     **_authored_lock_fields(props),
+                    **_authored_safe_room_fields(props),
                     "source": str(rel),
                     **({"scene_requirement": scene_tag} if scene_tag else {}),
                     **({"spawn_group": spawn_group} if spawn_group else {}),
@@ -3081,6 +3124,7 @@ def extract_levels():
                         "class": et,
                         **ue_mat4_to_godot_trs(wmat2),
                         **_authored_lock_fields(props),
+                        **_authored_safe_room_fields(props),
                         **(
                             {"tags": props.get("Tags")}
                             if isinstance(props.get("Tags"), list) and props.get("Tags")

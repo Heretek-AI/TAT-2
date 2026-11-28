@@ -27,10 +27,20 @@ extends Node3D
 ## sit in the vault/basement (nearest 44.47, 28.03, -53.54) and the four
 ## PeripheryA lanterns sit at x 55.22 / 54.79 / -24.80 / -13.02. The three
 ## props are therefore anchored to authored landmarks - the sconce's wall face
-## (z=-2.28), the Contract-02 spawn pose (127.27, 25.47, -5.33) and the floor
-## top (25.0) - keeping the KF14 arrangement: brick wall, portal centred, lamp
+## (-13.3649, 28.3694, 78.842, MI_LightsSetB; the authored SpotLightComponent
+## at -13.3649, 28.3694, 79.0366 is 15.0 lm) and the attached room's floor top
+## (24.4509) - keeping the KF14 arrangement: brick wall, portal centred, lamp
 ## and flyer to its left at eye height. The meshes, materials, colours, light
 ## values and prompts are authored 1:1.
+##
+## S12 (Phase 3C): this wall is the room the authored `BP_TATSafeRoom_C_0`
+## actually owns. It links (two-way) to `TATSafeRoomPlayerStart_0` in
+## `Guildhall_P` at (-15.109, 26.1198, 82.7748), which the mission now spawns
+## on; the old (126.29, 25.0, -2.28) anchor was Area6, whose `GB_Floor_6x6` top
+## is 23.159 - the 25.0 was the top of the `SM_Urban_Ext_Wall_4x6` ring, not a
+## floor. The room is +Z of the brick wall, so the node is turned 180 deg: the
+## same local layout then faces the room (the lantern's local -Z is out of the
+## wall) and the portal/flyer still face into it.
 
 const EscapeScript: GDScript = preload("res://src/interact/escape_gate.gd")
 const ToggleableLanternScript: GDScript = preload("res://src/interact/toggleable_lantern.gd")
@@ -38,10 +48,10 @@ const ToggleableLanternScript: GDScript = preload("res://src/interact/toggleable
 const POSTER_UE_MESH: String = "/Game/Art/Environment/Props/Posters/SM_PosterWantedA"
 const POSTER_UE_MATERIAL: String = "/Game/Art/Environment/Props/Posters/MI_PosterWanted"
 
-## Authored landmark: the oval sconce mount on the brick wall, at floor level.
-## SM_WallLightB is authored at (126.29, 27.14, -2.28); the floor
-## (GB_Floor_6x6, top 25.0) sets the base.
-const WALL_ANCHOR: Vector3 = Vector3(126.29, 25.0, -2.28)
+## Authored landmark: the oval sconce mount on the Area7 brick wall, at floor
+## level. `SM_WallLightB` is authored at (-13.3649, 28.3694, 78.842) with the
+## room's floor top at 24.4509 (`GB_Floor_6x6` at y 23.9509 + 0.5).
+const WALL_ANCHOR: Vector3 = Vector3(-13.3649, 24.4509, 78.842)
 
 ## Local offsets from WALL_ANCHOR (identity basis; +Z is into the wall, -Z is
 ## the room). The portal is 1.69 m west of the sconce and centred on its own
@@ -67,6 +77,9 @@ func _ready() -> void:
 
 func _build() -> void:
 	position = WALL_ANCHOR
+	# The Area7 room is +Z of the brick wall; turn the station so the identical
+	# local layout (portal west of the sconce, room at local -Z) faces it.
+	rotation.y = PI
 	name = "SafeRoomDressing"
 
 	# 1. Portal wall outline (same visual the endgame gates use).

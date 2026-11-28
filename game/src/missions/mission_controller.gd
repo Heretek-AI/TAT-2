@@ -118,6 +118,12 @@ var fallback_spawn_headroom_clear: bool = true
 ## loot centroid). Authored starts report true; the legacy last-resort and
 ## the floor/headroom-only fallbacks report false. Logged for QA.
 var fallback_spawn_forward_clear: bool = true
+## S12: the mission's contract anchor (guards/loot/clues/escape eligibility).
+## Normally the player's settled spawn; when the authored SafeRoom link moves
+## the player into the safe room, this stays on the legacy first-with-floor
+## start so the authored population is not re-selected by a 150 m spawn move.
+var spawn_anchor: Vector3 = Vector3.ZERO
+var spawn_anchor_valid: bool = false
 ## W2 patrol QA: guards that fell back to the synthetic 6x6 m square (no
 ## authored APatrolPath point within PATROL_MATCH_RADIUS_M) and their exact
 ## logged lines, plus how many guards adopted an authored path.
@@ -690,16 +696,17 @@ func _add_guildhall_skyline_clocktower() -> void:
 	print("TAT-2 KF17 clocktower: placed ", mi.name, " mat=", TOWER_UE_MAT)
 
 
-## The safe room starts the mission; under the 0.20 skylight its wood/plaster
-## walls read as a black frame around the blue portal. A single neutral fill
-## at the authored spawn (127.27, 26.47, -5.33) keeps the portal mood while
-## making the room navigable.
+## The safe room starts the mission; the Area7 workshop's authored wall sconce
+## (15.0 lm spot) plus the 0.20 skylight keep the portal mood but leave the
+## room's far side dark. A single neutral fill at the authored safe-room start
+## (-15.11, 26.12, 82.77) keeps it navigable. Anchored to the Area7 room the
+## `BP_TATSafeRoom` owns (S12); the old (127.0, 29.0, -5.0) position lit Area6.
 func _add_guildhall_saferoom_fill() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
 	var fill := OmniLight3D.new()
 	fill.name = "GuildhallSafeRoomFill"
-	fill.position = Vector3(127.0, 29.0, -5.0)
+	fill.position = Vector3(-14.6, 28.0, 82.6)
 	fill.light_color = Color(0.72, 0.78, 0.95)
 	fill.light_energy = 1.1
 	fill.omni_range = 12.0
@@ -965,7 +972,11 @@ func start_contract(order: int) -> void:
 		if player.has_signal("thief_vision_toggled") and hud.has_method("set_thief_vision"):
 			player.thief_vision_toggled.connect(hud.set_thief_vision)
 
-	var anchor: Vector3 = player.global_position if player != null else Vector3.ZERO
+	# S12: the contract anchor (guards/loot/clues/escape eligibility) is the
+	# player spawn except when the authored SafeRoom link moved the spawn; then
+	# `_spawn_player` recorded the legacy first-with-floor pose, so the authored
+	# population is unchanged by the safe-room fix.
+	var anchor: Vector3 = spawn_anchor if spawn_anchor_valid else (player.global_position if player != null else Vector3.ZERO)
 	# N-P1: the nav region is built after the sublevels AND the swinging doors,
 	# then the mission waits for the navigation server to commit it before any
 	# guard spawns. Door links can therefore be registered immediately. Doors
@@ -3672,6 +3683,23 @@ func _spawn_yaw_from_basis(basis_arr: Variant) -> Dictionary:
 	return {"yaw": atan2(-fwd.x, -fwd.z), "valid": true}
 
 
+## Test-only spawn override (`TAT2_SPAWN_OVERRIDE="x,y,z"`, metres).
+## Returns a Vector3 for a well-formed value, null otherwise (default path).
+## Used by the S12 A/B probe to boot at an authored start without editing any
+## content; a malformed value warns and leaves the default selection intact.
+func _spawn_override_position() -> Variant:
+	if not OS.has_environment("TAT2_SPAWN_OVERRIDE"):
+		return null
+	var raw: String = OS.get_environment("TAT2_SPAWN_OVERRIDE").strip_edges()
+	if raw == "":
+		return null
+	var parts: PackedStringArray = raw.split(",")
+	if parts.size() != 3:
+		push_warning("[mission_controller] TAT2_SPAWN_OVERRIDE must be 'x,y,z' (got '%s'); default spawn kept" % raw)
+		return null
+	return Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
+
+
 func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dictionary = {}) -> void:
 	player = ThiefScript.new()
 	player.light_probe = light_probe
@@ -3681,21 +3709,56 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 	var have_yaw: bool = false
 	var w3d: World3D = get_world_3d()
 	var chosen_transform: Variant = null
-	if not ue_spawn_transforms.is_empty():
+	var legacy_transform: Variant = null
+	var override_pos: Variant = _spawn_override_position()
+	if override_pos is Vector3:
+		# Test-only A/B pose. `TAT2_SPAWN_OVERRIDE="x,y,z"` lets a headless probe
+		# boot the contract at an authored start without moving any content; it
+		# is never a played-route claim and the default path is unchanged.
+		spawn = (override_pos as Vector3) + Vector3(0, 1.0, 0)
+		fallback_spawn_source = "override"
+		print("TAT-2 spawn override: raw=", override_pos, " pos=", spawn, " source=TAT2_SPAWN_OVERRIDE")
+	elif not ue_spawn_transforms.is_empty():
 		if w3d != null:
 			var phys_t: PhysicsDirectSpaceState3D = w3d.direct_space_state
+			# S12: the authored safe-room link wins. A `BP_TATSafeRoom` names the
+			# `SafeRoomPlayerStart` it owns (two-way `safe_room_linked` record);
+			# that start is the contract's room, not the first PlayerStart whose
+			# floor ray happens to hit. `AreaIndex` must not be matched to
+			# `SafeRoomIndex`: 6 is Area6 in one numbering and SafeRoom7 (0-based)
+			# in the other.
+			for t_var: Variant in ue_spawn_transforms:
+				if not (t_var is Dictionary) or not bool((t_var as Dictionary).get("safe_room_linked", false)):
+					continue
+				var ltp: Vector3 = (t_var as Dictionary).get("pos", Vector3.ZERO)
+				var lqt: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ltp + Vector3(0, 1.0, 0), ltp + Vector3(0, -6.0, 0), 1)
+				if not phys_t.intersect_ray(lqt).is_empty():
+					chosen_transform = t_var
+					break
+			# The legacy first-with-floor start is still the mission's contract
+			# anchor (guards/loot/clues/escape eligibility). Compute it even when
+			# the SafeRoom link moves the player, so S12 fixes the spawn without
+			# re-selecting the authored population.
 			for t_var: Variant in ue_spawn_transforms:
 				if t_var is Dictionary:
 					var tp: Vector3 = (t_var as Dictionary).get("pos", Vector3.ZERO)
 					var qt: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(tp + Vector3(0, 1.0, 0), tp + Vector3(0, -6.0, 0), 1)
 					var hitt: Dictionary = phys_t.intersect_ray(qt)
 					if not hitt.is_empty():
-						chosen_transform = t_var
+						legacy_transform = t_var
 						break
+			if chosen_transform == null:
+				chosen_transform = legacy_transform
 		else:
 			chosen_transform = ue_spawn_transforms[0]
-	if chosen_transform is Dictionary:
+	if override_pos is Vector3:
+		pass
+	elif chosen_transform is Dictionary:
 		spawn = ((chosen_transform as Dictionary).get("pos", Vector3.ZERO) as Vector3) + Vector3(0, 1.0, 0)
+		print("TAT-2 authored spawn: name=", str((chosen_transform as Dictionary).get("name", "")),
+			" safe_room_linked=", bool((chosen_transform as Dictionary).get("safe_room_linked", false)),
+			" safe_room_index=", int((chosen_transform as Dictionary).get("safe_room_index", -1)),
+			" area_index=", int((chosen_transform as Dictionary).get("area_index", -1)))
 		var yaw_res: Dictionary = _spawn_yaw_from_basis((chosen_transform as Dictionary).get("basis", []))
 		spawn_yaw = float(yaw_res.get("yaw", 0.0))
 		# GAP-2: only an authored-valid basis may set facing; a degenerate
@@ -3759,6 +3822,18 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 						spawn_yaw = atan2(-last_to.x, -last_to.z)
 						have_yaw = true
 				push_warning("[mission_controller] spawn fallback exhausted (no grounded authored start, no marker floor hit); legacy origin with centroid facing, source=legacy")
+	# S12: when the authored SafeRoom link moved the spawn, keep the contract
+	# anchor on the legacy first-with-floor start (the snapped pose the mission
+	# used before the link), so guard/loot/clue/escape eligibility is unchanged.
+	spawn_anchor_valid = false
+	if not (override_pos is Vector3) and chosen_transform is Dictionary \
+			and bool((chosen_transform as Dictionary).get("safe_room_linked", false)) \
+			and legacy_transform is Dictionary:
+		spawn_anchor = _grounded_spawn_like(
+			((legacy_transform as Dictionary).get("pos", Vector3.ZERO) as Vector3) + Vector3(0, 1.0, 0))
+		spawn_anchor_valid = true
+		print("TAT-2 contract anchor: pos=", spawn_anchor, " source=legacy_first_with_floor",
+			" (safe-room spawn kept separate)")
 	player.position = spawn
 	if have_yaw:
 		player.rotation = Vector3(0.0, spawn_yaw, 0.0)
@@ -3919,6 +3994,23 @@ func _loot_centroid(stats: Dictionary) -> Variant:
 	if n == 0:
 		return null
 	return acc / float(n)
+
+
+## The snap `_snap_player_to_ground()` would apply to `pos` (a pre-snap spawn),
+## without moving the live player. Used to keep the contract anchor on the
+## legacy first-with-floor start when S12 spawns the player in the authored
+## safe room. Returns `pos` unchanged when no floor is hit.
+func _grounded_spawn_like(pos: Vector3) -> Vector3:
+	var w3d: World3D = get_world_3d()
+	if w3d == null:
+		return pos
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		pos + Vector3(0, 0.5, 0), pos + Vector3(0, -32, 0), 1)
+	var hit: Dictionary = w3d.direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return pos
+	var hit_pos: Variant = hit.get("position")
+	return (hit_pos as Vector3) + Vector3(0, 0.15, 0) if hit_pos is Vector3 else pos
 
 
 func _snap_player_to_ground() -> void:

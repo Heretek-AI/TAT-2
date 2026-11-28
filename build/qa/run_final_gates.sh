@@ -48,8 +48,9 @@
 # entry in `build/qa/retired_tests.txt`.
 #
 # Phase 3C (2026-11-28) adds `probe_route_npcs` (C4-08/L4-08 route population
-# re-measure, checks=4) and raises `probe_den_window` from 34 to 44 checks for
-# the real-key [F] PONDER/[F] EXIT block — for **59 gates**.
+# re-measure, checks=8: four beat anchors plus the Lounge-reachable and
+# portico/terrace selection-gap records) and raises `probe_den_window` from 34
+# to 44 checks for the real-key [F] PONDER/[F] EXIT block — for **59 gates**.
 #
 # Phase 3C cleanup (2026-11-28) keeps 59 gates: `p0b_route_self_test` adds the
 # malicious `--tag` negative cases (exit 2 before any flock/Godot) and
@@ -537,11 +538,12 @@ gate_marker_re probe_den_window "$OUT/probe_den_window.log" \
 	--script res://tests/probe_den_window.gd
 
 # Phase 3C C4-08/L4-08: route NPC population re-measure. The probe moves
-# nothing; it records the live 4 guards + 3 civilians and their distance from
-# the authored Contract 2 route anchor, which is what makes S19/S20/S22/S23
-# `unreachable` in build/qa/route_driver.gd and the 120-row scorer.
+# nothing; it records the live 4 guards + 3 civilians, the spawn distance as a
+# diagnostic, and each NPC beat against its authored anchor (Lounge C_20,
+# portico C_80, terrace C_90). That is what makes S22/S23 reachable and
+# records the S19/S20 selection gap in the driver and the 120-row scorer.
 gate_marker probe_route_npcs "$OUT/probe_route_npcs.log" \
-	"ROUTE_NPC PASS checks=4 fails=0" \
+	"ROUTE_NPC PASS checks=8 fails=0" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_route_npcs.gd
 

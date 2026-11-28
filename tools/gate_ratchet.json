@@ -289,7 +289,7 @@
       "checks": 44
     },
     "probe_route_npcs": {
-      "checks": 4,
+      "checks": 8,
       "fails": 0
     },
     "probe_mirror_split": {

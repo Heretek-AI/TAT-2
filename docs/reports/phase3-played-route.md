@@ -1,14 +1,23 @@
-# Phase 3 played-route attempt — first-class Cleanout, continuous driver (BLOCKED, partial)
+# Phase 3 played-route attempt — first-class Cleanout, continuous driver
 
-**Status:** **blocked** (documented partial). `route_claim=none`. **11 of 27 beats
-captured** by one continuous input driver — 6 `driven`, 5 `driven_partial` — with
-3 measured blockers, 4 measured-unreachable NPC beats and 9 not attempted.
-**Row tokens emitted: 0.** Headless only (no Xvfb, no Vulkan, no screenshot);
-one Godot at a time under the shared flock. Measured on `900f8eb` (Phase 3 base +
-Cleanout first-class, route driver/scorer/telescope).
+**Status (Phase 3C update, 2026-11-28):** **blocked_partial**, `route_claim=none`.
+The continuous driver now captures **13 of 27 beats** (6 `driven` + 7
+`driven_partial`) with **1 blocker** (S12), 0 `unreachable` and 13
+`not_attempted`. **Row tokens emitted: 0.** Measured on the `route-instruments`
+branch (base **2417b35**, s06-reach + cleanup-security + `1f3a50d`); evidence
+`docs/reports/logs/p0b-route-driver/phase3c_route/`. Headless only (no Xvfb, no
+Vulkan, no screenshot); one Godot at a time under the shared flock.
+
+**What changed since the blocked baseline below.** The S06/S13 instrument
+defects are fixed (capsule-centre reach + chair-aware approach; `moved_m`
+separated from the `best_probe_m` budget; authored catwalk/stair waypoints to the
+street; a real `[F]` door toggle). The NPC rows are per-beat anchored. **Only
+S12 remains a content/spawn-selection blocker** (owned by `s12-spawn`), and it is
+not faked here. The Phase 3 baseline sections are kept below with the measured
+numbers of that run, marked *(baseline)*.
 
 **Why this is not a played route.** `route_claim="played"` requires all 27 beats
-fully driven; this run stops at 11 captured. The driver never teleports, never
+fully driven; this run stops at 13 captured. The driver never teleports, never
 `instantiate()`s a mission scene, and never calls a state hook to fake a
 transition — the two scene changes are the game's own `change_scene_to_file`
 (main-menu PLAY) and `reload_current_scene` (prep READY). A staged capture and a
@@ -49,20 +58,21 @@ main_source=mission_row main_s=3300`).
 | S03 | `driven_partial` | authored Den spawn `(5.6692, 42.1592, 270.6863)`; the official attic pan is not driven |
 | S04 | `driven_partial` | walked 9.94 m to `DenWardrobeArea`, `[F]` opened the real `wardrobe_ui.gd`; KF03 cap / KF04 slot-3 states not cycled |
 | S05 | `driven` | walked to the authored telescope `(-4.9202, 270.7337)`, `[F] PONDER` (ponder cam current), held forward drift `0.0093 m`, `[F] EXIT` restored the player camera |
-| S06 | **blocked** | walked to `DenLedgerArea`, stopped at **1.9348 m** 3D vs the authored 1.75 m reach (desk stand-off) |
+| S06 | `driven_partial` | chair-aware flank + desk-front pose, capsule-centre reach; journal opened with a real `[F]` and the Black Market tab with `[E]`; contract-card states not adjudicated |
 | S07 | `driven_partial` | `[F]` at the decoration pedestal (`faberge_egg`→`emerald`) **and** the gramophone (`is_gramophone_playing false→true`); boot-trail decals and the trunk cycle not driven |
 | S08 | `driven_partial` | `[F]` opened the map table, table's `[C]` selected the first-class Cleanout; 3D table-token framing not adjudicated |
 | S09 | `driven` | prep `[F] READY` started the authored 6 s countdown and deployed |
 | S10 | `driven` | Guildhall deploy loading overlay (progress 33 %) |
 | S11 | `driven` | briefing letter opened over the safe room; closed with the real polled pause/ESC action; body carries the 55-minute copy |
-| S12 | **blocked** | lantern out of reach — see §2.1 |
-| S13 | **blocked** | local safe-room area only — see §2.2 |
+| S12 | **blocked** | lantern out of reach — see §2.1 (s12-spawn owns the fix) |
+| S13 | `driven_partial` | authored catwalk/stair chain to the street: **45.6 m** net, route door `[F]` 0→12.33°, street y **18.50**; car interaction not completed (18.9 m to the saloon candidate, 84.7 m to the KF16 truck candidate) — see §2.2 |
 | S14–S18, S21, S24–S26 | `not_attempted` | state dependencies (zipwire/courtyard/terrace/beams/stairs); reasons in the manifest |
-| S19, S20, S22, S23 | `unreachable` | 4 guards + 3 civilians measured **85.4–150.7 m** from the route anchor (`probe_route_npcs.gd`) |
+| S19, S20 | `not_attempted` | **no spawned guard at the portico/terrace in the Novice 4-set** (per-beat anchors in `probe_route_npcs.gd`); 4/6/8 `PORT_DECISION` selection, no NPC moved |
+| S22, S23 | `not_attempted` | subject present: the live Lounge constable spawns on the authored `C_20` marker (1.6 m); no crouch/pickpocket or takedown plan yet |
 | S27 | `driven_partial` | real pause action paused the tree; **wrong context** — the safe room after S12, not the official upper-foyer S26 |
 
-Counts: `beats=27 driven=6 driven_partial=5 blocked=3 unreachable=4
-not_attempted=9 failed=0 captured=11 mark_calls=11 checks=17 fails=0`.
+Counts: `beats=27 driven=6 driven_partial=7 blocked=1 unreachable=0
+not_attempted=13 failed=0 captured=13 mark_calls=13 checks=18 fails=0`.
 `config=0`, `transform_writes=0`, `continuity.single_session=true`,
 `scene_changes=2`.
 
@@ -126,10 +136,10 @@ SAFE_FLOOR_DIAG dressing_anchor=(126.29, 25.0, -2.28)
 collision at the authored spawn (or a corrected spawn/landscape mask); the
 driver must not teleport the body upward.
 
-### 2.2 S13 — street/alley not reachable from the safe room by the driver's route knowledge
+### 2.2 S13 — the probe budget is not an area; the authored chain reaches the street
 
-Eight compass probes (150 physics frames each, climb-abort on) and a 60 m
-follow leg:
+*(Baseline)* Eight compass probes (150 physics frames each, climb-abort on) and a
+60 m follow leg:
 
 ```
 moved_m (net after returning to the start) = 0.42
@@ -139,47 +149,76 @@ distance_to_kf16_car_m  = 128.669
 distance_to_kf15_alley_m = 153.373
 ```
 
-The body can move ~6 m inside the safe-room complex (y stays 23.1–24.3) but
-never approaches the KF15 alley or KF16 car. The authored route's door/catwalk
-chain is not in the driver's waypoint knowledge; adding it (or driving the
-mission's own doors) is the next step. No teleport, no staged substitute.
+That 5.81 m was the best of eight 6 m probes — a probe **budget**, not a room or
+an area — and the follow leg was then cancelled by a blanket `|dy| > 0.9 m`
+climb rule on the route's own 0.9147 m catwalk drop.
 
-### 2.3 S06 — ledger Area3D is on the desk, 0.89 m above the floor
+*(Phase 3C)* `moved_m` (net) and `best_probe_m` (probe budget) are now separate
+fields, the climb abort is a positive-climb rule (`0.9 m`) plus a labelled drop
+tolerance (`1.30 m`, below the 1.84 m S12 floor mismatch), and the driver walks
+the authored catwalk + industrial stair (one waypoint per 0.87 m riser, measured
+by a floor grid) to the street, then a route door by real `[F]`:
 
-`DenLedgerArea` sits at `(-2.0558, 41.0028, 267.3667)`; the player's feet are at
-`40.1179`. The authored interaction test is a **3D** distance to the area node
-(≤ 1.75 m), so the horizontal budget is only `sqrt(1.75² − 0.885²) = 1.51 m`.
-The desk stand-off stops the walk at **1.9348 m 3D** = 1.71 m horizontal,
-**0.18 m outside** the reach. The table's own points sit above their surfaces
-(0.35 m for the map table), but the ledger's authored `interaction_point` is
-+0.7 m while the *distance test* still uses the node origin. This is a measured
-0.18 m shortfall, not an input failure: the same walk reached the wardrobe
-(1.24 m) and the map table (1.66 m).
+```
+chain = safe_room_area6_catwalk_street   (the P-level safe_room_plevel_alley_car
+                                          chain is defined for the s12-spawn start)
+moved_m = 45.58 m net          best_probe_m = 5.79 m (probe budget)
+street y = 18.50               door SwingingDoor_149 [F] 0 -> 12.33 deg
+distance_to_kf16_car_m  = 84.7 (truck candidate)
+distance_to_kf15_alley_m = 100.0
+distance_to_saloon_car_m = 18.9 (second candidate; KF16 identity still open)
+status = driven_partial
+```
 
-### 2.4 NPC beats — unreachable, measured
+The car `[F] INTERACT` was not completed: the only authored `street_car` node is
+the (19, 66.3) truck candidate, 84.7 m from where the 900-frame street walk
+stopped. That is the measured gap, not a staged substitute.
 
-`probe_route_npcs.gd` at this HEAD: 4 guards + 3 civilians, nearest **85.4 m**,
-max 150.7 m. S19/S20/S22/S23 keep `unreachable` status in the manifest and in
-the scorer's `npc_measurement`.
+### 2.3 S06 — ledger on the desk; capsule-centre reach + a chair-aware approach
+
+*(Baseline)* `DenLedgerArea` sits at `(-2.0558, 41.0028, 267.3667)`; the player's
+feet are at `40.1179`, so a **3D** feet→origin test read 1.9348 m against 1.75 m
+and the straight line also passed through the authored `SM_OfficeChair`
+(footprint x -3.248..-1.989, z 267.580..268.803; near edge at ~59 % of the leg).
+
+*(Phase 3C)* `get_nearest_interactable()` now measures from the capsule centre
+(`s06-reach`), and the driver's gate is the game's own
+`get_nearest_interactable()` answer, not a duplicated distance. The waypoint
+chain goes west of the chair (`-3.60, 268.35`) then to the measured legal
+walk-up pose (`-3.0533, 268.7686`), and a real `[F]` opens the journal. The S06
+beat is `driven_partial` (the contract-card states are not adjudicated).
+
+### 2.4 NPC beats — per-beat anchors, no NPC moved
+
+*(Baseline)* the probe measured only the **spawn** distance: 4 guards + 3
+civilians, nearest 85.4 m.
+
+*(Phase 3C)* `probe_route_npcs.gd` keeps that spawn distance as a diagnostic and
+adds the authored beat anchors:
+`S22/S23` → Lounge constable `C_20` (Guard_3 **1.6 m**, covered);
+`S19` → portico `C_80` (nearest guard **54.0 m**, gap);
+`S20` → terrace `C_90` (nearest **49.4 m**, gap). The Novice 4-set is unchanged
+(4 guards, 4/4 buckets) and no NPC was moved. S22/S23 are reachable; S19/S20 are
+the documented 4/6/8 `PORT_DECISION` + 10–120 m annulus selection gap.
 
 ---
 
 ## 3. 120-row coverage (no tokens)
 
 `python3 build/qa/p0b_route_stats.py --manifest
-docs/reports/logs/p0b-route-driver/cleanout_route/manifest.json`:
+docs/reports/logs/p0b-route-driver/phase3c_route/manifest.json`:
 
 ```
 P0B_ROUTE_STATS rows=120 beats=27 rows_with_beats=120 tokens_emitted=0 route_claim=none
-P0B_ROUTE_STATS npc_measurement guards=4 civilians=3 nearest_m=85.4 unreachable=S19,S20,S22,S23
-P0B_ROUTE_STATS coverage driven=26 partial=19 blocked=23 unreachable=19 not_attempted=33 absent=0 rows_covered=45
-P0B_ROUTE_STATS coverage_by_pillar visual=18/37 audio=10/31 hud_ui=11/27 gameplay=6/25
+P0B_ROUTE_STATS npc_measurement guards=4 civilians=3 spawn_distance_m=85.4 reachable=S22,S23 selection_gap=S19,S20
+P0B_ROUTE_STATS coverage driven=26 partial=38 blocked=4 unreachable=0 not_attempted=52 absent=0 rows_covered=64
+P0B_ROUTE_STATS coverage_by_pillar visual=24/37 audio=15/31 hud_ui=16/27 gameplay=9/25
 P0B_ROUTE_STATS token_policy route_claim is not 'played' ... no row token may be emitted
 ```
 
-- **45/120** rows have at least one bound beat captured (26 fully, 19 partially);
-  **35** excluding audio. 23 rows inherit a measured blocker, 19 the NPC
-  unreachable reason, 33 are not attempted.
+- **64/120** rows have at least one bound beat captured (26 fully, 38 partially);
+  **49** excluding audio. 4 rows inherit the S12 blocker, 52 are not attempted,
+  and 0 inherit an NPC "unreachable".
 - **0 tokens emitted.** The scorer's gate requires `route_claim=played`, and even
   then refuses to invent tokens without per-row machine scores. No `PASS` /
   `DELTA` / `MISSING` / `HARD_LIMIT` / `N/A-route` token changed.
@@ -195,13 +234,14 @@ P0B_ROUTE_STATS token_policy route_claim is not 'played' ... no row token may be
 
 | File | Change |
 |---|---|
-| `build/qa/route_driver.gd` | new `cleanout_route` segment: menu PLAY → Den (S02/S03) → wardrobe (S04) → telescope (S05) → ledger attempt (S06) → props (S07) → map table + `[C]` Cleanout (S08) → prep READY (S09) → Guildhall loading (S10) → letter (S11) → lantern attempt (S12) → street attempt (S13) → pause (S27). Schema `tat2.route_driver/2` adds `blockers[]`, `scene_changes[]`, `continuity`, `level` (mission row/clock/spawn) and `prep` (copy). `den_telescope` kept. `route_claim` is computed: `played` only if all 27 are `driven`; otherwise `none`. |
-| `build/qa/route_driver.sh` | `--segment=` (default `den_telescope`); tees `driver.log`; fails closed (`exit 3`) when the Cleanout run's log lacks `TAT-2 run clock: map=guildhall ... main_source=mission_row`. |
-| `build/qa/p0b_route_stats.py` | schema `tat2.route_row_map/2`: per-row `capture_status` from the driver's 27 beats, `row_coverage` tally, `rows_covered`, non-audio count, `audio_capture`; 22 self-test checks (was 15). Tokens still gated on a played run + machine scores. |
-| `docs/reports/logs/p0b-route-driver/cleanout_route/{manifest.json,driver.log}` | this run's evidence (tracked). |
-| `docs/reports/logs/p0b-route-driver/den_telescope/{manifest.json,driver.log}` | re-run regression of the Phase 3C segment (`checks=12 fails=0`, S03 partial + S05 driven). |
+| `build/qa/route_driver.gd` | `cleanout_route` segment: menu PLAY → Den (S02/S03) → wardrobe (S04) → telescope (S05) → ledger (S06) → props (S07) → map table + `[C]` Cleanout (S08) → prep READY (S09) → Guildhall loading (S10) → letter (S11) → lantern attempt (S12) → street chain (S13) → pause (S27). Phase 3C adds: the `get_nearest_interactable()` reach gate, S06 chair-aware waypoints, `moved_m` vs `best_probe_m`, the positive-climb + labelled-drop abort, the authored catwalk/stair chain and the real-`[F]` door toggle, per-beat NPC anchors. |
+| `build/qa/route_driver.sh` | `--segment=` (default `den_telescope`); tees `driver.log`; validates `--tag`/`--segment`/`--seed`; fails closed (`exit 3`) when the Cleanout log lacks `TAT-2 run clock: map=guildhall ... main_source=mission_row`. |
+| `build/qa/p0b_route_stats.py` | schema `tat2.route_row_map/2`: per-row `capture_status` from the driver's 27 beats, `row_coverage` tally, `rows_covered`, non-audio count, `audio_capture`; Phase 3C splits the NPC reason into `reachable` (S22/S23 via `C_20`) and `selection_gap` (S19/S20); 23 self-test checks. Tokens still gated on a played run + machine scores. |
+| `game/tests/probe_route_npcs.gd` | per-beat anchors (Lounge `C_20`, portico `C_80`, terrace `C_90`); spawn distance kept as a diagnostic; S22/S23 removed from the unreachable class; 8 checks. |
+| `docs/reports/logs/p0b-route-driver/phase3c_route/{manifest.json,driver.log}` | this run's evidence (tracked). |
 
-No `game/` source was changed.
+The only `game/` source change is `game/tests/probe_route_npcs.gd`; the reach
+fix itself (`thief_character.gd`) comes from the merged `s06-reach` lane.
 
 ---
 
@@ -209,31 +249,33 @@ No `game/` source was changed.
 
 ```bash
 # one Godot at a time; the wrapper owns /tmp/opencode/tat2-godot.lock
-build/qa/route_driver.sh --segment=cleanout_route --tag=cleanout_route
-# -> ROUTE_DRIVER_DONE status=blocked_partial ... driven=6 partial=5 blocked=3
-#    unreachable=4 not_attempted=9 captured=11 fails=0 route_claim=none
+build/qa/route_driver.sh --segment=cleanout_route --tag=phase3c_route
+# -> ROUTE_DRIVER_DONE status=blocked_partial ... driven=6 partial=7 blocked=1
+#    unreachable=0 not_attempted=13 captured=13 fails=0 route_claim=none
 # -> ROUTE_DRIVER_CLOCK PASS main_source=mission_row main_s=3300
 
 build/qa/route_driver.sh --segment=den_telescope --tag=den_telescope   # regression
+tools/godot --headless --path game --script res://tests/probe_route_npcs.gd  # 8/8
 
-python3 build/qa/p0b_route_stats.py --self-test                        # 22/22
+python3 build/qa/p0b_route_stats.py --self-test                        # 23/23
 python3 build/qa/p0b_route_stats.py \
-  --manifest docs/reports/logs/p0b-route-driver/cleanout_route/manifest.json
+  --manifest docs/reports/logs/p0b-route-driver/phase3c_route/manifest.json
 ```
 
 ---
 
 ## 6. What the next lane owes
 
-1. Fix the safe-room spawn floor (`TATSafeRoomPlayerStart_0` y 26.4694 vs the
-   collider at 23.1585; dressing floor 25.0) or record it as an accepted port
-   decision. Until then S12 and S13 cannot be played, and no played claim is
-   possible.
-2. `S06`: resolve the 0.18 m ledger stand-off (move the Area3D's interaction
-   test to its authored point, or the node itself) and re-run.
-3. Drive S13–S26: the mission's own doors/catwalk waypoints (the driver currently
-   knows only the safe room), the zipwire/crank chain, and the foyer beams.
-   S19/S20/S22/S23 require an NPC actually in reach, not a moved one.
+1. **S12 only**: land the `s12-spawn` safe-room selection fix (Area6 → the
+   `BP_TATSafeRoom`-linked P-level start) or record an accepted port decision.
+   The driver's `safe_room_plevel_alley_car` chain is already defined for that
+   start (KF15 13.3 m / KF16 37.9 m). No floor may be invented at 25.0.
+2. Drive S14–S26: the zipwire/crank chain, the roofline/courtyard, the foyer
+   beams and the blue doors. S22/S23 now have their subject (Lounge `C_20`) and
+   need a crouch/pickpocket and takedown plan; S19/S20 need the owner's decision
+   on the 4/6/8 count or a guard selected at the portico/terrace.
+3. The KF16 car identity is open (truck at 19,66.3 vs saloon at 81,-6.2); the
+   driver records both distances and the saloon is 18.9 m from the street end.
 4. Only when a run is 27/27 `driven` may `route_claim=played` be set; then supply
    explicit per-row machine scores to the scorer so it can emit tokens.
 5. The wardrobe/ledger ESC-does-not-stamp trap (S04/S06) is still open in

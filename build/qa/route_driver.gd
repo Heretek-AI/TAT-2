@@ -55,10 +55,16 @@ const BEAT_IDS: Array[String] = [
 	"S10", "S11", "S12", "S13", "S14", "S15", "S16", "S17", "S18",
 	"S19", "S20", "S21", "S22", "S23", "S24", "S25", "S26", "S27",
 ]
-## Measured by game/tests/probe_route_npcs.gd at this HEAD (4 guards + 3
-## civilians, nearest 85.4 m from the authored Contract 2 safe-room spawn).
-const NPC_UNREACHABLE: Array[String] = ["S19", "S20", "S22", "S23"]
-const NPC_MEASURED_NEAREST_M: float = 85.4
+## Per-beat NPC status, measured by game/tests/probe_route_npcs.gd (Phase 3C).
+## The live Novice 4-guard set spawns the Lounge constable on the authored C_20
+## marker (1.6 m), so S22/S23 have their subject; no guard is selected at the
+## portico (C_80) or the terrace (C_90), which is the 4/6/8 PORT_DECISION and
+## 10-120 m annulus selection, not a placement defect. No NPC is moved and the
+## guard count is unchanged. The 85.4 m spawn distance stays a diagnostic.
+const NPC_LOUNGE_ANCHOR_XZ := Vector2(43.7149, -26.2188)
+const NPC_PORTICO_ANCHOR_XZ := Vector2(9.45, -78.55)
+const NPC_TERRACE_ANCHOR_XZ := Vector2(19.153, 28.8857)
+const NPC_SPAWN_DIAGNOSTIC_M: float = 85.4
 const DEN_WALL_PLANE_X: float = -6.06
 const DEN_OPENING_TOP_Y: float = 45.1
 const MAX_FRAMES_PER_LEG: int = 900
@@ -66,8 +72,14 @@ const STUCK_FRAMES: int = 40
 const STUCK_M: float = 0.05
 const ARRIVE_M: float = 0.25
 ## The thief can wall-climb; a held forward key must not turn a 1.5 m ledge into
-## an 8 m climb in the middle of a floor measurement.
-const MAX_CLIMB_ABORT_M: float = 0.9
+## an 8 m climb in the middle of a floor measurement. The positive-climb abort
+## stays; the drop side is a separately labelled tolerance because the route's
+## own safe-room catwalk step-down measured 0.9147 m and the probe loop can
+## leave the body on a 1.2 m crate. The authored stair risers (0.87 m) are walked
+## one waypoint at a time. 1.30 m stays well below the 1.84 m safe-room
+## floor/dressing mismatch, so a fall into that S12 hole still aborts.
+const MAX_CLIMB_RISE_M: float = 0.9
+const MAX_DROP_M: float = 1.30
 ## Authored telescope Area3D (mission_controller `_den_telescope_pos`).
 const DEN_TELESCOPE_XZ := Vector2(-4.9202, 270.7337)
 ## Approach waypoint 1.5 m inboard of the scope; the Area radius is 1.8 m.
@@ -77,13 +89,49 @@ const DEN_EXIT_LEG_XZ := Vector2(1.50, 269.20)
 ## Approximate open-floor hub of the Den; used only as an intermediate walk
 ## waypoint between authored interactables (never a placement).
 const DEN_HUB_XZ := Vector2(1.20, 269.80)
+## S06 ledger approach. The straight telescope -> Area3D line passes through the
+## authored SM_OfficeChair footprint (x -3.248..-1.989, z 267.580..268.803; the
+## line enters ~59 % along the 3.74 m leg) and stalls at 2.15 m. The two
+## waypoints keep the body west of the chair's x extent until it is past the
+## near edge, then stand at the measured legal walk-up pose (-3.0533, 268.7686;
+## capsule-centre -> ledger 1.7207 m, probe_den_spawn A/B).
+const DEN_LEDGER_CHAIR_FLANK_XZ := Vector2(-3.60, 268.35)
+const DEN_LEDGER_DESK_FRONT_XZ := Vector2(-3.0533, 268.7686)
 ## Authored Contract 02 safe-room spawn (peripheryA TATSafeRoomPlayerStart_0).
 const SAFE_ROOM_SPAWN_XZ := Vector2(127.2747, -5.3296)
+## The BP_TATSafeRoom-linked P-level start (`Guildhall_P:PersistentLevel.
+## TATSafeRoomPlayerStart_0`, SafeRoomIndex 6). The producer drops the index, so
+## the mission currently selects the Area6 start above; when s12-spawn fixes the
+## selection this chain is the authored safe room -> KF15/KF16 one (13.3/37.9 m).
+const SAFE_ROOM_PLEVEL_XZ := Vector2(-15.109, 82.7748)
 ## safe_room_dressing.gd LANTERN_OFFSET over WALL_ANCHOR (126.29, 25.0, -2.28).
 const SAFE_ROOM_LANTERN_POS := Vector3(126.89, 26.6, -2.285)
 ## Measured KF16 car / KF15 alley anchors (probe_p1_street.gd, authored).
 const STREET_CAR_POS := Vector3(19.0, 18.5304, 66.3382)
 const STREET_ALLEY_CENTER := Vector3(-5.6, 24.46, 73.5)
+## A second car in the same exterior (SM_Automobile_Engine_C at 81.06,19.57,
+## -5.52). The KF16 identity is open (triage §5.5), so the driver always records
+## the distance to both candidates; neither is relabelled KF16.
+const SALOON_CAR_POS := Vector3(80.99, 18.55, -6.19)
+## Authored catwalk chain west out of the Area6 safe room (the route's "safe-room
+## catwalk"): the walkable GB_Floor_6x6 platform, then the authored industrial
+## stair at z -5.4 down to the PeripheryA street (measured risers 0.87 m,
+## x 116 -> 111; the grid probe read 23.11/22.59/21.72/20.85/19.98/19.12/18.56).
+## One waypoint per step keeps each leg's climb check local to that step, so the
+## descent never accumulates a multi-storey drop. Real input only.
+const SAFE_ROOM_CATWALK_XZ: Array[Vector2] = [
+	Vector2(121.2, -4.9), Vector2(116.7, -5.4), Vector2(115.5, -5.4),
+	Vector2(114.5, -5.4), Vector2(113.5, -5.4), Vector2(112.5, -5.4),
+	Vector2(111.5, -5.4), Vector2(110.5, -5.4), Vector2(108.0, -5.4),
+]
+## Authored safe-room -> alley -> car chain from the BP_TATSafeRoom-linked
+## P-level start: room mouth, KF15 alley centre, KF16 truck at the gate.
+const SAFE_ROOM_PLEVEL_ROUTE_XZ: Array[Vector2] = [
+	Vector2(-9.92, 79.0), Vector2(-5.6, 73.5), Vector2(19.0, 66.3382),
+]
+## A route door is driven when one is this close to where the chain stopped;
+## otherwise the gap is recorded with the measured nearest-door distance.
+const DOOR_SEARCH_M: float = 25.0
 ## How close a walk must get to an authored interactable Area3D to expect the
 ## player's 1.75 m interaction reach to pick it.
 const INTERACT_ARRIVE_M: float = 1.15
@@ -111,11 +159,11 @@ const BEAT_PLAN := {
 	"S16": {"kind": "world", "implemented": false, "reason": "roofline/3rd zipwire needs the S14/S15 state; no linked reference keyframe"},
 	"S17": {"kind": "world", "implemented": false, "reason": "cable crossing / gear plate / courtyard drop needs the S14-S16 state and physics-driven traversal"},
 	"S18": {"kind": "world", "implemented": false, "reason": "smoke throw + plume VFX needs the courtyard state"},
-	"S19": {"kind": "camera", "implemented": false, "reason": "NPC scan beat: 4 guards + 3 civilians measured 85.4-150.7 m from the route anchor (probe_route_npcs.gd); no guard in reach"},
-	"S20": {"kind": "world", "implemented": false, "reason": "terrace patrol beat: nearest guard measured 85.4 m away (probe_route_npcs.gd); unreachable in this route"},
+	"S19": {"kind": "camera", "implemented": false, "reason": "NPC scan beat: no spawned guard at the portico in the Novice 4-set (probe_route_npcs.gd measures C_80 uncovered; 4/6/8 PORT_DECISION + 10-120 m annulus selection, no NPC moved)"},
+	"S20": {"kind": "world", "implemented": false, "reason": "terrace patrol beat: no spawned guard at the terrace in the Novice 4-set (probe_route_npcs.gd measures C_90 uncovered; selection gap, no NPC moved)"},
 	"S21": {"kind": "world", "implemented": false, "reason": "blue-door approach/traversal needs the S20 terrace state"},
-	"S22": {"kind": "world", "implemented": false, "reason": "pickpocket beat: no constable in reach (nearest NPC 85.4 m, probe_route_npcs.gd)"},
-	"S23": {"kind": "camera", "implemented": false, "reason": "takedown beat: needs the S22 constable; no NPC in reach (probe_route_npcs.gd)"},
+	"S22": {"kind": "world", "implemented": false, "reason": "pickpocket beat: the live Lounge constable spawns on the authored C_20 marker (probe_route_npcs.gd); the driver has no crouch/pickpocket hold plan yet"},
+	"S23": {"kind": "camera", "implemented": false, "reason": "takedown beat: needs the S22 constable (Lounge C_20 is populated); the driver has no [HOLD] TAKEDOWN plan yet"},
 	"S24": {"kind": "world", "implemented": false, "reason": "foyer approach/beams needs the S21/S22/S23 state"},
 	"S25": {"kind": "world", "implemented": false, "reason": "beam crossing/ward lockdown must be walked, not triggered; needs the S24 state"},
 	"S26": {"kind": "world", "implemented": false, "reason": "slate-stair ascent needs the S25 state"},
@@ -356,7 +404,7 @@ func _beat_row(id: String, status: String, reason: String, detail: Dictionary = 
 
 ## One waypoint leg. Steering only calls the look input hook; movement only
 ## presses the real actions. Returns a result dict, never a transform write.
-func _drive_to(player: Node3D, target_xz: Vector2, max_frames: int = MAX_FRAMES_PER_LEG, abort_climb: bool = false) -> Dictionary:
+func _drive_to(player: Node3D, target_xz: Vector2, max_frames: int = MAX_FRAMES_PER_LEG, abort_climb: bool = false, arrive_m: float = ARRIVE_M) -> Dictionary:
 	var start: Vector3 = player.global_position
 	var frames: int = 0
 	var stuck: int = 0
@@ -366,12 +414,15 @@ func _drive_to(player: Node3D, target_xz: Vector2, max_frames: int = MAX_FRAMES_
 		await physics_frame
 		frames += 1
 		var pos: Vector3 = player.global_position
-		if abort_climb and absf(pos.y - start.y) > MAX_CLIMB_ABORT_M:
-			Input.action_release("move_forward")
-			return {"ok": false, "frames": frames, "start": _v3(start), "end": _v3(pos),
-				"reason": "vertical_climb_abort", "climb_m": snappedf(pos.y - start.y, 0.0001)}
+		if abort_climb:
+			var dy: float = pos.y - start.y
+			if dy > MAX_CLIMB_RISE_M or -dy > MAX_DROP_M:
+				Input.action_release("move_forward")
+				return {"ok": false, "frames": frames, "start": _v3(start), "end": _v3(pos),
+					"reason": "vertical_climb_abort", "climb_m": snappedf(dy, 0.0001),
+					"rise_limit_m": MAX_CLIMB_RISE_M, "drop_limit_m": MAX_DROP_M}
 		var to := Vector3(target_xz.x - pos.x, 0.0, target_xz.y - pos.z)
-		if to.length() <= ARRIVE_M:
+		if to.length() <= arrive_m:
 			Input.action_release("move_forward")
 			return {"ok": true, "frames": frames, "start": _v3(start), "end": _v3(pos), "distance_m": start.distance_to(pos)}
 		# Look input: rotate the body yaw toward the waypoint in small steps.
@@ -543,28 +594,59 @@ func _find_ui(script_frag: String) -> Node:
 
 ## Walk to just inside an authored interactable's reach. The approach heading is
 ## the line from the player to the Area3D, stopped INTERACT_ARRIVE_M short; the
-## area's own authored position is the only placement knowledge used.
-func _approach_area(player: Node3D, area: Node3D, abort_climb: bool = false) -> Dictionary:
-	var pos: Vector3 = area.global_position
-	var from: Vector3 = player.global_position
-	var dir := Vector3(pos.x - from.x, 0.0, pos.z - from.z)
-	if dir.length() < 0.001:
-		dir = Vector3.FORWARD
-	dir = dir.normalized()
-	# Walk to the authored interaction stand-off. Deliberately not closer: the
-	# desk/pedestal meshes occupy the last half metre, and forcing a closer
-	# stand makes the body mantle the furniture instead of reaching the prop.
-	var target: Vector3 = pos - dir * INTERACT_ARRIVE_M
-	var leg: Dictionary = await _drive_to(player, Vector2(target.x, target.z), MAX_FRAMES_PER_LEG, abort_climb)
+## area's own authored position is the only placement knowledge used. Optional
+## `via` XZ waypoints are driven first (a chair-aware or catwalk approach); the
+## last one uses `arrive_m` so a stand-off pose is reached closely. `via_only`
+## refuses the extra straight-line walk when the authored waypoints already
+## describe the approach (a straight re-walk into the office chair wedges the
+## body). The reach gate is the game's own `get_nearest_interactable()`, never a
+## duplicated distance formula: the player decides, and this records its answer.
+func _approach_area(player: Node3D, area: Node3D, abort_climb: bool = false, via: Array = [],
+		via_only: bool = false, arrive_m: float = ARRIVE_M) -> Dictionary:
+	var via_legs: Array = []
+	var via_count: int = 0
+	for wp_v: Variant in via:
+		via_count += 1
+		var leg_arrive: float = arrive_m if via_count == via.size() else ARRIVE_M
+		via_legs.append(await _drive_to(player, wp_v as Vector2, MAX_FRAMES_PER_LEG, abort_climb, leg_arrive))
 	await _wait(4)
-	var dist: float = player.global_position.distance_to(pos)
+	var pos: Vector3 = area.global_position
+	var nearest: Node = player.call("get_nearest_interactable")
+	if not _nearest_is(area, nearest) and not via_only:
+		var from: Vector3 = player.global_position
+		var dir := Vector3(pos.x - from.x, 0.0, pos.z - from.z)
+		if dir.length() < 0.001:
+			dir = Vector3.FORWARD
+		dir = dir.normalized()
+		# Walk to the authored interaction stand-off. Deliberately not closer:
+		# the desk/pedestal meshes occupy the last half metre, and forcing a
+		# closer stand makes the body mantle the furniture instead of reaching
+		# the prop.
+		var target: Vector3 = pos - dir * INTERACT_ARRIVE_M
+		var leg: Dictionary = await _drive_to(player, Vector2(target.x, target.z), MAX_FRAMES_PER_LEG, abort_climb)
+		via_legs.append(leg)
+		await _wait(4)
+		nearest = player.call("get_nearest_interactable")
+	var reachable: bool = _nearest_is(area, nearest)
+	var nearest_name: String = str((nearest as Node).name) if nearest is Node else ""
 	return {
-		"ok": dist <= INTERACT_REACH_M,
-		"leg": leg,
+		"ok": reachable,
+		"nearest": nearest_name,
+		"nearest_is_target": reachable,
+		"via": via_legs,
 		"area": _v3(pos),
 		"end": _v3(player.global_position),
-		"dist_m": snappedf(dist, 0.0001),
+		"dist_m": snappedf(player.global_position.distance_to(pos), 0.0001),
 	}
+
+
+## True when the player's own nearest-interactable answer is the target (or a
+## child/ancestor of it). Keeping this in one place means the driver never
+## re-derives the authored reach.
+func _nearest_is(target: Node, nearest: Node) -> bool:
+	if target == null or nearest == null:
+		return false
+	return nearest == target or target.is_ancestor_of(nearest) or nearest.is_ancestor_of(target)
 
 
 func _run() -> void:
@@ -846,7 +928,14 @@ func _run_cleanout_route(m: Dictionary) -> void:
 	# ---- S06: ledger [F] + [E] black market --------------------------------
 	await _den_ui_beat(player, "S06", "DenLedgerArea", "ledger_ui.gd",
 		"opens the journal from the Den", [KEY_E, KEY_ESCAPE],
-		"Journal and Black Market tabs are switched with a real [E]; the reference's contract-card states are not adjudicated.", false)
+		"Journal and Black Market tabs are switched with a real [E]; the reference's contract-card states are not adjudicated.", false,
+		[DEN_LEDGER_CHAIR_FLANK_XZ, DEN_LEDGER_DESK_FRONT_XZ], true, 0.05)
+	# Back away from the desk front before the next authored prop: the legal
+	# stand-off is between the rolltop desk and the office chair, and a forward
+	# key there mantles the furniture instead of walking.
+	var retreat: Dictionary = await _drive_to(player, DEN_HUB_XZ, 600)
+	_check(bool(retreat.get("ok", false)),
+		"player walks back out of the ledger approach after [F]", str(retreat))
 	await _wait(8)
 
 	# ---- S07: decoration pedestal / gramophone (multi-subject, partial) ----
@@ -1053,13 +1142,30 @@ func _run_cleanout_route(m: Dictionary) -> void:
 		# later capture could read, then leave it paused-cleared for teardown.
 		pass
 
-	# ---- NPC beats: measured unreachable ----------------------------------
-	for id: String in NPC_UNREACHABLE:
+	# ---- NPC beats: per-beat anchors, measured (no NPC moved) --------------
+	# S22/S23: the live Lounge constable is on the authored C_20 marker. The
+	# beats are not driven yet (no crouch/pickpocket hold plan); that is a
+	# driver gap, not an NPC reach gap.
+	for id: String in ["S22", "S23"]:
 		var plan: Dictionary = BEAT_PLAN[id] as Dictionary
-		_beats.append(_beat_row(id, "unreachable", str(plan.get("reason", "")),
-			{"evidence": {"nearest_npc_m": NPC_MEASURED_NEAREST_M, "source": "res://tests/probe_route_npcs.gd"}}))
-		_blocker(id, "no NPC in reach (nearest %.1f m, probe_route_npcs.gd)" % NPC_MEASURED_NEAREST_M,
-			{"nearest_npc_m": NPC_MEASURED_NEAREST_M})
+		_beats.append(_beat_row(id, "not_attempted", str(plan.get("reason", "")),
+			{"evidence": {"anchor": "lounge", "anchor_authored": "BP_MissionSpawner_Character_C_20",
+				"anchor_xz": _v3_array(NPC_LOUNGE_ANCHOR_XZ), "spawn_distance_m": NPC_SPAWN_DIAGNOSTIC_M,
+				"source": "res://tests/probe_route_npcs.gd"}}))
+	# S19/S20: no guard is selected at the portico/terrace in the Novice 4-set.
+	# Record the exact selection gap; this is the 4/6/8 PORT_DECISION + annulus,
+	# never an NPC move.
+	for id: String in ["S19", "S20"]:
+		var plan: Dictionary = BEAT_PLAN[id] as Dictionary
+		var anchor_xz: Vector2 = NPC_PORTICO_ANCHOR_XZ if id == "S19" else NPC_TERRACE_ANCHOR_XZ
+		var anchor_name: String = "portico" if id == "S19" else "terrace"
+		var gap_reason: String = ("no spawned guard at the %s in the Novice 4-set (probe_route_npcs.gd); "
+			+ "the 4/6/8 guard count is a PORT_DECISION and no NPC was moved or re-selected") % anchor_name
+		_beats.append(_beat_row(id, "not_attempted", gap_reason,
+			{"evidence": {"anchor": anchor_name, "anchor_xz": _v3_array(anchor_xz),
+				"spawn_distance_m": NPC_SPAWN_DIAGNOSTIC_M, "source": "res://tests/probe_route_npcs.gd"}}))
+		_blocker(id, "no spawned guard at the %s in the Novice 4-set (selection gap; no NPC moved)" % anchor_name,
+			{"anchor": anchor_name, "anchor_xz": _v3_array(anchor_xz)})
 
 	await _finish(m, {
 		"spawn": _v3(spawn),
@@ -1070,18 +1176,21 @@ func _run_cleanout_route(m: Dictionary) -> void:
 
 
 ## Open a Den UI beat through the authored Area3D and a real [F]; optionally
-## switch a tab with a second key. Never calls open_*_ui directly.
+## switch a tab with a second key. Never calls open_*_ui directly. `via` drives
+## chair-aware / corridor waypoints before the reach gate (S06).
 func _den_ui_beat(player: Node3D, id: String, area_name: String, ui_frag: String,
-		label: String, keys_after: Array, partial_reason: String, expect_ui: bool) -> void:
+		label: String, keys_after: Array, partial_reason: String, expect_ui: bool,
+		via: Array = [], via_only: bool = false, arrive_m: float = ARRIVE_M) -> void:
 	var area: Node3D = _find_child_named(_mission, area_name) as Node3D
 	if area == null:
 		_beats.append(_beat_row(id, "blocked", "%s missing from the Den scene" % area_name))
 		_blocker(id, "%s missing from the Den scene" % area_name)
 		return
-	var approach: Dictionary = await _approach_area(player, area)
-	if float(approach.get("dist_m", 999.0)) > INTERACT_REACH_M:
+	var approach: Dictionary = await _approach_area(player, area, false, via, via_only, arrive_m)
+	if not bool(approach.get("ok", false)):
 		_beats.append(_beat_row(id, "blocked",
-			"could not walk into the %s reach (measured %.2f m)" % [area_name, float(approach.get("dist_m", -1.0))],
+			"could not walk into the %s reach (nearest interactable '%s', feet distance %.2f m)"
+			% [area_name, str(approach.get("nearest", "")), float(approach.get("dist_m", -1.0))],
 			{"evidence": approach}))
 		_blocker(id, "could not walk into the %s reach" % area_name, approach)
 		return
@@ -1249,9 +1358,10 @@ func _den_cleanout_deploy(player: Node3D, m: Dictionary) -> bool:
 		_blocker("S08", "DenMapTableArea missing")
 		return false
 	var approach: Dictionary = await _approach_area(player, table_area)
-	if float(approach.get("dist_m", 999.0)) > INTERACT_REACH_M:
+	if not bool(approach.get("ok", false)):
 		_beats.append(_beat_row("S08", "blocked",
-			"could not walk into the map-table reach (%.2f m)" % float(approach.get("dist_m", -1.0)),
+			"could not walk into the map-table reach (nearest interactable '%s', feet distance %.2f m)"
+			% [str(approach.get("nearest", "")), float(approach.get("dist_m", -1.0))],
 			{"evidence": approach}))
 		_blocker("S08", "could not walk into the map-table reach", approach)
 		return false
@@ -1346,73 +1456,187 @@ func _den_cleanout_deploy(player: Node3D, m: Dictionary) -> bool:
 	return true
 
 
-## S13 attempt: walk out of the safe room. The safe room has one authored exit
-## (the endgame portal) and the KF15 alley is ~180 m away across the map; the
-## driver explores the eight compass directions for a fixed input budget,
-## records the real displacement, then follows the best heading and measures
-## how far the body actually gets. Never teleports.
+## S13: leave the authored safe room and drive the street/car leg.
+##
+## Two measurements are kept separate on purpose:
+##   * `best_probe_m` is a probe BUDGET (best of eight 6 m compass probes), not a
+##     room size - the Phase 3 handoff's "local safe-room area only 5.81 m" read
+##     a probe budget as an area;
+##   * `moved_m` is the net displacement of the authored waypoint chain.
+##
+## The chain is authored-geometry driven, never a teleport. From the currently
+## selected Area6 safe room it walks the catwalk west and steps down its
+## 0.9147 m end ledge; from the BP_TATSafeRoom-linked P-level start (s12-spawn)
+## it walks the room mouth -> KF15 alley -> KF16 car. The door on the route is
+## opened by a real [F]. Stops measure the exact gap (nearest door, nearest
+## blocker, both car candidates).
 func _street_attempt(player: Node3D, m: Dictionary) -> void:
 	var start: Vector3 = player.global_position
-	var best_dir: Vector2 = Vector2.ZERO
+	var start_xz := Vector2(start.x, start.z)
+
+	# --- Probe budget (diagnostic only; never described as an area) ----------
 	var best_dist: float = 0.0
 	var probes: Array = []
 	for i: int in range(8):
 		var ang: float = TAU * float(i) / 8.0
 		var dir := Vector2(sin(ang), cos(ang))
-		var target: Vector2 = Vector2(start.x, start.z) + dir * 6.0
+		var target: Vector2 = start_xz + dir * 6.0
 		var leg: Dictionary = await _drive_to(player, target, 150, true)
 		var end_v: Array = leg.get("end", [])
 		var moved: float = 0.0
 		if end_v.size() == 3:
-			moved = Vector2(float(end_v[0]), float(end_v[2])).distance_to(Vector2(start.x, start.z))
+			moved = Vector2(float(end_v[0]), float(end_v[2])).distance_to(start_xz)
 		probes.append({"deg": int(round(rad_to_deg(ang))), "dir": [snappedf(dir.x, 0.01), snappedf(dir.y, 0.01)],
 			"moved_m": snappedf(moved, 0.0001), "end": _v3(player.global_position)})
 		if moved > best_dist:
 			best_dist = moved
-			best_dir = dir
 		# Walk back to the start point so every probe is from the same origin.
-		await _drive_to(player, Vector2(start.x, start.z), 150, true)
-	var follow: Dictionary = {}
-	if best_dist > 0.5:
-		var target2: Vector2 = Vector2(start.x, start.z) + best_dir.normalized() * 60.0
-		follow = await _drive_to(player, target2, 900, true)
+		await _drive_to(player, start_xz, 150, true)
+
+	# --- Authored safe-room -> street -> car/alley chain --------------------
+	var chain_name: String = ""
+	var chain: Array[Vector2] = []
+	if start_xz.distance_to(SAFE_ROOM_PLEVEL_XZ) < 12.0:
+		chain_name = "safe_room_plevel_alley_car"
+		chain = SAFE_ROOM_PLEVEL_ROUTE_XZ
+	else:
+		chain_name = "safe_room_area6_catwalk_street"
+		chain = SAFE_ROOM_CATWALK_XZ
+	# Start the follow from a flat point: the probe loop ends back at the spawn
+	# (the safe-room floor), so the follow never begins mid-drop.
+	var chain_legs: Array = []
+	var chain_failed_at: Dictionary = {}
+	for wp: Vector2 in chain:
+		var leg2: Dictionary = await _drive_to(player, wp, 900, true)
+		chain_legs.append({"wp": _v3_array(wp), "leg": leg2})
+		if not bool(leg2.get("ok", false)):
+			chain_failed_at = leg2
+			break
+	var after_chain: Vector3 = player.global_position
+	var moved_total: float = Vector2(after_chain.x, after_chain.z).distance_to(start_xz)
+
+	# --- Drive a route door with real input --------------------------------
+	var door_result: Dictionary = await _drive_nearest_door(player)
+	var car_result: Dictionary = await _drive_street_car(player, player.global_position)
 	var end: Vector3 = player.global_position
-	var moved_total: float = Vector2(end.x, end.z).distance_to(Vector2(start.x, start.z))
+	moved_total = Vector2(end.x, end.z).distance_to(start_xz)
+	# Street reached is measured on the final pose: y below the 20 m street
+	# ceiling and a net walk past the probe budget.
+	var street_reached: bool = end.y < 20.0 and moved_total >= 20.0
 	var to_car: float = Vector2(end.x, end.z).distance_to(Vector2(STREET_CAR_POS.x, STREET_CAR_POS.z))
 	var to_alley: float = Vector2(end.x, end.z).distance_to(Vector2(STREET_ALLEY_CENTER.x, STREET_ALLEY_CENTER.z))
-	var escaped: bool = moved_total >= 15.0
+	var to_saloon: float = Vector2(end.x, end.z).distance_to(Vector2(SALOON_CAR_POS.x, SALOON_CAR_POS.z))
+
 	var status: String = "blocked"
-	if escaped:
-		status = "driven_partial"
+	if street_reached:
+		status = "driven" if bool(car_result.get("interacted", false)) else "driven_partial"
 	var detail: Dictionary = {}
-	if status == "driven_partial":
-		detail = _mark("S13", "street/alley traversal (partial)")
-	detail["input_actions"] = ["move_forward", "move_left", "look"]
+	if status != "blocked":
+		detail = _mark("S13", "street/alley traversal (%s)" % status)
+	detail["input_actions"] = ["move_forward", "move_left", "look", "interact"]
 	detail["waypoints"] = []
+	for wp: Vector2 in chain:
+		detail["waypoints"].append(_v3_array(wp))
 	detail["evidence"] = {
 		"start": _v3(start),
 		"end": _v3(end),
+		"chain": chain_name,
+		"chain_legs": chain_legs,
+		"chain_failed_at": chain_failed_at,
 		"moved_m": snappedf(moved_total, 0.0001),
 		"direction_probes": probes,
 		"best_probe_m": snappedf(best_dist, 0.0001),
-		"follow": follow,
-		"distance_to_kf16_car_m": snappedf(to_car, 0.0001),
-		"distance_to_kf15_alley_m": snappedf(to_alley, 0.0001),
-		"escaped_safe_room": escaped,
+		"probe_budget_note": "best_probe_m is the best of eight 6 m compass probes; it is a probe budget, not a room size or an area",
+		"street_reached": street_reached,
+		"street_floor_y": snappedf(end.y, 0.0001),
+		"door": door_result,
+		"car": car_result,
+		"distance_to_kf16_car_m": snappedf(Vector2(end.x, end.z).distance_to(Vector2(STREET_CAR_POS.x, STREET_CAR_POS.z)), 0.0001),
+		"distance_to_kf15_alley_m": snappedf(Vector2(end.x, end.z).distance_to(Vector2(STREET_ALLEY_CENTER.x, STREET_ALLEY_CENTER.z)), 0.0001),
+		"distance_to_saloon_car_m": snappedf(Vector2(end.x, end.z).distance_to(Vector2(SALOON_CAR_POS.x, SALOON_CAR_POS.z)), 0.0001),
+		"kf16_identity": "open: (19,66.3) truck vs (80.99,-6.19) saloon; both distances measured, neither relabelled",
 	}
 	var reason: String = ""
-	if not escaped:
-		reason = ("local safe-room area only: max displacement %.2f m in the 8-direction probes (%.0f m still to the KF16 car); "
-			+ "no authored door/catwalk waypoint chain in the driver warms the route beyond this room")
-		reason = reason % [moved_total, to_car]
+	if status == "blocked":
+		var gap: String = "chain %s stopped after %.2f m net at %s" % [chain_name, moved_total, str(_v3(end))]
+		if not chain_failed_at.is_empty():
+			gap += " (%s, climb_m=%s)" % [str(chain_failed_at.get("reason", "")), str(chain_failed_at.get("climb_m", ""))]
+		reason = ("%s; probe budget best_probe_m=%.3f m is not an area; nearest door '%s' %.2f m; "
+			+ "KF16 car candidate (19,66.3) %.1f m and saloon candidate (81,-6.2) %.1f m")
+		reason = reason % [gap, best_dist, str(door_result.get("nearest_name", "")),
+			float(door_result.get("nearest_m", -1.0)), to_car, to_saloon]
+	elif status == "driven_partial":
+		reason = "reached the street at y=%.2f after %.1f m on %s; car interaction not completed (%.1f m to the KF16 truck candidate, %.1f m to the saloon candidate)" % [
+			end.y, moved_total, chain_name, to_car, to_saloon]
 	_beats.append(_beat_row("S13", status, reason, detail))
-	if not escaped:
-		_blocker("S13", "safe-room local area only (max probe displacement + %.0f m still to the KF16 car); the authored route needs the map's door/catwalk chain" % to_car,
+	if status == "blocked":
+		_blocker("S13", "street chain stopped %.1f m from the KF16 car candidate and %.1f m from the saloon candidate" % [to_car, to_saloon],
 			{"moved_m": snappedf(moved_total, 0.0001), "to_car_m": snappedf(to_car, 0.0001),
-			"to_alley_m": snappedf(to_alley, 0.0001), "direction_probes": probes,
-			"max_probe_m": snappedf(best_dist, 0.0001)})
-	m["street_attempt"] = {"escaped": escaped, "moved_m": snappedf(moved_total, 0.0001),
-		"to_car_m": snappedf(to_car, 0.0001), "to_alley_m": snappedf(to_alley, 0.0001)}
+			"to_saloon_m": snappedf(to_saloon, 0.0001), "to_alley_m": snappedf(to_alley, 0.0001),
+			"best_probe_m": snappedf(best_dist, 0.0001), "chain": chain_name,
+			"chain_failed_at": chain_failed_at, "door": door_result})
+	m["street_attempt"] = {"chain": chain_name, "street_reached": street_reached,
+		"status": status, "moved_m": snappedf(moved_total, 0.0001),
+		"best_probe_m": snappedf(best_dist, 0.0001),
+		"to_car_m": snappedf(to_car, 0.0001), "to_alley_m": snappedf(to_alley, 0.0001),
+		"to_saloon_m": snappedf(to_saloon, 0.0001)}
+
+
+## Drive the nearest authored swinging door with a real [F] when one is within
+## DOOR_SEARCH_M of the body. Records the toggle angle and, when none is near,
+## the measured nearest-door gap (the door is a mission door from the level's
+## `swinging_doors` records, never a spawned prop).
+func _drive_nearest_door(player: Node3D) -> Dictionary:
+	var doors: Array = get_nodes_in_group("swinging_doors")
+	var nearest: Node3D = null
+	var nearest_m: float = DOOR_SEARCH_M
+	for d_v: Node in doors:
+		var d: Node3D = d_v as Node3D
+		if d == null:
+			continue
+		var dist: float = d.global_position.distance_to(player.global_position)
+		if dist < nearest_m:
+			nearest_m = dist
+			nearest = d
+	if nearest == null:
+		return {"found": false, "doors_in_group": doors.size(),
+			"search_m": DOOR_SEARCH_M, "nearest_m": snappedf(nearest_m, 0.0001)}
+	var before: float = float(nearest.call("open_angle_deg"))
+	var approach: Dictionary = await _approach_area(player, nearest, true)
+	var near_after: Node = player.call("get_nearest_interactable")
+	var reachable: bool = _nearest_is(nearest, near_after)
+	if reachable:
+		await _tap_key(KEY_F, 6)
+	await _wait(4)
+	var after: float = float(nearest.call("open_angle_deg"))
+	return {"found": true, "name": str(nearest.name), "nearest_m": snappedf(nearest_m, 0.0001),
+		"reachable": reachable, "approach": approach, "open_before_deg": snappedf(before, 0.01),
+		"open_after_deg": snappedf(after, 0.01), "toggled": absf(after - before) > 0.5,
+		"doors_in_group": doors.size()}
+
+
+## Walk to the mission's authored `street_car` and use its [F] INTERACT when the
+## player's own nearest-interactable answer is the car. Never synthesises a car.
+func _drive_street_car(player: Node3D, _from: Vector3) -> Dictionary:
+	var cars: Array = get_nodes_in_group("street_car")
+	if cars.is_empty():
+		return {"found": false, "interacted": false}
+	var car: Node3D = cars[0] as Node3D
+	var approach: Dictionary = await _approach_area(player, car, true)
+	var near: Node = player.call("get_nearest_interactable")
+	var reachable: bool = _nearest_is(car, near)
+	var horn_before: bool = false
+	if car.has_method("get_interact_prompt"):
+		var prompt: String = str(car.call("get_interact_prompt"))
+		if reachable and prompt == "[F] INTERACT":
+			await _tap_key(KEY_F, 6)
+			await _wait(4)
+	if car.has_meta("horn_played"):
+		horn_before = bool(car.get_meta("horn_played"))
+	return {"found": true, "reachable": reachable, "interacted": reachable,
+		"horn_played": horn_before, "prompt": str(car.call("get_interact_prompt")) if car.has_method("get_interact_prompt") else "",
+		"distance_m": snappedf(player.global_position.distance_to(car.global_position), 0.0001),
+		"approach": approach}
 
 
 ## Highest floor surface below +3 m from `from`, measured against the live
@@ -1469,9 +1693,7 @@ func _finish(m: Dictionary, evidence: Dictionary) -> void:
 			continue
 		var plan: Dictionary = BEAT_PLAN[id] as Dictionary
 		var reason: String = str(plan.get("reason", ""))
-		var status: String = "unreachable" if id in NPC_UNREACHABLE else "not_attempted"
-		rows.append(_beat_row(id, status, reason,
-			{"evidence": {"nearest_npc_m": NPC_MEASURED_NEAREST_M} if status == "unreachable" else {}}))
+		rows.append(_beat_row(id, "not_attempted", reason))
 	m["beats"] = rows
 	var counts: Dictionary = {
 		"beats": rows.size(), "driven": 0, "driven_partial": 0, "blocked": 0,

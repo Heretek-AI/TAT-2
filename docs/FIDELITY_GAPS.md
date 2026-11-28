@@ -60,17 +60,21 @@ partial. Final gate evidence: `docs/reports/phase3-final-gates-20261128.md`
 
 The blocked classification above is superseded by
 [`docs/reports/phase3c-triage-20261128.md`](reports/phase3c-triage-20261128.md):
-only **S12** is a content/spawn-selection defect. **S06** is the port's own 3D
+only **S12** is a content/spawn-selection defect. **S06** was the port's own 3D
 feet→Area3D reach metric (the ledger is authored open *on* the desk) plus a
-straight driver line through the authored office chair (near edge at ~59 % of
-the leg); **S13** is mostly the driver's eight-6 m-probe budget plus a follow
-leg cancelled by its own −0.9147 m climb abort, so `moved_m` 0.4208 is net
-displacement, not a room size; the **NPC** result is a spawn-anchored 30 m
-probe plus the 4-guard `PORT_DECISION` selection (the authored Lounge constable
-`C_20` is the S22 anchor and `C_32`/`C_90` the S19/S20 candidates, none selected
-in the Novice set). No NPC is moved and the 4/6/8 count is unchanged. S12
+straight driver line through the authored office chair; the capsule-centre fix
+and a chair-aware approach make it `driven_partial`. **S13** was mostly the
+driver's eight-6 m-probe budget plus a follow leg cancelled by its own −0.9147 m
+climb abort; `moved_m` (net) and `best_probe_m` (budget) are now separate, and
+the authored catwalk/stair chain reaches the street (45.6 m net, door `[F]`
+0→12.33°) as `driven_partial` at 18.9 m from the saloon candidate / 84.7 m from
+the KF16 truck candidate (identity open). The **NPC** result is a spawn-anchored
+30 m probe plus the 4-guard `PORT_DECISION` selection: the authored Lounge
+constable `C_20` covers S22/S23 (1.6 m); S19/S20 record no spawned guard at the
+portico/terrace. No NPC is moved and the 4/6/8 count is unchanged. S12
 (safe-room spawn/selection) stays open to the `s12-spawn` lane and no floor is
-invented at 25.0.
+invented at 25.0. Evidence:
+[`docs/reports/logs/p0b-route-driver/phase3c_route/`](reports/logs/p0b-route-driver/phase3c_route/).
 
 ## Phase 1/2 integration — 2026-11-27 (headless gates, no GPU score)
 

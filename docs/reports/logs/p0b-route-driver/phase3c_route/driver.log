@@ -26,7 +26,7 @@ TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-ROUTE_DRIVER start segment=cleanout_route tag=phase3c_route driver_seed=1025051536 route_claim=none head=9f2960d
+ROUTE_DRIVER start segment=cleanout_route tag=phase3c_route driver_seed=1025051536 route_claim=none head=6f560e3
 AUDIO_CAPTURE start enabled=false reason=dummy_audio_driver driver=Dummy rate=44100
 ROUTE_DRIVER PASS: main_menu.tscn loads
 TAT-2 UI main-menu: theme=res://src/ui/art_nouveau_theme.gd; journal drawer removed (T9)
@@ -184,7 +184,7 @@ MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=baked pos=0 neg=3 surfaces=3 bytes=180732
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RoofShedB_EndL mode=native pos=1 neg=1 surfaces=2 bytes=0
-ROUGHNESS_BAKE count=31 pixels=22806528 ms=1661 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=31 pixels=22806528 ms=1668 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=0 rules={}
 MESH_RECON authored=3116 applied=3112 duplicate=0 name_skipped=3 wardbox=0 moonshape=1 clamp=68 clamp_worst=4.67x mirrored=444 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=444 mirrored_multimesh=418 mirrored_single=26 mirrored_splits=92 mirrored_cull_front=361 mirrored_cull_disabled=0 mirrored_mesh_bytes=697560 mirrored_mesh_count=8 mirrored_unbaked=0
 MIRROR_RECON bases=444 multimesh=418 single=26 split=92 cull_front=361 cull_disabled=0 baked=8 baked_bytes=697560 unbaked=0 suppressed=28 ok=true
@@ -215,8 +215,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5230)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7713)
 MIRROR_SPLIT mp=/Game/Art/Environment/Props/Furniture/Tables/SM_DiningTable_2m_End mode=native pos=1 neg=1 surfaces=3 bytes=0
-AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=369
-ROUGHNESS_BAKE count=34 pixels=25690112 ms=1867 bytes=34253468 hits=6 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=354
+ROUGHNESS_BAKE count=34 pixels=25690112 ms=1856 bytes=34253468 hits=6 (L8 low+g*(high-low), full-res, process cache)
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=0 rules={}
 MESH_RECON authored=2440 applied=2434 duplicate=5 name_skipped=0 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.38x mirrored=2 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=2 mirrored_multimesh=1 mirrored_single=1 mirrored_splits=2 mirrored_cull_front=0 mirrored_cull_disabled=0 mirrored_mesh_bytes=36000 mirrored_mesh_count=1 mirrored_unbaked=0
 MIRROR_RECON bases=2 multimesh=1 single=1 split=2 cull_front=0 cull_disabled=0 baked=1 baked_bytes=36000 unbaked=0 suppressed=0 ok=true
@@ -361,7 +361,7 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Side_4x8 mod
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4 mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Corner_4x4x8 mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Civic/Exterior/SM_Civic_CornerB_Wall_Ext_2x8 mode=baked pos=2 neg=2 surfaces=2 bytes=28944
-ROUGHNESS_BAKE count=12 pixels=8519680 ms=530 bytes=11359569 hits=21 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=12 pixels=8519680 ms=635 bytes=11359569 hits=21 (L8 low+g*(high-low), full-res, process cache)
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=0 rules={}
 MESH_RECON authored=2109 applied=2105 duplicate=0 name_skipped=4 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.00x mirrored=146 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=146 mirrored_multimesh=110 mirrored_single=36 mirrored_splits=67 mirrored_cull_front=24 mirrored_cull_disabled=0 mirrored_mesh_bytes=17881908 mirrored_mesh_count=19 mirrored_unbaked=0
 MIRROR_RECON bases=146 multimesh=110 single=36 split=67 cull_front=24 cull_disabled=0 baked=19 baked_bytes=17881908 unbaked=0 suppressed=3 ok=true
@@ -490,8 +490,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5230)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7713)
 COL_PLANAR /Game/Art/Effects/WardZones/SM_SlowWardZone_Quad instances=82 skipped=1
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=369
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=4000 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=354
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=4607 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=18 rules={}
@@ -539,8 +539,8 @@ WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D ba
 ROUTE_DRIVER PASS: Cleanout deployed the Guildhall mission scene
 ROUTE_DRIVER PASS: first-class Cleanout run (mid=Mission.Guildhall.LootTheRoom free_play=false cleanout=true main_s=3300)
 ROUTE_DRIVER PASS: mission title reads Cleanout Heist ('Cleanout Heist')
-ROUTE_DRIVER PASS: run clock is the live MM:SS countdown of the 3300 s window ('54:52', remaining=3292.1)
-ROUTE_DRIVER PASS: run clock reads the Cleanout Heist 55-minute window (measured 54:52 from main_s=3300)
+ROUTE_DRIVER PASS: run clock is the live MM:SS countdown of the 3300 s window ('54:50', remaining=3291.0)
+ROUTE_DRIVER PASS: run clock reads the Cleanout Heist 55-minute window (measured 54:50 from main_s=3300)
 ROUTE_DRIVER PASS: run clock source is the mission row (_active_mission_row.id=Mission.Guildhall.LootTheRoom main_source=mission_row)
 ROUTE_DRIVER PASS: Cleanout starts at the authored safe-room spawn
 ROUTE_DRIVER PASS: briefing letter opened after the deploy

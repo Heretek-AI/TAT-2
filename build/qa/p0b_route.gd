@@ -965,32 +965,92 @@ func _validate_manifest(m: Dictionary) -> Array:
 	return errs
 
 
-func _setup_paths() -> void:
+## SEC-03 (round 2): a single safe path component. `--tag`/`--run-id` become
+## directory names under the evidence root; reject empty, out-of-class chars and
+## '.'/'..' before any path_join, mirroring build/qa/route_driver.gd.
+func _safe_component(value: String) -> bool:
+	if value.is_empty() or value == "." or value == "..":
+		return false
+	for i: int in range(value.length()):
+		var code: int = value.unicode_at(i)
+		var ok: bool = (
+			(code >= 0x30 and code <= 0x39)  # 0-9
+			or (code >= 0x41 and code <= 0x5A)  # A-Z
+			or (code >= 0x61 and code <= 0x7A)  # a-z
+			or code == 0x2E  # .
+			or code == 0x5F  # _
+			or code == 0x2D  # -
+		)
+		if not ok:
+			return false
+	return true
+
+
+## Resolve a caller-supplied output path against the repo root and reject a `..`
+## escape before path_join/make_dir_recursive_absolute. This is the same *textual*
+## containment (simplify_path) route_driver.gd uses; it does not resolve
+## symlinks, which stays a recorded Low (operator-only: the caller already has
+## shell access, so a symlink escape is not a privilege boundary here).
+func _contained_path(value: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	if full == base or full.begins_with(base + "/"):
+		return full
+	return ""
+
+
+func _setup_paths() -> bool:
 	_repo_root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	_tag = _arg("--tag=", "").replace(" ", "_")
+	# SEC-03: --tag / --run-id are directory components and the two P0B_ROUTE_*
+	# env paths are written to directly; validate all of them before any path is
+	# joined or created. A direct `--script p0b_route.gd -- --run-id=../x` or an
+	# out-of-tree P0B_ROUTE_MANIFEST must not escape the repo root.
+	if _tag != "" and not _safe_component(_tag):
+		printerr("P0B_ROUTE bad --tag=", _tag, " (one [A-Za-z0-9._-]+ component)")
+		quit(2)
+		return false
 	var run: String = _arg("--run-id=", "")
 	if run == "":
 		run = _stamp()
 		if _tag != "":
 			run += "_" + _tag
 		run += "_" + _git_line(["rev-parse", "--short=12", "HEAD"], "nogit") + "_staged"
+	elif not _safe_component(run):
+		printerr("P0B_ROUTE bad --run-id=", run, " (one [A-Za-z0-9._-]+ component)")
+		quit(2)
+		return false
 	_run_id = run
 	var env_out: String = _env("P0B_ROUTE_OUT")
 	if env_out != "":
-		_out_dir = env_out
+		var out_ok: String = _contained_path(env_out)
+		if out_ok == "":
+			printerr("P0B_ROUTE bad P0B_ROUTE_OUT=", env_out, " (must stay under the repo root)")
+			quit(2)
+			return false
+		_out_dir = out_ok
 	elif _mode == "capture":
 		_out_dir = _repo_root.path_join("build/qa/p0b_route").path_join(_run_id)
 	else:
 		_out_dir = _repo_root.path_join("build/qa/p0b_route").path_join(_mode)
 	var env_manifest: String = _env("P0B_ROUTE_MANIFEST")
 	if env_manifest != "":
-		_manifest_path = env_manifest
+		var man_ok: String = _contained_path(env_manifest)
+		if man_ok == "":
+			printerr("P0B_ROUTE bad P0B_ROUTE_MANIFEST=", env_manifest, " (must stay under the repo root)")
+			quit(2)
+			return false
+		_manifest_path = man_ok
 	elif _mode == "dry-run":
 		_manifest_path = dry_manifest_path()
 	elif _mode == "self-test":
 		_manifest_path = self_test_manifest_path()
 	else:
 		_manifest_path = capture_manifest_path(_run_id)
+	return true
 
 
 func dry_manifest_path() -> String:
@@ -2154,8 +2214,15 @@ func _beat_count_ok() -> bool:
 
 func _run() -> void:
 	_mode = _arg("--mode=", "capture")
+	# SEC-03: whitelist the mode before it is used as a path component below, so
+	# an unknown/traversal mode cannot reach path_join.
+	if _mode != "capture" and _mode != "dry-run" and _mode != "self-test":
+		printerr("P0B_ROUTE unknown mode=", _mode, " (capture|dry-run|self-test)")
+		quit(2)
+		return
 	_seed_arg = _arg("--seed=", "derived")
-	_setup_paths()
+	if not _setup_paths():
+		return
 	print("P0B_ROUTE_START mode=%s run=%s schema=%s seed=%s fov=%.2f size=%s out=%s manifest=%s" % [
 		_mode, _run_id, SCHEMA, _seed_arg, SHIPPED_FOV, str(SIZE), _out_dir, _manifest_path,
 	])

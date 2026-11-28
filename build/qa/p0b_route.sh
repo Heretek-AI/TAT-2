@@ -78,6 +78,18 @@ if [ -n "$TAG" ]; then
 	esac
 fi
 
+# SEC-01 (round 2): --seed is interpolated into the `flock ... -c` command line
+# (`ARGS` below). Accept only `derived` or digits so caller text can never reach
+# the shell; mirror build/qa/route_driver.sh's integer check. An invalid seed
+# exits 2 before mkdir/flock/Godot.
+case "$SEED" in
+derived) ;;
+'' | *[!0-9]*)
+	echo "ABORT: --seed must be 'derived' or an integer" >&2
+	exit 2
+	;;
+esac
+
 mkdir -p "$(dirname "$LOCK")" || exit 2
 
 if [ "$MODE" = "dry-run" ]; then

@@ -589,6 +589,38 @@ qa_route_self_test() {
 	printf 'route_driver.sh refuses a ".." --tag (exit 2, no flock)\n'
 	"$ROOT/build/qa/route_driver.sh" --tag=.. >/dev/null 2>&1
 	[ $? -eq 2 ] || { echo "FAIL: '..' --tag was not refused with exit 2" >&2; return 1; }
+	# SEC-02 (round 2): the staged-route wrapper must refuse the same tag values
+	# and an injected --seed before mkdir/flock/Godot.
+	printf 'p0b_route.sh refuses a multi-line --tag (exit 2, no Godot)\n'
+	"$ROOT/build/qa/p0b_route.sh" --dry-run --tag=$'safe\ntrue' >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: p0b multi-line --tag was not refused with exit 2" >&2; return 1; }
+	printf 'p0b_route.sh refuses a ".." --tag (exit 2, no Godot)\n'
+	"$ROOT/build/qa/p0b_route.sh" --dry-run --tag=.. >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: p0b '..' --tag was not refused with exit 2" >&2; return 1; }
+	printf 'p0b_route.sh refuses an injected --seed (exit 2, no Godot)\n'
+	"$ROOT/build/qa/p0b_route.sh" --dry-run --seed='1; echo X' >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: injected --seed was not refused with exit 2" >&2; return 1; }
+	# Positive control: a normal tag must pass validation and reach the Godot
+	# stage. A `flock` stub on PATH stands in for the Godot launch so the
+	# self-test stays cheap; the stub marks that it ran. A tag-validation abort
+	# would exit 2 before the stub.
+	printf 'route_driver.sh accepts a normal --tag (reaches the Godot stage)\n'
+	STUB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tat2-route-selftest.XXXXXX")" || return 1
+	STUB_REACHED="$STUB_DIR/reached"
+	{
+		printf '#!/usr/bin/env bash\n'
+		printf ': >%q\n' "$STUB_REACHED"
+		printf 'exit 0\n'
+	} >"$STUB_DIR/flock"
+	chmod +x "$STUB_DIR/flock"
+	PATH="$STUB_DIR:$PATH" "$ROOT/build/qa/route_driver.sh" --tag=den_telescope >/dev/null 2>&1
+	positive_rc=$?
+	if [ "$positive_rc" -ne 0 ] || [ ! -f "$STUB_REACHED" ]; then
+		rm -rf "$STUB_DIR"
+		echo "FAIL: normal --tag did not reach the Godot stage (exit $positive_rc)" >&2
+		return 1
+	fi
+	rm -rf "$STUB_DIR"
 	P0B_ROUTE_EVIDENCE_DIR="$OUT" "$ROOT/build/qa/p0b_route.sh" --self-test
 }
 gate_marker p0b_route_self_test "$OUT/p0b_route_self_test.log" \

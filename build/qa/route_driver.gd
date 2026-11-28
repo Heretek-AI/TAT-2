@@ -140,7 +140,9 @@ func _safe_tag(value: String) -> bool:
 
 ## Resolve an explicit `--out` against the repo root and reject anything a `..`
 ## segment would walk outside it. Returns "" when the path escapes. Compared on
-## `simplify_path()` so `docs/../docs/x` still maps inside the repo.
+## `simplify_path()` so `docs/../docs/x` still maps inside the repo. This is a
+## *textual* check and does not resolve symlinks; a symlinked escape stays a
+## recorded Low (operator-only, not a privilege boundary).
 func _contain_out(value: String) -> String:
 	var base: String = _repo_root.simplify_path().trim_suffix("/")
 	var full: String = value

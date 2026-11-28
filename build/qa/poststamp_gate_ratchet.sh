@@ -14,10 +14,12 @@
 #
 # SEC-07: a bare `--generating-poststamp` is a footgun (it can skip the one
 # binding it is meant to replace). The checker only accepts the flag when this
-# wrapper has minted a single-use nonce into a fresh canary file and exported
-# TAT2_GATE_RATCHET_{CANARY,NONCE}; the checker consumes the canary. A direct
-# `python3 tools/check_gate_ratchet.py --generating-poststamp` therefore exits
-# non-zero.
+# wrapper has minted a fresh nonce into a canary file and exported
+# TAT2_GATE_RATCHET_{CANARY,NONCE}; the checker consumes (deletes) the canary. A
+# direct `python3 tools/check_gate_ratchet.py --generating-poststamp` therefore
+# exits non-zero. This is an accident guard, not authentication: the env/file
+# pair is caller-forgeable by design; it only stops a flag being dropped in by
+# mistake.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

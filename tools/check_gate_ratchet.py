@@ -113,11 +113,14 @@ def safe_join_under(root: Path, base: Path, name: str) -> Path | None:
 
 
 # SEC-07: `--generating-poststamp` skips one self-referential binding (the static
-# poststamp artifact it is about to write), so a bare direct call is a footgun:
-# it can be dropped into any script and silently bypasses that binding. The
-# poststamp wrapper (`build/qa/poststamp_gate_ratchet.sh`) mints a single-use
-# nonce, writes it to a fresh temp canary and exports both; the checker consumes
-# (deletes) the canary and refuses a missing/stale/mismatched one.
+# poststamp artifact it is about to write), so a bare direct call is a footgun
+# that can be dropped into a script or CI step by mistake. The poststamp wrapper
+# (`build/qa/poststamp_gate_ratchet.sh`) mints a fresh nonce and writes it to a
+# canary file, exporting both; the checker consumes (deletes) the canary and
+# refuses a missing/stale/mismatched one. This is an ACCIDENT GUARD, not
+# authentication: anyone with shell access can forge the env/file pair, and it is
+# not intended to stop a determined caller — only to make a bare
+# `--generating-poststamp` fail fast.
 POSTSTAMP_CANARY_ENV = "TAT2_GATE_RATCHET_CANARY"
 POSTSTAMP_NONCE_ENV = "TAT2_GATE_RATCHET_NONCE"
 POSTSTAMP_CANARY_MAX_AGE_S = 600
@@ -150,8 +153,10 @@ def _consume_poststamp_canary() -> str | None:
         return f"canary {path_env} does not match {POSTSTAMP_NONCE_ENV}"
     try:
         canary.unlink()
-    except OSError:
-        pass
+    except OSError as exc:
+        # "Consume" must be real: a canary that cannot be deleted could be
+        # replayed, so a failed unlink is an error, not a warning.
+        return f"could not consume canary {path_env}: {exc}"
     return None
 
 

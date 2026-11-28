@@ -503,7 +503,7 @@
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795901724.3187068,
+          "newest_mtime": 1795903222.547736,
           "sha256": "b2a19594db39be201f7d9f68122b0d90db45a8a9e7446672fce4b2ddb55b602f"
         }
       },
@@ -651,7 +651,7 @@
   "provenance": {
     "usmap": {
       "bytes": 2600600,
-      "path": "/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/docs-final/tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap",
+      "path": "tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap",
       "sha256": "52a50d957c48ea1dc38216ecda2b1d5e41378195c0f5bd0fd59e5bc41277f72a"
     }
   },
@@ -821,6 +821,11 @@
       ],
       "reason": "Phase 3C: parse_tables preserves SafeRoom link fields; SEC-08 adds --require-usmap",
       "utc": "2026-11-28T21:38:28Z"
+    },
+    {
+      "notes": [],
+      "reason": "Phase 3C: record the usmap provenance path repo-relative (hygiene)",
+      "utc": "2026-11-28T22:11:14Z"
     }
   ],
   "tool_versions": {
@@ -830,5 +835,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-11-28T21:38:28Z"
+  "written_utc": "2026-11-28T22:11:14Z"
 }

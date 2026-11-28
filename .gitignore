@@ -23,6 +23,9 @@ tools/ue4ss/output/
 build/*
 !build/qa/
 build/qa/*
+# Route self-test positive control writes its throwaway evidence here (the
+# wrapper's --out); explicit belt-and-braces over the broad build/qa/* rule.
+build/qa/route_selftest.*
 !build/qa/**/*.gd
 !build/qa/**/*.sh
 !build/qa/**/*.py

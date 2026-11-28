@@ -53,29 +53,47 @@ decision after the victory audit confirmed the requirements.
 | Gate integrity | 59-gate runner; every runner gate bound; 40 orphan tests classified (39 retired + 4 registered); errscan marker/footer/min totals; ratchet fail-closed on missing/zero/duplicate keys; P1_BEAMS contract refreshed | 59/59 at `5337828` |
 | Look | KF27 wide **5/9** and pinned **5/9**; framing solved (card at 18.0/40.0), four failures are **beam material** (band 38.80, six bands, glow, core saturation). Landscape `gap_view` A/B measurable (RMSE 1.0077 vs 0.0769). AEM residual **0.000 EV** at a **2.14 EV** anchor gap (default `fixed`). IBL ambient **0.001540** vs 0.16 (not a win; default `off`). UI `#636EEC` renders `#636eec`; prompt contrast **3.03–4.32** = UI2-03 DELTA | `phase3-gpu-20261128.md` |
 | Systems | StateTree default `off`, `patrol` fail-closed, census **92** (3 enter + 89 transition), 1/17 events; nav v2 **78/2 · 60/4 · 4/0**, door audit, prison blocked both ways, `NAV_DELTA` 22/0; audio rain converter, VO **288/645** (357 tabulated), 3 keys/24 buses unrecoverable, `FS_Layers` double-ban refuted; GC **93 fallback confirmed**; **Cleanout first-class** (3300 s `mission_row`, safe room, no Contract 2 credit) | lane reports + 59-gate logs |
-| Route instruments | deterministic input driver (0 transform writes), 27→120 scorer (120 rows/27 beats), telescope L4-13 fixed (`DEN_WINDOW 44/0`), NPC re-measure 85.4–150.7 m | `phase3-played-route-instruments.md` |
+| Route instruments | deterministic input driver (0 transform writes), 27→120 scorer (120 rows/27 beats), telescope L4-13 fixed (`DEN_WINDOW 44/0`), **13/27** cleanout capture (S06/S07/S08/S13 driven_partial, S13 reaches the street), per-beat NPC anchors (S22/S23 on Lounge `C_20`) | `phase3-played-route.md`, `docs/reports/logs/p0b-route-driver/phase3c_route/` |
 
-## 3. The blocked played route — the Phase 3C backlog
+## 3. The played route — corrected classification after the Phase 3C instruments
 
-`route_claim=none`; **11/27 beats** captured (6 driven + 5 partial + 3 blocked +
-4 unreachable + 9 not attempted), **45/120 rows**, `tokens_emitted=0`. Measured
-content blockers:
+`route_claim=none`; the cleanout driver now captures **13/27** (6 driven + 7
+partial), **1 blocked** (S12), **13 not attempted**, **64/120 rows**,
+`tokens_emitted=0`. Only S12 is a content/spawn-selection defect; the rest of the
+old §3 paragraph was instrument reading (see
+[`docs/reports/phase3c-triage-20261128.md`](reports/phase3c-triage-20261128.md)):
 
-- **S12**: authored spawn settles at y **23.1585** vs dressing floor **25.0**.
-- **S13**: local safe-room area only **5.81 m**; KF16 car **128.7 m**, KF15 alley **153.4 m**.
-- **S06**: ledger `Area3D` 0.89 m above the floor; walk reach **1.9348 m** vs **1.75 m**.
-- **S19/S20/S22/S23**: NPCs **85.4–150.7 m** (nearest 85.4 m; 0 within 30 m).
+- **S12** (content/spawn-selection, **open**): the mission selects the Area6
+  authored start; the body settles at y **23.1585** while the dressing is built
+  at 25.0 and the lantern is 3.64 m away. The `BP_TATSafeRoom`-linked P-level
+  start is the one where KF15/KF16 are **13.3/37.9 m**. `s12-spawn` owns the fix;
+  no floor is invented at 25.0.
+- **S06** (port metric + driver path, **fixed**): the ledger is authored open on
+  the desk; the reach is the capsule centre (s06-reach) and the driver walks the
+  chair-aware flank + desk front, so the beat is `driven_partial`.
+- **S13** (driver instrument, **fixed as an instrument**): the old **5.81 m** was
+  the best of eight 6 m probes, not an area and not a room. The driver now walks
+  the authored catwalk/stair to the street (**45.58 m net**), opens the route
+  door with a real `[F]`, and is `driven_partial` at **18.9 m** from the saloon
+  candidate / **84.7 m** from the KF16 truck candidate. The KF16 car identity is
+  still open (triage §5.5).
+- **S19/S20/S22/S23** (probe anchor + selection, **no NPC moved**): the Novice
+  4-guard set spawns the Lounge constable on the authored `C_20` marker (1.6 m),
+  so S22/S23 are reachable; S19/S20 record **no spawned guard at the
+  portico/terrace in the Novice 4-set** — the 4/6/8 `PORT_DECISION` + 10–120 m
+  annulus selection, not a placement defect.
 
-These are content/placement defects, not driver/scorer defects. Fixing them and
-re-running the driver + scorer is the first task of the next wave.
+Only S12 is content; S06/S13 were the port's own instruments and the NPC claim
+was the probe anchor plus the documented 4-guard selection.
 
 ## 4. Next wave — recommended order
 
-1. **Phase 3C route content** (highest value): fix S12 spawn/floor, S13 area and
-   KF16/KF15 reach, S06 ledger placement/reach, S19/S20/S22/S23 NPC placement.
-   Re-run `build/qa/route_driver.sh` and the 27→120 scorer; only claim a played
-   route when the beats are driven and tokens are emitted. Acceptance: 27/27
-   beats, or explicit measured blockers with `route_claim=none`.
+1. **Phase 3C route**: land the `s12-spawn` selection fix (Area6 → the
+   `BP_TATSafeRoom`-linked P-level start), then re-run
+   `build/qa/route_driver.sh` and the 27→120 scorer. The S06/S13 instruments and
+   the NPC per-beat anchors are already in (`13/27`, `64/120`, `route_claim=none`);
+   only claim a played route when all 27 beats are driven and tokens are emitted.
+   Acceptance: 27/27 beats, or explicit measured blockers with `route_claim=none`.
 2. **KF27 beam material**: the four failing terms are in the `MI_LightBeam_SM`
    additive path (band 38.80, six bands, glow falloff, core saturation p95 88).
    `MI_LightBeam_SM` is the deliberate exception to the HDR neon path (T2-04-C);
@@ -93,7 +111,8 @@ re-running the driver + scorer is the first task of the next wave.
 The full ledger is `.opencode/teamwork/20261127-1810-phase3/OPEN_ISSUES.md`.
 Highest-value entries:
 
-- **Played-route blockers** (S12/S13/S06/NPC) — §3.
+- **Played-route S12 spawn/selection** — §3 (S06/S13 instruments and the NPC
+  anchors are fixed this wave).
 - **KF27 beam material**; **AEM anchor**; **IBL off**; **UI prompt DELTA**.
 - **SEC-01 (Medium)**: `build/qa/route_driver.sh:47,62` validates `--tag` with a
   line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'`, so a multi-line value passes.

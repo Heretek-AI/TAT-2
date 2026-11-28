@@ -48,8 +48,9 @@
 # entry in `build/qa/retired_tests.txt`.
 #
 # Phase 3C (2026-11-28) adds `probe_route_npcs` (C4-08/L4-08 route population
-# re-measure, checks=4) and raises `probe_den_window` from 34 to 44 checks for
-# the real-key [F] PONDER/[F] EXIT block — for **59 gates**.
+# re-measure, checks=8: four beat anchors plus the Lounge-reachable and
+# portico/terrace selection-gap records) and raises `probe_den_window` from 34
+# to 44 checks for the real-key [F] PONDER/[F] EXIT block — for **59 gates**.
 #
 # Phase 3C cleanup (2026-11-28) keeps 59 gates: `p0b_route_self_test` adds the
 # malicious `--tag` negative cases (exit 2 before any flock/Godot) and
@@ -537,11 +538,12 @@ gate_marker_re probe_den_window "$OUT/probe_den_window.log" \
 	--script res://tests/probe_den_window.gd
 
 # Phase 3C C4-08/L4-08: route NPC population re-measure. The probe moves
-# nothing; it records the live 4 guards + 3 civilians and their distance from
-# the authored Contract 2 route anchor, which is what makes S19/S20/S22/S23
-# `unreachable` in build/qa/route_driver.gd and the 120-row scorer.
+# nothing; it records the live 4 guards + 3 civilians, the spawn distance as a
+# diagnostic, and each NPC beat against its authored anchor (Lounge C_20,
+# portico C_80, terrace C_90). That is what makes S22/S23 reachable and
+# records the S19/S20 selection gap in the driver and the 120-row scorer.
 gate_marker probe_route_npcs "$OUT/probe_route_npcs.log" \
-	"ROUTE_NPC PASS checks=4 fails=0" \
+	"ROUTE_NPC PASS checks=8 fails=0" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_route_npcs.gd
 
@@ -600,27 +602,82 @@ qa_route_self_test() {
 	printf 'p0b_route.sh refuses an injected --seed (exit 2, no Godot)\n'
 	"$ROOT/build/qa/p0b_route.sh" --dry-run --seed='1; echo X' >/dev/null 2>&1
 	[ $? -eq 2 ] || { echo "FAIL: injected --seed was not refused with exit 2" >&2; return 1; }
+	# SEC round 3: `--out` used to be interpolated into a `flock -c` shell
+	# string, so a quote / `$()` / backtick / newline injected a command. The
+	# wrapper now validates the realpath against a path-character allowlist and
+	# invokes flock by argv. Every injection form must exit 2 before flock/Godot
+	# and must not create the PWNED marker the payload would echo.
+	printf 'route_driver.sh refuses injected --out forms (exit 2, no PWNED)\n'
+	OUT_STUB="$(mktemp -d "${TMPDIR:-/tmp}/tat2-route-outstub.XXXXXX")" || return 1
+	{
+		printf '#!/usr/bin/env bash\n'
+		printf ': >%q\n' "$OUT_STUB/reached"
+		printf 'exit 0\n'
+	} >"$OUT_STUB/flock"
+	chmod +x "$OUT_STUB/flock"
+	for out_bad in \
+		'build/qa/x"; echo PWNED; "' \
+		'build/qa/$(id)' \
+		'build/qa/`id`' \
+		$'build/qa/x\necho PWNED'; do
+		rm -f "$OUT_STUB/reached" "$ROOT/PWNED"
+		PATH="$OUT_STUB:$PATH" "$ROOT/build/qa/route_driver.sh" --tag=out_neg --out="$out_bad" >/dev/null 2>&1
+		out_rc=$?
+		if [ "$out_rc" -ne 2 ] || [ -e "$OUT_STUB/reached" ] || [ -e "$ROOT/PWNED" ]; then
+			rm -rf "$OUT_STUB"
+			echo "FAIL: injected --out was not refused cleanly (rc=$out_rc value=$out_bad)" >&2
+			return 1
+		fi
+	done
+	rm -rf "$OUT_STUB"
 	# Positive control: a normal tag must pass validation and reach the Godot
 	# stage. A `flock` stub on PATH stands in for the Godot launch so the
 	# self-test stays cheap; the stub marks that it ran. A tag-validation abort
-	# would exit 2 before the stub.
+	# would exit 2 before the stub. The control writes to an ignored
+	# `build/qa/route_selftest.*` evidence root via `--out`, never to the tracked
+	# den_telescope evidence, and asserts that tracked driver.log hash is
+	# unchanged before/after (the round-2 falsifier found the old control
+	# truncated it with the driver's `tee`).
 	printf 'route_driver.sh accepts a normal --tag (reaches the Godot stage)\n'
 	STUB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tat2-route-selftest.XXXXXX")" || return 1
+	SELFTEST_ROOT="$(mktemp -d "$ROOT/build/qa/route_selftest.XXXXXX")" || {
+		rm -rf "$STUB_DIR"
+		return 1
+	}
 	STUB_REACHED="$STUB_DIR/reached"
+	TRACKED_DRIVER_LOG="$ROOT/docs/reports/logs/p0b-route-driver/den_telescope/driver.log"
+	tracked_before="$(sha256sum "$TRACKED_DRIVER_LOG" | awk '{print $1}')" || {
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
+		echo "FAIL: tracked den_telescope/driver.log missing before the control" >&2
+		return 1
+	}
 	{
 		printf '#!/usr/bin/env bash\n'
 		printf ': >%q\n' "$STUB_REACHED"
 		printf 'exit 0\n'
 	} >"$STUB_DIR/flock"
 	chmod +x "$STUB_DIR/flock"
-	PATH="$STUB_DIR:$PATH" "$ROOT/build/qa/route_driver.sh" --tag=den_telescope >/dev/null 2>&1
+	PATH="$STUB_DIR:$PATH" "$ROOT/build/qa/route_driver.sh" --tag=den_telescope \
+		--out="$SELFTEST_ROOT/evidence" >/dev/null 2>&1
 	positive_rc=$?
+	tracked_after="$(sha256sum "$TRACKED_DRIVER_LOG" | awk '{print $1}')"
 	if [ "$positive_rc" -ne 0 ] || [ ! -f "$STUB_REACHED" ]; then
-		rm -rf "$STUB_DIR"
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
 		echo "FAIL: normal --tag did not reach the Godot stage (exit $positive_rc)" >&2
 		return 1
 	fi
-	rm -rf "$STUB_DIR"
+	if [ ! -f "$SELFTEST_ROOT/evidence/den_telescope/driver.log" ]; then
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
+		echo "FAIL: --out control wrote no den_telescope/driver.log under $SELFTEST_ROOT" >&2
+		return 1
+	fi
+	if [ "$tracked_before" != "$tracked_after" ]; then
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
+		echo "FAIL: positive control changed the tracked den_telescope/driver.log ($tracked_before -> $tracked_after)" >&2
+		return 1
+	fi
+	printf 'tracked den_telescope/driver.log sha256 unchanged (%s)\n' "$tracked_after"
+	rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
 	P0B_ROUTE_EVIDENCE_DIR="$OUT" "$ROOT/build/qa/p0b_route.sh" --self-test
 }
 gate_marker p0b_route_self_test "$OUT/p0b_route_self_test.log" \

@@ -31,7 +31,8 @@ worktree base `6773977` (headless Godot 4.7.2).
   bit-identical: two runs of the same seed produced identical evidence
   (`leg_to_telescope` 151 frames / 8.8401 m, `exit_pos` identical to 0.0001 m).
 - **No teleport:** the driver never assigns `player.global_position`; the only
-  placement is the mission's authored spawn. `transform_writes=0` is recorded
+  placement is the mission's authored spawn. `teleport_jumps=0` plus the
+  measured per-frame step bound `max_frame_step_m` is recorded
   in the manifest.
 - `driver_seed` (`1025051536`, the official clip seed) is recorded, and
   `rng_state` is stored for replay provenance.

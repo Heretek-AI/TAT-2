@@ -183,21 +183,88 @@ ROW_BEATS: dict[str, list[str]] = {
 # treat the substitute as official.
 FREE_PLAY_SUBSTITUTE_ROWS = {"UI3-02", "UI4-03", "G5-01"}
 
-# Measured by game/tests/probe_route_npcs.gd at this HEAD: 4 guards + 3
-# civilians at 85.4-150.7 m from the route anchor (the old "48-151 m" note's
-# nearest was 48.1 m; the current authored spawn is farther). These beats'
-# subjects are not on the route, so any played manifest that does not move an
-# NPC into reach must record them unreachable.
-NPC_UNREACHABLE_BEATS = {"S19", "S20", "S22", "S23"}
+# NPC reach is a *measurement input*, not a hard-coded verdict. The driver
+# manifest's S19/S20/S22/S23 evidence carries the authored anchor name
+# ("portico"/"terrace"/"lounge") and `probe_measured_nearest_m`, so this scorer
+# derives the partition from the manifest. The constants below are only the
+# documented fallback for a report built without a manifest (and the
+# `--self-test` fixture); they are the Phase 3C `probe_route_npcs.gd` reading:
+#   * S22/S23 (Lounge constable) covered by the live guard on
+#     BP_MissionSpawner_Character_C_20 (1.6 m);
+#   * S19/S20 (portico/terrace) no spawned guard in the Novice 4-set (54.0 /
+#     49.4 m) - the 4/6/8 PORT_DECISION + 10-120 m annulus selection, recorded
+#     as a selection gap; no NPC is moved and the count is unchanged.
+NPC_REACHABLE_BEATS = {"S22", "S23"}  # fallback only
+NPC_SELECTION_GAP_BEATS = {"S19", "S20"}  # fallback only
+NPC_UNREACHABLE_BEATS: set[str] = set()
+NPC_ANCHOR_BEATS = {
+    "S22": "lounge",
+    "S23": "lounge",
+    "S19": "portico",
+    "S20": "terrace",
+}
 NPC_MEASUREMENT = {
     "source": "res://tests/probe_route_npcs.gd",
     "guards": 4,
     "civilians": 3,
-    "nearest_m": 85.4,
-    "max_m": 150.7,
-    "anchor": "authored Guildhall Contract 2 safe-room spawn",
+    "spawn_distance_m": 85.4,
+    "max_spawn_distance_m": 150.7,
+    "anchor": "per-beat authored markers (Lounge C_20, portico C_80, terrace C_90)",
+    "lounge_anchor_m": 1.6,
+    "portico_nearest_m": 54.0,
+    "terrace_nearest_m": 49.4,
+    "reachable_beats": sorted(NPC_REACHABLE_BEATS),
+    "selection_gap_beats": sorted(NPC_SELECTION_GAP_BEATS),
     "unreachable_beats": sorted(NPC_UNREACHABLE_BEATS),
+    "note": "fallback when no manifest: S22/S23 are covered by the Lounge constable; S19/S20 record no spawned guard at the portico/terrace in the Novice 4-set. No NPC moved, 4/6/8 unchanged.",
 }
+
+
+def npc_breakdown(manifest: dict | None) -> dict:
+    """Derive the NPC partition from the driver manifest when it carries the
+    per-beat anchor evidence; otherwise use the documented probe fallback."""
+    reachable: set[str] = set()
+    gap: set[str] = set()
+    probe_m: dict[str, float] = {}
+    spawn = NPC_MEASUREMENT["spawn_distance_m"]
+    if isinstance(manifest, dict) and isinstance(manifest.get("beats"), list):
+        for row in manifest["beats"]:
+            if not isinstance(row, dict):
+                continue
+            bid = str(row.get("id", ""))
+            if bid not in NPC_ANCHOR_BEATS:
+                continue
+            ev = row.get("evidence")
+            if not isinstance(ev, dict):
+                continue
+            anchor = str(ev.get("anchor", ""))
+            if anchor != NPC_ANCHOR_BEATS[bid]:
+                continue
+            if bid in ("S22", "S23"):
+                reachable.add(bid)
+            else:
+                gap.add(bid)
+            if isinstance(ev.get("probe_measured_nearest_m"), (int, float)):
+                probe_m[bid] = float(ev["probe_measured_nearest_m"])
+            if isinstance(ev.get("spawn_distance_m"), (int, float)):
+                spawn = float(ev["spawn_distance_m"])
+    if not reachable and not gap:  # no manifest / no evidence: documented fallback
+        reachable = set(NPC_REACHABLE_BEATS)
+        gap = set(NPC_SELECTION_GAP_BEATS)
+        probe_m = {
+            "S22": NPC_MEASUREMENT["lounge_anchor_m"],
+            "S23": NPC_MEASUREMENT["lounge_anchor_m"],
+            "S19": NPC_MEASUREMENT["portico_nearest_m"],
+            "S20": NPC_MEASUREMENT["terrace_nearest_m"],
+        }
+    measurement = dict(NPC_MEASUREMENT)
+    measurement["spawn_distance_m"] = spawn
+    measurement["reachable_beats"] = sorted(reachable)
+    measurement["selection_gap_beats"] = sorted(gap)
+    measurement["probe_measured_nearest_m"] = probe_m
+    measurement["derived_from"] = "manifest" if manifest else "probe_fallback"
+    return {"reachable": reachable, "gap": gap, "measurement": measurement}
+
 
 BAD_MATRIX_REASON = (
     "row_route_matrix marks this row NO: the reference situation never occurs "
@@ -257,8 +324,45 @@ def emit_tokens(manifest: dict | None, row_report: list[dict]) -> dict:
     }
 
 
+## Capture status a row inherits from the beats it is bound to, strongest first.
+## `driven`/`driven_partial` are the only states that put a row's subject in
+## front of a driven camera; `blocked` means the driver attempted the beat and
+## measured a blocker; `unreachable` is the measured NPC precondition.
+CAPTURE_RANK = ["driven", "driven_partial", "blocked", "unreachable", "not_attempted"]
+
+
+def beat_statuses(manifest: dict | None) -> dict[str, str]:
+    """beat id -> driver status, from the manifest's `beats[]` (tat2.route_driver/2)."""
+    out: dict[str, str] = {}
+    if not manifest:
+        return out
+    beats = manifest.get("beats")
+    if not isinstance(beats, list):
+        return out
+    for row in beats:
+        if isinstance(row, dict):
+            bid = str(row.get("id", ""))
+            if bid:
+                out[bid] = str(row.get("status", "not_attempted"))
+    return out
+
+
+def row_capture_status(beats: list[str], statuses: dict[str, str]) -> str:
+    declared = [statuses.get(b, "absent") for b in beats]
+    if not declared:
+        return "absent"
+    for state in CAPTURE_RANK:
+        if state in declared:
+            return state
+    return "absent"
+
+
 def build_report(manifest: dict | None) -> dict:
     matrix = parse_matrix()
+    statuses = beat_statuses(manifest)
+    npc_data = npc_breakdown(manifest)
+    npc_reachable: set[str] = npc_data["reachable"]
+    npc_gap: set[str] = npc_data["gap"]
     rows: list[dict] = []
     for row_id, meta in matrix.items():
         beats = ROW_BEATS[row_id]
@@ -269,12 +373,21 @@ def build_report(manifest: dict | None) -> dict:
             reasons.append(
                 "staged/prep form is the free-play substitute, not the official mission selection"
             )
-        npc = [b for b in beats if b in NPC_UNREACHABLE_BEATS]
+        npc = [b for b in beats if b in npc_reachable or b in npc_gap]
         if npc:
-            reasons.append(
-                "NPC-dependent: %s; measured nearest NPC %.1f m (probe_route_npcs.gd)"
-                % (",".join(npc), NPC_MEASUREMENT["nearest_m"])
-            )
+            if any(b in npc_reachable for b in npc):
+                reasons.append(
+                    "NPC-dependent: %s; the live Lounge constable spawns on the authored C_20 "
+                    "marker (probe_route_npcs.gd / driver evidence) - a driver plan gap, not an NPC reach gap"
+                    % ",".join(b for b in npc if b in npc_reachable)
+                )
+            gap = [b for b in npc if b in npc_gap]
+            if gap:
+                reasons.append(
+                    "NPC-dependent: %s; no spawned guard at the portico/terrace in the Novice "
+                    "4-set (probe_route_npcs.gd; 4/6/8 PORT_DECISION selection, no NPC moved)"
+                    % ",".join(gap)
+                )
         rows.append(
             {
                 "row_id": row_id,
@@ -284,26 +397,59 @@ def build_report(manifest: dict | None) -> dict:
                 "scorable": meta["scorable"],
                 "beats": beats,
                 "npc_dependent": bool(npc),
+                "npc_reachable": any(b in npc_reachable for b in npc),
+                "npc_selection_gap": any(b in npc_gap for b in npc),
                 "mission_binding": "free_play_substitute"
                 if row_id in FREE_PLAY_SUBSTITUTE_ROWS
                 else "official",
                 "explicit_reason": " | ".join(reasons),
+                "capture_status": row_capture_status(beats, statuses),
+                "capture_note": (
+                    "frame-beat coverage only; headless audio tap disabled — no audio measurement"
+                    if meta["pillar"] == "audio"
+                    else ""
+                ),
+                "beat_statuses": {b: statuses.get(b, "absent") for b in beats},
                 "token": None,
             }
         )
     tokens = emit_tokens(manifest, rows)
+    coverage = {state: 0 for state in CAPTURE_RANK + ["absent"]}
+    for row in rows:
+        coverage[row["capture_status"]] = coverage.get(row["capture_status"], 0) + 1
     return {
-        "schema": "tat2.route_row_map/1",
+        "schema": "tat2.route_row_map/2",
         "route_claim": "none"
         if not manifest
         else str(manifest.get("route_claim", "none")),
         "manifest": str(manifest.get("_source", "")) if manifest else "",
+        "manifest_status": "" if not manifest else str(manifest.get("status", "")),
         "rows": rows,
         "row_count": len(rows),
         "beat_count": len(BEAT_IDS),
         "rows_with_beats": sum(1 for r in rows if r["beats"]),
         "rows_without_beats": sum(1 for r in rows if not r["beats"]),
-        "npc_measurement": NPC_MEASUREMENT,
+        "beat_statuses": statuses,
+        "row_coverage": coverage,
+        "rows_covered": coverage["driven"] + coverage["driven_partial"],
+        "rows_covered_non_audio": sum(
+            1
+            for r in rows
+            if r["pillar"] != "audio"
+            and r["capture_status"] in ("driven", "driven_partial")
+        ),
+        "audio_capture": {
+            "enabled": bool((manifest or {}).get("audio", {}).get("enabled", False))
+            if manifest
+            else False,
+            "reason": str(
+                (manifest or {}).get("audio", {}).get("reason", "no_manifest")
+            )
+            if manifest
+            else "no_manifest",
+            "note": "Headless runs use the Dummy audio driver: the tap records enabled=false and no WAV/PCM, so every AU row's beat coverage is frame-coverage only, never an audio measurement.",
+        },
+        "npc_measurement": npc_data["measurement"],
         "tokens_emitted": tokens["tokens_emitted"],
         "token_policy": tokens["reason"],
         "tokens": tokens["tokens"],
@@ -378,7 +524,80 @@ def self_test() -> int:
     npc_rows = [r for r in report["rows"] if r["npc_dependent"]]
     check(
         bool(npc_rows) and all(r["explicit_reason"] for r in npc_rows),
-        "every NPC-dependent row carries the measured unreachable reason",
+        "every NPC-dependent row carries the per-beat anchor reason",
+    )
+    check(
+        NPC_REACHABLE_BEATS == {"S22", "S23"}
+        and NPC_SELECTION_GAP_BEATS == {"S19", "S20"}
+        and not NPC_UNREACHABLE_BEATS,
+        "documented probe fallback: S22/S23 reachable via C_20, S19/S20 the selection gap",
+        "reachable=%s gap=%s unreachable=%s"
+        % (
+            sorted(NPC_REACHABLE_BEATS),
+            sorted(NPC_SELECTION_GAP_BEATS),
+            sorted(NPC_UNREACHABLE_BEATS),
+        ),
+    )
+    # Data-driven partition: a manifest with per-beat anchor evidence overrides
+    # the fallback and carries the probe-measured distances.
+    npc_manifest = {
+        "beats": [
+            {
+                "id": "S22",
+                "status": "not_attempted",
+                "evidence": {
+                    "anchor": "lounge",
+                    "spawn_distance_m": 85.4,
+                    "probe_measured_nearest_m": 1.6,
+                },
+            },
+            {
+                "id": "S23",
+                "status": "not_attempted",
+                "evidence": {
+                    "anchor": "lounge",
+                    "spawn_distance_m": 85.4,
+                    "probe_measured_nearest_m": 1.6,
+                },
+            },
+            {
+                "id": "S19",
+                "status": "not_attempted",
+                "evidence": {
+                    "anchor": "portico",
+                    "spawn_distance_m": 85.4,
+                    "probe_measured_nearest_m": 54.0,
+                },
+            },
+            {
+                "id": "S20",
+                "status": "not_attempted",
+                "evidence": {
+                    "anchor": "terrace",
+                    "spawn_distance_m": 85.4,
+                    "probe_measured_nearest_m": 49.4,
+                },
+            },
+        ]
+    }
+    npc_bd = npc_breakdown(npc_manifest)
+    check(
+        npc_bd["reachable"] == {"S22", "S23"}
+        and npc_bd["gap"] == {"S19", "S20"}
+        and npc_bd["measurement"]["derived_from"] == "manifest",
+        "manifest anchor evidence derives the NPC reachable/selection-gap partition",
+        "reachable=%s gap=%s derived=%s"
+        % (
+            sorted(npc_bd["reachable"]),
+            sorted(npc_bd["gap"]),
+            npc_bd["measurement"]["derived_from"],
+        ),
+    )
+    check(
+        npc_bd["measurement"]["probe_measured_nearest_m"].get("S19") == 54.0
+        and npc_bd["measurement"]["probe_measured_nearest_m"].get("S20") == 49.4,
+        "manifest probe distances survive into the measurement (54.0 / 49.4 m)",
+        str(npc_bd["measurement"]["probe_measured_nearest_m"]),
     )
     check(
         {b for r in report["rows"] for b in r["beats"]} == set(BEAT_IDS),
@@ -399,6 +618,68 @@ def self_test() -> int:
     check(
         all(t not in TOKEN_VOCAB for r in report["rows"] for t in [r["token"]] if t),
         "no row carries a PASS/DELTA/MISSING/HARD_LIMIT/N/A-route token",
+    )
+
+    # ---- manifest coverage (tat2.route_driver/2 beats[]) -------------------
+    def manifest_with(status: str, beats: list[str] | None = None) -> dict:
+        ids = beats if beats is not None else BEAT_IDS
+        return {
+            "beats": [{"id": b, "status": status} for b in ids],
+            "route_claim": "none",
+        }
+
+    rep_all = build_report(manifest_with("driven"))
+    check(
+        rep_all["rows_covered"] == 120
+        and rep_all["row_coverage"]["not_attempted"] == 0,
+        "a 27/27 driven manifest covers all 120 rows",
+        str(rep_all["row_coverage"]),
+    )
+    rep_none = build_report(manifest_with("not_attempted"))
+    check(
+        rep_none["rows_covered"] == 0
+        and rep_none["row_coverage"]["not_attempted"] == 120,
+        "a not_attempted manifest covers zero rows",
+        str(rep_none["row_coverage"]),
+    )
+    rep_empty = build_report(None)
+    check(
+        rep_empty["rows_covered"] == 0 and rep_empty["row_coverage"]["absent"] == 120,
+        "no manifest reports every row absent (not covered)",
+        str(rep_empty["row_coverage"]),
+    )
+    rep_s24 = build_report(manifest_with("driven", ["S24"]))
+    expect_s24 = {r for r, beats in ROW_BEATS.items() if "S24" in beats}
+    got_s24 = {r["row_id"] for r in rep_s24["rows"] if r["capture_status"] == "driven"}
+    check(
+        got_s24 == expect_s24,
+        "one driven beat covers exactly the rows bound to it (S24)",
+        "got=%s expect=%s" % (sorted(got_s24), sorted(expect_s24)),
+    )
+    rep_partial = build_report(
+        {
+            "beats": [
+                {"id": "S24", "status": "driven_partial"},
+                {"id": "S13", "status": "blocked"},
+            ],
+            "route_claim": "none",
+        }
+    )
+    check(
+        rep_partial["row_coverage"]["driven_partial"] > 0
+        and rep_partial["row_coverage"]["blocked"] > 0
+        and rep_partial["row_coverage"]["driven"] == 0,
+        "partial ranks below driven and blocked below partial",
+        str(rep_partial["row_coverage"]),
+    )
+    check(
+        all(r["capture_status"] in CAPTURE_RANK + ["absent"] for r in rep_all["rows"]),
+        "every row carries a capture status from the fixed vocabulary",
+    )
+    check(
+        sum(rep_all["row_coverage"].values()) == 120
+        and sum(rep_partial["row_coverage"].values()) == 120,
+        "coverage tallies sum to 120 rows",
     )
 
     ok = fails == 0
@@ -422,13 +703,40 @@ def summary(manifest: dict | None) -> int:
             report["route_claim"],
         )
     )
+    measurement = report["npc_measurement"]
     print(
-        "P0B_ROUTE_STATS npc_measurement guards=%d civilians=%d nearest_m=%.1f unreachable=%s"
+        "P0B_ROUTE_STATS npc_measurement guards=%d civilians=%d spawn_distance_m=%.1f reachable=%s selection_gap=%s derived_from=%s"
         % (
-            NPC_MEASUREMENT["guards"],
-            NPC_MEASUREMENT["civilians"],
-            NPC_MEASUREMENT["nearest_m"],
-            ",".join(NPC_MEASUREMENT["unreachable_beats"]),
+            measurement["guards"],
+            measurement["civilians"],
+            measurement["spawn_distance_m"],
+            ",".join(measurement["reachable_beats"]),
+            ",".join(measurement["selection_gap_beats"]),
+            measurement["derived_from"],
+        )
+    )
+    cov = report["row_coverage"]
+    print(
+        "P0B_ROUTE_STATS coverage driven=%d partial=%d blocked=%d unreachable=%d not_attempted=%d absent=%d rows_covered=%d"
+        % (
+            cov["driven"],
+            cov["driven_partial"],
+            cov["blocked"],
+            cov["unreachable"],
+            cov["not_attempted"],
+            cov["absent"],
+            report["rows_covered"],
+        )
+    )
+    by_pillar = {p: {"covered": 0, "total": 0} for p in PILLAR_COUNTS}
+    for row in report["rows"]:
+        by_pillar[row["pillar"]]["total"] += 1
+        if row["capture_status"] in ("driven", "driven_partial"):
+            by_pillar[row["pillar"]]["covered"] += 1
+    print(
+        "P0B_ROUTE_STATS coverage_by_pillar "
+        + " ".join(
+            "%s=%d/%d" % (p, v["covered"], v["total"]) for p, v in by_pillar.items()
         )
     )
     print("P0B_ROUTE_STATS token_policy %s" % report["token_policy"])

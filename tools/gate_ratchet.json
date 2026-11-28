@@ -1,299 +1,299 @@
 {
-  "schema": "tat2.gate_ratchet/1",
-  "measured_on": "900f8eb",
-  "source": "Phase 3 final baseline, 2026-11-28, one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head 900f8eb (route-code merge; Cleanout, route instruments, GC fallback, HDR cubemaps, nav v2): compile 234/0, run_tests 329/0, M2 12/0, E2E 310/310 (a2 22/22, p2 17/17), P1 safe 86/doors 49/beams 9/ward 44/street 31, landscape 7/0, nav 97/0, GC 55/0, cubemap 51/0, audio 135/0, VO 60/0, AEM 77/0, P5 54, Den 9, Den window 44, route NPC 8 (4->8, per-beat anchors), manifest 112/73/39/0, collision 868852/0.869/0/2, locks 162, errscan 31/33 + 0-1/2 + 482-495/495 new=0, audit 12660/12703, texture 796/1/0, perf 78, string 311/199/112, gate ratchet PASS. Floors raised, none lowered: compile 229->234, run_tests 328->329, E2E 300->310, nav 70->97, cubemap 37->51, GC 52->55, manifest.tracked 109->112, capture poses 7->9, audio 123->135, VO 53->60, den_window 34->44, route NPC 8 (new; was 4; per-beat anchors), errscan run_tests ceiling 482->495.",
-  "note": "Floors, not exact counts: a wave may add tests/files but must never lower a floor or introduce a failure. Counts are read from the committed log and compared with >=; failure counts are exact zeros, e2e.passed must equal e2e.total, and the e2e_p2 expected_fail/expected_delta/fixed values are enforced as exact zeros (zero_groups). Update only with a real gate log in docs/reports/logs/ (see tools/check_gate_ratchet.py for the evidence layout).",
-  "report": "docs/reports/phase3-final-gates-20261128.md",
-  "evidence": {
-    "dir": "docs/reports/logs/final",
-    "compile": "compile.log",
-    "run_tests": "run_tests.log",
-    "m2": "m2.log",
-    "e2e": "e2e.log",
-    "e2e_a2": "e2e_a2.log",
-    "e2e_p2": "e2e_p2.log",
-    "parity_only": "parity_only.log",
-    "p0b_capture": "p0b_manifest_validate.log",
-    "p0b_capture_self_test": "p0b_capture_self_test.log",
-    "p0b_kf27_reference": "p0b_kf27_reference.log",
-    "probe_leak": "probe_leak.log",
-    "audit": "audit.log",
-    "texture_cap": "texture_cap.log",
-    "perf_guard": "perf_guard.log",
-    "probe_door_walk": "probe_door_walk.log",
-    "probe_viewmodel_truth": "probe_viewmodel_truth.log",
-    "probe_niagara": "probe_niagara.log",
-    "probe_blackjack_race": "probe_blackjack_race.log",
-    "probe_geometry_placement": "probe_geometry_placement.log",
-    "probe_collision": "probe_collision_authored.log",
-    "probe_collision_maps": "probe_collision_authored.log",
-    "lock_inventory": "probe_lock_inventory.log",
-    "string_audit": "string_audit.log",
-    "literal_greps": "literal_greps.log",
-    "runtime_smoke": "runtime_smoke.log",
-    "probe_guard_positions_guildhall": "probe_guard_positions_guildhall.log",
-    "probe_guard_positions_old_manor": "probe_guard_positions_old_manor.log",
-    "beam_geometry": "test_beam_geometry.log",
-    "probe_device_meshes": "probe_device_meshes.log",
-    "probe_gc_destruction": "probe_gc_destruction.log",
-    "test_gc_break_trigger": "test_gc_break_trigger.log",
-    "test_w10a2_civilian": "test_w10a2_civilian.log",
-    "test_w10a2_guard_placement": "test_w10a2_guard_placement.log",
-    "probe_p1_safe": "probe_p1_safe.log",
-    "probe_p1_doors": "probe_p1_doors.log",
-    "probe_p1_beams": "probe_p1_beams.log",
-    "probe_p1_ward": "probe_p1_ward.log",
-    "probe_p1_street": "probe_p1_street.log",
-    "test_w10a2_cream": "test_w10a2_cream.log",
-    "test_audio_control": "test_audio_control.log",
-    "probe_p5_ui": "probe_p5_ui.log",
-    "probe_den_spawn": "probe_den_spawn.log",
-    "p0b_route_self_test": "p0b_route_self_test.log",
-    "test_vo_director": "test_vo_director.log",
-    "probe_auto_exposure": "probe_auto_exposure.log",
-    "probe_cubemap": "probe_cubemap.log",
-    "probe_landscape_mask": "probe_landscape_mask.log",
-    "nav_runtime_probe": "nav_runtime_probe.log",
-    "producer_tests": "producer_tests.log",
-    "test_capture_p5_filter": "test_capture_p5_filter.log",
-    "p0b_capture_dry_run": "p0b_capture_dry_run.log",
-    "runtime_smoke_scan": "runtime_smoke_scan.log",
-    "gate_manifest": "gate_manifest.log",
-    "e2e_errscan": "e2e_errscan.log",
-    "test_roof_collision": "test_roof_collision.log",
-    "probe_den_window": "probe_den_window.log",
-    "probe_route_npcs": "probe_route_npcs.log",
-    "probe_mirror_split": "probe_mirror_split.log",
-    "probe_statetree_shadow": "probe_statetree_shadow.log",
-    "gate_ratchet": "gate_ratchet_poststamp.log"
+ "evidence": {
+  "audit": "audit.log",
+  "beam_geometry": "test_beam_geometry.log",
+  "compile": "compile.log",
+  "dir": "docs/reports/logs/final",
+  "e2e": "e2e.log",
+  "e2e_a2": "e2e_a2.log",
+  "e2e_errscan": "e2e_errscan.log",
+  "e2e_p2": "e2e_p2.log",
+  "gate_manifest": "gate_manifest.log",
+  "gate_ratchet": "gate_ratchet_poststamp.log",
+  "literal_greps": "literal_greps.log",
+  "lock_inventory": "probe_lock_inventory.log",
+  "m2": "m2.log",
+  "nav_runtime_probe": "nav_runtime_probe.log",
+  "p0b_capture": "p0b_manifest_validate.log",
+  "p0b_capture_dry_run": "p0b_capture_dry_run.log",
+  "p0b_capture_self_test": "p0b_capture_self_test.log",
+  "p0b_kf27_reference": "p0b_kf27_reference.log",
+  "p0b_route_self_test": "p0b_route_self_test.log",
+  "parity_only": "parity_only.log",
+  "perf_guard": "perf_guard.log",
+  "probe_auto_exposure": "probe_auto_exposure.log",
+  "probe_blackjack_race": "probe_blackjack_race.log",
+  "probe_collision": "probe_collision_authored.log",
+  "probe_collision_maps": "probe_collision_authored.log",
+  "probe_cubemap": "probe_cubemap.log",
+  "probe_den_spawn": "probe_den_spawn.log",
+  "probe_den_window": "probe_den_window.log",
+  "probe_device_meshes": "probe_device_meshes.log",
+  "probe_door_walk": "probe_door_walk.log",
+  "probe_gc_destruction": "probe_gc_destruction.log",
+  "probe_geometry_placement": "probe_geometry_placement.log",
+  "probe_guard_positions_guildhall": "probe_guard_positions_guildhall.log",
+  "probe_guard_positions_old_manor": "probe_guard_positions_old_manor.log",
+  "probe_landscape_mask": "probe_landscape_mask.log",
+  "probe_leak": "probe_leak.log",
+  "probe_mirror_split": "probe_mirror_split.log",
+  "probe_niagara": "probe_niagara.log",
+  "probe_p1_beams": "probe_p1_beams.log",
+  "probe_p1_doors": "probe_p1_doors.log",
+  "probe_p1_safe": "probe_p1_safe.log",
+  "probe_p1_street": "probe_p1_street.log",
+  "probe_p1_ward": "probe_p1_ward.log",
+  "probe_p5_ui": "probe_p5_ui.log",
+  "probe_route_npcs": "probe_route_npcs.log",
+  "probe_statetree_shadow": "probe_statetree_shadow.log",
+  "probe_viewmodel_truth": "probe_viewmodel_truth.log",
+  "producer_tests": "producer_tests.log",
+  "run_tests": "run_tests.log",
+  "runtime_smoke": "runtime_smoke.log",
+  "runtime_smoke_scan": "runtime_smoke_scan.log",
+  "string_audit": "string_audit.log",
+  "test_audio_control": "test_audio_control.log",
+  "test_capture_p5_filter": "test_capture_p5_filter.log",
+  "test_gc_break_trigger": "test_gc_break_trigger.log",
+  "test_roof_collision": "test_roof_collision.log",
+  "test_vo_director": "test_vo_director.log",
+  "test_w10a2_civilian": "test_w10a2_civilian.log",
+  "test_w10a2_cream": "test_w10a2_cream.log",
+  "test_w10a2_guard_placement": "test_w10a2_guard_placement.log",
+  "texture_cap": "texture_cap.log"
+ },
+ "gates": {
+  "audit": {
+   "coverage_den": 12703,
+   "coverage_num": 12660,
+   "unexpected": 0
   },
-  "gates": {
-    "compile": {
-      "checked": 235,
-      "broken": 0
-    },
-    "run_tests": {
-      "passes": 329,
-      "fails": 0
-    },
-    "m2": {
-      "passes": 12,
-      "fails": 0
-    },
-    "e2e": {
-      "passed": 310,
-      "total": 310,
-      "fails": 0
-    },
-    "e2e_a2": {
-      "passed": 22,
-      "total": 22,
-      "fails": 0
-    },
-    "e2e_p2": {
-      "expected_fail": 0,
-      "expected_delta": 0,
-      "fixed": 0,
-      "unexpected_fail": 0
-    },
-    "parity_only": {
-      "passes": 60,
-      "fails": 0
-    },
-    "p0b_capture": {
-      "poses": 7
-    },
-    "audit": {
-      "coverage_num": 12660,
-      "coverage_den": 12703,
-      "unexpected": 0
-    },
-    "texture_cap": {
-      "capped": 796,
-      "alpha_kept": 1,
-      "offenders": 0
-    },
-    "perf_guard": {
-      "checks": 78,
-      "fails": 0
-    },
-    "probe_collision": {
-      "maps": 3,
-      "coverage_ppm": 868852,
-      "dropped": 0,
-      "planar_skipped": 2
-    },
-    "lock_inventory": {
-      "applied": 162,
-      "containers": 152,
-      "door_nodes": 10
-    },
-    "string_audit": {
-      "routed": 311,
-      "authored": 199,
-      "invented": 112
-    },
-    "literal_greps": {
-      "code_hits": 0,
-      "ui_rating_literals": 0
-    },
-    "runtime_smoke": {
-      "errors": 0,
-      "mission_ready": 1
-    },
-    "probe_p1_safe": {
-      "checks": 91
-    },
-    "probe_p1_doors": {
-      "checks": 49
-    },
-    "probe_p1_beams": {
-      "checks": 9
-    },
-    "probe_p1_ward": {
-      "checks": 44
-    },
-    "probe_p1_street": {
-      "checks": 31
-    },
-    "test_w10a2_cream": {
-      "passes": 5,
-      "expected_fail": 0
-    },
-    "test_audio_control": {
-      "checks": 135,
-      "fails": 0
-    },
-    "probe_p5_ui": {
-      "checks": 54
-    },
-    "probe_den_spawn": {
-      "checks": 12,
-      "fails": 0
-    },
-    "p0b_route_self_test": {
-      "checks": 62,
-      "fails": 0
-    },
-    "test_vo_director": {
-      "checks": 60,
-      "fails": 0
-    },
-    "probe_auto_exposure": {
-      "passed": 77,
-      "fails": 0
-    },
-    "probe_cubemap": {
-      "passed": 51,
-      "fails": 0
-    },
-    "probe_landscape_mask": {
-      "checks": 7,
-      "fails": 0
-    },
-    "nav_runtime_probe": {
-      "checks": 97,
-      "fails": 0
-    },
-    "p0b_capture_self_test": {
-      "checks": 23,
-      "fails": 0
-    },
-    "probe_guard_positions_guildhall": {
-      "guards": 4,
-      "bucket_hit": 4,
-      "bucket_total": 4,
-      "lounge": 1
-    },
-    "probe_guard_positions_old_manor": {
-      "guards": 4,
-      "bucket_hit": 4,
-      "bucket_total": 4,
-      "lounge": 0
-    },
-    "probe_niagara": {
-      "files": 107,
-      "authored": 3695,
-      "active": 1048,
-      "systems": 16
-    },
-    "beam_geometry": {
-      "cards": 330,
-      "fails": 0
-    },
-    "producer_tests": {
-      "stealthball_checks": 22,
-      "ui_pixel_checks": 15,
-      "nav_checks": 7
-    },
-    "probe_device_meshes": {
-      "checks": 11,
-      "actors": 229,
-      "visible_parts": 1145,
-      "hidden_parts": 0
-    },
-    "probe_gc_destruction": {
-      "checks": 55,
-      "fails": 0
-    },
-    "test_gc_break_trigger": {
-      "checks": 21,
-      "fails": 0
-    },
-    "test_w10a2_civilian": {
-      "passed": 23,
-      "total": 23,
-      "fails": 0
-    },
-    "test_w10a2_guard_placement": {
-      "passes": 35,
-      "fails": 0
-    },
-    "probe_geometry_placement": {
-      "checks": 7,
-      "fails": 0,
-      "pending_regeneration": 0
-    },
-    "test_capture_p5_filter": {
-      "checks": 5
-    },
-    "p0b_capture_dry_run": {
-      "poses": 9
-    },
-    "p0b_kf27_reference": {
-      "met_num": 9,
-      "met_den": 9
-    },
-    "runtime_smoke_scan": {
-      "checks": 29,
-      "fails": 0
-    },
-    "gate_manifest": {
-      "tracked": 113,
-      "retired": 40,
-      "orphans": 0
-    },
-    "e2e_errscan": {
-      "new": 0,
-      "e2e_min": 31,
-      "e2e_ceiling": 33,
-      "e2e_a2_min": 0,
-      "e2e_a2_ceiling": 2,
-      "run_tests_min": 482,
-      "run_tests_ceiling": 495
-    },
-    "test_roof_collision": {
-      "checks": 106
-    },
-    "probe_den_window": {
-      "checks": 44
-    },
-    "probe_route_npcs": {
-      "checks": 8,
-      "fails": 0
-    },
-    "probe_mirror_split": {
-      "checks": 39
-    }
+  "beam_geometry": {
+   "cards": 330,
+   "fails": 0
+  },
+  "compile": {
+   "broken": 0,
+   "checked": 235
+  },
+  "e2e": {
+   "fails": 0,
+   "passed": 310,
+   "total": 310
+  },
+  "e2e_a2": {
+   "fails": 0,
+   "passed": 22,
+   "total": 22
+  },
+  "e2e_errscan": {
+   "e2e_a2_ceiling": 2,
+   "e2e_a2_min": 0,
+   "e2e_ceiling": 33,
+   "e2e_min": 31,
+   "new": 0,
+   "run_tests_ceiling": 495,
+   "run_tests_min": 482
+  },
+  "e2e_p2": {
+   "expected_delta": 0,
+   "expected_fail": 0,
+   "fixed": 0,
+   "unexpected_fail": 0
+  },
+  "gate_manifest": {
+   "orphans": 0,
+   "retired": 40,
+   "tracked": 113
+  },
+  "literal_greps": {
+   "code_hits": 0,
+   "ui_rating_literals": 0
+  },
+  "lock_inventory": {
+   "applied": 162,
+   "containers": 152,
+   "door_nodes": 10
+  },
+  "m2": {
+   "fails": 0,
+   "passes": 12
+  },
+  "nav_runtime_probe": {
+   "checks": 97,
+   "fails": 0
+  },
+  "p0b_capture": {
+   "poses": 7
+  },
+  "p0b_capture_dry_run": {
+   "poses": 9
+  },
+  "p0b_capture_self_test": {
+   "checks": 23,
+   "fails": 0
+  },
+  "p0b_kf27_reference": {
+   "met_den": 9,
+   "met_num": 9
+  },
+  "p0b_route_self_test": {
+   "checks": 62,
+   "fails": 0
+  },
+  "parity_only": {
+   "fails": 0,
+   "passes": 60
+  },
+  "perf_guard": {
+   "checks": 78,
+   "fails": 0
+  },
+  "probe_auto_exposure": {
+   "fails": 0,
+   "passed": 77
+  },
+  "probe_collision": {
+   "coverage_ppm": 868852,
+   "dropped": 0,
+   "maps": 3,
+   "planar_skipped": 2
+  },
+  "probe_cubemap": {
+   "fails": 0,
+   "passed": 51
+  },
+  "probe_den_spawn": {
+   "checks": 12,
+   "fails": 0
+  },
+  "probe_den_window": {
+   "checks": 44
+  },
+  "probe_device_meshes": {
+   "actors": 229,
+   "checks": 11,
+   "hidden_parts": 0,
+   "visible_parts": 1145
+  },
+  "probe_gc_destruction": {
+   "checks": 55,
+   "fails": 0
+  },
+  "probe_geometry_placement": {
+   "checks": 7,
+   "fails": 0,
+   "pending_regeneration": 0
+  },
+  "probe_guard_positions_guildhall": {
+   "bucket_hit": 4,
+   "bucket_total": 4,
+   "guards": 4,
+   "lounge": 1
+  },
+  "probe_guard_positions_old_manor": {
+   "bucket_hit": 4,
+   "bucket_total": 4,
+   "guards": 4,
+   "lounge": 0
+  },
+  "probe_landscape_mask": {
+   "checks": 7,
+   "fails": 0
+  },
+  "probe_mirror_split": {
+   "checks": 39
+  },
+  "probe_niagara": {
+   "active": 1048,
+   "authored": 3695,
+   "files": 107,
+   "systems": 16
+  },
+  "probe_p1_beams": {
+   "checks": 9
+  },
+  "probe_p1_doors": {
+   "checks": 49
+  },
+  "probe_p1_safe": {
+   "checks": 91
+  },
+  "probe_p1_street": {
+   "checks": 31
+  },
+  "probe_p1_ward": {
+   "checks": 44
+  },
+  "probe_p5_ui": {
+   "checks": 54
+  },
+  "probe_route_npcs": {
+   "checks": 8,
+   "fails": 0
+  },
+  "producer_tests": {
+   "nav_checks": 7,
+   "stealthball_checks": 22,
+   "ui_pixel_checks": 15
+  },
+  "run_tests": {
+   "fails": 0,
+   "passes": 329
+  },
+  "runtime_smoke": {
+   "errors": 0,
+   "mission_ready": 1
+  },
+  "runtime_smoke_scan": {
+   "checks": 29,
+   "fails": 0
+  },
+  "string_audit": {
+   "authored": 199,
+   "invented": 112,
+   "routed": 311
+  },
+  "test_audio_control": {
+   "checks": 135,
+   "fails": 0
+  },
+  "test_capture_p5_filter": {
+   "checks": 5
+  },
+  "test_gc_break_trigger": {
+   "checks": 21,
+   "fails": 0
+  },
+  "test_roof_collision": {
+   "checks": 106
+  },
+  "test_vo_director": {
+   "checks": 60,
+   "fails": 0
+  },
+  "test_w10a2_civilian": {
+   "fails": 0,
+   "passed": 23,
+   "total": 23
+  },
+  "test_w10a2_cream": {
+   "expected_fail": 0,
+   "passes": 5
+  },
+  "test_w10a2_guard_placement": {
+   "fails": 0,
+   "passes": 35
+  },
+  "texture_cap": {
+   "alpha_kept": 1,
+   "capped": 796,
+   "offenders": 0
   }
+ },
+ "measured_on": "900f8eb",
+ "note": "Floors, not exact counts: a wave may add tests/files but must never lower a floor or introduce a failure. Counts are read from the committed log and compared with >=; failure counts are exact zeros, e2e.passed must equal e2e.total, and the e2e_p2 expected_fail/expected_delta/fixed values are enforced as exact zeros (zero_groups). Update only with a real gate log in docs/reports/logs/ (see tools/check_gate_ratchet.py for the evidence layout).",
+ "report": "docs/reports/phase3c-route-unblock-20261128.md",
+ "schema": "tat2.gate_ratchet/1",
+ "source": "Phase 3 final baseline, 2026-11-28, one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head 900f8eb (route-code merge; Cleanout, route instruments, GC fallback, HDR cubemaps, nav v2): compile 234/0, run_tests 329/0, M2 12/0, E2E 310/310 (a2 22/22, p2 17/17), P1 safe 86/doors 49/beams 9/ward 44/street 31, landscape 7/0, nav 97/0, GC 55/0, cubemap 51/0, audio 135/0, VO 60/0, AEM 77/0, P5 54, Den 9, Den window 44, route NPC 8 (4->8, per-beat anchors), manifest 112/73/39/0, collision 868852/0.869/0/2, locks 162, errscan 31/33 + 0-1/2 + 482-495/495 new=0, audit 12660/12703, texture 796/1/0, perf 78, string 311/199/112, gate ratchet PASS. Floors raised, none lowered: compile 229->234, run_tests 328->329, E2E 300->310, nav 70->97, cubemap 37->51, GC 52->55, manifest.tracked 109->112, capture poses 7->9, audio 123->135, VO 53->60, den_window 34->44, route NPC 8 (new; was 4; per-beat anchors), errscan run_tests ceiling 482->495."
 }

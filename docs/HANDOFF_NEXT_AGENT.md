@@ -1,6 +1,6 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `9c811a5` (`main`).
+**Repo:** `<repo>` · **Current tip:** `2417b35` (`main`).
 **Phase 3 merge:** PR #16 → `c015567`; docs tips #17 `facf6bd`, #18 `9c811a5`.
 **Measured code/gate head:** `900f8eb` (route-code merge); the final **59-gate**
 run was made at `5337828` (logs commit `0f6942c`). The post-gate repo-hygiene

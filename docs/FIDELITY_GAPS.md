@@ -56,6 +56,22 @@ partial. Final gate evidence: `docs/reports/phase3-final-gates-20261128.md`
   S19/S20/S22/S23 NPCs 85.4–150.7 m. The driver/scorer/telescope are in place;
   the remaining work is Phase 3C content.
 
+### Phase 3C route correction — 2026-11-28
+
+The blocked classification above is superseded by
+[`docs/reports/phase3c-triage-20261128.md`](reports/phase3c-triage-20261128.md):
+only **S12** is a content/spawn-selection defect. **S06** is the port's own 3D
+feet→Area3D reach metric (the ledger is authored open *on* the desk) plus a
+straight driver line through the authored office chair (near edge at ~59 % of
+the leg); **S13** is mostly the driver's eight-6 m-probe budget plus a follow
+leg cancelled by its own −0.9147 m climb abort, so `moved_m` 0.4208 is net
+displacement, not a room size; the **NPC** result is a spawn-anchored 30 m
+probe plus the 4-guard `PORT_DECISION` selection (the authored Lounge constable
+`C_20` is the S22 anchor and `C_32`/`C_90` the S19/S20 candidates, none selected
+in the Novice set). No NPC is moved and the 4/6/8 count is unchanged. S12
+(safe-room spawn/selection) stays open to the `s12-spawn` lane and no floor is
+invented at 25.0.
+
 ## Phase 1/2 integration — 2026-11-27 (headless gates, no GPU score)
 
 Seven lanes merged (six by cherry-pick, mirrors by fast-forward at `07ecb56`)

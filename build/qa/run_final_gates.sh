@@ -602,6 +602,51 @@ qa_route_self_test() {
 	printf 'p0b_route.sh refuses an injected --seed (exit 2, no Godot)\n'
 	"$ROOT/build/qa/p0b_route.sh" --dry-run --seed='1; echo X' >/dev/null 2>&1
 	[ $? -eq 2 ] || { echo "FAIL: injected --seed was not refused with exit 2" >&2; return 1; }
+	# SEC round 4 (#29 Low: P0B_ROUTE_EVIDENCE_DIR was an unvalidated write
+	# root): an escaping override must exit 2 before any mkdir/flock/Godot.
+	printf 'p0b_route.sh refuses an escaping P0B_ROUTE_EVIDENCE_DIR (exit 2, no Godot)\n'
+	P0B_ROUTE_EVIDENCE_DIR="$ROOT/../escape" "$ROOT/build/qa/p0b_route.sh" --dry-run --tag=negctl >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: escaping P0B_ROUTE_EVIDENCE_DIR was not refused with exit 2" >&2; return 1; }
+	# SEC round 4 (#29 Low: p0b_route.sh had no positive control, only the
+	# route_driver.sh one below): a normal --dry-run --tag must pass validation
+	# and reach the flock/Godot stage. A `flock` stub on PATH stands in for the
+	# launch so the check stays cheap; the stub marks that it ran. The run
+	# writes to a temp evidence root under $ROOT (never the tracked dry-run
+	# log), and the tracked log hash is asserted unchanged before/after.
+	printf 'p0b_route.sh accepts a normal --tag (reaches the flock stage)\n'
+	P0B_STUB="$(mktemp -d "${TMPDIR:-/tmp}/tat2-p0b-stub.XXXXXX")" || return 1
+	P0B_EVROOT="$(mktemp -d "$ROOT/build/qa/p0b_route_selftest.XXXXXX")" || {
+		rm -rf "$P0B_STUB"
+		return 1
+	}
+	{
+		printf '#!/usr/bin/env bash\n'
+		printf ': >%q\n' "$P0B_STUB/reached"
+		printf 'exit 0\n'
+	} >"$P0B_STUB/flock"
+	chmod +x "$P0B_STUB/flock"
+	P0B_TRACKED_LOG="$ROOT/docs/reports/logs/p0b-route/dry-run/dry-run.log"
+	p0b_tracked_before="$(sha256sum "$P0B_TRACKED_LOG" | awk '{print $1}')" || {
+		rm -rf "$P0B_STUB" "$P0B_EVROOT"
+		echo "FAIL: tracked p0b-route dry-run.log missing before the control" >&2
+		return 1
+	}
+	PATH="$P0B_STUB:$PATH" P0B_ROUTE_EVIDENCE_DIR="$P0B_EVROOT" \
+		"$ROOT/build/qa/p0b_route.sh" --dry-run --tag=posctl >/dev/null 2>&1
+	p0b_pos_rc=$?
+	p0b_tracked_after="$(sha256sum "$P0B_TRACKED_LOG" | awk '{print $1}')"
+	if [ "$p0b_pos_rc" -ne 0 ] || [ ! -f "$P0B_STUB/reached" ]; then
+		rm -rf "$P0B_STUB" "$P0B_EVROOT"
+		echo "FAIL: p0b normal --tag did not reach the flock stage (exit $p0b_pos_rc)" >&2
+		return 1
+	fi
+	if [ "$p0b_tracked_before" != "$p0b_tracked_after" ]; then
+		rm -rf "$P0B_STUB" "$P0B_EVROOT"
+		echo "FAIL: positive control changed the tracked dry-run.log ($p0b_tracked_before -> $p0b_tracked_after)" >&2
+		return 1
+	fi
+	printf 'tracked p0b-route dry-run.log sha256 unchanged (%s)\n' "$p0b_tracked_after"
+	rm -rf "$P0B_STUB" "$P0B_EVROOT"
 	# SEC round 3: `--out` used to be interpolated into a `flock -c` shell
 	# string, so a quote / `$()` / backtick / newline injected a command. The
 	# wrapper now validates the realpath against a path-character allowlist and

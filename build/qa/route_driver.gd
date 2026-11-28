@@ -257,8 +257,13 @@ func _safe_tag(value: String) -> bool:
 ## Resolve an explicit `--out` against the repo root and reject anything a `..`
 ## segment would walk outside it. Returns "" when the path escapes. Compared on
 ## `simplify_path()` so `docs/../docs/x` still maps inside the repo. This is a
-## *textual* check and does not resolve symlinks; a symlinked escape stays a
-## recorded Low (operator-only, not a privilege boundary).
+## *textual* check and does not resolve symlinks, by design: the resolving
+## enforcement lives in the shell wrapper (`route_driver.sh` re-resolves the
+## evidence dir with `realpath` after mkdir and aborts outside the root). This
+## in-process check is only the backstop for a direct
+## `--script route_driver.gd` invocation, which is operator-only (same
+## privilege as the shell), so a symlinked escape there is not a privilege
+## boundary. Recorded #29 Low, closed by the wrapper recheck + this note.
 func _contain_out(value: String) -> String:
 	var base: String = _repo_root.simplify_path().trim_suffix("/")
 	var full: String = value

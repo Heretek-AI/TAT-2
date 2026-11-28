@@ -69,7 +69,7 @@
   },
   "gates": {
     "compile": {
-      "checked": 234,
+      "checked": 235,
       "broken": 0
     },
     "run_tests": {
@@ -142,7 +142,7 @@
       "mission_ready": 1
     },
     "probe_p1_safe": {
-      "checks": 86
+      "checks": 91
     },
     "probe_p1_doors": {
       "checks": 49
@@ -269,8 +269,8 @@
       "fails": 0
     },
     "gate_manifest": {
-      "tracked": 112,
-      "retired": 39,
+      "tracked": 113,
+      "retired": 40,
       "orphans": 0
     },
     "e2e_errscan": {

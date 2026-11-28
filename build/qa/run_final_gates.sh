@@ -283,7 +283,7 @@ gate_marker m2 "$OUT/m2.log" "M2_SUMMARY: fails=0" \
 #     holds. The measured check counts are pinned on purpose (same convention
 #     as E2E/p2): a probe that silently loses checks must be re-measured.
 gate_marker probe_p1_safe "$OUT/probe_p1_safe.log" \
-	"P1_SAFE PASS checks=86 fails=0" \
+	"P1_SAFE PASS checks=91 fails=0" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_p1_safe.gd
 

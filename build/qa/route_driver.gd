@@ -87,10 +87,16 @@ const MAX_TELEPORT_STEP_M: float = 2.0
 ## stays; the drop side is a separately labelled tolerance because the route's
 ## own safe-room catwalk step-down measured 0.9147 m and the probe loop can
 ## leave the body on a 1.2 m crate. The authored stair risers (0.87 m) are walked
-## one waypoint at a time. 1.30 m stays well below the 1.84 m safe-room
-## floor/dressing mismatch, so a fall into that S12 hole still aborts.
+## one waypoint at a time.
+##
+## Phase 3C integrator (docs/reports/phase3c-route-unblock-20261128.md): the
+## Area7 linked safe-room start sits on the `SM_Civic_CornerB_Wall_Ext_2x8`
+## corner block (collision top 26.0) and the room floor is 24.4509, i.e. the
+## authored start is a one-way **1.54 m** drop. The old 1.30 m tolerance aborted
+## the first follow leg at that measured drop. 1.60 m is the measured drop plus
+## margin and still aborts the superseded Area6 1.84 m floor/dressing mismatch.
 const MAX_CLIMB_RISE_M: float = 0.9
-const MAX_DROP_M: float = 1.30
+const MAX_DROP_M: float = 1.60
 ## Authored telescope Area3D (mission_controller `_den_telescope_pos`).
 const DEN_TELESCOPE_XZ := Vector2(-4.9202, 270.7337)
 ## Approach waypoint 1.5 m inboard of the scope; the Area radius is 1.8 m.
@@ -108,15 +114,15 @@ const DEN_HUB_XZ := Vector2(1.20, 269.80)
 ## capsule-centre -> ledger 1.7207 m, probe_den_spawn A/B).
 const DEN_LEDGER_CHAIR_FLANK_XZ := Vector2(-3.60, 268.35)
 const DEN_LEDGER_DESK_FRONT_XZ := Vector2(-3.0533, 268.7686)
-## Authored Contract 02 safe-room spawn (peripheryA TATSafeRoomPlayerStart_0).
-const SAFE_ROOM_SPAWN_XZ := Vector2(127.2747, -5.3296)
 ## The BP_TATSafeRoom-linked P-level start (`Guildhall_P:PersistentLevel.
-## TATSafeRoomPlayerStart_0`, SafeRoomIndex 6). The producer drops the index, so
-## the mission currently selects the Area6 start above; when s12-spawn fixes the
-## selection this chain is the authored safe room -> KF15/KF16 one (13.3/37.9 m).
+## TATSafeRoomPlayerStart_0`, SafeRoomIndex 6) at the Area7 room. S12 spawns the
+## mission here (the link wins over the Area6 `AreaIndex` start at
+## (127.2747, -5.3296), which is kept only as the legacy contract anchor).
+const SAFE_ROOM_SPAWN_XZ := Vector2(-15.109, 82.7748)
 const SAFE_ROOM_PLEVEL_XZ := Vector2(-15.109, 82.7748)
-## safe_room_dressing.gd LANTERN_OFFSET over WALL_ANCHOR (126.29, 25.0, -2.28).
-const SAFE_ROOM_LANTERN_POS := Vector3(126.89, 26.6, -2.285)
+## safe_room_dressing.gd LANTERN_OFFSET (0.6, 1.6, -0.005) over WALL_ANCHOR
+## (-13.3649, 24.4509, 78.842): the Area7 lantern station.
+const SAFE_ROOM_LANTERN_POS := Vector3(-12.7649, 26.0509, 78.837)
 ## Measured KF16 car / KF15 alley anchors (probe_p1_street.gd, authored).
 const STREET_CAR_POS := Vector3(19.0, 18.5304, 66.3382)
 const STREET_ALLEY_CENTER := Vector3(-5.6, 24.46, 73.5)

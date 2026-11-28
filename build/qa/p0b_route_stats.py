@@ -593,9 +593,15 @@ def self_test() -> int:
             npc_bd["measurement"]["derived_from"],
         ),
     )
+    # The manifest records one-decimal probe distances; closeness within half a
+    # decimal step proves the values survived (exact float == is avoided).
+    s19_m = npc_bd["measurement"]["probe_measured_nearest_m"].get("S19")
+    s20_m = npc_bd["measurement"]["probe_measured_nearest_m"].get("S20")
     check(
-        npc_bd["measurement"]["probe_measured_nearest_m"].get("S19") == 54.0
-        and npc_bd["measurement"]["probe_measured_nearest_m"].get("S20") == 49.4,
+        isinstance(s19_m, (int, float))
+        and isinstance(s20_m, (int, float))
+        and abs(s19_m - 54.0) < 0.051
+        and abs(s20_m - 49.4) < 0.051,
         "manifest probe distances survive into the measurement (54.0 / 49.4 m)",
         str(npc_bd["measurement"]["probe_measured_nearest_m"]),
     )

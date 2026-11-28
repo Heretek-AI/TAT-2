@@ -19,13 +19,15 @@ generated data or gate file is touched by this note.
 
 **Evidence base.** A committed clean-tree run of the continuous route driver at
 `1f3a50d` (`docs/reports/logs/p0b-route-driver/cleanout_route/manifest.json`,
-committed in `5eb96cf`; manifest `git.dirty=false`, `git.sha=1f3a50d…`,
-`route_claim=none`) plus the authored level records under
-`game/data/generated/levels/` and the extracted raw actor JSON under
-`extracted/json/Maps/`. Line numbers for `build/qa/route_driver.gd` refer to the
-file **at `1f3a50d`** (the branch version, 1,482 lines); the base-branch copy is
-the older 530-line segment. Recomputed geometry below is arithmetic on those
-records and is labelled as recomputation, not a new engine run.
+committed in `5eb96cf` — that file exists only on the blocked route branch, not
+in the base tree, so it is read with `git show 5eb96cf:…`; manifest
+`git.dirty=false`, `git.sha=1f3a50d…`, `route_claim=none`) plus the authored
+level records under `game/data/generated/levels/` and the extracted raw actor
+JSON under `extracted/json/Maps/`. Line numbers for `build/qa/route_driver.gd`
+refer to the file **at `1f3a50d`** (the branch version, 1,482 lines); the
+base-branch copy is the older 530-line segment. Recomputed geometry below is
+arithmetic on those records and is labelled as recomputation, not a new engine
+run.
 
 ---
 
@@ -57,21 +59,25 @@ ledger position are the content, and the fix is
 line from the post-telescope pose `DEN_TELE_APPROACH_XZ = Vector2(-3.40, 270.90)`
 (`build/qa/route_driver.gd:74` at `1f3a50d`) to the Area3D XZ via
 `_approach_area()` (`route_driver.gd:509-533`). The authored
-`SM_OfficeChair` is at `(-2.617, 40.118, 268.188)`
-(`ThievesDen_Geo.tatlevel.json`), and its authored collision is four box
-elements whose world AABB is `x −3.275…−1.960`, `z 267.956…269.978`, top
-`y 40.735` (`game/data/generated/mesh_collision.json`,
-`/Game/Art/Environment/Props/Furniture/Seating/SM_OfficeChair`).
+`SM_OfficeChair` is at `(-2.6172, 40.1177, 268.1881)` with basis
+`[-0.88267, 0, 0.46999, 0, 1, 0, -0.46999, 0, -0.88267]`
+(`ThievesDen_Geo.tatlevel.json`). Its world footprint under that basis is
+`x −3.248…−1.989`, `y 40.115…41.489`, `z 267.580…268.803` — the GLB POSITION
+bounds transformed by the level basis/pos (recomputed here to within 4 mm on x
+and exactly on y/z). The four authored `mesh_collision` boxes fill the walkable
+band `z 267.704…268.808`, top `y 41.473`, through the port transform.
 
 - The scout's measurement is **0.26 m off the line**.
 - Recomputed here from the manifest leg start `(-3.3426, 270.8813)` to the
   Area3D XZ `(-2.0558, 267.3667)`: the chair **centre is 0.2446 m** off that
-  line and the line enters the chair's collision AABB at 26 % of the leg
-  (≈0.97 m from the start). The two readings differ only by endpoint
-  convention (centre vs AABB edge; 0.245–0.247 m), so the scout's 0.26 m is
-  confirmed within ~1.5 cm.
-- The body therefore stalls against furniture ~2.15 m along a 3.74 m leg, which
-  is why the leg exhausts its 900-frame budget ~1.93 m from the Area3D.
+  line, and the line reaches the chair's near edge at
+  `(270.8813 − 268.803) / (270.8813 − 267.3667) ≈ 59 %` of the leg — **~2.21 m
+  from the start**, not 0.97 m. The 0.26 m and 0.2446 m readings differ only by
+  endpoint convention (centre vs AABB edge, 0.245–0.247 m), so the scout's
+  0.26 m is confirmed within ~1.5 cm.
+- The body stalls at **2.15 m** along that 3.74 m leg, i.e. just short of the
+  chair's near edge with its capsule — which is why the leg exhausts its
+  900-frame budget ~1.93 m from the Area3D.
 
 So S06 has **two** independent causes: the 3D feet→origin metric (0.8849 m of
 desk height) *and* a straight-line driver path through the chair. Neither is a
@@ -322,7 +328,7 @@ car identity.
 
 | Beat | Handoff (§3) | Corrected classification | Root cause | Defect class |
 |---|---|---|---|---|
-| S06 | "ledger Area3D 0.89 m above the floor; reach 1.9348 vs 1.75" | ledger is authored **on** the desk; 0.8849 m is the 3D feet→Area3D-origin metric; the straight driver line also hits the office chair 0.26 m off it | `thief_character.gd:2512` + `INTERACT_RANGE` 1.75 (`:136`); chair AABB from `mesh_collision.json`; manifest S06 | metric + driver path — **not content** |
+| S06 | "ledger Area3D 0.89 m above the floor; reach 1.9348 vs 1.75" | ledger is authored **on** the desk; 0.8849 m is the 3D feet→Area3D-origin metric; the straight driver line also hits the office chair 0.26 m off it (near edge at ~59 % / 2.21 m) | `thief_character.gd:2512` + `INTERACT_RANGE` 1.75 (`:136`); chair footprint from the level record + GLB bounds; manifest S06 | metric + driver path — **not content** |
 | S13 | "local safe-room area only 5.81 m" | 5.811 m is the best of **eight 6 m probes**; the follow leg aborted after 21 frames on a **−0.9147 m** drop (`MAX_CLIMB_ABORT_M = 0.9`); no authored door/catwalk waypoint chain (`waypoints: []`) | `route_driver.gd:70,321-334,1301-1360` at `1f3a50d`; manifest S13 | instrument — **at least partly**; actual reach unmeasured |
 | NPC | "85.4–150.7 m, 0 within 30 m" | probe measures from the **spawn** with a 30 m rule; `C_20` is the authored Lounge constable `(43.7149, 27.05, −26.2188)`; live `Guard_3` spawns on it; `C_32/C_90/C_80/C_78` exist but the **Novice 4-guard PORT_DECISION + 10–120 m annulus** selects none | `probe_route_npcs.gd:31-33,86-90`; `mission_controller.gd:4026-4037,4083`; `guard_placement.gd:30-31,76-80` | probe anchor + selection — **no NPC moved** |
 | KF27 | "four failing terms are beam material" | `beam_row_band`, `one_band`, `glow_falloff` are pose/projection (a second powered beam `C_55` 2.72 m from the wide eye projects 15.4/38.7; `C_107` end-on); only `core_neutral` is material/exposure | `p0b_capture.gd:99-112`; `Guildhall_Gameplay.tatlevel.json`; `kf27_wide_rescore.txt` | pose/projection ×3 + **1 material term** |
@@ -338,8 +344,9 @@ documented 4-guard selection decision, and most of KF27 is a derived pose.
 ## 7. Open / not verified
 
 1. **S06 chair**: 0.26 m is confirmed to ~1.5 cm; the exact 0.26 m is the
-   scout's endpoint convention. The chair's *own* blocking footprint is the
-   authored 4-element AABB, recomputed here.
+   scout's endpoint convention. The chair's *own* blocking footprint is the GLB
+   bounds through the level basis (`x −3.248…−1.989`, `y 40.115…41.489`,
+   `z 267.580…268.803`), with the near edge entered at ~59 % of the leg.
 2. **KF27 `C_107` dot −0.983**: the end-on reading is verified (`abs(dot) = 0.9999`
    against the card's authored axis); the exact −0.983 (sign/normal convention)
    is **not verified**.
@@ -363,11 +370,15 @@ documented 4-guard selection decision, and most of KF27 is a derived pose.
 ## 8. Reproduction
 
 ```bash
-# S06 evidence (S06 beat: leg 900 frames, dist_m 1.9348, area 41.0028)
-python3 -c "import json;d=json.load(open('docs/reports/logs/p0b-route-driver/cleanout_route/manifest.json'));\
+# The cleanout manifest is committed only on the blocked route branch (5eb96cf),
+# not in the base tree, so read it out of that commit.
+git show 5eb96cf:docs/reports/logs/p0b-route-driver/cleanout_route/manifest.json \
+  > /tmp/opencode/cleanout_manifest.json
+# S06 evidence (S06 beat: leg 900 frames, dist_m 1.9348, area y 41.0028)
+python3 -c "import json;d=json.load(open('/tmp/opencode/cleanout_manifest.json'));\
 print([b['evidence'] for b in d['beats'] if b['id']=='S06'])"
 # S13 eight probes + vertical_climb_abort (-0.9147)
-python3 -c "import json;d=json.load(open('docs/reports/logs/p0b-route-driver/cleanout_route/manifest.json'));\
+python3 -c "import json;d=json.load(open('/tmp/opencode/cleanout_manifest.json'));\
 b=[b for b in d['beats'] if b['id']=='S13'][0];print(b['evidence']['best_probe_m'],b['evidence']['follow'])"
 # KF27 failing terms
 cat docs/reports/logs/phase3-gpu/kf27_wide_rescore.txt

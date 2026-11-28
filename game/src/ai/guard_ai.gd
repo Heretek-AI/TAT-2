@@ -107,9 +107,12 @@ const COMBAT_ROLE_RANGED: String = ReactionRoles.ROLE_RANGED
 ## guards do not scan eight bodies every physics frame.
 const BODY_SCAN_INTERVAL_S: float = 0.5
 const GUARD_BODY_GROUP: String = "guard_bodies"
-## Direct pickpocket reach (TATInteractionTargeterComponent.MaxInteractionRange
-## 175 cm, same value the player uses) plus eye/torso ray heights.
-const PICKPOCKET_RANGE_M: float = 1.75
+## Direct pickpocket reach is the player's single interaction predicate
+## (TATInteractionTargeterComponent.MaxInteractionRange 175 cm, capsule-centre
+## origin). The fallback applies only to a scripted/QA actor that is not the
+## player controller: such an actor drives no HUD prompt, so no prompt/outcome
+## disagreement is possible. These are the eye/torso ray heights.
+const PICKPOCKET_FALLBACK_RANGE_M: float = 1.75
 const PICKPOCKET_PLAYER_EYE_M: float = 1.3
 const PICKPOCKET_GUARD_TORSO_M: float = 1.1
 # Real UE values (game/data/generated/gameplay/downed.json + CT_AIStats;
@@ -2605,11 +2608,20 @@ func interact(_actor: Node) -> void:
 
 ## Reach + world-geometry LOS for a direct pickpocket (layer 1 only; both the
 ## player and this guard are excluded so capsules can never self-occlude).
+## Reach calls the player's shared predicate (capsule-centre origin) — the same
+## one get_nearest_interactable() uses for the prompt. A feet-origin check here
+## showed [F] PICK POCKET on a guard ~1 m above the player and then refused the
+## action (item kept), because 1.845 m at the feet is 1.553 m at the body centre.
 func _pickpocket_reachable(actor: Node) -> bool:
 	if not (actor is Node3D):
 		return false
 	var actor3d: Node3D = actor as Node3D
-	if actor3d.global_position.distance_to(global_position) > PICKPOCKET_RANGE_M:
+	if actor3d.has_method("can_reach_interactable"):
+		if not bool(actor3d.call("can_reach_interactable", self)):
+			return false
+	elif actor3d.global_position.distance_to(global_position) > PICKPOCKET_FALLBACK_RANGE_M:
+		# Scripted/QA actor without the player controller: no HUD prompt exists
+		# for it, so the legacy feet gate cannot disagree with a shown prompt.
 		return false
 	var w3d: World3D = get_world_3d()
 	if w3d == null or w3d.direct_space_state == null:

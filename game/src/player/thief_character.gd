@@ -2504,13 +2504,22 @@ func take_damage(amount: float, source: String = "") -> void:
 
 func get_nearest_interactable() -> Node:
 	var best: Node = null
-	var best_d: float = INTERACT_RANGE
+	var best_ground_d: float = INF
 	for node: Node in get_tree().get_nodes_in_group("interactables"):
 		if not (node is Node3D):
 			continue
 		var node3d: Node3D = node as Node3D
+		# Authored reach qualifies at the capsule centre, so a desk-height prop
+		# is not charged the player's full height. Nearest ordering stays on the
+		# ground (feet) distance: it is the shipped selection semantics, and an
+		# elevated pickup must not outrank the floor-level container the player
+		# is standing at (the GC chest still lockpicks under its spawned loot).
+		# can_reach_interactable() is also the predicate every action gate uses,
+		# so a shown prompt and the action outcome cannot disagree.
+		if not can_reach_interactable(node3d):
+			continue
 		var d: float = global_position.distance_to(node3d.global_position)
-		if d >= best_d:
+		if d >= best_ground_d:
 			continue
 		# World-geometry LOS (layer 1), no facing cone: the reference lets the
 		# player interact from the side. The interactable's own interaction
@@ -2528,9 +2537,34 @@ func get_nearest_interactable() -> Node:
 		var standoff: float = minf(INTERACT_LOS_STANDOFF_M, maxf(0.0, back.length() - 0.05))
 		if not _los_clear(eye, point + back.normalized() * standoff, [get_rid()]):
 			continue
-		best_d = d
+		best_ground_d = d
 		best = node
 	return best
+
+
+## Interaction reach origin: the capsule centre, not the feet. The authored
+## 1.75 m targeter range is a body-centre distance; measuring from the feet
+## charged the full height of a tall prop, so the Den ledger (Area3D origin
+## 0.88 m above the floor) measured 1.9348 m and refused the prompt. Every
+## reach consumer (prompt, hold, pickpocket) measures from here, so the
+## prompt and the action outcome can never disagree.
+func interaction_reach_origin() -> Vector3:
+	return global_position + Vector3.UP * (body_height_m() * 0.5)
+
+
+## The one authored 1.75 m interaction predicate: the capsule centre against an
+## interactable's node origin (or an explicit point). The prompt selection and
+## guard_ai's pickpocket outcome both call this, so a visible [F] PICK POCKET
+## always lands on a reachable guard.
+func can_reach_interactable(target: Variant) -> bool:
+	var point: Vector3
+	if target is Node3D:
+		point = (target as Node3D).global_position
+	elif target is Vector3:
+		point = target as Vector3
+	else:
+		return false
+	return interaction_reach_origin().distance_to(point) < INTERACT_RANGE
 
 
 ## Eye used by interaction / pickpocket / takedown LOS. The live camera is the
@@ -2628,7 +2662,7 @@ func _get_nearest_ko_guard() -> Node:
 		var guard_state: int = int(g.get("state"))
 		if guard_state != 5:
 			continue
-		var d: float = global_position.distance_to(guard_node.global_position)
+		var d: float = interaction_reach_origin().distance_to(guard_node.global_position)
 		if d > best_d:
 			continue
 		if has_fwd:
@@ -2681,12 +2715,10 @@ func get_hold_interactable() -> Node:
 
 
 ## The authored steal hold needs the player to stay on the prop: the same
-## 1.75 m authored interaction reach decides whether the release lands.
+## 1.75 m authored interaction reach decides whether the release lands. It uses
+## the one shared predicate, so the hold prompt and release agree.
 func _hold_target_reachable(target: Node) -> bool:
-	if not (target is Node3D):
-		return false
-	var point: Vector3 = _interactable_point(target as Node3D)
-	return global_position.distance_to(point) <= INTERACT_RANGE
+	return can_reach_interactable(target)
 
 
 func _trigger_thief_ability() -> void:
@@ -3044,7 +3076,7 @@ func _find_nearest_guard(max_dist: float) -> Node3D:
 		if st is int and int(st) == 5:
 			continue
 		var guard_node: Node3D = g as Node3D
-		var d: float = global_position.distance_to(guard_node.global_position)
+		var d: float = interaction_reach_origin().distance_to(guard_node.global_position)
 		if d < best_d and _takedown_geometry_ok(guard_node):
 			best_d = d
 			best = guard_node
@@ -3098,7 +3130,7 @@ func _try_blackjack(preferred: Node3D = null) -> void:
 		if not (g is Node3D):
 			continue
 		var guard_node: Node3D = g as Node3D
-		if global_position.distance_to(guard_node.global_position) > 2.4:
+		if interaction_reach_origin().distance_to(guard_node.global_position) > BLACKJACK_REACH_M:
 			continue
 		if not g.has_method("take_knockout"):
 			continue
@@ -4042,7 +4074,7 @@ func _tick_pending_melee(delta: float) -> void:
 func _apply_blackjack_hit(target: Node3D, dmg: float) -> void:
 	if not is_instance_valid(target) or not target.has_method("take_knockout"):
 		return
-	if global_position.distance_to(target.global_position) > BLACKJACK_REACH_M:
+	if interaction_reach_origin().distance_to(target.global_position) > BLACKJACK_REACH_M:
 		return # the guard stepped out of reach during the wind-up: whiff
 	target.call("take_knockout", dmg)
 	if int(target.get("state")) == 5: # count/noise only on transitions into KO

@@ -11,6 +11,13 @@
 # log). During generation it is therefore run with `--generating-poststamp`,
 # which skips only that self-referential entry; a plain run afterwards validates
 # the finished artefact (stamps + content). See tools/check_gate_ratchet.py.
+#
+# SEC-07: a bare `--generating-poststamp` is a footgun (it can skip the one
+# binding it is meant to replace). The checker only accepts the flag when this
+# wrapper has minted a single-use nonce into a fresh canary file and exported
+# TAT2_GATE_RATCHET_{CANARY,NONCE}; the checker consumes the canary. A direct
+# `python3 tools/check_gate_ratchet.py --generating-poststamp` therefore exits
+# non-zero.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,7 +28,21 @@ case "$OUT" in
 esac
 
 TMP="$(mktemp "${TMPDIR:-/tmp}/tat2-poststamp.XXXXXX")" || exit 2
-trap 'rm -f "$TMP"' EXIT
+NONCE="$(python3 -c 'import secrets,sys; sys.stdout.write(secrets.token_hex(16))')" || {
+  rm -f "$TMP"
+  exit 2
+}
+CANARY="$(mktemp "${TMPDIR:-/tmp}/tat2-poststamp-canary.XXXXXX")" || {
+  rm -f "$TMP"
+  exit 2
+}
+printf '%s\n' "$NONCE" >"$CANARY" || {
+  rm -f "$TMP" "$CANARY"
+  exit 2
+}
+export TAT2_GATE_RATCHET_CANARY="$CANARY"
+export TAT2_GATE_RATCHET_NONCE="$NONCE"
+trap 'rm -f "$TMP" "$CANARY"' EXIT
 
 {
   printf '== POST_STAMP gate_ratchet\n'

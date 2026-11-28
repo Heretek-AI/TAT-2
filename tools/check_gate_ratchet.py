@@ -42,8 +42,10 @@ locally.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -108,6 +110,49 @@ def safe_join_under(root: Path, base: Path, name: str) -> Path | None:
     if not _path_is_under(candidate, root):
         return None
     return candidate
+
+
+# SEC-07: `--generating-poststamp` skips one self-referential binding (the static
+# poststamp artifact it is about to write), so a bare direct call is a footgun:
+# it can be dropped into any script and silently bypasses that binding. The
+# poststamp wrapper (`build/qa/poststamp_gate_ratchet.sh`) mints a single-use
+# nonce, writes it to a fresh temp canary and exports both; the checker consumes
+# (deletes) the canary and refuses a missing/stale/mismatched one.
+POSTSTAMP_CANARY_ENV = "TAT2_GATE_RATCHET_CANARY"
+POSTSTAMP_NONCE_ENV = "TAT2_GATE_RATCHET_NONCE"
+POSTSTAMP_CANARY_MAX_AGE_S = 600
+NONCE_RE = re.compile(r"^[0-9a-f]{16,128}$")
+
+
+def _consume_poststamp_canary() -> str | None:
+    """Validate and consume the wrapper's live canary; return an error or None."""
+    path_env = os.environ.get(POSTSTAMP_CANARY_ENV, "")
+    nonce = os.environ.get(POSTSTAMP_NONCE_ENV, "")
+    if not path_env or not nonce:
+        return (
+            f"missing {POSTSTAMP_CANARY_ENV}/{POSTSTAMP_NONCE_ENV}; run "
+            "build/qa/poststamp_gate_ratchet.sh instead of a bare "
+            "--generating-poststamp"
+        )
+    if not NONCE_RE.match(nonce):
+        return f"{POSTSTAMP_NONCE_ENV} is not a hex nonce"
+    canary = Path(path_env)
+    try:
+        if canary.is_symlink() or not canary.is_file():
+            return f"canary {path_env} is not a regular file"
+        age = time.time() - canary.stat().st_mtime
+        if age < 0 or age > POSTSTAMP_CANARY_MAX_AGE_S:
+            return f"canary {path_env} is not live (age {age:.0f}s)"
+        body = canary.read_text(errors="replace").strip()
+    except OSError as exc:
+        return f"cannot read canary {path_env}: {exc}"
+    if body != nonce:
+        return f"canary {path_env} does not match {POSTSTAMP_NONCE_ENV}"
+    try:
+        canary.unlink()
+    except OSError:
+        pass
+    return None
 
 
 # Non-numeric wiring only: the log pattern each gate writes and the exact
@@ -934,6 +979,11 @@ def main() -> int:
     if unknown:
         print(f"FAIL: unknown argument(s) {unknown!r}")
         return 1
+    if generating_poststamp:
+        canary_error = _consume_poststamp_canary()
+        if canary_error:
+            print(f"FAIL: --generating-poststamp refused: {canary_error}")
+            return 1
     if not RATCHET.exists():
         print(f"FAIL: missing {RATCHET.relative_to(ROOT)}")
         return 1

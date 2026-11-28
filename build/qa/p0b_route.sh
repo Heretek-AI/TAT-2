@@ -64,9 +64,18 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-if [ -n "$TAG" ] && ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
-	echo "ABORT: --tag must be [A-Za-z0-9._-]+" >&2
-	exit 2
+# SEC-02: `--tag` becomes part of the run/output/evidence path and is passed to
+# Godot; a line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'` accepted a multi-line
+# value (first line only) and `.`/`..`. A bash `case` rejects empty, out-of-class
+# characters, and `.`/`..` before any scratch dir or Godot process is created.
+# An empty tag is still allowed (it means "derive the staged run id").
+if [ -n "$TAG" ]; then
+	case "$TAG" in
+	'' | . | .. | *[!A-Za-z0-9._-]*)
+		echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', or multi-line)" >&2
+		exit 2
+		;;
+	esac
 fi
 
 mkdir -p "$(dirname "$LOCK")" || exit 2

@@ -51,6 +51,11 @@
 # re-measure, checks=4) and raises `probe_den_window` from 34 to 44 checks for
 # the real-key [F] PONDER/[F] EXIT block — for **59 gates**.
 #
+# Phase 3C cleanup (2026-11-28) keeps 59 gates: `p0b_route_self_test` adds the
+# malicious `--tag` negative cases (exit 2 before any flock/Godot) and
+# `gate_ratchet` regenerates the poststamp artifact through the canary-gated
+# wrapper (SEC-01/02/03/07).
+#
 # Rules encoded here (same contract as P0a/P0b/P1)
 # ------------------------------------------------
 #   * Never hold the Godot lock across the runner. Each Godot invocation takes
@@ -568,10 +573,22 @@ gate_marker p0b_kf27_reference "$OUT/p0b_kf27_reference.log" \
 #    The wrapper writes its evidence under $OUT, so a FINAL run does not rewrite
 #    the committed Phase 0a log under docs/reports/logs/p0b-route/.
 qa_route_self_test() {
+	printf 'bash -n build/qa/route_driver.sh\n'
+	bash -n "$ROOT/build/qa/route_driver.sh" || return $?
 	printf 'bash -n build/qa/p0b_route.sh\n'
 	bash -n "$ROOT/build/qa/p0b_route.sh" || return $?
 	printf 'bash -n build/qa/p0b_live_capture.sh\n'
 	bash -n "$ROOT/build/qa/p0b_live_capture.sh" || return $?
+	# SEC-01/02/03: a malicious `--tag` must be refused with exit 2 BEFORE the
+	# wrapper touches flock or Godot. The old line-anchored grep accepted the
+	# first line of "safe\ntrue" and the "."/".." traversal forms. Both fail
+	# closed in the wrapper's `case`, so no Godot process is launched.
+	printf 'route_driver.sh refuses a multi-line --tag (exit 2, no flock)\n'
+	"$ROOT/build/qa/route_driver.sh" --tag=$'safe\ntrue' >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: multi-line --tag was not refused with exit 2" >&2; return 1; }
+	printf 'route_driver.sh refuses a ".." --tag (exit 2, no flock)\n'
+	"$ROOT/build/qa/route_driver.sh" --tag=.. >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: '..' --tag was not refused with exit 2" >&2; return 1; }
 	P0B_ROUTE_EVIDENCE_DIR="$OUT" "$ROOT/build/qa/p0b_route.sh" --self-test
 }
 gate_marker p0b_route_self_test "$OUT/p0b_route_self_test.log" \
@@ -619,7 +636,15 @@ gate_marker literal_greps "$OUT/literal_greps.log" "LITERAL_GREPS PASS" make che
 gate audit "$OUT/audit.log" make audit
 gate texture_cap "$OUT/texture_cap.log" make texture-cap-check
 gate perf_guard "$OUT/perf_guard.log" build/qa/test_perf_guard.sh
-gate gate_ratchet "$OUT/gate_ratchet.log" make gate-ratchet
+# SEC-07: `make gate-ratchet` writes the in-run log; the canary-gated poststamp
+# wrapper then regenerates the static `gate_ratchet_poststamp.log` under $OUT so
+# the artifact is bound to THIS run rather than hand-placed. This stays inside
+# the one `gate_ratchet` gate, so the gate count remains 59.
+qa_gate_ratchet() {
+	make gate-ratchet || return $?
+	bash "$ROOT/build/qa/poststamp_gate_ratchet.sh" "$OUT/gate_ratchet_poststamp.log" || return $?
+}
+gate gate_ratchet "$OUT/gate_ratchet.log" qa_gate_ratchet
 
 if [ "$GATE_COUNT" -ne "$EXPECTED_GATES" ]; then
 	say "FINAL_GATES FAIL gate_count=$GATE_COUNT expected=$EXPECTED_GATES (a gate was skipped, duplicated or not executed)"

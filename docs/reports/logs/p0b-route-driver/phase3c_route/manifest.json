@@ -16,12 +16,12 @@
     "scene_changes": "the game's own change_scene_to_file / reload_current_scene closures",
     "note": "No player.global_position write between beats; the only placement is the mission's authored spawn."
   },
-  "run_id": "phase3c_route_20261128T194543",
-  "started_at_utc": "2026-11-28T19:45:43",
+  "run_id": "phase3c_route_20261128T204909",
+  "started_at_utc": "2026-11-28T20:49:09",
   "repo_root": "/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments",
   "git": {
-    "sha": "27bd1a1584804c0c07abec89271a94ba78b81550",
-    "sha_short": "27bd1a1",
+    "sha": "9f2960d70872793ee4b02518ee19d6754f9aad03",
+    "sha_short": "9f2960d",
     "branch": "teamwork/20261128-1819-phase3c-route-instruments",
     "dirty": false
   },
@@ -320,7 +320,8 @@
           "dist_m": 1.2398
         },
         "ui_opened": true,
-        "ui_node": "",
+        "ui_visible": true,
+        "ui_node": "res://src/ui/wardrobe_ui.gd",
         "escape_woke_pause": true
       }
     },
@@ -406,7 +407,7 @@
                 40.1179,
                 268.5844
               ],
-              "distance_m": 2.31149244308472
+              "distance_m": 2.31146550178528
             },
             {
               "ok": true,
@@ -421,7 +422,7 @@
                 40.1179,
                 268.7718
               ],
-              "distance_m": 0.544469356536865
+              "distance_m": 0.544466435909271
             }
           ],
           "area": [
@@ -437,7 +438,8 @@
           "dist_m": 1.9398
         },
         "ui_opened": true,
-        "ui_node": "",
+        "ui_visible": true,
+        "ui_node": "res://src/ui/ledger_ui.gd",
         "escape_woke_pause": true
       }
     },
@@ -489,13 +491,13 @@
             40.1179,
             271.9696
           ],
-          "distance_m": 4.14045906066895
+          "distance_m": 4.14045858383179
         },
         "leg_b": {
           "ok": true,
           "frames": 48,
           "start": [
-            4.8178,
+            4.8179,
             40.1179,
             272.0535
           ],
@@ -504,7 +506,7 @@
             40.1179,
             272.1175
           ],
-          "distance_m": 2.26430439949036
+          "distance_m": 2.26430511474609
         },
         "nearest_a": "DenDecorationPedestal",
         "nearest_b": "@Area3D@5078",
@@ -552,16 +554,16 @@
               "ok": true,
               "frames": 51,
               "start": [
-                2.3618,
+                2.3626,
                 40.1179,
-                272.0923
+                272.0924
               ],
               "end": [
-                2.6163,
+                2.6165,
                 40.1179,
-                269.3751
+                269.3752
               ],
-              "distance_m": 2.72906160354614
+              "distance_m": 2.72897052764893
             }
           ],
           "area": [
@@ -570,11 +572,11 @@
             268.0207
           ],
           "end": [
-            2.6232,
+            2.6234,
             40.1179,
-            269.3369
+            269.337
           ],
-          "dist_m": 1.6569
+          "dist_m": 1.657
         },
         "table_opened": true,
         "prep_opened": true,
@@ -863,6 +865,16 @@
       ],
       "waypoints": [
         [
+          127.0,
+          null,
+          -4.9
+        ],
+        [
+          124.5,
+          null,
+          -4.9
+        ],
+        [
           121.2,
           null,
           -4.9
@@ -923,24 +935,68 @@
         "chain_legs": [
           {
             "wp": [
+              127.0,
+              null,
+              -4.9
+            ],
+            "leg": {
+              "ok": true,
+              "frames": 33,
+              "start": [
+                127.0399,
+                23.1595,
+                -3.4658
+              ],
+              "end": [
+                126.942,
+                23.1595,
+                -4.6701
+              ],
+              "distance_m": 1.2082896232605
+            }
+          },
+          {
+            "wp": [
+              124.5,
+              null,
+              -4.9
+            ],
+            "leg": {
+              "ok": true,
+              "frames": 44,
+              "start": [
+                126.942,
+                23.1595,
+                -4.6701
+              ],
+              "end": [
+                124.7434,
+                23.1595,
+                -4.9249
+              ],
+              "distance_m": 2.21332931518555
+            }
+          },
+          {
+            "wp": [
               121.2,
               null,
               -4.9
             ],
             "leg": {
               "ok": true,
-              "frames": 103,
+              "frames": 56,
               "start": [
-                126.8354,
+                124.7434,
                 23.1595,
-                -3.322
+                -4.9249
               ],
               "end": [
-                121.4075,
+                121.3977,
                 23.1089,
-                -4.8636
+                -4.8994
               ],
-              "distance_m": 5.64283847808838
+              "distance_m": 3.34616780281067
             }
           },
           {
@@ -953,16 +1009,16 @@
               "ok": true,
               "frames": 75,
               "start": [
-                121.4075,
+                121.3977,
                 23.1089,
-                -4.8636
+                -4.8994
               ],
               "end": [
-                116.937,
+                116.9242,
                 23.1089,
-                -5.3744
+                -5.3741
               ],
-              "distance_m": 4.4994945526123
+              "distance_m": 4.49863052368164
             }
           },
           {
@@ -975,16 +1031,16 @@
               "ok": true,
               "frames": 20,
               "start": [
-                116.937,
+                116.9242,
                 23.1089,
-                -5.3744
+                -5.3741
               ],
               "end": [
-                115.7443,
+                115.7331,
                 23.0625,
-                -5.4025
+                -5.4028
               ],
-              "distance_m": 1.19398975372314
+              "distance_m": 1.19226956367493
             }
           },
           {
@@ -997,16 +1053,16 @@
               "ok": true,
               "frames": 17,
               "start": [
-                115.7443,
+                115.7331,
                 23.0625,
-                -5.4025
+                -5.4028
               ],
               "end": [
-                114.7236,
-                22.4522,
+                114.7126,
+                22.4426,
                 -5.4014
               ],
-              "distance_m": 1.18919825553894
+              "distance_m": 1.19405806064606
             }
           },
           {
@@ -1019,16 +1075,16 @@
               "ok": true,
               "frames": 17,
               "start": [
-                114.7236,
-                22.4522,
+                114.7126,
+                22.4426,
                 -5.4014
               ],
               "end": [
-                113.7028,
-                21.5666,
+                113.6917,
+                21.5571,
                 -5.4014
               ],
-              "distance_m": 1.35144293308258
+              "distance_m": 1.35144698619843
             }
           },
           {
@@ -1041,16 +1097,16 @@
               "ok": true,
               "frames": 16,
               "start": [
-                113.7028,
-                21.5666,
+                113.6917,
+                21.5571,
                 -5.4014
               ],
               "end": [
-                112.742,
-                20.7332,
+                112.7309,
+                20.7236,
                 -5.4014
               ],
-              "distance_m": 1.27193534374237
+              "distance_m": 1.2719441652298
             }
           },
           {
@@ -1063,16 +1119,16 @@
               "ok": true,
               "frames": 17,
               "start": [
-                112.742,
-                20.7332,
+                112.7309,
+                20.7236,
                 -5.4014
               ],
               "end": [
-                111.7211,
-                19.8476,
+                111.7101,
+                19.8379,
                 -5.4014
               ],
-              "distance_m": 1.3514461517334
+              "distance_m": 1.35145032405853
             }
           },
           {
@@ -1083,18 +1139,18 @@
             ],
             "leg": {
               "ok": true,
-              "frames": 17,
+              "frames": 16,
               "start": [
-                111.7211,
-                19.8476,
+                111.7101,
+                19.8379,
                 -5.4014
               ],
               "end": [
-                110.7003,
-                18.962,
+                110.7493,
+                19.0045,
                 -5.4014
               ],
-              "distance_m": 1.35142838954926
+              "distance_m": 1.27193081378937
             }
           },
           {
@@ -1105,18 +1161,18 @@
             ],
             "leg": {
               "ok": true,
-              "frames": 43,
+              "frames": 44,
               "start": [
-                110.7003,
-                18.962,
+                110.7493,
+                19.0045,
                 -5.4014
               ],
               "end": [
-                108.2339,
+                108.2228,
                 18.5604,
-                -5.4002
+                -5.4003
               ],
-              "distance_m": 2.49883675575256
+              "distance_m": 2.5652163028717
             }
           }
         ],
@@ -1129,11 +1185,11 @@
               0.0,
               1.0
             ],
-            "moved_m": 0.8875,
+            "moved_m": 1.7493,
             "end": [
-              127.0349,
-              24.3403,
-              -2.5783
+              86.0567,
+              18.501,
+              12.379
             ]
           },
           {
@@ -1142,11 +1198,11 @@
               0.71,
               0.71
             ],
-            "moved_m": 1.2004,
+            "moved_m": 3.9484,
             "end": [
-              128.0818,
-              23.1595,
-              -2.8697
+              88.2558,
+              18.501,
+              12.379
             ]
           },
           {
@@ -1155,11 +1211,11 @@
               1.0,
               0.0
             ],
-            "moved_m": 1.8376,
+            "moved_m": 5.7653,
             "end": [
-              128.3458,
-              25.0495,
-              -2.1729
+              90.0726,
+              18.501,
+              12.3698
             ]
           },
           {
@@ -1168,11 +1224,11 @@
               0.71,
               -0.71
             ],
-            "moved_m": 4.5143,
+            "moved_m": 5.7905,
             "end": [
-              129.8377,
-              23.1595,
-              -7.0085
+              88.3665,
+              18.501,
+              8.2495
             ]
           },
           {
@@ -1181,11 +1237,11 @@
               0.0,
               -1.0
             ],
-            "moved_m": 4.8479,
+            "moved_m": 5.7769,
             "end": [
-              130.2927,
-              25.0014,
-              -7.0604
+              84.3241,
+              18.501,
+              6.6021
             ]
           },
           {
@@ -1194,11 +1250,11 @@
               -0.71,
               -0.71
             ],
-            "moved_m": 5.7892,
+            "moved_m": 2.3284,
             "end": [
-              123.0124,
-              23.109,
-              -7.6244
+              84.4045,
+              18.501,
+              10.0526
             ]
           },
           {
@@ -1207,11 +1263,11 @@
               -1.0,
               0.0
             ],
-            "moved_m": 0.8342,
+            "moved_m": 2.2656,
             "end": [
-              126.2485,
-              24.0893,
-              -3.202
+              84.1358,
+              20.4616,
+              10.1199
             ]
           },
           {
@@ -1220,22 +1276,34 @@
               -0.71,
               0.71
             ],
-            "moved_m": 0.4239,
+            "moved_m": 2.2957,
             "end": [
-              127.0084,
-              23.1692,
-              -3.043
+              83.8867,
+              22.279,
+              10.1222
             ]
           }
         ],
-        "best_probe_m": 5.7892,
-        "probe_budget_note": "best_probe_m is the best of eight 6 m compass probes; it is a probe budget, not a room size or an area",
+        "best_probe_m": 5.7905,
+        "probe_start": [
+          84.3074,
+          18.501,
+          12.379
+        ],
+        "probe_end": [
+          84.4661,
+          21.3315,
+          12.2175
+        ],
+        "probe_budget_note": "best_probe_m is the best of eight 6 m compass probes run after the route chain; it is a probe budget, not a room size or an area",
+        "chain_complete": true,
+        "door_ok": true,
         "street_reached": true,
         "street_floor_y": 18.501,
         "door": {
           "found": true,
           "name": "SwingingDoor_149",
-          "nearest_m": 19.1883,
+          "nearest_m": 19.1804,
           "reachable": true,
           "approach": {
             "ok": true,
@@ -1246,16 +1314,16 @@
                 "ok": true,
                 "frames": 299,
                 "start": [
-                  108.1049,
+                  108.0938,
                   18.5604,
                   -5.4002
                 ],
                 "end": [
-                  95.4671,
+                  95.4588,
                   18.6191,
-                  7.0447
+                  7.0535
                 ],
-                "distance_m": 17.7367115020752
+                "distance_m": 17.7409534454346
               }
             ],
             "area": [
@@ -1264,14 +1332,14 @@
               8.0
             ],
             "end": [
-              95.3759,
+              95.3675,
               18.6191,
-              7.1359
+              7.1446
             ],
-            "dist_m": 1.2361
+            "dist_m": 1.2241
           },
           "open_before_deg": 0.0,
-          "open_after_deg": 13.18,
+          "open_after_deg": 12.33,
           "toggled": true,
           "doors_in_group": 155
         },
@@ -1279,9 +1347,13 @@
           "found": true,
           "reachable": false,
           "interacted": false,
-          "horn_played": false,
           "prompt": "[F] INTERACT",
+          "honk_before": 0,
+          "honk_after": 0,
+          "alarm_active": false,
+          "flash_energy": 1.7217,
           "distance_m": 84.7151,
+          "note": "interacted requires the authored honk count to increase; reach alone is `reachable`",
           "approach": {
             "ok": false,
             "nearest": "@Area3D@47649",
@@ -1291,9 +1363,9 @@
                 "ok": false,
                 "frames": 900,
                 "start": [
-                  95.3311,
+                  95.3227,
                   18.6191,
-                  7.1808
+                  7.1894
                 ],
                 "end": [
                   84.3906,
@@ -1391,7 +1463,7 @@
       "id": "S19",
       "kind": "camera",
       "status": "not_attempted",
-      "reason": "no spawned guard at the portico in the Novice 4-set (probe_route_npcs.gd); the 4/6/8 guard count is a PORT_DECISION and no NPC was moved or re-selected",
+      "reason": "no spawned guard at the portico in the Novice 4-set (probe_route_npcs.gd measured 54.0 m); the 4/6/8 guard count is a PORT_DECISION and no NPC was moved or re-selected",
       "implemented": false,
       "segment": "cleanout_route",
       "mark_beat_called": false,
@@ -1406,6 +1478,9 @@
           -78.55
         ],
         "spawn_distance_m": 85.4,
+        "probe_measured_nearest_m": 54.0,
+        "nearest_guard_id": "Guard_ClubLantern_2",
+        "nearest_guard_m": 51.3699,
         "source": "res://tests/probe_route_npcs.gd"
       }
     },
@@ -1413,7 +1488,7 @@
       "id": "S20",
       "kind": "world",
       "status": "not_attempted",
-      "reason": "no spawned guard at the terrace in the Novice 4-set (probe_route_npcs.gd); the 4/6/8 guard count is a PORT_DECISION and no NPC was moved or re-selected",
+      "reason": "no spawned guard at the terrace in the Novice 4-set (probe_route_npcs.gd measured 49.4 m); the 4/6/8 guard count is a PORT_DECISION and no NPC was moved or re-selected",
       "implemented": false,
       "segment": "cleanout_route",
       "mark_beat_called": false,
@@ -1428,6 +1503,9 @@
           28.8857
         ],
         "spawn_distance_m": 85.4,
+        "probe_measured_nearest_m": 49.4,
+        "nearest_guard_id": "Guard_ClubLantern_0",
+        "nearest_guard_m": 50.8136,
         "source": "res://tests/probe_route_npcs.gd"
       }
     },
@@ -1464,6 +1542,9 @@
           -26.2188
         ],
         "spawn_distance_m": 85.4,
+        "nearest_guard_id": "Guard_3",
+        "nearest_guard_m": 9.2926,
+        "probe_measured_nearest_m": 1.6,
         "source": "res://tests/probe_route_npcs.gd"
       }
     },
@@ -1487,6 +1568,9 @@
           -26.2188
         ],
         "spawn_distance_m": 85.4,
+        "nearest_guard_id": "Guard_3",
+        "nearest_guard_m": 9.2926,
+        "probe_measured_nearest_m": 1.6,
         "source": "res://tests/probe_route_npcs.gd"
       }
     },
@@ -1568,7 +1652,7 @@
     {
       "name": "startscreen built with the authored menu buttons",
       "ok": true,
-      "detail": "buttons=5 focus=@Button@1075:<Button#320948147905>"
+      "detail": "buttons=5 focus=@Button@1075:<Button#320964925122>"
     },
     {
       "name": "PLAY button present on the startscreen",
@@ -1588,7 +1672,7 @@
     {
       "name": "player walks back out of the ledger approach after [F]",
       "ok": true,
-      "detail": "{ \"ok\": true, \"frames\": 72, \"start\": [-2.9244, 40.1179, 268.8509], \"end\": [0.9922, 40.1179, 269.7608], \"distance_m\": 4.02087163925171 }"
+      "detail": "{ \"ok\": true, \"frames\": 72, \"start\": [-2.9244, 40.1179, 268.8509], \"end\": [0.9922, 40.1179, 269.7608], \"distance_m\": 4.0208740234375 }"
     },
     {
       "name": "map table [C] opened the Cleanout prep screen",
@@ -1621,12 +1705,12 @@
       "detail": ""
     },
     {
-      "name": "run clock is the live MM:SS countdown of the 3300 s window ('54:50', remaining=3290.3)",
+      "name": "run clock is the live MM:SS countdown of the 3300 s window ('54:52', remaining=3292.1)",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "run clock reads the Cleanout Heist 55-minute window (measured 54:50 from main_s=3300)",
+      "name": "run clock reads the Cleanout Heist 55-minute window (measured 54:52 from main_s=3300)",
       "ok": true,
       "detail": ""
     },
@@ -1711,26 +1795,28 @@
     },
     {
       "beat": "S19",
-      "reason": "no spawned guard at the portico in the Novice 4-set (selection gap; no NPC moved)",
+      "reason": "no spawned guard at the portico in the Novice 4-set (selection gap; probe 54.0 m; no NPC moved)",
       "measured": {
         "anchor": "portico",
         "anchor_xz": [
           9.45,
           null,
           -78.55
-        ]
+        ],
+        "probe_measured_nearest_m": 54.0
       }
     },
     {
       "beat": "S20",
-      "reason": "no spawned guard at the terrace in the Novice 4-set (selection gap; no NPC moved)",
+      "reason": "no spawned guard at the terrace in the Novice 4-set (selection gap; probe 49.4 m; no NPC moved)",
       "measured": {
         "anchor": "terrace",
         "anchor_xz": [
           19.153,
           null,
           28.8857
-        ]
+        ],
+        "probe_measured_nearest_m": 49.4
       }
     }
   ],
@@ -1764,7 +1850,7 @@
     "mission_row_limit_s": 3300.0,
     "mission_row_id": "Mission.Guildhall.LootTheRoom",
     "mission_title": "Cleanout Heist",
-    "hud_clock": "54:50",
+    "hud_clock": "54:52",
     "spawn": [
       127.2747,
       23.2105,
@@ -1778,7 +1864,7 @@
     "street_reached": true,
     "status": "driven_partial",
     "moved_m": 45.5755,
-    "best_probe_m": 5.7892,
+    "best_probe_m": 5.7905,
     "to_car_m": 84.7151,
     "to_alley_m": 108.7157,
     "to_saloon_m": 18.863
@@ -1787,7 +1873,9 @@
     "checks": 18,
     "fails": 0
   },
-  "transform_writes": 0,
+  "teleport_jumps": 0,
+  "max_frame_step_m": 0.0918,
+  "motion_note": "per-process-frame player displacement; the authored spawns and scene changes reset the sample, so this is a walking bound, not a placement count",
   "continuity": {
     "single_session": true,
     "scene_changes": 2,
@@ -1820,7 +1908,7 @@
       "street_reached": true,
       "status": "driven_partial",
       "moved_m": 45.5755,
-      "best_probe_m": 5.7892,
+      "best_probe_m": 5.7905,
       "to_car_m": 84.7151,
       "to_alley_m": 108.7157,
       "to_saloon_m": 18.863
@@ -1836,7 +1924,7 @@
     "buffer_s": 10.0,
     "frames": 0,
     "seconds": 0.0,
-    "started_at_utc": "2026-11-28T19:45:43",
+    "started_at_utc": "2026-11-28T20:49:10",
     "pushed_frames": 0,
     "dropped_frames": 0,
     "truncated": false,
@@ -1847,7 +1935,7 @@
         "frame": 0,
         "t_s": 0.0,
         "msec": 0,
-        "unix": 1795895143.202,
+        "unix": 1795898950.00346,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1861,8 +1949,8 @@
         "beat": "S01",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 6568,
-        "unix": 1795895149.76999,
+        "msec": 6572,
+        "unix": 1795898956.5757,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1876,8 +1964,8 @@
         "beat": "S02",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 7954,
-        "unix": 1795895151.15628,
+        "msec": 8262,
+        "unix": 1795898958.26523,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1891,8 +1979,8 @@
         "beat": "S03",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 12461,
-        "unix": 1795895155.66336,
+        "msec": 12769,
+        "unix": 1795898962.77266,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1906,8 +1994,8 @@
         "beat": "S04",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 16168,
-        "unix": 1795895159.37066,
+        "msec": 16415,
+        "unix": 1795898966.41849,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1921,8 +2009,8 @@
         "beat": "S05",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 21503,
-        "unix": 1795895164.70595,
+        "msec": 21758,
+        "unix": 1795898971.7622,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1936,8 +2024,8 @@
         "beat": "S06",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 23072,
-        "unix": 1795895166.27492,
+        "msec": 23312,
+        "unix": 1795898973.31551,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1951,8 +2039,8 @@
         "beat": "S07",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 26578,
-        "unix": 1795895169.7808,
+        "msec": 26803,
+        "unix": 1795898976.80702,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1966,8 +2054,8 @@
         "beat": "S08",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 29401,
-        "unix": 1795895172.60402,
+        "msec": 29447,
+        "unix": 1795898979.45071,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1981,8 +2069,8 @@
         "beat": "S09",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 42512,
-        "unix": 1795895185.71532,
+        "msec": 40824,
+        "unix": 1795898990.82815,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -1996,8 +2084,8 @@
         "beat": "S10",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 42567,
-        "unix": 1795895185.77001,
+        "msec": 40862,
+        "unix": 1795898990.86655,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -2011,8 +2099,8 @@
         "beat": "S11",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 62091,
-        "unix": 1795895205.29473,
+        "msec": 53954,
+        "unix": 1795899003.95849,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -2026,8 +2114,8 @@
         "beat": "S13",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 105571,
-        "unix": 1795895248.77564,
+        "msec": 105894,
+        "unix": 1795899055.8999,
         "window": {
           "frames": 0,
           "seconds": 0.0,
@@ -2041,12 +2129,12 @@
         "beat": "S27",
         "frame": 0,
         "t_s": 0.0,
-        "msec": 105619,
-        "unix": 1795895248.82351,
+        "msec": 105943,
+        "unix": 1795899055.9486,
         "window": {}
       }
     ],
-    "stopped_at_utc": "2026-11-28T19:47:29",
+    "stopped_at_utc": "2026-11-28T20:50:56",
     "files": [
       "/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver/phase3c_route/audio.json"
     ],
@@ -2055,6 +2143,6 @@
     "route_claim": "none",
     "note": "mark_beat() is called only for the beats this driver actually drove/captured."
   },
-  "finished_at_utc": "2026-11-28T19:47:29",
+  "finished_at_utc": "2026-11-28T20:50:56",
   "status": "blocked_partial"
 }

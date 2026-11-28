@@ -26,7 +26,7 @@ TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-ROUTE_DRIVER start segment=cleanout_route tag=phase3c_route driver_seed=1025051536 route_claim=none head=27bd1a1
+ROUTE_DRIVER start segment=cleanout_route tag=phase3c_route driver_seed=1025051536 route_claim=none head=9f2960d
 AUDIO_CAPTURE start enabled=false reason=dummy_audio_driver driver=Dummy rate=44100
 ROUTE_DRIVER PASS: main_menu.tscn loads
 TAT-2 UI main-menu: theme=res://src/ui/art_nouveau_theme.gd; journal drawer removed (T9)
@@ -40,8 +40,8 @@ WARNING: [level_loader] level Niagara: 5 placements across 3 systems in 4 chunk 
          [2] load_sublevels (res://src/core/level_loader.gd:7595)
          [3] _build_3d_backdrop (res://src/ui/main_menu.gd:185)
          [4] _ready (res://src/ui/main_menu.gd:86)
-         [5] _run_cleanout_route (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:842)
-         [6] _run (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:708)
+         [5] _run_cleanout_route (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:907)
+         [6] _run (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:773)
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-252.00,-0.10,-252.00) wm=Weightmap_18.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-189.00,-0.10,-252.00) wm=Weightmap_18.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-126.00,-0.10,-189.00) wm=Weightmap_20.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
@@ -118,8 +118,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [5] load_sublevels (res://src/core/level_loader.gd:7602)
          [6] _build_3d_backdrop (res://src/ui/main_menu.gd:185)
          [7] _ready (res://src/ui/main_menu.gd:86)
-         [8] _run_cleanout_route (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:842)
-         [9] _run (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:708)
+         [8] _run_cleanout_route (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:907)
+         [9] _run (/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/build/qa/route_driver.gd:773)
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=23 neg=30 surfaces=1 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=16 neg=22 surfaces=1 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=22 neg=24 surfaces=1 bytes=0
@@ -184,7 +184,7 @@ MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=baked pos=0 neg=3 surfaces=3 bytes=180732
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RoofShedB_EndL mode=native pos=1 neg=1 surfaces=2 bytes=0
-ROUGHNESS_BAKE count=31 pixels=22806528 ms=1714 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=31 pixels=22806528 ms=1661 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=0 rules={}
 MESH_RECON authored=3116 applied=3112 duplicate=0 name_skipped=3 wardbox=0 moonshape=1 clamp=68 clamp_worst=4.67x mirrored=444 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=444 mirrored_multimesh=418 mirrored_single=26 mirrored_splits=92 mirrored_cull_front=361 mirrored_cull_disabled=0 mirrored_mesh_bytes=697560 mirrored_mesh_count=8 mirrored_unbaked=0
 MIRROR_RECON bases=444 multimesh=418 single=26 split=92 cull_front=361 cull_disabled=0 baked=8 baked_bytes=697560 unbaked=0 suppressed=28 ok=true
@@ -215,8 +215,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5230)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7713)
 MIRROR_SPLIT mp=/Game/Art/Environment/Props/Furniture/Tables/SM_DiningTable_2m_End mode=native pos=1 neg=1 surfaces=3 bytes=0
-AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=368
-ROUGHNESS_BAKE count=34 pixels=25690112 ms=1871 bytes=34253468 hits=6 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=369
+ROUGHNESS_BAKE count=34 pixels=25690112 ms=1867 bytes=34253468 hits=6 (L8 low+g*(high-low), full-res, process cache)
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=0 rules={}
 MESH_RECON authored=2440 applied=2434 duplicate=5 name_skipped=0 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.38x mirrored=2 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=2 mirrored_multimesh=1 mirrored_single=1 mirrored_splits=2 mirrored_cull_front=0 mirrored_cull_disabled=0 mirrored_mesh_bytes=36000 mirrored_mesh_count=1 mirrored_unbaked=0
 MIRROR_RECON bases=2 multimesh=1 single=1 split=2 cull_front=0 cull_disabled=0 baked=1 baked_bytes=36000 unbaked=0 suppressed=0 ok=true
@@ -260,8 +260,8 @@ If you want to set size, change the anchors or consider using set_deferred().
      GDScript backtrace (most recent call first):
          [0] _ready (res://src/ui/ledger_ui.gd:125)
          [1] open_ledger_ui (res://src/missions/mission_controller.gd:1745)
-         [2] interact (gdscript://-9223371357763395005.gd:7)
-         [3] _try_interact (res://src/player/thief_character.gd:2683)
+         [2] interact (gdscript://-9223371357310410171.gd:7)
+         [3] _try_interact (res://src/player/thief_character.gd:2701)
          [4] _unhandled_input (res://src/player/thief_character.gd:926)
 ROUTE_DRIVER NOTE: ESC at S06 also opened the pause menu; resuming by input
 ROUTE_DRIVER mark_beat id=S06 ok=true label=opens the journal from the Den
@@ -361,7 +361,7 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Side_4x8 mod
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4 mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Corner_4x4x8 mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Civic/Exterior/SM_Civic_CornerB_Wall_Ext_2x8 mode=baked pos=2 neg=2 surfaces=2 bytes=28944
-ROUGHNESS_BAKE count=12 pixels=8519680 ms=635 bytes=11359569 hits=21 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=12 pixels=8519680 ms=530 bytes=11359569 hits=21 (L8 low+g*(high-low), full-res, process cache)
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=0 rules={}
 MESH_RECON authored=2109 applied=2105 duplicate=0 name_skipped=4 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.00x mirrored=146 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=146 mirrored_multimesh=110 mirrored_single=36 mirrored_splits=67 mirrored_cull_front=24 mirrored_cull_disabled=0 mirrored_mesh_bytes=17881908 mirrored_mesh_count=19 mirrored_unbaked=0
 MIRROR_RECON bases=146 multimesh=110 single=36 split=67 cull_front=24 cull_disabled=0 baked=19 baked_bytes=17881908 unbaked=0 suppressed=3 ok=true
@@ -490,8 +490,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5230)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7713)
 COL_PLANAR /Game/Art/Effects/WardZones/SM_SlowWardZone_Quad instances=82 skipped=1
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=368
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=5649 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=369
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=4000 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 PARITY_ONLY load: skipped_expansion_meshes=0 skipped_expansion_caps=0 skipped_expansion_nodes=18 rules={}
@@ -534,13 +534,13 @@ WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D ba
      GDScript backtrace (most recent call first):
          [0] _note_degraded (res://src/ai/nav_steering.gd:181)
          [1] step_towards (res://src/ai/nav_steering.gd:141)
-         [2] _move_ai (res://src/ai/guard_ai.gd:1651)
-         [3] _physics_process (res://src/ai/guard_ai.gd:1583)
+         [2] _move_ai (res://src/ai/guard_ai.gd:1654)
+         [3] _physics_process (res://src/ai/guard_ai.gd:1586)
 ROUTE_DRIVER PASS: Cleanout deployed the Guildhall mission scene
 ROUTE_DRIVER PASS: first-class Cleanout run (mid=Mission.Guildhall.LootTheRoom free_play=false cleanout=true main_s=3300)
 ROUTE_DRIVER PASS: mission title reads Cleanout Heist ('Cleanout Heist')
-ROUTE_DRIVER PASS: run clock is the live MM:SS countdown of the 3300 s window ('54:50', remaining=3290.3)
-ROUTE_DRIVER PASS: run clock reads the Cleanout Heist 55-minute window (measured 54:50 from main_s=3300)
+ROUTE_DRIVER PASS: run clock is the live MM:SS countdown of the 3300 s window ('54:52', remaining=3292.1)
+ROUTE_DRIVER PASS: run clock reads the Cleanout Heist 55-minute window (measured 54:52 from main_s=3300)
 ROUTE_DRIVER PASS: run clock source is the mission row (_active_mission_row.id=Mission.Guildhall.LootTheRoom main_source=mission_row)
 ROUTE_DRIVER PASS: Cleanout starts at the authored safe-room spawn
 ROUTE_DRIVER PASS: briefing letter opened after the deploy
@@ -549,7 +549,7 @@ ROUTE_DRIVER PASS: SafeRoomLanternStation present in the safe room
 ROUTE_DRIVER BLOCKER beat=S12 reason=safe-room lantern unreachable from the authored spawn (floor/dressing height mismatch)
 ROUTE_DRIVER mark_beat id=S13 ok=true label=street/alley traversal (driven_partial)
 ROUTE_DRIVER mark_beat id=S27 ok=true label=pause menu (real pause key)
-ROUTE_DRIVER BLOCKER beat=S19 reason=no spawned guard at the portico in the Novice 4-set (selection gap; no NPC moved)
-ROUTE_DRIVER BLOCKER beat=S20 reason=no spawned guard at the terrace in the Novice 4-set (selection gap; no NPC moved)
+ROUTE_DRIVER BLOCKER beat=S19 reason=no spawned guard at the portico in the Novice 4-set (selection gap; probe 54.0 m; no NPC moved)
+ROUTE_DRIVER BLOCKER beat=S20 reason=no spawned guard at the terrace in the Novice 4-set (selection gap; probe 49.4 m; no NPC moved)
 AUDIO_CAPTURE stop enabled=false reason=dummy_audio_driver frames=0
 ROUTE_DRIVER_DONE status=blocked_partial segment=cleanout_route beats=27 driven=6 partial=7 blocked=1 unreachable=0 not_attempted=13 captured=13 mark_calls=13 checks=18 fails=0 route_claim=none driver_seed=1025051536 manifest=/home/john/Projects/.teamwork-worktrees/20261128-1819-phase3c/route-instruments/docs/reports/logs/p0b-route-driver/phase3c_route/manifest.json

@@ -988,7 +988,10 @@ func _initialize() -> void:
 		if pa_parsed is Dictionary:
 			pa_dict = pa_parsed
 			pa_meshes = pa_dict.get("meshes", [])
-	var pa_spawn := Vector3(127.2747, 25.4694, -5.3296)
+	# S12: the contract safe room is the Area7 room the authored
+	# `BP_TATSafeRoom_C_0 -> TATSafeRoomPlayerStart_0` link owns in Guildhall_P,
+	# not the Area6 Gameplay start (127.2747, 25.4694, -5.3296).
+	var pa_spawn := Vector3(-15.109, 26.1198, 82.7748)
 	var pa_near_spawn: int = 0
 	for pa_m: Variant in pa_meshes:
 		if not (pa_m is Dictionary):
@@ -1024,11 +1027,52 @@ func _initialize() -> void:
 	for li_s: Variant in li_instances:
 		if str(li_s).find("Facade_Apartment_CarUnderpass") >= 0:
 			li_has_car = true
-	if not li_has_car or li_car_near < 100:
-		printerr("FAIL: LevelInstance sublevels not merged (car_underpass=", li_has_car, " near_meshes=", li_car_near, ")")
+	# 20b (S12): the producer keeps the authored safe-room binding, and it is
+	# the Area7 start the BP_TATSafeRoom owns - not the Area6 Gameplay start
+	# that happens to share the number 6 (AreaIndex is 1-based, SafeRoomIndex
+	# 0-based SafeRoom7). No content is moved by this check.
+	var s12_link_ok: bool = false
+	var s12_link_desc: String = ""
+	var gp_dump: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/levels/Guildhall/Guildhall_P.tatlevel.json"))
+	var gg_dump: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"))
+	if gp_dump is Dictionary and gg_dump is Dictionary:
+		var s12_start: Dictionary = {}
+		var s12_room: Dictionary = {}
+		for s12_m: Variant in (gp_dump as Dictionary).get("markers", []):
+			if s12_m is Dictionary and str((s12_m as Dictionary).get("class", "")) == "TATSafeRoomPlayerStart":
+				s12_start = s12_m
+		for s12_a: Variant in (gp_dump as Dictionary).get("actors", []):
+			if s12_a is Dictionary and str((s12_a as Dictionary).get("name", "")) == "BP_TATSafeRoom_C_0":
+				s12_room = s12_a
+		var s12_area6: Dictionary = {}
+		var s12_area7_near: bool = false
+		for s12_g: Variant in (gg_dump as Dictionary).get("markers", []):
+			if not (s12_g is Dictionary):
+				continue
+			var s12_md: Dictionary = s12_g
+			if str(s12_md.get("name", "")) == "TATSafeRoomPlayerStart_0" and int(s12_md.get("area_index", -1)) == 6:
+				s12_area6 = s12_md
+			if int(s12_md.get("area_index", -1)) == 7:
+				var s12_mp: Array = s12_md.get("pos", [])
+				if s12_mp.size() >= 3 and Vector3(float(s12_mp[0]), float(s12_mp[1]), float(s12_mp[2])).distance_to(pa_spawn) < 2.0:
+					s12_area7_near = true
+		var s12_pos: Array = s12_start.get("pos", [])
+		s12_link_ok = not s12_start.is_empty() and not s12_room.is_empty() and s12_area7_near \
+			and str(s12_start.get("safe_room", "")) == "BP_TATSafeRoom_C_0" \
+			and str(s12_room.get("safe_room_player_start", "")) == "TATSafeRoomPlayerStart_0" \
+			and int(s12_room.get("safe_room_index", -1)) == 6 \
+			and s12_pos.size() >= 3 \
+			and absf(float(s12_pos[0]) + 15.109) < 0.01 \
+			and absf(float(s12_pos[1]) - 26.1198) < 0.01 \
+			and absf(float(s12_pos[2]) - 82.7748) < 0.01 \
+			and not s12_area6.is_empty() and int(s12_area6.get("area_index", -1)) == 6
+		s12_link_desc = "start=%s room_index=%d area7_near=%s area6=%s" % [
+			str(s12_pos), int(s12_room.get("safe_room_index", -1)), str(s12_area7_near), str(s12_area6.get("pos", []))]
+	if not li_has_car or li_car_near < 100 or not s12_link_ok:
+		printerr("FAIL: LevelInstance sublevels not merged or SafeRoom link dropped (car_underpass=", li_has_car, " near_meshes=", li_car_near, " s12_link=", s12_link_ok, " ", s12_link_desc, ")")
 		fails += 1
 	else:
-		print("PASS: LevelInstance sublevels merged (", li_instances.size(), " instances, ", li_car_near, " car-underpass meshes near authored transform)")
+		print("PASS: LevelInstance sublevels merged (", li_instances.size(), " instances, ", li_car_near, " car-underpass meshes near authored transform) + authored SafeRoom link kept (", s12_link_desc, ")")
 
 	# 21. Guildhall visibility-hole semantics: UE stores 1 = hole. The shader
 	# must discard authored holes (discard_holes=1) so the 27 m elevated shell
@@ -5697,10 +5741,49 @@ func _initialize() -> void:
 		and bool(w2_live.get("ko", false)) \
 		and not bool(w2_live.get("spot", true)) \
 		and float(w2_live.get("detection", 1.0)) <= 0.0
-	if w2_blocked and w2_open and w2_pick_prompt and w2_pick_open and w2_pick_blocked_prompt and w2_pick_wall and w2_behind_prompt and w2_behind_ko and w2_front_refused and w2_take_wall_refused and w2_live_ok:
-		print("PASS: 55c interaction LOS (wall blocks container/prompt), pickpocket (open steals, wall refuses without escalation), takedown (behind works, front/wall refuse, live 0.45 s hold wins)")
+	# 55c-elevated: the prompt and the pickpocket outcome must share the one
+	# capsule-centre reach predicate. A guard 1.0 m above the player is beyond
+	# the old feet gate (1.803 m > 1.75) but inside the capsule gate (1.503 m).
+	# Before the shared predicate the HUD showed [F] PICK POCKET and interact()
+	# refused, keeping the item. Both directions are pinned: the in-range pose
+	# prompts and steals, the 1.8 m pose does neither.
+	var w2_high_base := Vector3(6400.0, 0.0, 6400.0)
+	var w2_high_guard: Node3D = (load("res://src/ai/guard_ai.gd") as GDScript).new() as Node3D
+	w2_high_guard.name = "Guard_W2High"
+	w2_high_guard.position = w2_high_base + Vector3(1.5, 1.0, 0.0)
+	root.add_child(w2_high_guard)
+	w2_high_guard.set_physics_process(false)
+	await process_frame
+	w2_high_guard.set("state", 0)
+	w2_high_guard.call("set_carried_item", {"name": "W2 High Key", "kind": "key", "id": "w2_high_key", "value": 10})
+	w2_player.position = w2_high_base
+	w2_player.set_physics_process(false)
+	await physics_frame
+	var w2_high_origin: Vector3 = w2_player.call("interaction_reach_origin") as Vector3
+	var w2_high_feet: float = w2_player.global_position.distance_to(w2_high_guard.global_position)
+	var w2_high_centre: float = w2_high_origin.distance_to(w2_high_guard.global_position)
+	var w2_high_pred: bool = bool(w2_player.call("can_reach_interactable", w2_high_guard))
+	var w2_high_prompt: String = str(w2_player.call("get_look_interact_prompt"))
+	w2_high_guard.call("interact", w2_player)
+	var w2_high_ok: bool = w2_high_feet > 1.75 and w2_high_centre < 1.75 and w2_high_pred \
+		and w2_high_prompt == "[F] PICK POCKET" \
+		and not bool(w2_high_guard.call("has_carried_item"))
+	w2_high_guard.position = w2_high_base + Vector3(1.8, 1.0, 0.0)
+	w2_high_guard.call("set_carried_item", {"name": "W2 High Key", "kind": "key", "id": "w2_high_key", "value": 10})
+	await physics_frame
+	var w2_high_far_origin: Vector3 = w2_player.call("interaction_reach_origin") as Vector3
+	var w2_high_far_centre: float = w2_high_far_origin.distance_to(w2_high_guard.global_position)
+	var w2_high_far_pred: bool = bool(w2_player.call("can_reach_interactable", w2_high_guard))
+	var w2_high_far_prompt: String = str(w2_player.call("get_look_interact_prompt"))
+	w2_high_guard.call("interact", w2_player)
+	var w2_high_far_ok: bool = not w2_high_far_pred and w2_high_far_centre > 1.75 \
+		and w2_high_far_prompt == "" \
+		and bool(w2_high_guard.call("has_carried_item"))
+	w2_high_guard.queue_free()
+	if w2_blocked and w2_open and w2_pick_prompt and w2_pick_open and w2_pick_blocked_prompt and w2_pick_wall and w2_behind_prompt and w2_behind_ko and w2_front_refused and w2_take_wall_refused and w2_live_ok and w2_high_ok and w2_high_far_ok:
+		print("PASS: 55c interaction LOS (wall blocks container/prompt), pickpocket (open steals, wall refuses without escalation, elevated prompt/outcome agree at feet=%.3f m > 1.75 with centre=%.3f m), takedown (behind works, front/wall refuse, live 0.45 s hold wins)" % [w2_high_feet, w2_high_centre])
 	else:
-		printerr("FAIL: 55c interaction LOS (container_blocked=", w2_blocked, " open=", w2_open, " pick_prompt=", w2_pick_prompt, " pick_open=", w2_pick_open, " pick_blocked_prompt=", w2_pick_blocked_prompt, " pick_wall=", w2_pick_wall, " behind_prompt=", w2_behind_prompt, " behind_ko=", w2_behind_ko, " front_refused=", w2_front_refused, " wall_refused=", w2_take_wall_refused, " live=", w2_live, ")")
+		printerr("FAIL: 55c interaction LOS (container_blocked=", w2_blocked, " open=", w2_open, " pick_prompt=", w2_pick_prompt, " pick_open=", w2_pick_open, " pick_blocked_prompt=", w2_pick_blocked_prompt, " pick_wall=", w2_pick_wall, " behind_prompt=", w2_behind_prompt, " behind_ko=", w2_behind_ko, " front_refused=", w2_front_refused, " wall_refused=", w2_take_wall_refused, " live=", w2_live, " high=", w2_high_ok, " high_feet=", w2_high_feet, " high_centre=", w2_high_centre, " high_pred=", w2_high_pred, " high_prompt='", w2_high_prompt, "' high_far=", w2_high_far_ok, " high_far_centre=", w2_high_far_centre, " high_far_pred=", w2_high_far_pred, " high_far_prompt='", w2_high_far_prompt, "')")
 		fails += 1
 	w2_live_floor.queue_free()
 	w2_player.queue_free()

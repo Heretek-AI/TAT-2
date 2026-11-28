@@ -124,4 +124,52 @@ capsule-centre height). Zero `SCRIPT ERROR` lines in the temp run.
 ## Full suite
 
 `make test` → `SUMMARY: fails=0`, zero `SCRIPT ERROR` (see command log below).
-`game/tests/run_tests.gd` untouched.
+`game/tests/run_tests.gd` was untouched by the original facing fix; the 3C S12
+section below does update its PeripheryA/safe-room block.
+
+## S12 correction — the authored SafeRoom link now selects the spawn (2026-11-28)
+
+Phase 3C. The loader's first-with-floor rule above chose `Area6_PlayerStart`
+(`TATSafeRoomPlayerStart_0` in `Guildhall_Gameplay` at `(127.2747, 25.4694,
+-5.3296)`), while the shipped data names the safe-room spawn two ways:
+
+- `BP_TATSafeRoom_C_0` (`Guildhall_P`, `SafeRoomIndex: 6`) links its
+  `SafeRoomPlayerStart` to the P-level `TATSafeRoomPlayerStart_0` at
+  `(-15.109, 26.1198, 82.7748)` (the `SafeRoom7_` label, 0-based index 6).
+- That start back-links to the actor (`SafeRoom`), and sits at the **Area7**
+  location (`AreaIndex 7` on the neighbouring Gameplay starts). `AreaIndex` is
+  1-based (`Area6_PlayerStart`), so matching index 6 selects the wrong start.
+
+Changes:
+
+- `tools/parse_tables.py` keeps `area_index`, `safe_room`,
+  `safe_room_index` and `safe_room_player_start` on the marker/actor records
+  (they were dropped by the generic dict).
+- `game/src/core/level_loader.gd` builds a per-sublevel link index from the
+  `BP_TATSafeRoom` actors and carries `area_index` / `safe_room` / the two-way
+  `safe_room_linked` + `safe_room_index` into `player_spawn_transforms`. A
+  one-way record warns and is not promoted.
+- `game/src/missions/mission_controller.gd` tries linked starts first (floor
+  ray still required), then the legacy first-with-floor rule. The **contract
+  anchor** for guards/loot/clues/escape eligibility stays on the legacy start
+  (`spawn_anchor`, identical `(127.2747, 23.3085, -5.3296)`), so the safe-room
+  spawn moves without re-selecting the authored population (E2E a2 keeps its
+  Lounge `C_20` guard). `TAT2_SPAWN_OVERRIDE="x,y,z"` is a test-only probe
+  override; the default path never reads it.
+- `safe_room_dressing.gd` and `GuildhallSafeRoomFill` are re-anchored to the
+  Area7 room: sconce `(-13.3649, 28.3694, 78.842)` + `GB_Floor_6x6` top
+  **24.4509** (not 25.0; that number was the top of the `SM_Urban_Ext_Wall_4x6`
+  ring at Area6). The station is turned 180° so the room (at +Z) gets the same
+  local layout.
+- `probe_p1_safe` pins the new rows/link (91 checks), `run_tests` suite 20 also
+  asserts the link survived the producer, and `probe_s12_spawn_ab.gd` measures
+  the A/B (see `docs/reports/s12-spawn-ab.md`).
+
+Observed default spawn: `name=TATSafeRoomPlayerStart_0 safe_room_linked=true
+safe_room_index=6` → `(-15.109, 27.1198, 82.7748)`, settled at
+`(-15.3271, 26.0011, 82.7087)` on the authored corner-block top (the authored
+start is 0.12 m above that face); the room floor at the lantern wall is
+`24.4594`. KF15 alley **13.39 m** and KF16 truck **38.03 m** from the settled
+pose (XZ), vs **154.5 / 129.84 m** from Area6. Recorded in the A/B report; the
+played S12 beat itself belongs to the route-driver lane.
+

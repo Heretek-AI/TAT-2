@@ -11,6 +11,16 @@ KEYSTORE_PROPS := $(HOME)/.config/tat2/keystore.properties
 # Mapping file for unversioned packages. `tools/ue4ss/output` is gitignored and
 # a git worktree usually does not have it, so fall back to the main checkout
 # derived from the shared git dir. An explicit `USMAP=` / `TAT_USMAP=` wins.
+#
+# Worktree note (SEC-08): `make audit`, `audit-bootstrap` and
+# `audit-refresh-stamps` pass `--require-usmap`, which pins
+# `tools/ue4ss/output/*.usmap` *inside this checkout*. That fallback is not used
+# by the audit gate, so a linked worktree must symlink the gitignored trees
+# read-only from the main checkout before running the audit family:
+#   ln -s <main>/tools/ue4ss/output tools/ue4ss/output
+#   ln -s <main>/tools/bin          tools/bin
+# `make audit` also version-checks tools/bin/vgmstream and fails closed on a
+# missing bin tree; do not copy private data into git.
 GIT_COMMON := $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 MAIN_CHECKOUT := $(if $(GIT_COMMON),$(abspath $(GIT_COMMON)/..),)
 USMAP ?= $(TAT_USMAP)
@@ -115,8 +125,12 @@ audio-tools:
 # with expectations kept outside the producers; check-consumers fails when a
 # generated file has no game/src reader and no allowlisted reason; string-audit
 # and check-greps are the W10-A fail-closed UI-string and literal-formula gates.
+# Fail-closed provenance: `--require-usmap` makes the audit refuse a checkout
+# with no `.usmap` under tools/ue4ss/output (a worktree must symlink it; see the
+# worktree note at the top of this file) instead of silently unpinning the
+# property-name mapping.
 audit: content-overrides texture-cap-check check-logic check-consumers string-audit check-greps
-	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99
+	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-usmap
 
 # Fail-closed validator for the logic-data payloads (was wired to no target).
 check-logic:
@@ -164,7 +178,7 @@ gate-ratchet:
 
 # Explicit first run: writes tools/audit_baseline.json after every gate passes.
 audit-bootstrap:
-	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --bootstrap-stamps
+	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --bootstrap-stamps --require-usmap
 
 # Escape hatch after intentionally changing a producer and regenerating its
 # outputs (make normalize / make anims). Missing/decreased outputs still fail,
@@ -175,7 +189,7 @@ audit-refresh-stamps:
 		echo "  e.g. make audit-refresh-stamps REASON='parse_curves added; regenerated after make normalize'" >&2; \
 		exit 1; \
 	fi
-	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --refresh-stamps --refresh-reason "$(REASON)"
+	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --refresh-stamps --refresh-reason "$(REASON)" --require-usmap
 
 # Producer + audit unit tests (stdlib only, no Godot, no GPU). Every tools/test_*.py
 # is run so a new suite is picked up automatically.

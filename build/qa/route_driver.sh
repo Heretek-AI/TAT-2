@@ -1,19 +1,28 @@
 #!/usr/bin/env bash
-# Played-route input driver wrapper (Phase 3C instrument).
+# Played-route input driver wrapper (Phase 3C instrument + Phase 3 played-route).
 #
 #   build/qa/route_driver.sh --tag=den_telescope
+#   build/qa/route_driver.sh --segment=cleanout_route --tag=cleanout_route
 #   build/qa/route_driver.sh --tag=den_telescope --seed=1025051536
+#   build/qa/route_driver.sh --tag=selftest --out=build/qa/route_selftest_out
 #
-# Headless only: no Xvfb, no Vulkan, no screenshot. The driver executes a short
-# input-driven segment (Den S03 arrival + S05 telescope enter/exit) and writes
-# docs/reports/logs/p0b-route-driver/<tag>/manifest.json. It is NOT the full
-# 27-beat played route; route_claim stays "none".
+# Headless only: no Xvfb, no Vulkan, no screenshot. The driver executes an
+# input-driven segment and writes
+# <out>/<tag>/manifest.json plus driver.log, where `<out>` defaults to
+# docs/reports/logs/p0b-route-driver and may be overridden with `--out` (it
+# must stay under the repo root). `--out` exists so a self-test control can
+# exercise the wrapper without touching a tracked evidence log.
+# `den_telescope` is the short Phase 3C segment; `cleanout_route` is the
+# continuous route front (menu -> Den -> first-class Cleanout -> safe room).
+# Neither is the full 27-beat played route: route_claim stays "none".
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOCK="/tmp/opencode/tat2-godot.lock"
 TAG="den_telescope"
+SEGMENT="den_telescope"
 SEED="1025051536"
+OUT_DIR="$ROOT/docs/reports/logs/p0b-route-driver"
 
 usage() {
   awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
@@ -26,10 +35,20 @@ while [ $# -gt 0 ]; do
     shift
     TAG="${1:-den_telescope}"
     ;;
+  --segment=*) SEGMENT="${1#*=}" ;;
+  --segment)
+    shift
+    SEGMENT="${1:-den_telescope}"
+    ;;
   --seed=*) SEED="${1#*=}" ;;
   --seed)
     shift
     SEED="${1:-1025051536}"
+    ;;
+  --out=*) OUT_DIR="${1#*=}" ;;
+  --out)
+    shift
+    OUT_DIR="${1:-$OUT_DIR}"
     ;;
   -h | --help)
     usage
@@ -44,10 +63,25 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
-  echo "ABORT: --tag must be [A-Za-z0-9._-]+" >&2
+# SEC-01/02/03: `--tag` names one directory under the driver's evidence root and
+# is interpolated into the `flock ... -c` command line below, so it must be a
+# single safe path component. A line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'`
+# accepted a multi-line value (only the first line matched) and `.`/`..`; a bash
+# `case` rejects empty, any character outside [A-Za-z0-9._-], and `.`/`..`
+# outright, before any flock or Godot invocation.
+case "$TAG" in
+'' | . | .. | *[!A-Za-z0-9._-]*)
+  echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', or multi-line)" >&2
   exit 2
-fi
+  ;;
+esac
+case "$SEGMENT" in
+den_telescope | cleanout_route) ;;
+*)
+  echo "ABORT: --segment must be den_telescope|cleanout_route" >&2
+  exit 2
+  ;;
+esac
 case "$SEED" in
 '' | *[!0-9]*)
   echo "ABORT: --seed must be an integer" >&2
@@ -55,12 +89,58 @@ case "$SEED" in
   ;;
 esac
 
-mkdir -p "$(dirname "$LOCK")" || exit 2
+# SEC-03: an explicit evidence root must resolve under the repo root. This runs
+# before any mkdir/tee so a `--out=../../` cannot write outside the checkout.
+case "$OUT_DIR" in
+/*) ;;
+*) OUT_DIR="$ROOT/$OUT_DIR" ;;
+esac
+OUT_DIR="$(realpath -m -- "$OUT_DIR")"
+case "$OUT_DIR" in
+"$ROOT"/*) ;;
+*)
+  echo "ABORT: --out must stay under the repo root ($ROOT)" >&2
+  exit 2
+  ;;
+esac
+# SEC-01/03 (round 3): the evidence root is also passed to the child argv and
+# used in the log path, so after realpath it must be plain path characters.
+# This rejects quotes, `$`, backticks, newlines, `;`, `|`, `&`, `<`, `>` and
+# whitespace before any mkdir/flock/Godot; the flock invocation below is argv,
+# not `-c`, so shell metacharacters can never be re-parsed anyway.
+case "$OUT_DIR" in
+*[!A-Za-z0-9._/+@:=,-]*)
+  echo "ABORT: --out contains a character outside [A-Za-z0-9._/+@:=,-]" >&2
+  exit 2
+  ;;
+esac
+
+LOG_DIR="$OUT_DIR/$TAG"
+mkdir -p "$LOG_DIR" "$(dirname "$LOCK")" || exit 2
+LOG="$LOG_DIR/driver.log"
 export TAT2_PARITY_ONLY=1
 
 T0=$(date +%s)
-flock "$LOCK" -c "timeout 1200 \"$ROOT/tools/godot\" --headless --path \"$ROOT/game\" --script \"$ROOT/build/qa/route_driver.gd\" -- --segment=den_telescope --tag=$TAG --seed=$SEED"
-CODE=$?
+# argv, never `flock -c`: the command is not re-parsed by a shell, so a crafted
+# `--out`/tag cannot inject. `flock` holds the lock for the whole child and
+# returns its exit status; `timeout` then the driver keep their codes.
+flock "$LOCK" timeout 1800 "$ROOT/tools/godot" \
+  --headless --path "$ROOT/game" --script "$ROOT/build/qa/route_driver.gd" \
+  -- --segment="$SEGMENT" --tag="$TAG" --seed="$SEED" --out="$OUT_DIR" 2>&1 | tee "$LOG"
+CODE=${PIPESTATUS[0]}
 T1=$(date +%s)
-echo "ROUTE_DRIVER_WALL tag=$TAG seed=$SEED exit=$CODE wall=$((T1 - T0))s (headless, no GPU render)"
+echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE wall=$((T1 - T0))s (headless, no GPU render) log=$LOG"
+
+# The Cleanout acceptance requires the engine's own run-clock line to name the
+# mission row (3300 s, not the 7200 s map row). Fail closed if it is absent.
+if [ "$SEGMENT" = "cleanout_route" ]; then
+  if grep -Eq 'TAT-2 run clock: map=guildhall mission=Mission\.Guildhall\.LootTheRoom main_s=3300(\.0+)? main_source=mission_row' "$LOG"; then
+    echo "ROUTE_DRIVER_CLOCK PASS main_source=mission_row main_s=3300"
+  else
+    echo "ROUTE_DRIVER_CLOCK FAIL: no 'TAT-2 run clock: map=guildhall ... main_source=mission_row' line in $LOG" >&2
+    echo "  measured lines:" >&2
+    grep -E 'TAT-2 run clock:' "$LOG" >&2 || true
+    exit 3
+  fi
+fi
 exit "$CODE"

@@ -17,7 +17,9 @@ extends RefCounted
 ## The suite snapshots SaveSystem.data (deep) and the GameState run fields and
 ## restores both, so later tiers see the same profile and run state.
 
-const SAFE_ROOM_SPAWN_XZ: Vector2 = Vector2(127.2747, -5.3296)
+## Phase 3C: the safe-room spawn is the authored BP_TATSafeRoom-linked P-level
+## start (-15.109, 26.1198, 82.7748), not the legacy Area6 corridor start.
+const SAFE_ROOM_SPAWN_XZ: Vector2 = Vector2(-15.109, 82.7748)
 
 var h: RefCounted
 var _save_snap: Dictionary = {}

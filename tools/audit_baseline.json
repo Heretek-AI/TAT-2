@@ -45,7 +45,7 @@
   "infrastructure": {
     "root:Makefile": {
       "command": "make extract / make normalize",
-      "sha256": "3919513306dc82cc27d86d6d26f4c83b8c034bcebcf6051182c4312536b9ee2a"
+      "sha256": "8ebb25e5234c0b653914e228d1582fe7c5a076a4e316e6e19b1d366bca1e5ec0"
     },
     "root:tools/audit_allowlists.json": {
       "command": "reviewed coverage allowlist",
@@ -273,7 +273,7 @@
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1795864964.212686,
+          "newest_mtime": 1795901847.5886447,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
@@ -301,7 +301,7 @@
           "bytes": 6426616,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1795864979.8312988,
+          "newest_mtime": 1795901863.4235573,
           "sha256": "3491e8b27421ad152bf34353cdfdba7a50d4a058d0dce06a2cc0c3d89a9d55ed"
         }
       },
@@ -503,7 +503,7 @@
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849795.102285,
+          "newest_mtime": 1795903222.547736,
           "sha256": "b2a19594db39be201f7d9f68122b0d90db45a8a9e7446672fce4b2ddb55b602f"
         }
       },
@@ -537,32 +537,32 @@
           "bytes": 6426616,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1795864979.8312988,
+          "newest_mtime": 1795901863.4235573,
           "sha256": "3491e8b27421ad152bf34353cdfdba7a50d4a058d0dce06a2cc0c3d89a9d55ed"
         },
         "gen:levels": {
-          "bytes": 47854154,
+          "bytes": 47854896,
           "exists": true,
           "files": 108,
-          "newest_mtime": 1795864978.3496668,
-          "sha256": "030a661c76cab48aa7a9f5ee5f31446aab44f171871276c45b19916ba8762457"
+          "newest_mtime": 1795901861.9143,
+          "sha256": "ec3376f1f548386b111c13f7423163e591697d2f8885820edf3ec15279cae63a"
         },
         "gen:scene_variants.json": {
           "bytes": 44415,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795864978.434205,
+          "newest_mtime": 1795901862.0027654,
           "sha256": "424e9fe4d92846e74e7e801084718009afb2a94461ca3ab2cfab544c40e39151"
         },
         "gen:tables": {
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1795864964.212686,
+          "newest_mtime": 1795901847.5886447,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
-      "sha256": "cdb5d6b158b98d4102ff3db641c8bee3a7811e881a6b75bbefc95b5d3981fe8c"
+      "sha256": "1e44315e9609fcbcc63bbe1d939c85bd2cfa5ba9b4e5f78293b164261f441747"
     },
     "tools/parse_unlocks.py": {
       "command": "python3 tools/parse_unlocks.py",
@@ -649,12 +649,10 @@
     }
   },
   "provenance": {
-    "extractor_binary": {
-      "binary_mtime": 1795849099.745999,
-      "bytes": 78192,
-      "newest_source_mtime": 1795849089.0108056,
-      "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
-      "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
+    "usmap": {
+      "bytes": 2600600,
+      "path": "tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap",
+      "sha256": "52a50d957c48ea1dc38216ecda2b1d5e41378195c0f5bd0fd59e5bc41277f72a"
     }
   },
   "python": "3.10+",
@@ -814,6 +812,20 @@
       ],
       "reason": "gc-confirm: Destructibles 93 fallback regeneration 2026-11-28",
       "utc": "2026-11-28T11:23:07Z"
+    },
+    {
+      "notes": [
+        "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-11-28 16:37)",
+        "baseline: output content changed for tools/parse_tables.py: gen:levels (refresh accepted)",
+        "baseline: infrastructure change accepted: root:Makefile"
+      ],
+      "reason": "Phase 3C: parse_tables preserves SafeRoom link fields; SEC-08 adds --require-usmap",
+      "utc": "2026-11-28T21:38:28Z"
+    },
+    {
+      "notes": [],
+      "reason": "Phase 3C: record the usmap provenance path repo-relative (hygiene)",
+      "utc": "2026-11-28T22:11:14Z"
     }
   ],
   "tool_versions": {
@@ -823,5 +835,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-11-28T11:23:07Z"
+  "written_utc": "2026-11-28T22:11:14Z"
 }

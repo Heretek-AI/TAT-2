@@ -64,10 +64,31 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-if [ -n "$TAG" ] && ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
-	echo "ABORT: --tag must be [A-Za-z0-9._-]+" >&2
-	exit 2
+# SEC-02: `--tag` becomes part of the run/output/evidence path and is passed to
+# Godot; a line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'` accepted a multi-line
+# value (first line only) and `.`/`..`. A bash `case` rejects empty, out-of-class
+# characters, and `.`/`..` before any scratch dir or Godot process is created.
+# An empty tag is still allowed (it means "derive the staged run id").
+if [ -n "$TAG" ]; then
+	case "$TAG" in
+	'' | . | .. | *[!A-Za-z0-9._-]*)
+		echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', or multi-line)" >&2
+		exit 2
+		;;
+	esac
 fi
+
+# SEC-01 (round 2): --seed is interpolated into the `flock ... -c` command line
+# (`ARGS` below). Accept only `derived` or digits so caller text can never reach
+# the shell; mirror build/qa/route_driver.sh's integer check. An invalid seed
+# exits 2 before mkdir/flock/Godot.
+case "$SEED" in
+derived) ;;
+'' | *[!0-9]*)
+	echo "ABORT: --seed must be 'derived' or an integer" >&2
+	exit 2
+	;;
+esac
 
 mkdir -p "$(dirname "$LOCK")" || exit 2
 

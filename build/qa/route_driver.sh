@@ -4,10 +4,14 @@
 #   build/qa/route_driver.sh --tag=den_telescope
 #   build/qa/route_driver.sh --segment=cleanout_route --tag=cleanout_route
 #   build/qa/route_driver.sh --tag=den_telescope --seed=1025051536
+#   build/qa/route_driver.sh --tag=selftest --out=build/qa/route_selftest_out
 #
 # Headless only: no Xvfb, no Vulkan, no screenshot. The driver executes an
 # input-driven segment and writes
-# docs/reports/logs/p0b-route-driver/<tag>/manifest.json plus driver.log.
+# <out>/<tag>/manifest.json plus driver.log, where `<out>` defaults to
+# docs/reports/logs/p0b-route-driver and may be overridden with `--out` (it
+# must stay under the repo root). `--out` exists so a self-test control can
+# exercise the wrapper without touching a tracked evidence log.
 # `den_telescope` is the short Phase 3C segment; `cleanout_route` is the
 # continuous route front (menu -> Den -> first-class Cleanout -> safe room).
 # Neither is the full 27-beat played route: route_claim stays "none".
@@ -18,6 +22,7 @@ LOCK="/tmp/opencode/tat2-godot.lock"
 TAG="den_telescope"
 SEGMENT="den_telescope"
 SEED="1025051536"
+OUT_DIR="$ROOT/docs/reports/logs/p0b-route-driver"
 
 usage() {
   awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
@@ -39,6 +44,11 @@ while [ $# -gt 0 ]; do
   --seed)
     shift
     SEED="${1:-1025051536}"
+    ;;
+  --out=*) OUT_DIR="${1#*=}" ;;
+  --out)
+    shift
+    OUT_DIR="${1:-$OUT_DIR}"
     ;;
   -h | --help)
     usage
@@ -79,14 +89,29 @@ case "$SEED" in
   ;;
 esac
 
-LOG_DIR="$ROOT/docs/reports/logs/p0b-route-driver/$TAG"
+# SEC-03: an explicit evidence root must resolve under the repo root. This runs
+# before any mkdir/tee so a `--out=../../` cannot write outside the checkout.
+case "$OUT_DIR" in
+/*) ;;
+*) OUT_DIR="$ROOT/$OUT_DIR" ;;
+esac
+OUT_DIR="$(realpath -m -- "$OUT_DIR")"
+case "$OUT_DIR" in
+"$ROOT"/*) ;;
+*)
+  echo "ABORT: --out must stay under the repo root ($ROOT)" >&2
+  exit 2
+  ;;
+esac
+
+LOG_DIR="$OUT_DIR/$TAG"
 mkdir -p "$LOG_DIR" "$(dirname "$LOCK")" || exit 2
 LOG="$LOG_DIR/driver.log"
 export TAT2_PARITY_ONLY=1
 
 T0=$(date +%s)
 # shellcheck disable=SC2086
-flock "$LOCK" -c "timeout 1800 \"$ROOT/tools/godot\" --headless --path \"$ROOT/game\" --script \"$ROOT/build/qa/route_driver.gd\" -- --segment=$SEGMENT --tag=$TAG --seed=$SEED" 2>&1 | tee "$LOG"
+flock "$LOCK" -c "timeout 1800 \"$ROOT/tools/godot\" --headless --path \"$ROOT/game\" --script \"$ROOT/build/qa/route_driver.gd\" -- --segment=$SEGMENT --tag=$TAG --seed=$SEED --out=\"$OUT_DIR\"" 2>&1 | tee "$LOG"
 CODE=${PIPESTATUS[0]}
 T1=$(date +%s)
 echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE wall=$((T1 - T0))s (headless, no GPU render) log=$LOG"

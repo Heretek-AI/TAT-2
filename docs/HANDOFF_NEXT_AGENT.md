@@ -73,10 +73,10 @@ old §3 paragraph was instrument reading (see
   chair-aware flank + desk front, so the beat is `driven_partial`.
 - **S13** (driver instrument, **fixed as an instrument**): the old **5.81 m** was
   the best of eight 6 m probes, not an area and not a room. The driver now walks
-  the authored catwalk/stair to the street (**45.6 m net**), opens the route door
-  with a real `[F]` (0 → 12.33°), and is `driven_partial` at **18.9 m** from the
-  saloon candidate / **84.7 m** from the KF16 truck candidate. The KF16 car
-  identity is still open (triage §5.5).
+  the authored catwalk/stair to the street (**45.58 m net**), opens the route
+  door with a real `[F]`, and is `driven_partial` at **18.9 m** from the saloon
+  candidate / **84.7 m** from the KF16 truck candidate. The KF16 car identity is
+  still open (triage §5.5).
 - **S19/S20/S22/S23** (probe anchor + selection, **no NPC moved**): the Novice
   4-guard set spawns the Lounge constable on the authored `C_20` marker (1.6 m),
   so S22/S23 are reachable; S19/S20 record **no spawned guard at the

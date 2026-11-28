@@ -605,24 +605,51 @@ qa_route_self_test() {
 	# Positive control: a normal tag must pass validation and reach the Godot
 	# stage. A `flock` stub on PATH stands in for the Godot launch so the
 	# self-test stays cheap; the stub marks that it ran. A tag-validation abort
-	# would exit 2 before the stub.
+	# would exit 2 before the stub. The control writes to an ignored
+	# `build/qa/route_selftest.*` evidence root via `--out`, never to the tracked
+	# den_telescope evidence, and asserts that tracked driver.log hash is
+	# unchanged before/after (the round-2 falsifier found the old control
+	# truncated it with the driver's `tee`).
 	printf 'route_driver.sh accepts a normal --tag (reaches the Godot stage)\n'
 	STUB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tat2-route-selftest.XXXXXX")" || return 1
+	SELFTEST_ROOT="$(mktemp -d "$ROOT/build/qa/route_selftest.XXXXXX")" || {
+		rm -rf "$STUB_DIR"
+		return 1
+	}
 	STUB_REACHED="$STUB_DIR/reached"
+	TRACKED_DRIVER_LOG="$ROOT/docs/reports/logs/p0b-route-driver/den_telescope/driver.log"
+	tracked_before="$(sha256sum "$TRACKED_DRIVER_LOG" | awk '{print $1}')" || {
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
+		echo "FAIL: tracked den_telescope/driver.log missing before the control" >&2
+		return 1
+	}
 	{
 		printf '#!/usr/bin/env bash\n'
 		printf ': >%q\n' "$STUB_REACHED"
 		printf 'exit 0\n'
 	} >"$STUB_DIR/flock"
 	chmod +x "$STUB_DIR/flock"
-	PATH="$STUB_DIR:$PATH" "$ROOT/build/qa/route_driver.sh" --tag=den_telescope >/dev/null 2>&1
+	PATH="$STUB_DIR:$PATH" "$ROOT/build/qa/route_driver.sh" --tag=den_telescope \
+		--out="$SELFTEST_ROOT/evidence" >/dev/null 2>&1
 	positive_rc=$?
+	tracked_after="$(sha256sum "$TRACKED_DRIVER_LOG" | awk '{print $1}')"
 	if [ "$positive_rc" -ne 0 ] || [ ! -f "$STUB_REACHED" ]; then
-		rm -rf "$STUB_DIR"
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
 		echo "FAIL: normal --tag did not reach the Godot stage (exit $positive_rc)" >&2
 		return 1
 	fi
-	rm -rf "$STUB_DIR"
+	if [ ! -f "$SELFTEST_ROOT/evidence/den_telescope/driver.log" ]; then
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
+		echo "FAIL: --out control wrote no den_telescope/driver.log under $SELFTEST_ROOT" >&2
+		return 1
+	fi
+	if [ "$tracked_before" != "$tracked_after" ]; then
+		rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
+		echo "FAIL: positive control changed the tracked den_telescope/driver.log ($tracked_before -> $tracked_after)" >&2
+		return 1
+	fi
+	printf 'tracked den_telescope/driver.log sha256 unchanged (%s)\n' "$tracked_after"
+	rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
 	P0B_ROUTE_EVIDENCE_DIR="$OUT" "$ROOT/build/qa/p0b_route.sh" --self-test
 }
 gate_marker p0b_route_self_test "$OUT/p0b_route_self_test.log" \

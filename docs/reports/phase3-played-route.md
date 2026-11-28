@@ -4,9 +4,9 @@
 The continuous driver now captures **13 of 27 beats** (6 `driven` + 7
 `driven_partial`) with **1 blocker** (S12), 0 `unreachable` and 13
 `not_attempted`. **Row tokens emitted: 0.** Measured on the `route-instruments`
-branch (base **2417b35**, s06-reach + cleanup-security + `1f3a50d`); evidence
-`docs/reports/logs/p0b-route-driver/phase3c_route/`. Headless only (no Xvfb, no
-Vulkan, no screenshot); one Godot at a time under the shared flock.
+branch (base **2417b35**, s06-reach round 2 + cleanup-security + `1f3a50d`);
+evidence `docs/reports/logs/p0b-route-driver/phase3c_route/`. Headless only (no
+Xvfb, no Vulkan, no screenshot); one Godot at a time under the shared flock.
 
 **What changed since the blocked baseline below.** The S06/S13 instrument
 defects are fixed (capsule-centre reach + chair-aware approach; `moved_m`
@@ -55,17 +55,17 @@ main_source=mission_row main_s=3300`).
 |---|---|---|
 | S01 | `driven` | real `main_menu.tscn` startscreen built with 5 authored buttons + focus ring; marked at boot (the official beat is an idle startscreen — no input exists to give) |
 | S02 | `driven` | the Den deploy's own loading overlay (`_bar` sampled at 50 %) |
-| S03 | `driven_partial` | authored Den spawn `(5.6692, 42.1592, 270.6863)`; the official attic pan is not driven |
+| S03 | `driven_partial` | authored Den spawn `(5.6692, 40.1689, 270.6863)`; the official attic pan is not driven |
 | S04 | `driven_partial` | walked 9.94 m to `DenWardrobeArea`, `[F]` opened the real `wardrobe_ui.gd`; KF03 cap / KF04 slot-3 states not cycled |
 | S05 | `driven` | walked to the authored telescope `(-4.9202, 270.7337)`, `[F] PONDER` (ponder cam current), held forward drift `0.0093 m`, `[F] EXIT` restored the player camera |
-| S06 | `driven_partial` | chair-aware flank + desk-front pose, capsule-centre reach; journal opened with a real `[F]` and the Black Market tab with `[E]`; contract-card states not adjudicated |
-| S07 | `driven_partial` | `[F]` at the decoration pedestal (`faberge_egg`→`emerald`) **and** the gramophone (`is_gramophone_playing false→true`); boot-trail decals and the trunk cycle not driven |
+| S06 | `driven_partial` | chair-aware flank + desk-front pose, capsule-centre reach; the journal opened with a real `[F]` and was verified live (`ui_visible=true`, `ui_node=res://src/ui/ledger_ui.gd`), then the Black Market tab with `[E]`; contract-card states not adjudicated |
+| S07 | `driven_partial` | `[F]` at the decoration pedestal (`faberge_egg`→`owl_statue`) **and** the gramophone (`is_gramophone_playing false→true`); boot-trail decals and the trunk cycle not driven |
 | S08 | `driven_partial` | `[F]` opened the map table, table's `[C]` selected the first-class Cleanout; 3D table-token framing not adjudicated |
 | S09 | `driven` | prep `[F] READY` started the authored 6 s countdown and deployed |
 | S10 | `driven` | Guildhall deploy loading overlay (progress 33 %) |
 | S11 | `driven` | briefing letter opened over the safe room; closed with the real polled pause/ESC action; body carries the 55-minute copy |
 | S12 | **blocked** | lantern out of reach — see §2.1 (s12-spawn owns the fix) |
-| S13 | `driven_partial` | authored catwalk/stair chain to the street: **45.6 m** net, route door `[F]` 0→12.33°, street y **18.50**; car interaction not completed (18.9 m to the saloon candidate, 84.7 m to the KF16 truck candidate) — see §2.2 |
+| S13 | `driven_partial` | authored catwalk/stair chain to the street: **45.58 m** net, route door **opened** by real `[F]` (`open_after_deg` 10.7–13.2° settle-dependent), street y **18.50**; car interaction not completed (18.9 m to the saloon candidate, 84.7 m to the KF16 truck candidate) — see §2.2 |
 | S14–S18, S21, S24–S26 | `not_attempted` | state dependencies (zipwire/courtyard/terrace/beams/stairs); reasons in the manifest |
 | S19, S20 | `not_attempted` | **no spawned guard at the portico/terrace in the Novice 4-set** (per-beat anchors in `probe_route_npcs.gd`); 4/6/8 `PORT_DECISION` selection, no NPC moved |
 | S22, S23 | `not_attempted` | subject present: the live Lounge constable spawns on the authored `C_20` marker (1.6 m); no crouch/pickpocket or takedown plan yet |
@@ -73,7 +73,8 @@ main_source=mission_row main_s=3300`).
 
 Counts: `beats=27 driven=6 driven_partial=7 blocked=1 unreachable=0
 not_attempted=13 failed=0 captured=13 mark_calls=13 checks=18 fails=0`.
-`config=0`, `transform_writes=0`, `continuity.single_session=true`,
+`teleport_jumps=0` with a measured per-process-frame `max_frame_step_m`
+(the authored spawns reset the sample), `continuity.single_session=true`,
 `scene_changes=2`.
 
 ### 1.3 Continuity
@@ -108,10 +109,10 @@ floor at the dressing level and settles on a lower collider:
 
 ```
 TAT-2 player spawn: source=authored pos=(127.2747, 26.4694, -5.3296)
-SAFE_FLOOR_DIAG player=(127.2747, 23.30033, -5.3296)
+SAFE_FLOOR_DIAG player=(127.2747, 23.1588, -5.3296)
 SAFE_FLOOR_DIAG floor_under_player=(127.2747, 23.1585, -5.3296) collider=LevelCollision_3_-1_0
 SAFE_FLOOR_DIAG lantern=(126.89, 26.6, -2.285) interact_point=(126.89, 26.89, -2.285)
-SAFE_FLOOR_DIAG player_to_lantern_3d=4.5061 to_point=4.7226
+SAFE_FLOOR_DIAG player_to_lantern_3d=3.6375 to_point=3.91
 SAFE_FLOOR_DIAG floor_under_lantern=(126.89, 25.0, -2.285)
 SAFE_FLOOR_DIAG dressing_anchor=(126.29, 25.0, -2.28)
 ```
@@ -119,12 +120,12 @@ SAFE_FLOOR_DIAG dressing_anchor=(126.29, 25.0, -2.28)
 - The safe-room dressing (`safe_room_dressing.gd`) is built at `WALL_ANCHOR.y =
   25.0`, the authored floor of the room; the lantern is **1.6 m above it**
   (y 26.6), correct for the blueprint.
-- The player instead stands at y **23.1585** — **1.84 m below** the dressing
-  floor, 3.64 m (3D) from the lantern and 3.92 m from its interact point. The
-  authored reach is **1.75 m**, so no walking approach can toggle it. The
-  straight-line approach stops after 1.72 m of travel at the ledge; the driver
-  aborts the wall-climb (`vertical_climb_abort`) rather than let the body mantle
-  out of the room.
+- The player instead stands at y **23.1588** — **1.84 m below** the dressing
+  floor, **3.64 m** (3D) from the lantern and **3.91 m** from its interact
+  point (committed manifest). The authored reach is **1.75 m**, so no walking
+  approach can toggle it. The straight-line approach stops after 1.72 m of
+  travel at the ledge; the driver aborts the wall-climb
+  (`vertical_climb_abort`) rather than let the body mantle out of the room.
 - A floor-height grid (10×10 rays) shows the room floor at 23.11–23.16, 1.1–1.5 m
   ledges at 24.1–24.6, and the dressing floor at 25.0 for `z ≥ 0` — i.e. the
   spawn hole is in the room floor, not a path up to the dressing ledge.
@@ -157,15 +158,18 @@ climb rule on the route's own 0.9147 m catwalk drop.
 fields, the climb abort is a positive-climb rule (`0.9 m`) plus a labelled drop
 tolerance (`1.30 m`, below the 1.84 m S12 floor mismatch), and the driver walks
 the authored catwalk + industrial stair (one waypoint per 0.87 m riser, measured
-by a floor grid) to the street, then a route door by real `[F]`:
+by a floor grid) to the street, then a route door by real `[F]`. The
+eight-direction probe budget runs **after** the chain from the final pose, so it
+is a diagnostic and cannot strand the follow on clutter:
 
 ```
 chain = safe_room_area6_catwalk_street   (the P-level safe_room_plevel_alley_car
                                           chain is defined for the s12-spawn start)
-moved_m = 45.58 m net          best_probe_m = 5.79 m (probe budget)
-street y = 18.50               door SwingingDoor_149 [F] 0 -> 12.33 deg
+moved_m = 45.58 m net          best_probe_m = 5.79 m (probe budget, final pose)
+chain_complete = true          door_ok = true          street y = 18.50
+door SwingingDoor_149 [F] opened (manifest open_after_deg; 10.7-13.2 settle-dependent)
 distance_to_kf16_car_m  = 84.7 (truck candidate)
-distance_to_kf15_alley_m = 100.0
+distance_to_kf15_alley_m = 108.7
 distance_to_saloon_car_m = 18.9 (second candidate; KF16 identity still open)
 status = driven_partial
 ```
@@ -182,11 +186,14 @@ and the straight line also passed through the authored `SM_OfficeChair`
 (footprint x -3.248..-1.989, z 267.580..268.803; near edge at ~59 % of the leg).
 
 *(Phase 3C)* `get_nearest_interactable()` now measures from the capsule centre
-(`s06-reach`), and the driver's gate is the game's own
+(`s06-reach`), the predicate is shared with the pickpocket/takedown gates
+(`s06-reach` round 2), and the driver's gate is the game's own
 `get_nearest_interactable()` answer, not a duplicated distance. The waypoint
 chain goes west of the chair (`-3.60, 268.35`) then to the measured legal
-walk-up pose (`-3.0533, 268.7686`), and a real `[F]` opens the journal. The S06
-beat is `driven_partial` (the contract-card states are not adjudicated).
+walk-up pose (`-3.0533, 268.7686`), and a real `[F]` opens the journal; the
+driver checks the live UI (`ui_visible=true`,
+`ui_node=res://src/ui/ledger_ui.gd`), not a hard-coded `true`. The S06 beat is
+`driven_partial` (the contract-card states are not adjudicated).
 
 ### 2.4 NPC beats — per-beat anchors, no NPC moved
 
@@ -195,9 +202,10 @@ civilians, nearest 85.4 m.
 
 *(Phase 3C)* `probe_route_npcs.gd` keeps that spawn distance as a diagnostic and
 adds the authored beat anchors:
-`S22/S23` → Lounge constable `C_20` (Guard_3 **1.6 m**, covered);
-`S19` → portico `C_80` (nearest guard **54.0 m**, gap);
-`S20` → terrace `C_90` (nearest **49.4 m**, gap). The Novice 4-set is unchanged
+`S22/S23` → Lounge constable `C_20` (probe-settled **1.6 m**, covered; the
+driver manifest also records the live driver-time nearest);
+`S19` → portico `C_80` (probe **54.0 m**, gap);
+`S20` → terrace `C_90` (probe **49.4 m**, gap). The Novice 4-set is unchanged
 (4 guards, 4/4 buckets) and no NPC was moved. S22/S23 are reachable; S19/S20 are
 the documented 4/6/8 `PORT_DECISION` + 10–120 m annulus selection gap.
 
@@ -210,7 +218,7 @@ docs/reports/logs/p0b-route-driver/phase3c_route/manifest.json`:
 
 ```
 P0B_ROUTE_STATS rows=120 beats=27 rows_with_beats=120 tokens_emitted=0 route_claim=none
-P0B_ROUTE_STATS npc_measurement guards=4 civilians=3 spawn_distance_m=85.4 reachable=S22,S23 selection_gap=S19,S20
+P0B_ROUTE_STATS npc_measurement guards=4 civilians=3 spawn_distance_m=85.4 reachable=S22,S23 selection_gap=S19,S20 derived_from=manifest
 P0B_ROUTE_STATS coverage driven=26 partial=38 blocked=4 unreachable=0 not_attempted=52 absent=0 rows_covered=64
 P0B_ROUTE_STATS coverage_by_pillar visual=24/37 audio=15/31 hud_ui=16/27 gameplay=9/25
 P0B_ROUTE_STATS token_policy route_claim is not 'played' ... no row token may be emitted
@@ -222,6 +230,9 @@ P0B_ROUTE_STATS token_policy route_claim is not 'played' ... no row token may be
 - **0 tokens emitted.** The scorer's gate requires `route_claim=played`, and even
   then refuses to invent tokens without per-row machine scores. No `PASS` /
   `DELTA` / `MISSING` / `HARD_LIMIT` / `N/A-route` token changed.
+- **NPC partition is data-driven:** the scorer reads the driver manifest's
+  S19/S20/S22/S23 `anchor` evidence (`derived_from=manifest`), with the probe
+  numbers as the documented no-manifest fallback (self-test 25/25).
 - **Audio:** headless uses the Dummy driver, so `audio.enabled=false`; every AU
   row's coverage is frame-coverage only (`capture_note` per row) and is never an
   audio measurement.
@@ -234,9 +245,10 @@ P0B_ROUTE_STATS token_policy route_claim is not 'played' ... no row token may be
 
 | File | Change |
 |---|---|
-| `build/qa/route_driver.gd` | `cleanout_route` segment: menu PLAY → Den (S02/S03) → wardrobe (S04) → telescope (S05) → ledger (S06) → props (S07) → map table + `[C]` Cleanout (S08) → prep READY (S09) → Guildhall loading (S10) → letter (S11) → lantern attempt (S12) → street chain (S13) → pause (S27). Phase 3C adds: the `get_nearest_interactable()` reach gate, S06 chair-aware waypoints, `moved_m` vs `best_probe_m`, the positive-climb + labelled-drop abort, the authored catwalk/stair chain and the real-`[F]` door toggle, per-beat NPC anchors. |
-| `build/qa/route_driver.sh` | `--segment=` (default `den_telescope`); tees `driver.log`; validates `--tag`/`--segment`/`--seed`; fails closed (`exit 3`) when the Cleanout log lacks `TAT-2 run clock: map=guildhall ... main_source=mission_row`. |
-| `build/qa/p0b_route_stats.py` | schema `tat2.route_row_map/2`: per-row `capture_status` from the driver's 27 beats, `row_coverage` tally, `rows_covered`, non-audio count, `audio_capture`; Phase 3C splits the NPC reason into `reachable` (S22/S23 via `C_20`) and `selection_gap` (S19/S20); 23 self-test checks. Tokens still gated on a played run + machine scores. |
+| `build/qa/route_driver.gd` | `cleanout_route` segment: menu PLAY → Den (S02/S03) → wardrobe (S04) → telescope (S05) → ledger (S06) → props (S07) → map table + `[C]` Cleanout (S08) → prep READY (S09) → Guildhall loading (S10) → letter (S11) → lantern attempt (S12) → street chain (S13) → pause (S27). Phase 3C adds: the `get_nearest_interactable()` reach gate, S06 chair-aware waypoints + live-UI verification, `moved_m` vs `best_probe_m` (the probe budget runs after the chain), the positive-climb + labelled-drop abort, the authored catwalk/stair chain and the real-`[F]` door toggle, per-beat NPC anchor evidence with the probe distances, the `street_car` honk-count state delta, and a measured `teleport_jumps`/`max_frame_step_m` motion monitor. |
+| `build/qa/route_driver.sh` | `--segment=`, `--out=` (repo-contained; lets a self-test control avoid tracked evidence), `--tag`/`--seed` validation; tees `driver.log`; fails closed (`exit 3`) when the Cleanout log lacks `TAT-2 run clock: map=guildhall ... main_source=mission_row`. |
+| `build/qa/run_final_gates.sh` | the `p0b_route_self_test` positive control writes through `--out` to an ignored `build/qa/route_selftest.*` root and asserts the tracked `den_telescope/driver.log` sha256 is unchanged before/after (round-2 evidence-destruction fix); 59 gates kept. |
+| `build/qa/p0b_route_stats.py` | schema `tat2.route_row_map/2`: per-row `capture_status` from the driver's 27 beats, `row_coverage` tally, `rows_covered`, non-audio count, `audio_capture`; the NPC partition is derived from the manifest anchor evidence (fallback documented), split into `reachable` (S22/S23 via `C_20`) and `selection_gap` (S19/S20); 25 self-test checks. Tokens still gated on a played run + machine scores. |
 | `game/tests/probe_route_npcs.gd` | per-beat anchors (Lounge `C_20`, portico `C_80`, terrace `C_90`); spawn distance kept as a diagnostic; S22/S23 removed from the unreachable class; 8 checks. |
 | `docs/reports/logs/p0b-route-driver/phase3c_route/{manifest.json,driver.log}` | this run's evidence (tracked). |
 
@@ -257,7 +269,7 @@ build/qa/route_driver.sh --segment=cleanout_route --tag=phase3c_route
 build/qa/route_driver.sh --segment=den_telescope --tag=den_telescope   # regression
 tools/godot --headless --path game --script res://tests/probe_route_npcs.gd  # 8/8
 
-python3 build/qa/p0b_route_stats.py --self-test                        # 23/23
+python3 build/qa/p0b_route_stats.py --self-test                        # 25/25
 python3 build/qa/p0b_route_stats.py \
   --manifest docs/reports/logs/p0b-route-driver/phase3c_route/manifest.json
 ```

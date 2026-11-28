@@ -65,12 +65,23 @@ const NPC_LOUNGE_ANCHOR_XZ := Vector2(43.7149, -26.2188)
 const NPC_PORTICO_ANCHOR_XZ := Vector2(9.45, -78.55)
 const NPC_TERRACE_ANCHOR_XZ := Vector2(19.153, 28.8857)
 const NPC_SPAWN_DIAGNOSTIC_M: float = 85.4
+## Probe-measured per-beat nearest-guard distances (game/tests/probe_route_npcs.gd,
+## Phase 3C Novice 4-set): Lounge 1.6 m (covered), portico 54.0 m, terrace
+## 49.4 m (selection gap). The driver also records its own live in-run nearest.
+const NPC_PROBE_LOUNGE_M: float = 1.6
+const NPC_PROBE_PORTICO_M: float = 54.0
+const NPC_PROBE_TERRACE_M: float = 49.4
 const DEN_WALL_PLANE_X: float = -6.06
 const DEN_OPENING_TOP_Y: float = 45.1
 const MAX_FRAMES_PER_LEG: int = 900
 const STUCK_FRAMES: int = 40
 const STUCK_M: float = 0.05
 const ARRIVE_M: float = 0.25
+## A process-frame player displacement above this is a teleport, not walking or
+## falling (the fastest authored walk is ~5 m/s; one 60 Hz frame is ~0.08 m and a
+## free-fall step is < 0.3 m). The authored spawn / scene change reset the
+## sample and are not counted.
+const MAX_TELEPORT_STEP_M: float = 2.0
 ## The thief can wall-climb; a held forward key must not turn a 1.5 m ledge into
 ## an 8 m climb in the middle of a floor measurement. The positive-climb abort
 ## stays; the drop side is a separately labelled tolerance because the route's
@@ -117,12 +128,16 @@ const SALOON_CAR_POS := Vector3(80.99, 18.55, -6.19)
 ## catwalk"): the walkable GB_Floor_6x6 platform, then the authored industrial
 ## stair at z -5.4 down to the PeripheryA street (measured risers 0.87 m,
 ## x 116 -> 111; the grid probe read 23.11/22.59/21.72/20.85/19.98/19.12/18.56).
-## One waypoint per step keeps each leg's climb check local to that step, so the
-## descent never accumulates a multi-storey drop. Real input only.
+## S13 starts at the S12 end pose beside the lantern (z ~-3.5), so the first two
+## waypoints step south into the clear z -4.9 lane before going west; a direct
+## west line climbs the 1.28 m grain-bag stack and trips the positive-climb
+## abort. One waypoint per stair step keeps each leg's climb check local. Real
+## input only.
 const SAFE_ROOM_CATWALK_XZ: Array[Vector2] = [
-	Vector2(121.2, -4.9), Vector2(116.7, -5.4), Vector2(115.5, -5.4),
-	Vector2(114.5, -5.4), Vector2(113.5, -5.4), Vector2(112.5, -5.4),
-	Vector2(111.5, -5.4), Vector2(110.5, -5.4), Vector2(108.0, -5.4),
+	Vector2(127.0, -4.9), Vector2(124.5, -4.9), Vector2(121.2, -4.9),
+	Vector2(116.7, -5.4), Vector2(115.5, -5.4), Vector2(114.5, -5.4),
+	Vector2(113.5, -5.4), Vector2(112.5, -5.4), Vector2(111.5, -5.4),
+	Vector2(110.5, -5.4), Vector2(108.0, -5.4),
 ]
 ## Authored safe-room -> alley -> car chain from the BP_TATSafeRoom-linked
 ## P-level start: room mouth, KF15 alley centre, KF16 truck at the gate.
@@ -184,7 +199,15 @@ var _fails: int = 0
 var _tap: Node = null
 var _mission: Node = null
 var _mark_calls: int = 0
-var _transform_writes: int = 0
+## Teleport detector: consecutive process-frame player positions are compared
+## over the whole run; a step above MAX_TELEPORT_STEP_M is a jump (the authored
+## spawn and a scene change reset the sample, so they are not counted). This
+## replaces the old dead `transform_writes` field: the driver never assigns a
+## player transform, and the manifest now records a measured motion bound.
+var _teleport_jumps: int = 0
+var _max_frame_step_m: float = 0.0
+var _monitor_player: Node3D = null
+var _monitor_last_pos := Vector3.ZERO
 var _scene_changes: Array = []
 var _blockers: Array = []
 var _route_claim: String = "none"
@@ -649,6 +672,46 @@ func _nearest_is(target: Node, nearest: Node) -> bool:
 	return nearest == target or target.is_ancestor_of(nearest) or nearest.is_ancestor_of(target)
 
 
+## Nearest live guard to an authored XZ anchor, measured in this run. Guards
+## patrol, so this is the driver-time value; the probe's settled value is
+## recorded alongside it from the Phase 3C measurement.
+func _nearest_guard_to_xz(anchor_xz: Vector2) -> Dictionary:
+	var best_id: String = ""
+	var best_m: float = INF
+	for g_v: Node in get_nodes_in_group("guards"):
+		var g: Node3D = g_v as Node3D
+		if g == null or not is_instance_valid(g):
+			continue
+		var d: float = Vector2(g.global_position.x, g.global_position.z).distance_to(anchor_xz)
+		if d < best_m:
+			best_m = d
+			best_id = str(g.name)
+	return {"id": best_id, "m": snappedf(best_m, 0.0001) if best_m != INF else -1.0}
+
+
+## Per-process-frame player motion monitor. It is a measurement, not a control:
+## it never moves anything and it does not abort. A new player instance (the
+## authored spawn, a scene change) resets the sample; every other frame over
+## MAX_TELEPORT_STEP_M is recorded as a jump.
+func _monitor_motion() -> void:
+	while true:
+		await process_frame
+		if _mission == null or not is_instance_valid(_mission):
+			continue
+		var p: Node3D = _mission.get("player") as Node3D
+		if p == null or not is_instance_valid(p):
+			continue
+		if p != _monitor_player:
+			_monitor_player = p
+			_monitor_last_pos = p.global_position
+			continue
+		var step: float = p.global_position.distance_to(_monitor_last_pos)
+		_max_frame_step_m = maxf(_max_frame_step_m, step)
+		if step > MAX_TELEPORT_STEP_M:
+			_teleport_jumps += 1
+		_monitor_last_pos = p.global_position
+
+
 func _run() -> void:
 	_repo_root = ProjectSettings.globalize_path("res://").get_base_dir()
 	# `res://` is <repo>/game, so its parent is the repo root.
@@ -700,6 +763,8 @@ func _run() -> void:
 		root.add_child(_tap)
 		_tap.call("start", 10.0)
 		_tap.call("mark", "route_driver_start", "")
+
+	_monitor_motion()
 
 	match _segment:
 		"den_telescope":
@@ -928,7 +993,7 @@ func _run_cleanout_route(m: Dictionary) -> void:
 	# ---- S06: ledger [F] + [E] black market --------------------------------
 	await _den_ui_beat(player, "S06", "DenLedgerArea", "ledger_ui.gd",
 		"opens the journal from the Den", [KEY_E, KEY_ESCAPE],
-		"Journal and Black Market tabs are switched with a real [E]; the reference's contract-card states are not adjudicated.", false,
+		"Journal and Black Market tabs are switched with a real [E]; the reference's contract-card states are not adjudicated.", true,
 		[DEN_LEDGER_CHAIR_FLANK_XZ, DEN_LEDGER_DESK_FRONT_XZ], true, 0.05)
 	# Back away from the desk front before the next authored prop: the legal
 	# stand-off is between the rolltop desk and the office chair, and a forward
@@ -1148,24 +1213,35 @@ func _run_cleanout_route(m: Dictionary) -> void:
 	# driver gap, not an NPC reach gap.
 	for id: String in ["S22", "S23"]:
 		var plan: Dictionary = BEAT_PLAN[id] as Dictionary
+		var lounge_near: Dictionary = _nearest_guard_to_xz(NPC_LOUNGE_ANCHOR_XZ)
 		_beats.append(_beat_row(id, "not_attempted", str(plan.get("reason", "")),
 			{"evidence": {"anchor": "lounge", "anchor_authored": "BP_MissionSpawner_Character_C_20",
 				"anchor_xz": _v3_array(NPC_LOUNGE_ANCHOR_XZ), "spawn_distance_m": NPC_SPAWN_DIAGNOSTIC_M,
+				"nearest_guard_id": str(lounge_near.get("id", "")),
+				"nearest_guard_m": lounge_near.get("m", -1.0),
+				"probe_measured_nearest_m": NPC_PROBE_LOUNGE_M,
 				"source": "res://tests/probe_route_npcs.gd"}}))
 	# S19/S20: no guard is selected at the portico/terrace in the Novice 4-set.
 	# Record the exact selection gap; this is the 4/6/8 PORT_DECISION + annulus,
-	# never an NPC move.
+	# never an NPC move. `probe_measured_nearest_m` is the probe's settled value;
+	# `nearest_guard_m` is this run's live value (guards patrol).
 	for id: String in ["S19", "S20"]:
 		var plan: Dictionary = BEAT_PLAN[id] as Dictionary
 		var anchor_xz: Vector2 = NPC_PORTICO_ANCHOR_XZ if id == "S19" else NPC_TERRACE_ANCHOR_XZ
 		var anchor_name: String = "portico" if id == "S19" else "terrace"
-		var gap_reason: String = ("no spawned guard at the %s in the Novice 4-set (probe_route_npcs.gd); "
-			+ "the 4/6/8 guard count is a PORT_DECISION and no NPC was moved or re-selected") % anchor_name
+		var probe_m: float = NPC_PROBE_PORTICO_M if id == "S19" else NPC_PROBE_TERRACE_M
+		var gap_near: Dictionary = _nearest_guard_to_xz(anchor_xz)
+		var gap_reason: String = ("no spawned guard at the %s in the Novice 4-set (probe_route_npcs.gd "
+			+ "measured %.1f m); the 4/6/8 guard count is a PORT_DECISION and no NPC was moved or re-selected") % [anchor_name, probe_m]
 		_beats.append(_beat_row(id, "not_attempted", gap_reason,
 			{"evidence": {"anchor": anchor_name, "anchor_xz": _v3_array(anchor_xz),
-				"spawn_distance_m": NPC_SPAWN_DIAGNOSTIC_M, "source": "res://tests/probe_route_npcs.gd"}}))
-		_blocker(id, "no spawned guard at the %s in the Novice 4-set (selection gap; no NPC moved)" % anchor_name,
-			{"anchor": anchor_name, "anchor_xz": _v3_array(anchor_xz)})
+				"spawn_distance_m": NPC_SPAWN_DIAGNOSTIC_M,
+				"probe_measured_nearest_m": probe_m,
+				"nearest_guard_id": str(gap_near.get("id", "")),
+				"nearest_guard_m": gap_near.get("m", -1.0),
+				"source": "res://tests/probe_route_npcs.gd"}}))
+		_blocker(id, "no spawned guard at the %s in the Novice 4-set (selection gap; probe %.1f m; no NPC moved)" % [anchor_name, probe_m],
+			{"anchor": anchor_name, "anchor_xz": _v3_array(anchor_xz), "probe_measured_nearest_m": probe_m})
 
 	await _finish(m, {
 		"spawn": _v3(spawn),
@@ -1196,9 +1272,21 @@ func _den_ui_beat(player: Node3D, id: String, area_name: String, ui_frag: String
 		return
 	await _tap_key(KEY_F, 4)
 	var ui: Node = null
+	var ui_script_path: String = ""
+	var ui_visible: bool = false
 	if expect_ui:
 		ui = _find_ui(ui_frag)
-	var opened: bool = (ui != null) if expect_ui else true
+		if ui != null and is_instance_valid(ui):
+			var scr: Script = ui.get_script() as Script
+			ui_script_path = str(scr.resource_path) if scr != null else ""
+			if ui is CanvasLayer:
+				ui_visible = (ui as CanvasLayer).visible
+			elif ui is CanvasItem:
+				ui_visible = (ui as CanvasItem).is_visible_in_tree()
+			else:
+				# A node matched by name only: require it to have the script.
+				ui_visible = scr != null
+	var opened: bool = (ui != null and ui_visible) if expect_ui else true
 	var keys_used: Array = ["interact"]
 	for k_v: Variant in keys_after:
 		var k: int = int(k_v)
@@ -1215,7 +1303,8 @@ func _den_ui_beat(player: Node3D, id: String, area_name: String, ui_frag: String
 		"area_pos": _v3(area.global_position),
 		"approach": approach,
 		"ui_opened": opened,
-		"ui_node": str(ui.get_script().resource_path) if ui != null and ui.get_script() != null else "",
+		"ui_visible": ui_visible,
+		"ui_node": ui_script_path,
 		"escape_woke_pause": escape_woke_pause,
 	}
 	_beats.append(_beat_row(id, "driven_partial" if opened else "blocked",
@@ -1465,33 +1554,16 @@ func _den_cleanout_deploy(player: Node3D, m: Dictionary) -> bool:
 ##   * `moved_m` is the net displacement of the authored waypoint chain.
 ##
 ## The chain is authored-geometry driven, never a teleport. From the currently
-## selected Area6 safe room it walks the catwalk west and steps down its
-## 0.9147 m end ledge; from the BP_TATSafeRoom-linked P-level start (s12-spawn)
-## it walks the room mouth -> KF15 alley -> KF16 car. The door on the route is
-## opened by a real [F]. Stops measure the exact gap (nearest door, nearest
-## blocker, both car candidates).
+## selected Area6 safe room it walks the catwalk west, down the authored
+## industrial stair to the street; from the BP_TATSafeRoom-linked P-level start
+## (s12-spawn) it walks the room mouth -> KF15 alley -> KF16 car. The door on
+## the route is opened by a real [F]. Stops measure the exact gap (nearest door,
+## nearest blocker, both car candidates). The eight-direction probe budget runs
+## last, from the final pose, so it is only a diagnostic and cannot strand the
+## follow on clutter.
 func _street_attempt(player: Node3D, m: Dictionary) -> void:
 	var start: Vector3 = player.global_position
 	var start_xz := Vector2(start.x, start.z)
-
-	# --- Probe budget (diagnostic only; never described as an area) ----------
-	var best_dist: float = 0.0
-	var probes: Array = []
-	for i: int in range(8):
-		var ang: float = TAU * float(i) / 8.0
-		var dir := Vector2(sin(ang), cos(ang))
-		var target: Vector2 = start_xz + dir * 6.0
-		var leg: Dictionary = await _drive_to(player, target, 150, true)
-		var end_v: Array = leg.get("end", [])
-		var moved: float = 0.0
-		if end_v.size() == 3:
-			moved = Vector2(float(end_v[0]), float(end_v[2])).distance_to(start_xz)
-		probes.append({"deg": int(round(rad_to_deg(ang))), "dir": [snappedf(dir.x, 0.01), snappedf(dir.y, 0.01)],
-			"moved_m": snappedf(moved, 0.0001), "end": _v3(player.global_position)})
-		if moved > best_dist:
-			best_dist = moved
-		# Walk back to the start point so every probe is from the same origin.
-		await _drive_to(player, start_xz, 150, true)
 
 	# --- Authored safe-room -> street -> car/alley chain --------------------
 	var chain_name: String = ""
@@ -1502,8 +1574,9 @@ func _street_attempt(player: Node3D, m: Dictionary) -> void:
 	else:
 		chain_name = "safe_room_area6_catwalk_street"
 		chain = SAFE_ROOM_CATWALK_XZ
-	# Start the follow from a flat point: the probe loop ends back at the spawn
-	# (the safe-room floor), so the follow never begins mid-drop.
+	# The follow starts from the authored spawn (flat): the eight-direction
+	# probe budget runs AFTER this chain, so a probe cannot strand the body on
+	# clutter before the follow begins (a round-2 run did exactly that).
 	var chain_legs: Array = []
 	var chain_failed_at: Dictionary = {}
 	for wp: Vector2 in chain:
@@ -1520,12 +1593,38 @@ func _street_attempt(player: Node3D, m: Dictionary) -> void:
 	var car_result: Dictionary = await _drive_street_car(player, player.global_position)
 	var end: Vector3 = player.global_position
 	moved_total = Vector2(end.x, end.z).distance_to(start_xz)
-	# Street reached is measured on the final pose: y below the 20 m street
-	# ceiling and a net walk past the probe budget.
-	var street_reached: bool = end.y < 20.0 and moved_total >= 20.0
+	# Street reached requires the authored chain to have completed and any
+	# in-range route door to be open; a later walk toward the car cannot make a
+	# failed chain count. Doors are only required when one was found in range.
+	var chain_complete: bool = chain_failed_at.is_empty()
+	var door_ok: bool = (not bool(door_result.get("found", false))) or bool(door_result.get("toggled", false))
+	var street_reached: bool = chain_complete and door_ok and end.y < 20.0 and moved_total >= 20.0
 	var to_car: float = Vector2(end.x, end.z).distance_to(Vector2(STREET_CAR_POS.x, STREET_CAR_POS.z))
 	var to_alley: float = Vector2(end.x, end.z).distance_to(Vector2(STREET_ALLEY_CENTER.x, STREET_ALLEY_CENTER.z))
 	var to_saloon: float = Vector2(end.x, end.z).distance_to(Vector2(SALOON_CAR_POS.x, SALOON_CAR_POS.z))
+
+	# --- Probe budget (diagnostic only; never described as an area) ----------
+	# Run last, from the final pose. Each probe returns toward its own origin so
+	# `best_probe_m` is a per-probe displacement, not a route leg.
+	var probe_start: Vector3 = player.global_position
+	var probe_start_xz := Vector2(probe_start.x, probe_start.z)
+	var best_dist: float = 0.0
+	var probes: Array = []
+	for i: int in range(8):
+		var ang: float = TAU * float(i) / 8.0
+		var dir := Vector2(sin(ang), cos(ang))
+		var target: Vector2 = probe_start_xz + dir * 6.0
+		var leg: Dictionary = await _drive_to(player, target, 150, true)
+		var end_v: Array = leg.get("end", [])
+		var moved: float = 0.0
+		if end_v.size() == 3:
+			moved = Vector2(float(end_v[0]), float(end_v[2])).distance_to(probe_start_xz)
+		probes.append({"deg": int(round(rad_to_deg(ang))), "dir": [snappedf(dir.x, 0.01), snappedf(dir.y, 0.01)],
+			"moved_m": snappedf(moved, 0.0001), "end": _v3(player.global_position)})
+		if moved > best_dist:
+			best_dist = moved
+		# Walk back to the probe origin so every probe starts from one point.
+		await _drive_to(player, probe_start_xz, 150, true)
 
 	var status: String = "blocked"
 	if street_reached:
@@ -1546,7 +1645,11 @@ func _street_attempt(player: Node3D, m: Dictionary) -> void:
 		"moved_m": snappedf(moved_total, 0.0001),
 		"direction_probes": probes,
 		"best_probe_m": snappedf(best_dist, 0.0001),
-		"probe_budget_note": "best_probe_m is the best of eight 6 m compass probes; it is a probe budget, not a room size or an area",
+		"probe_start": _v3(probe_start),
+		"probe_end": _v3(player.global_position),
+		"probe_budget_note": "best_probe_m is the best of eight 6 m compass probes run after the route chain; it is a probe budget, not a room size or an area",
+		"chain_complete": chain_complete,
+		"door_ok": door_ok,
 		"street_reached": street_reached,
 		"street_floor_y": snappedf(end.y, 0.0001),
 		"door": door_result,
@@ -1563,7 +1666,7 @@ func _street_attempt(player: Node3D, m: Dictionary) -> void:
 			gap += " (%s, climb_m=%s)" % [str(chain_failed_at.get("reason", "")), str(chain_failed_at.get("climb_m", ""))]
 		reason = ("%s; probe budget best_probe_m=%.3f m is not an area; nearest door '%s' %.2f m; "
 			+ "KF16 car candidate (19,66.3) %.1f m and saloon candidate (81,-6.2) %.1f m")
-		reason = reason % [gap, best_dist, str(door_result.get("nearest_name", "")),
+		reason = reason % [gap, best_dist, str(door_result.get("name", "")),
 			float(door_result.get("nearest_m", -1.0)), to_car, to_saloon]
 	elif status == "driven_partial":
 		reason = "reached the street at y=%.2f after %.1f m on %s; car interaction not completed (%.1f m to the KF16 truck candidate, %.1f m to the saloon candidate)" % [
@@ -1589,18 +1692,21 @@ func _street_attempt(player: Node3D, m: Dictionary) -> void:
 func _drive_nearest_door(player: Node3D) -> Dictionary:
 	var doors: Array = get_nodes_in_group("swinging_doors")
 	var nearest: Node3D = null
-	var nearest_m: float = DOOR_SEARCH_M
+	var nearest_m: float = INF
+	var best_within: float = INF
 	for d_v: Node in doors:
 		var d: Node3D = d_v as Node3D
-		if d == null:
+		if d == null or not is_instance_valid(d):
 			continue
 		var dist: float = d.global_position.distance_to(player.global_position)
 		if dist < nearest_m:
 			nearest_m = dist
+		if dist <= DOOR_SEARCH_M and dist < best_within:
+			best_within = dist
 			nearest = d
 	if nearest == null:
 		return {"found": false, "doors_in_group": doors.size(),
-			"search_m": DOOR_SEARCH_M, "nearest_m": snappedf(nearest_m, 0.0001)}
+			"search_m": DOOR_SEARCH_M, "nearest_m": snappedf(nearest_m, 0.0001) if nearest_m != INF else -1.0}
 	var before: float = float(nearest.call("open_angle_deg"))
 	var approach: Dictionary = await _approach_area(player, nearest, true)
 	var near_after: Node = player.call("get_nearest_interactable")
@@ -1616,26 +1722,30 @@ func _drive_nearest_door(player: Node3D) -> Dictionary:
 
 
 ## Walk to the mission's authored `street_car` and use its [F] INTERACT when the
-## player's own nearest-interactable answer is the car. Never synthesises a car.
+## player's own nearest-interactable answer is the car. The interaction is only
+## claimed from a real state delta (authored honk count / alarm), never from
+## reach alone; `reachable` is recorded separately. Never synthesises a car.
 func _drive_street_car(player: Node3D, _from: Vector3) -> Dictionary:
 	var cars: Array = get_nodes_in_group("street_car")
 	if cars.is_empty():
-		return {"found": false, "interacted": false}
+		return {"found": false, "interacted": false, "reachable": false}
 	var car: Node3D = cars[0] as Node3D
+	var prompt: String = str(car.call("get_interact_prompt")) if car.has_method("get_interact_prompt") else ""
+	var honk_before: int = int(car.call("get_honk_count")) if car.has_method("get_honk_count") else 0
 	var approach: Dictionary = await _approach_area(player, car, true)
 	var near: Node = player.call("get_nearest_interactable")
 	var reachable: bool = _nearest_is(car, near)
-	var horn_before: bool = false
-	if car.has_method("get_interact_prompt"):
-		var prompt: String = str(car.call("get_interact_prompt"))
-		if reachable and prompt == "[F] INTERACT":
-			await _tap_key(KEY_F, 6)
-			await _wait(4)
-	if car.has_meta("horn_played"):
-		horn_before = bool(car.get_meta("horn_played"))
-	return {"found": true, "reachable": reachable, "interacted": reachable,
-		"horn_played": horn_before, "prompt": str(car.call("get_interact_prompt")) if car.has_method("get_interact_prompt") else "",
+	if reachable and prompt == "[F] INTERACT":
+		await _tap_key(KEY_F, 6)
+		await _wait(4)
+	var honk_after: int = int(car.call("get_honk_count")) if car.has_method("get_honk_count") else honk_before
+	var interacted: bool = reachable and honk_after > honk_before
+	return {"found": true, "reachable": reachable, "interacted": interacted,
+		"prompt": prompt, "honk_before": honk_before, "honk_after": honk_after,
+		"alarm_active": bool(car.call("is_alarm_active")) if car.has_method("is_alarm_active") else false,
+		"flash_energy": snappedf(float(car.call("get_flash_energy")), 0.0001) if car.has_method("get_flash_energy") else -1.0,
 		"distance_m": snappedf(player.global_position.distance_to(car.global_position), 0.0001),
+		"note": "interacted requires the authored honk count to increase; reach alone is `reachable`",
 		"approach": approach}
 
 
@@ -1716,7 +1826,10 @@ func _finish(m: Dictionary, evidence: Dictionary) -> void:
 	m["asserts"] = _asserts
 	m["mark_calls"] = _mark_calls
 	m["assertions"] = {"checks": _checks, "fails": _fails}
-	m["transform_writes"] = _transform_writes
+	m["teleport_jumps"] = _teleport_jumps
+	m["max_frame_step_m"] = snappedf(_max_frame_step_m, 0.0001)
+	m["motion_note"] = ("per-process-frame player displacement; the authored spawns "
+		+ "and scene changes reset the sample, so this is a walking bound, not a placement count")
 	m["blockers"] = _blockers
 	m["scene_changes"] = _scene_changes
 	m["continuity"] = {

@@ -66,9 +66,9 @@ straight driver line through the authored office chair; the capsule-centre fix
 and a chair-aware approach make it `driven_partial`. **S13** was mostly the
 driver's eight-6 m-probe budget plus a follow leg cancelled by its own −0.9147 m
 climb abort; `moved_m` (net) and `best_probe_m` (budget) are now separate, and
-the authored catwalk/stair chain reaches the street (45.6 m net, door `[F]`
-0→12.33°) as `driven_partial` at 18.9 m from the saloon candidate / 84.7 m from
-the KF16 truck candidate (identity open). The **NPC** result is a spawn-anchored
+the authored catwalk/stair chain reaches the street (45.58 m net, door **opened**
+by real `[F]`) as `driven_partial` at 18.9 m from the saloon candidate / 84.7 m
+from the KF16 truck candidate (identity open). The **NPC** result is a spawn-anchored
 30 m probe plus the 4-guard `PORT_DECISION` selection: the authored Lounge
 constable `C_20` covers S22/S23 (1.6 m); S19/S20 record no spawned guard at the
 portico/terrace. No NPC is moved and the 4/6/8 count is unchanged. S12

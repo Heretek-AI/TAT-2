@@ -103,6 +103,17 @@ case "$OUT_DIR" in
   exit 2
   ;;
 esac
+# SEC-01/03 (round 3): the evidence root is also passed to the child argv and
+# used in the log path, so after realpath it must be plain path characters.
+# This rejects quotes, `$`, backticks, newlines, `;`, `|`, `&`, `<`, `>` and
+# whitespace before any mkdir/flock/Godot; the flock invocation below is argv,
+# not `-c`, so shell metacharacters can never be re-parsed anyway.
+case "$OUT_DIR" in
+*[!A-Za-z0-9._/+@:=,-]*)
+  echo "ABORT: --out contains a character outside [A-Za-z0-9._/+@:=,-]" >&2
+  exit 2
+  ;;
+esac
 
 LOG_DIR="$OUT_DIR/$TAG"
 mkdir -p "$LOG_DIR" "$(dirname "$LOCK")" || exit 2
@@ -110,8 +121,12 @@ LOG="$LOG_DIR/driver.log"
 export TAT2_PARITY_ONLY=1
 
 T0=$(date +%s)
-# shellcheck disable=SC2086
-flock "$LOCK" -c "timeout 1800 \"$ROOT/tools/godot\" --headless --path \"$ROOT/game\" --script \"$ROOT/build/qa/route_driver.gd\" -- --segment=$SEGMENT --tag=$TAG --seed=$SEED --out=\"$OUT_DIR\"" 2>&1 | tee "$LOG"
+# argv, never `flock -c`: the command is not re-parsed by a shell, so a crafted
+# `--out`/tag cannot inject. `flock` holds the lock for the whole child and
+# returns its exit status; `timeout` then the driver keep their codes.
+flock "$LOCK" timeout 1800 "$ROOT/tools/godot" \
+  --headless --path "$ROOT/game" --script "$ROOT/build/qa/route_driver.gd" \
+  -- --segment="$SEGMENT" --tag="$TAG" --seed="$SEED" --out="$OUT_DIR" 2>&1 | tee "$LOG"
 CODE=${PIPESTATUS[0]}
 T1=$(date +%s)
 echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE wall=$((T1 - T0))s (headless, no GPU render) log=$LOG"

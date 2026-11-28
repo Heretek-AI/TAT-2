@@ -602,6 +602,34 @@ qa_route_self_test() {
 	printf 'p0b_route.sh refuses an injected --seed (exit 2, no Godot)\n'
 	"$ROOT/build/qa/p0b_route.sh" --dry-run --seed='1; echo X' >/dev/null 2>&1
 	[ $? -eq 2 ] || { echo "FAIL: injected --seed was not refused with exit 2" >&2; return 1; }
+	# SEC round 3: `--out` used to be interpolated into a `flock -c` shell
+	# string, so a quote / `$()` / backtick / newline injected a command. The
+	# wrapper now validates the realpath against a path-character allowlist and
+	# invokes flock by argv. Every injection form must exit 2 before flock/Godot
+	# and must not create the PWNED marker the payload would echo.
+	printf 'route_driver.sh refuses injected --out forms (exit 2, no PWNED)\n'
+	OUT_STUB="$(mktemp -d "${TMPDIR:-/tmp}/tat2-route-outstub.XXXXXX")" || return 1
+	{
+		printf '#!/usr/bin/env bash\n'
+		printf ': >%q\n' "$OUT_STUB/reached"
+		printf 'exit 0\n'
+	} >"$OUT_STUB/flock"
+	chmod +x "$OUT_STUB/flock"
+	for out_bad in \
+		'build/qa/x"; echo PWNED; "' \
+		'build/qa/$(id)' \
+		'build/qa/`id`' \
+		$'build/qa/x\necho PWNED'; do
+		rm -f "$OUT_STUB/reached" "$ROOT/PWNED"
+		PATH="$OUT_STUB:$PATH" "$ROOT/build/qa/route_driver.sh" --tag=out_neg --out="$out_bad" >/dev/null 2>&1
+		out_rc=$?
+		if [ "$out_rc" -ne 2 ] || [ -e "$OUT_STUB/reached" ] || [ -e "$ROOT/PWNED" ]; then
+			rm -rf "$OUT_STUB"
+			echo "FAIL: injected --out was not refused cleanly (rc=$out_rc value=$out_bad)" >&2
+			return 1
+		fi
+	done
+	rm -rf "$OUT_STUB"
 	# Positive control: a normal tag must pass validation and reach the Godot
 	# stage. A `flock` stub on PATH stands in for the Godot launch so the
 	# self-test stays cheap; the stub marks that it ran. A tag-validation abort

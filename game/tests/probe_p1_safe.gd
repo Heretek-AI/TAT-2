@@ -25,8 +25,10 @@ extends SceneTree
 ##      expire / collapse visibility, 3x3x3 trigger, no floating Label3D.
 ##   C. Re-reads the authored JSON dumps (read-only) and asserts every constant
 ##      the dressing hardcodes still matches the shipped data: BP_EscapePoint,
-##      BP_ToggleableLanternA, ST_Interactables prompts, the PeripheryA safe-room
-##      wall/sconce rows, the Contract-02 spawn pose and the mesh material join.
+##      BP_ToggleableLanternA, ST_Interactables prompts, the Area7 safe-room
+##      wall/sconce/floor rows, the two-way BP_TATSafeRoom -> SafeRoomPlayerStart
+##      link (AreaIndex/ SafeRoomIndex are different numbering spaces) and the
+##      mesh material join.
 ##
 ## Prints `P1_SAFE PASS` / `P1_SAFE FAIL fails=<n>` and exits 0 / 1.
 ##
@@ -365,7 +367,9 @@ func _authored_pins() -> void:
 
 ## The safe room's brick wall + oval sconce and the Contract-02 spawn pose are
 ## authored level rows. They are not spawned by the dressing (the loader builds
-## them), so pin the rows the probe's anchors depend on.
+## them), so pin the rows the probe's anchors depend on. S12: the dressing is
+## anchored in the Area7 room the authored `BP_TATSafeRoom_C_0 ->
+## TATSafeRoomPlayerStart_0` link owns, not the Area6 Gameplay start.
 func _authored_pin_safe_room() -> void:
 	var periph: Variant = _json(LEVELS + "Guildhall/Guildhall_PeripheryA.tatlevel.json")
 	if periph is Dictionary:
@@ -379,17 +383,31 @@ func _authored_pin_safe_room() -> void:
 			var mesh_path: String = str(m.get("mesh", ""))
 			var ov: Variant = m.get("override_material")
 			var pos: Variant = m.get("pos", [])
-			if mesh_path.ends_with("SM_WallLightB") and ov is String and str(ov).ends_with("MI_LightsSetD"):
+			if mesh_path.ends_with("SM_WallLightB") and ov is String and str(ov).ends_with("MI_LightsSetB"):
 				if pos is Array and (pos as Array).size() >= 3 \
-						and _near(float((pos as Array)[0]), 126.29, 0.01) \
-						and _near(float((pos as Array)[1]), 27.14, 0.01) \
-						and _near(float((pos as Array)[2]), -2.28, 0.01):
+						and _near(float((pos as Array)[0]), -13.3649, 0.01) \
+						and _near(float((pos as Array)[1]), 28.3694, 0.01) \
+						and _near(float((pos as Array)[2]), 78.842, 0.01):
 					sconce = true
 			if mesh_path.ends_with("SM_Urban_Ext_Wall_4x6"):
-				if pos is Array and (pos as Array).size() >= 3 and _near(float((pos as Array)[2]), -2.02, 0.01):
+				if pos is Array and (pos as Array).size() >= 3 and _near(float((pos as Array)[2]), 78.5417, 0.01):
 					wall = true
-		_check(wall, "authored brick wall panel on the safe-room south wall (SM_Urban_Ext_Wall_4x6 at z=-2.02)")
-		_check(sconce, "authored oval sconce at 126.29, 27.14, -2.28 (SM_WallLightB + MI_LightsSetD)")
+		_check(wall, "authored brick wall panel on the Area7 safe-room north wall (SM_Urban_Ext_Wall_4x6 at z=78.5417)")
+		_check(sconce, "authored oval sconce at -13.3649, 28.3694, 78.842 (SM_WallLightB + MI_LightsSetB)")
+		var area7_floor: bool = false
+		for m_v: Variant in meshes:
+			if not (m_v is Dictionary):
+				continue
+			var m: Dictionary = m_v as Dictionary
+			if str(m.get("mesh", "")).ends_with("GB_Floor_6x6"):
+				var pos: Variant = m.get("pos", [])
+				if pos is Array and (pos as Array).size() >= 3 \
+						and _near(float((pos as Array)[0]), -18.4057, 0.01) \
+						and _near(float((pos as Array)[1]), 23.9509, 0.01) \
+						and _near(float((pos as Array)[2]), 85.4417, 0.01):
+					area7_floor = true
+		_check(area7_floor and _near(DressingScript.WALL_ANCHOR.y, 24.4509),
+			"dressing floor is the Area7 GB_Floor_6x6 top 24.4509 (authored y 23.9509 + 0.5), never an invented 25.0")
 		var lantern_bp: int = 0
 		for a_v: Variant in (periph as Dictionary).get("actors", []):
 			if a_v is Dictionary and str((a_v as Dictionary).get("class", "")) == "BP_ToggleableLanternA_C":
@@ -405,7 +423,7 @@ func _authored_pin_safe_room() -> void:
 			var sconce_slots: Variant = (mm as Dictionary).get("/Game/Art/Environment/Lights/Wall/SM_WallLightB")
 			_check(sconce_slots is Array and (sconce_slots as Array).size() == 1 \
 					and str((sconce_slots as Array)[0]).ends_with("MI_LightsSetA"),
-				"SM_WallLightB authors MI_LightsSetA (instance overrides to MI_LightsSetD)")
+				"SM_WallLightB authors MI_LightsSetA (instance overrides to MI_LightsSetB)")
 			var lantern_slots: Variant = (mm as Dictionary).get("/Game/Art/Environment/Lights/Mobile/SM_LanternGuardA")
 			_check(lantern_slots is Array and (lantern_slots as Array).size() == 2,
 				"SM_LanternGuardA authors 2 material slots (cage + glass)")
@@ -417,17 +435,55 @@ func _authored_pin_safe_room() -> void:
 			_skip("mesh_materials.json missing")
 	else:
 		_skip("Guildhall_PeripheryA.tatlevel.json missing")
+	# S12: the two-way authored link. The area numbering and the safe-room
+	# numbering are different spaces: AreaIndex 6 is Area6 (1-based), while
+	# SafeRoomIndex 6 is SafeRoom7 (0-based); the linked P-level start is the
+	# Area7 location (-15.109, 26.1198, 82.7748).
+	var gp: Variant = _json(LEVELS + "Guildhall/Guildhall_P.tatlevel.json")
+	if gp is Dictionary:
+		var linked_start: Dictionary = {}
+		var linked_room: Dictionary = {}
+		for m_v: Variant in (gp as Dictionary).get("markers", []):
+			if m_v is Dictionary and str((m_v as Dictionary).get("class", "")) == "TATSafeRoomPlayerStart":
+				linked_start = m_v
+		for a_v: Variant in (gp as Dictionary).get("actors", []):
+			if a_v is Dictionary and str((a_v as Dictionary).get("name", "")) == "BP_TATSafeRoom_C_0":
+				linked_room = a_v
+		var spos: Variant = linked_start.get("pos", [])
+		var start_at_area7: bool = spos is Array and (spos as Array).size() >= 3 \
+			and _near(float((spos as Array)[0]), -15.109, 0.01) \
+			and _near(float((spos as Array)[1]), 26.1198, 0.01) \
+			and _near(float((spos as Array)[2]), 82.7748, 0.01)
+		_check(start_at_area7,
+			"Contract-02 spawned SafeRoomPlayerStart_0 is the P-level Area7 start -15.109, 26.1198, 82.7748")
+		_check(str(linked_start.get("safe_room", "")) == "BP_TATSafeRoom_C_0"
+				and str(linked_room.get("safe_room_player_start", "")) == "TATSafeRoomPlayerStart_0",
+			"two-way SafeRoom link preserved: start -> BP_TATSafeRoom_C_0 -> TATSafeRoomPlayerStart_0")
+		_check(int(linked_room.get("safe_room_index", -1)) == 6,
+			"BP_TATSafeRoom_C_0 keeps the authored SafeRoomIndex 6 (0-based: SafeRoom7)")
+	else:
+		_skip("Guildhall_P.tatlevel.json missing")
 	var gameplay: Variant = _json(LEVELS + "Guildhall/Guildhall_Gameplay.tatlevel.json")
 	if gameplay is Dictionary:
-		var spawn: bool = false
+		var area6: bool = false
+		var area7_near: bool = false
 		for m_v: Variant in (gameplay as Dictionary).get("markers", []):
-			if m_v is Dictionary and str((m_v as Dictionary).get("name", "")) == "TATSafeRoomPlayerStart_0":
-				var pos: Variant = (m_v as Dictionary).get("pos", [])
+			if not (m_v is Dictionary):
+				continue
+			var m: Dictionary = m_v as Dictionary
+			if str(m.get("name", "")) == "TATSafeRoomPlayerStart_0" and int(m.get("area_index", -1)) == 6:
+				var pos: Variant = m.get("pos", [])
 				if pos is Array and (pos as Array).size() >= 3 \
 						and _near(float((pos as Array)[0]), 127.2747, 0.01) \
 						and _near(float((pos as Array)[1]), 25.4694, 0.01) \
 						and _near(float((pos as Array)[2]), -5.3296, 0.01):
-					spawn = true
-		_check(spawn, "Contract-02 spawn pose TATSafeRoomPlayerStart_0 at 127.2747, 25.4694, -5.3296")
+					area6 = true
+			if int(m.get("area_index", -1)) == 7:
+				var mpos: Variant = m.get("pos", [])
+				if mpos is Array and (mpos as Array).size() >= 3 \
+						and Vector3(float((mpos as Array)[0]), float((mpos as Array)[1]), float((mpos as Array)[2])).distance_to(Vector3(-15.109, 26.1198, 82.7748)) < 2.0:
+					area7_near = true
+		_check(area6, "Area6_PlayerStart keeps its authored AreaIndex 6 (1-based; not the contract spawn)")
+		_check(area7_near, "Area7 starts (AreaIndex 7) sit at the linked P-level spawn location")
 	else:
 		_skip("Guildhall_Gameplay.tatlevel.json missing")

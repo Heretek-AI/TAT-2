@@ -988,7 +988,10 @@ func _initialize() -> void:
 		if pa_parsed is Dictionary:
 			pa_dict = pa_parsed
 			pa_meshes = pa_dict.get("meshes", [])
-	var pa_spawn := Vector3(127.2747, 25.4694, -5.3296)
+	# S12: the contract safe room is the Area7 room the authored
+	# `BP_TATSafeRoom_C_0 -> TATSafeRoomPlayerStart_0` link owns in Guildhall_P,
+	# not the Area6 Gameplay start (127.2747, 25.4694, -5.3296).
+	var pa_spawn := Vector3(-15.109, 26.1198, 82.7748)
 	var pa_near_spawn: int = 0
 	for pa_m: Variant in pa_meshes:
 		if not (pa_m is Dictionary):
@@ -1024,11 +1027,52 @@ func _initialize() -> void:
 	for li_s: Variant in li_instances:
 		if str(li_s).find("Facade_Apartment_CarUnderpass") >= 0:
 			li_has_car = true
-	if not li_has_car or li_car_near < 100:
-		printerr("FAIL: LevelInstance sublevels not merged (car_underpass=", li_has_car, " near_meshes=", li_car_near, ")")
+	# 20b (S12): the producer keeps the authored safe-room binding, and it is
+	# the Area7 start the BP_TATSafeRoom owns - not the Area6 Gameplay start
+	# that happens to share the number 6 (AreaIndex is 1-based, SafeRoomIndex
+	# 0-based SafeRoom7). No content is moved by this check.
+	var s12_link_ok: bool = false
+	var s12_link_desc: String = ""
+	var gp_dump: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/levels/Guildhall/Guildhall_P.tatlevel.json"))
+	var gg_dump: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"))
+	if gp_dump is Dictionary and gg_dump is Dictionary:
+		var s12_start: Dictionary = {}
+		var s12_room: Dictionary = {}
+		for s12_m: Variant in (gp_dump as Dictionary).get("markers", []):
+			if s12_m is Dictionary and str((s12_m as Dictionary).get("class", "")) == "TATSafeRoomPlayerStart":
+				s12_start = s12_m
+		for s12_a: Variant in (gp_dump as Dictionary).get("actors", []):
+			if s12_a is Dictionary and str((s12_a as Dictionary).get("name", "")) == "BP_TATSafeRoom_C_0":
+				s12_room = s12_a
+		var s12_area6: Dictionary = {}
+		var s12_area7_near: bool = false
+		for s12_g: Variant in (gg_dump as Dictionary).get("markers", []):
+			if not (s12_g is Dictionary):
+				continue
+			var s12_md: Dictionary = s12_g
+			if str(s12_md.get("name", "")) == "TATSafeRoomPlayerStart_0" and int(s12_md.get("area_index", -1)) == 6:
+				s12_area6 = s12_md
+			if int(s12_md.get("area_index", -1)) == 7:
+				var s12_mp: Array = s12_md.get("pos", [])
+				if s12_mp.size() >= 3 and Vector3(float(s12_mp[0]), float(s12_mp[1]), float(s12_mp[2])).distance_to(pa_spawn) < 2.0:
+					s12_area7_near = true
+		var s12_pos: Array = s12_start.get("pos", [])
+		s12_link_ok = not s12_start.is_empty() and not s12_room.is_empty() and s12_area7_near \
+			and str(s12_start.get("safe_room", "")) == "BP_TATSafeRoom_C_0" \
+			and str(s12_room.get("safe_room_player_start", "")) == "TATSafeRoomPlayerStart_0" \
+			and int(s12_room.get("safe_room_index", -1)) == 6 \
+			and s12_pos.size() >= 3 \
+			and absf(float(s12_pos[0]) + 15.109) < 0.01 \
+			and absf(float(s12_pos[1]) - 26.1198) < 0.01 \
+			and absf(float(s12_pos[2]) - 82.7748) < 0.01 \
+			and not s12_area6.is_empty() and int(s12_area6.get("area_index", -1)) == 6
+		s12_link_desc = "start=%s room_index=%d area7_near=%s area6=%s" % [
+			str(s12_pos), int(s12_room.get("safe_room_index", -1)), str(s12_area7_near), str(s12_area6.get("pos", []))]
+	if not li_has_car or li_car_near < 100 or not s12_link_ok:
+		printerr("FAIL: LevelInstance sublevels not merged or SafeRoom link dropped (car_underpass=", li_has_car, " near_meshes=", li_car_near, " s12_link=", s12_link_ok, " ", s12_link_desc, ")")
 		fails += 1
 	else:
-		print("PASS: LevelInstance sublevels merged (", li_instances.size(), " instances, ", li_car_near, " car-underpass meshes near authored transform)")
+		print("PASS: LevelInstance sublevels merged (", li_instances.size(), " instances, ", li_car_near, " car-underpass meshes near authored transform) + authored SafeRoom link kept (", s12_link_desc, ")")
 
 	# 21. Guildhall visibility-hole semantics: UE stores 1 = hole. The shader
 	# must discard authored holes (discard_holes=1) so the 27 m elevated shell

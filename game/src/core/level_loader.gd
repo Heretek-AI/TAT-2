@@ -3893,6 +3893,28 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		var pending_lights: Array = acc["lights"]
 		pending_lights.append(l_dict)
 
+	# Authored SafeRoomPlayerStart binding (S12). A `BP_TATSafeRoom` names the
+	# spawn it owns through `safe_room_player_start`; the spawn names the room
+	# back through `safe_room`. The producer now keeps both, so the selector can
+	# follow the link instead of taking the first start with a floor. Index
+	# matching is wrong here: `AreaIndex` is 1-based (Area6_PlayerStart) while
+	# `SafeRoomIndex` is 0-based (SafeRoom7 = index 6), and the linked start is
+	# the Area7 location.
+	var safe_room_links: Dictionary = {}
+	for a_var: Variant in (data_dict.get("actors", []) as Array):
+		if not (a_var is Dictionary):
+			continue
+		var a_rec: Dictionary = a_var as Dictionary
+		if str(a_rec.get("class", "")).find("TATSafeRoom") < 0:
+			continue
+		var linked_start: String = str(a_rec.get("safe_room_player_start", ""))
+		if linked_start == "":
+			continue
+		safe_room_links[linked_start] = {
+			"actor": str(a_rec.get("name", "")),
+			"index": int(a_rec.get("safe_room_index", -1)),
+		}
+
 	for mk in data_dict.get("markers", []):
 		if not (mk is Dictionary):
 			continue
@@ -3906,12 +3928,30 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			# player_spawns above stays position-only for compatibility.
 			var pname: String = str(mk.get("name", ""))
 			var pbasis: Array = (mk.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1]) as Array).duplicate()
-			(result["player_spawn_transforms"] as Array).append({
+			var spawn_rec: Dictionary = {
 				"pos": p,
 				"basis": pbasis,
 				"name": pname,
 				"class": cls,
-			})
+			}
+			if mk.has("area_index"):
+				spawn_rec["area_index"] = int(mk.get("area_index"))
+			if mk.has("safe_room"):
+				spawn_rec["safe_room"] = str(mk.get("safe_room"))
+			var link_var: Variant = safe_room_links.get(pname)
+			if link_var is Dictionary:
+				var link: Dictionary = link_var as Dictionary
+				# Two-way check: the room names this start AND this start names
+				# the room. A one-way record is not a link; fail closed with a
+				# warning instead of silently promoting the wrong spawn.
+				if str(mk.get("safe_room", "")) == str(link.get("actor", "")):
+					spawn_rec["safe_room_linked"] = true
+					spawn_rec["safe_room_index"] = int(link.get("index", -1))
+					spawn_rec["safe_room_actor"] = str(link.get("actor", ""))
+				else:
+					push_warning("[level_loader] SafeRoom link mismatch: spawn '%s' names '%s' but '%s' names it" % [
+						pname, str(mk.get("safe_room", "")), str(link.get("actor", ""))])
+			(result["player_spawn_transforms"] as Array).append(spawn_rec)
 		elif "MissionSpawner_Throwable" in cls:
 			var ts: Array = result["throwable_spawns"]
 			ts.append(p)

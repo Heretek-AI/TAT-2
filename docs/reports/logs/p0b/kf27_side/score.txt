@@ -1,4 +1,4 @@
-P0B_STATS kind=reference pose=foyer_beam file=/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/docs/reference/clip_1795033698901/clean/KF27_03m27s_foyer_security_beam.jpg mean=16.7 p50=15 p95=34 lt8=16.7 lt16=53.8 gt200=0.03
+P0B_STATS kind=reference pose=foyer_beam file=docs/reference/clip_1795033698901/clean/KF27_03m27s_foyer_security_beam.jpg mean=16.7 p50=15 p95=34 lt8=16.7 lt16=53.8 gt200=0.03
 P0B_STATS kind=port pose=foyer_beam file=build/qa/p0b/captures/kf27_side/foyer_beam.png mean=34.3 p50=26 p95=75 lt8=1.0 lt16=10.3 gt200=1.61
 P0B_DELTA pose=foyer_beam d_mean=+17.6 d_p50=+11 d_p95=+41 d_lt8=-15.7 d_gt200=+1.58
 P0B_BEAM pose=foyer_beam emitter_pct=(0.0,0.0) peak_row=50.00% excess=82.56 bands=1 peaks=(50.0@82.6) core_px=59 glow_1pct=(+77.98,+79.35) core_sat_p95=0 cream_outside_band=1.18% cyan=(found=False,pct=0.000)
@@ -16,7 +16,7 @@ P0B_CELLMAP_ROW row=6 B . . . . . . . . . . . B B B B
 P0B_CELLMAP_ROW row=7 . . . . . . . . . B . . B B B B
 P0B_CELLMAP_ROW row=8 c c B . . B B . B B B B B B B B
 P0B_CELLMAP_COUNTS brighter=44 cream_match=2 cream_unexplained=6 darker=2 ok=90 unexplained_cells=10,4,11,4,12,4,13,4,14,4,15,4
-P0B_STATS kind=reference pose=foyer_beam_wide file=/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/docs/reference/clip_1795033698901/clean/KF27_03m27s_foyer_security_beam.jpg mean=16.7 p50=15 p95=34 lt8=16.7 lt16=53.8 gt200=0.03
+P0B_STATS kind=reference pose=foyer_beam_wide file=docs/reference/clip_1795033698901/clean/KF27_03m27s_foyer_security_beam.jpg mean=16.7 p50=15 p95=34 lt8=16.7 lt16=53.8 gt200=0.03
 P0B_STATS kind=port pose=foyer_beam_wide file=build/qa/p0b/captures/kf27_side/foyer_beam_wide.png mean=37.4 p50=27 p95=81 lt8=1.4 lt16=7.8 gt200=1.45
 P0B_DELTA pose=foyer_beam_wide d_mean=+20.7 d_p50=+12 d_p95=+47 d_lt8=-15.3 d_gt200=+1.41
 P0B_BEAM pose=foyer_beam_wide emitter_pct=(18.0,40.0) peak_row=40.19% excess=168.24 bands=1 peaks=(40.2@168.2,31.6@1.4) core_px=65 glow_1pct=(+148.88,+134.61) core_sat_p95=0 cream_outside_band=0.29% cyan=(found=True,pct=0.002)

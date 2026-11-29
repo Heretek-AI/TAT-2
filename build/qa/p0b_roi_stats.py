@@ -77,6 +77,14 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 from w9_frame_stats import stats as w9_stats  # noqa: E402  (same-method baseline)
 
+
+def _display_path(value: str) -> str:
+    """Repo-relative form for tracked score logs (#47); absolute outside stays."""
+    try:
+        return str(Path(value).resolve().relative_to(Path(__file__).resolve().parent.parent.parent))
+    except (ValueError, OSError):
+        return value
+
 W, H = 1920, 1080
 COLS, ROWS = 16, 9
 CELL_W, CELL_H = W // COLS, H // ROWS
@@ -660,12 +668,12 @@ def print_report(m: dict) -> None:
     luma_r = m["luma"]["reference"]
     d = m["luma"]["delta"]
     print(
-        f"P0B_STATS kind=reference pose={m['pose']} file={m['reference']} "
+        f"P0B_STATS kind=reference pose={m['pose']} file={_display_path(m['reference'])} "
         f"mean={luma_r['mean']:.1f} p50={luma_r['p50']:.0f} p95={luma_r['p95']:.0f} "
         f"lt8={luma_r['pct_lt8']:.1f} lt16={luma_r['pct_lt16']:.1f} gt200={luma_r['pct_gt200']:.2f}"
     )
     print(
-        f"P0B_STATS kind=port pose={m['pose']} file={m['port']} "
+        f"P0B_STATS kind=port pose={m['pose']} file={_display_path(m['port'])} "
         f"mean={luma_p['mean']:.1f} p50={luma_p['p50']:.0f} p95={luma_p['p95']:.0f} "
         f"lt8={luma_p['pct_lt8']:.1f} lt16={luma_p['pct_lt16']:.1f} gt200={luma_p['pct_gt200']:.2f}"
     )
@@ -983,7 +991,7 @@ def main() -> int:
         raw, native = load_rgb(ref_path)
         w9 = w9_stats(ref_path)
         print(
-            f"P0B_STATS kind=reference pose={args.pose} file={ref_path} "
+            f"P0B_STATS kind=reference pose={args.pose} file={_display_path(ref_path)} "
             f"mean={w9['mean']:.1f} p50={w9['p50']:.0f} p95={w9['p95']:.0f} "
             f"lt8={w9['pct_lt8']:.1f} lt16={w9['pct_lt16']:.1f} gt200={w9['pct_gt200']:.2f}"
         )

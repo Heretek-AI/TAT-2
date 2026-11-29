@@ -40,6 +40,21 @@ const KF15_ALLEY_CENTER: Vector3 = Vector3(-5.6, 24.46, 73.5)
 const KF16_CAR_POS: Vector3 = Vector3(19.0, 18.5304, 66.3382)
 const LEVELS_DIR: String = "res://data/generated/levels/Guildhall/"
 
+## #46 negative/positive matrix for the test-only spawn override. Each row is
+## `raw` (the exact env value), `expect` (null = default path, Vector3 = accepted)
+## and a short `why`. The valid control must still parse so the hardening did
+## not over-reject a legitimate authored pose.
+const OVERRIDE_CASES: Array = [
+	{"raw": "nan,nan,nan", "expect": null, "why": "NaN"},
+	{"raw": "inf,0,0", "expect": null, "why": "Inf"},
+	{"raw": "1e999,0,0", "expect": null, "why": "1e999 -> non-finite"},
+	{"raw": "abc,0,0", "expect": null, "why": "non-numeric"},
+	{"raw": "", "expect": null, "why": "empty"},
+	{"raw": "1,2", "expect": null, "why": "two fields"},
+	{"raw": "100000,0,0", "expect": null, "why": "out of sane range"},
+	{"raw": " 1 , 2 , 3 ", "expect": Vector3(1, 2, 3), "why": "valid control (spaced)"},
+]
+
 var _h: RefCounted = null
 var _run_label: String = "default"
 var _spawn_request: String = "default"
@@ -99,6 +114,14 @@ func _run() -> void:
 		_h.restore_state()
 		quit(1)
 		return
+
+	# #46: exercise the override parser on the loaded mission (the matrix only
+	# reads the env var; the already-spawned body is unaffected).
+	var matrix_fails: int = _override_matrix(mission)
+	if override != Vector3.INF:
+		OS.set_environment("TAT2_SPAWN_OVERRIDE", "%.4f,%.4f,%.4f" % [override.x, override.y, override.z])
+	else:
+		OS.unset_environment("TAT2_SPAWN_OVERRIDE")
 
 	# Let gravity settle the body on the authored floor (spawn is +1.0 m above
 	# the start, the drop is < 3 m, ~60 physics frames; 150 is generous).
@@ -196,7 +219,40 @@ func _run() -> void:
 	_h.restore_state()
 	OS.unset_environment("TAT2_SPAWN_OVERRIDE")
 	print("S12_AB DONE run=%s" % _run_label)
+	if matrix_fails > 0:
+		printerr("S12_AB FAIL spawn-override matrix fails=%d" % matrix_fails)
+		quit(1)
+		return
 	quit(0)
+
+
+## #46: run OVERRIDE_CASES through the mission's own
+## `_spawn_override_position()` and assert each malformed value returns null
+## (default path) while the control parses. Returns the failure count.
+func _override_matrix(mission: Node) -> int:
+	var fails: int = 0
+	var checks: int = 0
+	for case_v: Variant in OVERRIDE_CASES:
+		var c: Dictionary = case_v as Dictionary
+		var raw: String = str(c["raw"])
+		var expect: Variant = c["expect"]
+		OS.set_environment("TAT2_SPAWN_OVERRIDE", raw)
+		var got: Variant = mission.call("_spawn_override_position")
+		checks += 1
+		var ok: bool = false
+		if expect == null:
+			ok = got == null
+		elif expect is Vector3 and got is Vector3:
+			ok = (got as Vector3).is_equal_approx(expect as Vector3)
+		var exp_desc: String = "null" if expect == null else str(expect)
+		var got_desc: String = "null" if got == null else str(got)
+		if ok:
+			print("S12_OVERRIDE ok raw='%s' (%s) -> %s" % [raw, str(c["why"]), got_desc])
+		else:
+			fails += 1
+			printerr("S12_OVERRIDE FAIL raw='%s' (%s) expected=%s got=%s" % [raw, str(c["why"]), exp_desc, got_desc])
+	print("S12_OVERRIDE_MATRIX %s checks=%d fails=%d" % ["PASS" if fails == 0 else "FAIL", checks, fails])
+	return fails
 
 
 func _xz_dist(a: Vector3, b: Vector3) -> float:

@@ -364,6 +364,11 @@ static func gi_mode() -> String:
 	return "ssil"
 
 
+## Intentional default-ON look lever (#40, NOT a regression): the authored
+## scene's Lumen contact occlusion has no Godot slot, so the port approximates
+## it with SSAO (see `apply_gi_and_ao`). Turning it off flattens contact depth
+## against the shipped reference, so `TAT2_AO=off` stays a diagnostic / A-B
+## capture switch, never the default. The default is ON.
 static func ao_enabled() -> bool:
 	return OS.get_environment(ENV_AO_MODE).strip_edges().to_lower() != "off"
 

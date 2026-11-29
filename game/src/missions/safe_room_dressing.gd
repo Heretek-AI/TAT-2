@@ -19,8 +19,8 @@ extends Node3D
 ## Dressing already authored in `Guildhall_PeripheryA` (not spawned here, but
 ## the probe pins it): the dark brick wall (`SM_Urban_Ext_Wall_4x6` +
 ## `MI_Urban_Ext_Stone`, `T_WallStoneBlockD`) and the oval sconce
-## (`SM_WallLightB` + `MI_LightsSetA` at 126.29, 27.14, -2.28). The briefing
-## backdrop (KF13) is the live safe-room view, not a separate asset.
+## (`SM_WallLightB` + `MI_LightsSetB` at -13.3649, 28.3694, 78.842). The
+## briefing backdrop (KF13) is the live safe-room view, not a separate asset.
 ##
 ## PLACEMENT IS A PORT_DECISION. The extract authors no BP_EscapePoint and no
 ## BP_ToggleableLanternA instance in this room: the 14 Guildhall escape markers

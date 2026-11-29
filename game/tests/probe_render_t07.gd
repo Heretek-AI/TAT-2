@@ -303,7 +303,8 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			"fair=%d pre-T07=%d" % [covered_bubbles, covered_bubbles_legacy])
 		_check(poi_kept >= 40, "POI building keeps its authored interior lamps", "poi=%d/%d (pre-T07 %d)" % [poi_kept, poi_auth, poi_legacy])
 		# Protected lights: the six KF16 gate lights and the contract-2 safe-room
-		# wall spot must be in the selection regardless of the fair share.
+		# wall spot (the linked Area7 room, S12) must be in the selection
+		# regardless of the fair share. Bind the pin, not a copied literal.
 		var gate: int = 0
 		var safe_room: bool = false
 		for l: Dictionary in kept:
@@ -311,7 +312,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			var gp: Vector3 = Vector3(float(p[0]), float(p[1]), float(p[2]))
 			if gp.distance_to(LevelLoader.HERO_LIGHT_POINT) <= 10.0:
 				gate += 1
-			if gp.distance_to(Vector3(126.2758, 27.1426, -2.4736)) <= 1.0:
+			if gp.distance_to(LevelLoader.PROTECTED_LIGHT_POINTS[1]) <= 1.0:
 				safe_room = true
 		_check(gate == 6, "six KF16 gate hero lights survive the fair share", "gate=%d" % gate)
 		_check(safe_room, "contract-2 safe-room wall spot survives the fair share",

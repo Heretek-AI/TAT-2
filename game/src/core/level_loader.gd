@@ -434,17 +434,20 @@ const LIGHT_ROOM_CELL_M: float = 16.0
 ##   by six authored lights aimed away from the sign (two 20.0 uplights, two 4.1
 ##   omnis, two 20.0 Gameplay lights). They rank ~243-702 on authored energy, so
 ##   the old 160-light cut evicted all of them and the gate rendered dark.
-## - **Contract-2 safe room** (radius 2 m): `Guildhall_PeripheryA` authors the
-##   room's only fixture, an 88 deg wall spot (intensity 5.0, radius 9 m) at
-##   (126.28, 27.14, -2.47). run_tests suite 10 requires that spot to be
-##   instantiated, aimed -Z with its authored 88 deg cone; under per-room
-##   allocation it lost its 16 m bubble to a brighter neighbour.
+## - **Contract-2 safe room** (radius 2 m): S12 moved the contract room to the
+##   authored Area7 location, where `Guildhall_PeripheryA` authors its only
+##   fixture: the 88 deg wall spot at (-13.3649, 28.3694, 79.0366), 15.0 lm,
+##   radius 6.5 m, aimed +Z into the room. run_tests suite 10 requires that spot
+##   to be instantiated with its authored 88 deg cone; under per-room allocation
+##   it can lose its bubble to a brighter neighbour. (The old Area6 pin,
+##   `(126.2758, 27.1426, -2.4736)` 5.0 lm, is superseded; that room is not the
+##   spawned contract room anymore.)
 ##
 ## Surviving candidates inside any radius are force-included after the hero
 ## shadow slots and are always shadowless.
 const PROTECTED_LIGHT_POINTS: Array[Vector3] = [
 	Vector3(10.0, 26.0, 49.8),
-	Vector3(126.2758, 27.1426, -2.4736),
+	Vector3(-13.3649, 28.3694, 79.0366),
 ]
 const PROTECTED_LIGHT_RADII: Array[float] = [10.0, 2.0]
 const HERO_LIGHT_POINT: Vector3 = Vector3(10.0, 26.0, 49.8)
@@ -503,6 +506,12 @@ const GC_BOOKCASE_GLASS_MESH: String = "/Game/Art/Environment/Manor/SM_Manor_Boo
 const GC_STATIC_LEAF_MATCH_M: float = 0.60
 
 
+## Intentional default-ON content/look lever (#40, NOT a regression): the GC
+## destruction layers are the authored broken states the loot containers swap
+## to. `TAT2_GC_LAYERS=off` exists so a probe can prove the layers add no
+## collision (the `off` build skips them entirely); it is a diagnostic switch,
+## never the default, because disabling it removes every authored break
+## overlay. The default is ON.
 static func gc_layers_enabled() -> bool:
 	var v: String = OS.get_environment(ENV_GC_LAYERS).to_lower()
 	return v == "" or (v != "off" and v != "0" and v != "false")

@@ -370,10 +370,14 @@ func _initialize() -> void:
 						gh_spawn_light_desc = "%s pos=%s energy=%.2f" % [gh_l.get_class(), gh_l.global_position, gh_l.light_energy]
 			if gh_n is SpotLight3D:
 				var sl_cand: SpotLight3D = gh_n as SpotLight3D
-				if sl_cand.global_position.distance_to(Vector3(126.2758, 27.1426, -2.4736)) < 1.0:
+				# S12: the contract room is the linked Area7 room, whose authored
+				# 88 deg wall spot is at (-13.3649, 28.3694, 79.0366) and aims +Z
+				# into the room (Area6's old spot aimed -Z and is no longer the
+				# contract fixture).
+				if sl_cand.global_position.distance_to(Vector3(-13.3649, 28.3694, 79.0366)) < 1.0:
 					gh_safe_light_aim = -sl_cand.global_transform.basis.z
 					gh_safe_light_angle = sl_cand.spot_angle
-					gh_safe_light_ok = (gh_safe_light_aim.z < -0.9) and (absf(gh_safe_light_aim.y) < 0.05) and is_equal_approx(gh_safe_light_angle, 88.0)
+					gh_safe_light_ok = (gh_safe_light_aim.z > 0.9) and (absf(gh_safe_light_aim.y) < 0.05) and is_equal_approx(gh_safe_light_angle, 88.0)
 	var gh_ground_ok: bool = false
 	var gh_gap_hit: Dictionary = {}
 	var lc12_span_ok: bool = false

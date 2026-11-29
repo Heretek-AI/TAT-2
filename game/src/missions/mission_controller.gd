@@ -3683,21 +3683,46 @@ func _spawn_yaw_from_basis(basis_arr: Variant) -> Dictionary:
 	return {"yaw": atan2(-fwd.x, -fwd.z), "valid": true}
 
 
+## Sane per-axis metre bound for the test-only spawn override. The authored
+## Guildhall envelope spans < 250 m on every axis, so +/-1000 m rejects a
+## typo'd magnitude (e.g. 1e6) without constraining any real authored pose.
+const SPAWN_OVERRIDE_ABS_LIMIT_M: float = 1000.0
+
 ## Test-only spawn override (`TAT2_SPAWN_OVERRIDE="x,y,z"`, metres).
 ## Returns a Vector3 for a well-formed value, null otherwise (default path).
 ## Used by the S12 A/B probe to boot at an authored start without editing any
 ## content; a malformed value warns and leaves the default selection intact.
+## Validation is deliberately strict (#46): exactly 3 components, each a valid
+## float, the resulting Vector3 finite, and every axis inside
+## +/-SPAWN_OVERRIDE_ABS_LIMIT_M. NaN/Inf/1e999/abc/""/"1,2" therefore all
+## fall back to the unchanged default spawn path instead of booting a probe at
+## an undefined or absurd pose.
 func _spawn_override_position() -> Variant:
 	if not OS.has_environment("TAT2_SPAWN_OVERRIDE"):
 		return null
 	var raw: String = OS.get_environment("TAT2_SPAWN_OVERRIDE").strip_edges()
 	if raw == "":
+		push_warning("[mission_controller] TAT2_SPAWN_OVERRIDE is empty; default spawn kept")
 		return null
 	var parts: PackedStringArray = raw.split(",")
 	if parts.size() != 3:
 		push_warning("[mission_controller] TAT2_SPAWN_OVERRIDE must be 'x,y,z' (got '%s'); default spawn kept" % raw)
 		return null
-	return Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
+	for part: String in parts:
+		var comp: String = part.strip_edges()
+		if not comp.is_valid_float():
+			push_warning("[mission_controller] TAT2_SPAWN_OVERRIDE component '%s' is not a valid float (got '%s'); default spawn kept" % [comp, raw])
+			return null
+	var pos := Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
+	if not pos.is_finite():
+		push_warning("[mission_controller] TAT2_SPAWN_OVERRIDE must be finite (got '%s'); default spawn kept" % raw)
+		return null
+	if absf(pos.x) > SPAWN_OVERRIDE_ABS_LIMIT_M \
+			or absf(pos.y) > SPAWN_OVERRIDE_ABS_LIMIT_M \
+			or absf(pos.z) > SPAWN_OVERRIDE_ABS_LIMIT_M:
+		push_warning("[mission_controller] TAT2_SPAWN_OVERRIDE axis outside sane +/-%.0f m (got '%s'); default spawn kept" % [SPAWN_OVERRIDE_ABS_LIMIT_M, raw])
+		return null
+	return pos
 
 
 func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dictionary = {}) -> void:
@@ -3727,14 +3752,36 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 			# floor ray happens to hit. `AreaIndex` must not be matched to
 			# `SafeRoomIndex`: 6 is Area6 in one numbering and SafeRoom7 (0-based)
 			# in the other.
+			# First-linked wins when several rooms are authored: the selector
+			# takes the first `safe_room_linked` start whose floor ray hits and
+			# never blends anchors, so it is deterministic (record order). Every
+			# extra candidate is counted so a multi-room map logs the choice
+			# instead of silently discarding the others (#28).
+			var linked_with_floor: int = 0
+			var first_linked_name: String = ""
 			for t_var: Variant in ue_spawn_transforms:
 				if not (t_var is Dictionary) or not bool((t_var as Dictionary).get("safe_room_linked", false)):
 					continue
 				var ltp: Vector3 = (t_var as Dictionary).get("pos", Vector3.ZERO)
 				var lqt: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ltp + Vector3(0, 1.0, 0), ltp + Vector3(0, -6.0, 0), 1)
 				if not phys_t.intersect_ray(lqt).is_empty():
-					chosen_transform = t_var
-					break
+					linked_with_floor += 1
+					if chosen_transform == null:
+						chosen_transform = t_var
+						first_linked_name = str((t_var as Dictionary).get("name", ""))
+			if linked_with_floor > 1:
+				print("TAT-2 safe-room spawn: %d authored SafeRoom starts have a floor; using the first linked (name=%s)" % [linked_with_floor, first_linked_name])
+			# #28: a start that names a SafeRoom actor but never got marked
+			# `safe_room_linked` is a one-way start->room record (the actor
+			# does not name it back). Warn instead of silently ignoring the
+			# authored direction; the two-way linked start above still wins.
+			for t_var: Variant in ue_spawn_transforms:
+				if not (t_var is Dictionary):
+					continue
+				var named_room: String = str((t_var as Dictionary).get("safe_room", ""))
+				if named_room != "" and not bool((t_var as Dictionary).get("safe_room_linked", false)):
+					push_warning("[mission_controller] SafeRoom link is one-way (start->room): spawn '%s' names '%s' but no safe-room actor names it; not linked" % [
+						str((t_var as Dictionary).get("name", "")), named_room])
 			# The legacy first-with-floor start is still the mission's contract
 			# anchor (guards/loot/clues/escape eligibility). Compute it even when
 			# the SafeRoom link moves the player, so S12 fixes the spawn without

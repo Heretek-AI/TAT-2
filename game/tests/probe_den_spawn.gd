@@ -127,6 +127,9 @@ func _collision_shapes_for(mesh_path_lower: String) -> Array[CollisionShape3D]:
 
 
 func _run() -> void:
+	# A connected gamepad can emit a startup joypad event and flip the glyph
+	# device; pin the keyboard glyphs this probe asserts.
+	InputGlyphs.set_device("kb")
 	var gs: Node = root.get_node_or_null("/root/GameState")
 	if gs == null:
 		print("DEN_SPAWN FAIL no /root/GameState")

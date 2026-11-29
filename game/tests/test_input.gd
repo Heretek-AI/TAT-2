@@ -285,11 +285,13 @@ func _check_glyphs() -> void:
 	_expect(InputGlyphs.prompt("interact", "OPEN") == "[X] OPEN", "prompt follows the active pad device")
 	InputGlyphs.set_device("kb")
 	var jb: InputEventJoypadButton = InputEventJoypadButton.new()
+	InputGlyphs.set_headless_joypad_events(true)
 	InputGlyphs.note_event(jb)
 	_expect(InputGlyphs.current_device() == "pad", "note_event switches to pad")
 	var kev: InputEventKey = InputEventKey.new()
 	InputGlyphs.note_event(kev)
 	_expect(InputGlyphs.current_device() == "kb", "note_event switches back to kb")
+	InputGlyphs.set_headless_joypad_events(false)
 
 	# Legacy prose: the E->F hand patch becomes a binding query.
 	_expect(InputGlyphs.format_legacy("[E] Pick Lock (Lv 3)", "interact", "kb") == "[F] Pick Lock (Lv 3)", "legacy [E] pick-lock re-keys to [F]")

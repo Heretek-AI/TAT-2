@@ -55,6 +55,9 @@ func _label_named(root_node: Node, name_want: String) -> Label:
 
 
 func _run() -> void:
+	# Deterministic keyboard glyphs for the [TAB]/prompt assertions; a real
+	# controller must not decide a headless gate's device.
+	InputGlyphs.set_device("kb")
 	await _post_match_checks()
 	await _progression_checks()
 	await _tutorial_checks()

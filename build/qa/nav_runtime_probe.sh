@@ -11,6 +11,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NAV_DIR="${TAT2_NAV_DIR:-$ROOT/game/data/generated/nav}"
 LOCK="/tmp/opencode/tat2-godot.lock"
 
+# SEC (#43): TAT2_NAV_DIR is caller text that used to be interpolated into a
+# `flock ... -c` shell string. Allowlist it BEFORE any read or lock; the probe
+# below receives it as a single argv element, never as shell input.
+case "$NAV_DIR" in
+'' | *[!A-Za-z0-9._/+@:=,-]*)
+	echo "ABORT: TAT2_NAV_DIR contains a character outside [A-Za-z0-9._/+@:=,-] (got: '$NAV_DIR')" >&2
+	exit 2
+	;;
+esac
+
 if [[ ! -f "$NAV_DIR/manifest.json" ]]; then
 	echo "nav_runtime_probe: missing $NAV_DIR/manifest.json" >&2
 	echo "nav_runtime_probe: run the extractor 'nav' command and tools/parse_nav.py first" >&2
@@ -29,6 +39,6 @@ else
 	echo "NAV_CENSUS: PENDING legacy census_version=$CENSUS_VERSION; run tools/parse_nav.py at the merged HEAD"
 fi
 
-flock "$LOCK" -c \
-	"timeout 600 '$ROOT/tools/godot' --headless --path '$ROOT/game' \
-	 --script '$ROOT/build/qa/nav_runtime_probe.gd' -- --nav-dir='$NAV_DIR'"
+# argv form (#43): the nav dir is one argument after `--`; no shell re-parse.
+flock "$LOCK" timeout 600 "$ROOT/tools/godot" --headless --path "$ROOT/game" \
+	--script "$ROOT/build/qa/nav_runtime_probe.gd" -- "--nav-dir=$NAV_DIR"

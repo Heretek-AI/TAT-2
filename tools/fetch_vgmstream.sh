@@ -94,4 +94,4 @@ if ! verify_or_die "${BIN}" "${BIN_SHA256}" "installed vgmstream-cli"; then
   exit 1
 fi
 echo "Installed: ${BIN}"
-"${BIN}" -h 2>&1 | sed -n '1,2p'
+"${BIN}" -h 2>&1 | sed -n '1,2p' || true

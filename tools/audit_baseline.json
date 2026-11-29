@@ -53,7 +53,7 @@
     },
     "root:tools/fetch_vgmstream.sh": {
       "command": "make audio-tools",
-      "sha256": "31352de84dd2c6a4ab4aee24083ed729f79685b78ff486e2a6955d4940b4863e"
+      "sha256": "5e01995e0f82bfbbbc31592aba98469619e0363132f70e9aba1f36392f35546e"
     },
     "root:tools/godot": {
       "command": "native engine wrapper",
@@ -654,7 +654,7 @@
   },
   "provenance": {
     "extractor_binary": {
-      "binary_mtime": 1795912536.017062,
+      "binary_mtime": 1795918248.8693266,
       "bytes": 78192,
       "newest_source_mtime": 1795912387.5073907,
       "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
@@ -848,6 +848,13 @@
       ],
       "reason": "L-D supply-chain (#34 #35 #36 #37 #38 #39 #45): hash-pin vgmstream, export-preset parser guard, Oodle report, mobile exclude, global.json SDK band, root-census warnings",
       "utc": "2026-11-29T00:46:34Z"
+    },
+    {
+      "notes": [
+        "baseline: infrastructure change accepted: root:tools/fetch_vgmstream.sh"
+      ],
+      "reason": "L-D follow-up: guard the vgmstream banner pipeline and re-stamp the changed infrastructure hash",
+      "utc": "2026-11-29T02:37:34Z"
     }
   ],
   "tool_versions": {
@@ -857,5 +864,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-11-29T00:46:34Z"
+  "written_utc": "2026-11-29T02:37:34Z"
 }

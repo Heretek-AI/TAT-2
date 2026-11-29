@@ -161,7 +161,7 @@ GATE_COUNT=0
 # The committed runner/binding self-check in tools/check_gate_ratchet.py pins
 # the same number. A gate moved into an uncalled function still parses there,
 # but this executed-count assertion catches it before the PASS line.
-EXPECTED_GATES=61
+EXPECTED_GATES=63
 
 _open_log() { # <name> <log> <command...>
 	local name="${1:?gate name}"
@@ -547,6 +547,17 @@ gate_marker probe_route_npcs "$OUT/probe_route_npcs.log" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_route_npcs.gd
 
+# W12: Den/guard runtime-script leak (#4) and scene-variant override mapping (#11).
+gate_marker probe_den_script_leak "$OUT/probe_den_script_leak.log" \
+	"DEN_SCRIPT_LEAK PASS" \
+	flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_den_script_leak.gd
+
+gate_marker probe_scene_variant_overrides "$OUT/probe_scene_variant_overrides.log" \
+	"SV_OVERRIDES PROBE PASS" \
+	flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_scene_variant_overrides.gd
+
 # 8. Port capture harness (headless, no GPU): the wrapper takes the lock itself
 #    and writes its dry-run/self-test evidence under $OUT via P0B_EVIDENCE_DIR.
 gate_marker p0b_capture_dry_run "$OUT/p0b_capture_dry_run.log" \
@@ -764,7 +775,19 @@ gate_marker runtime_smoke_scan "$OUT/runtime_smoke_scan.log" \
 #     tools/test_*.py (stealthball array 22, ui pixel stats 15) and the separate
 #     build/qa/test_parse_nav.py is the 7-case nav merge/area fixture.
 qa_producer_tests() {
-	make test-producers || return $?
+	# The manifest-audit negative-control fixture expects NO .usmap in the
+	# checkout; make audit (a later gate) requires the real one. Hide and restore
+	# the ignored path inside a subshell trap so the same checkout can do both.
+	(
+		local usmap="$ROOT/tools/ue4ss/output"
+		local hidden=""
+		if [ -e "$usmap" ] || [ -L "$usmap" ]; then
+			hidden="${usmap}.producer-hidden.$$"
+			mv -- "$usmap" "$hidden" || exit 2
+			trap 'mv -- "$hidden" "$usmap"' EXIT
+		fi
+		make test-producers
+	) || return $?
 	python3 "$ROOT/build/qa/test_parse_nav.py" || return $?
 	"$ROOT/build/qa/test_fetch_vgmstream.sh" || return $?
 	printf 'PRODUCER_TESTS PASS\n'

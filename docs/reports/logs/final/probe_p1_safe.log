@@ -1,7 +1,7 @@
 == FINAL_GATE probe_p1_safe
-COMMAND: tools/godot --headless --path game --script res://tests/probe_p1_safe.gd
+COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_p1_safe.gd
 CWD: .
-STARTED: 2026-11-28T17:20:11-05:00
+STARTED: 2026-11-29T02:40:04-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -129,4 +129,4 @@ C. authored-data pins (read-only)
 P1_SAFE PASS checks=91 fails=0 skips=0
 
 EXIT: 0
-FINISHED: 2026-11-28T17:20:13-05:00
+FINISHED: 2026-11-29T02:40:06-05:00

@@ -57,4 +57,3 @@ game/tests/test_w6u2_catalog.gd	historical	W6U2 catalog/ledger gate; catalog and
 game/tests/test_w7e_endgame.gd	historical	W7E two-phase run-clock gate; the run clock is covered by the run_tests endgame suites + E2E S2 loot, but its all-25-authored-escape-markers assertion is NOT covered — tracked in OPEN_ISSUES.md item 13
 game/tests/test_w7h_surface_hearing.gd	historical	W7H surface-hearing/swing-door-noise gate; kept for manual diagnosis; not a gate
 game/tests/test_w7v_ui_acceptance.gd	historical	W7V UI acceptance gate; UI acceptance is gated by probe_p5_ui + E2E tier1
-game/tests/probe_s12_spawn_ab.gd	historical	manual S12 spawn A/B diagnostic (docs/reports/s12-spawn-ab.md); the linked-start contract is asserted by probe_p1_safe (checks=91) and run_tests suite 20; not a headless gate

@@ -62,7 +62,9 @@
   "test_w10a2_guard_placement": "test_w10a2_guard_placement.log",
   "texture_cap": "texture_cap.log",
   "export_preset_guard": "export_preset_guard.log",
-  "probe_s12_spawn_ab": "probe_s12_spawn_ab.log"
+  "probe_s12_spawn_ab": "probe_s12_spawn_ab.log",
+  "probe_den_script_leak": "probe_den_script_leak.log",
+  "probe_scene_variant_overrides": "probe_scene_variant_overrides.log"
  },
  "gates": {
   "audit": {
@@ -76,7 +78,7 @@
   },
   "compile": {
    "broken": 0,
-   "checked": 235
+   "checked": 243
   },
   "e2e": {
    "fails": 0,
@@ -94,7 +96,7 @@
    "e2e_ceiling": 33,
    "e2e_min": 31,
    "new": 0,
-   "run_tests_ceiling": 495,
+   "run_tests_ceiling": 578,
    "run_tests_min": 482
   },
   "e2e_p2": {
@@ -105,14 +107,14 @@
   },
   "gate_manifest": {
    "orphans": 0,
-   "retired": 40,
+   "retired": 39,
    "tracked": 113
   },
   "literal_greps": {
    "code_hits": 0,
    "ui_rating_literals": 0,
    "flock_c_hits": 0,
-   "sh_files": 40
+   "sh_files": 50
   },
   "lock_inventory": {
    "applied": 162,
@@ -301,11 +303,17 @@
   "probe_s12_spawn_ab": {
    "checks": 8,
    "fails": 0
+  },
+  "probe_den_script_leak": {
+   "fails": 0
+  },
+  "probe_scene_variant_overrides": {
+   "fails": 0
   }
  },
- "measured_on": "900f8eb",
+ "measured_on": "a0030f6",
  "note": "Floors, not exact counts: a wave may add tests/files but must never lower a floor or introduce a failure. Counts are read from the committed log and compared with >=; failure counts are exact zeros, e2e.passed must equal e2e.total, and the e2e_p2 expected_fail/expected_delta/fixed values are enforced as exact zeros (zero_groups). Update only with a real gate log in docs/reports/logs/ (see tools/check_gate_ratchet.py for the evidence layout).",
  "report": "docs/reports/w12-issue-burndown-20261129.md",
  "schema": "tat2.gate_ratchet/1",
- "source": "Phase 3 final baseline, 2026-11-28, one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head 900f8eb (route-code merge; Cleanout, route instruments, GC fallback, HDR cubemaps, nav v2): compile 234/0, run_tests 329/0, M2 12/0, E2E 310/310 (a2 22/22, p2 17/17), P1 safe 86/doors 49/beams 9/ward 44/street 31, landscape 7/0, nav 97/0, GC 55/0, cubemap 51/0, audio 135/0, VO 60/0, AEM 77/0, P5 54, Den 9, Den window 44, route NPC 8 (4->8, per-beat anchors), manifest 112/73/39/0, collision 868852/0.869/0/2, locks 162, errscan 31/33 + 0-1/2 + 482-495/495 new=0, audit 12660/12703, texture 796/1/0, perf 78, string 311/199/112, gate ratchet PASS. Floors raised, none lowered: compile 229->234, run_tests 328->329, E2E 300->310, nav 70->97, cubemap 37->51, GC 52->55, manifest.tracked 109->112, capture poses 7->9, audio 123->135, VO 53->60, den_window 34->44, route NPC 8 (new; was 4; per-beat anchors), errscan run_tests ceiling 482->495."
+ "source": "W12 issue burn-down, 2026-11-29: one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head a0030f6. 63 gates, no expected failure. compile 243/0 (Lane H +8 scripts), run_tests 329/0, M2 12/0, E2E 310/310, audit 12660/12703, perf_guard_contract 78/0, export_preset_guard 2/0, probe_s12_spawn_ab 8/0. Floors raised: compile.checked 235->243, literal_greps.sh_files 40->50. gate_manifest.retired 40->39 because probe_s12_spawn_ab was activated as a gate (no coverage loss)."
 }

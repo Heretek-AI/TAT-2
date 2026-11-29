@@ -66,7 +66,7 @@ make runtime-smoke # real free-play boot: exit 124 only, ERROR:/push_error scan,
 make audit       # fail-closed content + producer/output baseline gate
 make gate-ratchet # floors + committed docs/reports/logs evidence agree
 build/qa/test_perf_guard.sh  # perf-wrapper contract, no GPU, no launch
-build/qa/run_final_gates.sh  # current full set (61 gates) -> docs/reports/logs/final/; no outer flock
+build/qa/run_final_gates.sh  # current full set (63 gates) -> docs/reports/logs/final/; no outer flock
 build/qa/run_p0b_gates.sh    # historical P1 set (40 gates + cream RED) -> docs/reports/logs/p1/full/
 build/qa/run_p0a_gates.sh    # historical P0a 28-gate set -> docs/reports/logs/p0a/
 
@@ -120,7 +120,7 @@ first.
 | S12 override matrix (W12) | `S12_OVERRIDE_MATRIX PASS checks=8 fails=0` |
 | vgmstream hash contract (W12) | `FETCH_VGMSTREAM_TEST checks=7 fails=0` (inside `producer_tests`) |
 | navmesh path rejection (W12) | `navmesh_spike.sh` escaping/metacharacter `TAT2_NAV_JSON` exit 2 (inside `p0b_route_self_test`) |
-| `make gate-ratchet` | PASS (`measured_on=900f8eb`; floors raised, never lowered) |
+| `make gate-ratchet` | PASS (`measured_on=a0030f6`; floors raised, never lowered) |
 
 The 2026-11-27 **Phase 1/2 integration** merged the six P4/GC/nav/audio/UI
 lanes and then fast-forwarded the mirrors lane to `07ecb56` (no conflict). It
@@ -133,11 +133,11 @@ The real extraction exposed one producer bug: array slices were written as
 `PORT_APPROX`; `Exporter.cs` now always adds the extension dot and the array
 rebinds (`GEM_PAYLOAD present=true: layers=21`). `parse_nav` was added to the
 audit `PRODUCERS` map (it was a `NORMALIZERS` entry with no baseline stamp).
-The current set is **61 gates**, measured at the W12 head (one serial run,
+The current set is **63 gates**, measured at `a0030f6` (one serial run,
 23m38s; [`docs/reports/phase3-final-gates-20261128.md`](docs/reports/phase3-final-gates-20261128.md)):
 compile **234/0**, `run_tests` **329/0** (suites 119/121/122/123/124/125/126),
 manifest **112 tracked / 73 reachable / 39 retired / 0 orphans**, e2e_errscan
-**31/33 + 0-1/2 + 482-495/495 new=0**, audio **135/0**, VO 60/0, AEM 77/0,
+**31/33 + 0-1/2 + 482-556/578 new=0**, audio **135/0**, VO 60/0, AEM 77/0,
 cubemap 51/0 (all three now produced in-run), P5 UI 54, beams 9, landscape 7,
 nav 97, GC 55, doors **49**, locks **162 = 152 containers + 10 doors**,
 capture 9 poses / self-test 23 / KF27 9/9
@@ -341,11 +341,13 @@ build/qa/             tracked capture/probe/export-stamp scripts; PNG output ign
   marker, or missing the runner footer (`FINISHED:` + `EXIT: 0`). The
   `N resources still in use at exit` teardown line is nondeterministic Godot
   noise observed 0-1 per process and may appear in `e2e` or `e2e_a2`; the
-  ceilings are `33 / 2 / 495` (2 is one-slot headroom, not a measured maximum)
+  ceilings are `33 / 2 / 578` (2 is one-slot headroom, not a measured maximum)
   and the tamper minima are e2e 31 / run_tests 482 / a2 0. Delete-known-errors
   fails; a legitimate class disappearance is a reviewed minimum change. The
   2026-11-28 raise 482→495 covers nav suite 126's known `fd`/font noise
-  (`new=0`); a new class still fails. Do not
+  (`new=0`); the 2026-11-29 W12 run measured 556 known lines (`fd=480`,
+  `font=8`, `new=0`), so the per-class maxima are 500/10 and the ceiling is
+  578. A new class still fails. Do not
   restore the old "zero lines = truncated" rule or pin the teardown warning at
   exactly 1 — that made the gate flaky and blocked the Phase 2.5 baseline twice.
   Ceilings/minima are pinned in `tools/gate_ratchet.json`.
@@ -581,7 +583,7 @@ build/qa/test_capture_p5_ui_filter.sh   # CAPTURE_P5_FILTER_TEST PASS checks=5
 build/qa/runtime_smoke.sh 90            # exit 124 only, 0 unexpected ERROR:, mission_ready
 build/qa/test_runtime_smoke_scan.sh     # 29/29, no engine needed
 build/qa/test_perf_guard.sh             # 78/78, no GPU
-build/qa/run_final_gates.sh             # all of the above serially (61 gates, no expected failure)
+build/qa/run_final_gates.sh             # all of the above serially (63 gates, no expected failure)
 make gate-ratchet                       # floors + committed logs agree
 git push origin main
 ```

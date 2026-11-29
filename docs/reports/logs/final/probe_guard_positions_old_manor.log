@@ -1,7 +1,7 @@
 == FINAL_GATE probe_guard_positions_old_manor
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_guard_positions.gd -- --map=old_manor --order=3
 CWD: .
-STARTED: 2026-11-28T09:02:23-05:00
+STARTED: 2026-11-29T02:41:30-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -45,9 +45,9 @@ TAT-2 light allocation: map=old_manor authored=838 kept=160 budget=160 forced=0 
 WARNING: [level_loader] level Niagara: 559 placements across 8 systems in 83 chunk nodes (2 sprite-masked, 413 parameter sets, 1252 activation-skipped; decode root=res://../extracted/json files=36)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7345)
-         [1] _store_level_extras (res://src/core/level_loader.gd:7117)
-         [2] load_sublevels_async (res://src/core/level_loader.gd:7688)
+         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7563)
+         [1] _store_level_extras (res://src/core/level_loader.gd:7335)
+         [2] load_sublevels_async (res://src/core/level_loader.gd:7906)
 LANDSCAPE_MASK src=OldManor/OldManor_P comp=(-146.90,10.00,31.90) wm=Weightmap_10.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=OldManor/OldManor_P comp=(-146.90,10.00,-31.10) wm=Weightmap_94.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=OldManor/OldManor_P comp=(-83.90,10.00,94.90) wm=Weightmap_40.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
@@ -225,11 +225,11 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Props/Weapons/SpearMilitia/SM_SpearMilitia
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=2)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1875)
-         [1] _bind_glb_materials (res://src/core/level_loader.gd:2257)
-         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2050)
-         [3] _build_one_draw_item (res://src/core/level_loader.gd:5230)
-         [4] load_sublevels_async (res://src/core/level_loader.gd:7713)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1889)
+         [1] _bind_glb_materials (res://src/core/level_loader.gd:2271)
+         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2064)
+         [3] _build_one_draw_item (res://src/core/level_loader.gd:5448)
+         [4] load_sublevels_async (res://src/core/level_loader.gd:7931)
 MIRROR_SPLIT mp=/Game/Art/Environment/Manor/SM_Manor_Bookcase_Cabinet_Door_2x8 mode=native pos=2 neg=1 surfaces=2 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Manor/SM_Manor_Bookcase_Cabinet_Door_2x8 mode=native pos=0 neg=1 surfaces=2 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/OldManor/SM_OldManor_Wall_Int_2x8 mode=native pos=0 neg=1 surfaces=3 bytes=0
@@ -252,19 +252,20 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Props/Wall/Frames/SM_FrameUpperMedA_Wood m
 WARNING: [level_loader] material flat white: '/Engine/BasicShapes/BasicShapeMaterial' has a colour but no albedo map (albedo_color=(0.9547, 0.9547, 0.9547, 1.0), flat=7)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1875)
-         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2500)
-         [2] _build_one_draw_item (res://src/core/level_loader.gd:5276)
-         [3] load_sublevels_async (res://src/core/level_loader.gd:7713)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1889)
+         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2514)
+         [2] _build_one_draw_item (res://src/core/level_loader.gd:5494)
+         [3] load_sublevels_async (res://src/core/level_loader.gd:7931)
 COL_PLANAR /Game/Art/Effects/WardZones/SM_SlowWardZone_Quad instances=78 skipped=1
-AUTHORED_COLLISION meshes=703 hull=698 authored_elements=641 complex=44 no_record=0 prims=380 convex=2739 absent=5 no_collision=13 query_only=5 reduced=35 shapes_per_instance_avg=1.10 elements=3710 load_ms=332
-ROUGHNESS_BAKE count=87 pixels=72220672 ms=5231 bytes=96294196 hits=39 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=703 hull=698 authored_elements=641 complex=44 no_record=0 prims=380 convex=2739 absent=5 no_collision=13 query_only=5 reduced=35 shapes_per_instance_avg=1.10 elements=3710 load_ms=344
+ROUGHNESS_BAKE count=87 pixels=72220672 ms=5294 bytes=96294196 hits=39 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=196 axis=col2 length_slot=2 clamp=none max_scale=236.9539 max_length_m=24.169
 BEAM_AXIS cards=196 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=24819 applied=24180 duplicate=547 name_skipped=6 wardbox=39 moonshape=47 clamp=287 clamp_worst=500.00x mirrored=780 origin_markers_skipped=0 skipped_merged=0 from_graph=4 graph_missing=0 mirrored_bases=779 mirrored_multimesh=746 mirrored_single=33 mirrored_splits=86 mirrored_cull_front=177 mirrored_cull_disabled=0 mirrored_mesh_bytes=1501416 mirrored_mesh_count=11 mirrored_unbaked=0
 MIRROR_RECON bases=779 multimesh=746 single=33 split=86 cull_front=177 cull_disabled=0 baked=11 baked_bytes=1501416 unbaked=0 suppressed=22 ok=true
 TAT-2 Loaded old_manor: meshes=24180 lights=160
 TAT-2 Perf: chunks=4726 collision_bodies=471 collision_shapes=22678 occluders=768
+TAT-2 authored spawn: name=TATPlayerStart_0 safe_room_linked=false safe_room_index=-1 area_index=1
 TAT-2 player spawn: source=authored pos=(5.9512, 9.5283, 126.025) yaw=1.5707963267949 headroom_clear=true forward_clear=true
 [swinging_door] authored lock not applied (window): BP_SM_OldManor_WindowB_4x850_C
 [swinging_door] authored lock not applied (window): BP_Manor_WindowB_4x650_C
@@ -278,26 +279,16 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
          [2] ensure_loaded (res://src/ai/hearing_data.gd:187)
          [3] escalation_row (res://src/ai/hearing_data.gd:615)
          [4] row (res://src/ai/sight_model.gd:120)
-         [5] escalation_row (res://src/ai/guard_ai.gd:497)
-         [6] _apply_authored_escalation (res://src/ai/guard_ai.gd:536)
-         [7] _ready (res://src/ai/guard_ai.gd:420)
-         [8] _spawn_guards (res://src/missions/mission_controller.gd:4221)
-         [9] start_contract (res://src/missions/mission_controller.gd:979)
-         [10] load_sublevels_async (res://src/core/level_loader.gd:7725)
+         [5] escalation_row (res://src/ai/guard_ai.gd:502)
+         [6] _apply_authored_escalation (res://src/ai/guard_ai.gd:541)
+         [7] _ready (res://src/ai/guard_ai.gd:425)
+         [8] _spawn_guards (res://src/missions/mission_controller.gd:4261)
+         [9] start_contract (res://src/missions/mission_controller.gd:999)
+         [10] load_sublevels_async (res://src/core/level_loader.gd:7943)
 TAT-2 quest items: spawned=1 mission=Mission.OldManor.Vault free_play=false
 TAT-2 loot containers: 111
 TAT-2 clues: spawned=2 set(s)=CLS_Contract_03 map=old_manor
 TAT-2 escape markers: authored=10 spawned=10 grounded=10 connected=10 phase=main
-WARNING: [civilian_npc] navmesh snap deferred: query landed before first map sync (deferred=1); target fails open until sync
-     at: push_warning (core/variant/variant_utility.cpp:1033)
-     GDScript backtrace (most recent call first):
-         [0] _is_target_valid (res://src/ai/civilian_npc.gd:653)
-         [1] _pick_new_target (res://src/ai/civilian_npc.gd:615)
-         [2] _ready (res://src/ai/civilian_npc.gd:155)
-         [3] _spawn_civilians (res://src/missions/mission_controller.gd:5114)
-         [4] _spawn_spawner_content (res://src/missions/mission_controller.gd:5086)
-         [5] start_contract (res://src/missions/mission_controller.gd:989)
-         [6] load_sublevels_async (res://src/core/level_loader.gd:7725)
 TAT-2 spawners: throwable=385 ammo=97 health=7 civilian=2
 TAT-2 authored devices: 1164 (alarm_eye=119, goo_pipe=45, light_beam=196, noise_alarm=40, power_switch=26, power_wall=2, pressure_plate=419, turret=247, vault_door=6, ward_blocker=25, ward_slow=39)
 TAT-2 mission_ready map=old_manor meshes=24180 lights=160 chunks=4726
@@ -306,8 +297,8 @@ WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D ba
      GDScript backtrace (most recent call first):
          [0] _note_degraded (res://src/ai/nav_steering.gd:181)
          [1] step_towards (res://src/ai/nav_steering.gd:141)
-         [2] _move_ai (res://src/ai/guard_ai.gd:1651)
-         [3] _physics_process (res://src/ai/guard_ai.gd:1583)
+         [2] _move_ai (res://src/ai/guard_ai.gd:1656)
+         [3] _physics_process (res://src/ai/guard_ai.gd:1588)
 GUARD_CHECK boot_state loaded_map=old_manor frames=211 player=true guards=4
 GUARD_CHECK anchor=(5.951,7.266,126.025)
 GUARD_CHECK guard_pool=85
@@ -329,4 +320,4 @@ GUARD_CHECK SUMMARY map=old_manor order=3 guards_t1=4 guards_t2=4 expected=4 lou
 GUARD_CHECK PASS map=old_manor order=3 guards=4 buckets=4/4 lounge=0 lounge_marker=- selection=parity_approx_layer_bucket difficulty=1
 
 EXIT: 0
-FINISHED: 2026-11-28T09:03:08-05:00
+FINISHED: 2026-11-29T02:42:17-05:00

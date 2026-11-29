@@ -1,7 +1,7 @@
 == FINAL_GATE nav_runtime_probe
 COMMAND: ./build/qa/nav_runtime_probe.sh
 CWD: .
-STARTED: 2026-11-28T09:04:23-05:00
+STARTED: 2026-11-29T02:43:35-05:00
 
 NAV_CENSUS guildhall: links=80 bidirectional=78 one_way=2 legacy=35 records=221 pairs=123 bin_flags_ok=1
 NAV_CENSUS old_manor: links=64 bidirectional=60 one_way=4 legacy=15 records=216 pairs=113 bin_flags_ok=1
@@ -34,7 +34,7 @@ TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-  PASS  nav manifest parses (/home/john/Projects/.teamwork-worktrees/20261127-1810-phase3/sentinel/game/data/generated/nav)
+  PASS  nav manifest parses (/home/john/Projects/TAT-2/game/data/generated/nav)
   PASS  manifest schema is tat2.nav/1
   PASS  manifest carries guildhall
   PASS  guildhall tiles == 2958 (got 2958)
@@ -74,7 +74,7 @@ NAV_MAP_ASYNC async=true
   PASS  map edge connection margin 0.05 m
   PASS  map link connection radius 1.0 m
   PASS  map carries 80 baked links (got 80)
-NAV_PROBE_READY frames=70 ready_ms=1009 build_ms=31 links=80
+NAV_PROBE_READY frames=73 ready_ms=1065 build_ms=29 links=80
   PASS  at least 155/160 baked link endpoints project within 2.5 m (got 155)
   PASS  at least 79/80 baked links have one side on the mesh (got 79)
 NAV_LINKS endpoints_near=155/160 links_with_side=79/80
@@ -165,10 +165,10 @@ WARNING: [nav_runtime] no generated nav manifest at /tmp/opencode/nav-runtime-pr
      GDScript backtrace (most recent call first):
          [0] _warn_once (res://src/ai/nav_runtime.gd:791)
          [1] setup (res://src/ai/nav_runtime.gd:127)
-         [2] _run (/home/john/Projects/.teamwork-worktrees/20261127-1810-phase3/sentinel/build/qa/nav_runtime_probe.gd:440)
-         [3] _frames (/home/john/Projects/.teamwork-worktrees/20261127-1810-phase3/sentinel/build/qa/nav_runtime_probe.gd:533)
+         [2] _run (/home/john/Projects/TAT-2/build/qa/nav_runtime_probe.gd:440)
+         [3] _frames (/home/john/Projects/TAT-2/build/qa/nav_runtime_probe.gd:533)
   PASS  missing assets fail closed (state assets_missing)
 NAV_RUNTIME_PROBE checks=97 fails=0
 
 EXIT: 0
-FINISHED: 2026-11-28T09:04:31-05:00
+FINISHED: 2026-11-29T02:43:44-05:00

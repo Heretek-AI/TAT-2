@@ -1,7 +1,7 @@
 == FINAL_GATE test_roof_collision
 COMMAND: qa_test_roof_collision
 CWD: .
-STARTED: 2026-11-28T09:05:40-05:00
+STARTED: 2026-11-29T02:44:53-05:00
 
 == mode TAT2_COLLISION=authored ==
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
@@ -170,4 +170,4 @@ INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mapp
 ROOF_COLLISION_MODES PASS authored=0 aabb=0
 
 EXIT: 0
-FINISHED: 2026-11-28T09:05:48-05:00
+FINISHED: 2026-11-29T02:45:01-05:00

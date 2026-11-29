@@ -17,8 +17,10 @@ plan.
 3. Fetch live issues and PRs:
 
    ```bash
-   gh issue list --repo Heretek-AI/TAT-2 --state open --limit 100
-   gh pr list --repo Heretek-AI/TAT-2 --state open --limit 100
+   gh api --paginate "repos/Heretek-AI/TAT-2/issues?state=open&per_page=100" \
+     --jq '.[] | select(.pull_request == null) | [.number, .title, .html_url] | @tsv'
+   gh api --paginate "repos/Heretek-AI/TAT-2/pulls?state=open&per_page=100" \
+     --jq '.[] | [.number, .title, .html_url] | @tsv'
    ```
 
 4. Verify the current gate count and `measured_on` from

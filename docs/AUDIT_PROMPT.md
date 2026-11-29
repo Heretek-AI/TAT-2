@@ -16,7 +16,12 @@ GitHub tracking issues, not remediation.
 2. Record `git rev-parse HEAD`, the commit date, UTC audit time, and tool
    versions.
 3. Run `git status --porcelain`. If the checkout is dirty, audit a clean
-   detached worktree of HEAD outside the repository.
+   detached worktree of HEAD outside the repository. From that worktree root,
+   symlink (never copy) the gitignored inputs from the main checkout:
+   `extracted/`, `game/assets/ue/`, `game/data/generated/`,
+   `tools/ue4ss/output`, and `tools/bin/`. Keep those links read-only and run
+   `tools/godot --headless --path game --import` once if the import cache is
+   absent.
 4. Fetch live issues and PRs; do not trust a cached issue list.
 5. Read the current gate runner and ratchet. Historical numbers in this file are
    only a starting hypothesis.
@@ -88,13 +93,17 @@ returns file:line evidence and candidate GitHub issues.
 ## 4. Required checks
 
 Run focused checks rather than duplicating a full serial gate run owned by
-another worker. Expected tools include:
+another worker. Keep Python bytecode outside the checkout by setting
+`PYTHONPYCACHEPREFIX` before the Python-backed checks:
 
 ```bash
-tools/godot --headless --path game --script tools/check_scripts_compile.gd
+export PYTHONPYCACHEPREFIX="$(mktemp -d)"
+tools/godot --headless --path game --script "$PWD/tools/check_scripts_compile.gd"
 make audit
 make gate-ratchet
-bash -n build/qa/*.sh
+for script in build/qa/*.sh; do
+  bash -n "$script" || exit 1
+done
 python3 -m py_compile tools/parse_*.py
 ```
 
@@ -140,8 +149,8 @@ For each finding, record:
 
 Open or update a focused issue on `Heretek-AI/TAT-2`. Deduplicate against existing
 issues and link superseded findings instead of posting repeated comments. If a
-report is requested, write `docs/reports/adversarial-audit-<UTC>.md`; keep the
-real checkout otherwise unchanged.
+report is requested, write `docs/reports/adversarial-audit-<UTC>.md` as the sole
+allowed checkout-output exception; otherwise leave the real checkout unchanged.
 
 ## 7. Hard limits
 
@@ -158,5 +167,6 @@ real checkout otherwise unchanged.
 - Every assigned claim has a status and evidence.
 - Every BROKEN or PARTIAL finding has a GitHub issue or canonical-issue comment.
 - Every critical finding has been challenged by a different auditor.
-- The audit leaves the real checkout clean and hands a prioritized finding list
-  to `docs/NEXT_SESSION_PROMPT.md` for remediation.
+- The audit leaves the real checkout clean, apart from an explicitly requested
+  report, and hands a prioritized finding list to `docs/NEXT_SESSION_PROMPT.md`
+  for remediation.

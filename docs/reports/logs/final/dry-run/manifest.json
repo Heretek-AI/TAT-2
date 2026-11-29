@@ -22,7 +22,7 @@
     "audio_mix_rate": 44100.0,
     "cmdline": [
       "--script",
-      "/home/john/Projects/.teamwork-worktrees/20261127-1810-phase3/sentinel/build/qa/p0b_capture.gd"
+      "build/qa/p0b_capture.gd"
     ],
     "display_server": "headless",
     "godot": "4.7.2-stable (official)",
@@ -38,12 +38,12 @@
     "TAT2_BEAM_CARD": "on",
     "XDG_SESSION_TYPE": "wayland"
   },
-  "finished_at_utc": "2026-11-28T14:15:55",
+  "finished_at_utc": "2026-11-29T06:42:13",
   "git": {
-    "branch": "teamwork/base-20261127-1810-phase3",
+    "branch": "w12/final-evidence",
     "dirty": true,
-    "sha": "5337828922431435e951be47c9dfc363d00db95c",
-    "sha_short": "533782892243"
+    "sha": "dc7aa4919c8e345a71512bc83e62313180b82855",
+    "sha_short": "dc7aa4919c8e"
   },
   "gpu": {
     "available": true,
@@ -53,10 +53,10 @@
       [
         "NVIDIA GeForce RTX 4070 Laptop GPU",
         "620.73.04",
-        "41.15",
-        "2442",
-        "0",
-        "210"
+        "47.80",
+        "4032",
+        "27",
+        "450"
       ]
     ],
     "used_by_capture": false
@@ -85,7 +85,7 @@
     "The fixed-pose run marks poses, not route beats. A 27-beat route run must call mark_beat(S01..S27); p0b_audio_stats.py --route prints the reference table.",
     "Reference audio is documented RMS/peak dBFS (not LUFS); the script computes RMS/peak only and states the clip's -43.9 LUFS as context."
   ],
-  "out_dir": "/home/john/Projects/.teamwork-worktrees/20261127-1810-phase3/sentinel/build/qa/p0b/dry-run",
+  "out_dir": "build/qa/p0b/dry-run",
   "poses": [
     {
       "beat": "S13",
@@ -193,18 +193,18 @@
     },
     {
       "beat": "S24",
-      "decision": "",
+      "decision": "PORT_DECISION",
       "eye": [
-        17.1000003814697,
-        29.7000007629395,
-        -52.2999992370605
+        29.3999996185303,
+        29.6700000762939,
+        -52.25
       ],
       "fov_vertical_deg": 54.54,
       "ground_planned": false,
       "grounded": false,
       "id": "foyer_beam_wide",
-      "note": "lateral KF27 wide cue: 8.005 m from the authored C_107 card; the derived target rotates the eye->card ray +30.26 deg yaw / -5.81 deg pitch so the emitter projects at 18.0 %/40.0 % (inside the 10-26 % x / 33-47 % y emitter box). foyer_beam is untouched.",
-      "pitch_deg": -5.379,
+      "note": "side-on KF27 wide cue: eye = authored C_107 card centre + 8.0 m along the card normal (8.004 m, 89.97 deg from the 9.71 m beam axis); C_55 is 10.43 m away and entirely off-frame (x -45 to -8 %). The derived target puts the card centre at 18.0 %/40.0 % (inside the 10-26 % x / 33-47 % y emitter box) via +30.4 deg yaw / -5.0 deg pitch of the eye->card ray. PORT_DECISION (no authored camera aims at this pose). foyer_beam is untouched.",
+      "pitch_deg": -5.112,
       "ref_keyframe": "KF27",
       "resolution": [
         1920,
@@ -212,9 +212,9 @@
       ],
       "status": "dry_run",
       "target": [
-        24.9599990844727,
-        28.9500007629395,
-        -53.5900001525879
+        26.0419998168945,
+        28.7789993286133,
+        -61.6269989013672
       ]
     },
     {
@@ -327,8 +327,8 @@
       ]
     }
   ],
-  "repo_root": "/home/john/Projects/.teamwork-worktrees/20261127-1810-phase3/sentinel",
-  "run_id": "20261128T141555Z_533782892243_on",
+  "repo_root": ".",
+  "run_id": "20261129T064213Z_dc7aa4919c8e_on",
   "schema": "tat2.p0b_capture/1",
   "seed": {
     "active_map_seed": 0,
@@ -358,5 +358,5 @@
     "seconds": 0.0,
     "selector": "median-mean"
   },
-  "started_at_utc": "2026-11-28T14:15:55"
+  "started_at_utc": "2026-11-29T06:42:13"
 }

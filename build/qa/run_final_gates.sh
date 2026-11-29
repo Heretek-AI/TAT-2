@@ -775,7 +775,19 @@ gate_marker runtime_smoke_scan "$OUT/runtime_smoke_scan.log" \
 #     tools/test_*.py (stealthball array 22, ui pixel stats 15) and the separate
 #     build/qa/test_parse_nav.py is the 7-case nav merge/area fixture.
 qa_producer_tests() {
-	make test-producers || return $?
+	# The manifest-audit negative-control fixture expects NO .usmap in the
+	# checkout; make audit (a later gate) requires the real one. Hide and restore
+	# the ignored path inside a subshell trap so the same checkout can do both.
+	(
+		local usmap="$ROOT/tools/ue4ss/output"
+		local hidden=""
+		if [ -e "$usmap" ] || [ -L "$usmap" ]; then
+			hidden="${usmap}.producer-hidden.$$"
+			mv -- "$usmap" "$hidden" || exit 2
+			trap 'mv -- "$hidden" "$usmap"' EXIT
+		fi
+		make test-producers
+	) || return $?
 	python3 "$ROOT/build/qa/test_parse_nav.py" || return $?
 	"$ROOT/build/qa/test_fetch_vgmstream.sh" || return $?
 	printf 'PRODUCER_TESTS PASS\n'

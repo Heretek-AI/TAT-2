@@ -1,14 +1,10 @@
 == FINAL_GATE gate_manifest
 COMMAND: python3 build/qa/gate_manifest.py
 CWD: .
-STARTED: 2026-11-29T00:33:25-05:00
+STARTED: 2026-11-29T01:21:37-05:00
 
-FAIL: retired_tests.txt:60: game/tests/probe_s12_spawn_ab.gd is reachable from an entry point but is also listed as retired — remove the entry
-FAIL: orphan test game/tests/probe_den_script_leak.gd: not reachable from run_tests.gd, an E2E tier or build/qa/run_final_gates.sh, and not listed in retired_tests.txt
-FAIL: orphan test game/tests/probe_scene_variant_overrides.gd: not reachable from run_tests.gd, an E2E tier or build/qa/run_final_gates.sh, and not listed in retired_tests.txt
-GATE_MANIFEST: tracked=115 reachable=74 retired=40 orphans=2
+GATE_MANIFEST: tracked=115 reachable=76 retired=39 orphans=0
+GATE_MANIFEST: PASS
 
-GATE_MANIFEST: FAIL (3 problem(s))
-
-EXIT: 1
-FINISHED: 2026-11-29T00:33:26-05:00
+EXIT: 0
+FINISHED: 2026-11-29T01:21:37-05:00

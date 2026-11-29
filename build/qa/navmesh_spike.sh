@@ -12,6 +12,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NAV_OUT="${TAT2_NAV_OUT:-/tmp/opencode/nav-spike}"
 NAV_JSON="${TAT2_NAV_JSON:-$NAV_OUT/nav/Maps/Guildhall/Guildhall_P.json}"
 
+# SEC (#43 round 2): both paths are caller text that used to reach `flock -c`.
+# Contain them under the repo or /tmp/opencode and restrict the character set;
+# the probe below receives the path as one argv element.
+for _nav_path in "$NAV_OUT" "$NAV_JSON"; do
+	case "$_nav_path" in
+	"$ROOT"/* | /tmp/opencode/*) ;;
+	*)
+		printf 'ABORT: nav path must stay under %s or /tmp/opencode (got: %q)\n' "$ROOT" "$_nav_path" >&2
+		exit 2
+		;;
+	esac
+	case "$_nav_path" in
+	*[!A-Za-z0-9._/+@:=,-]*)
+		printf 'ABORT: nav path contains a character outside [A-Za-z0-9._/+@:=,-] (got: %q)\n' "$_nav_path" >&2
+		exit 2
+		;;
+	esac
+done
+
 if [[ ! -f "$NAV_JSON" ]]; then
 	EX="$ROOT/tools/tat-extract/bin/Release/net10.0/tat-extract"
 	if [[ ! -x "$EX" ]]; then
@@ -44,6 +63,6 @@ if [[ ! -f "$NAV_JSON" ]]; then
 	}
 fi
 
-flock /tmp/opencode/tat2-godot.lock -c \
-	"timeout 900 '$ROOT/tools/godot' --headless --path '$ROOT/game' \
-	 --script '$ROOT/build/qa/navmesh_spike.gd' -- --nav='$NAV_JSON'"
+mkdir -p "$(dirname /tmp/opencode/tat2-godot.lock)" 2>/dev/null || true
+flock /tmp/opencode/tat2-godot.lock timeout 900 "$ROOT/tools/godot" --headless --path "$ROOT/game" \
+	--script "$ROOT/build/qa/navmesh_spike.gd" -- "--nav=$NAV_JSON"

@@ -165,8 +165,8 @@ if [ "$MODE" = "capture" ]; then
 	fi
 fi
 
-ARGS="--mode=$MODE --seed=$SEED"
-[ "$MODE" = "capture" ] && ARGS="$ARGS --run-id=$(basename "$OUT")"
+ARGS=(--mode="$MODE" --seed="$SEED")
+[ "$MODE" = "capture" ] && ARGS+=(--run-id="$(basename "$OUT")")
 export P0B_ROUTE_OUT="$OUT"
 export P0B_ROUTE_MANIFEST="$MANIFEST"
 # P0b governance: every mode runs parity-only so expansion content (prep
@@ -178,10 +178,10 @@ GPU_Q="name,driver_version,temperature.gpu,memory.used,utilization.gpu,clocks.cu
 if [ "$MODE" = "capture" ]; then
 	nvidia-smi --query-gpu="$GPU_Q" --format=csv,noheader >"$LOG.gpu_before" 2>&1
 	START="$(date +%s)"
-	flock "$LOCK" -c \
-		"cd '$ROOT' && timeout 1800 xvfb-run -a -s '-screen 0 1920x1080x24' \
-     tools/godot --path game --rendering-driver vulkan \
-     --script '$SCRIPT' -- $ARGS" \
+	cd "$ROOT" || exit 2
+	flock "$LOCK" timeout 1800 xvfb-run -a -s '-screen 0 1920x1080x24' \
+		tools/godot --path game --rendering-driver vulkan \
+		--script "$SCRIPT" -- "${ARGS[@]}" \
 		>"$TMPLOG" 2>&1
 	ST=$?
 	mv -f "$TMPLOG" "$LOG"
@@ -196,9 +196,9 @@ if [ "$MODE" = "capture" ]; then
 	echo "GPU after:  $(cat "$LOG.gpu_after" 2>/dev/null)"
 else
 	START="$(date +%s)"
-	flock "$LOCK" -c \
-		"cd '$ROOT' && timeout 600 tools/godot --headless --path game \
-     --script '$SCRIPT' -- $ARGS" \
+	cd "$ROOT" || exit 2
+	flock "$LOCK" timeout 600 tools/godot --headless --path game \
+		--script "$SCRIPT" -- "${ARGS[@]}" \
 		>"$TMPLOG" 2>&1
 	ST=$?
 	mv -f "$TMPLOG" "$LOG"

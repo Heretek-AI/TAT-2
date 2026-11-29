@@ -4,13 +4,17 @@
 - Issue: **#43** (shell-command injection surface in the legacy QA wrappers)
 - Lane: L-B `shell-lock-safety`
 - Base: `burndown/base-070b1d9` (`070b1d9`)
-- Files: `build/qa/w9_capture.sh`, `build/qa/runtime_smoke.sh`,
+- Files (round 1): `build/qa/w9_capture.sh`, `build/qa/runtime_smoke.sh`,
   `build/qa/nav_runtime_probe.sh`, `build/qa/w9_collision_ab.sh`
+- Files (round 2, class closure): `build/qa/w9_perf.sh`,
+  `build/qa/w9_perf_ab.sh`, `build/qa/navmesh_spike.sh`,
+  `build/qa/p0b_route.sh`, plus `tools/check_literal_greps.py`
 
 ## Why
 
-Four wrappers took the shared Godot lock by handing `flock -c "<string>"` a
-shell string built from caller text:
+Ten wrappers took the shared Godot lock by handing `flock -c "<string>"` a
+shell string built from caller text. Round 1 converted four; round 2 closed the
+remaining live sites and added a gate so the class cannot return:
 
 | wrapper | caller text in the `-c` string |
 |---|---|
@@ -18,12 +22,17 @@ shell string built from caller text:
 | `w9_capture.sh` | `$1` mode, `$2` tag, `$3` size (`--mode=$MODE --tag=$TAG --size=$SIZE`) |
 | `nav_runtime_probe.sh` | `TAT2_NAV_DIR` (`--nav-dir='$NAV_DIR'`) |
 | `w9_collision_ab.sh` | lock-wait prefix + hardcoded mode (`TAT2_COLLISION=$mode`) |
+| `w9_perf.sh` (round 2) | `$1..$4` tag/size/frames/warmup |
+| `w9_perf_ab.sh` (round 2) | `$1..$4` mode/size/frames/warmup |
+| `navmesh_spike.sh` (round 2) | `TAT2_NAV_JSON` single-quote break-out |
+| `p0b_route.sh` (round 2) | `$ARGS` built from the allowlisted mode/seed/tag (defence in depth) |
 
 `flock -c` runs the string through `sh -c`, so any `;`, `$(…)`, backtick,
-newline or unmatched quote in caller text was shell input. `p0b_route.sh` was
-already hardened in #29; this change brings the four legacy wrappers to the
-same rule: **validate first, then pass the command as argv** — no `-c`, no
-re-parse.
+newline or unmatched quote in caller text was shell input. Round 1 brought the
+four named wrappers to the rule **validate first, then pass the command as
+argv**; round 2 extends it to every remaining live site and adds a fail-closed
+grep (`tools/check_literal_greps.py`, `flock_c_hits`) so a future `-c` fails
+`make check-greps`.
 
 ## What changed
 
@@ -100,7 +109,10 @@ Result: `STUB_FLOCK_TEST PASS checks=70 fails=0`.
   substring `PWNED` does appear there; the harness therefore asserts the
   side-effect marker and an exact-line match instead of a substring.)
 - A negative control runs the same payload through `bash -c` and **does**
-  create the marker, proving the detector would catch a real re-parse.
+  create the marker. Note the limit: a record-only stub `flock` cannot by
+  itself catch a `-c` *regression* (the payload is recorded, not executed), so
+  the regression detector is the separate assertion that no recorded argv
+  element is `-c`, plus the round-2 `LITERAL_GREPS ... flock_c_hits=0` gate.
 - Positive controls show the exact argv the wrappers hand to `flock`:
 
 ```
@@ -145,3 +157,35 @@ flock "$L" timeout 5 true              -> 0
   owner-gated; the argv proof confirms `xvfb-run`/`vulkan` are passed unchanged).
 - A real `w9_collision_ab.sh` two-mode run (headless; argv/env form proven by the
   stub, not re-measured here).
+
+
+## Round 2 — class closure (2026-11-29)
+
+An independent falsifier and security auditor both reproduced live command
+execution in three wrappers outside the round-1 scope, so a follow-up commit
+converted them and closed the class:
+
+| wrapper | caller text | now |
+|---|---|---|
+| `w9_perf.sh` | `$1..$4` | allowlisted tag/size/frames/warmup/AO; argv `flock` |
+| `w9_perf_ab.sh` | `$1..$4` | allowlisted mode/collision/size/frames/warmup/AO; argv `flock` |
+| `navmesh_spike.sh` | `TAT2_NAV_JSON` | path contained under the repo or `/tmp/opencode`, character allowlist; argv `flock` |
+| `p0b_route.sh` | `$ARGS` | `ARGS` is now a bash array; both `-c` sites are argv |
+
+Round 2 also:
+- restores the six supported diagnostic modes (`prep_nosky`, `prep_noui`,
+  `prep_noperiph`, `prep_ledge`, `prep_report`, `foyer_sweep`) that round 1
+  accidentally dropped from `w9_capture.sh`;
+- rejects leading-dash and all-dot tags in `w9_capture.sh`, and `printf %q`
+  sanitizes every ABORT echo so a newline payload cannot forge a log line;
+- only applies the `TAT2_NAV_DIR` character allowlist when the env is set, so a
+  checkout path with spaces/punctuation still works;
+- creates the lock directory before `flock -w 300` in `w9_collision_ab.sh`;
+- adds the `flock_c_hits` scan to `tools/check_literal_greps.py`
+  (`LITERAL_GREPS PASS ... flock_c_hits=0 qa_files=43`), with a negative
+  control proving a reintroduced `flock ... -c` fails the gate.
+
+Proof for round 2: `bash -n` on all seven wrappers; stub-`flock` injection for
+each sibling exits 2 before the lock with no marker and no `-c` in argv; a
+positive control reaches the lock with the original flags intact; the grep
+negative control fails as expected and the clean tree passes.

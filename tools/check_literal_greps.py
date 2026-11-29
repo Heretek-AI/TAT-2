@@ -27,6 +27,7 @@ a summary on failure.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,11 @@ UI = SRC / "ui"
 
 CODE_PATTERNS = ("maxi(100", "count % 12", "3 + count % 2")
 UI_RATING_WORDS = ("GHOST", "BRAWLER", "CONSTABULARY")
+
+# 3. **Shell flock**: a live `flock ... -c` re-parses a caller-built string
+# through `sh -c`. The class was closed in #43; this scan keeps it closed.
+QA_DIR = ROOT / "build" / "qa"
+FLOCK_C = re.compile(r"(?:^|\s)-c(?:\s|$)")
 
 
 def split_code_and_literals(line: str) -> tuple[str, list[str]]:
@@ -80,11 +86,30 @@ def rel(path: Path) -> str:
     return str(path.relative_to(ROOT))
 
 
+def sh_logical_lines(text: str):
+    """Yield (start_line, joined_line) for backslash-continued shell lines."""
+    buf = ""
+    start = 0
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw
+        if not buf:
+            start = lineno
+        if line.rstrip().endswith("\\"):
+            buf += line.rstrip()[:-1] + " "
+            continue
+        yield start, buf + line
+        buf = ""
+    if buf:
+        yield start, buf
+
+
 def main() -> int:
     if not SRC.is_dir():
         print(f"LITERAL_GREPS FAIL missing {rel(SRC)}")
         return 1
     files = sorted(SRC.rglob("*.gd"))
+    qa_files = sorted(QA_DIR.glob("*.sh"))
+    flock_hits: list[tuple[str, int, str]] = []
     code_hits: list[tuple[str, int, str, str]] = []
     ui_hits: list[tuple[str, int, str, str]] = []
     for path in files:
@@ -105,15 +130,32 @@ def main() -> int:
                         if word in literal:
                             ui_hits.append((rel(path), lineno, word, line.strip()))
 
+    for path in qa_files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            print(f"LITERAL_GREPS FAIL {rel(path)}: unreadable ({exc})")
+            return 1
+        for lineno, logical in sh_logical_lines(text):
+            code = logical.split("#", 1)[0]
+            if "flock" in code and FLOCK_C.search(code):
+                flock_hits.append((rel(path), lineno, logical.strip()))
+
     for file_name, lineno, pattern, text in code_hits + ui_hits:
         print(f"LITERAL_GREPS FAIL {file_name}:{lineno}: {pattern}: {text}")
-    if code_hits or ui_hits:
+    for file_name, lineno, text in flock_hits:
+        print(f"LITERAL_GREPS FAIL {file_name}:{lineno}: flock-c: {text}")
+    if code_hits or ui_hits or flock_hits:
         print(
             f"LITERAL_GREPS FAIL code_hits={len(code_hits)} "
-            f"ui_rating_literals={len(ui_hits)} files={len(files)}"
+            f"ui_rating_literals={len(ui_hits)} flock_c_hits={len(flock_hits)} "
+            f"files={len(files)} qa_files={len(qa_files)}"
         )
         return 1
-    print(f"LITERAL_GREPS PASS code_hits=0 ui_rating_literals=0 files={len(files)}")
+    print(
+        f"LITERAL_GREPS PASS code_hits=0 ui_rating_literals=0 flock_c_hits=0 "
+        f"files={len(files)} qa_files={len(qa_files)}"
+    )
     return 0
 
 

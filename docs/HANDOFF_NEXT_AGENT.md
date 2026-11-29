@@ -1,10 +1,9 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `3451b88` (`main`, PR #22 merge).
-**Phase 3C merge:** PR #22 `wip/phase3c-route-unblock-20261128` → `3451b88`.
-**Measured heads:** Phase 3 baseline `900f8eb` (59-gate run at `5337828`,
-logs `0f6942c`); five raised gates re-measured at the PR head (`da7b938`),
-fresh logs committed; `measured_on` stays `900f8eb` by design.
+**Repo:** `<repo>` · **Current tip:** `w12/final-evidence` (PR #65, pending merge).
+**W12 code/gate head:** `a0030f6` (`measured_on`); one serial **63-gate** run at
+`1c13823`, `FINAL_GATES PASS gates=63`, logs in `docs/reports/logs/final/`.
+**Previous baseline:** Phase 3C `3451b88` / `900f8eb` (superseded by W12).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on
 `$PATH`). Forward+ · Jolt 60 Hz · 1280×720 base · Linux x86_64.
 **Working tree:** tracked tree clean.
@@ -29,12 +28,12 @@ directly — always land through a PR.
 |---|---|
 | Phase 3C wave | **Merged** (PR #22, 6 tasks strict-verified, 7th closed by merge) |
 | Played route | **13/27 beats, 64/120 rows, `route_claim=none`** — partial, not relabelled |
-| Gate set | **59 gates**, floors raised, `make gate-ratchet` PASS at `measured_on=900f8eb` |
-| Full serial re-run | **Pending** at the merged head (issue #24) |
+| Gate set | **63 gates**, `make gate-ratchet` PASS at `measured_on=a0030f6` |
+| Full serial re-run | **PASS 63/63** at `1c13823` (issue #24) |
 | Security | Audits CLEAN, challenges PASS on every task; 4 Low follow-ups open (#29) |
 | Sonar / hygiene | Green on the merge (new-reliability fixed, baseline path repo-relative) |
 | WIP branches | All merged/deleted except `wip/phase3-played-route-20261128` (blocked, unmerged) |
-| Issues | #6 closed; #4/#13 updated; #24–#29 opened; #2/#3/#11 kept deferred |
+| Issues | 28/30 closed; only **#13** (owner-only Cleanout live capture) remains open |
 
 ## 2. What landed in Phase 3C (PR #22)
 
@@ -73,31 +72,27 @@ directly — always land through a PR.
 end, since the tolerance landed after the last cleanout run). S19/S20 stay
 `not_attempted` (selection gap); S22/S23 `not_attempted` at C_20.
 
-## 4. Next wave — recommended order
+## 4. Next work
 
-1. **#24 gates:** full 59-gate serial + E2E all-tier re-run at the merged
-   head; re-stamp `measured_on`; full E2E `all` for the capsule-centre
-   narrowing on floor-level props.
-2. **#25 KF27:** side-on C_55-clear pose, re-capture/re-score, then the
-   `core_neutral` material/exposure call (GPU, serial).
-3. **#26 look decisions:** AEM anchor, IBL default, UI prompt DELTA — owner
-   adjudication; no silent flips.
-4. **#27 S19/S20:** live capture to pin portico/terrace staffing, then the
-   selection/count call. Move no NPC.
-5. **#28 S12 residuals + #29 SEC lows** (small, parallel-safe).
+1. **#13 Cleanout live reference** — owner-only: the official Cleanout Heist
+   capture (55-minute brick safe room), not the Staff-mission capture. Keep
+   `route_claim=none` until 27/27 beats are driven.
+2. **Performance matrix** — the sustained run, per-process VRAM and thermal
+   pass remain pending. `perf_guard_contract` is a wrapper/thermal-contract test,
+   not a performance measurement.
+3. **KF27 `core_neutral` / `glow_falloff`** — authored-graph producer item
+   (T_Noise2/T_Noise_01/HueShift); the side-on pose is landed and scores 8/9.
+4. **Scene-variant live coverage** — the loader applies the seeded overrides,
+   but the 70 override-bearing records live on Templates/Buildings that the
+   loader does not spawn; Contract 02 remains `applied=0` until a data change.
 
 ## 5. Open issues
 
-- **Kept deferred:** #2 mobile (out of scope), #3 breakables 1563/1897,
-  #11 scene-variant spawner overrides, #4 `GDScript.new()` (line refs
-  refreshed: mission_controller 1486/1525/1555/1608/2889/2954, guard_ai
-  2530; Phase 17), #13 Cleanout live reference (owner recording; updated
-  with the 13/27 + Area7 + KF16=truck state).
-- **New:** #24 (gates), #25 (KF27), #26 (look), #27 (S19/S20), #28 (S12
-  residuals), #29 (SEC lows).
-- **Closed:** #6 plugin assets (zero references in tracked sources).
+- **#13 only:** Cleanout live reference capture (owner/human-only).
+- **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (28 total). The 63-gate
+  report is [`docs/reports/w12-issue-burndown-20261129.md`](reports/w12-issue-burndown-20261129.md).
 
-## 6. Current gate set (59) — values to keep
+## 6. Current gate set (63) — values to keep
 
 Raised floors re-measured at the PR head: compile **235**/0, den_spawn
 **12**/0, p1_safe **91**/0, route_npcs **8**/0, manifest **113**/73/40/0.

@@ -1,7 +1,7 @@
 == FINAL_GATE probe_blackjack_race
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_blackjack_race.gd
 CWD: .
-STARTED: 2026-11-29T02:23:55-05:00
+STARTED: 2026-11-29T02:44:36-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -65,4 +65,4 @@ ERROR: 4 resources still in use at exit (run with --verbose for details).
    at: clear (core/io/resource.cpp:822)
 
 EXIT: 0
-FINISHED: 2026-11-29T02:23:58-05:00
+FINISHED: 2026-11-29T02:44:40-05:00

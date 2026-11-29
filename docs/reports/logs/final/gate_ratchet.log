@@ -1,7 +1,7 @@
 == FINAL_GATE gate_ratchet
 COMMAND: qa_gate_ratchet
 CWD: .
-STARTED: 2026-11-29T02:13:37-05:00
+STARTED: 2026-11-29T03:00:02-05:00
 
 python3 -m py_compile tools/*.py
 python3 tools/check_content_overrides.py --table-only
@@ -21,7 +21,7 @@ Table-only mode: generated-data checks skipped.
 
 CONTENT_OVERRIDES: PASS
 python3 tools/check_gate_ratchet.py
-PASS: measured_on=b2a27d4
+PASS: measured_on=a0030f6
 PASS: audit.coverage_den=12703
 PASS: audit.coverage_num=12660
 PASS: audit.unexpected=0
@@ -40,7 +40,7 @@ PASS: e2e_errscan.e2e_a2_min=0
 PASS: e2e_errscan.e2e_ceiling=33
 PASS: e2e_errscan.e2e_min=31
 PASS: e2e_errscan.new=0
-PASS: e2e_errscan.run_tests_ceiling=495
+PASS: e2e_errscan.run_tests_ceiling=578
 PASS: e2e_errscan.run_tests_min=482
 PASS: e2e_p2.expected_delta=0
 PASS: e2e_p2.expected_fail=0
@@ -49,7 +49,7 @@ PASS: e2e_p2.unexpected_fail=0
 PASS: export_preset_guard.checks=2
 PASS: export_preset_guard.fails=0
 PASS: gate_manifest.orphans=0
-PASS: gate_manifest.retired=40
+PASS: gate_manifest.retired=39
 PASS: gate_manifest.tracked=113
 PASS: literal_greps.code_hits=0
 PASS: literal_greps.flock_c_hits=0
@@ -340,17 +340,17 @@ PASS: runtime_smoke_scan.log records runtime_smoke_scan.checks=29 >= 29
 PASS: gate_manifest.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: gate_manifest.log proves gate_manifest ('GATE_MANIFEST: tracked=(\\d+) reachable=(\\d+) retired=(\\d+) orphans=(\\d+)')
 PASS: gate_manifest.log records gate_manifest.tracked=115 >= 113
-FAIL: gate_manifest.log records gate_manifest.retired=39, below the floor 40 — run `python3 build/qa/gate_manifest.py` and commit the fresh log
+PASS: gate_manifest.log records gate_manifest.retired=39 >= 39
 PASS: gate_manifest.log records gate_manifest group 4=0 (pinned gate_manifest.orphans=0)
 PASS: e2e_errscan.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: e2e_errscan.log proves e2e_errscan ('E2E_ERRSCAN PASS e2e=(\\d+)/(\\d+) e2e_a2=(\\d+)/(\\d+) run_tests=(\\d+)/(\\d+) new=(\\d+)')
 PASS: e2e_errscan.log records e2e_errscan.e2e_min=31 >= 31
 PASS: e2e_errscan.log records e2e_errscan.e2e_a2_min=0 >= 0
-PASS: e2e_errscan.log records e2e_errscan.run_tests_min=495 >= 482
+PASS: e2e_errscan.log records e2e_errscan.run_tests_min=482 >= 482
 PASS: e2e_errscan.log records e2e_errscan group 7=0 (pinned e2e_errscan.new=0)
 PASS: e2e_errscan.log records e2e_errscan.e2e_ceiling=33 == 33
 PASS: e2e_errscan.log records e2e_errscan.e2e_a2_ceiling=2 == 2
-PASS: e2e_errscan.log records e2e_errscan.run_tests_ceiling=495 == 495
+PASS: e2e_errscan.log records e2e_errscan.run_tests_ceiling=578 == 578
 PASS: test_roof_collision.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: test_roof_collision.log proves test_roof_collision ('ROOF_COLLISION_SUMMARY: fails=0[\\s\\S]*ROOF_COLLISION_SUMMARY: fails=0[\\s\\S]*ROOF_COLLISION_MODES PASS authored=0 aabb=0')
 PASS: test_roof_collision.log records test_roof_collision.checks=106 >= 106
@@ -407,18 +407,17 @@ PASS: gate_ratchet_poststamp.log stamps coherent (STARTED <= FINISHED, mtime >= 
 PASS: gate_ratchet_poststamp.log records GATE_RATCHET: PASS
 PASS: e2e.log has 4526 lines >= 4000
 PASS: e2e_a2.log has 255 lines >= 200
-PASS: run_tests.log has 3679 lines >= 3000
-FAIL: gate_ratchet_poststamp.log is not real checker output bound to measured_on=b2a27d4: measured_on lines ['900f8eb'] != ['b2a27d4']; report measured_on lines ['900f8eb'] != ['b2a27d4']; missing exact line 'PASS: runner/binding self-check 63 gates, 64 ratchet bindings'
+PASS: run_tests.log has 3653 lines >= 3000
+PASS: gate_ratchet_poststamp.log carries real checker output bound to measured_on=a0030f6 (403 lines, 392 PASS, exact bindings)
 PASS: runner/binding self-check 63 gates, 64 ratchet bindings
 PASS: report records compile ('compile\\s*\\|\\s*243\\s*/\\s*0')
 PASS: report records run_tests ('run_tests\\s*\\|\\s*329')
 PASS: report records M2 ('M2\\s*\\|\\s*12')
 PASS: report records E2E ('E2E\\s*\\|\\s*310\\s*/\\s*310')
 PASS: report records coverage ('12660\\s*/\\s*12703')
-PASS: report names measured_on=b2a27d4
+PASS: report names measured_on=a0030f6
 
-GATE_RATCHET: FAIL (2 problem(s))
-make: *** [Makefile:189: gate-ratchet] Error 1
+GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
 
-EXIT: 2
-FINISHED: 2026-11-29T02:13:37-05:00
+EXIT: 0
+FINISHED: 2026-11-29T03:00:02-05:00

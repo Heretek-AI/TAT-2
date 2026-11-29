@@ -1,11 +1,11 @@
 == FINAL_GATE runtime_smoke
 COMMAND: ./build/qa/runtime_smoke.sh 90
 CWD: .
-STARTED: 2026-11-29T02:09:15-05:00
+STARTED: 2026-11-29T02:55:41-05:00
 
-log: /tmp/tat2-smoke-86xqHc.log
-RUNTIME_SMOKE_SCAN PASS exit=124 errors=0 raw=0 allowed=0 script_errors=0 shader_errors=0 mission_ready=1 reason=ok path=/tmp/tat2-smoke-86xqHc.log
+log: /tmp/tat2-smoke-m9OQDS.log
+RUNTIME_SMOKE_SCAN PASS exit=124 errors=0 raw=0 allowed=0 script_errors=0 shader_errors=0 mission_ready=1 reason=ok path=/tmp/tat2-smoke-m9OQDS.log
 RUNTIME_SMOKE PASS
 
 EXIT: 0
-FINISHED: 2026-11-29T02:10:45-05:00
+FINISHED: 2026-11-29T02:57:11-05:00

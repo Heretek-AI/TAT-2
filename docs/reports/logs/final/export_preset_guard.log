@@ -1,7 +1,7 @@
 == FINAL_GATE export_preset_guard
 COMMAND: qa_export_preset_guard
 CWD: .
-STARTED: 2026-11-29T02:12:51-05:00
+STARTED: 2026-11-29T02:59:16-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -63,4 +63,4 @@ EXPORT_PRESET_GUARD SELFTEST sabotage detected: parsed key dropped (has_section=
 EXPORT_PRESET_GUARD SELFTEST PASS checks=2 fails=0
 
 EXIT: 0
-FINISHED: 2026-11-29T02:12:53-05:00
+FINISHED: 2026-11-29T02:59:18-05:00

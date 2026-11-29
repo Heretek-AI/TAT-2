@@ -1616,3 +1616,33 @@ Related 2026-11-29 records: [`reports/route-npc-s19s20-20261129.md`](reports/rou
 (#3), [`reports/audit-31-close-20261129.md`](reports/audit-31-close-20261129.md)
 (#31), [`reports/canary-44-record-20261129.md`](reports/canary-44-record-20261129.md)
 (#44).
+
+
+## W12 issue burn-down (2026-11-29)
+
+The W12 wave closed 28 of 30 open issues and re-measured the gate set on an idle
+host: `FINAL_GATES PASS head=1c13823 gates=63`, `GATE_RATCHET: PASS`
+(`measured_on=a0030f6`). Report:
+[`reports/w12-issue-burndown-20261129.md`](reports/w12-issue-burndown-20261129.md).
+
+Residuals:
+- **#13 Cleanout live reference** is still owner-only; the Staff-mission capture
+  is not the official route, and `route_claim=none` remains.
+- **Performance matrix** is not run. `perf_guard_contract` proves the wrapper
+  refuses when hot; it does not prove sustained FPS, per-process VRAM or thermal
+  pass. The host was CPU-saturated/thermally bound during several attempts; the
+  final measurement above was made idle.
+- **KF27**: the side-on C_55-clear pose is landed (8/9); `glow_falloff` remains
+  the authored fake-glow width (material/exposure), `core_neutral` is an
+  authored-graph producer item, and the scorer's two emitter terms are
+  projections of the pose constant rather than independent measurements.
+- **Scene variants**: the seeded override mechanism is landed, but Contract 02
+  selects 104 variants with zero overrides (the 70 override-bearing records are
+  on Templates/Buildings the loader does not spawn). Quest/Windows/Lights have
+  no actor-side index; MajorLoot applies to the 3 spawn markers, not loot
+  containers. No content was invented to close this.
+- **Supply-chain**: the Oodle runtime report and the full mobile copy were not
+  executed (code/documented only). Mobile remains deferred.
+- The tracked p0b self-test log retains the engine's absolute GDScript
+  backtrace path (the same Low hygiene class as the 247 existing tracked logs);
+  the capture manifest itself has zero `/home/` paths.

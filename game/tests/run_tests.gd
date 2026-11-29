@@ -358,6 +358,7 @@ func _initialize() -> void:
 	var gh_spawn_lights: int = 0
 	var gh_spawn_light_desc: String = ""
 	var gh_safe_light_ok: bool = false
+	var gh_anchor_light_ok: bool = false
 	var gh_safe_light_aim: Vector3 = Vector3.ZERO
 	var gh_safe_light_angle: float = 0.0
 	if gh_player != null:
@@ -378,6 +379,10 @@ func _initialize() -> void:
 					gh_safe_light_aim = -sl_cand.global_transform.basis.z
 					gh_safe_light_angle = sl_cand.spot_angle
 					gh_safe_light_ok = (gh_safe_light_aim.z > 0.9) and (absf(gh_safe_light_aim.y) < 0.05) and is_equal_approx(gh_safe_light_angle, 88.0)
+				# The contract anchor (guards/loot/clues/escape) is still the legacy
+				# Area6 pose; keep its sconce instantiated too.
+				if sl_cand.global_position.distance_to(Vector3(126.2758, 27.1426, -2.4736)) < 1.0:
+					gh_anchor_light_ok = true
 	var gh_ground_ok: bool = false
 	var gh_gap_hit: Dictionary = {}
 	var lc12_span_ok: bool = false
@@ -451,8 +456,8 @@ func _initialize() -> void:
 				break
 			oh_y_top = ohit_pos.y - 0.05
 		overhang_ok = absf(overhang_land_y - 18.56) < 0.2
-	if not gh_ground_ok or gh_gap_hit.is_empty() or gh_spawn_lights < 1 or not lc12_span_ok or not alley_ok or not overhang_ok or not gh_safe_light_ok or get_nodes_in_group("guards").size() == 0:
-		printerr("FAIL: Guildhall ground/overhang/light check failed (ground=", gh_ground_ok, " gap_hit=", gh_gap_hit, " spawn_lights=", gh_spawn_lights, " lc12_span=(", lc12_span_x, ",", lc12_span_z, ") alley_land_y=", alley_land_y, " overhang_land_y=", overhang_land_y, " safe_light_ok=", gh_safe_light_ok, " safe_aim=", gh_safe_light_aim, " safe_angle=", gh_safe_light_angle, " pos=", gh_player.global_position if gh_player != null else Vector3.ZERO, " guards=", get_nodes_in_group("guards").size(), ")")
+	if not gh_ground_ok or gh_gap_hit.is_empty() or gh_spawn_lights < 1 or not lc12_span_ok or not alley_ok or not overhang_ok or not gh_safe_light_ok or not gh_anchor_light_ok or get_nodes_in_group("guards").size() == 0:
+		printerr("FAIL: Guildhall ground/overhang/light check failed (ground=", gh_ground_ok, " gap_hit=", gh_gap_hit, " spawn_lights=", gh_spawn_lights, " lc12_span=(", lc12_span_x, ",", lc12_span_z, ") alley_land_y=", alley_land_y, " overhang_land_y=", overhang_land_y, " safe_light_ok=", gh_safe_light_ok, " anchor_light_ok=", gh_anchor_light_ok, " safe_aim=", gh_safe_light_aim, " safe_angle=", gh_safe_light_angle, " pos=", gh_player.global_position if gh_player != null else Vector3.ZERO, " guards=", get_nodes_in_group("guards").size(), ")")
 		fails += 1
 	else:
 		print("PASS: Guildhall terrain, floor collision & spawn ground raycast verified (gap_hit_y=", (gh_gap_hit["position"] as Vector3).y, ", lc12_span=(", lc12_span_x, ",", lc12_span_z, "), alley_y=", alley_land_y, ", overhang_y=", overhang_land_y, ", spawn_lights=", gh_spawn_lights, ", safe_aim=", gh_safe_light_aim, ", safe_angle=", gh_safe_light_angle, ", light=", gh_spawn_light_desc, ")")

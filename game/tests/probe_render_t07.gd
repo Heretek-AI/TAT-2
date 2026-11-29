@@ -307,6 +307,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 		# regardless of the fair share. Bind the pin, not a copied literal.
 		var gate: int = 0
 		var safe_room: bool = false
+		var anchor_room: bool = false
 		for l: Dictionary in kept:
 			var p: Array = l.get("pos", [0, 0, 0]) as Array
 			var gp: Vector3 = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -314,8 +315,12 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 				gate += 1
 			if gp.distance_to(LevelLoader.PROTECTED_LIGHT_POINTS[1]) <= 1.0:
 				safe_room = true
+			if gp.distance_to(LevelLoader.PROTECTED_LIGHT_POINTS[2]) <= 1.0:
+				anchor_room = true
 		_check(gate == 6, "six KF16 gate hero lights survive the fair share", "gate=%d" % gate)
 		_check(safe_room, "contract-2 safe-room wall spot survives the fair share",
+			"forced=%d" % int(stats.get("forced", 0)))
+		_check(anchor_room, "contract-anchor Area6 wall spot survives the fair share",
 			"forced=%d" % int(stats.get("forced", 0)))
 		_check(int(stats.get("hero_shadows", 0)) == 6, "six hero shadow casters", "shadows=%d" % int(stats.get("hero_shadows", 0)))
 	elif map_id == "thieves_den":

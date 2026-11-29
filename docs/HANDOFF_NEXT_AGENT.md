@@ -1,6 +1,6 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `w12/final-evidence` (PR #65, pending merge).
+**Repo:** `<repo>` · **Current tip:** `38bb058` (`main`, PR #65 merge).
 **W12 code/gate head:** `a0030f6` (`measured_on`); one serial **63-gate** run at
 `1c13823`, `FINAL_GATES PASS gates=63`, logs in `docs/reports/logs/final/`.
 **Previous baseline:** Phase 3C `3451b88` / `900f8eb` (superseded by W12).

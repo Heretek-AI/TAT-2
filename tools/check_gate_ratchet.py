@@ -659,7 +659,7 @@ LOG_GATES = {
         "zero_groups": ((4, "orphans"),),
         "passes_key": None,
     },
-    # Phase 3 engine-error ceiling scan. The allowlist and the 33/2/482
+    # Phase 3 engine-error ceiling scan. The allowlist and the 33/2/578
     # ceilings/minimum totals live in build/qa/e2e_errscan.sh + its allowlist;
     # the ceilings are pinned in gate_ratchet.json too, `new` (an unlisted
     # ERROR: message) is an exact zero, and the actual counts must stay at or

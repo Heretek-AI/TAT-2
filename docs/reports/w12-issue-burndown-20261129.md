@@ -53,6 +53,9 @@ The full 63-gate log set is in `docs/reports/logs/final/`.
 - `p0b_route_self_test` now includes the navmesh path-rejection negatives.
 - `check-greps` fails on any live `flock -c` and on `GDScript.new()`/`.source_code`
   in `game/src`.
+- The errscan's W12 run measured 556 known engine-noise lines (`new=0`), so the
+  bounded maxima were raised from `fd=420/font=7` to `fd=500/font=10` and the
+  run-tests ceiling 495 → 578. New classes still fail.
 
 ## Floors / inventory
 

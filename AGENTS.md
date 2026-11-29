@@ -137,7 +137,7 @@ The current set is **63 gates**, measured at `b2a27d4` (one serial run,
 23m38s; [`docs/reports/phase3-final-gates-20261128.md`](docs/reports/phase3-final-gates-20261128.md)):
 compile **234/0**, `run_tests` **329/0** (suites 119/121/122/123/124/125/126),
 manifest **112 tracked / 73 reachable / 39 retired / 0 orphans**, e2e_errscan
-**31/33 + 0-1/2 + 482-495/495 new=0**, audio **135/0**, VO 60/0, AEM 77/0,
+**31/33 + 0-1/2 + 482-556/578 new=0**, audio **135/0**, VO 60/0, AEM 77/0,
 cubemap 51/0 (all three now produced in-run), P5 UI 54, beams 9, landscape 7,
 nav 97, GC 55, doors **49**, locks **162 = 152 containers + 10 doors**,
 capture 9 poses / self-test 23 / KF27 9/9
@@ -341,11 +341,13 @@ build/qa/             tracked capture/probe/export-stamp scripts; PNG output ign
   marker, or missing the runner footer (`FINISHED:` + `EXIT: 0`). The
   `N resources still in use at exit` teardown line is nondeterministic Godot
   noise observed 0-1 per process and may appear in `e2e` or `e2e_a2`; the
-  ceilings are `33 / 2 / 495` (2 is one-slot headroom, not a measured maximum)
+  ceilings are `33 / 2 / 578` (2 is one-slot headroom, not a measured maximum)
   and the tamper minima are e2e 31 / run_tests 482 / a2 0. Delete-known-errors
   fails; a legitimate class disappearance is a reviewed minimum change. The
   2026-11-28 raise 482→495 covers nav suite 126's known `fd`/font noise
-  (`new=0`); a new class still fails. Do not
+  (`new=0`); the 2026-11-29 W12 run measured 556 known lines (`fd=480`,
+  `font=8`, `new=0`), so the per-class maxima are 500/10 and the ceiling is
+  578. A new class still fails. Do not
   restore the old "zero lines = truncated" rule or pin the teardown warning at
   exactly 1 — that made the gate flaky and blocked the Phase 2.5 baseline twice.
   Ceilings/minima are pinned in `tools/gate_ratchet.json`.

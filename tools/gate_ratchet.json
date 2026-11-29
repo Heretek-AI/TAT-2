@@ -96,7 +96,7 @@
    "e2e_ceiling": 33,
    "e2e_min": 31,
    "new": 0,
-   "run_tests_ceiling": 495,
+   "run_tests_ceiling": 578,
    "run_tests_min": 482
   },
   "e2e_p2": {

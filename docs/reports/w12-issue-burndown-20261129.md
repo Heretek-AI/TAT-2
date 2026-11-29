@@ -39,7 +39,7 @@ Left open: **#13** (Cleanout live capture, owner/human-only).
 | E2E | 310/310 |
 | audit coverage | 12660/12703 |
 
-The full 61-gate log set is in `docs/reports/logs/final/`.
+The full 63-gate log set is in `docs/reports/logs/final/`.
 
 ## Gate-set change (59 → 61)
 

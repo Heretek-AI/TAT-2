@@ -62,7 +62,9 @@
   "test_w10a2_guard_placement": "test_w10a2_guard_placement.log",
   "texture_cap": "texture_cap.log",
   "export_preset_guard": "export_preset_guard.log",
-  "probe_s12_spawn_ab": "probe_s12_spawn_ab.log"
+  "probe_s12_spawn_ab": "probe_s12_spawn_ab.log",
+  "probe_den_script_leak": "probe_den_script_leak.log",
+  "probe_scene_variant_overrides": "probe_scene_variant_overrides.log"
  },
  "gates": {
   "audit": {
@@ -301,11 +303,17 @@
   "probe_s12_spawn_ab": {
    "checks": 8,
    "fails": 0
+  },
+  "probe_den_script_leak": {
+   "fails": 0
+  },
+  "probe_scene_variant_overrides": {
+   "fails": 0
   }
  },
  "measured_on": "f1b1cd1",
  "note": "Floors, not exact counts: a wave may add tests/files but must never lower a floor or introduce a failure. Counts are read from the committed log and compared with >=; failure counts are exact zeros, e2e.passed must equal e2e.total, and the e2e_p2 expected_fail/expected_delta/fixed values are enforced as exact zeros (zero_groups). Update only with a real gate log in docs/reports/logs/ (see tools/check_gate_ratchet.py for the evidence layout).",
  "report": "docs/reports/w12-issue-burndown-20261129.md",
  "schema": "tat2.gate_ratchet/1",
- "source": "W12 issue burn-down, 2026-11-29: one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head f1b1cd1. 61 gates, no expected failure. compile 243/0 (Lane H +8 scripts), run_tests 329/0, M2 12/0, E2E 310/310, audit 12660/12703, perf_guard_contract 78/0, export_preset_guard 2/0, probe_s12_spawn_ab 8/0. Floors raised: compile.checked 235->243, literal_greps.sh_files 40->50."
+ "source": "W12 issue burn-down, 2026-11-29: one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head f1b1cd1. 63 gates, no expected failure. compile 243/0 (Lane H +8 scripts), run_tests 329/0, M2 12/0, E2E 310/310, audit 12660/12703, perf_guard_contract 78/0, export_preset_guard 2/0, probe_s12_spawn_ab 8/0. Floors raised: compile.checked 235->243, literal_greps.sh_files 40->50."
 }

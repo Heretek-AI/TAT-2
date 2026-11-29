@@ -419,6 +419,18 @@ LOG_GATES = {
         "minimums": [(1, "checks")],
         "passes_key": None,
     },
+    "probe_den_script_leak": {
+        "command": "tools/godot --headless --path game --script res://tests/probe_den_script_leak.gd",
+        "pattern": lambda g: r"DEN_SCRIPT_LEAK PASS",
+        "minimums": [],
+        "passes_key": None,
+    },
+    "probe_scene_variant_overrides": {
+        "command": "tools/godot --headless --path game --script res://tests/probe_scene_variant_overrides.gd",
+        "pattern": lambda g: r"SV_OVERRIDES PROBE PASS",
+        "minimums": [],
+        "passes_key": None,
+    },
     # W10-A: the three-map authored-collision gate. `COL_MAPS PASS` is printed
     # only when every map passed its own `COL_MAP_ASSERT` (coverage >= 95 %,
     # dropped == 0, non-zero shapes and placed meshes), so the PASS literal is
@@ -827,7 +839,7 @@ PROBE_GATES = {
 # `$OUT/gate_ratchet.log` *before* this checker reads it; the ratchet binds the
 # static tracked `gate_ratchet_poststamp.log` instead (STATIC_BINDINGS below),
 # and the in-run gate is enforced by its exit code.
-EXPECTED_RUNNER_GATE_COUNT = 61
+EXPECTED_RUNNER_GATE_COUNT = 63
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
@@ -890,6 +902,8 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "perf_guard_contract": ("perf_guard_contract",),
     "export_preset_guard": ("export_preset_guard",),
     "probe_s12_spawn_ab": ("probe_s12_spawn_ab",),
+    "probe_den_script_leak": ("probe_den_script_leak",),
+    "probe_scene_variant_overrides": ("probe_scene_variant_overrides",),
     "gate_ratchet": (),
 }
 # Ratchet keys that are deliberately bound to a static tracked log instead of a

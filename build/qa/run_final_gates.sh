@@ -161,7 +161,7 @@ GATE_COUNT=0
 # The committed runner/binding self-check in tools/check_gate_ratchet.py pins
 # the same number. A gate moved into an uncalled function still parses there,
 # but this executed-count assertion catches it before the PASS line.
-EXPECTED_GATES=61
+EXPECTED_GATES=63
 
 _open_log() { # <name> <log> <command...>
 	local name="${1:?gate name}"
@@ -546,6 +546,17 @@ gate_marker probe_route_npcs "$OUT/probe_route_npcs.log" \
 	"ROUTE_NPC PASS checks=8 fails=0" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_route_npcs.gd
+
+# W12: Den/guard runtime-script leak (#4) and scene-variant override mapping (#11).
+gate_marker probe_den_script_leak "$OUT/probe_den_script_leak.log" \
+	"DEN_SCRIPT_LEAK PASS" \
+	flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_den_script_leak.gd
+
+gate_marker probe_scene_variant_overrides "$OUT/probe_scene_variant_overrides.log" \
+	"SV_OVERRIDES PROBE PASS" \
+	flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_scene_variant_overrides.gd
 
 # 8. Port capture harness (headless, no GPU): the wrapper takes the lock itself
 #    and writes its dry-run/self-test evidence under $OUT via P0B_EVIDENCE_DIR.

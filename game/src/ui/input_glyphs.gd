@@ -65,6 +65,10 @@ const KEY_LABELS: Dictionary = {
 }
 
 static var _device: String = DEVICE_KB
+## A headless process has no user, but SDL still delivers a connected
+## controller's startup events. Ignore those so a headless gate is not decided
+## by hardware; a test that exercises note_event opts in explicitly.
+static var _headless_joypad_events: bool = false
 static var _icons: Dictionary = {}
 static var _strings: Dictionary = {}
 
@@ -121,10 +125,16 @@ static func set_device(device: String) -> void:
 		_device = DEVICE_KB
 
 
+static func set_headless_joypad_events(enabled: bool) -> void:
+	_headless_joypad_events = enabled
+
+
 ## Called by InputContext for every input event: the last device to produce input
 ## is the device whose glyphs the UI should show (authored `IA_ChangeInputMapping`
 ## is the manual override).
 static func note_event(event: InputEvent) -> void:
+	if DisplayServer.get_name() == "headless" and not _headless_joypad_events:
+		return
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion:
 		_device = DEVICE_KB
 	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:

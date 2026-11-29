@@ -66,7 +66,7 @@ make runtime-smoke # real free-play boot: exit 124 only, ERROR:/push_error scan,
 make audit       # fail-closed content + producer/output baseline gate
 make gate-ratchet # floors + committed docs/reports/logs evidence agree
 build/qa/test_perf_guard.sh  # perf-wrapper contract, no GPU, no launch
-build/qa/run_final_gates.sh  # current full set (59 gates) -> docs/reports/logs/final/; no outer flock
+build/qa/run_final_gates.sh  # current full set (61 gates) -> docs/reports/logs/final/; no outer flock
 build/qa/run_p0b_gates.sh    # historical P1 set (40 gates + cream RED) -> docs/reports/logs/p1/full/
 build/qa/run_p0a_gates.sh    # historical P0a 28-gate set -> docs/reports/logs/p0a/
 
@@ -115,7 +115,11 @@ first.
 | `make texture-cap-check` | OK — 796 capped, 1 alpha-critical kept, 0 offenders (target set 1567 after the accepted `texture_refs 1523→1522` drop) |
 | `make audit` | exit 0, tracked baseline matches, disk-backed coverage (12664/12703 (floor 12660/12703)), 0 unexpected, exact-case 0 unexpected, 13/13 content groups |
 | `make string-audit` | `UI_STRINGS total=311 routed=311 authored=199 routed_authored=199 invented=112` (ceiling 112; one documented `Thieves' Den` port copy at `contract_table_ui.gd:362`) |
-| perf guard | `PERF_GUARD_TEST PASS checks=78 fails=0` |
+| perf-guard contract | `PERF_GUARD_TEST PASS checks=78 fails=0` — a wrapper/thermal-contract test, **not** a performance measurement; the sustained-run/VRAM/thermal matrix stays pending |
+| export preset guard (W12) | `EXPORT_PRESET_GUARD SELFTEST PASS checks=2 fails=0` (real preset + leading-`#` sabotage) |
+| S12 override matrix (W12) | `S12_OVERRIDE_MATRIX PASS checks=8 fails=0` |
+| vgmstream hash contract (W12) | `FETCH_VGMSTREAM_TEST checks=7 fails=0` (inside `producer_tests`) |
+| navmesh path rejection (W12) | `navmesh_spike.sh` escaping/metacharacter `TAT2_NAV_JSON` exit 2 (inside `p0b_route_self_test`) |
 | `make gate-ratchet` | PASS (`measured_on=900f8eb`; floors raised, never lowered) |
 
 The 2026-11-27 **Phase 1/2 integration** merged the six P4/GC/nav/audio/UI
@@ -129,7 +133,7 @@ The real extraction exposed one producer bug: array slices were written as
 `PORT_APPROX`; `Exporter.cs` now always adds the extension dot and the array
 rebinds (`GEM_PAYLOAD present=true: layers=21`). `parse_nav` was added to the
 audit `PRODUCERS` map (it was a `NORMALIZERS` entry with no baseline stamp).
-The current set is **59 gates**, measured at `900f8eb` (one serial run,
+The current set is **61 gates**, measured at the W12 head (one serial run,
 23m38s; [`docs/reports/phase3-final-gates-20261128.md`](docs/reports/phase3-final-gates-20261128.md)):
 compile **234/0**, `run_tests` **329/0** (suites 119/121/122/123/124/125/126),
 manifest **112 tracked / 73 reachable / 39 retired / 0 orphans**, e2e_errscan
@@ -577,7 +581,7 @@ build/qa/test_capture_p5_ui_filter.sh   # CAPTURE_P5_FILTER_TEST PASS checks=5
 build/qa/runtime_smoke.sh 90            # exit 124 only, 0 unexpected ERROR:, mission_ready
 build/qa/test_runtime_smoke_scan.sh     # 29/29, no engine needed
 build/qa/test_perf_guard.sh             # 78/78, no GPU
-build/qa/run_final_gates.sh             # all of the above serially (59 gates, no expected failure)
+build/qa/run_final_gates.sh             # all of the above serially (61 gates, no expected failure)
 make gate-ratchet                       # floors + committed logs agree
 git push origin main
 ```

@@ -24,10 +24,18 @@ mkdir -p "$LOG_DIR"
 
 run_mode() {
 	local mode="$1"
+	case "$mode" in
+	authored | aabb) ;;
+	*)
+		echo "ABORT: unknown collision mode '$mode'" >&2
+		return 2
+		;;
+	esac
 	local log="$LOG_DIR/collision_ab_${mode}.log"
 	# Bounded lock wait: a wedged sibling run must never turn this script into
 	# the queue blocker (W9-P1 incident: a hung probe held the lock for 25 min).
-	flock -w 300 "$LOCK" -c "cd '$ROOT' && TAT2_COLLISION=$mode timeout 300 tools/godot --headless --path game --script $PROBE" >"$log" 2>&1
+	# argv form (#43): the mode is a single `env` assignment, never a shell string.
+	flock -w 300 "$LOCK" env TAT2_COLLISION="$mode" timeout 300 tools/godot --headless --path game --script "$PROBE" >"$log" 2>&1
 	local rc=$?
 	grep -E '^COL_(AUDIT|DETAIL|WALL)' "$log" || true
 	if [ "$rc" -ne 0 ]; then

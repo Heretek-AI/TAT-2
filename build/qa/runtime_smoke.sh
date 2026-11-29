@@ -30,11 +30,31 @@ LOG="$(mktemp -t tat2-smoke-XXXXXX.log)"
 LOCK="/tmp/opencode/tat2-godot.lock"
 SCAN="$ROOT/build/qa/runtime_smoke_scan.sh"
 
+# SEC (#43): `$SECS` is caller text that used to be interpolated into a
+# `flock ... -c` shell string. Allowlist it to a bounded integer BEFORE the
+# lock, then hand the whole command to flock as argv (no shell re-parse).
+case "$SECS" in
+'' | *[!0-9]*)
+	echo "ABORT: seconds must be an integer in 1..99999 (got: '$SECS')" >&2
+	exit 2
+	;;
+esac
+if [ "${#SECS}" -gt 5 ]; then
+	echo "ABORT: seconds must be an integer in 1..99999 (got: '$SECS')" >&2
+	exit 2
+fi
+SECS=$((10#$SECS))
+if [ "$SECS" -lt 1 ]; then
+	echo "ABORT: seconds must be an integer in 1..99999 (got: '$SECS')" >&2
+	exit 2
+fi
+
 mkdir -p "$(dirname "$LOCK")" 2>/dev/null || true
 cd "$ROOT" || exit 2
 
 # Exit 124 is the expected timeout kill: the game runs until stopped.
-flock "$LOCK" -c "timeout ${SECS} tools/godot --headless --path game -- --qa-free-play" >"$LOG" 2>&1
+# argv form: no `-c`, so no caller text is ever re-parsed by a shell.
+flock "$LOCK" timeout "$SECS" tools/godot --headless --path game -- --qa-free-play >"$LOG" 2>&1
 CODE=$?
 
 echo "log: $LOG"

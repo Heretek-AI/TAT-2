@@ -89,6 +89,46 @@ def rel(path: Path) -> str:
     return str(path.relative_to(ROOT))
 
 
+def strip_shell_comment(line: str) -> str:
+    """Drop a real shell comment, but keep a '#' inside a word or a quote.
+
+    Bash starts a comment only at the start of a word; `env A=1#2` keeps its
+    word, and a quoted '#foo' is data. shlex's comments=True is stricter and
+    would hide a later `-c`, so scan the line instead.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    quote = ""
+    prev = " "
+    while i < n:
+        ch = line[i]
+        if quote:
+            out.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                out.append(line[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            prev = ch
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            out.append(ch)
+            i += 1
+            prev = ch
+            continue
+        if ch == "#" and (i == 0 or prev in " \t\n;&|("):
+            break
+        out.append(ch)
+        if ch != "\\":
+            prev = ch
+        i += 1
+    return "".join(out)
+
+
 def sh_logical_lines(text: str):
     """Yield (start_line, joined_line) for backslash-continued shell lines."""
     buf = ""
@@ -170,7 +210,7 @@ def main() -> int:
             try:
                 if logical.lstrip().startswith("#"):
                     continue
-                tokens = shlex.split(logical, comments=False, posix=True)
+                tokens = shlex.split(strip_shell_comment(logical), comments=False, posix=True)
             except ValueError:
                 if "flock" in logical:
                     flock_hits.append((rel(path), lineno, logical.strip() + " [unparseable]"))
@@ -183,16 +223,13 @@ def main() -> int:
             if index < 0:
                 continue
             rest = tokens[index + 1:]
-            # Drop a trailing inline comment before the option scan.
-            cut = next((i for i, token in enumerate(rest) if token.startswith("#")), len(rest))
-            rest = rest[:cut]
             if any(token in ("-c", "--command") or token.startswith("--command=") for token in rest):
                 flock_hits.append((rel(path), lineno, logical.strip()))
             elif any(f"${name}" in logical or "${" + name + "}" in logical
                      for name in var_c_names):
                 # `FLC=-c; flock "$LOCK" "$FLC" ...` — an indirect -c.
                 flock_hits.append((rel(path), lineno, logical.strip() + " [indirect]"))
-            elif re.search(r"\$'[^']*\\[xXuU0-9][^']*'", logical):
+            elif re.search(r"\$'.*\\[xXuU0-9]", logical):
                 # ANSI-C quoting can spell `-c` without the literal token
                 # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.
                 flock_hits.append((rel(path), lineno, logical.strip() + " [ansi-c]"))

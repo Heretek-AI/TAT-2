@@ -64,14 +64,22 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-# SEC-02: `--tag` becomes part of the run/output/evidence path and is passed to
-# Godot; a bash `case` rejects empty, out-of-class characters, and `.`/`..`
-# before any scratch dir or Godot process is created.
+# SEC-02 + #48: `--tag` becomes part of the run/output/evidence path and is
+# passed to Godot; a bash `case` rejects empty, out-of-class characters,
+# `.`/`..`, an all-dot value and a leading '-' (so the value can never be read
+# as an option) before any scratch dir or Godot process is created.
 # An empty tag is still allowed (it means "derive the staged run id").
 if [ -n "$TAG" ]; then
 	case "$TAG" in
-	'' | . | .. | *[!A-Za-z0-9._-]*)
-		echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', or multi-line)" >&2
+	'' | . | .. | -* | *[!A-Za-z0-9._-]*)
+		echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', all dots, leading '-', or multi-line)" >&2
+		exit 2
+		;;
+	esac
+	case "$TAG" in
+	*[!.]*) ;;
+	*)
+		echo "ABORT: --tag must contain at least one non-dot character" >&2
 		exit 2
 		;;
 	esac

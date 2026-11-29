@@ -134,7 +134,7 @@
       "reason": "",
       "ref_keyframe": "KF05/KF06",
       "source": "staged",
-      "stage_hook": "mission_controller.toggle_telescope_ponder(); the mission's _ponder_cam; never toggled back (L4-13 exit strands the player)",
+      "stage_hook": "mission_controller.toggle_telescope_ponder(); the mission's _ponder_cam; the staged runner captures the scope and does not drive the [F] EXIT key (the live exit is fixed; the input assertion is probe_den_window.gd)",
       "staged": false,
       "status": "planned",
       "t_s": -1.0,
@@ -686,7 +686,7 @@
     "audio_mix_rate": 44100.0,
     "cmdline": [
       "--script",
-      "/home/john/Projects/TAT-2/build/qa/p0b_route.gd"
+      "build/qa/p0b_route.gd"
     ],
     "configured_rendering_driver": "vulkan",
     "display_server": "headless",
@@ -699,8 +699,8 @@
   },
   "env": {
     "DISPLAY": ":0",
-    "P0B_ROUTE_MANIFEST": "/home/john/Projects/TAT-2/docs/reports/logs/p0b-route/dry-run/manifest.json",
-    "P0B_ROUTE_OUT": "/home/john/Projects/TAT-2/build/qa/p0b_route/dry-run",
+    "P0B_ROUTE_MANIFEST": "docs/reports/logs/p0b-route/dry-run/manifest.json",
+    "P0B_ROUTE_OUT": "build/qa/p0b_route/dry-run",
     "TAT2_PARITY_ONLY": "1",
     "XDG_SESSION_TYPE": "wayland"
   },
@@ -729,12 +729,12 @@
       ]
     }
   ],
-  "finished_at_utc": "2026-11-27T05:41:51",
+  "finished_at_utc": "2026-11-29T00:32:12",
   "git": {
-    "branch": "main",
+    "branch": "burndown/lane-a",
     "dirty": true,
-    "sha": "434143970f43b8274fb8144810f3bcfc05e8d5a3",
-    "sha_short": "434143970f43"
+    "sha": "070b1d9c9d1ce5111c9d3d4036b9ce745108ea4d",
+    "sha_short": "070b1d9c9d1c"
   },
   "gpu": {
     "available": false,
@@ -792,10 +792,10 @@
     "Under a headless/Dummy audio driver the tap records enabled=false with a reason; that is not an audio measurement.",
     "A later lane maps these 27 rows onto docs/reference/clip_1795033698901/COMPARISON_PORT_20261124.md; this runner does not score the 120 rows."
   ],
-  "out_dir": "/home/john/Projects/TAT-2/build/qa/p0b_route/dry-run",
-  "repo_root": "/home/john/Projects/TAT-2",
+  "out_dir": "build/qa/p0b_route/dry-run",
+  "repo_root": ".",
   "route_claim": "none",
-  "run_id": "20261127T054151Z_434143970f43_staged",
+  "run_id": "20261129T003212Z_070b1d9c9d1c_staged",
   "schema": "tat2.p0b_route/1",
   "seed": {
     "active_map_seed": 0,
@@ -826,13 +826,13 @@
     "frames": 60,
     "selector": "median-mean"
   },
-  "started_at_utc": "2026-11-27T05:41:51",
+  "started_at_utc": "2026-11-29T00:32:12",
   "status": "planned",
   "store": {
     "exists": true,
     "load_failed": false,
     "note": "Read-only: this runner never calls SaveSystem.write_save. source=owner_restore when a save file existed and loaded cleanly at boot, else fresh.",
-    "path": "/home/john/.local/share/godot/app_userdata/Thick As Thieves 2/tat2_save.json",
+    "path": "user://tat2_save.json",
     "profile": {
       "completed_contracts": 0,
       "currency": 5000,
@@ -848,7 +848,7 @@
       "graphics_quality": "high",
       "master_volume": 0.8
     },
-    "sha256": "25a853f6c8529793d8db0abd0322cc5139b17005f090ef3b5d6b7e5163386da1",
+    "sha256": "079eb5dee52d833e48dca248c24bfcc0347705518b473094bf5997c1b868aba6",
     "source": "owner_restore"
   },
   "video": {

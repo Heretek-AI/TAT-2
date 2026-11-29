@@ -265,6 +265,31 @@ func _rel(path: String) -> String:
 	return path
 
 
+## Repo-relative form of `path` for a *tracked* manifest (#47): "." for the
+## checkout root itself, the relative path when it is inside the root, and ""
+## when it is outside. An out-of-tree path must never be committed.
+func _repo_rel(path: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = path if path.is_absolute_path() else base.path_join(path)
+	full = full.simplify_path()
+	if full == base:
+		return "."
+	if full.begins_with(base + "/"):
+		return full.substr(base.length() + 1)
+	return ""
+
+
+## Scrub a value that may be a machine-local absolute path before it reaches a
+## tracked manifest or log line: keep non-path text, relativize a path inside
+## the checkout, and replace an out-of-tree absolute path with a stable
+## placeholder (the value is recorded as withheld, never as a real /home path).
+func _scrub_path(value: String) -> String:
+	if not value.is_absolute_path():
+		return value
+	var rel: String = _repo_rel(value)
+	return rel if rel != "" else "<outside-repo>"
+
+
 func _run_cmd(cmd: String, args: Array) -> Dictionary:
 	var out: Array = []
 	var code: int = OS.execute(cmd, PackedStringArray(args), out, true)
@@ -308,6 +333,9 @@ func _gpu() -> Dictionary:
 
 func _engine() -> Dictionary:
 	var v: Dictionary = Engine.get_version_info()
+	var cmd: Array = []
+	for a: String in OS.get_cmdline_args():
+		cmd.append(_scrub_path(a))
 	return {
 		"godot": str(v.get("string", "")),
 		"godot_hex": str(v.get("hex", "")),
@@ -318,7 +346,7 @@ func _engine() -> Dictionary:
 		"video_adapter": RenderingServer.get_video_adapter_name(),
 		"video_vendor": RenderingServer.get_video_adapter_vendor(),
 		"video_api": RenderingServer.get_video_adapter_api_version(),
-		"cmdline": OS.get_cmdline_args(),
+		"cmdline": cmd,
 	}
 
 
@@ -328,11 +356,26 @@ func _env_snapshot() -> Dictionary:
 		"TAT2_ROUGH_BAKE", "TAT2_STATETREE", "TAT2_PARITY_ONLY", "TAT2_GC_LAYERS",
 		"DISPLAY", "XDG_SESSION_TYPE", "VK_ICD_FILENAMES",
 	]
+	# #47: the manifest is tracked, so a machine-local absolute path (an XDG
+	# data home, a Vulkan ICD path, a P0B_* override) is relativized when it is
+	# inside the checkout and withheld when it is outside; the withheld key
+	# names are recorded so the omission is visible, never a fabricated value.
 	var out: Dictionary = {}
+	var omitted: Array[String] = []
 	for k: String in keys:
 		var v: String = _env(k)
-		if v != "":
+		if v == "":
+			continue
+		if v.is_absolute_path():
+			var rel: String = _repo_rel(v)
+			if rel == "":
+				omitted.append(k)
+			else:
+				out[k] = rel
+		else:
 			out[k] = v
+	if not omitted.is_empty():
+		out["omitted_absolute_paths"] = omitted
 	return out
 
 
@@ -347,8 +390,8 @@ func _base_manifest(dry_run: bool, self_test: bool) -> Dictionary:
 		"dry_run": dry_run,
 		"self_test": self_test,
 		"started_at_utc": _now_iso(),
-		"repo_root": _repo_root,
-		"out_dir": _out_dir,
+		"repo_root": _repo_rel(_repo_root),
+		"out_dir": _scrub_path(_out_dir),
 		"git": {
 			"sha": sha,
 			"sha_short": _git_line(["rev-parse", "--short=12", "HEAD"]),
@@ -534,10 +577,62 @@ func _pose_selection() -> Array[String]:
 	return out
 
 
-func _setup_paths() -> void:
+## #42: a single safe path component for `--tag`/`--run-id` (they become
+## directory names under the evidence root). Mirrors p0b_route.gd `_safe_component`
+## and route_driver.gd `_safe_tag`, and additionally rejects a leading '-' (so a
+## value can never be read as an option) and an all-dot component (".", "..",
+## "...") before any path_join, mkdir or file open.
+func _safe_component(value: String) -> bool:
+	if value.is_empty() or value.begins_with("-"):
+		return false
+	if value.replace(".", "") == "":
+		return false
+	for i: int in range(value.length()):
+		var code: int = value.unicode_at(i)
+		var ok: bool = (
+			(code >= 0x30 and code <= 0x39)  # 0-9
+			or (code >= 0x41 and code <= 0x5A)  # A-Z
+			or (code >= 0x61 and code <= 0x7A)  # a-z
+			or code == 0x2E  # .
+			or code == 0x5F  # _
+			or code == 0x2D  # -
+		)
+		if not ok:
+			return false
+	return true
+
+
+## Resolve a caller-supplied output path against the repo root and reject a `..`
+## escape before path_join/make_dir_recursive_absolute. Same *textual*
+## containment (simplify_path) as p0b_route.gd `_contained_path`, which does not
+## resolve symlinks by design: the resolving enforcement lives in the shell
+## wrapper (`p0b_capture.sh` re-resolves the evidence dir with `realpath` after
+## mkdir and aborts outside the root, the t29 mitigation). This in-process check
+## is only the backstop for a direct `--script p0b_capture.gd` invocation, which
+## is operator-only (same privilege as the shell), so a symlinked escape there
+## is not a privilege boundary (#49 accepted residual).
+func _contained_path(value: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	if full == base or full.begins_with(base + "/"):
+		return full
+	return ""
+
+
+func _setup_paths() -> bool:
 	_repo_root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	var raw_tag: String = _arg("--tag=", "")
 	_tag = raw_tag.replace(" ", "_")
+	# #42: validate every caller-controlled path before anything is created or
+	# opened. A direct `--script p0b_capture.gd -- --tag=../x` / `--run-id=..`
+	# or an out-of-tree P0B_OUT / P0B_MANIFEST must abort (exit 2) here.
+	if _tag != "" and not _safe_component(_tag):
+		printerr("P0B bad --tag=", _tag, " (one [A-Za-z0-9._-]+ component, not '.'/'..'/all dots, no leading '-')")
+		quit(2)
+		return false
 	var beam: String = _beam_mode
 	var run: String = _arg("--run-id=", "")
 	if run == "":
@@ -545,18 +640,36 @@ func _setup_paths() -> void:
 		if _tag != "":
 			run += "_" + _tag
 		run += "_" + _git_line(["rev-parse", "--short=12", "HEAD"], "nogit") + "_" + beam
+	elif not _safe_component(run):
+		printerr("P0B bad --run-id=", run, " (one [A-Za-z0-9._-]+ component, not '.'/'..'/all dots, no leading '-')")
+		quit(2)
+		return false
 	_run_id = run
 	var env_out: String = _env("P0B_OUT")
-	_out_dir = env_out if env_out != "" else _repo_root.path_join("build/qa/p0b/captures").path_join(_run_id)
+	if env_out != "":
+		var out_ok: String = _contained_path(env_out)
+		if out_ok == "":
+			printerr("P0B bad P0B_OUT=", env_out, " (must stay under the repo root)")
+			quit(2)
+			return false
+		_out_dir = out_ok
+	else:
+		_out_dir = _repo_root.path_join("build/qa/p0b/captures").path_join(_run_id)
 	var env_manifest: String = _env("P0B_MANIFEST")
 	if env_manifest != "":
-		_manifest_path = env_manifest
+		var man_ok: String = _contained_path(env_manifest)
+		if man_ok == "":
+			printerr("P0B bad P0B_MANIFEST=", env_manifest, " (must stay under the repo root)")
+			quit(2)
+			return false
+		_manifest_path = man_ok
 	elif _mode == "dry-run":
 		_manifest_path = _repo_root.path_join("docs/reports/logs/p0b/dry-run/manifest.json")
 	elif _mode == "self-test":
 		_manifest_path = _repo_root.path_join("build/qa/p0b/selftest/manifest.json")
 	else:
 		_manifest_path = _repo_root.path_join("docs/reports/logs/p0b").path_join(_run_id).path_join("manifest.json")
+	return true
 
 
 ## Per-pose provenance that must survive into every manifest: the labelled
@@ -616,7 +729,7 @@ func _dry_run() -> void:
 		quit(1)
 		return
 	print("P0B_DRY_RUN manifest=%s poses=%d schema=%s audio=disabled reason=dry_run" % [
-		_manifest_path, poses.size(), SCHEMA,
+		_scrub_path(_manifest_path), poses.size(), SCHEMA,
 	])
 	quit(0)
 
@@ -1037,7 +1150,7 @@ func _capture() -> void:
 	if not _write_json(_manifest_path, m):
 		ok_all = false
 	print("P0B_CAPTURE_DONE status=%s poses=%d ok=%s manifest=%s out=%s" % [
-		str(m.get("status", "")), rows.size(), str(ok_all), _manifest_path, _out_dir,
+		str(m.get("status", "")), rows.size(), str(ok_all), _scrub_path(_manifest_path), _scrub_path(_out_dir),
 	])
 	if tap != null:
 		tap.queue_free()
@@ -1064,10 +1177,11 @@ func _run() -> void:
 		printerr("P0B no poses selected")
 		quit(2)
 		return
-	_setup_paths()
+	if not _setup_paths():
+		return
 	print("P0B_START mode=%s run=%s poses=%s beam=%s seed=%s settle_s=%.2f fov=%.2f size=%s out=%s manifest=%s" % [
 		_mode, _run_id, ",".join(_poses), _beam_mode, _seed_arg, _settle_seconds,
-		SHIPPED_FOV, str(SIZE), _out_dir, _manifest_path,
+		SHIPPED_FOV, str(SIZE), _scrub_path(_out_dir), _scrub_path(_manifest_path),
 	])
 	if _mode == "dry-run":
 		_dry_run()

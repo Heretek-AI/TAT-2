@@ -63,17 +63,27 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# SEC-01/02/03: `--tag` names one directory under the driver's evidence root.
-# It was historically interpolated into a `flock ... -c` shell string, so it
-# must stay a single safe path component; the invocation below is argv now
+# SEC-01/02/03 + #48: `--tag` names one directory under the driver's evidence
+# root. It was historically interpolated into a `flock ... -c` shell string, so
+# it must stay a single safe path component; the invocation below is argv now
 # (never re-parsed by a shell), and the `case` still rejects empty, any
-# character outside [A-Za-z0-9._-], and `.`/`..` outright, before any
-# flock or Godot invocation. (A line-anchored `grep -Eq
+# character outside [A-Za-z0-9._-], a leading '-' (so the value can never be
+# read as an option by a later command) and an all-dot value outright, before
+# any flock or Godot invocation. (A line-anchored `grep -Eq
 # '^[A-Za-z0-9._-]+$'` accepted a multi-line value and `.`/`..`; kept here as
 # the reason the `case` form is required.)
 case "$TAG" in
-'' | . | .. | *[!A-Za-z0-9._-]*)
-  echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', or multi-line)" >&2
+'' | . | .. | -* | *[!A-Za-z0-9._-]*)
+  echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', all dots, leading '-', or multi-line)" >&2
+  exit 2
+  ;;
+esac
+# #48: an all-dot tag ('.', '..', '...') is not a directory name; the exact
+# '.'/'..' patterns above already abort, this catches every longer dot run.
+case "$TAG" in
+*[!.]*) ;;
+*)
+  echo "ABORT: --tag must contain at least one non-dot character" >&2
   exit 2
   ;;
 esac

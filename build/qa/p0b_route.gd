@@ -988,9 +988,13 @@ func _safe_component(value: String) -> bool:
 
 ## Resolve a caller-supplied output path against the repo root and reject a `..`
 ## escape before path_join/make_dir_recursive_absolute. This is the same *textual*
-## containment (simplify_path) route_driver.gd uses; it does not resolve
-## symlinks, which stays a recorded Low (operator-only: the caller already has
-## shell access, so a symlink escape is not a privilege boundary here).
+## containment (simplify_path) route_driver.gd uses and does not resolve
+## symlinks, by design: the resolving enforcement lives in the shell wrapper
+## (`p0b_route.sh` re-resolves the evidence dir with `realpath` after mkdir
+## and aborts outside the root). This in-process check is only the backstop
+## for a direct `--script p0b_route.gd` invocation, which is operator-only
+## (same privilege as the shell), so a symlinked escape there is not a
+## privilege boundary. Recorded #29 Low, closed by the wrapper recheck + note.
 func _contained_path(value: String) -> String:
 	var base: String = _repo_root.simplify_path().trim_suffix("/")
 	var full: String = value

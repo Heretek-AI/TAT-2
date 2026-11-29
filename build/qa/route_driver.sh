@@ -63,12 +63,14 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# SEC-01/02/03: `--tag` names one directory under the driver's evidence root and
-# is interpolated into the `flock ... -c` command line below, so it must be a
-# single safe path component. A line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'`
-# accepted a multi-line value (only the first line matched) and `.`/`..`; a bash
-# `case` rejects empty, any character outside [A-Za-z0-9._-], and `.`/`..`
-# outright, before any flock or Godot invocation.
+# SEC-01/02/03: `--tag` names one directory under the driver's evidence root.
+# It was historically interpolated into a `flock ... -c` shell string, so it
+# must stay a single safe path component; the invocation below is argv now
+# (never re-parsed by a shell), and the `case` still rejects empty, any
+# character outside [A-Za-z0-9._-], and `.`/`..` outright, before any
+# flock or Godot invocation. (A line-anchored `grep -Eq
+# '^[A-Za-z0-9._-]+$'` accepted a multi-line value and `.`/`..`; kept here as
+# the reason the `case` form is required.)
 case "$TAG" in
 '' | . | .. | *[!A-Za-z0-9._-]*)
   echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', or multi-line)" >&2
@@ -117,6 +119,19 @@ esac
 
 LOG_DIR="$OUT_DIR/$TAG"
 mkdir -p "$LOG_DIR" "$(dirname "$LOCK")" || exit 2
+# SEC-03b (#29 Low: lexical `realpath -m` containment does not resolve
+# symlinks): re-resolve after mkdir and require the log dir to still sit under
+# the repo root, so a planted symlink component cannot redirect the write.
+# (The in-process GDScript backstop `_contain_out` stays textual by design:
+# direct `--script` invocation is operator-only, same privilege as the shell.)
+LOG_RESOLVED="$(realpath -- "$LOG_DIR")"
+case "$LOG_RESOLVED" in
+"$ROOT"/*) ;;
+*)
+  echo "ABORT: evidence dir resolves outside the repo root ($LOG_RESOLVED)" >&2
+  exit 2
+  ;;
+esac
 LOG="$LOG_DIR/driver.log"
 export TAT2_PARITY_ONLY=1
 

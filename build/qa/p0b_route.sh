@@ -65,9 +65,8 @@ while [ $# -gt 0 ]; do
 done
 
 # SEC-02: `--tag` becomes part of the run/output/evidence path and is passed to
-# Godot; a line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'` accepted a multi-line
-# value (first line only) and `.`/`..`. A bash `case` rejects empty, out-of-class
-# characters, and `.`/`..` before any scratch dir or Godot process is created.
+# Godot; a bash `case` rejects empty, out-of-class characters, and `.`/`..`
+# before any scratch dir or Godot process is created.
 # An empty tag is still allowed (it means "derive the staged run id").
 if [ -n "$TAG" ]; then
 	case "$TAG" in
@@ -90,6 +89,29 @@ derived) ;;
 	;;
 esac
 
+# SEC-04 (#29 Low): P0B_ROUTE_EVIDENCE_DIR is a write root (mkdir -p + mv), so
+# contain it exactly like route_driver.sh contains --out: absolutize, resolve
+# lexically, require it under the repo root, and restrict to plain path
+# characters. This runs before any mkdir/mv/flock/Godot.
+case "$EVIDENCE_DIR" in
+/*) ;;
+*) EVIDENCE_DIR="$ROOT/$EVIDENCE_DIR" ;;
+esac
+EVIDENCE_DIR="$(realpath -m -- "$EVIDENCE_DIR")"
+case "$EVIDENCE_DIR" in
+"$ROOT"/*) ;;
+ *)
+	echo "ABORT: P0B_ROUTE_EVIDENCE_DIR must stay under the repo root ($ROOT)" >&2
+	exit 2
+	;;
+esac
+case "$EVIDENCE_DIR" in
+*[!A-Za-z0-9._/+@:=,-]*)
+	echo "ABORT: P0B_ROUTE_EVIDENCE_DIR contains a character outside [A-Za-z0-9._/+@:=,-]" >&2
+	exit 2
+	;;
+esac
+
 mkdir -p "$(dirname "$LOCK")" || exit 2
 
 if [ "$MODE" = "dry-run" ]; then
@@ -108,6 +130,19 @@ else
 	LOG="$EVIDENCE_DIR/$RUN/capture.log"
 fi
 mkdir -p "$(dirname "$LOG")" "$(dirname "$MANIFEST")" || exit 2
+# SEC-04b (#29 Low: lexical containment does not resolve symlinks): re-resolve
+# the evidence dir after mkdir and require it to still sit under the repo root,
+# so a planted symlink component cannot redirect the evidence write outside.
+# (The in-process GDScript backstop `_contained_path` stays textual by design:
+# direct `--script` invocation is operator-only, same privilege as the shell.)
+LOG_RESOLVED="$(realpath -- "$(dirname "$LOG")")"
+case "$LOG_RESOLVED" in
+"$ROOT"/*) ;;
+*)
+	echo "ABORT: evidence dir resolves outside the repo root ($LOG_RESOLVED)" >&2
+	exit 2
+	;;
+esac
 # Write the run log to a temp file and only replace the previous evidence once
 # the run returns. A blocked `flock` waiter (another lane owns the Godot lock)
 # therefore never truncates the previous log; a run killed mid-flight leaves

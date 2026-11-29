@@ -23,8 +23,9 @@ extends SceneTree
 ## Poses: gate, upper_foyer, yaw180, foyer_beam, foyer_beam_wide, lounge,
 ## lounge_beam, beam_close, gap_view.
 ## `foyer_beam` is the KF27-framed cue at the authored C_107 foyer card;
-## `foyer_beam_wide` is the lateral KF27 framing of the same authored terms (the
-## card projects at ~18 %/40 % from ~8 m, the reference emitter box);
+## `foyer_beam_wide` is the side-on KF27 framing of the same authored terms (the
+## eye sits on the card's perpendicular at 8.0 m, C_55-clear, and the card
+## projects at ~18 %/40 %, the reference emitter box);
 ## `gap_view` is the authored SafeRoomPlayerStart landscape-gap view with a
 ## labelled PORT_DECISION pitch, and `beam_close` is the Lounge C_57 extra
 ## (ref=EXTRA), never a KF27 frame.
@@ -97,18 +98,29 @@ const POSES := {
 		"note": "KF27-framed cue aimed at the authored BP_Detector_LightBeam_C_107 card at (23.27,29.76,-57.4); the one-band/emitter criteria are in build/qa/kf27_beam_reference.json",
 	},
 	"foyer_beam_wide": {
-		# Derived, not authored: eye = card + 8 m * (-0.766, 0, 0.643)
-		#   (23.27 - 6.128, 29.76, -57.4 + 5.144) = (17.1, 29.7, -52.3).
-		# Looking 30.26 deg right / 5.81 deg down of the eye->card ray puts the
-		# authored card centre at 18.0 %/40.0 % of a 54.54 deg KEEP_HEIGHT 16:9
-		# frame (the KF27 reference emitter is 17.8 %/40.0 %, +-2 %). Same
-		# authored terms as foyer_beam; only the lateral framing changes.
-		"eye": Vector3(17.1, 29.7, -52.3),
-		"target": Vector3(24.96, 28.95, -53.59),
+		# Derived, not authored (#25): the eye is the authored C_107 card centre
+		# plus 8.0 m along the card's local +X (the SM_LightBeam disc normal, the
+		# perpendicular to the 9.71 m beam axis):
+		#   (23.2717, 29.7633, -57.3985) + 8.0 * (0.76604, 0, 0.64279)
+		#   = (29.4, 29.67, -52.25).
+		# side-on: the eye->card ray is 89.97 deg from the authored beam axis
+		# (record basis col2 (-0.64279, 0, 0.76604)), so the beam renders as a
+		# line, not the end-on blowout of the old derived eye (17.1, 29.7, -52.3)
+		# which sat 2.72 m from the second powered emitter C_55. C_55 is 10.43 m
+		# away here and projects at x -45 % (its whole 2.67 m beam spans x -45
+		# to -8 %), so it never enters the frame.
+		# The target rotates the eye->card ray +30.4 deg yaw / -5.0 deg pitch so
+		# the authored card centre projects to 18.0 %/40.0 % of a 54.54 deg
+		# KEEP_HEIGHT 16:9 frame (the KF27 reference emitter is 17.8 %/40.0 %,
+		# +-2 %). Same authored terms as foyer_beam; only the viewpoint changes.
+		# PORT_DECISION: no authored camera aims at this pose.
+		"eye": Vector3(29.4, 29.67, -52.25),
+		"target": Vector3(26.042, 28.779, -61.627),
 		"ground": false,
 		"beat": "S24",
 		"ref": "KF27",
-		"note": "lateral KF27 wide cue: 8.005 m from the authored C_107 card; the derived target rotates the eye->card ray +30.26 deg yaw / -5.81 deg pitch so the emitter projects at 18.0 %/40.0 % (inside the 10-26 % x / 33-47 % y emitter box). foyer_beam is untouched.",
+		"decision": "PORT_DECISION",
+		"note": "side-on KF27 wide cue: eye = authored C_107 card centre + 8.0 m along the card normal (8.004 m, 89.97 deg from the 9.71 m beam axis); C_55 is 10.43 m away and entirely off-frame (x -45 to -8 %). The derived target puts the card centre at 18.0 %/40.0 % (inside the 10-26 % x / 33-47 % y emitter box) via +30.4 deg yaw / -5.0 deg pitch of the eye->card ray. PORT_DECISION (no authored camera aims at this pose). foyer_beam is untouched.",
 	},
 	"lounge": {
 		"eye": Vector3(31.0, 28.72, -26.2),
@@ -786,7 +798,13 @@ func _self_test() -> void:
 	var wide: Dictionary = POSES["foyer_beam_wide"] as Dictionary
 	var wide_eye: Vector3 = wide["eye"] as Vector3
 	var wide_tgt: Vector3 = wide["target"] as Vector3
-	var wproj: Vector2 = _project_pct(wide_eye, wide_tgt, Vector3(23.27, 29.76, -57.4))
+	# The authored BP_Detector_LightBeam_C_107 record centre and beam axis
+	# (record basis col2). #25: the wide pose must be side-on and C_55-clear.
+	var wide_card := Vector3(23.2717, 29.7633, -57.3985)
+	var wide_beam_axis := Vector3(-0.64279, 0.0, 0.76604)
+	var c55 := Vector3(19.1344, 29.75, -54.1)
+	var wide_side_dot: float = (wide_card - wide_eye).normalized().dot(wide_beam_axis)
+	var wproj: Vector2 = _project_pct(wide_eye, wide_tgt, wide_card)
 	var wcenter: Vector2 = _project_pct(wide_eye, wide_tgt, wide_tgt)
 	var gap: Dictionary = POSES["gap_view"] as Dictionary
 	var gap_eye: Vector3 = gap["eye"] as Vector3
@@ -817,6 +835,9 @@ func _self_test() -> void:
 		and absf(wcenter.x - 50.0) < 0.01 and absf(wcenter.y - 50.0) < 0.01 \
 		and absf(wproj.x - 18.0) <= 2.0 and absf(wproj.y - 40.0) <= 2.0 \
 		and str(wide.get("ref", "")) == "KF27" \
+		and str(wide.get("decision", "")) == "PORT_DECISION" \
+		and absf(wide_side_dot) <= 0.25 \
+		and wide_eye.distance_to(c55) >= 8.0 \
 		and str(gap.get("decision", "")) == "PORT_DECISION" \
 		and gap_tgt.is_equal_approx(Vector3(120.25, 18.56, -6.815)) \
 		and absf(gap_eye.x - gap_start.x) < 0.0001 \
@@ -825,8 +846,9 @@ func _self_test() -> void:
 		and gap_pitch >= -53.0 and gap_pitch <= -42.0
 	if not pose_ok:
 		printerr("P0B_SELFTEST detail wide_card_pct=", wproj, " wide_center_pct=", wcenter,
+			" wide_side_dot=", wide_side_dot, " wide_to_c55_m=", wide_eye.distance_to(c55),
 			" gap_pitch_deg=", gap_pitch)
-	_check(pose_ok, "poses valid: distinct eye/target, beat/ref; foyer_beam_wide card ~18/40; gap_view start+eye, PORT_DECISION, pitch -42..-53")
+	_check(pose_ok, "poses valid: distinct eye/target, beat/ref; foyer_beam_wide card ~18/40, PORT_DECISION, side-on (|dot beam axis| <= 0.25) and C_55 >= 8 m; gap_view start+eye, PORT_DECISION, pitch -42..-53")
 	_check(_pose_selection().size() >= 1
 		and MIN_SETTLE_SECONDS == 25.0
 		and _parse_settle_seconds("") == 0.0

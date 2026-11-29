@@ -32,14 +32,15 @@ What is measured (and what is not)
   no KF27 criteria; `foyer_beam` is the KF27-framed cue at
   (27,29.67,-55) -> (23.27,29.76,-57.4).
 * Emitter detection is position-aware where the pose's authored card projection
-  is known (`POSE_EMITTER_PCT`). `foyer_beam_wide` is authored to put the C_107
-  card centre at ~18.0 %/40.0 %; there the beam's luma blowout is clipped at the
-  left frame edge (all luma >= 250 pixels lie at x 0-14 %), so a global
-  max-bright centroid measures the blowout, not the emitter. For such a pose the
-  scorer confirms a rendered **non-clipped** (luma < 250) bright fixture inside a
-  +-3 % window around the projection and reports the projection as the emitter
-  position. A clipped blowout is never accepted as the emitter. All other poses
-  (and every reference frame) keep the original max-bright-cluster method.
+  is known (`POSE_EMITTER_PCT`). Since #25 `foyer_beam_wide` is a side-on pose
+  derived to put the C_107 card centre at 18.0 %/40.0 %; that frame also carries
+  the long C_117 beam (9.71 m, the far foyer wall) crossing at ~40 %, so a global
+  max-bright centroid measures the beam line/glow, not the C_107 fixture. For
+  such a pose the scorer confirms a rendered **non-clipped** (luma < 250) bright
+  fixture inside a +-3 % window around the projection and reports the projection
+  as the emitter position. A clipped blowout is never accepted as the emitter.
+  All other poses (and every reference frame) keep the original
+  max-bright-cluster method.
 
 Usage
 -----
@@ -75,6 +76,14 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 from w9_frame_stats import stats as w9_stats  # noqa: E402  (same-method baseline)
+
+
+def _display_path(value: str) -> str:
+    """Repo-relative form for tracked score logs (#47); absolute outside stays."""
+    try:
+        return str(Path(value).resolve().relative_to(Path(__file__).resolve().parent.parent.parent))
+    except (ValueError, OSError):
+        return value
 
 W, H = 1920, 1080
 COLS, ROWS = 16, 9
@@ -124,11 +133,10 @@ POSE_EXTRAS = {"beam_close", "gap_view"}
 # Poses whose emitter is checked against a known authored/derived card
 # projection instead of a max-bright centroid. `foyer_beam_wide`'s derived target
 # (build/qa/p0b_capture.gd POSES) puts the authored BP_Detector_LightBeam_C_107
-# card centre at ~18.0 %/40.0 % (`_project_pct` gives 18.01/40.02). In that frame
-# the beam blowout is clipped by the left edge (all luma >= 250 pixels lie at
-# x 0-14 %), so a global max-bright centroid reports the blowout (x ~6 %), not
-# the card. Do not add an entry unless the projection is authored/derived and
-# documented in the pose table.
+# card centre at 18.0 %/40.0 % (`_project_pct` gives 18.00/40.00). The #25
+# side-on pose is also crossed by the long C_117 beam at ~40 %, so a global
+# max-bright centroid reports that line/glow, not the card. Do not add an entry
+# unless the projection is authored/derived and documented in the pose table.
 POSE_EMITTER_PCT: dict[str, tuple[float, float]] = {
     "foyer_beam_wide": (18.0, 40.0),
 }
@@ -660,12 +668,12 @@ def print_report(m: dict) -> None:
     luma_r = m["luma"]["reference"]
     d = m["luma"]["delta"]
     print(
-        f"P0B_STATS kind=reference pose={m['pose']} file={m['reference']} "
+        f"P0B_STATS kind=reference pose={m['pose']} file={_display_path(m['reference'])} "
         f"mean={luma_r['mean']:.1f} p50={luma_r['p50']:.0f} p95={luma_r['p95']:.0f} "
         f"lt8={luma_r['pct_lt8']:.1f} lt16={luma_r['pct_lt16']:.1f} gt200={luma_r['pct_gt200']:.2f}"
     )
     print(
-        f"P0B_STATS kind=port pose={m['pose']} file={m['port']} "
+        f"P0B_STATS kind=port pose={m['pose']} file={_display_path(m['port'])} "
         f"mean={luma_p['mean']:.1f} p50={luma_p['p50']:.0f} p95={luma_p['p95']:.0f} "
         f"lt8={luma_p['pct_lt8']:.1f} lt16={luma_p['pct_lt16']:.1f} gt200={luma_p['pct_gt200']:.2f}"
     )
@@ -983,7 +991,7 @@ def main() -> int:
         raw, native = load_rgb(ref_path)
         w9 = w9_stats(ref_path)
         print(
-            f"P0B_STATS kind=reference pose={args.pose} file={ref_path} "
+            f"P0B_STATS kind=reference pose={args.pose} file={_display_path(ref_path)} "
             f"mean={w9['mean']:.1f} p50={w9['p50']:.0f} p95={w9['p95']:.0f} "
             f"lt8={w9['pct_lt8']:.1f} lt16={w9['pct_lt16']:.1f} gt200={w9['pct_gt200']:.2f}"
         )

@@ -1,9 +1,9 @@
 == POST_STAMP gate_ratchet
 COMMAND: python3 -B tools/check_gate_ratchet.py --generating-poststamp
 CWD: .
-STARTED: 2026-11-29T02:14:15-05:00
+STARTED: 2026-11-29T02:34:49-05:00
 
-PASS: measured_on=b2a27d4
+PASS: measured_on=a0030f6
 PASS: audit.coverage_den=12703
 PASS: audit.coverage_num=12660
 PASS: audit.unexpected=0
@@ -22,7 +22,7 @@ PASS: e2e_errscan.e2e_a2_min=0
 PASS: e2e_errscan.e2e_ceiling=33
 PASS: e2e_errscan.e2e_min=31
 PASS: e2e_errscan.new=0
-PASS: e2e_errscan.run_tests_ceiling=495
+PASS: e2e_errscan.run_tests_ceiling=578
 PASS: e2e_errscan.run_tests_min=482
 PASS: e2e_p2.expected_delta=0
 PASS: e2e_p2.expected_fail=0
@@ -327,12 +327,12 @@ PASS: gate_manifest.log records gate_manifest group 4=0 (pinned gate_manifest.or
 PASS: e2e_errscan.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: e2e_errscan.log proves e2e_errscan ('E2E_ERRSCAN PASS e2e=(\\d+)/(\\d+) e2e_a2=(\\d+)/(\\d+) run_tests=(\\d+)/(\\d+) new=(\\d+)')
 PASS: e2e_errscan.log records e2e_errscan.e2e_min=31 >= 31
-PASS: e2e_errscan.log records e2e_errscan.e2e_a2_min=0 >= 0
-PASS: e2e_errscan.log records e2e_errscan.run_tests_min=495 >= 482
+PASS: e2e_errscan.log records e2e_errscan.e2e_a2_min=1 >= 0
+PASS: e2e_errscan.log records e2e_errscan.run_tests_min=556 >= 482
 PASS: e2e_errscan.log records e2e_errscan group 7=0 (pinned e2e_errscan.new=0)
 PASS: e2e_errscan.log records e2e_errscan.e2e_ceiling=33 == 33
 PASS: e2e_errscan.log records e2e_errscan.e2e_a2_ceiling=2 == 2
-PASS: e2e_errscan.log records e2e_errscan.run_tests_ceiling=495 == 495
+PASS: e2e_errscan.log records e2e_errscan.run_tests_ceiling=578 == 578
 PASS: test_roof_collision.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: test_roof_collision.log proves test_roof_collision ('ROOF_COLLISION_SUMMARY: fails=0[\\s\\S]*ROOF_COLLISION_SUMMARY: fails=0[\\s\\S]*ROOF_COLLISION_MODES PASS authored=0 aabb=0')
 PASS: test_roof_collision.log records test_roof_collision.checks=106 >= 106
@@ -387,17 +387,17 @@ PASS: p0b_kf27_reference.log stamps coherent (STARTED <= FINISHED, mtime >= STAR
 PASS: p0b_kf27_reference.log records P0B_KF27_REF pose=upper_foyer met=9/9
 SKIP: gate_ratchet poststamp self-check (generating artifact)
 PASS: e2e.log has 4526 lines >= 4000
-PASS: e2e_a2.log has 255 lines >= 200
-PASS: run_tests.log has 3679 lines >= 3000
+PASS: e2e_a2.log has 259 lines >= 200
+PASS: run_tests.log has 3801 lines >= 3000
 PASS: runner/binding self-check 63 gates, 64 ratchet bindings
 PASS: report records compile ('compile\\s*\\|\\s*243\\s*/\\s*0')
 PASS: report records run_tests ('run_tests\\s*\\|\\s*329')
 PASS: report records M2 ('M2\\s*\\|\\s*12')
 PASS: report records E2E ('E2E\\s*\\|\\s*310\\s*/\\s*310')
 PASS: report records coverage ('12660\\s*/\\s*12703')
-PASS: report names measured_on=b2a27d4
+PASS: report names measured_on=a0030f6
 
 GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
 
 EXIT: 0
-FINISHED: 2026-11-29T02:14:16-05:00
+FINISHED: 2026-11-29T02:34:49-05:00

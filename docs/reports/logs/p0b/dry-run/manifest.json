@@ -38,12 +38,12 @@
     "TAT2_BEAM_CARD": "on",
     "XDG_SESSION_TYPE": "wayland"
   },
-  "finished_at_utc": "2026-11-29T00:32:07",
+  "finished_at_utc": "2026-11-29T02:16:27",
   "git": {
     "branch": "burndown/lane-a",
     "dirty": true,
-    "sha": "070b1d9c9d1ce5111c9d3d4036b9ce745108ea4d",
-    "sha_short": "070b1d9c9d1c"
+    "sha": "3ca1e8f52e00ea888e3c5d9aface2648a917014a",
+    "sha_short": "3ca1e8f52e00"
   },
   "gpu": {
     "available": true,
@@ -53,10 +53,10 @@
       [
         "NVIDIA GeForce RTX 4070 Laptop GPU",
         "620.73.04",
-        "45.44",
-        "4586",
-        "0",
-        "210"
+        "48.12",
+        "4613",
+        "31",
+        "480"
       ]
     ],
     "used_by_capture": false
@@ -328,7 +328,7 @@
     }
   ],
   "repo_root": ".",
-  "run_id": "20261129T003207Z_070b1d9c9d1c_on",
+  "run_id": "20261129T021627Z_3ca1e8f52e00_on",
   "schema": "tat2.p0b_capture/1",
   "seed": {
     "active_map_seed": 0,
@@ -358,5 +358,5 @@
     "seconds": 0.0,
     "selector": "median-mean"
   },
-  "started_at_utc": "2026-11-29T00:32:07"
+  "started_at_utc": "2026-11-29T02:16:27"
 }

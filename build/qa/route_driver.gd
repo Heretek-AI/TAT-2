@@ -387,7 +387,7 @@ func _base_manifest() -> Dictionary:
 		},
 		"run_id": "%s_%s" % [_tag, Time.get_datetime_string_from_system(true).replace(":", "").replace("-", "")],
 		"started_at_utc": _now_iso(),
-		"repo_root": _repo_root,
+		"repo_root": ".",
 		"git": {
 			"sha": _git_line(["rev-parse", "HEAD"]),
 			"sha_short": _git_line(["rev-parse", "--short", "HEAD"]),

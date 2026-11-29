@@ -159,3 +159,17 @@ write to them.
    `build/qa/p0b_capture.sh --self-test` stay `checks=23 fails=0`.
 5. Confirm `game/`, `tools/`, `POSES`/`POSE_IDS` and the t29 evidence-dir
    `realpath` rechecks are untouched.
+
+## Post-audit completion (2026-11-29)
+
+The security audit found that the first pass scrubbed `repo_root`/`out_dir`/`env`/
+`cmdline`/`store.path` but copied the audio sub-document verbatim, so a real
+capture could still write absolute `/home/...` media paths into a tracked
+manifest. `_scrub_audio()` now walks the audio dictionary/array and relativizes
+or withholds every string; `route_driver.gd` records `repo_root="."`.
+
+The `#49` residual now also names the non-atomic manifest write
+(`FileAccess.open(WRITE)` truncates in place), not only the check-to-use
+TOCTOU: a killed run can leave a truncated tracked manifest. Both are recorded
+as accepted operator-only Lows with the wrapper `realpath` recheck as the
+mitigation for the symlink half.

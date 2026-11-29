@@ -290,6 +290,24 @@ func _scrub_path(value: String) -> String:
 	return rel if rel != "" else "<outside-repo>"
 
 
+## Recursively scrub an audio sub-document (#47/A-1): the capture tap records
+## absolute /home/... media paths, which must not land in a tracked manifest.
+func _scrub_audio(value: Variant) -> Variant:
+	if value is Dictionary:
+		var out: Dictionary = {}
+		for key: Variant in (value as Dictionary).keys():
+			out[key] = _scrub_audio((value as Dictionary)[key])
+		return out
+	if value is Array:
+		var arr: Array = []
+		for item: Variant in value as Array:
+			arr.append(_scrub_audio(item))
+		return arr
+	if value is String:
+		return _scrub_path(value as String)
+	return value
+
+
 func _run_cmd(cmd: String, args: Array) -> Dictionary:
 	var out: Array = []
 	var code: int = OS.execute(cmd, PackedStringArray(args), out, true)
@@ -1106,7 +1124,7 @@ func _capture() -> void:
 		m["status"] = "failed"
 		m["error"] = "mission load"
 		m["poses"] = []
-		m["audio"] = tap.call("stop_to", _out_dir, "audio_" + _beam_mode) if tap != null else {"enabled": false, "reason": "audio_script_missing"}
+		m["audio"] = _scrub_audio(tap.call("stop_to", _out_dir, "audio_" + _beam_mode)) if tap != null else {"enabled": false, "reason": "audio_script_missing"}
 		m["finished_at_utc"] = _now_iso()
 		_write_json(_manifest_path, m)
 		quit(1)
@@ -1137,7 +1155,7 @@ func _capture() -> void:
 	m["status"] = "captured" if ok_all else "partial"
 	if tap != null:
 		var audio_res: Dictionary = tap.call("stop_to", _out_dir, "audio_" + _beam_mode) as Dictionary
-		m["audio"] = audio_res
+		m["audio"] = _scrub_audio(audio_res)
 	else:
 		m["audio"] = {"schema": "tat2.audio_capture/1", "enabled": false, "reason": "audio_script_missing", "marks": []}
 	m["finished_at_utc"] = _now_iso()

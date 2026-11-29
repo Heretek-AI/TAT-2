@@ -26,6 +26,6 @@ TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-P0B_ROUTE_START mode=dry-run run=20261129T003212Z_070b1d9c9d1c_staged schema=tat2.p0b_route/1 seed=derived fov=54.54 size=(1920, 1080) out=build/qa/p0b_route/dry-run manifest=docs/reports/logs/p0b-route/dry-run/manifest.json
+P0B_ROUTE_START mode=dry-run run=20261129T021629Z_3ca1e8f52e00_staged schema=tat2.p0b_route/1 seed=derived fov=54.54 size=(1920, 1080) out=build/qa/p0b_route/dry-run manifest=docs/reports/logs/p0b-route/dry-run/manifest.json
 P0B_ROUTE_DRY_RUN beats=27 planned=13 deferred=14 schema=tat2.p0b_route/1 manifest=docs/reports/logs/p0b-route/dry-run/manifest.json
-P0B_ROUTE_WALL mode=dry-run exit=0 wall=1s (headless, no GPU render)
+P0B_ROUTE_WALL mode=dry-run exit=0 wall=2s (headless, no GPU render)

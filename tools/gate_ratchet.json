@@ -20,7 +20,7 @@
   "p0b_kf27_reference": "p0b_kf27_reference.log",
   "p0b_route_self_test": "p0b_route_self_test.log",
   "parity_only": "parity_only.log",
-  "perf_guard": "perf_guard.log",
+  "perf_guard_contract": "perf_guard_contract.log",
   "probe_auto_exposure": "probe_auto_exposure.log",
   "probe_blackjack_race": "probe_blackjack_race.log",
   "probe_collision": "probe_collision_authored.log",
@@ -60,7 +60,9 @@
   "test_w10a2_civilian": "test_w10a2_civilian.log",
   "test_w10a2_cream": "test_w10a2_cream.log",
   "test_w10a2_guard_placement": "test_w10a2_guard_placement.log",
-  "texture_cap": "texture_cap.log"
+  "texture_cap": "texture_cap.log",
+  "export_preset_guard": "export_preset_guard.log",
+  "probe_s12_spawn_ab": "probe_s12_spawn_ab.log"
  },
  "gates": {
   "audit": {
@@ -108,7 +110,9 @@
   },
   "literal_greps": {
    "code_hits": 0,
-   "ui_rating_literals": 0
+   "ui_rating_literals": 0,
+   "flock_c_hits": 0,
+   "sh_files": 40
   },
   "lock_inventory": {
    "applied": 162,
@@ -145,7 +149,7 @@
    "fails": 0,
    "passes": 60
   },
-  "perf_guard": {
+  "perf_guard_contract": {
    "checks": 78,
    "fails": 0
   },
@@ -289,11 +293,19 @@
    "alpha_kept": 1,
    "capped": 796,
    "offenders": 0
+  },
+  "export_preset_guard": {
+   "checks": 2,
+   "fails": 0
+  },
+  "probe_s12_spawn_ab": {
+   "checks": 8,
+   "fails": 0
   }
  },
  "measured_on": "900f8eb",
  "note": "Floors, not exact counts: a wave may add tests/files but must never lower a floor or introduce a failure. Counts are read from the committed log and compared with >=; failure counts are exact zeros, e2e.passed must equal e2e.total, and the e2e_p2 expected_fail/expected_delta/fixed values are enforced as exact zeros (zero_groups). Update only with a real gate log in docs/reports/logs/ (see tools/check_gate_ratchet.py for the evidence layout).",
- "report": "docs/reports/phase3c-route-unblock-20261128.md",
+ "report": "docs/reports/w12-issue-burndown-20261129.md",
  "schema": "tat2.gate_ratchet/1",
  "source": "Phase 3 final baseline, 2026-11-28, one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head 900f8eb (route-code merge; Cleanout, route instruments, GC fallback, HDR cubemaps, nav v2): compile 234/0, run_tests 329/0, M2 12/0, E2E 310/310 (a2 22/22, p2 17/17), P1 safe 86/doors 49/beams 9/ward 44/street 31, landscape 7/0, nav 97/0, GC 55/0, cubemap 51/0, audio 135/0, VO 60/0, AEM 77/0, P5 54, Den 9, Den window 44, route NPC 8 (4->8, per-beat anchors), manifest 112/73/39/0, collision 868852/0.869/0/2, locks 162, errscan 31/33 + 0-1/2 + 482-495/495 new=0, audit 12660/12703, texture 796/1/0, perf 78, string 311/199/112, gate ratchet PASS. Floors raised, none lowered: compile 229->234, run_tests 328->329, E2E 300->310, nav 70->97, cubemap 37->51, GC 52->55, manifest.tracked 109->112, capture poses 7->9, audio 123->135, VO 53->60, den_window 34->44, route NPC 8 (new; was 4; per-beat anchors), errscan run_tests ceiling 482->495."
 }

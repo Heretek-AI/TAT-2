@@ -161,7 +161,7 @@ GATE_COUNT=0
 # The committed runner/binding self-check in tools/check_gate_ratchet.py pins
 # the same number. A gate moved into an uncalled function still parses there,
 # but this executed-count assertion catches it before the PASS line.
-EXPECTED_GATES=59
+EXPECTED_GATES=61
 
 _open_log() { # <name> <log> <command...>
 	local name="${1:?gate name}"
@@ -766,10 +766,30 @@ gate_marker producer_tests "$OUT/producer_tests.log" "PRODUCER_TESTS PASS" \
 # 11. Static audit family. `make audit` includes texture-cap-check, string-audit
 #     and check-greps; the separate runs below own their ratchet evidence logs.
 gate string_audit "$OUT/string_audit.log" make string-audit
+qa_export_preset_guard() {
+	flock "$LOCK" "$ROOT/tools/godot" --headless --path "$ROOT/game" \
+		--script "$ROOT/build/qa/check_export_presets.gd" || return $?
+	flock "$LOCK" "$ROOT/tools/godot" --headless --path "$ROOT/game" \
+		--script "$ROOT/build/qa/check_export_presets.gd" -- --selftest
+}
+
+qa_s12_spawn_ab() {
+	flock "$LOCK" "$ROOT/tools/godot" --headless --path "$ROOT/game" \
+		--script res://tests/probe_s12_spawn_ab.gd -- --spawn=area7 --floor-grid
+}
+
+gate_marker export_preset_guard "$OUT/export_preset_guard.log" \
+	"EXPORT_PRESET_GUARD SELFTEST PASS checks=2 fails=0" \
+	qa_export_preset_guard
+
+gate_marker probe_s12_spawn_ab "$OUT/probe_s12_spawn_ab.log" \
+	"S12_OVERRIDE_MATRIX PASS checks=8 fails=0" \
+	qa_s12_spawn_ab
+
 gate_marker literal_greps "$OUT/literal_greps.log" "LITERAL_GREPS PASS" make check-greps
 gate audit "$OUT/audit.log" make audit
 gate texture_cap "$OUT/texture_cap.log" make texture-cap-check
-gate perf_guard "$OUT/perf_guard.log" build/qa/test_perf_guard.sh
+gate perf_guard_contract "$OUT/perf_guard_contract.log" build/qa/test_perf_guard.sh
 # SEC-07: `make gate-ratchet` writes the in-run log; the canary-gated poststamp
 # wrapper then regenerates the static `gate_ratchet_poststamp.log` under $OUT so
 # the artifact is bound to THIS run rather than hand-placed. This stays inside

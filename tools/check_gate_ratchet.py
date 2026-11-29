@@ -399,9 +399,23 @@ LOG_GATES = {
         "minimums": [(1, "capped"), (2, "alpha_kept")],
         "passes_key": None,
     },
-    "perf_guard": {
+    "perf_guard_contract": {
         "command": "build/qa/test_perf_guard.sh",
         "pattern": lambda g: r"PERF_GUARD_TEST PASS checks=(\d+) fails=0",
+        "minimums": [(1, "checks")],
+        "passes_key": None,
+    },
+    # Wave 3: the export-preset parser guard (real preset + one-line-comment
+    # sabotage self-test) and the S12 spawn-override matrix.
+    "export_preset_guard": {
+        "command": "tools/godot --headless --path game --script $PWD/build/qa/check_export_presets.gd && ... -- --selftest",
+        "pattern": lambda g: r"EXPORT_PRESET_GUARD SELFTEST PASS checks=(\d+) fails=0",
+        "minimums": [(1, "checks")],
+        "passes_key": None,
+    },
+    "probe_s12_spawn_ab": {
+        "command": "tools/godot --headless --path game --script res://tests/probe_s12_spawn_ab.gd -- --spawn=area7 --floor-grid",
+        "pattern": lambda g: r"S12_OVERRIDE_MATRIX PASS checks=(\d+) fails=0",
         "minimums": [(1, "checks")],
         "passes_key": None,
     },
@@ -455,10 +469,11 @@ LOG_GATES = {
     "literal_greps": {
         "command": "make check-greps",
         "pattern": lambda g: (
-            r"LITERAL_GREPS PASS code_hits=(\d+) ui_rating_literals=(\d+)"
+            r"LITERAL_GREPS PASS code_hits=(\d+) ui_rating_literals=(\d+) "
+            r"flock_c_hits=(\d+) files=\d+ sh_files=(\d+)"
         ),
-        "minimums": [],
-        "zero_groups": ((1, "code_hits"), (2, "ui_rating_literals")),
+        "minimums": [(4, "sh_files")],
+        "zero_groups": ((1, "code_hits"), (2, "ui_rating_literals"), (3, "flock_c_hits")),
         "passes_key": None,
     },
     # W10-A D9: only exit 124 (the timeout kill) and a clean scan pass.
@@ -812,7 +827,7 @@ PROBE_GATES = {
 # `$OUT/gate_ratchet.log` *before* this checker reads it; the ratchet binds the
 # static tracked `gate_ratchet_poststamp.log` instead (STATIC_BINDINGS below),
 # and the in-run gate is enforced by its exit code.
-EXPECTED_RUNNER_GATE_COUNT = 59
+EXPECTED_RUNNER_GATE_COUNT = 61
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
@@ -872,7 +887,9 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "literal_greps": ("literal_greps",),
     "audit": ("audit",),
     "texture_cap": ("texture_cap",),
-    "perf_guard": ("perf_guard",),
+    "perf_guard_contract": ("perf_guard_contract",),
+    "export_preset_guard": ("export_preset_guard",),
+    "probe_s12_spawn_ab": ("probe_s12_spawn_ab",),
     "gate_ratchet": (),
 }
 # Ratchet keys that are deliberately bound to a static tracked log instead of a
@@ -1050,8 +1067,8 @@ def main() -> int:
         fail(f"e2e passed {get('e2e', 'passed')} != total {get('e2e', 'total')}")
     if get("audit", "unexpected") != 0 or get("texture_cap", "offenders") != 0:
         fail("audit.unexpected/texture_cap.offenders must be 0")
-    if get("perf_guard", "fails") != 0:
-        fail("perf_guard.fails must be 0")
+    if get("perf_guard_contract", "fails") != 0:
+        fail("perf_guard_contract.fails must be 0")
     den = get("audit", "coverage_den")
     num = get("audit", "coverage_num")
     if den <= 0 or num > den:

@@ -15,11 +15,12 @@ NAV_JSON="${TAT2_NAV_JSON:-$NAV_OUT/nav/Maps/Guildhall/Guildhall_P.json}"
 # SEC (#43 round 2): both paths are caller text that used to reach `flock -c`.
 # Contain them under the repo or /tmp/opencode and restrict the character set;
 # the probe below receives the path as one argv element.
+_root_real="$(realpath -m -- "$ROOT")"
+_tmp_real="$(realpath -m -- /tmp/opencode)"
 for _nav_path in "$NAV_OUT" "$NAV_JSON"; do
 	case "$_nav_path" in
-	"$ROOT"/* | /tmp/opencode/*) ;;
-	*)
-		printf 'ABORT: nav path must stay under %s or /tmp/opencode (got: %q)\n' "$ROOT" "$_nav_path" >&2
+	*..*)
+		printf 'ABORT: nav path must not contain .. (got: %q)\n' "$_nav_path" >&2
 		exit 2
 		;;
 	esac
@@ -29,7 +30,17 @@ for _nav_path in "$NAV_OUT" "$NAV_JSON"; do
 		exit 2
 		;;
 	esac
+	_resolved="$(realpath -m -- "$_nav_path")"
+	case "$_resolved" in
+	"$_root_real"/* | "$_tmp_real"/*) ;;
+	*)
+		printf 'ABORT: nav path resolves outside %s or /tmp/opencode (got: %q)\n' "$_root_real" "$_resolved" >&2
+		exit 2
+		;;
+	esac
 done
+NAV_OUT="$(realpath -m -- "$NAV_OUT")"
+NAV_JSON="$(realpath -m -- "$NAV_JSON")"
 
 if [[ ! -f "$NAV_JSON" ]]; then
 	EX="$ROOT/tools/tat-extract/bin/Release/net10.0/tat-extract"

@@ -28,6 +28,8 @@ a summary on failure.
 from __future__ import annotations
 
 import re
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -40,8 +42,9 @@ UI_RATING_WORDS = ("GHOST", "BRAWLER", "CONSTABULARY")
 
 # 3. **Shell flock**: a live `flock ... -c` re-parses a caller-built string
 # through `sh -c`. The class was closed in #43; this scan keeps it closed.
-QA_DIR = ROOT / "build" / "qa"
-FLOCK_C = re.compile(r"(?:^|\s)-c(?:\s|$)")
+# It tokenizes with shlex (quotes removed) and scans every tracked *.sh, so a
+# quoted/ANSI-C `-c` or a script outside build/qa cannot slip through.
+SH_MIN_FILES = 40
 
 
 def split_code_and_literals(line: str) -> tuple[str, list[str]]:
@@ -108,7 +111,18 @@ def main() -> int:
         print(f"LITERAL_GREPS FAIL missing {rel(SRC)}")
         return 1
     files = sorted(SRC.rglob("*.gd"))
-    qa_files = sorted(QA_DIR.glob("*.sh"))
+    try:
+        tracked = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "*.sh"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"LITERAL_GREPS FAIL cannot list tracked *.sh ({exc})")
+        return 1
+    sh_files = [ROOT / name for name in tracked.splitlines() if name]
+    if len(sh_files) < SH_MIN_FILES:
+        print(f"LITERAL_GREPS FAIL tracked *.sh count {len(sh_files)} < {SH_MIN_FILES}")
+        return 1
     flock_hits: list[tuple[str, int, str]] = []
     code_hits: list[tuple[str, int, str, str]] = []
     ui_hits: list[tuple[str, int, str, str]] = []
@@ -130,16 +144,28 @@ def main() -> int:
                         if word in literal:
                             ui_hits.append((rel(path), lineno, word, line.strip()))
 
-    for path in qa_files:
+    for path in sh_files:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
             print(f"LITERAL_GREPS FAIL {rel(path)}: unreadable ({exc})")
             return 1
         for lineno, logical in sh_logical_lines(text):
-            code = logical.split("#", 1)[0]
-            if "flock" in code and FLOCK_C.search(code):
+            try:
+                tokens = shlex.split(logical, comments=True, posix=True)
+            except ValueError:
+                if "flock" in logical:
+                    flock_hits.append((rel(path), lineno, logical.strip() + " [unparseable]"))
+                continue
+            if "flock" not in tokens:
+                continue
+            index = tokens.index("flock")
+            if any(token in ("-c", "--command") for token in tokens[index + 1:]):
                 flock_hits.append((rel(path), lineno, logical.strip()))
+            elif "$'" in logical and re.search(r"\\x2d|\\055", logical):
+                # ANSI-C quoting can spell `-c` without the literal token
+                # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.
+                flock_hits.append((rel(path), lineno, logical.strip() + " [ansi-c]"))
 
     for file_name, lineno, pattern, text in code_hits + ui_hits:
         print(f"LITERAL_GREPS FAIL {file_name}:{lineno}: {pattern}: {text}")
@@ -149,12 +175,12 @@ def main() -> int:
         print(
             f"LITERAL_GREPS FAIL code_hits={len(code_hits)} "
             f"ui_rating_literals={len(ui_hits)} flock_c_hits={len(flock_hits)} "
-            f"files={len(files)} qa_files={len(qa_files)}"
+            f"files={len(files)} sh_files={len(sh_files)}"
         )
         return 1
     print(
         f"LITERAL_GREPS PASS code_hits=0 ui_rating_literals=0 flock_c_hits=0 "
-        f"files={len(files)} qa_files={len(qa_files)}"
+        f"files={len(files)} sh_files={len(sh_files)}"
     )
     return 0
 

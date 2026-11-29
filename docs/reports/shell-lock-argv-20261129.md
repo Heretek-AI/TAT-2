@@ -189,3 +189,13 @@ Proof for round 2: `bash -n` on all seven wrappers; stub-`flock` injection for
 each sibling exits 2 before the lock with no marker and no `-c` in argv; a
 positive control reaches the lock with the original flags intact; the grep
 negative control fails as expected and the clean tree passes.
+
+### Round 2 hardening (post-audit)
+
+The `flock_c_hits` detector tokenizes each tracked `*.sh` with `shlex` (quotes
+removed) and scans `git ls-files '*.sh'` (49 files), so a quoted `"-c"`, an
+ANSI-C `$'\x2dc'`, a `#` inside a string, or a script outside `build/qa` cannot
+slip through. It fails closed when the tracked shell set is smaller than 40
+files. `navmesh_spike.sh` now resolves both paths with `realpath -m` and rejects
+any resolved path outside the repo or `/tmp/opencode`; a `..` component or a
+symlink pointing at `/etc` exits 2 before any extractor or Godot process.

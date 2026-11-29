@@ -83,6 +83,7 @@ else
   LAUNCH=()
 fi
 
+mkdir -p "$(dirname /tmp/opencode/tat2-godot.lock)" 2>/dev/null || true
 cd "$ROOT" || exit 2
 flock /tmp/opencode/tat2-godot.lock "${LAUNCH[@]}" timeout 1800 tools/godot --path game --rendering-driver vulkan \
   --script "$ROOT/build/qa/w9_perf.gd" -- "--tag=$TAG" "--size=$SIZE" "--frames=$FRAMES" "--warmup=$WARMUP" \

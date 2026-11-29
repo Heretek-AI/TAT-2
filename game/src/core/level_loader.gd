@@ -3121,9 +3121,50 @@ func _new_accumulator() -> Dictionary:
 ## Deterministic SceneVariant selection (task B4).
 ## `scene_variants.json` holds the parsed TATSceneVariantConfig records. The
 ## runtime picks one record per state group (e.g. *_Open / *_Closed / *_Quest)
-## from the run seed, so the same seed always produces the same world. Applying
-## the per-record spawner overrides to tagged actors is tracked separately
-## (the parsed data names SceneElement tags while actors carry SpawnGroup tags).
+## from the run seed, so the same seed always produces the same world.
+##
+## Spawner overrides (#11): selection and application are two halves.
+## `select_scene_variants` is the deterministic half (unchanged); the
+## application half maps an authored override tag to the actors that carry it.
+## The two vocabularies are different, so the mapping is explicit
+## (`scene_override_category` / `scene_spawn_group_category`):
+##
+##   MapVariation.SceneElement tag            category    actor index
+##   Locks.Doors                              door        swinging_doors[].element_tag,
+##                                                        scene_element_spawns kind=door
+##   Locks.Windows                            window      scene_element_spawns kind=window
+##   Lights (and Lights.Sconces/Moonlight)    light       scene_element_spawns kind=light
+##   Guards                                   guard       guard_spawns + kind=guard
+##   MajorLoot / NoMajorLoot                  major_loot  major_loot_spawns + kind=major_loot
+##   MinorLoot                                minor_loot  minor_loot_spawns + kind=minor_loot
+##   Quest                                    quest       kind=quest (MissionSpawner_Quest*)
+##   Civilian                                 civilian    civilian_spawns + kind=civilian
+##
+##   MapVariation.SpawnGroup tag   category
+##   MajorLoot                     major_loot
+##   MinorLoot[.*]                 minor_loot
+##   Quest[.*]                     quest
+##   Guildhall.*, OldManor.Loot.*, OldManor.Ammo.*, Traps, Vault, Key, Stash,
+##   HealthPickup, AmmoRefill, Throwables, EscapeRoutes
+##                                 (location/utility groups: no category, unmapped)
+##
+## A spawner's authored `_sceneRequirement.ElementTag` wins when present (a tag
+## that maps to no category - Vault, Set, Guildhall.LootTheRoom - stays
+## unmapped even when the class-derived kind would match, because the author
+## said it is a different element). Otherwise `SpawnGroup.TagName` decides,
+## and only then the parse-time class kind (`parse_tables._scene_element_kind`),
+## which is what most placed spawners carry. Nothing is guessed from a name.
+##
+## Payload coverage (measured): 705 door, 1,916 guard, 586 minor-loot, 171
+## major-loot, 6 quest, 5 civilian records carry a class kind; only Quest (6)
+## and Vault (2) carry an authored ElementTag, and the current payload has no
+## kind=window/kind=light rows, so a Locks.Windows or Lights override matches
+## no actor and is counted `unmapped` (never silently applied to doors).
+##
+## Roll (`_sv_override_applies`): Force/Always always applies, Never never
+## applies, OverrideChance uses the authored percentage against a per-actor
+## seeded roll fnv1a("<seed>|<actor>|<tag>") % 10000 < chance*100, so one seed
+## always yields the same allowed set.
 static var _scene_variants: Array = []
 static var _scene_variants_loaded: bool = false
 
@@ -3136,24 +3177,73 @@ static func _sv_fnv1a(text: String) -> int:
 	return h
 
 
-static func _scene_override_kind(tag: String) -> String:
-	if tag.contains("Locks.Doors"):
+## MapVariation.SceneElement.<root> -> actor category. The root segment decides
+## (longest roots first, so Locks.Doors never falls through to a Locks branch);
+## the bare root is accepted too, which is what the per-actor
+## `_sceneRequirement.ElementTag` usually holds. Unknown roots (Vault, Set,
+## Guildhall.LootTheRoom, a bare Locks) return "" and are reported, never
+## treated as one of the six categories.
+static func scene_override_category(tag: String) -> String:
+	var low: String = tag.strip_edges().to_lower()
+	if low == "":
+		return ""
+	var marker: String = "sceneelement."
+	var at: int = low.find(marker)
+	if at >= 0:
+		low = low.substr(at + marker.length())
+	var roots: Dictionary = {
+		"lights": "light",
+		"guards": "guard",
+		"majorloot": "major_loot",
+		"nomajorloot": "major_loot",
+		"minorloot": "minor_loot",
+		"quest": "quest",
+		"civilian": "civilian",
+	}
+	# Locks has two children with different actor indexes, so it cannot be a
+	# single-root lookup; a bare "Locks" stays unmapped on purpose.
+	if low.begins_with("locks.doors"):
 		return "door"
-	if tag.contains("Locks.Windows"):
+	if low.begins_with("locks.windows"):
 		return "window"
-	if tag.contains(".Lights"):
-		return "light"
-	if tag.contains(".Guards"):
-		return "guard"
-	if tag.contains(".MajorLoot") or tag.contains(".NoMajorLoot"):
+	var head: String = str(low.split(".")[0])
+	return str(roots.get(head, ""))
+
+
+## MapVariation.SpawnGroup.<name> -> actor category. Only the leading segment
+## names a loot category; Guildhall/OldManor groups are locations, and
+## Traps/Key/Stash/HealthPickup/AmmoRefill/Throwables/EscapeRoutes/Vault carry
+## no category from the shipped enum, so they stay unmapped ("").
+static func scene_spawn_group_category(group: String) -> String:
+	var low: String = group.strip_edges().to_lower()
+	if low == "":
+		return ""
+	var marker: String = "spawngroup."
+	var at: int = low.find(marker)
+	if at >= 0:
+		low = low.substr(at + marker.length())
+	if low.begins_with("majorloot"):
 		return "major_loot"
-	if tag.contains(".MinorLoot"):
+	if low.begins_with("minorloot"):
 		return "minor_loot"
-	if tag.contains(".Quest"):
+	if low.begins_with("quest"):
 		return "quest"
-	if tag.contains(".Civilian"):
-		return "civilian"
 	return ""
+
+
+## Category of one `scene_element_spawns` record, in authored-tag precedence
+## order: ElementTag (may resolve to "" and stay unmapped on purpose) ->
+## SpawnGroup category -> parse-time class kind.
+static func scene_record_category(rec: Dictionary) -> String:
+	var tag: String = str(rec.get("element_tag", "")).strip_edges()
+	if tag != "":
+		return scene_override_category(tag)
+	var group: String = str(rec.get("spawn_group", "")).strip_edges()
+	if group != "":
+		var group_cat: String = scene_spawn_group_category(group)
+		if group_cat != "":
+			return group_cat
+	return str(rec.get("kind", ""))
 
 
 static func _sv_pos_key(v: Variant) -> String:
@@ -3175,7 +3265,10 @@ static func _sv_source_map(source: String) -> String:
 
 static func _sv_override_applies(typ: String, chance: float, seed_value: int, actor_name: String, tag: String) -> bool:
 	var low: String = typ.to_lower()
-	if low.ends_with("always"):
+	# `Force` is the spec's name for the authored Always enum; accept both so a
+	# future payload that emits ETATSceneSpawnerOverrideType::Force keeps
+	# working.
+	if low.ends_with("always") or low.ends_with("force"):
 		return true
 	if low.ends_with("never"):
 		return false
@@ -3196,9 +3289,16 @@ static func load_scene_variants() -> Array:
 
 
 static func select_scene_variants(map_id: String, seed_value: int, requested: Array[String] = []) -> Array[Dictionary]:
+	return select_scene_variants_from(load_scene_variants(), map_id, seed_value, requested)
+
+
+## Selection over an explicit record list (identical rules to the shipped
+## call; `apply_scene_variant_overrides`'s probe seam uses it so a fixture can
+## drive per-source building variants without touching scene_variants.json).
+static func select_scene_variants_from(records: Array, map_id: String, seed_value: int, requested: Array[String] = []) -> Array[Dictionary]:
 	var map_key: String = map_id.strip_edges().to_lower().replace("_", "").replace("-", "")
 	var groups: Dictionary = {}
-	for v: Variant in load_scene_variants():
+	for v: Variant in records:
 		if not (v is Dictionary):
 			continue
 		var rec: Dictionary = v as Dictionary
@@ -3231,18 +3331,28 @@ static func select_scene_variants(map_id: String, seed_value: int, requested: Ar
 	return out
 
 
-## Applies the selected SceneVariantConfig overrides where this port has an
-## authored tag. Exact matches only: a spawner must carry
-## _sceneRequirement.ElementTag (e.g. MapVariation.SceneElement.Quest) equal to
-## the override tag (or a parent/child of it). Untagged spawners are never
-## guessed at; the unresolved count is returned for the report.
+## Applies the selected SceneVariantConfig spawner overrides to the actors that
+## carry the authored element. See the mapping table above:
+## `scene_override_category` (SceneElement tag -> category),
+## `scene_spawn_group_category` (SpawnGroup tag -> category) and
+## `scene_record_category` (per-record precedence: ElementTag, SpawnGroup,
+## parse-time class kind).
 ##
-## Locks.Doors maps to a lock state (Always = locked, Never = unlocked,
-## OverrideChance = seeded lock roll). Presence categories (Guards,
-## MajorLoot/MinorLoot, Quest, Civilian) suppress a matching spawn when the
-## override resolves false. Lights/Windows have no per-spawn tag index yet;
-## they are counted as unmapped, not silently applied.
-func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids: Array[String], stats: Dictionary) -> Dictionary:
+## Locks.Doors maps to the authored door lock state (Force/Always = locked,
+## Never = unlocked, OverrideChance = seeded lock roll). Presence categories
+## (Guards, MajorLoot/MinorLoot, Quest, Civilian) suppress a matching spawn
+## when the override resolves false. Suppression is category-scoped, so a
+## suppressed major-loot marker never removes a guard that happens to share the
+## same position. A category with no actor-side index (Windows/Lights in the
+## current payload) matches nothing and is counted `unmapped`, never applied to
+## a different category.
+##
+## `variant_records` is a probe seam: when non-empty it replaces
+## `scene_variants.json` for both the requested-id filter and the per-source
+## selection, so a headless test can drive every category with records shaped
+## exactly like the authored schema. The shipped call passes four arguments and
+## reads the parsed file unchanged.
+func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids: Array[String], stats: Dictionary, variant_records: Array = []) -> Dictionary:
 	var out: Dictionary = {
 		"active": 0,
 		"source_variants": 0,
@@ -3250,14 +3360,17 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 		"suppressed": 0,
 		"locked": 0,
 		"class_mapped": 0,
+		"group_mapped": 0,
 		"unmapped": 0,
+		"categories": {} as Dictionary,
 		"tags": [] as Array,
 	}
 	if stats.is_empty():
 		return out
 	var records: Array = stats.get("scene_element_spawns", []) as Array
+	var all_variants: Array = variant_records if not variant_records.is_empty() else load_scene_variants()
 	var active: Array = []
-	for v: Variant in load_scene_variants():
+	for v: Variant in all_variants:
 		if v is Dictionary and variant_ids.has(str((v as Dictionary).get("id", ""))):
 			active.append(v)
 	out["active"] = active.size()
@@ -3265,8 +3378,11 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 	# their own source map (the LevelInstance building that owns the spawner).
 	# The latter is where almost all Locks/MajorLoot overrides live.
 	var override_sets: Array = []
+	var applied_ids: Dictionary = {}
 	if not active.is_empty():
 		override_sets.append({"variants": active, "source": ""})
+		for v: Variant in active:
+			applied_ids[str((v as Dictionary).get("id", ""))] = true
 	var sources: Dictionary = {}
 	for rec_var: Variant in records:
 		if rec_var is Dictionary:
@@ -3280,15 +3396,26 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 				sources[sm2] = true
 	for smv: Variant in sources.keys():
 		var src_map: String = str(smv)
-		var svs: Array = select_scene_variants(src_map, seed_value, [] as Array[String])
+		var svs: Array = select_scene_variants_from(all_variants, src_map, seed_value, [] as Array[String])
 		var with_ov: Array = []
 		for s_var: Variant in svs:
-			if s_var is Dictionary and not ((s_var as Dictionary).get("overrides", []) as Array).is_empty():
+			if not (s_var is Dictionary):
+				continue
+			var sv_id: String = str((s_var as Dictionary).get("id", ""))
+			# A map that is itself a hosted building can select the same variant
+			# globally and per source; applying it twice would double the
+			# counters (the world effect is idempotent). Apply it once.
+			if applied_ids.has(sv_id):
+				continue
+			if not ((s_var as Dictionary).get("overrides", []) as Array).is_empty():
 				with_ov.append(s_var)
 		if not with_ov.is_empty():
 			override_sets.append({"variants": with_ov, "source": src_map})
 			out["source_variants"] = int(out["source_variants"]) + with_ov.size()
+			for s_var2: Variant in with_ov:
+				applied_ids[str((s_var2 as Dictionary).get("id", ""))] = true
 	var suppress: Dictionary = {}
+	var categories: Dictionary = {}
 	for set_var: Variant in override_sets:
 		if not (set_var is Dictionary):
 			continue
@@ -3304,10 +3431,12 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 					continue
 				var ov: Dictionary = ov_var as Dictionary
 				var tag: String = str(ov.get("tag", ""))
-				var kind: String = _scene_override_kind(tag)
-				if kind == "":
+				(out["tags"] as Array).append(tag)
+				var category: String = scene_override_category(tag)
+				if category == "":
 					out["unmapped"] = int(out["unmapped"]) + 1
 					continue
+				var cat_stat: Dictionary = categories.get(category, {"matched": 0, "suppressed": 0}) as Dictionary
 				var typ: String = str(ov.get("type", ""))
 				var chance: float = float(ov.get("chance", 100.0))
 				var matched: bool = false
@@ -3315,7 +3444,7 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 					if not (rec_var2 is Dictionary):
 						continue
 					var rec: Dictionary = rec_var2 as Dictionary
-					if str(rec.get("kind", "")) != kind or kind == "door":
+					if scene_record_category(rec) != category or category == "door":
 						continue
 					if source_filter != "" and _sv_source_map(str(rec.get("source", ""))) != source_filter:
 						continue
@@ -3325,12 +3454,16 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 					matched = true
 					var applies: bool = _sv_override_applies(typ, chance, seed_value, str(rec.get("name", "")), tag)
 					if not applies:
-						suppress[_sv_pos_key(rec.get("pos", [0.0, 0.0, 0.0]))] = true
+						suppress[category + "|" + _sv_pos_key(rec.get("pos", [0.0, 0.0, 0.0]))] = true
 						out["suppressed"] = int(out["suppressed"]) + 1
+						cat_stat["suppressed"] = int(cat_stat.get("suppressed", 0)) + 1
 					if rec_tag == "":
 						out["class_mapped"] = int(out["class_mapped"]) + 1
+						if scene_spawn_group_category(str(rec.get("spawn_group", ""))) != "":
+							out["group_mapped"] = int(out["group_mapped"]) + 1
 					out["applied"] = int(out["applied"]) + 1
-				if kind == "door":
+					cat_stat["matched"] = int(cat_stat.get("matched", 0)) + 1
+				if category == "door":
 					var door_arr: Array = stats.get("swinging_doors", []) as Array
 					for dv2: Variant in door_arr:
 						if not (dv2 is Dictionary):
@@ -3351,42 +3484,67 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 						if dtag == "":
 							out["class_mapped"] = int(out["class_mapped"]) + 1
 						out["applied"] = int(out["applied"]) + 1
+						cat_stat["matched"] = int(cat_stat.get("matched", 0)) + 1
 						matched = true
 				if not matched:
 					out["unmapped"] = int(out["unmapped"]) + 1
-				(out["tags"] as Array).append(tag)
+				if int(cat_stat.get("matched", 0)) > 0:
+					categories[category] = cat_stat
+	out["categories"] = categories
 
 	# Presence arrays: filter poses that resolved false. Guard records keep their
-	# authored bucket/layers; a record is dropped only when its `pos` is
-	# suppressed. (Vector3 entries are still accepted for legacy callers.)
+	# authored bucket/layers; a record is dropped only when its category+`pos`
+	# was suppressed. (Vector3 entries are still accepted for legacy callers.)
 	var gs_in: Array = stats.get("guard_spawns", []) as Array
 	var gs_out: Array = []
 	for gv: Variant in gs_in:
 		if gv is Vector3:
-			if not suppress.has(_sv_pos_key(gv)):
+			if not suppress.has("guard|" + _sv_pos_key(gv)):
 				gs_out.append(gv)
 		elif gv is Dictionary:
 			var gd: Dictionary = gv as Dictionary
 			var gp_v: Variant = gd.get("pos", null)
-			if gp_v is Vector3 and not suppress.has(_sv_pos_key(gp_v)):
+			if gp_v is Vector3 and not suppress.has("guard|" + _sv_pos_key(gp_v)):
 				gs_out.append(gd)
 	stats["guard_spawns"] = gs_out
-	for arr_key: String in ["loot_spawns", "door_spawns", "civilian_spawns"]:
-		var arr_in: Array = stats.get(arr_key, []) as Array
-		var arr_out: Array[Vector3] = []
-		for av: Variant in arr_in:
-			if av is Vector3 and not suppress.has(_sv_pos_key(av)):
-				arr_out.append(av as Vector3)
-		stats[arr_key] = arr_out
+	# loot_spawns carries every loot kind in one Vector3 list, so any loot
+	# category suppression at that position drops the entry.
+	var loot_in: Array = stats.get("loot_spawns", []) as Array
+	var loot_out: Array[Vector3] = []
+	for av: Variant in loot_in:
+		if av is Vector3 and not _sv_pos_suppressed_any(suppress, ["major_loot", "minor_loot", "quest"], av):
+			loot_out.append(av as Vector3)
+	stats["loot_spawns"] = loot_out
+	var civilian_in: Array = stats.get("civilian_spawns", []) as Array
+	var civilian_out: Array[Vector3] = []
+	for cv: Variant in civilian_in:
+		if cv is Vector3 and not suppress.has("civilian|" + _sv_pos_key(cv)):
+			civilian_out.append(cv as Vector3)
+	stats["civilian_spawns"] = civilian_out
+	var door_in: Array = stats.get("door_spawns", []) as Array
+	var door_out: Array[Vector3] = []
+	for dv: Variant in door_in:
+		if dv is Vector3 and not suppress.has("door|" + _sv_pos_key(dv)):
+			door_out.append(dv as Vector3)
+	stats["door_spawns"] = door_out
 	for rec_key: String in ["major_loot_spawns", "minor_loot_spawns"]:
+		var rec_cat: String = "major_loot" if rec_key.begins_with("major") else "minor_loot"
 		var rec_in: Array = stats.get(rec_key, []) as Array
 		var rec_out: Array = []
 		for rv: Variant in rec_in:
-			if rv is Dictionary and suppress.has(_sv_pos_key((rv as Dictionary).get("pos", [0.0, 0.0, 0.0]))):
+			if rv is Dictionary and suppress.has(rec_cat + "|" + _sv_pos_key((rv as Dictionary).get("pos", [0.0, 0.0, 0.0]))):
 				continue
 			rec_out.append(rv)
 		stats[rec_key] = rec_out
 	return out
+
+
+static func _sv_pos_suppressed_any(suppress: Dictionary, cats: Array, v: Variant) -> bool:
+	var key: String = _sv_pos_key(v)
+	for c: Variant in cats:
+		if suppress.has(str(c) + "|" + key):
+			return true
+	return false
 
 
 func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:

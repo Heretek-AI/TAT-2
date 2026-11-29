@@ -37,7 +37,15 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "game" / "src"
 UI = SRC / "ui"
 
-CODE_PATTERNS = ("maxi(100", "count % 12", "3 + count % 2")
+CODE_PATTERNS = (
+    "maxi(100",
+    "count % 12",
+    "3 + count % 2",
+    # #4: no runtime GDScript compilation on the game path (Den load, guard
+    # carry). A checked-in script or preload is the supported form.
+    "GDScript.new()",
+    ".source_code",
+)
 UI_RATING_WORDS = ("GHOST", "BRAWLER", "CONSTABULARY")
 
 # 3. **Shell flock**: a live `flock ... -c` re-parses a caller-built string

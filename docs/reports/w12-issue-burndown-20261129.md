@@ -1,6 +1,6 @@
 # W12 issue burn-down — 2026-11-29
 
-Code head measured: `f1b1cd1` (`measured_on`), base after the Wave 0 salvage:
+Code head measured: `b2a27d4` (`measured_on`), base after the Wave 0 salvage:
 `070b1d9`. One serial `build/qa/run_final_gates.sh` run into
 `docs/reports/logs/final/`; no outer flock, no parallel Godot.
 
@@ -25,7 +25,7 @@ recorded in `.opencode/burndown-20261129/LEDGER.md`.
 | 2 | F KF27 | #25 (`df9bc47`) |
 | 2 | G scene-variants | #11 (`85893fd`) |
 | 2 | H Den GDScript | #4 (`22d4593`) |
-| 3 | gates | #24 #33 (`f1b1cd1` + this evidence) |
+| 3 | gates | #24 #33 (`b2a27d4` + this evidence) |
 
 Left open: **#13** (Cleanout live capture, owner/human-only).
 

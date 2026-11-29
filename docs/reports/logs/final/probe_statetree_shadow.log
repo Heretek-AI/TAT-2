@@ -1,7 +1,7 @@
 == FINAL_GATE probe_statetree_shadow
 COMMAND: env TAT2_STATETREE=shadow flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_statetree_shadow.gd
 CWD: .
-STARTED: 2026-11-29T01:30:27-05:00
+STARTED: 2026-11-29T02:23:04-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -91,4 +91,4 @@ P4EVENTS authored=17 emitted=1 unemitted=16 enter=3 transition=89 total=92 emitt
 PROBE PASS fails=0
 
 EXIT: 0
-FINISHED: 2026-11-29T01:30:33-05:00
+FINISHED: 2026-11-29T02:23:11-05:00

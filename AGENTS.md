@@ -120,7 +120,7 @@ first.
 | S12 override matrix (W12) | `S12_OVERRIDE_MATRIX PASS checks=8 fails=0` |
 | vgmstream hash contract (W12) | `FETCH_VGMSTREAM_TEST checks=7 fails=0` (inside `producer_tests`) |
 | navmesh path rejection (W12) | `navmesh_spike.sh` escaping/metacharacter `TAT2_NAV_JSON` exit 2 (inside `p0b_route_self_test`) |
-| `make gate-ratchet` | PASS (`measured_on=b2a27d4`; floors raised, never lowered) |
+| `make gate-ratchet` | PASS (`measured_on=a0030f6`; floors raised, never lowered) |
 
 The 2026-11-27 **Phase 1/2 integration** merged the six P4/GC/nav/audio/UI
 lanes and then fast-forwarded the mirrors lane to `07ecb56` (no conflict). It
@@ -133,7 +133,7 @@ The real extraction exposed one producer bug: array slices were written as
 `PORT_APPROX`; `Exporter.cs` now always adds the extension dot and the array
 rebinds (`GEM_PAYLOAD present=true: layers=21`). `parse_nav` was added to the
 audit `PRODUCERS` map (it was a `NORMALIZERS` entry with no baseline stamp).
-The current set is **63 gates**, measured at `b2a27d4` (one serial run,
+The current set is **63 gates**, measured at `a0030f6` (one serial run,
 23m38s; [`docs/reports/phase3-final-gates-20261128.md`](docs/reports/phase3-final-gates-20261128.md)):
 compile **234/0**, `run_tests` **329/0** (suites 119/121/122/123/124/125/126),
 manifest **112 tracked / 73 reachable / 39 retired / 0 orphans**, e2e_errscan

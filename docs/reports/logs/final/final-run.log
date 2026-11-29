@@ -1,17 +1,17 @@
 FINAL_GATE_RUN
-started: 2026-11-29T01:21:37-05:00
+started: 2026-11-29T02:14:24-05:00
 root: .
-head: dc7aa4919c8e345a71512bc83e62313180b82855
+head: 13c1bf5fe862a11fb57634376abe04590f5f39e2
 branch: w12/final-evidence
 godot: 4.7.2.stable.official.ed1daf0bf
 godot_bin: tools/godot
 lock: /tmp/opencode/tat2-godot.lock
-uncommitted_entries_at_start: 5
+uncommitted_entries_at_start: 70
 host: Linux 7.4.0-0.rc4.261125g4dce97c6c265.35.fc46.x86_64 x86_64
 nproc: 32
 runner: build/qa/run_final_gates.sh
 
-FINAL_GATES start head=dc7aa4919c8e345a71512bc83e62313180b82855 branch=w12/final-evidence godot=4.7.2.stable.official.ed1daf0bf
+FINAL_GATES start head=13c1bf5fe862a11fb57634376abe04590f5f39e2 branch=w12/final-evidence godot=4.7.2.stable.official.ed1daf0bf
 FINAL_GATE name=gate_manifest exit=0 log=docs/reports/logs/final/gate_manifest.log
 FINAL_MARKER name=gate_manifest marker=GATE_MANIFEST: PASS
 FINAL_GATE name=compile exit=0 log=docs/reports/logs/final/compile.log
@@ -78,74 +78,19 @@ FINAL_GATE name=e2e_a2 exit=0 log=docs/reports/logs/final/e2e_a2.log
 FINAL_MARKER name=e2e_a2 marker=SUMMARY: fails=0 passed=22 total=22
 FINAL_GATE name=e2e_p2 exit=0 log=docs/reports/logs/final/e2e_p2.log
 FINAL_MARKER name=e2e_p2 marker=P2_SUMMARY: expected_fail=0 expected_delta=0 fixed=0 unexpected_fail=0
-FINAL_GATE name=e2e_errscan exit=0 log=docs/reports/logs/final/e2e_errscan.log
-FINAL_MARKER name=e2e_errscan marker=E2E_ERRSCAN PASS
-FINAL_GATE name=parity_only exit=0 log=docs/reports/logs/final/parity_only.log
-FINAL_MARKER name=parity_only marker=PARITY_ONLY_SUMMARY: fails=0 passed=60
-FINAL_GATE name=test_w10a2_cream exit=0 log=docs/reports/logs/final/test_w10a2_cream.log
-FINAL_MARKER name=test_w10a2_cream marker=CREAM_PROOF: GREEN passes=5 expected_fail=0
-FINAL_GATE name=test_audio_control exit=0 log=docs/reports/logs/final/test_audio_control.log
-FINAL_MARKER name=test_audio_control marker=AUDIO_CONTROL_SUMMARY: fails=0 checks=135
-FINAL_GATE name=test_vo_director exit=0 log=docs/reports/logs/final/test_vo_director.log
-FINAL_MARKER name=test_vo_director marker=VO_DIRECTOR_SUMMARY: fails=0 checks=60
-FINAL_GATE name=probe_auto_exposure exit=0 log=docs/reports/logs/final/probe_auto_exposure.log
-FINAL_MARKER name=probe_auto_exposure marker=AEM_PROBE: fails=0 passed=77
-FINAL_GATE name=probe_cubemap exit=0 log=docs/reports/logs/final/probe_cubemap.log
-FINAL_MARKER name=probe_cubemap marker=CUBEMAP_PROBE: fails=0 passed=51
-FINAL_GATE name=probe_p5_ui exit=0 log=docs/reports/logs/final/probe_p5_ui.log
-FINAL_MARKER name=probe_p5_ui marker=P5_UI PASS checks=54
-FINAL_GATE name=test_capture_p5_filter exit=0 log=docs/reports/logs/final/test_capture_p5_filter.log
-FINAL_MARKER name=test_capture_p5_filter marker=CAPTURE_P5_FILTER_TEST PASS checks=5
-FINAL_GATE name=probe_den_spawn exit=0 log=docs/reports/logs/final/probe_den_spawn.log
-FINAL_MARKER name=probe_den_spawn marker=DEN_SPAWN PASS checks=12 fails=0
-FINAL_GATE name=probe_den_window exit=0 log=docs/reports/logs/final/probe_den_window.log
-FINAL_MARKER name=probe_den_window marker=^DEN_WINDOW PASS checks=44$
-FINAL_GATE name=probe_route_npcs exit=0 log=docs/reports/logs/final/probe_route_npcs.log
-FINAL_MARKER name=probe_route_npcs marker=ROUTE_NPC PASS checks=8 fails=0
-FINAL_GATE name=probe_den_script_leak exit=0 log=docs/reports/logs/final/probe_den_script_leak.log
-FINAL_MARKER name=probe_den_script_leak marker=DEN_SCRIPT_LEAK PASS
-FINAL_GATE name=probe_scene_variant_overrides exit=0 log=docs/reports/logs/final/probe_scene_variant_overrides.log
-FINAL_MARKER name=probe_scene_variant_overrides marker=SV_OVERRIDES PROBE PASS
-FINAL_GATE name=p0b_capture_dry_run exit=0 log=docs/reports/logs/final/p0b_capture_dry_run.log
-FINAL_MARKER name=p0b_capture_dry_run marker=P0B_DRY_RUN
-FINAL_GATE name=p0b_capture_self_test exit=0 log=docs/reports/logs/final/p0b_capture_self_test.log
-FINAL_MARKER name=p0b_capture_self_test marker=P0B_SELFTEST PASS checks=23 fails=0
-FINAL_GATE name=p0b_manifest_validate exit=0 log=docs/reports/logs/final/p0b_manifest_validate.log
-FINAL_MARKER name=p0b_manifest_validate marker=P0B_MANIFEST_OK
-FINAL_GATE name=p0b_kf27_reference exit=0 log=docs/reports/logs/final/p0b_kf27_reference.log
-FINAL_MARKER name=p0b_kf27_reference marker=P0B_KF27_REF pose=upper_foyer met=9/9
-FINAL_GATE name=p0b_route_self_test exit=0 log=docs/reports/logs/final/p0b_route_self_test.log
-FINAL_MARKER name=p0b_route_self_test marker=P0B_ROUTE_SELFTEST PASS checks=62 fails=0
-FINAL_GATE name=runtime_smoke exit=0 log=docs/reports/logs/final/runtime_smoke.log
-FINAL_SMOKE_GODOT_LOG /home/john/Projects/TAT-2/docs/reports/logs/final/runtime_smoke_godot.log (from /tmp/tat2-smoke-6nfamu.log)
-FINAL_GATE name=runtime_smoke_scan exit=0 log=docs/reports/logs/final/runtime_smoke_scan.log
-FINAL_MARKER name=runtime_smoke_scan marker=RUNTIME_SMOKE_SCAN_TEST PASS
-FINAL_GATE name=producer_tests exit=2 log=docs/reports/logs/final/producer_tests.log
-FINAL_GATES FAIL gate=producer_tests exit=2 log=docs/reports/logs/final/producer_tests.log
---- last 25 lines of docs/reports/logs/final/producer_tests.log ---
-freshness anims: fresh (newest src 2026-11-29 01:43, oldest out 2026-11-29 01:43, 996 outputs)
-freshness localization: fresh (newest src 2026-11-29 01:43, oldest out 2026-11-29 01:45, 8 outputs)
-freshness scene_variants: fresh (newest src 2026-11-29 01:43, oldest out 2026-11-29 01:45, 1 outputs)
-freshness videos: fresh (newest src 2026-11-29 01:43, oldest out 2026-11-29 01:43, 16 outputs)
-content levels: OK   files=107, min=107, invalid=0
-content contracts: OK   entries=16, expected=16, loot_goals=True
-content tables: OK   files=144, min=144, invalid=0
-content materials: OK   entries=1629, min_entries=1620, with_albedo=1379, min_albedo=1370, texture_refs=1, missing_textures=0
-content containers: OK   records=254, min=250, classes=5
-content decals: OK   records=675, min=670
-content devices: OK   total=4118, expected=4118, families=21, expected_families=21, family_sum=4118
-content animations: OK   ok=995, min_ok=995, fail=0, entries=995, total=995, glb=995, zero_glb=0
-content audio: OK   clips=5018, min_clips=5018, failed=0, failure_records=0, ogg=5018, zero_ogg=0
-content localization: OK   csv=8, expected=8, empty=0
-content videos: OK   ogv=15, manifest=15, expected=15, zero_ogv=0
-content scene_variants: OK   count=222, records=222, expected=222
-content niagara: OK   records=3695, min=3695
-provenance: extractor binary is newer than its sources (Program.cs)
-baseline: matches /tmp/tat2-audit-test-f6e16lop/baseline.json
-AUDIT PASS
+FINAL_GATE name=e2e_errscan exit=1 log=docs/reports/logs/final/e2e_errscan.log
+FINAL_GATES FAIL gate=e2e_errscan exit=1 log=docs/reports/logs/final/e2e_errscan.log
+--- last 25 lines of docs/reports/logs/final/e2e_errscan.log ---
+== FINAL_GATE e2e_errscan
+COMMAND: bash build/qa/e2e_errscan.sh --logdir ./docs/reports/logs/final
+CWD: .
+STARTED: 2026-11-29T02:33:18-05:00
 
-make: *** [Makefile:209: test-producers] Error 1
+ERRSCAN FAIL: log run_tests has 556 ERROR: line(s), above the pinned ceiling 495
+ERRSCAN FAIL: log run_tests pattern 6 matched 480 times, above its pinned maximum 420: Parameter "fd" is null\.
+ERRSCAN FAIL: log run_tests pattern 8 matched 8 times, above its pinned maximum 7: Parameter "_get_font_data\(p_fonts\[i\]\)" is null\.
+E2E_ERRSCAN FAIL fails=3 new=0
 
-EXIT: 2
-FINISHED: 2026-11-29T01:45:22-05:00
---- end docs/reports/logs/final/producer_tests.log ---
+EXIT: 1
+FINISHED: 2026-11-29T02:33:18-05:00
+--- end docs/reports/logs/final/e2e_errscan.log ---

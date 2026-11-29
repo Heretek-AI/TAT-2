@@ -35,6 +35,10 @@ authored | aabb) ;;
   exit 2
   ;;
 esac
+if [ "$COLL" != "$MODE" ]; then
+  printf 'ABORT: TAT2_COLLISION (%q) must equal MODE (%q) so the artifact label matches the runtime\n' "$COLL" "$MODE" >&2
+  exit 2
+fi
 if [[ ! "$SIZE" =~ ^[0-9]{1,5}x[0-9]{1,5}$ ]]; then
   printf 'ABORT: size must be <width>x<height> in digits (got: %q)\n' "$SIZE" >&2
   exit 2

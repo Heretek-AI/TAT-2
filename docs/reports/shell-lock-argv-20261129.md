@@ -14,7 +14,7 @@
 
 Ten wrappers took the shared Godot lock by handing `flock -c "<string>"` a
 shell string built from caller text. Round 1 converted four; round 2 closed the
-remaining live sites and added a gate so the class cannot return:
+remaining live sites and added a gate so the literal `-c` spelling is detected; variable/function indirection is a documented residual for this regression gate:
 
 | wrapper | caller text in the `-c` string |
 |---|---|
@@ -182,7 +182,7 @@ Round 2 also:
   checkout path with spaces/punctuation still works;
 - creates the lock directory before `flock -w 300` in `w9_collision_ab.sh`;
 - adds the `flock_c_hits` scan to `tools/check_literal_greps.py`
-  (`LITERAL_GREPS PASS ... flock_c_hits=0 qa_files=43`), with a negative
+  (`LITERAL_GREPS PASS ... flock_c_hits=0 sh_files=49`), with a negative
   control proving a reintroduced `flock ... -c` fails the gate.
 
 Proof for round 2: `bash -n` on all seven wrappers; stub-`flock` injection for

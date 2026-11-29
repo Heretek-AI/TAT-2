@@ -98,7 +98,7 @@ def sh_logical_lines(text: str):
         if not buf:
             start = lineno
         if line.rstrip().endswith("\\"):
-            buf += line.rstrip()[:-1] + " "
+            buf += line.rstrip()[:-1]
             continue
         yield start, buf + line
         buf = ""
@@ -150,18 +150,37 @@ def main() -> int:
         except OSError as exc:
             print(f"LITERAL_GREPS FAIL {rel(path)}: unreadable ({exc})")
             return 1
+        var_c_names = [
+            name
+            for name in re.findall(
+                r"(?:(?<=^)|(?<=[;\s]))([A-Za-z_][A-Za-z0-9_]*)=[\"']?(?:-c|--command)[\"']?(?=[;\s]|$)",
+                text,
+                re.MULTILINE,
+            )
+        ]
         for lineno, logical in sh_logical_lines(text):
             try:
-                tokens = shlex.split(logical, comments=True, posix=True)
+                if logical.lstrip().startswith("#"):
+                    continue
+                tokens = shlex.split(logical, comments=False, posix=True)
             except ValueError:
                 if "flock" in logical:
                     flock_hits.append((rel(path), lineno, logical.strip() + " [unparseable]"))
                 continue
-            if "flock" not in tokens:
+            index = next(
+                (i for i, token in enumerate(tokens)
+                 if token.rsplit("/", 1)[-1] == "flock"),
+                -1,
+            )
+            if index < 0:
                 continue
-            index = tokens.index("flock")
-            if any(token in ("-c", "--command") for token in tokens[index + 1:]):
+            rest = tokens[index + 1:]
+            if any(token in ("-c", "--command") for token in rest):
                 flock_hits.append((rel(path), lineno, logical.strip()))
+            elif any(f"${name}" in logical or "${" + name + "}" in logical
+                     for name in var_c_names):
+                # `FLC=-c; flock "$LOCK" "$FLC" ...` — an indirect -c.
+                flock_hits.append((rel(path), lineno, logical.strip() + " [indirect]"))
             elif "$'" in logical and re.search(r"\\x2d|\\055", logical):
                 # ANSI-C quoting can spell `-c` without the literal token
                 # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.

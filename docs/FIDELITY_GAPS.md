@@ -1609,7 +1609,7 @@ Exporter scope for reference: the 15-root allow-list is
 `tools/tat-extract/Exporter.cs:156` (Gameplay/AI/Missions/Character/Core/
 StringTables/Maps/UI/Audio/Art/ThirdParty/Developers/WwiseAudio/
 MaterialLibrary/Destructibles); anything outside is a visible
-`[tables-filtered]` line (`:160-162`), not a silent hole.
+`[tables-filtered]` line (`:159-163`), not a silent hole.
 
 Related 2026-11-29 records: [`reports/route-npc-s19s20-20261129.md`](reports/route-npc-s19s20-20261129.md)
 (#27), [`reports/breakables-reconciliation-20261129.md`](reports/breakables-reconciliation-20261129.md)

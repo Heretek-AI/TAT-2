@@ -62,7 +62,7 @@ owners split exactly:
 predicate is **believed** to have included the 330 self-destruct light-beam
 devices (double-counting them against `light_beams`) plus **4** of the 12
 variant-gated decals. The 4-vs-12 split is **not provable**: the audit script is
-not in-tree and 8 of the 342 self-destruct exports are unaccounted for. This is
+not in-tree and 8 of the 12 decals are unaccounted for. This is
 recorded as a belief, not a measurement.
 
 What is certain from the dumps: `TATSelfDestructRequirementComponent` is a

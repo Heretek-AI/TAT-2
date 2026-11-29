@@ -3,14 +3,14 @@
     "buffer_s": 10.0,
     "channels": 2,
     "driver": "PulseAudio",
-    "dropped_frames": 209408,
+    "dropped_frames": 1697792,
     "enabled": true,
     "files": [
-      "/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/build/qa/p0b/captures/kf27_side/audio_on.pcm",
-      "/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/build/qa/p0b/captures/kf27_side/audio_on.wav",
-      "/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/build/qa/p0b/captures/kf27_side/audio_on.json"
+      "build/qa/p0b/captures/kf27_side/audio_on.pcm",
+      "build/qa/p0b/captures/kf27_side/audio_on.wav",
+      "build/qa/p0b/captures/kf27_side/audio_on.json"
     ],
-    "frames": 2445312,
+    "frames": 2580480,
     "marks": [
       {
         "beat": "",
@@ -18,65 +18,65 @@
         "label": "capture_start",
         "msec": 2,
         "t_s": 0.0,
-        "unix": 1795920756.55924,
+        "unix": 1795925645.62775,
         "window": {
           "frames": 1941504,
-          "peak_dbfs": -15.6290129684266,
-          "rms_dbfs": -39.2289977372871,
+          "peak_dbfs": -3.2045672499861,
+          "rms_dbfs": -37.37295762631,
           "seconds": 44.0250340136054,
-          "zero_fraction": 0.805813688769119
+          "zero_fraction": 0.805809053187632
         }
       },
       {
         "beat": "",
         "frame": 1941504,
         "label": "foyer_beam",
-        "msec": 50999,
+        "msec": 86292,
         "t_s": 44.0250340136054,
-        "unix": 1795920807.55749,
+        "unix": 1795925731.91978,
         "window": {
-          "frames": 443392,
-          "peak_dbfs": -16.7422737645508,
-          "rms_dbfs": -35.3640087893239,
-          "seconds": 10.0542403628118,
-          "zero_fraction": 0.00119081986143187
+          "frames": 565248,
+          "peak_dbfs": -17.5093137383626,
+          "rms_dbfs": -40.1409492608706,
+          "seconds": 12.8174149659864,
+          "zero_fraction": 0.00139938575634058
         }
       },
       {
         "beat": "",
-        "frame": 2384896,
+        "frame": 2506752,
         "label": "foyer_beam_wide",
-        "msec": 58918,
-        "t_s": 54.0792743764172,
-        "unix": 1795920815.47684,
+        "msec": 105956,
+        "t_s": 56.8424489795918,
+        "unix": 1795925751.58358,
         "window": {
-          "frames": 60416,
-          "peak_dbfs": -29.4496172313308,
-          "rms_dbfs": -41.0830360169516,
-          "seconds": 1.36997732426304,
-          "zero_fraction": 0.0013572563559322
+          "frames": 73728,
+          "peak_dbfs": -28.61032720046,
+          "rms_dbfs": -41.6250743762825,
+          "seconds": 1.67183673469388,
+          "zero_fraction": 0.00147840711805556
         }
       }
     ],
-    "pcm": "/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/build/qa/p0b/captures/kf27_side/audio_on.pcm",
-    "peak_dbfs": -15.6290129684266,
-    "pushed_frames": 2451968,
+    "pcm": "build/qa/p0b/captures/kf27_side/audio_on.pcm",
+    "peak_dbfs": -3.2045672499861,
+    "pushed_frames": 3096576,
     "reason": "",
     "sample_rate": 44100,
     "schema": "tat2.audio_capture/1",
-    "seconds": 55.4492517006803,
-    "sidecar": "/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/build/qa/p0b/captures/kf27_side/audio_on.json",
-    "started_at_utc": "2026-11-29T02:52:36",
-    "stopped_at_utc": "2026-11-29T02:53:37",
+    "seconds": 58.5142857142857,
+    "sidecar": "build/qa/p0b/captures/kf27_side/audio_on.json",
+    "started_at_utc": "2026-11-29T04:14:05",
+    "stopped_at_utc": "2026-11-29T04:15:54",
     "total": {
-      "frames": 2445312,
-      "peak_dbfs": -15.6290129684266,
-      "rms_dbfs": -38.2542943637001,
-      "seconds": 55.4492517006803,
-      "zero_fraction": 0.640041229912584
+      "frames": 2580480,
+      "peak_dbfs": -3.2045672499861,
+      "rms_dbfs": -37.9334535423902,
+      "seconds": 58.5142857142857,
+      "zero_fraction": 0.606624155195932
     },
     "truncated": false,
-    "wav": "/home/john/Projects/.teamwork-worktrees/20261129-burndown/lane-f/build/qa/p0b/captures/kf27_side/audio_on.wav"
+    "wav": "build/qa/p0b/captures/kf27_side/audio_on.wav"
   },
   "beam_card": {
     "hidden": 0,
@@ -105,12 +105,12 @@
     "TAT2_BEAM_CARD": "on",
     "XDG_SESSION_TYPE": "wayland"
   },
-  "finished_at_utc": "2026-11-29T02:53:37",
+  "finished_at_utc": "2026-11-29T04:15:54",
   "git": {
     "branch": "burndown/lane-f",
     "dirty": true,
-    "sha": "3ca1e8f52e00ea888e3c5d9aface2648a917014a",
-    "sha_short": "3ca1e8f52e00"
+    "sha": "e8d15082d50eb1e7ec019f3aed150e0e367b2b56",
+    "sha_short": "e8d15082d50e"
   },
   "gpu": {
     "available": true,
@@ -120,10 +120,10 @@
       [
         "NVIDIA GeForce RTX 4070 Laptop GPU",
         "620.73.04",
-        "52.53",
-        "4830",
-        "1",
-        "1980"
+        "76.10",
+        "7563",
+        "86",
+        "2550"
       ]
     ],
     "used_by_capture": true
@@ -158,7 +158,7 @@
     {
       "beat": "S24",
       "decision": "",
-      "duration_ms": 6569,
+      "duration_ms": 19168,
       "eye": [
         27.0,
         29.6700000762939,
@@ -166,18 +166,18 @@
       ],
       "fov_vertical_deg": 54.54,
       "frames_mean": [
-        34.4936798325754,
-        34.4936761828798,
-        34.4936770625094,
-        34.4937465069497,
-        34.4937938140457
+        34.4605628955849,
+        34.4598095621601,
+        34.4605433893244,
+        34.4605451485836,
+        34.460567285928
       ],
       "ground_hit": [],
       "grounded": false,
       "id": "foyer_beam",
-      "median_index": 0,
-      "median_lt8": 1.59490740740741,
-      "median_mean": 34.4936798325754,
+      "median_index": 3,
+      "median_lt8": 1.59722222222222,
+      "median_mean": 34.4605451485836,
       "median_peak": 255.0,
       "note": "KF27-framed cue aimed at the authored BP_Detector_LightBeam_C_107 card at (23.27,29.76,-57.4); the one-band/emitter criteria are in build/qa/kf27_beam_reference.json",
       "pitch_deg": 1.162,
@@ -192,7 +192,7 @@
         1080
       ],
       "settle_seconds": 0.0,
-      "settle_waited_ms": 5534,
+      "settle_waited_ms": 17006,
       "status": "captured",
       "target": [
         23.2700004577637,
@@ -203,7 +203,7 @@
     {
       "beat": "S24",
       "decision": "PORT_DECISION",
-      "duration_ms": 7536,
+      "duration_ms": 18393,
       "eye": [
         29.3999996185303,
         29.6700000762939,
@@ -211,18 +211,18 @@
       ],
       "fov_vertical_deg": 54.54,
       "frames_mean": [
-        37.6298502000137,
-        37.6298525071123,
-        37.6297020827272,
-        37.6297020827272,
-        37.6297020827272
+        37.6027234020109,
+        37.6011744899176,
+        37.5974328618034,
+        37.5977181318481,
+        37.5978268509783
       ],
       "ground_hit": [],
       "grounded": false,
       "id": "foyer_beam_wide",
       "median_index": 4,
-      "median_lt8": 1.9212962962963,
-      "median_mean": 37.6297020827272,
+      "median_lt8": 1.92283950617284,
+      "median_mean": 37.5978268509783,
       "median_peak": 255.0,
       "note": "side-on KF27 wide cue: eye = authored C_107 card centre + 8.0 m along the card normal (8.004 m, 89.97 deg from the 9.71 m beam axis); C_55 is 10.43 m away and entirely off-frame (x -45 to -8 %). The derived target puts the card centre at 18.0 %/40.0 % (inside the 10-26 % x / 33-47 % y emitter box) via +30.4 deg yaw / -5.0 deg pitch of the eye->card ray. PORT_DECISION (no authored camera aims at this pose). foyer_beam is untouched.",
       "pitch_deg": -5.112,
@@ -237,7 +237,7 @@
         1080
       ],
       "settle_seconds": 0.0,
-      "settle_waited_ms": 6403,
+      "settle_waited_ms": 16388,
       "status": "captured",
       "target": [
         26.0419998168945,
@@ -263,6 +263,6 @@
     "seconds": 0.0,
     "selector": "median-mean"
   },
-  "started_at_utc": "2026-11-29T02:52:36",
+  "started_at_utc": "2026-11-29T04:14:05",
   "status": "captured"
 }

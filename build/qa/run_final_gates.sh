@@ -602,6 +602,14 @@ qa_route_self_test() {
 	printf 'p0b_route.sh refuses an injected --seed (exit 2, no Godot)\n'
 	"$ROOT/build/qa/p0b_route.sh" --dry-run --seed='1; echo X' >/dev/null 2>&1
 	[ $? -eq 2 ] || { echo "FAIL: injected --seed was not refused with exit 2" >&2; return 1; }
+	# SEC round 5 (#43): the navmesh wrapper must reject an escaping or
+	# shell-metacharacter caller path before any extractor/flock/Godot.
+	printf 'navmesh_spike.sh refuses an escaping TAT2_NAV_JSON (exit 2)\n'
+	TAT2_NAV_JSON="$ROOT/../escape/nav.json" "$ROOT/build/qa/navmesh_spike.sh" >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: escaping TAT2_NAV_JSON was not refused with exit 2" >&2; return 1; }
+	printf 'navmesh_spike.sh refuses a shell-metacharacter TAT2_NAV_JSON (exit 2)\n'
+	TAT2_NAV_JSON="/tmp/opencode/x'; echo PWNED; #" "$ROOT/build/qa/navmesh_spike.sh" >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: metacharacter TAT2_NAV_JSON was not refused with exit 2" >&2; return 1; }
 	# SEC round 4 (#29 Low: P0B_ROUTE_EVIDENCE_DIR was an unvalidated write
 	# root): an escaping override must exit 2 before any mkdir/flock/Godot.
 	printf 'p0b_route.sh refuses an escaping P0B_ROUTE_EVIDENCE_DIR (exit 2, no Godot)\n'

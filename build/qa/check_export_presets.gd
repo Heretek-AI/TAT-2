@@ -135,8 +135,13 @@ func _run_selftest(preset: String) -> void:
 			key_line,
 			"# sabotage: leading hash\n" + key_line
 		)
+		# Audit F4: an unpredictable name makes a pre-planted symlink useless.
 		var tmp_path := OS.get_temp_dir().path_join(
-			"tat2_export_presets_sabotage_%d.cfg" % OS.get_process_id()
+			"tat2_export_presets_sabotage_%d_%d_%d.cfg" % [
+				OS.get_process_id(),
+				Time.get_ticks_usec(),
+				randi(),
+			]
 		)
 		var handle := FileAccess.open(tmp_path, FileAccess.WRITE)
 		if handle == null:

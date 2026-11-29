@@ -25,6 +25,16 @@ BIN_SHA256="e736da315053bf91796d01eca18b54cbcc2d5b328eecdaf15786e7838251f581"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST_DIR="${VGMSTREAM_DEST_DIR:-${ROOT}/tools/bin/vgmstream}"
+# SEC (Lane D audit F2): the destination is a write root. Reject a `..`
+# component and require the resolved path under the repo or TMPDIR.
+case "$DEST_DIR" in
+  *..*) echo "ABORT: VGMSTREAM_DEST_DIR must not contain '..'" >&2; exit 2 ;;
+esac
+DEST_DIR="$(realpath -m -- "$DEST_DIR")"
+case "$DEST_DIR" in
+  "$ROOT"/*|"${TMPDIR:-/tmp}"/*) ;;
+  *) echo "ABORT: VGMSTREAM_DEST_DIR must stay under the repo or TMPDIR ($DEST_DIR)" >&2; exit 2 ;;
+esac
 BIN="${DEST_DIR}/vgmstream-cli"
 
 sha256_of() {

@@ -3156,12 +3156,12 @@ func _new_accumulator() -> Dictionary:
 ## which is what most placed spawners carry. Nothing is guessed from a name.
 ##
 ## Runtime index (measured on the generated levels, 2026-11-29): the marker
-## loop classifies 719 door, 205 guard, 543 minor-loot, 3 major-loot, 5
-## civilian and the authored quest spawners (after the QuestActorSpawner match
-## below). It does NOT read the producer's `spawn_elements` array, so those
-## larger counts are not the implemented index. MajorLoot applies to the spawn
-## markers only: the 168 loot-container actors in `LOOT_CONTAINER_CLASSES` live
-## in `loot_containers` and are not filtered by an override today. There are no
+## loop classifies 719 door, 205 guard, 543 minor-loot, 3 major-loot and 5
+## civilian records. It does NOT read the producer's `spawn_elements` array,
+## and it never sees quest spawners (those are actors, not markers), so a Quest
+## override is reported `unmapped`. MajorLoot applies to the spawn markers only;
+## the loot-container actors in `LOOT_CONTAINER_CLASSES` live in
+## `loot_containers` and are not filtered by an override today. There are no
 ## kind=window/kind=light rows, so a Locks.Windows or Lights override matches no
 ## actor and is counted `unmapped` (never silently applied to doors). ElementTags
 ## in the runtime index are sparse (the Guildhall load has none); the Vault tag
@@ -4178,11 +4178,10 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				"source_file": json_path,
 			})
 			_note_scene_element(result, "guard", mk, p)
-		elif "MissionSpawner_MajorLoot" in cls or "MissionSpawner_MinorLoot" in cls or "QuestSpawner" in cls or "QuestActorSpawner" in cls:
+		elif "MissionSpawner_MajorLoot" in cls or "MissionSpawner_MinorLoot" in cls or "QuestSpawner" in cls:
 			var ls: Array = result["loot_spawns"]
 			ls.append(p)
-			var quest_class: bool = "QuestSpawner" in cls or "QuestActorSpawner" in cls
-			var loot_kind: String = "quest" if quest_class else ("major_loot" if "MajorLoot" in cls else "minor_loot")
+			var loot_kind: String = "quest" if "QuestSpawner" in cls else ("major_loot" if "MajorLoot" in cls else "minor_loot")
 			_note_scene_element(result, loot_kind, mk, p)
 			# Real loot-actor markers: kept as full records (pos in metres,
 			# marker rotation as euler degrees, exact spawner class, source

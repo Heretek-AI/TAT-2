@@ -374,6 +374,7 @@ INFRASTRUCTURE = (
     ("root:tools/tat-extract/tat-extract.csproj", "make build-extractor"),
     ("root:tools/tat-extract/Exporter.cs", "make build-extractor"),
     ("root:tools/tat-extract/Program.cs", "make build-extractor"),
+    ("root:tools/tat-extract/global.json", "make build-extractor"),
     (
         "root:tools/tat-extract/native/linux-x64/CUE4Parse-Natives.so",
         "make build-extractor",
@@ -1280,6 +1281,59 @@ def _producer_coverage_failures() -> list[str]:
     return failures
 
 
+def _exporter_tables_roots() -> list[str]:
+    """Return the `tables` stage roots parsed from Exporter.cs.
+
+    The extractor source is the single source of truth (it is also pinned as
+    infrastructure). A missing or unparseable source disables the WARN census
+    instead of failing the audit.
+    """
+    source = ROOT / "tools" / "tat-extract" / "Exporter.cs"
+    try:
+        text = source.read_text(encoding="utf-8")
+        start = text.index("var roots = new[]")
+        end = text.index("};", start)
+    except (OSError, ValueError):
+        return []
+    return sorted(set(re.findall(r'"TAT/Content/([^"/]+)/"', text[start:end])))
+
+
+def _tables_root_census(manifest_paths: list[str]) -> dict:
+    """WARN-only census of .uasset top-level dirs outside the tables roots (#39).
+
+    This never appends to ``failures``: the first wave records the unexpected
+    set so a later wave can promote it to a gate once every entry is reviewed.
+    """
+    expected = set(_exporter_tables_roots())
+    if not expected:
+        print(
+            "WARN root census: could not parse tools/tat-extract/Exporter.cs "
+            "tables roots; census skipped (WARN-only, not a gate failure)"
+        )
+        return {"expected": set(), "unexpected": set(), "missing": set()}
+    actual: set[str] = set()
+    for path in manifest_paths:
+        if not path.startswith("TAT/Content/") or not path.endswith(".uasset"):
+            continue
+        rest = path[len("TAT/Content/") :]
+        head, sep, _tail = rest.partition("/")
+        if sep and head:
+            actual.add(head)
+    unexpected = sorted(actual - expected)
+    missing = sorted(expected - actual)
+    print(
+        f"WARN root census: keep_roots={len(expected)} "
+        f"unexpected={len(unexpected)} {unexpected} "
+        f"missing={len(missing)} {missing} "
+        "(WARN-only this wave; not a gate failure)"
+    )
+    return {
+        "expected": expected,
+        "unexpected": set(unexpected),
+        "missing": set(missing),
+    }
+
+
 def _resolve_executable(command: str) -> str | None:
     """Resolve a PATH name or repo-relative binary without invoking it."""
     found = shutil.which(command)
@@ -1372,11 +1426,16 @@ def _pin_provenance_inputs(
         usmap = usmaps[0]
         sha = _sha256_file(usmap)
         try:
-            shown = str(usmap.resolve().relative_to(ROOT))
+            # Prefer the lexical path: in a worktree `tools/ue4ss/output` is a
+            # symlink to the main checkout, and resolve() would escape ROOT and
+            # record an absolute machine-local path in the tracked baseline.
+            shown = str(usmap.relative_to(ROOT))
         except ValueError:
-            # An explicit --usmap outside the checkout (a worktree pointing at
-            # the main checkout's mapping file) is still pinned by hash.
-            shown = str(usmap)
+            try:
+                shown = str(usmap.resolve().relative_to(ROOT))
+            except ValueError:
+                # An explicit --usmap outside the checkout is still pinned by hash.
+                shown = str(usmap)
         payload["usmap"] = {
             "path": shown,
             "bytes": usmap.stat().st_size,
@@ -2075,6 +2134,9 @@ def main() -> int:
         f"Pak containers excluded: {len(pak_containers)} "
         f"({', '.join(pak_containers) or '-'})"
     )
+    # WARN-only (#39): list .uasset top-level dirs the tables roots do not queue.
+    # Printed for the census; it deliberately does not append to `failures`.
+    _tables_root_census(all_tat)
     print(
         f"Mount/path consistency (case-insensitive, pak excluded): "
         f"{resolved}/{len(covered)} ({cov:.1%})"

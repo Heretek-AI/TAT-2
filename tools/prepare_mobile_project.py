@@ -7,6 +7,9 @@ This tool materialises a throwaway project under `build/mobile_game/` that:
   * reimports every texture as ETC2/ASTC VRAM-compressed with mipmaps + size cap
   * switches the renderer to Mobile, locks landscape, sets the Android presets
   * keeps the extracted UE content out of git (build/ is gitignored)
+  * keeps QA review scenes out of the APK: the generated Android preset
+    carries `exclude_filter="scenes/review/**"`, and the copy step also drops
+    any `scenes/review` tree so the export filter is not the only guard.
 
 Usage:
   python3 tools/prepare_mobile_project.py --texture-cap 1024
@@ -217,7 +220,7 @@ dedicated_server=false
 custom_features=""
 export_filter="all_resources"
 include_filter=""
-exclude_filter=""
+exclude_filter="scenes/review/**"
 export_path="{out / "tat2-mobile.apk"}"
 encryption_include_filters=""
 encryption_exclude_filters=""
@@ -370,6 +373,12 @@ def main() -> None:
     print(f"[1/6] source tree -> {out}")
     copy_tree(GAME / "src", out / "src")
     copy_tree(GAME / "scenes", out / "scenes")
+    # Belt and braces with the generated preset's exclude_filter (#37): review
+    # scenes are a QA-only tree and must never reach a shipped APK.
+    review_copy = out / "scenes" / "review"
+    if review_copy.exists():
+        shutil.rmtree(review_copy)
+        print("  pruned scenes/review (QA-only scenes)")
     copy_tree(
         GAME / "data" / "generated" / "tables", out / "data" / "generated" / "tables"
     )

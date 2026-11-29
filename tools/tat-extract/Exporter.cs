@@ -145,15 +145,55 @@ public sealed class Exporter
 
     public void Tables()
     {
-        // Deny-list (documented, unchanged): only DataTable/CurveTable/DataAsset
-        // roots below are queued; any .uasset outside these roots is dropped
-        // before the parsers ever see it and is counted as tables-filtered.
-        // P1-2: Art/ThirdParty/Developers added (Art is 10k files; dumping them
-        // is slow but silent loss is worse — parsers glob only known tables).
-        // P3-3B.4: Destructibles added so GC_ChestTrunkALid and the other
-        // GeometryCollection packages reach the parsers (previously only the
-        // filtered `json` stage could see them).
-        var roots = new[] { "TAT/Content/Gameplay/", "TAT/Content/AI/", "TAT/Content/Missions/", "TAT/Content/Character/", "TAT/Content/Core/", "TAT/Content/StringTables/", "TAT/Content/Maps/", "TAT/Content/UI/", "TAT/Content/Audio/", "TAT/Content/Art/", "TAT/Content/ThirdParty/", "TAT/Content/Developers/", "TAT/Content/WwiseAudio/", "TAT/Content/MaterialLibrary/", "TAT/Content/Destructibles/" };
+        // Deny-list (documented): only the roots below are queued; any .uasset
+        // outside them is dropped before the parsers see it and is counted as
+        // tables-filtered. Keep/skip intent is recorded per directory (#39) so a
+        // future edit can see why a root exists; tools/manifest_audit.py prints
+        // a WARN-only census of top-level TAT/Content dirs outside this list.
+        //
+        //   keep Gameplay/       DataTables/CurveTables/DataAssets for gameplay
+        //   keep AI/             guard behaviour + StateTree DataAssets
+        //   keep Missions/       contract/objective tables and mission data
+        //   keep Character/      character Blueprint defaults and DataAssets
+        //   keep Core/           project-wide gameplay DataTables
+        //   keep StringTables/   authored localisation source tables
+        //   keep Maps/           map packages + level blueprint templates
+        //   keep UI/             UI DataAssets (contract table, widgets)
+        //   keep Audio/          Wwise/audio control assets
+        //   keep Art/            blanket root; DataAsset/VFX/material packages live here
+        //   keep ThirdParty/     authored third-party DataAssets
+        //   keep Developers/     developer-authored table assets
+        //   keep WwiseAudio/     Wwise event/bank metadata assets
+        //   keep MaterialLibrary/ authored material-parameter DataAssets
+        //   keep Destructibles/  GeometryCollection packages (GC_ChestTrunkALid)
+        //
+        // Deliberate skips (no table parser consumes them; the census is WARN-only):
+        //   skip Camera/         1 package, no table consumer
+        //   skip ClothSimulation/ 7 packages, cloth assets only
+        //   skip Editor/         editor-only content
+        //   skip Graphics/       renderer/graphics assets
+        //   skip Matchmaking/    1 package, not shipped content
+        //   skip Movies/         movie-wrapper assets; videos come from raw/BK2
+        //   skip Test/           test/QA assets
+        //   skip VFX/            top-level packages; effects live under Art/Effects
+        var roots = new[]
+        {
+            "TAT/Content/Gameplay/",       // keep: gameplay DataTables/DataAssets
+            "TAT/Content/AI/",             // keep: guard/StateTree data assets
+            "TAT/Content/Missions/",       // keep: contracts/objectives
+            "TAT/Content/Character/",      // keep: character defaults/data
+            "TAT/Content/Core/",           // keep: project-wide DataTables
+            "TAT/Content/StringTables/",   // keep: localisation source tables
+            "TAT/Content/Maps/",           // keep: map packages + level templates
+            "TAT/Content/UI/",             // keep: UI data assets
+            "TAT/Content/Audio/",          // keep: audio-control assets
+            "TAT/Content/Art/",            // keep: blanket table/material/VFX root
+            "TAT/Content/ThirdParty/",     // keep: authored third-party data
+            "TAT/Content/Developers/",     // keep: developer-authored tables
+            "TAT/Content/WwiseAudio/",     // keep: Wwise event/bank metadata
+            "TAT/Content/MaterialLibrary/",// keep: material-parameter assets
+            "TAT/Content/Destructibles/",  // keep: GeometryCollection tables
+        };
         var candidates = Packages(p => p.EndsWith(".uasset")).ToList();
         var queued = candidates.Where(f => roots.Any(f.Path.StartsWith)).ToList();
         CountSkip("tables-filtered", candidates.Count - queued.Count);
@@ -1419,6 +1459,9 @@ public sealed class Exporter
     {
         foreach (var k in _ok.Keys.Union(_fail.Keys).Union(_skip.Keys).OrderBy(x => x))
             Console.Error.WriteLine($"[{k}] ok={_ok.GetValueOrDefault(k)} skip={_skip.GetValueOrDefault(k)} fail={_fail.GetValueOrDefault(k)}");
+        // Oodle is fetched on first use, so pin the exact resolved library in
+        // the report (the file is machine-local and must be pre-seeded offline).
+        Console.Error.WriteLine($"[oodle] lib={Path.GetFileName(Program.OodleLibPath ?? "-")} sha256={Program.OodleLibSha256 ?? "-"}");
         // Per-run log: always created/truncated (never appended), headed by a
         // marker binding it to this filelist. The audit gate rejects a missing
         // log, a bare zero-byte log, and a marker whose filelist hash differs.
@@ -1435,5 +1478,40 @@ public sealed class Exporter
         lines.AddRange(_errors);
         File.WriteAllLines(log, lines);
         Console.Error.WriteLine($"errors -> {log} ({_errors.Count} entries, this run only)");
+
+        // Machine-readable run report (JSON, not the line-structured errors.log):
+        // the resolved Oodle lib/version/hash and the host runtime make a run
+        // reproducible; the host SDK update itself is machine-local, never pinned.
+        var oodle = new Dictionary<string, object?>
+        {
+            ["path"] = Program.OodleLibPath,
+            ["name"] = Program.OodleLibPath == null ? null : Path.GetFileName(Program.OodleLibPath),
+            ["bytes"] = Program.OodleLibPath != null && File.Exists(Program.OodleLibPath)
+                ? new FileInfo(Program.OodleLibPath).Length
+                : 0,
+            ["sha256"] = Program.OodleLibSha256,
+            ["source"] = "CUE4Parse OodleHelper: downloaded on first use if absent (network)",
+        };
+        var counts = new Dictionary<string, object>
+        {
+            ["ok"] = _ok,
+            ["skip"] = _skip,
+            ["fail"] = _fail,
+        };
+        var report = new Dictionary<string, object?>
+        {
+            ["tool"] = "tat-extract",
+            ["utc"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            ["game"] = _o.Game,
+            ["out"] = _o.Out,
+            ["host_runtime"] = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+            ["host_sdk_note"] = "machine-local; tools/tat-extract/global.json pins the .NET 10 SDK band with rollForward=latestFeature",
+            ["oodle"] = oodle,
+            ["counts"] = counts,
+            ["errors"] = _errors.Count,
+        };
+        var reportPath = Path.Combine(_o.Out, "extract_report.json");
+        File.WriteAllText(reportPath, JsonConvert.SerializeObject(report, Formatting.Indented));
+        Console.Error.WriteLine($"extract report -> {reportPath}");
     }
 }

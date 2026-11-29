@@ -47,9 +47,21 @@ tools/reimport_assets.sh  # Godot import
 make desktop-texture-cap  # 1024 px cap + mipmaps (rerun after clean extract)
 ```
 
-Requirements: Godot 4.7.2 (`tools/godot` wrapper), Python 3, .NET 10 SDK (extractor),
-Blender (anims). Linux x86_64 desktop is the supported target; Android internal
-builds are documented in [`docs/ANDROID.md`](docs/ANDROID.md).
+**First-run network dependency (#36):** the extractor uses CUE4Parse's Oodle
+helper, which downloads Epic's Oodle shared library into
+`tools/tat-extract/bin/Release/net10.0/` the first time it mounts a pak. It is
+not vendored. An offline/CI host must pre-seed that file; every run writes the
+resolved library name, byte count and SHA-256 (plus the host runtime) to
+`extracted/extract_report.json`.
+
+Requirements: Godot 4.7.2 (`tools/godot` wrapper), Python 3, .NET 10 SDK
+(extractor — `tools/tat-extract/global.json` pins the `10.0` band with
+`rollForward=latestFeature`, so any installed 10.0.x feature band works; the
+host's exact SDK update is machine-local, not committed), Blender (anims).
+Linux x86_64 desktop is the supported target. **Android is an internal,
+sideloaded build and remains confirmed deferred for this port** (no Play Store,
+no hardware-verified release); it is documented in
+[`docs/ANDROID.md`](docs/ANDROID.md).
 
 ## Commands
 
@@ -78,6 +90,18 @@ hash, external tool version and per-output content digest. A normal run with no
 baseline fails; `make audit-bootstrap` is the explicit first-run path.
 `tools/audit_allowlists.json` holds the 73 known case-only path normalizations,
 33 case-only `.ubulk` companions and 46 known-undumped manifest paths.
+
+**CI must keep `--require-usmap` (#45).** `make audit`, `make audit-bootstrap`
+and `make audit-refresh-stamps` all pass `--require-usmap`; without it a
+checkout with no `.usmap` silently audits a tree whose every unversioned
+property name is unpinned. A CI job that invokes `tools/manifest_audit.py`
+directly must pass the same flag.
+
+Supply-chain pins (`#34`/`#35`): `tools/fetch_vgmstream.sh` verifies the r2168
+`vgmstream-linux.zip` and the extracted `vgmstream-cli` by SHA-256 before and
+after install, and `build/qa/check_export_presets.gd` loads the preset through
+Godot's `ConfigFile` to prove `preset.0.exclude_filter` really parsed (a leading
+`#` comment silently removes it in Godot).
 
 Headless gates that are not Make aliases:
 

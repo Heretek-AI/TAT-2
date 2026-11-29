@@ -284,6 +284,35 @@ func _rel(path: String) -> String:
 	return path
 
 
+## Scrub a machine-local absolute path before it reaches a tracked manifest
+## (#47): a path inside the checkout becomes relative, anything else is
+## recorded as withheld.
+func _scrub_path(value: String) -> String:
+	if not value.is_absolute_path():
+		return value
+	var rel: String = _rel(value)
+	if rel.begins_with("/"):
+		return "<outside-repo>"
+	return rel if rel != "" else "<outside-repo>"
+
+
+## Recursively scrub the audio sub-document (files[], wav, pcm, sidecar).
+func _scrub_audio(value: Variant) -> Variant:
+	if value is Dictionary:
+		var out: Dictionary = {}
+		for key: Variant in (value as Dictionary).keys():
+			out[key] = _scrub_audio((value as Dictionary)[key])
+		return out
+	if value is Array:
+		var arr: Array = []
+		for item: Variant in value as Array:
+			arr.append(_scrub_audio(item))
+		return arr
+	if value is String:
+		return _scrub_path(value as String)
+	return value
+
+
 func _now_iso() -> String:
 	return Time.get_datetime_string_from_system(true)
 
@@ -1858,7 +1887,7 @@ func _finish(m: Dictionary, evidence: Dictionary) -> void:
 		audio_res["mark_kind"] = "mark_beat"
 		audio_res["route_claim"] = _route_claim
 		audio_res["note"] = "mark_beat() is called only for the beats this driver actually drove/captured."
-		m["audio"] = audio_res
+		m["audio"] = _scrub_audio(audio_res)
 		_tap.queue_free()
 		await _wait(2)
 	else:

@@ -438,18 +438,23 @@ const LIGHT_ROOM_CELL_M: float = 16.0
 ##   authored Area7 location, where `Guildhall_PeripheryA` authors its only
 ##   fixture: the 88 deg wall spot at (-13.3649, 28.3694, 79.0366), 15.0 lm,
 ##   radius 6.5 m, aimed +Z into the room. run_tests suite 10 requires that spot
-##   to be instantiated with its authored 88 deg cone; under per-room allocation
-##   it can lose its bubble to a brighter neighbour. (The old Area6 pin,
-##   `(126.2758, 27.1426, -2.4736)` 5.0 lm, is superseded; that room is not the
-##   spawned contract room anymore.)
+##   to be instantiated with its authored 88 deg cone.
+##
+##   The Area6 pin `(126.2758, 27.1426, -2.4736)` 5.0 lm is kept as a third
+##   entry: the *player* spawns in Area7, but the contract anchor (guards, loot,
+##   clues, escape eligibility) is still the legacy Area6 pose. Measured at
+##   bf2d0fa, without this pin that room's only authored light is rank 11 and is
+##   evicted by the densest-first round-robin (bubble sel=0), so the anchor room
+##   goes dark. Both rooms stay protected.
 ##
 ## Surviving candidates inside any radius are force-included after the hero
 ## shadow slots and are always shadowless.
 const PROTECTED_LIGHT_POINTS: Array[Vector3] = [
 	Vector3(10.0, 26.0, 49.8),
 	Vector3(-13.3649, 28.3694, 79.0366),
+	Vector3(126.2758, 27.1426, -2.4736),
 ]
-const PROTECTED_LIGHT_RADII: Array[float] = [10.0, 2.0]
+const PROTECTED_LIGHT_RADII: Array[float] = [10.0, 2.0, 2.0]
 const HERO_LIGHT_POINT: Vector3 = Vector3(10.0, 26.0, 49.8)
 const HERO_LIGHT_RADIUS_M: float = 10.0
 const HERO_LIGHT_MAP_HINT: String = "guildhall"

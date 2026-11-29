@@ -1584,3 +1584,35 @@ find extracted/json -name 'NS_*.json' | wc -l
     new producer output/infrastructure hashes; the integrator regenerates and
     re-stamps. String audit is unchanged at 311/311/199/199/112 (no new
     invented literals).
+
+## Extraction-ceiling HARD_LIMITs (#32) — 2026-11-29
+
+Consolidated from the #32 read-only RE sweep (Steam appid 3341000, buildid
+`25076818`, UE5.5; `pakchunk0-Windows.ucas` 2.6 GB; `extracted/filelist.txt`
+22,005 rows = 16,791 TAT + 5,214 Engine; no game launch, no extraction run).
+This record is appended at the end so the line numbers cited by
+`docs/REFERENCE_BASELINE.md`, `docs/reference/clip_1795033698901/BREAKDOWN.md`
+and issue #32 keep resolving. These four items are recorded once here so later
+waves stop re-investigating them. **None is pending extraction work**: each is
+unrecoverable from the cook or absent from it, and each stays labelled
+`HARD_LIMIT` / `PORT_APPROX` until a producer change lands with measured
+evidence. No invented values.
+
+| # | HARD_LIMIT | What is absent | Evidence (file:line) |
+|---|---|---|---|
+| 1 | **Music segments — 3 unnamed keys** | `music=2`, `music_keys=6/9`. The three unresolved keys (`1363461318`, `2658483646`, `4218600605`) have no authored value name; the MusicSwitch decision-tree keys are unbound; there is no `AkTrigger` dump, so the stinger trigger (`547253114`) stays id-only and its segment duration is read from the bank `MusicSegment`. | `tools/parse_audio_control.py:924-925` (no `AkTrigger` dump; trigger id-only), `:1433-1434` (producer warning); `docs/reports/phase3-audio-20261127.md:90-108` (not recoverable); `docs/reports/w11-audio-verification.md:155-160` (`music=2 music_keys=6/9`); this file `:310-318`. |
+| 2 | **Bus names — 24 unnamed buses** | 98 state-property rows sit on 24 `AudioBus` nodes; the cook has 91 `AudioBus` objects, **0 named** (the 16 "named" objects are `VERB_*` aux reverb buses, none carrying a state row). State rows reference the buses by id only, so per-node state overrides cannot be reproduced on a named global bus. | `docs/reports/phase3-audio-20261127.md:110-121`; this file `:45,114-120`; gate `AUDIO_CONTROL_SUMMARY: fails=0 checks=135` (`docs/reports/logs/final/test_audio_control.log:190`). |
+| 3 | **Emitter joins — Niagara-side parameters** | The Wwise bank-side join is **resolved and validated**, not pending: the k-th non-plugin `IsWemFile` entry equals the k-th RIFF chunk, checked against 4,160 `SoundSfxVoice.InMemoryMediaSize` values (4,155 exact = 99.88%); 5,862/5,868 media entries resolve; the 6 unresolved entries are convolution-reverb IRs in PLUG chunks; 51 `bStreaming` WEMs decode from present chunks. The remaining emitter gap is Niagara-side: emitter material plus spawn/lifetime/colour parameters live in Niagara VM bytecode and cooked material graphs, which need a first-extract project. | `docs/reports/audio-wwise.md:38-93` (order join, 5,862/5,868, 6 IRs), `:122-125` (51 `bStreaming`, residual caveats); this file `:867` (cooked material graphs), `:869-870` (Niagara VM rates). **Do not re-litigate the Wwise order join.** |
+| 4 | **Lockpick UMG** | The dial exists with authored arc parameters, but the UMG widget tree (animations, light values) is absent from the extraction, so the circular-lockpick widget art stays a P1 `HARD_LIMIT` / `PORT_APPROX`. This is not a regression. | `docs/FIDELITY_GAPS.md:413-416` (PG-2 note); `game/src/ui/wardrobe_ui.gd:853-854` (standing HARD_LIMIT 5.2 note, no UMG/light values in cooked JSON). |
+
+Exporter scope for reference: the 15-root allow-list is
+`tools/tat-extract/Exporter.cs:156` (Gameplay/AI/Missions/Character/Core/
+StringTables/Maps/UI/Audio/Art/ThirdParty/Developers/WwiseAudio/
+MaterialLibrary/Destructibles); anything outside is a visible
+`[tables-filtered]` line (`:159-163`), not a silent hole.
+
+Related 2026-11-29 records: [`reports/route-npc-s19s20-20261129.md`](reports/route-npc-s19s20-20261129.md)
+(#27), [`reports/breakables-reconciliation-20261129.md`](reports/breakables-reconciliation-20261129.md)
+(#3), [`reports/audit-31-close-20261129.md`](reports/audit-31-close-20261129.md)
+(#31), [`reports/canary-44-record-20261129.md`](reports/canary-44-record-20261129.md)
+(#44).

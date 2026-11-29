@@ -35,8 +35,14 @@ CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 
 .PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
 
+# Run from the extractor directory so tools/tat-extract/global.json is honoured:
+# dotnet resolves global.json from the current working directory upward, and the
+# file pins the .NET 10 SDK band with `latestFeature` so any installed 10.0.x
+# feature band (the host's 10.0.4xx here) satisfies it. The host's exact SDK
+# update is machine-local, not committed; the extractor report records the
+# runtime that actually built/ran it (extracted/extract_report.json).
 build-extractor:
-	DOTNET_ROOT=$(HOME)/.dotnet10 PATH=$(HOME)/.dotnet10:$(PATH) $(DOTNET) build tools/tat-extract -c Release
+	cd tools/tat-extract && DOTNET_ROOT=$(HOME)/.dotnet10 PATH=$(HOME)/.dotnet10:$(PATH) $(DOTNET) build -c Release
 	cp tools/tat-extract/native/linux-x64/CUE4Parse-Natives.so tools/tat-extract/bin/Release/net10.0/
 
 # P3-3B.4 / round-2 F3: standalone filtered package dump for Destructibles.
@@ -54,6 +60,11 @@ json: build-extractor
 
 extract-json: json
 
+# First run needs network: CUE4Parse's Oodle helper downloads the Oodle shared
+# library into the extractor build directory the first time `extract` mounts a
+# pak. The library is not vendored (it is Epic's redistributable), so an offline
+# or fresh CI host must pre-seed it; the resolved library name/bytes/sha256 and
+# the host runtime are written to extracted/extract_report.json on every run.
 extract: build-extractor cubemaps
 	$(EX) list
 	$(EX) raw
@@ -128,7 +139,8 @@ audio-tools:
 # Fail-closed provenance: `--require-usmap` makes the audit refuse a checkout
 # with no `.usmap` under tools/ue4ss/output (a worktree must symlink it; see the
 # worktree note at the top of this file) instead of silently unpinning the
-# property-name mapping.
+# property-name mapping. CI must keep this flag on every audit invocation (#45);
+# dropping it turns an unpinned mapping into a green gate.
 audit: content-overrides texture-cap-check check-logic check-consumers string-audit check-greps
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-usmap
 

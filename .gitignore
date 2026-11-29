@@ -17,7 +17,7 @@ tools/bin/
 *.usmap
 __pycache__/
 tools/ue4ss/cache/
-tools/ue4ss/output/
+tools/ue4ss/output
 # QA harness sources are tracked (the E2E gate reads them); captures and
 # build artifacts are not.
 build/*

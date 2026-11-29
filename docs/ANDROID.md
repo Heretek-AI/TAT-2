@@ -4,6 +4,13 @@ TAT-2 ships to Android as an **internal, sideloaded APK** (no Play Store listing
 The build is a generated project: `game/` stays desktop-clean (Forward+, lossless
 textures) and `build/mobile_game/` gets ETC2 textures + the Mobile renderer.
 
+> **Status (#2): confirmed deferred.** Android is an internal, sideloaded
+> build only. It is not a supported release target for this port: there is no
+> Play Store listing, no Asset Delivery/OBB split, and no hardware-verified
+> release (the emulator can only run the Compatibility/GLES debug build). The
+> desktop Linux x86_64 build is the supported target; treat this page as a
+> rebuild recipe, not a shipped-product claim.
+
 ## Outputs
 
 | Command | Output | Notes |

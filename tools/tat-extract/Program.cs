@@ -13,6 +13,7 @@
 //   raw                   non-uasset files (locres, ini, ufont, uproject, AssetRegistry) -> OUT/raw
 //   cubemaps              authored sky TextureCube faces -> OUT/assets/TAT/Content/Cubemaps/<id>
 //   nav                   ARecastNavMesh tiles (decoded Detour + compressed Recast cache) -> OUT/nav
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using CUE4Parse.Compression;
 using CUE4Parse.FileProvider;
@@ -23,6 +24,17 @@ namespace TatExtract;
 
 public static class Program
 {
+    /// <summary>
+    /// Oodle shared library resolved for this run. CUE4Parse downloads it on
+    /// first use if it is absent (network), so the extractor report records the
+    /// exact name/bytes/sha256 that decoded the paks. This is machine-local:
+    /// the library is not vendored and must be pre-seeded for an offline host.
+    /// </summary>
+    public static string? OodleLibPath;
+
+    /// <summary>SHA-256 of <see cref="OodleLibPath"/> (lower-case hex).</summary>
+    public static string? OodleLibSha256;
+
     public static int Main(string[] args)
     {
         if (args.Length == 0) { Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|selftest-face-mean|all> [opts]"); return 1; }
@@ -93,7 +105,13 @@ public static class Program
     static string EnsureOodle()
     {
         var path = Path.Combine(AppContext.BaseDirectory, OodleHelper.OodleFileName);
+        // First run with no vendored Oodle lib downloads it (network). Fail before
+        // mounting if that is impossible, then pin what was actually resolved.
         if (!File.Exists(path) && !OodleHelper.DownloadOodleDll(ref path)) throw new Exception("could not fetch oodle");
+        OodleLibPath = path;
+        OodleLibSha256 = File.Exists(path)
+            ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant()
+            : "missing";
         return path;
     }
 }

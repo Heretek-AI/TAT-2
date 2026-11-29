@@ -45,7 +45,7 @@
   "infrastructure": {
     "root:Makefile": {
       "command": "make extract / make normalize",
-      "sha256": "8ebb25e5234c0b653914e228d1582fe7c5a076a4e316e6e19b1d366bca1e5ec0"
+      "sha256": "0a1e4eef3db9bf69f7042109d43e04b6e1a241bf6dcd6832b1915145eff7ec5e"
     },
     "root:tools/audit_allowlists.json": {
       "command": "reviewed coverage allowlist",
@@ -53,7 +53,7 @@
     },
     "root:tools/fetch_vgmstream.sh": {
       "command": "make audio-tools",
-      "sha256": "b69a87fd55b54f04d57479488a6d79740c0c286f45848af2b82da2d382229a7e"
+      "sha256": "5e01995e0f82bfbbbc31592aba98469619e0363132f70e9aba1f36392f35546e"
     },
     "root:tools/godot": {
       "command": "native engine wrapper",
@@ -69,11 +69,15 @@
     },
     "root:tools/tat-extract/Exporter.cs": {
       "command": "make build-extractor",
-      "sha256": "693a6232a4d77397d770104e4d30cfe31b1d0b7b26bf9883694cca92aecff16f"
+      "sha256": "0f76e16a3abd642bcef1f7b04ca52e9bf52236f1c4f8cb514658a20f215ba57b"
     },
     "root:tools/tat-extract/Program.cs": {
       "command": "make build-extractor",
-      "sha256": "4e2b13dafea89818e7cc03853d1614dac79e4cb38c9c8b5ab52fb33dce44e557"
+      "sha256": "50dae86791487e54c1a9ff6dcdc6e87b2861cb3fbd80fa5568ff048c73faf6b2"
+    },
+    "root:tools/tat-extract/global.json": {
+      "command": "make build-extractor",
+      "sha256": "20c93ca7812d0a9825eef71217156f95ab2f4fe5aadfeb22ebc1c24b630018d3"
     },
     "root:tools/tat-extract/native/linux-x64/CUE4Parse-Natives.so": {
       "command": "make build-extractor",
@@ -503,7 +507,7 @@
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795903222.547736,
+          "newest_mtime": 1795911998.9843931,
           "sha256": "b2a19594db39be201f7d9f68122b0d90db45a8a9e7446672fce4b2ddb55b602f"
         }
       },
@@ -649,6 +653,13 @@
     }
   },
   "provenance": {
+    "extractor_binary": {
+      "binary_mtime": 1795918248.8693266,
+      "bytes": 78192,
+      "newest_source_mtime": 1795912387.5073907,
+      "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
+      "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
+    },
     "usmap": {
       "bytes": 2600600,
       "path": "tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap",
@@ -826,6 +837,24 @@
       "notes": [],
       "reason": "Phase 3C: record the usmap provenance path repo-relative (hygiene)",
       "utc": "2026-11-28T22:11:14Z"
+    },
+    {
+      "notes": [
+        "baseline: infrastructure change accepted: root:Makefile",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/Exporter.cs",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/Program.cs",
+        "baseline: new infrastructure root:tools/tat-extract/global.json accepted",
+        "baseline: infrastructure change accepted: root:tools/fetch_vgmstream.sh"
+      ],
+      "reason": "L-D supply-chain (#34 #35 #36 #37 #38 #39 #45): hash-pin vgmstream, export-preset parser guard, Oodle report, mobile exclude, global.json SDK band, root-census warnings",
+      "utc": "2026-11-29T00:46:34Z"
+    },
+    {
+      "notes": [
+        "baseline: infrastructure change accepted: root:tools/fetch_vgmstream.sh"
+      ],
+      "reason": "L-D follow-up: guard the vgmstream banner pipeline and re-stamp the changed infrastructure hash",
+      "utc": "2026-11-29T02:37:34Z"
     }
   ],
   "tool_versions": {
@@ -835,5 +864,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-11-28T22:11:14Z"
+  "written_utc": "2026-11-29T02:37:34Z"
 }

@@ -51,18 +51,26 @@ def main() -> None:
     src = EXPORTER.read_text()
     lines = src.splitlines()
 
-    # 1. Destructibles is a tables root.
-    roots_line = next(line for line in lines if "var roots = new[]" in line).strip()
+    # 1. Destructibles is a tables root. The list is now one entry per line with
+    # keep/skip intent comments (#39), so parse the whole initializer block.
+    roots_block = slice_between(src, "var roots = new[]", "};")
     check(
-        '"TAT/Content/Destructibles/"' in roots_line,
+        '"TAT/Content/Destructibles/"' in roots_block,
         "tables roots include TAT/Content/Destructibles/",
-        roots_line[:200],
+        roots_block[:200],
     )
     # Negative: no accidental sibling prefix without the trailing slash.
     check(
         '"TAT/Content/Destructibles"'
-        not in roots_line.replace('"TAT/Content/Destructibles/"', ""),
+        not in roots_block.replace('"TAT/Content/Destructibles/"', ""),
         "the Destructibles root keeps its trailing slash",
+    )
+    # The documented set is exactly the 15 roots; a new root must be deliberate.
+    root_needle = '"TAT/Content/'
+    check(
+        roots_block.count(root_needle) == 15,
+        "the tables root list carries exactly 15 directory roots",
+        f"count={roots_block.count(root_needle)}",
     )
 
     # 2. The levels predicate queues LS_ packages.

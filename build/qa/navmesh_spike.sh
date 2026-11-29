@@ -17,16 +17,21 @@ NAV_JSON="${TAT2_NAV_JSON:-$NAV_OUT/nav/Maps/Guildhall/Guildhall_P.json}"
 # the probe below receives the path as one argv element.
 _root_real="$(realpath -m -- "$ROOT")"
 _tmp_real="$(realpath -m -- /tmp/opencode)"
+if [ -n "${TAT2_NAV_OUT:-}${TAT2_NAV_JSON:-}" ]; then
+	for _nav_caller in "${TAT2_NAV_OUT:-}" "${TAT2_NAV_JSON:-}"; do
+		[ -n "$_nav_caller" ] || continue
+		case "$_nav_caller" in
+		*[!A-Za-z0-9._/+@:=,-]*)
+			printf 'ABORT: TAT2_NAV_OUT/TAT2_NAV_JSON contains a character outside [A-Za-z0-9._/+@:=,-] (got: %q)\n' "$_nav_caller" >&2
+			exit 2
+			;;
+		esac
+	done
+fi
 for _nav_path in "$NAV_OUT" "$NAV_JSON"; do
 	case "$_nav_path" in
 	*..*)
 		printf 'ABORT: nav path must not contain .. (got: %q)\n' "$_nav_path" >&2
-		exit 2
-		;;
-	esac
-	case "$_nav_path" in
-	*[!A-Za-z0-9._/+@:=,-]*)
-		printf 'ABORT: nav path contains a character outside [A-Za-z0-9._/+@:=,-] (got: %q)\n' "$_nav_path" >&2
 		exit 2
 		;;
 	esac

@@ -97,6 +97,14 @@ def sh_logical_lines(text: str):
         line = raw
         if not buf:
             start = lineno
+        # A backslash at the end of a comment does not continue the comment;
+        # do not let it swallow the next live command.
+        if line.lstrip().startswith("#"):
+            if buf:
+                yield start, buf
+                buf = ""
+            yield lineno, line
+            continue
         if line.rstrip().endswith("\\"):
             buf += line.rstrip()[:-1]
             continue
@@ -178,7 +186,7 @@ def main() -> int:
             # Drop a trailing inline comment before the option scan.
             cut = next((i for i, token in enumerate(rest) if token.startswith("#")), len(rest))
             rest = rest[:cut]
-            if any(token in ("-c", "--command") for token in rest):
+            if any(token in ("-c", "--command") or token.startswith("--command=") for token in rest):
                 flock_hits.append((rel(path), lineno, logical.strip()))
             elif any(f"${name}" in logical or "${" + name + "}" in logical
                      for name in var_c_names):

@@ -80,7 +80,7 @@ export TAT2_AO="$AO"
 if [ "${W9_PERF_XVFB:-0}" = "1" ]; then
   LAUNCH=(xvfb-run -a -s '-screen 0 1920x1080x24')
 else
-  LAUNCH=()
+  LAUNCH=(env)
 fi
 
 mkdir -p "$(dirname /tmp/opencode/tat2-godot.lock)" 2>/dev/null || true

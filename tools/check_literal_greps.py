@@ -175,13 +175,16 @@ def main() -> int:
             if index < 0:
                 continue
             rest = tokens[index + 1:]
+            # Drop a trailing inline comment before the option scan.
+            cut = next((i for i, token in enumerate(rest) if token.startswith("#")), len(rest))
+            rest = rest[:cut]
             if any(token in ("-c", "--command") for token in rest):
                 flock_hits.append((rel(path), lineno, logical.strip()))
             elif any(f"${name}" in logical or "${" + name + "}" in logical
                      for name in var_c_names):
                 # `FLC=-c; flock "$LOCK" "$FLC" ...` — an indirect -c.
                 flock_hits.append((rel(path), lineno, logical.strip() + " [indirect]"))
-            elif "$'" in logical and re.search(r"\\x2d|\\055", logical):
+            elif re.search(r"\$'[^']*\\[xXuU0-9][^']*'", logical):
                 # ANSI-C quoting can spell `-c` without the literal token
                 # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.
                 flock_hits.append((rel(path), lineno, logical.strip() + " [ansi-c]"))

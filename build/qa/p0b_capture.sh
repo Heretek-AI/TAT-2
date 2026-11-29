@@ -79,6 +79,11 @@ if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
   echo "ABORT: --tag must be [A-Za-z0-9._-]+" >&2
   exit 2
 fi
+# #48: a leading '-' would be read as an option if the value ever reached a
+# command line; a run tag is never an option. Reject it before mkdir/flock.
+case "$TAG" in
+  -*) echo "ABORT: --tag must not start with '-'" >&2; exit 2 ;;
+esac
 # A tag is one path component under the per-run evidence dir; reject "." / ".."
 # (and any all-dot tag) so the evidence dir cannot resolve one level up.
 if [ -n "$TAG" ]; then

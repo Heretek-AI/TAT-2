@@ -379,6 +379,48 @@ func _rel(path: String) -> String:
 	return path
 
 
+## Repo-relative form of `path` for a *tracked* manifest (#47): "." for the
+## checkout root itself, the relative path when it is inside the root, and ""
+## when it is outside.
+func _repo_rel(path: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = path if path.is_absolute_path() else base.path_join(path)
+	full = full.simplify_path()
+	if full == base:
+		return "."
+	if full.begins_with(base + "/"):
+		return full.substr(base.length() + 1)
+	return ""
+
+
+## Scrub a machine-local absolute path before it reaches a tracked manifest or
+## log line: keep non-path text, relativize a path inside the checkout, and
+## replace an out-of-tree absolute path with a stable placeholder.
+func _scrub_path(value: String) -> String:
+	if not value.is_absolute_path():
+		return value
+	var rel: String = _repo_rel(value)
+	return rel if rel != "" else "<outside-repo>"
+
+
+## Recursively scrub an audio sub-document (#47/A-1): the capture tap records
+## absolute /home/... media paths, which must not land in a tracked manifest.
+func _scrub_audio(value: Variant) -> Variant:
+	if value is Dictionary:
+		var out: Dictionary = {}
+		for key: Variant in (value as Dictionary).keys():
+			out[key] = _scrub_audio((value as Dictionary)[key])
+		return out
+	if value is Array:
+		var arr: Array = []
+		for item: Variant in value as Array:
+			arr.append(_scrub_audio(item))
+		return arr
+	if value is String:
+		return _scrub_path(value as String)
+	return value
+
+
 func _run_cmd(cmd: String, args: Array) -> Dictionary:
 	var out: Array = []
 	var code: int = OS.execute(cmd, PackedStringArray(args), out, true)
@@ -422,6 +464,9 @@ func _gpu() -> Dictionary:
 
 func _engine() -> Dictionary:
 	var v: Dictionary = Engine.get_version_info()
+	var cmd: Array = []
+	for a: String in OS.get_cmdline_args():
+		cmd.append(_scrub_path(a))
 	return {
 		"godot": str(v.get("string", "")),
 		"godot_hex": str(v.get("hex", "")),
@@ -433,7 +478,7 @@ func _engine() -> Dictionary:
 		"video_adapter": RenderingServer.get_video_adapter_name(),
 		"video_vendor": RenderingServer.get_video_adapter_vendor(),
 		"video_api": RenderingServer.get_video_adapter_api_version(),
-		"cmdline": OS.get_cmdline_args(),
+		"cmdline": cmd,
 	}
 
 
@@ -444,11 +489,25 @@ func _env_snapshot() -> Dictionary:
 		"DISPLAY", "XDG_SESSION_TYPE", "XDG_DATA_HOME", "VK_ICD_FILENAMES",
 		"P0B_ROUTE_OUT", "P0B_ROUTE_MANIFEST",
 	]
+	# #47: the manifest is tracked, so an absolute P0B_ROUTE_* override (or an
+	# XDG/ICD path) is recorded repo-relative when it is inside the checkout and
+	# withheld otherwise; the withheld key names stay visible, never fabricated.
 	var out: Dictionary = {}
+	var omitted: Array[String] = []
 	for k: String in keys:
 		var v: String = _env(k)
-		if v != "":
+		if v == "":
+			continue
+		if v.is_absolute_path():
+			var rel: String = _repo_rel(v)
+			if rel == "":
+				omitted.append(k)
+			else:
+				out[k] = rel
+		else:
 			out[k] = v
+	if not omitted.is_empty():
+		out["omitted_absolute_paths"] = omitted
 	return out
 
 
@@ -477,7 +536,9 @@ func _store_probe() -> Dictionary:
 		schema_v = int(data.get("save_schema", 0))
 	return {
 		"source": "fresh" if (not exists or load_failed) else "owner_restore",
-		"path": path,
+		# #47: the manifest is tracked. Record the engine-relative save path, not
+		# its machine-local globalized form (/home/.../app_userdata/...).
+		"path": "user://tat2_save.json",
 		"exists": exists,
 		"sha256": sha,
 		"schema_version": schema_v,
@@ -529,8 +590,8 @@ func _base_manifest(dry_run: bool, self_test: bool) -> Dictionary:
 		"dry_run": dry_run,
 		"self_test": self_test,
 		"started_at_utc": _now_iso(),
-		"repo_root": _repo_root,
-		"out_dir": _out_dir,
+		"repo_root": _repo_rel(_repo_root),
+		"out_dir": _scrub_path(_out_dir),
 		"git": {
 			"sha": sha,
 			"sha_short": _git_line(["rev-parse", "--short=12", "HEAD"]),
@@ -965,11 +1026,15 @@ func _validate_manifest(m: Dictionary) -> Array:
 	return errs
 
 
-## SEC-03 (round 2): a single safe path component. `--tag`/`--run-id` become
-## directory names under the evidence root; reject empty, out-of-class chars and
-## '.'/'..' before any path_join, mirroring build/qa/route_driver.gd.
+## SEC-03 (round 2) + #48: a single safe path component. `--tag`/`--run-id`
+## become directory names under the evidence root; reject empty, out-of-class
+## chars, an all-dot value ('.', '..', '...') and a leading '-' (so a component
+## can never be read as an option) before any path_join, mirroring
+## build/qa/route_driver.gd.
 func _safe_component(value: String) -> bool:
-	if value.is_empty() or value == "." or value == "..":
+	if value.is_empty() or value.begins_with("-"):
+		return false
+	if value.replace(".", "") == "":
 		return false
 	for i: int in range(value.length()):
 		var code: int = value.unicode_at(i)
@@ -1872,7 +1937,7 @@ func _capture() -> void:
 		audio_res["mark_kind"] = "mark"
 		audio_res["route_claim"] = ROUTE_CLAIM
 		audio_res["note"] = "Staged frames use mark() only; the S01..S27 beat-marker entry point is never called."
-		m["audio"] = audio_res
+		m["audio"] = _scrub_audio(audio_res)
 	else:
 		m["audio"] = {
 			"schema": "tat2.audio_capture/1", "enabled": false,
@@ -1902,7 +1967,7 @@ func _capture() -> void:
 	print("P0B_ROUTE_CAPTURE_DONE status=%s beats=%d captured=%d deferred=%d partial=%d staged_failed=%d frame_errors=%d frames=%d errors=%d exit_ok=%s manifest=%s out=%s" % [
 		str(m.get("status", "")), rows.size(), captured, deferred, partial, failed,
 		frame_errors, int(counts.get("frames", 0)), errs.size(), str(exit_ok),
-		_manifest_path, _out_dir,
+		_scrub_path(_manifest_path), _scrub_path(_out_dir),
 	])
 	quit(0 if exit_ok else 1)
 
@@ -1943,7 +2008,7 @@ func _dry_run() -> void:
 	var counts: Dictionary = m["counts"] as Dictionary
 	print("P0B_ROUTE_DRY_RUN beats=%d planned=%d deferred=%d schema=%s manifest=%s" % [
 		int(counts.get("beats", 0)), int(counts.get("planned", 0)),
-		int(counts.get("deferred", 0)), SCHEMA, _manifest_path,
+		int(counts.get("deferred", 0)), SCHEMA, _scrub_path(_manifest_path),
 	])
 	quit(0)
 
@@ -2228,7 +2293,7 @@ func _run() -> void:
 	if not _setup_paths():
 		return
 	print("P0B_ROUTE_START mode=%s run=%s schema=%s seed=%s fov=%.2f size=%s out=%s manifest=%s" % [
-		_mode, _run_id, SCHEMA, _seed_arg, SHIPPED_FOV, str(SIZE), _out_dir, _manifest_path,
+		_mode, _run_id, SCHEMA, _seed_arg, SHIPPED_FOV, str(SIZE), _scrub_path(_out_dir), _scrub_path(_manifest_path),
 	])
 	if _mode == "dry-run":
 		_dry_run()

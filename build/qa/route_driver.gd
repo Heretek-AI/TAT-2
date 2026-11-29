@@ -232,12 +232,15 @@ func _init() -> void:
 	call_deferred("_run")
 
 
-## SEC-01/02/03: a tag is exactly one directory component. The shell wrapper
-## (`build/qa/route_driver.sh`) refuses anything outside [A-Za-z0-9._-] before it
-## interpolates the tag into `flock -c`; this is the in-process backstop for a
-## direct `--script route_driver.gd -- --tag=../escape` invocation.
+## SEC-01/02/03 + #48: a tag is exactly one directory component. The shell
+## wrapper (`build/qa/route_driver.sh`) refuses anything outside [A-Za-z0-9._-],
+## a leading '-', and an all-dot value before it reaches flock/Godot; this is
+## the in-process backstop for a direct
+## `--script route_driver.gd -- --tag=../escape` invocation.
 func _safe_tag(value: String) -> bool:
-	if value.is_empty() or value == "." or value == "..":
+	if value.is_empty() or value.begins_with("-"):
+		return false
+	if value.replace(".", "") == "":
 		return false
 	for i: int in range(value.length()):
 		var code: int = value.unicode_at(i)
@@ -384,7 +387,7 @@ func _base_manifest() -> Dictionary:
 		},
 		"run_id": "%s_%s" % [_tag, Time.get_datetime_string_from_system(true).replace(":", "").replace("-", "")],
 		"started_at_utc": _now_iso(),
-		"repo_root": _repo_root,
+		"repo_root": ".",
 		"git": {
 			"sha": _git_line(["rev-parse", "HEAD"]),
 			"sha_short": _git_line(["rev-parse", "--short", "HEAD"]),
@@ -731,7 +734,7 @@ func _run() -> void:
 	# SEC-01/02/03: refuse a tag that is not exactly one safe component before it
 	# is ever joined into an output path.
 	if not _safe_tag(_tag):
-		printerr("ROUTE_DRIVER FAIL: --tag must be one [A-Za-z0-9._-]+ component and not '.' or '..' (got %s)" % JSON.stringify(_tag))
+		printerr("ROUTE_DRIVER FAIL: --tag must be one [A-Za-z0-9._-]+ component, not all dots and not start with '-' (got %s)" % JSON.stringify(_tag))
 		quit(2)
 		return
 	var gs: Node = root.get_node_or_null("/root/GameState")

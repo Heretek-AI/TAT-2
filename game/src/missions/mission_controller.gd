@@ -23,6 +23,15 @@ const CivilianScript := preload("res://src/ai/civilian_npc.gd")
 const DoorScript := preload("res://src/interact/lockable_door.gd")
 const EscapeScript := preload("res://src/interact/escape_gate.gd")
 const SafeRoomDressingScript := preload("res://src/missions/safe_room_dressing.gd")
+## Issue #4 / Phase 17 task 17.1: the Den interactables used to compile inline
+## GDScript strings on every load (dynamic script + source_code). They are
+## checked-in scripts now, preloaded once as shared resources.
+const DenMapTableAreaScript := preload("res://src/missions/den_interactables/den_map_table_area.gd")
+const DenLedgerAreaScript := preload("res://src/missions/den_interactables/den_ledger_area.gd")
+const DenTelescopeAreaScript := preload("res://src/missions/den_interactables/den_telescope_area.gd")
+const DenWardrobeAreaScript := preload("res://src/missions/den_interactables/den_wardrobe_area.gd")
+const DenDecorationPedestalScript := preload("res://src/missions/den_interactables/den_decoration_pedestal.gd")
+const DenGramophoneAreaScript := preload("res://src/missions/den_interactables/den_gramophone_area.gd")
 const LightProbeScript := preload("res://src/stealth/light_probe.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const NavRuntimeScript := preload("res://src/ai/nav_runtime.gd")
@@ -1483,19 +1492,8 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	dsph.radius = 2.2
 	dcol.shape = dsph
 	desk_area.add_child(dcol)
-	var desk_script := GDScript.new()
-	# PORT COPY (no authored row): the port's Den map-table prompt. The glyph is
-	# live (interact), so the keycap follows a rebind/device swap.
-	desk_script.source_code = """extends Area3D
-var mission_ctrl: Node = null
-func get_interact_prompt() -> String:
-\treturn InputGlyphs.prompt("interact", UIStrings.loc("Enter Match").to_upper())
-func interact(_actor: Node) -> void:
-\tif mission_ctrl != null and mission_ctrl.has_method("open_contract_table_ui"):
-\t\tmission_ctrl.open_contract_table_ui()
-"""
-	desk_script.reload()
-	desk_area.set_script(desk_script)
+	# Issue #4: checked-in script (preloaded const), no per-load dynamic compile.
+	desk_area.set_script(DenMapTableAreaScript)
 	desk_area.set("mission_ctrl", self)
 	add_child(desk_area)
 
@@ -1522,17 +1520,7 @@ func interact(_actor: Node) -> void:
 	lsph.radius = 1.6
 	lcol.shape = lsph
 	ledger_area.add_child(lcol)
-	var l_script := GDScript.new()
-	l_script.source_code = """extends Area3D
-var mission_ctrl: Node = null
-func get_interact_prompt() -> String:
-\treturn InputGlyphs.prompt("interact", UIStrings.st_upper("ST_ThievesDen", "Ledger.Interact", "Read Ledger"))
-func interact(_actor: Node) -> void:
-\tif mission_ctrl != null and mission_ctrl.has_method("open_ledger_ui"):
-\t\tmission_ctrl.open_ledger_ui()
-"""
-	l_script.reload()
-	ledger_area.set_script(l_script)
+	ledger_area.set_script(DenLedgerAreaScript)
 	ledger_area.set("mission_ctrl", self)
 	add_child(ledger_area)
 
@@ -1552,19 +1540,7 @@ func interact(_actor: Node) -> void:
 	tsph.radius = 1.8
 	tcol.shape = tsph
 	tele_area.add_child(tcol)
-	var tele_script := GDScript.new()
-	tele_script.source_code = """extends Area3D
-var mission_ctrl: Node = null
-func get_interact_prompt() -> String:
-\tif mission_ctrl != null and mission_ctrl.get("_ponder_active") == true:
-\t\treturn InputGlyphs.prompt("interact", UIStrings.st_upper("ST_Interactables", "PromptHidingSpotExit", "Exit"))
-\treturn InputGlyphs.prompt("interact", UIStrings.st_upper("ST_Interactables", "PromptLookAtHubSecret", "Ponder"))
-func interact(_actor: Node) -> void:
-\tif mission_ctrl != null and mission_ctrl.has_method("toggle_telescope_ponder"):
-\t\tmission_ctrl.toggle_telescope_ponder()
-"""
-	tele_script.reload()
-	tele_area.set_script(tele_script)
+	tele_area.set_script(DenTelescopeAreaScript)
 	tele_area.set("mission_ctrl", self)
 	add_child(tele_area)
 
@@ -1605,17 +1581,7 @@ func interact(_actor: Node) -> void:
 	wsph.radius = 2.2
 	wcol.shape = wsph
 	ward_area.add_child(wcol)
-	var ward_script := GDScript.new()
-	ward_script.source_code = """extends Area3D
-var mission_ctrl: Node = null
-func get_interact_prompt() -> String:
-\treturn InputGlyphs.prompt("interact", UIStrings.loc("Customize Loadout").to_upper())
-func interact(_actor: Node) -> void:
-\tif mission_ctrl != null and mission_ctrl.has_method("open_wardrobe_ui"):
-\t\tmission_ctrl.open_wardrobe_ui()
-"""
-	ward_script.reload()
-	ward_area.set_script(ward_script)
+	ward_area.set_script(DenWardrobeAreaScript)
 	ward_area.set("mission_ctrl", self)
 	add_child(ward_area)
 
@@ -2886,58 +2852,8 @@ func _spawn_thieves_den_props(anchor: Vector3) -> void:
 	var deco_visual: Node3D = Node3D.new()
 	deco_visual.name = "DecorationVisual"
 	deco_area.add_child(deco_visual)
-	var deco_script := GDScript.new()
-	deco_script.source_code = """extends Area3D
-const DECORATIONS: Array[String] = ["faberge_egg", "owl_statue", "emerald"]
-const DECO_UE_MESHES: Dictionary = {
-\t"faberge_egg": "/Game/Art/Gameplay/Loot/LootMajor/FabergeEgg/SM_FabergeEggA",
-\t"owl_statue": "/Game/Art/Gameplay/Loot/LootMajor/FigurineOwl/SM_StatueOwlA",
-\t"emerald": "/Game/Art/Gameplay/Loot/LootMajor/HugeJewel/SM_HugeJewel",
-}
-var level_loader: Node = null
-var active_idx: int = 0
-func _ready() -> void:
-\tvar saved: String = str(SaveSystem.data.get("active_decoration", "faberge_egg"))
-\tvar found: int = DECORATIONS.find(saved)
-\tif found >= 0:
-\t\tactive_idx = found
-\t_rebuild_visual()
-func get_interact_prompt() -> String:
-\treturn InputGlyphs.prompt("interact", UIStrings.loc("Change Decoration").to_upper())
-func interact(_actor: Node) -> void:
-\tactive_idx = (active_idx + 1) % DECORATIONS.size()
-\tSaveSystem.data["active_decoration"] = DECORATIONS[active_idx]
-\tSaveSystem.write_save()
-\t_rebuild_visual()
-func _rebuild_visual() -> void:
-\tvar vis: Node3D = get_node_or_null("DecorationVisual") as Node3D
-\tif vis == null:
-\t\treturn
-\tfor c in vis.get_children():
-\t\tc.queue_free()
-\tvar key: String = DECORATIONS[active_idx]
-\tvar ue_mesh: String = str(DECO_UE_MESHES.get(key, ""))
-\tif ue_mesh != "" and level_loader != null and level_loader.has_method("_get_mesh_and_shape"):
-\t\tvar info: Dictionary = level_loader.call("_get_mesh_and_shape", ue_mesh)
-\t\tvar mesh: Mesh = info.get("mesh") as Mesh
-\t\tif mesh != null:
-\t\t\tvar mi := MeshInstance3D.new()
-\t\t\tmi.name = "DecoMesh"
-\t\t\tmi.mesh = mesh
-\t\t\tmi.scale = Vector3(0.35, 0.35, 0.35)
-\t\t\tvis.add_child(mi)
-\t\t\treturn
-\tvar glb_path: String = "res://assets/ue/Content/" + ue_mesh.trim_prefix("/Game/") + ".glb"
-\tif ue_mesh != "" and ResourceLoader.exists(glb_path):
-\t\tvar p: PackedScene = load(glb_path) as PackedScene
-\t\tif p != null:
-\t\t\tvar inst: Node3D = p.instantiate() as Node3D
-\t\t\tif inst != null:
-\t\t\t\tinst.scale = Vector3(0.35, 0.35, 0.35)
-\t\t\t\tvis.add_child(inst)
-"""
-	deco_script.reload()
-	deco_area.set_script(deco_script)
+	# Issue #4: checked-in script (preloaded const), no per-load dynamic compile.
+	deco_area.set_script(DenDecorationPedestalScript)
 	deco_area.set("level_loader", level_loader)
 	add_child(deco_area)
 
@@ -2951,22 +2867,7 @@ func _rebuild_visual() -> void:
 	gsph.radius = 1.3
 	gcol.shape = gsph
 	gram_area.add_child(gcol)
-	var gram_script := GDScript.new()
-	gram_script.source_code = """extends Area3D
-var playing: bool = false
-func get_interact_prompt() -> String:
-\treturn InputGlyphs.prompt("interact", UIStrings.loc("Turn Off").to_upper()) if playing else InputGlyphs.prompt("interact", UIStrings.loc("Turn On").to_upper())
-func interact(_actor: Node) -> void:
-\tplaying = not playing
-\tif AudioManager == null:
-\t\treturn
-\tif AudioManager.has_method("toggle_gramophone"):
-\t\tAudioManager.toggle_gramophone()
-\telif AudioManager.has_method("play_ui"):
-\t\tAudioManager.play_ui("click")
-"""
-	gram_script.reload()
-	gram_area.set_script(gram_script)
+	gram_area.set_script(DenGramophoneAreaScript)
 	add_child(gram_area)
 
 

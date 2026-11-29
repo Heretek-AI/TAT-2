@@ -65,6 +65,9 @@ const CLIP_GROUND_SPEED_BY_CLIP: Dictionary = {
 ## CombatHitbox states (0.920-1.170 s of a 2.133 s swing) while the played
 ## _Montage sibling repeats only the audio/VO events (RE-F-06/RE-F-12).
 const AnimNotifyScript = preload("res://src/player/anim_notify.gd")
+## Issue #4 / Phase 17 task 17.1: the carried-item belt proxy is a checked-in
+## script, preloaded once. It used to be a static dynamic-GDScript cache.
+const CarriedItemScript = preload("res://src/ai/guard_carried_item.gd")
 const SIGHT_RANGE: float = 20.0 # AIC_GuardBase Fresh SightRadius 2000cm
 const LOSE_SIGHT_RANGE: float = 30.0 # Bouncer/Hauntstable Fresh LoseSightRadius 3000cm (GuardBase Fresh=2500, see report)
 const HEARING_RANGE: float = 25.0 # AIC_GuardBase TATAISenseConfig_Hearing.HearingRange 2500cm
@@ -122,7 +125,6 @@ const REVIVE_HOLD_FALLBACK: float = 5.0 # GA_SyncedAbility_Revive InteractHoldDu
 const GUARD_REGEN_FALLBACK: float = 15.0 # CT_AIStats GuardBaseHealthRegenRate
 const GUARD_MAX_HP_FALLBACK: float = 30.0 # CT_AIStats GuardBaseHealth
 static var _downed_data: Dictionary = {}
-static var _carry_scr_cache: GDScript = null # P2 per-guard runtime compile: shared carried-item script, compiled once.
 # Detection ramps: time-to-detect(s) = agnostic * dist_m + critical_time;
 # rate = 100/time. Crouch x0.75 applies at/over crouch_min (DA_DetectionSettings).
 const DETECTION_RAMPS: Dictionary = {
@@ -2523,36 +2525,9 @@ func _rebuild_carried_visual() -> void:
 	_carried_node.position = Vector3(0.32, 0.96, 0.08)
 	_carried_node.add_to_group("loot")
 	_carried_node.set_meta("collected", false)
-	# P2 per-guard runtime GDScript compile: the carried-item script was built
-	# and compiled per guard. One shared script resource, compiled once, reused
-	# by every guard (UE path: none; Godot-side compile cache, fail-loud).
-	if _carry_scr_cache == null:
-		_carry_scr_cache = GDScript.new()
-		_carry_scr_cache.source_code = """extends Node3D
-var owner_guard: Node = null
-func get_interact_prompt() -> String:
-\tif owner_guard != null and owner_guard.has_method("get_interact_prompt"):
-\t\treturn str(owner_guard.call("get_interact_prompt"))
-\treturn "[F] PICK POCKET"
-func get_interact_point() -> Vector3:
-\t# W2: LOS targets the guard torso (not the belt prop), matching the
-\t# direct interact() gate in guard_ai.
-\tif owner_guard is Node3D:
-\t\treturn (owner_guard as Node3D).global_position + Vector3.UP * 1.1
-\treturn global_position + Vector3.UP * 0.5
-func interact(actor: Node) -> void:
-\t# P1 pickpocket gate bypass: this proxy used to call steal_carried_item
-\t# directly, skipping the owner's alert-state gate. Route through
-\t# interact(actor) so alert victims notice the attempt.
-\tif owner_guard != null and owner_guard.has_method("interact"):
-\t\towner_guard.call("interact", actor)
-"""
-		var scr_err: Error = _carry_scr_cache.reload()
-		if scr_err != OK:
-			push_error("[guard_ai] carried-item shared script failed to compile (UE key-belt visual path)")
-			assert(false, "carried item script compile failed")
-			return
-	_carried_node.set_script(_carry_scr_cache)
+	# Issue #4: checked-in script (preloaded const), no runtime compile and no
+	# static script cache to clear.
+	_carried_node.set_script(CarriedItemScript)
 	_carried_node.set("owner_guard", self)
 	visual_root.add_child(_carried_node)
 
@@ -2673,5 +2648,4 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 ## Drops per-guard shared caches held for the process lifetime.
 static func cleanup_static_caches() -> void:
 	_downed_data.clear()
-	_carry_scr_cache = null
 	StateTreeShadow.cleanup_static_caches()

@@ -50,6 +50,11 @@ EXTRA_FILES = [
     SRC / "interact" / "clue_item.gd",
     SRC / "interact" / "escape_gate.gd",
 ]
+# Issue #4: the six Den interactable prompts moved out of mission_controller.gd
+# into checked-in scripts (the inline GDScript.new() source strings are gone).
+# Keep scanning their new home so the routed/authored/invented totals stay the
+# same measurement rather than silently dropping eight routed strings.
+DEN_INTERACTABLE_FILES = sorted((SRC / "missions" / "den_interactables").glob("*.gd"))
 
 ARG = r'"((?:[^"\\]|\\.)*)"'
 HELPERS = [
@@ -398,7 +403,7 @@ def main() -> int:
     )
     args = ap.parse_args()
     tables, keyed, sources = load_authored()
-    files = UI_FILES + [p for p in EXTRA_FILES if p.exists()]
+    files = UI_FILES + [p for p in EXTRA_FILES if p.exists()] + DEN_INTERACTABLE_FILES
     if args.same_files_as:
         keep = []
         for p in files:

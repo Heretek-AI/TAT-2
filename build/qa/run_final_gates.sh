@@ -766,6 +766,7 @@ gate_marker runtime_smoke_scan "$OUT/runtime_smoke_scan.log" \
 qa_producer_tests() {
 	make test-producers || return $?
 	python3 "$ROOT/build/qa/test_parse_nav.py" || return $?
+	"$ROOT/build/qa/test_fetch_vgmstream.sh" || return $?
 	printf 'PRODUCER_TESTS PASS\n'
 }
 gate_marker producer_tests "$OUT/producer_tests.log" "PRODUCER_TESTS PASS" \

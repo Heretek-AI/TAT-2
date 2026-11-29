@@ -66,10 +66,11 @@ def main() -> None:
         "the Destructibles root keeps its trailing slash",
     )
     # The documented set is exactly the 15 roots; a new root must be deliberate.
+    root_needle = '"TAT/Content/'
     check(
-        roots_block.count('"TAT/Content/') == 15,
+        roots_block.count(root_needle) == 15,
         "the tables root list carries exactly 15 directory roots",
-        f"count={roots_block.count('"TAT/Content/')}",
+        f"count={roots_block.count(root_needle)}",
     )
 
     # 2. The levels predicate queues LS_ packages.

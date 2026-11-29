@@ -44,7 +44,7 @@ prep `[F] READY` (6 s countdown) → the game's deploy closure reloads
 | engine line | `TAT-2 run clock: map=guildhall mission=Mission.Guildhall.LootTheRoom main_s=3300.0 main_source=mission_row endgame_s=1200.0 endgame_source=project_settings` |
 | prep screen | `Cleanout Heist`; `Time Limit: 55 minutes`; `Contract Inactive` |
 | HUD clock | `54:50` = the live MM:SS countdown of 3290.6 s remaining (55:00 at the first main frame; the deploy spent ~9 s loading) |
-| spawn | authored `TATSafeRoomPlayerStart_0` at XZ `(127.2747, -5.3296)` |
+| spawn | authored `TATSafeRoomPlayerStart_0` at XZ `(127.2747, -5.3296)` *(baseline pose; superseded — the mission now follows the authored `BP_TATSafeRoom` link to the Area7 P-level start `(-15.109, 26.12, 82.775)`; see [`s12-spawn-ab.md`](s12-spawn-ab.md) and `HANDOFF_NEXT_AGENT.md` §2)* |
 
 The wrapper fails closed on the engine line (`ROUTE_DRIVER_CLOCK PASS
 main_source=mission_row main_s=3300`).

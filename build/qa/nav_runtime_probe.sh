@@ -14,12 +14,14 @@ LOCK="/tmp/opencode/tat2-godot.lock"
 # SEC (#43): TAT2_NAV_DIR is caller text that used to be interpolated into a
 # `flock ... -c` shell string. Allowlist it BEFORE any read or lock; the probe
 # below receives it as a single argv element, never as shell input.
-case "$NAV_DIR" in
-'' | *[!A-Za-z0-9._/+@:=,-]*)
-	echo "ABORT: TAT2_NAV_DIR contains a character outside [A-Za-z0-9._/+@:=,-] (got: '$NAV_DIR')" >&2
-	exit 2
-	;;
-esac
+if [ -n "${TAT2_NAV_DIR:-}" ]; then
+	case "$NAV_DIR" in
+	'' | *[!A-Za-z0-9._/+@:=,-]*)
+		printf 'ABORT: TAT2_NAV_DIR contains a character outside [A-Za-z0-9._/+@:=,-] (got: %q)\n' "$NAV_DIR" >&2
+		exit 2
+		;;
+	esac
+fi
 
 if [[ ! -f "$NAV_DIR/manifest.json" ]]; then
 	echo "nav_runtime_probe: missing $NAV_DIR/manifest.json" >&2

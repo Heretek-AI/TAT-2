@@ -2,7 +2,7 @@
 # W9-P0 capture wrapper: one Godot at a time, Xvfb, the shared flock, and
 # nvidia-smi + wall time recorded around the run.
 #
-#   build/qa/w9_capture.sh <prep|upper_foyer|foyer|saferoom> [tag] [WxH]
+#   build/qa/w9_capture.sh <prep|prep_nosky|prep_noui|prep_noperiph|prep_ledge|prep_report|upper_foyer|foyer|saferoom|foyer_sweep> [tag] [WxH]
 #
 # TAT2_AO=on|off is passed through to the game (see weather_profile.gd:341).
 # PNG output goes to build/qa/w9/captures (gitignored); the log and the two
@@ -21,27 +21,34 @@ LOCK="/tmp/opencode/tat2-godot.lock"
 # a `flock ... -c` shell string. Allowlist each one BEFORE any mkdir/pgrep/lock;
 # invalid values exit 2, and the run below reaches flock as argv only.
 case "$MODE" in
-prep | upper_foyer | foyer | saferoom) ;;
+prep | prep_nosky | prep_noui | prep_noperiph | prep_ledge | prep_report | upper_foyer | foyer | saferoom | foyer_sweep) ;;
 *)
-  echo "usage: w9_capture.sh <prep|upper_foyer|foyer|saferoom> [tag] [WxH]" >&2
-  echo "ABORT: mode must be prep|upper_foyer|foyer|saferoom (got: '$MODE')" >&2
+  echo "usage: w9_capture.sh <prep|prep_nosky|prep_noui|prep_noperiph|prep_ledge|prep_report|upper_foyer|foyer|saferoom|foyer_sweep> [tag] [WxH]" >&2
+  printf 'ABORT: unknown mode (got: %q)\n' "$MODE" >&2
   exit 2
   ;;
 esac
 case "$TAG" in
-'' | . | .. | *[!A-Za-z0-9._-]*)
-  echo "ABORT: tag must be one [A-Za-z0-9._-]+ component (got: '$TAG')" >&2
+'' | . | .. | -* | *[!A-Za-z0-9._-]*)
+  printf 'ABORT: tag must be one [A-Za-z0-9._-]+ component, not . or .. or all dots, no leading dash (got: %q)\n' "$TAG" >&2
+  exit 2
+  ;;
+esac
+case "$TAG" in
+*[!.]*) ;;
+*)
+  printf 'ABORT: tag must be one [A-Za-z0-9._-]+ component, not . or .. or all dots, no leading dash (got: %q)\n' "$TAG" >&2
   exit 2
   ;;
 esac
 if [[ ! "$SIZE" =~ ^[0-9]{1,5}x[0-9]{1,5}$ ]]; then
-  echo "ABORT: size must be <width>x<height> in digits (got: '$SIZE')" >&2
+  printf 'ABORT: size must be <width>x<height> in digits (got: %q)\n' "$SIZE" >&2
   exit 2
 fi
 case "$AO" in
 on | off) ;;
 *)
-  echo "ABORT: TAT2_AO must be on|off (got: '$AO')" >&2
+  printf 'ABORT: TAT2_AO must be on|off (got: %q)\n' "$AO" >&2
   exit 2
   ;;
 esac

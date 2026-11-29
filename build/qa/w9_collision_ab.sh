@@ -21,6 +21,7 @@ PROBE="res://tests/probe_collision_authored.gd"
 LOG_DIR="$ROOT/build/qa/w9/logs"
 LOCK="/tmp/opencode/tat2-godot.lock"
 mkdir -p "$LOG_DIR"
+mkdir -p "$(dirname "$LOCK")" 2>/dev/null || true
 
 run_mode() {
 	local mode="$1"

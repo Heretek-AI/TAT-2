@@ -54,10 +54,13 @@ The full 63-gate log set is in `docs/reports/logs/final/`.
 - `check-greps` fails on any live `flock -c` and on `GDScript.new()`/`.source_code`
   in `game/src`.
 
-## Floors raised, none lowered
+## Floors / inventory
 
 `compile.checked` 235 → 243 (Lane H's 8 scripts); `literal_greps.sh_files` 40 →
-50. All other floors were already at or below the measured values.
+50. `gate_manifest.retired` 40 → 39 is a legitimate inventory decrease:
+`probe_s12_spawn_ab.gd` moved from the retired list to an active gate, so the
+coverage did not fall. All other floors were already at or below the measured
+values.
 
 ## Residuals and known limits (recorded, not hidden)
 

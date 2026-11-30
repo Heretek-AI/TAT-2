@@ -13,6 +13,8 @@
 //   raw                   non-uasset files (locres, ini, ufont, uproject, AssetRegistry) -> OUT/raw
 //   cubemaps              authored sky TextureCube faces -> OUT/assets/TAT/Content/Cubemaps/<id>
 //   nav                   ARecastNavMesh tiles (decoded Detour + compressed Recast cache) -> OUT/nav
+using System.IO.Compression;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using CUE4Parse.Compression;
@@ -25,15 +27,32 @@ namespace TatExtract;
 public static class Program
 {
     /// <summary>
-    /// Oodle shared library resolved for this run. CUE4Parse downloads it on
-    /// first use if it is absent (network), so the extractor report records the
-    /// exact name/bytes/sha256 that decoded the paks. This is machine-local:
-    /// the library is not vendored and must be pre-seeded for an offline host.
+    /// Oodle shared library resolved for this run. The library is Epic's
+    /// redistributable: it is never vendored and never trusted on sight.
+    /// <see cref="EnsureOodle"/> verifies the SHA-256 pinned in
+    /// tools/tat-extract/oodle_pins.json BEFORE the library is handed to
+    /// CUE4Parse (i.e. before any NativeLibrary.Load), whether the file was
+    /// pre-seeded or just fetched. A mismatch fails closed: the extractor
+    /// exits instead of decoding paks with an unpinned native library.
+    /// Offline hosts must pre-seed the pinned file (see the pins file).
     /// </summary>
     public static string? OodleLibPath;
 
     /// <summary>SHA-256 of <see cref="OodleLibPath"/> (lower-case hex).</summary>
     public static string? OodleLibSha256;
+
+    // Oodle supply-chain pins, issue #72 BETA-01. Source of truth is
+    // tools/tat-extract/oodle_pins.json; tools/test_toolchain_pins.py asserts
+    // these constants agree with that file. Update both together, never one.
+    const string OodleRelease = "2026-06-04-1357"; // Oodle 2.9.16
+    const string OodleZipUrl =
+        "https://github.com/WorkingRobot/OodleUE/releases/download/2026-06-04-1357/gcc-x64-release.zip";
+    const string OodleZipSha256 =
+        "458c66945ea6124d4f6fcf64cec5601ab230f61f6677a6ecab6cca621a9d0e11";
+    const string OodleZipEntry = "lib/liboodle-data-shared.so";
+    const string OodleLibSha256Pinned =
+        "f21d70299bbe873f63e8aef778b30f4dee6dec1fc09140c185caf1f8d153f771";
+    const long OodleLibBytes = 1134304;
 
     public static int Main(string[] args)
     {
@@ -104,15 +123,101 @@ public static class Program
 
     static string EnsureOodle()
     {
+        if (!OperatingSystem.IsLinux())
+            throw new InvalidOperationException(
+                "Oodle pins cover Linux only (liboodle-data-shared.so); " +
+                "refusing to fetch an unpinned library on this OS.");
         var path = Path.Combine(AppContext.BaseDirectory, OodleHelper.OodleFileName);
-        // First run with no vendored Oodle lib downloads it (network). Fail before
-        // mounting if that is impossible, then pin what was actually resolved.
-        if (!File.Exists(path) && !OodleHelper.DownloadOodleDll(ref path)) throw new Exception("could not fetch oodle");
+        // A pre-seeded file is verified BEFORE it is handed to CUE4Parse
+        // (before any NativeLibrary.Load). A wrong-byte file fails here,
+        // never inside the loader.
+        if (File.Exists(path))
+        {
+            VerifyOodleFileOrThrow(path, preSeeded: true);
+        }
+        else
+        {
+            FetchOodleVerified(path);
+        }
         OodleLibPath = path;
-        OodleLibSha256 = File.Exists(path)
-            ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant()
-            : "missing";
+        OodleLibSha256 = Sha256File(path);
         return path;
+    }
+
+    static string Sha256File(string path)
+        => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+
+    // Fail-closed gate shared by the pre-seeded and freshly-fetched paths.
+    static void VerifyOodleFileOrThrow(string path, bool preSeeded)
+    {
+        var origin = preSeeded ? "pre-seeded" : "fetched";
+        long bytes;
+        try { bytes = new FileInfo(path).Length; }
+        catch (Exception e)
+        {
+            throw new InvalidOperationException(
+                $"could not stat {origin} Oodle lib {path}: {e.Message}");
+        }
+        if (bytes != OodleLibBytes)
+            throw new InvalidOperationException(
+                $"Oodle lib size mismatch ({origin} {path}: {bytes} bytes, " +
+                $"pinned {OodleLibBytes}); delete it and re-run to fetch the " +
+                $"pinned OodleUE {OodleRelease} build, or pre-seed the pinned file.");
+        var sha = Sha256File(path);
+        if (!sha.Equals(OodleLibSha256Pinned, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                $"Oodle lib sha256 mismatch ({origin} {path}: {sha}, " +
+                $"pinned {OodleLibSha256Pinned}); delete it and re-run to fetch " +
+                $"the pinned OodleUE {OodleRelease} build, or pre-seed the pinned file.");
+    }
+
+    // Download the pinned release zip to a private temp file, verify the zip
+    // hash BEFORE unpacking, extract the single pinned entry to a temp file
+    // beside the target, verify the lib, then atomic-rename into place.
+    // CUE4Parse's OodleHelper fetch helper is deliberately NOT used: it
+    // trusts any pre-existing file and hashes nothing before load.
+    static void FetchOodleVerified(string path)
+    {
+        var dir = Path.GetDirectoryName(path) ?? AppContext.BaseDirectory;
+        var tmpZip = Path.GetTempFileName();
+        try
+        {
+            using (var http = new HttpClient())
+            {
+                var zipBytes = http.GetByteArrayAsync(OodleZipUrl).GetAwaiter().GetResult();
+                File.WriteAllBytes(tmpZip, zipBytes);
+            }
+            var zipSha = Sha256File(tmpZip);
+            if (!zipSha.Equals(OodleZipSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"Oodle zip sha256 mismatch ({OodleZipUrl}: {zipSha}, " +
+                    $"pinned {OodleZipSha256}); refusing to unpack.");
+            var tmpLib = Path.Combine(dir, ".oodle-fetch-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                using (var zip = ZipFile.OpenRead(tmpZip))
+                {
+                    var entry = zip.GetEntry(OodleZipEntry)
+                        ?? throw new InvalidOperationException(
+                            $"Oodle zip has no entry {OodleZipEntry}; refusing to unpack.");
+                    entry.ExtractToFile(tmpLib);
+                }
+                VerifyOodleFileOrThrow(tmpLib, preSeeded: false);
+                // Fails if `path` appeared concurrently: never overwrite blindly.
+                File.Move(tmpLib, path);
+            }
+            catch
+            {
+                try { if (File.Exists(tmpLib)) File.Delete(tmpLib); } catch { }
+                throw;
+            }
+        }
+        finally
+        {
+            try { if (File.Exists(tmpZip)) File.Delete(tmpZip); } catch { }
+        }
+        // Re-hash the final path: the rename target is what gets loaded.
+        VerifyOodleFileOrThrow(path, preSeeded: false);
     }
 }
 

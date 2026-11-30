@@ -37,9 +37,11 @@ CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 
 # Run from the extractor directory so tools/tat-extract/global.json is honoured:
 # dotnet resolves global.json from the current working directory upward, and the
-# file pins the .NET 10 SDK band with `latestFeature` so any installed 10.0.x
-# feature band (the host's 10.0.4xx here) satisfies it. The host's exact SDK
-# update is machine-local, not committed; the extractor report records the
+# file pins the exact .NET 10 SDK (10.0.404) with rollForward=disable, so
+# only that SDK builds the extractor. NuGet.Config restricts restore to
+# nuget.org and packages.lock.json hash-locks the full transitive closure
+# (issue #72 BETA-05). A host SDK update needs a deliberate global.json +
+# lock-file bump; the extractor report records the
 # runtime that actually built/ran it (extracted/extract_report.json).
 build-extractor:
 	cd tools/tat-extract && DOTNET_ROOT=$(HOME)/.dotnet10 PATH=$(HOME)/.dotnet10:$(PATH) $(DOTNET) build -c Release
@@ -60,11 +62,15 @@ json: build-extractor
 
 extract-json: json
 
-# First run needs network: CUE4Parse's Oodle helper downloads the Oodle shared
-# library into the extractor build directory the first time `extract` mounts a
-# pak. The library is not vendored (it is Epic's redistributable), so an offline
-# or fresh CI host must pre-seed it; the resolved library name/bytes/sha256 and
-# the host runtime are written to extracted/extract_report.json on every run.
+# First run needs network: the extractor fetches the pinned OodleUE release
+# zip, verifies its SHA-256 before unpacking, and atomic-renames the verified
+# liboodle-data-shared.so into the extractor build directory the first time
+# `extract` mounts a pak. The library is not vendored (it is Epic's
+# redistributable), so an offline or fresh CI host must pre-seed the pinned
+# file (see tools/tat-extract/oodle_pins.json); a wrong-byte file fails closed
+# before any NativeLibrary.Load. The resolved library name/bytes/sha256 and
+# the host runtime are written to extracted/extract_report.json on every run,
+# and `make audit` requires that report to carry the pinned hash.
 extract: build-extractor cubemaps
 	$(EX) list
 	$(EX) raw

@@ -6,6 +6,10 @@
     <RootNamespace>tat_extract</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Supply-chain pin (issue #72 BETA-05): the full transitive closure is
+         hash-locked in packages.lock.json. A floating range or an unlocked
+         restore fails instead of silently resolving. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <ItemGroup>

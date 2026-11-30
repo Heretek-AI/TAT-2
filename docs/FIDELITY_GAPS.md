@@ -773,7 +773,12 @@ and the recorded-run evidence in
 - Input: the authored IMC table drives 39 InputMap blocks; right-stick look, rebinding and
   rebind-aware prompt glyphs work.
 - State: corrupt saves are quarantined instead of overwritten, the payout outbox has real
-  callers, and co-op resolves host-authoritatively.
+  callers, and co-op resolves host-authoritatively. Payout idempotency is a
+  bounded applied-match ledger (F-ALPHA-01, cap 128, oldest evicted first):
+  immediate and historical (A→B→A) replays are rejected as duplicates and a
+  corrupt ledger rebuilds from the trusted `last_match` anchor — at the cost
+  that a corrupted ledger only anchors the latest id and evicted ids can
+  re-bank, both documented bounds, not regressions.
 - Audio: the Wwise control plane is produced and consumed (130 buses, per-event attenuation,
   occlusion, music, 645 VO lines, emitted from 90 emitters).
 - VFX: activation flags are honoured (3,308 → 1,048 instances), 810 placements carry

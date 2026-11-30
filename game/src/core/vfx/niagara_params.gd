@@ -446,6 +446,10 @@ static func _load_file(abs_path: String) -> Array:
 
 
 ## Process cache stats (files parsed, components decoded) for the probe.
+## `files`/`components`/`decoded` are combined totals across the raw
+## development cache and the versioned generated overrides (the production
+## path is generated-dominant, so raw-only counts underreport); the
+## `raw_*`/`generated_*` pairs keep each source available separately.
 static func cache_stats() -> Dictionary:
 	var comps: int = 0
 	var decoded: int = 0
@@ -454,4 +458,23 @@ static func cache_stats() -> Dictionary:
 			comps += 1
 			if not ((c_v as Dictionary).get("params", {}) as Dictionary).is_empty():
 				decoded += 1
-	return {"files": _files.size(), "components": comps, "decoded": decoded}
+	var gen_files: int = 0
+	var gen_comps: int = 0
+	var gen_decoded: int = 0
+	for k: String in _overrides.keys():
+		gen_files += 1
+		for c_v: Variant in _overrides[k] as Array:
+			gen_comps += 1
+			if not ((c_v as Dictionary).get("params", {}) as Dictionary).is_empty():
+				gen_decoded += 1
+	return {
+		"files": _files.size() + gen_files,
+		"components": comps + gen_comps,
+		"decoded": decoded + gen_decoded,
+		"raw_files": _files.size(),
+		"raw_components": comps,
+		"raw_decoded": decoded,
+		"generated_files": gen_files,
+		"generated_components": gen_comps,
+		"generated_decoded": gen_decoded,
+	}

@@ -1,4 +1,7 @@
-DOTNET := $(HOME)/.dotnet10/dotnet
+# Overridable install root for hosts where the pinned SDK lives elsewhere
+# (the exact 10.0.404 SDK + locked restore are still enforced by global.json).
+DOTNET_ROOT ?= $(HOME)/.dotnet10
+DOTNET := $(DOTNET_ROOT)/dotnet
 # Prefer the native 4.7.2 binary; tools/godot falls back to Flatpak.
 GODOT  ?= tools/godot
 EX     := tools/tat-extract/bin/Release/net10.0/tat-extract
@@ -44,7 +47,7 @@ CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 # lock-file bump; the extractor report records the
 # runtime that actually built/ran it (extracted/extract_report.json).
 build-extractor:
-	cd tools/tat-extract && DOTNET_ROOT=$(HOME)/.dotnet10 PATH=$(HOME)/.dotnet10:$(PATH) $(DOTNET) build -c Release
+	cd tools/tat-extract && DOTNET_ROOT=$(DOTNET_ROOT) PATH=$(DOTNET_ROOT):$(PATH) $(DOTNET) build -c Release
 	cp tools/tat-extract/native/linux-x64/CUE4Parse-Natives.so tools/tat-extract/bin/Release/net10.0/
 
 # P3-3B.4 / round-2 F3: standalone filtered package dump for Destructibles.

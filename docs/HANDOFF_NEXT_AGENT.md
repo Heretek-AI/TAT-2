@@ -177,8 +177,14 @@ private data into git.
    the graybox top at 23.159.
 5. Follow the `BP_TATSafeRoom → SafeRoomPlayerStart` **link**, never match
    `AreaIndex` to `SafeRoomIndex` (1-based Area6 vs 0-based SafeRoom7).
-6. Capsule-centre reach keeps `INTERACT_RANGE = 1.75`; every consumer
-   (selection, hold, pickpocket, takedown) must share the one predicate.
+6. Capsule-centre reach keeps `INTERACT_RANGE = 1.75`; every INTERACT
+   consumer (selection, steal-hold, pickpocket) must share the one predicate.
+   Takedown is the documented combat exception (F-ALPHA-04): a melee swing
+   reaches past the targeter press, so prompt, swing gate and contact gate
+   share `BLACKJACK_REACH_M = 2.4` and the same capsule-centre origin instead.
+   Do not reunify to 1.75 without re-measuring the 2.2 m live hold (run_tests
+   55c-live, `probe_blackjack_race.gd` Phase B); the boundary matrix
+   (1.74/1.76/2.39/2.41, Phase C) pins the contract.
 7. Move no NPC to pass a beat; record selection gaps honestly.
 8. `MI_LightBeam_SM` stays the additive-beam exception (T2-04-C); keep its
    negative controls and the 15 authored params.

@@ -313,6 +313,10 @@ func _run() -> void:
 			print("COL_MAP_ASSERT map=%s coverage>=%.3f dropped==0 coverage=%.3f dropped=%d %s" % [
 				map_id, MIN_AUTHORED_ELEMENT_COVERAGE, coverage, dropped, "PASS" if map_ok else "FAIL"])
 		else:
+			# N-P2 aabb control (#71 R4): zero authored elements, or the SKIP
+			# would pass a mode-flag regression that ran the authored path.
+			if authored_elements > 0:
+				_fail("%s: aabb mode produced %d authored elements (want 0)" % [map_id, authored_elements])
 			print("COL_MAP_ASSERT map=%s coverage>=%.3f dropped==0 coverage=%.3f dropped=%d SKIP (mode=%s)" % [
 				map_id, MIN_AUTHORED_ELEMENT_COVERAGE, coverage, dropped, active_mode])
 		maps_checked += 1

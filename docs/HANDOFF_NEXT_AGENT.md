@@ -1,13 +1,15 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `38bb058` (`main`, PR #65 merge).
-**W12 code/gate head:** `a0030f6` (`measured_on`); one serial **63-gate** run at
-`1c13823`, `FINAL_GATES PASS gates=63`, logs in `docs/reports/logs/final/`.
-**Previous baseline:** Phase 3C `3451b88` / `900f8eb` (superseded by W12).
+**Repo:** `<repo>` · **Current tip:** `a48f5ae` (`main`, PR #78 merge).
+**Wave-1 code/gate head:** `3424544`; one serial **63-gate** run,
+`FINAL_GATES PASS gates=63`, logs in `docs/reports/logs/final/`
+(committed in `57638ef`).
+**Previous baseline:** W12 `a0030f6` (`measured_on`, still the ratchet pin);
+Phase 3C `3451b88` / `900f8eb` (superseded by W12).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on
 `$PATH`). Forward+ · Jolt 60 Hz · 1280×720 base · Linux x86_64.
 **Working tree:** tracked tree clean.
-**Read first:** Phase 3C wave report
+**Read first:** this file §2 (Wave-1 record), then Phase 3C wave report
 [`docs/reports/phase3c-route-unblock-20261128.md`](reports/phase3c-route-unblock-20261128.md);
 triage [`docs/reports/phase3c-triage-20261128.md`](reports/phase3c-triage-20261128.md);
 S12 A/B [`docs/reports/s12-spawn-ab.md`](reports/s12-spawn-ab.md); GPU
@@ -26,14 +28,14 @@ directly — always land through a PR.
 
 | Item | State |
 |---|---|
-| Phase 3C wave | **Merged** (PR #22, 6 tasks strict-verified, 7th closed by merge) |
+| Wave-1 | **Merged** (PR #78, T1-economy + T4-toolchain + T5-gates + review rounds; 62 review threads, 0 open at merge) |
 | Played route | **13/27 beats, 64/120 rows, `route_claim=none`** — partial, not relabelled |
-| Gate set | **63 gates**, `make gate-ratchet` PASS at `measured_on=a0030f6` |
-| Full serial re-run | **PASS 63/63** at `1c13823` (issue #24) |
-| Security | Audits CLEAN, challenges PASS on every task; 4 Low follow-ups open (#29) |
-| Sonar / hygiene | Green on the merge (new-reliability fixed, baseline path repo-relative) |
-| WIP branches | All merged/deleted except `wip/phase3-played-route-20261128` (blocked, unmerged) |
-| Issues | 28/30 closed; only **#13** (owner-only Cleanout live capture) remains open |
+| Gate set | **63 gates**, `make gate-ratchet` PASS (floor `export_preset_guard.checks` 2→9 on live 9-evidence; `measured_on` still `a0030f6`) |
+| Full serial re-run | **PASS 63/63** at `3424544` (this wave; logs committed in `57638ef`) |
+| Security | Sonar quality gate green (S5445 temp-file fix); approvals externalized to PR review + branch ruleset (attestation is tamper-evident, not proof) |
+| Sonar / hygiene | Sonar + CodeQL green; GDScript ratchet green; hygiene machine-paths green; workflow-security flags the org-template `ocr.yml` issue_comment trigger (org side, untouched) |
+| WIP branches | `wave1/integration-69-72-73` merged — safe to delete. Still open: `wip/phase3-played-route-20261128` (blocked, unmerged) |
+| Issues | Closed this wave: **#69 #72 #73**. Open: **#13** (owner-only Cleanout live capture), **#70 #71** (alpha T2/T3 lanes), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
 
 ## 2. What landed in Phase 3C (PR #22)
 
@@ -74,45 +76,72 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 
 ## 4. Next work
 
-1. **#13 Cleanout live reference** — owner-only: the official Cleanout Heist
+1. **Deferred lanes (open issues, in rough priority):** T2 beam/material
+   **#70** (exact-path beam predicate + axis metadata); T3 runtime **#71**
+   (takedown contract, roof A/B citation, missing-DB probe, run-id — the
+   run-id token part already landed in Wave-1); T6 harness **#74 + #75**
+   (evidence containment, live-capture traversal/injection, hygiene);
+   T7 docs/ratchet **#76** (headline/ratchet-floor reconciliation, V6-03
+   template, VO rationale). None of these were touched by Wave-1 except
+   the #71 token.
+2. **#81 M2.3 clock adjudication** — the M2 gate pins `--fixed-fps 10` as
+   a repeatability setting (uncapped idle host: z=-0.045 vs bound -0.05;
+   fixed 10 fps: z=-0.094, green). Decide: test awaits settle, keep the
+   pinned clock as policy, or accept the deviation. Game code needs no
+   change; do not touch the test without this adjudication.
+3. **Branch ruleset** — apply it: 1 approval, required checks (incl.
+   Sonar/CodeQL/workflow-security). Proposal is in the PR #78 thread.
+4. **Org-template hygiene** — `ocr.yml` `issue_comment` trigger fails the
+   workflow-security job; the file is org-sync-managed, fix it org-side.
+5. **#13 Cleanout live reference** — owner-only: the official Cleanout Heist
    capture (55-minute brick safe room), not the Staff-mission capture. Keep
    `route_claim=none` until 27/27 beats are driven.
-2. **Performance matrix** — the sustained run, per-process VRAM and thermal
+6. **Performance matrix** — the sustained run, per-process VRAM and thermal
    pass remain pending. `perf_guard_contract` is a wrapper/thermal-contract test,
    not a performance measurement.
-3. **KF27 `core_neutral` / `glow_falloff`** — authored-graph producer item
+7. **KF27 `core_neutral` / `glow_falloff`** — authored-graph producer item
    (T_Noise2/T_Noise_01/HueShift); the side-on pose is landed and scores 8/9.
-4. **Scene-variant live coverage** — the loader applies the seeded overrides,
+8. **Scene-variant live coverage** — the loader applies the seeded overrides,
    but the 70 override-bearing records live on Templates/Buildings that the
    loader does not spawn; Contract 02 remains `applied=0` until a data change.
 
 ## 5. Open issues
 
-- **#13 only:** Cleanout live reference capture (owner/human-only).
+- **#13:** Cleanout live reference capture (owner/human-only).
+- **#70 #71:** alpha T2/T3 lanes (beam predicate/axis; takedown, roof A/B,
+  missing-DB, run-id remainder — token part landed in Wave-1).
+- **#74 #75:** gamma harness lanes (evidence containment/finalization;
+  live-capture traversal/injection + gate/hygiene residuals).
+- **#76:** delta docs/ratchet lane (headlines, floors, V6-03, VO rationale).
+- **#81:** M2.3 frame-pacing tracking (test untouched; gate pinned).
+- **Closed in Wave-1 (PR #78):** #69 #72 #73, all with per-issue acceptance
+  criteria in the PR description and 62 review threads closed at 0 open.
 - **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (28 total). The 63-gate
   report is [`docs/reports/w12-issue-burndown-20261129.md`](reports/w12-issue-burndown-20261129.md).
 
 ## 6. Current gate set (63) — values to keep
 
-Raised floors re-measured at the PR head: compile **235**/0, den_spawn
-**12**/0, p1_safe **91**/0, route_npcs **8**/0, manifest **113**/73/40/0.
-Everything else carried from the `5337828` logs: run_tests **329**/0, M2
-**12**/0, E2E **310**/310 (T1=117 T2=110 T3=25 T4=14 S2=22 A2=22), p2
-17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO 60/0, AEM 77/0,
-cubemap 51/0, P5 UI 54 + `GEM_PAYLOAD layers=21`, P1 86/49/9/44/31,
-landscape 7/0, nav 97/0, GC 55/0, collision
+Measured Wave-1 at `3424544` (logs committed): compile **244**/0,
+den_spawn **12**/0, p1_safe **91**/0, route_npcs **8**/0, manifest
+**115**/76/39/0, run_tests **fails=0** (334 PASS lines incl. T02 token asserts and
+90.48–90.83 ledger/padded/boundary checks), M2 **12/0** (under the
+`--fixed-fps 10` pin, see #81), E2E **310/310** (T1=117 T2=110 T3=25 T4=14
+S2=22 A2=22), p2 17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO
+60/0, AEM 77/0, cubemap 51/0, P5 UI 54 + `GEM_PAYLOAD layers=21`, P1
+86/49/9/44/31, landscape 7/0, nav 97/0, GC 55/0, collision
 `min_coverage=0.869 coverage_ppm=868852 dropped=0 planar_skipped=2`,
 locks 162, Den window 44, capture 9/23, KF27 9/9 reference-only, route
 self-test 62/0, scorer 25/25, smoke exit=124 errors=0 `mission_ready=1`,
-errscan `31/33 + 0-1/2 + 482-495/495 new=0`, audit 12664/12703 (floor
-12660), texture 1567/796/1/0, strings 311/199/112, perf 78/78, ratchet
-PASS (59 gates / 60 bindings, report =
-`docs/reports/phase3c-route-unblock-20261128.md`).
+errscan ceilings `33 / 2 / 578 new=0`, audit PASS 12664/12703 (floor
+12660), texture 1567/796/1/0, strings 311/199/112, perf 78/78,
+toolchain pins 72/0, consumer schemas 28/28, schemas PASS, ratchet PASS
+(floor `export_preset_guard.checks` 2→9 on live 9-evidence,
+`measured_on` still `a0030f6`).
 
 ```bash
-build/qa/run_final_gates.sh          # 59 gates, serial; no outer flock
+build/qa/run_final_gates.sh          # 63 gates, serial; no outer flock
 tools/godot --headless --path game --script "$PWD/tools/check_scripts_compile.gd"
-make test                            # run_tests.gd, 329 checks
+make test                            # run_tests.gd (334 PASS lines at Wave-1)
 tools/godot --headless --path game --script res://tests/e2e/run_e2e_tests.gd
 make audit                           # incl. string-audit + check-greps
 make gate-ratchet                    # floors + committed logs agree
@@ -125,7 +154,8 @@ private data into git.
 ## 7. Machine, CI and data state
 
 - **WIP on `origin`:** only `wip/phase3-played-route-20261128` (`ac7b3b2`,
-  blocked, unmerged). All other Phase 3/3C branches deleted.
+  blocked, unmerged). `wave1/integration-69-72-73` merged via PR #78 —
+  safe to delete.
 - **Extracted content** (`extracted/`, `game/assets/ue/`,
   `game/data/generated/`, `build/` artifacts, `game/.godot/`) is git-ignored
   and private. Regenerate with the producers, never hand-edit. The shared
@@ -137,7 +167,7 @@ private data into git.
   Defaults: `TAT2_AEM=fixed`, `TAT2_IBL=off`, `TAT2_NAV=off`,
   `TAT2_STATETREE=off` (no cutover without the producer contract).
 
-## 8. Traps to carry forward (top 10)
+## 8. Traps to carry forward (top 12)
 
 1. `godot` is not on `$PATH`; use `tools/godot` (native 4.7.2).
 2. Never edit `game/` while a Godot process is running.
@@ -156,23 +186,33 @@ private data into git.
    argv; `--out`/evidence roots stay repo-contained.
 10. `route_claim` stays `none` unless 27/27 beats are driven with tokens;
     a partial is reported as a partial.
+11. Rebuild the import cache (`--headless --path game --import`, gitignored
+    state only) after any re-extract/normalize before trusting
+    `ResourceLoader.exists` probes — fresh dumps invalidate it silently
+    (M2-adjacent cubemap `face files resolve` red herring, Wave-1).
+12. A one-frame post-equip pose assert measures host frame pacing, not the
+    game (0.2 s crossfade × unbounded delta); do not tune it to go green —
+    adjudicate in #81 first.
 
 ## 9. Evidence map
 
+- Wave-1: PR #78 (per-issue acceptance criteria + 62 resolved threads);
+  final 63-gate logs in `docs/reports/logs/final/` (committed);
+  M2.3 tracking issue #81; ledger bound noted in `docs/FIDELITY_GAPS.md`.
 - Phase 3C wave: `docs/reports/phase3c-route-unblock-20261128.md`; triage:
   `docs/reports/phase3c-triage-20261128.md`; S12 A/B:
   `docs/reports/s12-spawn-ab.md`; route evidence:
   `docs/reports/logs/p0b-route-driver/phase3c_route/`.
 - GPU look: `docs/reports/phase3-gpu-20261128.md`; instruments:
   `docs/reports/phase3-played-route-instruments.md`.
-- Fidelity tracker: `docs/FIDELITY_GAPS.md`; issues #2–#4, #11, #13, #24–#29.
+- Fidelity tracker: `docs/FIDELITY_GAPS.md`; issues #13, #70–#76, #81.
 - Operating rules and the full trap list: `AGENTS.md`.
 
 ## 10. Definition of done for the next wave
 
 ```bash
 git status --short                       # clean
-build/qa/run_final_gates.sh              # 59/59 (or more), no expected failure
+build/qa/run_final_gates.sh              # 63/63, no expected failure
 make audit                               # exit 0
 make gate-ratchet                        # PASS at the new measured_on
 ```
@@ -181,49 +221,51 @@ Then, in the same wave: update `docs/FIDELITY_GAPS.md`, a
 `docs/reports/<wave>.md` with measured evidence, and this handoff (HEAD,
 gates, open work); raise floors; land through a PR.
 
-## 11. Wave-1 T4 toolchain pins (issue #72, branch `wave1/t4-toolchain-pins-72`)
+## 11. What landed in Wave-1 (PR #78, merged as `a48f5ae`)
 
-Supply-chain pins, no gameplay impact. No Godot run was needed or used.
+Three lanes + four review rounds; 62 review threads, 0 open at merge;
+`FINAL_GATES PASS gates=63` at `3424544` (logs committed in `57638ef`).
 
-- **BETA-01 Oodle:** `tools/tat-extract/oodle_pins.json` (OodleUE
-  2026-06-04-1357 / Oodle 2.9.16; zip sha `458c6694…`, lib sha
-  `f21d7029…`, 1134304 bytes — zip hash measured from a fresh upstream
-  download, which matched the machine-local lib byte-for-byte).
-  `Program.cs` verifies zip-before-unpack, lib-before-rename, and re-hashes
-  after the atomic rename; a wrong-byte file fails before any
-  `NativeLibrary.Load` (proven live both ways in
-  `tools/test_toolchain_pins.py`, 71 checks). `make audit` now requires
-  `extracted/extract_report.json` to carry the pinned hash.
-- **BETA-05 engine/SDK/NuGet:** `tools/godot` allowlists Godot
-  `4.7.2.stable.official.ed1daf0bf` (native binary also hash-pinned);
-  `GODOT_BIN=/bin/true` fails closed (exit 3, live-proven). `global.json`
-  pins SDK `10.0.404` with `rollForward=disable`; `NuGet.Config`
-  restricts restore to nuget.org and `packages.lock.json` hash-locks all
-  44 transitive deps (NuGet records even exact versions as `[x, )`
-  ranges, so the lock is the actual pin).
-- **BETA-07/10 CVE watch (unresolved upstream, documented):** Godot 4.7.2
-  (CVE-2026-110734/35/36) and FFmpeg 9.1 (CVE-2026-135733/76076) stay
-  pinned; the repo's ffmpeg calls use fixed theora/vorbis + ffprobe
-  (no zmq/azmq path exists) and inputs are trusted private assets, so
-  exposure is config-dependent only. Upgrade path: bump pin + hash +
-  baseline stamp together; never bump the version string alone.
-  Residual: transitive SixLabors.ImageSharp 3.1.12 carries known-high
-  NU1903 advisories via CUE4Parse-Conversion — needs an upstream release
-  to clear; the lock file contains the exposure.
-- **BETA-11 CI:** `sonar.yml` pins `ubuntu-24.04` (both jobs) and exact
-  Python `3.11.18` (manifest-listed on 2026-11-30); all three action SHAs
-  re-verified against upstream tags. Hosted runners offer no digests, so
-  the fixed major image + exact tools + SHA-pinned actions are the
-  control. `uvx zizmor@1.30.1` survives only in skill docs (name-only);
-  no workflow uses setup-uv.
-- **Post-merge unblock (integrator, main checkout):** `make build-extractor`
-  (new SDK/lock state), then any extractor command — `make extract` —
-  which verifies the pinned lib and writes `extract_report.json`, then
-  `make audit-refresh-stamps REASON=... APPROVED_BY='reviewer:<name>'` to
-  accept the re-stamped infra. APPROVED_BY is mandatory (the Makefile and
-  the audit both fail closed without it) and must name the independent
-  reviewer who approved the re-baseline — self-approval is recorded as such
-  and still needs PR review. Until then `make audit` fails closed with
-  exactly one failure (`oodle-report: MISSING`). `make test-producers` is
-  green (17/17, incl. the new suite and the `test_manifest_audit` fixture
-  now seeded with a pinned report).
+- **T1 economy (#69, P1):** `SaveSystem.bank_payout()` is idempotent over a
+  bounded applied-`match_id` ledger (cap 128, oldest evicted; corrupt ledgers
+  rebuild from the trusted `last_match` anchor; blank ids never ledgered).
+  Match ids canonicalize strip-cut-strip so padded and overlong-boundary
+  replays are duplicates (suite 90: 90.48–90.83). Same-second restarts get a
+  per-process token in `loot_run_id` (map-seconds-serial-token; #71 part —
+  A11/A17 remainder stays in the T3 lane). Bounds: corrupt ledger anchors
+  only the latest id; evicted ids can re-bank. Both documented, not regressions.
+- **T4 toolchain (#72, no gameplay impact):** Oodle ZIP+lib SHA-256 pinned and
+  verified pre-load (streamed hash, bounded+timed fetch, install-race falls
+  through to re-verification; `GetTempFileName` replaced per Sonar S5445);
+  `tools/godot` allowlists 4.7.2 by version+hash on the canonical path
+  (version-only elsewhere — comment states the exact guarantee);
+  `global.json` pins SDK `10.0.404` + locked restore (incl.
+  `RestoreLockedMode`); CI pins (`ubuntu-24.04`, exact Python, SHA-pinned
+  actions). `test_toolchain_pins` 72/72 with a live mount-stage positive
+  control. CVE watch stays upstream (Godot/FFmpeg/ImageSharp — bump pin +
+  hash + stamp together, never the version alone).
+- **T5 gates (#73):** export-preset guard enforces the exact
+  `scenes/review/**` token in every `preset.<N>` (runner pins checks=9,
+  floor 2→9 on live 9-evidence); consumer allowlist schema +
+  schema+rules dual failure; schema verifiers wired into `make audit`
+  (audio/wwise/devices/anims + central manifest, incl. unparseable and
+  foreign-schema fail-closed); baseline attestation with tip-derived
+  `prev_sha`, structural bootstrap validation, and an `APPROVED_BY`
+  allowlist (plus Makefile parse-time metachar guards for `APPROVED_BY`
+  and `REASON`). Attestation entries are self-review-marked-pending-PR
+  per in-repo precedent; authenticity still needs the branch ruleset +
+  human review.
+- **Review-driven extras:** niagara missing-dump omission (runtime counts
+  them missing) + generated/total split in `cache_stats()`; linux-build
+  fails closed on missing `niagara_overrides.json`; bootstrap runs
+  `check-schemas` first; `run_final_gates` M2 gate pins `--fixed-fps 10`
+  (repeatability setting for the #81 frame-pacing issue, not a fix);
+  sidecar `path.s3tc=` dest parsing in suite 82; `DOTNET_ROOT`
+  overridable; export-preset guard comment renumbered.
+- **Refresh protocol (integrator, merged HEAD):** `make build-extractor`
+  → `make extract` (writes pinned `extract_report.json`) → `make normalize`
+  (+ `make anims`, 995/995) → `make audit-refresh-stamps
+  REASON=... APPROVED_BY='reviewer:<name>'`. The last two refreshes used
+  self-review-pending-PR approval; a normal `make audit` is green.
+  After any re-extract, rebuild the import cache before trusting
+  `ResourceLoader.exists` probes (trap 11).

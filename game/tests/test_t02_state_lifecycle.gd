@@ -35,6 +35,7 @@ func run(_host: Node) -> Array[String]:
 	_check_transport_bounds(problems)
 	_check_remote_visual_paths(problems)
 	_check_reset_clears(problems)
+	_check_same_second_barrier(problems)
 	_check_hub_clock(problems)
 	_check_failure_banking(problems)
 	_check_escape_banking(problems)
@@ -280,6 +281,70 @@ func _check_reset_clears(problems: Array[String]) -> void:
 	_expect(problems, seed_a != seed_b, "map|order seed derivation is not map-specific (%d/%d)" % [seed_a, seed_b])
 	if problems.size() == before_count:
 		print("PASS: T02-B reset clears the run and republishes the phase")
+
+
+## F-ALPHA-01/A17 remainder: the same-second restart barrier. Two `reset_run`
+## calls in the same wall-clock second must still mint distinct `loot_run_id`s:
+## the per-process token separates restarts (the serial resets on process
+## restart, so seconds+serial alone would collide and the second payout would
+## be rejected as a duplicate). The pair is retried until both mints share one
+## wall second, so the barrier is deterministic — the assertion only fires on
+## an isolated same-second pair. Both ids then bank exactly once through the
+## public `bank_payout` API.
+##
+## Ledger bounds (Wave-1 precedent, restated): a corrupt ledger rebuilds from
+## the trusted `last_match` anchor, so only the LATEST id is re-armed; an
+## evicted id (past the 128-entry cap) CAN re-bank, by design, after 128 full
+## missions — far outside an accidental double-bank.
+func _check_same_second_barrier(problems: Array[String]) -> void:
+	var before_count: int = problems.size()
+	var id_a: String = ""
+	var id_b: String = ""
+	var same_second: bool = false
+	for attempt: int in range(10):
+		GameState.reset_run(2, "guildhall")
+		id_a = GameState.loot_run_id
+		GameState.reset_run(2, "guildhall")
+		id_b = GameState.loot_run_id
+		if id_a.split("-")[1] == id_b.split("-")[1]:
+			same_second = true
+			break
+	_expect(problems, same_second,
+		"no same-second mint pair in 10 attempts (%s / %s)" % [id_a, id_b])
+	var parts_a: PackedStringArray = id_a.split("-")
+	var parts_b: PackedStringArray = id_b.split("-")
+	_expect(problems, id_a != id_b, "same-second restarts shared id %s" % id_a)
+	_expect(problems, parts_a.size() == 4 and parts_b.size() == 4,
+		"run id lost map-seconds-serial-token: %s / %s" % [id_a, id_b])
+	if parts_a.size() == 4 and parts_b.size() == 4:
+		_expect(problems, parts_a[1] == parts_b[1],
+			"barrier pair straddled a wall second (%s vs %s)" % [
+			parts_a[1], parts_b[1]])
+		_expect(problems, parts_a[3] == parts_b[3] \
+			and parts_a[3].length() == 8,
+			"run token unstable in-process: %s vs %s" % [
+			parts_a[3], parts_b[3]])
+		_expect(problems, parts_a[2] != parts_b[2],
+			"run serial did not advance: %s vs %s" % [
+			parts_a[2], parts_b[2]])
+	# The second banks: both same-second ids are payable, exactly once each.
+	var before: int = _currency()
+	var payout_a: Dictionary = {"match_id": id_a, "money_taken": 100}
+	payout_a["free_play"] = false
+	var payout_b: Dictionary = {"match_id": id_b, "money_taken": 100}
+	payout_b["free_play"] = false
+	var r1: Dictionary = SaveSystem.bank_payout(payout_a)
+	var r2: Dictionary = SaveSystem.bank_payout(payout_b)
+	_expect(problems, str(r1.get("reason", "")) == "banked" \
+		and bool(r1.get("applied", false)),
+		"first same-second id did not bank (%s)" % str(r1.get("reason", "")))
+	_expect(problems, str(r2.get("reason", "")) == "banked" \
+		and bool(r2.get("applied", false)),
+		"second same-second id did not bank (%s)" % str(r2.get("reason", "")))
+	_expect(problems, _currency() - before == 200,
+		"same-second pair banked %d (want 200)" % (_currency() - before))
+	if problems.size() == before_count:
+		print("PASS: T02-B same-second barrier mints distinct ids and both bank")
 
 
 ## RE-N-15: the Den is the hub. It must own no mission clock, so idling can

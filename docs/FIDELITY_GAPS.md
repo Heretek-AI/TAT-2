@@ -1661,3 +1661,41 @@ Residuals:
 - The tracked p0b self-test log retains the engine's absolute GDScript
   backtrace path (the same Low hygiene class as the 247 existing tracked logs);
   the capture manifest itself has zero `/home/` paths.
+
+## Alpha T2/T3 — 2026-11-30
+
+Two lanes (t2-beam `200821d`+`30d2005`, t3-runtime `d5c0d7b`) merged at
+`d750d13`; one serial **63-gate** run `FINAL_GATES PASS gates=63` at the
+merged head, `make audit` + `make gate-ratchet` PASS. Report:
+[`reports/alpha-t2t3-20261130.md`](reports/alpha-t2t3-20261130.md).
+Floors raised (E2E 310→**311**, run_tests 334→**335** PASS lines, compile
+stays **244**/0); `measured_on` stays `a0030f6` (no re-baseline, only raises).
+
+- **R1 (#70) exact beam predicate:** the beam gate now compares the exact
+  full `BEAM_MI_PATH` for `MI_LightBeam_SM` instead of a substring, so
+  authored-path variants can no longer false-positive. T2-04-C keeps its
+  suffix-negative: the suffix-audit path still returns `StandardMaterial3D`
+  while the exact MI keeps the beam shader
+  (`PASS: [T2-04-C-suffix]`, e2e `SUMMARY: fails=0 passed=311 total=311`).
+- **R2 (#70) producer axis +X→+Z:** the devices producer emitted the beam
+  axis on +X while the runtime reads authored column 2 / +Z; the producer
+  now emits +Z aligned to the runtime, with the col0→col2 comment corrected.
+  `devices_runtime.json` was regenerated and the checker is green
+  (`DEVICES_RUNTIME PASS: 58512 checks, 0 failures`, in `audit.log`).
+  Known transient during the lane: generated JSON still read +X until the
+  regen landed — resolved by the regen itself, no code workaround.
+- **R3 (#71) takedown contract:** the 2.4 m takedown reach is an intentional
+  combat exception (`BLACKJACK_REACH_M = 2.4` vs shared `INTERACT_RANGE =
+  1.75`), pinned by the Phase C boundary matrix (1.74/1.76/2.39/2.41;
+  `probe_blackjack_race.log` Phase C). Handoff trap 6 amended so a future
+  reunification to 1.75 requires re-measuring the 2.2 m live hold.
+- **R4 (#71) roof/collision prose:** the roof A/B + collision write-up now
+  separates policy-replay (what the authored data says) from integration
+  control (what the loader enforces) — no loader behaviour changed.
+- **R5 (#71) missing-DB + run-id barriers:** private-copy proof that a
+  missing devices DB fails closed, and that same-second restarts stay
+  distinct via the per-process `loot_run_id` token (map-seconds-serial-token;
+  the token part landed in Wave-1, the remainder proved here).
+- **R6 gates:** 63/63 at merged head `d750d13` (logs committed in-tree);
+  floors raised to E2E **311**, run_tests **335**, compile **244**/0;
+  E2E tiers A2 22/22 and P2 17/17 unchanged; `measured_on` stays `a0030f6`.

@@ -46,8 +46,14 @@ extends SceneTree
 ## compatibility field) with no placement count, which measured one mesh-wide
 ## hull with `n=1` and disagreed with the loader on every multi-element mesh.
 ## The probe is therefore mode-independent and passes under
-## `TAT2_COLLISION=authored` and `TAT2_COLLISION=aabb`; loader integration is
-## owned by `probe_collision_authored.gd`.
+## `TAT2_COLLISION=authored` and `TAT2_COLLISION=aabb` with IDENTICAL
+## assertions; running it in both modes replays the policy, it does not cover
+## the loader modes. Loader-mode integration is owned by
+## `probe_collision_authored.gd` in BOTH modes: authored prints `COL_MAP_ASSERT
+## … PASS` per map and the `COL_MAPS PASS` element-coverage gate (min 0.869),
+## while `TAT2_COLLISION=aabb` reports zero authored elements and the summary
+## degrades to `COL_MAPS SKIP`. Never cite this roof probe alone as mode
+## coverage.
 ##
 ## Run:
 ##   XDG_DATA_HOME=... tools/godot --headless --path game \

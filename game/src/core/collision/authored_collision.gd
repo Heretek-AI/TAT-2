@@ -471,20 +471,31 @@ static func _enabled_flag(name: String) -> int:
 	return ENABLED_PHYSICS
 
 
+## Fail-closed library gate (A11): raw DB text -> the parsed JSON object, or
+## null when the DB is absent ("") or corrupt (non-object JSON). Warns on both,
+## exactly as the load path always has. Pure, so the missing-DB probe can drive
+## the absent/empty/corrupt states from private /tmp copies without touching
+## the shipped DATA_PATH or the shared generated tree (no path override).
+static func _library_parse(txt: String) -> Variant:
+	if txt.is_empty():
+		push_warning("[authored_collision] cannot read %s; authored collision has no data (the loader falls back to the AABB heuristic)" % DATA_PATH)
+		return null
+	var parsed: Variant = JSON.parse_string(txt)
+	if not (parsed is Dictionary):
+		push_warning("[authored_collision] %s is not a JSON object; authored collision disabled" % DATA_PATH)
+		return null
+	return parsed
+
+
 static func _ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
 	var t0: int = Time.get_ticks_msec()
 	var txt: String = FileAccess.get_file_as_string(DATA_PATH)
-	if txt.is_empty():
-		push_warning("[authored_collision] cannot read %s; authored collision has no data (the loader falls back to the AABB heuristic)" % DATA_PATH)
-		_json_ms = 0
-		return
-	var parsed: Variant = JSON.parse_string(txt)
+	var parsed: Variant = _library_parse(txt)
 	txt = ""
-	if not (parsed is Dictionary):
-		push_warning("[authored_collision] %s is not a JSON object; authored collision disabled" % DATA_PATH)
+	if parsed == null:
 		_json_ms = 0
 		return
 	var meshes: Dictionary = (parsed as Dictionary).get("meshes", {}) as Dictionary

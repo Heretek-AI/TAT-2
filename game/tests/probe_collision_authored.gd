@@ -328,6 +328,11 @@ func _run() -> void:
 			req_mode, maps_checked, min_coverage, total_planar,
 			int(round(min_coverage * 1000000.0))])
 
+	# A11 missing-DB fail-closed proof runs in BOTH modes (the gate is
+	# mode-independent: an empty library resolves every path to absent and
+	# the loader keeps its heuristic either way).
+	_check_missing_db(ll_scr)
+
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.has("--validate") and ll != null:
 		_validate(ll)
@@ -339,6 +344,91 @@ func _run() -> void:
 	await process_frame
 	print("COL_WALL total_ms=%d (whole probe: three map loads)" % (Time.get_ticks_msec() - probe_t0))
 	quit(0 if _fails == 0 else 1)
+
+
+## A11 missing-DB fail-closed proof: the shipped DATA_PATH is never redirected
+## and the shared generated tree is never written. Every state is a private
+## /tmp copy (absent path / empty file / corrupt file) fed through the real
+## `_library_parse` gate, plus the real `resolve` + loader `_fill_authored_shape`
+## fallback on an unknown UE path. Prints COL_MISSING_DB PASS; any deviation
+## fails the probe exactly like a map gate.
+func _check_missing_db(ll_scr: GDScript) -> void:
+	var before: int = _fails
+	var tmp_root: String = "/tmp/tat2-missing-db-%d" % OS.get_process_id()
+	if not tmp_root.begins_with("/tmp/"):
+		_fail("missing-db tmp root escaped /tmp: %s" % tmp_root)
+		return
+	if DirAccess.make_dir_recursive_absolute(tmp_root) != OK:
+		_fail("missing-db could not create %s" % tmp_root)
+		return
+	var empty_path: String = tmp_root + "/empty.json"
+	var corrupt_path: String = tmp_root + "/corrupt.json"
+	var w1: FileAccess = FileAccess.open(empty_path, FileAccess.WRITE)
+	if w1 == null:
+		_fail("missing-db could not write private copy %s" % empty_path)
+		return
+	w1.store_string("{}\n")
+	w1.close()
+	var w2: FileAccess = FileAccess.open(corrupt_path, FileAccess.WRITE)
+	if w2 == null:
+		_fail("missing-db could not write private copy %s" % corrupt_path)
+		return
+	w2.store_string("{oops\n")
+	w2.close()
+	# Absent: reading a path that was never created yields "".
+	var absent_txt: String = FileAccess.get_file_as_string(
+		tmp_root + "/does-not-exist.json")
+	var absent_parsed: Variant = AuthoredCollision._library_parse(absent_txt)
+	var empty_txt: String = FileAccess.get_file_as_string(empty_path)
+	var corrupt_txt: String = FileAccess.get_file_as_string(corrupt_path)
+	var empty_parsed: Variant = AuthoredCollision._library_parse(empty_txt)
+	var corrupt_parsed: Variant = AuthoredCollision._library_parse(corrupt_txt)
+	var states_ok: bool = absent_txt.is_empty() and absent_parsed == null \
+		and corrupt_parsed == null \
+		and (empty_parsed is Dictionary) \
+		and ((empty_parsed as Dictionary).get("meshes", {}) as Dictionary).is_empty()
+	if not states_ok:
+		_fail("missing-db gate did not fail closed (absent_null=%s empty_table=%s corrupt_null=%s)" % [
+			str(absent_parsed == null), str(empty_parsed), str(corrupt_parsed == null)])
+	# Loader half, through the real code and the real shipped DB (read-only):
+	# an unknown UE path resolves to source "absent" and _fill_authored_shape
+	# keeps the heuristic box instead of inventing shapes.
+	var loader_ok: bool = false
+	var res: Dictionary = AuthoredCollision.resolve(
+		"/Game/Test/ProbeAbsent_SM", 1) as Dictionary
+	if str(res.get("source", "")) == "absent":
+		var probe_ll: Node = null
+		if ll_scr != null and ll_scr.can_instantiate():
+			probe_ll = ll_scr.new() as Node
+		if probe_ll == null:
+			_fail("missing-db: level_loader.gd did not instantiate")
+		else:
+			var heur := BoxShape3D.new()
+			heur.size = Vector3(1.0, 2.0, 3.0)
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(1.0, 2.0, 3.0)
+			var out: Dictionary = {"shape": heur, "shape_offset": Vector3.ZERO}
+			probe_ll.call("_fill_authored_shape", out,
+				"/Game/Test/ProbeAbsent_SM", mesh)
+			loader_ok = not out.has("shapes") \
+				and (out.get("shape") as Shape3D) == heur
+			probe_ll.free()
+			if not loader_ok:
+				_fail("missing-db loader dropped the heuristic (shapes=%s)" % [
+					str(out.has("shapes"))])
+	else:
+		_fail("missing-db resolve is not source=absent (got %s)" % [
+			str(res.get("source", ""))])
+	# Private-copy hygiene: everything lived under /tmp and is removed; the
+	# shared res:// tree was only ever read.
+	DirAccess.remove_absolute(empty_path)
+	DirAccess.remove_absolute(corrupt_path)
+	DirAccess.remove_absolute(tmp_root)
+	if FileAccess.file_exists(empty_path) or FileAccess.file_exists(corrupt_path):
+		_fail("missing-db private copies were not removed from %s" % tmp_root)
+	if _fails == before:
+		print("COL_MISSING_DB PASS absent=null empty=table corrupt=null")
+		print("COL_MISSING_DB resolve=absent heuristic=kept tmp=%s" % tmp_root)
 
 
 ## The W9-P1 Guildhall lines, kept byte-for-byte compatible so

@@ -222,6 +222,17 @@ func _check_padded_replay(problems: Array[String]) -> void:
 	_expect(problems, not bool(replay.get("applied", true)), "90.76 exact padded-ID replay applied again")
 	_expect(problems, str(replay.get("reason", "")) == "duplicate", "90.77 padded replay reason=%s (want duplicate)" % str(replay.get("reason", "")))
 	_expect(problems, int(data.get("currency", -1)) == 100, "90.78 padded replay changed currency to %d" % int(data.get("currency", -1)))
+	# Overlong id with whitespace AT the truncation boundary: strip-then-cut
+	# must be identical on the record and ledger paths so the exact replay
+	# is still a duplicate (not a second bank under a shifted cut).
+	var long_raw: String = "Q".repeat(95) + " " + "R".repeat(10)
+	var first_long: Dictionary = sv.call("bank_payout", _payout(long_raw, 50))
+	_expect(problems, bool(first_long.get("applied", false)), "90.79 overlong boundary id not banked")
+	_expect(problems, str(first_long.get("match_id", "")).length() == 96, "90.80 boundary id not cut to 96: %d" % str(first_long.get("match_id", "")).length())
+	var replay_long: Dictionary = sv.call("bank_payout", _payout(long_raw, 50))
+	_expect(problems, not bool(replay_long.get("applied", true)), "90.81 overlong boundary replay applied again")
+	_expect(problems, str(replay_long.get("reason", "")) == "duplicate", "90.82 boundary replay reason=%s (want duplicate)" % str(replay_long.get("reason", "")))
+	_expect(problems, int(data.get("currency", -1)) == 150, "90.83 boundary replay changed currency to %d" % int(data.get("currency", -1)))
 	sv.free()
 	print("PASS: 90 padded match_id replay rejected (canonicalized, duplicate)")
 

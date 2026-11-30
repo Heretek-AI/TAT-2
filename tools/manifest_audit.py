@@ -2016,7 +2016,17 @@ def _append_attestation(
         "new_sha": new_sha,
     }
     attestation_path.parent.mkdir(parents=True, exist_ok=True)
+    needs_newline = False
+    if attestation_path.is_file():
+        try:
+            with attestation_path.open("rb") as probe:
+                probe.seek(-1, 2)
+                needs_newline = probe.read(1) != b"\n"
+        except OSError:
+            needs_newline = False
     with attestation_path.open("a", encoding="utf-8") as handle:
+        if needs_newline:
+            handle.write("\n")
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 

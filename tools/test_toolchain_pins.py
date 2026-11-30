@@ -510,18 +510,28 @@ def _live_extractor_fixtures(expected_sha: str) -> None:
             "sha256 mismatch" not in combined and "size mismatch" not in combined,
             "pinned Oodle passes the pin gate",
         )
+        # Failure must happen AT the mount (proving EnsureOodle passed), not
+        # at the pin gate or an unrelated startup step: CUE4Parse throws from
+        # DefaultFileProvider.Initialize for the missing game dir (failure
+        # text is third-party, so assert the stable frame rather than the
+        # message; CUE4Parse is hash-locked, so a bump means re-reviewing).
         check(
-            r.returncode != 0 and "mounted" not in combined and "no-game" in combined,
+            r.returncode != 0
+            and "mounted" not in combined
+            and "defaultfileprovider.initialize" in combined,
             "pinned Oodle reaches the (failing) mount stage, not the pin gate",
             (r.stderr + r.stdout).strip()[:300],
         )
 
 
 def _pinned_lib_donor(expected_sha: str) -> Path | None:
-    """Find a lib file hashing to the pin (main checkout build tree).
+    """Find a lib file hashing to the pin (current checkout build tree first).
 
     Derived from git like the Makefile's MAIN_CHECKOUT fallback; the
-    candidate is hashed in-test and used only on an exact match.
+    candidate is hashed in-test and used only on an exact match. The current
+    checkout's Release and Debug candidates are searched before the main
+    checkout's, which is consulted only when it differs from the current
+    checkout.
     """
     import hashlib
 
@@ -538,23 +548,25 @@ def _pinned_lib_donor(expected_sha: str) -> Path | None:
     if common.returncode != 0:
         return None
     main_checkout = Path(common.stdout.strip()).parent
-    if main_checkout == ROOT.resolve():
-        return None
-    for cfg in ("Release", "Debug"):
-        cand = (
-            main_checkout
-            / "tools"
-            / "tat-extract"
-            / "bin"
-            / cfg
-            / "net10.0"
-            / "liboodle-data-shared.so"
-        )
-        if (
-            cand.is_file()
-            and hashlib.sha256(cand.read_bytes()).hexdigest() == expected_sha
-        ):
-            return cand
+    roots = [ROOT.resolve()]
+    if main_checkout != ROOT.resolve():
+        roots.append(main_checkout)
+    for root in roots:
+        for cfg in ("Release", "Debug"):
+            cand = (
+                root
+                / "tools"
+                / "tat-extract"
+                / "bin"
+                / cfg
+                / "net10.0"
+                / "liboodle-data-shared.so"
+            )
+            if (
+                cand.is_file()
+                and hashlib.sha256(cand.read_bytes()).hexdigest() == expected_sha
+            ):
+                return cand
     return None
 
 

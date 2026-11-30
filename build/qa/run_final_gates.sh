@@ -164,7 +164,8 @@ GATE_COUNT=0
 # The committed runner/binding self-check in tools/check_gate_ratchet.py pins
 # the same number. A gate moved into an uncalled function still parses there,
 # but this executed-count assertion catches it before the PASS line.
-EXPECTED_GATES=63
+# 64: 63 Wave-1 gates + the N-P2 aabb collision control (issue #71 R4).
+EXPECTED_GATES=64
 
 _open_log() { # <name> <log> <command...>
 	local name="${1:?gate name}"

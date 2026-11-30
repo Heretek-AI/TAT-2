@@ -45,7 +45,7 @@
   "infrastructure": {
     "root:Makefile": {
       "command": "make extract / make normalize",
-      "sha256": "0a1e4eef3db9bf69f7042109d43e04b6e1a241bf6dcd6832b1915145eff7ec5e"
+      "sha256": "517c55ac37d633710de021b8eaef178415fb6f9b63a25ed281a69b477f9e87cc"
     },
     "root:tools/audit_allowlists.json": {
       "command": "reviewed coverage allowlist",
@@ -57,7 +57,7 @@
     },
     "root:tools/godot": {
       "command": "native engine wrapper",
-      "sha256": "c3f53c47752975e487fc508d01ba1708e1032f7380f45a79fc806d7f7c6fc6b5"
+      "sha256": "c8f84d48f082c16035d96a479a41bd6ce7f8ea15e2670a3efba6c62ace1c1271"
     },
     "root:tools/prebake_texture_cap.py": {
       "command": "make desktop-texture-cap",
@@ -69,23 +69,35 @@
     },
     "root:tools/tat-extract/Exporter.cs": {
       "command": "make build-extractor",
-      "sha256": "0f76e16a3abd642bcef1f7b04ca52e9bf52236f1c4f8cb514658a20f215ba57b"
+      "sha256": "4e38168ad54355dc8673be4813d37cbd07988b3bd5e9960e8cfd5e713d1b49fe"
+    },
+    "root:tools/tat-extract/NuGet.Config": {
+      "command": "issue #72 BETA-05 feed pin",
+      "sha256": "974fd52111a378ee8c7e4ffaccb072dd2bf88b4ce47e302172f3d976a07a17e7"
     },
     "root:tools/tat-extract/Program.cs": {
       "command": "make build-extractor",
-      "sha256": "50dae86791487e54c1a9ff6dcdc6e87b2861cb3fbd80fa5568ff048c73faf6b2"
+      "sha256": "172645218da8df0441bf0ca7108048fae22e5330da4887c2977baa64ed4ea429"
     },
     "root:tools/tat-extract/global.json": {
       "command": "make build-extractor",
-      "sha256": "20c93ca7812d0a9825eef71217156f95ab2f4fe5aadfeb22ebc1c24b630018d3"
+      "sha256": "1611fd8a78391a91ae11893b73f5eb4ab1ba64787a6d492d025a2ca5767de380"
     },
     "root:tools/tat-extract/native/linux-x64/CUE4Parse-Natives.so": {
       "command": "make build-extractor",
       "sha256": "6e8b84dade7d95e1f08076d1f0e79119b763594540743f4cc9c368c5bcc54d8d"
     },
+    "root:tools/tat-extract/oodle_pins.json": {
+      "command": "issue #72 BETA-01 Oodle pins",
+      "sha256": "250c4546a23da106128cfaab0c468d8a0d68f019a74f1e5e64324237de9ac1fa"
+    },
+    "root:tools/tat-extract/packages.lock.json": {
+      "command": "issue #72 BETA-05 locked restore",
+      "sha256": "ed33ed6301dfaa6ff5198e22322efa3003a20ce9714aaed162e6089cfd0c0969"
+    },
     "root:tools/tat-extract/tat-extract.csproj": {
       "command": "make build-extractor",
-      "sha256": "1cf3a41bd7cd00879173d28b368885b7d9cfd42b69ae76642610589fe46a9f42"
+      "sha256": "f2eb846ed7b2aa40fe67aba2e35fe07597a38c4e2555a2460ebdc28152db3aee"
     }
   },
   "producers": {
@@ -107,7 +119,7 @@
           "bytes": 3532,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849886.1077573,
+          "newest_mtime": 1796014562.0921838,
           "sha256": "86fdefcf12e121de815a3dc05e1889aac230fc41fed452f99e36e01689ad7f08"
         }
       },
@@ -132,14 +144,14 @@
           "bytes": 1463161,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849882.0364432,
+          "newest_mtime": 1796014558.170835,
           "sha256": "17d852347531c34e3d42545584cd914a3dba6f8a34901d9874be755a3b3c36ff"
         },
         "gen:audio_library.json": {
           "bytes": 1423393,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849881.3840911,
+          "newest_mtime": 1796014557.5175748,
           "sha256": "27337aac0f53643e58c76d201b1ba30f45f7815750a2a57f1fcc887c96fc3241"
         }
       },
@@ -153,7 +165,7 @@
           "bytes": 581725232,
           "exists": true,
           "files": 5027,
-          "newest_mtime": 1795849802.5986192,
+          "newest_mtime": 1796014473.2134604,
           "sha256": "bef0f231b03ec1cc9ab013f35e022df1bbce63311bdd77982703e6ef4279e3ac"
         }
       },
@@ -167,7 +179,7 @@
           "bytes": 1058776,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849890.5307035,
+          "newest_mtime": 1796014566.581229,
           "sha256": "70b6c2358b3bd80194a4dfaa23764033a39b9ad45f009a7bebe54e55dc4d6975"
         }
       },
@@ -181,7 +193,7 @@
           "bytes": 524787,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849883.843181,
+          "newest_mtime": 1796014560.0064936,
           "sha256": "e326432c0d54248ea8147d9fddd470dd45a7f4ef4310c4119c85081d0c532682"
         }
       },
@@ -195,7 +207,7 @@
           "bytes": 1514019,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849783.9493346,
+          "newest_mtime": 1796014453.818685,
           "sha256": "f147dc87fe6636a32ccb9854d91d07ebfbabb8c5b9baaaa40868f61c4e5c30d0"
         }
       },
@@ -209,7 +221,7 @@
           "bytes": 18311304,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849800.3276298,
+          "newest_mtime": 1796014471.0869997,
           "sha256": "6291278828b2bf88b658928ff19086e676dbfae9603da8dce99d7c5cb1a9f9eb"
         }
       },
@@ -225,7 +237,7 @@
           "bytes": 10594,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849791.5894723,
+          "newest_mtime": 1796014461.010539,
           "sha256": "dc1b0aacd93d175d70297c1e54e1554917e3b8941d492cb1e2bffe1892d0e164"
         }
       },
@@ -242,7 +254,7 @@
           "bytes": 29233,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849782.1166637,
+          "newest_mtime": 1796014451.9056697,
           "sha256": "bb423cb8695d897f722f5a1392279864eabd20fb49b0100a075c1294f1111b0c"
         }
       },
@@ -256,7 +268,7 @@
           "bytes": 5427,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849795.3731384,
+          "newest_mtime": 1796014465.6974628,
           "sha256": "cbc59e73dcfd559704c2928bb4c1070ee565eb19e1002ef1db58cd44fcb2143b"
         }
       },
@@ -270,14 +282,14 @@
           "bytes": 80654,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849765.058413,
+          "newest_mtime": 1796014433.7140539,
           "sha256": "837ef61fb3880a0d00bf7a9551b9f34b46db94dd18c88ba4217b21bd0963346a"
         },
         "gen:tables": {
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1795901847.5886447,
+          "newest_mtime": 1796014433.7134666,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
@@ -291,7 +303,7 @@
           "bytes": 2115474,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849791.4528484,
+          "newest_mtime": 1796014460.8868139,
           "sha256": "39f060106ab1dd0c85752004166ba870548a5b72fa0621c2c6673a62ced9007e"
         }
       },
@@ -305,7 +317,7 @@
           "bytes": 6426616,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1795901863.4235573,
+          "newest_mtime": 1796014465.8080177,
           "sha256": "3491e8b27421ad152bf34353cdfdba7a50d4a058d0dce06a2cc0c3d89a9d55ed"
         }
       },
@@ -319,14 +331,14 @@
           "bytes": 242354,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849794.9488564,
+          "newest_mtime": 1796014465.2614014,
           "sha256": "2f30d7af62b7d09e69848ef9938ab8a65c006f5111c9ae2f17de08b82a0b080b"
         },
         "gen:gameplay/perception.json": {
           "bytes": 13314,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849794.9498117,
+          "newest_mtime": 1796014465.2622812,
           "sha256": "a051f2b4a26796916e8d9cd9a8512707afe84c77b9c9a4f9ee790f4ab430d9f0"
         }
       },
@@ -340,7 +352,7 @@
           "bytes": 270658,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849795.4776835,
+          "newest_mtime": 1796014465.8080177,
           "sha256": "db01b27f0b56a79e0a004982ee9fcf1fd093c99b00cb3a3e7063d9644f1e7f2c"
         }
       },
@@ -354,7 +366,7 @@
           "bytes": 60362,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849791.6214728,
+          "newest_mtime": 1796014461.0378165,
           "sha256": "8bf683e0a8c08e5f83a4114a32ff261b67b393dcb7c92c4244b7b814234acc3f"
         }
       },
@@ -370,7 +382,7 @@
           "bytes": 2181168,
           "exists": true,
           "files": 9,
-          "newest_mtime": 1795849883.9751377,
+          "newest_mtime": 1796014560.1296222,
           "sha256": "ea1767ad076aae99c03299e0fb1aaab2de2724c822113006f7799b8e61ef032c"
         }
       },
@@ -384,7 +396,7 @@
           "bytes": 60762,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849792.4184873,
+          "newest_mtime": 1796014461.8848321,
           "sha256": "9a758561abaa435be49057e21886757074fe30f8b34a03812892366df5de318e"
         }
       },
@@ -402,21 +414,21 @@
           "bytes": 2776721,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849781.4552896,
+          "newest_mtime": 1796014450.5506256,
           "sha256": "956893d44a08b6871dd51ce05e6ea977cb5810aafcfed7289d833459689048f7"
         },
         "gen:mesh_materials.json": {
           "bytes": 443572,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849782.0300095,
+          "newest_mtime": 1796014451.816213,
           "sha256": "74476419aa47e966fdf56fae30315f81073b04504daccc8c0bce8f9329d04bea"
         },
         "gen:mesh_materials_provenance.json": {
           "bytes": 435741,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849782.0331035,
+          "newest_mtime": 1796014451.8186486,
           "sha256": "e805cb29630a6593c9b5b844a14eabcaf0f654633af52ea9268d7aef8cfd7dca"
         }
       },
@@ -430,11 +442,25 @@
           "bytes": 1115916,
           "exists": true,
           "files": 7,
-          "newest_mtime": 1795850653.9254446,
+          "newest_mtime": 1796014466.1769104,
           "sha256": "98c77ab82154be2284475ba0ae58eed5759c0212ff72c355ff819055717afc59"
         }
       },
       "sha256": "3de41641af8b32d9e46497f4b2600d0e35d8fd565efa4762852ec50a8a8d0e47"
+    },
+    "tools/parse_niagara_overrides.py": {
+      "command": "python3 tools/parse_niagara_overrides.py",
+      "metrics": {},
+      "outputs": {
+        "gen:vfx/niagara_overrides.json": {
+          "bytes": 29453,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1796014463.6349497,
+          "sha256": "e8e84c405b620859128d0070ccba7b89f4a6b927f87e664dd91359a59fa09d00"
+        }
+      },
+      "sha256": "7fe1a05877129314bbf0c8cca988327b9c38a515299d6913171d9c89577da3e8"
     },
     "tools/parse_project_ini.py": {
       "command": "python3 tools/parse_project_ini.py",
@@ -444,7 +470,7 @@
           "bytes": 36776,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849795.4272316,
+          "newest_mtime": 1796014465.7557445,
           "sha256": "42fd62fd8236235f1edb7d1ff8f9f045f025c08e9463b12584718978905ab976"
         }
       },
@@ -458,7 +484,7 @@
           "bytes": 425493,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849787.8824055,
+          "newest_mtime": 1796014456.9677424,
           "sha256": "4832c39ddf526bdc9a694fac06e61171ec0bfb152428987ed8536f18542343bf"
         }
       },
@@ -472,7 +498,7 @@
           "bytes": 5773,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849782.1451771,
+          "newest_mtime": 1796014451.9355085,
           "sha256": "996cfca24576f115992a80ff3bf19023ac2e383a863171cb61d1c3e19e906696"
         }
       },
@@ -486,7 +512,7 @@
           "bytes": 10623,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849792.796494,
+          "newest_mtime": 1796014462.3078399,
           "sha256": "379dc3de638656dc51f3a22b1659d22c19f213095b9bf9e3c116dcdfc1cd7158"
         }
       },
@@ -500,15 +526,15 @@
           "bytes": 1533813,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849795.0995355,
+          "newest_mtime": 1796014465.4176078,
           "sha256": "c6c9a8060d41134fb99a24d87131dda3e2ff021fbd1d7b7528b4d0e29e0c6992"
         },
         "root:docs/reports/w5e-guard-state-tree.md": {
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795911998.9843931,
-          "sha256": "b2a19594db39be201f7d9f68122b0d90db45a8a9e7446672fce4b2ddb55b602f"
+          "newest_mtime": 1796014465.419336,
+          "sha256": "74f548daf1875552f0e8aba0a9cbd446db1dcfdf661ec91349b0bb0644c2afcb"
         }
       },
       "sha256": "1819d2c4fe624d4cd0bdf97a2459dc335ad43a407b516b5762a728ba090dc5b3"
@@ -521,7 +547,7 @@
           "bytes": 18201,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849891.174118,
+          "newest_mtime": 1796014567.2285414,
           "sha256": "75625e31a41c4cd6e9fcf8220719cba0a3ada38f17ec79bd141d791ec03a23be"
         }
       },
@@ -541,28 +567,28 @@
           "bytes": 6426616,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1795901863.4235573,
+          "newest_mtime": 1796014465.8080177,
           "sha256": "3491e8b27421ad152bf34353cdfdba7a50d4a058d0dce06a2cc0c3d89a9d55ed"
         },
         "gen:levels": {
           "bytes": 47854896,
           "exists": true,
           "files": 108,
-          "newest_mtime": 1795901861.9143,
+          "newest_mtime": 1796014426.9079397,
           "sha256": "ec3376f1f548386b111c13f7423163e591697d2f8885820edf3ec15279cae63a"
         },
         "gen:scene_variants.json": {
           "bytes": 44415,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795901862.0027654,
+          "newest_mtime": 1796014426.9926991,
           "sha256": "424e9fe4d92846e74e7e801084718009afb2a94461ca3ab2cfab544c40e39151"
         },
         "gen:tables": {
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1795901847.5886447,
+          "newest_mtime": 1796014433.7134666,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
@@ -576,7 +602,7 @@
           "bytes": 117228,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849793.475334,
+          "newest_mtime": 1796014463.6716971,
           "sha256": "1268019dac3fe30453556cb8f9e2a27c3d96918ca425b1d93f41aa3355ca10e1"
         }
       },
@@ -587,11 +613,11 @@
       "metrics": {},
       "outputs": {
         "gen:vfx": {
-          "bytes": 1395294,
+          "bytes": 1424747,
           "exists": true,
-          "files": 2,
-          "newest_mtime": 1795849793.437734,
-          "sha256": "86ebada8d6c5f51391d655fad4fa03720fc539e0bf8dd90af5277cc22e554483"
+          "files": 3,
+          "newest_mtime": 1796014463.6349497,
+          "sha256": "4ad71515cb825ec31ee3d2f12c6cb3d48ae2eab8c4b1ec8ac3b2674b661f1288"
         }
       },
       "sha256": "cb9faaac63c7a4f65f0d6fc00d341b42e2d1a173a6eb3720266e9c4d358f4849"
@@ -604,7 +630,7 @@
           "bytes": 41806,
           "exists": true,
           "files": 17,
-          "newest_mtime": 1795849795.3369293,
+          "newest_mtime": 1796014465.668582,
           "sha256": "14e76997ca4d1515609e05642ee9dc44985d0c31a7164c58ca81fc347b8748d7"
         }
       },
@@ -618,7 +644,7 @@
           "bytes": 1378853,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795849801.437652,
+          "newest_mtime": 1796014472.2910218,
           "sha256": "c87c62c189bb1b5ff5fbb1a1e3aea2ea7a188b37b7ba7c0ac0f0fd2208c95a9d"
         }
       },
@@ -638,14 +664,14 @@
           "bytes": 508272644,
           "exists": true,
           "files": 995,
-          "newest_mtime": 1795601374.4035494,
+          "newest_mtime": 1796016493.254829,
           "sha256": "95e95437a5a0e7bb80d7d5b62145c89ef7823dd625cb62fb1310867bab764b26"
         },
         "gen:anims_manifest.json": {
           "bytes": 522544,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795601375.5501885,
+          "newest_mtime": 1796016495.0097988,
           "sha256": "0a3944399adf575d6c7b0ddabade803ce3ea18c04ee6716e6e01782c9c918e18"
         }
       },
@@ -654,9 +680,9 @@
   },
   "provenance": {
     "extractor_binary": {
-      "binary_mtime": 1795918248.8693266,
+      "binary_mtime": 1796017556.2350204,
       "bytes": 78192,
-      "newest_source_mtime": 1795912387.5073907,
+      "newest_source_mtime": 1796017522.5384128,
       "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
       "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
     },
@@ -855,6 +881,42 @@
       ],
       "reason": "L-D follow-up: guard the vgmstream banner pipeline and re-stamp the changed infrastructure hash",
       "utc": "2026-11-29T02:37:34Z"
+    },
+    {
+      "notes": [
+        "baseline: output content changed for tools/parse_vfx.py: gen:vfx (refresh accepted)",
+        "baseline: new producer tools/parse_niagara_overrides.py accepted by refresh",
+        "baseline: infrastructure change accepted: root:Makefile"
+      ],
+      "reason": "T5 gates wave-1 (#73): wire schema verifiers + central manifest, harden export-preset guard (exact token + every preset), fail-closed consumer allowlist, versioned Niagara overrides + dev-mode guard, attestation log; regen vfx/niagara_overrides.json",
+      "utc": "2026-11-30T02:38:16Z"
+    },
+    {
+      "notes": [
+        "baseline: output content changed for tools/parse_state_tree.py: root:docs/reports/w5e-guard-state-tree.md (refresh accepted)",
+        "baseline: output content changed for tools/parse_vfx.py: gen:vfx (refresh accepted)",
+        "baseline: tools/parse_niagara_overrides.py source drift accepted by refresh (newest output 2026-11-29 23:54)",
+        "baseline: output content changed for tools/parse_niagara_overrides.py: gen:vfx/niagara_overrides.json (refresh accepted)",
+        "baseline: infrastructure change accepted: root:Makefile",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/tat-extract.csproj",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/Exporter.cs",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/Program.cs",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/global.json",
+        "baseline: new infrastructure root:tools/tat-extract/oodle_pins.json accepted",
+        "baseline: new infrastructure root:tools/tat-extract/NuGet.Config accepted",
+        "baseline: new infrastructure root:tools/tat-extract/packages.lock.json accepted",
+        "baseline: infrastructure change accepted: root:tools/godot"
+      ],
+      "reason": "Wave-1 PR78: accept T4/T5/review infra re-stamps (oodle pins, NuGet.Config, lockfile, csproj RestoreLockedMode, Program FetchOodleVerified, global.json, Makefile guards, tools/godot comment) plus niagara overrides producer split and omit-missing; regenerated game/data/generated via make normalize and anims; extract re-run with pinned lib",
+      "utc": "2026-11-30T05:28:26Z"
+    },
+    {
+      "notes": [
+        "baseline: infrastructure change accepted: root:Makefile",
+        "baseline: infrastructure change accepted: root:tools/tat-extract/Program.cs"
+      ],
+      "reason": "Wave-1 PR78 round 5: REASON metachar guards, consumers/schema fail-closed, runner checks=9 floor, extractor streaming-hash/bounded-fetch/install-race, suite-82 marker; re-stamp Makefile + Program.cs",
+      "utc": "2026-11-30T05:47:32Z"
     }
   ],
   "tool_versions": {
@@ -864,5 +926,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-11-29T02:37:34Z"
+  "written_utc": "2026-11-30T05:47:32Z"
 }

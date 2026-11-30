@@ -1,4 +1,7 @@
-DOTNET := $(HOME)/.dotnet10/dotnet
+# Overridable install root for hosts where the pinned SDK lives elsewhere
+# (the exact 10.0.404 SDK + locked restore are still enforced by global.json).
+DOTNET_ROOT ?= $(HOME)/.dotnet10
+DOTNET := $(DOTNET_ROOT)/dotnet
 # Prefer the native 4.7.2 binary; tools/godot falls back to Flatpak.
 GODOT  ?= tools/godot
 EX     := tools/tat-extract/bin/Release/net10.0/tat-extract
@@ -37,12 +40,14 @@ CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 
 # Run from the extractor directory so tools/tat-extract/global.json is honoured:
 # dotnet resolves global.json from the current working directory upward, and the
-# file pins the .NET 10 SDK band with `latestFeature` so any installed 10.0.x
-# feature band (the host's 10.0.4xx here) satisfies it. The host's exact SDK
-# update is machine-local, not committed; the extractor report records the
+# file pins the exact .NET 10 SDK (10.0.404) with rollForward=disable, so
+# only that SDK builds the extractor. NuGet.Config restricts restore to
+# nuget.org and packages.lock.json hash-locks the full transitive closure
+# (issue #72 BETA-05). A host SDK update needs a deliberate global.json +
+# lock-file bump; the extractor report records the
 # runtime that actually built/ran it (extracted/extract_report.json).
 build-extractor:
-	cd tools/tat-extract && DOTNET_ROOT=$(HOME)/.dotnet10 PATH=$(HOME)/.dotnet10:$(PATH) $(DOTNET) build -c Release
+	cd tools/tat-extract && DOTNET_ROOT=$(DOTNET_ROOT) PATH=$(DOTNET_ROOT):$(PATH) $(DOTNET) build -c Release
 	cp tools/tat-extract/native/linux-x64/CUE4Parse-Natives.so tools/tat-extract/bin/Release/net10.0/
 
 # P3-3B.4 / round-2 F3: standalone filtered package dump for Destructibles.
@@ -60,11 +65,15 @@ json: build-extractor
 
 extract-json: json
 
-# First run needs network: CUE4Parse's Oodle helper downloads the Oodle shared
-# library into the extractor build directory the first time `extract` mounts a
-# pak. The library is not vendored (it is Epic's redistributable), so an offline
-# or fresh CI host must pre-seed it; the resolved library name/bytes/sha256 and
-# the host runtime are written to extracted/extract_report.json on every run.
+# First run needs network: the extractor fetches the pinned OodleUE release
+# zip, verifies its SHA-256 before unpacking, and atomic-renames the verified
+# liboodle-data-shared.so into the extractor build directory the first time
+# `extract` mounts a pak. The library is not vendored (it is Epic's
+# redistributable), so an offline or fresh CI host must pre-seed the pinned
+# file (see tools/tat-extract/oodle_pins.json); a wrong-byte file fails closed
+# before any NativeLibrary.Load. The resolved library name/bytes/sha256 and
+# the host runtime are written to extracted/extract_report.json on every run,
+# and `make audit` requires that report to carry the pinned hash.
 extract: build-extractor cubemaps
 	$(EX) list
 	$(EX) raw
@@ -114,7 +123,7 @@ anims: build-extractor
 NORMALIZERS := parse_tables parse_curves parse_materials parse_gameplay \
                parse_contracts parse_settings parse_clues parse_quests \
                parse_devices parse_containers parse_interactables parse_loot \
-               parse_spawners parse_vfx parse_unlocks parse_hearing \
+               parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
                parse_state_tree parse_weather parse_cubemap parse_project_ini parse_input \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
                parse_audio_control parse_locres convert_videos parse_anim_meta \
@@ -141,7 +150,10 @@ audio-tools:
 # worktree note at the top of this file) instead of silently unpinning the
 # property-name mapping. CI must keep this flag on every audit invocation (#45);
 # dropping it turns an unpinned mapping into a green gate.
-audit: content-overrides texture-cap-check check-logic check-consumers string-audit check-greps
+# BETA-03: generated-data schema drift must fail closed. `check-schemas` runs
+# the four dedicated verifiers plus the central schema manifest; a wrong schema
+# fails even when the baseline hash was coordinately refreshed.
+audit: content-overrides texture-cap-check check-logic check-consumers check-schemas string-audit check-greps
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-usmap
 
 # Fail-closed validator for the logic-data payloads (was wired to no target).
@@ -151,6 +163,17 @@ check-logic:
 # Every normalised output needs a reader or an allowlisted reason.
 check-consumers:
 	python3 tools/check_consumers.py
+
+# BETA-03: schema verifiers are wired into the audit gate. Each dedicated
+# checker fails closed on a wrong schema, and the central manifest rejects
+# missing/unknown schemas, so a coordinated output+baseline refresh cannot bless
+# bad data.
+check-schemas:
+	python3 tools/parse_audio_control.py --check
+	python3 tools/parse_wwise.py --check
+	python3 tools/check_devices_runtime.py
+	python3 tools/check_anim_meta.py
+	python3 tools/check_generated_schemas.py
 
 # W10-A: the UI string audit becomes a gate. Floors are the measured W10-A
 # baseline (306 visible rows routed, 195 with an authored counterpart, 111
@@ -189,19 +212,68 @@ gate-ratchet:
 	python3 tools/check_gate_ratchet.py
 
 # Explicit first run: writes tools/audit_baseline.json after every gate passes.
+# BETA-09: a bootstrap names its independent approver and appends a genesis
+# attestation entry; the commit itself still needs independent review.
+# BETA-SEC: APPROVED_BY is interpolated into shell double quotes after Make
+# expansion, so `"`, backtick, `$` and `\` would break out and execute.
+# Reject them here at Make level (no shell involved); manifest_audit.py
+# re-validates the value against its allowlist before recording it. $(value
+# ...) is required: a plain $(APPROVED_BY) reference would recursively expand
+# a hostile $(shell ...) payload while the guard itself is evaluated.
+ifneq (,$(findstring ",$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain '"')
+endif
+ifneq (,$(findstring `,$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain backtick)
+endif
+ifneq (,$(findstring $$,$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain '$')
+endif
+ifneq (,$(findstring \,$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain backslash)
+endif
+# REASON reaches the same shell double quotes ($(REASON) is only checked for
+# emptiness below), so it gets the identical metacharacter guard. Free-text
+# reasons keep working: spaces, parens, commas and slashes are unaffected.
+ifneq (,$(findstring ",$(value REASON)))
+$(error REASON must not contain '"')
+endif
+ifneq (,$(findstring `,$(value REASON)))
+$(error REASON must not contain backtick)
+endif
+ifneq (,$(findstring $$,$(value REASON)))
+$(error REASON must not contain '$')
+endif
+ifneq (,$(findstring \,$(value REASON)))
+$(error REASON must not contain backslash)
+endif
 audit-bootstrap:
-	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --bootstrap-stamps --require-usmap
+	@if [ -z "$(APPROVED_BY)" ]; then \
+		echo "ERROR: audit-bootstrap needs APPROVED_BY='reviewer:name'" >&2; \
+		exit 1; \
+	fi
+	$(MAKE) check-schemas
+	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --bootstrap-stamps --approved-by "$(APPROVED_BY)" --require-usmap
 
 # Escape hatch after intentionally changing a producer and regenerating its
 # outputs (make normalize / make anims). Missing/decreased outputs still fail,
 # and REASON is mandatory: the baseline records why the drift was accepted.
+# BETA-03: schema verifiers run before any refresh can bless new output.
+# BETA-09: APPROVED_BY is mandatory and the refresh appends an attestation
+# entry; the commit itself still needs independent review (branch ruleset).
 audit-refresh-stamps:
 	@if [ -z "$(REASON)" ]; then \
 		echo "ERROR: audit-refresh-stamps needs REASON='why this drift is accepted'" >&2; \
 		echo "  e.g. make audit-refresh-stamps REASON='parse_curves added; regenerated after make normalize'" >&2; \
 		exit 1; \
 	fi
-	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --refresh-stamps --refresh-reason "$(REASON)" --require-usmap
+	@if [ -z "$(APPROVED_BY)" ]; then \
+		echo "ERROR: audit-refresh-stamps needs APPROVED_BY='reviewer:name'" >&2; \
+		echo "  the attestation log must name the independent reviewer (BETA-09)" >&2; \
+		exit 1; \
+	fi
+	$(MAKE) check-schemas
+	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --refresh-stamps --refresh-reason "$(REASON)" --approved-by "$(APPROVED_BY)" --require-usmap
 
 # Producer + audit unit tests (stdlib only, no Godot, no GPU). Every tools/test_*.py
 # is run so a new suite is picked up automatically.
@@ -273,6 +345,7 @@ texture-cap-check:
 LINUX_OUT ?= $(CURDIR)/build/tat2-linux-x86_64
 linux-build:
 	@mkdir -p $(CURDIR)/build
+	@test -f $(CURDIR)/game/data/generated/vfx/niagara_overrides.json || (echo "ERROR: game/data/generated/vfx/niagara_overrides.json missing; run make normalize first (clean checkouts have no generated data)" >&2; exit 1)
 	$(GODOT) --headless --path game --export-release "Linux" $(LINUX_OUT)
 	bash $(CURDIR)/build/qa/export_stamp.sh write --root $(CURDIR) --binary $(LINUX_OUT) --preset Linux
 

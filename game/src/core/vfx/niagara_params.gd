@@ -40,14 +40,18 @@ const TYPE_SIZES: Dictionary = {
 	"Bool": 4,
 }
 
-## Candidate roots for the JSON dump, in priority order. The port is private-use
-## and already links `game/assets/ue/Raw` -> `extracted/assets`, so the JSON
-## sibling of that tree is the normal dev-tree location; an exported build has
-## none of them and falls back to the authored colours in `systems.json` only.
-const ROOT_CANDIDATES: Array[String] = [
-	"res://assets/ue/Raw/../json",
-	"res://../extracted/json",
-]
+## Versioned generated overrides (BETA-08). The Blueprint `OverrideParameters`
+## needed at runtime are pre-decoded by `tools/parse_niagara_overrides.py` into
+## `res://data/generated/vfx/niagara_overrides.json` (schema
+## `tat2.niagara_overrides/1`). Normal runs — including exported builds — read
+## only this file through `res://data/generated`. Raw `extracted/json` is
+## reachable only in explicit development mode (`TAT2_NIAGARA_DEV=1` plus
+## `TAT2_EXTRACTED_JSON`), which the export-preset guard rejects, so an export
+## with dev mode left on fails closed.
+const OVERRIDES_PATH := "res://data/generated/vfx/niagara_overrides.json"
+const OVERRIDES_SCHEMA := "tat2.niagara_overrides/1"
+const DEV_MODE_ENV := "TAT2_NIAGARA_DEV"
+const DEV_JSON_ENV := "TAT2_EXTRACTED_JSON"
 
 ## Systems whose placed components carry an explicit `bAutoActivate = False`
 ## somewhere in the extraction, i.e. the build turns them on from Blueprint when
@@ -92,6 +96,16 @@ static var _root: String = ""
 static var _root_probed: bool = false
 static var _files: Dictionary = {}
 static var _file_stats: Dictionary = {}
+static var _overrides: Dictionary = {}
+static var _overrides_loaded: bool = false
+static var _overrides_ok: bool = false
+
+
+## True only in explicit development mode. Raw extraction is never probed
+## otherwise, so production and exported builds cannot reach outside
+## `res://data/generated`.
+static func is_dev_mode() -> bool:
+	return OS.get_environment(DEV_MODE_ENV) == "1"
 
 
 ## Normalised asset key: case- and underscore-insensitive, because the catalogue
@@ -100,24 +114,113 @@ static func asset_key(path: String) -> String:
 	return path.get_file().to_lower().replace("_", "")
 
 
-## The directory holding `extracted/json`, or "" when the extraction is absent.
-## Resolves through the `Raw -> extracted/assets` link, so `../json` is a sibling.
+## The raw-extraction directory, or "" when unavailable. Dev-only: returns the
+## `TAT2_EXTRACTED_JSON` override only when `TAT2_NIAGARA_DEV=1` is set and the
+## directory exists. There is no implicit `res://assets/ue/Raw` or
+## raw-tree probe; see BETA-08.
 static func extraction_json_root() -> String:
 	if _root_probed:
 		return _root
 	_root_probed = true
-	for cand: String in ROOT_CANDIDATES:
-		var dir: DirAccess = DirAccess.open(cand)
-		if dir != null:
-			_root = cand
-			return _root
-	# Environment escape hatch for a relocated extraction (dev only).
-	var env: String = OS.get_environment("TAT2_EXTRACTED_JSON")
+	if not is_dev_mode():
+		return _root
+	var env: String = OS.get_environment(DEV_JSON_ENV)
 	if env != "":
 		var dir2: DirAccess = DirAccess.open(env)
 		if dir2 != null:
 			_root = env
 	return _root
+
+
+## Load the versioned generated overrides once per process. Returns the
+## `files` map (rel -> Array of comps with materialized Godot-typed params).
+## Unknown type tags are skipped, never guessed.
+static func _load_overrides() -> Dictionary:
+	if _overrides_loaded:
+		return _overrides
+	_overrides_loaded = true
+	if not FileAccess.file_exists(OVERRIDES_PATH):
+		return _overrides
+	var text: String = FileAccess.get_file_as_string(OVERRIDES_PATH)
+	if text == "":
+		return _overrides
+	var doc: Variant = JSON.parse_string(text)
+	if not (doc is Dictionary):
+		push_warning("[niagara_params] overrides %s is not a JSON object" % OVERRIDES_PATH)
+		return _overrides
+	var d: Dictionary = doc as Dictionary
+	if str(d.get("schema", "")) != OVERRIDES_SCHEMA:
+		push_warning(
+			(
+				"[niagara_params] overrides schema %s != %s"
+				% [str(d.get("schema", "")), OVERRIDES_SCHEMA]
+			)
+		)
+		return _overrides
+	var files_v: Variant = d.get("files", {})
+	if not (files_v is Dictionary):
+		return _overrides
+	var out: Dictionary = {}
+	for rel_v: Variant in (files_v as Dictionary).keys():
+		var rel: String = str(rel_v)
+		var raw_comps_v: Variant = (files_v as Dictionary)[rel_v]
+		if not (raw_comps_v is Array):
+			continue
+		var comps: Array = []
+		for c_v: Variant in raw_comps_v as Array:
+			if not (c_v is Dictionary):
+				continue
+			var c: Dictionary = c_v as Dictionary
+			var params_v: Variant = c.get("params", {})
+			var params: Dictionary = {}
+			if params_v is Dictionary:
+				for k_v: Variant in (params_v as Dictionary).keys():
+					var mv: Variant = _materialize_value((params_v as Dictionary)[k_v])
+					if mv != null:
+						params[str(k_v)] = mv
+			(
+				comps
+				. append(
+					{
+						"actor": str(c.get("actor", "")),
+						"asset": str(c.get("asset", "")),
+						"auto": c.get("auto") if (c.get("auto") is bool) else null,
+						"params": params,
+					}
+				)
+			)
+		out[rel] = comps
+	_overrides = out
+	_overrides_ok = true
+	return _overrides
+
+
+## Convert one JSON-encoded override value back to its Godot type. Returns
+## null for an unrecognized encoding (the caller skips it).
+static func _materialize_value(v: Variant) -> Variant:
+	if v is Dictionary:
+		var d: Dictionary = v as Dictionary
+		var t: String = str(d.get("__type", ""))
+		if t == "Color":
+			return Color(
+				float(d.get("r", 0.0)),
+				float(d.get("g", 0.0)),
+				float(d.get("b", 0.0)),
+				float(d.get("a", 1.0))
+			)
+		if t == "Vector3":
+			return Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0)))
+		if t == "Vector2":
+			return Vector2(float(d.get("x", 0.0)), float(d.get("y", 0.0)))
+		if t == "Array4":
+			var vals_v: Variant = d.get("values", [])
+			var arr: Array = []
+			if vals_v is Array:
+				for x_v: Variant in vals_v as Array:
+					arr.append(float(x_v))
+			return arr
+		return null
+	return v
 
 
 ## True when [param name] is in the authored event-gated set. Compared on the
@@ -127,31 +230,50 @@ static func is_event_gated(name: String) -> bool:
 	return EVENT_GATED_SYSTEMS.has(name.get_file().to_lower())
 
 
-## Load every Blueprint JSON referenced by [param sources] and decode the
-## Niagara components in it. Returns a handle for [method resolve]:
+## Load every Blueprint referenced by [param sources] from the versioned
+## generated overrides, falling back to raw extraction only in explicit dev
+## mode. Returns a handle for [method resolve]:
 ##     {"root": String, "files": {rel: [comp, ...]}, "stats": {...}}
-## where a comp is {"actor", "asset", "auto", "params"}.
+## where a comp is {"actor", "asset", "auto", "params"}. `root` names the
+## generated artifact, or the dev raw root with a " (dev)" suffix when dev
+## raw reads were used.
 static func prepare(sources: Array) -> Dictionary:
-	var handle: Dictionary = {"root": extraction_json_root(), "files": {}, "stats": {}}
+	var overrides: Dictionary = _load_overrides()
+	var dev_root: String = extraction_json_root()
+	var root_label: String = OVERRIDES_PATH
+	if dev_root != "":
+		root_label = dev_root + " (dev)"
+	var handle: Dictionary = {"root": root_label, "files": {}, "stats": {}}
 	var files: Dictionary = {}
 	var missing: int = 0
+	var from_generated: int = 0
+	var from_dev: int = 0
 	for s: Variant in sources:
 		var rel: String = str(s)
 		if rel == "" or files.has(rel):
 			continue
-		if handle["root"] == "":
-			missing += 1
+		if overrides.has(rel):
+			files[rel] = overrides[rel]
+			from_generated += 1
 			continue
-		var comps: Array = _load_file(str(handle["root"]).path_join(rel))
-		if comps.is_empty() and not FileAccess.file_exists(str(handle["root"]).path_join(rel)):
-			missing += 1
+		if dev_root != "":
+			var comps: Array = _load_file(dev_root.path_join(rel))
+			if comps.is_empty() and not FileAccess.file_exists(dev_root.path_join(rel)):
+				missing += 1
+				continue
+			files[rel] = comps
+			from_dev += 1
 			continue
-		files[rel] = comps
+		missing += 1
 	handle["files"] = files
-	var st: Dictionary = {"root": handle["root"], "files_requested": sources.size(),
-		"files_loaded": files.size(), "files_missing": missing}
-	if handle["root"] == "":
-		st["files_missing"] = sources.size()
+	var st: Dictionary = {
+		"root": handle["root"],
+		"files_requested": sources.size(),
+		"files_loaded": files.size(),
+		"files_missing": missing,
+		"from_generated": from_generated,
+		"from_dev": from_dev
+	}
 	handle["stats"] = st
 	return handle
 
@@ -173,7 +295,7 @@ static func resolve(handle: Dictionary, rec: Dictionary) -> Dictionary:
 	var want: String = asset_key(str(rec.get("asset", "")))
 	var first_params: Dictionary = {}
 	var auto: Variant = null
-	for c_v: Variant in (files[file] as Array):
+	for c_v: Variant in files[file] as Array:
 		var c: Dictionary = c_v as Dictionary
 		if asset_key(str(c.get("asset", ""))) != want:
 			continue
@@ -287,7 +409,7 @@ static func _load_file(abs_path: String) -> Array:
 	if text != "":
 		var doc: Variant = JSON.parse_string(text)
 		if doc is Array:
-			for e_v: Variant in (doc as Array):
+			for e_v: Variant in doc as Array:
 				if not (e_v is Dictionary):
 					continue
 				var e: Dictionary = e_v as Dictionary
@@ -308,23 +430,51 @@ static func _load_file(abs_path: String) -> Array:
 				var params: Dictionary = decode_override(props)
 				if asset == "" and auto_v == null and params.is_empty():
 					continue
-				out.append({
-					"actor": str(e.get("Name", "")),
-					"asset": asset,
-					"auto": auto_v if auto_v is bool else null,
-					"params": params,
-				})
+				(
+					out
+					. append(
+						{
+							"actor": str(e.get("Name", "")),
+							"asset": asset,
+							"auto": auto_v if auto_v is bool else null,
+							"params": params,
+						}
+					)
+				)
 	_files[abs_path] = out
 	return out
 
 
 ## Process cache stats (files parsed, components decoded) for the probe.
+## `files`/`components`/`decoded` are combined totals across the raw
+## development cache and the versioned generated overrides (the production
+## path is generated-dominant, so raw-only counts underreport); the
+## `raw_*`/`generated_*` pairs keep each source available separately.
 static func cache_stats() -> Dictionary:
 	var comps: int = 0
 	var decoded: int = 0
 	for k: String in _files.keys():
-		for c_v: Variant in (_files[k] as Array):
+		for c_v: Variant in _files[k] as Array:
 			comps += 1
 			if not ((c_v as Dictionary).get("params", {}) as Dictionary).is_empty():
 				decoded += 1
-	return {"files": _files.size(), "components": comps, "decoded": decoded}
+	var gen_files: int = 0
+	var gen_comps: int = 0
+	var gen_decoded: int = 0
+	for k: String in _overrides.keys():
+		gen_files += 1
+		for c_v: Variant in _overrides[k] as Array:
+			gen_comps += 1
+			if not ((c_v as Dictionary).get("params", {}) as Dictionary).is_empty():
+				gen_decoded += 1
+	return {
+		"files": _files.size() + gen_files,
+		"components": comps + gen_comps,
+		"decoded": decoded + gen_decoded,
+		"raw_files": _files.size(),
+		"raw_components": comps,
+		"raw_decoded": decoded,
+		"generated_files": gen_files,
+		"generated_components": gen_comps,
+		"generated_decoded": gen_decoded,
+	}

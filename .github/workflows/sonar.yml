@@ -19,8 +19,19 @@ name: sonar
 #      coverage report and GDScript is invisible to Sonar).
 #   4. Administration -> New Code: period = "Previous version" (or 30 days).
 #   5. Keep every action pinned to a commit SHA (see the `uses:` lines below);
-#      bump the SHA and its version comment together.
-#   6. .sonar-project.properties lists .github in sonar.sources so workflow
+#      bump the SHA and its version comment together. All three SHAs were
+#      re-verified against their upstream tags on 2026-11-30 (checkout =
+#      the v4.4.0 tag commit, setup-python = v5.6.0, sonarqube-scan =
+#      v8.5.1); re-verify on every bump.
+#   6. Supply-chain pins (issue #72 BETA-11): `runs-on` is the fixed
+#      `ubuntu-24.04` image, never the `ubuntu-latest` moving label (GitHub
+#      does not offer digest-pinned hosted runners, so the controls are the
+#      fixed major image + exact tool versions + SHA-pinned actions below);
+#      `python-version` is the exact patch available in the setup-python
+#      manifest (3.11.18 on 2026-11-30). Upgrade path: bump the image label
+#      only to a new fixed major, bump Python only to a manifest-listed
+#      patch, and re-verify every action SHA against its upstream tag.
+#   7. .sonar-project.properties lists .github in sonar.sources so workflow
 #      changes are analyzed, not silently ignored.
 # Without the secret (e.g. fork PRs) the scan step is skipped, not failed.
 
@@ -37,7 +48,8 @@ permissions:
 jobs:
   sonarcloud:
     name: SonarCloud scan
-    runs-on: ubuntu-latest
+    # Pinned major image (BETA-11): never ubuntu-latest.
+    runs-on: ubuntu-24.04
     steps:
       # actions/checkout v4.4.0
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -66,7 +78,8 @@ jobs:
 
   gdscript-ratchet:
     name: GDScript ratchet (non-Sonar)
-    runs-on: ubuntu-latest
+    # Pinned major image (BETA-11): never ubuntu-latest.
+    runs-on: ubuntu-24.04
     steps:
       # actions/checkout v4.4.0
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -75,7 +88,8 @@ jobs:
       # actions/setup-python v5.6.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: "3.11"
+          # Exact patch from the setup-python manifest (BETA-11), not "3.11".
+          python-version: "3.11.18"
       - name: Hosted tooling checks
         run: |
           python3 -m py_compile tools/*.py

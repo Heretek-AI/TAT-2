@@ -180,3 +180,50 @@ make gate-ratchet                        # PASS at the new measured_on
 Then, in the same wave: update `docs/FIDELITY_GAPS.md`, a
 `docs/reports/<wave>.md` with measured evidence, and this handoff (HEAD,
 gates, open work); raise floors; land through a PR.
+
+## 11. Wave-1 T4 toolchain pins (issue #72, branch `wave1/t4-toolchain-pins-72`)
+
+Supply-chain pins, no gameplay impact. No Godot run was needed or used.
+
+- **BETA-01 Oodle:** `tools/tat-extract/oodle_pins.json` (OodleUE
+  2026-06-04-1357 / Oodle 2.9.16; zip sha `458c6694…`, lib sha
+  `f21d7029…`, 1134304 bytes — zip hash measured from a fresh upstream
+  download, which matched the machine-local lib byte-for-byte).
+  `Program.cs` verifies zip-before-unpack, lib-before-rename, and re-hashes
+  after the atomic rename; a wrong-byte file fails before any
+  `NativeLibrary.Load` (proven live both ways in
+  `tools/test_toolchain_pins.py`, 71 checks). `make audit` now requires
+  `extracted/extract_report.json` to carry the pinned hash.
+- **BETA-05 engine/SDK/NuGet:** `tools/godot` allowlists Godot
+  `4.7.2.stable.official.ed1daf0bf` (native binary also hash-pinned);
+  `GODOT_BIN=/bin/true` fails closed (exit 3, live-proven). `global.json`
+  pins SDK `10.0.404` with `rollForward=disable`; `NuGet.Config`
+  restricts restore to nuget.org and `packages.lock.json` hash-locks all
+  44 transitive deps (NuGet records even exact versions as `[x, )`
+  ranges, so the lock is the actual pin).
+- **BETA-07/10 CVE watch (unresolved upstream, documented):** Godot 4.7.2
+  (CVE-2026-110734/35/36) and FFmpeg 9.1 (CVE-2026-135733/76076) stay
+  pinned; the repo's ffmpeg calls use fixed theora/vorbis + ffprobe
+  (no zmq/azmq path exists) and inputs are trusted private assets, so
+  exposure is config-dependent only. Upgrade path: bump pin + hash +
+  baseline stamp together; never bump the version string alone.
+  Residual: transitive SixLabors.ImageSharp 3.1.12 carries known-high
+  NU1903 advisories via CUE4Parse-Conversion — needs an upstream release
+  to clear; the lock file contains the exposure.
+- **BETA-11 CI:** `sonar.yml` pins `ubuntu-24.04` (both jobs) and exact
+  Python `3.11.18` (manifest-listed on 2026-11-30); all three action SHAs
+  re-verified against upstream tags. Hosted runners offer no digests, so
+  the fixed major image + exact tools + SHA-pinned actions are the
+  control. `uvx zizmor@1.30.1` survives only in skill docs (name-only);
+  no workflow uses setup-uv.
+- **Post-merge unblock (integrator, main checkout):** `make build-extractor`
+  (new SDK/lock state), then any extractor command — `make extract` —
+  which verifies the pinned lib and writes `extract_report.json`, then
+  `make audit-refresh-stamps REASON=... APPROVED_BY='reviewer:<name>'` to
+  accept the re-stamped infra. APPROVED_BY is mandatory (the Makefile and
+  the audit both fail closed without it) and must name the independent
+  reviewer who approved the re-baseline — self-approval is recorded as such
+  and still needs PR review. Until then `make audit` fails closed with
+  exactly one failure (`oodle-report: MISSING`). `make test-producers` is
+  green (17/17, incl. the new suite and the `test_manifest_audit` fixture
+  now seeded with a pinned report).

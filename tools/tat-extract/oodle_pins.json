@@ -1,0 +1,13 @@
+{
+  "release": "2026-06-04-1357",
+  "oodle_version": "2.9.16",
+  "upstream": "https://github.com/WorkingRobot/OodleUE",
+  "zip_url": "https://github.com/WorkingRobot/OodleUE/releases/download/2026-06-04-1357/gcc-x64-release.zip",
+  "zip_sha256": "458c66945ea6124d4f6fcf64cec5601ab230f61f6677a6ecab6cca621a9d0e11",
+  "zip_entry": "lib/liboodle-data-shared.so",
+  "lib_name": "liboodle-data-shared.so",
+  "lib_sha256": "f21d70299bbe873f63e8aef778b30f4dee6dec1fc09140c185caf1f8d153f771",
+  "lib_bytes": 1134304,
+  "measured_utc": "2026-11-30",
+  "note": "Source of truth for the Oodle supply-chain pins (issue #72 BETA-01). The exact constants are mirrored into Program.cs so the extractor build carries them; tools/test_toolchain_pins.py asserts the two copies agree. Measured by downloading the release zip and hashing both the zip and the extracted member."
+}

@@ -1,7 +1,7 @@
 == FINAL_GATE probe_s12_spawn_ab
 COMMAND: qa_s12_spawn_ab
 CWD: .
-STARTED: 2026-11-29T02:59:18-05:00
+STARTED: 2026-11-30T01:24:24-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -46,7 +46,7 @@ FootstepMask: downscaled 1024x1024 -> 128x128 for one-time alpha mask
 FootstepMask: baked one-time alpha mask (128x128, source_alpha=true) from res://assets/ue/Raw/Art/Environment/Props/Containers/Crates/T_Crate_Decal_D.png
 TAT-2 light allocation: map=guildhall authored=914 kept=159 budget=159 forced=8 rooms=151/187 cell_m=16.0
 TAT-2 gate lights: total=160 (generic=159 rect=1) budget=159 forced=8 hero_shadows=6
-WARNING: [level_loader] level Niagara: 452 placements across 8 systems in 66 chunk nodes (2 sprite-masked, 376 parameter sets, 1348 activation-skipped; decode root=res://../extracted/json files=46)
+WARNING: [level_loader] level Niagara: 452 placements across 8 systems in 66 chunk nodes (2 sprite-masked, 376 parameter sets, 1348 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=46)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _spawn_level_niagara (res://src/core/level_loader.gd:7563)
@@ -151,8 +151,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5448)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7931)
 COL_PLANAR /Game/Art/Effects/WardZones/SM_SlowWardZone_Quad instances=82 skipped=1
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=347
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=5570 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=338
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=5443 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=64953 applied=64682 duplicate=130 name_skipped=30 wardbox=41 moonshape=70 clamp=206 clamp_worst=500.00x mirrored=3329 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=3297 mirrored_multimesh=3119 mirrored_single=178 mirrored_splits=464 mirrored_cull_front=312 mirrored_cull_disabled=0 mirrored_mesh_bytes=31097388 mirrored_mesh_count=103 mirrored_unbaked=0
@@ -318,6 +318,10 @@ S12_AB lantern_floor=24.4594 lantern_height_above_floor=1.5915 lantern_reach_min
 S12_AB kf15_alley_xz=13.3946 kf16_car_xz=38.0308 npc_count=4 civilian_count=3 nearest_npc_m=74.3036
 S12_AB JSON {"run":"area7","spawn":[-15.3271,26.0011,82.7087],"floor":26.0001,"dressing":[-13.3649,24.4509,78.8420],"lantern":[-13.9649,26.0509,78.8470],"player_to_dressing":4.6048,"player_to_lantern":4.0952,"lantern_floor":24.4594,"lantern_height":1.5915,"reach_min":1.6295,"reach_offset":0.35,"standable":true,"kf15":13.3946,"kf16":38.0308,"npcs":7}
 S12_AB DONE run=area7
+WARNING: 12 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
 
 EXIT: 0
-FINISHED: 2026-11-29T02:59:50-05:00
+FINISHED: 2026-11-30T01:24:57-05:00

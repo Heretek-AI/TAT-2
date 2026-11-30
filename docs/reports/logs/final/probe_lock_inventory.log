@@ -1,7 +1,7 @@
 == FINAL_GATE probe_lock_inventory
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_lock_inventory.gd
 CWD: .
-STARTED: 2026-11-29T02:43:28-05:00
+STARTED: 2026-11-30T01:08:40-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -85,4 +85,4 @@ LOCK_INVENTORY runtime: authored=173 raw=363 applied=162 containers=152 door_nod
 LOCK_INVENTORY PASS authored_containers=157 authored_doors=8 authored_windows=8 locked_now=363 applied=162 containers=152 door_nodes=10
 
 EXIT: 0
-FINISHED: 2026-11-29T02:43:35-05:00
+FINISHED: 2026-11-30T01:08:46-05:00

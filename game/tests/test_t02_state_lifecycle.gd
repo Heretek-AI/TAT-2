@@ -267,6 +267,14 @@ func _check_reset_clears(problems: Array[String]) -> void:
 	var second_run_id: String = GameState.loot_run_id
 	_expect(problems, GameState.active_map_seed == 0, "second reset_run left active_map_seed=%d (want 0)" % GameState.active_map_seed)
 	_expect(problems, first_run_id != second_run_id, "two runs shared loot_run_id %s" % first_run_id)
+	# F-ALPHA-01/A17: the id carries a per-process token so a same-second
+	# restart (serial reset) cannot re-mint it; within a process the token
+	# is stable and only the serial advances.
+	var first_parts: PackedStringArray = first_run_id.split("-")
+	var second_parts: PackedStringArray = second_run_id.split("-")
+	_expect(problems, first_parts.size() == 4 and second_parts.size() == 4, "loot_run_id lost its map-seconds-serial-token shape: %s / %s" % [first_run_id, second_run_id])
+	_expect(problems, first_parts[3] == second_parts[3] and first_parts[3].length() == 8, "run token unstable within a process: %s vs %s" % [first_run_id, second_run_id])
+	_expect(problems, first_parts[2] != second_parts[2], "run serial did not advance: %s vs %s" % [first_run_id, second_run_id])
 	var seed_a: int = LEVEL_LOADER._sv_fnv1a("guildhall|2") & 0x7FFFFFFF
 	var seed_b: int = LEVEL_LOADER._sv_fnv1a("old_manor|3") & 0x7FFFFFFF
 	_expect(problems, seed_a != seed_b, "map|order seed derivation is not map-specific (%d/%d)" % [seed_a, seed_b])

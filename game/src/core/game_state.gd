@@ -118,6 +118,12 @@ var loot_run_id: String = ""
 ## Last built payout record (UI/read-only mirror of SaveSystem.last_match).
 var last_payout: Dictionary = {}
 static var _loot_run_serial: int = 0
+## Per-process discriminator for loot_run_id (F-ALPHA-01/A17): the serial
+## resets on every process restart, so two runs in the same wall-clock
+## second on the same map would otherwise mint the same id and the second
+## payout would be rejected as a duplicate. The token is drawn once per
+## process, keeping ids unique across restarts without a saved counter.
+static var _loot_run_token: int = -1
 var mission_objectives: Array[Dictionary] = []
 var contract_title: String = ""
 var contract_intro: String = ""
@@ -333,7 +339,10 @@ func reset_run(contract_order: int, map_id: String) -> void:
 	stashed_loot_value = 0
 	last_payout = {}
 	_loot_run_serial += 1
-	loot_run_id = "%s-%d-%d" % [map_id, int(Time.get_unix_time_from_system()), _loot_run_serial]
+	if _loot_run_token < 0:
+		randomize()
+		_loot_run_token = int(randi() & 0xFFFFFFFF)
+	loot_run_id = "%s-%d-%d-%08x" % [map_id, int(Time.get_unix_time_from_system()), _loot_run_serial, _loot_run_token]
 	mission_objectives = []
 	contract_title = ""
 	contract_intro = ""

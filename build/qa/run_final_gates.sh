@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2329,SC2016
+# SC2329: qa_* helpers are invoked indirectly via gate/gate_marker,
+# SC2016: single-quoted '$(id)'/backtick fixtures are intentional injection tests.
 # FINAL evidence runner — the P2/P3/P5 + data wave gate set at the merged HEAD
 # (`5135f53`), replacing `build/qa/run_p0b_gates.sh` as the current full set.
 #
@@ -275,8 +278,13 @@ gate_marker run_tests "$OUT/run_tests.log" "SUMMARY: fails=0" \
 	--script res://tests/run_tests.gd
 
 gate_marker m2 "$OUT/m2.log" "M2_SUMMARY: fails=0" \
-	flock "$LOCK" tools/godot --headless --path game \
+	flock "$LOCK" tools/godot --headless --fixed-fps 10 --path game \
 	--script res://tests/test_m2_player.gd
+# NOTE: --fixed-fps 10 is load-bearing, not incidental (issue #81). M2.3
+# asserts a settled-pose bound one frame after an equip that starts a 0.2 s
+# crossfade, so uncapped headless frames measure host pacing instead of the
+# game (idle host: z=-0.045, bound -0.05; fixed 10 fps: z=-0.094, green).
+# Do not drop the pin without adjudicating the test protocol in #81.
 
 # 1b. P1 route-content probes (S12, S21, S24, S25-S26, S13-S20/KF15-16-23).
 #     Unchanged from the P1 runner: a FINAL run proves the route content still
@@ -810,8 +818,8 @@ qa_s12_spawn_ab() {
 		--script res://tests/probe_s12_spawn_ab.gd -- --spawn=area7 --floor-grid
 }
 
-gate_marker export_preset_guard "$OUT/export_preset_guard.log" \
-	"EXPORT_PRESET_GUARD SELFTEST PASS checks=2 fails=0" \
+gate_marker_re export_preset_guard "$OUT/export_preset_guard.log" \
+	"EXPORT_PRESET_GUARD SELFTEST PASS checks=9 fails=0" \
 	qa_export_preset_guard
 
 gate_marker probe_s12_spawn_ab "$OUT/probe_s12_spawn_ab.log" \

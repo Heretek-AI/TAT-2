@@ -79,6 +79,17 @@ def _cmd(
     ]
     if stage_assets is not None:
         cmd.extend(["--stage-min", f"assets={stage_assets}"])
+    # BETA-09: the audit verifies an append-only attestation chain in normal
+    # runs and requires an independent approver for bootstrap/refresh. Test
+    # fixtures keep their own attestation log per baseline so they never touch
+    # the tracked repo log and parallel baselines do not fork one chain.
+    cmd.extend(["--attestation", str(baseline.with_suffix(".attestation.jsonl"))])
+    needs_approval = any(
+        flag in (extra or [])
+        for flag in ("--bootstrap-stamps", "--refresh-stamps")
+    )
+    if needs_approval and "--approved-by" not in (extra or []):
+        cmd.extend(["--approved-by", "test:reviewer"])
     cmd.extend(extra)
     return cmd
 
@@ -293,6 +304,26 @@ def _build_fixture(base: Path) -> None:
     _write(
         extracted / "errors.log",
         f"# run 2026-11-24T00:00:00Z filelist {filelist_sha} errors 0\n",
+    )
+
+    # extract_report.json binds the fixture run to the pinned Oodle lib,
+    # exactly as Exporter.Report does on every real run (issue #72 BETA-01).
+    # The pins come from the tracked pins file so a pin bump cannot rot this
+    # fixture into a false failure.
+    oodle_pins = json.loads(
+        (ROOT / "tools" / "tat-extract" / "oodle_pins.json").read_text(encoding="utf-8")
+    )
+    _json(
+        extracted / "extract_report.json",
+        {
+            "tool": "tat-extract",
+            "oodle": {
+                "path": "fixture",
+                "name": oodle_pins["lib_name"],
+                "bytes": oodle_pins["lib_bytes"],
+                "sha256": oodle_pins["lib_sha256"],
+            },
+        },
     )
 
     # Every producer output the audit stamps must exist in the fixture, or the
@@ -572,7 +603,11 @@ def main() -> int:
 
         corrupt = base / "corrupt.json"
         _write(corrupt, "{not json")
-        _run(base, ["--refresh-stamps", "--refresh-reason", "test: corrupt baseline"], baseline=corrupt)
+        _run(
+            base,
+            ["--refresh-stamps", "--refresh-reason", "test: corrupt baseline"],
+            baseline=corrupt,
+        )
         _run(base, baseline=corrupt)
         print("ok corrupt baseline + refresh")
         passed += 1

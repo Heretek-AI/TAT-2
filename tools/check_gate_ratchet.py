@@ -405,8 +405,10 @@ LOG_GATES = {
         "minimums": [(1, "checks")],
         "passes_key": None,
     },
-    # Wave 3: the export-preset parser guard (real preset + one-line-comment
-    # sabotage self-test) and the S12 spawn-override matrix.
+    # Wave 3 + T5 (#73): the export-preset parser guard (BETA-04 exact-token +
+    # BETA-12 every-preset enumeration; real preset + leading-# sabotage + narrow /
+    # empty / safe-0-empty-1 / empty-0-safe-1 / safe-0-narrow-1 / missing-key /
+    # literal-bang controls) and the S12 spawn-override matrix.
     "export_preset_guard": {
         "command": "tools/godot --headless --path game --script $PWD/build/qa/check_export_presets.gd && ... -- --selftest",
         "pattern": lambda g: r"EXPORT_PRESET_GUARD SELFTEST PASS checks=(\d+) fails=0",

@@ -1,7 +1,3 @@
-gate_manifest	exit=0	docs/reports/logs/final/gate_manifest.log
-compile	exit=0	docs/reports/logs/final/compile.log
-run_tests	exit=0	docs/reports/logs/final/run_tests.log
-m2	exit=0	docs/reports/logs/final/m2.log
 probe_p1_safe	exit=0	docs/reports/logs/final/probe_p1_safe.log
 probe_p1_doors	exit=0	docs/reports/logs/final/probe_p1_doors.log
 probe_p1_beams	exit=0	docs/reports/logs/final/probe_p1_beams.log

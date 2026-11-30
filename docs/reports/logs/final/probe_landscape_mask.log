@@ -1,7 +1,7 @@
 == FINAL_GATE probe_landscape_mask
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_landscape_mask.gd
 CWD: .
-STARTED: 2026-11-29T02:40:14-05:00
+STARTED: 2026-11-30T01:05:22-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -40,7 +40,7 @@ LANDSCAPE_MASK OK modes default=discard discard={ "mode": "discard", "sample_mas
 LANDSCAPE_MASK OK shader keeps the authored vis>0.5 discard and the sample/raw controls
 LANDSCAPE_MASK OK synthetic 50/50 mask samples=4096 holes=2048 frac=0.500 stride2=512/1024 channel0_holes=0
 LANDSCAPE_MASK OK safe-room gap comp=12 (105.1,10.7,-31.1) wm=Weightmap_20.png mask=absent resolved=0.0 <0.5 visible=true (points (126.0, 18.56, -10.43) / (114.5, 18.56, -3.2))
-LANDSCAPE_MASK OK control comp=0 (19.1,27.0,-88.6) mask present ch=1 samples=64 holes=58 frac=0.906 max=1.000
+LANDSCAPE_MASK OK control comp=0 (19.1,27.0,-88.6) mask present ch=1 samples=64 holes=59 frac=0.922 max=1.000
 LANDSCAPE_MASK OK Guildhall components=18 masked=10 unmasked=8
 LANDSCAPE_MASK src=Guildhall/Guildhall_Landscape comp=(19.10,27.00,-88.60) wm=Weightmap_6.png mode=discard mask=present tex=0 ch=1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Guildhall/Guildhall_Landscape comp=(19.10,27.00,-88.60) wm=Weightmap_6.png mode=raw mask=present tex=0 ch=1 sample=1 discard=0 raw=1
@@ -50,4 +50,4 @@ LANDSCAPE_MASK OK loader binding masked[discard=true, raw=true, off=true] gap_co
 LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7 last=loader binding masked[discard=true, raw=true, off=true] gap_comp12=true
 
 EXIT: 0
-FINISHED: 2026-11-29T02:40:15-05:00
+FINISHED: 2026-11-30T01:05:23-05:00

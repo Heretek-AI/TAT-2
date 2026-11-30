@@ -1,7 +1,7 @@
 == FINAL_GATE producer_tests
 COMMAND: qa_producer_tests
 CWD: .
-STARTED: 2026-11-29T02:57:12-05:00
+STARTED: 2026-11-30T01:22:18-05:00
 
 == tools/test_check_consumers.py
 ok unconsumed table fails the audit
@@ -10,6 +10,10 @@ ok a non-recursive root does not cover subdirectories
 ok recursive root covers deep tables
 ok literal reader counts as consumed
 ok tests-only reader is classified, not silently passed
+ok tests-only without a rule fails the audit
+ok tests-only with a matching rule passes
+ok wrong allowlist schema fails the audit
+ok wrong schema without rules reports both failures
 ok complete allowlist passes
 ok blocked owner is reported
 ok a rule without a reason fails
@@ -28,7 +32,7 @@ ok ** spans directories
 ok * does not span directories
 ok parser reads literal roots and loop roots
 ok an unparseable root argument fails closed
-PASS: 24 checks
+PASS: 28 checks
 == tools/test_cubemap_export_check.py
 PASS: a complete HDR cube passes
 CUBEMAP_EXPORT_CHECK PASS cubes=1
@@ -229,7 +233,7 @@ PASS: LootTheRoom row carries the authored 3300/1200/1200 s
 PASS: LootTheRoom row keeps its own quest graph
 PASS: Guildhall map row keeps the shipped 7200/2700/1800 s
 PASS: a missing mission row produces no invented duration
-Wrote 1 contracts + 5 mission durations + 0 loot goal ladders -> /tmp/tmpe7ado2hg/out/contracts.json
+Wrote 1 contracts + 5 mission durations + 0 loot goal ladders -> /tmp/tmpjvtcip76/out/contracts.json
 PASS: main keeps the Guildhall map window separate from the Cleanout row
 PASS: main includes Mission.Guildhall.LootTheRoom in mission_durations
 PASS: the Cleanout row is labelled as a side mission
@@ -254,7 +258,7 @@ PASS: 8-bit face mean keeps the historical values
 PASS: HDR without a linear mean exposes no invented energy
 PASS: a missing face file is rejected
 PASS: a non-finite face mean is rejected
-cubemaps: 2 converged, 0 rejected -> /tmp/tmpdktw74f4/out/cubemaps.json
+cubemaps: 2 converged, 0 rejected -> /tmp/tmpavio17b1/out/cubemaps.json
   cubemap_ground_floor_01      /Game/MaterialLibrary/Utility/cubemap_ground_floor_01 4x4 hdrlinear py_lum=0.000286 ny_lum=0.000286
   daylight                     /Game/MaterialLibrary/Utility/daylight 4x4 pngsrgb py_lum=0.294125 ny_lum=0.294125
 PASS: main writes the cubemap index schema
@@ -314,7 +318,7 @@ PASS: 10 checks
 == tools/test_parse_level_splines.py
 ..........
 ----------------------------------------------------------------------
-Ran 10 tests in 0.010s
+Ran 10 tests in 0.006s
 
 OK
 == tools/test_parse_project_ini.py
@@ -373,6 +377,81 @@ PASS: centred growing caps derive mapping.kind=area_ramp
 PASS: area ramp order is the authored index order
 PASS: area ramp range is increasing
 STEALTHBALL_ARRAY_TEST PASS checks=22
+== tools/test_toolchain_pins.py
+PASS: oodle pins carry release
+PASS: oodle pins carry zip_url
+PASS: oodle pins carry zip_sha256
+PASS: oodle pins carry zip_entry
+PASS: oodle pins carry lib_name
+PASS: oodle pins carry lib_sha256
+PASS: oodle pins carry lib_bytes
+PASS: oodle zip sha is 64-hex
+PASS: oodle lib sha is 64-hex
+PASS: oodle lib bytes is a positive int
+PASS: oodle zip comes from the OodleUE release host over https
+PASS: oodle zip entry matches the lib name
+PASS: Program.cs mirrors the Oodle release
+PASS: Program.cs mirrors the Oodle zip URL
+PASS: Program.cs mirrors the zip sha256
+PASS: Program.cs mirrors the zip entry
+PASS: Program.cs mirrors the lib sha256
+PASS: Program.cs mirrors the lib byte size
+PASS: Program.cs never calls the unverified OodleHelper.DownloadOodleDll
+PASS: EnsureOodle verifies before load
+PASS: Initialize still runs on the verified path only
+PASS: verification precedes the returned (loaded) path
+PASS: fetched lib is atomic-renamed
+PASS: final path is re-hashed after the rename
+PASS: old unpinned fetch error is gone
+PASS: Exporter report names the pins file
+PASS: wrapper pins the exact engine version
+PASS: wrapper pins the native engine sha256
+PASS: wrapper still execs a verified GODOT_BIN
+PASS: every launch path is version-gated
+PASS: native path is hash-gated
+PASS: pinned native hash matches the installed engine
+PASS: GODOT_BIN=/bin/true fails closed
+PASS: tools/godot passes bash -n
+PASS: global.json pins the exact SDK
+PASS: global.json rollForward is disable (no floating band)
+PASS: csproj enables locked restore
+PASS: csproj enforces the lockfile (drift fails instead of updating it)
+PASS: packages.lock.json is committed
+PASS: lock file resolves CUE4Parse to 1.2.2.202611
+PASS: lock file resolves CUE4Parse-Conversion to 1.2.2.202611
+PASS: lock file resolves SkiaSharp.NativeAssets.Linux.NoDependencies to 2.88.9
+PASS: all 44 locked deps carry contentHash pins
+PASS: NuGet.Config clears inherited feeds
+PASS: NuGet.Config restores only from nuget.org
+PASS: NuGet.Config has exactly one feed
+PASS: BETA-07 anchor: pinned Godot version recorded in the wrapper
+PASS: audit still version-gates ffmpeg (drift fails)
+PASS: audit still version-gates blender (drift fails)
+PASS: tools/convert_videos.py invokes no zmq/azmq path
+PASS: tools/convert_wwise.py invokes no zmq/azmq path
+PASS: tools/extract_audio.py invokes no zmq/azmq path
+PASS: video transcode uses fixed codecs (no config-dependent modules)
+PASS: both sonar jobs pin runs-on ubuntu-24.04
+PASS: sonar.yml pins exact Python
+PASS: no bare 3.11 float remains
+PASS: checkout SHA is the verified v4.4.0 commit in both jobs
+PASS: setup-python SHA is the verified v5.6.0 commit
+PASS: sonarqube-scan SHA is the verified v8.5.1 commit
+PASS: absent extract_report.json fails closed
+PASS: corrupt extract_report.json fails closed
+PASS: unpinned oodle sha256 fails closed
+PASS: unpinned oodle lib name fails closed
+oodle-report: OK lib=liboodle-data-shared.so sha256=f21d70299bbe873f...
+PASS: pinned oodle report passes
+PASS: gate echoes the verified hash
+PASS: extractor builds with locked restore
+PASS: built extractor exists
+PASS: wrong-byte Oodle fails (non-zero exit)
+PASS: wrong-byte Oodle fails on the pin
+PASS: wrong-byte Oodle fails before any pak mount
+PASS: pinned Oodle passes the pin gate
+PASS: pinned Oodle reaches the (failing) mount stage, not the pin gate
+TOOLCHAIN_PINS_TEST: PASS checks=72 skipped=0
 == tools/test_ui_pixel_stats.py
 PASS: gem direction follows the cream cap (+x -> angle ~0)
 PASS: gem lit fraction is the cream share of the ROI
@@ -385,7 +464,7 @@ PASS: prompt contrast is high and unclipped
 PASS: briefing finds the 11 ink lines with no overflow
 PASS: pause dim ratio measures the darkened world
 PASS: pause blur ratio measures the softened world
-UI_PIXEL_STATS dir=/tmp/tmpoxp9zjnn frames=5
+UI_PIXEL_STATS dir=/tmp/tmpbjpjnhvx frames=5
   briefing@240x180  briefing lines=11 last_y=142 margin=20 overflow=False
   doors@240x160  prompt contrast=12.77 ink=400 clip=-
   pause@240x160  modal contrast=1.00 ink=800 clip=-  pause dim=0.4941 blur=0.0632
@@ -393,7 +472,7 @@ UI_PIXEL_STATS dir=/tmp/tmpoxp9zjnn frames=5
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS PASS rows=5
 PASS: clean capture reports PASS
-UI_PIXEL_STATS dir=/tmp/tmpoxp9zjnn frames=5
+UI_PIXEL_STATS dir=/tmp/tmpbjpjnhvx frames=5
   briefing@240x180  briefing lines=11 last_y=142 margin=20 overflow=False
   doors@240x160  prompt contrast=12.77 ink=400 clip=-
   pause@240x160  modal contrast=1.00 ink=800 clip=-  pause dim=0.4941 blur=0.0632
@@ -401,14 +480,14 @@ UI_PIXEL_STATS dir=/tmp/tmpoxp9zjnn frames=5
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS PASS rows=5
 PASS: clean capture passes --strict
-UI_PIXEL_STATS dir=/tmp/tmpobcrx398 frames=2
+UI_PIXEL_STATS dir=/tmp/tmpyljx4gpx frames=2
   doors_clip@240x160  prompt contrast=1.00 ink=490 clip=right
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS FAIL doors_clip@240x160 prompt contrast 1.00 < 4.5
 UI_PIXEL_STATS FAIL doors_clip@240x160 prompt text clipped at right
 UI_PIXEL_STATS SUMMARY rows=2 fails=2
 PASS: text clipped at the ROI edge fails --strict
-UI_PIXEL_STATS dir=/tmp/tmp43ul6aai frames=2
+UI_PIXEL_STATS dir=/tmp/tmpik_kxfhj frames=2
   pause@240x160  modal contrast=1.00 ink=1072 clip=-  pause dim=0.498 blur=0.8911
   pause_backdrop@240x160  modal contrast=1.00 ink=672 clip=-
 UI_PIXEL_STATS FAIL pause@240x160 blur_ratio 0.89 > 0.60
@@ -427,7 +506,7 @@ test_two_key_two_sample_clip (__main__.ComputeRenderFpsTest.test_two_key_two_sam
 test_zero_span_single_pose_is_left_alone (__main__.ComputeRenderFpsTest.test_zero_span_single_pose_is_left_alone) ... ok
 
 ----------------------------------------------------------------------
-Ran 9 tests in 0.001s
+Ran 9 tests in 0.000s
 
 OK
 PASS positive merge + per-map areas
@@ -449,4 +528,4 @@ FETCH_VGMSTREAM_TEST checks=7 fails=0
 PRODUCER_TESTS PASS
 
 EXIT: 0
-FINISHED: 2026-11-29T02:59:16-05:00
+FINISHED: 2026-11-30T01:24:22-05:00

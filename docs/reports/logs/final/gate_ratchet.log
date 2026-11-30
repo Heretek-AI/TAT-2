@@ -1,7 +1,7 @@
 == FINAL_GATE gate_ratchet
 COMMAND: qa_gate_ratchet
 CWD: .
-STARTED: 2026-11-29T03:00:02-05:00
+STARTED: 2026-11-30T01:25:15-05:00
 
 python3 -m py_compile tools/*.py
 python3 tools/check_content_overrides.py --table-only
@@ -46,7 +46,7 @@ PASS: e2e_p2.expected_delta=0
 PASS: e2e_p2.expected_fail=0
 PASS: e2e_p2.fixed=0
 PASS: e2e_p2.unexpected_fail=0
-PASS: export_preset_guard.checks=2
+PASS: export_preset_guard.checks=9
 PASS: export_preset_guard.fails=0
 PASS: gate_manifest.orphans=0
 PASS: gate_manifest.retired=39
@@ -157,7 +157,7 @@ PASS: compile.log proves compile ('scripts checked: (\\d+), broken: 0')
 PASS: compile.log records compile.checked=244 >= 243
 PASS: run_tests.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: run_tests.log proves run_tests ('SUMMARY: fails=0')
-PASS: run_tests.log records 329 PASS >= 329
+PASS: run_tests.log records 334 PASS >= 329
 PASS: m2.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: m2.log proves m2 ('M2_SUMMARY: fails=0')
 PASS: m2.log records 12 PASS >= 12
@@ -238,7 +238,7 @@ PASS: perf_guard_contract.log proves perf_guard_contract ('PERF_GUARD_TEST PASS 
 PASS: perf_guard_contract.log records perf_guard_contract.checks=78 >= 78
 PASS: export_preset_guard.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: export_preset_guard.log proves export_preset_guard ('EXPORT_PRESET_GUARD SELFTEST PASS checks=(\\d+) fails=0')
-PASS: export_preset_guard.log records export_preset_guard.checks=2 >= 2
+PASS: export_preset_guard.log records export_preset_guard.checks=9 >= 9
 PASS: probe_s12_spawn_ab.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_s12_spawn_ab.log proves probe_s12_spawn_ab ('S12_OVERRIDE_MATRIX PASS checks=(\\d+) fails=0')
 PASS: probe_s12_spawn_ab.log records probe_s12_spawn_ab.checks=8 >= 8
@@ -405,9 +405,9 @@ PASS: p0b_kf27_reference.log stamps coherent (STARTED <= FINISHED, mtime >= STAR
 PASS: p0b_kf27_reference.log records P0B_KF27_REF pose=upper_foyer met=9/9
 PASS: gate_ratchet_poststamp.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: gate_ratchet_poststamp.log records GATE_RATCHET: PASS
-PASS: e2e.log has 4526 lines >= 4000
+PASS: e2e.log has 4525 lines >= 4000
 PASS: e2e_a2.log has 255 lines >= 200
-PASS: run_tests.log has 3653 lines >= 3000
+PASS: run_tests.log has 3642 lines >= 3000
 PASS: gate_ratchet_poststamp.log carries real checker output bound to measured_on=a0030f6 (403 lines, 392 PASS, exact bindings)
 PASS: runner/binding self-check 63 gates, 64 ratchet bindings
 PASS: report records compile ('compile\\s*\\|\\s*243\\s*/\\s*0')
@@ -420,4 +420,4 @@ PASS: report names measured_on=a0030f6
 GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
 
 EXIT: 0
-FINISHED: 2026-11-29T03:00:02-05:00
+FINISHED: 2026-11-30T01:25:16-05:00

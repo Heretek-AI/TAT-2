@@ -1,7 +1,7 @@
 == FINAL_GATE probe_niagara
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_niagara.gd
 CWD: .
-STARTED: 2026-11-29T02:43:44-05:00
+STARTED: 2026-11-30T01:08:55-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -30,7 +30,7 @@ TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-WARNING: [level_loader] level Niagara: 1048 placements across 16 systems in 140 chunk nodes (4 sprite-masked, 810 parameter sets, 2647 activation-skipped; decode root=res://../extracted/json files=77)
+WARNING: [level_loader] level Niagara: 1048 placements across 16 systems in 140 chunk nodes (4 sprite-masked, 810 parameter sets, 2647 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=77)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _spawn_level_niagara (res://src/core/level_loader.gd:7563)
@@ -85,7 +85,7 @@ ERROR: Parse JSON failed. Error at line 0: Unknown error getting token
        [1] _run (res://tests/probe_niagara.gd:263)
 NIAGARA_CULL near(visible/total)=4/140 far=0/140
 NIAGARA_SWITCH NS_Ripple_02a off_changed=1 restored=true
-WARNING: [level_loader] level Niagara: 219 placements across 4 systems in 39 chunk nodes (1 sprite-masked, 159 parameter sets, 915 activation-skipped; decode root=res://../extracted/json files=17)
+WARNING: [level_loader] level Niagara: 219 placements across 4 systems in 39 chunk nodes (1 sprite-masked, 159 parameter sets, 915 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=17)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _spawn_level_niagara (res://src/core/level_loader.gd:7563)
@@ -94,4 +94,4 @@ NIAGARA_CULL_MAP Guildhall_Gameplay active=219 nodes=39 visible=19
 NIAGARA_PROBE PASS
 
 EXIT: 0
-FINISHED: 2026-11-29T02:43:47-05:00
+FINISHED: 2026-11-30T01:08:58-05:00

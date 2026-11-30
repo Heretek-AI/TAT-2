@@ -313,6 +313,10 @@ func _run() -> void:
 			print("COL_MAP_ASSERT map=%s coverage>=%.3f dropped==0 coverage=%.3f dropped=%d %s" % [
 				map_id, MIN_AUTHORED_ELEMENT_COVERAGE, coverage, dropped, "PASS" if map_ok else "FAIL"])
 		else:
+			# N-P2 aabb control (#71 R4): zero authored elements, or the SKIP
+			# would pass a mode-flag regression that ran the authored path.
+			if authored_elements > 0:
+				_fail("%s: aabb mode produced %d authored elements (want 0)" % [map_id, authored_elements])
 			print("COL_MAP_ASSERT map=%s coverage>=%.3f dropped==0 coverage=%.3f dropped=%d SKIP (mode=%s)" % [
 				map_id, MIN_AUTHORED_ELEMENT_COVERAGE, coverage, dropped, active_mode])
 		maps_checked += 1
@@ -328,6 +332,11 @@ func _run() -> void:
 			req_mode, maps_checked, min_coverage, total_planar,
 			int(round(min_coverage * 1000000.0))])
 
+	# A11 missing-DB fail-closed proof runs in BOTH modes (the gate is
+	# mode-independent: an empty library resolves every path to absent and
+	# the loader keeps its heuristic either way).
+	_check_missing_db(ll_scr)
+
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.has("--validate") and ll != null:
 		_validate(ll)
@@ -339,6 +348,129 @@ func _run() -> void:
 	await process_frame
 	print("COL_WALL total_ms=%d (whole probe: three map loads)" % (Time.get_ticks_msec() - probe_t0))
 	quit(0 if _fails == 0 else 1)
+
+
+## A11 missing-DB fail-closed proof: the shipped DATA_PATH is never redirected
+## and the shared generated tree is never written. Every state is a private
+## /tmp copy (absent path / empty file / corrupt file) fed through the real
+## `_library_parse` gate, plus the real `resolve` + loader `_fill_authored_shape`
+## fallback on an unknown UE path. Prints COL_MISSING_DB PASS; any deviation
+## fails the probe exactly like a map gate.
+func _check_missing_db(ll_scr: GDScript) -> void:
+	var before: int = _fails
+	# PID + random suffix: a same-UID actor that predicts the directory cannot
+	# pre-create it (or symlink its files) to redirect the probe writes.
+	var tmp_root: String = "/tmp/tat2-missing-db-%d-%08x" % [OS.get_process_id(), randi() & 0xFFFFFFFF]
+	if not tmp_root.begins_with("/tmp/"):
+		_fail("missing-db tmp root escaped /tmp: %s" % tmp_root)
+		return
+	if DirAccess.make_dir_recursive_absolute(tmp_root) != OK:
+		_fail("missing-db could not create %s" % tmp_root)
+		return
+	var empty_path: String = tmp_root + "/empty.json"
+	var corrupt_path: String = tmp_root + "/corrupt.json"
+	var w1: FileAccess = FileAccess.open(empty_path, FileAccess.WRITE)
+	if w1 == null:
+		_fail("missing-db could not write private copy %s" % empty_path)
+		return
+	w1.store_string("{}\n")
+	w1.close()
+	var w2: FileAccess = FileAccess.open(corrupt_path, FileAccess.WRITE)
+	if w2 == null:
+		_fail("missing-db could not write private copy %s" % corrupt_path)
+		return
+	w2.store_string("{oops\n")
+	w2.close()
+	# Absent: reading a path that was never created yields "".
+	var absent_txt: String = FileAccess.get_file_as_string(
+		tmp_root + "/does-not-exist.json")
+	var absent_parsed: Variant = AuthoredCollision._library_parse(absent_txt)
+	var empty_txt: String = FileAccess.get_file_as_string(empty_path)
+	var corrupt_txt: String = FileAccess.get_file_as_string(corrupt_path)
+	var empty_parsed: Variant = AuthoredCollision._library_parse(empty_txt)
+	var corrupt_parsed: Variant = AuthoredCollision._library_parse(corrupt_txt)
+	var states_ok: bool = absent_txt.is_empty() and absent_parsed == null \
+		and corrupt_parsed == null \
+		and (empty_parsed is Dictionary) \
+		and ((empty_parsed as Dictionary).get("meshes", {}) as Dictionary).is_empty()
+	if not states_ok:
+		_fail("missing-db gate did not fail closed (absent_null=%s empty_table=%s corrupt_null=%s)" % [
+			str(absent_parsed == null), str(empty_parsed), str(corrupt_parsed == null)])
+	# Loader half, through the real code and the real shipped DB (read-only).
+	# Two no-data branches exist and both are pinned: the Test prefix resolves
+	# source "absent" and _fill_authored_shape keeps the heuristic box; an
+	# ORDINARY unknown path resolves source "no_collision"/class "no_record"
+	# (the state every production mesh hits when the library is empty) and the
+	# fill pins an EMPTY shape set with no heuristic. DATA_PATH cannot be
+	# redirected (R5 forbids a shipped path override), so the shipped DB stays
+	# loaded and the no-record branch is driven by the unknown path itself.
+	var loader_ok: bool = false
+	var res: Dictionary = AuthoredCollision.resolve(
+		"/Game/Test/ProbeAbsent_SM", 1) as Dictionary
+	if str(res.get("source", "")) == "absent":
+		var probe_ll: Node = null
+		if ll_scr != null and ll_scr.can_instantiate():
+			probe_ll = ll_scr.new() as Node
+		if probe_ll == null:
+			_fail("missing-db: level_loader.gd did not instantiate")
+		else:
+			var heur := BoxShape3D.new()
+			heur.size = Vector3(1.0, 2.0, 3.0)
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(1.0, 2.0, 3.0)
+			var out: Dictionary = {"shape": heur, "shape_offset": Vector3.ZERO}
+			probe_ll.call("_fill_authored_shape", out,
+				"/Game/Test/ProbeAbsent_SM", mesh)
+			loader_ok = not out.has("shapes") \
+				and (out.get("shape") as Shape3D) == heur
+			probe_ll.free()
+			if not loader_ok:
+				_fail("missing-db loader dropped the heuristic (shapes=%s)" % [
+					str(out.has("shapes"))])
+	else:
+		_fail("missing-db resolve is not source=absent (got %s)" % [
+			str(res.get("source", ""))])
+	# Ordinary-path branch (production shape of a missing DB): no record, no
+	# Test prefix. Must resolve no_collision/no_record with an EMPTY shape
+	# set and no heuristic — never invented collision.
+	var res_ord: Dictionary = AuthoredCollision.resolve(
+		"/Game/Props/NoRecord_Ordinary_SM", 1) as Dictionary
+	if str(res_ord.get("source", "")) != "no_collision" \
+			or str(res_ord.get("class", "")) != "no_record":
+		_fail("missing-db ordinary path did not resolve no_collision/no_record (got %s/%s)" % [
+			str(res_ord.get("source", "")), str(res_ord.get("class", ""))])
+	else:
+		var probe_ll2: Node = null
+		if ll_scr != null and ll_scr.can_instantiate():
+			probe_ll2 = ll_scr.new() as Node
+		if probe_ll2 == null:
+			_fail("missing-db: level_loader.gd did not instantiate (ordinary path)")
+		else:
+			var box2 := BoxShape3D.new()
+			box2.size = Vector3(1.0, 2.0, 3.0)
+			var mesh2 := BoxMesh.new()
+			mesh2.size = Vector3(1.0, 2.0, 3.0)
+			var out2: Dictionary = {"shape": box2, "shape_offset": Vector3.ZERO}
+			probe_ll2.call("_fill_authored_shape", out2,
+				"/Game/Props/NoRecord_Ordinary_SM", mesh2)
+			var ord_empty: bool = out2.has("shapes") \
+				and (out2.get("shapes") as Array).is_empty() \
+				and out2.get("shape") == null
+			probe_ll2.free()
+			if not ord_empty:
+				_fail("missing-db ordinary path did not pin empty shapes (shapes=%s shape=%s)" % [
+					str(out2.has("shapes")), str(out2.get("shape"))])
+	# Private-copy hygiene: everything lived under /tmp and is removed; the
+	# shared res:// tree was only ever read.
+	DirAccess.remove_absolute(empty_path)
+	DirAccess.remove_absolute(corrupt_path)
+	DirAccess.remove_absolute(tmp_root)
+	if FileAccess.file_exists(empty_path) or FileAccess.file_exists(corrupt_path):
+		_fail("missing-db private copies were not removed from %s" % tmp_root)
+	if _fails == before:
+		print("COL_MISSING_DB PASS absent=null empty=table corrupt=null")
+		print("COL_MISSING_DB resolve=absent heuristic=kept tmp=%s" % tmp_root)
+		print("COL_MISSING_DB ordinary=no_collision/no_record shapes=empty")
 
 
 ## The W9-P1 Guildhall lines, kept byte-for-byte compatible so

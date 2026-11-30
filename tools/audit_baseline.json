@@ -289,7 +289,7 @@
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1796014433.7134666,
+          "newest_mtime": 1796062657.807051,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
@@ -303,11 +303,11 @@
           "bytes": 2115474,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796014460.8868139,
-          "sha256": "39f060106ab1dd0c85752004166ba870548a5b72fa0621c2c6673a62ced9007e"
+          "newest_mtime": 1796062616.0745685,
+          "sha256": "25520a62990a3376a57057d3c9f4e959fd53ee981329f93b57a0da1b91c0ad43"
         }
       },
-      "sha256": "1f0652a2755ba621e0f8c89194700b632431fcc5f440c1e71977c62e7477ac72"
+      "sha256": "11e4b76e5289ddce9eb17bd0b5848e7489e31655e74fdba295525504bbbd3b44"
     },
     "tools/parse_gameplay.py": {
       "command": "python3 tools/parse_gameplay.py",
@@ -317,8 +317,8 @@
           "bytes": 6426616,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796014465.8080177,
-          "sha256": "3491e8b27421ad152bf34353cdfdba7a50d4a058d0dce06a2cc0c3d89a9d55ed"
+          "newest_mtime": 1796062674.5713534,
+          "sha256": "8fbf273979537b2818d31e61a14d1aba2b6795e282c74c6e9f7190eb606dce38"
         }
       },
       "sha256": "fb08beef0100ee52dadab6d2154a5e3d958a46f0f89311f56e145066bd69304a"
@@ -533,7 +533,7 @@
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796014465.419336,
+          "newest_mtime": 1796062596.646624,
           "sha256": "74f548daf1875552f0e8aba0a9cbd446db1dcfdf661ec91349b0bb0644c2afcb"
         }
       },
@@ -567,28 +567,28 @@
           "bytes": 6426616,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796014465.8080177,
-          "sha256": "3491e8b27421ad152bf34353cdfdba7a50d4a058d0dce06a2cc0c3d89a9d55ed"
+          "newest_mtime": 1796062674.5713534,
+          "sha256": "8fbf273979537b2818d31e61a14d1aba2b6795e282c74c6e9f7190eb606dce38"
         },
         "gen:levels": {
           "bytes": 47854896,
           "exists": true,
           "files": 108,
-          "newest_mtime": 1796014426.9079397,
+          "newest_mtime": 1796062672.128213,
           "sha256": "ec3376f1f548386b111c13f7423163e591697d2f8885820edf3ec15279cae63a"
         },
         "gen:scene_variants.json": {
           "bytes": 44415,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796014426.9926991,
+          "newest_mtime": 1796062672.2138858,
           "sha256": "424e9fe4d92846e74e7e801084718009afb2a94461ca3ab2cfab544c40e39151"
         },
         "gen:tables": {
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1796014433.7134666,
+          "newest_mtime": 1796062657.807051,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
@@ -679,13 +679,6 @@
     }
   },
   "provenance": {
-    "extractor_binary": {
-      "binary_mtime": 1796017556.2350204,
-      "bytes": 78192,
-      "newest_source_mtime": 1796017522.5384128,
-      "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
-      "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
-    },
     "usmap": {
       "bytes": 2600600,
       "path": "tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap",
@@ -694,29 +687,6 @@
   },
   "python": "3.10+",
   "refresh_log": [
-    {
-      "notes": [
-        "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-11-25 04:48)",
-        "baseline: output content changed for tools/parse_tables.py: gen:levels, gen:tables, gen:gameplay (refresh accepted)",
-        "baseline: new producer tools/parse_curves.py accepted by refresh",
-        "baseline: new producer tools/parse_project_ini.py accepted by refresh",
-        "baseline: new producer tools/parse_input.py accepted by refresh",
-        "baseline: new producer tools/parse_collision.py accepted by refresh",
-        "baseline: new producer tools/parse_wwise.py accepted by refresh",
-        "baseline: output content changed for tools/parse_gameplay.py: gen:gameplay (refresh accepted)",
-        "baseline: tools/parse_materials.py source drift accepted by refresh (newest output 2026-11-25 04:47)",
-        "baseline: output content changed for tools/parse_materials.py: gen:materials.json (refresh accepted)",
-        "baseline: output content changed for tools/parse_state_tree.py: root:docs/reports/w5e-guard-state-tree.md (refresh accepted)",
-        "baseline: output content changed for tools/parse_vfx.py: gen:vfx (refresh accepted)",
-        "baseline: tools/usd_to_gltf.py source drift accepted by refresh (newest output 2026-11-25 05:09)",
-        "baseline: output content changed for tools/usd_to_gltf.py: assets:ue/Anims, gen:anims_manifest.json (refresh accepted)",
-        "baseline: infrastructure change accepted: root:Makefile",
-        "baseline: infrastructure change accepted: root:tools/audit_allowlists.json",
-        "baseline: infrastructure change accepted: root:tools/prebake_texture_cap.py"
-      ],
-      "reason": "R8 remediation merged (40 commits): five new producers (project_ini, input, collision, curves, wwise), parse_tables spline records, per-room light plan, authored materials/collision/animation durations; regenerated once at merged HEAD with make normalize + make anims + reimport + texture cap. parse_materials albedo 1379->1376 is authored-correct (invented fallbacks removed) and is recorded in EXPECTED_METRIC_DECREASES.",
-      "utc": "2026-11-25T10:12:23Z"
-    },
     {
       "notes": [
         "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-11-25 14:37)",
@@ -917,6 +887,16 @@
       ],
       "reason": "Wave-1 PR78 round 5: REASON metachar guards, consumers/schema fail-closed, runner checks=9 floor, extractor streaming-hash/bounded-fetch/install-race, suite-82 marker; re-stamp Makefile + Program.cs",
       "utc": "2026-11-30T05:47:32Z"
+    },
+    {
+      "notes": [
+        "baseline: output content changed for tools/parse_tables.py: gen:gameplay (refresh accepted)",
+        "baseline: output content changed for tools/parse_gameplay.py: gen:gameplay (refresh accepted)",
+        "baseline: tools/parse_devices.py source drift accepted by refresh (newest output 2026-11-30 13:16)",
+        "baseline: output content changed for tools/parse_devices.py: gen:gameplay/devices_runtime.json (refresh accepted)"
+      ],
+      "reason": "R2 beam axis metadata +X->+Z (issue #70 F-ALPHA-03): parse_devices family default aligned to runtime col2/+Z; regenerated devices_runtime.json; checker asserts updated to +Z",
+      "utc": "2026-11-30T18:18:28Z"
     }
   ],
   "tool_versions": {
@@ -926,5 +906,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-11-30T05:47:32Z"
+  "written_utc": "2026-11-30T18:18:28Z"
 }

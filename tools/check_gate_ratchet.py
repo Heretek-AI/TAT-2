@@ -487,7 +487,11 @@ LOG_GATES = {
             r"flock_c_hits=(\d+) files=\d+ sh_files=(\d+)"
         ),
         "minimums": [(4, "sh_files")],
-        "zero_groups": ((1, "code_hits"), (2, "ui_rating_literals"), (3, "flock_c_hits")),
+        "zero_groups": (
+            (1, "code_hits"),
+            (2, "ui_rating_literals"),
+            (3, "flock_c_hits"),
+        ),
         "passes_key": None,
     },
     # W10-A D9: only exit 124 (the timeout kill) and a clean scan pass.
@@ -681,7 +685,10 @@ LOG_GATES = {
         "zero_groups": ((7, "new"),),
         "passes_key": None,
     },
-    # W5B/W6L roof collision policy, run under both loader modes. Each mode
+    # W5B/W6L roof collision policy, run under both loader modes as a policy
+    # replay, NOT as mode coverage: the assertions are mode-independent by
+    # construction (authored union through AuthoredCollision). The mode
+    # integration control is probe_collision_authored in both modes. Each mode
     # prints its own `fails=0` summary; the wrapper marker proves both ran.
     "test_roof_collision": {
         "command": (
@@ -760,6 +767,11 @@ PROBE_GATES = {
     "probe_collision_maps": (
         "COL_MAPS PASS",
         "tools/godot --headless --path game --script res://tests/probe_collision_authored.gd",
+    ),
+    # N-P2 aabb control (issue #71 R4): zero authored elements, COL_MAPS SKIP.
+    "probe_collision_aabb": (
+        "COL_MAPS SKIP",
+        "TAT2_COLLISION=aabb tools/godot --headless --path game --script res://tests/probe_collision_authored.gd",
     ),
     "literal_greps": (
         "LITERAL_GREPS PASS",
@@ -841,7 +853,7 @@ PROBE_GATES = {
 # `$OUT/gate_ratchet.log` *before* this checker reads it; the ratchet binds the
 # static tracked `gate_ratchet_poststamp.log` instead (STATIC_BINDINGS below),
 # and the in-run gate is enforced by its exit code.
-EXPECTED_RUNNER_GATE_COUNT = 63
+EXPECTED_RUNNER_GATE_COUNT = 64
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
@@ -857,6 +869,7 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_guard_positions_guildhall": ("probe_guard_positions_guildhall",),
     "probe_guard_positions_old_manor": ("probe_guard_positions_old_manor",),
     "probe_collision_authored": ("probe_collision", "probe_collision_maps"),
+    "probe_collision_authored_aabb": ("probe_collision_aabb",),
     "probe_lock_inventory": ("lock_inventory",),
     "nav_runtime_probe": ("nav_runtime_probe",),
     "probe_niagara": ("probe_niagara",),

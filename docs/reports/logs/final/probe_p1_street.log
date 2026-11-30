@@ -1,7 +1,7 @@
 == FINAL_GATE probe_p1_street
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_p1_street.gd
 CWD: .
-STARTED: 2026-11-30T01:05:28-05:00
+STARTED: 2026-11-30T16:16:32-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -46,9 +46,9 @@ TAT-2 gate lights: total=160 (generic=159 rect=1) budget=159 forced=8 hero_shado
 WARNING: [level_loader] level Niagara: 452 placements across 8 systems in 66 chunk nodes (2 sprite-masked, 376 parameter sets, 1348 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=46)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7563)
-         [1] _store_level_extras (res://src/core/level_loader.gd:7335)
-         [2] load_sublevels_async (res://src/core/level_loader.gd:7906)
+         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7570)
+         [1] _store_level_extras (res://src/core/level_loader.gd:7342)
+         [2] load_sublevels_async (res://src/core/level_loader.gd:7913)
 LANDSCAPE_MASK src=Guildhall/Guildhall_Landscape comp=(19.10,27.00,-88.60) wm=Weightmap_6.png mode=discard mask=present tex=0 ch=1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Guildhall/Guildhall_Landscape comp=(-43.90,27.00,-25.60) wm=Weightmap_1.png mode=discard mask=present tex=0 ch=1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Guildhall/Guildhall_Landscape comp=(19.10,27.00,-25.60) wm=Weightmap_4.png mode=discard mask=present tex=0 ch=1 sample=1 discard=1 raw=0
@@ -135,20 +135,20 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Civic/Interior/SM_Civic_Arch_Int_6x8 mode=
 WARNING: [level_loader] material flat white: '/Engine/BasicShapes/BasicShapeMaterial' has a colour but no albedo map (albedo_color=(0.9547, 0.9547, 0.9547, 1.0), flat=3)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1889)
-         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2514)
-         [2] _build_one_draw_item (res://src/core/level_loader.gd:5494)
-         [3] load_sublevels_async (res://src/core/level_loader.gd:7931)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
+         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2521)
+         [2] _build_one_draw_item (res://src/core/level_loader.gd:5501)
+         [3] load_sublevels_async (res://src/core/level_loader.gd:7938)
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=6)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1889)
-         [1] _bind_glb_materials (res://src/core/level_loader.gd:2271)
-         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2064)
-         [3] _build_one_draw_item (res://src/core/level_loader.gd:5448)
-         [4] load_sublevels_async (res://src/core/level_loader.gd:7931)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
+         [1] _bind_glb_materials (res://src/core/level_loader.gd:2278)
+         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2071)
+         [3] _build_one_draw_item (res://src/core/level_loader.gd:5455)
+         [4] load_sublevels_async (res://src/core/level_loader.gd:7938)
 COL_PLANAR /Game/Art/Effects/WardZones/SM_SlowWardZone_Quad instances=82 skipped=1
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=336
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=332
 ROUGHNESS_BAKE count=87 pixels=74973184 ms=5420 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
@@ -182,7 +182,7 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
          [7] _ready (res://src/ai/guard_ai.gd:425)
          [8] _spawn_guards (res://src/missions/mission_controller.gd:4261)
          [9] start_contract (res://src/missions/mission_controller.gd:999)
-         [10] load_sublevels_async (res://src/core/level_loader.gd:7943)
+         [10] load_sublevels_async (res://src/core/level_loader.gd:7950)
 TAT-2 quest items: spawned=1 mission=Mission.Guildhall.VaultHeist free_play=false
 TAT-2 loot containers: 125
 TAT-2 clues: spawned=6 set(s)=CLS_Contract_02 map=guildhall
@@ -198,7 +198,7 @@ WARNING: [civilian_npc] navmesh snap deferred: query landed before first map syn
          [3] _spawn_civilians (res://src/missions/mission_controller.gd:5154)
          [4] _spawn_spawner_content (res://src/missions/mission_controller.gd:5126)
          [5] start_contract (res://src/missions/mission_controller.gd:1009)
-         [6] load_sublevels_async (res://src/core/level_loader.gd:7943)
+         [6] load_sublevels_async (res://src/core/level_loader.gd:7950)
 TAT-2 spawners: throwable=133 ammo=45 health=5 civilian=3
 TAT-2 authored devices: 903 (alarm_eye=60, goo_pipe=90, junction=11, light_beam=134, noise_alarm=96, power_switch=29, power_wall=9, pressure_plate=162, turret=229, vault_door=6, ward_blocker=36, ward_slow=41)
 P1_WARD_LOCKDOWN wired ward=Guildhall_Gameplay:BP_WardZone_Blocker_C_31 beam=Guildhall_Gameplay:BP_Detector_LightBeam_C_117 alarm=Guildhall_Gameplay:BP_MagicAlarm_LongRange_Narrow_C_38 shards=233 vine=(30.7, 28.0, -47.1)
@@ -247,4 +247,4 @@ P1_STREET SUMMARY checks=31 fails=0 hard_limits=2
 P1_STREET PASS
 
 EXIT: 0
-FINISHED: 2026-11-30T01:05:59-05:00
+FINISHED: 2026-11-30T16:17:03-05:00

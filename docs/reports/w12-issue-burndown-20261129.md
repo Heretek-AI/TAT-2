@@ -33,10 +33,10 @@ Left open: **#13** (Cleanout live capture, owner/human-only).
 
 | Gate | Passing value |
 |---|---|
-| compile | 243/0 |
-| run_tests | 329 |
+| compile | 244/0 |
+| run_tests | 336 |
 | M2 | 12 |
-| E2E | 310/310 |
+| E2E | 311/311 |
 | audit coverage | 12660/12703 |
 
 The full 63-gate log set is in `docs/reports/logs/final/`.
@@ -64,6 +64,10 @@ The full 63-gate log set is in `docs/reports/logs/final/`.
 `probe_s12_spawn_ab.gd` moved from the retired list to an active gate, so the
 coverage did not fall. All other floors were already at or below the measured
 values.
+
+Alpha T2/T3 wave (2026-11-30, issue #70/#71): `e2e.passed/total` 310 → 311 (new T2-04-C-suffix
+beam-predicate negative), `run_tests.passes` 329 → 335 (new T02-B same-second barrier),
+`compile.checked` 243 → 244 (live count). Raises only; measured_on stays `a0030f6`.
 
 ## Residuals and known limits (recorded, not hidden)
 

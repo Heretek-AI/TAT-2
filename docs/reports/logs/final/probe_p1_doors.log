@@ -1,7 +1,7 @@
 == FINAL_GATE probe_p1_doors
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_p1_doors.gd
 CWD: .
-STARTED: 2026-11-30T01:05:14-05:00
+STARTED: 2026-11-30T16:16:17-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -76,7 +76,7 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
          [10] _wait_frames (res://tests/probe_p1_doors.gd:133)
   ok: during the swing primary flips to "[F] CLOSE" (got "[F] CLOSE")
   ok: during the swing the [HOLD] LOCK row is withdrawn (got "")
-  ok: the leaf is swinging (angle 0.0 -> 27.7 deg)
+  ok: the leaf is swinging (angle 0.0 -> 25.6 deg)
   ok: swing completes at the authored 90 deg (got 90.0)
   ok: open door stays on "[F] CLOSE"
   ok: while closing primary is "[F] OPEN" (got "[F] OPEN")
@@ -114,6 +114,10 @@ TAT-2 HUD build: id=1 root_children=29 hp_frame=1 hp_fill=1 objectives=1
     PORT_DECISION: PG-2's parity scenario looks for LockpickWheel/LockpickArc; the port's nodes are LockpickMinigameOverlay/LockpickDial (no authored name to rename to).
 P1_DOORS checks=49 fails=0
 P1_DOORS PASS
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
 
 EXIT: 0
-FINISHED: 2026-11-30T01:05:20-05:00
+FINISHED: 2026-11-30T16:16:23-05:00

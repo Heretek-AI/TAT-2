@@ -450,7 +450,7 @@ def main() -> int:
         check.equal(beam.get("trigger_seconds"), 0.5, "beam trigger")
         check.equal(beam.get("reset_seconds"), 0.2, "beam reset")
         check.equal(beam.get("radius_cm"), 10.0, "beam radius")
-        check.equal(beam.get("axis"), "+X", "beam axis")
+        check.equal(beam.get("axis"), "+Z", "beam axis")
         plate = defaults.get("pressure_plate", {})
         check.equal(plate.get("trigger_seconds"), 1.5, "plate trigger")
         check.equal(plate.get("reset_seconds"), 0.2, "plate reset")
@@ -550,7 +550,7 @@ def main() -> int:
         check.equal(beam_metric.get("trigger_seconds"), 0.5, "beam metric trigger")
         check.equal(beam_metric.get("reset_seconds"), 0.2, "beam metric reset")
         check.equal(beam_metric.get("radius_m"), 0.1, "beam metric radius")
-        check.equal(beam_metric.get("axis"), "+X", "beam metric axis")
+        check.equal(beam_metric.get("axis"), "+Z", "beam metric axis")
         # CDO serializes 5000 cm, i.e. 50 m. The task summary says "5 m";
         # the authored value wins (do not fabricate a 10x conversion).
         check.equal(

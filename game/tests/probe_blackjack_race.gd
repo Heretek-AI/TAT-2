@@ -22,6 +22,13 @@ const THIEF_SCRIPT := "res://src/player/thief_character.gd"
 const HOLD_SEC: float = 0.45
 const REACH_M: float = 2.2
 const OLD_BYPASS_M: float = 3.5
+## F-ALPHA-04 reach contract (Phase C pins it): the shared 1.75 m
+## capsule-centre interact predicate (INTERACT_RANGE) vs the intentional 2.4 m
+## takedown combat exception (BLACKJACK_REACH_M: a melee swing reaches past the
+## targeter press, while prompt, swing gate and contact gate share one constant
+## and one origin). The four boundary points sit 1 cm inside/outside each
+## radius; the values below are re-pinned against the script constants at
+## runtime so a contract move fails loudly instead of silently.
 
 var fails: int = 0
 
@@ -45,6 +52,8 @@ func _initialize() -> void:
 
 	await _phase_a_geometry(root)
 	await _phase_b_hold(root)
+	await _phase_c_boundary(root)
+	await _phase_d_windup(root)
 	print("BLACKJACK_PROBE ", "PASS" if fails == 0 else "FAIL", " fails=", fails)
 	quit(0 if fails == 0 else 1)
 
@@ -195,3 +204,169 @@ func _phase_b_hold(root: Node) -> void:
 	player.queue_free()
 	guard.queue_free()
 	await process_frame
+
+
+## Phase C: the reach contract boundary matrix (F-ALPHA-04). The 1.75 m shared
+## interact predicate and the 2.4 m takedown combat exception are both
+## capsule-centre distances, so each boundary gets a point 1 cm inside and 1 cm
+## outside: 1.74 (both), 1.76 (takedown only), 2.39 (takedown only), 2.41
+## (neither). At every point the shown prompts AND the KO outcome must agree
+## with the contract — and with each other. Moves no NPC: the guards are probe
+## fixtures created at solved capsule-centre distances.
+func _phase_c_boundary(root: Node) -> void:
+	var thief_scr: GDScript = load(THIEF_SCRIPT) as GDScript
+	var consts: Dictionary = thief_scr.get_script_constant_map()
+	var interact_m: float = float(consts.get("INTERACT_RANGE", 0.0))
+	var reach_m: float = float(consts.get("BLACKJACK_REACH_M", 0.0))
+	if interact_m != 1.75 or reach_m != 2.4:
+		printerr("[phase C] FAIL: reach contract moved (INTERACT=%.2f REACH=%.2f," % [interact_m, reach_m]
+			+ " want 1.75/2.4)")
+		fails += 1
+		return
+	print("[phase C] contract: INTERACT_RANGE=1.75 shared / BLACKJACK_REACH_M=2.4 combat exception")
+	var base := Vector3(300, 0, 0)
+	var ds: Array[float] = [1.74, 1.76, 2.39, 2.41]
+	var i: int = 0
+	for d: float in ds:
+		await _check_boundary_point(root, base + Vector3(i * 50, 0, i * 50), d, interact_m, reach_m)
+		i += 1
+
+
+func _check_boundary_point(root: Node, at: Vector3, d: float,
+		interact_m: float, reach_m: float) -> void:
+	var guard: CharacterBody3D = (load(GUARD_SCRIPT) as GDScript).new() as CharacterBody3D
+	guard.name = "ProbeGuardC"
+	guard.position = at
+	guard.rotation = Vector3.ZERO # faces -Z, so +Z is behind
+	root.add_child(guard)
+	var player: Node3D = (load(THIEF_SCRIPT) as GDScript).new() as Node3D
+	player.name = "ProbeThiefC"
+	player.position = at
+	root.add_child(player)
+	guard.set_physics_process(false)
+	player.set_physics_process(false)
+	await process_frame
+	# Capsule-centre exactness: solve the horizontal leg from the measured
+	# origin height so the centre distance IS d (the feet are h below it).
+	var origin: Vector3 = player.call("interaction_reach_origin") as Vector3
+	var h: float = origin.y - player.position.y
+	var horiz: float = sqrt(maxf(d * d - h * h, 0.01))
+	player.position = at + Vector3(0, 0, horiz)
+	guard.call("set_carried_item", {"name": "C Key", "kind": "key", "id": "c_key", "value": 5})
+	guard.set("state", 0)
+	guard.set("detection", 0.0)
+	await physics_frame
+	var origin_now: Vector3 = player.call("interaction_reach_origin") as Vector3
+	var got: float = origin_now.distance_to(guard.global_position)
+	var want_reach: bool = d < interact_m
+	var want_take: bool = d < reach_m
+	var pred: bool = bool(player.call("can_reach_interactable", guard))
+	var sel: Node3D = player.call("_find_nearest_guard", reach_m) as Node3D
+	var pick: String = str(player.call("get_look_interact_prompt"))
+	var secondary: String = str(player.call("get_look_secondary_prompt"))
+	var point_ok: bool = true
+	if absf(got - d) > 0.01:
+		printerr("[phase C] FAIL d=%.2f: centre %.4f (want %.2f)" % [
+			d, got, d])
+		point_ok = false
+	if pred != want_reach:
+		printerr("[phase C] FAIL d=%.2f: interact=%s (want %s)" % [
+			d, str(pred), str(want_reach)])
+		point_ok = false
+	if (sel != null) != want_take:
+		printerr("[phase C] FAIL d=%.2f: selected=%s (want %s)" % [
+			d, str(sel != null), str(want_take)])
+		point_ok = false
+	if (pick == "[F] PICK POCKET") != want_reach:
+		printerr("[phase C] FAIL d=%.2f: pick='%s' vs predicate=%s" % [
+			d, pick, str(pred)])
+		point_ok = false
+	if (secondary == "[F] [HOLD] TAKEDOWN") != want_take:
+		printerr("[phase C] FAIL d=%.2f: secondary='%s' vs selected=%s" % [
+			d, secondary, str(sel != null)])
+		point_ok = false
+	# Outcome agreement: strike the guard; the KO must land exactly when the
+	# prompt selected it (same 2.4 m gate, same origin).
+	player.call("_try_blackjack", guard)
+	player.call("_tick_pending_melee", 0.5)
+	var ko: bool = int(guard.get("state")) == 5
+	if ko != want_take:
+		printerr("[phase C] FAIL d=%.2f: KO=%s (want %s)" % [d, str(ko), str(want_take)])
+		point_ok = false
+	if point_ok:
+		print("[phase C] PASS d=%.2f c=%.3f reach=%s take=%s ko=%s" % [
+			d, got, str(pred), str(sel != null), str(ko)])
+		print("[phase C] prompts d=%.2f pick='%s' secondary='%s'" % [
+			d, pick, secondary])
+	else:
+		fails += 1
+	player.queue_free()
+	guard.queue_free()
+	await process_frame
+## Phase D: wind-up race for the contact gate (F-ALPHA-04 complement). Queue a
+## swing with the guard at 2.39 m (inside: prompt selects, strike queues), move
+## the guard out to ~2.42 m before the contact tick, and verify NO KO — the
+## contact gate in _apply_blackjack_hit must refuse what the prompt-time gate
+## accepted ("stepped out of reach during the wind-up: whiff"). The control
+## with no movement verifies KO. Probe fixtures only; moves no NPC.
+func _phase_d_windup(root: Node) -> void:
+	var moved_ok: bool = await _windup_case(root, Vector3(600, 0, 0), true)
+	var still_ok: bool = await _windup_case(root, Vector3(650, 0, 50), false)
+	if moved_ok and still_ok:
+		print("[phase D] PASS: wind-up race whiffs after step-out, KOs when still")
+	else:
+		printerr("[phase D] FAIL: moved_ok=%s still_ok=%s" % [str(moved_ok), str(still_ok)])
+		fails += 1
+
+
+func _windup_case(root: Node, at: Vector3, move_out: bool) -> bool:
+	var guard: CharacterBody3D = (load(GUARD_SCRIPT) as GDScript).new() as CharacterBody3D
+	guard.name = "ProbeGuardD"
+	guard.position = at
+	guard.rotation = Vector3.ZERO # faces -Z, so +Z is behind
+	root.add_child(guard)
+	var player: Node3D = (load(THIEF_SCRIPT) as GDScript).new() as Node3D
+	player.name = "ProbeThiefD"
+	player.position = at
+	root.add_child(player)
+	guard.set_physics_process(false)
+	player.set_physics_process(false)
+	await process_frame
+	var origin: Vector3 = player.call("interaction_reach_origin") as Vector3
+	var h: float = origin.y - player.position.y
+	var horiz: float = sqrt(maxf(2.39 * 2.39 - h * h, 0.01))
+	player.position = at + Vector3(0, 0, horiz)
+	guard.call("set_carried_item", {"name": "C Key", "kind": "key", "id": "c_key", "value": 5})
+	guard.set("state", 0)
+	guard.set("detection", 0.0)
+	await physics_frame
+	var sel: Node3D = player.call("_find_nearest_guard", 2.4) as Node3D
+	if sel == null:
+		printerr("[phase D] FAIL: prompt did not select guard at 2.39 m")
+		player.queue_free()
+		guard.queue_free()
+		await process_frame
+		return false
+	player.call("_try_blackjack", guard) # queues the hit; contact lands on tick
+	if move_out:
+		guard.position = at - Vector3(0, 0, 0.03) # step 3 cm further away
+		await process_frame
+	var now: Vector3 = player.call("interaction_reach_origin") as Vector3
+	var got: float = now.distance_to(guard.global_position)
+	player.call("_tick_pending_melee", 0.5)
+	var ko: bool = int(guard.get("state")) == 5
+	var want_ko: bool = not move_out
+	var ok: bool = true
+	if move_out and got <= 2.4:
+		printerr("[phase D] FAIL: step-out did not clear the gate (c=%.3f)" % got)
+		ok = false
+	if ko != want_ko:
+		printerr("[phase D] FAIL move_out=%s: KO=%s (want %s) at c=%.3f" % [
+			str(move_out), str(ko), str(want_ko), got])
+		ok = false
+	if ok:
+		print("[phase D] PASS move_out=%s c=%.3f ko=%s" % [str(move_out), got, str(ko)])
+	player.queue_free()
+	guard.queue_free()
+	await process_frame
+	return ok

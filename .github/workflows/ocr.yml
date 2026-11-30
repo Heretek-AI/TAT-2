@@ -37,6 +37,6 @@ permissions:
 
 jobs:
   review:
-    uses: Heretek-AI/.github/.github/workflows/ocr-review.yml@d4df8a4b8d4c28287ed7f154fe3414745f42c4d6 # main
+    uses: Heretek-AI/.github/.github/workflows/ocr-review.yml@6e7fd95dd5c7e98919b3506a48700b8afcc31b25 # main
     secrets:
       OCR_LLM_TOKEN: ${{ secrets.OCR_LLM_TOKEN }}

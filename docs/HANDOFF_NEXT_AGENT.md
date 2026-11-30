@@ -219,8 +219,11 @@ Supply-chain pins, no gameplay impact. No Godot run was needed or used.
 - **Post-merge unblock (integrator, main checkout):** `make build-extractor`
   (new SDK/lock state), then any extractor command — `make extract` —
   which verifies the pinned lib and writes `extract_report.json`, then
-  `make audit-refresh-stamps REASON=...` to accept the re-stamped infra.
-  Until then `make audit` fails closed with exactly one failure
-  (`oodle-report: MISSING`). `make test-producers` is green (17/17,
-  incl. the new suite and the `test_manifest_audit` fixture now seeded
-  with a pinned report).
+  `make audit-refresh-stamps REASON=... APPROVED_BY='reviewer:<name>'` to
+  accept the re-stamped infra. APPROVED_BY is mandatory (the Makefile and
+  the audit both fail closed without it) and must name the independent
+  reviewer who approved the re-baseline — self-approval is recorded as such
+  and still needs PR review. Until then `make audit` fails closed with
+  exactly one failure (`oodle-report: MISSING`). `make test-producers` is
+  green (17/17, incl. the new suite and the `test_manifest_audit` fixture
+  now seeded with a pinned report).

@@ -23,6 +23,7 @@ func run(host: Node) -> Array[String]:
 	_check_idempotent_bank(problems)
 	_check_free_play_bank(problems)
 	_check_historical_replay(problems)
+	_check_padded_replay(problems)
 	_check_ledger_migration(problems)
 	_check_ledger_corrupt(problems)
 	_check_ledger_cap(problems)
@@ -205,6 +206,24 @@ func _check_historical_replay(problems: Array[String]) -> void:
 	_expect(problems, ledger.has("hist-A") and ledger.has("hist-B"), "90.55 ledger missing banked ids: %s" % str(ledger))
 	sv.free()
 	print("PASS: 90 historical replay rejected (A->B->A banks 300, replay is duplicate)")
+
+
+# ----------------- F-ALPHA-01 padded match_id canonicalization ---
+# _normalise_payout must strip match_id the same way the ledger does, so an
+# exact padded-ID replay hits the duplicate guard instead of re-banking.
+func _check_padded_replay(problems: Array[String]) -> void:
+	var sv: Node = _new_save()
+	var data: Dictionary = sv.get("data") as Dictionary
+	data["currency"] = 0
+	var first: Dictionary = sv.call("bank_payout", _payout("  pad-1  ", 100))
+	_expect(problems, bool(first.get("applied", false)), "90.74 padded first bank not applied")
+	_expect(problems, str(first.get("match_id", "")) == "pad-1", "90.75 padded id not canonicalized: %s" % str(first.get("match_id", "")))
+	var replay: Dictionary = sv.call("bank_payout", _payout("  pad-1  ", 100))
+	_expect(problems, not bool(replay.get("applied", true)), "90.76 exact padded-ID replay applied again")
+	_expect(problems, str(replay.get("reason", "")) == "duplicate", "90.77 padded replay reason=%s (want duplicate)" % str(replay.get("reason", "")))
+	_expect(problems, int(data.get("currency", -1)) == 100, "90.78 padded replay changed currency to %d" % int(data.get("currency", -1)))
+	sv.free()
+	print("PASS: 90 padded match_id replay rejected (canonicalized, duplicate)")
 
 
 # ------------------------- F-ALPHA-01 ledger migration / backfill ---

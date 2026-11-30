@@ -191,9 +191,10 @@ def main() -> int:
     for rel in sources:
         path = EX_JSON / rel
         if not path.is_file():
-            # Missing Blueprint dump: record empty so the runtime counts it as
-            # missing, exactly like the old direct-read path.
-            files[rel] = []
+            # Missing Blueprint dump: omit it from `files` (do NOT record an
+            # empty list) so the runtime counts it as missing. An empty list
+            # is reserved for a Blueprint that exists but has no components,
+            # which the runtime treats as a known-empty generated result.
             continue
         try:
             exports = json.loads(path.read_text(encoding="utf-8"))

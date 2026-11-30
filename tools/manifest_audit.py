@@ -1910,55 +1910,46 @@ def _check_oodle_report(paths: Paths) -> tuple[list[str], dict]:
     return failures, summary
 
 
-def _verify_attestation(baseline_path: Path, attestation_path: Path) -> list[str]:
-    """Verify the append-only baseline attestation chain (BETA-09).
+def _parse_attestation_chain(
+    attestation_path: Path,
+) -> tuple[list[dict], list[str]]:
+    """Parse the attestation log and check its internal structure (BETA-09).
 
-    The attestation log is tamper-evident, not tamper-proof: it detects an
-    uncoordinated edit, but a single actor with commit access can rewrite both
-    the baseline and the log. Authenticity therefore requires independent
-    review of the commit itself (branch ruleset approvals, BETA-02) plus an
-    out-of-band record. This function enforces consistency of the chain and
-    binds the current baseline file to the last attestation entry.
+    Validates line JSON, object shape, required keys and prev/new continuity
+    WITHOUT binding the tip to the baseline file, so refresh/bootstrap flows
+    can validate an existing chain when the baseline itself is being
+    (re)created. Returns (entries, structural_failures); entries is empty
+    when a read/parse-level failure makes continuity uncheckable (mirroring
+    the early return in _verify_attestation).
     """
     failures: list[str] = []
-    if not attestation_path.is_file():
-        return [
-            f"baseline attestation {attestation_path} is missing; "
-            "create a genesis entry with --bootstrap-stamps/--refresh-stamps "
-            "and have it independently reviewed"
-        ]
-    try:
-        current_sha = _sha256_file(baseline_path)
-    except OSError as exc:
-        return [f"cannot hash baseline {baseline_path}: {exc}"]
     entries: list[dict] = []
     try:
-        for lineno, line in enumerate(
-            attestation_path.read_text(encoding="utf-8").splitlines(), 1
-        ):
-            if not line.strip():
-                continue
-            try:
-                entry = json.loads(line)
-            except ValueError as exc:
-                failures.append(f"attestation line {lineno} is not JSON: {exc}")
-                continue
-            if not isinstance(entry, dict):
-                failures.append(f"attestation line {lineno} is not an object")
-                continue
-            for key in ("utc", "reason", "approved_by", "prev_sha", "new_sha"):
-                if not str(entry.get(key) or "").strip():
-                    failures.append(
-                        f"attestation line {lineno} has no {key}; "
-                        "every refresh must name an independent approver"
-                    )
-            entries.append(entry)
+        raw_lines = attestation_path.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
-        return [f"cannot read attestation {attestation_path}: {exc}"]
+        return [], [f"cannot read attestation {attestation_path}: {exc}"]
+    for lineno, line in enumerate(raw_lines, 1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError as exc:
+            failures.append(f"attestation line {lineno} is not JSON: {exc}")
+            continue
+        if not isinstance(entry, dict):
+            failures.append(f"attestation line {lineno} is not an object")
+            continue
+        for key in ("utc", "reason", "approved_by", "prev_sha", "new_sha"):
+            if not str(entry.get(key) or "").strip():
+                failures.append(
+                    f"attestation line {lineno} has no {key}; "
+                    "every refresh must name an independent approver"
+                )
+        entries.append(entry)
     if failures:
-        return failures
+        return [], failures
     if not entries:
-        return ["baseline attestation is empty; a genesis entry is required"]
+        return [], ["baseline attestation is empty; a genesis entry is required"]
     prev: str | None = None
     for idx, entry in enumerate(entries):
         if idx == 0:
@@ -1972,10 +1963,37 @@ def _verify_attestation(baseline_path: Path, attestation_path: Path) -> list[str
                     f"prev_sha={entry.get('prev_sha')!r} != previous new_sha={prev!r}"
                 )
         prev = str(entry.get("new_sha"))
-    if prev != current_sha:
+    return entries, failures
+
+
+def _verify_attestation(baseline_path: Path, attestation_path: Path) -> list[str]:
+    """Verify the append-only baseline attestation chain (BETA-09).
+
+    The attestation log is tamper-evident, not tamper-proof: it detects an
+    uncoordinated edit, but a single actor with commit access can rewrite both
+    the baseline and the log. Authenticity therefore requires independent
+    review of the commit itself (branch ruleset approvals, BETA-02) plus an
+    out-of-band record. This function enforces consistency of the chain and
+    binds the current baseline file to the last attestation entry.
+    """
+    if not attestation_path.is_file():
+        return [
+            f"baseline attestation {attestation_path} is missing; "
+            "create a genesis entry with --bootstrap-stamps/--refresh-stamps "
+            "and have it independently reviewed"
+        ]
+    try:
+        current_sha = _sha256_file(baseline_path)
+    except OSError as exc:
+        return [f"cannot hash baseline {baseline_path}: {exc}"]
+    entries, failures = _parse_attestation_chain(attestation_path)
+    if not entries:
+        return failures
+    tip = str(entries[-1].get("new_sha"))
+    if tip != current_sha:
         failures.append(
             f"baseline {baseline_path} sha {current_sha[:12]} does not match "
-            f"attestation tip {str(prev)[:12]}; the baseline was changed without "
+            f"attestation tip {tip[:12]}; the baseline was changed without "
             "a matching attestation entry (run --refresh-stamps with "
             "--approved-by and independent review)"
         )
@@ -2153,6 +2171,24 @@ def _print_freshness(paths: Paths, allow_stale: bool) -> list[str]:
     return failures
 
 
+# Approved reviewer handle for baseline refresh/bootstrap (BETA-09, BETA-SEC).
+# The value reaches a shell recipe via Make expansion before Python runs, so
+# anything outside this allowlist is rejected here (and by the Makefile guard)
+# instead of being interpolated into shell syntax. Format: reviewer:alice.
+_APPROVED_BY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._@/-]{0,79}$")
+
+
+def _check_approved_by(value: str) -> str | None:
+    """Return an error message when a refresh/bootstrap approver is unsafe."""
+    if not _APPROVED_BY_RE.match(value):
+        return (
+            f"--approved-by {value!r} is rejected: use 1-80 chars of "
+            "letters/digits plus : . _ @ / - starting with a letter or digit "
+            "(e.g. --approved-by 'reviewer:alice')"
+        )
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--extracted", default="extracted")
@@ -2243,7 +2279,7 @@ def main() -> int:
         metavar="NAME",
         help="Independent reviewer approving a baseline refresh/bootstrap "
         "(recorded in the attestation log; required with --refresh-stamps or "
-        "--bootstrap-stamps).",
+        "--bootstrap-stamps; 1-80 chars of letters/digits plus : . _ @ / -).",
     )
     args = ap.parse_args()
     if args.bootstrap_stamps and args.refresh_stamps:
@@ -2265,6 +2301,10 @@ def main() -> int:
             "the attestation log must name the independent reviewer who approved "
             "the re-baseline (BETA-09). Example: --approved-by 'reviewer:alice'"
         )
+    if args.refresh_stamps or args.bootstrap_stamps:
+        approver_error = _check_approved_by((args.approved_by or "").strip())
+        if approver_error is not None:
+            raise SystemExit(approver_error)
 
     paths = Paths(
         extracted=Path(args.extracted),
@@ -2601,21 +2641,20 @@ def main() -> int:
     # append to it. This is consistency, not external authenticity: a single
     # actor can rewrite both files, so the commit itself still needs
     # independent review (branch ruleset, BETA-02).
+    attestation_tip: str | None = None
     if not (args.bootstrap_stamps or args.refresh_stamps):
         failures.extend(_verify_attestation(paths.baseline, paths.attestation))
     else:
         # A refresh/bootstrap that otherwise passes still needs a coherent
-        # attestation history to append to: when the log exists it must verify,
-        # unless the baseline itself was missing/corrupt (genesis case).
+        # attestation history to append to. Validate the chain structurally
+        # only: the baseline is being (re)created, and a refresh explicitly
+        # accepts a tip mismatch caused by the drift it blesses. Structural
+        # breaks (non-JSON, missing fields, forks) still fail.
         if paths.attestation.is_file():
-            att_failures = _verify_attestation(paths.baseline, paths.attestation)
-            # Allow a refresh to repair a chain whose tip no longer matches
-            # because the outputs changed (that is what the refresh accepts);
-            # still fail on structural breaks (non-JSON, missing fields, forks).
-            structural = [
-                f for f in att_failures if "does not match attestation tip" not in f
-            ]
-            failures.extend(structural)
+            att_entries, att_structural = _parse_attestation_chain(paths.attestation)
+            failures.extend(att_structural)
+            if att_entries:
+                attestation_tip = str(att_entries[-1].get("new_sha"))
 
     if failures:
         print(f"AUDIT FAILED: {len(failures)} failure(s)")
@@ -2624,8 +2663,15 @@ def main() -> int:
         return 1
 
     if baseline_payload is not None and (args.bootstrap_stamps or args.refresh_stamps):
+        # prev_sha is the verified chain tip when one exists. Hashing the
+        # current baseline file here would fork the chain whenever the file
+        # changed without a matching entry (exactly what a refresh accepts)
+        # or when a previous run wrote the baseline but failed before
+        # appending its attestation entry.
         prev_sha = "GENESIS"
-        if paths.baseline.is_file():
+        if attestation_tip is not None:
+            prev_sha = attestation_tip
+        elif paths.baseline.is_file():
             try:
                 prev_sha = _sha256_file(paths.baseline)
             except OSError:

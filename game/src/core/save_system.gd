@@ -517,7 +517,7 @@ func _normalise_payout(incoming: Variant) -> Dictionary:
 	if not (incoming is Dictionary):
 		return out
 	var src: Dictionary = incoming as Dictionary
-	out["match_id"] = str(src.get("match_id", "")).substr(0, PAYOUT_MAX_ID_CHARS)
+	out["match_id"] = str(src.get("match_id", "")).strip_edges().substr(0, PAYOUT_MAX_ID_CHARS)
 	out["mission_id"] = str(src.get("mission_id", "")).substr(0, PAYOUT_MAX_ID_CHARS)
 	out["map_id"] = str(src.get("map_id", "")).substr(0, 64)
 	var outcome: String = str(src.get("outcome", "none"))

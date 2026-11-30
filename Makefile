@@ -211,11 +211,30 @@ gate-ratchet:
 # Explicit first run: writes tools/audit_baseline.json after every gate passes.
 # BETA-09: a bootstrap names its independent approver and appends a genesis
 # attestation entry; the commit itself still needs independent review.
+# BETA-SEC: APPROVED_BY is interpolated into shell double quotes after Make
+# expansion, so `"`, backtick, `$` and `\` would break out and execute.
+# Reject them here at Make level (no shell involved); manifest_audit.py
+# re-validates the value against its allowlist before recording it. $(value
+# ...) is required: a plain $(APPROVED_BY) reference would recursively expand
+# a hostile $(shell ...) payload while the guard itself is evaluated.
+ifneq (,$(findstring ",$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain '"')
+endif
+ifneq (,$(findstring `,$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain backtick)
+endif
+ifneq (,$(findstring $$,$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain '$')
+endif
+ifneq (,$(findstring \,$(value APPROVED_BY)))
+$(error APPROVED_BY must not contain backslash)
+endif
 audit-bootstrap:
 	@if [ -z "$(APPROVED_BY)" ]; then \
 		echo "ERROR: audit-bootstrap needs APPROVED_BY='reviewer:name'" >&2; \
 		exit 1; \
 	fi
+	$(MAKE) check-schemas
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --bootstrap-stamps --approved-by "$(APPROVED_BY)" --require-usmap
 
 # Escape hatch after intentionally changing a producer and regenerating its
@@ -308,6 +327,7 @@ texture-cap-check:
 LINUX_OUT ?= $(CURDIR)/build/tat2-linux-x86_64
 linux-build:
 	@mkdir -p $(CURDIR)/build
+	@test -f $(CURDIR)/game/data/generated/vfx/niagara_overrides.json || (echo "ERROR: game/data/generated/vfx/niagara_overrides.json missing; run make normalize first (clean checkouts have no generated data)" >&2; exit 1)
 	$(GODOT) --headless --path game --export-release "Linux" $(LINUX_OUT)
 	bash $(CURDIR)/build/qa/export_stamp.sh write --root $(CURDIR) --binary $(LINUX_OUT) --preset Linux
 

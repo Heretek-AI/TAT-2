@@ -206,6 +206,10 @@ def main() -> None:
         "<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>" in csproj,
         "csproj enables locked restore",
     )
+    check(
+        "<RestoreLockedMode>true</RestoreLockedMode>" in csproj,
+        "csproj enforces the lockfile (drift fails instead of updating it)",
+    )
     check(LOCK.is_file(), "packages.lock.json is committed")
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     deps = lock["dependencies"]["net10.0"]
@@ -304,6 +308,7 @@ def main() -> None:
             manifest=base / "manifest.txt",
             baseline=base / "baseline.json",
             allowlists=base / "allowlists.json",
+            attestation=base / "attestation.jsonl",
         )
         paths.extracted.mkdir(parents=True)
         # Absent report fails closed.

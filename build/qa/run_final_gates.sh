@@ -420,10 +420,14 @@ gate_marker test_beam_geometry "$OUT/test_beam_geometry.log" "BEAM_GEOMETRY_SUMM
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/test_beam_geometry.gd
 
-# W5B/W6L roof collision policy. The probe is mode-independent (it asserts the
-# authored per-element hull union through AuthoredCollision), so run it under
-# BOTH loader modes. Each mode must print its own `fails=0` summary; the marker
-# is printed only after both modes pass.
+# W5B/W6L roof collision policy. The probe is mode-independent BY CONSTRUCTION
+# (it asserts the authored per-element hull union through AuthoredCollision, so
+# the assertions are identical in both modes): this both-mode run is a policy
+# replay, NOT loader-mode integration coverage. The mode integration control is
+# probe_collision_authored in BOTH modes (authored: COL_MAPS PASS element
+# coverage >= 0.869 / aabb: zero authored elements + COL_MAPS SKIP). Each mode
+# must print its own `fails=0` summary; the marker is printed only after both
+# modes pass.
 qa_test_roof_collision() {
 	local tmp
 	tmp="$(mktemp /tmp/opencode/tat2-roof.XXXXXX)" || return 1

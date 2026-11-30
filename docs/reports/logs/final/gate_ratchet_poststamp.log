@@ -1,7 +1,7 @@
 == POST_STAMP gate_ratchet
 COMMAND: python3 -B tools/check_gate_ratchet.py --generating-poststamp
 CWD: .
-STARTED: 2026-11-30T14:22:25-05:00
+STARTED: 2026-11-30T15:45:10-05:00
 
 PASS: measured_on=a0030f6
 PASS: audit.coverage_den=12703
@@ -10,10 +10,10 @@ PASS: audit.unexpected=0
 PASS: beam_geometry.cards=330
 PASS: beam_geometry.fails=0
 PASS: compile.broken=0
-PASS: compile.checked=243
+PASS: compile.checked=244
 PASS: e2e.fails=0
-PASS: e2e.passed=310
-PASS: e2e.total=310
+PASS: e2e.passed=311
+PASS: e2e.total=311
 PASS: e2e_a2.fails=0
 PASS: e2e_a2.passed=22
 PASS: e2e_a2.total=22
@@ -107,7 +107,7 @@ PASS: producer_tests.nav_checks=7
 PASS: producer_tests.stealthball_checks=22
 PASS: producer_tests.ui_pixel_checks=15
 PASS: run_tests.fails=0
-PASS: run_tests.passes=329
+PASS: run_tests.passes=335
 PASS: runtime_smoke.errors=0
 PASS: runtime_smoke.mission_ready=1
 PASS: runtime_smoke_scan.checks=29
@@ -136,17 +136,17 @@ PASS: texture_cap.offenders=0
 PASS: audit coverage 12660/12703 (99.7 %)
 PASS: compile.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: compile.log proves compile ('scripts checked: (\\d+), broken: 0')
-PASS: compile.log records compile.checked=244 >= 243
+PASS: compile.log records compile.checked=244 >= 244
 PASS: run_tests.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: run_tests.log proves run_tests ('SUMMARY: fails=0')
-PASS: run_tests.log records 335 PASS >= 329
+PASS: run_tests.log records 336 PASS >= 335
 PASS: m2.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: m2.log proves m2 ('M2_SUMMARY: fails=0')
 PASS: m2.log records 12 PASS >= 12
 PASS: e2e.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: e2e.log proves e2e ('SUMMARY: fails=0 passed=(\\d+) total=(\\d+)')
-PASS: e2e.log records e2e.passed=311 >= 310
-PASS: e2e.log records e2e.total=311 >= 310
+PASS: e2e.log records e2e.passed=311 >= 311
+PASS: e2e.log records e2e.total=311 >= 311
 PASS: e2e_a2.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: e2e_a2.log proves e2e_a2 ('SUMMARY: fails=0 passed=(\\d+) total=(\\d+)')
 PASS: e2e_a2.log records e2e_a2.passed=22 >= 22
@@ -328,7 +328,7 @@ PASS: e2e_errscan.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: e2e_errscan.log proves e2e_errscan ('E2E_ERRSCAN PASS e2e=(\\d+)/(\\d+) e2e_a2=(\\d+)/(\\d+) run_tests=(\\d+)/(\\d+) new=(\\d+)')
 PASS: e2e_errscan.log records e2e_errscan.e2e_min=31 >= 31
 PASS: e2e_errscan.log records e2e_errscan.e2e_a2_min=1 >= 0
-PASS: e2e_errscan.log records e2e_errscan.run_tests_min=495 >= 482
+PASS: e2e_errscan.log records e2e_errscan.run_tests_min=482 >= 482
 PASS: e2e_errscan.log records e2e_errscan group 7=0 (pinned e2e_errscan.new=0)
 PASS: e2e_errscan.log records e2e_errscan.e2e_ceiling=33 == 33
 PASS: e2e_errscan.log records e2e_errscan.e2e_a2_ceiling=2 == 2
@@ -361,6 +361,8 @@ PASS: probe_geometry_placement.log stamps coherent (STARTED <= FINISHED, mtime >
 PASS: probe_geometry_placement.log records GEOM_PROBE PASS
 PASS: probe_collision_authored.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_collision_authored.log records COL_MAPS PASS
+PASS: probe_collision_authored_aabb.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
+PASS: probe_collision_authored_aabb.log records COL_MAPS SKIP
 PASS: literal_greps.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: literal_greps.log records LITERAL_GREPS PASS
 PASS: producer_tests.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
@@ -386,18 +388,18 @@ PASS: test_w10a2_guard_placement.log records GUARD_PLACEMENT_SUMMARY: fails=0
 PASS: p0b_kf27_reference.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: p0b_kf27_reference.log records P0B_KF27_REF pose=upper_foyer met=9/9
 SKIP: gate_ratchet poststamp self-check (generating artifact)
-PASS: e2e.log has 4533 lines >= 4000
+PASS: e2e.log has 4532 lines >= 4000
 PASS: e2e_a2.log has 259 lines >= 200
-PASS: run_tests.log has 3678 lines >= 3000
-PASS: runner/binding self-check 63 gates, 64 ratchet bindings
-PASS: report records compile ('compile\\s*\\|\\s*243\\s*/\\s*0')
-PASS: report records run_tests ('run_tests\\s*\\|\\s*329')
+PASS: run_tests.log has 3653 lines >= 3000
+PASS: runner/binding self-check 64 gates, 65 ratchet bindings
+PASS: report records compile ('compile\\s*\\|\\s*244\\s*/\\s*0')
+PASS: report records run_tests ('run_tests\\s*\\|\\s*335')
 PASS: report records M2 ('M2\\s*\\|\\s*12')
-PASS: report records E2E ('E2E\\s*\\|\\s*310\\s*/\\s*310')
+PASS: report records E2E ('E2E\\s*\\|\\s*311\\s*/\\s*311')
 PASS: report records coverage ('12660\\s*/\\s*12703')
 PASS: report names measured_on=a0030f6
 
 GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
 
 EXIT: 0
-FINISHED: 2026-11-30T14:22:25-05:00
+FINISHED: 2026-11-30T15:45:10-05:00

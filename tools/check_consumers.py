@@ -243,6 +243,12 @@ def load_allowlist(path: Path) -> tuple[list[dict], list[str]]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         return [], [f"{path}: not valid JSON: {exc}"]
+    # BETA-06: the allowlist schema is part of the trust boundary. A schema
+    # change without a code update must fail closed, not silently pass.
+    if payload.get("schema") != "tat2.consumer_allowlist/1":
+        problems.append(
+            f"{path}: schema={payload.get('schema')!r} expected 'tat2.consumer_allowlist/1'"
+        )
     rules = payload.get("rules")
     if not isinstance(rules, list):
         return [], [f"{path}: 'rules' must be a list"]
@@ -368,6 +374,11 @@ def audit(
     for rel in unconsumed:
         if rel.startswith("UNCONSUMED"):
             failures.append(rel)
+        elif rel.startswith("tests_only"):
+            # BETA-06: a tests-only output without a matching tests_only rule
+            # must fail closed. A matching rule would have allowlisted the file
+            # above, so reaching here means no rule covers it.
+            failures.append(f"FAIL: {rel} (needs a tests_only rule)")
 
     for glob, hits in sorted(rule_hits.items()):
         rule = next((r for r in rules if r.get("glob") == glob), {})
@@ -434,10 +445,13 @@ def audit(
     if tests_only:
         print(f"  tests-only readers (need a tests_only rule): {tests_only}")
     pending = [row for row in unconsumed if row.startswith("UNCONSUMED")]
+    pending_tests = [row for row in unconsumed if row.startswith("tests_only")]
     for row in pending[:20]:
         print(f"  {row}")
     if len(pending) > 20:
         print(f"  ... {len(pending) - 20} more (rerun with --list-unconsumed)")
+    for row in pending_tests[:20]:
+        print(f"  FAIL: {row} (needs a tests_only rule)")
 
     if failures:
         print(f"CONSUMER AUDIT FAILED: {len(failures)} failure(s)")

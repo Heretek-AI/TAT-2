@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   hygiene:
-    uses: Heretek-AI/.github/.github/workflows/hygiene.yml@6e7fd95dd5c7e98919b3506a48700b8afcc31b25 # main
+    uses: Heretek-AI/.github/.github/workflows/hygiene.yml@38904262e99d3a95469fd98e5c7d8fe160c920bb # main
     with:
       audit_workflows: true
       # Recorded evidence keeps its original capture paths byte-for-byte; the

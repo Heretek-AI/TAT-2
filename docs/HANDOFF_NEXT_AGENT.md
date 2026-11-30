@@ -29,9 +29,9 @@ directly — always land through a PR.
 | Item | State |
 |---|---|
 | Wave-1 | **Merged** (PR #78, T1-economy + T4-toolchain + T5-gates + review rounds; 62 review threads, 0 open at merge) |
-| Alpha T2/T3 | **Implemented + fully gated, pending PR** (t2-beam #70 + t3-runtime #71 merged at `d750d13`; 63/63 green; report `docs/reports/alpha-t2t3-20261130.md`) |
+| Alpha T2/T3 | **Implemented + fully gated, pending PR** (t2-beam #70 + t3-runtime #71; 64/64 green incl. aabb control; report `docs/reports/alpha-t2t3-20261130.md`) |
 | Played route | **13/27 beats, 64/120 rows, `route_claim=none`** — partial, not relabelled |
-| Gate set | **63 gates**, `make gate-ratchet` PASS (floor `export_preset_guard.checks` 2→9 on live 9-evidence; `measured_on` still `a0030f6`) |
+| Gate set | **64 gates**, `make gate-ratchet` PASS (floor `export_preset_guard.checks` 2→9 on live 9-evidence; `measured_on` still `a0030f6`) |
 | Full serial re-run | **PASS 63/63** at `3424544` (this wave; logs committed in `57638ef`) |
 | Security | Sonar quality gate green (S5445 temp-file fix); approvals externalized to PR review + branch ruleset (attestation is tamper-evident, not proof) |
 | Sonar / hygiene | Sonar + CodeQL green; GDScript ratchet green; hygiene machine-paths green; workflow-security flags the org-template `ocr.yml` issue_comment trigger (org side, untouched) |
@@ -110,8 +110,7 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 
 - **#13:** Cleanout live reference capture (owner/human-only).
 - **#70 #71:** alpha T2/T3 lanes — **implemented this wave** (t2-beam
-  `200821d`+`30d2005`, t3-runtime `d5c0d7b`, merged at `d750d13`, 63/63
-  green, pending PR). Report: `docs/reports/alpha-t2t3-20261130.md`.
+  `200821d`+`30d2005`, t3-runtime `d5c0d7b`, 64/64 green, pending PR). Report: `docs/reports/alpha-t2t3-20261130.md`.
 - **#74 #75:** gamma harness lanes (evidence containment/finalization;
   live-capture traversal/injection + gate/hygiene residuals).
 - **#76:** delta docs/ratchet lane (headlines, floors, V6-03, VO rationale).
@@ -140,14 +139,14 @@ toolchain pins 72/0, consumer schemas 28/28, schemas PASS, ratchet PASS
 (floor `export_preset_guard.checks` 2→9 on live 9-evidence,
 `measured_on` still `a0030f6`).
 
-Alpha T2/T3 live values at `d750d13` (logs committed in
+Alpha T2/T3 live values (logs committed in
 `docs/reports/logs/final/`): compile **244**/0, run_tests
-`SUMMARY: fails=0` (**335** PASS lines), E2E **311/311** (A2 22/22, P2
+`SUMMARY: fails=0` (**336** PASS lines), E2E **311/311** (A2 22/22, P2
 17/17 `expected_fail=0`), `DEVICES_RUNTIME` 58512 checks / 0 failures,
-63/63 gates; `measured_on` stays `a0030f6`.
+64/64 gates; `measured_on` stays `a0030f6`.
 
 ```bash
-build/qa/run_final_gates.sh          # 63 gates, serial; no outer flock
+build/qa/run_final_gates.sh          # 64 gates, serial; no outer flock
 tools/godot --headless --path game --script "$PWD/tools/check_scripts_compile.gd"
 make test                            # run_tests.gd (334 PASS lines at Wave-1)
 tools/godot --headless --path game --script res://tests/e2e/run_e2e_tests.gd
@@ -226,7 +225,7 @@ private data into git.
 
 ```bash
 git status --short                       # clean
-build/qa/run_final_gates.sh              # 63/63, no expected failure
+build/qa/run_final_gates.sh              # 64/64, no expected failure
 make audit                               # exit 0
 make gate-ratchet                        # PASS at the new measured_on
 ```

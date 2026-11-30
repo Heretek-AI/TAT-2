@@ -1696,6 +1696,7 @@ stays **244**/0); `measured_on` stays `a0030f6` (no re-baseline, only raises).
   missing devices DB fails closed, and that same-second restarts stay
   distinct via the per-process `loot_run_id` token (map-seconds-serial-token;
   the token part landed in Wave-1, the remainder proved here).
-- **R6 gates:** 63/63 at merged head `d750d13` (logs committed in-tree);
-  floors raised to E2E **311**, run_tests **335**, compile **244**/0;
+- **R6 gates:** 64/64 at merged head `e4cb482` (logs committed in-tree,
+  incl. the aabb SKIP control); floors raised to E2E **311**, run_tests **336**,
+  compile **244**/0;
   E2E tiers A2 22/22 and P2 17/17 unchanged; `measured_on` stays `a0030f6`.

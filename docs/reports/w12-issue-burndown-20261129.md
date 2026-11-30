@@ -34,7 +34,7 @@ Left open: **#13** (Cleanout live capture, owner/human-only).
 | Gate | Passing value |
 |---|---|
 | compile | 244/0 |
-| run_tests | 335 |
+| run_tests | 336 |
 | M2 | 12 |
 | E2E | 311/311 |
 | audit coverage | 12660/12703 |

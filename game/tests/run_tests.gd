@@ -8009,13 +8009,17 @@ func _w82_png_long_edge(res_path: String) -> int:
 	return maxi(w, h)
 ## W0a suite helper: imported .ctex dimensions from the sidecar's dest path.
 ## The header is `GST2`, u32 version, u32 width, u32 height (little-endian).
+## The importer writes the dest as `path.<format>=` (e.g. `path.s3tc=`); older
+## sidecars use a plain `path=`. Accept the per-format form first so a format
+## migration does not read as a zero-size import.
 func _w82_imported_texture_size(res_path: String) -> Vector2i:
 	var sidecar: String = FileAccess.get_file_as_string(res_path + ".import")
-	var marker: String = "path=\"res://.godot/imported/"
-	var at: int = sidecar.find(marker)
+	var at: int = sidecar.find("path.s3tc=\"res://.godot/imported/")
 	if at < 0:
-		return Vector2i.ZERO
-	var rest: String = sidecar.substr(at + 6)
+		at = sidecar.find("path=\"res://.godot/imported/")
+		if at < 0:
+			return Vector2i.ZERO
+	var rest: String = sidecar.substr(sidecar.find("\"", at) + 1)
 	var endq: int = rest.find("\"")
 	if endq <= 0:
 		return Vector2i.ZERO

@@ -251,7 +251,9 @@ def load_allowlist(path: Path) -> tuple[list[dict], list[str]]:
         )
     rules = payload.get("rules")
     if not isinstance(rules, list):
-        return [], [f"{path}: 'rules' must be a list"]
+        # Keep the schema failure above: a legacy allowlist without rules must
+        # surface the trust-boundary break, not just the missing-rules error.
+        return [], problems + [f"{path}: 'rules' must be a list"]
     seen = set()
     for index, rule in enumerate(rules):
         label = f"{path}: rule #{index}"

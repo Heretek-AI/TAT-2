@@ -814,7 +814,7 @@ qa_s12_spawn_ab() {
 }
 
 gate_marker_re export_preset_guard "$OUT/export_preset_guard.log" \
-	"EXPORT_PRESET_GUARD SELFTEST PASS checks=[0-9]+ fails=0" \
+	"EXPORT_PRESET_GUARD SELFTEST PASS checks=9 fails=0" \
 	qa_export_preset_guard
 
 gate_marker probe_s12_spawn_ab "$OUT/probe_s12_spawn_ab.log" \

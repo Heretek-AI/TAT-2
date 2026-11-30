@@ -48,6 +48,10 @@ def main() -> int:
     if not isinstance(required, dict) or not isinstance(allowed, list):
         print("FAIL: schema manifest needs 'required' object and 'allowed' list")
         return 1
+    for entry in allowed:
+        if not isinstance(entry, str):
+            print(f"FAIL: schema manifest 'allowed' entry is not a string: {entry!r}")
+            return 1
     allowed_set = set(allowed)
 
     for rel, expected in sorted(required.items()):

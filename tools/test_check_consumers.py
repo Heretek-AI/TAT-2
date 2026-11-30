@@ -227,6 +227,32 @@ def main() -> int:
             bad_out,
         )
 
+        # --- Wrong schema + non-list rules must surface BOTH failures. --------
+        # A legacy allowlist without rules previously dropped the
+        # trust-boundary schema error when the rules check bailed early.
+        fixture["allowlist"].write_text(
+            json.dumps({"schema": "tat2.consumer_allowlist/999", "rules": {}}),
+            encoding="utf-8",
+        )
+        module.ROOT = fixture["base"]
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            both_status = module.audit(
+                fixture["generated"],
+                fixture["src"],
+                fixture["tests"],
+                fixture["allowlist"],
+                False,
+            )
+        both_out = buffer.getvalue()
+        check(
+            "wrong schema without rules reports both failures",
+            both_status == 1
+            and "tat2.consumer_allowlist/1" in both_out
+            and "'rules' must be a list" in both_out,
+            both_out,
+        )
+
         # --- A complete allowlist passes. ------------------------------------
         rules = [
             {

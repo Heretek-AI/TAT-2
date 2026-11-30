@@ -145,7 +145,10 @@ public static class Program
     }
 
     static string Sha256File(string path)
-        => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
 
     // Fail-closed gate shared by the pre-seeded and freshly-fetched paths.
     static void VerifyOodleFileOrThrow(string path, bool preSeeded)
@@ -187,8 +190,13 @@ public static class Program
         try
         {
             byte[] zipBytes;
-            using (var http = new HttpClient())
+            // Bounded, timed fetch: a redirect/error page must fail here with
+            // a status error, not flow into the hash gate as a confusing
+            // mismatch, and a hostile endpoint cannot balloon the download
+            // past the cap before the zip hash rejects it.
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) })
             {
+                http.MaxResponseContentBufferSize = 32 * 1024 * 1024;
                 zipBytes = http.GetByteArrayAsync(OodleZipUrl).GetAwaiter().GetResult();
             }
             using (var fs = new FileStream(tmpZip, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -212,7 +220,14 @@ public static class Program
                 }
                 VerifyOodleFileOrThrow(tmpLib, preSeeded: false);
                 // Fails if `path` appeared concurrently: never overwrite blindly.
-                File.Move(tmpLib, path);
+                // A lost install race (destination now exists) falls through to
+                // the final re-verification below, which fails closed if the
+                // winner's file is NOT the pinned lib; other move errors throw.
+                try { File.Move(tmpLib, path); }
+                catch (IOException) when (File.Exists(path))
+                {
+                    try { if (File.Exists(tmpLib)) File.Delete(tmpLib); } catch { }
+                }
             }
             catch
             {

@@ -232,6 +232,21 @@ endif
 ifneq (,$(findstring \,$(value APPROVED_BY)))
 $(error APPROVED_BY must not contain backslash)
 endif
+# REASON reaches the same shell double quotes ($(REASON) is only checked for
+# emptiness below), so it gets the identical metacharacter guard. Free-text
+# reasons keep working: spaces, parens, commas and slashes are unaffected.
+ifneq (,$(findstring ",$(value REASON)))
+$(error REASON must not contain '"')
+endif
+ifneq (,$(findstring `,$(value REASON)))
+$(error REASON must not contain backtick)
+endif
+ifneq (,$(findstring $$,$(value REASON)))
+$(error REASON must not contain '$')
+endif
+ifneq (,$(findstring \,$(value REASON)))
+$(error REASON must not contain backslash)
+endif
 audit-bootstrap:
 	@if [ -z "$(APPROVED_BY)" ]; then \
 		echo "ERROR: audit-bootstrap needs APPROVED_BY='reviewer:name'" >&2; \

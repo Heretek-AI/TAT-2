@@ -297,7 +297,7 @@
    "offenders": 0
   },
   "export_preset_guard": {
-   "checks": 2,
+   "checks": 9,
    "fails": 0
   },
   "probe_s12_spawn_ab": {
@@ -315,5 +315,5 @@
  "note": "Floors, not exact counts: a wave may add tests/files but must never lower a floor or introduce a failure. Counts are read from the committed log and compared with >=; failure counts are exact zeros, e2e.passed must equal e2e.total, and the e2e_p2 expected_fail/expected_delta/fixed values are enforced as exact zeros (zero_groups). Update only with a real gate log in docs/reports/logs/ (see tools/check_gate_ratchet.py for the evidence layout).",
  "report": "docs/reports/w12-issue-burndown-20261129.md",
  "schema": "tat2.gate_ratchet/1",
- "source": "W12 issue burn-down, 2026-11-29: one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head a0030f6. 63 gates, no expected failure. compile 243/0 (Lane H +8 scripts), run_tests 329/0, M2 12/0, E2E 310/310, audit 12660/12703, perf_guard_contract 78/0, export_preset_guard 2/0, probe_s12_spawn_ab 8/0. Floors raised: compile.checked 235->243, literal_greps.sh_files 40->50. gate_manifest.retired 40->39 because probe_s12_spawn_ab was activated as a gate (no coverage loss)."
+ "source": "W12 issue burn-down, 2026-11-29: one serial run of build/qa/run_final_gates.sh into docs/reports/logs/final/ at code head a0030f6. 63 gates, no expected failure. compile 243/0 (Lane H +8 scripts), run_tests 329/0, M2 12/0, E2E 310/310, audit 12660/12703, perf_guard_contract 78/0, export_preset_guard 2/0, probe_s12_spawn_ab 8/0. Floors raised: compile.checked 235->243, literal_greps.sh_files 40->50. gate_manifest.retired 40->39 because probe_s12_spawn_ab was activated as a gate (no coverage loss). Wave-1 PR78: export_preset_guard.checks 2->9 for the T5 multi-preset harness (1 real + 7 sabotage + 1 literal-bang; harness verified byte-identical twice, runner pins checks=9)."
 }

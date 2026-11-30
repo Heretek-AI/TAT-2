@@ -22,6 +22,10 @@ func run(host: Node) -> Array[String]:
 	_check_normaliser(problems)
 	_check_idempotent_bank(problems)
 	_check_free_play_bank(problems)
+	_check_historical_replay(problems)
+	_check_ledger_migration(problems)
+	_check_ledger_corrupt(problems)
+	_check_ledger_cap(problems)
 	_check_pending_recovery(problems)
 	_check_migration(problems)
 	await _check_major_mesh(host, problems)
@@ -178,6 +182,99 @@ func _check_free_play_bank(problems: Array[String]) -> void:
 	_expect(problems, bool(last.get("free_play", false)) and int(last.get("money_taken", 0)) == 1500, "90.27 free-play record fields wrong")
 	sv.free()
 	print("PASS: 90 free play banks nothing (record only)")
+
+
+# --------------------------------- F-ALPHA-01 historical replay guard ---
+# last_match alone re-mints a historical id (A->B->A); the bounded applied
+# ledger must reject every already-banked id, not just the most recent one.
+func _check_historical_replay(problems: Array[String]) -> void:
+	var sv: Node = _new_save()
+	var data: Dictionary = sv.get("data") as Dictionary
+	_expect(problems, data.has("applied_matches") and data.get("applied_matches") is Array, "90.48 defaults lack the applied_matches ledger")
+	data["currency"] = 0
+	var first_a: Dictionary = sv.call("bank_payout", _payout("hist-A", 100))
+	_expect(problems, bool(first_a.get("applied", false)), "90.49 first A not applied")
+	var first_b: Dictionary = sv.call("bank_payout", _payout("hist-B", 200))
+	_expect(problems, bool(first_b.get("applied", false)), "90.50 B not applied")
+	_expect(problems, int(data.get("currency", -1)) == 300, "90.51 A+B banked %d != 300" % int(data.get("currency", -1)))
+	var replay_a: Dictionary = sv.call("bank_payout", _payout("hist-A", 100))
+	_expect(problems, not bool(replay_a.get("applied", true)), "90.52 historical replay of A applied again")
+	_expect(problems, str(replay_a.get("reason", "")) == "duplicate", "90.53 historical replay reason=%s (want duplicate)" % str(replay_a.get("reason", "")))
+	_expect(problems, int(data.get("currency", -1)) == 300, "90.54 historical replay changed currency to %d" % int(data.get("currency", -1)))
+	var ledger: Array = sv.call("get_applied_match_ids")
+	_expect(problems, ledger.has("hist-A") and ledger.has("hist-B"), "90.55 ledger missing banked ids: %s" % str(ledger))
+	sv.free()
+	print("PASS: 90 historical replay rejected (A->B->A banks 300, replay is duplicate)")
+
+
+# ------------------------- F-ALPHA-01 ledger migration / backfill ---
+func _check_ledger_migration(problems: Array[String]) -> void:
+	# A pre-ledger save (only last_match) upgrades without double-bank or loss.
+	var sv: Node = _new_save()
+	var data: Dictionary = sv.get("data") as Dictionary
+	data["currency"] = 500
+	data.erase("applied_matches")
+	data["last_match"] = {"match_id": "legacy-1", "money_taken": 400, "applied": true, "banked": 400}
+	var changed: bool = bool(sv.call("_migrate_save_schema"))
+	_expect(problems, changed, "90.56 ledger migration did not report a change")
+	var ledger: Array = sv.call("get_applied_match_ids")
+	_expect(problems, ledger == ["legacy-1"], "90.57 migration did not backfill the banked id: %s" % str(ledger))
+	_expect(problems, int(data.get("currency", 0)) == 500, "90.58 migration touched currency")
+	var replay: Dictionary = sv.call("bank_payout", _payout("legacy-1", 400))
+	_expect(problems, not bool(replay.get("applied", true)), "90.59 migrated id re-banked")
+	_expect(problems, str(replay.get("reason", "")) == "duplicate", "90.60 migrated replay reason=%s (want duplicate)" % str(replay.get("reason", "")))
+	_expect(problems, int(data.get("currency", 0)) == 500, "90.61 migrated replay changed currency to %d" % int(data.get("currency", 0)))
+	# A staged-but-never-applied id must NOT enter the ledger, or its first
+	# real bank would be rejected as a duplicate (upgrade loss).
+	var sv2: Node = _new_save()
+	var data2: Dictionary = sv2.get("data") as Dictionary
+	data2["currency"] = 0
+	data2.erase("applied_matches")
+	data2["last_match"] = {"match_id": "staged-1", "money_taken": 400, "applied": false, "banked": 0}
+	sv2.call("_migrate_save_schema")
+	var ledger2: Array = sv2.call("get_applied_match_ids")
+	_expect(problems, not ledger2.has("staged-1"), "90.62 unapplied id entered the ledger: %s" % str(ledger2))
+	var first: Dictionary = sv2.call("bank_payout", _payout("staged-1", 400))
+	_expect(problems, bool(first.get("applied", false)), "90.63 first bank of a never-applied id rejected")
+	_expect(problems, int(data2.get("currency", -1)) == 400, "90.64 first bank landed %d != 400" % int(data2.get("currency", -1)))
+	sv.free()
+	sv2.free()
+	print("PASS: 90 ledger migration (pre-ledger saves backfill without double-bank or loss)")
+
+
+# ------------------------------- F-ALPHA-01 corrupt ledger fail-closed ---
+func _check_ledger_corrupt(problems: Array[String]) -> void:
+	var sv: Node = _new_save()
+	var data: Dictionary = sv.get("data") as Dictionary
+	data["currency"] = 700
+	data["last_match"] = {"match_id": "good-1", "money_taken": 100, "applied": true, "banked": 100}
+	data["applied_matches"] = "garbage-not-an-array"
+	# The trusted last_match record still anchors the guard: fail closed.
+	var dup: Dictionary = sv.call("bank_payout", _payout("good-1", 100))
+	_expect(problems, not bool(dup.get("applied", true)), "90.65 corrupt ledger fail-open: re-banked an applied id")
+	_expect(problems, str(dup.get("reason", "")) == "duplicate", "90.66 corrupt-ledger replay reason=%s (want duplicate)" % str(dup.get("reason", "")))
+	_expect(problems, int(data.get("currency", 0)) == 700, "90.67 corrupt-ledger replay changed currency to %d" % int(data.get("currency", 0)))
+	# ...but a genuinely fresh id still banks: corruption must not brick saves.
+	var fresh: Dictionary = sv.call("bank_payout", _payout("good-2", 50))
+	_expect(problems, bool(fresh.get("applied", false)), "90.68 corrupt ledger bricked a fresh bank")
+	_expect(problems, int(data.get("currency", 0)) == 750, "90.69 fresh bank after corruption landed %d != 750" % int(data.get("currency", 0)))
+	sv.free()
+	print("PASS: 90 corrupt ledger fails closed (anchored duplicate, fresh ids still bank)")
+
+
+# ------------------------------------ F-ALPHA-01 ledger bound / eviction ---
+func _check_ledger_cap(problems: Array[String]) -> void:
+	var sv: Node = _new_save()
+	for i: int in range(140):
+		sv.call("_ledger_append", "cap-%d" % i)
+	var ledger: Array = sv.call("get_applied_match_ids")
+	_expect(problems, ledger.size() == 128, "90.70 ledger size=%d (want cap 128)" % ledger.size())
+	_expect(problems, not ledger.has("cap-0") and not ledger.has("cap-11"), "90.71 oldest ids were not evicted first")
+	_expect(problems, ledger.has("cap-12") and ledger.has("cap-139"), "90.72 newest ids missing after eviction: tail=%s" % str(ledger.slice(-3)))
+	sv.call("_ledger_append", "")
+	_expect(problems, sv.call("get_applied_match_ids").size() == 128, "90.73 blank id entered the ledger")
+	sv.free()
+	print("PASS: 90 ledger bound (128 newest kept, oldest evicted first, blanks ignored)")
 
 
 # --------------------------------------------------------- crash recovery ---

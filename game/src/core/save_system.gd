@@ -18,6 +18,17 @@ const LOOT_SCHEMA_VERSION := 1
 ## oversized string into the UI or the log.
 const PAYOUT_MAX_ID_CHARS := 96
 const PAYOUT_MAX_CARRIED := 64
+## Bounded ledger of banked match_ids (F-ALPHA-01). last_match alone cannot
+## reject a historical replay (A->B->A re-mints A once B is last), so every
+## applied payout appends its match_id here and bank_payout consults the
+## ledger before staging anything. Ring cap: the oldest id is evicted first,
+## so an evicted id can re-bank only after APPLIED_MATCH_LEDGER_CAP *other*
+## runs bank in between — 128 full missions, far outside the accidental
+## same-session / crash-retry / co-op double-delivery window this guard
+## exists for. No UI path re-banks an old match (mission_controller banks
+## only the live loot_run_id behind _payout_applied); the ledger is the
+## backstop for direct API replays.
+const APPLIED_MATCH_LEDGER_CAP := 128
 
 const XP_CURVE_TABLE := "CT_XPToLevel"
 const XP_CURVE_ROW := "XPToLevel"
@@ -351,6 +362,7 @@ func _defaults() -> Dictionary:
 		"loot_schema": LOOT_SCHEMA_VERSION,
 		"last_match": _default_payout_record(),
 		"pending_payout": _default_payout_record(),
+		"applied_matches": [],
 		"xp": 0,
 		"level": 1,
 		"completed_contracts": {},
@@ -462,6 +474,13 @@ func _merge_into(incoming: Dictionary, target: Dictionary, schema: Dictionary) -
 		if key == "last_match" or key == "pending_payout":
 			target[key] = _normalise_payout(inc)
 			continue
+		# Applied-id ledger (F-ALPHA-01): element-cleaned on every load so a
+		# hand-edited entry can never smuggle a non-string or an oversized id
+		# into the duplicate guard. A missing key is backfilled from the
+		# trusted last_match record by _ensure_defaults, not here.
+		if key == "applied_matches":
+			target[key] = _normalise_applied_ledger(inc)
+			continue
 		if base is Dictionary and inc is Dictionary:
 			var child_schema: Dictionary = {}
 			var schema_v: Variant = schema.get(key, null)
@@ -563,6 +582,56 @@ func _payout_bool(value: Variant) -> bool:
 	return false
 
 
+## Strict ledger normaliser (F-ALPHA-01). Keeps blank-free match_id strings
+## (bounded to PAYOUT_MAX_ID_CHARS), deduped, oldest first, capped at
+## APPLIED_MATCH_LEDGER_CAP with the oldest evicted first. A non-array ledger
+## is corrupt: fail closed by rebuilding from `anchor_id` (the trusted
+## last_match record) instead of assuming an empty history — and never by
+## minting. `anchor_id` is appended when absent so a pre-ledger save keeps
+## its last banked id across the upgrade.
+func _normalise_applied_ledger(value: Variant, anchor_id: String = "") -> Array:
+	var out: Array = []
+	if value is Array:
+		for entry_v: Variant in (value as Array):
+			if not (entry_v is String):
+				continue
+			var entry: String = str(entry_v).strip_edges().substr(0, PAYOUT_MAX_ID_CHARS)
+			if entry == "" or out.has(entry):
+				continue
+			out.append(entry)
+	var anchor: String = anchor_id.strip_edges().substr(0, PAYOUT_MAX_ID_CHARS)
+	if anchor != "" and not out.has(anchor):
+		out.append(anchor)
+	while out.size() > APPLIED_MATCH_LEDGER_CAP:
+		out.pop_front()
+	return out
+
+
+## Trusted migration anchor: the last_match id, but only when that record was
+## really banked (applied). A staged-but-never-applied id must NOT enter the
+## ledger, or the first real bank of that id would be rejected as a duplicate
+## (upgrade loss). Returns "" when there is nothing to anchor.
+func _applied_anchor_id() -> String:
+	var last: Dictionary = _normalise_payout(data.get("last_match"))
+	if str(last.get("match_id", "")) != "" and bool(last.get("applied", false)):
+		return str(last.get("match_id", ""))
+	return ""
+
+
+## Append one banked id (newest last), evicting the oldest past the cap.
+## Blank ids are never ledgered: the duplicate guard keys on non-blank ids.
+func _ledger_append(match_id: String) -> void:
+	var clean: String = match_id.strip_edges().substr(0, PAYOUT_MAX_ID_CHARS)
+	if clean == "":
+		return
+	var ledger: Array = _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id())
+	if not ledger.has(clean):
+		ledger.append(clean)
+	while ledger.size() > APPLIED_MATCH_LEDGER_CAP:
+		ledger.pop_front()
+	data["applied_matches"] = ledger
+
+
 func _ensure_defaults() -> void:
 	var defaults: Dictionary = _defaults()
 	# W7S-S2 loot/payout layer: old saves have no root schema stamp, no
@@ -574,6 +643,9 @@ func _ensure_defaults() -> void:
 		data["loot_schema"] = int(defaults["loot_schema"])
 	data["last_match"] = _normalise_payout(data.get("last_match"))
 	data["pending_payout"] = _normalise_payout(data.get("pending_payout"))
+	# F-ALPHA-01: a pre-ledger save carries only last_match; backfill its
+	# banked id (if any) so the upgrade neither double-banks nor loses it.
+	data["applied_matches"] = _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id())
 	# Backfill the PG-6 bus volumes on old saves that predate them.
 	if data.has("settings") and data["settings"] is Dictionary:
 		var s: Dictionary = data["settings"] as Dictionary
@@ -903,6 +975,7 @@ func _migrate_save_schema() -> bool:
 		"loot_schema": data.get("loot_schema", 0),
 		"last_match": data.get("last_match", {}),
 		"pending_payout": data.get("pending_payout", {}),
+		"applied_matches": data.get("applied_matches", []),
 	})
 	var save_schema: int = int(data.get("save_schema", 0))
 	if save_schema < SAVE_SCHEMA_VERSION:
@@ -912,18 +985,22 @@ func _migrate_save_schema() -> bool:
 		data["loot_schema"] = LOOT_SCHEMA_VERSION
 	data["last_match"] = _normalise_payout(data.get("last_match"))
 	data["pending_payout"] = _normalise_payout(data.get("pending_payout"))
+	# F-ALPHA-01 backfill (same anchor rule as _ensure_defaults): a pre-ledger
+	# save keeps its banked last_match id; a never-applied id stays out.
+	data["applied_matches"] = _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id())
 	var after: String = JSON.stringify({
 		"save_schema": data.get("save_schema", 0),
 		"loot_schema": data.get("loot_schema", 0),
 		"last_match": data.get("last_match", {}),
 		"pending_payout": data.get("pending_payout", {}),
+		"applied_matches": data.get("applied_matches", []),
 	})
 	return before != after
 
 
 ## A pending payout left by a crash between staging and banking is settled once
-## on load. bank_payout is idempotent (match_id), so a clean save is a no-op.
-## The public settle API is used (no duplicated logic).
+## on load. bank_payout is idempotent (applied ledger keyed by match_id), so a
+## clean save is a no-op. The public settle API is used (no duplicated logic).
 func _settle_pending_on_load() -> void:
 	var pending: Dictionary = _normalise_payout(data.get("pending_payout"))
 	if str(pending.get("match_id", "")) == "":
@@ -1242,8 +1319,11 @@ func add_currency(amount: int) -> void:
 
 ## W7S-S2 payout API ---------------------------------------------------------
 ## A completed match hands its payout record here exactly once. Idempotency is
-## keyed on match_id: a second call for the same run never adds currency twice.
-## Free play records the numbers but banks 0 (not a currency farm).
+## keyed on match_id against the bounded applied ledger (F-ALPHA-01): a second
+## call for any already-banked run — immediate or historical (A->B->A) — never
+## adds currency twice. last_match alone could not do this (it only remembers
+## the most recent run). Free play records the numbers but banks 0 (not a
+## currency farm).
 ##
 ## RE-N-06: the record is staged to disk first (pending_payout, applied:false)
 ## and only then applied and written, so a crash or a failed second write is
@@ -1254,8 +1334,13 @@ func add_currency(amount: int) -> void:
 func bank_payout(payout: Dictionary) -> Dictionary:
 	var p: Dictionary = _normalise_payout(payout)
 	var match_id: String = str(p.get("match_id", ""))
-	var last: Dictionary = _normalise_payout(data.get("last_match"))
-	if match_id != "" and str(last.get("match_id", "")) == match_id and bool(last.get("applied", false)):
+	# F-ALPHA-01: consult the applied ledger BEFORE staging anything. Every
+	# applied id is rejected here, not just the most recent one. The ledger
+	# self-heals from the trusted last_match record when it is missing or
+	# corrupt, so a torn write can neither re-arm a replay nor brick the save.
+	var ledger: Array = _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id())
+	data["applied_matches"] = ledger
+	if match_id != "" and ledger.has(match_id):
 		return _bank_result(false, "duplicate", match_id, int(p.get("money_taken", 0)), 0, true, OK, OK)
 	var bank: int = 0
 	if not bool(p.get("free_play", false)):
@@ -1267,6 +1352,7 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	p["banked"] = bank
 	p["applied"] = true
 	data["currency"] = maxi(int(data.get("currency", 0)), 0) + bank
+	_ledger_append(match_id)
 	data["last_match"] = p
 	data["pending_payout"] = _default_payout_record()
 	# Write #2: the applied profile. If it fails, the staged record is still on
@@ -1308,7 +1394,24 @@ func settle_pending_payout() -> Dictionary:
 	var pending: Dictionary = _normalise_payout(data.get("pending_payout"))
 	if str(pending.get("match_id", "")) == "" or int(pending.get("money_taken", 0)) <= 0:
 		return {"applied": false, "reason": "none", "banked": 0, "match_id": ""}
+	# F-ALPHA-01: a pending record whose id is already ledgered was banked
+	# (the ledger only holds applied ids) — e.g. a hand-crafted pending or a
+	# torn write. Clear it so every load does not retry it, and report
+	# duplicate instead of banking twice.
+	var pending_id: String = str(pending.get("match_id", ""))
+	var ledger: Array = _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id())
+	if ledger.has(pending_id):
+		data["pending_payout"] = _default_payout_record()
+		var clear_err: Error = write_save()
+		return _bank_result(false, "duplicate", pending_id, int(pending.get("money_taken", 0)), 0, clear_err == OK, clear_err, OK)
 	return bank_payout(pending)
+
+
+## Copy of the applied match_id ledger (oldest first, bounded at
+## APPLIED_MATCH_LEDGER_CAP). Test/QA seam; gameplay never reads it directly
+## (bank_payout consults the live array).
+func get_applied_match_ids() -> Array:
+	return _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id()).duplicate()
 
 
 func get_last_match() -> Dictionary:

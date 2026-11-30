@@ -36,6 +36,7 @@ func run(_host: Node) -> Array[String]:
 	_check_remote_visual_paths(problems)
 	_check_reset_clears(problems)
 	_check_same_second_barrier(problems)
+	_check_restart_barrier(problems)
 	_check_hub_clock(problems)
 	_check_failure_banking(problems)
 	_check_escape_banking(problems)
@@ -345,6 +346,63 @@ func _check_same_second_barrier(problems: Array[String]) -> void:
 		"same-second pair banked %d (want 200)" % (_currency() - before))
 	if problems.size() == before_count:
 		print("PASS: T02-B same-second barrier mints distinct ids and both bank")
+
+
+## F-ALPHA-01/A17 restart simulation (white-box, deterministic): a real
+## process restart resets the serial to 0 and re-mints the token, so only
+## the token separates two same-map/second restarts. Two full Godot
+## processes cannot be aligned to one wall second without timing flake, so
+## the restart state is simulated exactly: serial back to 0 and token to -1
+## (forces the same re-mint path a fresh process takes), statics restored
+## afterwards. Serial equality is the restart signature; token inequality
+## is the discriminator under test.
+func _check_restart_barrier(problems: Array[String]) -> void:
+	var before_count: int = problems.size()
+	var saved_serial: int = GameState._loot_run_serial
+	var saved_token: int = GameState._loot_run_token
+	var id_a: String = ""
+	var id_b: String = ""
+	var same_second: bool = false
+	for attempt: int in range(10):
+		GameState._loot_run_serial = 0
+		GameState._loot_run_token = -1
+		GameState.reset_run(2, "guildhall")
+		id_a = GameState.loot_run_id
+		GameState._loot_run_serial = 0
+		GameState._loot_run_token = -1
+		GameState.reset_run(2, "guildhall")
+		id_b = GameState.loot_run_id
+		if id_a.split("-")[1] == id_b.split("-")[1]:
+			same_second = true
+			break
+	GameState._loot_run_serial = saved_serial
+	GameState._loot_run_token = saved_token
+	_expect(problems, same_second,
+		"no same-second simulated-restart pair in 10 attempts (%s / %s)" % [id_a, id_b])
+	var parts_a: PackedStringArray = id_a.split("-")
+	var parts_b: PackedStringArray = id_b.split("-")
+	_expect(problems, id_a != id_b, "simulated restarts shared id %s" % id_a)
+	if parts_a.size() == 4 and parts_b.size() == 4:
+		_expect(problems, parts_a[2] == parts_b[2] and parts_a[2] == "1",
+			"restart signature lost: serials %s vs %s (want both 1)" % [
+			parts_a[2], parts_b[2]])
+		_expect(problems, parts_a[3] != parts_b[3],
+			"restart token did not re-mint: %s vs %s" % [parts_a[3], parts_b[3]])
+	var before: int = _currency()
+	var payout_a: Dictionary = {"match_id": id_a, "money_taken": 100}
+	payout_a["free_play"] = false
+	var payout_b: Dictionary = {"match_id": id_b, "money_taken": 100}
+	payout_b["free_play"] = false
+	var r1: Dictionary = SaveSystem.bank_payout(payout_a)
+	var r2: Dictionary = SaveSystem.bank_payout(payout_b)
+	_expect(problems, str(r1.get("reason", "")) == "banked",
+		"first restart id did not bank (%s)" % str(r1.get("reason", "")))
+	_expect(problems, str(r2.get("reason", "")) == "banked",
+		"second restart id did not bank (%s)" % str(r2.get("reason", "")))
+	_expect(problems, _currency() - before == 200,
+		"restart pair banked %d (want 200)" % (_currency() - before))
+	if problems.size() == before_count:
+		print("PASS: T02-B restart barrier mints distinct ids and both bank")
 
 
 ## RE-N-15: the Den is the hub. It must own no mission clock, so idling can

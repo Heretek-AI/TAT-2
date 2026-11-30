@@ -342,6 +342,14 @@ gate_marker probe_collision_authored "$OUT/probe_collision_authored.log" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_collision_authored.gd
 
+# N-P2 loader-mode control (issue #71 R4): the same probe under
+# TAT2_COLLISION=aabb must report zero authored elements and COL_MAPS SKIP.
+# Distinct log so the authored PASS above is never confused with the SKIP.
+gate_marker probe_collision_authored_aabb "$OUT/probe_collision_authored_aabb.log" \
+	"COL_MAPS SKIP" \
+	env TAT2_COLLISION=aabb flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_collision_authored.gd
+
 gate_marker probe_lock_inventory "$OUT/probe_lock_inventory.log" \
 	"state=APPLIED" \
 	flock "$LOCK" tools/godot --headless --path game \

@@ -463,7 +463,10 @@ gate_marker probe_leak "$OUT/probe_leak.log" "PROBE start" \
 	--script res://probe_leak.gd
 
 # 6. Full E2E (all tiers, a2 included) and the standalone a2 tier.
-gate_marker e2e "$OUT/e2e.log" "SUMMARY: fails=0 passed=310 total=310" \
+# e2e 311/311: +1 vs the Wave-1 310 is the new T2-04-C-suffix negative
+# (audit-path beam-predicate assert, issue #70 R1). A raised count from new
+# coverage, never a lowered floor.
+gate_marker e2e "$OUT/e2e.log" "SUMMARY: fails=0 passed=311 total=311" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/e2e/run_e2e_tests.gd
 

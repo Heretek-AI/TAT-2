@@ -78,12 +78,12 @@
   },
   "compile": {
    "broken": 0,
-   "checked": 243
+   "checked": 244
   },
   "e2e": {
    "fails": 0,
-   "passed": 310,
-   "total": 310
+   "passed": 311,
+   "total": 311
   },
   "e2e_a2": {
    "fails": 0,
@@ -245,7 +245,7 @@
   },
   "run_tests": {
    "fails": 0,
-   "passes": 329
+   "passes": 335
   },
   "runtime_smoke": {
    "errors": 0,

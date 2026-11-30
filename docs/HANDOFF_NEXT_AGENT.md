@@ -29,13 +29,14 @@ directly — always land through a PR.
 | Item | State |
 |---|---|
 | Wave-1 | **Merged** (PR #78, T1-economy + T4-toolchain + T5-gates + review rounds; 62 review threads, 0 open at merge) |
+| Alpha T2/T3 | **Implemented + fully gated, pending PR** (t2-beam #70 + t3-runtime #71 merged at `d750d13`; 63/63 green; report `docs/reports/alpha-t2t3-20261130.md`) |
 | Played route | **13/27 beats, 64/120 rows, `route_claim=none`** — partial, not relabelled |
 | Gate set | **63 gates**, `make gate-ratchet` PASS (floor `export_preset_guard.checks` 2→9 on live 9-evidence; `measured_on` still `a0030f6`) |
 | Full serial re-run | **PASS 63/63** at `3424544` (this wave; logs committed in `57638ef`) |
 | Security | Sonar quality gate green (S5445 temp-file fix); approvals externalized to PR review + branch ruleset (attestation is tamper-evident, not proof) |
 | Sonar / hygiene | Sonar + CodeQL green; GDScript ratchet green; hygiene machine-paths green; workflow-security flags the org-template `ocr.yml` issue_comment trigger (org side, untouched) |
 | WIP branches | `wave1/integration-69-72-73` merged — safe to delete. Still open: `wip/phase3-played-route-20261128` (blocked, unmerged) |
-| Issues | Closed this wave: **#69 #72 #73**. Open: **#13** (owner-only Cleanout live capture), **#70 #71** (alpha T2/T3 lanes), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
+| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 implemented this wave** (Alpha T2/T3, pending PR). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
 
 ## 2. What landed in Phase 3C (PR #22)
 
@@ -108,8 +109,9 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 ## 5. Open issues
 
 - **#13:** Cleanout live reference capture (owner/human-only).
-- **#70 #71:** alpha T2/T3 lanes (beam predicate/axis; takedown, roof A/B,
-  missing-DB, run-id remainder — token part landed in Wave-1).
+- **#70 #71:** alpha T2/T3 lanes — **implemented this wave** (t2-beam
+  `200821d`+`30d2005`, t3-runtime `d5c0d7b`, merged at `d750d13`, 63/63
+  green, pending PR). Report: `docs/reports/alpha-t2t3-20261130.md`.
 - **#74 #75:** gamma harness lanes (evidence containment/finalization;
   live-capture traversal/injection + gate/hygiene residuals).
 - **#76:** delta docs/ratchet lane (headlines, floors, V6-03, VO rationale).
@@ -137,6 +139,12 @@ errscan ceilings `33 / 2 / 578 new=0`, audit PASS 12664/12703 (floor
 toolchain pins 72/0, consumer schemas 28/28, schemas PASS, ratchet PASS
 (floor `export_preset_guard.checks` 2→9 on live 9-evidence,
 `measured_on` still `a0030f6`).
+
+Alpha T2/T3 live values at `d750d13` (logs committed in
+`docs/reports/logs/final/`): compile **244**/0, run_tests
+`SUMMARY: fails=0` (**335** PASS lines), E2E **311/311** (A2 22/22, P2
+17/17 `expected_fail=0`), `DEVICES_RUNTIME` 58512 checks / 0 failures,
+63/63 gates; `measured_on` stays `a0030f6`.
 
 ```bash
 build/qa/run_final_gates.sh          # 63 gates, serial; no outer flock

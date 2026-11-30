@@ -79,7 +79,7 @@ declare -A MIN_TOTAL=([e2e]=31 [e2e_a2]=0 [run_tests]=482)
 # check: absence of `ERROR:` lines is not truncation, a missing completion
 # marker is.
 declare -A COMPLETION=(
-  [e2e]='SUMMARY: fails=0 passed=310 total=310'
+  [e2e]='SUMMARY: fails=0 passed=311 total=311' # +1 T2-04-C-suffix (#70 R1)
   [e2e_a2]='SUMMARY: fails=0 passed=22 total=22'
   [run_tests]='SUMMARY: fails=0'
 )

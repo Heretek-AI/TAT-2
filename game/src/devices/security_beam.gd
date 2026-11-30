@@ -318,7 +318,7 @@ func _player_in_beam(target: Node3D) -> bool:
 	if _pivot == null:
 		return false
 	var origin: Vector3 = _pivot.global_position
-	# Authored beam axis: actor-local +Z (record col0), not actor-local +X.
+	# Authored beam axis: actor-local +Z (record col2), not actor-local +X.
 	var dir: Vector3 = _pivot.global_transform.basis.z.normalized()
 	if dir.length_squared() < 0.5:
 		dir = Vector3.FORWARD

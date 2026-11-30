@@ -202,6 +202,15 @@ func _bVA_04_neon_landscape() -> void:
 		"T2-04-C",
 		"3 textured negative controls stay StandardMaterial3D; MI_LightBeam_SM uses the beam shader"
 	)
+	# T2-04-C suffix-negative: an audit path that merely ends with
+	# MI_LightBeam_SM must NOT match the beam predicate (exact full-path
+	# compare); only the exact authored path gets the beam shader.
+	var m_audit: Variant = ll.call("get_material_for_ue", "/Game/Audit/NotMI_LightBeam_SM")
+	h.require(
+		m_audit is StandardMaterial3D and beam_ok,
+		"T2-04-C-suffix",
+		"suffix audit path returns StandardMaterial3D while exact MI stays beam"
+	)
 
 	# T2-04-D: Landscape weight_at() Unknown Index >=2 or <0
 	var ls_txt: String = h.read_text("res://src/core/tat_landscape.gdshader")

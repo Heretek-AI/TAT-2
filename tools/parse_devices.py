@@ -996,7 +996,7 @@ def family_defaults(bp: BlueprintIndex, table: dict[str, dict]) -> dict:
         "trigger_seconds": _round(beam_cdo.get("_triggeringDuration")),
         "reset_seconds": _round(beam_cdo.get("_resetDuration")),
         "radius_cm": _round(beam_capsule.get("CapsuleRadius")),
-        "axis": "+X",
+        "axis": "+Z",
         "beam_length_default_cm": _round(beam_cdo.get("BeamLength")),
         "max_distance_to_fire_beam_default_cm": _round(
             beam_cdo.get("MaxDistanceToFireBeam")

@@ -1,7 +1,7 @@
 == FINAL_GATE probe_landscape_mask
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_landscape_mask.gd
 CWD: .
-STARTED: 2026-11-30T01:05:22-05:00
+STARTED: 2026-11-30T14:02:44-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -33,7 +33,7 @@ INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mapp
 WARNING: LANDSCAPE_MASK unknown mode 'bogus'; using discard
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] landscape_mask_mode (res://src/core/level_loader.gd:8427)
+         [0] landscape_mask_mode (res://src/core/level_loader.gd:8434)
          [1] _check_modes (res://tests/probe_landscape_mask.gd:128)
          [2] _run (res://tests/probe_landscape_mask.gd:115)
 LANDSCAPE_MASK OK modes default=discard discard={ "mode": "discard", "sample_mask": 1.0, "discard_holes": 1.0, "mask_raw_view": 0.0 } raw={ "mode": "raw", "sample_mask": 1.0, "discard_holes": 0.0, "mask_raw_view": 1.0 } off={ "mode": "off", "sample_mask": 0.0, "discard_holes": 0.0, "mask_raw_view": 0.0 } rule=vis>0.5
@@ -50,4 +50,4 @@ LANDSCAPE_MASK OK loader binding masked[discard=true, raw=true, off=true] gap_co
 LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7 last=loader binding masked[discard=true, raw=true, off=true] gap_comp12=true
 
 EXIT: 0
-FINISHED: 2026-11-30T01:05:23-05:00
+FINISHED: 2026-11-30T14:02:46-05:00

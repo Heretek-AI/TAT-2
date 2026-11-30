@@ -1,18 +1,25 @@
 FINAL_GATE_RUN
-started: 2026-11-30T01:05:14-05:00
+started: 2026-11-30T13:57:41-05:00
 root: .
-head: 3424544bb43ef79d1ab0094a66445d55bb5cb499
-branch: wave1/integration-69-72-73
+head: 46879e2aa9ca8b359f3b2078f60589c199833ed6
+branch: teamwork/integration-alpha-20261130T123306Z-t2t3
 godot: 4.7.2.stable.official.ed1daf0bf
 godot_bin: tools/godot
 lock: /tmp/opencode/tat2-godot.lock
-uncommitted_entries_at_start: 7
+uncommitted_entries_at_start: 36
 host: Linux 7.4.0-0.rc4.261125g4dce97c6c265.35.fc46.x86_64 x86_64
 nproc: 32
 runner: build/qa/run_final_gates.sh
 
-FINAL_GATES BLOCKED: another process holds /tmp/opencode/tat2-godot.lock.
-Do NOT wrap this runner in flock; runtime_smoke.sh/p0b_capture.sh take it themselves.
+FINAL_GATES start head=46879e2aa9ca8b359f3b2078f60589c199833ed6 branch=teamwork/integration-alpha-20261130T123306Z-t2t3 godot=4.7.2.stable.official.ed1daf0bf
+FINAL_GATE name=gate_manifest exit=0 log=docs/reports/logs/final/gate_manifest.log
+FINAL_MARKER name=gate_manifest marker=GATE_MANIFEST: PASS
+FINAL_GATE name=compile exit=0 log=docs/reports/logs/final/compile.log
+FINAL_MARKER name=compile marker=scripts checked: [0-9]+, broken: 0
+FINAL_GATE name=run_tests exit=0 log=docs/reports/logs/final/run_tests.log
+FINAL_MARKER name=run_tests marker=SUMMARY: fails=0
+FINAL_GATE name=m2 exit=0 log=docs/reports/logs/final/m2.log
+FINAL_MARKER name=m2 marker=M2_SUMMARY: fails=0
 FINAL_GATE name=probe_p1_safe exit=0 log=docs/reports/logs/final/probe_p1_safe.log
 FINAL_MARKER name=probe_p1_safe marker=P1_SAFE PASS checks=91 fails=0
 FINAL_GATE name=probe_p1_doors exit=0 log=docs/reports/logs/final/probe_p1_doors.log
@@ -66,7 +73,7 @@ FINAL_MARKER name=test_roof_collision marker=ROOF_COLLISION_MODES PASS authored=
 FINAL_GATE name=probe_leak exit=0 log=docs/reports/logs/final/probe_leak.log
 FINAL_MARKER name=probe_leak marker=PROBE start
 FINAL_GATE name=e2e exit=0 log=docs/reports/logs/final/e2e.log
-FINAL_MARKER name=e2e marker=SUMMARY: fails=0 passed=310 total=310
+FINAL_MARKER name=e2e marker=SUMMARY: fails=0 passed=311 total=311
 FINAL_GATE name=e2e_a2 exit=0 log=docs/reports/logs/final/e2e_a2.log
 FINAL_MARKER name=e2e_a2 marker=SUMMARY: fails=0 passed=22 total=22
 FINAL_GATE name=e2e_p2 exit=0 log=docs/reports/logs/final/e2e_p2.log
@@ -110,7 +117,7 @@ FINAL_MARKER name=p0b_kf27_reference marker=P0B_KF27_REF pose=upper_foyer met=9/
 FINAL_GATE name=p0b_route_self_test exit=0 log=docs/reports/logs/final/p0b_route_self_test.log
 FINAL_MARKER name=p0b_route_self_test marker=P0B_ROUTE_SELFTEST PASS checks=62 fails=0
 FINAL_GATE name=runtime_smoke exit=0 log=docs/reports/logs/final/runtime_smoke.log
-FINAL_SMOKE_GODOT_LOG /home/john/Projects/TAT-2/docs/reports/logs/final/runtime_smoke_godot.log (from /tmp/tat2-smoke-GG5swa.log)
+FINAL_SMOKE_GODOT_LOG /home/john/Projects/.teamwork-worktrees/alpha-20261130T123306Z-t2t3/integration/docs/reports/logs/final/runtime_smoke_godot.log (from /tmp/tat2-smoke-sB4xHM.log)
 FINAL_GATE name=runtime_smoke_scan exit=0 log=docs/reports/logs/final/runtime_smoke_scan.log
 FINAL_MARKER name=runtime_smoke_scan marker=RUNTIME_SMOKE_SCAN_TEST PASS
 FINAL_GATE name=producer_tests exit=0 log=docs/reports/logs/final/producer_tests.log
@@ -126,5 +133,5 @@ FINAL_GATE name=audit exit=0 log=docs/reports/logs/final/audit.log
 FINAL_GATE name=texture_cap exit=0 log=docs/reports/logs/final/texture_cap.log
 FINAL_GATE name=perf_guard_contract exit=0 log=docs/reports/logs/final/perf_guard_contract.log
 FINAL_GATE name=gate_ratchet exit=0 log=docs/reports/logs/final/gate_ratchet.log
-FINAL_GATES PASS head=3424544bb43ef79d1ab0094a66445d55bb5cb499 gates=63
-FINAL_GATES evidence=/home/john/Projects/TAT-2/docs/reports/logs/final summary=/home/john/Projects/TAT-2/docs/reports/logs/final/final-summary.txt
+FINAL_GATES PASS head=46879e2aa9ca8b359f3b2078f60589c199833ed6 gates=63
+FINAL_GATES evidence=/home/john/Projects/.teamwork-worktrees/alpha-20261130T123306Z-t2t3/integration/docs/reports/logs/final summary=/home/john/Projects/.teamwork-worktrees/alpha-20261130T123306Z-t2t3/integration/docs/reports/logs/final/final-summary.txt

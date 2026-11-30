@@ -1459,8 +1459,10 @@ public sealed class Exporter
     {
         foreach (var k in _ok.Keys.Union(_fail.Keys).Union(_skip.Keys).OrderBy(x => x))
             Console.Error.WriteLine($"[{k}] ok={_ok.GetValueOrDefault(k)} skip={_skip.GetValueOrDefault(k)} fail={_fail.GetValueOrDefault(k)}");
-        // Oodle is fetched on first use, so pin the exact resolved library in
-        // the report (the file is machine-local and must be pre-seeded offline).
+        // Oodle is pinned: the extractor verifies the SHA-256 in
+        // tools/tat-extract/oodle_pins.json before the library loads
+        // (pre-seeded or freshly fetched), so the report records which
+        // pinned build decoded the paks. The file itself stays machine-local.
         Console.Error.WriteLine($"[oodle] lib={Path.GetFileName(Program.OodleLibPath ?? "-")} sha256={Program.OodleLibSha256 ?? "-"}");
         // Per-run log: always created/truncated (never appended), headed by a
         // marker binding it to this filelist. The audit gate rejects a missing
@@ -1490,7 +1492,7 @@ public sealed class Exporter
                 ? new FileInfo(Program.OodleLibPath).Length
                 : 0,
             ["sha256"] = Program.OodleLibSha256,
-            ["source"] = "CUE4Parse OodleHelper: downloaded on first use if absent (network)",
+            ["source"] = "pinned OodleUE 2026-06-04-1357 build (oodle_pins.json): SHA-256 verified before load; pre-seed the pinned file for offline hosts",
         };
         var counts = new Dictionary<string, object>
         {
@@ -1505,7 +1507,7 @@ public sealed class Exporter
             ["game"] = _o.Game,
             ["out"] = _o.Out,
             ["host_runtime"] = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
-            ["host_sdk_note"] = "machine-local; tools/tat-extract/global.json pins the .NET 10 SDK band with rollForward=latestFeature",
+            ["host_sdk_note"] = "machine-local; tools/tat-extract/global.json pins the exact .NET SDK with rollForward=disable",
             ["oodle"] = oodle,
             ["counts"] = counts,
             ["errors"] = _errors.Count,

@@ -3,27 +3,104 @@
 # driver can outrun the Flatpak GL extension, in which case the Flatpak
 # silently falls back to llvmpipe (software Vulkan). A native binary uses the
 # host Vulkan driver and avoids that mismatch.
+#
+# Supply-chain pin (issue #72 BETA-05): the engine binary is allowlisted by
+# exact version string AND by SHA-256 of the canonical native install.
+# GODOT_BIN=/bin/true (or any substituted binary) fails closed here instead
+# of silently driving the gates with the wrong engine. The CVE exposure of
+# the pinned build (Godot 4.7.2: CVE-2026-110734/35/36, issue #72 BETA-07) is
+# tracked separately; bumping the pin means updating the version, the hash,
+# the audit baseline stamp for this file, and the BETA-07 upgrade note.
 set -euo pipefail
 
-if [ -n "${GODOT_BIN:-}" ] && [ -x "${GODOT_BIN}" ]; then
+# Canonical install. `tools/godot --version` must print exactly this.
+GODOT_EXPECTED_VERSION="4.7.2.stable.official.ed1daf0bf"
+GODOT_NATIVE="${HOME}/.local/opt/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64"
+GODOT_NATIVE_SHA256="8d106cbe6144c2dc7e881d61d2429c1a8a76e6b22ef48bd5e48dcf934953f71e"
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    echo "tools/godot: no sha256sum/shasum on PATH; cannot verify engine" >&2
+    return 1
+  fi
+}
+
+# Fail-closed version gate: the candidate command must print the pinned
+# version. Anything else (a stub, a different engine, /bin/true) is rejected.
+# Usage: check_version <name-for-messages> <cmd> [args...]
+check_version() {
+  local label="$1"; shift
+  local got
+  if ! got="$("$@" --version 2>/dev/null)"; then
+    echo "tools/godot: '${label}' did not run (--version failed); refusing" >&2
+    return 1
+  fi
+  # --version prints "<version>.<extra>"; compare the first line exactly.
+  got="${got%%$'\n'*}"
+  if [ "${got}" != "${GODOT_EXPECTED_VERSION}" ]; then
+    echo "tools/godot: '${label}' reports '${got}', expected '${GODOT_EXPECTED_VERSION}'; refusing" >&2
+    return 1
+  fi
+}
+
+# The canonical native install is additionally hash-pinned: a trojan that
+# merely prints the right version string at this path still fails.
+check_native_hash() {
+  local got
+  got="$(sha256_of "${GODOT_NATIVE}")" || return 1
+  if [ "${got}" != "${GODOT_NATIVE_SHA256}" ]; then
+    echo "tools/godot: native engine hash mismatch" >&2
+    echo "  expected: ${GODOT_NATIVE_SHA256}" >&2
+    echo "  actual:   ${got}" >&2
+    echo "  file:     ${GODOT_NATIVE}" >&2
+    return 1
+  fi
+}
+
+if [ -n "${GODOT_BIN:-}" ]; then
+  if [ ! -x "${GODOT_BIN}" ]; then
+    echo "tools/godot: GODOT_BIN='${GODOT_BIN}' is not executable; refusing" >&2
+    exit 3
+  fi
+  resolved="$(realpath -m -- "${GODOT_BIN}")"
+  if [ "${resolved}" = "$(realpath -m -- "${GODOT_NATIVE}")" ]; then
+    check_native_hash || exit 3
+  fi
+  check_version "${GODOT_BIN}" "${GODOT_BIN}" || exit 3
   exec "${GODOT_BIN}" "$@"
 fi
 
+if [ -x "${GODOT_NATIVE}" ]; then
+  check_native_hash || exit 3
+  exec "${GODOT_NATIVE}" "$@"
+fi
+
 for candidate in \
-  "${HOME}/.local/opt/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64" \
   "${HOME}/.local/bin/godot4" \
   "${HOME}/.local/bin/godot" \
   "/usr/local/bin/godot4" \
   "/usr/bin/godot4" \
   "/usr/bin/godot"; do
   if [ -x "${candidate}" ]; then
-    exec "${candidate}" "$@"
+    if check_version "${candidate}" "${candidate}" 2>/dev/null; then
+      exec "${candidate}" "$@"
+    else
+      echo "tools/godot: skipping '${candidate}' (version mismatch)" >&2
+    fi
   fi
 done
 
 if command -v flatpak >/dev/null 2>&1; then
-  exec flatpak run org.godotengine.Godot "$@"
+  if check_version "flatpak:org.godotengine.Godot" flatpak run org.godotengine.Godot 2>/dev/null; then
+    exec flatpak run org.godotengine.Godot "$@"
+  else
+    echo "tools/godot: skipping Flatpak Godot (version mismatch)" >&2
+  fi
 fi
 
-echo "tools/godot: no native Godot or Flatpak found" >&2
+echo "tools/godot: no allowlisted Godot ${GODOT_EXPECTED_VERSION} found" >&2
 exit 127

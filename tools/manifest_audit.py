@@ -27,6 +27,11 @@ The gate has six independent layers:
    ``# run <utc> filelist <sha256> errors <n>`` matching the current
    ``filelist.txt`` and body count. A missing, zero-byte, stale or mismatched
    log fails. Whitespace-only legacy logs are accepted as clean.
+4b. **Oodle run report** (issue #72 BETA-01) -- ``extracted/extract_report.json``
+   must exist and its ``oodle.sha256``/``oodle.name`` must equal the lib pinned
+   in ``tools/tat-extract/oodle_pins.json``. An absent report or an unpinned
+   decoding library fails; a fresh extractor run (which verifies the pin
+   before loading) satisfies it.
 5. **Producer baseline** -- the tracked ``tools/audit_baseline.json`` records
    producer sha256s, infrastructure hashes, external tool versions, and a
    content hash/count for every producer output path. Normal runs compare all of
@@ -375,6 +380,12 @@ INFRASTRUCTURE = (
     ("root:tools/tat-extract/Exporter.cs", "make build-extractor"),
     ("root:tools/tat-extract/Program.cs", "make build-extractor"),
     ("root:tools/tat-extract/global.json", "make build-extractor"),
+    ("root:tools/tat-extract/oodle_pins.json", "issue #72 BETA-01 Oodle pins"),
+    ("root:tools/tat-extract/NuGet.Config", "issue #72 BETA-05 feed pin"),
+    (
+        "root:tools/tat-extract/packages.lock.json",
+        "issue #72 BETA-05 locked restore",
+    ),
     (
         "root:tools/tat-extract/native/linux-x64/CUE4Parse-Natives.so",
         "make build-extractor",
@@ -1804,6 +1815,86 @@ def _write_json_atomic(path: Path, payload: dict) -> None:
     tmp.replace(path)
 
 
+def _oodle_pins() -> dict:
+    """Load the tracked Oodle supply-chain pins (issue #72 BETA-01)."""
+    pins_path = ROOT / "tools" / "tat-extract" / "oodle_pins.json"
+    try:
+        pins = json.loads(pins_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return {"_error": f"unreadable pins file {pins_path}: {exc}"}
+    except ValueError as exc:
+        return {"_error": f"invalid JSON in {pins_path}: {exc}"}
+    if not isinstance(pins, dict):
+        return {"_error": f"pins file {pins_path} is not a JSON object"}
+    return pins
+
+
+def _check_oodle_report(paths: Paths) -> tuple[list[str], dict]:
+    """Fail closed unless the extractor run report carries the pinned Oodle.
+
+    Issue #72 BETA-01: the Oodle hash used to be written to
+    extract_report.json only after the run, and nothing checked it. The audit
+    now requires the report to exist and its ``oodle.sha256`` to equal the
+    lib hash pinned in tools/tat-extract/oodle_pins.json. A fresh
+    ``make extract`` (or any extractor command, which always writes the
+    report via Exporter.Report) satisfies this; a report from an unpinned
+    library, or no report at all, fails.
+    """
+    failures: list[str] = []
+    summary: dict = {}
+    pins = _oodle_pins()
+    if "_error" in pins:
+        return [f"oodle-report: {pins['_error']}"], summary
+    expected_sha = pins.get("lib_sha256")
+    expected_name = pins.get("lib_name")
+    if not isinstance(expected_sha, str) or len(expected_sha) != 64:
+        return (
+            [f"oodle-report: pins file has no 64-hex lib_sha256 ({expected_sha!r})"],
+            summary,
+        )
+    report_path = paths.extracted / "extract_report.json"
+    if not report_path.exists():
+        failures.append(
+            f"oodle-report: MISSING at {report_path}: no extractor run report, "
+            "so the Oodle library that decoded the paks is unproven; re-run "
+            "the extractor (it verifies the pinned lib before loading and "
+            "writes the report on every command)"
+        )
+        return failures, summary
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"oodle-report: unreadable report at {report_path}: {exc}"], summary
+    if not isinstance(report, dict):
+        return [f"oodle-report: report at {report_path} is not a JSON object"], summary
+    oodle = report.get("oodle")
+    if not isinstance(oodle, dict):
+        failures.append(
+            f"oodle-report: report at {report_path} has no 'oodle' section; "
+            "re-run the extractor"
+        )
+        return failures, summary
+    got_sha = oodle.get("sha256")
+    got_name = oodle.get("name")
+    summary["lib"] = got_name
+    summary["sha256"] = got_sha
+    if got_name != expected_name:
+        failures.append(
+            f"oodle-report: lib name {got_name!r} != pinned {expected_name!r}; "
+            "the paks were decoded with an unpinned library"
+        )
+    if got_sha != expected_sha:
+        failures.append(
+            f"oodle-report: lib sha256 {got_sha!r} != pinned "
+            f"{str(expected_sha)[:16]}...; the paks were decoded with an "
+            "unpinned library (delete the lib and re-run the extractor to "
+            "fetch the pinned OodleUE build)"
+        )
+    if not failures:
+        print(f"oodle-report: OK lib={got_name} sha256={str(got_sha)[:16]}...")
+    return failures, summary
+
+
 def _check_errors_log(
     paths: Paths,
     allow_unexpected: bool,
@@ -2327,6 +2418,9 @@ def main() -> int:
         paths, args.allow_unexpected_errors
     )
     failures.extend(error_failures)
+
+    oodle_failures, oodle_summary = _check_oodle_report(paths)
+    failures.extend(oodle_failures)
 
     failures.extend(_print_freshness(paths, args.allow_stale))
 

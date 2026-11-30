@@ -36,6 +36,10 @@ const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
 ## changes scale/clamp behaviour.
 const BEAM_CARD_MESH: String = "/Game/Art/Effects/LightBeam/SM_LightBeam"
 const BEAM_CARD_LEN_M: float = 0.102
+## Exact authored beam material path. The shading decision compares the full
+## normalized path, never a suffix, so /Game/Audit/NotMI_LightBeam_SM cannot
+## match.
+const BEAM_MI_PATH: String = "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM"
 
 ## Landscape layer name -> extracted albedo texture. Missing layers are skipped
 ## (the shader normalizes the remaining weights) instead of binding a guessed
@@ -1613,13 +1617,16 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		return black
 	var blend_early: String = str(render_early.get("blend_mode", "")).to_lower()
 	var is_translucent_early: bool = blend_early.find("translucent") >= 0 or blend_early.find("alphacomposite") >= 0
-	# Exact MI only: MI_LightBeam_SM (134 Guildhall SM_LightBeam meshes) is
-	# authored Additive + Unlit + TwoSided with an HDR warm-white alpha 0.5.
+	# Exact MI only (normalized full-path compare, not a suffix match):
+	# /Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM is authored
+	# Additive + Unlit + TwoSided with an HDR warm-white alpha 0.5.
 	# The StandardMaterial3D path turned it into an opaque white lit slab.
 	# The beam shader keeps the authored additive, unshaded, cull-disabled,
 	# depth-write-off look and draws the authored 1.5 cm centre line / 6 %
-	# fake glow / 25 m fade instead of the old full-tube bar.
-	if low_mat.ends_with("mi_lightbeam_sm"):
+	# fake glow / 25 m fade instead of the old full-tube bar. A suffix match
+	# would also catch e.g. /Game/Audit/NotMI_LightBeam_SM, so compare the
+	# full normalized path exactly.
+	if low_mat == BEAM_MI_PATH.to_lower():
 		var beam_m: ShaderMaterial = _build_beam_material(info)
 		_std_mat_cache[ue_mat_path] = beam_m
 		return beam_m

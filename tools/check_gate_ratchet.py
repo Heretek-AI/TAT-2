@@ -487,7 +487,11 @@ LOG_GATES = {
             r"flock_c_hits=(\d+) files=\d+ sh_files=(\d+)"
         ),
         "minimums": [(4, "sh_files")],
-        "zero_groups": ((1, "code_hits"), (2, "ui_rating_literals"), (3, "flock_c_hits")),
+        "zero_groups": (
+            (1, "code_hits"),
+            (2, "ui_rating_literals"),
+            (3, "flock_c_hits"),
+        ),
         "passes_key": None,
     },
     # W10-A D9: only exit 124 (the timeout kill) and a clean scan pass.
@@ -681,7 +685,10 @@ LOG_GATES = {
         "zero_groups": ((7, "new"),),
         "passes_key": None,
     },
-    # W5B/W6L roof collision policy, run under both loader modes. Each mode
+    # W5B/W6L roof collision policy, run under both loader modes as a policy
+    # replay, NOT as mode coverage: the assertions are mode-independent by
+    # construction (authored union through AuthoredCollision). The mode
+    # integration control is probe_collision_authored in both modes. Each mode
     # prints its own `fails=0` summary; the wrapper marker proves both ran.
     "test_roof_collision": {
         "command": (

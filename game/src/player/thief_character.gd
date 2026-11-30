@@ -180,7 +180,14 @@ const TAKEDOWN_ATK_ROLE: String = "takedown_atk_stealth_3p"
 ## 0.667 s clip (anims_meta.json). The KO/knockdown is applied at the authored
 ## contact, not on frame 0.
 const BLACKJACK_SWING_CLIP: String = "AN_BlackJack_Attack_Light__Slash_R_01"
-const BLACKJACK_REACH_M: float = 2.4 # same reach _try_blackjack validates at swing start
+const BLACKJACK_REACH_M: float = 2.4 # INTENTIONAL combat exception (F-ALPHA-04):
+	# the takedown is a melee swing (arm + blackjack extension past the capsule
+	# centre), not an interaction-targeter press, so it reaches past the authored
+	# 1.75 m INTERACT_RANGE. The prompt (_find_nearest_guard below), the swing
+	# gate (_try_blackjack) and the contact gate (_apply_blackjack_hit) all share
+	# this one constant AND the capsule-centre origin, so the shown [F] [HOLD]
+	# TAKEDOWN and the KO outcome can never disagree. Do not reunify to 1.75
+	# without re-measuring the 2.2 m live hold (run_tests 55c-live, Phase B).
 # Authored auto-mantle clip lengths, `anims_meta.json` `length` for
 # AN_Mantle_050CM..AN_Mantle_300CM (plus the two traversal variants the FP layer
 # selects). The movement curve must finish with the arms: the port used a flat
@@ -1273,7 +1280,7 @@ func get_active_reticle_state() -> Dictionary:
 			target_valid = true
 			hints.append({"key": "4", "label": "THIEF VISION", "enabled": true})
 		_:
-			target_valid = is_inside_tree() and _find_nearest_guard(2.4) != null
+			target_valid = is_inside_tree() and _find_nearest_guard(BLACKJACK_REACH_M) != null
 			hints.append({"key": "LMB", "label": "TAKEDOWN", "enabled": true})
 	return {
 		"mode": equipped_tool,
@@ -2546,8 +2553,9 @@ func get_nearest_interactable() -> Node:
 ## 1.75 m targeter range is a body-centre distance; measuring from the feet
 ## charged the full height of a tall prop, so the Den ledger (Area3D origin
 ## 0.88 m above the floor) measured 1.9348 m and refused the prompt. Every
-## reach consumer (prompt, hold, pickpocket) measures from here, so the
-## prompt and the action outcome can never disagree.
+## INTERACT reach consumer (prompt, steal-hold, pickpocket) measures from here,
+## so the prompt and the action outcome can never disagree. Takedown is NOT an
+## interact consumer: it is the documented BLACKJACK_REACH_M combat exception.
 func interaction_reach_origin() -> Vector3:
 	return global_position + Vector3.UP * (body_height_m() * 0.5)
 
@@ -2624,7 +2632,7 @@ func get_look_interact_prompt() -> String:
 func get_look_secondary_prompt() -> String:
 	if not can_act():
 		return ""
-	if _find_nearest_guard(2.4) != null:
+	if _find_nearest_guard(BLACKJACK_REACH_M) != null:
 		return "[F] [HOLD] TAKEDOWN"
 	var n: Node = get_nearest_interactable()
 	if n != null and n.has_method("get_interact_secondary_prompt"):
@@ -2636,7 +2644,7 @@ func get_look_secondary_prompt() -> String:
 func _perform_hold_action() -> void:
 	if not can_act():
 		return
-	var prompted_guard: Node3D = _find_nearest_guard(2.4)
+	var prompted_guard: Node3D = _find_nearest_guard(BLACKJACK_REACH_M)
 	if prompted_guard != null:
 		_try_blackjack(prompted_guard) # P1: strike the prompted guard, not group-order first.
 		return

@@ -803,6 +803,16 @@ and the recorded-run evidence in
   it changes stealth and needs a playtest (`--sight-frustum=off` isolates it).
 - The prep composition and the new interior lighting still need one capture to confirm the
   pixels, not just the numbers.
+- M2.3 tool-in-camera check measures host frame pacing, not game correctness
+  (Wave-1, owner: integrator; tracked in #81): the 1P suite awaits exactly one
+  headless frame after equip, but equip starts a 0.2 s crossfade
+  (`FP_ANIM_BLEND`), so an uncapped idle host measures a ~1 %-blended pose
+  (z=-0.045 vs the -0.05 bound; zw/sb/disg all correct) while
+  `--fixed-fps 10` measures z=-0.094 and the suite passes 12/0. The gate pins
+  `--fixed-fps 10` on the M2 line as a repeatability setting, not a fix.
+  Open decision: make the test await the settled pose, or keep the pinned
+  clock as policy — the game code needs no change (no wave touches the
+  player/camera/anim/tool path).
 
 ## Summary
 

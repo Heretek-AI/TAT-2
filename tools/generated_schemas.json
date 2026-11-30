@@ -1,6 +1,6 @@
 {
   "schema": "tat2.generated_schemas/1",
-  "note": "Central schema manifest for generated JSON (BETA-03). Every versioned generated file must carry the exact schema below; any file with a missing or unknown schema fails make audit via tools/check_generated_schemas.py. Tables under tables/** are intentionally unversioned (they are validated for parseability by manifest_audit) and are not listed here.",
+  "note": "Central schema manifest for generated JSON (BETA-03). Every file listed under required must carry the exact schema below; a missing, unparseable, or unknown schema on a listed file fails make audit via tools/check_generated_schemas.py. Unlisted JSON carries no schema field by design: tables/** data tables, levels/*.tatlevel.json, weather/materials/video manifests and gameplay tables are covered by dedicated content verifiers (manifest_audit content checks, parse_tables, weather suite), not by this gate. Unknown schema strings anywhere still fail.",
   "required": {
     "anims_meta.json": "tat2.anims_meta/1",
     "audio_control.json": "tat2.audio_control/1",

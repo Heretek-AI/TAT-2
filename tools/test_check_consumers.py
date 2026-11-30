@@ -163,6 +163,70 @@ def main() -> int:
             out,
         )
 
+        # --- BETA-06: tests-only without a matching rule must fail closed. ---
+        status, out = run_checker(module, fixture, [])
+        check(
+            "tests-only without a rule fails the audit",
+            status == 1 and "needs a tests_only rule" in out,
+            out,
+        )
+        # A matching tests_only rule allowlists the file, so the same tree passes
+        # when the rule is present (covered below by the complete allowlist).
+        only_tests_rule = [
+            {
+                "glob": "gameplay/state_speeds.json",
+                "kind": "tests_only",
+                "reason": "test rule",
+                "consumer": "tools/reader.py",
+                "claim_token": "STATE_SPEEDS",
+            }
+        ]
+        status, out = run_checker(
+            module,
+            fixture,
+            only_tests_rule
+            + [
+                {
+                    "glob": "tables/AI/Data/Sub/**",
+                    "kind": "producer_intermediate",
+                    "reason": "test rule",
+                },
+                {
+                    "glob": "tables/Elsewhere/DT_Orphan.json",
+                    "kind": "blocked_on_team",
+                    "owner": "T99",
+                    "reason": "test rule",
+                },
+            ],
+        )
+        check(
+            "tests-only with a matching rule passes",
+            status == 0,
+            out,
+        )
+
+        # --- BETA-06: wrong allowlist schema must fail closed. ----------------
+        fixture["allowlist"].write_text(
+            json.dumps({"schema": "tat2.consumer_allowlist/999", "rules": []}),
+            encoding="utf-8",
+        )
+        module.ROOT = fixture["base"]
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            bad_status = module.audit(
+                fixture["generated"],
+                fixture["src"],
+                fixture["tests"],
+                fixture["allowlist"],
+                False,
+            )
+        bad_out = buffer.getvalue()
+        check(
+            "wrong allowlist schema fails the audit",
+            bad_status == 1 and "tat2.consumer_allowlist/1" in bad_out,
+            bad_out,
+        )
+
         # --- A complete allowlist passes. ------------------------------------
         rules = [
             {

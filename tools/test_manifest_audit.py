@@ -79,6 +79,17 @@ def _cmd(
     ]
     if stage_assets is not None:
         cmd.extend(["--stage-min", f"assets={stage_assets}"])
+    # BETA-09: the audit verifies an append-only attestation chain in normal
+    # runs and requires an independent approver for bootstrap/refresh. Test
+    # fixtures keep their own attestation log per baseline so they never touch
+    # the tracked repo log and parallel baselines do not fork one chain.
+    cmd.extend(["--attestation", str(baseline.with_suffix(".attestation.jsonl"))])
+    needs_approval = any(
+        flag in (extra or [])
+        for flag in ("--bootstrap-stamps", "--refresh-stamps")
+    )
+    if needs_approval and "--approved-by" not in (extra or []):
+        cmd.extend(["--approved-by", "test:reviewer"])
     cmd.extend(extra)
     return cmd
 

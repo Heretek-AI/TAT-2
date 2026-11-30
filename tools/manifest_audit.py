@@ -33,9 +33,14 @@ The gate has six independent layers:
    them. A missing baseline fails; ``--bootstrap-stamps`` creates it explicitly.
    ``--refresh-stamps`` refuses missing/empty/decreased outputs, only accepts a
    changed producer when every output is newer than the producer or its
-   hash/count changed, **requires ``--refresh-reason TEXT``**, and records that
-   reason (plus the accepted drift notes) in the baseline's ``refresh_log`` so a
-   refresh can never be a silent re-baseline.
+   hash/count changed, **requires ``--refresh-reason TEXT`` and
+   ``--approved-by NAME``**, and records that reason (plus the accepted drift
+   notes) in the baseline's ``refresh_log``. Every refresh/bootstrap also
+   appends to the tracked append-only ``tools/audit_baseline.attestation.jsonl``
+   (prev_sha -> new_sha chain bound to the baseline file hash); a normal audit
+   verifies the chain. The log is tamper-evident, not externally authenticated:
+   a single actor can rewrite both files, so the commit itself still needs
+   independent review (branch ruleset approvals, BETA-02). See BETA-09.
 6. **Provenance inputs** -- the ``.usmap`` mapping file (every unversioned
    property name in ``extracted/json`` comes from it) is hashed into the
    baseline when present: a changed hash always fails, absence is a loud note
@@ -63,6 +68,7 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASELINE = ROOT / "tools" / "audit_baseline.json"
+DEFAULT_ATTESTATION = ROOT / "tools" / "audit_baseline.attestation.jsonl"
 DEFAULT_ALLOWLISTS = ROOT / "tools" / "audit_allowlists.json"
 STEAM_MANIFEST = (
     Path.home()
@@ -316,6 +322,14 @@ PRODUCERS = (
         "python3 tools/parse_vfx.py",
         ("gen:vfx",),
     ),
+    # BETA-08: versioned Niagara override parameters for the runtime. Shares
+    # gen:vfx with parse_vfx.py (the directory digest covers both outputs, like
+    # the parse_tables/parse_curves coupling): a refresh must regenerate both.
+    Producer(
+        "tools/parse_niagara_overrides.py",
+        "python3 tools/parse_niagara_overrides.py",
+        ("gen:vfx/niagara_overrides.json",),
+    ),
     Producer(
         "tools/extract_audio.py",
         "python3 tools/extract_audio.py",
@@ -506,6 +520,7 @@ class Paths:
     manifest: Path
     baseline: Path
     allowlists: Path
+    attestation: Path
 
 
 @dataclass
@@ -1804,6 +1819,98 @@ def _write_json_atomic(path: Path, payload: dict) -> None:
     tmp.replace(path)
 
 
+def _verify_attestation(baseline_path: Path, attestation_path: Path) -> list[str]:
+    """Verify the append-only baseline attestation chain (BETA-09).
+
+    The attestation log is tamper-evident, not tamper-proof: it detects an
+    uncoordinated edit, but a single actor with commit access can rewrite both
+    the baseline and the log. Authenticity therefore requires independent
+    review of the commit itself (branch ruleset approvals, BETA-02) plus an
+    out-of-band record. This function enforces consistency of the chain and
+    binds the current baseline file to the last attestation entry.
+    """
+    failures: list[str] = []
+    if not attestation_path.is_file():
+        return [
+            f"baseline attestation {attestation_path} is missing; "
+            "create a genesis entry with --bootstrap-stamps/--refresh-stamps "
+            "and have it independently reviewed"
+        ]
+    try:
+        current_sha = _sha256_file(baseline_path)
+    except OSError as exc:
+        return [f"cannot hash baseline {baseline_path}: {exc}"]
+    entries: list[dict] = []
+    try:
+        for lineno, line in enumerate(
+            attestation_path.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError as exc:
+                failures.append(f"attestation line {lineno} is not JSON: {exc}")
+                continue
+            if not isinstance(entry, dict):
+                failures.append(f"attestation line {lineno} is not an object")
+                continue
+            for key in ("utc", "reason", "approved_by", "prev_sha", "new_sha"):
+                if not str(entry.get(key) or "").strip():
+                    failures.append(
+                        f"attestation line {lineno} has no {key}; "
+                        "every refresh must name an independent approver"
+                    )
+            entries.append(entry)
+    except OSError as exc:
+        return [f"cannot read attestation {attestation_path}: {exc}"]
+    if failures:
+        return failures
+    if not entries:
+        return ["baseline attestation is empty; a genesis entry is required"]
+    prev: str | None = None
+    for idx, entry in enumerate(entries):
+        if idx == 0:
+            # Genesis may start from any prev (usually GENESIS or the
+            # pre-attestation baseline sha); only chain continuity matters after.
+            pass
+        else:
+            if entry.get("prev_sha") != prev:
+                failures.append(
+                    f"attestation line {idx + 1} breaks the chain: "
+                    f"prev_sha={entry.get('prev_sha')!r} != previous new_sha={prev!r}"
+                )
+        prev = str(entry.get("new_sha"))
+    if prev != current_sha:
+        failures.append(
+            f"baseline {baseline_path} sha {current_sha[:12]} does not match "
+            f"attestation tip {str(prev)[:12]}; the baseline was changed without "
+            "a matching attestation entry (run --refresh-stamps with "
+            "--approved-by and independent review)"
+        )
+    return failures
+
+
+def _append_attestation(
+    attestation_path: Path,
+    utc: str,
+    reason: str,
+    approved_by: str,
+    prev_sha: str,
+    new_sha: str,
+) -> None:
+    entry = {
+        "utc": utc,
+        "reason": reason.strip(),
+        "approved_by": approved_by.strip(),
+        "prev_sha": prev_sha,
+        "new_sha": new_sha,
+    }
+    attestation_path.parent.mkdir(parents=True, exist_ok=True)
+    with attestation_path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
 def _check_errors_log(
     paths: Paths,
     allow_unexpected: bool,
@@ -2034,6 +2141,19 @@ def main() -> int:
         metavar="PATH",
         help="Explicit .usmap to pin instead of auto-discovering tools/ue4ss/output/*.usmap.",
     )
+    ap.add_argument(
+        "--attestation",
+        default=str(DEFAULT_ATTESTATION),
+        help="Append-only baseline attestation log (default tools/audit_baseline.attestation.jsonl).",
+    )
+    ap.add_argument(
+        "--approved-by",
+        default=None,
+        metavar="NAME",
+        help="Independent reviewer approving a baseline refresh/bootstrap "
+        "(recorded in the attestation log; required with --refresh-stamps or "
+        "--bootstrap-stamps).",
+    )
     args = ap.parse_args()
     if args.bootstrap_stamps and args.refresh_stamps:
         raise SystemExit(
@@ -2046,6 +2166,14 @@ def main() -> int:
             "re-baseline. Example: --refresh-reason 'parse_curves added; "
             "regenerated game/data/generated after make normalize'"
         )
+    if (args.refresh_stamps or args.bootstrap_stamps) and not (
+        args.approved_by or ""
+    ).strip():
+        raise SystemExit(
+            "--refresh-stamps/--bootstrap-stamps requires --approved-by NAME: "
+            "the attestation log must name the independent reviewer who approved "
+            "the re-baseline (BETA-09). Example: --approved-by 'reviewer:alice'"
+        )
 
     paths = Paths(
         extracted=Path(args.extracted),
@@ -2055,6 +2183,7 @@ def main() -> int:
         manifest=Path(args.manifest),
         baseline=Path(args.baseline),
         allowlists=Path(args.allowlists),
+        attestation=Path(args.attestation),
     )
     failures: list[str] = []
     metrics: dict = {}
@@ -2373,6 +2502,27 @@ def main() -> int:
     if baseline_payload is not None:
         baseline_payload["provenance"] = provenance_payload
 
+    # BETA-09: the attestation chain binds the tracked baseline file to an
+    # append-only reviewer log. Normal audits verify the chain; refreshes
+    # append to it. This is consistency, not external authenticity: a single
+    # actor can rewrite both files, so the commit itself still needs
+    # independent review (branch ruleset, BETA-02).
+    if not (args.bootstrap_stamps or args.refresh_stamps):
+        failures.extend(_verify_attestation(paths.baseline, paths.attestation))
+    else:
+        # A refresh/bootstrap that otherwise passes still needs a coherent
+        # attestation history to append to: when the log exists it must verify,
+        # unless the baseline itself was missing/corrupt (genesis case).
+        if paths.attestation.is_file():
+            att_failures = _verify_attestation(paths.baseline, paths.attestation)
+            # Allow a refresh to repair a chain whose tip no longer matches
+            # because the outputs changed (that is what the refresh accepts);
+            # still fail on structural breaks (non-JSON, missing fields, forks).
+            structural = [
+                f for f in att_failures if "does not match attestation tip" not in f
+            ]
+            failures.extend(structural)
+
     if failures:
         print(f"AUDIT FAILED: {len(failures)} failure(s)")
         for failure in failures:
@@ -2380,6 +2530,12 @@ def main() -> int:
         return 1
 
     if baseline_payload is not None and (args.bootstrap_stamps or args.refresh_stamps):
+        prev_sha = "GENESIS"
+        if paths.baseline.is_file():
+            try:
+                prev_sha = _sha256_file(paths.baseline)
+            except OSError:
+                prev_sha = "GENESIS"
         baseline_payload["coverage"] = {
             "manifest_tat": len(all_tat),
             "covered": len(covered),
@@ -2391,7 +2547,21 @@ def main() -> int:
             "ubulk": len(ubulk_entries),
         }
         _write_json_atomic(paths.baseline, baseline_payload)
+        try:
+            new_sha = _sha256_file(paths.baseline)
+        except OSError as exc:
+            print(f"FAIL: cannot hash new baseline: {exc}")
+            return 1
+        _append_attestation(
+            paths.attestation,
+            baseline_payload.get("written_utc", ""),
+            args.refresh_reason or "bootstrap",
+            args.approved_by or "",
+            prev_sha,
+            new_sha,
+        )
         print(f"baseline -> {paths.baseline}")
+        print(f"attestation -> {paths.attestation} approved_by={args.approved_by!r}")
         if args.refresh_reason and baseline_payload.get("refresh_log"):
             print(
                 "baseline: refresh reason recorded: "

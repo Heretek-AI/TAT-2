@@ -45,7 +45,7 @@
   "infrastructure": {
     "root:Makefile": {
       "command": "make extract / make normalize",
-      "sha256": "0a1e4eef3db9bf69f7042109d43e04b6e1a241bf6dcd6832b1915145eff7ec5e"
+      "sha256": "1cea67e7233e7bac9539fc3d1a80cf0fda5cdda481ad0484473158147f6fbe9e"
     },
     "root:tools/audit_allowlists.json": {
       "command": "reviewed coverage allowlist",
@@ -436,6 +436,20 @@
       },
       "sha256": "3de41641af8b32d9e46497f4b2600d0e35d8fd565efa4762852ec50a8a8d0e47"
     },
+    "tools/parse_niagara_overrides.py": {
+      "command": "python3 tools/parse_niagara_overrides.py",
+      "metrics": {},
+      "outputs": {
+        "gen:vfx/niagara_overrides.json": {
+          "bytes": 29552,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1796005964.0737941,
+          "sha256": "5d51aac0321096a72bc1e483e9a52d4c46bd5ade5e1d89e43dd3af58b5964f5a"
+        }
+      },
+      "sha256": "6b49856221edace4cbb3ec70b4310792964f25a658858b861c9468172d0d0381"
+    },
     "tools/parse_project_ini.py": {
       "command": "python3 tools/parse_project_ini.py",
       "metrics": {},
@@ -507,7 +521,7 @@
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1795911998.9843931,
+          "newest_mtime": 1796005552.1052146,
           "sha256": "b2a19594db39be201f7d9f68122b0d90db45a8a9e7446672fce4b2ddb55b602f"
         }
       },
@@ -587,11 +601,11 @@
       "metrics": {},
       "outputs": {
         "gen:vfx": {
-          "bytes": 1395294,
+          "bytes": 1424846,
           "exists": true,
-          "files": 2,
-          "newest_mtime": 1795849793.437734,
-          "sha256": "86ebada8d6c5f51391d655fad4fa03720fc539e0bf8dd90af5277cc22e554483"
+          "files": 3,
+          "newest_mtime": 1796005964.0737941,
+          "sha256": "7eb43c76542cfeb1727bed22f4ba76bd004411128875ce3d1ff8075beadaac76"
         }
       },
       "sha256": "cb9faaac63c7a4f65f0d6fc00d341b42e2d1a173a6eb3720266e9c4d358f4849"
@@ -653,13 +667,6 @@
     }
   },
   "provenance": {
-    "extractor_binary": {
-      "binary_mtime": 1795918248.8693266,
-      "bytes": 78192,
-      "newest_source_mtime": 1795912387.5073907,
-      "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
-      "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
-    },
     "usmap": {
       "bytes": 2600600,
       "path": "tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap",
@@ -855,6 +862,15 @@
       ],
       "reason": "L-D follow-up: guard the vgmstream banner pipeline and re-stamp the changed infrastructure hash",
       "utc": "2026-11-29T02:37:34Z"
+    },
+    {
+      "notes": [
+        "baseline: output content changed for tools/parse_vfx.py: gen:vfx (refresh accepted)",
+        "baseline: new producer tools/parse_niagara_overrides.py accepted by refresh",
+        "baseline: infrastructure change accepted: root:Makefile"
+      ],
+      "reason": "T5 gates wave-1 (#73): wire schema verifiers + central manifest, harden export-preset guard (exact token + every preset), fail-closed consumer allowlist, versioned Niagara overrides + dev-mode guard, attestation log; regen vfx/niagara_overrides.json",
+      "utc": "2026-11-30T02:38:16Z"
     }
   ],
   "tool_versions": {
@@ -864,5 +880,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-11-29T02:37:34Z"
+  "written_utc": "2026-11-30T02:38:16Z"
 }

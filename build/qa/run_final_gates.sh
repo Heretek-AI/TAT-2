@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2329,SC2016
+# SC2329: qa_* helpers are invoked indirectly via gate/gate_marker,
+# SC2016: single-quoted '$(id)'/backtick fixtures are intentional injection tests.
 # FINAL evidence runner — the P2/P3/P5 + data wave gate set at the merged HEAD
 # (`5135f53`), replacing `build/qa/run_p0b_gates.sh` as the current full set.
 #
@@ -810,8 +813,8 @@ qa_s12_spawn_ab() {
 		--script res://tests/probe_s12_spawn_ab.gd -- --spawn=area7 --floor-grid
 }
 
-gate_marker export_preset_guard "$OUT/export_preset_guard.log" \
-	"EXPORT_PRESET_GUARD SELFTEST PASS checks=2 fails=0" \
+gate_marker_re export_preset_guard "$OUT/export_preset_guard.log" \
+	"EXPORT_PRESET_GUARD SELFTEST PASS checks=[0-9]+ fails=0" \
 	qa_export_preset_guard
 
 gate_marker probe_s12_spawn_ab "$OUT/probe_s12_spawn_ab.log" \

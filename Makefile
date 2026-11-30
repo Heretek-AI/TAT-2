@@ -114,7 +114,7 @@ anims: build-extractor
 NORMALIZERS := parse_tables parse_curves parse_materials parse_gameplay \
                parse_contracts parse_settings parse_clues parse_quests \
                parse_devices parse_containers parse_interactables parse_loot \
-               parse_spawners parse_vfx parse_unlocks parse_hearing \
+               parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
                parse_state_tree parse_weather parse_cubemap parse_project_ini parse_input \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
                parse_audio_control parse_locres convert_videos parse_anim_meta \
@@ -141,7 +141,10 @@ audio-tools:
 # worktree note at the top of this file) instead of silently unpinning the
 # property-name mapping. CI must keep this flag on every audit invocation (#45);
 # dropping it turns an unpinned mapping into a green gate.
-audit: content-overrides texture-cap-check check-logic check-consumers string-audit check-greps
+# BETA-03: generated-data schema drift must fail closed. `check-schemas` runs
+# the four dedicated verifiers plus the central schema manifest; a wrong schema
+# fails even when the baseline hash was coordinately refreshed.
+audit: content-overrides texture-cap-check check-logic check-consumers check-schemas string-audit check-greps
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-usmap
 
 # Fail-closed validator for the logic-data payloads (was wired to no target).
@@ -151,6 +154,17 @@ check-logic:
 # Every normalised output needs a reader or an allowlisted reason.
 check-consumers:
 	python3 tools/check_consumers.py
+
+# BETA-03: schema verifiers are wired into the audit gate. Each dedicated
+# checker fails closed on a wrong schema, and the central manifest rejects
+# missing/unknown schemas, so a coordinated output+baseline refresh cannot bless
+# bad data.
+check-schemas:
+	python3 tools/parse_audio_control.py --check
+	python3 tools/parse_wwise.py --check
+	python3 tools/check_devices_runtime.py
+	python3 tools/check_anim_meta.py
+	python3 tools/check_generated_schemas.py
 
 # W10-A: the UI string audit becomes a gate. Floors are the measured W10-A
 # baseline (306 visible rows routed, 195 with an authored counterpart, 111
@@ -189,19 +203,34 @@ gate-ratchet:
 	python3 tools/check_gate_ratchet.py
 
 # Explicit first run: writes tools/audit_baseline.json after every gate passes.
+# BETA-09: a bootstrap names its independent approver and appends a genesis
+# attestation entry; the commit itself still needs independent review.
 audit-bootstrap:
-	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --bootstrap-stamps --require-usmap
+	@if [ -z "$(APPROVED_BY)" ]; then \
+		echo "ERROR: audit-bootstrap needs APPROVED_BY='reviewer:name'" >&2; \
+		exit 1; \
+	fi
+	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --bootstrap-stamps --approved-by "$(APPROVED_BY)" --require-usmap
 
 # Escape hatch after intentionally changing a producer and regenerating its
 # outputs (make normalize / make anims). Missing/decreased outputs still fail,
 # and REASON is mandatory: the baseline records why the drift was accepted.
+# BETA-03: schema verifiers run before any refresh can bless new output.
+# BETA-09: APPROVED_BY is mandatory and the refresh appends an attestation
+# entry; the commit itself still needs independent review (branch ruleset).
 audit-refresh-stamps:
 	@if [ -z "$(REASON)" ]; then \
 		echo "ERROR: audit-refresh-stamps needs REASON='why this drift is accepted'" >&2; \
 		echo "  e.g. make audit-refresh-stamps REASON='parse_curves added; regenerated after make normalize'" >&2; \
 		exit 1; \
 	fi
-	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --refresh-stamps --refresh-reason "$(REASON)" --require-usmap
+	@if [ -z "$(APPROVED_BY)" ]; then \
+		echo "ERROR: audit-refresh-stamps needs APPROVED_BY='reviewer:name'" >&2; \
+		echo "  the attestation log must name the independent reviewer (BETA-09)" >&2; \
+		exit 1; \
+	fi
+	$(MAKE) check-schemas
+	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --refresh-stamps --refresh-reason "$(REASON)" --approved-by "$(APPROVED_BY)" --require-usmap
 
 # Producer + audit unit tests (stdlib only, no Godot, no GPU). Every tools/test_*.py
 # is run so a new suite is picked up automatically.

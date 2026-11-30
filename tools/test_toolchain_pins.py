@@ -511,7 +511,7 @@ def _live_extractor_fixtures(expected_sha: str) -> None:
             "pinned Oodle passes the pin gate",
         )
         check(
-            r.returncode != 0 and "mounted" not in combined,
+            r.returncode != 0 and "mounted" not in combined and "no-game" in combined,
             "pinned Oodle reaches the (failing) mount stage, not the pin gate",
             (r.stderr + r.stdout).strip()[:300],
         )

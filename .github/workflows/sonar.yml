@@ -23,7 +23,7 @@ name: sonar
 #      re-verified against their upstream tags on 2026-11-30 (checkout =
 #      the v4.4.0 tag commit, setup-python = v5.6.0, sonarqube-scan =
 #      v8.5.1); re-verify on every bump.
-#   7. Supply-chain pins (issue #72 BETA-11): `runs-on` is the fixed
+#   6. Supply-chain pins (issue #72 BETA-11): `runs-on` is the fixed
 #      `ubuntu-24.04` image, never the `ubuntu-latest` moving label (GitHub
 #      does not offer digest-pinned hosted runners, so the controls are the
 #      fixed major image + exact tool versions + SHA-pinned actions below);
@@ -31,7 +31,7 @@ name: sonar
 #      manifest (3.11.18 on 2026-11-30). Upgrade path: bump the image label
 #      only to a new fixed major, bump Python only to a manifest-listed
 #      patch, and re-verify every action SHA against its upstream tag.
-#   6. .sonar-project.properties lists .github in sonar.sources so workflow
+#   7. .sonar-project.properties lists .github in sonar.sources so workflow
 #      changes are analyzed, not silently ignored.
 # Without the secret (e.g. fork PRs) the scan step is skipped, not failed.
 

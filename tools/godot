@@ -4,10 +4,14 @@
 # silently falls back to llvmpipe (software Vulkan). A native binary uses the
 # host Vulkan driver and avoids that mismatch.
 #
-# Supply-chain pin (issue #72 BETA-05): the engine binary is allowlisted by
-# exact version string AND by SHA-256 of the canonical native install.
-# GODOT_BIN=/bin/true (or any substituted binary) fails closed here instead
-# of silently driving the gates with the wrong engine. The CVE exposure of
+# Supply-chain pin (issue #72 BETA-05): the canonical native install is
+# allowlisted by exact version string AND by SHA-256. Every other launch
+# path (GODOT_BIN overrides, godot4/godot shims, Flatpak) is allowlisted
+# by exact version string only: a substitute whose --version differs
+# (e.g. GODOT_BIN=/bin/true) fails closed here instead of silently
+# driving the gates with the wrong engine, but a substitute that also
+# forges the version string is NOT detected off the canonical path —
+# keep those paths to owner-controlled shims. The CVE exposure of
 # the pinned build (Godot 4.7.2: CVE-2026-110734/35/36, issue #72 BETA-07) is
 # tracked separately; bumping the pin means updating the version, the hash,
 # the audit baseline stamp for this file, and the BETA-07 upgrade note.

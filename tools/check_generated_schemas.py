@@ -69,17 +69,21 @@ def main() -> int:
         elif actual not in allowed_set:
             failures.append(f"{rel}: schema {actual!r} not in allowed list")
 
-    # Reject unknown schemas anywhere under generated/.
+    # Reject unknown schemas anywhere under generated/. An unreadable file
+    # outside `required` is a failure too (there is no schema to validate
+    # it against); required files already reported their parse failure above.
     for path in sorted(GENERATED.rglob("*.json")):
+        rel = str(path.relative_to(GENERATED))
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001
+            if rel not in required:
+                failures.append(f"{rel}: not valid JSON ({exc})")
             continue
         if not isinstance(doc, dict) or "schema" not in doc:
             continue
         schema = doc.get("schema")
         if schema not in allowed_set:
-            rel = str(path.relative_to(GENERATED))
             if rel not in required:
                 failures.append(f"{rel}: unknown schema {schema!r}")
             elif required.get(rel) != schema:

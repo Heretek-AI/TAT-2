@@ -179,13 +179,21 @@ public static class Program
     static void FetchOodleVerified(string path)
     {
         var dir = Path.GetDirectoryName(path) ?? AppContext.BaseDirectory;
-        var tmpZip = Path.GetTempFileName();
+        // Sonar S5445: Path.GetTempFileName() is predictable and races with
+        // concurrent creators. Use an unguessable name and CreateNew (which
+        // fails instead of following a planted file/symlink) so a hostile
+        // temp dir fails closed instead of redirecting the download.
+        var tmpZip = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
+            byte[] zipBytes;
             using (var http = new HttpClient())
             {
-                var zipBytes = http.GetByteArrayAsync(OodleZipUrl).GetAwaiter().GetResult();
-                File.WriteAllBytes(tmpZip, zipBytes);
+                zipBytes = http.GetByteArrayAsync(OodleZipUrl).GetAwaiter().GetResult();
+            }
+            using (var fs = new FileStream(tmpZip, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(zipBytes, 0, zipBytes.Length);
             }
             var zipSha = Sha256File(tmpZip);
             if (!zipSha.Equals(OodleZipSha256, StringComparison.OrdinalIgnoreCase))

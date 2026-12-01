@@ -291,6 +291,11 @@ const MANTLE_SWEEP_SPHERE_R: float = 0.1
 ## cross. Proven by the E2E T1-10-J/T2-10-C seam geometry, not tuned.
 const MANTLE_LEDGE_GRAZE_M: float = 0.35
 var is_downed: bool = false
+## Last `take_damage` source string (`"fall"`, `"melee"`, `"guard_ranged"`, …).
+## The KO-gloat VO attribution reads this: only guard-caused damage lets a
+## hunting guard voice the authored `ChasingThiefKnockOutThief` line. Empty
+## means unknown (environmental/device damage passes none) and stays silent.
+var last_damage_source: String = ""
 var downed_timer: float = 0.0
 var post_revive_cooldown_s: float = 3.0
 var post_revive_ttl: float = 0.0
@@ -2738,6 +2743,7 @@ func _is_in_guard_viewcone() -> bool:
 func take_damage(amount: float, source: String = "") -> void:
 	if is_downed:
 		return
+	last_damage_source = source
 	# Fall damage is exempt from DT_DisguiseV3IntegrityReduction.DamageTaken:
 	# a bad jump must not silently strip the Chameleon's cover.
 	if disguise_active and source != "fall":

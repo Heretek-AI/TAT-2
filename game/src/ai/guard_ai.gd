@@ -693,11 +693,26 @@ func _guard_weapon_set() -> String:
 ## weapon set, so a Hauntstable (which never recorded either beat) is refused
 ## rather than given an Enforcer1 recording. Audio-only: no state, damage or
 ## timing changes here.
+## Authored VO speaker for this guard (`Enforcer1` / `Hauntstable1`), from the
+## same weapon-set derivation the transition and exertion call sites use. One
+## derivation, three readers (transitions, exertion beats, KO-gloat
+## attribution); the director still refuses a triple the speaker never recorded.
+func vo_speaker() -> String:
+	return "Hauntstable1" if _guard_weapon_set() == "hauntstable" else "Enforcer1"
+
+
+## True while this guard is actively engaged with the player (chasing,
+## fighting or searching after contact). Used only for the KO-gloat
+## attribution: a guard that never engaged has no honest claim to the
+## `ChasingThiefKnockOutThief` line.
+func is_hunting() -> bool:
+	return state == Alertness.ALERTED or state == Alertness.COMBAT or state == Alertness.SEARCH
+
+
 func _play_exertion_vo(beat: String) -> void:
 	if AudioManager == null or not AudioManager.has_method("play_vo_guard_beat"):
 		return
-	var speaker: String = "Hauntstable1" if _guard_weapon_set() == "hauntstable" else "Enforcer1"
-	AudioManager.play_vo_guard_beat(beat, speaker, global_position)
+	AudioManager.play_vo_guard_beat(beat, vo_speaker(), global_position)
 
 
 ## Real-clip AnimationPlayer (UE sources: ST_Guard StateTree states,
@@ -816,7 +831,7 @@ func _apply_guard_melee_hit() -> void:
 	if global_position.distance_to(player.global_position) > MELEE_RADIUS:
 		return
 	if player.has_method("take_damage"):
-		player.take_damage(MELEE_DAMAGE)
+		player.take_damage(MELEE_DAMAGE, "melee")
 		# A landed chaser melee is the authored non-lethal Combat.Hit stim
 		# (10 m Heavy Long); the blackjack path emits its own Takedown row.
 		NoiseBus.emit_noise(player.global_position, 10.0, self, "combat_hit")
@@ -1325,9 +1340,8 @@ func _set_state(new_state: int) -> void:
 	# never authored and enforces its own cooldowns, so no line is invented and
 	# no bark repeats back to back.
 	if AudioManager != null and AudioManager.has_method("play_vo_transition"):
-		var speaker: String = "Hauntstable1" if _guard_weapon_set() == "hauntstable" else "Enforcer1"
 		AudioManager.play_vo_transition(
-			alertness_name(previous_state), alertness_name(new_state), speaker, global_position)
+			alertness_name(previous_state), alertness_name(new_state), vo_speaker(), global_position)
 	_emit_alert_state_if_needed(true)
 
 

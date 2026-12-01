@@ -75,6 +75,7 @@ func _run() -> void:
 	_test_real_events(aw, director)
 	_test_guard_transitions(director)
 	_test_guard_beats(director)
+	_test_knockout_gloat(director)
 	_test_event_cues(director)
 	_test_cooldowns(director)
 	_test_zero_media(aw, director)
@@ -317,15 +318,52 @@ func _test_guard_beats(director: VoDirector) -> void:
 	# maps 288 of the 645 authored lines. The other 357 are documented in
 	# docs/reports/phase3-audio-20261127.md §4.3, where every family is either a
 	# genuinely missing subsystem or a beat that is unwired at an existing path
-	# (the thief-KO triple's downed->capture path exists; its open item is the
-	# attribution decision, not a missing system).
+	# (the KO gloat's attribution -- nearest hunting guard, guard damage only --
+	# is a labelled PORT_DECISION in mission_controller, not a missing system).
 	var mapped: int = director.mapped_events().size()
-	_check(mapped == 288,
-		"VO4.7 the director maps 288 authored lines (249 W11-A + 39 exertion)",
-		"VO4.7 mapped=%d (want 288)" % mapped)
-	_check(645 - mapped == 357,
-		"VO4.7 357 authored lines stay unmapped and counted (was 396 before 3B.3)",
-		"VO4.7 unmapped=%d (want 357)" % (645 - mapped))
+	_check(mapped == 307,
+		"VO4.7 the director maps 307 authored lines (249 W11-A + 39 exertion + 19 KO gloat)",
+		"VO4.7 mapped=%d (want 307)" % mapped)
+	_check(645 - mapped == 338,
+		"VO4.7 338 authored lines stay unmapped and counted (was 357 before the KO gloat)",
+		"VO4.7 unmapped=%d (want 338)" % (645 - mapped))
+
+
+## 3c. Issue #103: the KO gloat voiced by the guard that downed the player.
+
+
+## 3c. Issue #103: the KO gloat voiced by the guard that downed the player.
+## Both guard speakers recorded `ThiefObserved/ChasingThiefKnockOutThief`, so
+## there is no authored gap here -- but an unrecorded speaker is still refused
+## (never given another speaker's recording) and the beat keeps its own
+## 30 s cooldown.
+func _test_knockout_gloat(director: VoDirector) -> void:
+	var wrong: Array = []
+	for speaker: String in GUARD_SPEAKERS:
+		var fresh: VoDirector = VoDirector.new()
+		fresh.load_index(director_index(director))
+		var pick: Dictionary = fresh.vo_pick_guard_beat("knocked_out_thief", speaker, 1.0)
+		if (not bool(pick.get("ok", false)) or str(pick.get("speaker", "")) != speaker
+			or str(pick.get("verb", "")) != "ThiefObserved"
+			or str(pick.get("state", "")) != "ChasingThiefKnockOutThief"):
+			wrong.append("%s=%s" % [speaker, str(pick)])
+	_check(wrong.is_empty(),
+		"VO4.8 the KO gloat resolves its authored triple for both guard speakers",
+		"VO4.8 wrong KO gloat picks: %s" % str(wrong))
+	var fresh_bad: VoDirector = VoDirector.new()
+	fresh_bad.load_index(director_index(director))
+	var bad: Dictionary = fresh_bad.vo_pick_guard_beat("knocked_out_thief", "Nobody", 1.0)
+	_check(not bool(bad.get("ok", false)) and str(bad.get("reason", "")) == "unknown_triple",
+		"VO4.9 the KO gloat refuses an unrecorded speaker instead of borrowing a line",
+		"VO4.9 unrecorded speaker returned %s" % str(bad))
+	var d: VoDirector = VoDirector.new()
+	d.load_index(director_index(director))
+	var first: Dictionary = d.vo_pick_guard_beat("knocked_out_thief", "Enforcer1", 0.0)
+	var second: Dictionary = d.vo_pick_guard_beat("knocked_out_thief", "Enforcer1", 1.0)
+	_check(bool(first.get("ok", false)) and not bool(second.get("ok", false))
+		and str(second.get("reason", "")) == "cooldown",
+		"VO4.10 a repeated KO gloat inside its 30 s cooldown is suppressed",
+		"VO4.10 first=%s second=%s" % [str(first), str(second)])
 
 
 ## 4. The player/quest cues and their authored speakers.
@@ -489,6 +527,18 @@ func _test_runtime(aw: AudioWwise, director: VoDirector) -> void:
 		and str(beat.get("verb", "")) == "ExertionCombat",
 		"VO7.5 AudioManager.play_vo_guard_beat plays and records the authored damage line",
 		"VO7.5 beat_played=%s last_beat=%s" % [str(beat_played), str(beat)])
+
+	# Issue #103: the KO gloat plays through the same path (Hauntstable1 here
+	# proves the second speaker at runtime; VO7.5 covered Enforcer1).
+	if runtime_director != null:
+		runtime_director.call("reset_cooldowns")
+	var gloat_played: bool = bool(am.call("play_vo_guard_beat", "knocked_out_thief", "Hauntstable1", Vector3.ZERO))
+	var gloat: Dictionary = (am.call("vo_state") as Dictionary).get("last_beat", {}) as Dictionary
+	_check(gloat_played and not str(gloat.get("event", "")).is_empty()
+		and str(gloat.get("verb", "")) == "ThiefObserved"
+		and str(gloat.get("speaker", "")) == "Hauntstable1",
+		"VO7.6 AudioManager.play_vo_guard_beat plays and records the authored KO gloat",
+		"VO7.6 gloat_played=%s last_beat=%s" % [str(gloat_played), str(gloat)])
 
 
 func row_key(speaker: Variant, verb: Variant, state: Variant) -> String:

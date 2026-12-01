@@ -5501,10 +5501,54 @@ func _on_player_downed_started(seconds: float) -> void:
 		hud.set_downed_display(true, seconds)
 
 
+## W11 #103: guard damage sources that honestly own the authored KO gloat.
+## Guard melee passes `"melee"` and the ranged attack `"guard_ranged"`; every
+## other downing (fall, slip, ward, turret, lockpick jam — all pass `""`) stays
+## silent, as does a guard-caused downing with nobody hunting (no invented
+## attribution). PORT_DECISION: the nearest hunting guard voices it.
+const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
+
+
 ## RE-N-08 thin wrapper: capture keeps only the stashed value, no reward, and
 ## is now guarded exactly like every other failure path.
 func _on_player_downed() -> void:
+	_play_knockout_gloat()
 	_finish_run("capture")
+
+
+## Voices the authored `ThiefObserved/ChasingThiefKnockOutThief` gloat through
+## the guard-beat path when a hunting guard downed the player. Audio-only: no
+## run-flow change; the director refuses (silence) when the speaker never
+## recorded the triple, and nothing plays when there is no honest speaker.
+func _play_knockout_gloat() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var player: Node = tree.get_first_node_in_group("player")
+	if player == null or not (player is Node3D):
+		return
+	var src: Variant = player.get("last_damage_source")
+	if not (src is String and GUARD_DAMAGE_SOURCES.has(src)):
+		return
+	var ppos: Vector3 = (player as Node3D).global_position
+	var best: Node3D = null
+	var best_d: float = INF
+	for g: Variant in tree.get_nodes_in_group("guards"):
+		if not (g is Node3D):
+			continue
+		if not ((g as Node).has_method("is_hunting") and bool((g as Node).call("is_hunting"))):
+			continue
+		var d: float = ((g as Node3D).global_position - ppos).length()
+		if d < best_d:
+			best_d = d
+			best = g as Node3D
+	if best == null:
+		return
+	var speaker: String = "Enforcer1"
+	if (best as Node).has_method("vo_speaker"):
+		speaker = str((best as Node).call("vo_speaker"))
+	if AudioManager != null and AudioManager.has_method("play_vo_guard_beat"):
+		AudioManager.play_vo_guard_beat("knocked_out_thief", speaker, ppos)
 
 
 ## Match timer ran out: fail the run with a TIME EXPIRED reason, reusing the

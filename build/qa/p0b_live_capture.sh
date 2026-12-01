@@ -393,10 +393,22 @@ cmd_copy() {
     refuse "P0B_PREFIX destination appeared before install; refusing (possible race)"
   fi
   _re_parent="$(realpath -- "$_parent")" || { rm -rf -- "$_tmpdir"; refuse "P0B_PREFIX parent cannot be re-resolved"; }
-  case "$_re_parent/$(basename "$_canon")" in
+  if [ "$_re_parent" != "$_resolved_parent" ]; then
+    rm -rf -- "$_tmpdir"
+    refuse "P0B_PREFIX parent changed during copy; refusing (possible symlink race)"
+  fi
+  # Derive the install target from the re-resolved parent so the validated
+  # path and the rename target cannot diverge (TOCTOU). The temp dir was
+  # created under $_resolved_parent, which now equals $_re_parent.
+  _final="$_re_parent/$(basename "$_canon")"
+  case "$_final" in
     /tmp/opencode/*) ;;
     *) rm -rf -- "$_tmpdir"; refuse "P0B_PREFIX resolves outside /tmp/opencode before copy; refusing" ;;
   esac
+  if [ -e "$_final" ] || [ -L "$_final" ]; then
+    rm -rf -- "$_tmpdir"
+    refuse "P0B_PREFIX destination appeared before install; refusing (possible race)"
+  fi
   if ! mv -T -- "$_tmpdir/copy" "$_final"; then
     rm -rf -- "$_tmpdir"
     die "could not install prefix copy"

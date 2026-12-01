@@ -87,6 +87,8 @@ say "P1_GATES start head=$HEAD_SHA branch=$BRANCH godot=$GODOT_VERSION"
 
 GATE_COUNT=0
 EXPECTED_COUNT=0
+GATE_NAMES=""
+EXPECTED_NAMES=""
 # Executed-count assertion (mirrors run_final_gates.sh EXPECTED_GATES): every
 # `gate`/`gate_marker`/`gate_marker_re` invocation bumps GATE_COUNT, so a
 # deleted or duplicated invocation fails before the PASS line. The single
@@ -94,6 +96,56 @@ EXPECTED_COUNT=0
 # part of this count.
 # 40: 35 P0b gates + 5 P1 route-content probes (issue #130).
 EXPECTED_P0B_GATES=40
+# Sorted identity pin (issue #130 review): every gate/expected-proof name
+# executed above, one per line, LC_ALL=C sorted. A deleted gate, a
+# duplicate substituted for another gate, or an added gate changes the
+# sorted multiset and fails before the PASS line, even when the totals
+# still match. Verify with:
+#   grep -E '^(gate|gate_marker|gate_marker_re) ' build/qa/run_p0b_gates.sh \
+#     | awk '{print $2}' | LC_ALL=C sort
+EXPECTED_P0B_GATE_NAMES="\
+audit
+compile
+e2e
+e2e_a2
+e2e_p2
+gate_ratchet
+literal_greps
+m2
+p0b_capture_dry_run
+p0b_capture_self_test
+p0b_kf27_reference
+p0b_manifest_validate
+parity_only
+perf_guard
+probe_blackjack_race
+probe_collision_authored
+probe_device_meshes
+probe_door_walk
+probe_gc_destruction
+probe_geometry_placement
+probe_guard_positions_guildhall
+probe_guard_positions_old_manor
+probe_leak
+probe_lock_inventory
+probe_niagara
+probe_p1_beams
+probe_p1_doors
+probe_p1_safe
+probe_p1_street
+probe_p1_ward
+probe_viewmodel_truth
+run_tests
+runtime_smoke
+runtime_smoke_scan
+string_audit
+test_beam_geometry
+test_gc_break_trigger
+test_w10a2_civilian
+test_w10a2_guard_placement
+texture_cap"
+EXPECTED_P0B_PROOFS=1
+EXPECTED_P0B_PROOF_NAMES="cream_red_proof"
 
 _open_log() { # <name> <log> <command...>
 	local name="${1:?gate name}"
@@ -124,6 +176,7 @@ gate() { # gate <name> <log> <command...> — exit 0 required
 	_finish_log "$log" "$code"
 	log_rel="${log#"$ROOT"/}"
 	GATE_COUNT=$((GATE_COUNT + 1))
+	printf -v GATE_NAMES '%s%s\n' "$GATE_NAMES" "$name"
 	printf '%s\texit=%d\t%s\n' "$name" "$code" "$log_rel" >>"$SUMMARY"
 	say "P1_GATE name=$name exit=$code log=$log_rel"
 	if [ "$code" -ne 0 ]; then
@@ -147,6 +200,7 @@ gate_marker() { # gate_marker <name> <log> <literal marker> <command...>
 	_finish_log "$log" "$code"
 	log_rel="${log#"$ROOT"/}"
 	GATE_COUNT=$((GATE_COUNT + 1))
+	printf -v GATE_NAMES '%s%s\n' "$GATE_NAMES" "$name"
 	printf '%s\texit=%d\t%s\n' "$name" "$code" "$log_rel" >>"$SUMMARY"
 	say "P1_GATE name=$name exit=$code log=$log_rel"
 	if [ "$code" -ne 0 ]; then
@@ -176,6 +230,7 @@ gate_marker_re() { # gate_marker_re <name> <log> <extended-regex marker> <comman
 	_finish_log "$log" "$code"
 	log_rel="${log#"$ROOT"/}"
 	GATE_COUNT=$((GATE_COUNT + 1))
+	printf -v GATE_NAMES '%s%s\n' "$GATE_NAMES" "$name"
 	printf '%s\texit=%d\t%s\n' "$name" "$code" "$log_rel" >>"$SUMMARY"
 	say "P1_GATE name=$name exit=$code log=$log_rel"
 	if [ "$code" -ne 0 ]; then
@@ -206,6 +261,7 @@ expected_gate() { # expected_gate <name> <log> <expected exit> <marker> <command
 	_finish_log "$log" "$code"
 	log_rel="${log#"$ROOT"/}"
 	EXPECTED_COUNT=$((EXPECTED_COUNT + 1))
+	printf -v EXPECTED_NAMES '%s%s\n' "$EXPECTED_NAMES" "$name"
 	printf '%s\texit=%d(expected=%d)\t%s\n' "$name" "$code" "$want" "$log_rel" >>"$SUMMARY"
 	say "P1_EXPECTED_GATE name=$name exit=$code expected=$want log=$log_rel"
 	if [ "$code" -ne "$want" ]; then
@@ -429,6 +485,20 @@ gate gate_ratchet "$OUT/gate_ratchet.log" make gate-ratchet
 
 if [ "$GATE_COUNT" -ne "$EXPECTED_P0B_GATES" ]; then
 	say "P1_GATES FAIL gate_count=$GATE_COUNT expected=$EXPECTED_P0B_GATES (a gate was skipped, duplicated or not executed)"
+	exit 6
+fi
+GATE_NAMES_SORTED="$(printf '%s' "$GATE_NAMES" | LC_ALL=C sort)"
+if [ "$GATE_NAMES_SORTED" != "$EXPECTED_P0B_GATE_NAMES" ]; then
+	say "P1_GATES FAIL gate identity mismatch (a gate was deleted, duplicated or added without updating EXPECTED_P0B_GATE_NAMES)"
+	exit 6
+fi
+if [ "$EXPECTED_COUNT" -ne "$EXPECTED_P0B_PROOFS" ]; then
+	say "P1_GATES FAIL expected_proof_count=$EXPECTED_COUNT expected=$EXPECTED_P0B_PROOFS (an expected-proof gate was skipped, duplicated or not executed)"
+	exit 6
+fi
+EXPECTED_NAMES_SORTED="$(printf '%s' "$EXPECTED_NAMES" | LC_ALL=C sort)"
+if [ "$EXPECTED_NAMES_SORTED" != "$EXPECTED_P0B_PROOF_NAMES" ]; then
+	say "P1_GATES FAIL expected proof identity mismatch (expected [$EXPECTED_P0B_PROOF_NAMES])"
 	exit 6
 fi
 

@@ -6,9 +6,26 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
-## Wave 2026-12-01 — integrator landing (newest)
+## Docs/ratchet refresh — 2026-12-01 (headlines only, no new gate run)
 
-HEAD `bb1fc88` (Merge PR #84). One serial **64-gate** run
+Tip `dd1f193` (PR #147 merge). No Godot run: gate evidence is unchanged from
+`bb1fc88` (serial **64/64**, `FINAL_GATES PASS gates=64`,
+`docs/reports/logs/final/`). This wave regenerates the headline sections from
+`final-run.log` / `compile.log` (244/0) / `gate_manifest.log`
+(**115** tracked / **76** reachable / 39 retired / 0 orphans) /
+`gate_ratchet.json` and lands the floor raises the Wave-20261201 report left
+open: manifest tracked **113→115** (reachable **76** pinned as an explicit
+minimum) and `p0b_capture.poses` **7→9** per #144 (both at/above the committed
+9-pose dry-run manifest; `dry_run` floor already 9). Closes **#76** (DF-01/02/03/07),
+**#85** (port-copy `:362→:381` with the `hud.gd:4238` twin), **#86**
+(`spawners.json sources` Array[String] fail-closed guard), **#144**.
+`official_observation_diffs==[]` is now pinned by the owning probe
+`audit/delta-fidelity/analyze_counts.py`.
+
+## Wave 2026-12-01 — integrator landing
+
+HEAD `bb1fc88` (Merge PR #84; merged to `main` as `dd1f193` via PR #147 with
+scrubbed machine paths, gate evidence unchanged). One serial **64-gate** run
 `FINAL_GATES PASS gates=64` (`/tmp/opencode/final_gates_b1fc88.log`, `EXIT:0`,
 evidence `docs/reports/logs/final/`); `make audit` `AUDIT PASS` (12664/12703,
 baseline matches); `make gate-ratchet` `GATE_RATCHET: PASS` (`measured_on=a0030f6`).
@@ -16,18 +33,19 @@ Report: [`docs/reports/wave-20261201.md`](reports/wave-20261201.md);
 census: [`docs/reports/audit-census-20261201.md`](reports/audit-census-20261201.md);
 P0 restore: [`docs/reports/p0-levels-restore.md`](reports/p0-levels-restore.md);
 GPU adjud: [`docs/reports/logs/gpu-adjud-20261201/ADJUDICATION.md`](reports/logs/gpu-adjud-20261201/ADJUDICATION.md).
-No wrapper/producer/gate code changed; gamma + docs lanes left unmerged (see wave report).
+No wrapper/producer/gate code changed; gamma lanes left unmerged (see wave report).
 
 - **Gates:** compile **244/0**, run_tests **336** `fails=0`, M2 **12/0**,
   E2E **311/311** (A2 22/22, P2 17/17 `expected_fail=0`), manifest
   **115/76/39/0**, capture dry-run/manifest **poses=9**, self-test 23/23,
   KF27 reference-only **9/9**, route self-test 62/62, audit 12664/12703,
   texture 1567/796/1/0, strings 311/199/112, perf-guard 78/78,
-  export-preset-guard 9/0, S12 matrix 8/0. Floors unchanged
-  (`p0b_capture.poses` 7 vs measured 9 per #144 and manifest 113 vs 115 left
-  for the docs/ratchet follow-up with the exact diff in the wave report).
-- **GPU (serial Xvfb, 107 levels present):** KF27 pinned **5/9**, C_55-clear wide
-  **8/9** (both fail `glow_falloff`; authored fake-glow width, no shader change);
+  export-preset-guard 9/0, S12 matrix 8/0. Floors raised by the docs/ratchet
+  follow-up (#76/#144): manifest tracked 113→115 (reachable 76 pinned),
+  `p0b_capture.poses` 7→9; the exact pre/post diff is in this wave's PR.
+- **GPU (serial Xvfb, 107 levels present):** KF27 pinned **5/9**
+  (emitter absent, band/registration terms fail); C_55-clear wide **8/9**
+  (only `glow_falloff` fails; authored fake-glow width, no shader change);
   exposure medians **23.28 / 39.74 / 39.01** (gate ~16 pts darker);
   landscape discard↔raw RMSE **0.0914** (was 1.0077), off↔raw **0.0623**;
   P5 **28/28** `GEM_PAYLOAD layers=21`. No live-ref 120-row scoring; `route_claim=none`.
@@ -53,7 +71,7 @@ No wrapper/producer/gate code changed; gamma + docs lanes left unmerged (see wav
   #143 gutted-log ratchet pin; #144 `p0b_capture.poses` 7→9 stale; #145 vine line mask;
   #146 ward veil invented color.
 - **Known follow-ups:** crash-safe `extract_levels()` fix NOT applied (P0 report §32–49);
-  gamma-74/75 + docs-76-85-86-ratchet cherry-picks unmerged pending their own serial runs;
+  gamma-74/75 cherry-picks unmerged pending their own serial runs;
   120-row live-ref + P5 visual score still pending.
 
 ## Phase 3 final — 2026-11-28 (prior)
@@ -346,7 +364,9 @@ string audit **311/311/199/199/112**; perf guard **78/78**.
   Guildhall navmesh is extractable (2,958 tiles / 14,930 polys / 221 raw
   off-mesh records / 240-45-45 cm) and `tools/parse_nav.py` now emits the
   compact runtime asset. The 221 records are 123 exact unordered pairs and
-  **80 logical links** (35 bidirectional) after the parallel-copy merge; Old
+  **80 logical links** (census v2: **78 bidirectional + 2 one-way**; the legacy
+  v1 canonical-only count read 35 bidirectional + 45 one-way) after the
+  parallel-copy merge; Old
   Manor is 216 -> 113 -> 64 and FTUE 11 -> 8 -> 4. `nav_runtime.gd` builds one
   `NavigationRegion3D` per map (`TAT2_NAV=off|on`, default off), waits for the
   map commit before guards spawn, adds the 80 `NavigationLink3D`s and the
@@ -374,7 +394,8 @@ string audit **311/311/199/199/112**; perf guard **78/78**.
   by the probe), card/compass,
   loadout hotbar, pause blur/dim with the HUD hidden, the 11-line KF13 briefing,
   `CRANK [LMB]`, and authored map names. The one new invented literal is the
-  documented `Thieves' Den` port copy (`contract_table_ui.gd:362`, string-audit
+  documented `Thieves' Den` map-name port copy (`_display_name_for`, currently
+  `contract_table_ui.gd:381`; `hud.gd:4238` order-gated twin; string-audit
   ceiling 112). The capture harness (`build/qa/capture_p5_ui.gd`, 12 screens ×
   720/1080 + a pause backdrop) and `build/qa/ui_pixel_stats.py` exist, but the
   GPU capture and the visual score remain the integrator's step.
@@ -1593,7 +1614,8 @@ find extracted/json -name 'NS_*.json' | wc -l
     Thieves' Den`, `Welcome tae your Thief's Den…`) and `ST_ThievesDen.CityMap`
     only authors Guildhall/OldManor. The reference copy is kept and labelled
     `PORT COPY (no authored standalone map-name row; the hub is Thieves' Den)`
-    at `contract_table_ui.gd:362`; the string-audit invented ceiling moves
+    at `contract_table_ui.gd:381` (`_display_name_for`; `hud.gd:4238` order-gated
+    twin); the string-audit invented ceiling moves
     111 -> 112 (`Makefile`, `tools/gate_ratchet.json`, `AGENTS.md`). A sorted
     multiset diff of the audit TSV against `--rev 8a3ad62` shows this is the
     only new invented literal (307/307/196/196/111 -> 311/311/199/199/112).

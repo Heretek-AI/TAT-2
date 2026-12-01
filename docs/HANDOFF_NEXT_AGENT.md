@@ -1,9 +1,11 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `bb1fc88` (`main`, PR #84 merge).
+**Repo:** `<repo>` · **Current tip:** `dd1f193` (`main`, PR #147 merge).
 **Wave-20261201 code/gate head:** `bb1fc88`; one serial **64-gate** run,
 `FINAL_GATES PASS gates=64`, logs in `docs/reports/logs/final/`
-(plus `/tmp/opencode/final_gates_b1fc88.log`, `EXIT:0`).
+(plus `/tmp/opencode/final_gates_b1fc88.log`, `EXIT:0`). PR #147 merged the
+integrator report/census/P0/logs/GPU at `bb1fc88` with the gate evidence
+unchanged (scrubbed machine paths only).
 **Previous baselines:** W12 `a0030f6` (`measured_on`, still the ratchet pin);
 Wave-1 `3424544` (63 gates); Alpha T2/T3 `e4cb482` (64 gates, superseded).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on
@@ -31,13 +33,13 @@ directly — always land through a PR.
 | Wave-20261201 | **Landed via PR (this wave)** — integrator serial 64/64 at `bb1fc88` (no code; evidence + docs + GPU adjud; gamma/docs lanes deliberately unmerged) |
 | Alpha T2/T3 | **Merged** (PR #84; t2-beam + t3-runtime; 64/64 green; report `docs/reports/alpha-t2t3-20261130.md`) |
 | Played route | **13/27 beats, 64/120 rows, `route_claim=none`** — partial, not relabelled |
-| Gate set | **64 gates**, `make gate-ratchet` PASS (`measured_on` still `a0030f6`; two stale under-pins left for follow-up: `p0b_capture.poses` 7 vs 9 per #144, manifest tracked 113 vs 115) |
+| Gate set | **64 gates**, `make gate-ratchet` PASS (`measured_on` still `a0030f6`; docs/ratchet follow-up raises `p0b_capture.poses` 7→9 per #144 and manifest tracked 113→115 + reachable 76 pinned) |
 | Full serial re-run | **PASS 64/64** at `bb1fc88` (this wave; logs in `docs/reports/logs/final/`, header `/tmp/opencode/final_gates_b1fc88.log`) |
 | GPU adjud | Serial Xvfb at `bb1fc88`: KF27 pinned 5/9 / wide 8/9, exposure 23.28/39.74/39.01, landscape 0.0914/0.0623, P5 28/28 (`docs/reports/logs/gpu-adjud-20261201/ADJUDICATION.md`) |
 | Security | Sonar quality gate green (S5445 temp-file fix); approvals externalized to PR review + branch ruleset (attestation is tamper-evident, not proof) |
 | Sonar / hygiene | Sonar + CodeQL green; GDScript ratchet green; hygiene machine-paths green; workflow-security flags the org-template `ocr.yml` issue_comment trigger (org side, untouched) |
 | WIP branches | `wave1/integration-69-72-73` merged — safe to delete. Still open: `wip/phase3-played-route-20261128` (blocked, unmerged) |
-| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 merged this wave** (Alpha T2/T3 via PR #84). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
+| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 merged** (Alpha T2/T3 via PR #84). **#76 + #85 #86 + #144 land this wave** (docs/ratchet/template/probe). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#81** (M2.3 clock tracking), **#87 #88** (upstream watches), **#89–#143 + #145 #146** (57-issue defect remainder, all OPEN) |
 
 ## 2. What landed in Phase 3C (PR #22)
 
@@ -112,16 +114,18 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 - **#13:** Cleanout live reference capture (owner/human-only).
 - **#70 #71:** alpha T2/T3 lanes — **merged in PR #84** (t2-beam `200821d`+`30d2005`, t3-runtime `d5c0d7b`). Report: `docs/reports/alpha-t2t3-20261130.md`.
 - **#74 #75:** gamma harness lanes — **LEFT UNMERGED** (`lane/gamma74@1cc10f6`, `gamma-75@20d037d`); merging invalidates the 64/64 evidence, needs its own serial run. Review notes in `docs/reports/wave-20261201.md`.
-- **#76:** delta docs/ratchet lane — **LEFT UNMERGED** (`docs/76-85-86-ratchet@d1dceaa`); includes manifest tracked 113→115 floor raise. Needs its own serial run.
+- **#76:** delta docs/ratchet lane — **LANDS THIS WAVE** (headlines regenerated from committed logs, manifest tracked 113→115 + reachable 76 pinned, `p0b_capture.poses` 7→9 per #144, template V6-03/AU6-01 corrected, `analyze_counts.py` owning probe added).
 - **#81:** M2.3 frame-pacing tracking (test untouched; gate pinned).
-- **#85 #86:** docs follow-ups (port-copy `:362→:381`, `spawners.json sources` clarity) — covered by unmerged docs lane.
+- **#85 #86:** docs follow-ups — **LAND THIS WAVE** (port-copy `:362→:381` reword with `hud.gd:4238` twin; `spawners.json sources` Array[String] fail-closed guard in `check_generated_schemas.py`).
 - **#87 #88:** watches (Godot / SkiaSharp CVEs; act only on upstream releases).
 - **#89–#146:** 58-issue defect burn-down filed from the 2026-12-01 census
-  (`docs/reports/audit-census-20261201.md`); all OPEN; per-issue acceptance in the wave PR body.
-  Two need ratchet-floor action: **#143** (minimum-size pin for non-e2e logs),
-  **#144** (`p0b_capture.poses` 7→9; exact diff in `docs/reports/wave-20261201.md`).
+  (`docs/reports/audit-census-20261201.md`); all OPEN except **#144** (floor
+  7→9 lands this wave); per-issue acceptance in the wave PR body.
+  Remaining ratchet-floor action: **#143** (minimum-size pin for non-e2e logs).
 - **Closed in Wave-1 (PR #78):** #69 #72 #73. **Closed in PR #84:** #70 #71.
-- **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (28 total).
+- **Closed this wave:** #76 #85 #86 #144.
+- **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (29 total; the W12 cohort —
+  distinct from the repo-wide 40 closed / 107 total measured at `dd1f193`).
 
 ## 6. Current gate set (64) — values to keep
 
@@ -137,8 +141,8 @@ self-test 62/0, scorer 25/25, smoke exit=124 errors=0 `mission_ready=1`,
 errscan ceilings `33 / 2 / 578 new=0`, audit PASS 12664/12703 (floor
 12660), texture 1567/796/1/0, strings 311/199/112, perf 78/78,
 toolchain pins 72/0, consumer schemas 28/28, schemas PASS, ratchet PASS
-(`measured_on` still `a0030f6`; stale under-pins `p0b_capture.poses` 7 vs 9
-and manifest tracked 113 vs 115 left for follow-up).
+(`measured_on` still `a0030f6`; floors raised this wave: manifest tracked
+113→115 with reachable 76 pinned, `p0b_capture.poses` 7→9).
 
 Wave report: [`docs/reports/wave-20261201.md`](reports/wave-20261201.md).
 

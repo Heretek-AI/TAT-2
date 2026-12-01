@@ -94,6 +94,27 @@ def main() -> int:
                 # Already reported above; keep the unknown-schema signal too.
                 failures.append(f"{rel}: unknown schema {schema!r}")
 
+    # Issue #86 clarity guard: gameplay/spawners.json "sources" is
+    # Array[String] of extractor-relative bucket paths (provenance only); the
+    # spawn records live in "buckets". A future consumer iterating sources as
+    # dicts would crash, so a non-string entry fails closed here.
+    spawners_path = GENERATED / "gameplay" / "spawners.json"
+    if spawners_path.is_file():
+        try:
+            spawners_doc = json.loads(spawners_path.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"gameplay/spawners.json: not valid JSON ({exc})")
+            spawners_doc = None
+        if isinstance(spawners_doc, dict) and "sources" in spawners_doc:
+            sources = spawners_doc["sources"]
+            if not isinstance(sources, list) or not all(
+                isinstance(s, str) for s in sources
+            ):
+                failures.append(
+                    "gameplay/spawners.json: 'sources' must be Array[String] "
+                    "(bucket paths; records live in 'buckets')"
+                )
+
     if failures:
         print(f"GENERATED_SCHEMAS FAILED: {len(failures)} failure(s)")
         for item in failures[:20]:

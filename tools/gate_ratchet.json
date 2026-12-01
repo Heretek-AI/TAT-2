@@ -108,8 +108,9 @@
   },
   "gate_manifest": {
    "orphans": 0,
+   "reachable": 76,
    "retired": 39,
-   "tracked": 113
+   "tracked": 115
   },
   "literal_greps": {
    "code_hits": 0,
@@ -131,7 +132,7 @@
    "fails": 0
   },
   "p0b_capture": {
-   "poses": 7
+   "poses": 9
   },
   "p0b_capture_dry_run": {
    "poses": 9

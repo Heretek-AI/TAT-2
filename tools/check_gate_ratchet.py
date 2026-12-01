@@ -229,7 +229,7 @@ LOG_GATES = {
         "minimums": [(1, "passes")],
         "passes_key": None,
     },
-    # P0b port capture: the headless dry-run writes the six-pose manifest and
+    # P0b port capture: the headless dry-run writes the nine-pose manifest and
     # the ROI script validates its schema without a GPU. The validated manifest
     # is the same file the real capture run overwrites, so a schema regression
     # fails here before any capture time is spent. Each wave records its dry-run
@@ -661,7 +661,7 @@ LOG_GATES = {
         "pattern": lambda g: (
             r"GATE_MANIFEST: tracked=(\d+) reachable=(\d+) retired=(\d+) orphans=(\d+)"
         ),
-        "minimums": [(1, "tracked"), (3, "retired")],
+        "minimums": [(1, "tracked"), (2, "reachable"), (3, "retired")],
         "zero_groups": ((4, "orphans"),),
         "passes_key": None,
     },

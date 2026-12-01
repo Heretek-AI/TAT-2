@@ -61,12 +61,12 @@ TAT-2 expansion content belong in git.
 
 ```bash
 make run         # native 4.7.2 client, F3 overlay
-make test        # tests/run_tests.gd — 329 checks, suites numbered to 126
+make test        # tests/run_tests.gd — 336 checks, suites numbered to 126
 make runtime-smoke # real free-play boot: exit 124 only, ERROR:/push_error scan, allowlist
 make audit       # fail-closed content + producer/output baseline gate
 make gate-ratchet # floors + committed docs/reports/logs evidence agree
 build/qa/test_perf_guard.sh  # perf-wrapper contract, no GPU, no launch
-build/qa/run_final_gates.sh  # current full set (63 gates) -> docs/reports/logs/final/; no outer flock
+build/qa/run_final_gates.sh  # current full set (64 gates) -> docs/reports/logs/final/; no outer flock
 build/qa/run_p0b_gates.sh    # historical P1 set (40 gates + cream RED) -> docs/reports/logs/p1/full/
 build/qa/run_p0a_gates.sh    # historical P0a 28-gate set -> docs/reports/logs/p0a/
 
@@ -82,12 +82,12 @@ If a headless run reports missing textures (`T1-01-C`, `moon_visible=0.0`), the
 import cache is incomplete — run `tools/godot --headless --path game --import`
 first.
 
-| Gate | Passing value (59-gate set measured_on `900f8eb`, logs in `docs/reports/logs/final/` — raise, never lower) |
+| Gate | Passing value (64-gate set measured_on `a0030f6`, logs in `docs/reports/logs/final/` — raise, never lower) |
 |---|---|
-| compile | 234 checked, 0 broken |
-| `run_tests.gd` | `SUMMARY: fails=0` (329 PASS; suites numbered to 126, 119 cream + 121 audio + 122 VO + 123 AEM + 124 cubemap + 125 contract holes + 126 nav delta registered) |
+| compile | 244 checked, 0 broken |
+| `run_tests.gd` | `SUMMARY: fails=0` (336 PASS; suites numbered to 126, 119 cream + 121 audio + 122 VO + 123 AEM + 124 cubemap + 125 contract holes + 126 nav delta registered) |
 | `test_m2_player.gd` | `M2_SUMMARY: fails=0` (12 PASS) |
-| P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=86` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=44` / `P1_STREET PASS checks=31 hard_limits=2` |
+| P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=91` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=44` / `P1_STREET PASS checks=31 hard_limits=2` |
 | landscape mask (P4.4) | `LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7` (`discard|raw|off`, safe-room gap comp 12/`Weightmap_20`) |
 | navmesh runtime (N-P1/P2) | `NAV_RUNTIME_PROBE checks=97 fails=0` (Guildhall 78 bidir + 2 one-way (v2), door rule, negative controls) |
 | door walk / viewmodel / Niagara probes | `DOORWALK PASS` / `VIEWMODEL_TRUTH PASS` / `NIAGARA_PROBE PASS` (3695 authored / 1048 active / 16 systems in this probe's map scope; the payload-wide census is 3308 active / 36 systems) |
@@ -96,7 +96,7 @@ first.
 | GC / turret / civilian (P0a/W10) | `GC_PROBE PASS` (55) / `GC_TRIGGER PASS` (21) / `TURRET_PROBE PASS` (229 actors, 1145 parts, 0 hidden) / `W10A2_CIV_SUMMARY: fails=0 passed=23` |
 | collision (W10-P2 truth) | `COL_MAPS PASS maps=3 min_coverage=0.869 dropped=0 planar_skipped=2 coverage_ppm=868852` — authored element coverage 0.910/0.912/0.869, `no_record=0`, no invented fallback |
 | lock inventory | `applied=162 containers=152 door_nodes=10 state=APPLIED` |
-| E2E | `fails=0 passed=310 total=310` (T1=117 T2=110 T3=25 T4=14 S2=22 A2=22; a2 runs inside `all`) |
+| E2E | `fails=0 passed=311 total=311` (T1=117 T2=111 T3=25 T4=14 S2=22 A2=22; S2's 22 already include the S2C Cleanout checks S2-13…S2-22; a2 runs inside `all`) |
 | E2E tier a2 | `SUMMARY: fails=0 passed=22 total=22` (`static_bookcase_leaves>=20`) |
 | E2E tier p2 | `P2_SUMMARY: expected_fail=0 expected_delta=0 fixed=0 unexpected_fail=0` (17/17; both pants checks are hard) |
 | parity-only (P0b) | `PARITY_ONLY_SUMMARY: fails=0 passed=60 rules=11 restoration=11 expansion=0` |
@@ -106,17 +106,17 @@ first.
 | AEM suite 123 (P4.1) | `AEM_PROBE: fails=0 passed=77` (no PENDING after the producer regen) |
 | cubemap suite 124 (P4.1) | `CUBEMAP_PROBE: fails=0 passed=51` (no PENDING; `CUBEMAP_ORIENT` daylight WARN recorded) |
 | P5 UI probe (W10-P5/U-4) | `P5_UI PASS checks=54`; `GEM_PAYLOAD present=true: layers=21` (headless; no visual score) |
-| Den spawn (W10) | `DEN_SPAWN PASS checks=9 fails=0` (`source=authored`, 2434 meshes) |
-| Den window / route NPC (Phase 3C) | `DEN_WINDOW PASS checks=44` / `ROUTE_NPC PASS checks=4 fails=0` (85.4–150.7 m; S19/S20/S22/S23 unreachable) |
+| Den spawn (W10) | `DEN_SPAWN PASS checks=12 fails=0` (`source=authored`, 2434 meshes) |
+| Den window / route NPC (Phase 3C) | `DEN_WINDOW PASS checks=44` / `ROUTE_NPC PASS checks=8 fails=0` (85.4–150.7 m; S19/S20/S22/S23 unreachable) |
 | port capture harness (P0b/P4) | dry-run `poses=9` manifest valid; `P0B_SELFTEST PASS checks=23 fails=0`; `P0B_KF27_REF … met=9/9` (`--reference-only`; the first port `foyer_beam` is 5/9) |
 | route runner self-test (Phase 0a) | `P0B_ROUTE_SELFTEST PASS checks=62 fails=0`; `bash -n` on `p0b_route.sh` and `p0b_live_capture.sh` |
 | producer tests (P1/2) | `make test-producers` + `build/qa/test_parse_nav.py` 7/7; `STEALTHBALL_ARRAY_TEST PASS checks=22`; `UI_PIXEL_STATS_TEST PASS checks=15` |
 | P5 capture filter (U-2) | `CAPTURE_P5_FILTER_TEST PASS checks=5` |
 | `make texture-cap-check` | OK — 796 capped, 1 alpha-critical kept, 0 offenders (target set 1567 after the accepted `texture_refs 1523→1522` drop) |
 | `make audit` | exit 0, tracked baseline matches, disk-backed coverage (12664/12703 (floor 12660/12703)), 0 unexpected, exact-case 0 unexpected, 13/13 content groups |
-| `make string-audit` | `UI_STRINGS total=311 routed=311 authored=199 routed_authored=199 invented=112` (ceiling 112; one documented `Thieves' Den` port copy at `contract_table_ui.gd:362`) |
+| `make string-audit` | `UI_STRINGS total=311 routed=311 authored=199 routed_authored=199 invented=112` (ceiling 112; one documented `Thieves' Den` map-name port copy at `_display_name_for`, currently `contract_table_ui.gd:381`; `hud.gd:4238` order-gated twin) |
 | perf-guard contract | `PERF_GUARD_TEST PASS checks=78 fails=0` — a wrapper/thermal-contract test, **not** a performance measurement; the sustained-run/VRAM/thermal matrix stays pending |
-| export preset guard (W12) | `EXPORT_PRESET_GUARD SELFTEST PASS checks=2 fails=0` (real preset + leading-`#` sabotage) |
+| export preset guard (W12) | `EXPORT_PRESET_GUARD SELFTEST PASS checks=9 fails=0` (1 real preset + 7 sabotage + 1 literal-bang) |
 | S12 override matrix (W12) | `S12_OVERRIDE_MATRIX PASS checks=8 fails=0` |
 | vgmstream hash contract (W12) | `FETCH_VGMSTREAM_TEST checks=7 fails=0` (inside `producer_tests`) |
 | navmesh path rejection (W12) | `navmesh_spike.sh` escaping/metacharacter `TAT2_NAV_JSON` exit 2 (inside `p0b_route_self_test`) |
@@ -133,10 +133,10 @@ The real extraction exposed one producer bug: array slices were written as
 `PORT_APPROX`; `Exporter.cs` now always adds the extension dot and the array
 rebinds (`GEM_PAYLOAD present=true: layers=21`). `parse_nav` was added to the
 audit `PRODUCERS` map (it was a `NORMALIZERS` entry with no baseline stamp).
-The current set is **63 gates**, measured at `a0030f6` (one serial run,
+The current set is **64 gates**, measured at `a0030f6` (one serial run,
 23m38s; [`docs/reports/phase3-final-gates-20261128.md`](docs/reports/phase3-final-gates-20261128.md)):
-compile **234/0**, `run_tests` **329/0** (suites 119/121/122/123/124/125/126),
-manifest **112 tracked / 73 reachable / 39 retired / 0 orphans**, e2e_errscan
+compile **244/0**, `run_tests` **336/0** (suites 119/121/122/123/124/125/126),
+manifest **115 tracked / 76 reachable / 39 retired / 0 orphans**, e2e_errscan
 **31/33 + 0-1/2 + 482-556/578 new=0**, audio **135/0**, VO 60/0, AEM 77/0,
 cubemap 51/0 (all three now produced in-run), P5 UI 54, beams 9, landscape 7,
 nav 97, GC 55, doors **49**, locks **162 = 152 containers + 10 doors**,
@@ -145,8 +145,9 @@ capture 9 poses / self-test 23 / KF27 9/9
 filter included, audit 12664/12703 (floor 12660/12703) and texture
 cap 1567/796/1/0 unchanged. GPU-measured: the mirror readback is PASS
 (`pass=1`), the UI capture is 28/28 frames (prompt rows 3.03–4.32, a UI2-03
-DELTA), the KF27 wide and pinned poses are 5/9 (framing lands the card at
-18.0/40.0; the four failures are beam material terms), the landscape `gap_view`
+DELTA), the KF27 wide pose is 8/9 and the pinned pose is 5/9 (wide framing
+lands the card at 18.0/40.0 with only `glow_falloff` failing; the four pinned
+failures are beam material/registration terms), the landscape `gap_view`
 A/B has a subject (~1 %, RMSE discard↔raw 1.0077, off↔raw 0.0769), the IBL
 ambient energy is 0.001540 (not a win; `TAT2_IBL=off` stays the default), the
 AEM meter residual is 0.000 EV at a 2.14 EV scene-anchor gap (`TAT2_AEM=fixed`
@@ -454,7 +455,8 @@ build/qa/             tracked capture/probe/export-stamp scripts; PNG output ign
   `tools/parse_nav.py` writes `game/data/generated/nav/<map>.nav.bin` +
   `manifest.json` from the extractor `nav` output. Guildhall is 2,958 tiles /
   14,709 walkable polys / **221 raw off-mesh records -> 123 exact pairs -> 80
-  logical links** (35 bidirectional); Old Manor 216 -> 113 -> 64; FTUE 11 -> 8
+  logical links** (census v2: **78 bidirectional + 2 one-way**; the legacy
+  v1 canonical-only count read 35 bidirectional + 45 one-way); Old Manor 216 -> 113 -> 64; FTUE 11 -> 8
   -> 4. Do not create one link per raw record. Area ids are per-map
   (`NavArea_Default=63` is walkable, never null; Guildhall/FTUE Door=4/Bushes=3,
   Old Manor Door=3/Bushes=4), so never hard-code a global `63/62/1/3/4` table.
@@ -561,7 +563,7 @@ tools/godot … test_m2_player.gd         # fails=0
 tools/godot … probe_leak.gd             # expected result or documented warning
 tools/godot … probe_collision_authored.gd  # COL_MAPS PASS, element coverage >= 0.868, no_record=0, dropped=0
 tools/godot … probe_lock_inventory.gd   # applied == 152 containers + 10 door nodes (=162), never 0
-tools/godot … run_e2e_tests.gd          # 310/310, no new failures
+tools/godot … run_e2e_tests.gd          # 311/311, no new failures
 tools/godot … test_parity_only.gd       # PARITY_ONLY_SUMMARY: fails=0 (needs TAT2_PARITY_ONLY proof)
 tools/godot … test_w10a2_cream.gd       # CREAM_PROOF: GREEN passes=5, exit 0 (suite 119)
 tools/godot … test_audio_control.gd     # AUDIO_CONTROL_SUMMARY: fails=0 checks=135
@@ -569,8 +571,8 @@ tools/godot … test_vo_director.gd       # VO_DIRECTOR_SUMMARY: fails=0 checks=
 tools/godot … probe_auto_exposure.gd    # AEM_PROBE: fails=0 passed=77 (suite 123)
 tools/godot … probe_cubemap.gd          # CUBEMAP_PROBE: fails=0 passed=51 (suite 124)
 tools/godot … probe_p5_ui.gd            # P5_UI PASS checks=54, GEM_PAYLOAD present=true layers=21
-tools/godot … probe_den_spawn.gd        # DEN_SPAWN PASS checks=9 fails=0
-tools/godot … probe_p1_safe.gd          # P1_SAFE PASS checks=86 fails=0
+tools/godot … probe_den_spawn.gd        # DEN_SPAWN PASS checks=12 fails=0
+tools/godot … probe_p1_safe.gd          # P1_SAFE PASS checks=91 fails=0
 tools/godot … probe_p1_doors.gd         # P1_DOORS checks=49 fails=0
 tools/godot … probe_p1_beams.gd         # P1_BEAMS PASS checks=9 fails=0
 tools/godot … probe_p1_ward.gd          # P1_WARD PASS checks=44

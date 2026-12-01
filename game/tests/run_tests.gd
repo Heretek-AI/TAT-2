@@ -4295,6 +4295,28 @@ func _initialize() -> void:
 		if int((mk48_ammo.get("charges") as Dictionary).get(pk48_k, -999)) != int(pk48_max[pk48_k]):
 			printerr("FAIL: 48 ammo refill key not restored to max: ", pk48_k)
 			sp48_ok = false
+	# #116: the ammo cache grants the authored +1 bottle rate, never an
+	# invented stockpile. AMMO_REFILL_MAX carries no bottle key.
+	if (pk48_consts.get("AMMO_REFILL_MAX", {}) as Dictionary).has("bottle"):
+		printerr("FAIL: 48 AMMO_REFILL_MAX must not carry an invented bottle max (#116)")
+		sp48_ok = false
+	if int((mk48_ammo.get("charges") as Dictionary).get("bottle", -999)) != int(pk48_consts.get("AMMO_BOTTLE_GRANT", 1)):
+		printerr("FAIL: 48 ammo cache did not grant the authored +1 bottle (#116)")
+		sp48_ok = false
+	# Increment semantics: a second cache interact grants one more bottle,
+	# it does not overwrite the stockpile to a max.
+	var mk48_ammo2: Node = P1MockActor.new()
+	var pk48_ammo2: Node = pk48_scr.new()
+	pk48_ammo2.call("setup", 1, "")
+	(mk48_ammo2.get("charges") as Dictionary)["bottle"] = 2
+	pk48_ammo2.call("interact", mk48_ammo2)
+	if int((mk48_ammo2.get("charges") as Dictionary).get("bottle", -999)) != 2 + int(pk48_consts.get("AMMO_BOTTLE_GRANT", 1)):
+		printerr("FAIL: 48 ammo cache bottle grant is not a +1 increment (#116)")
+		sp48_ok = false
+	for pk48_k2: Variant in pk48_max.keys():
+		if int((mk48_ammo2.get("charges") as Dictionary).get(pk48_k2, -999)) != int(pk48_max[pk48_k2]):
+			printerr("FAIL: 48 ammo refill key not restored to max on stocked actor: ", pk48_k2)
+			sp48_ok = false
 	var mk48_hp: Node = P1MockActor.new()
 	mk48_hp.set("health", 20.0)
 	var pk48_hp: Node = pk48_scr.new()
@@ -4305,7 +4327,7 @@ func _initialize() -> void:
 		sp48_ok = false
 	# These mock actors/pickups are never parented to the tree; unparented
 	# Nodes are not auto-freed and leaked at exit (suite 48 hygiene).
-	for pk48_node: Node in [mk48_throw, pk48_throw, mk48_ammo, pk48_ammo, mk48_hp, pk48_hp]:
+	for pk48_node: Node in [mk48_throw, pk48_throw, mk48_ammo, pk48_ammo, mk48_ammo2, pk48_ammo2, mk48_hp, pk48_hp]:
 		if is_instance_valid(pk48_node) and not pk48_node.is_queued_for_deletion():
 			pk48_node.free()
 	# Alerted/combat fallback: BP-authored MaxWalkSpeed/100 == state_speeds == guard const.

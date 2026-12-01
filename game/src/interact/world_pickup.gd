@@ -6,7 +6,8 @@ extends Area3D
 ## Interaction effects (documented approximations — the cooked UE graphs
 ## serialize no heal/refill amounts):
 ##   throwable -> +1 bottle charge on the player ("bottle" charges key)
-##   ammo      -> refill every tool charge key to its documented max
+##   ammo      -> refill every tool charge key to its documented max, plus
+##                +1 bottle (the authored per-pickup rate; #116)
 ##   health    -> restore the player to full HP (InteractDuration 1.0 s is
 ##                the real extracted BP_Health_Pickup value; the hold-to-use
 ##                timing itself is instant here like the other pickups)
@@ -19,16 +20,22 @@ const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const VISIBILITY_RANGE_END_M: float = 45.0
 
 ## Documented approximation: cooked graphs carry no refill amounts, so ammo
-## restores every charge key to its extracted/initial max (see
+## restores every tool charge key to its extracted/initial max (see
 ## thief_character.gd SLITHERSAP_CHARGES/SMOKE_CHARGES and the infinite
-## fairy display value).
+## fairy display value). Bottles are excluded: bottles are map pickups
+## granting +1 each (THROWABLE path), and the authored throwable slot
+## carries MaxAmmo 1 (BP_Tool_Throwable_Distraction_Base.json) while the
+## cooked ammo-refill graph serializes no bottle amount — so the cache
+## grants one bottle per interact (#116), never an invented stockpile.
 const AMMO_REFILL_MAX: Dictionary = {
 	"slithersap": 4,
 	"smoke_bomb": 1,
 	"pickpocket_fairy": 999,
 	"grapple": 4,
-	"bottle": 99,
 }
+## Authored per-pickup bottle rate applied by the ammo cache (#116): one
+## bottle per interact, matching the THROWABLE +1 grant.
+const AMMO_BOTTLE_GRANT: int = 1
 
 var kind: int = Kind.THROWABLE
 var mesh_res_path: String = ""
@@ -148,6 +155,9 @@ func interact(actor: Node) -> void:
 				return
 			for key in AMMO_REFILL_MAX.keys():
 				(ch2 as Dictionary)[key] = int(AMMO_REFILL_MAX[key])
+			# #116: bottles grant the authored +1 per-pickup rate (same as
+			# the THROWABLE path), never an invented stockpile refill.
+			(ch2 as Dictionary)["bottle"] = int((ch2 as Dictionary).get("bottle", 0)) + AMMO_BOTTLE_GRANT
 			if actor.has_signal("tool_used"):
 				actor.emit_signal("tool_used", "ammo_refill", -1)
 		Kind.HEALTH:

@@ -387,7 +387,15 @@ string audit **311/311/199/199/112**; perf guard **78/78**.
   The 3 unnamed music keys / 24 unnamed buses are **not recoverable from the
   cook** (0/91 `AudioBus` named, no `AkTrigger`); the 5 unproduced `FS_Layers`
   values are a `PORT_DECISION` with the double-ban rationale refuted. Not a full
-  mix/music/VO port.
+  mix/music/VO port. #101 raises the modelled slice without touching the cook:
+  all 9 id-only switch groups (via `unnamed_values`) and 3 of 4 id-only state
+  groups (via authored override states) are settable by id with totals 23/8/50
+  pinned (the 4th has no authored values or states and stays fail-closed),
+  `Character_isLocal` = 1.0 is recorded at control load, the authored
+  music-playing flag tracks real music playback, and `Player_Downed` tracks the
+  real downed flag (restored on revive/spawn). Switches with no consumer path
+  stay unwired on purpose (`select_media` only serves footsteps); the 3
+  unresolved music keys stay id-only.
 - **P5 UI — headless-verified, not visually scored.** Light Gem lit-cap +
   direction plus the U-4 authored 21-slice array bind/selection (payload absent
   in this tree; the synthetic 21-layer bind and the derived mapping are pinned

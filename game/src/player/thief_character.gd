@@ -566,6 +566,11 @@ func _ready() -> void:
 	_input_ctx = get_node_or_null("/root/InputContext")
 	_apply_tuning()
 	_build_body()
+	# A fresh spawn is never downed. This also clears a stale Downed left on
+	# the authored control plane by a previous run (fail-closed when the plane
+	# is absent, like the per-tick RTPC pushes below).
+	if AudioManager != null and AudioManager.has_method("set_state"):
+		AudioManager.set_state("Player_Downed", "Normal")
 	if not OS.has_feature("headless") and DisplayServer.get_name() != "headless" and not MobileProfile.is_mobile():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -899,6 +904,10 @@ func _enter_downed() -> void:
 	_bj_pending.clear() # a queued KO must not land after the player is down/captured
 	_tp_takedown_stop() # P2: the attacker montage kept playing over the KO loop; stop it on downed.
 	downed_started.emit(_downed_duration)
+	# The authored `Player_Downed` state tracks the real downed flag (fail-closed
+	# when the control plane is absent, like the per-tick RTPC pushes).
+	if AudioManager != null and AudioManager.has_method("set_state"):
+		AudioManager.set_state("Player_Downed", "Downed")
 
 
 func _tick_downed(delta: float) -> void:
@@ -928,6 +937,9 @@ func revive() -> void:
 	health_changed.emit(health, max_health)
 	post_revive_ttl = post_revive_cooldown_s
 	revived.emit() # P2 hygiene: downed-cleared counterpart to downed_started/downed.
+	# Help-up clears the authored downed state (same fail-closed guard as above).
+	if AudioManager != null and AudioManager.has_method("set_state"):
+		AudioManager.set_state("Player_Downed", "Normal")
 
 
 func _build_body() -> void:

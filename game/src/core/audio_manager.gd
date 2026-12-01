@@ -159,21 +159,35 @@ const CONTROL_SWITCH_GAIT: String = "Character_Movement_Mode"
 const CONTROL_SWITCH_MATERIAL: String = "FS_Material"
 const CONTROL_SWITCH_LAYER: String = "FS_Layers"
 const CONTROL_SWITCH_LOCAL: String = "Character_IsLocallyControlled"
-## W11-D: the five authored mix parameters this port has real callers for
-## (stamina, crouch, fall velocity, rain, disguise). Each caller converts its
-## game-side unit into the authored game-parameter domain before `set_rtpc`;
-## the authored curve itself is never rescaled:
+## Single-player companion of the switch above: the shipped bank authors both
+## a `Character_IsLocallyControlled` switch (Local/Remote) and a 0..1
+## `Character_isLocal` RTPC (27 of its 36 node rows are the exact Linear
+## [0,-1] -> [1,0] curve, so the authored gain at the local 1.0 is 0 dB).
+const CONTROL_RTPC_IS_LOCAL: String = "Character_isLocal"
+## The shipped bank authors a `Music_Detection_MusicPlaying_RTPC` 0..1 flag
+## whose volume curve sits on the music containers the port plays (6 exact
+## Linear [0,0] -> [1,-1] rows: -1 dB while music plays). It tracks real
+## playback: 1.0 while an authored music event plays, 0.0 when it stops.
+const CONTROL_RTPC_MUSIC_PLAYING: String = "Music_Detection_MusicPlaying_RTPC"
+## W11-D: the authored mix parameters this port has real callers for
+## (stamina, crouch, fall velocity, rain, disguise, locality, music flag).
+## Each caller converts its game-side unit into the authored game-parameter
+## domain before `set_rtpc`; the authored curve itself is never rescaled:
 ##   * `Character_Stamina_RTPC`      player 0..max_stamina -> authored 0..100
 ##   * `Character_FS_isCrouching`    bool                  -> authored 0..1
 ##   * `Character_Fall_Velocity_Z`   m/s * 100             -> authored cm/s
 ##   * `Weather_Rain_Intensity`      preset 0..1           -> authored 0..1
 ##   * `Character_DisguiseIntegrity` player 0..100         -> authored 0..1
+##   * `Character_isLocal`           always 1.0 (single-player local; control load)
+##   * `Music_Detection_MusicPlaying_RTPC` 1.0 while authored music plays, else 0.0
 const AUTHORED_RTPCS: Array[String] = [
 	"Character_Stamina_RTPC",
 	"Character_FS_isCrouching",
 	"Character_Fall_Velocity_Z",
 	"Weather_Rain_Intensity",
 	"Character_DisguiseIntegrity",
+	"Character_isLocal",
+	"Music_Detection_MusicPlaying_RTPC",
 ]
 ## The player's disguise-integrity game unit (it starts at 100.0). The authored
 ## `Character_DisguiseIntegrity` RTPC curve is 0..1, so this is only the
@@ -866,6 +880,13 @@ func _load_control() -> void:
 	# Single-player build: every character is locally controlled. The authored
 	# group exists so a networked build could flip it; the port never sets Remote.
 	_c_set_switch(CONTROL_SWITCH_LOCAL, "Local")
+	# Single-player build: the local character is the only character. The
+	# authored `Character_isLocal` RTPC is the 0..1 companion of the switch
+	# above (exact Linear [0,-1] -> [1,0] on 27 of its 36 node rows, so the
+	# authored gain at the local 1.0 is exactly 0 dB). Recorded and exposed
+	# through authored_rtpc_state(); like the other W11-D parameters it is not
+	# applied to a global bus.
+	_c_call("set_rtpc", [CONTROL_RTPC_IS_LOCAL, 1.0])
 
 
 ## Calls a method on the control helper when it exists; null otherwise.
@@ -1393,6 +1414,11 @@ func _start_music_event(ev: String, kind: String, trim_db: float, fade_s: float)
 			_music_fading = false
 		)
 	_music_kind = kind
+	# The authored "music is playing" flag tracks real playback: 1.0 while an
+	# authored event plays (recorded and exposed; the gain stays with the
+	# detection-driven music term, the port's one music consumer, rather than
+	# stacking a second -1 dB offset onto the calibrated trim).
+	_c_call("set_rtpc", [CONTROL_RTPC_MUSIC_PLAYING, 1.0])
 	return true
 
 
@@ -1412,6 +1438,9 @@ func stop_music(fade_s: float = 0.4) -> void:
 	_music_player = null
 	_music_kind = ""
 	_music_fading = false
+	# Playback ended (or was already silent): clear the authored music-playing
+	# flag. Fail-closed when the control plane is absent.
+	_c_call("set_rtpc", [CONTROL_RTPC_MUSIC_PLAYING, 0.0])
 	if not is_instance_valid(p):
 		return
 	if fade_s <= 0.0:
@@ -1518,12 +1547,14 @@ func _current_music_event() -> String:
 
 
 ## W11-D: the authored mix parameters with real callers in this port, with the
-## exact curve values at their current setting. The five curves live on
-## ActorMixer/LayerContainer nodes the port does not instantiate as buses, so
-## they are recorded and exposed rather than applied to a global bus (a global
-## application would fight the slider + duck contract pinned by
+## exact curve values at their current setting. The seven curves live on
+## ActorMixer/LayerContainer/MusicContainer nodes the port does not instantiate
+## as buses, so they are recorded and exposed rather than applied to a global
+## bus (a global application would fight the slider + duck contract pinned by
 ## test_audio_mix.gd). The crouch curve is the exception: `play_footstep` adds
-## its exact authored gain to the footstep playback.
+## its exact authored gain to the footstep playback. The detection curve is the
+## other exception: `set_detection_level` applies its music-node gain and pitch
+## to the live music player.
 func authored_rtpc_state() -> Dictionary:
 	var out: Dictionary = {}
 	for name: String in AUTHORED_RTPCS:

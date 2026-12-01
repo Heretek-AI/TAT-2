@@ -87,6 +87,13 @@ say "P1_GATES start head=$HEAD_SHA branch=$BRANCH godot=$GODOT_VERSION"
 
 GATE_COUNT=0
 EXPECTED_COUNT=0
+# Executed-count assertion (mirrors run_final_gates.sh EXPECTED_GATES): every
+# `gate`/`gate_marker`/`gate_marker_re` invocation bumps GATE_COUNT, so a
+# deleted or duplicated invocation fails before the PASS line. The single
+# `expected_gate` (cream RED proof) bumps EXPECTED_COUNT instead and is not
+# part of this count.
+# 40: 35 P0b gates + 5 P1 route-content probes (issue #130).
+EXPECTED_P0B_GATES=40
 
 _open_log() { # <name> <log> <command...>
 	local name="${1:?gate name}"
@@ -419,6 +426,11 @@ gate audit "$OUT/audit.log" make audit
 gate texture_cap "$OUT/texture_cap.log" make texture-cap-check
 gate perf_guard "$OUT/perf_guard.log" build/qa/test_perf_guard.sh
 gate gate_ratchet "$OUT/gate_ratchet.log" make gate-ratchet
+
+if [ "$GATE_COUNT" -ne "$EXPECTED_P0B_GATES" ]; then
+	say "P1_GATES FAIL gate_count=$GATE_COUNT expected=$EXPECTED_P0B_GATES (a gate was skipped, duplicated or not executed)"
+	exit 6
+fi
 
 say "P1_GATES PASS head=$HEAD_SHA gates=$GATE_COUNT expected_gates=$EXPECTED_COUNT"
 say "P1_GATES evidence=$OUT summary=$SUMMARY"

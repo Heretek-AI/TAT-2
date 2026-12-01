@@ -8735,46 +8735,90 @@ func _run_suite97(host: Node) -> Array[String]:
 	var noise_bus: Node = host.get_node_or_null("NoiseBus")
 
 	# 91a. The five dropped sight fields: every fallback value equals the raw
-	# authored asset, and the derived frustum is the audit's arithmetic.
-	var raw: Variant = _repo_json("extracted/json/AI/Controllers/AIC_GuardBase.json")
-	if raw is Array:
-		var raw_rows: Array = []
-		for obj_v: Variant in (raw as Array):
+	# authored asset, and the derived frustum is the audit's arithmetic. All
+	# four controller profiles are diffed (guardbase 4 rows, bouncer and
+	# hauntstable 3 rows -- neither ships a Drowsy row -- civilian 4 rows);
+	# the row-key set per asset is pinned too, so an asset that gains or loses
+	# a row fails instead of passing silently.
+	var pairs: Array = [
+		["sight_radius_m", "SightRadius"],
+		["lose_sight_radius_m", "LoseSightRadius"],
+		["peripheral_half_angle_deg", "PeripheralVisionAngleDegrees"],
+		["minimum_sight_radius_m", "MinimumSightRadius"],
+		["point_of_view_backward_offset_m", "PointOfViewBackwardOffset"],
+		["near_clipping_radius_m", "NearClippingRadius"],
+		["frustum_aspect_ratio", "FrustumAspectRatio"],
+		["frustum_pitch_deg", "FrustumPitch"],
+	]
+	# Authored Fresh elevation band per profile (centre = frustum pitch,
+	# half-width = atan(tan(horizontal half) / aspect)).
+	var want_bands: Dictionary = {
+		"guardbase": Vector2(-44.75, 0.75),
+		"bouncer": Vector2(-55.96, 13.96),
+		"hauntstable": Vector2(-44.75, 0.75),
+		"civilian": Vector2(-50.79, 10.79),
+	}
+	var controllers: Dictionary = SightModel.call("asset_controllers")
+	var mismatches: Array[String] = []
+	var sight_checked: int = 0
+	var sight_skipped: int = 0
+	for profile_v: Variant in controllers.keys():
+		var profile: String = str(profile_v)
+		var spec: Dictionary = controllers[profile_v] as Dictionary
+		var sraw: Variant = _repo_json("extracted/json/AI/Controllers/" + str(spec.get("file", "")))
+		if not (sraw is Array):
+			sight_skipped += 1
+			continue
+		var srows: Dictionary = {}
+		for obj_v: Variant in (sraw as Array):
 			var obj: Dictionary = obj_v as Dictionary
 			var props: Dictionary = obj.get("Properties", {}) as Dictionary
 			if props.has("_EscalationStateToSettings"):
-				raw_rows = props["_EscalationStateToSettings"] as Array
+				for kv_v: Variant in (props["_EscalationStateToSettings"] as Array):
+					var kv: Dictionary = kv_v as Dictionary
+					srows[str(kv.get("Key", "")).split("::")[-1]] = kv.get("Value", {})
 				break
-		var names: Array[String] = ["Drowsy", "Fresh", "Mindful", "Vigilant"]
-		var mismatches: Array[String] = []
-		for i: int in range(mini(names.size(), raw_rows.size())):
-			var v: Dictionary = ((raw_rows[i] as Dictionary).get("Value", {}) as Dictionary)
-			var row: Dictionary = SightModel.call("row", "guardbase", names[i])
-			var pairs: Array = [
-				["sight_radius_m", "SightRadius"],
-				["lose_sight_radius_m", "LoseSightRadius"],
-				["peripheral_half_angle_deg", "PeripheralVisionAngleDegrees"],
-				["minimum_sight_radius_m", "MinimumSightRadius"],
-				["point_of_view_backward_offset_m", "PointOfViewBackwardOffset"],
-				["near_clipping_radius_m", "NearClippingRadius"],
-				["frustum_aspect_ratio", "FrustumAspectRatio"],
-				["frustum_pitch_deg", "FrustumPitch"],
-			]
+		var want_rows: Array = (spec.get("rows", []) as Array).duplicate()
+		var got_keys: Array = srows.keys()
+		got_keys.sort()
+		want_rows.sort()
+		if got_keys != want_rows:
+			mismatches.append("%s rows %s want %s" % [profile, str(srows.keys()), str(spec.get("rows", []))])
+			continue
+		for sname_v: Variant in (spec.get("rows", []) as Array):
+			var sname: String = str(sname_v)
+			var v: Dictionary = srows[sname] as Dictionary
+			var row: Dictionary = SightModel.call("row", profile, sname)
 			for pair: Array in pairs:
 				var ours: float = float(row.get(str(pair[0]), -9999.0))
 				var authored_cm: float = float(v.get(str(pair[1]), -9999.0))
-				var expect: float = authored_cm
-				if str(pair[0]).ends_with("_m"):
-					expect = authored_cm / 100.0
+				var expect: float = authored_cm / 100.0 if str(pair[0]).ends_with("_m") else authored_cm
 				if absf(ours - expect) > 0.0001:
-					mismatches.append("%s.%s=%s want %s" % [names[i], str(pair[0]), str(ours), str(expect)])
-		var band: Vector2 = SightModel.call("elevation_band_deg", SightModel.call("row", "guardbase", "Fresh"))
-		if not mismatches.is_empty():
-			problems.append("91a sight rows differ from the authored asset: " + ", ".join(mismatches))
-		elif absf(band.x - -44.75) > 0.1 or absf(band.y - 0.75) > 0.1:
-			problems.append("91a Fresh elevation band %s want [-44.75, 0.75]" % str(band))
-	else:
+					mismatches.append("%s.%s.%s=%s want %s" % [profile, sname, str(pair[0]), str(ours), str(expect)])
+			sight_checked += 1
+		var band: Vector2 = SightModel.call("elevation_band_deg", SightModel.call("row", profile, "Fresh"))
+		if not (want_bands as Dictionary).has(profile):
+			mismatches.append("%s has no pinned Fresh elevation band" % profile)
+			continue
+		var want_band: Vector2 = want_bands[profile] as Vector2
+		if absf(band.x - want_band.x) > 0.1 or absf(band.y - want_band.y) > 0.1:
+			mismatches.append("%s Fresh elevation band %s want %s" % [profile, str(band), str(want_band)])
+	# 91a-ii. Bouncer/Hauntstable ship no Drowsy row: the fallback reuses Fresh
+	# verbatim, so a half-asleep bouncer keeps authored values. Pin it.
+	for eg_profile: String in ["bouncer", "hauntstable"]:
+		if not (controllers as Dictionary).has(eg_profile):
+			continue
+		var drow: Dictionary = SightModel.call("row", eg_profile, "Drowsy")
+		var frow: Dictionary = SightModel.call("row", eg_profile, "Fresh")
+		for pair2: Array in pairs:
+			if absf(float(drow.get(str(pair2[0]), -9999.0)) - float(frow.get(str(pair2[0]), -9998.0))) > 0.0001:
+				mismatches.append("%s.Drowsy.%s=%s want Fresh %s" % [eg_profile, str(pair2[0]), str(drow.get(str(pair2[0]))), str(frow.get(str(pair2[0])))])
+	if not mismatches.is_empty():
+		problems.append("91a sight rows differ from the authored asset: " + ", ".join(mismatches))
+	elif sight_skipped > 0:
 		print("[91a] SKIP: extracted/ absent, authored sight rows not compared")
+	elif sight_checked != 14:
+		problems.append("91a sight rows checked=%d want 14 (4 guardbase + 3 bouncer + 3 hauntstable + 4 civilian)" % sight_checked)
 
 	# 91b. The frustum matrix: behind = outside, in front = inside, a balcony
 	# above the horizon = outside, point blank = inside (near clip).

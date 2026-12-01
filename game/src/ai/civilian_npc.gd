@@ -45,6 +45,8 @@ extends CharacterBody3D
 
 const AnimLib := preload("res://src/core/animation_library.gd")
 const HearingData := preload("res://src/ai/hearing_data.gd")
+const HearingOcclusion := preload("res://src/ai/hearing_occlusion.gd")
+const WeatherProfile := preload("res://src/core/weather_profile.gd")
 const SightModel := preload("res://src/ai/sight_model.gd")
 const NavSteering := preload("res://src/ai/nav_steering.gd")
 ## Standalone prop material binding (W10-A2): the civilian GLBs ship no images,
@@ -61,6 +63,22 @@ const IDLE_MAX_S: float = 5.0
 const ARRIVE_DIST_M: float = 0.4
 const STUCK_TIMEOUT_S: float = 8.0
 const MAX_TARGET_ATTEMPTS: int = 8
+
+## Authored hearing sense (AIC_Civilian TATAISenseConfig_Hearing.HearingRange
+## 2500 cm = 25.0 m, the same authored value as the guard HearingRange in
+## guard_ai.json). The hear radius below is the authored stim MaxRange x the
+## record surface multiplier, capped by this range x the listener-side weather
+## x perception multiplier -- the same stack guard_ai._hear applies.
+const CIVILIAN_HEARING_RANGE_M: float = 25.0
+## Authored query-mask accept-all (guard hearing_query_mask default 127; every
+## civilian-relevant authored row carries 127 and the footstep rows carry 30,
+## which still shares a bit with 127). A test may pin a narrower mask to prove
+## the gate; the default hears exactly what the authored rows allow.
+const CIVILIAN_HEARING_QUERY_MASK: int = 127
+## W7H indoor weather scope, same authored rule as the guard listener (a
+## straight-up ceiling probe, throttled; see guard_ai WEATHER_SCOPE_*).
+const CIVILIAN_WEATHER_SCOPE_PROBE_SEC: float = 1.0
+const CIVILIAN_WEATHER_SCOPE_MOVE_M: float = 2.0
 
 ## Authored civilian stats (CT_AIStats CivilianBaseHealth / CivilianKnockoutDuration).
 const CIVILIAN_MAX_HP: float = 40.0
@@ -123,6 +141,18 @@ var _flee_from: Vector3 = Vector3.ZERO
 var _nav: NavSteering = NavSteering.new()
 var yelps: int = 0
 var last_sight_distance_m: float = -1.0
+## W6G authored hearing listener state (guard_ai._hear parity). The port
+## authors no gameplay tag for Status.Nervous on civilians, so perception_tags
+## stays empty (multiplier 1.0) until a system pushes one; the plumbing is
+## asserted by the 91l-bis perception case.
+var hearing_query_mask: int = CIVILIAN_HEARING_QUERY_MASK
+var perception_tags: Array[String] = []
+var _weather_sound_carry: float = 1.0
+var _weather_indoors: bool = false
+var _weather_scope_next_ms: int = 0
+var _weather_scope_pos: Vector3 = Vector3.ZERO
+## Hearing diagnostics: stimuli refused by acoustic occlusion.
+var heard_blocked_by_wall: int = 0
 
 
 ## Must be called before add_child.
@@ -155,8 +185,55 @@ func _ready() -> void:
 	_pick_new_target()
 	_idle_ttl = randf_range(0.5, 2.0)
 	_nav.setup(self)
+	refresh_weather_sound_carry()
 	if NoiseBus != null:
 		NoiseBus.noise_record_emitted.connect(_on_noise_record)
+
+
+## Weather sound carry for this civilian's map (authored Weather.SoundCarry
+## row). Same rule as the guard listener: the outdoor side is chosen by the
+## civilian's own ceiling probe, not only by the map preset, and the probe is
+## throttled (CIVILIAN_WEATHER_SCOPE_PROBE_SEC) and re-runs when the civilian
+## has moved. `refresh_weather_sound_carry()` forces a fresh classification
+## at spawn and for tests.
+func refresh_weather_sound_carry() -> void:
+	_update_weather_scope(true)
+
+
+func _update_weather_scope(force: bool = false) -> void:
+	var now_ms: int = Time.get_ticks_msec()
+	var moved: bool = global_position.distance_squared_to(_weather_scope_pos) >= CIVILIAN_WEATHER_SCOPE_MOVE_M * CIVILIAN_WEATHER_SCOPE_MOVE_M
+	if not force and not moved and now_ms < _weather_scope_next_ms:
+		return
+	_weather_scope_next_ms = now_ms + int(CIVILIAN_WEATHER_SCOPE_PROBE_SEC * 1000.0)
+	_weather_scope_pos = global_position
+	var map_id: String = GameState.active_map_id
+	var preset_indoor: bool = WeatherProfile.map_is_indoor(map_id)
+	if preset_indoor or not is_inside_tree() or get_world_3d() == null:
+		_weather_indoors = preset_indoor
+	else:
+		_weather_indoors = WeatherProfile.is_indoors_at(
+			get_world_3d().direct_space_state,
+			global_position + Vector3.UP * 1.2,
+			[get_rid()])
+	_weather_sound_carry = WeatherProfile.sound_carry_multiplier_for_map(map_id, _weather_indoors)
+
+
+## The listener side actually used for the current sound-carry row.
+func weather_indoors() -> bool:
+	return _weather_indoors
+
+
+func hearing_weather_multiplier() -> float:
+	return _weather_sound_carry
+
+
+## One listening-side range multiplier: weather sound carry x the shared-config
+## perception modifiers for the tags currently on this civilian. Applied once,
+## in _on_noise_record; the emitter never applies it.
+func hearing_sense_multiplier() -> float:
+	var perception: float = HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, perception_tags)
+	return maxf(0.0, _weather_sound_carry * perception)
 
 
 ## Authored civilian sight row (AIC_Civilian, Fresh row while calm). Falls back
@@ -558,9 +635,15 @@ func _start_flee(threat: Vector3) -> void:
 	NoiseBus.emit_noise(global_position, 25.0, self, "npc_yelp")
 
 
-## Authored hearing: a Heavy stimulus inside its authored radius (capped by the
-## civilian's own 25 m HearingRange) is enough to run. Light stimuli are ignored:
-## the civilian has no investigation branch in this port.
+## Authored hearing: a Heavy stimulus inside its authored radius is enough to
+## run. Light stimuli are ignored: the civilian has no investigation branch in
+## this port. The radius is the authored stim MaxRange x the record surface
+## multiplier, capped by the civilian HearingRange x the listener-side weather
+## x perception multiplier (the same stack guard_ai._hear applies), and a
+## segment that crosses world geometry is heard only through an authored
+## acoustic portal box with no closed swinging door in it (binary acoustic
+## occlusion, RE-I-05). Legacy tags with no authored stim stay unheard: the
+## civilian has no legacy-loudness branch to feed them to.
 func _on_noise_record(record: Dictionary) -> void:
 	if mode == Mode.DOWNED or mode == Mode.FLEE:
 		return
@@ -574,10 +657,23 @@ func _on_noise_record(record: Dictionary) -> void:
 		return
 	if not HearingData.heard_by(stim, HearingData.FACTION_NEUTRALS):
 		return
+	if not HearingData.accepts_query(stim, hearing_query_mask):
+		return
+	# The listener-side weather scope (indoor/outdoor) can change as the
+	# civilian walks, so refresh it before the multiplier is read.
+	_update_weather_scope()
+	var sense_mult: float = hearing_sense_multiplier()
 	var origin: Vector3 = record.get("origin", global_position)
 	var dist: float = global_position.distance_to(origin)
-	var radius: float = minf(float(stim.get("max_range_m", 0.0)) * float(record.get("surface_multiplier", 1.0)), 25.0)
+	var sense_range: float = maxf(CIVILIAN_HEARING_RANGE_M, 0.0) * sense_mult
+	var radius: float = minf(float(stim.get("max_range_m", 0.0)) * float(record.get("surface_multiplier", 1.0)), sense_range)
 	if dist > radius:
+		return
+	var space: PhysicsDirectSpaceState3D = null
+	if is_inside_tree() and get_world_3d() != null:
+		space = get_world_3d().direct_space_state
+	if not HearingOcclusion.clear(space, HearingOcclusion.listener_eye(self), HearingOcclusion.source_point(origin), [get_rid()]):
+		heard_blocked_by_wall += 1
 		return
 	_start_flee(origin)
 

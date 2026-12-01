@@ -1,7 +1,7 @@
 == FINAL_GATE audit
 COMMAND: make audit
 CWD: .
-STARTED: 2026-11-30T16:37:10-05:00
+STARTED: 2026-12-01T00:36:39-05:00
 
 python3 tools/check_content_overrides.py
 Override rule table:
@@ -38,7 +38,7 @@ Parity classes: parity_restoration=11
 
 CONTENT_OVERRIDES: PASS
 python3 tools/prebake_texture_cap.py --check --cap 1024
-repo: /home/john/Projects/TAT-2
+repo: .
 targets: 1567 (materials.json 1522, code 102, scenes 1, unique 1567, dangling literals skipped 4)
 mode: CHECK (cap 1024 px long edge)
 capped: 796
@@ -129,19 +129,19 @@ engine-dep OK: Engine/Content/BasicShapes/Cone.uasset
 engine-dep OK: Engine/Content/BasicShapes/Cylinder.uasset
 errors.log: 14 known-unsupported BlendSpace, 0 unexpected
 oodle-report: OK lib=liboodle-data-shared.so sha256=f21d70299bbe873f...
-freshness levels: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:53, 108 outputs)
-freshness gameplay: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:53, 23 outputs)
+freshness levels: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-30 23:43, 108 outputs)
+freshness gameplay: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:54, 23 outputs)
 freshness tables: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:53, 161 outputs)
 freshness project_ini: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:54, 1 outputs)
 freshness input_actions: fresh (newest src 2026-11-21 20:41, oldest out 2026-11-29 23:54, 1 outputs)
 freshness mesh_collision: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:54, 1 outputs)
 freshness materials: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:54, 3 outputs)
 freshness audio: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:55, 2 outputs)
-freshness weather: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:54, 17 outputs)
-freshness vfx: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:54, 3 outputs)
+freshness weather: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-30 23:36, 17 outputs)
+freshness vfx: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-30 23:36, 3 outputs)
 freshness anims: fresh (newest src 2026-11-29 23:57, oldest out 2026-11-29 23:57, 996 outputs)
 freshness localization: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:56, 9 outputs)
-freshness scene_variants: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-29 23:53, 1 outputs)
+freshness scene_variants: fresh (newest src 2026-11-29 23:52, oldest out 2026-11-30 23:43, 1 outputs)
 freshness videos: fresh (newest src 2026-06-06 23:27, oldest out 2026-11-21 17:39, 16 outputs)
 content levels: OK   files=107, min=107, invalid=0
 content contracts: OK   entries=16, expected=16, loot_goals=True
@@ -157,8 +157,8 @@ content videos: OK   ogv=15, manifest=15, expected=15, zero_ogv=0
 content scene_variants: OK   count=222, records=222, expected=222
 content niagara: OK   records=3695, min=3695
 provenance: extractor binary is newer than its sources (Exporter.cs)
-baseline: matches /home/john/Projects/TAT-2/tools/audit_baseline.json
+baseline: matches ./tools/audit_baseline.json
 AUDIT PASS
 
 EXIT: 0
-FINISHED: 2026-11-30T16:37:23-05:00
+FINISHED: 2026-12-01T00:36:55-05:00

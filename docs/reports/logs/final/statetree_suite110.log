@@ -1,6 +1,6 @@
 == FINAL_SUPPLEMENT statetree_suite110
 COMMAND: flock /tmp/opencode/tat2-godot.lock -c 'tools/godot --headless --path game --script res://tests/test_w9p4_statetree.gd'
-CWD: /home/john/.local/share/opencode/worktree/318f41/final-evidence
+CWD: ~/.local/share/opencode/worktree/318f41/final-evidence
 NOTE: supplemental one-Godot detail run after build/qa/run_final_gates.sh; suite 110 also ran inside run_tests (PASS line there). This log carries the coverage/parameter lines the report quotes.
 STARTED: 2026-11-26T22:50:26-05:00
 

@@ -1,7 +1,7 @@
 == FINAL_GATE probe_blackjack_race
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_blackjack_race.gd
 CWD: .
-STARTED: 2026-11-30T16:21:59-05:00
+STARTED: 2026-12-01T00:21:25-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -71,10 +71,6 @@ WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D ba
 [phase D] PASS move_out=false c=2.390 ko=true
 [phase D] PASS: wind-up race whiffs after step-out, KOs when still
 BLACKJACK_PROBE PASS fails=0
-WARNING: 14 ObjectDB instances were leaked at exit (run with `--verbose` for details).
-   at: cleanup (core/object/object.cpp:2536)
-ERROR: 4 resources still in use at exit (run with --verbose for details).
-   at: clear (core/io/resource.cpp:822)
 
 EXIT: 0
-FINISHED: 2026-11-30T16:22:03-05:00
+FINISHED: 2026-12-01T00:21:31-05:00

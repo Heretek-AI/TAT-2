@@ -30,6 +30,15 @@ plan.
 Starting point at authoring time: W12 had 63 gates at `a0030f6`; PR #67 later
 merged the first next-session prompt. Re-check all of it.
 
+Adversarial audit 2026-12-01 (`docs/reports/adversarial-audit-20261201T012405Z.md`,
+HEAD `bb1fc88`, PR #84 merged): 7 lanes read-only, tree clean. New tracking:
+#85 (port-copy line drift), #86 (`spawners.json sources` clarity), #87 (Godot
+CVE watch), #88 (SkiaSharp watch); fresh evidence appended to #74/#75 (9 Gamma
+re-confirmed) and #76 (D-01 recency, KF27/AGENTS/nav-split drifts). Still open
+from before: #13, #74, #75, #76, #81. Closed with substance: #69–#73 and the
+W12 burndown set. Start remediation from the audit report §Residuals, not from
+the stale W12 queue below.
+
 ## 2. Triage before assigning work
 
 Classify every candidate issue:
@@ -44,6 +53,8 @@ Classify every candidate issue:
 
 The initial remediation queue included #13, #25, #27, #28, and #31–#49. Read each
 live issue before acting; later waves may already have fixed or superseded it.
+2026-12-01 audit update: #25–#28 and #31–#49 verified closed; active queue is
+#13, #74, #75, #76, #81 plus audit findings #85–#88 (see the audit report).
 Re-check these recorded residuals as well:
 
 - #13 official Cleanout live capture — human-blocked; the Staff-mission capture

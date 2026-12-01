@@ -21,8 +21,9 @@ extends RefCounted
 ## and two profiles the producer never builds: "hauntstable" (3000/3500/40,
 ## aspect 2.0, pitch -22 -- the Bouncer row is NOT Hauntstable's) and
 ## "civilian" (4 rows). Until T01 emits them, AUTHORED_FALLBACK below carries the
-## exact authored values, and `test_ai_perception.gd` asserts every fallback
-## value equals the raw `extracted/json/AI/Controllers/AIC_*.json` field, so the
+## exact authored values, and suite 91a (`run_tests.gd:_run_suite97`) diffs every
+## fallback row that has an authored counterpart against the raw
+## `extracted/json/AI/Controllers/AIC_*.json` field, so the
 ## JSON silently takes over the moment the producer lands and a data patch that
 ## changes a fallback value fails the gate instead of drifting.
 ##
@@ -70,6 +71,11 @@ const CONTRACT_KEYS: Array[String] = [
 ## `extracted/json/AI/Controllers/AIC_{GuardBase,Bouncer,Hauntstable,Civilian}.json`
 ## `_EscalationStateToSettings[i].Value`. Rows are in asset order, which is the
 ## order the producer already names Drowsy/Fresh/Mindful/Vigilant for the guard.
+## Bouncer and Hauntstable ship only Fresh/Mindful/Vigilant (no Drowsy row);
+## their Drowsy fallback rows below reuse Fresh verbatim, so a half-asleep
+## bouncer keeps authored values instead of inventing new ones. Suite 91a pins
+## this via ASSET_CONTROLLERS: every listed row is diffed field-by-field, and
+## the two extrapolated Drowsy rows must equal their profile's Fresh row.
 ## The three extracted fields are repeated here only so the fallback is a
 ## complete row; the consumer prefers the JSON value whenever it is present.
 const AUTHORED_FALLBACK: Dictionary = {
@@ -136,6 +142,25 @@ static func row_is_produced(profile: String, state_name: String) -> bool:
 ## Profiles the producer builds today. Anything else is fallback-only.
 static func produced_profiles() -> Array[String]:
 	return ["guardbase", "bouncer"]
+
+
+## Asset provenance per profile: the shipped controller JSON and the exact
+## escalation row keys it carries. Suite 91a iterates this table, so adding a
+## profile or a row to the game means adding it here and the gate covers it;
+## a row-key change in the raw asset fails the gate instead of passing silently.
+## (Bouncer/Hauntstable carry no Drowsy row; see the AUTHORED_FALLBACK note.)
+const ASSET_CONTROLLERS: Dictionary = {
+	"guardbase": {"file": "AIC_GuardBase.json", "rows": ["Drowsy", "Fresh", "Mindful", "Vigilant"]},
+	"bouncer": {"file": "AIC_Bouncer.json", "rows": ["Fresh", "Mindful", "Vigilant"]},
+	"hauntstable": {"file": "AIC_Hauntstable.json", "rows": ["Fresh", "Mindful", "Vigilant"]},
+	"civilian": {"file": "AIC_Civilian.json", "rows": ["Drowsy", "Fresh", "Mindful", "Vigilant"]},
+}
+
+
+## Probe entry point for suite 91a: the controller file + authored row keys
+## per profile, deep-copied so the probe cannot mutate the constant.
+static func asset_controllers() -> Dictionary:
+	return (ASSET_CONTROLLERS as Dictionary).duplicate(true)
 
 
 static func minimum_sight_radius_m(sight_row: Dictionary) -> float:

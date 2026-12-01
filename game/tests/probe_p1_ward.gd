@@ -45,6 +45,9 @@ const AUTHORED_WARD_SHARDS := 7
 const AUTHORED_BEAM_LENGTH_M := 9.71770508
 const AUTHORED_ALARM_CONE_DEG := 15.0
 const AUTHORED_ALARM_RANGE_M := 15.32772
+## Authored perception.PointOfViewBackwardOffset (100 cm) on every alarm_eye
+## variant -> metric.pov_backward_m (issue #123).
+const AUTHORED_ALARM_POV_M := 1.0
 const AUTHORED_BLOCKER_EMISSIVE := Color(1.0, 0.1307, 0.7967)
 const AUTHORED_VINE_TINT := Color(0.1334, 1.0, 0.0, 1.0)
 const AUTHORED_VINE_PLANE := Vector2(2.6, 3.4)
@@ -319,7 +322,67 @@ func _run() -> void:
 	_check(mission_ok, "mission controller wires the authored ward/beam/alarm ids and lockdown hooks",
 		"mission lockdown wiring missing")
 
-	# ---- 7. Authored shards on the loaded Guildhall ------------------------
+	# ---- 7. Alarm-eye sight origin: authored 1.0 m POV offset (#123) ------
+	# Every alarm_eye variant authors perception.PointOfViewBackwardOffset =
+	# 100 cm -> metric.pov_backward_m = 1.0; the eye used to test its FOV cone
+	# from a hardcoded 0.6 m that matched no authored row. This pins the table
+	# read plus a cone-edge target that sits inside the FOV from the authored
+	# 1.0 m origin but outside it from the old 0.6 m origin.
+	var eye_variants: Dictionary = (
+		(defaults.get("alarm_eye", {}) as Dictionary).get("variants", {})) as Dictionary
+	var eye_pov_all_ok: bool = not eye_variants.is_empty()
+	var eye_pov_detail: String = "empty variants"
+	for eye_cls_v: Variant in eye_variants.keys():
+		var eye_vm: Dictionary = ((eye_variants[eye_cls_v] as Dictionary).get("metric", {})) as Dictionary
+		if not is_equal_approx(float(eye_vm.get("pov_backward_m", -1.0)), AUTHORED_ALARM_POV_M):
+			eye_pov_all_ok = false
+			eye_pov_detail = "%s pov_backward_m=%s" % [str(eye_cls_v), str(eye_vm.get("pov_backward_m"))]
+			break
+	_check(eye_pov_all_ok,
+		"all %d alarm_eye variants author pov_backward_m = 1.0 m (#123)" % eye_variants.size(),
+		"alarm_eye POV row wrong: %s" % eye_pov_detail)
+	var alarm_edge: Node3D = alarm_scr.new() as Node3D
+	get_root().add_child(alarm_edge)
+	alarm_edge.call("configure", alarm_rec, defaults, 1)
+	alarm_edge.global_position = Vector3(0.0, 0.0, 900.0)
+	alarm_edge.set("swivel_seconds", 0.0) # identity basis: forward is +X, no sweep
+	await process_frame
+	var eye_origin: float = float(alarm_edge.get("sight_origin_height_m"))
+	_check(is_equal_approx(eye_origin, AUTHORED_ALARM_POV_M),
+		"eye reads the authored 1.0 m POV offset (sight_origin_height_m), not 0.6",
+		"sight_origin_height_m=%.3f" % eye_origin)
+	# LongRange_Narrow: 10 deg half-FOV. At 12 m out, an aim point 9 deg above
+	# the 1.0 m eye point is inside the cone, but the same point sits 10.85 deg
+	# above the old 0.6 m origin — outside. body_aim_point aims at 0.7 x the
+	# 1.78 m standing height over the target feet (device_geometry.gd).
+	var geo_scr: GDScript = load("res://src/devices/device_geometry.gd") as GDScript
+	var edge_aim_above_origin: float = 12.0 * tan(deg_to_rad(9.0))
+	var edge_target: Node3D = Node3D.new()
+	get_root().add_child(edge_target)
+	edge_target.global_position = Vector3(12.0,
+		AUTHORED_ALARM_POV_M + edge_aim_above_origin - 0.7 * 1.78, 900.0)
+	await process_frame
+	var edge_aim: Vector3 = geo_scr.call("body_aim_point", edge_target) as Vector3
+	var edge_seen: bool = bool(alarm_edge.call("_sees", edge_target))
+	var edge_msg: String = (
+		"cone-edge 9 deg seen from 1.0 m (aim_y=%.3f; missed from 0.6 m)" % edge_aim.y)
+	_check(edge_seen, edge_msg,
+		"edge target not seen from the authored origin")
+	# Negative control: 15 deg above the authored origin is outside either cone.
+	var out_target: Node3D = Node3D.new()
+	get_root().add_child(out_target)
+	out_target.global_position = Vector3(12.0,
+		AUTHORED_ALARM_POV_M + 12.0 * tan(deg_to_rad(15.0)) - 0.7 * 1.78, 900.0)
+	await process_frame
+	var out_seen: bool = bool(alarm_edge.call("_sees", out_target))
+	_check(not out_seen, "15 deg control target is outside the cone (no always-see)",
+		"control target wrongly seen")
+	edge_target.queue_free()
+	out_target.queue_free()
+	alarm_edge.queue_free()
+	await process_frame
+
+	# ---- 8. Authored shards on the loaded Guildhall ------------------------
 	var loader_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
 	var ll: Node = loader_scr.new()
 	get_root().add_child(ll)

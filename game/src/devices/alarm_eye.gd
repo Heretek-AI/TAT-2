@@ -31,6 +31,13 @@ var variant: String = "base"
 var sight_m: float = 25.0
 var lose_sight_m: float = 30.0
 var half_fov_deg: float = 10.0
+## Authored sight origin height: perception.PointOfViewBackwardOffset in
+## metres (1.0 m on every alarm_eye variant; issue #123). Read from the
+## variant metric the way the turret reads its own 0.5 m row, instead of the
+## old hardcoded 0.6 m that matched no authored row. The backward offset is
+## still repurposed as a height, exactly like the turret — near_clip_m (1.5 m)
+## semantics are explicitly untouched (see issue).
+var sight_origin_height_m: float = 1.0
 var alarm_base_seconds: float = 2.0
 var alarm_delay_s: float = 2.0
 ## Authored visual cone/range for the alarm-eye spotlight (OuterConeAngle,
@@ -83,6 +90,11 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	sight_m = float(variant_metric.get("sight_m", 25.0))
 	lose_sight_m = float(variant_metric.get("lose_sight_m", 30.0))
 	half_fov_deg = float(variant_metric.get("half_fov_deg", 10.0))
+	# Authored POV offset (variant table; the family metric carries no pov row
+	# for this family). Mirrors the turret's metric.get("pov_backward_m")
+	# read; the 1.0 default is the authored value on all six variants.
+	sight_origin_height_m = float(
+		variant_metric.get("pov_backward_m", metric.get("pov_backward_m", 1.0)))
 	# Authored spotlight cone/range (visual, not the perception half-angle).
 	var cone_v: Variant = params.get("OuterConeAngle", null)
 	if cone_v is float or cone_v is int:
@@ -195,8 +207,10 @@ func tick(delta: float) -> void:
 
 
 ## Detection seam matching the turret: range + half-FOV + LOS on 1|2|4|8.
+## The origin height is the authored variant pov_backward_m (1.0 m), read in
+## configure() — never a hardcoded constant.
 func _sees(target: Node3D) -> bool:
-	var from: Vector3 = global_position + Vector3.UP * 0.6
+	var from: Vector3 = global_position + Vector3.UP * sight_origin_height_m
 	var aim: Vector3 = Geometry.body_aim_point(target)
 	var to_target: Vector3 = aim - from
 	var distance: float = to_target.length()

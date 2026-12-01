@@ -13,8 +13,10 @@ extends SceneTree
 ##     tools/godot --path game --rendering-driver vulkan \
 ##     --script build/qa/capture_w7v_ui.gd
 ## Environment:
-##   W7V_OUT   output directory (default /tmp/opencode/w7v-captures)
-##   W7V_TAG   filename tag, e.g. "before" / "after" (default "after")
+##   W7V_OUT   output directory (default /tmp/opencode/w7v-captures; contained
+##             to the repo root or /tmp/opencode, #133)
+##   W7V_TAG   filename tag, e.g. "before" / "after" (default "after"; one
+##             [A-Za-z0-9._-]+ component, #133)
 ##   W7V_SIZE  "1080" or "720" (default 1080)
 ##   W7V_ONLY  comma list of shots to run (default all)
 ## Every PNG gets a .txt sidecar with the engine, size, renderer, camera pose,
@@ -22,6 +24,7 @@ extends SceneTree
 ## luminance stats for that frame.
 
 const DEFAULT_OUT: String = "/tmp/opencode/w7v-captures"
+const SCRATCH_ROOT: String = "/tmp/opencode"
 const KF08_CURRENCY: int = 26275
 const KF08_XP: int = 1500
 const KF08_LEVEL: int = 4
@@ -31,6 +34,7 @@ var tag: String = "after"
 var shot_w: int = 1920
 var shot_h: int = 1080
 var only: PackedStringArray = PackedStringArray()
+var _repo_root: String = ""
 
 func _init() -> void:
 	call_deferred("_run")
@@ -111,13 +115,93 @@ func _preset_sidecar(map_id: String) -> String:
 func _wants(shot: String) -> bool:
 	return only.is_empty() or only.has(shot)
 
+
+## Out-dir containment (#133): caller-supplied output paths must stay under
+## the repo root or the shared capture scratch root (/tmp/opencode, where
+## every authored default in this harness lives). Same containment shape
+## as p0b_capture.gd `_contained_path`, plus physical (`realpath -m`)
+## symlink resolution (direct `--script` invocation has no shell wrapper);
+## fail closed (exit 2) before any path_join/make_dir_recursive_absolute.
+
+
+## One safe path component for tag values that become file names.
+## Mirrors p0b_capture.gd `_safe_component`.
+func _safe_component(value: String) -> bool:
+	if value.is_empty() or value.begins_with("-"):
+		return false
+	if value.replace(".", "") == "":
+		return false
+	for i: int in range(value.length()):
+		var code: int = value.unicode_at(i)
+		var ok: bool = (
+			(code >= 0x30 and code <= 0x39)  # 0-9
+			or (code >= 0x41 and code <= 0x5A)  # A-Z
+			or (code >= 0x61 and code <= 0x7A)  # a-z
+			or code == 0x2E  # .
+			or code == 0x5F  # _
+			or code == 0x2D  # -
+		)
+		if not ok:
+			return false
+	return true
+
+
+## Resolve symlinks in a caller-supplied path with `realpath -m` (#133
+## re-review: `simplify_path` is lexical only, so a symlinked component under
+## an approved root would otherwise redirect writes outside it). Fail closed
+## (empty) when realpath is missing or fails: direct `--script` invocation
+## has no shell wrapper to do this.
+func _resolve_physical(path: String) -> String:
+	var out: Array = []
+	var code: int = OS.execute("realpath", PackedStringArray(["-m", "--", path]), out)
+	if code != 0 or out.is_empty():
+		return ""
+	return str(out[0]).strip_edges()
+
+
+## Resolve a caller-supplied output path against the repo root and reject a
+## `..`/symlink escape before path_join/make_dir_recursive_absolute. Copy of the p0b
+## fleet `_contained_path` with the scratch root as the second allowed
+## evidence root (the harness defaults live there by design).
+func _contained_path(value: String) -> String:
+	var base: String = _resolve_physical(_repo_root)
+	var scratch: String = _resolve_physical(SCRATCH_ROOT)
+	if base == "" or scratch == "":
+		return ""
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	var physical: String = _resolve_physical(full)
+	if physical == "":
+		return ""
+	if physical == base or physical.begins_with(base + "/"):
+		return full
+	if physical == scratch or physical.begins_with(scratch + "/"):
+		return full
+	return ""
+
+
 const WeatherProfileScript: GDScript = preload("res://src/core/weather_profile.gd")
 
+
 func _run() -> void:
+	_repo_root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	if OS.has_environment("W7V_OUT"):
-		out_dir = OS.get_environment("W7V_OUT")
+		var req_out: String = OS.get_environment("W7V_OUT")
+		var ok_out: String = _contained_path(req_out)
+		if ok_out == "":
+			var hint: String = " (must stay under the repo root or " + SCRATCH_ROOT + ")"
+			printerr("W7V bad W7V_OUT=", req_out, hint)
+			quit(2)
+			return
+		out_dir = ok_out
 	if OS.has_environment("W7V_TAG"):
 		tag = OS.get_environment("W7V_TAG")
+	if not _safe_component(tag):
+		printerr("W7V bad W7V_TAG=", tag, " (one [A-Za-z0-9._-]+ component)")
+		quit(2)
+		return
 	if OS.has_environment("W7V_SIZE") and OS.get_environment("W7V_SIZE") == "720":
 		shot_w = 1280
 		shot_h = 720

@@ -1,10 +1,57 @@
 extends SceneTree
 ## Den-only P0 capture matrix (FIX_SPEC). Four KF-aligned views at 1280x720.
 ## Run native Vulkan on DISPLAY=:95 with TAT2_TEX_CAP=512.
-## OUT_DIR is overridable with TAT2_DEN_CAPTURE_DIR for before/after pairs.
+## OUT_DIR is overridable with TAT2_DEN_CAPTURE_DIR for before/after pairs
+## (contained to the repo root or /tmp/opencode, #133).
 
 const DEFAULT_OUT: String = "/tmp/opencode/denfix"
+const SCRATCH_ROOT: String = "/tmp/opencode"
 var out_dir: String = DEFAULT_OUT
+var _repo_root: String = ""
+
+
+## Out-dir containment (#133): the caller-supplied capture dir must stay under
+## the repo root or the shared capture scratch root (/tmp/opencode, where the
+## authored default lives). Same containment shape as p0b_capture.gd
+## `_contained_path`, plus physical (`realpath -m`) symlink resolution
+## (direct `--script` invocation has no shell wrapper); fail closed
+## (exit 2) before make_dir_recursive_absolute.
+
+
+## Resolve symlinks in a caller-supplied path with `realpath -m` (#133
+## re-review: `simplify_path` is lexical only, so a symlinked component under
+## an approved root would otherwise redirect writes outside it). Fail closed
+## (empty) when realpath is missing or fails: direct `--script` invocation
+## has no shell wrapper to do this.
+func _resolve_physical(path: String) -> String:
+	var out: Array = []
+	var code: int = OS.execute("realpath", PackedStringArray(["-m", "--", path]), out)
+	if code != 0 or out.is_empty():
+		return ""
+	return str(out[0]).strip_edges()
+
+
+## Resolve a caller-supplied output path against the repo root and reject a
+## `..`/symlink escape before make_dir_recursive_absolute. Copy of the p0b fleet
+## `_contained_path` with the scratch root as the second allowed evidence
+## root (the harness default lives there by design).
+func _contained_path(value: String) -> String:
+	var base: String = _resolve_physical(_repo_root)
+	var scratch: String = _resolve_physical(SCRATCH_ROOT)
+	if base == "" or scratch == "":
+		return ""
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	var physical: String = _resolve_physical(full)
+	if physical == "":
+		return ""
+	if physical == base or physical.begins_with(base + "/"):
+		return full
+	if physical == scratch or physical.begins_with(scratch + "/"):
+		return full
+	return ""
 
 
 func _init() -> void:
@@ -84,8 +131,16 @@ func _light_report(den: Node) -> void:
 
 
 func _run() -> void:
+	_repo_root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	if OS.has_environment("TAT2_DEN_CAPTURE_DIR"):
-		out_dir = OS.get_environment("TAT2_DEN_CAPTURE_DIR")
+		var req_out: String = OS.get_environment("TAT2_DEN_CAPTURE_DIR")
+		var ok_out: String = _contained_path(req_out)
+		if ok_out == "":
+			var hint: String = " (must stay under the repo root or " + SCRATCH_ROOT + ")"
+			printerr("DENFIX bad TAT2_DEN_CAPTURE_DIR=", req_out, hint)
+			quit(2)
+			return
+		out_dir = ok_out
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	root.size = Vector2i(1280, 720)
 	await _wait(3)

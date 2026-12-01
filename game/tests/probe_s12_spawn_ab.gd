@@ -21,6 +21,15 @@ extends SceneTree
 ##   * an authored-room fingerprint for both anchors (brick wall, wall sconce,
 ##     overhead timber cross beams) so the KF14 comparison is data, not prose.
 ##
+## #95 split-brain: the player pose and the contract anchor (the legacy
+## first-with-floor start the population is selected around) DIVERGE by design
+## when the authored SafeRoom link moves the player. This probe asserts the
+## divergence instead of assuming it: a per-map census of the authored
+## two-way room<->start links from the generated rows (only the Guildhall
+## Contract-02 set may carry one), plus the live player-vs-anchor distance on
+## this boot (`S12_ANCHOR`, default expects the authored ~167 m Area6->Area7
+## split pinned at both ends; override runs expect no split).
+##
 ## It is a probe, not a played route: `route_claim` stays `none` and no content
 ## is moved. `--spawn=area6|area7|default|x,y,z` selects the pose (default keeps
 ## the mission's own selection so the fixed path can be re-checked).
@@ -65,6 +74,19 @@ const OVERRIDE_CASES: Array = [
 var _h: RefCounted = null
 var _run_label: String = "default"
 var _spawn_request: String = "default"
+## #95: divergence/anchor assertions (own counters; the S12_OVERRIDE_MATRIX
+## marker above is untouched). Summary `S12_ANCHOR checks=N fails=M`.
+var _anchor_checks: int = 0
+var _anchor_fails: int = 0
+
+
+func _anchor_check(cond: bool, msg: String) -> void:
+	_anchor_checks += 1
+	if cond:
+		print("  S12_ANCHOR ok: ", msg)
+	else:
+		_anchor_fails += 1
+		printerr("  S12_ANCHOR FAIL: ", msg)
 
 
 func _initialize() -> void:
@@ -112,6 +134,10 @@ func _run() -> void:
 	print("S12_AB run=%s spawn_request=%s" % [_run_label, _spawn_request])
 	_room_fingerprint("area6", AREA6_START)
 	_room_fingerprint("area7", LINKED_START)
+	# #95: per-map safe-room link census from the authored generated rows (no
+	# live load). Only a two-way room<->start binding can split the player pose
+	# from the contract anchor; every other map must have zero links.
+	_anchor_link_census()
 
 	var res: Dictionary = await _h.instantiate_mission(2, 1800, 1)
 	var mission: Node = res["mission"] as Node
@@ -222,6 +248,44 @@ func _run() -> void:
 		player_pos.distance_to(dressing_pos), player_pos.distance_to(lantern_pos),
 		lantern_floor, lantern_height, reach_min, reach_offset, str(reach_standable), kf15, kf16, guards.size() + civs.size()])
 
+	# #95: player-vs-anchor divergence on this boot. The mission's contract
+	# anchor (guard/loot/clue/escape eligibility) is the legacy
+	# first-with-floor start when the authored SafeRoom link moves the player;
+	# otherwise it IS the player pose. Either way the split is measured, not
+	# assumed — and pinned per mode below.
+	var anchor_valid: bool = bool(mission.get("spawn_anchor_valid"))
+	var anchor_pos: Vector3 = mission.get("spawn_anchor")
+	var eff_anchor: Vector3 = anchor_pos if anchor_valid else player_pos
+	var divergence: float = player_pos.distance_to(eff_anchor)
+	print("S12_ANCHOR run=%s valid=%s anchor=[%.4f,%.4f,%.4f] eff_anchor=[%.4f,%.4f,%.4f] player=[%.4f,%.4f,%.4f] divergence_m=%.4f" % [
+		_run_label, str(anchor_valid),
+		anchor_pos.x, anchor_pos.y, anchor_pos.z,
+		eff_anchor.x, eff_anchor.y, eff_anchor.z,
+		player_pos.x, player_pos.y, player_pos.z, divergence])
+	if override != Vector3.INF:
+		# Override path (incl. the gated --spawn=area7): the anchor is never
+		# set, so the effective anchor is the player by construction — no
+		# split is possible. The body must still land on the requested pose.
+		_anchor_check(not anchor_valid,
+			"override run keeps anchor unset (no split-brain), valid=%s" % str(anchor_valid))
+		_anchor_check(divergence < 0.5,
+			"override run divergence=%.4f m (want < 0.5)" % divergence)
+		_anchor_check(player_pos.distance_to(override) < 5.0,
+			"override run settled within 5 m of the requested pose (d=%.3f)" % player_pos.distance_to(override))
+	else:
+		# Default path: the authored SafeRoom link must win for the player
+		# (Area7) while the anchor stays on the legacy first-with-floor
+		# start (Area6) — the measured ~167 m split, pinned at both ends.
+		_anchor_check(anchor_valid,
+			"default run sets the legacy anchor, valid=%s" % str(anchor_valid))
+		_anchor_check(anchor_pos.distance_to(AREA6_START) < 5.0,
+			"default anchor sits on the Area6 start (d=%.3f)" % anchor_pos.distance_to(AREA6_START))
+		_anchor_check(player_pos.distance_to(LINKED_START) < 5.0,
+			"default player settles in the Area7 safe room (d=%.3f)" % player_pos.distance_to(LINKED_START))
+		_anchor_check(divergence >= 150.0 and divergence <= 180.0,
+			"default divergence=%.3f m (want the authored Area6->Area7 split, 150..180)" % divergence)
+	print("S12_ANCHOR %s checks=%d fails=%d" % ["PASS" if _anchor_fails == 0 else "FAIL", _anchor_checks, _anchor_fails])
+
 	# #136 spawn-box: pin the settled body standable (capsule clear, not
 	# boxed in by opposing faces, drives in the clearest facing).
 	var box_fails: int = await _spawn_box_checks(space, player, player_pos, player_rid)
@@ -238,7 +302,106 @@ func _run() -> void:
 		printerr("S12_AB FAIL spawn-box checks fails=%d" % box_fails)
 		quit(1)
 		return
+	if _anchor_fails > 0:
+		printerr("S12_AB FAIL anchor/divergence checks fails=%d" % _anchor_fails)
+		quit(1)
+		return
 	quit(0)
+
+
+## #95: per-map safe-room link census from the authored generated rows (no live
+## load). A map can only split the player pose from the contract anchor when a
+## `BP_TATSafeRoom` actor names a start AND that start names the room back
+## (the loader's two-way rule in level_loader.gd); a one-way record is refused
+## there with a warning, so it is asserted absent here too. Only the Guildhall
+## Contract-02 set may carry a link; every other mission map must have zero
+## rooms and zero links (its anchor can never split by construction).
+func _anchor_link_census() -> void:
+	var mc_probe: Node = (load("res://src/missions/mission_controller.gd") as GDScript).new()
+	var sets: Dictionary = {
+		"guildhall": mc_probe.call("_map_id_to_sublevels", "guildhall", 2),
+		"old_manor": mc_probe.call("_map_id_to_sublevels", "old_manor", 3),
+		"ftue": mc_probe.call("_map_id_to_sublevels", "ftue", 1),
+		"thieves_den": mc_probe.call("_map_id_to_sublevels", "thieves_den", 1),
+	}
+	mc_probe.free()
+	for map_id: String in ["guildhall", "old_manor", "ftue", "thieves_den"]:
+		var census: Dictionary = _census_links(map_id, sets[map_id] as Array)
+		var rooms: Array = census.get("rooms", []) as Array
+		var links: Array = census.get("links", []) as Array
+		var one_way: Array = census.get("one_way", []) as Array
+		print("S12_ANCHOR_CENSUS map=%s files=%d rooms=%d links=%d one_way=%d %s" % [
+			map_id, (sets[map_id] as Array).size(), rooms.size(), links.size(), one_way.size(), str(links)])
+		if map_id == "guildhall":
+			_anchor_check(rooms.size() == 1 and links.size() == 1,
+				"guildhall carries exactly one safe room and one two-way link (rooms=%d links=%d)" % [rooms.size(), links.size()])
+			if links.size() == 1:
+				var link: Dictionary = links[0] as Dictionary
+				_anchor_check(str(link.get("room", "")) == "BP_TATSafeRoom_C_0"
+						and str(link.get("start", "")) == "TATSafeRoomPlayerStart_0"
+						and int(link.get("index", -1)) == 6,
+					"guildhall link is the authored Area7 pair (room=%s start=%s index=%s)" % [
+						str(link.get("room", "")), str(link.get("start", "")), str(link.get("index", ""))])
+				_anchor_check((link.get("pos", Vector3.INF) as Vector3).distance_to(LINKED_START) < 0.05,
+					"guildhall linked start sits on the authored Area7 pose")
+			_anchor_check(one_way.is_empty(),
+				"guildhall has no one-way start->room records (loader would refuse them): %s" % str(one_way))
+		else:
+			_anchor_check(rooms.is_empty() and links.is_empty(),
+				"%s has no safe rooms and no links (anchor can never split): rooms=%d links=%d" % [map_id, rooms.size(), links.size()])
+			_anchor_check(one_way.is_empty(),
+				"%s has no one-way start->room records: %s" % [map_id, str(one_way)])
+
+
+## Two-way safe-room bindings across one map's loaded sublevel set. Mirrors the
+## loader rule: a room actor names its start (`safe_room_player_start`) and the
+## start marker names the room back (`safe_room`); anything else is one-way.
+## Returns {rooms, links:[{room, start, index, pos}], one_way:[start names]}.
+func _census_links(map_id: String, sublevels: Array) -> Dictionary:
+	var rooms: Array = []
+	var room_by_start: Dictionary = {}
+	var starts: Dictionary = {}
+	for sub_v: Variant in sublevels:
+		var sub: String = str(sub_v)
+		if not FileAccess.file_exists(sub):
+			continue
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(sub))
+		if not (parsed is Dictionary):
+			continue
+		var data: Dictionary = parsed as Dictionary
+		for a_v: Variant in (data.get("actors", []) as Array):
+			if not (a_v is Dictionary):
+				continue
+			var rec: Dictionary = a_v as Dictionary
+			if str(rec.get("class", "")).find("TATSafeRoom") < 0:
+				continue
+			var owned: String = str(rec.get("safe_room_player_start", ""))
+			if owned == "":
+				continue
+			rooms.append(rec.get("name", ""))
+			room_by_start[owned] = {"actor": str(rec.get("name", "")), "index": int(rec.get("safe_room_index", -1))}
+		for m_v: Variant in (data.get("markers", []) as Array):
+			if not (m_v is Dictionary):
+				continue
+			var mk: Dictionary = m_v as Dictionary
+			if str(mk.get("class", "")).find("PlayerStart") < 0:
+				continue
+			var named: String = str(mk.get("safe_room", ""))
+			if named == "":
+				continue
+			var pos_arr: Array = mk.get("pos", [0, 0, 0])
+			starts[str(mk.get("name", ""))] = {"room": named, "pos": Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))}
+	var links: Array = []
+	var one_way: Array = []
+	for start_name: String in starts.keys():
+		var entry: Dictionary = starts[start_name] as Dictionary
+		var link_v: Variant = room_by_start.get(start_name)
+		if link_v is Dictionary and str((link_v as Dictionary).get("actor", "")) == str(entry.get("room", "")):
+			links.append({"room": str(entry.get("room", "")), "start": start_name,
+				"index": int((link_v as Dictionary).get("index", -1)), "pos": entry.get("pos", Vector3.ZERO)})
+		else:
+			one_way.append(start_name)
+	return {"map": map_id, "rooms": rooms, "links": links, "one_way": one_way}
 
 
 ## #46: run OVERRIDE_CASES through the mission's own

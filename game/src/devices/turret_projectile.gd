@@ -5,14 +5,33 @@ extends Area3D
 ## raycast from the previous position, which prevents tunnelling at 40 m/s
 ## (0.67 m per 60 Hz frame) without relying on a thin area overlap. Any world
 ## body ends the projectile; only the player takes the authored damage.
+##
+## Art (#94): the shaft mesh is the authored FireArrow_01_FireArrow_Shaft_01
+## GLB, oriented at build so its longest axis lies along the flight direction.
+## The MI_MetalCleanA override resolves through the live level loader when one
+## exists (mesh_materials.json slot); with no loader in tree (unit suite) a
+## metallic-gray fallback matching the authored BaseColorTint 0.698 keeps the
+## bolt off the invented-white path and records material_source=fallback.
+## Cover handling is untouched (issue #122 owns _impact body effects).
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
+const LevelLoaderScript := preload("res://src/core/level_loader.gd")
+
+const AUTHORED_MESH_RES := "res://assets/ue/Content/Art/VFX/FluidNinja/WIP/Meshes/FireArrow_01_FireArrow_Shaft_01.glb"
+const AUTHORED_MESH_UE := "/Game/Art/VFX/FluidNinja/WIP/Meshes/FireArrow_01_FireArrow_Shaft_01"
+const AUTHORED_MATERIAL_UE := "/Game/Art/VFX/Materials/Objects/MI_MetalCleanA"
+## Authored BaseColorTint of MI_MetalCleanA (materials.json), reused for the
+## loader-less fallback so the bolt is never invented white.
+const FALLBACK_TINT := Color(0.698, 0.698, 0.698, 1.0)
 
 var speed_m_s: float = 40.0
 var damage_amount: float = 10.0
 var life_seconds: float = 30.0
 var direction: Vector3 = Vector3.RIGHT
 var shooter: Node = null
+## Provenance for the gates: "authored:<ue path>" or "fallback:<kind>".
+var mesh_source: String = ""
+var material_source: String = ""
 
 var _ttl: float = 30.0
 var _done: bool = false
@@ -34,6 +53,7 @@ func configure(origin: Vector3, dir: Vector3, speed: float, damage: float, life:
 
 func _ready() -> void:
 	_build()
+	_upgrade_material()
 
 
 func _build() -> void:
@@ -54,14 +74,124 @@ func _build() -> void:
 	add_child(shape_node)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "ProjectileVisual"
-	var sphere_mesh := SphereMesh.new()
-	sphere_mesh.radius = 0.07
-	sphere_mesh.height = 0.14
-	sphere_mesh.radial_segments = 6
-	sphere_mesh.rings = 3
-	mesh.mesh = sphere_mesh
+	var shaft: Mesh = _authored_shaft_mesh()
+	if shaft != null:
+		mesh.mesh = shaft
+		mesh_source = "authored:" + AUTHORED_MESH_UE
+		_orient_shaft(mesh, shaft)
+	else:
+		var sphere_mesh := SphereMesh.new()
+		sphere_mesh.radius = 0.07
+		sphere_mesh.height = 0.14
+		sphere_mesh.radial_segments = 6
+		sphere_mesh.rings = 3
+		mesh.mesh = sphere_mesh
+		mesh_source = "fallback:sphere"
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
+	_apply_fallback_material(mesh)
+
+
+## Authored shaft mesh shared read-only across projectiles (ResourceLoader
+## caches the import; the mesh is never mutated, only override materials are
+## set per instance). Null when the media is absent (records mesh_source).
+static var _shaft_cache: Mesh = null
+static var _shaft_miss: bool = false
+
+
+func _authored_shaft_mesh() -> Mesh:
+	if _shaft_cache != null:
+		return _shaft_cache
+	if _shaft_miss:
+		return null
+	if not ResourceLoader.exists(AUTHORED_MESH_RES):
+		_shaft_miss = true
+		return null
+	var packed: Variant = load(AUTHORED_MESH_RES)
+	if not (packed is PackedScene):
+		_shaft_miss = true
+		return null
+	var inst: Node = (packed as PackedScene).instantiate()
+	var mi: MeshInstance3D = _find_first_mesh(inst)
+	var out: Mesh = null
+	if mi != null and mi.mesh != null:
+		out = mi.mesh
+	# The instance was never added to the tree (queue_free would never fire),
+	# so free it now; the Mesh resource survives via the returned reference.
+	inst.free()
+	if out == null:
+		_shaft_miss = true
+		return null
+	_shaft_cache = out
+	return out
+
+
+static func _find_first_mesh(node: Node) -> MeshInstance3D:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		return node as MeshInstance3D
+	for child: Node in node.get_children():
+		var hit: MeshInstance3D = _find_first_mesh(child)
+		if hit != null:
+			return hit
+	return null
+
+
+## Point the shaft's longest axis along the flight direction. The mesh is read
+## from the authored GLB, whose local axis is not pinned, so measure it.
+func _orient_shaft(mesh: MeshInstance3D, shaft: Mesh) -> void:
+	var size: Vector3 = shaft.get_aabb().size
+	var long_axis: int = 0
+	if size.y >= size.x and size.y >= size.z:
+		long_axis = 1
+	elif size.z >= size.x and size.z >= size.y:
+		long_axis = 2
+	var dir: Vector3 = direction
+	if dir.length_squared() < 0.000001:
+		dir = Vector3.RIGHT
+	dir = dir.normalized()
+	# Basis columns are the mesh-local axes in flight space: X must be the
+	# flight direction, so rotate the longest shaft axis onto X.
+	var y_axis := Vector3.UP
+	if absf(dir.dot(y_axis)) > 0.99:
+		y_axis = Vector3.FORWARD
+	var z_axis: Vector3 = dir.cross(y_axis).normalized()
+	y_axis = z_axis.cross(dir).normalized()
+	var map := Basis(dir, y_axis, z_axis)
+	if long_axis == 1:
+		map = map * Basis(Vector3.FORWARD, -PI * 0.5)
+	elif long_axis == 2:
+		map = map * Basis(Vector3.UP, PI * 0.5)
+	mesh.transform = Transform3D(map, mesh.position)
+
+
+## Loader-less fallback (unit suite): metallic gray at the authored tint so a
+## bolt with no loader live is never invented white. Per-instance overrides
+## only; the shared imported Mesh is never mutated.
+func _apply_fallback_material(mesh: MeshInstance3D) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = FALLBACK_TINT
+	mat.metallic = 0.9
+	mat.roughness = 0.35
+	for s in range(mesh.mesh.get_surface_count()):
+		mesh.set_surface_override_material(s, mat)
+	material_source = "fallback:metal-tint"
+
+
+## In-tree upgrade: when a level loader is live (the game, or a probe that
+## instantiates one), rebind the authored MI_MetalCleanA slot overrides. When
+## no loader is live the call is skipped silently: the suite must stay free of
+## new warning classes, so the static binder (which warns once per process on
+## missing slots) is only reached with a loader present.
+func _upgrade_material() -> void:
+	if material_source.begins_with("authored:"):
+		return
+	if not is_inside_tree():
+		return
+	if get_tree().get_nodes_in_group("level_loader").is_empty():
+		return
+	var bound: int = LevelLoaderScript.bind_prop_scene_materials(self, AUTHORED_MESH_RES)
+	if bound > 0:
+		material_source = "authored:" + AUTHORED_MATERIAL_UE
 
 
 func _physics_process(delta: float) -> void:

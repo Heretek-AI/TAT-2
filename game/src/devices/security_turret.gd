@@ -12,6 +12,14 @@ extends Node3D
 ## part of the runtime export); at zero the turret stops firing. Detection is
 ## a point/FOV/LOS test against the player's authored body aim point, never a
 ## distance-only radius.
+##
+## Presentation (#94): the device node carries the authored camera lamp
+## (CameraViewLight: 36 deg outer cone, D1E4FF, intensity 15, 11 m range) plus
+## a lens-lamp sphere showing idle vs spotted state. The visible gun/base/bulb
+## meshes stay with the static level batch at the identical authored transform
+## (duplicating them here would z-fight; same rationale as alarm_eye's camera
+## mesh), so the sweep/tracking writes the NODE rotation and the spotlight
+## follows it. Sweep timing values are untouched (issue #120 owns them).
 
 signal turret_fired(source: Node, projectile: Node)
 signal turret_activated(source: Node)
@@ -22,6 +30,31 @@ const Geometry := preload("res://src/devices/device_geometry.gd")
 const ProjectileScript := preload("res://src/devices/turret_projectile.gd")
 
 const FALLBACK_HEALTH: float = 150.0
+
+## Authored camera lamp (BP_SecurityTurret CameraViewLight_GEN_VARIABLE):
+## 36 deg outer cone (30 inner), D1E4FF = (209, 228, 255), intensity 15,
+## 11 m range (AttenuationRadius 1100 cm), 0.523 m forward / 0.194 m up.
+## bToggleLight=true: the lamp is dark when the trap is off, dead or
+## unpowered (CDO LightColor 00000000).
+const SPOT_COLOR := Color(0.82, 0.894, 1.0)
+const SPOT_ENERGY := 15.0
+const SPOT_ANGLE_DEG := 36.0
+const SPOT_RANGE_M := 11.0
+const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
+## Lens-lamp state colors. PORT_DECISION: BP_SecurityTurret.json carries no
+## spotted hue (the only authored colors are D1E4FF on and 00000000 off), so
+## the lamp keeps the authored camera hue on patrol and switches to the
+## port's documented security-alarm crimson once this turret raises its alarm
+## (alarm_eye.gd CrimsonAlarmSpot / vfx_manager.spawn_crimson_alarm).
+const LAMP_IDLE_COLOR := Color(0.82, 0.894, 1.0)
+const LAMP_SPOTTED_COLOR := Color(1.0, 0.07, 0.05)
+const LAMP_OFF_COLOR := Color(0.02, 0.02, 0.02, 1.0)
+const LAMP_RADIUS_M := 0.035
+## Authored perception memory (TATAISenseConfig_Sight_0): MaxAge 5.0 s and
+## AutoSuccessRangeFromLastSeenLocation 5.0 m. A recently seen player keeps
+## the gun tracking through brief occlusion; firing still needs can_see().
+const TRACK_MEMORY_S := 5.0
+const TRACK_AUTO_SUCCESS_M := 5.0
 
 var device_id: String = ""
 var family: String = "turret"
@@ -72,6 +105,17 @@ var _powered: bool = true
 var _fire_cooldown: float = 0.0
 var _time: float = 0.0
 var _built: bool = false
+## Sweep/tracking pose. The authored spawn basis is captured lazily on the
+## first tick (configure() runs before device_layer sets node.transform, so
+## the base yaw cannot be read there); every later tick writes rotation.y.
+var _base_yaw: float = 0.0
+var _base_yaw_init: bool = false
+## Last authored stimulus (body aim point + turret time) for MaxAge memory.
+var _last_seen_pos: Vector3 = Vector3.ZERO
+var _last_seen_time: float = -1000.0
+var _spot: SpotLight3D = null
+var _lamp: MeshInstance3D = null
+var _lamp_mat: StandardMaterial3D = null
 
 
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
@@ -176,6 +220,39 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
+	# Authored CameraViewLight: unshadowed (perf; alarm_eye precedent), range
+	# 11 m, 36 deg outer cone, D1E4FF, energy 15. The visual gun/base/bulb
+	# meshes are NOT duplicated here: the static level batch already carries
+	# SM_TurretHead/Base/Bulb/Switch at this exact authored transform, so a
+	# co-located copy would z-fight.
+	_spot = SpotLight3D.new()
+	_spot.name = "CameraViewLight"
+	_spot.light_color = SPOT_COLOR
+	_spot.light_energy = SPOT_ENERGY
+	_spot.spot_angle = SPOT_ANGLE_DEG
+	_spot.spot_range = SPOT_RANGE_M
+	_spot.shadow_enabled = false
+	_spot.position = SPOT_OFFSET_M
+	add_child(_spot)
+	# Lens lamp: a small unshaded sphere at the spot offset (open air ahead of
+	# the head) showing idle vs spotted vs off. Unshaded so the state reads
+	# without needing scene light.
+	_lamp_mat = StandardMaterial3D.new()
+	_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_lamp_mat.albedo_color = LAMP_IDLE_COLOR
+	_lamp = MeshInstance3D.new()
+	_lamp.name = "LensLamp"
+	var bulb := SphereMesh.new()
+	bulb.radius = LAMP_RADIUS_M
+	bulb.height = LAMP_RADIUS_M * 2.0
+	bulb.radial_segments = 8
+	bulb.rings = 4
+	_lamp.mesh = bulb
+	_lamp.material_override = _lamp_mat
+	_lamp.position = SPOT_OFFSET_M
+	_lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_lamp)
+	_update_light_state()
 
 
 func set_player(p: Node3D) -> void:
@@ -199,6 +276,7 @@ func set_power_source(src: Node) -> void:
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
+	_update_light_state()
 
 
 func can_fire() -> bool:
@@ -209,6 +287,7 @@ func activate_from(_source: Node = null) -> void:
 	if not alive or is_on:
 		return
 	is_on = true
+	_update_light_state()
 	turret_activated.emit(self)
 
 
@@ -218,6 +297,7 @@ func activate() -> void:
 
 func set_awake(value: bool) -> void:
 	awake = value
+	_update_light_state()
 
 
 func tick(delta: float) -> void:
@@ -225,28 +305,47 @@ func tick(delta: float) -> void:
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	if not can_fire():
+		_update_light_state()
 		return
+	_init_base_yaw()
 	var target: Node3D = _resolve_player()
 	if target == null:
-		return
-	if not can_see(target):
-		# Authored reset_seconds (10 s): the alarm state re-arms after the
-		# turret has had no target for that long.
 		_no_target_sec += delta
-		if _no_target_sec >= reset_seconds:
-			_alarm_hold = 0.0
-			alarm_raised = false
+		_release_alarm_if_reset()
+		_apply_sweep()
+		_update_light_state()
 		return
-	_no_target_sec = 0.0
-	# Authored SecondsUntilAlarmTriggers: detection must persist before the
-	# security alarm is raised (guards then investigate the authored 25 m stim).
-	if not alarm_raised:
-		_alarm_hold += delta
-		if _alarm_hold + 0.000001 >= alarm_delay_s:
-			_raise_alarm()
-	if _fire_cooldown <= 0.0:
-		_fire()
-		_fire_cooldown = fire_interval_s
+	if can_see(target):
+		_last_seen_pos = Geometry.body_aim_point(target)
+		_last_seen_time = _time
+		_no_target_sec = 0.0
+		# Authored SecondsUntilAlarmTriggers: detection must persist before the
+		# security alarm is raised (guards then investigate the authored 25 m stim).
+		if not alarm_raised:
+			_alarm_hold += delta
+			if _alarm_hold + 0.000001 >= alarm_delay_s:
+				_raise_alarm()
+		_aim_at(_last_seen_pos)
+		if _fire_cooldown <= 0.0:
+			_fire()
+			_fire_cooldown = fire_interval_s
+	else:
+		var mem_ok: bool = _time - _last_seen_time <= TRACK_MEMORY_S \
+			and target.global_position.distance_to(_last_seen_pos) <= TRACK_AUTO_SUCCESS_M
+		if mem_ok:
+			# Authored MaxAge/AutoSuccess memory (#94 tracking): keep the gun
+			# on the last stimulus through brief occlusion or a sidestep, so
+			# a strafing player is re-acquired instead of lost. No fire here:
+			# firing still requires can_see() (range/FOV/LOS).
+			_aim_at(Geometry.body_aim_point(target))
+		else:
+			_apply_sweep()
+		# The alarm re-arms on the authored reset cadence measured from the
+		# last SEEN frame (memory only spans 5 s of the 10 s window, so the
+		# reset instant is unchanged from the pre-#94 behavior).
+		_no_target_sec += delta
+		_release_alarm_if_reset()
+	_update_light_state()
 
 
 ## Raise the authored security alarm once per detection streak.
@@ -279,12 +378,20 @@ func can_see(target: Node3D) -> bool:
 	return _has_los(target, from, aim)
 
 
+## Authored reset_seconds (10 s): the alarm state re-arms after the turret
+## has had no target for that long.
+func _release_alarm_if_reset() -> void:
+	if _no_target_sec >= reset_seconds:
+		_alarm_hold = 0.0
+		alarm_raised = false
+
+
 func forward_direction() -> Vector3:
-	var basis: Basis = global_transform.basis
-	var offset: float = _swivel_offset_rad()
-	if absf(offset) > 0.000001:
-		basis = basis * Basis(Vector3.UP, offset)
-	var fwd: Vector3 = basis.x
+	# The sweep/tracking angle lives on the node rotation (written by tick via
+	# _apply_sweep/_aim_at), so forward is the node +X. _swivel_offset_rad()
+	# is the sweep SOURCE _apply_sweep() writes; adding it here as well would
+	# double-apply once the node carries the angle.
+	var fwd: Vector3 = global_transform.basis.x
 	return fwd.normalized() if fwd.length_squared() > 0.5 else Vector3.RIGHT
 
 
@@ -297,6 +404,62 @@ func _swivel_offset_rad() -> float:
 		return -angle if swivel_type.find("CounterClockwise") >= 0 else angle
 	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
 	return amp * sin(_time * TAU / swivel_seconds)
+
+
+## Capture the authored spawn yaw on the first tick. configure() runs before
+## device_layer sets node.transform, so the base cannot be read there.
+func _init_base_yaw() -> void:
+	if _base_yaw_init:
+		return
+	_base_yaw_init = true
+	_base_yaw = rotation.y
+
+
+## Idle sweep: write the authored swivel angle onto the node rotation so the
+## spotlight visibly sweeps. A zero-second non-360 row keeps its authored
+## static pose (rotation returns to base).
+func _apply_sweep() -> void:
+	rotation.y = _base_yaw + _swivel_offset_rad()
+
+
+## Tracking: aim the node (gun + spot) at a seen or recently seen point,
+## clamped to the authored sweep arc (a 360 variant rotates freely). The 30
+## deg off-axis re-acquisition in #94 works because the gun follows the
+## player back inside the 15 deg half-FOV instead of staring dead-ahead.
+func _aim_at(point: Vector3) -> void:
+	var to: Vector3 = point - global_position
+	to.y = 0.0
+	if to.length_squared() < 0.000001:
+		return
+	rotation.y = _clamp_sweep_yaw(atan2(-to.z, to.x))
+
+
+func _clamp_sweep_yaw(want: float) -> float:
+	if swivel_type.find("ThreeSixty") >= 0:
+		return want
+	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
+	return clampf(want, _base_yaw - amp, _base_yaw + amp)
+
+
+## Camera lamp state: the lens lamp follows the trap switch state (alive +
+## on + powered: D1E4FF idle patrol hue, port security crimson once alarmed,
+## authored black 00000000 when off/dead/unpowered). The real SpotLight3D is
+## additionally gated on awake (the 60 m device cull): 229 always-on
+## spotlights would blow the per-room light budget, and a spot pool is
+## sub-perceptual beyond its 11 m range, so the cull pop is invisible while
+## the lamp stays readable at distance.
+func _update_light_state() -> void:
+	var switched: bool = alive and is_on and (not power_required or _powered)
+	if _spot != null:
+		_spot.light_energy = SPOT_ENERGY if (switched and awake) else 0.0
+	if _lamp_mat == null:
+		return
+	if not switched:
+		_lamp_mat.albedo_color = LAMP_OFF_COLOR
+	elif alarm_raised:
+		_lamp_mat.albedo_color = LAMP_SPOTTED_COLOR
+	else:
+		_lamp_mat.albedo_color = LAMP_IDLE_COLOR
 
 
 func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
@@ -335,6 +498,7 @@ func take_damage(amount: float, _source: String = "") -> void:
 	if health <= 0.0:
 		alive = false
 		is_on = false
+	_update_light_state()
 
 
 func _resolve_player() -> Node3D:

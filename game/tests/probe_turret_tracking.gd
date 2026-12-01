@@ -1,0 +1,252 @@
+extends SceneTree
+## TURRET_TRACKING probe (#94): security turrets present + track + shoot.
+##
+##   tools/godot --headless --path game --script res://tests/probe_turret_tracking.gd
+##
+## Prints one OK/FAIL line per check plus the stable gate marker:
+##   TURRET_TRACKING_SUMMARY: fails=0 passed=14
+##
+## Issue #94 verdict: the logic-only unit path fires dead-ahead (suite 70.6)
+## while the game reads dead — no spotlight, no idle-vs-spotted color, no
+## visible shoot, node yaw never moves, off-axis players never acquired.
+## This probe drives the authored record
+## guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1 + a mock player and
+## pins the presentational/tracking contract:
+##   1. CameraViewLight spot child with authored params (36 deg, 11 m,
+##      D1E4FF, energy 15) [extracted/.../BP_SecurityTurret.json :104]
+##   2. LensLamp idle color = authored camera hue D1E4FF
+##   3. dead-ahead acquisition fires and writes yaw ~0 to the node
+##   4. sidestep 30 deg off-axis: the gun follows (yaw moves) with NO blind
+##      fire (authored MaxAge 5 s / AutoSuccess 5 m memory)
+##   5. re-acquisition on the next tick fires (tracked, not lost)
+##   6. sustained detection raises the alarm and the lamp switches to the
+##      port security-alarm crimson (alarm_eye/vfx_manager language;
+##      BP_SecurityTurret.json carries no spotted hue, so the hue is the
+##      documented PORT_DECISION, never a silent invention)
+##   7. the projectile carries the authored FireArrow_01 shaft mesh with an
+##      override material on every surface (mesh_materials.json slot ->
+##      MI_MetalCleanA when a loader is live, recorded fallback otherwise)
+##   8. a zero-second non-360 variant keeps its authored static pose with no
+##      player (no drift), while a 45 deg/1 s 90-variant writes the sweep to
+##      node rotation
+##   9. death darkens the lamp and kills the spot energy
+##  10. can_see() stays pure range/FOV/LOS (suite 70.6 pins hold here too)
+##
+## It is headless and loads no map. Do NOT extend this file with guard ranged
+## VFX (#93), turret audio (#121), projectile cover (#122) or swivel timing
+## (#120): those issues own their files and this probe must not overlap them.
+
+const TurretScript := preload("res://src/devices/security_turret.gd")
+const LevelLoaderScript := preload("res://src/core/level_loader.gd")
+
+const DEVICES_JSON := "res://data/generated/gameplay/devices_runtime.json"
+const TURRET_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1"
+const SWEEP_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1"
+const SPOT_COLOR := Color(0.82, 0.894, 1.0)
+const SPOTTED_COLOR := Color(1.0, 0.07, 0.05)
+
+var _fails: int = 0
+var _checks: int = 0
+var _last: String = ""
+
+
+class TrackMockPlayer extends CharacterBody3D:
+	func body_height_m() -> float:
+		return 1.78
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(ok: bool, line: String) -> void:
+	_checks += 1
+	if ok:
+		print("TURRET_TRACKING OK ", line)
+	else:
+		_fails += 1
+		printerr("TURRET_TRACKING FAIL ", line)
+	_last = line
+
+
+func _read_json(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	var out: Variant = JSON.parse_string(f.get_as_text())
+	return out
+
+
+func _at(player: TrackMockPlayer, pos: Vector3) -> TrackMockPlayer:
+	player.global_position = pos
+	return player
+
+
+func _yaw_deg(turret: Node3D) -> float:
+	return rad_to_deg(turret.rotation.y)
+
+
+func _run() -> void:
+	await process_frame
+	var doc: Variant = _read_json(DEVICES_JSON)
+	if not (doc is Dictionary):
+		printerr("TURRET_TRACKING FAIL devices_runtime.json missing")
+		print("TURRET_TRACKING_SUMMARY: fails=1 passed=0")
+		quit(1)
+		return
+	var stats: Dictionary = (doc as Dictionary).get("stats", {}) as Dictionary
+	var defaults: Dictionary = stats.get("family_defaults", {}) as Dictionary
+	var rec_by_id: Dictionary = {}
+	for map_v in ((doc as Dictionary).get("maps", {}) as Dictionary).values():
+		for rec_v in ((map_v as Dictionary).get("devices", []) as Array):
+			if rec_v is Dictionary:
+				rec_by_id[str((rec_v as Dictionary).get("id", ""))] = rec_v
+	var rec: Dictionary = rec_by_id.get(TURRET_ID, {}) as Dictionary
+	var sweep_rec: Dictionary = rec_by_id.get(SWEEP_ID, {}) as Dictionary
+	if rec.is_empty() or sweep_rec.is_empty():
+		printerr("TURRET_TRACKING FAIL record missing: ", TURRET_ID if rec.is_empty() else SWEEP_ID)
+		print("TURRET_TRACKING_SUMMARY: fails=1 passed=0")
+		quit(1)
+		return
+
+	# Loader live (game-equivalent): the projectile must resolve the authored
+	# MI_MetalCleanA slot through it.
+	var ll: Node = LevelLoaderScript.new()
+	root.add_child(ll)
+	await process_frame
+	ll.call("_load_material_dbs")
+
+	var turret: Node3D = TurretScript.new() as Node3D
+	root.add_child(turret)
+	turret.call("configure", rec, defaults, 2)
+	turret.global_position = Vector3.ZERO
+	await process_frame
+	var player := TrackMockPlayer.new()
+	root.add_child(player)
+	await process_frame
+	turret.call("set_player", player)
+
+	# 1-2. Authored spot child.
+	var spot: Node = turret.get_node_or_null("CameraViewLight")
+	var spot_ok: bool = spot is SpotLight3D
+	_check(spot_ok, "spot child exists SpotLight3D=%s" % str(spot_ok))
+	var spot_params_ok: bool = false
+	if spot_ok:
+		var s := spot as SpotLight3D
+		spot_params_ok = is_equal_approx(s.spot_angle, 36.0) \
+			and is_equal_approx(s.spot_range, 11.0) \
+			and is_equal_approx(s.light_energy, 15.0) \
+			and s.light_color.is_equal_approx(SPOT_COLOR) \
+			and not s.shadow_enabled
+	_check(spot_params_ok, "spot authored 36deg/11m/D1E4FF/energy15 unshadowed params=%s" % str(spot_params_ok))
+
+	# 3. Idle lamp = authored camera hue.
+	var lamp: Node = turret.get_node_or_null("LensLamp")
+	var lamp_mat: StandardMaterial3D = null
+	if lamp is MeshInstance3D:
+		var lmo: Variant = (lamp as MeshInstance3D).material_override
+		if lmo is StandardMaterial3D:
+			lamp_mat = lmo as StandardMaterial3D
+	_check(lamp is MeshInstance3D and lamp_mat != null and lamp_mat.albedo_color.is_equal_approx(SPOT_COLOR),
+		"lamp idle D1E4FF lamp=%s" % str(lamp != null))
+
+	# 4. Dead-ahead acquisition fires and writes yaw ~0.
+	_at(player, Vector3(6.0, 0.0, 0.0))
+	turret.call("tick", 0.01)
+	var shots1: int = int(turret.get("shots_fired"))
+	_check(shots1 == 1 and is_equal_approx(_yaw_deg(turret), 0.0),
+		"dead-ahead acquire fires shots=%d yaw=%.2f" % [shots1, _yaw_deg(turret)])
+
+	# 5. Sidestep 30 deg off-axis: gun follows, no blind fire.
+	_at(player, Vector3(5.196, 0.0, -3.0))
+	turret.call("tick", 1.2)
+	var yaw_track: float = _yaw_deg(turret)
+	var shots2: int = int(turret.get("shots_fired"))
+	_check(shots2 == shots1 and yaw_track > 5.0,
+		"memory track follows yaw=%.2f shots=%d (no blind fire)" % [yaw_track, shots2])
+
+	# 6. Re-acquisition fires on the tracked pose.
+	turret.call("tick", 0.2)
+	var shots3: int = int(turret.get("shots_fired"))
+	_check(shots3 == shots1 + 1,
+		"tracked re-acquire fires shots=%d" % shots3)
+
+	# 7. Sustained detection raises the alarm: lamp goes crimson.
+	turret.call("tick", 1.5)
+	var alarm_ok: bool = bool(turret.get("alarm_raised"))
+	var lamp_spotted_ok: bool = lamp_mat != null and lamp_mat.albedo_color.is_equal_approx(SPOTTED_COLOR)
+	_check(alarm_ok and lamp_spotted_ok,
+		"alarm raised=%s lamp spotted=%s" % [str(alarm_ok), str(lamp_spotted_ok)])
+
+	# 8-9. Projectile: authored shaft mesh + override material on every
+	# surface (authored MI via the live loader).
+	var proj: Node = turret.get("last_projectile") as Node
+	var proj_mesh_ok: bool = proj != null and str(proj.get("mesh_source")).begins_with("authored:")
+	var proj_mat_ok: bool = proj != null and str(proj.get("material_source")).begins_with("authored:")
+	var proj_vis_ok: bool = false
+	var proj_axis_ok: bool = false
+	if proj != null:
+		var pv: Node = proj.get_node_or_null("ProjectileVisual")
+		if pv is MeshInstance3D and (pv as MeshInstance3D).mesh != null:
+			var pvm := pv as MeshInstance3D
+			proj_vis_ok = true
+			for si in range(pvm.mesh.get_surface_count()):
+				if pvm.get_surface_override_material(si) == null:
+					proj_vis_ok = false
+			var dir: Vector3 = (proj.get("direction") as Vector3).normalized()
+			var axis_x: Vector3 = (pv as Node3D).global_transform.basis.x.normalized()
+			proj_axis_ok = axis_x.dot(dir) > 0.99
+	_check(proj_mesh_ok, "projectile mesh authored source=%s" % str(proj.get("mesh_source") if proj != null else "null"))
+	_check(proj_mat_ok, "projectile material authored source=%s" % str(proj.get("material_source") if proj != null else "null"))
+	_check(proj_vis_ok and proj_axis_ok,
+		"projectile visual override-per-surface + aimed axis=%s/%s" % [str(proj_vis_ok), str(proj_axis_ok)])
+
+	# 10. Static pose holds with no player (zero-second 180 row).
+	var still: Node3D = TurretScript.new() as Node3D
+	root.add_child(still)
+	still.call("configure", rec, defaults, 2)
+	still.global_position = Vector3(50.0, 0.0, 0.0)
+	still.call("tick", 2.0)
+	_check(is_equal_approx(still.rotation.y, 0.0),
+		"static 180 pose holds yaw=%.3f" % rad_to_deg(still.rotation.y))
+	still.queue_free()
+
+	# 11. Sweep writes node rotation (45 deg/1 s 90-variant).
+	var sweep: Node3D = TurretScript.new() as Node3D
+	root.add_child(sweep)
+	sweep.call("configure", sweep_rec, defaults, 2)
+	sweep.global_position = Vector3(-50.0, 0.0, 0.0)
+	sweep.call("tick", 0.25)
+	var sweep_yaw: float = rad_to_deg(sweep.rotation.y)
+	_check(absf(sweep_yaw - 22.5) < 1.0,
+		"sweep writes node yaw=%.2f expect~22.5" % sweep_yaw)
+	sweep.queue_free()
+
+	# 12. Death darkens the lamp and kills the spot energy.
+	var shots_pre: int = int(turret.get("shots_fired"))
+	turret.call("take_damage", 150.0)
+	turret.call("tick", 0.1)
+	var dead_ok: bool = not bool(turret.get("alive"))
+	var dark_ok: bool = dead_ok and int(turret.get("shots_fired")) == shots_pre
+	if spot is SpotLight3D:
+		dark_ok = dark_ok and is_equal_approx((spot as SpotLight3D).light_energy, 0.0)
+	if lamp_mat != null:
+		dark_ok = dark_ok and lamp_mat.albedo_color.is_equal_approx(Color(0.02, 0.02, 0.02, 1.0))
+	_check(dark_ok, "death dark lamp+spot energy0 shots=%d" % int(turret.get("shots_fired")))
+
+	# 13. can_see() stays pure range/FOV/LOS on a fresh node.
+	var fresh: Node3D = TurretScript.new() as Node3D
+	root.add_child(fresh)
+	fresh.call("configure", rec, defaults, 2)
+	fresh.global_position = Vector3.ZERO
+	var pure_ok: bool = not bool(fresh.call("can_see", _at(player, Vector3(11.0, 0.0, 3.0)))) \
+		and bool(fresh.call("can_see", _at(player, Vector3(11.9, 0.0, 0.0))))
+	_check(pure_ok, "can_see pure 15.26deg-out/11.9m-in")
+	fresh.queue_free()
+
+	turret.queue_free()
+	player.queue_free()
+	ll.queue_free()
+	print("TURRET_TRACKING_SUMMARY: fails=%d passed=%d" % [_fails, _checks - _fails])
+	await process_frame
+	quit(0 if _fails == 0 else 1)

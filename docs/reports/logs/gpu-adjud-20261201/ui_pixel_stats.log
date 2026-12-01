@@ -1,0 +1,30 @@
+UI_PIXEL_STATS dir=/tmp/opencode/p5-ui-captures/20261201T050402Z frames=28
+  briefing@1280x720  briefing lines=11 last_y=484 margin=95 overflow=False
+  briefing@1920x1080  briefing lines=10 last_y=727 margin=142 overflow=False
+  contract_table@1280x720  legend contrast=7.11 ink=781 clip=left,top
+  contract_table@1920x1080  legend contrast=5.54 ink=1570 clip=left,top
+  crank@1280x720  gem lit=0.002 ang=-120.67 dir=[-0.5101, -0.8601] ring=6px  prompt contrast=4.79 ink=115 clip=top
+  crank@1920x1080  gem lit=0.002 ang=-121.53 dir=[-0.523, -0.8523] ring=9px  prompt contrast=4.91 ink=244 clip=top
+  den_hud@1280x720  compass rule_row=52 thick=7 span=311 heading=NW
+  den_hud@1920x1080  compass rule_row=80 thick=9 span=466 heading=NW
+  doors@1280x720  prompt contrast=8.30 ink=98 clip=bottom  prompt_secondary contrast=10.20 ink=154 clip=top,bottom
+  doors@1920x1080  prompt contrast=9.94 ink=197 clip=bottom  prompt_secondary contrast=9.91 ink=315 clip=top,bottom
+  key@1280x720  key_row contrast=3.71 ink=77 clip=bottom
+  key@1920x1080  key_row contrast=3.90 ink=162 clip=bottom
+  ledger@1280x720  tabs contrast=7.75 ink=1457 clip=bottom
+  ledger@1920x1080  tabs contrast=7.64 ink=3464 clip=bottom
+  ledger_market@1280x720  tabs contrast=8.08 ink=1492 clip=bottom
+  ledger_market@1920x1080  tabs contrast=7.75 ink=3590 clip=bottom
+  pause@1280x720  footer contrast=1.08 ink=0 clip=-  modal contrast=5.85 ink=2938 clip=-  pause dim=0.2989 blur=7.6217
+  pause@1920x1080  footer contrast=1.10 ink=0 clip=-  modal contrast=5.85 ink=7202 clip=-  pause dim=0.3081 blur=6.3067
+  pause_backdrop@1280x720
+  pause_backdrop@1920x1080
+  prep@1280x720  prompt contrast=8.20 ink=557 clip=left,top,bottom  cards contrast=8.35 ink=6260 clip=left,top,bottom
+  prep@1920x1080  prompt contrast=7.92 ink=1112 clip=left,top,bottom  cards contrast=8.33 ink=13169 clip=left,top
+  safe_room@1280x720  gem lit=0.012 ang=-120.69 dir=[-0.5104, -0.8599] ring=7px
+  safe_room@1920x1080  gem lit=0.012 ang=-119.86 dir=[-0.4979, -0.8673] ring=11px
+  startscreen@1280x720
+  startscreen@1920x1080
+  wardrobe@1280x720
+  wardrobe@1920x1080
+UI_PIXEL_STATS PASS rows=28

@@ -1,0 +1,3 @@
+P0B_STATS kind=port pose=gate file=build/qa/p0b/captures/exposure_adjud/gate.png mean=22.6 p50=10 p95=65 lt8=24.6 lt16=70.8 gt200=0.14
+P0B_STATS kind=port pose=upper_foyer file=build/qa/p0b/captures/exposure_adjud/upper_foyer.png mean=39.5 p50=28 p95=98 lt8=3.5 lt16=9.4 gt200=1.41
+P0B_STATS kind=port pose=yaw180 file=build/qa/p0b/captures/exposure_adjud/yaw180.png mean=38.9 p50=31 p95=94 lt8=2.4 lt16=11.5 gt200=0.65

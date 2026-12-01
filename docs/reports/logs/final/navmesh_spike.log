@@ -1,6 +1,6 @@
 == FINAL_SUPPLEMENT navmesh_spike
 COMMAND: TAT2_NAV_JSON=/tmp/opencode/nav-spike/nav/Maps/Guildhall/Guildhall_P.json build/qa/navmesh_spike.sh
-CWD: /home/john/.local/share/opencode/worktree/318f41/final-evidence
+CWD: ~/.local/share/opencode/worktree/318f41/final-evidence
 NOTE: supplemental headless Detour-tile consumer run after build/qa/run_final_gates.sh. The wrapper takes the Godot lock itself; no GPU. The authored tile JSON is a /tmp extraction artifact (not committed).
 STARTED: 2026-11-26T22:50:30-05:00
 

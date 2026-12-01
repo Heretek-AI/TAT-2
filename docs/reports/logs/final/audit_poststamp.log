@@ -37,7 +37,7 @@ Parity classes: parity_restoration=11
 
 CONTENT_OVERRIDES: PASS
 python3 tools/prebake_texture_cap.py --check --cap 1024
-repo: /home/john/Projects/TAT-2
+repo: .
 targets: 1567 (materials.json 1522, code 102, scenes 1, unique 1567, dangling literals skipped 4)
 mode: CHECK (cap 1024 px long edge)
 capped: 796
@@ -134,7 +134,7 @@ content videos: OK   ogv=15, manifest=15, expected=15, zero_ogv=0
 content scene_variants: OK   count=222, records=222, expected=222
 content niagara: OK   records=3695, min=3695
 provenance: extractor binary is newer than its sources (Program.cs)
-baseline: matches /home/john/Projects/TAT-2/tools/audit_baseline.json
+baseline: matches ./tools/audit_baseline.json
 AUDIT PASS
 
 EXIT: 0

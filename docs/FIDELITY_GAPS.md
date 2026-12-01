@@ -6,7 +6,57 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
-## Phase 3 final — 2026-11-28 (newest)
+## Wave 2026-12-01 — integrator landing (newest)
+
+HEAD `bb1fc88` (Merge PR #84). One serial **64-gate** run
+`FINAL_GATES PASS gates=64` (`/tmp/opencode/final_gates_b1fc88.log`, `EXIT:0`,
+evidence `docs/reports/logs/final/`); `make audit` `AUDIT PASS` (12664/12703,
+baseline matches); `make gate-ratchet` `GATE_RATCHET: PASS` (`measured_on=a0030f6`).
+Report: [`docs/reports/wave-20261201.md`](reports/wave-20261201.md);
+census: [`docs/reports/audit-census-20261201.md`](reports/audit-census-20261201.md);
+P0 restore: [`docs/reports/p0-levels-restore.md`](reports/p0-levels-restore.md);
+GPU adjud: [`docs/reports/logs/gpu-adjud-20261201/ADJUDICATION.md`](reports/logs/gpu-adjud-20261201/ADJUDICATION.md).
+No wrapper/producer/gate code changed; gamma + docs lanes left unmerged (see wave report).
+
+- **Gates:** compile **244/0**, run_tests **336** `fails=0`, M2 **12/0**,
+  E2E **311/311** (A2 22/22, P2 17/17 `expected_fail=0`), manifest
+  **115/76/39/0**, capture dry-run/manifest **poses=9**, self-test 23/23,
+  KF27 reference-only **9/9**, route self-test 62/62, audit 12664/12703,
+  texture 1567/796/1/0, strings 311/199/112, perf-guard 78/78,
+  export-preset-guard 9/0, S12 matrix 8/0. Floors unchanged
+  (`p0b_capture.poses` 7 vs measured 9 per #144 and manifest 113 vs 115 left
+  for the docs/ratchet follow-up with the exact diff in the wave report).
+- **GPU (serial Xvfb, 107 levels present):** KF27 pinned **5/9**, C_55-clear wide
+  **8/9** (both fail `glow_falloff`; authored fake-glow width, no shader change);
+  exposure medians **23.28 / 39.74 / 39.01** (gate ~16 pts darker);
+  landscape discard↔raw RMSE **0.0914** (was 1.0077), off↔raw **0.0623**;
+  P5 **28/28** `GEM_PAYLOAD layers=21`. No live-ref 120-row scoring; `route_claim=none`.
+- **Defects filed #89–146 (all OPEN; acceptance = the check that closes the issue):**
+  #89 NPC wall penetration; #90 electrocuted anim unbound; #91 light-budget voids;
+  #92 climb-through-walls; #93 long-range lightning VFX; #94 dead turrets;
+  #95 M2 spawn split-brain; #96 contract binding silent no-credit; #97 safe-room PORT_DECISION;
+  #98 Den station chain; #99 payout ring/silent-zero; #100 XP mapping/unlocks;
+  #101 Wwise partial (14/23, 4/8, 16/50); #102 roster bucket never assigned;
+  #103 VO 645→60; #104 gramophone diegetic gap; #105 civilian hearing bypass;
+  #106 HUD gem/noise/status/health; #107 wardrobe/ledger/map/prep/countdown/briefing;
+  #108 EQS band unenforced; #109 3D-vs-planar arrival; #110 LOS mask split;
+  #111 WaitDeviation ignored; #112 smoke 6 s mid-air; #113 sap refund >MaxAmmo 4;
+  #114 lantern silent; #115 clue invented light; #116 ammo-cache bottles→99;
+  #117 blocker basis transposed; #118 flat veils; #119 vine volume mismatch;
+  #120 swivel pause/reset; #121 silent turrets; #122 projectiles free-cover;
+  #123 alarm POV 0.6 vs 1.0 m; #124 PaperStack GLB −1.64%; #125 parse_gameplay drops;
+  #126 shock GE unparsed; #127 turret VFX unbound; #128 schema blind to 19 payloads;
+  #129 T1-22-E screenshots; #130 gate-count assertion; #131 heredoc interpolation;
+  #132 Opts.Parse; #133 out-dir escape; #134 `--help` regenerates; #135 wrapper hardening;
+  #136 M2 spawn in wall shell; #137 toast 1/23; #138 JawTrap stim/geometry;
+  #139 Fixer role; #140 game_data overclaims; #141 sight fallbacks; #142 belt-prop proxy;
+  #143 gutted-log ratchet pin; #144 `p0b_capture.poses` 7→9 stale; #145 vine line mask;
+  #146 ward veil invented color.
+- **Known follow-ups:** crash-safe `extract_levels()` fix NOT applied (P0 report §32–49);
+  gamma-74/75 + docs-76-85-86-ratchet cherry-picks unmerged pending their own serial runs;
+  120-row live-ref + P5 visual score still pending.
+
+## Phase 3 final — 2026-11-28 (prior)
 
 Fifteen of sixteen tasks verified; `played-route` is a documented blocked
 partial. Final gate evidence: `docs/reports/phase3-final-gates-20261128.md`

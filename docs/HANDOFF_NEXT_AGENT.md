@@ -1,11 +1,11 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `a48f5ae` (`main`, PR #78 merge).
-**Wave-1 code/gate head:** `3424544`; one serial **63-gate** run,
-`FINAL_GATES PASS gates=63`, logs in `docs/reports/logs/final/`
-(committed in `57638ef`).
-**Previous baseline:** W12 `a0030f6` (`measured_on`, still the ratchet pin);
-Phase 3C `3451b88` / `900f8eb` (superseded by W12).
+**Repo:** `<repo>` · **Current tip:** `bb1fc88` (`main`, PR #84 merge).
+**Wave-20261201 code/gate head:** `bb1fc88`; one serial **64-gate** run,
+`FINAL_GATES PASS gates=64`, logs in `docs/reports/logs/final/`
+(plus `/tmp/opencode/final_gates_b1fc88.log`, `EXIT:0`).
+**Previous baselines:** W12 `a0030f6` (`measured_on`, still the ratchet pin);
+Wave-1 `3424544` (63 gates); Alpha T2/T3 `e4cb482` (64 gates, superseded).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on
 `$PATH`). Forward+ · Jolt 60 Hz · 1280×720 base · Linux x86_64.
 **Working tree:** tracked tree clean.
@@ -28,15 +28,16 @@ directly — always land through a PR.
 
 | Item | State |
 |---|---|
-| Wave-1 | **Merged** (PR #78, T1-economy + T4-toolchain + T5-gates + review rounds; 62 review threads, 0 open at merge) |
-| Alpha T2/T3 | **Implemented + fully gated, pending PR** (t2-beam #70 + t3-runtime #71; 64/64 green incl. aabb control; report `docs/reports/alpha-t2t3-20261130.md`) |
+| Wave-20261201 | **Landed via PR (this wave)** — integrator serial 64/64 at `bb1fc88` (no code; evidence + docs + GPU adjud; gamma/docs lanes deliberately unmerged) |
+| Alpha T2/T3 | **Merged** (PR #84; t2-beam + t3-runtime; 64/64 green; report `docs/reports/alpha-t2t3-20261130.md`) |
 | Played route | **13/27 beats, 64/120 rows, `route_claim=none`** — partial, not relabelled |
-| Gate set | **64 gates**, `make gate-ratchet` PASS (floor `export_preset_guard.checks` 2→9 on live 9-evidence; `measured_on` still `a0030f6`) |
-| Full serial re-run | **PASS 63/63** at `3424544` (this wave; logs committed in `57638ef`) |
+| Gate set | **64 gates**, `make gate-ratchet` PASS (`measured_on` still `a0030f6`; two stale under-pins left for follow-up: `p0b_capture.poses` 7 vs 9 per #144, manifest tracked 113 vs 115) |
+| Full serial re-run | **PASS 64/64** at `bb1fc88` (this wave; logs in `docs/reports/logs/final/`, header `/tmp/opencode/final_gates_b1fc88.log`) |
+| GPU adjud | Serial Xvfb at `bb1fc88`: KF27 pinned 5/9 / wide 8/9, exposure 23.28/39.74/39.01, landscape 0.0914/0.0623, P5 28/28 (`docs/reports/logs/gpu-adjud-20261201/ADJUDICATION.md`) |
 | Security | Sonar quality gate green (S5445 temp-file fix); approvals externalized to PR review + branch ruleset (attestation is tamper-evident, not proof) |
 | Sonar / hygiene | Sonar + CodeQL green; GDScript ratchet green; hygiene machine-paths green; workflow-security flags the org-template `ocr.yml` issue_comment trigger (org side, untouched) |
 | WIP branches | `wave1/integration-69-72-73` merged — safe to delete. Still open: `wip/phase3-played-route-20261128` (blocked, unmerged) |
-| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 implemented this wave** (Alpha T2/T3, pending PR). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
+| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 merged this wave** (Alpha T2/T3 via PR #84). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
 
 ## 2. What landed in Phase 3C (PR #22)
 
@@ -109,46 +110,42 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 ## 5. Open issues
 
 - **#13:** Cleanout live reference capture (owner/human-only).
-- **#70 #71:** alpha T2/T3 lanes — **implemented this wave** (t2-beam
-  `200821d`+`30d2005`, t3-runtime `d5c0d7b`, 64/64 green, pending PR). Report: `docs/reports/alpha-t2t3-20261130.md`.
-- **#74 #75:** gamma harness lanes (evidence containment/finalization;
-  live-capture traversal/injection + gate/hygiene residuals).
-- **#76:** delta docs/ratchet lane (headlines, floors, V6-03, VO rationale).
+- **#70 #71:** alpha T2/T3 lanes — **merged in PR #84** (t2-beam `200821d`+`30d2005`, t3-runtime `d5c0d7b`). Report: `docs/reports/alpha-t2t3-20261130.md`.
+- **#74 #75:** gamma harness lanes — **LEFT UNMERGED** (`lane/gamma74@1cc10f6`, `gamma-75@20d037d`); merging invalidates the 64/64 evidence, needs its own serial run. Review notes in `docs/reports/wave-20261201.md`.
+- **#76:** delta docs/ratchet lane — **LEFT UNMERGED** (`docs/76-85-86-ratchet@d1dceaa`); includes manifest tracked 113→115 floor raise. Needs its own serial run.
 - **#81:** M2.3 frame-pacing tracking (test untouched; gate pinned).
-- **Closed in Wave-1 (PR #78):** #69 #72 #73, all with per-issue acceptance
-  criteria in the PR description and 62 review threads closed at 0 open.
-- **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (28 total). The 63-gate
-  report is [`docs/reports/w12-issue-burndown-20261129.md`](reports/w12-issue-burndown-20261129.md).
+- **#85 #86:** docs follow-ups (port-copy `:362→:381`, `spawners.json sources` clarity) — covered by unmerged docs lane.
+- **#87 #88:** watches (Godot / SkiaSharp CVEs; act only on upstream releases).
+- **#89–#146:** 58-issue defect burn-down filed from the 2026-12-01 census
+  (`docs/reports/audit-census-20261201.md`); all OPEN; per-issue acceptance in the wave PR body.
+  Two need ratchet-floor action: **#143** (minimum-size pin for non-e2e logs),
+  **#144** (`p0b_capture.poses` 7→9; exact diff in `docs/reports/wave-20261201.md`).
+- **Closed in Wave-1 (PR #78):** #69 #72 #73. **Closed in PR #84:** #70 #71.
+- **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (28 total).
 
-## 6. Current gate set (63) — values to keep
+## 6. Current gate set (64) — values to keep
 
-Measured Wave-1 at `3424544` (logs committed): compile **244**/0,
+Measured Wave-20261201 at `bb1fc88` (logs in `docs/reports/logs/final/`): compile **244**/0,
 den_spawn **12**/0, p1_safe **91**/0, route_npcs **8**/0, manifest
-**115**/76/39/0, run_tests **fails=0** (334 PASS lines incl. T02 token asserts and
-90.48–90.83 ledger/padded/boundary checks), M2 **12/0** (under the
-`--fixed-fps 10` pin, see #81), E2E **310/310** (T1=117 T2=110 T3=25 T4=14
-S2=22 A2=22), p2 17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO
+**115**/76/39/0, run_tests **fails=0** (336 PASS lines), M2 **12/0**,
+E2E **311/311** (T1=117 T2=110 T3=25 T4=14 S2=22 A2=22), p2 17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO
 60/0, AEM 77/0, cubemap 51/0, P5 UI 54 + `GEM_PAYLOAD layers=21`, P1
-86/49/9/44/31, landscape 7/0, nav 97/0, GC 55/0, collision
+91/49/9/44/31, landscape 7/0, nav 97/0, GC 55/0, collision
 `min_coverage=0.869 coverage_ppm=868852 dropped=0 planar_skipped=2`,
 locks 162, Den window 44, capture 9/23, KF27 9/9 reference-only, route
 self-test 62/0, scorer 25/25, smoke exit=124 errors=0 `mission_ready=1`,
 errscan ceilings `33 / 2 / 578 new=0`, audit PASS 12664/12703 (floor
 12660), texture 1567/796/1/0, strings 311/199/112, perf 78/78,
 toolchain pins 72/0, consumer schemas 28/28, schemas PASS, ratchet PASS
-(floor `export_preset_guard.checks` 2→9 on live 9-evidence,
-`measured_on` still `a0030f6`).
+(`measured_on` still `a0030f6`; stale under-pins `p0b_capture.poses` 7 vs 9
+and manifest tracked 113 vs 115 left for follow-up).
 
-Alpha T2/T3 live values (logs committed in
-`docs/reports/logs/final/`): compile **244**/0, run_tests
-`SUMMARY: fails=0` (**336** PASS lines), E2E **311/311** (A2 22/22, P2
-17/17 `expected_fail=0`), `DEVICES_RUNTIME` 58512 checks / 0 failures,
-64/64 gates; `measured_on` stays `a0030f6`.
+Wave report: [`docs/reports/wave-20261201.md`](reports/wave-20261201.md).
 
 ```bash
 build/qa/run_final_gates.sh          # 64 gates, serial; no outer flock
 tools/godot --headless --path game --script "$PWD/tools/check_scripts_compile.gd"
-make test                            # run_tests.gd (334 PASS lines at Wave-1)
+make test                            # run_tests.gd (336 PASS lines at Wave-20261201)
 tools/godot --headless --path game --script res://tests/e2e/run_e2e_tests.gd
 make audit                           # incl. string-audit + check-greps
 make gate-ratchet                    # floors + committed logs agree

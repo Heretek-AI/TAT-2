@@ -50,10 +50,28 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
-	echo "ABORT: --tag must be [A-Za-z0-9._-]+" >&2
+# Fleet `_safe_component` (build/qa/p0b_capture.gd:615, p0b_route.gd:1034,
+# route_driver.sh): `--tag` becomes `<tag>.log`/`<tag>.png` file names, so it
+# must stay one safe path component. A `case` rejects empty, out-of-class
+# characters, `.`/`..`, an all-dot value and a leading '-' (so the value can
+# never be read as an option) before any mkdir or Godot process is created.
+# (A line-anchored `grep -Eq '^[A-Za-z0-9._-]+$'` accepted a multi-line value
+# and `.`/`..`; kept here as the reason the `case` form is required.)
+case "$TAG" in
+'' | . | .. | -* | *[!A-Za-z0-9._-]*)
+	echo "ABORT: --tag must be one [A-Za-z0-9._-]+ component (not empty, '.', '..', all dots, leading '-', or multi-line)" >&2
 	exit 2
-fi
+	;;
+esac
+# An all-dot tag ('.', '..', '...') is not a file stem; the exact '.'/'..'
+# patterns above already abort, this catches every longer dot run.
+case "$TAG" in
+*[!.]*) ;;
+*)
+	echo "ABORT: --tag must contain at least one non-dot character" >&2
+	exit 2
+	;;
+esac
 
 mkdir -p "$OUT" "$(dirname "$LOCK")" || exit 2
 

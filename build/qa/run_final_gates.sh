@@ -616,6 +616,51 @@ qa_route_self_test() {
 	bash -n "$ROOT/build/qa/p0b_route.sh" || return $?
 	printf 'bash -n build/qa/p0b_live_capture.sh\n'
 	bash -n "$ROOT/build/qa/p0b_live_capture.sh" || return $?
+	# #135 wrapper misc: the remaining QA wrappers must also parse. The three
+	# below take no Godot/process action in the exercised paths (session_stop
+	# is operator-only with no in-tree callers, so it is parse- plus
+	# pattern-checked here and never executed by this self-test).
+	printf 'bash -n build/qa/session_stop.sh\n'
+	bash -n "$ROOT/build/qa/session_stop.sh" || return $?
+	printf 'bash -n build/qa/mirror_probe.sh\n'
+	bash -n "$ROOT/build/qa/mirror_probe.sh" || return $?
+	printf 'bash -n build/qa/nav_runtime_probe.sh\n'
+	bash -n "$ROOT/build/qa/nav_runtime_probe.sh" || return $?
+	# #135 mirror TAG: the wrapper adopts the fleet `_safe_component` case, so
+	# the all-dot, leading-dash and multi-line forms exit 2 BEFORE mkdir or
+	# Godot (validation precedes both in mirror_probe.sh).
+	printf 'mirror_probe.sh refuses a ".." --tag (exit 2, no Godot)\n'
+	"$ROOT/build/qa/mirror_probe.sh" --selftest --tag=.. >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: mirror '..' --tag was not refused with exit 2" >&2; return 1; }
+	printf 'mirror_probe.sh refuses an all-dot --tag (exit 2, no Godot)\n'
+	"$ROOT/build/qa/mirror_probe.sh" --selftest --tag=... >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: mirror all-dot --tag was not refused with exit 2" >&2; return 1; }
+	printf 'mirror_probe.sh refuses a leading-dash --tag (exit 2, no Godot)\n'
+	"$ROOT/build/qa/mirror_probe.sh" --selftest --tag=-capture >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: mirror leading-dash --tag was not refused with exit 2" >&2; return 1; }
+	printf 'mirror_probe.sh refuses a multi-line --tag (exit 2, no Godot)\n'
+	"$ROOT/build/qa/mirror_probe.sh" --selftest --tag=$'safe\ntrue' >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: mirror multi-line --tag was not refused with exit 2" >&2; return 1; }
+	# #135 Steam fetch pin: the UpToDateCheck curl that drives the
+	# ok/blocker verdict must stay https-only (fleet: fetch_vgmstream.sh).
+	printf 'p0b_live_capture.sh pins the Steam fetch to https\n'
+	grep -q -- "--proto '=https'" "$ROOT/build/qa/p0b_live_capture.sh" \
+		|| { echo "FAIL: Steam UpToDateCheck curl lost --proto '=https'" >&2; return 1; }
+	# #135 session_stop: PID signals only, never a process-group kill; the
+	# bracket pgrep form keeps the pgrep itself out of the match set.
+	printf 'session_stop.sh signals PIDs, never a process group\n'
+	! grep -q -- 'kill -\(TERM\|KILL\) -"' "$ROOT/build/qa/session_stop.sh" \
+		|| { echo "FAIL: session_stop.sh still contains a killpg form" >&2; return 1; }
+	grep -q -- "pgrep -f '\[g\]odot-bin --path game'" "$ROOT/build/qa/session_stop.sh" \
+		|| { echo "FAIL: session_stop.sh lost the bracket pgrep form" >&2; return 1; }
+	# #135 nav env: the missing-assets control derives its directory from the
+	# nav tree under test and restores the caller value, never mutating the
+	# operator environment to a fixed path.
+	printf 'nav_runtime_probe.gd scopes the missing-assets dir to the test\n'
+	! grep -q -- 'nav-runtime-probe-empty' "$ROOT/build/qa/nav_runtime_probe.gd" \
+		|| { echo "FAIL: nav probe still sets a fixed operator path" >&2; return 1; }
+	grep -q -- '__tat2_probe_missing__' "$ROOT/build/qa/nav_runtime_probe.gd" \
+		|| { echo "FAIL: nav probe lost the test-owned missing dir" >&2; return 1; }
 	# SEC-01/02/03: a malicious `--tag` must be refused with exit 2 BEFORE the
 	# wrapper touches flock or Godot. The old line-anchored grep accepted the
 	# first line of "safe\ntrue" and the "."/".." traversal forms. Both fail

@@ -434,11 +434,17 @@ func _run() -> void:
 	off_nav.clear()
 	off_nav.queue_free()
 	OS.set_environment("TAT2_NAV", "on")
-	OS.set_environment("TAT2_NAV_DIR", "/tmp/opencode/nav-runtime-probe-empty")
+	# Negative control: point at a directory under the probe's own nav tree
+	# that carries no manifest, never at a fixed operator path. The missing
+	# name is derived from the nav dir under test, so the probe mutates only
+	# its own process environment; the previous value is restored afterwards.
+	var saved_nav_dir := OS.get_environment("TAT2_NAV_DIR")
+	OS.set_environment("TAT2_NAV_DIR", nav_dir.path_join("__tat2_probe_missing__"))
 	var miss_nav = NavRuntimeScript.new()
 	host.add_child(miss_nav)
 	var miss_built: bool = miss_nav.setup("guildhall")
 	_check(not miss_built and miss_nav.status() == "assets_missing", "missing assets fail closed (state %s)" % miss_nav.status())
+	OS.set_environment("TAT2_NAV_DIR", saved_nav_dir)
 	miss_nav.clear()
 	miss_nav.queue_free()
 

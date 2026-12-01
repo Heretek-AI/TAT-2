@@ -124,6 +124,9 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
   Remaining ratchet-floor action: **#143** (minimum-size pin for non-e2e logs).
 - **Closed in Wave-1 (PR #78):** #69 #72 #73. **Closed in PR #84:** #70 #71.
 - **Closed this wave:** #76 #85 #144. (#86 closes via PR #149.)
+- **#135:** wrapper misc hardening (session_stop PID kills, Steam fetch
+  `--proto '=https'`, mirror TAG fleet case, nav test-owned missing dir) —
+  branch `tat2-135`, report `docs/reports/tat2-135.md`; no gate counts change.
 - **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (29 total; the W12 cohort —
   distinct from the repo-wide 40 closed / 107 total measured at `dd1f193`).
 

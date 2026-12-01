@@ -116,10 +116,14 @@ const BED_TRIM_DB: Dictionary = {
 	"guildhall": -31.2,
 	"wind_prep": -26.1,
 }
-# S07 diegetic gramophone: clip RMS -23.3 -> about -41.5 RMS with the trim
-# below (doc -40..-45 RMS, pk -24.9). Only Music-bus source in the game;
-# started on activation.
-const GRAMOPHONE_TRIM_DB: float = -18.2
+# S07 diegetic gramophone: the authored record is the BebopJazzNoSax_01 track
+# of Play_Phonograph_Record_Mixed_Demo_Loop (BP_Phonograph.StartMusicEvent;
+# whole-loop clip RMS -36.3) -> about -41.5 RMS with the trim below
+# (doc -40..-45 RMS, pk -24.9). Only Music-bus source in the game; started on
+# activation. Measured 2026-12-01 with ffmpeg astats on the decoded Ogg
+# (320252796.ogg: ch RMS -35.2/-37.7); the old -18.2 trim belonged to the
+# wrongly-wired Piano_Sonatina clip (RMS -23.3) and would bury the jazz bed.
+const GRAMOPHONE_TRIM_DB: float = -5.2
 const UI_DB: float = -8.0
 const COUNTDOWN_DB: float = -10.0
 const VO_DB: float = -6.0
@@ -272,7 +276,21 @@ const BED_PINS := {
 	# (-64..-52 RMS), distinct from the S05 PONDER swell above.
 	"wind_prep": ["Play_Amb_AbbotsfordPark_Exterior_Rooftops", ""],
 }
-const GRAMOPHONE_PIN := ["Play_Mus_Source_WindowLife_Random_Playlist_All", "Mus_Source_Phonograph_FX_Piano_Sonatina_Loop_01.wav"]
+## M9 (#104): the Den brass-horn phonograph (BP_Phonograph) hard-wires
+## StartMusicEvent = Play_Phonograph_Record_Mixed_Demo_Loop (Stop =
+## Stop_Phonograph_Record_Mixed_Demo_Loop), selecting one of 15
+## Music_Phonograph_Player_MusicPlaylist switch tracks. BebopJazzNoSax_01 is
+## the only jazz-labelled authored record, matching the S07 clip's scratchy
+## 1920s jazz/ragtime with vinyl crackle (pk -24.9). The old pin used the
+## WindowLife ambience playlist event, which is never the phonograph, so the
+## toggle played a non-phonograph piece. The authored switch-click / vinyl
+## wind-up / crackle layers are part of the same Wwise mix, not separate
+## clips: the toggle's UI click covers the switch, and this pin is the music
+## bed alone (single loop; no invented layering).
+const GRAMOPHONE_PIN := [
+	"Play_Phonograph_Record_Mixed_Demo_Loop",
+	"Mus_Source_Phonograph_FX_BebopJazzNoSax_01.wav",
+]
 const VO_PINS := {
 	"guard_alert": ["Play_VO_Enforcer1_169_ThiefSeen_VisionStim_Heavy_01", "VO_Enforcer1_169_NoiseHeard_HighSeverityNoiseSearching_18.wav"],
 	"guard_suspicious": ["Play_VO_Enforcer1_135_NoiseHeard_LowSeverityNoise_01", "VO_Enforcer1_135_NoiseHeard_LowSeverityNoise_01.wav"],
@@ -2425,6 +2443,10 @@ func active_bed_levels() -> Dictionary:
 
 
 ## AU2: diegetic gramophone record (S07, ONLY music in the clip) on Music bus.
+## Authored source: BP_Phonograph.StartMusicEvent
+## (Play_Phonograph_Record_Mixed_Demo_Loop); stop is immediate (the authored
+## Stop_Phonograph_Record_Mixed_Demo_Loop vinyl-stop sting has no separate
+## clip here, so none is invented).
 func start_gramophone() -> bool:
 	if _shutdown:
 		return false

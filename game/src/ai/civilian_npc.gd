@@ -479,6 +479,10 @@ func _do_flee(delta: float) -> void:
 
 
 func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
+	# Issue #89 fail closed: a ZERO steer from `nav_steering` means the
+	# degraded straight line is blocked by a wall / closed door / blocking
+	# volume, so hold position (the wander stuck timer picks a fresh target;
+	# flee still times out into cower) instead of aiming through it.
 	if dir.length() < 0.0001:
 		velocity.x = 0.0
 		velocity.z = 0.0

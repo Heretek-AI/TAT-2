@@ -1653,18 +1653,26 @@ func _move_ai(delta: float, player: CharacterBody3D) -> void:
 		# RE-I-10: route through the navigation map when one exists; the helper
 		# falls back to this same straight-line vector (loudly, once) when no
 		# NavigationRegion3D has been baked. Arrival stays the caller's test.
+		# Issue #89 fail closed: a ZERO steer means the degraded straight line
+		# is blocked by a wall, a closed door leaf or a blocking volume, so
+		# hold position (wait) instead of falling back to the straight vector
+		# that aims through it. Retried every frame: an opening door resumes.
 		var steer: Vector3 = _nav.step_towards(target)
-		var dir: Vector3 = steer if steer.length() > 0.0001 else flat.normalized()
-		velocity.x = dir.x * spd
-		velocity.z = dir.z * spd
-		if state == Alertness.SEARCH:
-			# P2 SEARCH pan vs look_at: the body snap-turn fought the
-			# procedural visual_root +/-35 deg scan. Ease the yaw so the scan
-			# reads as head motion over a turning body.
-			var target_yaw: float = atan2(-dir.x, -dir.z)
-			rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
+		if steer.length() < 0.0001:
+			velocity.x = 0.0
+			velocity.z = 0.0
 		else:
-			look_at(global_position + dir, Vector3.UP)
+			var dir: Vector3 = steer
+			velocity.x = dir.x * spd
+			velocity.z = dir.z * spd
+			if state == Alertness.SEARCH:
+				# P2 SEARCH pan vs look_at: the body snap-turn fought the
+				# procedural visual_root +/-35 deg scan. Ease the yaw so the scan
+				# reads as head motion over a turning body.
+				var target_yaw: float = atan2(-dir.x, -dir.z)
+				rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 5.0, 0.0, 1.0))
+			else:
+				look_at(global_position + dir, Vector3.UP)
 	else:
 		velocity.x = 0.0
 		velocity.z = 0.0

@@ -65,7 +65,13 @@ func show_icon(kind_value: String, seconds: float) -> void:
 	_time = 0.0
 	# The mesh viewport is kind-specific (only jaw_trap has authored meshes) and
 	# kind is set here, not in _ready: build it lazily on first raise.
-	if kind in KINDS_WITH_MESHES and _vp_container == null and DisplayServer.get_name() != "headless":
+	# Cached mesh viewports are kind-specific (only jaw_trap has authored meshes).
+	# A previously-built viewport for another kind must be freed before building
+	# the new one, otherwise the stale viewport stays visible and its glyph draws
+	# beneath the new icon (CodeRabbit review thread).
+	if _vp_container != null and kind_value not in KINDS_WITH_MESHES:
+		_free_mesh_icon()
+	if kind_value in KINDS_WITH_MESHES and _vp_container == null and DisplayServer.get_name() != "headless":
 		_build_mesh_icon()
 	set_process(true)
 	queue_redraw()
@@ -129,6 +135,13 @@ func _draw_unconscious_glyph(centre: Vector2) -> void:
 		var ey: float = centre.y - 2.0
 		draw_line(Vector2(ex - 2.5, ey - 2.5), Vector2(ex + 2.5, ey + 2.5), eye_col, 1.6, true)
 		draw_line(Vector2(ex - 2.5, ey + 2.5), Vector2(ex + 2.5, ey - 2.5), eye_col, 1.6, true)
+
+
+func _free_mesh_icon() -> void:
+	if _vp_container != null:
+		_vp_container.queue_free()
+		_vp_container = null
+
 
 
 func _build_mesh_icon() -> void:

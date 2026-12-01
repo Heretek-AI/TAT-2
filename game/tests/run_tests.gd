@@ -2208,6 +2208,44 @@ func _initialize() -> void:
 		fails += 1
 	else:
 		print("PASS: 29c blocking volumes tagged 'blocking_volume', solid on layer 1")
+	# 29c2. Rotated blocking volumes apply the authored basis column-major
+	# (issue #117): the producer emits Godot columns
+	# [c0x,c1x,c2x, c0y,c1y,c2y, c0z,c1z,c2z], so a yaw +30 deg record must
+	# yield a body yaw of +30 deg, not the transposed -30 deg. The row-major
+	# read transposed every rotated designer blocker; identity bases (29c)
+	# are unaffected either way.
+	var vol_parent29r := Node3D.new()
+	root.add_child(vol_parent29r)
+	var vol_ctx29r: Dictionary = {}
+	vec_ll.call("_build_volumes", [{
+		"class": "BlockingVolume",
+		"extent": [2.0, 1.0, 0.5],
+		"pos": [4.0, 0.5, -3.0],
+		"basis": [0.86603, 0.0, 0.5, 0.0, 1.0, 0.0, -0.5, 0.0, 0.86603],
+	}, {
+		"class": "TATBlockingVolume",
+		"extent": [6.3, 5.9, 5.5],
+		"pos": [1.0, 2.0, 3.0],
+		"basis": [0.42262, -0.0, -0.90631, 0.0, 1.0, -0.0, 0.90631, 0.0, 0.42262],
+	}], vol_parent29r, vol_ctx29r)
+	var rot29r := vol_parent29r.get_child(0) as StaticBody3D if vol_parent29r.get_child_count() == 2 else null
+	var auth29r := vol_parent29r.get_child(1) as StaticBody3D if vol_parent29r.get_child_count() == 2 else null
+	var vol_ok29r: bool = rot29r != null and auth29r != null \
+		and rot29r.is_in_group("blocking_volume") and auth29r.is_in_group("blocking_volume") \
+		and rot29r.collision_layer == 1 and auth29r.collision_layer == 1 \
+		and int(vol_ctx29r.get("blocking_volume_count", 0)) == 2 \
+		and (rot29r.basis.x - Vector3(0.86603, 0.0, -0.5)).length() < 0.0001 \
+		and (rot29r.basis.y - Vector3(0.0, 1.0, 0.0)).length() < 0.0001 \
+		and (rot29r.basis.z - Vector3(0.5, 0.0, 0.86603)).length() < 0.0001 \
+		and absf(rot29r.basis.get_euler().y - PI / 6.0) < 0.002 \
+		and (auth29r.basis.x - Vector3(0.42262, 0.0, 0.90631)).length() < 0.0001 \
+		and (auth29r.basis.z - Vector3(-0.90631, 0.0, 0.42262)).length() < 0.0001
+	if not vol_ok29r:
+		printerr("FAIL: 29c2 rotated blocking volume basis transposed (rot=", rot29r.basis if rot29r != null else null, " auth=", auth29r.basis if auth29r != null else null, " ctx=", vol_ctx29r, ")")
+		fails += 1
+	else:
+		print("PASS: 29c2 rotated blocking volumes keep the authored yaw (+30 deg, Guildhall record), solid on layer 1")
+	vol_parent29r.queue_free()
 	vol_parent29.queue_free()
 	vec_ll.queue_free()
 	await process_frame

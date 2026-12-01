@@ -7295,13 +7295,18 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 		body.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
 		# Authored volume rotation: a rotated blocking volume must block along its
 		# own axes, not the world axes (the old code ignored this entirely).
+		# The producer (tools/parse_tables.py ue_mat4_to_godot_trs) emits the
+		# basis as Godot columns [c0x,c1x,c2x, c0y,c1y,c2y, c0z,c1z,c2z], so
+		# rebuild it column-major like _record_basis/device_geometry: the old
+		# row-major read applied the transpose (yaw -30 deg for a yaw +30 deg
+		# authored blocker).
 		var vol_basis: Variant = v.get("basis", [])
 		if vol_basis is Array and (vol_basis as Array).size() == 9:
 			var vb: Array = vol_basis as Array
 			body.basis = Basis(
-				Vector3(float(vb[0]), float(vb[1]), float(vb[2])),
-				Vector3(float(vb[3]), float(vb[4]), float(vb[5])),
-				Vector3(float(vb[6]), float(vb[7]), float(vb[8])),
+				Vector3(float(vb[0]), float(vb[3]), float(vb[6])),
+				Vector3(float(vb[1]), float(vb[4]), float(vb[7])),
+				Vector3(float(vb[2]), float(vb[5]), float(vb[8])),
 			)
 		else:
 			var vol_rot: Variant = v.get("rotation", [])

@@ -147,6 +147,9 @@ def main() -> None:
     check_usage_error(["probe", "--game", "--out"], "missing value for --game")
     check_usage_error(["probe", "--out", "--overwrite"], "missing value for --out")
     check_usage_error(["probe", "--usmap", "--overwrite"], "missing value for --usmap")
+    # Short help flags are flags too, not paths.
+    check_usage_error(["probe", "--out", "-h"], "missing value for --out")
+    check_usage_error(["probe", "--game", "-?"], "missing value for --game")
 
     # 3. --help exits 0 with usage (both positions); valid flags still parse.
     for argv in (["--help"], ["-h"], ["probe", "--help"]):
@@ -160,6 +163,23 @@ def main() -> None:
         )
     proc = run_cli("probe", "--threads", "4", "--overwrite", "--help")
     check(proc.returncode == 0, "valid flags with --help exit 0")
+
+    # Ordinary hyphen-prefixed values are still accepted (the guard only
+    # rejects `--*` and the short help flags); --help short-circuits before
+    # Oodle init, so acceptance is proven offline by exit 0, while a
+    # rejected value would exit 2 via check_usage_error above.
+    for argv in (
+        ["probe", "--out", "-foo", "--help"],
+        ["probe", "--filter", "--foo", "--help"],
+    ):
+        proc = run_cli(*argv)
+        label = " ".join(argv)
+        check(proc.returncode == 0, f"{label} exits 0", f"rc={proc.returncode}")
+        check(
+            "usage: tat-extract" in proc.stdout,
+            f"{label} keeps the hyphen-prefixed value valid",
+            proc.stdout[-300:],
+        )
 
     # selftest-face-mean --help prints usage instead of running the
     # regression; the bare command still runs it (no Oodle init either way).

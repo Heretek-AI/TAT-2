@@ -317,13 +317,18 @@ public sealed class Opts
         {
             // Path options must not swallow the next flag as their value:
             // `probe --out --overwrite` is a missing value, not an output
-            // root named "--overwrite". --filter is exempt: a regex can
-            // legitimately begin with a hyphen.
+            // root named "--overwrite", and `probe --out -h` must report a
+            // missing value instead of sailing past help into Oodle init.
+            // --filter is exempt: a regex can legitimately begin with a
+            // hyphen. Anything else -- including other hyphen-prefixed
+            // paths -- stays a valid value (`./-h` names that directory).
             if (i + 1 >= a.Length
-                || (rejectFlagLike && a[i + 1].StartsWith("--", StringComparison.Ordinal)))
+                || (rejectFlagLike && IsFlagLike(a[i + 1])))
                 throw new UsageException($"missing value for {flag}");
             return a[i + 1];
         }
+        static bool IsFlagLike(string value) =>
+            value.StartsWith("--", StringComparison.Ordinal) || value is "-h" or "-?";
         for (int i = 0; i < a.Length; i++)
         {
             switch (a[i])

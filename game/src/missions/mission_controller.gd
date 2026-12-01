@@ -4264,7 +4264,15 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 		var pos: Vector3 = entry["marker"] as Vector3
 		var g := GuardScript.new()
 		g.level_ctrl = self
-		if idx % 2 == 0:
+		# #102: the authored bucket travels with the guard. A bound spawn
+		# carries its DA_SpawnBucket_* name (contract until spawners.json
+		# emits guard_buckets); lantern/key/model/profile then resolve from
+		# the roster in _ready, never from the idx-parity synthetic path.
+		var _bucket_str: String = str(entry.get("spawn_bucket", ""))
+		g.roster_bucket = _bucket_str
+		if _bucket_str.strip_edges() != "":
+			g.name = "Guard_%s_%d" % [GuardPlacementScript.normalize_bucket(_bucket_str), idx]
+		elif idx % 2 == 0:
 			g.name = "Guard_ClubLantern_%d" % idx
 			g.carries_lantern = true
 		else:
@@ -4307,7 +4315,10 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 				_ground_position(pos + Vector3(0, 0, 6))["pos"] as Vector3,
 			] as Array[Vector3]
 		g.position = grounded_pos
-		if idx % 2 == 0 or idx == 1:
+		# #102: synthetic keys only for the unbound fallback (empty bucket).
+		# A bound guard's key comes from its roster row in _ready (KeyHolder);
+		# pre-filling here would block the authored key (carried_item non-empty).
+		if _bucket_str.strip_edges() == "" and (idx % 2 == 0 or idx == 1):
 			g.set_carried_item(key_pool[idx % key_pool.size()])
 		add_child(g)
 		# TAT2_GUARD_DIAG=1 (inert unless set): one line per spawned guard so a

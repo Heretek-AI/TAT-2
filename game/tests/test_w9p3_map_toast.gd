@@ -233,6 +233,28 @@ func _toast_checks() -> void:
 		"W9P3-C4.24 no M_UI_Smoke texture exists (the port panel is a labelled reconstruction)")
 	_check(ResourceLoader.exists("res://assets/ue/Raw/Art/UI/Icons/T_Glyph_MajorLoot.png"),
 		"W9P3-C4.25 the authored major-loot glyph exists on disk")
+	# #137: the stash-deposit entry (dead code before the wiring fix).
+	var holder2: CanvasLayer = CanvasLayer.new()
+	root.add_child(holder2)
+	var ctl2: Control = UIToastScript.new() as Control
+	holder2.add_child(ctl2)
+	await _wait(2)
+	var sres: Dictionary = ctl2.call("show_stashed_loot", "Cat Statue", "")
+	await _wait(2)
+	_check(bool(sres.get("shown", false)), "W9P3-C4.37 show_stashed_loot builds a stash toast", str(sres))
+	var stexts: Array = ctl2.call("toast_texts") as Array
+	var sfound: bool = false
+	for s_v: Variant in stexts:
+		var st: String = str(s_v)
+		if st.find("Cat Statue") >= 0 and st.find("stashed the") >= 0:
+			sfound = true
+	_check(sfound, "W9P3-C4.37a the stash toast prints the authored DepositedMajorLoot line (%s)" % str(stexts))
+	_check(str(sres.get("authored_text", "")) == "You stashed the {MajorLootName}!",
+		"W9P3-C4.37b the stash toast cites the Deposited template (%s)" % str(sres.get("authored_text", "")))
+	_check(str(sres.get("icon", "")) == "authored",
+		"W9P3-C4.37c the stash toast uses the authored S_Glyph_Stash icon (%s)" % str(sres.get("icon", "")))
+	holder2.queue_free()
+	await _wait(1)
 
 
 ## HUD wiring: the overlay reports the fallback until the producer emits rows,
@@ -290,6 +312,52 @@ func _hud_integration_checks() -> void:
 		var after_after_stash: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
 		_check(after_after_stash > before_after_stash,
 			"W9P3-C4.33a a major pickup after a stash decrease still toasts (%d -> %d)" % [before_after_stash, after_after_stash])
+		# #137 deposit: the stash grows while carried shrinks, so each removed
+		# major raises the authored Deposited toast (growth path above unchanged).
+		var saved_stash: int = int(gs.get("stashed_loot_value"))
+		var before_deposit: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
+		gs.set("stashed_loot_value", saved_stash + 225)
+		carried_arr.clear()
+		gs.call("notify_carried_loot_changed")
+		await _wait(3)
+		var after_deposit: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
+		_check(after_deposit > before_deposit,
+			"W9P3-C4.38 a stash deposit raises a stash toast (%d -> %d)" % [before_deposit, after_deposit])
+		var stash_text: String = ""
+		for l2: Node in hud.find_children("*", "Label", true, false):
+			var t2: String = (l2 as Label).text
+			if t2.find("Cat Statue") >= 0 and t2.find("stashed the") >= 0:
+				stash_text = t2
+		_check(stash_text != "", "W9P3-C4.38a the deposit toast prints the authored stash line (%s)" % stash_text)
+		# #137 reset: carried shrinks with no stash growth -> silent. Panel
+		# no-growth, not a label scan: the C4.38 deposit toast is still live
+		# (toast hold outlasts a few frames), so silence reads as "no NEW
+		# toast". `<=` tolerates a stale panel retiring on its own timer.
+		carried_arr.append({"name": "CatStatue3", "display_name": "Cat Statue",
+			"value": 225, "tier": "major", "slot_cost": 1})
+		gs.call("notify_carried_loot_changed")
+		await _wait(3)
+		var before_reset: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
+		gs.set("stashed_loot_value", 0)
+		carried_arr.clear()
+		gs.call("notify_carried_loot_changed")
+		await _wait(3)
+		var after_reset: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
+		_check(after_reset <= before_reset, "W9P3-C4.39 a reset shrink raises no stash toast (%d -> %d)" % [before_reset, after_reset])
+		# #137 minor-only deposit: the stash grows but no major was removed ->
+		# silent (minors have no authored toast row).
+		carried_arr.append({"name": "Bowl2", "display_name": "Silver Bowl",
+			"value": 45, "tier": "minor", "slot_cost": 1})
+		gs.call("notify_carried_loot_changed")
+		await _wait(2)
+		var before_minor_deposit: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
+		gs.set("stashed_loot_value", int(gs.get("stashed_loot_value")) + 45)
+		carried_arr.clear()
+		gs.call("notify_carried_loot_changed")
+		await _wait(3)
+		var after_minor_deposit: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
+		_check(after_minor_deposit <= before_minor_deposit, "W9P3-C4.40 a minor-only deposit raises no stash toast (%d -> %d)" % [before_minor_deposit, after_minor_deposit])
+		gs.set("stashed_loot_value", saved_stash)
 		carried_arr.clear()
 		for e: Variant in saved:
 			carried_arr.append(e)

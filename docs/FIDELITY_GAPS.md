@@ -48,7 +48,7 @@ No wrapper/producer/gate code changed; gamma + docs lanes left unmerged (see wav
   #126 shock GE unparsed; #127 turret VFX unbound; #128 schema blind to 19 payloads;
   #129 T1-22-E screenshots; #130 gate-count assertion; #131 heredoc interpolation;
   #132 Opts.Parse; #133 out-dir escape; #134 `--help` regenerates; #135 wrapper hardening;
-  #136 M2 spawn in wall shell; #137 toast 1/23; #138 JawTrap stim/geometry;
+  #136 M2 spawn in wall shell; #137 toast 2/23 (Taken+Deposited wired, rest unbound); #138 JawTrap stim/geometry;
   #139 Fixer role; #140 game_data overclaims; #141 sight fallbacks; #142 belt-prop proxy;
   #143 gutted-log ratchet pin; #144 `p0b_capture.poses` 7→9 stale; #145 vine line mask;
   #146 ward veil invented color.
@@ -672,6 +672,19 @@ run by `build/qa/run_p0a_gates.sh` (28 gates). Evidence:
   the civilian body/head is dressed and sight casts from the head
   (`W10A2_CIV_SUMMARY: fails=0 passed=22`). These replace the W10-A handoff's
   "all 229 turrets invisible" / "untextured, blind civilian" entries.
+- **HUD toasts — 2/23 wired (`PARITY_RESTORATION` for Deposited, rest unbound
+  `PORT_DECISION`).** The HUD now wires `Loot.Taken` (NewRow_12,
+  `ST_Toasts.MajorLootTaken`) and `Loot.Deposited` (NewRow_0,
+  `ST_Toasts.DepositedMajorLoot_Local`, authored `S_Glyph_Stash` icon decoded
+  on disk). The HUD diffs its carried snapshot on every `carried_loot_changed`
+  shrink: a shrink with a grown stash is a deposit and toasts each removed
+  major; a shrink with a flat/fallen stash is a run reset and stays silent, as
+  do minor-only deposits (minors have no authored row). The remaining 21
+  `DT_ToastConfig` rows (Dropped/Broken/Pickpocketed, knockouts, Escape,
+  SafeRooms.Claim, DeadDrop x3, Quest x4, Respawn x2, VaultOpened,
+  Clue.Shared, social x2, pickpocket-failure) have no gameplay trigger on the
+  current route and stay unwired — no invented toasts. Gates:
+  `test_w9p3_map_toast` C4.37–C4.40.
 - **Landscape — no new pixel claim.** The landscape docs remain
   authoritative: 210/210 components across OldManor/Startscreen/Guildhall have
   real heightmaps + weightmaps and the two-weightmap/five-slot blend

@@ -18,7 +18,9 @@ extends Node3D
 ##              The glyph (T_DoorWard_Glyph_Hand.png) and lines
 ##              (T_DoorWard_Lines.png; opaque black/white so luminance is the
 ##              mask) are bound.
-##   * blocker — BoxExtent (4, 128, 168) cm = 0.08 x 2.56 x 3.36 m box.
+##   * blocker — BoxExtent (4, 128, 168) cm half-extents = full UE
+##     (0.08, 2.56, 3.36) m; Godot keeps X and swaps Y/Z, so the runtime box
+##     is (0.08, 3.36, 2.56) m, thin on local X.
 ## Placement on the `Basement Stairs` doorway is APPROX_PLACEMENT: the Kismet
 ## spawn transform is not in the dump. The port anchors it on the measured
 ## east-wall door cluster (the authored `SM_InteriorSign_WealthyA` plaque at
@@ -46,9 +48,12 @@ const LINES_TEX: String = "res://assets/ue/Raw/Art/Effects/DoorWard/T_DoorWard_L
 const PLANE_WIDTH_M: float = 2.6
 const PLANE_HEIGHT_M: float = 3.4
 const PLANE_CENTRE_Y_M: float = 1.68
-## Authored BlockerBox BoxExtent (4, 128, 168) cm -> full (0.08, 2.56, 3.36).
-## Local axes: X = plane width, Y = height, Z = plane normal (thin).
-const BLOCKER_SIZE_M: Vector3 = Vector3(2.56, 3.36, 0.16)
+## Authored BlockerBox BoxExtent (4, 128, 168) cm half-extents -> full UE
+## (0.08, 2.56, 3.36) m. Godot keeps X and swaps Y/Z (ward_zone.gd ZoneSize
+## convention), so the runtime box is (0.08, 3.36, 2.56) m, thin on local X.
+## The veil lies in the local ZY plane (a 90 deg yaw from QuadMesh's native
+## XY): width along Z, height along Y, normal = local X (thin axis).
+const BLOCKER_SIZE_M: Vector3 = Vector3(0.08, 3.36, 2.56)
 const BLOCKER_CENTRE_Y_M: float = 1.68
 ## Authored MI_DoorWard_OneSided_Green Color vector (sRGB 0-1).
 const VINE_COLOR: Color = Color(0.1334, 1.0, 0.0, 1.0)
@@ -84,8 +89,8 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(PLANE_WIDTH_M, PLANE_HEIGHT_M)
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2(PLANE_WIDTH_M, PLANE_HEIGHT_M)
 	_material = ShaderMaterial.new()
 	_material.shader = VINE_SHADER
 	_material.set_shader_parameter("vine_color", VINE_COLOR)
@@ -95,18 +100,24 @@ func _build() -> void:
 		_material.set_shader_parameter("glyph_tex", glyph)
 	if lines != null:
 		_material.set_shader_parameter("lines_tex", lines)
-	plane.material = _material
+	quad.material = _material
 	_visual = MeshInstance3D.new()
 	_visual.name = "VinePlane"
-	_visual.mesh = plane
+	_visual.mesh = quad
 	_visual.material_override = _material
 	_visual.position = Vector3(0.0, PLANE_CENTRE_Y_M, 0.0)
+	# Standing curtain (#118): QuadMesh's native XY is already vertical, so a
+	# 90 deg yaw puts the width along Z and the normal on thin local X,
+	# matching the BlockerBox. A PlaneMesh (native XZ, +Y normal) can never
+	# stand this way: a yaw keeps it horizontal.
+	_visual.rotation.y = PI * 0.5
 	_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_visual.visible = false
 	add_child(_visual)
 
-	# Authored BlockerBox (4 x 128 x 168 cm half extents). The barrier's thin
-	# axis is local Z (the plane normal), width local X, height local Y.
+	# Authored BlockerBox (4 x 128 x 168 cm half-extents -> 0.08 x 3.36 x 2.56
+	# m Godot). The barrier's thin axis is local X (the veil normal), height
+	# local Y, depth local Z.
 	_blocker = StaticBody3D.new()
 	_blocker.name = "VineBlocker"
 	_blocker.collision_layer = 0
@@ -187,17 +198,22 @@ func is_sealed() -> bool:
 func _player_touching(target: Node3D) -> bool:
 	if not is_inside_tree():
 		return false
-	# The barrier's own 0.16 m box stops the player capsule, so "within 1.0 m of
-	# the plane centre" is contact for the 0.4 m capsule plus the stand-off.
-	var body: PackedVector3Array = PackedVector3Array()
+	# Contact, not proximity (#119): the body segment must overlap the sealed
+	# slab itself. The 8 cm box stops the capsule, so overlap means pressing
+	# into the barrier; standing 0.5 m off (or a floor above/below) never
+	# intersects and resets the dwell in tick(). No velocity coupling is
+	# invented: sustained overlap IS the press.
 	var geo: GDScript = load("res://src/devices/device_geometry.gd") as GDScript
-	if geo != null:
-		body = geo.call("body_segment", target) as PackedVector3Array
+	if geo == null:
+		return false
+	var body: PackedVector3Array = geo.call("body_segment", target) as PackedVector3Array
 	if body.size() < 2:
 		return false
-	var mid: Vector3 = (body[0] + body[1]) * 0.5
-	var to_plane: Vector3 = global_position + Vector3(0.0, PLANE_CENTRE_Y_M, 0.0) - mid
-	return to_plane.length() <= 1.0
+	var p0: Vector3 = to_local(body[0])
+	var p1: Vector3 = to_local(body[1])
+	var half: Vector3 = BLOCKER_SIZE_M * 0.5
+	var box := AABB(Vector3(0.0, BLOCKER_CENTRE_Y_M, 0.0) - half, BLOCKER_SIZE_M)
+	return bool(geo.call("segment_intersects_aabb", p0, p1, box))
 
 
 func _resolve_player() -> Node3D:

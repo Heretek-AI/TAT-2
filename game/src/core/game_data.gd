@@ -4,6 +4,11 @@ extends Node
 ## Authored progression data (W9-P1): the per-difficulty endgame ladder. The
 ## getters below keep their documented fallbacks when the file is unreadable.
 const Progression := preload("res://src/core/progression.gd")
+## Single-source alias owner for footstep surface tokens (TAT-2 #140):
+## hearing_data.gd holds the only copy of SURFACE_TOKEN_ALIASES; this file
+## only reads it. That layer keeps no GameData state, so the preload cannot
+## cycle back into this autoload.
+const HearingData := preload("res://src/ai/hearing_data.gd")
 
 var contracts: Array[Dictionary] = []
 var curves: Dictionary = {} # table_name -> { row_name -> Array[{time, value}] }
@@ -233,7 +238,14 @@ func eval_curve(table_name: String, row_name: String, x: float, fallback: float 
 ##   * RCIM_Linear / RCIM_Cubic keep the port's lerp. Cubic tangents are not
 ##     reconstructed here; a 2-key zero-tangent cubic (UE's smoothstep) is
 ##     reproduced at its own call site (light_probe.gd), not silently here.
-## A curve with no InterpMode keeps the old lerp behaviour.
+## PORT_DECISION (TAT-2 #140): the RCIM_Constant hold, the clamp-to-first /
+## clamp-to-last edges and the lerp between keys are port inference over cooked
+## CurveTable keys, not engine spec. Authored citation: the shipped
+## Curve_AI_HeightDifferenceToStrengthMultiplier row is exactly
+## {Time 2.0, Value 1.0, RCIM_Constant} -> {Time 3.0, Value 0.0, RCIM_Linear}
+## (game/data/generated/tables/AI/Alertness/...json) — the hold-then-fall the
+## evaluator reproduces. Suite 65 pins the hold, the edges and the fallback
+## paths as unit cases; a curve with no InterpMode keeps the old lerp.
 func _eval_keys(keys_v: Variant, x: float, fallback: float) -> float:
 	if not (keys_v is Array):
 		return fallback
@@ -332,17 +344,16 @@ func _standalone_keys(rec: Dictionary, channel: String) -> Array:
 ## Authored footstep-surface loudness multipliers
 ## (tools/parse_gameplay.py -> gameplay/guard_ai.json surface_loudness). Raw
 ## keys are the DA_LoudnessModifiers surface names (Carpet 0.0, Glass 1.5,
-## Stone 1.5, ...); matching is case-insensitive. The seven AudioManager
-## surface tokens the game emits are aliased to their authored physical row
-## when the raw token is not itself a surface name. Unknown surfaces default
+## Stone 1.5, ...); matching is case-insensitive. The AudioManager surface
+## tokens the game emits that are not authored rows themselves (wood / metal /
+## wet / earth) resolve through HearingData.SURFACE_TOKEN_ALIASES — the single
+## authored-alias source in game/src/ai/hearing_data.gd (PORT_DECISION,
+## TAT-2 #140: GameData keeps no second copy of this table). Both sides
+## lowercase before lookup, so the lowercase alias values hit the same
+## lowercased authored rows the old TitleCase literals
+## (WoodFloor/MetalThick/Puddle/Dirt) did. Unknown surfaces default
 ## to 1.0 (unmodified), never a guessed multiplier.
 const SURFACE_LOUDNESS_PATH := "res://data/generated/gameplay/guard_ai.json"
-const SURFACE_LOUDNESS_ALIASES: Dictionary = {
-	"wood": "WoodFloor", # AU3 "wood" = Den timber floors (WoodFloor 1.5)
-	"metal": "MetalThick", # every authored Metal* row is 1.5
-	"wet": "Puddle", # Puddle/GroundWet both 1.5
-	"earth": "Dirt", # Dirt 0.0
-}
 var _surface_loudness: Dictionary = {}
 var _surface_loudness_loaded: bool = false
 
@@ -369,7 +380,9 @@ func get_surface_loudness(surface: String) -> float:
 	key = key.split("/")[-1].split(".")[-1].to_lower()
 	if _surface_loudness.has(key):
 		return float(_surface_loudness[key])
-	var alias: String = str(SURFACE_LOUDNESS_ALIASES.get(key, ""))
+	# Single source (TAT-2 #140): the alias table lives in hearing_data.gd;
+	# GameData keeps no copy.
+	var alias: String = str(HearingData.SURFACE_TOKEN_ALIASES.get(key, ""))
 	if alias != "" and _surface_loudness.has(alias.to_lower()):
 		return float(_surface_loudness[alias.to_lower()])
 	return 1.0
@@ -661,15 +674,24 @@ func get_contract_sublevels(order: int) -> Array[String]:
 
 
 ## True when the mission id is an authored side-mission row (contracts.json
-## `mission_durations[id].kind == "side_mission"`, e.g. the Guildhall Cleanout).
+## `mission_durations[id].kind == "side_mission"` — authored for exactly one
+## row, Mission.Guildhall.LootTheRoom, the Guildhall Cleanout).
 ## A side mission can be deployed on its own (first-class Cleanout) without
 ## crediting the hosting contract order.
 ##
-## The `contracts.json` overlay is gitignored generated data and may be absent
-## on a fresh checkout, so the authored id convention (`*.LootTheRoom`, the
-## side-mission rows in DT_Missions_Guildhall/OldManor) and the authored loot
-## goals are authoritative fallbacks. Without this, a `--qa-mission` Cleanout
-## would be treated as a contract deploy and re-credit the hosting order.
+## PORT_DECISION (TAT-2 #140): the `contracts.json` overlay is gitignored
+## generated data and may be absent on a fresh checkout, and the overlay
+## authors no entry at all for Mission.OldManor.LootTheRoom (no kind, no loot
+## goals), so two fallbacks keep the accessor honest. Neither invents an
+## authored flag:
+##   (a) the `.LootTheRoom` suffix rule (the side-mission rows in
+##       DT_Missions_Guildhall / DT_Missions_OldManor share the authored id
+##       convention); load-bearing for OldManor, pinned by suite 65;
+##   (b) the authored loot-goal entry (QG objective amounts parsed by
+##       tools/parse_contracts.py, with the static FALLBACK_MISSION_LOOT_GOALS
+##       below covering generated data that predates the parser key).
+## Without this, a `--qa-mission` Cleanout would be treated as a contract
+## deploy and re-credit the hosting order.
 func is_side_mission(mission_id: String) -> bool:
 	if mission_id == "":
 		return false
@@ -903,11 +925,14 @@ func get_contract_display(order: int) -> Dictionary:
 			if st.has(ck):
 				clues.append(str(st[ck]))
 		base["clue_facts"] = clues
-	# Display-title fallback: a missing string-table entry leaves the raw row
-	# id (e.g. "Contract.Main.3" — the Contract 3 table ships the key as
-	# "Contract3.TItle") or an empty title when the contract has no table at
-	# all. Rebuild a human-readable title from already-parsed quest data only
-	# — never invent lore. Real titles are untouched.
+	# Display-title fallback (PORT_DECISION, TAT-2 #140): a missing string-table
+	# entry leaves the raw row id (e.g. "Contract.Main.3" — the Contract 3 table
+	# ships the key as "Contract3.TItle" with a transposed "It", so the exact
+	# lookup "Contract3.Title" misses) or an empty title when the contract has
+	# no table at all. Rebuild a human-readable title from already-parsed quest
+	# data only — the authored QuestItem_Name row, else the authored location —
+	# never invent lore. Real titles are untouched. Pinned by suite 65 (exact
+	# Contract 3 rebuild) and T2-16-C (contains "Elway").
 	var raw_title: String = str(base.get("title", ""))
 	if raw_title == "" or raw_title.begins_with("Contract."):
 		var qi: String = str(base.get("quest_item", "")).strip_edges()

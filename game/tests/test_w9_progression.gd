@@ -393,6 +393,13 @@ func _check_endgame() -> void:
 	_check(absf(qg_secs - 300.0) < 0.001 and qg_src == "quest_graph",
 		"W9.4c no index -> QG plan 300 s, source quest_graph",
 		"W9.4c no-index endgame=%s source=%s (want 300 quest_graph)" % [str(qg_secs), qg_src])
+	# TAT-2 #140: the OldManor Vault row authors 480 s (QG_OldManor), so the
+	# no-index fallback is pinned for both Vault rows, not just Guildhall.
+	var qg_manor: float = float(gd.call("get_mission_endgame_seconds", MANOR_VAULT_MISSION))
+	var qg_manor_src: String = str(gd.call("get_mission_endgame_source", MANOR_VAULT_MISSION))
+	_check(absf(qg_manor - 480.0) < 0.001 and qg_manor_src == "quest_graph",
+		"W9.4c2 no index -> OldManor QG plan 480 s, source quest_graph",
+		"W9.4c2 no-index OldManor endgame=%s source=%s (want 480 quest_graph)" % [str(qg_manor), qg_manor_src])
 
 	# 4. The authored plan itself never moves (480 LootTheRoom / 300 VaultHeist).
 	var plan_out: Dictionary = gd.call("get_mission_plan", OUT_MISSION) as Dictionary

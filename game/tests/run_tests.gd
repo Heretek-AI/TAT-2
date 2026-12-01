@@ -6025,6 +6025,100 @@ func _initialize() -> void:
 	if str(c65_red.get("display_name", "")) != "Gem of Fire" or c65_basement == "" or c65_setloc_text != "The Gem of Fire is around the basement":
 		printerr("FAIL: 65 Set.Location format: item='", c65_red.get("display_name", ""), "' location='", c65_basement, "' text='", c65_setloc_text, "'")
 		c65_ok = false
+	# 65k. TAT-2 #140: one pin per game_data overclaim. Each case names the
+	# authored source it reads; a heuristic that silently moves fails here.
+	var c65_hd: GDScript = load("res://src/ai/hearing_data.gd") as GDScript
+	# (1) Hearing alias single source: GameData reads HearingData's table, so
+	# every port token lands on the same authored row in both layers (wood
+	# 1.5, earth 0.0); authored rows pass through, unknown/empty stay 1.0.
+	var c65_alias_ok: bool = true
+	for c65_tok_v: Variant in (c65_hd.SURFACE_TOKEN_ALIASES as Dictionary).keys():
+		var c65_tok: String = str(c65_tok_v)
+		var c65_row: String = str((c65_hd.SURFACE_TOKEN_ALIASES as Dictionary)[c65_tok_v])
+		if absf(gd.get_surface_loudness(c65_tok) - float(c65_hd.surface_loudness(c65_row))) > 0.0001:
+			c65_alias_ok = false
+	if not c65_alias_ok \
+			or absf(gd.get_surface_loudness("wood") - 1.5) > 0.0001 \
+			or absf(gd.get_surface_loudness("earth") - 0.0) > 0.0001 \
+			or absf(gd.get_surface_loudness("Carpet") - 0.0) > 0.0001 \
+			or absf(gd.get_surface_loudness("nope") - 1.0) > 0.0001 \
+			or absf(gd.get_surface_loudness("") - 1.0) > 0.0001:
+		printerr("FAIL: 65 GameData/hearing alias parity (single source)")
+		c65_ok = false
+	# (2) Curve interp: authored-shaped HeightDifference keys (hold 1.0 over
+	# 2.0..3.0, then fall to 0.0), clamp edges and fallback paths.
+	var c65_keys: Array = [
+		{"Time": 2.0, "Value": 1.0, "InterpMode": "RCIM_Constant"},
+		{"Time": 3.0, "Value": 0.0, "InterpMode": "RCIM_Linear"},
+	]
+	if not (absf(float(gd.call("_eval_keys", c65_keys, 1.0, -1.0)) - 1.0) < 0.0001 \
+			and absf(float(gd.call("_eval_keys", c65_keys, 2.0, -1.0)) - 1.0) < 0.0001 \
+			and absf(float(gd.call("_eval_keys", c65_keys, 2.5, -1.0)) - 1.0) < 0.0001 \
+			and absf(float(gd.call("_eval_keys", c65_keys, 3.0, -1.0)) - 0.0) < 0.0001 \
+			and absf(float(gd.call("_eval_keys", c65_keys, 9.0, -1.0)) - 0.0) < 0.0001 \
+			and absf(float(gd.call("_eval_keys", [], 2.5, 7.0)) - 7.0) < 0.0001 \
+			and absf(float(gd.call("_eval_keys", "nope", 2.5, 7.0)) - 7.0) < 0.0001):
+		printerr("FAIL: 65 _eval_keys constant-hold/clamp/fallback")
+		c65_ok = false
+	var c65_lerp: Array = [{"Time": 0.0, "Value": 0.0}, {"Time": 4.0, "Value": 8.0}]
+	var c65_degen: Array = [{"Time": 1.0, "Value": 5.0}, {"Time": 1.0, "Value": 9.0}]
+	if not (absf(float(gd.call("_eval_keys", c65_lerp, 1.0, -1.0)) - 2.0) < 0.0001 \
+			and absf(float(gd.call("_eval_keys", c65_degen, 1.0, -1.0)) - 9.0) < 0.0001):
+		printerr("FAIL: 65 _eval_keys lerp/degenerate")
+		c65_ok = false
+	# (3) Side-mission classification: the authored kind wins for Guildhall
+	# (contracts.json kind == "side_mission"), the suffix rule is load-bearing
+	# for OldManor (no kind entry, no loot-goal entry), and VaultHeist/""
+	# stay non-side.
+	var c65_gh_kind: String = str((gd.mission_durations.get("Mission.Guildhall.LootTheRoom", {}) as Dictionary).get("kind", ""))
+	if not (gd.is_side_mission("Mission.Guildhall.LootTheRoom") \
+			and gd.is_side_mission("Mission.OldManor.LootTheRoom") \
+			and not gd.is_side_mission("Mission.Guildhall.VaultHeist") \
+			and not gd.is_side_mission("") \
+			and c65_gh_kind == "side_mission" \
+			and not gd.mission_durations.has("Mission.OldManor.LootTheRoom") \
+			and not gd.mission_loot_goals.has("Mission.OldManor.LootTheRoom")):
+		printerr("FAIL: 65 side-mission kind/suffix/loot-goal paths")
+		c65_ok = false
+	# (4) KF13 > ladder > quest-graph: flipping the order would move the run
+	# clock, so the order itself is asserted — LootTheRoom 1200/KF13 at every
+	# index, ladder 1200/600/300 for the Vault rows with project_settings
+	# provenance, and the authored QG values surviving underneath (300/480).
+	var c65_e_ok: bool = true
+	for c65_idx: int in range(0, 3):
+		if absf(float(gd.call("get_mission_endgame_seconds", "Mission.Guildhall.LootTheRoom", c65_idx)) - 1200.0) > 0.001 \
+				or str(gd.call("get_mission_endgame_source", "Mission.Guildhall.LootTheRoom", c65_idx)) != "KF13":
+			c65_e_ok = false
+	var c65_ladder: Array[float] = [1200.0, 600.0, 300.0]
+	for c65_idx2: int in range(0, 3):
+		if absf(float(gd.call("get_mission_endgame_seconds", "Mission.Guildhall.VaultHeist", c65_idx2)) - c65_ladder[c65_idx2]) > 0.001 \
+				or str(gd.call("get_mission_endgame_source", "Mission.Guildhall.VaultHeist", c65_idx2)) != "project_settings":
+			c65_e_ok = false
+	if absf(float(gd.call("get_mission_endgame_seconds", "Mission.Guildhall.VaultHeist")) - 300.0) > 0.001 \
+			or absf(float(gd.call("get_mission_endgame_seconds", "Mission.OldManor.Vault")) - 480.0) > 0.001 \
+			or str(gd.call("get_mission_endgame_source", "Mission.Guildhall.VaultHeist")) != "quest_graph" \
+			or str(gd.call("get_mission_endgame_source", "Mission.OldManor.Vault")) != "quest_graph" \
+			or int((gd.call("get_mission_plan", "Mission.Guildhall.LootTheRoom") as Dictionary).get("endgame_duration", -1)) != 480 \
+			or int((gd.call("get_mission_plan", "Mission.Guildhall.VaultHeist") as Dictionary).get("endgame_duration", -1)) != 300 \
+			or int((gd.call("get_mission_plan", "Mission.OldManor.Vault") as Dictionary).get("endgame_duration", -1)) != 480:
+		c65_e_ok = false
+	if not c65_e_ok:
+		printerr("FAIL: 65 KF13>ladder>QG endgame precedence (1200/KF13, 1200/600/300, QG 300/480)")
+		c65_ok = false
+	# (5) Contract title rebuild: Contract 3's table ships the typo key
+	# "Contract3.TItle", so the exact lookup misses and the port rebuilds from
+	# the authored QuestItem_Name; a table-less contract falls back to bare
+	# "Contract 1"; real authored titles are untouched.
+	var c65_c1: Dictionary = gd.call("get_contract_display", 1) as Dictionary
+	var c65_c2t: Dictionary = gd.call("get_contract_display", 2) as Dictionary
+	var c65_c3: Dictionary = gd.call("get_contract_display", 3) as Dictionary
+	var c65_c9: Dictionary = gd.call("get_contract_display", 9) as Dictionary
+	if str(c65_c3.get("title", "")) != "Contract 3 — Mary Elway's Papers" \
+			or str(c65_c1.get("title", "")) != "Contract 1" \
+			or str(c65_c2t.get("title", "")) != "Into the Lion's Den" \
+			or str(c65_c9.get("title", "")) != "Missing":
+		printerr("FAIL: 65 title rebuild: c1='", c65_c1.get("title", ""), "' c2='", c65_c2t.get("title", ""), "' c3='", c65_c3.get("title", ""), "' c9='", c65_c9.get("title", ""), "'")
+		c65_ok = false
 	gs.clue_facts.clear()
 	c65_mc.free()
 	if not c65_ok:

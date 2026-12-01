@@ -1219,13 +1219,18 @@ func _remove_file(path: String) -> void:
 ##   base   = contracts_xp + mission_xp + win_xp + time_xp
 ##   time_xp = clamp(xp_per_minute * elapsed_minutes, 0, maximum_time_in_game_xp)
 ##   award  = round(base * difficulty_xp_multiplier)  [+ FTUE credit]
+## The last_xp_award_detail() record stores the post-clamp delta the profile
+## actually gains (a capped run banks only the headroom); the pre-clamp figure
+## survives alongside as calculated, so ordinary awards read identically.
 ## At the authored weights a Novice escape with no time bonus is 20+20+80 =
 ## 120 XP; Thief doubles it, Master triples it.
 ##
 ## Free play never banks progression (AGENTS rule 7), and a first-class
 ## Cleanout banks the haul but earns no campaign credit: the award and the
 ## completion row are skipped through the same GameState.run_credits_contract()
-## gate the callers use, so a direct call cannot farm XP for either mode.
+## gate, so a direct call cannot farm XP for either mode. The production escape
+## paths call through unconditionally so the skip lands in last_xp_award_detail()
+## (and the log) instead of vanishing at the caller gate.
 ##
 ## `elapsed_sec` is a defaulted parameter exactly so mission_controller.gd keeps
 ## its three-argument call sites untouched: when it is <= 0 the elapsed time is
@@ -1272,9 +1277,15 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	var awarded: int = int(roundf(float(base) * Progression.difficulty_xp_multiplier(difficulty)))
 	if is_ftue and Progression.ftue_level_up_xp_is_on_top_of_regular_xp():
 		awarded += Progression.ftue_level_up_xp()
+	# The record stores what the profile actually gains: awarded is the
+	# post-clamp stored delta (a capped run banks only the headroom), while
+	# calculated keeps the pre-clamp figure. Ordinary awards below the cap
+	# are unaffected (delta == calculation).
+	var xp_before: int = int(data["xp"])
 	data["xp"] = clampi(int(data["xp"]) + awarded, 0, MAX_SAVE_XP)
 	_last_xp_award = {
-		"awarded": awarded,
+		"awarded": int(data["xp"]) - xp_before,
+		"calculated": awarded,
 		"reason": "credited",
 		"difficulty": difficulty,
 		"base": base,

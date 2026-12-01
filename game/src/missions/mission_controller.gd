@@ -313,8 +313,11 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 	GameState.last_payout = banked_record if not banked_record.is_empty() else payout.duplicate(true)
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
 	if outcome == "escape":
-		if GameState.run_credits_contract():
-			SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
+		# Unconditional: record_contract_complete() owns the
+		# run_credits_contract() gate internally and records a noisy no-XP
+		# outcome (free play / Cleanout / side mission) instead of vanishing
+		# silently; the credited path is unchanged.
+		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
 		GameState.state = "victory"
 	else:
 		GameState.state = "failed"
@@ -5354,8 +5357,11 @@ func _on_escape_gate_extracted(source: Node = null) -> void:
 ## GameState.last_payout and resolves the phase — so no path can skip the
 ## `_payout_applied` guard or leave applied/banked stale. Free play records the
 ## numbers but banks nothing; a first-class Cleanout banks the haul but never
-## credits its hosting contract. A contract completion record is escape-only and
-## only for a run that actually earns campaign credit (GameState.run_credits_contract).
+## credits its hosting contract. A contract completion record is escape-only;
+## the call itself is unconditional — record_contract_complete() owns the
+## GameState.run_credits_contract() gate and records a noisy no-XP outcome for
+## a no-credit run instead of skipping the record (XP and the completion row
+## are still skipped there).
 func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> void:
 	# Guard split: `GameState.state` gates the RUN (a run resolves once) while
 	# `_payout_applied` gates the PAYOUT (a match banks once). They are not the
@@ -5392,8 +5398,10 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 		GameState.last_payout = payout
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
 	if outcome == "escape":
-		if GameState.run_credits_contract():
-			SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
+		# Unconditional for the same reason as _on_coop_run_resolved: the
+		# save owns the run_credits_contract() gate and records the no-credit
+		# run loudly instead of skipping the record.
+		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
 		GameState.state = "victory"
 	else:
 		GameState.state = "failed"

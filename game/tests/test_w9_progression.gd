@@ -405,6 +405,52 @@ func _check_award() -> void:
 		"W9.3j no-credit runs bank nothing AND name the mode (free_play / cleanout / side_mission:...)",
 		"W9.3j free=%s clean=%s side=%s xp=%d (want %d)" % [
 			str(free_detail), str(clean_detail), str(side_detail), _xp(sv), xp_before])
+
+	# #100 follow-up: the credited record stores what the profile gains, not
+	# the pre-clamp calculation. At xp=999990 a non-FTUE Novice completion
+	# calculates 120 XP but stores 1000000, so awarded=10 (calculated=120).
+	var clamp_d: Dictionary = sv.call("_defaults") as Dictionary
+	clamp_d["xp"] = 999990
+	clamp_d["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+	sv.set("data", clamp_d)
+	gs.set("free_play", false)
+	gs.set("cleanout_run", false)
+	gs.set("active_mission_id", "")
+	gs.set("difficulty", 1)
+	gs.set("elapsed_sec", 0.0)
+	sv.call("record_contract_complete", 2, 625, true)
+	var clamp_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
+	_check(_xp(sv) == 1000000
+			and int(clamp_detail.get("awarded", -1)) == 10
+			and int(clamp_detail.get("calculated", -1)) == 120
+			and str(clamp_detail.get("reason", "")) == "credited",
+		"W9.3k capped award records the stored delta (999990+120 -> awarded=10, calculated=120)",
+		"W9.3k xp=%d detail=%s" % [_xp(sv), str(clamp_detail)])
+
+	# #100 follow-up: both production escape paths must reach the no-credit
+	# record. record_contract_complete() owns the run_credits_contract() gate
+	# internally, so no caller may guard the call with it — a guarded call
+	# never records free-play / Cleanout / side-mission runs.
+	var call_lines: Array[int] = []
+	var guarded: Array[int] = []
+	var mc_lines: PackedStringArray = FileAccess.get_file_as_string(MISSION_SCRIPT_PATH).split("\n")
+	for i: int in range(mc_lines.size()):
+		if mc_lines[i].strip_edges().begins_with("SaveSystem.record_contract_complete("):
+			call_lines.append(i + 1)
+			var k: int = i - 1
+			var steps: int = 0
+			while k >= 0 and steps < 6:
+				var prev: String = mc_lines[k].strip_edges()
+				steps += 1
+				if prev == "" or prev.begins_with("#"):
+					k -= 1
+					continue
+				if prev.find("run_credits_contract") >= 0:
+					guarded.append(i + 1)
+				break
+	_check(call_lines.size() == 2 and guarded.is_empty(),
+		"W9.3l both escape paths call record_contract_complete() with no run_credits_contract() caller gate",
+		"W9.3l call sites=%s guarded=%s" % [str(call_lines), str(guarded)])
 	root.remove_child(sv)
 	sv.free()
 

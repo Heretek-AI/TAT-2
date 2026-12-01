@@ -35,9 +35,23 @@ const AGENT_RADIUS_M := 0.45
 const AGENT_HEIGHT_M := 2.0
 const PATH_DESIRED_DISTANCE_M := 0.6
 
+## Issue #89 fail-closed steering. When no navigation map is baked (the shipped
+## `TAT2_NAV=off` default) the helper degrades to straight-line steering, which
+## aimed through walls and closed doors. Those blockers are all world-statics
+## on layer 1 (walls, closed `SwingingDoor` leaves, `blocking_volume` bodies),
+## so a chest-height ray on the world mask is the authored-intent hold signal:
+## a blocked straight line holds (ZERO) instead of pressing into the wall.
+## NPC bodies (guard 4, civilian 8, player 2) are outside the mask, so another
+## NPC never blocks; floors sit below the horizontal ray. Fail open whenever
+## there is no physics space to ask (off-tree body, pre-sync map).
+const WORLD_MASK_M := 1
+const BLOCK_RAY_HEIGHT_M := 1.0
+const BLOCK_MIN_DIST_M := 0.3
+
 static var _degraded_warned: bool = false
 static var _degraded_frames_total: int = 0
 static var _ready_frames_total: int = 0
+static var _blocked_frames_total: int = 0
 
 var _body: Node3D
 var _agent: NavigationAgent3D
@@ -48,6 +62,7 @@ var _degraded_frames: int = 0
 var _ready_frames: int = 0
 var _repaths: int = 0
 var _empty_paths: int = 0
+var _blocked_frames: int = 0
 
 
 func setup(body: Node3D) -> void:
@@ -75,6 +90,14 @@ func empty_path_count() -> int:
 	return _empty_paths
 
 
+func blocked_frames() -> int:
+	return _blocked_frames
+
+
+static func blocked_frames_total() -> int:
+	return _blocked_frames_total
+
+
 static func degraded_frames_total() -> int:
 	return _degraded_frames_total
 
@@ -87,6 +110,7 @@ static func reset_stats() -> void:
 	_degraded_warned = false
 	_degraded_frames_total = 0
 	_ready_frames_total = 0
+	_blocked_frames_total = 0
 
 
 ## Navigation map of this body's world, or an invalid RID.
@@ -139,6 +163,9 @@ func step_towards(target: Vector3) -> Vector3:
 		return Vector3.ZERO
 	if not map_ready():
 		_note_degraded()
+		if straight_blocked(target):
+			_note_blocked()
+			return Vector3.ZERO
 		return _straight(target)
 	if _ensure_agent():
 		_state = STATE_READY
@@ -171,6 +198,32 @@ func _straight(target: Vector3) -> Vector3:
 	return dir.normalized()
 
 
+## Issue #89: is the degraded straight line to `target` blocked by authored
+## world geometry (wall, closed door leaf, blocking volume)? Chest-height ray
+## on the world mask; fails open (false) when there is no physics space, when
+## the body is off-tree, or for nearer-than-reach targets. Never invents a
+## path: callers hold when this is true.
+func straight_blocked(target: Vector3) -> bool:
+	if _body == null or not _body.is_inside_tree():
+		return false
+	var base: Vector3 = _body.global_position
+	var from: Vector3 = base + Vector3.UP * BLOCK_RAY_HEIGHT_M
+	var to: Vector3 = Vector3(target.x, base.y + BLOCK_RAY_HEIGHT_M, target.z)
+	if from.distance_to(to) < BLOCK_MIN_DIST_M:
+		return false
+	var world: World3D = _body.get_world_3d()
+	if world == null:
+		return false
+	var space := world.direct_space_state
+	if space == null:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK_M)
+	if _body is PhysicsBody3D:
+		query.exclude = [(_body as PhysicsBody3D).get_rid()]
+	var hit: Dictionary = space.intersect_ray(query)
+	return not hit.is_empty()
+
+
 func _note_degraded() -> void:
 	_state = STATE_NO_MAP
 	_degraded_frames += 1
@@ -179,6 +232,15 @@ func _note_degraded() -> void:
 		return
 	_degraded_warned = true
 	push_warning("[nav_steering] no synchronised navigation map (no NavigationRegion3D baked for this map); AI uses straight-line steering and will press into corners. Navmesh baking is T09's; this is the documented degradation (RE-I-10).")
+
+
+## Issue #89: count a degraded frame that held on a blocked straight line
+## (wall / closed door / blocking volume) instead of aiming through it. The
+## state stays `no_map`: the map is still absent, the intent just stopped
+## pressing into the wall.
+func _note_blocked() -> void:
+	_blocked_frames += 1
+	_blocked_frames_total += 1
 
 
 ## Planar distance left to the current target, straight-line. Used by arrival

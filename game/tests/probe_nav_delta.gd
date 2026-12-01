@@ -18,8 +18,15 @@ extends SceneTree
 ##      at the authored pivots). The authored baked link is bound to the door
 ##      by `nav_runtime.register_swinging_doors()`, so with the door closed the
 ##      on path is partial and the agent accumulates stuck frames. The off
-##      (straight-line) agent walks through the closed door: it arrives, but its
-##      samples leave the authored walkable surface (`off_mesh_frames > 0`).
+##      (raw straight-line) sim walks through the closed door: it arrives, but
+##      its samples leave the authored walkable surface (`off_mesh_frames > 0`).
+##      That sim documents the raw geometry only; the shipped fail-closed
+##      behavior (hold at walls, issue #89) is gated separately in section 3.
+##   3. `fail-closed` — the real `nav_steering` helper against a real layer-1
+##      blocker (the wall / closed-door-leaf / blocking_volume contract: all
+##      world statics on layer 1). With no navmesh the degraded straight line
+##      through the blocker must hold (ZERO steer, counted, never crossing)
+##      and must resume once the way opens. This is the default-path gate.
 ##
 ## Metrics:
 ##   * stuck_frames — simulated 60 Hz frames in which the agent made <= 1 mm of
@@ -38,6 +45,7 @@ extends SceneTree
 ## `NAV_DELTA_SUMMARY: fails=0`.
 
 const NavRuntimeScript := preload("res://src/ai/nav_runtime.gd")
+const NavSteeringScript := preload("res://src/ai/nav_steering.gd")
 const LEVEL := "res://data/generated/levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json"
 const CIVIC_ACTOR := "BP_Doorless_Civic_DoorA_Wall_Int_6x6_C_281"
 const PRISON_ACTOR := "BP_Prison_WallA_DoorwayB_6x6_C_0"
@@ -188,8 +196,18 @@ func _run() -> void:
 	])
 	_check(not bool(prison_on["arrived"]), "prison leg closed: nav on cannot arrive")
 	_check(int(prison_on["stuck_frames"]) > 0, "prison leg closed: nav on accumulates stuck frames (got %d)" % int(prison_on["stuck_frames"]))
-	_check(bool(prison_off["arrived"]), "prison leg closed: straight-line off still arrives")
+	_check(bool(prison_off["arrived"]), "prison leg closed: raw straight line still arrives (geometry reference, not shipped steering)")
 	_check(float(prison_off["off_mesh_max"]) > 0.30, "prison leg closed: the straight line crosses a >0.30 m non-walkable band (measured %.2f m)" % float(prison_off["off_mesh_max"]))
+
+	# ---- section 3: fail-closed default-path steering (issue #89) -----------
+	# The shipped default builds no navmesh, so the only wall knowledge is
+	# physics. Restore that default (drop the section-2 region) and drive the
+	# real helper against a real layer-1 blocker.
+	nav.clear()
+	for _i: int in range(6):
+		await physics_frame
+	NavigationServer3D.map_force_update(map)
+	await _run_fail_closed()
 
 	print("NAV_DELTA_SUMMARY: fails=%d checks=%d length_tol=%.2f arrival_tol=%.2f on_mesh_tol=%.2f default=off" % [
 		fails, checks, LENGTH_TOL_FRAC, ARRIVAL_TOL_M, ON_MESH_TOL_M
@@ -258,7 +276,9 @@ func _sim_on(map: RID, start: Vector3, goal: Vector3) -> Dictionary:
 	}
 
 
-## The game's degraded straight-line steering: walk directly at the goal.
+## The raw degraded straight line: walk directly at the goal. This models the
+## pre-#89 steering geometry only (the off_mesh contrast for the prison leg);
+## the shipped default-path behavior (hold at walls) is gated in section 3.
 func _sim_off(map: RID, start: Vector3, goal: Vector3) -> Dictionary:
 	var pos := start
 	var frames := 0
@@ -291,6 +311,78 @@ func _sim_off(map: RID, start: Vector3, goal: Vector3) -> Dictionary:
 		"stuck_frames": stuck, "off_mesh_frames": off_mesh,
 		"off_mesh_max": off_mesh_max,
 	}
+
+
+## Section 3 (issue #89): the shipped default path has no navmesh, so the only
+## wall knowledge is physics. Drive the real `nav_steering` helper against a
+## real layer-1 blocker (the wall / closed-door-leaf / blocking_volume
+## contract: every one is a world static on layer 1). A degraded straight line
+## through the blocker must hold (ZERO steer, counted, never crossing) and
+## must resume once the way opens — the wait semantics guards and civilians
+## rely on. Steering is stepped by hand (position math, no move_and_slide), so
+## a crossing proves the *intent* aimed through the wall.
+func _run_fail_closed() -> void:
+	var fc_host := Node3D.new()
+	fc_host.name = "NavDeltaFailClosed"
+	root.add_child(fc_host)
+	# Thin-in-X slab across a straight X run: agent west, goal east.
+	var fc_wall := _make_blocker(fc_host, Vector3.ZERO)
+	var fc_agent := CharacterBody3D.new()
+	fc_agent.name = "NavDeltaAgent"
+	fc_agent.position = Vector3(-2.0, 0.0, 0.0)
+	fc_host.add_child(fc_agent)
+	var fc_nav = NavSteeringScript.new()
+	fc_nav.call("setup", fc_agent)
+	for _i: int in range(4):
+		await physics_frame
+	_check(str(fc_nav.call("state")) != "ready" and not bool(fc_nav.call("map_ready")), "fail-closed: harness restored the shipped no-map default")
+	var fc_target := Vector3(2.0, 0.0, 0.0)
+	_check(bool(fc_nav.call("straight_blocked", fc_target)), "fail-closed: chest ray through a layer-1 wall reports blocked")
+	var fc_steer: Vector3 = fc_nav.call("step_towards", fc_target)
+	_check(fc_steer.length() < 0.0001, "fail-closed: degraded steer holds (ZERO) at a wall instead of aiming through it")
+	_check(int(fc_nav.call("blocked_frames")) > 0, "fail-closed: the hold is counted in blocked_frames")
+	var fc_pos := fc_agent.position
+	for _i in range(60):
+		var s: Vector3 = fc_nav.call("step_towards", fc_target)
+		fc_pos += s * SPEED_MPS * STEP_S
+	fc_agent.position = fc_pos
+	print("NAV_DELTA_FAILCLOSED leg=wall held_x=%.2f blocked_frames=%d" % [fc_pos.x, int(fc_nav.call("blocked_frames"))])
+	_check(fc_pos.x < 0.0, "fail-closed: held agent never crosses the wall (x=%.2f)" % fc_pos.x)
+	# Open the way (the door opens): the same helper resumes straight motion.
+	fc_wall.position = Vector3(0.0, 0.0, 5.0)
+	for _i in range(4):
+		await physics_frame
+	_check(not bool(fc_nav.call("straight_blocked", fc_target)), "fail-closed: open way reports unblocked")
+	var fc_open: Vector3 = fc_nav.call("step_towards", fc_target)
+	_check(fc_open.length() > 0.5 and fc_open.x > 0.0, "fail-closed: open way resumes straight-line steering")
+	var fc_pos2 := fc_agent.position
+	for _i in range(120):
+		var s2: Vector3 = fc_nav.call("step_towards", fc_target)
+		if s2.length() < 0.0001:
+			break
+		fc_pos2 += s2 * SPEED_MPS * STEP_S
+		if fc_pos2.distance_to(fc_target) <= ARRIVAL_TOL_M:
+			break
+	print("NAV_DELTA_FAILCLOSED leg=open arrived=%s dist=%.2f" % [str(fc_pos2.distance_to(fc_target) <= ARRIVAL_TOL_M), fc_pos2.distance_to(fc_target)])
+	_check(fc_pos2.distance_to(fc_target) <= ARRIVAL_TOL_M, "fail-closed: open way arrives (dist=%.2f)" % fc_pos2.distance_to(fc_target))
+	fc_host.queue_free()
+
+
+## A layer-1 / mask-0 static slab, the shared shape of a wall, a closed door
+## leaf and a blocking volume for the fail-closed ray.
+func _make_blocker(parent: Node, at: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "NavDeltaWall"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.2, 3.0, 3.0)
+	cs.shape = box
+	body.add_child(cs)
+	body.position = at
+	parent.add_child(body)
+	return body
 
 
 func _register_doors(nav) -> int:

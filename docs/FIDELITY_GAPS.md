@@ -1772,3 +1772,73 @@ stays **244**/0); `measured_on` stays `a0030f6` (no re-baseline, only raises).
   incl. the aabb SKIP control); floors raised to E2E **311**, run_tests **336**,
   compile **244**/0;
   E2E tiers A2 22/22 and P2 17/17 unchanged; `measured_on` stays `a0030f6`.
+
+## #91 Guildhall light-budget voids — HARD_LIMIT (pigeonhole-bound)
+
+**Status: asset-bound HARD_LIMIT, not a regression.** The 160-light desktop
+budget (`MobileProfile.DESKTOP_MAX_LIGHTS=160`,
+`game/src/core/mobile_profile.gd:14`) cannot give every authored Guildhall
+room bubble a light: the 16 m allocation grid holds **189** bubbles but the
+generic budget is **159** slots (160 − 1 live RectLight), of which **8** are
+forced protected lights, leaving **151** fair slots for **187**
+non-protected bubbles. Even a perfect 1-per-bubble fill covers at most
+151 + 3 protected cells = **154**, leaving **35** bubbles with zero lights by
+construction. Raising the cap is a perf decision (Guildhall already ~37 FPS
+at 1080p/high per `docs/reports/w1p-structural-perf-prototype.md`; loader
+comment `game/src/core/level_loader.gd:414-416`), never a silent change.
+
+**Measured (headless, no GPU — issue #91 at `bb1fc88`, committed logs agree):**
+`tools/godot --headless --path game --script res://tests/probe_render_t07.gd`
+reports `authored_records=914 instanced=159 (17.4%)`,
+`rooms 16 m: authored=189 fair covered=154 (81.5%) pre-T07 covered=95`,
+`rooms 8 m: authored=511 fair covered=155 (30.3%)`,
+`POI building: authored=273 fair=44`, `kept: shadows=6 forced=8`,
+`p10/p50/p90=15.00/30.00/300.00`, `kept radius>=6m=105`.
+Committed-log cross-check:
+`TAT-2 light allocation: map=guildhall authored=914 kept=159 budget=159
+forced=8 rooms=151/187 cell_m=16.0` and
+`TAT-2 gate lights: total=160 (generic=159 rect=1) budget=159 forced=8
+hero_shadows=6` (`docs/reports/logs/final/e2e.log`, `measured_on=a0030f6`).
+
+**Per-sublevel fair share (authored → kept; rooms covered):**
+`Building_Guildhall_POI` 179→23, `POI_3rdFloor` 94→23,
+`Vault_CeremonialChambers` 25→2, `Guildhall_Gameplay` 498→64,
+`Guildhall_PeripheryA` 62→23, `Guildhall_LightingNoGameplay` 43→19,
+`Guildhall_Geometry` 7→4, `Guildhall_SkyboxGeo` 7→1
+(python replica of the loader rule at `dd1f193`; the Godot probe prints the
+authoritative per-sublevel table on every run).
+
+**Spill check (python replica, estimator only — the Godot probe now prints
+the authoritative `void_16m` table):** of the 35 uncovered 16 m bubbles, 16
+have their representative authored position inside a kept light's authored
+radius (neighbour spill, not dark); 19 remain outside every kept radius
+(median excess +1.0 m, max 299.6 m skybox outlier). The 19 true-dark voids
+are the HARD_LIMIT set.
+
+**Why this stays a HARD_LIMIT (all deliberate, none a regression):**
+- No global energy rank: the pre-T07 cut evicted 94/189 bubbles
+  (`level_loader.gd:419-425`); reintroducing it is forbidden.
+- Candle lights stay 0/135 by design (0.35–1.5 m sconce glows; a slot costs
+  a room its practical). Candle geometry is emissive.
+- `TAT2_IBL=off` and AEM `fixed` 1.15 stay per #26 (IBL ambient 0.001540 vs
+  flat 0.16 darkens interiors by design; meter residual 0.000 EV at a 2.14 EV
+  scene-anchor gap).
+- Protected set unchanged: 6 KF16 gate lights + contract-2 safe-room spot +
+  Area6 anchor + 6 hero shadows.
+- Authored lens FOV 54.54, INTERACT 1.75 + BLACKJACK 2.4, and the
+  `MI_LightBeam` additive exception stand.
+
+**Probe (strengthened, never weakened):** `game/tests/probe_render_t07.gd`
+now prints the `void_16m` table (cell, owning sublevel, nearest kept
+distance/radius/excess, SPILL/DARK), the `void_16m_summary` and
+`void_8m_summary` lines, and pins three #91 assertions: the fair allocation
+is optimal (`plan covered == min(cells, keep_target)` — every slot covers a
+distinct bubble), the void set is non-empty, and the void table agrees with
+the coverage count. Removing this HARD_LIMIT must update this probe and this
+section together.
+
+**Remediation (owner decision, fail-closed):** (a) keep this HARD_LIMIT with
+the per-sublevel table above; (b) raise the desktop cap only with measured
+FPS/VRAM proof (never silently); (c) author a fill (bounce/IBL/second-round
+rule change) with a producer + probe change. `route_claim=none`; no GPU
+capture in this lane (pixel re-score unverified).

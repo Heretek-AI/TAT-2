@@ -91,7 +91,7 @@ partial. Final gate evidence: `docs/reports/phase3-final-gates-20261128.md`
 - **Nav:** v2 census **78/2** (Guildhall), **60/4** (Old Manor), **4/0** (FTUE);
   raw pairs emitted; per-actor door audit; prison blocked both ways when closed;
   `NAV_DELTA` 22/0. Default `off`.
-- **Audio:** rain converter 10→1 with warning; VO **288/645** mapped (357
+- **Audio:** rain converter 10→1 with warning; VO **307/645** mapped (338
   tabulated); the 3 music keys and 24 unnamed buses are **not recoverable** from
   the cook; `FS_Layers` double-ban refuted (five remain PORT_DECISION).
 - **GC / Destructibles:** `GC_ChestTrunkALid` extracted; **93 fallback
@@ -164,7 +164,7 @@ authored Light Gem.
   and the FSM still drives. N-P3 default-on and trajectory deltas remain.
 - **Audio** control is **135/0** (was 123) with `music=2 music_keys=6/9`; 14/23
   switches, 4/8 states, 16/50 RTPCs and 142 curves. VO director **60/0** (was
-  53) with **288/645 lines mapped, 357 unwired** and counted by owning-system
+  53) with **307/645 lines mapped, 338 unwired** and counted by owning-system
   gap. State-property rows and the full Wwise effects/mix are still deferred;
   the 3 unnamed music keys and 24 unnamed buses are **not recoverable from the
   cook** (0/91 `AudioBus` named, no `AkTrigger`) — not pending extraction. The

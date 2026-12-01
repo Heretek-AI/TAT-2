@@ -270,6 +270,11 @@ const DOWNED_DURATION_FALLBACK: float = 10.0 # GE_GrantPlayerDowned_Duration
 const POST_REVIVE_COOLDOWN_FALLBACK: float = 3.0 # GE_PostReviveCooldown
 const HEALTH_BLOCKS_FALLBACK: Array = [25, 25, 25, 25] # Spider row
 var is_downed: bool = false
+## Last `take_damage` source string (`"fall"`, `"melee"`, `"guard_ranged"`, …).
+## The KO-gloat VO attribution reads this: only guard-caused damage lets a
+## hunting guard voice the authored `ChasingThiefKnockOutThief` line. Empty
+## means unknown (environmental/device damage passes none) and stays silent.
+var last_damage_source: String = ""
 var downed_timer: float = 0.0
 var post_revive_cooldown_s: float = 3.0
 var post_revive_ttl: float = 0.0
@@ -2491,6 +2496,7 @@ func _is_in_guard_viewcone() -> bool:
 func take_damage(amount: float, source: String = "") -> void:
 	if is_downed:
 		return
+	last_damage_source = source
 	# Fall damage is exempt from DT_DisguiseV3IntegrityReduction.DamageTaken:
 	# a bad jump must not silently strip the Chameleon's cover.
 	if disguise_active and source != "fall":

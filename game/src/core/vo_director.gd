@@ -136,6 +136,9 @@ const GUARD_BEAT_CUES: Dictionary = {
 	"attacking": [
 		{"verb": "ExertionCombat", "state": "Attacking", "priority": 45, "cooldown_s": 5.0},
 	],
+	"knocked_out_thief": [
+		{"verb": "ThiefObserved", "state": "ChasingThiefKnockOutThief", "priority": 55, "cooldown_s": 30.0},
+	],
 }
 
 ## Port cue -> authored candidate triples for the player/quest beats. Speaker is

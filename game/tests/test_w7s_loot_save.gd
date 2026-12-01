@@ -27,6 +27,8 @@ func run(host: Node) -> Array[String]:
 	_check_ledger_migration(problems)
 	_check_ledger_corrupt(problems)
 	_check_ledger_cap(problems)
+	_check_ledger_eviction_detail(problems)
+	_check_carried_overflow(problems)
 	_check_pending_recovery(problems)
 	_check_migration(problems)
 	await _check_major_mesh(host, problems)
@@ -307,6 +309,73 @@ func _check_ledger_cap(problems: Array[String]) -> void:
 	_expect(problems, sv.call("get_applied_match_ids").size() == 128, "90.73 blank id entered the ledger")
 	sv.free()
 	print("PASS: 90 ledger bound (128 newest kept, oldest evicted first, blanks ignored)")
+
+
+# --------------------------------------- #99 ledger eviction metric/alert ---
+# An eviction is data, not silence: every evicted id is counted and the most
+# recent one is named, queryable through ledger_eviction_detail(). 140 appends
+# past the 128 cap evict exactly 12 (cap-0..cap-11, oldest first).
+func _check_ledger_eviction_detail(problems: Array[String]) -> void:
+	var sv: Node = _new_save()
+	var before: Dictionary = sv.call("ledger_eviction_detail") as Dictionary
+	_expect(problems, int(before.get("total", -1)) == 0 and str(before.get("last_id", "?")) == "",
+		"90.84 fresh save carries eviction history: %s" % str(before))
+	for i: int in range(140):
+		sv.call("_ledger_append", "evict-%d" % i)
+	var detail: Dictionary = sv.call("ledger_eviction_detail") as Dictionary
+	_expect(problems, int(detail.get("total", -1)) == 12, "90.85 evicted total=%s (want 12)" % str(detail.get("total", "")))
+	_expect(problems, str(detail.get("last_id", "")) == "evict-11",
+		"90.86 last evicted id=%s (want evict-11, oldest-first)" % str(detail.get("last_id", "")))
+	# The backfill path counts too: an oversize hand-edited ledger normalises
+	# down to the cap and records the drop in the same counters.
+	var data: Dictionary = sv.get("data") as Dictionary
+	var oversized: Array = []
+	for i: int in range(135):
+		oversized.append("bulk-%d" % i)
+	data["applied_matches"] = oversized
+	sv.call("get_applied_match_ids")
+	var after_backfill: Dictionary = sv.call("ledger_eviction_detail") as Dictionary
+	_expect(problems, int(after_backfill.get("total", -1)) == 12 + 7,
+		"90.87 backfill eviction not counted: total=%s (want 19)" % str(after_backfill.get("total", "")))
+	_expect(problems, str(after_backfill.get("last_id", "")) == "bulk-0",
+		"90.88 backfill oldest evicted id=%s (want bulk-0)" % str(after_backfill.get("last_id", "")))
+	sv.free()
+	print("PASS: 90 ledger eviction is counted and named (append + backfill)")
+
+
+# ----------------------------------------- #99 carried-overflow signal ---
+# The record caps carried entries at 64; the live bag (12 authored slots) can
+# never reach it, so a truncation means a hand-crafted record. The drop warns
+# and counts through carried_overflow_detail() instead of truncating silently.
+func _check_carried_overflow(problems: Array[String]) -> void:
+	var sv: Node = _new_save()
+	var data: Dictionary = sv.get("data") as Dictionary
+	data["currency"] = 0
+	var before: Dictionary = sv.call("carried_overflow_detail") as Dictionary
+	_expect(problems, int(before.get("total", -1)) == 0 and int(before.get("last_dropped", -1)) == 0,
+		"90.89 fresh save carries overflow history: %s" % str(before))
+	var big: Dictionary = _payout("big-1", 100)
+	var entries: Array = []
+	for i: int in range(70):
+		entries.append({"name": "Trinket %d" % i, "value": 10, "tier": "minor", "slot_cost": 1})
+	big["carried"] = entries
+	var result: Dictionary = sv.call("bank_payout", big)
+	_expect(problems, bool(result.get("applied", false)), "90.90 oversize-carried payout not applied")
+	var last: Dictionary = sv.call("get_last_match") as Dictionary
+	_expect(problems, (last.get("carried", []) as Array).size() == 64,
+		"90.91 carried record size=%d (want cap 64)" % (last.get("carried", []) as Array).size())
+	var overflow: Dictionary = sv.call("carried_overflow_detail") as Dictionary
+	_expect(problems, int(overflow.get("total", -1)) == 6 and int(overflow.get("last_dropped", -1)) == 6,
+		"90.92 overflow not counted: %s (want total=6 last_dropped=6)" % str(overflow))
+	# A capped-or-smaller bank truncates nothing and resets last_dropped while
+	# keeping the cumulative total.
+	var small: Dictionary = sv.call("bank_payout", _payout("small-1", 50))
+	_expect(problems, bool(small.get("applied", false)), "90.93 follow-up payout not applied")
+	var settled: Dictionary = sv.call("carried_overflow_detail") as Dictionary
+	_expect(problems, int(settled.get("total", -1)) == 6 and int(settled.get("last_dropped", -1)) == 0,
+		"90.94 follow-up did not settle last_dropped: %s (want total=6 last_dropped=0)" % str(settled))
+	sv.free()
+	print("PASS: 90 carried overflow warns and counts (64 cap, cumulative total)")
 
 
 # --------------------------------------------------------- crash recovery ---

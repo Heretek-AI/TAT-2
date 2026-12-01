@@ -205,6 +205,24 @@ var _last_xp_award: Dictionary = {}
 ## Reasons already warned about (per instance): the no-XP warning fires once
 ## per reason so a free-play session does not spam the log once per contract.
 var _no_xp_warned: Dictionary = {}
+## #99 payout-ledger eviction signal. The 128-entry applied_matches ring evicts
+## oldest-first; an evicted id CAN re-bank after 128 other runs (by design, far
+## outside the accidental same-session/crash-retry/co-op double-delivery window
+## the ledger guards). The eviction is therefore counted, not silent: every
+## evicted id bumps _ledger_evicted_total and replaces _last_ledger_evicted.
+## Query with ledger_eviction_detail(). The production append path warns per
+## eviction; the backfill normaliser warns once per call (a hand-edited oversize
+## ledger must not spam once per id on every load).
+var _ledger_evicted_total: int = 0
+var _last_ledger_evicted: String = ""
+## #99 carried-overflow signal. Payout records cap carried entries at
+## PAYOUT_MAX_CARRIED (64); the live bag (12 authored slots) can never reach it,
+## so a truncation means a hand-crafted/legacy staged record. The dropped count
+## is recorded, not silent: bank_payout/stage_pending_payout bump
+## _carried_truncated_total by the dropped entries and stamp
+## _carried_truncated_last. Query with carried_overflow_detail().
+var _carried_truncated_total: int = 0
+var _carried_truncated_last: int = 0
 
 
 ## Path this instance reads/writes. The only place SAVE_PATH is resolved.
@@ -613,9 +631,36 @@ func _normalise_applied_ledger(value: Variant, anchor_id: String = "") -> Array:
 	var anchor: String = anchor_id.strip_edges().substr(0, PAYOUT_MAX_ID_CHARS)
 	if anchor != "" and not out.has(anchor):
 		out.append(anchor)
+	var size_before: int = out.size()
 	while out.size() > APPLIED_MATCH_LEDGER_CAP:
 		out.pop_front()
+	var evicted: int = size_before - out.size()
+	if evicted > 0:
+		# #99: backfill eviction is data, not silence. One summary warning per
+		# call (a corrupt oversize ledger must not warn once per id per load);
+		# the production append path warns per eviction in _ledger_append().
+		_ledger_evicted_total += evicted
+		_last_ledger_evicted = _evicted_oldest_id(value, anchor, evicted)
+		push_warning("[save_system] applied ledger over cap %d: evicted %d oldest id(s) (oldest '%s'); an evicted id can re-bank after %d other runs" % [
+			APPLIED_MATCH_LEDGER_CAP, evicted, _last_ledger_evicted, APPLIED_MATCH_LEDGER_CAP])
 	return out
+
+
+## Oldest evicted id for the backfill summary: the first kept-valid entry of
+## the incoming array, i.e. what the oldest-first eviction dropped first.
+## Best-effort labelling for the warning only; the count is the contract (see
+## ledger_eviction_detail()).
+func _evicted_oldest_id(value: Variant, anchor_id: String, evicted: int) -> String:
+	if evicted <= 0:
+		return ""
+	if value is Array:
+		for entry_v: Variant in (value as Array):
+			if not (entry_v is String):
+				continue
+			var entry: String = str(entry_v).strip_edges().substr(0, PAYOUT_MAX_ID_CHARS)
+			if entry != "":
+				return entry
+	return anchor_id
 
 
 ## Trusted migration anchor: the last_match id, but only when that record was
@@ -639,8 +684,50 @@ func _ledger_append(match_id: String) -> void:
 	if not ledger.has(clean):
 		ledger.append(clean)
 	while ledger.size() > APPLIED_MATCH_LEDGER_CAP:
-		ledger.pop_front()
+		# #99: the production-path eviction alert. At most one eviction per
+		# bank (the ledger is already capped on entry); it names the id so a
+		# re-bank of that id after 128 runs is attributable, not mysterious.
+		var dropped: Variant = ledger.pop_front()
+		_ledger_evicted_total += 1
+		_last_ledger_evicted = str(dropped)
+		push_warning("[save_system] applied ledger full (%d): evicted oldest match '%s'; it can re-bank after %d other runs" % [
+			APPLIED_MATCH_LEDGER_CAP, _last_ledger_evicted, APPLIED_MATCH_LEDGER_CAP])
 	data["applied_matches"] = ledger
+
+
+## #99 eviction signal: {total, last_id}. `total` counts every evicted id on
+## this instance (append path + backfill path); `last_id` is the most recently
+## evicted oldest id ("" when nothing has ever been evicted).
+func ledger_eviction_detail() -> Dictionary:
+	return {"total": _ledger_evicted_total, "last_id": _last_ledger_evicted}
+
+
+## #99 carried-overflow signal: {total, last_dropped}. `total` counts every
+## carried entry dropped by the PAYOUT_MAX_CARRIED cap on this instance;
+## `last_dropped` is the drop count of the most recent bank/stage call (0 when
+## the last call truncated nothing).
+func carried_overflow_detail() -> Dictionary:
+	return {"total": _carried_truncated_total, "last_dropped": _carried_truncated_last}
+
+
+## #99: count the carried entries an incoming payout would lose to the record
+## cap, before normalising. The live bag (12 authored slots) can never reach
+## the 64-entry record cap; a drop means a hand-crafted or legacy staged
+## record, and it warns instead of truncating silently.
+func _note_carried_overflow(incoming: Variant) -> void:
+	if not (incoming is Dictionary):
+		_carried_truncated_last = 0
+		return
+	var carried_in: Variant = (incoming as Dictionary).get("carried", [])
+	if not (carried_in is Array):
+		_carried_truncated_last = 0
+		return
+	var dropped: int = maxi((carried_in as Array).size() - PAYOUT_MAX_CARRIED, 0)
+	_carried_truncated_last = dropped
+	if dropped > 0:
+		_carried_truncated_total += dropped
+		push_warning("[save_system] payout carried list truncated: %d of %d entries dropped at the %d-entry record cap" % [
+			dropped, (carried_in as Array).size(), PAYOUT_MAX_CARRIED])
 
 
 func _ensure_defaults() -> void:
@@ -1409,7 +1496,16 @@ func add_currency(amount: int) -> void:
 ## {applied, reason, match_id, money_taken, banked, persisted, write_error,
 ## outbox_error}; `persisted` is false whenever the final write did not land,
 ## and the in-memory profile is authoritative for the rest of the process.
+##
+## #99: two silent paths are now signals. A free-play bank prints its recorded
+## zero; a carried list past PAYOUT_MAX_CARRIED warns and counts (see
+## carried_overflow_detail()); a ledger eviction warns and counts (see
+## ledger_eviction_detail()).
 func bank_payout(payout: Dictionary) -> Dictionary:
+	# #99: the record-cap drop is counted before normalising (the normaliser
+	# itself is also read by get_last_match/get_pending_payout, which must not
+	# move the counters).
+	_note_carried_overflow(payout)
 	var p: Dictionary = _normalise_payout(payout)
 	var match_id: String = str(p.get("match_id", ""))
 	# F-ALPHA-01: consult the applied ledger BEFORE staging anything. Every
@@ -1423,9 +1519,17 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	var bank: int = 0
 	if not bool(p.get("free_play", false)):
 		bank = maxi(int(p.get("money_taken", 0)), 0)
+	else:
+		# #99 (#96): a free-play bank is a recorded zero, never a currency
+		# farm — and never silent. The record (applied=true, banked=0,
+		# free_play=true) is the queryable signal; this line is the log one.
+		print("TAT-2 payout: free-play run '%s' banks 0 (record only, money_taken=%d)" % [
+			match_id, int(p.get("money_taken", 0))])
 	# Write #1: stage the record (applied:false, banked:0). A crash between this
 	# write and the next one leaves a pending_payout the next load settles.
-	var staged: Dictionary = stage_pending_payout(p)
+	# The internal step skips the overflow note (bank already noted the raw
+	# incoming above; the staged copy is already capped).
+	var staged: Dictionary = stage_pending_payout(p, true)
 	var outbox_err: int = int(staged.get("outbox_error", OK))
 	p["banked"] = bank
 	p["applied"] = true
@@ -1456,8 +1560,13 @@ func _bank_result(applied: bool, reason: String, match_id: String, money_taken: 
 ## Stage a payout before banking (crash recovery). The next load settles it via
 ## settle_pending_payout(); bank_payout calls this before its first apply, so
 ## the outbox has a production caller. The returned copy carries a transient
-## `outbox_error` (the stored record does not).
-func stage_pending_payout(payout: Dictionary) -> Dictionary:
+## `outbox_error` (the stored record does not). `skip_overflow_note` is true
+## only for the bank_payout internal step: bank already noted the raw incoming,
+## and the staged copy is already capped, so a second note would reset
+## last_dropped to 0 on every bank.
+func stage_pending_payout(payout: Dictionary, skip_overflow_note: bool = false) -> Dictionary:
+	if not skip_overflow_note:
+		_note_carried_overflow(payout)
 	var p: Dictionary = _normalise_payout(payout)
 	p["applied"] = false
 	p["banked"] = 0

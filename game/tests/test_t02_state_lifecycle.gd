@@ -10,6 +10,9 @@ extends RefCounted
 ##   once per `match_id`, with a resolved phase (RE-N-08);
 ## - escape banking plus idempotency through `SaveSystem.bank_payout` itself,
 ##   not through the handler's own guard (RE-N-08 / E2E S2-10);
+## - #96 no-credit escape binding: a Cleanout escape banks the haul but writes
+##   no completion row and no XP (named `cleanout`); a free-play escape banks 0
+##   with no row and no XP (named `free_play`) — both through `_finish_run`;
 ## - the host-authoritative co-op run outcome: host banks once and broadcasts,
 ##   a client resolves from the host's banked record, a client extraction is
 ##   routed as a request and never resolved locally (RE-N-11).
@@ -40,6 +43,7 @@ func run(_host: Node) -> Array[String]:
 	_check_hub_clock(problems)
 	_check_failure_banking(problems)
 	_check_escape_banking(problems)
+	_check_no_credit_escape(problems)
 	_check_coop_host_once(problems)
 	_check_coop_client_resolves(problems)
 	_check_client_extraction_routes(problems)
@@ -129,6 +133,9 @@ func _snapshot() -> void:
 		"free_play": GameState.free_play,
 		"free_play_pending": GameState.free_play_pending,
 		"pending_mission": GameState.pending_mission_id,
+		"cleanout": GameState.cleanout_run,
+		"cleanout_pending": GameState.cleanout_pending,
+		"pending_cleanout": GameState.pending_cleanout_mission_id,
 		"order": GameState.active_contract_order,
 		"map": GameState.active_map_id,
 		"mission": GameState.active_mission_id,
@@ -138,6 +145,7 @@ func _snapshot() -> void:
 		"seed": GameState.active_map_seed,
 		"variants": GameState.active_scene_variants.duplicate(),
 		"net_coop": NetManager.is_coop,
+		"last_xp": (SaveSystem.call("last_xp_award_detail") as Dictionary).duplicate(true),
 	}
 
 
@@ -164,6 +172,10 @@ func _restore() -> void:
 	GameState.free_play = bool(_gs_snap.get("free_play", false))
 	GameState.free_play_pending = bool(_gs_snap.get("free_play_pending", false))
 	GameState.pending_mission_id = str(_gs_snap.get("pending_mission", ""))
+	GameState.cleanout_run = bool(_gs_snap.get("cleanout", false))
+	GameState.cleanout_pending = bool(_gs_snap.get("cleanout_pending", false))
+	GameState.pending_cleanout_mission_id = str(_gs_snap.get("pending_cleanout", ""))
+	SaveSystem.set("_last_xp_award", (_gs_snap.get("last_xp", {}) as Dictionary).duplicate(true))
 	GameState.active_contract_order = int(_gs_snap.get("order", 2))
 	GameState.active_map_id = str(_gs_snap.get("map", "old_manor"))
 	GameState.active_mission_id = str(_gs_snap.get("mission", ""))
@@ -510,6 +522,58 @@ func _check_escape_banking(problems: Array[String]) -> void:
 	mc.free()
 	if problems.size() == before_count:
 		print("PASS: T02-B escape banks once and the match_id replay is a duplicate")
+
+
+## #96 contract binding + noisy no-credit, end to end through `_finish_run`.
+## The escape path is identical for every mode — `record_contract_complete()`
+## owns the `run_credits_contract()` gate — so a Cleanout escape banks the
+## haul but writes no completion row and no XP (named `cleanout`), and a
+## free-play escape banks 0 with no row and no XP (named `free_play`). The run
+## still resolves victory/resolved; only the campaign credit is withheld, and
+## it is named instead of silent.
+func _check_no_credit_escape(problems: Array[String]) -> void:
+	var before_count: int = problems.size()
+	# Staged: stashed 750 + carried 1000 (major), ghost (never spotted) for a
+	# 1.25 stealth multiplier: score 1250, money_taken 2000 either way.
+	_no_credit_case(problems, "cleanout", true, false, "cleanout", 2000)
+	_no_credit_case(problems, "free_play", false, true, "free_play", 0)
+	if problems.size() == before_count:
+		print("PASS: T02-B no-credit escapes bind the mode (haul/no-haul banked, no row, named zero XP)")
+
+
+func _no_credit_case(problems: Array[String], label: String, cleanout: bool, free_play: bool, reason: String, want_banked: int) -> void:
+	var run_id: String = "t02-b-nocredit-%s-%d" % [label, Time.get_ticks_usec()]
+	_stage_run("guildhall", 2, 750, 1000, run_id)
+	if cleanout:
+		GameState.begin_cleanout()
+	if free_play:
+		GameState.begin_free_play()
+	var mc: Node = _new_mission()
+	var cc_before: Dictionary = ((SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary).duplicate(true)
+	var xp_before: int = int((SaveSystem.data as Dictionary).get("xp", 0))
+	var before: int = _currency()
+	mc.call("_on_extracted")
+	var after: int = _currency()
+	var last: Dictionary = SaveSystem.get_last_match()
+	_expect(problems, after - before == want_banked, "%s escape banked %d (want %d)" % [label, after - before, want_banked])
+	_expect(problems, str(last.get("match_id", "")) == run_id, "%s recorded match_id=%s (want %s)" % [label, str(last.get("match_id", "")), run_id])
+	_expect(problems, int(last.get("banked", -1)) == want_banked and int(last.get("money_taken", -1)) == 2000,
+		"%s banked=%s money_taken=%s (want %d/2000)" % [label, str(last.get("banked", "")), str(last.get("money_taken", "")), want_banked])
+	_expect(problems, int(last.get("reward", -1)) == 0, "%s escape earned reward=%s (want 0, hosting contract not credited)" % [label, str(last.get("reward", ""))])
+	var cc_after: Dictionary = (SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary
+	_expect(problems, str(cc_after) == str(cc_before),
+		"%s escape wrote a completion row: %s (want %s)" % [label, str(cc_after), str(cc_before)])
+	_expect(problems, int((SaveSystem.data as Dictionary).get("xp", 0)) == xp_before,
+		"%s escape changed xp" % label)
+	var detail: Dictionary = SaveSystem.call("last_xp_award_detail") as Dictionary
+	_expect(problems, int(detail.get("awarded", -1)) == 0 and str(detail.get("reason", "")) == reason,
+		"%s escape xp detail=%s (want awarded=0 reason=%s)" % [label, str(detail), reason])
+	_expect(problems, GameState.state == "victory", "%s escape state=%s (want victory)" % [label, GameState.state])
+	_expect(problems, GameState.phase == GameState.PHASE_RESOLVED, "%s escape phase=%s (want resolved)" % [label, GameState.phase])
+	mc.free()
+	GameState.end_cleanout()
+	GameState.end_free_play()
+	GameState.active_mission_id = ""
 
 
 ## RE-N-11 host: one bank, one broadcast, and neither a client request nor the

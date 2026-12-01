@@ -39,7 +39,7 @@ directly — always land through a PR.
 | Security | Sonar quality gate green (S5445 temp-file fix); approvals externalized to PR review + branch ruleset (attestation is tamper-evident, not proof) |
 | Sonar / hygiene | Sonar + CodeQL green; GDScript ratchet green; hygiene machine-paths green; workflow-security flags the org-template `ocr.yml` issue_comment trigger (org side, untouched) |
 | WIP branches | `wave1/integration-69-72-73` merged — safe to delete. Still open: `wip/phase3-played-route-20261128` (blocked, unmerged) |
-| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 merged** (Alpha T2/T3 via PR #84). **#76 + #85 #86 + #144 land this wave** (docs/ratchet/template/probe). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#81** (M2.3 clock tracking), **#87 #88** (upstream watches), **#89–#143 + #145 #146** (57-issue defect remainder, all OPEN) |
+| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 merged** (Alpha T2/T3 via PR #84). **#76 + #85 + #144 land this wave** (docs/ratchet/template/probe); **#86** stays with open PR **#149** (same guard, no duplicate). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#81** (M2.3 clock tracking), **#87 #88** (upstream watches), **#89–#143 + #145 #146** (57-issue defect remainder, all OPEN) |
 
 ## 2. What landed in Phase 3C (PR #22)
 
@@ -116,14 +116,14 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 - **#74 #75:** gamma harness lanes — **LEFT UNMERGED** (`lane/gamma74@1cc10f6`, `gamma-75@20d037d`); merging invalidates the 64/64 evidence, needs its own serial run. Review notes in `docs/reports/wave-20261201.md`.
 - **#76:** delta docs/ratchet lane — **LANDS THIS WAVE** (headlines regenerated from committed logs, manifest tracked 113→115 + reachable 76 pinned, `p0b_capture.poses` 7→9 per #144, template V6-03/AU6-01 corrected, `analyze_counts.py` owning probe added).
 - **#81:** M2.3 frame-pacing tracking (test untouched; gate pinned).
-- **#85 #86:** docs follow-ups — **LAND THIS WAVE** (port-copy `:362→:381` reword with `hud.gd:4238` twin; `spawners.json sources` Array[String] fail-closed guard in `check_generated_schemas.py`).
+- **#85 #86:** docs follow-ups — **#85 LANDS THIS WAVE** (port-copy `:362→:381` reword with `hud.gd:4238` twin); **#86** stays with open PR **#149** (spawners `sources` Array[String] guard; this wave carries no duplicate).
 - **#87 #88:** watches (Godot / SkiaSharp CVEs; act only on upstream releases).
 - **#89–#146:** 58-issue defect burn-down filed from the 2026-12-01 census
   (`docs/reports/audit-census-20261201.md`); all OPEN except **#144** (floor
   7→9 lands this wave); per-issue acceptance in the wave PR body.
   Remaining ratchet-floor action: **#143** (minimum-size pin for non-e2e logs).
 - **Closed in Wave-1 (PR #78):** #69 #72 #73. **Closed in PR #84:** #70 #71.
-- **Closed this wave:** #76 #85 #86 #144.
+- **Closed this wave:** #76 #85 #144. (#86 closes via PR #149.)
 - **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (29 total; the W12 cohort —
   distinct from the repo-wide 40 closed / 107 total measured at `dd1f193`).
 

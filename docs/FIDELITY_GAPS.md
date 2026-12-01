@@ -17,8 +17,8 @@ Tip `dd1f193` (PR #147 merge). No Godot run: gate evidence is unchanged from
 open: manifest tracked **113→115** (reachable **76** pinned as an explicit
 minimum) and `p0b_capture.poses` **7→9** per #144 (both at/above the committed
 9-pose dry-run manifest; `dry_run` floor already 9). Closes **#76** (DF-01/02/03/07),
-**#85** (port-copy `:362→:381` with the `hud.gd:4238` twin), **#86**
-(`spawners.json sources` Array[String] fail-closed guard), **#144**.
+**#85** (port-copy `:362→:381` with the `hud.gd:4238` twin) and **#144**.
+(#86 `spawners.json sources` guard stays with open PR #149 — no duplicate here.)
 `official_observation_diffs==[]` is now pinned by the owning probe
 `audit/delta-fidelity/analyze_counts.py`.
 

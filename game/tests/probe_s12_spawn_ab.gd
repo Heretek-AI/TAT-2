@@ -25,6 +25,13 @@ extends SceneTree
 ## is moved. `--spawn=area6|area7|default|x,y,z` selects the pose (default keeps
 ## the mission's own selection so the fixed path can be re-checked).
 ##
+## #136 spawn-box: the authored Area7 start sat inside the Civic wall shell,
+## so the legacy snap perched the body on the wall top wedged between faces
+## (drive test 3/4 facings 0.000 m). The probe pins the settled body standable
+## (S12_SPAWN_BOX): the standing capsule is clear, no opposing knee-height
+## wall faces box it in, and a short drive in the clearest facing moves the
+## body. Probe-only: it moves the player body and claims no route.
+##
 ## Run (one Godot at a time):
 ##   flock /tmp/opencode/tat2-godot.lock -c \
 ##     "timeout 900 tools/godot --headless --path game \
@@ -215,12 +222,20 @@ func _run() -> void:
 		player_pos.distance_to(dressing_pos), player_pos.distance_to(lantern_pos),
 		lantern_floor, lantern_height, reach_min, reach_offset, str(reach_standable), kf15, kf16, guards.size() + civs.size()])
 
+	# #136 spawn-box: pin the settled body standable (capsule clear, not
+	# boxed in by opposing faces, drives in the clearest facing).
+	var box_fails: int = await _spawn_box_checks(space, player, player_pos, player_rid)
+
 	await _h.free_node(mission)
 	_h.restore_state()
 	OS.unset_environment("TAT2_SPAWN_OVERRIDE")
 	print("S12_AB DONE run=%s" % _run_label)
 	if matrix_fails > 0:
 		printerr("S12_AB FAIL spawn-override matrix fails=%d" % matrix_fails)
+		quit(1)
+		return
+	if box_fails > 0:
+		printerr("S12_AB FAIL spawn-box checks fails=%d" % box_fails)
 		quit(1)
 		return
 	quit(0)
@@ -317,6 +332,76 @@ func _capsule_clear(space: PhysicsDirectSpaceState3D, feet: Vector3, exclude: Ar
 	params.exclude = exclude
 	var hits: Array[Dictionary] = space.intersect_shape(params, 4)
 	return hits.is_empty()
+
+
+## Knee-height wall distance in `dir` (12 m layer-1 ray); 12.0 when nothing hit.
+func _ray_wall_dist(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3, exclude: Array[RID]) -> float:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * 12.0, 1)
+	q.hit_back_faces = true
+	q.exclude = exclude
+	var hit: Dictionary = space.intersect_ray(q)
+	if hit.is_empty():
+		return 12.0
+	var hp: Variant = hit.get("position", null)
+	if hp is Vector3:
+		return from.distance_to(hp as Vector3)
+	return 12.0
+
+
+## #136 spawn-box checks on the settled player body. Returns the failure
+## count (0 = standable): the standing capsule is clear (not wedged between
+## faces), no opposing knee-height wall faces box it in (< 0.5 m on both
+## sides of either axis), and a 240-frame drive in the clearest facing moves
+## the body (>= 0.5 m, or >= 70% of the measured clearance when a wall is
+## legitimately close). Probe-only: moves the player body, claims no route.
+func _spawn_box_checks(space: PhysicsDirectSpaceState3D, player: Node3D, settled: Vector3, exclude: Array[RID]) -> int:
+	var fails: int = 0
+	var checks: int = 0
+	checks += 1
+	if _capsule_clear(space, settled, exclude):
+		print("S12_SPAWN_BOX capsule clear at settle -> ok")
+	else:
+		fails += 1
+		printerr("S12_SPAWN_BOX FAIL standing capsule overlaps at settle %s (wedged)" % str(settled))
+	var dirs: Array[Vector3] = [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]
+	var names: Array[String] = ["+x", "-x", "+z", "-z"]
+	var dists: Array[float] = []
+	for d: Vector3 in dirs:
+		dists.append(_ray_wall_dist(space, settled + Vector3(0, 0.5, 0), d, exclude))
+	checks += 1
+	if not (dists[0] < 0.5 and dists[1] < 0.5) and not (dists[2] < 0.5 and dists[3] < 0.5):
+		print("S12_SPAWN_BOX enclosure %s=%.2f %s=%.2f %s=%.2f %s=%.2f m -> ok" % [
+			names[0], dists[0], names[1], dists[1], names[2], dists[2], names[3], dists[3]])
+	else:
+		fails += 1
+		printerr("S12_SPAWN_BOX FAIL enclosed by opposing faces %s=%.2f %s=%.2f %s=%.2f %s=%.2f m" % [
+			names[0], dists[0], names[1], dists[1], names[2], dists[2], names[3], dists[3]])
+	# Drive the clearest facing: body forward is -Z, so yaw maps
+	# +X -> -PI/2, -X -> +PI/2, +Z -> PI, -Z -> 0.
+	var best: int = 0
+	for i: int in range(4):
+		if dists[i] > dists[best]:
+			best = i
+	var yaws: Array[float] = [-PI * 0.5, PI * 0.5, PI, 0.0]
+	checks += 1
+	(player as Node3D).rotation.y = yaws[best]
+	await _h.step_physics(5)
+	var start: Vector3 = (player as Node3D).global_position
+	_h.press_action("move_forward")
+	await _h.step_physics(240)
+	_h.release_action("move_forward")
+	var moved: float = Vector2(
+		(player as Node3D).global_position.x - start.x,
+		(player as Node3D).global_position.z - start.z).length()
+	if moved >= 0.5 or moved >= 0.7 * dists[best]:
+		print("S12_SPAWN_BOX drive facing=%s clearance=%.2f moved=%.3f m -> ok" % [
+			names[best], dists[best], moved])
+	else:
+		fails += 1
+		printerr("S12_SPAWN_BOX FAIL drive facing=%s clearance=%.2f moved=%.3f m (need >=0.5 or >=70%% of clearance)" % [
+			names[best], dists[best], moved])
+	print("S12_SPAWN_BOX %s checks=%d fails=%d" % ["PASS" if fails == 0 else "FAIL", checks, fails])
+	return fails
 
 
 ## Authored-room fingerprint from the generated Guildhall rows (read-only).

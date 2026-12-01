@@ -374,9 +374,35 @@ cmd_copy() {
   if [ -e "$_final" ] || [ -L "$_final" ]; then
     [ "$force" = "1" ] || refuse "$_final exists; pass --force to replace it"
     rm -rf -- "$_final" || die "could not remove $_final"
+    # Revalidate: removal must have cleared the path; any reappearance before
+    # the copy is a symlink race in shared /tmp/opencode.
+    if [ -e "$_final" ] || [ -L "$_final" ]; then
+      refuse "P0B_PREFIX reappeared after removal; refusing (possible symlink race)"
+    fi
   fi
+  # Copy via a temp dir under the resolved parent and atomically rename into
+  # place, so a symlink planted at $_final is replaced — never followed — by
+  # rename(2). Revalidate absence + containment immediately before the rename.
+  _tmpdir="$(mktemp -d -- "$_resolved_parent/.tat2-prefix.XXXXXX")" || die "could not create temp dir"
+  if ! cp -a --reflink=auto "$PREFIX_SRC" "$_tmpdir/copy"; then
+    rm -rf -- "$_tmpdir"
+    die "cp failed"
+  fi
+  if [ -e "$_final" ] || [ -L "$_final" ]; then
+    rm -rf -- "$_tmpdir"
+    refuse "P0B_PREFIX destination appeared before install; refusing (possible race)"
+  fi
+  _re_parent="$(realpath -- "$_parent")" || { rm -rf -- "$_tmpdir"; refuse "P0B_PREFIX parent cannot be re-resolved"; }
+  case "$_re_parent/$(basename "$_canon")" in
+    /tmp/opencode/*) ;;
+    *) rm -rf -- "$_tmpdir"; refuse "P0B_PREFIX resolves outside /tmp/opencode before copy; refusing" ;;
+  esac
+  if ! mv -T -- "$_tmpdir/copy" "$_final"; then
+    rm -rf -- "$_tmpdir"
+    die "could not install prefix copy"
+  fi
+  rmdir -- "$_tmpdir" 2>/dev/null || rm -rf -- "$_tmpdir"
   say "$B" "copying $PREFIX_SRC -> $_final"
-  cp -a --reflink=auto "$PREFIX_SRC" "$_final" || die "cp failed"
   PREFIX_DST="$_final"
   cmd_verify_copy
   printf 'P0B_LIVE_PREFIX_COPY path=%s bytes=%s files=%s\n' \
@@ -403,6 +429,19 @@ cmd_verify_copy() {
 # ---------------------------------------------------------------- stage
 cmd_stage() {
   validate_prefix "$PREFIX_DST"
+  local _canon_stage _resolved_stage
+  _canon_stage="$(realpath -m -- "$PREFIX_DST")" || refuse "P0B_PREFIX cannot be canonicalized"
+  case "$_canon_stage" in
+    /tmp/opencode/*) ;;
+    *) refuse "P0B_PREFIX canonicalizes outside /tmp/opencode; refusing" ;;
+  esac
+  [ -d "$_canon_stage/pfx" ] || die "no prefix copy at $_canon_stage; run: $0 copy"
+  _resolved_stage="$(realpath -- "$_canon_stage")" || refuse "P0B_PREFIX cannot be resolved"
+  case "$_resolved_stage" in
+    /tmp/opencode/*) ;;
+    *) refuse "P0B_PREFIX resolves outside /tmp/opencode; refusing" ;;
+  esac
+  PREFIX_DST="$_resolved_stage"
   [ -d "$PREFIX_DST/pfx" ] || die "no prefix copy at $PREFIX_DST; run: $0 copy"
   local saved="$PREFIX_DST/pfx/drive_c/users/steamuser/AppData/Local/TAT/Saved"
   local cfg="$saved/Config/Windows/GameUserSettings.ini"
@@ -446,8 +485,24 @@ cmd_capture_cmd() {
   # evaluates the printed command). Emit it %q-escaped so the printed line is
   # a single safe word; the heredoc stays unquoted only for the static
   # WID/SINK defaults.
-  local cap_q
+  local cap_q wid_emit sink_emit
   cap_q="$(printf '%q' "$CAPDIR")"
+  if [ -n "$wid" ]; then
+    case "$wid" in
+      *[!0-9]*) refuse "WID from xdotool is not numeric" ;;
+    esac
+    wid_emit="WID=$(printf '%q' "$wid")"
+  else
+    wid_emit='WID="$(xdotool search --onlyvisible --name '"'"'^TAT$'"'"' | head -1)"'
+  fi
+  if [ -n "$sink" ]; then
+    case "$sink" in
+      *[!A-Za-z0-9._-]*) refuse "SINK from pactl contains unexpected characters" ;;
+    esac
+    sink_emit="SINK=$(printf '%q' "$sink")"
+  else
+    sink_emit='SINK="$(pactl get-default-sink)"'
+  fi
   cat <<EOF
 # Run this ONLY after: the section 2 protection path (A or B) is chosen, the
 # copied prefix is proven in use, the expected save state exists, and the in-game
@@ -455,8 +510,8 @@ cmd_capture_cmd() {
 # It does not start the game; it records the already-running window.
 
 OUT=$cap_q
-WID="${wid:-\$(xdotool search --onlyvisible --name '^TAT$' | head -1)}"
-SINK="${sink:-\$(pactl get-default-sink)}"
+$wid_emit
+$sink_emit
 xdotool getwindowgeometry "\$WID"     # must print a 2560x1440 client area
 pactl list short sources | grep "\$SINK.monitor"
 

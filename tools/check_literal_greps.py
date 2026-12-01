@@ -100,7 +100,9 @@ def _token_expands_standalone(token: str, name: str) -> bool:
 
 # Tokens that may legally precede the `flock` command word on a logical line
 # (`if ! flock ...`, `FOO=bar flock ...`). A `chmod` subject or a `>` target
-# is not an invocation.
+# is not an invocation. Transparent wrappers (`env`, `command`, `nohup`,
+# `setsid`, `stdbuf`) execute their arguments without re-parsing, so
+# `env flock ... -c` is still a live command-mode invocation.
 _FLOCK_PREFIX_OK = frozenset(
     {
         "if",
@@ -118,6 +120,9 @@ _FLOCK_PREFIX_OK = frozenset(
         "&",
         ";",
     }
+)
+_TRANSPARENT_WRAPPERS = frozenset(
+    {"env", "command", "builtin", "nohup", "setsid", "stdbuf"}
 )
 
 
@@ -169,6 +174,8 @@ def _is_flock_invocation(tokens: list[str], index: int) -> bool:
     for tok in preds:
         if tok in _FLOCK_PREFIX_OK:
             continue
+        if tok in _TRANSPARENT_WRAPPERS:
+            continue
         if _ASSIGN_PREFIX_RE.match(tok):
             continue
         return False
@@ -180,7 +187,7 @@ def scan_flock_text(text: str) -> list[tuple[int, str]]:
     var_c_names = [
         name
         for name in re.findall(
-            r"(?:(?<=^)|(?<=[;\s]))([A-Za-z_][A-Za-z0-9_]*)=[\"']?(?:-c|--command)[\"']?(?=[;\s]|$)",
+            r"(?:(?<=^)|(?<=[;\s]))([A-Za-z_][A-Za-z0-9_]*)=[\"']?(?:-c|--command(?:=[^\s;]*)?)[\"']?(?=[;\s]|$)",
             text,
             re.MULTILINE,
         )
@@ -197,48 +204,59 @@ def scan_flock_text(text: str) -> list[tuple[int, str]]:
             if "flock" in logical:
                 hits.append((lineno, logical.strip() + " [unparseable]"))
             continue
-        index = next(
-            (
-                i
-                for i, token in enumerate(tokens)
-                if token.rsplit("/", 1)[-1] == "flock"
-            ),
-            -1,
-        )
-        if index < 0:
+        indices = [
+            i
+            for i, token in enumerate(tokens)
+            if token.rsplit("/", 1)[-1] == "flock"
+        ]
+        if not indices:
             continue
-        if not _is_flock_invocation(tokens, index):
-            continue
-        rest = tokens[index + 1 :]
-        rest_text = " ".join(rest)
-        if any(
-            token in ("-c", "--command") or token.startswith("--command=")
-            for token in rest
-        ):
-            hits.append((lineno, logical.strip()))
-        elif "$(" in stripped or "`" in stripped or "$'" in stripped:
-            # Direct dynamism in the flock command line: no legitimate flock
-            # invocation re-parses a substituted string.
-            hits.append((lineno, logical.strip() + " [dynamic]"))
-        elif any(
-            f"${name}" in rest_text or "${" + name + "}" in rest_text
-            for name in var_c_names
-        ):
-            # `FLC=-c; flock "$LOCK" "$FLC" ...` — an indirect -c.
-            hits.append((lineno, logical.strip() + " [indirect]"))
-        elif any(
-            any(_token_expands_standalone(token, name) for token in rest)
-            for name in tainted_vars
-        ):
-            # `FLC="$(printf '%s' -c)"; flock "$LOCK" "$FLC" ...` — an option
-            # produced without any literal token. Attached values
-            # (`--tag=$TAG`, `$ROOT/tools/godot`) are child argv data and
-            # cannot take option position, so only standalone expansions hit.
-            hits.append((lineno, logical.strip() + " [indirect-dynamic]"))
-        elif re.search(r"\$'.*\\[xXuU0-9]", stripped):
-            # ANSI-C quoting can spell `-c` without the literal token
-            # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.
-            hits.append((lineno, logical.strip() + " [ansi-c]"))
+        for index in indices:
+            if not _is_flock_invocation(tokens, index):
+                continue
+            rest = tokens[index + 1 :]
+            rest_text = " ".join(rest)
+            if any(
+                token in ("-c", "--command") or token.startswith("--command=")
+                for token in rest
+            ):
+                hits.append((lineno, logical.strip()))
+                break
+            flock_seg = stripped[stripped.find("flock"):]
+            if "$(" in rest_text or "`" in rest_text or "$'" in flock_seg:
+                # Direct dynamism in the flock command segment only: an
+                # unrelated `$(...)` elsewhere on the logical line
+                # (`TAG=$(date); flock ...`) is not a flock hit. Note `$'`
+                # is checked in the raw segment because shlex strips its
+                # quotes (`$'\x2dc'` -> `$\x2dc` in tokens).
+                hits.append((lineno, logical.strip() + " [dynamic]"))
+                break
+            if any(
+                any(_token_expands_standalone(token, name) for token in rest)
+                for name in var_c_names
+            ):
+                # `FLC=-c; flock "$LOCK" "$FLC" ...` — an indirect -c, but only
+                # when the variable stands alone. Attached values
+                # (`--tag=$FLC`, `$ROOT/$FLC`) are child argv data and cannot
+                # take option position.
+                hits.append((lineno, logical.strip() + " [indirect]"))
+                break
+            if any(
+                any(_token_expands_standalone(token, name) for token in rest)
+                for name in tainted_vars
+            ):
+                # `FLC="$(printf '%s' -c)"; flock "$LOCK" "$FLC" ...` — an option
+                # produced without any literal token. Attached values
+                # (`--tag=$TAG`, `$ROOT/tools/godot`) are child argv data and
+                # cannot take option position, so only standalone expansions hit.
+                hits.append((lineno, logical.strip() + " [indirect-dynamic]"))
+                break
+            if re.search(r"\$'.*\\[xXuU0-9]", flock_seg):
+                # ANSI-C quoting can spell `-c` without the literal token
+                # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.
+                # Scoped to the raw flock segment (shlex strips the quotes).
+                hits.append((lineno, logical.strip() + " [ansi-c]"))
+                break
     return hits
 
 

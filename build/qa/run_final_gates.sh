@@ -753,8 +753,12 @@ qa_route_self_test() {
 	P0B_PREFIX='/tmp/opencode/a//b' "$ROOT/build/qa/p0b_live_capture.sh" copy --force >/dev/null 2>&1
 	[ $? -eq 2 ] || { echo "FAIL: empty-component P0B_PREFIX was not refused with exit 2" >&2; return 1; }
 	printf 'p0b_live_capture.sh accepts a normal P0B_PREFIX (validation passes)\n'
-	P0B_PREFIX='/tmp/opencode/ok-prefix' "$ROOT/build/qa/p0b_live_capture.sh" copy >/dev/null 2>&1
-	[ $? -ne 2 ] || { echo "FAIL: normal P0B_PREFIX was refused with exit 2" >&2; return 1; }
+	rm -rf /tmp/opencode/ok-prefix
+	_ok_base="$(mktemp -d /tmp/opencode/ok-prefix.XXXXXX)" || return 1
+	P0B_PREFIX="$_ok_base/ok-prefix" "$ROOT/build/qa/p0b_live_capture.sh" copy >/dev/null 2>&1
+	_ok_rc=$?
+	rm -rf "$_ok_base" /tmp/opencode/ok-prefix
+	[ $_ok_rc -ne 2 ] || { echo "FAIL: normal P0B_PREFIX was refused with exit 2" >&2; return 1; }
 	# Positive control: a normal tag must pass validation and reach the Godot
 	# stage. A `flock` stub on PATH stands in for the Godot launch so the
 	# self-test stays cheap; the stub marks that it ran. A tag-validation abort

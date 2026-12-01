@@ -105,8 +105,51 @@ def main() -> int:
         "redirection target is not an invocation",
         'STUB="$(mktemp -d)"\n} >"$STUB/flock"\n',
     )
+    # Thread 5: transparent wrappers still invoke flock.
+    _expect_hit(
+        "env wrapper flock -c",
+        'LOCK=/tmp/x.lock\nenv flock "$LOCK" sh -c "echo hi"\n',
+    )
+    _expect_hit(
+        "command wrapper flock -c",
+        'LOCK=/tmp/x.lock\ncommand flock "$LOCK" --command "echo hi"\n',
+    )
+    _expect_clean(
+        "chmod flock path stays non-invocation",
+        'STUB="$(mktemp -d)"\nchmod +x "$STUB/flock"\n',
+    )
+    # Thread 6: --command= assignment form is an indirect literal.
+    _expect_hit(
+        "indirect --command= assignment",
+        'FLC=--command=bash\nflock "$LOCK" "$FLC" timeout 10 true\n',
+        "[indirect]",
+    )
+    assert "FLC" not in collect_tainted_vars("FLC=--command=bash\n")
+    # Thread 7: second flock token on one logical line is still checked.
+    _expect_hit(
+        "second flock token after non-invocation",
+        'LOCK=/tmp/x.lock\nchmod +x "$STUB/flock" && flock "$LOCK" sh -c "echo hi"\n',
+    )
+    # Thread 8: unrelated dynamism elsewhere on the line is not a flock hit.
+    _expect_clean(
+        "unrelated TAG=$(date) before static flock",
+        'TAG="$(date -u +%Y%m%d)"\nTAG="$TAG"; flock "$LOCK" timeout 10 tools/godot\n',
+    )
+    _expect_clean(
+        "dynamic condition before static flock",
+        'LOCK=/tmp/x.lock\nif [ "$(date +%s)" = 0 ]; then flock "$LOCK" timeout 10 tools/godot; fi\n',
+    )
+    # Thread 9: attached --tag=$FLC / $ROOT/$FLC cannot take option position.
+    _expect_clean(
+        "attached --tag=$FLC is argv data",
+        'FLC=-c\nflock "$LOCK" timeout 10 tools/godot -- --tag="$FLC"\n',
+    )
+    _expect_clean(
+        "attached path prefix $ROOT/$FLC is argv data",
+        'FLC=-c\nflock "$LOCK" timeout 10 "$ROOT/$FLC"\n',
+    )
 
-    print("CHECK_LITERAL_GREPS_TEST PASS checks=15")
+    print("CHECK_LITERAL_GREPS_TEST PASS checks=24")
     return 0
 
 

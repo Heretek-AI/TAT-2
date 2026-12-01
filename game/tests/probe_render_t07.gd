@@ -286,6 +286,71 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 		kept_intensity[int(0.9 * (kept_intensity.size() - 1))] if not kept_intensity.is_empty() else -1.0,
 		kept_radius_ge6])
 
+	# #91 void set (HARD_LIMIT evidence, never a weakening): every authored
+	# 16 m bubble without a kept light, with the spill check that decides
+	# whether the bubble is truly dark. A void bubble whose centre is inside a
+	# kept light's authored radius still receives light; the table reports the
+	# nearest kept light so the pigeonhole bound stays auditable per sublevel.
+	var kept_cells: Dictionary = {}
+	for l: Dictionary in kept:
+		kept_cells[_cell_of(l, coarse)] = true
+	var void_cells: Array[Vector3i] = []
+	for k: Vector3i in cells_auth.keys():
+		if not kept_cells.has(k):
+			void_cells.append(k)
+	void_cells.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
+		if a.x != b.x:
+			return a.x < b.x
+		if a.y != b.y:
+			return a.y < b.y
+		return a.z < b.z)
+	var void_rep: Dictionary = {}
+	for l: Dictionary in authored:
+		var ck: Vector3i = _cell_of(l, coarse)
+		if not kept_cells.has(ck) and not void_rep.has(ck):
+			void_rep[ck] = l
+	var spill_covered: int = 0
+	print("void_16m: uncovered=%d (authored=%d covered=%d)"
+		% [void_cells.size(), cells_auth.size(), covered])
+	for k: Vector3i in void_cells:
+		var rep: Dictionary = void_rep.get(k, {}) as Dictionary
+		var rp: Array = rep.get("pos", [0, 0, 0]) as Array
+		var rv: Vector3 = Vector3.ZERO
+		if rp.size() >= 3:
+			rv = Vector3(float(rp[0]), float(rp[1]), float(rp[2]))
+		var best_excess: float = 1e30
+		var best_dist: float = 1e30
+		var best_radius: float = 0.0
+		for kl: Dictionary in kept:
+			var kp: Array = kl.get("pos", [0, 0, 0]) as Array
+			if kp.size() < 3:
+				continue
+			var kv: Vector3 = Vector3(float(kp[0]), float(kp[1]), float(kp[2]))
+			var d: float = rv.distance_to(kv)
+			var r: float = _radius(kl)
+			var excess: float = d - r
+			if excess < best_excess:
+				best_excess = excess
+				best_dist = d
+				best_radius = r
+		if best_excess <= 0.0:
+			spill_covered += 1
+		var rep_key: String = LevelLoader.light_record_key(rep) if not rep.is_empty() else ""
+		print("  void cell=(%d,%d,%d) owner=%s nearest_dist=%.1f radius=%.1f excess=%.1f %s"
+			% [k.x, k.y, k.z, str(owner.get(rep_key, "?")).replace(".tatlevel.json", ""),
+			best_dist, best_radius, best_excess, "SPILL" if best_excess <= 0.0 else "DARK"])
+	print("void_16m_summary: uncovered=%d spill_covered=%d true_dark=%d"
+		% [void_cells.size(), spill_covered, void_cells.size() - spill_covered])
+	var kept_bubbles: Dictionary = {}
+	for l: Dictionary in kept:
+		kept_bubbles[_cell_of(l, BUBBLE_M)] = true
+	var void_bubbles: int = 0
+	for b: Vector3i in bubbles_auth.keys():
+		if not kept_bubbles.has(b):
+			void_bubbles += 1
+	print("void_8m_summary: uncovered=%d (authored=%d covered=%d)"
+		% [void_bubbles, bubbles_auth.size(), covered_bubbles])
+
 	if map_id == "guildhall":
 		# 976 authored records in the 15-file load set; the loader's integer-
 		# position dedupe drops 62 duplicates -> 914. (RE-D's "915 deduped" does
@@ -323,6 +388,24 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 		_check(anchor_room, "contract-anchor Area6 wall spot survives the fair share",
 			"forced=%d" % int(stats.get("forced", 0)))
 		_check(int(stats.get("hero_shadows", 0)) == 6, "six hero shadow casters", "shadows=%d" % int(stats.get("hero_shadows", 0)))
+		# #91 HARD_LIMIT pins (strengthening only): the fair allocation spends
+		# every generic slot on a distinct non-protected bubble until the budget
+		# runs out, so the 35 voids are the pigeonhole bound (189 cells > 159
+		# generic slots), not wasted slots. Removing this HARD_LIMIT (raising
+		# the cap, authoring a fill) must update this probe and FIDELITY_GAPS.
+		var plan_cells: int = int(stats.get("cells", 0))
+		var plan_covered: int = int(stats.get("covered", 0))
+		var plan_forced: int = int(stats.get("forced", 0))
+		var keep_target: int = maxi(generic_budget - plan_forced, 0)
+		_check(plan_covered == mini(plan_cells, keep_target),
+			"fair allocation is optimal (every slot covers a distinct bubble)",
+			"plan covered=%d cells=%d keep_target=%d" % [plan_covered, plan_cells, keep_target])
+		_check(cells_auth.size() - covered > 0,
+			"void set is non-empty (HARD_LIMIT #91: 189 bubbles > 159 slots)",
+			"uncovered=%d" % [cells_auth.size() - covered])
+		_check(void_cells.size() == cells_auth.size() - covered,
+			"void table agrees with the coverage count",
+			"void=%d uncovered=%d" % [void_cells.size(), cells_auth.size() - covered])
 	elif map_id == "thieves_den":
 		_check(kept.size() == authored.size(), "Den keeps every authored practical (budget not binding)",
 			"kept=%d authored=%d" % [kept.size(), authored.size()])

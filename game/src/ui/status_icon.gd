@@ -1,13 +1,15 @@
 extends Control
-## HUD status icon above the Light Gem (UI5-06, KF28 #6 / KF29 #4).
+## HUD status icons above the Light Gem (UI5-06, KF28 #6 / KF29 #4).
 ##
-## The reference icon is a white mechanical jaw/bear-trap render with a
-## countdown ring. The shipped 3D jaw-trap meshes are extracted
-## (`SM_JawTrapBase`, `SM_JawTrapFangsA/B`), so the icon renders those authored
-## meshes in a small orthographic SubViewport and draws the ring procedurally.
-## No 2D jaw-trap texture exists in the extracted UI set, so the 3D render is
-## the authored-art path; the ring is HUD chrome (PORT_DECISION, no authored
-## ring atlas recovered).
+## KF28 shows two icons side by side: a white mechanical jaw/bear-trap render
+## with a countdown ring, and an orange-arc unconscious-head icon
+## (`xx` eyes + `zz` + `>>`). The shipped 3D jaw-trap meshes are extracted
+## (`SM_JawTrapBase`, `SM_JawTrapFangsA/B`), so the jaw-trap kind renders those
+## authored meshes in a small orthographic SubViewport and draws the ring
+## procedurally. No 2D art exists in the extracted UI set for either icon (the
+## LightDetection sheet holds only light-state cells), so the unconscious head
+## is procedural HUD chrome (PORT_DECISION, no authored mesh or atlas row):
+## an orange countdown arc over a dark disc with a crossed-eyes glyph.
 ##
 ## Headless runs skip the 3D viewport (no render target work); the icon Control,
 ## ring state and API still exist so probes can assert them.
@@ -19,6 +21,16 @@ const ICON_SIZE: float = 76.0
 const VIEW_SIZE: int = 56
 const RING_RADIUS: float = 30.0
 const RING_WIDTH: float = 3.0
+## KF28 countdown-arc colours by icon kind. The jaw ring is near-white; the
+## unconscious ring is the footage's orange arc. Unknown kinds fall back to the
+## jaw (white) treatment so a future kind never renders an unstyled ring.
+const KIND_RING_COLORS: Dictionary = {
+	"jaw_trap": Color(0.92, 0.93, 0.98, 1.0),
+	"unconscious": Color(0.96, 0.55, 0.20, 1.0),
+}
+## Kinds with authored 3D meshes. Every other kind is ring + glyph only (there
+## is no authored mesh or 2D atlas row for it).
+const KINDS_WITH_MESHES: Array[String] = ["jaw_trap"]
 
 var kind: String = ""
 var duration: float = 0.0
@@ -35,8 +47,13 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
 	size = Vector2(ICON_SIZE, ICON_SIZE)
 	set_process(false)
-	if DisplayServer.get_name() != "headless":
+	if kind in KINDS_WITH_MESHES and DisplayServer.get_name() != "headless":
 		_build_mesh_icon()
+
+
+## Countdown-arc colour for the current kind (probe + HUD diagnostics).
+func ring_color() -> Color:
+	return KIND_RING_COLORS.get(kind, KIND_RING_COLORS["jaw_trap"]) as Color
 
 
 func show_icon(kind_value: String, seconds: float) -> void:
@@ -46,6 +63,10 @@ func show_icon(kind_value: String, seconds: float) -> void:
 	active = true
 	visible = true
 	_time = 0.0
+	# The mesh viewport is kind-specific (only jaw_trap has authored meshes) and
+	# kind is set here, not in _ready: build it lazily on first raise.
+	if kind in KINDS_WITH_MESHES and _vp_container == null and DisplayServer.get_name() != "headless":
+		_build_mesh_icon()
 	set_process(true)
 	queue_redraw()
 
@@ -82,18 +103,37 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var centre: Vector2 = Vector2(ICON_SIZE * 0.5, ICON_SIZE * 0.5)
+	var ring: Color = ring_color()
 	draw_circle(centre, RING_RADIUS - 2.0, Color(0.02, 0.02, 0.04, 0.55))
+	if kind == "unconscious":
+		_draw_unconscious_glyph(centre)
 	# Countdown ring: full at spawn, empty at zero. When the duration is 0 the
 	# ring stays full (state icon, no timer).
 	var frac: float = 1.0
 	if duration > 0.0:
 		frac = clampf(remaining / duration, 0.0, 1.0)
 	var start_angle: float = -PI * 0.5
-	draw_arc(centre, RING_RADIUS, start_angle, start_angle + TAU * frac, 48, Color(0.92, 0.93, 0.98, 0.95), RING_WIDTH, true)
-	draw_arc(centre, RING_RADIUS, start_angle + TAU * frac, start_angle + TAU, 48, Color(0.92, 0.93, 0.98, 0.20), 1.0, true)
+	draw_arc(centre, RING_RADIUS, start_angle, start_angle + TAU * frac, 48, Color(ring.r, ring.g, ring.b, 0.95), RING_WIDTH, true)
+	draw_arc(centre, RING_RADIUS, start_angle + TAU * frac, start_angle + TAU, 48, Color(ring.r, ring.g, ring.b, 0.20), 1.0, true)
+
+
+## KF28 unconscious head (PORT_DECISION: no authored 2D art recovered): a pale
+## disc with crossed-out eyes. Drawn with lines only, never a font, so the
+## headless probe and every locale render the same glyph.
+func _draw_unconscious_glyph(centre: Vector2) -> void:
+	var head_col: Color = Color(0.93, 0.90, 0.84, 0.92)
+	draw_circle(centre, 13.0, head_col)
+	var eye_col: Color = Color(0.10, 0.08, 0.08, 0.95)
+	for side: float in [-1.0, 1.0]:
+		var ex: float = centre.x + side * 5.0
+		var ey: float = centre.y - 2.0
+		draw_line(Vector2(ex - 2.5, ey - 2.5), Vector2(ex + 2.5, ey + 2.5), eye_col, 1.6, true)
+		draw_line(Vector2(ex - 2.5, ey + 2.5), Vector2(ex + 2.5, ey - 2.5), eye_col, 1.6, true)
 
 
 func _build_mesh_icon() -> void:
+	if _vp_container != null:
+		return
 	_vp_container = SubViewportContainer.new()
 	_vp_container.name = "JawTrapView"
 	_vp_container.position = Vector2(10.0, 10.0)

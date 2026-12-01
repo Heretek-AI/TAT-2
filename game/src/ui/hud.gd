@@ -101,16 +101,17 @@ void fragment() {
 ## of 21 directional slices from `T_stealthball_Array`. U-4 extracts that payload
 ## (`slice_00..20.png`) and binds it as a real `Texture2DArray`; when the payload
 ## or its derived mapping is absent this shader is the labelled PORT_APPROX:
-## `lit_amount` sets how much of the sphere's projected area is lit (KF17 a small
-## cap, KF16 about half, KF24/25 almost all) and `sector_dir` places that cap at
-## the strongest scene light. The two colours are sampled from the reference
+## `lit_amount` is the single amount uniform: how much of the sphere's
+## projected area is lit (KF17 a small cap, KF16 about half, KF24/25 almost
+## all). `sector_dir` places that cap at the strongest scene light. The two
+## colours are sampled from the reference
 ## frames, not invented: concealed KF17 crown (10,9,53)/(38,28,84), exposed KF16
 ## (217,200,161) / KF25 (237,222,195). The authored frame tint stays separate.
 const STEALTH_ORB_SHADER: String = """
 shader_type canvas_item;
-// `visibility` is the W5D public contract (amount). `lit_amount` is the same
-// value under the name the sector geometry uses; both are written by the HUD.
-uniform float visibility : hint_range(0.0, 1.0) = 0.2;
+// `lit_amount` is the one amount uniform (0 = point highlight, 1 = full
+// sphere); the sector geometry reads the same value, so amount and cap
+// position can never disagree under two names.
 uniform float lit_amount : hint_range(0.0, 1.0) = 0.2;
 // Canvas-space direction of the light: +X right, +Y down, +Z toward the camera.
 uniform float sector_angle = 0.0;
@@ -1627,7 +1628,6 @@ func _build_stealth_ball_and_soundwaves(root: Control) -> void:
 	orb_sh.code = STEALTH_ORB_SHADER
 	_stealth_orb_mat = ShaderMaterial.new()
 	_stealth_orb_mat.shader = orb_sh
-	_stealth_orb_mat.set_shader_parameter("visibility", 0.2)
 	_stealth_orb_mat.set_shader_parameter("lit_amount", 0.2)
 	_stealth_orb_mat.set_shader_parameter("sector_angle", _gem_sector_angle)
 	_stealth_orb_mat.set_shader_parameter("sector_dir", _gem_sector_dir)
@@ -1646,23 +1646,38 @@ func _build_stealth_ball_and_soundwaves(root: Control) -> void:
 		stealth_gem.modulate = GEM_FRAME_TINT
 		_stealth_holder.add_child(stealth_gem)
 
-	# UI5-06 / KF28 #6: status icon column directly above the Light Gem.
+	# UI5-06 / KF28 #6: status icon column directly above the Light Gem. KF28
+	# shows two icons at once (jaw-trap + unconscious-head), so both kinds are
+	# registered; each raises through set_status_icon(kind, seconds).
 	var status_icon: Control = StatusIconScript.new() as Control
 	if status_icon != null:
 		status_icon.name = "StatusIcon_jaw_trap"
 		status_icon.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		status_icon.offset_left = -38.0
+		status_icon.offset_left = -80.0
 		status_icon.offset_top = -204.0
-		status_icon.offset_right = 38.0
+		status_icon.offset_right = -4.0
 		status_icon.offset_bottom = -128.0
 		status_icon.visible = false
 		root.add_child(status_icon)
 		_status_icons["jaw_trap"] = status_icon
+	var unconscious_icon: Control = StatusIconScript.new() as Control
+	if unconscious_icon != null:
+		unconscious_icon.name = "StatusIcon_unconscious"
+		unconscious_icon.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		unconscious_icon.offset_left = 4.0
+		unconscious_icon.offset_top = -204.0
+		unconscious_icon.offset_right = 80.0
+		unconscious_icon.offset_bottom = -128.0
+		unconscious_icon.visible = false
+		root.add_child(unconscious_icon)
+		_status_icons["unconscious"] = unconscious_icon
 
 
 ## UI5-06: raise/refresh a status icon above the Light Gem. `seconds` drives the
-## procedural countdown ring (0 keeps a solid ring). Returns false for an
-## unknown kind (the shipped HUD has only the jaw-trap status in this wave).
+## procedural countdown ring (0 keeps a solid ring). Both KF28 kinds are
+## registered (`jaw_trap` with its authored meshes, `unconscious` as ring +
+## glyph); anything else returns false. Triggers live in the mission layer
+## (the foyer beam/shatter raise `jaw_trap`); the HUD only renders.
 func set_status_icon(kind: String, seconds: float) -> bool:
 	var icon: Control = _status_icons.get(kind, null) as Control
 	if icon == null:
@@ -3677,7 +3692,6 @@ func apply_light_gem_state(amount: float, view_dir: Vector3, strength: float) ->
 			_gem_slice_index = idx
 			_gem_array_mat.set_shader_parameter("slice_index", float(idx))
 	elif _stealth_orb_mat != null:
-		_stealth_orb_mat.set_shader_parameter("visibility", _gem_amount)
 		_stealth_orb_mat.set_shader_parameter("lit_amount", _gem_amount)
 		_stealth_orb_mat.set_shader_parameter("sector_angle", _gem_sector_angle)
 		_stealth_orb_mat.set_shader_parameter("sector_dir", _gem_sector_dir)
@@ -4481,6 +4495,9 @@ func _on_noise_emitted(_origin: Vector3, loudness_meters: float, source: Node, _
 	_soundwave_energy = maxf(_soundwave_energy, amp)
 
 
+## Shipped map-table order (UI3-06, KF10/S03): label, value, keycap last
+## (`DIFFICULTY: NOVICE H`, not `H Difficulty: Novice`). The keycap is the same
+## badge, only trailing, so no copy changes and no new string-audit rows.
 func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) -> void:
 	if _den_card_lines_box == null:
 		return
@@ -4488,8 +4505,6 @@ func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) ->
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if key_txt != "":
-		row.add_child(ThemeScript.white_keycap(key_txt.to_upper(), 11))
 	if label_txt != "":
 		var lbl: Label = Label.new()
 		lbl.text = label_txt
@@ -4508,6 +4523,8 @@ func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) ->
 			val_lbl.add_theme_font_override("font", _serif)
 		val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(val_lbl)
+	if key_txt != "":
+		row.add_child(ThemeScript.white_keycap(key_txt.to_upper(), 11))
 	_den_card_lines_box.add_child(row)
 
 

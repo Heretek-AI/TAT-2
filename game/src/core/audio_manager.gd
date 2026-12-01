@@ -244,6 +244,8 @@ const CUE_PINS: Dictionary = {
 	"alarm_loop": ["Play_Prop_Alarm_Guard_Alarm_Lp", "Obj_SecurityCamera_MagicEye_Alarm_02.wav"],
 	"door_latch": ["Play_Prop_Int_Door_Wood_Open", "Props_Int_Door_Open_Wood_V1_02.wav"],
 	"lock_unlock": ["Play_Obj_PickableLock_Unlock", "Prop_LockPick_OpenV2_01.wav"],
+	"lantern_on": ["Play_Prop_Gaslamp_Interact_On", "Prop_Gaslamp_On_01.wav"],
+	"lantern_off": ["Play_Prop_Gaslamp_Interact_Off", "Prop_Gaslamp_Off_01.wav"],
 }
 const COUNTDOWN_PIN := ["Play_UI_MainMenu_Countdown", "UI_MainMenu_Countdown_TP_01.wav"]
 const BED_PINS := {

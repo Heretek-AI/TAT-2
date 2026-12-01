@@ -195,6 +195,17 @@ signal load_failed(reason: String, backup_path: String)
 ## leaves it "" (the consts apply, and tmp_path() == TMP_PATH).
 var path_override: String = ""
 
+## Last XP award detail (#100 noisy no-XP signal). Every
+## record_contract_complete() call — credited or skipped — replaces this with
+## {awarded, reason, ...}; a no-credit run (free play / Cleanout / side
+## mission) records awarded=0 with the mode named instead of vanishing
+## silently. Query it with last_xp_award_detail(); a skipped run additionally
+## warns once per reason per instance (see _record_no_xp).
+var _last_xp_award: Dictionary = {}
+## Reasons already warned about (per instance): the no-XP warning fires once
+## per reason so a free-play session does not spam the log once per contract.
+var _no_xp_warned: Dictionary = {}
+
 
 ## Path this instance reads/writes. The only place SAVE_PATH is resolved.
 func save_path() -> String:
@@ -1208,13 +1219,18 @@ func _remove_file(path: String) -> void:
 ##   base   = contracts_xp + mission_xp + win_xp + time_xp
 ##   time_xp = clamp(xp_per_minute * elapsed_minutes, 0, maximum_time_in_game_xp)
 ##   award  = round(base * difficulty_xp_multiplier)  [+ FTUE credit]
+## The last_xp_award_detail() record stores the post-clamp delta the profile
+## actually gains (a capped run banks only the headroom); the pre-clamp figure
+## survives alongside as calculated, so ordinary awards read identically.
 ## At the authored weights a Novice escape with no time bonus is 20+20+80 =
 ## 120 XP; Thief doubles it, Master triples it.
 ##
 ## Free play never banks progression (AGENTS rule 7), and a first-class
 ## Cleanout banks the haul but earns no campaign credit: the award and the
 ## completion row are skipped through the same GameState.run_credits_contract()
-## gate the callers use, so a direct call cannot farm XP for either mode.
+## gate, so a direct call cannot farm XP for either mode. The production escape
+## paths call through unconditionally so the skip lands in last_xp_award_detail()
+## (and the log) instead of vanishing at the caller gate.
 ##
 ## `elapsed_sec` is a defaulted parameter exactly so mission_controller.gd keeps
 ## its three-argument call sites untouched: when it is <= 0 the elapsed time is
@@ -1227,9 +1243,11 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	if gs != null:
 		if gs.has_method("run_credits_contract"):
 			if not bool(gs.call("run_credits_contract")):
+				_record_no_xp(_no_credit_reason(gs))
 				return
 		elif bool(gs.get("free_play")):
 			# Defensive pre-3B.5 shape (no run_credits_contract method).
+			_record_no_xp("free_play")
 			return
 	var k: String = str(order)
 	var cc_v: Variant = data.get("completed_contracts", {})
@@ -1259,9 +1277,69 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	var awarded: int = int(roundf(float(base) * Progression.difficulty_xp_multiplier(difficulty)))
 	if is_ftue and Progression.ftue_level_up_xp_is_on_top_of_regular_xp():
 		awarded += Progression.ftue_level_up_xp()
+	# The record stores what the profile actually gains: awarded is the
+	# post-clamp stored delta (a capped run banks only the headroom), while
+	# calculated keeps the pre-clamp figure. Ordinary awards below the cap
+	# are unaffected (delta == calculation).
+	var xp_before: int = int(data["xp"])
 	data["xp"] = clampi(int(data["xp"]) + awarded, 0, MAX_SAVE_XP)
+	_last_xp_award = {
+		"awarded": int(data["xp"]) - xp_before,
+		"calculated": awarded,
+		"reason": "credited",
+		"difficulty": difficulty,
+		"base": base,
+		"ftue": is_ftue,
+	}
 	_sync_level_from_xp()
 	write_save()
+
+
+## Name the no-credit mode for the last_xp_award record. Reads the same flags
+## GameState.run_credits_contract() gates on: free play, a first-class Cleanout
+## run, or any other side-mission row (named by mission id).
+func _no_credit_reason(gs: Node) -> String:
+	if bool(gs.get("free_play")):
+		return "free_play"
+	if bool(gs.get("cleanout_run")):
+		return "cleanout"
+	return "side_mission:%s" % str(gs.get("active_mission_id"))
+
+
+## Record a zero-XP completion loudly: the queryable last_xp_award plus one
+## named warning per reason per instance. No-credit runs must never be a
+## silent zero (#100).
+func _record_no_xp(reason: String) -> void:
+	_last_xp_award = {"awarded": 0, "reason": reason}
+	if not bool(_no_xp_warned.get(reason, false)):
+		_no_xp_warned[reason] = true
+		var no_xp_msg: String = "[save_system] record_contract_complete: no XP awarded (%s)" % reason
+		push_warning(no_xp_msg + "; this run earns no campaign credit")
+
+
+## Copy of the last record_contract_complete() outcome: {awarded, reason, ...}.
+## reason is "credited" on the award path and the no-credit mode
+## (free_play / cleanout / side_mission:<id>) on the zero path.
+func last_xp_award_detail() -> Dictionary:
+	return _last_xp_award.duplicate(true)
+
+
+## Authored-vs-curated unlock adoption report (#100). The 8 authored initial
+## tags (project.initial_unlocked_content) and 3 post-FTUE tags
+## (project.post_ftue_unlocked_content) are exposed by Progression but runtime
+## adoption is DEFERRED: fresh profiles still ship the curated STARTER_* lists
+## below. This report keeps both sides visible in one queryable place — the
+## drift is surfaced, not silently buried — without changing adoption.
+func unlock_adoption_report() -> Dictionary:
+	return {
+		"authored_initial": Progression.initial_unlocked_content(),
+		"authored_post_ftue": Progression.post_ftue_unlocked_content(),
+		"curated_tools": STARTER_TOOLS.duplicate(),
+		"curated_perks": STARTER_PERKS.duplicate(),
+		"curated_cosmetics": STARTER_COSMETICS.duplicate(),
+		"adopted": false,
+		"status": "DEFERRED: curated starters ship; authored lists exposed for tests/UI copy only",
+	}
 
 
 ## XP required to advance out of `level`, read from the authored

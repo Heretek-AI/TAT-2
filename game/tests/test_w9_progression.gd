@@ -6,7 +6,9 @@ extends SceneTree
 ##   1. the level-25 cap with XP preserved (fresh, v8-migrated and 500k-XP saves);
 ##   2. the authored CT_XPToLevel thresholds 1..25 and the 44,500 cumulative;
 ##   3. the authored XP award (20+20+80, difficulty x1/x2/x3, time bonus, FTUE
-##      +60, free play nothing, score kept only for the record);
+##      +60, free play nothing, score kept only for the record), the proven
+##      Easy/Normal/Hard ordinal join, and the named no-XP record on every
+##      no-credit path (free play / Cleanout / side mission);
 ##   4. endgame precedence: KF13 1200 s always wins for LootTheRoom, the
 ##      authored ladder 1200/600/300 wins for the other missions, no published
 ##      index keeps the QG plan, and the run clock reaches the ladder through
@@ -15,6 +17,8 @@ extends SceneTree
 ##   6. all 48 level-gated market rows unlock at their authored level and not
 ##      one level below, and level 25 is reachable from the authored curve;
 ##   7. the authored Guildhall mission order.
+##   8. the authored initial (8) + post-FTUE (3) unlock lists and the DEFERRED
+##      adoption report (curated STARTER_* lists still ship).
 ##
 ## Run:
 ##   tools/godot --headless --path game --script res://tests/test_w9_progression.gd
@@ -337,6 +341,116 @@ func _check_award() -> void:
 	_check(int((cc.get("2", {}) as Dictionary).get("best_score", 0)) == 625,
 		"W9.3f score 625 is kept as completed_contracts[2].best_score (not as XP)",
 		"W9.3f best_score=%s" % str((cc.get("2", {}) as Dictionary).get("best_score", -1)))
+
+	# #100: the ordinal difficulty join is proven, not guessed. The authored
+	# multiplier table reads Easy 1 / Normal 2 / Hard 3 from the file (never a
+	# literal), and the port label map joins it in the same slots. Proven by
+	# DA_UnlockableContentEntries (Difficulty.Novice->Easy/easiest,
+	# Difficulty.Thief->Medium/medium+XP bonus,
+	# Difficulty.MasterThief->Hard/hardest+larger bonus) plus the three
+	# parallel DefaultGame.ini Easy/Normal/Hard ladders (XP, loot, vigilant).
+	var raw_prog: Dictionary = Progression.raw().get("progression", {}) as Dictionary
+	var mult_table: Dictionary = raw_prog.get("difficulty_xp_multipliers", {}) as Dictionary
+	_check(absf(float(mult_table.get("Easy", -1.0)) - 1.0) < 0.001
+			and absf(float(mult_table.get("Normal", -1.0)) - 2.0) < 0.001
+			and absf(float(mult_table.get("Hard", -1.0)) - 3.0) < 0.001
+			and Progression.difficulty_xp_multiplier(1) == 1.0
+			and Progression.difficulty_xp_multiplier(2) == 2.0
+			and Progression.difficulty_xp_multiplier(3) == 3.0,
+		"W9.3g authored multipliers Easy 1 / Normal 2 / Hard 3 (file table + 1/2/3 reads)",
+		"W9.3g table=%s reads=%s/%s/%s" % [
+			str(mult_table),
+			str(Progression.difficulty_xp_multiplier(1)),
+			str(Progression.difficulty_xp_multiplier(2)),
+			str(Progression.difficulty_xp_multiplier(3))])
+	var label_map: Dictionary = Progression.DIFFICULTY_TO_AUTHORED_LABEL
+	_check(str(label_map.get(1, "")) == "Easy"
+			and str(label_map.get(2, "")) == "Normal"
+			and str(label_map.get(3, "")) == "Hard"
+			and label_map.size() == 3,
+		"W9.3h port enum joins the authored rung 1->Easy, 2->Normal, 3->Hard "
+		+ "(Thief rung uses the internal authored key, not the Medium UI string)",
+		"W9.3h label map=%s" % str(label_map))
+
+	# #100: a credited run records its detail, and no-credit runs record a
+	# named zero instead of vanishing silently.
+	var credited: int = _award_once(sv, 2, "award_credited_detail")
+	var credited_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
+	_check(int(credited_detail.get("awarded", -1)) == credited
+			and str(credited_detail.get("reason", "")) == "credited"
+			and int(credited_detail.get("difficulty", 0)) == 2,
+		"W9.3i credited run records {awarded, reason=credited, difficulty} (240/credited/2)",
+		"W9.3i detail=%s delta=%d" % [str(credited_detail), credited])
+
+	var xp_before: int = _xp(sv)
+	gs.set("free_play", true)
+	gs.set("cleanout_run", false)
+	gs.set("active_mission_id", "")
+	sv.call("record_contract_complete", 2, 625, true)
+	var free_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
+	var free_ok: bool = _xp(sv) == xp_before and str(free_detail.get("reason", "")) == "free_play"
+	gs.set("free_play", false)
+	gs.set("cleanout_run", true)
+	sv.call("record_contract_complete", 2, 625, true)
+	var clean_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
+	var clean_ok: bool = _xp(sv) == xp_before and str(clean_detail.get("reason", "")) == "cleanout"
+	gs.set("cleanout_run", false)
+	gs.set("active_mission_id", OUT_MISSION)
+	sv.call("record_contract_complete", 2, 625, true)
+	var side_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
+	var side_ok: bool = _xp(sv) == xp_before \
+		and str(side_detail.get("reason", "")).begins_with("side_mission:")
+	gs.set("active_mission_id", "")
+	_check(free_ok and clean_ok and side_ok,
+		"W9.3j no-credit runs bank nothing AND name the mode (free_play / cleanout / side_mission:...)",
+		"W9.3j free=%s clean=%s side=%s xp=%d (want %d)" % [
+			str(free_detail), str(clean_detail), str(side_detail), _xp(sv), xp_before])
+
+	# #100 follow-up: the credited record stores what the profile gains, not
+	# the pre-clamp calculation. At xp=999990 a non-FTUE Novice completion
+	# calculates 120 XP but stores 1000000, so awarded=10 (calculated=120).
+	var clamp_d: Dictionary = sv.call("_defaults") as Dictionary
+	clamp_d["xp"] = 999990
+	clamp_d["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+	sv.set("data", clamp_d)
+	gs.set("free_play", false)
+	gs.set("cleanout_run", false)
+	gs.set("active_mission_id", "")
+	gs.set("difficulty", 1)
+	gs.set("elapsed_sec", 0.0)
+	sv.call("record_contract_complete", 2, 625, true)
+	var clamp_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
+	_check(_xp(sv) == 1000000
+			and int(clamp_detail.get("awarded", -1)) == 10
+			and int(clamp_detail.get("calculated", -1)) == 120
+			and str(clamp_detail.get("reason", "")) == "credited",
+		"W9.3k capped award records the stored delta (999990+120 -> awarded=10, calculated=120)",
+		"W9.3k xp=%d detail=%s" % [_xp(sv), str(clamp_detail)])
+
+	# #100 follow-up: both production escape paths must reach the no-credit
+	# record. record_contract_complete() owns the run_credits_contract() gate
+	# internally, so no caller may guard the call with it — a guarded call
+	# never records free-play / Cleanout / side-mission runs.
+	var call_lines: Array[int] = []
+	var guarded: Array[int] = []
+	var mc_lines: PackedStringArray = FileAccess.get_file_as_string(MISSION_SCRIPT_PATH).split("\n")
+	for i: int in range(mc_lines.size()):
+		if mc_lines[i].strip_edges().begins_with("SaveSystem.record_contract_complete("):
+			call_lines.append(i + 1)
+			var k: int = i - 1
+			var steps: int = 0
+			while k >= 0 and steps < 6:
+				var prev: String = mc_lines[k].strip_edges()
+				steps += 1
+				if prev == "" or prev.begins_with("#"):
+					k -= 1
+					continue
+				if prev.find("run_credits_contract") >= 0:
+					guarded.append(i + 1)
+				break
+	_check(call_lines.size() == 2 and guarded.is_empty(),
+		"W9.3l both escape paths call record_contract_complete() with no run_credits_contract() caller gate",
+		"W9.3l call sites=%s guarded=%s" % [str(call_lines), str(guarded)])
 	root.remove_child(sv)
 	sv.free()
 
@@ -586,6 +700,46 @@ func _check_map_order() -> void:
 		"W9.7d const=%s ladder=%d" % [str(gs_script.LADDER_INDEX_MAX) if gs_script != null else "null", Progression.ladder_size()])
 
 
+## 8. #100: authored unlock lists are exposed and the curated-starter drift is
+## surfaced. The 8 initial tags + 3 post-FTUE tags read from the file in order;
+## runtime adoption stays DEFERRED (fresh profiles ship the curated STARTER_*
+## lists), and unlock_adoption_report() keeps both sides in one queryable
+## place instead of burying the drift.
+func _check_unlock_adoption() -> void:
+	var initial: Array[String] = Progression.initial_unlocked_content()
+	var expected_initial: Array[String] = [
+		"Difficulty.Novice", "Thief.Spider",
+		"Outfit.Spider.Head.Default", "Outfit.Spider.Body.Default",
+		"Outfit.Spider.CallingCard.Default",
+		"Outfit.Chameleon.Body.Default", "Outfit.Chameleon.CallingCard.Default",
+		"Outfit.Chameleon.Head.Default",
+	]
+	_check(initial == expected_initial,
+		"W9.8a authored initial_unlocked_content: 8 tags in file order "
+		+ "(Difficulty.Novice + Spider + 6 defaults)",
+		"W9.8a initial=%s" % str(initial))
+	var post: Array[String] = Progression.post_ftue_unlocked_content()
+	var expected_post: Array[String] = ["Map.Guildhall", "Tool.Type.Zipwire", "Tool.Type.SmokeBomb"]
+	_check(post == expected_post,
+		"W9.8b authored post_ftue_unlocked_content: Map.Guildhall + Zipwire + SmokeBomb",
+		"W9.8b post_ftue=%s" % str(post))
+	var sv: Node = _save("unlock_adoption")
+	var report: Dictionary = sv.call("unlock_adoption_report") as Dictionary
+	sv.free()
+	_check(bool(report.get("adopted", true)) == false
+			and (report.get("authored_initial", []) as Array) == expected_initial
+			and (report.get("authored_post_ftue", []) as Array) == expected_post,
+		"W9.8c adoption stays DEFERRED and the report carries both authored lists",
+		"W9.8c report=%s" % str(report))
+	_check((report.get("curated_tools", []) as Array) == (SaveScript.STARTER_TOOLS as Array)
+			and (report.get("curated_perks", []) as Array) == (SaveScript.STARTER_PERKS as Array)
+			and (report.get("curated_cosmetics", []) as Array) == (SaveScript.STARTER_COSMETICS as Array),
+		"W9.8d curated starters still ship (STARTER_TOOLS/PERKS/COSMETICS unchanged)",
+		"W9.8d curated=%s/%s/%s" % [
+			str(report.get("curated_tools", [])), str(report.get("curated_perks", [])),
+			str(report.get("curated_cosmetics", []))])
+
+
 func _initialize() -> void:
 	await process_frame
 	gs = root.get_node_or_null("/root/GameState")
@@ -613,6 +767,7 @@ func _initialize() -> void:
 	_check_ftue_money()
 	_check_unlock_gating()
 	_check_map_order()
+	_check_unlock_adoption()
 	# The developer save is never touched (every fixture uses path_override) and
 	# this runs as its own process, so GameState/GameData mutations die with it.
 	_finish()

@@ -63,7 +63,8 @@ var free_play_pending: bool = false
 var pending_mission_id: String = ""
 ## First-class Cleanout deploy (Phase 3B.5): the authored side-mission row runs
 ## with free_play=false so the haul is banked normally, but the hosting contract
-## is NOT credited (no record_contract_complete, no contract reward). Staged
+## is NOT credited (record_contract_complete records a noisy no-XP outcome but
+## writes no XP and no completion row; no contract reward). Staged
 ## across the map-change reset exactly like free play.
 var cleanout_run: bool = false
 var cleanout_pending: bool = false

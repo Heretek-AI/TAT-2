@@ -46,11 +46,23 @@ const FALLBACK_MISSION_COMPLETE_BONUS := 300.0
 const FALLBACK_STASHED_LOOT_VALUE_MULTIPLIER_BONUS := 0.1
 const FALLBACK_CARRIED_LOOT_VALUE_MULTIPLIER_BONUS := 0.1
 
-## PORT DECISION (difficulty mapping): GameState.Difficulty is the 1-based
-## port enum (NOVICE=1, THIEF=2, MASTER_THIEF=3) while the authored multipliers
-## are keyed Easy/Normal/Hard (DefaultGame.ini EasyDifficultyXPMultiplier ...).
-## The shipped capture carries no enum row, so the ordinal mapping below is a
-## port decision, stated here and never inferred at runtime.
+## AUTHORDED ordinal mapping (proven, #100): the port Difficulty enum is 1-based
+## (NOVICE=1, THIEF=2, MASTER_THIEF=3) while the authored multipliers are keyed
+## Easy/Normal/Hard (DefaultGame.ini EasyDifficultyXPMultiplier 1.0,
+## NormalDifficultyXPMultiplier 2.0, HardDifficultyXPMultiplier 3.0). The shipped
+## capture carries no enum row joining the two, so the join is ordinal — but it
+## is proven by convergence, never guessed:
+##   (a) DA_UnlockableContentEntries ties Difficulty.Novice to the
+##       "Difficulty.Easy" title ("easiest difficulty level"), Difficulty.Thief
+##       to "Difficulty.Medium" ("medium ... bonus to XP"), and
+##       Difficulty.MasterThief to "Difficulty.Hard" ("hardest ... larger bonus
+##       to XP") — the same Novice < Thief < MasterThief order as the port enum;
+##   (b) three parallel DefaultGame.ini ladders share the Easy/Normal/Hard keys
+##       in the same slots (XP 1/2/3, DifficultyToLootMultiplier 1/2/3,
+##       DifficultyToVigilantLoopCount 2/4/8).
+## Middle-rung note: the UI string key says "Medium" but the multiplier key says
+## "Normal" — one rung (Thief), two names. The port uses the internal authored
+## key ("Normal"), which is what every multiplier ladder reads.
 const DIFFICULTY_TO_AUTHORED_LABEL: Dictionary = {
 	1: "Easy",
 	2: "Normal",
@@ -224,7 +236,7 @@ static func xp_award(kind: String, ctx: Dictionary = {}) -> int:
 
 ## Authored difficulty multiplier (progression.difficulty_xp_multipliers:
 ## Easy 1.0 / Normal 2.0 / Hard 3.0) for the port's 1-based Difficulty enum.
-## The enum -> authored label mapping is the port decision documented at
+## The enum -> authored label join is the proven ordinal documented at
 ## DIFFICULTY_TO_AUTHORED_LABEL; an out-of-range difficulty is treated as
 ## Novice and named in the diagnostics.
 static func difficulty_xp_multiplier(difficulty: int) -> float:

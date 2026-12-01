@@ -3944,21 +3944,30 @@ func _loot_centroid(stats: Dictionary) -> Variant:
 	return acc / float(n)
 
 
+## #136 standable-spawn search bounds. The authored Contract-02 safe-room
+## start floats ~1.67 m above the room floor inside the Civic wall shell, so
+## the legacy first-hit-down snap parked the body on the wall top with the
+## capsule wedged between faces. When the direct column is not standable the
+## snap searches outward from the authored XZ in deterministic ring order and
+## takes the nearest headroom-clear floor pose. 3.0 m covers the measured
+## enclosure (wall faces 0.14-1.26 m; walkable floor 0.75 m out) without
+## wandering to another room; the step keeps the displacement minimal.
+## PORT_DECISION bounds, not authored data.
+const SPAWN_STANDABLE_SEARCH_RADIUS_M: float = 3.0
+const SPAWN_STANDABLE_SEARCH_STEP_M: float = 0.25
+
+
 ## The snap `_snap_player_to_ground()` would apply to `pos` (a pre-snap spawn),
 ## without moving the live player. Used to keep the contract anchor on the
 ## legacy first-with-floor start when S12 spawns the player in the authored
-## safe room. Returns `pos` unchanged when no floor is hit.
+## safe room. #136: routes through the standable-ground pose so the anchor
+## gets the same wedge guard as the player; returns `pos` unchanged when no
+## floor is hit.
 func _grounded_spawn_like(pos: Vector3) -> Vector3:
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
 		return pos
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		pos + Vector3(0, 0.5, 0), pos + Vector3(0, -32, 0), 1)
-	var hit: Dictionary = w3d.direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return pos
-	var hit_pos: Variant = hit.get("position")
-	return (hit_pos as Vector3) + Vector3(0, 0.15, 0) if hit_pos is Vector3 else pos
+	return _standable_ground_pose(w3d.direct_space_state, pos)
 
 
 func _snap_player_to_ground() -> void:
@@ -3967,16 +3976,55 @@ func _snap_player_to_ground() -> void:
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
 		return
-	var phys: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	# Cast from inside the room (0.5m above spawn) downward so we hit the floor, not the roof above.
-	var from_pos: Vector3 = player.position + Vector3(0, 0.5, 0)
-	var to_pos: Vector3 = player.position + Vector3(0, -32, 0)
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1)
+	player.position = _standable_ground_pose(w3d.direct_space_state, player.position)
+
+
+## #136: resolve a pre-snap spawn to a standable floor pose. The direct column
+## (legacy first-hit-down) wins whenever the standing capsule fits there, so
+## every working map keeps its legacy XZ with the unified 0.03 m feet
+## clearance (the loot/civilian SPAWN_GROUND_CLEARANCE convention; the old
+## blanket +0.15 is gone). When the direct hit is not standable (capsule
+## overlaps, or no 2.2 m headroom: the Contract-02 safe-room wall-top perch),
+## search outward from the authored XZ for the nearest headroom-clear floor
+## and rest there instead. Fail-closed: with no standable pose in range the
+## legacy direct hit is kept with a warning, never a blind teleport.
+func _standable_ground_pose(phys: PhysicsDirectSpaceState3D, pos: Vector3) -> Vector3:
+	var from_pos: Vector3 = pos + Vector3(0, 0.5, 0)
+	var direct: Vector3 = pos
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from_pos, pos + Vector3(0, -32, 0), 1)
 	var hit: Dictionary = phys.intersect_ray(query)
 	if not hit.is_empty():
 		var hit_pos: Variant = hit.get("position")
 		if hit_pos is Vector3:
-			player.position = hit_pos + Vector3(0, 0.15, 0)
+			direct = (hit_pos as Vector3) + Vector3(0, SPAWN_GROUND_CLEARANCE, 0)
+	if _fallback_spawn_has_headroom(phys, direct):
+		return direct
+	# Deterministic ring order: +X first, then compass, then diagonals.
+	var dirs: Array[Vector2] = [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1),
+		Vector2(0.7071, 0.7071), Vector2(-0.7071, 0.7071),
+		Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071)]
+	var radius: float = SPAWN_STANDABLE_SEARCH_STEP_M
+	while radius <= SPAWN_STANDABLE_SEARCH_RADIUS_M + 0.001:
+		for d2: Vector2 in dirs:
+			var probe: Vector3 = Vector3(pos.x + d2.x * radius, pos.y, pos.z + d2.y * radius)
+			var search_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				probe + Vector3(0, 0.5, 0), probe + Vector3(0, -32, 0), 1)
+			var search_hit: Dictionary = phys.intersect_ray(search_query)
+			if search_hit.is_empty():
+				continue
+			var search_pos: Variant = search_hit.get("position")
+			if not (search_pos is Vector3):
+				continue
+			var candidate: Vector3 = (search_pos as Vector3) + Vector3(0, SPAWN_GROUND_CLEARANCE, 0)
+			if _fallback_spawn_has_headroom(phys, candidate):
+				print("TAT-2 spawn: direct column not standable; nearest standable floor at xz-offset %.2f m (pos=%s, authored xz=%.2f,%.2f)" % [
+					radius, str(candidate), pos.x, pos.z])
+				return candidate
+		radius += SPAWN_STANDABLE_SEARCH_STEP_M
+	push_warning("[mission_controller] spawn: no standable floor within %.1f m of authored xz; keeping direct column hit (legacy wedge risk)" % SPAWN_STANDABLE_SEARCH_RADIUS_M)
+	return direct
 
 
 ## Ground a marker with ONE downward cast from 0.05 m above it to 30 m below.

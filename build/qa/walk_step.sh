@@ -8,8 +8,9 @@ OUT="${2:?usage: walk_step.sh <seconds> <out.png>}"
 # #133: OUT is written directly (import creates it), so a caller-supplied path
 # must stay under the repo root or the shared capture scratch root. Mirrors
 # route_driver.sh: plain-character class + realpath containment, fail closed
-# before any xdotool/import invocation; the parent re-resolve is the t29
-# symlink backstop (a planted symlink component cannot redirect the write).
+# before any xdotool/import invocation; the deepest existing ancestor is
+# validated before mkdir and the parent re-resolved after (t29 symlink
+# backstop: a planted symlink component cannot redirect the write).
 case "$OUT" in
 *..*)
   echo "ABORT: OUT must not contain .." >&2
@@ -31,6 +32,28 @@ case "$OUT" in
 "$ROOT"/* | /tmp/opencode/*) ;;
 *)
   echo "ABORT: OUT must stay under the repo root or /tmp/opencode" >&2
+  exit 2
+  ;;
+esac
+# #133 re-review: validate the deepest existing ancestor through symlinks
+# BEFORE creating anything, so a symlinked parent with a missing descendant
+# cannot redirect mkdir outside the approved roots (the realpath -m check
+# above already resolves existing symlinks; this closes the create path and
+# the post-mkdir re-resolve below stays as the TOCTOU backstop — validate
+# first, create after, mirroring p0b_capture.sh SEC-04b ordering).
+ANCESTOR="$(dirname -- "$OUT")"
+while [ ! -e "$ANCESTOR" ]; do
+  NEXT_ANCESTOR="$(dirname -- "$ANCESTOR")"
+  if [ "$NEXT_ANCESTOR" = "$ANCESTOR" ]; then
+    break
+  fi
+  ANCESTOR="$NEXT_ANCESTOR"
+done
+ANCESTOR_RESOLVED="$(realpath -- "$ANCESTOR")"
+case "$ANCESTOR_RESOLVED" in
+"$ROOT" | "$ROOT"/* | /tmp/opencode | /tmp/opencode/*) ;;
+*)
+  echo "ABORT: OUT ancestor resolves outside the repo root or /tmp/opencode ($ANCESTOR_RESOLVED)" >&2
   exit 2
   ;;
 esac

@@ -615,8 +615,9 @@ func _shot_pause(mission: Node3D) -> void:
 
 ## Caller-supplied output paths must stay under the repo root or the shared
 ## capture scratch root (/tmp/opencode, where every authored default in this
-## harness lives). Same *textual* containment (simplify_path, no symlink
-## resolution) as p0b_capture.gd `_contained_path`; fail closed (exit 2)
+## harness lives). Same containment shape as p0b_capture.gd `_contained_path`, plus physical
+## (`realpath -m`) symlink resolution (direct `--script` invocation has no shell
+## wrapper); fail closed (exit 2)
 ## before any path_join/make_dir_recursive_absolute.
 
 
@@ -642,20 +643,38 @@ func _safe_component(value: String) -> bool:
 	return true
 
 
+## Resolve symlinks in a caller-supplied path with `realpath -m` (#133
+## re-review: `simplify_path` is lexical only, so a symlinked component under
+## an approved root would otherwise redirect writes outside it). Fail closed
+## (empty) when realpath is missing or fails: direct `--script` invocation
+## has no shell wrapper to do this.
+func _resolve_physical(path: String) -> String:
+	var out: Array = []
+	var code: int = OS.execute("realpath", PackedStringArray(["-m", "--", path]), out)
+	if code != 0 or out.is_empty():
+		return ""
+	return str(out[0]).strip_edges()
+
+
 ## Resolve a caller-supplied output path against the repo root and reject a
-## `..` escape before path_join/make_dir_recursive_absolute. Copy of the p0b
+## `..`/symlink escape before path_join/make_dir_recursive_absolute. Copy of the p0b
 ## fleet `_contained_path` with the scratch root as the second allowed
 ## evidence root (the harness defaults live there by design).
 func _contained_path(value: String) -> String:
-	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var base: String = _resolve_physical(_repo_root)
+	var scratch: String = _resolve_physical(SCRATCH_ROOT)
+	if base == "" or scratch == "":
+		return ""
 	var full: String = value
 	if not full.is_absolute_path():
 		full = base.path_join(full)
 	full = full.simplify_path()
-	if full == base or full.begins_with(base + "/"):
+	var physical: String = _resolve_physical(full)
+	if physical == "":
+		return ""
+	if physical == base or physical.begins_with(base + "/"):
 		return full
-	var scratch: String = SCRATCH_ROOT.simplify_path().trim_suffix("/")
-	if full == scratch or full.begins_with(scratch + "/"):
+	if physical == scratch or physical.begins_with(scratch + "/"):
 		return full
 	return ""
 

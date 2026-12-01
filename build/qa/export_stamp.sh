@@ -82,13 +82,13 @@ case "$MODE" in
     [ -f "$BINARY" ] || die "exported binary missing: $BINARY"
     PCK="$(find_pck)"
     if [ -n "$PCK" ]; then
-      PCK_JSON="\"$(basename "$PCK")\""
-      PCK_SHA="\"$(file_sha "$PCK")\""
+      PCK_NAME="$(basename "$PCK")"
+      PCK_SHA="$(file_sha "$PCK")"
       PCK_BYTES="$(file_bytes "$PCK")"
       EMBEDDED=0
     else
-      PCK_JSON="null"
-      PCK_SHA="null"
+      PCK_NAME=""
+      PCK_SHA=""
       PCK_BYTES=0
       EMBEDDED=1
     fi
@@ -99,25 +99,50 @@ case "$MODE" in
     DIRTY="$(git_dirty)"
     BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     GODOT_VERSION="$("$ROOT/tools/godot" --version 2>/dev/null | head -1 || printf 'unknown')"
-    cat > "$STAMP" <<JSON
-{
-  "schema": "tat2.export_stamp/1",
-  "preset": "$PRESET",
-  "git_sha": "$HEAD_SHORT",
-  "git_sha_full": "$HEAD_FULL",
-  "git_dirty": $DIRTY,
-  "built_at": "$BUILT_AT",
-  "godot": "$GODOT_VERSION",
-  "binary": "$(basename "$BINARY")",
-  "binary_sha256": "$BIN_SHA",
-  "binary_bytes": $BIN_BYTES,
-  "pck": $PCK_JSON,
-  "pck_sha256": $PCK_SHA,
-  "pck_bytes": $PCK_BYTES,
-  "pck_embedded": $EMBEDDED,
-  "exclude": "scenes/review/**"
+    # The stamp is a trust artifact (verify + the perf wrapper fail closed
+    # on it), so every field crosses into JSON through python3 json -- never
+    # through shell interpolation. The quoted 'PYEOF' delimiter disables all
+    # heredoc expansion; values cross the boundary as environment variables
+    # and json.dump escapes them (issue #131: an unquoted <<JSON heredoc let
+    # a caller-controlled --preset forge keys or break the document).
+    PRESET="$PRESET" HEAD_SHORT="$HEAD_SHORT" HEAD_FULL="$HEAD_FULL" \
+    DIRTY="$DIRTY" BUILT_AT="$BUILT_AT" GODOT_VERSION="$GODOT_VERSION" \
+    BIN_NAME="$(basename "$BINARY")" BIN_SHA="$BIN_SHA" BIN_BYTES="$BIN_BYTES" \
+    PCK_NAME="$PCK_NAME" PCK_SHA="$PCK_SHA" PCK_BYTES="$PCK_BYTES" \
+    EMBEDDED="$EMBEDDED" python3 - "$STAMP" <<'PYEOF'
+import json
+import os
+import sys
+
+stamp = sys.argv[1]
+
+
+def env(key):
+    return os.environ.get(key, "")
+
+
+embedded = env("EMBEDDED") == "1"
+doc = {
+    "schema": "tat2.export_stamp/1",
+    "preset": env("PRESET"),
+    "git_sha": env("HEAD_SHORT"),
+    "git_sha_full": env("HEAD_FULL"),
+    "git_dirty": env("DIRTY") == "true",
+    "built_at": env("BUILT_AT"),
+    "godot": env("GODOT_VERSION"),
+    "binary": env("BIN_NAME"),
+    "binary_sha256": env("BIN_SHA"),
+    "binary_bytes": int(env("BIN_BYTES") or 0),
+    "pck": None if embedded else env("PCK_NAME"),
+    "pck_sha256": None if embedded else env("PCK_SHA"),
+    "pck_bytes": int(env("PCK_BYTES") or 0),
+    "pck_embedded": 1 if embedded else 0,
+    "exclude": "scenes/review/**",
 }
-JSON
+with open(stamp, "w") as handle:
+    json.dump(doc, handle, indent=2)
+    handle.write("\n")
+PYEOF
     echo "EXPORT_STAMP path=$STAMP git=$HEAD_SHORT dirty=$DIRTY binary=$(basename "$BINARY") binary_sha=$BIN_SHA binary_bytes=$BIN_BYTES pck=${PCK:-embedded} pck_bytes=$PCK_BYTES preset=$PRESET built_at=$BUILT_AT"
     if [ "$DIRTY" = "true" ]; then
       echo "EXPORT_STAMP_WARNING tracked tree dirty at build time: this build is not publishable" >&2

@@ -189,6 +189,46 @@ OUT="$("$STAMP_TOOL" verify --root "$ROOT" --binary "$FAKE_BIN" 2>&1)"; CODE=$?
 [ "$CODE" = 0 ] && pass "verify reports a clean stamp (exit 0)" || fail "verify failed on a clean stamp (exit $CODE): $OUT"
 expect_contains "$OUT" "verify prints the artifact digests" "binary_sha="
 
+echo "== stamp preset is JSON-escaped (issue #131) =="
+# A caller-controlled --preset once flowed through an unquoted heredoc, so a
+# hostile value forged keys or broke the document. Every hostile value below
+# must round-trip exactly with no forged keys and no schema drift.
+if STAMP_TOOL="$STAMP_TOOL" STAMP_ROOT="$ROOT" STAMP_BIN="$FAKE_BIN" STAMP_DIR="$TMPD" python3 - <<'PY'
+import json
+import os
+import subprocess
+
+tool = os.environ["STAMP_TOOL"]
+root = os.environ["STAMP_ROOT"]
+binary = os.environ["STAMP_BIN"]
+tmpd = os.environ["STAMP_DIR"]
+hostile = [
+    '","git_sha":"forged',
+    '","evil":true,"x":"',
+    'a"b\\c',
+    '$(HOME)`id`${PATH}',
+    'tab\there',
+    'line1\nline2',
+    'quote"back\\slash$dollar`tick`',
+    'unicode-\u00e9\u4e2d',
+]
+want_keys = {"schema", "preset", "git_sha", "git_sha_full", "git_dirty",
+             "built_at", "godot", "binary", "binary_sha256", "binary_bytes",
+             "pck", "pck_sha256", "pck_bytes", "pck_embedded", "exclude"}
+for i, preset in enumerate(hostile):
+    stamp = os.path.join(tmpd, "evil-%d.stamp.json" % i)
+    run = subprocess.run([tool, "write", "--root", root, "--binary", binary,
+                          "--preset", preset, "--stamp", stamp],
+                         capture_output=True, text=True)
+    assert run.returncode == 0, "write failed for %r: %s" % (preset, run.stderr)
+    doc = json.load(open(stamp))
+    assert doc["preset"] == preset, "preset mangled: %r != %r" % (doc["preset"], preset)
+    assert "evil" not in doc, "forged key survived in %s" % stamp
+    assert set(doc) == want_keys, "schema drift: %s" % sorted(set(doc))
+print("stamp preset round-trips %d hostile values with no forged keys" % len(hostile))
+PY
+then pass "hostile presets round-trip exactly with no forged keys or schema drift"; else fail "hostile preset round-trip failed"; fi
+
 echo
 if [ "$FAILS" -ne 0 ]; then
   echo "PERF_GUARD_TEST FAIL checks=$CHECKS fails=$FAILS"

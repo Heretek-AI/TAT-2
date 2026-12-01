@@ -25,6 +25,13 @@ extends SceneTree
 ##      `_on_door_collapsed()` call; this pins the clock branch that reaches it.
 ##   5. Door aperture is folded into `probe_p1_doors.gd` (section 0) instead of
 ##      duplicating it here.
+##   6. Clue readability aid: the real `clue_item.gd` instantiates zero
+##      dynamic lights (issue #115 — the invented always-on cyan OmniLight
+##      had no authored source; both authored
+##      `BP_ReadableClueActor_Base/_Note.json` files carry zero
+##      Light/PointLight/SpotLight references). The authored aid is the
+##      Niagara `LootGlint` component, whose port path is the gated
+##      `ns_lootglint` system in `niagara_params.gd` — pinned present.
 ##
 ## Run (never beside another Godot; thermal rule):
 ##   tools/godot --headless --path game --script res://tests/probe_contracts_runtime.gd
@@ -38,6 +45,7 @@ const LOOT_SCRIPT := "res://src/interact/loot_item.gd"
 const PICKUP_SCRIPT := "res://src/interact/world_pickup.gd"
 const CLUE_SCRIPT := "res://src/interact/clue_item.gd"
 const MISSION_SCRIPT := "res://src/missions/mission_controller.gd"
+const NIAGARA_PARAMS_SCRIPT := "res://src/core/vfx/niagara_params.gd"
 
 ## Authored material with a real non-trivial roughness range and an ORM map.
 const CONCRETE_MAT := "/Game/MaterialLibrary/Environment/Concrete/MI_ConcreteB"
@@ -81,6 +89,7 @@ func _initialize() -> void:
 	_check_rough_bake()
 	await _check_xray()
 	_check_endgame_timeout()
+	await _check_clue_no_invented_light()
 	_restore_state()
 	_restore_env()
 	print("CONTRACTS_PROBE checks=%d fails=%d" % [checks, fails])
@@ -401,6 +410,39 @@ func _override_snapshot(meshes: Array) -> Dictionary:
 		var gi: GeometryInstance3D = gi_v as GeometryInstance3D
 		out[gi.get_instance_id()] = gi.material_override
 	return out
+
+
+# -------------------- 6. clue readability aid: no invented dynamic light ---
+func _check_clue_no_invented_light() -> void:
+	print("--- clue readability aid: zero dynamic lights, authored glint intact (#115) ---")
+	var clue: Node3D = (load(CLUE_SCRIPT) as GDScript).new() as Node3D
+	clue.name = "ContractNoLightClue"
+	root.add_child(clue)
+	await process_frame
+	await process_frame
+	# The invented always-on cyan OmniLight3D (energy 0.4, range 2.0) had no
+	# authored source: both authored BP_ReadableClueActor_Base/_Note.json
+	# files carry zero Light/PointLight/SpotLight references. A real clue
+	# must therefore instantiate zero dynamic lights of any class.
+	var lights: Array = clue.find_children("*", "Light3D", true, false)
+	_check(lights.is_empty(),
+		"real clue_item instantiates zero Light3D nodes (no invented glow)",
+		"found=%d" % lights.size())
+	_check(clue.get("glow_light") == null,
+		"clue_item no longer exposes a glow_light property")
+	# The authored aid is the Niagara LootGlint component; the port path is
+	# the gated ns_lootglint system. Pin it present so the aid cannot
+	# silently disappear with the light.
+	var params_scr: GDScript = load(NIAGARA_PARAMS_SCRIPT) as GDScript
+	_check(params_scr != null, "niagara_params.gd loads")
+	if params_scr != null:
+		var consts: Dictionary = params_scr.get_script_constant_map()
+		var gated: Array = consts.get("EVENT_GATED_SYSTEMS", [])
+		_check(gated.has("ns_lootglint"),
+			"ns_lootglint stays in EVENT_GATED_SYSTEMS (authored clue glint path intact)")
+	clue.queue_free()
+	await process_frame
+	await process_frame
 
 
 # --------------------------------------------- 4. endgame timeout banking ---

@@ -24,7 +24,6 @@ var fact_source_index: int = -1
 var collected: bool = false
 var visual_root: Node3D
 var mesh_inst: MeshInstance3D
-var glow_light: OmniLight3D
 var label: Label3D
 
 
@@ -63,12 +62,6 @@ func _ready() -> void:
 	else:
 		_build_parchment_fallback()
 
-	glow_light = OmniLight3D.new()
-	glow_light.light_color = Color(0.55, 0.95, 1.0)
-	glow_light.light_energy = 0.4
-	glow_light.omni_range = 2.0
-	add_child(glow_light)
-
 	label = Label3D.new()
 	label.position = Vector3(0.0, 0.6, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -105,9 +98,6 @@ func interact(actor: Node) -> void:
 	NoiseBus.emit_noise(global_position, 1.5, actor, 'clue')
 	if label != null:
 		label.visible = true
-	if glow_light != null:
-		var dim_tween: Tween = create_tween()
-		dim_tween.tween_property(glow_light, 'light_energy', 0.1, 0.5)
 	if visual_root != null:
 		var fade_tween: Tween = create_tween()
 		fade_tween.tween_property(visual_root, 'scale', Vector3(0.85, 0.85, 0.85), 0.25)

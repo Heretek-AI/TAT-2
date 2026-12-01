@@ -119,6 +119,7 @@ def build_character_movement() -> dict:
     regen_rate = float(ps_rows["BaseStaminaRegenRate"]["Keys"][0]["Value"])
 
     cap_half_m = cm(cap_half_cm)
+    gate = build_wall_climb_gate(move)
     return {
         "player": {
             "max_walk_m_s": cm(walk),
@@ -158,6 +159,7 @@ def build_character_movement() -> dict:
             "wall_climb_dash_duration_s": float(
                 req(wall_climb, "WallClimbDashDuration", "_wallClimbSettings")
             ),
+            **gate,
         },
         "guard": {
             "max_walk_m_s": cm(float(req(gmove, "MaxWalkSpeed", "guard CharMoveComp"))),
@@ -172,7 +174,8 @@ def build_character_movement() -> dict:
             "camera": "extracted/json/Character/Player/BP_Player_Base.json (OSECameraComponent CameraComponent.FirstPersonFieldOfView)",
             "interaction": "extracted/json/Character/Player/BP_Player_Base.json (TATInteractionTargeterComponent.MaxInteractionRange)",
             "mantle": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._mantleSettings + _allowMantleFromCrouch)",
-            "wall_climb": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._wallClimbSettings)",
+            "wall_climb": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._wallClimbSettings + _surfaceWallClimbSettingOverrides SurfaceType13 125/0.1)",
+            "wall_climb_gate": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._allowWallClimbOnlyOnSomeSurfaces true + _wallClimbableSurfaces [SurfaceType12/13/24]) x MaterialLibrary/Surface/Physics (Lattice/Ivy/ClimbablePipe)",
             "stamina_drain": "extracted/json/Gameplay/Tuning/CT_StaminaSystem.json (StaminaPerSecond.Sprint)",
             "stamina_regen": "extracted/json/Gameplay/Tuning/CT_PlayerStats.json (BaseStaminaRegenRate) x extracted/json/Gameplay/Abilities/Effects/Regen/Stamina/GE_Stamina_Regen.json (0.25 coeff / 0.1s period)",
             "gravity": "UE default gravity 980 cm/s^2 (no override in CharMoveComp)",
@@ -182,6 +185,114 @@ def build_character_movement() -> dict:
 
 
 # ----------------------------------------------------------------- health --
+def physmat_surface_map() -> dict:
+    """Map authored physical-surface keys to material names.
+
+    Inverts MaterialLibrary/Surface/Physics/*.json: the BP_TATPhysicalMaterial_C
+    entry named e.g. "Lattice" carries SurfaceType "EPhysicalSurface::SurfaceType12",
+    so SurfaceType12 -> Lattice. Fail-closed on duplicates or unparseable rows;
+    the wall-climb gate resolves its authored SurfaceTypeNN keys through this.
+    """
+    import glob as _glob
+
+    out: dict = {}
+    for f in _glob.glob(str(EX / "MaterialLibrary" / "Surface" / "Physics" / "*.json")):
+        try:
+            data = json.loads(Path(f).read_text())
+        except Exception as e:
+            raise Fail(f"unparseable physmat file {f}: {e}")
+        if not isinstance(data, list):
+            continue
+        for e in data:
+            if not isinstance(e, dict) or e.get("Type") != "BP_TATPhysicalMaterial_C":
+                continue
+            props = e.get("Properties") or {}
+            st = props.get("SurfaceType")
+            name = e.get("Name")
+            if st is None or not name:
+                continue
+            key = str(st).split("::")[-1]
+            # Authored many-to-one: Foliage and Grass share SurfaceType11, so
+            # a key maps to a sorted name list, not one name.
+            names = out.setdefault(key, [])
+            if str(name) not in names:
+                names.append(str(name))
+    for key in out:
+        out[key] = sorted(out[key])
+    if not out:
+        raise Fail("physmat surface map is empty")
+    return out
+
+
+def build_wall_climb_gate(move: dict) -> dict:
+    """Authored wall-climb surface gate (BP_Player_Base CharMoveComp).
+
+    _allowWallClimbOnlyOnSomeSurfaces + _wallClimbableSurfaces were dropped by
+    the original export, so every Stone/MetalSheet/Glass wall was climbable.
+    _surfaceWallClimbSettingOverrides carries per-surface climb tuning
+    (SurfaceType13 Ivy climbs at 125 cm/s dash+sustained, not the base 250).
+    Returns the player-dict fragment; fail-closed on any drift.
+    """
+    allow_only = req(move, "_allowWallClimbOnlyOnSomeSurfaces", "CharMoveComp")
+    if not isinstance(allow_only, bool):
+        raise Fail("_allowWallClimbOnlyOnSomeSurfaces is not a bool")
+    raw = req(move, "_wallClimbableSurfaces", "CharMoveComp")
+    if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
+        raise Fail("_wallClimbableSurfaces is not a string list")
+    # Pinned authored set: Lattice/Ivy/ClimbablePipe. A new climbable surface
+    # must update this deliberately, never silently pass with a partial gate.
+    if set(raw) != {"SurfaceType12", "SurfaceType13", "SurfaceType24"}:
+        raise Fail(f"_wallClimbableSurfaces drifted: {raw}")
+    surf_map = physmat_surface_map()
+    names = []
+    for key in raw:
+        hit = surf_map.get(key)
+        # Each climbable key must resolve to exactly one material name
+        # (SurfaceType11 Foliage/Grass sharing is not in the climbable set).
+        if hit is None or len(hit) != 1:
+            raise Fail(f"climbable surface {key} has no unique physmat mapping: {hit}")
+        names.append(hit[0])
+    if names != ["Lattice", "Ivy", "ClimbablePipe"]:
+        raise Fail(f"climbable surface names drifted: {names}")
+    overrides = req(move, "_surfaceWallClimbSettingOverrides", "CharMoveComp")
+    by_key: dict = {}
+    by_name: dict = {}
+    for entry in overrides:
+        if not isinstance(entry, dict) or "Key" not in entry or "Value" not in entry:
+            raise Fail(f"malformed _surfaceWallClimbSettingOverrides entry: {entry!r}")
+        key = str(entry["Key"])
+        val = entry["Value"]
+        if not isinstance(val, dict):
+            raise Fail(f"override for {key} is not a dict")
+        rec = {
+            "wall_climb_speed_m_s": cm(req(val, "WallClimbSpeed", f"override {key}")),
+            "dash_speed_m_s": cm(req(val, "WallClimbDashSpeed", f"override {key}")),
+            "dash_duration_s": float(
+                req(val, "WallClimbDashDuration", f"override {key}")
+            ),
+        }
+        by_key[key] = rec
+        hit = surf_map.get(key)
+        if hit is not None and len(hit) == 1:
+            by_name[hit[0]] = rec
+    # Anchor: the only shipped override is Ivy at 125 cm/s dash+sustained.
+    ivy = by_key.get("SurfaceType13")
+    if ivy != {
+        "wall_climb_speed_m_s": 1.25,
+        "dash_speed_m_s": 1.25,
+        "dash_duration_s": 0.1,
+    }:
+        raise Fail(f"SurfaceType13 wall-climb override drifted: {ivy}")
+    return {
+        "wall_climb_only_on_some_surfaces": bool(allow_only),
+        "wall_climbable_surfaces": list(raw),
+        "wall_climbable_surface_names": names,
+        "surface_wall_climb": by_key,
+        "surface_wall_climb_by_name": by_name,
+    }
+
+
+# ---------------------------------------------------------------- fall ---
 def build_fall_damage() -> dict:
     base = load("Character/Player/BP_Player_Base.json")
     core = load("Core/BP_TATPlayerCharacter.json")

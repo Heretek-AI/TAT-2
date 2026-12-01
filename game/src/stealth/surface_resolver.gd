@@ -102,7 +102,16 @@ const SURFACE_FALLBACK: String = "Stone"
 ## lower-case, punctuation-free mesh/material text. Order matters: "woodbeam"
 ## before "wood", "metalgrate" before "metal", "glass" after "stone" so a
 ## WindowStone sill reads as stone rather than glass.
+##
+## "ClimbablePipe" heads the list (before "MetalPipe", whose "pipe" token would
+## otherwise claim SM_ClimbPipeStraight_3m): the authored climbable-pipe meshes
+## carry the SurfaceType24 physmat, while plain SM_MetalPipeModule* pipes stay
+## MetalPipe. ClimbablePipe is deliberately NOT in CANONICAL: the shipped
+## DA_LoudnessModifiers table has no such row, so loudness falls back to 1.0
+## and the audio token to stone (documented fallbacks, not invented rows). The
+## wall-climb gate matches on this resolved name (issue #92).
 const RULES: Array[Dictionary] = [
+	{"surface": "ClimbablePipe", "tokens": ["climbablepipe", "climbpipe"]},
 	{"surface": "BrokenGlass", "tokens": ["brokenglass", "shatteredglass", "glassdebris", "glassshard"]},
 	{"surface": "GlassHorizontal", "tokens": ["glasshorizontal", "horizontalglass", "skylight", "glassroof"]},
 	{"surface": "ElectricalWire", "tokens": ["electricalwire", "electricwire", "cable", "wire"]},

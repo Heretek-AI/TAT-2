@@ -245,7 +245,9 @@ cmd_preflight() {
   say "$B" "== Update availability =="
   if [ "$net" = "1" ] && have curl && have python3; then
     local json
-    json="$(curl -fsS --max-time 15 \
+    # Fleet pin (tools/fetch_vgmstream.sh:83): never allow a cleartext
+    # downgrade of the endpoint that drives the ok/blocker verdict below.
+    json="$(curl -fsS --proto '=https' --max-time 15 \
       "https://api.steampowered.com/ISteamApps/UpToDateCheck/v1/?appid=${APPID}&version=${buildid}" 2>/dev/null)" \
       || { warn "UpToDateCheck request failed; verify offline before launching"; json=""; }
     if [ -n "$json" ]; then

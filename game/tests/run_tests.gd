@@ -8683,6 +8683,59 @@ func _run_suite97(host: Node) -> Array[String]:
 		g5.queue_free()
 	await process_frame
 
+	# 91e-bis. SawIncorrectObject: the authored Fixer row (DT_ReactionEvents:
+	# default None, conditional AI.Behavior.Role.Fixer max 1, grace 0.0). One
+	# claimant takes Fixer, a second concurrent claimant reads the authored
+	# default (none), and the zero grace closes the window for late claims.
+	var dt_raw: Variant = _repo_json("extracted/json/AI/Data/DT_ReactionEvents.json")
+	if dt_raw is Array and not (dt_raw as Array).is_empty():
+		var dt_rows: Dictionary = ((dt_raw as Array)[0] as Dictionary).get("Rows", {}) as Dictionary
+		if dt_rows.size() != 8:
+			problems.append("91e-bis DT_ReactionEvents rows=%d want 8" % dt_rows.size())
+		var saw_row: Dictionary = dt_rows.get("SawIncorrectObject", {}) as Dictionary
+		var saw_cond: Array = saw_row.get("ConditionalRoles", []) as Array
+		var saw_default: String = str((saw_row.get("DefaultRole", {}) as Dictionary).get("TagName", ""))
+		var saw_role: String = ""
+		var saw_grace: float = -1.0
+		var saw_max: int = -1
+		if saw_cond.size() == 1 and saw_cond[0] is Dictionary:
+			var cond0: Dictionary = saw_cond[0] as Dictionary
+			saw_role = str((cond0.get("RoleTag", {}) as Dictionary).get("TagName", ""))
+			saw_grace = float(cond0.get("RegistrationGracePeriod", -1.0))
+			saw_max = int(cond0.get("MaxRegistrants", -1))
+		if saw_default != "None" or saw_role != "AI.Behavior.Role.Fixer" or saw_grace != 0.0 or saw_max != 1:
+			problems.append("91e-bis SawIncorrectObject row drifted (default=%s role=%s grace=%s max=%s)" % [saw_default, saw_role, str(saw_grace), str(saw_max)])
+	else:
+		print("[91e-bis] SKIP: extracted/ absent, authored Fixer row not compared")
+	var role_consts: Dictionary = ReactionRoles.get_script_constant_map()
+	if str(role_consts.get("ROLE_FIXER", "")) != "fixer" \
+		or int(role_consts.get("FIXER_MAX", -1)) != 1 \
+		or float(role_consts.get("FIXER_GRACE_S", -1.0)) != 0.0:
+		problems.append("91e-bis Fixer consts are not fixer/max-1/grace-0")
+	ReactionRoles.call("reset")
+	var door_scr: GDScript = load("res://src/interact/swinging_door.gd") as GDScript
+	var fixer_key: String = str(door_scr.call("fixer_event_key_for", 4242))
+	if fixer_key != str(door_scr.call("fixer_event_key_for", 4242)) or fixer_key == str(door_scr.call("fixer_event_key_for", 4243)):
+		problems.append("91e-bis fixer door key is not stable/unique")
+	ReactionRoles.call("open_fixer_event", fixer_key, 5000)
+	var fixer_first: String = str(ReactionRoles.call("claim_fixer", fixer_key, 11, 5000))
+	var fixer_second: String = str(ReactionRoles.call("claim_fixer", fixer_key, 22, 5000))
+	var fixer_late: String = str(ReactionRoles.call("claim_fixer", fixer_key, 33, 5001))
+	if fixer_first != "fixer" or fixer_second != "none" or fixer_late != "none":
+		problems.append("91e-bis fixer claims first=%s second=%s late=%s want fixer/none/none" % [fixer_first, fixer_second, fixer_late])
+	if int(ReactionRoles.call("fixer_claim_count", fixer_key)) != 1:
+		problems.append("91e-bis fixer registry records %d claims" % int(ReactionRoles.call("fixer_claim_count", fixer_key)))
+	# The door sender end to end: announce stamps the emit instant, a claim at
+	# that instant takes Fixer, the authored default answers everyone else.
+	var door_stub: Node = (door_scr.new() as Node)
+	var announced_key: String = str(door_stub.call("announce_saw_incorrect_object", 7000))
+	var announced_first: String = str(ReactionRoles.call("claim_fixer", announced_key, 44, 7000))
+	var announced_late: String = str(ReactionRoles.call("claim_fixer", announced_key, 55, 7001))
+	if announced_first != "fixer" or announced_late != "none":
+		problems.append("91e-bis door announce claims first=%s late=%s want fixer/none" % [announced_first, announced_late])
+	door_stub.free()
+	await process_frame
+
 	# 91f. GuardDowned: a body in front of a live guard raises the witness.
 	var body_arena := arena + Vector3(0.0, 0.0, 30.0)
 	var floor_b: StaticBody3D = _w2_make_floor(host, body_arena + Vector3(0.0, -0.55, 0.0))

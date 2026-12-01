@@ -44,23 +44,24 @@ def check(condition: bool, name: str, detail: str = "") -> None:
 
 
 def ensure_binary() -> None:
+    # Freshness gate with its own shape: rebuild via make when the binary is
+    # missing or older than Program.cs. (Deliberately not shared with the
+    # face-mean harness: each producer test stays standalone.)
     if BIN.is_file() and BIN.stat().st_mtime >= PROGRAM.stat().st_mtime:
         return
     print("note: extractor binary missing/stale; running make build-extractor")
     proc = subprocess.run(
         ["make", "build-extractor"],
         cwd=str(ROOT),
+        capture_output=True,
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
         timeout=600,
     )
-    if proc.returncode != 0:
+    build_ok = proc.returncode == 0 and BIN.is_file()
+    if not build_ok:
         print(proc.stdout[-2000:])
         print(proc.stderr[-2000:], file=sys.stderr)
-        raise SystemExit("FAIL: make build-extractor failed")
-    if not BIN.is_file():
-        raise SystemExit(f"FAIL: build-extractor did not produce {BIN}")
+        raise SystemExit("FAIL: build-extractor did not leave a binary behind")
 
 
 def run_cli(*argv: str) -> subprocess.CompletedProcess[str]:

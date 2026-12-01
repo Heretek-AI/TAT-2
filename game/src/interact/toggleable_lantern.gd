@@ -31,7 +31,8 @@ extends Node3D
 ##
 ## Authored/approximated:
 ##   * 1:1: mesh paths, glass/cage material join, spot colour/intensity/range/
-##     cone/shadow, emissive strength and colour, toggle behaviour, prompts.
+##     cone/shadow, emissive strength and colour, toggle behaviour, prompts,
+##     toggle SFX (CDO OnSound/OffSound -> `lantern_on` / `lantern_off` cues).
 ##   * APPROX: the flame VFX is the authored hidden `SM_Sphere2Count` emissive
 ##     shape (the shipped emitter is Niagara HL-1); the flicker is not authored
 ##     and is intentionally absent.
@@ -39,6 +40,7 @@ extends Node3D
 signal toggled(lit: bool)
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
 const CAGE_UE_MESH: String = "/Game/Art/Environment/Lights/Mobile/SM_LanternGuardA"
 const BRACKET_UE_MESH: String = "/Game/Art/Environment/Lights/GasLamps/GasLamp_A"
@@ -60,8 +62,12 @@ const GLASS_EMISSIVE_TINT: Color = Color(1.0, 0.5117, 0.0)
 const FLAME_SCALE: Vector3 = Vector3(0.4, 0.75, 0.4)
 const FLAME_OFFSET_M: float = 0.29
 
-const PROMPT_TURN_ON: String = "[F] TURN ON"
-const PROMPT_TURN_OFF: String = "[F] TURN OFF"
+## Authored toggle SFX (BP CDO `OnSound` / `OffSound`): cue keys into
+## AudioManager CUE_PINS, resolved through the events join to the shipped
+## `Prop_Gaslamp_On/Off` media. Kept as cue keys (not event names) like the
+## device cues (`security_beam.gd` CUE_TRIP).
+const SFX_TURN_ON: String = "lantern_on"
+const SFX_TURN_OFF: String = "lantern_off"
 
 ## Live level loader (mesh/material resolution). Set before add_child; a
 ## missing loader builds the station without meshes and is counted, never
@@ -78,6 +84,12 @@ var glass_material: Material = null
 ## QA counters: any authored mesh/material the build could not resolve.
 var missing_meshes: int = 0
 var missing_materials: int = 0
+
+## Last SFX cue requested on the toggle edge ("" before the first player
+## toggle). Best-effort like the stash hook: the request is recorded even when
+## no AudioManager is present, so the P1-SAFE probe can pin the On/Off edge
+## without audio hardware.
+var last_sfx_cue: String = ""
 
 
 func _ready() -> void:
@@ -231,10 +243,34 @@ func is_lit() -> bool:
 
 func interact(_who: Node = null) -> void:
 	set_lit(not lit)
+	_play_toggle_cue()
 
 
+## Authored toggle SFX on the player edge: On when the lamp lights, Off when
+## it goes dark (BP CDO `OnSound` / `OffSound`). Best-effort like the stash
+## hook (`loot_stash.gd` `_vo_stash`): a missing AudioManager never breaks
+## the toggle itself, and the request is still recorded in `last_sfx_cue`.
+func _play_toggle_cue() -> void:
+	last_sfx_cue = SFX_TURN_ON if lit else SFX_TURN_OFF
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
+	if am == null or not am.has_method("play_cue"):
+		return
+	var pos: Variant = null
+	if is_inside_tree():
+		pos = global_position
+	am.call("play_cue", last_sfx_cue, pos)
+
+
+## ST_Interactables PromptTurnOn/PromptTurnOff through InputGlyphs, the same
+## `InputGlyphs.prompt("interact", ...)` routing the loot containers use, so
+## glyph remapping applies instead of a hardcoded keycap.
 func get_interact_prompt() -> String:
-	return PROMPT_TURN_OFF if lit else PROMPT_TURN_ON
+	if lit:
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"))
+	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"))
 
 
 ## Readable interaction point: the lantern body, not the wall anchor.

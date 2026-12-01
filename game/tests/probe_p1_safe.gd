@@ -183,6 +183,8 @@ func _run() -> void:
 			"unlit prompt is [F] TURN ON (%s)" % str(lantern.call("get_interact_prompt")))
 		_check(not bool(lantern.get("lit")) and lamp != null and not lamp.visible,
 			"lantern starts unlit: light hidden")
+		_check(str(lantern.get("last_sfx_cue")) == "",
+			"no SFX requested before the first player toggle")
 		_check(flame != null and not flame.visible, "lantern starts unlit: flame shape hidden")
 		var events: Array = []
 		lantern.connect("toggled", func(on: bool) -> void: events.append(on))
@@ -193,6 +195,10 @@ func _run() -> void:
 		_check(str(lantern.call("get_interact_prompt")) == "[F] TURN OFF",
 			"lit prompt is [F] TURN OFF (%s)" % str(lantern.call("get_interact_prompt")))
 		_check(_glass_emitting(glass), "interact #1 drives the glass emission on")
+		_check(str(lantern.get("last_sfx_cue")) == "lantern_on",
+			"toggle edge requests the authored On cue after interact #1 (%s)" % str(lantern.get("last_sfx_cue")))
+		_check(str(lantern.call("get_interact_prompt")) == InputGlyphs.prompt("interact", "TURN OFF"),
+			"lit prompt routes through InputGlyphs, not a hardcoded keycap (%s)" % str(lantern.call("get_interact_prompt")))
 		lantern.call("interact", null)
 		_check(not bool(lantern.get("lit")), "interact #2 turns the lantern off")
 		_check(lamp != null and not lamp.visible, "interact #2 hides the warm spot")
@@ -202,6 +208,8 @@ func _run() -> void:
 			"prompt flips back to [F] TURN ON")
 		_check(events.size() == 2 and events[0] == true and events[1] == false,
 			"toggled signal fired on then off (%s)" % str(events))
+		_check(str(lantern.get("last_sfx_cue")) == "lantern_off",
+			"toggle edge requests the authored Off cue after interact #2 (%s)" % str(lantern.get("last_sfx_cue")))
 		_check((lantern.call("get_interact_point") as Vector3).distance_to(lantern.global_position) >= 0.2,
 			"interact point targets the lantern body, not the wall anchor")
 
@@ -352,6 +360,12 @@ func _authored_pins() -> void:
 			var sc: Variant = lp.get("EmisShapeColor")
 			_check(sc is Dictionary and _near_color(Color(float(sc.get("R")), float(sc.get("G")), float(sc.get("B"))), 1.0, 0.626611, 0.270833),
 				"authored EmisShapeColor #FFD08E")
+			var on_snd: Variant = lp.get("OnSound")
+			_check(on_snd is Dictionary and str((on_snd as Dictionary).get("ObjectName", "")).find("Play_Prop_Gaslamp_Interact_On") >= 0,
+				"authored CDO OnSound is Play_Prop_Gaslamp_Interact_On (%s)" % str((on_snd as Dictionary).get("ObjectName", "") if on_snd is Dictionary else on_snd))
+			var off_snd: Variant = lp.get("OffSound")
+			_check(off_snd is Dictionary and str((off_snd as Dictionary).get("ObjectName", "")).find("Play_Prop_Gaslamp_Interact_Off") >= 0,
+				"authored CDO OffSound is Play_Prop_Gaslamp_Interact_Off (%s)" % str((off_snd as Dictionary).get("ObjectName", "") if off_snd is Dictionary else off_snd))
 
 	# Prompt strings.
 	var st: Variant = _json("res://data/generated/tables/StringTables/ST_Interactables.json")
@@ -361,6 +375,17 @@ func _authored_pins() -> void:
 		_check(str(entries.get("PromptTurnOff", "")) == "Turn Off", "ST_Interactables.PromptTurnOff is 'Turn Off'")
 	else:
 		_skip("ST_Interactables.json missing")
+
+	# Lantern cues resolve to real shipped media through the events join
+	# (CDO OnSound/OffSound -> CUE_PINS -> audio_events.json clips).
+	var am: Node = root.get_node_or_null("AudioManager")
+	if am != null and am.has_method("has_real_clip"):
+		_check(bool(am.call("has_real_clip", "lantern_on")),
+			"lantern_on cue resolves a real clip (Play_Prop_Gaslamp_Interact_On media present)")
+		_check(bool(am.call("has_real_clip", "lantern_off")),
+			"lantern_off cue resolves a real clip (Play_Prop_Gaslamp_Interact_Off media present)")
+	else:
+		_skip("AudioManager autoload missing")
 
 	_authored_pin_safe_room()
 

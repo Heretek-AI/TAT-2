@@ -176,6 +176,28 @@ const MANTLE_MAX_ANGLE_DEG: float = 25.0 # BP_Player_Base._mantleSettings.MaxAng
 const TAKEDOWN_ATK_CLIP: String = "AN_StealthTakedown_GuardEnforcer__Atk_Montage"
 const TAKEDOWN_VIC_CLIP: String = "AN_StealthTakedown_GuardEnforcer__Vic_Montage"
 const TAKEDOWN_ATK_ROLE: String = "takedown_atk_stealth_3p"
+## Issue #90: authored electrocuted reaction (RE-I-11 shock path). The guard
+## ranged attack's GE_Melee_RangedAttack_Shock (3.0 s, x1.1, S_HUD_Icon_shock)
+## arrived as HP-only damage: ranged_attack.deliver() calls apply_shock() only
+## `if victim.has_method(...)` and the player never implemented it, so
+## shock_applied was false by construction. The reaction binds three authored
+## assets, all verified in the Steam dumps (no invented values):
+## * montage AN_Damage_Electric_Montage (anims_meta.json: kind montage,
+##   length 1.2, UpperBody slot; linked AN_Damage_Electric 0.7 s + replay
+##   0.7->0.5 s; AN_Damage_Electric_Montage.glb is extracted).
+## * its AkPlayerEvent notify at 0.0001 s with BlueprintEvent payload
+##   Play_Exertion_Brawling_Damage_Shocked (UE-side; Godot cannot fire GLB
+##   notifies, so apply_shock honors it at reaction start by playing the
+##   exact shipped event below).
+## * VO event Play_Player_VO_Exertion_Brawling_Damage_Shocked
+##   (audio_events.json: 21 media, all clip-resolved).
+## The deprecated Cotter AN_Cotter_Shocked_Montage is NOT wired (do-not-use art).
+const SHOCK_MONTAGE: String = "AN_Damage_Electric_Montage"
+const SHOCK_VO_EVENT: String = "Play_Player_VO_Exertion_Brawling_Damage_Shocked"
+## Montage notify payload (see above); kept as a named constant so the honored
+## mapping stays greppable. There is no Wwise event under this exact name --
+## the playable event is SHOCK_VO_EVENT.
+const SHOCK_NOTIFY_EVENT: String = "Play_Exertion_Brawling_Damage_Shocked"
 ## Authored blackjack light swing: CombatHitbox states 0.280-0.500 s of a
 ## 0.667 s clip (anims_meta.json). The KO/knockdown is applied at the authored
 ## contact, not on frame 0.
@@ -258,6 +280,11 @@ var stamina_regen: float = 12.0
 ## for 6 s through apply_ward_slow().
 var speed_multiplier: float = 1.0
 var _ward_slow_seconds: float = 0.0
+## Issue #90: live shock debuff from GE_Melee_RangedAttack_Shock. Seconds and
+## multiplier arrive as apply_shock() args (authored 3.0 / 1.1, owned by
+## ranged_attack.gd) and are stored verbatim; nothing here invents them.
+var shock_seconds_remaining: float = 0.0
+var shock_damage_mult: float = 1.0
 
 # Real combat/health tuning (game/data/generated/gameplay/*.json; fallbacks are
 # the extracted values and apply only when the JSON is unreadable).
@@ -1505,6 +1532,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_coop_broadcast(delta)
 	_tick_ward_slow(delta)
+	_tick_shock(delta)
 	ability_cooldown = maxf(0.0, ability_cooldown - delta)
 	pickpocket_cooldown = maxf(0.0, pickpocket_cooldown - delta)
 	_wire_arrival_grace = maxf(0.0, _wire_arrival_grace - delta)
@@ -1895,6 +1923,57 @@ func effective_speed(base_speed: float) -> float:
 
 func ward_slow_remaining() -> float:
 	return _ward_slow_seconds
+
+
+## Issue #90: player-side half of the RangedAttack shock contract
+## (ranged_attack.gd PLAYER_SHOCK_METHOD). Stores the authored
+## GE_Melee_RangedAttack_Shock debuff, plays the authored electric montage on
+## the 3P rig when it carries the clip (same has_animation gate + loud warning
+## as the takedown path; never an invented fallback clip), and honors the
+## montage's AkPlayerEvent notify by playing the exact shipped Shocked VO
+## event at reaction start. Guarded AudioManager call, same as guard_ai's
+## _play_exertion_vo. take_damage stays HP-only for every other source: no
+## other caller authors an electric reaction.
+func apply_shock(seconds: float, multiplier: float) -> void:
+	shock_seconds_remaining = maxf(shock_seconds_remaining, seconds)
+	shock_damage_mult = multiplier
+	_play_shock_montage()
+	if AudioManager != null and AudioManager.has_method("play_vo_line"):
+		AudioManager.call("play_vo_line", SHOCK_VO_EVENT, global_position)
+
+
+## Plays SHOCK_MONTAGE on the 3P body rig when the clip is present. No-op with
+## a warning (never a crash, never a fallback clip) when the rig or clip is
+## absent -- e.g. a headless fixture has no skeleton, and the FP arms have no
+## authored electric clip, so there is nothing honest to play there.
+func _play_shock_montage() -> void:
+	var skel := _tp_crank_body_skel()
+	if skel == null:
+		return
+	var host := skel.get_parent() as Node
+	if host == null:
+		return
+	var player := host.get_node_or_null("TPShockPlayer") as AnimationPlayer
+	if player == null:
+		player = AnimationPlayer.new()
+		player.name = "TPShockPlayer"
+		host.add_child(player)
+		player.root_node = player.get_path_to(host)
+	if not player.has_animation(SHOCK_MONTAGE):
+		push_warning("[thief] shock montage no-op on 3P rig, clip absent (UE clip TAT/Content/Art/Animation/Base/Anim/Damage/AN_Damage_Electric_Montage)")
+		return
+	player.play(SHOCK_MONTAGE, FP_ANIM_BLEND)
+
+
+func _tick_shock(delta: float) -> void:
+	if shock_seconds_remaining <= 0.0:
+		return
+	shock_seconds_remaining = maxf(0.0, shock_seconds_remaining - delta)
+
+
+## Test/QA seam: true while the authored shock debuff is live.
+func is_shocked() -> bool:
+	return shock_seconds_remaining > 0.0
 
 
 ## P2 per-tick signal spam: disguise_changed fires only when integrity or state moved.
@@ -3133,7 +3212,10 @@ func _use_slithersap() -> void:
 ## source; Godot-side SAP_ARM_DELAY_SEC pacing only).
 func _on_sap_armed(seq: int, aim: Vector3) -> void:
 	if seq != _sap_seq or not is_inside_tree() or GameState.state != "playing" or not can_act():
-		charges["slithersap"] = int(charges.get("slithersap", 0)) + 1
+		# Issue #113: refund at most the authored MaxAmmo (BP_MagicSlime_Tool
+		# MaxAmmo 4, SLITHERSAP_CHARGES); an uncapped +1 stacked to 5 charges
+		# against the authored 4 when the timer went stale at full ammo.
+		charges["slithersap"] = mini(int(charges.get("slithersap", 0)) + 1, SLITHERSAP_CHARGES)
 		push_warning("[thief] sap arm timer went stale (seq/state/down); charge refunded (UE MagicSlime throw path, no speed source)")
 		return
 	var host: Node = get_parent()

@@ -33,8 +33,9 @@ extends RefCounted
 ## * The victim-side `DamageReductionMultiplier` attribute lives in OSECore and
 ##   has no port counterpart, so shock is delivered as a call/contract
 ##   (`apply_shock(seconds, multiplier)`) with the authored numbers and the HUD
-##   icon name; the player-side application is BLOCKED-ON the player status
-##   effort (see the team report).
+##   icon name; the player side is implemented by thief_character.apply_shock()
+##   (issue #90: authored electric montage + Shocked VO + debuff timer). The
+##   attribute itself is still not simulated.
 
 const CURVE_ROW := "Damage"
 const CURVE_NEAR_M := 0.0

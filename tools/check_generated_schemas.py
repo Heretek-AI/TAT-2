@@ -76,14 +76,26 @@ def main() -> int:
     # S-RE-02 (#86): spawners.json `sources` is Array[String] of extracted
     # bucket paths (provenance only); spawn records live in `buckets`. A dict
     # record here must fail closed so a future consumer cannot crash on it.
+    # Missing file, non-object document, or missing key all fail closed too.
     spawners = GENERATED / "gameplay" / "spawners.json"
-    if spawners.is_file():
+    if not spawners.is_file():
+        failures.append("missing required generated file gameplay/spawners.json")
+    else:
         try:
             sdoc = json.loads(spawners.read_text(encoding="utf-8"))
         except Exception as exc:  # noqa: BLE001
             failures.append(f"gameplay/spawners.json: not valid JSON: {exc}")
             sdoc = None
-        if isinstance(sdoc, dict) and "sources" in sdoc:
+        if sdoc is None:
+            pass  # Parse failure already reported above.
+        elif not isinstance(sdoc, dict):
+            failures.append("gameplay/spawners.json: top-level JSON is not an object")
+        elif "sources" not in sdoc:
+            failures.append(
+                "gameplay/spawners.json: missing required 'sources' key "
+                "(Array[String] of extracted bucket paths)"
+            )
+        else:
             sources = sdoc.get("sources")
             if not isinstance(sources, list) or not all(
                 isinstance(s, str) for s in sources

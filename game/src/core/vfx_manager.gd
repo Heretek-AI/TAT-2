@@ -1012,7 +1012,7 @@ static func spawn_arcane_ward(parent: Node, pos: Vector3, facing_yaw: float = 0.
 	parent.add_child(root)
 	root.global_position = pos
 	root.rotation.y = facing_yaw
-	var veil_mesh: PlaneMesh = PlaneMesh.new()
+	var veil_mesh: QuadMesh = QuadMesh.new()
 	veil_mesh.size = Vector2(width, height)
 	# APPROX_SHADER (HL-1, KF28): procedural faceted crystal cells + rim vein
 	# stand in for the cooked ward graph (never decompiled). edge_fade keeps

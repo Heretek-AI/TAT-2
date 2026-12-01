@@ -8,7 +8,10 @@ extends SceneTree
 ##   2. the beam's existing `beam_triggered` contract still fires and activates
 ##      the ward and the green door ward (BP_OneWayBarrier reproduction);
 ##   3. the green door ward uses the authored MI_DoorWard_OneSided_Green tint
-##      and the authored 2.6 x 3.4 m plane / BlockerBox, and shatters;
+##      and the authored 2.6 x 3.4 m curtain / BlockerBox, and shatters;
+##      the curtain is a standing QuadMesh (TAT-2 #118), never a flat
+##      PlaneMesh, and the box is thin on local X with a contact (not
+##      proximity) trigger (TAT-2 #119);
 ##   4. the ward shatter clears the blocker layer, hides the shards and emits
 ##      `ward_shattered`;
 ##   5. the KF29 alarm eye spawns the crimson spotlight with the authored cone
@@ -16,10 +19,13 @@ extends SceneTree
 ##   6. the HUD exposes the jaw-trap status icon above the Light Gem;
 ##   7. the slow-ward veil tint is the authored MI_WardZone_Slow Color RGB
 ##      with the row's authored NotStealthyOpacity alpha (#146), never the
-##      invented mauve;
+##      invented mauve; the veil is a standing QuadMesh curtain (#118);
 ##   8. the vine-lock shader reads the authored line mask luminance-direct
 ##      (TAT-2 #145): no `1.0 -` inversion vs the glyph, matching the UE
-##      opacity slot (bright = present).
+##      opacity slot (bright = present);
+##   9. the vine contact trigger presses on overlap only: 0.5 m of proximity
+##      never shatters, a pressed body shatters after the dwell (#119);
+##   10. the QA arcane-ward veil is a standing QuadMesh curtain (#118).
 ##
 ## Run (one Godot at a time, shared lock):
 ##   flock /tmp/opencode/tat2-godot.lock -c \
@@ -59,7 +65,7 @@ const AUTHORED_ALARM_RANGE_M := 15.32772
 const AUTHORED_ALARM_POV_M := 1.0
 const AUTHORED_BLOCKER_EMISSIVE := Color(1.0, 0.1307, 0.7967)
 const AUTHORED_VINE_TINT := Color(0.1334, 1.0, 0.0, 1.0)
-const AUTHORED_VINE_PLANE := Vector2(2.6, 3.4)
+const AUTHORED_VINE_CURTAIN := Vector2(2.6, 3.4)
 ## KF29 documented approximation (vfx_manager.spawn_crimson_alarm).
 const KF29_ALARM_COLOR := Color(1.0, 0.07, 0.05)
 const KF29_ALARM_ENERGY := 4.5
@@ -205,12 +211,30 @@ func _run() -> void:
 	get_root().add_child(vine)
 	vine.call("configure", Vector3(30.70, 28.0, -47.1), -PI * 0.5)
 	await process_frame
-	var plane_ok: bool = false
+	# Standing curtain (#118): QuadMesh (native XY, +Z normal) yawed 90 deg so
+	# the width runs along Z and the normal sits on thin local X. A PlaneMesh
+	# (native XZ, +Y normal) lies flat and can never stand this way.
 	var vine_visual: MeshInstance3D = vine.get("_visual") as MeshInstance3D
-	if vine_visual != null and vine_visual.mesh is PlaneMesh:
-		var pm: PlaneMesh = vine_visual.mesh as PlaneMesh
-		plane_ok = absf(pm.size.x - AUTHORED_VINE_PLANE.x) < 0.001 and absf(pm.size.y - AUTHORED_VINE_PLANE.y) < 0.001
-	_check(plane_ok, "green door ward uses the authored 2.6 x 3.4 m Plane", "vine plane size wrong")
+	_check(vine_visual != null and vine_visual.mesh is QuadMesh,
+		"green door ward veil is a QuadMesh, never a flat PlaneMesh (#118)",
+		"vine veil mesh class wrong")
+	var vine_quad: QuadMesh = null
+	if vine_visual != null and vine_visual.mesh is QuadMesh:
+		vine_quad = vine_visual.mesh as QuadMesh
+	_check(vine_quad != null and absf(vine_quad.size.x - AUTHORED_VINE_CURTAIN.x) < 0.001 \
+		and absf(vine_quad.size.y - AUTHORED_VINE_CURTAIN.y) < 0.001,
+		"green door ward uses the authored 2.6 x 3.4 m standing curtain",
+		"vine curtain size wrong")
+	_check(vine_visual != null and absf(vine_visual.position.y - 1.68) < 0.001 \
+		and absf(vine_visual.rotation.y - PI * 0.5) < 0.001,
+		"vine curtain stands at the authored 1.68 m centre, yawed 90 deg (normal on thin X)",
+		"vine curtain transform wrong")
+	var vine_surf: Material = null
+	if vine_quad != null:
+		vine_surf = vine_quad.material
+	_check(vine_surf is ShaderMaterial and (vine_surf as ShaderMaterial).shader != null,
+		"vine curtain binds the ward shader on the mesh surface (no invented-white fallback)",
+		"vine curtain surface material wrong")
 	var vine_mat: ShaderMaterial = vine.get("_material") as ShaderMaterial
 	var vine_tint: Color = vine_mat.get_shader_parameter("vine_color") as Color if vine_mat != null else Color.BLACK
 	_check(vine_mat != null and absf(vine_tint.r - AUTHORED_VINE_TINT.r) < 0.001 \
@@ -223,8 +247,8 @@ func _run() -> void:
 		var cs: CollisionShape3D = vine_blocker.get_node_or_null("VineBox") as CollisionShape3D
 		if cs != null and cs.shape is BoxShape3D:
 			var b: BoxShape3D = cs.shape as BoxShape3D
-			vine_box_ok = absf(b.size.x - 2.56) < 0.01 and absf(b.size.y - 3.36) < 0.01 and absf(b.size.z - 0.16) < 0.01
-	_check(vine_box_ok, "vine BlockerBox matches authored BoxExtent (4, 128, 168) cm on the plane axes", "vine blocker box wrong")
+			vine_box_ok = absf(b.size.x - 0.08) < 0.005 and absf(b.size.y - 3.36) < 0.01 and absf(b.size.z - 2.56) < 0.01
+	_check(vine_box_ok, "vine BlockerBox is the authored (4, 128, 168) cm half-extents, thin on local X (Godot Y/Z swap)", "vine blocker box wrong")
 	_check(not bool(vine.get("active")) and vine_blocker != null and vine_blocker.collision_layer == 0,
 		"vine starts hidden and non-solid", "vine initial state wrong")
 
@@ -478,6 +502,23 @@ func _run() -> void:
 		_check(veil_mat != null and veil_mat.shader != null,
 			"slow ward builds the WardVeil with the ward shader",
 			"slow WardVeil/material missing")
+		# Standing curtain (#118): same QuadMesh + 90 deg yaw convention as
+		# the vine veil; the veil spans the zone depth (Z) by height (Y).
+		_check(veil != null and veil.mesh is QuadMesh,
+			"slow veil is a standing QuadMesh curtain, never a flat PlaneMesh (#118)",
+			"slow veil mesh class wrong")
+		var slow_quad: QuadMesh = null
+		if veil != null and veil.mesh is QuadMesh:
+			slow_quad = veil.mesh as QuadMesh
+		var slow_zone: Vector3 = slow_ward.get("zone_size_m") as Vector3
+		_check(slow_quad != null and absf(slow_quad.size.x - maxf(slow_zone.z, 0.2)) < 0.001 \
+			and absf(slow_quad.size.y - maxf(slow_zone.y, 0.2)) < 0.001,
+			"slow veil spans the authored zone depth by height",
+			"slow veil size wrong")
+		_check(veil != null and absf(veil.rotation.y - PI * 0.5) < 0.001 \
+			and (veil.position - (slow_ward.get("zone_center_m") as Vector3)).length() < 0.001,
+			"slow veil stands in the local ZY plane at the zone centre",
+			"slow veil transform wrong")
 		_check(absf(veil_color.r - AUTHORED_SLOW_VEIL.r) < 0.001 \
 			and absf(veil_color.g - AUTHORED_SLOW_VEIL.g) < 0.001 \
 			and absf(veil_color.b - AUTHORED_SLOW_VEIL.b) < 0.001 \
@@ -524,6 +565,62 @@ func _run() -> void:
 		and str(vine_texs.get("albedo", "")).ends_with("/T_DoorWard_Glyph_Hand.png"),
 		"authored MI_DoorWard_OneSided_Green: lines in opacity, glyph in albedo (bright = present)",
 		"vine MI texs=%s" % str(vine_texs))
+
+	# ---- 10. Vine contact trigger is overlap-only (TAT-2 #119) ------------
+	# The authored BlockerBox is an 8 cm slab: the old 1.0 m plane-centre
+	# radius shattered from across the doorway (or a floor above/below).
+	# Contact is segment-vs-slab overlap in the vine's local frame, so only
+	# pressing into the solid barrier accrues the shatter dwell.
+	var vine3: Node3D = vine_scr.new() as Node3D
+	get_root().add_child(vine3)
+	vine3.call("configure", Vector3.ZERO, 0.0)
+	var dummy: Node3D = Node3D.new()
+	get_root().add_child(dummy)
+	vine3.call("set_player", dummy)
+	vine3.call("activate")
+	await process_frame
+	dummy.global_position = Vector3(0.5, 0.0, 0.0)
+	for _i: int in range(5):
+		vine3.call("tick", 0.1)
+	_check(bool(vine3.get("active")),
+		"0.5 m behind the plane never shatters (proximity is not contact)",
+		"vine shattered from proximity")
+	_check(absf(float(vine3.get("impact_seconds"))) < 0.000001,
+		"proximity resets the press dwell instead of accumulating it",
+		"proximity dwell=%s" % float(vine3.get("impact_seconds")))
+	var pressed_shattered: Array = [0]
+	vine3.connect("shattered", func(_s: Node) -> void: pressed_shattered[0] += 1)
+	dummy.global_position = Vector3.ZERO
+	for _j: int in range(5):
+		vine3.call("tick", 0.1)
+	_check(pressed_shattered[0] == 1 and not bool(vine3.get("active")),
+		"a body pressed on the plane shatters after the 0.35 s dwell",
+		"pressed shattered=%d active=%s" % [pressed_shattered[0], bool(vine3.get("active"))])
+
+	# ---- 11. QA arcane-ward veil is a standing QuadMesh curtain (#118) ----
+	var vfx_scr: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	var vfx: RefCounted = vfx_scr.new() as RefCounted
+	var arcane_parent: Node3D = Node3D.new()
+	get_root().add_child(arcane_parent)
+	await process_frame
+	var arcane: Node3D = vfx.call("spawn_arcane_ward", arcane_parent, Vector3.ZERO, 0.0, 2.2, 2.6, 0.0) as Node3D
+	await process_frame
+	var arcane_veil: MeshInstance3D = null
+	if arcane != null:
+		arcane_veil = arcane.get_node_or_null("WardVeil") as MeshInstance3D
+	_check(arcane_veil != null and arcane_veil.mesh is QuadMesh,
+		"arcane-ward veil is a QuadMesh, never a flat PlaneMesh (#118)",
+		"arcane veil mesh class wrong")
+	var arcane_quad: QuadMesh = null
+	if arcane_veil != null and arcane_veil.mesh is QuadMesh:
+		arcane_quad = arcane_veil.mesh as QuadMesh
+	_check(arcane_quad != null and arcane_veil != null \
+		and absf(arcane_quad.size.x - 2.2) < 0.001 \
+		and absf(arcane_quad.size.y - 2.6) < 0.001 \
+		and absf(arcane_veil.position.y - 1.3) < 0.001,
+		"arcane-ward veil is the standing 2.2 x 2.6 m curtain at half height",
+		"arcane veil size/position wrong")
+	arcane_parent.queue_free()
 
 	_finish()
 

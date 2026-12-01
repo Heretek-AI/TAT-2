@@ -196,9 +196,9 @@ func _apply_geometry() -> void:
 			1.0,
 			maxf(zone_size_m.y, 0.2) / FALLBACK_REF_SIZE.x,
 			maxf(zone_size_m.z, 0.2) / FALLBACK_REF_SIZE.y)
-	if _veil != null and _veil.mesh is PlaneMesh:
-		var plane: PlaneMesh = _veil.mesh as PlaneMesh
-		plane.size = Vector2(maxf(zone_size_m.z, 0.2), maxf(zone_size_m.y, 0.2))
+	if _veil != null and _veil.mesh is QuadMesh:
+		var quad: QuadMesh = _veil.mesh as QuadMesh
+		quad.size = Vector2(maxf(zone_size_m.z, 0.2), maxf(zone_size_m.y, 0.2))
 		_veil.position = zone_center_m
 
 
@@ -226,7 +226,7 @@ func _build_visual() -> void:
 		# quoted here before belongs to the sibling additive glyph
 		# MI_WardZone_Shards / M_WardZone_Translucent, not this row.
 		# Keep a faint faceted veil, never the old solid pane.
-		var mesh := PlaneMesh.new()
+		var mesh := QuadMesh.new()
 		mesh.size = Vector2(maxf(zone_size_m.z, 0.2), maxf(zone_size_m.y, 0.2))
 		var mat := ShaderMaterial.new()
 		mat.shader = WARD_SHADER
@@ -240,7 +240,7 @@ func _build_visual() -> void:
 		_veil.material_override = mat
 		_veil.position = zone_center_m
 		# The ward zone's thin axis is local X; the veil lies in the local ZY
-		# plane (a 90 deg yaw from PlaneMesh's native XY).
+		# plane (a 90 deg yaw from QuadMesh's native XY).
 		_veil.rotation.y = PI * 0.5
 		_veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_veil)

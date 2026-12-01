@@ -9089,6 +9089,67 @@ func _run_suite97(host: Node) -> Array[String]:
 	thief_stub.queue_free()
 	await process_frame
 
+	# 91h-bis. The belt-prop proxy is the real pickpocket path (issue #142):
+	# the player interact ray hits the CarriedItemNode, which must route
+	# through the owner's alert-state gate (reach/LOS + alert-victim
+	# escalation + pickpocket_spotted noise). Reintroducing the old bypass
+	# (proxy calls steal_carried_item directly) would pay out silently on an
+	# alert victim and fail the refusal/escalation/noise checks below.
+	var proxy_arena := arena + Vector3(0.0, 0.0, 200.0)
+	var proxy_floor: StaticBody3D = _w2_make_floor(host, proxy_arena + Vector3(0.0, -0.55, 0.0))
+	await physics_frame
+	var proxy_guard: CharacterBody3D = (load("res://src/ai/guard_ai.gd") as GDScript).new() as CharacterBody3D
+	proxy_guard.name = "AIProxyGuard"
+	proxy_guard.position = proxy_arena
+	proxy_guard.set("patrol_points", [proxy_arena])
+	host.add_child(proxy_guard)
+	var proxy_thief: CharacterBody3D = _ai_stub_player(host, proxy_arena + Vector3(0.0, 0.0, 1.2))
+	await process_frame
+	await physics_frame
+	proxy_guard.set_physics_process(false)
+	proxy_guard.call("set_carried_item", {"id": "proxy_key", "name": "Proxy Key", "kind": "key", "value": 0})
+	await process_frame
+	var proxy_node: Node = proxy_guard.get("_carried_node") as Node
+	if proxy_node == null:
+		problems.append("91h-bis belt proxy node was not built by set_carried_item")
+	else:
+		proxy_node.call("interact", proxy_thief)
+		if not bool(gs.call("has_stolen_key", "proxy_key")):
+			problems.append("91h-bis proxy interact on a NEUTRAL victim did not grant the key")
+		if bool(proxy_guard.call("has_carried_item")):
+			problems.append("91h-bis proxy interact on a NEUTRAL victim kept the item")
+		# Alert victim: the proxy must refuse and escalate instead of paying out.
+		proxy_guard.call("set_carried_item", {"id": "proxy_key2", "name": "Proxy Key 2", "kind": "key", "value": 0})
+		await process_frame
+		proxy_guard.set("state", 2)
+		proxy_guard.set("detection", 0.0)
+		var spotted: Array = []
+		var spot_cb: Callable = func(_o: Vector3, _l: float, _s: Node, tg: String) -> void:
+			spotted.append(tg)
+		noise_bus.connect("noise_emitted", spot_cb)
+		var proxy_node2: Node = proxy_guard.get("_carried_node") as Node
+		if proxy_node2 == null:
+			problems.append("91h-bis belt proxy node missing for the alert victim")
+		else:
+			proxy_node2.call("interact", proxy_thief)
+			if not bool(proxy_guard.call("has_carried_item")):
+				problems.append("91h-bis proxy interact on an ALERTED victim paid out (bypass: steal without the alert gate)")
+			if float(proxy_guard.get("detection")) < 45.0:
+				problems.append("91h-bis alert-victim attempt did not escalate detection (got %s)" % str(proxy_guard.get("detection")))
+			var heard_spotted: bool = false
+			for tg_v: Variant in spotted:
+				if str(tg_v) == "pickpocket_spotted":
+					heard_spotted = true
+			if not heard_spotted:
+				problems.append("91h-bis alert-victim attempt emitted no pickpocket_spotted noise")
+		noise_bus.disconnect("noise_emitted", spot_cb)
+		(gs.get("stolen_keys") as Array).erase("proxy_key")
+		(gs.get("stolen_keys") as Array).erase("proxy_key2")
+	proxy_guard.queue_free()
+	proxy_thief.queue_free()
+	proxy_floor.queue_free()
+	await process_frame
+
 	# 91i. Ranged combat: the authored damage curve, the 20 m extent, the 2 s
 	# cooldown and the shock contract; and the DT_ReactionEvents combat pair.
 	if absf(float(RangedAttack.call("damage_at_m", 0.0)) - 10.0) > 0.0001 \
@@ -9230,6 +9291,84 @@ func _run_suite97(host: Node) -> Array[String]:
 		problems.append("91l civilian did not react to a visible thief (state=%s)" % str(civ.call("state_name")))
 	if int(civ.get("yelps")) < 1:
 		problems.append("91l civilian did not yelp")
+	# 91l-bis. Civilian hearing applies the guard listener stack (issue #105):
+	# authored radius x surface, capped by HearingRange x weather x
+	# perception, then binary acoustic occlusion. A Heavy stim behind a wall
+	# is unheard and counted; the multiplier gates the radius.
+	var hear_arena := arena + Vector3(120.0, 0.0, 0.0)
+	var hear_floor: StaticBody3D = _w2_make_floor(host, hear_arena + Vector3(0.0, -0.55, 0.0))
+	await physics_frame
+	var civ_ear: Node3D = civ_scr.new() as Node3D
+	civ_ear.name = "AICivEar"
+	civ_ear.call("setup", "", "", hear_arena)
+	civ_ear.position = hear_arena
+	host.add_child(civ_ear)
+	await process_frame
+	await physics_frame
+	civ_ear.set_physics_process(false)
+	var hit_record: Dictionary = noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 8.0), 10.0, null, "combat_hit", "")
+	civ_ear.call("_on_noise_record", hit_record)
+	if str(civ_ear.call("state_name")) != "flee":
+		problems.append("91l-bis open-floor Heavy stim did not flee the civilian")
+	var ear2: Node3D = civ_scr.new() as Node3D
+	ear2.name = "AICivEarWall"
+	ear2.call("setup", "", "", hear_arena + Vector3(0.0, 0.0, 20.0))
+	ear2.position = hear_arena + Vector3(0.0, 0.0, 20.0)
+	host.add_child(ear2)
+	await process_frame
+	await physics_frame
+	ear2.set_physics_process(false)
+	var blocked0: int = int(ear2.get("heard_blocked_by_wall"))
+	var wall_civ: StaticBody3D = _w2_make_wall(host, hear_arena + Vector3(0.0, 1.0, 21.5))
+	await physics_frame
+	var civ_wall_record: Dictionary = noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 28.0), 10.0, null, "combat_hit", "")
+	ear2.call("_on_noise_record", civ_wall_record)
+	if str(ear2.call("state_name")) == "flee":
+		problems.append("91l-bis wall did not block the civilian stimulus")
+	if int(ear2.get("heard_blocked_by_wall")) <= blocked0:
+		problems.append("91l-bis wall block was not counted")
+	wall_civ.queue_free()
+	# Weather x perception multiplier on a fresh listener (no wall, no flee yet).
+	var ear3: Node3D = civ_scr.new() as Node3D
+	ear3.name = "AICivEarMult"
+	ear3.call("setup", "", "", hear_arena + Vector3(0.0, 0.0, 40.0))
+	ear3.position = hear_arena + Vector3(0.0, 0.0, 40.0)
+	host.add_child(ear3)
+	await process_frame
+	ear3.set_physics_process(false)
+	var map_before: String = str(gs.get("active_map_id"))
+	gs.set("active_map_id", "guildhall")
+	ear3.call("refresh_weather_sound_carry")
+	var mult_plain: float = float(ear3.call("hearing_sense_multiplier"))
+	(ear3.get("perception_tags") as Array).append("Status.Nervous")
+	ear3.call("refresh_weather_sound_carry")
+	var mult_nervous: float = float(ear3.call("hearing_sense_multiplier"))
+	gs.set("active_map_id", "jaspering_hall")
+	ear3.call("refresh_weather_sound_carry")
+	var mult_rain: float = float(ear3.call("hearing_sense_multiplier"))
+	(ear3.get("perception_tags") as Array).clear()
+	ear3.call("refresh_weather_sound_carry")
+	var mult_rain_plain: float = float(ear3.call("hearing_sense_multiplier"))
+	gs.set("active_map_id", map_before)
+	ear3.call("refresh_weather_sound_carry")
+	if not (absf(mult_plain - 1.0) < 0.0001 and absf(mult_nervous - 1.2) < 0.0001 \
+		and absf(mult_rain - 0.96) < 0.0001 and absf(mult_rain_plain - 0.8) < 0.0001):
+		problems.append("91l-bis sense multiplier plain=%s nervous=%s rain+nervous=%s rain=%s want 1.0/1.2/0.96/0.8" % [str(mult_plain), str(mult_nervous), str(mult_rain), str(mult_rain_plain)])
+	# Query bitmask gate: a narrowed mask drops the footstep row but keeps 127 rows.
+	ear3.set("hearing_query_mask", 32)
+	var run_record: Dictionary = noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 45.0), 10.0, null, "footstep", "")
+	ear3.call("_on_noise_record", run_record)
+	if str(ear3.call("state_name")) == "flee":
+		problems.append("91l-bis query mask did not drop the footstep row")
+	ear3.set("hearing_query_mask", 127)
+	ear3.call("_on_noise_record", noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 48.0), 10.0, null, "combat_hit", ""))
+	if str(ear3.call("state_name")) != "flee":
+		problems.append("91l-bis Heavy 127 stim did not flee with the accept-all mask")
+	civ_ear.queue_free()
+	ear2.queue_free()
+	ear3.queue_free()
+	hear_floor.queue_free()
+	await process_frame
 	civ.call("take_knockout", 40.0)
 	if str(civ.call("state_name")) != "downed":
 		problems.append("91l civilian did not go down at 40 damage")

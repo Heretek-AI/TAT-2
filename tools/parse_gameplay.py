@@ -8,6 +8,7 @@ UE centimeters -> Godot meters (/100). Fails closed: any missing source aborts.
 """
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -459,9 +460,9 @@ def build_scramble_ledge(move: dict) -> dict:
         if hit is not None and len(hit) == 1:
             by_name[hit[0]] = rec
     # Anchors: Lattice scrambles at the base dash speed, Ivy at half.
-    if by_key["SurfaceType12"]["scramble_speed_m_s"] != 2.5:
+    if not math.isclose(by_key["SurfaceType12"]["scramble_speed_m_s"], 2.5, rel_tol=0.0, abs_tol=1e-9):
         raise Fail("SurfaceType12 scramble speed drifted")
-    if by_key["SurfaceType13"]["scramble_speed_m_s"] != 1.25:
+    if not math.isclose(by_key["SurfaceType13"]["scramble_speed_m_s"], 1.25, rel_tol=0.0, abs_tol=1e-9):
         raise Fail("SurfaceType13 scramble speed drifted")
 
     ledge = req(move, "_ledgeSettings", "CharMoveComp")
@@ -1025,7 +1026,7 @@ def build_guard_shock() -> dict:
     icon = req(req(hud, "Icon", "shock HUD indicator"), "AssetPathName", "shock icon")
     if "S_HUD_Icon_shock" not in icon:
         raise Fail(f"shock HUD icon drifted: {icon}")
-    if duration_s != 3.0:
+    if not math.isclose(duration_s, 3.0, rel_tol=0.0, abs_tol=1e-9):
         raise Fail(f"shock duration drifted: {duration_s}")
     return {
         "shock": {

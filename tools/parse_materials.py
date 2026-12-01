@@ -1860,7 +1860,7 @@ def _run(GEN_DIR: Path) -> int:
     n_params = sum(
         1 for v in out.values() if v["params"] or v["vectors"] or v["switches"]
     )
-    print(f"Resolved {len(out)} materials ({n_params} with real params) -> {out}")
+    print(f"Resolved {len(out)} materials ({n_params} with real params) -> {out_path}")
     # P1-3 sentinel: Tier-3 (generic category guess) binds are counted and
     # fail loudly on growth. Baseline pinned 2026-11-20; a re-extract that
     # heals guesses into authored/stream binds LOWERs this number (good),

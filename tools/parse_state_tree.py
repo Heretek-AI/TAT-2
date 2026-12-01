@@ -1575,7 +1575,12 @@ def main(argv: list[str] | None = None) -> int:
             return producer_cli.check_tree(
                 tmp / "out", args.out_dir, "parse_state_tree"
             )
-    return _run(args.out_dir / OUT_PATH.name, REPORT_PATH)
+    report = (
+        REPORT_PATH
+        if args.out_dir == OUT_PATH.parent
+        else args.out_dir / REPORT_PATH.name
+    )
+    return _run(args.out_dir / OUT_PATH.name, report)
 
 
 if __name__ == "__main__":

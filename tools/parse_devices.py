@@ -920,9 +920,32 @@ def turret_fire_and_light(bp: "BlueprintIndex") -> dict:
         )
 
     spot_color = need(spot, "LightColor", "CameraViewLight")
+    if not isinstance(spot_color, dict):
+        raise SystemExit(
+            "[devices] turret: LightColor in CameraViewLight is not a dict"
+        )
     rel = need(spot, "RelativeLocation", "CameraViewLight")
+    if not isinstance(rel, dict):
+        raise SystemExit(
+            "[devices] turret: CameraViewLight RelativeLocation is not a dict"
+        )
+    for axis in ("X", "Y", "Z"):
+        if axis not in rel:
+            raise SystemExit(
+                f"[devices] turret: missing {axis!r} in CameraViewLight "
+                "RelativeLocation"
+            )
     lf = need(spot, "LightFunctionMaterial", "CameraViewLight")
-    lf_path = lf.get("ObjectPath", "") if isinstance(lf, dict) else ""
+    if not isinstance(lf, dict):
+        raise SystemExit(
+            "[devices] turret: CameraViewLight LightFunctionMaterial is not a dict"
+        )
+    lf_path = lf.get("ObjectPath")
+    if not isinstance(lf_path, str):
+        raise SystemExit(
+            "[devices] turret: CameraViewLight LightFunctionMaterial.ObjectPath "
+            "missing or not str"
+        )
     return {
         "fire_vfx": {
             "bound_niagara_system": None,

@@ -39,6 +39,8 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
 MAPS = EX / "Maps"
@@ -1375,7 +1377,7 @@ def validate_briefings(briefings: dict[str, dict]) -> dict:
     }
 
 
-def main() -> None:
+def _run(OUT: Path) -> int:
     warnings: list[str] = []
     loc = LocTable()
     contracts = load_contracts(loc, warnings)
@@ -1486,7 +1488,25 @@ def main() -> None:
         print(f"FAIL: {failure}")
     if not validation["ok"]:
         raise SystemExit(1)
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit quests.json from quest tables.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_quests"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

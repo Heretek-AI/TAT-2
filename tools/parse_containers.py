@@ -50,6 +50,8 @@ class-level `lock_config` here is only the CDO cap provenance.
 import json
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
 OUT = ROOT / "game" / "data" / "generated" / "gameplay" / "containers.json"
@@ -271,7 +273,7 @@ def pick_primary_spawner(spawners: list, kind: str) -> tuple[dict, list]:
     return primary, [s for s in spawners if s is not primary]
 
 
-def main() -> None:
+def _run(OUT: Path) -> int:
     classes_out: dict[str, dict] = {}
     # P2-4: the CLASSES dict is closed — another container Blueprint in cooked
     # data would never emit. Scan for container-shaped Blueprints outside the
@@ -353,7 +355,25 @@ def main() -> None:
         f.write("\n")
     kinds = {c: v["kind"] for c, v in classes_out.items()}
     print(f"wrote {OUT} ({len(classes_out)} container classes: {kinds})")
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit containers.json from allowlisted container placements.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_containers"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

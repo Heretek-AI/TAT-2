@@ -54,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import parse_tables as pt
+import producer_cli
 
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted"
@@ -459,6 +460,10 @@ BP_COMPONENT_TYPES = frozenset(
         "BoxComponent",
         "ProjectileMovementComponent",
         "TATElectricalDeviceComponent",
+        # #127: turret lamp/spot emission reads these from the base turret
+        # class chain. Targeted lookups only; no existing output changes.
+        "OSELightEmittingComponent",
+        "SpotLightComponent",
     }
 )
 
@@ -850,6 +855,123 @@ def turret_variant(cls: str) -> str:
     )
 
 
+def turret_fire_and_light(bp: "BlueprintIndex") -> dict:
+    """Authored turret fire-VFX binding + lamp/spot parameters (#127).
+
+    NS_SecurityTurret_Shooting exists as an asset but is placed on no turret
+    export and GA_SecurityTurret_Fire carries zero Niagara/particle/spawn/
+    sound/anim refs, so the port had nothing to render on fire. The
+    OSELightEmitting fudge value and the CameraViewLight spot parameters were
+    likewise dropped. Variants inherit both components from the base class
+    (component_props walks the CDO parent chain), so one family-level record
+    covers all five variants. Fail-closed on any drift.
+    """
+    base = bp.merged_cdo_props("BP_SecurityTurret_C")
+    if not base:
+        raise SystemExit("[devices] turret: BP_SecurityTurret_C CDO not found")
+    ose = bp.first_component_props("BP_SecurityTurret_C", "OSELightEmittingComponent")
+    spot = bp.first_component_props("BP_SecurityTurret_C", "SpotLightComponent")
+    if not ose:
+        raise SystemExit("[devices] turret: OSELightEmitting component not found")
+    if not spot:
+        raise SystemExit("[devices] turret: CameraViewLight SpotLight not found")
+
+    def need(props: dict, key: str, where: str):
+        if key not in props:
+            raise SystemExit(f"[devices] turret: missing {key!r} in {where}")
+        return props[key]
+
+    # The two placed Niagara systems are the only particle bindings on any of
+    # the five turret BPs, the fire ability, and the projectile. A Shooting
+    # reference appearing anywhere here means the authored absence below is
+    # stale and the binding must be recorded instead.
+    placed: set[str] = set()
+    turret_dir = EX / "json" / "Gameplay" / "Traps" / "Turrets"
+    scan_files = sorted(turret_dir.glob("BP_SecurityTurret*.json"))
+    scan_files += [
+        turret_dir / "GA_SecurityTurret_Fire.json",
+        turret_dir / "BP_Projectile_SecurityTurret.json",
+    ]
+    for path in scan_files:
+        try:
+            doc = load_json(path)
+        except Exception as exc:  # noqa: BLE001
+            raise SystemExit(f"[devices] turret: cannot read {path}: {exc}")
+        if not isinstance(doc, list):
+            continue
+        for export in doc:
+            if not isinstance(export, dict):
+                continue
+            props = export.get("Properties")
+            if not isinstance(props, dict):
+                continue
+            asset = props.get("Asset")
+            if isinstance(asset, dict):
+                name = str(asset.get("ObjectName", ""))
+                if name.startswith("NiagaraSystem'NS_SecurityTurret_"):
+                    placed.add(name.split("'")[1])
+    if placed != {
+        "NS_SecurityTurret_Desactivated",
+        "NS_SecurityTurret_Destruction",
+    }:
+        raise SystemExit(
+            f"[devices] turret: placed Niagara set drifted: {sorted(placed)}; "
+            "re-check the NS_SecurityTurret_Shooting binding"
+        )
+
+    spot_color = need(spot, "LightColor", "CameraViewLight")
+    rel = need(spot, "RelativeLocation", "CameraViewLight")
+    lf = need(spot, "LightFunctionMaterial", "CameraViewLight")
+    lf_path = lf.get("ObjectPath", "") if isinstance(lf, dict) else ""
+    return {
+        "fire_vfx": {
+            "bound_niagara_system": None,
+            "shooting_system_asset": (
+                "/Game/Gameplay/Traps/Turrets/NS_SecurityTurret_Shooting"
+            ),
+            "binding": "unplaced",
+            "reason": (
+                "NS_SecurityTurret_Shooting is referenced by no turret "
+                "component, no GA_SecurityTurret_Fire property, and no "
+                "BP_Projectile_SecurityTurret property; firing has no "
+                "authored particle binding"
+            ),
+        },
+        "lamp": {
+            "cdo_light_color": need(base, "LightColor", "BP_SecurityTurret_C"),
+            "cdo_light_intensity": _round(
+                need(base, "LightIntensity", "BP_SecurityTurret_C")
+            ),
+            "light_fudge": _round(need(ose, "_lightFudgeValue", "OSELightEmitting")),
+            "spot": {
+                "color_r": need(spot_color, "R", "CameraViewLight LightColor"),
+                "color_g": need(spot_color, "G", "CameraViewLight LightColor"),
+                "color_b": need(spot_color, "B", "CameraViewLight LightColor"),
+                "intensity": _round(need(spot, "Intensity", "CameraViewLight")),
+                "intensity_units": need(spot, "IntensityUnits", "CameraViewLight"),
+                "inner_cone_angle_deg": _round(
+                    need(spot, "InnerConeAngle", "CameraViewLight")
+                ),
+                "outer_cone_angle_deg": _round(
+                    need(spot, "OuterConeAngle", "CameraViewLight")
+                ),
+                "attenuation_radius_cm": _round(
+                    need(spot, "AttenuationRadius", "CameraViewLight")
+                ),
+                "falloff_exponent": _round(
+                    need(spot, "LightFalloffExponent", "CameraViewLight")
+                ),
+                "light_function_material": lf_path.split(".")[0],
+                "mount_offset_m": [
+                    _cm_to_m(rel.get("X")),
+                    _cm_to_m(rel.get("Y")),
+                    _cm_to_m(rel.get("Z")),
+                ],
+            },
+        },
+    }
+
+
 def alarm_variant(cls: str) -> str:
     return {
         "BP_MagicAlarm_C": "base",
@@ -1103,6 +1225,13 @@ def family_defaults(bp: BlueprintIndex, table: dict[str, dict]) -> dict:
         "source": "extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret*.json",
     }
     defaults["turret"]["variants"] = turret_variants
+    defaults["turret"].update(turret_fire_and_light(bp))
+    defaults["turret"]["source"] = (
+        defaults["turret"]["source"]
+        + " + OSELightEmitting/SpotLightComponent(CameraViewLight) + "
+        "NS_SecurityTurret_Shooting binding scan (GA_SecurityTurret_Fire + "
+        "BP_Projectile_SecurityTurret)"
+    )
 
     alarm_base = bp.merged_cdo_props("BP_MagicAlarm_C")
     alarm_variants = {}
@@ -1620,7 +1749,7 @@ def basis_check(basis) -> tuple[bool, bool]:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def main() -> int:
+def _run(OUT_PATH: Path) -> int:
     warnings: list[str] = []
     bp = bp_index()
     if not bp.by_class:
@@ -2148,13 +2277,34 @@ def main() -> int:
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
 
-    print_census(payload)
+    print_census(payload, OUT_PATH)
     return 0
 
 
-def print_census(payload: dict) -> None:
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit devices_runtime.json from UE package dumps.",
+        default_out=OUT_PATH.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT_PATH.name), args.out_dir, "parse_devices"
+        )
+    return _run(args.out_dir / OUT_PATH.name)
+
+
+def print_census(payload: dict, out_path: Path) -> None:
     stats = payload["stats"]
-    print(f"TAT-2 devices runtime -> {OUT_PATH.relative_to(ROOT)}")
+    try:
+        label = str(out_path.relative_to(ROOT))
+    except ValueError:
+        label = str(out_path)
+    print(f"TAT-2 devices runtime -> {label}")
     print(f"  schema: {payload['schema']}")
     total = stats["devices_total"]
     marker = "OK" if total == EXPECTED_TOTAL else "MISMATCH"

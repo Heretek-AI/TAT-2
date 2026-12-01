@@ -62,6 +62,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 JSON_ROOT = ROOT / "extracted" / "json"
 ENTRY_JSON = JSON_ROOT / "UI" / "Progression" / "DA_UnlockableContentEntries.json"
@@ -403,7 +405,7 @@ def build_entry(entry: dict, tables, known_tags: set[str]) -> dict:
     }
 
 
-def main() -> int:
+def _run(OUT_PATH: Path) -> int:
     try:
         asset = one_asset(ENTRY_JSON, "DA_UnlockableContentEntries")
         entries = asset.get("Properties", {}).get("EntryTable")
@@ -691,7 +693,7 @@ def main() -> int:
     stats = payload["stats"]
     print(
         "Parsed {} unlockable entries -> {}".format(
-            stats["entries"], OUT_PATH.relative_to(ROOT)
+            stats["entries"], producer_cli.display(OUT_PATH)
         )
     )
     print(
@@ -729,6 +731,23 @@ def main() -> int:
     for row in mismatched_copy:
         print(f"  copy/gate disagreement {row['tag']}: {row['gates']} vs {row['copy']}")
     return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit unlocks.json from DA_UnlockableContentEntries.",
+        default_out=OUT_PATH.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT_PATH.name), args.out_dir, "parse_unlocks"
+        )
+    return _run(args.out_dir / OUT_PATH.name)
 
 
 if __name__ == "__main__":

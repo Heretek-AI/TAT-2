@@ -19,6 +19,8 @@ and implemented as clearly-labelled constants in the GDScript side.
 import json
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
 OUT = ROOT / "game" / "data" / "generated" / "gameplay" / "spawners.json"
@@ -41,13 +43,30 @@ def load_json(path: Path):
 
 
 def find_bp_file(asset_path_name: str) -> Path | None:
-    """'/Game/Gameplay/.../BP_Foo.BP_Foo_C' -> extracted/json/.../BP_Foo.json."""
+    """'/Game/Gameplay/.../BP_Foo.BP_Foo_C' -> extracted/json/.../BP_Foo.json.
+
+    Fail-closed on ambiguity (#134): 91 colliding stems exist tree-wide, so a
+    bare sorted()[0] can resolve to the wrong package. A candidate whose path
+    under extracted/json mirrors the authored package path wins outright;
+    otherwise multiple candidates raise SystemExit instead of guessing.
+    """
     pkg = asset_path_name.split(".")[0]
     if pkg.startswith("/Game/"):
         pkg = pkg[len("/Game/") :]
     stem = pkg.split("/")[-1]
     matches = sorted((EX).rglob(stem + ".json"))
-    return matches[0] if matches else None
+    if not matches:
+        return None
+    if len(matches) == 1:
+        return matches[0]
+    want = pkg + ".json"
+    exact = [m for m in matches if m.relative_to(EX).as_posix() == want]
+    if len(exact) == 1:
+        return exact[0]
+    raise SystemExit(
+        f"ambiguous BP stem {stem!r} for {asset_path_name!r}: "
+        + ", ".join(str(m.relative_to(EX)) for m in matches)
+    )
 
 
 def static_meshes_in(bp_data) -> list[str]:
@@ -184,7 +203,7 @@ def cdo_props(bp_data, class_name: str) -> dict:
     return {}
 
 
-def main() -> None:
+def _run(OUT: Path) -> int:
     entries: list[dict] = []
     civilian_meshes: dict[str, dict] = {}
     for bucket_name in sorted(BUCKET_KIND.keys()):
@@ -290,7 +309,9 @@ def main() -> None:
     # validator. UE path is logged per missing mesh (sentinel discipline).
     if missing:
         for e in missing:
-            print(f"[spawner-mesh-missing] kind={e.get('kind')} class={e.get('class')} ue={e.get('mesh_ue_path')}")
+            print(
+                f"[spawner-mesh-missing] kind={e.get('kind')} class={e.get('class')} ue={e.get('mesh_ue_path')}"
+            )
         raise SystemExit(f"resolved spawner meshes missing on disk: {len(missing)}")
     missing_civ = [
         k
@@ -299,7 +320,9 @@ def main() -> None:
     ]
     if missing_civ:
         for k in missing_civ:
-            print(f"[spawner-mesh-missing] civilian generator {k}: {civilian_meshes[k]}")
+            print(
+                f"[spawner-mesh-missing] civilian generator {k}: {civilian_meshes[k]}"
+            )
         raise SystemExit(f"civilian meshes missing on disk: {missing_civ}")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -328,7 +351,25 @@ def main() -> None:
     print(
         f"wrote {OUT} ({len(entries)} bucket entries, {len(civilian_meshes)} civilian variants)"
     )
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit spawners.json from spawn-bucket tables.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_spawners"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

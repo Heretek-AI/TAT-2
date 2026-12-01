@@ -1,0 +1,365 @@
+{
+  "schema": "tat2.key_contracts/1",
+  "note": "Top-level key contract for schema-less fixed-shape runtime payloads (#128). A silent top-level rename/add/drop fails check_generated_schemas. Producer lanes that add keys must extend the list here deliberately. materials.json is excluded on purpose: its top level is a 1629-entry material census, not a fixed shape (owned by texture-cap + parse_materials verifiers). tables/**, levels/*.tatlevel.json, localization/sources.json, videos.json and mesh_materials* are owned by their dedicated verifiers.",
+  "files": {
+    "gameplay/character_movement.json": [
+      "guard",
+      "player",
+      "sources"
+    ],
+    "gameplay/clues.json": [
+      "clue_sets",
+      "dead_fact_ids",
+      "fact_tags",
+      "facts",
+      "generated_by",
+      "npc_spawners",
+      "pickup_clues",
+      "quest_spawners",
+      "readable_spawners",
+      "readable_visuals",
+      "sources",
+      "stats",
+      "suppressed_fact_ids",
+      "text_replacement",
+      "tutorial_clues",
+      "validation",
+      "warnings"
+    ],
+    "gameplay/containers.json": [
+      "classes",
+      "sources"
+    ],
+    "gameplay/contracts.json": [
+      "contracts",
+      "mission_durations",
+      "mission_loot_goals",
+      "mission_rewards",
+      "source_table"
+    ],
+    "gameplay/detection.json": [
+      "alerted",
+      "combat",
+      "decay",
+      "neutral",
+      "sources",
+      "suspicious",
+      "tag_ramp_modifiers"
+    ],
+    "gameplay/devices.json": [
+      "families",
+      "source",
+      "total"
+    ],
+    "gameplay/downed.json": [
+      "downed_duration_s",
+      "post_revive_cooldown_s",
+      "revive_hold_s",
+      "sources"
+    ],
+    "gameplay/fall_damage.json": [
+      "curve_interp",
+      "curve_keys",
+      "death_fall_height_cm",
+      "death_fall_height_m",
+      "safe_fall_height_cm",
+      "safe_fall_height_m",
+      "sources"
+    ],
+    "gameplay/guard_ai.json": [
+      "capsule_half_height_m",
+      "capsule_radius_m",
+      "escalation_tables",
+      "fov_deg",
+      "hearing_range_m",
+      "lose_sight_range_m",
+      "lose_sight_source_m",
+      "peripheral_half_angle_deg",
+      "sight_radius_m",
+      "sources",
+      "surface_loudness"
+    ],
+    "gameplay/health_blocks.json": [
+      "blocks",
+      "sources"
+    ],
+    "gameplay/interactables.json": [
+      "doors",
+      "escape",
+      "lockpick",
+      "loot",
+      "sources"
+    ],
+    "gameplay/loot_actors.json": [
+      "actors",
+      "buckets",
+      "fallback",
+      "quest_actors",
+      "sources",
+      "tag_to_actor"
+    ],
+    "gameplay/loot_settings.json": [
+      "actor_linger_s",
+      "authored_slot_tables",
+      "cap_enforced",
+      "contract_reward_fallback",
+      "contract_rewards",
+      "is_large_carry",
+      "kept_on_capture",
+      "kept_on_escape",
+      "port_decisions",
+      "prompts",
+      "slot_cost_authored",
+      "slot_cost_port",
+      "slots",
+      "sources",
+      "stash",
+      "version",
+      "xp"
+    ],
+    "gameplay/player_tools.json": [
+      "blackjack",
+      "disguise",
+      "guard_melee",
+      "slithersap_charges",
+      "smoke_bomb",
+      "sources",
+      "zipwire"
+    ],
+    "gameplay/quests.json": [
+      "contracts",
+      "generated_by",
+      "loot_quest",
+      "mission_briefings",
+      "missions",
+      "quest_graphs",
+      "quest_spawn_locations",
+      "quest_spawners",
+      "sources",
+      "stats",
+      "text_replacement",
+      "validation",
+      "warnings"
+    ],
+    "gameplay/spawners.json": [
+      "approximations",
+      "buckets",
+      "civilian_meshes",
+      "sources"
+    ],
+    "gameplay/state_speeds.json": [
+      "alerted_combat_fallback_m_s",
+      "neutral_m_s",
+      "sources",
+      "suspicious_m_s"
+    ],
+    "audio_events.json": [
+      "counts",
+      "events",
+      "evidence",
+      "mapping_unavailable",
+      "tags"
+    ],
+    "audio_library.json": [
+      "clips",
+      "codec",
+      "counts",
+      "failures",
+      "generated_by",
+      "vgmstream",
+      "vorbis_quality"
+    ],
+    "scene_variants.json": [
+      "count",
+      "variants"
+    ],
+    "vfx/systems.json": [
+      "by_folder",
+      "classes",
+      "generated_by",
+      "material_resolution",
+      "notes",
+      "system_count",
+      "systems"
+    ],
+    "weather/base.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/base_skybox.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/blood_moon.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/dense_fog.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/dense_fog_old_manor.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/dusk_stormy.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/example1.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/example2.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/example_rain_and_wind.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/gloomy.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/heavy_rain.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/map_weather.json": [
+      "maps"
+    ],
+    "weather/midnight_clear.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/midnight_clear_mission_lobby.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/midnight_clear_thieves_den.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/stormy.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ],
+    "weather/sunrise_clear_skybox.json": [
+      "fog",
+      "moon",
+      "moon_light",
+      "postprocess",
+      "preset",
+      "rain",
+      "sky",
+      "source",
+      "weather_tag"
+    ]
+  }
+}

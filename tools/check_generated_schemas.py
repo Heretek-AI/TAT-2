@@ -132,6 +132,78 @@ def main() -> int:
             print(f"FAIL: {item}")
         return 1
     print(f"GENERATED_SCHEMAS PASS files={len(required)} allowed={len(allowed_set)}")
+    return check_key_contracts()
+
+
+def check_key_contracts() -> int:
+    """Top-level key contract for schema-less runtime payloads (#128).
+
+    Schema stamping alone cannot catch a key rename: the schema field stays
+    valid while the runtime reads a missing key. This pins the exact
+    top-level key set of every schema-less fixed-shape payload in
+    tools/generated_key_contracts.json. A rename, add, or drop fails here,
+    not in Godot at runtime. Producer lanes that add keys extend the
+    manifest deliberately. Census-shaped files (materials.json) and
+    verifier-owned trees (tables/**, levels, localization, videos,
+    mesh_materials*) are excluded on purpose; see the manifest note.
+    """
+    failures: list[str] = []
+    manifest_path = MANIFEST.parent / "generated_key_contracts.json"
+    if not manifest_path.is_file():
+        print(f"FAIL: missing key-contract manifest {manifest_path}")
+        return 1
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAIL: cannot parse {manifest_path}: {exc}")
+        return 1
+    if manifest.get("schema") != "tat2.key_contracts/1":
+        print(
+            f"FAIL: key-contract manifest schema={manifest.get('schema')!r} "
+            "expected 'tat2.key_contracts/1'"
+        )
+        return 1
+    contracts = manifest.get("files")
+    if not isinstance(contracts, dict) or not contracts:
+        print("FAIL: key-contract manifest needs a non-empty 'files' object")
+        return 1
+    total_keys = 0
+    for rel in sorted(contracts):
+        expected = contracts[rel]
+        if not isinstance(expected, list) or not all(
+            isinstance(k, str) for k in expected
+        ):
+            failures.append(f"{rel}: contract entry is not a string list")
+            continue
+        path = GENERATED / rel
+        if not path.is_file():
+            failures.append(f"missing key-contracted file {rel}")
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"{rel}: not valid JSON ({exc})")
+            continue
+        if not isinstance(doc, dict):
+            failures.append(f"{rel}: top-level JSON is not an object")
+            continue
+        actual = sorted(doc.keys())
+        if actual != sorted(expected):
+            missing = sorted(set(expected) - set(actual))
+            extra = sorted(set(actual) - set(expected))
+            failures.append(
+                f"{rel}: top-level keys drifted "
+                f"(missing={missing} extra={extra}); "
+                "extend tools/generated_key_contracts.json deliberately"
+            )
+            continue
+        total_keys += len(actual)
+    if failures:
+        print(f"KEY_CONTRACTS FAILED: {len(failures)} failure(s)")
+        for item in failures[:20]:
+            print(f"FAIL: {item}")
+        return 1
+    print(f"KEY_CONTRACTS PASS files={len(contracts)} keys={total_keys}")
     return 0
 
 

@@ -10,7 +10,11 @@ import json
 import math
 import os
 import shutil
+import tempfile
+from argparse import ArgumentParser
 from pathlib import Path
+
+import producer_cli
 
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted"
@@ -646,7 +650,7 @@ def build_ue_to_glb_slot_map():
     Meshes whose sidecar order already equals GLB primitive order are omitted so
     they pass through at raw slot indices with zero overhead.
     """
-    mm_path = OUT_DATA / "mesh_materials.json"
+    mm_path = MESH_MATERIALS_FILE
     if not mm_path.is_file():
         return ({}, {})
     try:
@@ -4191,7 +4195,7 @@ def extract_levels():
     print(
         f"Content overrides: {len(content_applied)} rules applied, "
         f"{co_matched} matched, {co_changed} re-materialised "
-        f"({CONTENT_OVERRIDES_REPORT.relative_to(ROOT)})"
+        f"({producer_cli.display(CONTENT_OVERRIDES_REPORT)})"
     )
     print(
         "Content override parity classes: "
@@ -4231,7 +4235,7 @@ def extract_levels():
         + "\n"
     )
     print(
-        f"MID unresolved sidecar: {mid_sidecar.relative_to(ROOT)} "
+        f"MID unresolved sidecar: {producer_cli.display(mid_sidecar)} "
         f"({len(mid_stats['records'])} records)"
     )
 
@@ -4484,7 +4488,27 @@ def write_device_manifest():
     )
 
 
-def main():
+def _set_roots(out_data: Path, out_fonts: Path) -> None:
+    """Rebind output roots (#134).
+
+    parse_tables workers read the module-global OUT_DATA/OUT_FONTS, so
+    redirection rebinds the globals instead of threading parameters through
+    every worker. Restored by main() before returning so in-process reuse
+    stays safe.
+
+    Only genuine outputs move: MESH_MATERIALS_FILE/MATERIALS_FILE stay on
+    the real tree because content-override re-materialisation and the GLB
+    slot map READ them as inputs (owned by parse_materials). Redirecting
+    those reads would silently change level content under --check.
+    """
+    global OUT_DATA, OUT_FONTS
+    global CONTENT_OVERRIDES_REPORT
+    OUT_DATA = out_data
+    OUT_FONTS = out_fonts
+    CONTENT_OVERRIDES_REPORT = OUT_DATA / "content_overrides_applied.json"
+
+
+def _run() -> None:
     extract_datatables()
     extract_levels()
     fix_interactables_var_track_bounds()
@@ -4493,5 +4517,60 @@ def main():
     copy_fonts()
 
 
+def main(argv: list[str] | None = None) -> int:
+    # --fonts-dir is tables-only: the font tree lives outside generated/.
+    parser = ArgumentParser(
+        description="Normalize UE5 tables/levels into game/data/generated/."
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=OUT_DATA,
+        help=f"output data directory (default: {OUT_DATA})",
+    )
+    parser.add_argument(
+        "--fonts-dir",
+        type=Path,
+        default=OUT_FONTS,
+        help=f"output fonts directory (default: {OUT_FONTS})",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help=(
+            "read-only: build into temp dirs and byte-compare every produced "
+            "file against --out-dir/--fonts-dir; exit 1 on drift, write nothing"
+        ),
+    )
+    args = parser.parse_args(argv)
+    saved = (OUT_DATA, OUT_FONTS)
+    try:
+        if args.check:
+            with (
+                tempfile.TemporaryDirectory(
+                    prefix="parse_tables_check_data_"
+                ) as t_data,
+                tempfile.TemporaryDirectory(
+                    prefix="parse_tables_check_fonts_"
+                ) as t_fonts,
+            ):
+                tmp_data, tmp_fonts = Path(t_data), Path(t_fonts)
+                _set_roots(tmp_data, tmp_fonts)
+                _run()
+                rc = producer_cli.check_tree(
+                    tmp_data, args.out_dir, "parse_tables[data]"
+                )
+                if rc != 0:
+                    return rc
+                return producer_cli.check_tree(
+                    tmp_fonts, args.fonts_dir, "parse_tables[fonts]"
+                )
+        _set_roots(args.out_dir, args.fonts_dir)
+        _run()
+        return 0
+    finally:
+        _set_roots(*saved)
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -26,6 +26,8 @@ import struct
 import sys
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX_JSON = ROOT / "extracted" / "json"
 LEVELS = ROOT / "game" / "data" / "generated" / "levels"
@@ -179,7 +181,7 @@ def collect_sources() -> list[str]:
     return sorted(sources)
 
 
-def main() -> int:
+def _run(OUT: Path) -> int:
     sources = collect_sources()
     if not sources:
         print("FAIL: no Niagara sources found in levels; run make normalize first")
@@ -247,6 +249,23 @@ def main() -> int:
         f"NIAGARA_OVERRIDES_OK sources={len(sources)} components={total_comps} decoded={total_decoded}"
     )
     return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit niagara_overrides.json from level Niagara placements.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_niagara_overrides"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":

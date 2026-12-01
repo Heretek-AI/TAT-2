@@ -23,6 +23,8 @@ No numbers are invented: fields absent from the source JSON become null.
 import json
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
 GEN_TABLES = ROOT / "game" / "data" / "generated" / "tables"
@@ -272,7 +274,7 @@ def parse_door() -> dict:
     }
 
 
-def main() -> None:
+def _run(OUT: Path) -> int:
     minor, _ = parse_loot_table(
         EX / "Gameplay" / "Loot" / "Data" / "DT_LootInfo_Minor.json",
         "DT_LootInfo_Minor",
@@ -401,7 +403,25 @@ def main() -> None:
         f"escape open={escape['escape_open_duration_s']} reusable={escape['can_be_used_multiple_times']}"
     )
     print(f"door max_lock={door['max_lock_level']} shake={door['shake_timeline_s']}")
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit interactables.json from interactable placements.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_interactables"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

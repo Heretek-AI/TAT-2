@@ -133,6 +133,14 @@ else
 fi
 
 echo "== export provenance (stamp writer/verifier) =="
+# PR #153 thread 3 (FAKE_BIN vs real export): this lane runs no Godot export.
+# The harness below exercises the full provenance loop end to end -- write,
+# wrapper --provenance-check (PERF_PCK evidence), and verify -- with a fake
+# binary+PCK plus every negative control (stale=3, mismatch=4, missing=5).
+# A real `make linux-build` changes only the artifact bytes the stamp hashes;
+# the writer/verifier control flow is identical, and real-export validation
+# (EXPORT_STAMP/PERF_PCK from an actual build) belongs to
+# `make linux-build` + `make linux-stamp-verify` in the integration lane.
 STAMP_TOOL="$HERE/export_stamp.sh"
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/tat2-stamp.XXXXXX")"
 cleanup_tmp() { rm -rf "$TMPD"; }
@@ -193,10 +201,21 @@ echo "== stamp preset is JSON-escaped (issue #131) =="
 # A caller-controlled --preset once flowed through an unquoted heredoc, so a
 # hostile value forged keys or broke the document. Every hostile value below
 # must round-trip exactly with no forged keys and no schema drift.
-if STAMP_TOOL="$STAMP_TOOL" STAMP_ROOT="$ROOT" STAMP_BIN="$FAKE_BIN" STAMP_DIR="$TMPD" python3 - <<'PY'
+run_hostile() {
+STAMP_TOOL="$STAMP_TOOL" STAMP_ROOT="$ROOT" STAMP_BIN="$FAKE_BIN" STAMP_DIR="$TMPD" PYTHONOPTIMIZE="$1" python3 - <<'PY'
 import json
 import os
 import subprocess
+import sys
+
+
+def fail(msg):
+    # Explicit exit-nonzero check: `assert` is stripped under
+    # PYTHONOPTIMIZE/-O, so test outcomes must never rely on it (PR #153).
+    sys.stdout.write("HOSTILE_FAIL %s\n" % msg)
+    sys.stdout.flush()
+    sys.exit(1)
+
 
 tool = os.environ["STAMP_TOOL"]
 root = os.environ["STAMP_ROOT"]
@@ -220,14 +239,55 @@ for i, preset in enumerate(hostile):
     run = subprocess.run([tool, "write", "--root", root, "--binary", binary,
                           "--preset", preset, "--stamp", stamp],
                          capture_output=True, text=True)
-    assert run.returncode == 0, "write failed for %r: %s" % (preset, run.stderr)
-    doc = json.load(open(stamp))
-    assert doc["preset"] == preset, "preset mangled: %r != %r" % (doc["preset"], preset)
-    assert "evil" not in doc, "forged key survived in %s" % stamp
-    assert set(doc) == want_keys, "schema drift: %s" % sorted(set(doc))
+    if run.returncode != 0:
+        fail("write failed for %r (exit %d): %s" % (preset, run.returncode, run.stderr))
+    try:
+        with open(stamp) as handle:
+            doc = json.load(handle)
+    except Exception as exc:
+        fail("unreadable stamp %s for %r: %s" % (stamp, preset, exc))
+    if doc.get("preset") != preset:
+        fail("preset mangled: %r != %r" % (doc.get("preset"), preset))
+    if "evil" in doc:
+        fail("forged key survived in %s" % stamp)
+    if set(doc) != want_keys:
+        fail("schema drift: %s" % sorted(set(doc)))
 print("stamp preset round-trips %d hostile values with no forged keys" % len(hostile))
 PY
-then pass "hostile presets round-trip exactly with no forged keys or schema drift"; else fail "hostile preset round-trip failed"; fi
+}
+if run_hostile ""; then pass "hostile presets round-trip exactly with no forged keys or schema drift"; else fail "hostile preset round-trip failed"; fi
+# Same hostile matrix under PYTHONOPTIMIZE=1: with assert-based checks this
+# run would print success even for a corrupting writer; explicit checks fail.
+if run_hostile "1"; then pass "hostile presets still round-trip under PYTHONOPTIMIZE=1"; else fail "hostile preset round-trip failed under PYTHONOPTIMIZE=1"; fi
+
+echo "== stamp writer fails closed (PR #153 threads 1-2/5) =="
+# Missing/broken python3 must fail the write with no EXPORT_STAMP success line.
+SHADOW="$TMPD/nopython3"
+mkdir -p "$SHADOW"
+printf '#!/bin/sh\nexit 127\n' > "$SHADOW/python3"
+chmod +x "$SHADOW/python3"
+SENTINEL="$TMPD/sentinel.stamp.json"
+printf '{"sentinel":true}\n' > "$SENTINEL"
+OUT="$(PATH="$SHADOW:$PATH" "$STAMP_TOOL" write --root "$ROOT" --binary "$FAKE_BIN" --preset Linux --stamp "$SENTINEL" 2>&1)"; CODE=$?
+if [ "$CODE" -ne 0 ]; then pass "write without python3 exits nonzero (exit $CODE)"; else fail "write without python3 should fail (got exit $CODE)"; fi
+if printf '%s' "$OUT" | grep -q "EXPORT_STAMP path="; then fail "write without python3 printed success"; else pass "write without python3 prints no success line"; fi
+if [ "$(cat "$SENTINEL" 2>/dev/null)" = '{"sentinel":true}' ]; then pass "failed write leaves the prior stamp untouched"; else fail "failed write clobbered the prior stamp"; fi
+if ls "$SENTINEL".tmp.* >/dev/null 2>&1; then fail "failed write left a temp file behind"; else pass "failed write leaves no temp file"; fi
+# A later check needs one successful write to a distinct stamp path.
+"$STAMP_TOOL" write --root "$ROOT" --binary "$FAKE_BIN" --preset Linux --stamp "$TMPD/ok.stamp.json" >/dev/null 2>&1
+
+# A truncated stamp (mid-write kill) must be refused, never accepted.
+printf '{"schema":"tat2.export_stamp/1","git_sha":' > "$TMPD/trunc.stamp.json"
+OUT="$("$STAMP_TOOL" verify --root "$ROOT" --binary "$FAKE_BIN" --stamp "$TMPD/trunc.stamp.json" 2>&1)"; CODE=$?
+if [ "$CODE" = 5 ]; then pass "truncated stamp is refused (exit 5)"; else fail "truncated stamp should exit 5 (got $CODE)"; fi
+expect_contains "$OUT" "truncated stamp names the reason" "unreadable_stamp"
+
+# Successful writes leave no temp file behind (atomic rename consumed it).
+if ls "$FAKE_BIN".stamp.json.tmp.* >/dev/null 2>&1 || ls "$TMPD"/evil-*.stamp.json.tmp.* >/dev/null 2>&1 || ls "$TMPD/ok.stamp.json".tmp.* >/dev/null 2>&1; then
+  fail "successful write left a temp file behind"
+else
+  pass "successful writes leave no temp files"
+fi
 
 echo
 if [ "$FAILS" -ne 0 ]; then

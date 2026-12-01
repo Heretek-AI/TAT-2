@@ -105,11 +105,17 @@ case "$MODE" in
     # heredoc expansion; values cross the boundary as environment variables
     # and json.dump escapes them (issue #131: an unquoted <<JSON heredoc let
     # a caller-controlled --preset forge keys or break the document).
+    TMP_STAMP="${STAMP}.tmp.$$"
+    # Fail closed (PR #153 threads 1-2/5): python3 missing (PATH) or a
+    # mid-write failure must never print EXPORT_STAMP success. The writer
+    # targets a temp file in the same directory and renames it into place
+    # only after python3 exits 0, so a concurrent verifier never reads a
+    # truncated stamp and an interruption leaves no partial live stamp.
     PRESET="$PRESET" HEAD_SHORT="$HEAD_SHORT" HEAD_FULL="$HEAD_FULL" \
     DIRTY="$DIRTY" BUILT_AT="$BUILT_AT" GODOT_VERSION="$GODOT_VERSION" \
     BIN_NAME="$(basename "$BINARY")" BIN_SHA="$BIN_SHA" BIN_BYTES="$BIN_BYTES" \
     PCK_NAME="$PCK_NAME" PCK_SHA="$PCK_SHA" PCK_BYTES="$PCK_BYTES" \
-    EMBEDDED="$EMBEDDED" python3 - "$STAMP" <<'PYEOF'
+    EMBEDDED="$EMBEDDED" python3 - "$TMP_STAMP" <<'PYEOF'
 import json
 import os
 import sys
@@ -143,6 +149,12 @@ with open(stamp, "w") as handle:
     json.dump(doc, handle, indent=2)
     handle.write("\n")
 PYEOF
+    PY_RC=$?
+    if [ "$PY_RC" -ne 0 ]; then
+      rm -f "$TMP_STAMP"
+      die "failed to write stamp: $STAMP (python3 exit $PY_RC)"
+    fi
+    mv -f "$TMP_STAMP" "$STAMP" || { rm -f "$TMP_STAMP"; die "failed to install stamp: $STAMP"; }
     echo "EXPORT_STAMP path=$STAMP git=$HEAD_SHORT dirty=$DIRTY binary=$(basename "$BINARY") binary_sha=$BIN_SHA binary_bytes=$BIN_BYTES pck=${PCK:-embedded} pck_bytes=$PCK_BYTES preset=$PRESET built_at=$BUILT_AT"
     if [ "$DIRTY" = "true" ]; then
       echo "EXPORT_STAMP_WARNING tracked tree dirty at build time: this build is not publishable" >&2

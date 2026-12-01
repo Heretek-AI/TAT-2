@@ -266,6 +266,9 @@ func _run() -> void:
 	var lounge_layers: Array = []
 	var guards_with_bucket: int = 0
 	var guards_without_bucket: int = 0
+	var guards_roster_bound: int = 0
+	var guards_roster_unbound: int = 0
+	var GuardRosterScr: GDScript = load("res://src/ai/guard_roster.gd") as GDScript
 	var with_meshes: int = 0
 	var floor_checked: int = 0
 	var floor_ok: int = 0
@@ -331,6 +334,51 @@ func _run() -> void:
 			failures.append("%s: selected without an authored guard bucket (bucket='%s' marker=%s)" % [
 				str(g.name), bucket, marker_src,
 			])
+
+		# #102: roster binding — a selected guard must carry its authored
+		# bucket (contract until spawners.json emits guard_buckets). Profile,
+		# lantern and model then resolve from the roster, never from the
+		# synthetic idx-parity name path.
+		if bucket_ok:
+			var roster_bucket: String = str(g.get("roster_bucket"))
+			if roster_bucket == "":
+				guards_roster_unbound += 1
+				failures.append("%s: roster_bucket unbound (bucket meta='%s' marker=%s)" % [
+					str(g.name), bucket, marker_src,
+				])
+			elif roster_bucket != bucket:
+				guards_roster_unbound += 1
+				failures.append("%s: roster_bucket '%s' != spawn bucket '%s' (marker=%s)" % [
+					str(g.name), roster_bucket, bucket, marker_src,
+				])
+			else:
+				var rsrc: String = str(g.call("roster_source"))
+				if rsrc == "unbound":
+					guards_roster_unbound += 1
+					failures.append("%s: roster source unbound for bucket '%s' (marker=%s)" % [
+						str(g.name), bucket, marker_src,
+					])
+				else:
+					guards_roster_bound += 1
+					var want_row: Dictionary = GuardRosterScr.call("roster_for", bucket)
+					var want_profile: String = str(want_row.get("profile", ""))
+					var got_profile: String = str(g.call("escalation_profile"))
+					if got_profile != want_profile:
+						failures.append("%s: escalation profile '%s' != roster '%s' (bucket='%s')" % [
+							str(g.name), got_profile, want_profile, bucket,
+						])
+					var want_lantern: bool = bool(want_row.get("lantern", false))
+					if bool(g.get("carries_lantern")) != want_lantern:
+						failures.append("%s: carries_lantern=%s != roster %s (bucket='%s')" % [
+							str(g.name), str(bool(g.get("carries_lantern"))), str(want_lantern), bucket,
+						])
+					var want_model: String = str(want_row.get("model", ""))
+					if want_model != "":
+						var got_model: String = str(g.call("_resolve_guard_glb_path"))
+						if got_model != want_model:
+							failures.append("%s: model '%s' != roster '%s' (bucket='%s')" % [
+								str(g.name), got_model, want_model, bucket,
+							])
 
 		var grounded_meta_v: Variant = null
 		if g.has_meta(&"grounded_spawn"):
@@ -460,14 +508,85 @@ func _run() -> void:
 	for name_s: String in hidden:
 		failures.append("%s: hidden or meshless after 600 physics frames" % name_s)
 
+	# #102 synthetic roster application: KeyHolder/Hauntstable/Bouncer rows
+	# must apply at spawn even though the live pool never selects them (no
+	# KeyHolder marker; Hauntstable excluded by placement). A temp guard per
+	# row proves _ready carries the key, the 0.75 m/s patrol and the sense
+	# profile instead of staying unbound.
+	var GuardScr: GDScript = load("res://src/ai/guard_ai.gd") as GDScript
+	var synth_anchor: Vector3 = anchor + Vector3(0.0, 0.0, 50.0)
+	var synth_guards: Array = []
+	var synth_specs: Array = [
+		{"tag": "keyholder", "bucket": "DA_SpawnBucket_KeyHolder"},
+		{"tag": "hauntstable", "bucket": "DA_SpawnBucket_Hauntstable"},
+		{"tag": "bouncer", "bucket": "DA_SpawnBucket_StandardGuards_Bouncers"},
+	]
+	for spec_v: Variant in synth_specs:
+		var spec: Dictionary = spec_v as Dictionary
+		var sg: CharacterBody3D = GuardScr.new() as CharacterBody3D
+		sg.name = "SynthRoster_%s" % str(spec["tag"])
+		sg.set("roster_bucket", str(spec["bucket"]))
+		sg.set("patrol_points", [synth_anchor])
+		sg.position = synth_anchor
+		root.add_child(sg)
+		synth_guards.append(sg)
+	await process_frame
+	await physics_frame
+	var want_key: String = "key_guildhall" if _map_id == "guildhall" else "key_manor"
+	for sg_v: Node in synth_guards:
+		var sg2: Node = sg_v as Node
+		var tag: String = str(sg2.name).trim_prefix("SynthRoster_")
+		var src2: String = str(sg2.call("roster_source"))
+		if src2 == "unbound":
+			failures.append("synth %s: roster source unbound (bucket=%s)" % [tag, str(sg2.get("roster_bucket"))])
+			continue
+		print("GUARD_CHECK synth tag=%s bucket=%s source=%s profile=%s lantern=%s patrol=%.3f model=%s carried=%s" % [
+			tag, str(sg2.get("roster_bucket")), src2, str(sg2.call("escalation_profile")),
+			str(bool(sg2.get("carries_lantern"))), float(sg2.get("patrol_speed")),
+			str(sg2.call("_resolve_guard_glb_path")), str((sg2.get("carried_item") as Dictionary).get("id", "-")),
+		])
+		if tag == "keyholder":
+			if str(sg2.call("escalation_profile")) != "guardbase":
+				failures.append("synth keyholder: profile=%s want guardbase" % str(sg2.call("escalation_profile")))
+			if bool(sg2.get("carries_lantern")) != false:
+				failures.append("synth keyholder: lantern must be false")
+			var carried: Dictionary = sg2.get("carried_item") as Dictionary
+			if str(carried.get("id", "")) != want_key:
+				failures.append("synth keyholder: carried id '%s' want '%s'" % [str(carried.get("id", "")), want_key])
+			if float(sg2.get("patrol_speed")) < 1.0:
+				failures.append("synth keyholder: patrol %.3f looks Hauntstable, want guard ~1.5 m/s" % float(sg2.get("patrol_speed")))
+		elif tag == "hauntstable":
+			if str(sg2.call("escalation_profile")) != "hauntstable":
+				failures.append("synth hauntstable: profile=%s want hauntstable" % str(sg2.call("escalation_profile")))
+			if str(sg2.call("_guard_weapon_set")) != "hauntstable":
+				failures.append("synth hauntstable: weapon=%s want hauntstable" % str(sg2.call("_guard_weapon_set")))
+			if str(sg2.call("_resolve_guard_glb_path")).find("Hauntstable") < 0:
+				failures.append("synth hauntstable: model=%s want Hauntstable body" % str(sg2.call("_resolve_guard_glb_path")))
+			if float(sg2.get("patrol_speed")) > 1.0:
+				failures.append("synth hauntstable: patrol %.3f want ~0.75 m/s" % float(sg2.get("patrol_speed")))
+			if not (sg2.get("carried_item") as Dictionary).is_empty():
+				failures.append("synth hauntstable: must not carry a key")
+		elif tag == "bouncer":
+			if str(sg2.call("escalation_profile")) != "bouncer":
+				failures.append("synth bouncer: profile=%s want bouncer" % str(sg2.call("escalation_profile")))
+			if bool(sg2.get("carries_lantern")) != false:
+				failures.append("synth bouncer: lantern must be false")
+			if str(sg2.call("_resolve_guard_glb_path")).find("GuardEnforcer") < 0:
+				failures.append("synth bouncer: model=%s want Enforcer body" % str(sg2.call("_resolve_guard_glb_path")))
+			if not (sg2.get("carried_item") as Dictionary).is_empty():
+				failures.append("synth bouncer: must not carry a key")
+	for sg_v2: Node in synth_guards:
+		(sg_v2 as Node).queue_free()
+	await process_frame
+
 	print("GUARD_CHECK detail lanterns_t1=%d" % _count_lanterns(get_nodes_in_group("guards")))
-	print("GUARD_CHECK SUMMARY map=%s order=%d guards_t1=%d guards_t2=%d expected=%d lounge_guards=%d with_meshes=%d with_guard_bucket=%d without_guard_bucket=%d marker_floor_within_%.1fm=%d/%d" % [
+	print("GUARD_CHECK SUMMARY map=%s order=%d guards_t1=%d guards_t2=%d expected=%d lounge_guards=%d with_meshes=%d with_guard_bucket=%d without_guard_bucket=%d roster_bound=%d roster_unbound=%d marker_floor_within_%.1fm=%d/%d" % [
 		_map_id, _order, t1.size(), t2_nodes.size(), _expect_guards, lounge_guards,
-		with_meshes, guards_with_bucket, guards_without_bucket, MARKER_FLOOR_MAX_M, floor_ok, floor_checked,
+		with_meshes, guards_with_bucket, guards_without_bucket, guards_roster_bound, guards_roster_unbound, MARKER_FLOOR_MAX_M, floor_ok, floor_checked,
 	])
 	if failures.is_empty():
-		print("GUARD_CHECK PASS map=%s order=%d guards=%d buckets=%d/%d lounge=%d lounge_marker=%s selection=parity_approx_layer_bucket difficulty=%d" % [
-			_map_id, _order, t1.size(), guards_with_bucket, t1.size(), lounge_guards,
+		print("GUARD_CHECK PASS map=%s order=%d guards=%d buckets=%d/%d roster=%d/%d lounge=%d lounge_marker=%s selection=parity_approx_layer_bucket difficulty=%d" % [
+			_map_id, _order, t1.size(), guards_with_bucket, t1.size(), guards_roster_bound, t1.size(), lounge_guards,
 			_marker_code(lounge_marker), 1,
 		])
 		quit(0)

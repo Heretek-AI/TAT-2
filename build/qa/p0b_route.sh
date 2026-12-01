@@ -174,7 +174,10 @@ if [ "$MODE" = "capture" ]; then
 fi
 
 ARGS=(--mode="$MODE" --seed="$SEED")
-[ "$MODE" = "capture" ] && ARGS+=(--run-id="$(basename "$OUT")")
+# SEC-02 hardening (G-06): derive the run id with a pure expansion, not
+# `$(basename ...)`, so ARGS never carries command-substitution taint into the
+# `flock ... "${ARGS[@]}"` argv below (OUT has no trailing slash here).
+[ "$MODE" = "capture" ] && ARGS+=(--run-id="${OUT##*/}")
 export P0B_ROUTE_OUT="$OUT"
 export P0B_ROUTE_MANIFEST="$MANIFEST"
 # P0b governance: every mode runs parity-only so expansion content (prep

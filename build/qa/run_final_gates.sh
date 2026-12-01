@@ -718,6 +718,47 @@ qa_route_self_test() {
 		fi
 	done
 	rm -rf "$OUT_STUB"
+	# GAMMA-SEC-09: CAPDIR reaches the generated capture-cmd text (`OUT=...`)
+	# that the owner evaluates, so an injection must exit 2 and leave no marker.
+	# Both the $P0B_CAPDIR env path (capture-cmd) and the --capdir flag path
+	# (verify) are exercised.
+	printf 'p0b_live_capture.sh refuses an injected CAPDIR (exit 2, no PWNED)\n'
+	rm -f "$ROOT/PWNED" /tmp/opencode/gamma75-capdir-PWNED
+	P0B_CAPDIR='/tmp/opencode/x"; echo PWNED; "' "$ROOT/build/qa/p0b_live_capture.sh" capture-cmd >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: injected P0B_CAPDIR was not refused with exit 2" >&2; return 1; }
+	[ ! -e "$ROOT/PWNED" ] || { echo "FAIL: injected P0B_CAPDIR created $ROOT/PWNED" >&2; return 1; }
+	"$ROOT/build/qa/p0b_live_capture.sh" verify --capdir '";touch /tmp/opencode/gamma75-capdir-PWNED;#' >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: injected --capdir was not refused with exit 2" >&2; return 1; }
+	[ ! -e /tmp/opencode/gamma75-capdir-PWNED ] || { echo "FAIL: injected --capdir created a marker" >&2; rm -f /tmp/opencode/gamma75-capdir-PWNED; return 1; }
+	printf 'p0b_live_capture.sh accepts a normal CAPDIR (exact OUT round-trip)\n'
+	_cap_out="$(P0B_CAPDIR=/tmp/opencode/cap-selftest "$ROOT/build/qa/p0b_live_capture.sh" capture-cmd 2>/dev/null | grep -E '^OUT=')"
+	[ "$_cap_out" = "OUT=/tmp/opencode/cap-selftest" ] || { echo "FAIL: normal CAPDIR did not round-trip (got: $_cap_out)" >&2; return 1; }
+	printf '%s\n' "$_cap_out" | bash -n || { echo "FAIL: OUT line failed bash -n" >&2; return 1; }
+	# GAMMA-SEC-08: P0B_PREFIX reaches `rm -rf` in copy. A lexical
+	# `/tmp/opencode/../victim` traversal must exit 2 with the canary intact
+	# and no outside pfx; empty, dot and empty-component forms must also exit 2.
+	# A normal prefix passes validation (copy then fails at the missing Steam
+	# prefix with exit 1, not 2), proving the positive is not over-blocked.
+	printf 'p0b_live_capture.sh refuses a traversing P0B_PREFIX (exit 2, canary preserved)\n'
+	_canary_dir="$(mktemp -d /tmp/gamma75-prefix-canary.XXXXXX)" || return 1
+	printf 'ORIGINAL\n' >"$_canary_dir/CANARY"
+	_canary_base="$(basename "$_canary_dir")"
+	P0B_PREFIX="/tmp/opencode/../$_canary_base" "$ROOT/build/qa/p0b_live_capture.sh" copy --force >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: traversing P0B_PREFIX was not refused with exit 2" >&2; rm -rf "$_canary_dir"; return 1; }
+	[ "$(cat "$_canary_dir/CANARY")" = "ORIGINAL" ] || { echo "FAIL: traversing P0B_PREFIX damaged the canary" >&2; rm -rf "$_canary_dir"; return 1; }
+	[ ! -e "/tmp/$_canary_base/pfx" ] && [ ! -e "$_canary_dir/pfx" ] || { echo "FAIL: traversing P0B_PREFIX created an outside pfx" >&2; rm -rf "$_canary_dir" "/tmp/$_canary_base/pfx"; return 1; }
+	rm -rf "$_canary_dir"
+	P0B_PREFIX='' "$ROOT/build/qa/p0b_live_capture.sh" copy --force >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: empty P0B_PREFIX was not refused with exit 2" >&2; return 1; }
+	P0B_PREFIX='/tmp/opencode/a//b' "$ROOT/build/qa/p0b_live_capture.sh" copy --force >/dev/null 2>&1
+	[ $? -eq 2 ] || { echo "FAIL: empty-component P0B_PREFIX was not refused with exit 2" >&2; return 1; }
+	printf 'p0b_live_capture.sh accepts a normal P0B_PREFIX (validation passes)\n'
+	rm -rf /tmp/opencode/ok-prefix
+	_ok_base="$(mktemp -d /tmp/opencode/ok-prefix.XXXXXX)" || return 1
+	P0B_PREFIX="$_ok_base/ok-prefix" "$ROOT/build/qa/p0b_live_capture.sh" copy >/dev/null 2>&1
+	_ok_rc=$?
+	rm -rf "$_ok_base" /tmp/opencode/ok-prefix
+	[ $_ok_rc -ne 2 ] || { echo "FAIL: normal P0B_PREFIX was refused with exit 2" >&2; return 1; }
 	# Positive control: a normal tag must pass validation and reach the Godot
 	# stage. A `flock` stub on PATH stands in for the Godot launch so the
 	# self-test stays cheap; the stub marks that it ran. A tag-validation abort

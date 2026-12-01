@@ -85,8 +85,7 @@ def _cmd(
     # the tracked repo log and parallel baselines do not fork one chain.
     cmd.extend(["--attestation", str(baseline.with_suffix(".attestation.jsonl"))])
     needs_approval = any(
-        flag in (extra or [])
-        for flag in ("--bootstrap-stamps", "--refresh-stamps")
+        flag in (extra or []) for flag in ("--bootstrap-stamps", "--refresh-stamps")
     )
     if needs_approval and "--approved-by" not in (extra or []):
         cmd.extend(["--approved-by", "test:reviewer"])
@@ -102,14 +101,19 @@ def _run(
     baseline: Path | None = None,
     expect: int = 0,
     contains: str | None = None,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess:
     baseline = baseline or (base / "baseline.json")
+    child_env = dict(os.environ)
+    if env:
+        child_env.update(env)
     proc = subprocess.run(
         _cmd(base, extra or [], stage_assets, baseline),
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
+        env=child_env,
     )
     output = proc.stdout + proc.stderr
     if proc.returncode != expect:
@@ -827,7 +831,60 @@ def main() -> int:
             ],
             baseline=prov,
         )
-        _run(base, ["--require-usmap"], expect=1, contains="no .usmap")
+        # GAMMA-SEC-04 (G-08): mapping discovery is hermetic. The fixture owns
+        # its mapping root via TAT2_USMAP_ROOT / --usmap <dir>, so the real
+        # checkout's symlinked tools/ue4ss/output/*.usmap can never leak in.
+        # An empty fixture root fails --require-usmap with the structured
+        # absence line; a fixture root holding the mapping pins it.
+        empty_usmap_root = base / "usmap-empty"
+        empty_usmap_root.mkdir(parents=True, exist_ok=True)
+        _run(
+            base,
+            ["--require-usmap"],
+            baseline=prov,
+            expect=1,
+            contains="no .usmap",
+            env={"TAT2_USMAP_ROOT": str(empty_usmap_root)},
+        )
+        _run(
+            base,
+            ["--usmap", str(empty_usmap_root)],
+            baseline=prov,
+            expect=1,
+            contains="has no .usmap file",
+        )
+        fixture_usmap_root = base / "usmap-root"
+        fixture_usmap_root.mkdir(parents=True, exist_ok=True)
+        _write(fixture_usmap_root / "TAT.usmap", b"m" * 64)
+        # A dedicated baseline keeps the dir-form flow independent of the
+        # file-form hash/refresh sequence above.
+        prov_herm = base / "provenance-hermetic.json"
+        _run(
+            base,
+            ["--bootstrap-stamps", "--usmap", str(fixture_usmap_root)],
+            baseline=prov_herm,
+        )
+        _write(fixture_usmap_root / "TAT.usmap", b"n" * 64)
+        _run(
+            base,
+            ["--usmap", str(fixture_usmap_root)],
+            baseline=prov_herm,
+            expect=1,
+            contains="changed since the baseline",
+        )
+        # Ambient control (kept): discovery against the real checkout must
+        # never traceback, whatever the developer's symlinked mapping state
+        # is. The fixture baseline pins fixture bytes, so the real mapping
+        # always disagrees (or is absent): exit 1 with the structured
+        # provenance line either way — the G-08 leak made visible.
+        ambient = _run(
+            base,
+            ["--require-usmap"],
+            baseline=prov,
+            expect=1,
+            contains="provenance:",
+        )
+        assert "Traceback" not in (ambient.stdout + ambient.stderr)
         # Pure-function freshness check: binary older than its source.
         import importlib.util
 

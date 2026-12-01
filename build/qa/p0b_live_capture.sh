@@ -56,6 +56,89 @@ bad()  { printf '%b FAIL %b %s\n' "$R" "$Z" "$*"; }
 die()  { bad "$*"; exit 1; }
 refuse() { bad "$*"; exit 2; }
 
+# GAMMA-SEC-09 (G-02): CAPDIR reaches a generated shell text (`OUT=...` in
+# capture-cmd) that the owner evaluates, so it must be plain path characters,
+# a single line, and free of `..` before any mkdir or print. Mirrors
+# build/qa/route_driver.sh char-class validation plus the single-line and `..`
+# rejections used for --tag/--out. The capture dir lives outside the repo
+# ($HOME/Videos), so there is no repo-root containment; the charset + `..`
+# + single-line checks are the containment. Called for $P0B_CAPDIR at
+# startup, for --capdir in cmd_verify, and at the top of cmd_capture_cmd.
+validate_capdir() {
+  local _cd="$1"
+  case "$_cd" in
+    '') refuse "CAPDIR must not be empty" ;;
+  esac
+  case "$_cd" in
+    *$'\n'* | *$'\r'*) refuse "CAPDIR must be a single line" ;;
+  esac
+  case "$_cd" in
+    *..*) refuse "CAPDIR must not contain .." ;;
+  esac
+  case "$_cd" in
+    *[!A-Za-z0-9._/+@:=,-]*)
+      refuse "CAPDIR contains a character outside [A-Za-z0-9._/+@:=,-]" ;;
+  esac
+}
+validate_capdir "$CAPDIR"
+
+# GAMMA-SEC-08: P0B_PREFIX reaches `rm -rf` in cmd_copy. The old lexical
+# `case ... /tmp/opencode/*` guard accepts `/tmp/opencode/../victim`, which
+# canonicalizes outside /tmp/opencode and deletes arbitrary UID-writable dirs.
+# Reject empty/`.`/`..`/all-dot components (component-aware, not substring),
+# require absolute + single-line + charset, then require the `realpath -m`
+# canonical form to stay under /tmp/opencode (never the root itself). Callers
+# must use the canonical form for every filesystem operation, never the
+# lexical caller string; cmd_copy additionally re-resolves the parent after
+# mkdir so a planted symlink parent cannot redirect the copy.
+validate_prefix() {
+  local _p="$1"
+  case "$_p" in
+    '') refuse "P0B_PREFIX must not be empty" ;;
+  esac
+  case "$_p" in
+    *$'\n'* | *$'\r'*) refuse "P0B_PREFIX must be a single line" ;;
+  esac
+  case "$_p" in
+    /*) ;;
+    *) refuse "P0B_PREFIX must be an absolute path" ;;
+  esac
+  case "$_p" in
+    *[!A-Za-z0-9._/+@:=,-]*)
+      refuse "P0B_PREFIX contains a character outside [A-Za-z0-9._/+@:=,-]" ;;
+  esac
+  local _trimmed="$_p"
+  while [ "$_trimmed" != "/" ] && case "$_trimmed" in */) true;; *) false;; esac; do
+    _trimmed="${_trimmed%/}"
+  done
+  case "$_trimmed" in
+    ''|/) refuse "P0B_PREFIX must not be empty" ;;
+  esac
+  local _rest="${_trimmed#/}/"
+  local _comp
+  while [ -n "$_rest" ]; do
+    _comp="${_rest%%/*}"
+    _rest="${_rest#*/}"
+    case "$_comp" in
+      '') refuse "P0B_PREFIX must not contain empty components (//)" ;;
+      .|..) refuse "P0B_PREFIX must not contain dot components" ;;
+    esac
+    case "$_comp" in
+      *[!.]*) ;;
+      *) refuse "P0B_PREFIX must not contain all-dot components" ;;
+    esac
+  done
+  local _canon
+  _canon="$(realpath -m -- "$_p" 2>/dev/null)" || refuse "P0B_PREFIX cannot be canonicalized"
+  case "$_canon" in
+    /tmp/opencode/*) ;;
+    *) refuse "P0B_PREFIX canonicalizes outside /tmp/opencode; refusing" ;;
+  esac
+  [ "$_canon" = "/tmp/opencode" ] && refuse "P0B_PREFIX must be under /tmp/opencode, not the root itself"
+}
+
+validate_prefix "$PREFIX_DST"
+
 BLOCKERS=0
 blocker() { bad "$*"; BLOCKERS=$((BLOCKERS + 1)); }
 
@@ -272,24 +355,74 @@ cmd_copy() {
     esac
     shift
   done
-  case "$PREFIX_DST" in
-    /tmp/opencode/*) ;;
-    *) refuse "P0B_PREFIX '$PREFIX_DST' is outside /tmp/opencode; refusing" ;;
-  esac
+  validate_prefix "$PREFIX_DST"
   [ -d "$PREFIX_SRC/pfx" ] || die "missing original prefix: $PREFIX_SRC"
-  if [ -e "$PREFIX_DST" ]; then
-    [ "$force" = "1" ] || refuse "$PREFIX_DST exists; pass --force to replace it"
-    rm -rf -- "$PREFIX_DST" || die "could not remove $PREFIX_DST"
+  local _canon _parent _resolved_parent _final
+  _canon="$(realpath -m -- "$PREFIX_DST")" || refuse "P0B_PREFIX cannot be canonicalized"
+  case "$_canon" in
+    /tmp/opencode/*) ;;
+    *) refuse "P0B_PREFIX canonicalizes outside /tmp/opencode; refusing" ;;
+  esac
+  _parent="$(dirname "$_canon")"
+  mkdir -p -- "$_parent" || die "mkdir failed"
+  _resolved_parent="$(realpath -- "$_parent")" || refuse "P0B_PREFIX parent cannot be resolved"
+  _final="$_resolved_parent/$(basename "$_canon")"
+  case "$_final" in
+    /tmp/opencode/*) ;;
+    *) refuse "P0B_PREFIX resolves outside /tmp/opencode after mkdir; refusing" ;;
+  esac
+  if [ -e "$_final" ] || [ -L "$_final" ]; then
+    [ "$force" = "1" ] || refuse "$_final exists; pass --force to replace it"
+    rm -rf -- "$_final" || die "could not remove $_final"
+    # Revalidate: removal must have cleared the path; any reappearance before
+    # the copy is a symlink race in shared /tmp/opencode.
+    if [ -e "$_final" ] || [ -L "$_final" ]; then
+      refuse "P0B_PREFIX reappeared after removal; refusing (possible symlink race)"
+    fi
   fi
-  mkdir -p "$(dirname "$PREFIX_DST")" || die "mkdir failed"
-  say "$B" "copying $PREFIX_SRC -> $PREFIX_DST"
-  cp -a --reflink=auto "$PREFIX_SRC" "$PREFIX_DST" || die "cp failed"
+  # Copy via a temp dir under the resolved parent and atomically rename into
+  # place, so a symlink planted at $_final is replaced — never followed — by
+  # rename(2). Revalidate absence + containment immediately before the rename.
+  _tmpdir="$(mktemp -d -- "$_resolved_parent/.tat2-prefix.XXXXXX")" || die "could not create temp dir"
+  if ! cp -a --reflink=auto "$PREFIX_SRC" "$_tmpdir/copy"; then
+    rm -rf -- "$_tmpdir"
+    die "cp failed"
+  fi
+  if [ -e "$_final" ] || [ -L "$_final" ]; then
+    rm -rf -- "$_tmpdir"
+    refuse "P0B_PREFIX destination appeared before install; refusing (possible race)"
+  fi
+  _re_parent="$(realpath -- "$_parent")" || { rm -rf -- "$_tmpdir"; refuse "P0B_PREFIX parent cannot be re-resolved"; }
+  if [ "$_re_parent" != "$_resolved_parent" ]; then
+    rm -rf -- "$_tmpdir"
+    refuse "P0B_PREFIX parent changed during copy; refusing (possible symlink race)"
+  fi
+  # Derive the install target from the re-resolved parent so the validated
+  # path and the rename target cannot diverge (TOCTOU). The temp dir was
+  # created under $_resolved_parent, which now equals $_re_parent.
+  _final="$_re_parent/$(basename "$_canon")"
+  case "$_final" in
+    /tmp/opencode/*) ;;
+    *) rm -rf -- "$_tmpdir"; refuse "P0B_PREFIX resolves outside /tmp/opencode before copy; refusing" ;;
+  esac
+  if [ -e "$_final" ] || [ -L "$_final" ]; then
+    rm -rf -- "$_tmpdir"
+    refuse "P0B_PREFIX destination appeared before install; refusing (possible race)"
+  fi
+  if ! mv -T -- "$_tmpdir/copy" "$_final"; then
+    rm -rf -- "$_tmpdir"
+    die "could not install prefix copy"
+  fi
+  rmdir -- "$_tmpdir" 2>/dev/null || rm -rf -- "$_tmpdir"
+  say "$B" "copying $PREFIX_SRC -> $_final"
+  PREFIX_DST="$_final"
   cmd_verify_copy
   printf 'P0B_LIVE_PREFIX_COPY path=%s bytes=%s files=%s\n' \
     "$PREFIX_DST" "$(du -sb "$PREFIX_DST" | cut -f1)" "$(find "$PREFIX_DST" -type f | wc -l)"
 }
 
 cmd_verify_copy() {
+  validate_prefix "$PREFIX_DST"
   [ -d "$PREFIX_DST/pfx" ] || die "no prefix copy at $PREFIX_DST"
   [ -d "$PREFIX_SRC/pfx" ] || die "no original prefix at $PREFIX_SRC"
   local n_src n_dst
@@ -307,6 +440,20 @@ cmd_verify_copy() {
 
 # ---------------------------------------------------------------- stage
 cmd_stage() {
+  validate_prefix "$PREFIX_DST"
+  local _canon_stage _resolved_stage
+  _canon_stage="$(realpath -m -- "$PREFIX_DST")" || refuse "P0B_PREFIX cannot be canonicalized"
+  case "$_canon_stage" in
+    /tmp/opencode/*) ;;
+    *) refuse "P0B_PREFIX canonicalizes outside /tmp/opencode; refusing" ;;
+  esac
+  [ -d "$_canon_stage/pfx" ] || die "no prefix copy at $_canon_stage; run: $0 copy"
+  _resolved_stage="$(realpath -- "$_canon_stage")" || refuse "P0B_PREFIX cannot be resolved"
+  case "$_resolved_stage" in
+    /tmp/opencode/*) ;;
+    *) refuse "P0B_PREFIX resolves outside /tmp/opencode; refusing" ;;
+  esac
+  PREFIX_DST="$_resolved_stage"
   [ -d "$PREFIX_DST/pfx" ] || die "no prefix copy at $PREFIX_DST; run: $0 copy"
   local saved="$PREFIX_DST/pfx/drive_c/users/steamuser/AppData/Local/TAT/Saved"
   local cfg="$saved/Config/Windows/GameUserSettings.ini"
@@ -339,20 +486,44 @@ EOF
 
 # ---------------------------------------------------------------- capture command
 cmd_capture_cmd() {
+  validate_capdir "$CAPDIR"
   local wid sink
   wid="$(xdotool search --onlyvisible --name 'Thick As Thieves' 2>/dev/null | head -1 || true)"
   [ -n "$wid" ] || wid="$(xdotool search --onlyvisible --name '^TAT$' 2>/dev/null | head -1 || true)"
   sink="$(pactl get-default-sink 2>/dev/null || true)"
   mkdir -p "$CAPDIR" 2>/dev/null || true
+  # GAMMA-SEC-09: never interpolate the caller path into double quotes in the
+  # generated text (`OUT="$CAPDIR"` let `";touch ...;#` break out when the owner
+  # evaluates the printed command). Emit it %q-escaped so the printed line is
+  # a single safe word; the heredoc stays unquoted only for the static
+  # WID/SINK defaults.
+  local cap_q wid_emit sink_emit
+  cap_q="$(printf '%q' "$CAPDIR")"
+  if [ -n "$wid" ]; then
+    case "$wid" in
+      *[!0-9]*) refuse "WID from xdotool is not numeric" ;;
+    esac
+    wid_emit="WID=$(printf '%q' "$wid")"
+  else
+    wid_emit='WID="$(xdotool search --onlyvisible --name '"'"'^TAT$'"'"' | head -1)"'
+  fi
+  if [ -n "$sink" ]; then
+    case "$sink" in
+      *[!A-Za-z0-9._-]*) refuse "SINK from pactl contains unexpected characters" ;;
+    esac
+    sink_emit="SINK=$(printf '%q' "$sink")"
+  else
+    sink_emit='SINK="$(pactl get-default-sink)"'
+  fi
   cat <<EOF
 # Run this ONLY after: the section 2 protection path (A or B) is chosen, the
 # copied prefix is proven in use, the expected save state exists, and the in-game
 # video settings are confirmed. Offline Mode is retired (the launcher fails).
 # It does not start the game; it records the already-running window.
 
-OUT="$CAPDIR"
-WID="${wid:-\$(xdotool search --onlyvisible --name '^TAT$' | head -1)}"
-SINK="${sink:-\$(pactl get-default-sink)}"
+OUT=$cap_q
+$wid_emit
+$sink_emit
 xdotool getwindowgeometry "\$WID"     # must print a 2560x1440 client area
 pactl list short sources | grep "\$SINK.monitor"
 
@@ -375,12 +546,13 @@ EOF
 cmd_verify() {
   while [ $# -gt 0 ]; do
     case "$1" in
-      --capdir) CAPDIR="${2:?--capdir needs a path}"; CAPFILE="$CAPDIR/route_lossless.mkv"; shift ;;
+      --capdir) CAPDIR="${2:?--capdir needs a path}"; validate_capdir "$CAPDIR"; CAPFILE="$CAPDIR/route_lossless.mkv"; shift ;;
       -h|--help) usage ;;
       *) die "unknown verify option: $1" ;;
     esac
     shift
   done
+  validate_capdir "$CAPDIR"
   [ -f "$CAPFILE" ] || die "missing capture: $CAPFILE"
   have ffprobe || die "ffprobe missing"
   have python3 || die "python3 missing"

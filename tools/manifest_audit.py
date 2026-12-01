@@ -49,9 +49,12 @@ The gate has six independent layers:
 6. **Provenance inputs** -- the ``.usmap`` mapping file (every unversioned
    property name in ``extracted/json`` comes from it) is hashed into the
    baseline when present: a changed hash always fails, absence is a loud note
-   and ``--require-usmap`` turns it into a failure. The built extractor binary
-   must be newer than its ``.cs``/``.csproj`` sources, so a stale ``bin/Release``
-   build cannot pass on source hashes alone (RE-A-10).
+   and ``--require-usmap`` turns it into a failure. Discovery is
+   ``tools/ue4ss/output`` unless ``TAT2_USMAP_ROOT`` or ``--usmap <dir>``
+   points at a fixture-owned mapping root (the self-test owns its root, so a
+   developer's symlinked real mapping can never leak in). The built extractor
+   binary must be newer than its ``.cs``/``.csproj`` sources, so a stale
+   ``bin/Release`` build cannot pass on source hashes alone (RE-A-10).
 
 Fail-closed by default. Debug opt-outs are explicit: ``--allow-stale``,
 ``--allow-unexpected-errors`` and ``--allow-tool-drift``.
@@ -1436,17 +1439,42 @@ def _pin_provenance_inputs(
     notes: list[str] = []
     payload: dict = {}
 
+    # GAMMA-SEC-04 (G-08): mapping discovery is hermetic. The self-test owns
+    # its mapping root via TAT2_USMAP_ROOT (a directory holding *.usmap
+    # files) or --usmap <dir>; production still auto-discovers
+    # tools/ue4ss/output. A directory override with no mapping fails closed
+    # with a structured line, exactly like a missing --usmap file (G-07).
+    usmap_root_env = os.environ.get("TAT2_USMAP_ROOT", "").strip()
+    discovery_label = "tools/ue4ss/output"
     if usmap_override:
-        usmaps = [Path(usmap_override)]
-        if not usmaps[0].is_file():
-            failures.append(f"provenance: --usmap {usmap_override} does not exist")
+        override_path = Path(usmap_override)
+        if override_path.is_dir():
+            discovery_label = usmap_override
+            usmaps = sorted(override_path.glob("*.usmap"))
+            if not usmaps:
+                failures.append(
+                    f"provenance: --usmap {usmap_override} has no .usmap file"
+                )
+                return payload, failures, notes
+        else:
+            usmaps = [override_path]
+            if not usmaps[0].is_file():
+                # GAMMA-SEC-03 (G-07): an explicit missing --usmap used to be
+                # recorded and then hashed anyway, raising FileNotFoundError. Fail
+                # closed here with the structured provenance line and exit 1, and
+                # never reach _sha256_file on the missing path (no traceback).
+                failures.append(f"provenance: --usmap {usmap_override} does not exist")
+                return payload, failures, notes
+    elif usmap_root_env:
+        discovery_label = usmap_root_env
+        usmaps = sorted(Path(usmap_root_env).glob("*.usmap"))
     else:
         usmaps = sorted(path for pattern in USMAP_GLOBS for path in ROOT.glob(pattern))
     if len(usmaps) > 1:
         failures.append(
-            "provenance: %d .usmap files under tools/ue4ss/output; Program.cs "
+            "provenance: %d .usmap files under %s; Program.cs "
             "auto-discovers any *.usmap, so the mapping input is ambiguous: %s"
-            % (len(usmaps), [p.name for p in usmaps])
+            % (len(usmaps), discovery_label, [p.name for p in usmaps])
         )
     if usmaps:
         usmap = usmaps[0]
@@ -1480,8 +1508,8 @@ def _pin_provenance_inputs(
             notes.append(f"provenance: usmap change accepted by refresh ({usmap.name})")
     elif require_usmap:
         failures.append(
-            "provenance: no .usmap under tools/ue4ss/output and --require-usmap is "
-            "set; run tools/ue4ss/install.sh, launch the game once, then "
+            f"provenance: no .usmap under {discovery_label} and --require-usmap "
+            "is set; run tools/ue4ss/install.sh, launch the game once, then "
             "tools/ue4ss/uninstall.sh"
         )
     else:
@@ -2269,14 +2297,17 @@ def main() -> int:
     ap.add_argument(
         "--require-usmap",
         action="store_true",
-        help="Fail when tools/ue4ss/output has no .usmap (full-tree gate; a fresh "
-        "worktree without the mapping file cannot produce dumps anyway).",
+        help="Fail when the mapping discovery root has no .usmap (full-tree "
+        "gate; a fresh worktree without the mapping file cannot produce dumps "
+        "anyway). Discovery is tools/ue4ss/output unless TAT2_USMAP_ROOT or "
+        "--usmap <dir> overrides it.",
     )
     ap.add_argument(
         "--usmap",
         default=None,
         metavar="PATH",
-        help="Explicit .usmap to pin instead of auto-discovering tools/ue4ss/output/*.usmap.",
+        help="Explicit .usmap file (or directory of .usmap files) to pin "
+        "instead of auto-discovering tools/ue4ss/output/*.usmap.",
     )
     ap.add_argument(
         "--attestation",

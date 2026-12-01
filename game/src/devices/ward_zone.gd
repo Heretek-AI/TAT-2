@@ -21,8 +21,9 @@ extends Node3D
 ## while active. A detached/synthetic ward (suites, FTUE without a loaded
 ## level) falls back to a procedural crystal-shard cluster built from the same
 ## authored zone size; the flat pane is gone. Slow wards keep a low-alpha
-## veil: their authored visual is the translucent MI_WardZone_Slow glyph quad
-## (alpha 0.015 in the cooked material) plus the NS_WardZone_Shards Niagara.
+## veil: their authored visual is the MI_WardZone_Slow glyph quad (vivid
+## magenta RGB; veil alpha is the row's authored NotStealthyOpacity 0.2)
+## plus the NS_WardZone_Shards Niagara.
 
 signal ward_activated(source: Node)
 signal ward_triggered(source: Node, body: Node)
@@ -216,13 +217,20 @@ func _build_visual() -> void:
 	if mode == "blocker":
 		_build_fallback_cluster()
 	else:
-		# Slow ward: the authored MI_WardZone_Slow quad is almost transparent
-		# (Color.a 0.015); keep a faint faceted veil, never the old solid pane.
+		# Slow ward (#146): the veil stands in for the authored slow glyph
+		# quad (SM_SlowWardZone_Quad / MI_WardZone_Slow). Tint RGB is the
+		# authored MI_WardZone_Slow Color (1.0, 0.0746, 0.9817, vivid
+		# magenta; parent M_WardZone is TranslucentGreyTransmittance so the
+		# row's Color.a 1.0 is not an opacity). Alpha is the same row's
+		# authored NotStealthyOpacity 0.2 translucency scalar. The 0.015
+		# quoted here before belongs to the sibling additive glyph
+		# MI_WardZone_Shards / M_WardZone_Translucent, not this row.
+		# Keep a faint faceted veil, never the old solid pane.
 		var mesh := PlaneMesh.new()
 		mesh.size = Vector2(maxf(zone_size_m.z, 0.2), maxf(zone_size_m.y, 0.2))
 		var mat := ShaderMaterial.new()
 		mat.shader = WARD_SHADER
-		mat.set_shader_parameter("ward_color", Color(0.427, 0.216, 0.596, 0.22))
+		mat.set_shader_parameter("ward_color", Color(1.0, 0.0746, 0.9817, 0.2))
 		mat.set_shader_parameter("energy", 1.0)
 		mat.set_shader_parameter("edge_fade", 1.0)
 		mat.set_shader_parameter("facet_scale", 3.0)

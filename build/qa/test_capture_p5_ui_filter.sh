@@ -50,8 +50,9 @@ run_filter() { # name outdir
 }
 
 TMP="$(mktemp -d /tmp/opencode/p5-filter-test.XXXXXX)"
-trap 'rm -rf "$TMP" "$ROOT/build/qa/p5-filter-tmp-out"' EXIT
-rm -rf /tmp/pwned
+ESCAPE_TARGET="$(mktemp -u /tmp/p5-filter-escape.XXXXXX)"
+trap 'rm -rf "$TMP" "$ROOT/build/qa/p5-filter-tmp-out" "$ESCAPE_TARGET"' EXIT
+rm -f "$ESCAPE_TARGET"
 
 # 1. Unknown name: exit 2 + the explicit failure line, no capture.
 CODE="$(run_filter "no_such_screen" "$TMP/unknown")"
@@ -103,23 +104,24 @@ guard_case() { # name VAR=value...
 	echo $?
 }
 
-# 3a. The issue repro: /tmp/opencode/../pwned simplifies to /tmp/pwned, which
-#     is under neither allowed root.
-CODE="$(guard_case traversal P5_OUT=/tmp/opencode/../pwned)"
+# 3a. The issue repro: a `..` escape out of the scratch root simplifies to a
+#     test-owned path under /tmp that is under neither allowed root.
+TRAVERSAL="/tmp/opencode/../$(basename "$ESCAPE_TARGET")"
+CODE="$(guard_case traversal "P5_OUT=$TRAVERSAL")"
 if [ "$CODE" = "2" ]; then
 	pass "traversal P5_OUT exits 2"
 else
 	fail "traversal P5_OUT exit=$CODE (want 2)"
 fi
-if grep -q 'P5 bad P5_OUT=/tmp/opencode/../pwned' "$TMP/guard-traversal.log"; then
+if grep -q "P5 bad P5_OUT=$TRAVERSAL" "$TMP/guard-traversal.log"; then
 	pass "traversal P5_OUT names the rejected path"
 else
 	fail "traversal P5_OUT did not print the guard line"
 fi
-if [ ! -e /tmp/pwned ]; then
+if [ ! -e "$ESCAPE_TARGET" ]; then
 	pass "traversal P5_OUT wrote nothing outside the roots"
 else
-	fail "traversal P5_OUT escaped containment (/tmp/pwned exists)"
+	fail "traversal P5_OUT escaped containment ($ESCAPE_TARGET exists)"
 fi
 
 # 3b. A tag that is not one safe component must not reach a filename.
@@ -133,8 +135,9 @@ fi
 
 # 3c. Same for the run id (it is appended to the default out dir).
 CODE="$(guard_case bad-run-id "P5_OUT=$TMP/run-ok" 'P5_RUN_ID=/abs')"
-if [ "$CODE" = "2" ] && grep -q 'P5 bad P5_RUN_ID=' "$TMP/guard-bad-run-id.log"; then
-	pass "bad P5_RUN_ID fails closed"
+if [ "$CODE" = "2" ] && grep -q 'P5 bad P5_RUN_ID=' "$TMP/guard-bad-run-id.log" &&
+	! grep -q 'P5_CAPTURE FAIL unknown shot' "$TMP/guard-bad-run-id.log"; then
+	pass "bad P5_RUN_ID fails closed before the filter"
 else
 	fail "bad P5_RUN_ID exit=$CODE (want fail-closed 2)"
 fi

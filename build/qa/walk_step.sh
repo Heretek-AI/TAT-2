@@ -34,16 +34,15 @@ case "$OUT" in
   exit 2
   ;;
 esac
-if [ -e "$(dirname -- "$OUT")" ]; then
-  PARENT_RESOLVED="$(realpath -- "$(dirname -- "$OUT")")"
-  case "$PARENT_RESOLVED" in
-  "$ROOT" | "$ROOT"/* | /tmp/opencode | /tmp/opencode/*) ;;
-  *)
-    echo "ABORT: OUT parent resolves outside the repo root or /tmp/opencode ($PARENT_RESOLVED)" >&2
-    exit 2
-    ;;
-  esac
-fi
+mkdir -p "$(dirname -- "$OUT")" || exit 2
+PARENT_RESOLVED="$(realpath -- "$(dirname -- "$OUT")")"
+case "$PARENT_RESOLVED" in
+"$ROOT" | "$ROOT"/* | /tmp/opencode | /tmp/opencode/*) ;;
+*)
+  echo "ABORT: OUT parent resolves outside the repo root or /tmp/opencode ($PARENT_RESOLVED)" >&2
+  exit 2
+  ;;
+esac
 
 DISPLAY=:99 xdotool keydown w
 sleep "$SECS"

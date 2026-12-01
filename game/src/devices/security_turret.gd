@@ -19,7 +19,10 @@ extends Node3D
 ## meshes stay with the static level batch at the identical authored transform
 ## (duplicating them here would z-fight; same rationale as alarm_eye's camera
 ## mesh), so the sweep/tracking writes the NODE rotation and the spotlight
-## follows it. Sweep timing values are untouched (issue #120 owns them).
+## follows it.
+## Sweep timing (#120): trapezoid patrol honoring the authored swivel pause
+## (dwell at each end of travel) and reset (return-to-patrol blend after
+## tracking), both from the variant metric; the 360 variant rotates continuously.
 
 signal turret_fired(source: Node, projectile: Node)
 signal turret_activated(source: Node)
@@ -55,6 +58,15 @@ const LAMP_RADIUS_M := 0.035
 ## the gun tracking through brief occlusion; firing still needs can_see().
 const TRACK_MEMORY_S := 5.0
 const TRACK_AUTO_SUCCESS_M := 5.0
+## Authored turret audio (#121): CDO OnEvent/TriggeredEvent/WarningEvent plus
+## the lever OnOff row (see audio_events.json SecurityTurret/*). The alive
+## loop is position-keyed sustained like alarm_eye's alarm_loop; alert/beeps/
+## switch are one-shots. Requests are recorded in last_*_cue even when no
+## AudioManager is live so the probe pins edges without audio hardware.
+const CUE_ALIVE_LOOP: String = "turret_alive_loop"
+const CUE_ALERT: String = "turret_alert"
+const CUE_BEEPS: String = "turret_beeps"
+const CUE_SWITCH: String = "turret_switch"
 
 var device_id: String = ""
 var family: String = "turret"
@@ -71,6 +83,13 @@ var projectile_damage: float = 10.0
 var projectile_life_s: float = 30.0
 var swivel_angle_deg: float = 0.0
 var swivel_seconds: float = 0.0
+## Authored patrol dwell (variant metric `_swivelPauseSeconds`, 1 s on the base
+## CDO, 1 s on the 90/180_Triggered rows, 0 s on static/360 rows) and
+## return-to-patrol blend (variant metric `_swivelResetTime`, 3 s base, 1 s on
+## the 90/180_Triggered rows). Both are read in configure() and honored by
+## _swivel_offset_rad() (pause) and _apply_sweep() (reset); see #120.
+var swivel_pause_seconds: float = 0.0
+var swivel_reset_seconds: float = 0.0
 var swivel_type: String = ""
 var starts_on: bool = true
 var health: float = FALLBACK_HEALTH
@@ -113,9 +132,22 @@ var _base_yaw_init: bool = false
 ## Last authored stimulus (body aim point + turret time) for MaxAge memory.
 var _last_seen_pos: Vector3 = Vector3.ZERO
 var _last_seen_time: float = -1000.0
+## Return-to-patrol blend (#120): when tracking drops, the gun eases from the
+## last tracking yaw back to the trapezoid patrol over the authored
+## swivel_reset_seconds instead of snapping. _was_tracking marks the streak;
+## _resume_from/_resume_t drive the linear blend.
+var _was_tracking: bool = false
+var _resume_from_yaw: float = 0.0
+var _resume_t: float = 1000000.0
 var _spot: SpotLight3D = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
+var _last_alive_cue: String = ""
+var _last_alert_cue: String = ""
+var _last_beeps_cue: String = ""
+var _last_switch_cue: String = ""
+var _alive_loop_pos: Vector3 = Vector3.ZERO
+var _alive_loop_started: bool = false
 
 
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
@@ -143,6 +175,16 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	projectile_life_s = float(projectile.get("life_seconds", 30.0))
 	swivel_angle_deg = _param_or_metric("_swivelAngle", "swivel_angle_deg", variant_metric, 0.0)
 	swivel_seconds = _param_or_metric("_swivelSeconds", "swivel_seconds", variant_metric, 0.0)
+	# Authored patrol dwell + return blend (#120): per-instance overrides win,
+	# then the variant metric (base 1 s pause / 3 s reset), then static 0.
+	swivel_pause_seconds = _param_or_metric("_swivelPauseSeconds",
+		"swivel_pause_seconds", variant_metric, 0.0)
+	swivel_reset_seconds = _param_or_metric("_swivelResetTime",
+		"swivel_reset_seconds", variant_metric, 0.0)
+	# Patrol starts settled (no resume blend pending); the first _apply_sweep
+	# snaps to the trapezoid instead of easing from yaw 0.
+	_was_tracking = false
+	_resume_t = swivel_reset_seconds
 	swivel_type = str(params.get("_swivelType", variant_metric.get("swivel_type", "")))
 	# A 360 variant carries the rotation type but no per-instance seconds; use
 	# the authored difficulty swivel table (12/10/8 s) instead of inventing a
@@ -176,6 +218,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	power_required = bool(power.get("require", false))
 	_build()
+	_update_light_state()
 
 
 func _difficulty_interval(metric: Dictionary, difficulty_value: int) -> float:
@@ -288,6 +331,8 @@ func activate_from(_source: Node = null) -> void:
 		return
 	is_on = true
 	_update_light_state()
+	_play_one_shot(CUE_SWITCH, "_last_switch_cue")
+	_ensure_alive_loop()
 	turret_activated.emit(self)
 
 
@@ -305,20 +350,24 @@ func tick(delta: float) -> void:
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	if not can_fire():
+		_stop_alive_loop()
 		_update_light_state()
 		return
+	_ensure_alive_loop()
 	_init_base_yaw()
 	var target: Node3D = _resolve_player()
 	if target == null:
 		_no_target_sec += delta
 		_release_alarm_if_reset()
-		_apply_sweep()
+		_apply_sweep(delta)
 		_update_light_state()
 		return
 	if can_see(target):
 		_last_seen_pos = Geometry.body_aim_point(target)
 		_last_seen_time = _time
 		_no_target_sec = 0.0
+		_was_tracking = true
+		_resume_t = swivel_reset_seconds
 		# Authored SecondsUntilAlarmTriggers: detection must persist before the
 		# security alarm is raised (guards then investigate the authored 25 m stim).
 		if not alarm_raised:
@@ -337,9 +386,11 @@ func tick(delta: float) -> void:
 			# on the last stimulus through brief occlusion or a sidestep, so
 			# a strafing player is re-acquired instead of lost. No fire here:
 			# firing still requires can_see() (range/FOV/LOS).
+			_was_tracking = true
+			_resume_t = swivel_reset_seconds
 			_aim_at(Geometry.body_aim_point(target))
 		else:
-			_apply_sweep()
+			_apply_sweep(delta)
 		# The alarm re-arms on the authored reset cadence measured from the
 		# last SEEN frame (memory only spans 5 s of the 10 s window, so the
 		# reset instant is unchanged from the pre-#94 behavior).
@@ -353,6 +404,7 @@ func _raise_alarm() -> void:
 	alarm_raised = true
 	alarm_count += 1
 	NoiseBus.emit_noise(global_position, ALARM_STIM_RANGE_M, self, ALARM_STIM_TAG)
+	_play_one_shot(CUE_ALERT, "_last_alert_cue")
 	turret_alarmed.emit(self)
 
 
@@ -396,14 +448,34 @@ func forward_direction() -> Vector3:
 
 
 func _swivel_offset_rad() -> float:
-	if swivel_seconds <= 0.0:
-		return 0.0
-	if swivel_type.find("ThreeSixty") >= 0:
-		var period: float = swivel_seconds
-		var angle: float = fmod(_time * TAU / period, TAU)
-		return -angle if swivel_type.find("CounterClockwise") >= 0 else angle
 	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
-	return amp * sin(_time * TAU / swivel_seconds)
+	var offset: float = 0.0
+	if swivel_type.find("ThreeSixty") >= 0:
+		if swivel_seconds > 0.0:
+			var period: float = swivel_seconds
+			var angle: float = fmod(_time * TAU / period, TAU)
+			offset = -angle if swivel_type.find("CounterClockwise") >= 0 else angle
+	elif swivel_seconds > 0.0 and amp > 0.0:
+		# Authored trapezoid patrol (#120): linear sweeps with a dwell at each
+		# end of travel. swivel_seconds is the one-way traverse (-amp -> +amp);
+		# the cycle opens with a +amp dwell so the virgin pose holds (the #94
+		# probe pins yaw ~+22.5 deg at 0.25 s on the 45 deg/1 s/pause 1 s
+		# 90-variant). A zero pause collapses to a triangle; a zero
+		# travel/amp row is static.
+		var travel: float = maxf(swivel_seconds, 0.001)
+		var pause: float = maxf(swivel_pause_seconds, 0.0)
+		var cycle: float = 2.0 * travel + 2.0 * pause
+		if cycle > 0.0:
+			var t: float = fmod(_time, cycle)
+			if t < pause:
+				offset = amp
+			elif t < pause + travel:
+				offset = amp - 2.0 * amp * ((t - pause) / travel)
+			elif t < 2.0 * pause + travel:
+				offset = -amp
+			else:
+				offset = -amp + 2.0 * amp * ((t - 2.0 * pause - travel) / travel)
+	return offset
 
 
 ## Capture the authored spawn yaw on the first tick. configure() runs before
@@ -417,9 +489,22 @@ func _init_base_yaw() -> void:
 
 ## Idle sweep: write the authored swivel angle onto the node rotation so the
 ## spotlight visibly sweeps. A zero-second non-360 row keeps its authored
-## static pose (rotation returns to base).
-func _apply_sweep() -> void:
-	rotation.y = _base_yaw + _swivel_offset_rad()
+## static pose (rotation returns to base). When tracking just dropped, the gun
+## eases from the last tracking yaw back to the trapezoid over the authored
+## swivel_reset_seconds (#120 FullyReset) instead of snapping.
+func _apply_sweep(delta: float) -> void:
+	var target_yaw: float = _base_yaw + _swivel_offset_rad()
+	if _was_tracking:
+		_was_tracking = false
+		_resume_from_yaw = rotation.y
+		_resume_t = 0.0
+	if swivel_reset_seconds > 0.0 and _resume_t < swivel_reset_seconds:
+		var k: float = clampf(_resume_t / maxf(swivel_reset_seconds, 0.001), 0.0, 1.0)
+		rotation.y = lerpf(_resume_from_yaw, target_yaw, k)
+		_resume_t += delta
+	else:
+		rotation.y = target_yaw
+		_resume_t = swivel_reset_seconds
 
 
 ## Tracking: aim the node (gun + spot) at a seen or recently seen point,
@@ -488,6 +573,9 @@ func _fire() -> void:
 	projectile.set("global_position", origin)
 	shots_fired += 1
 	last_projectile = projectile
+	# Authored WarningEvent: every shot beeps (CDO Play_Obj_SecurityTurret_
+	# Suspicious_Beeps); the alarm streak plays the TriggeredEvent alert.
+	_play_one_shot(CUE_BEEPS, "_last_beeps_cue")
 	turret_fired.emit(self, projectile)
 
 
@@ -498,7 +586,58 @@ func take_damage(amount: float, _source: String = "") -> void:
 	if health <= 0.0:
 		alive = false
 		is_on = false
+		_stop_alive_loop()
 	_update_light_state()
+
+
+## Authored alive loop (CDO OnEvent Play_Obj_SecurityTurret_Alive_Loop):
+## position-keyed sustained like alarm_eye's alarm_loop; started on the first
+## live tick and on activation, stopped on death/disable/teardown.
+func _ensure_alive_loop() -> void:
+	if _alive_loop_started:
+		return
+	_last_alive_cue = CUE_ALIVE_LOOP
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
+	if am == null or not am.has_method("play_cue"):
+		return
+	var pos: Variant = global_position if is_inside_tree() else null
+	am.call("play_cue", CUE_ALIVE_LOOP, pos)
+	_alive_loop_pos = global_position
+	_alive_loop_started = true
+
+
+func _stop_alive_loop() -> void:
+	if not _alive_loop_started:
+		return
+	_alive_loop_started = false
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
+	if am == null or not am.has_method("stop_cue"):
+		return
+	am.call("stop_cue", CUE_ALIVE_LOOP, _alive_loop_pos)
+
+
+## Best-effort one-shot (lantern precedent): the request is recorded even with
+## no AudioManager so the probe pins edges without audio hardware.
+func _play_one_shot(cue: String, field: String) -> void:
+	set(field, cue)
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
+	if am == null or not am.has_method("play_cue"):
+		return
+	var pos: Variant = global_position if is_inside_tree() else null
+	am.call("play_cue", cue, pos)
+
+
+func _exit_tree() -> void:
+	_stop_alive_loop()
 
 
 func _resolve_player() -> Node3D:

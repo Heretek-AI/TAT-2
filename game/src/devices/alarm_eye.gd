@@ -104,7 +104,17 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		light_range_m = maxf(float(range_cm_v) * 0.01, 0.5)
 	swivel_angle_deg = _param_or_metric("_swivelAngle", "swivel_angle_deg", variant_metric, float(metric.get("swivel_angle_deg", 45.0)))
 	swivel_seconds = _param_or_metric("_swivelSeconds", "swivel_seconds", variant_metric, float(metric.get("swivel_seconds", 10.0)))
-	swivel_pause_seconds = _param_or_metric("_swivelPauseSeconds", "swivel_pause_seconds", variant_metric, float(metric.get("swivel_pause_seconds", 2.0)))
+	# Authored variant-root pause (#120): every alarm variant authors
+	# `_swivelPauseSeconds = 3.0` at the variant root (BP_MagicAlarm_C and the
+	# Long/ShortRange rows), but the variant metric carries no swivel rows, so
+	# _param_or_metric falls through to the family 2.0 s Normal row. Prefer the
+	# variant root after per-instance params, before the family fallback.
+	var pause_root: float = float(variant_def.get("_swivelPauseSeconds", variant_metric.get("swivel_pause_seconds", metric.get("swivel_pause_seconds", 2.0))))
+	if params.has("_swivelPauseSeconds"):
+		var pv: Variant = params.get("_swivelPauseSeconds")
+		if pv is float or pv is int:
+			pause_root = float(pv)
+	swivel_pause_seconds = pause_root
 	var delay_steps_v: Variant = metric.get("alarm_delay_multipliers_by_difficulty", [1.0, 0.5, 0.1])
 	var delay_steps: Array = delay_steps_v as Array if delay_steps_v is Array else [1.0, 0.5, 0.1]
 	var diff: int = difficulty_value if difficulty_value >= 0 else int(GameState.difficulty)
@@ -236,10 +246,29 @@ func _forward() -> Vector3:
 
 
 func _swivel_offset_rad() -> float:
-	if swivel_seconds <= 0.0:
-		return 0.0
 	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
-	return amp * sin(_time * TAU / maxf(swivel_seconds, 0.001))
+	if swivel_seconds <= 0.0 or amp <= 0.0:
+		return 0.0
+	# Authored trapezoid patrol (#120, turret twin): linear sweeps with a dwell
+	# at each end over the authored swivel_pause_seconds (variant-root 3.0 s,
+	# not the family 2.0 s fallback). The cycle opens with a +amp dwell so the
+	# virgin pose holds during the pause window.
+	var travel: float = maxf(swivel_seconds, 0.001)
+	var pause: float = maxf(swivel_pause_seconds, 0.0)
+	var cycle: float = 2.0 * travel + 2.0 * pause
+	if cycle <= 0.0:
+		return 0.0
+	var t: float = fmod(_time, cycle)
+	if t < pause:
+		return amp
+	t -= pause
+	if t < travel:
+		return amp - 2.0 * amp * (t / travel)
+	t -= travel
+	if t < pause:
+		return -amp
+	t -= pause
+	return -amp + 2.0 * amp * (t / travel)
 
 
 func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:

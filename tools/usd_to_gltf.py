@@ -39,26 +39,196 @@ def read_usd_header(usda_path: str) -> dict:
     return header
 
 
+def _candidate_json_paths(in_usda: str, json_root=None) -> list:
+    """Ordered extracted/json candidates for a .usda path (no disk scan).
+
+    The extractor lays out ``extracted/anims/usd/TAT/Content/<rest>.usda``
+    beside ``extracted/json/<rest>.json`` (the CUE4Parse package dump that
+    carries the authored ``SequenceLength`` / montage ``SegmentLength``).
+    This maps the USDA remainder after ``anims/usd/`` by stripping the
+    leading ``TAT/Content`` pair, anchored at the USDA's own prefix so both
+    absolute and repo-relative invocations resolve without depending on the
+    current working directory. A second candidate is built from this file's
+    repo root for batch runs invoked from elsewhere.
+    """
+    cands = []
+    try:
+        stem_path = Path(in_usda)
+        usda_posix = in_usda.replace("\\", "/")
+        marker = "anims/usd/"
+        idx = usda_posix.find(marker)
+        if idx >= 0:
+            prefix = in_usda[:idx].replace("\\", "/")
+            # Normalise the prefix separator: "extracted/" or "/abs/.../extracted/".
+            if prefix != "" and not prefix.endswith("/"):
+                prefix += "/"
+            remainder = usda_posix[idx + len(marker) :]
+            parts = remainder.split("/")
+            if len(parts) >= 3 and parts[0] == "TAT" and parts[1] == "Content":
+                rest = "/".join(parts[2:])
+                if rest.lower().endswith(".usda"):
+                    rest = rest[: -len(".usda")] + ".json"
+                else:
+                    rest += ".json"
+                cands.append(Path(prefix + "json/" + rest))
+    except Exception:
+        pass
+    try:
+        root = (
+            Path(json_root)
+            if json_root is not None
+            else (Path(__file__).resolve().parent.parent / "extracted" / "json")
+        )
+        # Re-derive <rest> from the USDA stem path for the repo-anchored try.
+        usda_posix = in_usda.replace("\\", "/")
+        idx = usda_posix.find("anims/usd/")
+        if idx >= 0:
+            remainder = usda_posix[idx + len("anims/usd/") :]
+            parts = remainder.split("/")
+            if len(parts) >= 3 and parts[0] == "TAT" and parts[1] == "Content":
+                rest = "/".join(parts[2:])
+                if rest.lower().endswith(".usda"):
+                    rest = rest[: -len(".usda")] + ".json"
+                cands.append(root / rest)
+    except Exception:
+        pass
+    # Deduplicate while preserving order.
+    seen = set()
+    out = []
+    for cand in cands:
+        key = str(cand)
+        if key not in seen:
+            seen.add(key)
+            out.append(cand)
+    return out
+
+
+def authored_length_for_usda(in_usda: str, json_root=None) -> float | None:
+    """Authored play length for a .usda clip, or None when unresolvable.
+
+    Source of truth is the CUE4Parse package dump
+    (``extracted/json/<rest>.json``): the ``AnimSequence`` / ``AnimMontage``
+    export whose ``Name`` equals the USDA stem carries ``Properties``
+    ``SequenceLength`` -- for montages the played segment length (e.g.
+    ``AN_PaperStack__Unequip_Montage`` 0.65 s), not the linked
+    ``AnimSequence`` length (1.0 s). The returned value mirrors
+    ``tools/parse_anim_meta.py`` (`round(length, 6)`), which is the exact
+    ``anims_meta.json`` ``length`` the duration gate compares against, so a
+    retimed GLB matches the gate's authored value to the quantisation floor.
+    Nothing is synthesized: a missing file, an unparsable dump, a missing
+    export or a non-positive length all return None so the caller keeps the
+    USDA-header fallback.
+
+    The direct ``TAT/Content`` -> ``json`` mapping covers 993/995 shipped
+    clips; two wardrobe clips differ only by directory case
+    (``Wardrobe`` vs ``wardrobe``), so an exact miss falls back to a
+    stem-indexed ``rglob`` under the JSON root before giving up.
+    """
+    try:
+        stem = Path(in_usda).stem
+    except Exception:
+        return None
+    if not stem:
+        return None
+    for cand in _candidate_json_paths(in_usda, json_root):
+        try:
+            if not cand.is_file():
+                continue
+            exports = json.loads(cand.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(exports, list):
+            continue
+        for export in exports:
+            if not isinstance(export, dict):
+                continue
+            if export.get("Type") not in ("AnimSequence", "AnimMontage"):
+                continue
+            if export.get("Name") != stem:
+                continue
+            props = export.get("Properties")
+            if not isinstance(props, dict):
+                continue
+            try:
+                length = float(props.get("SequenceLength"))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(length) and length > 0.0:
+                return round(length, 6)
+            return None
+        # Candidate file exists but holds no matching export: do not fall
+        # through to the tree scan for a different package's same-stem file.
+        return None
+    # Exact-path miss (today the two wardrobe case-only drifts): scan by stem.
+    try:
+        root = (
+            Path(json_root)
+            if json_root is not None
+            else (Path(__file__).resolve().parent.parent / "extracted" / "json")
+        )
+        if root.is_dir():
+            for cand in sorted(root.rglob(stem + ".json")):
+                try:
+                    exports = json.loads(cand.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                if not isinstance(exports, list):
+                    continue
+                for export in exports:
+                    if not isinstance(export, dict):
+                        continue
+                    if export.get("Type") not in ("AnimSequence", "AnimMontage"):
+                        continue
+                    if export.get("Name") != stem:
+                        continue
+                    props = export.get("Properties")
+                    if not isinstance(props, dict):
+                        continue
+                    try:
+                        length = float(props.get("SequenceLength"))
+                    except (TypeError, ValueError):
+                        continue
+                    if math.isfinite(length) and length > 0.0:
+                        return round(length, 6)
+                    return None
+    except Exception:
+        pass
+    return None
+
+
 def compute_render_fps(
     tps: float | None,
     start_timecode: int | None,
     end_timecode: int | None,
     frame_span: float | None,
+    authored_length: float | None = None,
 ) -> dict | None:
     """Scene fps/fps_base that makes the exported clip the authored length.
 
     The USD writer emits N = end - start + 1 samples at timeCodesPerSecond, so
-    the authored length is L = N / tps. Blender maps every timecode to one
-    frame and its glTF exporter writes seconds as frame / (fps * fps_base)
-    (io_scene_gltf2/blender/exp/animation/keyframes.py), so a keyframe span of
-    `frame_span` frames lasts frame_span / (fps * fps_base). Solving that for L
-    gives the rate below; with startTimeCode == 0 the span is also the last
-    exported frame, so the GLB's max input time is exactly L.
+    the USDA-implied length is L_usda = N / tps. Blender maps every timecode
+    to one frame and its glTF exporter writes seconds as frame /
+    (fps * fps_base) (io_scene_gltf2/blender/exp/animation/keyframes.py), so
+    a keyframe span of `frame_span` frames lasts
+    frame_span / (fps * fps_base). Solving that for L gives the rate below;
+    with startTimeCode == 0 the span is also the last exported frame, so the
+    GLB's max input time is exactly L.
 
-    Returns {"fps", "fps_base", "effective_fps", "authored_length"} or None
-    when there is nothing to match: a zero or unknown keyframe span (the 23
-    single-pose additive clips legitimately export duration 0) or a missing,
-    non-positive or non-finite tps/timecode range.
+    `authored_length` is the CUE4Parse dump's authored play length
+    (``SequenceLength``; for montages the played segment, not the linked
+    sequence). When it is a finite positive number it is the retime target
+    and the USDA range is kept only as the ``usda_length`` diagnostic. That
+    is the #124 fix: ``AN_PaperStack__Unequip_Montage`` authors 0.65 s but
+    its USDA header implies 62 / 93.84616 = 0.66066 s (+1.64 %), so trusting
+    the header ships a ~10.7 ms slow clip. Every other shipped clip agrees
+    with its dump within tolerance, so preferring the dump is exact for the
+    outlier and a no-op (within quantisation) elsewhere.
+
+    Returns {"fps", "fps_base", "effective_fps", "authored_length",
+    "length_source", ["usda_length"]} or None when there is nothing to
+    match: a zero or unknown keyframe span (the 23 single-pose additive
+    clips legitimately export duration 0) or a missing, non-positive or
+    non-finite tps/timecode range (with no usable authored override).
     """
     if frame_span is None or not math.isfinite(frame_span) or frame_span <= 0:
         return None
@@ -71,19 +241,33 @@ def compute_render_fps(
         or end_timecode < start_timecode
     ):
         return None
-    authored_length = (end_timecode - start_timecode + 1) / tps
-    effective_fps = frame_span / authored_length
+    usda_length = (end_timecode - start_timecode + 1) / tps
+    length_source = "usda_header"
+    target_length = usda_length
+    if authored_length is not None:
+        try:
+            authored_value = float(authored_length)
+        except (TypeError, ValueError):
+            authored_value = float("nan")
+        if math.isfinite(authored_value) and authored_value > 0.0:
+            target_length = authored_value
+            length_source = "authored_json"
+    effective_fps = frame_span / target_length
     if not math.isfinite(effective_fps) or effective_fps <= 0:
         return None
     # Blender's render.fps is an integer; fps_base carries the fraction, and
     # the exporter multiplies the two.
     fps = max(1, round(effective_fps))
-    return {
+    retime: dict = {
         "fps": fps,
         "fps_base": effective_fps / fps,
         "effective_fps": effective_fps,
-        "authored_length": authored_length,
+        "authored_length": target_length,
+        "length_source": length_source,
     }
+    if length_source == "authored_json":
+        retime["usda_length"] = usda_length
+    return retime
 
 
 def convert_one(in_usda: str, out_glb: str) -> dict:
@@ -156,14 +340,20 @@ def convert_one(in_usda: str, out_glb: str) -> dict:
     # solves for the rate that makes that span last the authored seconds;
     # zero-span single-pose clips keep the legacy sample-rate mapping (they
     # export duration 0 by design). Default 24fps would silently slow every
-    # clip ~2.5x, so the USDA header is always the source of truth.
+    # clip ~2.5x. The authored CUE4Parse dump (SequenceLength; for montages
+    # the played segment) is the source of truth when it resolves: #124's
+    # AN_PaperStack__Unequip_Montage authors 0.65 s while its USDA header
+    # implies 62 / 93.84616 = 0.66066 s, so the header alone ships a
+    # ~10.7 ms slow clip. The dump lookup never invents a length -- a miss
+    # keeps the USDA-header fallback.
     header = read_usd_header(in_usda)
     tps = header["tps"]
     span = max(
         (a["frame_range"][1] - a["frame_range"][0] for a in result["actions"]),
         default=0.0,
     )
-    retime = compute_render_fps(tps, header["start"], header["end"], span)
+    authored = authored_length_for_usda(in_usda)
+    retime = compute_render_fps(tps, header["start"], header["end"], span, authored)
     if retime is not None:
         bpy.context.scene.render.fps = retime["fps"]
         bpy.context.scene.render.fps_base = retime["fps_base"]

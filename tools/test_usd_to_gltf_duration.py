@@ -232,7 +232,7 @@ class AuthoredLengthLookupTest(unittest.TestCase):
                 "AN_PaperStack__Unequip_Montage",
                 0.65,
             )
-            found = _authored_length_for_usda(str(usda))
+            found = _authored_length_for_usda(str(usda), json_root=json_root)
             self.assertAlmostEqual(found, 0.65, delta=1e-12)
 
     def test_missing_dump_returns_none(self):
@@ -253,7 +253,8 @@ class AuthoredLengthLookupTest(unittest.TestCase):
             )
             usda.parent.mkdir(parents=True, exist_ok=True)
             usda.write_text("#usda 1.0\n", encoding="utf-8")
-            self.assertIsNone(_authored_length_for_usda(str(usda)))
+            json_root = tmp_path / "extracted" / "json"
+            self.assertIsNone(_authored_length_for_usda(str(usda), json_root=json_root))
 
     def test_case_only_wardrobe_miss_resolves_by_stem(self):
         if _authored_length_for_usda is None:
@@ -282,8 +283,39 @@ class AuthoredLengthLookupTest(unittest.TestCase):
                 "AN_ThiefCotter_WardrobeIdle",
                 10.0,
             )
-            found = _authored_length_for_usda(str(usda))
+            found = _authored_length_for_usda(str(usda), json_root=json_root)
             self.assertAlmostEqual(found, 10.0, delta=1e-12)
+
+    def test_stem_fallback_keeps_package_identity(self):
+        # A same-stem dump from another package must not supply the length:
+        # Art/B/AN_Idle.json is rejected for an Art/A/AN_Idle.usda clip, and
+        # the case-only package drift (Art/a vs Art/A) still resolves.
+        if _authored_length_for_usda is None:
+            self.fail("usd_to_gltf.authored_length_for_usda is missing (#124 fix)")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            usda = (
+                tmp_path
+                / "extracted"
+                / "anims"
+                / "usd"
+                / "TAT"
+                / "Content"
+                / "Art"
+                / "A"
+                / "AN_Idle.usda"
+            )
+            usda.parent.mkdir(parents=True, exist_ok=True)
+            usda.write_text("#usda 1.0\n", encoding="utf-8")
+            json_root = tmp_path / "extracted" / "json"
+            # Wrong package only: no package-path match, so no length.
+            self._write_dump(json_root, "Art/B/AN_Idle.json", "AN_Idle", 2.0)
+            self.assertIsNone(_authored_length_for_usda(str(usda), json_root=json_root))
+            # Correct package under a case-only drift wins over the wrong
+            # package's same-stem dump (sorted order would prefer Art/B).
+            self._write_dump(json_root, "Art/a/AN_Idle.json", "AN_Idle", 1.0)
+            found = _authored_length_for_usda(str(usda), json_root=json_root)
+            self.assertAlmostEqual(found, 1.0, delta=1e-12)
 
     def test_length_mirrors_parse_anim_meta_rounding(self):
         # parse_anim_meta.py stores round(length, 6); the retime target must
@@ -321,7 +353,7 @@ class AuthoredLengthLookupTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            found = _authored_length_for_usda(str(usda))
+            found = _authored_length_for_usda(str(usda), json_root=json_root)
             self.assertAlmostEqual(found, 6.666666, delta=1e-12)
 
 

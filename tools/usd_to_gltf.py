@@ -159,15 +159,39 @@ def authored_length_for_usda(in_usda: str, json_root=None) -> float | None:
         # Candidate file exists but holds no matching export: do not fall
         # through to the tree scan for a different package's same-stem file.
         return None
-    # Exact-path miss (today the two wardrobe case-only drifts): scan by stem.
+    # Exact-path miss (today the two wardrobe case-only drifts): scan by
+    # package-relative path, case-insensitively. A bare stem scan can select
+    # another package's same-stem dump (Art/B/AN_Idle.json for an
+    # Art/A/AN_Idle.usda clip), so only a candidate whose path under the JSON
+    # root matches the USDA's package-relative remainder (case-insensitive)
+    # is accepted. No package-path match returns None.
     try:
         root = (
             Path(json_root)
             if json_root is not None
             else (Path(__file__).resolve().parent.parent / "extracted" / "json")
         )
-        if root.is_dir():
+        expected_rel = None
+        usda_posix = in_usda.replace("\\", "/")
+        idx = usda_posix.find("anims/usd/")
+        if idx >= 0:
+            remainder = usda_posix[idx + len("anims/usd/") :]
+            parts = remainder.split("/")
+            if len(parts) >= 3 and parts[0] == "TAT" and parts[1] == "Content":
+                rest = "/".join(parts[2:])
+                if rest.lower().endswith(".usda"):
+                    rest = rest[: -len(".usda")] + ".json"
+                else:
+                    rest += ".json"
+                expected_rel = rest.lower()
+        if root.is_dir() and expected_rel is not None:
             for cand in sorted(root.rglob(stem + ".json")):
+                try:
+                    cand_rel = cand.relative_to(root).as_posix().lower()
+                except ValueError:
+                    continue
+                if cand_rel != expected_rel:
+                    continue
                 try:
                     exports = json.loads(cand.read_text(encoding="utf-8"))
                 except Exception:

@@ -15,7 +15,7 @@ baseline matches); `make gate-ratchet` `GATE_RATCHET: PASS` (`measured_on=a0030f
 Report: [`docs/reports/wave-20261201.md`](reports/wave-20261201.md);
 census: [`docs/reports/audit-census-20261201.md`](reports/audit-census-20261201.md);
 P0 restore: [`docs/reports/p0-levels-restore.md`](reports/p0-levels-restore.md);
-GPU adjud: [`docs/reports/logs/gpu-adjud-20261201/ADJUDICATION.md`](logs/gpu-adjud-20261201/ADJUDICATION.md).
+GPU adjud: [`docs/reports/logs/gpu-adjud-20261201/ADJUDICATION.md`](reports/logs/gpu-adjud-20261201/ADJUDICATION.md).
 No wrapper/producer/gate code changed; gamma + docs lanes left unmerged (see wave report).
 
 - **Gates:** compile **244/0**, run_tests **336** `fails=0`, M2 **12/0**,

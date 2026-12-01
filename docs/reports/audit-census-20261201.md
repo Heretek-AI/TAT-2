@@ -7,7 +7,7 @@
   (`tat2-docs76`, `tat2-gamma74/75`, `tat2-regameplay`, `tat2-remodels`).
   No repo writes, no Godot, no gates (integrator run untouched).
 - Census counts at HEAD: **`game/src` 121 `.gd` / `tools` 65 `.py` /
-  `game/tests` 103 `.gd` + `e2e` 10 `.gd`** (216 files total, ~78,741 src lines).
+  `game/tests` 103 `.gd` + `e2e` 10 `.gd`** (299 files total: 121 + 65 + 103 + 10, ~78,741 src lines).
 
 ## Lane index
 
@@ -243,8 +243,9 @@ No new findings except hermeticity #129.
 
 ## 10. Gaps (honest residuals — zero files unaudited)
 
-- **G1.** No standalone `slice-devices-*.md` exists on disk (only 4 slice reports:
-  ai, missions-ui, player, tools). Devices coverage is proven instead by 8 filed
+- **G1.** At census time no standalone `slice-devices-*.md` existed on disk (only 4 slice reports:
+  ai, missions-ui, player, tools); see now [`docs/reports/slice-devices-audit.md`](slice-devices-audit.md).
+  Devices coverage is proven instead by 8 filed
   issues with anchors + remodels TURRET 11/11 + gates (P1_WARD 44/0, DEVICES_RUNTIME
   58512, P1_BEAMS 9/0). All 11 + loader mapped; none unaudited.
 - **G2.** 15 `ui/` files carry "slice-scoped, gated, no finding" rather than a

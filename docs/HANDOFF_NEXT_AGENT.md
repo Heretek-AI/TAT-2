@@ -37,7 +37,7 @@ directly — always land through a PR.
 | Security | Sonar quality gate green (S5445 temp-file fix); approvals externalized to PR review + branch ruleset (attestation is tamper-evident, not proof) |
 | Sonar / hygiene | Sonar + CodeQL green; GDScript ratchet green; hygiene machine-paths green; workflow-security flags the org-template `ocr.yml` issue_comment trigger (org side, untouched) |
 | WIP branches | `wave1/integration-69-72-73` merged — safe to delete. Still open: `wip/phase3-played-route-20261128` (blocked, unmerged) |
-| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 implemented this wave** (Alpha T2/T3, pending PR). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
+| Issues | Closed in Wave-1 (PR #78): **#69 #72 #73**. **#70 #71 merged this wave** (Alpha T2/T3 via PR #84). Still open: **#13** (owner-only Cleanout live capture), **#74 #75** (gamma harness lanes), **#76** (delta docs/ratchet lane), **#81** (M2.3 clock tracking) |
 
 ## 2. What landed in Phase 3C (PR #22)
 

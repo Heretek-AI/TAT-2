@@ -3992,7 +3992,9 @@ def extract_levels():
                 content_applied.extend(co_block["rules"])
             dst = levels_dir / prel.with_suffix(".tatlevel.json")
             dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(json.dumps(pdata))
+            tmp_dst = dst.with_suffix(".tatlevel.json.tmp")
+            tmp_dst.write_text(json.dumps(pdata))
+            os.replace(tmp_dst, dst)
             count += 1
             total_meshes += len(pdata["meshes"])
             total_lights += len(pdata["lights"])

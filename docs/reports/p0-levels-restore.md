@@ -41,7 +41,12 @@ Pick one before the next producer change:
    then swap directories (or delete each stale file only after its replacement
    is on disk).
 3. **Minimum**: move the stale-delete loop to *after* the regeneration pass,
-   deleting only files not in the newly written set.
+   deleting only files not in the newly written set. The minimum alone still
+   requires the temp-file + `os.replace()` write path: every payload
+   (rewritten or new) must go to a temporary file in the same directory with
+   a subsequent `os.replace()` onto the destination, so a partial write never
+   leaves a truncated `*.tatlevel.json` in place. Recovery from an
+   interrupted write remains re-extracting the affected level.
 
 Also consider a pre-flight disk-space check (`shutil.disk_usage`) that fails
 closed before the unlink pass. Any producer change must be followed by

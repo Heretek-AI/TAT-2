@@ -24,6 +24,7 @@ signal lockpick_updated(active: bool, progress: float, lock_level: int)
 
 const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
+const ReactionRoles := preload("res://src/ai/reaction_roles.gd")
 
 ## Half-turn swing target in radians (90 degrees about pivot-local +Y).
 const OPEN_YAW_RAD: float = PI * 0.5
@@ -49,6 +50,20 @@ const OPENING_CREAK_M: float = 5.0
 ## Named and branched on so an absent flag is DELIBERATELY the authored default
 ## rather than an `else` accident. Do not flip this to `false`: see §7.1.
 const AUTHORED_CAN_BE_LOCKPICKED_DEFAULT: bool = true
+
+## Authored SawIncorrectObject sender identity (`DT_ReactionEvents` row
+## `SawIncorrectObject`, verified against
+## `extracted/json/AI/Data/DT_ReactionEvents.json`): the wrong-object event
+## targets this actor class (`/Script/TAT.TATSwingingDoor`), the default role
+## is None, and the conditional role is `AI.Behavior.Role.Fixer` (max 1,
+## grace 0.0 s). The guard-side claimant (sight of a wrong-state door) is
+## unwired — guard_ai is owned by #89 — so this is the sender half: the door
+## announces the event into the registry and a future listener claims Fixer
+## through `ReactionRoles.claim_fixer`. No invented values: row name, target
+## path and role tag are the authored strings, caps live in reaction_roles.
+const SAW_INCORRECT_OBJECT_ROW := "SawIncorrectObject"
+const SAW_INCORRECT_OBJECT_TARGET := "/Script/TAT.TATSwingingDoor"
+const SAW_INCORRECT_OBJECT_FIXER_TAG := "AI.Behavior.Role.Fixer"
 
 var door_entry: Dictionary = {}
 var level_loader: Node = null
@@ -606,3 +621,27 @@ func interact(actor: Node) -> void:
 func _on_swing_finished() -> void:
 	_tweening = false
 	_update_leaf_collision()
+
+
+## Registry key for this door's SawIncorrectObject event. Stable per door
+## instance (mirrors the `"combat:%d"` key convention in guard_ai), unique
+## across doors. Pure so tests can pin the format without a tree.
+static func fixer_event_key_for(door_id: int) -> String:
+	return "saw_incorrect_object:%d" % door_id
+
+
+## This door's SawIncorrectObject event key (see fixer_event_key_for).
+func saw_incorrect_object_key() -> String:
+	return fixer_event_key_for(get_instance_id())
+
+
+## Announce a wrong-object event for this door: stamps the emit instant in the
+## registry so the authored zero grace is anchored to the event, not to the
+## first claim. Returns the event key a listener passes to
+## `ReactionRoles.claim_fixer`. PORT INFERENCE (stated): the cook carries no
+## per-sight emitter call, so the door owns the announce and the registry owns
+## the caps; the guard perception that should call this is #89's seam.
+func announce_saw_incorrect_object(now_ms: int) -> String:
+	var key: String = saw_incorrect_object_key()
+	ReactionRoles.open_fixer_event(key, now_ms)
+	return key

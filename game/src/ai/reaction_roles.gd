@@ -8,10 +8,12 @@ extends RefCounted
 ##     Panting/FootstepStim_Running
 ##   Phonograph             -> Investigator max 0 (nobody investigates)
 ##   Combat                 -> default Combat.RangedAttack, Chaser max 1, grace 5.0
-##   SawIncorrectObject     -> Fixer max 1
-## The port has no roles at all: `_hear` is a broadcast, so one footstep pulls
-## every guard in radius (RE-I-12). This module is the registry the listener
-## consults before it moves.
+##   SawIncorrectObject     -> Fixer max 1, grace 0.0 (registry + door sender
+##     land here; the guard-side claimant is unwired, see claim_fixer)
+## The port's listener is still a broadcast: `_hear` pulls every guard in
+## radius (RE-I-12). This module is the registry the listener consults before
+## it moves: hearing (investigator/standby), combat (chaser/ranged) and the
+## SawIncorrectObject Fixer row are all capped here.
 ##
 ## SEMANTICS (inference, stated): an "event" is one emitted stimulus, identified
 ## by `NoiseBus`'s monotonic `event_id`. The authored registration grace is the
@@ -29,6 +31,7 @@ const ROLE_INVESTIGATOR := "investigator"
 const ROLE_STANDBY := "standby"
 const ROLE_CHASER := "chaser"
 const ROLE_RANGED := "ranged"
+const ROLE_FIXER := "fixer"
 const ROLE_NONE := "none"
 
 ## Authored caps (DT_ReactionEvents).
@@ -39,6 +42,12 @@ const LIGHT_INVESTIGATOR_GRACE_S := 0.0
 const PHONOGRAPH_INVESTIGATOR_MAX := 0
 const CHASER_MAX := 1
 const CHASER_GRACE_S := 5.0
+## SawIncorrectObject row: default None, conditional AI.Behavior.Role.Fixer,
+## RegistrationGracePeriod 0.0, MaxRegistrants 1. The zero grace means the
+## window is the emit instant: only claims stamped at the announced time take
+## Fixer; everyone else reads the authored default (ROLE_NONE).
+const FIXER_MAX := 1
+const FIXER_GRACE_S := 0.0
 
 ## Stimulus tags that route to their own row. Everything else uses the severity
 ## row (Heavy -> HeavyStim, Light -> light rows).
@@ -49,11 +58,15 @@ const STIM_PHONOGRAPH := "AI.Stim.Hearing.Device.Phonograph"
 static var _events: Dictionary = {}
 ## target key -> { "opened_ms": int, "claims": { listener_id: ms } } for Combat.
 static var _combat: Dictionary = {}
+## door key -> { "opened_ms": int, "claims": { listener_id: ms } } for the
+## SawIncorrectObject Fixer row (target actor type TATSwingingDoor).
+static var _fixer: Dictionary = {}
 static var _next_event_id: int = 0
 static var _granted_investigator: int = 0
 static var _granted_standby: int = 0
 static var _granted_chaser: int = 0
 static var _granted_ranged: int = 0
+static var _granted_fixer: int = 0
 
 
 ## Monotonic stimulus id. `NoiseBus` stamps it on every record; exposed so a
@@ -66,11 +79,13 @@ static func next_event_id() -> int:
 static func reset() -> void:
 	_events.clear()
 	_combat.clear()
+	_fixer.clear()
 	_next_event_id = 0
 	_granted_investigator = 0
 	_granted_standby = 0
 	_granted_chaser = 0
 	_granted_ranged = 0
+	_granted_fixer = 0
 
 
 ## Investigator cap + grace for a stimulus. Heavy rows wait 0.5 s for
@@ -138,10 +153,47 @@ static func claim_combat(target_key: String, listener_id: int, now_ms: int, want
 	return ROLE_RANGED
 
 
+## Authored SawIncorrectObject pair: `DefaultRole = None` for everyone, plus
+## **one** `AI.Behavior.Role.Fixer` (max 1, 0.0 s registration grace) against
+## the target swinging door. The door announces the event (see
+## `swinging_door.announce_saw_incorrect_object`), which stamps the emit
+## instant; only claims stamped at that same instant take Fixer, everyone else
+## reads the authored default ROLE_NONE. There is no wants_fixer tier: a guard
+## either saw the incorrect object or it did not, so the first claimant wins
+## (arrival order, same EQS caveat as the hearing rows). The guard-side
+## claimant (sight of a wrong-state door) is unwritten: guard_ai is owned by
+## #89, so this is the registry half plus the door sender, and the listener
+## wiring is a stacking seam for that lane.
+static func open_fixer_event(door_key: String, now_ms: int) -> void:
+	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
+	if ev.is_empty():
+		_fixer[door_key] = {"opened_ms": now_ms, "claims": {}}
+	else:
+		# A repeat announce is a new event: re-arm the window, keep the
+		# existing claimants (re-claim by the same listener stays Fixer).
+		ev["opened_ms"] = now_ms
+
+
+static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> String:
+	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
+	if ev.is_empty():
+		ev = {"opened_ms": now_ms, "claims": {}}
+		_fixer[door_key] = ev
+	var claims: Dictionary = ev["claims"] as Dictionary
+	if claims.has(listener_id):
+		return ROLE_FIXER
+	var open: bool = now_ms - int(ev["opened_ms"]) <= int(round(FIXER_GRACE_S * 1000.0))
+	if open and claims.size() < FIXER_MAX:
+		claims[listener_id] = now_ms
+		_granted_fixer += 1
+		return ROLE_FIXER
+	return ROLE_NONE
+
+
 ## Drop expired events so a long session does not grow the registry. A hearing
 ## event lives for its grace window plus one second of slack (late listeners
 ## must still read Standby from the same id), a combat event for the chaser
-## grace window.
+## grace window, a fixer event for its (zero) grace window plus the same slack.
 static func prune(now_ms: int) -> void:
 	for id: Variant in _events.keys():
 		var ev: Dictionary = _events[id] as Dictionary
@@ -151,18 +203,25 @@ static func prune(now_ms: int) -> void:
 		var ev: Dictionary = _combat[key] as Dictionary
 		if now_ms - int(ev["opened_ms"]) > int(round(CHASER_GRACE_S * 1000.0)) + 1000:
 			_combat.erase(key)
+	for fkey: Variant in _fixer.keys():
+		var fev: Dictionary = _fixer[fkey] as Dictionary
+		if now_ms - int(fev["opened_ms"]) > int(round(FIXER_GRACE_S * 1000.0)) + 1000:
+			_fixer.erase(fkey)
 
 
 static func stats() -> Dictionary:
 	return {
 		"events": _events.size(),
 		"combat_events": _combat.size(),
+		"fixer_events": _fixer.size(),
 		"investigators": _granted_investigator,
 		"standby": _granted_standby,
 		"chasers": _granted_chaser,
 		"ranged": _granted_ranged,
+		"fixers": _granted_fixer,
 		"investigator_max": INVESTIGATOR_MAX,
 		"chaser_max": CHASER_MAX,
+		"fixer_max": FIXER_MAX,
 	}
 
 
@@ -176,6 +235,14 @@ static func claim_count(event_id: int) -> int:
 
 static func combat_claim_count(target_key: String) -> int:
 	var ev: Dictionary = _combat.get(target_key, {}) as Dictionary
+	if ev.is_empty():
+		return 0
+	return (ev["claims"] as Dictionary).size()
+
+
+## Fixers currently registered on a door event (tests / diagnostics).
+static func fixer_claim_count(door_key: String) -> int:
+	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
 	if ev.is_empty():
 		return 0
 	return (ev["claims"] as Dictionary).size()

@@ -16,7 +16,10 @@ extends SceneTree
 ##   6. the HUD exposes the jaw-trap status icon above the Light Gem;
 ##   7. the slow-ward veil tint is the authored MI_WardZone_Slow Color RGB
 ##      with the row's authored NotStealthyOpacity alpha (#146), never the
-##      invented mauve.
+##      invented mauve;
+##   8. the vine-lock shader reads the authored line mask luminance-direct
+##      (TAT-2 #145): no `1.0 -` inversion vs the glyph, matching the UE
+##      opacity slot (bright = present).
 ##
 ## Run (one Godot at a time, shared lock):
 ##   flock /tmp/opencode/tat2-godot.lock -c \
@@ -36,6 +39,8 @@ const MISSION_SCRIPT := "res://src/missions/mission_controller.gd"
 const RUNTIME_PATH := "res://data/generated/gameplay/devices_runtime.json"
 const MATERIALS_PATH := "res://data/generated/materials.json"
 const LEVEL_PATH := "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"
+const VINE_SHADER_PATH := "res://src/core/tat_vine_lock.gdshader"
+const VINE_MI_PATH := "/Game/Art/Effects/DoorWard/MI_DoorWard_OneSided_Green"
 
 const WARD_ID := "guildhall/Guildhall_Gameplay:BP_WardZone_Blocker_C_31"
 const SLOW_WARD_ID := "guildhall/Guildhall_Gameplay:BP_WardZone_Slow_C_1"
@@ -459,8 +464,11 @@ func _run() -> void:
 		"missing slow ward record in devices_runtime.json")
 	if not slow_rec.is_empty():
 		var slow_ward: Node3D = ward_scr.new() as Node3D
-		get_root().add_child(slow_ward)
+		# Configure before entering the tree (the device_layer order):
+		# _ready() builds visuals from the default blocker mode, so an
+		# add_child-first order would poison a slow ward and leave _veil null.
 		slow_ward.call("configure", slow_rec, defaults, 1)
+		get_root().add_child(slow_ward)
 		await process_frame
 		_check(str(slow_ward.get("mode")) == "slow", "slow record builds a slow-mode ward",
 			"slow ward mode=%s" % str(slow_ward.get("mode")))
@@ -489,6 +497,33 @@ func _run() -> void:
 		_check(absf(slow_opacity - AUTHORED_SLOW_VEIL.a) < 0.001,
 			"materials.json MI_WardZone_Slow NotStealthyOpacity 0.2 still governs the veil alpha",
 			"MI_WardZone_Slow NotStealthyOpacity=%s" % slow_opacity)
+
+	# ---- 9. Vine line-mask orientation (TAT-2 #145) ----------------------
+	# The authored T_DoorWard_Lines.png is sparse white on transparent black
+	# (alpha mean ~0.05) and sits in the UE opacity slot of
+	# MI_DoorWard_OneSided_Green, so bright = present: the shader must read
+	# luminance directly, exactly like the glyph branch on the same veil.
+	var vine_shader: Shader = load(VINE_SHADER_PATH) as Shader
+	_check(vine_shader != null and vine_shader.get_code() != "",
+		"vine-lock shader loads headless (parse-level compile pin)",
+		"tat_vine_lock.gdshader failed to load")
+	var vine_src: String = _read_text(VINE_SHADER_PATH)
+	_check(not vine_src.is_empty() and vine_src.find("1.0 - dot") < 0,
+		"vine-lock shader has no `1.0 -` luminance inversion",
+		"vine-lock shader still inverts a mask branch")
+	var lines_direct: bool = vine_src.find("float lines_a = dot(texture(lines_tex") >= 0 \
+		and vine_src.find("float lines_b = dot(texture(lines_tex") >= 0
+	var glyph_direct: bool = vine_src.find("float glyph_a = dot(texture(glyph_tex") >= 0 \
+		and vine_src.find("float glyph_b = dot(texture(glyph_tex") >= 0
+	_check(lines_direct and glyph_direct,
+		"lines and glyph masks share one orientation: plain luminance (bright = present)",
+		"lines_direct=%s glyph_direct=%s" % [lines_direct, glyph_direct])
+	var vine_mi: Dictionary = (_load_json(MATERIALS_PATH).get(VINE_MI_PATH, {})) as Dictionary
+	var vine_texs: Dictionary = vine_mi.get("texs", {}) as Dictionary
+	_check(str(vine_texs.get("opacity", "")).ends_with("/T_DoorWard_Lines.png") \
+		and str(vine_texs.get("albedo", "")).ends_with("/T_DoorWard_Glyph_Hand.png"),
+		"authored MI_DoorWard_OneSided_Green: lines in opacity, glyph in albedo (bright = present)",
+		"vine MI texs=%s" % str(vine_texs))
 
 	_finish()
 
@@ -519,6 +554,14 @@ func _load_json(path: String) -> Dictionary:
 		return {}
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+func _read_text(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		push_error("[p1-ward] missing ", path)
+		return ""
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	return "" if f == null else f.get_as_text()
 
 
 func _record_transform(rec: Dictionary) -> Transform3D:

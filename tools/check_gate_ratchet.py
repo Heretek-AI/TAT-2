@@ -73,6 +73,22 @@ POSTSTAMP_MIN_PASS = 300
 # allowlisted ERROR count. Current sizes: e2e ~4.3k, run_tests ~3.6k, a2 ~250.
 LARGE_LOG_MIN_LINES = {"e2e": 4000, "run_tests": 3000, "e2e_a2": 200}
 
+# The small-but-real gate logs have the same forgery shape: one summary line
+# plus coherent STARTED/FINISHED stamps satisfies every other check, so a
+# 5-line hand-assembled stub reads as a measurement. Pin each floor below its
+# real size with headroom (audit 164, producer_tests 531, compile 36,
+# gate_manifest 10, string_audit 35, texture_cap 18, literal_greps 10 at
+# 1ceb67d); raise, never lower.
+SMALL_LOG_MIN_LINES = {
+    "audit": 100,
+    "compile": 25,
+    "gate_manifest": 8,
+    "literal_greps": 8,
+    "producer_tests": 400,
+    "string_audit": 25,
+    "texture_cap": 12,
+}
+
 
 class DuplicateKeyError(ValueError):
     """Raised when the ratchet JSON repeats a key (json's last-wins is unsafe)."""
@@ -1345,9 +1361,12 @@ def main() -> int:
             print(f"PASS: {log_name} records {marker}")
 
     # A gate log that keeps its summary/footer but is otherwise gutted is not a
-    # measurement. Pin a minimum size for the three large logs; a 10-line e2e
-    # stub fails even if its summary and ERROR count look right.
-    for log_name, min_lines in sorted(LARGE_LOG_MIN_LINES.items()):
+    # measurement. Pin a minimum size for the large logs and for the
+    # small-but-real logs; a 5-line audit stub fails even if its summary and
+    # stamps look right.
+    for log_name, min_lines in sorted(
+        {**LARGE_LOG_MIN_LINES, **SMALL_LOG_MIN_LINES}.items()
+    ):
         filename = f"{log_name}.log"
         lpath = log_dir / filename
         if not lpath.is_file():

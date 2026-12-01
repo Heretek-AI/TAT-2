@@ -58,7 +58,13 @@ public static class Program
     {
         if (args.Length == 0) { Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|selftest-face-mean|all> [opts]"); return 1; }
         // No pak mount / Oodle / game access for the pure face-mean regression.
-        if (args[0] == "selftest-face-mean") return Exporter.SelfTestFaceMean();
+        // Help wins over the early return: `selftest-face-mean --help` prints
+        // usage instead of running the regression.
+        if (args[0] == "selftest-face-mean")
+        {
+            if (args.Skip(1).Any(a => a is "--help" or "-h" or "-?" or "help")) { PrintUsage(); return 0; }
+            return Exporter.SelfTestFaceMean();
+        }
         if (args[0] is "--help" or "-h" or "-?" or "help") { PrintUsage(); return 0; }
         Opts opt;
         try { opt = Opts.Parse(args.Skip(1).ToArray()); }
@@ -307,9 +313,14 @@ public sealed class Opts
     public static Opts Parse(string[] a)
     {
         var o = new Opts();
-        string Take(int i, string flag)
+        string Take(int i, string flag, bool rejectFlagLike = false)
         {
-            if (i + 1 >= a.Length)
+            // Path options must not swallow the next flag as their value:
+            // `probe --out --overwrite` is a missing value, not an output
+            // root named "--overwrite". --filter is exempt: a regex can
+            // legitimately begin with a hyphen.
+            if (i + 1 >= a.Length
+                || (rejectFlagLike && a[i + 1].StartsWith("--", StringComparison.Ordinal)))
                 throw new UsageException($"missing value for {flag}");
             return a[i + 1];
         }
@@ -317,9 +328,9 @@ public sealed class Opts
         {
             switch (a[i])
             {
-                case "--game": o.Game = Take(i, "--game"); i++; break;
-                case "--out": o.Out = Take(i, "--out"); i++; break;
-                case "--usmap": o.Usmap = Take(i, "--usmap"); i++; break;
+                case "--game": o.Game = Take(i, "--game", rejectFlagLike: true); i++; break;
+                case "--out": o.Out = Take(i, "--out", rejectFlagLike: true); i++; break;
+                case "--usmap": o.Usmap = Take(i, "--usmap", rejectFlagLike: true); i++; break;
                 case "--filter":
                     var pattern = Take(i, "--filter"); i++;
                     try { o.Filter = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromSeconds(2)); }

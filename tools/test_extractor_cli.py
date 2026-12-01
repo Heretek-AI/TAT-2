@@ -115,6 +115,14 @@ def main() -> None:
         "public bool ShowHelp" in src,
         "ShowHelp is carried on Opts for the option-position --help",
     )
+    # Path options must not swallow a following flag (review: --out
+    # --overwrite); --filter/--threads handling is unchanged.
+    check(
+        src.count("rejectFlagLike: true") == 3,
+        "only --game/--out/--usmap reject flag-like values",
+    )
+    check('Take(i, "--filter")' in src, "--filter value handling is unchanged")
+    check('Take(i, "--threads")' in src, "--threads value handling is unchanged")
     # Defaults a valid invocation relies on are unchanged.
     check('Out = "extracted"' in src, 'default --out is still "extracted"')
     check(
@@ -135,6 +143,10 @@ def main() -> None:
     check_usage_error(["probe", "--threds", "4"], "unknown option '--threds'")
     check_usage_error(["probe", "--filter", "(["], "invalid value for --filter")
     check_usage_error(["probe", "extra"], "unknown option 'extra'")
+    # A following flag is not a path value: same missing-value error.
+    check_usage_error(["probe", "--game", "--out"], "missing value for --game")
+    check_usage_error(["probe", "--out", "--overwrite"], "missing value for --out")
+    check_usage_error(["probe", "--usmap", "--overwrite"], "missing value for --usmap")
 
     # 3. --help exits 0 with usage (both positions); valid flags still parse.
     for argv in (["--help"], ["-h"], ["probe", "--help"]):
@@ -148,6 +160,25 @@ def main() -> None:
         )
     proc = run_cli("probe", "--threads", "4", "--overwrite", "--help")
     check(proc.returncode == 0, "valid flags with --help exit 0")
+
+    # selftest-face-mean --help prints usage instead of running the
+    # regression; the bare command still runs it (no Oodle init either way).
+    for argv in (["selftest-face-mean", "--help"], ["selftest-face-mean", "-h"]):
+        proc = run_cli(*argv)
+        label = " ".join(argv)
+        check(proc.returncode == 0, f"{label} exits 0", f"rc={proc.returncode}")
+        check(
+            "usage: tat-extract" in proc.stdout,
+            f"{label} prints usage instead of running the self-test",
+            proc.stdout[-300:],
+        )
+    proc = run_cli("selftest-face-mean")
+    check(proc.returncode == 0, "bare selftest-face-mean still exits 0")
+    check(
+        "FACE_MEAN" in proc.stdout,
+        "bare selftest-face-mean still runs the regression",
+        proc.stdout[-300:],
+    )
 
     # 4. Pre-existing behaviour is unchanged: no args and unknown commands.
     proc = run_cli()

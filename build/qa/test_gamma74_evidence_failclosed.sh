@@ -35,21 +35,14 @@ write_stub() {
   printf '%s\n' "$2" >"$STUBBIN/$1"
   chmod +x "$STUBBIN/$1"
 }
-write_stub flock 'printf "FLOCK_STUB\n"
-exit 0'
-write_stub godot 'printf "GODOT_STUB\n"
-exit 0'
+write_stub flock 'printf "FLOCK_STUB\n"; exit 0'
+write_stub godot 'printf "GODOT_STUB\n"; exit 0'
 write_stub pgrep 'exit 1'
 write_stub xvfb-run 'exit 0'
-write_stub nvidia-smi 'printf "GPU_STUB\n"
-exit 0'
+write_stub nvidia-smi 'printf "GPU_STUB\n"; exit 0'
 # The $1 below belongs to the stub being written, not to this script.
 # shellcheck disable=SC2016
-write_stub python3 'case "${1:-}" in
--c) printf "0123456789abcdef0123456789abcdef\n" ;;
--B) printf "STUB_CHECKER\n" ;;
-*) exit 2 ;;
-esac'
+write_stub python3 'case "${1:-}" in -c) printf "0123456789abcdef0123456789abcdef\n" ;; -B) printf "STUB_CHECKER\n" ;; *) exit 2 ;; esac'
 
 fake_root() {
   local name="$1"
@@ -117,7 +110,7 @@ else
   RC=$?
 fi
 LITTER="$(find "$TMPD" -name 'tat2-poststamp*' | wc -l)"
-if [ "$RC" -ne 0 ] && [ ! -e "$R/missing-parent/x.log" ] && [ "$LITTER" -eq 0 ]; then
+if [ "$RC" -ne 0 ] && [ ! -e "$R/missing-parent/x.log" ] && [ "$LITTER" -eq 0 ] && grep -q "No such file or directory" "$R/stderr.log"; then
   ok "poststamp missing-parent failure exits $RC with no output and no temp litter"
 else
   bad "poststamp missing-parent failure must fail closed (rc=$RC litter=$LITTER)"
@@ -139,10 +132,12 @@ if PATH="$STUBBIN:$PATH" TMPDIR="$TMPD" bash "$R/build/qa/poststamp_gate_ratchet
 else
   RC=$?
 fi
-if [ "$RC" -eq 0 ] && [ -f "$R/ok/x.log" ] && [ ! -L "$R/ok/x.log" ] && grep -q "STUB_CHECKER" "$R/ok/x.log" && grep -q "EXIT: 0" "$R/ok/x.log"; then
-  ok "poststamp allowed-root positive publishes rc=0 regular output"
+OUT_LITTER="$(find "$R/ok" -maxdepth 1 -name '.tat2-poststamp.*' | wc -l)"
+TMPD_LITTER="$(find "$TMPD" -name 'tat2-poststamp*' | wc -l)"
+if [ "$RC" -eq 0 ] && [ -f "$R/ok/x.log" ] && [ ! -L "$R/ok/x.log" ] && grep -q "STUB_CHECKER" "$R/ok/x.log" && grep -q "EXIT: 0" "$R/ok/x.log" && [ "$OUT_LITTER" -eq 0 ] && [ "$TMPD_LITTER" -eq 0 ]; then
+  ok "poststamp allowed-root positive publishes rc=0 regular output with no temp litter"
 else
-  bad "poststamp allowed-root positive must stay functional (rc=$RC)"
+  bad "poststamp allowed-root positive must stay functional (rc=$RC out_litter=$OUT_LITTER tmpd_litter=$TMPD_LITTER)"
 fi
 
 note "GAMMA74_FAILCLOSED cases=$((PASS + FAIL)) pass=$PASS fail=$FAIL"

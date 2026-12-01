@@ -189,7 +189,10 @@ _refuse_unsafe_write_target() {
 	fi
 	if [ -e "$1" ]; then
 		local _nlink
-		_nlink="$(stat -c %h -- "$1" 2>/dev/null || echo 0)"
+		if ! _nlink="$(stat -c %h -- "$1" 2>/dev/null)"; then
+			echo "ABORT: cannot determine link count for: $1" >&2
+			exit 2
+		fi
 		if [ "$_nlink" -gt 1 ]; then
 			echo "ABORT: refusing to write through hard-linked file: $1" >&2
 			exit 2
@@ -234,6 +237,10 @@ esac
 _assert_no_symlink_components "$(dirname "$MANIFEST")"
 LOG="$LOG_RESOLVED/$(basename "$LOG")"
 MANIFEST="$MANIFEST_RESOLVED_DIR/$(basename "$MANIFEST")"
+# The manifest leaf itself is a child-written evidence target: guard it
+# like the log (a planted symlink/hardlink/non-regular manifest would
+# otherwise be written through via P0B_*_MANIFEST).
+_refuse_unsafe_write_target "$MANIFEST"
 _refuse_unsafe_write_target "$LOG"
 LEGACY_TMPLOG="$LOG.tmp"
 if [ -e "$LEGACY_TMPLOG" ] || [ -L "$LEGACY_TMPLOG" ]; then

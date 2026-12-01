@@ -147,7 +147,10 @@ if [ -e "$OUT" ] && [ ! -f "$OUT" ]; then
   exit 2
 fi
 if [ -e "$OUT" ]; then
-  _post_nlink="$(stat -c %h -- "$OUT" 2>/dev/null || echo 0)"
+  _post_nlink="$(stat -c %h -- "$OUT" 2>/dev/null)" || {
+    echo "ABORT: cannot determine link count for: $OUT" >&2
+    exit 2
+  }
   if [ "$_post_nlink" -gt 1 ]; then
     echo "ABORT: refusing to publish through hard-linked file: $OUT" >&2
     exit 2

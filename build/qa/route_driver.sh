@@ -182,7 +182,10 @@ _refuse_unsafe_write_target() {
   fi
   if [ -e "$1" ]; then
     local _nlink
-    _nlink="$(stat -c %h -- "$1" 2>/dev/null || echo 0)"
+    if ! _nlink="$(stat -c %h -- "$1" 2>/dev/null)"; then
+      echo "ABORT: cannot determine link count for: $1" >&2
+      exit 2
+    fi
     if [ "$_nlink" -gt 1 ]; then
       echo "ABORT: refusing to write through hard-linked file: $1" >&2
       exit 2
@@ -225,14 +228,35 @@ TMPLOG="$(mktemp "$LOG_DIR/.driver-log.XXXXXX")" || {
   echo "ABORT: cannot create temp log in $LOG_DIR" >&2
   exit 2
 }
-# EXIT-trap finalizer only (uses exit, not return: a `return` in a trap
+# EXIT-trap finalizer only (uses exit, never return: a `return` in a trap
 # function does not change the process status, verified empirically).
+# Mirrors the p0b salvage: a non-empty temp is published to $LOG (partial
+# evidence is kept for forensics); symlink temps/finals refuse with removal;
+# the entry status is restored whenever nothing failed.
 # shellcheck disable=SC2329
 # SC2329: _finalize_driver_tmp is invoked indirectly via the EXIT trap string.
 _finalize_driver_tmp() {
   _driver_entry=$?
-  rm -f -- "$TMPLOG"
-  exit "$_driver_entry"
+  if [ ! -e "$TMPLOG" ] && [ ! -L "$TMPLOG" ]; then
+    exit "$_driver_entry"
+  fi
+  if [ -L "$TMPLOG" ] || [ -L "$LOG" ]; then
+    echo "FINALIZE FAIL: symlink temp/final log refused; removing temp" >&2
+    rm -f -- "$TMPLOG"
+    exit 2
+  fi
+  if [ -s "$TMPLOG" ]; then
+    if mv -f -- "$TMPLOG" "$LOG"; then
+      exit "$_driver_entry"
+    else
+      echo "FINALIZE FAIL: could not salvage $LOG" >&2
+      rm -f -- "$TMPLOG"
+      exit 3
+    fi
+  else
+    rm -f -- "$TMPLOG"
+    exit "$_driver_entry"
+  fi
 }
 trap '_finalize_driver_tmp' EXIT
 # Checked publish: the temp becomes the evidence only via a move that must
@@ -240,6 +264,10 @@ trap '_finalize_driver_tmp' EXIT
 # mode is restored to preserve the committed-evidence shape). Anything else
 # exits 3, never 0 with a success wall line. Disarms the EXIT trap: after a
 # successful publish there is nothing to salvage.
+# Concurrent same-tag publishes need no extra lock here: each publish is
+# one atomic rename of a complete temp file, so readers never see a torn
+# log (last complete writer wins). The Godot lock serializes the runs and
+# only the millisecond publish window can overlap.
 _publish_driver_log() {
   if ! mv -f -- "$TMPLOG" "$LOG"; then
     echo "FINALIZE FAIL: could not publish $LOG" >&2

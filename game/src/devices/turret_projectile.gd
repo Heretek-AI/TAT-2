@@ -4,7 +4,9 @@ extends Area3D
 ## Family metric: 40 m/s max speed, 10 damage, 30 s life. Motion is a per-frame
 ## raycast from the previous position, which prevents tunnelling at 40 m/s
 ## (0.67 m per 60 Hz frame) without relying on a thin area overlap. Any world
-## body ends the projectile; only the player takes the authored damage.
+## body ends the projectile; the authored 10 damage applies to whatever pawn
+## it hits (#122: guards via take_knockout/apply_damage, civilians + player
+## via take_damage — never a silent absorb).
 ##
 ## Art (#94): the shaft mesh is the authored FireArrow_01_FireArrow_Shaft_01
 ## GLB, oriented at build so its longest axis lies along the flight direction.
@@ -12,7 +14,6 @@ extends Area3D
 ## exists (mesh_materials.json slot); with no loader in tree (unit suite) a
 ## metallic-gray fallback matching the authored BaseColorTint 0.698 keeps the
 ## bolt off the invented-white path and records material_source=fallback.
-## Cover handling is untouched (issue #122 owns _impact body effects).
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
@@ -220,14 +221,27 @@ func _physics_process(delta: float) -> void:
 
 
 ## Test seam and shared impact path. Returns true when the projectile consumed
-## its hit (world, guard or player); the caller never needs the physics frame.
+## its hit (world, guard, civilian or player); the caller never needs the
+## physics frame. Authored 10 damage (#122, BP_Projectile_SecurityTurret Damage
+## 10.0) applies to whatever pawn is hit: player/civilian via take_damage,
+## guards via take_knockout (which alerts + may KO through their own 30 HP
+## path) or apply_damage. A guard in the lane is therefore chipped and
+## alerted, never free ablative cover; a civilian is chipped toward its 40 HP
+## downed. Device-side only: guard/civilian internals are untouched.
 func _impact(body: Node) -> bool:
 	if body == null or body == self:
 		return false
 	if is_instance_valid(shooter) and body == shooter:
 		return false
-	if body.is_in_group("player") and body.has_method("take_damage"):
-		body.call("take_damage", damage_amount)
+	if body.has_method("take_damage"):
+		# Player (take_damage(amount, source)) + civilian
+		# (take_damage(amount, _source)): the source tag attributes the hit
+		# without touching guard hearing/VFX lanes.
+		body.call("take_damage", damage_amount, "turret")
+	elif body.has_method("take_knockout"):
+		body.call("take_knockout", damage_amount)
+	elif body.has_method("apply_damage"):
+		body.call("apply_damage", damage_amount)
 	_done = true
 	queue_free()
 	return true

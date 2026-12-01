@@ -69,7 +69,7 @@ const CUE_DEDUPE_MS: int = 120
 ## W5D: sustained cues. These must replace, never stack, and keep a stop handle
 ## (alarm reset, smoke cloud end). They are looped on a private duplicate of the
 ## shared Ogg so one-shot players of the same clip keep their finished signal.
-const LOOP_CUES: Array[String] = ["alarm_loop", "smoke_cloud", "lightbeam_hum"]
+const LOOP_CUES: Array[String] = ["alarm_loop", "smoke_cloud", "lightbeam_hum", "turret_alive_loop"]
 ## Honest event->clip map produced by tools/convert_wwise.py. When the audit
 ## recovers no confirmed mapping, every tag keeps its synthesized fallback
 ## and has_real_clip() returns false.
@@ -264,6 +264,17 @@ const CUE_PINS: Dictionary = {
 	"lock_unlock": ["Play_Obj_PickableLock_Unlock", "Prop_LockPick_OpenV2_01.wav"],
 	"lantern_on": ["Play_Prop_Gaslamp_Interact_On", "Prop_Gaslamp_On_01.wav"],
 	"lantern_off": ["Play_Prop_Gaslamp_Interact_Off", "Prop_Gaslamp_Off_01.wav"],
+	# #121 authored turret cues (BP_SecurityTurret CDO OnEvent/TriggeredEvent/
+	# WarningEvent + the lever OnOff row; all resolve through the events join,
+	# never to invented paths). Alive loop is sustained (LOOP_CUES).
+	"turret_alive_loop": ["Play_Obj_SecurityTurret_Alive_Loop",
+		"Obj_Turret_Mechanical_Movement_AliveLoop_Sml_03.wav"],
+	"turret_switch": ["Play_Obj_SecurityTurret_Lever_Switch_OnOff",
+		"Prop_Int_Switch_Turret_OnOff_Lever_01.wav"],
+	"turret_alert": ["Play_Obj_SecurityTurret_Suspicious_Alert",
+		"Obj_Turret_Mechanical_Alert_01.wav"],
+	"turret_beeps": ["Play_Obj_SecurityTurret_Suspicious_Beeps",
+		"Obj_SecurityCamera_Suspicious_Beeps_01.wav"],
 }
 const COUNTDOWN_PIN := ["Play_UI_MainMenu_Countdown", "UI_MainMenu_Countdown_TP_01.wav"]
 const BED_PINS := {

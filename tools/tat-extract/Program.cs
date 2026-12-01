@@ -1,5 +1,5 @@
 // tat-extract: dumps Thick As Thieves content from the user's own Steam install.
-// Usage: tat-extract <command> [--game DIR] [--out DIR] [--usmap FILE] [--filter REGEX] [--fail-on-error]
+// Usage: tat-extract <command> [--game DIR] [--out DIR] [--usmap FILE] [--filter REGEX] [--threads N] [--overwrite] [--fail-on-error] [--help]
 //   probe                 mount + parse a few known assets
 //   list                  write file list to OUT/filelist.txt
 //   json                  every package matching filter -> OUT/json/<path>.json (property dump)
@@ -59,7 +59,16 @@ public static class Program
         if (args.Length == 0) { Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|selftest-face-mean|all> [opts]"); return 1; }
         // No pak mount / Oodle / game access for the pure face-mean regression.
         if (args[0] == "selftest-face-mean") return Exporter.SelfTestFaceMean();
-        var opt = Opts.Parse(args.Skip(1).ToArray());
+        if (args[0] is "--help" or "-h" or "-?" or "help") { PrintUsage(); return 0; }
+        Opts opt;
+        try { opt = Opts.Parse(args.Skip(1).ToArray()); }
+        catch (UsageException e)
+        {
+            Console.Error.WriteLine($"error: {e.Message}");
+            PrintUsage();
+            return e.ExitCode;
+        }
+        if (opt.ShowHelp) { PrintUsage(); return 0; }
         OodleHelper.Initialize(EnsureOodle());
         var provider = new DefaultFileProvider(Path.Combine(opt.Game, "TAT/Content/Paks"), SearchOption.TopDirectoryOnly,
             new VersionContainer(EGame.GAME_UE5_5));
@@ -119,6 +128,32 @@ public static class Program
         // hit a MappingException) must not exit 0. Existing commands keep the
         // old status unless they opt in.
         return opt.FailOnError && ex.FailCount > 0 ? 1 : 0;
+    }
+
+    static void PrintUsage()
+    {
+        Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|selftest-face-mean|all> [opts]");
+        Console.WriteLine("  probe                 mount + parse a few known assets");
+        Console.WriteLine("  list                  write file list to OUT/filelist.txt");
+        Console.WriteLine("  json                  every package matching filter -> OUT/json/<path>.json (property dump)");
+        Console.WriteLine("  tables                DataTables/CurveTables/DataAssets under Gameplay|AI|Missions|Maps -> json");
+        Console.WriteLine("  textures              Texture2D -> OUT/assets/<path>.png (allowlisted UTexture2DArray -> OUT/assets/<path>/slice_NN.png + manifest.json)");
+        Console.WriteLine("  meshes                StaticMesh/SkeletalMesh (+ materials) -> OUT/assets/<path>.gltf");
+        Console.WriteLine("  anims                 AnimSequence -> gltf");
+        Console.WriteLine("  levels                .umap -> OUT/levels/<path>.json (actors + transforms)");
+        Console.WriteLine("  audio                 WwiseAudio media (.wem) and raw sound -> OUT/audio");
+        Console.WriteLine("  raw                   non-uasset files (locres, ini, ufont, uproject, AssetRegistry) -> OUT/raw");
+        Console.WriteLine("  cubemaps              authored sky TextureCube faces -> OUT/assets/TAT/Content/Cubemaps/<id>");
+        Console.WriteLine("  nav                   ARecastNavMesh tiles (decoded Detour + compressed Recast cache) -> OUT/nav");
+        Console.WriteLine("  opts:");
+        Console.WriteLine("    --game DIR            game install root (default: $TAT_GAME or ~/.local/share/Steam/steamapps/common/Thick As Thieves)");
+        Console.WriteLine("    --out DIR             output root (default: extracted)");
+        Console.WriteLine("    --usmap FILE          mappings file (default: first tools/ue4ss/output/*.usmap)");
+        Console.WriteLine("    --filter REGEX        only process matching packages");
+        Console.WriteLine("    --threads N           max parallelism, positive integer (default: CPU count)");
+        Console.WriteLine("    --overwrite           re-export even when the output is up to date");
+        Console.WriteLine("    --fail-on-error       exit non-zero when a command reports failures");
+        Console.WriteLine("    --help, -h            print this help");
     }
 
     static string EnsureOodle()
@@ -244,6 +279,20 @@ public static class Program
     }
 }
 
+/// <summary>
+/// Structured CLI usage failure (issue #132). Thrown by
+/// <see cref="Opts.Parse"/> for a missing option value, a non-numeric or
+/// non-positive <c>--threads</c>, an invalid <c>--filter</c> regex, or an
+/// unknown flag; <see cref="Program.Main"/> prints the message plus usage
+/// and exits non-zero. A mistyped flag must never crash (no
+/// IndexOutOfRange, no FormatException) and must never be silently ignored.
+/// </summary>
+public sealed class UsageException : Exception
+{
+    public int ExitCode;
+    public UsageException(string message, int exitCode = 2) : base(message) { ExitCode = exitCode; }
+}
+
 public sealed class Opts
 {
     public string Game = Environment.GetEnvironmentVariable("TAT_GAME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/common/Thick As Thieves");
@@ -253,21 +302,42 @@ public sealed class Opts
     public int Threads = Environment.ProcessorCount;
     public bool Overwrite;
     public bool FailOnError;
+    public bool ShowHelp;
 
     public static Opts Parse(string[] a)
     {
         var o = new Opts();
+        string Take(int i, string flag)
+        {
+            if (i + 1 >= a.Length)
+                throw new UsageException($"missing value for {flag}");
+            return a[i + 1];
+        }
         for (int i = 0; i < a.Length; i++)
         {
             switch (a[i])
             {
-                case "--game": o.Game = a[++i]; break;
-                case "--out": o.Out = a[++i]; break;
-                case "--usmap": o.Usmap = a[++i]; break;
-                case "--filter": o.Filter = new Regex(a[++i], RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromSeconds(2)); break;
-                case "--threads": o.Threads = int.Parse(a[++i]); break;
+                case "--game": o.Game = Take(i, "--game"); i++; break;
+                case "--out": o.Out = Take(i, "--out"); i++; break;
+                case "--usmap": o.Usmap = Take(i, "--usmap"); i++; break;
+                case "--filter":
+                    var pattern = Take(i, "--filter"); i++;
+                    try { o.Filter = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromSeconds(2)); }
+                    catch (ArgumentException e) { throw new UsageException($"invalid value for --filter: '{pattern}' ({e.Message})"); }
+                    break;
+                case "--threads":
+                    var raw = Take(i, "--threads"); i++;
+                    if (!int.TryParse(raw, out var n) || n < 1)
+                        throw new UsageException($"invalid value for --threads: '{raw}' (expected a positive integer)");
+                    o.Threads = n;
+                    break;
                 case "--overwrite": o.Overwrite = true; break;
                 case "--fail-on-error": o.FailOnError = true; break;
+                case "--help":
+                case "-h":
+                case "-?":
+                case "help": o.ShowHelp = true; break;
+                default: throw new UsageException($"unknown option '{a[i]}'");
             }
         }
         o.Usmap ??= FindUsmap();

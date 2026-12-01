@@ -535,6 +535,54 @@ func _run() -> void:
 		"M2.10 synced takedown plays on the visible 3P rig (" + td_atk + ") and restores first person",
 		"M2.10 takedown presentation failed: skel=" + str(td_skel) + " clip=" + str(td_playing) + " visible=" + str(td_visible) + " cam=" + str(td_cam_ok) + " restored=" + str(td_restored))
 
+	# 10. Issue #90: the player implements the RangedAttack shock contract.
+	# apply_shock() stores the authored GE_Melee_RangedAttack_Shock debuff
+	# (3.0 s / x1.1, numbers owned by ranged_attack.gd), binds the authored
+	# electric montage + Shocked VO event names, ticks down to expiry, and
+	# makes deliver() report shock_applied=true against the real player
+	# (false by construction before, when the method did not exist).
+	var RangedAttackScript: GDScript = load("res://src/ai/ranged_attack.gd") as GDScript
+	var shock_montage: String = str(ThiefScript.get_script_constant_map().get("SHOCK_MONTAGE", ""))
+	var shock_vo: String = str(ThiefScript.get_script_constant_map().get("SHOCK_VO_EVENT", ""))
+	var shock_consts_ok: bool = shock_montage == "AN_Damage_Electric_Montage" \
+		and shock_vo == "Play_Player_VO_Exertion_Brawling_Damage_Shocked"
+	_check(shock_consts_ok,
+		"M2.11a shock binds authored montage + VO (" + shock_montage + " / " + shock_vo + ")",
+		"M2.11a shock consts wrong: montage=" + shock_montage + " vo=" + shock_vo)
+	var has_shock_method: bool = player.has_method("apply_shock")
+	player.call("apply_shock", 3.0, 1.1)
+	var shock_stored_ok: bool = has_shock_method \
+		and is_equal_approx(float(player.get("shock_seconds_remaining")), 3.0) \
+		and is_equal_approx(float(player.get("shock_damage_mult")), 1.1) \
+		and bool(player.call("is_shocked"))
+	player.call("_tick_shock", 1.0)
+	var shock_tick_ok: bool = is_equal_approx(float(player.get("shock_seconds_remaining")), 2.0) \
+		and bool(player.call("is_shocked"))
+	player.call("_tick_shock", 5.0)
+	var shock_expire_ok: bool = is_equal_approx(float(player.get("shock_seconds_remaining")), 0.0) \
+		and not bool(player.call("is_shocked"))
+	var live_deliver: Dictionary = RangedAttackScript.call("deliver", player, 5.0, "guard_ranged") as Dictionary
+	var deliver_ok: bool = bool(live_deliver.get("shock_applied", false)) \
+		and is_equal_approx(float(live_deliver.get("damage", 0.0)), float(RangedAttackScript.call("damage_at_m", 5.0))) \
+		and bool(player.call("is_shocked"))
+	_check(shock_stored_ok and shock_tick_ok and shock_expire_ok and deliver_ok,
+		"M2.11b apply_shock stores/ticks/expires the debuff and deliver() lands shock on the real player",
+		"M2.11b shock failed: stored=" + str(shock_stored_ok) + " tick=" + str(shock_tick_ok) + " expire=" + str(shock_expire_ok) + " deliver=" + str(deliver_ok) + " out=" + str(live_deliver))
+
+	# 11. Issue #113: a stale sap arm-timer refunds at most the authored
+	# MaxAmmo (BP_MagicSlime_Tool MaxAmmo 4 = SLITHERSAP_CHARGES). At full ammo
+	# the stale refund must stay 4 (was 5); below cap the +1 refund still lands.
+	var sap_cap: int = int(ThiefScript.get_script_constant_map().get("SLITHERSAP_CHARGES", -1))
+	player.set("charges", {"slithersap": 4, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0})
+	player.call("_on_sap_armed", -999, Vector3.ZERO)
+	var sap_full_ok: bool = int((player.get("charges") as Dictionary).get("slithersap", -1)) == 4
+	player.set("charges", {"slithersap": 2, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0})
+	player.call("_on_sap_armed", -999, Vector3.ZERO)
+	var sap_partial_ok: bool = int((player.get("charges") as Dictionary).get("slithersap", -1)) == 3
+	_check(sap_cap == 4 and sap_full_ok and sap_partial_ok,
+		"M2.12 stale sap refund clamps to authored MaxAmmo 4 (full stays 4, partial 2->3)",
+		"M2.12 sap refund failed: cap=" + str(sap_cap) + " full=" + str(sap_full_ok) + " partial=" + str(sap_partial_ok))
+
 	arena.queue_free()
 	await process_frame
 	# Same process-lifetime teardown as run_tests: audio playbacks, VFX/weather

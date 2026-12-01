@@ -39,6 +39,43 @@ def read_usd_header(usda_path: str) -> dict:
     return header
 
 
+def _json_root(json_root):
+    """Resolve the extracted/json root from an optional override."""
+    if json_root is not None:
+        return Path(json_root)
+    return Path(__file__).resolve().parent.parent / "extracted" / "json"
+
+
+def _usda_json_rest(in_usda: str):
+    """Return ``(prefix, rest)`` for the package-relative JSON path of a USDA.
+
+    ``rest`` is the ``<...>.json`` remainder under ``json/`` (with the leading
+    ``TAT/Content`` pair stripped), or ``None`` when the USDA path is not an
+    ``anims/usd/TAT/Content/...`` clip. ``prefix`` is the USDA's own prefix up
+    to ``anims/usd/`` (with a trailing slash), used to anchor the first
+    candidate at the USDA's location. Factored out so the two candidate
+    builders below do not duplicate the path parsing.
+    """
+    usda_posix = in_usda.replace("\\", "/")
+    marker = "anims/usd/"
+    idx = usda_posix.find(marker)
+    if idx < 0:
+        return None, None
+    prefix = in_usda[:idx].replace("\\", "/")
+    if prefix != "" and not prefix.endswith("/"):
+        prefix += "/"
+    remainder = usda_posix[idx + len(marker):]
+    parts = remainder.split("/")
+    if len(parts) < 3 or parts[0] != "TAT" or parts[1] != "Content":
+        return prefix, None
+    rest = "/".join(parts[2:])
+    if rest.lower().endswith(".usda"):
+        rest = rest[: -len(".usda")] + ".json"
+    else:
+        rest += ".json"
+    return prefix, rest
+
+
 def _candidate_json_paths(in_usda: str, json_root=None) -> list:
     """Ordered extracted/json candidates for a .usda path (no disk scan).
 
@@ -53,43 +90,16 @@ def _candidate_json_paths(in_usda: str, json_root=None) -> list:
     """
     cands = []
     try:
-        stem_path = Path(in_usda)
-        usda_posix = in_usda.replace("\\", "/")
-        marker = "anims/usd/"
-        idx = usda_posix.find(marker)
-        if idx >= 0:
-            prefix = in_usda[:idx].replace("\\", "/")
-            # Normalise the prefix separator: "extracted/" or "/abs/.../extracted/".
-            if prefix != "" and not prefix.endswith("/"):
-                prefix += "/"
-            remainder = usda_posix[idx + len(marker) :]
-            parts = remainder.split("/")
-            if len(parts) >= 3 and parts[0] == "TAT" and parts[1] == "Content":
-                rest = "/".join(parts[2:])
-                if rest.lower().endswith(".usda"):
-                    rest = rest[: -len(".usda")] + ".json"
-                else:
-                    rest += ".json"
-                cands.append(Path(prefix + "json/" + rest))
+        prefix, rest = _usda_json_rest(in_usda)
+        if rest is not None:
+            cands.append(Path(prefix + "json/" + rest))
     except Exception:
         pass
     try:
-        root = (
-            Path(json_root)
-            if json_root is not None
-            else (Path(__file__).resolve().parent.parent / "extracted" / "json")
-        )
-        # Re-derive <rest> from the USDA stem path for the repo-anchored try.
-        usda_posix = in_usda.replace("\\", "/")
-        idx = usda_posix.find("anims/usd/")
-        if idx >= 0:
-            remainder = usda_posix[idx + len("anims/usd/") :]
-            parts = remainder.split("/")
-            if len(parts) >= 3 and parts[0] == "TAT" and parts[1] == "Content":
-                rest = "/".join(parts[2:])
-                if rest.lower().endswith(".usda"):
-                    rest = rest[: -len(".usda")] + ".json"
-                cands.append(root / rest)
+        root = _json_root(json_root)
+        _prefix, rest = _usda_json_rest(in_usda)
+        if rest is not None:
+            cands.append(root / rest)
     except Exception:
         pass
     # Deduplicate while preserving order.
@@ -101,6 +111,33 @@ def _candidate_json_paths(in_usda: str, json_root=None) -> list:
             seen.add(key)
             out.append(cand)
     return out
+
+
+_NO_MATCH = object()
+
+
+def _length_from_exports(exports, stem):
+    """Extract an authored ``SequenceLength`` from a parsed export list."""
+    if not isinstance(exports, list):
+        return _NO_MATCH
+    for export in exports:
+        if not isinstance(export, dict):
+            continue
+        if export.get("Type") not in ("AnimSequence", "AnimMontage"):
+            continue
+        if export.get("Name") != stem:
+            continue
+        props = export.get("Properties")
+        if not isinstance(props, dict):
+            continue
+        try:
+            length = float(props.get("SequenceLength"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(length) and length > 0.0:
+            return round(length, 6)
+        return None
+    return _NO_MATCH
 
 
 def authored_length_for_usda(in_usda: str, json_root=None) -> float | None:
@@ -139,26 +176,12 @@ def authored_length_for_usda(in_usda: str, json_root=None) -> float | None:
             continue
         if not isinstance(exports, list):
             continue
-        for export in exports:
-            if not isinstance(export, dict):
-                continue
-            if export.get("Type") not in ("AnimSequence", "AnimMontage"):
-                continue
-            if export.get("Name") != stem:
-                continue
-            props = export.get("Properties")
-            if not isinstance(props, dict):
-                continue
-            try:
-                length = float(props.get("SequenceLength"))
-            except (TypeError, ValueError):
-                continue
-            if math.isfinite(length) and length > 0.0:
-                return round(length, 6)
+        result = _length_from_exports(exports, stem)
+        if result is _NO_MATCH:
+            # Candidate file exists but holds no matching export: do not fall
+            # through to the tree scan for a different package's same-stem file.
             return None
-        # Candidate file exists but holds no matching export: do not fall
-        # through to the tree scan for a different package's same-stem file.
-        return None
+        return result
     # Exact-path miss (today the two wardrobe case-only drifts): scan by
     # package-relative path, case-insensitively. A bare stem scan can select
     # another package's same-stem dump (Art/B/AN_Idle.json for an
@@ -166,11 +189,7 @@ def authored_length_for_usda(in_usda: str, json_root=None) -> float | None:
     # root matches the USDA's package-relative remainder (case-insensitive)
     # is accepted. No package-path match returns None.
     try:
-        root = (
-            Path(json_root)
-            if json_root is not None
-            else (Path(__file__).resolve().parent.parent / "extracted" / "json")
-        )
+        root = _json_root(json_root)
         expected_rel = None
         usda_posix = in_usda.replace("\\", "/")
         idx = usda_posix.find("anims/usd/")
@@ -198,23 +217,10 @@ def authored_length_for_usda(in_usda: str, json_root=None) -> float | None:
                     continue
                 if not isinstance(exports, list):
                     continue
-                for export in exports:
-                    if not isinstance(export, dict):
-                        continue
-                    if export.get("Type") not in ("AnimSequence", "AnimMontage"):
-                        continue
-                    if export.get("Name") != stem:
-                        continue
-                    props = export.get("Properties")
-                    if not isinstance(props, dict):
-                        continue
-                    try:
-                        length = float(props.get("SequenceLength"))
-                    except (TypeError, ValueError):
-                        continue
-                    if math.isfinite(length) and length > 0.0:
-                        return round(length, 6)
-                    return None
+                result = _length_from_exports(exports, stem)
+                if result is _NO_MATCH:
+                    continue
+                return result
     except Exception:
         pass
     return None

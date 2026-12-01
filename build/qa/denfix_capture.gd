@@ -1,10 +1,38 @@
 extends SceneTree
 ## Den-only P0 capture matrix (FIX_SPEC). Four KF-aligned views at 1280x720.
 ## Run native Vulkan on DISPLAY=:95 with TAT2_TEX_CAP=512.
-## OUT_DIR is overridable with TAT2_DEN_CAPTURE_DIR for before/after pairs.
+## OUT_DIR is overridable with TAT2_DEN_CAPTURE_DIR for before/after pairs
+## (contained to the repo root or /tmp/opencode, #133).
 
 const DEFAULT_OUT: String = "/tmp/opencode/denfix"
+const SCRATCH_ROOT: String = "/tmp/opencode"
 var out_dir: String = DEFAULT_OUT
+var _repo_root: String = ""
+
+
+## Out-dir containment (#133): the caller-supplied capture dir must stay under
+## the repo root or the shared capture scratch root (/tmp/opencode, where the
+## authored default lives). Same *textual* containment (simplify_path, no
+## symlink resolution) as p0b_capture.gd `_contained_path`; fail closed
+## (exit 2) before make_dir_recursive_absolute.
+
+
+## Resolve a caller-supplied output path against the repo root and reject a
+## `..` escape before make_dir_recursive_absolute. Copy of the p0b fleet
+## `_contained_path` with the scratch root as the second allowed evidence
+## root (the harness default lives there by design).
+func _contained_path(value: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	if full == base or full.begins_with(base + "/"):
+		return full
+	var scratch: String = SCRATCH_ROOT.simplify_path().trim_suffix("/")
+	if full == scratch or full.begins_with(scratch + "/"):
+		return full
+	return ""
 
 
 func _init() -> void:
@@ -84,8 +112,16 @@ func _light_report(den: Node) -> void:
 
 
 func _run() -> void:
+	_repo_root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	if OS.has_environment("TAT2_DEN_CAPTURE_DIR"):
-		out_dir = OS.get_environment("TAT2_DEN_CAPTURE_DIR")
+		var req_out: String = OS.get_environment("TAT2_DEN_CAPTURE_DIR")
+		var ok_out: String = _contained_path(req_out)
+		if ok_out == "":
+			var hint: String = " (must stay under the repo root or " + SCRATCH_ROOT + ")"
+			printerr("DENFIX bad TAT2_DEN_CAPTURE_DIR=", req_out, hint)
+			quit(2)
+			return
+		out_dir = ok_out
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	root.size = Vector2i(1280, 720)
 	await _wait(3)

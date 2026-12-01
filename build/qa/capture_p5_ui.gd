@@ -30,16 +30,19 @@ extends SceneTree
 ##     --script build/qa/capture_p5_ui.gd
 ##
 ## Environment:
-##   P5_OUT    output dir (default /tmp/opencode/p5-ui-captures/<run id>)
-##   P5_TAG    filename tag (default "p5")
+##   P5_OUT    output dir (default /tmp/opencode/p5-ui-captures/<run id>;
+##             contained to the repo root or /tmp/opencode, #133)
+##   P5_TAG    filename tag (default "p5"; one [A-Za-z0-9._-]+ component, #133)
 ##   P5_SIZE   both | 1080 | 720 (default both; runs 1280x720 then 1920x1080)
 ##   P5_ONLY   comma list of shots (default all)
-##   P5_RUN_ID run id recorded in the sidecar (default UTC stamp)
+##   P5_RUN_ID run id recorded in the sidecar (default UTC stamp; one
+##             [A-Za-z0-9._-]+ component, #133)
 ##   P5_SEED   map seed (default 0 = authored)
 ##
 ## Exit 0 when every requested shot wrote a frame; 1 when a shot failed.
 
 const OUT_DEFAULT: String = "/tmp/opencode/p5-ui-captures"
+const SCRATCH_ROOT: String = "/tmp/opencode"
 const SHIPPED_FOV: float = 54.54
 const EYE_OFFSET: float = 1.67
 
@@ -67,6 +70,7 @@ var shot_w: int = 1280
 var shot_h: int = 720
 var failures: int = 0
 var captures: int = 0
+var _repo_root: String = ""
 
 
 func _init() -> void:
@@ -606,18 +610,88 @@ func _shot_pause(mission: Node3D) -> void:
 
 
 # ---------------------------------------------------------------------------
+# Out-dir containment (#133)
+# ---------------------------------------------------------------------------
+
+## Caller-supplied output paths must stay under the repo root or the shared
+## capture scratch root (/tmp/opencode, where every authored default in this
+## harness lives). Same *textual* containment (simplify_path, no symlink
+## resolution) as p0b_capture.gd `_contained_path`; fail closed (exit 2)
+## before any path_join/make_dir_recursive_absolute.
+
+
+## One safe path component for tag/run-id values that become directory or
+## file names. Mirrors p0b_capture.gd `_safe_component`.
+func _safe_component(value: String) -> bool:
+	if value.is_empty() or value.begins_with("-"):
+		return false
+	if value.replace(".", "") == "":
+		return false
+	for i: int in range(value.length()):
+		var code: int = value.unicode_at(i)
+		var ok: bool = (
+			(code >= 0x30 and code <= 0x39)  # 0-9
+			or (code >= 0x41 and code <= 0x5A)  # A-Z
+			or (code >= 0x61 and code <= 0x7A)  # a-z
+			or code == 0x2E  # .
+			or code == 0x5F  # _
+			or code == 0x2D  # -
+		)
+		if not ok:
+			return false
+	return true
+
+
+## Resolve a caller-supplied output path against the repo root and reject a
+## `..` escape before path_join/make_dir_recursive_absolute. Copy of the p0b
+## fleet `_contained_path` with the scratch root as the second allowed
+## evidence root (the harness defaults live there by design).
+func _contained_path(value: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	if full == base or full.begins_with(base + "/"):
+		return full
+	var scratch: String = SCRATCH_ROOT.simplify_path().trim_suffix("/")
+	if full == scratch or full.begins_with(scratch + "/"):
+		return full
+	return ""
+
+
+# ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
 
 func _run() -> void:
+	_repo_root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	if OS.has_environment("P5_OUT"):
-		out_dir = OS.get_environment("P5_OUT")
+		var req_out: String = OS.get_environment("P5_OUT")
+		var ok_out: String = _contained_path(req_out)
+		if ok_out == "":
+			var hint: String = " (must stay under the repo root or " + SCRATCH_ROOT + ")"
+			printerr("P5 bad P5_OUT=", req_out, hint)
+			print("P5_CAPTURE_DONE run_id= captures=0 failures=1 out=")
+			quit(2)
+			return
+		out_dir = ok_out
 	if OS.has_environment("P5_TAG"):
 		tag = OS.get_environment("P5_TAG")
+	if not _safe_component(tag):
+		printerr("P5 bad P5_TAG=", tag, " (one [A-Za-z0-9._-]+ component)")
+		print("P5_CAPTURE_DONE run_id= captures=0 failures=1 out=")
+		quit(2)
+		return
 	if OS.has_environment("P5_RUN_ID"):
 		run_id = OS.get_environment("P5_RUN_ID")
 	if run_id == "":
 		run_id = _stamp()
+	if not _safe_component(run_id):
+		printerr("P5 bad P5_RUN_ID=", run_id, " (one [A-Za-z0-9._-]+ component)")
+		print("P5_CAPTURE_DONE run_id= captures=0 failures=1 out=")
+		quit(2)
+		return
 	if OS.has_environment("P5_ONLY"):
 		only = OS.get_environment("P5_ONLY").split(",", false)
 		for requested: String in only:

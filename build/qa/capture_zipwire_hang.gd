@@ -6,6 +6,8 @@ extends SceneTree
 ##   tools/godot --headless --path game \
 ##     --script build/qa/capture_zipwire_hang.gd -- --sweep-only
 ## Output: /tmp/opencode/zip_hang_final/kf16_*.png / kf17_*.png
+## (overridable with TAT2_ZIP_HANG_DIR, contained to the repo root or
+## /tmp/opencode, #133).
 ##
 ## Rules: runtime load() only, explicit types (no := on Variant/Dictionary),
 ## bounded waits, quit(0)/quit(1) on all paths.
@@ -18,11 +20,40 @@ const MIN_IMAGE_STDDEV: float = 0.02
 ## Authored lens (54.54 vertical = 85 horizontal at 16:9). KF16/KF17 are
 ## reference frames, so the capture pins it regardless of the persisted save.
 const AUTHORED_FOV_DEG: float = 54.54
+const SCRATCH_ROOT: String = "/tmp/opencode"
 
+var out_dir: String = OUT_DIR
+var _repo_root: String = ""
 var _saved: int = 0
 var _fails: int = 0
 var _sweep_only: bool = false
 var _t0_ms: int = 0
+
+
+## Out-dir containment (#133): the caller-supplied capture dir
+## (TAT2_ZIP_HANG_DIR) must stay under the repo root or the shared capture
+## scratch root (/tmp/opencode, where the authored default lives). Same
+## *textual* containment (simplify_path, no symlink resolution) as
+## p0b_capture.gd `_contained_path`; fail closed (exit 2) before any
+## path_join/make_dir_recursive_absolute.
+
+
+## Resolve a caller-supplied output path against the repo root and reject a
+## `..` escape before path_join/make_dir_recursive_absolute. Copy of the p0b
+## fleet `_contained_path` with the scratch root as the second allowed
+## evidence root (the harness default lives there by design).
+func _contained_path(value: String) -> String:
+	var base: String = _repo_root.simplify_path().trim_suffix("/")
+	var full: String = value
+	if not full.is_absolute_path():
+		full = base.path_join(full)
+	full = full.simplify_path()
+	if full == base or full.begins_with(base + "/"):
+		return full
+	var scratch: String = SCRATCH_ROOT.simplify_path().trim_suffix("/")
+	if full == scratch or full.begins_with(scratch + "/"):
+		return full
+	return ""
 
 
 func _initialize() -> void:
@@ -175,7 +206,7 @@ func _capture(fname: String, detail: String) -> Dictionary:
 	if img == null or img.is_empty():
 		_fail(fname + " empty image")
 		return {}
-	var path: String = OUT_DIR + "/" + fname
+	var path: String = out_dir + "/" + fname
 	var err: int = img.save_png(path)
 	if err != OK:
 		_fail(fname + " save_png err=" + str(err))
@@ -333,9 +364,19 @@ func _landmark(cam: Camera3D, world: Vector3) -> String:
 
 func _run() -> void:
 	_t0_ms = Time.get_ticks_msec()
+	_repo_root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+	if OS.has_environment("TAT2_ZIP_HANG_DIR"):
+		var req_out: String = OS.get_environment("TAT2_ZIP_HANG_DIR")
+		var ok_out: String = _contained_path(req_out)
+		if ok_out == "":
+			var hint: String = " (must stay under the repo root or " + SCRATCH_ROOT + ")"
+			printerr("ZIP_HANG bad TAT2_ZIP_HANG_DIR=", req_out, hint)
+			quit(2)
+			return
+		out_dir = ok_out
 	root.size = TARGET_SIZE
-	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	print("CAPTURE_BOOT: size=", TARGET_SIZE, " out=", OUT_DIR, " sweep_only=", str(_sweep_only))
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	print("CAPTURE_BOOT: size=", TARGET_SIZE, " out=", out_dir, " sweep_only=", str(_sweep_only))
 
 	# Run the settings migration before the mission player reads settings: a
 	# legacy fov=75 save is rewritten once to the authored 54.54 (schema v2),
@@ -541,6 +582,6 @@ func _run() -> void:
 		return
 
 	print("CAPTURE_DONE: saved=", _saved, " fails=", _fails,
-		" images=", OUT_DIR,
+		" images=", out_dir,
 		" kf16=", str(kf16_base), " kf17=", str(kf17_base))
 	quit(0 if _saved >= 4 and _fails == 0 else 1)

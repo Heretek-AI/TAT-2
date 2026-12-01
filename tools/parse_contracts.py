@@ -17,6 +17,8 @@ import json
 import re
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 TABLES = ROOT / "game" / "data" / "generated" / "tables" / "Gameplay" / "Quests"
 OUT = ROOT / "game" / "data" / "generated" / "gameplay" / "contracts.json"
@@ -205,7 +207,7 @@ def mission_row_entry(path: Path, row_key: str) -> dict:
     }
 
 
-def main() -> None:
+def _run(OUT: Path) -> int:
     rows, source_rel = load_contract_rows()
     contracts = []
     defaulted_maps: list[str] = []
@@ -354,7 +356,25 @@ def main() -> None:
             f"WARN: {len(defaulted_maps)} contract(s) defaulted to thieves_den: "
             + ", ".join(defaulted_maps)
         )
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit contracts.json from mission/contract tables.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_contracts"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -40,6 +40,8 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
 MAPS = EX / "Maps"
@@ -895,7 +897,7 @@ def load_text_replacement(loc: LocTable) -> dict[str, dict]:
     return dict(sorted(out.items()))
 
 
-def main() -> None:
+def _run(OUT: Path) -> int:
     warnings: list[str] = []
     failures: list[str] = []
     loc = LocTable()
@@ -1111,7 +1113,25 @@ def main() -> None:
         for failure in sorted(failures):
             print(f"FAIL: {failure}")
         raise SystemExit(1)
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit clues.json from clue-set and fact tables.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_clues"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

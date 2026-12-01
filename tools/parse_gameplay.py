@@ -8,8 +8,11 @@ UE centimeters -> Godot meters (/100). Fails closed: any missing source aborts.
 """
 
 import json
+import math
 import sys
 from pathlib import Path
+
+import producer_cli
 
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
@@ -109,7 +112,9 @@ def build_character_movement() -> dict:
     interact_cm = float(req(targeter, "MaxInteractionRange", "TATInteractionTargeter"))
     mantle = req(move, "_mantleSettings", "CharMoveComp")
     wall_climb = req(move, "_wallClimbSettings", "CharMoveComp")
-    allow_mantle_from_crouch = bool(move.get("_allowMantleFromCrouch", True))
+    allow_mantle_from_crouch = req(move, "_allowMantleFromCrouch", "CharMoveComp")
+    if not isinstance(allow_mantle_from_crouch, bool):
+        raise Fail("_allowMantleFromCrouch is not a bool")
 
     st = load("Gameplay/Tuning/CT_StaminaSystem.json")
     stam_rows = st[0]["Rows"]
@@ -117,9 +122,44 @@ def build_character_movement() -> dict:
     ps = load("Gameplay/Tuning/CT_PlayerStats.json")
     ps_rows = ps[0]["Rows"]
     regen_rate = float(ps_rows["BaseStaminaRegenRate"]["Keys"][0]["Value"])
+    regen_ge = find(
+        load("Gameplay/Abilities/Effects/Regen/Stamina/GE_Stamina_Regen.json"),
+        {"Type": "GE_Stamina_Regen_C", "Name": "Default__GE_Stamina_Regen_C"},
+    )
+    regen_period_s = float(
+        req(
+            req(regen_ge, "Period", "GE_Stamina_Regen_C"),
+            "Value",
+            "GE_Stamina_Regen Period",
+        )
+    )
+    regen_coeff = None
+    for mod in req(regen_ge, "Modifiers", "GE_Stamina_Regen_C"):
+        attr = (mod.get("Attribute") or {}).get("AttributeName")
+        if attr != "Stamina":
+            continue
+        mag = req(mod, "ModifierMagnitude", "GE_Stamina_Regen Stamina modifier")
+        if (
+            mag.get("MagnitudeCalculationType")
+            != "EGameplayEffectMagnitudeCalculation::AttributeBased"
+        ):
+            raise Fail(
+                "GE_Stamina_Regen Stamina modifier is not AttributeBased; "
+                "the per-second regen formula no longer applies"
+            )
+        regen_coeff = float(
+            req(
+                req(mag, "AttributeBasedMagnitude", "GE_Stamina_Regen magnitude"),
+                "Coefficient",
+                "GE_Stamina_Regen coefficient",
+            )["Value"]
+        )
+    if regen_coeff is None:
+        raise Fail("GE_Stamina_Regen has no Stamina attribute modifier")
 
     cap_half_m = cm(cap_half_cm)
     gate = build_wall_climb_gate(move)
+    scramble = build_scramble_ledge(move)
     return {
         "player": {
             "max_walk_m_s": cm(walk),
@@ -144,7 +184,9 @@ def build_character_movement() -> dict:
             "interaction_range_m": cm(interact_cm),
             "sprint_drain_per_s": abs(sprint_drain),
             "stamina_regen_rate": regen_rate,
-            "stamina_regen_per_s": round(regen_rate * 0.25 / 0.1, 6),
+            "stamina_regen_period_s": regen_period_s,
+            "stamina_regen_coefficient": regen_coeff,
+            "stamina_regen_per_s": round(regen_rate * regen_coeff / regen_period_s, 6),
             "mantle_max_height_m": cm(req(mantle, "MaxHeight", "_mantleSettings")),
             "mantle_max_angle_deg": float(
                 req(mantle, "MaxAngleFacing", "_mantleSettings")
@@ -160,6 +202,7 @@ def build_character_movement() -> dict:
                 req(wall_climb, "WallClimbDashDuration", "_wallClimbSettings")
             ),
             **gate,
+            **scramble,
         },
         "guard": {
             "max_walk_m_s": cm(float(req(gmove, "MaxWalkSpeed", "guard CharMoveComp"))),
@@ -177,7 +220,8 @@ def build_character_movement() -> dict:
             "wall_climb": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._wallClimbSettings + _surfaceWallClimbSettingOverrides SurfaceType13 125/0.1)",
             "wall_climb_gate": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._allowWallClimbOnlyOnSomeSurfaces true + _wallClimbableSurfaces [SurfaceType12/13/24]) x MaterialLibrary/Surface/Physics (Lattice/Ivy/ClimbablePipe)",
             "stamina_drain": "extracted/json/Gameplay/Tuning/CT_StaminaSystem.json (StaminaPerSecond.Sprint)",
-            "stamina_regen": "extracted/json/Gameplay/Tuning/CT_PlayerStats.json (BaseStaminaRegenRate) x extracted/json/Gameplay/Abilities/Effects/Regen/Stamina/GE_Stamina_Regen.json (0.25 coeff / 0.1s period)",
+            "stamina_regen": "extracted/json/Gameplay/Tuning/CT_PlayerStats.json (BaseStaminaRegenRate) x extracted/json/Gameplay/Abilities/Effects/Regen/Stamina/GE_Stamina_Regen.json (Period.Value 0.1s x Stamina AttributeBased Coefficient 0.25)",
+            "scramble_ledge": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._scrambleEnabled/_scrambleSettings + _surfaceScrambleSettingOverrides [SurfaceType12/13] + _ledgeSettings.ClimbHeight.max 250 + _wallClimbSettings JumpEnabled/JumpPhysics Impulse 500,0,200 + TryToAutoMantleDuringScramble + _checkIfWallIsWideEnoughToClimb false)",
             "gravity": "UE default gravity 980 cm/s^2 (no override in CharMoveComp)",
             "guard_movement": "extracted/json/Character/Guards/BP_Guard_Base.json (TATCharacterAIMovement MaxWalkSpeed + CollisionOverlayCapsuleComponent)",
         },
@@ -289,6 +333,156 @@ def build_wall_climb_gate(move: dict) -> dict:
         "wall_climbable_surface_names": names,
         "surface_wall_climb": by_key,
         "surface_wall_climb_by_name": by_name,
+    }
+
+
+def _jump_physics_m_s(val: dict, where: str) -> dict:
+    """Authored JumpPhysics triplets (Velocity/Impulse/Acceleration) in m/s.
+
+    Speeds are authored in cm/s like every other movement scalar, so each
+    axis converts with cm(). Only authored triplets are emitted: the
+    wall-climb base carries Impulse alone, while scramble overrides carry
+    the full Velocity/Impulse/Acceleration set. Absent triplets stay absent,
+    never invented zeros.
+    """
+    out = {}
+    for triplet in ("Velocity", "Impulse", "Acceleration"):
+        if triplet not in val:
+            continue
+        axes = val[triplet]
+        if not isinstance(axes, dict):
+            raise Fail(f"{where} {triplet} is not an axis dict")
+        out[triplet.lower()] = [
+            cm(req(axes, axis, f"{where} {triplet}")) for axis in ("X", "Y", "Z")
+        ]
+    if "impulse" not in out:
+        raise Fail(f"{where} has no authored Impulse triplet")
+    return out
+
+
+def build_scramble_ledge(move: dict) -> dict:
+    """Authored scramble + ledge + wall-climb jump settings (#125 remainder).
+
+    build_wall_climb_gate (#92) covers the climbable-surface gate only. The
+    scramble state machine, the ledge climb height, the wall-climb jump
+    impulse and the width check were still dropped: every surface read as
+    scramble-free and the port had no authored jump impulse to consume.
+    Returns the player-dict fragment; fail-closed on any drift.
+    """
+    enabled = req(move, "_scrambleEnabled", "CharMoveComp")
+    if not isinstance(enabled, bool):
+        raise Fail("_scrambleEnabled is not a bool")
+    wide = req(move, "_checkIfWallIsWideEnoughToClimb", "CharMoveComp")
+    if not isinstance(wide, bool):
+        raise Fail("_checkIfWallIsWideEnoughToClimb is not a bool")
+    wall_enabled = req(move, "_wallClimbEnabled", "CharMoveComp")
+    if not isinstance(wall_enabled, bool):
+        raise Fail("_wallClimbEnabled is not a bool")
+    auto_mantle = req(move, "TryToAutoMantleDuringScramble", "CharMoveComp")
+    if not isinstance(auto_mantle, bool):
+        raise Fail("TryToAutoMantleDuringScramble is not a bool")
+
+    wall_climb = req(move, "_wallClimbSettings", "CharMoveComp")
+    jump_enabled = req(wall_climb, "JumpEnabled", "_wallClimbSettings")
+    if not isinstance(jump_enabled, bool):
+        raise Fail("_wallClimbSettings JumpEnabled is not a bool")
+
+    scr = req(move, "_scrambleSettings", "CharMoveComp")
+    base = {
+        "scramble_speed_m_s": cm(req(scr, "ScrambleSpeed", "_scrambleSettings")),
+        "scramble_speed_base_ratio": float(
+            req(scr, "ScrambleSpeedBaseRatio", "_scrambleSettings")
+        ),
+        "start_boost_height_m": cm(req(scr, "StartBoostHeight", "_scrambleSettings")),
+        "duration_s": float(req(scr, "duration", "_scrambleSettings")),
+        "max_angle_facing_deg": float(req(scr, "MaxAngleFacing", "_scrambleSettings")),
+        "jump_enabled": bool(req(scr, "JumpEnabled", "_scrambleSettings")),
+    }
+    raw = req(move, "_surfaceScrambleSettingOverrides", "CharMoveComp")
+    if not isinstance(raw, list):
+        raise Fail("_surfaceScrambleSettingOverrides is not a list")
+    # Pinned authored set: Lattice and Ivy carry scramble tuning;
+    # ClimbablePipe (SurfaceType24) has no override and uses base settings.
+    # A new scramble surface must update this deliberately, never silently.
+    if {e.get("Key") if isinstance(e, dict) else None for e in raw} != {
+        "SurfaceType12",
+        "SurfaceType13",
+    }:
+        raise Fail(
+            "_surfaceScrambleSettingOverrides drifted: "
+            f"{sorted(e.get('Key') if isinstance(e, dict) else None for e in raw)}"
+        )
+    surf_map = physmat_surface_map()
+    by_key: dict = {}
+    by_name: dict = {}
+    for entry in raw:
+        key = str(req(entry, "Key", "_surfaceScrambleSettingOverrides"))
+        val = entry["Value"]
+        if not isinstance(val, dict):
+            raise Fail(f"scramble override for {key} is not a dict")
+        rec = {
+            "min_start_speed_m_s": cm(
+                req(val, "MinStartSpeed", f"scramble override {key}")
+            ),
+            "min_stop_speed_m_s": cm(
+                req(val, "MinStopSpeed", f"scramble override {key}")
+            ),
+            "min_ceiling_clearance_m": cm(
+                req(val, "MinCeilingClearance", f"scramble override {key}")
+            ),
+            "scramble_speed_m_s": cm(
+                req(val, "ScrambleSpeed", f"scramble override {key}")
+            ),
+            "scramble_speed_base_ratio": float(
+                req(val, "ScrambleSpeedBaseRatio", f"scramble override {key}")
+            ),
+            "start_boost_height_m": cm(
+                req(val, "StartBoostHeight", f"scramble override {key}")
+            ),
+            "duration_s": float(req(val, "duration", f"scramble override {key}")),
+            "expiration_delay_s": float(
+                req(val, "ExpirationDelay", f"scramble override {key}")
+            ),
+            "max_angle_facing_deg": float(
+                req(val, "MaxAngleFacing", f"scramble override {key}")
+            ),
+            "max_camera_pitch_deg": float(
+                req(val, "MaxCameraPitch", f"scramble override {key}")
+            ),
+            "jump_enabled": bool(req(val, "JumpEnabled", f"scramble override {key}")),
+            "jump_physics_m_s": _jump_physics_m_s(
+                req(val, "JumpPhysics", f"scramble override {key}"),
+                f"scramble override {key} JumpPhysics",
+            ),
+        }
+        by_key[key] = rec
+        hit = surf_map.get(key)
+        if hit is not None and len(hit) == 1:
+            by_name[hit[0]] = rec
+    # Anchors: Lattice scrambles at the base dash speed, Ivy at half.
+    if not math.isclose(by_key["SurfaceType12"]["scramble_speed_m_s"], 2.5, rel_tol=0.0, abs_tol=1e-9):
+        raise Fail("SurfaceType12 scramble speed drifted")
+    if not math.isclose(by_key["SurfaceType13"]["scramble_speed_m_s"], 1.25, rel_tol=0.0, abs_tol=1e-9):
+        raise Fail("SurfaceType13 scramble speed drifted")
+
+    ledge = req(move, "_ledgeSettings", "CharMoveComp")
+    ledge_max_m = cm(
+        req(req(ledge, "ClimbHeight", "_ledgeSettings"), "max", "ClimbHeight")
+    )
+    return {
+        "scramble_enabled": enabled,
+        "try_auto_mantle_during_scramble": auto_mantle,
+        "scramble": base,
+        "surface_scramble": by_key,
+        "surface_scramble_by_name": by_name,
+        "ledge_climb_height_max_m": ledge_max_m,
+        "wall_climb_enabled": wall_enabled,
+        "check_if_wall_wide_enough_to_climb": wide,
+        "wall_climb_jump_enabled": jump_enabled,
+        "wall_climb_jump_physics_m_s": _jump_physics_m_s(
+            req(wall_climb, "JumpPhysics", "_wallClimbSettings"),
+            "_wallClimbSettings JumpPhysics",
+        ),
     }
 
 
@@ -561,8 +755,12 @@ def build_detection() -> dict:
             "critical_range_m": cm(v["CriticalRange"]),
             "critical_time_seconds": float(v["CriticalTimeSeconds"]),
             "agnostic_time_seconds_per_meter": float(v["AgnosticTimeSecondsPerMeter"]),
-            "crouch_minimum_distance_m": cm(crouch.get("MinimumDistance", 0.0)),
-            "detection_multiplier": float(crouch.get("DetectionMultiplier", 1.0)),
+            "crouch_minimum_distance_m": cm(
+                req(crouch, "MinimumDistance", "RampSettings CrouchSettings")
+            ),
+            "detection_multiplier": float(
+                req(crouch, "DetectionMultiplier", "RampSettings CrouchSettings")
+            ),
         }
     for k in ("neutral", "suspicious", "alerted", "combat"):
         if k not in ramps:
@@ -703,6 +901,8 @@ def build_player_tools() -> dict:
     if melee_radius is None:
         raise Fail("melee DamageRadius not found")
 
+    shock = build_guard_shock()
+
     return {
         "zipwire": {
             "range_m": cm(da["Hotwire Range"]),
@@ -715,7 +915,9 @@ def build_player_tools() -> dict:
         },
         "smoke_bomb": {
             "charges": int(smoke["MaxAmmo"]),
-            "cloud_lifetime_s": float(world.get("InitialLifeSpan", 25.0)),
+            "cloud_lifetime_s": float(
+                req(world, "InitialLifeSpan", "BP_SmokeBomb_WorldActor_C")
+            ),
             "cloud_size_m": [
                 cm(smoke_box["X"]) * 2.0,
                 cm(smoke_box["Y"]) * 2.0,
@@ -738,6 +940,7 @@ def build_player_tools() -> dict:
             "far_damage": melee_keys[-1]["Value"],
             "cooldown_s": melee_cool,
             "radius_m": cm(melee_radius),
+            **shock,
         },
         "sources": {
             "zipwire_range_speed": "extracted/json/Gameplay/Tools/PrimaryTools/DA_StandardToolSettings.json (Hotwire Range 2000 / Hotwire Speed 2300)",
@@ -749,12 +952,101 @@ def build_player_tools() -> dict:
             "disguise": "extracted/json/Gameplay/Tools/PrimaryTools/Disguise/GE_Disguise_Cooldown.json (15) + GE_Disguise_Active.json (60)",
             "blackjack": "extracted/json/Gameplay/Tuning/CT_Tool_Blackjack.json (Light 40 / Heavy 75)",
             "slithersap": "extracted/json/Gameplay/Tools/PrimaryTools/MagicSlime/BP_MagicSlime_Tool.json (MaxAmmo 4)",
-            "guard_melee": "extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/CT_Melee_RangedAttackDamage.json + GA_MeleeRangedAttack.json (DamageRadius 100) + GE_Melee_RangedAttack_Cooldown.json (2.0)",
+            "guard_melee": "extracted/json/Gameplay/Combat/Guard/Melee/RangedAttack/CT_Melee_RangedAttackDamage.json + GA_MeleeRangedAttack.json (DamageRadius 100) + GE_Melee_RangedAttack_Cooldown.json (2.0) + GE_Melee_RangedAttack_Shock.json (3.0s HasDuration, DamageReductionMultiplier x1.1 / MovementMaxSpeedMultiplier x1.0, S_HUD_Icon_shock Negative timer+stack)",
         },
     }
 
 
-def main() -> int:
+def build_guard_shock() -> dict:
+    """Authored guard ranged-attack shock effect (#126).
+
+    GE_Melee_RangedAttack_Shock applies a 3 s timed debuff (damage-reduction
+    x1.1 and move-speed x1.0 multipliers) with a Negative HUD icon showing
+    timer + stack count. Gameplay #90/#93 have no shock data without it.
+    Fail-closed on any drift; returns the guard_melee-dict fragment.
+    """
+    data = load(
+        "Gameplay/Combat/Guard/Melee/RangedAttack/GE_Melee_RangedAttack_Shock.json"
+    )
+    shock = find(
+        data,
+        {
+            "Type": "GE_Melee_RangedAttack_Shock_C",
+            "Name": "Default__GE_Melee_RangedAttack_Shock_C",
+        },
+    )
+    if req(shock, "DurationPolicy", "GE_Melee_RangedAttack_Shock_C") != (
+        "EGameplayEffectDurationType::HasDuration"
+    ):
+        raise Fail("GE_Melee_RangedAttack_Shock DurationPolicy is not HasDuration")
+    dur = req(shock, "DurationMagnitude", "GE_Melee_RangedAttack_Shock_C")
+    duration_s = float(
+        req(
+            req(dur, "ScalableFloatMagnitude", "shock DurationMagnitude"),
+            "Value",
+            "shock duration",
+        )
+    )
+    modifiers = {}
+    for mod in req(shock, "Modifiers", "GE_Melee_RangedAttack_Shock_C"):
+        attr = req(mod.get("Attribute") or {}, "AttributeName", "shock modifier")
+        op = req(mod, "ModifierOp", f"shock modifier {attr}")
+        mag = req(mod, "ModifierMagnitude", f"shock modifier {attr}")
+        if (
+            mag.get("MagnitudeCalculationType")
+            != "EGameplayEffectMagnitudeCalculation::ScalableFloat"
+        ):
+            raise Fail(
+                f"shock modifier {attr} is not ScalableFloat; "
+                "the flat-magnitude emission no longer applies"
+            )
+        modifiers[attr] = {
+            "op": op,
+            "magnitude": float(
+                req(
+                    req(mag, "ScalableFloatMagnitude", f"shock {attr}"),
+                    "Value",
+                    f"shock {attr} magnitude",
+                )
+            ),
+        }
+    # Pinned authored pair: damage-reduction x1.1, move-speed x1.0.
+    if modifiers != {
+        "DamageReductionMultiplier": {
+            "op": "EGameplayModOp::Multiplicitive",
+            "magnitude": 1.1,
+        },
+        "MovementMaxSpeedMultiplier": {
+            "op": "EGameplayModOp::Multiplicitive",
+            "magnitude": 1.0,
+        },
+    }:
+        raise Fail(f"GE_Melee_RangedAttack_Shock modifiers drifted: {modifiers}")
+    hud = find(data, {"Type": "TATGameplayEffectUIData_HUDIndicator"})
+    icon = req(req(hud, "Icon", "shock HUD indicator"), "AssetPathName", "shock icon")
+    if "S_HUD_Icon_shock" not in icon:
+        raise Fail(f"shock HUD icon drifted: {icon}")
+    if not math.isclose(duration_s, 3.0, rel_tol=0.0, abs_tol=1e-9):
+        raise Fail(f"shock duration drifted: {duration_s}")
+    return {
+        "shock": {
+            "duration_s": duration_s,
+            "modifiers": modifiers,
+            "hud_icon": icon,
+            "hud_style": req(hud, "Style", "shock HUD indicator"),
+            "hud_show_timer": bool(req(hud, "ShowTimer", "shock HUD indicator")),
+            "hud_show_stack_count": bool(
+                req(hud, "ShowStackCount", "shock HUD indicator")
+            ),
+            "stacking": req(shock, "StackingType", "GE_Melee_RangedAttack_Shock_C"),
+            "stack_limit_count": int(
+                req(shock, "StackLimitCount", "GE_Melee_RangedAttack_Shock_C")
+            ),
+        },
+    }
+
+
+def _run(OUT: Path) -> int:
     try:
         OUT.mkdir(parents=True, exist_ok=True)
         payloads = {
@@ -774,6 +1066,21 @@ def main() -> int:
         (OUT / name).write_text(json.dumps(payload, indent=2) + "\n")
         print(f"wrote game/data/generated/gameplay/{name}")
     return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Extract gameplay movement/detection/tool constants into game/data/generated/gameplay/.",
+        default_out=OUT,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(_run, args.out_dir, "parse_gameplay")
+    return _run(args.out_dir)
 
 
 if __name__ == "__main__":

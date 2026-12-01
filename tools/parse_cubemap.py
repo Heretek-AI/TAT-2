@@ -39,6 +39,8 @@ import math
 import sys
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "extracted" / "assets" / "TAT" / "Content" / "Cubemaps"
 OUT_PATH = ROOT / "game" / "data" / "generated" / "ibl" / "cubemaps.json"
@@ -181,7 +183,7 @@ def _rel(path: Path) -> str:
         return str(path)
 
 
-def main() -> None:
+def _run(OUT_PATH: Path) -> int:
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     cubes = {}
     by_ue_path = {}
@@ -265,7 +267,25 @@ def main() -> None:
         )
     if rejected:
         raise SystemExit(1)
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit ibl/cubemaps.json from extracted cubemap captures.",
+        default_out=OUT_PATH.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT_PATH.name), args.out_dir, "parse_cubemap"
+        )
+    return _run(args.out_dir / OUT_PATH.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

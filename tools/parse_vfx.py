@@ -20,6 +20,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX_ROOT = ROOT / "extracted" / "json"
 MATERIALS_JSON = ROOT / "game" / "data" / "generated" / "materials.json"
@@ -394,7 +396,7 @@ def _parse_system(path, materials):
     }
 
 
-def main() -> None:
+def _run(OUT_DIR: Path) -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     materials = json.loads(MATERIALS_JSON.read_text())
 
@@ -520,7 +522,23 @@ def main() -> None:
         )
     (OUT_DIR / "catalogue.md").write_text("\n".join(lines) + "\n")
     print("Wrote %s" % (OUT_DIR / "catalogue.md"))
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit vfx/systems.json + catalogue.md from Niagara dumps.",
+        default_out=OUT_DIR,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(_run, args.out_dir, "parse_vfx")
+    return _run(args.out_dir)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

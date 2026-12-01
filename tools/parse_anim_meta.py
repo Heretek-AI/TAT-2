@@ -38,6 +38,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX_JSON = ROOT / "extracted" / "json"
 MANIFEST = ROOT / "game" / "data" / "generated" / "anims_manifest.json"
@@ -404,7 +406,7 @@ def _stats(clips: dict, notify_objects: int, manifest_names, warnings: list) -> 
     return stats
 
 
-def main() -> None:
+def _run(OUT: Path) -> int:
     if not EX_JSON.is_dir():
         raise SystemExit("missing extracted JSON dumps at %s" % EX_JSON)
     clips, notify_objects, warnings = _scan_dumps()
@@ -426,7 +428,7 @@ def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-    print("Wrote %s" % OUT.relative_to(ROOT))
+    print("Wrote %s" % producer_cli.display(OUT))
     print(
         "clips: %d (%d sequences, %d montages)"
         % (stats["clips"], stats["sequences"], stats["montages"])
@@ -450,7 +452,25 @@ def main() -> None:
         print("  warning: %s" % line)
     if len(data["warnings"]) > 20:
         print("  ... %d more" % (len(data["warnings"]) - 20))
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit anims_meta.json from the animation manifest.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(
+            lambda tmp: _run(tmp / OUT.name), args.out_dir, "parse_anim_meta"
+        )
+    return _run(args.out_dir / OUT.name)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

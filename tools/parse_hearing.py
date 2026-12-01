@@ -61,6 +61,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import parse_tables as pt
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 JSON_ROOT = ROOT / "extracted" / "json"
 OUT_DIR = ROOT / "game" / "data" / "generated" / "gameplay"
@@ -547,7 +549,11 @@ def cross_check_runtime(portals: list[dict]) -> dict:
     }
 
 
-def main() -> int:
+def _run(OUT_DIR: Path) -> int:
+    # Output names only; reads (DEVICES_RUNTIME cross-check input) always
+    # stay on the real generated tree, never the redirect.
+    hearing_out = OUT_DIR / "hearing.json"
+    perception_out = OUT_DIR / "perception.json"
     try:
         hearing_asset, hearing_rows = rows_of(HEARING_DT)
         if len(hearing_rows) != EXPECTED_HEARING_ROWS:
@@ -738,10 +744,10 @@ def main() -> int:
         }
 
         OUT_DIR.mkdir(parents=True, exist_ok=True)
-        HEARING_OUT.write_text(
+        hearing_out.write_text(
             json.dumps(hearing_payload, indent=2) + "\n", encoding="utf-8"
         )
-        PERCEPTION_OUT.write_text(
+        perception_out.write_text(
             json.dumps(perception_payload, indent=2) + "\n", encoding="utf-8"
         )
     except Fail as exc:
@@ -756,7 +762,7 @@ def main() -> int:
             stats["loudness_surfaces"],
             stats["weather_types"],
             stats["portals"],
-            HEARING_OUT.relative_to(ROOT),
+            producer_cli.display(hearing_out),
         )
     )
     print(
@@ -779,7 +785,7 @@ def main() -> int:
     print(f"  runtime portal cross-check: {portal_xcheck}")
     print(
         "Wrote {} ({}/{} modifiers)".format(
-            PERCEPTION_OUT.relative_to(ROOT),
+            producer_cli.display(perception_out),
             perception_payload["stats"]["hearing_modifiers"],
             perception_payload["stats"]["vision_modifiers"],
         )
@@ -787,6 +793,21 @@ def main() -> int:
     if anomalies:
         print(f"  authored anomalies: {anomalies}")
     return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit hearing.json + perception.json from hearing/vision tables.",
+        default_out=OUT_DIR,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(_run, args.out_dir, "parse_hearing")
+    return _run(args.out_dir)
 
 
 if __name__ == "__main__":

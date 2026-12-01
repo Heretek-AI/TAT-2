@@ -65,6 +65,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 JSON_ROOT = ROOT / "extracted" / "json"
 STATE_ROOT = JSON_ROOT / "AI" / "StateTrees"
@@ -1306,7 +1308,7 @@ def build_report(payload: dict, coverage: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
+def _run(OUT_PATH: Path, REPORT_PATH: Path) -> int:
     try:
         if not STATE_ROOT.is_dir():
             raise Fail(f"missing {STATE_ROOT}")
@@ -1506,7 +1508,7 @@ def main() -> int:
             payload["stats"]["trees"],
             payload["stats"]["states"],
             payload["stats"]["transitions"],
-            OUT_PATH.relative_to(ROOT),
+            producer_cli.display(OUT_PATH),
         )
     )
     for name in ROOT_TREES:
@@ -1546,8 +1548,39 @@ def main() -> int:
             )
         )
     )
-    print(f"Wrote {REPORT_PATH.relative_to(ROOT)}")
+    print(f"Wrote {producer_cli.display(REPORT_PATH)}")
     return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit guard_behavior.json from StateTree dumps (+ docs report).",
+        default_out=OUT_PATH.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        # The docs report is provenance, not runtime data: it redirects to
+        # tmp alongside the payload but only the payload byte-compares.
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="parse_state_tree_check_") as t:
+            tmp = Path(t)
+            rc = _run(tmp / "out" / OUT_PATH.name, tmp / "report" / REPORT_PATH.name)
+            if isinstance(rc, int) and rc != 0:
+                return rc
+            return producer_cli.check_tree(
+                tmp / "out", args.out_dir, "parse_state_tree"
+            )
+    report = (
+        REPORT_PATH
+        if args.out_dir == OUT_PATH.parent
+        else args.out_dir / REPORT_PATH.name
+    )
+    return _run(args.out_dir / OUT_PATH.name, report)
 
 
 if __name__ == "__main__":

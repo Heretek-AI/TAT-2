@@ -33,6 +33,8 @@ import re
 import sys
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX_ROOT = ROOT / "extracted" / "json"
 EX_WEATHER = EX_ROOT / "Art" / "Environment" / "Weather"
@@ -587,7 +589,7 @@ def choose_preset(
     raise ValueError("no preset choice for map %s" % map_id)
 
 
-def main() -> None:
+def _run(OUT_DIR: Path) -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     preset_files = sorted(EX_WEATHER.glob("BP_WeatherPreset_*.json"))
     if not preset_files:
@@ -639,7 +641,23 @@ def main() -> None:
         json.dumps({"maps": maps}, indent=2) + "\n"
     )
     print("Wrote %s" % (OUT_DIR / "map_weather.json"))
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit weather/*.json presets + map_weather.json.",
+        default_out=OUT_DIR,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(_run, args.out_dir, "parse_weather")
+    return _run(args.out_dir)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -62,6 +62,8 @@ import re
 import struct
 from pathlib import Path
 
+import producer_cli
+
 ROOT = Path(__file__).resolve().parent.parent
 EX_JSON = ROOT / "extracted" / "json"
 EX_ASSETS = ROOT / "extracted" / "assets"
@@ -1212,7 +1214,12 @@ def _is_albedo_slot_name(name: str) -> bool:
     return any(k in n for k in _ALBEDO_SLOT_MARKERS)
 
 
-def main():
+def _run(GEN_DIR: Path) -> int:
+    # Output names only; every read (extracted dumps, GLB assets) stays on
+    # its real path, never the redirect.
+    out_path = GEN_DIR / "materials.json"
+    out_mesh_mats_path = GEN_DIR / "mesh_materials.json"
+    out_prov_path = GEN_DIR / "mesh_materials_provenance.json"
     tex_by_stem = {}
     for png in EX_ASSETS.rglob("*.png"):
         rel = png.relative_to(EX_ASSETS)
@@ -1848,12 +1855,12 @@ def main():
             if v["phys_material"]:
                 entry["phys_material"] = v["phys_material"]
             out[k] = entry
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(out, indent=2))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(out, indent=2))
     n_params = sum(
         1 for v in out.values() if v["params"] or v["vectors"] or v["switches"]
     )
-    print(f"Resolved {len(out)} materials ({n_params} with real params) -> {OUT}")
+    print(f"Resolved {len(out)} materials ({n_params} with real params) -> {out_path}")
     # P1-3 sentinel: Tier-3 (generic category guess) binds are counted and
     # fail loudly on growth. Baseline pinned 2026-11-20; a re-extract that
     # heals guesses into authored/stream binds LOWERs this number (good),
@@ -1922,10 +1929,10 @@ def main():
             prov["authored_primitives"] = len(sidecar_list)
             sidecar_fallback += 1
         mesh_mats_prov[ue_mesh] = prov
-    OUT_MESH_MATS.write_text(json.dumps(mesh_mats, indent=2))
+    out_mesh_mats_path.write_text(json.dumps(mesh_mats, indent=2))
     print(
         f"Mapped {len(mesh_mats)} mesh material slot lists "
-        f"({glb_ordered} GLB-ordered, {sidecar_fallback} sidecar-fallback) -> {OUT_MESH_MATS}"
+        f"({glb_ordered} GLB-ordered, {sidecar_fallback} sidecar-fallback) -> {out_mesh_mats_path}"
     )
     # P1-4: degenerate primitives Godot drops are invisible slot loss unless
     # counted. Name every sidecar-fallback mesh (no GLB to order by) and
@@ -1938,9 +1945,27 @@ def main():
     for ue_mesh in sorted(mesh_mats_prov):
         if mesh_mats_prov[ue_mesh]["slot_order_source"] == "sidecar":
             print(f"[slot-order-sidecar] {ue_mesh}")
-    OUT_PROV.write_text(json.dumps(mesh_mats_prov, indent=2))
-    print(f"wrote slot-order provenance ({len(mesh_mats_prov)} entries) -> {OUT_PROV}")
+    out_prov_path.write_text(json.dumps(mesh_mats_prov, indent=2))
+    print(
+        f"wrote slot-order provenance ({len(mesh_mats_prov)} entries) -> {out_prov_path}"
+    )
+    return 0
+
+
+def _parse_args(argv: list[str] | None = None):
+    return producer_cli.parse_args(
+        "Emit materials.json + mesh_materials.json + provenance.",
+        default_out=OUT.parent,
+        argv=argv,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.check:
+        return producer_cli.check_build(_run, args.out_dir, "parse_materials")
+    return _run(args.out_dir)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

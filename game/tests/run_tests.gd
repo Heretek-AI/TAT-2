@@ -6311,6 +6311,56 @@ func _initialize() -> void:
 		fails += _w3_check(w3_plate_ok,
 			"70.4 plate: 1.5 s trigger, 0.2 s reset, 10 Physical once per crossing, second crossing re-triggers (hp 300->290->280)",
 			"70.4 plate failed: fires=%d/%d/%d/%d hp=%.1f/%.1f" % [w3_p1, w3_p2, w3_p3, w3_p4, w3_hp1, w3_plate_player.health])
+		# 70.4c plate stim + geometry: authored JawTrapTrigger 10 m Heavy,
+		# 0.45 m overlap. The plate emits the raw authored tag (no PORT_TAG
+		# entry); HearingData resolves it directly. Boundary is the authored
+		# 0.45 m sphere: 0.44 m fires, 0.46 m does not.
+		var w3_plate_fam: Dictionary = (w3_defaults.get("pressure_plate", {}) as Dictionary)
+		var w3_plate_metric: Dictionary = (w3_plate_fam.get("metric", {}) as Dictionary)
+		var w3_plate_stim: Dictionary = (w3_plate_fam.get("hearing_stim", {}) as Dictionary)
+		var w3_jaw_tag: String = "AI.Stim.Hearing.Tool.JawTrapTrigger"
+		var w3_plate_hearing_ok: bool = str(w3_plate_stim.get("tag", "")) == w3_jaw_tag and is_equal_approx(float(w3_plate_stim.get("max_range_cm", -1.0)), 1000.0) and is_equal_approx(float(w3_plate_stim.get("inner_investigation_range_cm", -1.0)), 50.0) and is_equal_approx(float(w3_plate_stim.get("outer_investigation_range_cm", -1.0)), 150.0) and str(w3_plate_stim.get("severity", "")) == "EStimSeverity::Heavy"
+		w3_plate_hearing_ok = w3_plate_hearing_ok and is_equal_approx(float(w3_plate_metric.get("overlap_radius_m", -1.0)), 0.45)
+		w3_plate_hearing_ok = w3_plate_hearing_ok and str(w3_plate.get("hearing_stim_tag")) == w3_jaw_tag and is_equal_approx(float(w3_plate.get("hearing_stim_range_m")), 10.0) and is_equal_approx(float(w3_plate.get("radius_m")), 0.45)
+		var w3_hearing_scr: GDScript = load("res://src/ai/hearing_data.gd") as GDScript
+		var w3_jaw: Dictionary = w3_hearing_scr.call("stim", w3_jaw_tag) as Dictionary
+		w3_plate_hearing_ok = w3_plate_hearing_ok and is_equal_approx(float(w3_jaw.get("max_range_m", -1.0)), 10.0) and is_equal_approx(float(w3_jaw.get("inner_range_m", -1.0)), 0.5) and is_equal_approx(float(w3_jaw.get("outer_range_m", -1.0)), 1.5) and str(w3_jaw.get("severity", "")) == "Heavy"
+		w3_plate_player.global_position = Vector3(0.44, 0.0, 0.0)
+		var w3_inside_close: bool = bool(w3_plate.call("_player_on_plate", w3_plate_player))
+		w3_plate_player.global_position = Vector3(0.46, 0.0, 0.0)
+		var w3_inside_far: bool = bool(w3_plate.call("_player_on_plate", w3_plate_player))
+		w3_plate_hearing_ok = w3_plate_hearing_ok and w3_inside_close and not w3_inside_far
+		var w3_emit_plate: Area3D = w3_plate_scr.new() as Area3D
+		root.add_child(w3_emit_plate)
+		w3_emit_plate.call("configure", w3_plate_rec, w3_defaults, 2)
+		w3_emit_plate.global_position = Vector3.ZERO
+		var w3_emit_player: W3MockPlayer = W3MockPlayer.new()
+		root.add_child(w3_emit_player)
+		w3_emit_player.global_position = Vector3.ZERO
+		w3_emit_plate.call("set_player", w3_emit_player)
+		var w3_jaw_hits: Array = []
+		var w3_jaw_recs: Array = []
+		var w3_jaw_cb := func(_o: Vector3, loud: float, _s: Node, tag: String) -> void:
+			if tag == w3_jaw_tag:
+				w3_jaw_hits.append(loud)
+		var w3_jaw_rec_cb := func(rec: Dictionary) -> void:
+			if str(rec.get("tag", "")) == w3_jaw_tag:
+				w3_jaw_recs.append(rec)
+		if nb != null:
+			nb.connect("noise_emitted", w3_jaw_cb)
+			nb.connect("noise_record_emitted", w3_jaw_rec_cb)
+		w3_emit_plate.call("tick", 1.6)
+		if nb != null:
+			if nb.is_connected("noise_emitted", w3_jaw_cb):
+				nb.disconnect("noise_emitted", w3_jaw_cb)
+			if nb.is_connected("noise_record_emitted", w3_jaw_rec_cb):
+				nb.disconnect("noise_record_emitted", w3_jaw_rec_cb)
+		w3_plate_hearing_ok = w3_plate_hearing_ok and w3_jaw_hits.size() == 1 and is_equal_approx(float(w3_jaw_hits[0]), 10.0) and w3_jaw_recs.size() == 1 and str((w3_jaw_recs[0] as Dictionary).get("stim_tag", "")) == w3_jaw_tag
+		w3_emit_plate.queue_free()
+		w3_emit_player.queue_free()
+		fails += _w3_check(w3_plate_hearing_ok,
+			"70.4c plate: JawTrapTrigger 10 m Heavy (inner 0.5/outer 1.5) emitted on _fire; 0.45 m sphere (0.44 in, 0.46 out)",
+			"70.4c plate stim/geometry failed: tag=%s range=%.2f radius=%.3f jaw=%s in44=%s in46=%s hits=%s" % [str(w3_plate.get("hearing_stim_tag")), float(w3_plate.get("hearing_stim_range_m")), float(w3_plate.get("radius_m")), str(w3_jaw), str(w3_inside_close), str(w3_inside_far), str(w3_jaw_hits)])
 		w3_plate.queue_free()
 		w3_plate_player.queue_free()
 		await process_frame
@@ -8961,14 +9011,15 @@ func _run_suite97(host: Node) -> Array[String]:
 	floor_r.queue_free()
 	await process_frame
 
-	# 91j. Hearing: 11 of the 54 authored rows are reachable from the port's
-	# emitter tags (8 before W8), walls block, and the authored portal rule is
+	# 91j. Hearing: 12 of the 54 authored rows are reachable from the port's
+	# emitter tags (8 before W8, 11 before the plate lane) plus the raw
+	# JawTrap plate tag, walls block, and the authored portal rule is
 	# what admits a sound through a doorway.
-	var emitter_tags: Array = ["takedown", "bottle", "door", "lock", "lockpick", "lockpick_jammed", "noise_alarm", "combat_hit", "npc_yelp", "npc_call_help", "footstep"]
+	var emitter_tags: Array = ["takedown", "bottle", "door", "lock", "lockpick", "lockpick_jammed", "noise_alarm", "combat_hit", "npc_yelp", "npc_call_help", "footstep", "AI.Stim.Hearing.Tool.JawTrapTrigger"]
 	var reachable: Array = hearing.call("reachable_stim_tags", emitter_tags)
 	var unreachable: Array = hearing.call("unreachable_stim_tags", emitter_tags)
-	if reachable.size() != 11:
-		problems.append("91j reachable hearing rows=%d want 11 (%s)" % [reachable.size(), ", ".join(reachable)])
+	if reachable.size() != 12 or not reachable.has("AI.Stim.Hearing.Tool.JawTrapTrigger"):
+		problems.append("91j reachable hearing rows=%d want 12 incl. JawTrapTrigger (%s)" % [reachable.size(), ", ".join(reachable)])
 	if int(hearing.call("stim_count")) != 54 or reachable.size() + unreachable.size() != 54:
 		problems.append("91j stim registry/reachability do not partition 54 rows")
 	var occ_arena := arena + Vector3(60.0, 0.0, 0.0)

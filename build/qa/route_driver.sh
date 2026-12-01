@@ -15,7 +15,7 @@
 # `den_telescope` is the short Phase 3C segment; `cleanout_route` is the
 # continuous route front (menu -> Den -> first-class Cleanout -> safe room).
 # Neither is the full 27-beat played route: route_claim stays "none".
-set -u
+set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOCK="/tmp/opencode/tat2-godot.lock"
@@ -127,7 +127,75 @@ case "$OUT_DIR" in
   ;;
 esac
 
+# Fail-closed evidence containment (SEC-01): abort (exit 2) if the target file
+# or any path component at-or-below $ROOT is a symlink. `tee` follows links,
+# so a planted driver.log symlink — or a directory swap after the realpath
+# recheck below that turns LOG_DIR itself into a link — would otherwise
+# rewrite an outside file. The shell has no O_NOFOLLOW redirect, so the path
+# is re-verified with lstat right before the write (no second realpath: the
+# check and the write stay in this process). A racing swap is still best
+# effort in shell; the single-swap harness model is closed by this check.
+_assert_no_symlink_components() {
+  local _p="$1"
+  while :; do
+    if [ -L "$_p" ]; then
+      echo "ABORT: refusing to write through symlink component: $_p" >&2
+      exit 2
+    fi
+    case "$_p" in
+    "$ROOT" | "$ROOT"/*) ;;
+    *) break ;;
+    esac
+    [ "$_p" = "$ROOT" ] && break
+    _p="$(dirname "$_p")"
+  done
+}
+# Validate the existing parent components of a directory BEFORE creating
+# anything: `mkdir -p` follows symlinks, so creating first and
+# realpath-checking after can already have created directories outside the
+# repo. Aborts unless the deepest existing ancestor (and everything above it
+# down to $ROOT) contains no symlink component. The post-mkdir realpath
+# recheck below stays as the resolving second half of the check.
+_prevalidate_parent_for_mkdir() {
+  local _mp="$1"
+  while [ ! -e "$_mp" ] && [ "$_mp" != "/" ] && [ "$_mp" != "." ]; do
+    _mp="$(dirname "$_mp")"
+  done
+  # Resolver-free by design: the walk below proves the existing chain
+  # contains no symlink, so the lexical containment established earlier
+  # equals the resolved path. Canonicalization happens once, in the
+  # post-mkdir realpath recheck below; a second resolver here would only
+  # widen the check-to-use window.
+  _assert_no_symlink_components "$_mp"
+}
+# Fail-closed guard for a direct-write (truncating or appending) target:
+# refuse symlink components at-or-below $ROOT, existing non-regular files
+# (a FIFO would hang the writer, a directory fails it, a device misdirects
+# it), and hard-linked files (a truncating redirect would modify the shared
+# inode, changing an outside file). Link count via GNU `stat -c %h`
+# (coreutils, same as export_stamp.sh).
+_refuse_unsafe_write_target() {
+  _assert_no_symlink_components "$1"
+  if [ -e "$1" ] && [ ! -f "$1" ]; then
+    echo "ABORT: existing log is not a regular file: $1" >&2
+    exit 2
+  fi
+  if [ -e "$1" ]; then
+    local _nlink
+    if ! _nlink="$(stat -c %h -- "$1" 2>/dev/null)"; then
+      echo "ABORT: cannot determine link count for: $1" >&2
+      exit 2
+    fi
+    if [ "$_nlink" -gt 1 ]; then
+      echo "ABORT: refusing to write through hard-linked file: $1" >&2
+      exit 2
+    fi
+  fi
+}
+
 LOG_DIR="$OUT_DIR/$TAG"
+# Thread 3: validate the existing parents BEFORE mkdir -p follows them.
+_prevalidate_parent_for_mkdir "$LOG_DIR"
 mkdir -p "$LOG_DIR" "$(dirname "$LOCK")" || exit 2
 # SEC-03b (#29 Low: lexical `realpath -m` containment does not resolve
 # symlinks): re-resolve after mkdir and require the log dir to still sit under
@@ -142,18 +210,103 @@ case "$LOG_RESOLVED" in
   exit 2
   ;;
 esac
+# Bind the verified directory from here on: the resolved string no longer
+# carries a symlinked component as text, and the component walk above is
+# re-run on it before the write.
+LOG_DIR="$LOG_RESOLVED"
+# Anchor the child on the verified directory: the GDScript writers textual
+# containment check and FileAccess.WRITE follow symlinks, so Godot gets the
+# canonical in-root path (TAG is one validated component and the leaf is
+# proven non-symlink by the guard below, so OUT_RESOLVED/TAG == LOG_DIR).
+OUT_RESOLVED="$(dirname "$LOG_RESOLVED")"
 LOG="$LOG_DIR/driver.log"
+_refuse_unsafe_write_target "$LOG"
+# Unique temp per invocation: concurrent same-tag runs must not truncate or
+# unlink a shared temp (the Godot lock serializes the runs but not the
+# pre-lock path setup). mktemp is O_EXCL; the temp is published below.
+TMPLOG="$(mktemp "$LOG_DIR/.driver-log.XXXXXX")" || {
+  echo "ABORT: cannot create temp log in $LOG_DIR" >&2
+  exit 2
+}
+# EXIT-trap finalizer only (uses exit, never return: a `return` in a trap
+# function does not change the process status, verified empirically).
+# Mirrors the p0b salvage: a non-empty temp is published to $LOG (partial
+# evidence is kept for forensics); symlink temps/finals refuse with removal;
+# the entry status is restored whenever nothing failed.
+# shellcheck disable=SC2329
+# SC2329: _finalize_driver_tmp is invoked indirectly via the EXIT trap string.
+_finalize_driver_tmp() {
+  _driver_entry=$?
+  if [ ! -e "$TMPLOG" ] && [ ! -L "$TMPLOG" ]; then
+    exit "$_driver_entry"
+  fi
+  if [ -L "$TMPLOG" ] || [ -L "$LOG" ]; then
+    echo "FINALIZE FAIL: symlink temp/final log refused; removing temp" >&2
+    rm -f -- "$TMPLOG"
+    exit 2
+  fi
+  if [ -s "$TMPLOG" ]; then
+    if mv -f -- "$TMPLOG" "$LOG"; then
+      exit "$_driver_entry"
+    else
+      echo "FINALIZE FAIL: could not salvage $LOG" >&2
+      rm -f -- "$TMPLOG"
+      exit 3
+    fi
+  else
+    rm -f -- "$TMPLOG"
+    exit "$_driver_entry"
+  fi
+}
+trap '_finalize_driver_tmp' EXIT
+# Checked publish: the temp becomes the evidence only via a move that must
+# leave a regular 644 file (tee-created logs are 644; mktemp is 600, so the
+# mode is restored to preserve the committed-evidence shape). Anything else
+# exits 3, never 0 with a success wall line. Disarms the EXIT trap: after a
+# successful publish there is nothing to salvage.
+# Concurrent same-tag publishes need no extra lock here: each publish is
+# one atomic rename of a complete temp file, so readers never see a torn
+# log (last complete writer wins). The Godot lock serializes the runs and
+# only the millisecond publish window can overlap.
+_publish_driver_log() {
+  if ! mv -f -- "$TMPLOG" "$LOG"; then
+    echo "FINALIZE FAIL: could not publish $LOG" >&2
+    trap - EXIT
+    rm -f -- "$TMPLOG"
+    exit 3
+  fi
+  trap - EXIT
+  if ! chmod 644 -- "$LOG" 2>/dev/null; then
+    echo "FINALIZE FAIL: could not set mode on $LOG" >&2
+    exit 3
+  fi
+  if [ -L "$LOG" ] || [ ! -f "$LOG" ]; then
+    echo "FINALIZE FAIL: $LOG is not a regular file after publish" >&2
+    exit 3
+  fi
+}
 export TAT2_PARITY_ONLY=1
 
+_refuse_unsafe_write_target "$LOG"
 T0=$(date +%s)
 # argv, never `flock -c`: the command is not re-parsed by a shell, so a crafted
 # `--out`/tag cannot inject. `flock` holds the lock for the whole child and
 # returns its exit status; `timeout` then the driver keep their codes.
 flock "$LOCK" timeout 1800 "$ROOT/tools/godot" \
   --headless --path "$ROOT/game" --script "$ROOT/build/qa/route_driver.gd" \
-  -- --segment="$SEGMENT" --tag="$TAG" --seed="$SEED" --out="$OUT_DIR" 2>&1 | tee "$LOG"
-CODE=${PIPESTATUS[0]}
+  -- --segment="$SEGMENT" --tag="$TAG" --seed="$SEED" --out="$OUT_RESOLVED" 2>&1 | tee "$TMPLOG"
+# SEC-07: fail closed on finalization. PIPESTATUS must be captured before any
+# other command (even `date`) clobbers it; a dead `tee` or a missing/symlinked
+# final log must not exit 0 behind a success wall line.
+PIPESTAT=("${PIPESTATUS[@]}")
+CODE=${PIPESTAT[0]:-1}
+TEE_CODE=${PIPESTAT[1]:-1}
 T1=$(date +%s)
+if [ "$TEE_CODE" -ne 0 ]; then
+  echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE tee_exit=$TEE_CODE wall=$((T1 - T0))s (TEE FAILED) log=$LOG" >&2
+  exit 3
+fi
+_publish_driver_log
 echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE wall=$((T1 - T0))s (headless, no GPU render) log=$LOG"
 
 # The Cleanout acceptance requires the engine's own run-clock line to name the

@@ -178,6 +178,66 @@ else
   MANIFEST="$ROOT/docs/reports/logs/p0b/$RUN/manifest.json"
   LOG="$ROOT/docs/reports/logs/p0b/$RUN/capture.log"
 fi
+# Fail-closed evidence containment (SEC-01): abort (exit 2) if the target file
+# or any path component at-or-below $ROOT is a symlink. `>`, `mv` and `>>` all
+# follow links, so a planted TMPLOG/LOG symlink would truncate or publish an
+# outside file; the shell has no O_NOFOLLOW redirect, so the path is
+# re-verified with lstat here and again right before the write (no second
+# realpath: the check and the write stay in this process).
+_assert_no_symlink_components() {
+  local _p="$1"
+  while :; do
+    if [ -L "$_p" ]; then
+      echo "ABORT: refusing to write through symlink component: $_p" >&2
+      exit 2
+    fi
+    case "$_p" in
+    "$ROOT" | "$ROOT"/*) ;;
+    *) break ;;
+    esac
+    [ "$_p" = "$ROOT" ] && break
+    _p="$(dirname "$_p")"
+  done
+}
+# Validate the existing parent components of a directory BEFORE creating
+# anything: `mkdir -p` follows symlinks, so creating first and
+# realpath-checking after can already have created directories outside the
+# repo. Aborts unless the deepest existing ancestor (and everything above it
+# down to $ROOT) contains no symlink component. The post-mkdir realpath
+# recheck below stays as the resolving second half of the check.
+# Resolver-free by design: the walk proves the existing chain has no symlink,
+# so lexical containment equals the resolved path; canonicalization happens
+# once, in the post-mkdir recheck, keeping the check-to-use window minimal.
+_prevalidate_parent_for_mkdir() {
+  local _mp="$1"
+  while [ ! -e "$_mp" ] && [ "$_mp" != "/" ] && [ "$_mp" != "." ]; do
+    _mp="$(dirname "$_mp")"
+  done
+  _assert_no_symlink_components "$_mp"
+}
+# Fail-closed guard for a direct-write (truncating or appending) target.
+_refuse_unsafe_write_target() {
+  _assert_no_symlink_components "$1"
+  if [ -e "$1" ] && [ ! -f "$1" ]; then
+    echo "ABORT: existing log is not a regular file: $1" >&2
+    exit 2
+  fi
+  if [ -e "$1" ]; then
+    local _nlink
+    if ! _nlink="$(stat -c %h -- "$1" 2>/dev/null)"; then
+      echo "ABORT: cannot determine link count for: $1" >&2
+      exit 2
+    fi
+    if [ "$_nlink" -gt 1 ]; then
+      echo "ABORT: refusing to write through hard-linked file: $1" >&2
+      exit 2
+    fi
+  fi
+}
+
+# Thread 3: validate the existing parents BEFORE mkdir -p follows them.
+_prevalidate_parent_for_mkdir "$(dirname "$LOG")"
+_prevalidate_parent_for_mkdir "$(dirname "$MANIFEST")"
 mkdir -p "$(dirname "$LOG")" "$(dirname "$MANIFEST")" || exit 2
 # SEC-04b (#29 Low: lexical containment does not resolve symlinks): re-resolve
 # the evidence dir after mkdir and require it to still sit under the repo root.
@@ -189,12 +249,72 @@ case "$LOG_RESOLVED" in
   exit 2
   ;;
 esac
-# Write the run log to a temp file and only replace the previous evidence once
-# the run returns. A blocked `flock` waiter (another lane owns the Godot lock)
-# therefore never truncates the previous capture log; a run killed mid-flight
-# leaves its partial log behind via the EXIT trap.
-TMPLOG="$LOG.tmp"
-trap 'if [ -s "$TMPLOG" ]; then mv -f "$TMPLOG" "$LOG"; fi' EXIT
+# Bind the verified directories for the log and the manifest, then guard all
+# direct-write targets. Temps are unique per invocation (concurrent same-path
+# runs must not share one), so a stale `$LOG.tmp` from the previous scheme is
+# never reused: its presence aborts with removal instructions.
+MANIFEST_RESOLVED_DIR="$(realpath -- "$(dirname "$MANIFEST")")" || {
+  echo "ABORT: cannot resolve manifest dir: $(dirname "$MANIFEST")" >&2
+  exit 2
+}
+case "$MANIFEST_RESOLVED_DIR" in
+"$ROOT" | "$ROOT"/*) ;;
+*)
+  echo "ABORT: manifest dir resolves outside the repo root ($MANIFEST_RESOLVED_DIR)" >&2
+  exit 2
+  ;;
+esac
+_assert_no_symlink_components "$(dirname "$MANIFEST")"
+LOG="$LOG_RESOLVED/$(basename "$LOG")"
+MANIFEST="$MANIFEST_RESOLVED_DIR/$(basename "$MANIFEST")"
+# The manifest leaf itself is a child-written evidence target: guard it
+# like the log (a planted symlink/hardlink/non-regular manifest would
+# otherwise be written through via P0B_*_MANIFEST).
+_refuse_unsafe_write_target "$MANIFEST"
+_refuse_unsafe_write_target "$LOG"
+LEGACY_TMPLOG="$LOG.tmp"
+if [ -e "$LEGACY_TMPLOG" ] || [ -L "$LEGACY_TMPLOG" ]; then
+  echo "ABORT: stale shared temp $LEGACY_TMPLOG exists (temps are unique per run now); remove it manually" >&2
+  exit 2
+fi
+TMPLOG="$(mktemp "$(dirname "$LOG")/.p0b-log.XXXXXX")" || {
+  echo "ABORT: cannot create temp log next to $LOG" >&2
+  exit 2
+}
+for _s in "$LOG.gpu_before" "$LOG.gpu_after"; do
+  _refuse_unsafe_write_target "$_s"
+done
+# SEC-07: fail-closed finalization. This function runs ONLY from the EXIT
+# trap string below, so it uses exit (never return: a `return` in a trap
+# function does not change the process status, verified empirically). The
+# entry status is saved first and restored on success; any salvage failure
+# forces a non-zero exit.
+# shellcheck disable=SC2329
+# SC2329: _finalize_tmp_log is invoked indirectly via the EXIT trap string.
+_finalize_tmp_log() {
+  _finalize_entry=$?
+  if [ ! -e "$TMPLOG" ] && [ ! -L "$TMPLOG" ]; then
+    exit "$_finalize_entry"
+  fi
+  if [ -L "$TMPLOG" ] || [ -L "$LOG" ]; then
+    echo "FINALIZE FAIL: symlink temp/final log refused; removing temp" >&2
+    rm -f -- "$TMPLOG"
+    exit 2
+  fi
+  if [ -s "$TMPLOG" ]; then
+    if mv -f -- "$TMPLOG" "$LOG"; then
+      exit "$_finalize_entry"
+    else
+      echo "FINALIZE FAIL: could not publish $LOG" >&2
+      rm -f -- "$TMPLOG"
+      exit 3
+    fi
+  else
+    rm -f -- "$TMPLOG"
+    exit "$_finalize_entry"
+  fi
+}
+trap '_finalize_tmp_log' EXIT
 
 if [ "$MODE" = "capture" ]; then
   if ! command -v xvfb-run >/dev/null 2>&1; then
@@ -233,9 +353,35 @@ export P0B_MANIFEST="$MANIFEST"
 export TAT2_AO="$AO"
 export TAT2_BEAM_CARD="$BEAM"
 
+# Late re-verification immediately before the run writes below.
+_assert_no_symlink_components "$LOG"
+_assert_no_symlink_components "$TMPLOG"
+# SEC-07: the temp log becomes the evidence only via a checked move that
+# must leave a regular final file; anything else exits 3 (never 0 with a
+# success wall line). The EXIT trap stays armed until the publish succeeds,
+# so a kill between the run and the publish still salvages through the trap.
+_publish_tmp_log() {
+  if ! mv -f -- "$TMPLOG" "$LOG"; then
+    echo "FINALIZE FAIL: could not publish $LOG" >&2
+    trap - EXIT
+    rm -f -- "$TMPLOG"
+    exit 3
+  fi
+  trap - EXIT
+  if ! chmod 644 -- "$LOG" 2>/dev/null; then
+    echo "FINALIZE FAIL: could not set mode on $LOG" >&2
+    exit 3
+  fi
+  if [ -L "$LOG" ] || [ ! -f "$LOG" ]; then
+    echo "FINALIZE FAIL: $LOG is not a regular file after publish" >&2
+    rm -f -- "$TMPLOG"
+    exit 3
+  fi
+}
 GPU_Q="name,driver_version,temperature.gpu,memory.used,utilization.gpu,clocks.current.graphics"
 if [ "$MODE" = "capture" ]; then
-  nvidia-smi --query-gpu="$GPU_Q" --format=csv,noheader > "$LOG.gpu_before" 2>&1
+  _refuse_unsafe_write_target "$LOG.gpu_before"
+  nvidia-smi --query-gpu="$GPU_Q" --format=csv,noheader > "$LOG.gpu_before" 2>&1 || exit 3
   START="$(date +%s)"
   exec 9>"$LOCK" || { echo "ABORT: cannot open $LOCK" >&2; exit 2; }
   flock 9
@@ -248,9 +394,10 @@ if [ "$MODE" = "capture" ]; then
   ST=$?
   flock -u 9
   exec 9>&-
-  mv -f "$TMPLOG" "$LOG"
+  _publish_tmp_log
   END="$(date +%s)"
-  nvidia-smi --query-gpu="$GPU_Q" --format=csv,noheader > "$LOG.gpu_after" 2>&1
+  _refuse_unsafe_write_target "$LOG.gpu_after"
+  nvidia-smi --query-gpu="$GPU_Q" --format=csv,noheader > "$LOG.gpu_after" 2>&1 || exit 3
   echo "P0B_CAPTURE_WALL mode=$MODE run=$(basename "$OUT") beam=$BEAM ao=$AO exit=$ST wall=$((END - START))s timeout=${CAPTURE_TIMEOUT}s"
   echo "GPU before: $(cat "$LOG.gpu_before" 2>/dev/null)"
   echo "GPU after:  $(cat "$LOG.gpu_after" 2>/dev/null)"
@@ -266,7 +413,7 @@ else
   ST=$?
   flock -u 9
   exec 9>&-
-  mv -f "$TMPLOG" "$LOG"
+  _publish_tmp_log
   END="$(date +%s)"
   echo "P0B_CAPTURE_WALL mode=$MODE exit=$ST wall=$((END - START))s (headless, no GPU)"
 fi

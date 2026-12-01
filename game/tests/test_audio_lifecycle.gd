@@ -191,6 +191,67 @@ func _initialize() -> void:
 		"W5D.13 smoke TTL wrong: started=%s live=%d after=%d" % [
 			smoke_started, smoke_live.size(), smoke_after.size()])
 
+	# -- M9 (#104) gramophone diegetic bed ----------------------------------
+	# BP_Phonograph.StartMusicEvent is Play_Phonograph_Record_Mixed_Demo_Loop
+	# (Stop = Stop_Phonograph_Record_Mixed_Demo_Loop); BebopJazzNoSax_01 is
+	# the only jazz-labelled authored record (S07 scratchy 1920s jazz,
+	# pk -24.9). The pin must name that pair, never the WindowLife ambience
+	# playlist the toggle used to play.
+	var audio_mgr_scr: GDScript = load("res://src/core/audio_manager.gd") as GDScript
+	var gram_consts: Dictionary = audio_mgr_scr.get_script_constant_map()
+	var gram_pin: Array = gram_consts.get("GRAMOPHONE_PIN", []) as Array
+	_check(gram_pin.size() == 2
+			and str(gram_pin[0]) == "Play_Phonograph_Record_Mixed_Demo_Loop"
+			and str(gram_pin[1]) == "Mus_Source_Phonograph_FX_BebopJazzNoSax_01.wav",
+		"M9.1 gramophone pin is the authored phonograph event/track (%s)" % str(gram_pin),
+		"M9.1 gramophone pin is not the authored phonograph pair: %s" % str(gram_pin))
+
+	_check(_as_bool(am.call("has_real_clip", "gramophone")),
+		"M9.2 gramophone resolves a real extracted clip through the events join",
+		"M9.2 gramophone has no real clip (the toggle would stay silent)")
+
+	var gram_on: bool = _as_bool(am.call("toggle_gramophone"))
+	await process_frame
+	var gram_player: AudioStreamPlayer = null
+	for child: Node in am.get_children():
+		var p: AudioStreamPlayer = child as AudioStreamPlayer
+		if p != null and p.bus == "Music" and p.playing:
+			gram_player = p
+	_check(gram_on and _as_bool(am.call("is_gramophone_playing")) and gram_player != null,
+		"M9.3 toggle starts the diegetic bed on the Music bus",
+		"M9.3 toggle failed: on=%s playing=%s has_player=%s"
+			% [gram_on, am.call("is_gramophone_playing"), gram_player != null])
+	if gram_player != null:
+		var gstream: AudioStreamOggVorbis = gram_player.stream as AudioStreamOggVorbis
+		_check(absf(gram_player.volume_db - float(gram_consts.get("GRAMOPHONE_TRIM_DB", 0.0))) < 0.001,
+			"M9.4 gramophone trim lands the doc level (%.1f dB)" % gram_player.volume_db,
+			"M9.4 gramophone trim wrong: %.2f vs %s"
+			% [gram_player.volume_db, str(gram_consts.get("GRAMOPHONE_TRIM_DB"))])
+		_check(gstream != null and gstream.loop,
+			"M9.5 gramophone record loops",
+			"M9.5 gramophone stream is not a looped Ogg")
+	var gram_off: bool = _as_bool(am.call("toggle_gramophone"))
+	await process_frame
+	_check(not gram_off and not _as_bool(am.call("is_gramophone_playing")),
+		"M9.6 second toggle stops the bed",
+		"M9.6 toggle-off failed: ret=%s playing=%s" % [gram_off, am.call("is_gramophone_playing")])
+
+	# The Den area mirrors the toggle result so TURN ON/TURN OFF never lies.
+	var gram_area_path: String = "res://src/missions/den_interactables/den_gramophone_area.gd"
+	var gram_area_scr: GDScript = load(gram_area_path) as GDScript
+	var gram_area: Area3D = gram_area_scr.new() as Area3D
+	root.add_child(gram_area)
+	gram_area.call("interact", null)
+	await process_frame
+	var area_on: bool = bool(gram_area.get("playing"))
+	gram_area.call("interact", null)
+	await process_frame
+	var area_off: bool = bool(gram_area.get("playing"))
+	gram_area.queue_free()
+	_check(area_on and not area_off,
+		"M9.7 Den area playing mirrors the toggle (prompt stays truthful)",
+		"M9.7 Den area desync: after on=%s after off=%s" % [area_on, area_off])
+
 	# -- teardown -----------------------------------------------------------
 	am.call("stop_cue", "alarm_loop")
 	am.call("stop_cue", "smoke_cloud")

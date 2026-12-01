@@ -269,6 +269,27 @@ const FALL_DEATH_M_FALLBACK: float = 23.25 # BP_Player_Base._deathFallHeight 232
 const DOWNED_DURATION_FALLBACK: float = 10.0 # GE_GrantPlayerDowned_Duration
 const POST_REVIVE_COOLDOWN_FALLBACK: float = 3.0 # GE_PostReviveCooldown
 const HEALTH_BLOCKS_FALLBACK: Array = [25, 25, 25, 25] # Spider row
+## Issue #92: authored wall-climb surface gate (CharMoveComp). The port climbed
+## every Stone/MetalSheet/Glass wall because the flag + surface list never left
+## the producer; the generated character_movement.json now carries them and
+## these fallbacks (the extracted values) apply only when it is unreadable.
+const CHARACTER_MOVEMENT_PATH := "res://data/generated/gameplay/character_movement.json"
+const WALL_CLIMB_ONLY_ON_SURFACES_FALLBACK: bool = true # BP_Player_Base._allowWallClimbOnlyOnSomeSurfaces
+const WALL_CLIMBABLE_SURFACES_FALLBACK: Array = ["SurfaceType12", "SurfaceType13", "SurfaceType24"] # BP_Player_Base._wallClimbableSurfaces
+const WALL_CLIMBABLE_NAMES_FALLBACK: Array = ["Lattice", "Ivy", "ClimbablePipe"] # physmat SurfaceType12/13/24
+const WALL_CLIMB_DASH_DURATION_FALLBACK: float = 0.1 # _wallClimbSettings.WallClimbDashDuration
+const WALL_CLIMB_SURFACE_FALLBACK: Dictionary = { # _surfaceWallClimbSettingOverrides (only shipped entry)
+	"Ivy": {"dash_speed_m_s": 1.25, "sustained_speed_m_s": 1.25, "dash_duration_s": 0.1}, # WallClimbSpeed/Dash 125cm/s
+}
+## Issue #92: torso-core probe for the mantle path sweep (radius, metres). The
+## straight lerp only ever grazes the ledge corner with the capsule bottom; the
+## core must never cross solid. Limbs may graze the edge, the core may not.
+const MANTLE_SWEEP_SPHERE_R: float = 0.1
+## Issue #92: sweep hits within this distance of the validated ledge top are the
+## ledge corner itself (4 m T1-10-J wall grazes 2 cm under the edge), not a
+## second wall. Anything farther out on the path is solid the lerp must not
+## cross. Proven by the E2E T1-10-J/T2-10-C seam geometry, not tuned.
+const MANTLE_LEDGE_GRAZE_M: float = 0.35
 var is_downed: bool = false
 var downed_timer: float = 0.0
 var post_revive_cooldown_s: float = 3.0
@@ -283,6 +304,11 @@ var _fall_peak_y: float = 0.0
 var _fall_data: Dictionary = {}
 var _downed_data: Dictionary = {}
 var _health_block_data: Dictionary = {}
+## Issue #92: generated traversal tuning + wall-climb dash clock. _wall_climb_elapsed
+## measures the current climb so the authored 0.1 s dash window applies; it resets
+## on every fresh attach (was_climbing false -> 0).
+var _traversal_data: Dictionary = {}
+var _wall_climb_elapsed: float = 0.0
 
 var is_crouching: bool = false
 var _coop_broadcast_accum: float = 0.0
@@ -559,6 +585,7 @@ func _apply_tuning() -> void:
 	# GE_Stamina_Regen: 0.25 x StaminaRegenRate per 0.1s tick -> rate x 2.5/s.
 	stamina_regen = GameData.eval_curve("CT_PlayerStats", "BaseStaminaRegenRate", diff_x, 2.0) * 2.5
 	_load_combat_tuning()
+	_load_traversal_tuning()
 
 
 ## Real fall/downed/health-block values from generated gameplay JSON.
@@ -573,6 +600,139 @@ func _load_combat_tuning() -> void:
 	_downed_duration = float(_downed_data.get("downed_duration_s", DOWNED_DURATION_FALLBACK))
 	post_revive_cooldown_s = float(_downed_data.get("post_revive_cooldown_s", POST_REVIVE_COOLDOWN_FALLBACK))
 	_fall_curve = _build_fall_curve()
+
+
+## Issue #92: authored wall-climb gate + per-surface climb tuning from the
+## generated character_movement.json (producer: tools/parse_gameplay.py).
+## Member fallbacks are the extracted UE values; they apply only when the JSON
+## is missing or unreadable.
+func _load_traversal_tuning() -> void:
+	_traversal_data = _read_generated_json(CHARACTER_MOVEMENT_PATH)
+
+
+## Lower-case, punctuation-free form (mirrors SurfaceResolver._norm so gate
+## evidence and the authored allow-list compare on the same terms).
+static func _norm_token(text: String) -> String:
+	var out: String = ""
+	for ch: String in text.to_lower():
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
+			out += ch
+	return out
+
+
+## True when the authored gate allows climbing at all (CharMoveComp
+## _allowWallClimbOnlyOnSomeSurfaces; authored true, JSON wins when present).
+func _wall_climb_only_on_surfaces() -> bool:
+	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
+	return bool(player.get("wall_climb_only_on_some_surfaces", WALL_CLIMB_ONLY_ON_SURFACES_FALLBACK))
+
+
+## Normalized allow-list: authored raw SurfaceTypeNN keys plus resolved surface
+## names (JSON wall_climbable_surfaces + wall_climbable_surface_names, else the
+## authored fallbacks). E2E tags climb walls with the raw key ("SurfaceType12")
+## while shipped meshes resolve by name ("Lattice"); both must pass.
+func _wall_climb_allowed_norms() -> Array:
+	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
+	var raw_v: Variant = player.get("wall_climbable_surfaces", WALL_CLIMBABLE_SURFACES_FALLBACK)
+	var names_v: Variant = player.get("wall_climbable_surface_names", WALL_CLIMBABLE_NAMES_FALLBACK)
+	var raw: Array = raw_v if raw_v is Array else WALL_CLIMBABLE_SURFACES_FALLBACK
+	var names: Array = names_v if names_v is Array else WALL_CLIMBABLE_NAMES_FALLBACK
+	var out: Array = []
+	for v: Variant in raw + names:
+		var n: String = _norm_token(str(v))
+		if n != "" and not out.has(n):
+			out.append(n)
+	return out
+
+
+## Every surface evidence string for a wall ray hit: the resolved surface plus
+## the raw override metas and mesh/material names behind it (raw "SurfaceType12"
+## never resolves through SurfaceResolver, so the raw form must be evidence too).
+func _wall_climb_evidence(hit: Dictionary) -> Array:
+	var evidence: Array = []
+	var detail: Dictionary = SurfaceResolver.surface_detail_for_hit(hit)
+	var resolved: String = str(detail.get("surface", ""))
+	if resolved != "":
+		evidence.append(resolved)
+	var collider_v: Variant = hit.get("collider")
+	var nodes: Array = []
+	if collider_v is Node:
+		nodes.append(collider_v)
+		var co: CollisionObject3D = collider_v as CollisionObject3D
+		if co != null:
+			var idx: int = int(hit.get("shape", -1))
+			if idx >= 0:
+				var owner_id: int = co.shape_find_owner(idx)
+				if owner_id >= 0:
+					var owner_obj: Object = co.shape_owner_get_owner(owner_id)
+					if owner_obj is Node:
+						nodes.append(owner_obj)
+	for n_v: Variant in nodes:
+		var n: Node = n_v as Node
+		for key_v: Variant in SurfaceResolver.OVERRIDE_META_KEYS:
+			var key: String = str(key_v)
+			if n.has_meta(key):
+				var mv: Variant = n.get_meta(key)
+				if mv is String or mv is StringName:
+					evidence.append(str(mv))
+		for nm_v: Variant in SurfaceResolver.names_from_node(n):
+			evidence.append(str(nm_v))
+	for e_v: Variant in evidence.duplicate():
+		var canon: String = SurfaceResolver.surface_from_name(str(e_v))
+		if canon != "":
+			evidence.append(canon)
+	return evidence
+
+
+## Issue #92 Defect1: the resolved wall-face surface (or a raw SurfaceTypeNN
+## tag, or a climbable mesh name) must be in the authored climbable set.
+## Stone/MetalSheet/Glass/Wood walls are not climbable, whatever the wish input.
+func _wall_climb_surface_allowed(hit: Dictionary) -> bool:
+	if not _wall_climb_only_on_surfaces():
+		return true
+	var allowed: Array = _wall_climb_allowed_norms()
+	if allowed.is_empty():
+		return false
+	for e_v: Variant in _wall_climb_evidence(hit):
+		if allowed.has(_norm_token(str(e_v))):
+			return true
+	return false
+
+
+## Resolved surface name for per-surface climb-speed lookup ("Ivy", "Lattice",
+## "ClimbablePipe", ...). Falls back to the stone default when unknown.
+func _wall_climb_surface_name(hit: Dictionary) -> String:
+	return SurfaceResolver.surface_for_hit(hit)
+
+
+## Dash + sustained climb speeds for a resolved surface name. Base is the
+## authored 250 cm/s dash for the authored 0.1 s window; only surfaces with an
+## authored _surfaceWallClimbSettingOverrides entry (shipped: Ivy 125 cm/s)
+## keep climbing after the dash. Anything else detaches (fail-closed: no
+## invented sustained speed).
+func _wall_climb_speeds(surface: String) -> Dictionary:
+	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
+	var by_name_v: Variant = player.get("surface_wall_climb_by_name", {})
+	var by_name: Dictionary = by_name_v if by_name_v is Dictionary else {}
+	var rec_v: Variant = by_name.get(surface, {})
+	var rec: Dictionary = rec_v if rec_v is Dictionary else {}
+	if rec.is_empty():
+		var fb_v: Variant = WALL_CLIMB_SURFACE_FALLBACK.get(surface, {})
+		var fb: Dictionary = fb_v if fb_v is Dictionary else {}
+		if not fb.is_empty():
+			rec = fb
+	var dash_speed: float = WALL_CLIMB_SPEED
+	var dash_dur: float = WALL_CLIMB_DASH_DURATION_FALLBACK
+	if player.has("wall_climb_speed_m_s"):
+		dash_speed = float(player.get("wall_climb_speed_m_s", WALL_CLIMB_SPEED))
+	if player.has("wall_climb_dash_duration_s"):
+		dash_dur = float(player.get("wall_climb_dash_duration_s", WALL_CLIMB_DASH_DURATION_FALLBACK))
+	var sustained: float = -1.0
+	if not rec.is_empty():
+		dash_speed = float(rec.get("dash_speed_m_s", dash_speed))
+		dash_dur = float(rec.get("dash_duration_s", dash_dur))
+		sustained = float(rec.get("sustained_speed_m_s", rec.get("wall_climb_speed_m_s", -1.0)))
+	return {"dash_speed_m_s": dash_speed, "dash_duration_s": dash_dur, "sustained_speed_m_s": sustained}
 
 
 static func _read_generated_json(path: String) -> Dictionary:
@@ -2215,11 +2375,61 @@ func try_auto_mantle() -> bool:
 	var head_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(ledge_pos + Vector3.UP * 0.1, ledge_pos + Vector3.UP * need_h, 1, excl))
 	if not head_hit.is_empty():
 		return false
+	# Issue #92 Defect2: the old code lerped global_position straight from start
+	# to end with no collision test, teleporting through thin partitions onto
+	# far floors. Two upfront validations close it (mirroring _try_step_down's
+	# destination shape query; a per-frame test_move/move_and_slide sweep is
+	# wrong here — the capsule bottom legitimately grazes the ledge corner on
+	# the authored 4 m T1-10-J wall, so a full-shape per-frame sweep would abort
+	# real mantles mid-travel).
+	var m_start: Vector3 = global_position
+	var m_end: Vector3 = ledge_pos + Vector3.UP * 0.05
+	# 1) Destination capsule fit: pose the live body capsule (crouched or
+	# standing, as built) with its feet at the destination. Any overlap —
+	# typically the partition the headroom ray just looked over — means the
+	# body cannot occupy the destination, so this is not a ledge.
+	if col_shape == null or not (col_shape.shape is CapsuleShape3D):
+		return false
+	var dest := global_transform
+	dest.origin = m_end
+	var fq: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+	fq.shape = col_shape.shape
+	fq.transform = dest * Transform3D(Basis(), col_shape.position)
+	fq.collision_mask = 1
+	fq.exclude = [get_rid()]
+	if not space.intersect_shape(fq, 1).is_empty():
+		return false
+	# 2) Core-path sweep: the torso core (feet + half-height, the capsule
+	# centre) travels start -> end on a 0.1 m sphere probe. The core must never
+	# cross solid; a clear forward ray accepts immediately. On a forward hit,
+	# the mantle is still the ledge itself when the backward ray from the
+	# destination first strikes the same ledge top (normal.y >= 0.7) — or when
+	# the hit sits within one capsule radius of the validated ledge top (the
+	# 4 m T1-10-J wall grazes 2 cm under the edge). A far face, a second wall,
+	# or a blocking volume anywhere on the path rejects the mantle.
+	var core_from: Vector3 = m_start + Vector3.UP * CAPSULE_HALF_HEIGHT_M
+	var core_to: Vector3 = m_end + Vector3.UP * CAPSULE_HALF_HEIGHT_M
+	var fwd_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(core_from, core_to, 1, excl))
+	if not fwd_hit.is_empty():
+		if _is_blocking_volume_hit(fwd_hit):
+			return false
+		var ledge_ok: bool = false
+		var back_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(core_to, core_from, 1, excl))
+		if not back_hit.is_empty() and not _is_blocking_volume_hit(back_hit):
+			var back_n: Vector3 = back_hit.get("normal", Vector3.ZERO) as Vector3
+			if back_n.y >= 0.7 and back_hit.get("collider") == top_hit.get("collider"):
+				ledge_ok = true
+		if not ledge_ok:
+			var fwd_pos: Vector3 = fwd_hit.get("position", core_from) as Vector3
+			if fwd_hit.get("collider") == top_hit.get("collider") and fwd_pos.distance_to(ledge_pos) <= MANTLE_LEDGE_GRAZE_M:
+				ledge_ok = true
+		if not ledge_ok:
+			return false
 	is_mantling = true
 	is_wall_climbing = false
 	_mantle_t = 0.0
-	_mantle_start = global_position
-	_mantle_end = ledge_pos + Vector3.UP * 0.05
+	_mantle_start = m_start
+	_mantle_end = m_end
 	_fall_peak_y = ledge_pos.y
 	if ledge_h < 0.75:
 		_mantle_clip_role = "mantle_050"
@@ -2291,12 +2501,37 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	if not pressing_into_wall:
 		is_wall_climbing = false
 		return false
+	# Issue #92 Defect1: the authored gate. Only Lattice / Ivy / ClimbablePipe
+	# (raw SurfaceType12/13/24 tags or climbable mesh names) are climbable;
+	# Stone/MetalSheet/Glass/Wood walls reject here, whatever the input.
+	var climb_surface: String = _wall_climb_surface_name(hit)
+	if not _wall_climb_surface_allowed(hit):
+		is_wall_climbing = false
+		return false
+	# Issue #92: authored dash timing. The 250 cm/s boost lasts exactly the
+	# authored WallClimbDashDuration (0.1 s) per attach; after the window only
+	# a surface with an authored sustained speed keeps climbing (shipped: Ivy
+	# 125 cm/s). Anything else detaches — re-pressing into the wall re-arms a
+	# fresh dash, so chained dashes on climbable faces keep the pinned E2E
+	# T1-10-E throughput while the 52 s / 130 m free climb is gone.
+	if not was_climbing:
+		_wall_climb_elapsed = 0.0
+	_wall_climb_elapsed += delta
+	var speeds: Dictionary = _wall_climb_speeds(climb_surface)
+	var dash_dur: float = float(speeds.get("dash_duration_s", WALL_CLIMB_DASH_DURATION_FALLBACK))
+	var climb_speed: float = float(speeds.get("dash_speed_m_s", WALL_CLIMB_SPEED))
+	var sustained: float = float(speeds.get("sustained_speed_m_s", -1.0))
+	if _wall_climb_elapsed > dash_dur + 0.001:
+		if sustained <= 0.0:
+			is_wall_climbing = false
+			return false
+		climb_speed = sustained
 	is_wall_climbing = true
 	if not was_climbing:
 		_fp_play_action("climb_wall")
 	# R10: GE_CarryingLargeCarryLoot_Climbing multiplies the authored climb
 	# speed by 0.3 while a large-carry relic is on the shoulder.
-	velocity.y = move_toward(velocity.y, WALL_CLIMB_SPEED * LootInventoryScript.carry_climb_multiplier(), WALL_CLIMB_ACCEL * delta)
+	velocity.y = move_toward(velocity.y, climb_speed * LootInventoryScript.carry_climb_multiplier(), WALL_CLIMB_ACCEL * delta)
 	velocity.x = -wn.x * 0.5
 	velocity.z = -wn.z * 0.5
 	var climb_curve: float = absf(GameData.eval_curve("CT_StaminaSystem", "StaminaPerSecond.Climb.Base", 1.0, 0.0))

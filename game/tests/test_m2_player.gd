@@ -59,6 +59,22 @@ func _run() -> void:
 	_check(json_ok, "M2.0 parse_gameplay.py exports mantle/climb/crank/smoke_bomb constants",
 		"M2.0 parse_gameplay.py missing expected keys: cm=" + str(cm_p) + " zw=" + str(pt_zw) + " sb=" + str(pt_sb))
 
+	# Issue #92: the authored wall-climb gate must be exported (flag + raw
+	# SurfaceTypeNN keys + resolved Lattice/Ivy/ClimbablePipe names + the Ivy
+	# 125 cm/s per-surface override at the authored 0.1 s dash duration).
+	var wc_raw: Array = cm_p.get("wall_climbable_surfaces", [])
+	var wc_names: Array = cm_p.get("wall_climbable_surface_names", [])
+	var wc_by_name: Dictionary = cm_p.get("surface_wall_climb_by_name", {})
+	var wc_ivy: Dictionary = wc_by_name.get("Ivy", {})
+	var gate_ok: bool = cm_p.get("wall_climb_only_on_some_surfaces", false) == true \
+		and wc_raw == ["SurfaceType12", "SurfaceType13", "SurfaceType24"] \
+		and wc_names == ["Lattice", "Ivy", "ClimbablePipe"] \
+		and is_equal_approx(float(wc_ivy.get("dash_speed_m_s", 0.0)), 1.25) \
+		and is_equal_approx(float(wc_ivy.get("wall_climb_speed_m_s", 0.0)), 1.25) \
+		and is_equal_approx(float(cm_p.get("wall_climb_dash_duration_s", 0.0)), 0.1)
+	_check(gate_ok, "M2.0b parse_gameplay.py exports the wall-climb surface gate (flag + Lattice/Ivy/ClimbablePipe + Ivy 125cm/s)",
+		"M2.0b wall-climb gate missing: raw=" + str(wc_raw) + " names=" + str(wc_names) + " ivy=" + str(wc_ivy))
+
 	# 0b. World FOV is the authored UE 85 deg horizontal angle converted to the
 	# vertical angle at 16:9 (54.54 deg). Sprint feedback stays +4, and the
 	# first-person viewmodel lock stays 85 deg (vm-only, not the world).
@@ -303,19 +319,115 @@ func _run() -> void:
 	player.rotation_degrees = Vector3(0.0, 45.0, 0.0)
 	var mantle_angle_reject: bool = player.call("try_auto_mantle") == false
 	player.rotation_degrees = Vector3.ZERO
-	# Wall-climb test (airborne facing wall)
+	# Wall-climb test (airborne facing wall).
+	# Issue #92 Defect1: the bare ledge box resolves to stone (no surface meta)
+	# and must REJECT the climb — pre-fix it climbed every Stone/Metal/Glass
+	# wall because the authored gate never left the producer. Lattice (resolved
+	# name) and SurfaceType12 (raw E2E tag) accept; MetalPipe (SurfaceType3 is
+	# not in the authored set) rejects. The dash lasts the authored 0.1 s: two
+	# 0.05 s ticks climb, the third detaches on Lattice, while Ivy sustains the
+	# authored 125 cm/s past the window.
 	player.global_position = Vector3(0.0, 0.5, 0.0)
 	player.velocity = Vector3(0.0, 1.0, 0.0)
 	player.move_and_slide()
-	var stam_before: float = float(player.get("stamina"))
-	var climbed: bool = player.call("_tick_wall_climb", 0.5, Vector3(0.0, 0.0, -1.0)) == true
-	var stam_after: float = float(player.get("stamina"))
-	var climb_vel_ok: bool = player.velocity.y > 0.5 and player.velocity.y <= 2.51
+	var into_wall: Vector3 = Vector3(0.0, 0.0, -1.0)
+	player.set("stamina", 260.0)
+	var stone_climb: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var stone_still: bool = player.get("is_wall_climbing") == false
 	ledge.queue_free()
 	await physics_frame
-	_check(mantle_crouch_ok and mantle_angle_reject and climbed and stam_after < stam_before and climb_vel_ok,
-		"M2.6 Auto-mantle (crouch allowed, <=25 deg) & wall-climb (2.5 m/s, stamina burn) verified",
-		"M2.6 Traversal failed: mantle=" + str(mantle_crouch_ok) + " angle_rej=" + str(mantle_angle_reject) + " climb=" + str(climbed) + " stam=" + str(stam_before) + "->" + str(stam_after) + " vy=" + str(player.velocity.y))
+	var stone_wall_box: StaticBody3D = _add_static_box(arena, Vector3(0.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	var lattice_wall: StaticBody3D = _add_static_box(arena, Vector3(6.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	lattice_wall.set_meta("surface_type", "Lattice")
+	var rawtag_wall: StaticBody3D = _add_static_box(arena, Vector3(-6.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	rawtag_wall.set_meta("surface_type", "SurfaceType12")
+	var ivy_wall: StaticBody3D = _add_static_box(arena, Vector3(12.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	ivy_wall.set_meta("surface_type", "Ivy")
+	var pipe_wall: StaticBody3D = _add_static_box(arena, Vector3(-12.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	pipe_wall.set_meta("surface_type", "MetalPipe")
+	await physics_frame
+	await physics_frame
+	# Stone (bare box, no surface meta) must not climb.
+	player.global_position = Vector3(0.0, 0.5, 0.0)
+	player.velocity = Vector3(0.0, 1.0, 0.0)
+	player.move_and_slide()
+	player.set("stamina", 260.0)
+	var stam_before: float = float(player.get("stamina"))
+	var stone_rejected: bool = player.call("_tick_wall_climb", 0.05, into_wall) == false \
+		and player.get("is_wall_climbing") == false
+	var stam_after_stone: float = float(player.get("stamina"))
+	# Lattice (resolved name) climbs with stamina burn at dash speed.
+	player.global_position = Vector3(6.0, 0.5, 0.0)
+	player.velocity = Vector3(0.0, 1.0, 0.0)
+	player.move_and_slide()
+	player.set("stamina", 260.0)
+	stam_before = float(player.get("stamina"))
+	var lattice_t1: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var lattice_t2: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var lattice_detach: bool = player.call("_tick_wall_climb", 0.05, into_wall) == false
+	var stam_after: float = float(player.get("stamina"))
+	var climb_vel_ok: bool = player.velocity.y > 0.5 and player.velocity.y <= 2.51
+	# Raw SurfaceType12 tag (the E2E convention) climbs too.
+	player.global_position = Vector3(-6.0, 0.5, 0.0)
+	player.velocity = Vector3(0.0, 1.0, 0.0)
+	player.move_and_slide()
+	player.set("stamina", 260.0)
+	var rawtag_climbed: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	# Ivy sustains the authored 125 cm/s past the dash window.
+	player.global_position = Vector3(12.0, 0.5, 0.0)
+	player.velocity = Vector3(0.0, 1.0, 0.0)
+	player.move_and_slide()
+	player.set("stamina", 260.0)
+	var ivy_t1: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var ivy_t2: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var ivy_t3: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var ivy_t4: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var ivy_slow_ok: bool = absf(player.velocity.y - 1.25) < 0.05
+	# MetalPipe (SurfaceType3, not climbable) rejects.
+	player.global_position = Vector3(-12.0, 0.5, 0.0)
+	player.velocity = Vector3(0.0, 1.0, 0.0)
+	player.move_and_slide()
+	player.set("stamina", 260.0)
+	var pipe_rejected: bool = player.call("_tick_wall_climb", 0.05, into_wall) == false
+	stone_wall_box.queue_free()
+	lattice_wall.queue_free()
+	rawtag_wall.queue_free()
+	ivy_wall.queue_free()
+	pipe_wall.queue_free()
+	await physics_frame
+	_check(mantle_crouch_ok and mantle_angle_reject,
+		"M2.6 Auto-mantle (crouch allowed, <=25 deg) verified",
+		"M2.6 Mantle failed: mantle=" + str(mantle_crouch_ok) + " angle_rej=" + str(mantle_angle_reject))
+	_check((not stone_climb) and stone_rejected and stone_still and is_equal_approx(stam_after_stone, 260.0),
+		"M2.6b Stone wall (no surface meta) rejects the climb with no stamina burn",
+		"M2.6b Stone climbed (issue #92): ledge_box=" + str(stone_climb) + " rejected=" + str(stone_rejected) + " still=" + str(stone_still) + " stam=260->" + str(stam_after_stone))
+	_check(lattice_t1 and lattice_t2 and lattice_detach and stam_after < stam_before and climb_vel_ok,
+		"M2.6c Lattice climbs at dash speed with stamina burn, then detaches past the 0.1 s dash",
+		"M2.6c Lattice failed: t1=" + str(lattice_t1) + " t2=" + str(lattice_t2) + " detach=" + str(lattice_detach) + " stam=" + str(stam_before) + "->" + str(stam_after) + " vy=" + str(player.velocity.y))
+	_check(rawtag_climbed and ivy_t1 and ivy_t2 and ivy_t3 and ivy_t4 and ivy_slow_ok and pipe_rejected,
+		"M2.6d SurfaceType12 tag climbs, Ivy sustains 1.25 m/s past the dash, MetalPipe rejects",
+		"M2.6d Surface speeds failed: raw=" + str(rawtag_climbed) + " ivy=" + str([ivy_t1, ivy_t2, ivy_t3, ivy_t4]) + " vy=" + str(player.velocity.y) + " pipe_rej=" + str(pipe_rejected))
+	# Issue #92 Defect2: a 0.12 m partition with a +1.0 m floor beyond must NOT
+	# mantle — the straight lerp crosses the partition (destination capsule and
+	# core-path sweep reject it). Pre-fix this accepted (teleport repro).
+	var partition: StaticBody3D = _add_static_box(arena, Vector3(0.0, 1.0, -0.58), Vector3(4.0, 2.0, 0.12))
+	var far_floor: StaticBody3D = _add_static_box(arena, Vector3(0.0, 0.5, -1.50), Vector3(4.0, 1.0, 2.4))
+	await physics_frame
+	await physics_frame
+	player.global_position = Vector3(0.0, 0.05, 0.0)
+	player.rotation_degrees = Vector3.ZERO
+	player.velocity = Vector3.ZERO
+	player.set("is_mantling", false)
+	player.set("is_crouching", false)
+	player.set("stamina", 260.0)
+	var mantle_blocked: bool = player.call("try_auto_mantle") == false and player.get("is_mantling") == false
+	var pos_held: bool = (player as Node3D).global_position.distance_to(Vector3(0.0, 0.05, 0.0)) < 0.01
+	partition.queue_free()
+	far_floor.queue_free()
+	await physics_frame
+	_check(mantle_blocked and pos_held,
+		"M2.6e Thin partition with far floor rejects the mantle (no teleport), body holds position",
+		"M2.6e Partition mantled through the wall: blocked=" + str(mantle_blocked) + " held=" + str(pos_held))
 
 	# 7. Feature #11: Smoke Bomb ballistic projectile (30 m/s, bounciness 0.064, 0.5s delay) & trajectory arc
 	var proj_consts: Dictionary = SmokeProjScript.get_script_constant_map()

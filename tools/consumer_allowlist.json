@@ -114,13 +114,6 @@
       "claim_token": "devices.json"
     },
     {
-      "glob": "gameplay/character_movement.json",
-      "kind": "tests_only",
-      "reason": "Movement constants are asserted by game/tests/test_m2_player.gd; the runtime carries its own tuned constants.",
-      "consumer": "game/tests/test_m2_player.gd",
-      "claim_token": "character_movement"
-    },
-    {
       "glob": "gameplay/state_speeds.json",
       "kind": "tests_only",
       "reason": "State-speed rows are asserted by game/tests/run_tests.gd; no game/src reader.",

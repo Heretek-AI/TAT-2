@@ -43,7 +43,7 @@ and exits non-zero on any violation (fail closed).
 
 Run:
   python3 build/qa/w10/check_lock_cdo.py
-  python3 build/qa/w10/check_lock_cdo.py --root /home/john/Projects/TAT-2
+  python3 build/qa/w10/check_lock_cdo.py --root <repo-root>
 """
 
 from __future__ import annotations
@@ -204,7 +204,7 @@ def main(argv=None):
         print(f"LOCK_CDO FAIL: dump directory not found: {dump}", file=sys.stderr)
         print(
             "  this gate needs the extracted UE dump (git-ignored); run it in the "
-            "worktree or pass --root /home/john/Projects/TAT-2",
+            "worktree or pass --root <repo-root>",
             file=sys.stderr,
         )
         return 2

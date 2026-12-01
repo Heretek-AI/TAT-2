@@ -52,7 +52,194 @@ UI_RATING_WORDS = ("GHOST", "BRAWLER", "CONSTABULARY")
 # through `sh -c`. The class was closed in #43; this scan keeps it closed.
 # It tokenizes with shlex (quotes removed) and scans every tracked *.sh, so a
 # quoted/ANSI-C `-c` or a script outside build/qa cannot slip through.
+# GAMMA-SEC-02 (G-06): the scan is an allowlist, not a `-c` denylist. A direct
+# `-c`/`--command` token is a hit, and so is any dynamism in the flock command
+# line — command substitution, backticks, ANSI-C quoting — or the standalone
+# expansion of a variable assigned through one of those
+# (`FLC="$(printf '%s' -c)"` produced `-c` with no literal token). Pure
+# arithmetic `$((...))` is integer-domain, attached values (`--tag=$TAG`,
+# `$ROOT/tools/godot`) are child argv data, and simple expansions of
+# statically-assigned variables (`$LOCK`, `${LAUNCH[@]}`) cannot take option
+# position, so they pass. Redirection targets and non-command mentions
+# (`chmod +x "$STUB/flock"`, `>"$STUB/flock"`) are not invocations.
 SH_MIN_FILES = 40
+
+_ASSIGN_NAME_RE = re.compile(
+    r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[[^]]*\])?\+?=(.*)$", re.DOTALL
+)
+_ASSIGN_PREFIX_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
+_ARITH_RE = re.compile(r"\$\(\(.*?\)\)")
+
+
+def _rhs_is_dynamic(rhs: str) -> bool:
+    """True when the assignment RHS is re-evaluated to an unknown string.
+
+    Pure arithmetic `$((...))` is integer-domain (it can only yield a number
+    or fail the script), so it is not dynamic. Command substitution `$(...)`,
+    backticks and ANSI-C `$'...'` can produce any string, including `-c`.
+    """
+    scrubbed = _ARITH_RE.sub("", rhs)
+    return "$(" in scrubbed or "`" in scrubbed or "$'" in scrubbed
+
+
+def _token_expands_standalone(token: str, name: str) -> bool:
+    """True when the whole token is just the expansion of `name`.
+
+    `--tag=$TAG`, `$ROOT/tools/godot` and `--nav=$NAV_JSON` are *attached*
+    values: they flow to the child as one argv element and cannot become a
+    re-parsed option. Only a standalone `"$FLC"` / `$FLC` / `${FLC}` /
+    `"${FLC[@]}"` can take command or option position, so only that is a hit.
+    """
+    if token == f"${name}":
+        return True
+    if token.startswith("${" + name):
+        rest = token[len(name) + 2 :]
+        return rest == "" or rest[0] in "}:/-#%^*+,@*?!["
+    return False
+
+
+# Tokens that may legally precede the `flock` command word on a logical line
+# (`if ! flock ...`, `FOO=bar flock ...`). A `chmod` subject or a `>` target
+# is not an invocation.
+_FLOCK_PREFIX_OK = frozenset(
+    {
+        "if",
+        "then",
+        "elif",
+        "else",
+        "while",
+        "until",
+        "do",
+        "!",
+        "{",
+        "(",
+        "&&",
+        "||",
+        "&",
+        ";",
+    }
+)
+
+
+def collect_tainted_vars(text: str) -> set[str]:
+    """Variables whose assignment RHS is re-evaluated by the shell.
+
+    `FLC="$(printf '%s' -c)"` produces `-c` with no literal token, so any
+    variable assigned through command substitution, backticks or ANSI-C
+    quoting is tainted. Pure arithmetic `$((...))` is integer-domain and not
+    dynamic. The canonical `ROOT="$(cd ... && pwd)"` repo-root idiom is
+    exempt (it cannot yield an option and every wrapper needs it).
+    """
+    tainted: set[str] = set()
+    for _lineno, logical in sh_logical_lines(text):
+        stripped = strip_shell_comment(logical)
+        if not stripped.strip():
+            continue
+        try:
+            tokens = shlex.split(stripped, comments=False, posix=True)
+        except ValueError:
+            for m in re.finditer(r"([A-Za-z_][A-Za-z0-9_]*)\+?=", stripped):
+                rhs = stripped[m.end() :]
+                if _rhs_is_dynamic(rhs):
+                    if not (m.group(1) == "ROOT" and "$(cd" in rhs):
+                        tainted.add(m.group(1))
+            continue
+        for token in tokens:
+            m = _ASSIGN_NAME_RE.match(token)
+            if not m:
+                continue
+            name, rhs = m.group(1), m.group(2)
+            if name == "ROOT" and "$(cd" in rhs:
+                continue
+            if _rhs_is_dynamic(rhs):
+                tainted.add(name)
+    return tainted
+
+
+def _is_flock_invocation(tokens: list[str], index: int) -> bool:
+    """True when the `flock`-named token is the line's command, not data."""
+    if tokens[index][:1] in "<>":
+        return False
+    preds = tokens[:index]
+    for i in range(len(preds) - 1, -1, -1):
+        t = preds[i]
+        if t in ("&&", "||", "&") or t == ";" or t.endswith(";"):
+            preds = preds[i + 1 :]
+            break
+    for tok in preds:
+        if tok in _FLOCK_PREFIX_OK:
+            continue
+        if _ASSIGN_PREFIX_RE.match(tok):
+            continue
+        return False
+    return True
+
+
+def scan_flock_text(text: str) -> list[tuple[int, str]]:
+    """Return [(lineno, marked_line)] flock hits for one shell file's text."""
+    var_c_names = [
+        name
+        for name in re.findall(
+            r"(?:(?<=^)|(?<=[;\s]))([A-Za-z_][A-Za-z0-9_]*)=[\"']?(?:-c|--command)[\"']?(?=[;\s]|$)",
+            text,
+            re.MULTILINE,
+        )
+    ]
+    tainted_vars = collect_tainted_vars(text)
+    hits: list[tuple[int, str]] = []
+    for lineno, logical in sh_logical_lines(text):
+        try:
+            if logical.lstrip().startswith("#"):
+                continue
+            stripped = strip_shell_comment(logical)
+            tokens = shlex.split(stripped, comments=False, posix=True)
+        except ValueError:
+            if "flock" in logical:
+                hits.append((lineno, logical.strip() + " [unparseable]"))
+            continue
+        index = next(
+            (
+                i
+                for i, token in enumerate(tokens)
+                if token.rsplit("/", 1)[-1] == "flock"
+            ),
+            -1,
+        )
+        if index < 0:
+            continue
+        if not _is_flock_invocation(tokens, index):
+            continue
+        rest = tokens[index + 1 :]
+        rest_text = " ".join(rest)
+        if any(
+            token in ("-c", "--command") or token.startswith("--command=")
+            for token in rest
+        ):
+            hits.append((lineno, logical.strip()))
+        elif "$(" in stripped or "`" in stripped or "$'" in stripped:
+            # Direct dynamism in the flock command line: no legitimate flock
+            # invocation re-parses a substituted string.
+            hits.append((lineno, logical.strip() + " [dynamic]"))
+        elif any(
+            f"${name}" in rest_text or "${" + name + "}" in rest_text
+            for name in var_c_names
+        ):
+            # `FLC=-c; flock "$LOCK" "$FLC" ...` — an indirect -c.
+            hits.append((lineno, logical.strip() + " [indirect]"))
+        elif any(
+            any(_token_expands_standalone(token, name) for token in rest)
+            for name in tainted_vars
+        ):
+            # `FLC="$(printf '%s' -c)"; flock "$LOCK" "$FLC" ...` — an option
+            # produced without any literal token. Attached values
+            # (`--tag=$TAG`, `$ROOT/tools/godot`) are child argv data and
+            # cannot take option position, so only standalone expansions hit.
+            hits.append((lineno, logical.strip() + " [indirect-dynamic]"))
+        elif re.search(r"\$'.*\\[xXuU0-9]", stripped):
+            # ANSI-C quoting can spell `-c` without the literal token
+            # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.
+            hits.append((lineno, logical.strip() + " [ansi-c]"))
+    return hits
 
 
 def split_code_and_literals(line: str) -> tuple[str, list[str]]:
@@ -206,41 +393,8 @@ def main() -> int:
         except OSError as exc:
             print(f"LITERAL_GREPS FAIL {rel(path)}: unreadable ({exc})")
             return 1
-        var_c_names = [
-            name
-            for name in re.findall(
-                r"(?:(?<=^)|(?<=[;\s]))([A-Za-z_][A-Za-z0-9_]*)=[\"']?(?:-c|--command)[\"']?(?=[;\s]|$)",
-                text,
-                re.MULTILINE,
-            )
-        ]
-        for lineno, logical in sh_logical_lines(text):
-            try:
-                if logical.lstrip().startswith("#"):
-                    continue
-                tokens = shlex.split(strip_shell_comment(logical), comments=False, posix=True)
-            except ValueError:
-                if "flock" in logical:
-                    flock_hits.append((rel(path), lineno, logical.strip() + " [unparseable]"))
-                continue
-            index = next(
-                (i for i, token in enumerate(tokens)
-                 if token.rsplit("/", 1)[-1] == "flock"),
-                -1,
-            )
-            if index < 0:
-                continue
-            rest = tokens[index + 1:]
-            if any(token in ("-c", "--command") or token.startswith("--command=") for token in rest):
-                flock_hits.append((rel(path), lineno, logical.strip()))
-            elif any(f"${name}" in logical or "${" + name + "}" in logical
-                     for name in var_c_names):
-                # `FLC=-c; flock "$LOCK" "$FLC" ...` — an indirect -c.
-                flock_hits.append((rel(path), lineno, logical.strip() + " [indirect]"))
-            elif re.search(r"\$'.*\\[xXuU0-9]", logical):
-                # ANSI-C quoting can spell `-c` without the literal token
-                # (`$'\x2dc'` / `$'\055c'`); no legitimate flock needs it.
-                flock_hits.append((rel(path), lineno, logical.strip() + " [ansi-c]"))
+        for lineno, marked in scan_flock_text(text):
+            flock_hits.append((rel(path), lineno, marked))
 
     for file_name, lineno, pattern, text in code_hits + ui_hits:
         print(f"LITERAL_GREPS FAIL {file_name}:{lineno}: {pattern}: {text}")

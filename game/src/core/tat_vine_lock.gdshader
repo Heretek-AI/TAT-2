@@ -6,8 +6,8 @@ shader_type spatial;
 //     BLEND_TranslucentGreyTransmittance, unlit, two-sided parent (the
 //     "OneSided" instance switches the outside face off).
 //   * T_DoorWard_Glyph_Hand.png  — hand/eye glyph
-//   * T_DoorWard_Lines.png       — white vertical line network on black
-//     (opaque alpha; use luminance, not alpha, for the mask)
+//   * T_DoorWard_Lines.png       — sparse white line network on transparent
+//     black (alpha mean ~0.05, NOT opaque; use luminance, not alpha, for the mask)
 //   * MaskMultiply 0.6, MaskPower 1.0, GlyphMultiply 1.0, InnerMaskDensity
 //     0.49, DepthFade 10.0.
 // The cooked graph is not decompiled: the composition below (glyph x line
@@ -31,9 +31,10 @@ uniform float scroll_speed = 0.06;
 
 void fragment() {
 	vec2 uv = UV;
-	// Authored line network: white lines on black, so luminance is the mask.
-	float lines_a = 1.0 - dot(texture(lines_tex, uv).rgb, vec3(0.3333));
-	float lines_b = 1.0 - dot(texture(lines_tex, uv * 1.7 + vec2(TIME * scroll_speed, 0.0)).rgb, vec3(0.3333));
+	// Authored line network: white lines on black, so luminance is the mask
+	// (same orientation as the glyph below; the UE opacity slot is bright = present).
+	float lines_a = dot(texture(lines_tex, uv).rgb, vec3(0.3333));
+	float lines_b = dot(texture(lines_tex, uv * 1.7 + vec2(TIME * scroll_speed, 0.0)).rgb, vec3(0.3333));
 	float lines = clamp(max(lines_a, lines_b * 0.6), 0.0, 1.0);
 	// Authored hand/eye glyph, two scrolled samples so the ward reads alive.
 	float glyph_a = dot(texture(glyph_tex, uv * 1.15 - vec2(0.0, TIME * scroll_speed * 0.35)).rgb, vec3(0.3333));

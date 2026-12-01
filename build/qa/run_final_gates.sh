@@ -313,7 +313,7 @@ gate_marker probe_landscape_mask "$OUT/probe_landscape_mask.log" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_landscape_mask.gd
 
-gate_marker probe_p1_ward "$OUT/probe_p1_ward.log" "P1_WARD PASS checks=44" \
+gate_marker probe_p1_ward "$OUT/probe_p1_ward.log" "P1_WARD PASS checks=58" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_p1_ward.gd
 

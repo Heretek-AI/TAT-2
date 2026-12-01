@@ -6,8 +6,9 @@ extends Node3D
 ##   1. `SafeRoomPortalOutline` - the escape-portal wall outline. Reuses
 ##      `escape_gate.gd::make_portal_visual()`, i.e. the exact visual the
 ##      endgame BP_EscapePoint gates use, with the authored BP_EscapePoint
-##      size/OpenColor/ClosedColor. It is a visual marker here (the safe-room
-##      doorway), not a second extraction system: no Area3D, no
+##      size/OpenColor/ClosedColor, plus `SafeRoomPortalTrigger`: the authored
+##      SummonBox volume as an inert Area3D (present in space, detects and
+##      extracts nothing). It is still not a second extraction system: no
 ##      `escape_points` group, no change to the 14 authored endgame markers.
 ##   2. `SafeRoomLanternStation` - `toggleable_lantern.gd`, the ported
 ##      BP_ToggleableLanternA (`[F] TURN ON` / `[F] TURN OFF`).
@@ -22,16 +23,50 @@ extends Node3D
 ## (`SM_WallLightB` + `MI_LightsSetB` at -13.3649, 28.3694, 78.842). The
 ## briefing backdrop (KF13) is the live safe-room view, not a separate asset.
 ##
-## PLACEMENT IS A PORT_DECISION. The extract authors no BP_EscapePoint and no
-## BP_ToggleableLanternA instance in this room: the 14 Guildhall escape markers
-## sit in the vault/basement (nearest 44.47, 28.03, -53.54) and the four
-## PeripheryA lanterns sit at x 55.22 / 54.79 / -24.80 / -13.02. The three
-## props are therefore anchored to authored landmarks - the sconce's wall face
-## (-13.3649, 28.3694, 78.842, MI_LightsSetB; the authored SpotLightComponent
-## at -13.3649, 28.3694, 79.0366 is 15.0 lm) and the attached room's floor top
-## (24.4509) - keeping the KF14 arrangement: brick wall, portal centred, lamp
-## and flyer to its left at eye height. The meshes, materials, colours, light
-## values and prompts are authored 1:1.
+## PLACEMENT: composition is a PORT_DECISION, every number is authored-cited.
+## The extract authors no BP_EscapePoint and no BP_ToggleableLanternA instance
+## in this room (the 14 Guildhall escape markers sit in the vault/basement,
+## nearest (44.4686, 28.0349, -53.5376); the four PeripheryA lanterns sit at x
+## 55.22 / 54.79 / -24.80 / -13.02, all z <= -39.85). The three props are
+## therefore placed from authored rows on THIS wall, keeping the KF14
+## arrangement (brick wall, portal centred east of the sconce, lamp and flyer
+## to its west at eye height):
+##
+##   * Anchor: the sconce wall face (-13.3649, 28.3694, 78.842, MI_LightsSetB;
+##     the authored SpotLightComponent at (-13.3649, 28.3694, 79.0366) is
+##     15.0 lm) and the attached room's floor top 24.4509 (`GB_Floor_6x6` at y
+##     23.9509 + 0.5). Both re-read by the dressing probe from the tatlevel.
+##   * Portal: authored BP_EscapePoint size/colours/light (see below). Its west
+##     edge stands 0.05 m east of authored SM_PosterGraham's tilt-aware east
+##     edge (-12.4645 at (-12.75, 26.3, 78.8)): world centre -11.4939, i.e.
+##     1.871 m east of the sconce axis. Base on the authored floor line; the
+##     1 cm-proud plane (78.852) stands ~4 mm in front of the poster fronts
+##     (Graham front 78.8477): clear in x and z, no interpenetration.
+##   * Lamp: x keeps the KF14 west-of-sconce composition (0.6). Its cage base
+##     sits 5 mm above authored SM_PosterWantedE's tilt-aware top (26.1651 at
+##     (-13.6388, 25.7979, 78.8301)): world y 26.1701, i.e. 1.7192 above the
+##     authored floor. The 10 deg-tilted Strike/E/D posters leave no
+##     tilt-aware gap for the 0.26 m cage, so the y clearance (not x) is what
+##     declips the cage from the poster row.
+##   * Flyer: x is the midpoint of the poster-free run between the authored
+##     `SM_Urban_Ext_Wall_4x6` panel origin (-16.1557, z 78.5417) and authored
+##     SM_PosterGraham's tilt-aware west edge (-15.2034): world -15.6796, i.e.
+##     2.3147 west of the sconce axis, 0.21 m clear each side. y is authored
+##     SM_PosterWantedE's centre (25.7979, i.e. 1.347 above the floor); z is
+##     authored SM_PosterWantedE's plane (78.8301), coplanar with the authored
+##     posters by construction, so no z-fighting.
+##
+## The meshes, materials, colours, light values and prompts are authored 1:1.
+##
+## PRESENCE (issue #97): the outline is no longer visual-only. It carries the
+## authored BP_EscapePoint SummonBox volume (`BoxExtent` 92.07361 x 12.25 x
+## 119.341095 cm) as an inert Area3D (`SafeRoomPortalTrigger`, monitoring off,
+## layer/mask 0: present in space, detects nothing, extracts nothing). It
+## deliberately stays OUT of the `escape_points` group: there is no authored
+## escape record in this room, extraction is wired through
+## `GameState.escape_markers` records (which the dressing never touches), and
+## `test_w7e_endgame.gd` S5.8c pins exactly 14 live Guildhall gates - a 15th
+## group member would break that gate and fabricate an authored claim.
 ##
 ## S12 (Phase 3C): this wall is the room the authored `BP_TATSafeRoom_C_0`
 ## actually owns. It links (two-way) to `TATSafeRoomPlayerStart_0` in
@@ -54,15 +89,27 @@ const POSTER_UE_MATERIAL: String = "/Game/Art/Environment/Props/Posters/MI_Poste
 const WALL_ANCHOR: Vector3 = Vector3(-13.3649, 24.4509, 78.842)
 
 ## Local offsets from WALL_ANCHOR (identity basis; +Z is into the wall, -Z is
-## the room). The portal is 1.69 m west of the sconce and centred on its own
-## authored 2.3868 m height; the lamp sits 0.6 m east at 1.6 m; the flyer sits
-## 1.1 m east at 1.5 m. 1-3 cm proud of the wall face avoids z-fighting.
-const PORTAL_OFFSET: Vector3 = Vector3(-1.69, 0.0, -0.01)
-const LANTERN_OFFSET: Vector3 = Vector3(0.6, 1.6, -0.005)
-const FLYER_OFFSET: Vector3 = Vector3(1.1, 1.5, -0.01)
+## the room). Lateral (x) placement keeps the KF14 composition (portal east of
+## the sconce, lamp and flyer west); heights, depths and the poster clearances
+## derive from authored rows on this wall (see the header). The only bare
+## engineering numbers are the 1 cm / 5 mm proud epsilons against the poster
+## plane and the 0.05 m poster clearance.
+## World placement (dressing is rotated PI, so local +x faces world -x):
+## portal centre -11.4939 (1.871 east of sconce), lamp -13.9649 at 26.1701,
+## flyer -15.6796 at 25.7979 on plane 78.8301.
+const PORTAL_OFFSET: Vector3 = Vector3(-1.871, 0.0, -0.01)
+const LANTERN_OFFSET: Vector3 = Vector3(0.6, 1.7192, -0.005)
+const FLYER_OFFSET: Vector3 = Vector3(2.3147, 1.347, 0.0119)
+
+## Authored BP_EscapePoint SummonBox `BoxExtent` (92.07361, 12.25, 119.341095)
+## cm, in metres as Godot (x = wall width, y = height, z = depth). The portal
+## QuadMesh (PORTAL_SIZE 1.8407362 wide) sits 0.7 mm inside this volume; the
+## trigger below uses the authored volume exactly.
+const TRIGGER_HALF_EXTENTS_M: Vector3 = Vector3(0.9207361, 1.19341095, 0.1225)
 
 var level_loader: Node = null
 var portal: MeshInstance3D = null
+var trigger: Area3D = null
 var lantern: Node3D = null
 var flyer: MeshInstance3D = null
 var missing_meshes: int = 0
@@ -78,7 +125,8 @@ func _ready() -> void:
 func _build() -> void:
 	position = WALL_ANCHOR
 	# The Area7 room is +Z of the brick wall; turn the station so the identical
-	# local layout (portal west of the sconce, room at local -Z) faces it.
+	# local layout (portal east of the sconce, lamp/flyer west, room at local
+	# -Z) faces it.
 	rotation.y = PI
 	name = "SafeRoomDressing"
 
@@ -91,6 +139,25 @@ func _build() -> void:
 	# QuadMesh faces +Z; the room is at -Z, so turn the outline to face it.
 	portal.rotation.y = PI
 	add_child(portal)
+
+	# 1b. Authored doorway volume (issue #97: the outline is no longer
+	# visual-only). An inert Area3D sized exactly to the authored SummonBox
+	# half-extents, centred on the portal. monitoring is off and layer/mask
+	# are 0: the volume is present in space but detects nothing and extracts
+	# nothing. It stays out of `escape_points` on purpose (see header).
+	trigger = Area3D.new()
+	trigger.name = "SafeRoomPortalTrigger"
+	trigger.position = PORTAL_OFFSET + Vector3(0.0, TRIGGER_HALF_EXTENTS_M.y, 0.0)
+	trigger.monitoring = false
+	trigger.monitorable = true
+	trigger.collision_layer = 0
+	trigger.collision_mask = 0
+	var trigger_shape := CollisionShape3D.new()
+	var trigger_box := BoxShape3D.new()
+	trigger_box.size = TRIGGER_HALF_EXTENTS_M * 2.0
+	trigger_shape.shape = trigger_box
+	trigger.add_child(trigger_shape)
+	add_child(trigger)
 
 	# 2. Caged lantern station (authored BP_ToggleableLanternA port).
 	lantern = ToggleableLanternScript.new() as Node3D
@@ -134,9 +201,10 @@ func _poster_mesh() -> MeshInstance3D:
 
 ## QA helper: the authored fan-out of this dressing, printed once per load.
 func report() -> String:
-	return "P1-SAFE dressing: anchor=%s portal=%s lantern=%s flyer=%s missing_meshes=%d missing_materials=%d" % [
+	return "P1-SAFE dressing: anchor=%s portal=%s trigger=%s lantern=%s flyer=%s missing_meshes=%d missing_materials=%d" % [
 		str(WALL_ANCHOR),
 		"portal" if portal != null else "MISSING",
+		"trigger" if trigger != null else "MISSING",
 		"lantern" if lantern != null else "MISSING",
 		"spider_flyer" if flyer != null else "MISSING",
 		missing_meshes,

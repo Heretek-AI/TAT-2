@@ -73,6 +73,26 @@ def main() -> int:
         elif actual not in allowed_set:
             failures.append(f"{rel}: schema {actual!r} not in allowed list")
 
+    # S-RE-02 (#86): spawners.json `sources` is Array[String] of extracted
+    # bucket paths (provenance only); spawn records live in `buckets`. A dict
+    # record here must fail closed so a future consumer cannot crash on it.
+    spawners = GENERATED / "gameplay" / "spawners.json"
+    if spawners.is_file():
+        try:
+            sdoc = json.loads(spawners.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"gameplay/spawners.json: not valid JSON: {exc}")
+            sdoc = None
+        if isinstance(sdoc, dict) and "sources" in sdoc:
+            sources = sdoc.get("sources")
+            if not isinstance(sources, list) or not all(
+                isinstance(s, str) for s in sources
+            ):
+                failures.append(
+                    "gameplay/spawners.json: 'sources' must be Array[String] "
+                    "(extracted bucket paths; records live in 'buckets')"
+                )
+
     # Reject unknown schemas anywhere under generated/. An unreadable file
     # outside `required` is a failure too (there is no schema to validate
     # it against); required files already reported their parse failure above.

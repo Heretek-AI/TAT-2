@@ -337,11 +337,23 @@ func _run() -> void:
 	await process_frame
 	icon.call("show_icon", "jaw_trap", 8.0)
 	var icon_state: Dictionary = icon.call("state") as Dictionary
+	# KF28 second icon: the orange-arc unconscious head raises on the same ring
+	# contract with a distinct kind colour and no mesh viewport (no authored
+	# meshes exist for it: ring + glyph only, never a jaw render).
+	icon.call("show_icon", "unconscious", 8.0)
+	var un_state: Dictionary = icon.call("state") as Dictionary
+	var un_ring: Color = icon.call("ring_color") as Color
+	icon.call("show_icon", "jaw_trap", 8.0)
+	var jaw_ring: Color = icon.call("ring_color") as Color
 	_check(bool(icon_state.get("active", false)) and bool(icon_state.get("visible", false)) \
 		and absf(float(icon_state.get("duration", 0.0)) - 8.0) < 0.001 \
-		and str(icon_state.get("kind", "")) == "jaw_trap",
-		"status icon raises with the jaw-trap kind and an 8 s countdown ring",
-		"status icon state=%s" % str(icon_state))
+		and str(icon_state.get("kind", "")) == "jaw_trap" \
+		and bool(un_state.get("active", false)) and str(un_state.get("kind", "")) == "unconscious" \
+		and not bool(un_state.get("mesh_viewport", true)) \
+		and un_ring == Color(0.96, 0.55, 0.20, 1.0) \
+		and jaw_ring == Color(0.92, 0.93, 0.98, 1.0),
+		"status icon raises jaw-trap (8 s ring) and the orange unconscious KF28 kind with no mesh viewport",
+		"status icon state=%s unconscious=%s rings=%s/%s" % [str(icon_state), str(un_state), str(jaw_ring), str(un_ring)])
 	icon.call("clear_icon")
 	_check(not bool((icon.call("state") as Dictionary).get("active", true)), "status icon clears",
 		"status icon did not clear")

@@ -118,9 +118,10 @@ func _initialize() -> void:
 	# =====================================================================
 	var shader_src: String = str(hud_scr.get_script_constant_map().get("STEALTH_ORB_SHADER", ""))
 	_check(shader_src.find("lit_amount") >= 0 and shader_src.find("sector_dir") >= 0
-			and shader_src.find("sector_z") >= 0 and shader_src.find("float thr = 1.0 - 2.0 * amount") >= 0,
-		"P5.1 gem shader sizes the lit cap from amount and places it from the light direction",
-		"P5.1 gem shader lacks amount/direction terms")
+			and shader_src.find("sector_z") >= 0 and shader_src.find("float thr = 1.0 - 2.0 * amount") >= 0
+			and shader_src.find("uniform float visibility") < 0,
+		"P5.1 gem shader sizes the lit cap from the single lit_amount uniform and places it from the light direction",
+		"P5.1 gem shader lacks amount/direction terms or still declares the dead visibility uniform")
 	_check(shader_src.find("float d = length(p);") >= 0 and shader_src.find("normalize(vec3(p.x, p.y, z))") >= 0,
 		"P5.2 gem keeps the circular glazed-sphere mask/normals (W5D contract)",
 		"P5.2 gem mask/normals regressed")

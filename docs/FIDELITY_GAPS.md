@@ -1616,6 +1616,26 @@ find extracted/json -name 'NS_*.json' | wc -l
     follows the save loadout: the default slots 1/2/4 are drawn, empty slot 3 is
     omitted (slot 4 keeps keycap `4`), and no ammo/count text is drawn. The
     preserved four-label `∞` contract remains in `slot_count_lbls[3]`.
+    Normal contracts keep the footage tracker shape (`Mission: <title>
+    [done/total] (MM:SS)` + `✓`/`❧` sub-lines, verified headless for Contract
+    2); the loot line shows the goal (`(£) n / £ goal`) whenever
+    `loot_goal > 0`. A `[0/4,000]`-style loot-value counter has no authored
+    source for set/single-kind contracts (authored loot goals exist only on the
+    `*.LootTheRoom` side-mission rows), so none is rendered there.
+  - **UI3-05 gem**: the fallback shader now has one amount uniform
+    (`lit_amount`); the dead `visibility` twin is removed, so amount and cap
+    position cannot disagree under two names. No behaviour change: the authored
+    21-slice array path, `GEM_AUTHORED_SLICES = 21` and all P5 gem checks are
+    unchanged.
+  - **UI5-06 status icons**: both KF28 kinds are registered above the gem
+    (jaw-trap left, unconscious-head right, shown simultaneously as in
+    footage). The jaw-trap keeps its authored-mesh viewport + near-white ring;
+    the unconscious icon is ring + procedural head glyph (orange KF28 arc, no
+    authored 2D art recovered — `PORT_DECISION`) with no mesh viewport.
+    `set_status_icon` still returns false for unknown kinds. The foyer
+    beam/shatter already raise `jaw_trap`; the `unconscious` trigger has no
+    authored event in the extraction, so it awaits the S25/S26 mission trigger
+    (missions lane) — the HUD rendering half is pinned by probe_p1_ward.
   - **UI1-02 pause**: the KF30 backdrop is a 13-tap screen-texture blur (same
     shader as the briefing) plus the 0.86 dim; the live HUD (including the
     bottom-left MAP/PING hint bar) is hidden while paused, so the bottom-left
@@ -1629,6 +1649,10 @@ find extracted/json -name 'NS_*.json' | wc -l
     contract); the centre ring prompt reads `CRANK [LMB]`; the prep mission
     selector and contract list show authored titles/map names (Constables'
     Guildhall / Elway Manor / Thieves' Den), never `Mission.…` or raw map ids.
+    The den map-table card now renders the shipped KF10/S03 row order — label,
+    value, keycap last (`Difficulty: Novice H`, `Prepare for Mission F`) —
+    using the same authored `ST_ThievesDen.CityMap` rows, so no new
+    string-audit rows.
   - **UI3-06 string audit**: the standalone hub map label `Thieves' Den` has no
     authored standalone map-name row. The nearest authored rows are actions or
     prose (`Quit to Thieves Den`, `Return to Thief's Den`, `Learn About the

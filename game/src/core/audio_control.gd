@@ -23,6 +23,16 @@ extends RefCounted
 ##     caller knows it and otherwise pick the authored curve carried by the most
 ##     nodes (documented, deterministic) — never an invented average.
 ##
+## The bank references more than the named slice: 9 switch groups, 4 state
+## groups and 34 RTPCs with no asset-dump name. The document still emits every
+## one of them (id-keyed blocks, per-group `unnamed_values`, per-RTPC id rows),
+## and this class indexes all of those ids, so `set_switch(group_id, value_id)`
+## / `set_state(group_id, state_id)` / `set_rtpc(rtpc_id, ...)` resolve exactly
+## like the named path. No name is ever invented for them: `switch_value()`
+## returns "" and the QA snapshot keys a set id-only value by its id. One state
+## group (`1573576247`) carries no authored values and no override state, so
+## nothing can select it; it stays fail-closed and is counted, not modelled.
+##
 ## Media selection is a *ban*, not a pick. `packages[].media` is a superset
 ## (it includes nested switch branches), so:
 ##   banned  = union over reached containers of
@@ -151,6 +161,16 @@ func load_data(path: String = "") -> bool:
 			if not vname.is_empty():
 				by_name[vname.to_lower()] = vid
 			by_id[vid] = vname
+		# The bank references switch values with no AkSwitchValue dump (the
+		# producer lists them per group under `unnamed_values`). They carry no
+		# authored name, so they stay out of the name index, but they are
+		# addressable by id exactly like a named value: set_switch(group_id,
+		# value_id) resolves through this map and the media-selection ban
+		# applies to the selected package. No name is invented for them.
+		for uv_v: Variant in block.get("unnamed_values", []) as Array:
+			var uv: int = int(uv_v)
+			if uv != 0 and not by_id.has(uv):
+				by_id[uv] = ""
 		_switch_values[gid] = by_name
 		_switch_value_names[gid] = by_id
 	var states_v: Variant = doc.get("state_groups", [])
@@ -176,6 +196,20 @@ func load_data(path: String = "") -> bool:
 			if not vname.is_empty():
 				by_name[vname.to_lower()] = vid
 			by_id[vid] = vname
+		# Unnamed state groups carry no `values` rows, but the bank authors
+		# their state ids on the override table below. Index every authored
+		# state id so set_state(group_id, state_id) resolves and
+		# state_override_rows() returns the authored rows; like the unnamed
+		# switch values they get no invented name.
+		for row_v: Variant in block.get("overrides", []) as Array:
+			if not (row_v is Dictionary):
+				continue
+			for value_v: Variant in (row_v as Dictionary).get("values", []) as Array:
+				if not (value_v is Dictionary):
+					continue
+				var sid: int = int((value_v as Dictionary).get("state", 0))
+				if sid != 0 and not by_id.has(sid):
+					by_id[sid] = ""
 		_state_values[gid] = by_name
 		_state_value_names[gid] = by_id
 	for key: String in ["rtpcs", "unnamed_rtpcs"]:
@@ -265,6 +299,22 @@ func state_group_count() -> int:
 
 func rtpc_count() -> int:
 	return int(_counts.get("rtpcs", 0))
+
+
+## Every group id the bank references, named or id-only (23 / 8 / 50 in the
+## shipped bank). The named accessors above stay the producer's verified table;
+## these count the whole emitted document, so a consumer can prove the id-only
+## slice is loaded rather than silently absent.
+func switch_group_total() -> int:
+	return int(_counts.get("switch_groups_total", _switch_blocks.size()))
+
+
+func state_group_total() -> int:
+	return int(_counts.get("state_groups_total", _state_blocks.size()))
+
+
+func rtpc_total() -> int:
+	return int(_counts.get("rtpcs_total", _rtpc_blocks.size()))
 
 
 func switch_groups() -> Array:
@@ -866,12 +916,16 @@ func state() -> Dictionary:
 	for gid_v: Variant in _switch_state.keys():
 		var gid: int = int(gid_v)
 		var names: Dictionary = _switch_value_names.get(gid, {})
-		switches[str(names.get(int(_switch_state[gid]), str(gid)))] = switch_name_for(gid)
+		# An id-only value has no authored name; key it by its id so two
+		# id-only groups never collapse onto one "" key.
+		var vname: String = str(names.get(int(_switch_state[gid]), ""))
+		switches[vname if not vname.is_empty() else str(int(_switch_state[gid]))] = switch_name_for(gid)
 	var states: Dictionary = {}
 	for gid_v: Variant in _state_state.keys():
 		var gid: int = int(gid_v)
 		var names: Dictionary = _state_value_names.get(gid, {})
-		states[str(names.get(int(_state_state[gid]), str(gid)))] = state_name_for(gid)
+		var sname: String = str(names.get(int(_state_state[gid]), ""))
+		states[sname if not sname.is_empty() else str(int(_state_state[gid]))] = state_name_for(gid)
 	var rtpcs: Dictionary = {}
 	for rid_v: Variant in _rtpc_state.keys():
 		var rid: int = int(rid_v)
@@ -914,14 +968,19 @@ func curve_node_for_type(name: Variant, param: String, type_prefix: String) -> S
 ## Group name for an id, for reporting an unnamed (id-only) group as its id.
 func switch_name_for(group_id: int) -> String:
 	var block: Dictionary = _switch_by_id.get(group_id, {})
-	var name: String = str(block.get("name", ""))
+	# Id-only groups carry an explicit JSON null name (key present, value
+	# null); str(null) is "<null>", which is non-empty and would leak into
+	# the QA snapshot. Treat null as missing so the id fallback applies.
+	var raw: Variant = block.get("name", "")
+	var name: String = "" if raw == null else str(raw)
 	return name if not name.is_empty() else str(group_id)
 
 
 func state_name_for(group_id: int) -> String:
 	var block: Dictionary = _state_by_id.get(group_id, {})
-	var name: String = str(block.get("name", ""))
-	return name if not name.is_empty() else str(group_id)
+	var raw_state: Variant = block.get("name", "")
+	var sname: String = "" if raw_state == null else str(raw_state)
+	return sname if not sname.is_empty() else str(group_id)
 
 
 ## ---------------------------------------------------------------------------

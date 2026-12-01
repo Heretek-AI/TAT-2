@@ -12,6 +12,8 @@ extends SceneTree
 ##      Player_Downed, Weather_isExterior, Modal_State) and 4 more state-group
 ##      ids the bank references with no asset dump. The test asserts the
 ##      measured 4 and prints the discrepancy rather than inventing a fifth.
+##      The full emitted totals (23 / 8 / 50) are asserted separately: every
+##      id-only group and RTPC is loaded and addressable by id (AUD11.x).
 ##   2. Fail-closed setters: an unknown group, value or RTPC changes nothing.
 ##   3. Switch-aware media selection: `Play_FS_Player_Walk` with
 ##      FS_Material=Stone keeps the Stone surface family and drops Carpet, Tile,
@@ -25,6 +27,18 @@ extends SceneTree
 ##      44 -> 52 media step (Stone + Puddle).
 ##   7. W11-D RTPCs: stamina/crouch/fall/rain/disguise exact curve values.
 ##   8. W11-E state rows: the 183-row census and the 24 deferred unnamed buses.
+##   9. #101 wired plane: the id-only slice is settable by id (9 switch groups
+##      via `unnamed_values`, 3 state groups via their authored override states;
+##      the 4th id-only state group has no authored values or states and stays
+##      fail-closed), the two newly wired RTPCs (`Character_isLocal` = 1.0 at
+##      control load, `Music_Detection_MusicPlaying_RTPC` tracking real music
+##      playback) evaluate their exact authored curves, and the authored
+##      `Player_Downed` state tracks the real downed flag (set in
+##      `thief_character`, restored on revive/spawn). Switches with no consumer
+##      path (`PhysmatImpact_*`, `IsInteractablePropLocal`, `Enemy_*`,
+##      `MissionEndScreen_*`) stay unwired on purpose: `select_media` only
+##      serves the footstep path, and wiring them without a caller would invent
+##      a binding. The 3 unresolved music keys stay id-only (no names exist).
 ##
 ## Then the runtime wiring (`AudioManager`): the control plane loads, the
 ## footstep path still resolves clips (no cue regression), interior/exterior and
@@ -96,6 +110,10 @@ func _run() -> void:
 	_test_rtpc_callers(ctl)
 	_test_rain_converter(ctl)
 	_test_state_report(ctl)
+	_test_totals(ctl)
+	_test_unnamed(ctl)
+	_test_new_rtpcs(ctl)
+	_test_downed(ctl)
 	await _test_runtime(ctl)
 	_test_degraded(ctl)
 	await _finish(ctl)
@@ -748,6 +766,137 @@ func _test_state_report(ctl: AudioControl) -> void:
 	ctl.set_state("Player_HeightenedSenses", "Normal")
 
 
+## 10. #101: the full emitted totals. Named accessors pin the modelled slice
+## (AUD1.x); these pin the whole document so the id-only slice cannot go
+## missing without a failure.
+func _test_totals(ctl: AudioControl) -> void:
+	_check(ctl.switch_group_total() == 23,
+		"AUD11.1 23 switch group ids in the document (14 named + 9 id-only)",
+		"AUD11.1 switch_group_total()=%d (want 23)" % ctl.switch_group_total())
+	_check(ctl.state_group_total() == 8,
+		"AUD11.1 8 state group ids in the document (4 named + 4 id-only)",
+		"AUD11.1 state_group_total()=%d (want 8)" % ctl.state_group_total())
+	_check(ctl.rtpc_total() == 50,
+		"AUD11.1 50 RTPC ids in the document (16 named + 34 id-only)",
+		"AUD11.1 rtpc_total()=%d (want 50)" % ctl.rtpc_total())
+	_check(int(ctl.counts().get("switch_groups_total", 0)) == 23
+		and int(ctl.counts().get("state_groups_total", 0)) == 8
+		and int(ctl.counts().get("rtpcs_total", 0)) == 50,
+		"AUD11.2 the producer's total counts agree (23/8/50)",
+		"AUD11.2 producer totals=%s" % str(ctl.counts()))
+
+
+## 11. #101: the id-only slice is settable by id with authored values only.
+## Group 6559238 is the first id-only switch group (12 containers); group
+## 354100577 is an id-only state group (pitch override on 7 nodes).
+func _test_unnamed(ctl: AudioControl) -> void:
+	_check(ctl.set_switch(6559238, 102415349),
+		"AUD12.1 the id-only switch group accepts an authored value id",
+		"AUD12.1 set_switch(6559238, 102415349) refused")
+	_check(ctl.switch_id(6559238) == 102415349,
+		"AUD12.1 the id-only value id reads back",
+		"AUD12.1 switch_id()=%d" % ctl.switch_id(6559238))
+	_check(ctl.switch_value(6559238) == "",
+		"AUD12.2 an id-only value reports no name (none is invented)",
+		"AUD12.2 switch_value()=%s" % ctl.switch_value(6559238))
+	_check(ctl.switch_value_names(6559238).is_empty(),
+		"AUD12.2 the name index carries no invented names for the id-only group",
+		"AUD12.2 switch_value_names()=%s" % str(ctl.switch_value_names(6559238)))
+	_check(not ctl.set_switch(6559238, 42424242),
+		"AUD12.3 a value id the bank never references is still refused",
+		"AUD12.3 set_switch accepted an un-authored value id")
+	_check(ctl.set_state(354100577, 1437348949),
+		"AUD12.4 the id-only state group accepts its authored override state",
+		"AUD12.4 set_state(354100577, 1437348949) refused")
+	_check(ctl.state_id(354100577) == 1437348949,
+		"AUD12.4 the id-only state id reads back",
+		"AUD12.4 state_id()=%d" % ctl.state_id(354100577))
+	var pitch_rows: Array = ctl.state_override_rows(354100577)
+	var pitch_ok: bool = not pitch_rows.is_empty()
+	for row_v: Variant in pitch_rows:
+		if not (row_v is Dictionary) or str((row_v as Dictionary).get("param", "")) != "pitch_cents":
+			pitch_ok = false
+			break
+	_check(pitch_ok,
+		"AUD12.5 the id-only state exposes its %d authored pitch rows" % pitch_rows.size(),
+		"AUD12.5 id-only override rows malformed: %s" % str(pitch_rows.slice(0, 2)))
+	_check(not ctl.set_state(354100577, 42424242),
+		"AUD12.5 an un-authored state id is still refused",
+		"AUD12.5 set_state accepted an un-authored state id")
+	# The degenerate group: the bank references state group 1573576247 on one
+	# node but authors no values and no override state for it, so nothing can
+	# select it. Fail-closed and counted (AUD11.1), never modelled.
+	_check(not ctl.set_state(1573576247, 1),
+		"AUD12.6 the stateless id-only group stays fail-closed",
+		"AUD12.6 set_state selected a group with no authored states")
+	# The QA snapshot keys an id-only selection by its id, never by "".
+	var snap: Dictionary = ctl.state()
+	var switches: Dictionary = snap.get("switches", {}) as Dictionary
+	var states: Dictionary = snap.get("states", {}) as Dictionary
+	_check(str(switches.get("102415349", "")) == "6559238"
+		and str(states.get("1437348949", "")) == "354100577",
+		"AUD12.7 the QA snapshot keys id-only selections by id",
+		"AUD12.7 snapshot switches=%s states=%s" % [str(switches), str(states)])
+
+
+## 12. #101: the two newly wired RTPCs evaluate their exact authored curves.
+func _test_new_rtpcs(ctl: AudioControl) -> void:
+	_check(ctl.set_rtpc("Character_isLocal", 1.0),
+		"AUD13.1 the locality RTPC accepts the authored 0..1 domain",
+		"AUD13.1 set_rtpc(Character_isLocal) refused")
+	_check(_approx(ctl.gain_db("Character_isLocal"), 0.0, 0.00001),
+		"AUD13.2 locality 1.0 -> exactly 0 dB (authored 27-node Linear curve)",
+		"AUD13.2 locality gain=%f" % ctl.gain_db("Character_isLocal"))
+	ctl.set_rtpc("Character_isLocal", 0.0)
+	_check(_approx(ctl.gain_db("Character_isLocal"), -1.0, 0.00001),
+		"AUD13.2 locality 0.0 -> exactly -1 dB (authored remote attenuation)",
+		"AUD13.2 locality 0 gain=%f" % ctl.gain_db("Character_isLocal"))
+	ctl.set_rtpc("Character_isLocal", 1.0)
+	_check(ctl.set_rtpc("Music_Detection_MusicPlaying_RTPC", 1.0),
+		"AUD13.3 the music-playing RTPC accepts the authored 0..1 domain",
+		"AUD13.3 set_rtpc(Music_Detection_MusicPlaying_RTPC) refused")
+	_check(_approx(ctl.gain_db("Music_Detection_MusicPlaying_RTPC"), -1.0, 0.00001),
+		"AUD13.3 music-playing 1.0 -> exactly -1 dB (6 authored Linear rows)",
+		"AUD13.3 music-playing gain=%f" % ctl.gain_db("Music_Detection_MusicPlaying_RTPC"))
+	var want_pitch: float = pow(2.0, 80.0 / 1200.0)
+	_check(_approx(ctl.pitch_scale("Music_Detection_MusicPlaying_RTPC"), want_pitch, 0.00001),
+		"AUD13.3 music-playing 1.0 -> pitch %.6f (authored +80 cents endpoint)" % want_pitch,
+		"AUD13.3 music-playing pitch=%f (want %.6f)" % [
+			ctl.pitch_scale("Music_Detection_MusicPlaying_RTPC"), want_pitch])
+	ctl.set_rtpc("Music_Detection_MusicPlaying_RTPC", 0.0)
+	_check(_approx(ctl.gain_db("Music_Detection_MusicPlaying_RTPC"), 0.0, 0.00001)
+		and _approx(ctl.pitch_scale("Music_Detection_MusicPlaying_RTPC"), 1.0, 0.00001),
+		"AUD13.4 music-playing 0.0 -> 0 dB and unity pitch (authored rest)",
+		"AUD13.4 music-playing rest gain=%f pitch=%f" % [
+			ctl.gain_db("Music_Detection_MusicPlaying_RTPC"),
+			ctl.pitch_scale("Music_Detection_MusicPlaying_RTPC")])
+
+
+## 13. #101: the authored `Player_Downed` state and its override rows.
+func _test_downed(ctl: AudioControl) -> void:
+	_check(ctl.set_state("Player_Downed", "Downed"),
+		"AUD14.1 Player_Downed accepts the Downed state",
+		"AUD14.1 set_state(Downed) refused")
+	_check(ctl.state_id("Player_Downed") == 966261518,
+		"AUD14.1 Downed is the authored state id 966261518",
+		"AUD14.1 state_id()=%d" % ctl.state_id("Player_Downed"))
+	var downed_rows: Array = ctl.state_override_rows("Player_Downed")
+	_check(not downed_rows.is_empty(),
+		"AUD14.2 Downed exposes %d authored override rows" % downed_rows.size(),
+		"AUD14.2 Downed exposed no override rows")
+	_check(ctl.set_state("Player_Downed", "Normal"),
+		"AUD14.3 Player_Downed accepts the Normal state",
+		"AUD14.3 set_state(Normal) refused")
+	_check(ctl.state_id("Player_Downed") == 1160234136,
+		"AUD14.3 Normal is the authored state id 1160234136",
+		"AUD14.3 state_id()=%d" % ctl.state_id("Player_Downed"))
+	var normal_rows: Array = ctl.state_override_rows("Player_Downed")
+	_check(not normal_rows.is_empty() and normal_rows.size() != downed_rows.size(),
+		"AUD14.4 Normal exposes a different authored row set (%d vs %d)" % [
+			normal_rows.size(), downed_rows.size()],
+		"AUD14.4 Normal and Downed expose the same rows")
+
+
 ## 6. Runtime wiring: AudioManager consumes the control plane without breaking
 ## the existing cue/pool contracts.
 func _test_runtime(ctl: AudioControl) -> void:
@@ -762,6 +911,13 @@ func _test_runtime(ctl: AudioControl) -> void:
 	_check(state.has("control") and bool((state["control"] as Dictionary).get("loaded", false)),
 		"AUD6.1 mix_state().control reports the loaded plane",
 		"AUD6.1 mix_state() control block missing or not loaded")
+	# #101: the port records the authored local RTPC at 1.0 on control load
+	# (single-player build: every character is locally controlled).
+	var load_rtpc: Dictionary = (am.call("control_state") as Dictionary).get(
+		"rtpc_values", {}) as Dictionary
+	_check(_approx(float(load_rtpc.get("Character_isLocal", -1.0)), 1.0, 0.000001),
+		"AUD6.1 the port records the authored local RTPC at 1.0 on load",
+		"AUD6.1 Character_isLocal=%s" % str(load_rtpc.get("Character_isLocal", null)))
 	# No cue regression: the nine shipped tags still resolve, and the token
 	# pools keep the T03 floors (the control filter must not shrink them).
 	var real: int = 0
@@ -853,15 +1009,22 @@ func _test_runtime(ctl: AudioControl) -> void:
 	_check(puddle_pool.size() == 8,
 		"AUD6.8 Stone + Puddle builds the authored 8-recording layer pool",
 		"AUD6.8 layer pool=%d (%s)" % [puddle_pool.size(), str(layer_pools.keys())])
-	# W11-D: the five authored parameters are exposed with their exact curves.
+	# W11-D: the seven authored parameters are exposed with their exact curves.
 	am.call("set_rtpc", "Character_Stamina_RTPC", 63.67521)
 	var mix: Dictionary = am.call("mix_state") as Dictionary
 	var rtpc: Dictionary = mix.get("rtpc", {}) as Dictionary
 	var stamina_block: Dictionary = rtpc.get("Character_Stamina_RTPC", {}) as Dictionary
-	_check(rtpc.size() == 5
+	_check(rtpc.size() == 7
 		and _approx(float(stamina_block.get("gain_db", 0.0)), -0.317507, 0.00001),
-		"AUD6.9 mix_state().rtpc reports the 5 authored parameters with exact curves",
+		"AUD6.9 mix_state().rtpc reports the 7 authored parameters with exact curves",
 		"AUD6.9 rtpc=%s" % str(rtpc))
+	var islocal_block: Dictionary = rtpc.get("Character_isLocal", {}) as Dictionary
+	var playing_block: Dictionary = rtpc.get(
+		"Music_Detection_MusicPlaying_RTPC", {}) as Dictionary
+	_check(_approx(float(islocal_block.get("gain_db", 99.0)), 0.0, 0.00001)
+		and _approx(float(playing_block.get("gain_db", 99.0)), 0.0, 0.00001),
+		"AUD6.9 the locality + music-playing RTPCs rest at their authored gains (0 dB)",
+		"AUD6.9 islocal=%s playing=%s" % [str(islocal_block), str(playing_block)])
 	am.call("set_rtpc", "Character_Stamina_RTPC", 100.0)
 	# W11-D: the player's 0..100 disguise unit must be normalised into the
 	# authored 0..1 RTPC domain. Feeding the raw value would saturate every
@@ -916,7 +1079,18 @@ func _test_runtime(ctl: AudioControl) -> void:
 		and int(music.get("container_id", 0)) == 369450896,
 		"AUD6.10 the runtime music player uses the authored 2.0 s fade",
 		"AUD6.10 mix_state().music=%s" % str(music))
+	# #101: the authored music-playing flag tracks real playback.
+	var playing_now: Dictionary = (am.call("control_state") as Dictionary).get(
+		"rtpc_values", {}) as Dictionary
+	_check(_approx(float(playing_now.get("Music_Detection_MusicPlaying_RTPC", -1.0)), 1.0, 0.000001),
+		"AUD6.10 start_music sets the authored music-playing flag to 1.0",
+		"AUD6.10 music-playing flag=%s" % str(playing_now.get("Music_Detection_MusicPlaying_RTPC", null)))
 	am.call("stop_music", 0.0)
+	var playing_rest: Dictionary = (am.call("control_state") as Dictionary).get(
+		"rtpc_values", {}) as Dictionary
+	_check(_approx(float(playing_rest.get("Music_Detection_MusicPlaying_RTPC", -1.0)), 0.0, 0.000001),
+		"AUD6.10 stop_music clears the authored music-playing flag to 0.0",
+		"AUD6.10 music-playing flag=%s" % str(playing_rest.get("Music_Detection_MusicPlaying_RTPC", null)))
 
 
 ## 7. Degradation: no document -> identity selection and a stated reason.

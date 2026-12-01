@@ -305,7 +305,9 @@ func observe(delta: float) -> void:
 		wait_left = float(guard.call("patrol_wait_remaining"))
 	# The FSM's arrival gate is strictly `< 1.0` m (`_patrol_service_waypoint`);
 	# the binding must not accept a boundary the FSM has not accepted.
-	var at_point: bool = wp >= 0 and wp < points.size() and pos.distance_to(points[wp] as Vector3) < 1.0
+	var to_wp: Vector3 = pos - (points[wp] as Vector3)
+	to_wp.y = 0.0
+	var at_point: bool = wp >= 0 and wp < points.size() and to_wp.length() < 1.0
 	var has_facing: bool = false
 	var facing_yaw: float = 0.0
 	var facing: Array = []

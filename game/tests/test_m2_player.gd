@@ -321,7 +321,8 @@ func _run() -> void:
 	var proj_consts: Dictionary = SmokeProjScript.get_script_constant_map()
 	var proj_consts_ok: bool = is_equal_approx(float(proj_consts.get("INITIAL_SPEED_M_S", 0.0)), 30.0) \
 		and is_equal_approx(float(proj_consts.get("BOUNCINESS", 0.0)), 0.064) \
-		and is_equal_approx(float(proj_consts.get("DETONATE_DELAY_S", 0.0)), 0.5)
+		and is_equal_approx(float(proj_consts.get("DETONATE_DELAY_S", 0.0)), 0.5) \
+		and is_equal_approx(float(proj_consts.get("FAILSAFE_LIFETIME_S", 0.0)), 25.0)
 	player.call("equip_tool", "smoke_bomb")
 	(player.get("charges") as Dictionary)["smoke_bomb"] = 1
 	player.call("_update_smoke_trajectory")
@@ -342,8 +343,30 @@ func _run() -> void:
 	if spawned_proj != null and is_instance_valid(spawned_proj):
 		spawned_proj.queue_free()
 	_check(proj_consts_ok and traj_vis and proj_speed_ok and traj_hid_empty,
-		"M2.7 Smoke Bomb ballistic throw (30 m/s, bounce 0.064, 0.5s) & trajectory arc verified",
+		"M2.7 Smoke Bomb ballistic throw (30 m/s, bounce 0.064, 0.5s, 25 s lifespan) & trajectory arc verified",
 		"M2.7 Smoke Bomb failed: consts=" + str(proj_consts_ok) + " traj=" + str(traj_vis) + "/" + str(traj_hid_empty) + " proj=" + str(proj_speed_ok))
+
+	# 7b. Issue #112: authored 25 s InitialLifeSpan; the failsafe must never
+	# detonate a cloud + noise mid-air (thrown_bottle silent-despawn precedent).
+	# Skyward throw with zero impacts: failsafe fires -> freed, never detonated.
+	var sky_proj: RigidBody3D = SmokeProjScript.new() as RigidBody3D
+	arena.add_child(sky_proj)
+	sky_proj.call("_on_failsafe_timeout")
+	var silent_ok: bool = sky_proj.get("_detonated") == false and sky_proj.is_queued_for_deletion()
+	await process_frame
+	await process_frame
+	silent_ok = silent_ok and not is_instance_valid(sky_proj)
+	# Impacted bomb: failsafe is a backstop only; the 0.5 s impact timer detonates.
+	var imp_proj: RigidBody3D = SmokeProjScript.new() as RigidBody3D
+	arena.add_child(imp_proj)
+	imp_proj.call("_on_body_entered", null)
+	var armed_ok: bool = imp_proj.get("_impact_started") == true and not imp_proj.is_queued_for_deletion()
+	await create_timer(0.8).timeout
+	await process_frame
+	var impact_detonated_ok: bool = armed_ok and not is_instance_valid(imp_proj)
+	_check(silent_ok and impact_detonated_ok,
+		"M2.7b Smoke failsafe 25 s: mid-air expiry despawns silently, impact detonates at +0.5 s",
+		"M2.7b Smoke failsafe failed: silent=" + str(silent_ok) + " impact_detonated=" + str(impact_detonated_ok))
 
 	# 8. Feature #12: Disguise Integrity Reduction (Lockpicking 5.0/s, GuardViewCone 10.0/s)
 	var r_base: float = float(ThiefScript.call("disguise_drain_rate", false, false))

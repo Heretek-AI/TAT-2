@@ -14,7 +14,10 @@ const BOUNCINESS: float = 0.064
 const FRICTION: float = 1.0
 const DETONATE_DELAY_S: float = 0.5
 const SMOKE_TTL_S: float = 25.0
-const FAILSAFE_LIFETIME_S: float = 6.0
+# BP_SmokeBomb_WorldActor.InitialLifeSpan = 25.0 s. A bomb that never impacts
+# lives the full authored lifespan, then despawns silently (thrown_bottle
+# precedent) — it must never detonate a cloud + noise mid-air.
+const FAILSAFE_LIFETIME_S: float = 25.0
 const SMOKE_MESH_PATH: String = "res://assets/ue/Content/Art/Gameplay/Gear/SmokeBomb/SM_Bomb_Smoke.glb"
 const SMOKE_TEX_D: String = "res://assets/ue/Raw/Art/Gameplay/Gear/SmokeBomb/T_SmokeBomb_D.png"
 const SMOKE_TEX_N: String = "res://assets/ue/Raw/Art/Gameplay/Gear/SmokeBomb/T_SmokeBomb_N.png"
@@ -138,8 +141,14 @@ func _on_body_entered(_body: Node) -> void:
 
 
 func _on_failsafe_timeout() -> void:
-	if not _detonated:
-		_detonate()
+	if _detonated:
+		return
+	if not _impact_started:
+		# Authored InitialLifeSpan expired with zero impacts: despawn
+		# silently. A mid-air cloud + 7 m noise was never authored.
+		queue_free()
+		return
+	_detonate()
 
 
 func _detonate() -> void:

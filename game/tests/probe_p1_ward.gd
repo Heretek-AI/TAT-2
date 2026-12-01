@@ -13,7 +13,10 @@ extends SceneTree
 ##      `ward_shattered`;
 ##   5. the KF29 alarm eye spawns the crimson spotlight with the authored cone
 ##      and range (15 deg / 15.33 m) and the documented KF29 colour/energy;
-##   6. the HUD exposes the jaw-trap status icon above the Light Gem.
+##   6. the HUD exposes the jaw-trap status icon above the Light Gem;
+##   7. the slow-ward veil tint is the authored MI_WardZone_Slow Color RGB
+##      with the row's authored NotStealthyOpacity alpha (#146), never the
+##      invented mauve.
 ##
 ## Run (one Godot at a time, shared lock):
 ##   flock /tmp/opencode/tat2-godot.lock -c \
@@ -35,6 +38,7 @@ const MATERIALS_PATH := "res://data/generated/materials.json"
 const LEVEL_PATH := "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"
 
 const WARD_ID := "guildhall/Guildhall_Gameplay:BP_WardZone_Blocker_C_31"
+const SLOW_WARD_ID := "guildhall/Guildhall_Gameplay:BP_WardZone_Slow_C_1"
 const BEAM_ID := "guildhall/Guildhall_Gameplay:BP_Detector_LightBeam_C_117"
 const ALARM_ID := "guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongRange_Narrow_C_38"
 
@@ -54,6 +58,9 @@ const AUTHORED_VINE_PLANE := Vector2(2.6, 3.4)
 ## KF29 documented approximation (vfx_manager.spawn_crimson_alarm).
 const KF29_ALARM_COLOR := Color(1.0, 0.07, 0.05)
 const KF29_ALARM_ENERGY := 4.5
+## Authored slow-veil tint (#146): MI_WardZone_Slow Color RGB plus the same
+## row's NotStealthyOpacity alpha (the 0.015 belongs to sibling Shards).
+const AUTHORED_SLOW_VEIL := Color(1.0, 0.0746, 0.9817, 0.2)
 
 var fails: int = 0
 var checks: int = 0
@@ -445,6 +452,43 @@ func _run() -> void:
 	layer.call("clear_spawned")
 	level_root.queue_free()
 	ll.queue_free()
+
+	# ---- 8. Slow-ward veil tint is authored (#146) ----------------------
+	var slow_rec: Dictionary = rec_by_id.get(SLOW_WARD_ID, {}) as Dictionary
+	_check(not slow_rec.is_empty(), "authored slow ward record present",
+		"missing slow ward record in devices_runtime.json")
+	if not slow_rec.is_empty():
+		var slow_ward: Node3D = ward_scr.new() as Node3D
+		get_root().add_child(slow_ward)
+		slow_ward.call("configure", slow_rec, defaults, 1)
+		await process_frame
+		_check(str(slow_ward.get("mode")) == "slow", "slow record builds a slow-mode ward",
+			"slow ward mode=%s" % str(slow_ward.get("mode")))
+		var veil: MeshInstance3D = slow_ward.get("_veil") as MeshInstance3D
+		var veil_mat: ShaderMaterial = veil.material_override as ShaderMaterial if veil != null else null
+		var veil_color: Color = veil_mat.get_shader_parameter("ward_color") as Color if veil_mat != null else Color.BLACK
+		_check(veil_mat != null and veil_mat.shader != null,
+			"slow ward builds the WardVeil with the ward shader",
+			"slow WardVeil/material missing")
+		_check(absf(veil_color.r - AUTHORED_SLOW_VEIL.r) < 0.001 \
+			and absf(veil_color.g - AUTHORED_SLOW_VEIL.g) < 0.001 \
+			and absf(veil_color.b - AUTHORED_SLOW_VEIL.b) < 0.001 \
+			and absf(veil_color.a - AUTHORED_SLOW_VEIL.a) < 0.001,
+			"slow veil tint is authored MI_WardZone_Slow (1.0, 0.0746, 0.9817, 0.2), not the invented mauve",
+			"slow veil tint=%s" % veil_color)
+		var slow_mat: Dictionary = mats_doc.get("/Game/Art/Effects/WardZones/MI_WardZone_Slow", {}) as Dictionary
+		var slow_vecs: Dictionary = slow_mat.get("vectors", {}) as Dictionary
+		var slow_authored: Array = slow_vecs.get("Color", []) as Array
+		var slow_row_ok: bool = slow_authored.size() >= 4 \
+			and absf(float(slow_authored[0]) - AUTHORED_SLOW_VEIL.r) < 0.001 \
+			and absf(float(slow_authored[1]) - AUTHORED_SLOW_VEIL.g) < 0.001 \
+			and absf(float(slow_authored[2]) - AUTHORED_SLOW_VEIL.b) < 0.001
+		_check(slow_row_ok, "materials.json MI_WardZone_Slow Color RGB still governs the veil pin",
+			"MI_WardZone_Slow Color=%s" % str(slow_authored))
+		var slow_opacity: float = float((slow_mat.get("params", {}) as Dictionary).get("NotStealthyOpacity", -1.0))
+		_check(absf(slow_opacity - AUTHORED_SLOW_VEIL.a) < 0.001,
+			"materials.json MI_WardZone_Slow NotStealthyOpacity 0.2 still governs the veil alpha",
+			"MI_WardZone_Slow NotStealthyOpacity=%s" % slow_opacity)
 
 	_finish()
 

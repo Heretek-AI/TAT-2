@@ -31,6 +31,10 @@ const LOOT_SOUND: String = "Play_ToastSystem_LootDeposited_Message_FlyIn"
 ## Authored major-loot indicator glyph (fallback when the exact PaperSprite
 ## S_LootItem_Artifact_Chalice has no decoded PNG — counted, never silent).
 const MAJOR_LOOT_ICON: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_MajorLoot.png"
+## Authored stash glyph for the Deposited row (DT_ToastConfig NewRow_0,
+## Toast.Type.Gameplay.Loot.Deposited, DefaultIcon S_Glyph_Stash — decoded on
+## disk, so this is the authored icon, not a substitution).
+const STASH_ICON: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_Stash.png"
 const TOAST_WIDTH: float = 560.0
 const TOAST_MARGIN_TOP: float = 118.0
 const HOLD_SECONDS: float = 3.6
@@ -83,8 +87,17 @@ func show_major_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 	return show_text(major_loot_text(player, loot_name), icon_res)
 
 
+## Show the authored stash toast for a deposited major item (#137).
+## DT_ToastConfig NewRow_0 is Toast.Type.Gameplay.Loot.Deposited; the template
+## is ST_Toasts.DepositedMajorLoot_Local and the row icon is the authored
+## S_Glyph_Stash (STASH_ICON), used unless the caller passes an exact icon.
+func show_stashed_loot(loot_name: String, icon_res: String = "") -> Dictionary:
+	var icon: String = icon_res if icon_res != "" else STASH_ICON
+	return show_text(stashed_text(loot_name), icon, false, "DepositedMajorLoot_Local")
+
+
 ## Generic authored toast: text already localised by the caller.
-func show_text(text: String, icon_res: String = "", eye_catching: bool = false) -> Dictionary:
+func show_text(text: String, icon_res: String = "", eye_catching: bool = false, authored_key: String = "MajorLootTaken") -> Dictionary:
 	if _stack == null:
 		return {"shown": false}
 	var panel: PanelContainer = PanelContainer.new()
@@ -150,7 +163,7 @@ func show_text(text: String, icon_res: String = "", eye_catching: bool = false) 
 		"text": text,
 		"icon": icon_source,
 		"eye_catching": eye_catching,
-		"authored_text": UIStrings.raw(ST_TOASTS, "MajorLootTaken", ""),
+		"authored_text": UIStrings.raw(ST_TOASTS, authored_key, ""),
 	}
 
 

@@ -458,6 +458,12 @@ var _hint_ping_key_lbl: Label = null
 var _pause_esc_key_lbl: Label = null
 var _map_foot_lbl: Label = null
 var _carried_used_seen: int = -1
+## #137 stash-deposit wiring: snapshot of the previously seen carried entries
+## (a read-only diff source — ledger semantics stay in loot_stash/game_state)
+## and the previously seen stashed value. A shrink with a grown stash is a
+## deposit; a shrink with a flat or fallen stash is a run reset.
+var _carried_snapshot: Array = []
+var _stashed_value_seen: int = 0
 var _thief_vision_was_on: bool = false
 var _last_won: bool = false
 var _last_score: int = 0
@@ -1022,6 +1028,10 @@ func _setup_authored_toast() -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null and gs.has_method("carried_slots_used"):
 		_carried_used_seen = int(gs.call("carried_slots_used"))
+		_stashed_value_seen = int(gs.get("stashed_loot_value"))
+		var seed_v: Variant = gs.get("carried_loot")
+		if seed_v is Array:
+			_snapshot_carried(seed_v as Array)
 	if gs != null and gs.has_signal("carried_loot_changed"):
 		if not gs.is_connected("carried_loot_changed", _on_carried_loot_changed):
 			gs.connect("carried_loot_changed", _on_carried_loot_changed)
@@ -1030,20 +1040,36 @@ func _setup_authored_toast() -> void:
 func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
 	if _toast == null:
 		return
-	# Only a GROWTH is a pickup: a stash deposit / run reset also emits this
-	# signal with fewer (or zero) slots. The baseline is ALWAYS updated, so the
-	# first major pickup after a stash/reset is not swallowed (audit-c4 5c).
-	var grew: bool = _carried_used_seen < 0 or used > _carried_used_seen
-	_carried_used_seen = used
-	if not grew:
-		return
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs == null:
 		return
 	var carried_v: Variant = gs.get("carried_loot")
-	if not (carried_v is Array) or (carried_v as Array).is_empty():
+	var carried: Array = carried_v as Array if carried_v is Array else []
+	var stashed_now: int = int(gs.get("stashed_loot_value"))
+	# Only a GROWTH is a pickup: a stash deposit / run reset also emits this
+	# signal with fewer (or zero) slots. The baseline is ALWAYS updated, so the
+	# first major pickup after a stash/reset is not swallowed (audit-c4 5c).
+	var grew: bool = _carried_used_seen < 0 or used > _carried_used_seen
+	# #137: the deposit diff. carried_loot is already post-mutation when this
+	# fires, so deposited majors are previous-snapshot entries missing now.
+	# loot_stash.deposit_all() is the only shrink that grows the stash (a run
+	# reset zeroes it), so a grown stash names the shrink a deposit.
+	var removed_majors: Array[String] = _removed_major_names(carried)
+	var stash_grew: bool = stashed_now > _stashed_value_seen
+	_carried_used_seen = used
+	_stashed_value_seen = stashed_now
+	_snapshot_carried(carried)
+	if not grew:
+		# DT_ToastConfig NewRow_0 is Toast.Type.Gameplay.Loot.Deposited: the
+		# authored template is ST_Toasts.DepositedMajorLoot_Local. Minor
+		# deposits have no authored row, so they stay silent (C4.40).
+		for deposited_name: String in removed_majors:
+			if stash_grew and deposited_name != "":
+				_toast.call("show_stashed_loot", deposited_name, "")
 		return
-	var last_v: Variant = (carried_v as Array)[(carried_v as Array).size() - 1]
+	if carried.is_empty():
+		return
+	var last_v: Variant = carried[carried.size() - 1]
 	if not (last_v is Dictionary):
 		return
 	var entry: Dictionary = last_v as Dictionary
@@ -1055,6 +1081,41 @@ func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
 	if loot_name == "":
 		return
 	_toast.call("show_major_loot", loot_name, "")
+
+
+## #137: multiset diff of major display names (previous snapshot minus live
+## carried). Entries key by tier|display_name so two identical majors both
+## toast and a renamed entry cannot silently pair.
+func _removed_major_names(carried: Array) -> Array[String]:
+	var pending: Dictionary = {}
+	for prev_v: Variant in _carried_snapshot:
+		if not (prev_v is Dictionary):
+			continue
+		var prev: Dictionary = prev_v as Dictionary
+		if str(prev.get("tier", "")) != "major":
+			continue
+		var key: String = "major|" + str(prev.get("display_name", prev.get("name", ""))).strip_edges()
+		pending[key] = int(pending.get(key, 0)) + 1
+	for cur_v: Variant in carried:
+		if not (cur_v is Dictionary):
+			continue
+		var cur: Dictionary = cur_v as Dictionary
+		if str(cur.get("tier", "")) != "major":
+			continue
+		var ckey: String = "major|" + str(cur.get("display_name", cur.get("name", ""))).strip_edges()
+		if int(pending.get(ckey, 0)) > 0:
+			pending[ckey] = int(pending[ckey]) - 1
+	var out: Array[String] = []
+	for key: String in pending:
+		for _i: int in range(int(pending[key])):
+			var loot_name: String = key.substr(6)
+			if loot_name != "":
+				out.append(loot_name)
+	return out
+
+
+func _snapshot_carried(carried: Array) -> void:
+	_carried_snapshot = carried.duplicate()
 
 
 ## RE-L/C5-03: the world-space loot Label3D (font 28, no panel) is port

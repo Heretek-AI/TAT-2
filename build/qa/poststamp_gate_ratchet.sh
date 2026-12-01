@@ -28,6 +28,59 @@ case "$OUT" in
 /*) ;;
 *) OUT="$ROOT/$OUT" ;;
 esac
+# SEC-06: OUT is allowlisted to repo-contained paths. This helper runs with
+# the operator's privileges, but the publish target must still canonicalize
+# under the repo root: an absolute OUT pointing anywhere else is refused
+# (exit 2), as are multi-line values and non-plain characters. The raw value
+# is checked for a symlink first: realpath would silently resolve it to its
+# target. No parent is created here: a missing parent must fail the publish
+# closed (exit 3), not be conjured.
+if [ -L "$OUT" ]; then
+  echo "ABORT: refusing to publish through symlink: $OUT" >&2
+  exit 2
+fi
+case "$OUT" in
+*$'\n'* | *$'\r'*)
+  echo "ABORT: OUT must be a single line" >&2
+  exit 2
+  ;;
+esac
+OUT="$(realpath -m -- "$OUT")"
+case "$OUT" in
+"$ROOT"/*) ;;
+*)
+  echo "ABORT: OUT must stay under the repo root ($ROOT)" >&2
+  exit 2
+  ;;
+esac
+case "$OUT" in
+*[!A-Za-z0-9._/+@:=,-]*)
+  echo "ABORT: OUT contains a character outside [A-Za-z0-9._/+@:=,-]" >&2
+  exit 2
+  ;;
+esac
+# If the parent exists, it must still resolve under the root (a planted link
+# in the parent chain). A missing parent is left missing: the publish below
+# then fails closed.
+if [ -e "$(dirname "$OUT")" ]; then
+  OUT_DIR_RESOLVED="$(realpath -- "$(dirname "$OUT")")"
+  case "$OUT_DIR_RESOLVED" in
+  "$ROOT"/*) ;;
+  *)
+    echo "ABORT: OUT dir resolves outside the repo root ($OUT_DIR_RESOLVED)" >&2
+    exit 2
+    ;;
+  esac
+fi
+# Never publish through a link or over a non-regular file.
+if [ -L "$OUT" ]; then
+  echo "ABORT: refusing to publish through symlink: $OUT" >&2
+  exit 2
+fi
+if [ -e "$OUT" ] && [ ! -f "$OUT" ]; then
+  echo "ABORT: existing OUT is not a regular file: $OUT" >&2
+  exit 2
+fi
 
 TMP="$(mktemp "${TMPDIR:-/tmp}/tat2-poststamp.XXXXXX")" || exit 2
 NONCE="$(python3 -c 'import secrets,sys; sys.stdout.write(secrets.token_hex(16))')" || {
@@ -56,8 +109,28 @@ trap 'rm -f "$TMP" "$CANARY"' EXIT
 python3 -B "$ROOT/tools/check_gate_ratchet.py" --generating-poststamp >>"$TMP" 2>&1
 rc=$?
 
-printf '\nEXIT: %d\nFINISHED: %s\n' "$rc" "$(date -Is)" >>"$TMP"
+printf '\nEXIT: %d\nFINISHED: %s\n' "$rc" "$(date -Is)" >>"$TMP" || {
+  echo "FAIL: could not finalize poststamp temp file" >&2
+  rm -f -- "$TMP" "$CANARY"
+  trap - EXIT
+  exit 3
+}
 
-mv -f -- "$TMP" "$OUT"
+# SEC-07: a failed publish must not exit 0 with a success marker and must not
+# leave the temp files behind.
+if ! mv -f -- "$TMP" "$OUT"; then
+  echo "FAIL: could not publish poststamp $OUT" >&2
+  rm -f -- "$TMP" "$CANARY"
+  trap - EXIT
+  exit 3
+fi
 trap - EXIT
+# The checker consumes (deletes) the canary; remove it in case it survived so
+# neither temp file litters the temp dir on success or failure.
+rm -f -- "$CANARY"
+# The published artefact must be a regular file, never a link.
+if [ -L "$OUT" ] || [ ! -f "$OUT" ]; then
+  echo "FAIL: published poststamp $OUT is not a regular file" >&2
+  exit 3
+fi
 exit "$rc"

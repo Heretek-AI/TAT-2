@@ -15,7 +15,7 @@
 # `den_telescope` is the short Phase 3C segment; `cleanout_route` is the
 # continuous route front (menu -> Den -> first-class Cleanout -> safe room).
 # Neither is the full 27-beat played route: route_claim stays "none".
-set -u
+set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOCK="/tmp/opencode/tat2-godot.lock"
@@ -129,6 +129,29 @@ esac
 
 LOG_DIR="$OUT_DIR/$TAG"
 mkdir -p "$LOG_DIR" "$(dirname "$LOCK")" || exit 2
+# Fail-closed evidence containment (SEC-01): abort (exit 2) if the target file
+# or any path component at-or-below $ROOT is a symlink. `tee` follows links,
+# so a planted driver.log symlink — or a directory swap after the realpath
+# recheck below that turns LOG_DIR itself into a link — would otherwise
+# rewrite an outside file. The shell has no O_NOFOLLOW redirect, so the path
+# is re-verified with lstat right before the write (no second realpath: the
+# check and the write stay in this process). A racing swap is still best
+# effort in shell; the single-swap harness model is closed by this check.
+_assert_no_symlink_components() {
+  local _p="$1"
+  while :; do
+    if [ -L "$_p" ]; then
+      echo "ABORT: refusing to write through symlink component: $_p" >&2
+      exit 2
+    fi
+    case "$_p" in
+    "$ROOT" | "$ROOT"/*) ;;
+    *) break ;;
+    esac
+    [ "$_p" = "$ROOT" ] && break
+    _p="$(dirname "$_p")"
+  done
+}
 # SEC-03b (#29 Low: lexical `realpath -m` containment does not resolve
 # symlinks): re-resolve after mkdir and require the log dir to still sit under
 # the repo root, so a planted symlink component cannot redirect the write.
@@ -142,9 +165,15 @@ case "$LOG_RESOLVED" in
   exit 2
   ;;
 esac
+# Bind the verified directory from here on: the resolved string no longer
+# carries a symlinked component as text, and the component walk above is
+# re-run on it before the write.
+LOG_DIR="$LOG_RESOLVED"
 LOG="$LOG_DIR/driver.log"
+_assert_no_symlink_components "$LOG"
 export TAT2_PARITY_ONLY=1
 
+_assert_no_symlink_components "$LOG"
 T0=$(date +%s)
 # argv, never `flock -c`: the command is not re-parsed by a shell, so a crafted
 # `--out`/tag cannot inject. `flock` holds the lock for the whole child and
@@ -152,8 +181,21 @@ T0=$(date +%s)
 flock "$LOCK" timeout 1800 "$ROOT/tools/godot" \
   --headless --path "$ROOT/game" --script "$ROOT/build/qa/route_driver.gd" \
   -- --segment="$SEGMENT" --tag="$TAG" --seed="$SEED" --out="$OUT_DIR" 2>&1 | tee "$LOG"
-CODE=${PIPESTATUS[0]}
+# SEC-07: fail closed on finalization. PIPESTATUS must be captured before any
+# other command (even `date`) clobbers it; a dead `tee` or a missing/symlinked
+# final log must not exit 0 behind a success wall line.
+PIPESTAT=("${PIPESTATUS[@]}")
+CODE=${PIPESTAT[0]:-1}
+TEE_CODE=${PIPESTAT[1]:-1}
 T1=$(date +%s)
+if [ "$TEE_CODE" -ne 0 ]; then
+  echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE tee_exit=$TEE_CODE wall=$((T1 - T0))s (TEE FAILED) log=$LOG" >&2
+  exit 3
+fi
+if [ -L "$LOG" ] || [ ! -f "$LOG" ]; then
+  echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE wall=$((T1 - T0))s (FINAL LOG MISSING/NON-REGULAR) log=$LOG" >&2
+  exit 3
+fi
 echo "ROUTE_DRIVER_WALL tag=$TAG segment=$SEGMENT seed=$SEED exit=$CODE wall=$((T1 - T0))s (headless, no GPU render) log=$LOG"
 
 # The Cleanout acceptance requires the engine's own run-clock line to name the

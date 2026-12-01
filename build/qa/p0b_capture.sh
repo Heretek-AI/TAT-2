@@ -179,6 +179,27 @@ else
   LOG="$ROOT/docs/reports/logs/p0b/$RUN/capture.log"
 fi
 mkdir -p "$(dirname "$LOG")" "$(dirname "$MANIFEST")" || exit 2
+# Fail-closed evidence containment (SEC-01): abort (exit 2) if the target file
+# or any path component at-or-below $ROOT is a symlink. `>`, `mv` and `>>` all
+# follow links, so a planted TMPLOG/LOG symlink would truncate or publish an
+# outside file; the shell has no O_NOFOLLOW redirect, so the path is
+# re-verified with lstat here and again right before the write (no second
+# realpath: the check and the write stay in this process).
+_assert_no_symlink_components() {
+  local _p="$1"
+  while :; do
+    if [ -L "$_p" ]; then
+      echo "ABORT: refusing to write through symlink component: $_p" >&2
+      exit 2
+    fi
+    case "$_p" in
+    "$ROOT" | "$ROOT"/*) ;;
+    *) break ;;
+    esac
+    [ "$_p" = "$ROOT" ] && break
+    _p="$(dirname "$_p")"
+  done
+}
 # SEC-04b (#29 Low: lexical containment does not resolve symlinks): re-resolve
 # the evidence dir after mkdir and require it to still sit under the repo root.
 LOG_RESOLVED="$(realpath -- "$(dirname "$LOG")")"
@@ -189,12 +210,50 @@ case "$LOG_RESOLVED" in
   exit 2
   ;;
 esac
-# Write the run log to a temp file and only replace the previous evidence once
-# the run returns. A blocked `flock` waiter (another lane owns the Godot lock)
-# therefore never truncates the previous capture log; a run killed mid-flight
-# leaves its partial log behind via the EXIT trap.
+# Bind the verified directory and refuse symlink final/temp paths before any
+# truncation. A stale temp log from a killed run must not be published by a
+# later exit: with the refusal below, removing it here can only unlink a
+# regular file (removing a link never follows it).
+LOG="$LOG_RESOLVED/$(basename "$LOG")"
 TMPLOG="$LOG.tmp"
-trap 'if [ -s "$TMPLOG" ]; then mv -f "$TMPLOG" "$LOG"; fi' EXIT
+_assert_no_symlink_components "$LOG"
+_assert_no_symlink_components "$TMPLOG"
+for _p in "$LOG.gpu_before" "$LOG.gpu_after"; do
+  if [ -L "$_p" ]; then
+    echo "ABORT: refusing to write through symlink: $_p" >&2
+    exit 2
+  fi
+done
+if [ -e "$LOG" ] && [ ! -f "$LOG" ]; then
+  echo "ABORT: existing log is not a regular file: $LOG" >&2
+  exit 2
+fi
+rm -f -- "$TMPLOG"
+# SEC-07: fail-closed finalization. The EXIT trap salvages a partial temp log
+# only through the same symlink refusal; the inline publish below is checked
+# (`mv||exit 3`) and must leave a regular final file.
+# shellcheck disable=SC2329
+# SC2329: _finalize_tmp_log is invoked indirectly via the EXIT trap string.
+_finalize_tmp_log() {
+  if [ ! -e "$TMPLOG" ] && [ ! -L "$TMPLOG" ]; then
+    return 0
+  fi
+  if [ -L "$TMPLOG" ] || [ -L "$LOG" ]; then
+    echo "FINALIZE FAIL: symlink temp/final log refused; removing temp" >&2
+    rm -f -- "$TMPLOG"
+    return 2
+  fi
+  if [ -s "$TMPLOG" ]; then
+    mv -f -- "$TMPLOG" "$LOG" || {
+      echo "FINALIZE FAIL: could not publish $LOG" >&2
+      rm -f -- "$TMPLOG"
+      return 3
+    }
+  else
+    rm -f -- "$TMPLOG"
+  fi
+}
+trap '_finalize_tmp_log' EXIT
 
 if [ "$MODE" = "capture" ]; then
   if ! command -v xvfb-run >/dev/null 2>&1; then
@@ -233,6 +292,27 @@ export P0B_MANIFEST="$MANIFEST"
 export TAT2_AO="$AO"
 export TAT2_BEAM_CARD="$BEAM"
 
+# Late re-verification immediately before the run writes below.
+_assert_no_symlink_components "$LOG"
+_assert_no_symlink_components "$TMPLOG"
+# SEC-07: the temp log becomes the evidence only via a checked move that
+# must leave a regular final file; anything else exits 3 (never 0 with a
+# success wall line). The EXIT trap stays armed until the publish succeeds,
+# so a kill between the run and the publish still salvages through the trap.
+_publish_tmp_log() {
+  if ! mv -f -- "$TMPLOG" "$LOG"; then
+    echo "FINALIZE FAIL: could not publish $LOG" >&2
+    trap - EXIT
+    rm -f -- "$TMPLOG"
+    exit 3
+  fi
+  trap - EXIT
+  if [ -L "$LOG" ] || [ ! -f "$LOG" ]; then
+    echo "FINALIZE FAIL: $LOG is not a regular file after publish" >&2
+    rm -f -- "$TMPLOG"
+    exit 3
+  fi
+}
 GPU_Q="name,driver_version,temperature.gpu,memory.used,utilization.gpu,clocks.current.graphics"
 if [ "$MODE" = "capture" ]; then
   nvidia-smi --query-gpu="$GPU_Q" --format=csv,noheader > "$LOG.gpu_before" 2>&1
@@ -248,7 +328,7 @@ if [ "$MODE" = "capture" ]; then
   ST=$?
   flock -u 9
   exec 9>&-
-  mv -f "$TMPLOG" "$LOG"
+  _publish_tmp_log
   END="$(date +%s)"
   nvidia-smi --query-gpu="$GPU_Q" --format=csv,noheader > "$LOG.gpu_after" 2>&1
   echo "P0B_CAPTURE_WALL mode=$MODE run=$(basename "$OUT") beam=$BEAM ao=$AO exit=$ST wall=$((END - START))s timeout=${CAPTURE_TIMEOUT}s"
@@ -266,7 +346,7 @@ else
   ST=$?
   flock -u 9
   exec 9>&-
-  mv -f "$TMPLOG" "$LOG"
+  _publish_tmp_log
   END="$(date +%s)"
   echo "P0B_CAPTURE_WALL mode=$MODE exit=$ST wall=$((END - START))s (headless, no GPU)"
 fi

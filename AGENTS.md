@@ -96,7 +96,7 @@ first.
 | GC / turret / civilian (P0a/W10) | `GC_PROBE PASS` (55) / `GC_TRIGGER PASS` (21) / `TURRET_PROBE PASS` (229 actors, 1145 parts, 0 hidden) / `W10A2_CIV_SUMMARY: fails=0 passed=23` |
 | collision (W10-P2 truth) | `COL_MAPS PASS maps=3 min_coverage=0.869 dropped=0 planar_skipped=2 coverage_ppm=868852` — authored element coverage 0.910/0.912/0.869, `no_record=0`, no invented fallback |
 | lock inventory | `applied=162 containers=152 door_nodes=10 state=APPLIED` |
-| E2E | `fails=0 passed=311 total=311` (T1=117 T2=110 T3=25 T4=14 S2=22 A2=22; a2 runs inside `all`) |
+| E2E | `fails=0 passed=311 total=311` (T1=117 T2=111 T3=25 T4=14 S2=22 A2=22; S2's 22 already include the S2C Cleanout checks S2-13…S2-22; a2 runs inside `all`) |
 | E2E tier a2 | `SUMMARY: fails=0 passed=22 total=22` (`static_bookcase_leaves>=20`) |
 | E2E tier p2 | `P2_SUMMARY: expected_fail=0 expected_delta=0 fixed=0 unexpected_fail=0` (17/17; both pants checks are hard) |
 | parity-only (P0b) | `PARITY_ONLY_SUMMARY: fails=0 passed=60 rules=11 restoration=11 expansion=0` |

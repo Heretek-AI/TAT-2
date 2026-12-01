@@ -132,7 +132,7 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 Measured Wave-20261201 at `bb1fc88` (logs in `docs/reports/logs/final/`): compile **244**/0,
 den_spawn **12**/0, p1_safe **91**/0, route_npcs **8**/0, manifest
 **115**/76/39/0, run_tests **fails=0** (336 PASS lines), M2 **12/0**,
-E2E **311/311** (T1=117 T2=110 T3=25 T4=14 S2=22 A2=22), p2 17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO
+E2E **311/311** (T1=117 T2=111 T3=25 T4=14 S2=22 A2=22; S2's 22 already include the S2C Cleanout checks S2-13…S2-22), p2 17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO
 60/0, AEM 77/0, cubemap 51/0, P5 UI 54 + `GEM_PAYLOAD layers=21`, P1
 91/49/9/44/31, landscape 7/0, nav 97/0, GC 55/0, collision
 `min_coverage=0.869 coverage_ppm=868852 dropped=0 planar_skipped=2`,

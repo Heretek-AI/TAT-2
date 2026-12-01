@@ -49,7 +49,7 @@ No wrapper/producer/gate code changed; gamma lanes left unmerged (see wave repor
   exposure medians **23.28 / 39.74 / 39.01** (gate ~16 pts darker);
   landscape discard↔raw RMSE **0.0914** (was 1.0077), off↔raw **0.0623**;
   P5 **28/28** `GEM_PAYLOAD layers=21`. No live-ref 120-row scoring; `route_claim=none`.
-- **Defects filed #89–146 (all OPEN; acceptance = the check that closes the issue):**
+- **Defects filed #89–146 (all OPEN as filed; #144 closes in this wave — see the refresh note above; acceptance = the check that closes the issue):**
   #89 NPC wall penetration; #90 electrocuted anim unbound; #91 light-budget voids;
   #92 climb-through-walls; #93 long-range lightning VFX; #94 dead turrets;
   #95 M2 spawn split-brain; #96 contract binding silent no-credit; #97 safe-room PORT_DECISION;

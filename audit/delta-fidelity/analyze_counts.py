@@ -152,6 +152,42 @@ def main() -> int:
         "AGENTS.md: E2E headline != 311/311",
     )
     check(
+        "T2=111" in agents,
+        headline_diffs,
+        "AGENTS.md: E2E tier breakdown must read T2=111 (log has 111 T2 checks "
+        "incl. T2-04-C-suffix; 117+111+25+14+22+22=311)",
+    )
+    check(
+        "T2=111" in handoff,
+        headline_diffs,
+        "HANDOFF: E2E tier breakdown must read T2=111",
+    )
+    # Thread-1 class: the tier breakdown must sum to the reported total.
+    # S2's 22 already include the S2C Cleanout checks (S2-13…S2-22, emitted
+    # by e2e_s2_cleanout.gd); a new tier/check must update this probe.
+    e2e_log = read(FINAL / "e2e.log")
+    tier_counts: dict[str, int] = {}
+    for line in e2e_log.splitlines():
+        mt = re.match(r"^PASS: \[([A-Za-z0-9]+)-", line)
+        if mt:
+            tier = mt.group(1)
+            tier_counts[tier] = tier_counts.get(tier, 0) + 1
+    expected_tiers = {"T1": 117, "T2": 111, "T3": 25, "T4": 14, "S2": 22, "A2": 22}
+    check(
+        tier_counts == expected_tiers,
+        headline_diffs,
+        f"e2e.log tier counts {tier_counts} != {expected_tiers}",
+    )
+    me = re.search(r"SUMMARY: fails=0 passed=(\d+) total=(\d+)", e2e_log)
+    check(me is not None, headline_diffs, "e2e.log: SUMMARY marker missing")
+    if me:
+        check(
+            sum(tier_counts.values()) == int(me.group(1)) == int(me.group(2)) == 311,
+            headline_diffs,
+            f"e2e tier sum {sum(tier_counts.values())} != "
+            f"SUMMARY passed={me.group(1)} total={me.group(2)} (want 311)",
+        )
+    check(
         "115 tracked / 76 reachable / 39 retired" in agents,
         headline_diffs,
         "AGENTS.md: manifest headline != 115/76/39",
@@ -161,37 +197,108 @@ def main() -> int:
         headline_diffs,
         "HANDOFF: stale tip bb1fc88/PR #84",
     )
+    # Review thread: HANDOFF + FIDELITY numbers must be validated too, not
+    # just their stale citations. Only current headline lines are pinned;
+    # dated historical wave records are exempt.
+    for token in (
+        "compile **244**/0",
+        "den_spawn **12**/0",
+        "p1_safe **91**/0",
+        "route_npcs **8**/0",
+        "**115**/76/39/0",
+        "(336 PASS lines",
+        "E2E **311/311** (T1=117 T2=111",
+        "**Current tip:** `dd1f193`",
+    ):
+        check(
+            token in handoff,
+            headline_diffs,
+            f"HANDOFF: current headline {token!r} missing",
+        )
+    check(
+        "two stale under-pins" not in handoff,
+        headline_diffs,
+        "HANDOFF: stale under-pin note still present",
+    )
+    for token in (
+        "Tip `dd1f193`",
+        "manifest tracked **113→115**",
+        "reachable **76** pinned",
+        "poses` **7→9**",
+        "compile **244/0**, run_tests **336**",
+        "E2E **311/311**",
+        "all OPEN as filed; #144 closes in this wave",
+    ):
+        check(
+            token in fidelity,
+            headline_diffs,
+            f"FIDELITY: current headline {token!r} missing",
+        )
+    for token, label in (
+        ("Floors unchanged", "FIDELITY"),
+        ("gamma + docs lanes left unmerged", "FIDELITY/HANDOFF"),
+    ):
+        check(
+            token not in fidelity and token not in handoff,
+            headline_diffs,
+            f"{label}: stale note {token!r} still present",
+        )
 
     # --- DF-03: V6-03 official cell carries the corrected one-beam contract.
     v6 = next((ln for ln in template.splitlines() if ln.startswith("| V6-03 ")), "")
     check(v6 != "", official_observation_diffs, "V6-03 row missing")
     if v6:
         official = v6.split("|")[4] if v6.count("|") >= 5 else ""
+        # Review thread: validate the CURRENT observation separately from the
+        # historical erratum, or flipping "one" to "two" still passes.
+        current, _, erratum = official.partition("The earlier")
         check(
-            "17.8" in official and "40.0" in official,
+            "one crisp horizontal white volumetric beam" in current,
             official_observation_diffs,
-            "V6-03 official cell lacks the corrected 17.8%/40.0% contract",
+            "V6-03 current observation lacks the singular one-beam contract",
         )
         check(
-            "40.0–40.5" in official or "40.0-40.5" in official,
+            "17.8" in current and "40.0" in current,
             official_observation_diffs,
-            "V6-03 official cell lacks the 40.0–40.5% band",
+            "V6-03 current observation lacks the corrected 17.8%/40.0% contract",
         )
         check(
-            "Two crisp horizontal white volumetric beams wall-to-wall" not in official,
+            "40.0–40.5" in current or "40.0-40.5" in current,
             official_observation_diffs,
-            "V6-03 official cell still carries the retracted two-beam text",
+            "V6-03 current observation lacks the 40.0–40.5% band",
         )
+        check(
+            re.search(r"(?i)\btwo\b", current) is None,
+            official_observation_diffs,
+            "V6-03 current observation mentions two beams (want exactly one)",
+        )
+        check(
+            "y~56%" not in current,
+            official_observation_diffs,
+            "V6-03 current observation asserts the retracted y~56% contract",
+        )
+        # Built-in negative control (review #151): the one→two mutation of
+        # the live cell must be rejected by the predicates above. Runs only
+        # when the live cell passes, so it proves strictness, not content.
+        if not [d for d in official_observation_diffs if d.startswith("V6-03")]:
+            mutated = current.replace(
+                "one crisp horizontal white volumetric beam",
+                "two crisp horizontal white volumetric beams",
+                1,
+            )
+            rejected = (
+                "one crisp horizontal white volumetric beam" not in mutated
+                or re.search(r"(?i)\btwo\b", mutated) is not None
+            )
+            check(
+                rejected,
+                official_observation_diffs,
+                "V6-03 self-test: one→two mutation not rejected (checks too weak)",
+            )
         check(
             "Corrected 2026-11-27" in official,
             official_observation_diffs,
-            "V6-03 official cell lacks the 2026-11-27 erratum date",
-        )
-        check(
-            "y~56%" not in official or "transcription error" in official,
-            official_observation_diffs,
-            "V6-03 official cell asserts the retracted y~56% contract "
-            "outside the erratum note",
+            "V6-03 cell lacks the 2026-11-27 erratum date",
         )
 
     # --- DF-07: AU6-01 names the exact missing spawn event/trigger.

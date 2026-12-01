@@ -45,6 +45,14 @@ case "$OUT" in
   exit 2
   ;;
 esac
+# Traversal components are rejected even when they resolve inside the repo
+# (`docs/../docs/x` normalizes in-root but is still rejected as input).
+case "$OUT" in
+*..*)
+  echo "ABORT: OUT must not contain '..'" >&2
+  exit 2
+  ;;
+esac
 OUT="$(realpath -m -- "$OUT")"
 case "$OUT" in
 "$ROOT"/*) ;;
@@ -65,7 +73,7 @@ esac
 if [ -e "$(dirname "$OUT")" ]; then
   OUT_DIR_RESOLVED="$(realpath -- "$(dirname "$OUT")")"
   case "$OUT_DIR_RESOLVED" in
-  "$ROOT"/*) ;;
+  "$ROOT" | "$ROOT"/*) ;;
   *)
     echo "ABORT: OUT dir resolves outside the repo root ($OUT_DIR_RESOLVED)" >&2
     exit 2
@@ -82,7 +90,14 @@ if [ -e "$OUT" ] && [ ! -f "$OUT" ]; then
   exit 2
 fi
 
-TMP="$(mktemp "${TMPDIR:-/tmp}/tat2-poststamp.XXXXXX")" || exit 2
+# The temp lives next to OUT on the same filesystem: the publish below is
+# then an atomic rename, never a cross-filesystem copy that could follow a
+# planted destination link. A missing parent fails here (mktemp reports
+# "No such file or directory") instead of at the publish.
+TMP="$(mktemp "$(dirname "$OUT")/.tat2-poststamp.XXXXXX")" || {
+  echo "ABORT: cannot create temp file next to $OUT" >&2
+  exit 2
+}
 NONCE="$(python3 -c 'import secrets,sys; sys.stdout.write(secrets.token_hex(16))')" || {
   rm -f "$TMP"
   exit 2
@@ -118,6 +133,26 @@ printf '\nEXIT: %d\nFINISHED: %s\n' "$rc" "$(date -Is)" >>"$TMP" || {
 
 # SEC-07: a failed publish must not exit 0 with a success marker and must not
 # leave the temp files behind.
+# Late re-verification immediately before the publish: OUT must not have
+# become a symlink and must be absent or a regular non-hard-linked file.
+# (With the temp on the same filesystem the move is an atomic rename, so
+# this is defense in depth against a plant racing the earlier checks.
+# The EXIT trap is still armed here, so an abort cleans both temp files.)
+if [ -L "$OUT" ]; then
+  echo "ABORT: refusing to publish through symlink: $OUT" >&2
+  exit 2
+fi
+if [ -e "$OUT" ] && [ ! -f "$OUT" ]; then
+  echo "ABORT: existing OUT is not a regular file: $OUT" >&2
+  exit 2
+fi
+if [ -e "$OUT" ]; then
+  _post_nlink="$(stat -c %h -- "$OUT" 2>/dev/null || echo 0)"
+  if [ "$_post_nlink" -gt 1 ]; then
+    echo "ABORT: refusing to publish through hard-linked file: $OUT" >&2
+    exit 2
+  fi
+fi
 if ! mv -f -- "$TMP" "$OUT"; then
   echo "FAIL: could not publish poststamp $OUT" >&2
   rm -f -- "$TMP" "$CANARY"

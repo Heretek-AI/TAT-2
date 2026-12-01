@@ -6307,15 +6307,46 @@ func _initialize() -> void:
 		var w3_shots1: int = int(w3_turret.get("shots_fired"))
 		var w3_proj: Node = w3_turret.get("last_projectile") as Node
 		var w3_proj_ok: bool = w3_proj != null and is_equal_approx(float(w3_proj.get("speed_m_s")), 40.0) and is_equal_approx(float(w3_proj.get("damage_amount")), 10.0) and is_equal_approx(float(w3_proj.get("life_seconds")), 30.0)
+		# #94 art provenance: the bolt must carry the authored FireArrow shaft
+		# (or record its fallback) with a material override on every surface,
+		# never an unbound gray sphere.
+		var w3_proj_art_ok: bool = w3_proj != null \
+			and str(w3_proj.get("mesh_source")) != "" \
+			and str(w3_proj.get("material_source")) != ""
+		var w3_proj_vis_ok: bool = false
+		if w3_proj != null:
+			var w3_pv: Node = w3_proj.get_node_or_null("ProjectileVisual")
+			if w3_pv is MeshInstance3D and (w3_pv as MeshInstance3D).mesh != null:
+				w3_proj_vis_ok = true
+				for w3_si in range((w3_pv as MeshInstance3D).mesh.get_surface_count()):
+					if (w3_pv as MeshInstance3D).get_surface_override_material(w3_si) == null:
+						w3_proj_vis_ok = false
 		if w3_proj != null:
 			w3_t_player.health = 300.0
 			w3_proj.call("_impact", w3_t_player)
-			w3_proj_ok = w3_proj_ok and is_equal_approx(w3_t_player.health, 290.0)
+			w3_proj_ok = w3_proj_ok and is_equal_approx(w3_t_player.health, 290.0) and w3_proj_art_ok and w3_proj_vis_ok
 		w3_turret.call("tick", 0.4)
 		var w3_shots2: int = int(w3_turret.get("shots_fired"))
 		w3_turret.call("tick", 0.11)
 		var w3_shots3: int = int(w3_turret.get("shots_fired"))
 		var w3_interval_ok: bool = is_equal_approx(float(w3_turret.get("fire_interval_s")), 0.5) and w3_shots1 == 1 and w3_shots2 == 1 and w3_shots3 == 2
+		# #94 visuals: authored CameraViewLight spot (36 deg, 11 m, D1E4FF,
+		# energy 15) + idle lens lamp + the aim written to node rotation.
+		var w3_spot: Node = w3_turret.get_node_or_null("CameraViewLight")
+		var w3_spot_ok: bool = w3_spot is SpotLight3D \
+			and is_equal_approx((w3_spot as SpotLight3D).spot_angle, 36.0) \
+			and is_equal_approx((w3_spot as SpotLight3D).spot_range, 11.0) \
+			and is_equal_approx((w3_spot as SpotLight3D).light_energy, 15.0) \
+			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.82, 0.894, 1.0))
+		var w3_lamp_mat: StandardMaterial3D = null
+		var w3_lamp: Node = w3_turret.get_node_or_null("LensLamp")
+		if w3_lamp is MeshInstance3D:
+			var w3_lmo: Variant = (w3_lamp as MeshInstance3D).material_override
+			if w3_lmo is StandardMaterial3D:
+				w3_lamp_mat = w3_lmo as StandardMaterial3D
+		var w3_lamp_ok: bool = w3_lamp is MeshInstance3D and w3_lamp_mat != null \
+			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.82, 0.894, 1.0))
+		var w3_yaw_ok: bool = is_equal_approx(w3_turret.rotation.y, 0.0)
 		w3_turret.call("take_damage", 150.0)
 		w3_turret.call("tick", 0.1)
 		var w3_dead_ok: bool = not bool(w3_turret.get("alive")) and int(w3_turret.get("shots_fired")) == w3_shots3
@@ -6344,9 +6375,9 @@ func _initialize() -> void:
 		var w3_swivel_ok: bool = is_equal_approx(float(w3_sw90.get("swivel_angle_deg")), 45.0) and is_equal_approx(float(w3_sw90.get("swivel_seconds")), 1.0) and is_equal_approx(float(w3_sw360.get("swivel_seconds")), 10.0) and str(w3_sw360.get("swivel_type")).find("ThreeSixty") >= 0
 		w3_sw90.free()
 		w3_sw360.free()
-		fails += _w3_check(w3_far_ok and w3_near_ok and w3_in_fov and w3_out_fov and w3_interval_ok and w3_proj_ok and w3_dead_ok and w3_trig_off and w3_trig_on and w3_swivel_ok,
-			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 150 hp stops firing; _180_Triggered off -> linked plate on",
-			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s" % [w3_far_ok, w3_near_ok, w3_in_fov, w3_out_fov, w3_interval_ok, w3_proj_ok, w3_dead_ok, w3_trig_off, w3_trig_on])
+		fails += _w3_check(w3_far_ok and w3_near_ok and w3_in_fov and w3_out_fov and w3_interval_ok and w3_proj_ok and w3_dead_ok and w3_trig_off and w3_trig_on and w3_swivel_ok and w3_spot_ok and w3_lamp_ok and w3_yaw_ok,
+			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 150 hp stops firing; _180_Triggered off -> linked plate on; authored spot (36 deg/11 m/D1E4FF/15) + idle lamp + aim on node rotation",
+			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s spot=%s lamp=%s yaw=%s" % [w3_far_ok, w3_near_ok, w3_in_fov, w3_out_fov, w3_interval_ok, w3_proj_ok, w3_dead_ok, w3_trig_off, w3_trig_on, w3_spot_ok, w3_lamp_ok, w3_yaw_ok])
 		w3_turret.queue_free()
 		w3_t_player.queue_free()
 		w3_trig.queue_free()

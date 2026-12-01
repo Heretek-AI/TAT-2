@@ -96,6 +96,8 @@ static func can_fire(dist_m: float, cooldown_left_s: float, has_los: bool) -> bo
 		return false
 	if cooldown_left_s > 0.0:
 		return false
+	if needs_reposition(dist_m):
+		return false
 	return dist_m <= fire_range_m()
 
 

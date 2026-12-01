@@ -1721,16 +1721,19 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 		return {"target": player.global_position, "speed": get_state_speed()}
 	var los: bool = _los_to_player(player)
 	var band: Vector2 = RangedAttack.ideal_band_m()
+	if RangedAttack.needs_reposition(dist):
+		if dist < band.x:
+			# Too close for the authored firing position: step back to the band.
+			var away: Vector3 = -to_player
+			away.y = 0.0
+			if away.length() < 0.001:
+				away = global_transform.basis.z
+			return {"target": global_position + away.normalized() * 2.0, "speed": suspicious_speed}
+		# Beyond the authored EQS band: close in (do not fire outside 2..10 m).
+		return {"target": player.global_position, "speed": get_state_speed()}
 	if RangedAttack.can_fire(dist, attack_cooldown, los):
 		_fire_ranged_at(player, dist)
 		return {"target": global_position, "speed": 0.0}
-	if dist < band.x:
-		# Too close for the authored firing position: step back to the band.
-		var away: Vector3 = -to_player
-		away.y = 0.0
-		if away.length() < 0.001:
-			away = global_transform.basis.z
-		return {"target": global_position + away.normalized() * 2.0, "speed": suspicious_speed}
 	if not los or dist > band.y:
 		return {"target": player.global_position, "speed": get_state_speed()}
 	# Inside the band with LOS but on cooldown: hold position and keep facing.
@@ -1817,7 +1820,7 @@ func _scan_downed_guards(delta: float) -> void:
 			# W10-A2: `eye` orients the frustum only (it sits behind the head by
 			# the authored POV offset); the occlusion ray leaves the model head,
 			# or a guard backed against a wall starts the ray inside it.
-			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(SightModel.head_position(self), SightModel.target_point(body), 1, [get_rid(), body.get_rid()])
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(SightModel.head_position(self), SightModel.target_point(body), 1 | 2 | 4, [get_rid(), body.get_rid()])
 			if not space.intersect_ray(q).is_empty():
 				continue
 		seen += 1
@@ -1862,7 +1865,9 @@ func _patrol_service_waypoint(delta: float) -> bool:
 		if _patrol_wait_left <= 0.0:
 			_advance_patrol_index()
 		return true
-	if global_position.distance_to(patrol_points[wp_index]) < 1.0:
+	var to_wp: Vector3 = patrol_points[wp_index] - global_position
+	to_wp.y = 0.0
+	if to_wp.length() < 1.0:
 		var wait_s: float = _patrol_wait_for(wp_index)
 		_apply_patrol_yaw(delta, wp_index)
 		if wait_s > 0.0:
@@ -1879,10 +1884,17 @@ func patrol_wait_remaining() -> float:
 
 
 ## Authored WaitSeconds for a waypoint (0.0 when the index has no record).
+## WaitDeviation is applied as a deterministic additive upper bound: the
+## authored data carries no RNG rule, so the port does not fabricate one; it
+## adds the authored deviation to the base dwell instead of sampling it.
 func _patrol_wait_for(index: int) -> float:
 	if index < 0 or index >= patrol_waits.size():
 		return 0.0
-	return maxf(0.0, patrol_waits[index])
+	var base: float = maxf(0.0, patrol_waits[index])
+	var deviation: float = 0.0
+	if index >= 0 and index < patrol_wait_deviations.size():
+		deviation = maxf(0.0, patrol_wait_deviations[index])
+	return base + deviation
 
 
 ## Authored facing yaw for a waypoint, in Godot radians. UE yaw 0 faces +X and
@@ -2661,7 +2673,7 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 		return
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	# P1 body-transparent sight (disguise ray): same layer fix as _can_see_player.
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(guard_eye, player_eye, 1 | 2 | 4 | 8, [get_rid(), player.get_rid()])
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(guard_eye, player_eye, 1 | 2 | 4, [get_rid(), player.get_rid()])
 	var hit: Dictionary = space.intersect_ray(q)
 	if hit.is_empty():
 		player.call("apply_guard_viewcone_disguise_decay", delta, true)

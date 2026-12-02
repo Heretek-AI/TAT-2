@@ -174,6 +174,7 @@ func clear_spawned() -> void:
 	family_counts.clear()
 	_record_by_id.clear()
 	beam_cards_adopted = 0
+	turret_heads_adopted = 0
 	ward_shards_total = 0
 	ward_shards_adopted = 0
 	spawn_count = 0
@@ -311,7 +312,7 @@ func _adopt_turret_heads() -> void:
 		if node == null or not node.has_method("adopt_turret_head"):
 			continue
 		var best: Node3D = null
-		var best_d: float = 0.5
+		var best_d: float = 0.01
 		for h_var: Variant in heads:
 			if not (h_var is Node3D):
 				continue

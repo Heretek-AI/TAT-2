@@ -464,7 +464,7 @@ func adopt_turret_head(head: Node3D) -> void:
 	if head == null or not is_instance_valid(head):
 		return
 	if _head != null and is_instance_valid(_head) and _head != head:
-		_head.queue_free()
+		_head.free()
 		_head = null
 	var world_xform: Transform3D = head.global_transform
 	if head.get_parent() != null:
@@ -635,8 +635,6 @@ func _fire() -> void:
 		var muzzle_pos: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
 		if VfxManagerRef.has_method("spawn_muzzle_flash"):
 			VfxManagerRef.call("spawn_muzzle_flash", self, muzzle_pos, fwd)
-		if VfxManagerRef.has_method("spawn_smoke_plume"):
-			VfxManagerRef.call("spawn_smoke_plume", self, muzzle_pos, Vector3(0.3, 0.3, 0.3), 1.0)
 	if _spot != null:
 		var base_energy: float = _spot.light_energy
 		_spot.light_energy = SPOT_ENERGY + 8.0

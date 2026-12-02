@@ -263,11 +263,11 @@
    "routed": 311
   },
   "test_audio_control": {
-   "checks": 135,
+   "checks": 167,
    "fails": 0
   },
   "test_capture_p5_filter": {
-   "checks": 5
+   "checks": 11
   },
   "test_gc_break_trigger": {
    "checks": 21,

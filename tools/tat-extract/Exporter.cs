@@ -1470,8 +1470,20 @@ public sealed class Exporter
         var fa = new CUE4Parse.UE4.Readers.FByteArchive("AssetRegistry.bin", bytes);
         fa.Game = CUE4Parse.UE4.Versions.EGame.GAME_UE5_5;
         var state = new CUE4Parse.UE4.AssetRegistry.FAssetRegistryState(fa);
-        var arr = (CUE4Parse.UE4.AssetRegistry.Objects.FAssetData[])state.GetType()
-            .GetField("PreallocatedAssetDataBuffers").GetValue(state);
+        var field = state.GetType().GetField("PreallocatedAssetDataBuffers");
+        if (field == null)
+        {
+            Console.Error.WriteLine("census: reflection field 'PreallocatedAssetDataBuffers' not found on FAssetRegistryState");
+            Count("census", false, "missing reflection field PreallocatedAssetDataBuffers");
+            return;
+        }
+        var raw = field.GetValue(state);
+        if (raw is not CUE4Parse.UE4.AssetRegistry.Objects.FAssetData[] arr)
+        {
+            Console.Error.WriteLine($"census: 'PreallocatedAssetDataBuffers' is null or wrong type ({raw?.GetType().FullName ?? "null"})");
+            Count("census", false, "bad reflection value PreallocatedAssetDataBuffers");
+            return;
+        }
         var tatMounts = new[] { "/Game", "/OSECore", "/UltraDynamicSky", "/Wwise" };
         var groups = arr.Where(a => tatMounts.Any(m =>
             a.PackagePath.ToString().StartsWith(m, StringComparison.Ordinal)))

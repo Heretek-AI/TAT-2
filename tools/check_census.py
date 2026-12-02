@@ -49,16 +49,25 @@ def main() -> int:
             report = None
         if report is not None:
             total = report.get("total_packages")
-            if total is not None and total < 12560:
-                failures.append(f"census total_packages {total} < 12560")
+            if total is not None:
+                if isinstance(total, bool) or not isinstance(total, int):
+                    failures.append(f"census total_packages has unexpected type {type(total).__name__}")
+                elif total < 12560:
+                    failures.append(f"census total_packages {total} < 12560")
             dumped = report.get("dumped_packages")
-            if dumped is not None and dumped < FLOOR_DUMPS:
-                failures.append(f"census dumped_packages {dumped} < {FLOOR_DUMPS}")
+            if dumped is not None:
+                if isinstance(dumped, bool) or not isinstance(dumped, int):
+                    failures.append(f"census dumped_packages has unexpected type {type(dumped).__name__}")
+                elif dumped < FLOOR_DUMPS:
+                    failures.append(f"census dumped_packages {dumped} < {FLOOR_DUMPS}")
             missing_nt = report.get("missing_non_test")
-            if missing_nt is not None and missing_nt > CEIL_MISSING_NON_TEST:
-                failures.append(
-                    f"census missing_non_test {missing_nt} > {CEIL_MISSING_NON_TEST}"
-                )
+            if missing_nt is not None:
+                if isinstance(missing_nt, bool) or not isinstance(missing_nt, int):
+                    failures.append(f"census missing_non_test has unexpected type {type(missing_nt).__name__}")
+                elif missing_nt > CEIL_MISSING_NON_TEST:
+                    failures.append(
+                        f"census missing_non_test {missing_nt} > {CEIL_MISSING_NON_TEST}"
+                    )
             # producer coverage is checked separately below via grep
     else:
         print("check_census: census.json absent; disk-count check only")
@@ -69,15 +78,18 @@ def main() -> int:
     # We can't enumerate all 132 classes without the census; if census present, use it
     if CENSUS.exists():
         try:
-            report = json.loads(CENSUS.read_text(encoding="utf-8"))
-            classes = report.get("classes", {})
-            unparsed_names = [c for c in classes if c not in parse_text]
-            if len(unparsed_names) > CEIL_UNPARSED_CLASSES:
-                failures.append(
-                    f"producer coverage: {len(unparsed_names)} classes unparsed > {CEIL_UNPARSED_CLASSES}"
-                )
-        except Exception:
-            pass
+            report2 = json.loads(CENSUS.read_text(encoding="utf-8"))
+            classes = report2.get("classes", {})
+            if not isinstance(classes, dict):
+                failures.append("census classes has unexpected type")
+            else:
+                unparsed_names = [c for c in classes if c not in parse_text]
+                if len(unparsed_names) > CEIL_UNPARSED_CLASSES:
+                    failures.append(
+                        f"producer coverage: {len(unparsed_names)} classes unparsed > {CEIL_UNPARSED_CLASSES}"
+                    )
+        except Exception as exc:
+            failures.append(f"producer coverage check failed: {exc}")
 
     if failures:
         for f in failures:

@@ -89,6 +89,28 @@ def main() -> int:
                 walk(d.get("tree") or {})
             except AssertionError as exc:
                 failures.append(f"unknown_fields not list in {rel_out}: {exc}")
+            # extracted fields must not leak into unknown_fields
+            def walk2(n):
+                if not isinstance(n, dict):
+                    return
+                uf = n.get("unknown_fields") or []
+                for f in ("Cursor", "FlowDirectionPreference", "Navigation", "Clipping"):
+                    if f in uf:
+                        failures.append(f"{f} leaked to unknown_fields in {rel_out}")
+                for c in n.get("children", []) or []:
+                    walk2(c)
+            walk2(d.get("tree") or {})
+            # shadow_color, when present, must have non-null RGBA
+            def walk3(n):
+                if not isinstance(n, dict):
+                    return
+                sc = n.get("shadow_color")
+                if isinstance(sc, dict) and "r" in sc:
+                    if sc.get("r") is None and sc.get("g") is None and sc.get("b") is None:
+                        failures.append(f"all-null shadow_color in {rel_out}")
+                for c in n.get("children", []) or []:
+                    walk3(c)
+            walk3(d.get("tree") or {})
 
     if failures:
         for f in failures:

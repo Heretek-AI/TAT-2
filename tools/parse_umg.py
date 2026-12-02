@@ -240,6 +240,16 @@ def _extract_widget(entry: dict) -> dict:
     if "MaxValue" in props:
         out["max_value"] = props["MaxValue"]
 
+    # Cursor / flow / navigation / clipping (authored values preserved verbatim)
+    if "Cursor" in props:
+        out["cursor"] = props["Cursor"]
+    if "FlowDirectionPreference" in props:
+        out["flow_direction_preference"] = props["FlowDirectionPreference"]
+    if "Navigation" in props:
+        out["navigation"] = props["Navigation"]
+    if "Clipping" in props:
+        out["clipping"] = props["Clipping"]
+
     # Brush
     brush = _extract_brush(props.get("Brush"))
     if brush is not None:
@@ -262,13 +272,17 @@ def _extract_widget(entry: dict) -> dict:
         if isinstance(so, dict):
             out["shadow_offset"] = {"x": so.get("X"), "y": so.get("Y")}
     if "ShadowColor" in props:
-        sc = _extract_color({"SpecifiedColor": props["ShadowColor"]})
-        # ShadowColor may be a color struct directly
-        if isinstance(props["ShadowColor"], dict) and "R" in props["ShadowColor"]:
-            s = props["ShadowColor"]
-            out["shadow_color"] = {"r": s.get("R"), "g": s.get("G"), "b": s.get("B"),
-                                   "a": s.get("A"), "hex": s.get("Hex")}
-        elif sc is not None:
+        sc_val = props["ShadowColor"]
+        # Detect an already-wrapped value ({"SpecifiedColor": {...}}) and pass it
+        # through in the shape _extract_color expects; otherwise wrap the raw
+        # color struct.
+        if isinstance(sc_val, dict) and "SpecifiedColor" in sc_val:
+            sc = _extract_color(sc_val)
+        elif isinstance(sc_val, dict) and "R" in sc_val:
+            sc = _extract_color({"SpecifiedColor": sc_val})
+        else:
+            sc = _extract_color({"SpecifiedColor": sc_val})
+        if sc is not None:
             out["shadow_color"] = sc
     if "bUsesDropShadow" in props:
         out["uses_drop_shadow"] = props["bUsesDropShadow"]
@@ -321,7 +335,7 @@ def _build_tree(root_ref, index: dict, visited: set) -> dict | None:
             slot_entry = _resolve(index, sr)
             if slot_entry is None:
                 continue
-            child_ref = slot_entry.get("Properties", {}).get("Content")
+            child_ref = (slot_entry.get("Properties") or {}).get("Content")
             slot_info = _extract_slot(slot_entry)
             child_node = _build_tree(child_ref, index, visited)
             if child_node is not None:
@@ -442,7 +456,10 @@ def main() -> int:
         try:
             rel = t.relative_to(extracted / "json" / "UI")
         except ValueError:
-            rel = t.relative_to(extracted / "json")
+            try:
+                rel = t.relative_to(extracted / "json")
+            except ValueError:
+                rel = Path(t.name)
         dest = out / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

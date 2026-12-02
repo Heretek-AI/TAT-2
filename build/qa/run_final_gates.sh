@@ -900,6 +900,8 @@ gate_marker runtime_smoke_scan "$OUT/runtime_smoke_scan.log" \
 #     was outside the runner before Phase 1/2; `test-producers` covers every
 #     tools/test_*.py (stealthball array 22, ui pixel stats 15) and the separate
 #     build/qa/test_parse_nav.py is the 7-case nav merge/area fixture.
+#     W2-A adds build/qa/test_e2e_errscan_min_tamper.sh,
+#     build/qa/test_check_nav_census.py and build/qa/test_analyze_counts.py.
 qa_producer_tests() {
 	# The manifest-audit negative-control fixture expects NO .usmap in the
 	# checkout; make audit (a later gate) requires the real one. Hide and restore

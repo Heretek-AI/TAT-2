@@ -63,7 +63,7 @@ def mutate_and_expect(old, new, label):
         AGENTS.write_text(backup, encoding="utf-8")
 
 
-mutate_and_expect("357 PASS", "999 PASS", "357_pass")
+mutate_and_expect("358 PASS", "999 PASS", "358_pass")
 mutate_and_expect("passed=311 total=311", "passed=999 total=999", "311_total")
 mutate_and_expect(
     "| compile | 264 checked, 0 broken |",

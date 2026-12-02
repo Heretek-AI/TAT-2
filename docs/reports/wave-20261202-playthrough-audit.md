@@ -86,7 +86,7 @@ re-stamped `measured_on=39ac9a8` against this report.
 | Gate | Measured |
 |---|---|
 | compile | 264/0 |
-| run_tests | 357 |
+| run_tests | 358 |
 | M2 | 12 |
 | E2E | 311/311 |
 | P1 probes | SAFE 99 / DOORS 49 / BEAMS 9 / WARD 73 / STREET 31 |

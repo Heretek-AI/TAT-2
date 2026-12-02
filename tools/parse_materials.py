@@ -1355,7 +1355,8 @@ def _run(GEN_DIR: Path) -> int:
                 or "roughness" in pname
                 or "arm" in pname
                 or "rma" in pname
-                or stem.endswith(("_orm", "_ormm", "_arm", "_rma"))
+                or "mro" in pname
+                or stem.endswith(("_orm", "_ormm", "_arm", "_rma", "_mro"))
             ):
                 texs.setdefault("orm", tpath)
             elif "emissive" in pname or stem.endswith("_e"):
@@ -1409,7 +1410,7 @@ def _run(GEN_DIR: Path) -> int:
                 texs.setdefault("albedo", tp)
             elif "normal" in norm_name or norm_name.endswith("norm"):
                 texs.setdefault("normal", tp)
-            elif any(k in norm_name for k in ("orm", "roughness", "arm", "rma")):
+            elif any(k in norm_name for k in ("orm", "roughness", "arm", "rma", "mro")):
                 texs.setdefault("orm", tp)
             elif "emissive" in norm_name:
                 texs.setdefault("emissive", tp)
@@ -1468,7 +1469,7 @@ def _run(GEN_DIR: Path) -> int:
         if "orm" not in texs:
             orm_pick: str = _best_texture_candidate(
                 extra_paths,
-                ("_orm", "_ormm", "_arm", "_rma"),
+                ("_orm", "_ormm", "_arm", "_rma", "_mro"),
                 tokens,
                 family_words,
                 path_category,

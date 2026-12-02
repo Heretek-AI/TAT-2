@@ -2279,7 +2279,10 @@ func _initialize() -> void:
 				"/Game/MaterialLibrary/Environment/Wood/ML/MI_OldManorTrim",
 				"/Game/MaterialLibrary/Environment/Stone/Trimsheets/ML/MI_Manor_StoneTrim_Dark",
 				"/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalA_brass",
-				"/Engine/EngineMaterials/WorldGridMaterial",
+				# Authored slot 6 is MI_OldManorPanels. The pre-#273 producer
+				# dropped it and the GLB bound WorldGrid instead; #260/#273
+				# made the authored slot bind, so the expectation moves with it.
+				"/Game/MaterialLibrary/Environment/Wood/ML/MI_OldManorPanels",
 				"/Game/MaterialLibrary/Environment/Wood/TrimInterior/ML/MI_WoodBoardsOld",
 			],
 			"/Game/Maps/Prototype/TempAssets/Windows/SM_WindowStandardA": [
@@ -2332,7 +2335,9 @@ func _initialize() -> void:
 		var den_dropped_ok: bool = true
 		for den_s: Variant in den_slots:
 			var den_n := str(den_s)
-			if den_n.ends_with("MI_OldManorPanels") or den_n.ends_with("MI_Pipes"):
+			# MI_OldManorPanels is authored slot 6 and is now bound (#260/#273);
+			# only MI_Pipes stays a dropped authored slot.
+			if den_n.ends_with("MI_Pipes"):
 				den_dropped_ok = false
 		var win_slots: Array = mm_doc.get("/Game/Maps/Prototype/TempAssets/Windows/SM_WindowStandardA", [])
 		var win_ok: bool = win_slots.size() == 2 and str(win_slots[0]).ends_with("MI_WoodBasicA") and str(win_slots[1]).ends_with("M_EnvGlassUnlit")
@@ -8093,6 +8098,38 @@ func _initialize() -> void:
 		fails += 1
 	else:
 		print("PASS: 127 W1-A zipwire crank (swing suppression, LMB-hold binding, glyph routing)")
+
+	# 128-136. Wave 2 / playtest probes. Each is a standalone SceneTree child that
+	# prints its own marker; the table is the registration point that keeps
+	# `build/qa/gate_manifest.py` honest (a probe it cannot reach is an orphan).
+	# The Den UI probe is NOT here: it boots two full missions and lives in the
+	# final-gate group instead (build/qa/run_wave2_probes.sh, gate `wave2_probes`).
+	for w2_suite: Array in [
+		["128", "Wave2 turret stack/smoke: 229 authored heads, one per turret, no smoke plume", "res://tests/probe_pt_turrets.gd", "PT_TURRETS_SUMMARY: fails=0"],
+		["129", "Wave2 turret track: visible head yaw, spotlight aim, authored muzzle VFX", "res://tests/test_w1b_turret_track.gd", "W1B_TURRET_TRACK_SUMMARY: fails=0"],
+		["130", "Wave2 zipwire release: detach, no velocity pin, crank presentation stopped", "res://tests/probe_zip_release.gd", "ZIP_RELEASE_PROBE fails=0"],
+		["131", "Wave2 stair collision: geometry-bearing resolve, no coalesced ceiling slab", "res://tests/probe_collision_ceiling.gd", "STAIR_COLLISION_PROBE fails=0"],
+		["132", "Wave2 mission entry: one reset per deploy, mission row, timeout race, seeds", "res://tests/test_pt_mission_entry.gd", "PT_MISSION_ENTRY_SUMMARY: fails=0"],
+		["133", "Wave2 safe-house marker: linked/unlinked visibility + authored icon", "res://tests/probe_safehouse_marker.gd", "SAFEHOUSE_MARKER PASS"],
+		["134", "Wave2 door leaves: every swinging door has a visible leaf (155)", "res://tests/probe_door_leaves.gd", "orphan_doors=0"],
+		["135", "Wave2 void sample: ambient/fog/lights at the courtyard (diagnostic)", "res://tests/probe_w1c_void.gd", "W1C_VOID_SAMPLE"],
+		["136", "Wave2 GLB slot map: every authored material bound or dropped-with-reason", "res://tests/probe_geomat_slotmap.gd", "GEOMAT_SLOTMAP PASS"],
+	]:
+		var w2_out: Array = []
+		var w2_args: PackedStringArray = [
+			"--headless",
+			"--path", ProjectSettings.globalize_path("res://"),
+			"--script", str(w2_suite[2]),
+		]
+		var w2_t0: int = Time.get_ticks_msec()
+		var w2_code: int = OS.execute(OS.get_executable_path(), w2_args, w2_out, true)
+		var w2_ms: int = Time.get_ticks_msec() - w2_t0
+		var w2_text: String = "\n".join(PackedStringArray(w2_out))
+		if w2_code != 0 or w2_text.find(str(w2_suite[3])) < 0:
+			printerr("FAIL: ", w2_suite[0], " ", w2_suite[1], " exit=", w2_code, " ms=", w2_ms, "\n", w2_text.right(3000))
+			fails += 1
+		else:
+			print("PASS: ", w2_suite[0], " ", w2_suite[1], " (", w2_ms, " ms)")
 
 	print("SUMMARY: fails=", fails)
 	quit(0 if fails == 0 else 1)

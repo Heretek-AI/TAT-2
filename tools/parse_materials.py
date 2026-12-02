@@ -1324,9 +1324,7 @@ def _run(GEN_DIR: Path) -> int:
                 if not tpath or "black" in stem0:
                     texs["emissive"] = ""
                     continue
-            if not tpath:
-                continue
-            stem = Path(tpath).stem.lower()
+            stem = Path(tpath).stem.lower() if tpath else ""
             # An explicitly named Albedo/Diffuse/Base Color parameter is authored
             # truth. The old stem-suffix filter rejected valid textures such as
             # T_TeleScope_A (ends "_a") and Web_Fogy_diff (not a "_d" suffix).
@@ -1366,18 +1364,18 @@ def _run(GEN_DIR: Path) -> int:
             # the opacity slot. The map's RGB is the base colour; its alpha is
             # the mask, which Godot consumes through the albedo texture's alpha.
             if "basecolor" in pname and "opacity" in pname:
-                texs.setdefault("albedo", tpath)
+                if tpath: texs.setdefault("albedo", tpath)
                 continue
             # `Source Color Texture` is a master-level default (the civilian
             # masters carry the male UpperClass top here); it is authored albedo
             # only when the instance does not author its own BaseColorOpacity.
             if _norm_param_name(pname) == "sourcecolortexture":
-                source_albedo.setdefault("tex", tpath)
+                if tpath: source_albedo.setdefault("tex", tpath)
                 continue
             if any(k in pname for k in ("normal", "norm")) or stem.endswith(
                 ("_n", "_nm")
             ):
-                texs.setdefault("normal", tpath)
+                if tpath: texs.setdefault("normal", tpath)
             elif (
                 "orm" in pname
                 or "roughness" in pname
@@ -1386,12 +1384,12 @@ def _run(GEN_DIR: Path) -> int:
                 or "mro" in pname
                 or stem.endswith(("_orm", "_ormm", "_arm", "_rma", "_mro"))
             ):
-                texs.setdefault("orm", tpath)
+                if tpath: texs.setdefault("orm", tpath)
             elif "emissive" in pname or stem.endswith("_e"):
                 if "black" not in stem and not name.startswith("M_Env"):
-                    texs.setdefault("emissive", tpath)
+                    if tpath: texs.setdefault("emissive", tpath)
             elif "opacity" in pname or stem.endswith(("_o", "_opacity")):
-                texs.setdefault("opacity", tpath)
+                if tpath: texs.setdefault("opacity", tpath)
             elif explicit_albedo or (
                 not is_mask
                 and (
@@ -1407,9 +1405,11 @@ def _run(GEN_DIR: Path) -> int:
                     or stem.endswith(("_d", "_da", "_bc", "_bco", "_c", "_alb"))
                 )
             ):
-                texs.setdefault("albedo", tpath)
+                if tpath: texs.setdefault("albedo", tpath)
             else:
                 _record_coverage(pname_raw, name, "texture_param")
+            if not tpath:
+                continue
 
         # Authored base-Material texture defaults (CachedExpressionData group 3).
         # BaseMaterial's Albedo = Web_diff2 exists only here, not in

@@ -1846,6 +1846,7 @@ def _run(OUT_PATH: Path) -> int:
 
     maps_out: dict[str, dict] = {}
     device_coverage: dict[str, dict] = {}
+    seen_device_classes: set[str] = set()
     family_loaded: Counter[str] = Counter()
     by_map: dict[str, int] = {}
     action_counts: Counter[str] = Counter()
@@ -1981,20 +1982,33 @@ def _run(OUT_PATH: Path) -> int:
                     k: _round(v) if isinstance(v, float) else v
                     for k, v in params.items()
                 }
+
                 # Parser coverage (#287): authored props not classified.
                 # Component references (dicts carrying ObjectName/ObjectPath) and
                 # lists of them are infrastructure, not authored params; skip
                 # them so the report tracks scalar/struct params only.
-                def _is_component_ref(v):
+                def _is_infra_ref(v):
+                    # Explicitly recognised infrastructure references only:
+                    # component refs, level-instance refs, blueprint class refs.
+                    # Unknown asset references (meshes, materials, ...) must
+                    # flow into coverage instead of being silently skipped.
                     if isinstance(v, dict):
-                        return "ObjectName" in v or "ObjectPath" in v
+                        oname = str(v.get("ObjectName") or "")
+                        opath = str(v.get("ObjectPath") or "")
+                        return (
+                            "Component'" in oname
+                            or "Default__" in oname
+                            or "Level'" in oname
+                            or "BlueprintGeneratedClass'" in oname
+                            or ".Component" in opath
+                        )
                     if isinstance(v, list):
-                        return any(_is_component_ref(x) for x in v)
+                        return bool(v) and all(_is_infra_ref(x) for x in v)
                     return False
                 for k in (overrides or {}):
                     if k in params or k in IGNORED_DEVICE_PARAMS:
                         continue
-                    if _is_component_ref((overrides or {}).get(k)):
+                    if _is_infra_ref((overrides or {}).get(k)):
                         continue
                     entry = device_coverage.get(k)
                     if entry is None:
@@ -2006,6 +2020,54 @@ def _run(OUT_PATH: Path) -> int:
                         }
                     else:
                         entry["occurrences"] += 1
+
+                # Class-level merged Blueprint defaults (#287): classify their
+                # property names too (consumed set from device_params; do not
+                # change emitted runtime defaults).
+                if rec.cls not in seen_device_classes:
+                    seen_device_classes.add(rec.cls)
+                    try:
+                        merged = bp.merged_cdo_props(rec.cls)
+                    except Exception:
+                        merged = {}
+                    if isinstance(merged, dict):
+                        class _StubRawMap:
+                            def components(self, *a, **k):
+                                return []
+                            def real(self, *a, **k):
+                                return None
+                            def exports(self, *a, **k):
+                                return {}
+                        fake_rec = type(
+                            "_CovRec",
+                            (),
+                            {
+                                "family": rec.family,
+                                "cls": rec.cls,
+                                "raw_map": _StubRawMap(),
+                                "raw_actor": None,
+                                "instance": None,
+                            },
+                        )()
+                        try:
+                            consumed = device_params(fake_rec, merged) or {}
+                        except Exception:
+                            consumed = {}
+                        for k in merged:
+                            if k in consumed or k in IGNORED_DEVICE_PARAMS:
+                                continue
+                            if _is_infra_ref(merged.get(k)):
+                                continue
+                            entry = device_coverage.get(k)
+                            if entry is None:
+                                device_coverage[k] = {
+                                    "param": k,
+                                    "occurrences": 1,
+                                    "example_asset": rec.cls,
+                                    "slot_hint": f"device_default:{rec.family}",
+                                }
+                            else:
+                                entry["occurrences"] += 1
 
                 if scale_non_unit:
                     if rec.family == "acoustic_portal":

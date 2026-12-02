@@ -797,6 +797,12 @@ def audit_mapping(entries: list) -> dict:
                     "hash": media_hash,
                     "clip": clip,
                     "unresolved_reason": reason,
+                    "plugin": "AkConvolutionReverbFX"
+                    if reason == "plugin_media"
+                    else None,
+                    "status": "NOT_EXTRACTED"
+                    if reason == "plugin_media"
+                    else ("resolved" if clip is not None else reason),
                 }
             )
         if any(m["clip"] for m in media_out):

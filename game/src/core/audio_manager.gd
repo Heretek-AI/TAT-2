@@ -1663,6 +1663,12 @@ func _load_events() -> void:
 			var md: Dictionary = m
 			var clip := str(md.get("clip", ""))
 			if clip.is_empty():
+				# Plugin media (convolution-reverb IRs) are NOT_EXTRACTED;
+				# warn instead of silently dropping.
+				var reason := str(md.get("unresolved_reason", ""))
+				if reason == "plugin_media" or str(md.get("status", "")) == "NOT_EXTRACTED":
+					var pname := str(md.get("plugin", "AkConvolutionReverbFX"))
+					push_warning("AudioManager: event '%s' references NOT_EXTRACTED plugin media '%s' (%s); no clip played" % [ev_name, str(md.get("debug_name", "")), pname])
 				continue
 			clips.append({
 				"debug_name": str(md.get("debug_name", "")),

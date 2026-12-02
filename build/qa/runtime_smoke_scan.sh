@@ -66,9 +66,6 @@ cat >"$PATTERNS" <<'ALLOW'
 ^ERROR: Pages in use exist at exit in PagedAllocator
 ^ERROR: Parameter "fd" is null
 ALLOW
-if [ -f "$ALLOW" ]; then
-	grep -vE '^[[:space:]]*(#|$)' "$ALLOW" >>"$PATTERNS" 2>/dev/null || true
-fi
 ALLOWED=0
 if [ -s "$PATTERNS" ]; then
 	# Only error lines can be allowlisted, and each is subtracted once.
@@ -77,9 +74,12 @@ fi
 ALLOWED=${ALLOWED:-0}
 ERRORS=$((RAW - ALLOWED))
 if [ "$ERRORS" -lt 0 ]; then
-	# An allowlist pattern that matches non-error lines can over-subtract; the
-	# error count is a floor, never negative.
-	ERRORS=0
+	# An allowlist that over-subtracts (ALLOWED > RAW) is a misconfigured
+	# allowlist, not a green gate: fail closed (issue #204).
+	echo "runtime_smoke_scan: allowlist over-subtracts (ALLOWED=$ALLOWED > RAW=$RAW)" >&2
+	show_errors
+	emit FAIL "$ERRORS" "$RAW" "$ALLOWED" "$SCRIPT" "$SHADER" "$READY" allowlist_oversubtract
+	exit 1
 fi
 
 # Print the offending lines, not the allowlisted ones (a teardown line in the

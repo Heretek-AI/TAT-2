@@ -38,6 +38,7 @@ build/qa/route_selftest.*
 # fail closed without them), not build artifacts.
 !build/qa/retired_tests.txt
 !build/qa/e2e_errscan_allowlist.txt
+!build/qa/runtime_smoke_allowlist.txt
 .agents/
 .claude/
 .claude-flow/
@@ -63,3 +64,6 @@ game/data/generated.bak/*
 
 # Fleet-managed Agent Skills are tracked
 !.agents/
+
+# Godot import sidecars (generated; tracked ones stay tracked)
+*.uid

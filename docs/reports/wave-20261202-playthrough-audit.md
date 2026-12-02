@@ -37,11 +37,32 @@ Wave 1 itself had merged earlier as `5e1e642`, `ccf9826`, `760c9e5`, `9b1621f`, 
 |---|---|---|
 | A2 (extraction/parsing) | 10 | extraction clean (0 type mismatches / 184k objects); binding defective → #258, #260, #261, #262, #263, #264 |
 | R3 (gameplay RE) | 6 | 43 findings, 34 verified, 0 refuted → #276–#281 |
-| R4 (UE 5.5 reference parity) | 6 | reference is the official UE 5.5 build; compares KF01–KF30, HUD semantics, VO cues, lighting, motion, UI screens against the port |
+| R4 (UE 5.5 reference parity) | 6 | reference is the official UE 5.5 build; KF01–KF30, HUD semantics, VO cues, lighting, motion, UI screens → #282–#285 |
+
+### R3 headline (gameplay reverse-engineering)
+- **205 of 213 authored montages never play**; 317 montage notifies unused (#277).
+- **~175 gameplay-bearing `TimelineComponent` records unported** (#278): 135 goo-pipe hazards, 12 vault
+  sliding doors, 10 secret bookcases, 57 secret thin-wall stash pairs, 4 gates, 2 ladders, 4 portals, 14 vents.
+- **58 authored abilities have no port implementation**; 4 port tools have no authored ability (#276).
+- **Niagara**: 84/120 systems never placed; renderers collapsed to additive billboards; 46/49 override keys ignored (#279).
+- **`CT_WireCrank.CrankDuration` is always evaluated at t = 0** (#280).
+
+### R4 headline (UE 5.5 reference parity)
+The newest playtest predates the merges and runs a **different mission** (Into the Lion's Den) than the reference
+clip (Cleanout Heist), so **18 of 30 keyframes are UNVERIFIABLE for coverage reasons, not code**. Scored deltas:
+audio (menu BGM where UE is silent, loading not muted, mistimed countdown/VO, unmapped scripted VO — #282),
+Vistara prompt/feedback (#283), per-scene lighting (foyer +28.4 %, parlor +28.4 %, street +25.4 %, safe room
++87.3 %, cooler and desaturated — #284), and capture coverage (#285). Five findings were withdrawn after
+cross-examination (three reclassified UNVERIFIABLE, two recovered as MATCH once the correct port windows were used).
+
+Every REF4 comparison is anchored to a timestamped port frame (`PORT_INDEX.md` 295 frames; `PORT2_INDEX.md`
+268 frames of the newest run) — squads are not allowed to pick a frame by eye.
+
 
 ## 4. Corrections made during the campaign (honesty ledger)
 
 - `SM_FacadeLrgA_Mid` was cited by the geometry audit as losing a surface; re-measure showed **3 authored = 3 GLB primitives**. The claim was withdrawn and the count corrected (118 drops / 81 genuine unique-material losses, not 3,365 placements).
+- `#286` (mantle) was first classified `NOT_EXTRACTED` because `find extracted/assets -iname '*Mantle*'` found no GLB. That was the **wrong tree**: the 18 mantle clips live under `game/assets/ue/Anims/…` and are present in `anims_manifest.json`, with `animation_library.gd:136-144` mapping every mantle role. The issue now tracks **runtime resolution** (`_fp_use_real_arms` / role lookup), not export.
 - The `#236` guard-cap question was **closed as measured**: no authored per-difficulty guard count exists; 4/6/8 stays a labelled `PORT_DECISION`.
 - The `A2-NAV` cutover verdict is **NEEDS_MORE_WORK**, not a fix: nav-on keeps agents on the mesh where nav-off walks through walls, but door links are never registered on mission boot (#274).
 

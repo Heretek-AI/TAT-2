@@ -728,12 +728,18 @@ func _on_menu_resized() -> void:
 
 
 func _apply_menu_responsive() -> void:
-	var vp: Vector2 = Vector2(1920, 1080)
+	var s: Vector2 = Vector2(1920, 1080)
 	if get_viewport() != null:
-		var s: Vector2 = get_viewport().get_visible_rect().size
-		if s.x > 0 and s.y > 0:
-			vp = s
-	var h: float = vp.y
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		if vp.x > 0 and vp.y > 0:
+			s = vp
+	apply_menu_responsive_for(s)
+
+
+func apply_menu_responsive_for(size: Vector2) -> void:
+	var h: float = size.y
+	if h <= 0:
+		h = 1080.0
 	var logo_h: float = clampf(h * 0.18, 100.0, 220.0)
 	var spacer_h: float = clampf(h * 0.03, 6.0, 53.0)
 	if _menu_logo != null:

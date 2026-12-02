@@ -48,15 +48,17 @@ func _menu_checks() -> void:
 		var menu: Control = (
 			load("res://src/ui/main_menu.gd") as GDScript
 		).new() as Control
+		menu.size = Vector2(sz)
 		root.add_child(menu)
 		await _wait(8)
-		if menu.has_method("_apply_menu_responsive"):
-			menu.call("_apply_menu_responsive")
+		if menu.has_method("apply_menu_responsive_for"):
+			menu.call("apply_menu_responsive_for", Vector2(sz))
 		await _wait(2)
 		var buttons: Array = menu.find_children("*", "Button", true, false)
 		var wanted: Array[String] = [
 			"PLAY", "SETTINGS", "CREDITS", "QUIT", "TUTORIAL",
 		]
+		var viewport_rect: Rect2 = Rect2(Vector2.ZERO, Vector2(sz))
 		for w: String in wanted:
 			var found_btn: Button = null
 			for b: Variant in buttons:
@@ -69,8 +71,7 @@ func _menu_checks() -> void:
 			if found_btn != null:
 				var r: Rect2 = found_btn.get_global_rect()
 				_check(
-					r.position.x >= -1 and r.end.x <= sz.x + 1
-					and r.position.y >= -1 and r.end.y <= sz.y + 1,
+					viewport_rect.encloses(r),
 					"menu %dx%d %s inside viewport" % [sz.x, sz.y, w]
 				)
 		_check(
@@ -87,8 +88,7 @@ func _menu_checks() -> void:
 		if tut != null:
 			var rect: Rect2 = tut.get_global_rect()
 			_check(
-				rect.position.x >= -1 and rect.end.x <= sz.x + 1
-				and rect.position.y >= -1 and rect.end.y <= sz.y + 1,
+				viewport_rect.encloses(rect),
 				"menu %dx%d tutorial inside viewport" % [sz.x, sz.y]
 			)
 			var min_h: float = tut.get_combined_minimum_size().y
@@ -103,35 +103,36 @@ func _menu_checks() -> void:
 
 
 func _seed_checks() -> void:
-	# Free play entry path.
-	GameState.begin_free_play()
-	var free_seed_1: int = GameState.active_map_seed
-	if free_seed_1 == 0:
-		GameState.reset_run(GameState.FREE_PLAY_CONTRACT_ORDER, "guildhall")
-		free_seed_1 = GameState.active_map_seed
-	_check(free_seed_1 != 0, "free play seed != 0 (got %d)" % free_seed_1)
-	GameState.reset_run(GameState.FREE_PLAY_CONTRACT_ORDER, "guildhall")
-	_check(
-		GameState.active_map_seed == free_seed_1,
-		"free play seed stable"
-	)
+	# `--script` main-loop scripts are compiled before autoload singletons are
+	# registered, so resolve GameState through the tree instead of the global name.
+	var gs: Variant = root.get_node_or_null("GameState")
+	if gs == null:
+		_check(false, "GameState autoload present")
+		return
+
+	# Free play entry path: self-contained, no dependence on prior state.
+	gs.reset_run(gs.FREE_PLAY_CONTRACT_ORDER, "guildhall")
+	var free_a: int = gs.active_map_seed
+	gs.reset_run(gs.FREE_PLAY_CONTRACT_ORDER, "guildhall")
+	var free_b: int = gs.active_map_seed
+	_check(free_a != 0, "free play seed != 0 (got %d)" % free_a)
+	_check(free_b != 0, "free play seed2 != 0 (got %d)" % free_b)
+	_check(free_a == free_b, "free play seed stable (%d vs %d)" % [free_a, free_b])
 
 	# Post-capture return entry path.
-	GameState.reset_run(1, "thieves_den")
-	var post_seed_1: int = GameState.active_map_seed
-	_check(post_seed_1 != 0, "post-capture seed != 0 (got %d)" % post_seed_1)
-	GameState.reset_run(1, "thieves_den")
-	_check(
-		GameState.active_map_seed == post_seed_1,
-		"post-capture seed stable"
-	)
+	gs.reset_run(1, "thieves_den")
+	var post_a: int = gs.active_map_seed
+	gs.reset_run(1, "thieves_den")
+	var post_b: int = gs.active_map_seed
+	_check(post_a != 0, "post-capture seed != 0 (got %d)" % post_a)
+	_check(post_b != 0, "post-capture seed2 != 0 (got %d)" % post_b)
+	_check(post_a == post_b, "post-capture seed stable (%d vs %d)" % [post_a, post_b])
 
 	# Tutorial entry path.
-	GameState.reset_run(0, "ftue")
-	var tut_seed_1: int = GameState.active_map_seed
-	_check(tut_seed_1 != 0, "tutorial seed != 0 (got %d)" % tut_seed_1)
-	GameState.reset_run(0, "ftue")
-	_check(
-		GameState.active_map_seed == tut_seed_1,
-		"tutorial seed stable"
-	)
+	gs.reset_run(0, "ftue")
+	var tut_a: int = gs.active_map_seed
+	gs.reset_run(0, "ftue")
+	var tut_b: int = gs.active_map_seed
+	_check(tut_a != 0, "tutorial seed != 0 (got %d)" % tut_a)
+	_check(tut_b != 0, "tutorial seed2 != 0 (got %d)" % tut_b)
+	_check(tut_a == tut_b, "tutorial seed stable (%d vs %d)" % [tut_a, tut_b])

@@ -291,8 +291,6 @@ func _check_reset_clears(problems: Array[String]) -> void:
 	_expect(problems, first_parts.size() == 4 and second_parts.size() == 4, "loot_run_id lost its map-seconds-serial-token shape: %s / %s" % [first_run_id, second_run_id])
 	_expect(problems, first_parts[3] == second_parts[3] and first_parts[3].length() == 8, "run token unstable within a process: %s vs %s" % [first_run_id, second_run_id])
 	_expect(problems, first_parts[2] != second_parts[2], "run serial did not advance: %s vs %s" % [first_run_id, second_run_id])
-	var seed_a: int = LEVEL_LOADER._sv_fnv1a("guildhall|2") & 0x7FFFFFFF
-	var seed_b: int = LEVEL_LOADER._sv_fnv1a("old_manor|3") & 0x7FFFFFFF
 	_expect(problems, seed_a != seed_b, "map|order seed derivation is not map-specific (%d/%d)" % [seed_a, seed_b])
 	if problems.size() == before_count:
 		print("PASS: T02-B reset clears the run and republishes the phase")

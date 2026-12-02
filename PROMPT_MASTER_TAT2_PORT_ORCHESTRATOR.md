@@ -6,38 +6,34 @@
 
 ---
 
-## CAMPAIGN STATUS — v3 RESUME (2026-12-02)
+## CAMPAIGN STATUS — v4 RESUME (2026-12-02 late)
 
-**Do not restart the campaign.** Waves 1 and 2, the three audit waves (R3/REF4) and the 17-PR merge
-train are **done**: `main` is `b9730e1`, every PR merged with zero unresolved threads. The only
-outstanding work is the **final integration gate** on branch `chore/integration-final`
-(pushed as `origin/chore/integration-final`, PR #296 open with zero unresolved threads). The 72-gate
-run passed at `39ac9a8`; that evidence covers **only that commit** — the run at the current integration
-HEAD is still outstanding, and the ratchet evidence must be re-stamped at whichever head finally passes.
-The authoritative state, measured values, exact remaining commands
-and the twelve traps proven this session are in
-[`docs/HANDOFF_NEXT_AGENT.md`](docs/HANDOFF_NEXT_AGENT.md) §0 — read it first; it supersedes §3–§6
-below for the remainder of this campaign.
+**Do not restart the campaign.** The 17-PR campaign train and the integration PR #296 are merged;
+`main` is `d7dd994` (#296 `c74bf4a`, #233 `e4ad6e5`, #294 `df29086`, #295 `d7fb21b`, #302 `13272ae`,
+#303 `3e572c3`, #304 `d7dd994`). The **post-merge baseline** (abilities suite 141 + the headline
+counts) is merged as #304, but **the 72-gate run at the merged tree is still outstanding**: the last
+measurement that passed compile 265/0, `run_tests` 358, manifest 136/97 and E2E 311/311 was at
+`9674d92`, and those numbers are not yet verified at `d7dd994`. The next session runs the full set
+at `d7dd994`, re-stamps `measured_on`, opens the logs/re-stamp PR, then lands **#301** (bind
+`probe_den_ui` for 67 bindings) and closes **#298** only after its full acceptance checks.
+The full state — merged PRs, exact counts, the honest `39ac9a8` gap and the new traps — is in
+[`docs/HANDOFF_NEXT_AGENT.md`](docs/HANDOFF_NEXT_AGENT.md) §0; read it first.
 
 Resume contract:
 
-1. One serial `build/qa/run_final_gates.sh` at the integration HEAD (72 gates). Never run two Godots;
+1. One serial `build/qa/run_final_gates.sh` at the branch head (72 gates). Never run two Godots;
    never wrap the runner or `nav_runtime_probe.sh` / `runtime_smoke.sh` in an outer `flock`.
-2. Gate findings are **fixed at the source**, never by weakening a test: this session that meant a
-   real producer bug (`parse_materials` slot map vetoing surfaces), a real runtime bug (HUD deferred
-   typed argument, 6,062 errors), an arena leak that blinded T3-25, and three stale assertions
-   (alarm swivel, LMB crank, `probe_den_ui` never starting).
-3. The ratchet is re-stamped (`measured_on` + raised floors + the report repointed to the wave report
-   with the exact tokens the checker greps) and the poststamp regenerated with
-   `build/qa/poststamp_gate_ratchet.sh` — never hand-written.
-4. `main` rejects direct pushes; the integration branch ships as a PR and must pass
+2. Gate findings are **fixed at the source**, never by weakening a test.
+3. The ratchet is re-stamped (`measured_on` + raised floors + the report tokens) and the poststamp
+   regenerated with `build/qa/poststamp_gate_ratchet.sh`; never hand-written.
+4. `main` rejects direct pushes; the branch ships as a PR and must pass
    `hygiene / No machine-local paths` with zero unresolved comments.
-5. The executive report required by §7 must quote measured numbers only; anything unmeasured is
-   labelled "not verified".
+5. The executive report must quote measured numbers only; anything unmeasured is "not verified".
 
-**Numbers that supersede the v2 text below:** gate set **72** (not 64); compile **264/0**; `run_tests`
-**357 PASS**, suites to **140**; E2E **311/311**; `gate_manifest` **135/96/39/0**; audit
-**12664/12703**; `P1_SAFE` **99**; `P1_WARD` **73**.
+**Numbers that supersede the v2 text below** (measured at `9674d92`; re-verify at the merged
+`d7dd994`): gate set **72**; compile **265/0**; `run_tests` **358 PASS**, suites to **141**; E2E
+**311/311**; `gate_manifest` **136/97/39/0**; audit **12664/12703**; `P1_SAFE` **99**; `P1_WARD`
+**73**.
 
 ---
 **Primary Orchestrator (Depth 0)**: **DeepSeek v4.1** (YOU). Your job is strictly to **plan, delegate, coordinate, arbitrate, and run the merge train**. Do NOT perform heavy file dumps, `ffmpeg` triage, UE JSON scanning, or line-by-line PR coding yourself. Push execution down to specialist teams so your context stays clean across the entire campaign.

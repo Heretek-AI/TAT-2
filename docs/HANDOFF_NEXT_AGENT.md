@@ -7,8 +7,10 @@
 
 **A 72-gate suite run is in flight** at `c624dfd`: log
 `/tmp/opencode/tat2-swarm-current/logs/final_gates_v7.log`, runner pid 711609 at the time of writing.
-It owns the single-Godot lock. **Do not start a second Godot and do not edit `tools/gate_ratchet.json`
+**Do not start a second Godot and do not edit `tools/gate_ratchet.json`
 while it runs** (the in-run `gate_ratchet` gate reads it). If the run died, see §0.4.
+(After the run started, HEAD moved to `d890c13` — docs/handoff only. The **measured tree is `c624dfd`**;
+use that SHA for `measured_on`, not `d890c13`.)
 
 ### 0.1 Already measured — do not redo
 

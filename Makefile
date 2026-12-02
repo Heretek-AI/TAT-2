@@ -28,7 +28,7 @@ GIT_COMMON := $(shell git rev-parse --path-format=absolute --git-common-dir 2>/d
 MAIN_CHECKOUT := $(if $(GIT_COMMON),$(abspath $(GIT_COMMON)/..),)
 USMAP ?= $(TAT_USMAP)
 ifeq ($(USMAP),)
-USMAP := $(firstword $(wildcard tools/ue4ss/output/*.usmap) $(wildcard $(MAIN_CHECKOUT)/tools/ue4ss/output/*.usmap))
+USMAP := $(firstword $(wildcard tools/ue4ss/output/*.usmap))
 endif
 
 # The `cubemaps` stage's post-condition (tools/check_cubemap_export.py) reads

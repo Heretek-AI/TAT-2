@@ -36,9 +36,6 @@ extends SceneTree
 ## VFX (#93), turret audio (#121), projectile cover (#122) or swivel timing
 ## (#120): those issues own their files and this probe must not overlap them.
 
-const TurretScript := preload("res://src/devices/security_turret.gd")
-const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-
 const DEVICES_JSON := "res://data/generated/gameplay/devices_runtime.json"
 const TURRET_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1"
 const SWEEP_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1"
@@ -49,8 +46,13 @@ var _fails: int = 0
 var _checks: int = 0
 var _last: String = ""
 
+var _turret_script: GDScript = null
+var _level_loader_script: GDScript = null
 
-class TrackMockPlayer extends CharacterBody3D:
+
+class TrackMockPlayer:
+	extends CharacterBody3D
+
 	func body_height_m() -> float:
 		return 1.78
 
@@ -98,7 +100,7 @@ func _run() -> void:
 	var defaults: Dictionary = stats.get("family_defaults", {}) as Dictionary
 	var rec_by_id: Dictionary = {}
 	for map_v in ((doc as Dictionary).get("maps", {}) as Dictionary).values():
-		for rec_v in ((map_v as Dictionary).get("devices", []) as Array):
+		for rec_v in (map_v as Dictionary).get("devices", []) as Array:
 			if rec_v is Dictionary:
 				rec_by_id[str((rec_v as Dictionary).get("id", ""))] = rec_v
 	var rec: Dictionary = rec_by_id.get(TURRET_ID, {}) as Dictionary
@@ -110,13 +112,16 @@ func _run() -> void:
 		return
 
 	# Loader live (game-equivalent): the projectile must resolve the authored
-	# MI_MetalCleanA slot through it.
-	var ll: Node = LevelLoaderScript.new()
+	# MI_MetalCleanA slot through it. Scripts are loaded at runtime (not
+	# const preload) to avoid the autoload-scope compile hang.
+	_turret_script = load("res://src/devices/security_turret.gd") as GDScript
+	_level_loader_script = load("res://src/core/level_loader.gd") as GDScript
+	var ll: Node = _level_loader_script.new()
 	root.add_child(ll)
 	await process_frame
 	ll.call("_load_material_dbs")
 
-	var turret: Node3D = TurretScript.new() as Node3D
+	var turret: Node3D = _turret_script.new() as Node3D
 	root.add_child(turret)
 	turret.call("configure", rec, defaults, 2)
 	turret.global_position = Vector3.ZERO
@@ -133,12 +138,17 @@ func _run() -> void:
 	var spot_params_ok: bool = false
 	if spot_ok:
 		var s := spot as SpotLight3D
-		spot_params_ok = is_equal_approx(s.spot_angle, 36.0) \
-			and is_equal_approx(s.spot_range, 11.0) \
-			and is_equal_approx(s.light_energy, 15.0) \
-			and s.light_color.is_equal_approx(SPOT_COLOR) \
+		spot_params_ok = (
+			is_equal_approx(s.spot_angle, 36.0)
+			and is_equal_approx(s.spot_range, 11.0)
+			and is_equal_approx(s.light_energy, 15.0)
+			and s.light_color.is_equal_approx(SPOT_COLOR)
 			and not s.shadow_enabled
-	_check(spot_params_ok, "spot authored 36deg/11m/D1E4FF/energy15 unshadowed params=%s" % str(spot_params_ok))
+		)
+	_check(
+		spot_params_ok,
+		"spot authored 36deg/11m/D1E4FF/energy15 unshadowed params=%s" % str(spot_params_ok)
+	)
 
 	# 3. Idle lamp = authored camera hue.
 	var lamp: Node = turret.get_node_or_null("LensLamp")
@@ -147,42 +157,57 @@ func _run() -> void:
 		var lmo: Variant = (lamp as MeshInstance3D).material_override
 		if lmo is StandardMaterial3D:
 			lamp_mat = lmo as StandardMaterial3D
-	_check(lamp is MeshInstance3D and lamp_mat != null and lamp_mat.albedo_color.is_equal_approx(SPOT_COLOR),
-		"lamp idle D1E4FF lamp=%s" % str(lamp != null))
+	_check(
+		(
+			lamp is MeshInstance3D
+			and lamp_mat != null
+			and lamp_mat.albedo_color.is_equal_approx(SPOT_COLOR)
+		),
+		"lamp idle D1E4FF lamp=%s" % str(lamp != null)
+	)
 
 	# 4. Dead-ahead acquisition fires and writes yaw ~0.
 	_at(player, Vector3(6.0, 0.0, 0.0))
 	turret.call("tick", 0.01)
 	var shots1: int = int(turret.get("shots_fired"))
-	_check(shots1 == 1 and is_equal_approx(_yaw_deg(turret), 0.0),
-		"dead-ahead acquire fires shots=%d yaw=%.2f" % [shots1, _yaw_deg(turret)])
+	_check(
+		shots1 == 1 and is_equal_approx(_yaw_deg(turret), 0.0),
+		"dead-ahead acquire fires shots=%d yaw=%.2f" % [shots1, _yaw_deg(turret)]
+	)
 
 	# 5. Sidestep 30 deg off-axis: gun follows, no blind fire.
 	_at(player, Vector3(5.196, 0.0, -3.0))
 	turret.call("tick", 1.2)
 	var yaw_track: float = _yaw_deg(turret)
 	var shots2: int = int(turret.get("shots_fired"))
-	_check(shots2 == shots1 and yaw_track > 5.0,
-		"memory track follows yaw=%.2f shots=%d (no blind fire)" % [yaw_track, shots2])
+	_check(
+		shots2 == shots1 and yaw_track > 5.0,
+		"memory track follows yaw=%.2f shots=%d (no blind fire)" % [yaw_track, shots2]
+	)
 
 	# 6. Re-acquisition fires on the tracked pose.
 	turret.call("tick", 0.2)
 	var shots3: int = int(turret.get("shots_fired"))
-	_check(shots3 == shots1 + 1,
-		"tracked re-acquire fires shots=%d" % shots3)
+	_check(shots3 == shots1 + 1, "tracked re-acquire fires shots=%d" % shots3)
 
 	# 7. Sustained detection raises the alarm: lamp goes crimson.
 	turret.call("tick", 1.5)
 	var alarm_ok: bool = bool(turret.get("alarm_raised"))
-	var lamp_spotted_ok: bool = lamp_mat != null and lamp_mat.albedo_color.is_equal_approx(SPOTTED_COLOR)
-	_check(alarm_ok and lamp_spotted_ok,
-		"alarm raised=%s lamp spotted=%s" % [str(alarm_ok), str(lamp_spotted_ok)])
+	var lamp_spotted_ok: bool = (
+		lamp_mat != null and lamp_mat.albedo_color.is_equal_approx(SPOTTED_COLOR)
+	)
+	_check(
+		alarm_ok and lamp_spotted_ok,
+		"alarm raised=%s lamp spotted=%s" % [str(alarm_ok), str(lamp_spotted_ok)]
+	)
 
 	# 8-9. Projectile: authored shaft mesh + override material on every
 	# surface (authored MI via the live loader).
 	var proj: Node = turret.get("last_projectile") as Node
 	var proj_mesh_ok: bool = proj != null and str(proj.get("mesh_source")).begins_with("authored:")
-	var proj_mat_ok: bool = proj != null and str(proj.get("material_source")).begins_with("authored:")
+	var proj_mat_ok: bool = (
+		proj != null and str(proj.get("material_source")).begins_with("authored:")
+	)
 	var proj_vis_ok: bool = false
 	var proj_axis_ok: bool = false
 	if proj != null:
@@ -196,30 +221,48 @@ func _run() -> void:
 			var dir: Vector3 = (proj.get("direction") as Vector3).normalized()
 			var axis_x: Vector3 = (pv as Node3D).global_transform.basis.x.normalized()
 			proj_axis_ok = axis_x.dot(dir) > 0.99
-	_check(proj_mesh_ok, "projectile mesh authored source=%s" % str(proj.get("mesh_source") if proj != null else "null"))
-	_check(proj_mat_ok, "projectile material authored source=%s" % str(proj.get("material_source") if proj != null else "null"))
-	_check(proj_vis_ok and proj_axis_ok,
-		"projectile visual override-per-surface + aimed axis=%s/%s" % [str(proj_vis_ok), str(proj_axis_ok)])
+	_check(
+		proj_mesh_ok,
+		(
+			"projectile mesh authored source=%s"
+			% str(proj.get("mesh_source") if proj != null else "null")
+		)
+	)
+	_check(
+		proj_mat_ok,
+		(
+			"projectile material authored source=%s"
+			% str(proj.get("material_source") if proj != null else "null")
+		)
+	)
+	_check(
+		proj_vis_ok and proj_axis_ok,
+		(
+			"projectile visual override-per-surface + aimed axis=%s/%s"
+			% [str(proj_vis_ok), str(proj_axis_ok)]
+		)
+	)
 
 	# 10. Static pose holds with no player (zero-second 180 row).
-	var still: Node3D = TurretScript.new() as Node3D
+	var still: Node3D = _turret_script.new() as Node3D
 	root.add_child(still)
 	still.call("configure", rec, defaults, 2)
 	still.global_position = Vector3(50.0, 0.0, 0.0)
 	still.call("tick", 2.0)
-	_check(is_equal_approx(still.rotation.y, 0.0),
-		"static 180 pose holds yaw=%.3f" % rad_to_deg(still.rotation.y))
+	_check(
+		is_equal_approx(still.rotation.y, 0.0),
+		"static 180 pose holds yaw=%.3f" % rad_to_deg(still.rotation.y)
+	)
 	still.queue_free()
 
 	# 11. Sweep writes node rotation (45 deg/1 s 90-variant).
-	var sweep: Node3D = TurretScript.new() as Node3D
+	var sweep: Node3D = _turret_script.new() as Node3D
 	root.add_child(sweep)
 	sweep.call("configure", sweep_rec, defaults, 2)
 	sweep.global_position = Vector3(-50.0, 0.0, 0.0)
 	sweep.call("tick", 0.25)
 	var sweep_yaw: float = rad_to_deg(sweep.rotation.y)
-	_check(absf(sweep_yaw - 22.5) < 1.0,
-		"sweep writes node yaw=%.2f expect~22.5" % sweep_yaw)
+	_check(absf(sweep_yaw - 22.5) < 1.0, "sweep writes node yaw=%.2f expect~22.5" % sweep_yaw)
 	sweep.queue_free()
 
 	# 12. Death darkens the lamp and kills the spot energy.
@@ -235,12 +278,14 @@ func _run() -> void:
 	_check(dark_ok, "death dark lamp+spot energy0 shots=%d" % int(turret.get("shots_fired")))
 
 	# 13. can_see() stays pure range/FOV/LOS on a fresh node.
-	var fresh: Node3D = TurretScript.new() as Node3D
+	var fresh: Node3D = _turret_script.new() as Node3D
 	root.add_child(fresh)
 	fresh.call("configure", rec, defaults, 2)
 	fresh.global_position = Vector3.ZERO
-	var pure_ok: bool = not bool(fresh.call("can_see", _at(player, Vector3(11.0, 0.0, 3.0)))) \
+	var pure_ok: bool = (
+		not bool(fresh.call("can_see", _at(player, Vector3(11.0, 0.0, 3.0))))
 		and bool(fresh.call("can_see", _at(player, Vector3(11.9, 0.0, 0.0))))
+	)
 	_check(pure_ok, "can_see pure 15.26deg-out/11.9m-in")
 	fresh.queue_free()
 

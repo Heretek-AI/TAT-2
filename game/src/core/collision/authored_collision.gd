@@ -426,9 +426,9 @@ static func resolve(ue_path: String, instances: int = 1) -> Dictionary:
 	# budget rule for detail props, not for structure a player walks); the
 	# instance-cost cap still applies, so a heavily placed flight cannot blow the
 	# global shape budget.
-	var keep_per_element: bool = ue_path.to_lower().find("stair") >= 0 or ue_path.to_lower().find("ceiling") >= 0
-	var over_element_cap: bool = kept.size() > MAX_CONVEX_ELEMENTS_PER_MESH and not keep_per_element
-	if (over_element_cap or (kept.size() - 1) * n > MAX_ELEMENT_SHAPE_COST) and not keep_per_element:
+	var stair_exempt: bool = ue_path.to_lower().find("stair") >= 0
+	var over_element_cap: bool = kept.size() > MAX_CONVEX_ELEMENTS_PER_MESH and not stair_exempt
+	if over_element_cap or (kept.size() - 1) * n > MAX_ELEMENT_SHAPE_COST:
 		shapes.append(_coalesce_element_aabbs(kept))
 		offsets.append(Transform3D.IDENTITY)
 		out["reduced"] = true

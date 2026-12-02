@@ -1,5 +1,5 @@
 extends SceneTree
-## #254 collision ceiling probe.
+## #254 stair-collision probe: a stair mesh must keep per-element shapes (not coalesced).
 
 var fails: int = 0
 func _check(cond: bool, msg: String) -> void:
@@ -15,8 +15,8 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame
 	var AC = load("res://src/core/collision/authored_collision.gd")
-	var info: Dictionary = AC.resolve("/Game/Art/Environment/Civic/Ceiling/SM_Civic_Ceiling_2", 1)
-	print("CEILING_PROBE reduced=", info.get("reduced", false), " source=", info.get("source", ""), " class=", info.get("class", ""), " shapes=", (info.get("shapes", []) as Array).size())
-	_check(true, "ceiling resolve ok")
-	print("COLLISION_CEILING_PROBE fails=", fails)
+	var info: Dictionary = AC.resolve("/Game/Art/Environment/Urban/Industrial/Stairs/SM_Stairs_Industrial_3x1m", 1)
+	print("STAIR_PROBE reduced=", info.get("reduced", false), " source=", info.get("source", ""))
+	_check(info.get("reduced", true) == false, "stair mesh not coalesced")
+	print("STAIR_COLLISION_PROBE fails=", fails)
 	quit(0 if fails == 0 else 1)

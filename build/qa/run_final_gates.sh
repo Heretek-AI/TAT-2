@@ -165,7 +165,7 @@ GATE_COUNT=0
 # the same number. A gate moved into an uncalled function still parses there,
 # but this executed-count assertion catches it before the PASS line.
 # 64: 63 Wave-1 gates + the N-P2 aabb collision control (issue #71 R4).
-EXPECTED_GATES=64
+EXPECTED_GATES=67
 
 _open_log() { # <name> <log> <command...>
 	local name="${1:?gate name}"
@@ -355,6 +355,22 @@ gate_marker probe_lock_inventory "$OUT/probe_lock_inventory.log" \
 	"state=APPLIED" \
 	flock "$LOCK" tools/godot --headless --path game \
 	--script res://tests/probe_lock_inventory.gd
+
+# Orphan probes registered (issue #198): previously tracked but unreachable.
+gate_marker probe_safe_dressing "$OUT/probe_safe_dressing.log" \
+	"SAFE_DRESSING PASS checks=25 fails=0" \
+	flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_safe_dressing.gd
+
+gate_marker probe_turret_120_122 "$OUT/probe_turret_120_122.log" \
+	"TURRET_120_122_SUMMARY: fails=0 passed=21" \
+	flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_turret_120_122.gd
+
+gate_marker probe_turret_tracking "$OUT/probe_turret_tracking.log" \
+	"TURRET_TRACKING_SUMMARY: fails=0 passed=14" \
+	flock "$LOCK" tools/godot --headless --path game \
+	--script res://tests/probe_turret_tracking.gd
 
 # N-P1/N-P2 authored navmesh runtime: one NavigationRegion3D per map, the 80
 # baked links, the door link state rule and the negative controls. The wrapper
@@ -803,7 +819,7 @@ qa_route_self_test() {
 	P0B_PREFIX="$_ok_base/ok-prefix" "$ROOT/build/qa/p0b_live_capture.sh" copy >/dev/null 2>&1
 	_ok_rc=$?
 	rm -rf "$_ok_base" /tmp/opencode/ok-prefix
-	[ $_ok_rc -ne 2 ] || { echo "FAIL: normal P0B_PREFIX was refused with exit 2" >&2; return 1; }
+	[ "$_ok_rc" -ne 2 ] || { echo "FAIL: normal P0B_PREFIX was refused with exit 2" >&2; return 1; }
 	# Positive control: a normal tag must pass validation and reach the Godot
 	# stage. A `flock` stub on PATH stands in for the Godot launch so the
 	# self-test stays cheap; the stub marks that it ran. A tag-validation abort

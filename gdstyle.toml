@@ -1,0 +1,27 @@
+# gdstyle.toml — GDScript linter/formatter config for TAT-2
+# https://github.com/atelico/gdstyle
+#
+# Added by adversarial audit (2026-12-02). Advisory baseline: ~11k warnings,
+# dominated by max-line-length and brace-spacing. Treat as warn-only in lefthook
+# until the debt is burned down; LEFTHOOK_STRICT=1 turns it into a hard gate.
+
+max_line_length = 100
+use_tabs = true
+max_function_length = 50
+max_file_length = 1000
+max_parameters = 5
+
+# Exclude derived/generated/private trees; only original code is linted.
+exclude = [
+  ".godot",
+  "build",
+  "extracted",
+  "game/assets",
+  "game/data/generated",
+  "tools/tat-extract",
+]
+
+[rules]
+# Keep syntax rules as errors (Godot cannot load these files).
+# All other rules stay at their default severity (warn) so the job is advisory
+# until the warning debt is addressed.

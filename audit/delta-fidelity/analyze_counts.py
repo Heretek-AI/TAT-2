@@ -74,7 +74,7 @@ def main() -> int:
     check(
         gates["compile"]["checked"] >= 244,
         headline_diffs,
-        f"ratchet compile.checked={gates['compile'].get('checked')} != 244",
+        f"ratchet compile.checked={gates['compile'].get('checked')} below floor 244",
     )
 
     m = re.search(
@@ -95,18 +95,18 @@ def main() -> int:
         gates["gate_manifest"]["tracked"] >= 115,
         headline_diffs,
         f"ratchet gate_manifest.tracked={gates['gate_manifest'].get('tracked')} "
-        "!= 115 (#76 floor raise)",
+        "below floor 115 (#76 floor raise)",
     )
     check(
         gates["gate_manifest"].get("reachable") >= 76,
         headline_diffs,
-        "ratchet gate_manifest.reachable != 76 (explicit minimum, #76)",
+        "ratchet gate_manifest.reachable below floor 76 (explicit minimum, #76)",
     )
     check(
         gates["p0b_capture"]["poses"] >= 9,
         headline_diffs,
         f"ratchet p0b_capture.poses={gates['p0b_capture'].get('poses')} "
-        "!= 9 (#144 floor raise)",
+        "below floor 9 (#144 floor raise)",
     )
 
     m = re.search(r"FINAL_GATES PASS .*gates=(\d+)", final_run_log)

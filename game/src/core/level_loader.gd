@@ -70,6 +70,9 @@ var _gc_owner_index: Dictionary = {}
 var _gc_static_glass: Array[Dictionary] = []
 var _mesh_mats_db: Dictionary = {}
 var _mesh_mats_db_lower: Dictionary = {}
+var _mesh_slotmap_db: Dictionary = {}
+var _mesh_slotmap_db_lower: Dictionary = {}
+var slotmap_fallback_count: int = 0
 ## P0b parity-only load state (TAT2_PARITY_ONLY=1, default off). Resolved once
 ## per build in `_new_build_ctx`; `_content_rule_classes` is the tracked
 ## rule id -> parity_class map used to classify content-override-tagged meshes
@@ -813,6 +816,16 @@ func _load_material_dbs() -> void:
 			_mesh_mats_db_lower.clear()
 			for k2: Variant in _mesh_mats_db.keys():
 				_mesh_mats_db_lower[str(k2).to_lower()] = _mesh_mats_db[k2]
+	# Authored-slot -> GLB-surface map (issue #260). Loaded from the
+	# provenance sidecar so binding can key off authored identity.
+	if FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
+		var f3 := FileAccess.open("res://data/generated/mesh_materials_provenance.json", FileAccess.READ)
+		var p3: Variant = JSON.parse_string(f3.get_as_text())
+		if p3 is Dictionary:
+			_mesh_slotmap_db = p3
+			_mesh_slotmap_db_lower.clear()
+			for k3: Variant in _mesh_slotmap_db.keys():
+				_mesh_slotmap_db_lower[str(k3).to_lower()] = _mesh_slotmap_db[k3]
 
 
 ## TASK 4.2 helper: true when the mip chain must be skipped for an icon-size
@@ -2079,7 +2092,7 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 				var mesh_key: String = ue_path.split(".")[0]
 				var mat_slots: Array = _mesh_mats_db.get(mesh_key, _mesh_mats_db_lower.get(mesh_key.to_lower(), []))
 				var _m0: int = Time.get_ticks_msec()
-				_bind_glb_materials(m, mat_slots)
+				_bind_glb_materials(m, mat_slots, ue_path)
 				_fix_worldgrid_door_surfaces(ue_path, m)
 				_fix_worldgrid_mountain_surfaces(ue_path, m)
 				_prof_mat_ms += Time.get_ticks_msec() - _m0
@@ -2276,12 +2289,34 @@ func _note_fallback_material(ue_mat_path: String, tier: int) -> void:
 ## The name match survives only for an EMPTY authored slot (24 slots / 14
 ## meshes, otherwise a white glTF default) and only when exactly one slot name
 ## is a match; each such rescue is counted in slot_name_fallback_count.
-func _bind_glb_materials(m: Mesh, mat_slots: Array) -> void:
+func _bind_glb_materials(m: Mesh, mat_slots: Array, ue_path: String = "") -> void:
 	if m == null or mat_slots.is_empty():
+		# Fallback path: no mat_slots means nothing to bind; if a slot map is
+		# expected but absent we count it for the audit.
+		if ue_path != "" and not _mesh_slotmap_db.has(ue_path.split(".")[0]):
+			slotmap_fallback_count += 1
 		return
+	# Consume the authored-slot -> GLB-surface map when present. Binding then
+	# keys off the authored slot identity carried by the map rather than off
+	# the raw surface index; surfaces with no authored slot (-1) are skipped
+	# (dropped-with-reason) instead of receiving a shifted material.
+	var slot_map: Array = []
+	var map_key: String = ue_path.split(".")[0] if ue_path != "" else ""
+	if map_key != "":
+		var prov: Variant = _mesh_slotmap_db.get(map_key, _mesh_slotmap_db_lower.get(map_key.to_lower(), null))
+		if prov is Dictionary and (prov as Dictionary).has("surface_to_authored"):
+			slot_map = (prov as Dictionary)["surface_to_authored"]
+	var has_map: bool = (slot_map is Array) and slot_map.size() == m.get_surface_count()
+	if not has_map and map_key != "":
+		push_warning("[level_loader] slot_map absent for '" + ue_path + "'; binding by index")
+		slotmap_fallback_count += 1
 	for s in range(m.get_surface_count()):
 		if s >= mat_slots.size():
 			break
+		if has_map:
+			var authored_slot: int = int(slot_map[s])
+			if authored_slot < 0:
+				continue
 		var mp := str(mat_slots[s])
 		if mp == "":
 			mp = _slot_name_fallback(m, mat_slots, s)

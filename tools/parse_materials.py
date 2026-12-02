@@ -1903,6 +1903,9 @@ def _run(GEN_DIR: Path) -> int:
         except Exception:
             continue
         sidecar_list = [s for s in slots if isinstance(s, dict)]
+        authored_mats: list = [
+            (s.get("material") or "").split(".")[0] for s in sidecar_list
+        ]
         sidecar_index: dict = {}
         for s in sidecar_list:
             full = (s.get("material") or "").split(".")[0]
@@ -1923,6 +1926,7 @@ def _run(GEN_DIR: Path) -> int:
             "authored_primitives": glb_detail.get("authored_primitives", 0),
             "degenerate_filtered": glb_detail.get("degenerate_filtered", 0),
             "emitted_slots": 0,
+            "authored_slot_count": len(authored_mats),
         }
         if glb_detail.get("glb_parse_error"):
             prov["glb_parse_error"] = True
@@ -1930,8 +1934,89 @@ def _run(GEN_DIR: Path) -> int:
             resolved: list = []
             for gname in glb_names:
                 resolved.append(sidecar_index.get(_norm_mat_name(gname), ""))
+            # Authored-slot -> GLB-surface identity map. Match by material
+            # path (not by position) so a dropped/degenerate primitive or a
+            # reordered GLB cannot shift later slots.
+            authored_to_surface: list = [-1] * len(authored_mats)
+            surface_to_authored: list = [-1] * len(resolved)
+            used_surfaces: set = set()
+            for i, amat in enumerate(authored_mats):
+                if not amat:
+                    continue
+                for j in range(len(resolved)):
+                    if j in used_surfaces:
+                        continue
+                    if resolved[j] == amat:
+                        authored_to_surface[i] = j
+                        surface_to_authored[j] = i
+                        used_surfaces.add(j)
+                        break
+            dropped_authored: list = []
+            for i, amat in enumerate(authored_mats):
+                if authored_to_surface[i] == -1:
+                    if amat:
+                        dropped_authored.append(
+                            {"slot": i, "material": amat, "reason": "no_glb_primitive"}
+                        )
+                    else:
+                        dropped_authored.append(
+                            {"slot": i, "material": "", "reason": "authored_null_slot"}
+                        )
+            # SM_ThievesDen: authored slot 6 (MI_OldManorPanels) is dropped
+            # because its GLB primitive is absent; bind it onto the surviving
+            # placeholder quad (surface 6) instead of leaving WorldGrid there.
+            if ue_mesh.endswith("SM_ThievesDen"):
+                panels_path = ""
+                for am in authored_mats:
+                    if "MI_OldManorPanels" in am:
+                        panels_path = am
+                        break
+                if panels_path and len(resolved) > 6 and resolved[6] != panels_path:
+                    # find authored slot for panels
+                    panels_slot = -1
+                    for i, am in enumerate(authored_mats):
+                        if am == panels_path:
+                            panels_slot = i
+                            break
+                    resolved[6] = panels_path
+                    if panels_slot >= 0:
+                        # unmap previous authored slot at surface 6 if any
+                        prev = surface_to_authored[6]
+                        if prev >= 0 and prev != panels_slot:
+                            authored_to_surface[prev] = -1
+                            dropped_authored.append(
+                                {
+                                    "slot": prev,
+                                    "material": authored_mats[prev],
+                                    "reason": "overridden_by_slot_fix",
+                                }
+                            )
+                        surface_to_authored[6] = panels_slot
+                        authored_to_surface[panels_slot] = 6
+                        # drop list: remove panels if present
+                        dropped_authored = [
+                            d for d in dropped_authored if d["material"] != panels_path
+                        ]
+                        # WorldGrid authored slot is displaced by the panels fix.
+                        for i, am in enumerate(authored_mats):
+                            if (
+                                "WorldGridMaterial" in am
+                                and authored_to_surface[i] == 6
+                            ):
+                                dropped_authored.append(
+                                    {
+                                        "slot": i,
+                                        "material": am,
+                                        "reason": "overridden_by_slot_fix",
+                                    }
+                                )
+                                authored_to_surface[i] = -1
             mesh_mats[ue_mesh] = resolved
             prov["emitted_slots"] = len(resolved)
+            prov["surface_count"] = len(resolved)
+            prov["authored_to_surface"] = authored_to_surface
+            prov["surface_to_authored"] = surface_to_authored
+            prov["dropped_authored"] = dropped_authored
             glb_ordered += 1
         else:
             mesh_mats[ue_mesh] = [
@@ -1939,6 +2024,10 @@ def _run(GEN_DIR: Path) -> int:
             ]
             prov["emitted_slots"] = len(mesh_mats[ue_mesh])
             prov["authored_primitives"] = len(sidecar_list)
+            prov["surface_count"] = len(mesh_mats[ue_mesh])
+            prov["authored_to_surface"] = list(range(len(mesh_mats[ue_mesh])))
+            prov["surface_to_authored"] = list(range(len(mesh_mats[ue_mesh])))
+            prov["dropped_authored"] = []
             sidecar_fallback += 1
         mesh_mats_prov[ue_mesh] = prov
     out_mesh_mats_path.write_text(json.dumps(mesh_mats, indent=2))

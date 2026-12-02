@@ -100,13 +100,6 @@
       "claim_token": "audio_library"
     },
     {
-      "glob": "mesh_materials_provenance.json",
-      "kind": "provenance",
-      "reason": "Per-slot material provenance emitted for audit and consumed by level_loader for authored-slot->surface identity binding; parse_materials.py writes and checks it.",
-      "consumer": "game/src/core/level_loader.gd",
-      "claim_token": "provenance"
-    },
-    {
       "glob": "gameplay/devices.json",
       "kind": "build_manifest",
       "reason": "Device census used by the audit content check (families/expected counts). The runtime reads gameplay/devices_runtime.json.",

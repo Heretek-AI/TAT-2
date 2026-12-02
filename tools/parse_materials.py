@@ -71,6 +71,26 @@ OUT = ROOT / "game" / "data" / "generated" / "materials.json"
 OUT_MESH_MATS = ROOT / "game" / "data" / "generated" / "mesh_materials.json"
 OUT_PROV = ROOT / "game" / "data" / "generated" / "mesh_materials_provenance.json"
 
+# Parser-coverage accounting (#287): authored param names that this producer
+# does not classify are recorded here and written to
+# game/data/generated/parser_coverage/parse_materials.json.
+COVERAGE: dict = {}
+_CURRENT_MATERIAL: str = ""
+
+def _record_coverage(param: str, asset: str, slot_hint: str) -> None:
+    if not param:
+        return
+    entry = COVERAGE.get(param)
+    if entry is None:
+        COVERAGE[param] = {
+            "param": param,
+            "occurrences": 1,
+            "example_asset": asset,
+            "slot_hint": slot_hint,
+        }
+    else:
+        entry["occurrences"] += 1
+
 _CHUNK_JSON = 0x4E4F534A
 _CHUNK_BIN = 0x004E4942
 _GLTF_COMPONENT = {5121: ("<B", 1), 5123: ("<H", 2), 5125: ("<I", 4)}
@@ -779,19 +799,21 @@ def _extract_cached_defaults(exp: dict) -> tuple:
     params: dict = {}
     for i, name in enumerate(groups.get(0, [])):
         scalars = cached.get("ScalarValues") or []
-        if (
-            name
-            and _scalar_kept(name)
-            and i < len(scalars)
-            and isinstance(scalars[i], (int, float))
-        ):
+        if not name or i >= len(scalars) or not isinstance(scalars[i], (int, float)):
+            continue
+        if _scalar_kept(name):
             params[name] = round(float(scalars[i]), 4)
+        else:
+            _record_coverage(name, _CURRENT_MATERIAL, "cached_scalar")
     vectors: dict = {}
     raw_vectors = cached.get("VectorValues") or []
     for i, name in enumerate(groups.get(1, [])):
-        if not name or not _vector_kept(name) or i >= len(raw_vectors):
+        if not name or i >= len(raw_vectors):
             continue
         val = raw_vectors[i]
+        if not _vector_kept(name):
+            _record_coverage(name, _CURRENT_MATERIAL, "cached_vector")
+            continue
         if isinstance(val, dict) and "R" in val:
             vectors[name] = [
                 round(float(val.get("R", 0.0)), 4),
@@ -1215,6 +1237,8 @@ def _is_albedo_slot_name(name: str) -> bool:
 
 
 def _run(GEN_DIR: Path) -> int:
+    global COVERAGE
+    COVERAGE = {}
     # Output names only; every read (extracted dumps, GLB assets) stays on
     # its real path, never the redirect.
     out_path = GEN_DIR / "materials.json"
@@ -1272,6 +1296,9 @@ def _run(GEN_DIR: Path) -> int:
             "/Game/" + str(jf.relative_to(EX_JSON).with_suffix(""))
         )
         parent = ((props.get("Parent") or {}).get("ObjectPath") or "").split(".")[0]
+        global _CURRENT_MATERIAL
+        _CURRENT_MATERIAL = name
+        COVERAGE.clear() if False else None
         cached_scalars, cached_vectors, cached_switches, cached_textures = (
             _extract_cached_defaults(exp)
         )
@@ -1281,7 +1308,8 @@ def _run(GEN_DIR: Path) -> int:
         source_albedo: dict[str, str] = {}
         for tv in props.get("TextureParameterValues") or []:
             pinfo = tv.get("ParameterInfo") or {}
-            pname = (pinfo.get("Name") or "").lower()
+            pname_raw = pinfo.get("Name") or ""
+            pname = pname_raw.lower()
             assoc = pinfo.get("Association") or ""
             tpath = ue_to_res_png(
                 (tv.get("ParameterValue") or {}).get("ObjectPath") or ""
@@ -1296,9 +1324,7 @@ def _run(GEN_DIR: Path) -> int:
                 if not tpath or "black" in stem0:
                     texs["emissive"] = ""
                     continue
-            if not tpath:
-                continue
-            stem = Path(tpath).stem.lower()
+            stem = Path(tpath).stem.lower() if tpath else ""
             # An explicitly named Albedo/Diffuse/Base Color parameter is authored
             # truth. The old stem-suffix filter rejected valid textures such as
             # T_TeleScope_A (ends "_a") and Web_Fogy_diff (not a "_d" suffix).
@@ -1338,18 +1364,18 @@ def _run(GEN_DIR: Path) -> int:
             # the opacity slot. The map's RGB is the base colour; its alpha is
             # the mask, which Godot consumes through the albedo texture's alpha.
             if "basecolor" in pname and "opacity" in pname:
-                texs.setdefault("albedo", tpath)
+                if tpath: texs.setdefault("albedo", tpath)
                 continue
             # `Source Color Texture` is a master-level default (the civilian
             # masters carry the male UpperClass top here); it is authored albedo
             # only when the instance does not author its own BaseColorOpacity.
             if _norm_param_name(pname) == "sourcecolortexture":
-                source_albedo.setdefault("tex", tpath)
+                if tpath: source_albedo.setdefault("tex", tpath)
                 continue
             if any(k in pname for k in ("normal", "norm")) or stem.endswith(
                 ("_n", "_nm")
             ):
-                texs.setdefault("normal", tpath)
+                if tpath: texs.setdefault("normal", tpath)
             elif (
                 "orm" in pname
                 or "roughness" in pname
@@ -1358,12 +1384,12 @@ def _run(GEN_DIR: Path) -> int:
                 or "mro" in pname
                 or stem.endswith(("_orm", "_ormm", "_arm", "_rma", "_mro"))
             ):
-                texs.setdefault("orm", tpath)
+                if tpath: texs.setdefault("orm", tpath)
             elif "emissive" in pname or stem.endswith("_e"):
                 if "black" not in stem and not name.startswith("M_Env"):
-                    texs.setdefault("emissive", tpath)
+                    if tpath: texs.setdefault("emissive", tpath)
             elif "opacity" in pname or stem.endswith(("_o", "_opacity")):
-                texs.setdefault("opacity", tpath)
+                if tpath: texs.setdefault("opacity", tpath)
             elif explicit_albedo or (
                 not is_mask
                 and (
@@ -1379,7 +1405,11 @@ def _run(GEN_DIR: Path) -> int:
                     or stem.endswith(("_d", "_da", "_bc", "_bco", "_c", "_alb"))
                 )
             ):
-                texs.setdefault("albedo", tpath)
+                if tpath: texs.setdefault("albedo", tpath)
+            else:
+                _record_coverage(pname_raw, name, "texture_param")
+            if not tpath:
+                continue
 
         # Authored base-Material texture defaults (CachedExpressionData group 3).
         # BaseMaterial's Albedo = Web_diff2 exists only here, not in
@@ -1416,6 +1446,8 @@ def _run(GEN_DIR: Path) -> int:
                 texs.setdefault("emissive", tp)
             elif "opacity" in norm_name:
                 texs.setdefault("opacity", tp)
+            else:
+                _record_coverage(cname, name, "cached_texture")
 
         # W10-P2: `Source Color Texture` is the master's colour default, used
         # only when this record authors no albedo of its own (BaseColorOpacity,
@@ -2050,6 +2082,14 @@ def _run(GEN_DIR: Path) -> int:
     print(
         f"wrote slot-order provenance ({len(mesh_mats_prov)} entries) -> {out_prov_path}"
     )
+    # Parser coverage report (#287).
+    coverage_dir = GEN_DIR / "parser_coverage"
+    coverage_dir.mkdir(parents=True, exist_ok=True)
+    report = sorted(COVERAGE.values(), key=lambda e: e["param"])
+    (coverage_dir / "parse_materials.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_materials.json'}")
     return 0
 
 

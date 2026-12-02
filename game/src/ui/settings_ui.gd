@@ -175,6 +175,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var kcap: InputEventKey = event as InputEventKey
 			if kcap.pressed and not kcap.echo:
 				if kcap.keycode == KEY_ESCAPE or kcap.physical_keycode == KEY_ESCAPE:
+					FocusNavScript.mark_escape_consumed()
 					_cancel_rebind()
 				else:
 					_commit_rebind(event)
@@ -190,6 +191,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		return
 	if event.is_action_pressed("ui_cancel"):
+		FocusNavScript.mark_escape_consumed()
 		close_settings()
 		get_viewport().set_input_as_handled()
 		return
@@ -201,6 +203,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# must press the same physical key here as in game.
 		var code: int = kev.physical_keycode if kev.physical_keycode != 0 else kev.keycode
 		if code == KEY_ESCAPE:
+			FocusNavScript.mark_escape_consumed()
 			close_settings()
 			get_viewport().set_input_as_handled()
 			return

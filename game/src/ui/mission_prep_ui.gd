@@ -296,6 +296,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_ready_action()
 				return
 			if kev.keycode == KEY_ESCAPE:
+				FocusNavScript.mark_escape_consumed()
 				if vp != null:
 					vp.set_input_as_handled()
 				close_prep()

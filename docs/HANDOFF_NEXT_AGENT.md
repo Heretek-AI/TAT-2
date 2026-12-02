@@ -29,9 +29,10 @@ is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratc
 
 ### 0.2 What is left, in order
 
-1. **Push and merge this branch.** `chore/integration-final` is unpushed; open the PR (body draft in
-   `/tmp/opencode/integration_pr_body.md`), pass `hygiene / No machine-local paths` plus Sonar/CodeQL,
-   resolve every review thread, then merge (squash, delete branch).
+1. **Resume the existing PR #296** (do not push a new branch and do not open a second PR).
+   `chore/integration-final` is already pushed and PR #296 already exists; pass
+   `hygiene / No machine-local paths` plus Sonar/CodeQL, keep every review thread resolved, and merge
+   (squash, delete branch) once CI is clean.
 2. **Merge the ready PRs after the baseline is on main:** #233 (rebases cleanly), #294 (UMG
    check-consumers), #295 (abilities batch 1). Re-run their checks on the rebased heads.
 3. **Close #202** with the re-stamp evidence (`measured_on=39ac9a8`, poststamp, wave report).
@@ -241,9 +242,9 @@ Historical (superseded) list kept below for provenance:
 - **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (29 total; the W12 cohort —
   distinct from the repo-wide 40 closed / 107 total measured at `dd1f193`).
 
-## 6. Current gate set (64) — values to keep
+## 6. Historical gate set (64) — superseded by §0 (72 gates); do not use these as the current counts
 
-Measured Wave-20261201 at `bb1fc88` (logs in `docs/reports/logs/final/`): compile **244**/0,
+Historical (Wave-20261201, `bb1fc88`; the current 72-gate values are in §0.1): compile **244**/0,
 den_spawn **12**/0, p1_safe **91**/0, route_npcs **8**/0, manifest
 **115**/76/39/0, run_tests **fails=0** (336 PASS lines), M2 **12/0**,
 E2E **311/311** (T1=117 T2=111 T3=25 T4=14 S2=22 A2=22; S2's 22 already include the S2C Cleanout checks S2-13…S2-22), p2 17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO

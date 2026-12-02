@@ -46,7 +46,9 @@ for row in "${PROBES[@]}"; do
   # $LOG let a short marker that an earlier probe already printed (e.g.
   # `orphan_doors=0`) satisfy a later probe that never emitted its own, so a
   # silent skip could read as a pass.
-  probe_log="$OUT/.wave2_${name}.log"
+  # Unique per invocation: two concurrent runs sharing $OUT must not truncate,
+  # read or remove each other's probe log.
+  probe_log="$(mktemp "$OUT/.wave2_${name}.XXXXXX")"
   timeout "$tmo" flock "$LOCK" "$ROOT/tools/godot" --headless --path "$ROOT/game" \
     --script "res://${script#game/}" >"$probe_log" 2>&1
   code=$?

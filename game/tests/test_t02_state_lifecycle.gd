@@ -260,13 +260,15 @@ func _check_reset_clears(problems: Array[String]) -> void:
 	GameState.carried_loot = [{"name": "Purse", "value": 45}] as Array[Dictionary]
 	GameState.last_payout = {"match_id": "stale"} as Dictionary
 	GameState.phase = GameState.PHASE_RESOLVED
+	var seed_a: int = LEVEL_LOADER._sv_fnv1a("guildhall|2") & 0x7FFFFFFF
+	var seed_b: int = LEVEL_LOADER._sv_fnv1a("old_manor|3") & 0x7FFFFFFF
 	var emits: Array[int] = [0]
 	var on_phase: Callable = func(_p: String) -> void: emits[0] += 1
 	GameState.phase_changed.connect(on_phase)
 	GameState.reset_run(2, "guildhall")
 	GameState.phase_changed.disconnect(on_phase)
 	var first_run_id: String = GameState.loot_run_id
-	_expect(problems, GameState.active_map_seed == 0, "reset_run left active_map_seed=%d (want 0)" % GameState.active_map_seed)
+	_expect(problems, GameState.active_map_seed == seed_a, "reset_run active_map_seed=%d (want %d)" % [GameState.active_map_seed, seed_a])
 	_expect(problems, GameState.active_scene_variants.is_empty(), "reset_run left %d scene variants" % GameState.active_scene_variants.size())
 	_expect(problems, GameState.escape_markers.is_empty(), "reset_run left %d escape markers" % GameState.escape_markers.size())
 	_expect(problems, GameState.extracted_players.is_empty(), "reset_run left %d extracted players" % GameState.extracted_players.size())
@@ -279,7 +281,7 @@ func _check_reset_clears(problems: Array[String]) -> void:
 	# and the two deploy strings hash to different seeds.
 	GameState.reset_run(3, "old_manor")
 	var second_run_id: String = GameState.loot_run_id
-	_expect(problems, GameState.active_map_seed == 0, "second reset_run left active_map_seed=%d (want 0)" % GameState.active_map_seed)
+	_expect(problems, GameState.active_map_seed == seed_b, "second reset_run active_map_seed=%d (want %d)" % [GameState.active_map_seed, seed_b])
 	_expect(problems, first_run_id != second_run_id, "two runs shared loot_run_id %s" % first_run_id)
 	# F-ALPHA-01/A17: the id carries a per-process token so a same-second
 	# restart (serial reset) cannot re-mint it; within a process the token

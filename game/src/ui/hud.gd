@@ -4644,6 +4644,13 @@ func reset_run_modes_for_hub() -> void:
 	GameState.active_contract_order = 1
 	GameState.end_free_play()
 	GameState.end_cleanout()
+	if GameState.active_map_seed == 0:
+		var mid: String = GameState.active_map_id
+		if mid == "":
+			mid = "thieves_den"
+		GameState.active_map_seed = GameState._run_seed_for(mid, 1)
+		if GameState.active_map_seed == 0:
+			GameState.active_map_seed = 1
 
 
 ## C-4 instrumentation: exact in-tree node counts for the elements the recorded

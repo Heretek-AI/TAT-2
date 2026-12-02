@@ -285,17 +285,22 @@ func coop_is_expansion() -> bool:
 	return bool(coop_provenance().get("expansion", false))
 
 
-func reset_run(contract_order: int, map_id: String) -> void:
+func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	var prev_phase: String = phase
 	active_contract_order = contract_order
 	if active_map_id != map_id:
 		active_mission_id = ""
 	active_map_id = map_id
-	# RE-N-14: the scene-variant seed belongs to the run, not to the process.
-	# start_contract() re-derives it from map+contract on every deploy; leaving
-	# the previous value here made the Den's seed ("thieves_den|1") leak into
-	# every later mission in the same session.
-	active_map_seed = 0
+	# RE-N-14: the scene-variant seed belongs to the run, not the process.
+	# Derived here (single derivation point) from map+contract so every entry
+	# path (contract, free play, post-capture return, tutorial) gets a
+	# deterministic non-zero seed. run_seed > 0 overrides.
+	if run_seed > 0:
+		active_map_seed = run_seed
+	else:
+		active_map_seed = _run_seed_for(map_id, contract_order)
+	if active_map_seed == 0:
+		active_map_seed = 1
 	active_scene_variants = []
 	# Free-play is a mode, not run progress: clear the live flag with the rest
 	# of the run and republish the staged choice (prep / QA autostart / deploy
@@ -493,6 +498,24 @@ func active_escape_count() -> int:
 	return count
 
 
+## Single derivation point for the per-run scene-variant seed. Mirrors
+## LevelLoaderScript._sv_fnv1a so existing map|order hashes stay identical.
+## Duplicated (not called) deliberately: game_state.gd is an autoload and
+## preloading level_loader.gd here would create a load cycle. Constants and
+## loop body are byte-identical to _sv_fnv1a. Asserted to agree in
+## test_t02_state_lifecycle.gd and test_w1d_menu_seed.gd.
+static func _run_seed_for(map_id: String, contract_order: int) -> int:
+	var mid: String = map_id
+	if mid == "":
+		mid = "old_manor"
+	var h: int = 0x811C9DC5
+	var text: String = "%s|%d" % [mid, contract_order]
+	for i: int in text.length():
+		h = (h ^ text.unicode_at(i)) & 0xFFFFFFFF
+		h = (h * 0x01000193) & 0xFFFFFFFF
+	return (h & 0x7FFFFFFF)
+
+
 ## Enter free play: stage the mode so reset_run republishes it, and publish it
 ## immediately for callers that are already past their reset (prep READY).
 func begin_free_play(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
@@ -500,10 +523,16 @@ func begin_free_play(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 	free_play_pending = true
 	pending_mission_id = mission_id
 	active_mission_id = mission_id
-	# The two "no campaign credit" modes are mutually exclusive.
 	cleanout_run = false
 	cleanout_pending = false
 	pending_cleanout_mission_id = ""
+	if active_map_seed == 0:
+		var mid: String = active_map_id
+		if mid == "":
+			mid = "guildhall"
+		active_map_seed = _run_seed_for(mid, FREE_PLAY_CONTRACT_ORDER)
+		if active_map_seed == 0:
+			active_map_seed = 1
 
 
 ## Leave free play (a normal contract deploy / normal READY). Clears both the
@@ -525,6 +554,13 @@ func begin_cleanout(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 	free_play = false
 	free_play_pending = false
 	pending_mission_id = ""
+	if active_map_seed == 0:
+		var mid: String = active_map_id
+		if mid == "":
+			mid = "guildhall"
+		active_map_seed = _run_seed_for(mid, FREE_PLAY_CONTRACT_ORDER)
+		if active_map_seed == 0:
+			active_map_seed = 1
 
 
 ## Leave Cleanout mode (a normal contract deploy / normal READY).

@@ -8042,7 +8042,24 @@ func _initialize() -> void:
 		else:
 			print("PASS: ", p4_suite[0], " ", p4_suite[1], " (", p4_ms, " ms)")
 
-	# 12.6/12.7 process-lifetime caches must not outlive the run.
+	# W1-D menu/seed: standalone SceneTree child (exit 0 + summary marker).
+	var w1d_out: Array = []
+	var w1d_args: PackedStringArray = [
+		"--headless",
+		"--path", ProjectSettings.globalize_path("res://"),
+		"--script", "res://tests/test_w1d_menu_seed.gd",
+	]
+	var w1d_t0: int = Time.get_ticks_msec()
+	var w1d_code: int = OS.execute(
+		OS.get_executable_path(), w1d_args, w1d_out, true
+	)
+	var w1d_ms: int = Time.get_ticks_msec() - w1d_t0
+	var w1d_text: String = "\n".join(PackedStringArray(w1d_out))
+	if w1d_code != 0 or w1d_text.find("W1D_MENU_SEED_SUMMARY: fails=0") < 0:
+		printerr("FAIL: W1-D menu/seed exit=", w1d_code)
+		fails += 1
+	else:
+		print("PASS: W1-D menu/seed (", w1d_ms, " ms)")
 	var am_node: Node = root.get_node_or_null("/root/AudioManager")
 	if am_node != null and am_node.has_method("cleanup_on_exit"):
 		am_node.call("cleanup_on_exit")

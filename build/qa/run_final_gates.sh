@@ -383,11 +383,13 @@ gate_marker wave2_probes "$OUT/wave2_probes.log" \
 
 # Den UI probe (#255): boots the Den mission to exercise the interactable
 # prompt, the gramophone cue and the telescope spin, then a Guildhall boot for
-# the candle emissive census. It is the slowest probe in the set (~10 min), so
-# it is its own gate with an explicit timeout rather than part of `make test`.
+# the candle emissive census (~35 s). Own gate, so it runs exactly once.
+# It used to idle forever: the ScriptTree probe defined `_run()` but had no
+# `_initialize()`, so the wrapper's 600 s timeout was the only thing that
+# ended it (fixed 2026-12-02 — `DEN_UI PASS checks=10`).
 gate_marker probe_den_ui "$OUT/probe_den_ui.log" \
-  "DEN_UI PASS" \
-  timeout 1200 flock "$LOCK" tools/godot --headless --path game \
+  "DEN_UI PASS checks=10" \
+  timeout 300 flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_ui.gd
 
 # N-P1/N-P2 authored navmesh runtime: one NavigationRegion3D per map, the 80

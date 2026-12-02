@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Wave 1/2/playtest probe group.
+#
+# These probes were added by the Wave 1 remediation, the playtest fixes and the
+# audit waves. Each is a standalone SceneTree script; this wrapper is their
+# registration point for `build/qa/run_final_gates.sh` and the gate manifest,
+# so no probe is an orphan and each runs with a hard timeout under the single
+# Godot lock.
+#
+# Marker per probe is the exact PASS string it prints on success. A probe that
+# times out, crashes or prints FAIL fails the group.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+LOCK="${TAT2_GODOT_LOCK:-/tmp/opencode/tat2-godot.lock}"
+OUT="${1:-$ROOT/docs/reports/logs/final}"
+mkdir -p "$OUT"
+LOG="$OUT/wave2_probes.log"
+: >"$LOG"
+
+# script|marker|timeout_s
+PROBES=(
+  "game/tests/probe_pt_turrets.gd|PT_TURRETS_SUMMARY: fails=0|240"
+  "game/tests/test_w1b_turret_track.gd|W1B_TURRET_TRACK_SUMMARY: fails=0|180"
+  "game/tests/probe_zip_release.gd|ZIP_RELEASE_PROBE fails=0|180"
+  "game/tests/probe_collision_ceiling.gd|STAIR_COLLISION_PROBE fails=0|180"
+  "game/tests/test_pt_mission_entry.gd|PT_MISSION_ENTRY_SUMMARY: fails=0|240"
+  "game/tests/probe_safehouse_marker.gd|SAFEHOUSE_MARKER PASS|180"
+  "game/tests/probe_door_leaves.gd|orphan_doors=0|240"
+  "game/tests/probe_w1c_void.gd|W1C_VOID_SAMPLE|180"
+  "game/tests/probe_geomat_slotmap.gd|GEOMAT_SLOTMAP PASS|180"
+)
+
+fails=0
+ran=0
+for row in "${PROBES[@]}"; do
+  IFS='|' read -r script marker tmo <<<"$row"
+  name="$(basename "$script" .gd)"
+  ran=$((ran + 1))
+  printf '== %s (timeout %ss)\n' "$name" "$tmo" >>"$LOG"
+  timeout "$tmo" flock "$LOCK" "$ROOT/tools/godot" --headless --path "$ROOT/game" \
+    --script "res://${script#game/}" >>"$LOG" 2>&1
+  code=$?
+  if [ "$code" -ne 0 ] || ! grep -q -- "$marker" "$LOG"; then
+    printf 'WAVE2_PROBE FAIL %s exit=%s want=%s\n' "$name" "$code" "$marker" >>"$LOG"
+    fails=$((fails + 1))
+  else
+    printf 'WAVE2_PROBE PASS %s\n' "$name" >>"$LOG"
+  fi
+done
+
+if [ "$fails" -eq 0 ]; then
+  echo "WAVE2_PROBES PASS ran=$ran fails=0"
+  exit 0
+fi
+echo "WAVE2_PROBES FAIL ran=$ran fails=$fails"
+exit 1

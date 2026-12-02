@@ -79,6 +79,39 @@ HEARING_STIM_JSON = (
 SCHEMA = "tat2.devices_runtime/1"
 GAME_VERSION = "Steam 1.5.193.148559"
 
+# Device parameters that are deliberately NOT parsed (documented ignore list).
+# Each entry: field name -> reason. These authored keys are present in the
+# extracted dumps but are not carried into devices_runtime.json params because
+# the runtime does not consume them (and carrying them would be data-only noise).
+# Add a field here (with a reason) instead of silently dropping it.
+IGNORED_DEVICE_PARAMS: dict[str, str] = {
+    "PowerNetworkConnectorOffsets": (
+        "list of vectors on junction; the power network builds its connector "
+        "geometry from authored mesh sockets, not this array (1 occurrence, "
+        "data-only, no consumer)."
+    ),
+    "SoundPlaybackOffset": (
+        "struct on noise_alarm; audio playback offset is driven by the cue's "
+        "authored timeline, not this field (2 occurrences, no consumer)."
+    ),
+    "LightPivotPreview": (
+        "editor/preview float on alarm_eye (default -1.0); not gameplay data "
+        "(171 occurrences, preview-only)."
+    ),
+    "Tags": (
+        "UE gameplay-tag/level-layer metadata; runtime layer filtering is "
+        "handled separately (not a device param)."
+    ),
+    "Layers": ("UE level-layer metadata; not a device param."),
+    "InstanceComponents": ("UE component array; not an authored param."),
+    "SceneRequirement": (
+        "level-variant gating consumed via the scene system, not device params."
+    ),
+    "AnyVaultSceneRequirement": (
+        "level-variant gating consumed via the scene system, not device params."
+    ),
+    "TATSceneRequirementVis": ("component ref / infra, not an authored param."),
+}
 # Family order is also the census/report order.
 FAMILY_ORDER = [
     "turret",
@@ -1084,7 +1117,17 @@ def device_params(rec: DeviceRecord, overrides: dict) -> dict:
         return out
 
     if family in ("ward_slow", "ward_blocker"):
-        return _scalar_params(props, ("ZoneSize",))
+        return _scalar_params(
+            props,
+            (
+                "ZoneSize",
+                "NewBoxExtents",
+                "Seed",
+                "LargeMeshes",
+                "HorizontalSpacing",
+                "FlipSide",
+            ),
+        )
 
     if family == "noise_alarm":
         # 11 authored overrides are 0.5 s; the other 125 carry no serialized
@@ -1101,6 +1144,12 @@ def device_params(rec: DeviceRecord, overrides: dict) -> dict:
 
     if family == "vault_door":
         out = {"variant": vault_variant(rec.cls)}
+        out.update(
+            _scalar_params(
+                props,
+                ("_locked", "_lockDirection", "AllowedToggleTransition"),
+            )
+        )
         lock = props.get("_lockConfig")
         if isinstance(lock, dict):
             out["_lockConfig"] = lock
@@ -1118,7 +1167,13 @@ def device_params(rec: DeviceRecord, overrides: dict) -> dict:
 
     if family in ("power_wall", "power_switch"):
         return _scalar_params(
-            props, ("_state", "_shouldAutoReset", "_configTimeUntilAutoReset")
+            props,
+            (
+                "_state",
+                "_shouldAutoReset",
+                "_configTimeUntilAutoReset",
+                "bHidden",
+            ),
         )
 
     if family in ("junction", "acoustic_portal"):

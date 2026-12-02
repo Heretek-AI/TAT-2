@@ -118,7 +118,10 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		x_cm = float(default_m[0]) / Geometry.CM_TO_M if default_m.size() > 0 else 30.0
 		y_cm = float(default_m[1]) / Geometry.CM_TO_M if default_m.size() > 1 else 100.0
 		z_cm = float(default_m[2]) / Geometry.CM_TO_M if default_m.size() > 2 else 350.0
-	zone_size_m = Vector3(x_cm, z_cm, y_cm) * Geometry.CM_TO_M
+	# NewBoxExtents (authored, carried in params["NewBoxExtents"]) is NOT a
+	# drop-in replacement for ZoneSize: its Z is half of ZoneSize.Z, so it
+	# describes a different (shard-cluster) extent. ZoneSize remains the source
+	# for the collision/visual box; NewBoxExtents is data-only for now.
 	zone_center_m = Vector3(0.0, z_cm * 0.005, 0.0)
 	active = initially_active
 	if _built:

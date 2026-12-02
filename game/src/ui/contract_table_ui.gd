@@ -85,6 +85,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_confirm_input(event)
 		return
 	if event.is_action_pressed("ui_cancel"):
+		FocusNavScript.mark_escape_consumed()
 		_close_ui()
 		get_viewport().set_input_as_handled()
 		return
@@ -99,6 +100,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
+			FocusNavScript.mark_escape_consumed()
 			_close_ui()
 			get_viewport().set_input_as_handled()
 
@@ -109,6 +111,7 @@ func _confirm_input(event: InputEvent) -> void:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo:
 			if kev.keycode == KEY_ESCAPE:
+				FocusNavScript.mark_escape_consumed()
 				_hide_confirm()
 				get_viewport().set_input_as_handled()
 				return

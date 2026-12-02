@@ -157,6 +157,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
 			escaped = true
 	if escaped:
+		FocusNavScript.mark_escape_consumed()
 		close()
 		get_viewport().set_input_as_handled()
 

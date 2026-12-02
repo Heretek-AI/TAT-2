@@ -753,6 +753,18 @@ LOG_GATES = {
 
 # Probe logs have no numeric floor: a named marker and a clean run are the gate.
 PROBE_GATES = {
+    # Wave 1/2 probe group: the wrapper runs nine standalone probes under the
+    # lock and prints one summary. Bound here so the group gate cannot pass with
+    # a missing or stale log (the hole an empty binding left).
+    "wave2_probes": (
+        "WAVE2_PROBES PASS",
+        "bash build/qa/run_wave2_probes.sh docs/reports/logs/final",
+    ),
+    # Den UI (#255) stays UNBOUND on purpose: its committed log was written
+    # before the free-play `clue_facts` fix (66966e5) and still carries that
+    # SCRIPT ERROR, so binding it now would fail closed on a stale artefact.
+    # A suite run at a head containing 66966e5 regenerates the log; bind it
+    # then (tracked in issue #301).
     "probe_door_walk": (
         "DOORWALK PASS",
         "tools/godot --headless --path game --script res://tests/probe_door_walk.gd",
@@ -894,7 +906,7 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_safe_dressing": (),
     "probe_turret_120_122": (),
     "probe_turret_tracking": (),
-    "wave2_probes": (),
+    "wave2_probes": ("wave2_probes",),
     "probe_den_ui": (),
     "nav_runtime_probe": ("nav_runtime_probe",),
     "probe_niagara": ("probe_niagara",),

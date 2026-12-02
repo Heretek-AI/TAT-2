@@ -6,6 +6,26 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
+## Integration final — 2026-12-02 (72-gate baseline)
+
+The 2026-12-02 integration branch closes the final-gate work at `5c17a1d`: **72/72 gates exit 0** in one
+serial `build/qa/run_final_gates.sh` run (logs in `docs/reports/logs/final/`), compile **264/0**,
+run_tests **357** `fails=0`, M2 **12/0**, E2E **311/311**, gate manifest **135**/96/39/0, audit
+**12664/12703**, errscan `new=0`, and the ratchet re-stamped `measured_on=5c17a1d`.
+
+Four gate defects were fixed at the source, not suppressed: the runner asserted `EXPECTED_GATES=67` while
+declaring 72 (now 72); `_play_knockout_gloat` called `get_tree()` on a detached controller (now guarded);
+`git`-visible `P0B_PREFIX=''` was masked by `${VAR:-default}` in `p0b_live_capture.sh` (now refused with
+exit 2); and the audio/VO markers had drifted from 135/60 to the measured 167/64. The `.ctex` "missing
+textures" were an incomplete import cache caused by a self-referential `game/assets/ue/ue` symlink, not
+missing source assets; removing it and running the documented `--import` restored the three textures
+without changing an allowlist. The documented `Thieves' Den` port copy is at `_map_display_name`,
+`contract_table_ui.gd:384` (`hud.gd:4238` twin).
+
+**Still open after this wave:** #276 (abilities batch 1 in PR #295; 53 remain), #277, #278, #279, #282,
+#283, #284, #285, #258, #262, #264, #254, #248/#91, #98, #81 (M2 clock policy), and the human-only
+#13/#87/#88.
+
 ## Wave 2026-12-02 — Wave 1 remediation, playtest fixes, three audit waves
 
 Merged at `099f559` (17 PRs). Full ledger: [`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md);

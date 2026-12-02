@@ -99,6 +99,7 @@ first.
 | E2E | `fails=0 passed=311 total=311` (T1=117 T2=111 T3=25 T4=14 S2=22 A2=22; S2's 22 already include the S2C Cleanout checks S2-13…S2-22; a2 runs inside `all`) |
 | E2E tier a2 | `SUMMARY: fails=0 passed=22 total=22` (`static_bookcase_leaves>=20`) |
 | E2E tier p2 | `P2_SUMMARY: expected_fail=0 expected_delta=0 fixed=0 unexpected_fail=0` (17/17; both pants checks are hard) |
+| gate manifest | `135 tracked / 96 reachable / 39 retired / 0 orphans` (floor 115/76, raised this wave) |
 | parity-only (P0b) | `PARITY_ONLY_SUMMARY: fails=0 passed=60 rules=11 restoration=11 expansion=0` |
 | cream suite 119 (W10-P2) | `CREAM_PROOF: GREEN passes=5 expected_fail=0`, exit 0 (the old RED proof is retired) |
 | audio control suite 121 (W10-P3/W11) | `AUDIO_CONTROL_SUMMARY: fails=0 checks=135` (switch=14/23, state=4/8, rtpc=16/50, 142 curves, music=2, music_keys=6/9) |
@@ -114,7 +115,7 @@ first.
 | P5 capture filter (U-2) | `CAPTURE_P5_FILTER_TEST PASS checks=5` |
 | `make texture-cap-check` | OK — 796 capped, 1 alpha-critical kept, 0 offenders (target set 1567 after the accepted `texture_refs 1523→1522` drop) |
 | `make audit` | exit 0, tracked baseline matches, disk-backed coverage (12664/12703 (floor 12660/12703)), 0 unexpected, exact-case 0 unexpected, 13/13 content groups |
-| `make string-audit` | `UI_STRINGS total=311 routed=311 authored=199 routed_authored=199 invented=112` (ceiling 112; one documented `Thieves' Den` map-name port copy at `_display_name_for`, currently `contract_table_ui.gd:381`; `hud.gd:4238` order-gated twin) |
+| `make string-audit` | `UI_STRINGS total=311 routed=311 authored=199 routed_authored=199 invented=112` (ceiling 112; one documented `Thieves' Den` map-name port copy at `_map_display_name`, currently `contract_table_ui.gd:384`; `hud.gd:4238` order-gated twin) |
 | perf-guard contract | `PERF_GUARD_TEST PASS checks=78 fails=0` — a wrapper/thermal-contract test, **not** a performance measurement; the sustained-run/VRAM/thermal matrix stays pending |
 | export preset guard (W12) | `EXPORT_PRESET_GUARD SELFTEST PASS checks=9 fails=0` (1 real preset + 7 sabotage + 1 literal-bang) |
 | S12 override matrix (W12) | `S12_OVERRIDE_MATRIX PASS checks=8 fails=0` |

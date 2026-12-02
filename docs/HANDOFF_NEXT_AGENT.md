@@ -1,9 +1,20 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-## 0. RESUME POINT — 2026-12-02 (~11:30 local) — integration gate GREEN
+## 0. RESUME POINT — 2026-12-02 (~19:40 local) — INTEGRATION MERGED
 
-**Repo** `<repo>` · **`main`** `b9730e1` · **integration branch** `chore/integration-final`
-**@ `39ac9a8`** (the measured tree), not yet merged.
+**Repo** `<repo>` · **`main`** `13272ae` · **PR #296 MERGED** (`c74bf4a`) · follow-up **#302 MERGED**
+(`13272ae`) · **#301 OPEN** (bind `probe_den_ui` to the ratchet after a runner regenerates its log).
+
+**The honest gap:** the committed 72-gate evidence is at `measured_on=39ac9a8`, and `main` has **four
+later commits it does not cover** — `66966e5` (free play `clue_facts`), `3b30cca` (per-probe marker),
+`59b973b` (docs + `mktemp` temp name) and `13272ae` (wave2_probes ratchet binding). Every one was verified
+locally (compile 264/0, `make test` 357/0, `DEN_UI PASS checks=10` with no SCRIPT ERROR, `make
+gate-ratchet` PASS at 66 bindings), and a run at `3b30cca` reached **gate 58 with zero failures** before it
+was stopped at the operator's request — but **no single 72/72 run covers current `main`**. Re-stamp with
+one serial `build/qa/run_final_gates.sh` before claiming the new baseline; do not move `measured_on`
+forward without it.
+
+**Old resume block (kept for the measured tree):**
 
 **72/72 gates, exit 0** at `39ac9a8` — `FINAL_GATES PASS head=39ac9a8… gates=72` — one serial
 `build/qa/run_final_gates.sh` run; logs are committed in `docs/reports/logs/final/`. The ratchet is
@@ -29,13 +40,19 @@ is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratc
 
 ### 0.2 What is left, in order
 
-1. **Resume the existing PR #296** (do not push a new branch and do not open a second PR).
-   `chore/integration-final` is already pushed and PR #296 already exists; pass
-   `hygiene / No machine-local paths` plus Sonar/CodeQL, keep every review thread resolved, and merge
-   (squash, delete branch) once CI is clean.
-2. **Merge the ready PRs after the baseline is on main:** #233 (rebases cleanly), #294 (UMG
-   check-consumers), #295 (abilities batch 1). Re-run their checks on the rebased heads.
-3. **Close #202** with the re-stamp evidence (`measured_on=39ac9a8`, poststamp, wave report).
+1. **One serial 72-gate run at the current `main`** to re-stamp the baseline over the four post-measure
+   commits above (see "The honest gap"). Then raise the ratchet floors if the counts moved, regenerate the
+   poststamp and `make gate-ratchet`.
+2. **#301**: let the runner regenerate `probe_den_ui.log` (it currently predates `66966e5` and still holds
+   that `SCRIPT ERROR`), then bind `probe_den_ui` in `PROBE_GATES` + `evidence` + `RUNNER_GATE_BINDINGS`
+   for 67 bindings and regenerate the poststamp. Never hand-assemble that log.
+3. **#202** is ready to close with the `measured_on=39ac9a8` evidence (poststamp + wave report); close it
+   with the new stamp once the run above lands.
+4. **In flight when this was written:** worktree lanes `fix/vistara-prompt` (#283) and
+   `fix/den-station-chain` (#98) — check for their PRs before starting either issue.
+5. **Merged after the baseline:** #233 (org sync), #294 (UMG check-consumers), #295 (abilities batch 1,
+   `run_tests` suite 141). If a later commit renumbers suites, trust the committed
+   `docs/reports/logs/final/run_tests.log`, not the AGENTS table.
 4. **Remaining defect backlog:** #276 (53 of 58 abilities remain; batch 1 is PR #295), #277, #278,
    #279, #282, #283, #284, #285, #258, #262, #264, #254, #248/#91, #98, #81 (decide the pinned M2
    clock policy), #13/#87/#88 (human/upstream).

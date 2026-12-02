@@ -87,7 +87,7 @@ first.
 | compile | 253 checked, 0 broken |
 | `run_tests.gd` | `SUMMARY: fails=0` (**353 PASS**; suites numbered to **136** — 119 cream, 121 audio, 122 VO, 123 AEM, 124 cubemap, 125 contract holes, 126 nav delta, 127 W1-A crank, **128-136 Wave 2 / playtest probes**) |
 | `test_m2_player.gd` | `M2_SUMMARY: fails=0` (12 PASS) |
-| P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=99` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=44` / `P1_STREET PASS checks=31 hard_limits=2` |
+| P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=99` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=73` / `P1_STREET PASS checks=31 hard_limits=2` |
 | landscape mask (P4.4) | `LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7` (`discard|raw|off`, safe-room gap comp 12/`Weightmap_20`) |
 | navmesh runtime (N-P1/P2) | `NAV_RUNTIME_PROBE checks=97 fails=0` (Guildhall 78 bidir + 2 one-way (v2), door rule, negative controls) |
 | door walk / viewmodel / Niagara probes | `DOORWALK PASS` / `VIEWMODEL_TRUTH PASS` / `NIAGARA_PROBE PASS` (3695 authored / 1048 active / 16 systems in this probe's map scope; the payload-wide census is 3308 active / 36 systems) |
@@ -575,7 +575,7 @@ tools/godot … probe_den_spawn.gd        # DEN_SPAWN PASS checks=12 fails=0
 tools/godot … probe_p1_safe.gd          # P1_SAFE PASS checks=99 fails=0
 tools/godot … probe_p1_doors.gd         # P1_DOORS checks=49 fails=0
 tools/godot … probe_p1_beams.gd         # P1_BEAMS PASS checks=9 fails=0
-tools/godot … probe_p1_ward.gd          # P1_WARD PASS checks=44
+tools/godot … probe_p1_ward.gd          # P1_WARD PASS checks=73
 tools/godot … probe_p1_street.gd        # P1_STREET PASS checks=31 hard_limits=2
 tools/godot … probe_landscape_mask.gd   # LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7
 build/qa/nav_runtime_probe.sh           # NAV_RUNTIME_PROBE checks=97 fails=0

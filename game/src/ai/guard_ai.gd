@@ -1763,6 +1763,12 @@ func _fire_ranged_at(player: CharacterBody3D, dist_m: float) -> void:
 	_face_towards(player.global_position)
 	ranged_attack_fired.emit(result)
 	NoiseBus.emit_noise(player.global_position, 10.0, self, "combat_hit")
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null:
+		var muzzle: Vector3 = global_position + Vector3.UP * 1.3
+		var hit_pt: Vector3 = player.global_position + Vector3.UP * 1.0
+		if VfxManagerRef.has_method("spawn_lightning_beam"):
+			VfxManagerRef.call("spawn_lightning_beam", self, muzzle, hit_pt, 0.35)
 
 
 func _face_towards(point: Vector3) -> void:

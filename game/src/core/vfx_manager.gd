@@ -440,6 +440,9 @@ const MAX_FOOTPRINTS: int = 24
 ## and persistent_vfx_count() exposes the live set for the ledger.
 static var _persistent_vfx: Array = []
 static var _persistent_vfx_total: int = 0
+static var _material_loader: Node = null
+static var last_vfx_request: String = ""
+static var vfx_requests: Array = []
 const MAX_PERSISTENT_VFX: int = 512
 
 
@@ -1256,6 +1259,132 @@ static func _aim_spot(spot: SpotLight3D, offset: Vector3) -> void:
 	spot.basis = Basis(x_axis, y_axis, z_axis)
 
 
+
+static func record_vfx_request(system: String) -> void:
+	last_vfx_request = system
+	if vfx_requests.size() >= 64:
+		vfx_requests.pop_front()
+	vfx_requests.append(system)
+
+
+static func last_vfx() -> String:
+	return last_vfx_request
+
+
+static func spawn_muzzle_flash(parent: Node, pos: Vector3, forward: Vector3 = Vector3.FORWARD) -> Node3D:
+	if parent == null:
+		return null
+	var root: Node3D = Node3D.new()
+	root.name = "MuzzleFlash"
+	parent.add_child(root)
+	root.global_position = pos
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2(0.35, 0.35)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var tex_path: String = "res://assets/ue/Raw/Art/Effects/WeaponImpact/vfx_MuzzleFlare01.png"
+	if ResourceLoader.exists(tex_path):
+		var t: Variant = load(tex_path)
+		if t is Texture2D:
+			mat.albedo_texture = t as Texture2D
+	mat.albedo_color = Color(1.0, 0.85, 0.5, 1.0)
+	quad.material = mat
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "MuzzleSprite"
+	mi.mesh = quad
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	var fwd: Vector3 = forward if forward.length() > 0.001 else Vector3.FORWARD
+	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	mi.basis = Basis.looking_at(fwd, up)
+	var tree: SceneTree = parent.get_tree()
+	if tree != null:
+		var tw: Tween = tree.create_tween()
+		tw.tween_property(mat, "albedo_color:a", 0.0, 0.18)
+		tree.create_timer(0.2).timeout.connect(root.queue_free)
+	return root
+
+
+static func _resolve_ue_material(ue_path: String) -> Material:
+	if _material_loader == null or not is_instance_valid(_material_loader):
+		var ll_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
+		if ll_scr == null:
+			return null
+		_material_loader = ll_scr.new()
+		var tree: SceneTree = Engine.get_main_loop() as SceneTree
+		if tree != null and tree.root != null:
+			tree.root.add_child(_material_loader)
+		if _material_loader.has_method("_load_material_dbs"):
+			_material_loader.call("_load_material_dbs")
+	if _material_loader == null or not _material_loader.has_method("get_material_for_ue"):
+		return null
+	var m: Variant = _material_loader.call("get_material_for_ue", ue_path)
+	return m as Material if m is Material else null
+
+
+static func spawn_lightning_beam(parent: Node, from_pos: Vector3, to_pos: Vector3, ttl: float = 0.35) -> Node3D:
+	if parent == null:
+		return null
+	var dist: float = (to_pos - from_pos).length()
+	if dist < 0.001:
+		return null
+	var root: Node3D = Node3D.new()
+	root.name = "LightningBeam"
+	root.set_meta("material_path", "/Game/Art/Effects/TakeDown_Electricity/Materials/M_Lightning")
+	parent.add_child(root)
+	root.global_position = from_pos
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 0.05
+	cyl.bottom_radius = 0.05
+	cyl.height = dist
+	cyl.radial_segments = 6
+	cyl.rings = 1
+	var mat: Material = _resolve_ue_material("/Game/Art/Effects/TakeDown_Electricity/Materials/M_Lightning")
+	if mat == null:
+		var fb := StandardMaterial3D.new()
+		fb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fb.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		fb.albedo_color = Color(0.5, 0.7, 1.0, 0.9)
+		fb.emission_enabled = true
+		fb.emission = Color(0.4, 0.6, 1.0)
+		fb.emission_energy_multiplier = 3.0
+		mat = fb
+		root.set_meta("material_fallback", true)
+	else:
+		root.set_meta("material_fallback", false)
+	cyl.material = mat
+	var beam: MeshInstance3D = MeshInstance3D.new()
+	beam.name = "LightningShaft"
+	beam.mesh = cyl
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	beam.global_position = (from_pos + to_pos) * 0.5
+	var offset: Vector3 = to_pos - from_pos
+	var y_axis: Vector3 = offset.normalized()
+	var up_hint: Vector3 = Vector3.UP
+	if absf(y_axis.dot(Vector3.UP)) > 0.99:
+		up_hint = Vector3.RIGHT
+	var x_axis: Vector3 = up_hint.cross(y_axis).normalized()
+	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
+	beam.basis = Basis(x_axis, y_axis, z_axis)
+	var glow: OmniLight3D = OmniLight3D.new()
+	glow.name = "LightningGlow"
+	glow.light_color = Color(0.5, 0.7, 1.0)
+	glow.omni_range = 4.0
+	glow.light_energy = 2.0
+	glow.shadow_enabled = false
+	root.add_child(glow)
+	glow.global_position = to_pos
+	var tree: SceneTree = parent.get_tree()
+	if tree != null:
+		tree.create_timer(ttl).timeout.connect(root.queue_free)
+	return root
+
+
 ## Drops every process-lifetime VFX resource so shutdown reports no leaks.
 static func cleanup_static_caches() -> void:
 	_candle_quad = null
@@ -1265,3 +1394,8 @@ static func cleanup_static_caches() -> void:
 	_footprint_quad = null
 	_footprints_live.clear()
 	_persistent_vfx.clear()
+	last_vfx_request = ""
+	vfx_requests.clear()
+	if _material_loader != null and is_instance_valid(_material_loader):
+		_material_loader.queue_free()
+		_material_loader = null

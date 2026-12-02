@@ -55,6 +55,12 @@ const SHOCK_DAMAGE_TYPE := "DamageType.Shock"
 const DELAY_BEFORE_FIRST_SHOT_S := 0.1
 const DELAY_BETWEEN_SHOTS_S := 1.5
 
+## VFX request recording (#93): the authored guard ranged VFX system names.
+static var last_vfx_request: String = ""
+static var vfx_requests: Array = []
+const VFX_GUARD_SYSTEM: String = "NS_Lightings_Guard"
+const VFX_BEAM_SYSTEM: String = "NS_LightningBeam_Continuous"
+
 ## Player-side method this module calls when a shot lands. Guarded by
 ## has_method() so a missing implementation is a documented gap, not a crash.
 const PLAYER_SHOCK_METHOD := "apply_shock"
@@ -130,12 +136,29 @@ static func deliver(victim: Node, dist_m: float, source_tag: String = "guard_ran
 		"shock_applied": false,
 		"damage_type": SHOCK_DAMAGE_TYPE,
 		"hud_icon": SHOCK_HUD_ICON,
+		"vfx_system": VFX_GUARD_SYSTEM,
+		"vfx": VFX_GUARD_SYSTEM,
+		"vfx_request": VFX_GUARD_SYSTEM,
+		"vfx_requests": [VFX_GUARD_SYSTEM, VFX_BEAM_SYSTEM],
 	}
 	if victim == null:
+		_record_vfx()
 		return out
 	if victim.has_method("take_damage"):
 		victim.call("take_damage", float(out["damage"]), source_tag)
 	if victim.has_method(PLAYER_SHOCK_METHOD):
 		victim.call(PLAYER_SHOCK_METHOD, SHOCK_SECONDS, SHOCK_DAMAGE_REDUCTION_MULTIPLIER)
 		out["shock_applied"] = true
+	_record_vfx()
 	return out
+
+
+static func _record_vfx() -> void:
+	last_vfx_request = VFX_GUARD_SYSTEM
+	if vfx_requests.size() >= 64:
+		vfx_requests.pop_front()
+	vfx_requests.append(VFX_GUARD_SYSTEM)
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
+		VfxManagerRef.call("record_vfx_request", VFX_GUARD_SYSTEM)
+		VfxManagerRef.call("record_vfx_request", VFX_BEAM_SYSTEM)

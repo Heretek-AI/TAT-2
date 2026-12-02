@@ -35,6 +35,7 @@ const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
 ## (max authored 236.9539 = 24.169 m). Record path is exact so no other mesh
 ## changes scale/clamp behaviour.
 const BEAM_CARD_MESH: String = "/Game/Art/Effects/LightBeam/SM_LightBeam"
+const TURRET_HEAD_MESH: String = "/Game/Art/Gameplay/Turrets/BoltTurret/SM_TurretHead"
 const BEAM_CARD_LEN_M: float = 0.102
 ## Exact authored beam material path. The shading decision compares the full
 ## normalized path, never a suffix, so /Game/Audit/NotMI_LightBeam_SM cannot
@@ -3999,7 +4000,7 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			if spline_key != "":
 				(batches[bkey] as Dictionary)["spline"] = spline_rec
 		var batch_rec: Dictionary = batches[bkey] as Dictionary
-		if mp == BEAM_CARD_MESH or is_ward_shard or mp == GC_BOOKCASE_GLASS_MESH:
+		if mp == BEAM_CARD_MESH or is_ward_shard or mp == GC_BOOKCASE_GLASS_MESH or mp == TURRET_HEAD_MESH:
 			# One MeshInstance3D per authored card/shard so the device layer can
 			# drive its powered/active state (a MultiMesh hides instances
 			# together). Phase 2 G-2: the bookcase glass pane is also split so
@@ -5400,6 +5401,11 @@ func _finish_draw_node(
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_to_group("lightbeam_cards")
 		node.set_meta("beam_card", true)
+	if mp == TURRET_HEAD_MESH:
+		node.name = "TurretHead"
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_to_group("turret_heads")
+		node.set_meta("turret_head", true)
 	if mp == GC_BOOKCASE_GLASS_MESH:
 		# Phase 2 G-2: intact bookcase glass door in the static batch. Keep
 		# the node addressable so `_build_gc_layers` can bind it as the

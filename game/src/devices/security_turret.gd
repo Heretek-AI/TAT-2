@@ -292,6 +292,10 @@ func _build() -> void:
 	bulb.rings = 4
 	_lamp.mesh = bulb
 	_lamp.material_override = _lamp_mat
+	# A2-WHITE samples surface materials; bind on surface too.
+	_lamp.set_surface_override_material(0, _lamp_mat)
+	if _lamp.mesh != null:
+		_lamp.mesh.surface_set_material(0, _lamp_mat)
 	_lamp.position = SPOT_OFFSET_M
 	_lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lamp)

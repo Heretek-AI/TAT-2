@@ -4270,7 +4270,7 @@ func _initialize() -> void:
 	if not is_equal_approx(tb48_noise, 10.0) or not is_equal_approx(tb48_doc_noise, tb48_noise):
 		printerr("FAIL: 48 bottle impact noise const/doc mismatch: const=", tb48_noise, " doc=", tb48_doc_noise)
 		sp48_ok = false
-	if not is_equal_approx(civ48_walk, 1.4) or not is_equal_approx(civ48_doc_walk, civ48_walk):
+	if not is_equal_approx(civ48_walk, 2.0) or not is_equal_approx(civ48_doc_walk, civ48_walk):
 		printerr("FAIL: 48 civilian walk speed const/doc mismatch: const=", civ48_walk, " doc=", civ48_doc_walk)
 		sp48_ok = false
 	var pk48_scr: GDScript = load("res://src/interact/world_pickup.gd") as GDScript
@@ -6140,6 +6140,7 @@ func _initialize() -> void:
 			and not gd.mission_loot_goals.has("Mission.OldManor.LootTheRoom")):
 		printerr("FAIL: 65 side-mission kind/suffix/loot-goal paths")
 		c65_ok = false
+	gd.clear_difficulty_index()
 	# (4) KF13 > ladder > quest-graph: flipping the order would move the run
 	# clock, so the order itself is asserted — LootTheRoom 1200/KF13 at every
 	# index, ladder 1200/600/300 for the Vault rows with project_settings

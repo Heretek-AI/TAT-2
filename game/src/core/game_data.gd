@@ -84,6 +84,10 @@ var briefing_overrides: Dictionary = {}
 ## clampi(difficulty - 1, 0, 2) at deploy: the run snapshots its difficulty and
 ## the controller needs no edit. It is NOT re-read mid-run.
 var current_difficulty_index: int = -1
+
+## Test-isolation helper (issue #209): reset published difficulty index.
+func clear_difficulty_index() -> void:
+	current_difficulty_index = -1
 const BRIEFING_OVERRIDES_PATH: String = "res://data/expansion/briefing_overrides.json"
 ## G1/G2 sentinels: every fallback routing decision is counted and named so
 ## a misspelled row or map can never route silently. Export gates on these.
@@ -253,7 +257,7 @@ func _eval_keys(keys_v: Variant, x: float, fallback: float) -> float:
 	if keys.is_empty():
 		return fallback
 	var first: Dictionary = keys[0]
-	if x <= float(first.get("Time", 0.0)):
+	if x < float(first.get("Time", 0.0)):
 		return float(first.get("Value", fallback))
 	for i: int in range(keys.size() - 1):
 		var ka: Dictionary = keys[i]

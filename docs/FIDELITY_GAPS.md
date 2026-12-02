@@ -8,27 +8,40 @@ Re-run the census with the commands at the bottom.
 
 ## Wave 2026-12-02 — Wave 1 remediation, playtest fixes, three audit waves
 
-Merged at `c69b698` (11 PRs). Full ledger: [`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md);
+Merged at `099f559` (17 PRs). Full ledger: [`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md);
 audit method and corrections: [`docs/reports/audit-wave2-20261202.md`](reports/audit-wave2-20261202.md).
 
 **Closed this wave (code + measured):** turret head/smoke (#253), zipwire release detach and the permanent
 tool-swing death after a crank (#254 partial), Den prompt/gramophone/candle/telescope (#255), door leaves (#256),
 safe-house HUD icon (#257), 9 dropped device params + `MRO` ORM alias (#261), GLB authored-slot→surface map
-(#260), plugin-media/dead-RTPC/video triggers (#263), one `reset_run` per deploy + entry-path coherence (#259).
+(#260), plugin-media/dead-RTPC/video triggers (#263), one `reset_run` per deploy + entry-path coherence (#259),
+parser coverage accounting (#287), ESC focus stamp on six screens (#281), authored 1.0 m zipwire arrival (#280),
+nav door links registered on mission boot (#274), and the mantle clip resolution probe (#286 — the role table,
+the 18 `AN_Mantle_*` GLBs and `anims_manifest.json` are all correct and the clip plays headless; the original
+"no animation" symptom needs a fresh playtest to confirm or re-open).
+
+**Gate finds this wave (both were stale/incorrect, not gameplay defects):**
+- **A2-WHITE had 3 unexplained near-white meshes.** The slot map wrote `-1` ("no_glb_primitive") for four
+  surfaces whose GLB primitive *does* carry a material — the second occurrence of a repeated authored material
+  cannot match by full path because the sidecar records a different path variant. The loader honours `-1` as
+  "dropped", so those surfaces kept the glTF-default white. `parse_materials` now falls back to the same index
+  when the emitted slot is non-empty (recorded as `positional_material_fallbacks`), which rebinds exactly four
+  surfaces and leaves `mesh_materials.json` byte-identical. **A2-WHITE `unexplained=0`.**
+- **Six E2E zipwire cases still pressed RMB.** #247 moved the crank to the authored `AbilityActionPrimaryHold`
+  (LMB-hold); the E2E was last green before that PR. The cases were rewritten to the authored mapping (PR #293),
+  including T1-10-H, whose old "release pauses, re-press resumes" assertion described the removed RMB behaviour
+  and is now an explicit detach assertion.
 
 **New gaps recorded (not yet implemented):**
-- **Mantle has no animation at all** (#286): all 18 authored `AN_Mantle_*` clips exist as JSON + `.usda` but
-  **0 of 2,065 exported GLBs** are mantle clips; `_fp_play_action()` silently no-ops while the body still glides
-  for the missing clip's authored length (0.75–2.58 s). Authored `MaxHeight` is **400 cm** — the 4 m ceiling is
-  faithful, not a bug.
 - **205 of 213 authored montages never play**, 317 notifies unused (#277).
 - **~175 gameplay-bearing `TimelineComponent` records unported** (#278): 135 goo pipes, 12 vault doors,
   10 secret bookcases, 57 secret thin-wall stash pairs, 4 gates, 2 ladders, 4 portals, 14 vents.
-- **58 authored abilities have no port implementation**; 4 port tools have no authored ability (#276).
+- **58 authored abilities have no port implementation**; 4 port tools have no authored ability (#276). A 10-batch
+  plan is posted on the issue; no batch is implemented.
 - **Niagara**: 84/120 systems never placed, renderers collapsed to additive billboards, 46/49 override keys ignored (#279).
-- **`CT_WireCrank.CrankDuration` always evaluated at t = 0** (#280).
+- **`CT_WireCrank.CrankDuration` is evaluated at authored level 0** (6.0 s). Levels 1–2 (5.0 / 4.0 s) are
+  unreachable until upgrade-rank tracking exists — labelled `PORT_DECISION`, not a wire-up (#280).
 - **Dead generated keys**: `turret.fire_vfx`, `detection.json`, `clues.npc_spawners` (#263/#264 family).
-- **Nav door links never registered on mission boot** (#274) — nav stays off by default.
 - **UE 5.5 reference deltas**: menu BGM where the shipped game is silent, loading not muted, mistimed countdown/VO,
   unmapped scripted VO (#282); Vistara prompt/feedback (#283); per-scene lighting foyer +28.4 %, parlor +28.4 %,
   street +25.4 %, safe room +87.3 %, cooler/desaturated (#284); 18 of 30 keyframes unverifiable for capture-coverage

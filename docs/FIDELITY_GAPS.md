@@ -6,6 +6,38 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
+## Wave 2026-12-02 — Wave 1 remediation, playtest fixes, three audit waves
+
+Merged at `c69b698` (11 PRs). Full ledger: [`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md);
+audit method and corrections: [`docs/reports/audit-wave2-20261202.md`](reports/audit-wave2-20261202.md).
+
+**Closed this wave (code + measured):** turret head/smoke (#253), zipwire release detach and the permanent
+tool-swing death after a crank (#254 partial), Den prompt/gramophone/candle/telescope (#255), door leaves (#256),
+safe-house HUD icon (#257), 9 dropped device params + `MRO` ORM alias (#261), GLB authored-slot→surface map
+(#260), plugin-media/dead-RTPC/video triggers (#263), one `reset_run` per deploy + entry-path coherence (#259).
+
+**New gaps recorded (not yet implemented):**
+- **Mantle has no animation at all** (#286): all 18 authored `AN_Mantle_*` clips exist as JSON + `.usda` but
+  **0 of 2,065 exported GLBs** are mantle clips; `_fp_play_action()` silently no-ops while the body still glides
+  for the missing clip's authored length (0.75–2.58 s). Authored `MaxHeight` is **400 cm** — the 4 m ceiling is
+  faithful, not a bug.
+- **205 of 213 authored montages never play**, 317 notifies unused (#277).
+- **~175 gameplay-bearing `TimelineComponent` records unported** (#278): 135 goo pipes, 12 vault doors,
+  10 secret bookcases, 57 secret thin-wall stash pairs, 4 gates, 2 ladders, 4 portals, 14 vents.
+- **58 authored abilities have no port implementation**; 4 port tools have no authored ability (#276).
+- **Niagara**: 84/120 systems never placed, renderers collapsed to additive billboards, 46/49 override keys ignored (#279).
+- **`CT_WireCrank.CrankDuration` always evaluated at t = 0** (#280).
+- **Dead generated keys**: `turret.fire_vfx`, `detection.json`, `clues.npc_spawners` (#263/#264 family).
+- **Nav door links never registered on mission boot** (#274) — nav stays off by default.
+- **UE 5.5 reference deltas**: menu BGM where the shipped game is silent, loading not muted, mistimed countdown/VO,
+  unmapped scripted VO (#282); Vistara prompt/feedback (#283); per-scene lighting foyer +28.4 %, parlor +28.4 %,
+  street +25.4 %, safe room +87.3 %, cooler/desaturated (#284); 18 of 30 keyframes unverifiable for capture-coverage
+  reasons, not code (#285).
+
+**Correction ledger (claims withdrawn after re-measure):** the geometry audit's `SM_FacadeLrgA_Mid` "lost surface"
+claim (3 authored = 3 GLB primitives, withdrawn) and the 3,365-placement figure (real drops: 118 total / 81 genuine
+unique-material losses); `#236`'s guard cap closed as measured — no authored per-difficulty count exists.
+
 ## Docs/ratchet refresh — 2026-12-01 (headlines only, no new gate run)
 
 Tip `dd1f193` (PR #147 merge). No Godot run: gate evidence is unchanged from

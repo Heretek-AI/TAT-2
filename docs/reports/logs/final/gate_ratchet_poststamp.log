@@ -1,7 +1,7 @@
 == POST_STAMP gate_ratchet
 COMMAND: python3 -B tools/check_gate_ratchet.py --generating-poststamp
 CWD: .
-STARTED: 2026-12-01T22:49:57-05:00
+STARTED: 2026-12-02T00:57:41-05:00
 
 PASS: measured_on=a0030f6
 PASS: audit.coverage_den=12703
@@ -320,10 +320,10 @@ PASS: p0b_kf27_reference.log records p0b_kf27_reference.met_den=9 >= 9
 PASS: runtime_smoke_scan.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: runtime_smoke_scan.log proves runtime_smoke_scan ('RUNTIME_SMOKE_SCAN_TEST PASS checks=(\\d+) fails=0')
 PASS: runtime_smoke_scan.log records runtime_smoke_scan.checks=29 >= 29
-PASS: gate_manifest.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
+FAIL: gate_manifest.log: missing stamp pair (both STARTED: and FINISHED: are required) — an assembled artifact cannot prove a measurement
 PASS: gate_manifest.log proves gate_manifest ('GATE_MANIFEST: tracked=(\\d+) reachable=(\\d+) retired=(\\d+) orphans=(\\d+)')
-PASS: gate_manifest.log records gate_manifest.tracked=115 >= 115
-PASS: gate_manifest.log records gate_manifest.reachable=76 >= 76
+PASS: gate_manifest.log records gate_manifest.tracked=131 >= 115
+PASS: gate_manifest.log records gate_manifest.reachable=92 >= 76
 PASS: gate_manifest.log records gate_manifest.retired=39 >= 39
 PASS: gate_manifest.log records gate_manifest group 4=0 (pinned gate_manifest.orphans=0)
 PASS: e2e_errscan.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
@@ -394,13 +394,13 @@ PASS: audit.log has 164 lines >= 100
 PASS: compile.log has 36 lines >= 25
 PASS: e2e.log has 4533 lines >= 4000
 PASS: e2e_a2.log has 255 lines >= 200
-PASS: gate_manifest.log has 10 lines >= 8
+FAIL: gate_manifest.log has 2 line(s), below the pinned 8-line minimum — a gutted gate log is not a measurement
 PASS: literal_greps.log has 10 lines >= 8
 PASS: producer_tests.log has 531 lines >= 400
 PASS: run_tests.log has 3659 lines >= 3000
 PASS: string_audit.log has 35 lines >= 25
 PASS: texture_cap.log has 18 lines >= 12
-PASS: runner/binding self-check 70 gates, 65 ratchet bindings
+PASS: runner/binding self-check 72 gates, 65 ratchet bindings
 PASS: report records compile ('compile\\s*\\|\\s*244\\s*/\\s*0')
 PASS: report records run_tests ('run_tests\\s*\\|\\s*336')
 PASS: report records M2 ('M2\\s*\\|\\s*12')
@@ -408,7 +408,7 @@ PASS: report records E2E ('E2E\\s*\\|\\s*311\\s*/\\s*311')
 PASS: report records coverage ('12660\\s*/\\s*12703')
 PASS: report names measured_on=a0030f6
 
-GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
+GATE_RATCHET: FAIL (2 problem(s))
 
-EXIT: 0
-FINISHED: 2026-12-01T22:49:57-05:00
+EXIT: 1
+FINISHED: 2026-12-02T00:57:41-05:00

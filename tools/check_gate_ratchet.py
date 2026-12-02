@@ -527,13 +527,14 @@ LOG_GATES = {
         "command": "tools/godot --headless --path game --script res://tests/probe_guard_positions.gd",
         "pattern": lambda g: (
             r"GUARD_CHECK PASS map=guildhall order=2 guards=(\d+) "
-            r"buckets=(\d+)/(\d+) lounge=(\d+) lounge_marker=C_20 "
+            r"buckets=(\d+)/(\d+) roster=(\d+)/(\d+) lounge=(\d+) "
+            r"lounge_marker=C_20 "
         ),
         "minimums": [
             (1, "guards"),
             (2, "bucket_hit"),
             (3, "bucket_total"),
-            (4, "lounge"),
+            (6, "lounge"),
         ],
         "passes_key": None,
     },
@@ -541,14 +542,15 @@ LOG_GATES = {
         "command": "tools/godot --headless --path game --script res://tests/probe_guard_positions.gd -- --map=old_manor --order=3",
         "pattern": lambda g: (
             r"GUARD_CHECK PASS map=old_manor order=3 guards=(\d+) "
-            r"buckets=(\d+)/(\d+) lounge=(\d+) lounge_marker=- "
+            r"buckets=(\d+)/(\d+) roster=(\d+)/(\d+) lounge=(\d+) "
+            r"lounge_marker=- "
         ),
         "minimums": [
             (1, "guards"),
             (2, "bucket_hit"),
             (3, "bucket_total"),
         ],
-        "zero_groups": ((4, "lounge"),),
+        "zero_groups": ((6, "lounge"),),
         "passes_key": None,
     },
     "probe_niagara": {
@@ -799,7 +801,7 @@ PROBE_GATES = {
         "make test-producers && python3 build/qa/test_parse_nav.py && echo PRODUCER_TESTS PASS",
     ),
     "test_capture_p5_filter": (
-        "CAPTURE_P5_FILTER_TEST PASS checks=5",
+        "CAPTURE_P5_FILTER_TEST PASS checks=11",
         "build/qa/test_capture_p5_ui_filter.sh",
     ),
     # P0a: guard bucket/layer selection, beam axis/length and the W10-A2/A3/B1
@@ -807,13 +809,13 @@ PROBE_GATES = {
     # the authored Lounge C_20 / no-Hauntstable result and the Old Manor run,
     # not just "some guard probe passed".
     "probe_guard_positions_guildhall": (
-        "GUARD_CHECK PASS map=guildhall order=2 guards=4 buckets=4/4 lounge=1 "
-        "lounge_marker=C_20 selection=parity_approx_layer_bucket difficulty=1",
+        "GUARD_CHECK PASS map=guildhall order=2 guards=4 buckets=4/4 roster=4/4 "
+        "lounge=1 lounge_marker=C_20 selection=parity_approx_layer_bucket difficulty=1",
         "tools/godot --headless --path game --script res://tests/probe_guard_positions.gd",
     ),
     "probe_guard_positions_old_manor": (
-        "GUARD_CHECK PASS map=old_manor order=3 guards=4 buckets=4/4 lounge=0 "
-        "lounge_marker=- selection=parity_approx_layer_bucket difficulty=1",
+        "GUARD_CHECK PASS map=old_manor order=3 guards=4 buckets=4/4 roster=4/4 "
+        "lounge=0 lounge_marker=- selection=parity_approx_layer_bucket difficulty=1",
         "tools/godot --headless --path game --script res://tests/probe_guard_positions.gd -- --map=old_manor --order=3",
     ),
     "beam_geometry": (

@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Manual trigger: GitHub's 2026-12-02 Actions incident stopped pull_request
+  # workflow delivery; this lets the same real hygiene scan run on demand
+  # without weakening the check. Safe to keep.
+  workflow_dispatch:
 
 permissions:
   contents: read

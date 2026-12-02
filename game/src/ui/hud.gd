@@ -30,6 +30,9 @@ const MobileProfile := preload("res://src/core/mobile_profile.gd")
 ## so `InputGlyphs.format_legend()` prints the live bound key on the active device.
 const LOCKPICK_LEGEND_ACTIONS: Dictionary = {"SPACE": "jump", "LMB": "primary_action", "ESC": "pause"}
 const MAP_LEGEND_ACTIONS: Dictionary = {"LMB": "primary_action", "TAB": "map_toggle", "ESC": "pause"}
+## Issue #257: authored safe-room ("safe house") glyph used by the Guildhall
+## contract HUD marker. No invented glyph; path cited in probe output.
+const SAFE_ROOM_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_SafeRoom.png"
 
 const VERSION_STRING: String = "v1.5.148559"
 ## W5D: one heading at the centre tick, matching the reference HUD. The old
@@ -401,6 +404,13 @@ var _compass_poi_layer: Control
 var _compass_poi_pool: Array[TextureRect] = []
 var _poi_gold_tex: AtlasTexture
 var _poi_teal_tex: AtlasTexture
+# Safe-room (safe house) marker shown on the Guildhall contract HUD only when
+# a safe room is linked (issue #257). Authored glyph: T_Glyph_SafeRoom.png.
+var safe_room_marker: TextureRect
+var safe_room_linked: bool = false:
+	set(value):
+		safe_room_linked = value
+		_apply_safe_room_marker_visibility()
 # Compass verticality arrows (authored T_compass_verticality_arrow): shown for
 # a PoI above/below the player's eye plane, flipped for below.
 var _compass_verticality_tex: Texture2D
@@ -995,6 +1005,19 @@ func _ready() -> void:
 	_build_result_panel(_root)
 	_build_pause_menu(_root)
 
+	# Issue #257: safe-house marker on the Guildhall contract HUD, shown only
+	# when a safe room is linked. Uses the authored T_Glyph_SafeRoom icon.
+	safe_room_marker = TextureRect.new()
+	safe_room_marker.name = "SafeRoomMarker"
+	safe_room_marker.texture = load(SAFE_ROOM_ICON_PATH)
+	safe_room_marker.visible = safe_room_linked
+	safe_room_marker.custom_minimum_size = Vector2(24.0, 24.0)
+	safe_room_marker.size = Vector2(24.0, 24.0)
+	safe_room_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _root != null:
+		_root.add_child(safe_room_marker)
+	_apply_safe_room_marker_visibility()
+
 	print("TAT-2 HUD build: id=%d root_children=%d hp_frame=%d hp_fill=%d objectives=%d" % [
 		hud_build_id, _root.get_child_count(), int(debug_hud_counts().get("hp_frames", 0)),
 		int(debug_hud_counts().get("hp_fills", 0)), int(debug_hud_counts().get("objectives", 0))])
@@ -1016,6 +1039,23 @@ func _ready() -> void:
 		if not ic.is_connected("device_changed", _on_input_device_changed):
 			ic.connect("device_changed", _on_input_device_changed)
 
+
+## Issue #257: safe-house marker visibility follows the linked safe-room state.
+func _apply_safe_room_marker_visibility() -> void:
+	if safe_room_marker != null:
+		safe_room_marker.visible = safe_room_linked
+
+
+func set_safe_room_linked(linked: bool) -> void:
+	safe_room_linked = linked
+
+
+func set_safe_room_marker_visible(visible: bool) -> void:
+	safe_room_linked = visible
+
+
+func set_safe_room_marker(linked: bool) -> void:
+	safe_room_linked = linked
 
 ## W9-P3-C4: authored loot toast (`BPUI_ToastWidget` / `Toasts.MajorLootTaken`).
 ## GameState.carried_loot_changed fires once per accepted pickup; the toast is

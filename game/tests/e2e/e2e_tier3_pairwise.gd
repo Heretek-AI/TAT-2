@@ -100,8 +100,6 @@ func _t3_02_zipwire_crank_cable_hud_ring() -> void:
 			and float(rs1.get("crank_progress")) > 0.0 and hud_src.find("crank_progress") >= 0 \
 			and hud_src.find("get_active_reticle_state") >= 0
 	h.require(ok, "T3-02", "Zipwire aim validity + crank progress synced to HUD ring (%s)" % str(ok))
-	await h.free_node(arena)`,
-oldString">
 func _t3_03_smoke_noise_soundwaves_guard() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D

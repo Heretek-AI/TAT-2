@@ -74,7 +74,7 @@ func _run() -> void:
 	gs.stashed_loot_value = 100
 	gs.carried_tracking_active = true
 	gs.loot_value = 100
-	gs.mission_objectives = []
+	gs.mission_objectives.clear()
 	gs.quest_item_acquired = true
 	var before_currency: int = 0
 	var ss: Variant = root.get_node_or_null("SaveSystem")

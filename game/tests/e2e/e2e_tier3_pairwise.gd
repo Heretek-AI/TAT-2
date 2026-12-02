@@ -79,18 +79,27 @@ func _t3_02_zipwire_crank_cable_hud_ring() -> void:
 		p.call("equip_tool", "zipwire")
 		await h.step_process(1)
 		var rs0: Dictionary = p.call("get_active_reticle_state") as Dictionary
-		h.press_action("secondary_action")
-		await h.step_physics(35)
+		# GA_Hotwire_Crank = AbilityActionPrimaryHold (LMB-hold): launch (0.2 s
+		# hold) then a second LMB press attaches to the cable during travel and
+		# starts the crank channel.
+		h.press_action("primary_action")
+		for _f: int in range(60):
+			await h.step_physics(1)
+			if h.is_true(p.get("is_grappling")):
+				break
+		h.press_action("primary_action")
+		for _f: int in range(20):
+			await h.step_physics(1)
+			if h.is_true(p.get("is_wire_hanging")) and h.is_true(p.get("_is_cranking")):
+				break
+		await h.step_physics(5)
 		var rs1: Dictionary = p.call("get_active_reticle_state") as Dictionary
-		h.release_action("secondary_action")
+		h.release_action("primary_action")
 		var hud_src: String = h.read_text("res://src/ui/hud.gd")
 		ok = h.is_true(rs0.get("target_valid")) and h.is_true(rs1.get("crank_active")) \
 			and float(rs1.get("crank_progress")) > 0.0 and hud_src.find("crank_progress") >= 0 \
 			and hud_src.find("get_active_reticle_state") >= 0
 	h.require(ok, "T3-02", "Zipwire aim validity + crank progress synced to HUD ring (%s)" % str(ok))
-	await h.free_node(arena)
-
-
 func _t3_03_smoke_noise_soundwaves_guard() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D

@@ -42,15 +42,22 @@ for row in "${PROBES[@]}"; do
   name="$(basename "$script" .gd)"
   ran=$((ran + 1))
   printf '== %s (timeout %ss)\n' "$name" "$tmo" >>"$LOG"
+  # Match the marker against THIS probe's output only. Grepping the cumulative
+  # $LOG let a short marker that an earlier probe already printed (e.g.
+  # `orphan_doors=0`) satisfy a later probe that never emitted its own, so a
+  # silent skip could read as a pass.
+  probe_log="$OUT/.wave2_${name}.log"
   timeout "$tmo" flock "$LOCK" "$ROOT/tools/godot" --headless --path "$ROOT/game" \
-    --script "res://${script#game/}" >>"$LOG" 2>&1
+    --script "res://${script#game/}" >"$probe_log" 2>&1
   code=$?
-  if [ "$code" -ne 0 ] || ! grep -q -- "$marker" "$LOG"; then
+  cat "$probe_log" >>"$LOG"
+  if [ "$code" -ne 0 ] || ! grep -q -- "$marker" "$probe_log"; then
     printf 'WAVE2_PROBE FAIL %s exit=%s want=%s\n' "$name" "$code" "$marker" >>"$LOG"
     fails=$((fails + 1))
   else
     printf 'WAVE2_PROBE PASS %s\n' "$name" >>"$LOG"
   fi
+  rm -f -- "$probe_log"
 done
 
 if [ "$fails" -eq 0 ]; then

@@ -1,7 +1,7 @@
 == FINAL_GATE producer_tests
 COMMAND: qa_producer_tests
 CWD: .
-STARTED: 2026-12-02T11:52:46-05:00
+STARTED: 2026-12-02T14:03:49-05:00
 
 == tools/test_census.py
 CENSUS_CHECK_TEST PASS
@@ -353,7 +353,7 @@ PASS: LootTheRoom row carries the authored 3300/1200/1200 s
 PASS: LootTheRoom row keeps its own quest graph
 PASS: Guildhall map row keeps the shipped 7200/2700/1800 s
 PASS: a missing mission row produces no invented duration
-Wrote 1 contracts + 5 mission durations + 0 loot goal ladders -> /tmp/tmp3qf5xrde/out/contracts.json
+Wrote 1 contracts + 5 mission durations + 0 loot goal ladders -> /tmp/tmpc9g2zdlc/out/contracts.json
 PASS: main keeps the Guildhall map window separate from the Cleanout row
 PASS: main includes Mission.Guildhall.LootTheRoom in mission_durations
 PASS: the Cleanout row is labelled as a side mission
@@ -378,7 +378,7 @@ PASS: 8-bit face mean keeps the historical values
 PASS: HDR without a linear mean exposes no invented energy
 PASS: a missing face file is rejected
 PASS: a non-finite face mean is rejected
-cubemaps: 2 converged, 0 rejected -> /tmp/tmphu9fq8y_/out/cubemaps.json
+cubemaps: 2 converged, 0 rejected -> /tmp/tmpbe6dulut/out/cubemaps.json
   cubemap_ground_floor_01      /Game/MaterialLibrary/Utility/cubemap_ground_floor_01 4x4 hdrlinear py_lum=0.000286 ny_lum=0.000286
   daylight                     /Game/MaterialLibrary/Utility/daylight 4x4 pngsrgb py_lum=0.294125 ny_lum=0.294125
 PASS: main writes the cubemap index schema
@@ -424,7 +424,7 @@ ok real: Curve_GamepadLookEdgeBoost emitted with keys
 ok real: payload matches the game_data.gd curve contract
 PASS: 35 checks
 == tools/test_parse_devices_coverage.py
-wrote parser coverage (17 unclassified) -> /tmp/parse_devices_cov_f9g1jvrw/parser_coverage/parse_devices.json
+wrote parser coverage (17 unclassified) -> /tmp/parse_devices_cov_b58h3zul/parser_coverage/parse_devices.json
 PASS: producer run ok
 PASS: coverage report written
 PASS: unknown param recorded
@@ -514,17 +514,17 @@ PASS: 10 checks
 == tools/test_parse_level_splines.py
 ..........
 ----------------------------------------------------------------------
-Ran 10 tests in 0.009s
+Ran 10 tests in 0.007s
 
 OK
 == tools/test_parse_materials_coverage.py
 material index: absent, using legacy name/path filter
-Resolved 0 materials (0 with real params) -> /tmp/parse_materials_cov_s0rwi64r/gen/materials.json
+Resolved 0 materials (0 with real params) -> /tmp/parse_materials_cov_onbv2ueg/gen/materials.json
 albedo_source counts: {}
-Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_cov_s0rwi64r/gen/mesh_materials.json
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_cov_onbv2ueg/gen/mesh_materials.json
 meshes with degenerate-filtered primitives: 0 (0 primitives)
-wrote slot-order provenance (0 entries) -> /tmp/parse_materials_cov_s0rwi64r/gen/mesh_materials_provenance.json
-wrote parser coverage (1 unclassified) -> /tmp/parse_materials_cov_s0rwi64r/gen/parser_coverage/parse_materials.json
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_cov_onbv2ueg/gen/mesh_materials_provenance.json
+wrote parser coverage (1 unclassified) -> /tmp/parse_materials_cov_onbv2ueg/gen/parser_coverage/parse_materials.json
 PASS: coverage report written
 PASS: unknown param recorded
 MATERIALS_COVERAGE_TEST PASS checks=2
@@ -536,32 +536,32 @@ PASS: MI_DresserTable_Inst present in materials.json
 PASS: MI_DresserTable_Inst orm binds RMA
 PASS: MI_DresserTable_Inst no phantom FloorLamp emissive
 material index: absent, using legacy name/path filter
-Resolved 2 materials (0 with real params) -> /tmp/parse_materials_test_k7qv_9wx/gen/materials.json
+Resolved 2 materials (0 with real params) -> /tmp/parse_materials_test_aoz6kqq5/gen/materials.json
 albedo_source counts: {'authored': 1, 'none': 1}
-Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_k7qv_9wx/gen/mesh_materials.json
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_aoz6kqq5/gen/mesh_materials.json
 meshes with degenerate-filtered primitives: 0 (0 primitives)
-wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_k7qv_9wx/gen/mesh_materials_provenance.json
-wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_k7qv_9wx/gen/parser_coverage/parse_materials.json
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_aoz6kqq5/gen/mesh_materials_provenance.json
+wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_aoz6kqq5/gen/parser_coverage/parse_materials.json
 PASS: synthetic child present
 PASS: synthetic parent present
 PASS: synthetic child no inherited emissive
 PASS: synthetic child orm binds RMA
 PASS: synthetic parent keeps emissive
 material index: absent, using legacy name/path filter
-Resolved 3 materials (0 with real params) -> /tmp/parse_materials_test_k7qv_9wx/gen2/materials.json
+Resolved 3 materials (0 with real params) -> /tmp/parse_materials_test_aoz6kqq5/gen2/materials.json
 albedo_source counts: {'authored': 2, 'none': 1}
-Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_k7qv_9wx/gen2/mesh_materials.json
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_aoz6kqq5/gen2/mesh_materials.json
 meshes with degenerate-filtered primitives: 0 (0 primitives)
-wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_k7qv_9wx/gen2/mesh_materials_provenance.json
-wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_k7qv_9wx/gen2/parser_coverage/parse_materials.json
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_aoz6kqq5/gen2/mesh_materials_provenance.json
+wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_aoz6kqq5/gen2/parser_coverage/parse_materials.json
 PASS: synthetic child with emissive keeps emissive
 material index: absent, using legacy name/path filter
-Resolved 5 materials (2 with real params) -> /tmp/parse_materials_test_k7qv_9wx/gen3/materials.json
+Resolved 5 materials (2 with real params) -> /tmp/parse_materials_test_aoz6kqq5/gen3/materials.json
 albedo_source counts: {'authored': 2, 'none': 3}
-Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_k7qv_9wx/gen3/mesh_materials.json
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_aoz6kqq5/gen3/mesh_materials.json
 meshes with degenerate-filtered primitives: 0 (0 primitives)
-wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_k7qv_9wx/gen3/mesh_materials_provenance.json
-wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_k7qv_9wx/gen3/parser_coverage/parse_materials.json
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_aoz6kqq5/gen3/mesh_materials_provenance.json
+wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_aoz6kqq5/gen3/parser_coverage/parse_materials.json
 PASS: inherited emissive texture survives when parent has colour
 PASS: inherited emissive colour survives
 
@@ -604,10 +604,10 @@ PARSE_UMG_TEST PASS
 t: CHECK PASS (2 file(s) identical)
 PASS: check_tree identical passes
 t: CHECK FAILED: 1 drifted file(s)
-  sub/b.json: differs from /tmp/producer_cli_test_8it3sww1/real/sub/b.json
+  sub/b.json: differs from /tmp/producer_cli_test_a79sgw4p/real/sub/b.json
 PASS: check_tree drift fails
 t: CHECK FAILED: 1 drifted file(s)
-  a.json: missing in /tmp/producer_cli_test_8it3sww1/real
+  a.json: missing in /tmp/producer_cli_test_a79sgw4p/real
 PASS: check_tree missing fails
 t: CHECK FAILED: producer wrote no files
 PASS: check_tree empty build fails
@@ -827,7 +827,7 @@ PASS: prompt contrast is high and unclipped
 PASS: briefing finds the 11 ink lines with no overflow
 PASS: pause dim ratio measures the darkened world
 PASS: pause blur ratio measures the softened world
-UI_PIXEL_STATS dir=/tmp/tmp79ywddyh frames=5
+UI_PIXEL_STATS dir=/tmp/tmp8q8w9k9m frames=5
   briefing@240x180  briefing lines=11 last_y=142 margin=20 overflow=False
   doors@240x160  prompt contrast=12.77 ink=400 clip=-
   pause@240x160  modal contrast=1.00 ink=800 clip=-  pause dim=0.4941 blur=0.0632
@@ -835,7 +835,7 @@ UI_PIXEL_STATS dir=/tmp/tmp79ywddyh frames=5
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS PASS rows=5
 PASS: clean capture reports PASS
-UI_PIXEL_STATS dir=/tmp/tmp79ywddyh frames=5
+UI_PIXEL_STATS dir=/tmp/tmp8q8w9k9m frames=5
   briefing@240x180  briefing lines=11 last_y=142 margin=20 overflow=False
   doors@240x160  prompt contrast=12.77 ink=400 clip=-
   pause@240x160  modal contrast=1.00 ink=800 clip=-  pause dim=0.4941 blur=0.0632
@@ -843,14 +843,14 @@ UI_PIXEL_STATS dir=/tmp/tmp79ywddyh frames=5
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS PASS rows=5
 PASS: clean capture passes --strict
-UI_PIXEL_STATS dir=/tmp/tmp7x43yj7j frames=2
+UI_PIXEL_STATS dir=/tmp/tmpi6z_bc9k frames=2
   doors_clip@240x160  prompt contrast=1.00 ink=490 clip=right
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS FAIL doors_clip@240x160 prompt contrast 1.00 < 4.5
 UI_PIXEL_STATS FAIL doors_clip@240x160 prompt text clipped at right
 UI_PIXEL_STATS SUMMARY rows=2 fails=2
 PASS: text clipped at the ROI edge fails --strict
-UI_PIXEL_STATS dir=/tmp/tmp3nr875qw frames=2
+UI_PIXEL_STATS dir=/tmp/tmp06az1g0z frames=2
   pause@240x160  modal contrast=1.00 ink=1072 clip=-  pause dim=0.498 blur=0.8911
   pause_backdrop@240x160  modal contrast=1.00 ink=672 clip=-
 UI_PIXEL_STATS FAIL pause@240x160 blur_ratio 0.89 > 0.60
@@ -878,7 +878,7 @@ test_zero_span_ignores_authored_override (__main__.ComputeRenderFpsTest.test_zer
 test_zero_span_single_pose_is_left_alone (__main__.ComputeRenderFpsTest.test_zero_span_single_pose_is_left_alone) ... ok
 
 ----------------------------------------------------------------------
-Ran 18 tests in 0.005s
+Ran 18 tests in 0.003s
 
 OK
 PASS positive merge + per-map areas
@@ -900,4 +900,4 @@ FETCH_VGMSTREAM_TEST checks=7 fails=0
 PRODUCER_TESTS PASS
 
 EXIT: 0
-FINISHED: 2026-12-02T11:55:37-05:00
+FINISHED: 2026-12-02T14:05:31-05:00

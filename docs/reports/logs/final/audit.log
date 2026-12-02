@@ -1,7 +1,7 @@
 == FINAL_GATE audit
 COMMAND: make audit
 CWD: .
-STARTED: 2026-12-02T11:56:19-05:00
+STARTED: 2026-12-02T14:06:00-05:00
 
 python3 tools/check_content_overrides.py
 Override rule table:
@@ -140,7 +140,7 @@ freshness tables: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 01:3
 freshness project_ini: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 01:33, 1 outputs)
 freshness input_actions: fresh (newest src 2026-11-21 20:41, oldest out 2026-12-02 01:33, 1 outputs)
 freshness mesh_collision: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 01:33, 1 outputs)
-freshness materials: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 03:25, 3 outputs)
+freshness materials: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 13:30, 3 outputs)
 freshness audio: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 01:34, 2 outputs)
 freshness weather: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 01:33, 17 outputs)
 freshness vfx: fresh (newest src 2026-11-29 23:52, oldest out 2026-12-02 01:33, 3 outputs)
@@ -166,4 +166,4 @@ baseline: matches /home/john/Projects/TAT-2/tools/audit_baseline.json
 AUDIT PASS
 
 EXIT: 0
-FINISHED: 2026-12-02T11:56:33-05:00
+FINISHED: 2026-12-02T14:06:10-05:00

@@ -3,11 +3,11 @@
 ## 0. RESUME POINT — 2026-12-02 (~11:30 local) — integration gate GREEN
 
 **Repo** `<repo>` · **`main`** `b9730e1` · **integration branch** `chore/integration-final`
-**@ `fe36e87`** (the measured tree), not yet merged.
+**@ `39ac9a8`** (the measured tree), not yet merged.
 
-**72/72 gates, exit 0** at `fe36e87` — `FINAL_GATES PASS head=fe36e87… gates=72` — one serial
+**72/72 gates, exit 0** at `39ac9a8` — `FINAL_GATES PASS head=39ac9a8… gates=72` — one serial
 `build/qa/run_final_gates.sh` run; logs are committed in `docs/reports/logs/final/`. The ratchet is
-re-stamped `measured_on=fe36e87`, `report` = `docs/reports/wave-20261202-playthrough-audit.md` (which
+re-stamped `measured_on=39ac9a8`, `report` = `docs/reports/wave-20261202-playthrough-audit.md` (which
 quotes `compile | 264/0`, `run_tests | 357`, `M2 | 12`, `E2E | 311/311`, `12664/12703`), the poststamp
 is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratchet` PASSes.
 
@@ -34,7 +34,7 @@ is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratc
    resolve every review thread, then merge (squash, delete branch).
 2. **Merge the ready PRs after the baseline is on main:** #233 (rebases cleanly), #294 (UMG
    check-consumers), #295 (abilities batch 1). Re-run their checks on the rebased heads.
-3. **Close #202** with the re-stamp evidence (`measured_on=fe36e87`, poststamp, wave report).
+3. **Close #202** with the re-stamp evidence (`measured_on=39ac9a8`, poststamp, wave report).
 4. **Remaining defect backlog:** #276 (53 of 58 abilities remain; batch 1 is PR #295), #277, #278,
    #279, #282, #283, #284, #285, #258, #262, #264, #254, #248/#91, #98, #81 (decide the pinned M2
    clock policy), #13/#87/#88 (human/upstream).

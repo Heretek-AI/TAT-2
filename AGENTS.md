@@ -82,7 +82,7 @@ If a headless run reports missing textures (`T1-01-C`, `moon_visible=0.0`), the
 import cache is incomplete — run `tools/godot --headless --path game --import`
 first.
 
-| Gate | Passing value (72-gate set measured_on `fe36e87`, logs in `docs/reports/logs/final/` — raise, never lower) |
+| Gate | Passing value (72-gate set measured_on `39ac9a8`, logs in `docs/reports/logs/final/` — raise, never lower) |
 |---|---|
 | compile | 264 checked, 0 broken |
 | `run_tests.gd` | `SUMMARY: fails=0` (**357 PASS**; suites numbered to **140** — 119 cream, 121 audio, 122 VO, 123 AEM, 124 cubemap, 125 contract holes, 126 nav delta, 127 W1-A crank, **128-136 Wave 2 / playtest probes**, 137 nav door links, 138 wire-crank curve, 139 mantle clips, 140 ESC focus stamp) |
@@ -121,7 +121,7 @@ first.
 | S12 override matrix (W12) | `S12_OVERRIDE_MATRIX PASS checks=8 fails=0` |
 | vgmstream hash contract (W12) | `FETCH_VGMSTREAM_TEST checks=7 fails=0` (inside `producer_tests`) |
 | navmesh path rejection (W12) | `navmesh_spike.sh` escaping/metacharacter `TAT2_NAV_JSON` exit 2 (inside `p0b_route_self_test`) |
-| `make gate-ratchet` | PASS (`measured_on=fe36e87`; floors raised, never lowered) |
+| `make gate-ratchet` | PASS (`measured_on=39ac9a8`; floors raised, never lowered) |
 
 The 2026-11-27 **Phase 1/2 integration** merged the six P4/GC/nav/audio/UI
 lanes and then fast-forwarded the mirrors lane to `07ecb56` (no conflict). It

@@ -1,17 +1,17 @@
 FINAL_GATE_RUN
-started: 2026-12-02T11:25:32-05:00
+started: 2026-12-02T13:42:28-05:00
 root: .
-head: fe36e873ff9dc0d68b895767fc64508135f44c25
+head: 39ac9a8cf77ded6a2ba4e05917715a6c3b4b8b10
 branch: chore/integration-final
 godot: 4.7.2.stable.official.ed1daf0bf
 godot_bin: tools/godot
 lock: /tmp/opencode/tat2-godot.lock
-uncommitted_entries_at_start: 82
-host: Linux 7.4.0-0.rc4.261125g4dce97c6c265.35.fc46.x86_64 x86_64
+uncommitted_entries_at_start: 5
+host: Linux 7.4.0-0.rc5.40.fc46.x86_64 x86_64
 nproc: 32
 runner: build/qa/run_final_gates.sh
 
-FINAL_GATES start head=fe36e873ff9dc0d68b895767fc64508135f44c25 branch=chore/integration-final godot=4.7.2.stable.official.ed1daf0bf
+FINAL_GATES start head=39ac9a8cf77ded6a2ba4e05917715a6c3b4b8b10 branch=chore/integration-final godot=4.7.2.stable.official.ed1daf0bf
 FINAL_GATE name=gate_manifest exit=0 log=docs/reports/logs/final/gate_manifest.log
 FINAL_MARKER name=gate_manifest marker=GATE_MANIFEST: PASS
 FINAL_GATE name=compile exit=0 log=docs/reports/logs/final/compile.log
@@ -129,7 +129,7 @@ FINAL_MARKER name=p0b_kf27_reference marker=P0B_KF27_REF pose=upper_foyer met=9/
 FINAL_GATE name=p0b_route_self_test exit=0 log=docs/reports/logs/final/p0b_route_self_test.log
 FINAL_MARKER name=p0b_route_self_test marker=P0B_ROUTE_SELFTEST PASS checks=62 fails=0
 FINAL_GATE name=runtime_smoke exit=0 log=docs/reports/logs/final/runtime_smoke.log
-FINAL_SMOKE_GODOT_LOG /home/john/Projects/TAT-2/docs/reports/logs/final/runtime_smoke_godot.log (from /tmp/tat2-smoke-qdBKQw.log)
+FINAL_SMOKE_GODOT_LOG /home/john/Projects/TAT-2/docs/reports/logs/final/runtime_smoke_godot.log (from /tmp/tat2-smoke-lqsH4c.log)
 FINAL_GATE name=runtime_smoke_scan exit=0 log=docs/reports/logs/final/runtime_smoke_scan.log
 FINAL_MARKER name=runtime_smoke_scan marker=RUNTIME_SMOKE_SCAN_TEST PASS
 FINAL_GATE name=producer_tests exit=0 log=docs/reports/logs/final/producer_tests.log
@@ -151,5 +151,5 @@ FINAL_GATE name=audit exit=0 log=docs/reports/logs/final/audit.log
 FINAL_GATE name=texture_cap exit=0 log=docs/reports/logs/final/texture_cap.log
 FINAL_GATE name=perf_guard_contract exit=0 log=docs/reports/logs/final/perf_guard_contract.log
 FINAL_GATE name=gate_ratchet exit=0 log=docs/reports/logs/final/gate_ratchet.log
-FINAL_GATES PASS head=fe36e873ff9dc0d68b895767fc64508135f44c25 gates=72
+FINAL_GATES PASS head=39ac9a8cf77ded6a2ba4e05917715a6c3b4b8b10 gates=72
 FINAL_GATES evidence=/home/john/Projects/TAT-2/docs/reports/logs/final summary=/home/john/Projects/TAT-2/docs/reports/logs/final/final-summary.txt

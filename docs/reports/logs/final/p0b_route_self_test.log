@@ -1,7 +1,7 @@
 == FINAL_GATE p0b_route_self_test
 COMMAND: qa_route_self_test
 CWD: .
-STARTED: 2026-12-02T11:51:13-05:00
+STARTED: 2026-12-02T14:02:16-05:00
 
 bash -n build/qa/route_driver.sh
 bash -n build/qa/p0b_route.sh
@@ -33,7 +33,7 @@ p0b_live_capture.sh refuses a traversing P0B_PREFIX (exit 2, canary preserved)
 p0b_live_capture.sh accepts a normal P0B_PREFIX (validation passes)
 route_driver.sh accepts a normal --tag (reaches the Godot stage)
 tracked den_telescope/driver.log sha256 unchanged (0f0d93f7540243a036cc53cb6b2bb2217b43ce24a4c3af99d221126ecfcb0cba)
-P0B_ROUTE_WALL mode=self-test exit=0 wall=1s (headless, no GPU render)
+P0B_ROUTE_WALL mode=self-test exit=0 wall=0s (headless, no GPU render)
 manifest: /home/john/Projects/TAT-2/build/qa/p0b_route/selftest/manifest.json
 log:      /home/john/Projects/TAT-2/docs/reports/logs/final/self-test/self-test.log
 P0B_ROUTE_SELFTEST ok S24 does not use the Lounge beam_close pose
@@ -78,4 +78,4 @@ P0B_ROUTE_SELFTEST_SUMMARY checks=62 fails=0
 P0B_ROUTE_SELFTEST PASS checks=62 fails=0
 
 EXIT: 0
-FINISHED: 2026-12-02T11:51:15-05:00
+FINISHED: 2026-12-02T14:02:18-05:00

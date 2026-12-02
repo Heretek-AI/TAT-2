@@ -79,9 +79,9 @@ The single-Godot lock was deadlocked three different ways: a probe hung at 0 % C
 
 ## 6. Final gates
 
-One serial `build/qa/run_final_gates.sh` run at `fe36e87` (logs committed under
+One serial `build/qa/run_final_gates.sh` run at `39ac9a8` (logs committed under
 `docs/reports/logs/final/`). **72/72 gates, exit 0**, no expected failure; the ratchet is
-re-stamped `measured_on=fe36e87` against this report.
+re-stamped `measured_on=39ac9a8` against this report.
 
 | Gate | Measured |
 |---|---|
@@ -92,7 +92,7 @@ re-stamped `measured_on=fe36e87` against this report.
 | P1 probes | SAFE 99 / DOORS 49 / BEAMS 9 / WARD 73 / STREET 31 |
 | gate manifest | 135 tracked / 96 reachable / 39 retired / 0 orphans |
 | audit | AUDIT PASS, coverage 12664/12703 |
-| e2e errscan | `new=0` (e2e 31/33, a2 0/2, run_tests 511/638 after the cache repair) |
+| e2e errscan | `new=0` (e2e 31/33, a2 0/2, run_tests 498/638 after the cache repair) |
 | P5 UI | 54 checks + `GEM_PAYLOAD layers=21` |
 | nav / GC / locks | NAV 97/0, GC 55/0, locks 162 = 152 containers + 10 door nodes |
 | audio / VO / cream | audio 167/0, VO 64/0, `CREAM_PROOF: GREEN passes=5` |
@@ -118,7 +118,7 @@ Gate findings fixed at the source, not allowlisted:
   `provider.Mount()` (`5c17a1d`);
 - the ratchet's guard/capture evidence regexes predated the `roster=4/4` probe field and
   the 11-check filter, and the committed poststamp was a failed artifact; both are fixed
-  and the poststamp is regenerated through the canary wrapper (`fe36e87`).
+  and the poststamp is regenerated through the canary wrapper (`39ac9a8`).
 
 The 63 missing-texture ERROR lines from v9 (45 e2e + 18 run_tests) were **not** an
 extraction gap: the three source PNGs exist, but `game/assets/ue/ue` was a self-referential

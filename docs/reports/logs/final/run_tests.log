@@ -1,7 +1,7 @@
 == FINAL_GATE run_tests
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/run_tests.gd
 CWD: .
-STARTED: 2026-12-02T11:25:40-05:00
+STARTED: 2026-12-02T13:42:33-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -262,8 +262,8 @@ WARNING: [level_loader] material flat white: '/Engine/BasicShapes/BasicShapeMate
          [2] _build_one_draw_item (res://src/core/level_loader.gd:5552)
          [3] load_sublevels_async (res://src/core/level_loader.gd:7994)
 COL_PLANAR /Game/Art/Effects/WardZones/SM_SlowWardZone_Quad instances=78 skipped=1
-AUTHORED_COLLISION meshes=703 hull=698 authored_elements=641 complex=44 no_record=0 prims=380 convex=2739 absent=5 no_collision=13 query_only=5 reduced=35 shapes_per_instance_avg=1.10 elements=3710 load_ms=333
-ROUGHNESS_BAKE count=87 pixels=72220672 ms=5196 bytes=96294196 hits=39 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=703 hull=698 authored_elements=641 complex=44 no_record=0 prims=380 convex=2739 absent=5 no_collision=13 query_only=5 reduced=35 shapes_per_instance_avg=1.10 elements=3710 load_ms=230
+ROUGHNESS_BAKE count=87 pixels=72220672 ms=3405 bytes=96294196 hits=39 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=196 axis=col2 length_slot=2 clamp=none max_scale=236.9539 max_length_m=24.169
 BEAM_AXIS cards=196 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=24819 applied=24180 duplicate=547 name_skipped=6 wardbox=39 moonshape=47 clamp=287 clamp_worst=500.00x mirrored=780 origin_markers_skipped=0 skipped_merged=0 from_graph=4 graph_missing=0 mirrored_bases=779 mirrored_multimesh=746 mirrored_single=33 mirrored_splits=86 mirrored_cull_front=177 mirrored_cull_disabled=0 mirrored_mesh_bytes=1501416 mirrored_mesh_count=11 mirrored_unbaked=0
@@ -315,7 +315,7 @@ WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D ba
          [2] _move_ai (res://src/ai/guard_ai.gd:1674)
          [3] _physics_process (res://src/ai/guard_ai.gd:1602)
 PASS: Old Manor mission spawned 6 guards, 294 loot items and 120 doors / 176 leaves
-PASS: pivot-mesh door swings 90 degrees (rot=1.557)
+PASS: pivot-mesh door swings 90 degrees (rot=1.555)
 TAT-2 endgame: phase=endgame reason=objective_complete window_s=600.0 doors=10/10
 PASS: Ghost stealth bonus 1.25x verified
 WARNING: [level_loader] prop GLB 'res://assets/ue/Content/Art/Environment/City/Architecture/Doorways/SM_DoorCityExtA.glb' has no authored slot list (loader=false); its surfaces stay on the white glTF default
@@ -323,7 +323,7 @@ WARNING: [level_loader] prop GLB 'res://assets/ue/Content/Art/Environment/City/A
      GDScript backtrace (most recent call first):
          [0] bind_prop_scene_materials (res://src/core/level_loader.gd:2415)
          [1] _ready (res://src/interact/lockable_door.gd:145)
-         [2] _initialize (res://tests/run_tests.gd:202)
+         [2] _initialize (res://tests/run_tests.gd:210)
 PASS: LockableDoor lockpick progress & prompt verified
 TAT-2 HUD build: id=2 root_children=30 hp_frame=1 hp_fill=1 objectives=1
 WeatherQuality: desktop level=2 (0=low 1=medium 2=high) for preset 'midnight_clear_thieves_den'
@@ -349,8 +349,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7994)
 MIRROR_SPLIT mp=/Game/Art/Environment/Props/Furniture/Tables/SM_DiningTable_2m_End mode=native pos=1 neg=1 surfaces=3 bytes=0
-AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=333
-ROUGHNESS_BAKE count=35 pixels=26738688 ms=1829 bytes=35651569 hits=6 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=230
+ROUGHNESS_BAKE count=35 pixels=26738688 ms=1215 bytes=35651569 hits=6 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=2440 applied=2434 duplicate=5 name_skipped=0 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.38x mirrored=2 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=2 mirrored_multimesh=1 mirrored_single=1 mirrored_splits=2 mirrored_cull_front=0 mirrored_cull_disabled=0 mirrored_mesh_bytes=36000 mirrored_mesh_count=1 mirrored_unbaked=0
 MIRROR_RECON bases=2 multimesh=1 single=1 split=2 cull_front=0 cull_disabled=0 baked=1 baked_bytes=36000 unbaked=0 suppressed=0 ok=true
 TAT-2 Loaded thieves_den: meshes=2434 lights=13
@@ -378,7 +378,7 @@ If you want to set size, change the anchors or consider using set_deferred().
      at: _set_size (scene/gui/control.cpp:1519)
      GDScript backtrace (most recent call first):
          [0] _ready (res://src/ui/ledger_ui.gd:125)
-         [1] _initialize (res://tests/run_tests.gd:302)
+         [1] _initialize (res://tests/run_tests.gd:310)
 WeatherQuality: desktop level=2 (0=low 1=medium 2=high) for preset 'midnight_clear_mission_lobby'
 TAT-2 IBL: skylight_cubemap=/Game/MaterialLibrary/Utility/Cubemap_GroundFloor_01 converted=res://assets/ue/Raw/MaterialLibrary/Utility/Cubemap_GroundFloor_01.exr available=false sky_contribution=0.0 gi=ssil ao=true
 TAT-2 exposure: preset=midnight_clear_mission_lobby mode=AGX exposure=1.150 authored_bias=-0.5 ev100_night=-3.0 authored_curve_bias=-4.00 (curve recorded, not applied)
@@ -394,7 +394,7 @@ WARNING: [level_loader] level Niagara: 6 placements across 1 systems in 4 chunk 
          [3] _build_stage (res://src/ui/mission_prep_ui.gd:784)
          [4] _build_all (res://src/ui/mission_prep_ui.gd:446)
          [5] _ready (res://src/ui/mission_prep_ui.gd:239)
-         [6] _initialize (res://tests/run_tests.gd:303)
+         [6] _initialize (res://tests/run_tests.gd:311)
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=1)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
@@ -407,7 +407,7 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [6] _build_stage (res://src/ui/mission_prep_ui.gd:784)
          [7] _build_all (res://src/ui/mission_prep_ui.gd:446)
          [8] _ready (res://src/ui/mission_prep_ui.gd:239)
-         [9] _initialize (res://tests/run_tests.gd:303)
+         [9] _initialize (res://tests/run_tests.gd:311)
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Walls/SM_Urban_Ext_Corner_1x6 mode=native pos=45 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Industrial/SM_WallPipe_TurnB mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_Mid_6x4 mode=baked pos=0 neg=2 surfaces=3 bytes=2177712
@@ -472,7 +472,7 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Side_4x8 mod
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4 mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Corner_4x4x8 mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Civic/Exterior/SM_Civic_CornerB_Wall_Ext_2x8 mode=baked pos=2 neg=2 surfaces=2 bytes=28944
-ROUGHNESS_BAKE count=22 pixels=15728640 ms=1123 bytes=20971511 hits=11 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=22 pixels=15728640 ms=669 bytes=20971511 hits=11 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=2109 applied=2105 duplicate=0 name_skipped=4 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.00x mirrored=146 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=146 mirrored_multimesh=110 mirrored_single=36 mirrored_splits=67 mirrored_cull_front=24 mirrored_cull_disabled=0 mirrored_mesh_bytes=17881908 mirrored_mesh_count=19 mirrored_unbaked=0
 MIRROR_RECON bases=146 multimesh=110 single=36 split=67 cull_front=24 cull_disabled=0 baked=19 baked_bytes=17881908 unbaked=0 suppressed=3 ok=true
 TAT-2 prep skyline: placed 8/8 expansion pieces (group=prep_skyline)
@@ -600,8 +600,8 @@ WARNING: [level_loader] slot_map absent for '/Game/Art/Environment/Urban/Walls/U
          [2] _build_one_draw_item (res://src/core/level_loader.gd:5506)
          [3] load_sublevels_async (res://src/core/level_loader.gd:7994)
 COL_PLANAR /Game/Art/VFX/Meshes/FXSHAPES_1_FXQuadPivotDownEdge instances=1 skipped=1
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=333
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=5392 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=230
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=3257 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=64956 applied=64685 duplicate=130 name_skipped=30 wardbox=41 moonshape=70 clamp=208 clamp_worst=500.00x mirrored=3329 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=3297 mirrored_multimesh=3119 mirrored_single=178 mirrored_splits=464 mirrored_cull_front=312 mirrored_cull_disabled=0 mirrored_mesh_bytes=31097388 mirrored_mesh_count=103 mirrored_unbaked=0
@@ -715,7 +715,7 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [1] _bind_glb_materials (res://src/core/level_loader.gd:2324)
          [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2095)
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
-         [4] _initialize (res://tests/run_tests.gd:2939)
+         [4] _initialize (res://tests/run_tests.gd:2947)
 PASS: 32c runtime CPD MultiMesh (count=1 vis/hid, count=2 distinct, zero collision, BeautifulCorner e2e, OldManor moonshape_hidden=47)
 PASS: 33a materials.json opacity maps resolved (WindowPanel_O, WindowPanels_Oldmanor_O, T_StorefrontGlass_O)
 PASS: 33b tat_glass.gdshader bound with authored albedo+opacity (MI_GlassPanels, MI_GlassPanels_oldmanor, M_EnvGlassUnlit)
@@ -744,8 +744,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7994)
 MIRROR_SPLIT mp=/Game/Art/Environment/Props/Furniture/Tables/SM_DiningTable_2m_End mode=native pos=1 neg=1 surfaces=3 bytes=0
-AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=333
-ROUGHNESS_BAKE count=35 pixels=26738688 ms=1801 bytes=35651569 hits=6 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=230
+ROUGHNESS_BAKE count=35 pixels=26738688 ms=1160 bytes=35651569 hits=6 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=2440 applied=2434 duplicate=5 name_skipped=0 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.38x mirrored=2 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=2 mirrored_multimesh=1 mirrored_single=1 mirrored_splits=2 mirrored_cull_front=0 mirrored_cull_disabled=0 mirrored_mesh_bytes=36000 mirrored_mesh_count=1 mirrored_unbaked=0
 MIRROR_RECON bases=2 multimesh=1 single=1 split=2 cull_front=0 cull_disabled=0 baked=1 baked_bytes=36000 unbaked=0 suppressed=0 ok=true
 TAT-2 Loaded thieves_den: meshes=2434 lights=13
@@ -777,7 +777,7 @@ WARNING: [level_loader] level Niagara: 5 placements across 3 systems in 4 chunk 
          [2] load_sublevels (res://src/core/level_loader.gd:7876)
          [3] _build_3d_backdrop (res://src/ui/main_menu.gd:191)
          [4] _ready (res://src/ui/main_menu.gd:88)
-         [5] _initialize (res://tests/run_tests.gd:3296)
+         [5] _initialize (res://tests/run_tests.gd:3304)
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-252.00,-0.10,-252.00) wm=Weightmap_18.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-189.00,-0.10,-252.00) wm=Weightmap_18.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-126.00,-0.10,-189.00) wm=Weightmap_20.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
@@ -853,7 +853,7 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [5] load_sublevels (res://src/core/level_loader.gd:7883)
          [6] _build_3d_backdrop (res://src/ui/main_menu.gd:191)
          [7] _ready (res://src/ui/main_menu.gd:88)
-         [8] _initialize (res://tests/run_tests.gd:3296)
+         [8] _initialize (res://tests/run_tests.gd:3304)
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=23 neg=30 surfaces=1 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=16 neg=22 surfaces=1 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=22 neg=24 surfaces=1 bytes=0
@@ -918,10 +918,10 @@ MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=baked pos=0 neg=3 surfaces=3 bytes=180732
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RoofShedB_EndL mode=native pos=1 neg=1 surfaces=2 bytes=0
-ROUGHNESS_BAKE count=31 pixels=22806528 ms=1620 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=31 pixels=22806528 ms=1188 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=3116 applied=3112 duplicate=0 name_skipped=3 wardbox=0 moonshape=1 clamp=68 clamp_worst=4.67x mirrored=444 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=444 mirrored_multimesh=418 mirrored_single=26 mirrored_splits=92 mirrored_cull_front=361 mirrored_cull_disabled=0 mirrored_mesh_bytes=697560 mirrored_mesh_count=8 mirrored_unbaked=0
 MIRROR_RECON bases=444 multimesh=418 single=26 split=92 cull_front=361 cull_disabled=0 baked=8 baked_bytes=697560 unbaked=0 suppressed=28 ok=true
-PASS: 35a Startscreen CineCamera eye=(-12.7182, 0.496597, 14.6089) pitch=13.67 deg vFOV=48.0299987792969
+PASS: 35a Startscreen CineCamera eye=(-12.71865, 0.496599, 14.6089) pitch=13.67 deg vFOV=48.0299987792969
 PASS: 35a2 Startscreen headlight taming via tat_ue_intensity (["@SpotLight3D@84151 authored=7000 x=-10.79 energy=2.60 angle=32.0 atten=2.00", "@SpotLight3D@84152 authored=7000 x=-12.03 energy=2.60 angle=32.0 atten=2.00"])
 TAT-2 UI settings: theme=res://src/ui/art_nouveau_theme.gd strings=res://data/generated/tables/StringTables/ST_Settings.json
 PASS: 35b Settings teal theme, 6 grouped cards, persisted values wired into ThiefCharacter
@@ -938,7 +938,7 @@ WARNING: [level_loader] level Niagara: 6 placements across 1 systems in 4 chunk 
          [3] _build_stage (res://src/ui/mission_prep_ui.gd:784)
          [4] _build_all (res://src/ui/mission_prep_ui.gd:446)
          [5] _ready (res://src/ui/mission_prep_ui.gd:239)
-         [6] _initialize (res://tests/run_tests.gd:3390)
+         [6] _initialize (res://tests/run_tests.gd:3398)
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=1)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
@@ -951,7 +951,7 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [6] _build_stage (res://src/ui/mission_prep_ui.gd:784)
          [7] _build_all (res://src/ui/mission_prep_ui.gd:446)
          [8] _ready (res://src/ui/mission_prep_ui.gd:239)
-         [9] _initialize (res://tests/run_tests.gd:3390)
+         [9] _initialize (res://tests/run_tests.gd:3398)
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Walls/SM_Urban_Ext_Corner_1x6 mode=native pos=45 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Industrial/SM_WallPipe_TurnB mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_Mid_6x4 mode=baked pos=0 neg=2 surfaces=3 bytes=2177712
@@ -1016,7 +1016,7 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Side_4x8 mod
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4 mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Corner_4x4x8 mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Civic/Exterior/SM_Civic_CornerB_Wall_Ext_2x8 mode=baked pos=2 neg=2 surfaces=2 bytes=28944
-ROUGHNESS_BAKE count=22 pixels=15728640 ms=1136 bytes=20971511 hits=11 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=22 pixels=15728640 ms=714 bytes=20971511 hits=11 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=2109 applied=2105 duplicate=0 name_skipped=4 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.00x mirrored=146 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=146 mirrored_multimesh=110 mirrored_single=36 mirrored_splits=67 mirrored_cull_front=24 mirrored_cull_disabled=0 mirrored_mesh_bytes=17881908 mirrored_mesh_count=19 mirrored_unbaked=0
 MIRROR_RECON bases=146 multimesh=110 single=36 split=67 cull_front=24 cull_disabled=0 baked=19 baked_bytes=17881908 unbaked=0 suppressed=3 ok=true
 TAT-2 prep skyline: placed 8/8 expansion pieces (group=prep_skyline)
@@ -1031,26 +1031,25 @@ WARNING: [level_loader] _load_tex skipped mip chain for tiny texture user://__ti
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _load_tex (res://src/core/level_loader.gd:902)
-         [1] _initialize (res://tests/run_tests.gd:3611)
+         [1] _initialize (res://tests/run_tests.gd:3619)
 PASS: 39 tiny-texture mip guard (8x8 skipped, 256x256 keeps mips, skipped_tiny_count=1)
 WARNING: [level_loader] _load_tex stripped mip chain for tiny ResourceLoader texture res://__synthetic_tiny.ctex size=16x16 skipped_tiny_count=1
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _guard_tiny_resource_texture (res://src/core/level_loader.gd:858)
-         [1] _initialize (res://tests/run_tests.gd:3655)
+         [1] _initialize (res://tests/run_tests.gd:3663)
 PASS: 39b tiny-texture ResourceLoader fallback (16x16 mips stripped, 256x256 untouched, skipped_tiny_count=1)
 PASS: 39c storefront alpha bypass via _load_tex (4096x4096, alpha(3,3075)=0.0, runtime cap=1024 ignored)
 PASS: 40 interactables var/track bounds (vars=24 tracks=48 bounds=true)
-SmokeTrajCap: smoke traj emission_energy=0.64999997615814 cap=0.65 (no UE traj authoring; mission glow 0.65)
 PASS: 41 smoke _use_smoke_bomb 1->0, 4 tool slots/1 active, crank reticle contract
 PASS: 43 zipwire crank AN_ThiefNisha_Zipwire__Reload_Loop resolves via ensure_fp_clip and plays on crank
-PASS: 45 stairs (max_angle 60.0 deg, snap 0.3 m, capsule 1.82 m, body_height_m 1.82 m, step 0.45 m + 0.2 m probe, blocker 0.40 m refused, visible 0.40 m steps 0.42 m, civic flight 37.1 deg walkable, 70 deg blocked, wall-block/constant-speed kept, no new mantle)
+PASS: 45 stairs (max_angle 60.0 deg, snap 0.3 m, capsule 1.82 m, body_height_m 1.82 m, step 0.45 m + 0.2 m probe, blocker 0.40 m refused, visible 0.40 m steps 0.41 m, civic flight 37.1 deg walkable, 70 deg blocked, wall-block/constant-speed kept, no new mantle)
 WARNING: [level_loader] Den window visual clip missed: no sibling visual within 1 cm of (0.0, 0.0, 0.0) (misses=1)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _clip_den_window_visual (res://src/core/level_loader.gd:5010)
          [1] _add_den_window_split (res://src/core/level_loader.gd:4964)
-         [2] _initialize (res://tests/run_tests.gd:4091)
+         [2] _initialize (res://tests/run_tests.gd:4099)
 ERROR: Parameter "material" is null.
    at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
 ERROR: Parameter "material" is null.
@@ -1061,12 +1060,12 @@ PASS: 46 Den doors leaf disabled past 70 deg (layer 0 + disabled, re-enabled on 
 PASS: 47 all 16 contracts resolve title/map/loot_tag (generic=BP_LootActor_Quest_Abbessford_Northgate_60_Piety_C) repairs: 
 PASS: 48 spawner approximations pinned (throw 12.0/noise 10.0/walk 1.4, ammo refill-all, full-heal) & alerted=2.5m/s derived from BP 250.0
 INFO: 49 developer save before: completed_contracts={  } xp=0.0 level=1.0 currency=5000.0
-ERROR: [save_system] save at user://tat2_save.json is unusable (parse_error: Expected key (line 0)); preserved as user://tat2_save.json.corrupt-1796228834. Defaults are live for this boot and will not be written.
+ERROR: [save_system] save at user://tat2_save.json is unusable (parse_error: Expected key (line 0)); preserved as user://tat2_save.json.corrupt-1796237016. Defaults are live for this boot and will not be written.
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _report_load_failure (res://src/core/save_system.gd:1196)
        [1] load_save (res://src/core/save_system.gd:1157)
-       [2] _initialize (res://tests/run_tests.gd:4409)
+       [2] _initialize (res://tests/run_tests.gd:4417)
 INFO: 49 developer save after restore: completed_contracts={  } file={  }
 PASS: 49 save round-trip (+7 persisted, corrupt load fail-closed, full completed_contracts/xp/level kept, second load accepts new rows, developer save restored before assertions)
 PASS: 50 audio audibility (1205.0 resolved events, 8 gameplay one-shots real)
@@ -1088,7 +1087,7 @@ WARNING: [level_loader] level Niagara: 6 placements across 1 systems in 4 chunk 
          [3] _build_stage (res://src/ui/mission_prep_ui.gd:784)
          [4] _build_all (res://src/ui/mission_prep_ui.gd:446)
          [5] _ready (res://src/ui/mission_prep_ui.gd:239)
-         [6] _initialize (res://tests/run_tests.gd:5028)
+         [6] _initialize (res://tests/run_tests.gd:5036)
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=1)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
@@ -1101,7 +1100,7 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [6] _build_stage (res://src/ui/mission_prep_ui.gd:784)
          [7] _build_all (res://src/ui/mission_prep_ui.gd:446)
          [8] _ready (res://src/ui/mission_prep_ui.gd:239)
-         [9] _initialize (res://tests/run_tests.gd:5028)
+         [9] _initialize (res://tests/run_tests.gd:5036)
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Walls/SM_Urban_Ext_Corner_1x6 mode=native pos=45 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Industrial/SM_WallPipe_TurnB mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_Mid_6x4 mode=baked pos=0 neg=2 surfaces=3 bytes=2177712
@@ -1166,7 +1165,7 @@ MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Side_4x8 mod
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4 mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Corner_4x4x8 mode=native pos=1 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Civic/Exterior/SM_Civic_CornerB_Wall_Ext_2x8 mode=baked pos=2 neg=2 surfaces=2 bytes=28944
-ROUGHNESS_BAKE count=22 pixels=15728640 ms=1136 bytes=20971511 hits=11 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=22 pixels=15728640 ms=683 bytes=20971511 hits=11 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=2109 applied=2105 duplicate=0 name_skipped=4 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.00x mirrored=146 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=146 mirrored_multimesh=110 mirrored_single=36 mirrored_splits=67 mirrored_cull_front=24 mirrored_cull_disabled=0 mirrored_mesh_bytes=17881908 mirrored_mesh_count=19 mirrored_unbaked=0
 MIRROR_RECON bases=146 multimesh=110 single=36 split=67 cull_front=24 cull_disabled=0 baked=19 baked_bytes=17881908 unbaked=0 suppressed=3 ok=true
 TAT-2 prep skyline: placed 8/8 expansion pieces (group=prep_skyline)
@@ -1178,7 +1177,7 @@ If you want to set size, change the anchors or consider using set_deferred().
      at: _set_size (scene/gui/control.cpp:1519)
      GDScript backtrace (most recent call first):
          [0] _ready (res://src/ui/ledger_ui.gd:125)
-         [1] _initialize (res://tests/run_tests.gd:5113)
+         [1] _initialize (res://tests/run_tests.gd:5121)
 TAT-2 UI main-menu: theme=res://src/ui/art_nouveau_theme.gd; journal drawer removed (T9)
 WARNING: [level_loader] level Niagara: 5 placements across 3 systems in 4 chunk nodes (0 sprite-masked, 0 parameter sets, 0 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=0)
      at: push_warning (core/variant/variant_utility.cpp:1033)
@@ -1188,7 +1187,7 @@ WARNING: [level_loader] level Niagara: 5 placements across 3 systems in 4 chunk 
          [2] load_sublevels (res://src/core/level_loader.gd:7876)
          [3] _build_3d_backdrop (res://src/ui/main_menu.gd:191)
          [4] _ready (res://src/ui/main_menu.gd:88)
-         [5] _initialize (res://tests/run_tests.gd:5201)
+         [5] _initialize (res://tests/run_tests.gd:5209)
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-252.00,-0.10,-252.00) wm=Weightmap_18.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-189.00,-0.10,-252.00) wm=Weightmap_18.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Menus/MainMenu/BeautifulCorner_Startscreen_P comp=(-126.00,-0.10,-189.00) wm=Weightmap_20.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
@@ -1264,7 +1263,7 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [5] load_sublevels (res://src/core/level_loader.gd:7883)
          [6] _build_3d_backdrop (res://src/ui/main_menu.gd:191)
          [7] _ready (res://src/ui/main_menu.gd:88)
-         [8] _initialize (res://tests/run_tests.gd:5201)
+         [8] _initialize (res://tests/run_tests.gd:5209)
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=23 neg=30 surfaces=1 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=16 neg=22 surfaces=1 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RailingA_1m mode=cull_front pos=22 neg=24 surfaces=1 bytes=0
@@ -1329,7 +1328,7 @@ MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=baked pos=0 neg=3 surfaces=3 bytes=180732
 MIRROR_SPLIT mp=/Game/Art/Gameplay/ElectricPowerSource/SM_PowerSupplyBodyB mode=native pos=0 neg=1 surfaces=3 bytes=0
 MIRROR_SPLIT mp=/Game/Test/LevelKits/Graybox/GB_RoofShedB_EndL mode=native pos=1 neg=1 surfaces=2 bytes=0
-ROUGHNESS_BAKE count=31 pixels=22806528 ms=1616 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
+ROUGHNESS_BAKE count=31 pixels=22806528 ms=1136 bytes=30408692 hits=5 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=3116 applied=3112 duplicate=0 name_skipped=3 wardbox=0 moonshape=1 clamp=68 clamp_worst=4.67x mirrored=444 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=444 mirrored_multimesh=418 mirrored_single=26 mirrored_splits=92 mirrored_cull_front=361 mirrored_cull_disabled=0 mirrored_mesh_bytes=697560 mirrored_mesh_count=8 mirrored_unbaked=0
 MIRROR_RECON bases=444 multimesh=418 single=26 split=92 cull_front=361 cull_disabled=0 baked=8 baked_bytes=697560 unbaked=0 suppressed=28 ok=true
 TAT-2 UI settings: theme=res://src/ui/art_nouveau_theme.gd strings=res://data/generated/tables/StringTables/ST_Settings.json
@@ -1345,9 +1344,9 @@ WARNING: [loot_container] containers.json has no row for 'BP_MissionSpawner_Mino
      GDScript backtrace (most recent call first):
          [0] _warn_missing_container_class (res://src/interact/loot_container.gd:182)
          [1] configure (res://src/interact/loot_container.gd:249)
-         [2] _initialize (res://tests/run_tests.gd:5711)
+         [2] _initialize (res://tests/run_tests.gd:5719)
 PASS: 55c interaction LOS (wall blocks container/prompt), pickpocket (open steals, wall refuses without escalation, elevated prompt/outcome agree at feet=1.803 m > 1.75 with centre=1.503 m), takedown (behind works, front/wall refuse, live 0.45 s hold wins)
-PASS: 55d civilian capsule (layer 4, r=0.35 h=1.7 y=0.85) settles on floor, y drift=0.017 m over 5 s
+PASS: 55d civilian capsule (layer 4, r=0.35 h=1.7 y=0.85) settles on floor, y drift=0.0116 m over 5 s
 PASS: 65 authored clues/journal (96 facts/90 reachable/6 dead, Contract 2 7 facts + 6 clues on 28 spawners, Guildhall Set gems on 3 Office spawners, LootTheRoom 4000/6000/8000 + 1320/480/3300, dedupe, Set.Location)
 PASS: 70.0 devices_runtime: 2,095 loaded (guildhall 903, old_manor 1164, ftue 26, den 2); 13 device-record family counts match (magnetic_lock is component-only)
 PASS: 70.1 spawn pass: Guildhall 903 devices, id-sorted, 5 authored transforms match (basis exact, scale 1.0); ["Building_Guildhall_POI:BP_PowerSupply_LightSwitch_C_0 pos=(-7.7487, 12.9642, -56.601) scale=1.000", "Guildhall_Gameplay:BP_Detector_LightBeam_C_1 pos=(-5.9982, 22.2908, 18.3041) scale=1.000", "Guildhall_Gameplay:BP_Detector_PressurePlate_C_107 pos=(21.0862, 4.8845, 28.7687) scale=1.000", "Guildhall_Gameplay:BP_SecurityTurret_180_C_1 pos=(5.5216, 11.5, -27.2607) scale=1.000", "Guildhall_Gameplay:BP_WardZone_Blocker_C_47 pos=(5.5939, 11.5, -0.1454) scale=1.000"]
@@ -1360,6 +1359,17 @@ PASS: 70.4b noise alarm: null trigger duration -> authored 0.5 s fallback, one 1
 PASS: 70.5 power: C_3 disables its 321 authored detectors (328 linked devices; brief said 339, data has 328), 30 s auto-reset re-enables, breakable 20 toggles off; ["C_3 consumers=328 detectors_off=321 auto=30s still_off=1 reenabled=321"]
 PASS: 70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 150 hp stops firing; _180_Triggered off -> linked plate on; authored spot (36 deg/11 m/D1E4FF/15) + idle lamp + aim on node rotation
 PASS: 70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m guard_alert; guard 20 m -> ALERTED, guard 26 m -> NEUTRAL; guard mask has no ward bit (3)
+WARNING: [audio_manager] MAX_VOICES (16) reached on 3d playback; stealing oldest voice (steals=1)
+     at: push_warning (core/variant/variant_utility.cpp:1033)
+     GDScript backtrace (most recent call first):
+         [0] _steal_voice_if_full (res://src/core/audio_manager.gd:2903)
+         [1] _play_stream_3d (res://src/core/audio_manager.gd:2843)
+         [2] play_cue (res://src/core/audio_manager.gd:2695)
+         [3] activate (res://src/devices/ward_zone.gd:351)
+         [4] activate_from (res://src/devices/ward_zone.gd:341)
+         [5] _fire (res://src/devices/pressure_plate.gd:198)
+         [6] tick (res://src/devices/pressure_plate.gd:175)
+         [7] _initialize (res://tests/run_tests.gd:6712)
 PASS: 70.8 wards: initially inactive; linked plate activates; blocker layer bit4/16 size (0.3,4.5,3.0) centre y=2.25 blocks player mask, guard passes; slow 0.25x for 6 s + 50 magic once (hp 300->250), 1 s immunity; thief hook 3.6->0.9->3.6
 PASS: 70.9 deferred families remain authored data-only markers: ["goo_pipe", "junction", "vault_door"]
 PASS: 80.0 is_host/is_client: solo neither, host id 1, client id 2
@@ -1369,12 +1379,12 @@ ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
    at: get_global_transform (scene/3d/node_3d.cpp:649)
    GDScript backtrace (most recent call first):
        [0] _tick_coop_broadcast (res://src/player/thief_character.gd:1539)
-       [1] _initialize (res://tests/run_tests.gd:6884)
+       [1] _initialize (res://tests/run_tests.gd:6892)
 PASS: 80.3 broadcast_player_state: 2 calls in one 50 ms window -> 1 send, INF/NAN/6000 m rejected, ThiefCharacter tick sends once then gates and stays silent solo
 PASS: 80.4 remote visual create/free without a peer; door apply_remote_toggle open/idempotent/close; the mission's coop listener opens/closes a real door from the transport signal and the door announces through the host gate
 PASS: 75 authored animation metadata (995 clips, 213 montages, 3594 notifies, 4 known notify classes, CrankStart/Loop/Finish sections, notify_at nearest/null)
 PASS: 85 graphics_quality default/validation, --perf-* parser accept/reject, mission_ready emitted (old_manor)
-PASS: 83 review baker (tagger + thieves_den bake, exit=0, 10251 ms)
+PASS: 83 review baker (tagger + thieves_den bake, exit=0, 6896 ms)
 PASS: 86 Spider personal chain (schema/migration/normalization, 8-beat chain, per-thief, free-play, save restore, contract-fact wipe)
 PASS: [spider] first Guildhall deploy starts intro
 PASS: [spider] intro pins the Library note
@@ -1526,7 +1536,7 @@ PASS: [pq-settle] Chameleon record keeps its own stage/facts and no Owl
 PASS: [pq-settle] the pass binds the thief it was given
 PASS: 88 Spider personal chain settle path (world-pin settle, mesh-bottom feet, authored yaw, guards, Chameleon no-op)
 PASS: 89 provenance (12 slots, major 3, INVENTORY FULL, £1,000, stash kind)
-WARNING: [audio_manager] MAX_VOICES (16) reached on 2d playback; stealing oldest voice (steals=1)
+WARNING: [audio_manager] MAX_VOICES (16) reached on 2d playback; stealing oldest voice (steals=5)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _steal_voice_if_full (res://src/core/audio_manager.gd:2903)
@@ -1537,9 +1547,9 @@ WARNING: [audio_manager] MAX_VOICES (16) reached on 2d playback; stealing oldest
          [5] carry (res://src/interact/loot_inventory.gd:319)
          [6] _check_capacity (res://tests/test_w7s_loot_inventory.gd:220)
          [7] run (res://tests/test_w7s_loot_inventory.gd:33)
-         [8] _run_suite89 (res://tests/run_tests.gd:8204)
-         [9] _initialize (res://tests/run_tests.gd:7602)
-         [10] _run_suite88 (res://tests/run_tests.gd:8189)
+         [8] _run_suite89 (res://tests/run_tests.gd:8217)
+         [9] _initialize (res://tests/run_tests.gd:7610)
+         [10] _run_suite88 (res://tests/run_tests.gd:8202)
          [11] run (res://tests/test_personal_quest_settle.gd:313)
 PASS: 89 carried capacity (12 slots, major 3, authored refusal)
 PASS: 89 actor linger (group/collision off at once, freed after 1.0 s)
@@ -1562,9 +1572,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-0'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-1'; it can re-bank after 128 other runs
@@ -1573,9 +1583,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-1'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-2'; it can re-bank after 128 other runs
@@ -1584,9 +1594,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-2'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-3'; it can re-bank after 128 other runs
@@ -1595,9 +1605,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-3'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-4'; it can re-bank after 128 other runs
@@ -1606,9 +1616,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-4'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-5'; it can re-bank after 128 other runs
@@ -1617,9 +1627,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-5'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-6'; it can re-bank after 128 other runs
@@ -1628,9 +1638,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-6'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-7'; it can re-bank after 128 other runs
@@ -1639,9 +1649,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-7'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-8'; it can re-bank after 128 other runs
@@ -1650,9 +1660,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-8'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-9'; it can re-bank after 128 other runs
@@ -1661,9 +1671,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-9'; 
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-10'; it can re-bank after 128 other runs
@@ -1672,9 +1682,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-10';
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-11'; it can re-bank after 128 other runs
@@ -1683,9 +1693,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'cap-11';
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_cap (res://tests/test_w7s_loot_save.gd:303)
          [2] run (res://tests/test_w7s_loot_save.gd:29)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 PASS: 90 ledger bound (128 newest kept, oldest evicted first, blanks ignored)
@@ -1695,9 +1705,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-0'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-1'; it can re-bank after 128 other runs
@@ -1706,9 +1716,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-1'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-2'; it can re-bank after 128 other runs
@@ -1717,9 +1727,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-2'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-3'; it can re-bank after 128 other runs
@@ -1728,9 +1738,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-3'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-4'; it can re-bank after 128 other runs
@@ -1739,9 +1749,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-4'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-5'; it can re-bank after 128 other runs
@@ -1750,9 +1760,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-5'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-6'; it can re-bank after 128 other runs
@@ -1761,9 +1771,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-6'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-7'; it can re-bank after 128 other runs
@@ -1772,9 +1782,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-7'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-8'; it can re-bank after 128 other runs
@@ -1783,9 +1793,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-8'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-9'; it can re-bank after 128 other runs
@@ -1794,9 +1804,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-9'
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-10'; it can re-bank after 128 other runs
@@ -1805,9 +1815,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-10
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-11'; it can re-bank after 128 other runs
@@ -1816,9 +1826,9 @@ WARNING: [save_system] applied ledger full (128): evicted oldest match 'evict-11
          [0] _ledger_append (res://src/core/save_system.gd:693)
          [1] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:324)
          [2] run (res://tests/test_w7s_loot_save.gd:30)
-         [3] _run_suite90 (res://tests/run_tests.gd:8280)
-         [4] _initialize (res://tests/run_tests.gd:7613)
-         [5] _run_suite89 (res://tests/run_tests.gd:8210)
+         [3] _run_suite90 (res://tests/run_tests.gd:8293)
+         [4] _initialize (res://tests/run_tests.gd:7621)
+         [5] _run_suite89 (res://tests/run_tests.gd:8223)
          [6] run (res://tests/test_w7s_loot_inventory.gd:39)
          [7] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 WARNING: [save_system] applied ledger over cap 128: evicted 7 oldest id(s) (oldest 'bulk-0'); an evicted id can re-bank after 128 other runs
@@ -1828,9 +1838,9 @@ WARNING: [save_system] applied ledger over cap 128: evicted 7 oldest id(s) (olde
          [1] get_applied_match_ids (res://src/core/save_system.gd:1601)
          [2] _check_ledger_eviction_detail (res://tests/test_w7s_loot_save.gd:336)
          [3] run (res://tests/test_w7s_loot_save.gd:30)
-         [4] _run_suite90 (res://tests/run_tests.gd:8280)
-         [5] _initialize (res://tests/run_tests.gd:7613)
-         [6] _run_suite89 (res://tests/run_tests.gd:8210)
+         [4] _run_suite90 (res://tests/run_tests.gd:8293)
+         [5] _initialize (res://tests/run_tests.gd:7621)
+         [6] _run_suite89 (res://tests/run_tests.gd:8223)
          [7] run (res://tests/test_w7s_loot_inventory.gd:39)
          [8] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 PASS: 90 ledger eviction is counted and named (append + backfill)
@@ -1841,9 +1851,9 @@ WARNING: [save_system] payout carried list truncated: 6 of 70 entries dropped at
          [1] bank_payout (res://src/core/save_system.gd:1508)
          [2] _check_carried_overflow (res://tests/test_w7s_loot_save.gd:362)
          [3] run (res://tests/test_w7s_loot_save.gd:31)
-         [4] _run_suite90 (res://tests/run_tests.gd:8280)
-         [5] _initialize (res://tests/run_tests.gd:7613)
-         [6] _run_suite89 (res://tests/run_tests.gd:8210)
+         [4] _run_suite90 (res://tests/run_tests.gd:8293)
+         [5] _initialize (res://tests/run_tests.gd:7621)
+         [6] _run_suite89 (res://tests/run_tests.gd:8223)
          [7] run (res://tests/test_w7s_loot_inventory.gd:39)
          [8] _check_linger (res://tests/test_w7s_loot_inventory.gd:285)
 PASS: 90 carried overflow warns and counts (64 cap, cumulative total)
@@ -1871,12 +1881,12 @@ WARNING: [save_system] record_contract_complete: no XP awarded (cleanout); this 
          [4] _no_credit_case (res://tests/test_t02_state_lifecycle.gd:555)
          [5] _check_no_credit_escape (res://tests/test_t02_state_lifecycle.gd:538)
          [6] run (res://tests/test_t02_state_lifecycle.gd:46)
-         [7] _run_suite91 (res://tests/run_tests.gd:8225)
-         [8] _initialize (res://tests/run_tests.gd:7624)
-         [9] _run_suite90 (res://tests/run_tests.gd:8286)
+         [7] _run_suite91 (res://tests/run_tests.gd:8238)
+         [8] _initialize (res://tests/run_tests.gd:7632)
+         [9] _run_suite90 (res://tests/run_tests.gd:8299)
          [10] run (res://tests/test_w7s_loot_save.gd:38)
          [11] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
-TAT-2 payout: free-play run 't02-b-nocredit-free_play-124242160' banks 0 (record only, money_taken=2000)
+TAT-2 payout: free-play run 't02-b-nocredit-free_play-87034439' banks 0 (record only, money_taken=2000)
 WARNING: [save_system] record_contract_complete: no XP awarded (free_play); this run earns no campaign credit
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
@@ -1887,9 +1897,9 @@ WARNING: [save_system] record_contract_complete: no XP awarded (free_play); this
          [4] _no_credit_case (res://tests/test_t02_state_lifecycle.gd:555)
          [5] _check_no_credit_escape (res://tests/test_t02_state_lifecycle.gd:539)
          [6] run (res://tests/test_t02_state_lifecycle.gd:46)
-         [7] _run_suite91 (res://tests/run_tests.gd:8225)
-         [8] _initialize (res://tests/run_tests.gd:7624)
-         [9] _run_suite90 (res://tests/run_tests.gd:8286)
+         [7] _run_suite91 (res://tests/run_tests.gd:8238)
+         [8] _initialize (res://tests/run_tests.gd:7632)
+         [9] _run_suite90 (res://tests/run_tests.gd:8299)
          [10] run (res://tests/test_w7s_loot_save.gd:38)
          [11] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
 PASS: T02-B no-credit escapes bind the mode (haul/no-haul banked, no row, named zero XP)
@@ -1902,60 +1912,60 @@ ERROR: RPC 'request_run_resolved' on yourself is not allowed by selected mode.
        [1] _on_escape_gate_extracted (res://src/missions/mission_controller.gd:5449)
        [2] _check_client_extraction_routes (res://tests/test_t02_state_lifecycle.gd:688)
        [3] run (res://tests/test_t02_state_lifecycle.gd:49)
-       [4] _run_suite91 (res://tests/run_tests.gd:8225)
-       [5] _initialize (res://tests/run_tests.gd:7624)
-       [6] _run_suite90 (res://tests/run_tests.gd:8286)
+       [4] _run_suite91 (res://tests/run_tests.gd:8238)
+       [5] _initialize (res://tests/run_tests.gd:7632)
+       [6] _run_suite90 (res://tests/run_tests.gd:8299)
        [7] run (res://tests/test_w7s_loot_save.gd:38)
        [8] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
 PASS: T02-B client extraction routes to the host
 PASS: 91 T02 run lifecycle (reset clears, hub clock, failure-path banking, co-op outcome)
-ERROR: [save_system] save at user://t02_save_integrity/corrupt.json is unusable (parse_error: Expected key (line 0)); preserved as user://t02_save_integrity/corrupt.json.corrupt-1796228864. Defaults are live for this boot and will not be written.
+ERROR: [save_system] save at user://t02_save_integrity/corrupt.json is unusable (parse_error: Expected key (line 0)); preserved as user://t02_save_integrity/corrupt.json.corrupt-1796237040. Defaults are live for this boot and will not be written.
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _report_load_failure (res://src/core/save_system.gd:1196)
        [1] load_save (res://src/core/save_system.gd:1157)
        [2] _check_corrupt_bytes (res://tests/test_t02_save_integrity.gd:123)
        [3] run (res://tests/test_t02_save_integrity.gd:22)
-       [4] _run_suite92 (res://tests/run_tests.gd:8246)
-       [5] _initialize (res://tests/run_tests.gd:7634)
-       [6] _run_suite90 (res://tests/run_tests.gd:8286)
+       [4] _run_suite92 (res://tests/run_tests.gd:8259)
+       [5] _initialize (res://tests/run_tests.gd:7642)
+       [6] _run_suite90 (res://tests/run_tests.gd:8299)
        [7] run (res://tests/test_w7s_loot_save.gd:38)
        [8] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
 PASS: T02 save integrity 1 (corrupt bytes quarantined whole, nothing overwritten, load_failed emitted once)
-ERROR: [save_system] save at user://t02_save_integrity/string.json is unusable (not_an_object: JSON root is String, expected an object); preserved as user://t02_save_integrity/string.json.corrupt-1796228864. Defaults are live for this boot and will not be written.
+ERROR: [save_system] save at user://t02_save_integrity/string.json is unusable (not_an_object: JSON root is String, expected an object); preserved as user://t02_save_integrity/string.json.corrupt-1796237040. Defaults are live for this boot and will not be written.
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _report_load_failure (res://src/core/save_system.gd:1196)
        [1] load_save (res://src/core/save_system.gd:1157)
        [2] _check_not_an_object (res://tests/test_t02_save_integrity.gd:159)
        [3] run (res://tests/test_t02_save_integrity.gd:23)
-       [4] _run_suite92 (res://tests/run_tests.gd:8246)
-       [5] _initialize (res://tests/run_tests.gd:7634)
-       [6] _run_suite90 (res://tests/run_tests.gd:8286)
+       [4] _run_suite92 (res://tests/run_tests.gd:8259)
+       [5] _initialize (res://tests/run_tests.gd:7642)
+       [6] _run_suite90 (res://tests/run_tests.gd:8299)
        [7] run (res://tests/test_w7s_loot_save.gd:38)
        [8] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
-ERROR: [save_system] save at user://t02_save_integrity/array.json is unusable (not_an_object: JSON root is Array, expected an object); preserved as user://t02_save_integrity/array.json.corrupt-1796228864. Defaults are live for this boot and will not be written.
+ERROR: [save_system] save at user://t02_save_integrity/array.json is unusable (not_an_object: JSON root is Array, expected an object); preserved as user://t02_save_integrity/array.json.corrupt-1796237040. Defaults are live for this boot and will not be written.
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _report_load_failure (res://src/core/save_system.gd:1196)
        [1] load_save (res://src/core/save_system.gd:1157)
        [2] _check_not_an_object (res://tests/test_t02_save_integrity.gd:159)
        [3] run (res://tests/test_t02_save_integrity.gd:23)
-       [4] _run_suite92 (res://tests/run_tests.gd:8246)
-       [5] _initialize (res://tests/run_tests.gd:7634)
-       [6] _run_suite90 (res://tests/run_tests.gd:8286)
+       [4] _run_suite92 (res://tests/run_tests.gd:8259)
+       [5] _initialize (res://tests/run_tests.gd:7642)
+       [6] _run_suite90 (res://tests/run_tests.gd:8299)
        [7] run (res://tests/test_w7s_loot_save.gd:38)
        [8] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
-ERROR: [save_system] save at user://t02_save_integrity/null.json is unusable (not_an_object: JSON root is Nil, expected an object); preserved as user://t02_save_integrity/null.json.corrupt-1796228864. Defaults are live for this boot and will not be written.
+ERROR: [save_system] save at user://t02_save_integrity/null.json is unusable (not_an_object: JSON root is Nil, expected an object); preserved as user://t02_save_integrity/null.json.corrupt-1796237040. Defaults are live for this boot and will not be written.
    at: push_error (core/variant/variant_utility.cpp:1023)
    GDScript backtrace (most recent call first):
        [0] _report_load_failure (res://src/core/save_system.gd:1196)
        [1] load_save (res://src/core/save_system.gd:1157)
        [2] _check_not_an_object (res://tests/test_t02_save_integrity.gd:159)
        [3] run (res://tests/test_t02_save_integrity.gd:23)
-       [4] _run_suite92 (res://tests/run_tests.gd:8246)
-       [5] _initialize (res://tests/run_tests.gd:7634)
-       [6] _run_suite90 (res://tests/run_tests.gd:8286)
+       [4] _run_suite92 (res://tests/run_tests.gd:8259)
+       [5] _initialize (res://tests/run_tests.gd:7642)
+       [6] _run_suite90 (res://tests/run_tests.gd:8299)
        [7] run (res://tests/test_w7s_loot_save.gd:38)
        [8] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
 PASS: T02 save integrity 2 (string/array/null roots quarantined; {} is a valid save)
@@ -1966,9 +1976,9 @@ WARNING: [save_system] cannot open tmp save for write: user://t02_save_integrity
          [0] write_save (res://src/core/save_system.gd:1251)
          [1] _check_write_errors (res://tests/test_t02_save_integrity.gd:231)
          [2] run (res://tests/test_t02_save_integrity.gd:25)
-         [3] _run_suite92 (res://tests/run_tests.gd:8246)
-         [4] _initialize (res://tests/run_tests.gd:7634)
-         [5] _run_suite90 (res://tests/run_tests.gd:8286)
+         [3] _run_suite92 (res://tests/run_tests.gd:8259)
+         [4] _initialize (res://tests/run_tests.gd:7642)
+         [5] _run_suite90 (res://tests/run_tests.gd:8299)
          [6] run (res://tests/test_w7s_loot_save.gd:38)
          [7] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
 PASS: T02 save integrity 4 (write_save returns OK on a good path, non-OK on an unwritable one, no .tmp left)
@@ -1981,9 +1991,9 @@ WARNING: [save_system] cannot open tmp save for write: user://t02_save_integrity
          [2] bank_payout (res://src/core/save_system.gd:1532)
          [3] _check_bank_persisted (res://tests/test_t02_save_integrity.gd:308)
          [4] run (res://tests/test_t02_save_integrity.gd:27)
-         [5] _run_suite92 (res://tests/run_tests.gd:8246)
-         [6] _initialize (res://tests/run_tests.gd:7634)
-         [7] _run_suite90 (res://tests/run_tests.gd:8286)
+         [5] _run_suite92 (res://tests/run_tests.gd:8259)
+         [6] _initialize (res://tests/run_tests.gd:7642)
+         [7] _run_suite90 (res://tests/run_tests.gd:8299)
          [8] run (res://tests/test_w7s_loot_save.gd:38)
          [9] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
 WARNING: [save_system] cannot open tmp save for write: user://t02_save_integrity/no_such_dir/bank.json.tmp (File not found)
@@ -1993,9 +2003,9 @@ WARNING: [save_system] cannot open tmp save for write: user://t02_save_integrity
          [1] bank_payout (res://src/core/save_system.gd:1542)
          [2] _check_bank_persisted (res://tests/test_t02_save_integrity.gd:308)
          [3] run (res://tests/test_t02_save_integrity.gd:27)
-         [4] _run_suite92 (res://tests/run_tests.gd:8246)
-         [5] _initialize (res://tests/run_tests.gd:7634)
-         [6] _run_suite90 (res://tests/run_tests.gd:8286)
+         [4] _run_suite92 (res://tests/run_tests.gd:8259)
+         [5] _initialize (res://tests/run_tests.gd:7642)
+         [6] _run_suite90 (res://tests/run_tests.gd:8299)
          [7] run (res://tests/test_w7s_loot_save.gd:38)
          [8] _check_major_mesh (res://tests/test_w7s_loot_save.gd:484)
 PASS: T02 save integrity 6 (bank_payout persists, clears pending, replays as duplicate, never lies about a failed write)
@@ -2198,7 +2208,7 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
          [1] _debug_and_flat (res://tests/t08_material_checks.gd:202)
          [2] run (res://tests/t08_material_checks.gd:76)
-         [3] _initialize (res://tests/run_tests.gd:7756)
+         [3] _initialize (res://tests/run_tests.gd:7764)
 PASS: 96 T08 materials (tint sRGB contract, authored slot index, prop GLB binding, flat-colour census)
 ERROR: Parameter "fd" is null.
    at: _font_get_ascent (modules/text_server_adv/text_server_adv.cpp:3174)
@@ -2926,32 +2936,6 @@ ERROR: Parameter "fd" is null.
    at: _font_get_descent (modules/text_server_adv/text_server_adv.cpp:3208)
 ERROR: Parameter "_get_font_data(p_fonts[i])" is null.
    at: _shaped_text_add_string (modules/text_server_adv/text_server_adv.cpp:5306)
-ERROR: Parameter "fd" is null.
-   at: _font_get_ascent (modules/text_server_adv/text_server_adv.cpp:3174)
-ERROR: Parameter "fd" is null.
-   at: _font_get_descent (modules/text_server_adv/text_server_adv.cpp:3208)
-ERROR: Parameter "fd" is null.
-   at: _font_get_ascent (modules/text_server_adv/text_server_adv.cpp:3174)
-ERROR: Parameter "fd" is null.
-   at: _font_get_descent (modules/text_server_adv/text_server_adv.cpp:3208)
-ERROR: Parameter "fd" is null.
-   at: _font_get_ascent (modules/text_server_adv/text_server_adv.cpp:3174)
-ERROR: Parameter "fd" is null.
-   at: _font_get_descent (modules/text_server_adv/text_server_adv.cpp:3208)
-ERROR: Parameter "fd" is null.
-   at: _font_get_ascent (modules/text_server_adv/text_server_adv.cpp:3174)
-ERROR: Parameter "fd" is null.
-   at: _font_get_descent (modules/text_server_adv/text_server_adv.cpp:3208)
-ERROR: Parameter "fd" is null.
-   at: _font_get_ascent (modules/text_server_adv/text_server_adv.cpp:3174)
-ERROR: Parameter "fd" is null.
-   at: _font_get_descent (modules/text_server_adv/text_server_adv.cpp:3208)
-ERROR: Parameter "fd" is null.
-   at: _font_get_ascent (modules/text_server_adv/text_server_adv.cpp:3174)
-ERROR: Parameter "fd" is null.
-   at: _font_get_descent (modules/text_server_adv/text_server_adv.cpp:3208)
-ERROR: Parameter "_get_font_data(p_fonts[i])" is null.
-   at: _shaped_text_add_string (modules/text_server_adv/text_server_adv.cpp:5306)
    GDScript backtrace (most recent call first):
        [0] _update_key_row (res://src/ui/hud.gd:2064)
        [1] _process (res://src/ui/hud.gd:3314)
@@ -3380,7 +3364,7 @@ WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D ba
      GDScript backtrace (most recent call first):
          [0] _note_degraded (res://src/ai/nav_steering.gd:234)
          [1] step_towards (res://src/ai/nav_steering.gd:165)
-         [2] _run_suite97 (res://tests/run_tests.gd:9337)
+         [2] _run_suite97 (res://tests/run_tests.gd:9350)
 PASS: 97 W8 AI (sight frustum vs authored rows, blackjack hold race, investigator cap, GuardDowned, roster buckets, ranged curve, hearing occlusion, nav degradation)
 WeatherQuality: desktop level=2 (0=low 1=medium 2=high) for preset 'gloomy'
 TAT-2 IBL: skylight_cubemap=/Game/MaterialLibrary/Utility/Cubemap_GroundFloor_01 converted=res://assets/ue/Raw/MaterialLibrary/Utility/Cubemap_GroundFloor_01.exr available=false sky_contribution=0.0 gi=ssil ao=true
@@ -3390,50 +3374,50 @@ TAT-2 exposure: preset=midnight_clear_mission_lobby mode=AGX exposure=1.150 auth
 WeatherQuality: desktop level=2 (0=low 1=medium 2=high) for preset 'midnight_clear_thieves_den'
 TAT-2 exposure: preset=midnight_clear_thieves_den mode=AGX exposure=1.500 authored_bias=0.5 ev100_night=-3.0 authored_curve_bias=-4.00 (curve recorded, not applied)
 PASS: 98 W9-P1-A4 night-grade guard (guildhall keeps AGX 1.15 / ambient 0.16, lobby floor held, Den bias+floor held, old_manor ungraded, gloomy preset is one-map scoped)
-PASS: 99 W9-P1 authored progression (level cap 25 with XP kept, authored XP award, KF13>ladder>QG endgame, FTUE 5,000, 48 level gates, map order; 2523 ms)
-PASS: 101 W9-P2 B2 authored locks (cap-as-level, key-only/window exclusions, no invented level) (1393 ms)
-PASS: 102 W9-P2 B2 lockpick ESC cancel does not open pause (LV4 path) (1771 ms)
-PASS: 103 W9-P2 B2 labelled lockpick hands stand-in (no authored mesh/animation) (1592 ms)
-PASS: 104 W9-P2 B3 jam damage is the authored value (no balance change) (3838 ms)
-PASS: 105 W9-P2 B3 magic-door continuity during the endgame (dormant never extracts) (2823 ms)
-PASS: 106 W9-P3 C1 post-match/XP + progression + tutorial from authored tables (1594 ms)
-PASS: 107 W9-P3 C3 gamepad focus walk + rebind glyph (10 menus, no dead end) (3190 ms)
-PASS: 108 W9-P3 C4 authored TAB-map boundaries + major-loot toast (2048 ms)
-PASS: 109 W9-P3 C2 Loc fallback (English, never a GUID) + reverse map (846 ms)
-PASS: 110 W9-P4 S1 StateTree parse/interpreter/coverage (21 trees, 459/467, synthetic paths) (1492 ms)
-PASS: 111 W9-P4 S1 shadow mode is side-effect free (off vs shadow, 240 live frames) (13801 ms)
-PASS: 112 W10-A screens: continue consumer, focus restore, ESC/pause, timeout reason, one layer (2526 ms)
-PASS: 113 W10-A runtime: StateTree trace file budget + coplanar convex rule (ward zone) (2151 ms)
-PASS: 114 W10-A locks: authored CanBeLockpicked resolution, explicit-false exclusion, prison fallback (1504 ms)
-PASS: 115 W10-A stairs: authored per-element union walk (7 flights, tower 36 hulls) (27194 ms)
-PASS: 116 W10-A traversal: authored per-element union roofs (3-4 hulls, no shapes[0]) (59594 ms)
-PASS: 117 W10-A2 guards: authored bucket/layer selection, 2 m marker / 0.5 m floor, C_20 Lounge pick (849 ms)
-PASS: 118 W10-A2 civilian: head-cast LOS, 180 deg facing, body/head 3+6 authored surfaces (2064 ms)
-PASS: 119 W10-P2 cream: no invented white emission, tat_invented_white census, authored colour control (2434 ms)
-PASS: 120 W10-A3 GC: hold-interact smash swaps leaf/broken once; tap keeps the lockpick (2901 ms)
-PASS: 121 W10-P3 audio control: Wwise switches/states/RTPCs, footstep selection, curve application (1113 ms)
-PASS: 122 W11-A VO director: 645-line index, guard transitions, cooldowns/priority, zero-media refusal (1139 ms)
-PASS: 127 W1-C atmosphere: outdoor ambient/fog floor + Den warm ambient + beam shader falloff (15657 ms)
-PASS: 123 P4.1a/b authored auto-exposure data + pure model + meter reduction (931 ms)
-PASS: 124 P4.1 IBL cubemap faces + CPU cosine irradiance + off compatibility (1035 ms)
-PASS: 125 Phase 3 contract holes: xray membership/restore, TAT2_NAV default, TAT2_ROUGH_BAKE off, endgame clock timeout (3271 ms)
-PASS: 126 Phase 3B.2 NAV_DELTA: TAT2_NAV off vs on (stuck frames, path length, arrival, wait_ready) (3332 ms)
-PASS: 137 NAV_DOORS: real mission boot, door links follow open state, multi-room route (31753 ms)
-PASS: W1-D menu/seed (1781 ms)
+PASS: 99 W9-P1 authored progression (level cap 25 with XP kept, authored XP award, KF13>ladder>QG endgame, FTUE 5,000, 48 level gates, map order; 1963 ms)
+PASS: 101 W9-P2 B2 authored locks (cap-as-level, key-only/window exclusions, no invented level) (1104 ms)
+PASS: 102 W9-P2 B2 lockpick ESC cancel does not open pause (LV4 path) (1391 ms)
+PASS: 103 W9-P2 B2 labelled lockpick hands stand-in (no authored mesh/animation) (1211 ms)
+PASS: 104 W9-P2 B3 jam damage is the authored value (no balance change) (3288 ms)
+PASS: 105 W9-P2 B3 magic-door continuity during the endgame (dormant never extracts) (2142 ms)
+PASS: 106 W9-P3 C1 post-match/XP + progression + tutorial from authored tables (1241 ms)
+PASS: 107 W9-P3 C3 gamepad focus walk + rebind glyph (10 menus, no dead end) (2243 ms)
+PASS: 108 W9-P3 C4 authored TAB-map boundaries + major-loot toast (1595 ms)
+PASS: 109 W9-P3 C2 Loc fallback (English, never a GUID) + reverse map (642 ms)
+PASS: 110 W9-P4 S1 StateTree parse/interpreter/coverage (21 trees, 459/467, synthetic paths) (1213 ms)
+PASS: 111 W9-P4 S1 shadow mode is side-effect free (off vs shadow, 240 live frames) (13520 ms)
+PASS: 112 W10-A screens: continue consumer, focus restore, ESC/pause, timeout reason, one layer (1954 ms)
+PASS: 113 W10-A runtime: StateTree trace file budget + coplanar convex rule (ward zone) (1653 ms)
+PASS: 114 W10-A locks: authored CanBeLockpicked resolution, explicit-false exclusion, prison fallback (1112 ms)
+PASS: 115 W10-A stairs: authored per-element union walk (7 flights, tower 36 hulls) (26389 ms)
+PASS: 116 W10-A traversal: authored per-element union roofs (3-4 hulls, no shapes[0]) (58880 ms)
+PASS: 117 W10-A2 guards: authored bucket/layer selection, 2 m marker / 0.5 m floor, C_20 Lounge pick (627 ms)
+PASS: 118 W10-A2 civilian: head-cast LOS, 180 deg facing, body/head 3+6 authored surfaces (1654 ms)
+PASS: 119 W10-P2 cream: no invented white emission, tat_invented_white census, authored colour control (1670 ms)
+PASS: 120 W10-A3 GC: hold-interact smash swaps leaf/broken once; tap keeps the lockpick (2408 ms)
+PASS: 121 W10-P3 audio control: Wwise switches/states/RTPCs, footstep selection, curve application (910 ms)
+PASS: 122 W11-A VO director: 645-line index, guard transitions, cooldowns/priority, zero-media refusal (1020 ms)
+PASS: 127 W1-C atmosphere: outdoor ambient/fog floor + Den warm ambient + beam shader falloff (12366 ms)
+PASS: 123 P4.1a/b authored auto-exposure data + pure model + meter reduction (744 ms)
+PASS: 124 P4.1 IBL cubemap faces + CPU cosine irradiance + off compatibility (827 ms)
+PASS: 125 Phase 3 contract holes: xray membership/restore, TAT2_NAV default, TAT2_ROUGH_BAKE off, endgame clock timeout (2605 ms)
+PASS: 126 Phase 3B.2 NAV_DELTA: TAT2_NAV off vs on (stuck frames, path length, arrival, wait_ready) (2260 ms)
+PASS: 137 NAV_DOORS: real mission boot, door links follow open state, multi-room route (25830 ms)
+PASS: W1-D menu/seed (1289 ms)
 PASS: 127 W1-A zipwire crank (swing suppression, LMB-hold binding, glyph routing)
-PASS: 128 Wave2 turret stack/smoke: 229 authored heads, one per turret, no smoke plume (27328 ms)
-PASS: 129 Wave2 turret track: visible head yaw, spotlight aim, authored muzzle VFX (1681 ms)
-PASS: 130 Wave2 zipwire release: detach, no velocity pin, crank presentation stopped (1295 ms)
-PASS: 131 Wave2 stair collision: geometry-bearing resolve, no coalesced ceiling slab (1221 ms)
-PASS: 132 Wave2 mission entry: one reset per deploy, mission row, timeout race, seeds (2436 ms)
-PASS: 133 Wave2 safe-house marker: linked/unlinked visibility + authored icon (1409 ms)
-PASS: 134 Wave2 door leaves: every swinging door has a visible leaf (155) (30491 ms)
-PASS: 135 Wave2 void sample: ambient/fog/lights at the courtyard (diagnostic) (9240 ms)
-PASS: 136 Wave2 GLB slot map: every authored material bound or dropped-with-reason (938 ms)
-PASS: 138 Wave2 wire crank curve: authored CrankDuration levels + GRAPPLE_ARRIVE_DIST (842 ms)
-PASS: 139 Wave2 mantle: resolved clip non-empty, playing, move duration == clip length (1696 ms)
-PASS: 140 Wave2 ESC focus stamp: every ESC-closing screen stamps FocusNav (852 ms)
+PASS: 128 Wave2 turret stack/smoke: 229 authored heads, one per turret, no smoke plume (19390 ms)
+PASS: 129 Wave2 turret track: visible head yaw, spotlight aim, authored muzzle VFX (1381 ms)
+PASS: 130 Wave2 zipwire release: detach, no velocity pin, crank presentation stopped (1189 ms)
+PASS: 131 Wave2 stair collision: geometry-bearing resolve, no coalesced ceiling slab (1022 ms)
+PASS: 132 Wave2 mission entry: one reset per deploy, mission row, timeout race, seeds (1949 ms)
+PASS: 133 Wave2 safe-house marker: linked/unlinked visibility + authored icon (1009 ms)
+PASS: 134 Wave2 door leaves: every swinging door has a visible leaf (155) (20588 ms)
+PASS: 135 Wave2 void sample: ambient/fog/lights at the courtyard (diagnostic) (6528 ms)
+PASS: 136 Wave2 GLB slot map: every authored material bound or dropped-with-reason (744 ms)
+PASS: 138 Wave2 wire crank curve: authored CrankDuration levels + GRAPPLE_ARRIVE_DIST (642 ms)
+PASS: 139 Wave2 mantle: resolved clip non-empty, playing, move duration == clip length (1212 ms)
+PASS: 140 Wave2 ESC focus stamp: every ESC-closing screen stamps FocusNav (655 ms)
 SUMMARY: fails=0
 
 EXIT: 0
-FINISHED: 2026-12-02T11:32:35-05:00
+FINISHED: 2026-12-02T13:48:03-05:00

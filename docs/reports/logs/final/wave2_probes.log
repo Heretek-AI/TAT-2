@@ -1,3 +1,10 @@
+== FINAL_GATE wave2_probes
+COMMAND: env TAT2_GODOT_LOCK=/tmp/opencode/tat2-godot.lock bash build/qa/run_wave2_probes.sh ./docs/reports/logs/final
+CWD: .
+STARTED: 2026-12-02T13:51:31-05:00
+
+
+== wave2_probes run 2026-12-02T18:51:31Z
 == probe_pt_turrets (timeout 240s)
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -149,8 +156,8 @@ WARNING: [level_loader] slot_map absent for '/Game/Art/Environment/Urban/Walls/U
          [3] _build_draw_items (res://src/core/level_loader.gd:6217)
          [4] load_sublevels (res://src/core/level_loader.gd:7883)
          [5] _run (res://tests/probe_pt_turrets.gd:64)
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=353
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=5180 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=262
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=3669 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=64953 applied=64682 duplicate=130 name_skipped=30 wardbox=41 moonshape=70 clamp=205 clamp_worst=500.00x mirrored=3329 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=3297 mirrored_multimesh=3119 mirrored_single=178 mirrored_splits=464 mirrored_cull_front=312 mirrored_cull_disabled=0 mirrored_mesh_bytes=31097388 mirrored_mesh_count=103 mirrored_unbaked=0
@@ -253,7 +260,7 @@ PASS: suppression cleared
 PASS: crank presentation stopped
 ERROR: Parameter "material" is null.
    at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
-DEBUG vel=(0.0, -0.320133, 0.0) on_floor=false
+DEBUG vel=(0.0, -0.1568, 0.0) on_floor=false
 PASS: falling or grounded after release
 ZIP_RELEASE_PROBE fails=0
 WAVE2_PROBE PASS probe_zip_release
@@ -520,8 +527,8 @@ WARNING: [level_loader] slot_map absent for '/Game/Art/Environment/Urban/Walls/U
          [2] _build_one_draw_item (res://src/core/level_loader.gd:5506)
          [3] load_sublevels_async (res://src/core/level_loader.gd:7994)
 COL_PLANAR /Game/Art/VFX/Meshes/FXSHAPES_1_FXQuadPivotDownEdge instances=1 skipped=1
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=342
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=4794 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=217
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=3390 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=64956 applied=64685 duplicate=130 name_skipped=30 wardbox=41 moonshape=70 clamp=208 clamp_worst=500.00x mirrored=3329 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=3297 mirrored_multimesh=3119 mirrored_single=178 mirrored_splits=464 mirrored_cull_front=312 mirrored_cull_disabled=0 mirrored_mesh_bytes=31097388 mirrored_mesh_count=103 mirrored_unbaked=0
@@ -828,10 +835,10 @@ TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-GEOMAT_SLOTMAP checks=2066 meshes=2065 fails=0 total_dropped_surfaces=150 reasons={ "authored_null_slot": 36, "no_glb_primitive": 113, "overridden_by_slot_fix": 1 }
+GEOMAT_SLOTMAP checks=2066 meshes=2065 fails=0 total_dropped_surfaces=150 reasons={ "authored_null_slot": 36, "no_glb_primitive": 91, "overridden_by_slot_fix": 1, "authored_slot_shadowed_by_glb_material": 22 }
 GEOMAT_SLOTMAP PASS
 WAVE2_PROBE PASS probe_geomat_slotmap
 WAVE2_PROBES PASS ran=9 fails=0
 
 EXIT: 0
-FINISHED: 2026-12-02T11:38:46-05:00
+FINISHED: 2026-12-02T13:52:25-05:00

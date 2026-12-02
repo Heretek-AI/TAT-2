@@ -102,8 +102,8 @@
     {
       "glob": "mesh_materials_provenance.json",
       "kind": "provenance",
-      "reason": "Per-slot material provenance emitted for audit; parse_materials.py writes and checks it, no runtime reads it.",
-      "consumer": "tools/parse_materials.py",
+      "reason": "Per-slot material provenance emitted for audit and consumed by level_loader for authored-slot->surface identity binding; parse_materials.py writes and checks it.",
+      "consumer": "game/src/core/level_loader.gd",
       "claim_token": "provenance"
     },
     {

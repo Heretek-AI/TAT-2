@@ -1,6 +1,6 @@
 # Wave Report — 2026-12-02: Wave 1 remediation, playtest fixes, and three audit waves
 
-**Base:** `950b7b3` (Wave 1/2 merged) → **merged HEAD** `c69b698` (10 further PRs).
+**Base:** `950b7b3` (Wave 1/2 merged) → **merged HEAD** `099f559` (17 further PRs).
 **Teams:** all subagents on `magpie/opencode-go/beam-contributor`; Depth 0 ran the merge train, verification and integration.
 
 ## 1. Merged PR ledger
@@ -17,6 +17,11 @@
 | #270 | plugin-media `NOT_EXTRACTED`, 2 dead RTPCs removed, video triggers | #263 | `18c14c4` | compile 252/0; `AUDIO_CONTROL_SUMMARY fails=0 checks=167` |
 | #273 | authored-slot→GLB-surface map for material binding | #260 | `e443221` | compile 253/0; provenance re-check 2066 checks / 0 fails / 154 reasoned drops |
 | #272 | one `reset_run` per deploy + entry-path coherence | #259 | `c69b698` | compile 253/0; `PT_MISSION_ENTRY_SUMMARY fails=0 checks=6` |
+| #288 | parser coverage accounting + fail-closed ratchet (two-tier ignore) | #287 (Refs #286) | `2ca4401` | `check_parser_coverage` PASS `reviewed=10 unreviewed=1129`; producer tests |
+| #289 | ESC focus stamp on six ESC-closing screens | #281 | `1f18e4e` | `ESC_FOCUS_STAMP_PROBE: PASS checked=8 bad=0`; suite 112 `fails=0 checks=39` |
+| #290 | wire-crank `CrankDuration` level + authored 1.0 m arrival | #280 | `d5e93c1` | `WIRE_CRANK_CURVE SUMMARY: fails=0` (levels 1–2 still unreachable: `PORT_DECISION`) |
+| #291 | mantle clip resolution probe | #286 | `527478b` | `MANTLE_PROBE checks=8 fails=0`; role table/GLB/manifest all fine |
+| #292 | nav door links registered on mission boot, follow door state | #274 | `099f559` | `NAV_DOORS_SUMMARY: fails=0 checks=11`; `NAV_RUNTIME_PROBE checks=97 fails=0` |
 
 Wave 1 itself had merged earlier as `5e1e642`, `ccf9826`, `760c9e5`, `9b1621f`, `ffb8207`; RE Wave 2 as `f7129d3`, `950b7b3`.
 
@@ -65,6 +70,8 @@ Every REF4 comparison is anchored to a timestamped port frame (`PORT_INDEX.md` 2
 - `#286` (mantle) was first classified `NOT_EXTRACTED` because `find extracted/assets -iname '*Mantle*'` found no GLB. That was the **wrong tree**: the 18 mantle clips live under `game/assets/ue/Anims/…` and are present in `anims_manifest.json`, with `animation_library.gd:136-144` mapping every mantle role. The issue now tracks **runtime resolution** (`_fp_use_real_arms` / role lookup), not export.
 - The `#236` guard-cap question was **closed as measured**: no authored per-difficulty guard count exists; 4/6/8 stays a labelled `PORT_DECISION`.
 - The `A2-NAV` cutover verdict is **NEEDS_MORE_WORK**, not a fix: nav-on keeps agents on the mesh where nav-off walks through walls, but door links are never registered on mission boot (#274).
+- **`probe_p1_ward` was red on its own assertion, not on the game.** It demanded the KF29 crimson spot point exactly straight down; the authored alarm swivels (`_swivelAngle = 30` at the variant root, #120) and the trapezoid opens with a `+amp` dwell, so the measured `(0, -0.965926, 0.258819)` is straight down rotated the authored 15° about the register `basis.y`. The assertion predated the swivel; it now pins the authored register forward, the 15° half-angle, the 30° envelope, and the spot direction relative to the live offset, plus an exact-forward check with the swivel disabled (`P1_WARD PASS checks=73`). This was a **stale gate**, not a game defect — the suite had not reached gate 9 since the probe grew from 58 checks.
+- The **PR #288 review** rejected the branch's first ignore file, which seeded all 1,129 material names with one boilerplate reason. A gate that cannot distinguish "reviewed and irrelevant" from "never looked at" is a rubber stamp; it is now two-tier (`reviewed` needs a specific reason, `unreviewed_baseline` is counted and fails if it grows).
 
 ## 5. Operational incidents (all cleared)
 

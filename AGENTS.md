@@ -61,7 +61,7 @@ TAT-2 expansion content belong in git.
 
 ```bash
 make run         # native 4.7.2 client, F3 overlay
-make test        # tests/run_tests.gd — 336 checks, suites numbered to 126
+make test        # tests/run_tests.gd — 357 checks, suites numbered to 140
 make runtime-smoke # real free-play boot: exit 124 only, ERROR:/push_error scan, allowlist
 make audit       # fail-closed content + producer/output baseline gate
 make gate-ratchet # floors + committed docs/reports/logs evidence agree
@@ -84,8 +84,8 @@ first.
 
 | Gate | Passing value (72-gate set measured_on `2ca4401`, logs in `docs/reports/logs/final/` — raise, never lower) |
 |---|---|
-| compile | 253 checked, 0 broken |
-| `run_tests.gd` | `SUMMARY: fails=0` (**353 PASS**; suites numbered to **136** — 119 cream, 121 audio, 122 VO, 123 AEM, 124 cubemap, 125 contract holes, 126 nav delta, 127 W1-A crank, **128-136 Wave 2 / playtest probes**) |
+| compile | 264 checked, 0 broken |
+| `run_tests.gd` | `SUMMARY: fails=0` (**357 PASS**; suites numbered to **140** — 119 cream, 121 audio, 122 VO, 123 AEM, 124 cubemap, 125 contract holes, 126 nav delta, 127 W1-A crank, **128-136 Wave 2 / playtest probes**, 137 nav door links, 138 wire-crank curve, 139 mantle clips, 140 ESC focus stamp) |
 | `test_m2_player.gd` | `M2_SUMMARY: fails=0` (12 PASS) |
 | P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=99` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=73` / `P1_STREET PASS checks=31 hard_limits=2` |
 | landscape mask (P4.4) | `LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7` (`discard|raw|off`, safe-room gap comp 12/`Weightmap_20`) |

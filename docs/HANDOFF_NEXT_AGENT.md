@@ -1,13 +1,14 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `2ca4401` (`main`, PR #288 merge).
-**Wave-20261202 campaign:** 12 PRs merged (`5e1e642`…`2ca4401`) covering Wave-1 playthrough remediation,
+**Repo:** `<repo>` · **Current tip:** `099f559` (`main`, PR #292 merge).
+**Wave-20261202 campaign:** 17 PRs merged (`5e1e642`…`099f559`) covering Wave-1 playthrough remediation,
 playtest fixes, RE Wave 2 and three audit waves; integration branch `chore/integration-final` carries the
-audit re-stamp, the AGENTS 72-gate table and the wave report. Full ledger:
+audit re-stamp, the AGENTS 72-gate table, the ward-swivel probe correction and the wave report. Full ledger:
 [`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md).
 **Gate set:** **72 gates** (was 64). New: `wave2_probes` (9 probes) and `probe_den_ui`; `run_tests` grew to
-**353 PASS** (suites 128–136), compile **253/0**, `P1_SAFE` **checks=99**. `run_final_gates.sh` at the merged
-HEAD is the run that stamps `measured_on`.
+**357 PASS** (suites to **140**: 137 nav door links, 138 wire-crank curve, 139 mantle clips, 140 ESC focus
+stamp), compile **264/0**, `P1_SAFE` **checks=99**, `P1_WARD` **checks=73**. `run_final_gates.sh` at the
+merged HEAD is the run that stamps `measured_on`.
 **Previous baselines:** W12 `a0030f6`; Wave-1 `3424544` (63); Alpha T2/T3 `e4cb482` (64, superseded).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on
 `$PATH`). Forward+ · Jolt 60 Hz · 1280×720 base · Linux x86_64.
@@ -111,6 +112,27 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
    loader does not spawn; Contract 02 remains `applied=0` until a data change.
 
 ## 5. Open issues
+
+**Wave-20261202 (current) — what this campaign did *not* close:**
+
+- **#276** 58 missing authored abilities + 4 invented port tools. A 10-batch, ~700-LOC-per-PR plan
+  (defensive mobility → carry/loot → locks/thrown → deployables → cloak) was posted as an issue comment;
+  **no batch is implemented yet**. First batch recommended: `GA_Dash`, `GA_Traversal_Dodge`,
+  `GA_Traversal_JumpDodge`, `GA_ClimbDown`, `GA_HeightenedSenses`.
+- **#277** 205/213 authored montages never play; **#278** ~175 gameplay `TimelineComponent`s unported
+  (135 goo pipes, 12 vault doors, 10 secret bookcases, 57 thin-wall stash pairs); **#279** 84/120 authored
+  Niagara systems unplaced.
+- **#280** wire-crank `CrankDuration` is evaluated at authored level 0 (6.0 s). Levels 1–2 (5.0 / 4.0 s)
+  stay unreachable until upgrade-rank tracking exists — a labelled `PORT_DECISION`, not a fake wire-up.
+  `GRAPPLE_ARRIVE_DIST` is now the authored 1.0 m.
+- **#286** mantle: the role table, the 18 GLBs and `anims_manifest.json` are all correct and the clip plays
+  in `probe_mantle_clips` (`MANTLE_PROBE checks=8 fails=0`). The original "no animation" symptom therefore
+  needs a **fresh playtest** to confirm or re-open; do not assume the fix is visible in game.
+- **#287** parser coverage instrument: `reviewed=10 unreviewed=1129` — the unreviewed baseline is measured
+  and must not grow. Consumer-side unresolved-data counting stays with #286/#287's split.
+- **#13** Cleanout live reference capture is still human-only (no GPU capture was taken this campaign).
+
+Historical (superseded) list kept below for provenance:
 
 - **#13:** Cleanout live reference capture (owner/human-only).
 - **#70 #71:** alpha T2/T3 lanes — **merged in PR #84** (t2-beam `200821d`+`30d2005`, t3-runtime `d5c0d7b`). Report: `docs/reports/alpha-t2t3-20261130.md`.

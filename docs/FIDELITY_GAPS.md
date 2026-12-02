@@ -542,7 +542,12 @@ P1).
   `(0.1334, 1.0, 0.0)`), and a beam trip seals both and raises the jaw-trap
   status icon. Contact-dwell shatter → ward/vine collapse + crimson alarm
   spotlight (authored cone 15° / range 15.32772 m; colour/energy `APPROX_LIGHT`)
-  + `guard_alerted` sting. The Kismet shatter trigger is a `PORT_DECISION`
+  + `guard_alerted` sting. The crimson spot **sweeps the authored
+  `_swivelAngle = 30` envelope** (±15°, `_swivelPauseSeconds = 5` at this
+  variant root, trapezoid opening on a `+amp` dwell per #120), so a still frame
+  can legitimately show it 15° off vertical; `probe_p1_ward` pins the register
+  forward, the 15° half-angle, the envelope, and the aim relative to the live
+  offset. The Kismet shatter trigger is a `PORT_DECISION`
   (HL-3). V6-04, G5-03, G5-04, V1-07, UI5-06 scoreable.
 - **Street / car / gate / MACLEOD (S13–S20/KF15–16/18/23) — present.** The
   authored `BP_Automobile_Truck_A_Alarm_C_3` carries `[F] INTERACT`, the

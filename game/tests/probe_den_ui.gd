@@ -1,0 +1,112 @@
+extends SceneTree
+## Headless probe for issue #255 (Den UI / playtest).
+## Run: tools/godot --headless --path game --script res://tests/probe_den_ui.gd
+## Prints DEN_UI and exits non-zero on failure.
+
+const BOOT_FRAME_LIMIT: int = 7200
+const SETTLE: int = 30
+
+var _fails: int = 0
+var _checks: int = 0
+
+func _check(ok: bool, name: String, detail: String) -> void:
+	_checks += 1
+	if ok:
+		print("  ok: ", name, " ", detail)
+	else:
+		_fails += 1
+		printerr("  FAIL: ", name, " ", detail)
+
+func _boot(order: int, map_id: String) -> Node:
+	var gs: Node = root.get_node_or_null("/root/GameState")
+	if gs != null:
+		gs.set("active_contract_order", order)
+		if order == 0:
+			gs.set("active_map_id", map_id)
+	var mission: Node = (load("res://scenes/mission.tscn") as PackedScene).instantiate()
+	root.add_child(mission)
+	var waited: int = 0
+	while mission.get("player") == null and waited < BOOT_FRAME_LIMIT:
+		await process_frame
+		waited += 1
+	for _i in range(SETTLE):
+		await physics_frame
+	return mission
+
+func _find_by_script(group: String, suffix: String) -> Node:
+	for n in get_nodes_in_group(group):
+		if n.get_script() != null and str(n.get_script().resource_path).ends_with(suffix):
+			return n
+	return null
+
+func _run() -> void:
+	InputGlyphs.set_device("kb")
+
+	# --- Den boot: prompts + gramophone + telescope ---
+	var den: Node = await _boot(1, "thieves_den")
+
+	# (1) no bare ON/OFF Den prompt
+	var bare: Array[String] = []
+	for n in get_nodes_in_group("interactables"):
+		var p: String = ""
+		if n.has_method("get_interact_prompt"):
+			p = str(n.call("get_interact_prompt"))
+		var up: String = p.to_upper()
+		if up == "[F] TURN ON" or up == "[F] TURN OFF" or up == "TURN ON" or up == "TURN OFF":
+			bare.append(str(n.name) + ":" + p)
+	_check(bare.is_empty(), "no Den prompt is a bare ON/OFF", "bare=%s" % str(bare))
+
+	# gramophone subject + cue request
+	var gram: Node = _find_by_script("interactables", "den_gramophone_area.gd")
+	_check(gram != null, "gramophone interactable exists", "")
+	if gram != null:
+		var gp: String = str(gram.call("get_interact_prompt"))
+		_check(gp.to_upper().find("MUSIC") >= 0, "gramophone prompt names its subject", "prompt=%s" % gp)
+		gram.call("interact", null)
+		var cue: String = str(gram.get("last_sfx_cue"))
+		_check(cue != "", "gramophone records a cue request on interact", "cue=%s" % cue)
+
+	# telescope cheese spin
+	var mc: Node = den
+	_check(mc.has_method("toggle_telescope_ponder"), "telescope ponder method exists", "")
+	var cheese: Node = mc.get("_ponder_cheese")
+	# enter ponder
+	mc.call("toggle_telescope_ponder")
+	await process_frame
+	await physics_frame
+	cheese = mc.get("_ponder_cheese")
+	_check(cheese != null and is_instance_valid(cheese), "ponder cheese node exists", "")
+	var before: float = 0.0
+	if cheese != null and is_instance_valid(cheese):
+		before = (cheese as Node3D).rotation.y
+	# spin over N ticks
+	for _i in range(10):
+		await process_frame
+	var after: float = 0.0
+	if cheese != null and is_instance_valid(cheese):
+		after = (cheese as Node3D).rotation.y
+	_check(cheese != null and is_instance_valid(cheese) and absf(after - before) > 0.0001, "cheese rotates while pondering", "before=%.5f after=%.5f" % [before, after])
+	# exit ponder
+	mc.call("toggle_telescope_ponder")
+	await process_frame
+	await physics_frame
+	var cheese2: Variant = mc.get("_ponder_cheese")
+	_check(cheese2 == null or not is_instance_valid(cheese2), "cheese spin stops on exit (node freed)", "")
+
+	# --- Guildhall boot: candle invented_white ---
+	den.queue_free()
+	await process_frame
+	var gh: Node = await _boot(0, "guildhall")
+	var ll: Node = gh.get("level_loader")
+	var iw: int = 0
+	var mats: Array = []
+	if ll != null:
+		iw = int(ll.call("invented_white_count"))
+		var m_v: Variant = ll.get("invented_white_materials")
+		if m_v is Array:
+			mats = (m_v as Array)
+	_check(iw == 0, "candle flame does not increment invented_white", "count=%d mats=%s" % [iw, str(mats)])
+	_check(not mats.has("/Game/Art/Environment/Lights/Candles/MI_FlameCandleOrangeB"), "candle flame material not in invented_white list", str(mats))
+
+	print("DEN_UI %s checks=%d fails=%d" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
+	quit(0 if _fails == 0 else 1)

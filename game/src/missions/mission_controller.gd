@@ -214,6 +214,11 @@ const TELESCOPE_PONDER_DISABLED: Array[String] = [
 var _ponder_active: bool = false
 var _ponder_cam: Camera3D = null
 var _ponder_cheese: Node3D = null
+## Issue #255: the vista cheese wedge rotates while pondering. Authored data
+## carries no rotation speed (the vista is port-authored, not extracted), so
+## this uses the loot-item idle-spin convention (delta * 1.4) as the
+## documented interaction convention. PORT_DECISION.
+const PONDER_CHEESE_SPIN_RAD_S: float = 1.4
 var _ponder_vista: Node3D = null
 ## Den P1 shadow-toe: `_den_lut_p1` is the capture LUT (`black_lift` 0.014,
 ## toe 0.03); `_den_lut_legacy` keeps the level-load LUT so the KF05 telescope
@@ -2883,6 +2888,7 @@ func _spawn_thieves_den_props(anchor: Vector3) -> void:
 
 	# Gramophone -> [F] TURN ON / [F] TURN OFF
 	var gram_area := Area3D.new()
+	gram_area.name = "DenGramophoneArea"
 	gram_area.position = deco_pos + Vector3(-0.55, 0.0, 0.0)
 	gram_area.add_to_group("interactables")
 	gram_area.set_meta("interaction_point", deco_pos + Vector3(-0.55, 0.8, 0.0))
@@ -5338,6 +5344,8 @@ func _process(delta: float) -> void:
 				smokes.remove_at(i)
 		if _is_thieves_den:
 			_refresh_den_lookat_card(false)
+			if _ponder_active and _ponder_cheese != null and is_instance_valid(_ponder_cheese):
+				_ponder_cheese.rotate_y(PONDER_CHEESE_SPIN_RAD_S * delta)
 		# P2 rain-on-result-screens: snap ran every frame including
 			# victory/failed panels. Frozen weather on end screens.
 		if rain_node != null:

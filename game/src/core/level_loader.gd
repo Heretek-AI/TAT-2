@@ -1347,6 +1347,16 @@ func _apply_ue_emissive(mat: StandardMaterial3D, info: Dictionary) -> void:
 		# W6L two-tone gradient: see _two_tone_emissive_tint().
 		ecol = _two_tone_emissive_tint(vectors)
 	var estr: Variant = _ue_lookup(params, ["emissivestrength", "emissiveintensity", "emissivemultiplier", "emissivemultiply", "emismultiply", "emissivemult", "emissivepower", "emissivebrightness", "emissivebrillance"])
+	# Issue #255: candle flame (MI_FlameCandleOrangeB and the FluidNinja atlas
+	# family) authors its flame colour as "Color 1" with an EmissiveStrength
+	# scalar and an unlit shading model, but no EmissiveColor vector, so the
+	# generic lookup returned null and the material was counted as invented
+	# white. Treat Color 1 as the authored emissive tint when an
+	# EmissiveStrength is present.
+	if ecol == null and estr != null:
+		var color1_fb: Variant = _ue_lookup(vectors, ["color1", "color 1"])
+		if color1_fb is Array and (color1_fb as Array).size() >= 3:
+			ecol = color1_fb
 	if ecol == null and estr == null:
 		return
 	var col := Color(1.0, 1.0, 1.0)

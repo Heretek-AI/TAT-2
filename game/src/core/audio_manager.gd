@@ -2495,8 +2495,7 @@ func toggle_gramophone() -> bool:
 		stop_gramophone()
 		return false
 	play_ui("click")
-	start_gramophone()
-	return true
+	return start_gramophone()
 
 
 ## AU6: voice line (Dialogue bus; 3D when a position is given).

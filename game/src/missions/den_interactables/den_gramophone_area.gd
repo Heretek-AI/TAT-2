@@ -1,20 +1,22 @@
 extends Area3D
-## Thieves Den gramophone -> AudioManager toggle. Checked in (issue #4 /
-## Phase 17 task 17.1): was a per-load dynamic GDScript source string.
-## M9 (#104): `playing` tracks the AudioManager result, not the press, so the
-## prompt (TURN ON when silent, TURN OFF when sounding) stays truthful when
-## the authored clip is missing and start_gramophone() refuses.
+## Thieves Den gramophone -> AudioManager toggle.
 var playing: bool = false
+var last_sfx_cue: String = ""
 
 
 func get_interact_prompt() -> String:
-	return InputGlyphs.prompt("interact", UIStrings.loc("Turn Off").to_upper()) if playing else InputGlyphs.prompt("interact", UIStrings.loc("Turn On").to_upper())
+	var subject: String = UIStrings.loc("Music").to_upper()
+	var verb: String = UIStrings.loc("Turn Off").to_upper() if playing else UIStrings.loc("Turn On").to_upper()
+	return InputGlyphs.prompt("interact", verb + " " + subject)
 
 
 func interact(_actor: Node) -> void:
 	if AudioManager == null:
+		last_sfx_cue = "gramophone_on" if not playing else "gramophone_off"
 		return
 	if AudioManager.has_method("toggle_gramophone"):
 		playing = bool(AudioManager.toggle_gramophone())
+		last_sfx_cue = "gramophone_on" if playing else "gramophone_off"
 	elif AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("click")
+		last_sfx_cue = "gramophone_on" if not playing else "gramophone_off"

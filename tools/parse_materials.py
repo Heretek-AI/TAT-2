@@ -1354,7 +1354,8 @@ def _run(GEN_DIR: Path) -> int:
                 "orm" in pname
                 or "roughness" in pname
                 or "arm" in pname
-                or stem.endswith(("_orm", "_ormm", "_arm"))
+                or "rma" in pname
+                or stem.endswith(("_orm", "_ormm", "_arm", "_rma"))
             ):
                 texs.setdefault("orm", tpath)
             elif "emissive" in pname or stem.endswith("_e"):
@@ -1408,7 +1409,7 @@ def _run(GEN_DIR: Path) -> int:
                 texs.setdefault("albedo", tp)
             elif "normal" in norm_name or norm_name.endswith("norm"):
                 texs.setdefault("normal", tp)
-            elif any(k in norm_name for k in ("orm", "roughness", "arm")):
+            elif any(k in norm_name for k in ("orm", "roughness", "arm", "rma")):
                 texs.setdefault("orm", tp)
             elif "emissive" in norm_name:
                 texs.setdefault("emissive", tp)
@@ -1467,7 +1468,7 @@ def _run(GEN_DIR: Path) -> int:
         if "orm" not in texs:
             orm_pick: str = _best_texture_candidate(
                 extra_paths,
-                ("_orm", "_ormm", "_arm"),
+                ("_orm", "_ormm", "_arm", "_rma"),
                 tokens,
                 family_words,
                 path_category,
@@ -1723,6 +1724,15 @@ def _run(GEN_DIR: Path) -> int:
         )
         texs = dict(base["texs"])
         texs.update(cur["texs"])
+        # W1-E: a child MIC that authors no emissive texture/colour must not
+        # inherit the parent master's default emissive texture (phantom
+        # T_FloorLamp_Glow). An explicit empty bind ("emissive" in cur texs)
+        # already overrides via the update above and is preserved.
+        if (
+            "emissive" not in cur["texs"]
+            and _emissive_vector(cur["vectors"]) is None
+        ):
+            texs.pop("emissive", None)
         # T08 FIX 5: the flat base colour is inherited like the tint itself, so
         # MI_CatStatueA (which only overrides the HDR shine `Color`) still finds
         # M_EnvLoot's authored `Flat Color`.

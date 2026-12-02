@@ -1455,6 +1455,128 @@ public sealed class Exporter
         };
     }
 
+
+    public void Census()
+    {
+        var arFile = _p.Files.Values.FirstOrDefault(f =>
+            f.Path.Equals("TAT/AssetRegistry.bin", StringComparison.OrdinalIgnoreCase));
+        if (arFile == null)
+        {
+            Console.Error.WriteLine("census: AssetRegistry.bin not found in mount");
+            Count("census", false, "missing AssetRegistry.bin");
+            return;
+        }
+        var bytes = arFile.Read();
+        var fa = new CUE4Parse.UE4.Readers.FByteArchive("AssetRegistry.bin", bytes);
+        fa.Game = CUE4Parse.UE4.Versions.EGame.GAME_UE5_5;
+        var state = new CUE4Parse.UE4.AssetRegistry.FAssetRegistryState(fa);
+        var field = state.GetType().GetField("PreallocatedAssetDataBuffers");
+        if (field == null)
+        {
+            Console.Error.WriteLine("census: reflection field 'PreallocatedAssetDataBuffers' not found on FAssetRegistryState");
+            Count("census", false, "missing reflection field PreallocatedAssetDataBuffers");
+            return;
+        }
+        var raw = field.GetValue(state);
+        if (raw is not CUE4Parse.UE4.AssetRegistry.Objects.FAssetData[] arr)
+        {
+            Console.Error.WriteLine($"census: 'PreallocatedAssetDataBuffers' is null or wrong type ({raw?.GetType().FullName ?? "null"})");
+            Count("census", false, "bad reflection value PreallocatedAssetDataBuffers");
+            return;
+        }
+        var tatMounts = new[] { "/Game", "/OSECore", "/UltraDynamicSky", "/Wwise" };
+        var groups = arr.Where(a => tatMounts.Any(m =>
+            a.PackagePath.ToString().StartsWith(m, StringComparison.Ordinal)))
+            .GroupBy(a => a.PackageName.ToString()).ToList();
+        var primary = new Dictionary<string, string>();
+        foreach (var g in groups)
+        {
+            var classes = g.Select(a => a.AssetClass.ToString()).Distinct().ToList();
+            string cls = classes.Count == 1 ? classes[0]
+                : (classes.FirstOrDefault(c => c != "BlueprintGeneratedClass") ?? classes[0]);
+            primary[g.Key] = cls;
+        }
+
+        // Case-insensitive index of every JSON dump already on disk (the extractor
+        // writes paths verbatim, but the pak/AssetRegistry may differ in case).
+        var existingJson = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var jsonRoot = Path.Combine(_o.Out, "json");
+        if (Directory.Exists(jsonRoot))
+        {
+            foreach (var f in Directory.EnumerateFiles(jsonRoot, "*.json", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(jsonRoot, f);
+                existingJson.Add(rel);
+            }
+        }
+        int dumped = 0;
+        var missing = new List<Dictionary<string, object?>>();
+        foreach (var kv in primary.OrderBy(x => x.Key))
+        {
+            var pkg = kv.Key;
+            string jsonRel;
+            if (pkg.StartsWith("/Game/", StringComparison.Ordinal))
+                jsonRel = pkg.Substring("/Game/".Length);
+            else if (pkg.StartsWith("/OSECore/", StringComparison.Ordinal))
+                jsonRel = "TAT/Plugins/OSECore/Content/" + pkg.Substring("/OSECore/".Length);
+            else if (pkg.StartsWith("/UltraDynamicSky/", StringComparison.Ordinal))
+                jsonRel = "TAT/Plugins/UltraDynamicSky/Content/" + pkg.Substring("/UltraDynamicSky/".Length);
+            else if (pkg.StartsWith("/Wwise/", StringComparison.Ordinal))
+                jsonRel = "TAT/Plugins/Wwise/Wwise/Content/" + pkg.Substring("/Wwise/".Length);
+            else
+                jsonRel = pkg.TrimStart('/');
+            var relJson = jsonRel + ".json";
+            bool exists = existingJson.Contains(relJson);
+            if (exists) dumped++;
+            else
+            {
+                bool isTest = pkg.Contains("/Test/", StringComparison.OrdinalIgnoreCase)
+                    || pkg.StartsWith("/Game/Test/", StringComparison.OrdinalIgnoreCase);
+                missing.Add(new Dictionary<string, object?>
+                {
+                    ["package"] = pkg,
+                    ["class"] = kv.Value,
+                    ["is_test"] = isTest,
+                });
+            }
+        }
+
+        var classStats = primary.GroupBy(kv => kv.Value)
+            .ToDictionary(g => g.Key, g => new Dictionary<string, int>
+            {
+                ["total"] = g.Count(),
+                ["dumped"] = g.Count(kv =>
+                {
+                    string jr;
+                    var pk = kv.Key;
+                    if (pk.StartsWith("/Game/", StringComparison.Ordinal)) jr = pk.Substring("/Game/".Length);
+                    else if (pk.StartsWith("/OSECore/", StringComparison.Ordinal)) jr = "TAT/Plugins/OSECore/Content/" + pk.Substring("/OSECore/".Length);
+                    else if (pk.StartsWith("/UltraDynamicSky/", StringComparison.Ordinal)) jr = "TAT/Plugins/UltraDynamicSky/Content/" + pk.Substring("/UltraDynamicSky/".Length);
+                    else if (pk.StartsWith("/Wwise/", StringComparison.Ordinal)) jr = "TAT/Plugins/Wwise/Wwise/Content/" + pk.Substring("/Wwise/".Length);
+                    else jr = pk.TrimStart('/');
+                    return existingJson.Contains(jr + ".json");
+                }),
+            });
+
+        Directory.CreateDirectory(_o.Out);
+        var report = new Dictionary<string, object?>
+        {
+            ["schema"] = "tat2.census/1",
+            ["total_packages"] = primary.Count,
+            ["dumped_packages"] = dumped,
+            ["missing_packages"] = missing.Count,
+            ["missing_non_test"] = missing.Count(m => !(bool)(m["is_test"] ?? false)),
+            ["missing"] = missing,
+            ["classes"] = classStats,
+            ["mounts"] = tatMounts.ToDictionary(m => m, m => primary.Count(kv =>
+                kv.Key.StartsWith(m, StringComparison.Ordinal))),
+        };
+        var outPath = Path.Combine(_o.Out, "census.json");
+        File.WriteAllText(outPath, JsonConvert.SerializeObject(report, Formatting.Indented));
+        Console.Error.WriteLine($"census: total={primary.Count} dumped={dumped} missing={missing.Count} classes={classStats.Count}");
+        Count("census", true);
+    }
+
     public void Report()
     {
         foreach (var k in _ok.Keys.Union(_fail.Keys).Union(_skip.Keys).OrderBy(x => x))

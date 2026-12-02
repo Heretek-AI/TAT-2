@@ -125,6 +125,7 @@ NORMALIZERS := parse_tables parse_curves parse_materials parse_gameplay \
                parse_devices parse_containers parse_interactables parse_loot \
                parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
                parse_state_tree parse_weather parse_cubemap parse_project_ini parse_input \
+               parse_umg \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
                parse_audio_control parse_locres convert_videos parse_anim_meta \
                parse_stealthball_array
@@ -153,7 +154,7 @@ audio-tools:
 # BETA-03: generated-data schema drift must fail closed. `check-schemas` runs
 # the four dedicated verifiers plus the central schema manifest; a wrong schema
 # fails even when the baseline hash was coordinately refreshed.
-audit: content-overrides texture-cap-check check-logic check-consumers check-schemas string-audit check-greps
+audit: content-overrides texture-cap-check check-logic check-consumers check-schemas string-audit check-greps check-census
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-usmap
 
 # Fail-closed validator for the logic-data payloads (was wired to no target).
@@ -206,6 +207,11 @@ content-overrides:
 # Non-Sonar GDScript ratchet: the hosted part validates the tracked baseline,
 # the content table and Python sources. The Godot gates themselves need the
 # private extract and run locally (see docs/reports/w6t-graybox-sonar.md).
+# Fail-closed AssetRegistry package coverage check (RE-W2-A). Disk-backed;
+# census.json is validated when present.
+check-census:
+	python3 tools/check_census.py
+
 gate-ratchet:
 	python3 -m py_compile tools/*.py
 	python3 tools/check_content_overrides.py --table-only

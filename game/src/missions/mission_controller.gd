@@ -1119,7 +1119,14 @@ func _setup_thieves_den_env(map_id: String) -> void:
 			if wenv.environment != null:
 				var den_env: Environment = wenv.environment
 				den_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-				den_env.ambient_light_color = Color(0.06, 0.08, 0.12)
+				# W1-C #241 / PORT_DECISION: warm amber floor (was blue/teal
+				# (0.06,0.08,0.12)). The authored MidnightClear_ThievesDen
+				# sky.overall_color is near-zero (0.001,0.001,0.001) and
+				# sky.light_color is a cool skylight; the hand-tuned blue
+				# ambient produced the teal shadow wash. Warm amber floor so
+				# b < r (Suite 34b energy <= 0.15 kept). This value is a
+				# PORT_DECISION (authored data carries no warm skylight).
+				den_env.ambient_light_color = Color(0.10, 0.07, 0.05)
 				den_env.ambient_light_energy = 0.12
 				den_env.background_color = Color(0.012, 0.016, 0.032)
 				# Den P0 authored look (FIX_SPEC): the UE MidnightClear_ThievesDen

@@ -538,7 +538,7 @@ def main() -> int:
         "--sidecar", type=Path, help="capture JSON sidecar (default <wav>.json)"
     )
     ap.add_argument(
-        "--capture-dir", type=Path, help="directory with audio_*.wav (and .json)"
+        "--capture-dir", type=Path, help="directory with audio*.wav (and .json)"
     )
     ap.add_argument(
         "--route", action="store_true", help="print the S01..S27 reference table"
@@ -567,7 +567,7 @@ def main() -> int:
     if args.capture_dir and not wav:
         candidates = sorted(args.capture_dir.glob("audio*.wav"))
         if not candidates:
-            for s in sorted(args.capture_dir.glob("audio_*.json")):
+            for s in sorted(args.capture_dir.glob("audio*.json")):
                 side = load_sidecar(s)
                 if side.get("enabled") is False:
                     print(
@@ -576,7 +576,7 @@ def main() -> int:
                     )
                     return 0
             print(
-                f"P0B_AUDIO_FAIL no audio_*.wav in {args.capture_dir}", file=sys.stderr
+                f"P0B_AUDIO_FAIL no audio*.wav in {args.capture_dir}", file=sys.stderr
             )
             return 2
         wav = candidates[0]

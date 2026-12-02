@@ -8060,6 +8060,21 @@ func _initialize() -> void:
 	for _j: int in range(8):
 		await process_frame
 
+	# W1-A zipwire crank probe (standalone SceneTree).
+	var w1a_out: Array = []
+	var w1a_args: PackedStringArray = [
+		"--headless",
+		"--path", ProjectSettings.globalize_path("res://"),
+		"--script", "res://tests/test_w1a_zipwire_crank.gd",
+	]
+	var w1a_code: int = OS.execute(OS.get_executable_path(), w1a_args, w1a_out, true)
+	var w1a_text: String = "\n".join(PackedStringArray(w1a_out))
+	if w1a_code != 0 or w1a_text.find("W1A_ZIPWIRE_CRANK SUMMARY: fails=0") < 0:
+		printerr("FAIL: 127 W1-A zipwire crank exit=", w1a_code, "\n", w1a_text.right(2000))
+		fails += 1
+	else:
+		print("PASS: 127 W1-A zipwire crank (swing suppression, LMB-hold binding, glyph routing)")
+
 	print("SUMMARY: fails=", fails)
 	quit(0 if fails == 0 else 1)
 

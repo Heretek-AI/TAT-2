@@ -1,7 +1,7 @@
 == POST_STAMP gate_ratchet
 COMMAND: python3 -B tools/check_gate_ratchet.py --generating-poststamp
 CWD: .
-STARTED: 2026-12-01T00:36:58-05:00
+STARTED: 2026-12-01T22:49:57-05:00
 
 PASS: measured_on=a0030f6
 PASS: audit.coverage_den=12703
@@ -31,8 +31,9 @@ PASS: e2e_p2.unexpected_fail=0
 PASS: export_preset_guard.checks=9
 PASS: export_preset_guard.fails=0
 PASS: gate_manifest.orphans=0
+PASS: gate_manifest.reachable=76
 PASS: gate_manifest.retired=39
-PASS: gate_manifest.tracked=113
+PASS: gate_manifest.tracked=115
 PASS: literal_greps.code_hits=0
 PASS: literal_greps.flock_c_hits=0
 PASS: literal_greps.sh_files=50
@@ -44,7 +45,7 @@ PASS: m2.fails=0
 PASS: m2.passes=12
 PASS: nav_runtime_probe.checks=97
 PASS: nav_runtime_probe.fails=0
-PASS: p0b_capture.poses=7
+PASS: p0b_capture.poses=9
 PASS: p0b_capture_dry_run.poses=9
 PASS: p0b_capture_self_test.checks=23
 PASS: p0b_capture_self_test.fails=0
@@ -161,7 +162,7 @@ PASS: parity_only.log proves parity_only ('PARITY_ONLY_SUMMARY: fails=0 passed=(
 PASS: parity_only.log records parity_only.passes=60 >= 60
 PASS: p0b_manifest_validate.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: p0b_manifest_validate.log proves p0b_capture ('P0B_MANIFEST_OK [^\\n]*poses=(\\d+) dry_run=true')
-PASS: p0b_manifest_validate.log records p0b_capture.poses=9 >= 7
+PASS: p0b_manifest_validate.log records p0b_capture.poses=9 >= 9
 PASS: p0b_capture_self_test.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: p0b_capture_self_test.log proves p0b_capture_self_test ('P0B_SELFTEST PASS checks=(\\d+) fails=0')
 PASS: p0b_capture_self_test.log records p0b_capture_self_test.checks=23 >= 23
@@ -321,7 +322,8 @@ PASS: runtime_smoke_scan.log proves runtime_smoke_scan ('RUNTIME_SMOKE_SCAN_TEST
 PASS: runtime_smoke_scan.log records runtime_smoke_scan.checks=29 >= 29
 PASS: gate_manifest.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: gate_manifest.log proves gate_manifest ('GATE_MANIFEST: tracked=(\\d+) reachable=(\\d+) retired=(\\d+) orphans=(\\d+)')
-PASS: gate_manifest.log records gate_manifest.tracked=115 >= 113
+PASS: gate_manifest.log records gate_manifest.tracked=115 >= 115
+PASS: gate_manifest.log records gate_manifest.reachable=76 >= 76
 PASS: gate_manifest.log records gate_manifest.retired=39 >= 39
 PASS: gate_manifest.log records gate_manifest group 4=0 (pinned gate_manifest.orphans=0)
 PASS: e2e_errscan.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
@@ -388,9 +390,16 @@ PASS: test_w10a2_guard_placement.log records GUARD_PLACEMENT_SUMMARY: fails=0
 PASS: p0b_kf27_reference.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: p0b_kf27_reference.log records P0B_KF27_REF pose=upper_foyer met=9/9
 SKIP: gate_ratchet poststamp self-check (generating artifact)
+PASS: audit.log has 164 lines >= 100
+PASS: compile.log has 36 lines >= 25
 PASS: e2e.log has 4533 lines >= 4000
 PASS: e2e_a2.log has 255 lines >= 200
+PASS: gate_manifest.log has 10 lines >= 8
+PASS: literal_greps.log has 10 lines >= 8
+PASS: producer_tests.log has 531 lines >= 400
 PASS: run_tests.log has 3659 lines >= 3000
+PASS: string_audit.log has 35 lines >= 25
+PASS: texture_cap.log has 18 lines >= 12
 PASS: runner/binding self-check 70 gates, 65 ratchet bindings
 PASS: report records compile ('compile\\s*\\|\\s*244\\s*/\\s*0')
 PASS: report records run_tests ('run_tests\\s*\\|\\s*336')
@@ -402,4 +411,4 @@ PASS: report names measured_on=a0030f6
 GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
 
 EXIT: 0
-FINISHED: 2026-12-01T00:36:58-05:00
+FINISHED: 2026-12-01T22:49:57-05:00

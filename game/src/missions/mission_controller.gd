@@ -879,7 +879,12 @@ func start_contract(order: int) -> void:
 		contract_info = GameData.get_contract_display(order)
 		map_id = str(contract_info.get("map_id", "old_manor"))
 	else:
-		contract_info = {}
+		# Free play / Den (order 0): there is no contract row, but the loading
+		# screen still consumes the documented key shape. An empty dict tripped
+		# `_contract_clue_text`'s "neither clue nor clue_facts" assert, which is
+		# meant to catch a malformed *contract*, not the contract-less path
+		# (surfaced by probe_den_ui: SCRIPT ERROR at game_data.gd:389).
+		contract_info = {"clue_facts": [] as Array[String]}
 		map_id = GameState.active_map_id
 		if map_id == "":
 			map_id = "old_manor"

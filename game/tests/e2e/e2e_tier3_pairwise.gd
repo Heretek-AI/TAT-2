@@ -100,6 +100,11 @@ func _t3_02_zipwire_crank_cable_hud_ring() -> void:
 			and float(rs1.get("crank_progress")) > 0.0 and hud_src.find("crank_progress") >= 0 \
 			and hud_src.find("get_active_reticle_state") >= 0
 	h.require(ok, "T3-02", "Zipwire aim validity + crank progress synced to HUD ring (%s)" % str(ok))
+	# The arena must be freed: it carries `T3Wall` at (0, 4, -12), and T3-25
+	# spawns its guard at (0, 0, -12) in the same world slot. A leaked arena
+	# there puts that wall between the guard and the player, so the positive
+	# phase reads det=0.0 and the self-exclusion contract looks broken.
+	await h.free_node(arena)
 func _t3_03_smoke_noise_soundwaves_guard() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D
@@ -639,6 +644,30 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 	await h.step_physics(240)
 	var det_pos: float = float(g.get("detection"))
 	var state_pos: int = int(g.get("state"))
+	# Permanent measurement: a blind guard is either out of range, outside the
+	# frustum, light-gated, or occluded. Print every admission gate so a
+	# `det=0.0` failure names the cause instead of only the symptom.
+	var row_d: Dictionary = g.call("sight_row") as Dictionary
+	var SightModel: GDScript = load("res://src/ai/sight_model.gd") as GDScript
+	var LightProbeScript: GDScript = load("res://src/stealth/light_probe.gd") as GDScript
+	var eye_d: Vector3 = SightModel.eye_position(g, row_d)
+	var to_t: Vector3 = SightModel.target_point(p) - eye_d
+	var fwd_d: Vector3 = -g.global_transform.basis.z
+	var sensed_d: bool = det_pos >= 15.0 or state_pos != 0
+	var eff_d: float = float(g.call("effective_vision_range", sensed_d))
+	var light_d: float = float(g.call("_player_light_value", p))
+	var mult_d: float = LightProbeScript.light_intensity_range_multiplier(light_d)
+	var admits_d: bool = SightModel.frustum_admits(row_d, to_t, fwd_d, -1.0, bool(g.get("sight_frustum_enabled")))
+	var ray_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		g.global_position + Vector3.UP * 1.5, (p as Node3D).global_position + Vector3.UP * 1.0,
+		1 | 2 | 4, [g.get_rid(), p.get_rid()])
+	var ray_hit: Dictionary = g.get_world_3d().direct_space_state.intersect_ray(ray_q)
+	print("T3_25_GATES dist=%.2f range=%.2f(%.2f*%.3f light=%.3f) frustum=%s fwd_dot=%.3f ray=%s can_see=%s disguise=%s astral=%s det=%.1f state=%d" % [
+		to_t.length(), eff_d * mult_d, eff_d, mult_d, light_d, str(admits_d),
+		fwd_d.dot(to_t.normalized()), "empty" if ray_hit.is_empty() else str(ray_hit.get("collider")),
+		str(g.call("_can_see_player", p)), str(p.get("disguise_active")), str(p.get("astral_active")),
+		det_pos, state_pos,
+	])
 	# Alertness.NEUTRAL == 0; the authored threshold is 15. The docstring's
 	# contract is "reaches the SUSPICIOUS threshold", not "stays below ALERTED":
 	# after W6G the light-independent ramp may legitimately reach COMBAT here.

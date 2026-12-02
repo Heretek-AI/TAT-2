@@ -84,7 +84,7 @@ first.
 
 | Gate | Passing value (72-gate set measured_on `39ac9a8`, logs in `docs/reports/logs/final/` — raise, never lower) |
 |---|---|
-| compile | 264 checked, 0 broken |
+| compile | 265 checked, 0 broken |
 | `run_tests.gd` | `SUMMARY: fails=0` (**358 PASS**; suites numbered to **141** — 119 cream, 121 audio, 122 VO, 123 AEM, 124 cubemap, 125 contract holes, 126 nav delta, 127 W1-A crank, **128-136 Wave 2 / playtest probes**, 137 nav door links, 138 wire-crank curve, 139 mantle clips, 140 ESC focus stamp, 141 abilities batch 1) |
 | `test_m2_player.gd` | `M2_SUMMARY: fails=0` (12 PASS) |
 | P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=99` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=73` / `P1_STREET PASS checks=31 hard_limits=2` |
@@ -99,7 +99,7 @@ first.
 | E2E | `fails=0 passed=311 total=311` (T1=117 T2=111 T3=25 T4=14 S2=22 A2=22; S2's 22 already include the S2C Cleanout checks S2-13…S2-22; a2 runs inside `all`) |
 | E2E tier a2 | `SUMMARY: fails=0 passed=22 total=22` (`static_bookcase_leaves>=20`) |
 | E2E tier p2 | `P2_SUMMARY: expected_fail=0 expected_delta=0 fixed=0 unexpected_fail=0` (17/17; both pants checks are hard) |
-| gate manifest | `135 tracked / 96 reachable / 39 retired / 0 orphans` (floor 115/76, raised this wave) |
+| gate manifest | `136 tracked / 97 reachable / 39 retired / 0 orphans` (floor 115/76, raised this wave) |
 | parity-only (P0b) | `PARITY_ONLY_SUMMARY: fails=0 passed=60 rules=11 restoration=11 expansion=0` |
 | cream suite 119 (W10-P2) | `CREAM_PROOF: GREEN passes=5 expected_fail=0`, exit 0 (the old RED proof is retired) |
 | audio control suite 121 (W10-P3/W11) | `AUDIO_CONTROL_SUMMARY: fails=0 checks=167` (switch=14/23, state=4/8, rtpc=14/48, 142 curves, music=2, music_keys=6/9) |

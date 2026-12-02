@@ -15,13 +15,13 @@ is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratc
 
 | Gate | Value | Where |
 |---|---|---|
-| compile | **264 checked, 0 broken** | `docs/reports/logs/final/compile.log` |
+| compile | **265 checked, 0 broken** | `docs/reports/logs/final/compile.log` |
 | `run_tests` | **358 PASS**, `SUMMARY: fails=0`, suites to **141** | `run_tests.log` |
 | `test_m2_player` | `M2_SUMMARY: fails=0` — **only with `--fixed-fps 10`** (bare run fails M2.3; that is #81) | `m2.log` |
 | E2E | **`SUMMARY: fails=0 passed=311 total=311`** | `e2e.log` |
 | P1 probes | SAFE **99**, WARD **73**, DOORS 49, BEAMS 9, STREET 31 | `probe_p1_*.log` |
 | A2-WHITE | `unexplained=0 allowlisted=3` | `e2e_a2.log` |
-| gate manifest | `135 tracked / 96 reachable / 39 retired / 0 orphans` | `gate_manifest.log` |
+| gate manifest | `136 tracked / 97 reachable / 39 retired / 0 orphans` | `gate_manifest.log` |
 | audit | **AUDIT PASS**, disk-backed coverage **12664/12703** | `audit.log` |
 | errscan | `E2E_ERRSCAN PASS e2e=31/33 e2e_a2=0/2 run_tests=511/638 new=0` | `e2e_errscan.log` |
 | audio / VO / P5 filter | audio **167/0**, VO **64/0**, capture filter **11/11** | `test_audio_control.log`, `test_vo_director.log`, `test_capture_p5_filter.log` |
@@ -96,7 +96,7 @@ audit re-stamp, the AGENTS 72-gate table, the ward-swivel probe correction and t
 [`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md).
 **Gate set:** **72 gates** (was 64). New: `wave2_probes` (9 probes) and `probe_den_ui`; `run_tests` grew to
 **358 PASS** (suites to **141**: 137 nav door links, 138 wire-crank curve, 139 mantle clips, 140 ESC focus
-stamp, 141 abilities batch 1), compile **264/0**, `P1_SAFE` **checks=99**, `P1_WARD` **checks=73**. `run_final_gates.sh` at the
+stamp, 141 abilities batch 1), compile **265/0**, `P1_SAFE` **checks=99**, `P1_WARD` **checks=73**. `run_final_gates.sh` at the
 merged HEAD is the run that stamps `measured_on`.
 **Previous baselines:** W12 `a0030f6`; Wave-1 `3424544` (63); Alpha T2/T3 `e4cb482` (64, superseded).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on

@@ -264,7 +264,7 @@ def main() -> int:
             f"SUMMARY passed={me.group(1)} total={me.group(2)} (want 311)",
         )
     check(
-        "135 tracked / 96 reachable / 39 retired" in agents,
+        "136 tracked / 97 reachable / 39 retired" in agents,
         headline_diffs,
         "AGENTS.md: manifest headline != 135/96/39",
     )
@@ -277,10 +277,10 @@ def main() -> int:
     # just their stale citations. Only current headline lines are pinned;
     # dated historical wave records are exempt.
     for token in (
-        "**264 checked, 0 broken**",
-        "**357 PASS**",
+        "**265 checked, 0 broken**",
+        "**358 PASS**",
         "passed=311 total=311",
-        "`135 tracked / 96 reachable / 39 retired / 0 orphans`",
+        "`136 tracked / 97 reachable / 39 retired / 0 orphans`",
         "**12664/12703**",
         "T2=111",
     ):
@@ -301,10 +301,10 @@ def main() -> int:
     )
     for token in (
         "72/72 gates exit 0",
-        "compile **264/0**",
-        "run_tests **357**",
+        "compile **265/0**",
+        "run_tests **358**",
         "E2E **311/311**",
-        "**135**/96/39/0",
+        "**136**/97/39/0",
         "**12664/12703**",
     ):
         check(

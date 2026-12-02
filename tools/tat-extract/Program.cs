@@ -56,7 +56,7 @@ public static class Program
 
     public static int Main(string[] args)
     {
-        if (args.Length == 0) { Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|selftest-face-mean|all> [opts]"); return 1; }
+        if (args.Length == 0) { Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|census|selftest-face-mean|all> [opts]"); return 1; }
         // No pak mount / Oodle / game access for the pure face-mean regression.
         // Help wins over the early return: `selftest-face-mean --help` prints
         // usage instead of running the regression.
@@ -126,10 +126,11 @@ public static class Program
                 case "raw": ex.Raw(); break;
                 case "cubemaps": ex.Cubemaps(); break;
                 case "nav": ex.Nav(); break;
+                case "census": ex.Census(); break;
                 default: Console.Error.WriteLine("unknown " + c); return 1;
             }
         }
-        ex.Report();
+        if (args[0] != "census") ex.Report();
         // `--fail-on-error`: a command that reports fail>0 (e.g. every package
         // hit a MappingException) must not exit 0. Existing commands keep the
         // old status unless they opt in.
@@ -138,7 +139,7 @@ public static class Program
 
     static void PrintUsage()
     {
-        Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|selftest-face-mean|all> [opts]");
+        Console.WriteLine("usage: tat-extract <probe|list|json|tables|textures|meshes|anims|levels|audio|raw|cubemaps|nav|census|selftest-face-mean|all> [opts]");
         Console.WriteLine("  probe                 mount + parse a few known assets");
         Console.WriteLine("  list                  write file list to OUT/filelist.txt");
         Console.WriteLine("  json                  every package matching filter -> OUT/json/<path>.json (property dump)");
@@ -151,6 +152,7 @@ public static class Program
         Console.WriteLine("  raw                   non-uasset files (locres, ini, ufont, uproject, AssetRegistry) -> OUT/raw");
         Console.WriteLine("  cubemaps              authored sky TextureCube faces -> OUT/assets/TAT/Content/Cubemaps/<id>");
         Console.WriteLine("  nav                   ARecastNavMesh tiles (decoded Detour + compressed Recast cache) -> OUT/nav");
+        Console.WriteLine("  census                AssetRegistry package coverage vs extracted JSON (fail-closed) -> OUT/census.json");
         Console.WriteLine("  opts:");
         Console.WriteLine("    --game DIR            game install root (default: $TAT_GAME or ~/.local/share/Steam/steamapps/common/Thick As Thieves)");
         Console.WriteLine("    --out DIR             output root (default: extracted)");

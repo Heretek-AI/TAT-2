@@ -51,6 +51,8 @@ var unresolved_actions: Array[String] = []
 var spawn_count: int = 0
 ## Authored SM_LightBeam cards paired to their detector (one visual per beam).
 var beam_cards_adopted: int = 0
+## Authored SM_TurretHead meshes paired to their turret (one visual per turret).
+var turret_heads_adopted: int = 0
 ## Authored SM_BlockerWard shard clusters paired to their ward (one visual per
 ## ward); shards stay at their authored transforms and follow ward state.
 ## `AddMeshesAlongVolume` spreads a cluster along the authored zone depth, so a
@@ -150,6 +152,7 @@ func spawn_for_map(map_id_value: String, player_value: Node3D = null, difficulty
 	_resolve_graph()
 	_adopt_beam_cards()
 	_adopt_ward_shards()
+	_adopt_turret_heads()
 	_apply_player()
 	_update_awake(false)
 	layer_spawned.emit(map_id, spawn_count)
@@ -291,6 +294,38 @@ func _adopt_beam_cards() -> void:
 			node.call("adopt_beam_card", best)
 			used[best] = true
 			beam_cards_adopted += 1
+
+
+## Pair each security turret with the loader's authored SM_TurretHead mesh at the
+## same authored position. The head becomes the turret's visible rotating visual.
+func _adopt_turret_heads() -> void:
+	turret_heads_adopted = 0
+	if not is_inside_tree():
+		return
+	var heads: Array = get_tree().get_nodes_in_group("turret_heads")
+	if heads.is_empty():
+		return
+	var used: Dictionary = {}
+	for id: String in device_order:
+		var node: Node = devices.get(id) as Node
+		if node == null or not node.has_method("adopt_turret_head"):
+			continue
+		var best: Node3D = null
+		var best_d: float = 0.5
+		for h_var: Variant in heads:
+			if not (h_var is Node3D):
+				continue
+			var head: Node3D = h_var as Node3D
+			if used.has(head) or not head.is_inside_tree():
+				continue
+			var d: float = head.global_position.distance_to(node.global_position)
+			if d <= best_d:
+				best_d = d
+				best = head
+		if best != null:
+			node.call("adopt_turret_head", best)
+			used[best] = true
+			turret_heads_adopted += 1
 
 
 ## Pair each authored `SM_BlockerWard_*` shard cluster with its nearest ward

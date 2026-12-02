@@ -142,6 +142,9 @@ var _resume_t: float = 1000000.0
 var _spot: SpotLight3D = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
+var _head: Node3D = null
+var last_vfx_request: String = ""
+var vfx_requests: Array = []
 var _last_alive_cue: String = ""
 var _last_alert_cue: String = ""
 var _last_beeps_cue: String = ""
@@ -277,6 +280,18 @@ func _build() -> void:
 	_spot.shadow_enabled = false
 	_spot.position = SPOT_OFFSET_M
 	add_child(_spot)
+	# Authored head pivot (#94): prefer the loader-adopted per-instance mesh;
+	# fall back to the authored GLB so a free-standing turret still carries a
+	# visible rotating head.
+	var head_glb := "res://assets/ue/Content/Art/Gameplay/Turrets/BoltTurret/SM_TurretHead.glb"
+	var head_packed := ResourceLoader.load(head_glb) as PackedScene
+	if head_packed != null and _head == null:
+		var head_inst: Node = head_packed.instantiate()
+		if head_inst is Node3D:
+			_head = head_inst as Node3D
+			_head.name = "TurretHead"
+			add_child(_head)
+	_update_spot_aim()
 	# Lens lamp: a small unshaded sphere at the spot offset (open air ahead of
 	# the head) showing idle vs spotted vs off. Unshaded so the state reads
 	# without needing scene light.
@@ -442,6 +457,23 @@ func _release_alarm_if_reset() -> void:
 		alarm_raised = false
 
 
+## Adopt the loader's per-instance authored SM_TurretHead mesh as the visible
+## rotating head.
+func adopt_turret_head(head: Node3D) -> void:
+	if head == null or not is_instance_valid(head):
+		return
+	if _head != null and is_instance_valid(_head) and _head != head:
+		_head.queue_free()
+		_head = null
+	var world_xform: Transform3D = head.global_transform
+	if head.get_parent() != null:
+		head.get_parent().remove_child(head)
+	add_child(head)
+	head.global_transform = world_xform
+	_head = head
+	_head.name = "TurretHead"
+
+
 func forward_direction() -> Vector3:
 	# The sweep/tracking angle lives on the node rotation (written by tick via
 	# _apply_sweep/_aim_at), so forward is the node +X. _swivel_offset_rad()
@@ -509,6 +541,7 @@ func _apply_sweep(delta: float) -> void:
 	else:
 		rotation.y = target_yaw
 		_resume_t = swivel_reset_seconds
+	_update_spot_aim()
 
 
 ## Tracking: aim the node (gun + spot) at a seen or recently seen point,
@@ -521,6 +554,21 @@ func _aim_at(point: Vector3) -> void:
 	if to.length_squared() < 0.000001:
 		return
 	rotation.y = _clamp_sweep_yaw(atan2(-to.z, to.x))
+	_update_spot_aim()
+
+
+func _update_spot_aim() -> void:
+	if _spot == null:
+		return
+	var fwd: Vector3 = forward_direction()
+	if fwd.length_squared() < 0.5:
+		fwd = Vector3.RIGHT
+	fwd = fwd.normalized()
+	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
+	var muzzle: Vector3 = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
+	if not _spot.is_inside_tree() and _spot.get_parent() == null:
+		add_child(_spot)
+	_spot.global_transform = Transform3D(Basis.looking_at(fwd, up), muzzle)
 
 
 func _clamp_sweep_yaw(want: float) -> float:
@@ -577,6 +625,28 @@ func _fire() -> void:
 	projectile.set("global_position", origin)
 	shots_fired += 1
 	last_projectile = projectile
+	last_vfx_request = "NS_SecurityTurret_Shooting"
+	if vfx_requests.size() >= 64:
+		vfx_requests.pop_front()
+	vfx_requests.append("NS_SecurityTurret_Shooting")
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
+		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Shooting")
+	if VfxManagerRef != null:
+		var muzzle_pos: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
+		if VfxManagerRef.has_method("spawn_muzzle_flash"):
+			VfxManagerRef.call("spawn_muzzle_flash", self, muzzle_pos, fwd)
+		if VfxManagerRef.has_method("spawn_smoke_plume"):
+			VfxManagerRef.call("spawn_smoke_plume", self, muzzle_pos, Vector3(0.3, 0.3, 0.3), 1.0)
+	if _spot != null:
+		var base_energy: float = _spot.light_energy
+		_spot.light_energy = SPOT_ENERGY + 8.0
+		var tree: SceneTree = get_tree()
+		if tree != null:
+			tree.create_timer(0.12).timeout.connect(func():
+				if is_instance_valid(_spot):
+					_spot.light_energy = base_energy
+			)
 	# Authored WarningEvent: every shot beeps (CDO Play_Obj_SecurityTurret_
 	# Suspicious_Beeps); the alarm streak plays the TriggeredEvent alert.
 	_play_one_shot(CUE_BEEPS, "_last_beeps_cue")

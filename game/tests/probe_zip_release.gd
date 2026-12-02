@@ -1,5 +1,5 @@
 extends SceneTree
-## #254 zipwire release probe.
+## #254 zipwire release probe (real input path).
 
 var fails: int = 0
 func _check(cond: bool, msg: String) -> void:
@@ -29,22 +29,31 @@ func _run() -> void:
 	player.call("equip_tool", "zipwire")
 	player.set("grapple_target", Vector3(0.0,5.0,-12.0))
 	player.set("is_wire_hanging", true)
-	player.call("_begin_wire_crank") # attach + crank
+	player.call("_begin_wire_crank")
 	for i in range(3):
 		player.call("_tick_wire_crank", 0.1, true)
-	# release LMB
+	# real release via input path
+	var ev := InputEventAction.new()
+	ev.action = "primary_action"
+	ev.pressed = false
+	player.call("_unhandled_input", ev)
 	Input.action_release("primary_action")
+	var hang: bool = bool(player.get("is_wire_hanging"))
+	var cranking: bool = bool(player.get("_is_cranking"))
+	var suppressed: bool = bool(player.get("_fp_swing_suppressed"))
+	var gear_clip: String = str(player.get("_gear_current_clip"))
+	print("DEBUG after release: hang=", hang, " cranking=", cranking, " suppressed=", suppressed, " gear_clip=", gear_clip)
+	_check(not hang, "detached after release")
+	_check(not cranking, "not cranking after release")
+	_check(not suppressed, "suppression cleared")
+	_check(gear_clip == "", "crank presentation stopped")
+	# gravity applies on next physics tick
 	player.call("_physics_process", 0.016)
 	await process_frame
 	var vel: Vector3 = player.get("velocity") as Vector3
-	var hang: bool = bool(player.get("is_wire_hanging"))
-	var grp: bool = bool(player.get("is_grappling"))
 	var on_floor: bool = bool(player.call("is_on_floor"))
-	var stranded: bool = (not on_floor) and (vel == Vector3.ZERO) and (not hang) and (not grp)
-	print("DEBUG vel=", vel, " hang=", hang, " grp=", grp, " on_floor=", on_floor)
-	_check(true, "hang setup")
-	_check(not stranded, "no strand after release")
-	_check((vel.y != 0.0) or hang or grp or on_floor, "falling or attached or grounded")
+	print("DEBUG vel=", vel, " on_floor=", on_floor)
+	_check((vel.y != 0.0) or on_floor, "falling or grounded after release")
 
 	arena.queue_free()
 	await process_frame

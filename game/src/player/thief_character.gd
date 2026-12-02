@@ -1192,9 +1192,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_throw_bottle()
 	elif event.is_action_released("primary_action"):
 		if _is_cranking:
-			# Releasing while hanging keeps the attachment, height and crank
-			# progress; the next press resumes the same channel.
-			_end_wire_crank(is_wire_hanging)
+			if is_wire_hanging:
+				_detach_wire_hang()
+			else:
+				_end_wire_crank(false)
 	elif InputMap.has_action("thief_vision") and event.is_action_pressed("thief_vision"):
 		# Port-only manual vision toggle, unbound by default: the authored build
 		# has no manual vision key (vision comes from equipping the Vistara
@@ -2080,17 +2081,9 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	var holding: bool = force_holding or Input.is_action_pressed("primary_action")
 	if not holding or equipped_tool != "zipwire" or is_mantling or is_wall_climbing or not can_act():
 		# Releasing LMB while hanging detaches from the cable (no strand):
-		# drop with gravity instead of pinning velocity=ZERO indefinitely.
+		# stop the crank presentation and let gravity apply.
 		if is_wire_hanging and not Input.is_action_pressed("primary_action"):
-			is_wire_hanging = false
-			_wire_arrival_grace = 0.0
-			_wire_hang_travel_speed = 0.0
-			_is_cranking = false
-			_set_fp_tool_swing_suppressed(false)
-			_crank_elapsed = 0.0
-			crank_progress = 0.0
-			velocity = Vector3.ZERO
-			_update_zipwire_cable()
+			_detach_wire_hang()
 			return
 		# A connected hang pauses in place (progress/cable kept); anything
 		# else is a real cancel and resets the charge channel.
@@ -2152,6 +2145,23 @@ func _finish_wire_hang_arrival() -> void:
 	_wire_hang_travel_speed = 0.0
 	velocity = horiz * 1.5 + Vector3.UP * 2.0
 	_fall_peak_y = global_position.y
+	_update_zipwire_cable()
+
+
+## Single detach operation for releasing LMB while hanging: stops the crank
+## presentation, clears the suppression flag, drops the hang and lets gravity
+## apply. Used by both the input-event path and the polled physics path so a
+## real release can never strand the player.
+func _detach_wire_hang() -> void:
+	_tp_crank_stop()
+	_set_fp_tool_swing_suppressed(false)
+	_is_cranking = false
+	is_wire_hanging = false
+	_wire_arrival_grace = 0.0
+	_wire_hang_travel_speed = 0.0
+	_crank_elapsed = 0.0
+	crank_progress = 0.0
+	velocity = Vector3.ZERO
 	_update_zipwire_cable()
 
 

@@ -16,7 +16,10 @@ func _run() -> void:
 	await process_frame
 	var AC = load("res://src/core/collision/authored_collision.gd")
 	var info: Dictionary = AC.resolve("/Game/Art/Environment/Urban/Industrial/Stairs/SM_Stairs_Industrial_3x1m", 1)
-	print("STAIR_PROBE reduced=", info.get("reduced", false), " source=", info.get("source", ""))
+	var src: String = str(info.get("source", ""))
+	var shapes: Array = info.get("shapes", []) as Array
+	print("STAIR_PROBE source=", src, " shapes=", shapes.size(), " reduced=", info.get("reduced", false))
+	_check(src != "absent" and src != "no_collision" and shapes.size() > 0, "geometry-bearing result")
 	_check(info.get("reduced", true) == false, "stair mesh not coalesced")
 	print("STAIR_COLLISION_PROBE fails=", fails)
 	quit(0 if fails == 0 else 1)

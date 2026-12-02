@@ -77,6 +77,7 @@ OUT_PROV = ROOT / "game" / "data" / "generated" / "mesh_materials_provenance.jso
 COVERAGE: dict = {}
 _CURRENT_MATERIAL: str = ""
 
+
 def _record_coverage(param: str, asset: str, slot_hint: str) -> None:
     if not param:
         return
@@ -90,6 +91,7 @@ def _record_coverage(param: str, asset: str, slot_hint: str) -> None:
         }
     else:
         entry["occurrences"] += 1
+
 
 _CHUNK_JSON = 0x4E4F534A
 _CHUNK_BIN = 0x004E4942
@@ -1364,18 +1366,21 @@ def _run(GEN_DIR: Path) -> int:
             # the opacity slot. The map's RGB is the base colour; its alpha is
             # the mask, which Godot consumes through the albedo texture's alpha.
             if "basecolor" in pname and "opacity" in pname:
-                if tpath: texs.setdefault("albedo", tpath)
+                if tpath:
+                    texs.setdefault("albedo", tpath)
                 continue
             # `Source Color Texture` is a master-level default (the civilian
             # masters carry the male UpperClass top here); it is authored albedo
             # only when the instance does not author its own BaseColorOpacity.
             if _norm_param_name(pname) == "sourcecolortexture":
-                if tpath: source_albedo.setdefault("tex", tpath)
+                if tpath:
+                    source_albedo.setdefault("tex", tpath)
                 continue
             if any(k in pname for k in ("normal", "norm")) or stem.endswith(
                 ("_n", "_nm")
             ):
-                if tpath: texs.setdefault("normal", tpath)
+                if tpath:
+                    texs.setdefault("normal", tpath)
             elif (
                 "orm" in pname
                 or "roughness" in pname
@@ -1384,12 +1389,15 @@ def _run(GEN_DIR: Path) -> int:
                 or "mro" in pname
                 or stem.endswith(("_orm", "_ormm", "_arm", "_rma", "_mro"))
             ):
-                if tpath: texs.setdefault("orm", tpath)
+                if tpath:
+                    texs.setdefault("orm", tpath)
             elif "emissive" in pname or stem.endswith("_e"):
                 if "black" not in stem and not name.startswith("M_Env"):
-                    if tpath: texs.setdefault("emissive", tpath)
+                    if tpath:
+                        texs.setdefault("emissive", tpath)
             elif "opacity" in pname or stem.endswith(("_o", "_opacity")):
-                if tpath: texs.setdefault("opacity", tpath)
+                if tpath:
+                    texs.setdefault("opacity", tpath)
             elif explicit_albedo or (
                 not is_mask
                 and (
@@ -1405,7 +1413,8 @@ def _run(GEN_DIR: Path) -> int:
                     or stem.endswith(("_d", "_da", "_bc", "_bco", "_c", "_alb"))
                 )
             ):
-                if tpath: texs.setdefault("albedo", tpath)
+                if tpath:
+                    texs.setdefault("albedo", tpath)
             else:
                 _record_coverage(pname_raw, name, "texture_param")
             if not tpath:
@@ -1984,6 +1993,26 @@ def _run(GEN_DIR: Path) -> int:
                         used_surfaces.add(j)
                         break
             dropped_authored: list = []
+            # A surface is only truly unbound when the GLB primitive carries no
+            # material (the emitted slot is ""). When the emitted slot list
+            # *does* carry a material, the loader binds it positionally, so the
+            # map must not veto it: a -1 there leaves the glTF-default white
+            # StandardMaterial3D visible (A2-WHITE caught this on
+            # SM_ManorIntWall_4x8m s1, both SM_RoofUrbanB_Ext_End* s4 and
+            # SK_VistaraDiamond s1). A repeated authored material resolves to
+            # the first sidecar path, so the second occurrence cannot match by
+            # path; fall back to the same index, which is section-ordered.
+            positional_fallbacks: list = []
+            for j in range(len(resolved)):
+                if surface_to_authored[j] != -1 or not resolved[j]:
+                    continue
+                if j >= len(authored_mats) or authored_to_surface[j] != -1:
+                    continue
+                authored_to_surface[j] = j
+                surface_to_authored[j] = j
+                positional_fallbacks.append({"surface": j, "material": resolved[j]})
+            if positional_fallbacks:
+                prov["positional_material_fallbacks"] = positional_fallbacks
             for i, amat in enumerate(authored_mats):
                 if authored_to_surface[i] == -1:
                     if amat:
@@ -2089,7 +2118,9 @@ def _run(GEN_DIR: Path) -> int:
     (coverage_dir / "parse_materials.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_materials.json'}")
+    print(
+        f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_materials.json'}"
+    )
     return 0
 
 

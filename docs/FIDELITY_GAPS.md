@@ -1386,6 +1386,14 @@ find extracted/json -name 'NS_*.json' | wc -l
   - `try_auto_mantle()` gains a 0.3 m wall sample so a 0.50 m ledge can mantle
     with the authored jump press (`mantle_050`); it previously had no probe
     below a 0.50 m top.
+  - **Issue #286 PORT_DECISION (3-4 m band).** Authored `MaxHeight = 400 cm`
+    (BP_Player_Base._mantleSettings) but the port only ships clip bands up to
+    300 cm (`mantle_300`, AN_Mantle_300CM, 2.583 s). A ledge in (2.75, 4.0] m
+    therefore reuses `mantle_300` for both the clip selection and
+    `_mantle_move_sec`; no `climb_to_mantle` bind. Authored 400 cm cited; a
+    dedicated 350/400 cm clip bind is deferred until a real authored clip is
+    identified (none exists in the 18-clip mantle set). Silent `_fp_play_action`
+    miss now pushes a warning with the role name.
   - **Residual — stair descent is re-seated, not glued.** Godot snaps before
     `move_and_slide`. On shipped 0.33 m treads with the 0.32 m capsule the
     descent still takes short one-riser falls (civic rotated run: 33 airborne

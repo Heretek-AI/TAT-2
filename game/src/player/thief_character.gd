@@ -4022,6 +4022,7 @@ func _fp_play_action(role: String) -> void:
 		return
 	var clip_name: String = str(_fp_anim_lib.call("ensure_fp_clip", fp_anim_player, role))
 	if clip_name == "" or not fp_anim_player.has_animation(clip_name):
+		push_warning("FP anim: no clip for role '" + role + "' (UE clip absent from manifest or retarget yielded 0 shared bones)")
 		return
 	var dur: float = fp_anim_player.get_animation(clip_name).length
 	_fp_action_ttl = maxf(dur, 0.25)

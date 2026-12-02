@@ -28,7 +28,7 @@ concurrency:
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  issue_comment: # zizmor: ignore[dangerous-triggers] manual opt-in trigger; execution gated on MEMBER/OWNER/COLLABORATOR association plus an explicit /open-code-review command prefix (job `if` below, re-checked in ocr-review.yml), least-privilege permissions, no PR-code execution.
+  issue_comment: # zizmor: ignore[dangerous-triggers] manual opt-in trigger; execution gated on MEMBER/OWNER/COLLABORATOR association plus an explicit /open-code-review command prefix (job `if` below, re-checked in ocr-review.yml @ ce19ee8de37ab2a4dbb8324223c701710b76274a), least-privilege permissions, no PR-code execution.
     types: [created]
 
 permissions:

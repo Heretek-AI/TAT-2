@@ -276,7 +276,7 @@ Status is a curated read of the port source, not a runtime measurement. `grep hi
 | Investigate a stim location (ST_Subtree_GeneralInvestigateStim) | `Move to intruder / Move To Last Known Position` | **partial** | `_search_goal` → 9 in `game/src/ai/guard_ai.gd` | one search goal + timer; no EQS defensive-spot query, no smart-object claim |
 | Revive a downed guard (ST_Subtree_ReviveNPC) | `React to Downed NPC` | **implemented** | `revive_hold_s|_revive_target` → 15 in `game/src/ai/guard_ai.gd` | revive_hold_s + nearest-first ally revive |
 | Melee combat loop (ST_Subtree_Combat, 52 states) | `Combat` | **partial** | `MELEE_|_play_guard_attack` → 16 in `game/src/ai/guard_ai.gd` | one melee attack + cooldown; none of the combat subtree states |
-| First-time greeting (VO + focus) | `Greet Player for the first time` | **missing** | `focus|voice|vo_` → 4 in `game/src/ai/guard_ai.gd` | no focus/VO system in the port guard |
+| First-time greeting (VO + focus) | `Greet Player for the first time` | **missing** | `focus|voice|vo_` → 6 in `game/src/ai/guard_ai.gd` | no focus/VO system in the port guard |
 | Conversation + shared-target handoff | `React To Conversation Event / React To Shared Target` | **missing** | `conversation|share_target` → 0 in `game/src/ai/guard_ai.gd` | no conversation event or share-target plumbing |
 | Broken / incorrect object knowledge reactions | `React to Incorrect or Broken Object` | **missing** | `knowledge` → 0 in `game/src/ai/guard_ai.gd` | no individual-knowledge model, so no repeat-suppression branches |
 | Spotting and returning world loot | `React to Spotting Loot / Return Loot` | **missing** | `Return Loot|Spotting Loot` → 0 in `game/src/ai/guard_ai.gd` | the port's loot code is the pickpocket carry/drop path only; the civilian's two loot branches ship disabled |
@@ -288,7 +288,7 @@ Status is a curated read of the port source, not a runtime measurement. `grep hi
 | Forced agro | `Forced Agro` | **missing** | `forced.?agro` → 0 in `game/src/ai/guard_ai.gd` | no forced-target branch |
 | Post-revival / post-smoke search | `Post-Revival Behavior / Post-Smoke Behavior` | **missing** | `Post-Revival|Post-Smoke` → 0 in `game/src/ai/guard_ai.gd` | no behaviour hook after a revive or after smoke clears |
 | Civilian clue giving (ST_ClueGiving) | `Clue Giving` | **missing** | `clue` → 2 in `game/src/ai/civilian_npc.gd` | civilian only idles/wanders |
-| Civilian cower / flee (ST_TriggerFlee_Civilian, ST_Subtree_Flee) | `Trigger Flee / Flee Behavior` | **missing** | `flee|cower` → 40 in `game/src/ai/civilian_npc.gd` | no cower or flee path in the civilian |
+| Civilian cower / flee (ST_TriggerFlee_Civilian, ST_Subtree_Flee) | `Trigger Flee / Flee Behavior` | **missing** | `flee|cower` → 41 in `game/src/ai/civilian_npc.gd` | no cower or flee path in the civilian |
 
 ## Missing branches
 

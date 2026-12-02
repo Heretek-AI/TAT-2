@@ -36,6 +36,7 @@ import argparse
 import array
 import json
 import math
+import re
 import sys
 import wave
 from pathlib import Path
@@ -450,6 +451,10 @@ def report(wav: Path, sidecar_path: Path | None, as_json: bool) -> int:
     for i, m in enumerate(marks):
         label = str(m.get("label", ""))
         beat = str(m.get("beat", "")).upper()
+        if not beat:
+            _mm = re.match(r"(S\d{2})", label.upper())
+            if _mm:
+                beat = _mm.group(1)
         start = int(m.get("frame", 0))
         end = int(
             (marks[i + 1] if i + 1 < len(marks) else {}).get("frame", total_frames)
@@ -533,7 +538,7 @@ def main() -> int:
         "--sidecar", type=Path, help="capture JSON sidecar (default <wav>.json)"
     )
     ap.add_argument(
-        "--capture-dir", type=Path, help="directory with audio_*.wav (and .json)"
+        "--capture-dir", type=Path, help="directory with audio*.wav (and .json)"
     )
     ap.add_argument(
         "--route", action="store_true", help="print the S01..S27 reference table"
@@ -560,9 +565,9 @@ def main() -> int:
         return 0
     wav = args.wav
     if args.capture_dir and not wav:
-        candidates = sorted(args.capture_dir.glob("audio_*.wav"))
+        candidates = sorted(args.capture_dir.glob("audio*.wav"))
         if not candidates:
-            for s in sorted(args.capture_dir.glob("audio_*.json")):
+            for s in sorted(args.capture_dir.glob("audio*.json")):
                 side = load_sidecar(s)
                 if side.get("enabled") is False:
                     print(
@@ -571,7 +576,7 @@ def main() -> int:
                     )
                     return 0
             print(
-                f"P0B_AUDIO_FAIL no audio_*.wav in {args.capture_dir}", file=sys.stderr
+                f"P0B_AUDIO_FAIL no audio*.wav in {args.capture_dir}", file=sys.stderr
             )
             return 2
         wav = candidates[0]

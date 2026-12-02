@@ -71,7 +71,16 @@ def _normalise_baseline(raw: dict) -> dict:
             raise ValueError(
                 f"baseline entry for {map_id!r} missing keys {sorted(missing)}"
             )
-        out[map_id] = {k: int(vals[k]) for k in required}
+        entry = {}
+        for k in required:
+            v = vals[k]
+            if isinstance(v, bool) or not isinstance(v, int):
+                raise ValueError(
+                    f"baseline entry for {map_id!r} field {k!r} must be an int "
+                    f"(got {type(v).__name__})"
+                )
+            entry[k] = v
+        out[map_id] = entry
     if not out:
         raise ValueError("baseline contains no map entries")
     return out

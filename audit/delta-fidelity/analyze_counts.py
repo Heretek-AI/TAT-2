@@ -155,9 +155,12 @@ def main() -> int:
     if ct_line is not None and ct_path.is_file():
         lines = ct_path.read_text(encoding="utf-8").splitlines()
         if 1 <= ct_line <= len(lines):
-            ct_ok = True
+            cited = lines[ct_line - 1]
+            if ("_display_name_for" in cited) or ("Thieves" in cited and "Den" in cited):
+                ct_ok = True
     check(ct_ok, headline_diffs,
-          f"AGENTS.md: contract_table_ui.gd citation line {ct_line} invalid")
+          f"AGENTS.md: contract_table_ui.gd citation line {ct_line} "
+          f"does not identify the documented port copy")
     # stale :362 must not appear
     check("contract_table_ui.gd:362" not in agents, headline_diffs,
           "AGENTS.md: stale :362 port-copy citation (#85)")
@@ -176,11 +179,7 @@ def main() -> int:
         f"AGENTS.md: gate table compile row {doc_compile} != log {compile_log_checked}",
     )
     # run_tests headline: doc number must equal the log-derived PASS count.
-    runtests_log_pass = count_pass_lines(run_tests_log if 'run_tests_log' in globals() else read(FINAL / "run_tests.log"))
-    # ensure run_tests_log defined
-    if 'run_tests_log' not in globals():
-        globals()['run_tests_log'] = read(FINAL / "run_tests.log")
-    runtests_log_pass = count_pass_lines(globals()['run_tests_log'])
+    runtests_log_pass = count_pass_lines(run_tests_log)
     doc_runtests = parse_int(r"(\d+)\s+PASS", agents)
     check(
         doc_runtests is not None and doc_runtests == runtests_log_pass,
@@ -196,7 +195,7 @@ def main() -> int:
     doc_e2e_total = int(doc_e2e.group(2)) if doc_e2e else None
     # fallback to X/Y form if no passed= form
     if doc_e2e is None:
-        mxy = re.search(r"E2E[^\n]*?(\d+)/(\d+)", agents)
+        mxy = re.search(r"E2E\s*\**\s*(\d+)/(\d+)", agents)
         if mxy:
             doc_e2e_passed = int(mxy.group(1))
             doc_e2e_total = int(mxy.group(2))

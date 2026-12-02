@@ -66,6 +66,24 @@ mutate_and_expect("passed=311 total=311", "passed=999 total=999", "311_total")
 mutate_and_expect("| compile | 244 checked, 0 broken |", "| compile | 999 checked, 0 broken |", "compile_244")
 mutate_and_expect("contract_table_ui.gd:381", "contract_table_ui.gd:9999", "ct_381")
 
+# Tier row preceding the headline must not hijack the E2E doc number.
+backup = AGENTS.read_text(encoding="utf-8")
+tier_line = "E2E tier p2 (17/17)\n"
+needle = "passed=311 total=311"
+if needle in backup:
+    try:
+        AGENTS.write_text(backup.replace(needle, tier_line + needle, 1), encoding="utf-8")
+        r = run()
+        if r.returncode == 0:
+            ok()
+            print("PASS tier_row_not_latched")
+        else:
+            fail("tier row latched: %s" % (r.stdout + r.stderr))
+    finally:
+        AGENTS.write_text(backup, encoding="utf-8")
+else:
+    fail("headline needle missing for tier-row test")
+
 print("ANALYZE_COUNTS_TEST %s checks=%d fails=%d" % (
     "PASS" if fails == 0 else "FAIL", checks, fails))
 sys.exit(0 if fails == 0 else 1)

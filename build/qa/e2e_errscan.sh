@@ -150,9 +150,16 @@ vals = {}
 if isinstance(raw, dict):
     if "gates" in raw and isinstance(raw["gates"], dict):
         g = raw["gates"].get("e2e_errscan", {})
-        vals["e2e"] = g.get("e2e_min", g.get("e2e_ceiling"))
-        vals["e2e_a2"] = g.get("e2e_a2_min", g.get("e2e_a2_ceiling"))
-        vals["run_tests"] = g.get("run_tests_min", g.get("run_tests_ceiling"))
+        if not isinstance(g, dict):
+            print("ERR gates.e2e_errscan is not an object", file=sys.stderr)
+            sys.exit(1)
+        # Ratchet format carries *_min; a missing min key is incomplete.
+        for key, minkey in (("e2e", "e2e_min"), ("e2e_a2", "e2e_a2_min"),
+                            ("run_tests", "run_tests_min")):
+            if minkey not in g:
+                print("ERR missing %s in ratchet minima" % minkey, file=sys.stderr)
+                sys.exit(1)
+            vals[key] = g[minkey]
     if vals.get("e2e") is None:
         for key in ("e2e", "e2e_a2", "run_tests"):
             if key in raw:
@@ -179,6 +186,20 @@ read -r MIN_LOADED_E2E MIN_LOADED_E2E_A2 MIN_LOADED_RUN_TESTS <<<"$loaded"
 MIN_TOTAL_E2E=$(( MIN_LOADED_E2E > MIN_FLOOR_E2E ? MIN_LOADED_E2E : MIN_FLOOR_E2E ))
 MIN_TOTAL_E2E_A2=$(( MIN_LOADED_E2E_A2 > MIN_FLOOR_E2E_A2 ? MIN_LOADED_E2E_A2 : MIN_FLOOR_E2E_A2 ))
 MIN_TOTAL_RUN_TESTS=$(( MIN_LOADED_RUN_TESTS > MIN_FLOOR_RUN_TESTS ? MIN_LOADED_RUN_TESTS : MIN_FLOOR_RUN_TESTS ))
+
+# Fail closed if a minimum exceeds its ceiling.
+if [ "$MIN_TOTAL_E2E" -gt "${CEILING[e2e]}" ]; then
+  printf 'E2E_ERRSCAN FAIL reason=min_exceeds_ceiling log=e2e key=e2e_min\n'
+  exit 1
+fi
+if [ "$MIN_TOTAL_E2E_A2" -gt "${CEILING[e2e_a2]}" ]; then
+  printf 'E2E_ERRSCAN FAIL reason=min_exceeds_ceiling log=e2e_a2 key=e2e_a2_min\n'
+  exit 1
+fi
+if [ "$MIN_TOTAL_RUN_TESTS" -gt "${CEILING[run_tests]}" ]; then
+  printf 'E2E_ERRSCAN FAIL reason=min_exceeds_ceiling log=run_tests key=run_tests_min\n'
+  exit 1
+fi
 
 declare -A MIN_TOTAL=([e2e]=$MIN_TOTAL_E2E [e2e_a2]=$MIN_TOTAL_E2E_A2 [run_tests]=$MIN_TOTAL_RUN_TESTS)
 

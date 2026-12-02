@@ -8026,6 +8026,7 @@ func _initialize() -> void:
 		["124", "P4.1 IBL cubemap faces + CPU cosine irradiance + off compatibility", "res://tests/probe_cubemap.gd", "CUBEMAP_PROBE: fails=0"],
 		["125", "Phase 3 contract holes: xray membership/restore, TAT2_NAV default, TAT2_ROUGH_BAKE off, endgame clock timeout", "res://tests/probe_contracts_runtime.gd", "CONTRACTS_PROBE: fails=0"],
 		["126", "Phase 3B.2 NAV_DELTA: TAT2_NAV off vs on (stuck frames, path length, arrival, wait_ready)", "res://tests/probe_nav_delta.gd", "NAV_DELTA_SUMMARY: fails=0"],
+		["137", "NAV_DOORS: real mission boot, door links follow open state, multi-room route", "res://tests/probe_nav_doors.gd", "NAV_DOORS_SUMMARY: fails=0"],
 	]:
 		var p4_out: Array = []
 		var p4_args: PackedStringArray = [

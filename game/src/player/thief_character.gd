@@ -155,6 +155,14 @@ const WIRE_RANGE: float = 20.0 # DA_StandardToolSettings "Hotwire Range" 2000cm
 const WIRE_PULL_SPEED: float = 23.0 # DA_StandardToolSettings "Hotwire Speed" 2300cm/s
 const WIRE_CRANK_MIN_TIME: float = 0.5 # GA_Hotwire_Crank.MinimumCrankTime
 const WIRE_CRANK_DURATION_FALLBACK: float = 6.0 # CT_WireCrank.CrankDuration (lvl 0)
+## PORT_DECISION (#280): CT_WireCrank.CrankDuration is keyed on the
+## Upgrade.Wire.CrankTime upgrade rank (0..2 -> 6.0/5.0/4.0 s). The port has no
+## upgrade-rank tracking, so the level is not derivable from authored port data;
+## base rank 0 (6.0 s) is used. Authored levels 1/2 (5.0/4.0 s) are unreachable
+## until upgrade tracking lands. Extracted row:
+## extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json
+## CrankDuration Keys [{Time 0.0, Value 6.0}, {Time 2.0, Value 4.0}].
+const WIRE_CRANK_LEVEL: float = 0.0
 ## UE IA_Ability_Action_Primary_Hold is a 0.2 s hold trigger; the launch
 ## ability (GA_Hotwire_Child_Launch travel) fires only after the hold
 ## completes, not on the raw mouse-down event.
@@ -364,7 +372,7 @@ var lean_dir: float = 0.0
 var thief_vision_on: bool = false
 var thief_vision: bool = false
 const DISGUISE_STEAL_RANGE: float = 2.8 # retained approximation: no UE source; interaction targeter range is 1.75
-const GRAPPLE_ARRIVE_DIST: float = 1.8 # retained: no UE source; HotwireArrivalThreshold 1.0m noted in player_tools.json
+const GRAPPLE_ARRIVE_DIST: float = 1.0 # authored player_tools.json zipwire.arrival_threshold_m (HotwireArrivalThreshold); was 1.8 unlabelled port decision (#280)
 const GRAPPLE_VAULT_Y: float = 6.5
 const GRAPPLE_MIN_RANGE: float = 3.0
 const GRAPPLE_MAX_RANGE: float = WIRE_RANGE
@@ -2021,7 +2029,7 @@ func _begin_wire_hang() -> void:
 	_fall_peak_y = global_position.y
 	_crank_elapsed = 0.0
 	crank_progress = 0.0
-	var dur: float = GameData.eval_curve("CT_WireCrank", "CrankDuration", 0.0, WIRE_CRANK_DURATION_FALLBACK)
+	var dur: float = GameData.eval_curve("CT_WireCrank", "CrankDuration", WIRE_CRANK_LEVEL, WIRE_CRANK_DURATION_FALLBACK)
 	if dur <= 0.0:
 		dur = WIRE_CRANK_DURATION_FALLBACK
 	var travel_room: float = maxf(0.0, global_position.distance_to(grapple_target) - WIRE_HANG_STANDOFF)
@@ -2090,7 +2098,7 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 		_end_wire_crank(is_wire_hanging)
 		return
 	_crank_elapsed += delta
-	var dur: float = GameData.eval_curve("CT_WireCrank", "CrankDuration", 0.0, WIRE_CRANK_DURATION_FALLBACK)
+	var dur: float = GameData.eval_curve("CT_WireCrank", "CrankDuration", WIRE_CRANK_LEVEL, WIRE_CRANK_DURATION_FALLBACK)
 	if dur <= 0.0:
 		dur = WIRE_CRANK_DURATION_FALLBACK
 	crank_progress = clampf(_crank_elapsed / maxf(dur, WIRE_CRANK_MIN_TIME), 0.0, 1.0)

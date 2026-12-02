@@ -1,5 +1,111 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
+## 0. RESUME POINT — 2026-12-02 (~08:30 local) — read this before anything else
+
+**Repo** `<repo>` · **`main`** `b9730e1` (17 campaign PRs merged) · **integration branch**
+`chore/integration-final` **@ `c624dfd`, not pushed, no PR yet**.
+
+**A 72-gate suite run is in flight** at `c624dfd`: log
+`/tmp/opencode/tat2-swarm-current/logs/final_gates_v7.log`, runner pid 711609 at the time of writing.
+It owns the single-Godot lock. **Do not start a second Godot and do not edit `tools/gate_ratchet.json`
+while it runs** (the in-run `gate_ratchet` gate reads it). If the run died, see §0.4.
+
+### 0.1 Already measured — do not redo
+
+| Gate | Value | Where |
+|---|---|---|
+| compile | **264 checked, 0 broken** | `docs/reports/logs/final/compile.log` |
+| `run_tests` | **357 PASS**, `SUMMARY: fails=0`, suites to **140** | `run_tests.log` |
+| `test_m2_player` | `M2_SUMMARY: fails=0` — **only with `--fixed-fps 10`** (bare run fails M2.3; that is #81) | `m2.log` |
+| E2E | **`SUMMARY: fails=0 passed=311 total=311`** (measured in the v6 run, after the T3-02 leak fix) | `e2e.log` |
+| P1 probes | SAFE **99**, WARD **73**, DOORS 49, BEAMS 9, STREET 31 | `probe_p1_*.log` |
+| A2-WHITE | `unexplained=0 allowlisted=3` | `e2e_a2.log` |
+| gate manifest | `135 tracked / 96 reachable / 39 retired / 0 orphans` | `gate_manifest.log` |
+| audit | **AUDIT PASS**, disk-backed coverage **12664/12703** | `audit.log` |
+| parser coverage | `PASS producers=2 unclassified=1281 reviewed=10 unreviewed=1271`, **0 unaccounted names** | `check_parser_coverage.py` |
+| GEOMAT slot map | `PASS checks=2066`, dropped surfaces **150** (`no_glb_primitive` 113) | `probe_geomat_slotmap` |
+
+`main` also already contains: #288 parser-coverage/two-tier ignore, #289 ESC focus stamp, #290 wire-crank
+level + 1.0 m arrival, #291 mantle probe, #292 nav door links, #293 LMB zipwire E2E rewrite.
+
+### 0.2 What is left, in order
+
+1. **Let the in-flight run finish.** Gates are fail-closed and stop at the first failure. `e2e` is
+   gate ~39 and `e2e_errscan` immediately follows.
+2. **If `e2e_errscan` fails again**, the residual classes measured in the v6 run (after the HUD fix, which
+   removed 6,062 lines) are ~31 lines in `e2e` — 13 `Lambda capture at index N was freed`, 10
+   `Condition "!is_inside_tree()"`, 7 `Parameter "material" is null`, 1 RID-leak teardown line — plus a
+   missing-texture class (`.ctex` for `T_TeleScope_RMA`, `T_Bench_MRO`, `T_Barrel_MRO`, whose **source PNGs
+   are absent from `extracted/`**, so this is an honest extraction gap, not a code bug). In `run_tests` the
+   v6 run also read `Parameter "fd" is null` 552× (max 500) and the HUD deferred error 1,007× (max 58 —
+   removed by `c624dfd`). Decide with evidence: allowlist the three documented missing assets in the
+   errscan known-errors file, and/or raise `fd`'s per-class max to the measured value. **Raise only, never
+   lower, and record the measured breakdown** in the wave report.
+3. **Re-stamp the ratchet** (after the run is green, since the run rewrites the logs):
+   - `tools/gate_ratchet.json`: `measured_on` → the run HEAD; raise floors
+     `compile.checked 244→264`, `run_tests.passes 336→357`, `probe_p1_safe.checks 91→99`,
+     `probe_p1_ward.checks 44→73`, `gate_manifest {tracked 115→135, reachable 76→96}`; add
+     `"probe_den_ui": {"checks": 10}`; set `report` →
+     `docs/reports/wave-20261202-playthrough-audit.md`.
+   - That report must then contain, verbatim, the tokens `tools/check_gate_ratchet.py` greps for:
+     `compile | 264/0`, `run_tests | 357`, `M2 | 12`, `E2E | 311/311`, `12664/12703`, and the
+     `measured_on` SHA anywhere in the text.
+   - Run `build/qa/poststamp_gate_ratchet.sh` (it mints its own canary; do not call the checker with
+     `--generating-poststamp` directly), then `make gate-ratchet`. The poststamp must read
+     `PASS: runner/binding self-check 72 gates, 65 ratchet bindings`.
+4. **Commit** `docs/reports/logs/final/`, the ratchet JSON, the regenerated poststamp and the docs;
+   push `chore/integration-final`; **open a PR** (`main` rejects direct pushes; required check
+   `hygiene / No machine-local paths`). PR body draft:
+   `/tmp/opencode/integration_pr_body.md`.
+5. **After merge**, update the `AGENTS.md` gate table, the wave report and `docs/FIDELITY_GAPS.md` with
+   the final numbers, and close **#202** (ratchet `measured_on` staleness) with the re-stamp evidence.
+
+### 0.3 Traps proven in this session
+
+1. **`probe_den_ui` never started.** It defined `_run()` but had no `_initialize`, so the SceneTree idled
+   until the wrapper's 600 s timeout (`exit=124`). Registered as a gate without ever having run. Fixed
+   (`c624dfd` is unrelated; see `6c43ce3`): `_initialize()` → `DEN_UI PASS checks=10` in 35 s. Removed the
+   duplicate copy from `run_wave2_probes.sh` (it is its own gate, marker pinned to `checks=10`). A static
+   scan of all 117 SceneTree scripts now shows 0 without a start hook.
+2. **`probe_p1_ward` was red on its own assertion.** It demanded the KF29 spot point exactly straight down;
+   the authored alarm swivels (`_swivelAngle = 30` at the variant root, #120) and the trapezoid opens on a
+   `+amp` dwell, so `(0, -0.965926, 0.258819)` is straight down rotated the authored 15°. Fixed at
+   `a648024`; `P1_WARD PASS checks=73`.
+3. **`parse_materials` slot map vetoed real surfaces.** Two authored slots sharing a material cannot match
+   by full path (the sidecar records a path variant for the repeat), so the map wrote `-1`
+   (`no_glb_primitive`, which was false) and the loader left the glTF-default white. Fixed at `b36087d`
+   with a same-index fallback recorded as `positional_material_fallbacks`: exactly 4 surfaces,
+   `mesh_materials.json` byte-identical, `A2-WHITE unexplained=0`.
+4. **E2E zipwire cases were stale since #247** (crank moved to authored `AbilityActionPrimaryHold`, LMB).
+   Rewritten in #293. Two review findings were valid: F must not release LMB on the success path (it
+   detached the hang and skipped G/H/I), and T3 had stray edit-tool markup.
+5. **#293 leaked an arena.** The rewritten T3-02 dropped its closing `free_node(arena)`; that arena carries
+   `T3Wall` at `(0, 4, -12)` and T3-25 spawns its guard at `(0, 0, -12)`, so the stale wall occluded the
+   positive phase (`det=0.0`). Fixed at `c081e96`, with a permanent `T3_25_GATES` line that prints every
+   admission gate (range, light multiplier, frustum, ray collider).
+6. **HUD deferred typed argument.** `_hide_loot_label_if_grouped(n: Node)` + `call_deferred` on nodes that
+   can be freed before delivery → `Cannot convert argument 1 from Object to Object`, **6,062×** in one E2E
+   run and 1,007× in `run_tests`, which masked every other ERROR class. Fixed at `c624dfd` by leaving the
+   parameter untyped and keeping the `is_instance_valid` guard.
+7. **`pgrep -f "run_final_gates.sh"` matches its own command line** → false "suite already running".
+   Use `pgrep -f "bash build/qa/run_final_gates"`.
+8. **Long `while pgrep … sleep` wait shells get backgrounded and then die** with `Shell.NotFoundError`
+   from the harness. Wait in chunks or poll the runner log; the suite itself keeps running.
+9. `make audit` after any producer edit: `make audit-refresh-stamps REASON=… APPROVED_BY=…` then
+   `make audit` → `AUDIT PASS` (done at `81f503c`, coverage still 12664/12703).
+10. `tools/convert_wwise.py` (+13, `run_stamp.json`) was swept into `8a53732`; it is deliberate but **not**
+    the integrator's work — it is called out in the integration PR body.
+11. The in-run `gate_ratchet` gate passes **before** re-stamping (floors are minimums), so a stale
+    `measured_on` does not block the run; it only blocks an honest claim of the new baseline.
+12. `/tmp/opencode/integration_pr_body.md` already drafts the PR body, including the `convert_wwise` note.
+
+### 0.4 If the run is gone
+
+`pgrep -f "bash build/qa/run_final_gates"` → empty and no Godot holds `/tmp/opencode/tat2-godot.lock`:
+kill stray Godot, then `nohup timeout 4200 build/qa/run_final_gates.sh > /tmp/opencode/tat2-swarm-current/logs/final_gates_v8.log 2>&1 &`.
+Never wrap the runner or `nav_runtime_probe.sh` / `runtime_smoke.sh` in an outer `flock` (they take it
+themselves; an outer lock deadlocks the host).
+
 **Repo:** `<repo>` · **Current tip:** `099f559` (`main`, PR #292 merge).
 **Wave-20261202 campaign:** 17 PRs merged (`5e1e642`…`099f559`) covering Wave-1 playthrough remediation,
 playtest fixes, RE Wave 2 and three audit waves; integration branch `chore/integration-final` carries the

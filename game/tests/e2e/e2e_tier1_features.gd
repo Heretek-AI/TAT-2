@@ -820,7 +820,7 @@ func _feat_09_equip_tools_and_vistara() -> void:
 	await h.free_node(arena)
 
 
-# --- Feature #10: Zipwire Crank ([RMB]), Persistent Cable, Target Validation & Mantle/Wall-Climb ---
+# --- Feature #10: Zipwire Crank ([LMB]), Persistent Cable, Target Validation & Mantle/Wall-Climb ---
 func _feat_10_zipwire_crank_mantle_climb() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D
@@ -875,19 +875,20 @@ func _feat_10_zipwire_crank_mantle_climb() -> void:
 		cable_ok = is_grapple and has_cable
 	h.require(cable_ok, "T1-10-B", "Persistent Zipwire cable during grapple (%s)" % str(cable_ok))
 
-	# T1-10-C: [RMB] Hold Crank & crank_progress
+	# T1-10-C: [LMB] Hold Crank & crank_progress
+	# GA_Hotwire_Crank = AbilityActionPrimaryHold (LMB-hold).
 	var crank_ok: bool = false
 	if h.has_m(p, "get_active_reticle_state") and h.has_m(p, "get_equipped_tool"):
 		p.call("equip_tool", "zipwire")
 		await h.step_process(1)
-		h.press_action("secondary_action")
+		h.press_action("primary_action")
 		await h.step_physics(36) # ~0.6 s >= MinimumCrankTime 0.5 s
 		var rs_c: Dictionary = p.call("get_active_reticle_state") as Dictionary
 		crank_ok = h.is_true(rs_c.get("crank_active")) and float(rs_c.get("crank_progress", 0.0)) > 0.0
-		h.release_action("secondary_action")
-	h.require(crank_ok, "T1-10-C", "[RMB] crank_active & crank_progress > 0 (%s)" % str(crank_ok))
+		h.release_action("primary_action")
+	h.require(crank_ok, "T1-10-C", "[LMB] crank_active & crank_progress > 0 (%s)" % str(crank_ok))
 
-	# T1-10-F: RMB during launch travel attaches to the cable (hang), not just
+	# T1-10-F: LMB during launch travel attaches to the cable (hang), not just
 	# an in-place crank; is_grappling ends and the cable stays visible.
 	var hang_ok: bool = false
 	var travel_seen: bool = false
@@ -906,7 +907,7 @@ func _feat_10_zipwire_crank_mantle_climb() -> void:
 			if h.is_true(p.get("is_grappling")):
 				travel_seen = true
 				break
-		h.press_action("secondary_action")
+		h.press_action("primary_action")
 		await h.step_physics(3)
 		var hanging: bool = h.is_true(p.get("is_wire_hanging"))
 		var grapple_cleared: bool = not h.is_true(p.get("is_grappling"))
@@ -916,7 +917,7 @@ func _feat_10_zipwire_crank_mantle_climb() -> void:
 				hang_cable = true
 		hang_ok = travel_seen and hanging and grapple_cleared and hang_cable
 		h.release_action("primary_action")
-	h.require(hang_ok, "T1-10-F", "RMB travel attach: travel=%s hang=%s grapple_cleared=%s cable=%s" % [str(travel_seen), str(h.is_true(p.get("is_wire_hanging"))), str(not h.is_true(p.get("is_grappling"))), str(hang_ok)])
+	h.require(hang_ok, "T1-10-F", "LMB travel attach: travel=%s hang=%s grapple_cleared=%s cable=%s" % [str(travel_seen), str(h.is_true(p.get("is_wire_hanging"))), str(not h.is_true(p.get("is_grappling"))), str(hang_ok)])
 
 	# T1-10-G: hanging crank moves/progresses, early release holds position and
 	# keeps the cable, re-press resumes, completion grants a charge and hides it.
@@ -930,23 +931,36 @@ func _feat_10_zipwire_crank_mantle_climb() -> void:
 		hang_travel_ok = h.is_true(p.get("is_wire_hanging")) \
 			and float(p.get("crank_progress")) > 0.0 \
 			and ((p as Node3D).global_position.y > start_y + 0.02 if p is Node3D else false)
-		h.release_action("secondary_action")
+		h.release_action("primary_action")
 		await h.step_physics(4)
-		var hold_pos: Vector3 = (p as Node3D).global_position if p is Node3D else Vector3.ZERO
-		var hold_prog: float = float(p.get("crank_progress"))
-		await h.step_physics(6)
-		var hold_ok: bool = h.is_true(p.get("is_wire_hanging")) \
-			and ((p as Node3D).global_position.distance_to(hold_pos) < 0.01 if p is Node3D else false) \
-			and float(p.get("crank_progress")) >= hold_prog
-		var cable_still: bool = false
+		# Under the LMB-hold mapping, releasing LMB while hanging detaches
+		# (GA_Hotwire_Crank is the hold input), so early release drops the
+		# hang; assert that detach here.
+		var detached_ok: bool = not h.is_true(p.get("is_wire_hanging")) \
+			and not h.is_true(p.get("_is_cranking")) \
+			and float(p.get("crank_progress")) <= 0.0
+		var cable_hidden_after: bool = true
 		for ch: Node in h.find_all_of_class(arena, "MeshInstance3D"):
 			if ch.name.to_lower().find("cable") >= 0 or ch.name.to_lower().find("wire") >= 0:
-				cable_still = (ch as MeshInstance3D).visible
-		h.press_action("secondary_action")
-		await h.step_physics(8)
-		resume_ok = hold_ok and cable_still and h.is_true(p.get("is_wire_hanging")) \
-			and h.is_true(p.get("_is_cranking")) \
-			and float(p.get("crank_progress")) >= hold_prog
+				cable_hidden_after = cable_hidden_after and not (ch as MeshInstance3D).visible
+		resume_ok = detached_ok and cable_hidden_after
+		# Re-establish a hang for the completion check.
+		p.call("_exit_wire_states")
+		(p.get("charges") as Dictionary)["grapple"] = 4
+		p.call("equip_tool", "zipwire")
+		await h.step_process(1)
+		h.press_action("primary_action")
+		for _f: int in range(60):
+			await h.step_physics(1)
+			if h.is_true(p.get("is_grappling")):
+				break
+		h.press_action("primary_action")
+		for _f: int in range(20):
+			await h.step_physics(1)
+			if h.is_true(p.get("is_wire_hanging")) and h.is_true(p.get("_is_cranking")):
+				break
+		await h.step_physics(2)
+		var charge_before2: int = int((p.get("charges") as Dictionary).get("grapple", 0))
 		p.call("_tick_wire_crank", 6.2, true)
 		await h.step_physics(2)
 		var cable_hidden: bool = true
@@ -957,11 +971,11 @@ func _feat_10_zipwire_crank_mantle_climb() -> void:
 		hang_complete_ok = not h.is_true(p.get("is_wire_hanging")) \
 			and not h.is_true(p.get("_is_cranking")) \
 			and absf(float(p.get("ability_cooldown"))) < 0.001 \
-			and charge_after == mini(4, charge_before + 1) \
+			and charge_after == mini(4, charge_before2 + 1) \
 			and cable_hidden
-		h.release_action("secondary_action")
+		h.release_action("primary_action")
 	h.require(hang_travel_ok, "T1-10-G", "hanging crank moves along cable / progress (%s)" % str(hang_travel_ok))
-	h.require(resume_ok, "T1-10-H", "early release holds position + cable, re-press resumes (%s)" % str(resume_ok))
+	h.require(resume_ok, "T1-10-H", "early release detaches from cable (%s)" % str(resume_ok))
 	h.require(hang_complete_ok, "T1-10-I", "hang completion grants charge, hides cable (%s)" % str(hang_complete_ok))
 
 	# T1-10-D: 4.0 m Auto-Mantle Traversal

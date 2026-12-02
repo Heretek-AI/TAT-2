@@ -42,7 +42,7 @@ WIDGET_KNOWN = {
     "ColorAndOpacity", "ShadowOffset", "ShadowColor", "bUsesDropShadow",
     "Style", "WidthOverride", "HeightOverride", "Percent", "Value",
     "MinValue", "MaxValue", "ToolTipText", "Cursor", "IsEnabled",
-    "FlowDirectionPreference", "Navigation", "Clipping", "RenderTransform",
+    "FlowDirectionPreference", "Navigation", "Clipping",
 }
 
 SLOT_KNOWN = {
@@ -204,7 +204,7 @@ def _extract_slot(slot_entry: dict) -> dict:
     return out
 
 
-def _extract_widget(entry: dict, index: dict) -> dict:
+def _extract_widget(entry: dict) -> dict:
     props = entry.get("Properties", {}) or {}
     out: dict = {
         "type": entry.get("Type"),
@@ -312,7 +312,7 @@ def _build_tree(root_ref, index: dict, visited: set) -> dict | None:
         return {"type": entry.get("Type"), "name": entry.get("Name"),
                 "object_path": op, "cycle": True, "children": []}
     visited = visited | {op}
-    node = _extract_widget(entry, index)
+    node = _extract_widget(entry)
     # slot info for this node comes from its parent; here attach slots children
     props = entry.get("Properties", {}) or {}
     slot_refs = props.get("Slots", [])
@@ -339,8 +339,6 @@ def parse_widget(path: Path, extracted_root: Path) -> dict:
     if not isinstance(data, list):
         raise ValueError(f"{path}: top-level is not a list")
     index = {i: e for i, e in enumerate(data)}
-    # map suffix -> entry for resolving ObjectPath refs like ".../BPUI_X.6"
-    suffix_index = index  # alias
 
     # find WidgetTree
     root_ref = None
@@ -371,11 +369,6 @@ def parse_widget(path: Path, extracted_root: Path) -> dict:
 
     tree = _build_tree(root_ref, index, set()) if root_ref else None
 
-    # relative path for output
-    try:
-        rel = path.relative_to(extracted_root / "json" / "UI")
-    except ValueError:
-        rel = path.relative_to(extracted_root / "json")
     # widget stem
     return {
         "schema": SCHEMA,

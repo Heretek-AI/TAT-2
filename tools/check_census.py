@@ -59,17 +59,7 @@ def main() -> int:
                 failures.append(
                     f"census missing_non_test {missing_nt} > {CEIL_MISSING_NON_TEST}"
                 )
-            classes = report.get("classes")
-            if isinstance(classes, dict):
-                unparsed = sum(
-                    1 for c, v in classes.items()
-                    if not _class_has_producer(c)
-                )
-                # producer coverage is checked separately; only flag count drift
-                if unparsed > CEIL_UNPARSED_CLASSES:
-                    failures.append(
-                        f"classes without producer {unparsed} > {CEIL_UNPARSED_CLASSES}"
-                    )
+            # producer coverage is checked separately below via grep
     else:
         print("check_census: census.json absent; disk-count check only")
 
@@ -97,11 +87,6 @@ def main() -> int:
     return 0
 
 
-def _class_has_producer(cls_name: str) -> bool:
-    # placeholder; real check done via grep in main when census present
-    return True
-
-
 if __name__ == "__main__":
     raise SystemExit(main())
-PY
+

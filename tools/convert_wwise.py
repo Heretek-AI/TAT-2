@@ -27,6 +27,7 @@ conversion pass.
 """
 
 import concurrent.futures
+import datetime
 import json
 import re
 import subprocess
@@ -1020,6 +1021,18 @@ def main() -> int:
 
     audit = audit_mapping(entries)
     EVENTS_PATH.write_text(json.dumps(audit, indent=1))
+    # Run stamp for the OGG output directory (assets/ue/audio/wwise). The
+    # converter only encodes *new* chunks, so on a repeat run every .ogg keeps
+    # its old mtime and the audit cannot tell that the directory was produced
+    # by this run. The stamp records the run time inside the directory the
+    # audit digests (dotfiles are excluded), so a producer change is provably
+    # regenerated. The audio library only globs *.ogg, so a JSON here is inert.
+    (OUT_DIR / "run_stamp.json").write_text(
+        __import__("datetime")
+        .datetime.now(__import__("datetime").timezone.utc)
+        .isoformat()
+        + "\n"
+    )
     counts = audit["counts"]
     print(
         f"wrote {EVENTS_PATH.relative_to(ROOT)} "

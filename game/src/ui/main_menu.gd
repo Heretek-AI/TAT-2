@@ -160,6 +160,10 @@ func _maybe_autostart_contract() -> void:
 		GameState.end_cleanout()
 		if mission_id != "":
 			GameState.active_mission_id = mission_id
+			GameState.pending_mission_id = mission_id
+		else:
+			GameState.active_mission_id = ""
+			GameState.pending_mission_id = ""
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
 
 
@@ -796,8 +800,12 @@ func _start_tutorial_mission() -> void:
 	GameState.active_contract_order = 0
 	GameState.end_free_play()
 	GameState.end_cleanout()
-	GameState.reset_run(0, "ftue")
+	GameState.active_map_id = "ftue"
 	GameState.active_mission_id = "Mission.Tutorial.Single"
+	GameState.pending_mission_id = "Mission.Tutorial.Single"
+	GameState.free_play_pending = false
+	GameState.cleanout_pending = false
+	GameState.pending_cleanout_mission_id = ""
 	get_tree().change_scene_to_file("res://scenes/mission.tscn")
 
 
@@ -811,7 +819,11 @@ func _launch() -> void:
 	var info: Dictionary = GameData.get_contract_display(selected_order)
 	var map_id: String = str(info.get("map_id", "old_manor"))
 	GameState.active_map_id = map_id
-	GameState.reset_run(selected_order, map_id)
+	GameState.active_mission_id = ""
+	GameState.pending_mission_id = ""
+	GameState.free_play_pending = false
+	GameState.cleanout_pending = false
+	GameState.pending_cleanout_mission_id = ""
 	get_tree().change_scene_to_file("res://scenes/mission.tscn")
 
 

@@ -251,6 +251,7 @@ func _ready() -> void:
 		map_id = GameState.active_map_id
 	else:
 		map_id = "old_manor"
+		push_warning("[mission_controller] _ready: no active_contract_order and empty active_map_id; falling back to old_manor")
 	GameState.active_map_id = map_id
 	_setup_environment()
 	_connect_coop_listener()
@@ -877,6 +878,7 @@ func start_contract(order: int) -> void:
 		map_id = GameState.active_map_id
 		if map_id == "":
 			map_id = "old_manor"
+			push_warning("[mission_controller] start_contract: empty active_map_id; falling back to old_manor")
 	_is_thieves_den = (map_id == "thieves_den")
 	_mission_ready_emitted = false
 	GameState.reset_run(order, map_id)
@@ -2916,16 +2918,21 @@ func open_contract_table_ui() -> void:
 			var pending_mode: String = GameState.active_mission_mode
 			var pending_free_play: bool = GameState.free_play
 			var pending_cleanout: bool = GameState.cleanout_run
-			GameState.reset_run(order_id, map_id)
-			GameState.active_mission_id = pending_mission_id
+			GameState.active_contract_order = order_id
+			GameState.active_map_id = map_id
 			GameState.active_mission_mode = pending_mode
+			GameState.pending_mission_id = pending_mission_id
+			GameState.active_mission_id = pending_mission_id
 			if pending_free_play:
-				GameState.begin_free_play(pending_mission_id)
+				GameState.free_play_pending = true
+				GameState.cleanout_pending = false
 			elif pending_cleanout:
-				GameState.begin_cleanout(pending_mission_id)
+				GameState.cleanout_pending = true
+				GameState.free_play_pending = false
+				GameState.pending_cleanout_mission_id = pending_mission_id
 			else:
-				GameState.end_free_play()
-				GameState.end_cleanout()
+				GameState.free_play_pending = false
+				GameState.cleanout_pending = false
 			get_tree().reload_current_scene()
 		)
 	if ui.has_method("open_table"):
@@ -5586,6 +5593,8 @@ func _play_knockout_gloat() -> void:
 ## Match timer ran out: fail the run with a TIME EXPIRED reason, reusing the
 ## standard result panel (no new GameState.state value).
 func _on_time_expired() -> void:
+	if GameState.state != "playing" or GameState.phase != GameState.PHASE_MAIN:
+		return
 	_finish_run("timeout", TIME_EXPIRED_REASON)
 
 

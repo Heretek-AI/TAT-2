@@ -277,7 +277,7 @@
    "checks": 106
   },
   "test_vo_director": {
-   "checks": 60,
+   "checks": 64,
    "fails": 0
   },
   "test_w10a2_civilian": {

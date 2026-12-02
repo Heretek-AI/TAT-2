@@ -570,7 +570,7 @@ gate_marker test_audio_control "$OUT/test_audio_control.log" \
 # adds a check must update this line (the ratchet independently treats the same
 # numbers as `>=` floors).
 gate_marker test_vo_director "$OUT/test_vo_director.log" \
-  "VO_DIRECTOR_SUMMARY: fails=0 checks=60" \
+  "VO_DIRECTOR_SUMMARY: fails=0 checks=64" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/test_vo_director.gd
 

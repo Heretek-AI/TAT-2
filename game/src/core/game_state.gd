@@ -892,3 +892,7 @@ func compute_stealth_bonus_multiplier() -> float:
 	elif not ever_chased:
 		mult += 0.10 # Shadow
 	return mult
+
+## Test-isolation helper (issue #209): delegate to GameData.
+func clear_difficulty_index() -> void:
+	GameData.clear_difficulty_index()

@@ -28,10 +28,11 @@ extends CharacterBody3D
 ## them, while the player mask 1|4 never touches layer 8 and the world on layer 1
 ## still grounds the civilian.
 ##
-## Documented approximations (nothing survives cooking here):
-##   WALK_SPEED_M_S  = 1.4 m/s wander speed.
-##   FLEE_SPEED_M_S  = 3.2 m/s -- no authored civilian run speed; the authored
-##   DA_AIStatesToSpeed rows cover guards and the Hauntstable only.
+## Authored civilian speeds (BP_NPC_Base CharMoveComp; BP_CivilianBase
+## inherits the delta, so the cook omits MaxWalkSpeed on the civilian CDO):
+##   WALK_SPEED_M_S  = 2.0 m/s (MaxWalkSpeed 200 cm/s).
+##   FLEE_SPEED_M_S  = 4.25 m/s (MaxWalkSpeed 200 + SprintSpeedIncrementBase 225
+##   + Forward 0, same increment rule as the player).
 ##   No CivFemale clips exist in the animation manifest, so female civilians
 ##   use the same generic MM_Unarmed_* clips; when a clip shares no bones
 ##   with the civilian skeleton it is skipped and the civilian holds rest
@@ -53,10 +54,11 @@ const NavSteering := preload("res://src/ai/nav_steering.gd")
 ## so an unbound body/head renders the glTF default white.
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 
-## APPROXIMATION: no UE civilian walk-speed source.
-const WALK_SPEED_M_S: float = 1.4
-## APPROXIMATION: no authored civilian run speed (see header).
-const FLEE_SPEED_M_S: float = 3.2
+## Authored: BP_NPC_Base CharMoveComp.MaxWalkSpeed = 200 cm/s = 2.0 m/s.
+const WALK_SPEED_M_S: float = 2.0
+## Authored: BP_NPC_Base CharMoveComp sprint = 200 + 225 + 0 = 425 cm/s = 4.25 m/s.
+const FLEE_SPEED_M_S: float = 4.25
+## HARD_LIMIT: no authored wander radius (grep WanderRadius in extracted/json = 0 hits); port decision.
 const WANDER_RADIUS_M: float = 6.0
 const IDLE_MIN_S: float = 2.0
 const IDLE_MAX_S: float = 5.0

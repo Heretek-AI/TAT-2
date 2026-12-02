@@ -340,7 +340,7 @@ def _run(OUT: Path) -> int:
                     "ammo_refill_amount": "NOT SERIALIZED in cooked graphs; implemented as refill-all-charges (documented).",
                     "bottle_throw_speed_m_s": "NOT SERIALIZED; documented approximation 12.0 m/s.",
                     "bottle_impact_noise_m": "NOT SERIALIZED; documented approximation 10.0 m radius.",
-                    "civilian_walk_speed_m_s": "NOT SERIALIZED; documented approximation 1.4 m/s.",
+                    "civilian_walk_speed_m_s": "Authored BP_NPC_Base MaxWalkSpeed 200 cm/s = 2.0 m/s (const WALK_SPEED_M_S).",
                     "civfemale_clips": "NO CivFemale clips in the animation manifest; generic MM_Unarmed_* clips retargeted by bone name, else rest pose.",
                 },
             },

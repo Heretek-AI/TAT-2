@@ -14,8 +14,13 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOCK="${TAT2_GODOT_LOCK:-/tmp/opencode/tat2-godot.lock}"
 OUT="${1:-$ROOT/docs/reports/logs/final}"
 mkdir -p "$OUT"
+# flock cannot create the lock file if its parent is missing (fresh host).
+mkdir -p "$(dirname "$LOCK")"
 LOG="$OUT/wave2_probes.log"
-: >"$LOG"
+# Append, never truncate: the final runner writes its FINAL_GATE/COMMAND/CWD/
+# STARTED header to this same file before invoking us, and `: >"$LOG"` wiped
+# that provenance while the gate still passed.
+printf '\n== wave2_probes run %s\n' "$(date -u +%FT%TZ)" >>"$LOG"
 
 # script|marker|timeout_s
 PROBES=(

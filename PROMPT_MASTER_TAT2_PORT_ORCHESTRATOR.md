@@ -11,7 +11,8 @@
 **Do not restart the campaign.** Waves 1 and 2, the three audit waves (R3/REF4) and the 17-PR merge
 train are **done**: `main` is `b9730e1`, every PR merged with zero unresolved threads. The only
 outstanding work is the **final integration gate** on branch `chore/integration-final`
-(head `c624dfd`, unpushed, no PR). The authoritative state, measured values, exact remaining commands
+(pushed as `origin/chore/integration-final`; the 72-gate run passed at `fe36e87`, and the only
+remaining work is the review threads on the integration PR). The authoritative state, measured values, exact remaining commands
 and the twelve traps proven this session are in
 [`docs/HANDOFF_NEXT_AGENT.md`](docs/HANDOFF_NEXT_AGENT.md) §0 — read it first; it supersedes §3–§6
 below for the remainder of this campaign.

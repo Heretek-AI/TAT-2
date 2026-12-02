@@ -2008,16 +2008,41 @@ def _run(GEN_DIR: Path) -> int:
                     continue
                 if j >= len(authored_mats) or authored_to_surface[j] != -1:
                     continue
+                amat: str = authored_mats[j]
+                reason: str = ""
+                if amat and _norm_mat_name(amat) == _norm_mat_name(resolved[j]):
+                    # Same material, second occurrence: the sidecar recorded a
+                    # different path variant, so the exact pass could not match.
+                    reason = "same_material_identity"
+                elif amat and _norm_mat_name(amat) == "worldgridmaterial":
+                    # UE's default placeholder is not an authored material; the
+                    # GLB primitive carries the real one for this section.
+                    reason = "authored_worldgrid_placeholder"
+                if not reason:
+                    # Authored slot j names a *different* real material while the
+                    # GLB primitive at j carries another: binding it would hide
+                    # the missing authored material, so leave it unmapped and
+                    # report it as shadowed below.
+                    continue
                 authored_to_surface[j] = j
                 surface_to_authored[j] = j
-                positional_fallbacks.append({"surface": j, "material": resolved[j]})
+                positional_fallbacks.append({
+                    "surface": j,
+                    "material": resolved[j],
+                    "authored": amat,
+                    "reason": reason,
+                })
             if positional_fallbacks:
                 prov["positional_material_fallbacks"] = positional_fallbacks
             for i, amat in enumerate(authored_mats):
                 if authored_to_surface[i] == -1:
                     if amat:
+                        drop_reason: str = "no_glb_primitive"
+                        if i < len(resolved) and resolved[i] \
+                                and _norm_mat_name(resolved[i]) != _norm_mat_name(amat):
+                            drop_reason = "authored_slot_shadowed_by_glb_material"
                         dropped_authored.append(
-                            {"slot": i, "material": amat, "reason": "no_glb_primitive"}
+                            {"slot": i, "material": amat, "reason": drop_reason}
                         )
                     else:
                         dropped_authored.append(

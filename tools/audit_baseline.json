@@ -414,25 +414,25 @@
           "bytes": 2776741,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796199918.8003743,
+          "newest_mtime": 1796236242.3887076,
           "sha256": "1eb1c6321922812bd175a8ba786d2fd634fab8a6614ba36008c4cca942ed1c22"
         },
         "gen:mesh_materials.json": {
           "bytes": 443590,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796199919.414244,
+          "newest_mtime": 1796236243.5094235,
           "sha256": "d7bee4cb137f79fa3bc4263923959ea84f90dae5fa0b7df8327ac19b95584dc5"
         },
         "gen:mesh_materials_provenance.json": {
-          "bytes": 848695,
+          "bytes": 849694,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796199919.4199262,
-          "sha256": "66dcf1294b1a5bcf9519f4bc2edac20541298ab184d61edd3f6f2aa0ad61da15"
+          "newest_mtime": 1796236243.5128,
+          "sha256": "0e1a901553a20101fc6dec9fb91349899bf39a500bd2985ef7ccc4b1d0c0db12"
         }
       },
-      "sha256": "0f90b04415d8e46455c73463af69c61d2845681a30c143da30d0cf2171aa2234"
+      "sha256": "a75c1600f3228ba4d4d6ff4de45030f4a7e2db3e381455624f80dca409607d4e"
     },
     "tools/parse_nav.py": {
       "command": "python3 tools/parse_nav.py",
@@ -694,7 +694,7 @@
   },
   "provenance": {
     "extractor_binary": {
-      "binary_mtime": 1796185234.6260138,
+      "binary_mtime": 1796230533.3988376,
       "bytes": 78192,
       "newest_source_mtime": 1796185230.0796647,
       "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
@@ -708,14 +708,6 @@
   },
   "python": "3.10+",
   "refresh_log": [
-    {
-      "notes": [
-        "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-11-26 15:15)",
-        "baseline: output content changed for tools/parse_tables.py: gen:levels (refresh accepted)"
-      ],
-      "reason": "P0b parity governance regeneration",
-      "utc": "2026-11-26T20:17:49Z"
-    },
     {
       "notes": [
         "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-11-26 21:27)",
@@ -957,6 +949,14 @@
       ],
       "reason": "parse_materials slot-map fix: 4 surfaces rebound from a false no_glb_primitive veto (A2-WHITE); outputs regenerated with the producer at this HEAD, drops 154->150",
       "utc": "2026-12-02T08:45:09Z"
+    },
+    {
+      "notes": [
+        "baseline: tools/parse_materials.py source drift accepted by refresh (newest output 2026-12-02 13:30)",
+        "baseline: output content changed for tools/parse_materials.py: gen:mesh_materials_provenance.json (refresh accepted)"
+      ],
+      "reason": "parse_materials: positional fallback narrowed to same-material identity or an authored WorldGrid placeholder; a different authored material is no longer masked (review #296)",
+      "utc": "2026-12-02T18:31:02Z"
     }
   ],
   "tool_versions": {
@@ -966,5 +966,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-12-02T08:45:09Z"
+  "written_utc": "2026-12-02T18:31:02Z"
 }

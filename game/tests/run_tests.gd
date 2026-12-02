@@ -1,6 +1,14 @@
 extends SceneTree
 ## Headless automated verification suite for TAT-2.
 
+## Hard wall-clock bound for every registered child suite. `OS.execute` blocks
+## until the child exits, so a SceneTree child that idles without calling
+## `quit()` (the shape `probe_den_ui` had before it was fixed) would hang this
+## whole gate with no summary line and no failure to read. Each child is run
+## under coreutils `timeout`; exit 124 is reported as a timeout, not as a
+## generic failure. Linux-hosted dev gate only.
+const CHILD_SUITE_TIMEOUT_S: int = 180
+
 func _initialize() -> void:
 	await process_frame
 	var fails := 0
@@ -8125,11 +8133,16 @@ func _initialize() -> void:
 			"--script", str(w2_suite[2]),
 		]
 		var w2_t0: int = Time.get_ticks_msec()
-		var w2_code: int = OS.execute(OS.get_executable_path(), w2_args, w2_out, true)
+		var w2_bounded: PackedStringArray = PackedStringArray([
+			str(CHILD_SUITE_TIMEOUT_S), OS.get_executable_path(),
+		])
+		w2_bounded.append_array(w2_args)
+		var w2_code: int = OS.execute("timeout", w2_bounded, w2_out, true)
 		var w2_ms: int = Time.get_ticks_msec() - w2_t0
 		var w2_text: String = "\n".join(PackedStringArray(w2_out))
 		if w2_code != 0 or w2_text.find(str(w2_suite[3])) < 0:
-			printerr("FAIL: ", w2_suite[0], " ", w2_suite[1], " exit=", w2_code, " ms=", w2_ms, "\n", w2_text.right(3000))
+			var w2_why: String = " TIMEOUT after %ds (child never called quit())" % CHILD_SUITE_TIMEOUT_S if w2_code == 124 else ""
+			printerr("FAIL: ", w2_suite[0], " ", w2_suite[1], " exit=", w2_code, " ms=", w2_ms, w2_why, "\n", w2_text.right(3000))
 			fails += 1
 		else:
 			print("PASS: ", w2_suite[0], " ", w2_suite[1], " (", w2_ms, " ms)")

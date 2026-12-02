@@ -82,7 +82,9 @@ is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratc
 ### 0.4 If the run is gone
 
 `pgrep -f "bash build/qa/run_final_gates"` → empty and no Godot holds `/tmp/opencode/tat2-godot.lock`:
-kill stray Godot, then `nohup timeout 4200 build/qa/run_final_gates.sh > /tmp/opencode/tat2-swarm-current/logs/final_gates_v8.log 2>&1 &`.
+kill stray Godot, then `mkdir -p /tmp/opencode/tat2-swarm-current/logs` (a missing directory makes the
+redirect fail and the runner never starts), then
+`nohup timeout 4200 build/qa/run_final_gates.sh > /tmp/opencode/tat2-swarm-current/logs/final_gates_v8.log 2>&1 &`.
 Never wrap the runner or `nav_runtime_probe.sh` / `runtime_smoke.sh` in an outer `flock` (they take it
 themselves; an outer lock deadlocks the host).
 

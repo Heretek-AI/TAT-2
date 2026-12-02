@@ -382,9 +382,12 @@ gate_marker probe_turret_tracking "$OUT/probe_turret_tracking.log" \
 # leaves, void sample, geometry slot map, Den UI). One group gate keeps the
 # gate-manifest honest (no orphans) while each probe runs with its own hard
 # timeout under the lock. The wrapper takes the lock per probe itself.
+# Pass the runner's lock explicitly: the wrapper defaults to the canonical
+# path but an operator-supplied $TAT2_GODOT_LOCK must not silently make the
+# group take a *second* lock while this runner holds the first.
 gate_marker wave2_probes "$OUT/wave2_probes.log" \
   "WAVE2_PROBES PASS" \
-  bash build/qa/run_wave2_probes.sh "$OUT"
+  env TAT2_GODOT_LOCK="$LOCK" bash build/qa/run_wave2_probes.sh "$OUT"
 
 # Den UI probe (#255): boots the Den mission to exercise the interactable
 # prompt, the gramophone cue and the telescope spin, then a Guildhall boot for

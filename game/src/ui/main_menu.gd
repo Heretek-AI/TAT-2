@@ -51,6 +51,8 @@ var selected_order: int = 1
 ## modal re-installs before `FocusNav.restore()`. It used to be a local in
 ## `_build_ui`, so the handlers had nothing to hand back to.
 var _menu_v: VBoxContainer = null
+var _menu_logo: Control = null
+var _menu_spacer: Control = null
 
 
 func _ready() -> void:
@@ -640,7 +642,8 @@ func _build_ui() -> void:
 	menu_v.anchor_left = 0.0
 	menu_v.anchor_right = 1.0
 	menu_v.anchor_top = 0.26806
-	menu_v.anchor_bottom = 0.90
+	menu_v.anchor_bottom = 0.92
+	menu_v.offset_bottom = -24
 	menu_v.add_theme_constant_override("separation", 5)
 	right_anchor.add_child(menu_v)
 
@@ -659,17 +662,22 @@ func _build_ui() -> void:
 		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_menu_logo = logo
 		menu_v.add_child(logo)
 	else:
 		var title := Label.new()
-		title.text = UIStringsScript.st_upper("ST_Credits", "Game.Title", "Thick As Thieves")
+		title.text = UIStringsScript.st_upper(
+			"ST_Credits", "Game.Title", "Thick As Thieves"
+		)
 		title.add_theme_font_size_override("font_size", 44)
 		if serif != null:
 			title.add_theme_font_override("font", serif)
+		_menu_logo = title
 		menu_v.add_child(title)
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 53)
+	_menu_spacer = spacer
 	menu_v.add_child(spacer)
 
 	var play_btn := _make_menu_btn(UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Play", "PLAY"), menu_font)
@@ -701,6 +709,10 @@ func _build_ui() -> void:
 	tutorial_btn.pressed.connect(_on_tutorial_pressed)
 	menu_v.add_child(tutorial_btn)
 
+	_apply_menu_responsive()
+	if not resized.is_connected(_on_menu_resized):
+		resized.connect(_on_menu_resized)
+
 	# W9-P3-C3: the authored CommonUI focus model (BP_GetDesiredFocusTarget) has
 	# no extractable neighbour table; the port reconstructs it as a tree-order
 	# ring and focuses the first row so a pad can enter the menu at all.
@@ -709,6 +721,37 @@ func _build_ui() -> void:
 	# T9: no journal drawer. Contract selection, difficulty, and co-op deploy live
 	# only in the Den map table (contract_table_ui -> mission_prep_ui -> the T7
 	# deploy closure); a menu drawer would be a second deploy path around it.
+
+
+func _on_menu_resized() -> void:
+	_apply_menu_responsive()
+
+
+func _apply_menu_responsive() -> void:
+	var s: Vector2 = Vector2(1920, 1080)
+	if get_viewport() != null:
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		if vp.x > 0 and vp.y > 0:
+			s = vp
+	apply_menu_responsive_for(s)
+
+
+func apply_menu_responsive_for(size: Vector2) -> void:
+	var h: float = size.y
+	if h <= 0:
+		h = 1080.0
+	var logo_h: float = clampf(h * 0.18, 100.0, 220.0)
+	var spacer_h: float = clampf(h * 0.03, 6.0, 53.0)
+	if _menu_logo != null:
+		var base_w: float = STARTSCREEN_LOGO_MIN_SIZE.x
+		var base_h: float = STARTSCREEN_LOGO_MIN_SIZE.y
+		_menu_logo.custom_minimum_size = Vector2(
+			base_w * (logo_h / base_h), logo_h
+		)
+	if _menu_spacer != null:
+		_menu_spacer.custom_minimum_size = Vector2(0, spacer_h)
+	if _menu_v != null:
+		_menu_v.offset_bottom = -maxf(16.0, h * 0.02)
 
 
 func _on_settings_pressed() -> void:
@@ -753,7 +796,7 @@ func _start_tutorial_mission() -> void:
 	GameState.active_contract_order = 0
 	GameState.end_free_play()
 	GameState.end_cleanout()
-	GameState.active_map_id = "ftue"
+	GameState.reset_run(0, "ftue")
 	GameState.active_mission_id = "Mission.Tutorial.Single"
 	get_tree().change_scene_to_file("res://scenes/mission.tscn")
 
@@ -763,14 +806,12 @@ func _start_tutorial_mission() -> void:
 ## threads active_mission_id + active_mission_mode across reset_run (T7).
 func _launch() -> void:
 	GameState.active_contract_order = selected_order
-	# PLAY is the normal contract boot: drop any staged free-play/Cleanout mode
-	# so a previous QA session cannot leak into this deploy.
 	GameState.end_free_play()
 	GameState.end_cleanout()
-	# Resolve the map here so the mission's weather preset comes from the
-	# selected contract, not the GameState default ("old_manor").
 	var info: Dictionary = GameData.get_contract_display(selected_order)
-	GameState.active_map_id = str(info.get("map_id", "old_manor"))
+	var map_id: String = str(info.get("map_id", "old_manor"))
+	GameState.active_map_id = map_id
+	GameState.reset_run(selected_order, map_id)
 	get_tree().change_scene_to_file("res://scenes/mission.tscn")
 
 

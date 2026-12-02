@@ -243,9 +243,14 @@ func _ready() -> void:
 		touch_ui.set("hud", hud)
 		add_child(touch_ui)
 
-	# Resolve the map before building the environment so the weather preset is
-	# chosen from the contract's map, not the GameState default ("old_manor").
-	var map_id: String = str(GameData.get_contract_display(GameState.active_contract_order).get("map_id", "old_manor"))
+	var order: int = GameState.active_contract_order
+	var map_id: String
+	if order > 0:
+		map_id = str(GameData.get_contract_display(order).get("map_id", "old_manor"))
+	elif GameState.active_map_id != "":
+		map_id = GameState.active_map_id
+	else:
+		map_id = "old_manor"
 	GameState.active_map_id = map_id
 	_setup_environment()
 	_connect_coop_listener()
@@ -863,24 +868,33 @@ func _apply_fallback_moon(moon: DirectionalLight3D) -> void:
 
 func start_contract(order: int) -> void:
 	_clear_nav_runtime()
-	contract_info = GameData.get_contract_display(order)
-	var map_id: String = str(contract_info.get("map_id", "old_manor"))
+	var map_id: String
+	if order > 0:
+		contract_info = GameData.get_contract_display(order)
+		map_id = str(contract_info.get("map_id", "old_manor"))
+	else:
+		contract_info = {}
+		map_id = GameState.active_map_id
+		if map_id == "":
+			map_id = "old_manor"
 	_is_thieves_den = (map_id == "thieves_den")
 	_mission_ready_emitted = false
 	GameState.reset_run(order, map_id)
-	# W1S Spider personal chain: first Guildhall deploy starts it; a later
-	# deploy flushes pending electrotype messages and pins the Owl. Runs before
-	# the level load so the spawn pass below sees this deploy's beat.
 	var pq_deploy: Dictionary = PersonalQuestScript.on_deploy(map_id)
 	var pq_transitions: Array = pq_deploy.get("transitions", []) as Array
 	if not pq_transitions.is_empty():
-		print("TAT-2 personal quest: deploy map=", map_id, " stage=", str(pq_deploy.get("stage", "")), " transitions=", pq_transitions.size())
-	# Deterministic per-contract scene-variant seed. active_map_seed is the
-	# single source of truth; a zero seed is initialised from map+contract so
-	# repeated runs of the same contract reproduce the same variant set.
-	if GameState.active_map_seed == 0:
-		GameState.active_map_seed = LevelLoaderScript._sv_fnv1a("%s|%d" % [map_id, order]) & 0x7FFFFFFF
-	var sv_selected: Array = LevelLoaderScript.select_scene_variants(map_id, GameState.active_map_seed, [] as Array[String])
+		print(
+			"TAT-2 personal quest: deploy map=",
+			map_id,
+			" stage=",
+			str(pq_deploy.get("stage", "")),
+			" transitions=",
+			pq_transitions.size()
+		)
+	# active_map_seed is derived in GameState.reset_run (single point).
+	var sv_selected: Array = LevelLoaderScript.select_scene_variants(
+		map_id, GameState.active_map_seed, [] as Array[String]
+	)
 	var sv_ids: Array[String] = []
 	for sv_rec_v: Variant in sv_selected:
 		if sv_rec_v is Dictionary:

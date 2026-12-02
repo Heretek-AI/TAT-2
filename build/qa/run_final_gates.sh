@@ -900,6 +900,8 @@ gate_marker runtime_smoke_scan "$OUT/runtime_smoke_scan.log" \
 #     was outside the runner before Phase 1/2; `test-producers` covers every
 #     tools/test_*.py (stealthball array 22, ui pixel stats 15) and the separate
 #     build/qa/test_parse_nav.py is the 7-case nav merge/area fixture.
+#     W2-A adds build/qa/test_e2e_errscan_min_tamper.sh,
+#     build/qa/test_check_nav_census.py and build/qa/test_analyze_counts.py.
 qa_producer_tests() {
 	# The manifest-audit negative-control fixture expects NO .usmap in the
 	# checkout; make audit (a later gate) requires the real one. Hide and restore
@@ -920,6 +922,20 @@ qa_producer_tests() {
 }
 gate_marker producer_tests "$OUT/producer_tests.log" "PRODUCER_TESTS PASS" \
 	qa_producer_tests
+
+# W2-A gate-honesty regression tests (CPU-only): errscan tamper minimum,
+# nav census baseline drift, delta-fidelity headline parsing.
+gate_marker test_e2e_errscan_min_tamper "$OUT/test_e2e_errscan_min_tamper.log" \
+	"E2E_ERRSCAN_MIN_TAMPER_TEST PASS" \
+	"$ROOT/build/qa/test_e2e_errscan_min_tamper.sh"
+
+gate_marker test_check_nav_census "$OUT/test_check_nav_census.log" \
+	"CHECK_NAV_CENSUS_TEST PASS" \
+	python3 "$ROOT/build/qa/test_check_nav_census.py"
+
+gate_marker test_analyze_counts "$OUT/test_analyze_counts.log" \
+	"ANALYZE_COUNTS_TEST PASS" \
+	python3 "$ROOT/build/qa/test_analyze_counts.py"
 
 # 11. Static audit family. `make audit` includes texture-cap-check, string-audit
 #     and check-greps; the separate runs below own their ratchet evidence logs.

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# W2-A regression: the errscan tamper minimum must not be a one-line 0.
+# A gutted log (zero ERROR: lines) must still fail because the minimum is
+# derived from a tracked baseline and floored at the measured value.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+SCAN="$HERE/e2e_errscan.sh"
+TMP="$(mktemp -d -t tat2-errscan-min-XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+FAILS=0
+CHECKS=0
+ok() { CHECKS=$((CHECKS+1)); }
+fail() { CHECKS=$((CHECKS+1)); FAILS=$((FAILS+1)); echo "FAIL: $*" >&2; }
+
+# Build a gutted-but-complete log set (zero ERROR: lines).
+mkdir -p "$TMP/logs"
+printf 'SUMMARY: fails=0\nFINISHED: x\nEXIT: 0\n' >"$TMP/logs/run_tests.log"
+printf 'SUMMARY: fails=0 passed=311 total=311\nFINISHED: x\nEXIT: 0\n' >"$TMP/logs/e2e.log"
+printf 'SUMMARY: fails=0 passed=22 total=22\nFINISHED: x\nEXIT: 0\n' >"$TMP/logs/e2e_a2.log"
+
+# Tampered baseline with minima forced to 0 (the exact sabotage).
+echo '{"run_tests":0,"e2e":0,"e2e_a2":0}' >"$TMP/min0.json"
+
+# The sabotage must FAIL (floor prevents accepting a gutted log).
+if "$SCAN" --logdir "$TMP/logs" --minima "$TMP/min0.json" >/dev/null 2>&1; then
+  fail "min->0 sabotage was accepted"
+else
+  ok; echo "PASS sabotage_min_zero_rejected"
+fi
+
+# A baseline that merely omits the file (fallback) still floors correctly: run
+# with no minima arg but ratchet present uses 482 floor; here ratchet absent so
+# errscan_minima.json floors apply. Force fallback by pointing MINIMA at a
+# missing path -> fail closed.
+if "$SCAN" --logdir "$TMP/logs" --minima "$TMP/does-not-exist.json" >/dev/null 2>&1; then
+  fail "missing minima accepted"
+else
+  ok; echo "PASS missing_minima_fail_closed"
+fi
+
+# Normal run on committed logs still passes.
+if "$SCAN" --logdir "$ROOT/docs/reports/logs/final" >/dev/null 2>&1; then
+  ok; echo "PASS normal_run"
+else
+  fail "normal run failed"
+fi
+
+echo "E2E_ERRSCAN_MIN_TAMPER_TEST $([ "$FAILS" -eq 0 ] && echo PASS || echo FAIL) checks=${CHECKS} fails=${FAILS}"
+[ "$FAILS" -eq 0 ]

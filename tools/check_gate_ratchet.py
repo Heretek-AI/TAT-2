@@ -869,7 +869,9 @@ PROBE_GATES = {
 # `$OUT/gate_ratchet.log` *before* this checker reads it; the ratchet binds the
 # static tracked `gate_ratchet_poststamp.log` instead (STATIC_BINDINGS below),
 # and the in-run gate is enforced by its exit code.
-EXPECTED_RUNNER_GATE_COUNT = 67
+# Raised 67 -> 70 for W2-A (#205/#206/#242): test_check_nav_census,
+# test_analyze_counts, test_e2e_errscan_min_tamper (marker-only gates).
+EXPECTED_RUNNER_GATE_COUNT = 70
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
@@ -929,6 +931,9 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "runtime_smoke": ("runtime_smoke",),
     "runtime_smoke_scan": ("runtime_smoke_scan",),
     "producer_tests": ("producer_tests",),
+    "test_check_nav_census": (),
+    "test_analyze_counts": (),
+    "test_e2e_errscan_min_tamper": (),
     "string_audit": ("string_audit",),
     "literal_greps": ("literal_greps",),
     "audit": ("audit",),

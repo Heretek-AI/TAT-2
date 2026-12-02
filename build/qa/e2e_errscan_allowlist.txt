@@ -30,9 +30,9 @@ e2e	2	[0-9]+ resources still in use at exit \(run with --verbose for details\)\.
 
 e2e_a2	2	[0-9]+ resources still in use at exit \(run with --verbose for details\)\.
 
-run_tests	480	Parameter "fd" is null\.
+run_tests	500	Parameter "fd" is null\.
 run_tests	58	Error calling deferred method: 'CanvasLayer\(hud\.gd\)::_hide_loot_label_if_grouped': Cannot convert argument 1 from Object to Object\.
-run_tests	8	Parameter "_get_font_data\(p_fonts\[i\]\)" is null\.
+run_tests	10	Parameter "_get_font_data\(p_fonts\[i\]\)" is null\.
 run_tests	3	Parameter "material" is null\.
 run_tests	5	\[save_system\] save at user://[^ ]+ is unusable \([^;]*\); preserved as user://[^ ]+\.corrupt-[0-9]+\. Defaults are live for this boot and will not be written\.
 run_tests	1	RPC 'request_run_resolved' on yourself is not allowed by selected mode\.

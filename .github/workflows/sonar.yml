@@ -106,7 +106,14 @@ jobs:
           echo "  tools/godot --headless --path game --script res://tests/e2e/run_e2e_tests.gd"
           echo "  make audit"
           echo ""
-          echo "tools/gate_ratchet.json holds the measured floors (W7G, 74a43b8):"
-          echo "compile 110/0, run_tests 263/0, M2 11/0, E2E 264/264."
+          python3 - <<'PY'
+          import json
+          r = json.load(open("tools/gate_ratchet.json"))
+          g = r["gates"]
+          print("tools/gate_ratchet.json holds the measured floors (measured_on=%s):" % r.get("measured_on"))
+          print("compile %s/0, run_tests %s/0, M2 %s/0, E2E %s/%s." % (
+              g["compile"]["checked"], g["run_tests"]["passes"], g["m2"]["passes"],
+              g["e2e"]["passed"], g["e2e"]["total"]))
+          PY
           echo "Committed evidence: docs/reports/logs/w7g-*.log."
           echo "Update the ratchet only from a real gate log."

@@ -47,35 +47,50 @@ MAGIC = b"TAT2NAV1"
 MERGE_MIN_PARALLEL = 0.99
 MERGE_MAX_PERP_CM = 150.0
 
-# Authored totals measured by the N-P0 extractor run and the census_version 2
-# producer. links/pairs/records are exact; bidir/one_way are exact too because
-# the cluster grouping is deterministic on this authored data.
-EXPECT = {
-    "guildhall": {
-        "links": 80,
-        "bidirectional": 78,
-        "one_way": 2,
-        "pairs": 123,
-        "records": 221,
-        "legacy_bidirectional": 35,
-    },
-    "old_manor": {
-        "links": 64,
-        "bidirectional": 60,
-        "one_way": 4,
-        "pairs": 113,
-        "records": 216,
-        "legacy_bidirectional": 15,
-    },
-    "ftue": {
-        "links": 4,
-        "bidirectional": 4,
-        "one_way": 0,
-        "pairs": 8,
-        "records": 11,
-        "legacy_bidirectional": 0,
-    },
-}
+DEFAULT_BASELINE = ROOT / "build" / "qa" / "nav_census_baseline.json"
+
+
+def _normalise_baseline(raw: dict) -> dict:
+    """Accept a few reviewed-baseline shapes and return map_id -> expect dict."""
+    if not isinstance(raw, dict):
+        raise ValueError("baseline must be a JSON object")
+    if "maps" in raw and isinstance(raw["maps"], dict):
+        raw = raw["maps"]
+    elif "baselines" in raw and isinstance(raw["baselines"], dict):
+        raw = raw["baselines"]
+    elif "expect" in raw and isinstance(raw["expect"], dict):
+        raw = raw["expect"]
+    out = {}
+    required = {"links", "bidirectional", "one_way", "pairs", "records",
+                "legacy_bidirectional"}
+    for map_id, vals in raw.items():
+        if not isinstance(vals, dict):
+            raise ValueError(f"baseline entry for {map_id!r} is not an object")
+        missing = required - set(vals)
+        if missing:
+            raise ValueError(
+                f"baseline entry for {map_id!r} missing keys {sorted(missing)}"
+            )
+        entry = {}
+        for k in required:
+            v = vals[k]
+            if isinstance(v, bool) or not isinstance(v, int):
+                raise ValueError(
+                    f"baseline entry for {map_id!r} field {k!r} must be an int "
+                    f"(got {type(v).__name__})"
+                )
+            entry[k] = v
+        out[map_id] = entry
+    if not out:
+        raise ValueError("baseline contains no map entries")
+    return out
+
+
+def load_baseline(path: Path) -> dict:
+    if not path.is_file():
+        raise FileNotFoundError(f"baseline file missing: {path}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return _normalise_baseline(raw)
 
 
 def sha256_file(path: Path) -> str:
@@ -313,6 +328,11 @@ def main(argv: list[str] | None = None) -> int:
         default=str(DEFAULT_NAV_DIR),
         help="generated nav directory holding manifest.json + <map>.pairs.json",
     )
+    ap.add_argument(
+        "--baseline",
+        default=str(DEFAULT_BASELINE),
+        help="reviewed baseline JSON pinning the expected census totals",
+    )
     args = ap.parse_args(argv)
     nav_dir = Path(args.nav_dir)
     if not (nav_dir / "manifest.json").is_file():
@@ -322,9 +342,16 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    baseline_path = Path(args.baseline)
+    try:
+        baseline = load_baseline(baseline_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"NAV_CENSUS: FAIL: cannot load baseline {baseline_path}: {exc}",
+              file=sys.stderr)
+        return 2
 
     problems: list[str] = []
-    for map_id, expect in EXPECT.items():
+    for map_id, expect in baseline.items():
         problems.extend(check_map(nav_dir, map_id, expect))
     if problems:
         for p in problems:

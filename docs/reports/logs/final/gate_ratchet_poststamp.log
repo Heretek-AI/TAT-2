@@ -391,7 +391,7 @@ SKIP: gate_ratchet poststamp self-check (generating artifact)
 PASS: e2e.log has 4533 lines >= 4000
 PASS: e2e_a2.log has 255 lines >= 200
 PASS: run_tests.log has 3659 lines >= 3000
-PASS: runner/binding self-check 64 gates, 65 ratchet bindings
+PASS: runner/binding self-check 67 gates, 65 ratchet bindings
 PASS: report records compile ('compile\\s*\\|\\s*244\\s*/\\s*0')
 PASS: report records run_tests ('run_tests\\s*\\|\\s*336')
 PASS: report records M2 ('M2\\s*\\|\\s*12')

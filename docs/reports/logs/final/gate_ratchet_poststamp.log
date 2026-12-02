@@ -1,7 +1,7 @@
 == POST_STAMP gate_ratchet
 COMMAND: python3 -B tools/check_gate_ratchet.py --generating-poststamp
 CWD: .
-STARTED: 2026-12-02T14:07:13-05:00
+STARTED: 2026-12-02T14:41:09-05:00
 
 PASS: measured_on=39ac9a8
 PASS: audit.coverage_den=12703
@@ -350,6 +350,8 @@ PASS: probe_mirror_split.log proves probe_mirror_split ('(?m)^MIRROR_DATA_SUMMAR
 PASS: probe_mirror_split.log records probe_mirror_split.checks=39 >= 39
 PASS: probe_leak.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_leak.log clean
+PASS: wave2_probes.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
+PASS: wave2_probes.log records WAVE2_PROBES PASS
 PASS: probe_door_walk.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_door_walk.log records DOORWALK PASS
 PASS: probe_viewmodel_truth.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
@@ -401,7 +403,7 @@ PASS: producer_tests.log has 903 lines >= 400
 PASS: run_tests.log has 3423 lines >= 3000
 PASS: string_audit.log has 35 lines >= 25
 PASS: texture_cap.log has 18 lines >= 12
-PASS: runner/binding self-check 72 gates, 65 ratchet bindings
+PASS: runner/binding self-check 72 gates, 66 ratchet bindings
 PASS: report records compile ('compile\\s*\\|\\s*264\\s*/\\s*0')
 PASS: report records run_tests ('run_tests\\s*\\|\\s*357')
 PASS: report records M2 ('M2\\s*\\|\\s*12')
@@ -412,4 +414,4 @@ PASS: report names measured_on=39ac9a8
 GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
 
 EXIT: 0
-FINISHED: 2026-12-02T14:07:13-05:00
+FINISHED: 2026-12-02T14:41:09-05:00

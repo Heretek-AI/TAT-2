@@ -5573,6 +5573,12 @@ func _on_player_downed() -> void:
 ## run-flow change; the director refuses (silence) when the speaker never
 ## recorded the triple, and nothing plays when there is no honest speaker.
 func _play_knockout_gloat() -> void:
+	# This runs from `_on_player_downed`, which a test (or a queued deferred
+	# call) can reach after the controller has left the tree. `get_tree()` on a
+	# detached Node logs `Parameter "data.tree" is null` before returning null,
+	# so check membership first; audio-only either way.
+	if not is_inside_tree():
+		return
 	var tree := get_tree()
 	if tree == null:
 		return

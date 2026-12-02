@@ -260,6 +260,7 @@ func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_action")
 	_build()
+	_update_spot_aim()
 
 
 func _build() -> void:
@@ -558,7 +559,7 @@ func _aim_at(point: Vector3) -> void:
 
 
 func _update_spot_aim() -> void:
-	if _spot == null:
+	if _spot == null or not is_inside_tree():
 		return
 	var fwd: Vector3 = forward_direction()
 	if fwd.length_squared() < 0.5:
@@ -566,8 +567,6 @@ func _update_spot_aim() -> void:
 	fwd = fwd.normalized()
 	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
 	var muzzle: Vector3 = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
-	if not _spot.is_inside_tree() and _spot.get_parent() == null:
-		add_child(_spot)
 	_spot.global_transform = Transform3D(Basis.looking_at(fwd, up), muzzle)
 
 

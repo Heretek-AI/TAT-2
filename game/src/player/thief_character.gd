@@ -1997,6 +1997,12 @@ func _consume_pending_viewcone() -> bool:
 	return pending
 
 
+## Single choke point for the FP tool-swing suppression flag so it can never be
+## stranded by an early return (see #254 F1/F2).
+func _set_fp_tool_swing_suppressed(v: bool) -> void:
+	_fp_swing_suppressed = v
+
+
 ## Attaches to the live fired cable (RMB during travel, or within the arrival
 ## grace window). Launch/travel remains is_grappling; the hang owns position
 ## and cranking until completion or an explicit exit.
@@ -2039,7 +2045,7 @@ func _begin_wire_crank() -> void:
 		_crank_elapsed = 0.0
 		crank_progress = 0.0
 	_is_cranking = true
-	_fp_swing_suppressed = true
+	_set_fp_tool_swing_suppressed(true)
 	fp_swing_t = 0.0
 	_play_wire_crank_clip()
 	_start_gear_crank()
@@ -2073,6 +2079,19 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 		return
 	var holding: bool = force_holding or Input.is_action_pressed("primary_action")
 	if not holding or equipped_tool != "zipwire" or is_mantling or is_wall_climbing or not can_act():
+		# Releasing LMB while hanging detaches from the cable (no strand):
+		# drop with gravity instead of pinning velocity=ZERO indefinitely.
+		if is_wire_hanging and not Input.is_action_pressed("primary_action"):
+			is_wire_hanging = false
+			_wire_arrival_grace = 0.0
+			_wire_hang_travel_speed = 0.0
+			_is_cranking = false
+			_set_fp_tool_swing_suppressed(false)
+			_crank_elapsed = 0.0
+			crank_progress = 0.0
+			velocity = Vector3.ZERO
+			_update_zipwire_cable()
+			return
 		# A connected hang pauses in place (progress/cable kept); anything
 		# else is a real cancel and resets the charge channel.
 		_end_wire_crank(is_wire_hanging)
@@ -2092,6 +2111,7 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 		tool_used.emit("zipwire_crank", int(charges["grapple"]))
 		_tp_crank_stop()
 		_is_cranking = false
+		_set_fp_tool_swing_suppressed(false)
 		_crank_elapsed = 0.0
 		crank_progress = 0.0
 		if is_wire_hanging:
@@ -2139,6 +2159,7 @@ func _finish_wire_hang_arrival() -> void:
 func _exit_wire_states() -> void:
 	if _is_cranking:
 		_end_wire_crank()
+	_set_fp_tool_swing_suppressed(false)
 	is_wire_hanging = false
 	_wire_arrival_grace = 0.0
 	_wire_hang_travel_speed = 0.0
@@ -2148,6 +2169,7 @@ func _exit_wire_states() -> void:
 
 
 func _end_wire_crank(keep_hang: bool = false) -> void:
+	_set_fp_tool_swing_suppressed(false)
 	if not _is_cranking:
 		return
 	_tp_crank_stop()
@@ -4091,7 +4113,7 @@ func _update_fp_anim_state() -> void:
 		var fallback_role: String = "crouch" if is_crouching else ("sprint" if is_sprinting else "walk")
 		clip_name = str(_fp_anim_lib.clip_for_role(fallback_role))
 	if clip_name != "":
-		_fp_play_fp_clip(clip_name)
+		_fp_play_fp_clip(clip_name, _is_cranking and role == "zipwire_crank")
 
 
 func _fp_play_fp_clip(clip_name: String, sustained: bool = false) -> void:

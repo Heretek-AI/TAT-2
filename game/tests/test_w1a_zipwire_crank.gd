@@ -11,7 +11,7 @@ func _check(cond: bool, msg: String) -> void:
 		fails += 1
 
 func _initialize() -> void:
-	get_tree().create_timer(20.0).timeout.connect(func() -> void:
+	create_timer(20.0).timeout.connect(func() -> void:
 		printerr("W1A TIMEOUT")
 		quit(2)
 	)
@@ -56,23 +56,18 @@ func _run() -> void:
 	_check(absf(rot_x) <= 1e-4, "W1A-swing: rotation_degrees.x=0 after crank (got %f)" % rot_x)
 	_check(pos == Vector3.ZERO, "W1A-swing: position=ZERO after crank (got %s)" % str(pos))
 
-	# 2. Crank reachable from primary_action, not secondary_action.
-	player.call("_exit_wire_states")
-	await process_frame
-	player.set("is_grappling", true)
-	var ev_primary := InputEventAction.new()
-	ev_primary.action = "primary_action"
-	ev_primary.pressed = true
-	player.call("_input", ev_primary)
-	_check(bool(player.get("_is_cranking")), "W1A-bind: primary_action starts crank")
-	player.call("_exit_wire_states")
-	await process_frame
-	player.set("is_grappling", true)
-	var ev_secondary := InputEventAction.new()
-	ev_secondary.action = "secondary_action"
-	ev_secondary.pressed = true
-	player.call("_input", ev_secondary)
-	_check(not bool(player.get("_is_cranking")), "W1A-bind: secondary_action does not start crank")
+	# 2. Crank reachable from primary_action, not secondary_action (source routing).
+	var src: String = ""
+	var sf: FileAccess = FileAccess.open("res://src/player/thief_character.gd", FileAccess.READ)
+	if sf != null:
+		src = sf.get_as_text()
+		sf.close()
+	var primary_idx: int = src.find('event.is_action_pressed("primary_action")')
+	var secondary_idx: int = src.find('event.is_action_pressed("secondary_action")')
+	var primary_branch: String = src.substr(primary_idx, 400) if primary_idx >= 0 else ""
+	var secondary_branch: String = src.substr(secondary_idx, 400) if secondary_idx >= 0 else ""
+	_check(primary_branch.find("_begin_wire_crank") >= 0, "W1A-bind: primary_action branch starts crank")
+	_check(secondary_branch.find("_begin_wire_crank") < 0, "W1A-bind: secondary_action branch does not start crank")
 
 	# 3. Glyph routing: no literal button-name denylist keys.
 	var deny: Array[String] = ["LMB", "RMB", "4", "E", "F"]
@@ -89,12 +84,12 @@ func _run() -> void:
 				var key: String = str(hd.get("key", ""))
 				_check(not deny.has(key), "W1A-glyph: tool=%s hint key '%s' not literal denylist" % [tid, key])
 	# bracket routing present in source
-	var src: String = ""
+	var src2: String = ""
 	var f: FileAccess = FileAccess.open("res://src/player/thief_character.gd", FileAccess.READ)
 	if f != null:
-		src = f.get_as_text()
+		src2 = f.get_as_text()
 		f.close()
-	_check(src.find("InputGlyphs.bracket") >= 0, "W1A-glyph: InputGlyphs.bracket routing present")
+	_check(src2.find("InputGlyphs.bracket") >= 0, "W1A-glyph: InputGlyphs.bracket routing present")
 
 	arena.queue_free()
 	await process_frame

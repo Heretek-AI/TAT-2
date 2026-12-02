@@ -1952,10 +1952,15 @@ def _run(GEN_DIR: Path) -> int:
                         break
             dropped_authored: list = []
             for i, amat in enumerate(authored_mats):
-                if authored_to_surface[i] == -1 and amat:
-                    dropped_authored.append(
-                        {"slot": i, "material": amat, "reason": "no_glb_primitive"}
-                    )
+                if authored_to_surface[i] == -1:
+                    if amat:
+                        dropped_authored.append(
+                            {"slot": i, "material": amat, "reason": "no_glb_primitive"}
+                        )
+                    else:
+                        dropped_authored.append(
+                            {"slot": i, "material": "", "reason": "authored_null_slot"}
+                        )
             # SM_ThievesDen: authored slot 6 (MI_OldManorPanels) is dropped
             # because its GLB primitive is absent; bind it onto the surviving
             # placeholder quad (surface 6) instead of leaving WorldGrid there.

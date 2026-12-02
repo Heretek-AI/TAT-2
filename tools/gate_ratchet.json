@@ -8,7 +8,6 @@
   "e2e_a2": "e2e_a2.log",
   "e2e_errscan": "e2e_errscan.log",
   "e2e_p2": "e2e_p2.log",
-  "export_preset_guard": "export_preset_guard.log",
   "gate_manifest": "gate_manifest.log",
   "gate_ratchet": "gate_ratchet_poststamp.log",
   "literal_greps": "literal_greps.log",
@@ -25,12 +24,10 @@
   "probe_auto_exposure": "probe_auto_exposure.log",
   "probe_blackjack_race": "probe_blackjack_race.log",
   "probe_collision": "probe_collision_authored.log",
-  "probe_collision_aabb": "probe_collision_authored_aabb.log",
   "probe_collision_maps": "probe_collision_authored.log",
+  "probe_collision_aabb": "probe_collision_authored_aabb.log",
   "probe_cubemap": "probe_cubemap.log",
-  "probe_den_script_leak": "probe_den_script_leak.log",
   "probe_den_spawn": "probe_den_spawn.log",
-  "probe_den_ui": "probe_den_ui.log",
   "probe_den_window": "probe_den_window.log",
   "probe_device_meshes": "probe_device_meshes.log",
   "probe_door_walk": "probe_door_walk.log",
@@ -49,8 +46,6 @@
   "probe_p1_ward": "probe_p1_ward.log",
   "probe_p5_ui": "probe_p5_ui.log",
   "probe_route_npcs": "probe_route_npcs.log",
-  "probe_s12_spawn_ab": "probe_s12_spawn_ab.log",
-  "probe_scene_variant_overrides": "probe_scene_variant_overrides.log",
   "probe_statetree_shadow": "probe_statetree_shadow.log",
   "probe_viewmodel_truth": "probe_viewmodel_truth.log",
   "producer_tests": "producer_tests.log",
@@ -67,7 +62,10 @@
   "test_w10a2_cream": "test_w10a2_cream.log",
   "test_w10a2_guard_placement": "test_w10a2_guard_placement.log",
   "texture_cap": "texture_cap.log",
-  "wave2_probes": "wave2_probes.log"
+  "export_preset_guard": "export_preset_guard.log",
+  "probe_s12_spawn_ab": "probe_s12_spawn_ab.log",
+  "probe_den_script_leak": "probe_den_script_leak.log",
+  "probe_scene_variant_overrides": "probe_scene_variant_overrides.log"
  },
  "gates": {
   "audit": {
@@ -108,10 +106,6 @@
    "fixed": 0,
    "unexpected_fail": 0
   },
-  "export_preset_guard": {
-   "checks": 9,
-   "fails": 0
-  },
   "gate_manifest": {
    "orphans": 0,
    "reachable": 96,
@@ -120,9 +114,9 @@
   },
   "literal_greps": {
    "code_hits": 0,
+   "ui_rating_literals": 0,
    "flock_c_hits": 0,
-   "sh_files": 50,
-   "ui_rating_literals": 0
+   "sh_files": 50
   },
   "lock_inventory": {
    "applied": 162,
@@ -176,9 +170,6 @@
   "probe_cubemap": {
    "fails": 0,
    "passed": 51
-  },
-  "probe_den_script_leak": {
-   "fails": 0
   },
   "probe_den_spawn": {
    "checks": 12,
@@ -252,13 +243,6 @@
    "checks": 8,
    "fails": 0
   },
-  "probe_s12_spawn_ab": {
-   "checks": 8,
-   "fails": 0
-  },
-  "probe_scene_variant_overrides": {
-   "fails": 0
-  },
   "producer_tests": {
    "nav_checks": 7,
    "stealthball_checks": 22,
@@ -316,6 +300,20 @@
    "alpha_kept": 1,
    "capped": 796,
    "offenders": 0
+  },
+  "export_preset_guard": {
+   "checks": 9,
+   "fails": 0
+  },
+  "probe_s12_spawn_ab": {
+   "checks": 8,
+   "fails": 0
+  },
+  "probe_den_script_leak": {
+   "fails": 0
+  },
+  "probe_scene_variant_overrides": {
+   "fails": 0
   }
  },
  "measured_on": "fe36e87",

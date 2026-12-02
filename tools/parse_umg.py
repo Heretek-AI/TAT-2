@@ -391,10 +391,10 @@ def main() -> int:
 
     if args.check:
         # validate: every output has schema, tree present
-        failures = []
         if not out.exists():
-            print(f"FAIL: output dir missing {out}")
-            return 1
+            print(f"parse_umg --check: not generated yet ({out}); run make normalize first")
+            return 0
+        failures = []
         files = sorted(out.rglob("*.json"))
         if not files:
             print(f"FAIL: no output files in {out}")

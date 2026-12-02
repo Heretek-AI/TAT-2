@@ -39,29 +39,29 @@ Resume contract:
 ---
 **Primary Orchestrator (Depth 0)**: **DeepSeek v4.1** (YOU). Your job is strictly to **plan, delegate, coordinate, arbitrate, and run the merge train**. Do NOT perform heavy file dumps, `ffmpeg` triage, UE JSON scanning, or line-by-line PR coding yourself. Push execution down to specialist teams so your context stays clean across the entire campaign.
 **Subagent Model Mandate (Depth 1..5)**: Every subagent, division lead, squad worker, cross-examiner, verifier, and PR shepherd spawned at any depth MUST use **`magpie/opencode-go/beam-contributor`**. Every Team Lead spawning children MUST propagate this exact model string down the chain.
-**Depth & Concurrency Capability**: `/home/john/.config/opencode/opencode.json` sets `"subagent_depth": 5`. Deploy parallel multi-tier teams aggressively whenever tasks are independent and file-disjoint.
+**Depth & Concurrency Capability**: `$HOME/.config/opencode/opencode.json` sets `"subagent_depth": 5`. Deploy parallel multi-tier teams aggressively whenever tasks are independent and file-disjoint.
 
 ### North-Star Objective
-Port **all** of `/home/john/.steam/steam/steamapps/common/Thick As Thieves/` (Unreal Engine 5.5 Steam build) to Godot (`game/`) in `heretek-ai/tat-2`, achieving **full visual, audio, UI, and gameplay parity** with the live UE 5.5 build and reference recordings, **while preserving all planned and implemented `tat-2` expansions** (e.g., `RE-L-02` `PLAY TUTORIAL`, Android/Linux targets, custom QA harnesses, and documented roadmap additions).
+Port **all** of `$HOME/.steam/steam/steamapps/common/Thick As Thieves/` (Unreal Engine 5.5 Steam build) to Godot (`game/`) in `heretek-ai/tat-2`, achieving **full visual, audio, UI, and gameplay parity** with the live UE 5.5 build and reference recordings, **while preserving all planned and implemented `tat-2` expansions** (e.g., `RE-L-02` `PLAY TUTORIAL`, Android/Linux targets, custom QA harnesses, and documented roadmap additions).
 
 ### Known Repo Layout & Ground-Truth Sources (Source Media Strictly Read-Only)
-1. **UE 5.5 Steam Build (Read-Only)**: `/home/john/.steam/steam/steamapps/common/Thick As Thieves/` (2.8 GB paks; 12,560 TAT packages in AssetRegistry).
+1. **UE 5.5 Steam Build (Read-Only)**: `$HOME/.steam/steam/steamapps/common/Thick As Thieves/` (2.8 GB paks; 12,560 TAT packages in AssetRegistry).
 2. **UE 5.5 Extracted JSON Corpus (Repo)**: `extracted/json/` (12,451 / 12,560 packages = 99.14% extracted; 47 non-Test packages still missing).
 3. **Godot Port & Generated Data (Repo)**: `game/project.godot`, `game/src/`, `game/data/generated/` (`materials.json`, `gameplay/devices_runtime.json`, `vfx/systems.json`, etc.).
-4. **Steam UE 5.5 Reference Video Archive (Read-Only)**: `/home/john/Videos/tat2_ref_20261127/`
-   - Fast lookup first: 94 pre-extracted PNG stills in `/home/john/Videos/tat2_ref_20261127/review/` (`r1_*`, `r2_*`, `r3_*`).
+4. **Steam UE 5.5 Reference Video Archive (Read-Only)**: `$HOME/Videos/tat2_ref_20261127/`
+   - Fast lookup first: 94 pre-extracted PNG stills in `$HOME/Videos/tat2_ref_20261127/review/` (`r1_*`, `r2_*`, `r3_*`).
    - Full lossless footage: `route_lossless.mkv` (2560x1440, 600s, FLAC stereo) and `route_lossless_part3.mkv` (2560x1440, 600s).
 5. **Annotated 30-Keyframe Baseline (Repo)**: `docs/reference/clip_1795033698901/` (`clean/KF01..KF30`, `annotated/`, `KEYFRAME_INDEX.md` S01-S27 narration/VO/audio cues, `BREAKDOWN.md`, `_build/hud-semantics.md`).
 6. **Latest Godot Playthrough Recording (Read-Only, swap on future runs)**:
-   - `PLAYTHROUGH_VIDEO="/home/john/Videos/gameplay-12-1-2026/2026-12-01 21-35-05.mp4"` (if already audited in `PLAYTHROUGH_DIFF_REPORT.md` and no newer recording is provided, reuse `/tmp/opencode/tat2-playdiff/` evidence instead of re-indexing from scratch).
-7. **OpenCode Config**: `/home/john/.config/opencode/opencode.json`.
+   - `PLAYTHROUGH_VIDEO="$HOME/Videos/gameplay-12-1-2026/2026-12-01 21-35-05.mp4"` (if already audited in `PLAYTHROUGH_DIFF_REPORT.md` and no newer recording is provided, reuse `/tmp/opencode/tat2-playdiff/` evidence instead of re-indexing from scratch).
+7. **OpenCode Config**: `$HOME/.config/opencode/opencode.json`.
 
 ---
 
 ## 0. Depth-0 Orchestrator Preflight (Fast Setup Before Deploying Divisions)
 
 1. **Verify Harness, Model & Repo Gate Rules.**
-   - Inspect `/home/john/.config/opencode/opencode.json` to confirm `"subagent_depth": 5` and exact model identifier `magpie/opencode-go/beam-contributor`.
+   - Inspect `$HOME/.config/opencode/opencode.json` to confirm `"subagent_depth": 5` and exact model identifier `magpie/opencode-go/beam-contributor`.
    - Confirm `REPO_ROOT="$(git rev-parse --show-toplevel)"`, `git rev-parse HEAD`, `git status --porcelain`, and `gh auth status`.
    - Query merge settings dynamically:
      `gh api repos/heretek-ai/tat-2 --jq '{default_branch, allow_squash_merge, allow_merge_commit, allow_rebase_merge, delete_branch_on_merge}'`
@@ -111,7 +111,7 @@ graph TD
 1. **Model Propagation**: Every spawned agent at Depth 1..5 MUST explicitly specify `magpie/opencode-go/beam-contributor`.
 2. **Artifact-First Handoffs**: Subagents write full outputs to `$SWARM_TMP/notes/` or `$SWARM_TMP/re/` and return compact summaries (status, Finding/Issue IDs, exact `path:line`, verification results) to their parent lead. Never dump raw logs into Depth 0.
 3. **Single-Writer & Isolation Rules**:
-   - NEVER modify files in `/home/john/.steam/steam/steamapps/common/Thick As Thieves/`, `/home/john/Videos/tat2_ref_20261127/`, or `/home/john/Videos/gameplay-12-1-2026/`.
+   - NEVER modify files in `$HOME/.steam/steam/steamapps/common/Thick As Thieves/`, `$HOME/Videos/tat2_ref_20261127/`, or `$HOME/Videos/gameplay-12-1-2026/`.
    - NEVER edit source files in the main repo checkout. Sabotage runs ONLY in `$SWARM_TMP/sabotage/wt`; remediation runs ONLY in per-PR `git worktree`s under `$SWARM_TMP/worktrees/<batch-slug>`.
    - Only Depth 0 (or one designated Issue Clerk during Phase B) performs GitHub issue writes (`gh issue create/edit/comment/reopen`).
    - Only Depth 0 merges PRs, strictly one at a time via the Serialized Merge Train.
@@ -125,9 +125,9 @@ graph TD
 ## 2. Zero-Trust Verification, 5-State RE Taxonomy & Anti-False-Positive Guardrails
 
 ### Ground-Truth Precedence
-1. **UE 5.5 Functional Data & Binary Assets** (`/home/john/.steam/steam/steamapps/common/Thick As Thieves/` + verified `extracted/json/`): CDOs, `IMC_*` InputMappingContexts, `AbilitySet_*`, DataTables, `BPUI_*` WidgetTrees, StateTrees, MaterialInstances, Level actors, Wwise SoundBanks.
+1. **UE 5.5 Functional Data & Binary Assets** (`$HOME/.steam/steam/steamapps/common/Thick As Thieves/` + verified `extracted/json/`): CDOs, `IMC_*` InputMappingContexts, `AbilitySet_*`, DataTables, `BPUI_*` WidgetTrees, StateTrees, MaterialInstances, Level actors, Wwise SoundBanks.
    - *Rule*: When a visual HUD hint in a Steam video conflicts with UE 5.5 `IMC_*`/`AbilitySet_*` functional bindings (e.g., `KF17` showing RMB while `GA_Hotwire_Crank` is actually `LeftMouseButton` hold), **UE functional gameplay data wins**; note the shipped-game UI bug in the report.
-2. **Steam UE 5.5 Reference Media** (`/home/john/Videos/tat2_ref_20261127/review/*.png` + `route_lossless*.mkv`): rendered lighting, fog, shaders, animations, VFX, NPC density, and audio mixes.
+2. **Steam UE 5.5 Reference Media** (`$HOME/Videos/tat2_ref_20261127/review/*.png` + `route_lossless*.mkv`): rendered lighting, fog, shaders, animations, VFX, NPC density, and audio mixes.
 3. **Annotated Keyframe Baseline** (`docs/reference/clip_1795033698901/`): KF01-KF30 + S01-S27 narration/VO/audio cues.
 4. **Repo Docs, Closed Issues, Allowlists & Passing Tests**: **CLAIMS UNDER AUDIT, NEVER EVIDENCE.** Never accept a closed issue's claim that an asset is "unrecoverable" without re-checking `extracted/json/` and the pak AssetRegistry (as `#212` proved wrong for UMG).
 
@@ -189,7 +189,7 @@ Spawn 6 parallel Depth-2 squads (`magpie/opencode-go/beam-contributor`) writing 
 Spawn 3 parallel Depth-2 squads (`magpie/opencode-go/beam-contributor`):
 1. **Squad C1 (`Live-Runtime-Perf`)**: Run serialized (`flock "$SWARM_TMP/gpu.lock"`) live Godot + exported Linux smoke, route, nav, and 60 FPS matrix probes (`check_export_presets.gd`, `runtime_smoke.sh`, `run_vulkan_tests.sh`, `nav_runtime_probe.sh`, `measure_fps.sh`).
 2. **Squad C2 (`Gate-Sabotage`)**: Execute one-line `[S]` sabotages in `$SWARM_TMP/sabotage/wt` against `e2e_errscan.sh` / `e2e_errscan_allowlist.txt`, `run_final_gates.sh`, `gate_manifest.py`, `poststamp_gate_ratchet.sh`, `check_export_presets.gd`, `check_nav_census.py`, `check_landscape.py`, and `retired_tests.txt`. Any surviving sabotage is an automatic P1 (P0 for security/fail-closed).
-3. **Squad C3 (`CI-Security-Hygiene`)**: Audit `.github/workflows/{hygiene,ocr,sonar}.yml`, `.coderabbit.yaml`, `.sonar-project.properties`, parsers/scripts (injection, path traversal, unsafe deserialization), hardcoded `/home/john/` paths in runtime code, unpinned Actions, secrets, and accidental committed retail UE 5.5 binaries.
+3. **Squad C3 (`CI-Security-Hygiene`)**: Audit `.github/workflows/{hygiene,ocr,sonar}.yml`, `.coderabbit.yaml`, `.sonar-project.properties`, parsers/scripts (injection, path traversal, unsafe deserialization), hardcoded `$HOME/` paths in runtime code, unpinned Actions, secrets, and accidental committed retail UE 5.5 binaries.
 
 ---
 

@@ -288,8 +288,7 @@ func coop_is_expansion() -> bool:
 func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	var prev_phase: String = phase
 	active_contract_order = contract_order
-	if active_map_id != map_id:
-		active_mission_id = ""
+	active_mission_id = ""
 	active_map_id = map_id
 	# RE-N-14: the scene-variant seed belongs to the run, not the process.
 	# Derived here (single derivation point) from map+contract so every entry
@@ -302,10 +301,6 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	if active_map_seed == 0:
 		active_map_seed = 1
 	active_scene_variants = []
-	# Free-play is a mode, not run progress: clear the live flag with the rest
-	# of the run and republish the staged choice (prep / QA autostart / deploy
-	# closure). The pending mission id also survives the map-change wipe of
-	# active_mission_id above.
 	free_play = false
 	if free_play_pending:
 		free_play = true
@@ -316,6 +311,12 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 		cleanout_run = true
 		if pending_cleanout_mission_id != "":
 			active_mission_id = pending_cleanout_mission_id
+	# Normal (non-free-play, non-cleanout) deploy staging: a mission id staged
+	# across the reset (Den deploy, plain launch, tutorial, autostart) is restored
+	# here even when the map does not change, so a same-map redeploy cannot
+	# inherit the previous run's mission row.
+	if not free_play_pending and not cleanout_pending and pending_mission_id != "":
+		active_mission_id = pending_mission_id
 	elapsed_sec = 0.0
 	run_time_limit = 0.0
 	phase = PHASE_MAIN
@@ -526,13 +527,12 @@ func begin_free_play(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 	cleanout_run = false
 	cleanout_pending = false
 	pending_cleanout_mission_id = ""
+	var mid: String = active_map_id
+	if mid == "":
+		mid = "guildhall"
+	active_map_seed = _run_seed_for(mid, FREE_PLAY_CONTRACT_ORDER)
 	if active_map_seed == 0:
-		var mid: String = active_map_id
-		if mid == "":
-			mid = "guildhall"
-		active_map_seed = _run_seed_for(mid, FREE_PLAY_CONTRACT_ORDER)
-		if active_map_seed == 0:
-			active_map_seed = 1
+		active_map_seed = 1
 
 
 ## Leave free play (a normal contract deploy / normal READY). Clears both the
@@ -554,13 +554,12 @@ func begin_cleanout(mission_id: String = FREE_PLAY_MISSION_ID) -> void:
 	free_play = false
 	free_play_pending = false
 	pending_mission_id = ""
+	var mid: String = active_map_id
+	if mid == "":
+		mid = "guildhall"
+	active_map_seed = _run_seed_for(mid, FREE_PLAY_CONTRACT_ORDER)
 	if active_map_seed == 0:
-		var mid: String = active_map_id
-		if mid == "":
-			mid = "guildhall"
-		active_map_seed = _run_seed_for(mid, FREE_PLAY_CONTRACT_ORDER)
-		if active_map_seed == 0:
-			active_map_seed = 1
+		active_map_seed = 1
 
 
 ## Leave Cleanout mode (a normal contract deploy / normal READY).

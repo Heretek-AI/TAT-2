@@ -66,7 +66,7 @@ make runtime-smoke # real free-play boot: exit 124 only, ERROR:/push_error scan,
 make audit       # fail-closed content + producer/output baseline gate
 make gate-ratchet # floors + committed docs/reports/logs evidence agree
 build/qa/test_perf_guard.sh  # perf-wrapper contract, no GPU, no launch
-build/qa/run_final_gates.sh  # current full set (64 gates) -> docs/reports/logs/final/; no outer flock
+build/qa/run_final_gates.sh  # current full set (72 gates) -> docs/reports/logs/final/; no outer flock
 build/qa/run_p0b_gates.sh    # historical P1 set (40 gates + cream RED) -> docs/reports/logs/p1/full/
 build/qa/run_p0a_gates.sh    # historical P0a 28-gate set -> docs/reports/logs/p0a/
 
@@ -82,12 +82,12 @@ If a headless run reports missing textures (`T1-01-C`, `moon_visible=0.0`), the
 import cache is incomplete — run `tools/godot --headless --path game --import`
 first.
 
-| Gate | Passing value (64-gate set measured_on `a0030f6`, logs in `docs/reports/logs/final/` — raise, never lower) |
+| Gate | Passing value (72-gate set measured_on `2ca4401`, logs in `docs/reports/logs/final/` — raise, never lower) |
 |---|---|
-| compile | 244 checked, 0 broken |
-| `run_tests.gd` | `SUMMARY: fails=0` (336 PASS; suites numbered to 126, 119 cream + 121 audio + 122 VO + 123 AEM + 124 cubemap + 125 contract holes + 126 nav delta registered) |
+| compile | 253 checked, 0 broken |
+| `run_tests.gd` | `SUMMARY: fails=0` (**353 PASS**; suites numbered to **136** — 119 cream, 121 audio, 122 VO, 123 AEM, 124 cubemap, 125 contract holes, 126 nav delta, 127 W1-A crank, **128-136 Wave 2 / playtest probes**) |
 | `test_m2_player.gd` | `M2_SUMMARY: fails=0` (12 PASS) |
-| P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=91` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=44` / `P1_STREET PASS checks=31 hard_limits=2` |
+| P1 route probes (S12/S21/S24/S25–26/S13–20) | `P1_SAFE PASS checks=99` / `P1_DOORS checks=49 fails=0` / `P1_BEAMS PASS checks=9` / `P1_WARD PASS checks=44` / `P1_STREET PASS checks=31 hard_limits=2` |
 | landscape mask (P4.4) | `LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7` (`discard|raw|off`, safe-room gap comp 12/`Weightmap_20`) |
 | navmesh runtime (N-P1/P2) | `NAV_RUNTIME_PROBE checks=97 fails=0` (Guildhall 78 bidir + 2 one-way (v2), door rule, negative controls) |
 | door walk / viewmodel / Niagara probes | `DOORWALK PASS` / `VIEWMODEL_TRUTH PASS` / `NIAGARA_PROBE PASS` (3695 authored / 1048 active / 16 systems in this probe's map scope; the payload-wide census is 3308 active / 36 systems) |
@@ -572,7 +572,7 @@ tools/godot … probe_auto_exposure.gd    # AEM_PROBE: fails=0 passed=77 (suite 
 tools/godot … probe_cubemap.gd          # CUBEMAP_PROBE: fails=0 passed=51 (suite 124)
 tools/godot … probe_p5_ui.gd            # P5_UI PASS checks=54, GEM_PAYLOAD present=true layers=21
 tools/godot … probe_den_spawn.gd        # DEN_SPAWN PASS checks=12 fails=0
-tools/godot … probe_p1_safe.gd          # P1_SAFE PASS checks=91 fails=0
+tools/godot … probe_p1_safe.gd          # P1_SAFE PASS checks=99 fails=0
 tools/godot … probe_p1_doors.gd         # P1_DOORS checks=49 fails=0
 tools/godot … probe_p1_beams.gd         # P1_BEAMS PASS checks=9 fails=0
 tools/godot … probe_p1_ward.gd          # P1_WARD PASS checks=44

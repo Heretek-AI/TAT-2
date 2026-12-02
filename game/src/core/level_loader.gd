@@ -2042,7 +2042,7 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 	if _mesh_res_cache.has(ue_path):
 		return _mesh_res_cache[ue_path]
 	var out: Dictionary = {"mesh": null, "shape": null}
-	var res_path: String = _ue_mesh_to_res(ue_path)
+	var res_path: String = _mesh_res_any_case(ue_path)
 	if res_path == "":
 		_mesh_res_cache[ue_path] = out
 		return out

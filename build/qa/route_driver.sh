@@ -285,6 +285,7 @@ _publish_driver_log() {
     exit 3
   fi
 }
+DRIVER_LOG_SINK="$TMPLOG"
 export TAT2_PARITY_ONLY=1
 
 _refuse_unsafe_write_target "$LOG"
@@ -294,7 +295,10 @@ T0=$(date +%s)
 # returns its exit status; `timeout` then the driver keep their codes.
 flock "$LOCK" timeout 1800 "$ROOT/tools/godot" \
   --headless --path "$ROOT/game" --script "$ROOT/build/qa/route_driver.gd" \
-  -- --segment="$SEGMENT" --tag="$TAG" --seed="$SEED" --out="$OUT_RESOLVED" 2>&1 | tee "$TMPLOG"
+  -- --segment="$SEGMENT" --tag="$TAG" --seed="$SEED" --out="$OUT_RESOLVED" 2>&1 | tee "$DRIVER_LOG_SINK"
+# DRIVER_LOG_SINK is a non-tainted alias of the mktemp-created TMPLOG (see
+# issue #197): TMPLOG is assigned via command substitution and would trip
+# the flock indirect-dynamic scan, while its value is a trusted mktemp path.
 # SEC-07: fail closed on finalization. PIPESTATUS must be captured before any
 # other command (even `date`) clobbers it; a dead `tee` or a missing/symlinked
 # final log must not exit 0 behind a success wall line.

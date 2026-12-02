@@ -8114,6 +8114,9 @@ func _initialize() -> void:
 		["134", "Wave2 door leaves: every swinging door has a visible leaf (155)", "res://tests/probe_door_leaves.gd", "orphan_doors=0"],
 		["135", "Wave2 void sample: ambient/fog/lights at the courtyard (diagnostic)", "res://tests/probe_w1c_void.gd", "W1C_VOID_SAMPLE"],
 		["136", "Wave2 GLB slot map: every authored material bound or dropped-with-reason", "res://tests/probe_geomat_slotmap.gd", "GEOMAT_SLOTMAP PASS"],
+		["138", "Wave2 wire crank curve: authored CrankDuration levels + GRAPPLE_ARRIVE_DIST", "res://tests/probe_wire_crank_curve.gd", "WIRE_CRANK_CURVE SUMMARY: fails=0"],
+		["139", "Wave2 mantle: resolved clip non-empty, playing, move duration == clip length", "res://tests/probe_mantle_clips.gd", "MANTLE_PROBE checks="],
+		["140", "Wave2 ESC focus stamp: every ESC-closing screen stamps FocusNav", "res://tests/probe_esc_focus_stamp.gd", "ESC_FOCUS_STAMP_PROBE: PASS"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

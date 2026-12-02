@@ -3,14 +3,17 @@
 ## 0. RESUME POINT — 2026-12-02 (~08:30 local) — read this before anything else
 
 **Repo** `<repo>` · **`main`** `b9730e1` (17 campaign PRs merged) · **integration branch**
-`chore/integration-final` **@ `c624dfd`, not pushed, no PR yet**.
+`chore/integration-final` **@ `6095e3d`** (docs-only commits after the measured tree `c624dfd`),
+**not pushed, no PR yet**.
 
-**A 72-gate suite run is in flight** at `c624dfd`: log
-`/tmp/opencode/tat2-swarm-current/logs/final_gates_v7.log`, runner pid 711609 at the time of writing.
-**Do not start a second Godot and do not edit `tools/gate_ratchet.json`
-while it runs** (the in-run `gate_ratchet` gate reads it). If the run died, see §0.4.
-(After the run started, HEAD moved to `d890c13` — docs/handoff only. The **measured tree is `c624dfd`**;
-use that SHA for `measured_on`, not `d890c13`.)
+**No suite run is in flight.** The last attempt (v7, at `c624dfd`) was **killed at the operator's request**
+after it had passed gates 1–28 (no failures) — resume it with §0.4. Its partial output is at
+`/tmp/opencode/tat2-swarm-current/logs/final_gates_v7.log`; the partial gate logs were restored
+(`git checkout -- docs/reports/logs/final/`) so nothing in the tree claims a run that did not finish.
+**Do not edit `tools/gate_ratchet.json` until a run has actually passed** (the in-run `gate_ratchet`
+gate reads it, and a floor raised above an unmeasured log fails closed).
+(HEAD is `6095e3d` — docs/handoff only. The **measured tree is still `c624dfd`**; use that SHA for
+`measured_on` once a run at it passes.)
 
 ### 0.1 Already measured — do not redo
 

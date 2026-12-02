@@ -86,6 +86,12 @@
       "reason": "HUD/compass/toast/rich-text tables and the mouse+gamepad sensitivity curves have no runtime reader; the UI and the sensitivity model are T05/T06 deliverables."
     },
     {
+      "glob": "ui/layouts/**",
+      "kind": "blocked_on_team",
+      "owner": "ui",
+      "reason": "UMG widget layouts produced by tools/parse_umg.py (tat2.umg/1 schema, issue #246) have no game/src consumer yet; the UI port lane owns the reader. Tracked as blocked_on_team until the UI lane wires a consumer (issue #212/#246)."
+    },
+    {
       "glob": "tables/MaterialLibrary/**",
       "kind": "blocked_on_team",
       "owner": "T08",

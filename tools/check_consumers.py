@@ -231,6 +231,12 @@ def collect_targets(generated: Path) -> list[tuple[str, str]]:
         for path in sorted(generated.glob(pattern)):
             if path.is_file():
                 targets.append((path.relative_to(generated).as_posix(), domain))
+    # UMG widget layouts produced by tools/parse_umg.py (#246): one JSON per
+    # BPUI_* widget, nested under ui/layouts/<Category>/.
+    ui_layouts = generated / "ui" / "layouts"
+    if ui_layouts.is_dir():
+        for path in sorted(ui_layouts.rglob("*.json")):
+            targets.append((path.relative_to(generated).as_posix(), "ui_layout"))
     # curves.json / materials.json etc. at the root are covered by "*.json".
     return targets
 

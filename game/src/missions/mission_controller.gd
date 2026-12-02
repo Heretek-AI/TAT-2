@@ -4940,6 +4940,10 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 		if door.locked:
 			locked_count += 1
 		add_child(door)
+		# Ensure the nav runtime (TAT2_NAV=on) sees the door even if the node's
+		# `_ready()` (which normally adds the group) is deferred past
+		# `_start_nav_runtime`'s registration call. Idempotent with _ready().
+		door.add_to_group("swinging_doors")
 		count += 1
 	for rec_var in door_records:
 		if not (rec_var is Dictionary):
@@ -4960,6 +4964,7 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 		exit_door.name = "ThievesDenExitDoor"
 		exit_door.configure(entry, level_loader)
 		add_child(exit_door)
+		exit_door.add_to_group("swinging_doors")
 		count += 1
 	if count > 0:
 		print("TAT-2 swinging doors: ", count, " locked=", locked_count)

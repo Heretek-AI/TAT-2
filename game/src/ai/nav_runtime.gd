@@ -382,7 +382,7 @@ func register_swinging_doors() -> int:
 			dist_a, dist_b, str(link.enabled)
 		])
 	_bind_baked_links()
-	if not _door_links.is_empty():
+	if not _door_links.is_empty() or not _baked_bindings.is_empty():
 		set_physics_process(true)
 	print("NAV_DOORS groups=%d links=%d skipped=%d open_now=%d baked_bound=%d" % [
 		_door_groups, made, _door_skipped, _open_door_link_count(), _baked_bindings.size()
@@ -598,6 +598,19 @@ func door_audit_entry(actor: String) -> Dictionary:
 		if str(rec.get("actor", "")) == actor:
 			return rec
 	return {}
+
+
+func debug_door_states() -> Array:
+	var out: Array = []
+	for rec: Dictionary in _door_links:
+		var link: NavigationLink3D = rec.get("link", null) as NavigationLink3D
+		var doors: Array = rec.get("doors", [])
+		var angs: Array = []
+		for d in doors:
+			if d is Node and is_instance_valid(d) and d.has_method("open_angle_deg"):
+				angs.append(float(d.call("open_angle_deg")))
+		out.append({"actor": str(rec.get("actor", "")), "enabled": (link != null and is_instance_valid(link) and link.enabled), "angles": angs, "open": _doors_open(doors)})
+	return out
 
 
 func baked_door_binding_count() -> int:

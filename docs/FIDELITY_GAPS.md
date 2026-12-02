@@ -9,8 +9,8 @@ Re-run the census with the commands at the bottom.
 ## Integration final — 2026-12-02 (72-gate baseline)
 
 The 2026-12-02 integration branch closes the final-gate work at `39ac9a8`: **72/72 gates exit 0** in one
-serial `build/qa/run_final_gates.sh` run (logs in `docs/reports/logs/final/`), compile **264/0**,
-run_tests **357** `fails=0`, M2 **12/0**, E2E **311/311**, gate manifest **135**/96/39/0, audit
+serial `build/qa/run_final_gates.sh` run (logs in `docs/reports/logs/final/`), compile **265/0**,
+run_tests **358** `fails=0`, M2 **12/0**, E2E **311/311**, gate manifest **136**/97/39/0, audit
 **12664/12703**, errscan `new=0`, and the ratchet re-stamped `measured_on=39ac9a8`.
 
 Four gate defects were fixed at the source, not suppressed: the runner asserted `EXPECTED_GATES=67` while

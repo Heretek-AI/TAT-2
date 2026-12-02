@@ -1094,7 +1094,7 @@ def _companion_diffuse(res_path: str, tex_by_stem: dict) -> str:
         return ""
     stem: str = Path(str(res_path)).stem.lower()
     base: str = ""
-    for suffix in ("_nm", "_n", "_ormm", "_orm", "_arm"):
+    for suffix in ("_nm", "_n", "_ormm", "_orm", "_arm", "_rma", "_mro"):
         if stem.endswith(suffix):
             base = stem[: -len(suffix)]
             break

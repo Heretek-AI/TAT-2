@@ -1,7 +1,7 @@
 == FINAL_GATE perf_guard_contract
 COMMAND: build/qa/test_perf_guard.sh
 CWD: .
-STARTED: 2026-12-01T00:36:56-05:00
+STARTED: 2026-12-02T11:56:33-05:00
 
 == bash -n ==
 ok   run_perf_matrix.sh parses
@@ -89,8 +89,21 @@ ok   missing PCK is refused (exit 5)
 ok   missing stamp is refused (exit 5)
 ok   verify reports a clean stamp (exit 0)
 ok   verify prints the artifact digests
+== stamp preset is JSON-escaped (issue #131) ==
+stamp preset round-trips 8 hostile values with no forged keys
+ok   hostile presets round-trip exactly with no forged keys or schema drift
+stamp preset round-trips 8 hostile values with no forged keys
+ok   hostile presets still round-trip under PYTHONOPTIMIZE=1
+== stamp writer fails closed (PR #153 threads 1-2/5) ==
+ok   write without python3 exits nonzero (exit 2)
+ok   write without python3 prints no success line
+ok   failed write leaves the prior stamp untouched
+ok   failed write leaves no temp file
+ok   truncated stamp is refused (exit 5)
+ok   truncated stamp names the reason
+ok   successful writes leave no temp files
 
-PERF_GUARD_TEST PASS checks=78 fails=0
+PERF_GUARD_TEST PASS checks=87 fails=0
 
 EXIT: 0
-FINISHED: 2026-12-01T00:36:58-05:00
+FINISHED: 2026-12-02T11:56:39-05:00

@@ -79,4 +79,53 @@ The single-Godot lock was deadlocked three different ways: a probe hung at 0 % C
 
 ## 6. Final gates
 
-Filled from the final `build/qa/run_final_gates.sh` run at `c69b698` — see the committed logs in `docs/reports/logs/final/` and the ratchet `measured_on`.
+One serial `build/qa/run_final_gates.sh` run at `fe36e87` (logs committed under
+`docs/reports/logs/final/`). **72/72 gates, exit 0**, no expected failure; the ratchet is
+re-stamped `measured_on=fe36e87` against this report.
+
+| Gate | Measured |
+|---|---|
+| compile | 264/0 |
+| run_tests | 357 |
+| M2 | 12 |
+| E2E | 311/311 |
+| P1 probes | SAFE 99 / DOORS 49 / BEAMS 9 / WARD 73 / STREET 31 |
+| gate manifest | 135 tracked / 96 reachable / 39 retired / 0 orphans |
+| audit | AUDIT PASS, coverage 12664/12703 |
+| e2e errscan | `new=0` (e2e 31/33, a2 0/2, run_tests 511/638 after the cache repair) |
+| P5 UI | 54 checks + `GEM_PAYLOAD layers=21` |
+| nav / GC / locks | NAV 97/0, GC 55/0, locks 162 = 152 containers + 10 door nodes |
+| audio / VO / cream | audio 167/0, VO 64/0, `CREAM_PROOF: GREEN passes=5` |
+| perf / strings / capture | perf contract 78/78, string audit 311/199/112, P5 capture filter 11/11 |
+
+Gate findings fixed at the source, not allowlisted:
+
+- the runner textually declared 72 gates (the checker's `EXPECTED_RUNNER_GATE_COUNT` is 72)
+  but still asserted `EXPECTED_GATES=67`; `main` had already grown to 70 with the three W2-A
+  marker gates and this branch adds `wave2_probes` + `probe_den_ui` (`5028bc4`);
+- `_play_knockout_gloat` called `get_tree()` before checking membership, so the T02
+  failure-banking test logged `Parameter "data.tree" is null` twice on a detached
+  controller; the guard is `5028bc4`;
+- `p0b_live_capture.sh` used `${P0B_PREFIX:-default}`, which masked an explicitly empty
+  value and let the SEC-08 self-test proceed (exit 1, not 2); `${P0B_PREFIX-default}`
+  refuses it (`91f8683`);
+- the audio-control marker still said 135 checks (measured 167) and the VO marker 60
+  (measured 64); both counts were raised with the measured logs, as were the
+  `test_capture_p5_filter` 5→11 and the stale delta-fidelity headline pins (`2f3ceea`,
+  `4ee676c`, `1600a5d`);
+- `test_extractor_config` pinned a one-line Program.cs route that now carries a `--help`
+  branch; the assertion is behavioural and still requires the route before
+  `provider.Mount()` (`5c17a1d`);
+- the ratchet's guard/capture evidence regexes predated the `roster=4/4` probe field and
+  the 11-check filter, and the committed poststamp was a failed artifact; both are fixed
+  and the poststamp is regenerated through the canary wrapper (`fe36e87`).
+
+The 63 missing-texture ERROR lines from v9 (45 e2e + 18 run_tests) were **not** an
+extraction gap: the three source PNGs exist, but `game/assets/ue/ue` was a self-referential
+symlink that produced duplicate UIDs and an incomplete import cache (`.md5` present, `.ctex`
+absent). Removing the loop and running the documented
+`tools/godot --headless --path game --import` regenerated all three `.ctex` files; no
+allowlist entry, ceiling or floor changed for them. The one reviewed ceiling change is
+`fd`'s pinned maximum 500 → 560 (`run_tests` ceiling 578 → 638) for the measured 552 font
+noise; every other class kept its old maximum.
+

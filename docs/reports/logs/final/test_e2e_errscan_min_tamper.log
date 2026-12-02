@@ -1,0 +1,12 @@
+== FINAL_GATE test_e2e_errscan_min_tamper
+COMMAND: ./build/qa/test_e2e_errscan_min_tamper.sh
+CWD: .
+STARTED: 2026-12-02T11:55:37-05:00
+
+PASS sabotage_min_zero_rejected
+PASS missing_minima_fail_closed
+PASS normal_run
+E2E_ERRSCAN_MIN_TAMPER_TEST PASS checks=3 fails=0
+
+EXIT: 0
+FINISHED: 2026-12-02T11:55:38-05:00

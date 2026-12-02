@@ -1,7 +1,7 @@
 == FINAL_GATE m2
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --fixed-fps 10 --path game --script res://tests/test_m2_player.gd
 CWD: .
-STARTED: 2026-12-02T01:23:28-05:00
+STARTED: 2026-12-02T11:32:35-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -59,7 +59,7 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
          [3] resolve_stim (res://src/ai/hearing_data.gd:346)
          [4] build_record (res://src/stealth/noise_bus.gd:105)
          [5] emit_noise (res://src/stealth/noise_bus.gd:124)
-         [6] _try_spider_grapple (res://src/player/thief_character.gd:3224)
+         [6] _try_spider_grapple (res://src/player/thief_character.gd:3232)
          [7] _run (res://tests/test_m2_player.gd:240)
 PASS: M2.5b Zipwire attach -> hang (cable) -> crank height/progress -> release holds -> resume -> completion
 PASS: M2.5 Zipwire target validation, persistent cable & [RMB] crank verified
@@ -77,29 +77,29 @@ PASS: M2.11a shock binds authored montage + VO (AN_Damage_Electric_Montage / Pla
 WARNING: [thief] shock montage no-op on 3P rig, clip absent (UE clip TAT/Content/Art/Animation/Base/Anim/Damage/AN_Damage_Electric_Montage)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _play_shock_montage (res://src/player/thief_character.gd:1968)
-         [1] apply_shock (res://src/player/thief_character.gd:1945)
+         [0] _play_shock_montage (res://src/player/thief_character.gd:1976)
+         [1] apply_shock (res://src/player/thief_character.gd:1953)
          [2] _run (res://tests/test_m2_player.gd:553)
 WARNING: [thief] shock montage no-op on 3P rig, clip absent (UE clip TAT/Content/Art/Animation/Base/Anim/Damage/AN_Damage_Electric_Montage)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _play_shock_montage (res://src/player/thief_character.gd:1968)
-         [1] apply_shock (res://src/player/thief_character.gd:1945)
+         [0] _play_shock_montage (res://src/player/thief_character.gd:1976)
+         [1] apply_shock (res://src/player/thief_character.gd:1953)
          [2] deliver (res://src/ai/ranged_attack.gd:150)
          [3] _run (res://tests/test_m2_player.gd:564)
 PASS: M2.11b apply_shock stores/ticks/expires the debuff and deliver() lands shock on the real player
 WARNING: [thief] sap arm timer went stale (seq/state/down); charge refunded (UE MagicSlime throw path, no speed source)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _on_sap_armed (res://src/player/thief_character.gd:3258)
+         [0] _on_sap_armed (res://src/player/thief_character.gd:3266)
          [1] _run (res://tests/test_m2_player.gd:577)
 WARNING: [thief] sap arm timer went stale (seq/state/down); charge refunded (UE MagicSlime throw path, no speed source)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _on_sap_armed (res://src/player/thief_character.gd:3258)
+         [0] _on_sap_armed (res://src/player/thief_character.gd:3266)
          [1] _run (res://tests/test_m2_player.gd:580)
 PASS: M2.12 stale sap refund clamps to authored MaxAmmo 4 (full stays 4, partial 2->3)
 M2_SUMMARY: fails=0
 
 EXIT: 0
-FINISHED: 2026-12-02T01:23:30-05:00
+FINISHED: 2026-12-02T11:32:37-05:00

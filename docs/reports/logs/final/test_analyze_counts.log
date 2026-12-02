@@ -1,0 +1,15 @@
+== FINAL_GATE test_analyze_counts
+COMMAND: python3 ./build/qa/test_analyze_counts.py
+CWD: .
+STARTED: 2026-12-02T11:55:38-05:00
+
+PASS happy_path
+PASS mutated_357_pass
+PASS mutated_311_total
+PASS mutated_compile_264
+PASS mutated_ct_384
+PASS tier_row_not_latched
+ANALYZE_COUNTS_TEST PASS checks=6 fails=0
+
+EXIT: 0
+FINISHED: 2026-12-02T11:55:38-05:00

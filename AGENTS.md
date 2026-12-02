@@ -82,7 +82,7 @@ If a headless run reports missing textures (`T1-01-C`, `moon_visible=0.0`), the
 import cache is incomplete — run `tools/godot --headless --path game --import`
 first.
 
-| Gate | Passing value (72-gate set measured_on `2ca4401`, logs in `docs/reports/logs/final/` — raise, never lower) |
+| Gate | Passing value (72-gate set measured_on `fe36e87`, logs in `docs/reports/logs/final/` — raise, never lower) |
 |---|---|
 | compile | 264 checked, 0 broken |
 | `run_tests.gd` | `SUMMARY: fails=0` (**357 PASS**; suites numbered to **140** — 119 cream, 121 audio, 122 VO, 123 AEM, 124 cubemap, 125 contract holes, 126 nav delta, 127 W1-A crank, **128-136 Wave 2 / playtest probes**, 137 nav door links, 138 wire-crank curve, 139 mantle clips, 140 ESC focus stamp) |
@@ -102,8 +102,8 @@ first.
 | gate manifest | `135 tracked / 96 reachable / 39 retired / 0 orphans` (floor 115/76, raised this wave) |
 | parity-only (P0b) | `PARITY_ONLY_SUMMARY: fails=0 passed=60 rules=11 restoration=11 expansion=0` |
 | cream suite 119 (W10-P2) | `CREAM_PROOF: GREEN passes=5 expected_fail=0`, exit 0 (the old RED proof is retired) |
-| audio control suite 121 (W10-P3/W11) | `AUDIO_CONTROL_SUMMARY: fails=0 checks=135` (switch=14/23, state=4/8, rtpc=16/50, 142 curves, music=2, music_keys=6/9) |
-| VO director suite 122 (W11) | `VO_DIRECTOR_SUMMARY: fails=0 checks=60` |
+| audio control suite 121 (W10-P3/W11) | `AUDIO_CONTROL_SUMMARY: fails=0 checks=167` (switch=14/23, state=4/8, rtpc=14/48, 142 curves, music=2, music_keys=6/9) |
+| VO director suite 122 (W11) | `VO_DIRECTOR_SUMMARY: fails=0 checks=64` |
 | AEM suite 123 (P4.1) | `AEM_PROBE: fails=0 passed=77` (no PENDING after the producer regen) |
 | cubemap suite 124 (P4.1) | `CUBEMAP_PROBE: fails=0 passed=51` (no PENDING; `CUBEMAP_ORIENT` daylight WARN recorded) |
 | P5 UI probe (W10-P5/U-4) | `P5_UI PASS checks=54`; `GEM_PAYLOAD present=true: layers=21` (headless; no visual score) |
@@ -112,7 +112,7 @@ first.
 | port capture harness (P0b/P4) | dry-run `poses=9` manifest valid; `P0B_SELFTEST PASS checks=23 fails=0`; `P0B_KF27_REF … met=9/9` (`--reference-only`; the first port `foyer_beam` is 5/9) |
 | route runner self-test (Phase 0a) | `P0B_ROUTE_SELFTEST PASS checks=62 fails=0`; `bash -n` on `p0b_route.sh` and `p0b_live_capture.sh` |
 | producer tests (P1/2) | `make test-producers` + `build/qa/test_parse_nav.py` 7/7; `STEALTHBALL_ARRAY_TEST PASS checks=22`; `UI_PIXEL_STATS_TEST PASS checks=15` |
-| P5 capture filter (U-2) | `CAPTURE_P5_FILTER_TEST PASS checks=5` |
+| P5 capture filter (U-2) | `CAPTURE_P5_FILTER_TEST PASS checks=11` |
 | `make texture-cap-check` | OK — 796 capped, 1 alpha-critical kept, 0 offenders (target set 1567 after the accepted `texture_refs 1523→1522` drop) |
 | `make audit` | exit 0, tracked baseline matches, disk-backed coverage (12664/12703 (floor 12660/12703)), 0 unexpected, exact-case 0 unexpected, 13/13 content groups |
 | `make string-audit` | `UI_STRINGS total=311 routed=311 authored=199 routed_authored=199 invented=112` (ceiling 112; one documented `Thieves' Den` map-name port copy at `_map_display_name`, currently `contract_table_ui.gd:384`; `hud.gd:4238` order-gated twin) |
@@ -121,7 +121,7 @@ first.
 | S12 override matrix (W12) | `S12_OVERRIDE_MATRIX PASS checks=8 fails=0` |
 | vgmstream hash contract (W12) | `FETCH_VGMSTREAM_TEST checks=7 fails=0` (inside `producer_tests`) |
 | navmesh path rejection (W12) | `navmesh_spike.sh` escaping/metacharacter `TAT2_NAV_JSON` exit 2 (inside `p0b_route_self_test`) |
-| `make gate-ratchet` | PASS (`measured_on=a0030f6`; floors raised, never lowered) |
+| `make gate-ratchet` | PASS (`measured_on=fe36e87`; floors raised, never lowered) |
 
 The 2026-11-27 **Phase 1/2 integration** merged the six P4/GC/nav/audio/UI
 lanes and then fast-forwarded the mirrors lane to `07ecb56` (no conflict). It
@@ -567,8 +567,8 @@ tools/godot … probe_lock_inventory.gd   # applied == 152 containers + 10 door 
 tools/godot … run_e2e_tests.gd          # 311/311, no new failures
 tools/godot … test_parity_only.gd       # PARITY_ONLY_SUMMARY: fails=0 (needs TAT2_PARITY_ONLY proof)
 tools/godot … test_w10a2_cream.gd       # CREAM_PROOF: GREEN passes=5, exit 0 (suite 119)
-tools/godot … test_audio_control.gd     # AUDIO_CONTROL_SUMMARY: fails=0 checks=135
-tools/godot … test_vo_director.gd       # VO_DIRECTOR_SUMMARY: fails=0 checks=60 (suite 122)
+tools/godot … test_audio_control.gd     # AUDIO_CONTROL_SUMMARY: fails=0 checks=167
+tools/godot … test_vo_director.gd       # VO_DIRECTOR_SUMMARY: fails=0 checks=64 (suite 122)
 tools/godot … probe_auto_exposure.gd    # AEM_PROBE: fails=0 passed=77 (suite 123)
 tools/godot … probe_cubemap.gd          # CUBEMAP_PROBE: fails=0 passed=51 (suite 124)
 tools/godot … probe_p5_ui.gd            # P5_UI PASS checks=54, GEM_PAYLOAD present=true layers=21
@@ -582,7 +582,7 @@ tools/godot … probe_landscape_mask.gd   # LANDSCAPE_MASK_SUMMARY: PASS fails=0
 build/qa/nav_runtime_probe.sh           # NAV_RUNTIME_PROBE checks=97 fails=0
 make test-producers                     # all tools/test_*.py (includes 22/15)
 python3 build/qa/test_parse_nav.py      # 7/7
-build/qa/test_capture_p5_ui_filter.sh   # CAPTURE_P5_FILTER_TEST PASS checks=5
+build/qa/test_capture_p5_ui_filter.sh   # CAPTURE_P5_FILTER_TEST PASS checks=11
 build/qa/runtime_smoke.sh 90            # exit 124 only, 0 unexpected ERROR:, mission_ready
 build/qa/test_runtime_smoke_scan.sh     # 29/29, no engine needed
 build/qa/test_perf_guard.sh             # 78/78, no GPU

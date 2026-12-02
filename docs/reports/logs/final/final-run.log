@@ -1,18 +1,155 @@
 FINAL_GATE_RUN
-started: 2026-12-02T01:27:27-05:00
+started: 2026-12-02T11:25:32-05:00
 root: .
-head: a177ba61ff03ee08a60d06638eb4db37d1d2ec44
+head: fe36e873ff9dc0d68b895767fc64508135f44c25
 branch: chore/integration-final
 godot: 4.7.2.stable.official.ed1daf0bf
 godot_bin: tools/godot
 lock: /tmp/opencode/tat2-godot.lock
-uncommitted_entries_at_start: 18
+uncommitted_entries_at_start: 82
 host: Linux 7.4.0-0.rc4.261125g4dce97c6c265.35.fc46.x86_64 x86_64
 nproc: 32
 runner: build/qa/run_final_gates.sh
 
-FINAL_GATES start head=a177ba61ff03ee08a60d06638eb4db37d1d2ec44 branch=chore/integration-final godot=4.7.2.stable.official.ed1daf0bf
+FINAL_GATES start head=fe36e873ff9dc0d68b895767fc64508135f44c25 branch=chore/integration-final godot=4.7.2.stable.official.ed1daf0bf
 FINAL_GATE name=gate_manifest exit=0 log=docs/reports/logs/final/gate_manifest.log
 FINAL_MARKER name=gate_manifest marker=GATE_MANIFEST: PASS
 FINAL_GATE name=compile exit=0 log=docs/reports/logs/final/compile.log
 FINAL_MARKER name=compile marker=scripts checked: [0-9]+, broken: 0
+FINAL_GATE name=run_tests exit=0 log=docs/reports/logs/final/run_tests.log
+FINAL_MARKER name=run_tests marker=SUMMARY: fails=0
+FINAL_GATE name=m2 exit=0 log=docs/reports/logs/final/m2.log
+FINAL_MARKER name=m2 marker=M2_SUMMARY: fails=0
+FINAL_GATE name=probe_p1_safe exit=0 log=docs/reports/logs/final/probe_p1_safe.log
+FINAL_MARKER name=probe_p1_safe marker=P1_SAFE PASS checks=99 fails=0
+FINAL_GATE name=probe_p1_doors exit=0 log=docs/reports/logs/final/probe_p1_doors.log
+FINAL_MARKER name=probe_p1_doors marker=P1_DOORS PASS
+FINAL_GATE name=probe_p1_beams exit=0 log=docs/reports/logs/final/probe_p1_beams.log
+FINAL_MARKER name=probe_p1_beams marker=P1_BEAMS PASS checks=9 fails=0
+FINAL_GATE name=probe_landscape_mask exit=0 log=docs/reports/logs/final/probe_landscape_mask.log
+FINAL_MARKER name=probe_landscape_mask marker=LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7
+FINAL_GATE name=probe_p1_ward exit=0 log=docs/reports/logs/final/probe_p1_ward.log
+FINAL_MARKER name=probe_p1_ward marker=P1_WARD PASS checks=73
+FINAL_GATE name=probe_p1_street exit=0 log=docs/reports/logs/final/probe_p1_street.log
+FINAL_MARKER name=probe_p1_street marker=P1_STREET PASS
+FINAL_GATE name=probe_guard_positions_guildhall exit=0 log=docs/reports/logs/final/probe_guard_positions_guildhall.log
+FINAL_MARKER name=probe_guard_positions_guildhall marker=GUARD_CHECK PASS
+FINAL_GATE name=probe_guard_positions_old_manor exit=0 log=docs/reports/logs/final/probe_guard_positions_old_manor.log
+FINAL_MARKER name=probe_guard_positions_old_manor marker=GUARD_CHECK PASS
+FINAL_GATE name=probe_collision_authored exit=0 log=docs/reports/logs/final/probe_collision_authored.log
+FINAL_MARKER name=probe_collision_authored marker=COL_MAPS PASS
+FINAL_GATE name=probe_collision_authored_aabb exit=0 log=docs/reports/logs/final/probe_collision_authored_aabb.log
+FINAL_MARKER name=probe_collision_authored_aabb marker=COL_MAPS SKIP
+FINAL_GATE name=probe_lock_inventory exit=0 log=docs/reports/logs/final/probe_lock_inventory.log
+FINAL_MARKER name=probe_lock_inventory marker=state=APPLIED
+FINAL_GATE name=probe_safe_dressing exit=0 log=docs/reports/logs/final/probe_safe_dressing.log
+FINAL_MARKER name=probe_safe_dressing marker=SAFE_DRESSING PASS checks=25 fails=0
+FINAL_GATE name=probe_turret_120_122 exit=0 log=docs/reports/logs/final/probe_turret_120_122.log
+FINAL_MARKER name=probe_turret_120_122 marker=TURRET_120_122_SUMMARY: fails=0 passed=21
+FINAL_GATE name=probe_turret_tracking exit=0 log=docs/reports/logs/final/probe_turret_tracking.log
+FINAL_MARKER name=probe_turret_tracking marker=TURRET_TRACKING_SUMMARY: fails=0 passed=14
+FINAL_GATE name=wave2_probes exit=0 log=docs/reports/logs/final/wave2_probes.log
+FINAL_MARKER name=wave2_probes marker=WAVE2_PROBES PASS
+FINAL_GATE name=probe_den_ui exit=0 log=docs/reports/logs/final/probe_den_ui.log
+FINAL_MARKER name=probe_den_ui marker=DEN_UI PASS checks=10
+FINAL_GATE name=nav_runtime_probe exit=0 log=docs/reports/logs/final/nav_runtime_probe.log
+FINAL_MARKER name=nav_runtime_probe marker=NAV_RUNTIME_PROBE checks=[0-9]+ fails=0
+FINAL_GATE name=probe_niagara exit=0 log=docs/reports/logs/final/probe_niagara.log
+FINAL_MARKER name=probe_niagara marker=NIAGARA_PROBE PASS
+FINAL_GATE name=probe_statetree_shadow exit=0 log=docs/reports/logs/final/probe_statetree_shadow.log
+FINAL_MARKER name=probe_statetree_shadow marker=^PROBE PASS fails=0$
+FINAL_GATE name=probe_door_walk exit=0 log=docs/reports/logs/final/probe_door_walk.log
+FINAL_MARKER name=probe_door_walk marker=DOORWALK PASS
+FINAL_GATE name=probe_viewmodel_truth exit=0 log=docs/reports/logs/final/probe_viewmodel_truth.log
+FINAL_MARKER name=probe_viewmodel_truth marker=VIEWMODEL_TRUTH PASS
+FINAL_GATE name=probe_geometry_placement exit=0 log=docs/reports/logs/final/probe_geometry_placement.log
+FINAL_MARKER name=probe_geometry_placement marker=GEOM_PROBE PASS
+FINAL_GATE name=probe_mirror_split exit=0 log=docs/reports/logs/final/probe_mirror_split.log
+FINAL_MARKER name=probe_mirror_split marker=^MIRROR_DATA_SUMMARY: fails=0 checks=39 mode=geometry$
+FINAL_GATE name=probe_blackjack_race exit=0 log=docs/reports/logs/final/probe_blackjack_race.log
+FINAL_MARKER name=probe_blackjack_race marker=BLACKJACK_PROBE PASS
+FINAL_GATE name=probe_device_meshes exit=0 log=docs/reports/logs/final/probe_device_meshes.log
+FINAL_MARKER name=probe_device_meshes marker=TURRET_PROBE PASS
+FINAL_GATE name=probe_gc_destruction exit=0 log=docs/reports/logs/final/probe_gc_destruction.log
+FINAL_MARKER name=probe_gc_destruction marker=GC_PROBE PASS
+FINAL_GATE name=test_gc_break_trigger exit=0 log=docs/reports/logs/final/test_gc_break_trigger.log
+FINAL_MARKER name=test_gc_break_trigger marker=GC_TRIGGER PASS
+FINAL_GATE name=test_w10a2_civilian exit=0 log=docs/reports/logs/final/test_w10a2_civilian.log
+FINAL_MARKER name=test_w10a2_civilian marker=W10A2_CIV_SUMMARY: fails=0
+FINAL_GATE name=test_w10a2_guard_placement exit=0 log=docs/reports/logs/final/test_w10a2_guard_placement.log
+FINAL_MARKER name=test_w10a2_guard_placement marker=GUARD_PLACEMENT_SUMMARY: fails=0
+FINAL_GATE name=test_beam_geometry exit=0 log=docs/reports/logs/final/test_beam_geometry.log
+FINAL_MARKER name=test_beam_geometry marker=BEAM_GEOMETRY_SUMMARY: fails=0
+FINAL_GATE name=test_roof_collision exit=0 log=docs/reports/logs/final/test_roof_collision.log
+FINAL_MARKER name=test_roof_collision marker=ROOF_COLLISION_MODES PASS authored=0 aabb=0
+FINAL_GATE name=probe_leak exit=0 log=docs/reports/logs/final/probe_leak.log
+FINAL_MARKER name=probe_leak marker=PROBE start
+FINAL_GATE name=e2e exit=0 log=docs/reports/logs/final/e2e.log
+FINAL_MARKER name=e2e marker=SUMMARY: fails=0 passed=311 total=311
+FINAL_GATE name=e2e_a2 exit=0 log=docs/reports/logs/final/e2e_a2.log
+FINAL_MARKER name=e2e_a2 marker=SUMMARY: fails=0 passed=22 total=22
+FINAL_GATE name=e2e_p2 exit=0 log=docs/reports/logs/final/e2e_p2.log
+FINAL_MARKER name=e2e_p2 marker=P2_SUMMARY: expected_fail=0 expected_delta=0 fixed=0 unexpected_fail=0
+FINAL_GATE name=e2e_errscan exit=0 log=docs/reports/logs/final/e2e_errscan.log
+FINAL_MARKER name=e2e_errscan marker=E2E_ERRSCAN PASS
+FINAL_GATE name=parity_only exit=0 log=docs/reports/logs/final/parity_only.log
+FINAL_MARKER name=parity_only marker=PARITY_ONLY_SUMMARY: fails=0 passed=60
+FINAL_GATE name=test_w10a2_cream exit=0 log=docs/reports/logs/final/test_w10a2_cream.log
+FINAL_MARKER name=test_w10a2_cream marker=CREAM_PROOF: GREEN passes=5 expected_fail=0
+FINAL_GATE name=test_audio_control exit=0 log=docs/reports/logs/final/test_audio_control.log
+FINAL_MARKER name=test_audio_control marker=AUDIO_CONTROL_SUMMARY: fails=0 checks=167
+FINAL_GATE name=test_vo_director exit=0 log=docs/reports/logs/final/test_vo_director.log
+FINAL_MARKER name=test_vo_director marker=VO_DIRECTOR_SUMMARY: fails=0 checks=64
+FINAL_GATE name=probe_auto_exposure exit=0 log=docs/reports/logs/final/probe_auto_exposure.log
+FINAL_MARKER name=probe_auto_exposure marker=AEM_PROBE: fails=0 passed=77
+FINAL_GATE name=probe_cubemap exit=0 log=docs/reports/logs/final/probe_cubemap.log
+FINAL_MARKER name=probe_cubemap marker=CUBEMAP_PROBE: fails=0 passed=51
+FINAL_GATE name=probe_p5_ui exit=0 log=docs/reports/logs/final/probe_p5_ui.log
+FINAL_MARKER name=probe_p5_ui marker=P5_UI PASS checks=54
+FINAL_GATE name=test_capture_p5_filter exit=0 log=docs/reports/logs/final/test_capture_p5_filter.log
+FINAL_MARKER name=test_capture_p5_filter marker=CAPTURE_P5_FILTER_TEST PASS checks=11
+FINAL_GATE name=probe_den_spawn exit=0 log=docs/reports/logs/final/probe_den_spawn.log
+FINAL_MARKER name=probe_den_spawn marker=DEN_SPAWN PASS checks=12 fails=0
+FINAL_GATE name=probe_den_window exit=0 log=docs/reports/logs/final/probe_den_window.log
+FINAL_MARKER name=probe_den_window marker=^DEN_WINDOW PASS checks=44$
+FINAL_GATE name=probe_route_npcs exit=0 log=docs/reports/logs/final/probe_route_npcs.log
+FINAL_MARKER name=probe_route_npcs marker=ROUTE_NPC PASS checks=8 fails=0
+FINAL_GATE name=probe_den_script_leak exit=0 log=docs/reports/logs/final/probe_den_script_leak.log
+FINAL_MARKER name=probe_den_script_leak marker=DEN_SCRIPT_LEAK PASS
+FINAL_GATE name=probe_scene_variant_overrides exit=0 log=docs/reports/logs/final/probe_scene_variant_overrides.log
+FINAL_MARKER name=probe_scene_variant_overrides marker=SV_OVERRIDES PROBE PASS
+FINAL_GATE name=p0b_capture_dry_run exit=0 log=docs/reports/logs/final/p0b_capture_dry_run.log
+FINAL_MARKER name=p0b_capture_dry_run marker=P0B_DRY_RUN
+FINAL_GATE name=p0b_capture_self_test exit=0 log=docs/reports/logs/final/p0b_capture_self_test.log
+FINAL_MARKER name=p0b_capture_self_test marker=P0B_SELFTEST PASS checks=23 fails=0
+FINAL_GATE name=p0b_manifest_validate exit=0 log=docs/reports/logs/final/p0b_manifest_validate.log
+FINAL_MARKER name=p0b_manifest_validate marker=P0B_MANIFEST_OK
+FINAL_GATE name=p0b_kf27_reference exit=0 log=docs/reports/logs/final/p0b_kf27_reference.log
+FINAL_MARKER name=p0b_kf27_reference marker=P0B_KF27_REF pose=upper_foyer met=9/9
+FINAL_GATE name=p0b_route_self_test exit=0 log=docs/reports/logs/final/p0b_route_self_test.log
+FINAL_MARKER name=p0b_route_self_test marker=P0B_ROUTE_SELFTEST PASS checks=62 fails=0
+FINAL_GATE name=runtime_smoke exit=0 log=docs/reports/logs/final/runtime_smoke.log
+FINAL_SMOKE_GODOT_LOG /home/john/Projects/TAT-2/docs/reports/logs/final/runtime_smoke_godot.log (from /tmp/tat2-smoke-qdBKQw.log)
+FINAL_GATE name=runtime_smoke_scan exit=0 log=docs/reports/logs/final/runtime_smoke_scan.log
+FINAL_MARKER name=runtime_smoke_scan marker=RUNTIME_SMOKE_SCAN_TEST PASS
+FINAL_GATE name=producer_tests exit=0 log=docs/reports/logs/final/producer_tests.log
+FINAL_MARKER name=producer_tests marker=PRODUCER_TESTS PASS
+FINAL_GATE name=test_e2e_errscan_min_tamper exit=0 log=docs/reports/logs/final/test_e2e_errscan_min_tamper.log
+FINAL_MARKER name=test_e2e_errscan_min_tamper marker=E2E_ERRSCAN_MIN_TAMPER_TEST PASS
+FINAL_GATE name=test_check_nav_census exit=0 log=docs/reports/logs/final/test_check_nav_census.log
+FINAL_MARKER name=test_check_nav_census marker=CHECK_NAV_CENSUS_TEST PASS
+FINAL_GATE name=test_analyze_counts exit=0 log=docs/reports/logs/final/test_analyze_counts.log
+FINAL_MARKER name=test_analyze_counts marker=ANALYZE_COUNTS_TEST PASS
+FINAL_GATE name=string_audit exit=0 log=docs/reports/logs/final/string_audit.log
+FINAL_GATE name=export_preset_guard exit=0 log=docs/reports/logs/final/export_preset_guard.log
+FINAL_MARKER name=export_preset_guard marker=EXPORT_PRESET_GUARD SELFTEST PASS checks=9 fails=0
+FINAL_GATE name=probe_s12_spawn_ab exit=0 log=docs/reports/logs/final/probe_s12_spawn_ab.log
+FINAL_MARKER name=probe_s12_spawn_ab marker=S12_OVERRIDE_MATRIX PASS checks=8 fails=0
+FINAL_GATE name=literal_greps exit=0 log=docs/reports/logs/final/literal_greps.log
+FINAL_MARKER name=literal_greps marker=LITERAL_GREPS PASS
+FINAL_GATE name=audit exit=0 log=docs/reports/logs/final/audit.log
+FINAL_GATE name=texture_cap exit=0 log=docs/reports/logs/final/texture_cap.log
+FINAL_GATE name=perf_guard_contract exit=0 log=docs/reports/logs/final/perf_guard_contract.log
+FINAL_GATE name=gate_ratchet exit=0 log=docs/reports/logs/final/gate_ratchet.log
+FINAL_GATES PASS head=fe36e873ff9dc0d68b895767fc64508135f44c25 gates=72
+FINAL_GATES evidence=/home/john/Projects/TAT-2/docs/reports/logs/final summary=/home/john/Projects/TAT-2/docs/reports/logs/final/final-summary.txt

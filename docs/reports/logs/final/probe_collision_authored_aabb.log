@@ -1,31 +1,31 @@
 == FINAL_GATE probe_collision_authored_aabb
 COMMAND: env TAT2_COLLISION=aabb flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_collision_authored.gd
 CWD: .
-STARTED: 2026-12-01T00:19:02-05:00
+STARTED: 2026-12-02T11:36:08-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Multi' (fallbacks=1, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Vault' (fallbacks=2, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Clue' (fallbacks=3, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
@@ -37,9 +37,9 @@ TAT-2 gate lights: total=8 (generic=7 rect=1) budget=7 forced=7 hero_shadows=6
 WARNING: [level_loader] level Niagara: 452 placements across 8 systems in 66 chunk nodes (2 sprite-masked, 376 parameter sets, 1348 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=46)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7570)
-         [1] _store_level_extras (res://src/core/level_loader.gd:7342)
-         [2] load_sublevels (res://src/core/level_loader.gd:7820)
+         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7626)
+         [1] _store_level_extras (res://src/core/level_loader.gd:7398)
+         [2] load_sublevels (res://src/core/level_loader.gd:7876)
          [3] _run (res://tests/probe_collision_authored.gd:222)
 LANDSCAPE_MASK src=Guildhall/Guildhall_Landscape comp=(19.10,27.00,-88.60) wm=Weightmap_6.png mode=discard mask=present tex=0 ch=1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=Guildhall/Guildhall_Landscape comp=(-43.90,27.00,-25.60) wm=Weightmap_1.png mode=discard mask=present tex=0 ch=1 sample=1 discard=1 raw=0
@@ -129,46 +129,54 @@ COL_PROGRESS paths=256 shapes=10592 bodies=184 last=/Game/Art/Environment/Props/
 WARNING: [level_loader] material flat white: '/Engine/BasicShapes/BasicShapeMaterial' has a colour but no albedo map (albedo_color=(0.9547, 0.9547, 0.9547, 1.0), flat=3)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
-         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2521)
-         [2] _build_one_draw_item (res://src/core/level_loader.gd:5501)
-         [3] _build_draw_items (res://src/core/level_loader.gd:6166)
-         [4] load_sublevels (res://src/core/level_loader.gd:7827)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
+         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2567)
+         [2] _build_one_draw_item (res://src/core/level_loader.gd:5552)
+         [3] _build_draw_items (res://src/core/level_loader.gd:6217)
+         [4] load_sublevels (res://src/core/level_loader.gd:7883)
          [5] _run (res://tests/probe_collision_authored.gd:222)
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=6)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
-         [1] _bind_glb_materials (res://src/core/level_loader.gd:2278)
-         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2071)
-         [3] _build_one_draw_item (res://src/core/level_loader.gd:5455)
-         [4] _build_draw_items (res://src/core/level_loader.gd:6166)
-         [5] load_sublevels (res://src/core/level_loader.gd:7827)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
+         [1] _bind_glb_materials (res://src/core/level_loader.gd:2324)
+         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2095)
+         [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
+         [4] _build_draw_items (res://src/core/level_loader.gd:6217)
+         [5] load_sublevels (res://src/core/level_loader.gd:7883)
          [6] _run (res://tests/probe_collision_authored.gd:222)
 COL_PROGRESS paths=384 shapes=12719 bodies=189 last=/Game/Art/Environment/Props/Furniture/Displays/DisplayPlinth/DisplayCases/SM_Museum_DisplayCase_2x2_Tall_03
 COL_PROGRESS paths=512 shapes=16543 bodies=200 last=/Game/Art/Gameplay/ElectricPowerSource/Generator/SM_WheelCase
 COL_PROGRESS paths=640 shapes=18801 bodies=207 last=/Game/Art/Environment/Vehicles/Train/SM_TrainCabin02
+WARNING: [level_loader] slot_map absent for '/Game/Art/Environment/Urban/Walls/Unused/SM_Urban_Ext_WindowB_Closed_4x6'; binding by index
+     at: push_warning (core/variant/variant_utility.cpp:1033)
+     GDScript backtrace (most recent call first):
+         [0] _bind_glb_materials (res://src/core/level_loader.gd:2311)
+         [1] _get_mesh_and_shape (res://src/core/level_loader.gd:2095)
+         [2] _build_one_draw_item (res://src/core/level_loader.gd:5506)
+         [3] _build_draw_items (res://src/core/level_loader.gd:6217)
+         [4] load_sublevels (res://src/core/level_loader.gd:7883)
+         [5] _run (res://tests/probe_collision_authored.gd:222)
 COL_PROGRESS paths=768 shapes=23276 bodies=221 last=/Game/Art/Environment/Civic/Exterior/SM_Civic_ColumnE_1x8
 COL_PROGRESS paths=896 shapes=24297 bodies=226 last=/Game/Art/Environment/Urban/WallWindow/SM_UrbanShop_WindowBarsA
-AUTHORED_COLLISION meshes=952 hull=0 authored_elements=0 complex=0 no_record=0 prims=0 convex=0 absent=952 no_collision=0 query_only=0 reduced=0 shapes_per_instance_avg=0.00 elements=0 load_ms=347
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=5449 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=0 authored_elements=0 complex=0 no_record=0 prims=0 convex=0 absent=952 no_collision=0 query_only=0 reduced=0 shapes_per_instance_avg=0.00 elements=0 load_ms=361
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=5445 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=64953 applied=64682 duplicate=130 name_skipped=30 wardbox=41 moonshape=70 clamp=205 clamp_worst=500.00x mirrored=3329 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=3297 mirrored_multimesh=3119 mirrored_single=178 mirrored_splits=464 mirrored_cull_front=312 mirrored_cull_disabled=0 mirrored_mesh_bytes=31097388 mirrored_mesh_count=103 mirrored_unbaked=0
 MIRROR_RECON bases=3297 multimesh=3119 single=178 split=464 cull_front=312 cull_disabled=0 baked=103 baked_bytes=31097388 unbaked=0 suppressed=400 ok=true
-MATERIAL_EMISSIVE invented_white=1 names=/Game/Art/Environment/Lights/Candles/MI_FlameCandleOrangeB
-PERF_CENSUS meshes=6709 instances=65129 chunk_nodes=6621 plain=2923 multimesh=3786 surface_draws=12090 lights=8 shadow_lights=0 occluders=768 collision_bodies=226 collision_shapes=24653 periph_nodes=3350 periph_instances=13446 periph_surface_draws=6524 periph_plain=1631 periph_multimesh=1719 periph_range=0 merge_mode=off merge_candidates=0 merge_nodes=0 merge_surfaces_before=0 merge_surfaces_after=0 light_budget=8 hero_shadows=6 source_sublevels={ "Guildhall_Landscape": 677, "Building_Guildhall_POI": 9847, "Guildhall_Geometry": 567, "Guildhall_Vault_CeremonialChambers": 908, "Guildhall_PeripheryA": 12378, "Building_Guildhall_POI_3rdFloor": 3624, "Guildhall_Gameplay": 2690, "Guildhall_P": 80, "Guildhall_LightingNoGameplay": 164, "Guildhall_Loot": 175, "Guildhall_SkyboxGeo": 33547 }
-COL_AUDIT mode=aabb placed_meshes=952 placed_meshes_seen=952 placed_instances=27426 authored_hull=0 authored_prims=0 absent=952 no_collision=0 query_only=0 reduced=0 shapes=24653 bodies=226 dropped=0 load_ms=24794 coverage=0.000 fps_pose=n/a
-COL_DETAIL payload_meshes=1992 payload_elements=8601 payload_convex=5922 payload_load_ms=347 authored_instances=0 authored_shape_demand=0 heuristic_shapes=24532 mode_requested=aabb elements_on_placed=0 convex_on_placed=0 complex_default_paths=0 no_record_paths=0 payload_no_simple=334 placed_paths_payload=952 scale_baked_shapes=0
-COL_MAP map=guildhall files=15 placed_meshes=952 placed_instances=27426 authored=0 elements=0 complex=0 no_record=0 absent=952 coverage=0.000 reduced=0 planar_skipped=0 drops=0 shapes=24653 bodies=226 load_ms=24794
+PERF_CENSUS meshes=6918 instances=65129 chunk_nodes=6830 plain=3150 multimesh=3768 surface_draws=12299 lights=8 shadow_lights=0 occluders=768 collision_bodies=226 collision_shapes=24653 periph_nodes=3350 periph_instances=13446 periph_surface_draws=6524 periph_plain=1631 periph_multimesh=1719 periph_range=0 merge_mode=off merge_candidates=0 merge_nodes=0 merge_surfaces_before=0 merge_surfaces_after=0 light_budget=8 hero_shadows=6 source_sublevels={ "Guildhall_Landscape": 677, "Building_Guildhall_POI": 9847, "Guildhall_Geometry": 567, "Guildhall_Vault_CeremonialChambers": 908, "Guildhall_PeripheryA": 12378, "Building_Guildhall_POI_3rdFloor": 3624, "Guildhall_Gameplay": 2690, "Guildhall_P": 80, "Guildhall_LightingNoGameplay": 164, "Guildhall_Loot": 175, "Guildhall_SkyboxGeo": 33547 }
+COL_AUDIT mode=aabb placed_meshes=952 placed_meshes_seen=952 placed_instances=27426 authored_hull=0 authored_prims=0 absent=952 no_collision=0 query_only=0 reduced=0 shapes=24653 bodies=226 dropped=0 load_ms=24091 coverage=0.000 fps_pose=n/a
+COL_DETAIL payload_meshes=1992 payload_elements=8601 payload_convex=5922 payload_load_ms=361 authored_instances=0 authored_shape_demand=0 heuristic_shapes=24532 mode_requested=aabb elements_on_placed=0 convex_on_placed=0 complex_default_paths=0 no_record_paths=0 payload_no_simple=334 placed_paths_payload=952 scale_baked_shapes=0
+COL_MAP map=guildhall files=15 placed_meshes=952 placed_instances=27426 authored=0 elements=0 complex=0 no_record=0 absent=952 coverage=0.000 reduced=0 planar_skipped=0 drops=0 shapes=24653 bodies=226 load_ms=24091
 COL_MAP_ASSERT map=guildhall coverage>=0.868 dropped==0 coverage=0.000 dropped=0 SKIP (mode=aabb)
 TAT-2 light allocation: map=old_manor authored=838 kept=8 budget=8 forced=0 rooms=8/167 cell_m=16.0
 WARNING: [level_loader] level Niagara: 559 placements across 8 systems in 83 chunk nodes (2 sprite-masked, 413 parameter sets, 1252 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=36)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7570)
-         [1] _store_level_extras (res://src/core/level_loader.gd:7342)
-         [2] load_sublevels (res://src/core/level_loader.gd:7820)
+         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7626)
+         [1] _store_level_extras (res://src/core/level_loader.gd:7398)
+         [2] load_sublevels (res://src/core/level_loader.gd:7876)
          [3] _run (res://tests/probe_collision_authored.gd:222)
 LANDSCAPE_MASK src=OldManor/OldManor_P comp=(-146.90,10.00,31.90) wm=Weightmap_10.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
 LANDSCAPE_MASK src=OldManor/OldManor_P comp=(-146.90,10.00,-31.10) wm=Weightmap_94.png mode=discard mask=absent tex=-1 ch=-1 sample=1 discard=1 raw=0
@@ -348,12 +356,12 @@ COL_PROGRESS paths=256 shapes=11645 bodies=444 last=/Game/Art/Environment/Nature
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=2)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
-         [1] _bind_glb_materials (res://src/core/level_loader.gd:2278)
-         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2071)
-         [3] _build_one_draw_item (res://src/core/level_loader.gd:5455)
-         [4] _build_draw_items (res://src/core/level_loader.gd:6166)
-         [5] load_sublevels (res://src/core/level_loader.gd:7827)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
+         [1] _bind_glb_materials (res://src/core/level_loader.gd:2324)
+         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2095)
+         [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
+         [4] _build_draw_items (res://src/core/level_loader.gd:6217)
+         [5] load_sublevels (res://src/core/level_loader.gd:7883)
          [6] _run (res://tests/probe_collision_authored.gd:222)
 MIRROR_SPLIT mp=/Game/Art/Environment/Manor/SM_Manor_Bookcase_Cabinet_Door_2x8 mode=native pos=2 neg=1 surfaces=2 bytes=0
 MIRROR_SPLIT mp=/Game/Art/Environment/Manor/SM_Manor_Bookcase_Cabinet_Door_2x8 mode=native pos=0 neg=1 surfaces=2 bytes=0
@@ -380,33 +388,33 @@ COL_PROGRESS paths=640 shapes=16680 bodies=456 last=/Game/Art/Environment/OldMan
 WARNING: [level_loader] material flat white: '/Engine/BasicShapes/BasicShapeMaterial' has a colour but no albedo map (albedo_color=(0.9547, 0.9547, 0.9547, 1.0), flat=7)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
-         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2521)
-         [2] _build_one_draw_item (res://src/core/level_loader.gd:5501)
-         [3] _build_draw_items (res://src/core/level_loader.gd:6166)
-         [4] load_sublevels (res://src/core/level_loader.gd:7827)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
+         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2567)
+         [2] _build_one_draw_item (res://src/core/level_loader.gd:5552)
+         [3] _build_draw_items (res://src/core/level_loader.gd:6217)
+         [4] load_sublevels (res://src/core/level_loader.gd:7883)
          [5] _run (res://tests/probe_collision_authored.gd:222)
-AUTHORED_COLLISION meshes=703 hull=0 authored_elements=0 complex=0 no_record=0 prims=0 convex=0 absent=703 no_collision=0 query_only=0 reduced=0 shapes_per_instance_avg=0.00 elements=0 load_ms=347
-ROUGHNESS_BAKE count=87 pixels=72220672 ms=5246 bytes=96294196 hits=39 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=703 hull=0 authored_elements=0 complex=0 no_record=0 prims=0 convex=0 absent=703 no_collision=0 query_only=0 reduced=0 shapes_per_instance_avg=0.00 elements=0 load_ms=361
+ROUGHNESS_BAKE count=87 pixels=72220672 ms=5188 bytes=96294196 hits=39 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=196 axis=col2 length_slot=2 clamp=none max_scale=236.9539 max_length_m=24.169
 BEAM_AXIS cards=196 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=24819 applied=24180 duplicate=547 name_skipped=6 wardbox=39 moonshape=47 clamp=287 clamp_worst=500.00x mirrored=780 origin_markers_skipped=0 skipped_merged=0 from_graph=4 graph_missing=0 mirrored_bases=779 mirrored_multimesh=746 mirrored_single=33 mirrored_splits=86 mirrored_cull_front=177 mirrored_cull_disabled=0 mirrored_mesh_bytes=1501416 mirrored_mesh_count=11 mirrored_unbaked=0
 MIRROR_RECON bases=779 multimesh=746 single=33 split=86 cull_front=177 cull_disabled=0 baked=11 baked_bytes=1501416 unbaked=0 suppressed=22 ok=true
-COL_MAP map=old_manor files=9 placed_meshes=703 placed_instances=20257 authored=0 elements=0 complex=0 no_record=0 absent=703 coverage=0.000 reduced=0 planar_skipped=0 drops=0 shapes=18019 bodies=459 load_ms=30340
+COL_MAP map=old_manor files=9 placed_meshes=703 placed_instances=20257 authored=0 elements=0 complex=0 no_record=0 absent=703 coverage=0.000 reduced=0 planar_skipped=0 drops=0 shapes=18019 bodies=459 load_ms=29743
 COL_MAP_ASSERT map=old_manor coverage>=0.868 dropped==0 coverage=0.000 dropped=0 SKIP (mode=aabb)
 WARNING: [level_loader] FTUE collider budget raised to 40000 building / 44000 total (authored city demand exceeds 31400/32000; no gameplay colliders dropped)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _apply_collider_budget (res://src/core/level_loader.gd:3568)
-         [1] load_sublevels (res://src/core/level_loader.gd:7812)
+         [0] _apply_collider_budget (res://src/core/level_loader.gd:3614)
+         [1] load_sublevels (res://src/core/level_loader.gd:7868)
          [2] _run (res://tests/probe_collision_authored.gd:222)
 TAT-2 light allocation: map=ftue authored=101 kept=8 budget=8 forced=0 rooms=8/51 cell_m=16.0
 WARNING: [level_loader] level Niagara: 16 placements across 6 systems in 10 chunk nodes (2 sprite-masked, 5 parameter sets, 27 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=23)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7570)
-         [1] _store_level_extras (res://src/core/level_loader.gd:7342)
-         [2] load_sublevels (res://src/core/level_loader.gd:7820)
+         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7626)
+         [1] _store_level_extras (res://src/core/level_loader.gd:7398)
+         [2] load_sublevels (res://src/core/level_loader.gd:7876)
          [3] _run (res://tests/probe_collision_authored.gd:222)
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Walls/SM_Urban_Ext_WindowA_Closed_4x6 mode=baked pos=13 neg=18 surfaces=5 bytes=208200
 MIRROR_SPLIT mp=/Game/Art/Environment/Urban/Walls/SM_Urban_Ext_WindowA_Closed_4x6 mode=baked pos=10 neg=6 surfaces=5 bytes=208200
@@ -476,30 +484,30 @@ COL_PROGRESS paths=128 shapes=12376 bodies=112 last=/Game/Art/Environment/Lights
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=5)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
-         [1] _bind_glb_materials (res://src/core/level_loader.gd:2278)
-         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2071)
-         [3] _build_one_draw_item (res://src/core/level_loader.gd:5455)
-         [4] _build_draw_items (res://src/core/level_loader.gd:6166)
-         [5] load_sublevels (res://src/core/level_loader.gd:7827)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
+         [1] _bind_glb_materials (res://src/core/level_loader.gd:2324)
+         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2095)
+         [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
+         [4] _build_draw_items (res://src/core/level_loader.gd:6217)
+         [5] load_sublevels (res://src/core/level_loader.gd:7883)
          [6] _run (res://tests/probe_collision_authored.gd:222)
 COL_PROGRESS paths=256 shapes=28024 bodies=156 last=/Game/Art/Environment/Props/WoodPlanks/SM_WoodPlankNaniteF
 WARNING: [level_loader] material flat white: '/Engine/BasicShapes/BasicShapeMaterial' has a colour but no albedo map (albedo_color=(0.9547, 0.9547, 0.9547, 1.0), flat=7)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
-         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2521)
-         [2] _build_one_draw_item (res://src/core/level_loader.gd:5501)
-         [3] _build_draw_items (res://src/core/level_loader.gd:6166)
-         [4] load_sublevels (res://src/core/level_loader.gd:7827)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
+         [1] _get_overridden_mesh (res://src/core/level_loader.gd:2567)
+         [2] _build_one_draw_item (res://src/core/level_loader.gd:5552)
+         [3] _build_draw_items (res://src/core/level_loader.gd:6217)
+         [4] load_sublevels (res://src/core/level_loader.gd:7883)
          [5] _run (res://tests/probe_collision_authored.gd:222)
 COL_PROGRESS paths=384 shapes=29467 bodies=162 last=/Game/Art/Environment/Storefront/Architecture/Facades/SM_Storefront_Facade_1200_Closed
 COL_PROGRESS paths=512 shapes=33886 bodies=170 last=/Game/Art/Environment/Props/Wall/Frames/SM_FrameUpperMedA
-AUTHORED_COLLISION meshes=549 hull=0 authored_elements=0 complex=0 no_record=0 prims=0 convex=0 absent=549 no_collision=0 query_only=0 reduced=0 shapes_per_instance_avg=0.00 elements=0 load_ms=347
-ROUGHNESS_BAKE count=66 pixels=56754176 ms=4053 bytes=75672209 hits=22 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=549 hull=0 authored_elements=0 complex=0 no_record=0 prims=0 convex=0 absent=549 no_collision=0 query_only=0 reduced=0 shapes_per_instance_avg=0.00 elements=0 load_ms=361
+ROUGHNESS_BAKE count=66 pixels=56754176 ms=4122 bytes=75672209 hits=22 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=35742 applied=35670 duplicate=68 name_skipped=0 wardbox=0 moonshape=4 clamp=3 clamp_worst=500.00x mirrored=1739 origin_markers_skipped=0 skipped_merged=1 from_graph=0 graph_missing=0 mirrored_bases=1739 mirrored_multimesh=1512 mirrored_single=227 mirrored_splits=562 mirrored_cull_front=248 mirrored_cull_disabled=2 mirrored_mesh_bytes=19596048 mirrored_mesh_count=39 mirrored_unbaked=0
 MIRROR_RECON bases=1739 multimesh=1512 single=227 split=562 cull_front=248 cull_disabled=2 baked=39 baked_bytes=19596048 unbaked=0 suppressed=498 ok=true
-COL_MAP map=ftue files=10 placed_meshes=549 placed_instances=34680 authored=0 elements=0 complex=0 no_record=0 absent=549 coverage=0.000 reduced=0 planar_skipped=0 drops=0 shapes=34169 bodies=170 load_ms=14893
+COL_MAP map=ftue files=10 placed_meshes=549 placed_instances=34680 authored=0 elements=0 complex=0 no_record=0 absent=549 coverage=0.000 reduced=0 planar_skipped=0 drops=0 shapes=34169 bodies=170 load_ms=14986
 COL_MAP_ASSERT map=ftue coverage>=0.868 dropped==0 coverage=0.000 dropped=0 SKIP (mode=aabb)
 COL_MAPS SKIP mode=aabb maps=3 min_coverage=0.000 dropped=0 planar_skipped=0 coverage_ppm=0
 WARNING: [authored_collision] cannot read res://data/generated/mesh_collision.json; authored collision has no data (the loader falls back to the AABB heuristic)
@@ -521,9 +529,9 @@ WARNING: [authored_collision] res://data/generated/mesh_collision.json is not a 
          [1] _check_missing_db (res://tests/probe_collision_authored.gd:391)
          [2] _run (res://tests/probe_collision_authored.gd:338)
 COL_MISSING_DB PASS absent=null empty=table corrupt=null
-COL_MISSING_DB resolve=absent heuristic=kept tmp=/tmp/tat2-missing-db-189535-7c456b0d
+COL_MISSING_DB resolve=absent heuristic=kept tmp=/tmp/tat2-missing-db-886113-e0c1cfae
 COL_MISSING_DB ordinary=no_collision/no_record shapes=empty
-COL_WALL total_ms=70744 (whole probe: three map loads)
+COL_WALL total_ms=69581 (whole probe: three map loads)
 
 EXIT: 0
-FINISHED: 2026-12-01T00:20:14-05:00
+FINISHED: 2026-12-02T11:37:19-05:00

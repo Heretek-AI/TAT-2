@@ -1,31 +1,31 @@
 == FINAL_GATE probe_p1_ward
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_p1_ward.gd
 CWD: .
-STARTED: 2026-12-01T00:15:40-05:00
+STARTED: 2026-12-02T11:32:49-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Multi' (fallbacks=1, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Vault' (fallbacks=2, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Clue' (fallbacks=3, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
@@ -46,9 +46,12 @@ PASS: [p1-ward] activate: authored shards become visible (the ward seals the arc
 PASS: [p1-ward] shatter: ward inactive, blocker layer cleared
 PASS: [p1-ward] shatter: authored shards hidden
 PASS: [p1-ward] shatter emits ward_shattered exactly once
-PASS: [p1-ward] green door ward uses the authored 2.6 x 3.4 m Plane
+PASS: [p1-ward] green door ward veil is a QuadMesh, never a flat PlaneMesh (#118)
+PASS: [p1-ward] green door ward uses the authored 2.6 x 3.4 m standing curtain
+PASS: [p1-ward] vine curtain stands at the authored 1.68 m centre, yawed 90 deg (normal on thin X)
+PASS: [p1-ward] vine curtain binds the ward shader on the mesh surface (no invented-white fallback)
 PASS: [p1-ward] vine tint is authored MI_DoorWard_OneSided_Green Color (0.1334, 1.0, 0.0)
-PASS: [p1-ward] vine BlockerBox matches authored BoxExtent (4, 128, 168) cm on the plane axes
+PASS: [p1-ward] vine BlockerBox is the authored (4, 128, 168) cm half-extents, thin on local X (Godot Y/Z swap)
 PASS: [p1-ward] vine starts hidden and non-solid
 PASS: [p1-ward] beam 117 keeps the authored 9.718 m length
 PASS: [p1-ward] beam_triggered contract still fires once per trip
@@ -65,19 +68,27 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
          [3] resolve_stim (res://src/ai/hearing_data.gd:346)
          [4] build_record (res://src/stealth/noise_bus.gd:105)
          [5] emit_noise (res://src/stealth/noise_bus.gd:124)
-         [6] _trigger_alarm (res://src/devices/alarm_eye.gd:250)
-         [7] trigger_alarm (res://src/devices/alarm_eye.gd:348)
-         [8] _run (res://tests/probe_p1_ward.gd:264)
+         [6] _trigger_alarm (res://src/devices/alarm_eye.gd:293)
+         [7] trigger_alarm (res://src/devices/alarm_eye.gd:391)
+         [8] _run (res://tests/probe_p1_ward.gd:303)
 PASS: [p1-ward] alarm spawns the crimson spotlight node (V1-07)
+PASS: [p1-ward] authored alarm-eye forward is straight down (register record basis)
+PASS: [p1-ward] authored swivel half-angle = 15 deg (_swivelAngle 30 at the variant root)
+PASS: [p1-ward] crimson spot stays inside the authored 30 deg sweep envelope
+PASS: [p1-ward] spot aims along the authored alarm-eye forward rotated by the swivel offset
 PASS: [p1-ward] crimson colour = (1.0, 0.07, 0.05) [KF29 approximation]
 PASS: [p1-ward] crimson energy = 4.5 [KF29 approximation, capped]
 PASS: [p1-ward] spot range uses the authored 15.33 m; angle is the documented KF29 32 deg wash
-PASS: [p1-ward] spot aims along the authored alarm-eye forward (straight down)
 PASS: [p1-ward] alarm reset frees the crimson spotlight
+PASS: [p1-ward] with the swivel at rest the spot is exactly the authored forward
 PASS: [p1-ward] HUD exposes set/clear/status_icon_state (UI5-06)
-PASS: [p1-ward] status icon raises with the jaw-trap kind and an 8 s countdown ring
+PASS: [p1-ward] status icon raises jaw-trap (8 s ring) and the orange unconscious KF28 kind with no mesh viewport
 PASS: [p1-ward] status icon clears
 PASS: [p1-ward] mission controller wires the authored ward/beam/alarm ids and lockdown hooks
+PASS: [p1-ward] all 6 alarm_eye variants author pov_backward_m = 1.0 m (#123)
+PASS: [p1-ward] eye reads the authored 1.0 m POV offset (sight_origin_height_m), not 0.6
+PASS: [p1-ward] cone-edge 9 deg seen from 1.0 m (aim_y=2.901; missed from 0.6 m)
+PASS: [p1-ward] 15 deg control target is outside the cone (no always-see)
 FootstepMask: downscaled 1024x1024 -> 128x128 for one-time alpha mask
 FootstepMask: baked one-time alpha mask (128x128, source_alpha=true) from res://assets/ue/Raw/Art/Environment/Props/Containers/Crates/T_Crate_Decal_D.png
 TAT-2 light allocation: map=guildhall authored=498 kept=96 budget=96 forced=2 rooms=94/121 cell_m=16.0
@@ -85,19 +96,18 @@ TAT-2 gate lights: total=96 (generic=96 rect=0) budget=96 forced=2 hero_shadows=
 WARNING: [level_loader] level Niagara: 219 placements across 4 systems in 39 chunk nodes (1 sprite-masked, 159 parameter sets, 915 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=17)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7570)
-         [1] _store_level_extras (res://src/core/level_loader.gd:7342)
-         [2] load_sublevels_async (res://src/core/level_loader.gd:7913)
+         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7626)
+         [1] _store_level_extras (res://src/core/level_loader.gd:7398)
+         [2] load_sublevels_async (res://src/core/level_loader.gd:7969)
 ROUGHNESS_BAKE_MODE on=1 resolution=full cache=process
 COL_PLANAR /Game/Art/Effects/WardZones/SM_SlowWardZone_Quad instances=82 skipped=1
-AUTHORED_COLLISION meshes=53 hull=53 authored_elements=43 complex=9 no_record=0 prims=35 convex=33 absent=0 no_collision=1 query_only=1 reduced=1 shapes_per_instance_avg=0.85 elements=93 load_ms=209
-ROUGHNESS_BAKE count=18 pixels=15204352 ms=1035 bytes=20272462 hits=5 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=53 hull=53 authored_elements=43 complex=9 no_record=0 prims=35 convex=33 absent=0 no_collision=1 query_only=1 reduced=1 shapes_per_instance_avg=0.85 elements=93 load_ms=342
+ROUGHNESS_BAKE count=18 pixels=15204352 ms=1107 bytes=20272462 hits=5 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=2742 applied=2690 duplicate=11 name_skipped=0 wardbox=41 moonshape=0 clamp=83 clamp_worst=1.03x mirrored=0 origin_markers_skipped=0 skipped_merged=0 from_graph=0 graph_missing=0 mirrored_bases=0 mirrored_multimesh=0 mirrored_single=0 mirrored_splits=0 mirrored_cull_front=0 mirrored_cull_disabled=0 mirrored_mesh_bytes=0 mirrored_mesh_count=0 mirrored_unbaked=0
 MIRROR_RECON bases=0 multimesh=0 single=0 split=0 cull_front=0 cull_disabled=0 baked=0 baked_bytes=0 unbaked=0 suppressed=0 ok=true
-MATERIAL_EMISSIVE invented_white=1 names=/Game/Art/Environment/Lights/Candles/MI_FlameCandleOrangeB
-PERF_CENSUS meshes=699 instances=2910 chunk_nodes=659 plain=454 multimesh=245 surface_draws=797 lights=96 shadow_lights=6 occluders=1 collision_bodies=24 collision_shapes=1116 periph_nodes=0 periph_instances=0 periph_surface_draws=0 periph_plain=0 periph_multimesh=0 periph_range=0 merge_mode=off merge_candidates=0 merge_nodes=0 merge_surfaces_before=0 merge_surfaces_after=0 light_budget=96 hero_shadows=6 source_sublevels={ "Guildhall_Gameplay": 2690 }
+PERF_CENSUS meshes=908 instances=2910 chunk_nodes=868 plain=681 multimesh=227 surface_draws=1006 lights=96 shadow_lights=6 occluders=1 collision_bodies=24 collision_shapes=1116 periph_nodes=0 periph_instances=0 periph_surface_draws=0 periph_plain=0 periph_multimesh=0 periph_range=0 merge_mode=off merge_candidates=0 merge_nodes=0 merge_surfaces_before=0 merge_surfaces_after=0 light_budget=96 hero_shadows=6 source_sublevels={ "Guildhall_Gameplay": 2690 }
 PASS: [p1-ward] Guildhall_Gameplay loads all 233 authored SM_BlockerWard shard instances
 PASS: [p1-ward] every authored ward shard starts hidden (no always-on ward)
 PASS: [p1-ward] device census unchanged: 903 devices, 36 ward blockers
@@ -106,7 +116,27 @@ PASS: [p1-ward] foyer archway ward (C_31) owns its authored 7-shard cluster
 PASS: [p1-ward] foyer ward shards stay hidden before the beam trip (KF28 gate)
 PASS: [p1-ward] beam/activation shows the foyer ward's authored shard cluster
 PASS: [p1-ward] foyer ward shatter hides the authored cluster (G5-04)
-P1_WARD PASS checks=44
+PASS: [p1-ward] authored slow ward record present
+PASS: [p1-ward] slow record builds a slow-mode ward
+PASS: [p1-ward] slow ward builds the WardVeil with the ward shader
+PASS: [p1-ward] slow veil is a standing QuadMesh curtain, never a flat PlaneMesh (#118)
+PASS: [p1-ward] slow veil spans the authored zone depth by height
+PASS: [p1-ward] slow veil stands in the local ZY plane at the zone centre
+PASS: [p1-ward] slow veil tint is authored MI_WardZone_Slow (1.0, 0.0746, 0.9817, 0.2), not the invented mauve
+PASS: [p1-ward] materials.json MI_WardZone_Slow Color RGB still governs the veil pin
+PASS: [p1-ward] materials.json MI_WardZone_Slow NotStealthyOpacity 0.2 still governs the veil alpha
+PASS: [p1-ward] vine-lock shader loads headless (parse-level compile pin)
+PASS: [p1-ward] vine-lock shader has no `1.0 -` luminance inversion
+PASS: [p1-ward] lines and glyph masks share one orientation: plain luminance (bright = present)
+PASS: [p1-ward] authored MI_DoorWard_OneSided_Green: lines in opacity, glyph in albedo (bright = present)
+PASS: [p1-ward] 0.5 m behind the plane never shatters (proximity is not contact)
+PASS: [p1-ward] proximity resets the press dwell instead of accumulating it
+PASS: [p1-ward] a body pressed on the plane shatters after the 0.35 s dwell
+WardCap: wash=1.2 shader=2.0 (KF28 ward; shared VFX budget, was 1.6/2.4/2.8)
+PersistentVfx: 'ArcaneWard' caller-owned (ttl<=0); live=1 total=1 (freed with parent; live count via persistent_vfx_count())
+PASS: [p1-ward] arcane-ward veil is a QuadMesh, never a flat PlaneMesh (#118)
+PASS: [p1-ward] arcane-ward veil is the standing 2.2 x 2.6 m curtain at half height
+P1_WARD PASS checks=73
 
 EXIT: 0
-FINISHED: 2026-12-01T00:15:45-05:00
+FINISHED: 2026-12-02T11:32:55-05:00

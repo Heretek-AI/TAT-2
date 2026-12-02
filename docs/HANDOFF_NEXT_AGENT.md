@@ -1,19 +1,15 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-## 0. RESUME POINT — 2026-12-02 (~08:30 local) — read this before anything else
+## 0. RESUME POINT — 2026-12-02 (~11:30 local) — integration gate GREEN
 
-**Repo** `<repo>` · **`main`** `b9730e1` (17 campaign PRs merged) · **integration branch**
-`chore/integration-final` **@ `6095e3d`** (docs-only commits after the measured tree `c624dfd`),
-**not pushed, no PR yet**.
+**Repo** `<repo>` · **`main`** `b9730e1` · **integration branch** `chore/integration-final`
+**@ `fe36e87`** (the measured tree), not yet merged.
 
-**No suite run is in flight.** The last attempt (v7, at `c624dfd`) was **killed at the operator's request**
-after it had passed gates 1–28 (no failures) — resume it with §0.4. Its partial output is at
-`/tmp/opencode/tat2-swarm-current/logs/final_gates_v7.log`; the partial gate logs were restored
-(`git checkout -- docs/reports/logs/final/`) so nothing in the tree claims a run that did not finish.
-**Do not edit `tools/gate_ratchet.json` until a run has actually passed** (the in-run `gate_ratchet`
-gate reads it, and a floor raised above an unmeasured log fails closed).
-(HEAD is `6095e3d` — docs/handoff only. The **measured tree is still `c624dfd`**; use that SHA for
-`measured_on` once a run at it passes.)
+**72/72 gates, exit 0** at `fe36e87` — `FINAL_GATES PASS head=fe36e87… gates=72` — one serial
+`build/qa/run_final_gates.sh` run; logs are committed in `docs/reports/logs/final/`. The ratchet is
+re-stamped `measured_on=fe36e87`, `report` = `docs/reports/wave-20261202-playthrough-audit.md` (which
+quotes `compile | 264/0`, `run_tests | 357`, `M2 | 12`, `E2E | 311/311`, `12664/12703`), the poststamp
+is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratchet` PASSes.
 
 ### 0.1 Already measured — do not redo
 
@@ -22,48 +18,27 @@ gate reads it, and a floor raised above an unmeasured log fails closed).
 | compile | **264 checked, 0 broken** | `docs/reports/logs/final/compile.log` |
 | `run_tests` | **357 PASS**, `SUMMARY: fails=0`, suites to **140** | `run_tests.log` |
 | `test_m2_player` | `M2_SUMMARY: fails=0` — **only with `--fixed-fps 10`** (bare run fails M2.3; that is #81) | `m2.log` |
-| E2E | **`SUMMARY: fails=0 passed=311 total=311`** (measured in the v6 run, after the T3-02 leak fix) | `e2e.log` |
+| E2E | **`SUMMARY: fails=0 passed=311 total=311`** | `e2e.log` |
 | P1 probes | SAFE **99**, WARD **73**, DOORS 49, BEAMS 9, STREET 31 | `probe_p1_*.log` |
 | A2-WHITE | `unexplained=0 allowlisted=3` | `e2e_a2.log` |
 | gate manifest | `135 tracked / 96 reachable / 39 retired / 0 orphans` | `gate_manifest.log` |
 | audit | **AUDIT PASS**, disk-backed coverage **12664/12703** | `audit.log` |
-| parser coverage | `PASS producers=2 unclassified=1281 reviewed=10 unreviewed=1271`, **0 unaccounted names** | `check_parser_coverage.py` |
-| GEOMAT slot map | `PASS checks=2066`, dropped surfaces **150** (`no_glb_primitive` 113) | `probe_geomat_slotmap` |
-
-`main` also already contains: #288 parser-coverage/two-tier ignore, #289 ESC focus stamp, #290 wire-crank
-level + 1.0 m arrival, #291 mantle probe, #292 nav door links, #293 LMB zipwire E2E rewrite.
+| errscan | `E2E_ERRSCAN PASS e2e=31/33 e2e_a2=0/2 run_tests=511/638 new=0` | `e2e_errscan.log` |
+| audio / VO / P5 filter | audio **167/0**, VO **64/0**, capture filter **11/11** | `test_audio_control.log`, `test_vo_director.log`, `test_capture_p5_filter.log` |
+| locks / nav / GC | locks **162** = 152 containers + 10 doors; NAV 97/0; GC 55/0 | `probe_lock_inventory.log`, `nav_runtime_probe.log`, `probe_gc_destruction.log` |
 
 ### 0.2 What is left, in order
 
-1. **Let the in-flight run finish.** Gates are fail-closed and stop at the first failure. `e2e` is
-   gate ~39 and `e2e_errscan` immediately follows.
-2. **If `e2e_errscan` fails again**, the residual classes measured in the v6 run (after the HUD fix, which
-   removed 6,062 lines) are ~31 lines in `e2e` — 13 `Lambda capture at index N was freed`, 10
-   `Condition "!is_inside_tree()"`, 7 `Parameter "material" is null`, 1 RID-leak teardown line — plus a
-   missing-texture class (`.ctex` for `T_TeleScope_RMA`, `T_Bench_MRO`, `T_Barrel_MRO`, whose **source PNGs
-   are absent from `extracted/`**, so this is an honest extraction gap, not a code bug). In `run_tests` the
-   v6 run also read `Parameter "fd" is null` 552× (max 500) and the HUD deferred error 1,007× (max 58 —
-   removed by `c624dfd`). Decide with evidence: allowlist the three documented missing assets in the
-   errscan known-errors file, and/or raise `fd`'s per-class max to the measured value. **Raise only, never
-   lower, and record the measured breakdown** in the wave report.
-3. **Re-stamp the ratchet** (after the run is green, since the run rewrites the logs):
-   - `tools/gate_ratchet.json`: `measured_on` → the run HEAD; raise floors
-     `compile.checked 244→264`, `run_tests.passes 336→357`, `probe_p1_safe.checks 91→99`,
-     `probe_p1_ward.checks 44→73`, `gate_manifest {tracked 115→135, reachable 76→96}`; add
-     `"probe_den_ui": {"checks": 10}`; set `report` →
-     `docs/reports/wave-20261202-playthrough-audit.md`.
-   - That report must then contain, verbatim, the tokens `tools/check_gate_ratchet.py` greps for:
-     `compile | 264/0`, `run_tests | 357`, `M2 | 12`, `E2E | 311/311`, `12664/12703`, and the
-     `measured_on` SHA anywhere in the text.
-   - Run `build/qa/poststamp_gate_ratchet.sh` (it mints its own canary; do not call the checker with
-     `--generating-poststamp` directly), then `make gate-ratchet`. The poststamp must read
-     `PASS: runner/binding self-check 72 gates, 65 ratchet bindings`.
-4. **Commit** `docs/reports/logs/final/`, the ratchet JSON, the regenerated poststamp and the docs;
-   push `chore/integration-final`; **open a PR** (`main` rejects direct pushes; required check
-   `hygiene / No machine-local paths`). PR body draft:
-   `/tmp/opencode/integration_pr_body.md`.
-5. **After merge**, update the `AGENTS.md` gate table, the wave report and `docs/FIDELITY_GAPS.md` with
-   the final numbers, and close **#202** (ratchet `measured_on` staleness) with the re-stamp evidence.
+1. **Push and merge this branch.** `chore/integration-final` is unpushed; open the PR (body draft in
+   `/tmp/opencode/integration_pr_body.md`), pass `hygiene / No machine-local paths` plus Sonar/CodeQL,
+   resolve every review thread, then merge (squash, delete branch).
+2. **Merge the ready PRs after the baseline is on main:** #233 (rebases cleanly), #294 (UMG
+   check-consumers), #295 (abilities batch 1). Re-run their checks on the rebased heads.
+3. **Close #202** with the re-stamp evidence (`measured_on=fe36e87`, poststamp, wave report).
+4. **Remaining defect backlog:** #276 (53 of 58 abilities remain; batch 1 is PR #295), #277, #278,
+   #279, #282, #283, #284, #285, #258, #262, #264, #254, #248/#91, #98, #81 (decide the pinned M2
+   clock policy), #13/#87/#88 (human/upstream).
+
 
 ### 0.3 Traps proven in this session
 

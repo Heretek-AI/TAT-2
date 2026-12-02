@@ -1731,6 +1731,7 @@ def _run(GEN_DIR: Path) -> int:
         if (
             "emissive" not in cur["texs"]
             and _emissive_vector(cur["vectors"]) is None
+            and _emissive_vector(base.get("vectors") or {}) is None
         ):
             texs.pop("emissive", None)
         # T08 FIX 5: the flat base colour is inherited like the tint itself, so

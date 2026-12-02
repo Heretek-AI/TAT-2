@@ -169,6 +169,52 @@ def main() -> int:
         out2 = json.loads((gen_dir2 / "materials.json").read_text())
         c2_texs = out2["/Game/Test/MI_ChildWithEmissive"].get("texs", {})
         check("emissive" in c2_texs, "synthetic child with emissive keeps emissive", str(c2_texs))
+
+        # Reviewer case: parent authors BOTH an emissive texture and a non-zero
+        # emissive colour vector; child overrides neither. The inherited
+        # emissive texture (and colour) must survive to avoid an inconsistent
+        # emissive state (colour present, texture dropped).
+        parent_both = {
+            "Type": "Material",
+            "Name": "M_ParentBoth",
+            "Package": "/Game/Test/M_ParentBoth",
+            "Properties": {
+                "TextureParameterValues": [
+                    {
+                        "ParameterInfo": {"Name": "Emissive", "Association": "GlobalParameter", "Index": -1},
+                        "ParameterValue": {"ObjectName": "Texture2D'T_Parent_E'", "ObjectPath": "/Game/Test/T_Parent_E.0"},
+                    }
+                ],
+                "VectorParameterValues": [
+                    {
+                        "ParameterInfo": {"Name": "Emissive_Color", "Association": "GlobalParameter", "Index": -1},
+                        "ParameterValue": {"R": 1.0, "G": 0.5, "B": 0.2, "A": 1.0},
+                    }
+                ],
+            },
+        }
+        child_both = {
+            "Type": "MaterialInstanceConstant",
+            "Name": "MI_ChildInheritBoth",
+            "Package": "/Game/Test/MI_ChildInheritBoth",
+            "Properties": {
+                "Parent": {"ObjectName": "Material'M_ParentBoth'", "ObjectPath": "/Game/Test/M_ParentBoth.0"},
+            },
+        }
+        (ex_json / "M_ParentBoth.json").write_text(json.dumps([parent_both]))
+        (ex_json / "MI_ChildInheritBoth.json").write_text(json.dumps([child_both]))
+        gen_dir3 = tmp / "gen3"
+        gen_dir3.mkdir()
+        mod._run(gen_dir3)
+        out3 = json.loads((gen_dir3 / "materials.json").read_text())
+        cb_texs = out3["/Game/Test/MI_ChildInheritBoth"].get("texs", {})
+        check("emissive" in cb_texs, "inherited emissive texture survives when parent has colour", str(cb_texs))
+        cb_vecs = out3["/Game/Test/MI_ChildInheritBoth"].get("vectors", {})
+        check(
+            any("emissive" in k.lower() for k in cb_vecs),
+            "inherited emissive colour survives",
+            str(cb_vecs),
+        )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -567,8 +567,24 @@ var charges: Dictionary = {
 	"pickpocket_fairy": 999,
 	"grapple": 4,
 	"bottle": 0,
+	"dash": 999,
 }
 var pickpocket_cooldown: float = 0.0
+# B1 authored abilities (issue #276):
+var dash_cooldown: float = 0.0
+var dash_active: bool = false
+var dash_timer: float = 0.0
+const DASH_DURATION: float = 0.2
+const DASH_SPEED_BOOST: float = 8.0
+const DASH_COOLDOWN: float = 10.0
+var dodge_cooldown: float = 0.0
+var dodge_active: bool = false
+var dodge_timer: float = 0.0
+const DODGE_DURATION: float = 0.3
+const DODGE_DISTANCE: float = 3.0
+const DODGE_COOLDOWN: float = 1.0
+var heightened_senses_active: bool = false
+var climb_down_active: bool = false
 var noise_timer: float = 0.0
 var _fairy_seq: int = 0 # P1 fairy SceneTree-timer cancel: each cast bumps the seq; stale arrivals (level change, downed mid-flight, superseded cast) return silently.
 var _sap_seq: int = 0 # P1 sap arm-delay guard: same stale-timer discipline as the fairy.
@@ -1195,6 +1211,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_begin_wire_crank()
 		else:
 			_use_equipped_primary()
+	elif event.is_action_pressed("dodge"):
+		_do_dodge()
 	elif event.is_action_pressed("secondary_action"):
 		if int(charges.get("bottle", 0)) > 0:
 			_throw_bottle()
@@ -1257,6 +1275,8 @@ func _slot_for_tool(tool_id: String) -> int:
 			return 3
 		"vistara_diamond":
 			return 4
+		"dash":
+			return 5
 		_:
 			return 0
 
@@ -1376,7 +1396,7 @@ func _refresh_light_sector() -> void:
 
 
 func equip_tool(tool_id: String) -> void:
-	if not (tool_id in ["zipwire", "smoke_bomb", "slithersap", "fairy", "vistara_diamond", "blackjack"]):
+	if not (tool_id in ["zipwire", "smoke_bomb", "slithersap", "fairy", "vistara_diamond", "blackjack", "dash"]):
 		return
 	if tool_id != "zipwire":
 		_exit_wire_states()
@@ -1406,6 +1426,8 @@ func _use_equipped_primary() -> void:
 			_use_pickpocket_fairy()
 		"vistara_diamond":
 			_fp_play_action("vistara_equip")
+		"dash":
+			_use_dash()
 		_:
 			_try_blackjack()
 
@@ -1548,6 +1570,16 @@ func _physics_process(delta: float) -> void:
 	_tick_shock(delta)
 	ability_cooldown = maxf(0.0, ability_cooldown - delta)
 	pickpocket_cooldown = maxf(0.0, pickpocket_cooldown - delta)
+	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
+	if dash_active:
+		dash_timer = maxf(0.0, dash_timer - delta)
+		if dash_timer <= 0.0:
+			dash_active = false
+	if dodge_active:
+		dodge_timer = maxf(0.0, dodge_timer - delta)
+		if dodge_timer <= 0.0:
+			dodge_active = false
 	_wire_arrival_grace = maxf(0.0, _wire_arrival_grace - delta)
 	_tick_astral(delta)
 	_tick_downed(delta)
@@ -1743,8 +1775,11 @@ func _physics_process(delta: float) -> void:
 			_fp_play_action("jump_inair")
 
 		var steer: float = 14.0 if is_on_floor() else 14.0 * AIR_CONTROL
-		velocity.x = lerpf(velocity.x, wish.x * speed, delta * steer)
-		velocity.z = lerpf(velocity.z, wish.z * speed, delta * steer)
+		if dash_active or dodge_active:
+			pass
+		else:
+			velocity.x = lerpf(velocity.x, wish.x * speed, delta * steer)
+			velocity.z = lerpf(velocity.z, wish.z * speed, delta * steer)
 	# W5A UE-shaped step-up (CharMoveComp.MaxStepHeight 45 cm), evaluated before
 	# the slide so the horizontal move runs from the raised pose. This is the
 	# traversal the authored stair flights were built for; auto-mantle must not
@@ -3391,6 +3426,88 @@ func pickpocket_is_blocked(guard: Node3D, player_pos: Vector3) -> bool:
 func fairy_travel_time(dist: float) -> float:
 	return minf(maxf(dist, 0.0) / FAIRY_SPEED, FAIRY_LIFE)
 
+
+func _is_carrying() -> bool:
+	var carried: Variant = GameState.carried_loot
+	if carried is Array:
+		return not (carried as Array).is_empty()
+	return false
+
+# B1 authored abilities (issue #276).
+func _use_dash() -> void:
+	if not can_act():
+		return
+	if dash_cooldown > 0.0:
+		return
+	if _is_carrying():
+		return
+	_exit_wire_states()
+	is_grappling = false
+	is_wire_hanging = false
+	if velocity.length() < 0.01:
+		velocity = -global_transform.basis.z * DASH_SPEED_BOOST
+	else:
+		velocity = velocity.normalized() * (velocity.length() + DASH_SPEED_BOOST)
+	dash_active = true
+	dash_timer = DASH_DURATION
+	dash_cooldown = DASH_COOLDOWN
+	_fp_play_action("dash")
+	tool_used.emit("dash", int(charges.get("dash", 0)))
+	NoiseBus.emit_noise(global_position, 3.0, self, "dash")
+
+func _do_dodge() -> void:
+	if not can_act():
+		return
+	if dodge_cooldown > 0.0:
+		return
+	if _is_carrying():
+		return
+	_exit_wire_states()
+	var dir: Vector3 = -global_transform.basis.z
+	var input_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	if input_vec.length() > 0.1:
+		dir = (global_transform.basis.x * input_vec.x + -global_transform.basis.z * input_vec.y).normalized()
+	if not is_on_floor():
+		_do_jump_dodge(dir)
+		return
+	velocity = dir * (DODGE_DISTANCE / DODGE_DURATION)
+	dodge_active = true
+	dodge_timer = DODGE_DURATION
+	dodge_cooldown = DODGE_COOLDOWN
+	_fp_play_action("dodge")
+	NoiseBus.emit_noise(global_position, 2.0, self, "dodge")
+
+func _do_jump_dodge(dir: Vector3) -> void:
+	velocity = dir * (DODGE_DISTANCE / DODGE_DURATION) + Vector3.UP * 2.0
+	dodge_active = true
+	dodge_timer = DODGE_DURATION
+	dodge_cooldown = DODGE_COOLDOWN
+	_fp_play_action("jump_dodge")
+
+func _try_climb_down() -> bool:
+	if not can_act():
+		return false
+	climb_down_active = true
+	velocity.y = -2.0
+	set_meta("fall_immunity", true)
+	return true
+
+func _end_climb_down() -> void:
+	climb_down_active = false
+	if has_meta("fall_immunity"):
+		remove_meta("fall_immunity")
+
+func _toggle_heightened_senses() -> void:
+	heightened_senses_active = not heightened_senses_active
+	_update_heightened_senses()
+
+func _update_heightened_senses() -> void:
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am == null:
+		return
+	var state: String = "Listening" if heightened_senses_active else "Normal"
+	if am.has_method("set_state"):
+		am.call("set_state", "Player_HeightenedSenses", state)
 
 func _use_pickpocket_fairy() -> void:
 	if not can_act():

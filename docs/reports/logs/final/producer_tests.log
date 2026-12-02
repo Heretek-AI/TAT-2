@@ -1,8 +1,10 @@
 == FINAL_GATE producer_tests
 COMMAND: qa_producer_tests
 CWD: .
-STARTED: 2026-12-01T00:33:57-05:00
+STARTED: 2026-12-02T14:03:49-05:00
 
+== tools/test_census.py
+CENSUS_CHECK_TEST PASS
 == tools/test_check_consumers.py
 ok unconsumed table fails the audit
 ok orphan is named
@@ -33,6 +35,8 @@ ok * does not span directories
 ok parser reads literal roots and loop roots
 ok an unparseable root argument fails closed
 PASS: 28 checks
+== tools/test_check_literal_greps.py
+CHECK_LITERAL_GREPS_TEST PASS checks=24
 == tools/test_cubemap_export_check.py
 PASS: a complete HDR cube passes
 CUBEMAP_EXPORT_CHECK PASS cubes=1
@@ -56,6 +60,94 @@ PASS: an empty Cubemaps directory fails closed
 PASS: a missing Cubemaps directory fails closed
 PASS: a mixed tree reports only the offending cube
 CUBEMAP_EXPORT_CHECK_TEST: PASS checks=12
+== tools/test_extractor_cli.py
+PASS: no unchecked argv indexing remains in Program.cs
+PASS: no int.Parse remains in Program.cs
+PASS: --threads parses with TryParse
+PASS: unknown flags get a diagnostic
+PASS: trailing flags get a missing-value error
+PASS: usage failures are a structured exception
+PASS: --help is a recognised flag
+PASS: usage text is printed for --help and errors
+PASS: ShowHelp is carried on Opts for the option-position --help
+PASS: only --game/--out/--usmap reject flag-like values
+PASS: --filter value handling is unchanged
+PASS: --threads value handling is unchanged
+PASS: default --out is still "extracted"
+PASS: default --threads is still the CPU count
+PASS: default --game still honours $TAT_GAME
+PASS: probe --game exits 2
+PASS: probe --game names the fault on stderr
+PASS: probe --game prints usage
+PASS: probe --game never crashes out of Parse
+PASS: probe --out exits 2
+PASS: probe --out names the fault on stderr
+PASS: probe --out prints usage
+PASS: probe --out never crashes out of Parse
+PASS: probe --threads abc exits 2
+PASS: probe --threads abc names the fault on stderr
+PASS: probe --threads abc prints usage
+PASS: probe --threads abc never crashes out of Parse
+PASS: probe --threads 0 exits 2
+PASS: probe --threads 0 names the fault on stderr
+PASS: probe --threads 0 prints usage
+PASS: probe --threads 0 never crashes out of Parse
+PASS: probe --threads exits 2
+PASS: probe --threads names the fault on stderr
+PASS: probe --threads prints usage
+PASS: probe --threads never crashes out of Parse
+PASS: probe --threds 4 exits 2
+PASS: probe --threds 4 names the fault on stderr
+PASS: probe --threds 4 prints usage
+PASS: probe --threds 4 never crashes out of Parse
+PASS: probe --filter ([ exits 2
+PASS: probe --filter ([ names the fault on stderr
+PASS: probe --filter ([ prints usage
+PASS: probe --filter ([ never crashes out of Parse
+PASS: probe extra exits 2
+PASS: probe extra names the fault on stderr
+PASS: probe extra prints usage
+PASS: probe extra never crashes out of Parse
+PASS: probe --game --out exits 2
+PASS: probe --game --out names the fault on stderr
+PASS: probe --game --out prints usage
+PASS: probe --game --out never crashes out of Parse
+PASS: probe --out --overwrite exits 2
+PASS: probe --out --overwrite names the fault on stderr
+PASS: probe --out --overwrite prints usage
+PASS: probe --out --overwrite never crashes out of Parse
+PASS: probe --usmap --overwrite exits 2
+PASS: probe --usmap --overwrite names the fault on stderr
+PASS: probe --usmap --overwrite prints usage
+PASS: probe --usmap --overwrite never crashes out of Parse
+PASS: probe --out -h exits 2
+PASS: probe --out -h names the fault on stderr
+PASS: probe --out -h prints usage
+PASS: probe --out -h never crashes out of Parse
+PASS: probe --game -? exits 2
+PASS: probe --game -? names the fault on stderr
+PASS: probe --game -? prints usage
+PASS: probe --game -? never crashes out of Parse
+PASS: --help exits 0
+PASS: --help prints the full usage
+PASS: -h exits 0
+PASS: -h prints the full usage
+PASS: probe --help exits 0
+PASS: probe --help prints the full usage
+PASS: valid flags with --help exit 0
+PASS: probe --out -foo --help exits 0
+PASS: probe --out -foo --help keeps the hyphen-prefixed value valid
+PASS: probe --filter --foo --help exits 0
+PASS: probe --filter --foo --help keeps the hyphen-prefixed value valid
+PASS: selftest-face-mean --help exits 0
+PASS: selftest-face-mean --help prints usage instead of running the self-test
+PASS: selftest-face-mean -h exits 0
+PASS: selftest-face-mean -h prints usage instead of running the self-test
+PASS: bare selftest-face-mean still exits 0
+PASS: bare selftest-face-mean still runs the regression
+PASS: no args still exits 1
+PASS: no args still prints usage
+EXTRACTOR_CLI_TEST: PASS checks=86
 == tools/test_extractor_config.py
 PASS: tables roots include TAT/Content/Destructibles/
 PASS: the Destructibles root keeps its trailing slash
@@ -178,6 +270,34 @@ PASS: PF_R32G32B32F matches the pinned library Supported flag
 PASS: PF_R32G32B32F block bytes are the library value (12)
 PASS: no supported format is reported as null (dead-branch guard)
 FACE_MEAN_TEST: PASS checks=48
+== tools/test_hygiene.py
+HYGIENE_PRODUCERS PASS hits=0 files=0 scanned=205
+== tools/test_key_contracts.py
+PASS: manifest carries the tat2.key_contracts/1 version pin
+PASS: manifest pins 38 files
+PASS: every contract entry is a non-empty string list
+PASS: contract covers payload files, not nested keys
+PASS: materials.json stays out of scope
+PASS: tables/quests.json stays out of scope
+PASS: localization/sources.json stays out of scope
+PASS: videos.json stays out of scope
+PASS: mesh_materials.json stays out of scope
+PASS: gameplay payloads covered
+PASS: gate passes on the real tree
+PASS: gate reports KEY_CONTRACTS PASS
+KEY_CONTRACTS FAILED: 1 failure(s)
+FAIL: gameplay/player_tools.json: top-level keys drifted (missing=['guard_melee'] extra=['guard_mele']); extend tools/generated_key_contracts.json deliberately
+PASS: top-level rename fails the gate
+KEY_CONTRACTS FAILED: 1 failure(s)
+FAIL: gameplay/player_tools.json: top-level keys drifted (missing=[] extra=['invented_key']); extend tools/generated_key_contracts.json deliberately
+PASS: top-level add fails the gate
+KEY_CONTRACTS FAILED: 1 failure(s)
+FAIL: gameplay/player_tools.json: top-level keys drifted (missing=['guard_melee'] extra=[]); extend tools/generated_key_contracts.json deliberately
+PASS: top-level drop fails the gate
+KEY_CONTRACTS FAILED: 1 failure(s)
+FAIL: gameplay/player_tools.json: top-level JSON is not an object
+PASS: non-dict payload fails the gate
+KEY_CONTRACTS_TEST PASS checks=16
 == tools/test_manifest_audit.py
 ok bootstrap + normal
 ok missing baseline fails then bootstrap
@@ -233,7 +353,7 @@ PASS: LootTheRoom row carries the authored 3300/1200/1200 s
 PASS: LootTheRoom row keeps its own quest graph
 PASS: Guildhall map row keeps the shipped 7200/2700/1800 s
 PASS: a missing mission row produces no invented duration
-Wrote 1 contracts + 5 mission durations + 0 loot goal ladders -> /tmp/tmpb_80quey/out/contracts.json
+Wrote 1 contracts + 5 mission durations + 0 loot goal ladders -> /tmp/tmpc9g2zdlc/out/contracts.json
 PASS: main keeps the Guildhall map window separate from the Cleanout row
 PASS: main includes Mission.Guildhall.LootTheRoom in mission_durations
 PASS: the Cleanout row is labelled as a side mission
@@ -258,7 +378,7 @@ PASS: 8-bit face mean keeps the historical values
 PASS: HDR without a linear mean exposes no invented energy
 PASS: a missing face file is rejected
 PASS: a non-finite face mean is rejected
-cubemaps: 2 converged, 0 rejected -> /tmp/tmpxm355c78/out/cubemaps.json
+cubemaps: 2 converged, 0 rejected -> /tmp/tmpbe6dulut/out/cubemaps.json
   cubemap_ground_floor_01      /Game/MaterialLibrary/Utility/cubemap_ground_floor_01 4x4 hdrlinear py_lum=0.000286 ny_lum=0.000286
   daylight                     /Game/MaterialLibrary/Utility/daylight 4x4 pngsrgb py_lum=0.294125 ny_lum=0.294125
 PASS: main writes the cubemap index schema
@@ -303,6 +423,82 @@ ok real: Curve_GamepadMoveThumbstickResponse emitted with keys
 ok real: Curve_GamepadLookEdgeBoost emitted with keys
 ok real: payload matches the game_data.gd curve contract
 PASS: 35 checks
+== tools/test_parse_devices_coverage.py
+wrote parser coverage (17 unclassified) -> /tmp/parse_devices_cov_b58h3zul/parser_coverage/parse_devices.json
+PASS: producer run ok
+PASS: coverage report written
+PASS: unknown param recorded
+DEVICES_COVERAGE_TEST PASS checks=3
+== tools/test_parse_devices.py
+PASS: fire binding is null (unplaced)
+PASS: fire binding labelled unplaced
+PASS: shooting asset path recorded
+PASS: absence reason cites the scan
+PASS: CDO LightIntensity authored 15
+PASS: CDO LightColor authored black
+PASS: OSELightEmitting fudge authored 5
+PASS: spot color authored D1E4FF
+PASS: spot intensity authored 15
+PASS: spot units lumens
+PASS: spot cones authored 30/36
+PASS: spot attenuation radius authored
+PASS: spot falloff authored 1.2
+PASS: spot light-function material recorded
+PASS: spot mount offset converted to metres
+PASS: turret defaults carry #127
+PASS: emitted fire binding is null, not invented
+PASS: turret source note cites the binding scan
+PASS: missing CDO aborts
+PASS: missing OSELightEmitting aborts
+PASS: missing SpotLight aborts
+DEVICES_PRODUCER_TEST PASS checks=21
+== tools/test_parse_gameplay.py
+PASS: scramble_enabled authored true
+PASS: try_auto_mantle_during_scramble authored true
+PASS: scramble base speed 100 cm/s -> 1.0 m/s
+PASS: scramble base duration 0.25 s
+PASS: scramble base JumpEnabled false
+PASS: scramble overrides pinned to S12/S13 (S24 pipe uses base)
+PASS: S12 Lattice scramble 250 cm/s
+PASS: S12 authored jump velocity (-420,0,420) cm/s
+PASS: S13 Ivy scramble 125 cm/s
+PASS: S13 MinStartSpeed -800 cm/s verbatim
+PASS: scramble by-name Lattice resolves via physmat map
+PASS: ledge ClimbHeight.max 250 -> 2.5 m
+PASS: wall_climb_enabled authored true
+PASS: width check authored false, emitted verbatim
+PASS: wall-climb JumpEnabled authored true
+PASS: wall-climb jump impulse (500,0,200) cm/s, no invented triplets
+PASS: regen period read from GE (0.1 s)
+PASS: regen coeff read from GE (0.25)
+PASS: regen formula unchanged, constants now authored
+PASS: mantle-from-crouch authored true
+PASS: crouch MinimumDistance authored 275, not the old 0.0 default
+PASS: detection multiplier authored 0.75, not the old 1.0 default
+PASS: smoke InitialLifeSpan authored 25, not a default
+PASS: missing _scrambleEnabled fails closed
+PASS: missing _scrambleSettings fails closed
+PASS: missing _surfaceScrambleSettingOverrides fails closed
+PASS: missing _ledgeSettings fails closed
+PASS: missing _wallClimbEnabled fails closed
+PASS: missing _checkIfWallIsWideEnoughToClimb fails closed
+PASS: missing TryToAutoMantleDuringScramble fails closed
+PASS: unknown scramble surface fails closed
+PASS: no silent default for _allowMantleFromCrouch
+PASS: no silent default for crouch MinimumDistance
+PASS: no silent default for DetectionMultiplier
+PASS: no silent default for smoke InitialLifeSpan
+PASS: no hardcoded regen 0.25/0.1 constants
+PASS: shock duration 3.0 s HasDuration
+PASS: shock damage-reduction x1.1
+PASS: shock move-speed x1.0
+PASS: shock HUD icon asset ref
+PASS: shock HUD style Negative
+PASS: shock HUD shows timer
+PASS: shock HUD shows stack count
+PASS: shock stack limit 20
+PASS: shock nested under guard_melee in player_tools.json
+GAMEPLAY_PRODUCER_TEST PASS checks=45
 == tools/test_parse_input.py
 ok fixture payload + contract
 ok fixture determinism
@@ -318,9 +514,58 @@ PASS: 10 checks
 == tools/test_parse_level_splines.py
 ..........
 ----------------------------------------------------------------------
-Ran 10 tests in 0.006s
+Ran 10 tests in 0.007s
 
 OK
+== tools/test_parse_materials_coverage.py
+material index: absent, using legacy name/path filter
+Resolved 0 materials (0 with real params) -> /tmp/parse_materials_cov_onbv2ueg/gen/materials.json
+albedo_source counts: {}
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_cov_onbv2ueg/gen/mesh_materials.json
+meshes with degenerate-filtered primitives: 0 (0 primitives)
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_cov_onbv2ueg/gen/mesh_materials_provenance.json
+wrote parser coverage (1 unclassified) -> /tmp/parse_materials_cov_onbv2ueg/gen/parser_coverage/parse_materials.json
+PASS: coverage report written
+PASS: unknown param recorded
+MATERIALS_COVERAGE_TEST PASS checks=2
+== tools/test_parse_materials.py
+PASS: MI_TeleScope_Inst present in materials.json
+PASS: MI_TeleScope_Inst orm binds RMA
+PASS: MI_TeleScope_Inst no phantom FloorLamp emissive
+PASS: MI_DresserTable_Inst present in materials.json
+PASS: MI_DresserTable_Inst orm binds RMA
+PASS: MI_DresserTable_Inst no phantom FloorLamp emissive
+material index: absent, using legacy name/path filter
+Resolved 2 materials (0 with real params) -> /tmp/parse_materials_test_aoz6kqq5/gen/materials.json
+albedo_source counts: {'authored': 1, 'none': 1}
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_aoz6kqq5/gen/mesh_materials.json
+meshes with degenerate-filtered primitives: 0 (0 primitives)
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_aoz6kqq5/gen/mesh_materials_provenance.json
+wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_aoz6kqq5/gen/parser_coverage/parse_materials.json
+PASS: synthetic child present
+PASS: synthetic parent present
+PASS: synthetic child no inherited emissive
+PASS: synthetic child orm binds RMA
+PASS: synthetic parent keeps emissive
+material index: absent, using legacy name/path filter
+Resolved 3 materials (0 with real params) -> /tmp/parse_materials_test_aoz6kqq5/gen2/materials.json
+albedo_source counts: {'authored': 2, 'none': 1}
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_aoz6kqq5/gen2/mesh_materials.json
+meshes with degenerate-filtered primitives: 0 (0 primitives)
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_aoz6kqq5/gen2/mesh_materials_provenance.json
+wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_aoz6kqq5/gen2/parser_coverage/parse_materials.json
+PASS: synthetic child with emissive keeps emissive
+material index: absent, using legacy name/path filter
+Resolved 5 materials (2 with real params) -> /tmp/parse_materials_test_aoz6kqq5/gen3/materials.json
+albedo_source counts: {'authored': 2, 'none': 3}
+Mapped 0 mesh material slot lists (0 GLB-ordered, 0 sidecar-fallback) -> /tmp/parse_materials_test_aoz6kqq5/gen3/mesh_materials.json
+meshes with degenerate-filtered primitives: 0 (0 primitives)
+wrote slot-order provenance (0 entries) -> /tmp/parse_materials_test_aoz6kqq5/gen3/mesh_materials_provenance.json
+wrote parser coverage (0 unclassified) -> /tmp/parse_materials_test_aoz6kqq5/gen3/parser_coverage/parse_materials.json
+PASS: inherited emissive texture survives when parent has colour
+PASS: inherited emissive colour survives
+
+PASS total: 14
 == tools/test_parse_project_ini.py
 ok parser nested structs
 ok parser indexed properties
@@ -353,6 +598,124 @@ ok raw values are the exact authored strings
 ok unmapped_keys is empty
 ok two runs are byte-identical
 PASS: 30 checks
+== tools/test_parse_umg.py
+PARSE_UMG_TEST PASS
+== tools/test_producer_cli.py
+t: CHECK PASS (2 file(s) identical)
+PASS: check_tree identical passes
+t: CHECK FAILED: 1 drifted file(s)
+  sub/b.json: differs from /tmp/producer_cli_test_a79sgw4p/real/sub/b.json
+PASS: check_tree drift fails
+t: CHECK FAILED: 1 drifted file(s)
+  a.json: missing in /tmp/producer_cli_test_a79sgw4p/real
+PASS: check_tree missing fails
+t: CHECK FAILED: producer wrote no files
+PASS: check_tree empty build fails
+PASS: parse_anim_meta --help exits 0
+PASS: parse_anim_meta --help advertises --check/--out-dir
+PASS: parse_anim_meta unknown flag exits 2, runs nothing
+PASS: parse_clues --help exits 0
+PASS: parse_clues --help advertises --check/--out-dir
+PASS: parse_clues unknown flag exits 2, runs nothing
+PASS: parse_containers --help exits 0
+PASS: parse_containers --help advertises --check/--out-dir
+PASS: parse_containers unknown flag exits 2, runs nothing
+PASS: parse_contracts --help exits 0
+PASS: parse_contracts --help advertises --check/--out-dir
+PASS: parse_contracts unknown flag exits 2, runs nothing
+PASS: parse_cubemap --help exits 0
+PASS: parse_cubemap --help advertises --check/--out-dir
+PASS: parse_cubemap unknown flag exits 2, runs nothing
+PASS: parse_devices --help exits 0
+PASS: parse_devices --help advertises --check/--out-dir
+PASS: parse_devices unknown flag exits 2, runs nothing
+PASS: parse_gameplay --help exits 0
+PASS: parse_gameplay --help advertises --check/--out-dir
+PASS: parse_gameplay unknown flag exits 2, runs nothing
+PASS: parse_hearing --help exits 0
+PASS: parse_hearing --help advertises --check/--out-dir
+PASS: parse_hearing unknown flag exits 2, runs nothing
+PASS: parse_interactables --help exits 0
+PASS: parse_interactables --help advertises --check/--out-dir
+PASS: parse_interactables unknown flag exits 2, runs nothing
+PASS: parse_loot --help exits 0
+PASS: parse_loot --help advertises --check/--out-dir
+PASS: parse_loot unknown flag exits 2, runs nothing
+PASS: parse_materials --help exits 0
+PASS: parse_materials --help advertises --check/--out-dir
+PASS: parse_materials unknown flag exits 2, runs nothing
+PASS: parse_niagara_overrides --help exits 0
+PASS: parse_niagara_overrides --help advertises --check/--out-dir
+PASS: parse_niagara_overrides unknown flag exits 2, runs nothing
+PASS: parse_quests --help exits 0
+PASS: parse_quests --help advertises --check/--out-dir
+PASS: parse_quests unknown flag exits 2, runs nothing
+PASS: parse_settings --help exits 0
+PASS: parse_settings --help advertises --check/--out-dir
+PASS: parse_settings unknown flag exits 2, runs nothing
+PASS: parse_spawners --help exits 0
+PASS: parse_spawners --help advertises --check/--out-dir
+PASS: parse_spawners unknown flag exits 2, runs nothing
+PASS: parse_state_tree --help exits 0
+PASS: parse_state_tree --help advertises --check/--out-dir
+PASS: parse_state_tree unknown flag exits 2, runs nothing
+PASS: parse_tables --help exits 0
+PASS: parse_tables --help advertises --check/--out-dir
+PASS: parse_tables unknown flag exits 2, runs nothing
+PASS: parse_unlocks --help exits 0
+PASS: parse_unlocks --help advertises --check/--out-dir
+PASS: parse_unlocks unknown flag exits 2, runs nothing
+PASS: parse_vfx --help exits 0
+PASS: parse_vfx --help advertises --check/--out-dir
+PASS: parse_vfx unknown flag exits 2, runs nothing
+PASS: parse_weather --help exits 0
+PASS: parse_weather --help advertises --check/--out-dir
+PASS: parse_weather unknown flag exits 2, runs nothing
+PASS: parse_spawners.find_bp_file ambiguity raises
+PASS: parse_spawners.find_bp_file documents package-path resolution
+PASS: parse_loot.find_bp_file ambiguity raises
+PASS: parse_loot.find_bp_file documents package-path resolution
+PASS: parse_anim_meta --check passes
+PASS: parse_anim_meta --check reports PASS
+PASS: parse_clues --check passes
+PASS: parse_clues --check reports PASS
+PASS: parse_containers --check passes
+PASS: parse_containers --check reports PASS
+PASS: parse_contracts --check passes
+PASS: parse_contracts --check reports PASS
+PASS: parse_cubemap --check passes
+PASS: parse_cubemap --check reports PASS
+PASS: parse_devices --check passes
+PASS: parse_devices --check reports PASS
+PASS: parse_gameplay --check passes
+PASS: parse_gameplay --check reports PASS
+PASS: parse_hearing --check passes
+PASS: parse_hearing --check reports PASS
+PASS: parse_interactables --check passes
+PASS: parse_interactables --check reports PASS
+PASS: parse_loot --check passes
+PASS: parse_loot --check reports PASS
+PASS: parse_materials --check passes
+PASS: parse_materials --check reports PASS
+PASS: parse_niagara_overrides --check passes
+PASS: parse_niagara_overrides --check reports PASS
+PASS: parse_quests --check passes
+PASS: parse_quests --check reports PASS
+PASS: parse_settings --check passes
+PASS: parse_settings --check reports PASS
+PASS: parse_spawners --check passes
+PASS: parse_spawners --check reports PASS
+PASS: parse_state_tree --check passes
+PASS: parse_state_tree --check reports PASS
+PASS: parse_unlocks --check passes
+PASS: parse_unlocks --check reports PASS
+PASS: parse_vfx --check passes
+PASS: parse_vfx --check reports PASS
+PASS: parse_weather --check passes
+PASS: parse_weather --check reports PASS
+PASS: spawners --out-dir exits 0
+PASS: spawners --out-dir byte-matches the real tree
+PRODUCER_CLI_TEST PASS checks=108
 == tools/test_stealthball_array.py
 PASS: PNG RGBA filter 0 round-trips
 PASS: PNG RGBA filter 1 round-trips
@@ -464,7 +827,7 @@ PASS: prompt contrast is high and unclipped
 PASS: briefing finds the 11 ink lines with no overflow
 PASS: pause dim ratio measures the darkened world
 PASS: pause blur ratio measures the softened world
-UI_PIXEL_STATS dir=/tmp/tmpx9z11oak frames=5
+UI_PIXEL_STATS dir=/tmp/tmp8q8w9k9m frames=5
   briefing@240x180  briefing lines=11 last_y=142 margin=20 overflow=False
   doors@240x160  prompt contrast=12.77 ink=400 clip=-
   pause@240x160  modal contrast=1.00 ink=800 clip=-  pause dim=0.4941 blur=0.0632
@@ -472,7 +835,7 @@ UI_PIXEL_STATS dir=/tmp/tmpx9z11oak frames=5
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS PASS rows=5
 PASS: clean capture reports PASS
-UI_PIXEL_STATS dir=/tmp/tmpx9z11oak frames=5
+UI_PIXEL_STATS dir=/tmp/tmp8q8w9k9m frames=5
   briefing@240x180  briefing lines=11 last_y=142 margin=20 overflow=False
   doors@240x160  prompt contrast=12.77 ink=400 clip=-
   pause@240x160  modal contrast=1.00 ink=800 clip=-  pause dim=0.4941 blur=0.0632
@@ -480,14 +843,14 @@ UI_PIXEL_STATS dir=/tmp/tmpx9z11oak frames=5
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS PASS rows=5
 PASS: clean capture passes --strict
-UI_PIXEL_STATS dir=/tmp/tmpilvmi_uv frames=2
+UI_PIXEL_STATS dir=/tmp/tmpi6z_bc9k frames=2
   doors_clip@240x160  prompt contrast=1.00 ink=490 clip=right
   safe_room@240x160  gem lit=0.078 ang=0.0 dir=[1.0, 0.0] ring=5px  compass rule_row=41 thick=2 span=160 heading=NE
 UI_PIXEL_STATS FAIL doors_clip@240x160 prompt contrast 1.00 < 4.5
 UI_PIXEL_STATS FAIL doors_clip@240x160 prompt text clipped at right
 UI_PIXEL_STATS SUMMARY rows=2 fails=2
 PASS: text clipped at the ROI edge fails --strict
-UI_PIXEL_STATS dir=/tmp/tmparvhi1eo frames=2
+UI_PIXEL_STATS dir=/tmp/tmp06az1g0z frames=2
   pause@240x160  modal contrast=1.00 ink=1072 clip=-  pause dim=0.498 blur=0.8911
   pause_backdrop@240x160  modal contrast=1.00 ink=672 clip=-
 UI_PIXEL_STATS FAIL pause@240x160 blur_ratio 0.89 > 0.60
@@ -495,18 +858,27 @@ UI_PIXEL_STATS SUMMARY rows=2 fails=1
 PASS: an unblurred pause pair fails --strict
 UI_PIXEL_STATS_TEST PASS checks=15
 == tools/test_usd_to_gltf_duration.py
+test_case_only_wardrobe_miss_resolves_by_stem (__main__.AuthoredLengthLookupTest.test_case_only_wardrobe_miss_resolves_by_stem) ... ok
+test_direct_mapping_prefers_segment_over_usda (__main__.AuthoredLengthLookupTest.test_direct_mapping_prefers_segment_over_usda) ... ok
+test_length_mirrors_parse_anim_meta_rounding (__main__.AuthoredLengthLookupTest.test_length_mirrors_parse_anim_meta_rounding) ... ok
+test_missing_dump_returns_none (__main__.AuthoredLengthLookupTest.test_missing_dump_returns_none) ... ok
+test_stem_fallback_keeps_package_identity (__main__.AuthoredLengthLookupTest.test_stem_fallback_keeps_package_identity) ... ok
+test_authored_override_is_exact_for_near_miss_montages (__main__.ComputeRenderFpsTest.test_authored_override_is_exact_for_near_miss_montages) ... ok
 test_errors_are_one_sample_interval (__main__.ComputeRenderFpsTest.test_errors_are_one_sample_interval) ... ok
 test_fps_fps_base_reproduce_the_requested_rate (__main__.ComputeRenderFpsTest.test_fps_fps_base_reproduce_the_requested_rate) ... ok
 test_fractional_sample_rate_is_exact (__main__.ComputeRenderFpsTest.test_fractional_sample_rate_is_exact) ... ok
 test_integer_sample_rate_is_exact (__main__.ComputeRenderFpsTest.test_integer_sample_rate_is_exact) ... ok
+test_invalid_authored_falls_back_to_usda (__main__.ComputeRenderFpsTest.test_invalid_authored_falls_back_to_usda) ... ok
 test_legacy_fps_equals_tps_is_short (__main__.ComputeRenderFpsTest.test_legacy_fps_equals_tps_is_short) ... ok
 test_missing_inputs_keep_legacy_behaviour (__main__.ComputeRenderFpsTest.test_missing_inputs_keep_legacy_behaviour) ... ok
+test_paperstack_unequip_prefers_authored_segment (__main__.ComputeRenderFpsTest.test_paperstack_unequip_prefers_authored_segment) ... ok
 test_two_key_clip_spanning_the_full_clip (__main__.ComputeRenderFpsTest.test_two_key_clip_spanning_the_full_clip) ... ok
 test_two_key_two_sample_clip (__main__.ComputeRenderFpsTest.test_two_key_two_sample_clip) ... ok
+test_zero_span_ignores_authored_override (__main__.ComputeRenderFpsTest.test_zero_span_ignores_authored_override) ... ok
 test_zero_span_single_pose_is_left_alone (__main__.ComputeRenderFpsTest.test_zero_span_single_pose_is_left_alone) ... ok
 
 ----------------------------------------------------------------------
-Ran 9 tests in 0.001s
+Ran 18 tests in 0.003s
 
 OK
 PASS positive merge + per-map areas
@@ -528,4 +900,4 @@ FETCH_VGMSTREAM_TEST checks=7 fails=0
 PRODUCER_TESTS PASS
 
 EXIT: 0
-FINISHED: 2026-12-01T00:36:03-05:00
+FINISHED: 2026-12-02T14:05:31-05:00

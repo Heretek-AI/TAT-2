@@ -1,14 +1,14 @@
 == FINAL_GATE string_audit
 COMMAND: make string-audit
 CWD: .
-STARTED: 2026-12-01T00:36:03-05:00
+STARTED: 2026-12-02T14:05:31-05:00
 
 python3 build/qa/w9/p3_string_audit.py --min-routed 306 --min-authored 195 --max-invented 112
 UI_STRINGS total=311 routed=311 authored=199 routed_authored=199 invented=112
 UI_STRINGS GATE PASS routed=311 authored=199 invented=112
 COVERAGE routed/total=1.0000
 COVERAGE authored_routed/authored=1.0000
-KINDS _loc=5 _loc_upper=5 loc=127 loc_template=4 st_template=9 st_text=83 st_upper=78
+KINDS _loc=5 _loc_upper=5 loc=128 loc_template=4 st_template=9 st_text=83 st_upper=77
   game/src/ui/hud.gd: 69/69 routed
   game/src/ui/mission_prep_ui.gd: 34/34 routed
   game/src/ui/wardrobe_ui.gd: 28/28 routed
@@ -18,13 +18,13 @@ KINDS _loc=5 _loc_upper=5 loc=127 loc_template=4 st_template=9 st_text=83 st_upp
   game/src/ui/post_match_ui.gd: 21/21 routed
   game/src/ui/mobile_touch_ui.gd: 16/16 routed
   game/src/ui/settings_ui.gd: 15/15 routed
-  game/src/ui/main_menu.gd: 14/14 routed
+  game/src/ui/main_menu.gd: 13/13 routed
   game/src/interact/loot_container.gd: 10/10 routed
   game/src/ui/progression_ui.gd: 9/9 routed
   game/src/ui/tutorial_ui.gd: 5/5 routed
   game/src/interact/clue_item.gd: 3/3 routed
+  game/src/missions/den_interactables/den_gramophone_area.gd: 3/3 routed
   game/src/ui/loading_screen.gd: 2/2 routed
-  game/src/missions/den_interactables/den_gramophone_area.gd: 2/2 routed
   game/src/missions/den_interactables/den_telescope_area.gd: 2/2 routed
   game/src/missions/den_interactables/den_decoration_pedestal.gd: 1/1 routed
   game/src/missions/den_interactables/den_ledger_area.gd: 1/1 routed
@@ -32,4 +32,4 @@ KINDS _loc=5 _loc_upper=5 loc=127 loc_template=4 st_template=9 st_text=83 st_upp
   game/src/missions/den_interactables/den_wardrobe_area.gd: 1/1 routed
 
 EXIT: 0
-FINISHED: 2026-12-01T00:36:03-05:00
+FINISHED: 2026-12-02T14:05:31-05:00

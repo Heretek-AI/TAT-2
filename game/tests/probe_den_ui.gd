@@ -9,6 +9,11 @@ const SETTLE: int = 30
 var _fails: int = 0
 var _checks: int = 0
 
+func _initialize() -> void:
+	# Without this the SceneTree idles forever and the gate hits its timeout:
+	# the probe defines `_run()` but nothing used to call it (fixed 2026-12-02).
+	_run.call_deferred()
+
 func _check(ok: bool, name: String, detail: String) -> void:
 	_checks += 1
 	if ok:

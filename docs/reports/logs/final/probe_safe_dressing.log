@@ -1,0 +1,62 @@
+== FINAL_GATE probe_safe_dressing
+COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_safe_dressing.gd
+CWD: .
+STARTED: 2026-12-02T13:51:28-05:00
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Multi' (fallbacks=1, cap=64)
+     at: push_warning (core/variant/variant_utility.cpp:1033)
+     GDScript backtrace (most recent call first):
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
+WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Vault' (fallbacks=2, cap=64)
+     at: push_warning (core/variant/variant_utility.cpp:1033)
+     GDScript backtrace (most recent call first):
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
+WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Clue' (fallbacks=3, cap=64)
+     at: push_warning (core/variant/variant_utility.cpp:1033)
+     GDScript backtrace (most recent call first):
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
+TAT-2 Loc: reverse map built from sources.json (3404 keys)
+TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
+INPUT_TABLE source=generated rows=91 shipping=91 actions=52
+INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
+SAFE_DRESSING probe: issue-#97 authored presence + offset derivation
+  ok: safe_room_dressing.gd compiles
+  ok: dressing node instantiated
+  ok: authored oval sconce row present (-13.3649, 28.3694, 78.842)
+  ok: dressing anchor x/z is the authored sconce mount ((-13.3649, 24.4509, 78.842))
+  ok: dressing anchor y is the authored Area7 floor top 24.4509 (GB_Floor_6x6 23.9509 + 0.5)
+  ok: authored poster row present (Graham1/Graham2/WantedE on the safe-room wall)
+  ok: authored wall panel origin west of the poster run found (x=-16.1557)
+  ok: poster mesh AABBs resolved through the live loader (Graham/E/SPIDER)
+  ok: SafeRoomPortalTrigger node exists and is an Area3D
+  ok: trigger is inert: monitoring off (detects nothing, extracts nothing)
+  ok: trigger is inert: layer/mask 0
+  ok: trigger stays out of escape_points (14 authored endgame markers own that group)
+  ok: trigger volume is the authored SummonBox BoxExtent (92.07361 x 12.25 x 119.341095 cm): (1.841472, 2.386822, 0.245)
+  ok: trigger centred on the portal outline
+  ok: portal base sits on the authored floor line
+  ok: no dressing-subtree node joins escape_points (S5.8c pins 14 live gates)
+  ok: all derivation rows re-readable (panel origin, Graham1/2, WantedE + bases)
+  ok: flyer x is the poster-free run midpoint (panel -16.1557 / Graham1w -15.2032 -> -15.6795, got -15.6796)
+  ok: flyer y is authored WantedE's centre height (25.7979, got 25.7979)
+  ok: flyer z is authored WantedE's poster plane (78.8301, got 78.8301)
+  ok: flyer clears the panel origin and Graham1 by >= 0.15 m each side
+  ok: lamp cage base is 5 mm above tilted E's top (E-top 26.1650, lamp 26.1701)
+  ok: lamp cage clears the poster row (no clip)
+  ok: portal west edge stands >= 0.04 m east of tilted Graham2's east edge (-12.4143 vs -12.4645)
+  ok: dressing report() covers the trigger
+SAFE_DRESSING PASS checks=25 fails=0
+
+EXIT: 0
+FINISHED: 2026-12-02T13:51:29-05:00

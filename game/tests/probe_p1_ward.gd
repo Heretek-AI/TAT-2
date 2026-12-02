@@ -308,7 +308,27 @@ func _run() -> void:
 	if spot != null:
 		var col: Color = spot.light_color
 		var spot_dir: Vector3 = -spot.global_transform.basis.z
-		var authored_down_ok: bool = absf(spot_dir.y + 1.0) < 0.01
+		# The authored alarm swivels (#120): `_swivelAngle = 30` at the variant
+		# root, so the crimson spot legitimately leaves straight-down by up to
+		# 15 deg. Pin the authored sweep envelope and the aim relative to the
+		# register forward instead of a static down pose (pre-swivel assertion).
+		var alarm_xf: Transform3D = _record_transform(alarm_rec)
+		var authored_fwd: Vector3 = alarm_xf.basis.x.normalized()
+		var half_swivel: float = deg_to_rad(float(alarm.get("swivel_angle_deg")) * 0.5)
+		var offset: float = float(alarm.call("_swivel_offset_rad"))
+		var expected_dir: Vector3 = authored_fwd.rotated(alarm_xf.basis.y.normalized(), offset)
+		_check(absf(authored_fwd.y + 1.0) < 0.001,
+			"authored alarm-eye forward is straight down (register record basis)",
+			"authored forward=%s" % authored_fwd)
+		_check(absf(half_swivel - deg_to_rad(15.0)) < 0.001,
+			"authored swivel half-angle = 15 deg (_swivelAngle 30 at the variant root)",
+			"half=%.2f deg" % rad_to_deg(half_swivel))
+		_check(absf(offset) <= half_swivel + 0.0001,
+			"crimson spot stays inside the authored 30 deg sweep envelope",
+			"offset=%.2f deg envelope=%.2f deg" % [rad_to_deg(offset), rad_to_deg(half_swivel)])
+		_check(spot_dir.distance_to(expected_dir) < 0.001,
+			"spot aims along the authored alarm-eye forward rotated by the swivel offset",
+			"spot dir=%s expected=%s offset=%.2f deg" % [spot_dir, expected_dir, rad_to_deg(offset)])
 		_check(absf(col.r - KF29_ALARM_COLOR.r) < 0.001 and absf(col.g - KF29_ALARM_COLOR.g) < 0.001 and absf(col.b - KF29_ALARM_COLOR.b) < 0.001,
 			"crimson colour = (1.0, 0.07, 0.05) [KF29 approximation]", "alarm colour=%s" % col)
 		_check(absf(spot.light_energy - KF29_ALARM_ENERGY) < 0.001,
@@ -316,12 +336,23 @@ func _run() -> void:
 		_check(spot.spot_range >= AUTHORED_ALARM_RANGE_M - 0.01 and absf(spot.spot_angle - 32.0) < 0.001,
 			"spot range uses the authored 15.33 m; angle is the documented KF29 32 deg wash",
 			"spot range=%.2f angle=%.1f" % [spot.spot_range, spot.spot_angle])
-		_check(authored_down_ok, "spot aims along the authored alarm-eye forward (straight down)",
-			"spot dir=%s" % spot_dir)
 	alarm.call("reset_alarm")
 	await process_frame
 	_check(alarm.get_node_or_null("CrimsonAlarmSpot") == null, "alarm reset frees the crimson spotlight",
 		"spot survived reset_alarm")
+	# Swivel at rest: the aim must be exactly the authored forward (no residual
+	# tilt). Independent pin of the spot direction with the sweep disabled.
+	alarm.set("swivel_seconds", 0.0)
+	alarm.call("trigger_alarm")
+	await process_frame
+	var fixed_spot: SpotLight3D = alarm.get_node_or_null("CrimsonAlarmSpot") as SpotLight3D
+	var fixed_fwd: Vector3 = _record_transform(alarm_rec).basis.x.normalized()
+	var fixed_dir: Vector3 = -fixed_spot.global_transform.basis.z if fixed_spot != null else Vector3.ZERO
+	_check(fixed_spot != null and fixed_dir.distance_to(fixed_fwd) < 0.001,
+		"with the swivel at rest the spot is exactly the authored forward",
+		"spot dir=%s authored=%s" % [fixed_dir, fixed_fwd])
+	alarm.call("reset_alarm")
+	await process_frame
 
 	# ---- 5. HUD status icon (UI5-06) --------------------------------------
 	var hud_scr: GDScript = load(HUD_SCRIPT) as GDScript

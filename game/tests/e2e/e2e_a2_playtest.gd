@@ -520,8 +520,24 @@ func _material_detail(mat: Material) -> String:
 func _node_material_detail(n: Node) -> String:
 	var parts: Array[String] = []
 	var mats: Array[Material] = _mesh_surfaces(n)
-	for s: int in range(mini(mats.size(), 4)):
-		parts.append("[%d]%s" % [s, _material_detail(mats[s])])
+	parts.append("surfaces=%d" % mats.size())
+	# A merged render node can carry dozens of surfaces; printing the first four
+	# hid the actual offender (the A2-WHITE key is the merged node's first
+	# `ue_mesh`, not necessarily the white one). Name every near-white surface
+	# first, then fall back to the first four for context.
+	var shown: int = 0
+	for s: int in range(mats.size()):
+		var m: Material = mats[s]
+		if not _material_is_near_white(m):
+			continue
+		var res: String = m.resource_path if m != null else "<null>"
+		parts.append("[%d]NEAR_WHITE res=%s %s" % [s, res if res != "" else "<runtime>", _material_detail(m)])
+		shown += 1
+		if shown >= 6:
+			break
+	if shown == 0:
+		for s: int in range(mini(mats.size(), 4)):
+			parts.append("[%d]%s" % [s, _material_detail(mats[s])])
 	return " | ".join(PackedStringArray(parts))
 
 

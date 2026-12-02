@@ -216,8 +216,10 @@ def main() -> None:
         "Exporter exposes the counted failure total",
     )
     check(
-        'if (args[0] == "selftest-face-mean") return Exporter.SelfTestFaceMean();'
-        in program,
+        'if (args[0] == "selftest-face-mean")' in program
+        and program.index('if (args[0] == "selftest-face-mean")')
+        < program.index("provider.Mount();")
+        and "return Exporter.SelfTestFaceMean();" in program,
         "Program.cs routes the face-mean self-test before any pak mount",
     )
 

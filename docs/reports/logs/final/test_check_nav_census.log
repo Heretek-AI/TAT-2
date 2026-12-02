@@ -1,0 +1,16 @@
+== FINAL_GATE test_check_nav_census
+COMMAND: python3 ./build/qa/test_check_nav_census.py
+CWD: .
+STARTED: 2026-12-02T14:05:31-05:00
+
+PASS happy_path
+PASS baseline_drift
+PASS producer_drift
+PASS missing_baseline
+PASS baseline_type_float
+PASS baseline_type_bool
+PASS baseline_type_null
+CHECK_NAV_CENSUS_TEST PASS checks=7 fails=0
+
+EXIT: 0
+FINISHED: 2026-12-02T14:05:31-05:00

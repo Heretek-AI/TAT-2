@@ -1186,8 +1186,15 @@ func _on_hud_node_added(n: Node) -> void:
 		call_deferred("_hide_loot_label_if_grouped", n)
 
 
-func _hide_loot_label_if_grouped(n: Node) -> void:
-	if n != null and is_instance_valid(n) and n.is_in_group("loot"):
+func _hide_loot_label_if_grouped(n) -> void:
+	# `n` must stay untyped: this runs deferred, and `node_added` fires for
+	# nodes that can be freed before the call is delivered. A typed `Node`
+	# parameter then fails to bind the freed Object ("Cannot convert argument 1
+	# from Object to Object") once per freed node -- measured 6,062 times in one
+	# E2E run, which buried every other ERROR class in the errscan gate.
+	if n == null or not is_instance_valid(n):
+		return
+	if n.is_in_group("loot"):
 		_hide_loot_label(n)
 
 

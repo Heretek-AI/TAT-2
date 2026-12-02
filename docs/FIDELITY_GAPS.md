@@ -6,6 +6,71 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
+## Integration final — 2026-12-02 (72-gate baseline)
+
+The 2026-12-02 integration branch closes the final-gate work at `39ac9a8`: **72/72 gates exit 0** in one
+serial `build/qa/run_final_gates.sh` run (logs in `docs/reports/logs/final/`), compile **264/0**,
+run_tests **357** `fails=0`, M2 **12/0**, E2E **311/311**, gate manifest **135**/96/39/0, audit
+**12664/12703**, errscan `new=0`, and the ratchet re-stamped `measured_on=39ac9a8`.
+
+Four gate defects were fixed at the source, not suppressed: the runner asserted `EXPECTED_GATES=67` while
+declaring 72 (now 72); `_play_knockout_gloat` called `get_tree()` on a detached controller (now guarded);
+`git`-visible `P0B_PREFIX=''` was masked by `${VAR:-default}` in `p0b_live_capture.sh` (now refused with
+exit 2); and the audio/VO markers had drifted from 135/60 to the measured 167/64. The `.ctex` "missing
+textures" were an incomplete import cache caused by a self-referential `game/assets/ue/ue` symlink, not
+missing source assets; removing it and running the documented `--import` restored the three textures
+without changing an allowlist. The documented `Thieves' Den` port copy is at `_map_display_name`,
+`contract_table_ui.gd:384` (`hud.gd:4238` twin).
+
+**Still open after this wave:** #276 (abilities batch 1 in PR #295; 53 remain), #277, #278, #279, #282,
+#283, #284, #285, #258, #262, #264, #254, #248/#91, #98, #81 (M2 clock policy), and the human-only
+#13/#87/#88.
+
+## Wave 2026-12-02 — Wave 1 remediation, playtest fixes, three audit waves
+
+Merged at `099f559` (17 PRs). Full ledger: [`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md);
+audit method and corrections: [`docs/reports/audit-wave2-20261202.md`](reports/audit-wave2-20261202.md).
+
+**Closed this wave (code + measured):** turret head/smoke (#253), zipwire release detach and the permanent
+tool-swing death after a crank (#254 partial), Den prompt/gramophone/candle/telescope (#255), door leaves (#256),
+safe-house HUD icon (#257), 9 dropped device params + `MRO` ORM alias (#261), GLB authored-slot→surface map
+(#260), plugin-media/dead-RTPC/video triggers (#263), one `reset_run` per deploy + entry-path coherence (#259),
+parser coverage accounting (#287), ESC focus stamp on six screens (#281), authored 1.0 m zipwire arrival (#280),
+nav door links registered on mission boot (#274), and the mantle clip resolution probe (#286 — the role table,
+the 18 `AN_Mantle_*` GLBs and `anims_manifest.json` are all correct and the clip plays headless; the original
+"no animation" symptom needs a fresh playtest to confirm or re-open).
+
+**Gate finds this wave (both were stale/incorrect, not gameplay defects):**
+- **A2-WHITE had 3 unexplained near-white meshes.** The slot map wrote `-1` ("no_glb_primitive") for four
+  surfaces whose GLB primitive *does* carry a material — the second occurrence of a repeated authored material
+  cannot match by full path because the sidecar records a different path variant. The loader honours `-1` as
+  "dropped", so those surfaces kept the glTF-default white. `parse_materials` now falls back to the same index
+  when the emitted slot is non-empty (recorded as `positional_material_fallbacks`), which rebinds exactly four
+  surfaces and leaves `mesh_materials.json` byte-identical. **A2-WHITE `unexplained=0`.**
+- **Six E2E zipwire cases still pressed RMB.** #247 moved the crank to the authored `AbilityActionPrimaryHold`
+  (LMB-hold); the E2E was last green before that PR. The cases were rewritten to the authored mapping (PR #293),
+  including T1-10-H, whose old "release pauses, re-press resumes" assertion described the removed RMB behaviour
+  and is now an explicit detach assertion.
+
+**New gaps recorded (not yet implemented):**
+- **205 of 213 authored montages never play**, 317 notifies unused (#277).
+- **~175 gameplay-bearing `TimelineComponent` records unported** (#278): 135 goo pipes, 12 vault doors,
+  10 secret bookcases, 57 secret thin-wall stash pairs, 4 gates, 2 ladders, 4 portals, 14 vents.
+- **58 authored abilities have no port implementation**; 4 port tools have no authored ability (#276). A 10-batch
+  plan is posted on the issue; no batch is implemented.
+- **Niagara**: 84/120 systems never placed, renderers collapsed to additive billboards, 46/49 override keys ignored (#279).
+- **`CT_WireCrank.CrankDuration` is evaluated at authored level 0** (6.0 s). Levels 1–2 (5.0 / 4.0 s) are
+  unreachable until upgrade-rank tracking exists — labelled `PORT_DECISION`, not a wire-up (#280).
+- **Dead generated keys**: `turret.fire_vfx`, `detection.json`, `clues.npc_spawners` (#263/#264 family).
+- **UE 5.5 reference deltas**: menu BGM where the shipped game is silent, loading not muted, mistimed countdown/VO,
+  unmapped scripted VO (#282); Vistara prompt/feedback (#283); per-scene lighting foyer +28.4 %, parlor +28.4 %,
+  street +25.4 %, safe room +87.3 %, cooler/desaturated (#284); 18 of 30 keyframes unverifiable for capture-coverage
+  reasons, not code (#285).
+
+**Correction ledger (claims withdrawn after re-measure):** the geometry audit's `SM_FacadeLrgA_Mid` "lost surface"
+claim (3 authored = 3 GLB primitives, withdrawn) and the 3,365-placement figure (real drops: 118 total / 81 genuine
+unique-material losses); `#236`'s guard cap closed as measured — no authored per-difficulty count exists.
+
 ## Docs/ratchet refresh — 2026-12-01 (headlines only, no new gate run)
 
 Tip `dd1f193` (PR #147 merge). No Godot run: gate evidence is unchanged from
@@ -510,7 +575,12 @@ P1).
   `(0.1334, 1.0, 0.0)`), and a beam trip seals both and raises the jaw-trap
   status icon. Contact-dwell shatter → ward/vine collapse + crimson alarm
   spotlight (authored cone 15° / range 15.32772 m; colour/energy `APPROX_LIGHT`)
-  + `guard_alerted` sting. The Kismet shatter trigger is a `PORT_DECISION`
+  + `guard_alerted` sting. The crimson spot **sweeps the authored
+  `_swivelAngle = 30` envelope** (±15°, `_swivelPauseSeconds = 5` at this
+  variant root, trapezoid opening on a `+amp` dwell per #120), so a still frame
+  can legitimately show it 15° off vertical; `probe_p1_ward` pins the register
+  forward, the 15° half-angle, the envelope, and the aim relative to the live
+  offset. The Kismet shatter trigger is a `PORT_DECISION`
   (HL-3). V6-04, G5-03, G5-04, V1-07, UI5-06 scoreable.
 - **Street / car / gate / MACLEOD (S13–S20/KF15–16/18/23) — present.** The
   authored `BP_Automobile_Truck_A_Alarm_C_3` carries `[F] INTERACT`, the

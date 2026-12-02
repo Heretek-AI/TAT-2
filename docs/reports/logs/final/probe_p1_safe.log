@@ -1,31 +1,31 @@
 == FINAL_GATE probe_p1_safe
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_p1_safe.gd
 CWD: .
-STARTED: 2026-12-01T00:15:29-05:00
+STARTED: 2026-12-02T13:48:05-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Multi' (fallbacks=1, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Vault' (fallbacks=2, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Clue' (fallbacks=3, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
@@ -37,7 +37,7 @@ A. safe-room dressing build (authored meshes through the live loader)
   ok: dressing node instantiated
   ok: dressing node is named SafeRoomDressing (SafeRoomDressing)
   ok: dressing anchored on the authored sconce wall face (-13.3649, 24.4509, 78.842)
-  report: P1-SAFE dressing: anchor=(-13.3649, 24.4509, 78.842) portal=portal lantern=lantern flyer=spider_flyer missing_meshes=0 missing_materials=0
+  report: P1-SAFE dressing: anchor=(-13.3649, 24.4509, 78.842) portal=portal trigger=trigger lantern=lantern flyer=spider_flyer missing_meshes=0 missing_materials=0
   ok: SafeRoomPortalOutline node exists
   ok: portal outline visible in the safe room
   ok: portal outline is a QuadMesh wall card
@@ -64,18 +64,22 @@ A. safe-room dressing build (authored meshes through the live loader)
   ok: spot shadow off (authored LampCastShadow false)
   ok: unlit prompt is [F] TURN ON ([F] TURN ON)
   ok: lantern starts unlit: light hidden
+  ok: no SFX requested before the first player toggle
   ok: lantern starts unlit: flame shape hidden
   ok: interact #1 lights the lantern
   ok: interact #1 shows the warm spot
   ok: interact #1 shows the emissive flame
   ok: lit prompt is [F] TURN OFF ([F] TURN OFF)
   ok: interact #1 drives the glass emission on
+  ok: toggle edge requests the authored On cue after interact #1 (lantern_on)
+  ok: lit prompt routes through InputGlyphs, not a hardcoded keycap ([F] TURN OFF)
   ok: interact #2 turns the lantern off
   ok: interact #2 hides the warm spot
   ok: interact #2 hides the emissive flame
   ok: interact #2 drives the glass emission off
   ok: prompt flips back to [F] TURN ON
   ok: toggled signal fired on then off ([true, false])
+  ok: toggle edge requests the authored Off cue after interact #2 (lantern_off)
   ok: interact point targets the lantern body, not the wall anchor
   ok: SafeRoomSpiderFlyer node exists
   ok: flyer mesh resolved (SM_PosterWantedA)
@@ -111,8 +115,12 @@ C. authored-data pins (read-only)
   ok: authored LampCastShadow false
   ok: authored LightColor #FFC277
   ok: authored EmisShapeColor #FFD08E
+  ok: authored CDO OnSound is Play_Prop_Gaslamp_Interact_On (AkAudioEvent'Play_Prop_Gaslamp_Interact_On')
+  ok: authored CDO OffSound is Play_Prop_Gaslamp_Interact_Off (AkAudioEvent'Play_Prop_Gaslamp_Interact_Off')
   ok: ST_Interactables.PromptTurnOn is 'Turn On'
   ok: ST_Interactables.PromptTurnOff is 'Turn Off'
+  ok: lantern_on cue resolves a real clip (Play_Prop_Gaslamp_Interact_On media present)
+  ok: lantern_off cue resolves a real clip (Play_Prop_Gaslamp_Interact_Off media present)
   ok: authored brick wall panel on the Area7 safe-room north wall (SM_Urban_Ext_Wall_4x6 at z=78.5417)
   ok: authored oval sconce at -13.3649, 28.3694, 78.842 (SM_WallLightB + MI_LightsSetB)
   ok: dressing floor is the Area7 GB_Floor_6x6 top 24.4509 (authored y 23.9509 + 0.5), never an invented 25.0
@@ -126,7 +134,11 @@ C. authored-data pins (read-only)
   ok: BP_TATSafeRoom_C_0 keeps the authored SafeRoomIndex 6 (0-based: SafeRoom7)
   ok: Area6_PlayerStart keeps its authored AreaIndex 6 (1-based; not the contract spawn)
   ok: Area7 starts (AreaIndex 7) sit at the linked P-level spawn location
-P1_SAFE PASS checks=91 fails=0 skips=0
+P1_SAFE PASS checks=99 fails=0 skips=0
+WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 4 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
 
 EXIT: 0
-FINISHED: 2026-12-01T00:15:31-05:00
+FINISHED: 2026-12-02T13:48:07-05:00

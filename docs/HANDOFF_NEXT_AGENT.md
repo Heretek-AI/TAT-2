@@ -1,13 +1,104 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `dd1f193` (`main`, PR #147 merge).
-**Wave-20261201 code/gate head:** `bb1fc88`; one serial **64-gate** run,
-`FINAL_GATES PASS gates=64`, logs in `docs/reports/logs/final/`
-(plus `/tmp/opencode/final_gates_b1fc88.log`, `EXIT:0`). PR #147 merged the
-integrator report/census/P0/logs/GPU at `bb1fc88` with the gate evidence
-unchanged (scrubbed machine paths only).
-**Previous baselines:** W12 `a0030f6` (`measured_on`, still the ratchet pin);
-Wave-1 `3424544` (63 gates); Alpha T2/T3 `e4cb482` (64 gates, superseded).
+## 0. RESUME POINT — 2026-12-02 (~11:30 local) — integration gate GREEN
+
+**Repo** `<repo>` · **`main`** `b9730e1` · **integration branch** `chore/integration-final`
+**@ `39ac9a8`** (the measured tree), not yet merged.
+
+**72/72 gates, exit 0** at `39ac9a8` — `FINAL_GATES PASS head=39ac9a8… gates=72` — one serial
+`build/qa/run_final_gates.sh` run; logs are committed in `docs/reports/logs/final/`. The ratchet is
+re-stamped `measured_on=39ac9a8`, `report` = `docs/reports/wave-20261202-playthrough-audit.md` (which
+quotes `compile | 264/0`, `run_tests | 357`, `M2 | 12`, `E2E | 311/311`, `12664/12703`), the poststamp
+is regenerated through `build/qa/poststamp_gate_ratchet.sh`, and `make gate-ratchet` PASSes.
+
+### 0.1 Already measured — do not redo
+
+| Gate | Value | Where |
+|---|---|---|
+| compile | **264 checked, 0 broken** | `docs/reports/logs/final/compile.log` |
+| `run_tests` | **357 PASS**, `SUMMARY: fails=0`, suites to **140** | `run_tests.log` |
+| `test_m2_player` | `M2_SUMMARY: fails=0` — **only with `--fixed-fps 10`** (bare run fails M2.3; that is #81) | `m2.log` |
+| E2E | **`SUMMARY: fails=0 passed=311 total=311`** | `e2e.log` |
+| P1 probes | SAFE **99**, WARD **73**, DOORS 49, BEAMS 9, STREET 31 | `probe_p1_*.log` |
+| A2-WHITE | `unexplained=0 allowlisted=3` | `e2e_a2.log` |
+| gate manifest | `135 tracked / 96 reachable / 39 retired / 0 orphans` | `gate_manifest.log` |
+| audit | **AUDIT PASS**, disk-backed coverage **12664/12703** | `audit.log` |
+| errscan | `E2E_ERRSCAN PASS e2e=31/33 e2e_a2=0/2 run_tests=511/638 new=0` | `e2e_errscan.log` |
+| audio / VO / P5 filter | audio **167/0**, VO **64/0**, capture filter **11/11** | `test_audio_control.log`, `test_vo_director.log`, `test_capture_p5_filter.log` |
+| locks / nav / GC | locks **162** = 152 containers + 10 doors; NAV 97/0; GC 55/0 | `probe_lock_inventory.log`, `nav_runtime_probe.log`, `probe_gc_destruction.log` |
+
+### 0.2 What is left, in order
+
+1. **Resume the existing PR #296** (do not push a new branch and do not open a second PR).
+   `chore/integration-final` is already pushed and PR #296 already exists; pass
+   `hygiene / No machine-local paths` plus Sonar/CodeQL, keep every review thread resolved, and merge
+   (squash, delete branch) once CI is clean.
+2. **Merge the ready PRs after the baseline is on main:** #233 (rebases cleanly), #294 (UMG
+   check-consumers), #295 (abilities batch 1). Re-run their checks on the rebased heads.
+3. **Close #202** with the re-stamp evidence (`measured_on=39ac9a8`, poststamp, wave report).
+4. **Remaining defect backlog:** #276 (53 of 58 abilities remain; batch 1 is PR #295), #277, #278,
+   #279, #282, #283, #284, #285, #258, #262, #264, #254, #248/#91, #98, #81 (decide the pinned M2
+   clock policy), #13/#87/#88 (human/upstream).
+
+
+### 0.3 Traps proven in this session
+
+1. **`probe_den_ui` never started.** It defined `_run()` but had no `_initialize`, so the SceneTree idled
+   until the wrapper's 600 s timeout (`exit=124`). Registered as a gate without ever having run. Fixed
+   (`c624dfd` is unrelated; see `6c43ce3`): `_initialize()` → `DEN_UI PASS checks=10` in 35 s. Removed the
+   duplicate copy from `run_wave2_probes.sh` (it is its own gate, marker pinned to `checks=10`). A static
+   scan of all 117 SceneTree scripts now shows 0 without a start hook.
+2. **`probe_p1_ward` was red on its own assertion.** It demanded the KF29 spot point exactly straight down;
+   the authored alarm swivels (`_swivelAngle = 30` at the variant root, #120) and the trapezoid opens on a
+   `+amp` dwell, so `(0, -0.965926, 0.258819)` is straight down rotated the authored 15°. Fixed at
+   `a648024`; `P1_WARD PASS checks=73`.
+3. **`parse_materials` slot map vetoed real surfaces.** Two authored slots sharing a material cannot match
+   by full path (the sidecar records a path variant for the repeat), so the map wrote `-1`
+   (`no_glb_primitive`, which was false) and the loader left the glTF-default white. Fixed at `b36087d`
+   with a same-index fallback recorded as `positional_material_fallbacks`: exactly 4 surfaces,
+   `mesh_materials.json` byte-identical, `A2-WHITE unexplained=0`.
+4. **E2E zipwire cases were stale since #247** (crank moved to authored `AbilityActionPrimaryHold`, LMB).
+   Rewritten in #293. Two review findings were valid: F must not release LMB on the success path (it
+   detached the hang and skipped G/H/I), and T3 had stray edit-tool markup.
+5. **#293 leaked an arena.** The rewritten T3-02 dropped its closing `free_node(arena)`; that arena carries
+   `T3Wall` at `(0, 4, -12)` and T3-25 spawns its guard at `(0, 0, -12)`, so the stale wall occluded the
+   positive phase (`det=0.0`). Fixed at `c081e96`, with a permanent `T3_25_GATES` line that prints every
+   admission gate (range, light multiplier, frustum, ray collider).
+6. **HUD deferred typed argument.** `_hide_loot_label_if_grouped(n: Node)` + `call_deferred` on nodes that
+   can be freed before delivery → `Cannot convert argument 1 from Object to Object`, **6,062×** in one E2E
+   run and 1,007× in `run_tests`, which masked every other ERROR class. Fixed at `c624dfd` by leaving the
+   parameter untyped and keeping the `is_instance_valid` guard.
+7. **`pgrep -f "run_final_gates.sh"` matches its own command line** → false "suite already running".
+   Use `pgrep -f "bash build/qa/run_final_gates"`.
+8. **Long `while pgrep … sleep` wait shells get backgrounded and then die** with `Shell.NotFoundError`
+   from the harness. Wait in chunks or poll the runner log; the suite itself keeps running.
+9. `make audit` after any producer edit: `make audit-refresh-stamps REASON=… APPROVED_BY=…` then
+   `make audit` → `AUDIT PASS` (done at `81f503c`, coverage still 12664/12703).
+10. `tools/convert_wwise.py` (+13, `run_stamp.json`) was swept into `8a53732`; it is deliberate but **not**
+    the integrator's work — it is called out in the integration PR body.
+11. The in-run `gate_ratchet` gate passes **before** re-stamping (floors are minimums), so a stale
+    `measured_on` does not block the run; it only blocks an honest claim of the new baseline.
+12. `/tmp/opencode/integration_pr_body.md` already drafts the PR body, including the `convert_wwise` note.
+
+### 0.4 If the run is gone
+
+`pgrep -f "bash build/qa/run_final_gates"` → empty and no Godot holds `/tmp/opencode/tat2-godot.lock`:
+kill stray Godot, then `mkdir -p /tmp/opencode/tat2-swarm-current/logs` (a missing directory makes the
+redirect fail and the runner never starts), then
+`nohup timeout 4200 build/qa/run_final_gates.sh > /tmp/opencode/tat2-swarm-current/logs/final_gates_v8.log 2>&1 &`.
+Never wrap the runner or `nav_runtime_probe.sh` / `runtime_smoke.sh` in an outer `flock` (they take it
+themselves; an outer lock deadlocks the host).
+
+**Repo:** `<repo>` · **Current tip:** `099f559` (`main`, PR #292 merge).
+**Wave-20261202 campaign:** 17 PRs merged (`5e1e642`…`099f559`) covering Wave-1 playthrough remediation,
+playtest fixes, RE Wave 2 and three audit waves; integration branch `chore/integration-final` carries the
+audit re-stamp, the AGENTS 72-gate table, the ward-swivel probe correction and the wave report. Full ledger:
+[`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md).
+**Gate set:** **72 gates** (was 64). New: `wave2_probes` (9 probes) and `probe_den_ui`; `run_tests` grew to
+**357 PASS** (suites to **140**: 137 nav door links, 138 wire-crank curve, 139 mantle clips, 140 ESC focus
+stamp), compile **264/0**, `P1_SAFE` **checks=99**, `P1_WARD` **checks=73**. `run_final_gates.sh` at the
+merged HEAD is the run that stamps `measured_on`.
+**Previous baselines:** W12 `a0030f6`; Wave-1 `3424544` (63); Alpha T2/T3 `e4cb482` (64, superseded).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on
 `$PATH`). Forward+ · Jolt 60 Hz · 1280×720 base · Linux x86_64.
 **Working tree:** tracked tree clean.
@@ -111,6 +202,27 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 
 ## 5. Open issues
 
+**Wave-20261202 (current) — what this campaign did *not* close:**
+
+- **#276** 58 missing authored abilities + 4 invented port tools. A 10-batch, ~700-LOC-per-PR plan
+  (defensive mobility → carry/loot → locks/thrown → deployables → cloak) was posted as an issue comment;
+  **no batch is implemented yet**. First batch recommended: `GA_Dash`, `GA_Traversal_Dodge`,
+  `GA_Traversal_JumpDodge`, `GA_ClimbDown`, `GA_HeightenedSenses`.
+- **#277** 205/213 authored montages never play; **#278** ~175 gameplay `TimelineComponent`s unported
+  (135 goo pipes, 12 vault doors, 10 secret bookcases, 57 thin-wall stash pairs); **#279** 84/120 authored
+  Niagara systems unplaced.
+- **#280** wire-crank `CrankDuration` is evaluated at authored level 0 (6.0 s). Levels 1–2 (5.0 / 4.0 s)
+  stay unreachable until upgrade-rank tracking exists — a labelled `PORT_DECISION`, not a fake wire-up.
+  `GRAPPLE_ARRIVE_DIST` is now the authored 1.0 m.
+- **#286** mantle: the role table, the 18 GLBs and `anims_manifest.json` are all correct and the clip plays
+  in `probe_mantle_clips` (`MANTLE_PROBE checks=8 fails=0`). The original "no animation" symptom therefore
+  needs a **fresh playtest** to confirm or re-open; do not assume the fix is visible in game.
+- **#287** parser coverage instrument: `reviewed=10 unreviewed=1129` — the unreviewed baseline is measured
+  and must not grow. Consumer-side unresolved-data counting stays with #286/#287's split.
+- **#13** Cleanout live reference capture is still human-only (no GPU capture was taken this campaign).
+
+Historical (superseded) list kept below for provenance:
+
 - **#13:** Cleanout live reference capture (owner/human-only).
 - **#70 #71:** alpha T2/T3 lanes — **merged in PR #84** (t2-beam `200821d`+`30d2005`, t3-runtime `d5c0d7b`). Report: `docs/reports/alpha-t2t3-20261130.md`.
 - **#74 #75:** gamma harness lanes — **LEFT UNMERGED** (`lane/gamma74@1cc10f6`, `gamma-75@20d037d`); merging invalidates the 64/64 evidence, needs its own serial run. Review notes in `docs/reports/wave-20261201.md`.
@@ -130,9 +242,9 @@ end, since the tolerance landed after the last cleanout run). S19/S20 stay
 - **Closed in W12:** #2 #3 #4 #11 #24–#29 #31–#49 (29 total; the W12 cohort —
   distinct from the repo-wide 40 closed / 107 total measured at `dd1f193`).
 
-## 6. Current gate set (64) — values to keep
+## 6. Historical gate set (64) — superseded by §0 (72 gates); do not use these as the current counts
 
-Measured Wave-20261201 at `bb1fc88` (logs in `docs/reports/logs/final/`): compile **244**/0,
+Historical (Wave-20261201, `bb1fc88`; the current 72-gate values are in §0.1): compile **244**/0,
 den_spawn **12**/0, p1_safe **91**/0, route_npcs **8**/0, manifest
 **115**/76/39/0, run_tests **fails=0** (336 PASS lines), M2 **12/0**,
 E2E **311/311** (T1=117 T2=111 T3=25 T4=14 S2=22 A2=22; S2's 22 already include the S2C Cleanout checks S2-13…S2-22), p2 17/17, parity-only 60/60, cream GREEN 5, audio 135/0, VO

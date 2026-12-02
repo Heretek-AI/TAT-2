@@ -1,16 +1,16 @@
 == POST_STAMP gate_ratchet
 COMMAND: python3 -B tools/check_gate_ratchet.py --generating-poststamp
 CWD: .
-STARTED: 2026-12-01T22:49:57-05:00
+STARTED: 2026-12-02T14:07:13-05:00
 
-PASS: measured_on=a0030f6
+PASS: measured_on=39ac9a8
 PASS: audit.coverage_den=12703
-PASS: audit.coverage_num=12660
+PASS: audit.coverage_num=12664
 PASS: audit.unexpected=0
 PASS: beam_geometry.cards=330
 PASS: beam_geometry.fails=0
 PASS: compile.broken=0
-PASS: compile.checked=244
+PASS: compile.checked=264
 PASS: e2e.fails=0
 PASS: e2e.passed=311
 PASS: e2e.total=311
@@ -22,7 +22,7 @@ PASS: e2e_errscan.e2e_a2_min=0
 PASS: e2e_errscan.e2e_ceiling=33
 PASS: e2e_errscan.e2e_min=31
 PASS: e2e_errscan.new=0
-PASS: e2e_errscan.run_tests_ceiling=578
+PASS: e2e_errscan.run_tests_ceiling=638
 PASS: e2e_errscan.run_tests_min=482
 PASS: e2e_p2.expected_delta=0
 PASS: e2e_p2.expected_fail=0
@@ -31,9 +31,9 @@ PASS: e2e_p2.unexpected_fail=0
 PASS: export_preset_guard.checks=9
 PASS: export_preset_guard.fails=0
 PASS: gate_manifest.orphans=0
-PASS: gate_manifest.reachable=76
+PASS: gate_manifest.reachable=96
 PASS: gate_manifest.retired=39
-PASS: gate_manifest.tracked=115
+PASS: gate_manifest.tracked=135
 PASS: literal_greps.code_hits=0
 PASS: literal_greps.flock_c_hits=0
 PASS: literal_greps.sh_files=50
@@ -68,6 +68,7 @@ PASS: probe_cubemap.passed=51
 PASS: probe_den_script_leak.fails=0
 PASS: probe_den_spawn.checks=12
 PASS: probe_den_spawn.fails=0
+PASS: probe_den_ui.checks=10
 PASS: probe_den_window.checks=44
 PASS: probe_device_meshes.actors=229
 PASS: probe_device_meshes.checks=11
@@ -95,9 +96,9 @@ PASS: probe_niagara.files=107
 PASS: probe_niagara.systems=16
 PASS: probe_p1_beams.checks=9
 PASS: probe_p1_doors.checks=49
-PASS: probe_p1_safe.checks=91
+PASS: probe_p1_safe.checks=99
 PASS: probe_p1_street.checks=31
-PASS: probe_p1_ward.checks=44
+PASS: probe_p1_ward.checks=73
 PASS: probe_p5_ui.checks=54
 PASS: probe_route_npcs.checks=8
 PASS: probe_route_npcs.fails=0
@@ -108,7 +109,7 @@ PASS: producer_tests.nav_checks=7
 PASS: producer_tests.stealthball_checks=22
 PASS: producer_tests.ui_pixel_checks=15
 PASS: run_tests.fails=0
-PASS: run_tests.passes=336
+PASS: run_tests.passes=357
 PASS: runtime_smoke.errors=0
 PASS: runtime_smoke.mission_ready=1
 PASS: runtime_smoke_scan.checks=29
@@ -116,13 +117,13 @@ PASS: runtime_smoke_scan.fails=0
 PASS: string_audit.authored=199
 PASS: string_audit.invented=112
 PASS: string_audit.routed=311
-PASS: test_audio_control.checks=135
+PASS: test_audio_control.checks=167
 PASS: test_audio_control.fails=0
-PASS: test_capture_p5_filter.checks=5
+PASS: test_capture_p5_filter.checks=11
 PASS: test_gc_break_trigger.checks=21
 PASS: test_gc_break_trigger.fails=0
 PASS: test_roof_collision.checks=106
-PASS: test_vo_director.checks=60
+PASS: test_vo_director.checks=64
 PASS: test_vo_director.fails=0
 PASS: test_w10a2_civilian.fails=0
 PASS: test_w10a2_civilian.passed=23
@@ -134,16 +135,16 @@ PASS: test_w10a2_guard_placement.passes=35
 PASS: texture_cap.alpha_kept=1
 PASS: texture_cap.capped=796
 PASS: texture_cap.offenders=0
-PASS: audit coverage 12660/12703 (99.7 %)
+PASS: audit coverage 12664/12703 (99.7 %)
 PASS: compile.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: compile.log proves compile ('scripts checked: (\\d+), broken: 0')
-PASS: compile.log records compile.checked=244 >= 244
+PASS: compile.log records compile.checked=264 >= 264
 PASS: run_tests.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: run_tests.log proves run_tests ('SUMMARY: fails=0')
-PASS: run_tests.log records 336 PASS >= 336
+PASS: run_tests.log records 357 PASS >= 357
 PASS: m2.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: m2.log proves m2 ('M2_SUMMARY: fails=0')
-PASS: m2.log records 12 PASS >= 12
+PASS: m2.log records 21 PASS >= 12
 PASS: e2e.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: e2e.log proves e2e ('SUMMARY: fails=0 passed=(\\d+) total=(\\d+)')
 PASS: e2e.log records e2e.passed=311 >= 311
@@ -174,10 +175,10 @@ PASS: test_w10a2_cream.log proves test_w10a2_cream ('CREAM_PROOF: GREEN passes=(
 PASS: test_w10a2_cream.log records test_w10a2_cream.passes=5 >= 5
 PASS: test_audio_control.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: test_audio_control.log proves test_audio_control ('AUDIO_CONTROL_SUMMARY: fails=0 checks=(\\d+)')
-PASS: test_audio_control.log records test_audio_control.checks=135 >= 135
+PASS: test_audio_control.log records test_audio_control.checks=167 >= 167
 PASS: test_vo_director.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: test_vo_director.log proves test_vo_director ('VO_DIRECTOR_SUMMARY: fails=0 checks=(\\d+)')
-PASS: test_vo_director.log records test_vo_director.checks=60 >= 60
+PASS: test_vo_director.log records test_vo_director.checks=64 >= 64
 PASS: probe_auto_exposure.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_auto_exposure.log proves probe_auto_exposure ('AEM_PROBE: fails=0 passed=(\\d+)')
 PASS: probe_auto_exposure.log records probe_auto_exposure.passed=77 >= 77
@@ -192,7 +193,7 @@ PASS: probe_den_spawn.log proves probe_den_spawn ('DEN_SPAWN PASS checks=(\\d+) 
 PASS: probe_den_spawn.log records probe_den_spawn.checks=12 >= 12
 PASS: probe_p1_safe.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_p1_safe.log proves probe_p1_safe ('P1_SAFE PASS checks=(\\d+) fails=0')
-PASS: probe_p1_safe.log records probe_p1_safe.checks=91 >= 91
+PASS: probe_p1_safe.log records probe_p1_safe.checks=99 >= 99
 PASS: probe_p1_doors.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_p1_doors.log proves probe_p1_doors ('P1_DOORS checks=(\\d+) fails=0\\s*\\nP1_DOORS PASS')
 PASS: probe_p1_doors.log records probe_p1_doors.checks=49 >= 49
@@ -204,21 +205,21 @@ PASS: probe_landscape_mask.log proves probe_landscape_mask ('LANDSCAPE_MASK_SUMM
 PASS: probe_landscape_mask.log records probe_landscape_mask.checks=7 >= 7
 PASS: probe_p1_ward.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_p1_ward.log proves probe_p1_ward ('P1_WARD PASS checks=(\\d+)')
-PASS: probe_p1_ward.log records probe_p1_ward.checks=44 >= 44
+PASS: probe_p1_ward.log records probe_p1_ward.checks=73 >= 73
 PASS: probe_p1_street.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_p1_street.log proves probe_p1_street ('P1_STREET SUMMARY checks=(\\d+) fails=0 hard_limits=(\\d+)\\s*\\nP1_STREET PASS')
 PASS: probe_p1_street.log records probe_p1_street.checks=31 >= 31
 PASS: audit.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: audit.log proves audit ('Disk-backed content coverage: (\\d+)/(\\d+)[^\\n]*unexpected 0')
-PASS: audit.log records audit.coverage_num=12664 >= 12660
+PASS: audit.log records audit.coverage_num=12664 >= 12664
 PASS: audit.log records audit.coverage_den=12703 >= 12703
 PASS: texture_cap.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: texture_cap.log proves texture_cap ('capped: (\\d+)[\\s\\S]*alpha-critical \\(kept full-res\\): (\\d+)[\\s\\S]*offenders: 0')
-PASS: texture_cap.log records texture_cap.capped=796 >= 796
+PASS: texture_cap.log records texture_cap.capped=802 >= 796
 PASS: texture_cap.log records texture_cap.alpha_kept=1 >= 1
 PASS: perf_guard_contract.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: perf_guard_contract.log proves perf_guard_contract ('PERF_GUARD_TEST PASS checks=(\\d+) fails=0')
-PASS: perf_guard_contract.log records perf_guard_contract.checks=78 >= 78
+PASS: perf_guard_contract.log records perf_guard_contract.checks=87 >= 78
 PASS: export_preset_guard.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: export_preset_guard.log proves export_preset_guard ('EXPORT_PRESET_GUARD SELFTEST PASS checks=(\\d+) fails=0')
 PASS: export_preset_guard.log records export_preset_guard.checks=9 >= 9
@@ -250,7 +251,7 @@ PASS: string_audit.log records string_audit.authored=199 >= 199
 PASS: string_audit.log records string_audit.invented=112 <= 112
 PASS: literal_greps.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: literal_greps.log proves literal_greps ('LITERAL_GREPS PASS code_hits=(\\d+) ui_rating_literals=(\\d+) flock_c_hits=(\\d+) files=\\d+ sh_files=(\\d+)')
-PASS: literal_greps.log records literal_greps.sh_files=50 >= 50
+PASS: literal_greps.log records literal_greps.sh_files=53 >= 50
 PASS: literal_greps.log records literal_greps group 1=0 (pinned literal_greps.code_hits=0)
 PASS: literal_greps.log records literal_greps group 2=0 (pinned literal_greps.ui_rating_literals=0)
 PASS: literal_greps.log records literal_greps group 3=0 (pinned literal_greps.flock_c_hits=0)
@@ -259,17 +260,17 @@ PASS: runtime_smoke.log proves runtime_smoke ('RUNTIME_SMOKE_SCAN PASS exit=124 
 PASS: runtime_smoke.log records runtime_smoke.mission_ready=1 >= 1
 PASS: runtime_smoke.log records runtime_smoke group 1=0 (pinned runtime_smoke.errors=0)
 PASS: probe_guard_positions_guildhall.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
-PASS: probe_guard_positions_guildhall.log proves probe_guard_positions_guildhall ('GUARD_CHECK PASS map=guildhall order=2 guards=(\\d+) buckets=(\\d+)/(\\d+) lounge=(\\d+) lounge_marker=C_20 ')
+PASS: probe_guard_positions_guildhall.log proves probe_guard_positions_guildhall ('GUARD_CHECK PASS map=guildhall order=2 guards=(\\d+) buckets=(\\d+)/(\\d+) roster=(\\d+)/(\\d+) lounge=(\\d+) lounge_marker=C_20 ')
 PASS: probe_guard_positions_guildhall.log records probe_guard_positions_guildhall.guards=4 >= 4
 PASS: probe_guard_positions_guildhall.log records probe_guard_positions_guildhall.bucket_hit=4 >= 4
 PASS: probe_guard_positions_guildhall.log records probe_guard_positions_guildhall.bucket_total=4 >= 4
 PASS: probe_guard_positions_guildhall.log records probe_guard_positions_guildhall.lounge=1 >= 1
 PASS: probe_guard_positions_old_manor.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
-PASS: probe_guard_positions_old_manor.log proves probe_guard_positions_old_manor ('GUARD_CHECK PASS map=old_manor order=3 guards=(\\d+) buckets=(\\d+)/(\\d+) lounge=(\\d+) lounge_marker=- ')
+PASS: probe_guard_positions_old_manor.log proves probe_guard_positions_old_manor ('GUARD_CHECK PASS map=old_manor order=3 guards=(\\d+) buckets=(\\d+)/(\\d+) roster=(\\d+)/(\\d+) lounge=(\\d+) lounge_marker=- ')
 PASS: probe_guard_positions_old_manor.log records probe_guard_positions_old_manor.guards=4 >= 4
 PASS: probe_guard_positions_old_manor.log records probe_guard_positions_old_manor.bucket_hit=4 >= 4
 PASS: probe_guard_positions_old_manor.log records probe_guard_positions_old_manor.bucket_total=4 >= 4
-PASS: probe_guard_positions_old_manor.log records probe_guard_positions_old_manor group 4=0 (pinned probe_guard_positions_old_manor.lounge=0)
+PASS: probe_guard_positions_old_manor.log records probe_guard_positions_old_manor group 6=0 (pinned probe_guard_positions_old_manor.lounge=0)
 PASS: probe_niagara.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: probe_niagara.log proves probe_niagara ('NIAGARA_PROBE files=(\\d+) authored=(\\d+) active=(\\d+) skipped=(\\d+) systems=(\\d+) ')
 PASS: probe_niagara.log records probe_niagara.files=107 >= 107
@@ -309,7 +310,7 @@ PASS: probe_geometry_placement.log records probe_geometry_placement.checks=7 >= 
 PASS: probe_geometry_placement.log records probe_geometry_placement group 2=0 (pinned probe_geometry_placement.pending_regeneration=0)
 PASS: test_capture_p5_filter.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: test_capture_p5_filter.log proves test_capture_p5_filter ('CAPTURE_P5_FILTER_TEST PASS checks=(\\d+)')
-PASS: test_capture_p5_filter.log records test_capture_p5_filter.checks=5 >= 5
+PASS: test_capture_p5_filter.log records test_capture_p5_filter.checks=11 >= 11
 PASS: p0b_capture_dry_run.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: p0b_capture_dry_run.log proves p0b_capture_dry_run ('P0B_DRY_RUN [^\\n]*poses=(\\d+)')
 PASS: p0b_capture_dry_run.log records p0b_capture_dry_run.poses=9 >= 9
@@ -322,19 +323,19 @@ PASS: runtime_smoke_scan.log proves runtime_smoke_scan ('RUNTIME_SMOKE_SCAN_TEST
 PASS: runtime_smoke_scan.log records runtime_smoke_scan.checks=29 >= 29
 PASS: gate_manifest.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: gate_manifest.log proves gate_manifest ('GATE_MANIFEST: tracked=(\\d+) reachable=(\\d+) retired=(\\d+) orphans=(\\d+)')
-PASS: gate_manifest.log records gate_manifest.tracked=115 >= 115
-PASS: gate_manifest.log records gate_manifest.reachable=76 >= 76
+PASS: gate_manifest.log records gate_manifest.tracked=135 >= 135
+PASS: gate_manifest.log records gate_manifest.reachable=96 >= 96
 PASS: gate_manifest.log records gate_manifest.retired=39 >= 39
 PASS: gate_manifest.log records gate_manifest group 4=0 (pinned gate_manifest.orphans=0)
 PASS: e2e_errscan.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: e2e_errscan.log proves e2e_errscan ('E2E_ERRSCAN PASS e2e=(\\d+)/(\\d+) e2e_a2=(\\d+)/(\\d+) run_tests=(\\d+)/(\\d+) new=(\\d+)')
 PASS: e2e_errscan.log records e2e_errscan.e2e_min=31 >= 31
 PASS: e2e_errscan.log records e2e_errscan.e2e_a2_min=0 >= 0
-PASS: e2e_errscan.log records e2e_errscan.run_tests_min=482 >= 482
+PASS: e2e_errscan.log records e2e_errscan.run_tests_min=498 >= 482
 PASS: e2e_errscan.log records e2e_errscan group 7=0 (pinned e2e_errscan.new=0)
 PASS: e2e_errscan.log records e2e_errscan.e2e_ceiling=33 == 33
 PASS: e2e_errscan.log records e2e_errscan.e2e_a2_ceiling=2 == 2
-PASS: e2e_errscan.log records e2e_errscan.run_tests_ceiling=578 == 578
+PASS: e2e_errscan.log records e2e_errscan.run_tests_ceiling=638 == 638
 PASS: test_roof_collision.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: test_roof_collision.log proves test_roof_collision ('ROOF_COLLISION_SUMMARY: fails=0[\\s\\S]*ROOF_COLLISION_SUMMARY: fails=0[\\s\\S]*ROOF_COLLISION_MODES PASS authored=0 aabb=0')
 PASS: test_roof_collision.log records test_roof_collision.checks=106 >= 106
@@ -370,11 +371,11 @@ PASS: literal_greps.log records LITERAL_GREPS PASS
 PASS: producer_tests.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: producer_tests.log records PRODUCER_TESTS PASS
 PASS: test_capture_p5_filter.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
-PASS: test_capture_p5_filter.log records CAPTURE_P5_FILTER_TEST PASS checks=5
+PASS: test_capture_p5_filter.log records CAPTURE_P5_FILTER_TEST PASS checks=11
 PASS: probe_guard_positions_guildhall.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
-PASS: probe_guard_positions_guildhall.log records GUARD_CHECK PASS map=guildhall order=2 guards=4 buckets=4/4 lounge=1 lounge_marker=C_20 selection=parity_approx_layer_bucket difficulty=1
+PASS: probe_guard_positions_guildhall.log records GUARD_CHECK PASS map=guildhall order=2 guards=4 buckets=4/4 roster=4/4 lounge=1 lounge_marker=C_20 selection=parity_approx_layer_bucket difficulty=1
 PASS: probe_guard_positions_old_manor.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
-PASS: probe_guard_positions_old_manor.log records GUARD_CHECK PASS map=old_manor order=3 guards=4 buckets=4/4 lounge=0 lounge_marker=- selection=parity_approx_layer_bucket difficulty=1
+PASS: probe_guard_positions_old_manor.log records GUARD_CHECK PASS map=old_manor order=3 guards=4 buckets=4/4 roster=4/4 lounge=0 lounge_marker=- selection=parity_approx_layer_bucket difficulty=1
 PASS: test_beam_geometry.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: test_beam_geometry.log records BEAM_GEOMETRY_SUMMARY: fails=0
 PASS: probe_device_meshes.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
@@ -390,25 +391,25 @@ PASS: test_w10a2_guard_placement.log records GUARD_PLACEMENT_SUMMARY: fails=0
 PASS: p0b_kf27_reference.log stamps coherent (STARTED <= FINISHED, mtime >= STARTED)
 PASS: p0b_kf27_reference.log records P0B_KF27_REF pose=upper_foyer met=9/9
 SKIP: gate_ratchet poststamp self-check (generating artifact)
-PASS: audit.log has 164 lines >= 100
+PASS: audit.log has 169 lines >= 100
 PASS: compile.log has 36 lines >= 25
-PASS: e2e.log has 4533 lines >= 4000
-PASS: e2e_a2.log has 255 lines >= 200
+PASS: e2e.log has 4637 lines >= 4000
+PASS: e2e_a2.log has 262 lines >= 200
 PASS: gate_manifest.log has 10 lines >= 8
 PASS: literal_greps.log has 10 lines >= 8
-PASS: producer_tests.log has 531 lines >= 400
-PASS: run_tests.log has 3659 lines >= 3000
+PASS: producer_tests.log has 903 lines >= 400
+PASS: run_tests.log has 3423 lines >= 3000
 PASS: string_audit.log has 35 lines >= 25
 PASS: texture_cap.log has 18 lines >= 12
-PASS: runner/binding self-check 70 gates, 65 ratchet bindings
-PASS: report records compile ('compile\\s*\\|\\s*244\\s*/\\s*0')
-PASS: report records run_tests ('run_tests\\s*\\|\\s*336')
+PASS: runner/binding self-check 72 gates, 65 ratchet bindings
+PASS: report records compile ('compile\\s*\\|\\s*264\\s*/\\s*0')
+PASS: report records run_tests ('run_tests\\s*\\|\\s*357')
 PASS: report records M2 ('M2\\s*\\|\\s*12')
 PASS: report records E2E ('E2E\\s*\\|\\s*311\\s*/\\s*311')
-PASS: report records coverage ('12660\\s*/\\s*12703')
-PASS: report names measured_on=a0030f6
+PASS: report records coverage ('12664\\s*/\\s*12703')
+PASS: report names measured_on=39ac9a8
 
 GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)
 
 EXIT: 0
-FINISHED: 2026-12-01T22:49:57-05:00
+FINISHED: 2026-12-02T14:07:13-05:00

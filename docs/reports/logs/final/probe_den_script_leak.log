@@ -1,36 +1,36 @@
 == FINAL_GATE probe_den_script_leak
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_den_script_leak.gd
 CWD: .
-STARTED: 2026-12-01T00:32:14-05:00
+STARTED: 2026-12-02T14:02:06-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Multi' (fallbacks=1, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Vault' (fallbacks=2, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Clue' (fallbacks=3, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-TAT-2 HUD build: id=1 root_children=28 hp_frame=1 hp_fill=1 objectives=1
+TAT-2 HUD build: id=1 root_children=30 hp_frame=1 hp_fill=1 objectives=1
 WeatherQuality: desktop level=2 (0=low 1=medium 2=high) for preset 'midnight_clear_thieves_den'
 TAT-2 IBL: skylight_cubemap=/Game/MaterialLibrary/Utility/Cubemap_GroundFloor_01 converted=res://assets/ue/Raw/MaterialLibrary/Utility/Cubemap_GroundFloor_01.exr available=false sky_contribution=0.0 gi=ssil ao=true
 TAT-2 exposure: preset=midnight_clear_thieves_den mode=AGX exposure=1.500 authored_bias=0.5 ev100_night=-3.0 authored_curve_bias=-4.00 (curve recorded, not applied)
@@ -42,22 +42,22 @@ FootstepMask: baked one-time alpha mask (128x128, source_alpha=true) from res://
 WARNING: [level_loader] level Niagara: 10 placements across 1 systems in 2 chunk nodes (0 sprite-masked, 10 parameter sets, 13 activation-skipped; decode root=res://data/generated/vfx/niagara_overrides.json files=4)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7570)
-         [1] _store_level_extras (res://src/core/level_loader.gd:7342)
-         [2] load_sublevels_async (res://src/core/level_loader.gd:7913)
+         [0] _spawn_level_niagara (res://src/core/level_loader.gd:7626)
+         [1] _store_level_extras (res://src/core/level_loader.gd:7398)
+         [2] load_sublevels_async (res://src/core/level_loader.gd:7969)
 ROUGHNESS_BAKE_MODE on=1 resolution=full cache=process
 MIRROR_SPLIT mp=/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count mode=baked pos=1 neg=1 surfaces=1 bytes=36000
 WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' has a colour but no albedo map (albedo_color=(1.0, 1.0, 1.0, 1.0), flat=1)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] get_material_for_ue (res://src/core/level_loader.gd:1896)
-         [1] _bind_glb_materials (res://src/core/level_loader.gd:2278)
-         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2071)
-         [3] _build_one_draw_item (res://src/core/level_loader.gd:5455)
-         [4] load_sublevels_async (res://src/core/level_loader.gd:7938)
+         [0] get_material_for_ue (res://src/core/level_loader.gd:1920)
+         [1] _bind_glb_materials (res://src/core/level_loader.gd:2324)
+         [2] _get_mesh_and_shape (res://src/core/level_loader.gd:2095)
+         [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
+         [4] load_sublevels_async (res://src/core/level_loader.gd:7994)
 MIRROR_SPLIT mp=/Game/Art/Environment/Props/Furniture/Tables/SM_DiningTable_2m_End mode=native pos=1 neg=1 surfaces=3 bytes=0
-AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=334
-ROUGHNESS_BAKE count=34 pixels=25690112 ms=1869 bytes=34253468 hits=6 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=254
+ROUGHNESS_BAKE count=35 pixels=26738688 ms=1228 bytes=35651569 hits=6 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=2440 applied=2434 duplicate=5 name_skipped=0 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.38x mirrored=2 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=2 mirrored_multimesh=1 mirrored_single=1 mirrored_splits=2 mirrored_cull_front=0 mirrored_cull_disabled=0 mirrored_mesh_bytes=36000 mirrored_mesh_count=1 mirrored_unbaked=0
 MIRROR_RECON bases=2 multimesh=1 single=1 split=2 cull_front=0 cull_disabled=0 baked=1 baked_bytes=36000 unbaked=0 suppressed=0 ok=true
 TAT-2 Loaded thieves_den: meshes=2434 lights=13
@@ -82,7 +82,7 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
          [1] _build_stimuli (res://src/ai/hearing_data.gd:269)
          [2] ensure_loaded (res://src/ai/hearing_data.gd:187)
          [3] escalation_row (res://src/ai/hearing_data.gd:615)
-         [4] row (res://src/ai/sight_model.gd:120)
+         [4] row (res://src/ai/sight_model.gd:126)
          [5] escalation_row (res://src/ai/guard_ai.gd:502)
          [6] _apply_authored_escalation (res://src/ai/guard_ai.gd:541)
          [7] _ready (res://src/ai/guard_ai.gd:425)
@@ -90,11 +90,11 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
 WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D baked for this map); AI uses straight-line steering and will press into corners. Navmesh baking is T09's; this is the documented degradation (RE-I-10).
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_degraded (res://src/ai/nav_steering.gd:181)
-         [1] step_towards (res://src/ai/nav_steering.gd:141)
-         [2] _move_ai (res://src/ai/guard_ai.gd:1656)
-         [3] _physics_process (res://src/ai/guard_ai.gd:1588)
+         [0] _note_degraded (res://src/ai/nav_steering.gd:234)
+         [1] step_towards (res://src/ai/nav_steering.gd:165)
+         [2] _move_ai (res://src/ai/guard_ai.gd:1674)
+         [3] _physics_process (res://src/ai/guard_ai.gd:1602)
 DEN_SCRIPT_LEAK PASS runtime_scripts_on_load=0 runtime_scripts_guard=0 leaked_after_free=0 tree_after_free=0 control_detected=true
 
 EXIT: 0
-FINISHED: 2026-12-01T00:32:22-05:00
+FINISHED: 2026-12-02T14:02:13-05:00

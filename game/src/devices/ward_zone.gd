@@ -122,6 +122,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# drop-in replacement for ZoneSize: its Z is half of ZoneSize.Z, so it
 	# describes a different (shard-cluster) extent. ZoneSize remains the source
 	# for the collision/visual box; NewBoxExtents is data-only for now.
+	zone_size_m = Vector3(x_cm, z_cm, y_cm) * Geometry.CM_TO_M
 	zone_center_m = Vector3(0.0, z_cm * 0.005, 0.0)
 	active = initially_active
 	if _built:

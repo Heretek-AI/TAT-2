@@ -1,31 +1,31 @@
 == FINAL_GATE test_audio_control
 COMMAND: flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/test_audio_control.gd
 CWD: .
-STARTED: 2026-12-01T00:31:00-05:00
+STARTED: 2026-12-02T14:01:00-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Multi' (fallbacks=1, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Vault' (fallbacks=2, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 WARNING: [game_data] map fallback (unrecognized mission row routes to example) for row 'Mission.Example.Clue' (fallbacks=3, cap=64)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
-         [0] _note_map_fallback (res://src/core/game_data.gd:881)
-         [1] _mission_map_id (res://src/core/game_data.gd:981)
-         [2] _load_missions (res://src/core/game_data.gd:1038)
-         [3] _ready (res://src/core/game_data.gd:100)
+         [0] _note_map_fallback (res://src/core/game_data.gd:907)
+         [1] _mission_map_id (res://src/core/game_data.gd:1010)
+         [2] _load_missions (res://src/core/game_data.gd:1067)
+         [3] _ready (res://src/core/game_data.gd:109)
 TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
@@ -35,11 +35,11 @@ PASS: AUD1.1 14 named switch groups (measured; 23 group ids referenced by the ba
 PASS: AUD1.1 84 named switch values (measured)
 PASS: AUD1.1 4 named state groups (measured; the brief's 5 is not in the extraction)
 PASS: AUD1.1 10 named state values (measured)
-PASS: AUD1.1 16 named RTPCs (34 more are bank ids with no asset dump)
+PASS: AUD1.1 14 named RTPCs (34 more are bank ids with no asset dump)
 PASS: AUD1.1 142 authored node/param curves (de-duplicated per curve, not per param)
 PASS: AUD1.1 185 switch containers carry a group + package (1 unset object excluded)
-PASS: AUD1.2 accessor counts agree (switch=14 state=4 rtpc=16)
-PASS: AUD1.2 rtpc_names() lists exactly the 16 named RTPCs
+PASS: AUD1.2 accessor counts agree (switch=14 state=4 rtpc=14)
+PASS: AUD1.2 rtpc_names() lists exactly the 14 named RTPCs
 PASS: AUD2.1 FS_Material carries 14 authored values (Stone/Carpet/Tile/WoodFloor present)
 PASS: AUD2.2 Character_Movement_Mode == Crouch/Jog/Run/Walk/WallClimb
 PASS: AUD2.3 Weather_isExterior == Exterior/Interior
@@ -127,8 +127,8 @@ WARNING: [weather_profile] rain.intensity 10.0 for preset 'blood_moon' is outsid
      GDScript backtrace (most recent call first):
          [0] _rain_domain_note (res://src/core/weather_profile.gd:925)
          [1] rain_intensity_01 (res://src/core/weather_profile.gd:914)
-         [2] _test_rain_converter (res://tests/test_audio_control.gd:656)
-         [3] _run (res://tests/test_audio_control.gd:97)
+         [2] _test_rain_converter (res://tests/test_audio_control.gd:674)
+         [3] _run (res://tests/test_audio_control.gd:111)
 PASS: AUD9.7 blood_moon 10.0 converts to 1.0 (documented domain saturation)
 PASS: AUD9.8 the converter maps 0->0, 1->1, 0.5->0.5 and 0.65->0.65 (in-domain unchanged)
 PASS: AUD9.8 a preset with no rain.intensity converts to null
@@ -137,16 +137,16 @@ WARNING: [weather_profile] rain.intensity -2.0 for preset 'negative_case' is out
      GDScript backtrace (most recent call first):
          [0] _rain_domain_note (res://src/core/weather_profile.gd:925)
          [1] rain_intensity_01 (res://src/core/weather_profile.gd:914)
-         [2] _test_rain_converter (res://tests/test_audio_control.gd:676)
-         [3] _run (res://tests/test_audio_control.gd:97)
+         [2] _test_rain_converter (res://tests/test_audio_control.gd:694)
+         [3] _run (res://tests/test_audio_control.gd:111)
 PASS: AUD9.8 a negative intensity saturates at 0.0
 WARNING: [weather_profile] rain.intensity 10.0 for preset 'ten_again' is outside the authored 0..1 domain; saturated to [0.0, 1.0]. No authored unit for this value has been recovered, so it is reported as-is (see docs/reports/phase3-audio-20261127.md)
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _rain_domain_note (res://src/core/weather_profile.gd:925)
          [1] rain_intensity_01 (res://src/core/weather_profile.gd:914)
-         [2] _test_rain_converter (res://tests/test_audio_control.gd:686)
-         [3] _run (res://tests/test_audio_control.gd:97)
+         [2] _test_rain_converter (res://tests/test_audio_control.gd:704)
+         [3] _run (res://tests/test_audio_control.gd:111)
 PASS: AUD9.9 the out-of-domain path warns and counts each occurrence (2 -> 5, presets=["blood_moon", "negative_case", "ten_again"])
 PASS: AUD9.9 the five shipped in-domain presets take no warning path
 PASS: AUD9.9 the converted blood_moon value evaluates the authored 1.0 endpoint (0 dB)
@@ -157,9 +157,38 @@ PASS: AUD10.2 the other 85 rows target non-bus nodes
 PASS: AUD10.3 the 24 unnamed buses are deferred with their row count (98)
 PASS: AUD10.3 7 authored state groups with the measured per-group rows
 PASS: AUD10.4 state_override_rows() still returns the selected state's rows
+PASS: AUD11.1 23 switch group ids in the document (14 named + 9 id-only)
+PASS: AUD11.1 8 state group ids in the document (4 named + 4 id-only)
+PASS: AUD11.1 48 RTPC ids in the document (14 named + 34 id-only)
+PASS: AUD11.2 the producer's total counts agree (23/8/48)
+PASS: AUD12.1 the id-only switch group accepts an authored value id
+PASS: AUD12.1 the id-only value id reads back
+PASS: AUD12.2 an id-only value reports no name (none is invented)
+PASS: AUD12.2 the name index carries no invented names for the id-only group
+PASS: AUD12.3 a value id the bank never references is still refused
+PASS: AUD12.4 the id-only state group accepts its authored override state
+PASS: AUD12.4 the id-only state id reads back
+PASS: AUD12.5 the id-only state exposes its 7 authored pitch rows
+PASS: AUD12.5 an un-authored state id is still refused
+PASS: AUD12.6 the stateless id-only group stays fail-closed
+PASS: AUD12.7 the QA snapshot keys id-only selections by id
+PASS: AUD13.1 the locality RTPC accepts the authored 0..1 domain
+PASS: AUD13.2 locality 1.0 -> exactly 0 dB (authored 27-node Linear curve)
+PASS: AUD13.2 locality 0.0 -> exactly -1 dB (authored remote attenuation)
+PASS: AUD13.3 the music-playing RTPC accepts the authored 0..1 domain
+PASS: AUD13.3 music-playing 1.0 -> exactly -1 dB (6 authored Linear rows)
+PASS: AUD13.3 music-playing 1.0 -> pitch 1.047294 (authored +80 cents endpoint)
+PASS: AUD13.4 music-playing 0.0 -> 0 dB and unity pitch (authored rest)
+PASS: AUD14.1 Player_Downed accepts the Downed state
+PASS: AUD14.1 Downed is the authored state id 966261518
+PASS: AUD14.2 Downed exposes 4 authored override rows
+PASS: AUD14.3 Player_Downed accepts the Normal state
+PASS: AUD14.3 Normal is the authored state id 1160234136
+PASS: AUD14.4 Normal exposes a different authored row set (1 vs 4)
 PASS: AUD6.0 AudioManager autoload present
 PASS: AUD6.1 AudioManager loaded the control plane
 PASS: AUD6.1 mix_state().control reports the loaded plane
+PASS: AUD6.1 the port records the authored local RTPC at 1.0 on load
 PASS: AUD6.2 all 9 shipped gameplay tags still resolve a real clip
 PASS: AUD6.2 walk|stone pool unchanged (>= 16)
 PASS: AUD6.2 run|wet pool unchanged (>= 90)
@@ -175,19 +204,26 @@ PASS: AUD6.6 mix_state().detection_level is 0.6
 PASS: AUD6.6 authored music gain at 0.6 is -0.501 dB
 PASS: AUD6.7 a wet surface sets FS_Layers=Puddle
 PASS: AUD6.8 Stone + Puddle builds the authored 8-recording layer pool
-PASS: AUD6.9 mix_state().rtpc reports the 5 authored parameters with exact curves
+PASS: AUD6.9 mix_state().rtpc reports the 7 authored parameters with exact curves
+PASS: AUD6.9 the locality + music-playing RTPCs rest at their authored gains (0 dB)
 PASS: AUD6.11 disguise 0/25/50/75/100 stores 0/0.25/0.5/0.75/1.0
 PASS: AUD6.11 disguise 25 -> -0.627605 dB (mid-curve, not the -1 dB endpoint)
 PASS: AUD6.11 the disguise_changed handler stores 75 as 0.75
 PASS: AUD6.10 the Phase music event authors a 2.0 s fade
 PASS: AUD6.10 start_music('mission') plays the authored event
 PASS: AUD6.10 the runtime music player uses the authored 2.0 s fade
+PASS: AUD6.10 start_music sets the authored music-playing flag to 1.0
+PASS: AUD6.10 stop_music clears the authored music-playing flag to 0.0
 PASS: AUD7.1 an absent control document degrades instead of failing
 PASS: AUD7.1 degraded_reason() explains the fallback (missing:res://tests/fixtures/__absent__.json)
 PASS: AUD7.2 degraded select_media() returns the input unchanged
 PASS: AUD7.3 the real document reloads after the degraded probe
-AUDIO_CONTROL counts: switch=14/23 values=84 state=4/8 values=10 rtpcs=16/50 curves=142 containers=185
-AUDIO_CONTROL_SUMMARY: fails=0 checks=135
+AUDIO_CONTROL counts: switch=14/23 values=84 state=4/8 values=10 rtpcs=14/48 curves=142 containers=185
+AUDIO_CONTROL_SUMMARY: fails=0 checks=167
+WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
 
 EXIT: 0
-FINISHED: 2026-12-01T00:31:01-05:00
+FINISHED: 2026-12-02T14:01:00-05:00

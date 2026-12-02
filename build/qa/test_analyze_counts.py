@@ -30,7 +30,9 @@ def fail(msg):
 def run():
     return subprocess.run(
         [sys.executable, str(SCRIPT)],
-        capture_output=True, text=True, cwd=ROOT,
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
     )
 
 
@@ -61,10 +63,14 @@ def mutate_and_expect(old, new, label):
         AGENTS.write_text(backup, encoding="utf-8")
 
 
-mutate_and_expect("336 PASS", "999 PASS", "336_pass")
+mutate_and_expect("357 PASS", "999 PASS", "357_pass")
 mutate_and_expect("passed=311 total=311", "passed=999 total=999", "311_total")
-mutate_and_expect("| compile | 244 checked, 0 broken |", "| compile | 999 checked, 0 broken |", "compile_244")
-mutate_and_expect("contract_table_ui.gd:381", "contract_table_ui.gd:9999", "ct_381")
+mutate_and_expect(
+    "| compile | 264 checked, 0 broken |",
+    "| compile | 999 checked, 0 broken |",
+    "compile_264",
+)
+mutate_and_expect("contract_table_ui.gd:384", "contract_table_ui.gd:9999", "ct_384")
 
 # Tier row preceding the headline must not hijack the E2E doc number.
 backup = AGENTS.read_text(encoding="utf-8")
@@ -72,7 +78,9 @@ tier_line = "E2E tier p2 (17/17)\n"
 needle = "passed=311 total=311"
 if needle in backup:
     try:
-        AGENTS.write_text(backup.replace(needle, tier_line + needle, 1), encoding="utf-8")
+        AGENTS.write_text(
+            backup.replace(needle, tier_line + needle, 1), encoding="utf-8"
+        )
         r = run()
         if r.returncode == 0:
             ok()
@@ -84,6 +92,8 @@ if needle in backup:
 else:
     fail("headline needle missing for tier-row test")
 
-print("ANALYZE_COUNTS_TEST %s checks=%d fails=%d" % (
-    "PASS" if fails == 0 else "FAIL", checks, fails))
+print(
+    "ANALYZE_COUNTS_TEST %s checks=%d fails=%d"
+    % ("PASS" if fails == 0 else "FAIL", checks, fails)
+)
 sys.exit(0 if fails == 0 else 1)

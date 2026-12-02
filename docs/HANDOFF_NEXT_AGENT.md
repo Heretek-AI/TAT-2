@@ -1,13 +1,14 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-**Repo:** `<repo>` · **Current tip:** `dd1f193` (`main`, PR #147 merge).
-**Wave-20261201 code/gate head:** `bb1fc88`; one serial **64-gate** run,
-`FINAL_GATES PASS gates=64`, logs in `docs/reports/logs/final/`
-(plus `/tmp/opencode/final_gates_b1fc88.log`, `EXIT:0`). PR #147 merged the
-integrator report/census/P0/logs/GPU at `bb1fc88` with the gate evidence
-unchanged (scrubbed machine paths only).
-**Previous baselines:** W12 `a0030f6` (`measured_on`, still the ratchet pin);
-Wave-1 `3424544` (63 gates); Alpha T2/T3 `e4cb482` (64 gates, superseded).
+**Repo:** `<repo>` · **Current tip:** `2ca4401` (`main`, PR #288 merge).
+**Wave-20261202 campaign:** 12 PRs merged (`5e1e642`…`2ca4401`) covering Wave-1 playthrough remediation,
+playtest fixes, RE Wave 2 and three audit waves; integration branch `chore/integration-final` carries the
+audit re-stamp, the AGENTS 72-gate table and the wave report. Full ledger:
+[`docs/reports/wave-20261202-playthrough-audit.md`](reports/wave-20261202-playthrough-audit.md).
+**Gate set:** **72 gates** (was 64). New: `wave2_probes` (9 probes) and `probe_den_ui`; `run_tests` grew to
+**353 PASS** (suites 128–136), compile **253/0**, `P1_SAFE` **checks=99**. `run_final_gates.sh` at the merged
+HEAD is the run that stamps `measured_on`.
+**Previous baselines:** W12 `a0030f6`; Wave-1 `3424544` (63); Alpha T2/T3 `e4cb482` (64, superseded).
 **Godot:** `4.7.2.stable` via native `tools/godot` (`godot` is **not** on
 `$PATH`). Forward+ · Jolt 60 Hz · 1280×720 base · Linux x86_64.
 **Working tree:** tracked tree clean.

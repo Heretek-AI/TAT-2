@@ -442,6 +442,7 @@ var _hold_required_sec: float = 0.0
 ## 0..1 hold progress published to the HUD reticle's active takedown arc.
 var interact_hold_progress: float = 0.0
 var _fp_action_ttl: float = 0.0
+var _fp_swing_suppressed: bool = false
 var _fp_mat_loader: Node = null
 static var _vm_opaque_shader: Shader = null
 static var _vm_opaque_cull_disabled_shader: Shader = null
@@ -1178,18 +1179,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("tool_4"):
 		equip_tool("vistara_diamond")
 	elif event.is_action_pressed("primary_action"):
-		_use_equipped_primary()
-	elif event.is_action_pressed("secondary_action"):
-		if equipped_tool == "zipwire":
-			# RMB during travel attaches to the cable (hang) and starts the
-			# crank; at arrival the grace window does the same. Grounded RMB
-			# keeps the legacy crank channel.
+		if equipped_tool == "zipwire" and (is_grappling or is_wire_hanging or _wire_arrival_grace > 0.0):
+			# LMB hold cranks the cable (GA_Hotwire_Crank = AbilityActionPrimaryHold).
+			# A short tap instead launches (GA_Hotwire_Child_Launch = AbilityActionPrimary).
 			if is_grappling:
 				_begin_wire_hang()
 			_begin_wire_crank()
-		elif int(charges.get("bottle", 0)) > 0:
+		else:
+			_use_equipped_primary()
+	elif event.is_action_pressed("secondary_action"):
+		if int(charges.get("bottle", 0)) > 0:
 			_throw_bottle()
-	elif event.is_action_released("secondary_action"):
+	elif event.is_action_released("primary_action"):
 		if _is_cranking:
 			# Releasing while hanging keeps the attachment, height and crank
 			# progress; the next press resumes the same channel.
@@ -1458,6 +1459,9 @@ func get_tool_slots() -> Array[Dictionary]:
 	return slots
 
 
+func _reticle_hints() -> Array:
+	return (get_active_reticle_state().get("hints", []) as Array)
+
 func get_active_reticle_state() -> Dictionary:
 	var target_valid: bool = false
 	var hints: Array[Dictionary] = []
@@ -1467,25 +1471,25 @@ func get_active_reticle_state() -> Dictionary:
 			target_valid = zw.get("valid", false) == true
 			var can_launch: bool = target_valid and ability_cooldown <= 0.0 and int(charges.get("grapple", 0)) > 0
 			var can_crank: bool = is_wire_hanging or (not is_grappling and (ability_cooldown > 0.0 or int(charges.get("grapple", 0)) < GRAPPLE_MAX_CHARGES))
-			hints.append({"key": "LMB", "label": "LAUNCH", "enabled": can_launch})
-			hints.append({"key": "RMB", "label": "[HOLD] CRANK", "enabled": can_crank})
+			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "LAUNCH", "enabled": can_launch})
+			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "[HOLD] CRANK", "enabled": can_crank})
 		"smoke_bomb":
 			target_valid = int(charges.get("smoke_bomb", 0)) > 0
-			hints.append({"key": "LMB", "label": "THROW", "enabled": target_valid})
+			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "THROW", "enabled": target_valid})
 		"slithersap":
 			target_valid = int(charges.get("slithersap", 0)) > 0
-			hints.append({"key": "LMB", "label": "SPLASH", "enabled": target_valid})
+			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "SPLASH", "enabled": target_valid})
 		"fairy":
 			var fwd: Vector3 = -cam.global_transform.basis.z if cam != null else -global_transform.basis.z
 			var guards: Array = get_tree().get_nodes_in_group("guards") if is_inside_tree() else []
 			target_valid = pickpocket_select_target(guards, global_position, fwd) != null
-			hints.append({"key": "LMB", "label": "PICK POCKET", "enabled": pickpocket_cooldown <= 0.0})
+			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "PICK POCKET", "enabled": pickpocket_cooldown <= 0.0})
 		"vistara_diamond":
 			target_valid = true
-			hints.append({"key": "4", "label": "THIEF VISION", "enabled": true})
+			hints.append({"key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true})
 		_:
 			target_valid = is_inside_tree() and _find_nearest_guard(BLACKJACK_REACH_M) != null
-			hints.append({"key": "LMB", "label": "TAKEDOWN", "enabled": true})
+			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "TAKEDOWN", "enabled": true})
 	return {
 		"mode": equipped_tool,
 		"target_valid": target_valid,
@@ -1646,7 +1650,7 @@ func _physics_process(delta: float) -> void:
 		if anchor_dist < GRAPPLE_ARRIVE_DIST or released:
 			# RMB held/pressed at arrival attaches to the cable instead of
 			# dropping it: the winch becomes a hang and cranking starts.
-			if Input.is_action_pressed("secondary_action"):
+			if Input.is_action_pressed("primary_action"):
 				_begin_wire_hang()
 				_begin_wire_crank()
 				_update_zipwire_cable()
@@ -2035,6 +2039,8 @@ func _begin_wire_crank() -> void:
 		_crank_elapsed = 0.0
 		crank_progress = 0.0
 	_is_cranking = true
+	_fp_swing_suppressed = true
+	fp_swing_t = 0.0
 	_play_wire_crank_clip()
 	_start_gear_crank()
 
@@ -2058,14 +2064,14 @@ func _play_wire_crank_clip() -> void:
 		push_warning("ZipwireCrank: crank clip no-op, manifest lacks clip or zero shared bones (UE clip TAT/Content/Art/Animation/ThiefNisha/Anim/Zipwire/AN_ThiefNisha_Zipwire__Reload_Loop)")
 		_tp_crank_start()
 		return
-	_fp_play_fp_clip(clip_name)
+	_fp_play_fp_clip(clip_name, true)
 	_tp_crank_start()
 
 
 func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	if not _is_cranking:
 		return
-	var holding: bool = force_holding or Input.is_action_pressed("secondary_action")
+	var holding: bool = force_holding or Input.is_action_pressed("primary_action")
 	if not holding or equipped_tool != "zipwire" or is_mantling or is_wall_climbing or not can_act():
 		# A connected hang pauses in place (progress/cable kept); anything
 		# else is a real cancel and resets the charge channel.
@@ -2151,6 +2157,7 @@ func _end_wire_crank(keep_hang: bool = false) -> void:
 	# repeated taps can no longer offset WireCooldownSecondary without
 	# completing (UE GA_Hotwire_Crank full-crank reward).
 	_is_cranking = false
+	_fp_swing_suppressed = false
 	if keep_hang and is_wire_hanging:
 		# Early RMB release while attached holds position and keeps progress;
 		# the next press resumes this same channel.
@@ -4087,15 +4094,22 @@ func _update_fp_anim_state() -> void:
 		_fp_play_fp_clip(clip_name)
 
 
-func _fp_play_fp_clip(clip_name: String) -> void:
+func _fp_play_fp_clip(clip_name: String, sustained: bool = false) -> void:
 	if fp_anim_player == null or clip_name == "":
 		return
-	if _fp_current_clip == clip_name and fp_anim_player.is_playing():
+	if _fp_current_clip == clip_name and fp_anim_player.is_playing() and not sustained:
 		return
 	if not fp_anim_player.has_animation(clip_name):
 		return
 	_fp_current_clip = clip_name
 	fp_anim_player.play(clip_name, FP_ANIM_BLEND)
+	if sustained:
+		var _dur: float = fp_anim_player.get_animation(clip_name).length
+		_fp_action_ttl = maxf(_dur, 0.25)
+		_fp_swing_suppressed = true
+		fp_swing_t = 0.0
+	else:
+		_fp_swing_suppressed = false
 
 
 ## Builds the separate gear (SK_Zipwire tool) AnimationPlayer. The UE zipwire
@@ -4992,8 +5006,11 @@ func _update_first_person(delta: float) -> void:
 	fp_rig.position = fp_base_rig_pos + Vector3(bob_x, bob_y, 0.0)
 	fp_rig.rotation.z = cos(fp_bob_phase * 0.5) * 0.008
 	var swing_k: float = 0.0
-	if fp_swing_t > 0.0:
+	if not _fp_swing_suppressed and fp_swing_t > 0.0:
 		swing_k = fp_swing_t / 0.32
+	if _fp_swing_suppressed:
+		fp_swing_t = 0.0
+		_fp_action_ttl = maxf(_fp_action_ttl, delta * 2.0)
 	if _fp_use_real_arms:
 		_update_fp_anim_state()
 		_update_fp_tool_on_bone(swing_k)

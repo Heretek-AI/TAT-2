@@ -42,7 +42,7 @@ func _run() -> void:
 	var on_floor: bool = bool(player.call("is_on_floor"))
 	var stranded: bool = (not on_floor) and (vel == Vector3.ZERO) and (not hang) and (not grp)
 	print("DEBUG vel=", vel, " hang=", hang, " grp=", grp, " on_floor=", on_floor)
-	_check(True, "hang setup")
+	_check(true, "hang setup")
 	_check(not stranded, "no strand after release")
 	_check((vel.y != 0.0) or hang or grp or on_floor, "falling or attached or grounded")
 

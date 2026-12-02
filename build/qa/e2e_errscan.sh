@@ -61,6 +61,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOGDIR="$ROOT/docs/reports/logs/final"
 ALLOWLIST="$ROOT/build/qa/e2e_errscan_allowlist.txt"
+MINIMA=""
 LOGS=(e2e e2e_a2 run_tests)
 
 # Pinned ceilings and tamper minima. e2e 33 / e2e_a2 2 / run_tests 578: the
@@ -72,8 +73,7 @@ LOGS=(e2e e2e_a2 run_tests)
 # keep a log from passing after its stable known errors were deleted.
 # Lowering a ceiling or a minimum is a deliberate, reviewed change: add a
 # comment here and a note in the wave report.
-declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=556)
-declare -A MIN_TOTAL=([e2e]=31 [e2e_a2]=0 [run_tests]=482)
+declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=578)
 
 # A complete log must carry its tier's own summary. This is the truncation
 # check: absence of `ERROR:` lines is not truncation, a missing completion
@@ -98,6 +98,10 @@ while [ $# -gt 0 ]; do
     ALLOWLIST="${2:?--allowlist needs a value}"
     shift 2
     ;;
+  --minima)
+    MINIMA="${2:?--minima needs a value}"
+    shift 2
+    ;;
   -h | --help)
     usage
     exit 0
@@ -108,6 +112,75 @@ while [ $# -gt 0 ]; do
     ;;
   esac
 done
+
+# Resolve the minima baseline: explicit --minima, else ratchet (preferred), else
+# build/qa/errscan_minima.json. Fail closed when none is available.
+if [ -z "$MINIMA" ]; then
+  if [ -f "$ROOT/tools/gate_ratchet.json" ]; then
+    MINIMA="$ROOT/tools/gate_ratchet.json"
+  elif [ -f "$ROOT/build/qa/errscan_minima.json" ]; then
+    MINIMA="$ROOT/build/qa/errscan_minima.json"
+  else
+    printf 'E2E_ERRSCAN FAIL reason=missing_minima_baseline\n'
+    exit 1
+  fi
+else
+  :
+fi
+
+if [ -L "$MINIMA" ] || [ ! -f "$MINIMA" ]; then
+  printf 'E2E_ERRSCAN FAIL reason=missing_or_symlinked_minima path=%s\n' "$MINIMA"
+  exit 1
+fi
+
+MIN_FLOOR_E2E=31
+MIN_FLOOR_E2E_A2=0
+MIN_FLOOR_RUN_TESTS=482
+
+load_minima() {
+  python3 - "$1" <<'PY'
+import json, sys
+path = sys.argv[1]
+try:
+    raw = json.loads(open(path).read())
+except Exception as exc:
+    print("ERR %s" % exc, file=sys.stderr)
+    sys.exit(1)
+vals = {}
+if isinstance(raw, dict):
+    if "gates" in raw and isinstance(raw["gates"], dict):
+        g = raw["gates"].get("e2e_errscan", {})
+        vals["e2e"] = g.get("e2e_min", g.get("e2e_ceiling"))
+        vals["e2e_a2"] = g.get("e2e_a2_min", g.get("e2e_a2_ceiling"))
+        vals["run_tests"] = g.get("run_tests_min", g.get("run_tests_ceiling"))
+    if vals.get("e2e") is None:
+        for key in ("e2e", "e2e_a2", "run_tests"):
+            if key in raw:
+                vals[key] = raw[key]
+            elif "minima" in raw and isinstance(raw["minima"], dict) and key in raw["minima"]:
+                vals[key] = raw["minima"][key]
+            elif "mins" in raw and isinstance(raw["mins"], dict) and key in raw["mins"]:
+                vals[key] = raw["mins"][key]
+for key in ("e2e", "e2e_a2", "run_tests"):
+    v = vals.get(key)
+    if isinstance(v, bool) or not isinstance(v, int):
+        print("ERR missing/invalid minima for %s" % key, file=sys.stderr)
+        sys.exit(1)
+    if v < 0:
+        print("ERR negative minima for %s" % key, file=sys.stderr)
+        sys.exit(1)
+print("%d %d %d" % (vals["e2e"], vals["e2e_a2"], vals["run_tests"]))
+PY
+}
+
+loaded="$(load_minima "$MINIMA")" || { printf 'E2E_ERRSCAN FAIL reason=invalid_minima_baseline path=%s\n' "$MINIMA"; exit 1; }
+read -r MIN_LOADED_E2E MIN_LOADED_E2E_A2 MIN_LOADED_RUN_TESTS <<<"$loaded"
+
+MIN_TOTAL_E2E=$(( MIN_LOADED_E2E > MIN_FLOOR_E2E ? MIN_LOADED_E2E : MIN_FLOOR_E2E ))
+MIN_TOTAL_E2E_A2=$(( MIN_LOADED_E2E_A2 > MIN_FLOOR_E2E_A2 ? MIN_LOADED_E2E_A2 : MIN_FLOOR_E2E_A2 ))
+MIN_TOTAL_RUN_TESTS=$(( MIN_LOADED_RUN_TESTS > MIN_FLOOR_RUN_TESTS ? MIN_LOADED_RUN_TESTS : MIN_FLOOR_RUN_TESTS ))
+
+declare -A MIN_TOTAL=([e2e]=$MIN_TOTAL_E2E [e2e_a2]=$MIN_TOTAL_E2E_A2 [run_tests]=$MIN_TOTAL_RUN_TESTS)
 
 fails=0
 note_fail() {

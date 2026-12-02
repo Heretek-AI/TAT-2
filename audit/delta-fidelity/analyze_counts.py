@@ -44,6 +44,20 @@ def read(path: Path) -> str:
         return ""
 
 
+def count_pass_lines(text: str) -> int:
+    return sum(1 for ln in text.splitlines() if ln.startswith("PASS:"))
+
+
+def parse_int(pattern: str, text: str, default=None):
+    m = re.search(pattern, text)
+    if not m:
+        return default
+    try:
+        return int(m.group(1))
+    except (ValueError, IndexError):
+        return default
+
+
 def main() -> int:
     try:
         ratchet = json.loads(RATCHET.read_text(encoding="utf-8"))
@@ -55,6 +69,8 @@ def main() -> int:
     compile_log = read(FINAL / "compile.log")
     manifest_log = read(FINAL / "gate_manifest.log")
     final_run_log = read(FINAL / "final-run.log")
+    run_tests_log = read(FINAL / "run_tests.log")
+    e2e_log_local = read(FINAL / "e2e.log")
     agents = read(ROOT / "AGENTS.md")
     handoff = read(ROOT / "docs" / "HANDOFF_NEXT_AGENT.md")
     fidelity = read(ROOT / "docs" / "FIDELITY_GAPS.md")
@@ -130,26 +146,66 @@ def main() -> int:
             headline_diffs,
             f"{label}: stale :362 port-copy citation (#85)",
         )
-    check(
-        "contract_table_ui.gd:381" in agents,
-        headline_diffs,
-        "AGENTS.md: :381 port-copy citation missing (#85)",
-    )
+    # port-copy citation: a cited line number must point at a real line in
+    # the source file (no hardcoded :381 literal).
+    mct = re.search(r"contract_table_ui\.gd:(\d+)", agents)
+    ct_line = int(mct.group(1)) if mct else None
+    ct_path = ROOT / "game" / "src" / "ui" / "contract_table_ui.gd"
+    ct_ok = False
+    if ct_line is not None and ct_path.is_file():
+        lines = ct_path.read_text(encoding="utf-8").splitlines()
+        if 1 <= ct_line <= len(lines):
+            ct_ok = True
+    check(ct_ok, headline_diffs,
+          f"AGENTS.md: contract_table_ui.gd citation line {ct_line} invalid")
+    # stale :362 must not appear
+    check("contract_table_ui.gd:362" not in agents, headline_diffs,
+          "AGENTS.md: stale :362 port-copy citation (#85)")
     check(
         "59-gate set measured_on `900f8eb`" not in agents,
         headline_diffs,
         "AGENTS.md: stale 59-gate/900f8eb gate table header",
     )
+    # compile row: doc number must equal the log-derived number (no literal pin).
+    compile_log_checked = parse_int(r"scripts checked: (\d+)", compile_log)
+    doc_compile = parse_int(r"\|\s*compile\s*\|\s*(\d+)\s*checked", agents)
     check(
-        "| compile | 244 checked, 0 broken |" in agents,
+        compile_log_checked is not None and doc_compile is not None
+        and doc_compile == compile_log_checked,
         headline_diffs,
-        "AGENTS.md: gate table compile row != 244",
+        f"AGENTS.md: gate table compile row {doc_compile} != log {compile_log_checked}",
     )
-    check("336 PASS" in agents, headline_diffs, "AGENTS.md: run_tests headline != 336")
+    # run_tests headline: doc number must equal the log-derived PASS count.
+    runtests_log_pass = count_pass_lines(run_tests_log if 'run_tests_log' in globals() else read(FINAL / "run_tests.log"))
+    # ensure run_tests_log defined
+    if 'run_tests_log' not in globals():
+        globals()['run_tests_log'] = read(FINAL / "run_tests.log")
+    runtests_log_pass = count_pass_lines(globals()['run_tests_log'])
+    doc_runtests = parse_int(r"(\d+)\s+PASS", agents)
     check(
-        "passed=311 total=311" in agents,
+        doc_runtests is not None and doc_runtests == runtests_log_pass,
         headline_diffs,
-        "AGENTS.md: E2E headline != 311/311",
+        f"AGENTS.md: run_tests headline {doc_runtests} != log {runtests_log_pass}",
+    )
+    # E2E headline: doc numbers must equal log-derived passed/total.
+    me2 = re.search(r"SUMMARY: fails=0 passed=(\d+) total=(\d+)", e2e_log_local)
+    log_e2e_passed = int(me2.group(1)) if me2 else None
+    log_e2e_total = int(me2.group(2)) if me2 else None
+    doc_e2e = re.search(r"passed=(\d+)\s+total=(\d+)", agents)
+    doc_e2e_passed = int(doc_e2e.group(1)) if doc_e2e else None
+    doc_e2e_total = int(doc_e2e.group(2)) if doc_e2e else None
+    # fallback to X/Y form if no passed= form
+    if doc_e2e is None:
+        mxy = re.search(r"E2E[^\n]*?(\d+)/(\d+)", agents)
+        if mxy:
+            doc_e2e_passed = int(mxy.group(1))
+            doc_e2e_total = int(mxy.group(2))
+    check(
+        log_e2e_passed is not None and doc_e2e_passed == log_e2e_passed
+        and doc_e2e_total == log_e2e_total,
+        headline_diffs,
+        f"AGENTS.md: E2E headline {doc_e2e_passed}/{doc_e2e_total} "
+        f"!= log {log_e2e_passed}/{log_e2e_total}",
     )
     check(
         "T2=111" in agents,

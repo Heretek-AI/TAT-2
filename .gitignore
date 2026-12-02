@@ -38,6 +38,9 @@ build/qa/route_selftest.*
 # fail closed without them), not build artifacts.
 !build/qa/retired_tests.txt
 !build/qa/e2e_errscan_allowlist.txt
+# Gate-honesty baselines (W2-A): tracked, reviewed nav census + errscan minima.
+!build/qa/nav_census_baseline.json
+!build/qa/errscan_minima.json
 !build/qa/runtime_smoke_allowlist.txt
 .agents/
 .claude/

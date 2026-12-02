@@ -869,7 +869,7 @@ PROBE_GATES = {
 # `$OUT/gate_ratchet.log` *before* this checker reads it; the ratchet binds the
 # static tracked `gate_ratchet_poststamp.log` instead (STATIC_BINDINGS below),
 # and the in-run gate is enforced by its exit code.
-EXPECTED_RUNNER_GATE_COUNT = 64
+EXPECTED_RUNNER_GATE_COUNT = 67
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
@@ -887,6 +887,9 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_collision_authored": ("probe_collision", "probe_collision_maps"),
     "probe_collision_authored_aabb": ("probe_collision_aabb",),
     "probe_lock_inventory": ("lock_inventory",),
+    "probe_safe_dressing": (),
+    "probe_turret_120_122": (),
+    "probe_turret_tracking": (),
     "nav_runtime_probe": ("nav_runtime_probe",),
     "probe_niagara": ("probe_niagara",),
     "probe_statetree_shadow": ("probe_statetree_shadow",),

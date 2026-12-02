@@ -414,25 +414,25 @@
           "bytes": 2776741,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796193181.999091,
+          "newest_mtime": 1796199918.8003743,
           "sha256": "1eb1c6321922812bd175a8ba786d2fd634fab8a6614ba36008c4cca942ed1c22"
         },
         "gen:mesh_materials.json": {
           "bytes": 443590,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796193182.5986032,
+          "newest_mtime": 1796199919.414244,
           "sha256": "d7bee4cb137f79fa3bc4263923959ea84f90dae5fa0b7df8327ac19b95584dc5"
         },
         "gen:mesh_materials_provenance.json": {
-          "bytes": 848650,
+          "bytes": 848695,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796193182.6042233,
-          "sha256": "8654e14a61216ed09369651014c01bee94b3482958de156b01e683fdd025582a"
+          "newest_mtime": 1796199919.4199262,
+          "sha256": "66dcf1294b1a5bcf9519f4bc2edac20541298ab184d61edd3f6f2aa0ad61da15"
         }
       },
-      "sha256": "d4ac5ca46afbd7add1b94bdd687901377986a41a5de018bbf686391d472ef561"
+      "sha256": "0f90b04415d8e46455c73463af69c61d2845681a30c143da30d0cf2171aa2234"
     },
     "tools/parse_nav.py": {
       "command": "python3 tools/parse_nav.py",
@@ -710,15 +710,6 @@
   "refresh_log": [
     {
       "notes": [
-        "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-11-26 13:50)",
-        "baseline: output content changed for tools/parse_tables.py: gen:levels (refresh accepted)",
-        "baseline: tool version drift: ffmpeg: 'ffmpeg version 9.0.2' -> 'ffmpeg version 9.1'; regenerate affected outputs and run --refresh-stamps (refresh accepted)"
-      ],
-      "reason": "P0a guard bucket/layer regeneration",
-      "utc": "2026-11-26T18:53:11Z"
-    },
-    {
-      "notes": [
         "baseline: tools/parse_tables.py source drift accepted by refresh (newest output 2026-11-26 15:15)",
         "baseline: output content changed for tools/parse_tables.py: gen:levels (refresh accepted)"
       ],
@@ -958,6 +949,14 @@
       ],
       "reason": "Post-#288 producer change (parse_materials/parse_devices now emit parser_coverage reports; Makefile adds the coverage gate) regenerated with make normalize at merged HEAD 2ca4401; re-stamp for the 72-gate run",
       "utc": "2026-12-02T06:39:48Z"
+    },
+    {
+      "notes": [
+        "baseline: tools/parse_materials.py source drift accepted by refresh (newest output 2026-12-02 03:25)",
+        "baseline: output content changed for tools/parse_materials.py: gen:mesh_materials_provenance.json (refresh accepted)"
+      ],
+      "reason": "parse_materials slot-map fix: 4 surfaces rebound from a false no_glb_primitive veto (A2-WHITE); outputs regenerated with the producer at this HEAD, drops 154->150",
+      "utc": "2026-12-02T08:45:09Z"
     }
   ],
   "tool_versions": {
@@ -967,5 +966,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-12-02T06:39:48Z"
+  "written_utc": "2026-12-02T08:45:09Z"
 }

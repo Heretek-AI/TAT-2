@@ -72,16 +72,6 @@ if [ -s "$PATTERNS" ]; then
 	ALLOWED=$(grep -E 'ERROR:' "$LOG" | grep -cE -f "$PATTERNS" || true)
 fi
 ALLOWED=${ALLOWED:-0}
-ERRORS=$((RAW - ALLOWED))
-if [ "$ERRORS" -lt 0 ]; then
-	# An allowlist that over-subtracts (ALLOWED > RAW) is a misconfigured
-	# allowlist, not a green gate: fail closed (issue #204).
-	echo "runtime_smoke_scan: allowlist over-subtracts (ALLOWED=$ALLOWED > RAW=$RAW)" >&2
-	show_errors
-	emit FAIL "$ERRORS" "$RAW" "$ALLOWED" "$SCRIPT" "$SHADER" "$READY" allowlist_oversubtract
-	exit 1
-fi
-
 # Print the offending lines, not the allowlisted ones (a teardown line in the
 # failure dump would read like a game defect).
 show_errors() {
@@ -91,6 +81,16 @@ show_errors() {
 		grep -nE 'SCRIPT ERROR|SHADER ERROR|ERROR:' "$LOG" | head -20 >&2 || true
 	fi
 }
+
+ERRORS=$((RAW - ALLOWED))
+if [ "$ERRORS" -lt 0 ]; then
+	# An allowlist that over-subtracts (ALLOWED > RAW) is a misconfigured
+	# allowlist, not a green gate: fail closed (issue #204).
+	echo "runtime_smoke_scan: allowlist over-subtracts (ALLOWED=$ALLOWED > RAW=$RAW)" >&2
+	show_errors
+	emit FAIL "$ERRORS" "$RAW" "$ALLOWED" "$SCRIPT" "$SHADER" "$READY" allowlist_oversubtract
+	exit 1
+fi
 
 if [ "$CODE" -ne 124 ]; then
 	echo "runtime_smoke_scan: exit $CODE is not the accepted timeout kill (124)" >&2

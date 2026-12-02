@@ -6,7 +6,7 @@ extends SceneTree
 ## produced by `tools/parse_audio_control.py`):
 ##
 ##   1. Control inventory: the measured named counts — 14 switch groups, 4
-##      state groups, 16 RTPCs — plus the group/value names the wiring uses.
+##      state groups, 14 RTPCs — plus the group/value names the wiring uses.
 ##      The brief's "5 state groups" is NOT reproducible from the extraction:
 ##      there are 4 named AkStateValue groups (Player_HeightenedSenses,
 ##      Player_Downed, Weather_isExterior, Modal_State) and 4 more state-group
@@ -135,22 +135,22 @@ func _test_inventory(ctl: AudioControl) -> void:
 	_check(int(counts.get("state_values", 0)) == 10,
 		"AUD1.1 10 named state values (measured)",
 		"AUD1.1 state_values=%d (want 10)" % int(counts.get("state_values", 0)))
-	_check(int(counts.get("rtpcs", 0)) == 16,
-		"AUD1.1 16 named RTPCs (34 more are bank ids with no asset dump)",
-		"AUD1.1 rtpcs=%d (want 16)" % int(counts.get("rtpcs", 0)))
+	_check(int(counts.get("rtpcs", 0)) == 14,
+		"AUD1.1 14 named RTPCs (34 more are bank ids with no asset dump)",
+		"AUD1.1 rtpcs=%d (want 14)" % int(counts.get("rtpcs", 0)))
 	_check(int(counts.get("rtpc_curves", 0)) == 142,
 		"AUD1.1 142 authored node/param curves (de-duplicated per curve, not per param)",
 		"AUD1.1 rtpc_curves=%d (want 142)" % int(counts.get("rtpc_curves", 0)))
 	_check(int(counts.get("switch_containers", 0)) == 185,
 		"AUD1.1 185 switch containers carry a group + package (1 unset object excluded)",
 		"AUD1.1 switch_containers=%d (want 185)" % int(counts.get("switch_containers", 0)))
-	_check(ctl.switch_group_count() == 14 and ctl.state_group_count() == 4 and ctl.rtpc_count() == 16,
+	_check(ctl.switch_group_count() == 14 and ctl.state_group_count() == 4 and ctl.rtpc_count() == 14,
 		"AUD1.2 accessor counts agree (switch=%d state=%d rtpc=%d)" % [
 			ctl.switch_group_count(), ctl.state_group_count(), ctl.rtpc_count()],
 		"AUD1.2 accessor counts disagree: %d/%d/%d" % [
 			ctl.switch_group_count(), ctl.state_group_count(), ctl.rtpc_count()])
-	_check(ctl.rtpc_names().size() == 16,
-		"AUD1.2 rtpc_names() lists exactly the 16 named RTPCs",
+	_check(ctl.rtpc_names().size() == 14,
+		"AUD1.2 rtpc_names() lists exactly the 14 named RTPCs",
 		"AUD1.2 rtpc_names()=%d" % ctl.rtpc_names().size())
 
 
@@ -776,13 +776,13 @@ func _test_totals(ctl: AudioControl) -> void:
 	_check(ctl.state_group_total() == 8,
 		"AUD11.1 8 state group ids in the document (4 named + 4 id-only)",
 		"AUD11.1 state_group_total()=%d (want 8)" % ctl.state_group_total())
-	_check(ctl.rtpc_total() == 50,
-		"AUD11.1 50 RTPC ids in the document (16 named + 34 id-only)",
-		"AUD11.1 rtpc_total()=%d (want 50)" % ctl.rtpc_total())
+	_check(ctl.rtpc_total() == 48,
+		"AUD11.1 48 RTPC ids in the document (14 named + 34 id-only)",
+		"AUD11.1 rtpc_total()=%d (want 48)" % ctl.rtpc_total())
 	_check(int(ctl.counts().get("switch_groups_total", 0)) == 23
 		and int(ctl.counts().get("state_groups_total", 0)) == 8
-		and int(ctl.counts().get("rtpcs_total", 0)) == 50,
-		"AUD11.2 the producer's total counts agree (23/8/50)",
+		and int(ctl.counts().get("rtpcs_total", 0)) == 48,
+		"AUD11.2 the producer's total counts agree (23/8/48)",
 		"AUD11.2 producer totals=%s" % str(ctl.counts()))
 
 

@@ -74,6 +74,21 @@ const VIDEO_ROW_IDS: Dictionary = {
 	"Tut_Info_Lockpicking": "lockpicking_tutorial_video",
 }
 
+## Authored videos with NO port trigger (FileMediaSource dumps are NOT_EXTRACTED,
+## so triggers are inferred from UMG infographic layouts + port rows). These 8
+## have no matching tutorial row / briefing screen in the port, so they are not
+## bound; the missing trigger is recorded here (issue #263).
+const UNBOUND_VIDEOS: Dictionary = {
+	"Advanced_Tutorial_Thief_Difficulty": "no Tut_Info_* row / briefing trigger in port",
+	"Advanced_Tutorial_Thief_Difficulty_02": "no Tut_Info_* row / briefing trigger in port",
+	"Crouching_Noise_Tutorial_Video": "no Tut_Info_* row / briefing trigger in port",
+	"ShadowStealth_03_Stims_Video": "UMG StealthOrb_Cont1 layout exists, but no port row for the stims-orb continuation",
+	"Sprinting_Noise_Tutorial_Video": "no Tut_Info_* row / briefing trigger in port",
+	"Vistara_Diamond_Tutorial_Video": "no Tut_Info_* row / briefing trigger in port",
+	"Walking_Noise_Tutorial_Video": "no Tut_Info_* row / briefing trigger in port",
+	"IntroCutscene_animatic_v2": "no briefing/intro screen trigger in port",
+}
+
 static var _video_index: Dictionary = {}
 var _built: bool = false
 var _root: Control = null

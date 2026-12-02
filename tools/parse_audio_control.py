@@ -152,7 +152,7 @@ EXPECTED_COUNTS = {
     "state_groups": 4,
     "state_values": 10,
     "state_value_duplicates": 2,
-    "rtpcs": 16,
+    "rtpcs": 14,
     "rtpc_curves": 142,
     "switch_containers": 185,
     "switch_package_media": 13146,
@@ -1078,6 +1078,7 @@ def parse_rtpcs(bank, rtpc_assets, event_control):
 
     named = []
     unnamed = []
+    dead = []
     curve_count = 0
     # Every RTPC id the bank references *and* every authored asset is emitted:
     # an RTPC with no conversion table still exists, so `set_rtpc` must be able
@@ -1119,6 +1120,22 @@ def parse_rtpcs(bank, rtpc_assets, event_control):
             block["short_id"] = None
             unnamed.append(block)
         else:
+            # Dead authored game parameter: no bank references (no curves,
+            # no nodes, no driving events). Nothing to apply and no consumer;
+            # drop from the control plane and record the reason.
+            if (
+                not rows
+                and rtpc_nodes[rtpc_id] == 0
+                and not events_by_rtpc.get(rtpc_id)
+            ):
+                dead.append(
+                    {
+                        "id": rtpc_id,
+                        "name": asset["name"],
+                        "reason": "no bank references (0 curves, 0 nodes, 0 events): dead authored game parameter, not wired",
+                    }
+                )
+                continue
             block["name"] = asset["name"]
             block["short_id"] = asset["short_id"]
             named.append(block)
@@ -1127,6 +1144,7 @@ def parse_rtpcs(bank, rtpc_assets, event_control):
     return {
         "named": named,
         "unnamed": unnamed,
+        "dead": dead,
         "curves": curve_count,
         "assets": len(rtpc_assets),
     }
@@ -1310,6 +1328,16 @@ def build():
         event_control=event_control,
         bank=bank,
     )
+    dead_rtpcs = rtpc_block.get("dead", [])
+    if dead_rtpcs:
+        warnings.append(
+            "Removed dead authored game parameters from the control plane (no bank "
+            "references, no consumer): "
+            + ", ".join(f"{d['name']} ({d['id']})" for d in dead_rtpcs)
+            + ". Reason: "
+            + dead_rtpcs[0]["reason"]
+        )
+        warnings = sorted(set(warnings))
 
     return {
         "schema": SCHEMA,
@@ -1324,6 +1352,7 @@ def build():
         "state_groups": state_blocks,
         "rtpcs": rtpc_block["named"],
         "unnamed_rtpcs": rtpc_block["unnamed"],
+        "removed_dead_rtpcs": rtpc_block.get("dead", []),
         "switch_containers": switch_container_block["containers"],
         "events": event_control["events"],
         "music": {

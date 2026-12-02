@@ -330,6 +330,14 @@ PRODUCERS = (
         "python3 tools/parse_vfx.py",
         ("gen:vfx",),
     ),
+    # RE Wave 2 (issue #245): 225 BPUI_* widget layouts, one JSON per widget.
+    # The producer is in NORMALIZERS; the directory digest covers the whole
+    # `ui/layouts` tree so adding a widget changes exactly one stamp.
+    Producer(
+        "tools/parse_umg.py",
+        "python3 tools/parse_umg.py",
+        ("gen:ui/layouts",),
+    ),
     # BETA-08: versioned Niagara override parameters for the runtime. Shares
     # gen:vfx with parse_vfx.py (the directory digest covers both outputs, like
     # the parse_tables/parse_curves coupling): a refresh must regenerate both.

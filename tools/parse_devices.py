@@ -1845,6 +1845,7 @@ def _run(OUT_PATH: Path) -> int:
                 sublevels_by_map[map_id].append(rel)
 
     maps_out: dict[str, dict] = {}
+    device_coverage: dict[str, dict] = {}
     family_loaded: Counter[str] = Counter()
     by_map: dict[str, int] = {}
     action_counts: Counter[str] = Counter()
@@ -1980,6 +1981,31 @@ def _run(OUT_PATH: Path) -> int:
                     k: _round(v) if isinstance(v, float) else v
                     for k, v in params.items()
                 }
+                # Parser coverage (#287): authored props not classified.
+                # Component references (dicts carrying ObjectName/ObjectPath) and
+                # lists of them are infrastructure, not authored params; skip
+                # them so the report tracks scalar/struct params only.
+                def _is_component_ref(v):
+                    if isinstance(v, dict):
+                        return "ObjectName" in v or "ObjectPath" in v
+                    if isinstance(v, list):
+                        return any(_is_component_ref(x) for x in v)
+                    return False
+                for k in (overrides or {}):
+                    if k in params or k in IGNORED_DEVICE_PARAMS:
+                        continue
+                    if _is_component_ref((overrides or {}).get(k)):
+                        continue
+                    entry = device_coverage.get(k)
+                    if entry is None:
+                        device_coverage[k] = {
+                            "param": k,
+                            "occurrences": 1,
+                            "example_asset": rec.cls,
+                            "slot_hint": f"device_param:{rec.family}",
+                        }
+                    else:
+                        entry["occurrences"] += 1
 
                 if scale_non_unit:
                     if rec.family == "acoustic_portal":
@@ -2354,6 +2380,15 @@ def _run(OUT_PATH: Path) -> int:
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+
+    # Parser coverage report (#287).
+    coverage_dir = OUT_PATH.parent.parent / "parser_coverage"
+    coverage_dir.mkdir(parents=True, exist_ok=True)
+    report = sorted(device_coverage.values(), key=lambda e: e["param"])
+    (coverage_dir / "parse_devices.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_devices.json'}")
 
     print_census(payload, OUT_PATH)
     return 0

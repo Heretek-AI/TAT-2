@@ -193,8 +193,10 @@ func _build_ui() -> void:
 func start_loading(title: String, clue: String, map_id: String) -> void:
 	visible = true
 	# S02/S10: loading screens are explicit digital silence (no music, no
-	# narration) — fade the previous scene's ambience out before the load.
-	if AudioManager != null and AudioManager.has_method("stop_all_beds"):
+	# narration) — engage loading silence immediately when the overlay shows.
+	if AudioManager != null and AudioManager.has_method("begin_loading_silence"):
+		AudioManager.begin_loading_silence(true)
+	if AudioManager != null and AudioManager.has_method("stop_all_beds") and (not AudioManager.has_method("is_loading_silence") or not AudioManager.is_loading_silence()):
 		AudioManager.stop_all_beds(0.35)
 	if _bar != null:
 		_bar.value = 5.0
@@ -233,7 +235,14 @@ func finish_loading() -> void:
 	if _status_lbl != null:
 		_status_lbl.text = "%d%%" % 100
 	visible = false
+	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
+		AudioManager.end_loading_silence(true)
 	queue_free()
+
+
+func _exit_tree() -> void:
+	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
+		AudioManager.end_loading_silence(true)
 
 
 func _update_splash(_map_id: String) -> void:

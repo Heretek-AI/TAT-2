@@ -459,6 +459,13 @@ var _interior: bool = false
 var _env_initialised: bool = false
 ## True while a LOADING screen owns the mix (AU1-03 digital silence).
 var _loading_silence: bool = false
+## S02/S10: set when the silence was engaged by the loading-overlay sync
+## (not by an explicit begin_loading_silence call), so the sync owns the
+## release and an explicit begin is never auto-ended under a test.
+var _loading_auto: bool = false
+## Throttle for the loading-overlay visibility poll (same cadence as detection).
+const LOADING_SYNC_MS: int = 250
+var _last_loading_sync_msec: int = -100000
 var _last_scene_state_msec: int = -100000
 ## Functional VO descriptor for the UI (no authored dialogue text exists in
 ## the extraction, so this is never presented as transcribed speech).
@@ -560,6 +567,7 @@ func cleanup_on_exit() -> void:
 	_music_player = null
 	_music_kind = ""
 	_loading_silence = false
+	_loading_auto = false
 	for bed: Variant in _beds.values():
 		if bed is Node and is_instance_valid(bed as Node):
 			(bed as Node).call("stop")
@@ -714,7 +722,7 @@ func vo_state() -> Dictionary:
 ## are refused before any clip lookup: they are authored silence, not a missing
 ## join. Returns true only when a real clip started.
 func play_vo_line(event_name: String, pos: Variant = null) -> bool:
-	if _shutdown:
+	if _shutdown or _loading_silence:
 		return false
 	var ev: String = event_name.strip_edges()
 	if ev.is_empty():
@@ -1038,7 +1046,8 @@ func _apply_bus_level(bus_name: String) -> void:
 	if PAUSE_DUCK_BUSES.has(bus_name):
 		db += _pause_duck_db
 	AudioServer.set_bus_volume_db(idx, db)
-	AudioServer.set_bus_mute(idx, v <= 0.001)
+	var silenced: bool = _loading_silence and [BUS_AMBIENCE, BUS_SFX, BUS_MUSIC, BUS_UI, BUS_DIALOGUE].has(bus_name)
+	AudioServer.set_bus_mute(idx, silenced or v <= 0.001)
 
 
 ## Effective bus gain in dB for QA/tests (slider + authored trim + duck).
@@ -1071,6 +1080,7 @@ func _process(_delta: float) -> void:
 	_sync_environment()
 	_sync_detection()
 	_sync_vo_sources()
+	_sync_loading_silence()
 
 
 ## Push volumes from SaveSystem settings (also called by SaveSystem so the
@@ -2057,6 +2067,9 @@ func _on_ui_hover() -> void:
 
 
 func play_ui(cue: String = "click") -> bool:
+	# S10: no UI cue over the loading screen (digital silence).
+	if _loading_silence:
+		return false
 	var c := cue.to_lower().strip_edges()
 	if c == "countdown" or c == "ui_countdown":
 		return play_countdown_tick(0)
@@ -2114,6 +2127,9 @@ func play_countdown_tick(_n: int = 0) -> bool:
 ## AU4: S09 6 x 1.00 s countdown ticks. Fire-and-forget; safe across scene
 ## changes (ticks stay on the UI bus).
 func start_countdown() -> void:
+	# S10: no ticks over the loading screen (digital silence).
+	if _loading_silence:
+		return
 	if _countdown_running:
 		return
 	_countdown_running = true
@@ -2139,7 +2155,8 @@ func _countdown_async() -> void:
 		await tree.create_timer(1.0).timeout
 		if _countdown_token != token or get_tree() == null or get_tree().current_scene != scene:
 			break
-	_countdown_running = false
+	if _countdown_token == token:
+		_countdown_running = false
 
 
 func _bed_stream(ev_name: String, media_sub: String) -> AudioStream:
@@ -2289,28 +2306,80 @@ func stop_all_beds(fade_s: float = 0.0) -> void:
 ## buses are muted until the next scene. The caller keeps ownership of *when*
 ## (loading_screen.gd:197 already stops the beds); this guarantees the result is
 ## digital zero instead of a 0.35 s tail.
-func begin_loading_silence() -> void:
+func begin_loading_silence(auto: bool = false) -> void:
 	var cfg: Variant = _mix_cfg.get("mix_states", {})
 	if cfg is Dictionary:
 		var ls: Variant = (cfg as Dictionary).get("loading_silence", {})
 		if ls is Dictionary and not bool((ls as Dictionary).get("enabled", true)):
 			return
+	if not auto:
+		_loading_auto = false
+	elif not _loading_silence:
+		_loading_auto = true
 	_loading_silence = true
+	# S09: a tick run must never overlap the loading screen — stop the
+	# in-flight countdown before muting (its 1 s timer would tick into the
+	# silent window and resume audibly after it).
+	stop_countdown()
+	# S10: sustained gameplay loops are content too — stop them with the beds.
+	for loop_key: String in active_loop_cues():
+		_stop_loop_key(loop_key)
+	for player: Node in _voice_players.duplicate():
+		if is_instance_valid(player):
+			player.call("stop")
+			player.set("stream", null)
+			player.queue_free()
+	_voice_players.clear()
+	_active_voices = 0
 	stop_all_beds(0.0)
 	stop_music(0.0)
-	for bus_name: String in [BUS_AMBIENCE, BUS_SFX, BUS_MUSIC]:
+	# S02/S10: digital zero means every content bus. The pre-fix code muted
+	# Ambience+SFX+Music only, so UI countdown ticks and Dialogue VO stayed
+	# audible through the loading window (S10 measured -240 dBFS).
+	for bus_name: String in [BUS_AMBIENCE, BUS_SFX, BUS_MUSIC, BUS_UI, BUS_DIALOGUE]:
 		var idx: int = AudioServer.get_bus_index(bus_name)
 		if idx >= 0:
 			AudioServer.set_bus_mute(idx, true)
 
 
 ## Restores the gameplay buses muted by begin_loading_silence().
-func end_loading_silence() -> void:
+func end_loading_silence(auto_only: bool = false) -> void:
 	if not _loading_silence:
 		return
+	if auto_only and not _loading_auto:
+		return
 	_loading_silence = false
-	for bus_name: String in [BUS_AMBIENCE, BUS_SFX, BUS_MUSIC]:
+	_loading_auto = false
+	for bus_name: String in [BUS_AMBIENCE, BUS_SFX, BUS_MUSIC, BUS_UI, BUS_DIALOGUE]:
 		_apply_bus_level(bus_name)
+
+
+## S02/S10: the loading overlay owns the load window but never told the mix —
+## begin_loading_silence() had no production caller (loading_screen.gd:193 only
+## fades beds 0.35 s), so loads were never silent. The overlay is the only node
+## that owns set_progress+finish_loading, so a visible overlay is the load
+## window: engage while it shows, release when it is gone. play_bed_scene()
+## keeps explicit ownership of the release on map ready, and an explicit begin
+## (tests) is never auto-ended here.
+func _sync_loading_silence() -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.root == null:
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - _last_loading_sync_msec < LOADING_SYNC_MS:
+		return
+	_last_loading_sync_msec = now
+	var overlay_visible: bool = false
+	for child: Node in tree.root.get_children():
+		var vis: Variant = child.get("visible")
+		if vis is bool and bool(vis) and child.has_method("set_progress") and child.has_method("finish_loading"):
+			overlay_visible = true
+			break
+	if overlay_visible:
+		if not _loading_silence:
+			begin_loading_silence(true)
+	elif _loading_auto:
+		end_loading_silence(true)
 
 
 ## Starts a looped 2D bed from an authored event (any event, first resolvable
@@ -2352,6 +2421,13 @@ func start_event_bed(key: String, ev_name: String, trim_db: float, fade_s: float
 ## `authored_audio: false`.
 func play_bed_scene(map_id: String) -> void:
 	end_loading_silence()
+	# S01 menu-mute: the title theme is MainMenu_C-scoped (Music_Start/Stop
+	# pair in extracted/json/Maps/Menus/MainMenu/MainMenu.json); missions ship
+	# mission_music.enabled=false and the reference infiltration carries zero
+	# BGM. Never let the menu score follow the player into a map — gameplay
+	# music starts only via start_music/play_music_event from an owning system.
+	if _music_kind == "title":
+		stop_music(0.0)
 	stop_all_beds(0.2)
 	if has_authored_audio():
 		var started: int = start_map_emitters(map_id)
@@ -2507,6 +2583,10 @@ func toggle_gramophone() -> bool:
 ## AU6: voice line (Dialogue bus; 3D when a position is given).
 ## Cues: guard_alert / guard_suspicious / guard_search / fairy_intro.
 func play_vo(cue: String, pos: Variant = null) -> bool:
+	# S10: no briefing line over the loading screen (digital silence). Covers
+	# the legacy pin path; the director path is gated in play_vo_line.
+	if _loading_silence:
+		return false
 	var key := cue.to_lower().strip_edges()
 	if not VO_PINS.has(key):
 		return false
@@ -2578,6 +2658,9 @@ func _ambience_trim_db(ev: String) -> float:
 ## Generic probe/event entry: plays the first joined clip of any Wwise event
 ## on the bus its name implies. Returns true when a real clip fired.
 func fire_event(event_name: String, pos: Vector3 = Vector3.ZERO, use_3d: bool = false) -> bool:
+	# S10: no event cue over the loading screen (digital silence).
+	if _loading_silence:
+		return false
 	var ev := event_name.strip_edges()
 	if ev.is_empty() or not _event_clips.has(ev):
 		return false
@@ -2677,6 +2760,9 @@ func _on_noise_emitted(origin: Vector3, loudness_meters: float, _source: Node, t
 ## fired inside CUE_DEDUPE_MS. Sustained cues (LOOP_CUES) replace the previous
 ## handle instead of stacking and can be stopped by name/position.
 func play_cue(cue: String, pos: Variant = null, duration_s: float = 0.0) -> bool:
+	# S10: no gameplay cue over the loading screen (digital silence).
+	if _loading_silence:
+		return false
 	var key: String = cue.to_lower().strip_edges()
 	if not _named_clips.has(key):
 		return false
@@ -2838,7 +2924,9 @@ func _play_at(key: String, pos: Vector3, volume_db: float) -> void:
 ## inverse-distance model to the authored radius/curve (RE-M-02) and enables
 ## the occlusion probe (RE-M-03). Empty = legacy behaviour, unchanged.
 func _play_stream_3d(stream: AudioStream, pos: Vector3, volume_db: float, bus: String, event_name: String = "") -> void:
-	if stream == null or _shutdown:
+	# S10 backstop: direct one-shot producers (footsteps, NoiseBus mirror,
+	# deferred horn blast) stay silent while the loading screen owns the mix.
+	if stream == null or _shutdown or _loading_silence:
 		return
 	_steal_voice_if_full("3d")
 	if AudioServer.get_bus_index(bus) == -1:
@@ -2865,7 +2953,8 @@ func _play_stream_3d(stream: AudioStream, pos: Vector3, volume_db: float, bus: S
 
 
 func _play_stream_2d(stream: AudioStream, bus: String, volume_db: float) -> void:
-	if stream == null or _shutdown:
+	# S10 backstop: see _play_stream_3d.
+	if stream == null or _shutdown or _loading_silence:
 		return
 	_steal_voice_if_full("2d")
 	if AudioServer.get_bus_index(bus) == -1:

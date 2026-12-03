@@ -65,6 +65,9 @@ extends RefCounted
 ##   by the authored cloud colour around the KF16/KF17-calibrated neutral
 ##   (0.12/0.13/0.15); indoor presets (thieves_den) keep 0. ZERO exposure
 ##   change: the term is a colour mix limited to the horizon band.
+## - Warm SkyAtmosphere veil: `haze_amount` 1.0 on night presets, full-sky on
+##   the clear sky (MI_Sky_Base) and altitude-faded on overcast night skies
+##   (issue #310) so the zenith keeps the authored indigo gradient + moon.
 ## - Rain: GPUParticles3D box 60x40x60 m around the emitter, amount =
 ##   1800 * clamp(intensity, 0, 1.5) clamped to [100, 2700] (APPROXIMATE;
 ##   Niagara ratios were not recovered, only the on/off + intensity scalar),
@@ -113,6 +116,11 @@ const MIDNIGHT_CLEAR_HAZE_ENERGY := 1.0
 const MIDNIGHT_CLEAR_SKY_HAZE_COLOR := Color(0.0520, 0.0400, 0.0280)
 const MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT := 1.0
 const MIDNIGHT_CLEAR_SKY_HAZE_FALLOFF := 0.0
+## Overcast night skies (issue #310) fade that same veil with altitude: the
+## horizon keeps the KF-calibrated warm fog match, while the zenith keeps the
+## authored indigo gradient + moon + clouds. 1.0 = fully faded at zenith (see
+## tat_sky.gdshader haze_height_falloff). Clear night skies keep 0.0.
+const OVERCAST_SKY_HAZE_FALLOFF := 1.0
 const CLOUD_OPACITY_TO_HAZE := 0.18
 const CLOUD_HAZE_MAX := 0.55
 ## Outdoor horizon haze floor (tat_sky.gdshader `horizon_haze`). The authored
@@ -255,6 +263,25 @@ static func _uses_night_sky_calibration(preset: Dictionary) -> bool:
 	return WeatherProfile.is_night_preset(preset)
 
 
+## Overcast night branch (issue #310). The MIDNIGHT_CLEAR_* calibration above
+## was measured on the CLEAR sky (MI_Sky_Base, authored stars, no volumetric
+## clouds). An overcast night preset (gloomy: MI_Sky_HeavyRain plus authored
+## `volumetric_cloud_visible`) carries its own indigo gradient + moon; the
+## full-sky warm veil + neutral-grey fog overwrite bury both under flat
+## mid-grey (2026-12-02 street captures vs the UE S02 dark-indigo + moon
+## reference). The overcast sky keeps the veil at the horizon (the KF fog
+## match) but fades it with altitude, and keeps the authored-hue fog haze.
+## Amount, colour and fog affect are unchanged, so the T07/T1-01/T4-04 pins
+## (haze > 0, fog 0.8-0.9) keep holding on both branches.
+static func sky_is_overcast_night(preset: Dictionary) -> bool:
+	if not _uses_night_sky_calibration(preset):
+		return false
+	var sky_v: Variant = preset.get("sky", {})
+	if not (sky_v is Dictionary):
+		return false
+	return not str((sky_v as Dictionary).get("material", "")).contains("MI_Sky_Base")
+
+
 ## Horizon haze strength: 0 indoors (the Den sky is a window pane), a constant
 ## outdoor floor otherwise. Static so the invariant test can pin both cases.
 static func horizon_haze_strength(preset: Dictionary) -> float:
@@ -392,7 +419,12 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 		haze_amount = MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT
 	mat.set_shader_parameter("haze_color", Vector3(MIDNIGHT_CLEAR_SKY_HAZE_COLOR.r, MIDNIGHT_CLEAR_SKY_HAZE_COLOR.g, MIDNIGHT_CLEAR_SKY_HAZE_COLOR.b))
 	mat.set_shader_parameter("haze_amount", haze_amount)
-	mat.set_shader_parameter("haze_height_falloff", MIDNIGHT_CLEAR_SKY_HAZE_FALLOFF)
+	# Overcast night skies fade the veil with altitude (issue #310); clear
+	# night skies keep the full-sky calibration.
+	var veil_falloff: float = MIDNIGHT_CLEAR_SKY_HAZE_FALLOFF
+	if sky_is_overcast_night(preset):
+		veil_falloff = OVERCAST_SKY_HAZE_FALLOFF
+	mat.set_shader_parameter("haze_height_falloff", veil_falloff)
 
 	# Horizon haze floor (fogged horizon must not read black). Indoor presets
 	# get strength 0; outdoor presets keep a hue-tinted haze band.
@@ -426,8 +458,12 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		# fog inscattering (0.0011,0.0016,0.004) is self-lit and much darker
 		# than the sky, so a raw blend dims the zenith. Use a neutral haze
 		# floor calibrated to the KF16/KF17 sky (p50 ~0.17 vs UE 0.23-0.26).
-		env.fog_light_color = MIDNIGHT_CLEAR_HAZE_COLOR
-		env.fog_light_energy = MIDNIGHT_CLEAR_HAZE_ENERGY
+		# Overcast night skies (issue #310) keep the authored-hue floored haze
+		# from apply_environment instead: the neutral-grey overwrite belongs
+		# to the clear-sky calibration and buries the authored indigo.
+		if not sky_is_overcast_night(preset):
+			env.fog_light_color = MIDNIGHT_CLEAR_HAZE_COLOR
+			env.fog_light_energy = MIDNIGHT_CLEAR_HAZE_ENERGY
 	env.sky = make_sky(preset, moon)
 	env.background_mode = Environment.BG_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY

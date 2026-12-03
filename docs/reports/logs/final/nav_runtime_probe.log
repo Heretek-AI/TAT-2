@@ -1,7 +1,7 @@
 == FINAL_GATE nav_runtime_probe
 COMMAND: ./build/qa/nav_runtime_probe.sh
 CWD: .
-STARTED: 2026-12-02T13:52:52-05:00
+STARTED: 2026-12-02T20:47:18-05:00
 
 NAV_CENSUS guildhall: links=80 bidirectional=78 one_way=2 legacy=35 records=221 pairs=123 bin_flags_ok=1
 NAV_CENSUS old_manor: links=64 bidirectional=60 one_way=4 legacy=15 records=216 pairs=113 bin_flags_ok=1
@@ -34,7 +34,7 @@ TAT-2 Loc: reverse map built from sources.json (3404 keys)
 TAT-2 Loc: 8 translations, reverse map 2946/3404 en.csv keys, locale=en
 INPUT_TABLE source=generated rows=91 shipping=91 actions=52
 INPUT_TABLE_SKIPPED contexts=IMC_Character_ClimbTest, IMC_Character_Testing mappings=146 dev_only_actions=IA_AbilityLoadout_01, IA_Ability_SpecialAttack
-  PASS  nav manifest parses (/home/john/Projects/TAT-2/game/data/generated/nav)
+  PASS  nav manifest parses (/tmp/opencode/tat2-20261202T205317Z/baseline/game/data/generated/nav)
   PASS  manifest schema is tat2.nav/1
   PASS  manifest carries guildhall
   PASS  guildhall tiles == 2958 (got 2958)
@@ -74,7 +74,7 @@ NAV_MAP_ASYNC async=true
   PASS  map edge connection margin 0.05 m
   PASS  map link connection radius 1.0 m
   PASS  map carries 80 baked links (got 80)
-NAV_PROBE_READY frames=49 ready_ms=664 build_ms=23 links=80
+NAV_PROBE_READY frames=53 ready_ms=733 build_ms=27 links=80
   PASS  at least 155/160 baked link endpoints project within 2.5 m (got 155)
   PASS  at least 79/80 baked links have one side on the mesh (got 79)
 NAV_LINKS endpoints_near=155/160 links_with_side=79/80
@@ -160,15 +160,15 @@ NAV_PRISON_BAKED open   w->e wp=2 len=4.91 reach=0.00 | e->w wp=2 len=4.91 reach
   PASS  ftue bidirectional links == 4 (census v2; got 4)
   PASS  navigation map has no region after the per-map checks
   PASS  TAT2_NAV=off builds nothing (state disabled)
-WARNING: [nav_runtime] no generated nav manifest at /home/john/Projects/TAT-2/game/data/generated/nav/__tat2_probe_missing__/manifest.json (run tools/parse_nav.py); AI keeps straight-line steering
+WARNING: [nav_runtime] no generated nav manifest at /tmp/opencode/tat2-20261202T205317Z/baseline/game/data/generated/nav/__tat2_probe_missing__/manifest.json (run tools/parse_nav.py); AI keeps straight-line steering
      at: push_warning (core/variant/variant_utility.cpp:1033)
      GDScript backtrace (most recent call first):
          [0] _warn_once (res://src/ai/nav_runtime.gd:804)
          [1] setup (res://src/ai/nav_runtime.gd:127)
-         [2] _run (/home/john/Projects/TAT-2/build/qa/nav_runtime_probe.gd:445)
-         [3] _frames (/home/john/Projects/TAT-2/build/qa/nav_runtime_probe.gd:539)
+         [2] _run (/tmp/opencode/tat2-20261202T205317Z/baseline/build/qa/nav_runtime_probe.gd:445)
+         [3] _frames (/tmp/opencode/tat2-20261202T205317Z/baseline/build/qa/nav_runtime_probe.gd:539)
   PASS  missing assets fail closed (state assets_missing)
 NAV_RUNTIME_PROBE checks=97 fails=0
 
 EXIT: 0
-FINISHED: 2026-12-02T13:52:59-05:00
+FINISHED: 2026-12-02T20:47:24-05:00

@@ -1,11 +1,11 @@
 == FINAL_GATE texture_cap
 COMMAND: make texture-cap-check
 CWD: .
-STARTED: 2026-12-02T14:06:10-05:00
+STARTED: 2026-12-02T21:01:31-05:00
 
 python3 tools/prebake_texture_cap.py --check --cap 1024
-repo: /home/john/Projects/TAT-2
-targets: 1576 (materials.json 1529, code 105, scenes 1, unique 1576, dangling literals skipped 4)
+repo: /tmp/opencode/tat2-20261202T205317Z/baseline
+targets: 1576 (materials.json 1529, code 105, scenes 0, unique 1576, dangling literals skipped 4)
 mode: CHECK (cap 1024 px long edge)
 capped: 802
 alpha-critical (kept full-res): 1
@@ -15,4 +15,4 @@ out-of-scope over-cap: 256 (ui 80, other 176)
 texture cap check: OK
 
 EXIT: 0
-FINISHED: 2026-12-02T14:06:10-05:00
+FINISHED: 2026-12-02T21:01:32-05:00

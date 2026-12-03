@@ -66,7 +66,8 @@
   "test_w10a2_cream": "test_w10a2_cream.log",
   "test_w10a2_guard_placement": "test_w10a2_guard_placement.log",
   "texture_cap": "texture_cap.log",
-  "wave2_probes": "wave2_probes.log"
+  "wave2_probes": "wave2_probes.log",
+  "probe_den_ui": "probe_den_ui.log"
  },
  "gates": {
   "audit": {
@@ -80,7 +81,7 @@
   },
   "compile": {
    "broken": 0,
-   "checked": 264
+   "checked": 265
   },
   "e2e": {
    "fails": 0,
@@ -113,9 +114,9 @@
   },
   "gate_manifest": {
    "orphans": 0,
-   "reachable": 96,
+   "reachable": 97,
    "retired": 39,
-   "tracked": 135
+   "tracked": 136
   },
   "literal_greps": {
    "code_hits": 0,
@@ -265,7 +266,7 @@
   },
   "run_tests": {
    "fails": 0,
-   "passes": 357
+   "passes": 358
   },
   "runtime_smoke": {
    "errors": 0,
@@ -317,7 +318,7 @@
    "offenders": 0
   }
  },
- "measured_on": "39ac9a8",
+ "measured_on": "d70d368",
  "note": "Floors, not exact counts: a wave may add tests/files but must never lower a floor or introduce a failure. Counts are read from the committed log and compared with >=; failure counts are exact zeros, e2e.passed must equal e2e.total, and the e2e_p2 expected_fail/expected_delta/fixed values are enforced as exact zeros (zero_groups). Update only with a real gate log in docs/reports/logs/ (see tools/check_gate_ratchet.py for the evidence layout).",
  "report": "docs/reports/wave-20261202-playthrough-audit.md",
  "schema": "tat2.gate_ratchet/1",

@@ -760,11 +760,13 @@ PROBE_GATES = {
         "WAVE2_PROBES PASS",
         "bash build/qa/run_wave2_probes.sh docs/reports/logs/final",
     ),
-    # Den UI (#255) stays UNBOUND on purpose: its committed log was written
-    # before the free-play `clue_facts` fix (66966e5) and still carries that
-    # SCRIPT ERROR, so binding it now would fail closed on a stale artefact.
-    # A suite run at a head containing 66966e5 regenerates the log; bind it
-    # then (tracked in issue #301).
+    # Den UI (#301): bound after the d70d368 72/72 run regenerated the log at a
+    # head containing the free-play `clue_facts` fix (66966e5); the committed
+    # log carries 0 SCRIPT ERROR and DEN_UI PASS checks=10 fails=0.
+    "probe_den_ui": (
+        "DEN_UI PASS checks=10",
+        "tools/godot --headless --path game --script res://tests/probe_den_ui.gd",
+    ),
     "probe_door_walk": (
         "DOORWALK PASS",
         "tools/godot --headless --path game --script res://tests/probe_door_walk.gd",
@@ -907,7 +909,7 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_turret_120_122": (),
     "probe_turret_tracking": (),
     "wave2_probes": ("wave2_probes",),
-    "probe_den_ui": (),
+    "probe_den_ui": ("probe_den_ui",),
     "nav_runtime_probe": ("nav_runtime_probe",),
     "probe_niagara": ("probe_niagara",),
     "probe_statetree_shadow": ("probe_statetree_shadow",),

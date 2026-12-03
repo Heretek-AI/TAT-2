@@ -1857,6 +1857,24 @@ Residuals:
   (trait-gated selection, flags as ground-truth presence after overrides;
   `docs/reports/parsing-scene-variant-traits-flags-20261203.md`). The
   Templates/Scenes and Buildings interiors themselves are still not spawned.
+- **Spawner component overrides (#262, follow-up to #287)**: the 243
+  component-level `TATSpawnerComponent._sceneRequirement` links
+  (RequireVariant shape) and the `SpawnType`/`SpawnChancePercent` axes are now
+  parsed verbatim onto marker/actor/spawn_element records (237 actors,
+  purely additive; 3 double-component quest chest/safe actors counted
+  ambiguous, never silently picked). The runtime gates `require_variant`
+  after overrides/flags against the selected variant set (unscoped links —
+  the 83 OldManor guards on the Templates Example-VaultA default — spawn
+  historically and are counted). Shipped-run deltas are measured and small:
+  -1 Guildhall guard on non-MasterThief runs (SecondFloorC posting), quest
+  civilian/vault-door/major-loot spawners suppressed in quest-less free play;
+  quest runs unchanged. `spawn_type`/`spawn_chance` travel ungated (gating
+  Disabled now would empty Contract 02's major loot — needs its own lane);
+  escape-point gating is deferred (position-only array, no suppression hook).
+  Evidence: `docs/reports/parsing-spawner-require-variant-20261203.md`.
+  Godot compile + `probe_spawner_require_variant` must pass in CI (lane ran
+  red-first producer tests + gdparse/gdlint/gdformat only; the serial
+  72-gate baseline held the Godot lock).
 - **Supply-chain**: the Oodle runtime report and the full mobile copy were not
   executed (code/documented only). Mobile remains deferred.
 - The tracked p0b self-test log retains the engine's absolute GDScript

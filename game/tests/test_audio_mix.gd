@@ -331,3 +331,23 @@ func _test_loading_and_countdown_regressions(am: Node) -> void:
 	await process_frame
 	_check(tracked == null or not is_instance_valid(tracked), "T03.7 stopped one-shot player freed after begin_loading_silence", "T03.7 stopped one-shot player survived")
 	am.call("end_loading_silence")
+
+	# 4) When loading_silence.enabled is false, LoadingScreen still stops/fades beds.
+	if ls_scr != null:
+		var prev_cfg: Dictionary = (am.get("_mix_cfg") as Dictionary).duplicate(true)
+		var patched_cfg: Dictionary = prev_cfg.duplicate(true)
+		var ms: Dictionary = (patched_cfg.get("mix_states", {}) as Dictionary).duplicate(true)
+		ms["loading_silence"] = {"enabled": false}
+		patched_cfg["mix_states"] = ms
+		am.set("_mix_cfg", patched_cfg)
+		am.call("start_bed", "den", 0.0)
+		var ls3: CanvasLayer = ls_scr.new() as CanvasLayer
+		root.add_child(ls3)
+		await process_frame
+		ls3.call("start_loading", "DisabledSilence", "", "guildhall")
+		_check(not bool(am.call("is_loading_silence")), "T03.7 disabled loading_silence flag keeps silence off", "T03.7 disabled loading_silence flag still engaged")
+		_check((am.call("active_bed_levels") as Dictionary).is_empty(), "T03.7 disabled loading_silence still triggers bed stop fallback", "T03.7 beds survived LoadingScreen when loading_silence disabled")
+		ls3.queue_free()
+		await process_frame
+		am.set("_mix_cfg", prev_cfg)
+		am.call("stop_all_beds", 0.0)

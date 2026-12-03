@@ -196,7 +196,7 @@ func start_loading(title: String, clue: String, map_id: String) -> void:
 	# narration) — engage loading silence immediately when the overlay shows.
 	if AudioManager != null and AudioManager.has_method("begin_loading_silence"):
 		AudioManager.begin_loading_silence(true)
-	elif AudioManager != null and AudioManager.has_method("stop_all_beds"):
+	if AudioManager != null and AudioManager.has_method("stop_all_beds") and (not AudioManager.has_method("is_loading_silence") or not AudioManager.is_loading_silence()):
 		AudioManager.stop_all_beds(0.35)
 	if _bar != null:
 		_bar.value = 5.0

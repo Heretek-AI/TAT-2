@@ -110,6 +110,16 @@ func _run() -> void:
 		var clip_len: float = ap.get_animation(clip_name).length
 		_check(clip_len > 0.0, "wired montage length > 0 (" + str(clip_len) + ")")
 
+	var clip_l01: String = str(lib.call("ensure_tp_combat_clip", ap, "blackjack_light_l01_3p"))
+	_check(clip_l01 != "", "L01 combat montage clip non-empty (got '" + clip_l01 + "')")
+	if clip_l01 != "" and clip_l01 != clip_name:
+		_check(ap.has_animation(clip_l01), "AnimationPlayer has L01 wired clip")
+		var l01_len: float = ap.get_animation(clip_l01).length if ap.has_animation(clip_l01) else 0.0
+		_check(l01_len > 0.0, "L01 wired montage length > 0 (" + str(l01_len) + ")")
+	else:
+		_check(false, "AnimationPlayer has L01 wired clip")
+		_check(false, "L01 wired montage length > 0 (missing)")
+
 	arena.queue_free()
 	await process_frame
 

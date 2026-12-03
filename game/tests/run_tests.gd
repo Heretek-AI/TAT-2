@@ -8129,6 +8129,7 @@ func _initialize() -> void:
 		["142", "Abilities batch 2: stagger/combat body-check + staggered variants", "res://tests/probe_abilities_b2.gd", "PROBE_ABILITIES_B2 checks=6 fails=0"],
 		["143", "Montages first increment: one combat montage wired end-to-end", "res://tests/probe_montages.gd", "PROBE_MONTAGES checks="],
 		["144", "Street night sky: gloomy overcast keeps indigo gradient + moon (issue #310)", "res://tests/probe_street_sky.gd", "STREET_SKY_PROBE: fails=0"],
+		["145", "Rain streaks: velocity-aligned additive streaks, not hanging cards (#311)", "res://tests/probe_rain_streaks.gd", "RAIN_STREAKS_PROBE PASS"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

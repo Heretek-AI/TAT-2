@@ -1046,7 +1046,8 @@ func _apply_bus_level(bus_name: String) -> void:
 	if PAUSE_DUCK_BUSES.has(bus_name):
 		db += _pause_duck_db
 	AudioServer.set_bus_volume_db(idx, db)
-	AudioServer.set_bus_mute(idx, v <= 0.001)
+	var silenced: bool = _loading_silence and [BUS_AMBIENCE, BUS_SFX, BUS_MUSIC, BUS_UI, BUS_DIALOGUE].has(bus_name)
+	AudioServer.set_bus_mute(idx, silenced or v <= 0.001)
 
 
 ## Effective bus gain in dB for QA/tests (slider + authored trim + duck).
@@ -2154,7 +2155,8 @@ func _countdown_async() -> void:
 		await tree.create_timer(1.0).timeout
 		if _countdown_token != token or get_tree() == null or get_tree().current_scene != scene:
 			break
-	_countdown_running = false
+	if _countdown_token == token:
+		_countdown_running = false
 
 
 func _bed_stream(ev_name: String, media_sub: String) -> AudioStream:
@@ -2304,12 +2306,16 @@ func stop_all_beds(fade_s: float = 0.0) -> void:
 ## buses are muted until the next scene. The caller keeps ownership of *when*
 ## (loading_screen.gd:197 already stops the beds); this guarantees the result is
 ## digital zero instead of a 0.35 s tail.
-func begin_loading_silence() -> void:
+func begin_loading_silence(auto: bool = false) -> void:
 	var cfg: Variant = _mix_cfg.get("mix_states", {})
 	if cfg is Dictionary:
 		var ls: Variant = (cfg as Dictionary).get("loading_silence", {})
 		if ls is Dictionary and not bool((ls as Dictionary).get("enabled", true)):
 			return
+	if not auto:
+		_loading_auto = false
+	elif not _loading_silence:
+		_loading_auto = true
 	_loading_silence = true
 	# S09: a tick run must never overlap the loading screen — stop the
 	# in-flight countdown before muting (its 1 s timer would tick into the
@@ -2318,6 +2324,13 @@ func begin_loading_silence() -> void:
 	# S10: sustained gameplay loops are content too — stop them with the beds.
 	for loop_key: String in active_loop_cues():
 		_stop_loop_key(loop_key)
+	for player: Node in _voice_players.duplicate():
+		if is_instance_valid(player):
+			player.call("stop")
+			player.set("stream", null)
+			player.queue_free()
+	_voice_players.clear()
+	_active_voices = 0
 	stop_all_beds(0.0)
 	stop_music(0.0)
 	# S02/S10: digital zero means every content bus. The pre-fix code muted
@@ -2330,8 +2343,10 @@ func begin_loading_silence() -> void:
 
 
 ## Restores the gameplay buses muted by begin_loading_silence().
-func end_loading_silence() -> void:
+func end_loading_silence(auto_only: bool = false) -> void:
 	if not _loading_silence:
+		return
+	if auto_only and not _loading_auto:
 		return
 	_loading_silence = false
 	_loading_auto = false
@@ -2362,10 +2377,9 @@ func _sync_loading_silence() -> void:
 			break
 	if overlay_visible:
 		if not _loading_silence:
-			_loading_auto = true
-			begin_loading_silence()
+			begin_loading_silence(true)
 	elif _loading_auto:
-		end_loading_silence()
+		end_loading_silence(true)
 
 
 ## Starts a looped 2D bed from an authored event (any event, first resolvable

@@ -69,6 +69,7 @@ func _initialize() -> void:
 	_test_emitters(am)
 	await _test_scene_bed_fallback(am)
 	await _test_music(am)
+	await _test_loading_and_countdown_regressions(am)
 	_finish()
 
 
@@ -249,3 +250,84 @@ func _test_music(am: Node) -> void:
 		_check(not bool(am.call("is_music_playing")), "T03.5 stop_music ends it", "T03.5 music survived stop_music")
 	else:
 		_check(false, "", "T03.5 authored title event Play_Mus_MainTitleScreen did not resolve a clip")
+
+
+## Regression checks for PR #325 review threads:
+## 1) cancelled countdown must not clear replacement's _countdown_running
+## 2) LoadingScreen engages/releases auto silence immediately without clobbering manual silence
+## 3) pause toggle during loading silence keeps all 5 content buses muted, and
+##    begin_loading_silence() stops/clears active one-shot _voice_players.
+func _test_loading_and_countdown_regressions(am: Node) -> void:
+	# 1) Countdown token ownership guard.
+	am.call("end_loading_silence")
+	am.call("stop_countdown")
+	am.call("start_countdown")
+	var tok1: int = int(am.get("_countdown_token"))
+	am.call("stop_countdown")
+	am.call("start_countdown")
+	var tok2: int = int(am.get("_countdown_token"))
+	_check(tok2 > tok1 and bool(am.get("_countdown_running")), "T03.7 replacement countdown started with new token", "T03.7 replacement countdown failed to start")
+	await create_timer(1.15).timeout
+	_check(bool(am.get("_countdown_running")) and int(am.get("_countdown_token")) == tok2, "T03.7 stale cancelled countdown did not clear replacement _countdown_running", "T03.7 stale countdown cleared _countdown_running")
+	am.call("stop_countdown")
+
+	# 2a) LoadingScreen engages/releases auto silence immediately without polling delay.
+	var ls_scr: GDScript = load("res://src/ui/loading_screen.gd") as GDScript
+	_check(ls_scr != null, "T03.7 LoadingScreen script loads", "T03.7 LoadingScreen script failed to load")
+	if ls_scr != null:
+		var ls: CanvasLayer = ls_scr.new() as CanvasLayer
+		root.add_child(ls)
+		await process_frame
+		ls.call("start_loading", "Test", "", "guildhall")
+		_check(bool(am.call("is_loading_silence")) and bool(am.get("_loading_auto")), "T03.7 LoadingScreen start_loading engages auto silence immediately", "T03.7 LoadingScreen start_loading did not engage auto silence")
+		ls.queue_free()
+		await process_frame
+		_check(not bool(am.call("is_loading_silence")), "T03.7 LoadingScreen _exit_tree releases auto silence without finish_loading", "T03.7 LoadingScreen _exit_tree leaked silence")
+
+		# 2b) Manual begin_loading_silence() is preserved across LoadingScreen start/finish.
+		am.call("begin_loading_silence")
+		var ls2: CanvasLayer = ls_scr.new() as CanvasLayer
+		root.add_child(ls2)
+		await process_frame
+		ls2.call("start_loading", "Test2", "", "guildhall")
+		ls2.call("finish_loading")
+		await process_frame
+		_check(bool(am.call("is_loading_silence")) and not bool(am.get("_loading_auto")), "T03.7 manual loading silence survives LoadingScreen auto lifecycle", "T03.7 LoadingScreen clobbered manual loading silence")
+		am.call("end_loading_silence")
+
+	# 3a) Pause toggle while loading silence is active must not unmute content buses.
+	am.call("begin_loading_silence")
+	self.paused = true
+	await process_frame
+	await process_frame
+	var still_muted_paused: bool = true
+	for bus_name: String in ["Ambience", "SFX", "Music", "UI", "Dialogue"]:
+		var bidx: int = AudioServer.get_bus_index(bus_name)
+		if bidx < 0 or not AudioServer.is_bus_mute(bidx):
+			still_muted_paused = false
+	_check(still_muted_paused, "T03.7 pause during loading silence keeps all 5 content buses muted", "T03.7 pause unmuted content bus during loading")
+	self.paused = false
+	await process_frame
+	await process_frame
+	var still_muted_unpaused: bool = true
+	for bus_name: String in ["Ambience", "SFX", "Music", "UI", "Dialogue"]:
+		var bidx: int = AudioServer.get_bus_index(bus_name)
+		if bidx < 0 or not AudioServer.is_bus_mute(bidx):
+			still_muted_unpaused = false
+	_check(still_muted_unpaused, "T03.7 unpause during loading silence keeps all 5 content buses muted", "T03.7 unpause unmuted content bus during loading")
+	am.call("end_loading_silence")
+
+	# 3b) Active one-shot _voice_players are stopped and cleared on begin_loading_silence().
+	var wav := AudioStreamWAV.new()
+	wav.data = PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0])
+	wav.mix_rate = 44100
+	am.call("_play_stream_2d", wav, "SFX", 0.0)
+	var before_voices: Array = am.get("_voice_players") as Array
+	_check(before_voices.size() == 1 and int(am.get("_active_voices")) == 1, "T03.7 one-shot voice player tracked before loading silence", "T03.7 expected 1 tracked voice player, got %d" % before_voices.size())
+	var tracked: Node = before_voices[0] as Node if not before_voices.is_empty() else null
+	am.call("begin_loading_silence")
+	var after_voices: Array = am.get("_voice_players") as Array
+	_check(after_voices.is_empty() and int(am.get("_active_voices")) == 0, "T03.7 begin_loading_silence clears _voice_players and _active_voices", "T03.7 _voice_players not cleared on begin_loading_silence")
+	await process_frame
+	_check(tracked == null or not is_instance_valid(tracked), "T03.7 stopped one-shot player freed after begin_loading_silence", "T03.7 stopped one-shot player survived")
+	am.call("end_loading_silence")

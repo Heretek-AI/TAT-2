@@ -658,6 +658,10 @@ const TP_TAKEDOWN_CLIPS := {
 	"takedown_atk_overhead_3p": {"clip": "AN_TakedownOverhead_Front_Montage", "loop": false},
 }
 
+const TP_COMBAT_CLIPS := {
+	"blackjack_light_r01_3p": {"clip": "AN_BlackJack_Attack_Light__Slash_R_01_Montage", "loop": false},
+}
+
 
 ## Lazily retargets the 3P crank montage onto the 3P skeleton this instance
 ## was setup() with (mirrors ensure_fp_clip for the single 3P crank role;
@@ -704,6 +708,31 @@ func ensure_tp_takedown_atk_clip(player: AnimationPlayer, role: String = "takedo
 	if not TP_TAKEDOWN_CLIPS.has(role):
 		return ""
 	var spec: Dictionary = TP_TAKEDOWN_CLIPS[role] as Dictionary
+	var clip_name := str(spec.get("clip", ""))
+	if clip_name == "" or not _manifest_by_name.has(clip_name):
+		return ""
+	var anim := _retarget_general(clip_name, true, false, true)
+	if anim == null:
+		return ""
+	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
+	if lib == null:
+		lib = AnimationLibrary.new()
+		player.add_animation_library("", lib)
+	if not lib.has_animation(clip_name):
+		lib.add_animation(clip_name, anim)
+	applied[role] = clip_name
+	anim_lengths[role] = anim.get_length()
+	return clip_name
+
+
+func ensure_tp_combat_clip(player: AnimationPlayer, role: String = "blackjack_light_r01_3p") -> String:
+	if applied.has(role):
+		return str(applied[role])
+	if player == null or not load_manifest():
+		return ""
+	if not TP_COMBAT_CLIPS.has(role):
+		return ""
+	var spec: Dictionary = TP_COMBAT_CLIPS[role] as Dictionary
 	var clip_name := str(spec.get("clip", ""))
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""

@@ -8131,6 +8131,7 @@ func _initialize() -> void:
 		["143", "Montages first increment: one combat montage wired end-to-end", "res://tests/probe_montages.gd", "PROBE_MONTAGES checks="],
 		["144", "Street night sky: gloomy overcast keeps indigo gradient + moon (issue #310)", "res://tests/probe_street_sky.gd", "STREET_SKY_PROBE: fails=0"],
 		["145", "Rain streaks: velocity-aligned additive streaks, not hanging cards (#311)", "res://tests/probe_rain_streaks.gd", "RAIN_STREAKS_PROBE PASS"],
+		["147", "Fog street density (#314): FogVolume density is the authored multiplier 1:1, 20 m street slice stays see-through", "res://tests/probe_fog_street.gd", "FOG_STREET_PROBE: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

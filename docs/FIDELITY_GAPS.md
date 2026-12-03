@@ -461,6 +461,17 @@ string audit **311/311/199/199/112**; perf guard **78/78**.
   real downed flag (restored on revive/spawn). Switches with no consumer path
   stay unwired on purpose (`select_media` only serves footsteps); the 3
   unresolved music keys stay id-only.
+- **REF4 audio #282 — port side fixed in `audio_manager.gd`, one caller replay
+  left open.** The menu score no longer follows the player into missions
+  (`play_bed_scene` stops the MainMenu_C-scoped `title` kind; missions ship
+  `mission_music.enabled=false`), loading is true digital zero (all five
+  content buses muted, in-flight countdown/sustained loops stopped, every
+  one-shot entry point refused while silent), and the silence engages from the
+  loading overlay's visibility because `begin_loading_silence()` had no
+  production caller. Still open (caller-owned, not a mix defect):
+  `mission_controller.gd:1053-1056` replays the 6 S09 prep ticks and the FTUE
+  `fairy_intro` line at every non-Den map load, over the loading dismissal —
+  those two calls belong to the prep lobby only. Owner: audio/gameplay.
 - **P5 UI — headless-verified, not visually scored.** Light Gem lit-cap +
   direction plus the U-4 authored 21-slice array bind/selection (payload absent
   in this tree; the synthetic 21-layer bind and the derived mapping are pinned

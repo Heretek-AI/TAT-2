@@ -3693,7 +3693,10 @@ func _on_fairy_arrived(mark: Node, throw_pos: Vector3, seq: int) -> void:
 		return
 	var mark_pos: Vector3 = (mark as Node3D).global_position
 	if pickpocket_is_blocked(mark as Node3D, throw_pos):
-		NoiseBus.emit_noise(mark_pos, 6.0, self, "pickpocket_spotted")
+		# Same documented fail radius as the throw-time check: the mark turning
+		# mid-flight is the same blocked failure with the same stimulus tag, so
+		# the escalation radius must not depend on when the turn happened.
+		NoiseBus.emit_noise(mark_pos, FAIRY_FAIL_RADIUS_M, self, "pickpocket_spotted")
 		return
 	var best: Node3D = null
 	var best_d: float = FAIRY_STEAL_RADIUS

@@ -1850,7 +1850,13 @@ Residuals:
   selects 104 variants with zero overrides (the 70 override-bearing records are
   on Templates/Buildings the loader does not spawn). Quest/Windows/Lights have
   no actor-side index; MajorLoot applies to the 3 spawn markers, not loot
-  containers. No content was invented to close this.
+  containers. No content was invented to close this. The variant records'
+  `_sceneTraits` (37 files: QuestOnly/Open/On/Difficulty.MasterThief) and
+  `_simpleFlags` (39 files: Lights/Vault/Guards/Civilian/Quest/NoMajorLoot/...)
+  are now parsed (`traits`/`flags` in `scene_variants.json`) and consumed
+  (trait-gated selection, flags as ground-truth presence after overrides;
+  `docs/reports/parsing-scene-variant-traits-flags-20261203.md`). The
+  Templates/Scenes and Buildings interiors themselves are still not spawned.
 - **Supply-chain**: the Oodle runtime report and the full mobile copy were not
   executed (code/documented only). Mobile remains deferred.
 - The tracked p0b self-test log retains the engine's absolute GDScript

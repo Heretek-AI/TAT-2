@@ -3224,8 +3224,37 @@ func _new_accumulator() -> Dictionary:
 ## applies, OverrideChance uses the authored percentage against a per-actor
 ## seeded roll fnv1a("<seed>|<actor>|<tag>") % 10000 < chance*100, so one seed
 ## always yields the same allowed set.
+##
+## Traits and flags (#287): the parsed `traits` gate selection (`QuestOnly`
+## needs a quest/mission run, `Difficulty.*` needs the same difficulty; an
+## explicit `requested` id bypasses both) and the parsed `flags` apply after
+## every override as forced Always entries (`NoMajorLoot` is Never on
+## major_loot), lifting or adding suppressions. See `select_scene_variants_from`
+## and `apply_scene_variant_overrides` headers for the exact rules.
 static var _scene_variants: Array = []
 static var _scene_variants_loaded: bool = false
+
+
+## True when a variant's authored `_sceneTraits` (emitted as `traits`) allow
+## selection under `context`. `QuestOnly` needs an active quest/mission run
+## (`quest_active`, default true = historical behaviour); `Difficulty.*` needs
+## the same difficulty name (`difficulty`, "" = unknown = no filtering).
+## `Open`/`On`/anything else is informational and never blocks.
+static func _sv_trait_allows(traits: Array, context: Dictionary) -> bool:
+	if traits.is_empty():
+		return true
+	var quest_active: bool = bool(context.get("quest_active", true))
+	var difficulty: String = str(context.get("difficulty", "")).strip_edges().to_lower().replace("_", "").replace(" ", "")
+	for t_var: Variant in traits:
+		var low: String = str(t_var).strip_edges().to_lower()
+		if low.ends_with("questonly"):
+			if not quest_active:
+				return false
+		elif low.begins_with("difficulty."):
+			var want: String = low.substr("difficulty.".length()).replace("_", "").replace(" ", "").strip_edges()
+			if difficulty != "" and difficulty != want:
+				return false
+	return true
 
 
 static func _sv_fnv1a(text: String) -> int:
@@ -3347,14 +3376,23 @@ static func load_scene_variants() -> Array:
 	return _scene_variants
 
 
-static func select_scene_variants(map_id: String, seed_value: int, requested: Array[String] = []) -> Array[Dictionary]:
-	return select_scene_variants_from(load_scene_variants(), map_id, seed_value, requested)
+static func select_scene_variants(map_id: String, seed_value: int, requested: Array[String] = [], context: Dictionary = {}) -> Array[Dictionary]:
+	return select_scene_variants_from(load_scene_variants(), map_id, seed_value, requested, context)
 
 
 ## Selection over an explicit record list (identical rules to the shipped
 ## call; `apply_scene_variant_overrides`'s probe seam uses it so a fixture can
 ## drive per-source building variants without touching scene_variants.json).
-static func select_scene_variants_from(records: Array, map_id: String, seed_value: int, requested: Array[String] = []) -> Array[Dictionary]:
+##
+## `context` carries the run traits that gate eligibility (authored
+## `_sceneTraits`, emitted as `traits`): a variant holding a `QuestOnly` trait
+## is skipped unless `context["quest_active"]` is true (defaults true, so the
+## historical 3-argument call and every existing probe select exactly what
+## they always did), and a `Difficulty.*` trait is skipped unless
+## `context["difficulty"]` names the same difficulty ("" means unknown and
+## filters nothing). A non-empty `requested` list bypasses both the map
+## filter and the trait gate: an explicit id always wins.
+static func select_scene_variants_from(records: Array, map_id: String, seed_value: int, requested: Array[String] = [], context: Dictionary = {}) -> Array[Dictionary]:
 	var map_key: String = map_id.strip_edges().to_lower().replace("_", "").replace("-", "")
 	var groups: Dictionary = {}
 	for v: Variant in records:
@@ -3369,6 +3407,8 @@ static func select_scene_variants_from(records: Array, map_id: String, seed_valu
 		if requested.is_empty():
 			var vmap: String = str(rec.get("map_id", "")).to_lower().replace("_", "").replace("-", "")
 			if map_key != "" and vmap.find(map_key) < 0 and map_key.find(vmap) < 0:
+				continue
+			if not _sv_trait_allows(rec.get("traits", []) as Array, context):
 				continue
 		var group: String = vid
 		for suffix: String in ["_open", "_closed", "_quest", "_damaged", "_locked", "_on", "_off"]:
@@ -3411,7 +3451,18 @@ static func select_scene_variants_from(records: Array, map_id: String, seed_valu
 ## selection, so a headless test can drive every category with records shaped
 ## exactly like the authored schema. The shipped call passes four arguments and
 ## reads the parsed file unchanged.
-func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids: Array[String], stats: Dictionary, variant_records: Array = []) -> Dictionary:
+##
+## `_simpleFlags` (emitted as `flags`) are the variant state's ground truth:
+## after every override in every set is processed, each flag is applied as a
+## forced override for its category — Always, except `NoMajorLoot`, which is
+## Never on major_loot. An Always flag lifts a chance/Never suppression for
+## its category (the element is present in this state); a Never flag adds one.
+## Flags are processed after overrides, so on a direct conflict the flag wins.
+## A flag whose tag maps to no category (Vault/Set/Guildhall.* in the current
+## payload) or that matches no actor is counted `unmapped`, exactly like an
+## override. Flag matches share the `applied`/`categories` counters and report
+## `flags_applied`/`flags_lifted` separately.
+func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids: Array[String], stats: Dictionary, variant_records: Array = [], context: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = {
 		"active": 0,
 		"source_variants": 0,
@@ -3421,6 +3472,8 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 		"class_mapped": 0,
 		"group_mapped": 0,
 		"unmapped": 0,
+		"flags_applied": 0,
+		"flags_lifted": 0,
 		"categories": {} as Dictionary,
 		"tags": [] as Array,
 	}
@@ -3455,7 +3508,7 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 				sources[sm2] = true
 	for smv: Variant in sources.keys():
 		var src_map: String = str(smv)
-		var svs: Array = select_scene_variants_from(all_variants, src_map, seed_value, [] as Array[String])
+		var svs: Array = select_scene_variants_from(all_variants, src_map, seed_value, [] as Array[String], context)
 		var with_ov: Array = []
 		for s_var: Variant in svs:
 			if not (s_var is Dictionary):
@@ -3549,6 +3602,77 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 					out["unmapped"] = int(out["unmapped"]) + 1
 				if int(cat_stat.get("matched", 0)) > 0:
 					categories[category] = cat_stat
+	# Flag pass: every active variant's `_simpleFlags` is ground truth for its
+	# state (see the function header). Processed after all overrides so a flag
+	# wins a direct conflict: Always lifts a suppression, Never adds one.
+	for set_var2: Variant in override_sets:
+		if not (set_var2 is Dictionary):
+			continue
+		var flag_source: String = str((set_var2 as Dictionary).get("source", ""))
+		for fv_var: Variant in (set_var2 as Dictionary).get("variants", []) as Array:
+			if not (fv_var is Dictionary):
+				continue
+			for flag_var: Variant in (fv_var as Dictionary).get("flags", []) as Array:
+				var flag_tag: String = str(flag_var)
+				if flag_tag == "":
+					continue
+				(out["tags"] as Array).append(flag_tag)
+				var flag_cat: String = scene_override_category(flag_tag)
+				if flag_cat == "":
+					out["unmapped"] = int(out["unmapped"]) + 1
+					continue
+				# The only Never-semantics flag in the corpus; every other
+				# flag asserts its element is present in this state.
+				var flag_always: bool = flag_tag.to_lower().find("nomajorloot") < 0
+				var flag_stat: Dictionary = categories.get(flag_cat, {"matched": 0, "suppressed": 0}) as Dictionary
+				var flag_matched: bool = false
+				for rec_var3: Variant in records:
+					if not (rec_var3 is Dictionary):
+						continue
+					var frec: Dictionary = rec_var3 as Dictionary
+					if scene_record_category(frec) != flag_cat or flag_cat == "door":
+						continue
+					if flag_source != "" and _sv_source_map(str(frec.get("source", ""))) != flag_source:
+						continue
+					var frec_tag: String = str(frec.get("element_tag", ""))
+					if frec_tag != "" and frec_tag != flag_tag and not frec_tag.begins_with(flag_tag + ".") and not flag_tag.begins_with(frec_tag + "."):
+						continue
+					flag_matched = true
+					var fkey: String = flag_cat + "|" + _sv_pos_key(frec.get("pos", [0.0, 0.0, 0.0]))
+					if flag_always:
+						if suppress.has(fkey):
+							suppress.erase(fkey)
+							out["flags_lifted"] = int(out["flags_lifted"]) + 1
+					elif not suppress.has(fkey):
+						suppress[fkey] = true
+						out["suppressed"] = int(out["suppressed"]) + 1
+						flag_stat["suppressed"] = int(flag_stat.get("suppressed", 0)) + 1
+					out["applied"] = int(out["applied"]) + 1
+					out["flags_applied"] = int(out["flags_applied"]) + 1
+					flag_stat["matched"] = int(flag_stat.get("matched", 0)) + 1
+				if flag_cat == "door":
+					for dv3: Variant in stats.get("swinging_doors", []) as Array:
+						if not (dv3 is Dictionary):
+							continue
+						var fdd: Dictionary = dv3 as Dictionary
+						if flag_source != "" and _sv_source_map(str(fdd.get("source", ""))) != flag_source:
+							continue
+						var fdtag: String = str(fdd.get("element_tag", ""))
+						if fdtag != "" and fdtag != flag_tag and not fdtag.begins_with(flag_tag + ".") and not flag_tag.begins_with(fdtag + "."):
+							continue
+						if fdd.has("scene_locked"):
+							continue
+						fdd["scene_locked"] = flag_always
+						if flag_always:
+							out["locked"] = int(out["locked"]) + 1
+						out["applied"] = int(out["applied"]) + 1
+						out["flags_applied"] = int(out["flags_applied"]) + 1
+						flag_stat["matched"] = int(flag_stat.get("matched", 0)) + 1
+						flag_matched = true
+				if not flag_matched:
+					out["unmapped"] = int(out["unmapped"]) + 1
+				if int(flag_stat.get("matched", 0)) > 0:
+					categories[flag_cat] = flag_stat
 	out["categories"] = categories
 
 	# Presence arrays: filter poses that resolved false. Guard records keep their

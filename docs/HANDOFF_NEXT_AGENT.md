@@ -2,7 +2,7 @@
 
 ## 1. Current Baseline & Live Truth Pointers
 
-- **Branch / PR-gated `main`**: `origin/main` at `e895750` includes `#326` (`c0af8f7`, spawner `RequireVariant` producer + loader gating) and `#325` (`e895750`, menu/loading silence + countdown token fixes), plus the logless-gate recovery consolidation on this wave. Never push directly to `main`; ship every change via PR with zero unresolved review threads.
+- **Branch / PR-gated `main`**: `origin/main` at `e895750` includes `#326` (`c0af8f7`, spawner `RequireVariant` producer + loader gating) and `#325` (`e895750`, menu/loading silence + countdown token fixes). The logless-gate recovery consolidation is work on this PR branch, not present at the `e895750` merge base. Never push directly to `main`; ship every change via PR with zero unresolved review threads.
 - **Live numeric truth**: Read `tools/gate_ratchet.json` (gate floors, `measured_on` SHA, wave report pointer) and `tools/audit_baseline.json` (content/coverage/producer SHA-256 baseline) directly rather than trusting prose counts.
 - **Engine**: Native Godot `4.7.2.stable` via `tools/godot` (`godot` is not on `$PATH`).
 - **Fidelity & wave reports**: Tracked open parity deltas live in `docs/FIDELITY_GAPS.md`; historical milestone reports live under `docs/reports/`.

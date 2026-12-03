@@ -1023,7 +1023,14 @@ def check_runner_bindings(
                 continue
             log_name = evidence.get(key)
             if not log_name:
-                # The main loop already reports the missing evidence entry.
+                # Fail here (not only in the log loop): in logless CI the
+                # LOG_GATES/PROBE_GATES loops do not run, so a deleted
+                # evidence entry would otherwise PASS.
+                fail(
+                    f"runner gate {name!r} maps to ratchet key {key!r} "
+                    "but evidence has no entry for it "
+                    f"(add evidence.{key})"
+                )
                 continue
             expected_log = Path(str(log_name)).name
             if expected_log != runner[name]:
@@ -1042,10 +1049,13 @@ def check_runner_bindings(
         fail(f"static binding {key!r} is not a LOG_GATES/PROBE_GATES key")
 
     # Static bindings must stay inside the repo root (existence is checked in
-    # the log-verification phase when logs are present or required).
+    # the log-verification phase when logs are present or required; the
+    # missing-entry check below runs on every invocation so logless CI
+    # still fails when the entry is deleted).
     for key in sorted(STATIC_BINDINGS):
         log_name = evidence.get(key)
         if not log_name:
+            fail(f"static binding {key!r} has no evidence entry (add evidence.{key})")
             continue
         path = safe_join_under(ROOT, log_dir, str(log_name))
         if path is None:
@@ -1171,6 +1181,51 @@ def main() -> int:
     def evidence_path(log_name: str) -> Path | None:
         return safe_join_under(ROOT, log_dir, str(log_name))
 
+    # Unconditional evidence-binding validation: required evidence names and
+    # their repo-root-relative paths are enforced on EVERY run, including
+    # logless CI (no local logs, no --require-logs). Only file existence and
+    # log-content checks stay conditional on `verify_logs` below.
+    _binding_keys = set(LOG_GATES) | set(PROBE_GATES) | {"probe_leak"}
+    for _gate in sorted(_binding_keys):
+        _log_name = evidence.get(_gate)
+        if not _log_name:
+            _command = (
+                LOG_GATES.get(_gate, {}).get("command")
+                or PROBE_GATES.get(_gate, ("", ""))[1]
+            )
+            fail(
+                f"no evidence log named for {_gate!r} in gate_ratchet.json "
+                f"(add evidence.{_gate}); run `{_command}` and commit its log"
+            )
+            continue
+        if evidence_path(str(_log_name)) is None:
+            fail(
+                f"evidence.{_gate} path {_log_name!r} is absolute or contains '..' "
+                "(it must stay under the repo root)"
+            )
+    for _key in sorted(STATIC_BINDINGS):
+        _log_name = evidence.get(_key)
+        if not _log_name:
+            # check_runner_bindings already fails this; keep the ratchet-side
+            # message stable without duplicating it here.
+            continue
+        if evidence_path(str(_log_name)) is None:
+            fail(f"static binding {_key!r} path {_log_name!r} escapes the repo root")
+
+    # Unconditional exact-zero pins (`zero_groups`): these are ratchet values,
+    # not log measurements, so CI must enforce them even with no local logs.
+    # The log loop below only checks the measured `captured != 0` side.
+    for _gate, _spec in LOG_GATES.items():
+        for _group, _key in _spec.get("zero_groups", ()):
+            _pinned = get(_gate, _key) if _key else 0
+            if _pinned != 0:
+                fail(
+                    f"{_gate}.{_key}={_pinned} must be an exact zero, not a floor — "
+                    "restore the 0 pin"
+                )
+            else:
+                print(f"PASS: {_gate}.{_key}=0 (exact-zero pin)")
+
     # Evidence-log timestamp coherence. The runner writes STARTED: before a gate
     # and FINISHED: after it; the file mtime is the final write. EVERY bound log
     # must carry both stamps: a log without them (or whose FINISHED predates
@@ -1223,9 +1278,7 @@ def main() -> int:
     if verify_logs:
         if not log_dir.is_dir():
             rel_dir = (
-                log_dir.relative_to(ROOT)
-                if _path_is_under(log_dir, ROOT)
-                else log_dir
+                log_dir.relative_to(ROOT) if _path_is_under(log_dir, ROOT) else log_dir
             )
             fail(
                 f"missing gate log directory {rel_dir} — "
@@ -1241,21 +1294,15 @@ def main() -> int:
             if path is not None and not path.is_file():
                 fail(f"static binding {key!r} points at a missing log {path}")
 
-    for gate, spec in (LOG_GATES.items() if verify_logs else ()):
+    for gate, spec in LOG_GATES.items() if verify_logs else ():
         log_name = evidence.get(gate)
         command = spec["command"]
         if not log_name:
-            fail(
-                f"no evidence log named for {gate!r} in gate_ratchet.json "
-                f"(add evidence.{gate}); run `{command}` and commit its log"
-            )
+            # Already failed in the unconditional binding check above.
             continue
         path = evidence_path(log_name)
         if path is None:
-            fail(
-                f"evidence.{gate} path {log_name!r} is absolute or contains '..' "
-                "(it must stay under the repo root)"
-            )
+            # Already failed in the unconditional path check above.
             continue
         if not path.exists():
             fail(
@@ -1290,18 +1337,14 @@ def main() -> int:
                 fail(f"{log_name}: {gate} passed {left} != total {right}")
         for group, key in spec.get("zero_groups", ()):
             captured = int(match.group(group))
-            pinned = get(gate, key) if key else 0
             if captured != 0:
                 fail(
                     f"{log_name} records {gate} group {group}={captured}, expected 0 — "
                     f"run `{command}` and commit the fresh log"
                 )
-            elif pinned != 0:
-                fail(
-                    f"{gate}.{key}={pinned} must be an exact zero, not a floor — "
-                    "restore the 0 pin"
-                )
             else:
+                # The pinned==0 side is enforced unconditionally above, so a
+                # log-side 0 here only needs the measurement message.
                 print(
                     f"PASS: {log_name} records {gate} group {group}=0 "
                     f"(pinned {gate}.{key}=0)"
@@ -1365,7 +1408,8 @@ def main() -> int:
     if leak_name:
         path = evidence_path(leak_name)
         if path is None:
-            fail(f"evidence.probe_leak path {leak_name!r} escapes the repo root")
+            # Already failed in the unconditional path check above.
+            pass
         elif not path.exists():
             fail(
                 f"missing gate log {path.relative_to(ROOT)} for probe_leak — run "
@@ -1384,23 +1428,17 @@ def main() -> int:
             else:
                 print(f"PASS: {leak_name} clean")
 
-    for gate, (marker, command) in (PROBE_GATES.items() if verify_logs else ()):
+    for gate, (marker, command) in PROBE_GATES.items() if verify_logs else ():
         if generating_poststamp and gate == "gate_ratchet":
             print("SKIP: gate_ratchet poststamp self-check (generating artifact)")
             continue
         log_name = evidence.get(gate)
         if not log_name:
-            fail(
-                f"no evidence log named for {gate!r} in gate_ratchet.json "
-                f"(add evidence.{gate}); run `{command}` and commit its log"
-            )
+            # Already failed in the unconditional binding check above.
             continue
         path = evidence_path(log_name)
         if path is None:
-            fail(
-                f"evidence.{gate} path {log_name!r} is absolute or contains '..' "
-                "(it must stay under the repo root)"
-            )
+            # Already failed in the unconditional path check above.
             continue
         if not path.exists():
             fail(
@@ -1503,9 +1541,7 @@ def main() -> int:
 
     if not verify_logs:
         rel_dir = (
-            log_dir.relative_to(ROOT)
-            if _path_is_under(log_dir, ROOT)
-            else log_dir
+            log_dir.relative_to(ROOT) if _path_is_under(log_dir, ROOT) else log_dir
         )
         print(
             f"SKIP: local gate logs absent under {rel_dir} "

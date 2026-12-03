@@ -196,7 +196,7 @@ Each Worker MUST:
 
 Once a PR is opened, Depth 0 spawns a **PR Shepherd** (Depth-1 leaf worker) as concurrency slots allow.
 
-**Non-Negotiable Merge Gate**: Every CI check (`hygiene / No machine-local paths`, `hygiene / Workflow syntax and security`, `GDScript ratchet (non-Sonar)`, `SonarCloud scan`, `CodeQL`, `OpenCodeReview`, etc.) MUST pass AND **100% of review threads** (CodeRabbit, Sourcery, GitHub Actions, SonarCloud, human reviewers) MUST be resolved legitimately on the current `HEAD` commit.
+**Non-Negotiable Merge Gate**: Every *required* CI check (`hygiene / No machine-local paths`, `hygiene / Workflow syntax and security`, `GDScript ratchet (non-Sonar)`, `SonarCloud scan`, `CodeQL`, `review / OpenCodeReview`) MUST conclude `SUCCESS` (`SKIPPED` is allowed only for non-required checks such as `typos` / `Sourcery review`) AND **100% of review threads** (CodeRabbit, Sourcery, GitHub Actions, SonarCloud, human reviewers) MUST be resolved legitimately on the current `HEAD` commit.
 
 Per cycle (up to `MAX_REVIEW_CYCLES`):
 
@@ -223,7 +223,7 @@ Per cycle (up to `MAX_REVIEW_CYCLES`):
    }' > "$SWARM_TMP/logs/pr_${PR_NUM}_threads.json"
    ```
 
-3. **Merge-Ready Check**: If `unresolved_threads == 0`, zero failed/pending checks, and no `CHANGES_REQUESTED`, report `MERGE_READY` to Depth 0.
+3. **Merge-Ready Check**: If `unresolved_threads == 0`, every *required* check in `statusCheckRollup` concludes `SUCCESS` (`SKIPPED` is allowed only for non-required checks such as `typos` / `Sourcery review`), and no `CHANGES_REQUESTED`, report `MERGE_READY` to Depth 0.
 4. **Remediate, Single-Batch Push, Reply & Resolve**:
    * Fix failed CI/Sonar/hygiene/OCR jobs (`gh run view <id> --log-failed`).
    * Address every unresolved thread on merit: implement valid fixes (verified against Godot/UE 5.5 truth), provide concise `file:line`/runtime proof for false positives, or report valid out-of-scope items to Depth 0 to file a follow-up issue.
@@ -236,7 +236,7 @@ Per cycle (up to `MAX_REVIEW_CYCLES`):
 As PR Shepherds report `MERGE_READY`, Depth 0 merges PRs one by one:
 
 1. If `mergeStateStatus` is `BEHIND` or `DIRTY`, rebase in its worktree ONLY at the front of the queue (`git fetch origin main && git rebase origin/main`), re-verify, `git push --force-with-lease`, and run one Shepherd verification cycle until green with `unresolved_threads == 0`.
-2. Re-assert fail-closed pre-merge conditions: `unresolved_threads == 0`, zero failed/pending checks, `mergeStateStatus == CLEAN`.
+2. Re-assert fail-closed pre-merge conditions: `unresolved_threads == 0`, every required check concludes `SUCCESS` (`SKIPPED` allowed only for non-required checks), `mergeStateStatus == CLEAN`.
 3. Merge using the allowed repo strategy (prefer `--squash --delete-branch`), confirm linked issues closed, and remove the PR worktree (`git worktree remove --force "$SWARM_TMP/worktrees/${BATCH_SLUG}"`).
 4. Advance to the next wave on updated `origin/main`.
 
@@ -244,7 +244,7 @@ As PR Shepherds report `MERGE_READY`, Depth 0 merges PRs one by one:
 
 1. **Full `origin/main` Verification** (serial single run — never parallel):
    * Note that `docs/reports/logs/final/` is local and gitignored (CI validates `tools/gate_ratchet.json`, runner bindings, and the wave report loglessly via `make gate-ratchet`).
-   * On updated `main` (or a milestone baseline branch): run `make check-fast` (`compile + test + audit`; if producers changed, run `make normalize` and `make audit-refresh-stamps REASON='...' APPROVED_BY='reviewer:<name>'` first), then run `build/qa/run_final_gates.sh` (no outer `flock`).
+   * On updated `main` (or a milestone baseline branch): run `make check-fast` (`compile + test + audit`; if producers changed, run `make normalize` and `make audit-refresh-stamps REASON='...' APPROVED_BY='reviewer:<name>'`, then commit both `tools/audit_baseline.json` and `tools/audit_baseline.attestation.jsonl` through the reviewed PR path and merge before proceeding), then run `build/qa/run_final_gates.sh` (no outer `flock`).
    * If floors/report changed, update `tools/gate_ratchet.json` (`measured_on`, `report`, floors) and the wave report under `docs/reports/`, regenerate the poststamp via `build/qa/poststamp_gate_ratchet.sh`, and confirm both `make gate-ratchet` and `python3 tools/check_gate_ratchet.py --require-logs` exit `0`. Fix gate failures at the source; never widen a check. Run live GPU captures separately (`flock -w 300 "$SWARM_TMP/gpu.lock"`) or mark them "not verified".
 2. **Cleanup**: Remove temporary worktrees (`$SWARM_TMP/worktrees/`, `$SWARM_TMP/sabotage/wt`), run `git worktree prune`, stop stray Godot/Xvfb processes, and confirm `git status --porcelain` in `$REPO_ROOT` is clean.
 3. **Executive Report**: Output a crisp Depth-0 summary containing **only verbatim measurements from this session**:

@@ -1,12 +1,18 @@
 # Handoff — Thick As Thieves Godot 4.7.2 port (next session)
 
-## 0. RESUME POINT — 2026-12-02 (late) — POST-MERGE BASELINE
+## 0. RESUME POINT — 2026-12-02 late — POST-MERGE BASELINE GREEN at `d70d368`
 
-**Repo** `<repo>` · **`main`** `d7dd994` (seven PRs merged: #296 `c74bf4a`, #233 `e4ad6e5`,
-#294 `df29086`, #295 `d7fb21b`, #302 `13272ae`, #303 `3e572c3`, #304 `d7dd994`) · **post-merge
-baseline MERGED as #304 `d7dd994`** (abilities suite 141 + the post-merge count reconciliation).
-The next session's task is the **72-gate run at the merged tree** and its re-stamp PR; the
-`postmerge/baseline-13272ae` branch was deleted on merge.
+**Repo** `<repo>` · **`main`** `d70d368` (the #305 docs merge; code tree `d7dd994`). **The
+post-merge 72-gate baseline is GREEN and landed**: one serial `run_final_gates.sh` at
+`d70d368` — `FINAL_GATES PASS gates=72` — with `measured_on=d70d368`,
+`compile.checked` 264→265, `run_tests.passes` 357→358,
+`gate_manifest` {tracked 135→136, reachable 96→97}, `probe_den_ui` bound for
+67 evidence entries, and the poststamp regenerated through the canary wrapper.
+`make gate-ratchet` PASSes on the committed tree. The #298 tamper acceptance is
+proven (missing/markerless/truncated/script-error log each fail closed; the
+green log passes). Next: close #301 + #298 with this evidence, then dispatch
+the Mission 3 remediation lanes from the scout maps (abilities batches 2–10,
+#254, #248/#91, #277/#278/#279, #98, #81).
 
 **Why this work exists.** `main`'s committed 72-gate evidence is `measured_on=39ac9a8` and predates
 five later commits — `66966e5` (free play `clue_facts`), `3b30cca` (per-probe Wave 2 marker),

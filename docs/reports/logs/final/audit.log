@@ -1,7 +1,7 @@
 == FINAL_GATE audit
 COMMAND: make audit
 CWD: .
-STARTED: 2026-12-02T14:06:00-05:00
+STARTED: 2026-12-02T21:01:19-05:00
 
 python3 tools/check_content_overrides.py
 Override rule table:
@@ -38,8 +38,8 @@ Parity classes: parity_restoration=11
 
 CONTENT_OVERRIDES: PASS
 python3 tools/prebake_texture_cap.py --check --cap 1024
-repo: /home/john/Projects/TAT-2
-targets: 1576 (materials.json 1529, code 105, scenes 1, unique 1576, dangling literals skipped 4)
+repo: /tmp/opencode/tat2-20261202T205317Z/baseline
+targets: 1576 (materials.json 1529, code 105, scenes 0, unique 1576, dangling literals skipped 4)
 mode: CHECK (cap 1024 px long edge)
 capped: 802
 alpha-critical (kept full-res): 1
@@ -54,11 +54,11 @@ P4PARAMS required_event_states=3 consume_event_false_states=2 consume_event_fals
 LOGIC_DATA PASS: 22750 checks, 0 failures
   unlocks 68 (4 KF08 prices) | hearing 54 stim / 22 surfaces / 11 weather / 285 portals | perception 2 senses / 8 vision stim | guard 21 trees / 459 states / 467 transitions
 python3 tools/check_consumers.py
-consumer audit: 217 generated files
-  runtime-read: 159 (dir_scan 65, literal 55, table_root 39)
-  allowlisted:  58 (blocked_on_team 19, build_manifest 2, folded_into_aggregate 24, placeholder 1, producer_intermediate 7, tests_only 2, text_via_locres 3)
+consumer audit: 442 generated files
+  runtime-read: 163 (dir_scan 65, literal 59, table_root 39)
+  allowlisted:  279 (blocked_on_team 240, build_manifest 2, folded_into_aggregate 24, placeholder 1, producer_intermediate 7, tests_only 2, text_via_locres 3)
   table roots parsed from game_data.gd: 13
-  blocked on a named owner: T03 7, T05 10, T08 1, T10 1
+  blocked on a named owner: T03 7, T05 10, T08 1, T10 1, ui 221
 CONSUMER AUDIT PASS
 python3 tools/parse_audio_control.py --check
 AUDIO_CONTROL_OK switch=14/23 switch_values=84 state=4/8 state_values=10 rtpcs=14/48 curves=142 containers=185 package_media=13146 events=180 music=2 music_keys=6/9 music_transitions=2 music_stingers=1
@@ -103,7 +103,7 @@ KINDS _loc=5 _loc_upper=5 loc=128 loc_template=4 st_template=9 st_text=83 st_upp
   game/src/missions/den_interactables/den_map_table_area.gd: 1/1 routed
   game/src/missions/den_interactables/den_wardrobe_area.gd: 1/1 routed
 python3 tools/check_literal_greps.py
-LITERAL_GREPS PASS code_hits=0 ui_rating_literals=0 flock_c_hits=0 files=121 sh_files=53
+LITERAL_GREPS PASS code_hits=0 ui_rating_literals=0 flock_c_hits=0 files=121 sh_files=57
 python3 tools/check_census.py
 check_census: dumps=12545 OK
 python3 tools/check_parser_coverage.py
@@ -161,9 +161,9 @@ content localization: OK   csv=8, expected=8, empty=0
 content videos: OK   ogv=15, manifest=15, expected=15, zero_ogv=0
 content scene_variants: OK   count=222, records=222, expected=222
 content niagara: OK   records=3695, min=3695
-provenance: extractor binary is newer than its sources (Program.cs)
-baseline: matches /home/john/Projects/TAT-2/tools/audit_baseline.json
+provenance: extractor binary is newer than its sources (tat-extract.csproj)
+baseline: matches /tmp/opencode/tat2-20261202T205317Z/baseline/tools/audit_baseline.json
 AUDIT PASS
 
 EXIT: 0
-FINISHED: 2026-12-02T14:06:10-05:00
+FINISHED: 2026-12-02T21:01:31-05:00

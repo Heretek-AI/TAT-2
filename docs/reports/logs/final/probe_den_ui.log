@@ -1,7 +1,7 @@
 == FINAL_GATE probe_den_ui
 COMMAND: timeout 300 flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game --script res://tests/probe_den_ui.gd
 CWD: .
-STARTED: 2026-12-02T13:52:25-05:00
+STARTED: 2026-12-02T20:46:50-05:00
 
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
@@ -56,8 +56,8 @@ WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Def
          [3] _build_one_draw_item (res://src/core/level_loader.gd:5506)
          [4] load_sublevels_async (res://src/core/level_loader.gd:7994)
 MIRROR_SPLIT mp=/Game/Art/Environment/Props/Furniture/Tables/SM_DiningTable_2m_End mode=native pos=1 neg=1 surfaces=3 bytes=0
-AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=252
-ROUGHNESS_BAKE count=35 pixels=26738688 ms=1408 bytes=35651569 hits=6 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=146 hull=146 authored_elements=119 complex=17 no_record=0 prims=61 convex=147 absent=0 no_collision=10 query_only=0 reduced=3 shapes_per_instance_avg=1.25 elements=256 load_ms=258
+ROUGHNESS_BAKE count=35 pixels=26738688 ms=1459 bytes=35651569 hits=6 (L8 low+g*(high-low), full-res, process cache)
 MESH_RECON authored=2440 applied=2434 duplicate=5 name_skipped=0 wardbox=0 moonshape=0 clamp=1 clamp_worst=1.38x mirrored=2 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=2 mirrored_multimesh=1 mirrored_single=1 mirrored_splits=2 mirrored_cull_front=0 mirrored_cull_disabled=0 mirrored_mesh_bytes=36000 mirrored_mesh_count=1 mirrored_unbaked=0
 MIRROR_RECON bases=2 multimesh=1 single=1 split=2 cull_front=0 cull_disabled=0 baked=1 baked_bytes=36000 unbaked=0 suppressed=0 ok=true
 TAT-2 Loaded thieves_den: meshes=2434 lights=13
@@ -83,7 +83,7 @@ TAT-2 mission_ready map=thieves_den meshes=2434 lights=13 chunks=795
 TAT-2 Den KF05 scope: level-load shadow-toe LUT restored for vista baseline
 TAT-2 telescope ponder-enter: cam=DenTelescopeCam current=true fov=13.0 eye=(-4.8202, 41.84688, 270.7337)
   ok: ponder cheese node exists 
-  ok: cheese rotates while pondering before=-0.12990 after=0.15402
+  ok: cheese rotates while pondering before=-0.12990 after=0.13824
 TAT-2 telescope ponder-exit
   ok: cheese spin stops on exit (node freed) 
 TAT-2 HUD build: id=2 root_children=30 hp_frame=1 hp_fill=1 objectives=1
@@ -94,22 +94,6 @@ TAT-2 environment: bg=2 ambient_src=2 ambient_energy=0.15999999642372 ambient_co
 TAT-2 P1-SAFE dressing: anchor=(-13.3649, 24.4509, 78.842) portal=portal trigger=trigger lantern=lantern flyer=spider_flyer missing_meshes=0 missing_materials=0
 TAT-2 scene variants selected=104 seed=1142825839
 TAT-2 run clock: map=guildhall mission=Mission.Guildhall.VaultHeist main_s=7200.0 main_source=mission_row endgame_s=1200.0 endgame_source=project_settings
-ERROR: [mission_controller] contract dict carries neither 'clue' nor 'clue_facts'; using fallback
-   at: push_error (core/variant/variant_utility.cpp:1023)
-   GDScript backtrace (most recent call first):
-       [0] _contract_clue_text (res://src/missions/mission_controller.gd:3199)
-       [1] start_contract (res://src/missions/mission_controller.gd:939)
-       [2] _ready (res://src/missions/mission_controller.gd:268)
-       [3] _boot (res://tests/probe_den_ui.gd:32)
-       [4] _run (res://tests/probe_den_ui.gd:104)
-SCRIPT ERROR: Assertion failed: contract clue key contract broken: expected 'clue_facts' (game_data.gd:389)
-          at: _contract_clue_text (res://src/missions/mission_controller.gd:3200)
-          GDScript backtrace (most recent call first):
-              [0] _contract_clue_text (res://src/missions/mission_controller.gd:3200)
-              [1] start_contract (res://src/missions/mission_controller.gd:939)
-              [2] _ready (res://src/missions/mission_controller.gd:268)
-              [3] _boot (res://tests/probe_den_ui.gd:32)
-              [4] _run (res://tests/probe_den_ui.gd:104)
 FootstepMask: downscaled 1024x1024 -> 128x128 for one-time alpha mask
 FootstepMask: baked one-time alpha mask (128x128, source_alpha=true) from res://assets/ue/Raw/Art/Environment/Props/Containers/Crates/T_Crate_Decal_D.png
 TAT-2 light allocation: map=guildhall authored=914 kept=159 budget=159 forced=8 rooms=151/187 cell_m=16.0
@@ -225,8 +209,8 @@ WARNING: [level_loader] slot_map absent for '/Game/Art/Environment/Urban/Walls/U
          [1] _get_mesh_and_shape (res://src/core/level_loader.gd:2095)
          [2] _build_one_draw_item (res://src/core/level_loader.gd:5506)
          [3] load_sublevels_async (res://src/core/level_loader.gd:7994)
-AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=252
-ROUGHNESS_BAKE count=87 pixels=74973184 ms=4036 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
+AUTHORED_COLLISION meshes=952 hull=942 authored_elements=866 complex=63 no_record=0 prims=593 convex=925 absent=10 no_collision=13 query_only=7 reduced=17 shapes_per_instance_avg=1.13 elements=2213 load_ms=258
+ROUGHNESS_BAKE count=87 pixels=74973184 ms=4217 bytes=99964212 hits=49 (L8 low+g*(high-low), full-res, process cache)
 BEAM_FIX SM_LightBeam cards=134 axis=col2 length_slot=2 clamp=none max_scale=195.5291 max_length_m=19.944
 BEAM_AXIS cards=134 max_axis_err_deg=0.0 max_len_err=0.0 clamped=0
 MESH_RECON authored=64953 applied=64682 duplicate=130 name_skipped=30 wardbox=41 moonshape=70 clamp=206 clamp_worst=500.00x mirrored=3329 origin_markers_skipped=0 skipped_merged=0 from_graph=3 graph_missing=0 mirrored_bases=3297 mirrored_multimesh=3119 mirrored_single=178 mirrored_splits=464 mirrored_cull_front=312 mirrored_cull_disabled=0 mirrored_mesh_bytes=31097388 mirrored_mesh_count=103 mirrored_unbaked=0
@@ -257,8 +241,8 @@ WARNING: [hearing_data] 5 authored investigation-range anomalies clamped: AI.Sti
          [5] escalation_row (res://src/ai/guard_ai.gd:502)
          [6] _apply_authored_escalation (res://src/ai/guard_ai.gd:541)
          [7] _ready (res://src/ai/guard_ai.gd:425)
-         [8] _spawn_guards (res://src/missions/mission_controller.gd:4357)
-         [9] start_contract (res://src/missions/mission_controller.gd:1023)
+         [8] _spawn_guards (res://src/missions/mission_controller.gd:4362)
+         [9] start_contract (res://src/missions/mission_controller.gd:1028)
          [10] load_sublevels_async (res://src/core/level_loader.gd:8006)
 TAT-2 loot containers: 125
 TAT-2 clues: no active authored clue set for map=guildhall mission=Mission.Guildhall.VaultHeist free_play=false
@@ -271,9 +255,9 @@ WARNING: [civilian_npc] navmesh snap deferred: query landed before first map syn
          [0] _is_target_valid (res://src/ai/civilian_npc.gd:755)
          [1] _pick_new_target (res://src/ai/civilian_npc.gd:717)
          [2] _ready (res://src/ai/civilian_npc.gd:187)
-         [3] _spawn_civilians (res://src/missions/mission_controller.gd:5255)
-         [4] _spawn_spawner_content (res://src/missions/mission_controller.gd:5227)
-         [5] start_contract (res://src/missions/mission_controller.gd:1033)
+         [3] _spawn_civilians (res://src/missions/mission_controller.gd:5260)
+         [4] _spawn_spawner_content (res://src/missions/mission_controller.gd:5232)
+         [5] start_contract (res://src/missions/mission_controller.gd:1038)
          [6] load_sublevels_async (res://src/core/level_loader.gd:8006)
 TAT-2 spawners: throwable=133 ammo=45 health=5 civilian=3
 TAT-2 authored devices: 903 (alarm_eye=60, goo_pipe=90, junction=11, light_beam=134, noise_alarm=96, power_switch=29, power_wall=9, pressure_plate=162, turret=229, vault_door=6, ward_blocker=36, ward_slow=41)
@@ -291,4 +275,4 @@ WARNING: [nav_steering] no synchronised navigation map (no NavigationRegion3D ba
 DEN_UI PASS checks=10 fails=0
 
 EXIT: 0
-FINISHED: 2026-12-02T13:52:52-05:00
+FINISHED: 2026-12-02T20:47:18-05:00

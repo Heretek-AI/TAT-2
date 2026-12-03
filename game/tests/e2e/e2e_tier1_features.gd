@@ -1974,7 +1974,9 @@ func _feat_22_verification_gates() -> void:	# T1-22-A: run_tests suite ratchet (
 		var log_name: String = str(evidence.get("run_tests", ""))
 		if log_dir != "" and log_name != "":
 			log_rel = log_dir.path_join(log_name)
-	var stats: Dictionary = h.suite_ratchet_stats(rt_src, ratchet_v, h.repo_read_text(log_rel))
+	var log_present: bool = log_rel != "" and h.repo_file_exists(log_rel)
+	var log_text: String = h.repo_read_text(log_rel) if log_present else ""
+	var stats: Dictionary = h.suite_ratchet_stats(rt_src, ratchet_v, log_text, log_present)
 	var problems: Array = stats.get("problems", []) as Array
 	h.require(
 		problems.is_empty(),

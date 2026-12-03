@@ -36,7 +36,7 @@ endif
 # fixture instead of the real extraction.
 CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 
-.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
+.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers check-fast run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
 
 # Run from the extractor directory so tools/tat-extract/global.json is honoured:
 # dotnet resolves global.json from the current working directory upward, and the
@@ -295,6 +295,11 @@ audit-imports:
 
 test:
 	$(GODOT) --headless --path game --script res://tests/run_tests.gd
+
+check-fast:
+	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"
+	$(MAKE) test
+	$(MAKE) audit
 
 run:
 	$(GODOT) --path game

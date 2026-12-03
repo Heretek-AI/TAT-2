@@ -1094,8 +1094,10 @@ gate perf_guard_contract "$OUT/perf_guard_contract.log" build/qa/test_perf_guard
 # the artifact is bound to THIS run rather than hand-placed. This stays inside
 # the one `gate_ratchet` gate, so the gate count remains 59.
 qa_gate_ratchet() {
-  make gate-ratchet || return $?
   bash "$ROOT/build/qa/poststamp_gate_ratchet.sh" "$OUT/gate_ratchet_poststamp.log" || return $?
+  python3 -m py_compile "$ROOT"/tools/*.py || return $?
+  python3 "$ROOT/tools/check_content_overrides.py" --table-only || return $?
+  python3 "$ROOT/tools/check_gate_ratchet.py" --require-logs || return $?
 }
 gate gate_ratchet "$OUT/gate_ratchet.log" qa_gate_ratchet
 

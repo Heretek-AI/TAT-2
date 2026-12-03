@@ -115,5 +115,5 @@ jobs:
               g["compile"]["checked"], g["run_tests"]["passes"], g["m2"]["passes"],
               g["e2e"]["passed"], g["e2e"]["total"]))
           PY
-          echo "Committed evidence: docs/reports/logs/w7g-*.log."
-          echo "Update the ratchet only from a real gate log."
+          echo "Local final gate logs (docs/reports/logs/final/) are gitignored; CI validates tools/gate_ratchet.json, runner bindings, and the wave report."
+          echo "Update the ratchet only from a real local gate run (build/qa/run_final_gates.sh)."

@@ -1041,7 +1041,8 @@ def check_runner_bindings(
     for key in sorted(set(STATIC_BINDINGS) - binding_keys):
         fail(f"static binding {key!r} is not a LOG_GATES/PROBE_GATES key")
 
-    # The static bindings must still exist and be inside the evidence dir.
+    # Static bindings must stay inside the repo root (existence is checked in
+    # the log-verification phase when logs are present or required).
     for key in sorted(STATIC_BINDINGS):
         log_name = evidence.get(key)
         if not log_name:
@@ -1049,8 +1050,6 @@ def check_runner_bindings(
         path = safe_join_under(ROOT, log_dir, str(log_name))
         if path is None:
             fail(f"static binding {key!r} path {log_name!r} escapes the repo root")
-        elif not path.is_file():
-            fail(f"static binding {key!r} points at a missing log {path}")
 
     print(
         f"PASS: runner/binding self-check {len(runner)} gates, "
@@ -1067,8 +1066,16 @@ def fail(msg: str) -> None:
 
 
 def main() -> int:
-    generating_poststamp = "--generating-poststamp" in sys.argv[1:]
-    unknown = [arg for arg in sys.argv[1:] if arg != "--generating-poststamp"]
+    generating_poststamp = False
+    require_logs = False
+    unknown: list[str] = []
+    for arg in sys.argv[1:]:
+        if arg == "--generating-poststamp":
+            generating_poststamp = True
+        elif arg == "--require-logs":
+            require_logs = True
+        else:
+            unknown.append(arg)
     if unknown:
         print(f"FAIL: unknown argument(s) {unknown!r}")
         return 1
@@ -1210,7 +1217,31 @@ def main() -> int:
             f"PASS: {log_name} stamps coherent (STARTED <= FINISHED, mtime >= STARTED)"
         )
 
-    for gate, spec in LOG_GATES.items():
+    has_logs = log_dir.is_dir() and any(log_dir.glob("*.log"))
+    verify_logs = require_logs or generating_poststamp or has_logs
+
+    if verify_logs:
+        if not log_dir.is_dir():
+            rel_dir = (
+                log_dir.relative_to(ROOT)
+                if _path_is_under(log_dir, ROOT)
+                else log_dir
+            )
+            fail(
+                f"missing gate log directory {rel_dir} — "
+                "run build/qa/run_final_gates.sh to generate local gate logs"
+            )
+        for key in sorted(STATIC_BINDINGS):
+            if generating_poststamp and key == "gate_ratchet":
+                continue
+            log_name = evidence.get(key)
+            if not log_name:
+                continue
+            path = evidence_path(str(log_name))
+            if path is not None and not path.is_file():
+                fail(f"static binding {key!r} points at a missing log {path}")
+
+    for gate, spec in (LOG_GATES.items() if verify_logs else ()):
         log_name = evidence.get(gate)
         command = spec["command"]
         if not log_name:
@@ -1330,7 +1361,7 @@ def main() -> int:
                 )
 
     # Probe clean-ness (no count in the ratchet; a clean marker + no leaks).
-    leak_name = evidence.get("probe_leak")
+    leak_name = evidence.get("probe_leak") if verify_logs else None
     if leak_name:
         path = evidence_path(leak_name)
         if path is None:
@@ -1353,7 +1384,7 @@ def main() -> int:
             else:
                 print(f"PASS: {leak_name} clean")
 
-    for gate, (marker, command) in PROBE_GATES.items():
+    for gate, (marker, command) in (PROBE_GATES.items() if verify_logs else ()):
         if generating_poststamp and gate == "gate_ratchet":
             print("SKIP: gate_ratchet poststamp self-check (generating artifact)")
             continue
@@ -1390,8 +1421,10 @@ def main() -> int:
     # measurement. Pin a minimum size for the large logs and for the
     # small-but-real logs; a 5-line audit stub fails even if its summary and
     # stamps look right.
-    for log_name, min_lines in sorted(
-        {**LARGE_LOG_MIN_LINES, **SMALL_LOG_MIN_LINES}.items()
+    for log_name, min_lines in (
+        sorted({**LARGE_LOG_MIN_LINES, **SMALL_LOG_MIN_LINES}.items())
+        if verify_logs
+        else ()
     ):
         filename = f"{log_name}.log"
         lpath = log_dir / filename
@@ -1412,7 +1445,7 @@ def main() -> int:
     # exact committed counts, and the body must have the structural size of a
     # real run. Skipped while generating (the file is then the previous
     # artifact); a plain run after capture enforces it.
-    if not generating_poststamp:
+    if verify_logs and not generating_poststamp:
         poststamp_name = evidence.get("gate_ratchet")
         if poststamp_name:
             path = evidence_path(str(poststamp_name))
@@ -1467,6 +1500,17 @@ def main() -> int:
                         f"bound to measured_on={measured_on} "
                         f"({lines} lines, {pass_lines} PASS, exact bindings)"
                     )
+
+    if not verify_logs:
+        rel_dir = (
+            log_dir.relative_to(ROOT)
+            if _path_is_under(log_dir, ROOT)
+            else log_dir
+        )
+        print(
+            f"SKIP: local gate logs absent under {rel_dir} "
+            "(run build/qa/run_final_gates.sh locally for log verification)"
+        )
 
     # Committed self-check: the runner gate set and the ratchet binding set must
     # agree. This runs before the report check and needs no Godot run, so a gate

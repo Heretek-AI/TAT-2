@@ -8132,6 +8132,9 @@ func _initialize() -> void:
 		["144", "Street night sky: gloomy overcast keeps indigo gradient + moon (issue #310)", "res://tests/probe_street_sky.gd", "STREET_SKY_PROBE: fails=0"],
 		["145", "Rain streaks: velocity-aligned additive streaks, not hanging cards (#311)", "res://tests/probe_rain_streaks.gd", "RAIN_STREAKS_PROBE PASS"],
 		["147", "Fog street density (#314): FogVolume density is the authored multiplier 1:1, 20 m street slice stays see-through", "res://tests/probe_fog_street.gd", "FOG_STREET_PROBE: fails=0"],
+		["148", "Stealth fairy arrival-blocked noise uses documented fail radius", "res://tests/probe_fairy_fail_radius.gd", "FAIRY_FAIL_RADIUS_PROBE"],
+		["149", "Scene-variant traits+flags consumed from TATSceneVariantConfig (#287)", "res://tests/probe_scene_variant_traits.gd", "SV_TRAITS PROBE PASS"],
+		["150", "Spawner RequireVariant links gate spawning after overrides and flags (#262)", "res://tests/probe_spawner_require_variant.gd", "SV_REQUIRE PROBE PASS"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

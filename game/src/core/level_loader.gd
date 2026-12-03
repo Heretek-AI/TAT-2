@@ -6599,6 +6599,7 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 	var depth: Dictionary = {}
 	var picked: Array[int] = []
 	var covered: Dictionary = {}
+	var cell_slot: Dictionary = {}
 	while picked.size() < keep_target:
 		var progressed: bool = false
 		for key: Vector3i in cell_order:
@@ -6611,8 +6612,73 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 			picked.append(ranks[d])
 			depth[key] = d + 1
 			covered[key] = true
+			cell_slot[key] = ranks[d]
 			progressed = true
 		if not progressed:
+			break
+
+	# Spill-aware redistribution (#248): move slots from covered bubbles that
+	# would still be spill-covered after losing their light into true-dark
+	# void bubbles. Budget, protected set and per-bubble unit unchanged.
+	var kept_set: Array[int] = picked.duplicate()
+	for fi: int in forced:
+		kept_set.append(fi)
+	var _radius_of := func(info: Dictionary) -> float:
+		var v: Variant = info.get("radius")
+		return 0.0 if v == null else float(v)
+	var _rep_point := func(cell: Vector3i) -> Vector3:
+		var ranks: Array[int] = cell_ranks[cell] as Array[int]
+		var l: Dictionary = ordered[ranks[0]] as Dictionary
+		var p: Array = l.get("pos", [0, 0, 0]) as Array
+		return Vector3(float(p[0]), float(p[1]), float(p[2]))
+	var _spill := func(pt: Vector3, exclude_idx: int) -> bool:
+		for ki: int in kept_set:
+			if ki == exclude_idx:
+				continue
+			var kl: Dictionary = ordered[ki] as Dictionary
+			var kp: Array = kl.get("pos", [0, 0, 0]) as Array
+			if kp.size() < 3:
+				continue
+			var kv: Vector3 = Vector3(float(kp[0]), float(kp[1]), float(kp[2]))
+			if pt.distance_to(kv) <= _radius_of.call(kl):
+				return true
+		return false
+	var max_swaps: int = keep_target
+	for _si in range(max_swaps):
+		var true_dark: Array[Vector3i] = []
+		for ck: Vector3i in cell_ranks.keys():
+			if covered.has(ck):
+				continue
+			var rp: Vector3 = _rep_point.call(ck)
+			if not _spill.call(rp, -1):
+				true_dark.append(ck)
+		if true_dark.is_empty():
+			break
+		var found: bool = false
+		for t_cell: Vector3i in true_dark:
+			if found:
+				break
+			for c_cell: Vector3i in cell_slot.keys():
+				if found:
+					break
+				var donor_idx: int = int(cell_slot[c_cell])
+				var c_rep: Vector3 = _rep_point.call(c_cell)
+				# Preserve POI interior lamps.
+				if c_rep.x >= -35.0 and c_rep.x <= 54.0 and c_rep.y >= 6.0 and c_rep.y <= 88.0 and c_rep.z >= -75.0 and c_rep.z <= 4.0:
+					continue
+				if not _spill.call(c_rep, donor_idx):
+					continue
+				kept_set.erase(donor_idx)
+				cell_slot.erase(c_cell)
+				covered.erase(c_cell)
+				picked.erase(donor_idx)
+				var t_idx: int = int((cell_ranks[t_cell] as Array[int])[0])
+				kept_set.append(t_idx)
+				cell_slot[t_cell] = t_idx
+				covered[t_cell] = true
+				picked.append(t_idx)
+				found = true
+		if not found:
 			break
 	picked.sort()
 	var selection: Array = []

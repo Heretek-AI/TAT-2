@@ -71,9 +71,13 @@ extends RefCounted
 ## - Rain: GPUParticles3D box 60x40x60 m around the emitter, amount =
 ##   1800 * clamp(intensity, 0, 1.5) clamped to [100, 2700] (APPROXIMATE;
 ##   Niagara ratios were not recovered, only the on/off + intensity scalar),
-##   lifetime 1.1 s, gravity 30 m/s^2, unshaded alpha streak quads
-##   (0.035 x 0.7 m). Emission uses world space so the volume can follow the
-##   player without smearing.
+##   lifetime 1.1 s, gravity 30 m/s^2, unshaded ADDITIVE streak quads
+##   (0.035 x 0.7 m, authored MI_RainDrops_Additive is BLEND_Additive/MSM_Unlit)
+##   with emitter transform_align Z_BILLBOARD_Y_TO_VELOCITY and no material
+##   billboard, so streaks follow the fall direction even under camera roll
+##   (draw-side billboards discard the velocity orientation; authored
+##   FaceCamera sprites are velocity-driven). Emission uses world space so
+##   the volume can follow the player without smearing.
 
 const WeatherProfile := preload("res://src/core/weather_profile.gd")
 const MobileProfile := preload("res://src/core/mobile_profile.gd")
@@ -500,7 +504,16 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 	qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qmat.albedo_color = Color(0.62, 0.72, 0.88, 0.38)
 	qmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	# Authored MI_RainDrops_Additive is BLEND_Additive: streaks add light and
+	# visually merge instead of occluding the street as discrete grey cards.
+	qmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	# No material billboard: draw-side billboards discard the particle
+	# transform's rotation (particles_copy.glsl hides dead particles "even
+	# for materials that ignore rotation/scale (i.e. billboards)"), so a
+	# BILLBOARD_* mode would pin every streak screen-vertical under camera
+	# roll (Q/R lean rolls the gameplay cam up to LEAN_ROLL 0.14 rad).
+	# Velocity alignment lives on the emitter instead (see below).
+	qmat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 	quad.material = qmat
 	for ix: int in range(RAIN_GRID):
 		for iz: int in range(RAIN_GRID):
@@ -510,6 +523,12 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 			drops.lifetime = RAIN_LIFETIME
 			drops.local_coords = false
 			drops.visibility_aabb = AABB(-Vector3(cell_w * 0.75, 25.0, cell_d * 0.75), Vector3(cell_w * 1.5, 50.0, cell_d * 1.5))
+			# Emitter-side velocity alignment (issue #311): the copy shader
+			# orients Z to the camera and Y to screen-projected velocity, and
+			# the un-billboarded draw pass keeps the full transform. A
+			# process-side particle_flag_align_y would be overwritten here, so
+			# it is deliberately not set.
+			drops.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 			var pm := ParticleProcessMaterial.new()
 			pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 			pm.emission_box_extents = Vector3(cell_w * 0.5, RAIN_BOX_HALF.y, cell_d * 0.5)

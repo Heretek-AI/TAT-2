@@ -55,7 +55,7 @@ func _sublevels_for(map_id: String, order: int) -> Array[String]:
 		return out
 	var raw: Variant = mc.call("_map_id_to_sublevels", map_id, order)
 	if raw is Array:
-		for p: Variant in (raw as Array):
+		for p: Variant in raw as Array:
 			out.append(str(p))
 	mc.free()
 	return out
@@ -78,7 +78,7 @@ func _authored_lights(sublevels: Array[String], owner: Dictionary) -> Array:
 	var out: Array = []
 	for path: String in sublevels:
 		var d: Dictionary = _read_json(path)
-		for l_v: Variant in (d.get("lights", []) as Array):
+		for l_v: Variant in d.get("lights", []) as Array:
 			if not (l_v is Dictionary):
 				continue
 			var l: Dictionary = l_v as Dictionary
@@ -97,7 +97,7 @@ func _spawn_points(sublevels: Array[String]) -> Array:
 	var out: Array = []
 	for path: String in sublevels:
 		var d: Dictionary = _read_json(path)
-		for m_v: Variant in (d.get("markers", []) as Array):
+		for m_v: Variant in d.get("markers", []) as Array:
 			if not (m_v is Dictionary):
 				continue
 			var m: Dictionary = m_v as Dictionary
@@ -112,7 +112,7 @@ func _active_rect_lights(sublevels: Array[String]) -> int:
 	var n: int = 0
 	for path: String in sublevels:
 		var d: Dictionary = _read_json(path)
-		for r_v: Variant in (d.get("rect_lights", []) as Array):
+		for r_v: Variant in d.get("rect_lights", []) as Array:
 			if not (r_v is Dictionary):
 				continue
 			var r: Dictionary = r_v as Dictionary
@@ -240,17 +240,51 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 
 	print("")
 	print("== %s ==" % map_id)
-	print("load_set_files=%d map_hint=%s rect_live=%d budget_total=%d generic_budget=%d"
-		% [sublevels.size(), map_hint, rect_live, budget_total, generic_budget])
-	print("authored_records=%d (after acceptance+integer-position dedupe) instanced=%d (%.1f %%) spawn_points=%d"
-		% [authored.size(), kept.size(), 100.0 * float(kept.size()) / maxf(float(authored.size()), 1.0), spawns.size()])
-	print("rooms %d m: authored=%d (%d non-protected + %d protected-only, see plan stats) | fair covered=%d (%.1f %%) | pre-T07 covered=%d (%.1f %%)"
-		% [int(coarse), cells_auth.size(), int(stats.get("cells", 0)), cells_auth.size() - int(stats.get("cells", 0)),
-		covered, 100.0 * float(covered) / maxf(float(cells_auth.size()), 1.0),
-		covered_legacy, 100.0 * float(covered_legacy) / maxf(float(cells_auth.size()), 1.0)])
-	print("rooms %.0f m: authored=%d | fair covered=%d (%.1f %%) | pre-T07 covered=%d (%.1f %%)"
-		% [BUBBLE_M, bubbles_auth.size(), covered_bubbles, 100.0 * float(covered_bubbles) / maxf(float(bubbles_auth.size()), 1.0),
-		covered_bubbles_legacy, 100.0 * float(covered_bubbles_legacy) / maxf(float(bubbles_auth.size()), 1.0)])
+	print(
+		(
+			"load_set_files=%d map_hint=%s rect_live=%d budget_total=%d generic_budget=%d"
+			% [sublevels.size(), map_hint, rect_live, budget_total, generic_budget]
+		)
+	)
+	print(
+		(
+			"authored_records=%d (after acceptance+integer-position dedupe) instanced=%d (%.1f %%) spawn_points=%d"
+			% [
+				authored.size(),
+				kept.size(),
+				100.0 * float(kept.size()) / maxf(float(authored.size()), 1.0),
+				spawns.size()
+			]
+		)
+	)
+	print(
+		(
+			"rooms %d m: authored=%d (%d non-protected + %d protected-only, see plan stats) | fair covered=%d (%.1f %%) | pre-T07 covered=%d (%.1f %%)"
+			% [
+				int(coarse),
+				cells_auth.size(),
+				int(stats.get("cells", 0)),
+				cells_auth.size() - int(stats.get("cells", 0)),
+				covered,
+				100.0 * float(covered) / maxf(float(cells_auth.size()), 1.0),
+				covered_legacy,
+				100.0 * float(covered_legacy) / maxf(float(cells_auth.size()), 1.0)
+			]
+		)
+	)
+	print(
+		(
+			"rooms %.0f m: authored=%d | fair covered=%d (%.1f %%) | pre-T07 covered=%d (%.1f %%)"
+			% [
+				BUBBLE_M,
+				bubbles_auth.size(),
+				covered_bubbles,
+				100.0 * float(covered_bubbles) / maxf(float(bubbles_auth.size()), 1.0),
+				covered_bubbles_legacy,
+				100.0 * float(covered_bubbles_legacy) / maxf(float(bubbles_auth.size()), 1.0)
+			]
+		)
+	)
 	print("POI building: authored=%d | fair=%d | pre-T07=%d" % [poi_auth, poi_kept, poi_legacy])
 
 	# Per-sublevel table (the before/after the report quotes): authored count,
@@ -276,15 +310,45 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			if str(owner.get(LevelLoader.light_record_key(l), "?")) == src:
 				l_src.append(l)
 		var src_auth: Dictionary = _cell_counts(a_src, coarse)
-		print("  %-26s %8d %5d %8d | %5d %5d %8d"
-			% [src.replace(".tatlevel.json", ""), a_src.size(), f_src.size(), l_src.size(),
-			src_auth.size(), _covered_cells(src_auth, f_src, coarse), _covered_cells(src_auth, l_src, coarse)])
-	print("kept: shadows=%d forced=%d | authored intensity p10/p50/p90=%.2f/%.2f/%.2f | kept radius>=6m=%d"
-		% [int(stats.get("hero_shadows", 0)), int(stats.get("forced", 0)),
-		kept_intensity[int(0.1 * (kept_intensity.size() - 1))] if not kept_intensity.is_empty() else -1.0,
-		kept_intensity[int(0.5 * (kept_intensity.size() - 1))] if not kept_intensity.is_empty() else -1.0,
-		kept_intensity[int(0.9 * (kept_intensity.size() - 1))] if not kept_intensity.is_empty() else -1.0,
-		kept_radius_ge6])
+		print(
+			(
+				"  %-26s %8d %5d %8d | %5d %5d %8d"
+				% [
+					src.replace(".tatlevel.json", ""),
+					a_src.size(),
+					f_src.size(),
+					l_src.size(),
+					src_auth.size(),
+					_covered_cells(src_auth, f_src, coarse),
+					_covered_cells(src_auth, l_src, coarse)
+				]
+			)
+		)
+	print(
+		(
+			"kept: shadows=%d forced=%d | authored intensity p10/p50/p90=%.2f/%.2f/%.2f | kept radius>=6m=%d"
+			% [
+				int(stats.get("hero_shadows", 0)),
+				int(stats.get("forced", 0)),
+				(
+					kept_intensity[int(0.1 * (kept_intensity.size() - 1))]
+					if not kept_intensity.is_empty()
+					else -1.0
+				),
+				(
+					kept_intensity[int(0.5 * (kept_intensity.size() - 1))]
+					if not kept_intensity.is_empty()
+					else -1.0
+				),
+				(
+					kept_intensity[int(0.9 * (kept_intensity.size() - 1))]
+					if not kept_intensity.is_empty()
+					else -1.0
+				),
+				kept_radius_ge6
+			]
+		)
+	)
 
 	# #91 void set (HARD_LIMIT evidence, never a weakening): every authored
 	# 16 m bubble without a kept light, with the spill check that decides
@@ -298,20 +362,26 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 	for k: Vector3i in cells_auth.keys():
 		if not kept_cells.has(k):
 			void_cells.append(k)
-	void_cells.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
-		if a.x != b.x:
-			return a.x < b.x
-		if a.y != b.y:
-			return a.y < b.y
-		return a.z < b.z)
+	void_cells.sort_custom(
+		func(a: Vector3i, b: Vector3i) -> bool:
+			if a.x != b.x:
+				return a.x < b.x
+			if a.y != b.y:
+				return a.y < b.y
+			return a.z < b.z
+	)
 	var void_rep: Dictionary = {}
 	for l: Dictionary in authored:
 		var ck: Vector3i = _cell_of(l, coarse)
 		if not kept_cells.has(ck) and not void_rep.has(ck):
 			void_rep[ck] = l
 	var spill_covered: int = 0
-	print("void_16m: uncovered=%d (authored=%d covered=%d)"
-		% [void_cells.size(), cells_auth.size(), covered])
+	print(
+		(
+			"void_16m: uncovered=%d (authored=%d covered=%d)"
+			% [void_cells.size(), cells_auth.size(), covered]
+		)
+	)
 	for k: Vector3i in void_cells:
 		var rep: Dictionary = void_rep.get(k, {}) as Dictionary
 		var rp: Array = rep.get("pos", [0, 0, 0]) as Array
@@ -336,11 +406,27 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 		if best_excess <= 0.0:
 			spill_covered += 1
 		var rep_key: String = LevelLoader.light_record_key(rep) if not rep.is_empty() else ""
-		print("  void cell=(%d,%d,%d) owner=%s nearest_dist=%.1f radius=%.1f excess=%.1f %s"
-			% [k.x, k.y, k.z, str(owner.get(rep_key, "?")).replace(".tatlevel.json", ""),
-			best_dist, best_radius, best_excess, "SPILL" if best_excess <= 0.0 else "DARK"])
-	print("void_16m_summary: uncovered=%d spill_covered=%d true_dark=%d"
-		% [void_cells.size(), spill_covered, void_cells.size() - spill_covered])
+		print(
+			(
+				"  void cell=(%d,%d,%d) owner=%s nearest_dist=%.1f radius=%.1f excess=%.1f %s"
+				% [
+					k.x,
+					k.y,
+					k.z,
+					str(owner.get(rep_key, "?")).replace(".tatlevel.json", ""),
+					best_dist,
+					best_radius,
+					best_excess,
+					"SPILL" if best_excess <= 0.0 else "DARK"
+				]
+			)
+		)
+	print(
+		(
+			"void_16m_summary: uncovered=%d spill_covered=%d true_dark=%d"
+			% [void_cells.size(), spill_covered, void_cells.size() - spill_covered]
+		)
+	)
 	var kept_bubbles: Dictionary = {}
 	for l: Dictionary in kept:
 		kept_bubbles[_cell_of(l, BUBBLE_M)] = true
@@ -348,25 +434,55 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 	for b: Vector3i in bubbles_auth.keys():
 		if not kept_bubbles.has(b):
 			void_bubbles += 1
-	print("void_8m_summary: uncovered=%d (authored=%d covered=%d)"
-		% [void_bubbles, bubbles_auth.size(), covered_bubbles])
+	print(
+		(
+			"void_8m_summary: uncovered=%d (authored=%d covered=%d)"
+			% [void_bubbles, bubbles_auth.size(), covered_bubbles]
+		)
+	)
 
 	if map_id == "guildhall":
 		# 976 authored records in the 15-file load set; the loader's integer-
 		# position dedupe drops 62 duplicates -> 914. (RE-D's "915 deduped" does
 		# not reproduce; the undeduped sum of the 15 files is 976, not 999.)
-		_check(authored.size() == 914, "Guildhall authored light records", "records=%d expected 914" % authored.size())
-		_check(kept.size() + rect_live == budget_total, "budget is fully spent", "kept=%d + rect=%d == %d" % [kept.size(), rect_live, budget_total])
-		_check(float(covered) >= 0.75 * float(cells_auth.size()), "room coverage >= 75 % of 16 m cells",
-			"covered=%d/%d" % [covered, cells_auth.size()])
-		_check(int(stats.get("cells", 0)) > 0 and int(stats.get("covered", 0)) >= int(0.75 * float(stats.get("cells", 1))),
+		_check(
+			authored.size() == 914,
+			"Guildhall authored light records",
+			"records=%d expected 914" % authored.size()
+		)
+		_check(
+			kept.size() + rect_live == budget_total,
+			"budget is fully spent",
+			"kept=%d + rect=%d == %d" % [kept.size(), rect_live, budget_total]
+		)
+		_check(
+			float(covered) >= 0.75 * float(cells_auth.size()),
+			"room coverage >= 75 % of 16 m cells",
+			"covered=%d/%d" % [covered, cells_auth.size()]
+		)
+		_check(
+			(
+				int(stats.get("cells", 0)) > 0
+				and int(stats.get("covered", 0)) >= int(0.75 * float(stats.get("cells", 1)))
+			),
 			"loader plan stats agree on >= 75 % non-protected bubble coverage",
-			"plan covered=%d/%d" % [int(stats.get("covered", 0)), int(stats.get("cells", 0))])
-		_check(covered > covered_legacy, "fair allocation beats the pre-T07 global cut",
-			"fair=%d pre-T07=%d" % [covered, covered_legacy])
-		_check(covered_bubbles > covered_bubbles_legacy, "8 m bubbles beat the pre-T07 global cut",
-			"fair=%d pre-T07=%d" % [covered_bubbles, covered_bubbles_legacy])
-		_check(poi_kept >= 40, "POI building keeps its authored interior lamps", "poi=%d/%d (pre-T07 %d)" % [poi_kept, poi_auth, poi_legacy])
+			"plan covered=%d/%d" % [int(stats.get("covered", 0)), int(stats.get("cells", 0))]
+		)
+		_check(
+			covered > covered_legacy,
+			"fair allocation beats the pre-T07 global cut",
+			"fair=%d pre-T07=%d" % [covered, covered_legacy]
+		)
+		_check(
+			covered_bubbles > covered_bubbles_legacy,
+			"8 m bubbles beat the pre-T07 global cut",
+			"fair=%d pre-T07=%d" % [covered_bubbles, covered_bubbles_legacy]
+		)
+		_check(
+			poi_kept >= 40,
+			"POI building keeps its authored interior lamps",
+			"poi=%d/%d (pre-T07 %d)" % [poi_kept, poi_auth, poi_legacy]
+		)
 		# Protected lights: the six KF16 gate lights and the contract-2 safe-room
 		# wall spot (the linked Area7 room, S12) must be in the selection
 		# regardless of the fair share. Bind the pin, not a copied literal.
@@ -383,11 +499,21 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			if gp.distance_to(LevelLoader.PROTECTED_LIGHT_POINTS[2]) <= 1.0:
 				anchor_room = true
 		_check(gate == 6, "six KF16 gate hero lights survive the fair share", "gate=%d" % gate)
-		_check(safe_room, "contract-2 safe-room wall spot survives the fair share",
-			"forced=%d" % int(stats.get("forced", 0)))
-		_check(anchor_room, "contract-anchor Area6 wall spot survives the fair share",
-			"forced=%d" % int(stats.get("forced", 0)))
-		_check(int(stats.get("hero_shadows", 0)) == 6, "six hero shadow casters", "shadows=%d" % int(stats.get("hero_shadows", 0)))
+		_check(
+			safe_room,
+			"contract-2 safe-room wall spot survives the fair share",
+			"forced=%d" % int(stats.get("forced", 0))
+		)
+		_check(
+			anchor_room,
+			"contract-anchor Area6 wall spot survives the fair share",
+			"forced=%d" % int(stats.get("forced", 0))
+		)
+		_check(
+			int(stats.get("hero_shadows", 0)) == 6,
+			"six hero shadow casters",
+			"shadows=%d" % int(stats.get("hero_shadows", 0))
+		)
 		# #91 HARD_LIMIT pins (strengthening only): the fair allocation spends
 		# every generic slot on a distinct non-protected bubble until the budget
 		# runs out, so the 35 voids are the pigeonhole bound (189 cells > 159
@@ -397,18 +523,40 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 		var plan_covered: int = int(stats.get("covered", 0))
 		var plan_forced: int = int(stats.get("forced", 0))
 		var keep_target: int = maxi(generic_budget - plan_forced, 0)
-		_check(plan_covered == mini(plan_cells, keep_target),
+		_check(
+			plan_covered == mini(plan_cells, keep_target),
 			"fair allocation is optimal (every slot covers a distinct bubble)",
-			"plan covered=%d cells=%d keep_target=%d" % [plan_covered, plan_cells, keep_target])
-		_check(cells_auth.size() - covered > 0,
+			"plan covered=%d cells=%d keep_target=%d" % [plan_covered, plan_cells, keep_target]
+		)
+		_check(
+			cells_auth.size() - covered > 0,
 			"void set is non-empty (HARD_LIMIT #91: 189 bubbles > 159 slots)",
-			"uncovered=%d" % [cells_auth.size() - covered])
-		_check(void_cells.size() == cells_auth.size() - covered,
+			"uncovered=%d" % [cells_auth.size() - covered]
+		)
+		_check(
+			void_cells.size() == cells_auth.size() - covered,
 			"void table agrees with the coverage count",
-			"void=%d uncovered=%d" % [void_cells.size(), cells_auth.size() - covered])
+			"void=%d uncovered=%d" % [void_cells.size(), cells_auth.size() - covered]
+		)
+		# #248 void-coverage (strengthening): redistribution must push most
+		# void bubbles into spill range of a kept light, leaving at most 5
+		# true-dark voids (was 19) and >= 30 spill-covered (was 16).
+		_check(
+			spill_covered >= 30,
+			"void spill coverage >= 30 of the void bubbles (#248)",
+			"spill=%d/%d" % [spill_covered, void_cells.size()]
+		)
+		_check(
+			void_cells.size() - spill_covered <= 5,
+			"true-dark voids reduced to <= 5 (#248)",
+			"true_dark=%d" % [void_cells.size() - spill_covered]
+		)
 	elif map_id == "thieves_den":
-		_check(kept.size() == authored.size(), "Den keeps every authored practical (budget not binding)",
-			"kept=%d authored=%d" % [kept.size(), authored.size()])
+		_check(
+			kept.size() == authored.size(),
+			"Den keeps every authored practical (budget not binding)",
+			"kept=%d authored=%d" % [kept.size(), authored.size()]
+		)
 
 
 func _preset_of(map_id: String) -> Dictionary:
@@ -421,10 +569,21 @@ func _audit_presets() -> void:
 	var gh: Dictionary = _preset_of("guildhall")
 	var den: Dictionary = _preset_of("thieves_den")
 	var lobby: Dictionary = _preset_of("main_menu")
-	_check(str(gh.get("preset", "")) == "gloomy", "Guildhall preset", "preset=%s" % str(gh.get("preset", "")))
-	_check(WeatherProfile.is_night_preset(gh), "gloomy is a night preset", "is_night=%s" % str(WeatherProfile.is_night_preset(gh)))
-	_check(not WeatherProfile.is_night_preset(_preset_of("old_manor")), "Old Manor (dense_fog_old_manor) is not re-graded",
-		"preset=%s" % str(_preset_of("old_manor").get("preset", "")))
+	_check(
+		str(gh.get("preset", "")) == "gloomy",
+		"Guildhall preset",
+		"preset=%s" % str(gh.get("preset", ""))
+	)
+	_check(
+		WeatherProfile.is_night_preset(gh),
+		"gloomy is a night preset",
+		"is_night=%s" % str(WeatherProfile.is_night_preset(gh))
+	)
+	_check(
+		not WeatherProfile.is_night_preset(_preset_of("old_manor")),
+		"Old Manor (dense_fog_old_manor) is not re-graded",
+		"preset=%s" % str(_preset_of("old_manor").get("preset", ""))
+	)
 
 	for entry: Array in [["guildhall", gh], ["thieves_den", den], ["main_menu", lobby]]:
 		var map_id: String = str(entry[0])
@@ -433,73 +592,177 @@ func _audit_presets() -> void:
 		var moon := DirectionalLight3D.new()
 		var ok: bool = WeatherProfile.apply_environment(env, moon, preset)
 		var ibl: Dictionary = WeatherProfile.sky_ibl_state(preset)
-		print("%s: preset=%s applied=%s tonemap=%d exposure=%.3f ambient_energy=%.3f ambient_color=%s sky_contribution=%.2f fog_density=%.5f fog_height_density=%.5f fog_sky_affect=%.2f moon_energy=%.3f moon_angle=%.1f ssil=%s ssao=%s sdfgi=%s"
-			% [map_id, str(preset.get("preset", "")), str(ok), env.tonemap_mode, env.tonemap_exposure,
-			env.ambient_light_energy, str(env.ambient_light_color), env.ambient_light_sky_contribution,
-			env.fog_density, env.fog_height_density, env.fog_sky_affect, moon.light_energy,
-			moon.light_angular_distance, str(env.ssil_enabled), str(env.ssao_enabled), str(env.sdfgi_enabled)])
-		print("   authored cubemap=%s converted=%s available=%s (TextureCube 512x512 PF_FloatRGBA in the source dump)"
-			% [str(ibl.get("cubemap_ue_path", "")), str(ibl.get("cubemap_res_path", "")), str(ibl.get("available", false))])
+		print(
+			(
+				"%s: preset=%s applied=%s tonemap=%d exposure=%.3f ambient_energy=%.3f ambient_color=%s sky_contribution=%.2f fog_density=%.5f fog_height_density=%.5f fog_sky_affect=%.2f moon_energy=%.3f moon_angle=%.1f ssil=%s ssao=%s sdfgi=%s"
+				% [
+					map_id,
+					str(preset.get("preset", "")),
+					str(ok),
+					env.tonemap_mode,
+					env.tonemap_exposure,
+					env.ambient_light_energy,
+					str(env.ambient_light_color),
+					env.ambient_light_sky_contribution,
+					env.fog_density,
+					env.fog_height_density,
+					env.fog_sky_affect,
+					moon.light_energy,
+					moon.light_angular_distance,
+					str(env.ssil_enabled),
+					str(env.ssao_enabled),
+					str(env.sdfgi_enabled)
+				]
+			)
+		)
+		print(
+			(
+				"   authored cubemap=%s converted=%s available=%s (TextureCube 512x512 PF_FloatRGBA in the source dump)"
+				% [
+					str(ibl.get("cubemap_ue_path", "")),
+					str(ibl.get("cubemap_res_path", "")),
+					str(ibl.get("available", false))
+				]
+			)
+		)
 		var pp: Dictionary = preset.get("postprocess", {})
-		print("   grade: white_temp=%s vignette=%s film_slope=%s film_toe=%s gain_shadows=%s gain_highlights=%s gamma_highlights=%s bloom=%.3f bias=%s"
-			% [str(pp.get("white_temp")), str(pp.get("vignette_intensity")), str(pp.get("film_slope")),
-			str(pp.get("film_toe")), str(pp.get("gain_shadows")), str(pp.get("gain_highlights")),
-			str(pp.get("gamma_highlights")), float(pp.get("bloom_intensity", 0.0)), str(pp.get("auto_exposure_bias"))])
+		print(
+			(
+				"   grade: white_temp=%s vignette=%s film_slope=%s film_toe=%s gain_shadows=%s gain_highlights=%s gamma_highlights=%s bloom=%.3f bias=%s"
+				% [
+					str(pp.get("white_temp")),
+					str(pp.get("vignette_intensity")),
+					str(pp.get("film_slope")),
+					str(pp.get("film_toe")),
+					str(pp.get("gain_shadows")),
+					str(pp.get("gain_highlights")),
+					str(pp.get("gamma_highlights")),
+					float(pp.get("bloom_intensity", 0.0)),
+					str(pp.get("auto_exposure_bias"))
+				]
+			)
+		)
 		if map_id == "guildhall":
-			_check(env.tonemap_mode == Environment.TONE_MAPPER_AGX, "Guildhall tonemapper is AGX", "mode=%d" % env.tonemap_mode)
-			_check(env.tonemap_exposure >= WeatherProfile.NIGHT_EXPOSURE - 0.0001,
+			_check(
+				env.tonemap_mode == Environment.TONE_MAPPER_AGX,
+				"Guildhall tonemapper is AGX",
+				"mode=%d" % env.tonemap_mode
+			)
+			_check(
+				env.tonemap_exposure >= WeatherProfile.NIGHT_EXPOSURE - 0.0001,
 				"Guildhall takes the authored night exposure anchor",
-				"exposure=%.3f anchor=%.2f" % [env.tonemap_exposure, WeatherProfile.NIGHT_EXPOSURE])
-			_check(is_equal_approx(env.ambient_light_energy, 0.16), "Guildhall ambient energy is authored 2.0 x 0.08",
-				"ambient=%.3f" % env.ambient_light_energy)
-			_check(is_equal_approx(env.fog_density, 0.16 * WeatherProfile.FOG_DENSITY_SCALE),
+				"exposure=%.3f anchor=%.2f" % [env.tonemap_exposure, WeatherProfile.NIGHT_EXPOSURE]
+			)
+			_check(
+				is_equal_approx(env.ambient_light_energy, 0.16),
+				"Guildhall ambient energy is authored 2.0 x 0.08",
+				"ambient=%.3f" % env.ambient_light_energy
+			)
+			_check(
+				is_equal_approx(env.fog_density, 0.16 * WeatherProfile.FOG_DENSITY_SCALE),
 				"Guildhall fog density is authored gloom x calibration",
-				"fog=%.5f" % env.fog_density)
-			_check(env.fog_height_density > 0.0, "Guildhall consumes the authored fog height falloff",
-				"fog_height_density=%.5f" % env.fog_height_density)
-			_check(is_equal_approx(moon.light_angular_distance, 25.0), "moon takes the authored LightSourceAngle",
-				"angular_distance=%.1f" % moon.light_angular_distance)
-			_check(env.ambient_light_sky_contribution == 0.0,
+				"fog=%.5f" % env.fog_density
+			)
+			_check(
+				env.fog_height_density > 0.0,
+				"Guildhall consumes the authored fog height falloff",
+				"fog_height_density=%.5f" % env.fog_height_density
+			)
+			_check(
+				is_equal_approx(moon.light_angular_distance, 25.0),
+				"moon takes the authored LightSourceAngle",
+				"angular_distance=%.1f" % moon.light_angular_distance
+			)
+			_check(
+				env.ambient_light_sky_contribution == 0.0,
 				"sky contribution stays 0 until the authored cubemap is loadable",
-				"sky_contribution=%.2f available=%s" % [env.ambient_light_sky_contribution, str(ibl.get("available", false))])
-			_check(str(ibl.get("cubemap_ue_path", "")) != "", "Guildhall preset authors a SkyLight cubemap",
-				"cubemap=%s" % str(ibl.get("cubemap_ue_path", "")))
-			_check(env.ssil_enabled and not env.sdfgi_enabled, "GI stand-in is SSIL by default, SDFGI opt-in",
-				"ssil=%s sdfgi=%s" % [str(env.ssil_enabled), str(env.sdfgi_enabled)])
+				(
+					"sky_contribution=%.2f available=%s"
+					% [env.ambient_light_sky_contribution, str(ibl.get("available", false))]
+				)
+			)
+			_check(
+				str(ibl.get("cubemap_ue_path", "")) != "",
+				"Guildhall preset authors a SkyLight cubemap",
+				"cubemap=%s" % str(ibl.get("cubemap_ue_path", ""))
+			)
+			_check(
+				env.ssil_enabled and not env.sdfgi_enabled,
+				"GI stand-in is SSIL by default, SDFGI opt-in",
+				"ssil=%s sdfgi=%s" % [str(env.ssil_enabled), str(env.sdfgi_enabled)]
+			)
 		if map_id == "thieves_den":
-			_check(env.fog_height_density == 0.0, "Den keeps uniform fog (indoor preset)", "fog_height_density=%.5f" % env.fog_height_density)
-			_check(is_equal_approx(moon.light_angular_distance, 5.0), "Den moon takes the authored 5 deg angle",
-				"angular_distance=%.1f" % moon.light_angular_distance)
+			_check(
+				env.fog_height_density == 0.0,
+				"Den keeps uniform fog (indoor preset)",
+				"fog_height_density=%.5f" % env.fog_height_density
+			)
+			_check(
+				is_equal_approx(moon.light_angular_distance, 5.0),
+				"Den moon takes the authored 5 deg angle",
+				"angular_distance=%.1f" % moon.light_angular_distance
+			)
 		moon.free()
 
 	# Authored EV compensation curve + the prep-stage grade hand-off for T05.
-	_check(is_equal_approx(WeatherProfile.ev_curve_bias(-3.0), -4.0), "authored EV curve saturates at -4 EV",
-		"bias(-3.0)=%.2f" % WeatherProfile.ev_curve_bias(-3.0))
-	_check(is_equal_approx(WeatherProfile.ev_curve_bias(-10.1), -2.0), "authored EV curve midpoint",
-		"bias(-10.1)=%.2f" % WeatherProfile.ev_curve_bias(-10.1))
+	_check(
+		is_equal_approx(WeatherProfile.ev_curve_bias(-3.0), -4.0),
+		"authored EV curve saturates at -4 EV",
+		"bias(-3.0)=%.2f" % WeatherProfile.ev_curve_bias(-3.0)
+	)
+	_check(
+		is_equal_approx(WeatherProfile.ev_curve_bias(-10.1), -2.0),
+		"authored EV curve midpoint",
+		"bias(-10.1)=%.2f" % WeatherProfile.ev_curve_bias(-10.1)
+	)
 	var stage: Dictionary = WeatherProfile.stage_grade_values(gh)
 	print("stage_grade(gloomy)=%s" % str(stage))
-	_check(is_equal_approx(float(stage.get("tonemap_exposure", -1.0)), WeatherProfile.NIGHT_EXPOSURE),
-		"prep-stage hand-off uses the gameplay exposure anchor", "exposure=%.2f" % float(stage.get("tonemap_exposure", -1.0)))
-	_check(is_equal_approx(float(stage.get("ambient_light_energy", -1.0)), 0.16),
-		"prep-stage hand-off uses the gameplay ambient (not 1.8)", "ambient=%.2f" % float(stage.get("ambient_light_energy", -1.0)))
+	_check(
+		is_equal_approx(float(stage.get("tonemap_exposure", -1.0)), WeatherProfile.NIGHT_EXPOSURE),
+		"prep-stage hand-off uses the gameplay exposure anchor",
+		"exposure=%.2f" % float(stage.get("tonemap_exposure", -1.0))
+	)
+	_check(
+		is_equal_approx(float(stage.get("ambient_light_energy", -1.0)), 0.16),
+		"prep-stage hand-off uses the gameplay ambient (not 1.8)",
+		"ambient=%.2f" % float(stage.get("ambient_light_energy", -1.0))
+	)
 
 	# Sky: the authored night calibration must reach the Guildhall preset.
 	var sky_moon := DirectionalLight3D.new()
 	var sky: Sky = WeatherVisuals.make_sky(gh, sky_moon)
 	var sm: ShaderMaterial = sky.sky_material as ShaderMaterial
 	var haze_amt: float = float(sm.get_shader_parameter("haze_amount"))
-	var den_sm: ShaderMaterial = WeatherVisuals.make_sky(den, sky_moon).sky_material as ShaderMaterial
-	print("sky(gloomy): haze_amount=%.2f cloud_haze=%.3f cloud_coverage=%.3f star_amount=%.3f | den haze_amount=%.2f"
-		% [haze_amt, float(sm.get_shader_parameter("cloud_haze")), float(sm.get_shader_parameter("cloud_coverage")),
-		float(sm.get_shader_parameter("star_amount")), float(den_sm.get_shader_parameter("haze_amount"))])
-	_check(haze_amt > 0.0, "Guildhall gets the documented warm sky haze (was dead code)",
-		"haze_amount=%.2f" % haze_amt)
-	_check(float(den_sm.get_shader_parameter("haze_amount")) == 0.0, "Den keeps zero warm sky haze",
-		"den=%.2f" % float(den_sm.get_shader_parameter("haze_amount")))
-	_check(float(den_sm.get_shader_parameter("cloud_coverage")) == 0.0,
+	var den_sm: ShaderMaterial = (
+		WeatherVisuals.make_sky(den, sky_moon).sky_material as ShaderMaterial
+	)
+	print(
+		(
+			"sky(gloomy): haze_amount=%.2f cloud_haze=%.3f cloud_coverage=%.3f star_amount=%.3f | den haze_amount=%.2f"
+			% [
+				haze_amt,
+				float(sm.get_shader_parameter("cloud_haze")),
+				float(sm.get_shader_parameter("cloud_coverage")),
+				float(sm.get_shader_parameter("star_amount")),
+				float(den_sm.get_shader_parameter("haze_amount"))
+			]
+		)
+	)
+	_check(
+		haze_amt > 0.0,
+		"Guildhall gets the documented warm sky haze (was dead code)",
+		"haze_amount=%.2f" % haze_amt
+	)
+	_check(
+		float(den_sm.get_shader_parameter("haze_amount")) == 0.0,
+		"Den keeps zero warm sky haze",
+		"den=%.2f" % float(den_sm.get_shader_parameter("haze_amount"))
+	)
+	_check(
+		float(den_sm.get_shader_parameter("cloud_coverage")) == 0.0,
 		"Den authors no volumetric clouds (dead field now consumed)",
-		"cloud_coverage=%.2f" % float(den_sm.get_shader_parameter("cloud_coverage")))
+		"cloud_coverage=%.2f" % float(den_sm.get_shader_parameter("cloud_coverage"))
+	)
 	sky_moon.free()
 
 

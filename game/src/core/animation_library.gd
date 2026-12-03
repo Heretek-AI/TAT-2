@@ -660,6 +660,7 @@ const TP_TAKEDOWN_CLIPS := {
 
 const TP_COMBAT_CLIPS := {
 	"blackjack_light_r01_3p": {"clip": "AN_BlackJack_Attack_Light__Slash_R_01_Montage", "loop": false},
+	"blackjack_light_l01_3p": {"clip": "AN_BlackJack_Attack_Light__Slash_L_01_Montage", "loop": false},
 }
 
 

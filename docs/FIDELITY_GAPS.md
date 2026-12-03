@@ -63,7 +63,7 @@ the 18 `AN_Mantle_*` GLBs and `anims_manifest.json` are all correct and the clip
   unreachable until upgrade-rank tracking exists — labelled `PORT_DECISION`, not a wire-up (#280).
 - **Dead generated keys**: `turret.fire_vfx`, `detection.json`, `clues.npc_spawners` (#263/#264 family).
 - **UE 5.5 reference deltas**: menu BGM where the shipped game is silent, loading not muted, mistimed countdown/VO,
-  unmapped scripted VO (#282); Vistara prompt/feedback (#283); per-scene lighting foyer +28.4 %, parlor +28.4 %,
+  unmapped scripted VO (#282); Vistara prompt/feedback (#283 — PORT_DECISION+HARD_LIMIT, see issue #283); per-scene lighting foyer +28.4 %, parlor +28.4 %,
   street +25.4 %, safe room +87.3 %, cooler/desaturated (#284); 18 of 30 keyframes unverifiable for capture-coverage
   reasons, not code (#285).
 

@@ -1535,6 +1535,19 @@ func get_active_reticle_state() -> Dictionary:
 			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "PICK POCKET", "enabled": pickpocket_cooldown <= 0.0})
 		"vistara_diamond":
 			target_valid = true
+			# PORT_DECISION (#283): authored input is IA_ToolSelect_EquipVistaraDiamond
+			# (Ability_17 -> GA_ToggleVistaraDiamondTool) which equips the diamond and
+			# grants Status.ThiefVision (GE_VistaraDiamond_Equipped, infinite duration);
+			# the authored description/FTUE infographic both describe vision ("see traps
+			# and treasures"), and no authored primary-action ability, throw string, or
+			# projectile exists on the tool, so the port keeps "THIEF VISION [4]" and
+			# does not adopt the observed UE "THROW [LMB]" legend. Citations:
+			# extracted/json/Gameplay/Abilities/AbilitySet_Player_Tools.json,
+			# extracted/json/Gameplay/Tools/Metadata/DT_GearMetadata.json
+			# (VistaraDiamond.InputAction), GE_VistaraDiamond_Equipped.json.
+			# Scan pulse: HARD_LIMIT — no authored Vistara VFX or green XrayGuard
+			# colour keys (MI_XrayGuard is red-only 0.109/0/0.0044 + 5/0/0);
+			# missing assets: Vistara scan VFX + green guard xray material/ramp.
 			hints.append({"key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true})
 		_:
 			target_valid = is_inside_tree() and _find_nearest_guard(BLACKJACK_REACH_M) != null

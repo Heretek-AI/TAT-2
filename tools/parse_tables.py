@@ -4300,8 +4300,9 @@ def write_scene_variants():
     """Emit TATSceneVariantConfig (SV_*) assets as a deterministic dataset.
 
     Each SV_* dump is a TATSceneVariantConfig holding spawner overrides (tag ->
-    chance/force) and a space-privacy mode. The runtime picks from these per map
-    using the run seed; before this they were never extracted at all.
+    chance/force), a space-privacy mode, selection traits and forced-presence
+    flags. The runtime picks from these per map using the run seed; before this
+    they were never extracted at all.
     """
     variants = []
     for jf in sorted((EX / "json").rglob("SV_*.json")):
@@ -4337,7 +4338,17 @@ def write_scene_variants():
                 "id": jf.stem,
                 "asset": str(rel.with_suffix("")).replace("\\", "/"),
                 "map_id": str(parent).replace("\\", "/"),
-                "space_privacy": str(props.get("_spacePrivacy", "")),
+                # A null _spacePrivacy serialises as "None" under str(); the
+                # authored absence of a mode is "" (190 of 222 records).
+                "space_privacy": str(props.get("_spacePrivacy") or ""),
+                # _sceneTraits gates selection (QuestOnly, Difficulty.*) and
+                # _simpleFlags names SceneElement tags unconditionally present
+                # in this variant state. Both were dropped before #287; the
+                # runtime consumes them verbatim (level_loader trait gate +
+                # flag pass), so the authored strings ship with no
+                # interpretation here.
+                "traits": [str(t) for t in props.get("_sceneTraits") or []],
+                "flags": [str(f) for f in props.get("_simpleFlags") or []],
                 "overrides": overrides,
             }
         )

@@ -904,8 +904,15 @@ func start_contract(order: int) -> void:
 			pq_transitions.size()
 		)
 	# active_map_seed is derived in GameState.reset_run (single point).
+	# Trait context (#287): QuestOnly variants need a quest/mission run (free
+	# roam is quest-less), Difficulty.* needs the run difficulty. Both default
+	# to unfiltered, so only free play changes selection today.
+	var sv_context: Dictionary = {
+		"quest_active": not GameState.free_play,
+		"difficulty": GameState.difficulty_label(),
+	}
 	var sv_selected: Array = LevelLoaderScript.select_scene_variants(
-		map_id, GameState.active_map_seed, [] as Array[String]
+		map_id, GameState.active_map_seed, [] as Array[String], sv_context
 	)
 	var sv_ids: Array[String] = []
 	for sv_rec_v: Variant in sv_selected:
@@ -968,7 +975,10 @@ func start_contract(order: int) -> void:
 	# #11: apply only exact authored SceneElement tags. Untagged spawners stay
 	# untouched and are reported as unmapped; no category guessing.
 	if level_loader.has_method("apply_scene_variant_overrides"):
-		var sv_apply: Dictionary = level_loader.call("apply_scene_variant_overrides", map_id, GameState.active_map_seed, GameState.active_scene_variants, ue_level_data) as Dictionary
+		var sv_apply: Dictionary = level_loader.call(
+			"apply_scene_variant_overrides", map_id, GameState.active_map_seed,
+			GameState.active_scene_variants, ue_level_data, [] as Array, sv_context
+		) as Dictionary
 		if int(sv_apply.get("applied", 0)) > 0 or int(sv_apply.get("unmapped", 0)) > 0:
 			print("TAT-2 scene variants: active=", sv_apply.get("active", 0), " applied=", sv_apply.get("applied", 0), " suppressed=", sv_apply.get("suppressed", 0), " locked=", sv_apply.get("locked", 0), " unmapped=", sv_apply.get("unmapped", 0))
 	level_stats = ue_level_data

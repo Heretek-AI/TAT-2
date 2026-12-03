@@ -12,11 +12,12 @@ extends SceneTree
 ##   BasePropertyOverrides: BlendMode BLEND_Additive, ShadingModel MSM_Unlit.
 ##
 ## The port's make_rain (game/src/core/weather_visuals.gd) built spherical
-## BILLBOARD_ENABLED cards with MIX alpha blend and no velocity alignment, so
-## every 0.035 x 0.7 m quad faced the camera with its long axis
-## screen-vertical and occluded the street as a discrete grey card. The probe
-## pins the fix: particle billboards with Y aligned to velocity (motion
-## streaks, not camera cards) and the authored additive unlit blend.
+## BILLBOARD_ENABLED cards with MIX alpha blend, so every 0.035 x 0.7 m quad
+## faced the camera and occluded the street as a discrete grey card. The fix
+## pins: no material billboard (draw-side billboards discard the particle
+## transform orientation, so streaks would stay screen-vertical under the
+## Q/R-lean camera roll) + emitter TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+## (copy-shader velocity alignment) + the authored additive unlit blend.
 ##
 ## Run (lock queues behind the serial baseline; never bypass it):
 ##   flock /tmp/opencode/tat2-godot.lock tools/godot --headless --path game \
@@ -64,8 +65,12 @@ func _run() -> void:
 		var pm: ParticleProcessMaterial = drops.process_material as ParticleProcessMaterial
 		_check(pm != null, "column uses ParticleProcessMaterial")
 		if pm != null:
-			_check(pm.particle_flag_align_y, "streak Y axis aligned to velocity (no spherical cards)")
+			var no_align_flag: bool = not pm.particle_flag_align_y
+			_check(no_align_flag, "no process-side align flag (copy-shader owns it)")
 			_check(pm.gravity.length() > 20.0, "gravity drives a falling streak (got %s)" % str(pm.gravity))
+			var want_align: int = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+			var aligned: bool = drops.transform_align == want_align
+			_check(aligned, "emitter Z-billboard + Y-to-velocity (got %d)" % int(drops.transform_align))
 		var quad: QuadMesh = drops.draw_pass_1 as QuadMesh
 		_check(quad != null, "draw pass is a streak quad")
 		if quad != null:
@@ -77,8 +82,8 @@ func _run() -> void:
 		if qmat != null:
 			var unshaded: bool = qmat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
 			_check(unshaded, "streak material unshaded (authored MSM_Unlit)")
-			var part_bb: bool = qmat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES
-			_check(part_bb, "particle billboard (got %d)" % int(qmat.billboard_mode))
+			var no_bb: bool = qmat.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED
+			_check(no_bb, "no material billboard (got %d)" % int(qmat.billboard_mode))
 			var additive: bool = qmat.blend_mode == BaseMaterial3D.BLEND_MODE_ADD
 			_check(additive, "additive blend (authored BLEND_Additive, got %d)" % int(qmat.blend_mode))
 

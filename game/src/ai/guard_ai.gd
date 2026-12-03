@@ -284,6 +284,12 @@ var _written_fov: float = -1.0
 ## elapses; _patrol_dir is +1/-1 for PingPong reversal.
 var _patrol_wait_left: float = 0.0
 var _patrol_dir: int = 1
+## Per-guard wait-roll stream for waypoint dwell (the shipped ST_Patrol binds
+## FPatrolPoint.WaitSeconds -> Delay-task Duration and WaitDeviation ->
+## RandomDeviation; the task waits Duration +/- RandomDeviation, uniform,
+## clamped at 0). Rolled once per arrival in _patrol_wait_for; randomised at
+## spawn like the execution-context stream, so two guards on one path desync.
+var _wait_rng := RandomNumberGenerator.new()
 var investigate_pos: Vector3 = Vector3.ZERO
 var state_timer: float = 0.0
 var _seconds_in_state: float = 0.0
@@ -424,6 +430,7 @@ func _ready() -> void:
 	lose_sight_range *= _sense_diff_scale
 	_apply_authored_escalation(state)
 	_nav.setup(self)
+	_wait_rng.randomize()
 	refresh_weather_sound_carry()
 	# W8 authored roster (RE-I-07): a supplied bucket decides the lantern and the
 	# class patrol speed (DA_AIStatesToSpeed_Hauntstable authors 75 cm/s). An
@@ -1893,9 +1900,13 @@ func patrol_wait_remaining() -> float:
 
 
 ## Authored WaitSeconds for a waypoint (0.0 when the index has no record).
-## WaitDeviation is applied as a deterministic additive upper bound: the
-## authored data carries no RNG rule, so the port does not fabricate one; it
-## adds the authored deviation to the base dwell instead of sampling it.
+## WaitDeviation is the authored Delay-task RandomDeviation, not an additive
+## bonus: ST_Patrol binds WaitSeconds -> Duration and WaitDeviation ->
+## RandomDeviation (ST_Patrol.json), and the UE task waits Duration +/-
+## RandomDeviation (uniform, clamped at 0: Duration 5 + dev 1 reads as "four
+## to six seconds"). Each arrival rolls uniform [max(0, base - dev),
+## base + dev] on the guard's own stream. A zero deviation stays exactly the
+## authored base (the common case: 649/673 authored points carry zero).
 func _patrol_wait_for(index: int) -> float:
 	if index < 0 or index >= patrol_waits.size():
 		return 0.0
@@ -1903,7 +1914,9 @@ func _patrol_wait_for(index: int) -> float:
 	var deviation: float = 0.0
 	if index >= 0 and index < patrol_wait_deviations.size():
 		deviation = maxf(0.0, patrol_wait_deviations[index])
-	return base + deviation
+	if deviation <= 0.0:
+		return base
+	return _wait_rng.randf_range(maxf(0.0, base - deviation), base + deviation)
 
 
 ## Authored facing yaw for a waypoint, in Godot radians. UE yaw 0 faces +X and

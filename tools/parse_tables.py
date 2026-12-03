@@ -1423,6 +1423,102 @@ def _spawn_bucket_meta(exps, props, comp_by_full_objname):
     return bucket, layers, ""
 
 
+def _spawner_component_fields(cprops: dict) -> dict:
+    """Authored per-component TATSpawnerComponent overrides, verbatim (#262).
+
+    The marker/actor passes read the *actor's* Properties, so a requirement
+    authored on the spawner component itself (241 map records:
+    ``_sceneRequirement`` of RequireVariant shape, with or without the
+    ``Type`` key) and the component ``SpawnType`` / ``SpawnChancePercent``
+    (Always 212 / Disabled 156 / PercentChance 54 / UseSpawnGroup 13) never
+    reached the generated records. Keys are emitted only when authored;
+    absence means "no component override", never a default. ``require_variant``
+    is the short config name (``TATSceneVariantConfig'SV_X'`` -> ``SV_X``);
+    a malformed Variant ref yields no key rather than a guess.
+    """
+    if not isinstance(cprops, dict):
+        return {}
+    out: dict = {}
+    sr = cprops.get("_sceneRequirement")
+    if isinstance(sr, dict):
+        var = sr.get("Variant")
+        if isinstance(var, dict):
+            obj = str(var.get("ObjectName", ""))
+            if "'" in obj:
+                short = obj.split("'", 1)[1].split("'", 1)[0]
+                if short:
+                    out["require_variant"] = short
+        tag = sr.get("ElementTag")
+        if isinstance(tag, dict):
+            name = str(tag.get("TagName") or "")
+            if name and name != "None":
+                out["require_element_tag"] = name
+    st = cprops.get("SpawnType")
+    if isinstance(st, str) and st:
+        # ETATSpawnChanceType::Always -> always. The four authored enum members
+        # map to short verbs; anything else passes through lower-cased, never
+        # invented (the corpus holds exactly these four).
+        short_st = st.split("::")[-1].strip()
+        out["spawn_type"] = {
+            "Always": "always",
+            "Disabled": "disabled",
+            "PercentChance": "percent",
+            "UseSpawnGroup": "group",
+        }.get(short_st, short_st.lower() or st)
+    chance = cprops.get("SpawnChancePercent")
+    if isinstance(chance, (int, float)) and not isinstance(chance, bool):
+        out["spawn_chance_percent"] = float(chance)
+    return out
+
+
+def _actor_spawner_component_fields(
+    exps,
+    props: dict,
+    comp_by_full_objname: dict,
+    actor_name: str = "",
+    spawner_comp_by_actor: dict | None = None,
+) -> tuple[dict, bool]:
+    """Component override fields for the actor that owns a spawner component.
+
+    Resolution order (fail-closed, never a guess):
+
+    1. The actor's ``_spawnerComponent`` ref, PersistentLevel tail fallback —
+       the same resolution the guard-parity path (``_spawn_bucket_meta``) uses;
+       the actor's designated spawner wins when several siblings exist.
+    2. The owner scan: the actor's TATSpawnerComponent siblings when it owns
+       exactly one field-bearing one. Loot-container spawners
+       (``BP_Manor_Bookcase_*``, ``BP_ChestTrunk_MajorLoot_*``) reference
+       their component under other keys (``TATContainerSpawnerMinor``,
+       ``_lockedSpawnerComponent``), so the ref-key lookup misses them.
+
+    Returns (fields, ambiguous): zero or 2+ owner-scan siblings yield {},
+    and 2+ yields ambiguous=True so the caller counts (never silently picks)
+    the record — e.g. ``BP_LargeFancySafe_CombinationLock_C_1`` owns two
+    components with different RequireVariant links.
+    """
+    ref = props.get("_spawnerComponent")
+    if isinstance(ref, dict) and ref.get("ObjectName"):
+        cidx = comp_by_full_objname.get(ref.get("ObjectName", ""))
+        if cidx is None and "PersistentLevel." in ref.get("ObjectName", ""):
+            tail = ref["ObjectName"].split("PersistentLevel.")[-1].rstrip("'")
+            cidx = comp_by_full_objname.get(tail)
+        if cidx is not None:
+            return (
+                _spawner_component_fields(exps[cidx].get("Properties") or {}),
+                False,
+            )
+    if actor_name and spawner_comp_by_actor:
+        sibs = spawner_comp_by_actor.get(actor_name, [])
+        if len(sibs) == 1:
+            return (
+                _spawner_component_fields(exps[sibs[0]].get("Properties") or {}),
+                False,
+            )
+        if len(sibs) > 1:
+            return {}, True
+    return {}, False
+
+
 def _scene_element_kind(cls: str) -> str:
     if "MissionSpawner_Character" in cls or "Guard" in cls:
         return "guard"
@@ -2002,6 +2098,8 @@ def extract_levels():
     total_guard_markers_with_layers = 0
     total_guard_markers_without_layers = 0
     total_guard_bucket_counts = {}
+    total_spawner_require_records = 0
+    total_spawner_require_ambiguous = 0
     guard_meta_unresolved_all: list = []
     mid_stats = {"resolved": 0, "unresolved": 0, "samples": [], "records": []}
     level_payloads = {}
@@ -2196,6 +2294,12 @@ def extract_levels():
         guard_markers_without_layers = 0
         guard_markers_unresolved = []
         guard_bucket_counts = {}
+        # #262: distinct actors whose component-level spawner overrides
+        # (RequireVariant / SpawnType / SpawnChancePercent) reach the emitted
+        # marker/actor/spawn_element records, plus fail-closed ambiguity
+        # (2+ sibling spawner components with fields: no silent pick).
+        spawner_require_names = set()
+        spawner_require_ambiguous = []
         # W10-A3: BP component meshes resolved from the SCS/archetype Template
         # chain. `bp_mesh_unresolved` counts a visible SMC stub that still has
         # no mesh after merged props + bp_templates + GLB-stem fallbacks.
@@ -2214,10 +2318,18 @@ def extract_levels():
         # branch needs the actor's sibling SMCs (the intact lid/door and the
         # glass fallback) without rescanning every export per component.
         comps_by_actor = {}
+        spawner_comp_by_actor = {}
         for cidx, ce in enumerate(exps):
             _bp_c, _actor_c = _stub_actor(exps, cidx)
             if _actor_c:
                 comps_by_actor.setdefault(_actor_c, []).append(cidx)
+                # #262: field-bearing TATSpawnerComponent siblings by owner,
+                # so loot-container spawners (no _spawnerComponent ref key)
+                # resolve without an allowlist of property names.
+                if ce.get("Type") == "TATSpawnerComponent":
+                    _scp = ce.get("Properties")
+                    if isinstance(_scp, dict) and _spawner_component_fields(_scp):
+                        spawner_comp_by_actor.setdefault(_actor_c, []).append(cidx)
 
         # 0. Swinging-door pre-pass: resolve each TATSwingingDoorPivotComponent
         # to (actor root world x pivot relative) plus its leaf mesh components
@@ -2973,6 +3085,23 @@ def extract_levels():
                     if isinstance(props.get("SpawnGroup"), dict)
                     else ""
                 )
+                # #262: component-level spawner overrides (RequireVariant link,
+                # SpawnType/SpawnChancePercent) live on the TATSpawnerComponent,
+                # not the actor; without this the variant gate and the authored
+                # chance never reach the record.
+                comp_fields, comp_ambiguous = _actor_spawner_component_fields(
+                    exps,
+                    props,
+                    comp_by_full_objname,
+                    e.get("Name", ""),
+                    spawner_comp_by_actor,
+                )
+                if comp_ambiguous:
+                    spawner_require_ambiguous.append(f"{rel}::{e.get('Name', '')}")
+                if comp_fields.get("require_variant"):
+                    spawner_require_names.add(str(e.get("Name", "")))
+                if not scene_tag:
+                    scene_tag = str(comp_fields.get("require_element_tag", ""))
                 marker_rec = {
                     "name": e.get("Name", ""),
                     "class": et,
@@ -2982,6 +3111,21 @@ def extract_levels():
                     "source": str(rel),
                     **({"scene_requirement": scene_tag} if scene_tag else {}),
                     **({"spawn_group": spawn_group} if spawn_group else {}),
+                    **(
+                        {"require_variant": comp_fields["require_variant"]}
+                        if comp_fields.get("require_variant")
+                        else {}
+                    ),
+                    **(
+                        {"spawn_type": comp_fields["spawn_type"]}
+                        if comp_fields.get("spawn_type")
+                        else {}
+                    ),
+                    **(
+                        {"spawn_chance_percent": comp_fields["spawn_chance_percent"]}
+                        if "spawn_chance_percent" in comp_fields
+                        else {}
+                    ),
                 }
                 if "MissionSpawner_Character" in et:
                     bucket, layers, why = _spawn_bucket_meta(
@@ -3018,6 +3162,25 @@ def extract_levels():
                             "element_tag": scene_tag,
                             "spawn_group": spawn_group,
                             "source": str(rel),
+                            **(
+                                {"require_variant": comp_fields["require_variant"]}
+                                if comp_fields.get("require_variant")
+                                else {}
+                            ),
+                            **(
+                                {"spawn_type": comp_fields["spawn_type"]}
+                                if comp_fields.get("spawn_type")
+                                else {}
+                            ),
+                            **(
+                                {
+                                    "spawn_chance_percent": comp_fields[
+                                        "spawn_chance_percent"
+                                    ]
+                                }
+                                if "spawn_chance_percent" in comp_fields
+                                else {}
+                            ),
                         }
                     )
 
@@ -3122,6 +3285,20 @@ def extract_levels():
                     if isinstance(props.get("SpawnGroup"), dict)
                     else ""
                 )
+                # #262, same component override merge as the marker pass.
+                comp_fields2, comp_ambiguous2 = _actor_spawner_component_fields(
+                    exps,
+                    props,
+                    comp_by_full_objname,
+                    e.get("Name", ""),
+                    spawner_comp_by_actor,
+                )
+                if comp_ambiguous2:
+                    spawner_require_ambiguous.append(f"{rel}::{e.get('Name', '')}")
+                if comp_fields2.get("require_variant"):
+                    spawner_require_names.add(str(e.get("Name", "")))
+                if not actor_tag:
+                    actor_tag = str(comp_fields2.get("require_element_tag", ""))
                 actors.append(
                     {
                         "name": e.get("Name", ""),
@@ -3136,6 +3313,25 @@ def extract_levels():
                         ),
                         **({"scene_requirement": actor_tag} if actor_tag else {}),
                         **({"spawn_group": actor_group} if actor_group else {}),
+                        **(
+                            {"require_variant": comp_fields2["require_variant"]}
+                            if comp_fields2.get("require_variant")
+                            else {}
+                        ),
+                        **(
+                            {"spawn_type": comp_fields2["spawn_type"]}
+                            if comp_fields2.get("spawn_type")
+                            else {}
+                        ),
+                        **(
+                            {
+                                "spawn_chance_percent": comp_fields2[
+                                    "spawn_chance_percent"
+                                ]
+                            }
+                            if "spawn_chance_percent" in comp_fields2
+                            else {}
+                        ),
                     }
                 )
                 kind2 = _scene_element_kind(et)
@@ -3150,6 +3346,25 @@ def extract_levels():
                             "element_tag": actor_tag,
                             "spawn_group": actor_group,
                             "source": str(rel),
+                            **(
+                                {"require_variant": comp_fields2["require_variant"]}
+                                if comp_fields2.get("require_variant")
+                                else {}
+                            ),
+                            **(
+                                {"spawn_type": comp_fields2["spawn_type"]}
+                                if comp_fields2.get("spawn_type")
+                                else {}
+                            ),
+                            **(
+                                {
+                                    "spawn_chance_percent": comp_fields2[
+                                        "spawn_chance_percent"
+                                    ]
+                                }
+                                if "spawn_chance_percent" in comp_fields2
+                                else {}
+                            ),
                         }
                     )
 
@@ -3814,6 +4029,14 @@ def extract_levels():
         # is recorded in the payload rather than silently dropping the file.
         emit_payload = True
         if emit_payload:
+            # #262: spawner_require_meta only when a record carries the fields;
+            # an empty meta on every payload would be pure diff noise.
+            spawner_require_meta = None
+            if spawner_require_names or spawner_require_ambiguous:
+                spawner_require_meta = {
+                    "records": len(spawner_require_names),
+                    "ambiguous": spawner_require_ambiguous,
+                }
             level_payloads[rel_key] = {
                 "rel": rel,
                 "pending_li": pending_li,
@@ -3854,6 +4077,7 @@ def extract_levels():
                         "bucket_counts": guard_bucket_counts,
                         "unresolved": guard_markers_unresolved,
                     },
+                    "spawner_require_meta": spawner_require_meta,
                     "bp_mesh_visible": bp_mesh_visible,
                     "bp_mesh_unresolved": bp_mesh_unresolved,
                     "bp_mesh_dev_skipped": bp_mesh_dev_skipped,
@@ -3862,6 +4086,8 @@ def extract_levels():
                     "level_instances": [],
                 },
             }
+            if spawner_require_meta is None:
+                del level_payloads[rel_key]["data"]["spawner_require_meta"]
 
     # Pass 2: Memoized recursive LevelInstance merge over in-memory payloads.
     resolved_li = set()
@@ -4007,6 +4233,14 @@ def extract_levels():
                 len(p.get("points") or []) for p in (pdata.get("patrol_paths") or [])
             )
             total_markers_origin_fixed += int(pdata.get("markers_origin_fixed") or 0)
+            srm = pdata.get("spawner_require_meta") or {}
+            total_spawner_require_records += int(srm.get("records", 0))
+            total_spawner_require_ambiguous += len(srm.get("ambiguous") or [])
+            if srm.get("records") or srm.get("ambiguous"):
+                print(
+                    f"  {prel}: spawner_require_records={srm.get('records', 0)} "
+                    f"ambiguous={len(srm.get('ambiguous') or [])}"
+                )
             total_bp_mesh_visible += int(pdata.get("bp_mesh_visible") or 0)
             total_bp_mesh_unresolved += int(pdata.get("bp_mesh_unresolved") or 0)
             total_bp_mesh_dev_skipped += int(pdata.get("bp_mesh_dev_skipped") or 0)
@@ -4100,6 +4334,11 @@ def extract_levels():
         f"rigid_no_params={total_splines_rigid}"
     )
     print(f"Marker transforms: origin_fixed={total_markers_origin_fixed}")
+    print(
+        f"Spawner component overrides (#262): "
+        f"records={total_spawner_require_records} "
+        f"ambiguous={total_spawner_require_ambiguous}"
+    )
     bucket_text = ", ".join(
         f"{k}={v}" for k, v in sorted(total_guard_bucket_counts.items())
     )

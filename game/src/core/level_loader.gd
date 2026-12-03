@@ -3527,6 +3527,21 @@ static func select_scene_variants_from(records: Array, map_id: String, seed_valu
 ## current payload) matches nothing and is counted `unmapped`, never applied to
 ## a different category.
 ##
+## `require_variant` (#262) gates after every override and flag: a spawner
+## whose component authors a RequireVariant link belongs to that variant's
+## state, so a scoped requirement naming no selected variant suppresses the
+## record's own category+pos pose exactly like an override. The selected set
+## is the global active ids plus every per-source selected id (including
+## override-less variants: selection, not overrides, is the authority). A
+## requirement naming no variant in the table, or a variant scoped to a
+## different map than the spawner (the OldManor guards still pointing at the
+## Templates Example-VaultA default), is unscoped: the record spawns as it
+## always did and is counted, never silently dropped. `spawn_type` /
+## `spawn_chance_percent` travel on the record for the follow-up lane and are
+## not gated here: gating Disabled now would empty Contract 02's major loot
+## (its selected variants carry zero lifting overrides), so that axis needs
+## its own lane with E2E re-measurement.
+##
 ## `variant_records` is a probe seam: when non-empty it replaces
 ## `scene_variants.json` for both the requested-id filter and the per-source
 ## selection, so a headless test can drive every category with records shaped
@@ -3555,6 +3570,9 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 		"unmapped": 0,
 		"flags_applied": 0,
 		"flags_lifted": 0,
+		"require_variant_checked": 0,
+		"require_variant_suppressed": 0,
+		"require_variant_unscoped": 0,
 		"categories": {} as Dictionary,
 		"tags": [] as Array,
 	}
@@ -3572,10 +3590,13 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 	# The latter is where almost all Locks/MajorLoot overrides live.
 	var override_sets: Array = []
 	var applied_ids: Dictionary = {}
+	var selected_ids: Dictionary = {}
 	if not active.is_empty():
 		override_sets.append({"variants": active, "source": ""})
 		for v: Variant in active:
-			applied_ids[str((v as Dictionary).get("id", ""))] = true
+			var avid: String = str((v as Dictionary).get("id", ""))
+			applied_ids[avid] = true
+			selected_ids[avid] = true
 	var sources: Dictionary = {}
 	for rec_var: Variant in records:
 		if rec_var is Dictionary:
@@ -3595,6 +3616,9 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 			if not (s_var is Dictionary):
 				continue
 			var sv_id: String = str((s_var as Dictionary).get("id", ""))
+			# Selection is the require_variant authority, not overrides: an
+			# override-less selected variant still satisfies its spawners.
+			selected_ids[sv_id] = true
 			# A map that is itself a hosted building can select the same variant
 			# globally and per source; applying it twice would double the
 			# counters (the world effect is idempotent). Apply it once.
@@ -3754,6 +3778,40 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 					out["unmapped"] = int(out["unmapped"]) + 1
 				if int(flag_stat.get("matched", 0)) > 0:
 					categories[flag_cat] = flag_stat
+	# RequireVariant gate (#262): component-level variant links. Runs after
+	# overrides and flags and only adds suppressions, so nothing resurrects a
+	# spawner whose variant state is not selected.
+	var variant_by_id: Dictionary = {}
+	for v_var3: Variant in all_variants:
+		if v_var3 is Dictionary:
+			variant_by_id[str((v_var3 as Dictionary).get("id", ""))] = v_var3
+	for rec_var4: Variant in records:
+		if not (rec_var4 is Dictionary):
+			continue
+		var rrec: Dictionary = rec_var4 as Dictionary
+		var req_id: String = str(rrec.get("require_variant", "")).strip_edges()
+		if req_id == "":
+			continue
+		out["require_variant_checked"] = int(out["require_variant_checked"]) + 1
+		if selected_ids.has(req_id):
+			continue
+		var vdoc: Variant = variant_by_id.get(req_id)
+		var scoped: bool = false
+		if vdoc is Dictionary:
+			var vmap: String = str((vdoc as Dictionary).get("map_id", ""))
+			var vscope: String = vmap.split("/")[0].strip_edges().to_lower()
+			var rpath: String = str(rrec.get("source", ""))
+			var rscope: String = rpath.split("/")[0].strip_edges().to_lower() if rpath.contains("/") else ""
+			scoped = vscope != "" and vscope == rscope
+		var rcat: String = scene_record_category(rrec)
+		if not scoped or rcat == "":
+			# Unknown variant, cross-map link, or no addressable category:
+			# historical spawn, counted, never silently dropped.
+			out["require_variant_unscoped"] = int(out["require_variant_unscoped"]) + 1
+			continue
+		suppress[rcat + "|" + _sv_pos_key(rrec.get("pos", [0.0, 0.0, 0.0]))] = true
+		out["suppressed"] = int(out["suppressed"]) + 1
+		out["require_variant_suppressed"] = int(out["require_variant_suppressed"]) + 1
 	out["categories"] = categories
 
 	# Presence arrays: filter poses that resolved false. Guard records keep their
@@ -3956,11 +4014,15 @@ func _parity_skip_mesh(m_dict: Dictionary, result: Dictionary) -> bool:
 
 ## Records one authored spawner against its SceneElement tag. The legacy
 ## position arrays stay Vector3; this parallel index is what #11 matches.
+## `#262` fields travel verbatim from the marker record: `require_variant`
+## (component-level RequireVariant link), `spawn_type` and
+## `spawn_chance_percent` (authored chance axes; the consumer gates only the
+## variant link — see `apply_scene_variant_overrides`).
 func _note_scene_element(result: Dictionary, kind: String, mk: Dictionary, p: Vector3) -> void:
 	if kind == "":
 		return
 	var arr: Array = result["scene_element_spawns"]
-	arr.append({
+	var rec: Dictionary = {
 		"kind": kind,
 		"name": str(mk.get("name", "")),
 		"class": str(mk.get("class", "")),
@@ -3968,7 +4030,16 @@ func _note_scene_element(result: Dictionary, kind: String, mk: Dictionary, p: Ve
 		"element_tag": str(mk.get("scene_requirement", "")),
 		"spawn_group": str(mk.get("spawn_group", "")),
 		"source": str(mk.get("source", "")),
-	})
+	}
+	var req_v: String = str(mk.get("require_variant", "")).strip_edges()
+	if req_v != "":
+		rec["require_variant"] = req_v
+	var st_v: String = str(mk.get("spawn_type", "")).strip_edges()
+	if st_v != "":
+		rec["spawn_type"] = st_v
+	if mk.has("spawn_chance_percent"):
+		rec["spawn_chance_percent"] = float(mk.get("spawn_chance_percent"))
+	arr.append(rec)
 
 
 ## Parses one .tatlevel.json into the accumulator. Meshes from skybox/periphery

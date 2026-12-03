@@ -1966,6 +1966,22 @@ hero_shadows=6` (`docs/reports/logs/final/e2e.log`, `measured_on=a0030f6`).
 (python replica of the loader rule at `dd1f193`; the Godot probe prints the
 authoritative per-sublevel table on every run).
 
+**What the player actually sees (video-grounded, 2026-12-02):**
+`2026-12-01 23-15-32.mp4` ("Mission: Into the Lion's Den", Guildhall street,
+frames `f_0195`/`f_0210`/`f_0225` in `/tmp/opencode/tat2-void-video/frames/`)
+shows the void as an all-encompassing dark cloud with gaps, exhibited
+primarily at `f_0210` (03:29): dense white-grey blobby masses fill the street
+with building/lamp silhouettes punching through between them. Its diffuse form
+appears nearby as a uniform brown wash looking up a facade (`f_0195`, 03:14,
+crank scene) and a desaturated grey wash at shopfronts (`f_0225`, 03:44,
+McDonough's glass). That signature
+is volumetric fog rendering too dense/opaque (UltraVolumetrics spline volumes
++ height fog), not unlit light-bubbles: the T07 bubble table is a headless
+allocation metric, while the visible cloud is a fog-density/material item.
+#309's redistribution (true_dark 19->2) narrows the dark set but cannot thin
+the cloud; the remaining work is a fog-volume density/opacity pass against
+this footage, scored visually, never by moving the light budget.
+
 **Spill check (python replica, estimator only — the Godot probe now prints
 the authoritative `void_16m` table):** of the 35 uncovered 16 m bubbles, 16
 have their representative authored position inside a kept light's authored

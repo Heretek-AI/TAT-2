@@ -5468,9 +5468,14 @@ func _is_fog_volume_override(ov_arr: Array) -> bool:
 
 ## Authored fog values from MI_LocalVolumetricFog_Outside_Preset_A:
 ## Color 0.5, Global Multiplier 0.05, EdgeFalloff 0.75, Emissive Color
-## (0.4271, 0.3542, 0.5). UE's Global Multiplier is a material multiplier, not
-## a per-metre extinction; ×20 is calibrated against the Vulkan capture so the
-## authored 0.05 reads as FogMaterial density 1.0 instead of vanishing.
+## (0.4271, 0.3542, 0.5). #314: the multiplier is a UE material gain on
+## additive-blend noise fog, NOT a per-metre extinction coefficient. The old
+## x20 ("calibrated ... density 1.0 instead of vanishing") made every street
+## box opaque: a 5 m slab at density 1.0 transmits exp(-5) ~= 0.7 %, so the
+## 20-240 m authored boxes rendered as solid grey blobs instead of the
+## reference see-through mist (S13/S17/S20). The mapping is the authored value
+## 1:1 (density 0.05: a 20 m street slice transmits exp(-1) = 37 %); the clamp
+## below only guards degenerate presets, it is not a second gain stage.
 func _build_fog_volumes(trs: Array, ov_arr: Array, parent: Node3D, ctx: Dictionary) -> int:
 	var ov_path: String = ""
 	for ov_var: Variant in ov_arr:
@@ -5483,7 +5488,7 @@ func _build_fog_volumes(trs: Array, ov_arr: Array, parent: Node3D, ctx: Dictiona
 	var vectors: Dictionary = _ue_norm_map(info.get("vectors", {}))
 	var density_v: Variant = _ue_lookup(params, ["globalmultiplier"])
 	var density_base: float = float(density_v) if density_v != null else 0.05
-	var density: float = clampf(density_base * 20.0, 0.05, 1.5)
+	var density: float = clampf(density_base, 0.05, 1.5)
 	var edge_v: Variant = _ue_lookup(params, ["edgefalloff"])
 	var edge: float = clampf(float(edge_v) if edge_v != null else 0.75, 0.0, 1.0)
 	var color_v: Variant = _ue_lookup(vectors, ["color"])

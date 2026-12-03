@@ -73,14 +73,15 @@ func _run() -> void:
 		var fm: FogMaterial = null
 		if fog != null:
 			fm = fog.material as FogMaterial
-		fog_ok = fog != null and fm != null and absf(fm.density - 1.0) < 0.001 \
+		fog_ok = fog != null and fm != null and absf(fm.density - 0.05) < 0.001 \
 			and fm.albedo.is_equal_approx(Color(0.5, 0.5, 0.5, 1.0))
 
 	if not grid_ok or not outside_visible or not roof_ok or not clear_sky_ok or not lens_ok or not clear_lens_ok or not fog_ok:
 		printerr("WEATHER_PROBE FAIL grid=", grid_ok, " outside=", outside_visible, " roof_hidden=", hidden_under_roof, " clear=", shown_after, " lens=", lens_ok, " clear_lens=", clear_lens_ok, " fog=", fog_ok)
 		quit(1)
 		return
-	print("WEATHER_PROBE PASS rain_columns=16 roof_hidden=16 outside_shown=16 lens=true clear_lens=none fog_volumes=1 density=1.0 (authored .05 x20)")
+	print("WEATHER_PROBE PASS rain_columns=16 roof_hidden=16 outside_shown=16 lens=true clear_lens=none fog_volumes=1 density=0.05")
+	print("WEATHER_PROBE note: density is authored .05 x1 (#314: the old x20 made street boxes opaque)")
 	host.queue_free()
 	ll.queue_free()
 	target.queue_free()

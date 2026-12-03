@@ -585,6 +585,22 @@ const DODGE_DISTANCE: float = 3.0
 const DODGE_COOLDOWN: float = 1.0
 var heightened_senses_active: bool = false
 var climb_down_active: bool = false
+# B2 authored stagger/combat abilities (issue #276):
+var staggered: bool = false
+var stagger_active: bool = false
+var stagger_timer: float = 0.0
+var stagger_duration: float = 0.0
+var stagger_source: String = ""
+var stagger_variant: String = "base"
+var staggered_base_active: bool = false
+var staggered_aoe_active: bool = false
+var staggered_default_active: bool = false
+var staggered_fall_damage_active: bool = false
+var staggered_from_chain_active: bool = false
+const STAGGER_DURATION_DEFAULT: float = 0.5
+const STAGGER_DURATION_AOE: float = 0.4
+const STAGGER_DURATION_FALL: float = 0.6
+const STAGGER_DURATION_CHAIN: float = 0.3
 var noise_timer: float = 0.0
 var _fairy_seq: int = 0 # P1 fairy SceneTree-timer cancel: each cast bumps the seq; stale arrivals (level change, downed mid-flight, superseded cast) return silently.
 var _sap_seq: int = 0 # P1 sap arm-delay guard: same stale-timer discipline as the fairy.
@@ -918,6 +934,8 @@ func _track_fall_state() -> void:
 ## four Status.* tags; InputContext carries that set (RE-H-11).
 func can_act() -> bool:
 	if is_downed:
+		return false
+	if staggered or stagger_active:
 		return false
 	if _input_ctx != null and _input_ctx.has_method("blocks_gameplay") and bool(_input_ctx.call("blocks_gameplay")):
 		return false
@@ -1580,6 +1598,10 @@ func _physics_process(delta: float) -> void:
 		dodge_timer = maxf(0.0, dodge_timer - delta)
 		if dodge_timer <= 0.0:
 			dodge_active = false
+	if staggered or stagger_active:
+		stagger_timer = maxf(0.0, stagger_timer - delta)
+		if stagger_timer <= 0.0:
+			end_stagger()
 	_wire_arrival_grace = maxf(0.0, _wire_arrival_grace - delta)
 	_tick_astral(delta)
 	_tick_downed(delta)
@@ -1775,7 +1797,9 @@ func _physics_process(delta: float) -> void:
 			_fp_play_action("jump_inair")
 
 		var steer: float = 14.0 if is_on_floor() else 14.0 * AIR_CONTROL
-		if dash_active or dodge_active:
+		if dash_active or dodge_active or staggered or stagger_active:
+			velocity.x = 0.0
+			velocity.z = 0.0
 			pass
 		else:
 			velocity.x = lerpf(velocity.x, wish.x * speed, delta * steer)
@@ -2919,6 +2943,8 @@ func take_damage(amount: float, source: String = "") -> void:
 		disguise_changed.emit(disguise_integrity, disguise_active)
 	health = maxf(0.0, health - amount)
 	health_changed.emit(health, max_health)
+	if source == "fall" and amount > 0.0:
+		apply_stagger_fall_damage(STAGGER_DURATION_FALL, "fall")
 	if health <= 0.0:
 		_enter_downed()
 
@@ -3508,6 +3534,102 @@ func _update_heightened_senses() -> void:
 	var state: String = "Listening" if heightened_senses_active else "Normal"
 	if am.has_method("set_state"):
 		am.call("set_state", "Player_HeightenedSenses", state)
+
+# B2 authored stagger/combat abilities (issue #276).
+func _set_stagger_variant(variant: String, active: bool) -> void:
+	staggered_base_active = (variant == "base") and active
+	staggered_aoe_active = (variant == "aoe") and active
+	staggered_default_active = (variant == "default") and active
+	staggered_fall_damage_active = (variant == "fall_damage") and active
+	staggered_from_chain_active = (variant == "from_chain") and active
+
+func apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+	if is_downed:
+		return
+	staggered = true
+	stagger_active = true
+	stagger_timer = maxf(stagger_timer, duration)
+	stagger_duration = duration
+	stagger_source = source
+	stagger_variant = variant
+	_set_stagger_variant(variant, true)
+	velocity = Vector3.ZERO
+	dash_active = false
+	dodge_active = false
+	climb_down_active = false
+
+func start_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+	apply_stagger(duration, source, variant)
+
+func begin_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+	apply_stagger(duration, source, variant)
+
+func _apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+	apply_stagger(duration, source, variant)
+
+func _start_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+	apply_stagger(duration, source, variant)
+
+func _do_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+	apply_stagger(duration, source, variant)
+
+func stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+	apply_stagger(duration, source, variant)
+
+func apply_stagger_base(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
+	apply_stagger(duration, source, "base")
+
+func apply_stagger_aoe(duration: float = STAGGER_DURATION_AOE, source: String = "") -> void:
+	apply_stagger(duration, source, "aoe")
+
+func apply_stagger_default(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
+	apply_stagger(duration, source, "default")
+
+func apply_stagger_fall_damage(duration: float = STAGGER_DURATION_FALL, source: String = "fall") -> void:
+	apply_stagger(duration, source, "fall_damage")
+
+func apply_stagger_from_chain(duration: float = STAGGER_DURATION_CHAIN, source: String = "chain") -> void:
+	apply_stagger(duration, source, "from_chain")
+
+func end_stagger() -> void:
+	staggered = false
+	stagger_active = false
+	stagger_timer = 0.0
+	stagger_duration = 0.0
+	stagger_source = ""
+	stagger_variant = ""
+	_set_stagger_variant("", false)
+
+func _end_stagger() -> void:
+	end_stagger()
+
+func is_staggered() -> bool:
+	return staggered or stagger_active
+
+func get_staggered() -> bool:
+	return staggered or stagger_active
+
+func cause_stagger_from_body_check(target: Node) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if target.has_method("apply_stagger"):
+		target.call("apply_stagger", STAGGER_DURATION_DEFAULT, "body_check", "from_body_check")
+		return true
+	if target.has_method("apply_stagger_default"):
+		target.call("apply_stagger_default", STAGGER_DURATION_DEFAULT, "body_check")
+		return true
+	return false
+
+func _cause_stagger_from_body_check(target: Node) -> bool:
+	return cause_stagger_from_body_check(target)
+
+func apply_stagger_to(target: Node, duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if target.has_method("apply_stagger"):
+		target.call("apply_stagger", duration, source, variant)
+		return true
+	return false
 
 func _use_pickpocket_fairy() -> void:
 	if not can_act():

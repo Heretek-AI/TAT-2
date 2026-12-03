@@ -832,6 +832,9 @@ func _apply_guard_melee_hit() -> void:
 		return
 	if player.has_method("take_damage"):
 		player.take_damage(MELEE_DAMAGE, "melee")
+		# Authored stagger on a landed melee body check (GA_CauseStaggerFromBodyCheck).
+		if player.has_method("apply_stagger"):
+			player.call("apply_stagger", 0.4, "guard_melee", "default")
 		# A landed chaser melee is the authored non-lethal Combat.Hit stim
 		# (10 m Heavy Long); the blackjack path emits its own Takedown row.
 		NoiseBus.emit_noise(player.global_position, 10.0, self, "combat_hit")

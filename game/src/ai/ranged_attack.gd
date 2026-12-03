@@ -134,6 +134,8 @@ static func deliver(victim: Node, dist_m: float, source_tag: String = "guard_ran
 		"damage": damage_at_m(dist_m),
 		"shock_seconds": SHOCK_SECONDS,
 		"shock_applied": false,
+		"stagger_seconds": 0.3,
+		"stagger_applied": false,
 		"damage_type": SHOCK_DAMAGE_TYPE,
 		"hud_icon": SHOCK_HUD_ICON,
 		"vfx_system": VFX_GUARD_SYSTEM,
@@ -149,6 +151,9 @@ static func deliver(victim: Node, dist_m: float, source_tag: String = "guard_ran
 	if victim.has_method(PLAYER_SHOCK_METHOD):
 		victim.call(PLAYER_SHOCK_METHOD, SHOCK_SECONDS, SHOCK_DAMAGE_REDUCTION_MULTIPLIER)
 		out["shock_applied"] = true
+	if victim.has_method("apply_stagger"):
+		victim.call("apply_stagger", 0.3, "guard_ranged", "aoe")
+		out["stagger_applied"] = true
 	_record_vfx()
 	return out
 

@@ -1965,3 +1965,7 @@ the per-sublevel table above; (b) raise the desktop cap only with measured
 FPS/VRAM proof (never silently); (c) author a fill (bounce/IBL/second-round
 rule change) with a producer + probe change. `route_claim=none`; no GPU
 capture in this lane (pixel re-score unverified).
+
+NOTE (PR #309): bubble (0,0,0) (Guildhall_Vault_CeremonialChambers) moved
+direct->spill (nearest kept light 16.1 m, radius 24.0 m, excess -7.9 m);
+true_dark 19->2; revisit if a slot frees.

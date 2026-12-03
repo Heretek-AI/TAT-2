@@ -53,9 +53,8 @@ func _add_box(parent: Node, pos: Vector3, sz: Vector3) -> StaticBody3D:
 
 
 func _run_one(player: CharacterBody3D, ledge_y_center: float, ledge_h_size: float, expected_role: String) -> void:
-	# Reset.
+	# Reset. Crouch is caller-owned (the vault band mantles crouched).
 	player.set("is_mantling", false)
-	player.set("is_crouching", false)
 	player.rotation_degrees = Vector3.ZERO
 	player.global_position = Vector3(0.0, 0.05, 0.0)
 	player.velocity = Vector3.ZERO
@@ -123,6 +122,21 @@ func _run_one(player: CharacterBody3D, ledge_y_center: float, ledge_h_size: floa
 	_check(is_equal_approx(move_sec, clip_len), "_mantle_move_sec (" + str(move_sec) + ") == clip length (" + str(clip_len) + ")")
 
 
+## Stale-clip binding check (#254 traversal remainder): _fp_play_action leaves
+## _fp_current_clip untouched when a role fails to resolve, so the mantle must
+## not inherit the previous action's clip length. With the 250 band's clip
+## cached as current, the 050 band's duration must be the authored band length
+## (0.75 s), never the stale clip's length.
+func _check_stale_binding(player: CharacterBody3D) -> void:
+	var cur: String = str(player.get("_fp_current_clip"))
+	_check(cur != "", "stale setup: a resolved clip is cached (got '" + cur + "')")
+	if cur == "":
+		return
+	var got: float = float(player.call("_mantle_move_duration", "mantle_050"))
+	var want_msg: String = "_mantle_move_duration('mantle_050') stale==authored 0.75"
+	_check(is_equal_approx(got, 0.75), want_msg + " (got " + str(got) + ")")
+
+
 func _run() -> void:
 	var thief_script: GDScript = load(THIEF_SCRIPT) as GDScript
 	_check(thief_script != null, "thief_character.gd loads")
@@ -146,6 +160,27 @@ func _run() -> void:
 
 	# Proven mantle setup (mirrors test_m2_player.gd): ~2.45 m ledge.
 	await _run_one(player, 1.25, 2.5, "mantle_250")
+
+	# Stale-clip binding must fall back to the authored band length.
+	_check_stale_binding(player)
+
+	# End-to-end band sweep: every authored height band resolves its own clip
+	# and drives the move. Boxes span 0..top so all wall probes hit.
+	await _run_one(player, 0.3, 0.6, "mantle_050")
+	await _run_one(player, 0.5, 1.0, "mantle_100")
+	await _run_one(player, 0.75, 1.5, "mantle_150")
+	await _run_one(player, 1.0, 2.0, "mantle_200")
+	# 3-4 m band reuses mantle_300 (PORT_DECISION recorded in #286).
+	await _run_one(player, 1.75, 3.5, "mantle_300")
+
+	# Crouch mantle selects the authored vault role.
+	player.set("is_crouching", true)
+	await _run_one(player, 0.5, 1.0, "vault")
+	player.set("is_crouching", false)
+
+	# Post-crest handoff selects climb_to_mantle.
+	player.set("_climb_crest_grace", 0.1)
+	await _run_one(player, 0.75, 1.5, "climb_to_mantle")
 
 	arena.queue_free()
 	await process_frame

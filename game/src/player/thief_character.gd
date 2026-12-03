@@ -2676,12 +2676,20 @@ func try_auto_mantle() -> bool:
 ## Seconds one auto-mantle takes: the length of the clip the FP layer is about
 ## to play (so a re-timed GLB drives the movement automatically), else the
 ## authored anims_meta length for the band, else the legacy 0.3 s constant.
+## The cached clip must belong to the requested role: _fp_play_action leaves
+## _fp_current_clip untouched when a role fails to resolve, so a stale clip
+## from the previous action would otherwise drive this mantle at the wrong
+## speed (e.g. a 050 band gliding at the previous 250 length).
 func _mantle_move_duration(role: String) -> float:
 	if _fp_use_real_arms and fp_anim_player != null and _fp_current_clip != "" \
 			and fp_anim_player.has_animation(_fp_current_clip):
-		var clip_len: float = fp_anim_player.get_animation(_fp_current_clip).length
-		if clip_len > 0.05:
-			return clip_len
+		var want: String = ""
+		if _fp_anim_lib != null:
+			want = str(_fp_anim_lib.fp_clip_for_role(role))
+		if want != "" and _fp_current_clip == want:
+			var clip_len: float = fp_anim_player.get_animation(_fp_current_clip).length
+			if clip_len > 0.05:
+				return clip_len
 	return float(MANTLE_MOVE_SEC_BY_BAND.get(role, MANTLE_MOVE_SEC_LEGACY))
 
 

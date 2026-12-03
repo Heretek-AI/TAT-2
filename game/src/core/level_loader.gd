@@ -53,6 +53,21 @@ const LANDSCAPE_LAYER_TEX: Dictionary = {
 	"RockTileA": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/RockTile/T_RockTile_D.png",
 }
 
+## Issue #312: authored street-wet path. UE M_EnvBasic authors
+## "Enable Rain Effect ?" on street stone (FloorExterior, SidewalkStones) and
+## the gloomy Guildhall preset authors ground_wetness=1.0, but the port
+## consumed neither: rain-enabled stone kept dry ORM roughness (~1) so lamp
+## pools never formed. The token list scopes the wet pass to street/alley
+## ground (never sky, beams, rain, fog or the light budget); the rain switch
+## is the authority, so a rain-disabled material (e.g. curbs) stays dry.
+const WET_GROUND_TOKENS: Array[String] = ["floorexterior", "sidewalk", "curb", "roadstone", "streetstone", "asphalt", "pavement", "gutter", "cobble", "floorstone"]
+## Exact authored puddle decal material. The only exception to the strict
+## token rule in _is_decal_material_usable (its parsed albedo is
+## fallback-ranked crate art that must never bind).
+const PUDDLE_DECAL_MATERIAL: String = "/Game/Art/Effects/Puddles/M_Decal_Puddle"
+const PUDDLE_OPACITY_TEX: String = "res://assets/ue/Raw/Art/Effects/Puddles/T_Decal_Puddle_1_Opacity.png"
+const PUDDLE_NORMAL_TEX: String = "res://assets/ue/Raw/Art/Effects/Puddles/T_Decal_Puddle_1_Normal.png"
+
 signal load_progress(pct: float, status: String)
 
 var _materials_db: Dictionary = {}
@@ -149,6 +164,15 @@ var _roughness_bake_px: int = 0
 var _roughness_bake_ms: int = 0
 var _roughness_bake_bytes: int = 0
 var _roughness_cache_hits: int = 0
+## Issue #312: authored ground wetness for the active map (0.0 dry .. 1.0 soaked),
+## resolved once per load from the map's weather preset
+## (WeatherProfile.ground_wetness). Gates the street-ground wet pass in
+## get_material_for_ue; 0.0 keeps the dry path byte-for-byte unchanged.
+var _ground_wet: float = 0.0
+## Issue #312: baked authored-puddle albedo (PuddleColor + opacity mask) and
+## the authored ripple normal, shared by every M_Decal_Puddle decal in a load.
+var _puddle_decal_tex: Texture2D = null
+var _puddle_decal_normal: Texture2D = null
 ## SM_LightBeam transform accounting: one BEAM_FIX + one BEAM_AXIS line at
 ## settle. `_beam_fix_max_axis_err_deg` is the worst angle between the applied
 ## card long axis and the authored record col2; `_beam_fix_max_len_err` is the
@@ -789,6 +813,8 @@ static func cleanup_roughness_cache() -> void:
 func _exit_tree() -> void:
 	_tex_cache.clear()
 	_std_mat_cache.clear()
+	_puddle_decal_tex = null
+	_puddle_decal_normal = null
 	_mesh_res_cache.clear()
 	_guildhall_sign_split_cache.clear()
 	_override_mesh_cache.clear()
@@ -1048,6 +1074,54 @@ func _roughness_bake_enabled() -> bool:
 		else:
 			print("ROUGHNESS_BAKE_MODE on=1 resolution=full cache=process")
 	return _roughness_mode != "off"
+
+
+## Issue #312: authored ground wetness for a map hint. Reads the map's weather
+## preset (map_weather.json: guildhall -> gloomy) and returns its authored
+## ground_wetness, clamped to 0..1. Fails closed to 0.0 (dry) on any missing or
+## non-numeric value, so an unknown map keeps the dry material path.
+static func _ground_wet_for_map(map_hint: String) -> float:
+	if map_hint == "":
+		return 0.0
+	var preset: Dictionary = WeatherProfile.preset_for_map(map_hint)
+	if preset.is_empty():
+		return 0.0
+	var wet: Variant = WeatherProfile.ground_wetness(preset)
+	if wet is float or wet is int:
+		return clampf(float(wet), 0.0, 1.0)
+	return 0.0
+
+
+## Issue #312: whether a material takes the street-ground wet pass. The
+## authored "Enable Rain Effect ?" switch is the authority; the token list
+## scopes it to street/alley ground so walls, props and interiors with a rain
+## switch never darken. Dry presets are a no-op via _ground_wet == 0.0.
+func _is_wet_ground_material(low_mat: String, info: Dictionary) -> bool:
+	if _ground_wet <= 0.001:
+		return false
+	var scoped: bool = false
+	for t: String in WET_GROUND_TOKENS:
+		if low_mat.find(t) >= 0:
+			scoped = true
+			break
+	if not scoped:
+		return false
+	var switches: Dictionary = info.get("switches", {}) as Dictionary
+	return _ue_lookup(_ue_norm_map(switches), ["enable raineffect?"]) == true
+
+
+## Issue #312: street-ground wet response for one StandardMaterial3D.
+## Roughness loses 30% when soaked (the authored MI_Landscape GroundA
+## Roughness Multiplier 0.7), floored at 0.04 (the landscape puddle specular
+## floor) so lamp pools form without going mirror. Albedo takes the same 0.18
+## GroundWet darkening tat_landscape.gdshader applies; alpha is preserved.
+## The applied wetness rides as `tat_wet_ground` metadata for probes.
+func _apply_street_wet(mat: StandardMaterial3D) -> void:
+	mat.roughness = clampf(mat.roughness * (1.0 - 0.3 * _ground_wet), 0.04, 1.0)
+	var k: float = 1.0 - 0.18 * _ground_wet
+	var c: Color = mat.albedo_color
+	mat.albedo_color = Color(c.r * k, c.g * k, c.b * k, c.a)
+	mat.set_meta("tat_wet_ground", _ground_wet)
 
 
 ## W6L/W7G: bakes `low + g * (high - low)` from the authored ORM green channel
@@ -1625,10 +1699,15 @@ func _build_beam_material(info: Dictionary) -> ShaderMaterial:
 
 
 func get_material_for_ue(ue_mat_path: String) -> Material:
-	if _std_mat_cache.has(ue_mat_path):
-		return _std_mat_cache[ue_mat_path] as Material
 	var low_mat: String = ue_mat_path.to_lower()
 	var info: Dictionary = _materials_db.get(ue_mat_path, _materials_db_lower.get(low_mat, {}))
+	# Issue #312: a wet map builds its own rain-enabled street-ground variants
+	# (dry maps keep the plain key, so the dry path is unchanged and a loader
+	# that builds two maps never leaks wet variants across them).
+	var wet_active: bool = _is_wet_ground_material(low_mat, info)
+	var cache_key: String = ue_mat_path + "|wet" if wet_active else ue_mat_path
+	if _std_mat_cache.has(cache_key):
+		return _std_mat_cache[cache_key] as Material
 	var render_early: Dictionary = info.get("render", {})
 	var texs_early: Dictionary = info.get("texs", {})
 	var shading_early: String = str(render_early.get("shading_model", ""))
@@ -1637,7 +1716,7 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		black.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
 		black.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_std_mat_cache[ue_mat_path] = black
+		_std_mat_cache[cache_key] = black
 		return black
 	var blend_early: String = str(render_early.get("blend_mode", "")).to_lower()
 	var is_translucent_early: bool = blend_early.find("translucent") >= 0 or blend_early.find("alphacomposite") >= 0
@@ -1652,7 +1731,7 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	# full normalized path exactly.
 	if low_mat == BEAM_MI_PATH.to_lower():
 		var beam_m: ShaderMaterial = _build_beam_material(info)
-		_std_mat_cache[ue_mat_path] = beam_m
+		_std_mat_cache[cache_key] = beam_m
 		return beam_m
 	if is_translucent_early and ("glass" in low_mat or "window" in low_mat):
 		var glass_alb_path: String = str(texs_early.get("albedo", ""))
@@ -1660,7 +1739,7 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		var glass_op: Texture2D = _load_tex(str(texs_early.get("opacity", "")))
 		if glass_alb != null or glass_op != null:
 			var gmat: ShaderMaterial = _build_glass_material(info, glass_alb, glass_op)
-			_std_mat_cache[ue_mat_path] = gmat
+			_std_mat_cache[cache_key] = gmat
 			return gmat
 	# Exact MI instance only: the storefront glass decal albedo is ~90% black
 	# texels (the magenta neon reads through it), so the StandardMaterial3D
@@ -1683,7 +1762,7 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		dmat.set_shader_parameter("em_scroll", 0.60)
 		dmat.set_shader_parameter("luma_lo", 0.55)
 		dmat.set_shader_parameter("luma_hi", 0.85)
-		_std_mat_cache[ue_mat_path] = dmat
+		_std_mat_cache[cache_key] = dmat
 		return dmat
 	var mat := StandardMaterial3D.new()
 	mat.roughness = 0.78
@@ -1793,7 +1872,7 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 			if fspd != null and float(fspd) > 0.0 and (fint == null or float(fint) > 0.0):
 				hdr_mat.set_shader_parameter("flicker_speed", clampf(float(fspd) * 8.0, 0.4, 4.0))
 				hdr_mat.set_shader_parameter("flicker_amp", 0.22)
-			_std_mat_cache[ue_mat_path] = hdr_mat
+			_std_mat_cache[cache_key] = hdr_mat
 			return hdr_mat
 		mat.albedo_color = tint_col
 	var vectors_raw: Dictionary = info.get("vectors", {})
@@ -1939,7 +2018,9 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 			mat.normal_texture = manor_wall_norm
 		mat.albedo_color = Color(0.28, 0.24, 0.21, 1.0)
 		mat.roughness = 0.82
-	_std_mat_cache[ue_mat_path] = mat
+	if wet_active:
+		_apply_street_wet(mat)
+	_std_mat_cache[cache_key] = mat
 	return mat
 
 
@@ -7187,16 +7268,24 @@ func _decal_tokens(s: String) -> Array[String]:
 ## name — e.g. MI_SmokeBomb_Decal + T_SmokeBomb_D, MI_DirtDecalA3 +
 ## T_GroundDirtA_D via "dirt", MI_Decal_Moss + T_MossA_D. The generic
 ## poster fallback (T_DecalPostersA_DA) never shares such a token with
-## unrelated materials (M_Decal_Puddle, M_Decal_Glyph) and is rejected here,
+## unrelated materials (M_Decal_Glyph) and is rejected here,
 ## as are placeholder swaps (MI_DecalPaperA -> T_GroundStoneA_D) and
-## texture-less cooked materials (M_Puddle_Inst). The only exception is an
+## texture-less cooked materials (M_Puddle_Inst). The only exceptions are an
 ## explicitly authored tint colour (e.g. MagicSlime puddle), which yields a
-## texture-less flat-colour decal.
+## texture-less flat-colour decal, and the exact-path authored puddle
+## M_Decal_Puddle (Issue #312), whose parsed albedo is fallback-ranked crate
+## art: it is handled by _puddle_decal_verdict and must never take this path.
 func _is_decal_material_usable(ue_mat_path: String) -> Dictionary:
 	var out := {"usable": false, "texture": null, "normal": null, "color": null, "reason": ""}
 	if ue_mat_path == "":
 		out["reason"] = "empty material path"
 		return out
+	if ue_mat_path.to_lower() == PUDDLE_DECAL_MATERIAL.to_lower():
+		var info_p: Dictionary = _materials_db.get(PUDDLE_DECAL_MATERIAL, _materials_db_lower.get(PUDDLE_DECAL_MATERIAL.to_lower(), {}))
+		if info_p.is_empty():
+			out["reason"] = "puddle material not in materials.json"
+			return out
+		return _puddle_decal_verdict(info_p)
 	var info: Dictionary = _materials_db.get(ue_mat_path, _materials_db_lower.get(ue_mat_path.to_lower(), {}))
 	if info.is_empty():
 		out["reason"] = "material not in materials.json"
@@ -7249,6 +7338,49 @@ func _is_decal_material_usable(ue_mat_path: String) -> Dictionary:
 	return out
 
 
+## Issue #312: authored puddle decal verdict (exact path only, never a suffix
+## or token match). M_Decal_Puddle authors a translucent grey-transmittance
+## decal with an explicit PuddleColor vector and no authored albedo: the parsed
+## albedo is fallback-ranked crate art and is never bound (a crate-textured
+## puddle is worse than none). The shape comes from the authored opacity mask
+## baked into the albedo alpha (the same mask-in-alpha packing
+## _masked_opacity_albedo trusts for _BCO/_O maps), the relief from the
+## authored ripple normal that the landscape shader also binds, and the tint
+## from PuddleColor. Fails closed (unusable) when either authored map is
+## missing. The bake is cached per loader; one 256 px RGBA texture per load.
+func _puddle_decal_verdict(info: Dictionary) -> Dictionary:
+	var bad := {"usable": false, "texture": null, "normal": null, "color": null, "reason": "authored puddle maps missing"}
+	if _puddle_decal_tex != null and _puddle_decal_normal != null:
+		return {"usable": true, "texture": _puddle_decal_tex, "normal": _puddle_decal_normal, "color": Color.WHITE, "reason": "authored puddle decal (exact path)", "puddle": true}
+	var op := _load_tex(PUDDLE_OPACITY_TEX)
+	var nm := _load_tex(PUDDLE_NORMAL_TEX)
+	if op == null or nm == null:
+		return bad
+	var src: Image = op.get_image()
+	if src == null:
+		return bad
+	if src.is_compressed():
+		src.decompress()
+	src.convert(Image.FORMAT_RGBA8)
+	var w: int = src.get_width()
+	var h: int = src.get_height()
+	if w <= 0 or h <= 0:
+		return bad
+	var col := Color(0.0275, 0.0275, 0.0157, 1.0)
+	var pv: Variant = (info.get("vectors", {}) as Dictionary).get("PuddleColor", null)
+	if pv is Array and (pv as Array).size() >= 3:
+		var pa: Array = pv as Array
+		col = Color(float(pa[0]), float(pa[1]), float(pa[2]), 1.0)
+	var baked: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			baked.set_pixel(x, y, Color(col.r, col.g, col.b, src.get_pixel(x, y).r))
+	baked.generate_mipmaps()
+	_puddle_decal_tex = ImageTexture.create_from_image(baked)
+	_puddle_decal_normal = nm
+	return {"usable": true, "texture": _puddle_decal_tex, "normal": _puddle_decal_normal, "color": Color.WHITE, "reason": "authored puddle decal (exact path)", "puddle": true}
+
+
 ## Spawns Godot Decal nodes for validated materials only. Unresolvable
 ## materials are skipped and counted, never given substitute art.
 func _build_decals(decals: Array, parent: Node3D, ctx: Dictionary) -> void:
@@ -7299,6 +7431,10 @@ func _build_decals(decals: Array, parent: Node3D, ctx: Dictionary) -> void:
 		decal.distance_fade_begin = DECAL_FADE_BEGIN
 		decal.distance_fade_length = DECAL_FADE_END - DECAL_FADE_BEGIN
 		decal.name = "Decal_%d" % spawned
+		# Issue #312: marks authored puddle decals so probes (and future splash
+		# VFX placement) can find them without sniffing texture paths.
+		if bool(verdict.get("puddle", false)):
+			decal.set_meta("ue_puddle", true)
 		parent.add_child(decal)
 		spawned += 1
 	ctx["decal_count"] = spawned
@@ -7928,6 +8064,7 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 		print("LoadTiming parse_ms=", Time.get_ticks_msec() - _t0)
 	var ctx: Dictionary = _new_build_ctx(parent, light_probe, generate_collision)
 	ctx["map_hint"] = _map_hint_from_paths(json_paths)
+	_ground_wet = _ground_wet_for_map(str(ctx.get("map_hint", "")))
 	var effective_budget: int = _effective_light_budget(max_lights)
 	ctx["light_budget"] = effective_budget
 	ctx["hero_shadows"] = MobileProfile.hero_shadows()
@@ -7996,6 +8133,7 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		print("LoadTiming parse_ms=", Time.get_ticks_msec() - _t0)
 	var ctx: Dictionary = _new_build_ctx(parent, light_probe, generate_collision)
 	ctx["map_hint"] = _map_hint_from_paths(json_paths)
+	_ground_wet = _ground_wet_for_map(str(ctx.get("map_hint", "")))
 	if _timing:
 		ctx["perf_mesh_ms"] = 0
 		ctx["perf_build_ms"] = 0

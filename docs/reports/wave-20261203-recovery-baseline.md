@@ -1,0 +1,44 @@
+# Wave Report — 2026-12-03: Repository Recovery, Logless Gates & PR #325/#326/#327 Consolidation
+
+**Measured commit:** `87a4a28` on branch `chore/repo-recovery-logless-gates` (consolidation PR targeting `main`).
+
+## 1. Recovery Scope
+
+- Reclaimed 59 secondary worktrees and stale local/remote branches, returning the repository to a clean single checkout.
+- Retired committed `docs/reports/logs/final/` artifacts from git tracking (`docs/reports/logs/final/` added to `.gitignore`); `build/qa/run_final_gates.sh` continues writing full logs locally while CI (`tools/check_gate_ratchet.py` default mode) validates `tools/gate_ratchet.json`, runner/ratchet bindings, and this report without committed logs.
+- Decoupled `audit/delta-fidelity/analyze_counts.py` and `build/qa/test_analyze_counts.py` from prose scraping (`AGENTS.md`, `docs/HANDOFF_NEXT_AGENT.md`, `docs/FIDELITY_GAPS.md`); hardened `T1-22-A` (`suite_ratchet_stats`) and `build/qa/test_e2e_errscan_min_tamper.sh` for logless CI while keeping truncated-log checks fail-closed.
+- Added `make check-fast` (`check_scripts_compile.gd` + `make test` + `make audit`), refreshed `AGENTS.md` and `docs/HANDOFF_NEXT_AGENT.md`, and added the reusable `PROMPT_MASTER_TAT2_PORT_ORCHESTRATOR.md`.
+- Consolidated PR #326 (`RequireVariant` probe suite `150`), PR #325 (audio menu/loading mute + countdown/VO fixes), and PR #327 code fixes (`game/tests/run_tests.gd` suites `148`–`149`, `probe_scene_variant_traits.gd` `_initialize()` shim), regenerated `tools/parse_tables.py` outputs, and refreshed `tools/audit_baseline.json` / `tools/audit_baseline.attestation.jsonl`.
+- Updated `game/tests/probe_guard_positions.gd` `EXPECTED_GUARD_POOL["guildhall"]` from `116` to `113` on Novice (`difficulty = 1`) to match UE 5.5 ground truth: `Guildhall_Gameplay.json` gates `BP_MissionSpawner_Character_C_1`, `BP_MissionSpawner_Character_C_12`, and `BP_MissionSpawner_Character_C_29` on `SV_Security_SecondFloorC` (`Difficulty.MasterThief` in `SV_Security_SecondFloorC.json`), which PR #326's `RequireVariant` gate legitimately suppresses on Novice (`116 - 3 = 113`).
+
+## 2. Final Gates (`87a4a28`)
+
+One clean serial run of `build/qa/run_final_gates.sh` at `87a4a28` (`FINAL_GATES PASS head=87a4a289c666921edff22eebf69e0e2de9519480 gates=72`), writing local logs under gitignored `docs/reports/logs/final/`. The ratchet is stamped `measured_on=87a4a28` against this report.
+
+| Gate | Measured |
+|---|---|
+| compile | 274/0 |
+| run_tests | 367 |
+| M2 | 21 |
+| E2E | 311/311 |
+| E2E A2 | 22/22 |
+| P1 probes | SAFE 99 / DOORS 49 / BEAMS 9 / WARD 73 / STREET 31 |
+| gate manifest | 145 tracked / 106 reachable / 39 retired / 0 orphans |
+| audit | AUDIT PASS, coverage 12664/12703 |
+| texture cap | 802 capped / 1 alpha-critical kept / 0 offenders |
+| e2e errscan | `new=0` (`e2e=31/33`, `e2e_a2=0/2`, `run_tests=511/638`) |
+| P5 UI | 54 checks |
+| nav / GC / locks | NAV 97/0, GC 55/0, locks 162 = 152 containers + 10 door nodes |
+| audio / VO / cream | audio 167/0, VO 64/0, `CREAM_PROOF: GREEN passes=5` |
+| perf / strings / capture | perf contract 87/87, string audit 311/199/112, P5 capture filter 11/11 |
+| literal greps | `code_hits=0`, `ui_rating_literals=0`, `flock_c_hits=0`, `sh_files=57` |
+
+## 3. Floor Raises (`tools/gate_ratchet.json`)
+
+- `compile.checked`: `265` -> `274` (`broken=0`)
+- `run_tests.passes`: `358` -> `367` (`fails=0`, including suites `148`–`150`)
+- `m2.passes`: `12` -> `21` (`fails=0`)
+- `gate_manifest`: `tracked 136 -> 145`, `reachable 97 -> 106` (`retired=39`, `orphans=0`)
+- `literal_greps.sh_files`: `50` -> `57`
+- `perf_guard_contract.checks`: `78` -> `87` (`fails=0`)
+- `texture_cap.capped`: `796` -> `802` (`alpha_kept=1`, `offenders=0`)

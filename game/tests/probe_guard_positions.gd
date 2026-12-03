@@ -51,10 +51,13 @@ const MAP_MARKER_DIRS := {
 var _map_id: String = DEFAULT_MAP
 var _order: int = DEFAULT_ORDER
 var _expect_guards: int = DEFAULT_EXPECT_GUARDS
-## Authored guard pool the loader handed to _spawn_guards. Guildhall has 116
-## MissionSpawner_Character markers once the three SkyboxGeo BP_AirshipGuard_*
-## set-dressing actors are excluded (they made it 119 before A2).
-const EXPECTED_GUARD_POOL := {"guildhall": 116}
+## Authored guard pool the loader handed to _spawn_guards on Novice
+## (difficulty 1). Guildhall has 116 MissionSpawner_Character markers total
+## (once the three SkyboxGeo BP_AirshipGuard_* set-dressing actors are
+## excluded), minus 3 markers (BP_MissionSpawner_Character_C_1, _C_12, _C_29)
+## gated by RequireVariant -> SV_Security_SecondFloorC (Difficulty.MasterThief)
+## per UE 5.5 Guildhall_Gameplay.json + SV_Security_SecondFloorC.json = 113.
+const EXPECTED_GUARD_POOL := {"guildhall": 113}
 
 
 func _init() -> void:

@@ -39,11 +39,42 @@ else
   ok; echo "PASS missing_minima_fail_closed"
 fi
 
-# Normal run on committed logs still passes.
-if "$SCAN" --logdir "$ROOT/docs/reports/logs/final" >/dev/null 2>&1; then
-  ok; echo "PASS normal_run"
+# Normal run on local logs when all 3 exist; otherwise validate synthetic valid logs (CI/logless mode).
+if [ -f "$ROOT/docs/reports/logs/final/run_tests.log" ] \
+  && [ -f "$ROOT/docs/reports/logs/final/e2e.log" ] \
+  && [ -f "$ROOT/docs/reports/logs/final/e2e_a2.log" ]; then
+  if "$SCAN" --logdir "$ROOT/docs/reports/logs/final" >/dev/null 2>&1; then
+    ok; echo "PASS normal_run"
+  else
+    fail "normal run failed"
+  fi
 else
-  fail "normal run failed"
+  mkdir -p "$TMP/valid_logs"
+  {
+    for _ in $(seq 1 482); do
+      printf 'ERROR: Parameter "fd" is null.\n'
+    done
+    printf 'SUMMARY: fails=0\nFINISHED: x\nEXIT: 0\n'
+  } >"$TMP/valid_logs/run_tests.log"
+  {
+    for _ in $(seq 1 13); do
+      printf 'ERROR: Lambda capture at index 0 was freed. Passed "null" instead.\n'
+    done
+    for _ in $(seq 1 10); do
+      printf 'ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()\n'
+    done
+    for _ in $(seq 1 7); do
+      printf 'ERROR: Parameter "material" is null.\n'
+    done
+    printf "ERROR: 1 RID allocations of type 'N17RendererSceneCull8InstanceE' were leaked at exit.\n"
+    printf 'SUMMARY: fails=0 passed=311 total=311\nFINISHED: x\nEXIT: 0\n'
+  } >"$TMP/valid_logs/e2e.log"
+  printf 'SUMMARY: fails=0 passed=22 total=22\nFINISHED: x\nEXIT: 0\n' >"$TMP/valid_logs/e2e_a2.log"
+  if "$SCAN" --logdir "$TMP/valid_logs" >/dev/null 2>&1; then
+    ok; echo "PASS normal_run_synthetic"
+  else
+    fail "synthetic normal run failed"
+  fi
 fi
 
 echo "E2E_ERRSCAN_MIN_TAMPER_TEST $([ "$FAILS" -eq 0 ] && echo PASS || echo FAIL) checks=${CHECKS} fails=${FAILS}"

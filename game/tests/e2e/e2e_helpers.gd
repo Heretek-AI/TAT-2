@@ -626,7 +626,7 @@ func is_teal_style(box: StyleBoxFlat) -> bool:
 ##     record `SUMMARY: fails=0` and at least the floor's PASS lines.
 ## Pure over the three texts (no engine/data dependency), returns
 ## {markers, max_marker, floor, log_passes, log_fails, problems:Array[String]}.
-func suite_ratchet_stats(rt_src: String, ratchet_v: Variant, log_text: String) -> Dictionary:
+func suite_ratchet_stats(rt_src: String, ratchet_v: Variant, log_text: String, log_present: bool = true) -> Dictionary:
 	var markers: Dictionary = {}
 	var re_comment := RegEx.new()
 	re_comment.compile("(?m)^[ \\t]*#[ \\t]*(\\d+)\\.")
@@ -661,10 +661,11 @@ func suite_ratchet_stats(rt_src: String, ratchet_v: Variant, log_text: String) -
 		problems.append("run_tests.gd max numbered suite marker is %d (< 120)" % max_marker)
 	if floor < 0:
 		problems.append("tools/gate_ratchet.json has no gates.run_tests.passes floor")
-	if log_fails != 0:
-		problems.append("committed run_tests log records fails=%d (want 0)" % log_fails)
-	if floor >= 0 and log_passes < floor:
-		problems.append("committed run_tests log has %d PASS lines (< floor %d)" % [log_passes, floor])
+	if log_present:
+		if log_fails != 0:
+			problems.append("committed run_tests log records fails=%d (want 0)" % log_fails)
+		if floor >= 0 and log_passes < floor:
+			problems.append("committed run_tests log has %d PASS lines (< floor %d)" % [log_passes, floor])
 	return {
 		"markers": markers.size(),
 		"max_marker": max_marker,

@@ -21,6 +21,10 @@ const SEED: int = 4242
 var failures: Array[String] = []
 
 
+func _initialize() -> void:
+	call_deferred("_run")
+
+
 func _expect(cond: bool, label: String, detail: String = "") -> void:
 	if not cond:
 		var suffix: String = " " + detail if detail != "" else ""

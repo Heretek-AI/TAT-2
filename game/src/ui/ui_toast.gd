@@ -40,9 +40,18 @@ const TOAST_MARGIN_TOP: float = 118.0
 const HOLD_SECONDS: float = 3.6
 const SHOW_SECONDS: float = 0.22
 const MAX_VISIBLE: int = 4
+## H-C05.4 (KF053/KF100): one KO emits the knocked-out row + one row per
+## dropped entry (LootInventory.SLOTS = 12) + an optional objective revert, so
+## a single KO payload is up to 14 rows. Freeing the oldest live row at
+## MAX_VISIBLE would evict the knocked-out row and the first dropped rows
+## before the player can read them. Extra rows wait in this bounded queue and
+## enter the live stack as older rows retire; overflow only ever drops rows
+## queued *after* the visible window is full, never a live row.
+const MAX_QUEUED: int = 20
 
 var _stack: VBoxContainer
 var _live: Array[Control] = []
+var _queue: Array[Dictionary] = []
 var _shown: int = 0
 var _icon_fallback: int = 0
 
@@ -210,11 +219,18 @@ func show_text(text: String, icon_res: String = "", eye_catching: bool = false, 
 	lbl.add_theme_color_override("font_color", ArtNouveauTheme.TEAL_TEXT)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(lbl)
+	panel.visible = false
 	_stack.add_child(panel)
-	_live.append(panel)
 	_shown += 1
-	_trim()
-	_play_show(panel, eye_catching)
+	_queue.append({"panel": panel, "eye_catching": eye_catching})
+	while _queue.size() > MAX_QUEUED:
+		# Overflow can only be a row queued after every live slot filled; drop
+		# the oldest queued row (never a live row, so KO/first drop stay).
+		var over: Dictionary = _queue.pop_front()
+		var over_panel: Control = over.get("panel") as Control
+		if is_instance_valid(over_panel):
+			over_panel.queue_free()
+	_fill_live()
 	# Autoload identifiers are not resolvable when this script is `preload`ed by
 	# a `--script` test (autoloads register after parse), so look the node up.
 	var am: Node = get_node_or_null("/root/AudioManager")
@@ -257,14 +273,20 @@ func _retire(panel: Control) -> void:
 		return
 	_live.erase(panel)
 	panel.queue_free()
+	_fill_live()
 
 
-func _trim() -> void:
-	while _live.size() > MAX_VISIBLE:
-		var old: Control = _live[0]
-		_live.remove_at(0)
-		if is_instance_valid(old):
-			old.queue_free()
+## Promote queued rows into the visible window in arrival order. Rows beyond
+## MAX_VISIBLE wait here instead of being freed (H-C05.4).
+func _fill_live() -> void:
+	while _live.size() < MAX_VISIBLE and not _queue.is_empty():
+		var entry: Dictionary = _queue.pop_front()
+		var panel: Control = entry.get("panel") as Control
+		if not is_instance_valid(panel):
+			continue
+		panel.visible = true
+		_live.append(panel)
+		_play_show(panel, bool(entry.get("eye_catching", false)))
 
 
 ## Port reconstruction of `M_UI_Smoke`: a rounded translucent near-black panel
@@ -297,7 +319,30 @@ func toast_texts() -> Array[String]:
 	return out
 
 
+## Rows waiting behind the visible window (H-C05.4), in arrival order.
+func queued_texts() -> Array[String]:
+	var out: Array[String] = []
+	for entry: Dictionary in _queue:
+		var panel: Control = entry.get("panel") as Control
+		if not is_instance_valid(panel):
+			continue
+		for lbl: Node in panel.find_children("*", "Label", true, false):
+			out.append((lbl as Label).text)
+	return out
+
+
+## Every row this stack has accepted and not yet freed, visible + queued.
+func all_texts() -> Array[String]:
+	var out: Array[String] = toast_texts()
+	out.append_array(queued_texts())
+	return out
+
+
+func queued_count() -> int:
+	return _queue.size()
+
+
 ## Diagnostics: how many toasts were shown and how many icons used the authored
 ## major-loot glyph instead of the row's PaperSprite.
 func stats() -> Dictionary:
-	return {"shown": _shown, "live": _live.size(), "icon_fallback": _icon_fallback}
+	return {"shown": _shown, "live": _live.size(), "queued": _queue.size(), "icon_fallback": _icon_fallback}

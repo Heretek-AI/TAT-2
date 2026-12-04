@@ -29,6 +29,16 @@ var fails: int = 0
 var checks: int = 0
 
 
+## H-M21 process-level stub: the HUD readout reads `is_downed` and calls
+## `downed_remaining()`, nothing else.
+class DownedStub extends Node:
+	var is_downed: bool = true
+	var remaining: float = 5.0
+
+	func downed_remaining() -> float:
+		return remaining
+
+
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
 	checks += 1
 	if cond:
@@ -140,10 +150,17 @@ func _run() -> void:
 	# --- 4. HUD: skull, respawn copy, prompts ---------------------------------
 	var hud_script: GDScript = load(HUD_SCRIPT) as GDScript
 	_check(hud_script != null, "hud.gd loads", "hud.gd failed to load")
+	# H-C05.2: GameState already counts KOs; a HUD built now must seed the
+	# skull from that state, not wait for the next knockout signal.
+	gs.set("knockout_count", 2)
 	var hud: CanvasLayer = hud_script.new() as CanvasLayer
 	root.add_child(hud)
 	await process_frame
 	await process_frame
+	_check(str(hud.call("knockout_skull_text")) == "☠ x2",
+		"HUD build seeds the skull from GameState.knockout_count (H-C05.2)",
+		"seeded skull text=%s" % str(hud.call("knockout_skull_text")))
+	gs.set("knockout_count", 1)
 	hud.call("set_knockout_count", 1)
 	_check(bool(hud.get("skull_lbl").visible) and str(hud.call("knockout_skull_text")) == "☠",
 		"skull appears beside the compass after the first KO",
@@ -152,14 +169,67 @@ func _run() -> void:
 	_check(str(hud.call("knockout_skull_text")) == "☠ x2",
 		"second KO counts up (☠ x2)",
 		"skull text=%s" % str(hud.call("knockout_skull_text")))
+	# H-C05.3: U+2620 is not in the shipping Latin faces; the label must carry
+	# an explicit font override and a box wide enough for `☠ x12`.
+	var skull_label: Label = hud.get("skull_lbl") as Label
+	var skull_font: Font = skull_label.get_theme_font("font") if skull_label.has_theme_font_override("font") else null
+	_check(skull_label.has_theme_font_override("font") and skull_font != null,
+		"skull label carries an explicit font override (H-C05.3)",
+		"skull font override missing: has=%s font=%s" % [str(skull_label.has_theme_font_override("font")), str(skull_font)])
+	var glyph_ok: bool = skull_font != null and skull_font.has_char(0x2620)
+	print("SKULL_FONT_GLYPH_U2620: present=%s font=%s" % [str(glyph_ok), str(skull_font)])
+	var widest: float = 0.0
+	if skull_font != null:
+		widest = skull_font.get_string_size("☠ x12", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	_check(skull_label.custom_minimum_size.x >= 72.0 and widest <= skull_label.custom_minimum_size.x,
+		"skull box fits the widest row (☠ x12, width=%.1f <= %.1f)" % [widest, skull_label.custom_minimum_size.x],
+		"skull box too narrow: text=%.1f box=%.1f" % [widest, skull_label.custom_minimum_size.x])
+	# H-M21 (KF053-KF055): the 10->5 s bleed-out is unlabelled; the readout
+	# shows 0:04..0:00 only once the respawn window is open.
 	hud.call("set_downed_display", true, 9.7)
+	_check(bool(hud.get("downed_lbl").visible) == false,
+		"10->5 s bleed-out hides the respawn readout (no frozen 0:04, KF053-KF055)",
+		"downed text=%s visible=%s during bleed-out" % [str(hud.get("downed_lbl").text), str(hud.get("downed_lbl").visible)])
+	hud.call("set_downed_display", true, 5.0)
+	_check(bool(hud.get("downed_lbl").visible) and str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:04",
+		"respawn window opens at 0:04 (KF053-KF055)",
+		"downed text=%s visible=%s at 5.0 s" % [str(hud.get("downed_lbl").text), str(hud.get("downed_lbl").visible)])
+	hud.call("set_downed_display", true, 4.0)
 	_check(str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:04",
-		"10 s bleed-out caps at Steam 0:04",
-		"downed text=%s" % str(hud.get("downed_lbl").text))
-	hud.call("set_downed_display", true, 2.3)
+		"0:04 holds through the 5->4 s second",
+		"downed text=%s at 4.0 s" % str(hud.get("downed_lbl").text))
+	hud.call("set_downed_display", true, 3.0)
 	_check(str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:03",
 		"countdown ticks 0:03 mid-window",
 		"downed text=%s" % str(hud.get("downed_lbl").text))
+	hud.call("set_downed_display", true, 1.0)
+	hud.call("set_downed_display", true, 0.0)
+	_check(str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:00",
+		"countdown reaches 0:00 (KF055)",
+		"downed text=%s at 0.0 s" % str(hud.get("downed_lbl").text))
+	# Process-level: `_process` used to pass `not _respawn_open`, hiding the
+	# readout exactly when Steam shows 0:04..0:00. Drive the split helper.
+	var downed_stub := DownedStub.new()
+	root.add_child(downed_stub)
+	hud.call("set_respawn_prompt", true, false)
+	downed_stub.remaining = 5.0
+	hud.call("_update_downed_readout", downed_stub)
+	_check(bool(hud.get("downed_lbl").visible) and str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:04",
+		"process-level readout stays visible while the respawn prompt is open (H-M21)",
+		"process readout text=%s visible=%s" % [str(hud.get("downed_lbl").text), str(hud.get("downed_lbl").visible)])
+	downed_stub.remaining = 3.0
+	hud.call("_update_downed_readout", downed_stub)
+	_check(str(hud.get("downed_lbl").text) == "Time Until Respawn: 0:03",
+		"process-level countdown ticks with downed_remaining",
+		"process readout text=%s" % str(hud.get("downed_lbl").text))
+	downed_stub.is_downed = false
+	hud.call("_update_downed_readout", downed_stub)
+	_check(bool(hud.get("downed_lbl").visible) == false,
+		"process-level readout hides when the player is no longer downed",
+		"readout still visible after revive")
+	hud.call("set_respawn_prompt", false, false)
+	root.remove_child(downed_stub)
+	downed_stub.free()
 	var sv_device: String = InputGlyphs.current_device()
 	InputGlyphs.set_device(InputGlyphs.DEVICE_KB)
 	hud.call("set_respawn_prompt", true, false)
@@ -177,7 +247,7 @@ func _run() -> void:
 		"blocked prompt carries the disperse line",
 		"prompt=%s" % str(hud.call("respawn_prompt_text")))
 	_check(bool(hud.call("is_respawn_window_open")) == true,
-		"open prompt reports the window open (downed readout stays suppressed)",
+		"open prompt reports the window open (readout shows 0:04..0:00 with it)",
 		"is_respawn_window_open false while the prompt is visible")
 	hud.call("set_respawn_prompt", false, false)
 	_check(bool(hud.call("is_respawn_window_open")) == false,
@@ -195,6 +265,38 @@ func _run() -> void:
 	_check(stacked.has("Bridge line one") and stacked.has("Bridge line two"),
 		"both stacked lines land on the toast stack",
 		"stack=%s" % str(stacked))
+	# H-C05.4: a full KO payload (1 KO + 12 dropped + 1 revert = 14 rows) must
+	# not evict the KO row or the first dropped rows from MAX_VISIBLE=4.
+	var flood: UIToast = toast_script.new() as UIToast
+	root.add_child(flood)
+	await process_frame
+	var ko_line: String = "%s was knocked out by the guards" % player_name
+	flood.call("show_text", ko_line, "", true)
+	for drop_i: int in range(12):
+		flood.call("show_text", "%s dropped the Relic %d!" % [player_name, drop_i], "", true)
+	flood.call("show_text", "Quest objective is no longer complete.", "", true)
+	var flood_live: Array = flood.call("toast_texts") as Array
+	var flood_all: Array = flood.call("all_texts") as Array
+	var flood_queued: int = int(flood.call("queued_count"))
+	_check(flood_live.size() == int(flood.MAX_VISIBLE) and flood_live.has(ko_line) \
+		and flood_live.has("%s dropped the Relic 0!" % player_name),
+		"KO + first dropped row stay visible when a 14-row payload floods the stack (H-C05.4)",
+		"live=%d first=%s queue=%d" % [flood_live.size(), str(flood_live), flood_queued])
+	_check(flood_all.size() == 14 and flood_queued == 14 - int(flood.MAX_VISIBLE),
+		"queued rows preserve the rest of the KO payload instead of freeing it",
+		"all=%d queued=%d" % [flood_all.size(), flood_queued])
+	root.remove_child(flood)
+	flood.free()
+	# H-C05.1: show_result must clear a prompt that was open when the run
+	# resolved, or the hold/block labels paint over PostMatchPanel.
+	hud.call("set_respawn_prompt", true, true)
+	hud.call("show_result", false, 0, {"timed_out": true, "timeout_reason": "TIME EXPIRED"})
+	_check(bool(hud.call("is_respawn_window_open")) == false \
+		and bool(hud.get("respawn_lbl").visible) == false \
+		and bool(hud.get("respawn_block_lbl").visible) == false,
+		"show_result clears the respawn prompt and block line over PostMatch (H-C05.1)",
+		"window=%s label=%s block=%s" % [str(hud.call("is_respawn_window_open")), str(hud.get("respawn_lbl").visible), str(hud.get("respawn_block_lbl").visible)])
+	hud.call("set_respawn_prompt", false, false)
 
 	# --- 5. Mission controller: KO keeps the run, respawn revives ------------
 	var mission_script: GDScript = load(MISSION_SCRIPT) as GDScript
@@ -241,7 +343,12 @@ func _run() -> void:
 		"try_respawn failed on a clear room")
 
 	# --- 6. Steam 5 s arming: prompt opens at 5 s remaining, not at zero -----
+	# H-M21: the KO gloat belongs to the 5 s arming, not the 0 s downed signal.
+	mission.set("knockout_gloat_attempts", 0)
 	mission.call("_on_player_downed_started", 10.0)
+	_check(int(mission.get("knockout_gloat_attempts")) == 0,
+		"downed start does not voice the gloat at 0 s (H-M21)",
+		"gloat attempts=%d at downed start" % int(mission.get("knockout_gloat_attempts")))
 	_check(is_equal_approx(float(mission.get("_respawn_delay_t")), 5.0),
 		"downed start arms the 5 s respawn window",
 		"delay=%s" % str(mission.get("_respawn_delay_t")))
@@ -253,8 +360,18 @@ func _run() -> void:
 	_check(bool(mission.get("_respawn_pending")) == true,
 		"hold prompt opens at 5 s remaining",
 		"loop did not arm")
+	_check(int(mission.get("knockout_gloat_attempts")) == 1,
+		"gloat voices once when the 5 s respawn loop arms (H-M21)",
+		"gloat attempts=%d after arming" % int(mission.get("knockout_gloat_attempts")))
+	mission.call("_on_player_downed")
+	_check(int(mission.get("knockout_gloat_attempts")) == 1,
+		"the later 0 s downed signal does not double-fire the gloat",
+		"gloat attempts=%d after downed" % int(mission.get("knockout_gloat_attempts")))
 	mission.set("respawn_block_override", 0)
 	mission.call("try_respawn")
+	_check(int(mission.get("knockout_gloat_attempts")) == 1,
+		"respawn does not replay the gloat",
+		"gloat attempts=%d after respawn" % int(mission.get("knockout_gloat_attempts")))
 
 	# --- 7. Live guard scan: KO'd guards never block; large-carry survives --
 	root.add_child(mission)
@@ -295,8 +412,41 @@ func _run() -> void:
 			c.queue_free()
 	_check(kept_flag, "dropped large-carry keeps its carry flag for recovery",
 		"is_large_carry lost on the KO world actor")
+	# --- 8. Run resolution clears a pending respawn window (H-C05.1) --------
+	mission.set("hud", hud)
+	gs.set("state", "playing")
+	mission.set("_respawn_pending", true)
+	mission.set("_respawn_hold_t", 0.7)
+	mission.set("_respawn_delay_t", 2.0)
+	hud.call("set_respawn_prompt", true, true)
+	mission.call("_finish_run", "timeout", "TIME EXPIRED")
+	_check(bool(mission.get("_respawn_pending")) == false \
+		and is_zero_approx(float(mission.get("_respawn_hold_t"))) \
+		and float(mission.get("_respawn_delay_t")) < 0.0 \
+		and bool(hud.call("is_respawn_window_open")) == false \
+		and bool(hud.get("respawn_lbl").visible) == false \
+		and bool(hud.get("respawn_block_lbl").visible) == false,
+		"_finish_run clears pending/hold/delay and the HUD prompt (H-C05.1)",
+		"pending=%s hold=%s delay=%s window=%s label=%s block=%s" % [
+			str(mission.get("_respawn_pending")), str(mission.get("_respawn_hold_t")),
+			str(mission.get("_respawn_delay_t")), str(hud.call("is_respawn_window_open")),
+			str(hud.get("respawn_lbl").visible), str(hud.get("respawn_block_lbl").visible)])
 	root.remove_child(mission)
 	mission.free()
+
+	# --- 9. _exit_tree releases carried_loot_changed / vault_opened ----------
+	var cb_carried: Callable = Callable(hud, "_on_carried_loot_changed")
+	var cb_vault: Callable = Callable(hud, "_on_vault_opened")
+	var has_vault_signal: bool = gs.has_signal("vault_opened")
+	_check(gs.is_connected("carried_loot_changed", cb_carried) \
+		and (not has_vault_signal or gs.is_connected("vault_opened", cb_vault)),
+		"HUD connects carried_loot_changed (and vault_opened when present)",
+		"carried=%s vault=%s" % [str(gs.is_connected("carried_loot_changed", cb_carried)), str(has_vault_signal and gs.is_connected("vault_opened", cb_vault))])
+	hud.call("_exit_tree")
+	_check(not gs.is_connected("carried_loot_changed", cb_carried) \
+		and (not has_vault_signal or not gs.is_connected("vault_opened", cb_vault)),
+		"_exit_tree disconnects carried_loot_changed and vault_opened (H-C05.2)",
+		"carried=%s vault=%s" % [str(gs.is_connected("carried_loot_changed", cb_carried)), str(has_vault_signal and gs.is_connected("vault_opened", cb_vault))])
 
 	hud.queue_free()
 	var am: Node = root.get_node_or_null("AudioManager")

@@ -104,7 +104,7 @@ func _run() -> void:
 		return
 	var saved_keys: Array = (_gs.get("stolen_keys") as Array).duplicate()
 	_gs.set("stolen_keys", [])
-	var holder := Node.new()
+	var holder: Node3D = Node3D.new()
 	holder.name = "B1Holder"
 	root.add_child(holder)
 	_run_state_helpers()
@@ -114,7 +114,8 @@ func _run() -> void:
 	await _run_vault_door(holder)
 	await _run_goo_pipe(holder)
 	_run_device_layer(holder)
-	_run_loader_helper()
+	_run_loader_helper(holder)
+	_run_generated_movable_census(holder)
 	_run_census()
 	_gs.set("stolen_keys", saved_keys)
 	for node: Node in _spawned:
@@ -389,23 +390,47 @@ func _run_device_layer(holder: Node) -> void:
 	_track(goo_node)
 	_check(goo_node != null and not bool(goo_node.get_meta("device_deferred", false)), "goo_pipe spawns as a runtime node, never deferred", "goo_pipe is still deferred")
 	_check(goo_node.is_in_group("device_action"), "goo_pipe joins the device_action group", "goo_pipe missing device_action group")
+	# H-C04: the producer-declared data-only families are explicit authored nodes
+	# carrying their record, not empty deferrals.
+	var rec_j: Dictionary = {"id": "test/junction_9", "family": "junction", "pos": [0.0, 0.0, 0.0], "params": {}}
+	var j_node: Node3D = probe.call("_make_device", rec_j, {}) as Node3D
+	_track(j_node)
+	_check(j_node != null and not bool(j_node.get_meta("device_deferred", false)), "junction spawns as a data-only runtime node, never deferred", "junction is still deferred")
+	_check(j_node.is_in_group("devices") and j_node.is_in_group("device_action"), "junction joins devices + device_action", "junction groups missing")
+	_check(str(j_node.get("family")) == "junction", "junction carries its authored family", "junction family wrong")
+	var rec_a: Dictionary = {"id": "test/acoustic_9", "family": "acoustic_portal", "pos": [0.0, 0.0, 0.0], "params": {"authored_scale": [1.0, 2.5, 1.9754]}}
+	var a_node: Node3D = probe.call("_make_device", rec_a, {}) as Node3D
+	_track(a_node)
+	_check(a_node != null and not bool(a_node.get_meta("device_deferred", false)), "acoustic_portal spawns as a data-only runtime node, never deferred", "acoustic_portal is still deferred")
+	_check(a_node.is_in_group("device_action"), "acoustic_portal joins the device_action group", "acoustic_portal missing device_action group")
+	_check((a_node.get("authored_scale") as Array) == [1.0, 2.5, 1.9754], "acoustic_portal carries the authored scale", "acoustic_portal lost authored_scale")
+	var rec_m: Dictionary = {"id": "test/maglock_9", "family": "magnetic_lock", "pos": [0.0, 0.0, 0.0], "params": {}}
+	var m_node: Node3D = probe.call("_make_device", rec_m, {}) as Node3D
+	_track(m_node)
+	_check(m_node != null and not bool(m_node.get_meta("device_deferred", false)), "magnetic_lock has an explicit data-only handler (0 authored records today)", "magnetic_lock is still an empty deferral")
 	var layer: Node3D = layer_scr.new() as Node3D
 	_track(layer)
 	holder.add_child(layer)
 	_spawned.erase(layer)
 	layer.call("set_tick_enabled", false)
 	var gh: int = int(layer.call("spawn_for_map", "guildhall", null, 1))
-	_check(gh == 903 and int(layer.call("family_count", "vault_door")) == 6 and int(layer.call("family_count", "goo_pipe")) == 90, "guildhall spawns 6 vault + 90 goo runtime nodes", "guildhall census wrong: total=%d vault=%d goo=%d" % [gh, int(layer.call("family_count", "vault_door")), int(layer.call("family_count", "goo_pipe"))])
+	_check(gh == 903 and int(layer.call("family_count", "vault_door")) == 6 and int(layer.call("family_count", "goo_pipe")) == 90 and int(layer.call("family_count", "junction")) == 11, "guildhall spawns 6 vault + 90 goo + 11 junction runtime nodes", "guildhall census wrong: total=%d vault=%d goo=%d junction=%d" % [gh, int(layer.call("family_count", "vault_door")), int(layer.call("family_count", "goo_pipe")), int(layer.call("family_count", "junction"))])
 	var deferred: Array = layer.call("deferred_families") as Array
-	_check(not deferred.has("vault_door") and not deferred.has("goo_pipe") and deferred.has("junction"), "deferred drops vault/goo, keeps junction", "deferred list wrong: " + str(deferred))
+	_check(not deferred.has("vault_door") and not deferred.has("goo_pipe") and not deferred.has("junction") and deferred.is_empty(), "deferred drops vault/goo and every other authored family (H-C04: no deferred marker remains)", "deferred list wrong: " + str(deferred))
 	layer.call("clear_spawned")
 	var om: int = int(layer.call("spawn_for_map", "old_manor", null, 1))
 	_check(om == 1164 and int(layer.call("family_count", "vault_door")) == 6 and int(layer.call("family_count", "goo_pipe")) == 45, "old_manor spawns 6 vault + 45 goo runtime nodes", "old_manor census wrong: total=%d vault=%d goo=%d" % [om, int(layer.call("family_count", "vault_door")), int(layer.call("family_count", "goo_pipe"))])
+	layer.call("clear_spawned")
+	var ftue: int = int(layer.call("spawn_for_map", "ftue", null, 1))
+	_check(ftue == 26 and int(layer.call("family_count", "acoustic_portal")) == 12, "ftue spawns 12 acoustic_portal data-only runtime nodes", "ftue acoustic census wrong: total=%d acoustic=%d" % [ftue, int(layer.call("family_count", "acoustic_portal"))])
+	layer.call("clear_spawned")
+	var den: int = int(layer.call("spawn_for_map", "thieves_den", null, 1))
+	_check(den == 2 and int(layer.call("family_count", "acoustic_portal")) == 2, "thieves_den spawns 2 acoustic_portal data-only runtime nodes", "den acoustic census wrong: total=%d acoustic=%d" % [den, int(layer.call("family_count", "acoustic_portal"))])
 
 
 # --- H. level_loader static-batch isolation --------------------------------------------------
 
-func _run_loader_helper() -> void:
+func _run_loader_helper(holder: Node3D) -> void:
 	var loader_scr: GDScript = load(LOADER_SCRIPT) as GDScript
 	var movable: Array[String] = [
 		"/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door",
@@ -419,6 +444,108 @@ func _run_loader_helper() -> void:
 	_check(not bool(loader_scr.call("is_movable_runtime_mesh", "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wall")), "vault wall frames stay in the visible batch", "wall frame wrongly isolated")
 	_check(not bool(loader_scr.call("is_movable_runtime_mesh", "/Game/Art/Environment/VaultDoors/SM_VaultDoor_B")), "vault B frames stay in the visible batch", "B frame wrongly isolated")
 	_check(not bool(loader_scr.call("is_movable_runtime_mesh", "/Game/Art/Effects/LightBeam/SM_LightBeam")), "unrelated meshes are untouched", "beam card wrongly isolated")
+	# H-C02 regression pin: parsing an authored sublevel must HIDE the movable
+	# leaves/wheels/valves and drop their collider per instance, while keeping
+	# every authored record (never delete records to "fix" the static batch).
+	var loader: Node = loader_scr.new()
+	_spawned.append(loader)
+	var acc: Dictionary = loader.call("_new_accumulator") as Dictionary
+	var basis: Array = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	var payload: Dictionary = {"meshes": [
+		{"mesh": "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door", "pos": [0.0, 0.0, 0.0], "basis": basis, "scale": [1.0, 1.0, 1.0]},
+		{"mesh": "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door", "pos": [4.0, 0.0, 0.0], "basis": basis, "scale": [1.0, 1.0, 1.0]},
+		{"mesh": "/Game/Art/Gameplay/GooValve/SM_GooValve_Body", "pos": [0.0, 1.0, 0.0], "basis": basis, "scale": [1.0, 1.0, 1.0]},
+		{"mesh": "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wall", "pos": [0.0, 0.0, 8.0], "basis": basis, "scale": [1.0, 1.0, 1.0]},
+	]}
+	var level_path: String = "user://b1_movable_static_batch.tatlevel.json"
+	var f: FileAccess = FileAccess.open(level_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(payload))
+		f.close()
+	loader.call("_parse_sublevel_file", level_path, acc, holder)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(level_path))
+	var result: Dictionary = acc["result"] as Dictionary
+	_check(int(result.get("movable_runtime_hidden", 0)) == 3, "loader hides all 3 movable authored instances", "movable_runtime_hidden=%d, expected 3" % int(result.get("movable_runtime_hidden", 0)))
+	var batches: Dictionary = acc["batches"] as Dictionary
+	var leaf_key: String = "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door||hidden||nocol"
+	var leaf_batch: Dictionary = batches.get(leaf_key, {}) as Dictionary
+	_check(not leaf_batch.is_empty() and bool(leaf_batch.get("hidden_in_game", false)) and bool(leaf_batch.get("no_collide", false)), "vault leaf batch is hidden + no_collide", "vault leaf batch flags wrong: " + str(leaf_batch.keys()))
+	_check(bool(leaf_batch.get("per_instance", false)), "vault leaf batch is split per instance", "vault leaf batch is still merged")
+	_check((leaf_batch.get("trs", []) as Array).size() == 2 and (leaf_batch.get("sources", []) as Array).size() == 2, "per-instance split keeps both authored leaf records", "authored leaf records dropped: trs=%d sources=%d" % [(leaf_batch.get("trs", []) as Array).size(), (leaf_batch.get("sources", []) as Array).size()])
+	var goo_key: String = "/Game/Art/Gameplay/GooValve/SM_GooValve_Body||hidden||nocol"
+	var goo_batch: Dictionary = batches.get(goo_key, {}) as Dictionary
+	_check(not goo_batch.is_empty() and bool(goo_batch.get("hidden_in_game", false)) and bool(goo_batch.get("no_collide", false)) and bool(goo_batch.get("per_instance", false)), "goo valve body batch is hidden + no_collide + per-instance", "goo valve batch flags wrong")
+	var wall_batch: Dictionary = batches.get("/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wall", {}) as Dictionary
+	_check(not wall_batch.is_empty() and not bool(wall_batch.get("hidden_in_game", false)) and not bool(wall_batch.get("no_collide", false)), "vault wall frame stays visible + collidable", "vault wall frame was wrongly hidden")
+	_check(int(result.get("authored_meshes", 0)) == 4, "all 4 authored mesh records stay counted", "authored_meshes=%d, expected 4" % int(result.get("authored_meshes", 0)))
+
+
+# --- H2. H-C02 generated-data census ------------------------------------------------------
+
+## H-C02 regression pin on the authored payloads: parsing the real Guildhall /
+## OldManor Gameplay sublevels must hide every movable vault/goo instance
+## (294 = 192 + 102, measured 2026-12-04 at ce6c7d50) and mark their batch
+## hidden + no_collide + per_instance, while keeping every authored record.
+func _run_generated_movable_census(holder: Node3D) -> void:
+	var loader_scr: GDScript = load(LOADER_SCRIPT) as GDScript
+	var loader: Node = loader_scr.new()
+	_spawned.append(loader)
+	var expected: Dictionary = {
+		"Guildhall/Guildhall_Gameplay": {
+			"hidden": 192,
+			"/Game/Art/Gameplay/GooValve/SM_GooValve_Valve": 90,
+			"/Game/Art/Gameplay/GooValve/SM_GooValve_Body": 90,
+			"/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door": 4,
+			"/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wheel": 4,
+			"/Game/Art/Environment/Bank/SM_VaultDoor": 4,
+		},
+		"OldManor/OldManor_Gameplay": {
+			"hidden": 102,
+			"/Game/Art/Gameplay/GooValve/SM_GooValve_Valve": 45,
+			"/Game/Art/Gameplay/GooValve/SM_GooValve_Body": 45,
+			"/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door": 6,
+			"/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wheel": 6,
+		},
+	}
+	for level_key: String in expected.keys():
+		var level_path: String = "res://data/generated/levels/%s.tatlevel.json" % level_key
+		if not FileAccess.file_exists(level_path):
+			print("SKIP: generated level absent (private extract): ", level_key)
+			continue
+		var acc: Dictionary = loader.call("_new_accumulator") as Dictionary
+		loader.call("_parse_sublevel_file", level_path, acc, holder)
+		var result: Dictionary = acc["result"] as Dictionary
+		var want: Dictionary = expected[level_key] as Dictionary
+		_check(int(result.get("movable_runtime_hidden", -1)) == int(want["hidden"]),
+			"%s hides %d movable vault/goo instances" % [level_key, int(want["hidden"])],
+			"%s hidden counter=%d, expected %d" % [level_key, int(result.get("movable_runtime_hidden", -1)), int(want["hidden"])])
+		var by_mesh: Dictionary = {}
+		var batches: Dictionary = acc["batches"] as Dictionary
+		for bkey: Variant in batches.keys():
+			var batch: Dictionary = batches[bkey] as Dictionary
+			var mp: String = str(batch.get("mp", ""))
+			if not bool(loader_scr.call("is_movable_runtime_mesh", mp)):
+				continue
+			var rec: Dictionary = by_mesh.get(mp, {"n": 0, "flags": 0, "sources": 0}) as Dictionary
+			rec["n"] = int(rec["n"]) + (batch.get("trs", []) as Array).size()
+			rec["sources"] = int(rec["sources"]) + (batch.get("sources", []) as Array).size()
+			if bool(batch.get("hidden_in_game", false)) and bool(batch.get("no_collide", false)) and bool(batch.get("per_instance", false)):
+				rec["flags"] = int(rec["flags"]) + 1
+			by_mesh[mp] = rec
+		var mismatches: Array[String] = []
+		for mp_v: Variant in want.keys():
+			var mp: String = str(mp_v)
+			if mp == "hidden":
+				continue
+			var rec: Dictionary = by_mesh.get(mp, {"n": -1, "flags": 0, "sources": 0}) as Dictionary
+			if int(rec["n"]) != int(want[mp]) or int(rec["flags"]) != 1 or int(rec["sources"]) != int(want[mp]):
+				mismatches.append("%s n=%d flags=%d sources=%d want=%d" % [mp.get_file(), int(rec["n"]), int(rec["flags"]), int(rec["sources"]), int(want[mp])])
+		_check(mismatches.is_empty(),
+			"%s: each movable mesh is one hidden/no_collide/per-instance batch keeping all records" % level_key,
+			"%s movable batch mismatches: %s" % [level_key, "; ".join(mismatches)])
+		_check(by_mesh.size() == want.size() - 1,
+			"%s: exactly %d movable mesh families are isolated" % [level_key, want.size() - 1],
+			"%s isolated %d movable families, expected %d" % [level_key, by_mesh.size(), want.size() - 1])
 
 
 # --- I. #278 census ------------------------------------------------------------------------

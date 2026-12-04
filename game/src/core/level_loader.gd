@@ -116,6 +116,10 @@ var slotmap_fallback_count: int = 0
 ## when the generated payload predates the `content_parity_class` field.
 var _parity_only: bool = false
 var _content_rule_classes: Dictionary = {}
+## Issue #341 item 4: the stage name of the last async load aborted because the
+## parent node was freed. Empty while no abort happened. Test-visible so the
+## loader probe can prove the re-check fires AFTER the awaited frame.
+var _async_abort_stage: String = ""
 var _tex_cache: Dictionary = {}
 var _std_mat_cache: Dictionary = {}
 var _mesh_res_cache: Dictionary = {}
@@ -3910,12 +3914,19 @@ func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 	ctx["total_cap"] = MAX_TOTAL_SHAPES
 
 
-func _new_build_ctx(parent: Node3D, light_probe: Node, generate_collision: bool) -> Dictionary:
-	# P0b parity governance: resolve the flag + tracked rule classes once per
-	# build. When off (the default) every downstream gate is a no-op and the
-	# shipped load path is byte-for-byte unchanged.
+## P0b parity governance: resolve the flag + tracked rule classes. Called at
+## the entry of both load paths BEFORE the sublevel parse (H-C01: the first
+## map load must see the flag, because `_parse_sublevel_file` filters expansion
+## meshes) and again from `_new_build_ctx` so the build phase always matches the
+## same resolved state. When off (the default) every downstream gate is a no-op
+## and the shipped load path is byte-for-byte unchanged.
+func _init_parity_flags() -> void:
 	_parity_only = ParityGovernance.enabled()
 	_content_rule_classes = ParityGovernance.load_rule_classes() if _parity_only else {}
+
+
+func _new_build_ctx(parent: Node3D, light_probe: Node, generate_collision: bool) -> Dictionary:
+	_init_parity_flags()
 	# W10-A evidence: per-load planar-convex skip delta. `AuthoredCollision` is
 	# process-global (payload parsed once), so a map load takes a snapshot here
 	# and `_finalize` reports the difference. One `load_sublevels*` call is one
@@ -8398,6 +8409,10 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	_mirrored_basis_count = 0
 	_malformed_transform_count = 0
 	_reset_mirror_counters()
+	# H-C01: resolve parity governance before parsing; `_parse_sublevel_file`
+	# reads `_parity_only` per authored mesh and must filter expansion content
+	# on the FIRST map load, not only after `_new_build_ctx` runs.
+	_init_parity_flags()
 	_parse_sublevels_with_graph(json_paths, acc, parent)
 
 	if _timing:
@@ -8433,9 +8448,13 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 ## #258: a parent freed mid-load must abort cleanly instead of spawning into
 ## a dead tree. Returns false when the load must stop; the caller returns the
 ## partial accumulator result (fail closed, never an exception).
-func _async_parent_alive(parent: Node3D, stage: String) -> bool:
+## `parent` is deliberately untyped: a typed `Node3D` argument rejects a
+## previously-freed instance at the call boundary before `is_instance_valid`
+## can run (issue #341 item 4 re-checks after every await).
+func _async_parent_alive(parent, stage: String) -> bool:
 	if is_instance_valid(parent):
 		return true
+	_async_abort_stage = stage
 	push_warning("[level_loader] async load aborted at %s: parent freed" % stage)
 	return false
 
@@ -8466,6 +8485,9 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	_roughness_bake_ms = 0
 	_roughness_bake_bytes = 0
 	_roughness_cache_hits = 0
+	# H-C01: same as the sync path — resolve parity governance before the parse
+	# so the first async map load filters expansion content too.
+	_init_parity_flags()
 	load_progress.emit(0.0, "Parsing JSON...")
 	# The graph resolver can add always-loaded sublevels, so the progress
 	# denominator is the supplied count and the extra files land in the tail
@@ -8481,6 +8503,10 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		return acc["result"]
 	if parent.get_tree() != null:
 		await parent.get_tree().process_frame
+		# #341 item 4: the parent may be freed while this frame is awaited; the
+		# next use is `_new_build_ctx(parent, ...)` below, so re-check first.
+		if not _async_parent_alive(parent, "parse"):
+			return acc["result"]
 
 	if _timing:
 		print("LoadTiming parse_ms=", Time.get_ticks_msec() - _t0)
@@ -8516,6 +8542,10 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 				return acc["result"]
 			if parent.get_tree() != null:
 				await parent.get_tree().process_frame
+				# #341 item 4: the next loop iteration adds into `parent`; abort
+				# before that when it was freed during the awaited frame.
+				if not _async_parent_alive(parent, "lights"):
+					return acc["result"]
 	ctx["light_count"] = lights_added + int(ctx.get("rect_light_count", 0))
 	ctx["gate_light_count"] = forced_lights
 	ctx["light_allocation"] = plan["stats"] as Dictionary
@@ -8536,6 +8566,9 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 			return acc["result"]
 		if parent.get_tree() != null:
 			await parent.get_tree().process_frame
+			# #341 item 4: `_build_curbs_from_splines` uses `parent` next.
+			if not _async_parent_alive(parent, "terrain"):
+				return acc["result"]
 	_build_curbs_from_splines(acc["splines"], parent, ctx)
 	_build_guildhall_saferoom_floor(parent, ctx)
 	if _timing:
@@ -8560,6 +8593,10 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 				return acc["result"]
 			if parent.get_tree() != null:
 				await parent.get_tree().process_frame
+				# #341 item 4: `_build_gc_layers` / `_finalize` use `parent`
+				# next; abort when it was freed during the awaited frame.
+				if not _async_parent_alive(parent, "draw"):
+					return acc["result"]
 	if _timing:
 		print("LoadTiming draw_ms=", Time.get_ticks_msec() - _t0, " items=", items.size(), " instances=", total_inst, " mesh_ms=", int(ctx.get("perf_mesh_ms", 0)), " build_ms=", int(ctx.get("perf_build_ms", 0)), " glb_ms=", _prof_glb_ms, " mat_ms=", _prof_mat_ms, " shape_ms=", _prof_shape_ms, " downscaled=", downscaled_count)
 	load_progress.emit(1.0, "Done")

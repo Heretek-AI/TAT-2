@@ -26,17 +26,23 @@ const AlarmEyeScript := preload("res://src/devices/alarm_eye.gd")
 const WardZoneScript := preload("res://src/devices/ward_zone.gd")
 const VaultDoorScript := preload("res://src/devices/vault_door.gd")
 const GooPipeScript := preload("res://src/devices/goo_pipe.gd")
+## H-C04: producer-declared data-only families. These are explicit authored
+## nodes carrying the record's params (no behaviour), so they are not deferred.
+const JunctionScript := preload("res://src/devices/junction.gd")
+const AcousticPortalScript := preload("res://src/devices/acoustic_portal.gd")
+const MagneticLockScript := preload("res://src/devices/magnetic_lock.gd")
 
 const TICK_HZ: float = 10.0
 const TICK_STEP: float = 1.0 / TICK_HZ
 const CULL_DISTANCE_M: float = 60.0
-## Every authored family gets a node so the spawn census stays complete;
-## families without a script below become deterministic data-only markers. The
-## deferred list is recorded in the wave report and docs/HANDOFF.
+## Every authored family gets a node so the spawn census stays complete. Every
+## family in today's devices_runtime.json has an explicit script (H-C04); the
+## generic `Node3D` fallback below is a fail-open census marker for a future
+## family the producer might add, never the normal path.
 const CULLED_FAMILIES: Array[String] = ["light_beam", "pressure_plate", "turret", "alarm_eye"]
 const ACTION_FAMILIES: Array[String] = [
 	"noise_alarm", "turret", "ward_slow", "ward_blocker", "vault_door",
-	"goo_pipe", "magnetic_lock", "junction",
+	"goo_pipe", "magnetic_lock", "junction", "acoustic_portal",
 ]
 
 static var _doc_cache: Dictionary = {}
@@ -207,6 +213,12 @@ func _make_device(rec: Dictionary, family_defaults: Dictionary) -> Node3D:
 			script = VaultDoorScript
 		"goo_pipe":
 			script = GooPipeScript
+		"junction":
+			script = JunctionScript
+		"acoustic_portal":
+			script = AcousticPortalScript
+		"magnetic_lock":
+			script = MagneticLockScript
 		_:
 			script = null
 	if script != null:

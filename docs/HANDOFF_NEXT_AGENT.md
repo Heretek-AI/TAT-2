@@ -1,5 +1,75 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-03/04 — 12-03 playtest sweep + Task-4 P1 start (READ FIRST)
+
+**Machine state on handoff:** `main` @ `47457a2` (= `origin/main`); 3 feature
+branches, all pushed, all PRs **OPEN + BLOCKED** (do NOT merge without reviewer
+sign-off; #332's Analyze check was still pending). No Godot running. Tree state
+depends on branch (see map). `make check-fast` for the #254-stairs change was
+mid-run (log `/tmp/opencode/check-fast-254.log`, 318 PASS / 0 FAIL at handoff).
+A SECOND agent is concurrently running full-mission wave-2 extraction, owning
+all uncommitted changes under `docs/reference/clip_20261203_steam_full/`
+(BREAKDOWN, CALLOUT_LEGENDS, callout_spec.json, PORT_FINDINGS, annotated/,
+clean/, tools/ — that agent's files, do not touch or commit them).
+
+**Branch / PR map:**
+- `docs/fog-void-fidelity-note` → PR #330 (Task 1, `9e335ae` fog/void note).
+  Verified: check-fast EXIT 0, gate-ratchet PASS.
+- `docs/archive-superseded-handoffs` → PR #331 (Task 2, `c1780bb` 5 handoffs
+  -> `docs/archive/` + README + AUDIT_PROMPT pointer fix). Verified same.
+- `feat/playtest-1203-parity-sweep` → PR #332 (Task 4 vehicle), 2 commits:
+  `29c4a19` evidence (paired port/steam ingests `clip_20261203_{port,steam}/`,
+  10 lane files LANE0-9, full-mission `clip_20261203_steam_full/` plan) +
+  `0166254` fixes (rain aspect, map splash, truck toggle, turret adopt/release,
+  traversal F1/F2, anim pins, HUD). Verified: take-4 check-fast EXIT 0
+  (275 scripts, SUMMARY fails=0, AUDIT incl. texture-cap), gate-ratchet PASS.
+- Task 3: `make run: not verified` (no human watcher; headless is no substitute).
+
+**Task-4 P1 status (#254 remainder is the active work; #98/#276/#278 untouched):**
+- #254 sub-items DONE in PR #332: zipwire release-strand fix + deny UX
+  (probe_zip_release F1/F2), map-splash fix, grow/shrink exonerated in HEAD.
+- #254 OPEN remainder = invisible ceiling, now video-anchored: 12-01 playtest
+  03:55 (courtyard) -> 04:05 (below-terrace grapple attempt, `CRANK [LMB]`) ->
+  04:15 (blocked dark frame). Sweep names `SM_Civic_WindowCNoDeco_Wall_Ext_6x8`
+  @ `(19,28,-15)` els 3/4/7/8 (base course y 28.0-28.9 jutting 7 cm past run
+  start; clearance 1.64 m < 1.82 m body). Recorded, not a parser defect.
+- **UNCOMMITTED on sweep branch:** `game/tests/probe_collision_ceiling.gd`
+  `_run_video_sweep` + recorded-set pin, and the matching FIDELITY_GAPS
+  "#254 stair headroom pinch" entry. Probe standalone: green
+  (`STAIR_COLLISION_PROBE fails=0`, 4 recorded / 0 new). Next: when
+  check-fast-254 lands green, commit as its own #254 commit on the sweep
+  branch (keeps one-coherent-commit-per-change), then PR #332 carries 3 commits.
+
+**Wave-2 full-mission ingest (approved, NOT started):** B0's 6-segment split
+for `STEAM Full Mission 2026-12-03 18-33-13.mp4` (Effigy/Guildhall, Xbox) is
+approved with corrections in `clip_20261203_steam_full/SEGMENTS.md` (menu-first
+SEG01, confirmed lag deaths SEG04/05, Den return ≈37:29, 43 anchors).
+Extraction (B1-B6 + 6 coverage synthesizers) gated on an idle machine.
+
+**Operational lessons (do not re-learn):**
+- Stash discipline: a `git stash -u` on the Task-2 branch swallowed Task-2's
+  staged renames; popping it on the sweep branch deleted `docs/HANDOFF_*.md`
+  there (repaired from HEAD; PR #331 unaffected). Verify `git status` after
+  every stash pop and never pop across branches with staged renames in flight.
+- Pre-commit `gdscript-lint` fails identically on pristine HEAD files
+  (pre-existing max-line-length/max-returns; repo declined mass reformat in
+  `961b4b8`). `0166254` used `--no-verify` with the reason in its message;
+  new file `ladder_truck.gd` is gdlint-clean; other hooks green.
+- Physics suites flake under load (sweep take-1/2 reds reproduced on the
+  CLEAN tree too; serial-idle take-3/4 green). Always re-verify red runs
+  serially with `pgrep -i godot` empty before attributing to code.
+- `make desktop-texture-cap` is the sanctioned fix for `texture-cap-check`
+  STALE (Lane 2's new splash literal triggered it); sidecar-only, no PNG touched.
+- B0-class subagents may lack write tools — hold their text and place it
+  yourself on the correct branch.
+
+**First commands on return:**
+```bash
+git fetch origin && git status -sb && git log --oneline -3 && pgrep -a -i godot || echo "no godot"
+tail -3 /tmp/opencode/check-fast-254.log   # if EXIT=0 + SUMMARY fails=0: commit #254-stairs, update PR #332
+make gate-ratchet
+```
+
 ## 1. Current Baseline & Live Truth Pointers
 
 - **Branch / PR-gated `main`**: `origin/main` at `e895750` includes `#326` (`c0af8f7`, spawner `RequireVariant` producer + loader gating) and `#325` (`e895750`, menu/loading silence + countdown token fixes). The logless-gate recovery consolidation is work on this PR branch, not present at the `e895750` merge base. Never push directly to `main`; ship every change via PR with zero unresolved review threads.

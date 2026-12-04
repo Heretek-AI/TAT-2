@@ -1,9 +1,9 @@
 #!/bin/bash
 # Steam truth-clip keyframe extractor (structure mirrors clip_1795033698901/tools).
-# Accurate seek (-ss after -i); strips 72px OBS title bar; keeps 16:9िह without distortion.
+# Accurate seek (-ss after -i); strips 72px OBS title bar; keeps 16:9 without distortion.
 # Usage: ./tools/extract_kf.sh  (reads KF list below: "<seconds> <outfile>")
-set -u
-SRC="/home/john/Videos/gameplay 12-3-2026/STEAM 2026-12-03 17-53-56.mp4"
+set -euo pipefail
+SRC="$HOME/Videos/gameplay 12-3-2026/STEAM 2026-12-03 17-53-56.mp4"
 OUT="$(dirname "$0")/../clean"
 mkdir -p "$OUT"
 declare -a KF=(
@@ -28,8 +28,8 @@ declare -a KF=(
   "138 KF19_02m18s_last_frame.jpg"
 )
 for e in "${KF[@]}"; do
-  set -- "$e"
-  ffmpeg -v error -y -i "$SRC" -ss "$1" -frames:v 1 \
-    -vf "crop=3760:2088:32:72,scale=1920:1066,pad=1920:1080:0:7:black" "$OUT/$2"
+  read -r ts name <<< "$e"
+  ffmpeg -v error -y -i "$SRC" -ss "$ts" -frames:v 1 \
+    -vf "crop=3760:2088:32:72,scale=1920:1066,pad=1920:1080:0:7:black" "$OUT/$name"
 done
 ls -l "$OUT"

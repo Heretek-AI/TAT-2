@@ -1,4 +1,4 @@
-> **SUPERSEDED — see [docs/HANDOFF_NEXT_AGENT.md](HANDOFF_NEXT_AGENT.md).**
+> **SUPERSEDED — see [docs/HANDOFF_NEXT_AGENT.md](../HANDOFF_NEXT_AGENT.md).**
 
 # `omo` (`ulw`) Master Handoff: Complete the Official-Footage Reference Baseline
 

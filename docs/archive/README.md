@@ -6,7 +6,7 @@ mid-to-late November 2026 and have been superseded by the live handoff.
 
 Live entry points (authoritative):
 
-- `../AGENTS.md` (repo root) — operating rules, verification commands.
+- `../../AGENTS.md` (repo root) — operating rules, verification commands.
 - `../HANDOFF_NEXT_AGENT.md` — current baseline, live truth pointers, backlog.
 - `../FIDELITY_GAPS.md` — tracked open parity deltas.
 - `../reports/` — one report per wave.

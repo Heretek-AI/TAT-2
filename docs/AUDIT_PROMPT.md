@@ -1,7 +1,7 @@
 # TAT-2 adversarial audit prompt
 
 Use this prompt for a read-only audit. For implementation and issue burn-down,
-use [`docs/archive/NEXT_SESSION_PROMPT.md`](archive/NEXT_SESSION_PROMPT.md) instead.
+use [`docs/HANDOFF_NEXT_AGENT.md`](HANDOFF_NEXT_AGENT.md) instead.
 
 You are the audit lead for the TAT-2 Godot 4.7.2 port. Assume the code is broken,
 the performance claims are false, and the documentation is hallucinated until

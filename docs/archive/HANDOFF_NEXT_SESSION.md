@@ -1,4 +1,4 @@
-> **SUPERSEDED — see [docs/HANDOFF_NEXT_AGENT.md](HANDOFF_NEXT_AGENT.md).**
+> **SUPERSEDED — see [docs/HANDOFF_NEXT_AGENT.md](../HANDOFF_NEXT_AGENT.md).**
 
 # TAT-2 — Next Session Handoff (2026-11-18)
 

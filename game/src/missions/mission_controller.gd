@@ -19,6 +19,7 @@ const SwingingDoorScript := preload("res://src/interact/swinging_door.gd")
 const DeviceLayerScript := preload("res://src/devices/device_layer.gd")
 const WorldPickupScript := preload("res://src/interact/world_pickup.gd")
 const StreetCarScript := preload("res://src/interact/street_car.gd")
+const LadderTruckScript := preload("res://src/interact/ladder_truck.gd")
 const CivilianScript := preload("res://src/ai/civilian_npc.gd")
 const DoorScript := preload("res://src/interact/lockable_door.gd")
 const EscapeScript := preload("res://src/interact/escape_gate.gd")
@@ -588,6 +589,87 @@ func _add_guildhall_street_car(lens: MeshInstance3D) -> void:
 	print("TAT-2 KF16 street car: root=", CAR_ROOT, " headlights=", _guildhall_car_headlights.size(), " lens=", lens != null, " prompt=INTERACT")
 
 
+## KF15/KF16 ladder trucks: PeripheryA authors two BP_LadderTruckA toggle
+## actors (extracted/json/Maps/Guildhall/Guildhall_PeripheryA.json):
+##   BP_LadderTruckA_C_1 at (68.5646, 18.583, -22.2639), LadderExtension 580.0
+##   BP_LadderTruckA_C_3 at (-1.0, 18.7, 69.2077), LadderExtension 400.0
+## (CDO default 500.0). The generated tatlevel keeps pos/basis/scale in its
+## actors array and the four SM_Automobile_Truck_Ladder placements in meshes
+## (two per truck: Bottom static, Top riding the timeline). The loader batches
+## them as static MultiMesh, so each truck gets a ladder_truck.gd Area3D with
+## the verbatim `[F] PULL SWITCH` prompt plus adoption of its two nearest
+## ladder instances (higher = Top, animated along the authored Bottom->Top
+## axis). Starts stowed; the toggle stays available in both states, matching
+## the authored TurnOnPrompt == TurnOffPrompt == "Pull Switch".
+func _add_guildhall_ladder_trucks() -> void:
+	if GameState.active_map_id != "guildhall":
+		return
+	const TRUCKS: Array = [
+		{"actor": "BP_LadderTruckA_C_1", "pos": Vector3(68.5646, 18.583, -22.2639), "extension_m": 5.8},
+		{"actor": "BP_LadderTruckA_C_3", "pos": Vector3(-1.0, 18.7, 69.2077), "extension_m": 4.0},
+	]
+	for t: int in range(TRUCKS.size()):
+		var spec: Dictionary = TRUCKS[t] as Dictionary
+		var actor: String = str(spec.get("actor", ""))
+		var root: Vector3 = spec.get("pos", Vector3.ZERO) as Vector3
+		var extension_m: float = float(spec.get("extension_m", 5.0))
+		if get_node_or_null("GuildhallLadderTruck%d" % t) != null:
+			continue
+		var area: Area3D = LadderTruckScript.new()
+		area.name = "GuildhallLadderTruck%d" % t
+		area.position = root
+		area.call("setup", actor, extension_m)
+		add_child(area)
+		var adopted: int = _adopt_ladder_truck_top(area, root)
+		print("TAT-2 ladder truck: actor=", actor, " root=", root,
+			" extension_m=", extension_m, " adopted_tops=", adopted,
+			" prompt=PULL SWITCH")
+
+
+## Pair a ladder truck with its two authored SM_Automobile_Truck_Ladder
+## instances (Bottom static reference, Top animated). Returns adopted count.
+func _adopt_ladder_truck_top(area: Area3D, root: Vector3) -> int:
+	var anchor: Vector3 = root + Vector3.UP * 4.5
+	const ANCHOR_RADIUS_M: float = 4.0
+	var hits: Array[Dictionary] = []
+	for node: Node in find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi: MultiMeshInstance3D = node as MultiMeshInstance3D
+		if mmi == null or mmi.multimesh == null:
+			continue
+		if str(mmi.get_meta("ue_mesh", "")).find("SM_Automobile_Truck_Ladder") < 0:
+			continue
+		for i: int in range(mmi.multimesh.instance_count):
+			var wp: Vector3 = mmi.global_transform * mmi.multimesh.get_instance_transform(i).origin
+			if wp.distance_to(anchor) <= ANCHOR_RADIUS_M:
+				hits.append({"mmi": mmi, "index": i, "pos": wp})
+	for node: Node in find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi == null:
+			continue
+		if str(mi.get_meta("ue_mesh", "")).find("SM_Automobile_Truck_Ladder") < 0:
+			continue
+		if mi.global_position.distance_to(anchor) <= ANCHOR_RADIUS_M:
+			hits.append({"mi": mi, "pos": mi.global_position})
+	hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return (a.get("pos", Vector3.ZERO) as Vector3).y < (b.get("pos", Vector3.ZERO) as Vector3).y
+	)
+	if hits.size() < 2:
+		return 0
+	var bottom_pos: Vector3 = hits[0].get("pos", anchor) as Vector3
+	var top_hit: Dictionary = hits[hits.size() - 1] as Dictionary
+	var top_pos: Vector3 = top_hit.get("pos", anchor) as Vector3
+	var axis: Vector3 = (top_pos - bottom_pos).normalized()
+	var extension_m: float = float(area.get_meta("extension_m", 5.0))
+	if top_hit.has("mmi"):
+		var mmi: MultiMeshInstance3D = top_hit["mmi"] as MultiMeshInstance3D
+		var idx: int = int(top_hit.get("index", -1))
+		area.call("adopt_top_mmi", mmi, idx, mmi.multimesh.get_instance_transform(idx), axis, extension_m)
+	elif top_hit.has("mi"):
+		var mi: MeshInstance3D = top_hit["mi"] as MeshInstance3D
+		area.call("adopt_top_node", mi, mi.position, axis, extension_m)
+	return 1
+
+
 ## KF23 MACLEOD: SM_SignMacleod's sole slot is the authored
 ## M_Crystal_Glow (Emissive Amount 2 = 5.0, tint 1.0/0.361/0.078). The generic
 ## material path carries the authored tint as albedo but the authored emissive
@@ -988,6 +1070,7 @@ func start_contract(order: int) -> void:
 	if map_id == "guildhall":
 		var car_lens: MeshInstance3D = _override_guildhall_car_lenses()
 		_add_guildhall_street_car(car_lens)
+		_add_guildhall_ladder_trucks()
 		_add_guildhall_skyline_clocktower()
 		_add_guildhall_sign_letter_emission()
 		# P1-BEAMS: the authored emitter/node materials and the plaque text

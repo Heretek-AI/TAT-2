@@ -143,6 +143,16 @@ var _spot: SpotLight3D = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
 var _head: Node3D = null
+## Adopted authored head provenance (device_layer._adopt_turret_heads reparents
+## the loader's per-instance SM_TurretHead under this device). Stored so
+## release_turret_head() can hand it back on teardown (mirror of the beam-card
+## adopt/release pair); without it clear_spawned() would free the authored
+## head with the device and a same-instance re-spawn would lose 229 heads.
+## The fallback GLB head is freed on adopt and recreated on release so a
+## surviving device is never left headless.
+var _head_original_parent: Node = null
+var _head_base_xform: Transform3D = Transform3D.IDENTITY
+var _head_adopted: bool = false
 var last_vfx_request: String = ""
 var vfx_requests: Array = []
 var _last_alive_cue: String = ""
@@ -284,14 +294,7 @@ func _build() -> void:
 	# Authored head pivot (#94): prefer the loader-adopted per-instance mesh;
 	# fall back to the authored GLB so a free-standing turret still carries a
 	# visible rotating head.
-	var head_glb := "res://assets/ue/Content/Art/Gameplay/Turrets/BoltTurret/SM_TurretHead.glb"
-	var head_packed := ResourceLoader.load(head_glb) as PackedScene
-	if head_packed != null and _head == null:
-		var head_inst: Node = head_packed.instantiate()
-		if head_inst is Node3D:
-			_head = head_inst as Node3D
-			_head.name = "TurretHead"
-			add_child(_head)
+	_ensure_fallback_head()
 	_update_spot_aim()
 	# Lens lamp: a small unshaded sphere at the spot offset (open air ahead of
 	# the head) showing idle vs spotted vs off. Unshaded so the state reads
@@ -316,6 +319,24 @@ func _build() -> void:
 	_lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lamp)
 	_update_light_state()
+
+
+## Authored GLB fallback for the rotating head (used when no loader-adopted
+## per-instance mesh is present: free-standing turrets and post-release
+## devices). Shared by _build() and release_turret_head() so both paths
+## resolve the same authored mesh. Null-safe when the media is absent.
+func _ensure_fallback_head() -> void:
+	if _head != null and is_instance_valid(_head):
+		return
+	var head_glb := "res://assets/ue/Content/Art/Gameplay/Turrets/BoltTurret/SM_TurretHead.glb"
+	var head_packed := ResourceLoader.load(head_glb) as PackedScene
+	if head_packed == null:
+		return
+	var head_inst: Node = head_packed.instantiate()
+	if head_inst is Node3D:
+		_head = head_inst as Node3D
+		_head.name = "TurretHead"
+		add_child(_head)
 
 
 func set_player(p: Node3D) -> void:
@@ -459,13 +480,18 @@ func _release_alarm_if_reset() -> void:
 
 
 ## Adopt the loader's per-instance authored SM_TurretHead mesh as the visible
-## rotating head.
+## rotating head. The original parent/world transform are recorded so
+## release_turret_head() can hand the mesh back on teardown.
 func adopt_turret_head(head: Node3D) -> void:
 	if head == null or not is_instance_valid(head):
 		return
+	if _head_adopted:
+		release_turret_head()
 	if _head != null and is_instance_valid(_head) and _head != head:
 		_head.free()
 		_head = null
+	_head_original_parent = head.get_parent()
+	_head_base_xform = head.global_transform
 	var world_xform: Transform3D = head.global_transform
 	if head.get_parent() != null:
 		head.get_parent().remove_child(head)
@@ -473,6 +499,35 @@ func adopt_turret_head(head: Node3D) -> void:
 	head.global_transform = world_xform
 	_head = head
 	_head.name = "TurretHead"
+	_head_adopted = true
+
+
+## Hand the adopted authored head back to the level batch (mirror of the
+## beam-card release). Restores the recorded parent/world transform and
+## recreates the GLB fallback so the device keeps a visible head.
+func release_turret_head() -> void:
+	if not _head_adopted:
+		return
+	_head_adopted = false
+	var head: Node3D = _head
+	_head = null
+	var home: Node = _head_original_parent
+	_head_original_parent = null
+	var base_xform: Transform3D = _head_base_xform
+	_head_base_xform = Transform3D.IDENTITY
+	if head != null and is_instance_valid(head):
+		if head.get_parent() != null:
+			head.get_parent().remove_child(head)
+		if home != null and is_instance_valid(home):
+			home.add_child(head)
+			head.global_transform = base_xform
+		else:
+			head.free()
+	_ensure_fallback_head()
+
+
+func has_turret_head() -> bool:
+	return _head_adopted and _head != null and is_instance_valid(_head)
 
 
 func forward_direction() -> Vector3:

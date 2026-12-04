@@ -549,6 +549,9 @@ class ReticleDraw extends Control:
 	var crank_progress: float = 0.0
 	var crank_active: bool = false
 	var hold_progress: float = 0.0
+	## #254 F2 hook-failure flash (0..1, decays in the player). Drawn as a red
+	## X over the zipwire reticle while hot; abstract shape, no invented text.
+	var deny_flash: float = 0.0
 
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
@@ -578,6 +581,14 @@ class ReticleDraw extends Control:
 					var ang: float = deg_to_rad(45.0 + float(k) * 90.0)
 					var dir: Vector2 = Vector2(cos(ang), sin(ang))
 					draw_line(c + dir * (r_zw - 5.0), c + dir * (r_zw + 4.0), col, 2.0, true)
+			# #254 F2: failed launch indication. A red X flashes over the
+			# zipwire ring while deny_flash is hot (failed anchor / no charges /
+			# cooldown); alpha follows the player's decay, no text involved.
+			if deny_flash > 0.001:
+				var dc: Color = Color(1.0, 0.30, 0.26, clampf(deny_flash, 0.0, 1.0) * 0.95)
+				var dx: float = 18.0
+				draw_line(c + Vector2(-dx, -dx), c + Vector2(dx, dx), dc, 3.0, true)
+				draw_line(c + Vector2(-dx, dx), c + Vector2(dx, -dx), dc, 3.0, true)
 		elif mode == "smoke_bomb" or mode == "slithersap":
 			var col2: Color = Color(0.95, 0.92, 0.65, 0.85) if target_valid else Color(0.70, 0.76, 0.88, 0.32)
 			draw_arc(c, 13.0, deg_to_rad(-155.0), deg_to_rad(-25.0), 18, col2, 1.6, true)
@@ -1499,7 +1510,7 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	tl_stack.name = "TopLeftStack"
 	tl_stack.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	tl_stack.position = Vector2(18, 12)
-	tl_stack.custom_minimum_size = Vector2(360, 0)
+	tl_stack.custom_minimum_size = Vector2(480, 0)
 	tl_stack.add_theme_constant_override("separation", 4)
 	tl_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(tl_stack)
@@ -1603,9 +1614,13 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	_loot_lbl.visible = not is_hub
 	tl_stack.add_child(_loot_lbl)
 
-	# Preserved obj_lbl (Mission + multi-part sub-objectives).
+	# Preserved obj_lbl (Mission + multi-part sub-objectives). Word-wrap is on
+	# so a long "Mission: <title>[d/t]  (MM:SS)" header wraps instead of
+	# clipping against the stack edge (PCKF15 `(0/1)` artifact class).
 	obj_lbl = Label.new()
 	obj_lbl.name = "ObjectivesLabel"
+	obj_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj_lbl.custom_minimum_size = Vector2(480, 0)
 	obj_lbl.add_theme_font_size_override("font_size", 14)
 	obj_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.96, 0.94))
 	obj_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.88))
@@ -1878,9 +1893,9 @@ func _build_tool_hotbar(root: Control) -> void:
 	_hotbar_anchor.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_hotbar_anchor.offset_left = 20.0
 	_hotbar_anchor.offset_top = -104.0
-	_hotbar_anchor.offset_right = 330.0
+	_hotbar_anchor.offset_right = 380.0
 	_hotbar_anchor.offset_bottom = -12.0
-	_hotbar_anchor.custom_minimum_size = Vector2(310, 92)
+	_hotbar_anchor.custom_minimum_size = Vector2(360, 92)
 	_hotbar_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_hotbar_anchor)
 
@@ -2609,7 +2624,10 @@ func _build_pause_menu(root: Control) -> void:
 	var ver: Label = Label.new()
 	ver.text = _pause_footer_text()
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	ver.position = Vector2(16, -30)
+	ver.position = Vector2(16, -38)
+	ver.custom_minimum_size = Vector2(640, 24)
+	ver.clip_text = false
+	ver.autowrap_mode = TextServer.AUTOWRAP_OFF
 	# Authored Base_sessionlist role (Abel 24 -> 16).
 	ver.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
 	var session_font: Font = ThemeScript.font_session()
@@ -2668,7 +2686,7 @@ func update_loot(collected: int, needed: int, value: int) -> void:
 		return
 	var title: String = str(contract_data.get("title", "Contract"))
 	# PORT COPY (no authored row): the objective wrapper format; the head is authored.
-	obj_lbl.text = UIStringsScript.loc("%s: %s [%d/%d]\n  (£) %d") % [
+	obj_lbl.text = UIStringsScript.loc("%s: %s[%d/%d]\n  (£) %d") % [
 		UIStringsScript.st_text("ST_PostMatch", "PostMatch.Mission", "Mission"),
 		title, collected, needed, value]
 
@@ -3407,7 +3425,7 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 				var mark: String = "✓" if done else "❧"
 				sub_lines.append("   %s %s" % [mark, str(od.get("label", UIStringsScript.loc("Objective")))]) ## PORT COPY fallback
 		var hdr_title: String = str(contract_data.get("title", UIStringsScript.loc("Heist"))) ## PORT COPY fallback
-		obj_lbl.text = UIStringsScript.loc("%s: %s [%d/%d]%s\n%s") % [
+		obj_lbl.text = UIStringsScript.loc("%s: %s[%d/%d]%s\n%s") % [
 			UIStringsScript.st_text("ST_PostMatch", "PostMatch.Mission", "Mission"),
 			hdr_title, done_cnt, objs.size(), timing, "\n".join(sub_lines)]
 		return
@@ -3833,6 +3851,12 @@ func _update_health_and_stamina(p: Node3D, is_hub: bool) -> void:
 		stam_fill.modulate.a = stam_alpha
 		if _stam_bg != null:
 			_stam_bg.modulate.a = stam_alpha
+		# KF10/KF11: no stamina bar is ever visible in the steam run, and the
+		# port shows a thin full-width cyan line at full stamina (PCKF15).
+		# Mirror the HP rule: the bar only exists while stamina is spent.
+		stam_fill.visible = st_frac < 0.999
+		if _stam_bg != null:
+			_stam_bg.visible = st_frac < 0.999
 
 
 func _update_tool_hotbar_and_reticle(p: Node3D, is_hub: bool) -> void:
@@ -3901,6 +3925,7 @@ func _update_tool_hotbar_and_reticle(p: Node3D, is_hub: bool) -> void:
 		_reticle_draw.crank_progress = crank_prog
 		_reticle_draw.crank_active = crank_act
 		_reticle_draw.hold_progress = hold_prog
+		_reticle_draw.deny_flash = clampf(float(ret_state.get("deny_flash", 0.0)), 0.0, 1.0)
 		_reticle_draw.queue_redraw()
 	if _crank_prompt_lbl != null:
 		_crank_prompt_lbl.visible = (not is_hub) and mode_str == "zipwire" and (crank_act or crank_prog > 0.001)

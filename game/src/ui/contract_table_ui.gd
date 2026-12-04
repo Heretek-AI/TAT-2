@@ -14,10 +14,11 @@ const UIStringsScript: GDScript = preload("res://src/ui/ui_strings.gd")
 const FocusNavScript: GDScript = preload("res://src/ui/focus_nav.gd")
 
 const SPLASH_CANDIDATES: Array[String] = [
-	"res://assets/ue/Content/Art/UI/MapSplash_Guildhall.png",
-	"res://assets/ue/Content/Art/UI/T_MapBuilding_OldManor_D.png",
-	"res://assets/ue/Raw/Art/UI/Map/Textures/MapSplash_Guildhall.png",
+	"res://assets/ue/Raw/Art/UI/Shell/MapSplash_Guildhall.png",
+	"res://assets/ue/Raw/Art/UI/Map/Textures/T_MapBuilding_GuildHall_D.png",
 	"res://assets/ue/Raw/Art/UI/Map/Textures/T_MapBuilding_OldManor_D.png",
+	"res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_Guildhall.png",
+	"res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_OldManor.png",
 ]
 
 var selected_order: int = 1
@@ -401,22 +402,26 @@ func _update_splash(map_id: String) -> void:
 func _splash_for(map_id: String) -> Texture2D:
 	# P2-5: non-Manor/Guildhall maps fall back to the mission_prep
 	# LOCATION_ART_MAP portraits (jaspering_hall / thieves_den) before hiding.
+	# Same-map art first: the old cross-map order resolved every Guildhall
+	# contract to the OldManor building texture (PCKF05 brown bricks) because
+	# the OldManor_D candidate sorted before the Guildhall splash. Guildhall
+	# building + map-icon paths are the extracted Raw tree (the Content/ and
+	# Map/Textures/MapSplash_* entries never existed on disk).
 	var art_fallbacks: Array[String] = [
-		"res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_OldManor.png",
-		"res://assets/ue/Raw/Art/UI/Shell/MapSplash_Guildhall.png",
 		"res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_1.png",
 		"res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_2.png",
 	]
 	var ordered: Array[String] = []
 	if map_id == "old_manor":
 		ordered = [
-			"res://assets/ue/Content/Art/UI/T_MapBuilding_OldManor_D.png",
-			"res://assets/ue/Content/Art/UI/MapSplash_Guildhall.png",
+			"res://assets/ue/Raw/Art/UI/Map/Textures/T_MapBuilding_OldManor_D.png",
+			"res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_OldManor.png",
 		]
 	else:
 		ordered = [
-			"res://assets/ue/Content/Art/UI/MapSplash_Guildhall.png",
-			"res://assets/ue/Content/Art/UI/T_MapBuilding_OldManor_D.png",
+			"res://assets/ue/Raw/Art/UI/Shell/MapSplash_Guildhall.png",
+			"res://assets/ue/Raw/Art/UI/Map/Textures/T_MapBuilding_GuildHall_D.png",
+			"res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_Guildhall.png",
 		]
 	for extra: String in SPLASH_CANDIDATES:
 		if not ordered.has(extra):

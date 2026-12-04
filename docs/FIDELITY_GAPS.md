@@ -6,6 +6,38 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
+## Steam Full-Mission Reference Findings (`clip_20261203_steam_full`, 2026-12-03)
+
+Ground-truth ingest of the `37:35.75` official Steam `Vault Heist` (`Steal Warburg Effigy`, build `1.5.148559`) playthrough in `docs/reference/clip_20261203_steam_full/` (`110` keyframes `KF001`–`KF110`, `40` contiguous segments `S01`–`S40`). Key port discrepancies verified against `game/src/` (full detail in `docs/reference/clip_20261203_steam_full/PORT_FINDINGS.md`):
+
+- **SF-01 (CRITICAL) — Knockout / Respawn vs. Instant Failure:** Official Steam build runs a 5 s respawn timer (`Time Until Respawn: 0:04..0:00`), `[X] [HOLD] RESPAWN` at safe room (blocked if `An enemy exists within the safe room, wait for them to disperse` with green guard silhouette), increments a compass skull counter, and physically drops carried loot (`Johnny Cipher dropped the ...`) for recovery. Port (`game/src/missions/mission_controller.gd:5647-5667`) ends the mission immediately via `_finish_run("capture")` after a 10 s bleed-out.
+- **SF-02 (HIGH) — Key Inventory & Vault Door:** Official Steam build tracks distinct named keys (`Guildhall Key`, `Vault Key`), shows `Already Have Key` on repeat pickpocket, gates vault doors with `Requires Vault Key to Unlock`, and toasts `You opened the vault!`. Port (`game/src/interact/lockable_door.gd:24-27`) excludes `CanBeLockpicked == false` key-only doors (`BP_VaultDoor_Sliding_C`) because *"the port ships no key inventory"*.
+- **SF-03 (MEDIUM) — Stash Deposit Toast:** Official Steam build toasts `<delta> worth of loot added to the stash (now <total>)` and pays out under `ILL-GOTTEN GAINS → Stashed Cash`. Port (`game/src/ui/ui_toast.gd:74-76`, `game/src/ui/hud.gd:1118-1120`) toasts `"You stashed the {MajorLootName}!"` per major item only.
+- **SF-04 (HIGH) — Warburg Effigy & `2ND FLOOR EXIT`:** Taking the Effigy adds `£2,500` carried loot, toasts `Quest objective is complete! (for now)`, starts `2ND FLOOR EXIT 19:57` (`20 min`), and awards `+ £1,000` mission bonus at extract.
+- **SF-05 (MEDIUM) — Sequential Post-Match Flow:** Official Steam build transitions `2ND FLOOR EXIT` portal → black spectate screen → `LOADING...` → `MISSION SUCCESS!` haul screen → `XP BREAKDOWN` (`Level 4`, `94/500 → 244/500`) → Den return. Port (`game/src/ui/hud.gd:2502-2516`, `game/src/ui/post_match_ui.gd:200-286`) uses an inline `PostMatchPanel` with an optional `XP BREAKDOWN` modal.
+- **SF-06 / SF-10 (MEDIUM–HIGH) — Carry/Drop (`[LT] DROP`) & Goo Pipes (`[X] TURN VALVE`):** `game/src/player/thief_character.gd:3520-3524` (`_is_carrying()`) has no physical prop carry/drop (`[LT] DROP`, `KF091`), and `game/src/devices/device_layer.gd:35-38` leaves `"goo_pipe"` as a deferred data-only marker (`KF110`, `#278`).
+
+## #254 stair headroom pinch — recorded, UE truth pending (2026-12-03)
+
+Video-anchored (12-01 playtest `2026-12-01 23-15-32.mp4`, courtyard 03:55 ->
+below-terrace grapple attempt 04:05 -> blocked dark frame 04:15): the player
+cannot ascend the Guildhall courtyard -> terrace stairs. The head-zone sweep
+(`game/tests/probe_collision_ceiling.gd` `_run_video_sweep`, video 03:55-04:15
+bracket) names one intruder: `SM_Civic_WindowCNoDeco_Wall_Ext_6x8` placed at
+`(19.0, 28.0, -15.0)` (identity basis), elements 3/4 (base course, world
+y 27.99-28.85) jutting 7 cm past the run start (z -13.83 vs -13.9) and elements
+7/8 (piers, y 28.8-34.0). Clearance over the first step is 28.14 - 26.51 =
+1.64 m < 1.82 m body: the port headroom gate refuses, which matches the
+"invisible ceiling" report. Stair meshes themselves are clean (18-path census,
+no coalescing; entrance keeps 5/5 elements) and the transform is
+consumer-correct (6 m span x 13-19, 8 m rise y 28-36 both check out), so this
+is recorded geometry, not a parser defect. UE parity at this spot is unverified
+(Steam clips never climb here; full-mission wave 2 to adjudicate): if the
+official build walks it, the port headroom rule is stricter than UE and the
+fix is rule-side; if not, the route is zipwire/ladder and this entry closes
+the loop. Probe pins the recorded set (mesh + els 3/4/7/8); any NEW intruder
+fails the gate.
+
 ## Integration final — 2026-12-02 (72-gate baseline)
 
 The 2026-12-02 integration branch closes the final-gate work at `39ac9a8`: **72/72 gates exit 0** in one

@@ -72,7 +72,11 @@ extends RefCounted
 ##   1800 * clamp(intensity, 0, 1.5) clamped to [100, 2700] (APPROXIMATE;
 ##   Niagara ratios were not recovered, only the on/off + intensity scalar),
 ##   lifetime 1.1 s, gravity 30 m/s^2, unshaded ADDITIVE streak quads
-##   (0.035 x 0.7 m, authored MI_RainDrops_Additive is BLEND_Additive/MSM_Unlit)
+##   (0.019 x 0.7 m: length kept, width set to the authored SizeRatio aspect
+##   55.0/1.5 = 36.67 from the decoded HeavyRain Niagara scalars; the old
+##   0.035 m width gave aspect 20 and read as discrete thick bars against
+##   Steam KF01's unresolvable streaks; authored MI_RainDrops_Additive is
+##   BLEND_Additive/MSM_Unlit)
 ##   with emitter transform_align Z_BILLBOARD_Y_TO_VELOCITY and no material
 ##   billboard, so streaks follow the fall direction even under camera roll
 ##   (draw-side billboards discard the velocity orientation; authored
@@ -499,7 +503,17 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 	var cell_d: float = (RAIN_BOX_HALF.z * 2.0) / float(RAIN_GRID)
 	var per_column: int = maxi(total / (RAIN_GRID * RAIN_GRID), 8)
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.035, 0.7)
+	# Authored streak aspect from the decoded HeavyRain Niagara scalars
+	# (game/data/generated/vfx/niagara_overrides.json <- extracted
+	# Art/Environment/Weather/BP_WeatherPreset_HeavyRain.json
+	# RainNiagaraComponent): RainParticlesSizeRatio (1.5, 55.0), i.e. long
+	# axis 55/1.5 = 36.67x the width; SizeMin/Max 0.6-1.6 scale both axes so
+	# the aspect holds across the random range. The old 0.035 m width gave
+	# aspect 20 and rendered as discrete thick bars (PCKF01/KF01); keep the
+	# established 0.7 m length and narrow the width to the authored aspect
+	# (0.7 / 36.67). Alpha stays the far-band APPROXIMATE (close 0.01-0.05 /
+	# far 0.3-0.5 needs a camera-distance fade: open question below).
+	quad.size = Vector2(0.019, 0.7)
 	var qmat := StandardMaterial3D.new()
 	qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qmat.albedo_color = Color(0.62, 0.72, 0.88, 0.38)

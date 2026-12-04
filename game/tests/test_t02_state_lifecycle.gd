@@ -458,7 +458,9 @@ func _check_hub_clock(problems: Array[String]) -> void:
 ## inert on a repeat call.
 func _check_failure_banking(problems: Array[String]) -> void:
 	var before_count: int = problems.size()
-	_failure_case(problems, "capture", "capture", "", func(mc: Node) -> void: mc.call("_on_player_downed"))
+	# Steam KO loop (SF-01, #333): _on_player_downed() now enters the safe-room
+	# respawn loop instead of ending the run; drive the guarded capture path directly.
+	_failure_case(problems, "capture", "capture", "", func(mc: Node) -> void: mc.call("_finish_run", "capture"))
 	_failure_case(problems, "main timeout", "timeout", TIME_EXPIRED_REASON, func(mc: Node) -> void: mc.call("_on_time_expired"))
 	_failure_case(problems, "door collapse", "timeout", DOOR_COLLAPSED_REASON, func(mc: Node) -> void: mc.call("_on_door_collapsed"))
 	if problems.size() == before_count:

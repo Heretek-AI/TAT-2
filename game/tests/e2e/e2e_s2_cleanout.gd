@@ -223,12 +223,15 @@ func _stage_and_finish_cleanout(mission: Node, outcome: String, run_id: String) 
 	GameState.loot_run_id = run_id
 	var before_currency: int = int(SaveSystem.get_currency())
 	mission.set("_payout_applied", false)
-	var call_name: String = "_on_player_downed"
-	if outcome == "timeout":
-		call_name = "_on_time_expired"
+	# Steam KO loop (SF-01, #333): _on_player_downed no longer banks a capture
+	# (a KO opens the safe-room respawn window instead). The capture failure
+	# path is still the guarded _finish_run("capture"), driven directly here.
+	if outcome == "capture":
+		mission.call("_finish_run", "capture")
 	elif outcome == "collapse":
-		call_name = "_on_door_collapsed"
-	mission.call(call_name)
+		mission.call("_on_door_collapsed")
+	else:
+		mission.call("_on_time_expired")
 	await h.step_process(1)
 	var last: Dictionary = SaveSystem.call("get_last_match")
 	var ok: bool = (
@@ -241,7 +244,12 @@ func _stage_and_finish_cleanout(mission: Node, outcome: String, run_id: String) 
 		and int(SaveSystem.get_currency()) == before_currency + 100
 	)
 	# Replay the same outcome: the run is already resolved, so nothing banks.
-	mission.call(call_name)
+	if outcome == "capture":
+		mission.call("_finish_run", "capture")
+	elif outcome == "collapse":
+		mission.call("_on_door_collapsed")
+	else:
+		mission.call("_on_time_expired")
 	await h.step_process(1)
 	return ok and int(SaveSystem.get_currency()) == before_currency + 100 \
 		and str((SaveSystem.call("get_last_match") as Dictionary).get("match_id", "")) == run_id

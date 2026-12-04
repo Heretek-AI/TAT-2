@@ -1,5 +1,20 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-04 — Steam parity #333 knockout/respawn loop (PR shipped, Batch 2 & 3 queued)
+
+**Machine state on handoff:** branch `feat/steam-parity-333` (from `origin/main` @ `daad6d82`), no Godot running. Verified live on branch head with `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT="0xffff/0xffff" make check-fast && make gate-ratchet` (physical SDL controller ignored to prevent desk stick drift): `scripts checked: 276, broken: 0`, `SUMMARY: fails=0` (including suite 151 `STEAM_PARITY_333_SUMMARY: fails=0`, 27 checks), `UI_STRINGS GATE PASS routed=318 authored=207 invented=111`, `AUDIT PASS`, `GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)`. CodeRabbit round 2 (9 inline findings) then verified live and fixed: 5 s arming at 5 s remaining (not at zero), stale-`0:00` suppression, stacked toasts, revert-toast gating, `KNOCKED_OUT` guard skip, standable respawn pose, `is_large_carry` copy, cleanout sync, test autoload accounting — suite 151 now 40 checks, re-verified below before push.
+
+**What changed (one coherent #333 slice):**
+- `game/src/core/game_state.gd`: `knockout_count` + `knockout_count_changed`, `record_knockout()`, `drop_carried_loot_for_knockout()` returning `{dropped, reverted}` (bag clear + value give-back + quest/objective revert + Cleanout tracker sync; revert toast only on a real re-open). No generated data touched, no producer change (GE 10 s bleed-out kept; window arms at 5 s remaining).
+- `game/src/ui/ui_toast.gd`: four authored `ST_Toasts` rows (`PlayerKnockedOutByGuard`, `MajorLootDropped`, `QuestObjectiveUncomplete`, `PlayerRespawned`) routed via `UIStrings.st_template` / `UIStrings.st_text` plus matching `authored_key` wiring in `show_*` helpers.
+- `game/src/ui/hud.gd`: `☠`/`☠ xN` skull beside compass (hidden at 0), `Time Until Respawn: 0:04..0:00` via `UIStringsScript.st_template("ST_HUD", "RespawnTimer", ...)`, hold prompt via `InputGlyphs.prompt("interact", ...)` + `ST_HUD.Interact.HoldAction` + `UIStringsScript.loc("Respawn")` (updating on `_on_input_device_changed`), disperse-block line via `UIStringsScript.loc(...)`, `knockout_count_changed` wiring, `show_stacked_toast` queue bridge, and `0:00`-readout suppression while the window is open (`_respawn_open`).
+- `game/src/missions/mission_controller.gd`: `_on_player_downed_started` arms the window, `_tick_respawn_delay` opens it at 5 s remaining (`downed` at zero is only the safety net); `_enter_respawn_loop` (never `_finish_run`); safe-room hold (`RESPAWN_HOLD_S=0.8` PORT_DECISION, `SAFE_ROOM_CLEAR_RADIUS_M=8.0`), `is_respawn_blocked` via `get_alert_state()` (`KNOCKED_OUT` guards skipped) + `respawn_block_override` test seam, `try_respawn` revive-at-standable-spawn (post-snap pose stored, re-snapped on teleport), `_spawn_dropped_loot` world actors (incl. `is_large_carry`), `_process` delay+hold polls with external-revive cleanup, KO lines queued via `hud.show_stacked_toast`.
+- `game/tests/e2e/e2e_s2_cleanout.gd` & `game/tests/test_t02_state_lifecycle.gd`: capture banking leg now drives `_finish_run("capture")` directly (identical banking & idempotency assertions); KO is no longer a capture path per Steam truth (`#333`, `SF-01`).
+- `game/tests/test_steam_parity_333.gd` (new, suite 151 in `run_tests.gd`): 40 headless checks covering every #333 acceptance item (including KB `[F]` & pad `[X]` hold prompts, 5 s arming, stacked-toast contents, cleanout sync, KO-guard skip, large-carry flag, and AudioManager exit cleanup).
+- `docs/FIDELITY_GAPS.md`: SF-01 marked RESOLVED (green-silhouette VFX KF069 noted as remaining open work).
+
+**Next:** PR for `#333` shipped from `feat/steam-parity-333`; proceed to Batch 2 (`#334`, `#278`, `#335`) and Batch 3 (`#336`, `#337`, `#338`) once merged.
+
 ## Session 2026-12-03/04 — 12-03 playtest sweep + Task-4 P1 start (READ FIRST)
 
 **Machine state on handoff:** `main` @ `47457a2` (= `origin/main`); 3 feature

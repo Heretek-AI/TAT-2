@@ -1014,6 +1014,14 @@ func _enter_downed() -> void:
 	if is_downed:
 		return
 	is_downed = true
+	# H-L05: a KO must not inherit a combat stagger or a partial interaction
+	# hold. `can_act()` returns false while `staggered or stagger_active`, so a
+	# revived player could stay locked out; `_interact_hold_sec` could complete
+	# an interaction started before the KO. Clear the full stagger state (timer
+	# + variant flags), the hold clock, and the astral movement mode.
+	end_stagger()
+	_interact_hold_sec = -1.0
+	astral_active = false
 	# PORT_DECISION #338: a held prop cannot ride the KO presentation; drop it.
 	if carried_prop != null:
 		drop_carried_prop()
@@ -1047,15 +1055,20 @@ func _tick_post_revive(delta: float) -> void:
 
 ## Single-player revive is not wired to any ability; this helper restores the
 ## thief (e.g. after a co-op help-up) and starts the real 3 s post-revive
-## cooldown value. Restored HP is full health: the real post-revive attribute
-## set (GE_SetPlayerAttributesAfterRecoverFromDowned) was not extracted, so
-## full restore is an assumption.
+## cooldown value.
+##
+## PORT_DECISION: restored HP is full health. The authored post-revive
+## attribute set `GE_SetPlayerAttributesAfterRecoverFromDowned` is not in the
+## extraction dump, so no ratio is invented; the port keeps the pre-existing
+## full restore until Wave 5 data work can source the authored value.
+const REVIVE_RESTORES_FULL_HEALTH: bool = true ## PORT_DECISION (see above).
 func revive() -> void:
 	is_downed = false
 	downed_timer = 0.0
 	_downed_fired = false
-	health = max_health
-	health_changed.emit(health, max_health)
+	if REVIVE_RESTORES_FULL_HEALTH:
+		health = max_health
+		health_changed.emit(health, max_health)
 	post_revive_ttl = post_revive_cooldown_s
 	revived.emit() # P2 hygiene: downed-cleared counterpart to downed_started/downed.
 	# Help-up clears the authored downed state (same fail-closed guard as above).

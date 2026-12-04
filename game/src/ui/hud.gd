@@ -1156,6 +1156,13 @@ func _setup_authored_toast() -> void:
 	if gs != null and gs.has_signal("knockout_count_changed"):
 		if not gs.is_connected("knockout_count_changed", set_knockout_count):
 			gs.connect("knockout_count_changed", set_knockout_count)
+	# H-C05.2: seed the skull from the live run state. Without this a HUD built
+	# after a KO (respawn/rebuild) shows no skull until the next knockout even
+	# though GameState.knockout_count already counts the run's KOs.
+	if gs != null:
+		var seeded_v: Variant = gs.get("knockout_count")
+		if seeded_v != null:
+			set_knockout_count(int(seeded_v))
 
 
 func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
@@ -1398,6 +1405,12 @@ func _exit_tree() -> void:
 		gs.disconnect("mission_letter_requested", _on_mission_letter_requested)
 	if gs != null and gs.has_signal("knockout_count_changed") and gs.is_connected("knockout_count_changed", set_knockout_count):
 		gs.disconnect("knockout_count_changed", set_knockout_count)
+	# H-C05.2: every signal connected in _setup_authored_toast must be released
+	# here; carried_loot_changed / vault_opened were left attached.
+	if gs != null and gs.has_signal("carried_loot_changed") and gs.is_connected("carried_loot_changed", _on_carried_loot_changed):
+		gs.disconnect("carried_loot_changed", _on_carried_loot_changed)
+	if gs != null and gs.has_signal("vault_opened") and gs.is_connected("vault_opened", _on_vault_opened):
+		gs.disconnect("vault_opened", _on_vault_opened)
 	var ic: Node = get_node_or_null("/root/InputContext")
 	if ic != null and ic.has_signal("device_changed") and ic.is_connected("device_changed", _on_input_device_changed):
 		ic.disconnect("device_changed", _on_input_device_changed)
@@ -1513,12 +1526,25 @@ func _build_compass_strip(root: Control) -> void:
 	# Steam knockout loop (SF-01, #333): skull death counter beside the
 	# top-center compass (KF056: skull + crossbones left of the compass line,
 	# one per KO). Text glyph (no authored icon proven); hidden at zero.
+	# H-C05.3: U+2620 is outside the shipping Latin faces (Raleway/Vision), so
+	# the label carries an explicit symbol-capable FontVariation. The port ships
+	# no U+2620 face; the platform symbol fonts are the documented fallback.
+	var skull_font: FontVariation = FontVariation.new()
+	skull_font.base_font = _sans if _sans != null else ThemeDB.fallback_font
+	var symbol_font: SystemFont = SystemFont.new()
+	symbol_font.font_names = PackedStringArray(["Noto Sans Symbols 2", "Symbola", "Noto Sans Symbols", "Segoe UI Symbol", "DejaVu Sans", "FreeSerif"])
+	symbol_font.allow_system_fallback = true
+	var skull_fallbacks: Array[Font] = [symbol_font]
+	skull_font.fallbacks = skull_fallbacks
 	skull_lbl = Label.new()
 	skull_lbl.name = "KnockoutSkullCounter"
-	skull_lbl.position = Vector2(-52, 0)
-	skull_lbl.custom_minimum_size = Vector2(52, 20)
+	# 96 px fits the widest expected row (`☠ x12`) at 16 px; the old 52 px box
+	# clipped the count.
+	skull_lbl.position = Vector2(-96, 0)
+	skull_lbl.custom_minimum_size = Vector2(96, 22)
 	skull_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	skull_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	skull_lbl.add_theme_font_override("font", skull_font)
 	skull_lbl.add_theme_font_size_override("font_size", 16)
 	skull_lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95, 0.95))
 	skull_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
@@ -2909,6 +2935,10 @@ func show_stacked_toast(text: String, eye_catching: bool = false) -> void:
 
 func show_result(won: bool, score: int, info: Dictionary) -> void:
 	set_downed_display(false, 0.0)
+	# H-C05.1: a run can resolve (timeout/door collapse) while the 5 s respawn
+	# window is open. Clear the hold prompt and block line before the PostMatch
+	# panel paints, or `[HOLD] RESPAWN` / the disperse line leak over it.
+	set_respawn_prompt(false, false)
 	if _lockpick_active:
 		_finish_lockpick(false)
 	if _map_open:
@@ -3180,18 +3210,36 @@ func set_thief_vision(enabled: bool) -> void:
 		call_deferred("_hide_all_loot_labels")
 
 
+## Last seconds of the authored 10 s bleed-out that Steam labels
+## `Time Until Respawn: 0:04..0:00` (KF053-KF055). The 10->5 bleed-out is
+## unlabelled.
+const RESPAWN_DISPLAY_MAX_S: float = 5.0
+
+
 func set_downed_display(active: bool, seconds: float) -> void:
 	if downed_lbl == null:
 		return
-	downed_lbl.visible = active
-	if active:
-		# Steam knockout loop (SF-01, #333): authored `ST_HUD.RespawnTimer`
-		# (`Time Until Respawn: {Time}`, KF053/KF054/KF067). The port's 10 s
-		# authored bleed-out (GE_GrantPlayerDowned_Duration) is the full KO
-		# window; only the last 5 s are the respawn countdown, so the readout
-		# caps at 0:04.
+	# H-M21 (KF053-KF055): the authored 10 s bleed-out is not the respawn
+	# countdown. Steam shows the readout only for the final 5 s (0:04..0:00);
+	# during 10->5 the label is hidden rather than frozen at 0:04.
+	var show: bool = active and seconds <= RESPAWN_DISPLAY_MAX_S + 0.001
+	downed_lbl.visible = show
+	if show:
+		# 5.0/4.0 -> 0:04, 3.0 -> 0:03, 0.0 -> 0:00 (the exact Steam window).
 		var shown: int = mini(maxi(int(ceil(seconds)), 0), 4)
 		downed_lbl.text = UIStringsScript.st_template("ST_HUD", "RespawnTimer", "Time Until Respawn: {Time}", {"Time": "0:%02d" % shown})
+
+
+## Per-frame respawn readout, split out of `_process` so a process-level test
+## can drive the suppression that H-M21 got wrong. Visibility is owned by
+## `set_downed_display` (hidden above 5 s), not by `_respawn_open`: the prompt
+## and the 0:04..0:00 readout are shown together.
+func _update_downed_readout(p: Node) -> void:
+	if p == null or downed_lbl == null:
+		return
+	if not p.has_method("downed_remaining"):
+		return
+	set_downed_display(p.get("is_downed") == true, float(p.call("downed_remaining")))
 
 
 ## Steam knockout loop (SF-01, #333): skull counter beside the compass (KF056).
@@ -3874,11 +3922,9 @@ func _process(delta: float) -> void:
 		if p.has_method("is_thief_vision_active"):
 			set_thief_vision(p.call("is_thief_vision_active") == true)
 		if p.has_method("downed_remaining") and downed_lbl != null:
-			var downed_now: bool = p.get("is_downed") == true
-			# Suppressed while the respawn window is open (see _respawn_open):
-			# the hold prompt owns the screen and the expired 0:00 readout
-			# must not print beside it.
-			set_downed_display(downed_now and not _respawn_open, float(p.call("downed_remaining")))
+			# H-M21: set_downed_display hides the readout above 5 s and shows
+			# 0:04..0:00 while the respawn window is open.
+			_update_downed_readout(p)
 		if is_npc_dialogue_open():
 			# The conversation panel owns the frame; no world prompt behind it.
 			_set_prompt("")

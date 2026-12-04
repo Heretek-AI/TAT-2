@@ -76,6 +76,26 @@ static func stashed_text(loot_name: String) -> String:
 		"You stashed the {MajorLootName}!", {"MajorLootName": loot_name})
 
 
+## Authored drop line: `ST_Toasts.MajorLootDropped` (`{PlayerName} dropped the {MajorLootName}!`).
+static func dropped_text(player_name: String, loot_name: String) -> String:
+	return UIStrings.st_template("ST_Toasts", "MajorLootDropped", "{PlayerName} dropped the {MajorLootName}!", {"PlayerName": player_name, "MajorLootName": loot_name})
+
+
+## Authored objective revert line: `ST_Toasts.QuestObjectiveUncomplete`.
+static func objective_reverted_text() -> String:
+	return UIStrings.st_text("ST_Toasts", "QuestObjectiveUncomplete", "Quest objective is no longer complete.")
+
+
+## Authored KO line: `ST_Toasts.PlayerKnockedOutByGuard` (`{PlayerName} was knocked out by the guards`).
+static func knocked_out_text(player_name: String) -> String:
+	return UIStrings.st_template("ST_Toasts", "PlayerKnockedOutByGuard", "{PlayerName} was knocked out by the guards", {"PlayerName": player_name})
+
+
+## Authored respawned line: `ST_Toasts.PlayerRespawned` (`{PlayerName} has respawned`).
+static func respawned_text(player_name: String) -> String:
+	return UIStrings.st_template("ST_Toasts", "PlayerRespawned", "{PlayerName} has respawned", {"PlayerName": player_name})
+
+
 ## Show the authored major-loot toast for the local player. `icon_res` is the
 ## authored per-item icon when a decoded PNG exists; empty uses the authored
 ## major-loot glyph.
@@ -94,6 +114,25 @@ func show_major_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 func show_stashed_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 	var icon: String = icon_res if icon_res != "" else STASH_ICON
 	return show_text(stashed_text(loot_name), icon, false, "DepositedMajorLoot_Local")
+
+
+## Steam knockout loop (SF-01, #333): toast one dropped entry (KF100).
+func show_dropped_loot(player_name: String, loot_name: String) -> Dictionary:
+	return show_text(dropped_text(player_name, loot_name), MAJOR_LOOT_ICON, true, "MajorLootDropped")
+
+
+## Steam knockout loop (SF-01, #333): toast the objective revert (KF100).
+func show_objective_reverted() -> Dictionary:
+	return show_text(objective_reverted_text(), STASH_ICON, true, "QuestObjectiveUncomplete")
+
+
+## Steam knockout loop (SF-01, #333): KO + respawned toasts (KF053/KF056).
+func show_knocked_out(player_name: String) -> Dictionary:
+	return show_text(knocked_out_text(player_name), MAJOR_LOOT_ICON, true, "PlayerKnockedOutByGuard")
+
+
+func show_respawned(player_name: String) -> Dictionary:
+	return show_text(respawned_text(player_name), STASH_ICON, false, "PlayerRespawned")
 
 
 ## Generic authored toast: text already localised by the caller.

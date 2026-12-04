@@ -8135,6 +8135,7 @@ func _initialize() -> void:
 		["148", "Stealth fairy arrival-blocked noise uses documented fail radius", "res://tests/probe_fairy_fail_radius.gd", "FAIRY_FAIL_RADIUS_PROBE"],
 		["149", "Scene-variant traits+flags consumed from TATSceneVariantConfig (#287)", "res://tests/probe_scene_variant_traits.gd", "SV_TRAITS PROBE PASS"],
 		["150", "Spawner RequireVariant links gate spawning after overrides and flags (#262)", "res://tests/probe_spawner_require_variant.gd", "SV_REQUIRE PROBE PASS"],
+		["151", "Steam parity #333 knockout/respawn loop: 5 s timer, hold-respawn, disperse block, skull, loot drop/recovery", "res://tests/test_steam_parity_333.gd", "STEAM_PARITY_333_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

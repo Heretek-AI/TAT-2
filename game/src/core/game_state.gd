@@ -11,6 +11,7 @@ signal state_changed(new_state: String)
 signal objectives_updated()
 signal mission_letter_requested(title: String, intro_text: String)
 signal clue_facts_changed()
+signal knockout_count_changed(count: int)
 ## Emitted when the two-phase run clock changes phase (main -> endgame ->
 ## resolved). HUD/pause screens may poll GameState.phase instead; the signal is
 ## for QA and future listeners.
@@ -147,6 +148,11 @@ var quest_item_acquired: bool = false
 var ever_spotted: bool = false
 var ever_chased: bool = false
 var takedowns: int = 0
+## Steam full-mission knockout loop (SF-01, #333): knockouts never end the run.
+## Each KO increments this counter (the skull row beside the top-center
+## compass, KF056/KF067) and survives until reset_run. Stashed value is kept;
+## carried loot drops into the world via drop_carried_loot_for_knockout().
+var knockout_count: int = 0
 var player_light_visibility: float = 0.2 # 0.0 shadow .. 1.0 bright
 
 
@@ -367,6 +373,7 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	ever_spotted = false
 	ever_chased = false
 	takedowns = 0
+	knockout_count = 0
 	player_light_visibility = 0.2
 	state = "playing"
 	state_changed.emit(state)
@@ -403,6 +410,53 @@ func notify_carried_loot_changed() -> void:
 
 func notify_stash_changed() -> void:
 	stash_changed.emit(maxi(stashed_loot_value, 0))
+
+
+## Steam knockout loop (SF-01, #333): record one KO. The skull counter beside
+## the compass increments per KO (KF056); stashed value is untouched.
+func record_knockout() -> int:
+	knockout_count = maxi(knockout_count, 0) + 1
+	knockout_count_changed.emit(knockout_count)
+	return knockout_count
+
+
+## Steam knockout loop (SF-01, #333): drop all carried loot into the world.
+## Returns the dropped entries (in pickup order) so the caller can spawn world
+## actors and toast `<Player> dropped the <Item>!` per entry (KF100). Carried
+## slots clear, the gross counters give back the dropped value/count, and any
+## completed quest objective re-opens (`Quest objective is no longer complete.`,
+## KF100) so the player can walk back and re-collect it (KF101). Stashed value
+## is kept. Emits objectives_updated + carried/loot signals when anything moved.
+func drop_carried_loot_for_knockout() -> Array:
+	var dropped: Array = carried_loot.duplicate(true)
+	if dropped.is_empty():
+		return dropped
+	var dropped_value: int = 0
+	for entry_v: Variant in dropped:
+		if entry_v is Dictionary:
+			dropped_value += maxi(int((entry_v as Dictionary).get("value", 0)), 0)
+	carried_loot = []
+	loot_value = maxi(loot_value - dropped_value, 0)
+	loot_collected = maxi(loot_collected - dropped.size(), 0)
+	carried_tracking_active = false if carried_loot.is_empty() else carried_tracking_active
+	var reverted: bool = false
+	if quest_item_acquired:
+		quest_item_acquired = false
+		reverted = true
+	for i: int in range(mission_objectives.size()):
+		var entry: Dictionary = mission_objectives[i]
+		var eid: String = str(entry.get("id", ""))
+		if eid == "vault_main" or eid == "contract_main" or eid == "set_main" or eid.begins_with("set_item_"):
+			if entry.get("done") == true or int(entry.get("current", 0)) > 0:
+				entry["current"] = 0
+				entry["done"] = false
+				mission_objectives[i] = entry
+				reverted = true
+	notify_carried_loot_changed()
+	loot_changed.emit(loot_collected, loot_needed, loot_value)
+	if reverted:
+		objectives_updated.emit()
+	return dropped
 
 
 func is_main_phase() -> bool:

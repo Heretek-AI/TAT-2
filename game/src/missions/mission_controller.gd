@@ -54,6 +54,7 @@ const LoadingScreenScript := preload("res://src/ui/loading_screen.gd")
 const LedgerUIScript := preload("res://src/ui/ledger_ui.gd")
 const MobileTouchUIScript := preload("res://src/ui/mobile_touch_ui.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
+const UIToastScript := preload("res://src/ui/ui_toast.gd")
 const VineLockScript := preload("res://src/devices/vine_lock.gd")
 
 ## P1-W (KF28/KF29): authored Guildhall foyer lockdown actors, by cooked id.
@@ -3918,6 +3919,9 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 		print("TAT-2 contract anchor: pos=", spawn_anchor, " source=legacy_first_with_floor",
 			" (safe-room spawn kept separate)")
 	player.position = spawn
+	_run_spawn_pos = spawn
+	_run_spawn_yaw = spawn_yaw
+	_have_run_spawn = true
 	if have_yaw:
 		player.rotation = Vector3(0.0, spawn_yaw, 0.0)
 	print("TAT-2 player spawn: source=", fallback_spawn_source, " pos=", spawn, " yaw=", (spawn_yaw if have_yaw else "legacy"), " headroom_clear=", fallback_spawn_headroom_clear, " forward_clear=", fallback_spawn_forward_clear)
@@ -5417,6 +5421,7 @@ func _segment_hits_aabb(a: Vector3, b: Vector3, mn: Vector3, mx: Vector3) -> boo
 
 func _process(delta: float) -> void:
 	if GameState.state == "playing":
+		_tick_respawn_hold(delta)
 		# W7E: only the active phase ticks. Main keeps the P1 timer-during-letter
 		# grace (the start letter is read-only); the endgame never gets that
 		# grace — the magic door is already open and its 20 minutes run.
@@ -5461,6 +5466,32 @@ func _process(delta: float) -> void:
 		if rain_node != null:
 			WeatherVisuals.snap_rain_to(rain_node, player)
 			WeatherVisuals.update_rain_occlusion(rain_node, player)
+
+
+## Steam hold-to-respawn poll (SF-01): holding interact for RESPAWN_HOLD_S
+## respawns when the safe room is clear. The block line refreshes live while
+## the window is open (guards walk in/out). Headless tests drive try_respawn()
+## directly; this poll only fires on a real held input.
+func _tick_respawn_hold(delta: float) -> void:
+	if not _respawn_pending:
+		return
+	_refresh_respawn_prompt()
+	if is_respawn_blocked():
+		_respawn_hold_t = 0.0
+		return
+	if Input.is_action_pressed("interact"):
+		_respawn_hold_t += delta
+		if _respawn_hold_t >= RESPAWN_HOLD_S:
+			try_respawn()
+	else:
+		_respawn_hold_t = 0.0
+
+
+## Test seam: pin the safe-room spawn without a level load.
+func set_test_spawn_pos(pos: Vector3, yaw: float = 0.0) -> void:
+	_run_spawn_pos = pos
+	_run_spawn_yaw = yaw
+	_have_run_spawn = true
 
 
 ## W7E phase boundary: objective completion summons every authored escape
@@ -5661,9 +5692,180 @@ const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
 
 ## RE-N-08 thin wrapper: capture keeps only the stashed value, no reward, and
 ## is now guarded exactly like every other failure path.
+##
+## Steam knockout loop (SF-01, #333): a KO never ends the run (Steam completes
+## a victorious heist with 5 KOs). The KO records the skull counter, drops all
+## carried loot into the world (KF100, objective reverts so it can be
+## re-collected, KF101) and opens the hold-to-respawn window at the safe room
+## (KF055, blocked while an enemy is inside the safe room, KF068). The run only
+## fails on timeout / door collapse; `_finish_run("capture")` stays available
+## for those explicit failure paths. PORT_DECISION: hold duration.
+const RESPAWN_COUNTDOWN_S: float = 5.0 ## Steam `Time Until Respawn: 0:04..0:00` (S18/S22).
+const RESPAWN_HOLD_S: float = 0.8 ## Hold-to-respawn press duration (no authored value proven).
+const SAFE_ROOM_CLEAR_RADIUS_M: float = 8.0 ## Enemy-disperse check radius around the safe-room spawn.
+var _respawn_pending: bool = false
+var _respawn_hold_t: float = 0.0
+var _run_spawn_pos: Vector3 = Vector3.ZERO
+var _run_spawn_yaw: float = 0.0
+var _have_run_spawn: bool = false
+var _dropped_cache: Array = []
+var _last_ko_toasts: Array[String] = []
+## Test seam: -1 = live guard scan, 0 = force clear, 1 = force blocked.
+var respawn_block_override: int = -1
 func _on_player_downed() -> void:
 	_play_knockout_gloat()
-	_finish_run("capture")
+	_enter_respawn_loop()
+
+
+## Steam knockout loop (SF-01, #333): KO bookkeeping shared by the live signal
+## and the headless test seam. Never finishes the run.
+func _enter_respawn_loop() -> void:
+	if GameState.state != "playing":
+		return
+	if _respawn_pending:
+		return
+	var player_name: String = GameState.player_display_name()
+	GameState.record_knockout()
+	var ko_pos: Vector3 = _run_spawn_pos
+	if player != null and (player is Node3D):
+		ko_pos = (player as Node3D).global_position
+	var dropped: Array = GameState.drop_carried_loot_for_knockout()
+	_dropped_cache = dropped
+	_spawn_dropped_loot(dropped, ko_pos)
+	_respawn_pending = true
+	_respawn_hold_t = 0.0
+	_last_ko_toasts = _knockout_toast_lines(player_name, dropped)
+	if hud != null:
+		if hud.has_method("set_downed_display"):
+			hud.call("set_downed_display", false, 0.0)
+		if hud.has_method("show_toast"):
+			for line: String in _last_ko_toasts:
+				hud.call("show_toast", line)
+		_refresh_respawn_prompt()
+	print("TAT-2 knockout: count=%d dropped=%d state=playing (respawn loop)" % [GameState.knockout_count, dropped.size()])
+
+
+## Headless/test seam for the Steam KO loop (same path as _on_player_downed
+## without requiring a downed player signal).
+func debug_knockout_for_test() -> Dictionary:
+	_enter_respawn_loop()
+	return {
+		"knockout_count": GameState.knockout_count,
+		"dropped": _dropped_cache.duplicate(true),
+		"respawn_pending": _respawn_pending,
+	}
+
+
+func _toast_knockout(player_name: String, dropped: Array) -> void:
+	if hud == null or not hud.has_method("show_toast"):
+		return
+	for line: String in _knockout_toast_lines(player_name, dropped):
+		hud.call("show_toast", line)
+
+
+## Steam KO toast lines (SF-01, KF053/KF100), recorded for the headless seam.
+func _knockout_toast_lines(player_name: String, dropped: Array) -> Array[String]:
+	var lines: Array[String] = [UIToastScript.knocked_out_text(player_name)]
+	for entry_v: Variant in dropped:
+		if entry_v is Dictionary:
+			var label: String = str((entry_v as Dictionary).get("display_name", (entry_v as Dictionary).get("name", "loot")))
+			lines.append(UIToastScript.dropped_text(player_name, label))
+	if not dropped.is_empty():
+		lines.append(UIToastScript.objective_reverted_text())
+	return lines
+
+
+## Steam safe-room disperse block (SF-01, KF068): while the respawn window is
+## open, an enemy inside the safe room blocks the hold prompt.
+func is_respawn_blocked() -> bool:
+	if respawn_block_override == 1:
+		return true
+	if respawn_block_override == 0:
+		return false
+	if not is_inside_tree():
+		return false
+	var tree := get_tree()
+	if tree == null:
+		return false
+	var center: Vector3 = _run_spawn_pos if _have_run_spawn else Vector3.ZERO
+	if not _have_run_spawn and player != null and (player is Node3D):
+		center = (player as Node3D).global_position
+	for g: Variant in tree.get_nodes_in_group("guards"):
+		if not (g is Node3D):
+			continue
+		var gn: Node = g as Node
+		if gn.has_method("is_knocked_out") and bool(gn.call("is_knocked_out")):
+			continue
+		if gn.has_method("state_name") and str(gn.call("state_name")) == "downed":
+			continue
+		if ((g as Node3D).global_position - center).length() <= SAFE_ROOM_CLEAR_RADIUS_M:
+			return true
+	return false
+
+
+func _refresh_respawn_prompt() -> void:
+	if hud != null and hud.has_method("set_respawn_prompt"):
+		hud.call("set_respawn_prompt", _respawn_pending, _respawn_pending and is_respawn_blocked())
+
+
+## Steam hold-to-respawn (SF-01, KF055/KF068). Blocked while an enemy is inside
+## the safe room. On success the player revives at the safe-room spawn with
+## full health, the prompt clears, and the skull counter (already incremented
+## at KO time) stays beside the compass.
+func try_respawn() -> bool:
+	if not _respawn_pending:
+		return false
+	if GameState.state != "playing":
+		return false
+	if is_respawn_blocked():
+		_refresh_respawn_prompt()
+		return false
+	_respawn_pending = false
+	_respawn_hold_t = 0.0
+	if player != null:
+		if _have_run_spawn and (player is Node3D):
+			(player as Node3D).global_position = _run_spawn_pos
+			player.rotation = Vector3(0.0, _run_spawn_yaw, 0.0)
+		if player.has_method("revive"):
+			player.call("revive")
+	if hud != null:
+		if hud.has_method("set_respawn_prompt"):
+			hud.call("set_respawn_prompt", false, false)
+		if hud.has_method("show_toast"):
+			hud.call("show_toast", UIToastScript.respawned_text(GameState.player_display_name()))
+	return true
+
+
+## Spawn one world loot actor per dropped entry at the KO position so the haul
+## can be walked back and re-collected (SF-01, KF101). Best effort: without a
+## tree (headless seam) the entries stay in _dropped_cache and recovery is
+## proven through re-carry, not nodes.
+func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
+	if dropped.is_empty() or not is_inside_tree():
+		return
+	var LootItemScript: GDScript = load("res://src/interact/loot_item.gd") as GDScript
+	if LootItemScript == null:
+		return
+	var i: int = 0
+	for entry_v: Variant in dropped:
+		if not (entry_v is Dictionary):
+			continue
+		var entry: Dictionary = entry_v as Dictionary
+		var item: Area3D = LootItemScript.new() as Area3D
+		item.set("item_name", str(entry.get("name", "Dropped Loot")))
+		item.set("display_name", str(entry.get("display_name", entry.get("name", "Dropped Loot"))))
+		item.set("value", int(entry.get("value", 0)))
+		item.set("loot_tier", str(entry.get("tier", "minor")))
+		item.set("is_quest_item", bool(entry.get("is_quest_item", false)))
+		item.set("loot_tag", str(entry.get("loot_tag", "")))
+		item.set("mesh_path", str(entry.get("mesh_path", "")))
+		item.set("carry_mesh_path", str(entry.get("carry_mesh_path", "")))
+		item.set("objective_id", str(entry.get("objective_id", "")))
+		item.set_meta("knockout_drop", true)
+		var offset: Vector3 = Vector3(float(i % 3) * 0.6 - 0.6, 0.5, float(i / 3) * 0.6)
+		item.position = ko_pos + offset
+		add_child(item)
+		i += 1
 
 
 ## Voices the authored `ThiefObserved/ChasingThiefKnockOutThief` gloat through

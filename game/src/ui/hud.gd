@@ -284,6 +284,11 @@ var disguise_vignette: TextureRect
 var thief_vision_overlay: ColorRect
 var clue_toast_lbl: Label
 var downed_lbl: Label
+## Steam knockout loop (SF-01, #333): skull death counter beside the compass
+## (KF056) + hold-to-respawn prompt (KF055/KF068) + safe-room block line.
+var skull_lbl: Label
+var respawn_lbl: Label
+var respawn_block_lbl: Label
 ## W7E two-phase HUD: gold door banner shown only during the endgame window.
 var door_lbl: Label
 var lockpick_bar: ProgressBar
@@ -962,6 +967,36 @@ func _ready() -> void:
 	downed_lbl.visible = false
 	_root.add_child(downed_lbl)
 
+	# Steam knockout loop (SF-01, #333): `[X] [HOLD] RESPAWN` (KF055) + the
+	# safe-room enemy-disperse block line (KF068). Centre-screen prompt shown
+	# only during the respawn window; the block line only when an enemy is
+	# inside the safe room.
+	respawn_lbl = Label.new()
+	respawn_lbl.name = "RespawnPrompt"
+	respawn_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	respawn_lbl.position = Vector2(-280, -20)
+	respawn_lbl.custom_minimum_size = Vector2(560, 36)
+	respawn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	respawn_lbl.add_theme_font_size_override("font_size", 22)
+	respawn_lbl.add_theme_color_override("font_color", Color(0.62, 0.66, 1.0))
+	respawn_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	respawn_lbl.add_theme_constant_override("shadow_offset_x", 2)
+	respawn_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	respawn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	respawn_lbl.visible = false
+	_root.add_child(respawn_lbl)
+	respawn_block_lbl = Label.new()
+	respawn_block_lbl.name = "RespawnBlockMessage"
+	respawn_block_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	respawn_block_lbl.position = Vector2(-360, 16)
+	respawn_block_lbl.custom_minimum_size = Vector2(720, 28)
+	respawn_block_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	respawn_block_lbl.add_theme_font_size_override("font_size", 15)
+	respawn_block_lbl.add_theme_color_override("font_color", Color(0.62, 0.66, 1.0, 0.9))
+	respawn_block_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	respawn_block_lbl.visible = false
+	_root.add_child(respawn_block_lbl)
+
 	# W7E door banner (endgame only). Sits below the downed countdown so both
 	# can never overlap; the countdown in the objective strip stays the compact
 	# form while this spells out the collapsed-door rule.
@@ -1087,6 +1122,9 @@ func _setup_authored_toast() -> void:
 	if gs != null and gs.has_signal("carried_loot_changed"):
 		if not gs.is_connected("carried_loot_changed", _on_carried_loot_changed):
 			gs.connect("carried_loot_changed", _on_carried_loot_changed)
+	if gs != null and gs.has_signal("knockout_count_changed"):
+		if not gs.is_connected("knockout_count_changed", set_knockout_count):
+			gs.connect("knockout_count_changed", set_knockout_count)
 
 
 func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
@@ -1284,6 +1322,8 @@ func _on_input_device_changed(_device: String) -> void:
 	if _map_foot_lbl != null:
 		_map_foot_lbl.text = InputGlyphs.format_legend(
 			UIStringsScript.loc("[LMB] PLACE WAYPOINT   ·   [TAB] / [ESC] CLOSE MAP"), MAP_LEGEND_ACTIONS)
+	if respawn_lbl != null and respawn_lbl.visible:
+		respawn_lbl.text = _respawn_hold_prompt_text()
 
 
 func _exit_tree() -> void:
@@ -1293,6 +1333,8 @@ func _exit_tree() -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null and gs.has_signal("mission_letter_requested") and gs.is_connected("mission_letter_requested", _on_mission_letter_requested):
 		gs.disconnect("mission_letter_requested", _on_mission_letter_requested)
+	if gs != null and gs.has_signal("knockout_count_changed") and gs.is_connected("knockout_count_changed", set_knockout_count):
+		gs.disconnect("knockout_count_changed", set_knockout_count)
 	var ic: Node = get_node_or_null("/root/InputContext")
 	if ic != null and ic.has_signal("device_changed") and ic.is_connected("device_changed", _on_input_device_changed):
 		ic.disconnect("device_changed", _on_input_device_changed)
@@ -1405,6 +1447,23 @@ func _build_compass_strip(root: Control) -> void:
 	_compass_poi_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_compass_poi_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	compass_box.add_child(_compass_poi_layer)
+	# Steam knockout loop (SF-01, #333): skull death counter beside the
+	# top-center compass (KF056: skull + crossbones left of the compass line,
+	# one per KO). Text glyph (no authored icon proven); hidden at zero.
+	skull_lbl = Label.new()
+	skull_lbl.name = "KnockoutSkullCounter"
+	skull_lbl.position = Vector2(-52, 0)
+	skull_lbl.custom_minimum_size = Vector2(52, 20)
+	skull_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	skull_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	skull_lbl.add_theme_font_size_override("font_size", 16)
+	skull_lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95, 0.95))
+	skull_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	skull_lbl.add_theme_constant_override("shadow_offset_x", 1)
+	skull_lbl.add_theme_constant_override("shadow_offset_y", 1)
+	skull_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	skull_lbl.visible = false
+	compass_box.add_child(skull_lbl)
 	var poi_sheet: Texture2D = ResourceLoader.load("res://assets/ue/Raw/Art/UI/HUD/T_Compass_PoI_IconSheet.png") as Texture2D
 	if poi_sheet != null:
 		_poi_gold_tex = AtlasTexture.new()
@@ -2891,7 +2950,58 @@ func set_downed_display(active: bool, seconds: float) -> void:
 		return
 	downed_lbl.visible = active
 	if active:
-		downed_lbl.text = UIStringsScript.loc("DOWNED — %ds") % maxi(0, int(ceil(seconds))) ## PORT COPY (no authored row)
+		# Steam knockout loop (SF-01, #333): authored `ST_HUD.RespawnTimer`
+		# (`Time Until Respawn: {Time}`, KF053/KF054/KF067). The port's 10 s
+		# authored bleed-out (GE_GrantPlayerDowned_Duration) is the full KO
+		# window; only the last 5 s are the respawn countdown, so the readout
+		# caps at 0:04.
+		var shown: int = mini(maxi(int(ceil(seconds)), 0), 4)
+		downed_lbl.text = UIStringsScript.st_template("ST_HUD", "RespawnTimer", "Time Until Respawn: {Time}", {"Time": "0:%02d" % shown})
+
+
+## Steam knockout loop (SF-01, #333): skull counter beside the compass (KF056).
+## Hidden at zero; `xN` once the run has knockouts.
+func set_knockout_count(count: int) -> void:
+	if skull_lbl == null:
+		return
+	var n: int = maxi(count, 0)
+	skull_lbl.visible = n > 0
+	skull_lbl.text = "☠" if n == 1 else "☠ x%d" % n
+
+
+func knockout_skull_text() -> String:
+	if skull_lbl == null:
+		return ""
+	return skull_lbl.text if skull_lbl.visible else ""
+
+
+func _respawn_hold_prompt_text() -> String:
+	var hold_respawn: String = UIStringsScript.st_template("ST_HUD", "Interact.HoldAction", "[Hold] {action}", {"action": UIStringsScript.loc("Respawn")}).to_upper()
+	return InputGlyphs.prompt("interact", hold_respawn)
+
+
+## Steam knockout loop (SF-01, #333): `[F]/[X] [HOLD] RESPAWN` via
+## `InputGlyphs.prompt("interact", ...)` + `ST_HUD.Interact.HoldAction` +
+## authored `Respawn` (KF055), or the blocked variant with authored
+## `An enemy exists within the safe room, wait for them to disperse` (KF068).
+func set_respawn_prompt(visible: bool, blocked: bool = false) -> void:
+	if respawn_lbl != null:
+		respawn_lbl.visible = visible
+		if visible:
+			respawn_lbl.text = _respawn_hold_prompt_text()
+	if respawn_block_lbl != null:
+		respawn_block_lbl.visible = visible and blocked
+		if visible and blocked:
+			respawn_block_lbl.text = UIStringsScript.loc("An enemy exists within the safe room, wait for them to disperse")
+
+
+func respawn_prompt_text() -> String:
+	var out: String = ""
+	if respawn_lbl != null and respawn_lbl.visible:
+		out += respawn_lbl.text
+	if respawn_block_lbl != null and respawn_block_lbl.visible:
+		out += "|" + respawn_block_lbl.text
+	return out
 
 
 func show_clue_toast(title: String, body: String) -> void:

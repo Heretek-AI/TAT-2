@@ -1916,7 +1916,17 @@ func _build_footstep_pools() -> void:
 ## Den is timber; the Guildhall route is wet cobblestone outside and marble
 ## stone inside; Elway Manor is stone outside and parquet timber inside. The
 ## indoor test is a ceiling probe, so no gameplay state is touched.
+##
+## H-H08: the map rule supplies only the default for the generic families.
+## Carpet/Glass/Metal are physical evidence from the collider under the
+## player and must win over that default, otherwise an authored carpet, glass
+## or metal surface is silently replayed as wet/stone/wood (the scout probe
+## reproduced guildhall+carpet -> wet). The map rule stays authoritative for
+## stone/wood/wet so the outdoors/indoors split is unchanged.
 func _scene_surface(preferred: String) -> String:
+	var p: String = preferred.to_lower().strip_edges()
+	if p == "carpet" or p == "glass" or p == "metal":
+		return p
 	var gs: Node = get_node_or_null("/root/GameState")
 	var map_id: String = str(gs.get("active_map_id")) if gs != null else ""
 	if map_id == "thieves_den":
@@ -1925,7 +1935,6 @@ func _scene_surface(preferred: String) -> String:
 		return "stone" if _is_indoor() else "wet"
 	if map_id == "old_manor":
 		return "wood" if _is_indoor() else "stone"
-	var p: String = preferred.to_lower().strip_edges()
 	return p if FOOTSTEP_SURFACE_KEYS.has(p) else "stone"
 
 
@@ -1945,8 +1954,15 @@ func _is_indoor() -> bool:
 	var excluded: Array[RID] = []
 	if player is CollisionObject3D:
 		var body: CollisionObject3D = player as CollisionObject3D
-		excluded.append_array(body.get_collision_exceptions())
 		excluded.append(body.get_rid())
+		# H-H08: get_collision_exceptions() is Array[PhysicsBody3D]; the ray
+		# query needs RIDs. The old append_array() read it as Array[RID] and
+		# raised "Cannot assign Array[PhysicsBody3D] to Array[RID]" at runtime.
+		# Read each exception's RID instead; the exclusion set is identical.
+		if body is PhysicsBody3D:
+			for other: PhysicsBody3D in (body as PhysicsBody3D).get_collision_exceptions():
+				if other != null:
+					excluded.append(other.get_rid())
 	q.exclude = excluded
 	return not world.direct_space_state.intersect_ray(q).is_empty()
 

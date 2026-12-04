@@ -200,13 +200,15 @@ var path_override: String = ""
 
 ## Last XP award detail (#100 noisy no-XP signal). Every
 ## record_contract_complete() call — credited or skipped — replaces this with
-## {awarded, reason, ...}; a no-credit run (free play / Cleanout / side
-## mission) records awarded=0 with the mode named instead of vanishing
-## silently. Query it with last_xp_award_detail(); a skipped run additionally
-## warns once per reason per instance (see _record_no_xp).
+## {awarded, reason, ...}; a no-credit run (Cleanout / side mission) records
+## awarded=0 with the mode named instead of vanishing silently. A No Contract
+## (free-play) getaway is credited with no_contract=true (KF104-KF105).
+## Query it with last_xp_award_detail(); a skipped run additionally warns once
+## per reason per instance (see _record_no_xp).
 var _last_xp_award: Dictionary = {}
 ## Reasons already warned about (per instance): the no-XP warning fires once
-## per reason so a free-play session does not spam the log once per contract.
+## per reason so a Cleanout/side-mission session does not spam the log once
+## per contract.
 var _no_xp_warned: Dictionary = {}
 ## #99 payout-ledger eviction signal. The 128-entry applied_matches ring evicts
 ## oldest-first; an evicted id CAN re-bank after 128 other runs (by design, far
@@ -1137,9 +1139,8 @@ func _settle_pending_on_load() -> void:
 ## not an object (null, array, string — an empty `{}` is valid) is quarantined
 ## to `<path>.corrupt-<unix_ts>` and reported through `load_failed` +
 ## has_load_failure(). That boot keeps the in-memory defaults and **does not
-## write them back**, so the player's bytes are never replaced by a fresh
-## profile; a later explicit write_save() (a settings change) is allowed
-## because the original is already preserved.
+## write them back**: write_save() fails closed while the failure is live, so
+## the player's bytes are never replaced by a fresh profile.
 func load_save() -> void:
 	_load_failed = false
 	load_failure = {}
@@ -1263,7 +1264,16 @@ func _quarantine_bad_save(path: String) -> String:
 ## read-back text to match what was written and to parse as a JSON object, then
 ## rename it into place. Returns the first failure; nothing is renamed on a bad
 ## write, so a truncated or short (ENOSPC) write can never become the save.
+##
+## H-H09: after a failed load the on-disk profile is unknown/corrupt, so a
+## write is refused outright (ERR_FILE_CORRUPT). Defaults stay live in memory
+## for the boot but are never minted over a profile the player did not get to
+## recover first. This also covers the quarantine-copy-failed path where the
+## original bytes are still at save_path().
 func write_save() -> Error:
+	if _load_failed:
+		push_warning("[save_system] refusing to write: the save on disk failed to load; its bytes are preserved and defaults are memory-only this boot")
+		return ERR_FILE_CORRUPT
 	var tmp: String = tmp_path()
 	var target: String = save_path()
 	var f: FileAccess = FileAccess.open(tmp, FileAccess.WRITE)
@@ -1326,21 +1336,24 @@ func _remove_file(path: String) -> void:
 ## score argument is kept for the completion record, never for the award).
 ## The weights are authored in project_settings.json, but the capture carries
 ## no composition formula, so the composition below is a PORT DECISION:
-##   base   = contracts_xp + mission_xp + win_xp + time_xp
+##   base    = contracts_xp + mission_xp + win_xp + time_xp
+##             + major_loot_xp * majors + minor_loot_xp * minors
 ##   time_xp = clamp(xp_per_minute * elapsed_minutes, 0, maximum_time_in_game_xp)
-##   award  = round(base * difficulty_xp_multiplier)  [+ FTUE credit]
+##   award   = round(base * difficulty_xp_multiplier)  [+ FTUE credit]
 ## The last_xp_award_detail() record stores the post-clamp delta the profile
 ## actually gains (a capped run banks only the headroom); the pre-clamp figure
 ## survives alongside as calculated, so ordinary awards read identically.
-## At the authored weights a Novice escape with no time bonus is 20+20+80 =
-## 120 XP; Thief doubles it, Master triples it.
+## At the authored weights a Novice escape with no time bonus and no loot is
+## 20+20+80 = 120 XP; Thief doubles it, Master triples it.
 ##
-## Free play never banks progression (AGENTS rule 7), and a first-class
-## Cleanout banks the haul but earns no campaign credit: the award and the
-## completion row are skipped through the same GameState.run_credits_contract()
-## gate, so a direct call cannot farm XP for either mode. The production escape
-## paths call through unconditionally so the skip lands in last_xp_award_detail()
-## (and the log) instead of vanishing at the caller gate.
+## H-H09 / KF104-KF105: the Steam XP BREAKDOWN for the reference Contract-
+## Inactive ("No Contract") getaway is +150 XP: Getaway Successful 100
+## (contracts 20 + win 80), Mission 20, Major Loot 12, Minor Loot 18. Loot XP
+## is therefore part of the award, and a No Contract run still earns the
+## getaway/mission/loot award; only the contract completion row is withheld
+## (KF104 renders "Contract Inactive"). A first-class Cleanout / side-mission
+## row keeps the old no-credit behavior: it banks the haul but earns no
+## campaign credit, recorded loudly through _record_no_xp().
 ##
 ## `elapsed_sec` is a defaulted parameter exactly so mission_controller.gd keeps
 ## its three-argument call sites untouched: when it is <= 0 the elapsed time is
@@ -1350,15 +1363,21 @@ func _remove_file(path: String) -> void:
 ## is additive (progression.ftue_level_up_xp_is_on_top_of_regular_xp).
 func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: float = 0.0) -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
+	var no_contract: bool = false
 	if gs != null:
 		if gs.has_method("run_credits_contract"):
 			if not bool(gs.call("run_credits_contract")):
-				_record_no_xp(_no_credit_reason(gs))
-				return
+				# Free play is the authored "Contract Inactive" run (KF104): the
+				# getaway still earns XP, but no contract row is written. Cleanout
+				# and side-mission rows keep the no-credit outcome.
+				if bool(gs.get("free_play")):
+					no_contract = true
+				else:
+					_record_no_xp(_no_credit_reason(gs))
+					return
 		elif bool(gs.get("free_play")):
 			# Defensive pre-3B.5 shape (no run_credits_contract method).
-			_record_no_xp("free_play")
-			return
+			no_contract = true
 	var k: String = str(order)
 	var cc_v: Variant = data.get("completed_contracts", {})
 	var cc: Dictionary = cc_v as Dictionary if cc_v is Dictionary else {}
@@ -1366,19 +1385,24 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	var prev: Dictionary = prev_raw as Dictionary if prev_raw is Dictionary else {}
 	# FTUE is decided from the profile as it was *before* this completion row.
 	var is_ftue: bool = cc.is_empty()
-	cc[k] = {
-		"best_score": maxi(int(prev.get("best_score", 0)), score),
-		"ghost": bool(prev.get("ghost", false)) or ghost,
-	}
-	data["completed_contracts"] = cc
+	if not no_contract:
+		cc[k] = {
+			"best_score": maxi(int(prev.get("best_score", 0)), score),
+			"ghost": bool(prev.get("ghost", false)) or ghost,
+		}
+		data["completed_contracts"] = cc
 	var elapsed: float = elapsed_sec
 	if elapsed <= 0.0 and gs != null:
 		elapsed = float(gs.get("elapsed_sec"))
 	var minutes: float = maxf(elapsed, 0.0) / 60.0
+	var major_loot: Dictionary = _loot_tier_award("major")
+	var minor_loot: Dictionary = _loot_tier_award("minor")
+	var loot_xp: int = int(major_loot.get("xp", 0)) + int(minor_loot.get("xp", 0))
 	var base: int = Progression.xp_award("contracts") \
 		+ Progression.xp_award("mission") \
 		+ Progression.xp_award("win") \
-		+ Progression.xp_award("time", {"minutes": minutes})
+		+ Progression.xp_award("time", {"minutes": minutes}) \
+		+ loot_xp
 	# Novice is the documented default when no GameState is present (a headless
 	# save fixture); the live path always reads the run's difficulty.
 	var difficulty: int = 1
@@ -1407,14 +1431,14 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 		"time_xp": Progression.xp_award("time", {"minutes": minutes}),
 		"difficulty_mult": Progression.difficulty_xp_multiplier(difficulty),
 		"ftue_xp": Progression.ftue_level_up_xp() if (is_ftue and Progression.ftue_level_up_xp_is_on_top_of_regular_xp()) else 0,
-		"major_loot": _loot_tier_award("major"),
-		"minor_loot": _loot_tier_award("minor"),
+		"major_loot": major_loot,
+		"minor_loot": minor_loot,
 		# No matchmaking queue exists in the port: the authored open_queue
 		# weight has no run to attach to, so the tracked bonus stays 0 while
 		# the Page 2 Matchmaking row keeps its schema slot (KF105 blank cell).
 		"matchmaking_bonus": 0,
 		"coop_bonus": _coop_bonus(base),
-		"no_contract": false,
+		"no_contract": no_contract,
 		"xp_before": xp_before,
 		"xp_after": xp_after,
 		"level_before": level_for_xp(xp_before),
@@ -1425,9 +1449,9 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 
 
 ## Lane B2 (#335): authored loot-tier XP for the XP breakdown record. Counts
-## the banked payout's carried entries (quest relics excluded); the port's
-## awarded economy is unchanged (see record_contract_complete) — this is the
-## tracked figure Page 2 renders, matching the Steam Major/Minor Loot cells.
+## the banked payout's carried entries (quest relics excluded). H-H09: the
+## figure is now part of the awarded XP (KF104-KF105 Major/Minor Loot rows),
+## not just tracked for Page 2.
 func _loot_tier_award(tier: String) -> Dictionary:
 	var count: int = 0
 	var last: Variant = data.get("last_match", {})
@@ -1466,8 +1490,9 @@ func _coop_bonus(run_base: int) -> int:
 
 
 ## Name the no-credit mode for the last_xp_award record. Reads the same flags
-## GameState.run_credits_contract() gates on: free play, a first-class Cleanout
-## run, or any other side-mission row (named by mission id).
+## GameState.run_credits_contract() gates on: a first-class Cleanout run or any
+## other side-mission row (named by mission id). Free play does not reach here:
+## it is the authored No Contract getaway and earns XP (KF104-KF105).
 func _no_credit_reason(gs: Node) -> String:
 	if bool(gs.get("free_play")):
 		return "free_play"

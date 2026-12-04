@@ -132,6 +132,11 @@ func _check_corrupt_bytes(problems: Array[String]) -> void:
 		_expect(problems, _read_text(backup) == garbage, "T02-01 quarantine does not hold the original bytes")
 	_expect(problems, not FileAccess.file_exists(path), "T02-01 corrupt load left the file at save_path (it must be moved, never rewritten)")
 	_expect(problems, not FileAccess.file_exists(str(sv.call("tmp_path"))), "T02-01 corrupt load left a .tmp behind")
+	# H-H09: while the load failure is live every write fails closed, so a later
+	# settings save cannot mint a fresh profile over the corrupt one.
+	var refused: int = int(sv.call("write_save"))
+	_expect(problems, refused != OK, "T02-01 write_save() after a corrupt load returned %d (must fail closed)" % refused)
+	_expect(problems, not FileAccess.file_exists(path), "T02-01 a refused post-failure write recreated the save at save_path")
 	_expect(problems, events.size() == 1, "T02-01 load_failed emitted %d time(s) (want 1)" % events.size())
 	if events.size() == 1:
 		var ev: Array = events[0] as Array

@@ -1508,11 +1508,13 @@ static func spawn_electric_impact(parent: Node, pos: Vector3, ttl: float = 0.35)
 	sparks.scale_amount_min = 0.5
 	sparks.scale_amount_max = 1.0
 	root.add_child(sparks)
-	var tree: SceneTree = parent.get_tree()
-	if tree != null:
-		var fade: Tween = tree.create_tween()
+	# INF-M04: bind the fade tween to the impact root (no SceneTree-owned
+	# tween); the final callback frees the effect so it cannot outlive it.
+	if root.is_inside_tree():
+		var fade: Tween = root.create_tween()
 		fade.tween_property(flash, "light_energy", 0.0, maxf(ttl, 0.05))
-		tree.create_timer(maxf(ttl, 0.05) + 0.1).timeout.connect(root.queue_free)
+		fade.tween_interval(0.1)
+		fade.tween_callback(root.queue_free)
 	return root
 
 

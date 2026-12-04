@@ -165,10 +165,9 @@ func _press_pad() -> void:
 		_pad_mat.emission_energy_multiplier = 1.2
 	if not is_inside_tree():
 		return
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return
-	var tw: Tween = tree.create_tween()
+	# INF-M04: bind the pad tween to the plate node so a freed plate cannot
+	# leave a SceneTree-owned tween writing into freed nodes.
+	var tw: Tween = create_tween()
 	tw.tween_interval(maxf(reset_seconds, 0.05))
 	tw.tween_property(_pad, "position:y", _pad_base_y, PAD_PRESS_SECONDS)
 	tw.tween_callback(_restore_pad)

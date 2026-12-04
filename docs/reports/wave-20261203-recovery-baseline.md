@@ -3,6 +3,7 @@
 **Measured commit:** `87a4a28` on branch `chore/repo-recovery-logless-gates` (consolidation PR targeting `main`).
 **Wave 0 re-measure (2026-12-04):** `5cdf216a` on `teamwork/audit-20261204-wave0-w0-integrate-and-gate` (integration of the four Wave 0 repair branches); the ratchet is re-stamped `measured_on=5cdf216a` against this report.
 **Wave 1 re-measure (2026-12-04):** `ef2a9873` on `teamwork/audit-20261204-wave1-w1-integrate-and-gate` (integration of the four Wave 1 repair branches + suite registration); the ratchet is re-stamped `measured_on=ef2a9873` against this report.
+**Wave 2 re-measure (2026-12-04):** `36e6548e` on `teamwork/audit-20261204-wave2-w2-integrate-and-gate` (integration of the three Wave 2 repair branches + suite registration `171`–`175`); the ratchet is re-stamped `measured_on=36e6548e` against this report.
 
 ## 0. Wave 0 Re-Measure (2026-12-04)
 
@@ -34,6 +35,24 @@ suites (`166`–`170`). One serialized gate run at `ef2a9873` measured:
 
 The `E2E` floor below was **not re-run** in Wave 1 (out of scope) and still names the 2026-12-03
 measurement. `measured_on=ef2a9873`.
+
+## 0c. Wave 2 Re-Measure (2026-12-04)
+
+Wave 2 closed `H-H01`–`H-H09` plus `H-H21` (audit §3.2 core/rendering/shaders/audio) and registered
+the five new suites (`171`–`175`). One serialized gate run at `36e6548e` measured:
+
+| Gate | Wave 2 measured |
+|---|---|
+| compile | 307/0 |
+| run_tests | 392 (`SUMMARY: fails=0`, five new child suites `171`–`175`) |
+| gate manifest | 169 tracked / 131 reachable / 38 retired / 0 orphans |
+| audit | AUDIT PASS, coverage 12664/12703, `unexpected 0` |
+| probe_niagara | 3695 active / 3695 authored / 107 files / 37 systems |
+
+The retired count moved `39 -> 38` because `probe_npr.gd` became reachable through suite `173`
+(no coverage loss: it is now executed by the gate). `M2` stays `21` (suite `166`); the `E2E` floor
+was **not re-run** in Wave 2 (out of scope) and still names the 2026-12-03 measurement.
+`measured_on=36e6548e`.
 
 ## 1. Recovery Scope
 

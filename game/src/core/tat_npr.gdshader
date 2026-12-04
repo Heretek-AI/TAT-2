@@ -25,11 +25,20 @@ uniform float snn_depth = 1.25;
 uniform float snn_hue = 0.55;
 uniform vec2 snn_distance = vec2(12.5, 35.0);
 
-// Godot 4.7 spatial fragment does not expose INV_PROJECTION_MATRIX in this
-// pipeline; use the raw depth buffer for relative edge detection. This is an
-// APPROXIMATE linearization-free path, documented in the C1 report.
+// H-H06: Godot 4.7 forward_plus stores a reverse-Z depth buffer (1.0 at the
+// near plane, 0.0 at the far plane). The raw buffer value is NOT metres: used
+// directly it made SNN strongest at infinity and weakest at the camera. The
+// engine's own depth helper reconstructs the view-space position by pushing
+// the stored depth through INV_PROJECTION_MATRIX (the matrix already carries
+// the reverse-Z mapping), so `-view.z` is the true distance in metres.
 float linear_depth(vec2 uv) {
-	return texture(depth_texture, uv).r;
+	float raw = texture(depth_texture, uv).r;
+	vec4 ndc = vec4(uv * 2.0 - 1.0, raw, 1.0);
+	vec4 view = INV_PROJECTION_MATRIX * ndc;
+	if (abs(view.w) < 1e-6) {
+		return 0.0;
+	}
+	return max(-(view.z / view.w), 0.0);
 }
 
 vec3 rgb2hsv(vec3 c) {
@@ -60,12 +69,15 @@ void fragment() {
 		vec2 o = uv + offs[i];
 		float nd = linear_depth(o);
 		vec3 nn = texture(normal_texture, o).rgb;
-		// Relative depth discontinuity: a 5 cm step at 1 m is an edge, while
-		// the same step at 40 m is not.
+		// Relative depth discontinuity in metres: a 5 cm step at 1 m is an
+		// edge, while the same step at 40 m is not.
 		depth_edge += abs(nd - center_d) / max(center_d, 0.25);
 		normal_edge += length(nn - center_n);
 	}
-	float distance_scale = 1.0 + center_d * 2.0;
+	// Normalize the 12.5/35 m authored SNN band down to the previous 1..3
+	// threshold band so the NPR ink threshold keeps its authored feel; 35 m
+	// and beyond give the same 3x headroom the raw 0..1 depth used to give.
+	float distance_scale = 1.0 + clamp(center_d / max(snn_distance.y, 1.0), 0.0, 1.0) * 2.0;
 	float edge = step(edge_threshold * distance_scale, depth_edge * 0.25 + normal_edge * normal_edge_weight * 0.25);
 	vec3 color = base;
 	if (npr_enabled) {
@@ -85,9 +97,10 @@ void fragment() {
 			wsum += w;
 		}
 		painterly /= wsum;
-		// Raw depth normalized to the authored 35 m far threshold (no inverse
-		// projection matrix available in this fragment stage).
-		float depth_fade = smoothstep(snn_distance.x, snn_distance.y, center_d * 35.0);
+		// H-H06: center_d is linear metres, so compare it directly against the
+		// authored 12.5/35 m band (the old `center_d * 35.0` rescaled a
+		// reverse-Z value that was already ~1.0 near the camera).
+		float depth_fade = smoothstep(snn_distance.x, snn_distance.y, center_d);
 		float amt = clamp(snn_effect * (0.35 + 0.65 * (1.0 - depth_fade)), 0.0, 1.0);
 		vec3 hsv = rgb2hsv(painterly);
 		hsv.x = fract(hsv.x + snn_hue * 0.06);

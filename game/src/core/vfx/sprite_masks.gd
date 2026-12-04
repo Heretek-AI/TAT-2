@@ -10,9 +10,18 @@ extends RefCounted
 ## probe_niagara.gd re-measures every entry and fails on drift.
 ##
 ## Result on the current extract: 6 of 29 textures across the 37 placed systems are
-## usable masks. The other 23 resolve to opaque albedo/atlas pages (wrong-token material
-## resolution), so those systems keep the procedural radial falloff. Do not widen the
-## band to bind them: an opaque 2048 px atlas sampled as a billboard reads as a box.
+## usable soft masks. The other 23 resolve to opaque albedo/atlas pages (wrong-token
+## material resolution), so those systems keep the procedural radial falloff. Do not
+## widen the band to bind them: an opaque 2048 px atlas sampled as a billboard reads
+## as a box.
+##
+## H-H02 / producer scope: the 23 opaque rows are a producer defect, not a shader
+## one. `tools/parse_vfx.py::_resolve_sprite_texture()` prefers albedo/emissive and
+## never the authored opacity slot, so a packed page lands where a mask belongs.
+## Binding them needs the producer to prefer opacity and to slice SubUV atlases
+## (see `sprite_tokens.gd` for the runtime stopgap that already re-resolves the
+## authored slot). That producer change is tracked with the Wave 4 producer work;
+## this table only ever accepts textures whose measured alpha really is a mask.
 
 ## path -> [has_alpha, coverage, border_coverage]
 const MEASURED: Dictionary = {
@@ -66,3 +75,35 @@ static func acceptable(path: String) -> bool:
 static func row(path: String) -> Array:
 	var v: Variant = MEASURED.get(path, [])
 	return v as Array if v is Array else []
+
+
+## Every measured texture that is a usable soft mask (the bind set for
+## `level_niagara.gdshader`'s `use_sprite` switch). Sorted for stable tests.
+static func acceptable_paths() -> Array[String]:
+	var out: Array[String] = []
+	for path_v: Variant in MEASURED.keys():
+		var path: String = str(path_v)
+		if acceptable(path):
+			out.append(path)
+	out.sort()
+	return out
+
+
+## Why [param path] is or is not a soft mask: "ok", "unmeasured", "no_alpha",
+## "opaque_border", "coverage_low" or "coverage_high". The thresholds live in
+## one place (`acceptable`) and this only reports the deciding rule, so probes
+## can audit the 6-acceptable / 23-opaque split without copying the band.
+static func rejection(path: String) -> String:
+	var v: Variant = MEASURED.get(path, null)
+	if not (v is Array) or (v as Array).size() < 3:
+		return "unmeasured"
+	var a: Array = v as Array
+	if not bool(a[0]):
+		return "no_alpha"
+	if float(a[2]) > BORDER_MAX:
+		return "opaque_border"
+	if float(a[1]) < COVERAGE_MIN:
+		return "coverage_low"
+	if float(a[1]) > COVERAGE_MAX:
+		return "coverage_high"
+	return "ok"

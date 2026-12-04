@@ -9,6 +9,11 @@ class_name XrayOverlay
 ## Traps/turrets/cameras use MI_XrayGuard (1800-2500 cm).
 ## Applied as material_overlay with depth test disabled: the real PBR pass is
 ## untouched and the silhouette reads through walls.
+##
+## H-H21: the values below are the authored LINEAR colours (guard highlight is
+## HDR Color(5, 0, 0)). The shader declares neither uniform with `source_color`,
+## so they are not sRGB-decoded twice; category switches while the highlight is
+## already on swap the overlay instead of being ignored.
 
 const XRAY_SHADER := preload("res://src/core/tat_xray.gdshader")
 
@@ -82,17 +87,27 @@ static func set_xray_highlight(target: Node, enabled: bool, category: String = "
 			continue
 		var gi: GeometryInstance3D = mesh_var as GeometryInstance3D
 		if enabled:
+			var want: ShaderMaterial = material_for(cat)
 			if gi.has_meta("_xray_on") and bool(gi.get_meta("_xray_on")):
+				# H-H21: an already-highlighted mesh must still honour a
+				# category change (guard -> loot -> clue) while Thief Vision
+				# stays on. Only the overlay swaps; the saved pre-xray overlay
+				# stays the original so disable still restores it.
+				if gi.material_overlay != want:
+					gi.material_overlay = want
+					gi.set_meta("_xray_category", cat)
 				continue
 			gi.set_meta("_xray_prev_overlay", gi.material_overlay)
 			gi.set_meta("_xray_on", true)
-			gi.material_overlay = material_for(cat)
+			gi.set_meta("_xray_category", cat)
+			gi.material_overlay = want
 		else:
 			if not gi.has_meta("_xray_on"):
 				continue
 			gi.material_overlay = gi.get_meta("_xray_prev_overlay", null) as Material
 			gi.remove_meta("_xray_on")
 			gi.remove_meta("_xray_prev_overlay")
+			gi.remove_meta("_xray_category")
 
 
 static func clear_static_caches() -> void:

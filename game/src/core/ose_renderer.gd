@@ -21,6 +21,11 @@ var _mat: ShaderMaterial
 var _npr: bool = false
 var _snn: bool = false
 var _snn_effect: float = 0.0
+## H-H06: Camera3D has no fov-changed signal, so the inputs the post quad
+## depends on are polled once per frame (two comparisons). Before this the quad
+## only resized on viewport size_changed and kept a stale fov forever.
+var _last_fov: float = -1.0
+var _last_view_size: Vector2 = Vector2.ZERO
 
 
 static func attach(camera: Camera3D) -> OSERenderer:
@@ -65,12 +70,26 @@ func _resize() -> void:
 	var size: Vector2 = vp.get_visible_rect().size
 	if size.y <= 0.0:
 		return
+	_last_fov = _camera.fov
+	_last_view_size = size
 	var aspect: float = size.x / size.y
 	var half_h: float = tan(deg_to_rad(_camera.fov) * 0.5) * absf(QUAD_Z)
 	var h: float = half_h * 2.0 * QUAD_MARGIN
 	var w: float = h * aspect * QUAD_MARGIN
 	var quad := _quad.mesh as QuadMesh
 	quad.size = Vector2(w, h)
+
+
+## H-H06: the fullscreen NPR/SNN quad must track a camera FOV change (zoom,
+## FOV kick, ADS). Poll the camera rather than wait for a signal Godot 4.7
+## does not emit on Camera3D.
+func _process(_delta: float) -> void:
+	if _camera == null or _quad == null:
+		return
+	var vp: Viewport = get_viewport()
+	var size: Vector2 = vp.get_visible_rect().size if vp != null else Vector2.ZERO
+	if not is_equal_approx(_camera.fov, _last_fov) or size != _last_view_size:
+		_resize()
 
 
 func set_npr(enabled: bool) -> void:

@@ -345,7 +345,16 @@ static func spawn_window_godray(parent: Node, pos: Vector3, target_pos: Vector3,
 		return null
 	var dist: float = (target_pos - pos).length()
 	if dist < 0.001:
-		return
+		# H-H07: this was a bare `return` from a -> Node3D function, so every
+		# degenerate shaft handed callers null and broke the typed contract.
+		# A zero-length beam has no direction to aim, but the caller still gets
+		# a valid, parented anchor node with the persistent/ttl accounting.
+		var anchor: Node3D = Node3D.new()
+		anchor.name = "WindowGodray"
+		parent.add_child(anchor)
+		anchor.global_position = pos
+		_register_or_free(anchor, parent, ttl, "WindowGodray")
+		return anchor
 	var midpoint: Vector3 = (pos + target_pos) * 0.5
 
 	var cone: CylinderMesh = CylinderMesh.new()
@@ -412,6 +421,62 @@ static func persistent_vfx_count() -> int:
 	return _persistent_vfx.size()
 
 
+## H-H02 VFX: level-Niagara activation facade.
+##
+## `level_loader.gd` owns one LevelNiagaraCuller per map (`ctx["niagara_culler"]`)
+## and registers it here after building the chunked systems. Authored
+## `bAutoActivate=False` systems are spawned hidden and the owning device opens
+## the gate through this facade (or directly through the culler). The culler also
+## self-registers from `_ready()`, so a consumer that only has the facade can
+## drive the switch without threading the ctx dictionary through gameplay code.
+## `set_system_active`/`update_for_position` keep their existing signatures; this
+## is only the wiring seam. Device callers are Wave 3/4 scope.
+static var _niagara_culler_ref: WeakRef = null
+
+
+static func register_niagara_culler(culler: Node) -> void:
+	_niagara_culler_ref = weakref(culler) if culler != null else null
+
+
+## The live registered culler, or null when none is registered/freed.
+static func niagara_culler() -> Node3D:
+	var node: Object = _niagara_culler_ref.get_ref() if _niagara_culler_ref is WeakRef else null
+	if node == null or not is_instance_valid(node):
+		_niagara_culler_ref = null
+		return null
+	return node as Node3D
+
+
+## Switch one authored Niagara system. Returns the number of chunk nodes whose
+## visibility changed (0 when no culler is registered or no chunk matches).
+static func set_niagara_system_active(system: String, on: bool) -> int:
+	var culler: Node3D = niagara_culler()
+	if culler == null or system.strip_edges() == "":
+		return 0
+	return int(culler.call("set_system_active", system, on))
+
+
+## Whether [param system] is switched on (true when no culler is registered:
+## authored-on is the fail-open default, matching the culler itself).
+static func niagara_system_active(system: String) -> bool:
+	var culler: Node3D = niagara_culler()
+	if culler == null or system.strip_edges() == "":
+		return true
+	return bool(culler.call("is_system_active", system))
+
+
+## Drop the registered culler (level unload/tests). With a node argument only
+## the matching registration is cleared, so a late unload cannot null a newer
+## map's culler.
+static func clear_niagara_culler(culler: Node = null) -> void:
+	if culler == null:
+		_niagara_culler_ref = null
+		return
+	var live: Node3D = niagara_culler()
+	if live == culler:
+		_niagara_culler_ref = null
+
+
 ## Authored footstep decal: `NS_MagicMarker_Footstep`
 ## (Art/Effects/Thiefvision_Footprints) is a mesh renderer whose material
 ## `MI_FootSteps_ThievesTrail` binds this diffuse (game/data/generated/vfx/
@@ -425,6 +490,9 @@ static func persistent_vfx_count() -> int:
 ## the texture source only.
 const FOOTSTEP_DECAL_PATH: String = "res://assets/ue/Raw/Art/Environment/Props/Containers/Crates/T_Crate_Decal_D.png"
 static var _footstep_mask_tex: Texture2D = null
+## Shared PlaneMesh for every footprint decal; its material is the immutable
+## fallback (`_get_footprint_base_material()`), never a per-decal instance.
+static var _footprint_base_mat: StandardMaterial3D = null
 ## V4: every footstep allocated a PlaneMesh + StandardMaterial3D + Tween +
 ## 6.1 s timer (sprinting = dozens of live transparent quads). The mesh is
 ## now one shared static; live decals are capped with oldest-first eviction
@@ -511,6 +579,33 @@ static func prewarm_footstep_mask() -> void:
 	_get_footstep_mask_tex()
 
 
+## The authored footstep-decal look (H-H07 extraction): per-pixel shaded,
+## alpha-blended with the depth test kept on, double-sided, zero emission and
+## the baked authored mask. Every decal gets its own instance (alpha is tweened
+## per decal); the shared mesh keeps one immutable copy as its fallback.
+static func _make_footprint_material() -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = false
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.68, 0.74, 0.80, 0.55)
+	mat.roughness = 0.85
+	mat.emission_enabled = false
+	var mask_tex: Texture2D = _get_footstep_mask_tex()
+	if mask_tex != null:
+		mat.albedo_texture = mask_tex
+	return mat
+
+
+## Immutable material on the shared footprint PlaneMesh. Assigned once when the
+## mesh is created and never rewritten, so live decals keep independent alpha.
+static func _get_footprint_base_material() -> StandardMaterial3D:
+	if _footprint_base_mat == null:
+		_footprint_base_mat = _make_footprint_material()
+	return _footprint_base_mat
+
+
 static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool) -> void:
 	_prune_footprints()
 	# V4 cap: evict the oldest live decal instead of growing transparent
@@ -546,22 +641,20 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 	if _footprint_quad == null:
 		_footprint_quad = PlaneMesh.new()
 		_footprint_quad.size = Vector2(0.16, 0.32)
+		# The shared mesh keeps one immutable fallback material (same authored
+		# decal look); it is assigned exactly once and never rewritten, so a
+		# second footstep cannot reset the first decal's material again.
+		_footprint_quad.material = _get_footprint_base_material()
 	var quad: PlaneMesh = _footprint_quad
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.no_depth_test = false
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.68, 0.74, 0.80, 0.55)
-	mat.roughness = 0.85
-	mat.emission_enabled = false
-	var mask_tex: Texture2D = _get_footstep_mask_tex()
-	if mask_tex != null:
-		mat.albedo_texture = mask_tex
-	quad.material = mat
+	# H-H07: each decal owns a fresh material. The old code wrote this material
+	# onto the shared PlaneMesh, so the second footstep replaced the first
+	# decal's material (and its fade tween). Per-instance alpha lives on
+	# material_override; the shared mesh material is only a static fallback.
+	var mat: StandardMaterial3D = _make_footprint_material()
 	var decal: MeshInstance3D = MeshInstance3D.new()
 	decal.name = "FootprintQuad"
 	decal.mesh = quad
+	decal.material_override = mat
 	if not is_left:
 		decal.scale = Vector3(-1.0, 1.0, 1.0)
 	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1525,8 +1618,10 @@ static func cleanup_static_caches() -> void:
 	_prop_outline_mat = null
 	_footstep_mask_tex = null
 	_footprint_quad = null
+	_footprint_base_mat = null
 	_footprints_live.clear()
 	_persistent_vfx.clear()
+	_niagara_culler_ref = null
 	last_vfx_request = ""
 	vfx_requests.clear()
 	if _material_loader != null and is_instance_valid(_material_loader):

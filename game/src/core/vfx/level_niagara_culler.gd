@@ -38,9 +38,22 @@ var _last_switched: int = 0
 func add_chunk(node: Node3D, radius: float, system: String = "") -> void:
 	if node == null:
 		return
+	var key: String = system.get_file()
 	_chunks.append(node)
 	_radii.append(maxf(0.0, radius))
-	_systems.append(system)
+	_systems.append(key)
+	# H-H02: the loader spawns event-gated systems hidden and records the
+	# switch before/after the chunk loop; a chunk added while its system is
+	# already off must not flash on until the next cull tick.
+	if _system_on.has(key) and not bool(_system_on[key]):
+		node.visible = false
+
+
+## H-H02: the culler owns the level-Niagara activation state for one map, so
+## register it with the VfxManager facade as soon as it enters the tree. The
+## loader still keeps ctx["niagara_culler"]; devices can use either seam.
+func _ready() -> void:
+	VfxManager.register_niagara_culler(self)
 
 
 ## The Blueprint switch. Returns the number of chunk nodes whose visibility
@@ -57,7 +70,10 @@ func set_system_active(system: String, on: bool) -> int:
 		if not is_instance_valid(node):
 			continue
 		var was: bool = node.visible
-		node.visible = on and _in_range(i)
+		# Before the first cull tick there is no reference position; treat the
+		# chunk as in range instead of measuring it against the world origin.
+		var in_range: bool = _in_range(i) if _have_origin else true
+		node.visible = on and in_range
 		if node.visible != was:
 			_last_switched += 1
 	return _last_switched

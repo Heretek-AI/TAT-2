@@ -66,7 +66,9 @@ class UnknownVaultLayer extends Control:
 	var markers: Array[Dictionary] = []
 	var active_floor: String = "basement"
 	var world_center: Vector2 = Vector2.ZERO
-	var world_span: float = 120.0
+	## INF-H08: mirrors the hosted TacticalMapDraw extent (64.0 default) instead
+	## of a hardcoded 120.0 that misaligned every ??? marker against the map.
+	var world_span: float = 64.0
 
 	func _world_to_screen(pos: Vector3) -> Vector2:
 		var pad: float = 28.0
@@ -125,6 +127,8 @@ var _prev_clue_btn: Button = null
 var _next_clue_btn: Button = null
 var _clues_scroll: ScrollContainer = null
 var _clues_list: VBoxContainer = null
+## Card rebuilt for the selected clue, so prev/next can scroll it into view.
+var _clues_selected_card: Control = null
 var _clue_index: int = 0
 var _flip_btn: Button = null
 var _close_hint_lbl: Label = null
@@ -181,6 +185,9 @@ func host_map_canvas(canvas: Control) -> void:
 	canvas.visible = true
 	if _fallback_canvas != null:
 		_fallback_canvas.visible = false
+	# INF-H08: the ??? marker layer maps world -> screen with the same centre and
+	# span as the hosted TacticalMapDraw; sync the extent before stacking it.
+	_sync_unknown_layer_extent()
 	if _unknown_layer != null:
 		_canvas_holder.move_child(_unknown_layer, _canvas_holder.get_child_count() - 1)
 
@@ -657,6 +664,9 @@ func _ensure_built() -> void:
 	_clues_list.name = "CluesList"
 	_clues_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_clues_list.add_theme_constant_override("separation", 8)
+	# The selected card only has a position after the container sorts; scroll
+	# from that signal so prev/next lands on a laid-out card (INF-H08).
+	_clues_list.sort_children.connect(_apply_clue_scroll)
 	_clues_scroll.add_child(_clues_list)
 
 	var footer: HBoxContainer = HBoxContainer.new()
@@ -766,9 +776,31 @@ func _apply_tab_state() -> void:
 func _sync_unknown_layer() -> void:
 	if _unknown_layer == null:
 		return
+	_sync_unknown_layer_extent()
 	_unknown_layer.markers = unknown_vault_markers
 	_unknown_layer.active_floor = active_tab
 	_unknown_layer.queue_redraw()
+
+
+## INF-H08: derive the ??? marker frame from the live TacticalMapDraw extents so
+## the markers reuse the same world->screen projection as every other map point.
+## Called when the canvas is hosted and whenever the marker set changes.
+func _sync_unknown_layer_extent() -> void:
+	if _unknown_layer == null:
+		return
+	var draw: Control = _hosted_canvas
+	if draw == null or not is_instance_valid(draw):
+		return
+	# The map recomputes its authored bounds in _draw; force that before reading
+	# the private extent so the marker layer cannot sample a stale/default box.
+	if draw.has_method("_compute_bounds"):
+		draw.call("_compute_bounds")
+	var center_v: Variant = draw.get("_world_center")
+	if center_v is Vector2:
+		_unknown_layer.world_center = center_v as Vector2
+	var span_v: Variant = draw.get("_world_span")
+	if span_v != null:
+		_unknown_layer.world_span = maxf(float(span_v), 1.0)
 
 
 func _clue_facts() -> Array:
@@ -782,6 +814,7 @@ func _rebuild_clues_list() -> void:
 	for c: Node in _clues_list.get_children():
 		_clues_list.remove_child(c)
 		c.queue_free()
+	_clues_selected_card = null
 	var facts: Array = _clue_facts()
 	if facts.is_empty():
 		return
@@ -811,6 +844,23 @@ func _rebuild_clues_list() -> void:
 		_apply_font(lbl, ThemeScript.font_typewriter())
 		card.add_child(lbl)
 		_clues_list.add_child(card)
+		if i == _clue_index:
+			_clues_selected_card = card
+	# INF-H08: prev/next must bring the selected clue into view. Positions are
+	# only final after the VBox sort; _apply_clue_scroll is also wired to
+	# sort_children, and this immediate pass covers an already-sorted list.
+	_apply_clue_scroll()
+
+
+## Scroll the CLUES sub-page to the card that represents `_clue_index` (the
+## authored prev/next selection). No-op until the list has been built.
+func _apply_clue_scroll() -> void:
+	if _clues_scroll == null or _clues_selected_card == null or not is_instance_valid(_clues_selected_card):
+		return
+	if not _clues_selected_card.is_inside_tree():
+		return
+	_clues_scroll.ensure_control_visible(_clues_selected_card)
+	_clues_scroll.scroll_vertical = int(maxf(0.0, _clues_selected_card.position.y))
 
 
 func _on_fallback_canvas_input(event: InputEvent) -> void:

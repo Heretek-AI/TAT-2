@@ -54,6 +54,15 @@ func _run() -> void:
 		fails += 1
 		_finish()
 		return
+	# The Den refreshes its gaze look-at card every frame; while the boot camera
+	# happens to look at the map table, that gaze path re-selects the token under
+	# it and fights set_den_selected_map, so the selected token never settles
+	# (INF-M07/INF-C01 suite 164). Turn the player away from the table for the
+	# check so the explicit selection is the only writer. The assertions below
+	# are unchanged; this only removes the frame race.
+	var player_node: Node3D = mission.get("player") as Node3D
+	if player_node != null:
+		player_node.rotate_y(PI)
 	var tokens: Variant = mission.get("_den_tokens")
 	_check(tokens is Dictionary, "den tokens exist on mission")
 	var has_both: bool = tokens is Dictionary and (tokens as Dictionary).has("guildhall") and (tokens as Dictionary).has("old_manor")

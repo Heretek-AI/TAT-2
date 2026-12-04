@@ -271,6 +271,11 @@ func _process(delta: float) -> void:
 ## keeps Steal. A full carried inventory reads the authored INVENTORY FULL
 ## line (loot_inventory.gd) instead of an action that cannot complete.
 func get_interact_prompt() -> String:
+	# INF-H07: a full carried inventory must read the authored INVENTORY FULL
+	# refusal, not an action that cannot complete. The capacity check runs before
+	# the [HOLD] TAKE branch so a display-case item cannot short-circuit it.
+	if not get_meta("collected", false) and not bool(LootInventoryScript.can_carry_item(self).get("ok", true)):
+		return LootInventoryScript.prompt_for(self)
 	if requires_hold_take and not get_meta("collected", false):
 		var take_label: String = display_name if display_name != "" else item_name
 		return UIStringsScript.st_template("ST_HUD", "Interact.HoldAction", "[Hold] {action}", {"action": UIStringsScript.st_template("ST_Interactables", "PromptTakeItemSingle", "Take {Item}", {"Item": take_label})}).to_upper()

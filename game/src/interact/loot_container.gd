@@ -628,6 +628,10 @@ func _open_container() -> void:
 		l.display_name = l.item_name
 		l.value = int(entry.get("value", 75))
 	l.mesh_rotation_deg = slot_world_rotation(marker_basis, slot_rotation_deg.x, slot_rotation_deg.y, slot_rotation_deg.z)
+	# INF-H07 (KF109): loot resting inside an authored display case needs the
+	# deliberate [HOLD] TAKE, so the container is the real setter of the item
+	# contract (previously no producer ever set it, leaving the path dead).
+	l.requires_hold_take = container_class.find("DisplayCase") >= 0
 	var host: Node = get_parent()
 	if host == null:
 		return

@@ -137,8 +137,13 @@ func run(host: Node) -> Array[String]:
 			_check(problems, str(note.get("authored_class")) == SpawnerScript.NOTE_READABLE_CLASS,
 				"readable uses the authored note class",
 				"readable authored_class=%s" % str(note.get("authored_class")))
-			_check(problems, str(note.call("get_interact_prompt")) == "[E] Read",
-				"readable prompt is [E] Read", "readable prompt=%s" % str(note.call("get_interact_prompt")))
+			# C2 refactored clue_item.get_interact_prompt() to the device-aware
+			# InputGlyphs form ([F] READ on keyboard/mouse, [X] READ on pad), so
+			# assert the same canonical value instead of the stale [E] literal.
+			var expect_read_prompt: String = InputGlyphs.prompt("interact", UIStrings.st_upper("ST_Interactables", "PromptRead", "Read"))
+			_check(problems, str(note.call("get_interact_prompt")) == expect_read_prompt,
+				"readable prompt is the device-aware %s" % expect_read_prompt,
+				"readable prompt=%s expected=%s" % [str(note.call("get_interact_prompt")), expect_read_prompt])
 			_check(problems, note.rotation.is_zero_approx(), "readable is never rotated")
 
 	# --- quest item: is_quest_item, pin y, no rotation --------------------

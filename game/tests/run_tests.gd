@@ -5113,6 +5113,12 @@ func _initialize() -> void:
 	gs.set("active_map_seed", 424242)
 	var w60_footer: String = str(w60_hud.call("_pause_footer_text"))
 	_w60_assert(w60_footer == "1.5.148559   Novice   424242", "pause footer deterministic seed (%s)" % w60_footer, w60)
+	# Free the HUD before the later mission teardown: leaving it in the tree
+	# forces every live font face's fallbacks to be re-shaped after
+	# cleanup_static_caches() empties the shared array, flooding
+	# Parameter "fd" is null. The source guard is C's; this is the teardown.
+	w60_hud.queue_free()
+	await process_frame
 
 	# 60c. Ledger player name + catalog-driven KF08 states (W6U2). The Black
 	# Market reads the authored unlock catalog: a row is purchased / price /
@@ -5992,7 +5998,7 @@ func _initialize() -> void:
 		var c65_sp: Dictionary = c65_rec.get("spawner", {}) as Dictionary
 		c65_spawner_keys["%s|%s|%s" % [str(c65_sp.get("level", "")), str(c65_sp.get("actor", "")), str(c65_sp.get("pos", []))]] = true
 		var c65_node: Node = c65_rec.get("node", null) as Node
-		if c65_node == null or str(c65_node.get("clue_body")) != str(c65_rec.get("body", "")) or str(c65_node.call("get_interact_prompt")) != "[E] Read":
+		if c65_node == null or str(c65_node.get("clue_body")) != str(c65_rec.get("body", "")) or str(c65_node.call("get_interact_prompt")) != "[F] READ":
 			printerr("FAIL: 65 spawned clue node/body/prompt mismatch: ", c65_rec)
 			c65_ok = false
 	c65_bodies.sort()
@@ -6516,12 +6522,34 @@ func _initialize() -> void:
 		w3_t_player.add_to_group("player")
 		root.add_child(w3_t_player)
 		w3_turret.call("set_player", w3_t_player)
+		# #94/#337: sample the authored idle presentation BEFORE the tracking
+		# tick shifts the spot/lamp/cone to the intentional C1 alert crimson.
+		var w3_spot: Node = w3_turret.get_node_or_null("CameraViewLight")
+		var w3_spot_ok: bool = w3_spot is SpotLight3D \
+			and is_equal_approx((w3_spot as SpotLight3D).spot_angle, 36.0) \
+			and is_equal_approx((w3_spot as SpotLight3D).spot_range, 11.0) \
+			and is_equal_approx((w3_spot as SpotLight3D).light_energy, 15.0) \
+			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.82, 0.894, 1.0))
+		var w3_lamp_mat: StandardMaterial3D = null
+		var w3_lamp: Node = w3_turret.get_node_or_null("LensLamp")
+		if w3_lamp is MeshInstance3D:
+			var w3_lmo: Variant = (w3_lamp as MeshInstance3D).material_override
+			if w3_lmo is StandardMaterial3D:
+				w3_lamp_mat = w3_lmo as StandardMaterial3D
+		var w3_lamp_ok: bool = w3_lamp is MeshInstance3D and w3_lamp_mat != null \
+			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.82, 0.894, 1.0))
 		var w3_far_ok: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(12.1, 0.0, 0.0))))
 		var w3_near_ok: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.9, 0.0, 0.0))))
 		var w3_in_fov: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 2.8))))
 		var w3_out_fov: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 3.0))))
 		_w3_at(w3_t_player, Vector3(11.0, 0.0, 0.0))
 		w3_turret.call("tick", 0.01)
+		# The tracking tick must shift spot+lamp to the C1 ALERT_COLOR
+		# (0.95,0.14,0.14); this is the intentional alert shift, not a revert.
+		var w3_alert_ok: bool = w3_spot is SpotLight3D \
+			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.95, 0.14, 0.14)) \
+			and w3_lamp_mat != null \
+			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.95, 0.14, 0.14))
 		var w3_shots1: int = int(w3_turret.get("shots_fired"))
 		var w3_proj: Node = w3_turret.get("last_projectile") as Node
 		var w3_proj_ok: bool = w3_proj != null and is_equal_approx(float(w3_proj.get("speed_m_s")), 40.0) and is_equal_approx(float(w3_proj.get("damage_amount")), 10.0) and is_equal_approx(float(w3_proj.get("life_seconds")), 30.0)
@@ -6548,22 +6576,6 @@ func _initialize() -> void:
 		w3_turret.call("tick", 0.11)
 		var w3_shots3: int = int(w3_turret.get("shots_fired"))
 		var w3_interval_ok: bool = is_equal_approx(float(w3_turret.get("fire_interval_s")), 0.5) and w3_shots1 == 1 and w3_shots2 == 1 and w3_shots3 == 2
-		# #94 visuals: authored CameraViewLight spot (36 deg, 11 m, D1E4FF,
-		# energy 15) + idle lens lamp + the aim written to node rotation.
-		var w3_spot: Node = w3_turret.get_node_or_null("CameraViewLight")
-		var w3_spot_ok: bool = w3_spot is SpotLight3D \
-			and is_equal_approx((w3_spot as SpotLight3D).spot_angle, 36.0) \
-			and is_equal_approx((w3_spot as SpotLight3D).spot_range, 11.0) \
-			and is_equal_approx((w3_spot as SpotLight3D).light_energy, 15.0) \
-			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.82, 0.894, 1.0))
-		var w3_lamp_mat: StandardMaterial3D = null
-		var w3_lamp: Node = w3_turret.get_node_or_null("LensLamp")
-		if w3_lamp is MeshInstance3D:
-			var w3_lmo: Variant = (w3_lamp as MeshInstance3D).material_override
-			if w3_lmo is StandardMaterial3D:
-				w3_lamp_mat = w3_lmo as StandardMaterial3D
-		var w3_lamp_ok: bool = w3_lamp is MeshInstance3D and w3_lamp_mat != null \
-			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.82, 0.894, 1.0))
 		var w3_yaw_ok: bool = is_equal_approx(w3_turret.rotation.y, 0.0)
 		w3_turret.call("take_damage", 150.0)
 		w3_turret.call("tick", 0.1)
@@ -6593,9 +6605,9 @@ func _initialize() -> void:
 		var w3_swivel_ok: bool = is_equal_approx(float(w3_sw90.get("swivel_angle_deg")), 45.0) and is_equal_approx(float(w3_sw90.get("swivel_seconds")), 1.0) and is_equal_approx(float(w3_sw360.get("swivel_seconds")), 10.0) and str(w3_sw360.get("swivel_type")).find("ThreeSixty") >= 0
 		w3_sw90.free()
 		w3_sw360.free()
-		fails += _w3_check(w3_far_ok and w3_near_ok and w3_in_fov and w3_out_fov and w3_interval_ok and w3_proj_ok and w3_dead_ok and w3_trig_off and w3_trig_on and w3_swivel_ok and w3_spot_ok and w3_lamp_ok and w3_yaw_ok,
-			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 150 hp stops firing; _180_Triggered off -> linked plate on; authored spot (36 deg/11 m/D1E4FF/15) + idle lamp + aim on node rotation",
-			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s spot=%s lamp=%s yaw=%s" % [w3_far_ok, w3_near_ok, w3_in_fov, w3_out_fov, w3_interval_ok, w3_proj_ok, w3_dead_ok, w3_trig_off, w3_trig_on, w3_spot_ok, w3_lamp_ok, w3_yaw_ok])
+		fails += _w3_check(w3_far_ok and w3_near_ok and w3_in_fov and w3_out_fov and w3_interval_ok and w3_proj_ok and w3_dead_ok and w3_trig_off and w3_trig_on and w3_swivel_ok and w3_spot_ok and w3_lamp_ok and w3_alert_ok and w3_yaw_ok,
+			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 150 hp stops firing; _180_Triggered off -> linked plate on; authored idle spot (36 deg/11 m/D1E4FF/15) + idle lamp before tracking, crimson alert after, aim on node rotation",
+			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s spot=%s lamp=%s alert=%s yaw=%s" % [w3_far_ok, w3_near_ok, w3_in_fov, w3_out_fov, w3_interval_ok, w3_proj_ok, w3_dead_ok, w3_trig_off, w3_trig_on, w3_spot_ok, w3_lamp_ok, w3_alert_ok, w3_yaw_ok])
 		w3_turret.queue_free()
 		w3_t_player.queue_free()
 		w3_trig.queue_free()
@@ -8140,18 +8152,18 @@ func _initialize() -> void:
 		["151", "Steam parity #333 knockout/respawn loop: 5 s timer, hold-respawn, disperse block, skull, loot drop/recovery", "res://tests/test_steam_parity_333.gd", "STEAM_PARITY_333_SUMMARY: fails=0"],
 		["152", "Batch2 B1 keys/vault/goo (#334 vault-door + #278 goo-pipe + census)", "res://tests/test_batch2_b1_vault_goo_keys.gd", "B1_KEYS_VAULT_GOO_SUMMARY: fails=0"],
 		["153", "Batch2 B2 endgame/postmatch (#335 escape HUD + stash + spectate + XP)", "res://tests/test_batch2_b2_endgame_postmatch.gd", "BATCH2_B2_SUMMARY: fails=0"],
-		["154", "Batch3 C1 devices/AI VFX (#337 turret/guard/plate/vines/xray)", "res://tests/test_batch3_c1_vfx_devices.gd", "BATCH3_C1 checks="],
-		["155", "Batch3 C2 map/clues/lockpick (#336 parchment + reader + keyhole)", "res://tests/test_batch3_c2_map_clues_lockpick.gd", "BATCH3_C2_MAP_CLUES_LOCKPICK"],
-		["156", "Batch3 C3 carry/ping/UI (#338 prop carry + ping + marker + video)", "res://tests/test_batch3_c3_carry_ping_ui.gd", "C3_CARRY_PING_UI"],
-		["157", "R1 beam volumetrics (#313/#239 slabs -> shaft + falloff)", "res://tests/test_r1_beam_volumetric.gd", "R1_BEAMS"],
-		["158", "R1 light fill (#91 void bubbles: forced-skip + rejoin policy)", "res://tests/test_r1_light_fill.gd", "R1_LIGHTFILL"],
-		["159", "R1 Niagara status (#279 consumer/producer split + census)", "res://tests/test_r1_niagara_status.gd", "R1_NIAGARA"],
-		["160", "R1 scene lighting trace (#284 fire glow + anchors)", "res://tests/test_r1_scene_lighting_trace.gd", "R1_SCENE"],
+		["154", "Batch3 C1 devices/AI VFX (#337 turret/guard/plate/vines/xray)", "res://tests/test_batch3_c1_vfx_devices.gd", "BATCH3_C1 PASS"],
+		["155", "Batch3 C2 map/clues/lockpick (#336 parchment + reader + keyhole)", "res://tests/test_batch3_c2_map_clues_lockpick.gd", "BATCH3_C2_MAP_CLUES_LOCKPICK PASS"],
+		["156", "Batch3 C3 carry/ping/UI (#338 prop carry + ping + marker + video)", "res://tests/test_batch3_c3_carry_ping_ui.gd", "C3_CARRY_PING_UI PASS"],
+		["157", "R1 beam volumetrics (#313/#239 slabs -> shaft + falloff)", "res://tests/test_r1_beam_volumetric.gd", "R1_BEAMS PASS"],
+		["158", "R1 light fill (#91 void bubbles: forced-skip + rejoin policy)", "res://tests/test_r1_light_fill.gd", "R1_LIGHTFILL PASS"],
+		["159", "R1 Niagara status (#279 consumer/producer split + census)", "res://tests/test_r1_niagara_status.gd", "R1_NIAGARA PASS"],
+		["160", "R1 scene lighting trace (#284 fire glow + anchors)", "res://tests/test_r1_scene_lighting_trace.gd", "R1_SCENE PASS"],
 		["161", "Audio parity (#282 countdown/VO/cues + #264 payloads)", "res://tests/test_audio_parity_282_264.gd", "AUDIO_PARITY_282_264_SUMMARY: fails=0"],
-		["162", "Loader hardening (#258 merge/global/transform/async)", "res://tests/test_loader_hardening_258.gd", "LOADER_HARDENING_258"],
-		["163", "Abilities census (#276 58-plan + 4 reconciled)", "res://tests/probe_abilities_census_276.gd", "PROBE_ABILITIES_CENSUS"],
-		["164", "Map-table tokens (#254 F3 highlight symmetry)", "res://tests/probe_map_table_tokens_254.gd", "MAP_TABLE_TOKENS_254"],
-		["165", "Den station chain (#98 ledger/map-table wiring)", "res://tests/test_den_station_chain.gd", "DEN_STATION_CHAIN"],
+		["162", "Loader hardening (#258 merge/global/transform/async)", "res://tests/test_loader_hardening_258.gd", "LOADER_HARDENING_258 checks="],
+		["163", "Abilities census (#276 58-plan + 4 reconciled)", "res://tests/probe_abilities_census_276.gd", "PROBE_ABILITIES_CENSUS checks="],
+		["164", "Map-table tokens (#254 F3 highlight symmetry)", "res://tests/probe_map_table_tokens_254.gd", "MAP_TABLE_TOKENS_254 checks="],
+		["165", "Den station chain (#98 ledger/map-table wiring)", "res://tests/test_den_station_chain.gd", "DEN_STATION_CHAIN PASS"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -8167,7 +8179,16 @@ func _initialize() -> void:
 		var w2_code: int = OS.execute("timeout", w2_bounded, w2_out, true)
 		var w2_ms: int = Time.get_ticks_msec() - w2_t0
 		var w2_text: String = "\n".join(PackedStringArray(w2_out))
-		if w2_code != 0 or w2_text.find(str(w2_suite[3])) < 0:
+		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165)
+		# must prove PASS and zero fails; earlier probes keep their own
+		# self-declared summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
+		var w2_suite_id: int = int(str(w2_suite[0]))
+		var w2_needs_strict: bool = (w2_suite_id >= 154 and w2_suite_id <= 160) \
+			or (w2_suite_id >= 162 and w2_suite_id <= 165)
+		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
+		var w2_strict_ok: bool = not w2_needs_strict \
+			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)
+		if w2_code != 0 or not w2_marker_ok or not w2_strict_ok:
 			var w2_why: String = " TIMEOUT after %ds (child never called quit())" % CHILD_SUITE_TIMEOUT_S if w2_code == 124 else ""
 			printerr("FAIL: ", w2_suite[0], " ", w2_suite[1], " exit=", w2_code, " ms=", w2_ms, w2_why, "\n", w2_text.right(3000))
 			fails += 1

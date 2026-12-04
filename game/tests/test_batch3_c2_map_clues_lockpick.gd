@@ -255,7 +255,7 @@ func _run() -> void:
 	await process_frame
 
 	if fails == 0:
-		print("BATCH3_C2_MAP_CLUES_LOCKPICK PASS checks=%d" % checks)
+		print("BATCH3_C2_MAP_CLUES_LOCKPICK PASS checks=%d fails=%d" % [checks, fails])
 	else:
 		print("BATCH3_C2_MAP_CLUES_LOCKPICK FAIL checks=%d fails=%d" % [checks, fails])
 	quit(0 if fails == 0 else 1)

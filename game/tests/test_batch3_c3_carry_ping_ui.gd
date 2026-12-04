@@ -4,17 +4,34 @@ extends SceneTree
 ## Standalone: tools/godot --headless --path game --script
 ##   res://tests/test_batch3_c3_carry_ping_ui.gd
 ## (Scheduled in game/tests/run_tests.gd at Batch 3 integration.)
+##
+## INF-C01: the autoload-dependent scripts (hud/thief/settings/ledger/
+## gramophone/world_pickup) are loaded at runtime inside `_run()` after the
+## first process frame, not through compile-time `preload()`. A standalone
+## `--script` parse happens before the autoloads exist, so the old preloads
+## failed with `Identifier not found: AudioManager/GameState` and the test
+## aborted before `quit()` (reported by run_tests as a 180 s timeout). The
+## watchdog guarantees `quit()` even if a later path aborts.
 
-const ThiefScript := preload("res://src/player/thief_character.gd")
-const WorldPickupScript := preload("res://src/interact/world_pickup.gd")
+const ThiefScriptPath: String = "res://src/player/thief_character.gd"
+const WorldPickupScriptPath: String = "res://src/interact/world_pickup.gd"
+const HudScriptPath: String = "res://src/ui/hud.gd"
+const SettingsUIScriptPath: String = "res://src/ui/settings_ui.gd"
+const LedgerUIScriptPath: String = "res://src/ui/ledger_ui.gd"
+const GramophoneScriptPath: String = "res://src/missions/den_interactables/den_gramophone_area.gd"
+## Autoload-free (preload-safe) on purpose: constants/statics only.
 const PingRadialUIRef := preload("res://src/ui/ping_radial_ui.gd")
-const HudScript := preload("res://src/ui/hud.gd")
-const SettingsUIScript := preload("res://src/ui/settings_ui.gd")
-const LedgerUIScript := preload("res://src/ui/ledger_ui.gd")
-const GramophoneScript := preload("res://src/missions/den_interactables/den_gramophone_area.gd")
+
+var ThiefScript: GDScript
+var WorldPickupScript: GDScript
+var HudScript: GDScript
+var SettingsUIScript: GDScript
+var LedgerUIScript: GDScript
+var GramophoneScript: GDScript
 
 var _fails: int = 0
 var _checks: int = 0
+var _finished: bool = false
 
 
 class CarryMockActor extends Node:
@@ -34,6 +51,11 @@ class NoCarryMockActor extends Node:
 	var max_health: float = 100.0
 
 
+class VaultMock extends Node3D:
+	var family: String = "vault_door"
+	var is_open: bool = false
+
+
 func _check(ok: bool, name: String, detail: String = "") -> void:
 	_checks += 1
 	if ok:
@@ -44,7 +66,53 @@ func _check(ok: bool, name: String, detail: String = "") -> void:
 
 
 func _initialize() -> void:
+	# INF-C01: never let a pre-quit abort become a harness timeout.
+	var watchdog: Timer = Timer.new()
+	watchdog.name = "C3HarnessWatchdog"
+	watchdog.wait_time = 90.0
+	watchdog.one_shot = true
+	watchdog.timeout.connect(_on_watchdog)
+	root.add_child(watchdog)
+	watchdog.start()
+	call_deferred("_run")
+
+
+func _on_watchdog() -> void:
+	if _finished:
+		return
+	_fails += 1
+	printerr("  FAIL: harness did not reach its summary within 90s (pre-quit abort)")
+	_finish()
+
+
+func _finish() -> void:
+	if _finished:
+		return
+	_finished = true
+	print("C3_CARRY_PING_UI %s checks=%d fails=%d" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
+	quit(0 if _fails == 0 else 1)
+
+
+func _load_script(path: String) -> GDScript:
+	var script: GDScript = load(path) as GDScript
+	_check(script != null, "loads after autoload boot: " + path, "")
+	return script
+
+
+func _run() -> void:
 	await process_frame
+	# Runtime loads: autoloads (GameState/AudioManager/...) now exist.
+	ThiefScript = _load_script(ThiefScriptPath)
+	WorldPickupScript = _load_script(WorldPickupScriptPath)
+	HudScript = _load_script(HudScriptPath)
+	SettingsUIScript = _load_script(SettingsUIScriptPath)
+	LedgerUIScript = _load_script(LedgerUIScriptPath)
+	GramophoneScript = _load_script(GramophoneScriptPath)
+	if ThiefScript == null or WorldPickupScript == null or HudScript == null \
+			or SettingsUIScript == null or LedgerUIScript == null or GramophoneScript == null:
+		_finish()
+		return
+
 	InputGlyphs.set_device("kb")
 	InputGlyphs.ensure_tab_actions()
 
@@ -189,8 +257,95 @@ func _initialize() -> void:
 	lui.queue_free()
 	await process_frame
 
+	# --- 11. Den card keycaps rebuild on device change (INF-M06). ---
+	InputGlyphs.set_device("kb")
+	hud.call("set_den_lookat_card", {"visible": true, "title": "Den", "lines": [{"key": "F", "label": "Prepare", "value": ""}], "bottom_hints": [{"key": "F", "label": "Prepare"}]})
+	await process_frame
+	var lines_box: VBoxContainer = hud.get("_den_card_lines_box") as VBoxContainer
+	_check(_den_keycap_text(lines_box) == "[F]", "den card keycap is [F] on kb", _den_keycap_text(lines_box))
+	InputGlyphs.set_device("pad")
+	hud.call("_on_input_device_changed", "pad")
+	await process_frame
+	_check(_den_keycap_text(lines_box) == "[X]", "den card keycap refreshes to [X] on pad", _den_keycap_text(lines_box))
+	InputGlyphs.set_device("kb")
+	hud.call("_on_input_device_changed", "kb")
+	_check(_den_keycap_text(lines_box) == "[F]", "den card keycap refreshes back to [F] on kb", _den_keycap_text(lines_box))
+
+	# --- 12. HUD pushes ??? vault markers to the parchment overlay (INF-H08). ---
+	var vault := VaultMock.new()
+	vault.name = "C3TestVaultDoor"
+	vault.position = Vector3(12.0, 0.0, -7.0)
+	root.add_child(vault)
+	vault.add_to_group("devices")
+	var overlay: Control = hud.get("_map_overlay") as Control
+	_check(overlay != null, "parchment overlay hosted by HUD", "")
+	if overlay != null:
+		overlay.call("set_unknown_vault_markers", [])
+		hud.call("toggle_map_overlay")
+		await process_frame
+		var markers: Array = overlay.get("unknown_vault_markers") as Array
+		_check(markers.size() == 1, "HUD pushes one unknown vault marker on map open", str(markers.size()))
+		if not markers.is_empty():
+			_check((markers[0].get("pos", Vector3.ZERO) as Vector3).is_equal_approx(vault.position), "unknown vault marker keeps the door world pos", str(markers[0].get("pos", Vector3.ZERO)))
+		hud.call("toggle_map_overlay")
+		await process_frame
+	vault.queue_free()
+
+	# --- 13. KBM lockpick prompt is [SPACE]/[ESC] and refreshes (INF-H09). ---
+	InputGlyphs.set_device("kb")
+	hud.call("start_lockpick_minigame", 3, "Safe Lock", func(_ok: bool = true) -> void: pass)
+	await process_frame
+	var lp: Label = hud.get("_lockpick_status_lbl") as Label
+	var lp_txt: String = lp.text if lp != null else ""
+	_check(lp_txt.contains("[SPACE]") and lp_txt.contains("[ESC]"), "KBM lockpick prompt uses [SPACE]/[ESC]", lp_txt)
+	_check(not lp_txt.contains("[F]") and not lp_txt.contains("[CTRL]"), "KBM lockpick prompt no longer prints [F]/[CTRL]", lp_txt)
+	InputGlyphs.set_device("pad")
+	hud.call("_on_input_device_changed", "pad")
+	_check(lp != null and lp.text.contains("[X]") and lp.text.contains("[B]"), "pad lockpick prompt uses [X]/[B]", lp.text if lp != null else "null")
+	InputGlyphs.set_device("kb")
+	hud.call("_on_input_device_changed", "kb")
+	_check(lp != null and lp.text.contains("[SPACE]") and lp.text.contains("[ESC]"), "lockpick prompt refreshes back to [SPACE]/[ESC]", lp.text if lp != null else "null")
+	hud.call("_finish_lockpick", false)
+
+	# --- 14. SaveSystem applies boot Video settings (INF-M06). ---
+	var ss: Node = root.get_node_or_null("/root/SaveSystem")
+	_check(ss != null, "SaveSystem autoload present", "")
+	if ss != null:
+		var settings: Dictionary = ss.call("get_settings") as Dictionary
+		var prev_fps: String = str(settings.get("fps_limit", "unlimited"))
+		var prev_max_fps: int = Engine.max_fps
+		settings["fps_limit"] = "60"
+		ss.call("apply_saved_settings")
+		_check(Engine.max_fps == 60, "boot settings apply fps_limit=60", str(Engine.max_fps))
+		settings["fps_limit"] = "unlimited"
+		ss.call("apply_saved_settings")
+		_check(Engine.max_fps == 0, "boot settings apply fps_limit=unlimited", str(Engine.max_fps))
+		settings["fps_limit"] = prev_fps
+		ss.call("apply_saved_settings")
+		Engine.max_fps = prev_max_fps
+
+	# --- 15. Defensive null-font fallback keeps labels live (INF-C01). ---
+	var obj_lbl: Label = hud.get("obj_lbl") as Label
+	hud.set("_italic", null)
+	hud.set("_sans", null)
+	hud.call("_update_objectives_and_loot", false)
+	await process_frame
+	var live_face: Font = obj_lbl.get_theme_font("font") if obj_lbl != null else null
+	_check(obj_lbl != null and live_face != null and is_instance_valid(live_face) and not live_face.get_rids().is_empty(), "obj_lbl keeps a live fallback face when _sans/_italic are null", str(live_face))
+
 	hud.queue_free()
 	await process_frame
 
-	print("C3_CARRY_PING_UI %s checks=%d fails=%d" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
-	quit(0 if _fails == 0 else 1)
+	_finish()
+
+
+## First keycap text in the Den card lines box (row -> PanelContainer -> Label).
+func _den_keycap_text(box: VBoxContainer) -> String:
+	if box == null or box.get_child_count() == 0:
+		return ""
+	for child: Node in box.get_child(0).get_children():
+		if child is PanelContainer:
+			for inner: Node in child.get_children():
+				if inner is Label:
+					return (inner as Label).text
+	return ""

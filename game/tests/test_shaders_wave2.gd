@@ -76,6 +76,7 @@ func _reverse_z_samples(cam: Camera3D) -> Array:
 
 func _run() -> void:
 	await _test_npr_depth_linearization()
+	_test_npr_shader_compiles()
 	await _test_ose_renderer_fov()
 	_test_footprint_material_independence()
 	_test_godray_degenerate_return()
@@ -95,8 +96,13 @@ func _test_npr_depth_linearization() -> void:
 	if shader == null:
 		return
 	var code: String = shader.code
-	_check(code.contains("INV_PROJECTION_MATRIX"), "NPR linear_depth reconstructs view space through INV_PROJECTION_MATRIX")
-	_check(code.contains("float linear_depth("), "NPR linear_depth helper present")
+	_check(code.contains("linear_depth(vec2 uv, mat4 inv_projection)"),
+		"NPR linear_depth takes the projection matrix as an explicit parameter")
+	_check(code.contains("mat4 inv_projection = INV_PROJECTION_MATRIX;"),
+		"NPR fragment captures the stage-input INV_PROJECTION_MATRIX once")
+	_check(code.contains("linear_depth(uv, inv_projection)"), "NPR center sample passes the matrix")
+	_check(code.contains("linear_depth(o, inv_projection)") and code.contains("linear_depth(o2, inv_projection)"),
+		"NPR neighbour samples pass the matrix")
 	_check(not code.contains("smoothstep(snn_distance.x, snn_distance.y, center_d * 35.0)"),
 		"NPR no longer rescales raw reverse-Z depth by 35")
 	_check(code.contains("smoothstep(snn_distance.x, snn_distance.y, center_d)"), "SNN band compares linear metres directly")
@@ -143,6 +149,32 @@ func _test_npr_depth_linearization() -> void:
 	_check(fade_20m > 0.0 and fade_20m < 1.0, "SNN fades across the authored 12.5-35 m band")
 	_check(is_equal_approx(fade_35m, 1.0), "SNN reaches the authored distance floor at 35 m")
 	cam.queue_free()
+
+
+## Real compile proof (H-H06 round 2): a source substring check cannot see a
+## GLSL compile error, and Godot reports shader errors on stderr while still
+## exiting 0. Run probe_npr.gd as a child process with stderr merged and fail on
+## any shader-compile line; the probe must also reach its own pass marker, which
+## only happens after attach() instantiates the ShaderMaterial.
+func _test_npr_shader_compiles() -> void:
+	var project_dir: String = ProjectSettings.globalize_path("res://")
+	var out: Array = []
+	var child_args: PackedStringArray = [
+		"--headless",
+		"--path", project_dir,
+		"--script", "res://tests/probe_npr.gd",
+	]
+	var code: int = OS.execute(OS.get_executable_path(), child_args, out, true)
+	var text: String = "\n".join(PackedStringArray(out))
+	var compile_ok: bool = text.find("SHADER ERROR") < 0 \
+		and text.find("Shader compilation failed") < 0 \
+		and text.find("Unknown identifier in expression: 'INV_PROJECTION_MATRIX'") < 0
+	print("NPR_COMPILE exit=", code, " shader_error=", not compile_ok)
+	if not compile_ok:
+		printerr(text.right(2000))
+	_check(code == 0, "probe_npr child exits 0")
+	_check(text.find("NPR_PROBE PASS") >= 0, "probe_npr child instantiates the NPR material")
+	_check(compile_ok, "tat_npr.gdshader compiles with no SHADER ERROR")
 
 
 func _test_ose_renderer_fov() -> void:

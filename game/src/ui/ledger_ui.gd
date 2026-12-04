@@ -109,6 +109,7 @@ var _selected_id: String = ""
 
 
 func _ready() -> void:
+	InputGlyphs.ensure_tab_actions()
 	_catalog = CatalogScript.new()
 	if not _catalog.is_available():
 		push_warning("TAT-2 Ledger: unlock catalog unavailable (%s); Black Market fails closed" % ", ".join(_catalog.errors()))
@@ -125,6 +126,7 @@ func _ready() -> void:
 	size = get_viewport_rect().size
 	get_viewport().size_changed.connect(_sync_logical_size)
 	_build_ui()
+	_watch_device()
 	if AudioManager != null and AudioManager.has_method("wire_hover_sfx"):
 		AudioManager.wire_hover_sfx(self)
 	if not GameState.clue_facts_changed.is_connected(_on_clue_facts_changed):
@@ -164,18 +166,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_ui()
 		get_viewport().set_input_as_handled()
 		return
+	# Lane C3: pad/gamepad tab switching (LB/RB) shares the Q/E action pair.
+	if event.is_action_pressed("tab_prev"):
+		_show_tab(0)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("tab_next"):
+		_show_tab(1)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo:
 			if kev.keycode == KEY_ESCAPE:
 				FocusNavScript.mark_escape_consumed()
 				_close_ui()
-				get_viewport().set_input_as_handled()
-			elif kev.keycode == KEY_Q:
-				_show_tab(0)
-				get_viewport().set_input_as_handled()
-			elif kev.keycode == KEY_E:
-				_show_tab(1)
 				get_viewport().set_input_as_handled()
 
 
@@ -203,18 +208,14 @@ func _build_ui() -> void:
 	header.add_theme_constant_override("separation", 12)
 	vb.add_child(header)
 	_journal_btn = Button.new()
-	# Authored tab label + live key glyph (Q is the port's raw-key tab switch).
-	_journal_btn.text = "[%s] %s" % [
-		InputGlyphs.key_label("Q"),
-		UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.Journal", "Journal")]
+	# Lane C3: tab glyph follows the live device ([Q] KBM / [LB] pad).
+	_journal_btn.name = "JournalTab"
 	_journal_btn.custom_minimum_size = Vector2(200, 40)
 	ThemeScript.style_teal_tab(_journal_btn, true)
 	_journal_btn.pressed.connect(_show_tab.bind(0))
 	header.add_child(_journal_btn)
 	_market_btn = Button.new()
-	_market_btn.text = "%s [%s]" % [
-		UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.BlackMarket", "Black Market"),
-		InputGlyphs.key_label("E")]
+	_market_btn.name = "MarketTab"
 	_market_btn.custom_minimum_size = Vector2(220, 40)
 	ThemeScript.style_teal_tab(_market_btn, false)
 	_market_btn.pressed.connect(_show_tab.bind(1))
@@ -231,6 +232,7 @@ func _build_ui() -> void:
 	back_btn.pressed.connect(_on_back_pressed)
 	header.add_child(back_btn)
 	vb.add_child(ThemeScript.teal_divider())
+	_refresh_tab_hints()
 
 	_journal_page = VBoxContainer.new()
 	_journal_page.add_theme_constant_override("separation", 8)
@@ -549,6 +551,24 @@ func _build_table(column: Dictionary) -> VBoxContainer:
 	rows.add_theme_constant_override("separation", 0)
 	scroll.add_child(rows)
 	return table
+
+
+## Lane C3: tab glyphs follow the live device ([Q]/[E] KBM, [LB]/[RB] pad).
+func _watch_device() -> void:
+	var ic: Node = get_node_or_null("/root/InputContext")
+	if ic != null and ic.has_signal("device_changed") and not ic.is_connected("device_changed", _on_input_device_changed):
+		ic.connect("device_changed", _on_input_device_changed)
+
+
+func _on_input_device_changed(_device: String) -> void:
+	_refresh_tab_hints()
+
+
+func _refresh_tab_hints() -> void:
+	if _journal_btn != null:
+		_journal_btn.text = "%s %s" % [InputGlyphs.bracket("tab_prev"), UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.Journal", "Journal")]
+	if _market_btn != null:
+		_market_btn.text = "%s %s" % [UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.BlackMarket", "Black Market"), InputGlyphs.bracket("tab_next")]
 
 
 func _show_tab(idx: int) -> void:

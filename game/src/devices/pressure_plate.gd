@@ -14,6 +14,21 @@ const Geometry := preload("res://src/devices/device_geometry.gd")
 
 const CUE_TRIGGER: String = "jawtrap"
 
+## Lane C1 (#337, KF090): visible dark metallic frame (0.92 x 0.04 x 0.92 m)
+## + raised crimson floor pad (0.82 x 0.05 x 0.82 m) matching
+## plate_extent_cm = [45.0, 45.0, 3.0]. The pad depresses -0.025 m (0.2 s)
+## and brightens on trigger. Area3D trigger geometry is untouched.
+const FRAME_SIZE := Vector3(0.92, 0.04, 0.92)
+const PAD_SIZE := Vector3(0.82, 0.05, 0.82)
+const PAD_COLOR := Color(0.76, 0.12, 0.12)
+const PAD_HOT_COLOR := Color(1.0, 0.24, 0.18)
+const PAD_PRESS_DEPTH := 0.025
+const PAD_PRESS_SECONDS := 0.2
+var _frame: MeshInstance3D = null
+var _pad: MeshInstance3D = null
+var _pad_mat: StandardMaterial3D = null
+var _pad_base_y: float = 0.065
+
 var device_id: String = ""
 var family: String = "pressure_plate"
 var params: Dictionary = {}
@@ -95,6 +110,7 @@ func _build() -> void:
 	sphere.radius = radius_m
 	_shape_node.shape = sphere
 	add_child(_shape_node)
+	_build_meshes()
 	_apply_geometry()
 
 
@@ -104,6 +120,66 @@ func _apply_geometry() -> void:
 	var sphere: SphereShape3D = _shape_node.shape as SphereShape3D
 	if sphere != null:
 		sphere.radius = radius_m
+
+
+func _build_meshes() -> void:
+	if _frame != null:
+		return
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.16, 0.16, 0.18)
+	frame_mat.metallic = 0.9
+	frame_mat.roughness = 0.4
+	_frame = MeshInstance3D.new()
+	_frame.name = "PlateFrame"
+	var frame_box := BoxMesh.new()
+	frame_box.size = FRAME_SIZE
+	frame_box.material = frame_mat
+	_frame.mesh = frame_box
+	_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_frame)
+	_frame.position = Vector3(0.0, FRAME_SIZE.y * 0.5, 0.0)
+	_pad_mat = StandardMaterial3D.new()
+	_pad_mat.albedo_color = PAD_COLOR
+	_pad_mat.emission_enabled = true
+	_pad_mat.emission = PAD_COLOR
+	_pad_mat.emission_energy_multiplier = 0.35
+	_pad = MeshInstance3D.new()
+	_pad.name = "PlatePad"
+	var pad_box := BoxMesh.new()
+	pad_box.size = PAD_SIZE
+	pad_box.material = _pad_mat
+	_pad.mesh = pad_box
+	_pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_pad)
+	_pad_base_y = FRAME_SIZE.y + PAD_SIZE.y * 0.5
+	_pad.position = Vector3(0.0, _pad_base_y, 0.0)
+
+
+func _press_pad() -> void:
+	if _pad == null:
+		return
+	_pad.position.y = _pad_base_y - PAD_PRESS_DEPTH
+	if _pad_mat != null:
+		_pad_mat.albedo_color = PAD_HOT_COLOR
+		_pad_mat.emission = PAD_HOT_COLOR
+		_pad_mat.emission_energy_multiplier = 1.2
+	if not is_inside_tree():
+		return
+	# INF-M04: bind the pad tween to the plate node so a freed plate cannot
+	# leave a SceneTree-owned tween writing into freed nodes.
+	var tw: Tween = create_tween()
+	tw.tween_interval(maxf(reset_seconds, 0.05))
+	tw.tween_property(_pad, "position:y", _pad_base_y, PAD_PRESS_SECONDS)
+	tw.tween_callback(_restore_pad)
+
+
+func _restore_pad() -> void:
+	if _pad != null and is_instance_valid(_pad):
+		_pad.position.y = _pad_base_y
+	if _pad_mat != null:
+		_pad_mat.albedo_color = PAD_COLOR
+		_pad_mat.emission = PAD_COLOR
+		_pad_mat.emission_energy_multiplier = 0.35
 
 
 func set_player(p: Node3D) -> void:
@@ -182,6 +258,7 @@ func is_player_inside() -> bool:
 func _fire(target: Node3D) -> void:
 	actions_fired += 1
 	plate_triggered.emit(self)
+	_press_pad()
 	if damage_amount > 0.0 and target.has_method("take_damage"):
 		target.call("take_damage", damage_amount)
 		damage_applied += 1

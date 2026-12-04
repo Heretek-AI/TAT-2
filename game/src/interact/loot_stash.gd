@@ -128,6 +128,11 @@ static func deposit_all(host: Node = null, uses_left: int = -1) -> Dictionary:
 	GameState.carried_loot = kept_items
 	GameState.carried_tracking_active = true
 	GameState.stashed_loot_value = maxi(GameState.stashed_loot_value, 0) + deposited_value
+	# Lane B2 (#335, KF083): drive the authored StashValueChanged toast BEFORE
+	# the notify signals below, so the HUD's 1-frame duplicate suppression can
+	# consume the per-item DepositedMajorLoot toast the notify would raise and
+	# the run shows exactly the KF083 value toast.
+	_drive_value_toast(host, deposited_value, GameState.stashed_loot_value)
 	GameState.notify_carried_loot_changed()
 	GameState.notify_stash_changed()
 
@@ -145,6 +150,36 @@ static func deposit_all(host: Node = null, uses_left: int = -1) -> Dictionary:
 	# error path here.
 	_vo_stash(host)
 	return out
+
+
+## Lane B2 (#335): drive the authored StashValueChanged toast on the live HUD.
+## Best-effort like _vo_stash: a missing HUD (headless seams) is not an error.
+static func _drive_value_toast(host: Node, deposited_value: int, new_total: int) -> void:
+	var hud: Node = _find_hud(host)
+	if hud == null or not hud.has_method("show_stash_value_changed"):
+		return
+	hud.call("show_stash_value_changed", deposited_value, new_total)
+
+
+## HUD lookup for a RefCounted static: the deposit host (a loot_container in
+## the tree) owns the scene tree; prefer the mission HUD, then the hud group.
+static func _find_hud(host: Node) -> Node:
+	var tree: SceneTree = null
+	if host != null and host.is_inside_tree():
+		tree = host.get_tree()
+	elif Engine.get_main_loop() is SceneTree:
+		tree = Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return null
+	var mission: Node = tree.get_first_node_in_group("mission")
+	if mission != null:
+		var h_v: Variant = mission.get("hud")
+		if h_v is Node and is_instance_valid(h_v as Node):
+			return h_v as Node
+	var h_group: Node = tree.get_first_node_in_group("hud")
+	if h_group != null and is_instance_valid(h_group):
+		return h_group
+	return null
 
 
 ## W11-A stash VO (see VoDirector.EVENT_CUES["stash_deposit"]).

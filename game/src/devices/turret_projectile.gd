@@ -243,6 +243,12 @@ func _impact(body: Node) -> bool:
 	elif body.has_method("apply_damage"):
 		body.call("apply_damage", damage_amount)
 	_done = true
+	# Lane C1 (#337, KF052): cyan electric impact flash on a projectile KO.
+	var impact_host: Node = get_parent()
+	if impact_host != null and is_inside_tree():
+		var VfxRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+		if VfxRef != null and VfxRef.has_method("spawn_electric_impact"):
+			VfxRef.call("spawn_electric_impact", impact_host, global_position)
 	queue_free()
 	return true
 

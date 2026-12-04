@@ -308,3 +308,115 @@ static func rebindable_by_category() -> Dictionary:
 			out[cat] = [] as Array[String]
 		(out[cat] as Array[String]).append(id)
 	return out
+
+
+# ---------------------------------------------------------------------------
+# Sprite glyphs & tab-switch actions (Lane C3, issue #338)
+# ---------------------------------------------------------------------------
+
+## Authored control sheets (game/assets/ue/Raw/Art/UI/Icons/Input/).
+const XBOX_SHEET_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/Input/T_Icon_Controls_XBox.png"
+const KBM_SHEET_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/Input/T_Icon_Controls_Sheet.png"
+
+static var _badge_cache: Dictionary = {}
+static var _sheet_cache: Dictionary = {}
+
+
+## Sprite for an action's bound key. The authored DT_InputKeysToGlyphs rows name
+## sprites (S_Controller_Xbox_X, S_Controller_PC_Q, ...) but ship no atlas
+## regions, so per-key regions cannot be derived without inventing coordinates
+## (PORT_DECISION #338): pad keys resolve to color-coded Xbox badges
+## (procedural discs in the authored face-button colors); KBM keys resolve to
+## the authored KBM sheet. Returns null when the action is unbound or the art
+## is missing (headless-safe via ResourceLoader.exists).
+static func icon_texture(id: String, device: String = "") -> Texture2D:
+	var icon: String = icon_name(id, device)
+	if icon == "":
+		return null
+	var want: String = device if device != "" else _device
+	var key_name: String = key_name_for_action(id, device)
+	if want == DEVICE_PAD or device_of_key(key_name) == DEVICE_PAD:
+		if _badge_cache.has(icon):
+			return _badge_cache[icon] as Texture2D
+		var badge: Texture2D = _make_pad_badge(icon)
+		_badge_cache[icon] = badge
+		return badge
+	if _sheet_cache.has(KBM_SHEET_PATH):
+		return _sheet_cache[KBM_SHEET_PATH] as Texture2D
+	if not ResourceLoader.exists(KBM_SHEET_PATH):
+		return null
+	var sheet: Texture2D = ResourceLoader.load(KBM_SHEET_PATH) as Texture2D
+	_sheet_cache[KBM_SHEET_PATH] = sheet
+	return sheet
+
+
+## Authored face-button color for a pad sprite name.
+static func _badge_color(icon: String) -> Color:
+	if icon.find("Confirm") >= 0:
+		return Color(0.15, 0.70, 0.25)
+	if icon.find("Cancel") >= 0:
+		return Color(0.85, 0.20, 0.20)
+	if icon.find("Xbox_Y") >= 0:
+		return Color(0.95, 0.75, 0.10)
+	if icon.find("Xbox_X") >= 0:
+		return Color(0.15, 0.40, 0.90)
+	if icon.find("LB") >= 0 or icon.find("RB") >= 0:
+		return Color(0.62, 0.66, 0.72)
+	if icon.find("LT") >= 0 or icon.find("RT") >= 0:
+		return Color(0.35, 0.38, 0.44)
+	if icon.find("AnalogStick") >= 0 or icon.find("L3") >= 0 or icon.find("R3") >= 0:
+		return Color(0.90, 0.92, 0.96)
+	if icon.find("Dpad") >= 0:
+		return Color(0.75, 0.80, 0.90)
+	if icon.find("Special") >= 0:
+		return Color(0.30, 0.32, 0.38)
+	return Color(0.30, 0.76, 0.78)
+
+
+## 56 px procedural pad badge: color disc + white ring. Pure Image math, no
+## font rasterization, so it is deterministic headless and in game.
+static func _make_pad_badge(icon: String) -> Texture2D:
+	var size: int = 56
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var fill: Color = _badge_color(icon)
+	var ring: Color = Color(0.95, 0.97, 1.0, 0.95)
+	var c: float = float(size) * 0.5
+	for y: int in range(size):
+		for x: int in range(size):
+			var d: float = Vector2(float(x) + 0.5 - c, float(y) + 0.5 - c).length()
+			if d <= 26.0 and d >= 22.5:
+				img.set_pixel(x, y, ring)
+			elif d < 22.5:
+				img.set_pixel(x, y, fill)
+	return ImageTexture.create_from_image(img)
+
+
+## Lane C3 tab-switch actions (ledger/settings [Q]/[E] <-> [LB]/[RB]).
+## project.godot ships no tab_prev/tab_next rows, so the UIs register them at
+## runtime (physical Q/E + LB/RB). Idempotent and headless-safe.
+static func ensure_tab_actions() -> void:
+	_ensure_tab_action("tab_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
+	_ensure_tab_action("tab_next", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER])
+
+
+static func _ensure_tab_action(action: String, kb_keys: Array, pad_buttons: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var have_kb: bool = false
+	var have_pad: bool = false
+	for ev: InputEvent in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			have_kb = true
+		elif ev is InputEventJoypadButton:
+			have_pad = true
+	if not have_kb:
+		for code_v: Variant in kb_keys:
+			var k: InputEventKey = InputEventKey.new()
+			k.physical_keycode = int(code_v)
+			InputMap.action_add_event(action, k)
+	if not have_pad:
+		for b_v: Variant in pad_buttons:
+			var j: InputEventJoypadButton = InputEventJoypadButton.new()
+			j.button_index = int(b_v)
+			InputMap.action_add_event(action, j)

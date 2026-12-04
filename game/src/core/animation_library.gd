@@ -664,6 +664,46 @@ const TP_COMBAT_CLIPS := {
 }
 
 
+## #277 played-montage census: every authored AnimMontage the port provably
+## plays (code references verified in thief_character/guard_ai/tables above),
+## with authored lengths from anims_meta.json. The probe asserts each resolves
+## with length > 0 and fails when a bound montage disappears from the manifest.
+const PLAYED_MONTAGE_LENGTHS := {
+	"AN_BlackJack_Attack_Light__Slash_R_01_Montage": 0.66667,
+	"AN_BlackJack_Attack_Light__Slash_L_01_Montage": 0.66667,
+	"AN_BlackJack_StealthTakedown__GuardEnforcer_FromBehind_Montage": 4.233583,
+	"AN_StealthTakedown_GuardEnforcer__Atk_Montage": 3.5,
+	"AN_StealthTakedown_GuardEnforcer__Vic_Montage": 3.5,
+	"AN_GuardEnforcer_Slip_MagicSlime_Montage": 5.833334,
+	"AN_Damage_Electric_Montage": 1.2,
+	"AN_Zipwire_Crank_Montage": 4.666666,
+	"AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage": 4.353333,
+	"AN_Zipwire__Gear_Zipwire_Reload_Montage": 4.666666,
+	"AN_GuardEnforcer_Club_Attack_Light_A_Montage": 2.133333,
+	"AN_GuardEnforcer_Club_Attack_Ranged_Montage": 2.0,
+	"AN_ThiefNisha_Zipwire__Reload_Montage": 4.353333,
+	"AN_TakedownOverhead_Front_Montage": 1.66667,
+}
+
+
+## #277 explicitly-unplayed montage families (reason recorded, not silent).
+## Montage wrappers add slots/sections the port rigs don't need; where the
+## wrapped sequence already plays, that is recorded as PORT_DECISION.
+const UNUSED_MONTAGE_FAMILIES := {
+	"CivMale/CivFemale": "no civilian ambient-AI consumer (B2 dep)",
+	"GuardEnforcer search/investigate/react": "guard AI uses sequences/patterns (B2 dep)",
+	"Hauntstable": "astral enemy unimplemented",
+	"Disguise equip/steal": "PORT_DECISION: AN_Disguise_ApplySelf sequence plays",
+	"Pickpocket": "PORT_DECISION: AN_Pickpocket_Deploy sequence plays",
+	"Mantle/Climb": "PORT_DECISION: AN_Mantle_*CM / climb sequences play",
+	"SmokeBomb throw": "PORT_DECISION: AN_SmokeBomb__Throw sequence plays",
+	"Gear_* (non-zipwire)": "tool VFX procedural; Dart/Daze/Bolas/Firecracker abilities unported",
+	"Lean/Shove/Kick": "no port caller (lean unported)",
+	"Sleep/Cower/Revive/Interact loops": "civilian/guard states unported",
+	"TPOSE/PLACEHOLDER/Cotter_Shocked": "deprecated / do-not-use per code comments",
+}
+
+
 ## Lazily retargets the 3P crank montage onto the 3P skeleton this instance
 ## was setup() with (mirrors ensure_fp_clip for the single 3P crank role;
 ## similarity retarget matches the thief-skeleton precedent in

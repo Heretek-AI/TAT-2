@@ -1471,6 +1471,75 @@ def _spawner_component_fields(cprops: dict) -> dict:
     return out
 
 
+def _lockdown_binding_fields(cprops: dict) -> list:
+    """Authored TATSecurityLockdownComponent delegate bindings, verbatim (#262).
+
+    The component carries the OnSecurityLockdownStateChanged delegate:
+    [{target actor tail, bound function name}]. Malformed entries are skipped;
+    absence yields an empty list. Only the delegate shape is consumed — the
+    component carries no numeric params (only UCSSerializationIndex /
+    CreationMethod bookkeeping).
+    """
+    if not isinstance(cprops, dict):
+        return []
+    out: list = []
+    for key in (
+        "OnSecurityLockdownStateChanged",
+        "OnSecurityLockdownStateChangedDelegate",
+    ):
+        inv = cprops.get(key)
+        if isinstance(inv, dict):
+            inv = inv.get("InvocationList", inv)
+        if not isinstance(inv, list):
+            continue
+        for entry in inv:
+            if not isinstance(entry, dict):
+                continue
+            fn = str(entry.get("FunctionName", "") or "")
+            tgt = entry.get("Object", entry.get("Target", {}))
+            if isinstance(tgt, dict):
+                tgt = str(tgt.get("ObjectName", "") or "")
+            else:
+                tgt = str(tgt or "")
+            tail = tgt.split(".")[-1].strip() if tgt else ""
+            if fn and tail:
+                out.append({"target": tail, "function": fn})
+    # Dedupe while preserving order.
+    seen: set = set()
+    uniq: list = []
+    for b in out:
+        k = (b["target"], b["function"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(b)
+    return uniq
+
+
+def _ambient_node_fields(cprops: dict, bp_class: str = "", stub_name: str = "") -> dict:
+    """Authored TATActionNodeComponent_Ambient resolution, verbatim (#262).
+
+    Level stubs carry only AttachParent; the authored meaning lives in the BP
+    template (BP_AmbientSmartObject -> DefinitionRef SOD_AmbientInteraction;
+    guard posts -> SOD_GuardLocation), resolvable via the sibling-component
+    scan when a template ref is supplied. Without a resolvable template the
+    node records no authored SOD and returns {} (silent, not a default).
+    """
+    if not isinstance(cprops, dict):
+        return {}
+    out: dict = {}
+    for key in ("AmbientSOD", "DefinitionRef", "SmartObjectDefinition"):
+        v = cprops.get(key)
+        if isinstance(v, str) and v:
+            out["ambient_sod"] = v
+            return out
+        if isinstance(v, dict):
+            obj = str(v.get("ObjectName", "") or "")
+            if obj:
+                out["ambient_sod"] = obj
+                return out
+    return out
+
+
 def _actor_spawner_component_fields(
     exps,
     props: dict,
@@ -2319,6 +2388,8 @@ def extract_levels():
         # glass fallback) without rescanning every export per component.
         comps_by_actor = {}
         spawner_comp_by_actor = {}
+        lockdown_binds_by_actor = {}
+        ambient_node_by_actor = {}
         for cidx, ce in enumerate(exps):
             _bp_c, _actor_c = _stub_actor(exps, cidx)
             if _actor_c:
@@ -2330,6 +2401,20 @@ def extract_levels():
                     _scp = ce.get("Properties")
                     if isinstance(_scp, dict) and _spawner_component_fields(_scp):
                         spawner_comp_by_actor.setdefault(_actor_c, []).append(cidx)
+                # #262: lockdown delegate bindings + ambient SOD nodes, same
+                # owner-keyed shape (emitted only when authored non-empty).
+                if ce.get("Type") == "TATSecurityLockdownComponent":
+                    _lcp = ce.get("Properties")
+                    if isinstance(_lcp, dict):
+                        _lb = _lockdown_binding_fields(_lcp)
+                        if _lb:
+                            lockdown_binds_by_actor.setdefault(_actor_c, []).append(_lb)
+                if ce.get("Type") == "TATActionNodeComponent_Ambient":
+                    _acp = ce.get("Properties")
+                    if isinstance(_acp, dict):
+                        _af = _ambient_node_fields(_acp)
+                        if _af:
+                            ambient_node_by_actor[_actor_c] = _af
 
         # 0. Swinging-door pre-pass: resolve each TATSwingingDoorPivotComponent
         # to (actor root world x pivot relative) plus its leaf mesh components
@@ -3306,6 +3391,32 @@ def extract_levels():
                         **ue_mat4_to_godot_trs(wmat2),
                         **_authored_lock_fields(props),
                         **_authored_safe_room_fields(props),
+                        # #262: lockdown delegate bindings + ambient SOD, only
+                        # when authored (optional keys, backward compatible).
+                        **(
+                            {
+                                "lockdown_binds": [
+                                    b
+                                    for sub in lockdown_binds_by_actor.get(
+                                        e.get("Name", ""), []
+                                    )
+                                    for b in sub
+                                ]
+                            }
+                            if lockdown_binds_by_actor.get(e.get("Name", ""))
+                            else {}
+                        ),
+                        **(
+                            {
+                                "ambient_sod": ambient_node_by_actor[
+                                    e.get("Name", "")
+                                ].get("ambient_sod")
+                            }
+                            if ambient_node_by_actor.get(e.get("Name", ""), {}).get(
+                                "ambient_sod"
+                            )
+                            else {}
+                        ),
                         **(
                             {"tags": props.get("Tags")}
                             if isinstance(props.get("Tags"), list) and props.get("Tags")

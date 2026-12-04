@@ -54,6 +54,33 @@ TYPE_SIZES = {
 }
 
 
+# R1 (#279): override rows the scalar decoder cannot read. These are never
+# ParameterData scalars: data-interface / object references that need actor or
+# simulation context (a mesh emitter, a spline object, a sim component, position
+# arrays, a level heightmap texture, a skeletal mesh). They are skipped by
+# design, counted here, and enumerated in the payload so the skip is auditable
+# instead of silent. `niagara_params.gd` (PARAM_STATUS / SKIPPED_REF_STATUS)
+# carries the consumer-side half of the same table.
+SKIPPED_TYPE_REASONS = {
+    "NiagaraDataInterfaceStaticMesh": "mesh-emitter reference: needs the authored mesh asset, not a ParameterData scalar",
+    "NiagaraDataInterfaceSkeletalMesh": "skeletal-mesh reference: needs the authored skeleton, not a ParameterData scalar",
+    "NiagaraDataInterfaceArrayPosition": "position-array reference: needs sim-time particle data, not a ParameterData scalar",
+    "NiagaraDataInterfaceArrayFloat3": "float3-array reference: needs sim-time particle data, not a ParameterData scalar",
+    "NiagaraDataInterfaceSpline": "spline reference: needs the authored spline object, not a ParameterData scalar",
+    "NiagaraDataInterfaceColorCurve": "color-curve interface: needs the curve LUT, not a ParameterData scalar",
+    "NiagaraDataInterfaceTexture": "texture-interface reference: needs the authored texture object, not a ParameterData scalar",
+    "Texture": "texture-object reference: needs the authored texture object, not a ParameterData scalar",
+    "Object": "object reference (sim component / spline object): needs actor context, not a ParameterData scalar",
+}
+
+# Fallback reason when the typedef is outside even the known-skipped set.
+SKIPPED_UNKNOWN_REASON = "unrecognized typedef: skipped, never guessed"
+
+
+def _skip_reason(typedef: str) -> str:
+    return SKIPPED_TYPE_REASONS.get(typedef, SKIPPED_UNKNOWN_REASON)
+
+
 def _type_name(typedef) -> str:
     if not isinstance(typedef, dict):
         return ""
@@ -78,8 +105,22 @@ def _decode_floats(raw: bytes, n: int) -> list[float]:
     return [struct.unpack("<f", raw[i * 4 : (i + 1) * 4])[0] for i in range(n)]
 
 
-def decode_override(props: dict) -> dict:
+def decode_override(props: dict, skipped: dict | None = None) -> dict:
+    """Decode one component's OverrideParameters to {name: value}.
+
+    Rows the scalar decoder cannot read (unknown typedef, out-of-range
+    offset, undecodable bytes) are skipped, never guessed. When `skipped` is
+    given, each skipped row is tallied as `skipped[(name, typedef)] += 1` so
+    the producer can enumerate them with reasons instead of dropping them
+    silently (R1 #279).
+    """
     out: dict = {}
+
+    def _tally(name: str, tn: str) -> None:
+        if skipped is not None:
+            key = (name, tn)
+            skipped[key] = skipped.get(key, 0) + 1
+
     ov = props.get("OverrideParameters")
     if not isinstance(ov, dict):
         return out
@@ -100,16 +141,21 @@ def decode_override(props: dict) -> dict:
         tn = _type_name(row.get("TypeDef", {}))
         size = TYPE_SIZES.get(tn, 0)
         if not name or size <= 0 or off < 0 or off + size > len(data):
+            _tally(name, tn)
             continue
         try:
             raw = bytes(int(v) & 0xFF for v in data[off : off + size])
         except (TypeError, ValueError):
+            _tally(name, tn)
             continue
         if len(raw) != size:
+            _tally(name, tn)
             continue
         v = _decode_value(name, tn, raw)
         if v is not None:
             out[name] = v
+        else:
+            _tally(name, tn)
     return out
 
 
@@ -189,7 +235,7 @@ def _run(OUT: Path) -> int:
     files: dict[str, list] = {}
     total_comps = 0
     total_decoded = 0
-    skipped_unknown = 0
+    skipped: dict[tuple[str, str], int] = {}
     for rel in sources:
         path = EX_JSON / rel
         if not path.is_file():
@@ -216,7 +262,7 @@ def _run(OUT: Path) -> int:
             asset = _asset_path(props.get("Asset"))
             auto = props.get("bAutoActivate")
             auto_val = auto if isinstance(auto, bool) else None
-            params = decode_override(props)
+            params = decode_override(props, skipped)
             if not asset and auto_val is None and not params:
                 continue
             total_comps += 1
@@ -231,11 +277,21 @@ def _run(OUT: Path) -> int:
                 }
             )
         files[rel] = comps
+    skipped_rows = [
+        {
+            "name": name,
+            "type": tn,
+            "incidences": count,
+            "reason": _skip_reason(tn),
+        }
+        for (name, tn), count in sorted(skipped.items())
+    ]
     payload = {
         "schema": SCHEMA,
         "sources": len(sources),
         "components": total_comps,
         "decoded": total_decoded,
+        "skipped": skipped_rows,
         "files": files,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -248,6 +304,13 @@ def _run(OUT: Path) -> int:
     print(
         f"NIAGARA_OVERRIDES_OK sources={len(sources)} components={total_comps} decoded={total_decoded}"
     )
+    print(
+        f"NIAGARA_OVERRIDES_SKIPPED rows={sum(skipped.values())} distinct={len(skipped_rows)}"
+    )
+    for row in skipped_rows:
+        print(
+            f"  skipped {row['name']!r} ({row['type']}) x{row['incidences']}: {row['reason']}"
+        )
     return 0
 
 

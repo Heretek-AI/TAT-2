@@ -72,6 +72,12 @@ var _visual: MeshInstance3D = null
 var _blocker: StaticBody3D = null
 var _material: ShaderMaterial = null
 var _built: bool = false
+## Lane C1 (#337, KF085): 3D thorny emerald vine meshes riding alongside
+## _visual (sibling _vine_3d_root, never inside it — the QuadMesh pins above
+## stay byte-exact for probe_p1_ward). Visibility toggles with active.
+const VINE_3D_COLOR := Color(0.18, 0.72, 0.26)
+const VINE_3D_EMISSION := Color(0.15, 0.85, 0.30)
+var _vine_3d_root: Node3D = null
 
 
 func _ready() -> void:
@@ -130,6 +136,52 @@ func _build() -> void:
 	shape.position = Vector3(0.0, BLOCKER_CENTRE_Y_M, 0.0)
 	_blocker.add_child(shape)
 	add_child(_blocker)
+	_build_vine_3d()
+
+
+## Lane C1: five curved thorny strands spanning the 2.56 m doorway width,
+## glowing emerald. Sibling of _visual; hidden until activate().
+func _build_vine_3d() -> void:
+	if _vine_3d_root != null:
+		return
+	_vine_3d_root = Node3D.new()
+	_vine_3d_root.name = "Vine3D"
+	add_child(_vine_3d_root)
+	var vine_mat := StandardMaterial3D.new()
+	vine_mat.albedo_color = VINE_3D_COLOR
+	vine_mat.emission_enabled = true
+	vine_mat.emission = VINE_3D_EMISSION
+	vine_mat.emission_energy_multiplier = 1.6
+	for i: int in range(5):
+		var t: float = float(i) / 4.0
+		var strand := MeshInstance3D.new()
+		strand.name = "ThornVine"
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.03
+		cyl.bottom_radius = 0.06
+		cyl.height = 3.0 + 0.2 * float(i % 2)
+		cyl.radial_segments = 7
+		cyl.material = vine_mat
+		strand.mesh = cyl
+		strand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_vine_3d_root.add_child(strand)
+		strand.position = Vector3(0.0, BLOCKER_CENTRE_Y_M, lerpf(-1.15, 1.15, t))
+		strand.rotation.x = lerpf(-0.18, 0.18, t)
+		for k: int in range(3):
+			var thorn := MeshInstance3D.new()
+			thorn.name = "Thorn"
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.0
+			cone.bottom_radius = 0.035
+			cone.height = 0.16
+			cone.radial_segments = 6
+			cone.material = vine_mat
+			thorn.mesh = cone
+			thorn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			strand.add_child(thorn)
+			thorn.position = Vector3(0.05, -0.9 + 0.9 * float(k), 0.0)
+			thorn.rotation.z = -1.2
+	_vine_3d_root.visible = false
 
 
 func set_player(p: Node3D) -> void:
@@ -148,6 +200,8 @@ func activate() -> void:
 	impact_seconds = 0.0
 	if _visual != null:
 		_visual.visible = true
+	if _vine_3d_root != null:
+		_vine_3d_root.visible = true
 	if _blocker != null:
 		_blocker.collision_layer = WARD_BLOCKER_LAYER
 	sealed.emit(self)
@@ -161,6 +215,8 @@ func shatter(source: Node = null) -> void:
 	impact_seconds = 0.0
 	if _visual != null:
 		_visual.visible = false
+	if _vine_3d_root != null:
+		_vine_3d_root.visible = false
 	if _blocker != null:
 		_blocker.collision_layer = 0
 	if AudioManager != null and AudioManager.has_method("play_cue"):

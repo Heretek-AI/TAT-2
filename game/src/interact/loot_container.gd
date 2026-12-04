@@ -409,8 +409,7 @@ func get_interact_prompt() -> String:
 	if locked:
 		if is_lockpicking:
 			return UIStringsScript.loc("[Picking Lock...]") ## PORT COPY (no authored row)
-		# Authored "Pick Lock" row + the port's lock-level suffix; the glyph is live.
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Pompt.Start", "Pick Lock")) + " (Lv %d)" % maxi(lock_level, 1)
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Pompt.Start", "Pick Lock")) + "\n" + UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.Level", "Lock Level {LockLevel}", {"LockLevel": str(maxi(lock_level, 1))})
 	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"))
 
 
@@ -422,6 +421,9 @@ func get_interact_prompt() -> String:
 func get_interact_secondary_prompt() -> String:
 	if broken or opened or is_stash:
 		return ""
+	# Lane C2 (#336, KF109): display cases lock with [HOLD] instead of smashing.
+	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked:
+		return "[F] [HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")
 	if not has_broken_overlay():
 		return ""
 	return "[F] [HOLD] " + UIStringsScript.st_upper("ST_Interactables", "PromptDestroyDeployable", "Destroy")
@@ -433,6 +435,13 @@ func get_interact_secondary_prompt() -> String:
 ## for the smash, unlike side-accessible ordinary interaction.
 func interact_hold(actor: Node) -> void:
 	if broken or opened or is_stash:
+		return
+	# Lane C2 (#336, KF109): closed unlocked display cases [HOLD] LOCK (within
+	# the authored lock band); destructible chests keep break_container below.
+	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked:
+		locked = true
+		if lock_level <= 0:
+			lock_level = 1
 		return
 	if not has_broken_overlay():
 		return
@@ -619,6 +628,10 @@ func _open_container() -> void:
 		l.display_name = l.item_name
 		l.value = int(entry.get("value", 75))
 	l.mesh_rotation_deg = slot_world_rotation(marker_basis, slot_rotation_deg.x, slot_rotation_deg.y, slot_rotation_deg.z)
+	# INF-H07 (KF109): loot resting inside an authored display case needs the
+	# deliberate [HOLD] TAKE, so the container is the real setter of the item
+	# contract (previously no producer ever set it, leaving the path dead).
+	l.requires_hold_take = container_class.find("DisplayCase") >= 0
 	var host: Node = get_parent()
 	if host == null:
 		return

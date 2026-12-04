@@ -120,6 +120,28 @@ func _run() -> void:
 		_check(false, "AnimationPlayer has L01 wired clip")
 		_check(false, "L01 wired montage length > 0 (missing)")
 
+	# #277 census extension: takedown R01 wiring + crank wiring + played
+	# census. Takedown/clank/crank asserts run through the same ensure_*
+	# entry points as R01/L01 above; census entries assert on static meta
+	# (no skeleton needed) so headless stays deterministic.
+	var r01: String = str(lib.call("ensure_tp_takedown_atk_clip", ap, "takedown_atk_3p"))
+	_check(r01 != "", "R01 takedown montage wired (got '" + r01 + "')")
+	if r01 != "":
+		_check(ap.has_animation(r01), "AnimationPlayer has R01 wired clip")
+		var r01_len: float = ap.get_animation(r01).length if ap.has_animation(r01) else 0.0
+		_check(absf(r01_len - 4.234) < 0.01, "R01 length ~= authored 4.234 (got " + str(r01_len) + ")")
+	var crank: String = str(lib.call("ensure_tp_crank_clip", ap))
+	_check(crank != "", "crank montage wired (got '" + crank + "')")
+	if crank != "":
+		_check(ap.has_animation(crank), "AnimationPlayer has crank wired clip")
+		var crank_len: float = ap.get_animation(crank).length if ap.has_animation(crank) else 0.0
+		_check(crank_len > 0.0, "crank wired montage length > 0 (" + str(crank_len) + ")")
+	var census: Dictionary = thief_anim_lib.PLAYED_MONTAGE_LENGTHS
+	_check(census.size() == 14, "played-montage census has 14 entries (got %d)" % census.size())
+	for clip_key: Variant in census.keys():
+		var meta: Dictionary = thief_anim_lib.get_clip_meta(str(clip_key))
+		_check(float(meta.get("length", 0.0)) > 0.0, "census clip resolves with length > 0: " + str(clip_key))
+
 	arena.queue_free()
 	await process_frame
 

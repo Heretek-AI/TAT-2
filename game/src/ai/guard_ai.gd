@@ -68,6 +68,7 @@ const AnimNotifyScript = preload("res://src/player/anim_notify.gd")
 ## Issue #4 / Phase 17 task 17.1: the carried-item belt proxy is a checked-in
 ## script, preloaded once. It used to be a static dynamic-GDScript cache.
 const CarriedItemScript = preload("res://src/ai/guard_carried_item.gd")
+const UIStringsScript = preload("res://src/ui/ui_strings.gd")
 const SIGHT_RANGE: float = 20.0 # AIC_GuardBase Fresh SightRadius 2000cm
 const LOSE_SIGHT_RANGE: float = 30.0 # Bouncer/Hauntstable Fresh LoseSightRadius 3000cm (GuardBase Fresh=2500, see report)
 const HEARING_RANGE: float = 25.0 # AIC_GuardBase TATAISenseConfig_Hearing.HearingRange 2500cm
@@ -399,6 +400,25 @@ const GUARD_HEAD_GLB := {
 }
 var _guard_mats_db: Dictionary = {}
 var _guard_mats_lower: Dictionary = {}
+## Lane C1 (#337, KF026/KF047/KF050/KF052): guard VFX. The eye glow is an
+## additive emissive mesh pair (PORT_DECISION: authored MI_Eye_Base_Brown slot
+## rescue above is never mutated — shared authored materials stay intact).
+## The hip SpotLight3D + cone, the suspicion fill behind the billboarded
+## alert icon, and the cyan baton glow are all siblings alongside the GLB so
+## the authored bind/attach path is untouched.
+const GUARD_EYE_GLOW_COLOR := Color(1.0, 0.12, 0.10)
+const GUARD_EYE_GLOW_ENERGY := 2.8
+const GUARD_HIP_LIGHT_COLOR := Color(1.0, 0.93, 0.78)
+const GUARD_HIP_LIGHT_RANGE := 10.0
+const GUARD_HIP_LIGHT_ANGLE := 32.0
+const GUARD_BATON_COLOR := Color(0.24, 0.85, 1.0)
+const GUARD_BATON_FLASH_COLOR := Color(0.25, 0.86, 1.0)
+var _eye_glow_nodes: Array = []
+var _hip_light: SpotLight3D = null
+var _hip_cone: MeshInstance3D = null
+var _alert_fill: MeshInstance3D = null
+var _alert_fill_mat: StandardMaterial3D = null
+var _baton_vfx: MeshInstance3D = null
 var _guard_mesh_mats: Dictionary = {}
 var _guard_mesh_lower: Dictionary = {}
 var _guard_tex_cache: Dictionary = {}
@@ -454,6 +474,8 @@ func _ready() -> void:
 		_build_lantern()
 	if not carried_item.is_empty():
 		_rebuild_carried_visual()
+	# INF-H04 (#337): the belt-key billboard follows the spawn-time pocket.
+	_refresh_belt_key_icon()
 	NoiseBus.noise_record_emitted.connect(_on_noise_record)
 	if patrol_points.is_empty():
 		patrol_points = [global_position, global_position + Vector3(6, 0, 0), global_position + Vector3(6, 0, 6)]
@@ -670,6 +692,13 @@ func _build_visuals() -> void:
 	alert_indicator.font_size = 48
 	alert_indicator.text = ""
 	add_child(alert_indicator)
+	# Lane C1 (#337): eye glow, hip flashlight, suspicion fill and baton VFX
+	# live alongside the authored visuals (node name/visible/text of
+	# alert_indicator preserved; lane B1 owns the pickpocket regions below).
+	_build_eye_glow()
+	_build_hip_flashlight()
+	_build_alert_fill()
+	_build_baton_vfx()
 	_setup_guard_anims()
 
 
@@ -777,6 +806,9 @@ func _play_guard_clip(role: String, force: bool = false) -> void:
 ## Guard.Attack.Ranged (AN_GuardEnforcer_Club_Attack_Ranged_Montage) is the
 ## ranged tag, not this melee swing). Locks locomotion for the clip length.
 func _play_guard_attack() -> void:
+	# Lane C1 (#337): the cyan baton glow rides the whole swing, including the
+	# instant-damage fallback below (which calls _apply_guard_melee_hit).
+	_flash_baton_vfx()
 	if not _anim_can_play():
 		return
 	var key := String(_anim_lib.clip_for_role("attack"))
@@ -837,6 +869,18 @@ func _apply_guard_melee_hit() -> void:
 		return
 	if global_position.distance_to(player.global_position) > MELEE_RADIUS:
 		return
+	# Lane C1 (#337, KF052): cyan electric baton hit — glow, arc to the
+	# player, and a cyan damage flash on the player (guarded: the flash is a
+	# purely cosmetic seam the player may not implement in every harness).
+	_flash_baton_vfx()
+	var VfxRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxRef != null and VfxRef.has_method("spawn_electric_arc"):
+		var arc_host: Node = get_parent()
+		if arc_host == null:
+			arc_host = self
+		VfxRef.call("spawn_electric_arc", arc_host, global_position + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.0, 0.18)
+	if player.has_method("trigger_damage_flash"):
+		player.call("trigger_damage_flash", GUARD_BATON_FLASH_COLOR)
 	if player.has_method("take_damage"):
 		player.take_damage(MELEE_DAMAGE, "melee")
 		# Authored stagger on a landed melee body check (GA_CauseStaggerFromBodyCheck).
@@ -2217,6 +2261,7 @@ func knock_out(duration_override: float = -1.0) -> void:
 	alert_indicator.text = "ZZZ"
 	if lantern_light != null and is_instance_valid(lantern_light):
 		lantern_light.visible = false
+	_update_hip_light()
 	_slip_anim = false
 	_takedown_vic_anim = false
 	_attack_anim_lock = 0.0
@@ -2266,6 +2311,7 @@ func _recover_from_ko() -> void:
 		investigate_pos = global_position
 	_set_state(Alertness.SEARCH)
 	state_timer = 6.0
+	_update_hip_light()
 	if visual_root == null:
 		return
 	if _use_real_anims and _anim_can_play():
@@ -2404,6 +2450,9 @@ func _apply_highlight_recursive(node: Node, mat: Material) -> void:
 
 
 func _update_indicator() -> void:
+	# Lane C1 (#337): hip light follows KO; suspicion fill follows detection.
+	_update_hip_light()
+	_update_alert_fill()
 	match state:
 		Alertness.NEUTRAL: alert_indicator.text = ""
 		Alertness.SUSPICIOUS:
@@ -2525,10 +2574,182 @@ func _register_lantern_with_probe() -> void:
 		lp.call("register_light", lantern_light)
 
 
+## Lane C1 (#337, KF026): crimson emissive eye glow. Two small unshaded
+## spheres ride the visual root at head height; the authored MI_Eye_Base_Brown
+## slot rescue is preserved untouched (shared authored materials are never
+## mutated — the glow is an additive mesh pair, a PORT_DECISION).
+func _build_eye_glow() -> void:
+	if visual_root == null or not _eye_glow_nodes.is_empty():
+		return
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow_mat.albedo_color = GUARD_EYE_GLOW_COLOR
+	glow_mat.emission_enabled = true
+	glow_mat.emission = GUARD_EYE_GLOW_COLOR
+	glow_mat.emission_energy_multiplier = GUARD_EYE_GLOW_ENERGY
+	# Forward is -Z on the visual root (the GLB inst is yawed 180 deg).
+	for side_x: float in [-0.12, 0.12]:
+		var eye := MeshInstance3D.new()
+		eye.name = "EyeGlow"
+		var orb := SphereMesh.new()
+		orb.radius = 0.035
+		orb.height = 0.07
+		orb.radial_segments = 8
+		orb.rings = 4
+		orb.material = glow_mat
+		eye.mesh = orb
+		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visual_root.add_child(eye)
+		eye.position = Vector3(side_x, 1.98, -0.34)
+		_eye_glow_nodes.append(eye)
+
+
+## Lane C1 (#337, KF047/KF050): directional hip SpotLight3D (10 m, 32 deg,
+## warm-white) + a subtle volumetric cone at hip height (y = 1.05 m).
+## Disabled while KNOCKED_OUT (state 5).
+func _build_hip_flashlight() -> void:
+	if visual_root == null or _hip_light != null:
+		return
+	_hip_light = SpotLight3D.new()
+	_hip_light.name = "HipFlashlight"
+	_hip_light.light_color = GUARD_HIP_LIGHT_COLOR
+	_hip_light.light_energy = 2.0
+	_hip_light.spot_range = GUARD_HIP_LIGHT_RANGE
+	_hip_light.spot_angle = GUARD_HIP_LIGHT_ANGLE
+	_hip_light.shadow_enabled = false
+	# SpotLight3D shines along -Z, which is the guard forward — no rotation.
+	visual_root.add_child(_hip_light)
+	_hip_light.position = Vector3(0.25, 1.05, -0.1)
+	var cone_mat := StandardMaterial3D.new()
+	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone_mat.albedo_color = Color(1.0, 0.93, 0.78, 0.10)
+	_hip_cone = MeshInstance3D.new()
+	_hip_cone.name = "HipCone"
+	var cone := CylinderMesh.new()
+	# INF-H06: rotation.x = -PI/2 maps cylinder local +Y to -Z (guard forward),
+	# so the wide base belongs on top_radius (range) and the narrow tip on
+	# bottom_radius (emitter). The pre-fix values were inverted 180 degrees.
+	cone.top_radius = 0.55
+	cone.bottom_radius = 0.06
+	cone.height = 3.0
+	cone.radial_segments = 12
+	cone.rings = 1
+	cone.cap_top = false
+	cone.cap_bottom = false
+	cone.material = cone_mat
+	_hip_cone.mesh = cone
+	_hip_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual_root.add_child(_hip_cone)
+	_hip_cone.position = Vector3(0.25, 1.0, -1.6)
+	_hip_cone.rotation.x = -PI * 0.5
+
+
+## Lane C1: hip light follows the KO state (off while KNOCKED_OUT).
+func _update_hip_light() -> void:
+	var ko: bool = state == Alertness.KNOCKED_OUT
+	if _hip_light != null and is_instance_valid(_hip_light):
+		_hip_light.visible = not ko
+	if _hip_cone != null and is_instance_valid(_hip_cone):
+		_hip_cone.visible = not ko
+
+
+## Lane C1 (#337, KF052): suspicion fill behind the billboarded alert icon.
+## A billboarded quad above the head scales upward with suspicion
+## (detection / 100, amber -> red); the Label3D text/visibility contract is
+## preserved and the icon still flips to ! at alert via _update_indicator.
+func _build_alert_fill() -> void:
+	if _alert_fill != null:
+		return
+	_alert_fill_mat = StandardMaterial3D.new()
+	_alert_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_alert_fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_alert_fill_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_alert_fill_mat.albedo_color = Color(1.0, 0.85, 0.2, 0.55)
+	_alert_fill = MeshInstance3D.new()
+	_alert_fill.name = "AlertFill"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.18, 0.45)
+	quad.material = _alert_fill_mat
+	_alert_fill.mesh = quad
+	_alert_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual_root.add_child(_alert_fill)
+	_alert_fill.position = Vector3(0.0, 2.95, 0.0)
+	_alert_fill.visible = false
+
+
+## Lane C1: suspicion fill follows the alert state every frame.
+func _update_alert_fill() -> void:
+	if _alert_fill == null or _alert_fill_mat == null:
+		return
+	var susp: float = clampf(detection / 100.0, 0.0, 1.0)
+	var show: bool = state == Alertness.SUSPICIOUS or state == Alertness.SEARCH or state == Alertness.ALERTED or state == Alertness.COMBAT
+	_alert_fill.visible = show
+	if not show:
+		return
+	var h: float = maxf(susp, 0.03)
+	_alert_fill.scale = Vector3(1.0, h, 1.0)
+	_alert_fill.position = Vector3(0.0, 2.95 - 0.225 * (1.0 - h), 0.0)
+	_alert_fill_mat.albedo_color = Color(1.0, lerpf(0.85, 0.15, susp), lerpf(0.2, 0.15, susp), 0.55)
+
+
+## Lane C1 (#337, KF052): emissive cyan-blue baton glow, flashed on swing.
+func _build_baton_vfx() -> void:
+	if visual_root == null or _baton_vfx != null:
+		return
+	var baton_mat := StandardMaterial3D.new()
+	baton_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	baton_mat.albedo_color = GUARD_BATON_COLOR
+	baton_mat.emission_enabled = true
+	baton_mat.emission = GUARD_BATON_COLOR
+	baton_mat.emission_energy_multiplier = 2.5
+	_baton_vfx = MeshInstance3D.new()
+	_baton_vfx.name = "BatonGlow"
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.07, 0.07, 0.55)
+	streak.material = baton_mat
+	_baton_vfx.mesh = streak
+	_baton_vfx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual_root.add_child(_baton_vfx)
+	_baton_vfx.position = Vector3(0.45, 1.2, -0.2)
+	_baton_vfx.visible = false
+
+
+## Lane C1: show the baton glow for one swing beat (auto-hides in tree).
+func _flash_baton_vfx() -> void:
+	if _baton_vfx == null or not is_instance_valid(_baton_vfx):
+		return
+	_baton_vfx.visible = true
+	if not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	tree.create_timer(0.25).timeout.connect(_hide_baton_vfx)
+
+
+func _hide_baton_vfx() -> void:
+	if _baton_vfx != null and is_instance_valid(_baton_vfx):
+		_baton_vfx.visible = false
+
+
 func set_carried_item(item: Dictionary) -> void:
 	carried_item = item.duplicate(true)
 	if visual_root != null:
 		_rebuild_carried_visual()
+	_refresh_belt_key_icon()
+
+
+## INF-H04 (#337): the Vistara belt-key billboard is owned by the guard. The
+## static XrayOverlay API (pinned by test_batch3_c1_vfx_devices.gd) is reused
+## so there is one implementation; a hidden icon is reused when the pocket is
+## emptied instead of leaking a second node.
+func _refresh_belt_key_icon() -> void:
+	var has_key: bool = not carried_item.is_empty() \
+		and str(carried_item.get("kind", "")) == "key"
+	XrayOverlay.set_belt_key_icon(self, has_key)
 
 
 func has_carried_item() -> bool:
@@ -2538,8 +2759,16 @@ func has_carried_item() -> bool:
 func steal_carried_item() -> Dictionary:
 	if carried_item.is_empty():
 		return {}
+	# B1 #334: lifting a key the player already holds refuses with feedback
+	# and moves nothing: no loot, no stolen_keys duplicate, no group removal.
+	if is_duplicate_carried_key():
+		if AudioManager != null and AudioManager.has_method("play_ui"):
+			AudioManager.call("play_ui", "error")
+		return {}
 	var stolen: Dictionary = carried_item.duplicate(true)
 	carried_item = {}
+	# INF-H04: the key has left the guard's pocket; hide the belt billboard.
+	_refresh_belt_key_icon()
 	# P1 pickpocket not free/silent: a calm (NEUTRAL) lift still risks the
 	# victim noticing (UE path: none authored for theft awareness; Godot-side
 	# SUSPICIOUS bump + 4 m tell, fail-loud below if the meter table breaks).
@@ -2598,9 +2827,38 @@ func _rebuild_carried_visual() -> void:
 				_carried_node.add_child(inst)
 
 
+## B1 #334: true when the carried pocket is a key the player already holds.
+## PORT_DECISION: the port's guard keys carry loot value (150 in
+## `_key_pool_for_map`), so `value <= 0` alone would never trigger on a real
+## guard key; a `kind == "key"` pocket whose id is already held (short id or
+## authored `Item.Key.*` tag) is the duplicate, while value-bearing non-key
+## loot still steals normally.
+func is_duplicate_carried_key() -> bool:
+	if carried_item.is_empty():
+		return false
+	if str(carried_item.get("kind", "")) != "key":
+		return false
+	var kid: String = str(carried_item.get("id", carried_item.get("name", ""))).strip_edges()
+	if kid == "":
+		return false
+	if int(carried_item.get("value", 0)) > 0 and not _is_known_key_id(kid):
+		return false
+	return GameState.has_stolen_key(kid) or GameState.has_matching_key(kid)
+
+
+## Short port ids and authored `Item.Key.*` tags are key pockets even when a
+## value is present (see is_duplicate_carried_key).
+func _is_known_key_id(kid: String) -> bool:
+	if kid == "key_guildhall" or kid == "key_manor" or kid == "key_vault":
+		return true
+	return kid.begins_with("Item.Key.")
+
+
 func get_interact_prompt() -> String:
 	if carried_item.is_empty():
 		return ""
+	if is_duplicate_carried_key():
+		return UIStringsScript.st_upper("ST_Interactables", "ErrorDuplicateKey", "Already Have Key")
 	var item_name: String = str(carried_item.get("name", "Key"))
 	if state == Alertness.KNOCKED_OUT:
 		return "[F] LOOT %s" % item_name
@@ -2633,6 +2891,13 @@ func interact(_actor: Node) -> void:
 			_enter_alerted()
 			state_timer = 6.0
 		NoiseBus.emit_noise(global_position, 6.0, self, "pickpocket_spotted")
+		return
+	# B1 #334: duplicate-key feedback on BOTH states (standing pickpocket and
+	# KO loot); steal_carried_item() itself also refuses, so this is the prompt
+	# path agreeing with the outcome.
+	if is_duplicate_carried_key():
+		if AudioManager != null and AudioManager.has_method("play_ui"):
+			AudioManager.call("play_ui", "error")
 		return
 	steal_carried_item()
 

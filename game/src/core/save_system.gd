@@ -60,6 +60,9 @@ const AUTHORED_FOV_DEG := 54.54
 ## is perf policy, not extracted data; "high" is the shipped desktop behaviour.
 const GRAPHICS_QUALITY_KEYS: Array[String] = ["low", "medium", "high"]
 const GRAPHICS_QUALITY_DEFAULT := "high"
+## INF-M06: authored Video row values applied on boot (mirror settings_ui.gd).
+const WINDOW_MODES: Array[String] = ["windowed", "fullscreen", "windowed_fullscreen"]
+const DEFAULT_RESOLUTION := "1920x1080"
 ## Default handle: blank means "no explicit handle", so the UI shows the
 ## authored thief title (GameState.player_display_name). Persisted at the save
 ## root; GameState exposes the live copy the HUD/ledger read.
@@ -309,9 +312,29 @@ func apply_saved_settings() -> void:
 		_apply_bus_direct("Ambience", ambience_vol)
 		_apply_bus_direct("UI", ui_vol)
 		_apply_bus_direct("Dialogue", dialogue_vol)
+	# INF-M06: the Video rows must take effect on boot, not only when Settings
+	# opens. Engine.max_fps is process-global, so it applies in headless too.
+	var fps_key: String = str(s.get("fps_limit", "unlimited")).strip_edges()
+	Engine.max_fps = maxi(0, int(fps_key)) if fps_key.is_valid_int() else 0
 	if DisplayServer.get_name() != "headless":
+		# `fullscreen` is the legacy bool and wins over a stale default
+		# `windowed_fullscreen` (settings_ui._saved_window_mode contract).
 		var fullscreen: bool = bool(s.get("fullscreen", false))
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+		var window_mode: String = str(s.get("window_mode", "")).strip_edges()
+		if fullscreen:
+			window_mode = "fullscreen"
+		elif not WINDOW_MODES.has(window_mode):
+			window_mode = "windowed"
+		match window_mode:
+			"fullscreen":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			"windowed_fullscreen":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			_:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				var parts: PackedStringArray = str(s.get("resolution", DEFAULT_RESOLUTION)).split("x")
+				if parts.size() == 2 and int(parts[0]) > 0 and int(parts[1]) > 0:
+					DisplayServer.window_set_size(Vector2i(int(parts[0]), int(parts[1])))
 		var vsync_on: bool = bool(s.get("vsync", true))
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_on else DisplayServer.VSYNC_DISABLED)
 		var vp: Viewport = get_viewport()
@@ -1370,16 +1393,76 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	# are unaffected (delta == calculation).
 	var xp_before: int = int(data["xp"])
 	data["xp"] = clampi(int(data["xp"]) + awarded, 0, MAX_SAVE_XP)
+	var xp_after: int = int(data["xp"])
 	_last_xp_award = {
-		"awarded": int(data["xp"]) - xp_before,
+		"awarded": xp_after - xp_before,
 		"calculated": awarded,
 		"reason": "credited",
 		"difficulty": difficulty,
 		"base": base,
 		"ftue": is_ftue,
+		"extraction_xp": Progression.xp_award("win"),
+		"mission_xp": Progression.xp_award("mission"),
+		"contract_xp": Progression.xp_award("contracts"),
+		"time_xp": Progression.xp_award("time", {"minutes": minutes}),
+		"difficulty_mult": Progression.difficulty_xp_multiplier(difficulty),
+		"ftue_xp": Progression.ftue_level_up_xp() if (is_ftue and Progression.ftue_level_up_xp_is_on_top_of_regular_xp()) else 0,
+		"major_loot": _loot_tier_award("major"),
+		"minor_loot": _loot_tier_award("minor"),
+		# No matchmaking queue exists in the port: the authored open_queue
+		# weight has no run to attach to, so the tracked bonus stays 0 while
+		# the Page 2 Matchmaking row keeps its schema slot (KF105 blank cell).
+		"matchmaking_bonus": 0,
+		"coop_bonus": _coop_bonus(base),
+		"no_contract": false,
+		"xp_before": xp_before,
+		"xp_after": xp_after,
+		"level_before": level_for_xp(xp_before),
+		"level_after": level_for_xp(xp_after),
 	}
 	_sync_level_from_xp()
 	write_save()
+
+
+## Lane B2 (#335): authored loot-tier XP for the XP breakdown record. Counts
+## the banked payout's carried entries (quest relics excluded); the port's
+## awarded economy is unchanged (see record_contract_complete) — this is the
+## tracked figure Page 2 renders, matching the Steam Major/Minor Loot cells.
+func _loot_tier_award(tier: String) -> Dictionary:
+	var count: int = 0
+	var last: Variant = data.get("last_match", {})
+	if last is Dictionary:
+		var carried_v: Variant = (last as Dictionary).get("carried", [])
+		if carried_v is Array:
+			for entry_v: Variant in (carried_v as Array):
+				if not (entry_v is Dictionary):
+					continue
+				var entry: Dictionary = entry_v as Dictionary
+				if str(entry.get("tier", "")) == tier and not bool(entry.get("is_quest_item", false)):
+					count += 1
+	var kind: String = "major_loot" if tier == "major" else "minor_loot"
+	return {"count": count, "xp": Progression.xp_award(kind, {"count": count})}
+
+
+## Lane B2 (#335): tracked co-op bonus for the breakdown record. The authored
+## coop_xp_multiplier prices the bonus off the run base when a co-op run is
+## observed (several extracted peers or the coop transport); solo runs record
+## 0. Tracked only — the awarded economy is unchanged.
+func _coop_bonus(run_base: int) -> int:
+	var peers: int = 0
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null:
+		var extracted_v: Variant = gs.get("extracted_players")
+		if extracted_v is Array:
+			peers = (extracted_v as Array).size()
+	var coop_run: bool = peers > 1
+	if not coop_run:
+		var nm: Node = get_node_or_null("/root/NetManager")
+		if nm != null and bool(nm.get("is_coop")):
+			coop_run = true
+	if not coop_run:
+		return 0
+	return int(roundf(float(maxi(run_base, 0)) * maxf(Progression.coop_xp_multiplier() - 1.0, 0.0)))
 
 
 ## Name the no-credit mode for the last_xp_award record. Reads the same flags
@@ -1397,7 +1480,8 @@ func _no_credit_reason(gs: Node) -> String:
 ## named warning per reason per instance. No-credit runs must never be a
 ## silent zero (#100).
 func _record_no_xp(reason: String) -> void:
-	_last_xp_award = {"awarded": 0, "reason": reason}
+	var xp_now: int = int(data.get("xp", 0))
+	_last_xp_award = {"awarded": 0, "reason": reason, "difficulty": 1, "base": 0, "ftue": false, "extraction_xp": 0, "mission_xp": 0, "contract_xp": 0, "time_xp": 0, "difficulty_mult": 1.0, "ftue_xp": 0, "major_loot": {"count": 0, "xp": 0}, "minor_loot": {"count": 0, "xp": 0}, "matchmaking_bonus": 0, "coop_bonus": 0, "no_contract": true, "xp_before": xp_now, "xp_after": xp_now, "level_before": level_for_xp(xp_now), "level_after": level_for_xp(xp_now)}
 	if not bool(_no_xp_warned.get(reason, false)):
 		_no_xp_warned[reason] = true
 		var no_xp_msg: String = "[save_system] record_contract_complete: no XP awarded (%s)" % reason

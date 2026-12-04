@@ -17,6 +17,51 @@ Ground-truth ingest of the `37:35.75` official Steam `Vault Heist` (`Steal Warbu
 - **SF-05 (MEDIUM) — Sequential Post-Match Flow:** Official Steam build transitions `2ND FLOOR EXIT` portal → black spectate screen → `LOADING...` → `MISSION SUCCESS!` haul screen → `XP BREAKDOWN` (`Level 4`, `94/500 → 244/500`) → Den return. Port (`game/src/ui/hud.gd:2502-2516`, `game/src/ui/post_match_ui.gd:200-286`) uses an inline `PostMatchPanel` with an optional `XP BREAKDOWN` modal.
 - **SF-06 / SF-10 (MEDIUM–HIGH) — Carry/Drop (`[LT] DROP`) & Goo Pipes (`[X] TURN VALVE`):** `game/src/player/thief_character.gd:3520-3524` (`_is_carrying()`) has no physical prop carry/drop (`[LT] DROP`, `KF091`), and `game/src/devices/device_layer.gd:35-38` leaves `"goo_pipe"` as a deferred data-only marker (`KF110`, `#278`).
 
+## Wave 0 finite audit loop — inflight findings resolved (2026-12-04)
+
+Wave 0 of `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` repaired the
+`feat/parity-batch-all` inflight union described in
+`docs/reports/audit-20261204-comprehensive-codebase-and-inflight.md`. Evidence
+and the exact gate output are in `docs/reports/wave0-20261204.md`; the gates
+were measured once on the integration branch (`5cdf216a`) with
+`make check-fast && make test-producers && make gate-ratchet`
+(`scripts checked: 295, broken: 0`, `SUMMARY: fails=0`, `AUDIT PASS`,
+`GATE_RATCHET: PASS`).
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `INF-C02` (duplicate `var _timing`, 31 broken scripts) | RESOLVED (union) | `5d142036` union; compile `295/0` |
+| `INF-C01` (suite 65 / 70.6 / 88 / 156 / 164, fd-null flood, producer pin, audit stamp drift) | RESOLVED | `60b19119` (88/164), `54f508fc` (156/fd), `3fefcf8b` (producer pin), `5cdf216a` (65/70.6/w60_hud/INF-M08); full run `fails=0`, fd-null `0` |
+| `INF-H01` key tags `Item.Key.Buildings.*` | RESOLVED | `3fefcf8b`; `B1_KEYS_VAULT_GOO_SUMMARY: fails=0 checks=101` |
+| `INF-H02` live-extraction spectate sequencing | RESOLVED | `54f508fc`; b2 `B2.47a/B2.52a` |
+| `INF-H03` post-match level-up bar / focus | RESOLVED | `54f508fc`; b2 `B2.62a/B2.69a/b` |
+| `INF-H04` xray belt-key / guard silhouette callers | RESOLVED | `60b19119` (silhouette), `ae6ba2c4` (belt key) |
+| `INF-H05` `trigger_damage_flash` | RESOLVED | `60b19119` (player), `ae6ba2c4` (guard call kept guarded) |
+| `INF-H06` turret/guard cone orientation | RESOLVED | `ae6ba2c4`; `BATCH3_C1 checks=40 fails=0` |
+| `INF-H07` hold-take / `INVENTORY FULL` | RESOLVED | `60b19119` |
+| `INF-H08` unknown-vault markers + scroll | RESOLVED | `60b19119` (overlay), `54f508fc` (HUD call site) |
+| `INF-H09` KBM lockpick `[SPACE]`/`[ESC]` | RESOLVED | `54f508fc` |
+| `INF-H10` hold-to-steal vs `[RMB] DROP` | RESOLVED | `60b19119`; `C3_CARRY_PING_UI PASS checks=74 fails=0` |
+| `INF-H11` worktree compile / standalone tests | RESOLVED (union) | compile `295/0`; child suites run standalone |
+| `INF-H12` generated-data symlinks | RESOLVED (run setup) | worktrees symlink `game/data/generated` |
+| `INF-M01` dead `lockable_door` key API | RESOLVED | `3fefcf8b` (file restored to `70742f39`) |
+| `INF-M02` vault-door signal / double-leaf / spin tick | RESOLVED | `3fefcf8b` |
+| `INF-M03` invented magic-door toast | RESOLVED | `3fefcf8b`; string budget `103 → 102` |
+| `INF-M04` SceneTree-owned tweens / dead lamp colour | RESOLVED | `ae6ba2c4` |
+| `INF-M05` clue reader input gate | RESOLVED | `60b19119` |
+| `INF-M06` Den glyph rebuild + boot settings | RESOLVED | `54f508fc` (`fps_limit` headless-verified) |
+| `INF-M07` loader-hardening freed-parent coverage | RESOLVED | `3fefcf8b`; `LOADER_HARDENING_258 checks=14 fails=0` |
+| `INF-M08` bare child-suite markers | RESOLVED | `5cdf216a`; suites `154..160`/`162..165` require `PASS`+`fails=0` |
+| `INF-M09` `gate_manifest.py` orphans | RESOLVED | `GATE_MANIFEST: tracked=160 reachable=121 retired=39 orphans=0` |
+| `INF-L03` carried-prop floor snap | RESOLVED | `60b19119` |
+| `INF-L04` generated-data regeneration | RESOLVED | `5cdf216a`; `make normalize` + stamped baseline |
+| `INF-I01` home-path literal in handoff prose | RESOLVED | `3fefcf8b` |
+| `INF-L01` (`goo_pipe._clear_blobs` unused arg), `INF-L02` (`ui_toast` unused duration) | OPEN (not Wave 0) | — |
+
+**Not verified in Wave 0:** the full 72-gate `build/qa/run_final_gates.sh`, all
+E2E tiers, `runtime_smoke.sh`, GPU visual captures and `make linux-build` were
+not run; they must be re-measured before a milestone claim.
+
 ## #254 stair headroom pinch — recorded, UE truth pending (2026-12-03)
 
 Video-anchored (12-01 playtest `2026-12-01 23-15-32.mp4`, courtyard 03:55 ->

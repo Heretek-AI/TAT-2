@@ -226,6 +226,61 @@ func is_available() -> bool:
 	return activated and active and not expired and not collapsed
 
 
+## Lane B2 (#335) spectate transition: after a live escape, co-op allies still
+## in the mission watch through this gate's spectate state while the run fades
+## through LOADING into PostMatch. Solo runs never spectate.
+var spectate_active: bool = false
+var spectate_index: int = -1
+
+
+## True when co-op allies remain in the mission to spectate. Solo sessions and
+## headless/standalone gates (no tree) never spectate.
+func allies_remain() -> bool:
+	if NetManager == null or not bool(NetManager.get("is_coop")):
+		return false
+	var tree: SceneTree = get_tree() if is_inside_tree() else null
+	if tree == null:
+		return false
+	if tree.get_nodes_in_group("player").size() > 1:
+		return true
+	return multiplayer.get_peers().size() > 0
+
+
+## Enter the spectate state. Returns false (and stays inactive) for solo runs.
+func begin_spectate() -> bool:
+	if not allies_remain():
+		spectate_active = false
+		spectate_index = -1
+		return false
+	spectate_active = true
+	spectate_index = 0
+	return true
+
+
+## Cycle the spectate target over the live player roster. Returns the new
+## index, or -1 when not spectating. PORT_DECISION: the roster is the live
+## player-node count (plus connected peers); no authored spectator roster ships.
+func cycle_spectate(dir: int) -> int:
+	if not spectate_active:
+		return -1
+	spectate_index = posmod(spectate_index + (1 if dir >= 0 else -1), maxi(_spectate_count(), 1))
+	return spectate_index
+
+
+func _spectate_count() -> int:
+	var n: int = 1
+	if is_inside_tree():
+		n = maxi(get_tree().get_nodes_in_group("player").size(), 1)
+		n = maxi(n, multiplayer.get_peers().size() + 1)
+	return n
+
+
+## Leave the spectate state (PostMatch takes over).
+func end_spectate() -> void:
+	spectate_active = false
+	spectate_index = -1
+
+
 func _process(delta: float) -> void:
 	if not active or expired:
 		return

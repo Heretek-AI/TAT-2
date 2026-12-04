@@ -36,6 +36,16 @@ const CATEGORIES: Dictionary = {
 }
 
 static var _materials: Dictionary = {}
+## Lane C1 (#337, KF065/KF069): Vistara belt-key billboard + emerald guard
+## silhouette. Additive only; the authored category materials above are
+## untouched.
+const BELT_KEY_COLOR := Color(0.98, 0.18, 0.22)
+const BELT_KEY_TEXTURES: Array = [
+	"res://assets/ue/Raw/Art/UI/Icons/T_LootableKeys_SecretChestKey_Wide.png",
+	"res://assets/ue/Raw/Art/UI/Icons/T_Glyph_MajorLoot.png",
+]
+const GUARD_SILHOUETTE_COLOR := Color(0.18, 0.95, 0.45, 0.45)
+static var _silhouette_mat: StandardMaterial3D = null
 
 
 static func material_for(category: String) -> ShaderMaterial:
@@ -87,8 +97,101 @@ static func set_xray_highlight(target: Node, enabled: bool, category: String = "
 
 static func clear_static_caches() -> void:
 	_materials.clear()
+	_silhouette_mat = null
 
 
 static func category_color(category: String) -> Color:
 	var spec: Dictionary = CATEGORIES.get(category, CATEGORIES["loot"]) as Dictionary
 	return spec["color"] as Color
+
+
+## Lane C1 (KF065): floating crimson belt-key billboard at hip height (+1.0 m)
+## on a guard carrying a key. Billboarded, depth-test disabled, render
+## priority 12; tinted crimson over the authored key/glyph texture when one
+## resolves, untextured crimson quad otherwise (never white).
+static func set_belt_key_icon(target: Node, enabled: bool) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if not (target is Node3D):
+		return
+	var holder: Node3D = target as Node3D
+	var icon: MeshInstance3D = holder.get_node_or_null("BeltKeyIcon") as MeshInstance3D
+	if enabled:
+		if icon == null:
+			icon = MeshInstance3D.new()
+			icon.name = "BeltKeyIcon"
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.34, 0.34)
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			mat.no_depth_test = true
+			mat.render_priority = 12
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color = BELT_KEY_COLOR
+			var tex: Texture2D = _belt_key_texture()
+			if tex != null:
+				mat.albedo_texture = tex
+			quad.material = mat
+			icon.mesh = quad
+			icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(icon)
+			icon.position = Vector3(0.0, 1.0, 0.0)
+		icon.visible = true
+	else:
+		if icon != null:
+			icon.visible = false
+
+
+static func _belt_key_texture() -> Texture2D:
+	for path: Variant in BELT_KEY_TEXTURES:
+		var p: String = str(path)
+		if ResourceLoader.exists(p):
+			var tex: Variant = load(p)
+			if tex is Texture2D:
+				return tex as Texture2D
+	return null
+
+
+## Lane C1 (KF069): translucent emerald-green X-ray guard silhouette for
+## occluded guards while Thief Vision is active. Applied as material_overlay
+## with depth test disabled; previous overlays are restored on disable.
+static func set_guard_silhouette(target: Node, enabled: bool) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var meshes: Array = []
+	if target is GeometryInstance3D:
+		meshes.append(target)
+	for child: Node in (target as Node).find_children("*", "GeometryInstance3D", true, false):
+		meshes.append(child)
+	for mesh_var: Variant in meshes:
+		if not (mesh_var is GeometryInstance3D):
+			continue
+		var gi: GeometryInstance3D = mesh_var as GeometryInstance3D
+		if enabled:
+			if gi.has_meta("_xray_sil_on") and bool(gi.get_meta("_xray_sil_on")):
+				continue
+			gi.set_meta("_xray_sil_prev_overlay", gi.material_overlay)
+			gi.set_meta("_xray_sil_on", true)
+			gi.material_overlay = _get_silhouette_mat()
+		else:
+			if not gi.has_meta("_xray_sil_on"):
+				continue
+			gi.material_overlay = gi.get_meta("_xray_sil_prev_overlay", null) as Material
+			gi.remove_meta("_xray_sil_on")
+			gi.remove_meta("_xray_sil_prev_overlay")
+
+
+static func _get_silhouette_mat() -> StandardMaterial3D:
+	if _silhouette_mat != null:
+		return _silhouette_mat
+	_silhouette_mat = StandardMaterial3D.new()
+	_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_silhouette_mat.albedo_color = GUARD_SILHOUETTE_COLOR
+	_silhouette_mat.emission_enabled = true
+	_silhouette_mat.emission = Color(0.18, 0.95, 0.45)
+	_silhouette_mat.emission_energy_multiplier = 1.2
+	_silhouette_mat.no_depth_test = true
+	_silhouette_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _silhouette_mat

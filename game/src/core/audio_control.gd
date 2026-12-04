@@ -505,6 +505,21 @@ func rtpc_value(name: Variant) -> float:
 	return float(_rtpc_state.get(int(row.get("id", 0)), 0.0))
 
 
+## Authored AkAudioEvent names that drive [param name], [] when the RTPC is
+## unknown. An empty array for a *known* name means the bank references the
+## parameter (curves/nodes exist) but no authored event drives it — the #264
+## "no consumer" class (slime/wind parameters). The parameter stays served by
+## set_rtpc/rtpc_value; nothing is invented for it.
+func rtpc_events(name: Variant) -> Array:
+	var row: Dictionary = _find_rtpc(name)
+	if row.is_empty():
+		return []
+	var evs: Variant = row.get("events", [])
+	if not (evs is Array):
+		return []
+	return (evs as Array).duplicate()
+
+
 ## Authored additive gain in dB for the RTPC's current value, 0.0 when the RTPC
 ## has no volume curve. [param node] ("Type:Id") picks that node's authored
 ## curve; empty picks the curve carried by the most nodes.

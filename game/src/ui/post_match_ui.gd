@@ -96,6 +96,16 @@ var _levelup_lbl: Label = null
 var _unlocks_box: VBoxContainer = null
 var _continue_btn: Button = null
 var _back_btn: Button = null
+## Lane B2 (#335): sequential 2-page flow (KF104 summary -> KF105 XP).
+## Page 1 = success/haul, Page 2 = XP breakdown + animated level bar.
+var _page: int = 1
+var _page1_box: VBoxContainer = null
+var _page2_box: VBoxContainer = null
+var _xp_btn: Button = null
+var _success_lbl: Label = null
+var _mission_lbl: Label = null
+var _inactive_lbl: Label = null
+var _xp_gain_lbl: Label = null
 var _catalog: RefCounted = null
 
 var _won: bool = false
@@ -117,11 +127,45 @@ func open_result(won: bool, score: int, info: Dictionary, xp_awarded: int = -1) 
 	_score = maxi(score, 0)
 	_info = info.duplicate(true)
 	_xp_awarded = xp_awarded
+	_page = 1
 	_ensure_built()
 	_refresh()
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	FocusNavScript.install_and_focus(_panel)
+
+
+## Lane B2 (#335): sequential page switch (1 = KF104 summary, 2 = KF105 XP).
+## Each page keeps >= 2 visible focusables; the ring is re-installed because
+## hidden subtrees never take part in navigation.
+func set_page(n: int) -> void:
+	_page = clampi(n, 1, 2)
+	_ensure_built()
+	_apply_page_visibility()
+	FocusNavScript.install(_panel)
+	# INF-H03: hiding the focused button (XP on page 1, Back on page 2) leaves
+	# the pad ring with no owner. Reassign to the first visible focusable.
+	var owner: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if owner == null or not owner.is_visible_in_tree():
+		FocusNavScript.focus_first(_panel)
+	if _page == 2:
+		_play_level_tween()
+
+
+func current_page() -> int:
+	return _page
+
+
+func _apply_page_visibility() -> void:
+	var on_page1: bool = _page == 1
+	if _page1_box != null:
+		_page1_box.visible = on_page1
+	if _page2_box != null:
+		_page2_box.visible = not on_page1
+	if _xp_btn != null:
+		_xp_btn.visible = on_page1
+	if _back_btn != null:
+		_back_btn.visible = not on_page1
 
 
 func close() -> void:
@@ -202,6 +246,17 @@ func _ensure_built() -> void:
 	vb.add_theme_constant_override("separation", 8)
 	_panel.add_child(vb)
 
+	# Lane B2 (#335, KF104): MISSION SUCCESS! header on a win, above the
+	# authored Escaped/Caught status row (suite 106 reads both).
+	_success_lbl = Label.new()
+	_success_lbl.name = "PostMatchSuccess"
+	_success_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_success_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_success_lbl.add_theme_font_size_override("font_size", ThemeScript.PX_HEADER)
+	_success_lbl.add_theme_color_override("font_color", ThemeScript.GOLD)
+	_apply_font(_success_lbl, ThemeScript.font_display())
+	vb.add_child(_success_lbl)
+
 	_status_lbl = Label.new()
 	_status_lbl.name = "PostMatchStatus"
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -235,44 +290,83 @@ func _ensure_built() -> void:
 	content.add_theme_constant_override("separation", 6)
 	scroll.add_child(content)
 
+	# Lane B2 (#335): Page 1 (KF104 summary) vs Page 2 (KF105 XP breakdown).
+	_page1_box = VBoxContainer.new()
+	_page1_box.name = "PostMatchPage1"
+	_page1_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page1_box.add_theme_constant_override("separation", 6)
+	content.add_child(_page1_box)
+	_mission_lbl = Label.new()
+	_mission_lbl.name = "PostMatchMission"
+	_mission_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mission_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mission_lbl.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
+	_mission_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
+	_apply_font(_mission_lbl, ThemeScript.font_sans())
+	_page1_box.add_child(_mission_lbl)
+	_inactive_lbl = Label.new()
+	_inactive_lbl.name = "PostMatchContractInactive"
+	_inactive_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inactive_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inactive_lbl.add_theme_font_size_override("font_size", ThemeScript.PX_SESSION)
+	_inactive_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
+	_apply_font(_inactive_lbl, ThemeScript.font_italic())
+	_page1_box.add_child(_inactive_lbl)
+
+	_page2_box = VBoxContainer.new()
+	_page2_box.name = "PostMatchPage2"
+	_page2_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page2_box.add_theme_constant_override("separation", 6)
+	content.add_child(_page2_box)
+
 	_haul_box = VBoxContainer.new()
 	_haul_box.name = "HaulBox"
 	_haul_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_haul_box.add_theme_constant_override("separation", 2)
-	content.add_child(_haul_box)
+	_page1_box.add_child(_haul_box)
 
 	_xp_box = VBoxContainer.new()
 	_xp_box.name = "XpBreakdownBox"
 	_xp_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_xp_box.add_theme_constant_override("separation", 2)
-	content.add_child(_xp_box)
+	_page2_box.add_child(_xp_box)
 
 	_total_box = VBoxContainer.new()
 	_total_box.name = "XpTotalBox"
 	_total_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_total_box.add_theme_constant_override("separation", 2)
-	content.add_child(_total_box)
+	_page2_box.add_child(_total_box)
 
-	content.add_child(ThemeScript.teal_divider(0.35))
-	content.add_child(_build_level_block())
+	_page2_box.add_child(ThemeScript.teal_divider(0.35))
+	_page2_box.add_child(_build_level_block())
 
 	_unlocks_box = VBoxContainer.new()
 	_unlocks_box.name = "UnlocksBox"
 	_unlocks_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_unlocks_box.add_theme_constant_override("separation", 4)
 	_unlocks_box.visible = false
-	content.add_child(_unlocks_box)
+	_page2_box.add_child(_unlocks_box)
 
 	vb.add_child(ThemeScript.teal_divider(0.45))
 	var footer: HBoxContainer = HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 12)
 	vb.add_child(footer)
+	# Lane B2 (#335): XpBreakdownButton (Page 1 -> Page 2) and
+	# SummaryBackButton (Page 2 -> Page 1). Each page keeps >= 2 visible
+	# focusables with the shared ContinueButton (focus_walk / suite 112).
+	_xp_btn = Button.new()
+	_xp_btn.name = "XpBreakdownButton"
+	_xp_btn.text = UIStringsScript.st_upper("ST_PostMatch", "XP.Breakdown", "XP BREAKDOWN")
+	_xp_btn.custom_minimum_size = Vector2(220, 42)
+	ThemeScript.style_teal_button(_xp_btn, false, ThemeScript.PX_BODY)
+	_xp_btn.pressed.connect(func() -> void: set_page(2))
+	footer.add_child(_xp_btn)
 	_back_btn = Button.new()
-	_back_btn.name = "BackButton"
-	_back_btn.text = UIStringsScript.st_upper("ST_Screens", "Screen.Back", "")
+	_back_btn.name = "SummaryBackButton"
+	_back_btn.text = UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")
 	_back_btn.custom_minimum_size = Vector2(180, 42)
 	ThemeScript.style_teal_button(_back_btn, false, ThemeScript.PX_BODY)
-	_back_btn.pressed.connect(close)
+	_back_btn.pressed.connect(func() -> void: set_page(1))
 	footer.add_child(_back_btn)
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -309,6 +403,14 @@ func _build_level_block() -> Control:
 	_xp_tally_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	_apply_font(_xp_tally_lbl, ThemeScript.font_serif())
 	block.add_child(_xp_tally_lbl)
+	# Lane B2 (#335, KF105): the measured +N gain badge on the level block.
+	_xp_gain_lbl = Label.new()
+	_xp_gain_lbl.name = "LevelXpGain"
+	_xp_gain_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_xp_gain_lbl.add_theme_font_size_override("font_size", ThemeScript.PX_BODY)
+	_xp_gain_lbl.add_theme_color_override("font_color", ThemeScript.GOLD)
+	_apply_font(_xp_gain_lbl, ThemeScript.font_serif())
+	block.add_child(_xp_gain_lbl)
 	_levelup_lbl = Label.new()
 	_levelup_lbl.name = "LevelUpLabel"
 	_levelup_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -339,12 +441,26 @@ func _refresh() -> void:
 		var status_key: String = "PostMatch.Status.Escaped" if _won else "PostMatch.Status.Caught"
 		status_text = UIStringsScript.st_upper("ST_PostMatch", status_key, "")
 	_status_lbl.text = status_text
+	# Lane B2 (#335, KF104): success header + Page 1 mission/inactive rows.
+	if _won:
+		_success_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.PostMatch.Success", "Mission Success!")
+	else:
+		_success_lbl.text = ""
+	_success_lbl.visible = _won
 	var contract_line: String = _contract_outcome_line()
 	_contract_lbl.text = contract_line
 	_contract_lbl.visible = contract_line != ""
+	_mission_lbl.text = _mission_outcome_line()
+	_mission_lbl.visible = _mission_lbl.text != ""
+	var inactive_line: String = ""
+	if not _credits_contract():
+		inactive_line = UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.ContractInactive", "Contract Inactive")
+	_inactive_lbl.text = inactive_line
+	_inactive_lbl.visible = inactive_line != ""
 	_refresh_haul()
 	_refresh_xp()
 	_refresh_level()
+	_apply_page_visibility()
 	FocusNavScript.install(_panel)
 
 
@@ -367,6 +483,9 @@ func _refresh_haul() -> void:
 	var cash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "")
 	if cash_label != "":
 		_add_row(_haul_box, cash_label, "£ " + _money(cash), ThemeScript.TEAL_TITLE)
+	var stash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInStash", "")
+	if stash_label != "":
+		_add_row(_haul_box, stash_label, "£ " + _money(int(payout.get("stashed", 0))), ThemeScript.TEAL_TEXT)
 	var assets_label: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.TotalAssets", "")
 	if assets_label != "":
 		_add_row(_haul_box, assets_label, "(£) " + _money(_currency()), ThemeScript.GOLD)
@@ -421,6 +540,55 @@ func _refresh_level() -> void:
 	_levelup_lbl.visible = up
 	_levelup_lbl.text = UIStringsScript.t("LEVEL UP!") if up else ""
 	_rebuild_unlocks(crossed)
+	# Lane B2 (#335, KF105): the measured +N gain badge on the level block.
+	_xp_gain_lbl.text = ("+" + _money(_xp_awarded)) if _xp_awarded >= 0 else ""
+	_xp_gain_lbl.visible = _xp_awarded >= 0
+	if _page == 2:
+		_play_level_tween()
+
+
+## Lane B2 (#335, KF105): animated slanted XpBar sweeping xp_before -> xp_after
+## on Page 2. The level label stays at its final _refresh_level state while the
+## bar/tally fly, so a mid-flight read never reports a stale level.
+func _play_level_tween() -> void:
+	if _xp_awarded < 0 or _xp_bar == null or not is_inside_tree():
+		return
+	var ss: Node = _autoload("SaveSystem")
+	if ss == null or not ss.has_method("level_for_xp") or not ss.has_method("xp_total_for_level") or not ss.has_method("xp_threshold_for_level"):
+		return
+	var detail: Dictionary = _last_award()
+	var xp_after: int = int(detail.get("xp_after", -1))
+	var xp_before: int = int(detail.get("xp_before", -1))
+	if xp_after < 0 or xp_before < 0:
+		var prog: Dictionary = _level_progress()
+		var lvl_now: int = int(prog.get("level", 1))
+		xp_after = int(ss.call("xp_total_for_level", lvl_now)) + int(prog.get("xp_in_level", 0))
+		xp_before = maxi(xp_after - _xp_awarded, 0)
+	if xp_after <= xp_before:
+		return
+	var tw: Tween = create_tween()
+	tw.tween_method(_apply_bar_flight.bind(xp_before, xp_after), 0.0, 1.0, 1.0)
+
+
+func _apply_bar_flight(frac: float, from_t: int, to_t: int) -> void:
+	if not is_instance_valid(_xp_bar) or not is_instance_valid(_xp_tally_lbl):
+		return
+	var total: int = int(roundf(lerpf(float(maxi(from_t, 0)), float(maxi(to_t, 0)), clampf(frac, 0.0, 1.0))))
+	# INF-H03: derive the bar base from the level the *interpolated* total sits
+	# in, never from the post-tween level. Using xp_total_for_level(lvl_after)
+	# clamped `total - base` to 0 for the first half of every level-up, so the
+	# bar only moved mid-tween and the tally read 0/N. At frac 0 this is the
+	# pre-tween base by construction.
+	var ss: Node = _autoload("SaveSystem")
+	var lvl_now: int = 1
+	var base: int = 0
+	var need: int = ProgressionScript.level_up_xp()
+	if ss != null and ss.has_method("level_for_xp") and ss.has_method("xp_total_for_level") and ss.has_method("xp_threshold_for_level"):
+		lvl_now = int(ss.call("level_for_xp", total))
+		base = int(ss.call("xp_total_for_level", lvl_now))
+		need = int(ss.call("xp_threshold_for_level", lvl_now))
+	_xp_bar.set_ratio(clampf(float(total - base) / float(maxi(need, 1)), 0.0, 1.0))
+	_xp_tally_lbl.text = "%d/%d" % [maxi(total - base, 0), maxi(need, 1)]
 
 
 func _rebuild_unlocks(crossed: Dictionary) -> void:
@@ -468,14 +636,38 @@ func _xp_rows() -> Array[Dictionary]:
 	# A cleanout win banks the haul but earns no campaign credit: the screen
 	# must not claim the Contract/Mission/Extraction XP weights were awarded.
 	if not _won or not _credits_contract():
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Unsuccessful", ""), "value": "+0"})
+		var detail_nc: Dictionary = _last_award()
+		var contract_label: String = ""
+		if not _credits_contract() or bool(detail_nc.get("no_contract", false)):
+			contract_label = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "")
+		if contract_label == "":
+			contract_label = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Unsuccessful", "")
+		rows.append({"label": contract_label, "value": "+0"})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0"})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Unsuccessful", ""), "value": "+0"})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+0"})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+0"})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": ""})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": ""})
 		return rows
 	var gs: Node = _autoload("GameState")
 	var minutes: float = maxf(_node_float(gs, "elapsed_sec", 0.0), 0.0) / 60.0
 	var difficulty: int = _node_int(gs, "difficulty", 1)
 	var mult: float = ProgressionScript.difficulty_xp_multiplier(difficulty)
+	var detail: Dictionary = _last_award()
+	if not detail.is_empty() and str(detail.get("reason", "")) == "credited":
+		var dmult: float = float(detail.get("difficulty_mult", mult))
+		var loot_d: Dictionary = _detail_loot(detail)
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", ""), "value": "+" + _money(int(detail.get("contract_xp", ProgressionScript.xp_award("contracts"))))})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""), "value": "+" + _money(int(detail.get("mission_xp", ProgressionScript.xp_award("mission"))))})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Successful", ""), "value": "+" + _money(int(detail.get("extraction_xp", ProgressionScript.xp_award("win"))))})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Time", ""), "value": "+" + _money(int(detail.get("time_xp", ProgressionScript.xp_award("time", {"minutes": minutes}))))})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""), "value": "×" + _mult_text(dmult), "multiplier": true})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot_d.get("major", 0)))})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot_d.get("minor", 0)))})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _bonus_text(int(detail.get("matchmaking_bonus", 0)))})
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": _bonus_text(int(detail.get("coop_bonus", 0)))})
+		return rows
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", ""),
 		"value": "+" + _money(ProgressionScript.xp_award("contracts"))})
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""),
@@ -486,7 +678,90 @@ func _xp_rows() -> Array[Dictionary]:
 		"value": "+" + _money(ProgressionScript.xp_award("time", {"minutes": minutes}))})
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""),
 		"value": "×" + _mult_text(mult), "multiplier": true})
+	var loot: Dictionary = _loot_counts()
+	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot.get("major", 0)))})
+	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot.get("minor", 0)))})
+	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": ""})
+	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": ""})
 	return rows
+
+
+## Lane B2 (#335): the SaveSystem breakdown record ({} when unmeasured).
+func _last_award() -> Dictionary:
+	var ss: Node = _autoload("SaveSystem")
+	if ss != null and ss.has_method("last_xp_award_detail"):
+		var value: Variant = ss.call("last_xp_award_detail")
+		if value is Dictionary:
+			return value as Dictionary
+	return {}
+
+
+## Lane B2 (#335): KF105 renders absent bonuses as blank cells, not +0.
+func _bonus_text(value: int) -> String:
+	return ("+" + _money(value)) if value > 0 else ""
+
+
+## Lane B2 (#335): loot-tier XP preferring the breakdown record, falling back
+## to the banked payout's carried entries (quest relics excluded).
+func _detail_loot(detail: Dictionary) -> Dictionary:
+	var major_d: Variant = detail.get("major_loot", null)
+	var minor_d: Variant = detail.get("minor_loot", null)
+	if major_d is Dictionary and minor_d is Dictionary:
+		return {"major": int((major_d as Dictionary).get("xp", 0)), "minor": int((minor_d as Dictionary).get("xp", 0))}
+	return _loot_counts()
+
+
+func _loot_counts() -> Dictionary:
+	var major: int = 0
+	var minor: int = 0
+	for entry_v: Variant in _carried_entries():
+		if not (entry_v is Dictionary):
+			continue
+		var entry: Dictionary = entry_v as Dictionary
+		if bool(entry.get("is_quest_item", false)):
+			continue
+		if str(entry.get("tier", "")) == "major":
+			major += 1
+		elif str(entry.get("tier", "")) == "minor":
+			minor += 1
+	return {"major": ProgressionScript.xp_award("major_loot", {"count": major}), "minor": ProgressionScript.xp_award("minor_loot", {"count": minor})}
+
+
+func _carried_entries() -> Array:
+	var payout: Dictionary = _payout()
+	var carried_v: Variant = payout.get("carried", [])
+	if carried_v is Array:
+		return (carried_v as Array).duplicate()
+	return []
+
+
+## Lane B2 (#335, KF104): authored mission outcome row for Page 1
+## (PostMatch.Mission.<Map>.<Type>.<Result>), mirroring the HUD result panel.
+func _mission_outcome_line() -> String:
+	var gs: Node = _autoload("GameState")
+	var map_id: String = str(_info.get("map_id", ""))
+	if map_id == "" and gs != null:
+		map_id = str(gs.get("active_map_id"))
+	var map_tag: String = ""
+	match map_id:
+		"guildhall":
+			map_tag = "GuildHall"
+		"old_manor":
+			map_tag = "OldManor"
+	if map_tag == "":
+		return ""
+	var mission: String = str(_info.get("mission_id", _info.get("mission", "")))
+	if mission == "" and gs != null:
+		mission = str(gs.get("active_mission_id"))
+	var type_tag: String = ""
+	for candidate: String in ["LootTheRoom", "VaultHeist", "SetCollection", "FTUE"]:
+		if mission.find(candidate) >= 0:
+			type_tag = candidate
+			break
+	if type_tag == "":
+		return ""
+	var key: String = "PostMatch.Mission.%s.%s.%s" % [map_tag, type_tag, "Success" if _won else "Failure"]
+	return UIStringsScript.st_text("ST_PostMatch", key, "")
 
 
 ## Difficulty-multiplied base the save actually awards (record_contract_complete).

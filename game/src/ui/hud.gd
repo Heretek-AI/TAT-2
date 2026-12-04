@@ -24,6 +24,8 @@ const MapBoundariesScript := preload("res://src/ui/map_boundaries.gd")
 const UIToastScript := preload("res://src/ui/ui_toast.gd")
 const StatusIconScript := preload("res://src/ui/status_icon.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
+const MapCluesOverlayScript := preload("res://src/ui/map_clues_overlay.gd")
+const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 const MobileProfile := preload("res://src/core/mobile_profile.gd")
 
 ## W9-P3: legacy "[KEY]" tokens in the HUD's own prompt lines -> port action ids,
@@ -33,6 +35,8 @@ const MAP_LEGEND_ACTIONS: Dictionary = {"LMB": "primary_action", "TAB": "map_tog
 ## Issue #257: authored safe-room ("safe house") glyph used by the Guildhall
 ## contract HUD marker. No invented glyph; path cited in probe output.
 const SAFE_ROOM_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_SafeRoom.png"
+## Lane B2 (#335, KF083): red endgame exit readout (2ND FLOOR EXIT MM:SS).
+const ENDGAME_EXIT_RED: Color = Color(0.878431, 0.227451, 0.227451)
 
 const VERSION_STRING: String = "v1.5.148559"
 ## W5D: one heading at the centre tick, matching the reference HUD. The old
@@ -317,6 +321,15 @@ var _sans: Font
 var _italic: Font
 var _serif: Font
 var _typewriter: Font
+## INF-C01: the CJK fallback count each face carries at build time. A mission
+## teardown calls ArtNouveauTheme.cleanup_static_caches(); when that clears the
+## shared fallback array the live FontFile's TextServer fd goes null. Comparing
+## against the build-time count lets the HUD detect and re-load a poisoned face
+## before it shapes text (a plain RID check cannot see the null fd).
+var _sans_fallback_expect: int = 0
+var _italic_fallback_expect: int = 0
+var _serif_fallback_expect: int = 0
+var _typewriter_fallback_expect: int = 0
 var _fps_refresh: float = 0.0
 ## KF30 footer seed: the deterministic run seed published by GameState, so the
 ## pause footer and the mission share one value (no wall-clock randomness).
@@ -485,6 +498,20 @@ var _carried_used_seen: int = -1
 ## deposit; a shrink with a flat or fallen stash is a run reset.
 var _carried_snapshot: Array = []
 var _stashed_value_seen: int = 0
+## Lane B2 (#335): 1-frame duplicate suppression for the KF083 stash value
+## toast. LootStash.deposit_all() drives show_stash_value_changed() BEFORE the
+## carried/stash notify signals fire; the upcoming _on_carried_loot_changed
+## then skips its per-item DepositedMajorLoot toast for that deposit. Synthetic
+## notify_carried_loot_changed tests (suite 108) never arm this, so they stay
+## green. Frame-stamped (not a bool) so a stale arm can never suppress a later
+## unrelated shrink.
+var _stash_value_toast_frame: int = -1000000
+## Lane B2 (#335): live extraction -> spectate -> loading widgets on the
+## result panel. Hidden unless a live mission escape shows them.
+var _spectate_box: VBoxContainer = null
+var _spectate_title_lbl: Label = null
+var _loading_lbl: Label = null
+var _spectate_index: int = -1
 var _thief_vision_was_on: bool = false
 var _last_won: bool = false
 var _last_score: int = 0
@@ -493,10 +520,17 @@ var _map_title_lbl: Label
 var _map_draw: TacticalMapDraw
 var _map_open: bool = false
 var _map_prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
+## Lane C2 (#336): parchment Map/Clues overlay hosted inside `_map_root`.
+## Lane C3 owns the ping radial + safe-room blocks; keep map edits here only.
+var _map_overlay: Control = null
+## Lane C2 (#336): parchment clue reader overlay.
+var _clue_reader: Control = null
 
 # [MMB] Ping Radial & Active World Pings
 var _ping_root: Control
 var _ping_radial: PingRadialDraw
+var _ping_center_lbl: Label
+var _ping_cancel_lbl: Label
 var _ping_open: bool = false
 var _ping_selected: int = 0
 var _ping_prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
@@ -519,6 +553,10 @@ var _letter_hud_visibility: Dictionary = {}
 var _den_card_panel: PanelContainer
 var _den_card_title_lbl: Label
 var _den_card_lines_box: VBoxContainer
+## Raw mission card (untranslated keys); display copies derive from this.
+var _den_lookat_card: Dictionary = {}
+## Pad device badge (InputGlyphs.icon_texture); KBM keeps text keycaps only.
+var _den_device_icon: TextureRect
 
 
 # =============================================================================
@@ -656,7 +694,8 @@ class LockpickDialDraw extends Control:
 				var a0: float = lerpf(start_ang, end_ang, s0)
 				var a1: float = lerpf(start_ang, end_ang, s1)
 				var is_broken: bool = i < broken_flags.size() and broken_flags[i]
-				var sec_col: Color = Color(0.32, 0.92, 0.56, 0.95) if is_broken else Color(0.45, 0.94, 0.92, 0.98)
+				# Lane C2 (#336, KF108): uncracked tumbler arcs gold/amber, cracked green.
+				var sec_col: Color = Color(0.10, 0.90, 0.40, 0.98) if is_broken else Color(0.95, 0.72, 0.20, 0.98)
 				draw_arc(c, track_r, a0, a1, 24, sec_col, 16.0, true)
 
 		# Track end caps.
@@ -852,37 +891,9 @@ class TacticalMapDraw extends Control:
 		draw_arc(pp, 8.5, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.85), 1.5, true)
 
 
-class PingRadialDraw extends Control:
-	var selected_idx: int = 0
-	## Number of radial choices; the copy lives in HUD.ping_label_text() so the
-	## labels are Loc-routed (an inner-class const cannot call the Loc pipeline).
-	const LABEL_COUNT: int = 4
-	const COLORS: Array[Color] = [
-		Color(0.96, 0.82, 0.38, 0.96),
-		Color(0.96, 0.26, 0.24, 0.96),
-		Color(0.42, 0.94, 0.88, 0.96),
-		Color(0.54, 0.82, 1.0, 0.96),
-	]
-
-	func _draw() -> void:
-		var c: Vector2 = size * 0.5
-		var r_out: float = 98.0
-		var r_in: float = 34.0
-		draw_circle(c, r_out, Color(0.025, 0.058, 0.080, 0.82))
-		draw_arc(c, r_out, 0.0, TAU, 56, Color(0.30, 0.76, 0.78, 0.85), 2.0, true)
-		draw_arc(c, r_in, 0.0, TAU, 36, Color(0.30, 0.76, 0.78, 0.70), 1.6, true)
-		# Diagonal dividers between 4 quadrants (Top=0, Right=1, Bottom=2, Left=3).
-		for k: int in range(4):
-			var ang: float = deg_to_rad(45.0 + float(k) * 90.0)
-			var d: Vector2 = Vector2(cos(ang), sin(ang))
-			draw_line(c + d * r_in, c + d * r_out, Color(0.30, 0.76, 0.78, 0.45), 1.5, true)
-		# Highlight selected wedge arc.
-		var sel_center_deg: float = -90.0 + float(selected_idx) * 90.0
-		var a0: float = deg_to_rad(sel_center_deg - 43.0)
-		var a1: float = deg_to_rad(sel_center_deg + 43.0)
-		var col: Color = COLORS[clampi(selected_idx, 0, COLORS.size() - 1)]
-		draw_arc(c, (r_in + r_out) * 0.5, a0, a1, 24, Color(col.r, col.g, col.b, 0.34), r_out - r_in - 4.0, true)
-		draw_arc(c, r_out, a0, a1, 24, col, 3.6, true)
+## 3-sector Ping Wheel lives in ping_radial_ui.gd (issue #338, KF040); the HUD
+## keeps only ping delegation (open/close/is_open/get_active_pings).
+const PingRadialDraw := preload("res://src/ui/ping_radial_ui.gd")
 
 
 # =============================================================================
@@ -895,10 +906,19 @@ func _ready() -> void:
 	# hp-frame caps / labels with only one HudScript). One line per instance.
 	hud_build_id = _hud_build_serial + 1
 	_hud_build_serial = hud_build_id
-	_sans = ThemeScript.font_sans()
-	_italic = ThemeScript.font_italic()
-	_serif = ThemeScript.font_serif()
-	_typewriter = ThemeScript.font_typewriter()
+	_sans = _live_font(ThemeScript.font_sans())
+	_italic = _live_font(ThemeScript.font_italic())
+	_serif = _live_font(ThemeScript.font_serif())
+	_typewriter = _live_font(ThemeScript.font_typewriter())
+	_sans_fallback_expect = _sans.fallbacks.size() if _sans != null else 0
+	_italic_fallback_expect = _italic.fallbacks.size() if _italic != null else 0
+	_serif_fallback_expect = _serif.fallbacks.size() if _serif != null else 0
+	_typewriter_fallback_expect = _typewriter.fallbacks.size() if _typewriter != null else 0
+	# ArtNouveauTheme._cjk_fallbacks() hands every FontFile the *same* static
+	# array, so cleanup_static_caches() empties every face's fallbacks in place
+	# and the TextServer fd goes null. Give the faces this HUD uses their own
+	# arrays so a mission teardown can no longer poison them.
+	_detach_font_fallbacks()
 	_load_lockpick_db()
 	# Deterministic pause-footer seed: the mission's published map seed. The
 	# old wall-clock seed changed every HUD session for the same run.
@@ -1051,6 +1071,7 @@ func _ready() -> void:
 
 	_build_lockpick_minigame(_root)
 	_build_map_overlay(_root)
+	_build_clue_reader(_root)
 	_build_ping_radial(_root)
 	_build_mission_letter(_root)
 	_build_result_panel(_root)
@@ -1127,6 +1148,11 @@ func _setup_authored_toast() -> void:
 	if gs != null and gs.has_signal("carried_loot_changed"):
 		if not gs.is_connected("carried_loot_changed", _on_carried_loot_changed):
 			gs.connect("carried_loot_changed", _on_carried_loot_changed)
+	# Lane B2 (#335): vault-opened toast. Lane B1 owns the GameState signal, so
+	# this stays guarded: a tree without vault doors simply never toasts.
+	if gs != null and gs.has_signal("vault_opened"):
+		if not gs.is_connected("vault_opened", _on_vault_opened):
+			gs.connect("vault_opened", _on_vault_opened)
 	if gs != null and gs.has_signal("knockout_count_changed"):
 		if not gs.is_connected("knockout_count_changed", set_knockout_count):
 			gs.connect("knockout_count_changed", set_knockout_count)
@@ -1154,6 +1180,12 @@ func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
 	_carried_used_seen = used
 	_stashed_value_seen = stashed_now
 	_snapshot_carried(carried)
+	# Lane B2 (#335): the KF083 value toast already covered this deposit (armed
+	# by show_stash_value_changed within the last frame). Consume the arm and
+	# skip the per-item duplicate; the baselines above still update.
+	if Engine.get_process_frames() - _stash_value_toast_frame <= 1:
+		_stash_value_toast_frame = -1000000
+		return
 	if not grew:
 		# DT_ToastConfig NewRow_0 is Toast.Type.Gameplay.Loot.Deposited: the
 		# authored template is ST_Toasts.DepositedMajorLoot_Local. Minor
@@ -1211,6 +1243,21 @@ func _removed_major_names(carried: Array) -> Array[String]:
 
 func _snapshot_carried(carried: Array) -> void:
 	_carried_snapshot = carried.duplicate()
+
+
+## Lane B2 (#335): vault-opened toast (Lane B1 signal, guarded connect).
+func _on_vault_opened(_door_id: String = "") -> void:
+	show_stacked_toast(UIStringsScript.loc("You opened the vault!"))
+
+
+## Lane B2 (#335, KF083): authored StashValueChanged toast, driven directly by
+## LootStash.deposit_all(). Arms the 1-frame duplicate suppression consumed by
+## the notify that follows (see _on_carried_loot_changed).
+func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
+	_stash_value_toast_frame = int(Engine.get_process_frames())
+	if _toast != null and _toast.has_method("show_stash_value_changed"):
+		return _toast.call("show_stash_value_changed", delta_value, total_value) as Dictionary
+	return {"shown": false}
 
 
 ## RE-L/C5-03: the world-space loot Label3D (font 28, no panel) is port
@@ -1329,6 +1376,17 @@ func _on_input_device_changed(_device: String) -> void:
 			UIStringsScript.loc("[LMB] PLACE WAYPOINT   ·   [TAB] / [ESC] CLOSE MAP"), MAP_LEGEND_ACTIONS)
 	if respawn_lbl != null and respawn_lbl.visible:
 		respawn_lbl.text = _respawn_hold_prompt_text()
+	# Lane C3: ping cancel line + Den card glyphs follow the new device.
+	if _ping_cancel_lbl != null:
+		_ping_cancel_lbl.text = PingRadialDraw.cancel_text()
+	if _ping_open:
+		_refresh_ping_center()
+	if _den_card_panel != null and _den_card_panel.visible:
+		_refresh_den_glyphs()
+	# INF-H09: the lockpick prompt is built once, so a device swap must re-render
+	# it (KBM SPACE/ESC <-> pad X/B).
+	if _lockpick_status_lbl != null:
+		_lockpick_status_lbl.text = _lockpick_prompt_text()
 
 
 func _exit_tree() -> void:
@@ -1690,10 +1748,7 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	obj_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.88))
 	obj_lbl.add_theme_constant_override("shadow_offset_x", 1)
 	obj_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	if _italic != null:
-		obj_lbl.add_theme_font_override("font", _italic)
-	elif _sans != null:
-		obj_lbl.add_theme_font_override("font", _sans)
+	obj_lbl.add_theme_font_override("font", _live_font(_italic, _sans))
 	obj_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl_stack.add_child(obj_lbl)
 
@@ -2188,7 +2243,21 @@ func _build_den_lookat_card(root: Control) -> void:
 	elif _serif != null:
 		_den_card_title_lbl.add_theme_font_override("font", _serif)
 	_den_card_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(_den_card_title_lbl)
+	_den_card_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var title_row: HBoxContainer = HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 8)
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_den_device_icon = TextureRect.new()
+	_den_device_icon.name = "DenDeviceIcon"
+	_den_device_icon.custom_minimum_size = Vector2(26, 26)
+	_den_device_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_den_device_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_den_device_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_den_device_icon.visible = false
+	title_row.add_child(_den_device_icon)
+	title_row.add_child(_den_card_title_lbl)
+	vb.add_child(title_row)
 
 	vb.add_child(ThemeScript.teal_divider(0.55))
 
@@ -2212,6 +2281,16 @@ func _build_fps_overlay(root: Control) -> void:
 	fps_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fps_overlay.visible = false
 	root.add_child(fps_overlay)
+
+
+## INF-H09: the lockpick loops read SPACE/ESC on KBM (hud._input) but the
+## printed prompt used the interact/crouch actions ([F]/[CTRL]), which do not
+## strike or cancel. Pad keeps the authored [X]/[B] action glyphs.
+func _lockpick_prompt_text() -> String:
+	var pad: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
+	var crack_key: String = InputGlyphs.bracket("interact") if pad else "[" + InputGlyphs.key_label("SpaceBar") + "]"
+	var cancel_key: String = InputGlyphs.bracket("crouch") if pad else "[" + InputGlyphs.key_label("Escape") + "]"
+	return UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + crack_key + " " + UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Prompt.Interact", "to Crack") + "   ·   " + UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + cancel_key + " " + UIStringsScript.st_upper("ST_GeneralUI", "Prompt.ToCancel", "To Cancel")
 
 
 func _build_lockpick_minigame(root: Control) -> void:
@@ -2284,10 +2363,9 @@ func _build_lockpick_minigame(root: Control) -> void:
 		dial_wrap.add_child(keyhole)
 
 	_lockpick_status_lbl = Label.new()
-	# PORT COPY (no authored row): the port's minigame legend. The [KEY] tokens are
-	# re-keyed live by InputGlyphs (keyboard text is unchanged: SPACE / LMB / ESC).
-	_lockpick_status_lbl.text = InputGlyphs.format_legend(
-		UIStringsScript.loc("[SPACE] / [LMB] STRIKE PIN   ·   [ESC] CANCEL"), LOCKPICK_LEGEND_ACTIONS)
+	# Lane C2 (#336): Steam gamepad prompts. [X] strikes on pad (interact),
+	# [B] cancels (crouch); KBM prints the real SPACE/ESC bindings (INF-H09).
+	_lockpick_status_lbl.text = _lockpick_prompt_text()
 	_lockpick_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lockpick_status_lbl.add_theme_font_size_override("font_size", 13)
 	_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
@@ -2363,6 +2441,16 @@ func _build_map_overlay(root: Control) -> void:
 	foot.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
 	vb.add_child(foot)
 
+	# Lane C2 (#336): parchment Map/Clues overlay hosted inside `_map_root`,
+	# covering the legacy teal panel. `_map_root` / `_map_draw` / `_map_foot_lbl`
+	# members and toggle contract stay intact (suites 108/112).
+	_map_overlay = MapCluesOverlayScript.new()
+	_map_overlay.name = "ParchmentMapCluesOverlay"
+	_map_root.add_child(_map_overlay)
+	_map_overlay.call("set_owner_hud", self)
+	_map_overlay.call("host_map_canvas", _map_draw)
+	_map_overlay.connect("closed", _on_map_overlay_closed)
+
 
 func _build_ping_radial(root: Control) -> void:
 	_ping_root = Control.new()
@@ -2383,10 +2471,9 @@ func _build_ping_radial(root: Control) -> void:
 	_ping_root.add_child(_ping_radial)
 
 	var offsets: Array[Vector2] = [
-		Vector2(-48, -82),
-		Vector2(44, -10),
-		Vector2(-48, 62),
-		Vector2(-116, -10),
+		Vector2(-84, -72),
+		Vector2(36, -72),
+		Vector2(-48, 56),
 	]
 	for i: int in range(PingRadialDraw.LABEL_COUNT):
 		var lbl: Label = Label.new()
@@ -2403,6 +2490,31 @@ func _build_ping_radial(root: Control) -> void:
 			lbl.add_theme_font_override("font", _sans)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_ping_radial.add_child(lbl)
+	# KF040 center: live selection echo + cancel line.
+	_ping_center_lbl = Label.new()
+	_ping_center_lbl.position = Vector2(72, 106)
+	_ping_center_lbl.custom_minimum_size = Vector2(96, 20)
+	_ping_center_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ping_center_lbl.add_theme_font_size_override("font_size", 13)
+	_ping_center_lbl.add_theme_color_override("font_color", Color(0.88, 0.92, 1.0, 0.96))
+	_ping_center_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_ping_center_lbl.add_theme_constant_override("shadow_offset_x", 1)
+	_ping_center_lbl.add_theme_constant_override("shadow_offset_y", 1)
+	if _sans != null:
+		_ping_center_lbl.add_theme_font_override("font", _sans)
+	_ping_center_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ping_radial.add_child(_ping_center_lbl)
+	_ping_cancel_lbl = Label.new()
+	_ping_cancel_lbl.text = PingRadialDraw.cancel_text()
+	_ping_cancel_lbl.position = Vector2(56, 128)
+	_ping_cancel_lbl.custom_minimum_size = Vector2(128, 18)
+	_ping_cancel_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ping_cancel_lbl.add_theme_font_size_override("font_size", 11)
+	_ping_cancel_lbl.add_theme_color_override("font_color", Color(0.62, 0.76, 0.86, 0.95))
+	if _sans != null:
+		_ping_cancel_lbl.add_theme_font_override("font", _sans)
+	_ping_cancel_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ping_radial.add_child(_ping_cancel_lbl)
 
 
 func _build_mission_letter(root: Control) -> void:
@@ -2578,6 +2690,27 @@ func _build_result_panel(root: Control) -> void:
 	ThemeScript.style_teal_button(_result_continue_btn, true, 24)
 	_result_continue_btn.pressed.connect(func() -> void: _continue_to_den())
 	vb.add_child(_result_continue_btn)
+	# Lane B2 (#335): live extraction -> spectate -> loading strip. Hidden
+	# unless a live mission escape shows it; the status tokens above stay
+	# byte-identical for suite 112 / T05.
+	_spectate_box = VBoxContainer.new()
+	_spectate_box.name = "SpectateBox"
+	_spectate_box.add_theme_constant_override("separation", 2)
+	_spectate_box.visible = false
+	vb.add_child(_spectate_box)
+	_spectate_title_lbl = Label.new()
+	_spectate_title_lbl.name = "SpectateTitle"
+	_spectate_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spectate_title_lbl.add_theme_font_size_override("font_size", 14)
+	_spectate_title_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
+	_spectate_box.add_child(_spectate_title_lbl)
+	_loading_lbl = Label.new()
+	_loading_lbl.name = "LoadingLabel"
+	_loading_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_lbl.add_theme_font_size_override("font_size", 16)
+	_loading_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
+	_loading_lbl.visible = false
+	vb.add_child(_loading_lbl)
 
 
 func _build_pause_menu(root: Control) -> void:
@@ -2833,6 +2966,92 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 			ThemeScript.RED_INSUFFICIENT, 16)
 	var cash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "Cash in Hand")
 	_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
+	_update_live_extraction_flow(won)
+
+
+## Lane B2 (#335): live mission session gate. Headless suites and standalone
+## HUD tests have no mission group node, so they keep the synchronous result
+## panel path; only a live escape fades through spectate/LOADING into PostMatch.
+func _live_mission_node() -> Node:
+	if not is_inside_tree():
+		return null
+	if DisplayServer.get_name() == "headless":
+		return null
+	return get_tree().get_first_node_in_group("mission")
+
+
+## Lane B2 (#335): reset the spectate/loading strip, then show it for a live
+## escape (spectator controls when co-op allies remain, LOADING... always).
+func _update_live_extraction_flow(won: bool) -> void:
+	_hide_live_extraction()
+	if not won:
+		return
+	var mission: Node = _live_mission_node()
+	if mission == null:
+		return
+	_show_live_extraction(mission)
+
+
+func _hide_live_extraction() -> void:
+	if _spectate_box != null:
+		_spectate_box.visible = false
+	if _loading_lbl != null:
+		_loading_lbl.visible = false
+	_spectate_index = -1
+
+
+## Lane B2 (#335): live extraction -> spectate -> LOADING... -> PostMatchUI
+## Page 1. The status tokens above stay untouched (suite 112 / T05).
+func _show_live_extraction(mission: Node) -> void:
+	var spectating: bool = mission != null and mission.has_method("spectate_active") and bool(mission.call("spectate_active"))
+	if spectating:
+		var prev_lbl: String = UIStringsScript.st_text("ST_HUD", "Spectator.ViewPreviousPlayer", "View the previous player")
+		_spectate_title_lbl.text = "%s   ·   %s   ·   %s" % [_view_next_spectate_text(), prev_lbl, _escape_spectate_text()]
+		_spectate_box.visible = true
+		_spectate_index = 0
+	_loading_lbl.text = UIStringsScript.st_text("ST_GeneralUI", "Loading", "Loading...")
+	_loading_lbl.visible = true
+	# INF-H02: the spectate strip and LOADING... must be observable for at
+	# least one frame before the PostMatch rack-up (layer 25) covers them.
+	# Opening in the same frame made the transition invisible.
+	if is_inside_tree():
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	# Hand the escape gate's spectate state to PostMatch (0 callers before).
+	_end_live_spectate()
+	_open_post_match_xp()
+	if _post_match_ui != null and is_instance_valid(_post_match_ui) and _post_match_ui.has_method("set_page"):
+		_post_match_ui.call("set_page", 1)
+
+
+## Ends the live escape gate's spectate loop on the PostMatch transition. The
+## mission controller owns begin/cycle; the HUD owns the hand-off.
+func _end_live_spectate() -> void:
+	_spectate_index = -1
+	if not is_inside_tree():
+		return
+	for gate: Node in get_tree().get_nodes_in_group("escape_points"):
+		if gate != null and is_instance_valid(gate) and gate.has_method("end_spectate"):
+			gate.call("end_spectate")
+
+
+func _view_next_spectate_text() -> String:
+	return UIStringsScript.st_text("ST_HUD", "Spectator.ViewNextPlayer", "View the next player")
+
+
+func _escape_spectate_text() -> String:
+	return UIStringsScript.st_text("ST_HUD", "Spectator.Escape", "Escape")
+
+
+## Lane B2 (#335): cycle the live spectate target (next/previous player).
+## Returns the new spectate index, or -1 when no live mission spectates.
+func cycle_spectate(dir: int) -> int:
+	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
+	if mission == null or not mission.has_method("cycle_spectate"):
+		return -1
+	_spectate_index = int(mission.call("cycle_spectate", dir))
+	return _spectate_index
 
 
 ## Open the authored post-match/XP screen with the *measured* award (the save
@@ -3205,6 +3424,7 @@ func is_npc_dialogue_open() -> bool:
 func set_den_lookat_card(card: Dictionary) -> void:
 	if _den_card_panel == null or _den_card_lines_box == null:
 		return
+	_den_lookat_card = card
 	var show_card: bool = card.get("visible", false) == true
 	_den_card_panel.visible = show_card
 	_den_bottom_hints.clear()
@@ -3233,13 +3453,80 @@ func set_den_lookat_card(card: Dictionary) -> void:
 			_add_den_card_row("F", str(card.get("prompt", UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))), "")
 	var bh_v: Variant = card.get("bottom_hints", null)
 	if bh_v is Array:
-		_den_bottom_hints = (bh_v as Array).duplicate()
+		_den_bottom_hints = _translated_den_hints(bh_v as Array)
+	_refresh_den_glyphs()
+
+
+## Lane C3: Den card keycap for a raw mission hint key. "F" (prepare/ponder)
+## is the authored interact action, so it follows the live device ([F]/[X]);
+## "H"/"R" are hub-keyboard shortcuts with no authored pad binding
+## (PORT_DECISION #338) and keep their letter badges.
+func _den_hint_key_glyph(raw_key: String) -> String:
+	if raw_key == "F":
+		var b: String = InputGlyphs.bracket("interact")
+		return b if b != "" else raw_key
+	return raw_key
+
+
+## Rebuilds _den_bottom_hints from raw mission hint dicts with live glyphs.
+## The raw card in _den_lookat_card is never mutated, so a device swap can
+## re-translate losslessly.
+func _translated_den_hints(raw: Array) -> Array:
+	var out: Array = []
+	for hv: Variant in raw:
+		if hv is Dictionary:
+			var hd: Dictionary = (hv as Dictionary).duplicate()
+			hd["key"] = _den_hint_key_glyph(str(hd.get("key", "")))
+			out.append(hd)
+	return out
+
+
+## Lane C3: refreshes the Den card's device-dependent glyphs (pad badge +
+## translated hint keys) from the raw cached card.
+func _refresh_den_glyphs() -> void:
+	var show_badge: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
+	if _den_device_icon != null:
+		var tex: Texture2D = InputGlyphs.icon_texture("interact") if show_badge else null
+		_den_device_icon.texture = tex
+		_den_device_icon.visible = show_badge and tex != null
+	# INF-M06: the card's keycaps are built once in set_den_lookat_card, so a
+	# device swap must rebuild them from the raw cached card as well as the
+	# bottom hints.
+	_rebuild_den_card_rows()
+	var raw_bh: Variant = _den_lookat_card.get("bottom_hints", null)
+	if raw_bh is Array:
+		_den_bottom_hints = _translated_den_hints(raw_bh as Array)
+
+
+## Rebuilds _den_card_lines_box from the raw cached card so key["F"] re-renders
+## as [F]/[X] on a device change. The raw card is never mutated.
+func _rebuild_den_card_rows() -> void:
+	if _den_card_lines_box == null or _den_lookat_card.is_empty():
+		return
+	for c: Node in _den_card_lines_box.get_children():
+		_den_card_lines_box.remove_child(c)
+		c.queue_free()
+	var lines_v: Variant = _den_lookat_card.get("lines", null)
+	if lines_v is Array and not (lines_v as Array).is_empty():
+		for item_v: Variant in (lines_v as Array):
+			if item_v is Dictionary:
+				var ld: Dictionary = item_v as Dictionary
+				_add_den_card_row(str(ld.get("key", "")), str(ld.get("label", "")), str(ld.get("value", "")))
+			else:
+				_add_den_card_row("", str(item_v), "")
+	else:
+		if _den_lookat_card.has("difficulty"):
+			_add_den_card_row("H", UIStringsScript.st_text("ST_ThievesDen", "CityMap.DifficultyHeader", "Difficulty:"), str(_den_lookat_card.get("difficulty", "Novice")))
+		if _den_lookat_card.has("mode"):
+			_add_den_card_row("R", UIStringsScript.st_text("ST_ThievesDen", "CityMap.GameModeHeader", "Mode:"), str(_den_lookat_card.get("mode", "Solo")))
+		if _den_lookat_card.has("prompt"):
+			_add_den_card_row("F", str(_den_lookat_card.get("prompt", UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))), "")
 
 
 func toggle_map_overlay() -> void:
 	if _map_root == null:
 		return
-	if not _map_open and (get_tree().paused or _lockpick_active or _letter_open or is_npc_dialogue_open()):
+	if not _map_open and (get_tree().paused or _lockpick_active or _letter_open or is_clue_reader_open() or is_npc_dialogue_open()):
 		return
 	_map_open = not _map_open
 	_map_root.visible = _map_open
@@ -3247,8 +3534,49 @@ func toggle_map_overlay() -> void:
 		_map_prev_mouse = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_refresh_tactical_map()
+		if _map_overlay != null and _map_overlay.has_method("open_overlay"):
+			_map_overlay.call("open_overlay", self)
+			_map_overlay.call("refresh")
 	else:
+		if _map_overlay != null and _map_overlay.has_method("close_overlay"):
+			_map_overlay.call("close_overlay")
 		Input.mouse_mode = _map_prev_mouse
+
+
+## Lane C2 (#336): the parchment overlay closes itself on TAB/ESC/pad-B and
+## emits `closed`; mirror the state onto the legacy members (suite 108/112).
+func _on_map_overlay_closed() -> void:
+	if not _map_open:
+		return
+	_map_open = false
+	if _map_root != null:
+		_map_root.visible = false
+	Input.mouse_mode = _map_prev_mouse
+
+
+## Lane C2 (#336): parchment clue reader overlay (clue_reader_ui.gd).
+func _build_clue_reader(root: Control) -> void:
+	_clue_reader = ClueReaderScript.new()
+	_clue_reader.name = "ClueReaderOverlay"
+	root.add_child(_clue_reader)
+	if _clue_reader.has_method("set_owner_hud"):
+		_clue_reader.call("set_owner_hud", self)
+
+
+func show_clue_reader(title: String, body: String) -> void:
+	if _clue_reader != null and _clue_reader.has_method("open_reader"):
+		_clue_reader.call("open_reader", self, title, body)
+
+
+func close_clue_reader() -> void:
+	if _clue_reader != null and _clue_reader.has_method("close_reader"):
+		_clue_reader.call("close_reader")
+
+
+func is_clue_reader_open() -> bool:
+	if _clue_reader != null and _clue_reader.has_method("is_open"):
+		return bool(_clue_reader.call("is_open"))
+	return false
 
 
 func is_map_open() -> bool:
@@ -3267,6 +3595,7 @@ func open_ping_radial() -> void:
 	if _ping_radial != null:
 		_ping_radial.selected_idx = _ping_selected
 		_ping_radial.queue_redraw()
+	_refresh_ping_center()
 	_ping_root.visible = true
 
 
@@ -3283,6 +3612,28 @@ func close_ping_radial(commit: bool = true) -> void:
 
 func is_ping_radial_open() -> bool:
 	return _ping_open
+
+
+## Lane C3: center echo of the live ping selection (KF040).
+func _refresh_ping_center() -> void:
+	if _ping_center_lbl != null:
+		_ping_center_lbl.text = ping_label_text(_ping_selected)
+
+
+## Lane C3: right-stick sector selection while the wheel is open.
+func _tick_ping_stick() -> void:
+	if not _ping_open:
+		return
+	var raw := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if raw.length() < 0.35:
+		return
+	var next: int = PingRadialDraw.sector_for_angle(rad_to_deg(atan2(raw.y, raw.x)))
+	if next != _ping_selected:
+		_ping_selected = next
+		if _ping_radial != null:
+			_ping_radial.selected_idx = _ping_selected
+			_ping_radial.queue_redraw()
+		_refresh_ping_center()
 
 
 func get_active_pings() -> Array[Dictionary]:
@@ -3321,10 +3672,19 @@ func _input(event: InputEvent) -> void:
 					_attempt_lockpick_strike()
 					_mark_input_handled()
 					return
-			# Map overlay close
+			# Map overlay close (the parchment overlay consumes its own keys
+			# first; if it already handled this event, stay shut).
 			if _map_open:
 				if kev.keycode == KEY_TAB or kev.keycode == KEY_ESCAPE:
-					toggle_map_overlay()
+					var _vp_map: Viewport = get_viewport()
+					if _vp_map != null and _vp_map.is_input_handled():
+						return
+					if _map_overlay != null and bool(_map_overlay.call("is_open")):
+						_map_overlay.call("close_overlay")
+					else:
+						if kev.keycode == KEY_ESCAPE:
+							_pause_consumed_frame = Engine.get_process_frames()
+						toggle_map_overlay()
 					_mark_input_handled()
 					return
 			# Ping radial number selection
@@ -3333,17 +3693,36 @@ func _input(event: InputEvent) -> void:
 					close_ping_radial(false)
 					_mark_input_handled()
 					return
-				if kev.keycode >= KEY_1 and kev.keycode <= KEY_4:
+				if kev.keycode >= KEY_1 and kev.keycode <= KEY_3:
 					_ping_selected = int(kev.keycode - KEY_1)
 					close_ping_radial(true)
 					_mark_input_handled()
 					return
-			# Map toggle via TAB or map_toggle action
+			# Map toggle via TAB or map_toggle action (skip when an overlay
+			# already consumed this key, e.g. the parchment map self-close).
 			if GameState.state == "playing" and not get_tree().paused and not is_npc_dialogue_open():
+				var _vp_toggle: Viewport = get_viewport()
+				if _vp_toggle != null and _vp_toggle.is_input_handled():
+					return
 				if (InputMap.has_action("map_toggle") and event.is_action_pressed("map_toggle")) or kev.keycode == KEY_TAB:
 					toggle_map_overlay()
 					_mark_input_handled()
 					return
+
+	if event is InputEventJoypadButton:
+		var jv: InputEventJoypadButton = event as InputEventJoypadButton
+		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
+		# `_pause_consumed_frame` before `_finish_lockpick(false)`).
+		if jv.pressed and _lockpick_active:
+			if jv.button_index == JOY_BUTTON_X:
+				_attempt_lockpick_strike()
+				_mark_input_handled()
+				return
+			if jv.button_index == JOY_BUTTON_B:
+				_pause_consumed_frame = Engine.get_process_frames()
+				_finish_lockpick(false)
+				_mark_input_handled()
+				return
 
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -3372,19 +3751,31 @@ func _input(event: InputEvent) -> void:
 			var center: Vector2 = vp.get_visible_rect().size * 0.5
 			var rel: Vector2 = mm.position - center
 			if rel.length() > 18.0:
-				var deg: float = rad_to_deg(atan2(rel.y, rel.x))
-				# Top: [-135, -45), Right: [-45, 45), Bottom: [45, 135), Left: else
-				if deg >= -135.0 and deg < -45.0:
-					_ping_selected = 0
-				elif deg >= -45.0 and deg < 45.0:
-					_ping_selected = 1
-				elif deg >= 45.0 and deg < 135.0:
-					_ping_selected = 2
-				else:
-					_ping_selected = 3
-				if _ping_radial != null:
-					_ping_radial.selected_idx = _ping_selected
-					_ping_radial.queue_redraw()
+				var next: int = PingRadialDraw.sector_for_angle(rad_to_deg(atan2(rel.y, rel.x)))
+				if next != _ping_selected:
+					_ping_selected = next
+					if _ping_radial != null:
+						_ping_radial.selected_idx = _ping_selected
+						_ping_radial.queue_redraw()
+					_refresh_ping_center()
+
+	if event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event as InputEventJoypadButton
+		if InputMap.has_action("ping_menu") and (event.is_action_pressed("ping_menu") or event.is_action_released("ping_menu")):
+			if _ping_open:
+				if event.is_action_released("ping_menu"):
+					close_ping_radial(true)
+					_mark_input_handled()
+					return
+			elif jb.pressed and GameState.state == "playing" and not get_tree().paused and not _lockpick_active and not _letter_open and not _map_open and not is_npc_dialogue_open():
+				open_ping_radial()
+				_mark_input_handled()
+				return
+		if _ping_open and jb.pressed and (jb.button_index == JOY_BUTTON_B or (InputMap.has_action("crouch") and event.is_action_pressed("crouch"))):
+			# [B] TO CANCEL (ST_GeneralUI.Prompt.ToCancel).
+			close_ping_radial(false)
+			_mark_input_handled()
+			return
 
 
 func _mark_input_handled() -> void:
@@ -3406,6 +3797,9 @@ func _notification(what: int) -> void:
 # =============================================================================
 
 func _process(delta: float) -> void:
+	# INF-C01: a mission teardown can poison the shared theme fonts mid-session.
+	# Heal before any label shapes text this frame.
+	_heal_theme_fonts()
 	if fps_overlay_enabled:
 		_fps_refresh += delta
 		if _fps_refresh >= 0.25:
@@ -3434,6 +3828,8 @@ func _process(delta: float) -> void:
 			_npc_dialogue.call("close")
 		elif _letter_open:
 			_close_mission_letter()
+		elif is_clue_reader_open():
+			close_clue_reader()
 		elif _lockpick_active:
 			_finish_lockpick(false)
 		elif _map_open:
@@ -3448,6 +3844,7 @@ func _process(delta: float) -> void:
 
 	# Tick active pings even when menu/playing.
 	_tick_active_pings(delta)
+	_tick_ping_stick()
 
 	# Tick lockpicking minigame cursor.
 	if _lockpick_active:
@@ -3515,6 +3912,12 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 
 	if obj_lbl == null:
 		return
+	# INF-C01 fd-null guard: a leaked HUD shaped after the theme font cache is
+	# released would keep the dead face. Heal the shared faces and rebind the
+	# label before shaping.
+	_heal_theme_fonts()
+	if not _font_is_usable(obj_lbl.get_theme_font("font"), _italic_fallback_expect):
+		obj_lbl.add_theme_font_override("font", _live_font(_italic, _sans, _italic_fallback_expect))
 	if is_hub:
 		obj_lbl.text = ""
 		return
@@ -3543,9 +3946,12 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 
 	var timing: String = ""
 	if GameState.phase == GameState.PHASE_ENDGAME:
-		timing = "  (%s)" % (UIStringsScript.loc("DOOR ") + phase_countdown_text()) ## PORT COPY (no authored row)
-	elif GameState.run_time_limit > 0.0:
-		timing = "  (%s)" % phase_countdown_text()
+		timing = "  (%s %s)" % [_endgame_escape_name(), phase_countdown_text()]
+		obj_lbl.add_theme_color_override("font_color", ENDGAME_EXIT_RED)
+	else:
+		obj_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.96, 0.94))
+		if GameState.run_time_limit > 0.0:
+			timing = "  (%s)" % phase_countdown_text()
 
 	if objs_v is Array and not (objs_v as Array).is_empty():
 		var objs: Array = objs_v as Array
@@ -3572,6 +3978,16 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 	var status: String = UIStringsScript.loc("Reach Escape Gate") if GameState.are_all_objectives_complete() else _loot_status ## PORT COPY (no authored row)
 	obj_lbl.text = UIStringsScript.loc("%s: %s%s\n   %s") % [
 		UIStringsScript.st_text("ST_PostMatch", "PostMatch.Mission", "Mission"), title, timing, status]
+
+
+## Lane B2 (#335, KF083): endgame exit readout name (`2ND FLOOR EXIT MM:SS`).
+## PORT_DECISION: the extracted escape markers carry positions, not route keys,
+## so there is no authored marker->route-key join; the readout defaults per map
+## to authored ST_EscapeNames rows (Guildhall endgame pins GH.secondfloor).
+func _endgame_escape_name() -> String:
+	if str(GameState.active_map_id) == "old_manor":
+		return UIStringsScript.st_upper("ST_EscapeNames", "OM.Secondfloor.Stairwell", "Second Floor Stairwell")
+	return UIStringsScript.st_upper("ST_EscapeNames", "GH.secondfloor", "2nd Floor Exit")
 
 
 ## W7E: active-phase countdown in the authored MM:SS form (3300 s -> "55:00",
@@ -4403,8 +4819,7 @@ func _init_lockpick_track(idx: int) -> void:
 	if _lockpick_track_lbl != null:
 		_lockpick_track_lbl.text = UIStringsScript.loc("TUMBLER %d / %d") % [_lockpick_track_idx + 1, maxi(1, _lockpick_tracks.size())] ## PORT COPY (no authored row)
 	if _lockpick_status_lbl != null:
-		_lockpick_status_lbl.text = InputGlyphs.format_legend(
-			UIStringsScript.loc("[SPACE] / [LMB] STRIKE PIN   ·   [ESC] CANCEL"), LOCKPICK_LEGEND_ACTIONS)
+		_lockpick_status_lbl.text = _lockpick_prompt_text()
 		_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
 	_sync_lockpick_dial(tr)
 
@@ -4535,6 +4950,9 @@ func _refresh_tactical_map() -> void:
 	_map_draw.boundary_source = _boundary_source
 	_map_draw.active_boundary = MapBoundariesScript.boundary_at(
 		_boundary_rows, p.global_position if p != null else Vector3.ZERO)
+	# Lane C2 (#336): AUTO badge follows the authored boundary floor label.
+	if _map_overlay != null and _map_overlay.has_method("apply_auto_floor"):
+		_map_overlay.call("apply_auto_floor", str(_map_draw.active_boundary.get("label_source", "")))
 	var guards: Array[Dictionary] = []
 	for g: Node in get_tree().get_nodes_in_group("guards"):
 		if g is Node3D:
@@ -4558,7 +4976,40 @@ func _refresh_tactical_map() -> void:
 			obj_pts.append({"pos": (on as Node3D).global_position})
 	_map_draw.objective_points = obj_pts
 	_map_draw.ping_points = _active_pings
+	_sync_unknown_vault_markers()
 	_map_draw.queue_redraw()
+
+
+## INF-H08: the parchment overlay's ??? markers had 0 callers. Every loaded
+## vault door becomes an unknown-vault PoI on the map; an already-open vault is
+## marked discovered. The floor id mirrors the overlay's five tabs.
+func _sync_unknown_vault_markers() -> void:
+	if _map_overlay == null or not _map_overlay.has_method("set_unknown_vault_markers"):
+		return
+	if not is_inside_tree():
+		return
+	_map_overlay.call("set_unknown_vault_markers", [])
+	if not _map_overlay.has_method("add_unknown_vault_marker"):
+		return
+	for dev: Node in get_tree().get_nodes_in_group("devices"):
+		if not (dev is Node3D) or str(dev.get("family")) != "vault_door":
+			continue
+		var wpos: Vector3 = (dev as Node3D).global_position
+		var boundary: Dictionary = MapBoundariesScript.boundary_at(_boundary_rows, wpos)
+		var discovered: bool = bool(dev.get("is_open"))
+		_map_overlay.call("add_unknown_vault_marker", wpos, _vault_floor_id(str(boundary.get("label_source", ""))), discovered)
+
+
+## MapBoundaries floor label -> map_clues_overlay tab id (four floors + CLUES).
+func _vault_floor_id(label_source: String) -> String:
+	var clean: String = label_source.strip_edges().to_lower()
+	if clean.find("basement") >= 0:
+		return "basement"
+	if clean.find("roof") >= 0:
+		return "rooftop"
+	if clean.find("second") >= 0 or clean.find("2nd") >= 0 or clean.find("third") >= 0 or clean.find("3rd") >= 0 or clean.find("tower") >= 0:
+		return "second_floor"
+	return "first_floor"
 
 
 func _on_map_clicked(world_pos: Vector3) -> void:
@@ -4566,18 +5017,10 @@ func _on_map_clicked(world_pos: Vector3) -> void:
 	_refresh_tactical_map()
 
 
-## Routed copy for the ping radial (PingRadialDraw.LABEL_COUNT, same order):
-## LOOT and DANGER are authored ST_Social rows; MOVE/OBJECTIVE are port copy.
+## Routed copy for the ping radial (delegates to PingRadialUI so the labels
+## stay Loc-routed in one place).
 static func ping_label_text(idx: int) -> String:
-	match idx:
-		0:
-			return UIStringsScript.st_text("ST_Social", "Ping.Loot", "Loot").to_upper()
-		1:
-			return UIStringsScript.st_text("ST_Social", "Ping.Danger", "Danger").to_upper()
-		2:
-			return UIStringsScript.loc("Move").to_upper() ## PORT COPY (no authored row)
-		_:
-			return UIStringsScript.loc("Objective").to_upper() ## PORT COPY (no authored row)
+	return PingRadialDraw.sector_label(idx)
 
 
 func _commit_radial_ping(idx: int) -> void:
@@ -4731,13 +5174,84 @@ func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) ->
 		val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(val_lbl)
 	if key_txt != "":
-		row.add_child(ThemeScript.white_keycap(key_txt.to_upper(), 11))
+		row.add_child(ThemeScript.white_keycap(_den_hint_key_glyph(key_txt).to_upper(), 11))
 	_den_card_lines_box.add_child(row)
 
 
 # =============================================================================
 # Internal Utilities
 # =============================================================================
+
+## INF-C01: defensive font resolution. A leaked HUD torn down after the theme's
+## static font cache is released can still shape one frame with a freed face,
+## which floods `Parameter "fd" is null`. Every label/font path resolves through
+## here so a null or released Font drops to the engine fallback instead.
+func _live_font(font: Font, fallback: Font = null, expected_fallbacks: int = 0) -> Font:
+	if _font_is_usable(font, expected_fallbacks):
+		return font
+	if _font_is_usable(fallback, expected_fallbacks):
+		return fallback
+	return ThemeDB.fallback_font
+
+
+func _font_is_usable(font: Font, expected_fallbacks: int = 0) -> bool:
+	if font == null or not is_instance_valid(font):
+		return false
+	var rids: Array[RID] = font.get_rids()
+	if rids.is_empty():
+		return false
+	for rid: RID in rids:
+		if not rid.is_valid():
+			return false
+	# cleanup_static_caches() clears the shared CJK fallback array in place, so
+	# the still-referenced FontFile keeps valid RIDs but loses its TextServer fd.
+	# The build-time fallback count is the only observable signal.
+	if expected_fallbacks > 0 and font.fallbacks.size() < expected_fallbacks:
+		return false
+	return true
+
+
+## Clone each face's fallback array so `_cjk_fallback_cache.clear()` cannot
+## empty it through array aliasing (the root cause of the null TextServer fd).
+func _detach_font_fallbacks() -> void:
+	for font_v: Variant in [_sans, _italic, _serif, _typewriter]:
+		var font: Font = font_v as Font
+		if font != null and is_instance_valid(font):
+			font.fallbacks = font.fallbacks.duplicate()
+
+
+## INF-C01: rebuild a face that a mission-teardown font-cache clear poisoned.
+## A fresh FontFile from disk has its own TextServer fd and private fallbacks,
+## so it is immune to the shared-cache clear. Only runs when a face is unusable.
+func _heal_theme_fonts() -> void:
+	if not _font_is_usable(_sans, _sans_fallback_expect):
+		_sans = _restore_font(ThemeScript.FONT_SANS_PATH)
+		_sans_fallback_expect = _sans.fallbacks.size() if _sans != null else 0
+	if not _font_is_usable(_italic, _italic_fallback_expect):
+		_italic = _restore_font(ThemeScript.FONT_ITALIC_PATH)
+		_italic_fallback_expect = _italic.fallbacks.size() if _italic != null else 0
+	if not _font_is_usable(_serif, _serif_fallback_expect):
+		_serif = _restore_font(ThemeScript.FONT_SERIF_PATH)
+		_serif_fallback_expect = _serif.fallbacks.size() if _serif != null else 0
+	if not _font_is_usable(_typewriter, _typewriter_fallback_expect):
+		_typewriter = _restore_font(ThemeScript.FONT_TYPEWRITER_PATH)
+		_typewriter_fallback_expect = _typewriter.fallbacks.size() if _typewriter != null else 0
+
+
+func _restore_font(path: String) -> Font:
+	var face: FontFile = FontFile.new()
+	if face.load_dynamic_font(path) != OK:
+		return ThemeDB.fallback_font
+	var fallbacks: Array[Font] = []
+	for fb_path: String in ThemeScript.CJK_FALLBACK_PATHS:
+		if not ResourceLoader.exists(fb_path):
+			continue
+		var fb: FontFile = FontFile.new()
+		if fb.load_dynamic_font(fb_path) == OK:
+			fallbacks.append(fb)
+	face.fallbacks = fallbacks
+	return face
+
 
 func _get_player() -> Node3D:
 	if not is_inside_tree():
@@ -4842,6 +5356,12 @@ func _pause_return_to_den() -> void:
 ## only returns to the Den hub (contract 1) through the mission scene.
 func _continue_to_den() -> void:
 	reset_run_modes_for_hub()
+	# Lane B2 (#335): headless standalone safety. Suite/test HUDs have no live
+	# mission/Den context; never change scene outside one.
+	if not is_inside_tree():
+		return
+	if get_tree().get_first_node_in_group("mission") == null:
+		return
 	get_tree().change_scene_to_file(DEN_SCENE_PATH)
 
 

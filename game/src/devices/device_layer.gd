@@ -24,6 +24,8 @@ const PowerSourceScript := preload("res://src/devices/power_source.gd")
 const TurretScript := preload("res://src/devices/security_turret.gd")
 const AlarmEyeScript := preload("res://src/devices/alarm_eye.gd")
 const WardZoneScript := preload("res://src/devices/ward_zone.gd")
+const VaultDoorScript := preload("res://src/devices/vault_door.gd")
+const GooPipeScript := preload("res://src/devices/goo_pipe.gd")
 
 const TICK_HZ: float = 10.0
 const TICK_STEP: float = 1.0 / TICK_HZ
@@ -201,6 +203,10 @@ func _make_device(rec: Dictionary, family_defaults: Dictionary) -> Node3D:
 			script = AlarmEyeScript
 		"ward_slow", "ward_blocker":
 			script = WardZoneScript
+		"vault_door":
+			script = VaultDoorScript
+		"goo_pipe":
+			script = GooPipeScript
 		_:
 			script = null
 	if script != null:

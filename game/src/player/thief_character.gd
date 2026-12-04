@@ -578,6 +578,18 @@ var charges: Dictionary = {
 	"dash": 999,
 }
 var pickpocket_cooldown: float = 0.0
+## Lane C3 (issue #338, KF091): physically carried world prop (bottle). While
+## set, secondary_action drops it ([LT] DROP / [RMB] DROP) instead of throwing
+## a bottle charge, and _is_carrying() reports true (dash/dodge stay blocked).
+var carried_prop: Node3D = null
+var _carry_anchor: Node3D = null
+var _carried_prev_parent: Node = null
+var _carried_prev_layer: int = 0
+var _carried_prev_mask: int = 0
+## INF-H05 (#337): node-owned baton-hit flash so guard_ai's guarded call has a
+## real implementation on the player (no gameplay state is touched).
+var _damage_flash_light: OmniLight3D = null
+var _damage_flash_tween: Tween = null
 # B1 authored abilities (issue #276):
 var dash_cooldown: float = 0.0
 var dash_active: bool = false
@@ -935,19 +947,42 @@ func _track_fall_state() -> void:
 	_was_on_floor = on_floor_now
 
 
-## False while downed or while a modal owns input (lockpick, map, letter, ping):
-## movement, sprint, abilities, tools and interact are blocked, but camera look
-## stays live unless the modal also disables look (ThiefCharacter._unhandled_input).
+## False while downed or while a modal owns input (lockpick, map, letter, ping,
+## clue reader): movement, sprint, abilities, tools and interact are blocked,
+## but camera look stays live unless the modal also disables look
+## (ThiefCharacter._unhandled_input).
 ## The authored GA_Lockpick disables Movement/Look/Interaction/ToolEquipping via
-## four Status.* tags; InputContext carries that set (RE-H-11).
+## four Status.* tags; InputContext carries that set (RE-H-11). The parchment
+## clue reader (INF-M05) is queried directly through the existing HUD method
+## because InputContext has no clue-reader modal binding yet.
 func can_act() -> bool:
 	if is_downed:
 		return false
 	if staggered or stagger_active:
 		return false
+	var hud_node: Node = _find_hud()
+	if hud_node != null and hud_node.has_method("is_clue_reader_open") and bool(hud_node.call("is_clue_reader_open")):
+		return false
 	if _input_ctx != null and _input_ctx.has_method("blocks_gameplay") and bool(_input_ctx.call("blocks_gameplay")):
 		return false
 	return true
+
+
+## Resolve the live HUD (mission-owned first, then the "hud" group) without
+## creating a hard dependency on the HUD script; null outside the tree.
+func _find_hud() -> Node:
+	if not is_inside_tree():
+		return null
+	var tree: SceneTree = get_tree()
+	var mission: Node = tree.get_first_node_in_group("mission")
+	if mission != null:
+		var h_v: Variant = mission.get("hud")
+		if h_v is Node and is_instance_valid(h_v as Node):
+			return h_v as Node
+	var h_group: Node = tree.get_first_node_in_group("hud")
+	if h_group != null and is_instance_valid(h_group):
+		return h_group
+	return null
 
 
 func downed_remaining() -> float:
@@ -979,6 +1014,9 @@ func _enter_downed() -> void:
 	if is_downed:
 		return
 	is_downed = true
+	# PORT_DECISION #338: a held prop cannot ride the KO presentation; drop it.
+	if carried_prop != null:
+		drop_carried_prop()
 	downed_timer = _downed_duration
 	_downed_fired = false
 	is_sprinting = false
@@ -1170,8 +1208,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			cap.height = BODY_HEIGHT_CROUCH if is_crouching else CAPSULE_HALF_HEIGHT_M * 2.0
 			col_shape.position.y = cap.height * 0.5
 	elif event.is_action_pressed("interact"):
-		# Defer when a hold-secondary is offered; otherwise interact on press.
-		if get_look_secondary_prompt() != "":
+		# Defer when a genuine F-hold secondary is offered; otherwise interact on
+		# press. INF-H10: the carried-prop DROP prompt is bound to secondary_action
+		# (RMB/LT) and must not enter this hold branch, or it delays taps and
+		# breaks hold-to-steal while carrying a prop.
+		if get_hold_secondary_prompt() != "":
 			_interact_hold_ms = Time.get_ticks_msec()
 			_interact_hold_sec = 0.0 # P2 two-clock hold: physics accumulates from here.
 		else:
@@ -1240,7 +1281,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("dodge"):
 		_do_dodge()
 	elif event.is_action_pressed("secondary_action"):
-		if int(charges.get("bottle", 0)) > 0:
+		if carried_prop != null:
+			drop_carried_prop()
+		elif int(charges.get("bottle", 0)) > 0:
 			_throw_bottle()
 	elif event.is_action_released("primary_action"):
 		# #254 F1: any release while attached drops the cable. A connected hang
@@ -1440,6 +1483,11 @@ func equip_tool(tool_id: String) -> void:
 	_fp_set_tool(tool_id)
 	if tool_id == "vistara_diamond":
 		_fp_play_action("vistara_equip")
+		# #282 S01-S27 missing cue: the authored equip-ready shimmer
+		# (Play_VistaraDiamond_Equip_Ready, 3 resolved Extended clips). One
+		# play per equip at the player, same guarded pattern as the shock VO.
+		if AudioManager != null and AudioManager.has_method("play_cue"):
+			AudioManager.call("play_cue", "vistara_equip", global_position)
 	else:
 		_update_fp_anim_state()
 	tool_equipped.emit(equipped_tool, _slot_for_tool(equipped_tool))
@@ -2997,6 +3045,31 @@ func take_damage(amount: float, source: String = "") -> void:
 		_enter_downed()
 
 
+## INF-H05 (#337): short visual baton-hit flash used by guard_ai. Purely
+## cosmetic: health, stagger, disguise and downed state are untouched, and the
+## method exists on the real player so the guarded caller is no longer dead.
+func trigger_damage_flash(color: Color) -> void:
+	if _damage_flash_light == null or not is_instance_valid(_damage_flash_light):
+		var light: OmniLight3D = OmniLight3D.new()
+		light.name = "DamageFlash"
+		light.position = Vector3(0.0, 1.0, 0.0)
+		light.omni_range = 2.5
+		light.omni_attenuation = 1.4
+		light.shadow_enabled = false
+		add_child(light)
+		_damage_flash_light = light
+	_damage_flash_light.light_color = color
+	_damage_flash_light.light_energy = 3.5
+	if _damage_flash_tween != null and _damage_flash_tween.is_valid():
+		_damage_flash_tween.kill()
+	if not is_inside_tree():
+		_damage_flash_light.light_energy = 0.0
+		return
+	_damage_flash_tween = create_tween()
+	_damage_flash_tween.tween_property(_damage_flash_light, "light_energy", 0.0, 0.22) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
 func get_nearest_interactable() -> Node:
 	var best: Node = null
 	var best_ground_d: float = INF
@@ -3116,10 +3189,22 @@ func get_look_interact_prompt() -> String:
 
 ## KF24/KF25 stacked secondary prompt, shown beneath the primary centre
 ## prompt: [F] [HOLD] TAKEDOWN over a guard, [F] [HOLD] LOCK on a closed
-## unlocked door. Empty when no hold action is available.
+## unlocked door. Empty when no hold action is available. The carried-prop
+## [RMB]/[LT] DROP hint is display-only: F owns the hold-secondary actions.
 func get_look_secondary_prompt() -> String:
 	if not can_act():
 		return ""
+	if carried_prop != null and is_instance_valid(carried_prop):
+		return InputGlyphs.prompt("secondary_action", UIStrings.loc("Drop").to_upper())
+	return get_hold_secondary_prompt()
+
+
+## The prompts that actually consume the F hold (takedown / container smash /
+## door lock). It deliberately does not include the carried-prop DROP hint: that
+## is bound to secondary_action (RMB/LT), and returning it here used to defer
+## every F press while carrying, delaying taps and breaking hold-to-steal
+## (INF-H10). Empty when no genuine hold-secondary is offered.
+func get_hold_secondary_prompt() -> String:
 	if _find_nearest_guard(BLACKJACK_REACH_M) != null:
 		return "[F] [HOLD] TAKEDOWN"
 	var n: Node = get_nearest_interactable()
@@ -3469,6 +3554,105 @@ func _throw_bottle() -> void:
 	tool_used.emit("bottle", int(charges.get("bottle", 0)))
 
 
+## Lane C3 (issue #338, KF091): physical prop carry. Attaches the prop to a
+## CarryAnchor in front-lower camera space (0, -0.35, -0.75), disables its
+## collision while held, and reports it via _is_carrying() + the [LT]/[RMB]
+## DROP secondary prompt. Returns false when already carrying (or when the
+## prop cannot attach) so the caller falls back to its +1 bottle grant.
+func pickup_prop(prop: Node) -> bool:
+	if not (prop is Node3D):
+		return false
+	if carried_prop != null and is_instance_valid(carried_prop):
+		return false
+	if cam == null:
+		return false
+	if _carry_anchor == null or not is_instance_valid(_carry_anchor):
+		_carry_anchor = Node3D.new()
+		_carry_anchor.name = "CarryAnchor"
+		_carry_anchor.position = Vector3(0.0, -0.35, -0.75)
+		cam.add_child(_carry_anchor)
+	var prop3d: Node3D = prop as Node3D
+	_carried_prev_parent = prop3d.get_parent()
+	if prop3d is CollisionObject3D:
+		var co: CollisionObject3D = prop3d as CollisionObject3D
+		_carried_prev_layer = co.collision_layer
+		_carried_prev_mask = co.collision_mask
+		co.collision_layer = 0
+		co.collision_mask = 0
+	if prop3d is RigidBody3D:
+		(prop3d as RigidBody3D).freeze = true
+	if prop3d.has_method("set_highlighted"):
+		prop3d.call("set_highlighted", false)
+	if prop3d.is_in_group("interactables"):
+		prop3d.remove_from_group("interactables")
+	if prop3d.get_parent() != null:
+		prop3d.get_parent().remove_child(prop3d)
+	_carry_anchor.add_child(prop3d)
+	prop3d.position = Vector3.ZERO
+	carried_prop = prop3d
+	return true
+
+
+## Lane C3 (issue #338, KF091): wall-raycast clearance + floor snap onto the
+## previous parent (or the current host). The carry anchor is camera-lower
+## space, so dropping the raw anchor position floats the prop mid-air
+## (INF-L03); a downward world ray lands it on the first walkable surface.
+## Bottle charges are untouched: throw resumes once nothing is carried.
+func drop_carried_prop() -> void:
+	if carried_prop == null or not is_instance_valid(carried_prop):
+		carried_prop = null
+		return
+	var prop3d: Node3D = carried_prop
+	carried_prop = null
+	var drop_pos: Vector3 = prop3d.global_position
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length() < 0.05:
+		fwd = Vector3(0, 0, -1)
+	fwd = fwd.normalized()
+	if is_inside_tree():
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		# Horizontal wall clearance: stop short of the first world surface.
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(drop_pos, drop_pos + fwd * 1.2, 1)
+		q.exclude = [get_rid()]
+		var hit: Dictionary = space.intersect_ray(q)
+		var clearance: float = 1.2
+		if not hit.is_empty():
+			clearance = maxf(0.25, drop_pos.distance_to(hit.get("position", drop_pos)) - 0.2)
+		drop_pos = drop_pos + fwd * clearance
+		# Floor snap: from above the toss point straight down onto walkable
+		# world geometry (mask 1). A ceiling/ramp contact (normal below the
+		# floor threshold) is ignored so the prop never snaps upward.
+		var fq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(drop_pos + Vector3.UP * 2.0, drop_pos + Vector3.DOWN * 6.0, 1)
+		fq.exclude = [get_rid()]
+		var floor_hit: Dictionary = space.intersect_ray(fq)
+		if not floor_hit.is_empty():
+			var normal_v: Variant = floor_hit.get("normal", Vector3.UP)
+			if normal_v is Vector3 and (normal_v as Vector3).y >= 0.35:
+				var surface: Vector3 = floor_hit.get("position", drop_pos) as Vector3
+				drop_pos.y = surface.y + 0.02
+	if prop3d.get_parent() != null:
+		prop3d.get_parent().remove_child(prop3d)
+	if _carried_prev_parent != null and is_instance_valid(_carried_prev_parent):
+		_carried_prev_parent.add_child(prop3d)
+	elif get_parent() != null:
+		get_parent().add_child(prop3d)
+	else:
+		add_child(prop3d)
+	prop3d.global_position = drop_pos
+	if prop3d is CollisionObject3D:
+		var co2: CollisionObject3D = prop3d as CollisionObject3D
+		co2.collision_layer = _carried_prev_layer
+		co2.collision_mask = _carried_prev_mask
+	if prop3d is RigidBody3D:
+		var rb: RigidBody3D = prop3d as RigidBody3D
+		rb.freeze = false
+		rb.apply_central_impulse(fwd * 2.0 + Vector3.UP * 1.0)
+	if not prop3d.is_in_group("interactables"):
+		prop3d.add_to_group("interactables")
+	_carried_prev_parent = null
+
+
 ## Nearest guard inside the real 25 m / 9 deg cone. Returns null when empty.
 func pickpocket_select_target(candidates: Array, from_pos: Vector3, fwd: Vector3) -> Node:
 	var flat_fwd: Vector3 = Vector3(fwd.x, 0.0, fwd.z)
@@ -3518,6 +3702,8 @@ func fairy_travel_time(dist: float) -> float:
 
 
 func _is_carrying() -> bool:
+	if carried_prop != null and is_instance_valid(carried_prop):
+		return true
 	var carried: Variant = GameState.carried_loot
 	if carried is Array:
 		return not (carried as Array).is_empty()
@@ -5396,3 +5582,8 @@ func _update_thief_vision() -> void:
 			n.call("set_highlighted", thief_vision_on)
 		elif n.has_method("set_highlight"):
 			n.call("set_highlight", thief_vision_on)
+	# INF-H04 (KF069): the emerald X-ray guard silhouette shares the same
+	# astral/Vistara toggle as the loot/clue highlights, giving the previously
+	# dead static API a gameplay caller.
+	for g: Node in get_tree().get_nodes_in_group("guards"):
+		XrayOverlay.set_guard_silhouette(g, thief_vision_on)

@@ -76,6 +76,26 @@ static func stashed_text(loot_name: String) -> String:
 		"You stashed the {MajorLootName}!", {"MajorLootName": loot_name})
 
 
+## Lane B2 (#335, KF083): the authored stash VALUE line: `ST_Toasts.StashValueChanged`.
+static func stash_value_changed_text(delta_value: int, total_value: int) -> String:
+	return UIStrings.st_template("ST_Toasts", "StashValueChanged", "{StashDelta} worth of loot added to the stash (now {StashTotal})", {"StashDelta": "£" + _thousands(delta_value), "StashTotal": "£" + _thousands(total_value)})
+
+
+## Lane B2 (#335): thousands grouping for the stash value line. Local copy of
+## the GameState.format_thousands algorithm so this static text helper stays
+## usable without an autoload (headless/standalone toast tests).
+static func _thousands(value: int) -> String:
+	var digits: String = str(absi(value))
+	var out: String = ""
+	var seen: int = 0
+	for i: int in range(digits.length() - 1, -1, -1):
+		out = digits[i] + out
+		seen += 1
+		if seen % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-" if value < 0 else "") + out
+
+
 ## Authored drop line: `ST_Toasts.MajorLootDropped` (`{PlayerName} dropped the {MajorLootName}!`).
 static func dropped_text(player_name: String, loot_name: String) -> String:
 	return UIStrings.st_template("ST_Toasts", "MajorLootDropped", "{PlayerName} dropped the {MajorLootName}!", {"PlayerName": player_name, "MajorLootName": loot_name})
@@ -114,6 +134,11 @@ func show_major_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 func show_stashed_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 	var icon: String = icon_res if icon_res != "" else STASH_ICON
 	return show_text(stashed_text(loot_name), icon, false, "DepositedMajorLoot_Local")
+
+
+## Lane B2 (#335, KF083): show the authored stash VALUE toast (StashValueChanged).
+func show_stash_value_changed(delta_value: int, total_value: int, duration_s: float = 4.0) -> Dictionary:
+	return show_text(stash_value_changed_text(delta_value, total_value), STASH_ICON, false, "StashValueChanged")
 
 
 ## Steam knockout loop (SF-01, #333): toast one dropped entry (KF100).

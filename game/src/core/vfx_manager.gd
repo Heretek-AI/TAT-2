@@ -1385,6 +1385,139 @@ static func spawn_lightning_beam(parent: Node, from_pos: Vector3, to_pos: Vector
 	return root
 
 
+## Lane C1 (#337, KF052): cyan electric lightning for the security-turret
+## fire/KO chain and the guard baton hit. Authored hue
+## Color(0.28, 0.90, 1.0); the arc flight defaults to 0.18 s. Gameplay
+## callers: security_turret._fire (arc) and turret_projectile._impact
+## (impact flash). Additive only; existing helpers are untouched.
+static func spawn_electric_arc(parent: Node, from_pos: Vector3, to_pos: Vector3, ttl: float = 0.18) -> Node3D:
+	if parent == null:
+		return null
+	var span: Vector3 = to_pos - from_pos
+	var dist: float = span.length()
+	if dist < 0.001:
+		return null
+	var root: Node3D = Node3D.new()
+	root.name = "ElectricArc"
+	parent.add_child(root)
+	root.global_position = from_pos
+	var arc_mat := StandardMaterial3D.new()
+	arc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	arc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	arc_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	arc_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	arc_mat.albedo_color = Color(0.28, 0.90, 1.0, 0.85)
+	arc_mat.emission_enabled = true
+	arc_mat.emission = Color(0.28, 0.90, 1.0)
+	arc_mat.emission_energy_multiplier = 3.0
+	# Deterministic zigzag (alternating offsets, no RNG) so the bolt reads as
+	# lightning rather than a straight beam, identically every spawn.
+	var dir: Vector3 = span / dist
+	var side: Vector3 = dir.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = dir.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var lifted: Vector3 = side.cross(dir).normalized()
+	var prev: Vector3 = from_pos
+	for i: int in range(1, 5):
+		var t: float = float(i) / 4.0
+		var cur: Vector3 = from_pos + span * t
+		if i < 4:
+			var sign: float = 1.0 if i % 2 == 1 else -1.0
+			var jitter: float = sign * clampf(dist * 0.05, 0.02, 0.22)
+			cur += side * jitter + lifted * (-jitter * 0.6)
+		_add_arc_segment(root, prev, cur, 0.022, arc_mat)
+		prev = cur
+	var glow: OmniLight3D = OmniLight3D.new()
+	glow.name = "ArcGlow"
+	glow.light_color = Color(0.28, 0.90, 1.0)
+	glow.omni_range = 4.0
+	glow.light_energy = 1.5
+	glow.shadow_enabled = false
+	root.add_child(glow)
+	glow.global_position = to_pos
+	var tree: SceneTree = parent.get_tree()
+	if tree != null:
+		tree.create_timer(maxf(ttl, 0.05)).timeout.connect(root.queue_free)
+	return root
+
+
+## One zigzag leg of spawn_electric_arc (shared additive material).
+static func _add_arc_segment(root: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> void:
+	var offset: Vector3 = b - a
+	var dist: float = offset.length()
+	if dist < 0.0001:
+		return
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = dist
+	cyl.radial_segments = 6
+	cyl.rings = 1
+	cyl.material = mat
+	var beam := MeshInstance3D.new()
+	beam.name = "ArcSegment"
+	beam.mesh = cyl
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	beam.global_position = (a + b) * 0.5
+	_aim_node(beam, a, b)
+
+
+## Lane C1 (#337, KF052): cyan electric impact flash for a turret-projectile
+## KO (turret_projectile._impact). Additive only; existing helpers untouched.
+static func spawn_electric_impact(parent: Node, pos: Vector3, ttl: float = 0.35) -> Node3D:
+	if parent == null:
+		return null
+	var root: Node3D = Node3D.new()
+	root.name = "ElectricImpact"
+	parent.add_child(root)
+	root.global_position = pos
+	var flash := OmniLight3D.new()
+	flash.name = "ImpactFlash"
+	flash.light_color = Color(0.28, 0.90, 1.0)
+	flash.omni_range = 6.0
+	flash.light_energy = 2.0
+	flash.shadow_enabled = false
+	root.add_child(flash)
+	var spark_mesh := SphereMesh.new()
+	spark_mesh.radius = 0.04
+	spark_mesh.height = 0.08
+	spark_mesh.radial_segments = 6
+	spark_mesh.rings = 4
+	var spark_mat := StandardMaterial3D.new()
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_mat.albedo_color = Color(0.35, 0.92, 1.0, 1.0)
+	spark_mat.emission_enabled = true
+	spark_mat.emission = Color(0.28, 0.90, 1.0)
+	spark_mat.emission_energy_multiplier = 3.0
+	spark_mesh.material = spark_mat
+	var sparks := CPUParticles3D.new()
+	sparks.name = "ImpactSparks"
+	sparks.amount = 16
+	sparks.lifetime = 0.4
+	sparks.one_shot = true
+	sparks.explosiveness = 0.9
+	sparks.emitting = true
+	sparks.mesh = spark_mesh
+	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sparks.emission_sphere_radius = 0.15
+	sparks.gravity = Vector3(0.0, -4.0, 0.0)
+	sparks.initial_velocity_min = 2.5
+	sparks.initial_velocity_max = 6.0
+	sparks.scale_amount_min = 0.5
+	sparks.scale_amount_max = 1.0
+	root.add_child(sparks)
+	# INF-M04: bind the fade tween to the impact root (no SceneTree-owned
+	# tween); the final callback frees the effect so it cannot outlive it.
+	if root.is_inside_tree():
+		var fade: Tween = root.create_tween()
+		fade.tween_property(flash, "light_energy", 0.0, maxf(ttl, 0.05))
+		fade.tween_interval(0.1)
+		fade.tween_callback(root.queue_free)
+	return root
+
+
 ## Drops every process-lifetime VFX resource so shutdown reports no leaks.
 static func cleanup_static_caches() -> void:
 	_candle_quad = null

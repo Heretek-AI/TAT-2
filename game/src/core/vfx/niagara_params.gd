@@ -49,6 +49,87 @@ const TYPE_SIZES: Dictionary = {
 ## `TAT2_EXTRACTED_JSON`), which the export-preset guard rejects, so an export
 ## with dev mode left on fails closed.
 const OVERRIDES_PATH := "res://data/generated/vfx/niagara_overrides.json"
+
+## R1 (#279): every decoded override key the producer can emit, with its
+## consumer status. `read-*` keys flow into the billboard path
+## (`level_loader._spawn_level_niagara` / `_niagara_param_colour`); `fixture`
+## keys are decode cross-checks (probe fixtures, device-layer values) with no
+## billboard channel; `ignored-*` keys need a particle simulation the
+## single-quad billboard fallback deliberately does not run, each with its
+## reason. The `niagara_overrides.json` payload is the other half: the
+## producer's `skipped` list names the rows that never became keys at all
+## (object / data-interface references), enumerated in SKIPPED_REF_STATUS.
+const PARAM_STATUS: Dictionary = {
+	"Color1": {"use": "read-tint", "reason": "first tint-chain entry (candle flame base)"},
+	"EffectColor": {"use": "read-tint", "reason": "tint-chain entry (turret / beam effect colour)"},
+	"ParticleColor": {"use": "read-tint", "reason": "tint-chain entry"},
+	"EmberColor": {"use": "read-tint", "reason": "tint-chain entry (candle ember depth)"},
+	"PuddleColor": {"use": "read-tint", "reason": "tint-chain entry"},
+	"Color2": {"use": "read-tint", "reason": "tint-chain entry (candle deep-red second stop)"},
+	"GlintColor": {"use": "read-tint", "reason": "tint-chain entry (loot glint; placement is event-gated so no active instance changes)"},
+	"LightningColor": {"use": "read-tint", "reason": "tint-chain entry (storm flash; weather-preset component, not a level placement asset)"},
+	"Scale": {"use": "read-size", "reason": "UE-centimetre user pair; absolute per-instance billboard size with the placement scale"},
+	"SpriteScaleMultiply": {"use": "read-size", "reason": "dimensionless multiplier on the billboard size"},
+	"SpriteSize": {"use": "read-size", "reason": "PORT_DECISION: single float read as UE centimetres like Scale (fairy fleet 40 -> 0.40 m); absolute size when Scale is absent"},
+	"TimeOffset": {"use": "read-note", "reason": "decoded and logged; uniform 1.0 across the placed candle fleet and the single-quad billboard has no per-instance phase channel beyond its id hash, so no visual delta"},
+	"Alpha": {"use": "fixture", "reason": "light-beam probe fixture cross-check; the beam card path owns beam alpha, not the billboard"},
+	"BeamLength": {"use": "fixture", "reason": "light-beam probe fixture cross-check; span comes from devices_runtime BeamLength, not the billboard"},
+	"BoxSize": {"use": "fixture", "reason": "light-beam probe fixture cross-check; no billboard channel"},
+	"SpawnRate": {"use": "ignored-emitter", "reason": "emission count needs a particle simulation; the fallback draws one quad per placement, not per particle"},
+	"ParticlesCount": {"use": "ignored-emitter", "reason": "emission count needs a particle simulation; one quad per placement"},
+	"SplashSpawnRate": {"use": "ignored-emitter", "reason": "emission count needs a particle simulation; one quad per placement"},
+	"ShardSpawnRate": {"use": "ignored-emitter", "reason": "emission count needs a particle simulation; one quad per placement"},
+	"CPU_RainSpawnRate": {"use": "ignored-emitter", "reason": "emission count needs a particle simulation; one quad per placement"},
+	"GPU_RainSpawnRateMultiplier": {"use": "ignored-emitter", "reason": "emission multiplier needs a particle simulation; one quad per placement"},
+	"Drag": {"use": "ignored-motion", "reason": "velocity integration needs a CPU particle sim; static billboard has no velocity state"},
+	"MinVelocity": {"use": "ignored-motion", "reason": "velocity range needs a CPU particle sim; static billboard has no velocity state"},
+	"MaxVelocity": {"use": "ignored-motion", "reason": "velocity range needs a CPU particle sim; static billboard has no velocity state"},
+	"VelocitySpeedScale": {"use": "ignored-motion", "reason": "velocity scale needs a CPU particle sim; static billboard has no velocity state"},
+	"HoverHeight": {"use": "ignored-motion", "reason": "hover bob needs per-instance motion; static billboard sits at the authored placement"},
+	"HoverRadius": {"use": "ignored-motion", "reason": "hover orbit needs per-instance motion; static billboard sits at the authored placement"},
+	"HoverScale": {"use": "ignored-motion", "reason": "hover scale needs per-instance motion; static billboard sits at the authored placement"},
+	"HoverSpeed": {"use": "ignored-motion", "reason": "hover rate needs per-instance motion; static billboard sits at the authored placement"},
+	"SplashOffset": {"use": "ignored-motion", "reason": "splash displacement needs a particle simulation; static billboard has no velocity state"},
+	"TrailLength": {"use": "ignored-motion", "reason": "trail ribbon needs a trail sim; the fallback is a single quad, not a ribbon"},
+	"Duration": {"use": "ignored-timing", "reason": "emitter timeline needs an emitter sim; the fallback is always on when its placement is active"},
+	"LoopDuration": {"use": "ignored-timing", "reason": "emitter timeline needs an emitter sim; the fallback is always on when its placement is active"},
+	"LoopDurationRandomRange": {"use": "ignored-timing", "reason": "emitter timeline needs an emitter sim; the fallback is always on when its placement is active"},
+	"GlintDuration": {"use": "ignored-timing", "reason": "emitter timeline needs an emitter sim; the fallback is always on when its placement is active"},
+	"CustomTime": {"use": "ignored-timing", "reason": "custom clock needs an emitter sim; the billboard pulses on the shared shader clock"},
+	"UseCustomTime": {"use": "ignored-timing", "reason": "custom-clock switch needs an emitter sim; the billboard pulses on the shared shader clock"},
+	"PlayAnimation": {"use": "ignored-timing", "reason": "animation gate needs an emitter sim; the fallback is always on when its placement is active"},
+	"Closing": {"use": "ignored-timing", "reason": "open/close envelope needs an emitter sim; the fallback is always on when its placement is active"},
+	"Lightning_Delay": {"use": "ignored-timing", "reason": "strike scheduler needs an emitter sim; weather-preset component, not a level placement asset"},
+	"Lightning_Enabled": {"use": "ignored-timing", "reason": "strike gate needs an emitter sim; weather-preset component, not a level placement asset"},
+	"RainParticlesCloseBrightnessMax": {"use": "ignored-band", "reason": "per-particle brightness band needs a particle LUT; the single quad carries the material tint"},
+	"RainParticlesCloseBrightnessMin": {"use": "ignored-band", "reason": "per-particle brightness band needs a particle LUT; the single quad carries the material tint"},
+	"RainParticlesFarBrightnessMax": {"use": "ignored-band", "reason": "per-particle brightness band needs a particle LUT; the single quad carries the material tint"},
+	"RainParticlesFarBrightnessMin": {"use": "ignored-band", "reason": "per-particle brightness band needs a particle LUT; the single quad carries the material tint"},
+	"RainParticlesSizeMax": {"use": "ignored-band", "reason": "per-particle size band needs a particle LUT; the single quad carries the placement scale"},
+	"RainParticlesSizeMin": {"use": "ignored-band", "reason": "per-particle size band needs a particle LUT; the single quad carries the placement scale"},
+	"RainParticlesSizeRatio": {"use": "ignored-band", "reason": "per-particle size band needs a particle LUT; the single quad carries the placement scale"},
+	"RandomHue": {"use": "ignored-seed", "reason": "per-particle hue variation needs a particle random stream; the fleet tint is the authored base colour"},
+}
+
+## R1 (#279): rows the producer skips before they ever become keys, by
+## typedef. Reasons mirror `tools/parse_niagara_overrides.py`
+## SKIPPED_TYPE_REASONS verbatim; both tables must stay in sync.
+const SKIPPED_REF_STATUS: Dictionary = {
+	"NiagaraDataInterfaceStaticMesh": "mesh-emitter reference: needs the authored mesh asset, not a ParameterData scalar",
+	"NiagaraDataInterfaceSkeletalMesh": "skeletal-mesh reference: needs the authored skeleton, not a ParameterData scalar",
+	"NiagaraDataInterfaceArrayPosition": "position-array reference: needs sim-time particle data, not a ParameterData scalar",
+	"NiagaraDataInterfaceArrayFloat3": "float3-array reference: needs sim-time particle data, not a ParameterData scalar",
+	"NiagaraDataInterfaceSpline": "spline reference: needs the authored spline object, not a ParameterData scalar",
+	"NiagaraDataInterfaceColorCurve": "color-curve interface: needs the curve LUT, not a ParameterData scalar",
+	"NiagaraDataInterfaceTexture": "texture-interface reference: needs the authored texture object, not a ParameterData scalar",
+	"Texture": "texture-object reference: needs the authored texture object, not a ParameterData scalar",
+	"Object": "object reference (sim component / spline object): needs actor context, not a ParameterData scalar",
+}
+
+## Read-status key set the billboard tint path consumes, in priority order.
+## Mirrors `level_loader._niagara_param_colour`; kept here so the status table
+## and the consumer cannot drift apart without the R1 test noticing.
+const TINT_CHAIN: Array[String] = ["Color1", "EffectColor", "ParticleColor", "EmberColor", "PuddleColor", "Color2", "GlintColor", "LightningColor", "BeamColor", "Tint", "Color"]
 const OVERRIDES_SCHEMA := "tat2.niagara_overrides/1"
 const DEV_MODE_ENV := "TAT2_NIAGARA_DEV"
 const DEV_JSON_ENV := "TAT2_EXTRACTED_JSON"

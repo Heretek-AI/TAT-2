@@ -361,8 +361,15 @@ def _load_bank() -> dict:
     plugin = [pf for pf in wem if (pf.get("BulkData") or {}).get("IsPlugin")]
     voices: list = []
     voices_without_size = 0
+    event_ids: set = set()
     for pf in packaged:
         for h in (pf.get("BulkData") or {}).get("Hierarchies", []):
+            if h.get("Type") == "Event":
+                try:
+                    event_ids.add(int(h.get("Id")))
+                except (TypeError, ValueError):
+                    continue
+                continue
             if h.get("Type") != "SoundSfxVoice":
                 continue
             src = (h.get("Data") or {}).get("Source") or {}
@@ -377,6 +384,7 @@ def _load_bank() -> dict:
         "plugin": plugin,
         "voices": voices,
         "voices_without_size": voices_without_size,
+        "event_ids": sorted(event_ids),
     }
 
 
@@ -667,6 +675,27 @@ def audit_mapping(entries: list) -> dict:
         )
         evidence["bank_voices_with_size"] = len(bank["voices"])
         evidence["bank_voices_without_size"] = bank["voices_without_size"]
+        # #264 naming baseline: the bank stores Event ids only; an id with no
+        # AkAudioEvent dump has no name the runtime could ever request, so it
+        # is id-only by construction, not silently dropped. Measured unique
+        # (Type, Id) ids minus named AkAudioEvent ids (deduplicated; the raw
+        # per-bank entry count is higher because one node ships in every
+        # soundbank that uses it).
+        named_event_ids = {
+            ev["event_id"] for ev in events if ev.get("event_id") is not None
+        }
+        unnamed_event_ids = [
+            eid for eid in bank["event_ids"] if eid not in named_event_ids
+        ]
+        evidence["bank_event_ids_unique"] = len(bank["event_ids"])
+        evidence["bank_event_ids_named"] = len(named_event_ids)
+        evidence["bank_events_unnamed"] = len(unnamed_event_ids)
+        evidence["bank_events_unnamed_sample"] = unnamed_event_ids[:10]
+        evidence["bank_events_unnamed_note"] = (
+            "Bank Event ids with no AkAudioEvent dump stay id-only; the "
+            "runtime resolves by authored name, so they are unreachable, not "
+            "missing clips. Renaming them would invent data."
+        )
     if bank is not None and ubulks:
         try:
             chunks = extract_audio.scan_media_chunks(ubulks[0])

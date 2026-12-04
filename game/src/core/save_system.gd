@@ -60,6 +60,9 @@ const AUTHORED_FOV_DEG := 54.54
 ## is perf policy, not extracted data; "high" is the shipped desktop behaviour.
 const GRAPHICS_QUALITY_KEYS: Array[String] = ["low", "medium", "high"]
 const GRAPHICS_QUALITY_DEFAULT := "high"
+## INF-M06: authored Video row values applied on boot (mirror settings_ui.gd).
+const WINDOW_MODES: Array[String] = ["windowed", "fullscreen", "windowed_fullscreen"]
+const DEFAULT_RESOLUTION := "1920x1080"
 ## Default handle: blank means "no explicit handle", so the UI shows the
 ## authored thief title (GameState.player_display_name). Persisted at the save
 ## root; GameState exposes the live copy the HUD/ledger read.
@@ -309,9 +312,29 @@ func apply_saved_settings() -> void:
 		_apply_bus_direct("Ambience", ambience_vol)
 		_apply_bus_direct("UI", ui_vol)
 		_apply_bus_direct("Dialogue", dialogue_vol)
+	# INF-M06: the Video rows must take effect on boot, not only when Settings
+	# opens. Engine.max_fps is process-global, so it applies in headless too.
+	var fps_key: String = str(s.get("fps_limit", "unlimited")).strip_edges()
+	Engine.max_fps = maxi(0, int(fps_key)) if fps_key.is_valid_int() else 0
 	if DisplayServer.get_name() != "headless":
+		# `fullscreen` is the legacy bool and wins over a stale default
+		# `windowed_fullscreen` (settings_ui._saved_window_mode contract).
 		var fullscreen: bool = bool(s.get("fullscreen", false))
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+		var window_mode: String = str(s.get("window_mode", "")).strip_edges()
+		if fullscreen:
+			window_mode = "fullscreen"
+		elif not WINDOW_MODES.has(window_mode):
+			window_mode = "windowed"
+		match window_mode:
+			"fullscreen":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			"windowed_fullscreen":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			_:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				var parts: PackedStringArray = str(s.get("resolution", DEFAULT_RESOLUTION)).split("x")
+				if parts.size() == 2 and int(parts[0]) > 0 and int(parts[1]) > 0:
+					DisplayServer.window_set_size(Vector2i(int(parts[0]), int(parts[1])))
 		var vsync_on: bool = bool(s.get("vsync", true))
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_on else DisplayServer.VSYNC_DISABLED)
 		var vp: Viewport = get_viewport()

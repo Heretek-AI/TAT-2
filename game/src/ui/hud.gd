@@ -321,6 +321,15 @@ var _sans: Font
 var _italic: Font
 var _serif: Font
 var _typewriter: Font
+## INF-C01: the CJK fallback count each face carries at build time. A mission
+## teardown calls ArtNouveauTheme.cleanup_static_caches(); when that clears the
+## shared fallback array the live FontFile's TextServer fd goes null. Comparing
+## against the build-time count lets the HUD detect and re-load a poisoned face
+## before it shapes text (a plain RID check cannot see the null fd).
+var _sans_fallback_expect: int = 0
+var _italic_fallback_expect: int = 0
+var _serif_fallback_expect: int = 0
+var _typewriter_fallback_expect: int = 0
 var _fps_refresh: float = 0.0
 ## KF30 footer seed: the deterministic run seed published by GameState, so the
 ## pause footer and the mission share one value (no wall-clock randomness).
@@ -897,10 +906,19 @@ func _ready() -> void:
 	# hp-frame caps / labels with only one HudScript). One line per instance.
 	hud_build_id = _hud_build_serial + 1
 	_hud_build_serial = hud_build_id
-	_sans = ThemeScript.font_sans()
-	_italic = ThemeScript.font_italic()
-	_serif = ThemeScript.font_serif()
-	_typewriter = ThemeScript.font_typewriter()
+	_sans = _live_font(ThemeScript.font_sans())
+	_italic = _live_font(ThemeScript.font_italic())
+	_serif = _live_font(ThemeScript.font_serif())
+	_typewriter = _live_font(ThemeScript.font_typewriter())
+	_sans_fallback_expect = _sans.fallbacks.size() if _sans != null else 0
+	_italic_fallback_expect = _italic.fallbacks.size() if _italic != null else 0
+	_serif_fallback_expect = _serif.fallbacks.size() if _serif != null else 0
+	_typewriter_fallback_expect = _typewriter.fallbacks.size() if _typewriter != null else 0
+	# ArtNouveauTheme._cjk_fallbacks() hands every FontFile the *same* static
+	# array, so cleanup_static_caches() empties every face's fallbacks in place
+	# and the TextServer fd goes null. Give the faces this HUD uses their own
+	# arrays so a mission teardown can no longer poison them.
+	_detach_font_fallbacks()
 	_load_lockpick_db()
 	# Deterministic pause-footer seed: the mission's published map seed. The
 	# old wall-clock seed changed every HUD session for the same run.
@@ -1365,6 +1383,10 @@ func _on_input_device_changed(_device: String) -> void:
 		_refresh_ping_center()
 	if _den_card_panel != null and _den_card_panel.visible:
 		_refresh_den_glyphs()
+	# INF-H09: the lockpick prompt is built once, so a device swap must re-render
+	# it (KBM SPACE/ESC <-> pad X/B).
+	if _lockpick_status_lbl != null:
+		_lockpick_status_lbl.text = _lockpick_prompt_text()
 
 
 func _exit_tree() -> void:
@@ -1726,10 +1748,7 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	obj_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.88))
 	obj_lbl.add_theme_constant_override("shadow_offset_x", 1)
 	obj_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	if _italic != null:
-		obj_lbl.add_theme_font_override("font", _italic)
-	elif _sans != null:
-		obj_lbl.add_theme_font_override("font", _sans)
+	obj_lbl.add_theme_font_override("font", _live_font(_italic, _sans))
 	obj_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl_stack.add_child(obj_lbl)
 
@@ -2264,6 +2283,16 @@ func _build_fps_overlay(root: Control) -> void:
 	root.add_child(fps_overlay)
 
 
+## INF-H09: the lockpick loops read SPACE/ESC on KBM (hud._input) but the
+## printed prompt used the interact/crouch actions ([F]/[CTRL]), which do not
+## strike or cancel. Pad keeps the authored [X]/[B] action glyphs.
+func _lockpick_prompt_text() -> String:
+	var pad: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
+	var crack_key: String = InputGlyphs.bracket("interact") if pad else "[" + InputGlyphs.key_label("SpaceBar") + "]"
+	var cancel_key: String = InputGlyphs.bracket("crouch") if pad else "[" + InputGlyphs.key_label("Escape") + "]"
+	return UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + crack_key + " " + UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Prompt.Interact", "to Crack") + "   ·   " + UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + cancel_key + " " + UIStringsScript.st_upper("ST_GeneralUI", "Prompt.ToCancel", "To Cancel")
+
+
 func _build_lockpick_minigame(root: Control) -> void:
 	_lockpick_root = Control.new()
 	_lockpick_root.name = "LockpickMinigameOverlay"
@@ -2335,8 +2364,8 @@ func _build_lockpick_minigame(root: Control) -> void:
 
 	_lockpick_status_lbl = Label.new()
 	# Lane C2 (#336): Steam gamepad prompts. [X] strikes on pad (interact),
-	# [B] cancels (crouch); KBM glyphs resolve live via InputGlyphs.
-	_lockpick_status_lbl.text = UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + InputGlyphs.bracket("interact") + " " + UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Prompt.Interact", "to Crack") + "   ·   " + UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + InputGlyphs.bracket("crouch") + " " + UIStringsScript.st_upper("ST_GeneralUI", "Prompt.ToCancel", "To Cancel")
+	# [B] cancels (crouch); KBM prints the real SPACE/ESC bindings (INF-H09).
+	_lockpick_status_lbl.text = _lockpick_prompt_text()
 	_lockpick_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lockpick_status_lbl.add_theme_font_size_override("font_size", 13)
 	_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
@@ -2982,9 +3011,29 @@ func _show_live_extraction(mission: Node) -> void:
 		_spectate_index = 0
 	_loading_lbl.text = UIStringsScript.st_text("ST_GeneralUI", "Loading", "Loading...")
 	_loading_lbl.visible = true
+	# INF-H02: the spectate strip and LOADING... must be observable for at
+	# least one frame before the PostMatch rack-up (layer 25) covers them.
+	# Opening in the same frame made the transition invisible.
+	if is_inside_tree():
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	# Hand the escape gate's spectate state to PostMatch (0 callers before).
+	_end_live_spectate()
 	_open_post_match_xp()
 	if _post_match_ui != null and is_instance_valid(_post_match_ui) and _post_match_ui.has_method("set_page"):
 		_post_match_ui.call("set_page", 1)
+
+
+## Ends the live escape gate's spectate loop on the PostMatch transition. The
+## mission controller owns begin/cycle; the HUD owns the hand-off.
+func _end_live_spectate() -> void:
+	_spectate_index = -1
+	if not is_inside_tree():
+		return
+	for gate: Node in get_tree().get_nodes_in_group("escape_points"):
+		if gate != null and is_instance_valid(gate) and gate.has_method("end_spectate"):
+			gate.call("end_spectate")
 
 
 func _view_next_spectate_text() -> String:
@@ -3440,9 +3489,38 @@ func _refresh_den_glyphs() -> void:
 		var tex: Texture2D = InputGlyphs.icon_texture("interact") if show_badge else null
 		_den_device_icon.texture = tex
 		_den_device_icon.visible = show_badge and tex != null
+	# INF-M06: the card's keycaps are built once in set_den_lookat_card, so a
+	# device swap must rebuild them from the raw cached card as well as the
+	# bottom hints.
+	_rebuild_den_card_rows()
 	var raw_bh: Variant = _den_lookat_card.get("bottom_hints", null)
 	if raw_bh is Array:
 		_den_bottom_hints = _translated_den_hints(raw_bh as Array)
+
+
+## Rebuilds _den_card_lines_box from the raw cached card so key["F"] re-renders
+## as [F]/[X] on a device change. The raw card is never mutated.
+func _rebuild_den_card_rows() -> void:
+	if _den_card_lines_box == null or _den_lookat_card.is_empty():
+		return
+	for c: Node in _den_card_lines_box.get_children():
+		_den_card_lines_box.remove_child(c)
+		c.queue_free()
+	var lines_v: Variant = _den_lookat_card.get("lines", null)
+	if lines_v is Array and not (lines_v as Array).is_empty():
+		for item_v: Variant in (lines_v as Array):
+			if item_v is Dictionary:
+				var ld: Dictionary = item_v as Dictionary
+				_add_den_card_row(str(ld.get("key", "")), str(ld.get("label", "")), str(ld.get("value", "")))
+			else:
+				_add_den_card_row("", str(item_v), "")
+	else:
+		if _den_lookat_card.has("difficulty"):
+			_add_den_card_row("H", UIStringsScript.st_text("ST_ThievesDen", "CityMap.DifficultyHeader", "Difficulty:"), str(_den_lookat_card.get("difficulty", "Novice")))
+		if _den_lookat_card.has("mode"):
+			_add_den_card_row("R", UIStringsScript.st_text("ST_ThievesDen", "CityMap.GameModeHeader", "Mode:"), str(_den_lookat_card.get("mode", "Solo")))
+		if _den_lookat_card.has("prompt"):
+			_add_den_card_row("F", str(_den_lookat_card.get("prompt", UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))), "")
 
 
 func toggle_map_overlay() -> void:
@@ -3719,6 +3797,9 @@ func _notification(what: int) -> void:
 # =============================================================================
 
 func _process(delta: float) -> void:
+	# INF-C01: a mission teardown can poison the shared theme fonts mid-session.
+	# Heal before any label shapes text this frame.
+	_heal_theme_fonts()
 	if fps_overlay_enabled:
 		_fps_refresh += delta
 		if _fps_refresh >= 0.25:
@@ -3831,6 +3912,12 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 
 	if obj_lbl == null:
 		return
+	# INF-C01 fd-null guard: a leaked HUD shaped after the theme font cache is
+	# released would keep the dead face. Heal the shared faces and rebind the
+	# label before shaping.
+	_heal_theme_fonts()
+	if not _font_is_usable(obj_lbl.get_theme_font("font"), _italic_fallback_expect):
+		obj_lbl.add_theme_font_override("font", _live_font(_italic, _sans, _italic_fallback_expect))
 	if is_hub:
 		obj_lbl.text = ""
 		return
@@ -4732,7 +4819,7 @@ func _init_lockpick_track(idx: int) -> void:
 	if _lockpick_track_lbl != null:
 		_lockpick_track_lbl.text = UIStringsScript.loc("TUMBLER %d / %d") % [_lockpick_track_idx + 1, maxi(1, _lockpick_tracks.size())] ## PORT COPY (no authored row)
 	if _lockpick_status_lbl != null:
-		_lockpick_status_lbl.text = UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + InputGlyphs.bracket("interact") + " " + UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Prompt.Interact", "to Crack") + "   ·   " + UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + InputGlyphs.bracket("crouch") + " " + UIStringsScript.st_upper("ST_GeneralUI", "Prompt.ToCancel", "To Cancel")
+		_lockpick_status_lbl.text = _lockpick_prompt_text()
 		_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
 	_sync_lockpick_dial(tr)
 
@@ -4889,7 +4976,40 @@ func _refresh_tactical_map() -> void:
 			obj_pts.append({"pos": (on as Node3D).global_position})
 	_map_draw.objective_points = obj_pts
 	_map_draw.ping_points = _active_pings
+	_sync_unknown_vault_markers()
 	_map_draw.queue_redraw()
+
+
+## INF-H08: the parchment overlay's ??? markers had 0 callers. Every loaded
+## vault door becomes an unknown-vault PoI on the map; an already-open vault is
+## marked discovered. The floor id mirrors the overlay's five tabs.
+func _sync_unknown_vault_markers() -> void:
+	if _map_overlay == null or not _map_overlay.has_method("set_unknown_vault_markers"):
+		return
+	if not is_inside_tree():
+		return
+	_map_overlay.call("set_unknown_vault_markers", [])
+	if not _map_overlay.has_method("add_unknown_vault_marker"):
+		return
+	for dev: Node in get_tree().get_nodes_in_group("devices"):
+		if not (dev is Node3D) or str(dev.get("family")) != "vault_door":
+			continue
+		var wpos: Vector3 = (dev as Node3D).global_position
+		var boundary: Dictionary = MapBoundariesScript.boundary_at(_boundary_rows, wpos)
+		var discovered: bool = bool(dev.get("is_open"))
+		_map_overlay.call("add_unknown_vault_marker", wpos, _vault_floor_id(str(boundary.get("label_source", ""))), discovered)
+
+
+## MapBoundaries floor label -> map_clues_overlay tab id (four floors + CLUES).
+func _vault_floor_id(label_source: String) -> String:
+	var clean: String = label_source.strip_edges().to_lower()
+	if clean.find("basement") >= 0:
+		return "basement"
+	if clean.find("roof") >= 0:
+		return "rooftop"
+	if clean.find("second") >= 0 or clean.find("2nd") >= 0 or clean.find("third") >= 0 or clean.find("3rd") >= 0 or clean.find("tower") >= 0:
+		return "second_floor"
+	return "first_floor"
 
 
 func _on_map_clicked(world_pos: Vector3) -> void:
@@ -5061,6 +5181,77 @@ func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) ->
 # =============================================================================
 # Internal Utilities
 # =============================================================================
+
+## INF-C01: defensive font resolution. A leaked HUD torn down after the theme's
+## static font cache is released can still shape one frame with a freed face,
+## which floods `Parameter "fd" is null`. Every label/font path resolves through
+## here so a null or released Font drops to the engine fallback instead.
+func _live_font(font: Font, fallback: Font = null, expected_fallbacks: int = 0) -> Font:
+	if _font_is_usable(font, expected_fallbacks):
+		return font
+	if _font_is_usable(fallback, expected_fallbacks):
+		return fallback
+	return ThemeDB.fallback_font
+
+
+func _font_is_usable(font: Font, expected_fallbacks: int = 0) -> bool:
+	if font == null or not is_instance_valid(font):
+		return false
+	var rids: Array[RID] = font.get_rids()
+	if rids.is_empty():
+		return false
+	for rid: RID in rids:
+		if not rid.is_valid():
+			return false
+	# cleanup_static_caches() clears the shared CJK fallback array in place, so
+	# the still-referenced FontFile keeps valid RIDs but loses its TextServer fd.
+	# The build-time fallback count is the only observable signal.
+	if expected_fallbacks > 0 and font.fallbacks.size() < expected_fallbacks:
+		return false
+	return true
+
+
+## Clone each face's fallback array so `_cjk_fallback_cache.clear()` cannot
+## empty it through array aliasing (the root cause of the null TextServer fd).
+func _detach_font_fallbacks() -> void:
+	for font_v: Variant in [_sans, _italic, _serif, _typewriter]:
+		var font: Font = font_v as Font
+		if font != null and is_instance_valid(font):
+			font.fallbacks = font.fallbacks.duplicate()
+
+
+## INF-C01: rebuild a face that a mission-teardown font-cache clear poisoned.
+## A fresh FontFile from disk has its own TextServer fd and private fallbacks,
+## so it is immune to the shared-cache clear. Only runs when a face is unusable.
+func _heal_theme_fonts() -> void:
+	if not _font_is_usable(_sans, _sans_fallback_expect):
+		_sans = _restore_font(ThemeScript.FONT_SANS_PATH)
+		_sans_fallback_expect = _sans.fallbacks.size() if _sans != null else 0
+	if not _font_is_usable(_italic, _italic_fallback_expect):
+		_italic = _restore_font(ThemeScript.FONT_ITALIC_PATH)
+		_italic_fallback_expect = _italic.fallbacks.size() if _italic != null else 0
+	if not _font_is_usable(_serif, _serif_fallback_expect):
+		_serif = _restore_font(ThemeScript.FONT_SERIF_PATH)
+		_serif_fallback_expect = _serif.fallbacks.size() if _serif != null else 0
+	if not _font_is_usable(_typewriter, _typewriter_fallback_expect):
+		_typewriter = _restore_font(ThemeScript.FONT_TYPEWRITER_PATH)
+		_typewriter_fallback_expect = _typewriter.fallbacks.size() if _typewriter != null else 0
+
+
+func _restore_font(path: String) -> Font:
+	var face: FontFile = FontFile.new()
+	if face.load_dynamic_font(path) != OK:
+		return ThemeDB.fallback_font
+	var fallbacks: Array[Font] = []
+	for fb_path: String in ThemeScript.CJK_FALLBACK_PATHS:
+		if not ResourceLoader.exists(fb_path):
+			continue
+		var fb: FontFile = FontFile.new()
+		if fb.load_dynamic_font(fb_path) == OK:
+			fallbacks.append(fb)
+	face.fallbacks = fallbacks
+	return face
+
 
 func _get_player() -> Node3D:
 	if not is_inside_tree():

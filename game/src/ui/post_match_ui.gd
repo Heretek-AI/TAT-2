@@ -143,6 +143,11 @@ func set_page(n: int) -> void:
 	_ensure_built()
 	_apply_page_visibility()
 	FocusNavScript.install(_panel)
+	# INF-H03: hiding the focused button (XP on page 1, Back on page 2) leaves
+	# the pad ring with no owner. Reassign to the first visible focusable.
+	var owner: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if owner == null or not owner.is_visible_in_tree():
+		FocusNavScript.focus_first(_panel)
 	if _page == 2:
 		_play_level_tween()
 
@@ -561,17 +566,27 @@ func _play_level_tween() -> void:
 		xp_before = maxi(xp_after - _xp_awarded, 0)
 	if xp_after <= xp_before:
 		return
-	var lvl_after: int = int(ss.call("level_for_xp", xp_after))
-	var base: int = int(ss.call("xp_total_for_level", lvl_after))
-	var need: int = int(ss.call("xp_threshold_for_level", lvl_after))
 	var tw: Tween = create_tween()
-	tw.tween_method(_apply_bar_flight.bind(xp_before, xp_after, base, need), 0.0, 1.0, 1.0)
+	tw.tween_method(_apply_bar_flight.bind(xp_before, xp_after), 0.0, 1.0, 1.0)
 
 
-func _apply_bar_flight(frac: float, from_t: int, to_t: int, base: int, need: int) -> void:
+func _apply_bar_flight(frac: float, from_t: int, to_t: int) -> void:
 	if not is_instance_valid(_xp_bar) or not is_instance_valid(_xp_tally_lbl):
 		return
 	var total: int = int(roundf(lerpf(float(maxi(from_t, 0)), float(maxi(to_t, 0)), clampf(frac, 0.0, 1.0))))
+	# INF-H03: derive the bar base from the level the *interpolated* total sits
+	# in, never from the post-tween level. Using xp_total_for_level(lvl_after)
+	# clamped `total - base` to 0 for the first half of every level-up, so the
+	# bar only moved mid-tween and the tally read 0/N. At frac 0 this is the
+	# pre-tween base by construction.
+	var ss: Node = _autoload("SaveSystem")
+	var lvl_now: int = 1
+	var base: int = 0
+	var need: int = ProgressionScript.level_up_xp()
+	if ss != null and ss.has_method("level_for_xp") and ss.has_method("xp_total_for_level") and ss.has_method("xp_threshold_for_level"):
+		lvl_now = int(ss.call("level_for_xp", total))
+		base = int(ss.call("xp_total_for_level", lvl_now))
+		need = int(ss.call("xp_threshold_for_level", lvl_now))
 	_xp_bar.set_ratio(clampf(float(total - base) / float(maxi(need, 1)), 0.0, 1.0))
 	_xp_tally_lbl.text = "%d/%d" % [maxi(total - base, 0), maxi(need, 1)]
 

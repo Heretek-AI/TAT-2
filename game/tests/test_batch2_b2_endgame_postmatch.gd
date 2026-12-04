@@ -466,6 +466,12 @@ func _hud_live_flow_checks() -> void:
 	root.add_child(stub)
 	stub.add_to_group("mission")
 	hud.call("_show_live_extraction", stub)
+	# INF-H02: the strip is revealed first; PostMatch must not cover it on the
+	# same frame (the old synchronous open made the transition unobservable).
+	_check((hud.get("_loading_lbl") as Label).visible,
+		"B2.47a LOADING strip is shown before PostMatch")
+	_check(_postmatch_kids(hud).is_empty(),
+		"B2.47b PostMatchUI does not open on the same frame")
 	await _wait(3)
 	_check((hud.get("_loading_lbl") as Label).visible,
 		"B2.48 live escape shows LOADING")
@@ -477,12 +483,21 @@ func _hud_live_flow_checks() -> void:
 			"B2.50 live PostMatchUI opens on Page 1")
 		screens[0].call("close")
 	stub._spectate = true
+	var live_gate: Area3D = (load(GATE_SCRIPT) as GDScript).new() as Area3D
+	root.add_child(live_gate)
+	await _wait(2)
+	live_gate.set("spectate_active", true)
+	live_gate.set("spectate_index", 0)
 	hud.call("_show_live_extraction", stub)
 	await _wait(3)
 	_check((hud.get("_spectate_box") as VBoxContainer).visible,
 		"B2.51 spectate strip shows while allies remain")
 	_check((hud.get("_spectate_title_lbl") as Label).text.find("View the next player") >= 0,
 		"B2.52 spectate controls use the authored rows")
+	_check(not bool(live_gate.get("spectate_active")) and int(live_gate.get("spectate_index")) == -1,
+		"B2.52a live transition calls end_spectate on the escape gate")
+	live_gate.queue_free()
+	await _wait(1)
 	# Standalone safety: no mission context -> no scene change, no crash.
 	stub.remove_from_group("mission")
 	stub.queue_free()
@@ -550,10 +565,14 @@ func _post_match_page_checks() -> void:
 	var xp_btn: Button = scr.find_child("XpBreakdownButton", true, false) as Button
 	_check(xp_btn != null and xp_btn.visible,
 		"B2.61 XpBreakdownButton exists and is visible on Page 1")
+	xp_btn.grab_focus()
 	xp_btn.pressed.emit()
 	await _wait(2)
 	_check(int(scr.call("current_page")) == 2,
 		"B2.62 XpBreakdownButton navigates to Page 2")
+	var page_owner: Control = scr.get_viewport().gui_get_focus_owner()
+	_check(page_owner != null and page_owner.is_visible_in_tree(),
+		"B2.62a focus lands on a visible control after the page switch (owner=%s)" % str(page_owner))
 	var text2: String = _labels_text(scr)
 	_check(text2.to_lower().find(UIStringsScript.raw("ST_PostMatch", "XP.Breakdown", "XP Breakdown").to_lower()) >= 0,
 		"B2.63 Page 2 shows the XP BREAKDOWN header")
@@ -574,6 +593,30 @@ func _post_match_page_checks() -> void:
 	await _wait(2)
 	_check(int(scr.call("current_page")) == 1,
 		"B2.69 SummaryBackButton returns to Page 1")
+	# INF-H03: a cross-level award must start the bar from the pre-tween base,
+	# not from xp_total_for_level(lvl_after) (which clamped the fill to 0).
+	var ss_bar: Node = _ss()
+	var bar_data: Dictionary = ss_bar.get("data") as Dictionary
+	var bar_award: Dictionary = ss_bar.call("last_xp_award_detail") as Dictionary
+	var xp_snap_bar: int = int(bar_data.get("xp", 0))
+	bar_data["xp"] = 450
+	ss_bar.set("_last_xp_award", {"awarded": 100, "xp_before": 450, "xp_after": 550,
+		"level_before": 1, "level_after": 2})
+	scr.call("open_result", true, 1200, {"contract_order": 2}, 100)
+	await _wait(2)
+	scr.call("set_page", 2)
+	await _wait(2)
+	var xp_bar: Control = scr.get("_xp_bar") as Control
+	var bar_ratio: float = float(xp_bar.get("ratio")) if xp_bar != null else -1.0
+	_check(bar_ratio > 0.05,
+		"B2.69a level-up bar starts from the pre-tween base (ratio=%.3f)" % bar_ratio)
+	var bar_tally: Label = scr.get("_xp_tally_lbl") as Label
+	_check(bar_tally != null and not bar_tally.text.begins_with("0/"),
+		"B2.69b level-up tally is not clamped to 0 mid-tween (%s)" % (bar_tally.text if bar_tally != null else "null"))
+	bar_data["xp"] = xp_snap_bar
+	ss_bar.set("_last_xp_award", bar_award)
+	scr.call("open_result", true, 1200, {"contract_order": 2}, 120)
+	await _wait(2)
 	# Single-click Continue closes + emits exactly once.
 	var emitted: Array = [0]
 	scr.connect("continue_requested", func() -> void: emitted[0] += 1)

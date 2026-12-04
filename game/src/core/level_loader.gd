@@ -7199,6 +7199,13 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wal
 		if selection.size() >= budget:
 			break
 		selection.append({"info": ordered[fi] as Dictionary, "shadow": false, "forced": true})
+	# H-H05: the selected authored positions, so a probe can compare the live
+	# (world-aware) plan with the wall-blind control on the same input.
+	var selected_positions: Array = []
+	for sel_var: Variant in selection:
+		var sel_rec: Dictionary = sel_var as Dictionary
+		var sel_info: Dictionary = sel_rec.get("info", {}) as Dictionary
+		selected_positions.append(sel_info.get("pos", []))
 	var stats: Dictionary = {
 		"authored": ordered.size(),
 		"budget": budget,
@@ -7209,6 +7216,7 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wal
 		"forced_cells": forced_cells.size(),
 		"cell_m": LIGHT_ROOM_CELL_M,
 		"hero_shadows": hero_shadows,
+		"selected_positions": selected_positions,
 	}
 	return {"selection": selection, "stats": stats}
 
@@ -8590,8 +8598,6 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	# Active RectLights are rare (one per mission map at most) and authored as
 	# area lights, so they claim budget slots before the generic point lights.
 	_build_rect_lights(acc["rect_lights"], parent, light_probe, ctx, effective_budget)
-	_add_lights(acc["lights"], parent, light_probe, maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0), ctx, acc["result"]["player_spawns"])
-	ctx["light_count"] = int(ctx.get("light_count", 0)) + int(ctx.get("rect_light_count", 0))
 	_build_decals(acc["decals"], parent, ctx)
 	_build_volumes(acc["volumes"], parent, ctx)
 	_store_level_extras(acc, ctx)
@@ -8602,6 +8608,11 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 
 	var items: Array = _collect_draw_items(acc)
 	var total_inst: int = _build_draw_items(items, parent, ctx)
+	# H-H05 ordering: plan the lights only after the authored layer-1 collision
+	# exists (`_build_volumes` + `_build_draw_items`). Planning first made the
+	# wall query valid but empty, so every live load stayed wall-blind.
+	_add_lights(acc["lights"], parent, light_probe, maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0), ctx, acc["result"]["player_spawns"])
+	ctx["light_count"] = int(ctx.get("light_count", 0)) + int(ctx.get("rect_light_count", 0))
 	_build_gc_layers(acc["gc"], acc["gc_leaves"], parent, ctx)
 	_finalize(acc["result"], ctx, total_inst)
 	_log_perf_census(parent, ctx, acc["result"], json_paths)
@@ -8688,35 +8699,9 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	# Active RectLights claim budget slots before the generic point lights.
 	_build_rect_lights(acc["rect_lights"], parent, light_probe, ctx, effective_budget)
 	var light_budget: int = mini(pending_lights.size(), maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0))
-	var plan: Dictionary = _plan_lights(pending_lights, light_budget, str(ctx.get("map_hint", "")), parent)
-	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
-	var selection: Array = plan["selection"] as Array
-	var lights_added: int = 0
-	var forced_lights: int = 0
-	for li in range(selection.size()):
-		var sel: Dictionary = selection[li] as Dictionary
-		var linfo: Dictionary = sel["info"] as Dictionary
-		if _add_one_light(linfo, parent, light_probe, bool(sel.get("shadow", false)), str(ctx.get("map_hint", ""))):
-			lights_added += 1
-			if bool(sel.get("forced", false)):
-				forced_lights += 1
-		if li % 20 == 0 or li == selection.size() - 1:
-			load_progress.emit(0.3 + 0.2 * float(li + 1) / float(maxi(selection.size(), 1)), "Creating lights %d/%d..." % [li + 1, selection.size()])
-			if not _async_parent_alive(parent, "lights"):
-				return acc["result"]
-			if parent.get_tree() != null:
-				await parent.get_tree().process_frame
-				# #341 item 4: the next loop iteration adds into `parent`; abort
-				# before that when it was freed during the awaited frame.
-				if not _async_parent_alive(parent, "lights"):
-					return acc["result"]
-	ctx["light_count"] = lights_added + int(ctx.get("rect_light_count", 0))
-	ctx["gate_light_count"] = forced_lights
-	ctx["light_allocation"] = plan["stats"] as Dictionary
-	_report_light_allocation(plan["stats"] as Dictionary, str(ctx.get("map_hint", "")))
-	_report_gate_lights(lights_added, light_budget, forced_lights, str(ctx.get("map_hint", "")), int(ctx.get("rect_light_count", 0)))
-	if _timing:
-		print("LoadTiming lights_ms=", Time.get_ticks_msec() - _t0)
+	# H-H05 ordering: the generic light plan is deferred until after the draw
+	# loop, when the authored layer-1 collision exists (see below); planning here
+	# made the wall query valid but empty.
 	_build_decals(acc["decals"], parent, ctx)
 	_build_volumes(acc["volumes"], parent, ctx)
 	_store_level_extras(acc, ctx)
@@ -8768,6 +8753,38 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 					return acc["result"]
 	if _timing:
 		print("LoadTiming draw_ms=", Time.get_ticks_msec() - _t0, " items=", items.size(), " instances=", total_inst, " mesh_ms=", int(ctx.get("perf_mesh_ms", 0)), " build_ms=", int(ctx.get("perf_build_ms", 0)), " glb_ms=", _prof_glb_ms, " mat_ms=", _prof_mat_ms, " shape_ms=", _prof_shape_ms, " downscaled=", downscaled_count)
+	# H-H05 ordering: the generic light plan runs only now, after `_build_volumes`
+	# and the draw loop created the authored layer-1 collision. Planning before
+	# them left the wall query valid but with nothing to hit.
+	var plan: Dictionary = _plan_lights(pending_lights, light_budget, str(ctx.get("map_hint", "")), parent)
+	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
+	var selection: Array = plan["selection"] as Array
+	var lights_added: int = 0
+	var forced_lights: int = 0
+	for li in range(selection.size()):
+		var sel: Dictionary = selection[li] as Dictionary
+		var linfo: Dictionary = sel["info"] as Dictionary
+		if _add_one_light(linfo, parent, light_probe, bool(sel.get("shadow", false)), str(ctx.get("map_hint", ""))):
+			lights_added += 1
+			if bool(sel.get("forced", false)):
+				forced_lights += 1
+		if li % 20 == 0 or li == selection.size() - 1:
+			load_progress.emit(0.99, "Creating lights %d/%d..." % [li + 1, selection.size()])
+			if not _async_parent_alive(parent, "lights"):
+				return acc["result"]
+			if parent.get_tree() != null:
+				await parent.get_tree().process_frame
+				# #341 item 4: the next loop iteration adds into `parent`; abort
+				# before that when it was freed during the awaited frame.
+				if not _async_parent_alive(parent, "lights"):
+					return acc["result"]
+	ctx["light_count"] = lights_added + int(ctx.get("rect_light_count", 0))
+	ctx["gate_light_count"] = forced_lights
+	ctx["light_allocation"] = plan["stats"] as Dictionary
+	_report_light_allocation(plan["stats"] as Dictionary, str(ctx.get("map_hint", "")))
+	_report_gate_lights(lights_added, light_budget, forced_lights, str(ctx.get("map_hint", "")), int(ctx.get("rect_light_count", 0)))
+	if _timing:
+		print("LoadTiming lights_ms=", Time.get_ticks_msec() - _t0)
 	load_progress.emit(1.0, "Done")
 	_build_gc_layers(acc["gc"], acc["gc_leaves"], parent, ctx)
 	# H-H04: same cross-sublevel link pass as the sync path; the result is

@@ -280,6 +280,75 @@ func _check_hh05_light_plan(ll: Node) -> void:
 ## world with one authored-style wall proves the query occludes, and the live
 ## sync and async paths record `wall_aware`.
 func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
+	# --- (1) Live loader path, authored data only ---------------------------
+	# A synthetic authored sublevel: one `BlockingVolume` (built by
+	# `_build_volumes`) and three lights whose middle bubble sits behind it.
+	# The plan now runs after collision exists, so the live selection must move
+	# the occluded bubble's light away, unlike the wall-blind control.
+	var fixture: Dictionary = {
+		"volumes": [{
+			"class": "BlockingVolume",
+			"pos": [30.0, 4.0, 0.0],
+			"extent": [0.2, 4.0, 10.0],
+			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+		}],
+		"lights": [
+			{"type": "PointLightComponent", "intensity": 100.0, "radius": 300.0,
+				"pos": [0.0, 2.0, 0.0], "visible": true},
+			{"type": "PointLightComponent", "intensity": 50.0, "radius": 30.0,
+				"pos": [20.0, 2.0, 0.0], "visible": true},
+			{"type": "PointLightComponent", "intensity": 10.0, "radius": 30.0,
+				"pos": [40.0, 2.0, 0.0], "visible": true},
+		],
+	}
+	var raw_lights: Array = (fixture["lights"] as Array).duplicate(true)
+	var ordered_control: Array = ll.call("_prioritize_lights", raw_lights, []) as Array
+	var blind_plan: Dictionary = ll.call("plan_light_selection", ordered_control, 2, "") as Dictionary
+	var blind_positions: Array = (blind_plan.get("stats", {}) as Dictionary).get("selected_positions", []) as Array
+	_check(_has_pos(blind_positions, [20.0, 2.0, 0.0]) and not _has_pos(blind_positions, [40.0, 2.0, 0.0]),
+		"wall-blind control selects the middle bubble",
+		"wall-blind control did not match the fixture: %s" % str(blind_positions))
+
+	var level_path: String = _write_level("w2_wall_lights", fixture)
+	if level_path == "":
+		_check(false, "authored wall-level fixture written", "could not write the wall-level fixture")
+		return
+
+	# (1a) sync live loader.
+	var sync_host := Node3D.new()
+	sync_host.name = "W2SyncWallHost"
+	root.add_child(sync_host)
+	var sync_paths: Array[String] = [level_path]
+	var sync_res: Dictionary = ll.call("load_sublevels", sync_paths, sync_host, null, 2, false) as Dictionary
+	var sync_positions: Array = (sync_res.get("light_allocation", {}) as Dictionary).get("selected_positions", []) as Array
+	_check(bool(sync_res.get("light_wall_aware", false)),
+		"live sync load builds collision before the wall-aware plan",
+		"sync load reported wall_aware=false")
+	_check(_has_pos(sync_positions, [40.0, 2.0, 0.0]) and sync_positions != blind_positions,
+		"live sync plan differs from the wall-blind control on the authored wall",
+		"sync live selection did not move the occluded bubble: %s (blind %s)" % [str(sync_positions), str(blind_positions)])
+	sync_host.queue_free()
+	await process_frame
+
+	# (1b) async live loader (the path mission_controller uses).
+	var async_host := Node3D.new()
+	async_host.name = "W2AsyncWallHost"
+	root.add_child(async_host)
+	var async_paths: Array = [level_path]
+	var async_res_v: Variant = await ll.call("load_sublevels_async", async_paths, async_host, null, 2, false)
+	var async_res: Dictionary = async_res_v as Dictionary
+	var async_positions: Array = (async_res.get("light_allocation", {}) as Dictionary).get("selected_positions", []) as Array
+	_check(bool(async_res.get("light_wall_aware", false)),
+		"live async load builds collision before the wall-aware plan",
+		"async load reported wall_aware=false")
+	_check(_has_pos(async_positions, [40.0, 2.0, 0.0]) and async_positions != blind_positions,
+		"live async plan differs from the wall-blind control on the authored wall",
+		"async live selection did not move the occluded bubble: %s (blind %s)" % [str(async_positions), str(blind_positions)])
+	_delete_level(level_path)
+	async_host.queue_free()
+	await process_frame
+
+	# --- (2) helper contract on an injected world wall ----------------------
 	# Authored-style static blocker on layer 1 at x = 30, tall enough to cross
 	# the lifted light-height ray. All segments stay inside WALL_QUERY_MAX_M.
 	var wall := StaticBody3D.new()
@@ -306,12 +375,8 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 		"live wall query leaves an open segment clear",
 		"live wall query falsely blocked an open segment")
 
-	var live_ordered: Array = [
-		_mk_light([0.0, 2.0, 0.0], 100.0, 300.0),
-		_mk_light([20.0, 2.0, 0.0], 50.0, 30.0),
-		_mk_light([40.0, 2.0, 0.0], 10.0, 30.0),
-	]
-	var live_plan: Dictionary = ll.call("_plan_lights", live_ordered, 2, "old_manor", host) as Dictionary
+	var live_ordered: Array = ordered_control
+	var live_plan: Dictionary = ll.call("_plan_lights", live_ordered, 2, "", host) as Dictionary
 	var live_stats: Dictionary = live_plan.get("stats", {}) as Dictionary
 	_check(bool(live_stats.get("wall_aware", false)),
 		"live light plan is wall-aware when a world exists",
@@ -319,44 +384,23 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 	_check((live_plan.get("wall_query", Callable()) as Callable).is_valid(),
 		"live light plan carries the real wall query",
 		"live light plan carried an invalid wall query")
-	_check(_selected(live_plan, live_ordered[2]),
-		"live wall-aware plan lights the occluded bubble",
-		"live wall-aware plan left the occluded bubble dark")
-	var blind_plan: Dictionary = ll.call("plan_light_selection", live_ordered, 2, "old_manor") as Dictionary
-	_check(not _selected(blind_plan, live_ordered[2]),
-		"wall-blind control leaves the occluded bubble covered",
-		"wall-blind control selected the occluded bubble")
 
-	var add_ctx: Dictionary = {"map_hint": "old_manor"}
+	var add_ctx: Dictionary = {"map_hint": ""}
 	ll.call("_add_lights", [], host, null, 8, add_ctx)
 	_check(bool(add_ctx.get("light_wall_aware", false)),
 		"live _add_lights supplies the world wall query",
 		"_add_lights reported wall_aware=false")
-
-	# Async live path: a tiny authored level whose three lights straddle the same
-	# wall. The loader must plan with the world query and export the marker.
-	var level_path: String = _write_level("w2_wall_lights", {
-		"lights": [
-			{"type": "PointLightComponent", "intensity": 100.0, "radius": 300.0,
-				"pos": [0.0, 2.0, 0.0], "visible": true},
-			{"type": "PointLightComponent", "intensity": 50.0, "radius": 30.0,
-				"pos": [20.0, 2.0, 0.0], "visible": true},
-			{"type": "PointLightComponent", "intensity": 10.0, "radius": 30.0,
-				"pos": [40.0, 2.0, 0.0], "visible": true},
-		],
-	})
-	if level_path != "":
-		var async_host := Node3D.new()
-		async_host.name = "W2AsyncWallHost"
-		root.add_child(async_host)
-		var paths: Array = [level_path]
-		var res_v: Variant = await ll.call("load_sublevels_async", paths, async_host, null, 2, false)
-		var res: Dictionary = res_v as Dictionary
-		_check(bool(res.get("light_wall_aware", false)),
-			"live load_sublevels_async supplies the world wall query",
-			"async light plan reported wall_aware=false")
-		async_host.queue_free()
-		_delete_level(level_path)
-	else:
-		_check(false, "async wall-level fixture written", "could not write the async wall-level fixture")
 	await process_frame
+
+
+## True when [param positions] contains [param want] (an authored pos array).
+func _has_pos(positions: Array, want: Array) -> bool:
+	for p_v: Variant in positions:
+		if not (p_v is Array) or (p_v as Array).size() < 3:
+			continue
+		var p: Array = p_v as Array
+		if absf(float(p[0]) - float(want[0])) < 0.01 \
+				and absf(float(p[1]) - float(want[1])) < 0.01 \
+				and absf(float(p[2]) - float(want[2])) < 0.01:
+			return true
+	return false

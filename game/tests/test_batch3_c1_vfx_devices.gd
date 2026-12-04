@@ -137,10 +137,13 @@ func _test_turret() -> void:
 	_check(lamp_ok, "turret_idle_lamp", "suite 70.6 lamp pin intact")
 	var cone: MeshInstance3D = turret.get_node_or_null("SearchCone") as MeshInstance3D
 	var expect_r: float = tan(deg_to_rad(15.0)) * 12.0
+	# INF-H06: cylinder local +Y is the range end, so the wide authored spread
+	# is top_radius and the narrow 0.08 m tip is bottom_radius (at the emitter).
 	var cone_ok: bool = cone != null and cone.mesh is CylinderMesh \
-		and (absf(((cone.mesh as CylinderMesh).bottom_radius) - (expect_r)) <= 0.02) \
+		and (absf(((cone.mesh as CylinderMesh).top_radius) - (expect_r)) <= 0.02) \
+		and is_equal_approx(((cone.mesh as CylinderMesh).bottom_radius), 0.08) \
 		and ((cone.mesh as CylinderMesh).material as StandardMaterial3D).albedo_color.is_equal_approx(CONE_IDLE)
-	_check(cone_ok, "turret_cone_idle", "r~3.216 pale cone")
+	_check(cone_ok, "turret_cone_idle", "wide r~3.216 at range, tip at emitter, pale cone")
 	turret.set("_alarm_hold", 2.0)
 	turret.call("_update_light_state")
 	var spot_red: bool = spot != null and spot.light_color.is_equal_approx(ALERT_RED)
@@ -193,7 +196,14 @@ func _test_guard() -> void:
 	_check(hip != null and absf(hip.spot_range - 10.0) <= 0.01 and absf(hip.spot_angle - 32.0) <= 0.01 and hip.light_color.is_equal_approx(HIP_WARM), "guard_hip_light", "10m/32deg warm-white")
 	var hip_y_ok: bool = hip != null and (absf(hip.position.y - 1.05) <= 0.01)
 	var _hip_cone_node: Node = guard.get("visual_root").get_node_or_null("HipCone")
-	_check(hip_y_ok and _hip_cone_node != null, "guard_hip_cone", "hip height + cone")
+	# INF-H06: rotation.x = -PI/2 maps local +Y to guard forward (-Z), so the
+	# 0.55 m wide base must be top_radius and the 0.06 m tip bottom_radius.
+	var hip_cone_ok: bool = _hip_cone_node is MeshInstance3D \
+		and (_hip_cone_node as MeshInstance3D).mesh is CylinderMesh \
+		and is_equal_approx(((_hip_cone_node as MeshInstance3D).mesh as CylinderMesh).top_radius, 0.55) \
+		and is_equal_approx(((_hip_cone_node as MeshInstance3D).mesh as CylinderMesh).bottom_radius, 0.06) \
+		and is_equal_approx((_hip_cone_node as MeshInstance3D).rotation.x, -PI * 0.5)
+	_check(hip_y_ok and hip_cone_ok, "guard_hip_cone", "hip height + wide-at-range cone")
 	var ind: Label3D = guard.get("alert_indicator") as Label3D
 	_check(ind != null and ind is Label3D and ind.billboard == BaseMaterial3D.BILLBOARD_ENABLED and str(ind.text) == "", "guard_indicator_preserved", "Label3D contract intact")
 	var _vr: Node = guard.get("visual_root")
@@ -326,6 +336,11 @@ func _test_xray() -> void:
 	_check(icon_ok, "xray_belt_key", "crimson billboard hip icon")
 	xray.call("set_belt_key_icon", guard, false)
 	_check(icon != null and icon.visible == false, "xray_belt_key_off", "icon hides")
+	# INF-H04: guard_ai drives the same icon from its live carried pocket.
+	guard.call("set_carried_item", {"id": "key_c1_test", "name": "Test Key", "kind": "key", "value": 1})
+	_check(icon != null and icon.visible, "xray_belt_key_guard_carry", "guard carry path shows icon")
+	guard.call("set_carried_item", {})
+	_check(icon != null and icon.visible == false, "xray_belt_key_guard_clear", "emptied pocket hides icon")
 	xray.call("set_guard_silhouette", guard, true)
 	var overlaid: int = 0
 	for child: Node in guard.find_children("*", "GeometryInstance3D", true, false):

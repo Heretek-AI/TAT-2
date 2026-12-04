@@ -474,6 +474,8 @@ func _ready() -> void:
 		_build_lantern()
 	if not carried_item.is_empty():
 		_rebuild_carried_visual()
+	# INF-H04 (#337): the belt-key billboard follows the spawn-time pocket.
+	_refresh_belt_key_icon()
 	NoiseBus.noise_record_emitted.connect(_on_noise_record)
 	if patrol_points.is_empty():
 		patrol_points = [global_position, global_position + Vector3(6, 0, 0), global_position + Vector3(6, 0, 6)]
@@ -2627,8 +2629,11 @@ func _build_hip_flashlight() -> void:
 	_hip_cone = MeshInstance3D.new()
 	_hip_cone.name = "HipCone"
 	var cone := CylinderMesh.new()
-	cone.top_radius = 0.06
-	cone.bottom_radius = 0.55
+	# INF-H06: rotation.x = -PI/2 maps cylinder local +Y to -Z (guard forward),
+	# so the wide base belongs on top_radius (range) and the narrow tip on
+	# bottom_radius (emitter). The pre-fix values were inverted 180 degrees.
+	cone.top_radius = 0.55
+	cone.bottom_radius = 0.06
 	cone.height = 3.0
 	cone.radial_segments = 12
 	cone.rings = 1
@@ -2734,6 +2739,17 @@ func set_carried_item(item: Dictionary) -> void:
 	carried_item = item.duplicate(true)
 	if visual_root != null:
 		_rebuild_carried_visual()
+	_refresh_belt_key_icon()
+
+
+## INF-H04 (#337): the Vistara belt-key billboard is owned by the guard. The
+## static XrayOverlay API (pinned by test_batch3_c1_vfx_devices.gd) is reused
+## so there is one implementation; a hidden icon is reused when the pocket is
+## emptied instead of leaking a second node.
+func _refresh_belt_key_icon() -> void:
+	var has_key: bool = not carried_item.is_empty() \
+		and str(carried_item.get("kind", "")) == "key"
+	XrayOverlay.set_belt_key_icon(self, has_key)
 
 
 func has_carried_item() -> bool:
@@ -2751,6 +2767,8 @@ func steal_carried_item() -> Dictionary:
 		return {}
 	var stolen: Dictionary = carried_item.duplicate(true)
 	carried_item = {}
+	# INF-H04: the key has left the guard's pocket; hide the belt billboard.
+	_refresh_belt_key_icon()
 	# P1 pickpocket not free/silent: a calm (NEUTRAL) lift still risks the
 	# victim noticing (UE path: none authored for theft awareness; Godot-side
 	# SUSPICIOUS bump + 4 m tell, fail-loud below if the meter table breaks).

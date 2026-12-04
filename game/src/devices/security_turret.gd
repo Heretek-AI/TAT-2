@@ -50,7 +50,9 @@ const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
 ## port's documented security-alarm crimson once this turret raises its alarm
 ## (alarm_eye.gd CrimsonAlarmSpot / vfx_manager.spawn_crimson_alarm).
 const LAMP_IDLE_COLOR := Color(0.82, 0.894, 1.0)
-const LAMP_SPOTTED_COLOR := Color(1.0, 0.07, 0.05)
+## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
+## (0 references in the tree) and duplicated the port's documented alarm
+## crimson, so the lamp, spot and cone now share the single ALERT_COLOR below.
 const LAMP_OFF_COLOR := Color(0.02, 0.02, 0.02, 1.0)
 const LAMP_RADIUS_M := 0.035
 ## Lane C1 (#337, KF047/KF052): warm-white idle searchlight cone + crimson
@@ -331,8 +333,10 @@ func _build() -> void:
 	_lamp.position = SPOT_OFFSET_M
 	_lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lamp)
-	# Lane C1 (#337): volumetric searchlight cone. Top radius hugs the lamp;
-	# bottom radius is the authored half-FOV spread at full sight range.
+	# Lane C1 (#337): volumetric searchlight cone, narrow tip at the emitter
+	# and wide base at full sight range. The cylinder's local +Y is the range
+	# end (the aim basis maps Y to fwd in _update_spot_aim), so top_radius is
+	# the authored half-FOV spread and bottom_radius the 0.08 m emitter tip.
 	_cone_mat = StandardMaterial3D.new()
 	_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -342,8 +346,8 @@ func _build() -> void:
 	_cone = MeshInstance3D.new()
 	_cone.name = "SearchCone"
 	var cone_mesh := CylinderMesh.new()
-	cone_mesh.top_radius = 0.08
-	cone_mesh.bottom_radius = maxf(tan(deg_to_rad(half_fov_deg)) * sight_m, 0.25)
+	cone_mesh.top_radius = maxf(tan(deg_to_rad(half_fov_deg)) * sight_m, 0.25)
+	cone_mesh.bottom_radius = 0.08
 	cone_mesh.height = sight_m
 	cone_mesh.radial_segments = 16
 	cone_mesh.rings = 1
@@ -662,8 +666,9 @@ func _update_spot_aim() -> void:
 	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
 	var muzzle: Vector3 = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
 	_spot.global_transform = Transform3D(Basis.looking_at(fwd, up), muzzle)
-	# Lane C1: lay the volumetric cone along the same aim (cylinder axis is
-	# local Y; top radius sits at the lamp, bottom spreads to full range).
+	# Lane C1: lay the volumetric cone along the same aim (cylinder local +Y
+	# is fwd; the wide top radius sits at range, the narrow bottom tip at the
+	# emitter).
 	if _cone != null:
 		_cone.global_position = muzzle + fwd * (sight_m * 0.5)
 		var x_axis: Vector3 = up.cross(fwd).normalized()

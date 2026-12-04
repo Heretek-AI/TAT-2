@@ -6790,13 +6790,15 @@ func _initialize() -> void:
 		w3_w_player.queue_free()
 		await process_frame
 
-		# Deferred families stay authored markers, never deleted or faked.
-		# #278/#334 (Batch 2 B1): goo_pipe + vault_door are now runtime nodes;
-		# junction remains the deferred data-only marker.
+		# H-C04 (Wave 1): every authored device family now has an explicit
+		# runtime node (goo_pipe/vault_door since B1; junction, acoustic_portal
+		# and the component-only magnetic_lock handler in Wave 1), so no
+		# deferred marker remains.
 		var w3_deferred: Array = w3_layer.call("deferred_families") as Array
-		var w3_deferred_ok: bool = w3_deferred.has("junction") and not w3_deferred.has("goo_pipe") and not w3_deferred.has("vault_door")
+		var w3_deferred_ok: bool = w3_deferred.is_empty() \
+			and int(w3_layer.call("family_count", "junction")) == 11
 		fails += _w3_check(w3_deferred_ok,
-			"70.9 deferred families remain authored data-only markers: " + str(w3_deferred),
+			"70.9 no deferred device family remains; junction is an explicit data-only node (" + str(w3_deferred) + ")",
 			"70.9 deferred family marker list unexpected: " + str(w3_deferred))
 		w3_layer.queue_free()
 		await process_frame
@@ -8164,6 +8166,11 @@ func _initialize() -> void:
 		["163", "Abilities census (#276 58-plan + 4 reconciled)", "res://tests/probe_abilities_census_276.gd", "PROBE_ABILITIES_CENSUS checks="],
 		["164", "Map-table tokens (#254 F3 highlight symmetry)", "res://tests/probe_map_table_tokens_254.gd", "MAP_TABLE_TOKENS_254 checks="],
 		["165", "Den station chain (#98 ledger/map-table wiring)", "res://tests/test_den_station_chain.gd", "DEN_STATION_CHAIN PASS"],
+		["166", "M2 player contract (features #7–#12): 1P arms/tools/anims", "res://tests/test_m2_player.gd", "M2_SUMMARY: fails=0"],
+		["167", "Wave1 guard chaser H-C03 (1.0/1.01/2.0 m boundaries, claim persistence, cap, grace)", "res://tests/test_guard_chaser_wave1.gd", "GUARD_CHASER_SUMMARY: fails=0"],
+		["168", "Wave1 loader H-C01: parity-only filters expansion meshes on the first sync/async parse; async parent-free abort at every await", "res://tests/test_loader_wave1.gd", "LOADER_WAVE1_SUMMARY: fails=0"],
+		["169", "Wave1 H-C04 devices: no deferred family marker; junction/acoustic data-only nodes, magnetic_lock/secret-bookcase census", "res://tests/probe_deferred_devices_wave1.gd", "DEFERRED_DEVICES_WAVE1_SUMMARY: fails=0"],
+		["170", "Wave1 respawn #333: show_result leak, timer, dropped-loot grounding, wall-aware block, downed hygiene", "res://tests/test_respawn_wave1.gd", "RESPAWN_WAVE1_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -8179,12 +8186,13 @@ func _initialize() -> void:
 		var w2_code: int = OS.execute("timeout", w2_bounded, w2_out, true)
 		var w2_ms: int = Time.get_ticks_msec() - w2_t0
 		var w2_text: String = "\n".join(PackedStringArray(w2_out))
-		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165)
-		# must prove PASS and zero fails; earlier probes keep their own
-		# self-declared summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
+		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165) and
+		# the Wave 1 suites (166..170) must prove PASS and zero fails; earlier
+		# probes keep their own self-declared summary markers (e.g.
+		# PT_TURRETS_SUMMARY: fails=0).
 		var w2_suite_id: int = int(str(w2_suite[0]))
 		var w2_needs_strict: bool = (w2_suite_id >= 154 and w2_suite_id <= 160) \
-			or (w2_suite_id >= 162 and w2_suite_id <= 165)
+			or (w2_suite_id >= 162 and w2_suite_id <= 170)
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \
 			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)

@@ -62,6 +62,36 @@ were measured once on the integration branch (`5cdf216a`) with
 E2E tiers, `runtime_smoke.sh`, GPU visual captures and `make linux-build` were
 not run; they must be re-measured before a milestone claim.
 
+## Wave 1 finite audit loop — HEAD CRITICAL findings resolved (2026-12-04)
+
+Wave 1 of `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` closed the `HEAD`
+CRITICAL findings `H-C01`–`H-C06` plus `H-M21`/`H-H19`/`H-H20`/`H-L05`
+(`docs/reports/audit-20261204-comprehensive-codebase-and-inflight.md` §3.1/§3.2).
+Four repair branches were merged and the integration commit `ef2a9873`
+registered the five new suites (`166`–`170`) and ran one serialized gate
+(`scripts checked: 302, broken: 0`, `SUMMARY: fails=0`, `AUDIT PASS`,
+`GATE_RATCHET: PASS`; full output in `docs/reports/wave1-20261204.md`).
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `H-C01` `_parity_only` initialized after parse | RESOLVED | `105f10e2`; `_init_parity_flags()` runs at the entry of both `load_sublevels`/`load_sublevels_async` before the first parse and again in `_new_build_ctx`; suite `168` `LOADER_WAVE1_SUMMARY: fails=0 checks=24` |
+| `H-C01` issue #341 item 4 async parent re-check | RESOLVED | `105f10e2`; `_async_parent_alive` re-checked after all four `await` points (parse/lights/terrain/draw) with test-visible `_async_abort_stage`; suite `168` covers mid-await parent free + valid-parent control |
+| `H-C02` movable vault/goo static-batched with collision | RESOLVED by `#340`, now regression-pinned | fixed in code by `ce6c7d50` (`hidden_in_game`/`no_collide`/per-instance); `game/tests/test_batch2_b1_vault_goo_keys.gd` pins 294 real movable instances (Guildhall 192, OldManor 102), each hidden/no-collide/per-instance with authored TRS retained; suite `152` `B1_KEYS_VAULT_GOO_SUMMARY: fails=0 checks=123` |
+| `H-C03` guard `ROLE_CHASER` dead outside 1.0 m | RESOLVED | `2abc8e35`; `guard_ai` keeps asking while already chaser or `dist <= 2.0 m` band minimum, so an existing claim survives past 1.01 m and a guard at 1.01–2.0 m can be granted chaser; suite `167` `GUARD_CHASER_SUMMARY: fails=0 checks=13` (pre-fix `fails=4`), 91i/97 ranged curve green |
+| `H-C04` deferred device families | RESOLVED (junction/acoustic runtime; magnetic_lock/bookcase recorded producer scope) | `105f10e2`; new data-only `junction.gd` (11 Guildhall nodes, `params: {}`), `acoustic_portal.gd` (12 FTUE + 2 Den loaded; 285 whole-game) and component-only `magnetic_lock.gd` handler registered by `device_layer`; `deferred_families()` empty; suite `169` `DEFERRED_DEVICES_WAVE1_SUMMARY: fails=0 checks=39`; suite `70.9` now asserts empty deferred + `family_count("junction") == 11`. Producer census: `magnetic_lock` `component_only: true` (12 whole-game components on vault doors, 0 device records), secret bookcase 0 device records (3 switch + 1 passage + 1 PLA passage actors, actor-only) — no producer change, no device invented |
+| `H-C05` #333 respawn HUD leak/KO/toast eviction | RESOLVED | `90264b58`; `hud.show_result()` clears the respawn prompt and `mission_controller._finish_run()` clears pending/hold/delay on every path; HUD seeds `knockout_count` and disconnects `carried_loot_changed`/`vault_opened`; skull gets an explicit `FontVariation`/`SystemFont` fallback and a 96x22 box; `UIToast` keeps a bounded queue behind `MAX_VISIBLE=4` and promotes on retire; suite `151` `STEAM_PARITY_333_SUMMARY: fails=0 checks=59` |
+| `H-C06` `test_m2_player` M2.3 without `--fixed-fps 10` | RESOLVED | `5e679278`; M2.3 advances the FP `AnimationPlayer` 0.2 s and requires `settle_elapsed >= 0.2 s` on stable frames with a 2.0 s wall-clock cap (issue #341 item 5); `--fixed-fps 10` removed from `build/qa/run_final_gates.sh`; 15/15 uncapped green, suite `166` `M2_SUMMARY: fails=0` |
+| `H-M21` frozen `Time Until Respawn: 0:04` | RESOLVED | `90264b58`; `set_downed_display()` hides above 5 s and shows `0:04..0:00` at/below 5 s, `_enter_respawn_loop()` voices the gloat; KF053–KF055 cited in suite `151`; suite `170` checks timer countdown |
+| `H-H19` mid-air `+0.5 m` dropped loot | RESOLVED | `73b338f0`; `_spawn_dropped_loot()` shrinks each grid slot until wall-clear rays pass (with `hit_from_inside`), deterministic 0.3–1.5 m ring fallback, then `_ground_spawn_node()`; suite `170` `RESPAWN_WAVE1_SUMMARY: fails=0 checks=15` including wall-adjacent KO |
+| `H-H20` wall-blind 8 m respawn-block sphere | RESOLVED | `90264b58`; `is_respawn_blocked()` adds a same-floor gate and guard→spawn LOS ray on layer 1 with guard/player RIDs excluded; suite `170` |
+| `H-L05` downed-state hygiene | RESOLVED | `90264b58`; `_enter_downed()` calls `end_stagger()` and clears `_interact_hold_sec`/`astral_active`; `revive()` full HP is an explicit `PORT_DECISION` (`REVIVE_RESTORES_FULL_HEALTH`) citing the unextracted `GE_SetPlayerAttributesAfterRecoverFromDowned`; suite `170` |
+| Issue #341 item 6 prompt ID alignment | RESOLVED | `ef2a9873`; `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` Wave 1 lanes now name `H-C01`+`H-C02`+`H-C04`+item 4, `H-C03`, `H-C05`+`H-M21`+`H-H19`+`H-H20`+`H-L05`, and `H-C06` |
+
+**Not verified in Wave 1:** the full 72-gate `build/qa/run_final_gates.sh`, all
+E2E tiers, `runtime_smoke.sh`, GPU visual captures and
+`make linux-build`/`linux-stamp-verify` were not run; they must be re-measured
+before a milestone claim. No producer output changed (no `make normalize`).
+
 ## #254 stair headroom pinch — recorded, UE truth pending (2026-12-03)
 
 Video-anchored (12-01 playtest `2026-12-01 23-15-32.mp4`, courtyard 03:55 ->

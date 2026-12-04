@@ -39,9 +39,9 @@ Partition `plan.dag.json` into **4 file-disjoint parallel worker tasks** (then 1
 
 ### Wave 1 — `HEAD` CRITICAL Findings (`H-C01`–`H-C06`)
 *Select once `main` is clean and Wave 0 is merged.* Fix all remaining CRITICAL findings in `docs/reports/audit-20261204-comprehensive-codebase-and-inflight.md` §3.1:
-- **`w1-loader-devices`**: `H-C01` (`level_loader` `_parity_only` init order + movable vault/goo static-batching with collision) and `H-C03` (`device_layer` remaining deferred devices: `junction`, `magnetic_lock`, `acoustic_portal`).
-- **`w1-guard-ai`**: `H-C02` (`guard_ai` + `reaction_roles` `ROLE_CHASER` dead code outside `1.0 m`).
-- **`w1-respawn-333`**: `H-C04` & `H-C05` (`#333` respawn regressions: `respawn_lbl`/`respawn_block_lbl` leaking over `PostMatchPanel`, frozen `Time Until Respawn: 0:04`, mid-air `+0.5 m` loot drops, wall-blind 8 m respawn-block sphere, `UIToast.MAX_VISIBLE = 4` eviction).
+- **`w1-loader-devices`**: `H-C01` (`level_loader` `_parity_only` init order), `H-C02` (movable vault/goo static-batching with collision — verify the #340 `hidden_in_game`/`no_collide`/per-instance fix and pin it with a regression test), `H-C04` (`device_layer` remaining deferred devices: `junction`, `magnetic_lock`, `acoustic_portal`), and issue #341 item 4 (async loader parent re-check after every `await`).
+- **`w1-guard-ai`**: `H-C03` (`guard_ai` + `reaction_roles` `ROLE_CHASER` dead code outside `1.0 m`).
+- **`w1-respawn-333`**: `H-C05` (`#333` respawn regressions: `respawn_lbl`/`respawn_block_lbl` leaking over `PostMatchPanel`, frozen `Time Until Respawn: 0:04`, `UIToast.MAX_VISIBLE = 4` eviction), `H-M21` (frozen respawn timer), `H-H19` (mid-air `+0.5 m` loot drops), `H-H20` (wall-blind 8 m respawn-block sphere), and `H-L05` (downed-state hygiene).
 - **`w1-m2-player`**: `H-C06` (`test_m2_player.gd` `M2.3` failure without `--fixed-fps 10`).
 
 ### Wave 2 — `HEAD` HIGH Findings: Core, Rendering, Shaders & Audio (§3.2)

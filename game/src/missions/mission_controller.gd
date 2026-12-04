@@ -4211,6 +4211,9 @@ func _ground_position(pos: Vector3, offset_y: float = 0.15) -> Dictionary:
 ## CivilianNPC build their visuals in _ready. Falls back to the marker plus a
 ## small clearance (still AABB-adjusted) when there is no world/floor.
 const SPAWN_GROUND_CLEARANCE: float = 0.03
+## H-H19: horizontal clearance kept from layer-1 geometry when a KO drops the
+## haul into the world (a 0.7 m loot sphere would otherwise clip a wall).
+const DROPPED_LOOT_CLEARANCE_M: float = 0.35
 
 
 func _ground_spawn_node(node: Node3D, marker: Vector3, clearance: float = SPAWN_GROUND_CLEARANCE) -> void:
@@ -5673,6 +5676,14 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 			contract_info["timeout_reason"] = reason if reason != "" else TIME_EXPIRED_REASON
 	GameState.resolve_phase()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# H-C05.1: a run that resolves while the 5 s respawn window is open must
+	# drop the pending respawn/bleed-out state. Otherwise the hold prompt and
+	# the 0:04..0:00 readout survive over the PostMatch panel.
+	_respawn_pending = false
+	_respawn_hold_t = 0.0
+	_respawn_delay_t = -1.0
+	if hud != null and hud.has_method("set_respawn_prompt"):
+		hud.call("set_respawn_prompt", false, false)
 	# Lead probe 2026-11-25: the pre-consolidation escape path called
 	# `hud.has_method` with no null check (the headless suites stage hud=null).
 	if hud != null and hud.has_method("show_result"):
@@ -5767,6 +5778,11 @@ const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
 const RESPAWN_COUNTDOWN_S: float = 5.0 ## Steam `Time Until Respawn: 0:04..0:00` (S18/S22).
 const RESPAWN_HOLD_S: float = 0.8 ## Hold-to-respawn press duration (no authored value proven).
 const SAFE_ROOM_CLEAR_RADIUS_M: float = 8.0 ## Enemy-disperse check radius around the safe-room spawn.
+## H-H20: the 8 m check must not reach through a wall or down a storey. Guards
+## on a different floor are never an "enemy inside the safe room" (KF068).
+const SAFE_ROOM_SAME_FLOOR_M: float = 2.0
+const GUARD_SAFE_ROOM_EYE_M: float = 1.4
+const RESPAWN_SPAWN_CHEST_M: float = 1.0
 var _respawn_pending: bool = false
 var _respawn_hold_t: float = 0.0
 ## Steam 5 s arming (SF-01, #333): the hold prompt opens when 5 s of bleed-out
@@ -5778,10 +5794,16 @@ var _run_spawn_yaw: float = 0.0
 var _have_run_spawn: bool = false
 var _dropped_cache: Array = []
 var _last_ko_toasts: Array[String] = []
+## H-M21 test/diagnostic seam: `_play_knockout_gloat()` attempts. The KO gloat
+## must fire when the 5 s respawn loop arms (`_enter_respawn_loop`), not on the
+## 0 s `downed` signal.
+var knockout_gloat_attempts: int = 0
 ## Test seam: -1 = live guard scan, 0 = force clear, 1 = force blocked.
 var respawn_block_override: int = -1
 func _on_player_downed() -> void:
-	_play_knockout_gloat()
+	# The gloat is voiced by `_enter_respawn_loop` when the 5 s window arms
+	# (H-M21); this 0 s fallback only opens the loop if the 5 s arming never
+	# ran (e.g. a miss-timed signal).
 	_enter_respawn_loop()
 
 
@@ -5793,6 +5815,8 @@ func _enter_respawn_loop() -> void:
 		return
 	if _respawn_pending:
 		return
+	# H-M21: voice the authored guard gloat at the 5 s arming, not at 0 s.
+	_play_knockout_gloat()
 	_respawn_delay_t = -1.0
 	var player_name: String = GameState.player_display_name()
 	GameState.record_knockout()
@@ -5807,8 +5831,8 @@ func _enter_respawn_loop() -> void:
 	_respawn_hold_t = 0.0
 	_last_ko_toasts = _knockout_toast_lines(player_name, dropped, bool(result.get("reverted", false)))
 	if hud != null:
-		if hud.has_method("set_downed_display"):
-			hud.call("set_downed_display", false, 0.0)
+		# The 0:04..0:00 readout is owned by hud._process / set_downed_display;
+		# arming the prompt must not hide it (H-M21).
 		if hud.has_method("show_stacked_toast"):
 			for line: String in _last_ko_toasts:
 				hud.call("show_stacked_toast", line)
@@ -5862,6 +5886,7 @@ func is_respawn_blocked() -> bool:
 		if not (g is Node3D):
 			continue
 		var gn: Node = g as Node
+		var guard_3d: Node3D = g as Node3D
 		# A knocked-out guard is not an enemy presence: read the authored
 		# alert snapshot (`KNOCKED_OUT`) rather than probing for methods
 		# the guard script never defines.
@@ -5869,8 +5894,29 @@ func is_respawn_blocked() -> bool:
 			var alert: Variant = gn.call("get_alert_state")
 			if alert is Dictionary and str((alert as Dictionary).get("state", "")) == "KNOCKED_OUT":
 				continue
-		if ((g as Node3D).global_position - center).length() <= SAFE_ROOM_CLEAR_RADIUS_M:
-			return true
+		if ((guard_3d.global_position - center).length() > SAFE_ROOM_CLEAR_RADIUS_M):
+			continue
+		# H-H20: a guard on another floor is not inside this safe room.
+		if absf(guard_3d.global_position.y - center.y) > SAFE_ROOM_SAME_FLOOR_M:
+			continue
+		# H-H20: a guard behind a wall/pillar does not see into the safe room.
+		# The ray only tests world geometry (layer 1) and excludes the guard and
+		# the player body, so cover works while a guard in the same room still
+		# blocks. No world (headless seam) keeps the conservative distance rule.
+		var w3d: World3D = get_world_3d()
+		if w3d != null:
+			var from_pos: Vector3 = guard_3d.global_position + Vector3(0.0, GUARD_SAFE_ROOM_EYE_M, 0.0)
+			var to_pos: Vector3 = center + Vector3(0.0, RESPAWN_SPAWN_CHEST_M, 0.0)
+			if from_pos.distance_to(to_pos) > 0.05:
+				var exclude: Array[RID] = []
+				if gn is CollisionObject3D:
+					exclude.append((gn as CollisionObject3D).get_rid())
+				if player is CollisionObject3D:
+					exclude.append((player as CollisionObject3D).get_rid())
+				var sight: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1, exclude)
+				if not w3d.direct_space_state.intersect_ray(sight).is_empty():
+					continue
+		return true
 	return false
 
 
@@ -5912,10 +5958,67 @@ func try_respawn() -> bool:
 	return true
 
 
+## H-H19: horizontal search bounds when every grid slot is blocked (KO right
+## against a wall). PORT_DECISION: 0.3 m steps to 1.5 m around the KO point.
+const DROPPED_LOOT_SEARCH_STEP_M: float = 0.3
+const DROPPED_LOOT_SEARCH_RADIUS_M: float = 1.5
+
+
+## H-H19: true when `xz` keeps DROPPED_LOOT_CLEARANCE_M from layer-1
+## geometry on all four horizontal axes. No world (headless seam) is clear.
+## `hit_from_inside` is required: the KO point can be within one capsule radius
+## of a wall, so a candidate grid slot can start inside the wall solid. Godot
+## ignores such a hit by default, which would report an embedded slot as clear.
+func _dropped_loot_xz_clear(xz: Vector3) -> bool:
+	var w3d: World3D = get_world_3d()
+	if w3d == null:
+		return true
+	var origin: Vector3 = Vector3(xz.x, xz.y + 0.4, xz.z)
+	var probe_dirs: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
+	for d: Vector3 in probe_dirs:
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			origin, origin + d * DROPPED_LOOT_CLEARANCE_M, 1)
+		q.hit_from_inside = true
+		if not w3d.direct_space_state.intersect_ray(q).is_empty():
+			return false
+	return true
+
+
+## H-H19: nearest clear XZ to `ko_pos` when the grid slot cannot be shrunk
+## clear (the KO itself is closer than the clearance). Deterministic ring
+## order: away from the grid slot's own offset first (into the room), then the
+## four compass directions, then diagonals. Falls back to the KO point when
+## nothing within the search radius is clear.
+func _nearest_clear_dropped_loot_slot(ko_pos: Vector3, base: Vector3) -> Vector3:
+	var dirs: Array[Vector2] = []
+	var away: Vector2 = Vector2(-base.x, -base.z)
+	if away.length() > 0.001:
+		dirs.append(away.normalized())
+	for d: Vector2 in [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1),
+		Vector2(0.7071, 0.7071), Vector2(-0.7071, 0.7071),
+		Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071)]:
+		if away.length() > 0.001 and d.is_equal_approx(away.normalized()):
+			continue
+		dirs.append(d)
+	var radius: float = DROPPED_LOOT_SEARCH_STEP_M
+	while radius <= DROPPED_LOOT_SEARCH_RADIUS_M + 0.001:
+		for d2: Vector2 in dirs:
+			var candidate: Vector3 = Vector3(ko_pos.x + d2.x * radius, ko_pos.y, ko_pos.z + d2.y * radius)
+			if _dropped_loot_xz_clear(candidate):
+				return candidate
+		radius += DROPPED_LOOT_SEARCH_STEP_M
+	return ko_pos
+
+
 ## Spawn one world loot actor per dropped entry at the KO position so the haul
 ## can be walked back and re-collected (SF-01, KF101). Best effort: without a
 ## tree (headless seam) the entries stay in _dropped_cache and recovery is
 ## proven through re-carry, not nodes.
+## H-H19: the old +0.6 m grid left every drop 0.5 m in the air and could place
+## items inside walls/pillars. Each slot now falls back toward the KO point
+## until it has wall clearance and is grounded by `_ground_spawn_node`, so the
+## item's mesh bottom rests on the floor (KF101: dropped loot is recoverable
+## world loot, not floating).
 func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 	if dropped.is_empty() or not is_inside_tree():
 		return
@@ -5939,9 +6042,26 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 		item.set("objective_id", str(entry.get("objective_id", "")))
 		item.set("is_large_carry", bool(entry.get("is_large_carry", false)))
 		item.set_meta("knockout_drop", true)
-		var offset: Vector3 = Vector3(float(i % 3) * 0.6 - 0.6, 0.5, float(i / 3) * 0.6)
-		item.position = ko_pos + offset
+		# Deterministic 3-column grid, shrunk toward the KO point until the slot
+		# is clear of layer-1 geometry; the KO point itself is the fail-closed
+		# last resort (the player stood there).
+		var base: Vector3 = Vector3(float(i % 3) * 0.6 - 0.6, 0.0, float(i / 3) * 0.6)
+		var slot: Vector3 = Vector3(ko_pos.x, ko_pos.y, ko_pos.z)
+		var found: bool = false
+		for scale_v: Variant in [1.0, 0.66, 0.33, 0.0]:
+			var scale: float = float(scale_v)
+			var candidate: Vector3 = Vector3(ko_pos.x + base.x * scale, ko_pos.y, ko_pos.z + base.z * scale)
+			if _dropped_loot_xz_clear(candidate):
+				slot = candidate
+				found = true
+				break
+		if not found:
+			# KO itself is closer than the clearance (wall-adjacent): step into
+			# the nearest clear point so no drop is embedded in the solid.
+			slot = _nearest_clear_dropped_loot_slot(ko_pos, base)
+		item.position = slot
 		add_child(item)
+		_ground_spawn_node(item, slot)
 		i += 1
 
 
@@ -5950,10 +6070,12 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 ## run-flow change; the director refuses (silence) when the speaker never
 ## recorded the triple, and nothing plays when there is no honest speaker.
 func _play_knockout_gloat() -> void:
-	# This runs from `_on_player_downed`, which a test (or a queued deferred
-	# call) can reach after the controller has left the tree. `get_tree()` on a
-	# detached Node logs `Parameter "data.tree" is null` before returning null,
-	# so check membership first; audio-only either way.
+	knockout_gloat_attempts += 1
+	# This runs from `_enter_respawn_loop` (H-M21: the 5 s arming), which a
+	# test (or a queued deferred call) can reach after the controller has left
+	# the tree. `get_tree()` on a detached Node logs `Parameter "data.tree" is
+	# null` before returning null, so check membership first; audio-only either
+	# way.
 	if not is_inside_tree():
 		return
 	var tree := get_tree()

@@ -1770,7 +1770,16 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 			attack_cooldown = MELEE_COOLDOWN
 		combat_role = _combat_role(player, true)
 		return {"target": player.global_position, "speed": get_state_speed()}
-	var role: String = _combat_role(player, false)
+	# H-C03: keep asking for the chaser role once this guard holds it, and ask
+	# for it whenever the player is inside the authored EQS band minimum (the
+	# "melee up close" window). Passing `false` here made claim_combat return
+	# RANGED before its existing-claim branch, so ROLE_CHASER was unreachable
+	# past 1.0 m and a chaser was demoted the instant the player stepped to
+	# 1.01 m. A guard with no claim outside the band still reads RANGED, so the
+	# default role, CHASER_MAX and the 5 s grace are unchanged.
+	var band_min: float = RangedAttack.ideal_band_m().x
+	var wants_chaser: bool = combat_role == COMBAT_ROLE_CHASER or dist <= band_min
+	var role: String = _combat_role(player, wants_chaser)
 	if role == COMBAT_ROLE_CHASER:
 		return {"target": player.global_position, "speed": get_state_speed()}
 	var los: bool = _los_to_player(player)

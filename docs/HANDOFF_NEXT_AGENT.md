@@ -1,5 +1,20 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-04 — Wave 1 finite audit loop (`HEAD` CRITICAL H-C01–H-C06, integrated, not merged)
+
+**Machine state:** the run's isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave1/w1-integrate-and-gate`), branch `teamwork/audit-20261204-wave1-w1-integrate-and-gate`, base `teamwork/base-audit-20261204-wave1` = `ce6c7d50`; code commit `ef2a9873` plus the ratchet/docs child. The four verified lane branches are ancestors: loader/devices `105f10e2`, guard/AI `2abc8e35`, respawn/#333 `73b338f0` (round 2), m2/player `5e679278`. No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).
+
+**What Wave 1 shipped:** `H-C01` (`_parity_only` resolved before the first sync/async parse + post-await parent re-check at parse/lights/terrain/draw, issue #341 item 4), `H-C02` (already fixed by `#340`; now regression-pinned on 294 real movable instances), `H-C03` (guard `ROLE_CHASER` reachable past 1.0 m with claim persistence), `H-C04` (explicit data-only `junction`/`acoustic_portal`/component-only `magnetic_lock` handlers; `deferred_families()` empty; magnetic_lock/secret-bookcase producer-scope census), `H-C05` (respawn prompt leak, KO seeding/disconnects, skull font, bounded toast queue), `H-C06` (deterministic M2.3 settle gate; `--fixed-fps 10` removed from `run_final_gates.sh`), plus `H-M21`, `H-H19`, `H-H20`, `H-L05`. Five new suites registered as `166`–`170` (M2, guard chaser, loader, deferred devices, respawn) and `w2_needs_strict` extended to `162..170`; the loader lane's suite-70.9 replacement asserts empty deferred families and `family_count("junction") == 11`. Issue #341 item 6 fixed the procedure's Wave 1 lane IDs.
+
+**Verification (live, one serialized run at `ef2a9873`, no outer lock):**
+`make check-fast && make test-producers && make gate-ratchet` → `scripts checked: 302, broken: 0`; `PASS: 166`–`PASS: 170`; `SUMMARY: fails=0` (387 `PASS:` lines); `UI_STRINGS GATE PASS routed=381 authored=279 invented=102`; `Disk-backed content coverage: 12664/12703 (99.7%) ... unexpected 0`; `AUDIT PASS`; `gate_manifest.py`: `tracked=164 reachable=125 retired=39 orphans=0`; `GATE_RATCHET: PASS`; all three exit `0`. Full evidence: `docs/reports/wave1-20261204.md`; local logs `/tmp/opencode/audit-wave1-integration/` (git-ignored).
+
+**Ratchet:** `compile.checked 295 → 302`, `run_tests.passes 380 → 387` (measured `387`), `gate_manifest tracked/reachable 160/121 → 164/125`; `m2.passes` stays `21` (suite `166` registered, `M2_SUMMARY: fails=0`); `measured_on=ef2a9873`. `E2E` unchanged and not re-run. No producer changed; `make normalize` was not run.
+
+**Not verified in Wave 1:** full 72-gate `build/qa/run_final_gates.sh`, all E2E tiers, `runtime_smoke.sh`, GPU captures and `make linux-build`/`linux-stamp-verify`.
+
+**Next:** the Sentinel merges the integration branch; start Wave 2 (`HEAD` HIGH findings, audit §3.2) with a full 72-gate re-measure. The remaining low findings `INF-L01`/`INF-L02` are still open and not in Wave 1 scope.
+
 ## Session 2026-12-04 — Wave 0 finite audit loop on `feat/parity-batch-all` (integrated, not merged)
 
 **Machine state:** the run's isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave0/w0-integrate-and-gate`), branch `teamwork/audit-20261204-wave0-w0-integrate-and-gate`, base `5d142036`, reconciliation commit `5cdf216a` plus the ratchet/docs child. No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).

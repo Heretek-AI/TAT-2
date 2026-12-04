@@ -17,7 +17,10 @@ Covers, against the real generated data (stdlib only, no Godot):
   Thief-path gear montage of the same shape;
 * the Lane 8 verdict inputs: ``AN_ThiefNisha_Zipwire_Dangle_Idle`` and the
   full 1P ``AN_ThiefNisha_Zipwire__Reload_Montage`` are parsed (manifest +
-  meta present) but consumed by no consumer table.
+  meta present) but bound by no consumer table. The ``#277`` census/metadata
+  tables (``PLAYED_MONTAGE_LENGTHS`` / ``UNUSED_MONTAGE_FAMILIES``) describe a
+  clip, so they are excluded from the consumer scan; the full 1P montage is
+  pinned as a census entry while remaining unconsumed.
 
 Value pins use the exact authored numbers so a silent producer or table
 change fails here, not in Godot at runtime. Guard tables (``CLUB_CLIPS`` /
@@ -70,6 +73,19 @@ def _table_block(src: str, name: str) -> str:
     raise SystemExit(f"FAIL: table {name} block does not terminate")
 
 
+def _strip_metadata_tables(src: str, names: tuple[str, ...]) -> str:
+    """Source with the ``#277`` census/metadata tables removed.
+
+    ``PLAYED_MONTAGE_LENGTHS`` and ``UNUSED_MONTAGE_FAMILIES`` name clips to
+    describe or verify them; they are not consumers. Leaving them in the scan
+    made the parsed-but-unconsumed assertion fail once the lane recorded the 1P
+    reload montage in the census, even though no consumer table binds it.
+    """
+    for name in names:
+        src = src.replace(_table_block(src, name), "")
+    return src
+
+
 def main() -> int:
     src = LIB.read_text(encoding="utf-8")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -83,7 +99,15 @@ def main() -> int:
     meta_clips = meta.get("clips", {})
     check(isinstance(meta_clips, dict) and len(meta_clips) > 0, "meta clips present")
 
-    consumed_all = set(re.findall(r'"(AN_[^"]+)"', src))
+    consumed_all = set(
+        re.findall(
+            r'"(AN_[^"]+)"',
+            _strip_metadata_tables(
+                src, ("PLAYED_MONTAGE_LENGTHS", "UNUSED_MONTAGE_FAMILIES")
+            ),
+        )
+    )
+    played_census = _table_block(src, "PLAYED_MONTAGE_LENGTHS")
 
     lane_tables = ["FP_CLIPS", "FP_TOOL_CLIPS", "GEAR_CLIPS", "TP_CRANK_CLIPS"]
     lane_clips: dict[str, str] = {}
@@ -233,14 +257,25 @@ def main() -> int:
 
     # Parsed-but-unconsumed: hang pose and full 1P montage exist but no
     # consumer table references them (the port holds CastIdle on hang and
-    # loops the Reload_Loop excerpt for the whole 6 s crank).
+    # loops the Reload_Loop excerpt for the whole 6 s crank). The full 1P
+    # montage is named by the played-montage census (it is the source montage
+    # whose Loop section plays), which is why the census tables are excluded
+    # from the consumer scan above.
     for clip in (
         "AN_ThiefNisha_Zipwire_Dangle_Idle",
         "AN_ThiefNisha_Zipwire__Reload_Montage",
     ):
         check(clip in manifest_names, f"parsed: {clip} in manifest")
         check(clip in meta_clips, f"parsed: {clip} in meta")
-        check(clip not in consumed_all, f"unconsumed: {clip} in no table")
+        check(clip not in consumed_all, f"unconsumed: {clip} in no consumer table")
+    check(
+        '"AN_ThiefNisha_Zipwire__Reload_Montage"' in played_census,
+        "full 1P montage is a played-montage census entry, not a consumer",
+    )
+    check(
+        '"AN_ThiefNisha_Zipwire_Dangle_Idle"' not in played_census,
+        "Dangle_Idle is absent from the played-montage census",
+    )
 
     print(f"ANIM_CONSUMER_PINS SUMMARY: passed={PASSED}")
     return 0

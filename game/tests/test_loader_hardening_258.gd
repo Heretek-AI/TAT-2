@@ -53,14 +53,25 @@ func _run() -> void:
 	var short_basis: Basis = ll.call("_record_basis", [1.0, 0.0]) as Basis
 	_check(short_basis == Basis.IDENTITY, "short basis -> identity")
 
-	# 5. Async parent-liveness gate.
+	# 5. Async parent-liveness gate. The gate keeps its typed `parent: Node3D`
+	# parameter, so a disposed instance cannot be passed through `call()` (the
+	# engine rejects a previously-freed argument before the body runs). Assert
+	# the two halves of the contract directly instead: `queue_free()` + a frame
+	# really disposes the node, and the gate's `is_instance_valid` predicate
+	# rejects an invalid parent without throwing.
 	var alive: Node3D = Node3D.new()
 	root.add_child(alive)
 	_check(bool(ll.call("_async_parent_alive", alive, "parse")), "live parent passes")
+	var alive_id: int = alive.get_instance_id()
 	root.remove_child(alive)
 	alive.queue_free()
 	await process_frame
 	_check(not is_instance_valid(alive), "freed parent aborts (validity checked, not passed)")
+	_check(not is_instance_id_valid(alive_id), "freed parent instance id is no longer valid")
+	_check(
+		not bool(ll.call("_async_parent_alive", null, "parse")),
+		"invalid parent is rejected by the async gate"
+	)
 
 	# 6. Beam card static guard.
 	var bad_card: Transform3D = ll.call("beam_card_transform", {"pos": [1]}) as Transform3D

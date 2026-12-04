@@ -12,9 +12,10 @@ extends Node3D
 ##
 ## Open timeline (`KF096`): the wheel spins ~1.2 s first, then the leaf slides
 ## `slide_distance_m` (-3.0 single, -2.75 double) over `slide_seconds` (8.0,
-## cubic ease in/out). Completion emits `GameState.vault_opened` and plays the
-## `opening_vault` VO cue. `single_starts_open` / `double_always_open`
-## initialize open and unlocked.
+## cubic ease in/out). Double variants part their two leaves either side of the
+## centre. Completion emits this node's `opened` and `GameState.vault_opened`
+## and plays the `opening_vault` VO cue. `single_starts_open` /
+## `double_always_open` initialize open and unlocked.
 
 signal opened(door_id: String)
 
@@ -186,7 +187,8 @@ func _apply_open_pose() -> void:
 	var off: float = slide_distance_m if is_open else 0.0
 	_leaf_root.position.x = off
 	if _leaf_b != null and is_instance_valid(_leaf_b):
-		_leaf_b.position.x = off
+		# Double doors part at the centre: the second leaf mirrors the first.
+		_leaf_b.position.x = -off
 	_update_blocker()
 
 
@@ -283,9 +285,14 @@ func tick(delta: float) -> void:
 	if not _opening or not awake or not alive:
 		return
 	if _spin_t < SPIN_SECONDS:
-		_spin_t = minf(_spin_t + delta, SPIN_SECONDS)
+		# Consume only the spin portion of this step; the remainder belongs to
+		# the slide phase. Adding the full `delta` to both would double-count
+		# the frame that crosses the 1.2 s boundary.
+		var spin_step: float = minf(delta, SPIN_SECONDS - _spin_t)
+		_spin_t += spin_step
 		if _wheel != null and is_instance_valid(_wheel):
-			_wheel.rotation.z += delta * TAU / maxf(SPIN_SECONDS, 0.01)
+			_wheel.rotation.z += spin_step * TAU / maxf(SPIN_SECONDS, 0.01)
+		delta -= spin_step
 		if _spin_t < SPIN_SECONDS:
 			return
 	_slide_t += delta
@@ -294,12 +301,13 @@ func tick(delta: float) -> void:
 	if _leaf_root != null and is_instance_valid(_leaf_root):
 		_leaf_root.position.x = slide_distance_m * eased
 	if _leaf_b != null and is_instance_valid(_leaf_b):
-		_leaf_b.position.x = slide_distance_m * eased
+		_leaf_b.position.x = -slide_distance_m * eased
 	if t >= 1.0:
 		_opening = false
 		is_open = true
 		locked = false
 		_update_blocker()
+		opened.emit(device_id)
 		if GameState.has_signal("vault_opened"):
 			GameState.emit_signal("vault_opened", device_id)
 		if AudioManager != null and AudioManager.has_method("play_vo_cue"):

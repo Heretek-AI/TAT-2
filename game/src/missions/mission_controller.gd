@@ -5586,8 +5586,6 @@ func _start_endgame(reason: String = "") -> bool:
 		" window_s=", GameState.endgame_time_limit, " doors=", activated,
 		"/", GameState.escape_markers.size()
 	)
-	if hud != null and hud.has_method("show_toast"):
-		hud.call("show_toast", UIStringsScript.loc("THE MAGIC DOOR HAS BEEN SUMMONED")) ## PORT COPY (no authored row)
 	# Lane B2 (#335): endgame objective-complete toast alongside portal
 	# activation. Batch 1's revert toast (QuestObjectiveUncomplete) is untouched.
 	if hud != null and hud.has_method("show_stacked_toast"):

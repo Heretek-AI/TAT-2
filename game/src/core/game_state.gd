@@ -784,9 +784,20 @@ func has_matching_key(key_tag: String) -> bool:
 			if held.begins_with("Item.Key.Vault."):
 				return false
 		return true
-	if tag.begins_with("Item.Key.Guildhall"):
+	# Authored `.tatlevel.json` tags carry the building namespace
+	# (`Item.Key.Buildings.Guildhall` / `Item.Key.Buildings.OldManor`); the
+	# shorter `Item.Key.Guildhall.*` / `Item.Key.OldManor.*` forms stay for
+	# older content and tests.
+	if (
+		tag.begins_with("Item.Key.Guildhall")
+		or tag.begins_with("Item.Key.Buildings.Guildhall")
+	):
 		return has_stolen_key("key_guildhall")
-	if tag.begins_with("Item.Key.OldManor") or tag.begins_with("Item.Key.Manor"):
+	if (
+		tag.begins_with("Item.Key.OldManor")
+		or tag.begins_with("Item.Key.Manor")
+		or tag.begins_with("Item.Key.Buildings.OldManor")
+	):
 		return has_stolen_key("key_manor")
 	return false
 
@@ -813,9 +824,16 @@ func key_display_name_for_tag(key_tag: String) -> String:
 		return ""
 	if tag.begins_with("Item.Key.Vault."):
 		return stolen_key_display_name("key_vault")
-	if tag.begins_with("Item.Key.Guildhall"):
+	if (
+		tag.begins_with("Item.Key.Guildhall")
+		or tag.begins_with("Item.Key.Buildings.Guildhall")
+	):
 		return stolen_key_display_name("key_guildhall")
-	if tag.begins_with("Item.Key.OldManor") or tag.begins_with("Item.Key.Manor"):
+	if (
+		tag.begins_with("Item.Key.OldManor")
+		or tag.begins_with("Item.Key.Manor")
+		or tag.begins_with("Item.Key.Buildings.OldManor")
+	):
 		return stolen_key_display_name("key_manor")
 	if tag.begins_with("Item.Key."):
 		var parts: PackedStringArray = tag.split(".")

@@ -286,13 +286,31 @@ func _save_breakdown_checks() -> void:
 		"B2.25 xp_before/after bracket the award")
 	_check(int(detail.get("level_after", 0)) >= int(detail.get("level_before", 0)),
 		"B2.26 level_before/after recorded")
+	# H-H09 / KF104-KF105: the Steam "Contract Inactive" (No Contract) getaway
+	# still earns XP: Getaway Successful 100 + Mission 20 + Major Loot 12 +
+	# Minor Loot 18 = +150 for the reference run. This synthetic run is the
+	# 121 base (20 contract + 20 mission + 80 getaway + 1 time) + 10 loot XP
+	# (1 major x 6 + 2 minor x 2), and writes no contract completion row.
+	var cc_before_free: Dictionary = (data.get("completed_contracts", {}) as Dictionary).duplicate(true)
+	var xp_before_free: int = int(data.get("xp", 0))
 	gs.set("free_play", true)
 	ss.call("record_contract_complete", 2, 625, true)
 	var free_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
-	_check(int(free_detail.get("awarded", -1)) == 0 and str(free_detail.get("reason", "")) == "free_play",
-		"B2.27 no-credit run still records awarded=0 + reason")
+	var free_cc: Dictionary = data.get("completed_contracts", {}) as Dictionary
+	_check(int(free_detail.get("awarded", -1)) == 131 and str(free_detail.get("reason", "")) == "credited",
+		"B2.27 No Contract getaway credits the loot-inclusive award (KF104-KF105: 121 base + 10 loot = 131)")
+	_check(int(data.get("xp", 0)) - xp_before_free == 131 and str(free_cc) == str(cc_before_free),
+		"B2.27b No Contract banks XP but writes no completion row")
 	_check(bool(free_detail.get("no_contract", false)) == true,
-		"B2.28 no-credit run flags no_contract")
+		"B2.28 No Contract flags no_contract")
+	# A first-class Cleanout still records the authored named zero.
+	gs.set("free_play", false)
+	gs.set("cleanout_run", true)
+	ss.call("record_contract_complete", 2, 625, true)
+	var clean_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
+	_check(int(clean_detail.get("awarded", -1)) == 0 and str(clean_detail.get("reason", "")) == "cleanout" and bool(clean_detail.get("no_contract", false)),
+		"B2.28b Cleanout still records awarded=0 reason=cleanout + no_contract")
+	gs.set("cleanout_run", false)
 	gs.set("free_play", bool(gs_snap["free"]))
 	gs.set("cleanout_run", bool(gs_snap["clean"]))
 	gs.set("active_mission_id", str(gs_snap["mid"]))

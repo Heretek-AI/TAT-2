@@ -11,8 +11,9 @@ extends RefCounted
 ## - escape banking plus idempotency through `SaveSystem.bank_payout` itself,
 ##   not through the handler's own guard (RE-N-08 / E2E S2-10);
 ## - #96 no-credit escape binding: a Cleanout escape banks the haul but writes
-##   no completion row and no XP (named `cleanout`); a free-play escape banks 0
-##   with no row and no XP (named `free_play`) — both through `_finish_run`;
+##   no completion row and no XP (named `cleanout`); a No Contract (free-play)
+##   escape banks 0, writes no row, but earns the authored XP (KF104-KF105) —
+##   both through `_finish_run`;
 ## - the host-authoritative co-op run outcome: host banks once and broadcasts,
 ##   a client resolves from the host's banked record, a client extraction is
 ##   routed as a request and never resolved locally (RE-N-11).
@@ -528,22 +529,22 @@ func _check_escape_banking(problems: Array[String]) -> void:
 
 ## #96 contract binding + noisy no-credit, end to end through `_finish_run`.
 ## The escape path is identical for every mode — `record_contract_complete()`
-## owns the `run_credits_contract()` gate — so a Cleanout escape banks the
-## haul but writes no completion row and no XP (named `cleanout`), and a
-## free-play escape banks 0 with no row and no XP (named `free_play`). The run
-## still resolves victory/resolved; only the campaign credit is withheld, and
-## it is named instead of silent.
+## owns the `run_credits_contract()` gate. A Cleanout escape banks the haul
+## but writes no completion row and no XP (named `cleanout`). A No Contract
+## (free-play, "Contract Inactive") escape banks 0, writes no completion row,
+## but DOES earn the authored getaway/mission/loot XP (KF104-KF105). The run
+## still resolves victory/resolved; only the contract row is withheld.
 func _check_no_credit_escape(problems: Array[String]) -> void:
 	var before_count: int = problems.size()
 	# Staged: stashed 750 + carried 1000 (major), ghost (never spotted) for a
 	# 1.25 stealth multiplier: score 1250, money_taken 2000 either way.
-	_no_credit_case(problems, "cleanout", true, false, "cleanout", 2000)
-	_no_credit_case(problems, "free_play", false, true, "free_play", 0)
+	_no_credit_case(problems, "cleanout", true, false, "cleanout", 2000, false)
+	_no_credit_case(problems, "free_play", false, true, "credited", 0, true)
 	if problems.size() == before_count:
-		print("PASS: T02-B no-credit escapes bind the mode (haul/no-haul banked, no row, named zero XP)")
+		print("PASS: T02-B no-credit escapes bind the mode (haul/no-haul banked, no row, Cleanout zero XP, No Contract credited)")
 
 
-func _no_credit_case(problems: Array[String], label: String, cleanout: bool, free_play: bool, reason: String, want_banked: int) -> void:
+func _no_credit_case(problems: Array[String], label: String, cleanout: bool, free_play: bool, reason: String, want_banked: int, credits_xp: bool) -> void:
 	var run_id: String = "t02-b-nocredit-%s-%d" % [label, Time.get_ticks_usec()]
 	_stage_run("guildhall", 2, 750, 1000, run_id)
 	if cleanout:
@@ -565,11 +566,18 @@ func _no_credit_case(problems: Array[String], label: String, cleanout: bool, fre
 	var cc_after: Dictionary = (SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary
 	_expect(problems, str(cc_after) == str(cc_before),
 		"%s escape wrote a completion row: %s (want %s)" % [label, str(cc_after), str(cc_before)])
-	_expect(problems, int((SaveSystem.data as Dictionary).get("xp", 0)) == xp_before,
-		"%s escape changed xp" % label)
+	var xp_after: int = int((SaveSystem.data as Dictionary).get("xp", 0))
 	var detail: Dictionary = SaveSystem.call("last_xp_award_detail") as Dictionary
-	_expect(problems, int(detail.get("awarded", -1)) == 0 and str(detail.get("reason", "")) == reason,
-		"%s escape xp detail=%s (want awarded=0 reason=%s)" % [label, str(detail), reason])
+	if credits_xp:
+		_expect(problems, xp_after > xp_before and int(detail.get("awarded", -1)) == xp_after - xp_before
+			and str(detail.get("reason", "")) == reason and bool(detail.get("no_contract", false)),
+			"%s No Contract escape awards XP and flags no_contract (KF104-KF105): xp %d -> %d detail=%s" % [
+				label, xp_before, xp_after, str(detail)])
+	else:
+		_expect(problems, xp_after == xp_before,
+			"%s escape changed xp" % label)
+		_expect(problems, int(detail.get("awarded", -1)) == 0 and str(detail.get("reason", "")) == reason,
+			"%s escape xp detail=%s (want awarded=0 reason=%s)" % [label, str(detail), reason])
 	_expect(problems, GameState.state == "victory", "%s escape state=%s (want victory)" % [label, GameState.state])
 	_expect(problems, GameState.phase == GameState.PHASE_RESOLVED, "%s escape phase=%s (want resolved)" % [label, GameState.phase])
 	mc.free()

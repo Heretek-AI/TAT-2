@@ -446,7 +446,7 @@ func _initialize() -> void:
 	await _wait(2)
 	gs.set("escape_markers", [])
 
-	# --- S5.9 free play banks nothing on extraction -------------------------
+	# --- S5.9 free play banks nothing but credits No Contract XP ------------
 	var ss: Node = root.get_node_or_null("/root/SaveSystem")
 	var save_data: Dictionary = ss.get("data") as Dictionary
 	var before_completed: Dictionary = (save_data.get("completed_contracts", {}) as Dictionary).duplicate(true)
@@ -466,12 +466,17 @@ func _initialize() -> void:
 	bank_mc.set("contract_info", {"title": "Cleanout Heist"})
 	bank_mc.call("_on_extracted")
 	await _wait(2)
-	var no_write: bool = (save_data.get("completed_contracts", {}) as Dictionary) == before_completed \
-		and int(save_data.get("xp", 0)) == before_xp
+	var no_row: bool = (save_data.get("completed_contracts", {}) as Dictionary) == before_completed
 	var no_currency: bool = int(save_data.get("currency", 0)) == before_currency
-	_check(no_write and no_currency,
-		"S5.9 free-play extraction writes no contract and banks no currency",
-		"S5.9 free-play no_contract_write=%s no_currency_bank=%s" % [str(no_write), str(no_currency)])
+	var xp_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
+	var credited: bool = int(save_data.get("xp", 0)) > before_xp \
+		and int(xp_detail.get("awarded", 0)) == int(save_data.get("xp", 0)) - before_xp \
+		and bool(xp_detail.get("no_contract", false)) \
+		and str(xp_detail.get("reason", "")) == "credited"
+	_check(no_row and no_currency and credited,
+		"S5.9 free-play extraction writes no contract, banks no currency, and credits No Contract XP (KF104-KF105)",
+		"S5.9 free-play no_contract_row=%s no_currency_bank=%s xp %d -> %d detail=%s" % [
+			str(no_row), str(no_currency), before_xp, int(save_data.get("xp", 0)), str(xp_detail)])
 	bank_mc.free()
 
 	# --- S5.10 HUD countdown + door warning --------------------------------

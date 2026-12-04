@@ -6,9 +6,9 @@ extends SceneTree
 ##   1. the level-25 cap with XP preserved (fresh, v8-migrated and 500k-XP saves);
 ##   2. the authored CT_XPToLevel thresholds 1..25 and the 44,500 cumulative;
 ##   3. the authored XP award (20+20+80, difficulty x1/x2/x3, time bonus, FTUE
-##      +60, free play nothing, score kept only for the record), the proven
-##      Easy/Normal/Hard ordinal join, and the named no-XP record on every
-##      no-credit path (free play / Cleanout / side mission);
+##      +60, No Contract XP per KF104-KF105, score kept only for the record),
+##      the proven Easy/Normal/Hard ordinal join, and the named no-XP record
+##      on the Cleanout / side-mission paths;
 ##   4. endgame precedence: KF13 1200 s always wins for LootTheRoom, the
 ##      authored ladder 1200/600/300 wins for the other missions, no published
 ##      index keeps the QG plan, and the run clock reaches the ladder through
@@ -325,14 +325,18 @@ func _check_award() -> void:
 			Progression.ftue_level_up_xp_categories().size(),
 			str(Progression.ftue_level_up_xp_is_on_top_of_regular_xp())])
 
-	# Free play never banks progression, even on a direct call.
+	# H-H09 / KF104-KF105: the authored "Contract Inactive" (free-play)
+	# getaway still earns XP; it only withholds the completion row.
 	var before: int = _xp(sv)
 	gs.set("free_play", true)
 	sv.call("record_contract_complete", 2, 625, true)
 	gs.set("free_play", false)
-	_check(_xp(sv) == before,
-		"W9.3e free play awards nothing (xp unchanged)",
-		"W9.3e free play changed xp %d -> %d" % [before, _xp(sv)])
+	var free_e_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
+	_check(_xp(sv) > before and int(free_e_detail.get("awarded", 0)) == _xp(sv) - before
+			and bool(free_e_detail.get("no_contract", false))
+			and str(free_e_detail.get("reason", "")) == "credited",
+		"W9.3e No Contract (free play) still earns XP and flags no_contract (KF104-KF105)",
+		"W9.3e free play xp %d -> %d detail=%s" % [before, _xp(sv), str(free_e_detail)])
 
 	# The score argument survives only in the completion record.
 	gs.set("elapsed_sec", 0.0)
@@ -383,14 +387,9 @@ func _check_award() -> void:
 		"W9.3i detail=%s delta=%d" % [str(credited_detail), credited])
 
 	var xp_before: int = _xp(sv)
-	gs.set("free_play", true)
-	gs.set("cleanout_run", false)
-	gs.set("active_mission_id", "")
-	sv.call("record_contract_complete", 2, 625, true)
-	var free_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
-	var free_ok: bool = _xp(sv) == xp_before and str(free_detail.get("reason", "")) == "free_play"
 	gs.set("free_play", false)
 	gs.set("cleanout_run", true)
+	gs.set("active_mission_id", "")
 	sv.call("record_contract_complete", 2, 625, true)
 	var clean_detail: Dictionary = sv.call("last_xp_award_detail") as Dictionary
 	var clean_ok: bool = _xp(sv) == xp_before and str(clean_detail.get("reason", "")) == "cleanout"
@@ -401,10 +400,10 @@ func _check_award() -> void:
 	var side_ok: bool = _xp(sv) == xp_before \
 		and str(side_detail.get("reason", "")).begins_with("side_mission:")
 	gs.set("active_mission_id", "")
-	_check(free_ok and clean_ok and side_ok,
-		"W9.3j no-credit runs bank nothing AND name the mode (free_play / cleanout / side_mission:...)",
-		"W9.3j free=%s clean=%s side=%s xp=%d (want %d)" % [
-			str(free_detail), str(clean_detail), str(side_detail), _xp(sv), xp_before])
+	_check(clean_ok and side_ok,
+		"W9.3j no-credit runs bank nothing AND name the mode (cleanout / side_mission:...)",
+		"W9.3j clean=%s side=%s xp=%d (want %d)" % [
+			str(clean_detail), str(side_detail), _xp(sv), xp_before])
 
 	# #100 follow-up: the credited record stores what the profile gains, not
 	# the pre-clamp calculation. At xp=999990 a non-FTUE Novice completion

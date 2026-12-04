@@ -93,6 +93,7 @@ func _run() -> void:
 	_check_hh03_merge_failure(ll, host)
 	await _check_hh04_safe_room(ll, host)
 	_check_hh05_light_plan(ll)
+	await _check_hh05_live_wall(ll, host)
 
 	ll.queue_free()
 	host.queue_free()
@@ -271,3 +272,91 @@ func _check_hh05_light_plan(ll: Node) -> void:
 	_check(_selected(aware, wall_ordered[2]),
 		"wall-aware spill treats the wall-occluded bubble as dark",
 		"wall-aware plan kept the occluded bubble covered")
+
+
+## H-H05 live wiring. The live planner helper (`_plan_lights`, used by both
+## `_add_lights` and `load_sublevels_async`) must hand the real world ray query to
+## `plan_light_selection`, not leave the invalid default in place. A tiny static
+## world with one authored-style wall proves the query occludes, and the live
+## sync and async paths record `wall_aware`.
+func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
+	# Authored-style static blocker on layer 1 at x = 30, tall enough to cross
+	# the lifted light-height ray. All segments stay inside WALL_QUERY_MAX_M.
+	var wall := StaticBody3D.new()
+	wall.name = "W2Wall"
+	wall.collision_layer = 1
+	wall.collision_mask = 0
+	wall.position = Vector3(30.0, 4.0, 0.0)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.4, 8.0, 20.0)
+	shape.shape = box
+	wall.add_child(shape)
+	host.add_child(wall)
+	await physics_frame
+	await physics_frame
+
+	var query: Callable = ll.call("_wall_query_for", host) as Callable
+	_check(query.is_valid(), "live wall query helper returns a valid Callable",
+		"wall query helper returned an invalid Callable")
+	_check(bool(query.call(Vector3(0.0, 2.0, 0.0), Vector3(40.0, 2.0, 0.0))),
+		"live wall query reports an occluded segment",
+		"live wall query missed the authored wall")
+	_check(not bool(query.call(Vector3(0.0, 2.0, 0.0), Vector3(20.0, 2.0, 0.0))),
+		"live wall query leaves an open segment clear",
+		"live wall query falsely blocked an open segment")
+
+	var live_ordered: Array = [
+		_mk_light([0.0, 2.0, 0.0], 100.0, 300.0),
+		_mk_light([20.0, 2.0, 0.0], 50.0, 30.0),
+		_mk_light([40.0, 2.0, 0.0], 10.0, 30.0),
+	]
+	var live_plan: Dictionary = ll.call("_plan_lights", live_ordered, 2, "old_manor", host) as Dictionary
+	var live_stats: Dictionary = live_plan.get("stats", {}) as Dictionary
+	_check(bool(live_stats.get("wall_aware", false)),
+		"live light plan is wall-aware when a world exists",
+		"live light plan reported wall_aware=false")
+	_check((live_plan.get("wall_query", Callable()) as Callable).is_valid(),
+		"live light plan carries the real wall query",
+		"live light plan carried an invalid wall query")
+	_check(_selected(live_plan, live_ordered[2]),
+		"live wall-aware plan lights the occluded bubble",
+		"live wall-aware plan left the occluded bubble dark")
+	var blind_plan: Dictionary = ll.call("plan_light_selection", live_ordered, 2, "old_manor") as Dictionary
+	_check(not _selected(blind_plan, live_ordered[2]),
+		"wall-blind control leaves the occluded bubble covered",
+		"wall-blind control selected the occluded bubble")
+
+	var add_ctx: Dictionary = {"map_hint": "old_manor"}
+	ll.call("_add_lights", [], host, null, 8, add_ctx)
+	_check(bool(add_ctx.get("light_wall_aware", false)),
+		"live _add_lights supplies the world wall query",
+		"_add_lights reported wall_aware=false")
+
+	# Async live path: a tiny authored level whose three lights straddle the same
+	# wall. The loader must plan with the world query and export the marker.
+	var level_path: String = _write_level("w2_wall_lights", {
+		"lights": [
+			{"type": "PointLightComponent", "intensity": 100.0, "radius": 300.0,
+				"pos": [0.0, 2.0, 0.0], "visible": true},
+			{"type": "PointLightComponent", "intensity": 50.0, "radius": 30.0,
+				"pos": [20.0, 2.0, 0.0], "visible": true},
+			{"type": "PointLightComponent", "intensity": 10.0, "radius": 30.0,
+				"pos": [40.0, 2.0, 0.0], "visible": true},
+		],
+	})
+	if level_path != "":
+		var async_host := Node3D.new()
+		async_host.name = "W2AsyncWallHost"
+		root.add_child(async_host)
+		var paths: Array = [level_path]
+		var res_v: Variant = await ll.call("load_sublevels_async", paths, async_host, null, 2, false)
+		var res: Dictionary = res_v as Dictionary
+		_check(bool(res.get("light_wall_aware", false)),
+			"live load_sublevels_async supplies the world wall query",
+			"async light plan reported wall_aware=false")
+		async_host.queue_free()
+		_delete_level(level_path)
+	else:
+		_check(false, "async wall-level fixture written", "could not write the async wall-level fixture")
+	await process_frame

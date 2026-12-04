@@ -521,6 +521,15 @@ const PROTECTED_LIGHT_RADII: Array[float] = [10.0, 2.0, 2.0]
 const HERO_LIGHT_POINT: Vector3 = Vector3(10.0, 26.0, 49.8)
 const HERO_LIGHT_RADIUS_M: float = 10.0
 const HERO_LIGHT_MAP_HINT: String = "guildhall"
+## H-H05 wall query. Authored collision and blocking volumes sit on layer 1
+## (`_build_volumes` sets `collision_layer = 1`), so the live light planner casts
+## against that static world only. The ray is lifted off the floor (a shared
+## floor slab must not read as a wall) and capped, so an absurd authored radius
+## cannot turn the query into a map-wide ray.
+const WALL_QUERY_LAYER_MASK: int = 1
+const WALL_QUERY_LIFT_M: float = 0.35
+const WALL_QUERY_MAX_M: float = 40.0
+const WALL_QUERY_MIN_M: float = 0.05
 
 ## Level-component runtime (decals / rect lights / volumes / splines) ---------
 ## UE decals project along their local +X (DecalActor arrow axis); Godot
@@ -6899,10 +6908,56 @@ func _prioritize_lights(pending_lights: Array, focus_points: Array) -> Array:
 	return ordered
 
 
+## H-H05: the live segment-occlusion query the light planner uses. Returns an
+## invalid Callable when there is no world (fail open: the planner keeps the
+## wall-blind Euclidean rule), otherwise a `(from, to) -> bool` that raycasts the
+## static world on `WALL_QUERY_LAYER_MASK`. Called by both live light paths
+## (`_add_lights` sync and `load_sublevels_async`) through `_plan_lights`.
+func _wall_query_for(parent: Node3D) -> Callable:
+	if parent == null or not is_instance_valid(parent):
+		return Callable()
+	var world: World3D = parent.get_world_3d()
+	if world == null:
+		return Callable()
+	return func(from: Vector3, to: Vector3) -> bool:
+		var state: PhysicsDirectSpaceState3D = world.direct_space_state
+		if state == null:
+			return false
+		var a: Vector3 = from + Vector3.UP * WALL_QUERY_LIFT_M
+		var b: Vector3 = to + Vector3.UP * WALL_QUERY_LIFT_M
+		var span: Vector3 = b - a
+		var dist: float = span.length()
+		if dist <= WALL_QUERY_MIN_M:
+			return false
+		var reach: float = minf(dist, WALL_QUERY_MAX_M)
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			a, a + span / dist * reach, WALL_QUERY_LAYER_MASK)
+		query.collide_with_areas = false
+		query.collide_with_bodies = true
+		var hit: Dictionary = state.intersect_ray(query)
+		return not hit.is_empty()
+
+
+## H-H05: one light plan for both live loader paths. It builds the real world
+## wall query from `parent`, hands it to `plan_light_selection`, and records
+## whether the query is live (`stats.wall_aware`) so a probe can prove the live
+## call sites passed it. `plan_light_selection` itself stays fail-open for the
+## 3-argument test/perf callers.
+func _plan_lights(ordered: Array, max_lights: int, map_hint: String, parent: Node3D) -> Dictionary:
+	var wall_query: Callable = _wall_query_for(parent)
+	var plan: Dictionary = plan_light_selection(ordered, max_lights, map_hint, wall_query)
+	var stats: Dictionary = plan.get("stats", {}) as Dictionary
+	stats["wall_aware"] = wall_query.is_valid()
+	plan["stats"] = stats
+	plan["wall_query"] = wall_query
+	return plan
+
+
 func _add_lights(pending_lights: Array, parent: Node3D, light_probe: Node, max_lights: int, ctx: Dictionary, focus_points: Array = []) -> void:
 	var ordered: Array = _prioritize_lights(pending_lights, focus_points)
 	var map_hint: String = str(ctx.get("map_hint", ""))
-	var plan: Dictionary = plan_light_selection(ordered, max_lights, map_hint)
+	var plan: Dictionary = _plan_lights(ordered, max_lights, map_hint, parent)
+	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
 	var selection: Array = plan["selection"] as Array
 	var stats: Dictionary = plan["stats"] as Dictionary
 	var added: int = 0
@@ -7160,8 +7215,8 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wal
 
 ## Budget cut used by _add_lights and the perf tests. Thin wrapper over
 ## plan_light_selection so the policy has exactly one implementation.
-func _select_lights(ordered: Array, max_lights: int, map_hint: String) -> Array:
-	return plan_light_selection(ordered, max_lights, map_hint)["selection"] as Array
+func _select_lights(ordered: Array, max_lights: int, map_hint: String, wall_query: Callable = Callable()) -> Array:
+	return plan_light_selection(ordered, max_lights, map_hint, wall_query)["selection"] as Array
 
 
 ## One line per load, printed only when the cap actually bites (the Guildhall),
@@ -7430,6 +7485,8 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["civilian_spawn_count"] = (result.get("civilian_spawns", []) as Array).size()
 	result["light_count"] = int(ctx.get("light_count", 0))
 	result["light_allocation"] = (ctx.get("light_allocation", {}) as Dictionary).duplicate()
+	# H-H05: prove the live light plan was handed the world wall query.
+	result["light_wall_aware"] = bool(ctx.get("light_wall_aware", false))
 	result["chunk_count"] = int(ctx.get("chunk_count", 0))
 	result["collision_bodies"] = int(ctx.get("collision_bodies", 0))
 	result["collision_shapes"] = int(ctx.get("collision_shapes", 0))
@@ -8631,7 +8688,8 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	# Active RectLights claim budget slots before the generic point lights.
 	_build_rect_lights(acc["rect_lights"], parent, light_probe, ctx, effective_budget)
 	var light_budget: int = mini(pending_lights.size(), maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0))
-	var plan: Dictionary = plan_light_selection(pending_lights, light_budget, str(ctx.get("map_hint", "")))
+	var plan: Dictionary = _plan_lights(pending_lights, light_budget, str(ctx.get("map_hint", "")), parent)
+	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
 	var selection: Array = plan["selection"] as Array
 	var lights_added: int = 0
 	var forced_lights: int = 0

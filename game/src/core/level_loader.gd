@@ -3223,6 +3223,9 @@ func _new_accumulator() -> Dictionary:
 		"niagara": [] as Array,
 		"splines": [] as Array,
 		"seen_lights": {},
+		# H-H04: load-global SafeRoom <-> PlayerStart pairs, merged from every
+		# sublevel so the cross-file link can resolve after the parse.
+		"safe_room_links": {},
 		"result": {
 			"player_spawns": [] as Array[Vector3],
 		"player_spawn_transforms": [] as Array,
@@ -3279,6 +3282,37 @@ func _new_accumulator() -> Dictionary:
 			"post_process": {},
 		},
 	}
+
+
+## H-H04: resolve the authored SafeRoom <-> PlayerStart pairs across every
+## parsed sublevel. `rooms` is the load-global `acc["safe_room_links"]` bucket
+## (`linked_start_name -> {actor, index}`); `result` is the accumulator result
+## whose `player_spawn_transforms` were appended while each file was parsed.
+## The two-way rule matches the in-file path: the room must name the start and
+## the start must name the room back. Returns the number of links newly set.
+## Pure data in, so it is unit-testable without a map load.
+func _resolve_safe_room_links(result: Dictionary, rooms: Dictionary) -> int:
+	var resolved: int = 0
+	for spawn_var: Variant in (result.get("player_spawn_transforms", []) as Array):
+		if not (spawn_var is Dictionary):
+			continue
+		var spawn: Dictionary = spawn_var as Dictionary
+		if bool(spawn.get("safe_room_linked", false)):
+			continue
+		var spawn_name: String = str(spawn.get("name", ""))
+		if spawn_name == "":
+			continue
+		var room_var: Variant = rooms.get(spawn_name, null)
+		if not (room_var is Dictionary):
+			continue
+		var room: Dictionary = room_var as Dictionary
+		if str(spawn.get("safe_room", "")) != str(room.get("actor", "")):
+			continue
+		spawn["safe_room_linked"] = true
+		spawn["safe_room_index"] = int(room.get("index", -1))
+		spawn["safe_room_actor"] = str(room.get("actor", ""))
+		resolved += 1
+	return resolved
 
 
 ## FTUE is a whole-city tutorial map. Give it the larger budget explicitly so
@@ -4455,6 +4489,12 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 	# `SafeRoomIndex` is 0-based (SafeRoom7 = index 6), and the linked start is
 	# the Area7 location.
 	var safe_room_links: Dictionary = {}
+	# H-H04: the room->start pairs must resolve across sublevels (Guildhall_P
+	# authors the BP_TATSafeRoom, Guildhall_Gameplay authors the matching
+	# TATSafeRoomPlayerStart). Keep a load-global bucket in `acc` besides the
+	# per-file one so `_resolve_safe_room_links` can link them after every file
+	# has been parsed.
+	var global_room_links: Dictionary = acc.get("safe_room_links", {}) as Dictionary
 	for a_var: Variant in (data_dict.get("actors", []) as Array):
 		if not (a_var is Dictionary):
 			continue
@@ -4464,10 +4504,14 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		var linked_start: String = str(a_rec.get("safe_room_player_start", ""))
 		if linked_start == "":
 			continue
-		safe_room_links[linked_start] = {
+		var room_link: Dictionary = {
 			"actor": str(a_rec.get("name", "")),
 			"index": int(a_rec.get("safe_room_index", -1)),
 		}
+		safe_room_links[linked_start] = room_link
+		global_room_links[linked_start] = room_link
+	if not global_room_links.is_empty():
+		acc["safe_room_links"] = global_room_links
 
 	for mk in data_dict.get("markers", []):
 		if not (mk is Dictionary):
@@ -6557,6 +6601,20 @@ func _fill_col_path_counts(items: Array, ctx: Dictionary) -> void:
 	_col_path_counts = path_counts
 
 
+## H-H03: shared failure handling for a merged cell node that could not be
+## built. `_prepare_merge_plan` already set `_merge_skip_visual` on every
+## candidate and bumped `merge_nodes`/`merge_cells`; a failed node must undo
+## both so the originals are emitted by the item loop (no silent geometry
+## drop). The async and sync paths call this one helper so they cannot drift.
+func _record_merge_failure(entry: Dictionary, ctx: Dictionary) -> void:
+	for cand_var: Variant in (entry.get("items", []) as Array):
+		var cand_item: Dictionary = (cand_var as Dictionary)["item"] as Dictionary
+		cand_item.erase("_merge_skip_visual")
+	ctx["merge_nodes"] = maxi(int(ctx.get("merge_nodes", 0)) - 1, 0)
+	ctx["merge_cells"] = maxi(int(ctx.get("merge_cells", 0)) - 1, 0)
+	_merge_skip_reason(ctx, "merged_node_failed")
+
+
 func _build_draw_items(items: Array, parent: Node3D, ctx: Dictionary) -> int:
 	_fill_col_path_counts(items, ctx)
 	var plan: Array = _prepare_merge_plan(items, ctx)
@@ -6565,12 +6623,7 @@ func _build_draw_items(items: Array, parent: Node3D, ctx: Dictionary) -> int:
 		var entry: Dictionary = entry_var as Dictionary
 		var merged_instances: int = _build_merged_cell_node(entry, parent, ctx)
 		if merged_instances < 0:
-			for cand_var: Variant in (entry.get("items", []) as Array):
-				var cand_item: Dictionary = (cand_var as Dictionary)["item"] as Dictionary
-				cand_item.erase("_merge_skip_visual")
-			ctx["merge_nodes"] = maxi(int(ctx.get("merge_nodes", 0)) - 1, 0)
-			ctx["merge_cells"] = maxi(int(ctx.get("merge_cells", 0)) - 1, 0)
-			_merge_skip_reason(ctx, "merged_node_failed")
+			_record_merge_failure(entry, ctx)
 		else:
 			total += merged_instances
 	for item_var: Variant in items:
@@ -6926,7 +6979,13 @@ static func light_room_cell(info: Dictionary, cell: float = LIGHT_ROOM_CELL_M) -
 ##      round by round exactly as before. `covered` keeps its exact meaning
 ##      (distinct fair-covered bubbles: the T07 optimality pin), so the forced
 ##      set only ever adds coverage on top of it.
-func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> Dictionary:
+## `wall_query` is the optional H-H05 wall input: a `Callable(from: Vector3,
+## to: Vector3) -> bool` that returns true when the segment is wall-occluded.
+## It defaults to an invalid Callable (fail open), so existing callers keep the
+## old wall-blind Euclidean spill; a caller with world geometry can pass the
+## real query and a light that would only reach a bubble through a wall no
+## longer counts as covering it.
+func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wall_query: Callable = Callable()) -> Dictionary:
 	var budget: int = mini(ordered.size(), max_lights)
 	var forced: Array[int] = []
 	var cell_ranks: Dictionary = {}
@@ -7031,6 +7090,10 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 				continue
 			var kv: Vector3 = Vector3(float(kp[0]), float(kp[1]), float(kp[2]))
 			if pt.distance_to(kv) <= _radius_of.call(kl):
+				# H-H05: a wall between the fixture and the bubble blocks its
+				# spill. No query (invalid Callable) keeps the wall-blind rule.
+				if wall_query.is_valid() and bool(wall_query.call(kv, pt)):
+					continue
 				return true
 		return false
 	var max_swaps: int = keep_target
@@ -7053,8 +7116,10 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 					break
 				var donor_idx: int = int(cell_slot[c_cell])
 				var c_rep: Vector3 = _rep_point.call(c_cell)
-				# Preserve POI interior lamps.
-				if c_rep.x >= -35.0 and c_rep.x <= 54.0 and c_rep.y >= 6.0 and c_rep.y <= 88.0 and c_rep.z >= -75.0 and c_rep.z <= 4.0:
+				# Preserve POI interior lamps. H-H05: those coordinate bounds are
+				# authored for the Guildhall only; applying them on every map
+				# pinned unrelated lamps and left other bubbles dark.
+				if map_hint == "guildhall" and c_rep.x >= -35.0 and c_rep.x <= 54.0 and c_rep.y >= 6.0 and c_rep.y <= 88.0 and c_rep.z >= -75.0 and c_rep.z <= 4.0:
 					continue
 				if not _spill.call(c_rep, donor_idx):
 					continue
@@ -7395,6 +7460,9 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["niagara_sprites"] = int(ctx.get("niagara_sprites", 0))
 	result["niagara_params_applied"] = int(ctx.get("niagara_params_applied", 0))
 	result["niagara_inactive_skipped"] = int(ctx.get("niagara_inactive_skipped", 0))
+	result["niagara_active_instances"] = int(ctx.get("niagara_active_instances", 0))
+	result["niagara_event_gated_instances"] = int(ctx.get("niagara_event_gated_instances", 0))
+	result["niagara_inactive_systems"] = int((ctx.get("niagara_inactive_systems", []) as Array).size())
 	result["gc_layers_enabled"] = bool(ctx.get("gc_layers_enabled", false))
 	result["gc_layers_built"] = int(ctx.get("gc_layers_built", 0))
 	result["gc_leaves_built"] = int(ctx.get("gc_leaves_built", 0))
@@ -7928,15 +7996,17 @@ func _store_level_extras(acc: Dictionary, ctx: Dictionary) -> void:
 ## Never registers bounce fills with light_probe (Suite 36/36b) or group
 ## "den_hand_fills" (Suite 34b), and never mutates ambient_light_energy or
 ## adjustment_brightness (Suites 17 & 34b).
-## Spawn every authored-active Niagara placement as one instanced billboard per
-## placement (T12-VFX; findings RE-E-02/03/04/10/14).
+## Spawn every authored Niagara placement as one instanced billboard per
+## placement (T12-VFX; findings RE-E-02/03/04/10/14). H-H02 retains the
+## event-gated placements too (3,695 authored instead of 1,048): the authored
+## `bAutoActivate` state becomes the culler's initial switch so a device can turn
+## the system on later instead of the loader dropping it.
 ##
 ## Chain of truth, per placement:
 ##   1. `bAutoActivate` on the owning component (decoded from the extraction by
 ##      `niagara_params.gd`); a placement whose own component states a flag wins.
 ##      Placements whose Blueprint inherits the component fall back to the
-##      authored event-gated set (30 systems), so 3,695 authored placements now
-##      resolve to 1,048 live instances instead of 3,308.
+##      authored event-gated set (30 systems); those systems start switched off.
 ##   2. Per-instance authoring: the placement `scale` multiplies the billboard,
 ##      and a decoded `User.Scale` (a UE centimetre size) replaces the class band.
 ##   3. Colour: the decoded user colour (Color1 / EffectColor / ParticleColor...),
@@ -7969,8 +8039,15 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			sources.append(file)
 	var params_handle: Dictionary = NiagaraParams.prepare(sources)
 	NiagaraLibrary.ensure_loaded()
-	# asset -> {"chunks": {Vector2i: {"trs": Array, "cols": Array}}, "abs": bool}
+	# asset -> {"chunks": {Vector2i: {"trs": Array, "cols": Array}}, "abs": bool,
+	#           "count": int}
 	var groups: Dictionary = {}
+	# H-H02: the authored activation state is a *system* switch, not a reason to
+	# throw the placement away. An event-gated placement is retained (so a device
+	# can turn its system on later) and switched off through the culler once the
+	# chunks exist. A placement whose own component states `bAutoActivate` wins;
+	# systems with at least one authored-active placement start on.
+	var system_initial_on: Dictionary = {}
 	for r_v: Variant in records:
 		if not (r_v is Dictionary):
 			continue
@@ -7985,9 +8062,11 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			active = bool(auto_v)
 		else:
 			active = not NiagaraParams.is_event_gated(asset)
-		if not active:
-			ctx_skip += 1
-			continue
+		var system_key: String = str(asset).get_file()
+		if active:
+			system_initial_on[system_key] = true
+		elif not system_initial_on.has(system_key):
+			system_initial_on[system_key] = false
 		var params: Dictionary = state.get("params", {}) as Dictionary
 		if not params.is_empty():
 			ctx_params += 1
@@ -8000,12 +8079,12 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		var b_arr: Variant = r.get("basis", [])
 		var basis := Basis()
 		if b_arr is Array and (b_arr as Array).size() == 9:
-			var b: Array = b_arr as Array
-			basis = Basis(
-				Vector3(float(b[0]), float(b[1]), float(b[2])),
-				Vector3(float(b[3]), float(b[4]), float(b[5])),
-				Vector3(float(b[6]), float(b[7]), float(b[8])),
-			)
+			# H-H01: the producer emits the authored basis as Godot columns
+			# [c0x,c1x,c2x, c0y,c1y,c2y, c0z,c1z,c2z] (same convention as
+			# `_record_basis` / `_build_volumes`). The old row-major read applied
+			# the transpose (an inverse rotation), so rotated placements faced
+			# the wrong way before `basis.scaled(inst_scale)`.
+			basis = _record_basis(b_arr as Array)
 		var pl_scale := Vector3.ONE
 		var sc_v: Variant = r.get("scale", null)
 		if sc_v is Array and (sc_v as Array).size() >= 3:
@@ -8074,28 +8153,33 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		var cell := Vector2i(int(floor(p.x / CHUNK_SIZE)), int(floor(p.z / CHUNK_SIZE)))
 		var inst_scale := Vector3(pl_scale.x * user_scale.x, pl_scale.y * user_scale.y, 1.0)
 		if not groups.has(asset):
-			groups[asset] = {"chunks": {}, "abs": abs_scale}
+			groups[asset] = {"chunks": {}, "abs": abs_scale, "count": 0}
 		var grp: Dictionary = groups[asset] as Dictionary
 		if abs_scale:
 			grp["abs"] = true
+		grp["count"] = int(grp.get("count", 0)) + 1
 		var chunks: Dictionary = grp["chunks"] as Dictionary
 		if not chunks.has(cell):
 			chunks[cell] = {"trs": [] as Array, "cols": [] as Array}
 		var bucket: Dictionary = chunks[cell] as Dictionary
-		(bucket["trs"] as Array).append(Transform3D(basis.scaled(inst_scale), p))
+		var inst_tr := Transform3D(basis.scaled(inst_scale), p)
+		(bucket["trs"] as Array).append(inst_tr)
 		(bucket["cols"] as Array).append(tint)
 		if bool(ctx.get("niagara_log", false)):
 			var log: Array = ctx.get("niagara_instance_log", []) as Array
 			if log.is_empty():
 				ctx["niagara_instance_log"] = log
 			log.append({"a": str(asset).get_file(), "p": p, "t": tint,
-				"s": Vector2(inst_scale.x, inst_scale.y)})
+				"s": Vector2(inst_scale.x, inst_scale.y), "tr": inst_tr, "b": basis})
 	ctx["niagara_inactive_skipped"] = ctx_skip
 	if groups.is_empty():
 		ctx["niagara_spawned"] = 0
 		ctx["niagara_systems"] = 0
 		ctx["niagara_nodes"] = 0
 		ctx["niagara_sprites"] = 0
+		ctx["niagara_active_instances"] = 0
+		ctx["niagara_inactive_systems"] = [] as Array
+		ctx["niagara_event_gated_instances"] = 0
 		ctx["niagara_params_applied"] = ctx_params
 		return
 	var shader: Shader = load("res://src/core/level_niagara.gdshader") as Shader
@@ -8164,17 +8248,35 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			culler.call("add_chunk", mmi, radius, str(asset).get_file())
 			nodes += 1
 			total += trs.size()
+	# H-H02: hand the authored initial activation state to the culler, the one
+	# owner of chunk visibility. Event-gated systems were retained above and are
+	# switched off here, so the owning device can switch them on later; the
+	# loader never touches `visible` directly. A system with no active placement
+	# is exactly the authored event-gated set.
+	var inactive_systems: Array[String] = []
+	var active_instances: int = 0
+	for asset2: Variant in groups.keys():
+		var grp3: Dictionary = groups[asset2] as Dictionary
+		var system_name: String = str(asset2).get_file()
+		if bool(system_initial_on.get(system_name, true)):
+			active_instances += int(grp3.get("count", 0))
+		else:
+			inactive_systems.append(system_name)
+			culler.call("set_system_active", system_name, false)
 	ctx["niagara_spawned"] = total
 	ctx["niagara_systems"] = groups.size()
 	ctx["niagara_nodes"] = nodes
 	ctx["niagara_sprites"] = sprites
+	ctx["niagara_active_instances"] = active_instances
+	ctx["niagara_event_gated_instances"] = total - active_instances
+	ctx["niagara_inactive_systems"] = inactive_systems
 	ctx["niagara_params_applied"] = ctx_params
 	ctx["niagara_tint_param"] = ctx_tint_param
 	ctx["niagara_tint_material"] = ctx_tint_material
 	ctx["niagara_tint_fallback"] = ctx_tint_fallback
 	var st: Dictionary = params_handle.get("stats", {}) as Dictionary
-	push_warning("[level_loader] level Niagara: %d placements across %d systems in %d chunk nodes (%d sprite-masked, %d parameter sets, %d activation-skipped; decode root=%s files=%d)" % [
-		total, groups.size(), nodes, sprites, ctx_params, ctx_skip, str(st.get("root", "")), int(st.get("files_loaded", 0))])
+	push_warning("[level_loader] level Niagara: %d placements across %d systems in %d chunk nodes (%d sprite-masked, %d parameter sets, %d malformed-skipped, %d event-gated placements in %d switched-off systems; decode root=%s files=%d)" % [
+		total, groups.size(), nodes, sprites, ctx_params, ctx_skip, total - active_instances, inactive_systems.size(), str(st.get("root", "")), int(st.get("files_loaded", 0))])
 
 
 ## The additive HDR band every level-Niagara billboard sits in. Global on purpose:
@@ -8414,6 +8516,10 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	# on the FIRST map load, not only after `_new_build_ctx` runs.
 	_init_parity_flags()
 	_parse_sublevels_with_graph(json_paths, acc, parent)
+	# H-H04: link SafeRoom <-> PlayerStart pairs that live in different sublevels.
+	var safe_room_resolved: int = _resolve_safe_room_links(acc["result"], acc.get("safe_room_links", {}) as Dictionary)
+	if safe_room_resolved > 0:
+		acc["result"]["safe_room_links_resolved"] = safe_room_resolved
 
 	if _timing:
 		print("LoadTiming parse_ms=", Time.get_ticks_msec() - _t0)
@@ -8580,8 +8686,13 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	var merge_plan: Array = _prepare_merge_plan(items, ctx)
 	var total_inst: int = 0
 	for entry_var: Variant in merge_plan:
-		var merged_instances: int = _build_merged_cell_node(entry_var as Dictionary, parent, ctx)
-		if merged_instances > 0:
+		var merge_entry: Dictionary = entry_var as Dictionary
+		var merged_instances: int = _build_merged_cell_node(merge_entry, parent, ctx)
+		if merged_instances < 0:
+			# H-H03: same failure contract as the sync path — clear the visual
+			# skip so the originals emit, and unwind the plan counters.
+			_record_merge_failure(merge_entry, ctx)
+		else:
 			total_inst += merged_instances
 	var built: int = 0
 	for item: Dictionary in items:
@@ -8601,6 +8712,11 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		print("LoadTiming draw_ms=", Time.get_ticks_msec() - _t0, " items=", items.size(), " instances=", total_inst, " mesh_ms=", int(ctx.get("perf_mesh_ms", 0)), " build_ms=", int(ctx.get("perf_build_ms", 0)), " glb_ms=", _prof_glb_ms, " mat_ms=", _prof_mat_ms, " shape_ms=", _prof_shape_ms, " downscaled=", downscaled_count)
 	load_progress.emit(1.0, "Done")
 	_build_gc_layers(acc["gc"], acc["gc_leaves"], parent, ctx)
+	# H-H04: same cross-sublevel link pass as the sync path; the result is
+	# consumed by `player_spawn_transforms` and must be final before `_finalize`.
+	var async_safe_room_resolved: int = _resolve_safe_room_links(acc["result"], acc.get("safe_room_links", {}) as Dictionary)
+	if async_safe_room_resolved > 0:
+		acc["result"]["safe_room_links_resolved"] = async_safe_room_resolved
 	_finalize(acc["result"], ctx, total_inst)
 	_log_perf_census(parent, ctx, acc["result"], json_paths)
 	return acc["result"]

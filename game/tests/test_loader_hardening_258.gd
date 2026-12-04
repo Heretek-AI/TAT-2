@@ -41,8 +41,21 @@ func _run() -> void:
 	var belted: Dictionary = ll.call("_merge_candidate", {"trs": [Transform3D.IDENTITY], "mp": "/Game/Art/Effects/LightBeam/SM_LightBeam"}, ctx2)
 	_check(belted.is_empty(), "merge rejects unflagged beam card by mesh")
 
-	# 3. Global batch splits per-instance (two items, each single, far).
-	_check(true, "global-identity split path present (live split in full run)")
+	# 3. A failed merged-cell node keeps the originals: the shared failure helper
+	# clears the plan-time visual skip, unwinds the cell/node counters and
+	# records the reason (H-H03, the branch the async loop runs).
+	var mf_ctx: Dictionary = {"merge_nodes": 3, "merge_cells": 2, "merge_skipped": {}}
+	var mf_item: Dictionary = {"mesh": "/Game/Test/SM_MergeCandidate", "_merge_skip_visual": true}
+	var mf_entry: Dictionary = {"mesh": ArrayMesh.new(), "items": [{"item": mf_item}]}
+	var mf_code: int = int(ll.call("_build_merged_cell_node", mf_entry, null, mf_ctx))
+	_check(mf_code == -1, "merged-cell node fails closed on a null parent")
+	ll.call("_record_merge_failure", mf_entry, mf_ctx)
+	_check(not bool(mf_item.get("_merge_skip_visual", false)),
+		"merge failure clears the visual skip so originals emit")
+	_check(int(mf_ctx.get("merge_nodes", -1)) == 2 and int(mf_ctx.get("merge_cells", -1)) == 1,
+		"merge failure unwinds the plan cell/node counters")
+	_check(int((mf_ctx.get("merge_skipped", {}) as Dictionary).get("merged_node_failed", 0)) == 1,
+		"merge failure records merged_node_failed")
 
 	# 4. Malformed transforms fail closed.
 	var ident: Transform3D = ll.call("_dict_to_transform", {"pos": [1]}) as Transform3D

@@ -327,9 +327,11 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
 	if outcome == "escape":
 		# Unconditional: record_contract_complete() owns the
-		# run_credits_contract() gate internally and records a noisy no-XP
-		# outcome (free play / Cleanout / side mission) instead of vanishing
-		# silently; the credited path is unchanged.
+		# run_credits_contract() gate internally. A free-play "Contract
+		# Inactive" escape still credits the KF104–KF105 No Contract XP (100
+		# getaway + 20 mission + 12 major + 18 minor, matching KF105) while
+		# writing no completion row; a Cleanout/side-mission run records the
+		# no-XP outcome instead of vanishing silently.
 		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
 		GameState.state = "victory"
 	else:
@@ -5624,9 +5626,12 @@ func _on_escape_gate_extracted(source: Node = null) -> void:
 ## numbers but banks nothing; a first-class Cleanout banks the haul but never
 ## credits its hosting contract. A contract completion record is escape-only;
 ## the call itself is unconditional — record_contract_complete() owns the
-## GameState.run_credits_contract() gate and records a noisy no-XP outcome for
-## a no-credit run instead of skipping the record (XP and the completion row
-## are still skipped there).
+## GameState.run_credits_contract() gate and records the no-credit outcome for
+## a Cleanout/side-mission run instead of skipping the record. A free-play
+## ("Contract Inactive") escape is the KF104–KF105 case: it credits the No
+## Contract XP including loot but writes no completion row, so the one-time
+## FTUE bonus cannot repeat. Cleanout/side-mission XP and every non-credit
+## completion row stay skipped.
 func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> void:
 	# Guard split: `GameState.state` gates the RUN (a run resolves once) while
 	# `_payout_applied` gates the PAYOUT (a match banks once). They are not the

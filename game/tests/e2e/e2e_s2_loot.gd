@@ -174,9 +174,11 @@ func run() -> void:
 	)
 
 	# RE-N-18 / S2-12: a second run staged as free play with its own loot_run_id
-	# must record the same haul arithmetic but bank 0, write no contract and
-	# leave currency/xp unchanged. The old case compared
-	# `last_payout.free_play` with `GameState.free_play` — the flag with itself.
+	# must record the same haul arithmetic but bank 0 and write no contract. It
+	# DOES earn the authored No Contract XP (KF104-KF105: getaway 100 + mission
+	# 20 + major/minor loot), unlike the pre-KF port that dropped the award. The
+	# old case compared `last_payout.free_play` with `GameState.free_play` — the
+	# flag with itself.
 	var currency_before_free: int = int((SaveSystem.data as Dictionary).get("currency", 0))
 	var contracts_before_free: Dictionary = ((SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary).duplicate(true)
 	var xp_before_free: int = int((SaveSystem.data as Dictionary).get("xp", 0))
@@ -190,6 +192,16 @@ func run() -> void:
 	mission.call("_on_extracted")
 	await h.step_process(1)
 	var free_last: Dictionary = SaveSystem.call("get_last_match")
+	var free_detail: Dictionary = SaveSystem.call("last_xp_award_detail") as Dictionary
+	var free_major_d: Dictionary = free_detail.get("major_loot", {}) as Dictionary
+	var free_minor_d: Dictionary = free_detail.get("minor_loot", {}) as Dictionary
+	var free_loot_xp: int = int(free_major_d.get("xp", 0)) + int(free_minor_d.get("xp", 0))
+	var free_composed: int = int(roundf(float(
+		int(free_detail.get("contract_xp", 0)) + int(free_detail.get("mission_xp", 0))
+		+ int(free_detail.get("extraction_xp", 0)) + int(free_detail.get("time_xp", 0))
+		+ free_loot_xp) * float(free_detail.get("difficulty_mult", 1.0)))) \
+		+ int(free_detail.get("ftue_xp", 0))
+	var free_xp_after: int = int((SaveSystem.data as Dictionary).get("xp", 0))
 	h.require(
 		bool(free_last.get("free_play", false))
 			and str(free_last.get("match_id", "")) == free_run_id
@@ -200,10 +212,16 @@ func run() -> void:
 			and int(free_last.get("money_taken", -1)) == expected_score + stashed
 			and int(free_last.get("banked", -1)) == 0
 			and int((SaveSystem.data as Dictionary).get("currency", 0)) == currency_before_free
-			and int((SaveSystem.data as Dictionary).get("xp", 0)) == xp_before_free
+			and free_loot_xp > 0
+			and free_xp_after - xp_before_free == int(free_detail.get("awarded", -1))
+			and int(free_detail.get("awarded", -1)) == free_composed
+			and bool(free_detail.get("no_contract", false))
+			and str(free_detail.get("reason", "")) == "credited"
 			and ((SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary) == contracts_before_free,
 		"S2-12",
-		"free-play escape records the same haul (Kept=%d Stashed=%d Score=%d) but banks 0, writes no contract, keeps currency/xp" % [carried_value, stashed, expected_score]
+		"free-play escape records the same haul (Kept=%d Stashed=%d Score=%d), banks 0, writes no contract, keeps currency and earns KF104-KF105 loot-inclusive XP (+%d, loot=%d no_contract=true)" % [
+			carried_value, stashed, expected_score, free_xp_after - xp_before_free, free_loot_xp
+		]
 	)
 
 	await h.free_node(mission)

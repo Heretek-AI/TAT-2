@@ -30,39 +30,68 @@ const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd"
 const SpriteMasks: GDScript = preload("res://src/core/vfx/sprite_masks.gd")
 const SpriteTokens: GDScript = preload("res://src/core/vfx/sprite_tokens.gd")
 
-## Authored active set per system after `bAutoActivate` (measured 2026-11-25 on
-## the current extraction; 3,695 authored -> 1,048 live, 2,647 event-gated).
-const EXPECTED_ACTIVE: Dictionary = {
+## Authored placements per system (measured 2026-12-04 on the current
+## extraction). H-H02 retains every placement so 3,695 authored placements
+## spawn across 37 systems; the authored `bAutoActivate` set (1,048 placements
+## across 16 systems) starts switched on and the 2,647 event-gated placements
+## across the other 21 systems are spawned but switched off through the culler.
+const EXPECTED_PLACEMENTS: Dictionary = {
 	"NS_Candelabras_Flame": 413,
+	"NS_Candelabras_Flame_Out": 387,
+	"NS_ChestBreakDust": 93,
+	"NS_ChimneySmoke_Huge_BC_01": 3,
+	"NS_Chimney_Plane": 6,
 	"NS_Detector_LightBeam": 330,
-	"NS_SecurityEye_Neutral": 181,
+	"NS_DoorBreakDust": 283,
+	"NS_EscapePoint": 25,
+	"NS_Falling_Leaves": 2,
+	"NS_FirePlace": 10,
+	"NS_GooPipe_Enabled": 135,
+	"NS_GooTrails": 135,
+	"NS_LootAura": 9,
+	"NS_LootAura_Major": 4,
+	"NS_LootGlint": 1,
 	"NS_LootStash": 57,
 	"NS_Moth": 30,
-	"NS_FirePlace": 10,
-	"NS_Chimney_Plane": 6,
-	"NS_LootAura_Major": 4,
-	"NS_Train_Smoke": 4,
-	"NS_Train_SparksEngine": 4,
-	"NS_ChimneySmoke_Huge_BC_01": 3,
-	"NS_Falling_Leaves": 2,
+	"NS_NoiseAlarm_TargetEffect": 136,
+	"NS_PowerSupplyWall_BrokenState": 15,
+	"NS_PowerSupply_Electrify": 11,
 	"NS_RainStorm_Debris_BC": 1,
 	"NS_Rain_BC": 1,
-	"NS_Water_Leakage_02a": 1,
 	"NS_Ripple_02a": 1,
+	"NS_SecurityEye_Alerted": 181,
+	"NS_SecurityEye_Neutral": 181,
+	"NS_SecurityEye_Spotted": 181,
+	"NS_SecurityTurret_Desactivated": 478,
+	"NS_SecurityTurret_Destruction": 478,
+	"NS_Train_Smoke": 4,
+	"NS_Train_SparksEngine": 4,
+	"NS_TutorialFairy_Spawn": 5,
+	"NS_WardZone_Shards": 80,
+	"NS_WaterSinking_Center": 1,
+	"NS_WaterSinking_Left": 4,
+	"NS_WaterSinking_Right": 4,
+	"NS_Water_Leakage_02a": 1,
+	"NS_WireSpline_Electrify_Idle": 5,
 }
 const EXPECTED_AUTHORED: int = 3695
+const EXPECTED_SYSTEMS: int = 37
 const EXPECTED_ACTIVE_TOTAL: int = 1048
+const EXPECTED_EVENT_GATED_TOTAL: int = 2647
+const EXPECTED_INACTIVE_SYSTEMS: int = 21
 const EXPECTED_CHUNK_SIZE: float = 32.0
-## The five active systems whose resolved *sprite* renderer is a measured soft
-## mask (mesh-only systems that carry a texture on a mesh renderer do not count).
-## Measured soft-mask set. `NS_LootStash` is deliberately absent: after the
-## authored regeneration its renderer is a MESH with an override material
-## (`/Engine/BasicShapes/Plane` + `MI_Portal_Lootstash`), so it authors no
-## sprite path and must keep the procedural falloff. Listing it here asserted a
-## sampler the shipped data never asks for.
+## Every placed system whose resolved *sprite* renderer is a measured soft mask
+## (mesh-only systems that carry a texture on a mesh renderer do not count).
+## Measured 2026-12-04 after H-H02 retained the event-gated placements: the old
+## four authored-active binders plus five event-gated systems that are now
+## spawned-and-switched-off instead of dropped. `NS_LootStash` is deliberately
+## absent: after the authored regeneration its renderer is a MESH with an
+## override material (`/Engine/BasicShapes/Plane` + `MI_Portal_Lootstash`), so
+## it authors no sprite path and must keep the procedural falloff.
 const EXPECTED_SPRITE_SYSTEMS: Array[String] = [
-	"NS_SecurityEye_Neutral", "NS_Train_SparksEngine",
-	"NS_Falling_Leaves", "NS_Ripple_02a",
+	"NS_Falling_Leaves", "NS_PowerSupply_Electrify", "NS_Ripple_02a",
+	"NS_SecurityEye_Alerted", "NS_SecurityEye_Neutral", "NS_SecurityEye_Spotted",
+	"NS_Train_SparksEngine", "NS_TutorialFairy_Spawn", "NS_WireSpline_Electrify_Idle",
 ]
 
 var _fails: Array[String] = []
@@ -125,6 +154,9 @@ func _run() -> void:
 	var skipped: int = int(ctx.get("niagara_inactive_skipped", -1))
 	var nodes: int = int(ctx.get("niagara_nodes", -1))
 	var sprites: int = int(ctx.get("niagara_sprites", -1))
+	var active_instances: int = int(ctx.get("niagara_active_instances", -1))
+	var event_gated_instances: int = int(ctx.get("niagara_event_gated_instances", -1))
+	var inactive_systems: Array = ctx.get("niagara_inactive_systems", []) as Array
 	var params_applied: int = int(ctx.get("niagara_params_applied", -1))
 	var tint_param: int = int(ctx.get("niagara_tint_param", -1))
 	var tint_material: int = int(ctx.get("niagara_tint_material", -1))
@@ -133,10 +165,21 @@ func _run() -> void:
 		" active=", spawned, " skipped=", skipped, " systems=", systems, " nodes=", nodes,
 		" sprites=", sprites, " params=", params_applied,
 		" tint(param/material/fallback)=", tint_param, "/", tint_material, "/", tint_fallback)
+	print("NIAGARA_ACTIVATION retained=", spawned, " active_instances=", active_instances,
+		" event_gated_instances=", event_gated_instances, " inactive_systems=", inactive_systems.size(),
+		" malformed_skipped=", skipped)
 	_check(records.size() == EXPECTED_AUTHORED, "authored placements %d != %d" % [records.size(), EXPECTED_AUTHORED])
-	_check(spawned == EXPECTED_ACTIVE_TOTAL, "active instances %d != %d" % [spawned, EXPECTED_ACTIVE_TOTAL])
-	_check(skipped == EXPECTED_AUTHORED - EXPECTED_ACTIVE_TOTAL, "skipped %d != %d" % [skipped, EXPECTED_AUTHORED - EXPECTED_ACTIVE_TOTAL])
-	_check(systems == EXPECTED_ACTIVE.size(), "systems %d != %d" % [systems, EXPECTED_ACTIVE.size()])
+	# H-H02: every authored placement is retained (spawned), not just the
+	# bAutoActivate subset; the old 1,048-active pin encoded the drop.
+	_check(spawned == EXPECTED_AUTHORED, "retained instances %d != %d" % [spawned, EXPECTED_AUTHORED])
+	_check(active_instances == EXPECTED_ACTIVE_TOTAL,
+		"authored-active instances %d != %d" % [active_instances, EXPECTED_ACTIVE_TOTAL])
+	_check(event_gated_instances == EXPECTED_EVENT_GATED_TOTAL,
+		"event-gated instances %d != %d" % [event_gated_instances, EXPECTED_EVENT_GATED_TOTAL])
+	_check(inactive_systems.size() == EXPECTED_INACTIVE_SYSTEMS,
+		"switched-off systems %d != %d" % [inactive_systems.size(), EXPECTED_INACTIVE_SYSTEMS])
+	_check(skipped == 0, "malformed placements skipped %d != 0" % skipped)
+	_check(systems == EXPECTED_SYSTEMS, "systems %d != %d" % [systems, EXPECTED_SYSTEMS])
 	_check(params_applied > 0, "no decoded parameter set reached a placement")
 
 	# --- per-system instance counts, parsed back out of the real nodes ---------
@@ -159,12 +202,12 @@ func _run() -> void:
 		per_system[sys] = int(per_system.get(sys, 0)) + mmi.multimesh.instance_count
 		per_system_nodes[sys] = int(per_system_nodes.get(sys, 0)) + 1
 		custom[sys] = mmi.material_override
-	for sys: String in EXPECTED_ACTIVE.keys():
+	for sys: String in EXPECTED_PLACEMENTS.keys():
 		var got: int = int(per_system.get(sys, 0))
-		_check(got == int(EXPECTED_ACTIVE[sys]), "instance count %s=%d expected %d" % [sys, got, EXPECTED_ACTIVE[sys]])
+		_check(got == int(EXPECTED_PLACEMENTS[sys]), "instance count %s=%d expected %d" % [sys, got, EXPECTED_PLACEMENTS[sys]])
 	var extra: Array[String] = []
 	for sys: String in per_system.keys():
-		if not EXPECTED_ACTIVE.has(sys):
+		if not EXPECTED_PLACEMENTS.has(sys):
 			extra.append(sys)
 	_check(extra.is_empty(), "unexpected systems spawned: %s" % str(extra))
 
@@ -173,7 +216,7 @@ func _run() -> void:
 	for r_v: Variant in records:
 		var r: Dictionary = r_v as Dictionary
 		var sys: String = String(r.get("asset", "")).get_file()
-		if not EXPECTED_ACTIVE.has(sys):
+		if not EXPECTED_PLACEMENTS.has(sys):
 			continue
 		var pos: Array = r.get("pos", [0, 0, 0]) as Array
 		var cell: String = "%d_%d" % [int(floor(float(pos[0]) / EXPECTED_CHUNK_SIZE)), int(floor(float(pos[2]) / EXPECTED_CHUNK_SIZE))]
@@ -185,6 +228,13 @@ func _run() -> void:
 	_check(node_sum == nodes, "node sum %d != ctx %d" % [node_sum, nodes])
 
 	# --- sprite sampler -------------------------------------------------------
+	var bound_sprite_systems: Array[String] = []
+	for sys_probe: String in custom.keys():
+		var m_probe: ShaderMaterial = custom[sys_probe] as ShaderMaterial
+		if m_probe != null and bool(m_probe.get_shader_parameter("use_sprite")):
+			bound_sprite_systems.append(sys_probe)
+	bound_sprite_systems.sort()
+	print("NIAGARA_SPRITE_SYSTEMS ", bound_sprite_systems)
 	_check(sprites == EXPECTED_SPRITE_SYSTEMS.size(), "sprite-masked systems %d != %d" % [sprites, EXPECTED_SPRITE_SYSTEMS.size()])
 	for sys: String in EXPECTED_SPRITE_SYSTEMS:
 		var mat: ShaderMaterial = custom.get(sys, null) as ShaderMaterial
@@ -220,9 +270,9 @@ func _run() -> void:
 	# identity), so the loader publishes the computed instance inputs under
 	# `niagara_log` and the probe checks those plus the real node layout above.
 	var log: Array = ctx.get("niagara_instance_log", []) as Array
-	_check(log.size() == EXPECTED_ACTIVE_TOTAL, "instance log %d != %d" % [log.size(), EXPECTED_ACTIVE_TOTAL])
+	_check(log.size() == EXPECTED_AUTHORED, "instance log %d != %d" % [log.size(), EXPECTED_AUTHORED])
 	_check(_check_candle_instance(log), "authored candle instance values missing or wrong")
-	_check(_check_log_systems(log), "instance log contains a system outside the authored active set")
+	_check(_check_log_systems(log), "instance log contains a system outside the authored placement set")
 
 	# --- decoded parameter values (the RE-E-04 schema) ------------------------
 	var handle: Dictionary = NiagaraParams.prepare(["Art/Environment/Lights/Floor/BP_CandelabraFloorA.json",
@@ -265,10 +315,18 @@ func _run() -> void:
 	# --- distance culling ----------------------------------------------------
 	var culler: Node3D = ctx.get("niagara_culler", null) as Node3D
 	if _check(culler != null, "no Niagara culler installed"):
+		# H-H02: the loader handed the authored state to the culler — the retained
+		# event-gated systems start switched off, the authored-active ones on.
+		_check(not bool(culler.call("is_system_active", "NS_SecurityEye_Alerted")),
+			"event-gated system NS_SecurityEye_Alerted starts switched off")
+		_check(not bool(culler.call("is_system_active", "NS_SecurityTurret_Destruction")),
+			"event-gated system NS_SecurityTurret_Destruction starts switched off")
+		_check(bool(culler.call("is_system_active", "NS_Candelabras_Flame")),
+			"authored-active system NS_Candelabras_Flame starts on")
 		var origins: Array[Vector3] = []
 		for r_v: Variant in records:
 			var r2: Dictionary = r_v as Dictionary
-			if not EXPECTED_ACTIVE.has(String(r2.get("asset", "")).get_file()):
+			if not EXPECTED_PLACEMENTS.has(String(r2.get("asset", "")).get_file()):
 				continue
 			var p2: Array = r2.get("pos", [0, 0, 0]) as Array
 			origins.append(Vector3(float(p2[0]), float(p2[1]), float(p2[2])))
@@ -328,16 +386,22 @@ func _run() -> void:
 			var gh_pts: Array[Vector3] = []
 			for r_v3: Variant in gh_recs:
 				var r3: Dictionary = r_v3 as Dictionary
-				if not EXPECTED_ACTIVE.has(String(r3.get("asset", "")).get_file()):
+				if not EXPECTED_PLACEMENTS.has(String(r3.get("asset", "")).get_file()):
 					continue
 				var p3: Array = r3.get("pos", [0, 0, 0]) as Array
 				gh_pts.append(Vector3(float(p3[0]), float(p3[1]), float(p3[2])))
 			gh_pts.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
 			var gh_mid: Vector3 = gh_pts[gh_pts.size() - 1] if not gh_pts.is_empty() else Vector3.ZERO
 			var gh_near: Dictionary = gh_culler.call("update_for_position", gh_mid)
-			print("NIAGARA_CULL_MAP Guildhall_Gameplay active=", int(gh_ctx.get("niagara_spawned", 0)),
+			print("NIAGARA_CULL_MAP Guildhall_Gameplay retained=", int(gh_ctx.get("niagara_spawned", 0)),
+				" active_instances=", int(gh_ctx.get("niagara_active_instances", 0)),
 				" nodes=", gh_nodes, " visible=", int(gh_near.get("visible", -1)))
-			_check(int(gh_ctx.get("niagara_spawned", 0)) == 219, "Guildhall_Gameplay active %d != 219" % int(gh_ctx.get("niagara_spawned", 0)))
+			# H-H02: 1,134 authored placements retained; 219 authored-active
+			# instances (915 event-gated) start on, the rest is switched off.
+			_check(int(gh_ctx.get("niagara_spawned", 0)) == 1134,
+				"Guildhall_Gameplay retained %d != 1134" % int(gh_ctx.get("niagara_spawned", 0)))
+			_check(int(gh_ctx.get("niagara_active_instances", 0)) == 219,
+				"Guildhall_Gameplay active instances %d != 219" % int(gh_ctx.get("niagara_active_instances", 0)))
 			_check(int(gh_near.get("visible", 0)) > 0 and int(gh_near.get("visible", 0)) < gh_nodes,
 				"Guildhall_Gameplay cull did not reduce nodes (%d/%d)" % [int(gh_near.get("visible", 0)), gh_nodes])
 		gh_host.queue_free()
@@ -685,8 +749,8 @@ func _check_candle_instance(log: Array) -> bool:
 	return false
 
 
-## Every logged instance must belong to the authored active set, and the log's
-## per-system counts must match the authored set (the node layout check above
+## Every logged instance must belong to the authored placement set, and the
+## log's per-system counts must match that set (the node layout check above
 ## proves the same counts reached the MultiMeshes).
 func _check_log_systems(log: Array) -> bool:
 	var per: Dictionary = {}
@@ -694,13 +758,13 @@ func _check_log_systems(log: Array) -> bool:
 		var sys: String = String((e_v as Dictionary).get("a", ""))
 		per[sys] = int(per.get(sys, 0)) + 1
 	for sys: String in per.keys():
-		if not EXPECTED_ACTIVE.has(sys):
+		if not EXPECTED_PLACEMENTS.has(sys):
 			print("NIAGARA_LOG unexpected system ", sys)
 			return false
-		if int(per[sys]) != int(EXPECTED_ACTIVE[sys]):
-			print("NIAGARA_LOG count ", sys, "=", per[sys], " expected ", EXPECTED_ACTIVE[sys])
+		if int(per[sys]) != int(EXPECTED_PLACEMENTS[sys]):
+			print("NIAGARA_LOG count ", sys, "=", per[sys], " expected ", EXPECTED_PLACEMENTS[sys])
 			return false
-	return per.size() == EXPECTED_ACTIVE.size()
+	return per.size() == EXPECTED_PLACEMENTS.size()
 
 
 ## The candle double-spawn fix (RE-E-09) used to be scoped to files whose path

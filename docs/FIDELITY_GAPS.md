@@ -92,6 +92,37 @@ E2E tiers, `runtime_smoke.sh`, GPU visual captures and
 `make linux-build`/`linux-stamp-verify` were not run; they must be re-measured
 before a milestone claim. No producer output changed (no `make normalize`).
 
+## Wave 2 finite audit loop — HEAD HIGH core/rendering/shaders/audio resolved (2026-12-04)
+
+Wave 2 of `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` closed the `HEAD` HIGH
+findings `H-H01`–`H-H09` plus `H-H21`
+(`docs/reports/audit-20261204-comprehensive-codebase-and-inflight.md` §3.2).
+Three repair branches (`w2-loader-render` `46bb6fda`, `w2-shaders-vfx`
+`d78b30b4` + `ca10861c`, `w2-audio-save` `e6891b98`) were merged; integration
+commit `36e6548e` registered the five new suites (`171`–`175`) and ran one
+serialized gate (`scripts checked: 307, broken: 0`, `SUMMARY: fails=0`,
+`AUDIT PASS`, `GATE_RATCHET: PASS`; full output in
+`docs/reports/wave2-20261204.md`).
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `H-H01` Niagara Basis row-major | RESOLVED | `46bb6fda`; `_spawn_level_niagara` rebuilds the placement basis through `_record_basis` (column-major) before `basis.scaled`; rotated placements rebuild the authored basis in `probe_niagara_wave2.gd` (`NIAGARA_WAVE2 PASS checks=13 fails=0`); suite `172` |
+| `H-H02` event-gated Niagara skipped / sprite masks | RESOLVED (loader + VFX); opaque-atlas remainder is Wave 4 producer scope | `46bb6fda` (loader retains all 3,695 placements, culler initial state from authored `bAutoActivate`, calls `set_system_active` for the 21 inactive systems) + `d78b30b4`/`ca10861c` (culler self-registers through `VfxManager`, chunk added while off is hidden); live `NIAGARA_ACTIVATION retained=3695 active_instances=1048 event_gated_instances=2647 inactive_systems=21`; `sprite_masks.gd` exposes `acceptable_paths()`/`rejection()`, `SPRITE_MASKS acceptable=6 measured=29`. The 23/29 opaque-atlas textures stay a producer/Wave 4 defect (opacity slot never preferred); band not widened. Suites `171`/`172`/`173` |
+| `H-H03` async merge failure ignored | RESOLVED | `46bb6fda`; sync failure handling extracted to `_record_merge_failure` and the async `load_sublevels_async` loop calls it on `merged_instances < 0` (unwinds `merge_nodes`/`merge_cells`, clears `_merge_skip_visual`, records `merged_node_failed`). A live async failure is not reproducible (`_prepare_merge_plan` only enqueues built ArrayMeshes); the tests drive the exact async branch. Suite `171` |
+| `H-H04` safe-room links per sublevel | RESOLVED | `46bb6fda`; `_parse_sublevel_file` accumulates a load-global `safe_room_links` bucket and `_resolve_safe_room_links` resolves room/start pairs after all files parse (sync after parse, async before `_finalize`). Suite `171` |
+| `H-H05` wall-blind light selection | RESOLVED | `46bb6fda` (rounds 2/3); `_wall_query_for(parent)` is a real layer-1 `intersect_ray` segment query, and `_plan_lights` runs in both live paths only after `_build_volumes` + draw items so authored collision exists at plan time. Guildhall coordinate bounds are applied only for `map_hint == "guildhall"`; `DESKTOP_MAX_LIGHTS` stays `160`. Live fixtures: blind `[[0,2,0],[20,2,0]]` vs live sync/async `[[20,2,0],[40,2,0]]` (occluded bubble enters). Suite `171` |
+| `H-H06` NPR reverse-Z depth / FOV resize | RESOLVED | `d78b30b4` + `ca10861c`; `linear_depth(vec2, mat4)` reconstructs view-space metres from `INV_PROJECTION_MATRIX` (round-trip `0.05 -> 0.05 m`, `35 -> 35.0005 m`), `ose_renderer` re-runs `_resize()` on camera FOV change (`OSE_FOV h_90=0.243`, expected `0.243`); the round-2 fix passes the matrix from `fragment()` so the shader compiles (child-process stderr scan, negative-controlled). Suite `173` 64 checks |
+| `H-H07` shared footprint material / godray return | RESOLVED | `d78b30b4`; every footprint decal owns its `material_override` (per-instance alpha tween), the shared `_footprint_quad` keeps one immutable fallback material; `spawn_window_godray()` returns a parented `Node3D` anchor on the zero-length path (`null` parent still returns an explicit null). Suite `173` |
+| `H-H08` audio `_is_indoor` type / preferred surfaces | RESOLVED | `2e35a7f0` + `e6891b98`; `_scene_surface()` preserves authored `Carpet`/`Glass`/`Metal` (map rule kept for generic stone/wood/wet), `_is_indoor()` reads each exception's RID explicitly. The audit's runtime-crash claim is retracted: the exact pre-fix `append_array` construct is clean on Godot 4.7.2 (`EXACT_OLD size=2 all_rid=true`), so the source change is type-safety/clarity. Suite `175` `AUDIO_SAVE_WAVE2_SUMMARY: fails=0 passed=24` |
+| `H-H09` save XP / corrupt write | RESOLVED | `2e35a7f0` + `e6891b98`; `record_contract_complete()` includes major/minor loot XP and credits No Contract runs per Steam `KF104`–`KF105` (`100 getaway + 20 mission + 12 major + 18 minor = 150`, `BREAKDOWN.md:220`), writes no completion row for No Contract and pays the one-time FTUE bonus only on a real row; `write_save()` fails closed while `_load_failed` is live. Suite `175`; E2E `S2-12`/`S2-16`/`T4-13` assert credited No Contract XP with no contract row |
+| `H-H21` xray shader / categories / silhouettes | RESOLVED | `d78b30b4`; `tat_xray.gdshader` drops `: source_color` from linear HDR colours, flips the view normal for `!FRONT_FACING` under `cull_disabled`; `xray_overlay.gd` swaps overlays on a category change while `_xray_on` and keeps the pre-xray overlay for disable plus the safe-room emerald / Vistara crimson belt-key paths (`KF069`/`KF080`/`KF090`). Suite `174` `XRAY_WAVE2 PASS checks=29` |
+
+**Not verified in Wave 2:** the full 72-gate `build/qa/run_final_gates.sh`, all
+E2E tiers, `runtime_smoke.sh`, GPU visual captures and
+`make linux-build`/`linux-stamp-verify` were not run; they must be re-measured
+before a milestone claim. No producer output changed (no `make normalize`).
+The H-H02 23/29 opaque-atlas sprite remainder is Wave 4 producer scope.
+
 ## #254 stair headroom pinch — recorded, UE truth pending (2026-12-03)
 
 Video-anchored (12-01 playtest `2026-12-01 23-15-32.mp4`, courtyard 03:55 ->
@@ -1061,7 +1092,8 @@ and the recorded-run evidence in
   re-bank, both documented bounds, not regressions.
 - Audio: the Wwise control plane is produced and consumed (130 buses, per-event attenuation,
   occlusion, music, 645 VO lines, emitted from 90 emitters).
-- VFX: activation flags are honoured (3,308 → 1,048 instances), 810 placements carry
+- VFX: activation flags are honoured (3,695 retained → 1,048 authored-active, 2,647 event-gated placed
+  and switched off through the culler), 810 placements carry
   decoded parameters, sprites sample for 5 systems, and culling exists.
 - Geometry: splines loft, LevelInstance coverage is 190/190, the authored streaming graph is
   consumed, and 307 misplaced origin markers are fixed.
@@ -1105,7 +1137,7 @@ and the recorded-run evidence in
 | DataTables / CurveTables / StringTables | 58 `DT_` / 79 `ST_` / curves | 144 normalized tables | **done** |
 | **Animations** | **879 `AN_`** | **995 GLB clips** + **3,594 authored notifies** / 235 montage sections; 14 blend-space graphs unsupported | **export done; ~90 clip names wired, notifies data-only** |
 | **Weather / atmosphere** | 16 presets + `TATWeatherManager` in 103 levels | **applied** (`tools/parse_weather.py` -> `game/data/generated/weather/`, `weather_profile.gd`, mission wiring, suite 17); W5C: Guildhall resolves to the authored `gloomy` preset from level dressing, fog calibrated for 20–120 m, horizon haze floor | **done (7aa34db, W5C `34c2893`)** |
-| **Niagara VFX** | 120 `NS_` systems + 3,695 placements | 3,303 unique records; 3,308 active / 36 systems; one additive billboard per placement (not authored rates) | **catalogue + placement stand-in; VM rates blocked** |
+| **Niagara VFX** | 120 `NS_` systems + 3,695 placements | 3,303 unique records; **3,695 retained / 37 systems / 1,048 authored-active** (2,647 event-gated placed, culler initial state from authored `bAutoActivate`); one additive billboard per placement (not authored rates). Live-vs-blind: `NIAGARA_PROBE files=107 authored=3695 active=3695 skipped=0 systems=37`, `NIAGARA_ACTIVATION retained=3695 active_instances=1048 event_gated_instances=2647 inactive_systems=21`; the pre-fix blind count was 3,308 active / 36 systems. 23/29 sprite atlases stay opaque-atlas producer scope (Wave 4) | **catalogue + placement stand-in; VM rates blocked** |
 | **Materials** | 1,247 `MI_` + 386 `M_` + 167 `MF_` + 289 material layers | 1,629 resolved (`1,379` albedo, `149` opacity); **307 albedos are heuristic fallback guesses**, 250 have none | **done for parameters; graphs unrecoverable** |
 | **Decals** | 675 records (17 files) | 347 spawned / 112 skipped in 3 maps; 216 in other maps are not accounted for | **partial** |
 | **Rect / sky lights** | 31 rect placements, 1 sky light, 1 atmosphere | 1 active rect light wired (26 authored off), sky/atmosphere applied | **wired (9b1a22a)** |

@@ -399,14 +399,31 @@ func _t4_13_free_play_contract_inactive() -> void:
 	# the hosting order (order 2 is the "Into the Lion's Den" campaign contract):
 	# free play is not a currency farm. A zero loot_value made the old negative
 	# currency assertion vacuous (final_score 0 -> add_currency(0) is a no-op),
-	# so stage a real score first.
+	# so stage a real score first. KF104-KF105: the No Contract getaway still
+	# earns the authored XP (getaway 100 + mission 20 + major/minor loot).
 	var no_write: bool = false
 	var no_currency: bool = false
+	var xp_credited: bool = false
 	if gh != null:
 		gs.set("loot_value", 500)
 		gh.call("_on_extracted")
 		await h.step_process(1)
-		no_write = (save_data.get("completed_contracts", {}) as Dictionary) == before_completed and int(save_data.get("xp", 0)) == before_xp
+		var detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
+		var major_d: Dictionary = detail.get("major_loot", {}) as Dictionary
+		var minor_d: Dictionary = detail.get("minor_loot", {}) as Dictionary
+		var loot_xp: int = int(major_d.get("xp", 0)) + int(minor_d.get("xp", 0))
+		var composed: int = int(roundf(float(
+			int(detail.get("contract_xp", 0)) + int(detail.get("mission_xp", 0))
+			+ int(detail.get("extraction_xp", 0)) + int(detail.get("time_xp", 0))
+			+ loot_xp) * float(detail.get("difficulty_mult", 1.0)))) \
+			+ int(detail.get("ftue_xp", 0))
+		var xp_after: int = int(save_data.get("xp", 0))
+		no_write = (save_data.get("completed_contracts", {}) as Dictionary) == before_completed \
+			and bool(detail.get("no_contract", false)) \
+			and str(detail.get("reason", "")) == "credited"
+		xp_credited = xp_after > before_xp \
+			and xp_after - before_xp == int(detail.get("awarded", -1)) \
+			and int(detail.get("awarded", -1)) == composed
 		no_currency = int(save_data.get("currency", 0)) == before_currency
 		save_data["completed_contracts"] = before_completed
 		save_data["xp"] = before_xp
@@ -419,10 +436,10 @@ func _t4_13_free_play_contract_inactive() -> void:
 	var timer_ok: bool = absf(timer - 3300.0) < 0.5
 	var hud_ok: bool = obj_text == "Mission: Steal 4,000 in loot value[0/4,000]" and loot_text == "(£) 0"
 	h.require(
-		gh != null and ids_ok and timer_ok and hud_ok and no_write and no_currency,
+		gh != null and ids_ok and timer_ok and hud_ok and no_write and no_currency and xp_credited,
 		"T4-13",
-		"free play id=%s goal=%d label='%s' timer=%.0f hud='%s' loot='%s' no_contract_write=%s no_currency_bank=%s" % [
-			mid, goal, label, timer, obj_text, loot_text, str(no_write), str(no_currency)
+		"free play id=%s goal=%d label='%s' timer=%.0f hud='%s' loot='%s' no_contract_write=%s no_currency_bank=%s no_contract_xp=%s" % [
+			mid, goal, label, timer, obj_text, loot_text, str(no_write), str(no_currency), str(xp_credited)
 		]
 	)
 	await h.free_node(gh)

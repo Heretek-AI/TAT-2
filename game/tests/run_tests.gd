@@ -8171,6 +8171,11 @@ func _initialize() -> void:
 		["168", "Wave1 loader H-C01: parity-only filters expansion meshes on the first sync/async parse; async parent-free abort at every await", "res://tests/test_loader_wave1.gd", "LOADER_WAVE1_SUMMARY: fails=0"],
 		["169", "Wave1 H-C04 devices: no deferred family marker; junction/acoustic data-only nodes, magnetic_lock/secret-bookcase census", "res://tests/probe_deferred_devices_wave1.gd", "DEFERRED_DEVICES_WAVE1_SUMMARY: fails=0"],
 		["170", "Wave1 respawn #333: show_result leak, timer, dropped-loot grounding, wall-aware block, downed hygiene", "res://tests/test_respawn_wave1.gd", "RESPAWN_WAVE1_SUMMARY: fails=0"],
+		["171", "Wave2 loader H-H01/H-H03/H-H04/H-H05: Niagara basis, async merge failure, global safe-room links, wall-aware light plan", "res://tests/test_loader_wave2.gd", "LOADER_WAVE2_SUMMARY: fails=0"],
+		["172", "Wave2 Niagara H-H01/H-H02: retained event-gated placements + culler initial state + column-major basis", "res://tests/probe_niagara_wave2.gd", "NIAGARA_WAVE2 PASS"],
+		["173", "Wave2 shaders/VFX: NPR reverse-Z linearization + FOV resize, footprint per-instance material, godray typed return, Niagara culler facade, sprite-mask band", "res://tests/test_shaders_wave2.gd", "SHADERS_WAVE2 PASS"],
+		["174", "Wave2 xray H-H21: linear HDR colours, back-face normal flip, category switches while on, safe-room/belt-key silhouettes", "res://tests/probe_xray_wave2.gd", "XRAY_WAVE2 PASS"],
+		["175", "Wave2 audio/save H-H08/H-H09: _is_indoor RID type + authored surfaces, loot/No Contract XP (KF104-KF105), corrupt-load write refusal", "res://tests/test_audio_save_wave2.gd", "AUDIO_SAVE_WAVE2_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -8186,13 +8191,13 @@ func _initialize() -> void:
 		var w2_code: int = OS.execute("timeout", w2_bounded, w2_out, true)
 		var w2_ms: int = Time.get_ticks_msec() - w2_t0
 		var w2_text: String = "\n".join(PackedStringArray(w2_out))
-		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165) and
-		# the Wave 1 suites (166..170) must prove PASS and zero fails; earlier
-		# probes keep their own self-declared summary markers (e.g.
-		# PT_TURRETS_SUMMARY: fails=0).
+		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165), the
+		# Wave 1 suites (166..170) and the Wave 2 suites (171..175) must prove
+		# PASS and zero fails; earlier probes keep their own self-declared
+		# summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
 		var w2_suite_id: int = int(str(w2_suite[0]))
 		var w2_needs_strict: bool = (w2_suite_id >= 154 and w2_suite_id <= 160) \
-			or (w2_suite_id >= 162 and w2_suite_id <= 170)
+			or (w2_suite_id >= 162 and w2_suite_id <= 175)
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \
 			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)

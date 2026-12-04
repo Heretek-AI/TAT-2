@@ -1,4 +1,4 @@
-> **SUPERSEDED — see [docs/HANDOFF_NEXT_AGENT.md](HANDOFF_NEXT_AGENT.md).**
+> **SUPERSEDED — see [docs/HANDOFF_NEXT_AGENT.md](../HANDOFF_NEXT_AGENT.md).**
 
 # TAT-2 — Handoff to OpenCode (2026-11-18 11:02 EST)
 

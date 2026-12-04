@@ -1,7 +1,7 @@
 # TAT-2 remediation prompt
 
 Use this prompt for implementation and issue burn-down. For a read-only audit,
-use [`docs/AUDIT_PROMPT.md`](AUDIT_PROMPT.md) instead.
+use [`docs/AUDIT_PROMPT.md`](../AUDIT_PROMPT.md) instead.
 
 You are the remediation coordinator for the TAT-2 Godot 4.7.2 port. Turn verified
 findings and open issues into small, independently reviewed changes, then land

@@ -1,6 +1,22 @@
 # Wave Report — 2026-12-03: Repository Recovery, Logless Gates & PR #325/#326/#327 Consolidation
 
 **Measured commit:** `87a4a28` on branch `chore/repo-recovery-logless-gates` (consolidation PR targeting `main`).
+**Wave 0 re-measure (2026-12-04):** `5cdf216a` on `teamwork/audit-20261204-wave0-w0-integrate-and-gate` (integration of the four Wave 0 repair branches); the ratchet is re-stamped `measured_on=5cdf216a` against this report.
+
+## 0. Wave 0 Re-Measure (2026-12-04)
+
+The finite audit loop (`docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md`) Wave 0 reconciled and repaired
+`feat/parity-batch-all`. One serialized gate run at `5cdf216a` measured:
+
+| Gate | Wave 0 measured |
+|---|---|
+| compile | 295/0 |
+| run_tests | 380 (382 `PASS` lines, `SUMMARY: fails=0`) |
+| gate manifest | 160 tracked / 121 reachable / 39 retired / 0 orphans |
+| audit | AUDIT PASS, coverage 12664/12703, `unexpected 0` |
+
+The `M2` and `E2E` floors below were **not re-run** in Wave 0 (out of scope) and still name the
+2026-12-03 measurement.
 
 ## 1. Recovery Scope
 
@@ -13,7 +29,7 @@
 
 ## 2. Final Gates (`87a4a28`)
 
-One clean serial run of `build/qa/run_final_gates.sh` at `87a4a28` (`FINAL_GATES PASS head=87a4a289c666921edff22eebf69e0e2de9519480 gates=72`), writing local logs under gitignored `docs/reports/logs/final/`. The ratchet is stamped `measured_on=87a4a28` against this report.
+One clean serial run of `build/qa/run_final_gates.sh` at `87a4a28` (`FINAL_GATES PASS head=87a4a289c666921edff22eebf69e0e2de9519480 gates=72`), writing local logs under gitignored `docs/reports/logs/final/`. The 2026-12-03 ratchet was stamped `measured_on=87a4a28`; Wave 0 re-stamps `measured_on=5cdf216a` (see §0).
 
 | Gate | Measured |
 |---|---|

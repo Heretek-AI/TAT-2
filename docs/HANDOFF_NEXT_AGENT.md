@@ -1,5 +1,20 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-04 — Wave 0 finite audit loop on `feat/parity-batch-all` (integrated, not merged)
+
+**Machine state:** the run's isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave0/w0-integrate-and-gate`), branch `teamwork/audit-20261204-wave0-w0-integrate-and-gate`, base `5d142036`, reconciliation commit `5cdf216a` plus the ratchet/docs child. No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).
+
+**What Wave 0 shipped:** four file-disjoint repair lanes (A player/clues/loot `60b19119`, B devices/guard/VFX `ae6ba2c4`, C HUD/post-match/carry `54f508fc`, D state/tests/producers `3fefcf8b`) were merged, then integration reconciled the union: suite 65 expects the device-aware `[F] READ`; suite 70.6 samples authored idle spot/lamp before the tracking tick and asserts the C1 crimson alert after; the leaked `w60_hud` is freed; `INF-M08` suites `154..160`/`162..165` require `PASS` + `fails=0`; producer output was regenerated with `make normalize` and the audit baseline re-stamped (`APPROVED_BY='reviewer:audit-20261204'`).
+
+**Verification (live, one serialized run at `5cdf216a`, no outer lock):**
+`make check-fast && make test-producers && make gate-ratchet` → `scripts checked: 295, broken: 0`; `SUMMARY: fails=0`; `UI_STRINGS GATE PASS routed=381 authored=279 invented=102`; `Disk-backed content coverage: 12664/12703 (99.7%) ... unexpected 0`; `AUDIT PASS`; `GATE_MANIFEST: tracked=160 reachable=121 retired=39 orphans=0`; `GATE_RATCHET: PASS`; exit `0`. `grep -c 'Parameter "fd" is null'` = `0`. Full evidence: `docs/reports/wave0-20261204.md`.
+
+**Ratchet:** `compile.checked 274 → 295`, `run_tests.passes 367 → 380` (measured `382`), `gate_manifest 145/106 → 160/121`; `measured_on=5cdf216a`. `M2`/`E2E` floors unchanged and not re-run.
+
+**Not verified in Wave 0:** full 72-gate `build/qa/run_final_gates.sh`, all E2E tiers, `runtime_smoke.sh`, GPU captures and `make linux-build`.
+
+**Next:** the Sentinel merges the integration branch; start Wave 1 with H-C06 (`test_m2_player.gd` registration), the remaining low findings (`INF-L01`, `INF-L02`), and a full 72-gate re-measure.
+
 ## Session 2026-12-04 — Steam parity #333 knockout/respawn loop (PR shipped, Batch 2 & 3 queued)
 
 **Machine state on handoff:** branch `feat/steam-parity-333` (from `origin/main` @ `daad6d82`), no Godot running. Verified live on branch head with `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT="0xffff/0xffff" make check-fast && make gate-ratchet` (physical SDL controller ignored to prevent desk stick drift): `scripts checked: 276, broken: 0`, `SUMMARY: fails=0` (including suite 151 `STEAM_PARITY_333_SUMMARY: fails=0`, 27 checks), `UI_STRINGS GATE PASS routed=318 authored=207 invented=111`, `AUDIT PASS`, `GATE_RATCHET: PASS (baseline and committed evidence agree; Godot gates run locally)`. CodeRabbit round 2 (9 inline findings) then verified live and fixed: 5 s arming at 5 s remaining (not at zero), stale-`0:00` suppression, stacked toasts, revert-toast gating, `KNOCKED_OUT` guard skip, standable respawn pose, `is_large_carry` copy, cleanout sync, test autoload accounting — suite 151 now 40 checks, re-verified below before push.

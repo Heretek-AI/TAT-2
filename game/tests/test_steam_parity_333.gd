@@ -17,6 +17,14 @@ const MISSION_SCRIPT := "res://src/missions/mission_controller.gd"
 const HUD_SCRIPT := "res://src/ui/hud.gd"
 const TOAST_SCRIPT := "res://src/ui/ui_toast.gd"
 
+
+## Minimal safe-room presence probe: only the authored alert snapshot matters.
+class MockGuard extends Node3D:
+	var alert_state: String = "COMBAT"
+
+	func get_alert_state() -> Dictionary:
+		return {"state": alert_state}
+
 var fails: int = 0
 var checks: int = 0
 
@@ -39,7 +47,7 @@ func _run() -> void:
 	var root: Window = get_root()
 	var gs: Node = root.get_node_or_null("GameState")
 	if gs == null:
-		printerr("FAIL: GameState autoload missing")
+		_check(false, "GameState autoload present", "GameState autoload missing")
 		_finish()
 		return
 	# Snapshot live run state; every mutation below is restored before exit.
@@ -79,7 +87,8 @@ func _run() -> void:
 	# --- 3. Loot drop + quest revert ------------------------------------------
 	gs.call("set_mission_objectives", [
 		{"id": "vault_main", "label": "Steal the Warburg Effigy", "current": 1, "target": 1, "done": true},
-	], 0)
+		{"id": "cleanout_loot", "label": "Steal loot", "current": 0, "target": 4000, "done": false},
+	], 4000)
 	var value_before: int = int(gs.get("loot_value"))
 	# Carried entries are written by LootInventory.carry (GameState.add_loot
 	# only moves the counters/objectives), so stage both halves like the live
@@ -94,10 +103,14 @@ func _run() -> void:
 	gs.call("add_loot", 1, 100, false, "")
 	gs.call("add_loot", 1, 2500, true, "vault_main")
 	var carried_before: int = (gs.get("carried_loot") as Array).size()
-	var dropped: Array = gs.call("drop_carried_loot_for_knockout") as Array
+	var result: Dictionary = gs.call("drop_carried_loot_for_knockout") as Dictionary
+	var dropped: Array = result.get("dropped", [])
 	_check(carried_before == 2 and dropped.size() == 2,
 		"KO drops all carried loot (2 entries leave the bag)",
 		"carried_before=%d dropped=%d" % [carried_before, dropped.size()])
+	_check(bool(result.get("reverted", false)) == true,
+		"drop reports the objective revert",
+		"reverted=%s" % str(result.get("reverted", "missing")))
 	_check((gs.get("carried_loot") as Array).is_empty() and int(gs.get("loot_value")) == value_before,
 		"bag empties and the haul value gives back the dropped £2600",
 		"carried=%d loot_value=%d (was %d)" % [(gs.get("carried_loot") as Array).size(), int(gs.get("loot_value")), value_before])
@@ -110,9 +123,19 @@ func _run() -> void:
 			reopened = (o_v as Dictionary).get("done") != true and int((o_v as Dictionary).get("current", 1)) == 0
 	_check(reopened, "vault objective re-opens (Quest objective is no longer complete.)",
 		"vault_main did not revert: %s" % str(gs.get("mission_objectives")))
-	var empty_drop: Array = gs.call("drop_carried_loot_for_knockout") as Array
-	_check(empty_drop.is_empty(), "dropping with an empty bag is a no-op",
-		"empty drop returned %d entries" % empty_drop.size())
+	# The Cleanout tracker follows the reduced haul (it counted the adds).
+	var cleanout_ok: bool = false
+	for o_v: Variant in (gs.get("mission_objectives") as Array):
+		if o_v is Dictionary and str((o_v as Dictionary).get("id", "")) == "cleanout_loot":
+			var want: int = mini(value_before, 4000)
+			cleanout_ok = int((o_v as Dictionary).get("current", -1)) == want \
+				and ((o_v as Dictionary).get("done") == true) == (value_before >= 4000)
+	_check(cleanout_ok, "cleanout tracker follows the post-drop haul",
+		"cleanout_loot stale: %s (want current=%d)" % [str(gs.get("mission_objectives")), mini(value_before, 4000)])
+	var empty_result: Dictionary = gs.call("drop_carried_loot_for_knockout") as Dictionary
+	_check((empty_result.get("dropped", [null]) as Array).is_empty() and not bool(empty_result.get("reverted", true)),
+		"dropping with an empty bag is a no-op",
+		"empty drop returned %s" % str(empty_result))
 
 	# --- 4. HUD: skull, respawn copy, prompts ---------------------------------
 	var hud_script: GDScript = load(HUD_SCRIPT) as GDScript
@@ -153,8 +176,25 @@ func _run() -> void:
 	_check(str(hud.call("respawn_prompt_text")).find("An enemy exists within the safe room, wait for them to disperse") >= 0,
 		"blocked prompt carries the disperse line",
 		"prompt=%s" % str(hud.call("respawn_prompt_text")))
+	_check(bool(hud.call("is_respawn_window_open")) == true,
+		"open prompt reports the window open (downed readout stays suppressed)",
+		"is_respawn_window_open false while the prompt is visible")
 	hud.call("set_respawn_prompt", false, false)
+	_check(bool(hud.call("is_respawn_window_open")) == false,
+		"closed prompt reports the window shut",
+		"is_respawn_window_open stuck true")
 	hud.call("set_downed_display", false, 0.0)
+	# Stacked bridge: KO + drop lines queue on the authored stack instead of
+	# overwriting each other on the single banner.
+	_check(hud.has_method("show_stacked_toast"),
+		"hud exposes the stacked-toast bridge",
+		"hud has no show_stacked_toast")
+	hud.call("show_stacked_toast", "Bridge line one", true)
+	hud.call("show_stacked_toast", "Bridge line two", false)
+	var stacked: Array = hud.get("_toast").call("toast_texts") as Array
+	_check(stacked.has("Bridge line one") and stacked.has("Bridge line two"),
+		"both stacked lines land on the toast stack",
+		"stack=%s" % str(stacked))
 
 	# --- 5. Mission controller: KO keeps the run, respawn revives ------------
 	var mission_script: GDScript = load(MISSION_SCRIPT) as GDScript
@@ -179,9 +219,11 @@ func _run() -> void:
 	var lines: Array = []
 	for line_v: Variant in (mission.get("_last_ko_toasts") as Array):
 		lines.append(str(line_v))
-	_check(lines.size() == 3 and str(lines[0]).ends_with("was knocked out by the guards") \
-		and str(lines[1]).find("dropped the") >= 0 and str(lines[2]) == "Quest objective is no longer complete.",
-		"KO toasts: knocked out + dropped + objective reverted",
+	# Section 3 already re-opened the vault objective, so an ordinary-loot
+	# drop toasts knocked-out + dropped only — no stale revert line.
+	_check(lines.size() == 2 and str(lines[0]).ends_with("was knocked out by the guards") \
+		and str(lines[1]).find("dropped the") >= 0,
+		"KO toasts: knocked out + dropped, no revert without quest progress",
 		"toasts=%s" % str(lines))
 	_check(mission.call("is_respawn_blocked") == false,
 		"safe room is clear with the override at 0",
@@ -197,6 +239,63 @@ func _run() -> void:
 	_check(mission.call("try_respawn") == true and bool(mission.get("_respawn_pending")) == false,
 		"clear hold respawns at the safe room",
 		"try_respawn failed on a clear room")
+
+	# --- 6. Steam 5 s arming: prompt opens at 5 s remaining, not at zero -----
+	mission.call("_on_player_downed_started", 10.0)
+	_check(is_equal_approx(float(mission.get("_respawn_delay_t")), 5.0),
+		"downed start arms the 5 s respawn window",
+		"delay=%s" % str(mission.get("_respawn_delay_t")))
+	mission.call("_tick_respawn_delay", 4.0)
+	_check(bool(mission.get("_respawn_pending")) == false,
+		"window stays shut during the first 5 s of bleed-out",
+		"loop opened early")
+	mission.call("_tick_respawn_delay", 1.0)
+	_check(bool(mission.get("_respawn_pending")) == true,
+		"hold prompt opens at 5 s remaining",
+		"loop did not arm")
+	mission.set("respawn_block_override", 0)
+	mission.call("try_respawn")
+
+	# --- 7. Live guard scan: KO'd guards never block; large-carry survives --
+	root.add_child(mission)
+	mission.set("respawn_block_override", -1)
+	mission.call("set_test_spawn_pos", Vector3.ZERO)
+	var hunter := MockGuard.new()
+	hunter.alert_state = "COMBAT"
+	hunter.position = Vector3.ZERO
+	hunter.add_to_group("guards")
+	root.add_child(hunter)
+	mission.call("_enter_respawn_loop")
+	_check(mission.call("is_respawn_blocked") == true,
+		"hunting guard in the safe room blocks respawn",
+		"live scan missed the hunter")
+	hunter.alert_state = "KNOCKED_OUT"
+	_check(mission.call("is_respawn_blocked") == false,
+		"knocked-out guard does not block the safe room",
+		"KO'd guard still counts as an enemy presence")
+	root.remove_child(hunter)
+	hunter.free()
+	var plain := Node3D.new()
+	plain.position = Vector3.ZERO
+	plain.add_to_group("guards")
+	root.add_child(plain)
+	_check(mission.call("is_respawn_blocked") == true,
+		"snapshot-less guard conservatively still blocks",
+		"plain guard node ignored")
+	root.remove_child(plain)
+	plain.free()
+	var big: Array[Dictionary] = [
+		{"name": "Relic", "display_name": "Relic", "value": 500, "tier": "major", "slot_cost": 3, "is_quest_item": false, "is_large_carry": true, "loot_tag": "", "mesh_path": "", "carry_mesh_path": "", "objective_id": ""},
+	]
+	mission.call("_spawn_dropped_loot", big, Vector3.ZERO)
+	var kept_flag: bool = false
+	for c: Node in mission.get_children():
+		if c is Area3D and c.has_meta("knockout_drop") and bool(c.get("is_large_carry")) == true:
+			kept_flag = true
+			c.queue_free()
+	_check(kept_flag, "dropped large-carry keeps its carry flag for recovery",
+		"is_large_carry lost on the KO world actor")
+	root.remove_child(mission)
 	mission.free()
 
 	hud.queue_free()

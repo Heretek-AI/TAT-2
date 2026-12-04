@@ -289,6 +289,11 @@ var downed_lbl: Label
 var skull_lbl: Label
 var respawn_lbl: Label
 var respawn_block_lbl: Label
+## True while the `[X] [HOLD] RESPAWN` window is open. The per-frame downed
+## refresh suppresses the countdown while this is set: once the prompt is up
+## (KF055) the `Time Until Respawn` readout (KF054) is gone, and the `0:00`
+## leftover must never print beside the prompt.
+var _respawn_open: bool = false
 ## W7E two-phase HUD: gold door banner shown only during the endgame window.
 var door_lbl: Label
 var lockpick_bar: ProgressBar
@@ -2758,6 +2763,17 @@ func show_toast(text: String) -> void:
 	show_clue_toast(UIStringsScript.loc("NOTICE"), text) ## PORT COPY (no authored row)
 
 
+## Steam KO loop (SF-01, #333): queue one line on the authored toast stack so
+## the knocked-out + per-item drop + objective lines all display instead of
+## overwriting each other on the single `show_toast` banner. Falls back to the
+## banner when the stack is absent (headless seams).
+func show_stacked_toast(text: String, eye_catching: bool = false) -> void:
+	if _toast != null and _toast.has_method("show_text"):
+		_toast.call("show_text", text, "", eye_catching)
+	else:
+		show_toast(text)
+
+
 func show_result(won: bool, score: int, info: Dictionary) -> void:
 	set_downed_display(false, 0.0)
 	if _lockpick_active:
@@ -2985,6 +3001,7 @@ func _respawn_hold_prompt_text() -> String:
 ## authored `Respawn` (KF055), or the blocked variant with authored
 ## `An enemy exists within the safe room, wait for them to disperse` (KF068).
 func set_respawn_prompt(visible: bool, blocked: bool = false) -> void:
+	_respawn_open = visible
 	if respawn_lbl != null:
 		respawn_lbl.visible = visible
 		if visible:
@@ -2993,6 +3010,11 @@ func set_respawn_prompt(visible: bool, blocked: bool = false) -> void:
 		respawn_block_lbl.visible = visible and blocked
 		if visible and blocked:
 			respawn_block_lbl.text = UIStringsScript.loc("An enemy exists within the safe room, wait for them to disperse")
+
+
+## Headless/test seam: whether the hold-to-respawn window is currently open.
+func is_respawn_window_open() -> bool:
+	return _respawn_open
 
 
 func respawn_prompt_text() -> String:
@@ -3456,7 +3478,10 @@ func _process(delta: float) -> void:
 			set_thief_vision(p.call("is_thief_vision_active") == true)
 		if p.has_method("downed_remaining") and downed_lbl != null:
 			var downed_now: bool = p.get("is_downed") == true
-			set_downed_display(downed_now, float(p.call("downed_remaining")))
+			# Suppressed while the respawn window is open (see _respawn_open):
+			# the hold prompt owns the screen and the expired 0:00 readout
+			# must not print beside it.
+			set_downed_display(downed_now and not _respawn_open, float(p.call("downed_remaining")))
 		if is_npc_dialogue_open():
 			# The conversation panel owns the frame; no world prompt behind it.
 			_set_prompt("")

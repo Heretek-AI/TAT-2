@@ -421,16 +421,20 @@ func record_knockout() -> int:
 
 
 ## Steam knockout loop (SF-01, #333): drop all carried loot into the world.
-## Returns the dropped entries (in pickup order) so the caller can spawn world
-## actors and toast `<Player> dropped the <Item>!` per entry (KF100). Carried
-## slots clear, the gross counters give back the dropped value/count, and any
-## completed quest objective re-opens (`Quest objective is no longer complete.`,
-## KF100) so the player can walk back and re-collect it (KF101). Stashed value
-## is kept. Emits objectives_updated + carried/loot signals when anything moved.
-func drop_carried_loot_for_knockout() -> Array:
+## Returns `{"dropped": <entries in pickup order>, "reverted": <bool>}` so the
+## caller can spawn world actors and toast `<Player> dropped the <Item>!` per
+## entry (KF100) plus `Quest objective is no longer complete.` only when an
+## objective actually re-opened. Carried slots clear, the gross counters give
+## back the dropped value/count, any completed quest objective re-opens so the
+## player can walk back and re-collect it (KF101), and the Cleanout
+## `[current/target]` tracker follows the reduced haul. Stashed value is kept.
+## Emits objectives_updated + carried/loot signals when anything moved.
+func drop_carried_loot_for_knockout() -> Dictionary:
+	var out: Dictionary = {"dropped": [], "reverted": false}
 	var dropped: Array = carried_loot.duplicate(true)
 	if dropped.is_empty():
-		return dropped
+		return out
+	out["dropped"] = dropped
 	var dropped_value: int = 0
 	for entry_v: Variant in dropped:
 		if entry_v is Dictionary:
@@ -439,10 +443,16 @@ func drop_carried_loot_for_knockout() -> Array:
 	loot_value = maxi(loot_value - dropped_value, 0)
 	loot_collected = maxi(loot_collected - dropped.size(), 0)
 	carried_tracking_active = false if carried_loot.is_empty() else carried_tracking_active
-	var reverted: bool = false
+	# quest_reverted drives the KF100 `Quest objective is no longer complete.`
+	# toast: only a real re-open (quest flag, vault/contract/set objective, or
+	# a completed Cleanout dropping back open). A mere Cleanout counter
+	# tick-down is progress loss, not a lost completion.
+	var quest_reverted: bool = false
+	var objectives_dirty: bool = false
 	if quest_item_acquired:
 		quest_item_acquired = false
-		reverted = true
+		quest_reverted = true
+		objectives_dirty = true
 	for i: int in range(mission_objectives.size()):
 		var entry: Dictionary = mission_objectives[i]
 		var eid: String = str(entry.get("id", ""))
@@ -451,12 +461,24 @@ func drop_carried_loot_for_knockout() -> Array:
 				entry["current"] = 0
 				entry["done"] = false
 				mission_objectives[i] = entry
-				reverted = true
+				quest_reverted = true
+				objectives_dirty = true
+		elif eid == "cleanout_loot" and loot_goal > 0:
+			var next_val: int = mini(loot_value, loot_goal)
+			var next_done: bool = loot_value >= loot_goal
+			if int(entry.get("current", 0)) != next_val or (entry.get("done") == true) != next_done:
+				if entry.get("done") == true and not next_done:
+					quest_reverted = true
+				entry["current"] = next_val
+				entry["done"] = next_done
+				mission_objectives[i] = entry
+				objectives_dirty = true
+	out["reverted"] = quest_reverted
 	notify_carried_loot_changed()
 	loot_changed.emit(loot_collected, loot_needed, loot_value)
-	if reverted:
+	if objectives_dirty:
 		objectives_updated.emit()
-	return dropped
+	return out
 
 
 func is_main_phase() -> bool:

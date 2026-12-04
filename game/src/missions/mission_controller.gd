@@ -3929,6 +3929,9 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 	player.downed.connect(_on_player_downed)
 	add_child(player)
 	_snap_player_to_ground()
+	# Respawn pose is the standable, corrected pose — not the pre-snap spawn.
+	_run_spawn_pos = player.position
+	_run_spawn_yaw = player.rotation.y
 
 
 ## Marker-driven spawn fallback for maps whose authored PlayerStarts have no
@@ -5421,6 +5424,7 @@ func _segment_hits_aabb(a: Vector3, b: Vector3, mn: Vector3, mx: Vector3) -> boo
 
 func _process(delta: float) -> void:
 	if GameState.state == "playing":
+		_tick_respawn_delay(delta)
 		_tick_respawn_hold(delta)
 		# W7E: only the active phase ticks. Main keeps the P1 timer-during-letter
 		# grace (the start letter is read-only); the endgame never gets that
@@ -5468,12 +5472,33 @@ func _process(delta: float) -> void:
 			WeatherVisuals.update_rain_occlusion(rain_node, player)
 
 
+## Steam 5 s arming (SF-01, KF053-KF055): the `[X] [HOLD] RESPAWN` window opens
+## when RESPAWN_COUNTDOWN_S of bleed-out remain, while the authored 10 s
+## `GE_GrantPlayerDowned_Duration` window keeps running underneath (the T4-09
+## `downed_remaining ~= 10.0` contract is untouched). Headless tests drive
+## `_tick_respawn_delay()` directly.
+func _tick_respawn_delay(delta: float) -> void:
+	if _respawn_delay_t < 0.0 or _respawn_pending:
+		return
+	_respawn_delay_t -= delta
+	if _respawn_delay_t <= 0.0:
+		_respawn_delay_t = -1.0
+		_enter_respawn_loop()
+
+
 ## Steam hold-to-respawn poll (SF-01): holding interact for RESPAWN_HOLD_S
 ## respawns when the safe room is clear. The block line refreshes live while
-## the window is open (guards walk in/out). Headless tests drive try_respawn()
-## directly; this poll only fires on a real held input.
+## the window is open (guards walk in/out). An external revive (co-op help-up,
+## E2E direct revive) closes a pending window instead of stranding the prompt.
+## Headless tests drive try_respawn() directly; this poll only fires on a real
+## held input.
 func _tick_respawn_hold(delta: float) -> void:
 	if not _respawn_pending:
+		return
+	if player != null and player.get("is_downed") == false:
+		_respawn_pending = false
+		_respawn_hold_t = 0.0
+		_refresh_respawn_prompt()
 		return
 	_refresh_respawn_prompt()
 	if is_respawn_blocked():
@@ -5675,11 +5700,13 @@ func _on_extracted() -> void:
 	_finish_run("escape")
 
 
-## Downed is a 10 s bleed-out window (GE_GrantPlayerDowned_Duration), not
-## instant failure: show the countdown and fail only when `downed` fires.
+## Downed is a 10 s bleed-out window (GE_GrantPlayerDowned_Duration): show the
+## countdown and arm the Steam 5 s respawn window (the loop opens when 5 s
+## remain; `downed` firing at zero is only the safety net).
 func _on_player_downed_started(seconds: float) -> void:
 	if hud != null and hud.has_method("set_downed_display"):
 		hud.set_downed_display(true, seconds)
+	_respawn_delay_t = maxf(seconds - RESPAWN_COUNTDOWN_S, 0.0)
 
 
 ## W11 #103: guard damage sources that honestly own the authored KO gloat.
@@ -5705,6 +5732,10 @@ const RESPAWN_HOLD_S: float = 0.8 ## Hold-to-respawn press duration (no authored
 const SAFE_ROOM_CLEAR_RADIUS_M: float = 8.0 ## Enemy-disperse check radius around the safe-room spawn.
 var _respawn_pending: bool = false
 var _respawn_hold_t: float = 0.0
+## Steam 5 s arming (SF-01, #333): the hold prompt opens when 5 s of bleed-out
+## remain, not when the 10 s authored window expires. Armed by
+## `_on_player_downed_started`, ticked in `_process`.
+var _respawn_delay_t: float = -1.0
 var _run_spawn_pos: Vector3 = Vector3.ZERO
 var _run_spawn_yaw: float = 0.0
 var _have_run_spawn: bool = false
@@ -5718,27 +5749,33 @@ func _on_player_downed() -> void:
 
 
 ## Steam knockout loop (SF-01, #333): KO bookkeeping shared by the live signal
-## and the headless test seam. Never finishes the run.
+## (via the 5 s arming, or `downed` at zero as the safety net) and the headless
+## test seam. Never finishes the run.
 func _enter_respawn_loop() -> void:
 	if GameState.state != "playing":
 		return
 	if _respawn_pending:
 		return
+	_respawn_delay_t = -1.0
 	var player_name: String = GameState.player_display_name()
 	GameState.record_knockout()
 	var ko_pos: Vector3 = _run_spawn_pos
 	if player != null and (player is Node3D):
 		ko_pos = (player as Node3D).global_position
-	var dropped: Array = GameState.drop_carried_loot_for_knockout()
+	var result: Dictionary = GameState.drop_carried_loot_for_knockout()
+	var dropped: Array = result.get("dropped", [])
 	_dropped_cache = dropped
 	_spawn_dropped_loot(dropped, ko_pos)
 	_respawn_pending = true
 	_respawn_hold_t = 0.0
-	_last_ko_toasts = _knockout_toast_lines(player_name, dropped)
+	_last_ko_toasts = _knockout_toast_lines(player_name, dropped, bool(result.get("reverted", false)))
 	if hud != null:
 		if hud.has_method("set_downed_display"):
 			hud.call("set_downed_display", false, 0.0)
-		if hud.has_method("show_toast"):
+		if hud.has_method("show_stacked_toast"):
+			for line: String in _last_ko_toasts:
+				hud.call("show_stacked_toast", line)
+		elif hud.has_method("show_toast"):
 			for line: String in _last_ko_toasts:
 				hud.call("show_toast", line)
 		_refresh_respawn_prompt()
@@ -5756,21 +5793,15 @@ func debug_knockout_for_test() -> Dictionary:
 	}
 
 
-func _toast_knockout(player_name: String, dropped: Array) -> void:
-	if hud == null or not hud.has_method("show_toast"):
-		return
-	for line: String in _knockout_toast_lines(player_name, dropped):
-		hud.call("show_toast", line)
-
-
 ## Steam KO toast lines (SF-01, KF053/KF100), recorded for the headless seam.
-func _knockout_toast_lines(player_name: String, dropped: Array) -> Array[String]:
+## The objective line is appended only when the drop actually re-opened one.
+func _knockout_toast_lines(player_name: String, dropped: Array, quest_reverted: bool) -> Array[String]:
 	var lines: Array[String] = [UIToastScript.knocked_out_text(player_name)]
 	for entry_v: Variant in dropped:
 		if entry_v is Dictionary:
 			var label: String = str((entry_v as Dictionary).get("display_name", (entry_v as Dictionary).get("name", "loot")))
 			lines.append(UIToastScript.dropped_text(player_name, label))
-	if not dropped.is_empty():
+	if quest_reverted:
 		lines.append(UIToastScript.objective_reverted_text())
 	return lines
 
@@ -5794,10 +5825,13 @@ func is_respawn_blocked() -> bool:
 		if not (g is Node3D):
 			continue
 		var gn: Node = g as Node
-		if gn.has_method("is_knocked_out") and bool(gn.call("is_knocked_out")):
-			continue
-		if gn.has_method("state_name") and str(gn.call("state_name")) == "downed":
-			continue
+		# A knocked-out guard is not an enemy presence: read the authored
+		# alert snapshot (`KNOCKED_OUT`) rather than probing for methods
+		# the guard script never defines.
+		if gn.has_method("get_alert_state"):
+			var alert: Variant = gn.call("get_alert_state")
+			if alert is Dictionary and str((alert as Dictionary).get("state", "")) == "KNOCKED_OUT":
+				continue
 		if ((g as Node3D).global_position - center).length() <= SAFE_ROOM_CLEAR_RADIUS_M:
 			return true
 	return false
@@ -5826,12 +5860,17 @@ func try_respawn() -> bool:
 		if _have_run_spawn and (player is Node3D):
 			(player as Node3D).global_position = _run_spawn_pos
 			player.rotation = Vector3(0.0, _run_spawn_yaw, 0.0)
+			# Same standable correction as the initial spawn: never respawn
+			# inside the wall enclosure `_snap_player_to_ground` avoids.
+			_snap_player_to_ground()
 		if player.has_method("revive"):
 			player.call("revive")
 	if hud != null:
 		if hud.has_method("set_respawn_prompt"):
 			hud.call("set_respawn_prompt", false, false)
-		if hud.has_method("show_toast"):
+		if hud.has_method("show_stacked_toast"):
+			hud.call("show_stacked_toast", UIToastScript.respawned_text(GameState.player_display_name()))
+		elif hud.has_method("show_toast"):
 			hud.call("show_toast", UIToastScript.respawned_text(GameState.player_display_name()))
 	return true
 
@@ -5861,6 +5900,7 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 		item.set("mesh_path", str(entry.get("mesh_path", "")))
 		item.set("carry_mesh_path", str(entry.get("carry_mesh_path", "")))
 		item.set("objective_id", str(entry.get("objective_id", "")))
+		item.set("is_large_carry", bool(entry.get("is_large_carry", false)))
 		item.set_meta("knockout_drop", true)
 		var offset: Vector3 = Vector3(float(i % 3) * 0.6 - 0.6, 0.5, float(i / 3) * 0.6)
 		item.position = ko_pos + offset

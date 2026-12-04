@@ -1,7 +1,7 @@
 # TAT-2 adversarial audit prompt
 
 Use this prompt for a read-only audit. For implementation and issue burn-down,
-use [`docs/NEXT_SESSION_PROMPT.md`](NEXT_SESSION_PROMPT.md) instead.
+use [`docs/archive/NEXT_SESSION_PROMPT.md`](archive/NEXT_SESSION_PROMPT.md) instead.
 
 You are the audit lead for the TAT-2 Godot 4.7.2 port. Assume the code is broken,
 the performance claims are false, and the documentation is hallucinated until
@@ -168,5 +168,5 @@ allowed checkout-output exception; otherwise leave the real checkout unchanged.
 - Every BROKEN or PARTIAL finding has a GitHub issue or canonical-issue comment.
 - Every critical finding has been challenged by a different auditor.
 - The audit leaves the real checkout clean, apart from an explicitly requested
-  report, and hands a prioritized finding list to `docs/NEXT_SESSION_PROMPT.md`
+  report, and hands a prioritized finding list to `docs/archive/NEXT_SESSION_PROMPT.md`
   for remediation.

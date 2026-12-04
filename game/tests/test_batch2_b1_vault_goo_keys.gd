@@ -45,6 +45,7 @@ var fails: int = 0
 var checks: int = 0
 var _spawned: Array[Node] = []
 var _vault_opened_id: String = ""
+var _door_opened_id: String = ""
 var _valve_events: Array = []
 var _gs: Node = null
 
@@ -69,6 +70,10 @@ func _track(node: Node) -> Node:
 
 func _on_vault_opened(door_id: String) -> void:
 	_vault_opened_id = door_id
+
+
+func _on_door_opened(door_id: String) -> void:
+	_door_opened_id = door_id
 
 
 func _on_valve(device_id: String, active: bool) -> void:
@@ -105,7 +110,7 @@ func _run() -> void:
 	_run_state_helpers()
 	_run_guard_duplicate()
 	_run_swinging_keys(holder)
-	_run_lockable_keys(holder)
+	_run_lockable_pick_contract()
 	await _run_vault_door(holder)
 	await _run_goo_pipe(holder)
 	_run_device_layer(holder)
@@ -133,16 +138,19 @@ func _run_state_helpers() -> void:
 	_check(not _match("Item.Key.Vault.VaultB"), "held VaultA mismatches VaultB (IncorrectKeyTags intact)", "held VaultA wrongly matched VaultB")
 	_set_sk(["key_guildhall"])
 	_check(_match("Item.Key.Guildhall.Front"), "key_guildhall bridges Item.Key.Guildhall.*", "key_guildhall did not bridge the Guildhall tag")
+	_check(_match("Item.Key.Buildings.Guildhall"), "key_guildhall bridges the authored Item.Key.Buildings.Guildhall tag", "key_guildhall did not bridge the authored Buildings.Guildhall tag")
 	_set_sk(["key_manor"])
 	_check(_match("Item.Key.OldManor.Side"), "key_manor bridges Item.Key.OldManor.*", "key_manor did not bridge the OldManor tag")
 	_check(_match("Item.Key.Manor.Side"), "key_manor bridges Item.Key.Manor.*", "key_manor did not bridge the Manor tag")
+	_check(_match("Item.Key.Buildings.OldManor"), "key_manor bridges the authored Item.Key.Buildings.OldManor tag", "key_manor did not bridge the authored Buildings.OldManor tag")
 	_check(not _match(""), "empty key tag never matches", "empty key tag matched")
 	_check(not _match("Item.Key.Vault.VaultA"), "unheld VaultA does not match", "unheld VaultA matched")
 	_set_sk(["Item.Key.Vault.VaultA"])
 	_check(bool(_gs.call("has_incorrect_vault_key", ["Item.Key.Vault.VaultA", "Item.Key.Vault.VaultC"])), "held VaultA is reported incorrect for a VaultB door", "held VaultA was not reported as an incorrect vault key")
 	_check(not bool(_gs.call("has_incorrect_vault_key", ["Item.Key.Vault.VaultB", "Item.Key.Vault.VaultC"])), "non-held tags are not reported incorrect", "non-held tags were reported as incorrect vault keys")
 	_check(str(_gs.call("key_display_name_for_tag", "Item.Key.Vault.VaultB")) == "Vault Key", "Vault tag displays as Vault Key", "Vault tag display wrong: " + str(_gs.call("key_display_name_for_tag", "Item.Key.Vault.VaultB")))
-	_check(str(_gs.call("key_display_name_for_tag", "Item.Key.Buildings.Guildhall")) == "Guildhall", "Guildhall building tag displays as Guildhall", "Guildhall building tag display wrong")
+	_check(str(_gs.call("key_display_name_for_tag", "Item.Key.Buildings.Guildhall")) == "Guildhall Key", "Guildhall building tag displays as the shipped Guildhall Key", "Guildhall building tag display wrong: " + str(_gs.call("key_display_name_for_tag", "Item.Key.Buildings.Guildhall")))
+	_check(str(_gs.call("key_display_name_for_tag", "Item.Key.Buildings.OldManor")) == "Elway Manor Key", "OldManor building tag displays as the shipped Elway Manor Key", "OldManor building tag display wrong: " + str(_gs.call("key_display_name_for_tag", "Item.Key.Buildings.OldManor")))
 	_check(str(_gs.call("key_display_name_for_tag", "")) == "", "empty tag displays empty", "empty tag display was not empty")
 	_set_sk([])
 
@@ -162,17 +170,17 @@ func _run_guard_duplicate() -> void:
 	var g_loot: CharacterBody3D = _guard(loot)
 	_check(not bool(g_loot.call("is_duplicate_carried_key")), "value-bearing non-key loot is never a duplicate", "non-key loot was flagged as a duplicate key")
 	var key := {"id": "key_guildhall", "name": "Guildhall Key", "kind": "key", "value": 150}
-	var g_key: CharacterBody3D = _guard(key)
-	_check(not bool(g_key.call("is_duplicate_carried_key")), "an unheld key is not a duplicate", "an unheld key was flagged duplicate")
+	var g_dup: CharacterBody3D = _guard(key)
+	_check(not bool(g_dup.call("is_duplicate_carried_key")), "an unheld key is not a duplicate", "an unheld key was flagged duplicate")
 	_set_sk(["key_guildhall"])
-	_check(bool(g_key.call("is_duplicate_carried_key")), "an already-held guard key is a duplicate", "an already-held guard key was not flagged")
-	_check(str(g_key.call("get_interact_prompt")) == "ALREADY HAVE KEY", "standing duplicate prompt reads ALREADY HAVE KEY", "standing duplicate prompt wrong: " + str(g_key.call("get_interact_prompt")))
+	_check(bool(g_dup.call("is_duplicate_carried_key")), "an already-held guard key is a duplicate", "an already-held guard key was not flagged")
+	_check(str(g_dup.call("get_interact_prompt")) == "ALREADY HAVE KEY", "standing duplicate prompt reads ALREADY HAVE KEY", "standing duplicate prompt wrong: " + str(g_dup.call("get_interact_prompt")))
 	var g_ko: CharacterBody3D = _guard(key, 5)
 	_check(str(g_ko.call("get_interact_prompt")) == "ALREADY HAVE KEY", "KO duplicate prompt reads ALREADY HAVE KEY", "KO duplicate prompt wrong: " + str(g_ko.call("get_interact_prompt")))
 	var before: Array = _sk().duplicate()
-	var stolen: Dictionary = g_key.call("steal_carried_item") as Dictionary
+	var stolen: Dictionary = g_dup.call("steal_carried_item") as Dictionary
 	_check(stolen.is_empty(), "duplicate steal returns {} and takes nothing", "duplicate steal moved the item: " + str(stolen))
-	_check(not (g_key.get("carried_item") as Dictionary).is_empty(), "duplicate steal keeps the guard's key", "duplicate steal removed the guard's key")
+	_check(not (g_dup.get("carried_item") as Dictionary).is_empty(), "duplicate steal keeps the guard's key", "duplicate steal removed the guard's key")
 	_check(_sk() == before, "duplicate steal does not touch stolen_keys", "duplicate steal duplicated stolen_keys: " + str(_sk()))
 	_set_sk([])
 	var g_fresh: CharacterBody3D = _guard(key)
@@ -213,6 +221,14 @@ func _run_swinging_keys(holder: Node) -> void:
 	_check(bool(d_prison.get("locked")) and not bool(d_prison.get("key_locked")), "prison shape stays pickable-locked, never key_locked", "prison shape lock state wrong")
 	var d_nokey: Node3D = _sdoor({"class": "BP_VaultDoor_Sliding_StartsOpen_C", "locked": true, "can_lockpick": false})
 	_check(not bool(d_nokey.get("locked")) and not bool(d_nokey.get("key_locked")), "unpickable door with no KeyTag stays fully open", "keyless unpickable door locked unexpectedly")
+	# The authored `.tatlevel.json` tags carry the `Buildings` namespace; the
+	# key-only door must resolve them to the shipped key names and text.
+	var d_gh: Node3D = _sdoor({"class": "BP_VaultDoor_Sliding_C", "locked": true, "can_lockpick": false, "key_tag": "Item.Key.Buildings.Guildhall"})
+	_check(bool(d_gh.get("key_locked")) and not bool(d_gh.get("locked")), "authored Guildhall key-only door is key_locked, not pick-locked", "Guildhall key-only lock state wrong")
+	_check(str(d_gh.call("get_interact_prompt")) == "Requires Guildhall Key to Unlock", "authored Guildhall tag prompts Requires Guildhall Key to Unlock", "Guildhall key prompt wrong: " + str(d_gh.call("get_interact_prompt")))
+	_set_sk(["key_guildhall"])
+	_check(str(d_gh.call("get_interact_prompt")).ends_with("UNLOCK WITH KEY"), "held Guildhall Key offers Unlock with Key", "held Guildhall Key prompt wrong: " + str(d_gh.call("get_interact_prompt")))
+	_set_sk([])
 	await _run_swinging_unlock(d_key, holder)
 
 
@@ -232,27 +248,10 @@ func _run_swinging_unlock(d_key: Node3D, holder: Node) -> void:
 	_set_sk([])
 
 
-# --- D. lockable_door key lock --------------------------------------------------
+# --- D. lockable_door pick-lock contract (key-lock API removed: the runtime
+# key-only doors are swinging_door.gd; see _run_swinging_keys) -----------------
 
-func _run_lockable_keys(holder: Node) -> void:
-	var d: Node3D = (load(LOCKABLE_SCRIPT) as GDScript).new() as Node3D
-	_track(d)
-	d.call("set_key_lock", "Item.Key.Vault.VaultB")
-	_check(bool(d.get("key_locked")) and str(d.get("key_tag")) == "Item.Key.Vault.VaultB", "set_key_lock arms the key lock", "set_key_lock did not arm")
-	_check(str(d.call("get_interact_prompt")) == "Requires Vault Key to Unlock", "frame-door missing-key prompt requires the key", "frame-door missing-key prompt wrong: " + str(d.call("get_interact_prompt")))
-	_set_sk(["Item.Key.Vault.VaultB"])
-	_check(str(d.call("get_interact_prompt")).ends_with("UNLOCK WITH KEY"), "frame-door matching-key prompt offers Unlock with Key", "frame-door matching-key prompt wrong: " + str(d.call("get_interact_prompt")))
-	_set_sk([])
-	holder.add_child(d)
-	_spawned.erase(d)
-	await process_frame
-	d.call("interact", null)
-	_check(bool(d.get("key_locked")) and not bool(d.get("is_open")), "keyless interact refuses and stays shut", "keyless interact opened the door")
-	_set_sk(["key_vault"])
-	d.call("interact", null)
-	_check(not bool(d.get("key_locked")) and bool(d.get("is_open")), "generic vault key unlocks and opens", "generic vault key did not open the door")
-	_check(str(d.call("get_interact_prompt")) == "[E] Close Door", "opened frame door prompt is Close Door", "opened frame-door prompt wrong: " + str(d.call("get_interact_prompt")))
-	_set_sk([])
+func _run_lockable_pick_contract() -> void:
 	var d2: Node3D = (load(LOCKABLE_SCRIPT) as GDScript).new() as Node3D
 	_track(d2)
 	d2.set("locked", true)
@@ -288,12 +287,19 @@ func _run_vault_door(holder: Node) -> void:
 	_check(bool(v.call("is_opening")), "matching key starts the opening timeline", "matching key did not start the vault")
 	v.call("tick", 0.5)
 	_check(is_equal_approx(float(v.call("open_fraction")), 0.0), "slide fraction stays 0 during the 1.2 s spin", "slide started during spin")
+	# Boundary step: 0.5 s already spent, this 0.7 s ends the spin exactly, so
+	# none of it may leak into the slide (the old tick added the full delta to
+	# both phases).
+	v.call("tick", 0.7)
+	_check(is_equal_approx(float(v.call("open_fraction")), 0.0), "spin->slide boundary step does not double-count delta", "slide fraction leaked across the spin boundary: " + str(v.call("open_fraction")))
+	v.call("tick", 0.8)
+	_check(is_equal_approx(float(v.call("open_fraction")), 0.1), "post-spin tick advances the slide by its own delta only", "post-spin slide fraction wrong: " + str(v.call("open_fraction")))
 	holder.add_child(v)
 	_spawned.erase(v)
 	await process_frame
 	_gs.connect("vault_opened", _on_vault_opened)
+	v.connect("opened", _on_door_opened)
 	var id_before: String = str(v.get("device_id"))
-	v.call("tick", 0.8)
 	for i: int in range(100):
 		v.call("tick", 0.1)
 		if bool(v.get("is_open")):
@@ -301,13 +307,31 @@ func _run_vault_door(holder: Node) -> void:
 	_check(bool(v.get("is_open")) and is_equal_approx(float(v.call("open_fraction")), 1.0), "8 s slide completes to fully open", "vault never finished opening")
 	_check(not bool(v.get("locked")), "an opened vault is unlocked", "opened vault stayed locked")
 	_check(_vault_opened_id == id_before, "vault_opened emits the door id", "vault_opened id wrong: " + _vault_opened_id)
+	_check(_door_opened_id == id_before, "vault_door.opened emits the door id", "vault_door.opened id wrong: " + _door_opened_id)
 	v.call("interact_hold", null)
 	_check(bool(v.get("is_open")), "interact on an open vault is a no-op", "open vault changed on interact")
 	_gs.disconnect("vault_opened", _on_vault_opened)
+	v.disconnect("opened", _on_door_opened)
 	_vault_opened_id = ""
+	_door_opened_id = ""
 	_set_sk([])
 	var v_double: Node3D = _vault({"params": {"variant": "double", "_lockConfig": {}}})
 	_check(is_equal_approx(float(v_double.get("slide_distance_m")), -2.75), "double variant slides -2.75 m", "double slide distance wrong")
+	v_double.set("key_tag", "Item.Key.Vault.VaultB")
+	holder.add_child(v_double)
+	_spawned.erase(v_double)
+	await process_frame
+	_set_sk(["key_vault"])
+	v_double.call("interact", null)
+	v_double.call("tick", 1.2)
+	v_double.call("tick", 4.0)
+	var leaf_a: Node3D = v_double.get_node_or_null("VaultLeaf") as Node3D
+	var leaf_b: Node3D = v_double.get_node_or_null("VaultLeafB") as Node3D
+	_check(leaf_a != null and leaf_b != null, "double vault builds both leaves", "double vault leaves missing")
+	if leaf_a != null and leaf_b != null:
+		_check(is_equal_approx(leaf_a.position.x, -1.375) and is_equal_approx(leaf_b.position.x, 1.375), "double leaves part symmetrically across the centre", "double leaves did not part: a=%f b=%f" % [leaf_a.position.x, leaf_b.position.x])
+		_check(leaf_a.position.x < 0.0 and leaf_b.position.x > 0.0, "double leaves never overlap across the centre", "double leaves overlap: a=%f b=%f" % [leaf_a.position.x, leaf_b.position.x])
+	_set_sk([])
 	var v_open: Node3D = _vault({"params": {"variant": "single_starts_open", "_lockConfig": {}}})
 	_check(bool(v_open.get("is_open")) and not bool(v_open.get("locked")), "single_starts_open initializes open and unlocked", "starts_open initial state wrong")
 

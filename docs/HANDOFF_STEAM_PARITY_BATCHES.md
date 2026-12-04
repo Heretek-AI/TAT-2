@@ -59,14 +59,14 @@ Reset each worktree onto main after Step A: `git -C $HOME/Projects/TAT-2-wt/<lan
 
 ## 3. Hard gate invariants that will bite you (from `PARITY_SPEC.md` §1, §4)
 
-- **String audit headroom is ONE slot** (`invented=111/112`; floors `--min-routed 306 --min-authored 195 --max-invented 112`). Every new UI string must route through `UIStrings.st_text/st_upper/st_template/loc/loc_template` or `InputGlyphs` using an **authored `ST_*` key** (or `game/data/generated/localization/sources.json` entry), written on a **single source line** (the audit regex is single-line). §4 of the spec maps each needed string to its key. If a string truly has no authored key, it counts as invented — you can afford exactly one across all batches, so find the key.
+- **String audit headroom is ONE slot** (`invented=103/112` at Wave 0 start; `102/112` after INF-M03 removed the invented magic-door toast; floors `--min-routed 306 --min-authored 195 --max-invented 112`). Every new UI string must route through `UIStrings.st_text/st_upper/st_template/loc/loc_template` or `InputGlyphs` using an **authored `ST_*` key** (or `game/data/generated/localization/sources.json` entry), written on a **single source line** (the audit regex is single-line). §4 of the spec maps each needed string to its key. If a string truly has no authored key, it counts as invented — you can afford exactly one across all batches, so find the key.
 - Forbidden literals in `game/src/**/*.gd`: `maxi(100`, `count % 12`, `3 + count % 2`, `GDScript.new()`, `.source_code`, and the words `GHOST`/`BRAWLER`/`CONSTABULARY` (`tools/check_literal_greps.py`).
 - **No orphan tests:** every new `game/tests/*.gd` must be scheduled in `game/tests/run_tests.gd` (or a registered E2E/QA gate) — `gate_manifest orphans=0`. New `game/src/*.gd` raises `compile.checked` (floor 274 in `tools/gate_ratchet.json`; ratchet floors may need a legitimate bump in the same PR — read the file, never trust prose counts).
 - Do not weaken existing suites; suite 70.9 and the lock-inventory suites (`probe_p1_doors`, suite 101 key-only exclusions) will need *correct* updates, not deletions — the key-only exclusion at `lockable_door.gd:24-27` is exactly what #334 changes, so update the expectation with proof it contradicted Steam ground truth (KF082/KF095/KF096).
 - Physics suites flake under load: re-run reds serially with Godot otherwise idle before blaming code.
 - Pre-commit `gdscript-lint` fails on pristine files (pre-existing); prior commits used `--no-verify` with the reason stated in the message.
 - `make desktop-texture-cap` is the sanctioned fix if `texture-cap-check` reports STALE after a new splash/texture literal.
-- Hygiene CI: no `/home/…` machine-local paths in any tracked file (use `$HOME` or repo-relative).
+- Hygiene CI: no machine-local absolute home paths in any tracked file (use `$HOME` or repo-relative).
 
 ## 4. Known facts that save you time
 

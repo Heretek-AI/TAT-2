@@ -5958,8 +5958,17 @@ func try_respawn() -> bool:
 	return true
 
 
+## H-H19: horizontal search bounds when every grid slot is blocked (KO right
+## against a wall). PORT_DECISION: 0.3 m steps to 1.5 m around the KO point.
+const DROPPED_LOOT_SEARCH_STEP_M: float = 0.3
+const DROPPED_LOOT_SEARCH_RADIUS_M: float = 1.5
+
+
 ## H-H19: true when `xz` keeps DROPPED_LOOT_CLEARANCE_M from layer-1
 ## geometry on all four horizontal axes. No world (headless seam) is clear.
+## `hit_from_inside` is required: the KO point can be within one capsule radius
+## of a wall, so a candidate grid slot can start inside the wall solid. Godot
+## ignores such a hit by default, which would report an embedded slot as clear.
 func _dropped_loot_xz_clear(xz: Vector3) -> bool:
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
@@ -5969,9 +5978,36 @@ func _dropped_loot_xz_clear(xz: Vector3) -> bool:
 	for d: Vector3 in probe_dirs:
 		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 			origin, origin + d * DROPPED_LOOT_CLEARANCE_M, 1)
+		q.hit_from_inside = true
 		if not w3d.direct_space_state.intersect_ray(q).is_empty():
 			return false
 	return true
+
+
+## H-H19: nearest clear XZ to `ko_pos` when the grid slot cannot be shrunk
+## clear (the KO itself is closer than the clearance). Deterministic ring
+## order: away from the grid slot's own offset first (into the room), then the
+## four compass directions, then diagonals. Falls back to the KO point when
+## nothing within the search radius is clear.
+func _nearest_clear_dropped_loot_slot(ko_pos: Vector3, base: Vector3) -> Vector3:
+	var dirs: Array[Vector2] = []
+	var away: Vector2 = Vector2(-base.x, -base.z)
+	if away.length() > 0.001:
+		dirs.append(away.normalized())
+	for d: Vector2 in [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1),
+		Vector2(0.7071, 0.7071), Vector2(-0.7071, 0.7071),
+		Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071)]:
+		if away.length() > 0.001 and d.is_equal_approx(away.normalized()):
+			continue
+		dirs.append(d)
+	var radius: float = DROPPED_LOOT_SEARCH_STEP_M
+	while radius <= DROPPED_LOOT_SEARCH_RADIUS_M + 0.001:
+		for d2: Vector2 in dirs:
+			var candidate: Vector3 = Vector3(ko_pos.x + d2.x * radius, ko_pos.y, ko_pos.z + d2.y * radius)
+			if _dropped_loot_xz_clear(candidate):
+				return candidate
+		radius += DROPPED_LOOT_SEARCH_STEP_M
+	return ko_pos
 
 
 ## Spawn one world loot actor per dropped entry at the KO position so the haul
@@ -6011,12 +6047,18 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 		# last resort (the player stood there).
 		var base: Vector3 = Vector3(float(i % 3) * 0.6 - 0.6, 0.0, float(i / 3) * 0.6)
 		var slot: Vector3 = Vector3(ko_pos.x, ko_pos.y, ko_pos.z)
+		var found: bool = false
 		for scale_v: Variant in [1.0, 0.66, 0.33, 0.0]:
 			var scale: float = float(scale_v)
 			var candidate: Vector3 = Vector3(ko_pos.x + base.x * scale, ko_pos.y, ko_pos.z + base.z * scale)
 			if _dropped_loot_xz_clear(candidate):
 				slot = candidate
+				found = true
 				break
+		if not found:
+			# KO itself is closer than the clearance (wall-adjacent): step into
+			# the nearest clear point so no drop is embedded in the solid.
+			slot = _nearest_clear_dropped_loot_slot(ko_pos, base)
 		item.position = slot
 		add_child(item)
 		_ground_spawn_node(item, slot)

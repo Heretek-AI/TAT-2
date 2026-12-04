@@ -121,6 +121,38 @@ func _run() -> void:
 		"H-H19 every drop keeps %.2f m from the wall face (max x=%.2f, face=%.2f)" % [DROPPED_CLEARANCE, max_x, WALL_MIN_X],
 		"clear=%d/%d max_x=%.2f" % [clear, dropped_nodes.size(), max_x])
 	await process_frame
+	await process_frame
+
+	# H-H19 wall-adjacent KO: capsule radius 0.32 lets the player stand at
+	# x=2.4 next to the x=2.8 wall; the +0.6 m grid slot is x=3.0, i.e. inside
+	# the wall solid. A clearance ray starting inside the solid must still
+	# report blocked (`hit_from_inside`), so the slot shrinks back instead of
+	# spawning an embedded drop.
+	_check(mission.call("_dropped_loot_xz_clear", Vector3(3.0, 2.0, 0.0)) == false,
+		"H-H19 a slot inside the wall solid is reported blocked",
+		"_dropped_loot_xz_clear(3.0,2.0,0) returned true for an embedded slot")
+	mission.call("_spawn_dropped_loot", drop_entries, Vector3(2.4, 2.0, 0.0))
+	var adjacent_nodes: Array[Node] = []
+	for c: Node in mission.get_children():
+		if c is Area3D and c.has_meta("knockout_drop") and not c.is_queued_for_deletion():
+			adjacent_nodes.append(c)
+	var adjacent_grounded: int = 0
+	var adjacent_clear: int = 0
+	var adjacent_max_x: float = -INF
+	for c: Node in adjacent_nodes:
+		var item: Node3D = c as Node3D
+		var bottom: float = float(mission.call("_spawned_mesh_bottom", item))
+		if absf((item.position.y + bottom) - 0.03) < 0.05 and item.position.y < 1.0:
+			adjacent_grounded += 1
+		if item.position.x <= WALL_MIN_X - DROPPED_CLEARANCE + 0.001:
+			adjacent_clear += 1
+		adjacent_max_x = maxf(adjacent_max_x, item.position.x)
+		c.queue_free()
+	_check(adjacent_nodes.size() == 6 and adjacent_clear == adjacent_nodes.size() \
+		and adjacent_grounded == adjacent_nodes.size(),
+		"H-H19 wall-adjacent KO keeps every drop outside the wall solid and on the floor (max x=%.2f, face=%.2f)" % [adjacent_max_x, WALL_MIN_X],
+		"adjacent size=%d clear=%d grounded=%d max_x=%.2f" % [adjacent_nodes.size(), adjacent_clear, adjacent_grounded, adjacent_max_x])
+	await process_frame
 
 	# --- H-H20: wall / floor aware respawn block ------------------------------
 	mission.set("respawn_block_override", -1)

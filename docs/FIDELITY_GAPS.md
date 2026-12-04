@@ -1061,7 +1061,8 @@ and the recorded-run evidence in
   re-bank, both documented bounds, not regressions.
 - Audio: the Wwise control plane is produced and consumed (130 buses, per-event attenuation,
   occlusion, music, 645 VO lines, emitted from 90 emitters).
-- VFX: activation flags are honoured (3,308 → 1,048 instances), 810 placements carry
+- VFX: activation flags are honoured (3,695 retained → 1,048 authored-active, 2,647 event-gated placed
+  and switched off through the culler), 810 placements carry
   decoded parameters, sprites sample for 5 systems, and culling exists.
 - Geometry: splines loft, LevelInstance coverage is 190/190, the authored streaming graph is
   consumed, and 307 misplaced origin markers are fixed.
@@ -1105,7 +1106,7 @@ and the recorded-run evidence in
 | DataTables / CurveTables / StringTables | 58 `DT_` / 79 `ST_` / curves | 144 normalized tables | **done** |
 | **Animations** | **879 `AN_`** | **995 GLB clips** + **3,594 authored notifies** / 235 montage sections; 14 blend-space graphs unsupported | **export done; ~90 clip names wired, notifies data-only** |
 | **Weather / atmosphere** | 16 presets + `TATWeatherManager` in 103 levels | **applied** (`tools/parse_weather.py` -> `game/data/generated/weather/`, `weather_profile.gd`, mission wiring, suite 17); W5C: Guildhall resolves to the authored `gloomy` preset from level dressing, fog calibrated for 20–120 m, horizon haze floor | **done (7aa34db, W5C `34c2893`)** |
-| **Niagara VFX** | 120 `NS_` systems + 3,695 placements | 3,303 unique records; 3,308 active / 36 systems; one additive billboard per placement (not authored rates) | **catalogue + placement stand-in; VM rates blocked** |
+| **Niagara VFX** | 120 `NS_` systems + 3,695 placements | 3,303 unique records; **3,695 retained / 37 systems / 1,048 authored-active** (2,647 event-gated placed, culler initial state from authored `bAutoActivate`); one additive billboard per placement (not authored rates). Live-vs-blind: `NIAGARA_PROBE files=107 authored=3695 active=3695 skipped=0 systems=37`, `NIAGARA_ACTIVATION retained=3695 active_instances=1048 event_gated_instances=2647 inactive_systems=21`; the pre-fix blind count was 3,308 active / 36 systems. 23/29 sprite atlases stay opaque-atlas producer scope (Wave 4) | **catalogue + placement stand-in; VM rates blocked** |
 | **Materials** | 1,247 `MI_` + 386 `M_` + 167 `MF_` + 289 material layers | 1,629 resolved (`1,379` albedo, `149` opacity); **307 albedos are heuristic fallback guesses**, 250 have none | **done for parameters; graphs unrecoverable** |
 | **Decals** | 675 records (17 files) | 347 spawned / 112 skipped in 3 maps; 216 in other maps are not accounted for | **partial** |
 | **Rect / sky lights** | 31 rect placements, 1 sky light, 1 atmosphere | 1 active rect light wired (26 authored off), sky/atmosphere applied | **wired (9b1a22a)** |

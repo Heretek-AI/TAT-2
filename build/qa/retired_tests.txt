@@ -22,7 +22,6 @@ game/tests/perf/perf_matrix.gd	perf	manual fixed-pose perf matrix (build/qa/run_
 game/tests/perf/perf_matrix_runner.gd	perf	loaded by perf/perf_matrix.gd for the manual perf matrix; not a headless gate
 game/tests/probe_door_aperture.gd	historical	manual door-aperture collision regression probe; door collision is gated by probe_collision_authored + probe_p1_doors
 game/tests/probe_ftue.gd	historical	FTUE collider-budget probe (B3); no runner invokes it; kept for manual diagnosis
-game/tests/probe_npr.gd	historical	NPR/SNN material-toggle probe (C1); kept for manual diagnosis; not a gate
 game/tests/probe_perf_census.gd	historical	full-Guildhall structural census (P4.1); its subset baseline is consumed by probe_mirror_split; not a gate
 game/tests/probe_personal_quest.gd	historical	real-map Spider personal-chain walkthrough; superseded by the run_tests spider suites (86-88)
 game/tests/probe_personal_quest_subset.gd	historical	subset Spider personal-chain probe; superseded by the run_tests spider suites (86-88)

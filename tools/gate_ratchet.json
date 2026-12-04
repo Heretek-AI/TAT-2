@@ -225,10 +225,10 @@
    "checks": 39
   },
   "probe_niagara": {
-   "active": 1048,
+   "active": 3695,
    "authored": 3695,
    "files": 107,
-   "systems": 16
+   "systems": 37
   },
   "probe_p1_beams": {
    "checks": 9

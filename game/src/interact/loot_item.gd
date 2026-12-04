@@ -28,6 +28,10 @@ extends Area3D
 var clue_location_text: String = ""
 var objective_id: String = ""
 var loot_tag: String = ""
+## Lane C2 (#336, KF109): items resting inside display cases need a deliberate
+## [HOLD] TAKE instead of an instant grab (0.5 s floor even with no authored
+## DT_LootInfo steal-time row).
+var requires_hold_take: bool = false
 ## Authored clue facts granted on pickup (spawner _spawnActions + pickup clue).
 var fact_ids: Array[String] = []
 var fact_params: Dictionary = {}
@@ -39,6 +43,7 @@ const INTERACTABLES_PATH := "res://data/generated/gameplay/interactables.json"
 const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
 static var _interactables: Dictionary = {}
 
@@ -266,6 +271,9 @@ func _process(delta: float) -> void:
 ## keeps Steal. A full carried inventory reads the authored INVENTORY FULL
 ## line (loot_inventory.gd) instead of an action that cannot complete.
 func get_interact_prompt() -> String:
+	if requires_hold_take and not get_meta("collected", false):
+		var take_label: String = display_name if display_name != "" else item_name
+		return UIStringsScript.st_template("ST_HUD", "Interact.HoldAction", "[Hold] {action}", {"action": UIStringsScript.st_template("ST_Interactables", "PromptTakeItemSingle", "Take {Item}", {"Item": take_label})}).to_upper()
 	return LootInventoryScript.prompt_for(self)
 
 
@@ -285,7 +293,10 @@ func get_interact_hold_seconds() -> float:
 	if get_meta("collected", false):
 		return 0.0
 	var label: String = display_name if display_name != "" else item_name
-	return authored_steal_time_s(loot_tier, loot_tag, label)
+	var base: float = authored_steal_time_s(loot_tier, loot_tag, label)
+	if requires_hold_take:
+		return maxf(base, 0.5)
+	return base
 
 
 func interact(actor: Node) -> void:

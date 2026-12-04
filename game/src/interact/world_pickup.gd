@@ -40,6 +40,12 @@ const AMMO_BOTTLE_GRANT: int = 1
 var kind: int = Kind.THROWABLE
 var mesh_res_path: String = ""
 var collected: bool = false
+## Lane C3 (issue #338, KF091): physical carry flag. THROWABLE pickups are
+## carried props by default (setup() sets this); AMMO/HEALTH caches never are.
+## A carryable pickup attaches to an actor with pickup_prop(); every other
+## case (not carryable, or an actor without the method, e.g. suite 48's
+## P1MockActor) keeps the +1 bottle fallback below byte-identical.
+var carryable: bool = false
 
 
 static func kind_name(k: int) -> String:
@@ -57,6 +63,7 @@ static func kind_name(k: int) -> String:
 func setup(p_kind: int, p_mesh_path: String) -> void:
 	kind = p_kind
 	mesh_res_path = p_mesh_path
+	carryable = (p_kind == Kind.THROWABLE)
 
 
 func _ready() -> void:
@@ -144,6 +151,11 @@ func interact(actor: Node) -> void:
 		return
 	match kind:
 		Kind.THROWABLE:
+			# Lane C3 carry path: hands that can carry take the prop; hands
+			# that cannot (or a full carrier refusing) keep the +1 grant.
+			if carryable and actor != null and actor.has_method("pickup_prop"):
+				if bool(actor.call("pickup_prop", self)):
+					return
 			var ch: Variant = actor.get("charges")
 			if ch is Dictionary:
 				(ch as Dictionary)["bottle"] = int((ch as Dictionary).get("bottle", 0)) + 1

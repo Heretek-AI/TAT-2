@@ -1,0 +1,239 @@
+class_name ClueReaderUI
+extends Control
+## Parchment clue reader (Steam parity #336): Barnaby/Commissioner notes from
+## clues.json on a `T_Paper01.png` sheet with a live continue glyph.
+##
+## Opens on `clue_item` Read; closes on SPACE/ENTER/ESC/pad A/B, stamping
+## `_pause_consumed_frame` + `FocusNav` per suite 140 like every ESC overlay.
+
+signal closed()
+
+const PAPER_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/InGameScreens/T_Paper01.png"
+const PARCHMENT_CREAM: Color = Color(0.90, 0.85, 0.74, 0.98)
+const INK_DARK: Color = Color(0.12, 0.10, 0.08, 0.96)
+const INK_MUTED: Color = Color(0.32, 0.27, 0.22, 0.90)
+
+var _built: bool = false
+var _owner_hud: Node = null
+var _prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
+var _sheet: Control = null
+var _title_lbl: Label = null
+var _body_lbl: Label = null
+var _continue_lbl: Label = null
+
+
+## Full reader body for authored fact ids (clues.json journal_text), joined as
+## paragraphs; falls back to the placed note text when no fact resolves.
+static func resolve_body(fact_ids: Array, fallback: String = "") -> String:
+	var parts: Array[String] = []
+	for id_v: Variant in fact_ids:
+		var rec: Dictionary = GameData.get_fact(str(id_v))
+		var txt: String = str(rec.get("journal_text", "")).strip_edges()
+		if txt != "":
+			parts.append(txt)
+	if parts.is_empty():
+		return fallback.strip_edges()
+	return "\n\n".join(parts)
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	visible = false
+	_ensure_built()
+
+
+func set_owner_hud(owner_hud: Node) -> void:
+	_owner_hud = owner_hud
+
+
+func open_reader(owner_hud: Node, title: String, body: String) -> void:
+	_ensure_built()
+	_owner_hud = owner_hud
+	_prev_mouse = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _title_lbl != null:
+		_title_lbl.text = title.strip_edges()
+	if _body_lbl != null:
+		_body_lbl.text = body.strip_edges()
+	_refresh_continue_hint()
+	visible = true
+	FocusNav.install_and_focus(_sheet)
+
+
+func close_reader() -> void:
+	if not visible:
+		return
+	FocusNav.release_if_inside(_sheet)
+	visible = false
+	Input.mouse_mode = _prev_mouse
+	closed.emit()
+
+
+func is_open() -> bool:
+	return visible
+
+
+func reader_text() -> String:
+	var out: String = ""
+	if _title_lbl != null:
+		out += _title_lbl.text
+	if _body_lbl != null:
+		out += "\n" + _body_lbl.text
+	return out
+
+
+func continue_text() -> String:
+	return _continue_lbl.text if _continue_lbl != null else ""
+
+
+func _input(event: InputEvent) -> void:
+	_handle_close_event(event)
+
+
+## Shared close path so direct `_input` calls in tests behave like the engine
+## callback (a previous version only closed from `_input`, so a direct
+## `_unhandled_input` drive in headless tests never fired).
+func _handle_close_event(event: InputEvent) -> void:
+	if not visible:
+		return
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.is_input_handled():
+		return
+	if event is InputEventKey:
+		var kev: InputEventKey = event as InputEventKey
+		if kev.pressed and not kev.echo and (kev.keycode == KEY_SPACE or kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER or kev.keycode == KEY_ESCAPE):
+			_stamp_escape()
+			close_reader()
+			_mark_handled()
+			return
+	if event is InputEventJoypadButton:
+		var jv: InputEventJoypadButton = event as InputEventJoypadButton
+		if jv.pressed and (jv.button_index == JOY_BUTTON_A or jv.button_index == JOY_BUTTON_B):
+			_stamp_escape()
+			close_reader()
+			_mark_handled()
+			return
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Route joypad close buttons directly: a headless drive of _unhandled_input
+	# (no viewport dispatch) still needs the pad A/B close path, and the engine
+	# would route the same event here in live play.
+	if event is InputEventJoypadButton:
+		var jv2: InputEventJoypadButton = event as InputEventJoypadButton
+		if jv2.pressed and (jv2.button_index == JOY_BUTTON_A or jv2.button_index == JOY_BUTTON_B):
+			_stamp_escape()
+			close_reader()
+			_mark_handled()
+			return
+	_handle_close_event(event)
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("jump"):
+		_stamp_escape()
+		close_reader()
+		_mark_handled()
+
+
+func _stamp_escape() -> void:
+	FocusNav.mark_escape_consumed()
+	if _owner_hud != null and is_instance_valid(_owner_hud):
+		_owner_hud.set("_pause_consumed_frame", Engine.get_process_frames())
+
+
+func _mark_handled() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		vp.set_input_as_handled()
+
+
+func _refresh_continue_hint() -> void:
+	if _continue_lbl == null:
+		return
+	_continue_lbl.text = InputGlyphs.prompt("jump", UIStrings.st_upper("ST_Screens", "Screen.Continue", "Continue"))
+
+
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
+
+	var dim: ColorRect = ColorRect.new()
+	dim.name = "ClueReaderBackdrop"
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.010, 0.014, 0.024, 0.72)
+	add_child(dim)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	_sheet = Control.new()
+	_sheet.name = "ClueReaderSheet"
+	_sheet.custom_minimum_size = Vector2(640, 480)
+	_sheet.size = Vector2(640, 480)
+	center.add_child(_sheet)
+
+	var paper_bg: PanelContainer = PanelContainer.new()
+	paper_bg.name = "ClueReaderPaper"
+	paper_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var pstyle: StyleBoxFlat = StyleBoxFlat.new()
+	pstyle.bg_color = PARCHMENT_CREAM
+	pstyle.border_color = Color(0.38, 0.31, 0.22, 0.85)
+	pstyle.set_border_width_all(2)
+	pstyle.set_corner_radius_all(6)
+	pstyle.set_content_margin_all(24)
+	pstyle.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	pstyle.shadow_size = 16
+	paper_bg.add_theme_stylebox_override("panel", pstyle)
+	_sheet.add_child(paper_bg)
+
+	if ResourceLoader.exists(PAPER_TEX_PATH):
+		var paper_tex: Texture2D = ResourceLoader.load(PAPER_TEX_PATH) as Texture2D
+		if paper_tex != null:
+			var tr: TextureRect = TextureRect.new()
+			tr.name = "ClueReaderPaperTex"
+			tr.texture = paper_tex
+			tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_SCALE
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			paper_bg.add_child(tr)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.add_theme_constant_override("separation", 12)
+	paper_bg.add_child(vb)
+
+	_title_lbl = Label.new()
+	_title_lbl.name = "ClueReaderTitle"
+	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_lbl.add_theme_font_size_override("font_size", 24)
+	_title_lbl.add_theme_color_override("font_color", INK_DARK)
+	var map_font: Font = ArtNouveauTheme.font_map_hand()
+	if map_font != null:
+		_title_lbl.add_theme_font_override("font", map_font)
+	vb.add_child(_title_lbl)
+
+	_body_lbl = Label.new()
+	_body_lbl.name = "ClueReaderBody"
+	_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_lbl.add_theme_font_size_override("font_size", 17)
+	_body_lbl.add_theme_color_override("font_color", INK_DARK)
+	var type_font: Font = ArtNouveauTheme.font_typewriter()
+	if type_font != null:
+		_body_lbl.add_theme_font_override("font", type_font)
+	vb.add_child(_body_lbl)
+
+	_continue_lbl = Label.new()
+	_continue_lbl.name = "ClueReaderContinue"
+	_continue_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_continue_lbl.add_theme_font_size_override("font_size", 16)
+	_continue_lbl.add_theme_color_override("font_color", INK_MUTED)
+	var sans_font: Font = ArtNouveauTheme.font_sans()
+	if sans_font != null:
+		_continue_lbl.add_theme_font_override("font", sans_font)
+	vb.add_child(_continue_lbl)
+	_refresh_continue_hint()

@@ -36,6 +36,28 @@ const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
 ## changes scale/clamp behaviour.
 const BEAM_CARD_MESH: String = "/Game/Art/Effects/LightBeam/SM_LightBeam"
 const TURRET_HEAD_MESH: String = "/Game/Art/Gameplay/Turrets/BoltTurret/SM_TurretHead"
+## B1 #334/#278: movable vault/goo meshes. `vault_door.gd` owns the sliding
+## leaves + spin wheels and `goo_pipe.gd` owns the valve bodies + cranks, so the
+## static batch hides these instances (never deletes them: `source_sublevels`
+## and `gh_src_sum == 64660` stay exact) and splits them per instance. Static
+## vault WALL frames (`SM_VaultLargeA_Wall`, `SM_VaultDoor_B`) stay visible and
+## collidable: the runtime doors build leaves only, never frames.
+const VAULT_LEAF_MESHES: Array[String] = [
+	"/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door",
+	"/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wheel",
+	"/Game/Art/Environment/Bank/SM_VaultDoor",
+]
+const GOO_VALVE_MESHES: Array[String] = [
+	"/Game/Art/Gameplay/GooValve/SM_GooValve_Body",
+	"/Game/Art/Gameplay/GooValve/SM_GooValve_Valve",
+]
+
+
+## B1 #334/#278: true for a static mesh the runtime devices own (vault leaves /
+## wheels, goo valve bodies / cranks). Pure helper so the unit suite pins the
+## exact authored paths without loading level data.
+static func is_movable_runtime_mesh(mp: String) -> bool:
+	return VAULT_LEAF_MESHES.has(mp) or GOO_VALVE_MESHES.has(mp)
 const BEAM_CARD_LEN_M: float = 0.102
 ## Exact authored beam material path. The shading decision compares the full
 ## normalized path, never a suffix, so /Game/Audit/NotMI_LightBeam_SM cannot
@@ -192,6 +214,11 @@ var _scale_clamp_worst: float = 1.0
 # It is kept for the RE-P-08 probes. The draw-item census (`_mirror_draw_bases`)
 # is the render-relevant one and is reconciled against the split batches below.
 var _mirrored_basis_count: int = 0
+# #258: authored transform records that are present-but-malformed
+# (non-array or short pos/basis/scale) fail closed: counted here, applied as
+# identity, never an indexing error. Fully-absent keys keep the historical
+# identity defaults and are not counted.
+var _malformed_transform_count: int = 0
 ## P4.2 mirror split. A UE placement with a reflected basis (determinant < 0)
 ## is authored art, not a defect. Godot compensates a negative-determinant
 ## `MeshInstance3D` by flipping its cull face, but a `MultiMesh` has no
@@ -4277,6 +4304,15 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			hidden_in_game = true
 			m_dict["no_collide"] = true
 			result["ward_shard_spawned"] = int(result.get("ward_shard_spawned", 0)) + 1
+		# B1 #334/#278: movable vault leaves/wheels and goo valve bodies/cranks
+		# are owned by vault_door.gd / goo_pipe.gd. Hidden and collision-free
+		# (like ward shards) so a closed static leaf never blocks an opened
+		# runtime doorway or duplicates a runtime valve; the record is kept so
+		# source_sublevels / gh_src_sum == 64660 stay exact.
+		if is_movable_runtime_mesh(mp):
+			hidden_in_game = true
+			m_dict["no_collide"] = true
+			result["movable_runtime_hidden"] = int(result.get("movable_runtime_hidden", 0)) + 1
 		# W10-A3: producer-emitted per-entry collision opt-out (authored turret
 		# props). Batches split on the flag so a no-collide placement can never
 		# share a collider bucket with collidable masonry of the same UE path.
@@ -4321,7 +4357,7 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			if spline_key != "":
 				(batches[bkey] as Dictionary)["spline"] = spline_rec
 		var batch_rec: Dictionary = batches[bkey] as Dictionary
-		if mp == BEAM_CARD_MESH or is_ward_shard or mp == GC_BOOKCASE_GLASS_MESH or mp == TURRET_HEAD_MESH:
+		if mp == BEAM_CARD_MESH or is_ward_shard or mp == GC_BOOKCASE_GLASS_MESH or mp == TURRET_HEAD_MESH or is_movable_runtime_mesh(mp):
 			# One MeshInstance3D per authored card/shard so the device layer can
 			# drive its powered/active state (a MultiMesh hides instances
 			# together). Phase 2 G-2: the bookcase glass pane is also split so
@@ -4426,7 +4462,12 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if not (mk is Dictionary):
 			continue
 		var cls: String = str(mk.get("class", ""))
-		var pos_arr: Array = mk.get("pos", [0, 0, 0])
+		# #258: a malformed marker pos fails closed (record skipped, counted).
+		var pos_v: Variant = mk.get("pos", null)
+		if not (pos_v is Array and (pos_v as Array).size() >= 3):
+			_malformed_transform_count += 1
+			continue
+		var pos_arr: Array = pos_v as Array
 		var p: Vector3 = Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
 		if "PlayerStart" in cls:
 			var ps: Array = result["player_spawns"]
@@ -4856,6 +4897,38 @@ func _make_draw_items(batches: Dictionary, collide: bool, global_batch: bool = f
 		if trs.is_empty():
 			continue
 		var has_cpds: bool = not cpds.is_empty() and cpds.size() == trs.size()
+		if per_instance:
+			# Authored device panes/cards (beam cards, ward shards, turret
+			# heads, bookcase glass): one draw item (and later one
+			# MeshInstance3D) per instance so the device layer can bind each
+			# one individually. Applies to the horizon far/global path too
+			# (#258: the old global_batch branch folded them into one
+			# MultiMesh and the lightbeam_cards / turret_heads / ward_shards
+			# bindings lost their targets).
+			for pi: int in range(trs.size()):
+				var tr_pi: Transform3D = trs[pi]
+				var pi_cpds: Array[Color] = []
+				if has_cpds:
+					pi_cpds.append(cpds[pi])
+				var pi_src: Dictionary = _source_summary([str(sources[pi])] if pi < sources.size() else [])
+				items.append({
+					"mp": mp,
+					"override_materials": ov_arr,
+					"override_key": ov_key,
+					"trs": [tr_pi],
+					"cpds": pi_cpds,
+					"hidden_in_game": hidden_in_game,
+					"no_collide": no_collide,
+					"collide": collide,
+					"cell": Vector2i.ZERO if global_batch else _cell_of(tr_pi),
+					"spline": spline_rec,
+					"far": global_batch,
+					"per_instance": true,
+					"source_sublevel": pi_src["source_sublevel"],
+					"source_sublevels": pi_src["source_sublevels"],
+					"source_counts": pi_src["source_counts"],
+				})
+			continue
 		if global_batch:
 			var far_src: Dictionary = _source_summary(sources)
 			items.append({
@@ -4874,32 +4947,6 @@ func _make_draw_items(batches: Dictionary, collide: bool, global_batch: bool = f
 				"source_sublevels": far_src["source_sublevels"],
 				"source_counts": far_src["source_counts"],
 			})
-			continue
-		if per_instance:
-			# Authored beam cards: one draw item (and later one MeshInstance3D)
-			# per card so powered state can be shown per detector.
-			for pi: int in range(trs.size()):
-				var tr_pi: Transform3D = trs[pi]
-				var pi_cpds: Array[Color] = []
-				if has_cpds:
-					pi_cpds.append(cpds[pi])
-				var pi_src: Dictionary = _source_summary([str(sources[pi])] if pi < sources.size() else [])
-				items.append({
-					"mp": mp,
-					"override_materials": ov_arr,
-					"override_key": ov_key,
-					"trs": [tr_pi],
-					"cpds": pi_cpds,
-					"hidden_in_game": hidden_in_game,
-					"no_collide": no_collide,
-					"collide": collide,
-					"cell": _cell_of(tr_pi),
-					"spline": spline_rec,
-					"per_instance": true,
-					"source_sublevel": pi_src["source_sublevel"],
-					"source_sublevels": pi_src["source_sublevels"],
-					"source_counts": pi_src["source_counts"],
-				})
 			continue
 		if trs.size() == 1:
 			var single_tr: Transform3D = trs[0]
@@ -5752,13 +5799,22 @@ func _finish_draw_node(
 				"used": false,
 			})
 		else:
-			# The per-instance split is required; a batched pane cannot be
-			# hidden for one owner. Fail visible instead of silently leaving
-			# the bookcase without an intact leaf.
-			var glass_n: int = 1
+			# #258: a per-instance pane that built as a MultiMesh (single
+			# instance with CPD tint) is still exactly one pane, so it stays
+			# bindable per owner like the MeshInstance3D case. A multi-instance
+			# batch can never be hidden for one owner: counted, never bound.
+			var glass_mm_n: int = 1
 			if glass_mm != null and glass_mm.multimesh != null:
-				glass_n = glass_mm.multimesh.instance_count
-			ctx["gc_static_leaf_multi"] = int(ctx.get("gc_static_leaf_multi", 0)) + glass_n
+				glass_mm_n = glass_mm.multimesh.instance_count
+			if glass_mm_n <= 1:
+				node.set_meta("gc_static_leaf", true)
+				node.set_meta("gc_no_collision", true)
+				_gc_static_glass.append({
+					"node": node,
+					"source_sublevel": source_sublevel,
+					"used": false,
+				})
+			ctx["gc_static_leaf_multi"] = int(ctx.get("gc_static_leaf_multi", 0)) + glass_mm_n
 	parent.add_child(node)
 	ctx["chunk_count"] = int(ctx.get("chunk_count", 0)) + 1
 
@@ -6064,6 +6120,14 @@ func _merge_candidate(item: Dictionary, ctx: Dictionary) -> Dictionary:
 	if cpds is Array and not (cpds as Array).is_empty():
 		_merge_skip_reason(ctx, "cpd")
 		return {}
+	# #258: per-instance items (beam cards, ward shards, turret heads,
+	# bookcase glass) are bound one node per authored instance by the device
+	# layer (lightbeam_cards / turret_heads / ward_shards groups, gc_static_leaf
+	# metas). Folding one into a MergedCell mesh would orphan its binding
+	# target, so the merge rejects them before any other gate.
+	if bool(item.get("per_instance", false)):
+		_merge_skip_reason(ctx, "per_instance")
+		return {}
 	if bool(item.get("hidden_in_game", false)):
 		_merge_skip_reason(ctx, "hidden")
 		return {}
@@ -6077,6 +6141,11 @@ func _merge_candidate(item: Dictionary, ctx: Dictionary) -> Dictionary:
 	var low_mp: String = mp.to_lower()
 	if _has_token(low_mp, MERGE_EXCLUDE_TOKENS):
 		_merge_skip_reason(ctx, "gameplay_addressed")
+		return {}
+	# #258 belt-and-braces: the four per-instance families by mesh path, so a
+	# future batch path that forgets the flag still cannot merge them.
+	if mp == BEAM_CARD_MESH or mp == TURRET_HEAD_MESH or mp == GC_BOOKCASE_GLASS_MESH or low_mp.contains("/sm_blockerward_"):
+		_merge_skip_reason(ctx, "per_instance_mesh")
 		return {}
 	var info: Dictionary = _get_mesh_and_shape(mp)
 	var mesh: Mesh = info.get("mesh") as Mesh
@@ -6837,7 +6906,15 @@ static func light_room_cell(info: Dictionary, cell: float = LIGHT_ROOM_CELL_M) -
 ##      one authored light (instead of zero), and an under-subscribed map keeps
 ##      filling round by round;
 ##   3. shadows go to the first N selected lights in global preference order, so
-##      the hero-shadow contract (6 desktop) is unchanged.
+##      the hero-shadow contract (6 desktop) is unchanged;
+##   4. R1 (#91): bubbles that already hold a forced light are covered by
+##      construction, so the first round never spends a fair slot duplicating
+##      them while another bubble goes dark, and the spill redistribution never
+##      swaps a slot into them either. They rejoin for second lights once every
+##      other bubble has its first, so an under-subscribed map still fills
+##      round by round exactly as before. `covered` keeps its exact meaning
+##      (distinct fair-covered bubbles: the T07 optimality pin), so the forced
+##      set only ever adds coverage on top of it.
 func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> Dictionary:
 	var budget: int = mini(ordered.size(), max_lights)
 	var forced: Array[int] = []
@@ -6877,18 +6954,35 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 		return a.z < b.z
 	)
 	var keep_target: int = clampi(budget - forced.size(), 0, ordered.size())
+	# R1 (#91): a forced light guarantees its bubble is lit, so pre-mark those
+	# bubbles covered. The first round skips them (no fair slot spent where a
+	# never-evicted light already stands); they rejoin for second lights once
+	# every other bubble has its first. Maps without forced lights (every map
+	# but Guildhall) take the identical path as before.
+	var forced_cells: Dictionary = {}
+	for fi: int in forced:
+		forced_cells[light_room_cell(ordered[fi] as Dictionary)] = true
 	var depth: Dictionary = {}
 	var picked: Array[int] = []
 	var covered: Dictionary = {}
 	var cell_slot: Dictionary = {}
 	while picked.size() < keep_target:
 		var progressed: bool = false
+		var firsts_open: bool = false
+		for k2: Vector3i in cell_order:
+			if int(depth.get(k2, 0)) == 0 and not forced_cells.has(k2):
+				var ranks2: Array[int] = cell_ranks[k2] as Array[int]
+				if ranks2.size() > 0:
+					firsts_open = true
+					break
 		for key: Vector3i in cell_order:
 			if picked.size() >= keep_target:
 				break
 			var ranks: Array[int] = cell_ranks[key] as Array[int]
 			var d: int = int(depth.get(key, 0))
 			if d >= ranks.size():
+				continue
+			if d == 0 and firsts_open and forced_cells.has(key):
 				continue
 			picked.append(ranks[d])
 			depth[key] = d + 1
@@ -6910,7 +7004,11 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 	var _rep_point := func(cell: Vector3i) -> Vector3:
 		var ranks: Array[int] = cell_ranks[cell] as Array[int]
 		var l: Dictionary = ordered[ranks[0]] as Dictionary
-		var p: Array = l.get("pos", [0, 0, 0]) as Array
+		# #258: malformed authored pos fails closed (zero, like the kp guard).
+		var pv: Variant = l.get("pos", null)
+		if not (pv is Array and (pv as Array).size() >= 3):
+			return Vector3.ZERO
+		var p: Array = pv as Array
 		return Vector3(float(p[0]), float(p[1]), float(p[2]))
 	var _spill := func(pt: Vector3, exclude_idx: int) -> bool:
 		for ki: int in kept_set:
@@ -6928,7 +7026,7 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 	for _si in range(max_swaps):
 		var true_dark: Array[Vector3i] = []
 		for ck: Vector3i in cell_ranks.keys():
-			if covered.has(ck):
+			if covered.has(ck) or forced_cells.has(ck):
 				continue
 			var rp: Vector3 = _rep_point.call(ck)
 			if not _spill.call(rp, -1):
@@ -6977,6 +7075,7 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String) -> 
 		"forced": mini(forced.size(), budget),
 		"cells": cell_order.size(),
 		"covered": covered.size(),
+		"forced_cells": forced_cells.size(),
 		"cell_m": LIGHT_ROOM_CELL_M,
 		"hero_shadows": hero_shadows,
 	}
@@ -6996,6 +7095,11 @@ static func _report_light_allocation(stats: Dictionary, map_hint: String) -> voi
 	if int(stats.get("authored", 0)) <= int(stats.get("budget", 0)):
 		return
 	print("TAT-2 light allocation: map=", map_hint, " authored=", stats.get("authored"), " kept=", stats.get("kept"), " budget=", stats.get("budget"), " forced=", stats.get("forced"), " rooms=", stats.get("covered"), "/", stats.get("cells"), " cell_m=", stats.get("cell_m"))
+	# R1 (#91): the HARD_LIMIT remainder in the same line family. Fair-covered
+	# bubbles plus forced-covered bubbles are the lit set; anything else is a
+	# void by construction (budget < bubbles), never a wasted slot. Additive
+	# line: the allocation line above keeps its exact format for log greps.
+	print("TAT-2 light voids: map=", map_hint, " forced_cells=", stats.get("forced_cells", 0), " uncovered=", maxi(int(stats.get("cells", 0)) - int(stats.get("covered", 0)), 0))
 
 
 ## Verification line for the KF16 gate pass: final selected count (generic +
@@ -7297,6 +7401,7 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["ward_box_hidden"] = int(result.get("ward_box_hidden", 0))
 	result["moonshape_hidden"] = int(result.get("moonshape_hidden", 0))
 	result["clamped_scales"] = _scale_clamp_count
+	result["malformed_transforms"] = _malformed_transform_count
 	result["scale_clamp_worst_ratio"] = snappedf(_scale_clamp_worst, 0.0001)
 	# P4.2: `mirrored_bases` is the draw-item census (the set the split batches
 	# and mirrored standalone nodes must account for). The transform-level
@@ -7875,7 +7980,12 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		var params: Dictionary = state.get("params", {}) as Dictionary
 		if not params.is_empty():
 			ctx_params += 1
-		var pos_arr: Array = r.get("pos", [0, 0, 0]) as Array
+		var pos_raw: Variant = r.get("pos", [0, 0, 0])
+		var pos_arr: Array = pos_raw as Array if pos_raw is Array else []
+		if pos_arr.size() < 3:
+			# #258: malformed niagara pos fails closed (instance skipped).
+			ctx_skip += 1
+			continue
 		var b_arr: Variant = r.get("basis", [])
 		var basis := Basis()
 		if b_arr is Array and (b_arr as Array).size() == 9:
@@ -7895,6 +8005,10 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# Authored per-instance size. `User.Scale` is a UE centimetre pair in the
 		# candle system (5, 10) -> 5 x 10 cm; clamp so a stray value cannot make a
 		# kilometre quad. Systems that carry it size absolute and skip the band.
+		# R1 (#279): `User.SpriteSize` (single float, fairy fleet 40) reads as
+		# UE centimetres like Scale when Scale is absent (PORT_DECISION), and
+		# `User.SpriteScaleMultiply` (dimensionless, loot glint 1.1) multiplies
+		# whatever the size resolved to. Both are enumerated in PARAM_STATUS.
 		var user_scale := Vector2.ONE
 		var abs_scale: bool = false
 		var us_v: Variant = params.get("Scale", null)
@@ -7908,6 +8022,17 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			abs_scale = true
 		elif us_v is float:
 			user_scale = Vector2(maxf(float(us_v), 0.01), maxf(float(us_v), 0.01))
+		else:
+			var ss_v: Variant = params.get("SpriteSize", null)
+			if ss_v is float or ss_v is int:
+				var ss_f: float = maxf(float(ss_v) * 0.01, 0.01)
+				user_scale = Vector2(ss_f, ss_f)
+				abs_scale = true
+		var ssm_v: Variant = params.get("SpriteScaleMultiply", null)
+		if ssm_v is float or ssm_v is int:
+			var ssm_f: float = maxf(float(ssm_v), 0.01)
+			user_scale *= ssm_f
+			abs_scale = true
 		var tint := Color(1.0, 1.0, 1.0, 1.0)
 		var pc: Color = _niagara_param_colour(params)
 		if pc.a > 0.0:
@@ -7922,6 +8047,18 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				tint = NiagaraLibrary.fallback_tint(asset)
 				ctx_tint_fallback += 1
 		tint.a = clampf(tint.a, 0.02, 1.0) * NIAGARA_ADDITIVE_ALPHA
+		# R1 (#279): renderer-kind fallback census. One count per placement per
+		# non-sprite authored kind, so the probe can prove every placed
+		# system's kinds are honoured or recorded with a reason
+		# (RENDERER_FALLBACK in niagara_library.gd).
+		var kinds_v: Variant = NiagaraLibrary.info(asset).get("renderer_kinds", [])
+		if kinds_v is Array:
+			for kind_v: Variant in (kinds_v as Array):
+				var kind_s: String = str(kind_v)
+				if kind_s == "" or kind_s == "sprite":
+					continue
+				var ckey: String = "niagara_fallback_" + kind_s
+				ctx[ckey] = int(ctx.get(ckey, 0)) + 1
 		var p := Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
 		var cell := Vector2i(int(floor(p.x / CHUNK_SIZE)), int(floor(p.z / CHUNK_SIZE)))
 		var inst_scale := Vector3(pl_scale.x * user_scale.x, pl_scale.y * user_scale.y, 1.0)
@@ -8034,9 +8171,11 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 const NIAGARA_ADDITIVE_ALPHA: float = 0.85
 
 ## First authored colour carried by the decoded user parameters, or transparent
-## black when the component overrides no colour.
+## black when the component overrides no colour. The priority order is the
+## shared TINT_CHAIN in niagara_params.gd (R1 #279), so the table and this
+## consumer cannot drift apart without the R1 test noticing.
 func _niagara_param_colour(params: Dictionary) -> Color:
-	for key: String in ["Color1", "EffectColor", "ParticleColor", "EmberColor", "PuddleColor", "BeamColor", "Tint", "Color"]:
+	for key: String in NiagaraParams.TINT_CHAIN:
 		var v: Variant = params.get(key, null)
 		if v is Color:
 			var c: Color = v as Color
@@ -8257,6 +8396,7 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	_scale_clamp_count = 0
 	_scale_clamp_worst = 1.0
 	_mirrored_basis_count = 0
+	_malformed_transform_count = 0
 	_reset_mirror_counters()
 	_parse_sublevels_with_graph(json_paths, acc, parent)
 
@@ -8290,6 +8430,16 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	return acc["result"]
 
 
+## #258: a parent freed mid-load must abort cleanly instead of spawning into
+## a dead tree. Returns false when the load must stop; the caller returns the
+## partial accumulator result (fail closed, never an exception).
+func _async_parent_alive(parent: Node3D, stage: String) -> bool:
+	if is_instance_valid(parent):
+		return true
+	push_warning("[level_loader] async load aborted at %s: parent freed" % stage)
+	return false
+
+
 func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node = null, max_lights: int = 96, generate_collision: bool = true) -> Dictionary:
 	var _timing: bool = OS.has_environment("TAT_LOAD_TIMING")
 	var _t0: int = Time.get_ticks_msec()
@@ -8309,6 +8459,7 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	_scale_clamp_count = 0
 	_scale_clamp_worst = 1.0
 	_mirrored_basis_count = 0
+	_malformed_transform_count = 0
 	_reset_mirror_counters()
 	_roughness_bake_count = 0
 	_roughness_bake_px = 0
@@ -8326,6 +8477,8 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		var frac: float = minf(0.29, 0.3 * float(int(progress_state["idx"])) / float(total_files))
 		load_progress.emit(frac, "Parsing JSON %d/%d..." % [int(progress_state["idx"]), json_paths.size()])
 	_parse_sublevels_with_graph(json_paths, acc, parent, parse_tick)
+	if not _async_parent_alive(parent, "parse"):
+		return acc["result"]
 	if parent.get_tree() != null:
 		await parent.get_tree().process_frame
 
@@ -8359,6 +8512,8 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 				forced_lights += 1
 		if li % 20 == 0 or li == selection.size() - 1:
 			load_progress.emit(0.3 + 0.2 * float(li + 1) / float(maxi(selection.size(), 1)), "Creating lights %d/%d..." % [li + 1, selection.size()])
+			if not _async_parent_alive(parent, "lights"):
+				return acc["result"]
 			if parent.get_tree() != null:
 				await parent.get_tree().process_frame
 	ctx["light_count"] = lights_added + int(ctx.get("rect_light_count", 0))
@@ -8377,6 +8532,8 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	for lc_i in range(landscapes.size()):
 		_build_one_landscape(landscapes[lc_i], parent, ctx)
 		load_progress.emit(0.5 + 0.02 * float(lc_i + 1) / float(landscapes.size()), "Building terrain %d/%d..." % [lc_i + 1, landscapes.size()])
+		if not _async_parent_alive(parent, "terrain"):
+			return acc["result"]
 		if parent.get_tree() != null:
 			await parent.get_tree().process_frame
 	_build_curbs_from_splines(acc["splines"], parent, ctx)
@@ -8399,6 +8556,8 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		built += 1
 		if built % PROGRESS_YIELD_EVERY == 0 or built == items.size():
 			load_progress.emit(0.52 + 0.46 * float(built) / float(maxi(items.size(), 1)), "Batching meshes %d/%d..." % [built, items.size()])
+			if not _async_parent_alive(parent, "draw"):
+				return acc["result"]
 			if parent.get_tree() != null:
 				await parent.get_tree().process_frame
 	if _timing:
@@ -8623,6 +8782,18 @@ func _make_gc_mesh_node(rec: Dictionary, role: String, make_visible: bool) -> Me
 
 
 func _dict_to_transform(d: Dictionary) -> Transform3D:
+	# #258: fail closed on malformed authored records (see member docs).
+	var pv: Variant = d.get("pos", [0.0, 0.0, 0.0])
+	var bv: Variant = d.get("basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+	var sv: Variant = d.get("scale", [1.0, 1.0, 1.0])
+	var malformed: bool = (
+		(d.has("pos") and not (pv is Array and (pv as Array).size() >= 3))
+		or (d.has("basis") and not (bv is Array and (bv as Array).size() >= 9))
+		or (d.has("scale") and not (sv is Array and (sv as Array).size() >= 3))
+	)
+	if malformed:
+		_malformed_transform_count += 1
+		return Transform3D.IDENTITY
 	# Exact SM_LightBeam path only: the authored beam axis is record basis
 	# column 2 and the authored span is scale slot 2. The old path scaled
 	# column 0 (the 1 m cross axis), so every card was a cross-beam bar 90 deg
@@ -8699,6 +8870,9 @@ func _dict_to_transform(d: Dictionary) -> Transform3D:
 ## _dict_to_transform). Kept static so the pure beam transform and its
 ## diagnostics share one construction.
 static func _record_basis(b: Array) -> Basis:
+	# #258: fail closed on a short authored basis.
+	if b.size() < 9:
+		return Basis.IDENTITY
 	return Basis(
 		Vector3(float(b[0]), float(b[3]), float(b[6])),
 		Vector3(float(b[1]), float(b[4]), float(b[7])),
@@ -8717,8 +8891,14 @@ static func _record_basis(b: Array) -> Basis:
 ## 24.169 m). Only non-finite/non-positive scales fall back to 1.0, and the
 ## loader counts those as clamped.
 static func beam_card_transform(d: Dictionary) -> Transform3D:
-	var p: Array = d.get("pos", [0, 0, 0])
-	var b: Array = d.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1])
+	# #258: fail closed on malformed authored records (static pure, identity).
+	var pc: Variant = d.get("pos", [0, 0, 0])
+	var bc: Variant = d.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1])
+	if (d.has("pos") and not (pc is Array and (pc as Array).size() >= 3)) \
+		or (d.has("basis") and not (bc is Array and (bc as Array).size() >= 9)):
+		return Transform3D.IDENTITY
+	var p: Array = pc as Array
+	var b: Array = bc as Array
 	var s: Array = d.get("scale", [1, 1, 1])
 	var s_authored: float = float(s[2]) if s.size() > 2 else 1.0
 	var s_len: float = s_authored if is_finite(s_authored) and s_authored > 0.0 else 1.0

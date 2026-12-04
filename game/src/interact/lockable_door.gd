@@ -9,6 +9,7 @@ signal lockpick_updated(active: bool, progress: float, lock_level: int)
 
 const _VfxManager = preload('res://src/core/vfx_manager.gd')
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
 const INTERACTABLES_PATH := "res://data/generated/gameplay/interactables.json"
 ## Fallbacks mirror the extracted table (CT_LockpickDamage DamageByLockLevel
@@ -82,6 +83,11 @@ static func jam_damage_for_level(lock_level: int) -> float:
 
 @export var locked: bool = false
 @export var lock_level: int = 1
+## B1 #334: key lock state, tracked separately from `locked` (same contract as
+## swinging_door: an unpickable record leaves `locked == false`). Set through
+## set_key_lock(); pickable `locked` behaviour is untouched.
+var key_locked: bool = false
+var key_tag: String = ""
 var is_open: bool = false
 var pivot: Node3D
 var mesh_inst: MeshInstance3D
@@ -282,6 +288,16 @@ func _on_minigame_finished(success: bool, actor: Node) -> void:
 
 func interact(actor: Node) -> void:
 	lock_level = clampi(lock_level, 1, table_max_lock_level())
+	# B1 #334: key-locked frame doors never start the lockpick path. A matching
+	# key unlocks and swings; anything else refuses (the prompt names the key).
+	if key_locked:
+		if key_tag != "" and GameState.has_matching_key(key_tag):
+			key_locked = false
+			is_open = true
+			var open_tween: Tween = create_tween()
+			open_tween.tween_property(pivot, "rotation_degrees:y", 88.0, 0.35)
+			NoiseBus.emit_noise(global_position, 5.5, _noise_source(), "door")
+		return
 	if locked:
 		if is_lockpicking:
 			return
@@ -333,11 +349,22 @@ func interact(actor: Node) -> void:
 
 
 func get_interact_prompt() -> String:
+	if key_locked and (key_tag == "" or not GameState.has_matching_key(key_tag)):
+		return UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.KeyRequired", "Requires {Key} to Unlock", {"Key": GameState.key_display_name_for_tag(key_tag)})
+	if key_locked:
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.KeyUnlock", "Unlock with Key"))
 	if locked:
 		return "[E] Pick Lock (Lv %d) %d%%" % [lock_level, int(lockpick_progress * 100.0)]
 	if is_open:
 		return "[E] Close Door"
 	return "[E] Open Door"
+
+
+## B1 #334: arm the key lock (key-only frame doors). `locked` is left alone so
+## the pick-lock prompt contract never changes.
+func set_key_lock(tag_value: String, key_locked_value: bool = true) -> void:
+	key_tag = tag_value.strip_edges()
+	key_locked = key_locked_value and key_tag != ""
 
 
 ## Interaction LOS point (W2): door handle height above the node origin, so a

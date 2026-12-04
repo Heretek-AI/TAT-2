@@ -1138,16 +1138,18 @@ func start_contract(order: int) -> void:
 	if is_instance_valid(loading) and loading.has_method("finish_loading"):
 		loading.call("finish_loading")
 
-	# PG-6 audio: scene ambience beds (AU1) + S09 countdown ticks (AU4) +
-	# briefing VO line (AU6). All clips are decoded Wwise OGGs via the join.
+	# PG-6 audio: scene ambience beds (AU1) + the FTUE briefing line (AU6).
+	# All clips are decoded Wwise OGGs via the join. S09 lives in the prep
+	# screen: mission_prep_ui starts the 6 x 1.00 s countdown on READY, so a
+	# second countdown here would replay the ticks over the fresh map (#282
+	# S09). The briefing line waits out the loading silence via
+	# play_vo_after_loading instead of overlapping it (#282 S10/S11).
 	if AudioManager != null:
 		if AudioManager.has_method("play_bed_scene"):
 			AudioManager.play_bed_scene(map_id)
 		if not _is_thieves_den:
-			if AudioManager.has_method("start_countdown"):
-				AudioManager.start_countdown()
-			if AudioManager.has_method("play_vo"):
-				AudioManager.play_vo("fairy_intro")
+			if AudioManager.has_method("play_vo_after_loading"):
+				AudioManager.play_vo_after_loading("fairy_intro")
 
 	if not _is_thieves_den:
 		_trigger_mission_start_letter()
@@ -3922,6 +3924,10 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 	_run_spawn_pos = spawn
 	_run_spawn_yaw = spawn_yaw
 	_have_run_spawn = true
+	# Lane C3 (suite 133): the HUD safe-room marker follows the authored
+	# safe-room link and nothing else; unlinked spawns explicitly clear it.
+	if hud != null and hud.has_method("set_safe_room_linked"):
+		hud.call("set_safe_room_linked", not (override_pos is Vector3) and chosen_transform is Dictionary and bool((chosen_transform as Dictionary).get("safe_room_linked", false)))
 	if have_yaw:
 		player.rotation = Vector3(0.0, spawn_yaw, 0.0)
 	print("TAT-2 player spawn: source=", fallback_spawn_source, " pos=", spawn, " yaw=", (spawn_yaw if have_yaw else "legacy"), " headroom_clear=", fallback_spawn_headroom_clear, " forward_clear=", fallback_spawn_forward_clear)
@@ -5582,6 +5588,10 @@ func _start_endgame(reason: String = "") -> bool:
 	)
 	if hud != null and hud.has_method("show_toast"):
 		hud.call("show_toast", UIStringsScript.loc("THE MAGIC DOOR HAS BEEN SUMMONED")) ## PORT COPY (no authored row)
+	# Lane B2 (#335): endgame objective-complete toast alongside portal
+	# activation. Batch 1's revert toast (QuestObjectiveUncomplete) is untouched.
+	if hud != null and hud.has_method("show_stacked_toast"):
+		hud.call("show_stacked_toast", UIStringsScript.st_text("ST_Toasts", "QuestObjectiveComplete", "Quest objective is complete! (for now)"))
 	return true
 
 
@@ -5657,6 +5667,7 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 		# run loudly instead of skipping the record.
 		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
 		GameState.state = "victory"
+		_begin_escape_spectate()
 	else:
 		GameState.state = "failed"
 		if outcome == "timeout":
@@ -5673,6 +5684,34 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 	# non-host caller.
 	if NetManager != null and NetManager.has_method("broadcast_run_resolved") and NetManager.is_host():
 		NetManager.broadcast_run_resolved(outcome, GameState.last_payout)
+
+
+## Lane B2 (#335): live extraction -> spectate handoff. The first available gate
+## with co-op allies remaining enters spectate; solo runs stay inactive.
+func _begin_escape_spectate() -> void:
+	for g_v: Node in _escape_gates:
+		var g: Node = g_v as Node
+		if g != null and is_instance_valid(g) and g.has_method("begin_spectate"):
+			if bool(g.call("begin_spectate")):
+				return
+
+
+## Lane B2 (#335): true while any escape gate holds the spectate state.
+func spectate_active() -> bool:
+	for g_v: Node in _escape_gates:
+		var g: Node = g_v as Node
+		if g != null and is_instance_valid(g) and bool(g.get("spectate_active")):
+			return true
+	return false
+
+
+## Lane B2 (#335): cycle the spectating gate; -1 when nobody spectates.
+func cycle_spectate(dir: int) -> int:
+	for g_v: Node in _escape_gates:
+		var g: Node = g_v as Node
+		if g != null and is_instance_valid(g) and bool(g.get("spectate_active")) and g.has_method("cycle_spectate"):
+			return int(g.call("cycle_spectate", dir))
+	return -1
 
 
 ## Endgame window closed: the summoned doors collapse, the run fails, and the

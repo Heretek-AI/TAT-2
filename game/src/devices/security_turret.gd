@@ -53,6 +53,14 @@ const LAMP_IDLE_COLOR := Color(0.82, 0.894, 1.0)
 const LAMP_SPOTTED_COLOR := Color(1.0, 0.07, 0.05)
 const LAMP_OFF_COLOR := Color(0.02, 0.02, 0.02, 1.0)
 const LAMP_RADIUS_M := 0.035
+## Lane C1 (#337, KF047/KF052): warm-white idle searchlight cone + crimson
+## alert shift. The cone is a volumetric stand-in (CylinderMesh, bottom radius
+## tan(half_fov) * sight) tinted pale warm-white on patrol; CameraViewLight,
+## LensLamp and cone all shift to ALERT_COLOR while the turret holds a
+## detection (_alarm_hold > 0), has raised its alarm, or is tracking a target.
+const CONE_IDLE_COLOR := Color(1.0, 0.96, 0.84, 0.20)
+const CONE_ALERT_COLOR := Color(0.95, 0.14, 0.14, 0.28)
+const ALERT_COLOR := Color(0.95, 0.14, 0.14)
 ## Authored perception memory (TATAISenseConfig_Sight_0): MaxAge 5.0 s and
 ## AutoSuccessRangeFromLastSeenLocation 5.0 m. A recently seen player keeps
 ## the gun tracking through brief occlusion; firing still needs can_see().
@@ -142,6 +150,11 @@ var _resume_t: float = 1000000.0
 var _spot: SpotLight3D = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
+var _cone: MeshInstance3D = null
+var _cone_mat: StandardMaterial3D = null
+## Lane C1: true while the gun holds a seen/recently-seen target (drives the
+## crimson alert shift alongside _alarm_hold/alarm_raised).
+var _tracking: bool = false
 var _head: Node3D = null
 ## Adopted authored head provenance (device_layer._adopt_turret_heads reparents
 ## the loader's per-instance SM_TurretHead under this device). Stored so
@@ -318,6 +331,28 @@ func _build() -> void:
 	_lamp.position = SPOT_OFFSET_M
 	_lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lamp)
+	# Lane C1 (#337): volumetric searchlight cone. Top radius hugs the lamp;
+	# bottom radius is the authored half-FOV spread at full sight range.
+	_cone_mat = StandardMaterial3D.new()
+	_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_cone_mat.albedo_color = CONE_IDLE_COLOR
+	_cone = MeshInstance3D.new()
+	_cone.name = "SearchCone"
+	var cone_mesh := CylinderMesh.new()
+	cone_mesh.top_radius = 0.08
+	cone_mesh.bottom_radius = maxf(tan(deg_to_rad(half_fov_deg)) * sight_m, 0.25)
+	cone_mesh.height = sight_m
+	cone_mesh.radial_segments = 16
+	cone_mesh.rings = 1
+	cone_mesh.cap_top = false
+	cone_mesh.cap_bottom = false
+	cone_mesh.material = _cone_mat
+	_cone.mesh = cone_mesh
+	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_cone)
 	_update_light_state()
 
 
@@ -399,6 +434,7 @@ func tick(delta: float) -> void:
 	var target: Node3D = _resolve_player()
 	if target == null:
 		_no_target_sec += delta
+		_tracking = false
 		_release_alarm_if_reset()
 		_apply_sweep(delta)
 		_update_light_state()
@@ -407,6 +443,7 @@ func tick(delta: float) -> void:
 		_last_seen_pos = Geometry.body_aim_point(target)
 		_last_seen_time = _time
 		_no_target_sec = 0.0
+		_tracking = true
 		_was_tracking = true
 		_resume_t = swivel_reset_seconds
 		# Authored SecondsUntilAlarmTriggers: detection must persist before the
@@ -427,10 +464,12 @@ func tick(delta: float) -> void:
 			# on the last stimulus through brief occlusion or a sidestep, so
 			# a strafing player is re-acquired instead of lost. No fire here:
 			# firing still requires can_see() (range/FOV/LOS).
+			_tracking = true
 			_was_tracking = true
 			_resume_t = swivel_reset_seconds
 			_aim_at(Geometry.body_aim_point(target))
 		else:
+			_tracking = false
 			_apply_sweep(delta)
 		# The alarm re-arms on the authored reset cadence measured from the
 		# last SEEN frame (memory only spans 5 s of the 10 s window, so the
@@ -623,6 +662,16 @@ func _update_spot_aim() -> void:
 	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
 	var muzzle: Vector3 = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
 	_spot.global_transform = Transform3D(Basis.looking_at(fwd, up), muzzle)
+	# Lane C1: lay the volumetric cone along the same aim (cylinder axis is
+	# local Y; top radius sits at the lamp, bottom spreads to full range).
+	if _cone != null:
+		_cone.global_position = muzzle + fwd * (sight_m * 0.5)
+		var x_axis: Vector3 = up.cross(fwd).normalized()
+		var z_axis: Vector3 = x_axis.cross(fwd).normalized()
+		if x_axis.length() < 0.5 or z_axis.length() < 0.5:
+			x_axis = Vector3.RIGHT
+			z_axis = Vector3.FORWARD
+		_cone.basis = Basis(x_axis, fwd, z_axis)
 
 
 func _clamp_sweep_yaw(want: float) -> float:
@@ -641,14 +690,20 @@ func _clamp_sweep_yaw(want: float) -> float:
 ## the lamp stays readable at distance.
 func _update_light_state() -> void:
 	var switched: bool = alive and is_on and (not power_required or _powered)
+	# Lane C1 (#337): crimson alert shift while the turret holds a detection
+	# (_alarm_hold > 0), has raised its alarm, or is tracking a target.
+	var alerted: bool = alarm_raised or _alarm_hold > 0.0 or _tracking
 	if _spot != null:
 		_spot.light_energy = SPOT_ENERGY if (switched and awake) else 0.0
+		_spot.light_color = ALERT_COLOR if alerted else SPOT_COLOR
+	if _cone_mat != null:
+		_cone_mat.albedo_color = CONE_ALERT_COLOR if alerted else CONE_IDLE_COLOR
 	if _lamp_mat == null:
 		return
 	if not switched:
 		_lamp_mat.albedo_color = LAMP_OFF_COLOR
-	elif alarm_raised:
-		_lamp_mat.albedo_color = LAMP_SPOTTED_COLOR
+	elif alerted:
+		_lamp_mat.albedo_color = ALERT_COLOR
 	else:
 		_lamp_mat.albedo_color = LAMP_IDLE_COLOR
 
@@ -690,6 +745,12 @@ func _fire() -> void:
 		var muzzle_pos: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
 		if VfxManagerRef.has_method("spawn_muzzle_flash"):
 			VfxManagerRef.call("spawn_muzzle_flash", self, muzzle_pos, fwd)
+		# Lane C1 (#337, KF052): cyan electric lightning on every shot.
+		if VfxManagerRef.has_method("spawn_electric_arc"):
+			var arc_end: Vector3 = muzzle_pos + fwd * sight_m
+			if _time - _last_seen_time <= TRACK_MEMORY_S:
+				arc_end = _last_seen_pos
+			VfxManagerRef.call("spawn_electric_arc", host, muzzle_pos, arc_end, 0.18)
 	if _spot != null:
 		var base_energy: float = _spot.light_energy
 		_spot.light_energy = SPOT_ENERGY + 8.0

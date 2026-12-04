@@ -6779,8 +6779,10 @@ func _initialize() -> void:
 		await process_frame
 
 		# Deferred families stay authored markers, never deleted or faked.
+		# #278/#334 (Batch 2 B1): goo_pipe + vault_door are now runtime nodes;
+		# junction remains the deferred data-only marker.
 		var w3_deferred: Array = w3_layer.call("deferred_families") as Array
-		var w3_deferred_ok: bool = w3_deferred.has("goo_pipe") and w3_deferred.has("vault_door") and w3_deferred.has("junction")
+		var w3_deferred_ok: bool = w3_deferred.has("junction") and not w3_deferred.has("goo_pipe") and not w3_deferred.has("vault_door")
 		fails += _w3_check(w3_deferred_ok,
 			"70.9 deferred families remain authored data-only markers: " + str(w3_deferred),
 			"70.9 deferred family marker list unexpected: " + str(w3_deferred))
@@ -8136,6 +8138,20 @@ func _initialize() -> void:
 		["149", "Scene-variant traits+flags consumed from TATSceneVariantConfig (#287)", "res://tests/probe_scene_variant_traits.gd", "SV_TRAITS PROBE PASS"],
 		["150", "Spawner RequireVariant links gate spawning after overrides and flags (#262)", "res://tests/probe_spawner_require_variant.gd", "SV_REQUIRE PROBE PASS"],
 		["151", "Steam parity #333 knockout/respawn loop: 5 s timer, hold-respawn, disperse block, skull, loot drop/recovery", "res://tests/test_steam_parity_333.gd", "STEAM_PARITY_333_SUMMARY: fails=0"],
+		["152", "Batch2 B1 keys/vault/goo (#334 vault-door + #278 goo-pipe + census)", "res://tests/test_batch2_b1_vault_goo_keys.gd", "B1_KEYS_VAULT_GOO_SUMMARY: fails=0"],
+		["153", "Batch2 B2 endgame/postmatch (#335 escape HUD + stash + spectate + XP)", "res://tests/test_batch2_b2_endgame_postmatch.gd", "BATCH2_B2_SUMMARY: fails=0"],
+		["154", "Batch3 C1 devices/AI VFX (#337 turret/guard/plate/vines/xray)", "res://tests/test_batch3_c1_vfx_devices.gd", "BATCH3_C1 checks="],
+		["155", "Batch3 C2 map/clues/lockpick (#336 parchment + reader + keyhole)", "res://tests/test_batch3_c2_map_clues_lockpick.gd", "BATCH3_C2_MAP_CLUES_LOCKPICK"],
+		["156", "Batch3 C3 carry/ping/UI (#338 prop carry + ping + marker + video)", "res://tests/test_batch3_c3_carry_ping_ui.gd", "C3_CARRY_PING_UI"],
+		["157", "R1 beam volumetrics (#313/#239 slabs -> shaft + falloff)", "res://tests/test_r1_beam_volumetric.gd", "R1_BEAMS"],
+		["158", "R1 light fill (#91 void bubbles: forced-skip + rejoin policy)", "res://tests/test_r1_light_fill.gd", "R1_LIGHTFILL"],
+		["159", "R1 Niagara status (#279 consumer/producer split + census)", "res://tests/test_r1_niagara_status.gd", "R1_NIAGARA"],
+		["160", "R1 scene lighting trace (#284 fire glow + anchors)", "res://tests/test_r1_scene_lighting_trace.gd", "R1_SCENE"],
+		["161", "Audio parity (#282 countdown/VO/cues + #264 payloads)", "res://tests/test_audio_parity_282_264.gd", "AUDIO_PARITY_282_264_SUMMARY: fails=0"],
+		["162", "Loader hardening (#258 merge/global/transform/async)", "res://tests/test_loader_hardening_258.gd", "LOADER_HARDENING_258"],
+		["163", "Abilities census (#276 58-plan + 4 reconciled)", "res://tests/probe_abilities_census_276.gd", "PROBE_ABILITIES_CENSUS"],
+		["164", "Map-table tokens (#254 F3 highlight symmetry)", "res://tests/probe_map_table_tokens_254.gd", "MAP_TABLE_TOKENS_254"],
+		["165", "Den station chain (#98 ledger/map-table wiring)", "res://tests/test_den_station_chain.gd", "DEN_STATION_CHAIN"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

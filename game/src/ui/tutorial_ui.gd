@@ -89,6 +89,15 @@ const UNBOUND_VIDEOS: Dictionary = {
 	"IntroCutscene_animatic_v2": "no briefing/intro screen trigger in port",
 }
 
+## #264 engine boot movie: SplashScreen ships in videos.json (15th entry,
+## TAT/Content/Movies/SplashScreen.mp4) but has no FileMediaSource in the
+## extraction, so it is outside the 14 authored Widget bindings above and not
+## part of the 8 unbound. No port consumer plays it (no VideoStreamPlayer in
+## the port, no boot-splash movie hook): recorded here, not bound.
+const BOOT_VIDEO: Dictionary = {
+	"SplashScreen": "engine boot splash; no FileMediaSource trigger, no port consumer",
+}
+
 static var _video_index: Dictionary = {}
 var _built: bool = false
 var _root: Control = null

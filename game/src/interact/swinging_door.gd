@@ -23,6 +23,7 @@ extends Node3D
 signal lockpick_updated(active: bool, progress: float, lock_level: int)
 
 const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
 const ReactionRoles := preload("res://src/ai/reaction_roles.gd")
 
@@ -71,6 +72,12 @@ var pivot: Node3D = null
 var is_open: bool = false
 @export var locked: bool = false
 @export var lock_level: int = 0
+## B1 #334: key lock state, tracked separately from `locked` (suite 101/114:
+## an unpickable `can_lockpick == false` record must leave `locked == false`).
+## `key_locked` is true only for the unpickable + KeyTag case (key-only doors
+## and vault doors); pickable `locked` doors are unaffected.
+var key_locked: bool = false
+var key_tag: String = ""
 ## Authored `_lockConfig` band from the record (0 = the record authors none).
 ## S21's porch doors author `MinLockLevel 2 / MaxLockLevel 3`
 ## (`Building_Guildhall_POI` BP_Manor_Porch_Door_8x8_C_0/1 `_lockConfig`).
@@ -196,10 +203,17 @@ func configure(entry: Dictionary, loader: Node) -> void:
 		var can_pick_v: Variant = entry.get("can_lockpick", null)
 		if can_pick_v is bool:
 			can_pick = bool(can_pick_v)
+		# B1 #334: the key-only shape (explicit CanBeLockpicked == false with a
+		# KeyTag) is key-locked, not pick-locked: locked stays false (suite
+		# 101/114) and GameState.has_stolen_key() gates the swing.
+		key_tag = str(entry.get("key_tag", ""))
+		key_locked = false
 		if cls_name.to_lower().find("window") >= 0:
 			_note_lock_exclusion("window", cls_name)
 		elif not can_pick:
 			_note_lock_exclusion("unpickable", cls_name)
+			if key_tag != "":
+				key_locked = true
 		else:
 			var cap_lvl: int = int(entry.get("max_lock_level", 1))
 			set_locked(true, clampi(cap_lvl, 1, LockableDoorScript.table_max_lock_level()))
@@ -393,6 +407,10 @@ func _cancel_lockpick() -> void:
 
 
 func get_interact_prompt() -> String:
+	if key_locked and not _actor_has_key():
+		return UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.KeyRequired", "Requires {Key} to Unlock", {"Key": GameState.key_display_name_for_tag(key_tag)})
+	if key_locked:
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.KeyUnlock", "Unlock with Key"))
 	if locked:
 		if is_lockpicking:
 			return "[Picking Lock...]"
@@ -400,6 +418,14 @@ func get_interact_prompt() -> String:
 	if is_open:
 		return "[F] CLOSE"
 	return "[F] OPEN"
+
+
+## B1 #334: true when the player holds the key this door wants. Pure (no tree)
+## so the prompt and the outcome agree.
+func _actor_has_key() -> bool:
+	if key_tag == "":
+		return false
+	return GameState.has_matching_key(key_tag)
 
 
 ## Interaction LOS point (W2): the door root is the hinge at the jamb, which
@@ -578,6 +604,14 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 
 func interact(actor: Node) -> void:
 	if pivot == null or _tweening:
+		return
+	# B1 #334: key-locked doors never start the lockpick path. A matching key
+	# unlocks and swings; anything else refuses silently (the prompt already
+	# names the required key, so the outcome agrees with it).
+	if key_locked:
+		if _actor_has_key():
+			key_locked = false
+			_start_swing_toggle()
 		return
 	if locked:
 		if is_lockpicking:

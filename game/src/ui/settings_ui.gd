@@ -35,6 +35,15 @@ const SCALE_STEP: float = 0.05
 
 const TABS: Array[String] = ["GENERAL", "VIDEO", "AUDIO", "CONTROLS"]
 
+## Lane C3 (issue #338, KF026): authored Display/Video rows. Window modes map
+## to DisplayServer modes in _apply_display_mode; resolutions are W x H pairs;
+## FPS "unlimited" means Engine.max_fps = 0.
+const WINDOW_MODES: Array[String] = ["windowed", "fullscreen", "windowed_fullscreen"]
+const RESOLUTIONS: Array = [[1280, 720], [1600, 900], [1920, 1080], [1920, 1200], [1920, 1440], [2560, 1440], [3840, 2160]]
+const DEFAULT_RESOLUTION: String = "1920x1080"
+const FPS_LIMITS: Array[String] = ["30", "60", "120", "unlimited"]
+const QUALITY_PRESETS: Array[String] = ["low", "medium", "high", "custom"]
+
 var _st: Dictionary = {}
 var _prev_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
 var _mouse_sens_option: OptionButton
@@ -73,6 +82,12 @@ var _touch_val: Label
 var _quality_btn: Button
 var _graphics_quality_option: OptionButton
 var _language_option: OptionButton
+## Lane C3 (issue #338, KF026): Video rows + live tab hint.
+var _tab_hint_lbl: Label
+var _window_mode_option: OptionButton
+var _resolution_option: OptionButton
+var _fps_option: OptionButton
+var _quality_preset_option: OptionButton
 var _tab_idx: int = 0
 var _tab_btns: Array[Button] = []
 var _pages: Array[Control] = []
@@ -82,6 +97,9 @@ var _loading_ui: bool = false
 ## True only when the player moves the FOV slider themselves (not when
 ## _load_from_save repopulates it). Gates the one-time fov_migrated write.
 var _fov_touched: bool = false
+## Last applied Quality Preset; a fresh preset pick resets render_scale to the
+## preset's authored 1.0 (only on change, never on unrelated applies).
+var _last_preset_applied: String = ""
 
 
 func _ready() -> void:
@@ -93,6 +111,8 @@ func _ready() -> void:
 	_prev_mouse_mode = Input.mouse_mode
 	_load_string_table()
 	_ensure_settings()
+	InputGlyphs.ensure_tab_actions()
+	_watch_device()
 	_build_ui()
 	_load_from_save()
 	_apply_live(false)
@@ -207,11 +227,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_settings()
 			get_viewport().set_input_as_handled()
 			return
-		if code == KEY_Q:
+		# Lane C3: Q/E share the tab_prev/tab_next pair with pad LB/RB, so the
+		# raw key branches are gone; the hint line re-renders per device.
+		if event.is_action_pressed("tab_prev"):
 			switch_tab((_tab_idx - 1 + TABS.size()) % TABS.size())
 			get_viewport().set_input_as_handled()
 			return
-		if code == KEY_E:
+		if event.is_action_pressed("tab_next"):
 			switch_tab((_tab_idx + 1) % TABS.size())
 			get_viewport().set_input_as_handled()
 			return
@@ -265,6 +287,12 @@ func _ensure_settings() -> void:
 		s["dialogue_volume"] = 0.8
 	if not s.has("fullscreen"):
 		s["fullscreen"] = false
+	if not s.has("window_mode"):
+		s["window_mode"] = "windowed"
+	if not s.has("resolution"):
+		s["resolution"] = DEFAULT_RESOLUTION
+	if not s.has("fps_limit"):
+		s["fps_limit"] = "unlimited"
 	if not s.has("render_scale"):
 		s["render_scale"] = 1.0
 	if not s.has("graphics_quality"):
@@ -296,6 +324,9 @@ func reset_defaults() -> void:
 	s["ui_volume"] = 0.8
 	s["dialogue_volume"] = 0.8
 	s["fullscreen"] = false
+	s["window_mode"] = "windowed"
+	s["resolution"] = DEFAULT_RESOLUTION
+	s["fps_limit"] = "unlimited"
 	s["render_scale"] = 1.0
 	s["graphics_quality"] = "high"
 	s["touch_sensitivity"] = 2.5
@@ -341,13 +372,20 @@ func _load_from_save() -> void:
 		_dlg_slider.value = clampf(float(s.get("dialogue_volume", 0.8)), VOL_MIN, VOL_MAX)
 	if _fullscreen_check != null:
 		_fullscreen_check.button_pressed = bool(s.get("fullscreen", false))
+	_select_option_key(_window_mode_option, _saved_window_mode(s), 0)
+	_select_option_key(_resolution_option, str(s.get("resolution", DEFAULT_RESOLUTION)), 2)
+	_select_option_key(_fps_option, str(s.get("fps_limit", "unlimited")), 3)
+	_select_option_key(_quality_preset_option, str(s.get("graphics_quality", "high")), 2)
+	_last_preset_applied = _preset_key()
 	if _scale_slider != null:
 		_scale_slider.value = clampf(float(s.get("render_scale", 1.0)), SCALE_MIN, SCALE_MAX)
 	if _touch_slider != null:
 		_touch_slider.value = clampf(float(s.get("touch_sensitivity", 2.5)), 0.5, 5.0)
 	if _graphics_quality_option != null:
-		var gq_idx: int = DESKTOP_QUALITY_KEYS.find(str(s.get("graphics_quality", "high")).to_lower())
-		_graphics_quality_option.select(maxi(0, gq_idx))
+		# "custom" has no ladder slot: the dropdown mirrors the engine profile
+		# (high) while the Quality Preset row shows Custom.
+		var gq_raw: String = str(s.get("graphics_quality", "high")).to_lower()
+		_graphics_quality_option.select(2 if gq_raw == "custom" or not DESKTOP_QUALITY_KEYS.has(gq_raw) else DESKTOP_QUALITY_KEYS.find(gq_raw))
 	if _quality_btn != null:
 		_quality_btn.text = UIStringsScript.loc("MOBILE QUALITY: ") + MobileProfile.tier_label(MobileProfile.current_tier()).to_upper() ## PORT COPY (no authored row)
 	_sync_language_option(str(s.get("locale", "en")))
@@ -378,6 +416,29 @@ func _apply_live(persist: bool) -> void:
 	if _fov_touched or bool(s.get("fov_migrated", false)):
 		s["fov_migrated"] = true
 	s["vsync"] = _vsync_check.button_pressed if _vsync_check != null else true
+	# The standalone Fullscreen check is folded into Window Mode (KF026); an
+	# exclusive pick keeps the legacy fullscreen bool true for boot apply.
+	s["fullscreen"] = _window_mode_key() == "fullscreen"
+	s["window_mode"] = _window_mode_key()
+	s["resolution"] = _resolution_key()
+	s["fps_limit"] = _fps_key()
+	s["render_scale"] = float(_scale_slider.value)
+	var preset: String = _preset_key()
+	if preset == "custom":
+		s["graphics_quality"] = "custom"
+		WeatherProfile.set_quality_level(2)
+	else:
+		s["graphics_quality"] = preset
+		WeatherProfile.set_quality_level(maxi(0, DESKTOP_QUALITY_KEYS.find(preset)))
+	# A fresh preset pick is a full known state: render_scale returns to the
+	# preset's authored 1.0. Unrelated applies must not touch the slider.
+	if preset != _last_preset_applied:
+		_last_preset_applied = preset
+		if preset != "custom" and _scale_slider != null:
+			_scale_slider.value = 1.0
+			s["render_scale"] = 1.0
+	if _graphics_quality_option != null:
+		_graphics_quality_option.select(2 if preset == "custom" else clampi(maxi(0, DESKTOP_QUALITY_KEYS.find(preset)), 0, DESKTOP_QUALITY_KEYS.size() - 1))
 	s["master_volume"] = float(_vol_slider.value)
 	if _music_slider != null:
 		s["music_volume"] = float(_music_slider.value)
@@ -389,17 +450,15 @@ func _apply_live(persist: bool) -> void:
 		s["ui_volume"] = float(_ui_vol_slider.value)
 	if _dlg_slider != null:
 		s["dialogue_volume"] = float(_dlg_slider.value)
-	s["fullscreen"] = _fullscreen_check.button_pressed if _fullscreen_check != null else false
-	s["render_scale"] = float(_scale_slider.value)
-	if _graphics_quality_option != null:
-		var gq_sel: int = clampi(_graphics_quality_option.selected, 0, DESKTOP_QUALITY_KEYS.size() - 1)
-		s["graphics_quality"] = DESKTOP_QUALITY_KEYS[gq_sel]
 	if _touch_slider != null:
 		s["touch_sensitivity"] = float(_touch_slider.value)
 	if SaveSystem.has_method("apply_saved_settings"):
 		SaveSystem.call("apply_saved_settings")
 	else:
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(s["master_volume"]), 0.001)))
+	# Lane C3: the 3-way Window Mode + Resolution + FPS rows override the bool
+	# fullscreen path above (which only knows windowed/exclusive).
+	_apply_display_mode()
 	var vp: Viewport = get_viewport()
 	if vp != null:
 		var cam: Camera3D = vp.get_camera_3d()
@@ -424,7 +483,7 @@ func _apply_live(persist: bool) -> void:
 
 func _refresh_value_labels() -> void:
 	if _fov_val != null and _fov_slider != null:
-		_fov_val.text = "%d" % int(_fov_slider.value)
+		_fov_val.text = "%d" % int(_horizontal_fov(float(_fov_slider.value)))
 	if _vol_val != null and _vol_slider != null:
 		_vol_val.text = "%d%%" % int(round(float(_vol_slider.value) * 100.0))
 	if _music_val != null and _music_slider != null:
@@ -457,13 +516,11 @@ func _make_group_card(group_title: String) -> Dictionary:
 
 
 func _build_ui() -> void:
-	# PORT COPY (no authored row): the keyboard tab/back shortcut line. The
-	# authored tab switch is Q/E on keyboard; on a pad the four tab buttons are
-	# focusable (FocusNav ring) and activated with the pad's accept button, so a
-	# controller has a path even though this shortcut text is keyboard-specific.
-	var modal: Dictionary = ThemeScript.make_modal(self, Vector2(680, 0),
-		UIStringsScript.st_upper("ST_Settings", "Settings.Header", "Settings"),
-		UIStringsScript.loc("[Q] / [E] SWITCH TAB   ·   [ESC] BACK"))
+	# Lane C3: the keyboard tab/back shortcut line is device-aware ([Q]/[E] on
+	# KBM, [LB]/[RB] on pad; [ESC]/[B] back). The subtitle is owned here (not
+	# in make_modal) so a device swap can re-render it without touching the
+	# shared theme helper.
+	var modal: Dictionary = ThemeScript.make_modal(self, Vector2(680, 0), UIStringsScript.st_upper("ST_Settings", "Settings.Header", "Settings"), "")
 	_modal_panel = modal["panel"] as PanelContainer
 	if _modal_panel != null:
 		var teal_panel: StyleBoxFlat = ThemeScript.panel_style(2, 8, ThemeScript.TEAL_PANEL_BG)
@@ -473,6 +530,13 @@ func _build_ui() -> void:
 	if title_lbl != null:
 		title_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
 	var vbox: VBoxContainer = modal["vbox"] as VBoxContainer
+	_tab_hint_lbl = Label.new()
+	_tab_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tab_hint_lbl.add_theme_font_size_override("font_size", 13)
+	_tab_hint_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
+	vbox.add_child(_tab_hint_lbl)
+	vbox.move_child(_tab_hint_lbl, 1)
+	_refresh_tab_hint()
 
 	var tab_labels: Array[String] = [
 		_label("Settings.General", "GENERAL").to_upper(),
@@ -527,13 +591,19 @@ func _build_ui() -> void:
 	var disp_vb: VBoxContainer = grp_disp["vbox"] as VBoxContainer
 	# 0.01 step: the authored default is 54.54 (UE 85 hFOV at 16:9); a 1.0
 	# step forced it to 55 and could never select the authored value.
-	disp_vb.add_child(_make_slider_row("fov", _label("Settings.Camera.FOV", "Field of View"), FOV_MIN, FOV_MAX, 0.01))
-	disp_vb.add_child(_make_check_row("fullscreen", _label("Settings.Display.WindowMode.Fullscreen", "Fullscreen")))
+	# KF026 order: Window Mode, Resolution, V-Sync, FPS Limit, Field of View.
+	# Display Monitor / Motion Blur have no port setting behind them (out of
+	# scope); the standalone Fullscreen check is folded into Window Mode.
+	disp_vb.add_child(_make_option_row("window_mode", _label("Settings.Display.WindowMode", "Window Mode"), _window_mode_items()))
+	disp_vb.add_child(_make_option_row("resolution", _label("Settings.Display.Resolution", "Resolution"), _resolution_items()))
 	disp_vb.add_child(_make_check_row("vsync", _label("Settings.Display.VSync", "V-Sync")))
+	disp_vb.add_child(_make_option_row("fps_limit", _label("Settings.FPSLimit", "FPS Limit"), _fps_items()))
+	disp_vb.add_child(_make_slider_row("fov", _label("Settings.Camera.FOV", "Field of View"), FOV_MIN, FOV_MAX, 0.01))
 
 	var grp_qual: Dictionary = _make_group_card(_label("Settings.GraphicsQuality", "Graphics Quality"))
 	video.add_child(grp_qual["card"] as PanelContainer)
 	var qual_vb: VBoxContainer = grp_qual["vbox"] as VBoxContainer
+	qual_vb.add_child(_make_option_row("quality_preset", _label("Settings.GraphicsQuality.QualityPreset", "Quality Preset"), _quality_preset_items()))
 	qual_vb.add_child(_make_slider_row("render_scale", _label("Settings.GraphicsQuality.ResolutionScale", "Resolution Scale"), SCALE_MIN, SCALE_MAX, SCALE_STEP))
 	if not MobileProfile.is_mobile():
 		qual_vb.add_child(_make_graphics_quality_row())
@@ -644,6 +714,7 @@ func _on_graphics_quality_selected(idx: int) -> void:
 	# Runtime override so a capture/bench immediately after closing Settings
 	# matches the saved value; persistence stays in SaveSystem settings.
 	WeatherProfile.set_quality_level(quality_idx)
+	_select_option_key(_quality_preset_option, DESKTOP_QUALITY_KEYS[quality_idx], quality_idx)
 	_apply_live(false)
 	SaveSystem.write_save()
 
@@ -719,6 +790,28 @@ func _on_language_selected(idx: int) -> void:
 		TranslationServer.set_locale(code)
 	_settings()["locale"] = code
 	SaveSystem.write_save()
+
+
+## Lane C3: device-aware tab/back shortcut line ([Q]/[E]/[ESC] on KBM,
+## [LB]/[RB]/[B] on pad). Plain code, not a StringTable row: the glyphs come
+## from InputGlyphs so the audit counts no invented string.
+func _tab_hint_text() -> String:
+	return "%s / %s SWITCH TAB   ·   %s BACK" % [InputGlyphs.bracket("tab_prev"), InputGlyphs.bracket("tab_next"), InputGlyphs.bracket("pause")]
+
+
+func _refresh_tab_hint() -> void:
+	if _tab_hint_lbl != null:
+		_tab_hint_lbl.text = _tab_hint_text()
+
+
+func _watch_device() -> void:
+	var ic: Node = get_node_or_null("/root/InputContext")
+	if ic != null and ic.has_signal("device_changed") and not ic.is_connected("device_changed", _on_input_device_changed):
+		ic.connect("device_changed", _on_input_device_changed)
+
+
+func _on_input_device_changed(_device: String) -> void:
+	_refresh_tab_hint()
 
 
 func _make_binding_row(key_text: String, action_text: String) -> HBoxContainer:
@@ -868,6 +961,134 @@ func _select_step(opt: OptionButton, step_name: String) -> void:
 		return
 	var idx: int = SENS_STEPS.find(step_name)
 	opt.select(maxi(0, idx))
+
+
+## Lane C3 (issue #338, KF026): authored dropdown row. Items are [label, key]
+## pairs; the key is stored as item metadata and persisted, the label is
+## display-only. Selection applies live via _apply_live(false).
+func _make_option_row(setting_key: String, label_text: String, items: Array) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var lab: Label = Label.new()
+	lab.text = label_text
+	lab.custom_minimum_size = Vector2(210, 0)
+	lab.add_theme_font_size_override("font_size", 15)
+	lab.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
+	row.add_child(lab)
+	var opt: OptionButton = OptionButton.new()
+	opt.name = "Option_" + setting_key
+	opt.custom_minimum_size = Vector2(240, 34)
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeScript.style_teal_option(opt)
+	for i: int in range(items.size()):
+		var pair: Array = items[i]
+		opt.add_item(str(pair[0]), i)
+		opt.set_item_metadata(i, str(pair[1]))
+	opt.select(0)
+	opt.item_selected.connect(func(_idx: int) -> void:
+		if _loading_ui:
+			return
+		_apply_live(false)
+	)
+	row.add_child(opt)
+	match setting_key:
+		"window_mode":
+			_window_mode_option = opt
+		"resolution":
+			_resolution_option = opt
+		"fps_limit":
+			_fps_option = opt
+		"quality_preset":
+			_quality_preset_option = opt
+	return row
+
+
+## Authored ST_Settings option items (single-line routed labels).
+func _window_mode_items() -> Array:
+	return [[_label("Settings.Display.WindowMode.Windowed", "Windowed"), "windowed"], [_label("Settings.Display.WindowMode.Fullscreen", "Fullscreen"), "fullscreen"], [_label("Settings.Display.WindowMode.WindowedFullscreen", "Windowed Fullscreen"), "windowed_fullscreen"]]
+
+
+func _resolution_items() -> Array:
+	var out: Array = []
+	for res: Array in RESOLUTIONS:
+		out.append([UIStringsScript.st_template("ST_Settings", "Settings.Display.Resolution.Option", "{Width} x {Height}", {"Width": res[0], "Height": res[1]}), "%dx%d" % [int(res[0]), int(res[1])]])
+	return out
+
+
+func _fps_items() -> Array:
+	return [[_label("Settings.FPSLimit.30", "30"), "30"], ["60", "60"], ["120", "120"], [_label("Settings.FPSLimit.Unlimited", "Unlimited"), "unlimited"]]
+
+
+func _quality_preset_items() -> Array:
+	return [[DESKTOP_QUALITY_LABELS[0], "low"], [DESKTOP_QUALITY_LABELS[1], "medium"], [DESKTOP_QUALITY_LABELS[2], "high"], [_label("Settings.GraphicsQuality.QualityPreset.Custom", "Custom"), "custom"]]
+
+
+## Persisted key of an option row (metadata), or the fallback.
+func _option_key(opt: OptionButton, fallback: String) -> String:
+	if opt == null or opt.item_count == 0:
+		return fallback
+	return str(opt.get_item_metadata(clampi(opt.selected, 0, opt.item_count - 1)))
+
+
+func _window_mode_key() -> String:
+	return _option_key(_window_mode_option, "windowed")
+
+
+func _resolution_key() -> String:
+	return _option_key(_resolution_option, DEFAULT_RESOLUTION)
+
+
+func _fps_key() -> String:
+	return _option_key(_fps_option, "unlimited")
+
+
+func _preset_key() -> String:
+	return _option_key(_quality_preset_option, "high")
+
+
+func _select_option_key(opt: OptionButton, key: String, fallback_idx: int) -> void:
+	if opt == null:
+		return
+	for i: int in range(opt.item_count):
+		if str(opt.get_item_metadata(i)) == key:
+			opt.select(i)
+			return
+	opt.select(clampi(fallback_idx, 0, opt.item_count - 1))
+
+
+## Effective window mode for a save: the authored fullscreen bool wins over the
+## stale windowed_fullscreen default predating the row, so existing installs
+## keep their exact current behavior until the user picks a mode.
+func _saved_window_mode(s: Dictionary) -> String:
+	if bool(s.get("fullscreen", false)):
+		return "fullscreen"
+	var wm: String = str(s.get("window_mode", "windowed"))
+	return wm if WINDOW_MODES.has(wm) else "windowed"
+
+
+## Applies the authored Video rows live. Headless-guarded: a gate run has no
+## window to resize, and Engine.max_fps is process-global.
+func _apply_display_mode() -> void:
+	Engine.max_fps = 0 if _fps_key() == "unlimited" else maxi(1, int(_fps_key()))
+	if DisplayServer.get_name() == "headless":
+		return
+	match _window_mode_key():
+		"fullscreen":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		"windowed_fullscreen":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		_:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			var parts: PackedStringArray = _resolution_key().split("x")
+			if parts.size() == 2 and int(parts[0]) > 0 and int(parts[1]) > 0:
+				DisplayServer.window_set_size(Vector2i(int(parts[0]), int(parts[1])))
+
+
+## Vertical slider value -> equivalent 16:9 horizontal FOV for the value label
+## (KF026 reads 85 at the authored 54.54 default). Storage, slider, base_fov
+## and cam.fov stay vertical (suite 54 / M2 / T3-14 / T4-01 contract).
+static func _horizontal_fov(vfov_deg: float) -> float:
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(vfov_deg) * 0.5) * (16.0 / 9.0)))
 
 
 ## Test/debug hook: select a ladder step by index (0 VeryLow .. 4 VeryFast).

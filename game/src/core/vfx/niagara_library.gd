@@ -31,6 +31,38 @@ const BASE_SIZE_BY_CLASS: Dictionary = {
 	"mesh_or_ribbon": 0.25,
 }
 
+## R1 (#279): what the single-quad billboard fallback does with each authored
+## renderer kind. `full` = honoured; anything else is the recorded fallback
+## with its reason (the issue acceptance allows either, never silence).
+##   * sprite: honoured — instanced billboard with the authored sprite/tint.
+##   * mesh: the static mesh shape is not instanced (3,695 placements stay one
+##     quad each); the override-material tint is carried by the billboard.
+##   * ribbon: the trail path needs a trail sim; the single quad carries the tint.
+##   * light: no node spawned — transient VFX flashes need an emitter sim and
+##     must not bypass the level light budget with budget-exempt nodes.
+##   * decal: no placed system carries one; projection would need the decal path.
+##   * component: the child-actor component needs its parent sim context.
+const RENDERER_FALLBACK: Dictionary = {
+	"sprite": {"handling": "full", "reason": "instanced billboard with the authored sprite and tint"},
+	"mesh": {"handling": "billboard", "reason": "static mesh shape not instanced; override-material tint carried by the billboard"},
+	"ribbon": {"handling": "billboard", "reason": "trail path needs a trail sim; single quad carries the tint"},
+	"light": {"handling": "none", "reason": "transient VFX flash needs an emitter sim; no budget-exempt light nodes spawned"},
+	"decal": {"handling": "billboard", "reason": "projection needs the decal path; no placed system carries one"},
+	"component": {"handling": "billboard", "reason": "child-actor component needs its parent sim context"},
+}
+
+
+## Fallback record for one renderer kind, or {} when the kind is unknown
+## (fail closed: unknown kinds are reported, never silently billboarded).
+static func renderer_fallback(kind: String) -> Dictionary:
+	var rec: Variant = RENDERER_FALLBACK.get(str(kind).to_lower(), null)
+	return rec as Dictionary if rec is Dictionary else {}
+
+
+static func renderer_fallbacks() -> Dictionary:
+	return RENDERER_FALLBACK.duplicate()
+
+
 ## Last-resort tints for systems with no authored user colour and no material
 ## vector. Kept deliberately tiny and keyed by the catalogue folder family, but
 ## every use is counted by the loader and reported by the probe so the fallback
@@ -167,8 +199,13 @@ static func info(asset_path: String) -> Dictionary:
 
 
 ## Authored colour carried by the renderer material, or transparent black when no
-## authored vector exists. Checked in order: the catalogue's resolved `tint`, then
-## the usual UE colour vector names (`Color`, `Color 1`, `Color 2`, `Emissive`).
+## authored vector exists. Checked in order: the catalogue's resolved `tint`,
+## then the usual UE colour vector names (`Color`, `Color 1`, `Emissive`,
+## `FlameColor`). R1 (#284): `FlameColor` is the fireplace flame's own vector
+## (`M_FireMesh` [1.65, 0.16, 0], `MI_FireBarrelCenter` [0.8, 0.078, 0] — the
+## only two rows in materials.json that carry it), so the parlor fireplace
+## billboard keeps the authored deep-red flame instead of falling through to
+## the atlas player's `Color 1`.
 static func material_tint(asset_path: String) -> Color:
 	if not ensure_loaded():
 		return Color(0.0, 0.0, 0.0, 0.0)
@@ -236,7 +273,7 @@ static func _pick_material_colour(m: Dictionary) -> Color:
 	if not (vectors_v is Dictionary):
 		return Color(0.0, 0.0, 0.0, 0.0)
 	var vectors: Dictionary = vectors_v as Dictionary
-	for key: String in ["Color", "Color 1", "Color1", "Emissive Color", "EmissiveColor", "Tint", "Base Color"]:
+	for key: String in ["Color", "Color 1", "Color1", "Emissive Color", "EmissiveColor", "FlameColor", "Flame Color", "Tint", "Base Color"]:
 		var v: Variant = vectors.get(key, null)
 		if v is Array and (v as Array).size() >= 3:
 			var a: Array = v as Array

@@ -12,6 +12,9 @@ signal objectives_updated()
 signal mission_letter_requested(title: String, intro_text: String)
 signal clue_facts_changed()
 signal knockout_count_changed(count: int)
+## Emitted when a chambers vault door finishes its slide timeline (B1 #334).
+## `vault_door.gd` notifies through this signal so `hud.gd` needs no B1 edit.
+signal vault_opened(door_id: String)
 ## Emitted when the two-phase run clock changes phase (main -> endgame ->
 ## resolved). HUD/pause screens may poll GameState.phase instead; the signal is
 ## for QA and future listeners.
@@ -760,6 +763,64 @@ func add_stolen_key(key_id: String) -> void:
 
 func has_stolen_key(key_id: String) -> bool:
 	return stolen_keys.has(key_id)
+
+
+## B1 #334: key-tag matching for key-locked doors and vault doors.
+## Exact ids (`key_guildhall`, `key_manor`, `key_vault`) match directly; shipped
+## `Item.Key.*` tags bridge to the port's short ids (guard_roster carries the
+## short id, vault `_lockConfig` authors the long tag). A generic `key_vault`
+## opens any vault ONLY when no specific `Item.Key.Vault.*` tag is held, so a
+## held VaultA key still mismatches VaultB (`IncorrectKeyTags` intact).
+func has_matching_key(key_tag: String) -> bool:
+	var tag: String = key_tag.strip_edges()
+	if tag == "":
+		return false
+	if has_stolen_key(tag):
+		return true
+	if tag.begins_with("Item.Key.Vault."):
+		if not has_stolen_key("key_vault"):
+			return false
+		for held: String in stolen_keys:
+			if held.begins_with("Item.Key.Vault."):
+				return false
+		return true
+	if tag.begins_with("Item.Key.Guildhall"):
+		return has_stolen_key("key_guildhall")
+	if tag.begins_with("Item.Key.OldManor") or tag.begins_with("Item.Key.Manor"):
+		return has_stolen_key("key_manor")
+	return false
+
+
+## B1 #334: true when a held key matches one of the door's authored
+## `IncorrectKeyTags` (drives the wrong-vault feedback, never an unlock).
+func has_incorrect_vault_key(incorrect_tags: Array) -> bool:
+	for t_v: Variant in incorrect_tags:
+		var tag: String = str(t_v).strip_edges()
+		if tag == "":
+			continue
+		if has_stolen_key(tag) or has_matching_key(tag):
+			return true
+	return false
+
+
+## B1 #334: display name for an authored key tag (`Requires {Key} to Unlock`).
+## Vault leaves resolve to the generic Vault Key; other branches reuse the
+## shipped short-id names; unknown tags fall back to title case, never blank
+## for a non-empty tag.
+func key_display_name_for_tag(key_tag: String) -> String:
+	var tag: String = key_tag.strip_edges()
+	if tag == "":
+		return ""
+	if tag.begins_with("Item.Key.Vault."):
+		return stolen_key_display_name("key_vault")
+	if tag.begins_with("Item.Key.Guildhall"):
+		return stolen_key_display_name("key_guildhall")
+	if tag.begins_with("Item.Key.OldManor") or tag.begins_with("Item.Key.Manor"):
+		return stolen_key_display_name("key_manor")
+	if tag.begins_with("Item.Key."):
+		var parts: PackedStringArray = tag.split(".")
+		return stolen_key_display_name(str(parts[parts.size() - 1]))
+	return stolen_key_display_name(tag)
 
 
 ## Shipped key display name; unknown ids fall back to title case ("key_foo"

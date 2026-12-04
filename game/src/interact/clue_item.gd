@@ -3,6 +3,7 @@ extends Area3D
 
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
+const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 
 signal clue_collected(title: String, body: String)
 
@@ -95,6 +96,11 @@ func interact(actor: Node) -> void:
 	for fact_id: String in fact_ids:
 		GameState.grant_fact(fact_id, fact_params, fact_source, fact_source_item_tag, fact_source_index)
 	clue_collected.emit(clue_title, clue_body)
+	# Lane C2 (#336): open the full parchment reader on the authored clues.json
+	# text (fact journal_text, falling back to the placed note text).
+	var hud_node: Node = _find_hud()
+	if hud_node != null and hud_node.has_method("show_clue_reader"):
+		hud_node.call("show_clue_reader", clue_title, ClueReaderScript.resolve_body(fact_ids, clue_body))
 	NoiseBus.emit_noise(global_position, 1.5, actor, 'clue')
 	if label != null:
 		label.visible = true
@@ -104,13 +110,7 @@ func interact(actor: Node) -> void:
 
 
 func get_interact_prompt() -> String:
-	if prompt_verb != "":
-		# The verb is authored (mission_controller passes ST_Interactables.PromptRead);
-		# the [E] alias is the legacy token the HUD maps to the live interact glyph.
-		return ("[%s]" % prompt_verb) if collected else (UIStringsScript.loc("[E] %s") % prompt_verb) ## PORT COPY format (no authored row)
-	if collected:
-		return UIStringsScript.loc("[Read] ") + clue_title ## PORT COPY (no authored row)
-	return UIStringsScript.loc("[E] Read Clue: ") + clue_title ## PORT COPY (no authored row)
+	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptRead", "Read"))
 
 
 ## Interaction LOS point (W2): the note lies flat on its surface; +0.35 m puts
@@ -130,3 +130,18 @@ func set_highlighted(on: bool) -> void:
 
 func set_xray_highlight(on: bool, _category: String = "") -> void:
 	set_highlighted(on)
+
+
+func _find_hud() -> Node:
+	if not is_inside_tree():
+		return null
+	var tree: SceneTree = get_tree()
+	var mission: Node = tree.get_first_node_in_group("mission")
+	if mission != null:
+		var h_v: Variant = mission.get("hud")
+		if h_v is Node and is_instance_valid(h_v as Node):
+			return h_v as Node
+	var h_group: Node = tree.get_first_node_in_group("hud")
+	if h_group != null and is_instance_valid(h_group):
+		return h_group
+	return null

@@ -181,7 +181,27 @@ func _run() -> void:
 
 	# 3. Feature #8: Stationary 1P animations & bone in camera front (-Z)
 	player.call("equip_tool", "zipwire")
-	await process_frame
+	# Issue #81: equip starts the 0.2 s FP_ANIM_BLEND crossfade, so one
+	# headless frame used to sample the blend midpoint (a host-pacing
+	# measurement: idle z=-0.045 vs settled z≈-0.094). Wait for the measured
+	# tool pose itself to converge (bounded), which is pacing-independent:
+	# fixed-fps and uncapped hosts both stop when the pose stops moving.
+	# The z < -0.05 bound below is unchanged.
+	var settle_cam: Camera3D = player.get("cam") as Camera3D
+	var settle_root: Node3D = player.get("fp_tool_root") as Node3D
+	var settle_prev_z: float = 999.0
+	var settle_stable: int = 0
+	for _settle_i in range(60):
+		await process_frame
+		if settle_cam != null and settle_root != null and is_instance_valid(settle_root):
+			var settle_z: float = settle_cam.to_local(settle_root.global_position).z
+			if absf(settle_z - settle_prev_z) < 0.0005:
+				settle_stable += 1
+				if settle_stable >= 3:
+					break
+			else:
+				settle_stable = 0
+			settle_prev_z = settle_z
 	var ap: AnimationPlayer = player.get("fp_anim_player") as AnimationPlayer
 	var zw_idle_clip: String = str(player.get("_fp_current_clip"))
 	var zw_playing: bool = ap != null and ap.is_playing() and zw_idle_clip == "AN_ThiefNisha_Zipwire_StandIdle"

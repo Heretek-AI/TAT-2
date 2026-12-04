@@ -262,6 +262,11 @@ const CUE_PINS: Dictionary = {
 	"alarm_loop": ["Play_Prop_Alarm_Guard_Alarm_Lp", "Obj_SecurityCamera_MagicEye_Alarm_02.wav"],
 	"door_latch": ["Play_Prop_Int_Door_Wood_Open", "Props_Int_Door_Open_Wood_V1_02.wav"],
 	"lock_unlock": ["Play_Obj_PickableLock_Unlock", "Prop_LockPick_OpenV2_01.wav"],
+	# #282 S01-S27 missing cue: the authored Vistara equip-ready event. Its 3
+	# media are PickpocketingTool_Equip_Ready_Extended_01..03 (audio_events.json,
+	# all resolved); the empty media sub plays the event's first resolvable
+	# clip instead of inventing a variant selection.
+	"vistara_equip": ["Play_VistaraDiamond_Equip_Ready", ""],
 	"lantern_on": ["Play_Prop_Gaslamp_Interact_On", "Prop_Gaslamp_On_01.wav"],
 	"lantern_off": ["Play_Prop_Gaslamp_Interact_Off", "Prop_Gaslamp_Off_01.wav"],
 	# #121 authored turret cues (BP_SecurityTurret CDO OnEvent/TriggeredEvent/
@@ -578,6 +583,7 @@ func cleanup_on_exit() -> void:
 	_loop_players.clear()
 	_cue_last_msec.clear()
 	_bed_loop_cache.clear()
+	_deferred_vo.clear()
 	_event_clips.clear()
 	_named_clips.clear()
 	_real_clips.clear()
@@ -1081,6 +1087,7 @@ func _process(_delta: float) -> void:
 	_sync_detection()
 	_sync_vo_sources()
 	_sync_loading_silence()
+	_flush_deferred_vo()
 
 
 ## Push volumes from SaveSystem settings (also called by SaveSystem so the
@@ -1613,10 +1620,107 @@ func authored_rtpc_state() -> Dictionary:
 	return out
 
 
+## #264 dead-RTPC accounting: named authored game parameters the bank
+## references (curves/nodes exist) but no authored event drives and no game
+## system owns. Measured on the corpus (audio_control.json `rtpcs` rows with
+## empty `events` outside the owned set): SecurityCamera_isSlimed and
+## SecurityTurret_isSlimed (the slime tool has no camera/turret hook) and
+## Weather_Rain_Intensity's sibling Weather_Wind_Intensity (no wind system).
+## They stay served by set_rtpc/rtpc_value and are reported here with their
+## live value instead of being dropped from the control plane; a row gains a
+## caller by joining AUTHORED_RTPCS, never by editing this function.
+func unowned_rtpc_state() -> Dictionary:
+	var out: Dictionary = {}
+	if not has_control_plane():
+		return out
+	var owned: Dictionary = {}
+	for name: String in AUTHORED_RTPCS:
+		owned[name.to_lower()] = true
+	owned[CONTROL_DETECTION_RTPC.to_lower()] = true
+	var names_v: Variant = _c_call("rtpc_names", [])
+	if not (names_v is Array):
+		return out
+	for name_v: Variant in (names_v as Array):
+		var rtpc_name := str(name_v)
+		if rtpc_name.is_empty() or owned.has(rtpc_name.to_lower()):
+			continue
+		var events_v: Variant = _c_call("rtpc_events", [rtpc_name])
+		var driving: Array = (events_v as Array) if events_v is Array else []
+		if not driving.is_empty():
+			continue
+		var value_v: Variant = _c_call("rtpc_value", [rtpc_name])
+		out[rtpc_name] = {
+			"events": [],
+			"value": float(value_v) if value_v != null else 0.0,
+			"reason": "bank-referenced game parameter with no driving event and no game caller; served by set_rtpc, never invented",
+		}
+	return out
+
+
 ## True when a LOADING screen currently owns the mix (AU1-03).
 func is_loading_silence() -> bool:
 	return _loading_silence
 
+
+## S09 briefing deferral (PORT_DECISION #282): the FTUE intro line is authored
+## for the mission start, not for the loading window. REF4 S10/S11 caught it
+## overlapping the silent screen: play_vo() refuses during the silence, so a
+## direct call at map load is silently dropped when the overlay is still up
+## and plays over the map start when it is already gone. This queues the cue
+## while the silence owns the mix and plays it once, when the silence ends; a
+## cue still queued past DEFERRED_VO_MAX_WAIT_MS is dropped, never stacked.
+const DEFERRED_VO_MAX_WAIT_MS: int = 6000
+var _deferred_vo: Array[Dictionary] = []
+
+
+## Queues [param cue] when the loading silence owns the mix, plays it now
+## otherwise. Returns true when the line plays or is queued, false when the
+## cue is unknown or the manager is tearing down. At most one pending entry
+## per cue: a repeat call while queued is a no-op, not a second line.
+func play_vo_after_loading(cue: String, pos: Variant = null) -> bool:
+	if _shutdown:
+		return false
+	var key := cue.to_lower().strip_edges()
+	if key.is_empty():
+		return false
+	if not _loading_silence:
+		return play_vo(key, pos)
+	for existing: Dictionary in _deferred_vo:
+		if str(existing.get("cue", "")) == key:
+			return true
+	_deferred_vo.append({
+		"cue": key,
+		"pos": pos,
+		"until_msec": Time.get_ticks_msec() + DEFERRED_VO_MAX_WAIT_MS,
+	})
+	return true
+
+
+## Pending briefing lines for QA/tests.
+func deferred_vo_count() -> int:
+	return _deferred_vo.size()
+
+
+## Plays every queued briefing line whose wait has not expired. Runs from
+## _process once the silence is gone; expired entries are dropped even while
+## silent so a stuck overlay cannot pin the queue.
+func _flush_deferred_vo() -> void:
+	if _deferred_vo.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	if _loading_silence or _shutdown:
+		var keep: Array[Dictionary] = []
+		for entry: Dictionary in _deferred_vo:
+			if int(entry.get("until_msec", 0)) > now:
+				keep.append(entry)
+		_deferred_vo = keep
+		return
+	var pending: Array[Dictionary] = _deferred_vo
+	_deferred_vo = []
+	for entry: Dictionary in pending:
+		if int(entry.get("until_msec", 0)) < now:
+			continue
+		play_vo(str(entry.get("cue", "")), entry.get("pos"))
 
 
 func _pull_volumes_from_savesystem() -> void:

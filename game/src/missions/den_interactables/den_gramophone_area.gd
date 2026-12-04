@@ -5,9 +5,8 @@ var last_sfx_cue: String = ""
 
 
 func get_interact_prompt() -> String:
-	var subject: String = UIStrings.loc("Music").to_upper()
-	var verb: String = UIStrings.loc("Turn Off").to_upper() if playing else UIStrings.loc("Turn On").to_upper()
-	return InputGlyphs.prompt("interact", verb + " " + subject)
+	var verb: String = UIStrings.st_upper("ST_Interactables", "PromptTurnOn", "Turn On") if not playing else UIStrings.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off")
+	return InputGlyphs.prompt("interact", verb + " " + UIStrings.loc("Music").to_upper())
 
 
 func interact(_actor: Node) -> void:

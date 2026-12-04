@@ -1,0 +1,307 @@
+extends Node3D
+## Chambers vault circular door (BP_VaultDoor_Sliding_*, B1 #334 + #278).
+##
+## Variants from `devices_runtime.json` params: `single` (5 placed),
+## `single_starts_open` (5), `double` (1), `double_always_open` (1). The static
+## batch keeps the wall frames visible and hides the movable leaves/wheels
+## (`level_loader.is_movable_runtime_mesh`), so this node builds leaves only:
+## a circular leaf (`SM_VaultLargeA_Door.glb`) + spin wheel child
+## (`SM_VaultLargeA_Wheel.glb`) for singles, twin sliding leaves
+## (`SM_VaultDoor.glb`) for doubles, each with a StaticBody3D blocker that
+## slides with the leaf and disables past open.
+##
+## Open timeline (`KF096`): the wheel spins ~1.2 s first, then the leaf slides
+## `slide_distance_m` (-3.0 single, -2.75 double) over `slide_seconds` (8.0,
+## cubic ease in/out). Completion emits `GameState.vault_opened` and plays the
+## `opening_vault` VO cue. `single_starts_open` / `double_always_open`
+## initialize open and unlocked.
+
+signal opened(door_id: String)
+
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
+
+const SPIN_SECONDS: float = 1.2
+const FALLBACK_SLIDE_SECONDS: float = 8.0
+const FALLBACK_SLIDE_SINGLE_M: float = -3.0
+const FALLBACK_SLIDE_DOUBLE_M: float = -2.75
+const SINGLE_LEAF_GLB := "res://assets/ue/Content/Art/Environment/VaultDoors/SM_VaultLargeA_Door.glb"
+const SINGLE_WHEEL_GLB := "res://assets/ue/Content/Art/Environment/VaultDoors/SM_VaultLargeA_Wheel.glb"
+const DOUBLE_LEAF_GLB := "res://assets/ue/Content/Art/Environment/Bank/SM_VaultDoor.glb"
+
+## PORT_DECISION: the runtime door builds leaves + blocker only. Static wall
+## frames (`SM_VaultLargeA_Wall`, `SM_VaultDoor_B`) stay visible/collidable in
+## the batch, so a runtime frame would z-fight them.
+
+var device_id: String = ""
+var family: String = "vault_door"
+var params: Dictionary = {}
+var variant: String = "single"
+var key_tag: String = ""
+var incorrect_key_tags: Array = []
+var slide_seconds: float = FALLBACK_SLIDE_SECONDS
+var slide_distance_m: float = FALLBACK_SLIDE_SINGLE_M
+var is_open: bool = false
+var locked: bool = true
+
+var player: Node3D = null
+var action_targets: Array = []
+var power_source: Node = null
+var awake: bool = true
+var alive: bool = true
+
+var _built: bool = false
+var _opening: bool = false
+var _spin_t: float = 0.0
+var _slide_t: float = 0.0
+var _leaf_root: Node3D = null
+var _leaf_b: Node3D = null
+var _wheel: Node3D = null
+var _blocker: StaticBody3D = null
+var _blocker_shape: CollisionShape3D = null
+
+
+func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
+	device_id = str(rec.get("id", ""))
+	family = str(rec.get("family", "vault_door"))
+	var params_v: Variant = rec.get("params", {})
+	params = params_v as Dictionary if params_v is Dictionary else {}
+	variant = str(params.get("variant", "single"))
+	if variant == "":
+		variant = "single"
+	var lock_v: Variant = params.get("_lockConfig", {})
+	var lock_cfg: Dictionary = lock_v as Dictionary if lock_v is Dictionary else {}
+	var tag_v: Variant = (lock_cfg.get("KeyTag", {}) as Dictionary).get("TagName", "") if lock_cfg.get("KeyTag", {}) is Dictionary else ""
+	key_tag = str(tag_v)
+	var incorrect_v: Variant = lock_cfg.get("IncorrectKeyTags", [])
+	incorrect_key_tags = (incorrect_v as Array).duplicate() if incorrect_v is Array else []
+	slide_seconds = _metric_seconds(params, family_defaults, variant)
+	slide_distance_m = _metric_distance(params, family_defaults, variant)
+	var starts_open: bool = variant == "single_starts_open" or variant == "double_always_open"
+	is_open = starts_open
+	locked = not starts_open
+	if _built:
+		_apply_open_pose()
+
+
+func _metric_seconds(rec_params: Dictionary, family_defaults: Dictionary, variant_name: String) -> float:
+	var metric_v: Variant = rec_params.get("metric", {})
+	if metric_v is Dictionary and float((metric_v as Dictionary).get("slide_seconds", 0.0)) > 0.0:
+		return float((metric_v as Dictionary)["slide_seconds"])
+	var variants_v: Variant = ((family_defaults.get("vault_door", {}) as Dictionary).get("variants", {}) if family_defaults.get("vault_door", {}) is Dictionary else {})
+	if variants_v is Dictionary:
+		for cls_v: Variant in (variants_v as Dictionary).values():
+			if cls_v is Dictionary and str((cls_v as Dictionary).get("variant", "")) == variant_name:
+				if float((cls_v as Dictionary).get("slide_seconds", 0.0)) > 0.0:
+					return float((cls_v as Dictionary)["slide_seconds"])
+	var metric2: Dictionary = (family_defaults.get("vault_door", {}) as Dictionary).get("metric", {}) as Dictionary
+	if float(metric2.get("slide_seconds", 0.0)) > 0.0:
+		return float(metric2["slide_seconds"])
+	return FALLBACK_SLIDE_SECONDS
+
+
+func _metric_distance(rec_params: Dictionary, family_defaults: Dictionary, variant_name: String) -> float:
+	var metric_v: Variant = rec_params.get("metric", {})
+	if metric_v is Dictionary and float((metric_v as Dictionary).get("slide_distance_m", 0.0)) != 0.0:
+		return float((metric_v as Dictionary)["slide_distance_m"])
+	var variants_v: Variant = ((family_defaults.get("vault_door", {}) as Dictionary).get("variants", {}) if family_defaults.get("vault_door", {}) is Dictionary else {})
+	if variants_v is Dictionary:
+		for cls_v: Variant in (variants_v as Dictionary).values():
+			if cls_v is Dictionary and str((cls_v as Dictionary).get("variant", "")) == variant_name:
+				if float((cls_v as Dictionary).get("slide_distance_m", 0.0)) != 0.0:
+					return float((cls_v as Dictionary)["slide_distance_m"])
+	if variant_name == "double" or variant_name == "double_always_open":
+		return FALLBACK_SLIDE_DOUBLE_M
+	return FALLBACK_SLIDE_SINGLE_M
+
+
+func _ready() -> void:
+	add_to_group("devices")
+	add_to_group("interactables")
+	_build()
+
+
+func _build() -> void:
+	if _built:
+		return
+	_built = true
+	_leaf_root = Node3D.new()
+	_leaf_root.name = "VaultLeaf"
+	add_child(_leaf_root)
+	if variant_name_is_double():
+		_build_leaf(_leaf_root, DOUBLE_LEAF_GLB, Vector3(-0.7, 1.6, 0.0))
+		_leaf_b = Node3D.new()
+		_leaf_b.name = "VaultLeafB"
+		add_child(_leaf_b)
+		_build_leaf(_leaf_b, DOUBLE_LEAF_GLB, Vector3(0.7, 1.6, 0.0))
+	else:
+		_build_leaf(_leaf_root, SINGLE_LEAF_GLB, Vector3(0.0, 1.6, 0.0))
+		_wheel = _try_mesh(SINGLE_WHEEL_GLB, Vector3(0.0, 1.6, 0.25))
+		if _wheel != null:
+			_wheel.name = "VaultWheel"
+			_leaf_root.add_child(_wheel)
+	_blocker = StaticBody3D.new()
+	_blocker.name = "VaultBlocker"
+	_blocker.collision_layer = 1
+	_blocker.collision_mask = 0
+	_leaf_root.add_child(_blocker)
+	_blocker_shape = CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.4, 3.2, 0.6)
+	_blocker_shape.shape = box
+	_blocker_shape.position = Vector3(0.0, 1.6, 0.0)
+	_blocker.add_child(_blocker_shape)
+	_apply_open_pose()
+
+
+func variant_name_is_double() -> bool:
+	return variant == "double" or variant == "double_always_open"
+
+
+func _build_leaf(host: Node3D, glb: String, offset: Vector3) -> void:
+	var inst: Node3D = _try_mesh(glb, offset)
+	if inst == null:
+		return
+	inst.name = "VaultLeafMesh"
+	host.add_child(inst)
+
+
+func _try_mesh(glb: String, offset: Vector3) -> Node3D:
+	if not ResourceLoader.exists(glb):
+		return null
+	var packed: PackedScene = ResourceLoader.load(glb) as PackedScene
+	if packed == null:
+		return null
+	var inst: Node = packed.instantiate()
+	if not (inst is Node3D):
+		if is_instance_valid(inst):
+			inst.free()
+		return null
+	(inst as Node3D).position = offset
+	return inst as Node3D
+
+
+func _apply_open_pose() -> void:
+	if _leaf_root == null:
+		return
+	var off: float = slide_distance_m if is_open else 0.0
+	_leaf_root.position.x = off
+	if _leaf_b != null and is_instance_valid(_leaf_b):
+		_leaf_b.position.x = off
+	_update_blocker()
+
+
+func _update_blocker() -> void:
+	if _blocker == null or not is_instance_valid(_blocker):
+		return
+	var open_now: bool = is_open or open_fraction() >= 1.0
+	_blocker.set_deferred("collision_layer", 0 if open_now else 1)
+	if _blocker_shape != null and is_instance_valid(_blocker_shape):
+		_blocker_shape.set_deferred("disabled", open_now)
+
+
+func set_player(p: Node3D) -> void:
+	player = p
+
+
+func set_action_targets(targets: Array) -> void:
+	action_targets = targets
+
+
+func set_power_source(src: Node) -> void:
+	power_source = src
+
+
+func set_awake(value: bool) -> void:
+	awake = value
+
+
+func can_interact() -> bool:
+	return alive and not is_open and not _opening
+
+
+func _has_key() -> bool:
+	return key_tag != "" and GameState.has_matching_key(key_tag)
+
+
+func _has_wrong_key() -> bool:
+	return GameState.has_incorrect_vault_key(incorrect_key_tags)
+
+
+func get_interact_prompt() -> String:
+	if is_open:
+		return ""
+	if _has_key():
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.KeyUnlock", "Unlock with Key"))
+	if _has_wrong_key():
+		return UIStringsScript.st_text("ST_Lockpicking", "Locked.Vault.IncorrectKey", "A vault key can only open the vault it was made for. This is the wrong vault for the key you have. ")
+	return UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.KeyRequired", "Requires {Key} to Unlock", {"Key": _key_label()})
+
+
+func _key_label() -> String:
+	if key_tag == "":
+		return UIStringsScript.loc("Vault Key")
+	return GameState.key_display_name_for_tag(key_tag)
+
+
+func get_interact_point() -> Vector3:
+	return global_position + Vector3.UP * 1.6
+
+
+func get_interact_hold_seconds() -> float:
+	return 0.0
+
+
+func interact(actor: Node) -> void:
+	if is_open or _opening:
+		return
+	if not _has_key():
+		return
+	_opening = true
+	_spin_t = 0.0
+	_slide_t = 0.0
+
+
+func interact_hold(actor: Node) -> void:
+	interact(actor)
+
+
+## 0.0 closed .. 1.0 fully open across the slide phase (spin excluded).
+func open_fraction() -> float:
+	if is_open:
+		return 1.0
+	if not _opening or slide_seconds <= 0.0:
+		return 0.0
+	return clampf(_slide_t / slide_seconds, 0.0, 1.0)
+
+
+func is_opening() -> bool:
+	return _opening
+
+
+## Layer-driven 10 Hz tick (also callable directly in tests).
+func tick(delta: float) -> void:
+	if not _opening or not awake or not alive:
+		return
+	if _spin_t < SPIN_SECONDS:
+		_spin_t = minf(_spin_t + delta, SPIN_SECONDS)
+		if _wheel != null and is_instance_valid(_wheel):
+			_wheel.rotation.z += delta * TAU / maxf(SPIN_SECONDS, 0.01)
+		if _spin_t < SPIN_SECONDS:
+			return
+	_slide_t += delta
+	var t: float = clampf(_slide_t / maxf(slide_seconds, 0.01), 0.0, 1.0)
+	var eased: float = t * t * (3.0 - 2.0 * t)
+	if _leaf_root != null and is_instance_valid(_leaf_root):
+		_leaf_root.position.x = slide_distance_m * eased
+	if _leaf_b != null and is_instance_valid(_leaf_b):
+		_leaf_b.position.x = slide_distance_m * eased
+	if t >= 1.0:
+		_opening = false
+		is_open = true
+		locked = false
+		_update_blocker()
+		if GameState.has_signal("vault_opened"):
+			GameState.emit_signal("vault_opened", device_id)
+		if AudioManager != null and AudioManager.has_method("play_vo_cue"):
+			var pos: Variant = global_position if is_inside_tree() else null
+			AudioManager.call("play_vo_cue", "opening_vault", pos)

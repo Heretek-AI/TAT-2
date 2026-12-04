@@ -506,6 +506,9 @@ func _shot_crank(mission: Node3D) -> void:
 	_stage_hud(hud)
 	# KF17: the gem is fully concealed while cranking on the roof. Staged after
 	# the HUD is frozen (the live light probe would immediately overwrite it).
+	# TAT2-AV-UIPIXEL (#225): the staged concealment means a ~0 lit fraction is
+	# the expected measurement here, not a lighting defect. Only the safe_room
+	# shot measures the live probe response.
 	var gs: Node = root.get_node_or_null("/root/GameState")
 	if gs != null:
 		gs.set("player_light_visibility", 0.0)
@@ -527,11 +530,16 @@ func _shot_crank(mission: Node3D) -> void:
 		if prompt_lbl is Label:
 			(prompt_lbl as Label).text = ""
 	await _wait(4)
+	# TAT2-AV-UIPIXEL (#225): the crank label is PRESET_CENTER at offsets
+	# x -90..90 / y 34..56 px, i.e. normalised x 0.43..0.57 and y 0.547..0.578
+	# at 720p (0.531..0.552 at 1080p). The old 0.34,0.50,0.32,0.08 box left a
+	# ~1 px bottom margin at 720p, so the scorer flagged clip=bottom. The wider
+	# box below keeps >= 8 px of padding at both capture sizes.
 	await _save("crank", {
 		"gem": Rect2(0.455, 0.855, 0.09, 0.14),
 		"ring": Rect2(0.42, 0.40, 0.16, 0.22),
-		"prompt": Rect2(0.34, 0.50, 0.32, 0.08),
-	}, [_cam_sidecar(cam), "pose=safe_room (HUD staging only)", "staged=hud.set_process(false); reticle crank 0.62 + CRANK label; gem concealed (amount 0)"] + _hud_sidecar(hud))
+		"prompt": Rect2(0.30, 0.515, 0.40, 0.075),
+	}, [_cam_sidecar(cam), "pose=safe_room (HUD staging only)", "staged=hud.set_process(false); reticle crank 0.62 + CRANK label; gem concealed (amount 0, lit~0 expected)"] + _hud_sidecar(hud))
 
 
 func _shot_doors(mission: Node3D) -> void:
@@ -552,9 +560,16 @@ func _shot_doors(mission: Node3D) -> void:
 		hud.call("set_steal_prompt", "[F] Open Door")
 		hud.call("_set_secondary_prompt", "[F] [HOLD] LOCK")
 	await _wait(4)
+	# TAT2-AV-UIPIXEL (#225): the primary row is PRESET_CENTER at y offsets
+	# 28..58 px and the secondary row at 58..82 px (380 px wide each). At 720p
+	# that is primary y 388..418 / secondary 418..442; at 1080p primary
+	# 568..598 / secondary 598..622. The old 0.05-tall boxes (36 px at 720p)
+	# cut the row bottoms, so the scorer flagged clip=top,bottom at both sizes.
+	# The boxes below cover the union of both sizes with >= 8 px padding, so
+	# --strict no longer fails on ROI geometry instead of rendered text.
 	await _save("doors", {
-		"prompt": Rect2(0.36, 0.52, 0.28, 0.05),
-		"prompt_secondary": Rect2(0.36, 0.55, 0.28, 0.05),
+		"prompt": Rect2(0.30, 0.515, 0.40, 0.075),
+		"prompt_secondary": Rect2(0.30, 0.545, 0.40, 0.08),
 	}, [_cam_sidecar(cam), "pose=safe_room (HUD staging only)", "staged=hud.set_steal_prompt('[F] Open Door') + _set_secondary_prompt('[F] [HOLD] LOCK')"] + _hud_sidecar(hud))
 
 

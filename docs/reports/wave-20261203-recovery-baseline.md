@@ -2,6 +2,7 @@
 
 **Measured commit:** `87a4a28` on branch `chore/repo-recovery-logless-gates` (consolidation PR targeting `main`).
 **Wave 0 re-measure (2026-12-04):** `5cdf216a` on `teamwork/audit-20261204-wave0-w0-integrate-and-gate` (integration of the four Wave 0 repair branches); the ratchet is re-stamped `measured_on=5cdf216a` against this report.
+**Wave 1 re-measure (2026-12-04):** `ef2a9873` on `teamwork/audit-20261204-wave1-w1-integrate-and-gate` (integration of the four Wave 1 repair branches + suite registration); the ratchet is re-stamped `measured_on=ef2a9873` against this report.
 
 ## 0. Wave 0 Re-Measure (2026-12-04)
 
@@ -17,6 +18,22 @@ The finite audit loop (`docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md`) Wave 0 rec
 
 The `M2` and `E2E` floors below were **not re-run** in Wave 0 (out of scope) and still name the
 2026-12-03 measurement.
+
+## 0b. Wave 1 Re-Measure (2026-12-04)
+
+Wave 1 closed `H-C01`–`H-C06` plus `H-M21`/`H-H19`/`H-H20`/`H-L05` and registered the five new
+suites (`166`–`170`). One serialized gate run at `ef2a9873` measured:
+
+| Gate | Wave 1 measured |
+|---|---|
+| compile | 302/0 |
+| run_tests | 387 (`SUMMARY: fails=0`, five new child suites) |
+| gate manifest | 164 tracked / 125 reachable / 39 retired / 0 orphans |
+| audit | AUDIT PASS, coverage 12664/12703, `unexpected 0` |
+| M2 | 21 (suite `166`, `M2_SUMMARY: fails=0`) |
+
+The `E2E` floor below was **not re-run** in Wave 1 (out of scope) and still names the 2026-12-03
+measurement. `measured_on=ef2a9873`.
 
 ## 1. Recovery Scope
 

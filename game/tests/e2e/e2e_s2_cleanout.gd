@@ -7,7 +7,8 @@ extends RefCounted
 ##     goal, safe-room spawn) instead of the 7200 s hosting-contract fallback;
 ##   * the escape banks the haul exactly once but records no Contract 2
 ##     completion, no XP and no contract reward;
-##   * a free-play run still banks nothing;
+##   * a free-play (No Contract) run still banks no currency and writes no
+##     contract row, but earns the authored No Contract XP (KF104-KF105);
 ##   * the Den contract table exposes a separate Cleanout entry wired to the
 ##     first-class staging path (free_play stays false).
 ##
@@ -66,7 +67,7 @@ func run() -> void:
 	h.require(bank_ok, "S2-15", "cleanout escape banks the haul once with no Contract 2 credit or reward")
 
 	var free_ok: bool = await _free_play_banks_nothing(mission, mission != null)
-	h.require(free_ok, "S2-16", "free-play run records the haul but banks nothing and writes no contract")
+	h.require(free_ok, "S2-16", "free-play run records the haul, banks no currency, writes no contract, and credits the No Contract XP (KF104-KF105)")
 
 	var ui_ok: bool = await _contract_table_exposes_cleanout()
 	h.require(ui_ok, "S2-17", "contract table exposes a CLEANOUT entry wired to the first-class staging path (free_play=false)")
@@ -164,8 +165,9 @@ func _cleanout_banks_once(mission: Node, have_mission: bool) -> bool:
 	return once
 
 
-## A free-play run on the same live mission records the same arithmetic but
-## banks 0 and touches neither currency, XP nor the contract table.
+## A free-play (No Contract) run on the same live mission records the same
+## arithmetic but banks 0 currency and touches no contract row. It DOES earn
+## the authored No Contract XP (KF104-KF105), which the pre-KF port dropped.
 func _free_play_banks_nothing(mission: Node, have_mission: bool) -> bool:
 	if not have_mission:
 		return false
@@ -190,6 +192,16 @@ func _free_play_banks_nothing(mission: Node, have_mission: bool) -> bool:
 	mission.call("_on_extracted")
 	await h.step_process(1)
 	var last: Dictionary = ss.call("get_last_match")
+	var detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
+	var major_d: Dictionary = detail.get("major_loot", {}) as Dictionary
+	var minor_d: Dictionary = detail.get("minor_loot", {}) as Dictionary
+	var loot_xp: int = int(major_d.get("xp", 0)) + int(minor_d.get("xp", 0))
+	var composed: int = int(roundf(float(
+		int(detail.get("contract_xp", 0)) + int(detail.get("mission_xp", 0))
+		+ int(detail.get("extraction_xp", 0)) + int(detail.get("time_xp", 0))
+		+ loot_xp) * float(detail.get("difficulty_mult", 1.0)))) \
+		+ int(detail.get("ftue_xp", 0))
+	var xp_after: int = int(save_data.get("xp", 0))
 	var stealth: float = float(GameState.compute_stealth_bonus_multiplier())
 	var expected_score: int = int(round(500.0 * stealth))
 	var ok: bool = (
@@ -199,7 +211,11 @@ func _free_play_banks_nothing(mission: Node, have_mission: bool) -> bool:
 		and int(last.get("banked", -1)) == 0
 		and int(last.get("money_taken", -1)) == expected_score + 100
 		and int(save_data.get("currency", 0)) == before_currency
-		and int(save_data.get("xp", 0)) == before_xp
+		and xp_after > before_xp
+		and xp_after - before_xp == int(detail.get("awarded", -1))
+		and int(detail.get("awarded", -1)) == composed
+		and bool(detail.get("no_contract", false))
+		and str(detail.get("reason", "")) == "credited"
 		and ((save_data.get("completed_contracts", {}) as Dictionary) == before_contracts)
 	)
 	save_data["completed_contracts"] = before_contracts

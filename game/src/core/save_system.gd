@@ -1360,7 +1360,10 @@ func _remove_file(path: String) -> void:
 ## read from the GameState autoload (guarded, because suite save objects can
 ## live outside the tree). A run in FTUE (no completion row before this one)
 ## also receives the authored FTUE level-up credit once when the file says it
-## is additive (progression.ftue_level_up_xp_is_on_top_of_regular_xp).
+## is additive (progression.ftue_level_up_xp_is_on_top_of_regular_xp), except
+## on a No Contract run: that run writes no completion row, so the one-time
+## FTUE credit would repeat on every free-play escape (KF105 shows only
+## 100/20/12/18 for the reference run).
 func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: float = 0.0) -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
 	var no_contract: bool = false
@@ -1409,7 +1412,12 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	if gs != null:
 		difficulty = int(gs.get("difficulty"))
 	var awarded: int = int(roundf(float(base) * Progression.difficulty_xp_multiplier(difficulty)))
-	if is_ftue and Progression.ftue_level_up_xp_is_on_top_of_regular_xp():
+	# KF104-KF105: the FTUE level-up credit is a one-time campaign credit tied
+	# to a contract completion row. A No Contract run writes no row, so paying
+	# the bonus there would repeat it on every free-play escape (the verifier
+	# probe measured 210 then 420). The reference breakdown is 100/20/12/18.
+	var ftue_credit: bool = is_ftue and not no_contract and Progression.ftue_level_up_xp_is_on_top_of_regular_xp()
+	if ftue_credit:
 		awarded += Progression.ftue_level_up_xp()
 	# The record stores what the profile actually gains: awarded is the
 	# post-clamp stored delta (a capped run banks only the headroom), while
@@ -1430,7 +1438,7 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 		"contract_xp": Progression.xp_award("contracts"),
 		"time_xp": Progression.xp_award("time", {"minutes": minutes}),
 		"difficulty_mult": Progression.difficulty_xp_multiplier(difficulty),
-		"ftue_xp": Progression.ftue_level_up_xp() if (is_ftue and Progression.ftue_level_up_xp_is_on_top_of_regular_xp()) else 0,
+		"ftue_xp": Progression.ftue_level_up_xp() if ftue_credit else 0,
 		"major_loot": major_loot,
 		"minor_loot": minor_loot,
 		# No matchmaking queue exists in the port: the authored open_queue

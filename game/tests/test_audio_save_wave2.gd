@@ -1,13 +1,15 @@
 extends SceneTree
 ## Wave 2 audio/save HIGH regression suite (H-H08, H-H09).
 ##
-## H-H08: `AudioManager._is_indoor()` used to append
-## `PhysicsBody3D.get_collision_exceptions()` (Array[PhysicsBody3D]) into an
-## Array[RID], raising the runtime "Cannot assign a value of type
-## Array[PhysicsBody3D] to Array[RID]" error. This suite drives the real
-## ceiling probe with a collision exception and proves the exclusion still
-## works. It also proves `_scene_surface()` keeps the authored Carpet / Glass /
-## Metal surfaces instead of collapsing them to the map default.
+## H-H08: `AudioManager._is_indoor()` used to pass
+## `PhysicsBody3D.get_collision_exceptions()` (Array[PhysicsBody3D]) through
+## `append_array()` into an Array[RID]. The audit called that a runtime type
+## error, but the exact pre-fix construct is clean on Godot 4.7.2
+## (probe: EXACT_OLD size=2 all_rid=true, exit 0), so this is a type-safety /
+## clarity fix, not a reproduced crash. This suite drives the real ceiling
+## probe with a collision exception and proves the exclusion still works. It
+## also proves `_scene_surface()` keeps the authored Carpet / Glass / Metal
+## surfaces instead of collapsing them to the map default (the live defect).
 ##
 ## H-H09: `SaveSystem.record_contract_complete()` now includes Major/Minor
 ## Loot XP and credits the authored No Contract ("Contract Inactive") getaway.
@@ -82,8 +84,9 @@ func _check_indoor_exclusion(am: Node) -> void:
 	ceiling.add_child(ceiling_shape)
 	root.add_child(ceiling)
 
-	# `get_collision_exceptions()` is non-empty here, which is exactly the
-	# input that used to crash the RID append.
+	# `get_collision_exceptions()` is non-empty here: the exact shape of the
+	# old app-end input. 4.7.2 coerces it, so this asserts the explicit RID
+	# path runs cleanly and still honors the exclusions.
 	var bystander := StaticBody3D.new()
 	bystander.name = "Wave2Bystander"
 	root.add_child(bystander)
@@ -136,10 +139,7 @@ func _check_scene_surface(am: Node, gs: Node) -> void:
 
 # --- H-H09: XP award (KF104-KF105) + No Contract + Cleanout ----------------
 
-func _xp_fixture(ss: Node) -> Dictionary:
-	var data: Dictionary = ss.call("_defaults") as Dictionary
-	data["xp"] = 1000
-	data["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+func _carried_reference() -> Array:
 	# 2 major + 9 minor carried items -> 12 + 18 loot XP at the authored 6 and
 	# 2 weights (KF105), and no quest relic in the count.
 	var carried: Array = []
@@ -148,7 +148,15 @@ func _xp_fixture(ss: Node) -> Dictionary:
 	for i: int in range(9):
 		carried.append({"name": "m%d" % i, "tier": "minor", "value": 20, "is_quest_item": false})
 	carried.append({"name": "Quest Relic", "tier": "major", "value": 500, "is_quest_item": true})
-	data["last_match"] = {"carried": carried}
+	return carried
+
+
+func _xp_fixture(ss: Node, credits_contract: bool = true, xp: int = 1000) -> Dictionary:
+	var data: Dictionary = ss.call("_defaults") as Dictionary
+	data["xp"] = xp
+	if credits_contract:
+		data["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+	data["last_match"] = {"carried": _carried_reference()}
 	ss.set("data", data)
 	return data
 
@@ -213,6 +221,25 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 		"W2SAV4 No Contract getaway awards the KF104-KF105 +150 with no_contract=true",
 		"W2SAV4 No Contract award=%s delta=%d detail=%s (want 150, no_contract=true, reason=credited)" % [str(nc_detail.get("awarded", "")), nc_delta, str(nc_detail)])
 	_check(str(nc_cc) == str(cc_before), "W2SAV5 No Contract writes no contract completion row", "W2SAV5 No Contract wrote a completion row: %s (want %s)" % [str(nc_cc), str(cc_before)])
+
+	# KF104-KF105: the one-time +60 FTUE credit must not repeat on No Contract
+	# runs (they write no completion row to consume it). A fresh profile must
+	# award 150 then 300, never 210 then 420.
+	gs.set("free_play", true)
+	gs.set("active_mission_id", "Mission.Guildhall.LootTheRoom")
+	_xp_fixture(ss, false, 0)
+	ss.call("record_contract_complete", 2, 625, true)
+	var ftue_first_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
+	var ftue_first_xp: int = int((ss.get("data") as Dictionary).get("xp", 0))
+	ss.call("record_contract_complete", 2, 625, true)
+	var ftue_second_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
+	var ftue_second_xp: int = int((ss.get("data") as Dictionary).get("xp", 0))
+	_check(ftue_first_xp == 150 and int(ftue_first_detail.get("awarded", -1)) == 150 and int(ftue_first_detail.get("ftue_xp", -1)) == 0,
+		"W2SAV4b first No Contract run awards 150 and pays no repeatable FTUE +60 (KF105)",
+		"W2SAV4b first xp=%d detail=%s" % [ftue_first_xp, str(ftue_first_detail)])
+	_check(ftue_second_xp == 300 and int(ftue_second_detail.get("awarded", -1)) == 150 and int(ftue_second_detail.get("ftue_xp", -1)) == 0,
+		"W2SAV4c second No Contract run awards 150 again (xp 300), not 210/420",
+		"W2SAV4c second xp=%d detail=%s" % [ftue_second_xp, str(ftue_second_detail)])
 
 	# A first-class Cleanout row still banks the haul but earns no campaign XP.
 	gs.set("free_play", false)

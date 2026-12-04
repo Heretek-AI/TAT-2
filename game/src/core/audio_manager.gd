@@ -1956,9 +1956,10 @@ func _is_indoor() -> bool:
 		var body: CollisionObject3D = player as CollisionObject3D
 		excluded.append(body.get_rid())
 		# H-H08: get_collision_exceptions() is Array[PhysicsBody3D]; the ray
-		# query needs RIDs. The old append_array() read it as Array[RID] and
-		# raised "Cannot assign Array[PhysicsBody3D] to Array[RID]" at runtime.
-		# Read each exception's RID instead; the exclusion set is identical.
+		# query needs RIDs. Read each exception's RID explicitly instead of
+		# append_array()ing an object array into Array[RID] (the old form is
+		# type-unsafe even where 4.7.2 happens to coerce it). The exclusion set
+		# is identical.
 		if body is PhysicsBody3D:
 			for other: PhysicsBody3D in (body as PhysicsBody3D).get_collision_exceptions():
 				if other != null:

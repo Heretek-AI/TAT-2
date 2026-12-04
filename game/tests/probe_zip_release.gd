@@ -55,6 +55,42 @@ func _run() -> void:
 	print("DEBUG vel=", vel, " on_floor=", on_floor)
 	_check((vel.y != 0.0) or on_floor, "falling or grounded after release")
 
+	# #254 F1: hang WITHOUT a running crank (stagger/modal keep, grace-press
+	# race) must also detach on release. Before the fix the release branch only
+	# acted when _is_cranking, so this state froze mid-air: the hang branch
+	# zeroed velocity every tick and nothing the player released could exit it.
+	player.set("is_wire_hanging", true)
+	player.set("_is_cranking", false)
+	player.set("_fp_swing_suppressed", false)
+	player.call("_unhandled_input", ev)
+	hang = bool(player.get("is_wire_hanging"))
+	_check(not hang, "F1: hang-without-crank detaches after release")
+	player.call("_physics_process", 0.016)
+	await process_frame
+	vel = player.get("velocity") as Vector3
+	on_floor = bool(player.call("is_on_floor"))
+	print("DEBUG F1 vel=", vel, " on_floor=", on_floor)
+	_check((vel.y != 0.0) or on_floor, "F1: falling or grounded after release")
+
+	# #254 F2: a failed launch must surface a deny flash + reason instead of
+	# failing silently. Cooldown forces the first deterministic deny path
+	# (independent of camera/world state in this fixture).
+	player.set("ability_cooldown", 5.0)
+	var ok: bool = bool(player.call("_try_spider_grapple"))
+	var ttl: float = float(player.get("_zipwire_deny_ttl"))
+	var reason: String = str(player.get("_zipwire_deny_reason"))
+	_check(not ok, "F2: grapple fails on cooldown")
+	_check(ttl > 0.0, "F2: deny flash armed")
+	_check(reason == "cooldown", "F2: deny reason recorded (got %s)" % reason)
+	var rs: Dictionary = player.call("get_active_reticle_state") as Dictionary
+	_check(float(rs.get("deny_flash", 0.0)) > 0.0, "F2: reticle state carries deny_flash")
+	_check(str(rs.get("deny_reason", "")) == "cooldown", "F2: reticle state carries deny_reason")
+	for i in range(48):
+		player.call("_physics_process", 0.016)
+	_check(float(player.get("_zipwire_deny_ttl")) <= 0.0, "F2: deny flash decays")
+	_check(str(player.get("_zipwire_deny_reason")) == "", "F2: deny reason clears")
+	player.set("ability_cooldown", 0.0)
+
 	arena.queue_free()
 	await process_frame
 	print("ZIP_RELEASE_PROBE fails=", fails)

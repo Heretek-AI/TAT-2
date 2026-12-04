@@ -166,6 +166,8 @@ func clear_spawned() -> void:
 		if node != null and is_instance_valid(node):
 			if node.has_method("release_beam_card"):
 				node.call("release_beam_card")
+			if node.has_method("release_turret_head"):
+				node.call("release_turret_head")
 			if node.has_method("release_ward_shards"):
 				node.call("release_ward_shards")
 			node.free()

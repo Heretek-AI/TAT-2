@@ -377,9 +377,9 @@ const GRAPPLE_VAULT_Y: float = 6.5
 const GRAPPLE_MIN_RANGE: float = 3.0
 const GRAPPLE_MAX_RANGE: float = WIRE_RANGE
 const GRAPPLE_WINCH_TIME: float = 0.35
-## RMB attach window after the winch reaches GRAPPLE_ARRIVE_DIST: pressing
-## within this window still hangs instead of dropping the cable (RMB "at
-## arrival"). Also keeps the cable visible for that instant.
+## LMB-at-arrival attach window: pressing within this window still hangs
+## instead of dropping the cable (LMB "at arrival"). Also keeps the cable
+## visible for that instant.
 const WIRE_ARRIVAL_GRACE_SEC: float = 0.25
 ## Hanging crank pulls the body along the cable toward the anchor, stopping
 ## this far short so the arrival vault has room (collision-safe, never a
@@ -472,22 +472,30 @@ var _viewcone_decay_handled: bool = false # retained: external viewcone decay is
 var _pending_viewcone_delta: float = 0.0 # P1 viewcone call-order: guard calls queue here; _physics_process consumes before its own drain section so external-before-tick order no longer matters.
 var _pending_viewcone_in_cone: bool = false
 ## Launch/winch travel only (LMB launch -> arrival). Attaching to the cable
-## with RMB switches to is_wire_hanging, which holds position and owns cranking.
+## with LMB switches to is_wire_hanging, which holds position and owns cranking.
 var is_grappling: bool = false
 ## Attached to the fired cable. Position is held (no gravity/steering) while
-## the cable stays live; RMB cranks along it. Cleared on every exit path.
+## the cable stays live; LMB cranks along it. Cleared on every exit path.
 var is_wire_hanging: bool = false
 var grapple_target: Vector3 = Vector3.ZERO
 var _is_cranking: bool = false
 var _crank_elapsed: float = 0.0
 var crank_progress: float = 0.0
-## RMB-at-arrival attach window and the hanging crank's along-cable speed.
+## LMB-at-arrival attach window and the hanging crank's along-cable speed.
 var _wire_arrival_grace: float = 0.0
 var _wire_hang_travel_speed: float = 0.0
 ## LMB launch hold (IA_Ability_Action_Primary_Hold 0.2 s). Armed on press,
 ## accumulated in physics, cleared on release/cancel.
 var _wire_launch_arming: bool = false
 var _wire_launch_hold_sec: float = 0.0
+## #254 F2 hook-failure UX: seconds remaining on the transient deny flash shown
+## when a zipwire launch is attempted with no valid anchor (or no charges, or
+## on cooldown). Surfaced to the HUD through get_active_reticle_state
+## ("deny_flash") with the authored Play_UI_Invalid cue; no text invented.
+var _zipwire_deny_ttl: float = 0.0
+var _zipwire_deny_reason: String = ""
+## Length of the deny flash in seconds (matches the lockpick jam-flash order).
+const ZIPWIRE_DENY_FLASH_SEC: float = 0.6
 var _zipwire_cable_mesh: MeshInstance3D = null
 var _smoke_traj_mesh: MeshInstance3D = null
 var is_mantling: bool = false
@@ -1235,11 +1243,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if int(charges.get("bottle", 0)) > 0:
 			_throw_bottle()
 	elif event.is_action_released("primary_action"):
-		if _is_cranking:
-			if is_wire_hanging:
-				_detach_wire_hang()
-			else:
-				_end_wire_crank(false)
+		# #254 F1: any release while attached drops the cable. A connected hang
+		# with no crank running (stagger/modal keep via _end_wire_crank(true),
+		# grace-press race) used to freeze mid-air here: _is_cranking was false
+		# so the release did nothing and the hang branch kept zeroing velocity
+		# until the player held LMB to crank again. Detaching on every release
+		# leaves the player falling (gravity applies next tick), never pinned.
+		if is_wire_hanging:
+			_detach_wire_hang()
+		elif _is_cranking:
+			_end_wire_crank(false)
 	elif InputMap.has_action("thief_vision") and event.is_action_pressed("thief_vision"):
 		# Port-only manual vision toggle, unbound by default: the authored build
 		# has no manual vision key (vision comes from equipping the Vistara
@@ -1557,6 +1570,8 @@ func get_active_reticle_state() -> Dictionary:
 		"target_valid": target_valid,
 		"crank_progress": crank_progress,
 		"crank_active": _is_cranking,
+		"deny_flash": clampf(_zipwire_deny_ttl / maxf(ZIPWIRE_DENY_FLASH_SEC, 0.001), 0.0, 1.0),
+		"deny_reason": _zipwire_deny_reason,
 		"hints": hints,
 	}
 
@@ -1616,6 +1631,9 @@ func _physics_process(delta: float) -> void:
 		if stagger_timer <= 0.0:
 			end_stagger()
 	_wire_arrival_grace = maxf(0.0, _wire_arrival_grace - delta)
+	_zipwire_deny_ttl = maxf(0.0, _zipwire_deny_ttl - delta)
+	if _zipwire_deny_ttl <= 0.0:
+		_zipwire_deny_reason = ""
 	_tick_astral(delta)
 	_tick_downed(delta)
 	_tick_post_revive(delta)
@@ -1674,7 +1692,7 @@ func _physics_process(delta: float) -> void:
 	head.position.x = lean_dir * LEAN_OFFSET
 	head.rotation.z = -lean_dir * LEAN_ROLL
 
-	# Active Zipwire [RMB] crank tick.
+	# Active Zipwire [LMB] crank tick.
 	_tick_wire_crank(delta, false)
 	# LMB 0.2 s hold -> GA_Hotwire_Child_Launch travel.
 	_tick_wire_launch(delta)
@@ -1724,7 +1742,7 @@ func _physics_process(delta: float) -> void:
 		var winch: float = clampf(grapple_time / GRAPPLE_WINCH_TIME, 0.3, 1.0)
 		var pull_dir: Vector3 = to_anchor.normalized() if anchor_dist > 0.05 else Vector3.ZERO
 		if anchor_dist < GRAPPLE_ARRIVE_DIST or released:
-			# RMB held/pressed at arrival attaches to the cable instead of
+			# LMB held/pressed at arrival attaches to the cable instead of
 			# dropping it: the winch becomes a hang and cranking starts.
 			if Input.is_action_pressed("primary_action"):
 				_begin_wire_hang()
@@ -1733,7 +1751,7 @@ func _physics_process(delta: float) -> void:
 				return
 			is_grappling = false
 			# Keep the just-fired cable attachable for a short window so a
-			# near-simultaneous RMB press still hangs "at arrival".
+			# near-simultaneous LMB press still hangs "at arrival".
 			_wire_arrival_grace = WIRE_ARRIVAL_GRACE_SEC
 			velocity = pull_dir * wire_speed * (0.45 + 0.15 * winch)
 			velocity.y = maxf(velocity.y, GRAPPLE_VAULT_Y * (0.7 + 0.3 * winch))
@@ -2084,7 +2102,7 @@ func _set_fp_tool_swing_suppressed(v: bool) -> void:
 	_fp_swing_suppressed = v
 
 
-## Attaches to the live fired cable (RMB during travel, or within the arrival
+## Attaches to the live fired cable (LMB during travel, or within the arrival
 ## grace window). Launch/travel remains is_grappling; the hang owns position
 ## and cranking until completion or an explicit exit.
 func _begin_wire_hang() -> void:
@@ -2109,7 +2127,7 @@ func _begin_wire_hang() -> void:
 	_update_zipwire_cable()
 
 
-## Starts/continues the [RMB] crank. While travelling (or inside the arrival
+## Starts/continues the [LMB] crank. While travelling (or inside the arrival
 ## grace) the first press attaches to the cable; a connected hang preserves
 ## crank progress across release/re-press. Grounded crank keeps the legacy
 ## channel that restores a charge after a full hold.
@@ -2133,8 +2151,14 @@ func _begin_wire_crank() -> void:
 
 
 ## Starts the looping zipwire crank 1P clip (AN_ThiefNisha_Zipwire__Reload_Loop
-## via ensure_fp_clip; 1P viewmodel of the F13 UE montage
-## TAT/Content/Art/Animation/Thief/Anim/Gear/Zipwire/AN_Zipwire_Crank_Montage).
+## via ensure_fp_clip; looped excerpt of the 1P UE montage
+## TAT/Content/Art/Animation/ThiefNisha/Anim/Zipwire/AN_ThiefNisha_Zipwire__Reload_Montage
+## 4.35 s, UpperBody slot, CrankStart/CrankLoop/CrankFinish sections, whose
+## ToolAnimationEvent drives AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage
+## to Finish). Only the Loop excerpt plays, for the whole 6 s hold: the
+## Start/Finish sections and the notify-driven section sync are not honored
+## (see Lane 8 write-up). Not the 3P AN_Zipwire_Crank_Montage below, which is
+## the Thief-path pair driving AN_Zipwire__Gear_Zipwire_Reload_Montage.
 ## Logged no-op when the manifest lacks the clip, the retarget shares zero
 ## bones, or the real-arms rig is off; never crashes. The per-frame state
 ## machine (_update_fp_anim_state) sustains the loop while _is_cranking holds.
@@ -2271,8 +2295,11 @@ func _end_wire_crank(keep_hang: bool = false) -> void:
 	_is_cranking = false
 	_fp_swing_suppressed = false
 	if keep_hang and is_wire_hanging:
-		# Early RMB release while attached holds position and keeps progress;
-		# the next press resumes this same channel.
+		# #254 F1: the crank channel stopped while the cable stayed attached
+		# (stagger/modal/tool gate with LMB still held). The hang holds
+		# position and keeps progress; the next press resumes this channel.
+		# A real LMB release always detaches (see _unhandled_input), so this
+		# keep path can never strand the player mid-air.
 		return
 	_crank_elapsed = 0.0
 	crank_progress = 0.0
@@ -3281,17 +3308,33 @@ func validate_zipwire_target() -> Dictionary:
 	return {"valid": true, "pos": hit_pos, "normal": hit_normal, "reason": "ok"}
 
 
+## #254 F2: surface a failed zipwire launch. The fired-hook path used to fail
+## silently (no anchor, no charges, cooldown): the hold just cancelled and the
+## player saw nothing. Now the HUD gets a transient deny flash plus the
+## authored invalid-action cue (Play_UI_Invalid, same family as the
+## pickpocket-failure cue). The reason string is probe/debug only; no authored
+## text exists for it, so none is surfaced.
+func _flag_zipwire_deny(reason: String) -> void:
+	_zipwire_deny_ttl = ZIPWIRE_DENY_FLASH_SEC
+	_zipwire_deny_reason = reason
+	if AudioManager != null and AudioManager.has_method("play_ui"):
+		AudioManager.call("play_ui", "error")
+
+
 func _try_spider_grapple() -> bool:
 	if not can_act():
 		return false
 	if ability_cooldown > 0.0:
+		_flag_zipwire_deny("cooldown")
 		return is_grappling
 	if cam == null:
 		return false
 	if int(charges.get("grapple", 0)) <= 0:
+		_flag_zipwire_deny("no_charges")
 		return false
 	var check: Dictionary = validate_zipwire_target()
 	if check.get("valid", false) != true:
+		_flag_zipwire_deny(str(check.get("reason", "no_anchor")))
 		return false
 	# A new launch supersedes any cable hang/crank and its cable.
 	if is_wire_hanging or _is_cranking:

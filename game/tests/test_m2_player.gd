@@ -1,6 +1,11 @@
 extends SceneTree
 ## Standalone Milestone M2 test suite (Features #7-#12 & M2<->M3/M4 Interface Contracts).
 ## Run: flatpak run org.godotengine.Godot --headless --path game --script res://tests/test_m2_player.gd
+##
+## H-H30 / H-C06 pin: no `--fixed-fps` dependency. The runner must not pin a
+## fixed frame rate for this suite: the M2.3 settle gate is wall-clock based
+## (M2_FP_ANIM_BLEND_S / M2_SETTLE_MAX_WAIT_S below), so fixed and uncapped
+## hosts converge on the same pose. Do not re-add a `--fixed-fps 10` pin.
 
 ## The equip crossfade window in thief_character.gd (FP_ANIM_BLEND = 0.2 s).
 ## The M2.3 settle loop must not accept a pose until this much animation time
@@ -233,7 +238,10 @@ func _run() -> void:
 	var sb_idle_ok: bool = str(player.get("_fp_current_clip")) == "AN_SmokeBomb__Idle"
 	player.set("disguise_active", true)
 	player.set("is_crouching", true)
-	player.call("_update_fp_anim_state")
+	# H-H30: drive the public engine entrypoint instead of the private tick.
+	# `_update_fp_anim_state()` runs every `_process` frame in production, so
+	# one real frame applies the disguise/crouch clip change identically.
+	await process_frame
 	var disg_clip_ok: bool = str(player.get("_fp_current_clip")) == "AN_Disguise_Crouch_Idle_1P"
 	player.set("disguise_active", false)
 	player.set("is_crouching", false)
@@ -315,7 +323,11 @@ func _run() -> void:
 	player.call("_end_wire_crank", true) # early RMB release
 	var hold_pos: Vector3 = (player as Node3D).global_position
 	var hold_prog: float = float(player.get("crank_progress"))
-	player.call("_physics_process", 0.1)
+	# H-H30: step the public engine entrypoint instead of the private tick.
+	# Two real physics frames run the same `_physics_process` hang-hold path
+	# (position frozen, progress frozen without RMB) with live deltas.
+	await physics_frame
+	await physics_frame
 	var release_ok: bool = player.get("is_wire_hanging") == true \
 		and (player as Node3D).global_position.distance_to(hold_pos) < 0.001 \
 		and is_equal_approx(float(player.get("crank_progress")), hold_prog) \

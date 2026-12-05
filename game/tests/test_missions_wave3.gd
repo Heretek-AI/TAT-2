@@ -118,13 +118,16 @@ func _run() -> void:
 		"H-H22 a linked start calls hud.set_safe_room_linked(true)",
 		"calls=%s (expected exactly [true])" % str(mock.linked_calls))
 	var run_pos: Vector3 = mission.get("_run_spawn_pos") as Vector3
-	_check(absf(run_pos.x - LINKED_XZ.x) < 0.2 and absf(run_pos.z - LINKED_XZ.z) < 0.2 and run_pos.y < 1.0,
+	# #348: the linked start must also sit within a vertical range of the
+	# floor (top y=0), not merely below y=1.0: a floating or sunk spawn
+	# passes the old bound but breaks the respawn contract.
+	_check(absf(run_pos.x - LINKED_XZ.x) < 0.2 and absf(run_pos.z - LINKED_XZ.z) < 0.2 and run_pos.y > -0.5 and run_pos.y < 0.5,
 		"H-H22 the linked start is selected as the spawn (x=%.2f, y=%.2f, z=%.2f)" % [
 			run_pos.x,
 			run_pos.y,
 			run_pos.z,
 		],
-		"spawn pos=%s is not the linked start %s (earlier unlinked start still won?)" % [
+		"spawn pos=%s is not the linked start %s (earlier unlinked start still won?) or floats/sinks (y outside [-0.5, 0.5])" % [
 			str(run_pos),
 			str(LINKED_XZ),
 		])
@@ -138,12 +141,16 @@ func _run() -> void:
 		"H-H22 an unlinked start calls hud.set_safe_room_linked(false)",
 		"calls=%s (expected [true, false])" % str(mock.linked_calls))
 	run_pos = mission.get("_run_spawn_pos") as Vector3
-	_check(absf(run_pos.x - UNLINKED_XZ.x) < 0.2 and absf(run_pos.z - UNLINKED_XZ.z) < 0.2,
-		"H-H22 the unlinked start is used when no linked start exists (x=%.2f, z=%.2f)" % [
+	# #348: the unlinked spawn must also sit within a vertical range of the
+	# floor (top y=0), not only at the right x/z: the old check accepted a
+	# floating or sunk pose.
+	_check(absf(run_pos.x - UNLINKED_XZ.x) < 0.2 and absf(run_pos.z - UNLINKED_XZ.z) < 0.2 and run_pos.y > -0.5 and run_pos.y < 0.5,
+		"H-H22 the unlinked start is used when no linked start exists (x=%.2f, y=%.2f, z=%.2f)" % [
 			run_pos.x,
+			run_pos.y,
 			run_pos.z,
 		],
-		"spawn pos=%s is not the unlinked start %s" % [str(run_pos), str(UNLINKED_XZ)])
+		"spawn pos=%s is not the unlinked start %s or floats/sinks (y outside [-0.5, 0.5])" % [str(run_pos), str(UNLINKED_XZ)])
 
 	# --- Test-only override pose clears the flag even with a linked start. ---
 	OS.set_environment("TAT2_SPAWN_OVERRIDE", "1,0,1")

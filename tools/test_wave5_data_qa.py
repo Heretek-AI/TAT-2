@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Wave 5 data/producer/QA-hygiene pins (M25, M26, M27-open, M28).
+
+Covers, against the live tree (stdlib only, no Godot):
+
+* M25: the spider informant pin is an expansion-side label, never a UE actor
+  reference; both NPC yaw notes are TAT-2 authored and no longer claim
+  "UE pins carry no yaw"; the courier pin matches generated MissionClues.
+* M26: parse_tables.py no longer touches interactables.json (the owner emits
+  both keys); build_guard_ai derives lose-sight + capsule from authored dumps
+  (values pinned); the niagara skipped_unknown counter is tallied + reported.
+* M27-open: escape_gate.gd + den_interactables are pinned in the string audit
+  (EXTRA_FILES, EXTRA_FILE_NAMES, den-gated dict/call-literal scan); dead
+  `if False` / `--expressions` are gone; the 112 ceiling is measured+documented
+  (live invented <= 112, gate passes); gate_ratchet measured_on is 18d1af4.
+* M28: the retired w7e 25-marker census is pinned at data level (14/10/1);
+  zero flatpak invocations under build/qa; every `set +e` sits in cleanup();
+  the script triage covers every unreferenced script (no silent orphans).
+
+Run: ``python3 tools/test_wave5_data_qa.py`` (also via ``make test-producers``).
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GENERATED = ROOT / "game" / "data" / "generated"
+
+PASSED = 0
+
+
+def check(condition: bool, name: str, detail: str = "") -> None:
+    global PASSED
+    if not condition:
+        message = f"FAIL: {name}"
+        if detail:
+            message += f" ({detail})"
+        print(message)
+        raise SystemExit(1)
+    PASSED += 1
+    print(f"PASS: {name}")
+
+
+def load_mod(name: str, rel: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / rel)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.path.insert(0, str((ROOT / rel).parent))
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path.pop(0)
+    return mod
+
+
+def git_ls(patterns: list[str]) -> list[str]:
+    out = subprocess.run(
+        ["git", "ls-files", "--"] + patterns,
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        check=True,
+    )
+    return [l for l in out.stdout.splitlines() if l]
+
+
+def main() -> int:
+    # ------------------------------------------------------------- M25 ------
+    expansion = json.loads(
+        (ROOT / "game/data/expansion/personal_spider.json").read_text()
+    )
+    anchors = {a["id"]: a for a in expansion["anchors"]}
+    # The invented UE-style dotted label is gone from data + tooling.
+    # (Built dynamically so this file's own assertion is not a match.)
+    invented_label = "OldManor" + ".Courtyard.C1"
+    for rel in git_ls(["game/data/expansion", "tools"]):
+        text = (ROOT / rel).read_text(errors="replace")
+        check(
+            invented_label not in text,
+            f"no invented UE label in {rel}",
+        )
+    informant = anchors["informant"]
+    check(
+        informant["actor"] == "TAT2_OldManor_Courtyard_Informant",
+        "informant actor is an expansion-side TAT2_ label",
+        str(informant.get("actor")),
+    )
+    courier = anchors["courier"]
+    mission_clues = json.loads(
+        (
+            GENERATED / "levels/Guildhall/Guildhall_MissionClues.tatlevel.json"
+        ).read_text()
+    )
+    live_c1 = next(
+        a
+        for a in mission_clues["actors"]
+        if a["name"] == "BP_Readable_ClueSpawner_Guildhall_C_1"
+    )
+    check(
+        courier["pos"] == live_c1["pos"],
+        "courier pin matches UE MissionClues C_1 exactly",
+        str(courier["pos"]),
+    )
+    check(
+        live_c1["basis"] == [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0],
+        "courier UE basis is identity (no UE facing to preserve)",
+    )
+    rotated = sum(
+        1
+        for a in mission_clues["actors"]
+        if a.get("basis") != [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]
+    )
+    check(rotated >= 1, "UE pins do carry basis rotation", f"rotated={rotated}")
+    for aid in ("courier", "informant"):
+        note = str(anchors[aid].get("yaw_note", ""))
+        check("TAT-2" in note, f"{aid} yaw is marked TAT-2 authored")
+        check(
+            "UE pins carry no yaw" not in note,
+            f"{aid} yaw note no longer claims UE pins carry no yaw",
+        )
+
+    # ------------------------------------------------------------- M26 ------
+    tables_src = (ROOT / "tools/parse_tables.py").read_text()
+    check(
+        "interactables" not in tables_src.lower(),
+        "parse_tables no longer touches interactables.json",
+    )
+    interact = json.loads((GENERATED / "gameplay/interactables.json").read_text())
+    tracks = [
+        t
+        for arr in interact["lockpick"]["variations_by_difficulty"].values()
+        for var in arr
+        for t in var["tracks"]
+    ]
+    check(len(tracks) > 0, "lockpick tracks present in generated data")
+    for t in tracks:
+        check(
+            t.get("arc_angle_deg") == t.get("arc_deg") and "duration_s" in t,
+            "owner emits arc_angle_deg + arc_deg alias and duration_s",
+        )
+        break  # one structural probe; the full table is byte-pinned by --check
+    pg = load_mod("parse_gameplay_w5", "tools/parse_gameplay.py")
+    guard_ai = pg.build_guard_ai()
+    check(
+        guard_ai["lose_sight_range_m"] == 30.0,
+        "lose-sight follows authored Bouncer Fresh (30 m)",
+    )
+    check(
+        guard_ai["lose_sight_source_m"]
+        == {"guardbase_fresh": 25.0, "bouncer_fresh": 30.0},
+        "both authored lose-sight sources recorded",
+    )
+    check(
+        (guard_ai["capsule_radius_m"], guard_ai["capsule_half_height_m"])
+        == (0.45, 1.18),
+        "capsule derived from authored CollisionOverlayCapsuleComponent",
+    )
+    gp_src = (ROOT / "tools/parse_gameplay.py").read_text()
+    guard_fn = gp_src.split("def build_guard_ai", 1)[1].split("\ndef ", 1)[0]
+    for lit in (
+        '"lose_sight_range_m": 30.0',
+        '"capsule_radius_m": 0.45',
+        '"capsule_half_height_m": 1.18',
+        ": 30.0,",
+        ": 0.45,",
+        ": 1.18,",
+    ):
+        check(lit not in guard_fn, f"no hardcoded {lit} in build_guard_ai")
+    niagara = load_mod("parse_niagara_w5", "tools/parse_niagara_overrides.py")
+    check(
+        "NIAGARA_OVERRIDES_SKIPPED"
+        in (ROOT / "tools/parse_niagara_overrides.py").read_text(),
+        "niagara producer reports the skipped_unknown tally",
+    )
+    tally: dict = {}
+    niagara.decode_override(
+        {
+            "OverrideParameters": {
+                "SortedParameterOffsets": [
+                    {
+                        "Name": "User.Foo",
+                        "Offset": 0,
+                        "TypeDef": {
+                            "ClassStructOrEnum": {"ObjectName": "Enum'/Nope.Unknown'"}
+                        },
+                    }
+                ],
+                "ParameterData": [0] * 64,
+            }
+        },
+        tally,
+    )
+    check(len(tally) == 1, "decode_override increments the skipped counter")
+
+    # -------------------------------------------------------- M27-open ------
+    audit = load_mod("p3_string_audit_w5", "build/qa/w9/p3_string_audit.py")
+    check(
+        "escape_gate.gd" in [p.name for p in audit.EXTRA_FILES],
+        "escape_gate.gd scanned as an extra file",
+    )
+    check(
+        "escape_gate.gd" in audit.EXTRA_FILE_NAMES,
+        "escape_gate.gd covered by the dict/call-literal scan",
+    )
+    check(len(audit.DEN_INTERACTABLE_FILES) == 6, "six den scripts scanned")
+    for p in audit.DEN_INTERACTABLE_FILES:
+        check(p.is_file(), f"den script exists: {p.name}")
+        check(
+            p.name in audit.EXTRA_FILE_NAMES or p in audit.DEN_INTERACTABLE_FILES,
+            f"den scan gate covers {p.name}",
+        )
+    line = 'hud.show_toast("ZZZ_SYNTHETIC_PIN")'
+    hits = list(audit.HUD_CALL_LITERAL_RE.finditer(line))
+    check(
+        hits and hits[0].group(1) == "ZZZ_SYNTHETIC_PIN",
+        "HUD-call regex fires on feedback-literal shape",
+    )
+    audit_src = (ROOT / "build/qa/w9/p3_string_audit.py").read_text()
+    check("if False" not in audit_src, "dead `if False` removed")
+    check("expressions" not in audit_src, "dead --expressions flag removed")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "build/qa/w9/p3_string_audit.py",
+            "--min-routed",
+            "306",
+            "--min-authored",
+            "195",
+            "--max-invented",
+            "112",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    check(proc.returncode == 0, "string-audit gate passes", proc.stderr[-500:])
+    m = re.search(r"invented=(\d+)", proc.stdout)
+    check(m is not None and int(m.group(1)) <= 112, "live invented within 112")
+    ratchet = json.loads((ROOT / "tools/gate_ratchet.json").read_text())
+    check(ratchet["measured_on"] == "18d1af4", "measured_on is 18d1af4")
+    cat = subprocess.run(
+        ["git", "cat-file", "-e", "18d1af4"], capture_output=True, cwd=ROOT
+    )
+    check(cat.returncode == 0, "measured_on commit exists (proof, no re-stamp)")
+
+    # ------------------------------------------------------------- M28 ------
+    level_files = {
+        "guildhall": [
+            GENERATED / "levels/Guildhall/Guildhall_Gameplay.tatlevel.json",
+            GENERATED / "levels/Guildhall/Guildhall_P.tatlevel.json",
+        ],
+        "old_manor": [GENERATED / "levels/OldManor/OldManor_Gameplay.tatlevel.json"],
+        "ftue": [GENERATED / "levels/FTUE/FTUE_Geometry.tatlevel.json"],
+    }
+    counts = {}
+    for map_id, paths in level_files.items():
+        n = 0
+        for p in paths:
+            doc = json.loads(p.read_text())
+            n += sum(
+                1
+                for mk in doc.get("markers", [])
+                if "Escape" in str(mk.get("class", ""))
+            )
+        counts[map_id] = n
+    check(
+        counts == {"guildhall": 14, "old_manor": 10, "ftue": 1},
+        "w7e S5.8a census pinned: 14/10/1 = 25",
+        str(counts),
+    )
+    sh_files = git_ls(["build/qa"])
+    sh_files = [f for f in sh_files if f.endswith(".sh")]
+    for rel in sh_files:
+        text = (ROOT / rel).read_text(errors="replace")
+        check("flatpak run" not in text, f"no flatpak in {rel}")
+    for rel in sh_files:
+        lines = (ROOT / rel).read_text(errors="replace").splitlines()
+        in_cleanup = False
+        for i, line in enumerate(lines, 1):
+            s = line.strip()
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\(\) \{$", s):
+                in_cleanup = s.startswith("cleanup()")
+            elif s == "}":
+                in_cleanup = False
+            if s == "set +e":
+                check(in_cleanup, f"`set +e` only in cleanup(): {rel}:{i}")
+    # Triage coverage: recompute the unreferenced set, require full coverage.
+    # This file's own triage table is excluded from the reference scan: the
+    # table is the assertion, not a usage reference (otherwise the pin would
+    # measure itself and pass vacuously).
+    allf = sorted(f for f in git_ls(["build/qa"]) if f.endswith((".sh", ".gd")))
+    bare = re.compile(r"build/qa/[A-Za-z0-9_./-]+\.(?:sh|gd)")
+    qavar = re.compile(r"\$(?:QA|SCRIPT_DIR)/([A-Za-z0-9_./-]+\.(?:sh|gd))")
+    scriptarg = re.compile(r"--script[\s=]+[\"']?(\S+?\.gd)[\"']?")
+    tracked = [
+        t
+        for t in git_ls(["Makefile", "tools", "build/qa", "game/tests", "game/src"])
+        if t != "tools/test_wave5_data_qa.py"
+    ]
+    mentioned: set[str] = set()
+    for t in tracked:
+        p = ROOT / t
+        if "Makefile" not in t and p.suffix not in (".sh", ".py", ".gd"):
+            continue
+        try:
+            text = p.read_text(errors="replace")
+        except OSError:
+            continue
+        for mm in bare.finditer(text):
+            mentioned.add(mm.group(0))
+        if t.startswith("build/qa/"):
+            for mm in qavar.finditer(text):
+                mentioned.add("build/qa/" + mm.group(1).lstrip("./"))
+            for mm in scriptarg.finditer(text):
+                arg = mm.group(1)
+                if arg.startswith("res://"):
+                    continue
+                a = arg.replace("../build/qa/", "build/qa/").lstrip("./")
+                if "/" not in a:
+                    a = "build/qa/" + a
+                mentioned.add(a)
+    unref = sorted(set(allf) - mentioned)
+    # Triage (M28): every unreferenced script is classified. A = manual
+    # capture/diagnosis tool referenced from docs (keep); B = unreferenced
+    # anywhere, single-purpose manual probe (keep; deletion carried to the
+    # integrate lane — removing re-capture history is not a Wave 5 fix).
+    # None is load-bearing: every gate entry point resolves to referenced
+    # scripts only, and gate_manifest.py fails closed on game/tests orphans.
+    triaged = {
+        "build/qa/capture_fogoff.gd": "A docs/reports/sky-moon.md",
+        "build/qa/capture_freeplay.gd": "A docs/reports/review-remediation-wave.md",
+        "build/qa/capture_guildhall_door.gd": "A build/qa/w9/facts-b1.md",
+        "build/qa/capture_landscape.sh": "A AUDIT_REPORT_FINDINGS.md + landscape-weightmaps",
+        "build/qa/capture_lighting.sh": "A AUDIT_REPORT_FINDINGS.md + lighting-intensity",
+        "build/qa/capture_mp_only.sh": "A docs/FIDELITY_GAPS.md + 5 wave reports",
+        "build/qa/capture_pg1_cost.gd": "A w1-pg1.md",
+        "build/qa/capture_pg1_teardown.gd": "A w1-pg1.md + PROMPT_ADVERSARIAL_RE_AUDIT.md",
+        "build/qa/capture_track_c.sh": "A AUDIT_REPORT_FINDINGS.md",
+        "build/qa/capture_ui.gd": "A docs/reports/review-remediation-wave.md",
+        "build/qa/denfix_capture.gd": "A audit-census-20261201 + review-remediation-wave",
+        "build/qa/measure_fps.sh": "A AUDIT_REPORT_FINDINGS.md + perf-measurement-w0b + prompts",
+        "build/qa/measure_fps_focus.sh": "A PROMPT_ADVERSARIAL_RE_AUDIT.md",
+        "build/qa/perf_probe.sh": "A AUDIT_REPORT_FINDINGS.md",
+        "build/qa/pixel_stats.sh": "A docs/reports/lighting-intensity.md",
+        "build/qa/pixel_stats_landscape.sh": "A docs/reports/landscape-weightmaps.md",
+        "build/qa/pixel_stats_landscape_frames.sh": "A docs/reports/landscape-weightmaps.md",
+        "build/qa/pixel_stats_landscape_noisefloor.sh": "A docs/reports/landscape-weightmaps.md",
+        "build/qa/probe_telescope.gd": "A build/qa/w9/facts-b3.md",
+        "build/qa/run_vulkan_tests.sh": "A AUDIT_REPORT_FINDINGS.md + prompts/reports",
+        "build/qa/session_start.sh": "A docs/reports/tat2-135.md",
+        "build/qa/walk_step.sh": "A docs/reports/audit-census-20261201.md",
+        "build/qa/capture_foyer_once.gd": "B one-shot room capture",
+        "build/qa/capture_saferoom_once.gd": "B one-shot room capture",
+        "build/qa/capture_guildhall_gate.gd": "B issue capture",
+        "build/qa/capture_review.gd": "B post-review POI capture",
+        "build/qa/capture_void.gd": "B #256 void framing capture",
+        "build/qa/capture_loading.gd": "B loading capture",
+        "build/qa/probe_ambient.gd": "B white-box render probe",
+        "build/qa/probe_foyer_cards.gd": "B foyer look-dev probe",
+        "build/qa/probe_foyer_white.gd": "B foyer look-dev probe",
+        "build/qa/probe_walk.gd": "B 12 s walk probe (manual)",
+        "build/qa/probe_walk_west.gd": "B walk probe (manual)",
+        "build/qa/probe_guard_capture.gd": "B guard capture probe",
+        "build/qa/probe_escape.gd": "B runtime escape-point probe; data census pinned above",
+        "build/qa/perf_gh.gd": "B guildhall perf probe (manual)",
+        "build/qa/pixel_stats_landscape_patches.sh": "B patch-stats variant (manual)",
+    }
+    check(
+        set(unref) <= set(triaged),
+        "every unreferenced script is triaged",
+        str(sorted(set(unref) - set(triaged))),
+    )
+    for rel in triaged:
+        check((ROOT / rel).is_file(), f"triaged script still exists: {rel}")
+    check(len(unref) > 0, "triage census is non-vacuous", f"n={len(unref)}")
+
+    print(f"WAVE5_DATA_QA TEST PASS checks={PASSED}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

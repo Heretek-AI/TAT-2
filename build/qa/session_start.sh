@@ -20,7 +20,7 @@ if ! DISPLAY=:99 xdpyinfo >/dev/null 2>&1; then
 fi
 
 setsid env -u WAYLAND_DISPLAY -u XAUTHORITY DISPLAY=:99 \
-  flatpak run org.godotengine.Godot --path game > "$QA/run_light.log" 2>&1 &
+  "$ROOT/tools/godot" --path game > "$QA/run_light.log" 2>&1 &
 GPID=$!
 echo "game pid=$GPID"
 

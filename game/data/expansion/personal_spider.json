@@ -137,7 +137,7 @@
     {
       "stage": "info",
       "label": "Informant in the Old Manor Courtyard",
-      "trigger": "talk:OldManor.Courtyard.C1",
+      "trigger": "talk:TAT2_OldManor_Courtyard_Informant",
       "grants": [
         "DT_ClueFacts_Personal_Spider_04:GotInfo"
       ],
@@ -239,7 +239,7 @@
       ],
       "placement_tag": "CluePlacement.Common.Guildhall.Locations.Lounge",
       "yaw_deg": 90.0,
-      "yaw_note": "TAT-2 authored facing: yaw 90 turns the courier to face -X, back into the Lounge from its east-edge pin (x 35.9) where the player approaches. UE pins carry no yaw; verify against the loaded interior.",
+      "yaw_note": "TAT-2 authored facing: yaw 90 turns the courier to face -X, back into the Lounge from its east-edge pin (x 35.9) where the player approaches. UE spawner pins carry basis rotation (4 of 110 Guildhall_MissionClues pins are rotated); this pin's UE basis is identity, so no UE facing is preserved and TAT-2 authors the facing; verify against the loaded interior.",
       "stages": [
         "carrying"
       ],
@@ -262,7 +262,7 @@
       "kind": "npc",
       "map_id": "old_manor",
       "level": "OldManor/OldManor_Gameplay",
-      "actor": "OldManor.Courtyard.C1",
+      "actor": "TAT2_OldManor_Courtyard_Informant",
       "actor_class": "",
       "pos": [
         1.5,
@@ -271,7 +271,7 @@
       ],
       "grounded": true,
       "yaw_deg": 0.0,
-      "yaw_note": "TAT-2 authored facing: yaw 0 keeps the default -Z forward, toward the Courtyard C1 approach side (the authored fallback guard spots sit at z 12.4-14.0). UE pins carry no yaw; verify against the loaded courtyard.",
+      "yaw_note": "TAT-2 authored facing: yaw 0 keeps the default -Z forward, toward the courtyard approach side (the authored fallback guard spots sit at z 12.4-14.0). TAT2_OldManor_Courtyard_Informant is an expansion-side label, not a UE actor (0 hits in OldManor_Gameplay); the pin sits ~1 m from authored guard spots C_838/839/840. Verify against the loaded courtyard.",
       "stages": [
         "delivered"
       ],

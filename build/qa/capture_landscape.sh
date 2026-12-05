@@ -55,7 +55,7 @@ XPID=$!
 sleep 1
 
 setsid env -u WAYLAND_DISPLAY -u XAUTHORITY DISPLAY=:99 \
-  flatpak run org.godotengine.Godot --path game > "$RUNLOG" 2>&1 &
+  "$ROOT/tools/godot" --path game > "$RUNLOG" 2>&1 &
 GPID=$!
 
 LOADED=0

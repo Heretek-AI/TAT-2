@@ -460,9 +460,13 @@ def build_scramble_ledge(move: dict) -> dict:
         if hit is not None and len(hit) == 1:
             by_name[hit[0]] = rec
     # Anchors: Lattice scrambles at the base dash speed, Ivy at half.
-    if not math.isclose(by_key["SurfaceType12"]["scramble_speed_m_s"], 2.5, rel_tol=0.0, abs_tol=1e-9):
+    if not math.isclose(
+        by_key["SurfaceType12"]["scramble_speed_m_s"], 2.5, rel_tol=0.0, abs_tol=1e-9
+    ):
         raise Fail("SurfaceType12 scramble speed drifted")
-    if not math.isclose(by_key["SurfaceType13"]["scramble_speed_m_s"], 1.25, rel_tol=0.0, abs_tol=1e-9):
+    if not math.isclose(
+        by_key["SurfaceType13"]["scramble_speed_m_s"], 1.25, rel_tol=0.0, abs_tol=1e-9
+    ):
         raise Fail("SurfaceType13 scramble speed drifted")
 
     ledge = req(move, "_ledgeSettings", "CharMoveComp")
@@ -683,11 +687,19 @@ def build_guard_ai() -> dict:
     fresh = guard_tbl.get("Fresh")
     if fresh is None:
         raise Fail("AIC_GuardBase missing Fresh escalation entry")
+    bouncer_fresh = bouncer_tbl.get("Fresh")
+    if bouncer_fresh is None:
+        raise Fail("AIC_Bouncer missing Fresh escalation entry")
+    # M26: no hardcoded constants. Lose-sight follows the authored
+    # Bouncer/Hauntstable Fresh rows (LoseSightRadius 3000 -> 30 m);
+    # GuardBase Fresh Lose=2500 (25 m) is recorded, not silently dropped.
+    # Capsule reads the authored CollisionOverlayCapsuleComponent
+    # (118/45 cm -> 1.18/0.45 m), failing closed on drift.
+    guard_base = load("Character/Guards/BP_Guard_Base.json")
+    guard_caps = find(guard_base, {"Type": "CollisionOverlayCapsuleComponent"})
     return {
         "sight_radius_m": fresh["sight_radius_m"],
-        # GuardBase Fresh Lose=2500; canonical 3000 follows the Bouncer/Hauntstable
-        # Fresh rows and the original brief (flagged in report).
-        "lose_sight_range_m": 30.0,
+        "lose_sight_range_m": bouncer_fresh["lose_sight_radius_m"],
         "lose_sight_source_m": {
             "guardbase_fresh": guard_tbl["Fresh"]["lose_sight_radius_m"],
             "bouncer_fresh": bouncer_tbl["Fresh"]["lose_sight_radius_m"],
@@ -695,8 +707,12 @@ def build_guard_ai() -> dict:
         "peripheral_half_angle_deg": fresh["peripheral_half_angle_deg"],
         "fov_deg": fresh["peripheral_half_angle_deg"] * 2.0,
         "hearing_range_m": cm(float(req(hearing, "HearingRange", "GuardBase hearing"))),
-        "capsule_radius_m": 0.45,
-        "capsule_half_height_m": 1.18,
+        "capsule_radius_m": cm(
+            float(req(guard_caps, "CapsuleRadius", "Guard capsule"))
+        ),
+        "capsule_half_height_m": cm(
+            float(req(guard_caps, "CapsuleHalfHeight", "Guard capsule"))
+        ),
         "surface_loudness": build_surface_loudness(),
         "escalation_tables": {"guardbase": guard_tbl, "bouncer": bouncer_tbl},
         "sources": {

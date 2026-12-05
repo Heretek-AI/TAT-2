@@ -26,6 +26,13 @@ and always exits 0. `--min-routed N --min-authored N --max-invented N` turns it
 into a gate: a missed floor prints `UI_STRINGS GATE FAIL …` and exits 1. The
 Makefile target `string-audit` pins the W10-A measured floors
 (306 routed / 195 authored / 111 invented).
+P5-UI raised only the invented ceiling 111 -> 112 (commit d117b420): the
+contract list's standalone hub map label "Thieves' Den" has no authored
+map-name row and is the correct reference copy, documented at
+contract_table_ui.gd:362. The ceiling is therefore measured + documented,
+never invented. Live 2026-12-05: total=388 routed=388 authored=283
+invented=105 (more rows routed since P5 as escape_gate.gd and the six Den
+interactable scripts joined the scan).
 """
 
 from __future__ import annotations
@@ -113,6 +120,7 @@ EXTRA_FILE_NAMES = {
     "loot_container.gd",
     "clue_item.gd",
     "loot_item.gd",
+    "escape_gate.gd",
 }
 DICT_UI_RE = re.compile(r'"(?:title|prompt|label)":\s*' + ARG)
 HUD_CALL_LITERAL_RE = re.compile(
@@ -264,10 +272,9 @@ def scan(path: pathlib.Path, tables, keyed, sources, rev: str = ""):
         for name, rx in HELPERS:
             for m in rx.finditer(line):
                 found = True
-                gd = m.groupdict()
                 if name in ("st_text", "st_upper", "st_template", "raw"):
-                    table, key = gd["s"] if False else (m.group(1), m.group(2))
-                    # NOTE: group 1/2 are table/key; the last group is the fallback.
+                    # group 1/2 are table/key; the last group is the fallback.
+                    table, key = (m.group(1), m.group(2))
                     literal = m.group(3)
                     ok = (table, key) in keyed
                     rows.append(
@@ -309,7 +316,12 @@ def scan(path: pathlib.Path, tables, keyed, sources, rev: str = ""):
                             "keyed": False,
                         }
                     )
-        if not found and path.name in EXTRA_FILE_NAMES:
+        # Gameplay-emitted UI feedback also fires from the Den interactable
+        # scripts and escape_gate.gd: their dict/call literals reach a Control
+        # through the HUD, so the same regexes apply to the den scan set.
+        if not found and (
+            path.name in EXTRA_FILE_NAMES or path in DEN_INTERACTABLE_FILES
+        ):
             for rx in (DICT_UI_RE, HUD_CALL_LITERAL_RE):
                 for m in rx.finditer(line):
                     if m.group(1).strip() == "" or not is_copy(m.group(1)):
@@ -377,11 +389,6 @@ def main() -> int:
         "--same-files-as",
         default="",
         help="keep only files present at this git revision",
-    )
-    ap.add_argument(
-        "--expressions",
-        action="store_true",
-        help="count every expression instead of one row per assignment site",
     )
     ap.add_argument(
         "--min-routed",

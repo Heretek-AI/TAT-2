@@ -1889,11 +1889,15 @@ func _physics_process(delta: float) -> void:
 			_fp_play_action("jump_inair")
 
 		var steer: float = 14.0 if is_on_floor() else 14.0 * AIR_CONTROL
-		if dash_active or dodge_active or staggered or stagger_active:
+		if staggered or stagger_active:
+			# A stagger is an authored movement lock: the body cannot steer or
+			# slide while it is active.
 			velocity.x = 0.0
 			velocity.z = 0.0
-			pass
-		else:
+		elif not dash_active and not dodge_active:
+			# Dash/dodge set their horizontal impulse once in _use_dash() /
+			# _do_dodge(); the steer lerp must not overwrite it on the next
+			# physics frame. Every other state steers normally.
 			velocity.x = lerpf(velocity.x, wish.x * speed, delta * steer)
 			velocity.z = lerpf(velocity.z, wish.z * speed, delta * steer)
 	# W5A UE-shaped step-up (CharMoveComp.MaxStepHeight 45 cm), evaluated before

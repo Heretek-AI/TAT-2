@@ -8176,6 +8176,9 @@ func _initialize() -> void:
 		["173", "Wave2 shaders/VFX: NPR reverse-Z linearization + FOV resize, footprint per-instance material, godray typed return, Niagara culler facade, sprite-mask band", "res://tests/test_shaders_wave2.gd", "SHADERS_WAVE2 PASS"],
 		["174", "Wave2 xray H-H21: linear HDR colours, back-face normal flip, category switches while on, safe-room/belt-key silhouettes", "res://tests/probe_xray_wave2.gd", "XRAY_WAVE2 PASS"],
 		["175", "Wave2 audio/save H-H08/H-H09: _is_indoor RID type + authored surfaces, loot/No Contract XP (KF104-KF105), corrupt-load write refusal", "res://tests/test_audio_save_wave2.gd", "AUDIO_SAVE_WAVE2_SUMMARY: fails=0"],
+		["176", "Wave3 missions H-H22 mission side: linked start sets the HUD safe-room flag, override clears it, unlinked start stays false", "res://tests/test_missions_wave3.gd", "MISSIONS_WAVE3_SUMMARY: fails=0"],
+		["177", "Wave3 player H-H10/H-H13: dash/dodge keep 8/10 m/s over physics frames with collision/stagger intact, spot cone + global-basis directional occlusion", "res://tests/test_player_wave3.gd", "PLAYER_WAVE3_SUMMARY: fails=0"],
+		["178", "Wave3 AI H-H11: hearing ray continues past open portals, authored half-diagonal broad phase, closed-door leaf AABB", "res://tests/test_hearing_wave3.gd", "HEARING_WAVE3 PASS"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -8192,12 +8195,12 @@ func _initialize() -> void:
 		var w2_ms: int = Time.get_ticks_msec() - w2_t0
 		var w2_text: String = "\n".join(PackedStringArray(w2_out))
 		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165), the
-		# Wave 1 suites (166..170) and the Wave 2 suites (171..175) must prove
-		# PASS and zero fails; earlier probes keep their own self-declared
-		# summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
+		# Wave 1 suites (166..170), the Wave 2 suites (171..175) and the Wave 3
+		# suites (176..178) must prove PASS and zero fails; earlier probes keep
+		# their own self-declared summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
 		var w2_suite_id: int = int(str(w2_suite[0]))
 		var w2_needs_strict: bool = (w2_suite_id >= 154 and w2_suite_id <= 160) \
-			or (w2_suite_id >= 162 and w2_suite_id <= 175)
+			or (w2_suite_id >= 162 and w2_suite_id <= 178)
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \
 			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)

@@ -210,6 +210,18 @@ func sample_visibility(world_pos: Vector3, space_state: PhysicsDirectSpaceState3
 			max_range = l.omni_range
 		elif l is SpotLight3D:
 			max_range = l.spot_range
+			# H-H13: a spot only lights inside its cone. Godot's `spot_angle`
+			# is the half-angle; the cone axis is the light's global forward
+			# (-basis.z). A point behind/beside the light gets no local light
+			# (only the ambient floor). `spot_angle_attenuation` shapes the
+			# edge but is not the cone gate.
+			var to_sample: Vector3 = world_pos - l.global_position
+			if to_sample.length_squared() > 0.000001:
+				var forward: Vector3 = -l.global_transform.basis.z
+				if forward.length_squared() > 0.000001:
+					var cos_limit: float = cos(deg_to_rad(l.spot_angle))
+					if forward.normalized().dot(to_sample.normalized()) < cos_limit:
+						continue
 		if max_range <= 0.01 or dist_sq > max_range * max_range:
 			continue
 		var q := PhysicsRayQueryParameters3D.create(l.global_position, world_pos + Vector3.UP * EYE_OFFSET_M, OCCLUSION_MASK, exclude)
@@ -231,7 +243,10 @@ func sample_visibility(world_pos: Vector3, space_state: PhysicsDirectSpaceState3
 func _directional_occluded(light: DirectionalLight3D, world_pos: Vector3, space_state: PhysicsDirectSpaceState3D, exclude: Array[RID]) -> bool:
 	if light == null or space_state == null:
 		return false
-	var to_light: Vector3 = light.basis * Vector3(0.0, 0.0, 1.0)
+	# H-H13: occlude along the light's real (global) axis. A directional light
+	# parented under a rotated node has a local basis that still points +Z, so
+	# the local basis ray misses the geometry the global light actually hits.
+	var to_light: Vector3 = light.global_basis * Vector3(0.0, 0.0, 1.0)
 	if to_light.length() < 0.001:
 		return false
 	var q := PhysicsRayQueryParameters3D.create(world_pos + Vector3.UP * EYE_OFFSET_M, world_pos + Vector3.UP * EYE_OFFSET_M + to_light.normalized() * DIRECTIONAL_OCCLUSION_RANGE, OCCLUSION_MASK, exclude)

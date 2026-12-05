@@ -4,6 +4,7 @@
 **Wave 0 re-measure (2026-12-04):** `5cdf216a` on `teamwork/audit-20261204-wave0-w0-integrate-and-gate` (integration of the four Wave 0 repair branches); the ratchet is re-stamped `measured_on=5cdf216a` against this report.
 **Wave 1 re-measure (2026-12-04):** `ef2a9873` on `teamwork/audit-20261204-wave1-w1-integrate-and-gate` (integration of the four Wave 1 repair branches + suite registration); the ratchet is re-stamped `measured_on=ef2a9873` against this report.
 **Wave 2 re-measure (2026-12-04):** `36e6548e` on `teamwork/audit-20261204-wave2-w2-integrate-and-gate` (integration of the three Wave 2 repair branches + suite registration `171`–`175`); the ratchet is re-stamped `measured_on=36e6548e` against this report.
+**Wave 3 re-measure (2026-12-04):** `dfc35ac` on `teamwork/audit-20261204-wave3-w3-integrate-and-gate` (integration of the three Wave 3 repair branches + suite registration `176`–`178`); the ratchet is re-stamped `measured_on=dfc35ac` against this report.
 
 ## 0. Wave 0 Re-Measure (2026-12-04)
 
@@ -53,6 +54,27 @@ The retired count moved `39 -> 38` because `probe_npr.gd` became reachable throu
 (no coverage loss: it is now executed by the gate). `M2` stays `21` (suite `166`); the `E2E` floor
 was **not re-run** in Wave 2 (out of scope) and still names the 2026-12-03 measurement.
 `measured_on=36e6548e`.
+
+## 0d. Wave 3 Re-Measure (2026-12-04)
+
+Wave 3 closed `H-H10` (dash/dodge horizontal velocity), `H-H11` (hearing portal ray continuation,
+authored-extent broad phase, closed-door leaf AABB) and `H-H13` (spotlight cone + global-basis
+directional occlusion), and re-pinned the already-fixed `H-H12`/`H-H19`/`H-H20` plus the mission
+side of `H-H22`. It registered the three new suites (`176`–`178`). One serialized gate run
+(`make check-fast && make test-producers && make gate-ratchet`) at `dfc35ac` measured:
+
+| Gate | Wave 3 measured |
+|---|---|
+| compile | 310/0 |
+| run_tests | 395 (`SUMMARY: fails=0`, three new child suites `176`–`178`) |
+| gate manifest | 172 tracked / 134 reachable / 38 retired / 0 orphans |
+| audit | AUDIT PASS, coverage 12664/12703, `unexpected 0` |
+| UI strings | 381 total / 381 routed / 279 authored / 102 invented (`UI_STRINGS GATE PASS`) |
+| producer tests | all 35 `== tools/test_*.py` scripts exit `0` (the `&&` chain continued); no `PRODUCER_TESTS PASS` marker (that marker belongs to `run_final_gates.sh`) |
+| probe_niagara | 3695 active / 3695 authored / 107 files / 37 systems (floor unchanged) |
+
+`M2` stays `21` (suite `166`) and `E2E` stays `311/311`; neither was re-run in Wave 3 (out of
+scope) and still names its last measurement. `measured_on=dfc35ac`.
 
 ## 1. Recovery Scope
 

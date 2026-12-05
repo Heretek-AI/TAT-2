@@ -127,7 +127,7 @@
       "_bShouldTriggerAlarm": "[R5:carried-gameplay] alarm_eye CDO true (5 occurrences): gates whether the eye triggers the alarm state. No alarm-state consumer wires this gate (alarm behavior is metric-driven). Carried with tracked reason.",
       "_cannotTurnOnFromDirectionMessage": "[R5:carried-ui] vault_door CDO {TableId: ST_Interactables, Key: ErrorCannotOpenFromSide, SourceString: 'Cannot open from here'}: direction-denied message; no UI consumer binds it. UI scope. Carried with tracked reason.",
       "_detectSuspiciousActorBehavior": "[R5:carried-ai] alarm_eye CDO ETATVisionPerceptionDeviceDetectSuspiciousActorBehavior::TrackFirstDetected (5 occurrences): AI perception behavior mode. No AI consumer wires the behavior enum (AI perception scope). Carried with tracked reason.",
-      "_difficultyToSwivelSettingsMap": "[R5:parsed-default] Consumed for turret (family_defaults fire_interval/alarm_delay by difficulty via turret_swivel) and alarm_eye (variants carry _difficultyToSwivelSettingsMap; alarm_delay_multipliers/seconds_by_difficulty derived). Authored maps flow to the runtime.",
+      "_difficultyToSwivelSettingsMap": "[R5:parsed-default] Consumed for turret alarm delays only (family_defaults alarm_delay_seconds_by_difficulty via turret_swivel; turret fire intervals come from _difficultyToTuningMap) and alarm_eye (variants carry _difficultyToSwivelSettingsMap; alarm_delay_multipliers/seconds_by_difficulty derived). Authored maps flow to the runtime.",
       "_difficultyToTuningMap": "[R5:parsed-default] turret CDO map (Easy/Normal/Hard FireRate entries) parsed into family_defaults turret._difficultyToTuningMap and fire_interval_seconds_by_difficulty. Authored values flow to the runtime.",
       "_fireRate": "[R5:parsed-default] turret CDO 1.0 parsed into family_defaults turret._fireRate. Authored value flows to the runtime.",
       "_incorrectStateActionNodeComponent": "[R5:carried-ai] 564 power-switch placements carry TATActionNodeComponent_IncorrectObjectState instance refs: AI incorrect-state action nodes for the switch. AI action-node scope (no AI producer consumes them). Carried with tracked reason.",
@@ -2924,7 +2924,7 @@
     },
     "multi_spawner_sibling_drop": {
       "status": "documented in producer",
-      "reason": "BPP_* packed-level actors (ISMs only) are skipped by design with a live bpp_skipped census in devices warnings; not a silent drop."
+      "reason": "Only BPP_* packed-level wrappers whose class name contains 'Turret' are counted in the devices bpp_skipped census (other BPP_* actors are uncounted); counted wrappers are ISMs only, skipped by design, not a silent drop. No causal claim is made for multi_spawner_sibling_drop here: sibling-component drops are attributed to parse_tables._actor_spawner_component_fields."
     },
     "bp_puddle": {
       "census": "6 files in extracted/json/Art/Effects/Puddles (BP_Puddle.json, M_Decal_Puddle.json, T_Decal_Puddle_1_Normal.json, T_Decal_Puddle_1_Opacity.json, T_Decal_Puddle_4_Opacity.json, T_Decal_Puddle_5_Opacity.json), re-measured 2026-12-05",

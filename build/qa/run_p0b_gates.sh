@@ -359,7 +359,7 @@ gate_marker probe_viewmodel_truth "$OUT/probe_viewmodel_truth.log" "VIEWMODEL_TR
 
 gate_marker probe_geometry_placement "$OUT/probe_geometry_placement.log" "GEOM_PROBE PASS" \
 	flock "$LOCK" tools/godot --headless --path game \
-	--script res://tests/probe_geometry_placement.gd
+	--script res://tests/probe_geometry_placement.gd -- --load-map
 
 gate_marker probe_blackjack_race "$OUT/probe_blackjack_race.log" "BLACKJACK_PROBE PASS" \
 	flock "$LOCK" tools/godot --headless --path game \

@@ -156,7 +156,7 @@ gate probe_viewmodel_truth "$OUT/probe_viewmodel_truth.log" \
 
 gate probe_geometry_placement "$OUT/probe_geometry_placement.log" \
 	flock "$LOCK" tools/godot --headless --path game \
-	--script res://tests/probe_geometry_placement.gd
+	--script res://tests/probe_geometry_placement.gd -- --load-map
 
 gate probe_blackjack_race "$OUT/probe_blackjack_race.log" \
 	flock "$LOCK" tools/godot --headless --path game \

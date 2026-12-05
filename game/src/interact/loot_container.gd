@@ -449,7 +449,7 @@ func get_interact_secondary_prompt() -> String:
 	if broken or opened or is_stash:
 		return ""
 	# Lane C2 (#336, KF109): display cases lock with [HOLD] instead of smashing.
-	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked:
+	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked and not key_locked:
 		return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock"))
 	if not has_broken_overlay():
 		return ""
@@ -465,7 +465,7 @@ func interact_hold(actor: Node) -> void:
 		return
 	# Lane C2 (#336, KF109): closed unlocked display cases [HOLD] LOCK (within
 	# the authored lock band); destructible chests keep break_container below.
-	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked:
+	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked and not key_locked:
 		locked = true
 		if lock_level <= 0:
 			lock_level = 1

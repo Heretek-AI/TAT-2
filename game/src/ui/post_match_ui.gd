@@ -639,7 +639,7 @@ func _xp_rows() -> Array[Dictionary]:
 	# (KF104–KF105). Show the earned rows from the saved award with the No
 	# Contract label. Cleanout / side-mission no-credit runs (awarded=0 or a
 	# non-credited reason) keep the zero rows below.
-	var credited_no_contract: bool = (not _won or not _credits_contract()) \
+	var credited_no_contract: bool = _won and not _credits_contract() \
 		and bool(detail_nc.get("no_contract", false)) \
 		and str(detail_nc.get("reason", "")) == "credited" \
 		and int(detail_nc.get("awarded", 0)) > 0

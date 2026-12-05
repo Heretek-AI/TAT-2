@@ -56,6 +56,6 @@
     "PvP and PvE game-mode rules",
     "matchmaking / session browser",
     "lobby, ready state and seamless travel",
-    "the authored co-op XP bonus shape beyond the awarded multiplier (XP.Cooperative is parsed in DT_PlayerExperience and awarded at runtime by save_system._coop_bonus() via Progression.coop_xp_multiplier() from project_settings.json progression, DefaultGame.ini TATProgressionSettings CoopXPMultiplier=1.5, when a co-op run is observed: peers > 1 or the ENet transport reports is_coop)"
+    "the authored co-op XP bonus shape beyond the tracked multiplier (XP.Cooperative is parsed in DT_PlayerExperience and tracked at runtime by save_system._coop_bonus() via Progression.coop_xp_multiplier() from project_settings.json progression, DefaultGame.ini TATProgressionSettings CoopXPMultiplier=1.5, when a co-op run is observed: peers > 1 or the ENet transport reports is_coop; tracked only — the awarded economy is unchanged)"
   ]
 }

@@ -34,7 +34,7 @@ shader_type spatial;
 // facet read comes from the authored geometry, not from a texture guess.
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never;
 
-uniform vec4 ward_color = vec4(1.0, 0.302, 0.992, 1.0);
+uniform vec4 ward_color : source_color = vec4(1.0, 0.302, 0.992, 1.0);
 uniform vec3 idle_tint = vec3(0.2051, 1.0, 0.4452);
 uniform float activation : hint_range(0.0, 1.0) = 1.0;
 uniform float emissive_energy = 1.0;

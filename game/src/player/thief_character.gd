@@ -665,15 +665,23 @@ func _ready() -> void:
 	# is absent, like the per-tick RTPC pushes below).
 	if AudioManager != null and AudioManager.has_method("set_state"):
 		AudioManager.set_state("Player_Downed", "Normal")
+		# PR #350: a fresh spawn never listens either. _toggle_heightened_senses
+		# writes Listening to the global plane with no other reset, so without
+		# this a respawn inherits the dead run's mix (first V press then only
+		# flips the local flag; audio changes on the second press).
+		AudioManager.set_state("Player_HeightenedSenses", "Normal")
 	if not OS.has_feature("headless") and DisplayServer.get_name() != "headless" and not MobileProfile.is_mobile():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 ## H-M12: authored slot 5 is IA_Ability07 = key Five (keyboard-only; the dump
 ## carries no gamepad key for Five, so the port is keyboard-only too).
-## project.godot pins tool_1..4, so the port registers tool_5 at runtime from
-## the same table shape instead of editing the shipped input map. Public
-## rebinding still sees the action once registered (InputMap.has_action).
+## tool_5 is now a real shared-table row (PORT_ID_FOR_IA maps IA_Ability07, whose
+## shipping IMC_Character mapping carries Five with no gamepad key), so
+## InputRebinder.rebind() — which validates via InputActions.row_for, not via
+## InputMap.has_action — accepts it like slots 1-4. project.godot pins
+## tool_1..4, so the port still registers tool_5 at runtime from the same
+## table shape instead of editing the shipped input map.
 func _ensure_dash_binding() -> void:
 	if InputMap.has_action("tool_5"):
 		return
@@ -1658,8 +1666,12 @@ func get_active_reticle_state() -> Dictionary:
 			hints.append({"key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true})
 		"dash":
 			# H-M12: slot 5 has its own reticle (DASH [5]), never the TAKEDOWN fallback.
+			# PR #350: pressing tool_5 only EQUIPS the burst (line 1314); the
+			# burst itself fires on primary_action (_use_equipped_primary), so
+			# the hint names the activation binding while tool_5 stays the
+			# selection binding.
 			target_valid = dash_cooldown <= 0.0 and not _is_carrying()
-			hints.append({"key": InputGlyphs.bracket("tool_5"), "label": "DASH", "enabled": target_valid})
+			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "DASH", "enabled": target_valid})
 		_:
 			target_valid = is_inside_tree() and _find_nearest_guard(BLACKJACK_REACH_M) != null
 			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "TAKEDOWN", "enabled": true})
@@ -2822,43 +2834,53 @@ func _mantle_move_duration(role: String) -> float:
 	return float(MANTLE_MOVE_SEC_BY_BAND.get(role, MANTLE_MOVE_SEC_LEGACY))
 
 
+## PR #350: every airborne detach in _tick_wall_climb routes through here so a
+## controlled descent ends WITH its fall-immunity metadata. The floor landing
+## keeps its own order (_track_fall_state applies damage first, then ends the
+## descent), so the helper skips the clear when already on the floor.
+func _detach_wall_climb() -> void:
+	is_wall_climbing = false
+	if climb_down_active and not is_on_floor():
+		_end_climb_down()
+
+
 func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	var was_climbing: bool = is_wall_climbing
 	if is_on_floor() or is_crouching or is_grappling or is_wire_hanging or is_mantling or stamina <= 2.0 or not is_inside_tree():
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	var w3d := get_world_3d()
 	if w3d == null:
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	var fwd: Vector3 = Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z)
 	if fwd.length() < 0.05:
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	fwd = fwd.normalized()
 	var from: Vector3 = global_position + Vector3.UP * 1.1
 	var hit: Dictionary = w3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + fwd * 0.65, 1, [get_rid()]))
 	if hit.is_empty():
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	# Invisible designer blockers are not climbable surfaces (no handholds).
 	if _is_blocking_volume_hit(hit):
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	var wn: Vector3 = hit.get("normal", Vector3.ZERO) as Vector3
 	if absf(wn.y) > 0.35:
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	var pressing_into_wall: bool = (wish.length() > 0.1 and wish.dot(-wn) > 0.3) or Input.is_action_pressed("jump")
 	if not pressing_into_wall:
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	# Issue #92 Defect1: the authored gate. Only Lattice / Ivy / ClimbablePipe
 	# (raw SurfaceType12/13/24 tags or climbable mesh names) are climbable;
 	# Stone/MetalSheet/Glass/Wood walls reject here, whatever the input.
 	var climb_surface: String = _wall_climb_surface_name(hit)
 	if not _wall_climb_surface_allowed(hit):
-		is_wall_climbing = false
+		_detach_wall_climb()
 		return false
 	# Issue #92: authored dash timing. The 250 cm/s boost lasts exactly the
 	# authored WallClimbDashDuration (0.1 s) per attach; after the window only
@@ -2873,9 +2895,9 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	var dash_dur: float = float(speeds.get("dash_duration_s", WALL_CLIMB_DASH_DURATION_FALLBACK))
 	var climb_speed: float = float(speeds.get("dash_speed_m_s", WALL_CLIMB_SPEED))
 	var sustained: float = float(speeds.get("sustained_speed_m_s", -1.0))
-	if _wall_climb_elapsed > dash_dur + 0.001:
+	if _wall_climb_elapsed > dash_dur + 0.001 and not climb_down_active:
 		if sustained <= 0.0:
-			is_wall_climbing = false
+			_detach_wall_climb()
 			return false
 		climb_speed = sustained
 	is_wall_climbing = true
@@ -2887,7 +2909,7 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 		# detach path; jump cancels into the normal jump branch below.
 		if Input.is_action_just_pressed("jump"):
 			_end_climb_down()
-			is_wall_climbing = false
+			_detach_wall_climb()
 			return false
 		velocity.y = -2.0
 		velocity.x = -wn.x * 0.5
@@ -2904,7 +2926,7 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	stamina = maxf(0.0, stamina - climb_burn * delta)
 	_fall_peak_y = global_position.y
 	if stamina <= 0.0:
-		is_wall_climbing = false
+		_detach_wall_climb()
 	return is_wall_climbing
 
 
@@ -3900,7 +3922,10 @@ func apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = 
 	velocity = Vector3.ZERO
 	dash_active = false
 	dodge_active = false
-	climb_down_active = false
+	# PR #350: a stagger ends the controlled descent through _end_climb_down
+	# so the fall_immunity metadata clears with the flag. Clearing only the
+	# flag left stale immunity: the next free-fall landing skipped damage.
+	_end_climb_down()
 
 func start_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
 	apply_stagger(duration, source, variant)

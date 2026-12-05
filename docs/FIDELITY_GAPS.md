@@ -241,8 +241,10 @@ GATE_RATCHET: PASS
 
 (`make audit` is green on every content/consumer/schema/string/provenance leg
 except the two producer-hash stamp lines for the intentionally changed `M26`
-producers — outputs prove `--check` identical, refresh awaits reviewer
-attestation; full detail in `docs/reports/wave5-20261205.md` §8. The ratchet
+producers — outputs prove `--check` identical; the refresh completed on the
+main checkout, `bc7c6c0e` + merge `2d6a26aa`
+(`reviewer:audit-20261205-wave5`), which this branch predates; full detail in
+`docs/reports/wave5-20261205.md` §8. The ratchet
 moved compile `313 -> 317`, run_tests `398 -> 402`, gate_manifest
 `175/137 -> 179/141`, `measured_on=d7fdfda`.)
 
@@ -272,7 +274,7 @@ moved compile `313 -> 317`, run_tests `398 -> 402`, gate_manifest
 | `H-M22` magic-door toast | PROOF (closed Wave 0) | 0 hits (no re-fix) |
 | `H-M23` prompts | RESOLVED | `e69b10ae` + `d7fdfda`; bare `TURN ON/OFF` (BP_Phonograph + KF09); stale suite-`156` pin corrected |
 | `H-M24` crank/widths | RESOLVED (rows) + CARRY (gem) | device-swap refresh + wrapping rows; gem brightness carried (no re-capture) |
-| `H-M25` spider pins | RESOLVED | `f8af1963`; expansion label + corrected yaw notes. QA suite 262/262 |
+| `H-M25` spider pins | RESOLVED | `f8af1963`; expansion label + corrected yaw notes. QA suite 263/263 |
 | `H-M26` producers | RESOLVED | `f8af1963`; mutation deleted, capsule/lose-sight derived from authored dumps |
 | `H-M27` scan pins | PINNED + PROOF | `f8af1963`; escape_gate + den coverage, dead code removed, ceiling provenance |
 | `H-M28` QA hygiene | RESOLVED | `f8af1963`; 9 flatpak→`tools/godot`, triage census pinned |

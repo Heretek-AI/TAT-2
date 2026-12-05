@@ -167,8 +167,11 @@ func _m01_source_color() -> void:
 	_check(ward.find("uniform vec4 ward_color = vec4(0.62, 0.28, 1.0, 0.86);") >= 0,
 		"ward veil default is linear with no source_color")
 	var shard: String = _text(SHARD_SHADER)
-	_check(shard.find("uniform vec4 ward_color = vec4(1.0, 0.302, 0.992, 1.0);") >= 0,
-		"shard default is the authored base purple with no source_color")
+	# PR #350: the shard default carries the base's source_color hint (the
+	# declared (1.0, 0.302, 0.992) sRGB triple decodes to the authored linear
+	# purple at render; without the hint the green channel renders 0.302 raw).
+	_check(shard.find("uniform vec4 ward_color : source_color = vec4(1.0, 0.302, 0.992, 1.0);") >= 0,
+		"shard default is the authored base purple with source_color (base e6410f47)")
 
 	# Every touched shader still parses as a Shader resource.
 	for path: String in [ESCAPE_SHADER, VINE_SHADER, ALARM_SHADER, NIAGARA_SHADER,
@@ -311,9 +314,11 @@ func _m05_lens_repeat() -> void:
 	var lens: String = _text(LENS_SHADER)
 	_check(lens.find("uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;") >= 0,
 		"screen_tex is repeat_disable (no edge-wrap past [0, 1])")
-	_check(lens.find("uniform sampler2D drop_tex : filter_linear_mipmap;") >= 0
-		or (lens.find("uniform sampler2D drop_tex") >= 0 and lens.find("drop_tex : filter_linear_mipmap, repeat_enable") >= 0),
-		"drop_tex keeps repeat (tiling 2.0 needs the wrap)")
+	# PR #350: the check requires the repeat declaration it documents (the old
+	# first alternative accepted the repeat-less declaration, so a regression
+	# dropping repeat_enable passed silently).
+	_check(lens.find("uniform sampler2D drop_tex : filter_linear_mipmap, repeat_enable;") >= 0,
+		"drop_tex declares repeat_enable (tiling 2.0 needs the wrap)")
 
 
 # H-M20 (source half): authored beam row + radius + recorded side lobe. --------

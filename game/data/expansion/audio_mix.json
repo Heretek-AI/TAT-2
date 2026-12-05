@@ -49,10 +49,16 @@
     "loading_silence": {
       "enabled": true,
       "fade_s": 0.0,
-      "mute_buses": ["Ambience", "SFX", "Music"],
-      "evidence": "AU1-03: 2.837 s of true digital zero at 01:04.94-01:07.78 and 'no loading music'. loading_screen.gd:197 already calls stop_all_beds(0.35); a 0.35 s fade cannot reach digital silence, so the manager additionally mutes the gameplay buses for the loading scene and restores them on the next scene.",
+      "mute_buses": [
+        "Ambience",
+        "SFX",
+        "Music",
+        "UI",
+        "Dialogue"
+      ],
+      "evidence": "AU1-03: 2.837 s of true digital zero at 01:04.94-01:07.78 and 'no loading music'. loading_screen.gd:197 already calls stop_all_beds(0.35); a 0.35 s fade cannot reach digital silence, so the manager additionally mutes the gameplay buses for the loading scene and restores them on the next scene. S10 measured -240 dBFS with only Ambience+SFX+Music muted (UI ticks and Dialogue VO stayed audible), so begin_loading_silence()/end_loading_silence() (audio_manager.gd) mute all five content buses.",
       "authored": false,
-      "note": "fade_s=0 is a TAT-2 choice (the authored transition is a screen cut, not a fade); mute_buses is the smallest set that reaches digital zero when the game owns every source."
+      "note": "fade_s=0 is a TAT-2 choice (the authored transition is a screen cut, not a fade); mute_buses mirrors the five-bus list in begin_loading_silence()/end_loading_silence() — the smallest set that reaches digital zero when the game owns every source."
     },
     "scene_environment": {
       "interior_reverb": "VERB_Cmn_Int_Room_Medium",

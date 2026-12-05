@@ -23,6 +23,14 @@ signal modal_cancel_requested(id: String)
 signal bindings_reloaded(source: String)
 
 ## Authored `GA_Lockpick` tag set: Movement / Look / Interaction / ToolEquipping.
+## H-M10 carry: the finding asks for primary_action / secondary_action /
+## secondary_interact here, but the authored ability grants no such disabling
+## tag (extracted GA_Lockpick.json carries exactly Status.MovementDisabled,
+## Status.LookDisabled, Status.InteractionDisabled, Status.ToolEquippingDisabled
+## + Status.Lockpicking), and test_input.gd pins that primary fire stays live.
+## The list below is the authored four-tag mapping plus the port's pre-existing
+## ping/ability/vision gates — no attack actions. Revisit only with shipped
+## evidence that lockpick suppresses attacks.
 const LOCKPICK_DISABLED: Array[String] = [
 	"move_forward", "move_backward", "move_left", "move_right",
 	"jump", "crouch", "sprint", "lean_left", "lean_right",
@@ -298,6 +306,11 @@ func _tick_chords() -> void:
 
 
 func _tick_cancel_distance() -> void:
+	# H-M10: the cancel is decided during the walk but applied after it.
+	# pop_modal() mutates _modals, which must never happen mid-iteration
+	# (the for-loop iterator would skip the entry shifted into the removed
+	# slot). One cancel per tick, same as before the deferral.
+	var cancel_id: String = ""
 	for m: Dictionary in _modals:
 		var cancel_cm: float = float(m.get("cancel_cm", 0.0))
 		if cancel_cm <= 0.0 or not (m.get("anchor") is Vector3):
@@ -307,10 +320,11 @@ func _tick_cancel_distance() -> void:
 			continue
 		var d_m: float = player.global_position.distance_to(m["anchor"] as Vector3)
 		if d_m * 100.0 > cancel_cm:
-			var id: String = str(m.get("id", ""))
-			pop_modal(id)
-			modal_cancel_requested.emit(id)
-			return
+			cancel_id = str(m.get("id", ""))
+			break
+	if cancel_id != "":
+		pop_modal(cancel_id)
+		modal_cancel_requested.emit(cancel_id)
 
 
 # ---------------------------------------------------------------------------

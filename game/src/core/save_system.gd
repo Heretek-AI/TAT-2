@@ -319,6 +319,13 @@ func apply_saved_settings() -> void:
 	var fps_key: String = str(s.get("fps_limit", "unlimited")).strip_edges()
 	Engine.max_fps = maxi(0, int(fps_key)) if fps_key.is_valid_int() else 0
 	if DisplayServer.get_name() != "headless":
+		# H-M06: authored DisplayMonitor row. Clamp to the live screen list;
+		# screen 0 (the default) preserves the old behaviour exactly. Applied
+		# before the mode/size calls so the mode lands on the chosen screen.
+		if DisplayServer.get_screen_count() > 0:
+			var max_screen: int = maxi(0, DisplayServer.get_screen_count() - 1)
+			var monitor_idx: int = clampi(int(s.get("display_monitor", 0)), 0, max_screen)
+			DisplayServer.window_set_current_screen(monitor_idx)
 		# `fullscreen` is the legacy bool and wins over a stale default
 		# `windowed_fullscreen` (settings_ui._saved_window_mode contract).
 		var fullscreen: bool = bool(s.get("fullscreen", false))
@@ -342,6 +349,12 @@ func apply_saved_settings() -> void:
 		var vp: Viewport = get_viewport()
 		if vp != null:
 			vp.scaling_3d_scale = clampf(float(s.get("render_scale", 1.0)), 0.6, 1.0)
+		# H-M06 carries: `motion_blur` has no Godot 4 renderer effect to drive
+		# (accepted + persisted above, visually a no-op); `fov` stays vertical
+		# storage (settings_ui._horizontal_fov renders the 85 hFOV label, the
+		# thief rig takes base_fov at build, staged cameras keep scene framing
+		# such as main_menu STARTSCREEN_CAM_VFOV), so boot never rewrites a
+		# staged camera here.
 	# Locale is save data, not a display-server setting: apply on headless too so
 	# tests/export scripts see the same UI language as a client boot.
 	var locale_code: String = str(s.get("locale", "en")).strip_edges()
@@ -458,6 +471,13 @@ func _defaults() -> Dictionary:
 			"dialogue_volume": 0.8,
 			"fullscreen": false,
 			"window_mode": "windowed_fullscreen",
+			# H-M06: authored ST_Settings rows with no extracted backing values.
+			# display_monitor is applied at boot via window_set_current_screen
+			# (0 = keep current behaviour); motion_blur is accepted and persisted
+			# but has no Godot 4 renderer effect to drive, so it stays a
+			# documented no-op until a port effect exists.
+			"display_monitor": 0,
+			"motion_blur": false,
 			"gamepad_sensitivity": 0.0025,
 			"gamepad_invert_y": false,
 			"render_scale": 1.0,

@@ -625,19 +625,18 @@ func interact(actor: Node) -> void:
 
 
 func _deposit_stash(actor: Node) -> void:
-	var was_open: bool = opened
 	opened = true
 	set_meta("opened", true)
 	var result: Dictionary = LootStashScript.deposit_all(self, stash_uses)
 	if bool(result.get("ok", false)):
 		stash_uses = int(result.get("uses_left", stash_uses))
 		return
-	# An empty/spent stash still opens (T2-19-B contract) and shows the authored
-	# line instead of silently doing nothing. No use is consumed.
-	if not was_open:
-		var hud_node: Node = _find_hud()
-		if hud_node != null and hud_node.has_method("show_toast"):
-			hud_node.call("show_toast", str(result.get("prompt", "")))
+	# H-M18: opening the lid is physical (T2-19-B: an empty stash still opens),
+	# but a failed deposit re-prompts on EVERY press. Gating the toast on
+	# "first open only" left repeat presses on an empty/spent stash silent.
+	var hud_node: Node = _find_hud()
+	if hud_node != null and hud_node.has_method("show_toast"):
+		hud_node.call("show_toast", str(result.get("prompt", "")))
 
 
 func _open_container() -> void:
@@ -654,6 +653,7 @@ func _open_container() -> void:
 	var l := LootScript.new()
 	l.loot_tier = loot_tier
 	l.is_quest_item = false
+	var loot_row: String = ""
 	var resolved := false
 	if not bucket.is_empty():
 		var cls := str(bucket[bucket_index(marker_pos, spawn_index, bucket.size())])
@@ -665,6 +665,7 @@ func _open_container() -> void:
 			l.mesh_path = str((a as Dictionary).get("mesh_res", ""))
 			l.carry_mesh_path = str((a as Dictionary).get("carry_mesh_res", ""))
 			l.is_large_carry = bool((a as Dictionary).get("is_large_carry", false))
+			loot_row = str((a as Dictionary).get("row", ""))
 			resolved = true
 	if not resolved:
 		# Labelled fallback (same policy as the mission loot wave): the
@@ -673,6 +674,13 @@ func _open_container() -> void:
 		l.item_name = str(entry.get("name", UIStringsScript.loc("Noble Relic #%d") % (spawn_index + 1))) ## PORT COPY (no authored row)
 		l.display_name = l.item_name
 		l.value = int(entry.get("value", 75))
+		# H-M18: the fallback entry carries the authored loot_tag.
+		l.loot_tag = str(entry.get("loot_tag", ""))
+	if resolved:
+		# H-M18: the bucket path resolves a loot_actors row (the DT_LootInfo
+		# row name); the interactables tier entries map that row key to the
+		# authored LootTag. Spawned container loot no longer drops the tag.
+		l.loot_tag = LootScript.tag_for_tier_row(loot_tier, loot_row)
 	l.mesh_rotation_deg = slot_world_rotation(marker_basis, slot_rotation_deg.x, slot_rotation_deg.y, slot_rotation_deg.z)
 	# INF-H07 (KF109): loot resting inside an authored display case needs the
 	# deliberate [HOLD] TAKE, so the container is the real setter of the item

@@ -129,14 +129,22 @@ SPIDER_ANCHORS = {
         "map_id": "guildhall",
         "actor": "BP_Readable_ClueSpawner_Guildhall_C_1",
         "pos": [35.9, 27.0019, -22.728],
-        # W4O: TAT-2 authored facing (UE pins carry no yaw). Applied to NPCs only.
+        # W4O: TAT-2 authored facing (this pin's UE spawner basis is identity,
+        # so no UE facing is preserved; UE pins in general do carry basis
+        # rotation). Applied to NPCs only.
         "yaw_deg": 90.0,
     },
     "informant": {
         "map_id": "old_manor",
-        "actor": "OldManor.Courtyard.C1",
+        # W4O: TAT-2 authored facing, applied to NPCs only. The actor value is
+        # an expansion-side label (TAT2_ prefix), not a UE actor reference:
+        # OldManor_Gameplay carries 0 hits for it; the pin sits ~1 m from the
+        # authored C_838/839/840 guard spots used as fallbacks.
+        "actor": "TAT2_OldManor_Courtyard_Informant",
         "pos": [1.5, 10.1096, 13.0],
-        # W4O: TAT-2 authored facing (UE pins carry no yaw). Applied to NPCs only.
+        # TAT-2 authored facing (UE spawner basis for the courier pin is
+        # identity; UE pins in general do carry basis rotation). Applied to
+        # NPCs only.
         "yaw_deg": 0.0,
     },
 }
@@ -594,7 +602,7 @@ def main() -> int:
         ["BP_Readable_ClueSpawner_Guildhall_C_33"],
     )
     checker.equal(
-        "informant anchor fallbacks are the three Courtyard C1 smart objects",
+        "informant anchor fallbacks are the three authored courtyard guard spots",
         [f["actor"] for f in anchors["informant"].get("fallbacks", [])],
         [
             "BP_SmartObject_GuardDefensiveLocation_C_839",

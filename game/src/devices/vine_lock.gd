@@ -11,13 +11,16 @@ extends Node3D
 ## Authored values carried here:
 ##   * plane  — /Engine/BasicShapes/Plane, relative scale (2.6, 3.4, 1.0),
 ##              relative location Z = 168 cm, yaw 90 / roll 90.
-##   * colour — MI_DoorWard_OneSided_Green tint (0.1334, 1.0, 0.0, 1.0).
-##   * mask   — T_DoorWard_Mask.png (arch) is NOT bound: it is a 2048 px
-##              uncapped texture and a new reference fails the fail-closed
-##              texture-cap gate; the shader uses a soft rectangular frame.
-##              The glyph (T_DoorWard_Glyph_Hand.png) and lines
-##              (T_DoorWard_Lines.png; opaque black/white so luminance is the
-##              mask) are bound.
+##   * colour — MI_DoorWard_OneSided_Green tint, dump Hex 66FF00 = (0.1334,
+##              1.0, 0.0, 1.0): 0x66 = 102/255 = 0.40 sRGB decodes to ~0.133
+##              linear, so the tuple is UE-linear (H-M01), not sRGB 0-1.
+##   * mask   — T_DoorWard_Mask.png (arch) is NOT bound: the shipped PNG is
+##              2048 x 2048 (measured from the file header) and a new
+##              reference trips the fail-closed texture-cap gate, so no .gd or
+##              .gdshader in the repo may reference it; the shader uses a soft
+##              rectangular frame. The glyph (T_DoorWard_Glyph_Hand.png) and
+##              lines (T_DoorWard_Lines.png; opaque black/white so luminance is
+##              the mask) are bound.
 ##   * blocker — BoxExtent (4, 128, 168) cm half-extents = full UE
 ##     (0.08, 2.56, 3.36) m; Godot keeps X and swaps Y/Z, so the runtime box
 ##     is (0.08, 3.36, 2.56) m, thin on local X.
@@ -55,7 +58,8 @@ const PLANE_CENTRE_Y_M: float = 1.68
 ## XY): width along Z, height along Y, normal = local X (thin axis).
 const BLOCKER_SIZE_M: Vector3 = Vector3(0.08, 3.36, 2.56)
 const BLOCKER_CENTRE_Y_M: float = 1.68
-## Authored MI_DoorWard_OneSided_Green Color vector (sRGB 0-1).
+## Authored MI_DoorWard_OneSided_Green Color vector, dump Hex 66FF00: the
+## (0.1334, 1.0, 0.0) tuple is UE-linear (0.40 sRGB -> ~0.133 linear, H-M01).
 const VINE_COLOR: Color = Color(0.1334, 1.0, 0.0, 1.0)
 ## PORT_DECISION (HL-3): contact dwell for the unrecoverable Kismet shatter.
 const IMPACT_DWELL_SECONDS: float = 0.35

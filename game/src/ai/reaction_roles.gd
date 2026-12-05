@@ -194,9 +194,16 @@ static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> Stri
 ## event lives for its grace window plus one second of slack (late listeners
 ## must still read Standby from the same id), a combat event for the chaser
 ## grace window, a fixer event for its (zero) grace window plus the same slack.
+## H-M15: downed-body events (key "vision.guard_downed") are NEVER pruned. The
+## body is a persistent stimulus, not a transient sound: the authored max-2
+## investigator cap applies per body for its lifetime. Pruning after
+## grace+1.0 s recreated a fresh event for the same body, so a third guard
+## arriving 1.5 s later became an investigator and bypassed the cap.
 static func prune(now_ms: int) -> void:
 	for id: Variant in _events.keys():
 		var ev: Dictionary = _events[id] as Dictionary
+		if str(ev.get("key", "")) == "vision.guard_downed":
+			continue
 		if now_ms - int(ev["opened_ms"]) > int(ev["grace_ms"]) + 1000:
 			_events.erase(id)
 	for key: Variant in _combat.keys():

@@ -292,6 +292,10 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 		check["entry"] = {}
 		return check
 	var value: int = maxi(int(item.get("value")), 0)
+	var fact_ids_v: Variant = item.get("fact_ids")
+	var fact_ids: Array = (fact_ids_v as Array).duplicate() if fact_ids_v is Array else []
+	var fact_params_v: Variant = item.get("fact_params")
+	var fact_params: Dictionary = (fact_params_v as Dictionary).duplicate(true) if fact_params_v is Dictionary else {}
 	var entry: Dictionary = {
 		"name": str(item.get("item_name")),
 		"display_name": str(item.get("display_name")),
@@ -304,6 +308,15 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 		"mesh_path": str(item.get("mesh_path")),
 		"carry_mesh_path": str(item.get("carry_mesh_path")),
 		"objective_id": str(item.get("objective_id")),
+		# H-M19: the carried entry preserves the authored fact/quest
+		# provenance, not just the payout fields. The payout, stash filter
+		# and ledger read these back; dropping them severed quest relics,
+		# personal-quest routing and clue facts from the carried record.
+		"fact_ids": fact_ids,
+		"fact_params": fact_params,
+		"fact_source": str(item.get("fact_source")),
+		"personal_quest_id": str(item.get("personal_quest_id")),
+		"authored_actor_class": str(item.get("authored_actor_class")),
 	}
 	GameState.carried_tracking_active = true
 	GameState.carried_loot.append(entry)

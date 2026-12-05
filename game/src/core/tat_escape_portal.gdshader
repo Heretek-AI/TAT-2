@@ -7,6 +7,13 @@ shader_type spatial;
 //   * Colours: BP_EscapePoint `OpenColor` #7EFF9B (0.207843, 1.0, 0.329412)
 //     and `ClosedColor` #C651FF (0.561445, 0.083097, 1.0). KF14 shows the
 //     open emerald core with the closed violet riding on the chromatic fringe.
+//     The tuples are UE LinearColor: 0x7E = 126/255 = 0.494 sRGB decodes to
+//     ~0.208 linear, 0xC6 = 198/255 = 0.776 sRGB to ~0.561 linear (H-M01
+//     proof). The uniforms therefore carry NO `source_color` hint: that hint
+//     would sRGB-decode the authored linear values a second time. The live
+//     materials set the same linear tuples at runtime
+//     (`escape_gate.gd` PORTAL_CORE/EDGE_COLOR), which bypass the hint, so
+//     the default now matches the runtime value exactly.
 //   * Shape: NS_EscapePoint draws `VFXSHAPES_BoxContourGlow` (a rectangular
 //     contour) with MI_RespawnPortal_LightBeam, plus MI_EscapePoint_Cubemap for
 //     the interior wash and four MI_BurstEmbers edge emitters. The contour is
@@ -18,8 +25,8 @@ shader_type spatial;
 // in the reference is simply where the additive pass contributes nothing.
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
 
-uniform vec4 core_color : source_color = vec4(0.207843, 1.0, 0.329412, 1.0);
-uniform vec4 edge_color : source_color = vec4(0.561445, 0.083097, 1.0, 1.0);
+uniform vec4 core_color = vec4(0.207843, 1.0, 0.329412, 1.0);
+uniform vec4 edge_color = vec4(0.561445, 0.083097, 1.0, 1.0);
 uniform float glow : hint_range(0.2, 6.0) = 2.6;
 // Contour line width in UV half-space (0.045 of 1.84 m ~= 8 cm on the wall).
 uniform float outline_width : hint_range(0.005, 0.12) = 0.06;
@@ -100,6 +107,9 @@ void fragment() {
 	vec3 fill = core_color.rgb * wash_mask * wash * vertical * (0.8 + 0.4 * n);
 	vec3 col = core + edge + fill;
 	float a = clamp(frame_line + door_line + frame_fringe + door_fringe + wash_mask * wash, 0.0, 1.0);
-	ALBEDO = col * glow * a;
+	// H-M01: single multiply. `blend_add` already scales ALBEDO by ALPHA, so
+	// the old `col * glow * a` with `ALPHA = a` contributed col*glow*a^2 and
+	// dimmed the fringe twice. ALBEDO carries the unmultiplied colour now.
+	ALBEDO = col * glow;
 	ALPHA = a;
 }

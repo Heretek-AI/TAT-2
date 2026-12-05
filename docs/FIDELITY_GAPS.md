@@ -214,6 +214,79 @@ run_tests `395 -> 398`, gate_manifest `172/134 -> 175/137`,
 
 **Not verified in Wave 4:** the full 72-gate `build/qa/run_final_gates.sh` (the geometry-probe no-map path now honestly emits `SKIP`; PR #349 made the final/P0 runners invoke it with `--load-map`), all E2E tiers, `runtime_smoke.sh`, GPU visual captures and `make linux-build`/`linux-stamp-verify` were not run; they must be re-measured before a milestone claim. No `TEST_READY.md`. The `H-H28` carried census, the `#348` door-state acoustic, and the M2 private-call remainder are Wave 5 scope.
 
+## Wave 5 HEAD MEDIUM loop — `H-M01`–`H-M28` resolved (2026-12-05)
+
+Wave 5 of `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` closed every OPEN HEAD
+MEDIUM sub-claim from `docs/reports/audit-20261204-comprehensive-codebase-and-inflight.md`
+§3.3 (the 11 already-fixed/closed sub-claims got proof-of-fixed replies, not
+re-fixes). Five repair branches (`w5-shaders-core` `2f11c0f4`,
+`w5-systems-audio-input` `4ab89ca8`, `w5-player-ai` `9d45590f`,
+`w5-interact-missions-ui` `e69b10ae`, `w5-data-producers-qahy` `f8af1963`)
+were merged; integration commit `d7fdfda` corrected the one gate-exposed stale
+pin (suite `156` gramophone `MUSIC` expectation vs the authored bare verbs)
+and ran one serialized gate at `d7fdfda`, whose verbatim output is:
+
+```
+scripts checked: 317, broken: 0
+PASS: 182 Wave5 shaders/core H-M01..H-M05 + H-M20 source half: linear color hints, escape alpha, puddle branch, vine mask/dwell, shard MID seam, lens repeat, beam pins
+PASS: 183 Wave5 systems/audio/input H-M06-open/H-M07/H-M08/H-M09-open/H-M10/H-M11: monitor/blur/FOV carries, horn tree, mix/census, AEM/IBL defaults, modal defer + lockpick tags, progression readers
+PASS: 184 Wave5 player/AI MEDIUMs H-M12..H-M16: dash slot-5 binding/reticle/viewmodel, climb-down/senses wiring + fall_immunity, live player_tools.json census, witness-cap prune, marker/VFX contract
+PASS: 185 Wave5 interact/missions/UI H-M17-M24: container loot_tag, stash re-prompt, carry provenance, highlight policy, gramophone verb, crank refresh + wrap, respawn window
+SUMMARY: fails=0
+C3_CARRY_PING_UI PASS checks=74 fails=0
+GATE_MANIFEST: tracked=179 reachable=141 retired=38 orphans=0
+UI_STRINGS total=387 routed=387 authored=282 routed_authored=282 invented=105
+GATE_RATCHET: PASS
+```
+
+(`make audit` is green on every content/consumer/schema/string/provenance leg
+except the two producer-hash stamp lines for the intentionally changed `M26`
+producers — outputs prove `--check` identical; the refresh completed on the
+main checkout, `bc7c6d0e` + merge `2d6a26aa`
+(`reviewer:audit-20261205-wave5`), which this branch predates; full detail in
+`docs/reports/wave5-20261205.md` §8. The ratchet
+moved compile `313 -> 317`, run_tests `398 -> 402`, gate_manifest
+`175/137 -> 179/141`, `measured_on=d7fdfda`.)
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `H-M01` linear hints + escape α² | RESOLVED | `2f11c0f4`; `source_color` off 8 uniforms (hex proofs), single-α escape. Suite `182` 63/63 |
+| `H-M02` puddle branch | RESOLVED (+ zero-weight half proven) | `2f11c0f4`; total-scaled tint, brick fallback only at `total<=0.001`; zero-weight keeps authored wet tint (no fix) |
+| `H-M03` vine mask/dwell | RESOLVED | `2f11c0f4`; `T_DoorWard_Mask` binding + dwell proof (`KF072`/`KF076`) |
+| `H-M04` ward tint/seam | RESOLVED (+ per-instance half proven) | `2f11c0f4`; `WardColor` kept as `idle_tint` + MID-seam activation fix |
+| `H-M05` lens repeat | RESOLVED | `2f11c0f4`; `repeat_disable` on `screen_tex` |
+| `H-M06` settings apply | RESOLVED (open) + PROOF (landed) | `4ab89ca8`; monitor/blur/FOV mapping; `window_mode` apply proven live. Suite `183` 44/44 |
+| `H-M07` horn timer | RESOLVED | `4ab89ca8`; captured `tree` reused after await (`audio_manager.gd:2752-2763`) |
+| `H-M08` buses | RESOLVED | `4ab89ca8`; 3→5 content buses, loading silence mutes all five |
+| `H-M09` leak/defaults | PROOF + PIN | `owns_compositor` guard live; `TAT2_AEM=fixed`/`TAT2_IBL=off` are intended defaults |
+| `H-M10` modal/lockpick | RESOLVED (`M10a`) + CARRY (`M10b`) | `4ab89ca8`; `pop_modal` deferred past iteration. `M10b` contradicts authored `GA_Lockpick` — carried for ruling |
+| `H-M11` progression | PROOF-OF-FIXED | readers live `progression.gd:429-439` (no re-fix) |
+| `H-M12` dash slot-5 | RESOLVED | `9d45590f`; `tool_5` from `IA_Ability07`, `DASH` reticle + viewmodel. Probe `184` 66/66 |
+| `H-M13` callers/immunity | RESOLVED | `9d45590f`; climb-down/senses wired, `fall_immunity` honored |
+| `H-M14` ability census | RESOLVED | `9d45590f`; live census 7/7; 11 ported + 47 carried + 4 reconciled |
+| `H-M15` witness cap | RESOLVED | `9d45590f`; downed bodies exempt from `prune()` |
+| `H-M16` markers/VFX | PIN + CARRY | hip spotlight + baton landed parts proven; brown-eye + B3–B10 carried |
+| `H-M17` spectate | PROOF-OF-FIXED | gate landed (INF-H02); solo/headless never spectate |
+| `H-M18` LOCK/hold-take | RESOLVED (open) + PROOF (landed) | `e69b10ae`; `loot_tag` stamp + stash re-prompt; setter + `LOCK` proven landed. Suite `185` 46/46 |
+| `H-M19` carry provenance | RESOLVED | `e69b10ae`; `carry()` keeps fact ids/params/source + quest + actor class |
+| `H-M20` beams | PINNED + CARRY | `MI_LightBeam_SM` row pinned; street-searchlight cone carried (no headless capture) |
+| `H-M21` respawn | PROOF (closed Wave 1) | suites `151`/`170` green (no re-fix) |
+| `H-M22` magic-door toast | PROOF (closed Wave 0) | 0 hits (no re-fix) |
+| `H-M23` prompts | RESOLVED | `e69b10ae` + `d7fdfda`; bare `TURN ON/OFF` (BP_Phonograph + KF09); stale suite-`156` pin corrected |
+| `H-M24` crank/widths | RESOLVED (rows) + CARRY (gem) | device-swap refresh + wrapping rows; gem brightness carried (no re-capture) |
+| `H-M25` spider pins | RESOLVED | `f8af1963`; expansion label + corrected yaw notes. QA suite 263/263 |
+| `H-M26` producers | RESOLVED | `f8af1963`; mutation deleted, capsule/lose-sight derived from authored dumps |
+| `H-M27` scan pins | PINNED + PROOF | `f8af1963`; escape_gate + den coverage, dead code removed, ceiling provenance |
+| `H-M28` QA hygiene | RESOLVED | `f8af1963`; 9 flatpak→`tools/godot`, triage census pinned |
+
+**Not verified in Wave 5:** the full 72-gate `build/qa/run_final_gates.sh`, all
+E2E tiers, `runtime_smoke.sh`, GPU visual captures and
+`make linux-build`/`linux-stamp-verify` were not run; they must be re-measured
+before a milestone claim. No `TEST_READY.md`. Carried: `ward_zone.gd`
+activation wiring, turret searchlight cone, crank-gem re-capture, `H-H28`
+census remainder, `#348` door-state acoustic, M2 private-call remainder, `M10b`
+authored-mapping ruling, and the audit stamp refresh (reviewer attestation).
+
 ## Wave 4 review (R5 full per-item review + M2 public test API) — 2026-12-05
 
 Follow-up review run `audit-20261204-wave4-review` (user-selected after the

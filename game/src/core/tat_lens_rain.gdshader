@@ -5,8 +5,12 @@ shader_type canvas_item;
 // RainDropsNormalStrength .05. T_RainDropsPacked is the shipped packed drop
 // texture; the exact channel meaning is cooked, so this samples B as mask and
 // RG as a small screen refraction offset (APPROXIMATE, documented).
-uniform sampler2D drop_tex : filter_linear_mipmap;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D drop_tex : filter_linear_mipmap, repeat_enable;
+// H-M05: `repeat_disable` on the screen sampler. `SCREEN_UV + offset` must
+// clamp at the frame edge: with repeat enabled a refraction offset past
+// [0, 1] wraps the opposite frame edge into the lens (edge-wrap ghosting on
+// C3 rain). `drop_tex` keeps repeat (tiling 2.0 needs the wrap).
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform float intensity = 1.0;
 uniform float tiling = 2.0;
 uniform float animation_speed = 0.25;

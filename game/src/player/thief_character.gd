@@ -5622,3 +5622,129 @@ func _update_thief_vision() -> void:
 	# dead static API a gameplay caller.
 	for g: Node in get_tree().get_nodes_in_group("guards"):
 		XrayOverlay.set_guard_silhouette(g, thief_vision_on)
+
+
+# ---------------------------------------------------------------------------
+# Public test API for the M2 suite (game/tests/test_m2_player.gd).
+# Thin wrappers over private ticks/state so the suite makes zero
+# `call("_...")` / `get("_...")` accesses. No production behavior change:
+# every method below forwards to exactly one private tick/getter and adds no
+# logic. Names are the migration contract for the w4r-m2-tests lane:
+#   test_try_spider_grapple / test_begin_wire_crank / test_tick_wire_crank /
+#   test_end_wire_crank / test_update_zipwire_cable / test_tick_wall_climb /
+#   test_tick_sustained_systems / test_tick_shock / test_use_smoke_bomb /
+#   test_on_sap_armed / test_tp_takedown_atk_start / test_tp_crank_body_skel /
+#   test_tp_takedown_stop / test_update_smoke_trajectory /
+#   get_test_fp_current_clip / get_test_gear_current_clip /
+#   is_test_takedown_presenting / is_test_cranking /
+#   is_test_fp_use_real_arms / get_test_fp_arm_holder /
+#   get_test_zipwire_cable_mesh / get_test_smoke_traj_mesh.
+# ---------------------------------------------------------------------------
+## Test seam: drive one wall-climb tick. Returns the private tick's result.
+func test_tick_wall_climb(delta: float, wish: Vector3) -> bool:
+	return _tick_wall_climb(delta, wish)
+
+
+## Test seam: enter the wire-crank channel.
+func test_begin_wire_crank() -> void:
+	_begin_wire_crank()
+
+
+## Test seam: advance the wire-crank channel by delta.
+func test_tick_wire_crank(delta: float, force_holding: bool = false) -> void:
+	_tick_wire_crank(delta, force_holding)
+
+
+## Test seam: exit the wire-crank channel (keep_hang holds the cable).
+func test_end_wire_crank(keep_hang: bool = false) -> void:
+	_end_wire_crank(keep_hang)
+
+
+## Test seam: refresh zipwire cable visibility/transform.
+func test_update_zipwire_cable() -> void:
+	_update_zipwire_cable()
+
+
+## Test seam: run one sustained-systems (disguise/viewcone) tick.
+func test_tick_sustained_systems(delta: float) -> void:
+	_tick_sustained_systems(delta)
+
+
+## Test seam: run one shock-debuff tick.
+func test_tick_shock(delta: float) -> void:
+	_tick_shock(delta)
+
+
+## Test seam: throw one smoke bomb through the production spawn path.
+func test_use_smoke_bomb() -> void:
+	_use_smoke_bomb()
+
+
+## Test seam: attempt a spider-grapple launch. Returns the private result.
+func test_try_spider_grapple() -> bool:
+	return _try_spider_grapple()
+
+
+## Test seam: deliver a (possibly stale) sap arm-timer callback.
+func test_on_sap_armed(seq: int, aim: Vector3) -> void:
+	_on_sap_armed(seq, aim)
+
+
+## Test seam: start the 3P takedown attacker presentation.
+func test_tp_takedown_atk_start(target: Node3D = null) -> void:
+	_tp_takedown_atk_start(target)
+
+
+## Test seam: resolve the 3P crank/takedown body skeleton.
+func test_tp_crank_body_skel() -> Skeleton3D:
+	return _tp_crank_body_skel()
+
+
+## Test seam: stop the 3P takedown presentation and restore first person.
+func test_tp_takedown_stop() -> void:
+	_tp_takedown_stop()
+
+
+## Test seam: refresh the smoke-trajectory preview arc.
+func test_update_smoke_trajectory() -> void:
+	_update_smoke_trajectory()
+
+
+## Test seam: current 1P arm clip name.
+func get_test_fp_current_clip() -> String:
+	return _fp_current_clip
+
+
+## Test seam: current gear crank clip name.
+func get_test_gear_current_clip() -> String:
+	return _gear_current_clip
+
+
+## Test seam: true while the 3P takedown is presenting.
+func is_test_takedown_presenting() -> bool:
+	return _tp_takedown_presenting
+
+
+## Test seam: true while the wire-crank channel is held.
+func is_test_cranking() -> bool:
+	return _is_cranking
+
+
+## Test seam: true when the real BodyUpper1P rig is active.
+func is_test_fp_use_real_arms() -> bool:
+	return _fp_use_real_arms
+
+
+## Test seam: 1P arm holder node.
+func get_test_fp_arm_holder() -> Node3D:
+	return _fp_arm_holder
+
+
+## Test seam: persistent zipwire cable mesh.
+func get_test_zipwire_cable_mesh() -> MeshInstance3D:
+	return _zipwire_cable_mesh
+
+
+## Test seam: smoke-trajectory preview mesh.
+func get_test_smoke_traj_mesh() -> MeshInstance3D:
+	return _smoke_traj_mesh

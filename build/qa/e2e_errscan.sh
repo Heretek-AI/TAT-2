@@ -100,13 +100,13 @@ declare -A COMPLETION=(
   [run_tests]='SUMMARY: fails=0'
 )
 
-# Marker proof for the documented T1-22-E skip (round-2 policy, factored to
-# the round-3 shared helper): a 310-pass summary is accepted ONLY when the
-# same log carries the `SKIP: [T1-22-E]` marker line the skip branch prints.
-# A 310 from any other (unmarked) skip is rejected as truncation/unproven.
+# Marker-gated acceptance for the documented T1-22-E skip (round-2 policy,
+# factored to the round-3 shared helper): a 310-pass summary is accepted ONLY
+# when the same log carries the `SKIP: [T1-22-E]` marker line the skip branch prints.
+# A 310 from any other (unmarked) skip is rejected as truncation (not marker-gated).
 # The ratchet checker (`tools/check_gate_ratchet.py` e2e
 # `skip_marker_exception`) enforces the same rule; `tools/gate_ratchet.json`
-# deliberately still requires 311/311: the scanner accepts marker-proven 310
+# deliberately still requires 311/311: the scanner accepts marker-gated 310
 # runs, the evidence floor stays 311 (owner-machine logs are 311/311).
 # shellcheck source=e2e_310_marker.sh disable=SC1091 # shared helper lives beside the caller; hook runs without -x
 . "$ROOT/build/qa/e2e_310_marker.sh"
@@ -351,8 +351,8 @@ for log in "${LOGS[@]}"; do
     fi
     continue
   fi
-  # Marker-proof via the shared round-3 helper (same rule as the
-  # run_final_gates.sh e2e gate): a 310-passed e2e summary proves the gate
+  # Marker-gated acceptance via the shared round-3 helper (same rule as the
+  # run_final_gates.sh e2e gate): a 310-passed e2e summary is accepted at the gate
   # only with the T1-22-E SKIP marker in the same log.
   if [ "$log" = "e2e" ] && e2e_310_unproven "$path"; then
     note_fail \

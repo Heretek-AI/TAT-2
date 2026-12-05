@@ -101,9 +101,9 @@ if [ -L "$OUT" ] || [ ! -d "$OUT" ]; then
   exit 5
 fi
 cd "$ROOT" || exit 2
-# Round-3 shared marker-proof predicate (same rule as the e2e_errscan.sh
-# scanner): a 310/311 e2e summary proves the gate only with the
-# `SKIP: [T1-22-E]` marker line in the same log.
+# Round-3 shared marker-gated-acceptance predicate (same rule as the
+# e2e_errscan.sh scanner): a 310/311 e2e summary is accepted at the gate only
+# with the `SKIP: [T1-22-E]` marker line in the same log.
 # shellcheck source=e2e_310_marker.sh disable=SC1091 # shared helper lives beside the caller; hook runs without -x
 . "$ROOT/build/qa/e2e_310_marker.sh"
 # Headless capture dry-run/self-test evidence goes to this wave's directory.
@@ -532,7 +532,7 @@ gate_marker probe_leak "$OUT/probe_leak.log" "PROBE start" \
 # (audit-path beam-predicate assert, issue #70 R1). A raised count from new
 # coverage, never a lowered floor. The regex also accepts passed=310
 # total=311 for the one documented T1-22-E skip (#349 T9); gate_ratchet.json's
-# floor stays 311. Marker-proof (round-2 policy, round-3 shared helper with
+# floor stays 311. Marker-gated acceptance (round-2 policy, round-3 shared helper with
 # the scanner): a 310 summary passes this gate only with the
 # `SKIP: [T1-22-E]` marker line in the same log — see the check after the
 # gate. The ratchet checker enforces the same rule (e2e

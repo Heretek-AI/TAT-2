@@ -101,6 +101,11 @@ if [ -L "$OUT" ] || [ ! -d "$OUT" ]; then
   exit 5
 fi
 cd "$ROOT" || exit 2
+# Round-3 shared marker-proof predicate (same rule as the e2e_errscan.sh
+# scanner): a 310/311 e2e summary proves the gate only with the
+# `SKIP: [T1-22-E]` marker line in the same log.
+# shellcheck source=e2e_310_marker.sh disable=SC1091 # shared helper lives beside the caller; hook runs without -x
+. "$ROOT/build/qa/e2e_310_marker.sh"
 # Headless capture dry-run/self-test evidence goes to this wave's directory.
 export P0B_EVIDENCE_DIR="$OUT"
 
@@ -527,17 +532,17 @@ gate_marker probe_leak "$OUT/probe_leak.log" "PROBE start" \
 # (audit-path beam-predicate assert, issue #70 R1). A raised count from new
 # coverage, never a lowered floor. The regex also accepts passed=310
 # total=311 for the one documented T1-22-E skip (#349 T9); gate_ratchet.json's
-# floor stays 311. Marker-proof (round-2 policy): a 310 summary passes this
-# gate only with the `SKIP: [T1-22-E]` marker line in the same log — see the
-# check after the gate. The ratchet checker still requires 311/311, so the
-# committed evidence floor is unchanged (owner-machine logs are 311/311).
+# floor stays 311. Marker-proof (round-2 policy, round-3 shared helper with
+# the scanner): a 310 summary passes this gate only with the
+# `SKIP: [T1-22-E]` marker line in the same log — see the check after the
+# gate. The ratchet checker enforces the same rule (e2e
+# `skip_marker_exception`), so the committed evidence floor is unchanged
+# (owner-machine logs are 311/311).
 gate_marker_re e2e "$OUT/e2e.log" "SUMMARY: fails=0 passed=(310|311) total=311" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/e2e/run_e2e_tests.gd
-if grep -Eq -- 'SUMMARY: fails=0 passed=310 total=311' "$OUT/e2e.log"; then
-  if ! grep -Fq -- 'SKIP: [T1-22-E]' "$OUT/e2e.log"; then
-    _fail_gate e2e "$OUT/e2e.log" "passed=310 total=311 without the SKIP: [T1-22-E] marker; an unmarked skip cannot prove the gate" 4
-  fi
+if e2e_310_unproven "$OUT/e2e.log"; then
+  _fail_gate e2e "$OUT/e2e.log" "passed=310 total=311 without the $E2E_SKIP_MARKER marker; an unmarked skip cannot prove the gate" 4
 fi
 
 gate_marker e2e_a2 "$OUT/e2e_a2.log" "SUMMARY: fails=0 passed=22 total=22" \

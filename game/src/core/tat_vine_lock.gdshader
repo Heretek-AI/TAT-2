@@ -5,6 +5,11 @@ shader_type spatial;
 //   * MI_DoorWard_OneSided_Green Color (0.1334, 1.0, 0.0, 1.0),
 //     BLEND_TranslucentGreyTransmittance, unlit, two-sided parent (the
 //     "OneSided" instance switches the outside face off).
+//   H-M01 proof: the dump Hex is 66FF00 — 0x66 = 102/255 = 0.40 sRGB, which
+//   decodes to ~0.133 linear. The tuple is UE-linear, so `vine_color` carries
+//   NO `source_color` hint (that would decode it twice). The live material
+//   sets the same linear tuple at runtime (`vine_lock.gd` VINE_COLOR), which
+//   bypasses the hint, so the default now matches the runtime value exactly.
 //   * T_DoorWard_Glyph_Hand.png  — hand/eye glyph
 //   * T_DoorWard_Lines.png       — sparse white line network on transparent
 //     black (alpha mean ~0.05, NOT opaque; use luminance, not alpha, for the mask)
@@ -15,15 +20,17 @@ shader_type spatial;
 // frame) is the documented approximation. The "thorny vine" read comes from
 // the authored line network + glyph, never from invented vine geometry.
 //
-// The authored T_DoorWard_Mask.png (archway mask) is NOT bound: it is a 2048 px
-// uncapped texture and `make audit` fails closed on a new over-cap reference
-// (texture-cap-check). A soft rectangular frame is used instead; binding the
-// mask needs `make desktop-texture-cap`, which is an integrator/data action.
+// The authored T_DoorWard_Mask.png (archway mask) is NOT bound: the shipped
+// PNG measures 2048 x 2048 (file header) and a new over-cap reference trips
+// the fail-closed texture-cap gate, so no .gd/.gdshader may reference it
+// (pinned by test_shaders_wave5). A soft rectangular frame is used instead;
+// binding the mask needs `make desktop-texture-cap`, which is an
+// integrator/data action.
 render_mode unshaded, blend_mix, cull_back, depth_draw_never;
 
 uniform sampler2D glyph_tex : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform sampler2D lines_tex : hint_default_black, filter_linear_mipmap, repeat_enable;
-uniform vec4 vine_color : source_color = vec4(0.1334, 1.0, 0.0, 1.0);
+uniform vec4 vine_color = vec4(0.1334, 1.0, 0.0, 1.0);
 uniform float energy = 2.2;
 uniform float mask_multiply = 0.6;
 uniform float inner_density = 0.49;

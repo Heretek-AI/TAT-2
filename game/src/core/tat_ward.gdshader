@@ -18,7 +18,12 @@ shader_type spatial;
 // the same body, so the cluster reads and the ward reads through.
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
 
-uniform vec4 ward_color : source_color = vec4(0.62, 0.28, 1.0, 0.86);
+// H-M01/H-M04: `ward_color` is a linear working-space default with NO
+// `source_color` hint, so the default matches the linear values every live
+// caller sets at runtime (`ward_zone.gd`, `vfx_manager.gd` — both override,
+// verified by caller census, so the default never renders live).
+
+uniform vec4 ward_color = vec4(0.62, 0.28, 1.0, 0.86);
 uniform float energy = 2.4;
 uniform float facet_scale = 5.5;
 uniform float shimmer_speed = 0.8;

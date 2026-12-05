@@ -8224,6 +8224,7 @@ func _initialize() -> void:
 		["181", "Wave4 test integrity H-H29/H-H30 + #348 hearing/spotlight/missions edges: honest SKIP accounting, scanner allowlist pins, 8-pass portal loop, cache signatures, floor-clamped spawns", "res://tests/test_tests_integrity_wave4.gd", "TESTS_INTEGRITY_WAVE4_SUMMARY: fails=0"],
 		["182", "Wave5 shaders/core H-M01..H-M05 + H-M20 source half: linear color hints, escape alpha, puddle branch, vine mask/dwell, shard MID seam, lens repeat, beam pins", "res://tests/test_shaders_wave5.gd", "SHADERS_WAVE5 PASS"],
 		["183", "Wave5 systems/audio/input H-M06-open/H-M07/H-M08/H-M09-open/H-M10/H-M11: monitor/blur/FOV carries, horn tree, mix/census, AEM/IBL defaults, modal defer + lockpick tags, progression readers", "res://tests/test_w5_systems_audio_input.gd", "W5_SYSTEMS_SUMMARY: fails=0"],
+		["184", "Wave5 player/AI MEDIUMs H-M12..H-M16: dash slot-5 binding/reticle/viewmodel, climb-down/senses wiring + fall_immunity, live player_tools.json census, witness-cap prune, marker/VFX contract", "res://tests/probe_player_ai_wave5.gd", "PROBE_PLAYER_AI_W5 checks="],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

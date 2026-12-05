@@ -24,8 +24,9 @@ Authored inputs
       XPPerMinute 0.6, MaximumTimeInGameXP 25, Win/Mission/Contracts 80/20/20,
       OpenQueue 5, Major/MinorLoot 6/2, LootingPlayerXPMultiplier 1.1,
       Easy/Normal/HardDifficultyXPMultiplier 1/2/3, CoopXPMultiplier 1.5)
-      [TATPlayerInventorySettings] + [TATLootSettings] DefaultLootSlotSize
-      [0..2] = 1/1/3, authored under [TATLootSettings] only. The ini never names the array indices, so the
+      [TATLootSettings] DefaultLootSlotSize
+      [0..2] = 1/1/3, declared and read from [TATLootSettings] only
+      ([TATPlayerInventorySettings] carries no slot array). The ini never names the array indices, so the
       index-to-tier mapping is UNPROVEN (ETATLootType values are named in
       captured JSON but no enum dump gives the order); the runtime-facing
       slot_cost_port default (major 3) is therefore RETAINED, not authored.
@@ -42,7 +43,7 @@ Port decisions (recorded in "port_decisions", not presented as authored):
   major loot occupies 3 of the 12 inventory slots (minor/quest 1) — RETAINED
   port default, not an authored claim (see slot_cost_basis: DT rows author
   1/1/1 with UseSlotSizeOverride=false everywhere, and DefaultGame.ini authors
-  DefaultLootSlotSize [1,1,3] under two sections, but the index-to-tier
+  DefaultLootSlotSize [1,1,3] under [TATLootSettings] only, but the index-to-tier
   mapping is unproven, so no authored per-tier cost can be emitted),
   the cap is enforced at pickup with the authored INVENTORY FULL line,
   each secret stash is a one-use deposit-all,
@@ -188,8 +189,8 @@ def ini_awards_and_slots() -> tuple[dict, dict]:
 
     Reuses the parse_project_ini grammar (no duplicated ini logic). The
     progression scalars are explicitly named authored keys; the
-    DefaultLootSlotSize arrays must agree across both inventory sections and
-    are returned raw because the index-to-tier mapping is unproven (no
+    DefaultLootSlotSize array is declared and read only from
+    [TATLootSettings] and returned raw because the index-to-tier mapping is unproven (no
     ETATLootType enum dump in the capture).
     """
     try:

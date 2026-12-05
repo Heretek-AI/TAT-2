@@ -40,6 +40,7 @@ func _ready() -> void:
 	collision_layer = 0
 	collision_mask = 1
 	contact_monitor = true
+	continuous_cd = true
 	max_contacts_reported = 1
 	mass = 0.4
 	physics_material_override = PhysicsMaterial.new()

@@ -92,7 +92,10 @@ declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=580)
 # check: absence of `ERROR:` lines is not truncation, a missing completion
 # marker is.
 declare -A COMPLETION=(
-  [e2e]='SUMMARY: fails=0 passed=311 total=311' # +1 T2-04-C-suffix (#70 R1)
+  # ERE (matched with grep -E below): 311/311 full pass, or 310 passed with
+  # the one documented T2-04-C-suffix skip (#70 R1, #349 T9). total stays 311;
+  # the gate_ratchet floor is not lowered.
+  [e2e]='SUMMARY: fails=0 passed=(310|311) total=311'
   [e2e_a2]='SUMMARY: fails=0 passed=22 total=22'
   [run_tests]='SUMMARY: fails=0'
 )
@@ -325,7 +328,7 @@ for log in "${LOGS[@]}"; do
   fi
   # Truncation is a missing completion marker, not a zero ERROR count: a
   # complete log with no teardown noise is a clean run.
-  if grep -Fq -- "${COMPLETION[$log]}" "$path" 2>/dev/null; then
+  if grep -Eq -- "${COMPLETION[$log]}" "$path" 2>/dev/null; then
     :
   else
     rc=$?

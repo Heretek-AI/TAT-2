@@ -56,6 +56,9 @@ func _initialize() -> void:
 	_test_allowlist_novel_class()
 	await _test_hearing_exhaustion()
 	await _test_hearing_gap_wall()
+	await _test_hearing_second_in_interval()
+	await _test_hearing_short_tails()
+	await _test_hearing_paired_budget()
 	await _test_hearing_beyond_to()
 	await _test_spotlight_cache()
 	await _test_directional_cache()
@@ -334,6 +337,98 @@ func _test_hearing_beyond_to() -> void:
 	_check(bool(res.get("clear", false)) and ((res.get("blocked_at", Vector3(1, 2, 3)) as Vector3) == Vector3.ZERO),
 		"#348 cursor: a wall beyond `to` leaves the segment clear",
 		"#348 cursor: wall beyond `to` flipped the verdict: %s" % str(res))
+	_free_all(walls)
+
+
+func _test_hearing_second_in_interval() -> void:
+	var base := Vector3(9450.0, 0.0, 9450.0)
+	# First portal wall at z=base, a second portal wall 2 cm behind it,
+	# and a plain wall 4 cm behind the first. The sweep must continue
+	# past the second portal and find the plain wall in the same interval.
+	var wall_a: StaticBody3D = _make_wall(base, Vector3(4.0, 4.0, 0.01))
+	var wall_p2: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01))
+	var wall_plain: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.04), Vector3(4.0, 4.0, 0.01))
+	_inject_portals([
+		_make_synthetic_portal(base, Vector3(0.04, 0.04, 0.04)),
+		# Second portal is shrunk to 2 cm so its box (base-0.03..base-0.01)
+		# does not swallow the plain wall front at base-0.035.
+		_make_synthetic_portal(base + Vector3(0.0, 0.0, -0.02), Vector3(0.02, 0.02, 0.02)),
+	])
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
+	HearingOcclusion.reset_stats()
+	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -5.0))
+	_check(not bool(res.get("clear", true)),
+		"#348 interval: a plain wall after a second portal hit blocks (sweep continues)",
+		"#348 interval: wall after second portal was skipped (clear=true)")
+	var blocked_at: Vector3 = res.get("blocked_at", Vector3.ZERO) as Vector3
+	_check(absf(blocked_at.z - (base.z - 0.035)) < 0.02,
+		"#348 interval: blocked_at is the plain wall (z=%.3f)" % blocked_at.z,
+		"#348 interval: blocked_at=%s is not the plain wall (want z~%.3f)" % [str(blocked_at), base.z - 0.035])
+	_free_all([wall_a, wall_p2, wall_plain])
+
+
+func _test_hearing_short_tails() -> void:
+	# A: source 4 cm beyond the portal hit (<= advance) with a plain wall
+	# 2 cm past the portal, between hit and source: must block.
+	var base_a := Vector3(9500.0, 0.0, 9500.0)
+	var wall_a: StaticBody3D = _make_wall(base_a, Vector3(4.0, 4.0, 0.01))
+	var wall_tail: StaticBody3D = _make_wall(base_a + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01))
+	_inject_portals([_make_synthetic_portal(base_a, Vector3(0.04, 0.04, 0.04))])
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
+	HearingOcclusion.reset_stats()
+	var res_a: Dictionary = HearingOcclusion.path(space, base_a + Vector3(0.0, 0.0, 5.0), base_a + Vector3(0.0, 0.0, -0.04))
+	_check(not bool(res_a.get("clear", true)),
+		"#348 short-tail: a wall in the <=5 cm remainder blocks",
+		"#348 short-tail: remainder wall ignored (clear=true)")
+	_free_all([wall_a, wall_tail])
+	# B: source 8 mm beyond the portal hit with a plain wall 4 mm after it:
+	# a nonzero sub-cm tail must still be raycast.
+	var base_b := Vector3(9550.0, 0.0, 9550.0)
+	var wall_b: StaticBody3D = _make_wall(base_b, Vector3(4.0, 4.0, 0.01))
+	var wall_subcm: StaticBody3D = _make_wall(base_b + Vector3(0.0, 0.0, -0.004), Vector3(4.0, 4.0, 0.01))
+	_inject_portals([_make_synthetic_portal(base_b, Vector3(0.04, 0.04, 0.04))])
+	await physics_frame
+	HearingOcclusion.reset_stats()
+	var res_b: Dictionary = HearingOcclusion.path(space, base_b + Vector3(0.0, 0.0, 5.0), base_b + Vector3(0.0, 0.0, -0.008))
+	_check(not bool(res_b.get("clear", true)),
+		"#348 short-tail: an 8 mm nonzero remainder is raycast (4 mm wall blocks)",
+		"#348 short-tail: sub-cm remainder skipped (clear=true)")
+	_free_all([wall_b, wall_subcm])
+
+
+func _test_hearing_paired_budget() -> void:
+	# Four pairs of portal walls 2 cm apart (each pair inside one 5 cm
+	# advance) plus a plain wall after the 8th crossing: every admitted
+	# crossing charges the budget, so the plain wall is reached through
+	# counted exhaustion + tail inspection, not miscounted passes.
+	var base := Vector3(9750.0, 0.0, 9750.0)
+	var walls: Array = []
+	var rows: Array = []
+	for pair: int in range(4):
+		var pair_base: Vector3 = base + Vector3(0.0, 0.0, -0.10 * float(pair))
+		walls.append(_make_wall(pair_base, Vector3(4.0, 4.0, 0.01)))
+		walls.append(_make_wall(pair_base + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01)))
+		rows.append(_make_synthetic_portal(pair_base, Vector3(0.04, 0.04, 0.04)))
+		rows.append(_make_synthetic_portal(pair_base + Vector3(0.0, 0.0, -0.02), Vector3(0.04, 0.04, 0.04)))
+	var plain: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.50), Vector3(4.0, 4.0, 0.01))
+	walls.append(plain)
+	_inject_portals(rows)
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
+	HearingOcclusion.reset_stats()
+	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -5.0))
+	var st: Dictionary = HearingOcclusion.stats()
+	_check(not bool(res.get("clear", true)),
+		"#348 budget: paired portal crossings block at the plain wall",
+		"#348 budget: paired crossings escaped the budget (clear=true)")
+	_check(int(st.get("portal_passes", -1)) == 8,
+		"#348 budget: gap crossings charge the budget (portal_passes=8, got %d)" % int(st.get("portal_passes", -1)),
+		"#348 budget: portal_passes=%s (want 8)" % str(st.get("portal_passes")))
+	_check(int(st.get("pass_exhaustions", 0)) == 1,
+		"#348 budget: exhaustion counted once",
+		"#348 budget: pass_exhaustions=%s (want 1)" % str(st.get("pass_exhaustions")))
 	_free_all(walls)
 
 

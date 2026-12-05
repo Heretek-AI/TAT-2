@@ -92,6 +92,13 @@ func _run() -> void:
 		_gs.set("thief_id", "chameleon")
 		_gs.set("difficulty", 2)
 
+	# Clear any saved keybind overrides via the InputContext autoload
+	# (persist_now=false: save untouched) so prompt assertions see authored
+	# bindings. Resolved through the root like _gs: the bare autoload
+	# identifier does not resolve in a standalone SceneTree script.
+	var input_ctx: Node = root.get_node_or_null("/root/InputContext")
+	if input_ctx != null:
+		input_ctx.call("set_overrides", {}, false)
 	await _run_key_locks()
 	await _run_prompts()
 	await _run_bottle_carry()

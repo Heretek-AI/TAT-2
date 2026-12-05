@@ -146,13 +146,13 @@ static func path(
 	var crossed: bool = false
 	var cursor: Vector3 = from
 	var last_rid := RID()
-	var steps: int = 0
-	# #348: at most MAX_PORTAL_PASSES crossings (off-by-one fixed: the old
-	# `steps <= MAX_PORTAL_PASSES` with a leading increment allowed 9 passes
-	# for a constant named 8). Every exit below inspects the evidence first:
-	# no `clear=true` without a ray covering the unverified remainder.
-	while steps < MAX_PORTAL_PASSES:
-		steps += 1
+	var passes_used: int = 0
+	# #348: at most MAX_PORTAL_PASSES admitted crossings. Every admitted
+	# crossing — main-ray or gap-interval — charges the budget, so paired
+	# portal walls inside one advance cannot double-book a single pass.
+	# Every exit inspects the evidence first: no `clear=true` without a ray
+	# covering the unverified remainder.
+	while passes_used < MAX_PORTAL_PASSES:
 		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 			cursor,
 			to,
@@ -193,6 +193,7 @@ static func path(
 			}
 		through_portal = true
 		_portal_passes += 1
+		passes_used += 1
 		last_rid = _collider_rid(hit)
 		var dir: Vector3 = to - at
 		if dir.length_squared() <= 0.000001:
@@ -207,30 +208,34 @@ static func path(
 			}
 		var forward: Vector3 = dir.normalized()
 		# #348: never advance `cursor` beyond `to`. When the remaining
-		# distance is shorter than the advance, there is no jump: inspect the
+		# distance is at most the advance, there is no jump: inspect the
 		# short tail directly (excluding the wall just crossed, which the
 		# tail starts inside of) and let the tail verdict stand.
-		if (at + forward * PORTAL_ADVANCE_M).distance_squared_to(to) >= at.distance_squared_to(to):
+		if dir.length() <= PORTAL_ADVANCE_M:
 			return _inspect_tail(space, at, to, forward, through_portal, last_rid, exclude)
 		# #348: the jump must not skip geometry inside the advance interval.
-		# A wall thinner than PORTAL_ADVANCE_M sitting just behind the portal
-		# would be stepped over. Cast the skipped interval with the crossed
-		# wall excluded (the cast starts inside it): a further hit that is
-		# not part of a portal blocks; a further portal crossing is admitted
-		# here and classified by the next loop pass (including its door).
+		# Sweep the whole interval from the crossing with the crossed wall
+		# excluded: a non-portal hit blocks; each further portal crossing is
+		# door-checked, charged against the same budget, and the sweep
+		# continues from it until the full interval is verified.
 		var gap_end: Vector3 = at + forward * PORTAL_ADVANCE_M
-		var gap_exclude: Array[RID] = []
-		gap_exclude.append_array(exclude)
-		if last_rid.is_valid():
-			gap_exclude.append(last_rid)
-		var gap_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			at + forward * 0.001,
-			gap_end,
-			WORLD_MASK,
-			gap_exclude,
-		)
-		var gap_hit: Dictionary = space.intersect_ray(gap_q)
-		if not gap_hit.is_empty():
+		var gap_cursor: Vector3 = at
+		var gap_rid: RID = last_rid
+		var budget_spent: bool = false
+		while gap_cursor.distance_to(gap_end) > 0.000001:
+			var gap_exclude: Array[RID] = []
+			gap_exclude.append_array(exclude)
+			if gap_rid.is_valid():
+				gap_exclude.append(gap_rid)
+			var gap_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				gap_cursor + forward * 0.001,
+				gap_end,
+				WORLD_MASK,
+				gap_exclude,
+			)
+			var gap_hit: Dictionary = space.intersect_ray(gap_q)
+			if gap_hit.is_empty():
+				break
 			var gap_at: Vector3 = gap_hit.get("position", gap_end) as Vector3
 			if not point_in_portal(gap_at):
 				_blocks += 1
@@ -241,27 +246,29 @@ static func path(
 					"through_portal": through_portal,
 					"door": "",
 				}
-			# A second portal crossing sits inside the advance interval.
-			# Adopt it as this iteration's crossing (door-checked like any
-			# other) instead of stepping past it: the next loop pass
-			# re-casts from just past it with its RID excluded.
-			at = gap_at
-			last_rid = _collider_rid(gap_hit)
-			var gap_door: String = closed_door_at(at)
+			if passes_used >= MAX_PORTAL_PASSES:
+				budget_spent = true
+				break
+			var gap_door: String = closed_door_at(gap_at)
 			if gap_door != "":
 				_door_blocks += 1
 				_blocks += 1
 				return {
 					"clear": false,
 					"crossed": true,
-					"blocked_at": at,
+					"blocked_at": gap_at,
 					"through_portal": true,
 					"door": gap_door,
 				}
 			through_portal = true
 			_portal_passes += 1
-		# Continue toward `to` from just past the hit. The epsilon advance is
-		# what keeps the portal/collider from being re-hit at the start point.
+			passes_used += 1
+			gap_cursor = gap_at
+			gap_rid = _collider_rid(gap_hit)
+			last_rid = gap_rid
+		if budget_spent:
+			_pass_exhaustions += 1
+			return _inspect_tail(space, gap_cursor, to, forward, through_portal, gap_rid, exclude)
 		cursor = gap_end
 	# #348: the pass budget is exhausted. Count the exhaustion and inspect the
 	# remaining segment instead of failing open: a wall in the remainder
@@ -290,7 +297,7 @@ static func _inspect_tail(
 	ignore: RID,
 	exclude: Array[RID],
 ) -> Dictionary:
-	if origin.distance_squared_to(to) < 0.0001:
+	if origin.distance_squared_to(to) <= 0.000001:
 		_passes += 1
 		return {
 			"clear": true,

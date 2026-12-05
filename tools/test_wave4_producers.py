@@ -458,6 +458,77 @@ def test_h27() -> None:
         "OldManor.Set.Briefing" in facts and "Oldmanor.LootTheRoom" in facts,
         "H-H27 MatchQuest Set/LootTheRoom briefing rows present",
     )
+    # Synthetic fail-closed regression (#349 T13/T14): a token appearing
+    # only in Var2 must join the placeholder union over ALL variants, the
+    # record must be retained (not dropped), and validate_briefings must
+    # fail on it — while the carried Vault {Item} allowance still passes.
+    orig_table = pq.OLDMANOR_CLUES_TABLE
+    orig_facts_loader = pq.load_matchquest_facts
+    try:
+        with tempfile.TemporaryDirectory(prefix="test_wave4_h27_synth_") as tmp:
+            synth_path = Path(tmp) / "ST_Synthetic_OldManor.json"
+            synth_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "Name": "ST_Synthetic_OldManor",
+                            "StringTable": {
+                                "TableNamespace": "Synthetic",
+                                "KeysToEntries": {
+                                    "OldManor.Set.Briefing.Var1": "A plain letter.",
+                                    "OldManor.Set.Briefing.Var2": "A letter with {Unexpected}.",
+                                    "OldManor.Vault.Briefing.Var1": "Steal the {Item}.",
+                                    "OldManor.Vault.Briefing.Var2": "Take the {Item} quietly.",
+                                },
+                            },
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            pq.OLDMANOR_CLUES_TABLE = synth_path
+            pq.load_matchquest_facts = lambda warnings: {}
+            synth = pq.load_oldmanor_briefings(
+                {
+                    "Mission.OldManor.Set": {"id": "Mission.OldManor.Set"},
+                    "Mission.OldManor.Vault": {"id": "Mission.OldManor.Vault"},
+                },
+                [],
+            )
+            check(
+                "Mission.OldManor.Set" in synth,
+                "H-H27 synthetic Var2-token record retained despite uncarried gap",
+                repr(sorted(synth)),
+            )
+            check(
+                "Unexpected" in synth["Mission.OldManor.Set"]["placeholders"]
+                and "Unexpected"
+                in synth["Mission.OldManor.Set"]["unknown_placeholders"],
+                "H-H27 synthetic Var2-only {Unexpected} joins the all-variant union",
+                repr(synth["Mission.OldManor.Set"].get("placeholders")),
+            )
+            check(
+                synth["Mission.OldManor.Vault"]["placeholders"] == ["Item"]
+                and synth["Mission.OldManor.Vault"]["runtime_substitution_gap"]
+                == ["Item"],
+                "H-H27 synthetic Vault {Item} carried allowance preserved",
+                repr(synth["Mission.OldManor.Vault"].get("placeholders")),
+            )
+            synth_check = pq.validate_briefings(synth)
+            check(
+                not synth_check["ok"]
+                and any("Unexpected" in f for f in synth_check["failures"]),
+                "H-H27 synthetic uncarried Var2 token fails closed in validate_briefings",
+                repr(synth_check),
+            )
+            check(
+                any("OldManor.Vault" in c for c in synth_check.get("carried", [])),
+                "H-H27 synthetic Vault {Item} reported carried, not failed",
+                repr(synth_check.get("carried")),
+            )
+    finally:
+        pq.OLDMANOR_CLUES_TABLE = orig_table
+        pq.load_matchquest_facts = orig_facts_loader
 
 
 # ---------------------------------------------------------------- H-H28 ---

@@ -209,6 +209,25 @@ func _post_match_no_contract_checks() -> void:
 		"W4.25 cleanout keeps the zero rows under the No Contract label")
 	_check(clean_text.find("Mission Unsuccessful") >= 0,
 		"W4.26 cleanout keeps the Unsuccessful mission row")
+	# Captured run after a credited free-play escape in the same session:
+	# the stale credited detail must not supply earned rows.
+	gs.set("free_play", true)
+	gs.set("cleanout_run", false)
+	ss.set("_last_xp_award", {"awarded": 131, "calculated": 131, "reason": "credited",
+		"difficulty": 1, "contract_xp": 21, "mission_xp": 22, "extraction_xp": 83,
+		"time_xp": 7, "difficulty_mult": 1.0, "ftue_xp": 0,
+		"major_loot": {"count": 1, "xp": 6}, "minor_loot": {"count": 2, "xp": 4},
+		"matchmaking_bonus": 0, "coop_bonus": 0, "no_contract": true,
+		"xp_before": 1000, "xp_after": 1131, "level_before": 1, "level_after": 1})
+	scr.call("open_result", false, 0, {}, 0)
+	await _wait(2)
+	scr.call("set_page", 2)
+	await _wait(2)
+	var captured_text: String = _labels_text(scr)
+	_check(captured_text.find("Mission Unsuccessful") >= 0 and captured_text.find("+0") >= 0,
+		"W4.26b captured run after credited free-play shows zero/Unsuccessful rows")
+	_check(captured_text.find("+21") < 0 and captured_text.find("+83") < 0,
+		"W4.26c captured run does not reuse stale credited rows (+21/+83 absent)")
 	gs.set("free_play", free_snap)
 	gs.set("cleanout_run", clean_snap)
 	ss.set("_last_xp_award", xp_snap)

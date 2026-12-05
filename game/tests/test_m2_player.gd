@@ -326,12 +326,16 @@ func _run() -> void:
 	# H-H30: step the public engine entrypoint instead of the private tick.
 	# Two real physics frames run the same `_physics_process` hang-hold path
 	# (position frozen, progress frozen without RMB) with live deltas.
+	# Scoped physics re-enable: the suite disables player physics at setup
+	# (line ~116); the hang-hold path only runs with it on.
+	player.set_physics_process(true)
 	await physics_frame
 	await physics_frame
 	var release_ok: bool = player.get("is_wire_hanging") == true \
 		and (player as Node3D).global_position.distance_to(hold_pos) < 0.001 \
 		and is_equal_approx(float(player.get("crank_progress")), hold_prog) \
 		and cable_node != null and cable_node.visible
+	player.set_physics_process(false)
 	player.test_begin_wire_crank() # re-press resumes the same channel
 	var resume_ok: bool = player.get("is_wire_hanging") == true and player.is_test_cranking() == true \
 		and is_equal_approx(float(player.get("crank_progress")), hold_prog)

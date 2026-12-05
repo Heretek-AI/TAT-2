@@ -992,7 +992,13 @@ def load_oldmanor_briefings(
     for mission_id, variants in grouped.items():
         variants.sort(key=lambda v: v[0])
         var_n, first_key, first_text = variants[0]
-        placeholders = sorted(set(re.findall(r"\{([A-Za-z0-9_]+)\}", first_text)))
+        placeholders = sorted(
+            {
+                p
+                for _v, _k, text in variants
+                for p in re.findall(r"\{([A-Za-z0-9_]+)\}", text)
+            }
+        )
         unknown = [p for p in placeholders if p not in BRIEFING_PLACEHOLDERS]
         carried = CARRIED_UNKNOWN_PLACEHOLDERS.get(mission_id, {})
         carried_names = set(carried.get("placeholders", []))
@@ -1033,9 +1039,8 @@ def load_oldmanor_briefings(
         if gap:
             warnings.append(
                 f"{mission_id} briefing has uncarried placeholders {gap}; "
-                "no briefing emitted for this mission"
+                "record retained so validate_briefings fails closed"
             )
-            continue
         out[mission_id] = rec
     return dict(sorted(out.items()))
 

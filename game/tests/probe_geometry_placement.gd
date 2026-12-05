@@ -8,7 +8,7 @@ extends SceneTree
 ## counts), so a producer regression moves these numbers.
 ##
 ## Run:
-##   tools/godot --headless --path game --script res://tests/probe_geometry_placement.gd
+##   tools/godot --headless --path game --script res://tests/probe_geometry_placement.gd -- --load-map
 ##
 ## Findings covered: RE-B-01 (streaming graph), RE-B-03 (FTUE double load),
 ## RE-B-04 (splines), RE-P-08 (mirrored bases), RE-P-09 (duplicate drops),

@@ -2459,6 +2459,11 @@ func _apply_highlight_recursive(node: Node, mat: Material) -> void:
 
 
 func _update_indicator() -> void:
+	# H-M16-OPEN (carried): the alert markers stay ASCII Label3D glyphs
+	# (?/!/!!/ZZZ) with the C1 suspicion fill + state colors. No authored
+	# marker mesh exists in the dump, so there is no authored glyph to bind;
+	# replacing Label3D would invent art. Carried until authored marker assets
+	# are identified. Hip spotlight + baton VFX LANDED (C1, proof-of-fixed).
 	# Lane C1 (#337): hip light follows KO; suspicion fill follows detection.
 	_update_hip_light()
 	_update_alert_fill()

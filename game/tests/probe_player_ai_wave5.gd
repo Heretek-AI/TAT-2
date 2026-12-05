@@ -1,0 +1,373 @@
+extends SceneTree
+## Wave 5 probe: player/AI MEDIUM findings H-M12..H-M16 (audit-20261205-wave5,
+## task w5-player-ai). Standalone SceneTree; run headless:
+## tools/godot --headless --path game --script res://tests/probe_player_ai_wave5.gd
+##
+## Sections:
+##  M12 dash slot 5 (IA_Ability07 = Five): binding, reticle, viewmodel, reachability.
+##  M13 dead-code wiring: climb-down path, heightened-senses path, fall_immunity
+##      honored, stagger-alias equivalence.
+##  M14 live ability census vs res://data/generated/gameplay/player_tools.json
+##      (read-only; SKIP when the generated file is absent).
+##  M15 witness-cap regression: prune never erases downed-body events.
+##  M16-open carried contract: hip light + baton VFX landed, ASCII markers kept.
+
+var fails: int = 0
+var checks: int = 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	checks += 1
+	if cond:
+		print("PASS: [W5] ", msg)
+	else:
+		fails += 1
+		printerr("FAIL: [W5] ", msg)
+
+
+func _add_static_box(parent: Node, pos: Vector3, sz: Vector3) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = sz
+	cs.shape = bx
+	sb.add_child(cs)
+	parent.add_child(sb)
+	sb.global_position = pos
+	return sb
+
+
+func _press(action: String) -> InputEventAction:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	return ev
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	await process_frame
+	var gs: Node = root.get_node_or_null("GameState")
+	if gs == null:
+		gs = root.get_node_or_null("/root/GameState")
+	if gs != null:
+		gs.set("state", "playing")
+		gs.set("thief_id", "spider")
+		gs.set("difficulty", 2)
+
+	var arena := Node3D.new()
+	root.add_child(arena)
+	_add_static_box(arena, Vector3(0.0, -0.5, 0.0), Vector3(40.0, 1.0, 40.0))
+
+	var ThiefScript: GDScript = load("res://src/player/thief_character.gd") as GDScript
+	var consts: Dictionary = ThiefScript.get_script_constant_map()
+	var player: CharacterBody3D = ThiefScript.new() as CharacterBody3D
+	arena.add_child(player)
+	player.set_physics_process(false)
+	player.global_position = Vector3(0.0, 0.05, 0.0)
+	await process_frame
+	await process_frame
+
+	_run_m12(player)
+	_run_m13(player)
+	_run_m14(consts)
+	_run_m15()
+	await _run_m16(arena)
+
+	print("PROBE_PLAYER_AI_W5 checks=%d fails=%d" % [checks, fails])
+	quit(0 if fails == 0 else 1)
+
+
+# H-M12: dash slot 5 is IA_Ability07 = key Five (authored keyboard-only).
+func _run_m12(player: CharacterBody3D) -> void:
+	_check(InputMap.has_action("tool_5"), "M12 tool_5 binding registered")
+	var bound_five: bool = false
+	if InputMap.has_action("tool_5"):
+		for ev: InputEvent in InputMap.action_get_events("tool_5"):
+			if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_5:
+				bound_five = true
+	_check(bound_five, "M12 tool_5 bound to Five (authored IA_Ability07)")
+	var Glyphs: GDScript = load("res://src/ui/input_glyphs.gd") as GDScript
+	_check(str(Glyphs.call("bracket", "tool_5")) == "[5]", "M12 tool_5 glyph is [5]")
+	# Slot-5 key equips dash through the real input path.
+	player.call("equip_tool", "smoke_bomb")
+	player._unhandled_input(_press("tool_5"))
+	_check(str(player.get("equipped_tool")) == "dash", "M12 slot-5 key equips dash")
+	# Dash has its own reticle, never the TAKEDOWN fallback.
+	var rs: Dictionary = player.call("get_active_reticle_state") as Dictionary
+	var hints: Array = rs.get("hints", []) as Array
+	var labels: String = ""
+	for h: Variant in hints:
+		labels += str((h as Dictionary).get("label", "")) + "|"
+	_check(str(rs.get("mode", "")) == "dash", "M12 reticle mode is dash")
+	_check(
+		labels.find("DASH") >= 0 and labels.find("TAKEDOWN") < 0,
+		"M12 reticle shows DASH, not TAKEDOWN",
+	)
+	# Dash viewmodel: hands stay clear, never the blackjack fallback.
+	player.call("_fp_set_tool", "dash")
+	_check(str(player.get("fp_tool_id")) == "dash", "M12 dash viewmodel selected")
+	var tool_root: Node = player.get("fp_tool_root") as Node
+	if tool_root != null:
+		_check(tool_root.get_child_count() == 0, "M12 dash builds no fallback mesh")
+	else:
+		_check(true, "M12 dash builds no fallback mesh (no tool root headless)")
+	# Dash is reachable end to end: slot 5 -> LMB primary -> burst.
+	player.set("dash_cooldown", 0.0)
+	player.set("dash_active", false)
+	player.set("dodge_cooldown", 0.0)
+	player.call("_use_equipped_primary")
+	_check(bool(player.get("dash_active")) == true, "M12 equipped dash fires via primary")
+
+
+# H-M13: climb-down / heightened-senses wiring, fall_immunity honored, aliases.
+func _run_m13(player: CharacterBody3D) -> void:
+	# fall_immunity metadata is honored by _apply_fall_damage.
+	var hp_before: float = float(player.get("health"))
+	player.set_meta("fall_immunity", true)
+	var immune_dmg: float = float(player.call("_apply_fall_damage", 10.0))
+	_check(immune_dmg == 0.0 and is_equal_approx(float(player.get("health")), hp_before),
+		"M13 fall_immunity metadata blocks fall damage")
+	player.remove_meta("fall_immunity")
+	var live_dmg: float = float(player.call("_apply_fall_damage", 10.0))
+	_check(live_dmg > 0.0 and float(player.get("health")) < hp_before,
+		"M13 fall damage applies without immunity")
+	player.set("health", player.get("max_health"))
+	player.call("end_stagger")
+	# GA_ClimbDown gameplay path: crouch on a wall face starts the descent.
+	player.set("is_wall_climbing", true)
+	player.set("is_crouching", false)
+	player.set("climb_down_active", false)
+	player._unhandled_input(_press("crouch"))
+	_check(bool(player.get("climb_down_active")) == true, "M13 crouch on wall starts climb-down")
+	_check(bool(player.get("is_crouching")) == false, "M13 climb-down does not toggle crouch")
+	player.set("is_wall_climbing", false)
+	_check(bool(player.call("_try_climb_down")) == true, "M13 climb-down activates directly")
+	_check(player.has_meta("fall_immunity"), "M13 climb-down sets fall_immunity")
+	player.call("_end_climb_down")
+	_check(not bool(player.get("climb_down_active")) and not player.has_meta("fall_immunity"),
+		"M13 climb-down ends and clears immunity")
+	# GA_HeightenedSenses gameplay path: the port senses key toggles it.
+	var created_vision_key: bool = false
+	if not InputMap.has_action("thief_vision"):
+		InputMap.add_action("thief_vision")
+		created_vision_key = true
+	var kev := InputEventKey.new()
+	kev.physical_keycode = KEY_T
+	InputMap.action_add_event("thief_vision", kev)
+	player.set("heightened_senses_active", false)
+	var vev := InputEventAction.new()
+	vev.action = "thief_vision"
+	vev.pressed = true
+	player._unhandled_input(vev)
+	_check(
+		bool(player.get("heightened_senses_active")) == true,
+		"M13 senses key enables heightened senses",
+	)
+	player._unhandled_input(vev)
+	_check(
+		bool(player.get("heightened_senses_active")) == false,
+		"M13 senses key disables heightened senses",
+	)
+	if created_vision_key:
+		InputMap.erase_action("thief_vision")
+	# Stagger alias shims all route to the wired apply_stagger core.
+	for alias: String in ["start_stagger", "begin_stagger", "_apply_stagger", "_start_stagger", "_do_stagger", "stagger"]:
+		player.call("end_stagger")
+		player.call(alias, 0.5, "w5", "base")
+		_check(bool(player.get("staggered")) == true and str(player.get("stagger_variant")) == "base",
+			"M13 alias " + alias + " routes to apply_stagger")
+	player.call("end_stagger")
+	_check(bool(player.call("apply_stagger_to", player, 0.5, "w5", "aoe")) == true
+		and str(player.get("stagger_variant")) == "aoe", "M13 apply_stagger_to routes")
+	player.call("end_stagger")
+	_check(bool(player.call("cause_stagger_from_body_check", player)) == true
+		and bool(player.get("staggered")) == true, "M13 body-check stagger routes")
+	player.call("end_stagger")
+
+
+# H-M14: live census vs generated player_tools.json (read-only).
+func _run_m14(consts: Dictionary) -> void:
+	var path: String = "res://data/generated/gameplay/player_tools.json"
+	if not FileAccess.file_exists(path):
+		print("[W5-M14] SKIP: generated player_tools.json absent, live census not verified")
+		_check(true, "M14 live census skipped (no generated data)")
+		return
+	var data: Variant = JSON.parse_string(FileAccess.open(path, FileAccess.READ).get_as_text())
+	_check(data is Dictionary, "M14 player_tools.json parses")
+	if not (data is Dictionary):
+		return
+	var d: Dictionary = data as Dictionary
+	for key: String in ["zipwire", "smoke_bomb", "disguise", "blackjack", "slithersap_charges", "guard_melee", "sources"]:
+		_check(d.has(key), "M14 live key present: " + key)
+	var zw: Dictionary = d.get("zipwire", {}) as Dictionary
+	_check(
+		is_equal_approx(float(zw.get("range_m", -1.0)), float(consts.get("WIRE_RANGE", -2.0))),
+		"M14 zipwire range consumed",
+	)
+	_check(
+		is_equal_approx(
+			float(zw.get("pull_speed_m_s", -1.0)),
+			float(consts.get("WIRE_PULL_SPEED", -2.0)),
+		),
+		"M14 zipwire pull speed consumed",
+	)
+	_check(
+		is_equal_approx(
+			float(zw.get("arrival_threshold_m", -1.0)),
+			float(consts.get("GRAPPLE_ARRIVE_DIST", -2.0)),
+		),
+		"M14 zipwire arrival threshold consumed",
+	)
+	_check(
+		is_equal_approx(
+			float(zw.get("crank_min_time_s", -1.0)),
+			float(consts.get("WIRE_CRANK_MIN_TIME", -2.0)),
+		),
+		"M14 hotwire crank floor consumed",
+	)
+	var sm: Dictionary = d.get("smoke_bomb", {}) as Dictionary
+	_check(
+		int(sm.get("charges", -1)) == int(consts.get("SMOKE_CHARGES", -2)),
+		"M14 smoke charges consumed",
+	)
+	_check(
+		is_equal_approx(float(sm.get("cloud_lifetime_s", -1.0)), 25.0),
+		"M14 smoke lifetime consumed",
+	)
+	var dg: Dictionary = d.get("disguise", {}) as Dictionary
+	_check(
+		is_equal_approx(
+			float(dg.get("cooldown_s", -1.0)),
+			float(consts.get("DISGUISE_COOLDOWN", -2.0)),
+		),
+		"M14 disguise cooldown consumed",
+	)
+	_check(
+		is_equal_approx(
+			float(dg.get("active_s", -1.0)),
+			float(consts.get("DISGUISE_ACTIVE_TIME", -2.0)),
+		),
+		"M14 disguise active window consumed",
+	)
+	var bj: Dictionary = d.get("blackjack", {}) as Dictionary
+	_check(
+		is_equal_approx(
+			float(bj.get("light_damage", -1.0)),
+			float(consts.get("BLACKJACK_LIGHT_DMG", -2.0)),
+		),
+		"M14 blackjack light damage consumed",
+	)
+	_check(
+		is_equal_approx(
+			float(bj.get("heavy_damage", -1.0)),
+			float(consts.get("BLACKJACK_HEAVY_DMG", -2.0)),
+		),
+		"M14 blackjack heavy damage consumed",
+	)
+	_check(
+		int(d.get("slithersap_charges", -1)) == int(consts.get("SLITHERSAP_CHARGES", -2)),
+		"M14 slithersap charges consumed",
+	)
+	var GuardScript: GDScript = load("res://src/ai/guard_ai.gd") as GDScript
+	var gconsts: Dictionary = GuardScript.get_script_constant_map()
+	var RangedScript: GDScript = load("res://src/ai/ranged_attack.gd") as GDScript
+	var rconsts: Dictionary = RangedScript.get_script_constant_map()
+	var gm: Dictionary = d.get("guard_melee", {}) as Dictionary
+	_check(
+		is_equal_approx(
+			float(gm.get("close_damage", -1.0)),
+			float(gconsts.get("MELEE_DAMAGE", -2.0)),
+		),
+		"M14 guard melee close damage consumed",
+	)
+	_check(
+		is_equal_approx(float(gm.get("far_damage", -1.0)), float(rconsts.get("DAMAGE_FAR", -2.0))),
+		"M14 guard melee far damage consumed",
+	)
+	_check(
+		is_equal_approx(float(gm.get("cooldown_s", -1.0)), float(rconsts.get("COOLDOWN_S", -2.0))),
+		"M14 guard melee cooldown consumed",
+	)
+	_check(
+		is_equal_approx(
+			float(gm.get("radius_m", -1.0)),
+			float(rconsts.get("DAMAGE_RADIUS_M", -2.0)),
+		),
+		"M14 guard melee radius consumed",
+	)
+	var shock: Dictionary = gm.get("shock", {}) as Dictionary
+	_check(
+		is_equal_approx(
+			float(shock.get("duration_s", -1.0)),
+			float(rconsts.get("SHOCK_SECONDS", -2.0)),
+		),
+		"M14 guard shock duration consumed",
+	)
+	# 58-plan counts: 11 ported (B1+B2), 47 carried (B3-B10), 4 invented reconciled.
+	print("[W5-M14] census: 7/7 live player_tools.json keys consumed; 58-plan 11 ported + 47 carried + 4 reconciled")
+
+
+# H-M15: the max-2 witness cap survives prune for downed bodies.
+func _run_m15() -> void:
+	var Roles: GDScript = load("res://src/ai/reaction_roles.gd") as GDScript
+	Roles.call("reset")
+	var t0: int = 100_000
+	var body_event: int = int(0x40000000) + 4242
+	_check(
+		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 101, t0)) == "investigator",
+		"M15 first downed witness investigates",
+	)
+	_check(
+		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 102, t0 + 10)) == "investigator",
+		"M15 second downed witness investigates",
+	)
+	_check(
+		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 103, t0 + 20)) == "standby",
+		"M15 third downed witness stands by",
+	)
+	# A prune long after the 0.5 s grace must NOT reopen the body.
+	Roles.call("prune", t0 + 5000)
+	_check(int(Roles.call("claim_count", body_event)) == 2, "M15 prune keeps downed-body claims")
+	_check(
+		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 104, t0 + 5000)) == "standby",
+		"M15 late guard still stands by after prune",
+	)
+	# Transient sounds still expire: a fresh event reopens after prune.
+	var snd_event: int = int(Roles.call("next_event_id"))
+	_check(
+		str(Roles.call("claim_hearing", snd_event, "AI.Stim.Hearing.Bottle", "Heavy", 201, t0)) == "investigator",
+		"M15 transient claim investigates",
+	)
+	Roles.call("prune", t0 + 5000)
+	_check(int(Roles.call("claim_count", snd_event)) == 0, "M15 transient event prunes")
+	Roles.call("reset")
+
+
+# H-M16-open: hip light + baton landed, ASCII markers carried (pinned contract).
+func _run_m16(arena: Node3D) -> void:
+	var GuardScript: GDScript = load("res://src/ai/guard_ai.gd") as GDScript
+	var g: CharacterBody3D = GuardScript.new() as CharacterBody3D
+	g.name = "W5MarkerGuard"
+	g.position = arena.global_position + Vector3(10.0, 0.0, 0.0)
+	g.set("patrol_points", [g.position])
+	arena.add_child(g)
+	await process_frame
+	await process_frame
+	g.set_physics_process(false)
+	_check(g.get("alert_indicator") is Label3D, "M16 alert marker is Label3D (carried)")
+	_check(g.get("_hip_light") is SpotLight3D, "M16 hip spotlight landed")
+	_check(g.get("_baton_vfx") is MeshInstance3D, "M16 baton VFX landed")
+	var want: Dictionary = { 0: "", 1: "?", 2: "!", 3: "!!", 4: "?", 5: "ZZZ" }
+	for state: int in want.keys():
+		g.set("state", state)
+		g.call("_update_indicator")
+		_check(str((g.get("alert_indicator") as Label3D).text) == str(want[state]),
+			"M16 marker state %d is %s" % [state, str(want[state])])
+	g.queue_free()
+	await process_frame

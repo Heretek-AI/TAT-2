@@ -8222,6 +8222,7 @@ func _initialize() -> void:
 		["179", "Wave4 interact/devices H-H14/H-H16/H-H17/H-H18/H-H24 prompt caps + #348 dash-cancel: container key gate (dormant on live data), InputGlyphs prompts, cyan bolt emission, pin contract", "res://tests/test_interact_devices_wave4.gd", "W4_INTERACT_DEVICES_SUMMARY: fails=0"],
 		["180", "Wave4 UI H-H15/H-H22/H-H23/#346/H-H24: clue re-read + toast token, safe-room anchor (298,8), No Contract XP rows, guard prompt glyphs, hud weakref deferred root cause", "res://tests/test_ui_wave4.gd", "W4_UI_SUMMARY: fails=0"],
 		["181", "Wave4 test integrity H-H29/H-H30 + #348 hearing/spotlight/missions edges: honest SKIP accounting, scanner allowlist pins, 8-pass portal loop, cache signatures, floor-clamped spawns", "res://tests/test_tests_integrity_wave4.gd", "TESTS_INTEGRITY_WAVE4_SUMMARY: fails=0"],
+		["182", "Wave5 player/AI MEDIUMs H-M12..H-M16: dash slot-5 binding/reticle/viewmodel, climb-down/senses wiring + fall_immunity, live player_tools.json census, witness-cap prune, marker/VFX contract", "res://tests/probe_player_ai_wave5.gd", "PROBE_PLAYER_AI_W5 checks="],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

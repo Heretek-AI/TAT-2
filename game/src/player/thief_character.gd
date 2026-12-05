@@ -656,6 +656,7 @@ func _ready() -> void:
 	add_to_group("player")
 	collision_layer = 2
 	collision_mask = 1 | 4 | WARD_BLOCKER_LAYER
+	_ensure_dash_binding()
 	_input_ctx = get_node_or_null("/root/InputContext")
 	_apply_tuning()
 	_build_body()
@@ -666,6 +667,21 @@ func _ready() -> void:
 		AudioManager.set_state("Player_Downed", "Normal")
 	if not OS.has_feature("headless") and DisplayServer.get_name() != "headless" and not MobileProfile.is_mobile():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## H-M12: authored slot 5 is IA_Ability07 = key Five (keyboard-only; the dump
+## carries no gamepad key for Five, so the port is keyboard-only too).
+## project.godot pins tool_1..4, so the port registers tool_5 at runtime from
+## the same table shape instead of editing the shipped input map. Public
+## rebinding still sees the action once registered (InputMap.has_action).
+func _ensure_dash_binding() -> void:
+	if InputMap.has_action("tool_5"):
+		return
+	InputMap.add_action("tool_5")
+	InputMap.action_set_deadzone("tool_5", 0.2)
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_5
+	InputMap.action_add_event("tool_5", ev)
 
 
 func _exit_tree() -> void:
@@ -904,7 +920,10 @@ func _note_air_link_start() -> void:
 		_fall_immunity_revoked = true
 		push_warning("[thief] fall immunity revoked: ", _air_grapple_chains, " consecutive air links (UE path: none; retained tuning AIR_GRAPPLE_CHAIN_LIMIT=", AIR_GRAPPLE_CHAIN_LIMIT, ")")
 func _apply_fall_damage(drop_m: float) -> float:
-	if (is_grappling or is_wire_hanging or astral_active) and not _fall_immunity_revoked:
+	# H-M13: honor the climb-down immunity metadata. _try_climb_down sets
+	# fall_immunity for the controlled descent; without this read the flag was
+	# write-only and descents paid full fall damage.
+	if (is_grappling or is_wire_hanging or astral_active or has_meta("fall_immunity")) and not _fall_immunity_revoked:
 		return 0.0
 	if _fall_immunity_revoked:
 		push_warning("[thief] fall immunity revoked after ", _air_grapple_chains, " chained air engagements (no UE immunity chain source; retained tuning AIR_GRAPPLE_CHAIN_LIMIT=", AIR_GRAPPLE_CHAIN_LIMIT, ")")
@@ -939,6 +958,7 @@ func _track_fall_state() -> void:
 		if not is_grappling and not is_wire_hanging and not astral_active:
 			_air_grapple_chains = 0
 			_fall_immunity_revoked = false
+		_end_climb_down() # H-M13: a landing ends the controlled descent.
 	else:
 		if is_grappling or is_wire_hanging or astral_active:
 			_fall_peak_y = global_position.y
@@ -1184,6 +1204,7 @@ func apply_saved_settings(sync_cam: bool = false) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	_ensure_dash_binding() # H-M12: keep slot 5 registered across rebinder rebuilds.
 	# C1 debug toggles (F6 NPR ink, F7 SNN painterly). Defaults stay off;
 	# the authored MPC_Painterly Effect Intensity is 0.0.
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
@@ -1215,7 +1236,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif stamina >= SPRINT_START_STAMINA:
 			_sprint_toggled = true
 	if event.is_action_pressed("crouch"):
-		is_crouching = not is_crouching
+		# H-M13: GA_ClimbDown. Crouch on a wall face starts a controlled
+		# descent instead of toggling crouch (the climb tick refuses crouched
+		# climbing, so a plain toggle would just detach and drop).
+		if is_wall_climbing and not climb_down_active:
+			_try_climb_down()
+		else:
+			is_crouching = not is_crouching
 		var cap: CapsuleShape3D = col_shape.shape as CapsuleShape3D
 		if cap != null:
 			cap.height = BODY_HEIGHT_CROUCH if is_crouching else CAPSULE_HALF_HEIGHT_M * 2.0
@@ -1282,6 +1309,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			equip_tool(_slot3_subtool)
 	elif event.is_action_pressed("tool_4"):
 		equip_tool("vistara_diamond")
+	elif event.is_action_pressed("tool_5"):
+		# H-M12: authored slot 5 (IA_Ability07 = Five) equips the dash burst.
+		equip_tool("dash")
 	elif event.is_action_pressed("primary_action"):
 		if equipped_tool == "zipwire" and (is_grappling or is_wire_hanging or _wire_arrival_grace > 0.0):
 			# LMB hold cranks the cable (GA_Hotwire_Crank = AbilityActionPrimaryHold).
@@ -1310,10 +1340,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _is_cranking:
 			_end_wire_crank(false)
 	elif InputMap.has_action("thief_vision") and event.is_action_pressed("thief_vision"):
-		# Port-only manual vision toggle, unbound by default: the authored build
-		# has no manual vision key (vision comes from equipping the Vistara
-		# Diamond, tool_4). Kept as a hook for accessibility/debug.
+		# Port-only manual senses toggle, unbound by default: the authored build
+		# has no manual senses key (sight comes from equipping the Vistara
+		# Diamond, tool_4). H-M13 wires GA_HeightenedSenses here so the ability
+		# has a gameplay path: one key toggles both the manual vision hook and
+		# the authored Listening audio state for accessibility/debug.
 		_manual_vision_active = not _manual_vision_active
+		_toggle_heightened_senses()
 		_sync_thief_vision()
 
 
@@ -1623,6 +1656,10 @@ func get_active_reticle_state() -> Dictionary:
 			# colour keys (MI_XrayGuard is red-only 0.109/0/0.0044 + 5/0/0);
 			# missing assets: Vistara scan VFX + green guard xray material/ramp.
 			hints.append({"key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true})
+		"dash":
+			# H-M12: slot 5 has its own reticle (DASH [5]), never the TAKEDOWN fallback.
+			target_valid = dash_cooldown <= 0.0 and not _is_carrying()
+			hints.append({"key": InputGlyphs.bracket("tool_5"), "label": "DASH", "enabled": target_valid})
 		_:
 			target_valid = is_inside_tree() and _find_nearest_guard(BLACKJACK_REACH_M) != null
 			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "TAKEDOWN", "enabled": true})
@@ -2844,6 +2881,19 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	is_wall_climbing = true
 	if not was_climbing:
 		_fp_play_action("climb_wall")
+	if climb_down_active:
+		# H-M13: GA_ClimbDown controlled descent. The wall is still validated
+		# above, so losing the face ends the descent through the normal
+		# detach path; jump cancels into the normal jump branch below.
+		if Input.is_action_just_pressed("jump"):
+			_end_climb_down()
+			is_wall_climbing = false
+			return false
+		velocity.y = -2.0
+		velocity.x = -wn.x * 0.5
+		velocity.z = -wn.z * 0.5
+		_fall_peak_y = global_position.y
+		return is_wall_climbing
 	# R10: GE_CarryingLargeCarryLoot_Climbing multiplies the authored climb
 	# speed by 0.3 while a large-carry relic is on the shoulder.
 	velocity.y = move_toward(velocity.y, climb_speed * LootInventoryScript.carry_climb_multiplier(), WALL_CLIMB_ACCEL * delta)
@@ -3821,6 +3871,15 @@ func _update_heightened_senses() -> void:
 		am.call("set_state", "Player_HeightenedSenses", state)
 
 # B2 authored stagger/combat abilities (issue #276).
+## H-M13 caller census (full repo, not just player/): the core apply_stagger /
+## end_stagger HAVE gameplay callers (guard_ai.gd:888 guard melee, ranged_attack.gd:155
+## guard ranged, thief line ~3060 fall damage, cause_stagger_from_body_check).
+## The thin aliases below (start/begin/_apply/_start/_do/stagger, the five
+## apply_stagger_* variant shims, _end/is/get/caused/apply_to) have no gameplay
+## callers outside probes; they are kept as delegate shims (no divergent logic:
+## every one forwards to apply_stagger) and pinned by probe_abilities_b2 +
+## probe_player_ai_wave5. _apply_fall_damage honors the fall_immunity metadata
+## set by _try_climb_down.
 func _set_stagger_variant(variant: String, active: bool) -> void:
 	staggered_base_active = (variant == "base") and active
 	staggered_aoe_active = (variant == "aoe") and active
@@ -5113,6 +5172,10 @@ func _fp_set_tool(tool_id: String) -> void:
 			_build_fp_sap_fallback()
 		"fairy":
 			_build_fp_fairy_fallback()
+		"dash":
+			# H-M12: the dash is a body burst with no authored tool mesh; hands
+			# stay clear rather than showing the wrong blackjack fallback.
+			pass
 		_:
 			_build_fp_blackjack_fallback()
 

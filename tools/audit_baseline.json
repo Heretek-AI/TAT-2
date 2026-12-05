@@ -303,11 +303,11 @@
           "bytes": 2138775,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796435599.3291886,
+          "newest_mtime": 1796450689.3101387,
           "sha256": "731eb938ee794edc21eb086babe1709506a23f0805c553ed3f624b122f8cb615"
         }
       },
-      "sha256": "0013f6dfe96054896d28e3208578cdadf101ff205cadd7fd6076d7772e8576ef"
+      "sha256": "1dfea34f30b9b32acb6ec901d6c66a1d63c2e6f201b1944398a2855fb67e480b"
     },
     "tools/parse_gameplay.py": {
       "command": "python3 tools/parse_gameplay.py",
@@ -317,7 +317,7 @@
           "bytes": 6476118,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796435599.3291886,
+          "newest_mtime": 1796450689.3101387,
           "sha256": "4b21fe337255350a7e2cd79d337a7e6b42f244cb8d8bad091342500ae3c4d68a"
         }
       },
@@ -533,7 +533,7 @@
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796435570.847624,
+          "newest_mtime": 1796380918.0786376,
           "sha256": "1ae8f94fac21ce7e4b69d70a8ebee99944d0bf497ac22e9c44d154eabbd5ac2b"
         }
       },
@@ -567,7 +567,7 @@
           "bytes": 6476118,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796435599.3291886,
+          "newest_mtime": 1796450689.3101387,
           "sha256": "4b21fe337255350a7e2cd79d337a7e6b42f244cb8d8bad091342500ae3c4d68a"
         },
         "gen:levels": {
@@ -694,9 +694,9 @@
   },
   "provenance": {
     "extractor_binary": {
-      "binary_mtime": 1796436307.699873,
+      "binary_mtime": 1796432997.9971,
       "bytes": 78192,
-      "newest_source_mtime": 1796435570.8830912,
+      "newest_source_mtime": 1796185230.0796647,
       "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
       "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
     },
@@ -708,27 +708,6 @@
   },
   "python": "3.10+",
   "refresh_log": [
-    {
-      "notes": [
-        "baseline: output content changed for tools/parse_tables.py: gen:gameplay (refresh accepted)",
-        "baseline: tools/parse_audio_control.py source drift accepted by refresh (newest output 2026-11-27 14:37)",
-        "baseline: output content changed for tools/parse_audio_control.py: gen:audio_control.json (refresh accepted)",
-        "baseline: output content changed for tools/parse_gameplay.py: gen:gameplay (refresh accepted)",
-        "baseline: tools/parse_containers.py source drift accepted by refresh (newest output 2026-11-27 14:35)",
-        "baseline: output content changed for tools/parse_containers.py: gen:gameplay/containers.json (refresh accepted)",
-        "baseline: output content changed for tools/parse_state_tree.py: root:docs/reports/w5e-guard-state-tree.md (refresh accepted)",
-        "baseline: tools/parse_weather.py source drift accepted by refresh (newest output 2026-11-27 14:36)",
-        "baseline: output content changed for tools/parse_weather.py: gen:weather (refresh accepted)",
-        "baseline: new producer tools/parse_cubemap.py accepted by refresh",
-        "baseline: new producer tools/parse_nav.py accepted by refresh",
-        "baseline: new producer tools/parse_stealthball_array.py accepted by refresh",
-        "baseline: infrastructure change accepted: root:Makefile",
-        "baseline: infrastructure change accepted: root:tools/tat-extract/Exporter.cs",
-        "baseline: infrastructure change accepted: root:tools/tat-extract/Program.cs"
-      ],
-      "reason": "P4.1 AEM/cubemap + nav + audio + GC + UI producers; regenerated after make normalize at the phase 1/2 integration",
-      "utc": "2026-11-27T19:39:53Z"
-    },
     {
       "notes": [
         "baseline: output content changed for tools/parse_tables.py: gen:levels, gen:gameplay (refresh accepted)",
@@ -968,6 +947,13 @@
       ],
       "reason": "Wave 4 H-H25-H-H28 producer fixes regenerated via the six changed producers",
       "utc": "2026-12-05T02:27:57Z"
+    },
+    {
+      "notes": [
+        "baseline: tools/parse_devices.py source drift accepted by refresh (newest output 2026-12-05 01:04)"
+      ],
+      "reason": "Wave 4 review: parse_devices device-param census (16 IGNORED_DEVICE_PARAMS) \u2014 regenerated via parse_devices on real main checkout at eeb742d0",
+      "utc": "2026-12-05T06:05:07Z"
     }
   ],
   "tool_versions": {
@@ -977,5 +963,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-12-05T02:27:57Z"
+  "written_utc": "2026-12-05T06:05:07Z"
 }

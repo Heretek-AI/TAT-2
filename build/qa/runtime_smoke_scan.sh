@@ -13,10 +13,19 @@
 #     renders `push_error()` as `USER ERROR: <msg>` + an `at:` follow-up, so the
 #     `ERROR:` match covers script, shader, push_error and engine errors in one
 #     count; each matching LINE is counted once.
-#   * lines matched by the embedded teardown allowlist (plus an optional local
-#     `runtime_smoke_allowlist.txt`) are subtracted. The embedded list is
-#     teardown/exit noise only and documented per entry; it lives in the script
-#     because `.gitignore` ignores `build/qa/*.txt`.
+#   * lines matched by the embedded teardown allowlist (plus the optional
+#     sibling `runtime_smoke_allowlist.txt` referenced by `$ALLOW` below) are
+#     subtracted. The embedded list is teardown/exit noise only and documented
+#     per entry; it lives in the script because `.gitignore` ignores
+#     `build/qa/*.txt`.
+#
+# H-H29a: `$ALLOW` is live, not dead. When a sibling
+# `runtime_smoke_allowlist.txt` exists next to this script, its non-comment,
+# non-empty lines are appended to the pattern set (one extended regex per
+# line). The inline fd-null allowance was removed: `Parameter "fd" is null`
+# is a real engine error class and must be counted, not blanket-allowed. A
+# local run that still sees fd-null noise records it in its own (git-ignored)
+# `$ALLOW` file with a reason instead of hiding it in the committed script.
 #   * the mission must report `TAT-2 mission_ready` at least once.
 #
 # The log is never moved or deleted here; the caller commits it.
@@ -58,14 +67,22 @@ PATTERNS="$(mktemp -t tat2-smoke-allow-XXXXXX)" || exit 2
 trap 'rm -f "$PATTERNS"' EXIT
 # Embedded defaults, because `.gitignore:25` ignores `build/qa/*` except
 # `.gd/.sh/.py`: a sibling `runtime_smoke_allowlist.txt` would never be
-# committed, and the teardown families below are known-good. The external file
-# (when a local run creates one) appends site-specific patterns.
+# committed, and the teardown families below are known-good. H-H29a: the
+# external file (when a local run creates one) appends site-specific patterns;
+# `$ALLOW` is read here, not just defined. One extended regex per line;
+# blank lines and `#` comments are ignored. The unconditional
+# `Parameter "fd" is null` allowance was removed (H-H29a): fd-null is a real
+# error class and must fail the scan until a local `$ALLOW` entry justifies
+# it for that run.
 cat >"$PATTERNS" <<'ALLOW'
 ^ERROR: [0-9]+ resources? still in use at exit
 ^ERROR: [0-9]+ RID allocations of type
 ^ERROR: Pages in use exist at exit in PagedAllocator
-^ERROR: Parameter "fd" is null
 ALLOW
+if [ -f "$ALLOW" ]; then
+	# Site-specific patterns for this run only (git-ignored, never committed).
+	grep -v '^[[:space:]]*#' "$ALLOW" | grep -v '^[[:space:]]*$' >>"$PATTERNS" || true
+fi
 ALLOWED=0
 if [ -s "$PATTERNS" ]; then
 	# Only error lines can be allowlisted, and each is subtracted once.

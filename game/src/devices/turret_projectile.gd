@@ -8,12 +8,16 @@ extends Area3D
 ## it hits (#122: guards via take_knockout/apply_damage, civilians + player
 ## via take_damage — never a silent absorb).
 ##
-## Art (#94): the shaft mesh is the authored FireArrow_01_FireArrow_Shaft_01
-## GLB, oriented at build so its longest axis lies along the flight direction.
-## The MI_MetalCleanA override resolves through the live level loader when one
-## exists (mesh_materials.json slot); with no loader in tree (unit suite) a
+## Art (#94, Wave 4 H-H17/KF052): the shaft mesh is the authored
+## FireArrow_01_FireArrow_Shaft_01 GLB, oriented at build so its longest axis
+## lies along the flight direction. The MI_MetalCleanA override resolves
+## through the live level loader when one exists
+## (mesh_materials.json slot); with no loader in tree (unit suite) a
 ## metallic-gray fallback matching the authored BaseColorTint 0.698 keeps the
 ## bolt off the invented-white path and records material_source=fallback.
+## Both paths layer the authored cyan electric emission (0.28, 0.90, 1.0 at
+## energy 3.0, the guard-lightning/turret-arc recipe) so the in-flight bolt
+## reads as lightning, not a gray arrow.
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
@@ -165,22 +169,38 @@ func _orient_shaft(mesh: MeshInstance3D, shaft: Mesh) -> void:
 	mesh.transform = Transform3D(map, mesh.position)
 
 
-## Loader-less fallback (unit suite): metallic gray at the authored tint so a
-## bolt with no loader live is never invented white. Per-instance overrides
+## Wave 4 H-H17: the in-flight bolt carries the authored cyan electric
+## recipe (KF052: emission Color(0.28, 0.90, 1.0) at energy 3.0 — the same
+## constants as `vfx_manager.spawn_electric_arc` and the guard baton arc),
+## layered over the MetalCleanA authored tint so the bolt is never invented
+## white. Per-instance overrides only; the shared imported Mesh is never
+## mutated.
+const ELECTRIC_EMISSION := Color(0.28, 0.90, 1.0)
+const ELECTRIC_ENERGY := 3.0
+
+
+## Loader-less fallback (unit suite): metallic gray at the authored tint with
+## the cyan electric emission, so a bolt with no loader live is never invented
+## white and still reads as the authored lightning. Per-instance overrides
 ## only; the shared imported Mesh is never mutated.
 func _apply_fallback_material(mesh: MeshInstance3D) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = FALLBACK_TINT
 	mat.metallic = 0.9
 	mat.roughness = 0.35
+	mat.emission_enabled = true
+	mat.emission = ELECTRIC_EMISSION
+	mat.emission_energy_multiplier = ELECTRIC_ENERGY
 	for s in range(mesh.mesh.get_surface_count()):
 		mesh.set_surface_override_material(s, mat)
-	material_source = "fallback:metal-tint"
+	material_source = "fallback:electric-tint"
 
 
 ## In-tree upgrade: when a level loader is live (the game, or a probe that
-## instantiates one), rebind the authored MI_MetalCleanA slot overrides. When
-## no loader is live the call is skipped silently: the suite must stay free of
+## instantiates one), rebind the authored MI_MetalCleanA slot overrides, then
+## layer the authored cyan electric emission (H-H17/KF052) on per-instance
+## duplicates so the shared authored materials are never mutated. When no
+## loader is live the call is skipped silently: the suite must stay free of
 ## new warning classes, so the static binder (which warns once per process on
 ## missing slots) is only reached with a loader present.
 func _upgrade_material() -> void:
@@ -192,7 +212,35 @@ func _upgrade_material() -> void:
 		return
 	var bound: int = LevelLoaderScript.bind_prop_scene_materials(self, AUTHORED_MESH_RES)
 	if bound > 0:
-		material_source = "authored:" + AUTHORED_MATERIAL_UE
+		_apply_electric_upgrade()
+		material_source = "authored:" + AUTHORED_MATERIAL_UE + "+cyan-emission"
+
+
+## Wave 4 H-H17: duplicate each ProjectileVisual surface override and add the
+## authored cyan electric emission. The authored MetalCleanA base (tint,
+## metallic) is preserved; only the emission is electric. Null-safe: a visual
+## without overrides keeps the fallback material.
+func _apply_electric_upgrade() -> void:
+	var visual: Node = get_node_or_null("ProjectileVisual")
+	if not (visual is MeshInstance3D):
+		return
+	var mi := visual as MeshInstance3D
+	if mi.mesh == null:
+		return
+	for s: int in range(mi.mesh.get_surface_count()):
+		var src: Material = mi.get_surface_override_material(s)
+		if src == null:
+			src = mi.mesh.surface_get_material(s)
+		if src == null:
+			continue
+		var dup: Material = src.duplicate() as Material
+		if dup == null:
+			continue
+		if dup is StandardMaterial3D:
+			(dup as StandardMaterial3D).emission_enabled = true
+			(dup as StandardMaterial3D).emission = ELECTRIC_EMISSION
+			(dup as StandardMaterial3D).emission_energy_multiplier = ELECTRIC_ENERGY
+		mi.set_surface_override_material(s, dup)
 
 
 func _physics_process(delta: float) -> void:

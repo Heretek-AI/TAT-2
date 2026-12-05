@@ -141,27 +141,39 @@ var spawn_index: int = 0
 var opened: bool = false
 @export var locked: bool = false
 @export var lock_level: int = 0
+## Wave 4 H-H14: key-lock state, tracked separately from `locked` (mirrors
+## `swinging_door.key_locked`: an unpickable `can_lockpick == false` record
+## with an authored `key_tag` is key-locked, never pick-locked; `locked` stays
+## false so the authored-lock tallies keep their shape). Live data check at
+## 8b8ab7d0: no loot-container marker carries a `key_tag` (273 markers: 152
+## locked pickable, 121 unlocked, 0 with key_tag, 0 with can_lockpick=false),
+## so this branch is dormant on live data and must never invent a key — an
+## unpickable container with no KeyTag keeps the existing unlocked behavior.
+var key_locked: bool = false
+var key_tag: String = ""
 var lockpick_progress: float = 0.0
 var is_lockpicking: bool = false
 var _lockpick_actor: Node = null
 ## One warning per authored container class missing from containers.json.
 static var _missing_class_warned: Dictionary = {}
-## W9-P2 B2: authored locks this port ignores (no key inventory), counted per
-## class so the exclusion is observable without per-instance spam.
-## W10-A defect 8 label correction: this bucket is `CanBeLockpicked == false`
-## ("unpickable"), not "key only" — 26 of the 33 placed explicit-false actors
-## carry no KeyTag (build/qa/w10/re-1-locks.md §3.3).
+## W9-P2 B2: authored locks applied as key-locks or counted here. The
+## `unpickable` bucket is `CanBeLockpicked == false` ("unpickable", not "key
+## only" — 26 of the 33 placed explicit-false actors carry no KeyTag
+## (build/qa/w10/re-1-locks.md §3.3)). Wave 4 H-H14: an unpickable record WITH
+## an authored `key_tag` sets `key_locked` (gated on
+## `GameState.has_matching_key`); one WITHOUT stays open and is counted here.
 static var _unpickable_excluded: Dictionary = {}
 
 
-## W9-P2 B2: record an authored unpickable lock we deliberately do not honour.
-## Counts every instance but prints once per class; `unpickable_exclusions()`
-## exposes the tally to tests/probes.
+## W9-P2 B2: record an authored unpickable lock. Wave 4 H-H14: a record WITH
+## an authored `key_tag` is key-locked (see configure); one WITHOUT stays
+## open. Both shapes are counted here so the tally stays observable without
+## per-instance spam.
 func _note_unpickable_exclusion(p_class: String) -> void:
 	var seen: int = int(_unpickable_excluded.get(p_class, 0))
 	_unpickable_excluded[p_class] = seen + 1
 	if seen == 0:
-		print("[loot_container] authored unpickable lock not applied (port has no key inventory): ", p_class)
+		print("[loot_container] authored unpickable lock counted (key-tagged records key-lock, others stay open): ", p_class)
 
 
 static func unpickable_exclusions() -> Dictionary:
@@ -263,18 +275,26 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 	# `locked` means unlocked: class-default `_locked` values (BP_SmallSafe_C /
 	# BP_LargeFancySafe_C) are CDO defaults, not placed authoring.
 	#
-	# Unpickable authored locks (`_lockConfig.CanBeLockpicked == false`) are
-	# excluded: the port has no key inventory, so honouring them would soft-lock
-	# the container. They stay open and are counted/labelled once per class (no
-	# per-instance spam). W10-A defect 8: the flag means "cannot be picked", not
-	# "needs a key" (re-1-locks.md §3.3). Unsupported container classes never
+	# Unpickable authored locks (`_lockConfig.CanBeLockpicked == false`) with an
+	# authored `KeyTag` are key-locked (Wave 4 H-H14, the `swinging_door`
+	# key-only shape): `locked` stays false, the prompt names the required
+	# key via the authored `KeyRequired` row, and `interact()` gates on
+	# `GameState.has_matching_key()`. Unpickable WITHOUT a key stays open and
+	# is counted/labelled once per class (no per-instance spam). W10-A
+	# defect 8: the flag means "cannot be picked", not "needs a key"
+	# (re-1-locks.md §3.3). Live data has no key_tagged container marker, so
+	# no key is ever invented here. Unsupported container classes never
 	# reach this function at all (level_loader.LOOT_CONTAINER_CLASSES gates
 	# them; BP_ChestTrunk_C / BP_BookcaseB_C / BP_UtilityBoxA_MinorLoot_C are
 	# still outside it — Phase 2 G-1 landed the bookcase/safe rows only).
+	key_tag = str(entry.get("key_tag", ""))
+	key_locked = false
 	if entry.get("locked") == true:
 		var can_pick: Variant = entry.get("can_lockpick", null)
 		if can_pick is bool and not bool(can_pick):
 			_note_unpickable_exclusion(p_class)
+			if key_tag != "":
+				key_locked = true
 		else:
 			var cap_lvl: int = int(entry.get("max_lock_level", 1))
 			set_locked(true, clampi(cap_lvl, 1, 6))
@@ -406,6 +426,13 @@ func get_interact_prompt() -> String:
 		return LootStashScript.prompt_for(stash_uses, LootInventoryScript.has_depositable())
 	if opened:
 		return UIStringsScript.loc("[Opened]") ## PORT COPY (no authored row)
+	# Wave 4 H-H14: a key-locked container never offers the lockpick path. A
+	# matching key unlocks via the authored `KeyUnlock` row; anything else
+	# names the required key via the authored `KeyRequired` row.
+	if key_locked and not _actor_has_key():
+		return UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.KeyRequired", "Requires {Key} to Unlock", {"Key": GameState.key_display_name_for_tag(key_tag)})
+	if key_locked:
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.KeyUnlock", "Unlock with Key"))
 	if locked:
 		if is_lockpicking:
 			return UIStringsScript.loc("[Picking Lock...]") ## PORT COPY (no authored row)
@@ -422,11 +449,11 @@ func get_interact_secondary_prompt() -> String:
 	if broken or opened or is_stash:
 		return ""
 	# Lane C2 (#336, KF109): display cases lock with [HOLD] instead of smashing.
-	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked:
-		return "[F] [HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")
+	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked and not key_locked:
+		return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock"))
 	if not has_broken_overlay():
 		return ""
-	return "[F] [HOLD] " + UIStringsScript.st_upper("ST_Interactables", "PromptDestroyDeployable", "Destroy")
+	return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Interactables", "PromptDestroyDeployable", "Destroy"))
 
 
 ## W10-A3-GC secondary action: hold F to smash the container open. Ordinary
@@ -438,7 +465,7 @@ func interact_hold(actor: Node) -> void:
 		return
 	# Lane C2 (#336, KF109): closed unlocked display cases [HOLD] LOCK (within
 	# the authored lock band); destructible chests keep break_container below.
-	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked:
+	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked and not key_locked:
 		locked = true
 		if lock_level <= 0:
 			lock_level = 1
@@ -530,6 +557,17 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 		lockpick_updated.emit(false, lockpick_progress, maxi(lock_level, 1))
 
 
+## Wave 4 H-H14: true when the player holds the key this container wants.
+## Pure (no tree) so the prompt and the outcome agree. Reuses the generic
+## `GameState.has_matching_key()` (exact id, `Item.Key.Vault.*` generic
+## `key_vault` fallback, Guildhall/Manor namespaced tags) verbatim — never a
+## local reimplementation, never an invented key.
+func _actor_has_key() -> bool:
+	if key_tag == "":
+		return false
+	return GameState.has_matching_key(key_tag)
+
+
 ## One-shot open (after unlocking if locked). Major/minor containers spawn
 ## exactly one loot item at the marker position plus the slot offset; a stash
 ## marker deposits the carried haul (one use) and spawns nothing.
@@ -540,6 +578,14 @@ func interact(actor: Node) -> void:
 		_deposit_stash(actor)
 		return
 	if opened:
+		return
+	# Wave 4 H-H14: key-locked containers never start the lockpick path. A
+	# matching key unlocks and opens; anything else refuses silently (the
+	# prompt already names the required key, so the outcome agrees with it).
+	if key_locked:
+		if _actor_has_key():
+			key_locked = false
+			_open_container()
 		return
 	if locked:
 		if is_lockpicking:

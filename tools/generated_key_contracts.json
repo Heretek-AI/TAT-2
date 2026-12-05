@@ -110,12 +110,14 @@
       "port_decisions",
       "prompts",
       "slot_cost_authored",
+      "slot_cost_basis",
       "slot_cost_port",
       "slots",
       "sources",
       "stash",
       "version",
-      "xp"
+      "xp",
+      "xp_authored_awards"
     ],
     "gameplay/player_tools.json": [
       "blackjack",
@@ -130,6 +132,7 @@
       "contracts",
       "generated_by",
       "loot_quest",
+      "match_quest_facts_old_manor",
       "mission_briefings",
       "missions",
       "quest_graphs",
@@ -143,6 +146,7 @@
     ],
     "gameplay/spawners.json": [
       "approximations",
+      "authored",
       "buckets",
       "civilian_meshes",
       "sources"

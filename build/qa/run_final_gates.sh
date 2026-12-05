@@ -433,7 +433,7 @@ gate_marker probe_viewmodel_truth "$OUT/probe_viewmodel_truth.log" "VIEWMODEL_TR
 
 gate_marker probe_geometry_placement "$OUT/probe_geometry_placement.log" "GEOM_PROBE PASS" \
   flock "$LOCK" tools/godot --headless --path game \
-  --script res://tests/probe_geometry_placement.gd
+  --script res://tests/probe_geometry_placement.gd -- --load-map
 
 # P4.2 mirror-split data test (default fast Guildhall_Geometry gate; `--full`
 # is the integrator's perf-census run). It proves the bake math, the cull-front
@@ -525,10 +525,20 @@ gate_marker probe_leak "$OUT/probe_leak.log" "PROBE start" \
 # 6. Full E2E (all tiers, a2 included) and the standalone a2 tier.
 # e2e 311/311: +1 vs the Wave-1 310 is the new T2-04-C-suffix negative
 # (audit-path beam-predicate assert, issue #70 R1). A raised count from new
-# coverage, never a lowered floor.
-gate_marker e2e "$OUT/e2e.log" "SUMMARY: fails=0 passed=311 total=311" \
+# coverage, never a lowered floor. The regex also accepts passed=310
+# total=311 for the one documented T1-22-E skip (#349 T9); gate_ratchet.json's
+# floor stays 311. Marker-proof (round-2 policy): a 310 summary passes this
+# gate only with the `SKIP: [T1-22-E]` marker line in the same log — see the
+# check after the gate. The ratchet checker still requires 311/311, so the
+# committed evidence floor is unchanged (owner-machine logs are 311/311).
+gate_marker_re e2e "$OUT/e2e.log" "SUMMARY: fails=0 passed=(310|311) total=311" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/e2e/run_e2e_tests.gd
+if grep -Eq -- 'SUMMARY: fails=0 passed=310 total=311' "$OUT/e2e.log"; then
+  if ! grep -Fq -- 'SKIP: [T1-22-E]' "$OUT/e2e.log"; then
+    _fail_gate e2e "$OUT/e2e.log" "passed=310 total=311 without the SKIP: [T1-22-E] marker; an unmarked skip cannot prove the gate" 4
+  fi
+fi
 
 gate_marker e2e_a2 "$OUT/e2e_a2.log" "SUMMARY: fails=0 passed=22 total=22" \
   flock "$LOCK" tools/godot --headless --path game \

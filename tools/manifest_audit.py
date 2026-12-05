@@ -118,6 +118,9 @@ UNSUPPORTED_ANIM_MARKER = "is not supported for conversion"
 
 EXPECTED_LOOT_GOALS = {
     "Mission.Guildhall.LootTheRoom": [4000, 6000, 8000],
+    # Wave 4 H-H27: Mission.OldManor.LootTheRoom joined LOOT_GOAL_QUESTS with
+    # the same authored [4000, 6000, 8000] ladder (Node_16/15/17 amounts).
+    "Mission.OldManor.LootTheRoom": [4000, 6000, 8000],
 }
 
 DUMP_STAGES = ("raw", "json", "assets", "audio", "audio-meta")

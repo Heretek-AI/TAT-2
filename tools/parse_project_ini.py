@@ -4,7 +4,10 @@
 Inputs
 ------
 ``<extracted>/raw/TAT/Config/DefaultGame.ini`` — the cooked project config
-(898 CRLF lines in the shipped build). Only five sections are covered:
+(898 CRLF lines in the shipped build). Only five sections are covered
+(H-H26: extending coverage is Wave-5+ carry; the uncovered TAT tuning
+sections are triaged in tools/parser_ignored_params.json, not silently
+dropped):
 
   /Script/TAT.TATProgressionSettings       progression / XP curve settings
   /Script/TAT.TATProjectSettings           maps, missions, FTUE, endgame clock
@@ -148,10 +151,13 @@ Difficulties
 ``EndgameDurationsByDifficulty[0..2]`` is an authored **indexed** array. The
 ini never names the indices. Names ``Easy``/``Normal``/``Hard`` appear in
 ``extracted/json`` only as ``ETATDifficulty::Easy`` etc. (10/8/6 occurrences,
-no enum dump and no index), so ``difficulty_index_source`` is
+no enum dump and no index), so no ``CXXHeaderDump/TAT_enums.hpp`` source
+exists in this checkout to prove the order: ``difficulty_index_source`` is
 ``"unproven: index order only"`` and no consumer may claim ``[0] == Easy``
 without separate evidence. ``progression.difficulty_xp_multipliers`` is a
 different, explicitly named set (``EasyDifficultyXPMultiplier`` etc.).
+(H-H26: ETATDifficulty stays unproven by design; see
+tools/parser_ignored_params.json for the carried-sections ledger.)
 
 CLI
 ---

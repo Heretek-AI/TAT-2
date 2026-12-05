@@ -3,14 +3,17 @@ extends RigidBody3D
 ## a bottle charge is held; on first impact it emits a loud noise so guards
 ## investigate, then frees itself.
 ##
-## Documented approximations (the cooked projectile carries no InitialSpeed
-## and no impact-noise value):
-##   THROW_SPEED_M_S = 12.0 m/s initial velocity along the throw direction.
-##   IMPACT_NOISE_M  = 10.0 m NoiseBus radius with the "bottle" tag.
+## Authored H-H25 values (the cooked projectile carries no InitialSpeed and no
+## impact-noise value, but the UE ability/data rows do):
+##   THROW_SPEED_M_S = 23.0 m/s initial velocity along the throw direction
+##     (GA_HoldThrowable MaxSpeed 2300 cm/s).
+##   IMPACT_NOISE_M  = 15.0 m NoiseBus radius with the "bottle" tag
+##     (DT_HearingStimProperties ProjectileImpact MaxRange 1500 cm; the
+##     projectile emits AI.Stim.Hearing.ProjectileImpact).
 
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-const THROW_SPEED_M_S: float = 12.0 # APPROXIMATION: no UE InitialSpeed source
-const IMPACT_NOISE_M: float = 10.0 # APPROXIMATION: no UE impact-noise source
+const THROW_SPEED_M_S: float = 23.0 # Authored: GA_HoldThrowable.json MaxSpeed 2300 cm/s (H-H25).
+const IMPACT_NOISE_M: float = 15.0 # Authored: DT_HearingStimProperties ProjectileImpact MaxRange 1500 cm (H-H25).
 const BOTTLE_MESHES: Array[String] = [
 	"res://assets/ue/Content/Art/Environment/Props/Dining/Food/Wine/SM_BottleWineB.glb",
 	"res://assets/ue/Content/Art/Environment/Props/Dining/Food/Wine/SM_BottleWineA.glb",
@@ -37,6 +40,7 @@ func _ready() -> void:
 	collision_layer = 0
 	collision_mask = 1
 	contact_monitor = true
+	continuous_cd = true
 	max_contacts_reported = 1
 	mass = 0.4
 	physics_material_override = PhysicsMaterial.new()

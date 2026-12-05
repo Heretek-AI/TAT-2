@@ -68,6 +68,47 @@ BRIEFING_PLACEHOLDERS = {"MatchDurationInMinutes", "EndgameDurationInMinutes"}
 BRIEFING_MISSION_ALIASES = {
     "Mission.Guildhall.Procurement": "Mission.Guildhall.VaultHeist",
 }
+## OldManor briefing letters (H-H27) live outside StringTables/, in the map's
+## own QuestGraphs folder, as `.Briefing.VarN` variants:
+##   Maps/OldManor/QuestGraphs/ST_Missions_OldManor_Clues.json
+## Authored key prefix -> CDT mission id. The LootTheRoom Var1 letter uses the
+## authored "Oldmanor" (lowercase m) spelling; both spellings map to the same
+## mission and the verbatim keys are preserved in the variant records.
+OLDMANOR_CLUES_TABLE = (
+    EX / "Maps" / "OldManor" / "QuestGraphs" / "ST_Missions_OldManor_Clues.json"
+)
+OLDMANOR_BRIEFING_PREFIXES = {
+    "OldManor.Vault": "Mission.OldManor.Vault",
+    "OldManor.Set": "Mission.OldManor.Set",
+    "OldManor.LootTheRoom": "Mission.OldManor.LootTheRoom",
+    "Oldmanor.LootTheRoom": "Mission.OldManor.LootTheRoom",
+}
+## MatchQuest fact table backing the OldManor in-match briefing feed
+## (DT_OldManor_Facts JournalText points at these keys).
+MATCHQUEST_FACTS_OLDMANOR = (
+    EX / "StringTables" / "Clues" / "ST_MatchQuest_Facts_OldManor.json"
+)
+OLDMANOR_FACTS_TABLE = (
+    EX / "Maps" / "OldManor" / "QuestGraphs" / "DT_OldManor_Facts.json"
+)
+## Carried unknown placeholders (H-H27): the authored OldManor Vault letters
+## all interpolate {Item}, which GameData.format_mission_briefing() does not
+## substitute (durations only), so the token would reach the player verbatim.
+## Rather than fail the whole quest pipeline on shipped authored content, the
+## Vault record is emitted verbatim with the gap flagged
+## (runtime_substitution_gap) and carried here with its reason. Anything NOT
+## on this list still fails the gate. The {Item} substitution itself is a
+## UI-lane gap (which mission item name to show is a design call).
+CARRIED_UNKNOWN_PLACEHOLDERS = {
+    "Mission.OldManor.Vault": {
+        "placeholders": ["Item"],
+        "reason": (
+            "all 5 authored OldManor.Vault.Briefing.VarN letters interpolate "
+            "{Item}; the runtime substitutes durations only. Carried for the "
+            "UI lane; the record stays verbatim."
+        ),
+    },
+}
 
 OBJECTIVE_KEYS = {
     "Item",
@@ -875,10 +916,178 @@ def load_mission_briefings(
         rec = out.get(mission["id"])
         mission["briefing_key"] = rec["key"] if rec else ""
         mission["briefing_present"] = rec is not None
+    oldmanor = load_oldmanor_briefings(missions, warnings)
+    for mission_id, rec in oldmanor.items():
+        if mission_id in out:
+            warnings.append(
+                f"duplicate authored briefing for {mission_id}: "
+                f"{out[mission_id]['source_file']} and {rec['source_file']}"
+            )
+            continue
+        out[mission_id] = rec
+    for mission in missions.values():
+        rec = out.get(mission["id"])
+        mission["briefing_key"] = rec["key"] if rec else ""
+        mission["briefing_present"] = rec is not None
     for mission_id in sorted(set(out) - set(missions)):
         warnings.append(
             f"authored briefing {mission_id} has no CDT_Missions/DT_Missions_* row"
         )
+    return dict(sorted(out.items()))
+
+
+def load_oldmanor_briefings(
+    missions: dict[str, dict], warnings: list[str]
+) -> dict[str, dict]:
+    """OldManor briefing variants + MatchQuest fact rows (H-H27).
+
+    The letters live in the map's own QuestGraphs folder
+    (ST_Missions_OldManor_Clues.json) as `.Briefing.VarN` variants, not in
+    StringTables/. `text` is the Var1 letter (verbatim, placeholders intact);
+    `variants` carries every authored variant in Var order. The runtime reads
+    `text`, so variant selection stays the documented port default (Var1)
+    until the authored selector is found. `match_quest_rows` attaches the
+    ST_MatchQuest_Facts_OldManor.json rows that share the record's key prefix
+    (mechanical prefix match, no invented per-mission assignment).
+    """
+    out: dict[str, dict] = {}
+    if not OLDMANOR_CLUES_TABLE.is_file():
+        warnings.append(
+            f"OldManor briefing table absent: {rel(OLDMANOR_CLUES_TABLE)}; "
+            "OldManor missions keep briefing_present=false"
+        )
+        return out
+    data = load_json(OLDMANOR_CLUES_TABLE)
+    rows = list_records(data)
+    if not rows:
+        warnings.append(f"{rel(OLDMANOR_CLUES_TABLE)}: no records")
+        return out
+    table = rows[0].get("StringTable") or {}
+    entries = table.get("KeysToEntries") or {}
+    if not isinstance(entries, dict):
+        warnings.append(f"{rel(OLDMANOR_CLUES_TABLE)}: KeysToEntries missing")
+        return out
+    table_name = str(rows[0].get("Name") or asset_stem(OLDMANOR_CLUES_TABLE))
+    namespace = str(table.get("TableNamespace") or "")
+    match_quest = load_matchquest_facts(warnings)
+    # Group `.Briefing.VarN` keys by their mission prefix.
+    grouped: dict[str, list[tuple[int, str, str]]] = {}
+    for key, text in entries.items():
+        if not isinstance(key, str) or not isinstance(text, str):
+            continue
+        m = re.fullmatch(r"(.+)\.Briefing\.Var(\d+)", key)
+        if not m:
+            continue
+        prefix, var = m.group(1), int(m.group(2))
+        mission_id = OLDMANOR_BRIEFING_PREFIXES.get(prefix)
+        if mission_id is None:
+            warnings.append(
+                f"{table_name}.{key}: no mission mapping for prefix {prefix!r}; skipped"
+            )
+            continue
+        if text.strip() == "":
+            warnings.append(f"{table_name}.{key} is empty; skipped")
+            continue
+        grouped.setdefault(mission_id, []).append((var, key, text))
+    for mission_id, variants in grouped.items():
+        variants.sort(key=lambda v: v[0])
+        var_n, first_key, first_text = variants[0]
+        placeholders = sorted(
+            {
+                p
+                for _v, _k, text in variants
+                for p in re.findall(r"\{([A-Za-z0-9_]+)\}", text)
+            }
+        )
+        unknown = [p for p in placeholders if p not in BRIEFING_PLACEHOLDERS]
+        carried = CARRIED_UNKNOWN_PLACEHOLDERS.get(mission_id, {})
+        carried_names = set(carried.get("placeholders", []))
+        gap = sorted(set(unknown) - carried_names)
+        prefix = first_key[: -len(f".Briefing.Var{var_n}")]
+        mq_rows = {
+            k: v
+            for k, v in match_quest.items()
+            if k == prefix or k.startswith(prefix + ".")
+        }
+        fact_key = prefix + ".Fact"
+        rec = {
+            "mission_id": mission_id,
+            "key": first_key,
+            "text": first_text,
+            "table": table_name,
+            "namespace": namespace,
+            "placeholders": placeholders,
+            "unknown_placeholders": unknown,
+            "runtime_substitution_gap": sorted(carried_names & set(unknown)),
+            "runtime_substitution_gap_reason": carried.get("reason", ""),
+            "fact_key": "",
+            "fact": "",
+            "variant_count": len(variants),
+            "variant_selection": (
+                "port default Var1: no authored variant selector found in "
+                "the quest graphs; all variants emitted verbatim"
+            ),
+            "variants": [{"variant": v, "key": k, "text": t} for v, k, t in variants],
+            "match_quest_rows": mq_rows,
+            "source_file": rel(OLDMANOR_CLUES_TABLE),
+            "match_quest_source": (
+                rel(MATCHQUEST_FACTS_OLDMANOR)
+                if match_quest
+                else f"absent: {rel(MATCHQUEST_FACTS_OLDMANOR)}"
+            ),
+        }
+        if gap:
+            warnings.append(
+                f"{mission_id} briefing has uncarried placeholders {gap}; "
+                "record retained so validate_briefings fails closed"
+            )
+        out[mission_id] = rec
+    return dict(sorted(out.items()))
+
+
+def load_matchquest_facts(warnings: list[str]) -> dict[str, dict]:
+    """Verbatim ST_MatchQuest_Facts_OldManor.json rows (H-H27).
+
+    Emitted mission-agnostic: key -> {fact_tag, text, table_key}. The DT row
+    metadata (factTag, category, priority) comes from DT_OldManor_Facts where
+    the JournalText key matches; rows without DT metadata keep empty facts.
+    """
+    out: dict[str, dict] = {}
+    if not MATCHQUEST_FACTS_OLDMANOR.is_file():
+        warnings.append(f"MatchQuest facts absent: {rel(MATCHQUEST_FACTS_OLDMANOR)}")
+        return out
+    data = load_json(MATCHQUEST_FACTS_OLDMANOR)
+    rows = list_records(data)
+    if not rows:
+        return out
+    entries = (rows[0].get("StringTable") or {}).get("KeysToEntries") or {}
+    dt_meta: dict[str, dict] = {}
+    if OLDMANOR_FACTS_TABLE.is_file():
+        dt_data = load_json(OLDMANOR_FACTS_TABLE)
+        for entry in list_records(dt_data):
+            for row_key, row in (entry.get("Rows") or {}).items():
+                if not isinstance(row, dict):
+                    continue
+                jt = row.get("JournalText") or {}
+                key = jt.get("Key") if isinstance(jt, dict) else None
+                if isinstance(key, str):
+                    dt_meta[key] = {
+                        "fact_tag": tag_of(row.get("factTag")),
+                        "category": tag_of(row.get("Category")),
+                        "display_priority": row.get("DisplayPriority"),
+                        "suppressed_by_facts": row.get("SuppressedByFacts") or [],
+                    }
+    for key, text in entries.items():
+        if not isinstance(key, str) or not isinstance(text, str):
+            continue
+        rec = {
+            "key": key,
+            "text": text,
+            "table": "ST_MatchQuest_Facts_OldManor",
+            "source_file": rel(MATCHQUEST_FACTS_OLDMANOR),
+        }
+        rec.update(dt_meta.get(key, {"fact_tag": "", "category": ""}))
+        out[key] = rec
     return dict(sorted(out.items()))
 
 
@@ -1361,18 +1570,33 @@ def validate(
 
 
 def validate_briefings(briefings: dict[str, dict]) -> dict:
-    """Fail closed on a letter placeholder the runtime cannot substitute."""
+    """Fail closed on a letter placeholder the runtime cannot substitute.
+
+    Placeholders listed in CARRIED_UNKNOWN_PLACEHOLDERS are reported as
+    carried (visible, with reasons) instead of failing: the authored Vault
+    letters all interpolate {Item} and failing the whole quest pipeline on
+    shipped authored content would hide everything else. Anything NOT
+    explicitly carried still fails.
+    """
     failures: list[str] = []
+    carried: list[str] = []
     for mission_id, rec in briefings.items():
+        allow = set(
+            CARRIED_UNKNOWN_PLACEHOLDERS.get(mission_id, {}).get("placeholders", [])
+        )
         for token in rec["unknown_placeholders"]:
-            failures.append(
-                f"{mission_id} briefing uses unknown placeholder {{{token}}} "
-                f"({rec['table']}.{rec['key']})"
-            )
+            if token in allow:
+                carried.append(f"{mission_id} carries {{{token}}}")
+            else:
+                failures.append(
+                    f"{mission_id} briefing uses unknown placeholder {{{token}}} "
+                    f"({rec['table']}.{rec['key']})"
+                )
     return {
         "name": "briefing_placeholders_known",
         "ok": not failures,
         "checked": len(briefings),
+        "carried": carried,
         "failures": failures,
     }
 
@@ -1387,6 +1611,7 @@ def _run(OUT: Path) -> int:
     loot_rows, loot_by_tag = load_loot_quest(loc, warnings)
     text_replacement = load_text_replacement()
     briefings = load_mission_briefings(missions, warnings)
+    match_quest_facts = load_matchquest_facts(warnings)
     quest_spawners, spawn_locations = load_quest_spawners(loc)
     readable_by_level = load_readable_by_level()
     clue_sets = load_clue_sets_for_validation()
@@ -1440,6 +1665,7 @@ def _run(OUT: Path) -> int:
         "quest_spawn_locations": sum(len(tags) for tags in spawn_locations.values()),
         "text_replacement_keys": len(text_replacement),
         "mission_briefings": len(briefings),
+        "match_quest_facts_old_manor": len(match_quest_facts),
     }
 
     output = {
@@ -1450,6 +1676,9 @@ def _run(OUT: Path) -> int:
             "loot": rel(LOOT_TABLE),
             "text_replacement": rel(TEXT_REPLACEMENT),
             "mission_strings": rel(MISSION_STRINGS),
+            "oldmanor_briefing_variants": rel(OLDMANOR_CLUES_TABLE),
+            "matchquest_facts_oldmanor": rel(MATCHQUEST_FACTS_OLDMANOR),
+            "oldmanor_facts_table": rel(OLDMANOR_FACTS_TABLE),
             "quest_graphs": sorted({g["source_file"] for g in graphs.values()}),
             "localization": rel(LOC_CSV),
         },
@@ -1457,6 +1686,7 @@ def _run(OUT: Path) -> int:
         "contracts": contracts,
         "missions": missions,
         "mission_briefings": briefings,
+        "match_quest_facts_old_manor": match_quest_facts,
         "quest_graphs": graphs,
         "loot_quest": loot_rows,
         "quest_spawn_locations": spawn_locations,

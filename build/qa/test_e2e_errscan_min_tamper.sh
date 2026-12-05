@@ -10,8 +10,12 @@ TMP="$(mktemp -d -t tat2-errscan-min-XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 FAILS=0
 CHECKS=0
-ok() { CHECKS=$((CHECKS+1)); }
-fail() { CHECKS=$((CHECKS+1)); FAILS=$((FAILS+1)); echo "FAIL: $*" >&2; }
+ok() { CHECKS=$((CHECKS + 1)); }
+fail() {
+  CHECKS=$((CHECKS + 1))
+  FAILS=$((FAILS + 1))
+  echo "FAIL: $*" >&2
+}
 
 # Build a gutted-but-complete log set (zero ERROR: lines).
 mkdir -p "$TMP/logs"
@@ -26,7 +30,8 @@ echo '{"run_tests":0,"e2e":0,"e2e_a2":0}' >"$TMP/min0.json"
 if "$SCAN" --logdir "$TMP/logs" --minima "$TMP/min0.json" >/dev/null 2>&1; then
   fail "min->0 sabotage was accepted"
 else
-  ok; echo "PASS sabotage_min_zero_rejected"
+  ok
+  echo "PASS sabotage_min_zero_rejected"
 fi
 
 # A baseline that merely omits the file (fallback) still floors correctly: run
@@ -36,15 +41,17 @@ fi
 if "$SCAN" --logdir "$TMP/logs" --minima "$TMP/does-not-exist.json" >/dev/null 2>&1; then
   fail "missing minima accepted"
 else
-  ok; echo "PASS missing_minima_fail_closed"
+  ok
+  echo "PASS missing_minima_fail_closed"
 fi
 
 # Normal run on local logs when all 3 exist; otherwise validate synthetic valid logs (CI/logless mode).
-if [ -f "$ROOT/docs/reports/logs/final/run_tests.log" ] \
-  && [ -f "$ROOT/docs/reports/logs/final/e2e.log" ] \
-  && [ -f "$ROOT/docs/reports/logs/final/e2e_a2.log" ]; then
+if [ -f "$ROOT/docs/reports/logs/final/run_tests.log" ] &&
+  [ -f "$ROOT/docs/reports/logs/final/e2e.log" ] &&
+  [ -f "$ROOT/docs/reports/logs/final/e2e_a2.log" ]; then
   if "$SCAN" --logdir "$ROOT/docs/reports/logs/final" >/dev/null 2>&1; then
-    ok; echo "PASS normal_run"
+    ok
+    echo "PASS normal_run"
   else
     fail "normal run failed"
   fi
@@ -71,10 +78,66 @@ else
   } >"$TMP/valid_logs/e2e.log"
   printf 'SUMMARY: fails=0 passed=22 total=22\nFINISHED: x\nEXIT: 0\n' >"$TMP/valid_logs/e2e_a2.log"
   if "$SCAN" --logdir "$TMP/valid_logs" >/dev/null 2>&1; then
-    ok; echo "PASS normal_run_synthetic"
+    ok
+    echo "PASS normal_run_synthetic"
   else
     fail "synthetic normal run failed"
   fi
+fi
+
+# #349 T9 + round-2 marker-proof: a 310-passed/311-total summary (one
+# documented T1-22-E skip) passes only with the `SKIP: [T1-22-E]` marker line
+# in the same log; the same summary without the marker is rejected, while
+# truncated logs (missing SUMMARY or missing FINISHED/EXIT footer) still fail.
+SRC_LOGS=""
+if [ -d "$TMP/valid_logs" ]; then
+  SRC_LOGS="$TMP/valid_logs"
+elif [ -f "$ROOT/docs/reports/logs/final/e2e.log" ]; then
+  SRC_LOGS="$ROOT/docs/reports/logs/final"
+fi
+if [ -n "$SRC_LOGS" ]; then
+  mkdir -p "$TMP/nomarker_logs"
+  cp "$SRC_LOGS/e2e.log" "$SRC_LOGS/e2e_a2.log" "$SRC_LOGS/run_tests.log" "$TMP/nomarker_logs/"
+  sed 's/passed=311 total=311/passed=310 total=311/' "$TMP/nomarker_logs/e2e.log" | grep -v 'SKIP: \[T1-22-E\]' >"$TMP/nomarker_logs/e2e.tmp" || true
+  mv "$TMP/nomarker_logs/e2e.tmp" "$TMP/nomarker_logs/e2e.log"
+  if "$SCAN" --logdir "$TMP/nomarker_logs" >/dev/null 2>&1; then
+    fail "unmarked 310-skip summary was accepted"
+  else
+    ok
+    echo "PASS skip_310_unmarked_rejected"
+  fi
+
+  mkdir -p "$TMP/marker_logs"
+  cp "$TMP/nomarker_logs/e2e.log" "$SRC_LOGS/e2e_a2.log" "$SRC_LOGS/run_tests.log" "$TMP/marker_logs/"
+  printf '%s\n' "SKIP: [T1-22-E] Steam screenshot refs absent/unresolved at /tmp/opencode/no-steam-refs (refs=0, want >=56); TAT2_STEAM_SCREENSHOTS override respected; tracked harness present=True" >>"$TMP/marker_logs/e2e.log"
+  if "$SCAN" --logdir "$TMP/marker_logs" >/dev/null 2>&1; then
+    ok
+    echo "PASS skip_310_marked_accepted"
+  else
+    fail "marker-proven 310-skip summary was rejected"
+  fi
+
+  mkdir -p "$TMP/trunc_footer_logs"
+  cp "$TMP/marker_logs/e2e.log" "$SRC_LOGS/e2e_a2.log" "$SRC_LOGS/run_tests.log" "$TMP/trunc_footer_logs/"
+  grep -v -e '^FINISHED:' -e '^EXIT:' "$TMP/marker_logs/e2e.log" >"$TMP/trunc_footer_logs/e2e.log"
+  if "$SCAN" --logdir "$TMP/trunc_footer_logs" >/dev/null 2>&1; then
+    fail "footer-truncated log was accepted"
+  else
+    ok
+    echo "PASS truncated_footer_rejected"
+  fi
+
+  mkdir -p "$TMP/trunc_marker_logs"
+  cp "$TMP/marker_logs/e2e.log" "$SRC_LOGS/e2e_a2.log" "$SRC_LOGS/run_tests.log" "$TMP/trunc_marker_logs/"
+  grep -v '^SUMMARY:' "$TMP/marker_logs/e2e.log" >"$TMP/trunc_marker_logs/e2e.log"
+  if "$SCAN" --logdir "$TMP/trunc_marker_logs" >/dev/null 2>&1; then
+    fail "marker-truncated log was accepted"
+  else
+    ok
+    echo "PASS truncated_marker_rejected"
+  fi
+else
+  fail "no valid log source for 310-skip/truncation cases"
 fi
 
 echo "E2E_ERRSCAN_MIN_TAMPER_TEST $([ "$FAILS" -eq 0 ] && echo PASS || echo FAIL) checks=${CHECKS} fails=${FAILS}"

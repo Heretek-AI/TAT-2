@@ -9,6 +9,15 @@ name is accounted for in tools/parser_ignored_params.json under either:
 * ``unreviewed_baseline`` (Tier 2): seeded from the measured set; the checker
   fails if the unreviewed count grows or a new unreviewed name appears.
 
+Ledger-only census entries (Wave 4 H-H26/H-H28): an ignore entry with
+``"ledger_only": true`` plus a non-empty ``ledger_note`` needs NO coverage
+report. Those entries are whole-system censuses with no emitting producer
+(``parse_project_ini`` section ledger, ``unparsed_ue_systems`` census); their
+consistency is enforced by tools/test_wave4_producers.py, which runs in the
+same serialized gate (``make test-producers``). The checker still validates
+their reviewed/unreviewed shape when present, and names them in the PASS line
+so the exemption is visible, never silent.
+
 Usage: python3 tools/check_parser_coverage.py [--dir PATH]
 """
 
@@ -47,10 +56,27 @@ def main() -> int:
         print(f"CHECK_PARSER_COVERAGE: FAIL: missing dir {args.dir}")
         return 1
 
-    # Each expected producer (from the ignore file) must have a report file.
+    # Each expected producer (from the ignore file) must have a report file,
+    # unless it is a ledger-only census entry (no emitting producer; its
+    # consistency is enforced by tools/test_wave4_producers.py in the same
+    # serialized gate). A ledger-only entry must say so explicitly.
     expected_producers = sorted(ignored.keys())
+    ledger_only: set[str] = set()
     failures = []
     for prod in expected_producers:
+        entry = ignored.get(prod)
+        if isinstance(entry, dict) and entry.get("ledger_only") is True:
+            note = entry.get("ledger_note", "")
+            if not isinstance(note, str) or not note.strip():
+                failures.append(
+                    f"{prod}: ledger-only entry needs a non-empty ledger_note "
+                    f"(where its consistency is enforced)"
+                )
+            else:
+                ledger_only.add(prod)
+    for prod in expected_producers:
+        if prod in ledger_only:
+            continue
         if not (args.dir / f"{prod}.json").is_file():
             failures.append(f"{prod}: missing report {args.dir / (prod + '.json')}")
 
@@ -61,15 +87,21 @@ def main() -> int:
     for prod in expected_producers:
         report_path = args.dir / f"{prod}.json"
         if not report_path.is_file():
-            continue
-        try:
-            entries = json.loads(report_path.read_text())
-        except Exception as exc:
-            failures.append(f"{prod}: cannot parse report: {exc}")
-            continue
-        if not isinstance(entries, list):
-            failures.append(f"{prod}: report is not a list")
-            continue
+            if prod not in ledger_only:
+                continue
+            # Ledger-only census: no emitting producer, so no report. The
+            # empty entry list still runs the reviewed/unreviewed shape
+            # checks below; param/growth checks are vacuous.
+            entries: list = []
+        else:
+            try:
+                entries = json.loads(report_path.read_text())
+            except Exception as exc:
+                failures.append(f"{prod}: cannot parse report: {exc}")
+                continue
+            if not isinstance(entries, list):
+                failures.append(f"{prod}: report is not a list")
+                continue
         params = [e.get("param") for e in entries if isinstance(e, dict)]
         if params != sorted(params):
             failures.append(f"{prod}: report is not sorted by param")
@@ -97,6 +129,12 @@ def main() -> int:
 
         unreviewed_count = unreviewed.get("count")
         unreviewed_names = unreviewed.get("names", [])
+        if prod in ledger_only and "unreviewed_baseline" not in producer_ignored:
+            # Ledger-only census with no baseline concept (e.g. whole-system
+            # censuses): nothing to grow against, so the count check is
+            # vacuous. Entries WITH a baseline keep the full shape check
+            # below (enforced here and by test_wave4_producers.py).
+            unreviewed_count = 0
         if not isinstance(unreviewed_names, list):
             failures.append(f"{prod}: 'unreviewed_baseline.names' is not a list")
             unreviewed_names = []
@@ -133,8 +171,10 @@ def main() -> int:
 
         # Count growth check: current unreviewed count must not exceed baseline.
         current_unreviewed = sum(
-            1 for e in entries
-            if isinstance(e, dict) and isinstance(e.get("param"), str)
+            1
+            for e in entries
+            if isinstance(e, dict)
+            and isinstance(e.get("param"), str)
             and e["param"] not in reviewed
         )
         if current_unreviewed > unreviewed_count:
@@ -153,7 +193,8 @@ def main() -> int:
     print(
         f"CHECK_PARSER_COVERAGE: PASS producers={len(expected_producers)} "
         f"unclassified={total_unclassified} reviewed={total_reviewed} "
-        f"unreviewed={total_unreviewed}"
+        f"unreviewed={total_unreviewed} "
+        f"ledger_only={sorted(ledger_only)}"
     )
     return 0
 

@@ -234,7 +234,10 @@ def _build_fixture(base: Path) -> None:
         gameplay / "contracts.json",
         {
             "contracts": [{"id": f"Contract.Main.{i}"} for i in range(16)],
-            "mission_loot_goals": {"Mission.Guildhall.LootTheRoom": [4000, 6000, 8000]},
+            "mission_loot_goals": {
+                "Mission.Guildhall.LootTheRoom": [4000, 6000, 8000],
+                "Mission.OldManor.LootTheRoom": [4000, 6000, 8000],
+            },
         },
     )
     _json(gameplay / "clues.json", {"facts": {"clue": 1}})

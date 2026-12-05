@@ -76,6 +76,36 @@ side of `H-H22`. It registered the three new suites (`176`–`178`). One seriali
 `M2` stays `21` (suite `166`) and `E2E` stays `311/311`; neither was re-run in Wave 3 (out of
 scope) and still names its last measurement. `measured_on=dfc35ac`.
 
+## 0e. Wave 4 Re-Measure (2026-12-05)
+
+Wave 4 closed the interact/UI/producer/test-integrity findings (`H-H14`–`H-H18`,
+`H-H22`–`H-H28`, `H-H29`/`H-H30`, plus `#346`/`#348` edges) across four verified
+lanes (`w4-interact-devices` `45d0519d`, `w4-ui` `4e8ab0aa`, `w4-producers`
+`10326d62`, `w4-tests-integrity` `6221bf8`) and registered the three new suites
+(`179`–`181`). The Sentinel regenerated `game/data/generated` on the main
+checkout at the integration head with the six changed producers
+(`parse_spawners`, `parse_settings`, `parse_project_ini`, `parse_quests`,
+`parse_contracts`, `parse_devices`); no `make normalize` ran in any worktree.
+One serialized gate run
+(`make check-fast && make test-producers && make gate-ratchet`) at `18d1af4`
+measured:
+
+| Gate | Wave 4 measured |
+|---|---|
+| compile | 313/0 |
+| run_tests | 398 (`SUMMARY: fails=0`, three new child suites `179`–`181`) |
+| gate manifest | 175 tracked / 137 reachable / 38 retired / 0 orphans |
+| audit | AUDIT PASS, coverage 12664/12703, `unexpected 0` |
+| UI strings | 388 total / 388 routed / 283 authored / 105 invented (`UI_STRINGS GATE PASS`) |
+| producer tests | all 36 `== tools/test_*.py` scripts exit `0` (the `&&` chain continued, incl. the new 63-check `test_wave4_producers.py`); no `PRODUCER_TESTS PASS` marker (that marker belongs to `run_final_gates.sh`) |
+| parser coverage | `CHECK_PARSER_COVERAGE: PASS producers=4 unclassified=1281 reviewed=12 unreviewed=1269 ledger_only=['parse_project_ini', 'unparsed_ue_systems']` |
+| key contracts | `KEY_CONTRACTS PASS files=38 keys=287` |
+| e2e errscan | run_tests ceiling lowered 638 -> 580 (hud deferred-call class fixed at its root cause, 0 occurrences measured; no regex widened) |
+| probe_niagara | live 3695 authored / 3695 retained / 37 systems (floor 107 files unchanged; no VFX producer changed) |
+
+`M2` stays `21` (suite `166`) and `E2E` stays `311/311`; neither was re-run in Wave 4 (out of
+scope) and still names its last measurement. `measured_on=18d1af4`.
+
 ## 1. Recovery Scope
 
 - Reclaimed 59 secondary worktrees and stale local/remote branches, returning the repository to a clean single checkout.
@@ -116,3 +146,8 @@ One clean serial run of `build/qa/run_final_gates.sh` at `87a4a28` (`FINAL_GATES
 - `literal_greps.sh_files`: `50` -> `57`
 - `perf_guard_contract.checks`: `78` -> `87` (`fails=0`)
 - `texture_cap.capped`: `796` -> `802` (`alpha_kept=1`, `offenders=0`)
+- Wave 4 (`measured_on=18d1af4`, see §0e): `compile.checked` `310` -> `313`,
+  `run_tests.passes` `395` -> `398` (suites `179`–`181`), `gate_manifest`
+  `tracked 172 -> 175`, `reachable 134 -> 137` (`retired=38`, `orphans=0`);
+  `e2e_errscan.run_tests_ceiling` `638` -> `580` (hud deferred-call class
+  fixed at its root cause, 0 occurrences measured; minima unchanged).

@@ -166,6 +166,101 @@ E2E tiers, `runtime_smoke.sh`, GPU visual captures and
 before a milestone claim. No producer output changed (no `make normalize`). The
 `H-H12` normal-prompt KBM glyph and the `H-H22` HUD marker are Wave 4 scope.
 
+## Wave 4 interact/UI/producer/test-integrity loop — HEAD HIGH findings resolved (2026-12-05)
+
+Wave 4 of `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` closed the remaining
+`HEAD` HIGH findings `H-H14`–`H-H18`, `H-H22`–`H-H30` (with the `H-H28` census
+carried, see below) plus the `#346`/`#348` edges. Four repair branches
+(`w4-interact-devices` `45d0519d`, `w4-ui` `4e8ab0aa`, `w4-producers`
+`10326d62`, `w4-tests-integrity` `6221bf8`) were merged; integration commit
+`18d1af4` registered the three new suites (`179`–`181`), adopted the authored
+`H-H25` consumer values, reconciled the `H-H27`/`H-H28` audit pins, refreshed
+the audit baseline for the six-producer normalize, and ran one serialized gate
+at `18d1af4`, whose verbatim output is:
+
+```
+scripts checked: 313, broken: 0
+PASS: 179 Wave4 interact/devices H-H14/H-H16/H-H17/H-H18/H-H24 prompt caps + #348 dash-cancel: container key gate (dormant on live data), InputGlyphs prompts, cyan bolt emission, pin contract
+PASS: 180 Wave4 UI H-H15/H-H22/H-H23/#346/H-H24: clue re-read + toast token, safe-room anchor (298,8), No Contract XP rows, guard prompt glyphs, hud weakref deferred root cause
+PASS: 181 Wave4 test integrity H-H29/H-H30 + #348 hearing/spotlight/missions edges: honest SKIP accounting, scanner allowlist pins, 8-pass portal loop, cache signatures, floor-clamped spawns
+SUMMARY: fails=0
+AUDIT PASS
+Disk-backed content coverage: 12664/12703 (99.7%), resolved by exported-name rename 3, allowlisted missing 39, unexpected 0
+UI_STRINGS total=388 routed=388 authored=283 routed_authored=283 invented=105
+GATE_MANIFEST: tracked=175 reachable=137 retired=38 orphans=0
+GATE_RATCHET: PASS
+```
+
+(`make audit` went green after the prescribed stamp refresh; the full output is
+in `docs/reports/wave4-20261204.md`; the ratchet moved compile `310 -> 313`,
+run_tests `395 -> 398`, gate_manifest `172/134 -> 175/137`,
+`measured_on=18d1af4`.)
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `H-H14` container key gate | RESOLVED (dormant on live data) | `45d0519d`; `loot_container.gd` mirrors the `swinging_door` key-only shape through `GameState.has_matching_key()` with the authored `KeyRequired`/`KeyUnlock` rows. 273 live markers scanned: 0 carry a `key_tag` (4 unpickable+key markers are all doors), so the branch is tested but dormant — no key invented, no producer change. Suite `179` `W4_INTERACT_DEVICES_SUMMARY: fails=0 checks=55` |
+| `H-H15` clue re-read / toast timer | RESOLVED | `4e8ab0aa`; a collected clue re-opens the parchment reader and re-toasts (no fact re-grant, no second `clue_collected` emit, no noise); the uncancelled 5.5 s timer is a token counter with an `is_inside_tree` re-check. Suite `180` `W4_UI_SUMMARY: fails=0 checks=45` |
+| `H-H16` prompt parity (physical carry landed) | RESOLVED | `45d0519d` (Wave 3 carry path pinned: carry-first, no charge grant, DROP returns the prop live); the four hardcoded `[E]` prompts are now `InputGlyphs.prompt("interact", …)` (`[F]` KBM, `[X]` pad; no authored Take-Bottle row exists, verbs unchanged port copy). Suite `179` |
+| `H-H17` in-flight bolt (beam/alarm landed) | RESOLVED | `45d0519d`; the bolt keeps the authored FireArrow shaft mesh and layers the authored cyan electric emission (`0.28/0.90/1.0` x 3.0) on both the fallback material and a loader-live per-instance upgrade (shared authored materials never mutated). Suite `179` |
+| `H-H18` pin | PINNED (no device change) | `45d0519d`; frame/pad meshes, crimson idle, 0.45 m trigger, press depress + hot colour, timed restore. Suite `179` |
+| `H-H22` safe-room marker | RESOLVED | `4e8ab0aa`; marker is `PRESET_CENTER_TOP` at (298, 8), compass-adjacent; visibility contract kept. Suite `180` |
+| `H-H23` verified + `#346` fixed | RESOLVED | `4e8ab0aa`; red 2ND FLOOR EXIT timer, stash toast, XP tween/rows verified landed; `_xp_rows()` renders earned rows with the No Contract label when `_last_award()` has `no_contract=true` + `reason="credited"` + `awarded>0` (cleanout keeps zero rows; PR #349 additionally gates on `_won` — a loss keeps zero rows even with a saved credited award). Suite `180` |
+| `H-H24` icon_name / prompt parity (map/wheel/settings landed) | RESOLVED | `45d0519d` + `4e8ab0aa`; `icon_name()` kept (pinned by `test_input.gd` and `test_batch3_c3_carry_ping_ui.gd`, wired by `icon_texture()`); lockable/swinging-door, container, pickup and thief prompts plus guard `[F] PICK POCKET`/`[F] LOOT` strings are `InputGlyphs` action-keyed (KBM byte-identical except the frame door `[E]`→`[F]`, which follows the declared re-keying in `test_input.gd:297`). Map/AUTO/clock/???/tumblers/ping ALERT/settings fields verified against KF026/KF037–KF040. Suites `179`/`180` |
+| `H-H25`–`H-H27` producer values/rows | RESOLVED | `10326d62`; heal `0.33 x HealthMax`, throw `23.0 m/s`, noise `15.0 m` read from the authored UE rows (fail-closed asserts); `run_tests.gd` block 48 pins them and the game consumers adopt them (`thrown_bottle` `23.0/15.0`, health pack `0.33 x max` clamped — integration `18d1af4`, the only block-48 pin). OldManor `LootTheRoom` added to `LOOT_GOAL_QUESTS`/`SIDE_MISSIONS` (`[4000,6000,8000]` ladder, `[4500,1800,1500]` side row), all 3 OldManor missions `briefing_present=true`. `tools/test_wave4_producers.py` `PASS: 63 checks`; block 48 and block 65 pin the new shapes |
+| `H-H28` device/noise census | SLICED: vault/noise values authored, census CARRIED | `10326d62`; vault `slide_seconds` derived from `TimelineLength` (8.0, fail-closed), `MaxLockLevel 4` from the vault merged CDO, noise alarm keeps numeric `trigger_seconds 0.5` (census-as-metric keys dropped). Carried with explicit reasons in `tools/parser_ignored_params.json` (`unparsed_ue_systems` ledger): 147 unreviewed device params, GA 181 files, AnimMontage 213 files, TimelineTemplate 67 files, 1122 materials, lockdown/ambient partial. Full H-H28 parity is NOT claimed |
+| `H-H29`/`H-H30` test integrity | RESOLVED (M2 private calls carried) | `6221bf8`; `$ALLOW` actually read in the smoke scanner, fd-null counted not blanket-allowed, T1-22-E SKIP earns no pass, geometry probe emits `SKIP`+exit 1 without `--load-map` (PR #349: `run_final_gates.sh` / `run_p0a_gates.sh` / `run_p0b_gates.sh` now invoke the probe with `--load-map`), M2 header pins no `--fixed-fps`. Suite `181` `TESTS_INTEGRITY_WAVE4_SUMMARY: fails=0 checks=30`. The M2 20+ remaining private calls need public API on another lane's files (see `questions.md`) — carried, nothing weakened |
+| `#348` hearing/spotlight/missions edges | FIXED (door-state carried) | `6221bf8`; portal loop off-by-one fixed (exactly 8 passes, exhaustion counted, wall-excluded advance, no past-`to` queries), light cache keyed on a light-transform signature, spawn assertions floor-clamped to y in [-0.5, 0.5]. The opening-door acoustic state (`swinging_door` `closed_door_at` trusts `is_open`) is verified as carried — `swinging_door.gd` belongs to the interact lane and was NOT touched here. Suite `181` |
+| Allowlist delta | RECONCILED (not full parity) | `4e8ab0aa` fixed the `hud.gd` deferred-call root cause (WeakRef); integration measured 0 occurrences and removed the 58-count line, lowering only the run_tests ceiling `638 -> 580` (minima unchanged, no regex widened). Remaining allowlisted classes are pinned, not claimed fixed |
+
+**Not verified in Wave 4:** the full 72-gate `build/qa/run_final_gates.sh` (the geometry-probe no-map path now honestly emits `SKIP`; PR #349 made the final/P0 runners invoke it with `--load-map`), all E2E tiers, `runtime_smoke.sh`, GPU visual captures and `make linux-build`/`linux-stamp-verify` were not run; they must be re-measured before a milestone claim. No `TEST_READY.md`. The `H-H28` carried census, the `#348` door-state acoustic, and the M2 private-call remainder are Wave 5 scope.
+
+## Wave 4 review (R5 full per-item review + M2 public test API) — 2026-12-05
+
+Follow-up review run `audit-20261204-wave4-review` (user-selected after the
+VICTORY REJECTED audit): full R5 per-item review of all 147 device params and
+all 1,122 material params plus the GA-181 / AnimMontage-213-vs-317 / Timeline-67
+/ puddle systems, and removal of all 48 remaining private-member accesses in
+`test_m2_player.gd` via a minimal public test API. Three lane branches
+(`w4r-producers` `f96873f1`, `w4r-player-api` `f84adc12`/`cfed10f7`,
+`w4r-m2-tests` `8c96b868`) merged into
+`teamwork/audit-20261204-wave4-review-w4r-integrate-and-gate` (base
+`teamwork/base-audit-20261204-wave4-review` = `fcaad41b`); root `summary.md`
+coordination notes dropped (untracked, never committed). One serialized gate,
+`pgrep -a -i godot` empty, no outer lock:
+
+```
+scripts checked: 313, broken: 0
+SUMMARY: fails=0                         # run_tests.gd: 398 PASS lines, 0 FAIL, exit 0
+M2_SUMMARY: fails=0                       # test_m2_player.gd standalone: 21 PASS, 0 FAIL, exit 0
+PASS: 173 checks                          # tools/test_wave4_producers.py (R5 pins)
+AUDIT FAILED: 1 failure(s)
+FAIL: baseline: producer tools/parse_devices.py changed since the baseline (sha256 0013f6dfe960 -> 1dfea34f30b9); regenerate with `python3 tools/parse_devices.py` (or make normalize) then run --refresh-stamps
+GATE_MANIFEST: tracked=175 reachable=137 retired=38 orphans=0
+GATE_RATCHET: PASS
+```
+
+`make test-producers` exits 0 (the 4 `FAIL:` lines in the log are deliberate
+negative-case output inside `test_key_contracts.py` — each is followed by a
+`PASS` asserting the gate rejects the mutation). Floors only re-confirmed
+(compile `313/0`, run_tests `398`, M2 `21`, orphans `0` — no floor moved, no
+allowlist touched, no test weakened). The single audit failure is the
+expected producer-stamp drift: `tools/parse_devices.py` changed under the
+merged R5 lane, so the Sentinel must run `python3 tools/parse_devices.py`
+(or `make normalize`) plus `--refresh-stamps` on the real main checkout —
+**normalize needed: YES, producer list = [`tools/parse_devices.py`]**. No
+`make normalize` ran in this symlinked worktree.
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `H-H28` device/material census | R5-REVIEWED per item (normalize pending) | `f96873f1`; all 147 device params + all 1,122 material params carry per-item Tier 1 `[R5:…]` resolutions in `tools/parser_ignored_params.json` (unreviewed baselines zero; H-H28 censuses frozen for audit); 9 of 10 H-H28 "not applied" material notes proven stale (params ARE emitted, e.g. UV Tiling in 100 materials) and corrected with emission evidence — only AO Low is a true drop; 16 zero-data editor/infra params added to `IGNORED_DEVICE_PARAMS` in `tools/parse_devices.py`; GA names (181) + Timeline names (67) enumerated; AnimMontage delta fully categorized (66 referencing BPs + 38 mapping/notify/asset files); `AllowPlayInteriorWeatherAudio` evidence corrected — trues are on window CDOs (6 Civic/Manor window BPs + `BP_OSESimpleWindow`), not vault doors |
+| M2 private-call remainder | RESOLVED via public test API | `f84adc12` adds 22 thin wrappers/getters on `thief_character.gd` + 4 on `smoke_projectile.gd` (each forwards to exactly one private, no logic change, 154 insertions 0 deletions); `8c96b868` migrates all 52 call sites — 0 remaining private-member accesses; standalone run `M2_SUMMARY: fails=0`, `21 PASS`, exit `0` |
+| `#348` door-state acoustic | still CARRIED | `swinging_door.gd` untouched by every review lane; verified as carried, not fixed |
+
+**Not verified in the Wave 4 review:** the full 72-gate
+`build/qa/run_final_gates.sh`, all E2E tiers, `runtime_smoke.sh`, GPU visual
+captures and `make linux-build`/`linux-stamp-verify` were not run. No
+`TEST_READY.md` was created (no E2E green).
+
 ## #254 stair headroom pinch — recorded, UE truth pending (2026-12-03)
 
 Video-anchored (12-01 playtest `2026-12-01 23-15-32.mp4`, courtyard 03:55 ->

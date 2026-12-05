@@ -11,10 +11,15 @@
 # 126's known noise, new=0. The 2026-11-29 W12 run measured fd=480/font=8
 # (556 total, new=0); the 2026-12-02 gate run at 1228f6e measured fd=552/font=10
 # (572 total, new=0) after the import-cache repair, so the reviewed maxima are
-# fd=560/font=10 and the ceiling is 638 (552 + 8 headroom on the dominant
-# class; the sum is 560 + 58 + 10 + 3 + 5 + 1 + 1). Lowering a ceiling or
-# raising a maximum requires a comment here plus a note in the wave report;
-# never edit them silently.
+# fd=560/font=10 and the ceiling was 638 (552 + 8 headroom on the dominant
+# class; the sum was 560 + 58 + 10 + 3 + 5 + 1 + 1). Wave 4 (2026-12-05)
+# removed the 58-count hud `_hide_loot_label_if_grouped` deferred-call class:
+# the w4-ui lane replaced the bare call_deferred node argument with a
+# WeakRef (hud.gd `_on_hud_node_added`), and the Wave 4 integration gate
+# measured 0 occurrences in run_tests output, so the line is deleted and the
+# run_tests ceiling falls to 580 (560 + 10 + 3 + 5 + 1 + 1). Lowering a
+# ceiling or raising a maximum requires a comment here plus a note in the
+# wave report; never edit them silently.
 #
 # 2026-11-27 reviewed raise: `N resources still in use at exit` is a Godot
 # teardown summary line (at most one per process) observed 0-1 across the
@@ -34,7 +39,6 @@ e2e	2	[0-9]+ resources still in use at exit \(run with --verbose for details\)\.
 e2e_a2	2	[0-9]+ resources still in use at exit \(run with --verbose for details\)\.
 
 run_tests	560	Parameter "fd" is null\.
-run_tests	58	Error calling deferred method: 'CanvasLayer\(hud\.gd\)::_hide_loot_label_if_grouped': Cannot convert argument 1 from Object to Object\.
 run_tests	10	Parameter "_get_font_data\(p_fonts\[i\]\)" is null\.
 run_tests	3	Parameter "material" is null\.
 run_tests	5	\[save_system\] save at user://[^ ]+ is unusable \([^;]*\); preserved as user://[^ ]+\.corrupt-[0-9]+\. Defaults are live for this boot and will not be written\.

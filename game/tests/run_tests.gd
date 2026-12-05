@@ -209,7 +209,7 @@ func _initialize() -> void:
 	door_node.lock_level = 2
 	root.add_child(door_node)
 	door_node.interact(null)
-	if door_node.lockpick_progress <= 0.0 or not door_node.get_interact_prompt().begins_with("[E] Pick Lock"):
+	if door_node.lockpick_progress <= 0.0 or not door_node.get_interact_prompt().begins_with("[F] Pick Lock"):
 		printerr("FAIL: LockableDoor lockpicking failed")
 		fails += 1
 	else:
@@ -4250,18 +4250,44 @@ func _initialize() -> void:
 	else:
 		print("PASS: 47 all ", gd.contracts.size(), " contracts resolve title/map/loot_tag (generic=", c47_generic, ") repairs: ", ", ".join(PackedStringArray(c47_notes)))
 
-	# 48. P1-7/P1-6: spawner approximations pinned to the implementation they
-	# document, and the alerted/combat fallback pinned to the authored BP.
+	# 48. P1-7/P1-6: H-H25 authored spawner values pinned to the UE sources
+	# they cite (0.33 x HealthMax heal, 23.0 m/s throw, 15.0 m impact noise),
+	# the retained approximations pinned to the implementation they document,
+	# and the alerted/combat fallback pinned to the authored BP.
 	var sp48_ok: bool = true
 	var sp48_doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/gameplay/spawners.json"))
+	var sp48_authored: Dictionary = {}
+	if sp48_doc is Dictionary:
+		var sp48_ab: Variant = (sp48_doc as Dictionary).get("authored", {})
+		if sp48_ab is Dictionary:
+			sp48_authored = sp48_ab as Dictionary
 	var sp48_approx: Dictionary = {}
 	if sp48_doc is Dictionary:
 		var sp48_av: Variant = (sp48_doc as Dictionary).get("approximations", {})
 		if sp48_av is Dictionary:
 			sp48_approx = sp48_av as Dictionary
-	for sp48_k: String in ["health_heal_amount", "ammo_refill_amount", "bottle_throw_speed_m_s", "bottle_impact_noise_m", "civilian_walk_speed_m_s"]:
+	# H-H25: the invented throw/heal/noise approximations are gone from the
+	# doc; the authored block carries them with UE sources. Fail closed on a
+	# missing key, a wrong value, or a changed basis/tag.
+	var sp48_heal: Variant = sp48_authored.get("health_heal", {})
+	if not (sp48_heal is Dictionary) or not is_equal_approx(float((sp48_heal as Dictionary).get("heal_fraction", -1.0)), 0.33) or str((sp48_heal as Dictionary).get("heal_basis_attribute", "")) != "HealthMax":
+		printerr("FAIL: 48 spawners.json authored.health_heal must be 0.33 x HealthMax")
+		sp48_ok = false
+	var sp48_throw: Variant = sp48_authored.get("bottle_throw", {})
+	if not (sp48_throw is Dictionary) or not is_equal_approx(float((sp48_throw as Dictionary).get("throw_speed_m_s", -1.0)), 23.0) or not is_equal_approx(float((sp48_throw as Dictionary).get("throw_max_speed_cm_s", -1.0)), 2300.0):
+		printerr("FAIL: 48 spawners.json authored.bottle_throw must be 23.0 m/s (MaxSpeed 2300 cm/s)")
+		sp48_ok = false
+	var sp48_noise: Variant = sp48_authored.get("bottle_impact_noise", {})
+	if not (sp48_noise is Dictionary) or not is_equal_approx(float((sp48_noise as Dictionary).get("impact_noise_m", -1.0)), 15.0) or not is_equal_approx(float((sp48_noise as Dictionary).get("impact_noise_max_range_cm", -1.0)), 1500.0) or str((sp48_noise as Dictionary).get("stim_tag", "")) != "AI.Stim.Hearing.ProjectileImpact":
+		printerr("FAIL: 48 spawners.json authored.bottle_impact_noise must be 15.0 m (ProjectileImpact MaxRange 1500 cm)")
+		sp48_ok = false
+	for sp48_k: String in ["ammo_refill_amount", "civilian_walk_speed_m_s"]:
 		if not sp48_approx.has(sp48_k):
-			printerr("FAIL: 48 spawners.json approximations missing key: ", sp48_k)
+			printerr("FAIL: 48 spawners.json approximations missing retained key: ", sp48_k)
+			sp48_ok = false
+	for sp48_gone: String in ["health_heal_amount", "bottle_throw_speed_m_s", "bottle_impact_noise_m"]:
+		if sp48_approx.has(sp48_gone):
+			printerr("FAIL: 48 spawners.json approximations must not carry the authored H-H25 key: ", sp48_gone)
 			sp48_ok = false
 	var sp48_rx := RegEx.new()
 	sp48_rx.compile("\\d+\\.\\d+")
@@ -4271,17 +4297,17 @@ func _initialize() -> void:
 	var tb48_speed: float = float(tb48_consts.get("THROW_SPEED_M_S", -1.0))
 	var tb48_noise: float = float(tb48_consts.get("IMPACT_NOISE_M", -1.0))
 	var civ48_walk: float = float(civ48_consts.get("WALK_SPEED_M_S", -1.0))
-	var tb48_m: RegExMatch = sp48_rx.search(str(sp48_approx.get("bottle_throw_speed_m_s", "")))
-	var tb48_n: RegExMatch = sp48_rx.search(str(sp48_approx.get("bottle_impact_noise_m", "")))
 	var civ48_m: RegExMatch = sp48_rx.search(str(sp48_approx.get("civilian_walk_speed_m_s", "")))
-	var tb48_doc_speed: float = float(tb48_m.get_string()) if tb48_m != null else -1.0
-	var tb48_doc_noise: float = float(tb48_n.get_string()) if tb48_n != null else -1.0
 	var civ48_doc_walk: float = float(civ48_m.get_string()) if civ48_m != null else -1.0
-	if not is_equal_approx(tb48_speed, 12.0) or not is_equal_approx(tb48_doc_speed, tb48_speed):
-		printerr("FAIL: 48 bottle throw speed const/doc mismatch: const=", tb48_speed, " doc=", tb48_doc_speed)
+	# H-H25: the runtime consts carry the authored values (23.0/15.0), so the
+	# const-vs-authored cross-check pins the same numbers both sides cite.
+	var sp48_auth_speed: float = float((sp48_throw as Dictionary).get("throw_speed_m_s", -1.0)) if sp48_throw is Dictionary else -1.0
+	var sp48_auth_noise: float = float((sp48_noise as Dictionary).get("impact_noise_m", -1.0)) if sp48_noise is Dictionary else -1.0
+	if not is_equal_approx(tb48_speed, 23.0) or not is_equal_approx(sp48_auth_speed, tb48_speed):
+		printerr("FAIL: 48 bottle throw speed const/authored mismatch: const=", tb48_speed, " authored=", sp48_auth_speed)
 		sp48_ok = false
-	if not is_equal_approx(tb48_noise, 10.0) or not is_equal_approx(tb48_doc_noise, tb48_noise):
-		printerr("FAIL: 48 bottle impact noise const/doc mismatch: const=", tb48_noise, " doc=", tb48_doc_noise)
+	if not is_equal_approx(tb48_noise, 15.0) or not is_equal_approx(sp48_auth_noise, tb48_noise):
+		printerr("FAIL: 48 bottle impact noise const/authored mismatch: const=", tb48_noise, " authored=", sp48_auth_noise)
 		sp48_ok = false
 	if not is_equal_approx(civ48_walk, 2.0) or not is_equal_approx(civ48_doc_walk, civ48_walk):
 		printerr("FAIL: 48 civilian walk speed const/doc mismatch: const=", civ48_walk, " doc=", civ48_doc_walk)
@@ -4292,7 +4318,7 @@ func _initialize() -> void:
 	if pk48_max_v is Dictionary:
 		pk48_max = pk48_max_v as Dictionary
 	# THROWABLE=0: +1 bottle. AMMO=1: refill every charge key to its max.
-	# HEALTH=2: full-HP restore (the documented no-heal-amount approximation).
+	# HEALTH=2: restore 0.33 x max HP (the authored GE_HealthPickup fraction).
 	var mk48_throw: Node = P1MockActor.new()
 	var pk48_throw: Node = pk48_scr.new()
 	pk48_throw.call("setup", 0, "")
@@ -4332,11 +4358,13 @@ func _initialize() -> void:
 			sp48_ok = false
 	var mk48_hp: Node = P1MockActor.new()
 	mk48_hp.set("health", 20.0)
+	var mk48_hp_max: float = float(mk48_hp.get("max_health"))
 	var pk48_hp: Node = pk48_scr.new()
 	pk48_hp.call("setup", 2, "")
 	pk48_hp.call("interact", mk48_hp)
-	if not is_equal_approx(float(mk48_hp.get("health")), float(mk48_hp.get("max_health"))):
-		printerr("FAIL: 48 health pack did not restore full HP")
+	# H-H25 authored heal: 0.33 x max HP on top of current health (clamped).
+	if not is_equal_approx(float(mk48_hp.get("health")), minf(mk48_hp_max, 20.0 + 0.33 * mk48_hp_max)):
+		printerr("FAIL: 48 health pack did not restore the authored 0.33 x max HP: now=", float(mk48_hp.get("health")), " max=", mk48_hp_max)
 		sp48_ok = false
 	# These mock actors/pickups are never parented to the tree; unparented
 	# Nodes are not auto-freed and leaked at exit (suite 48 hygiene).
@@ -4364,7 +4392,7 @@ func _initialize() -> void:
 	if not sp48_ok:
 		fails += 1
 	else:
-		print("PASS: 48 spawner approximations pinned (throw 12.0/noise 10.0/walk 1.4, ammo refill-all, full-heal) & alerted=", st48_fallback, "m/s derived from BP ", bp48_walk)
+		print("PASS: 48 spawner authored values pinned (heal 0.33xHealthMax/throw 23.0/noise 15.0, walk 2.0, ammo refill-all) & alerted=", st48_fallback, "m/s derived from BP ", bp48_walk)
 
 	# 49. P1-9(b): save write/reload round-trip, corrupt-save fail-closed, and
 	# schema-based nested merge. The real developer save is backed up first and
@@ -6146,18 +6174,30 @@ func _initialize() -> void:
 		printerr("FAIL: 65 _eval_keys lerp/degenerate")
 		c65_ok = false
 	# (3) Side-mission classification: the authored kind wins for Guildhall
-	# (contracts.json kind == "side_mission"), the suffix rule is load-bearing
-	# for OldManor (no kind entry, no loot-goal entry), and VaultHeist/""
-	# stay non-side.
+	# AND OldManor (contracts.json kind == "side_mission" for both since the
+	# H-H27 producer fix added Mission.OldManor.LootTheRoom with its authored
+	# [4500, 1800, 1500] side row and [4000, 6000, 8000] loot ladder);
+	# VaultHeist/"" stay non-side.
 	var c65_gh_kind: String = str((gd.mission_durations.get("Mission.Guildhall.LootTheRoom", {}) as Dictionary).get("kind", ""))
+	var c65_om_rec: Dictionary = gd.mission_durations.get("Mission.OldManor.LootTheRoom", {}) as Dictionary
+	var c65_om_durs: Array = c65_om_rec.get("durations", []) as Array
+	var c65_om_goals: Array = gd.mission_loot_goals.get("Mission.OldManor.LootTheRoom", []) as Array
+	var c65_om_ok: bool = str(c65_om_rec.get("kind", "")) == "side_mission" \
+			and c65_om_durs.size() == 3 \
+			and absf(float(c65_om_durs[0]) - 4500.0) < 0.001 \
+			and absf(float(c65_om_durs[1]) - 1800.0) < 0.001 \
+			and absf(float(c65_om_durs[2]) - 1500.0) < 0.001 \
+			and c65_om_goals.size() == 3 \
+			and absf(float(c65_om_goals[0]) - 4000.0) < 0.001 \
+			and absf(float(c65_om_goals[1]) - 6000.0) < 0.001 \
+			and absf(float(c65_om_goals[2]) - 8000.0) < 0.001
 	if not (gd.is_side_mission("Mission.Guildhall.LootTheRoom") \
 			and gd.is_side_mission("Mission.OldManor.LootTheRoom") \
 			and not gd.is_side_mission("Mission.Guildhall.VaultHeist") \
 			and not gd.is_side_mission("") \
 			and c65_gh_kind == "side_mission" \
-			and not gd.mission_durations.has("Mission.OldManor.LootTheRoom") \
-			and not gd.mission_loot_goals.has("Mission.OldManor.LootTheRoom")):
-		printerr("FAIL: 65 side-mission kind/suffix/loot-goal paths")
+			and c65_om_ok):
+		printerr("FAIL: 65 side-mission kind/durations/loot-goal paths")
 		c65_ok = false
 	gd.clear_difficulty_index()
 	# (4) KF13 > ladder > quest-graph: flipping the order would move the run
@@ -8179,6 +8219,9 @@ func _initialize() -> void:
 		["176", "Wave3 missions H-H22 mission side: linked start sets the HUD safe-room flag, override clears it, unlinked start stays false", "res://tests/test_missions_wave3.gd", "MISSIONS_WAVE3_SUMMARY: fails=0"],
 		["177", "Wave3 player H-H10/H-H13: dash/dodge keep 8/10 m/s over physics frames with collision/stagger intact, spot cone + global-basis directional occlusion", "res://tests/test_player_wave3.gd", "PLAYER_WAVE3_SUMMARY: fails=0"],
 		["178", "Wave3 AI H-H11: hearing ray continues past open portals, authored half-diagonal broad phase, closed-door leaf AABB", "res://tests/test_hearing_wave3.gd", "HEARING_WAVE3 PASS"],
+		["179", "Wave4 interact/devices H-H14/H-H16/H-H17/H-H18/H-H24 prompt caps + #348 dash-cancel: container key gate (dormant on live data), InputGlyphs prompts, cyan bolt emission, pin contract", "res://tests/test_interact_devices_wave4.gd", "W4_INTERACT_DEVICES_SUMMARY: fails=0"],
+		["180", "Wave4 UI H-H15/H-H22/H-H23/#346/H-H24: clue re-read + toast token, safe-room anchor (298,8), No Contract XP rows, guard prompt glyphs, hud weakref deferred root cause", "res://tests/test_ui_wave4.gd", "W4_UI_SUMMARY: fails=0"],
+		["181", "Wave4 test integrity H-H29/H-H30 + #348 hearing/spotlight/missions edges: honest SKIP accounting, scanner allowlist pins, 8-pass portal loop, cache signatures, floor-clamped spawns", "res://tests/test_tests_integrity_wave4.gd", "TESTS_INTEGRITY_WAVE4_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -8195,12 +8238,13 @@ func _initialize() -> void:
 		var w2_ms: int = Time.get_ticks_msec() - w2_t0
 		var w2_text: String = "\n".join(PackedStringArray(w2_out))
 		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165), the
-		# Wave 1 suites (166..170), the Wave 2 suites (171..175) and the Wave 3
-		# suites (176..178) must prove PASS and zero fails; earlier probes keep
+		# Wave 1 suites (166..170), the Wave 2 suites (171..175), the Wave 3
+		# suites (176..178) and the Wave 4 suites (179..181) must prove PASS
+		# and zero fails; earlier probes keep
 		# their own self-declared summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
 		var w2_suite_id: int = int(str(w2_suite[0]))
 		var w2_needs_strict: bool = (w2_suite_id >= 154 and w2_suite_id <= 160) \
-			or (w2_suite_id >= 162 and w2_suite_id <= 178)
+			or (w2_suite_id >= 162 and w2_suite_id <= 181)
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \
 			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)

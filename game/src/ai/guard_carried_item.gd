@@ -9,7 +9,7 @@ var owner_guard: Node = null
 func get_interact_prompt() -> String:
 	if owner_guard != null and owner_guard.has_method("get_interact_prompt"):
 		return str(owner_guard.call("get_interact_prompt"))
-	return "[F] PICK POCKET"
+	return InputGlyphs.prompt("interact", "PICK POCKET")
 
 
 func get_interact_point() -> Vector3:

@@ -70,7 +70,7 @@ side of `H-H22`. It registered the three new suites (`176`–`178`). One seriali
 | gate manifest | 172 tracked / 134 reachable / 38 retired / 0 orphans |
 | audit | AUDIT PASS, coverage 12664/12703, `unexpected 0` |
 | UI strings | 381 total / 381 routed / 279 authored / 102 invented (`UI_STRINGS GATE PASS`) |
-| producer tests | `PRODUCER_TESTS PASS` (nav 7, stealthball 22, ui_pixel 15) |
+| producer tests | all 35 `== tools/test_*.py` scripts exit `0` (the `&&` chain continued); no `PRODUCER_TESTS PASS` marker (that marker belongs to `run_final_gates.sh`) |
 | probe_niagara | 3695 active / 3695 authored / 107 files / 37 systems (floor unchanged) |
 
 `M2` stays `21` (suite `166`) and `E2E` stays `311/311`; neither was re-run in Wave 3 (out of

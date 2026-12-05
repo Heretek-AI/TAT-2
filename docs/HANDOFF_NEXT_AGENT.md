@@ -1,5 +1,19 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-05 — Wave 4 review R5 + M2 public test API (integrated, not merged)
+
+**Machine state:** run `audit-20261204-wave4-review`, isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave4-review/w4r-integrate-and-gate`), branch `teamwork/audit-20261204-wave4-review-w4r-integrate-and-gate`, base `teamwork/base-audit-20261204-wave4-review` = `fcaad41b`. Three verified lane branches merged as ancestors: producers `f96873f1`, player-api `f84adc12` (`cfed10f7`), m2-tests `8c96b868`. Root `summary.md` coordination notes dropped (untracked, never committed). The `AllowPlayInteriorWeatherAudio` evidence sentence was corrected (trues are window CDOs, not vault doors). No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).
+
+**What the review shipped:** full R5 per-item review of all 147 device params + all 1,122 material params (`tools/parser_ignored_params.json`, unreviewed baselines zero), GA-181 / AnimMontage-213-vs-317 (delta categorized: 66 referencing BPs + 38 mapping/notify/asset files) / Timeline-67 / puddle systems with per-system reviews + counting rules, `tools/test_wave4_producers.py` extended 63 → 173 checks; M2 suite migrated off all 48 private-member accesses onto a 22+4 public `test_*` API (no production logic change).
+
+**Verification (live, one serialized run, `pgrep -a -i godot` empty):** `scripts checked: 313, broken: 0`; `make test` → 398 `PASS:` / 0 `FAIL`, `SUMMARY: fails=0`, exit 0; `test_m2_player.gd` standalone → 21 `PASS: M2`, `M2_SUMMARY: fails=0`, exit 0; `make test-producers` → exit 0 (`PASS: 173 checks`; the 4 `FAIL:` lines are deliberate negative cases inside `test_key_contracts.py`); `make audit` → 1 failure, the expected producer-stamp drift (`tools/parse_devices.py` `0013f6dfe960 -> 1dfea34f30b9`); `make gate-ratchet` → `GATE_RATCHET: PASS` (`orphans=0`, floors re-confirmed, none moved). Full evidence: `docs/reports/wave4-20261204.md` (§ review addendum).
+
+**Normalize needed: YES** — Sentinel must run `python3 tools/parse_devices.py` (or `make normalize`) plus `--refresh-stamps` on the real main checkout. Nothing else changed outputs. No `make normalize` ran in this symlinked worktree.
+
+**Not verified:** full 72-gate `build/qa/run_final_gates.sh`, all E2E tiers, `runtime_smoke.sh`, GPU captures, `make linux-build`/`make linux-stamp-verify`. No `TEST_READY.md`.
+
+**Next:** the Sentinel normalizes on the main checkout, merges the integration branch, and re-runs the gate to green.
+
 ## Session 2026-12-05 — Wave 4 interact/UI/producer/test-integrity loop (integrated, not merged)
 
 **Machine state:** the run's isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave4/w4-integrate-and-gate`), branch `teamwork/audit-20261204-wave4-w4-integrate-and-gate`, base `teamwork/base-audit-20261204-wave4` = `8b8ab7d0`; code commit `18d1af4` plus the ratchet/docs child. The four verified lane branches are ancestors: interact/devices `45d0519d`, UI `4e8ab0aa`, producers `10326d62`, tests-integrity `6221bf8`. The Sentinel regenerated `game/data/generated` on the main checkout at `1328697d` with the six changed producers; no `make normalize` ran in any worktree. No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).

@@ -214,6 +214,53 @@ run_tests `395 -> 398`, gate_manifest `172/134 -> 175/137`,
 
 **Not verified in Wave 4:** the full 72-gate `build/qa/run_final_gates.sh` (the geometry-probe no-map path now honestly emits `SKIP`, so the final runner must invoke it with `--load-map`), all E2E tiers, `runtime_smoke.sh`, GPU visual captures and `make linux-build`/`linux-stamp-verify` were not run; they must be re-measured before a milestone claim. No `TEST_READY.md`. The `H-H28` carried census, the `#348` door-state acoustic, and the M2 private-call remainder are Wave 5 scope.
 
+## Wave 4 review (R5 full per-item review + M2 public test API) — 2026-12-05
+
+Follow-up review run `audit-20261204-wave4-review` (user-selected after the
+VICTORY REJECTED audit): full R5 per-item review of all 147 device params and
+all 1,122 material params plus the GA-181 / AnimMontage-213-vs-317 / Timeline-67
+/ puddle systems, and removal of all 48 remaining private-member accesses in
+`test_m2_player.gd` via a minimal public test API. Three lane branches
+(`w4r-producers` `f96873f1`, `w4r-player-api` `f84adc12`/`cfed10f7`,
+`w4r-m2-tests` `8c96b868`) merged into
+`teamwork/audit-20261204-wave4-review-w4r-integrate-and-gate` (base
+`teamwork/base-audit-20261204-wave4-review` = `fcaad41b`); root `summary.md`
+coordination notes dropped (untracked, never committed). One serialized gate,
+`pgrep -a -i godot` empty, no outer lock:
+
+```
+scripts checked: 313, broken: 0
+SUMMARY: fails=0                         # run_tests.gd: 398 PASS lines, 0 FAIL, exit 0
+M2_SUMMARY: fails=0                       # test_m2_player.gd standalone: 21 PASS, 0 FAIL, exit 0
+PASS: 173 checks                          # tools/test_wave4_producers.py (R5 pins)
+AUDIT FAILED: 1 failure(s)
+FAIL: baseline: producer tools/parse_devices.py changed since the baseline (sha256 0013f6dfe960 -> 1dfea34f30b9); regenerate with `python3 tools/parse_devices.py` (or make normalize) then run --refresh-stamps
+GATE_MANIFEST: tracked=175 reachable=137 retired=38 orphans=0
+GATE_RATCHET: PASS
+```
+
+`make test-producers` exits 0 (the 4 `FAIL:` lines in the log are deliberate
+negative-case output inside `test_key_contracts.py` — each is followed by a
+`PASS` asserting the gate rejects the mutation). Floors only re-confirmed
+(compile `313/0`, run_tests `398`, M2 `21`, orphans `0` — no floor moved, no
+allowlist touched, no test weakened). The single audit failure is the
+expected producer-stamp drift: `tools/parse_devices.py` changed under the
+merged R5 lane, so the Sentinel must run `python3 tools/parse_devices.py`
+(or `make normalize`) plus `--refresh-stamps` on the real main checkout —
+**normalize needed: YES, producer list = [`tools/parse_devices.py`]**. No
+`make normalize` ran in this symlinked worktree.
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `H-H28` device/material census | R5-REVIEWED per item (normalize pending) | `f96873f1`; all 147 device params + all 1,122 material params carry per-item Tier 1 `[R5:…]` resolutions in `tools/parser_ignored_params.json` (unreviewed baselines zero; H-H28 censuses frozen for audit); 9 of 10 H-H28 "not applied" material notes proven stale (params ARE emitted, e.g. UV Tiling in 100 materials) and corrected with emission evidence — only AO Low is a true drop; 16 zero-data editor/infra params added to `IGNORED_DEVICE_PARAMS` in `tools/parse_devices.py`; GA names (181) + Timeline names (67) enumerated; AnimMontage delta fully categorized (66 referencing BPs + 38 mapping/notify/asset files); `AllowPlayInteriorWeatherAudio` evidence corrected — trues are on window CDOs (6 Civic/Manor window BPs + `BP_OSESimpleWindow`), not vault doors |
+| M2 private-call remainder | RESOLVED via public test API | `f84adc12` adds 22 thin wrappers/getters on `thief_character.gd` + 4 on `smoke_projectile.gd` (each forwards to exactly one private, no logic change, 154 insertions 0 deletions); `8c96b868` migrates all 52 call sites — 0 remaining private-member accesses; standalone run `M2_SUMMARY: fails=0`, `21 PASS`, exit `0` |
+| `#348` door-state acoustic | still CARRIED | `swinging_door.gd` untouched by every review lane; verified as carried, not fixed |
+
+**Not verified in the Wave 4 review:** the full 72-gate
+`build/qa/run_final_gates.sh`, all E2E tiers, `runtime_smoke.sh`, GPU visual
+captures and `make linux-build`/`linux-stamp-verify` were not run. No
+`TEST_READY.md` was created (no E2E green).
+
 ## #254 stair headroom pinch — recorded, UE truth pending (2026-12-03)
 
 Video-anchored (12-01 playtest `2026-12-01 23-15-32.mp4`, courtyard 03:55 ->

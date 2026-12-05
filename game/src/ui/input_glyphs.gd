@@ -267,6 +267,9 @@ static func format_legend(raw: String, token_actions: Dictionary, device: String
 
 
 ## Authored sprite name for the bound key ("S_Controller_Xbox_X"), or "".
+## Pinned API (H-H24): game/tests/test_input.gd + test_batch3_c3_carry_ping_ui.gd
+## pin the authored sprite mapping, and icon_texture() wires it internally.
+## Keep — do not delete as dead code.
 static func icon_name(id: String, device: String = "") -> String:
 	_ensure_tables()
 	var key_name: String = key_name_for_action(id, device)

@@ -31,6 +31,10 @@ CONTRACTS_FALLBACK = TABLES / "CDT_Contracts.json"
 # .amount = 4000/6000/8000). Parsed into "mission_loot_goals" so the runtime
 # accessor (GameData.get_mission_loot_goal) is data-driven; the loader keeps a
 # documented static fallback for generated data that predates this key.
+# OldManor nodes carry out-of-order suffixes (Node_16=4000, Node_15=6000,
+# Node_17=8000); qg_loot_goals ladders by amount ascending, so both maps emit
+# [4000, 6000, 8000] (see qg_loot_goals docstring for the difficulty-order
+# rationale).
 LOOT_GOAL_QUESTS = {
     "Mission.Guildhall.LootTheRoom": (
         ROOT
@@ -39,6 +43,15 @@ LOOT_GOAL_QUESTS = {
         / "Maps"
         / "Guildhall"
         / "QG_Guildhall_LootTheRoom.json"
+    ),
+    "Mission.OldManor.LootTheRoom": (
+        ROOT
+        / "extracted"
+        / "json"
+        / "Maps"
+        / "OldManor"
+        / "QuestGraphs"
+        / "QG_OldManor_LootTheRoom.json"
     ),
 }
 
@@ -60,13 +73,19 @@ MISSIONS = {
 }
 
 # Side missions that authors a real match window but are not a map's canonical
-# row. `Mission.Guildhall.LootTheRoom` is the Cleanout Heist free-play row
-# (authored 3300/1200/1200 s); it is keyed by its mission id so a consumer can
-# resolve the Cleanout window without pretending it is the Guildhall map row.
+# row. `Mission.Guildhall.LootTheRoom` is the Guildhall Cleanout Heist
+# free-play row (authored 3300/1200/1200 s); `Mission.OldManor.LootTheRoom` is
+# the OldManor Cleanout Heist free-play row (authored 4500/1800/1500 s). Each
+# is keyed by its mission id so a consumer can resolve the Cleanout window
+# without pretending it is the map row.
 SIDE_MISSIONS = {
     "Mission.Guildhall.LootTheRoom": (
         TABLES / "DT_Missions_Guildhall.json",
         "Mission.Guildhall.LootTheRoom",
+    ),
+    "Mission.OldManor.LootTheRoom": (
+        TABLES / "DT_Missions_OldManor.json",
+        "Mission.OldManor.LootTheRoom",
     ),
 }
 
@@ -138,11 +157,15 @@ def load_contract_rows() -> tuple[dict, str]:
 def qg_loot_goals(path: Path) -> list[int]:
     """Difficulty ladder from a quest graph's objective node amounts.
 
-    Nodes carry Properties.objective.amount; sort by the numeric N in
-    TATQuestGraphObjectiveNode_N so the ladder follows authored node order
-    (21/22/23 -> 4000/6000/8000) instead of JSON traversal order. Returns []
-    when the capture is absent so `make normalize` still runs on a machine
-    without extracted/ (the runtime fallback table covers it).
+    Nodes carry Properties.objective.amount. The ladder is sorted by amount
+    ascending: on Guildhall the node suffixes already ascend with the amounts
+    (21/22/23 -> 4000/6000/8000), while OldManor authors them out of order
+    (Node_16=4000, Node_15=6000, Node_17=8000). The runtime indexes the ladder
+    by difficulty (get_mission_loot_goal: goals[difficulty-1]) and quotas
+    ascend with difficulty, so amount order is the difficulty order on both
+    maps. Returns [] when the capture is absent so `make normalize` still
+    runs on a machine without extracted/ (the runtime fallback table covers
+    it).
     """
     if not path.exists():
         print(f"WARN: quest graph missing, loot goals fall back at runtime: {path}")
@@ -169,7 +192,10 @@ def qg_loot_goals(path: Path) -> list[int]:
                 walk(value)
 
     walk(data)
-    return [amount for _, amount in sorted(set(found))]
+    # Dedupe repeat visits, then ladder by amount ascending (see docstring).
+    by_node = dict(found)
+    ordered = sorted(by_node.items(), key=lambda kv: (kv[1], kv[0]))
+    return [amount for _, amount in ordered]
 
 
 def _rel(path: Path) -> str:

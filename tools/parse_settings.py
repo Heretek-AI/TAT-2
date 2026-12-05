@@ -14,9 +14,22 @@ Authored inputs
   Gameplay/Loot/Data/DT_LootInfo_{Minor,Major,Quest}.json
       UseSlotSizeOverride / SlotSizeOverride / IsLargeCarry / Value per row
   Gameplay/Tuning/DT_PlayerExperience.json
-      XP category tags (amounts are not authored in the dump; none invented)
+      XP category tags (11 rows incl. XP.Cooperative) with ST_PostMatch keys;
+      the per-award amounts live in DefaultGame.ini (see xp_authored_awards)
   Gameplay/Tuning/CT_XPToLevel.json
       XPToLevel curve keys (per-level thresholds)
+  extracted/raw/TAT/Config/DefaultGame.ini   (H-H26: the authored numbers
+      behind the old port claims)
+      [TATProgressionSettings] per-award XP amounts (LevelUpXP 500,
+      XPPerMinute 0.6, MaximumTimeInGameXP 25, Win/Mission/Contracts 80/20/20,
+      OpenQueue 5, Major/MinorLoot 6/2, LootingPlayerXPMultiplier 1.1,
+      Easy/Normal/HardDifficultyXPMultiplier 1/2/3, CoopXPMultiplier 1.5)
+      [TATLootSettings] DefaultLootSlotSize
+      [0..2] = 1/1/3, declared and read from [TATLootSettings] only
+      ([TATPlayerInventorySettings] carries no slot array). The ini never names the array indices, so the
+      index-to-tier mapping is UNPROVEN (ETATLootType values are named in
+      captured JSON but no enum dump gives the order); the runtime-facing
+      slot_cost_port default (major 3) is therefore RETAINED, not authored.
   Gameplay/Quests/DT_Missions_*.json (generated tables copy)
       Rewards[] money quantities (1000 on the shipped maps)
   StringTables/ST_Interactables.json
@@ -27,7 +40,11 @@ Authored inputs
       Ability.Stash.Use / instant take animation tag
 
 Port decisions (recorded in "port_decisions", not presented as authored):
-  major loot occupies 3 of the 12 inventory slots (minor/quest 1),
+  major loot occupies 3 of the 12 inventory slots (minor/quest 1) — RETAINED
+  port default, not an authored claim (see slot_cost_basis: DT rows author
+  1/1/1 with UseSlotSizeOverride=false everywhere, and DefaultGame.ini authors
+  DefaultLootSlotSize [1,1,3] under [TATLootSettings] only, but the index-to-tier
+  mapping is unproven, so no authored per-tier cost can be emitted),
   the cap is enforced at pickup with the authored INVENTORY FULL line,
   each secret stash is a one-use deposit-all,
   kept-on-escape 1.0 / kept-on-capture 0.0 (stashed loot is always kept),
@@ -41,11 +58,17 @@ import sys
 from pathlib import Path
 
 import producer_cli
+import parse_project_ini as ppi
 
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
+RAW_INI = ROOT / "extracted" / "raw" / "TAT" / "Config" / "DefaultGame.ini"
 OUT = ROOT / "game" / "data" / "generated" / "gameplay" / "loot_settings.json"
 MISSION_TABLES = ROOT / "game" / "data" / "generated" / "tables" / "Gameplay" / "Quests"
+
+# Authored slot-cost array lives under [TATLootSettings] only
+# (TATPlayerInventorySettings carries prompts/loadout rules, no slot array).
+INV_SECTION = "/Script/TAT.TATLootSettings"
 
 PLAYER_STATE = "Core/BP_TATPlayerState.json"
 LOOT_TABLES = {
@@ -159,6 +182,66 @@ def tier_settings(rel: str) -> dict:
         "value_min": min(values) if values else 0,
         "value_max": max(values) if values else 0,
     }
+
+
+def ini_awards_and_slots() -> tuple[dict, dict]:
+    """Authored XP awards + slot-size array from DefaultGame.ini (H-H26).
+
+    Reuses the parse_project_ini grammar (no duplicated ini logic). The
+    progression scalars are explicitly named authored keys; the
+    DefaultLootSlotSize array is declared and read only from
+    [TATLootSettings] and returned raw because the index-to-tier mapping is unproven (no
+    ETATLootType enum dump in the capture).
+    """
+    try:
+        text = RAW_INI.read_text(encoding="utf-8")
+    except OSError as e:
+        raise Fail(f"missing authored ini: {RAW_INI.relative_to(ROOT)}: {e}")
+    try:
+        sections = ppi.parse_ini_text(text)
+    except ppi.IniError as e:
+        raise Fail(f"unparsable authored ini: {e}")
+    missing = [s for s in [ppi.PROGRESSION, INV_SECTION] if s not in sections]
+    if missing:
+        raise Fail(f"ini sections absent: {missing}")
+    prog = sections[ppi.PROGRESSION]
+    try:
+        awards = {
+            "level_up_xp": ppi._int(prog, "LevelUpXP"),
+            "xp_per_minute": ppi._float(prog, "XPPerMinute"),
+            "maximum_time_in_game_xp": ppi._float(prog, "MaximumTimeInGameXP"),
+            "win_xp": ppi._float(prog, "WinXP"),
+            "mission_xp": ppi._float(prog, "MissionXP"),
+            "contracts_xp": ppi._float(prog, "ContractsXP"),
+            "open_queue_xp": ppi._float(prog, "OpenQueueXP"),
+            "major_loot_xp": ppi._float(prog, "MajorLootXP"),
+            "minor_loot_xp": ppi._float(prog, "MinorLootXP"),
+            "looting_player_xp_multiplier": ppi._float(
+                prog, "LootingPlayerXPMultiplier"
+            ),
+            "coop_xp_multiplier": ppi._float(prog, "CoopXPMultiplier"),
+            "difficulty_xp_multipliers": {
+                "Easy": ppi._float(prog, "EasyDifficultyXPMultiplier"),
+                "Normal": ppi._float(prog, "NormalDifficultyXPMultiplier"),
+                "Hard": ppi._float(prog, "HardDifficultyXPMultiplier"),
+            },
+        }
+        slot_arrays = {}
+        indexed = ppi.indexed_values(sections[INV_SECTION], "DefaultLootSlotSize")
+        slot_arrays[INV_SECTION] = [v for _, v in indexed]
+    except ppi.IniError as e:
+        raise Fail(f"authored ini key error: {e}")
+    first = slot_arrays[INV_SECTION]
+    slots = {
+        "default_loot_slot_size": first,
+        "section": INV_SECTION,
+        "index_to_tier": (
+            "unproven: the ini never names the array indices and no "
+            "ETATLootType enum dump is in the capture, so no per-tier cost "
+            "is emitted from this array"
+        ),
+    }
+    return awards, slots
 
 
 def mission_rewards() -> tuple[dict, dict]:
@@ -275,6 +358,7 @@ def _run(OUT: Path) -> int:
             raise Fail("BP_LootStashInteractable_C: stash interact tags missing")
 
         rewards, reward_sources = mission_rewards()
+        awards, slots_ini = ini_awards_and_slots()
         reward_fallback = 0
         for map_id in ("guildhall", "old_manor", "ftue"):
             if rewards.get(map_id, 0) > 0:
@@ -294,6 +378,21 @@ def _run(OUT: Path) -> int:
                 )
             },
             "slot_cost_port": {"minor": 1, "major": 3, "quest": 1},
+            "slot_cost_basis": {
+                "dt_rows": (
+                    "DT_LootInfo_Minor/Major/Quest author SlotSizeOverride=1 "
+                    "with UseSlotSizeOverride=false on every row "
+                    "(see authored_slot_tables)"
+                ),
+                "ini_default_loot_slot_size": slots_ini,
+                "status": (
+                    "slot_cost_port is a RETAINED port default for runtime "
+                    "compatibility (loot_inventory.gd reads it): the DT rows "
+                    "author 1/1/1 and the ini authors [1,1,3] but the "
+                    "index-to-tier mapping is unproven, so major=3 is not "
+                    "claimed as authored"
+                ),
+            },
             "is_large_carry": {
                 tier: info["is_large_carry_rows"] for tier, info in loot_tables.items()
             },
@@ -319,10 +418,18 @@ def _run(OUT: Path) -> int:
                 "curve_keys": curve_keys,
                 "categories": categories,
                 "amounts_note": (
-                    "DT_PlayerExperience authors category tags only; the capture "
-                    "carries no per-category XP amounts, so none are invented."
+                    "DT_PlayerExperience authors category tags with ST_PostMatch "
+                    "display keys; the per-award amounts are authored in "
+                    "DefaultGame.ini [TATProgressionSettings] and emitted in "
+                    "xp_authored_awards (project_settings.json progression is "
+                    "the typed authority)."
+                ),
+                "amounts_source": (
+                    "extracted/raw/TAT/Config/DefaultGame.ini "
+                    "([TATProgressionSettings])"
                 ),
             },
+            "xp_authored_awards": awards,
             "port_decisions": {
                 "major_slot_cost": 3,
                 "capacity_refusal_line": prompts["ErrorInventoryFull"],
@@ -350,6 +457,16 @@ def _run(OUT: Path) -> int:
                 },
                 "xp_categories": f"extracted/json/{XP_CATEGORIES}",
                 "xp_curve": f"extracted/json/{XP_CURVE}",
+                "xp_authored_awards": (
+                    "extracted/raw/TAT/Config/DefaultGame.ini "
+                    "([TATProgressionSettings]; typed copy in "
+                    "project_settings.json progression)"
+                ),
+                "slot_cost_ini": (
+                    "extracted/raw/TAT/Config/DefaultGame.ini "
+                    "([TATLootSettings] DefaultLootSlotSize; "
+                    "index-to-tier mapping unproven)"
+                ),
                 "prompts": f"extracted/json/{STRINGS}",
                 "actor_linger_s": (
                     f"extracted/json/{LOOT_BAG} (_minInteractDuration; port beat)"

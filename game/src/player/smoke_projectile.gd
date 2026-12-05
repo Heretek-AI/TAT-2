@@ -171,3 +171,31 @@ func _detonate() -> void:
 	if am != null and am.has_method("play_cue"):
 		am.call("play_cue", "smoke_cloud", global_position, SMOKE_TTL_S)
 	queue_free()
+
+
+# ---------------------------------------------------------------------------
+# Public test API for the M2 suite (game/tests/test_m2_player.gd).
+# Thin wrappers so the suite makes zero `call("_...")` / `get("_...")`
+# accesses on the projectile. No production behavior change: each method
+# forwards to exactly one private handler/flag. Migration contract:
+# test_on_body_entered / test_on_failsafe_timeout / is_test_detonated /
+# is_test_impact_started.
+# ---------------------------------------------------------------------------
+## Test seam: deliver the impact handler (starts the 0.5 s detonate timer).
+func test_on_body_entered(body: Node) -> void:
+	_on_body_entered(body)
+
+
+## Test seam: fire the 25 s failsafe (silent despawn when never impacted).
+func test_on_failsafe_timeout() -> void:
+	_on_failsafe_timeout()
+
+
+## Test seam: true once the cloud has detonated.
+func is_test_detonated() -> bool:
+	return _detonated
+
+
+## Test seam: true once the first impact has armed the detonate timer.
+func is_test_impact_started() -> bool:
+	return _impact_started

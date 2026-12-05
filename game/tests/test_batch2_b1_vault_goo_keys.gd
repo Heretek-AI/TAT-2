@@ -256,7 +256,7 @@ func _run_lockable_pick_contract() -> void:
 	var d2: Node3D = (load(LOCKABLE_SCRIPT) as GDScript).new() as Node3D
 	_track(d2)
 	d2.set("locked", true)
-	_check(str(d2.call("get_interact_prompt")) == "[E] Pick Lock (Lv 1) 0%", "locked prompt contract unchanged", "locked prompt changed: " + str(d2.call("get_interact_prompt")))
+	_check(str(d2.call("get_interact_prompt")) == "[F] Pick Lock (Lv 1) 0%", "locked prompt contract unchanged", "locked prompt changed: " + str(d2.call("get_interact_prompt")))
 
 
 # --- E. vault doors ---------------------------------------------------------------

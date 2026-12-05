@@ -8,7 +8,7 @@
 #
 #       e2e        33
 #       e2e_a2      2
-#       run_tests  638
+#       run_tests  580
 #
 # The 2026-11-28 raise from 482 to 495 covered the nav suite 126's known
 # `Parameter "fd" is null` (+12) and `_get_font_data` (+1) noise; new=0.
@@ -19,6 +19,12 @@
 # new=0) after the import-cache repair, so fd's pinned maximum is 560 and the
 # run_tests ceiling is 638 (560 + 58 + 10 + 3 + 5 + 1 + 1); no other maximum
 # moved.
+# Wave 4 (2026-12-05): the w4-ui lane fixed the hud
+# `_hide_loot_label_if_grouped` deferred-call class at its root cause
+# (WeakRef instead of a bare node through call_deferred); the integration
+# gate measured 0 occurrences, so the allowlist line is deleted and the
+# run_tests ceiling falls 638->580 (560 + 10 + 3 + 5 + 1 + 1). No regex was
+# widened; no ceiling was raised.
 #
 # The 2026-11-27 raise from 31/1 is a reviewed change for a nondeterministic
 # Godot teardown warning (`N resources still in use at exit`). It is at most one
@@ -74,20 +80,36 @@ LOGS=(e2e e2e_a2 run_tests)
 # 2026-11-28 raise 482->495 covers the nav suite 126's known noise (new=0);
 # the 2026-11-29 W12 raise 495->578 covers fd=480/font=8 with 500/10 per-class
 # maxima (new=0); the 2026-12-02 raise 578->638 moves only fd's maximum to 560
-# (measured 552, 8 headroom) after the import-cache repair (572 total, new=0).
+# (measured 552, 8 headroom) after the import-cache repair (572 total, new=0);
+# the Wave 4 lowering 638->580 deletes only the 58-count hud
+# deferred-call line after the root-cause fix measured 0 occurrences.
 # The minima keep a log from passing after its stable known errors were deleted.
 # Lowering a ceiling or a minimum is a deliberate, reviewed change: add a
 # comment here and a note in the wave report.
-declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=638)
+declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=580)
 
 # A complete log must carry its tier's own summary. This is the truncation
 # check: absence of `ERROR:` lines is not truncation, a missing completion
 # marker is.
 declare -A COMPLETION=(
-  [e2e]='SUMMARY: fails=0 passed=311 total=311' # +1 T2-04-C-suffix (#70 R1)
+  # ERE (matched with grep -E below): 311/311 full pass, or 310 passed with
+  # the one documented T1-22-E skip (#70 R1, #349 T9). total stays 311; the
+  # gate_ratchet floor is not lowered.
+  [e2e]='SUMMARY: fails=0 passed=(310|311) total=311'
   [e2e_a2]='SUMMARY: fails=0 passed=22 total=22'
   [run_tests]='SUMMARY: fails=0'
 )
+
+# Marker-gated acceptance for the documented T1-22-E skip (round-2 policy,
+# factored to the round-3 shared helper): a 310-pass summary is accepted ONLY
+# when the same log carries the `SKIP: [T1-22-E]` marker line the skip branch prints.
+# A 310 from any other (unmarked) skip is rejected as truncation (not marker-gated).
+# The ratchet checker (`tools/check_gate_ratchet.py` e2e
+# `skip_marker_exception`) enforces the same rule; `tools/gate_ratchet.json`
+# deliberately still requires 311/311: the scanner accepts marker-gated 310
+# runs, the evidence floor stays 311 (owner-machine logs are 311/311).
+# shellcheck source=e2e_310_marker.sh disable=SC1091 # shared helper lives beside the caller; hook runs without -x
+. "$ROOT/build/qa/e2e_310_marker.sh"
 
 usage() {
   printf 'usage: %s [--logdir DIR] [--allowlist FILE]\n' "$0" >&2
@@ -317,7 +339,7 @@ for log in "${LOGS[@]}"; do
   fi
   # Truncation is a missing completion marker, not a zero ERROR count: a
   # complete log with no teardown noise is a clean run.
-  if grep -Fq -- "${COMPLETION[$log]}" "$path" 2>/dev/null; then
+  if grep -Eq -- "${COMPLETION[$log]}" "$path" 2>/dev/null; then
     :
   else
     rc=$?
@@ -327,6 +349,14 @@ for log in "${LOGS[@]}"; do
       note_fail \
         "log $path is missing its completion marker '${COMPLETION[$log]}'; truncated log cannot prove the gate"
     fi
+    continue
+  fi
+  # Marker-gated acceptance via the shared round-3 helper (same rule as the
+  # run_final_gates.sh e2e gate): a 310-passed e2e summary is accepted at the gate
+  # only with the T1-22-E SKIP marker in the same log.
+  if [ "$log" = "e2e" ] && e2e_310_unproven "$path"; then
+    note_fail \
+      "log $path claims passed=310 total=311 without the '$E2E_SKIP_MARKER' marker; an unmarked skip cannot prove the gate"
     continue
   fi
   # The runner footer proves the gate wrapper closed the log. A file truncated

@@ -414,10 +414,10 @@ func get_interact_prompt() -> String:
 	if locked:
 		if is_lockpicking:
 			return "[Picking Lock...]"
-		return "[F] PICK LOCK (Lv %d)" % maxi(lock_level, 1)
+		return InputGlyphs.prompt("interact", "PICK LOCK (Lv %d)" % maxi(lock_level, 1))
 	if is_open:
-		return "[F] CLOSE"
-	return "[F] OPEN"
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptClose", "Close"))
+	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"))
 
 
 ## B1 #334: true when the player holds the key this door wants. Pure (no tree)
@@ -449,11 +449,13 @@ func get_interact_point() -> Vector3:
 	return acc / float(n)
 
 
-## KF24: closed unlocked doors stack [F] [HOLD] LOCK under the primary OPEN.
+## KF24: closed unlocked doors stack [HOLD] LOCK under the primary OPEN.
+## Device-aware: the keycap follows the bound `interact` action (KBM [F],
+## pad [X]); the verb stays the authored `NoKeyLock` row.
 func get_interact_secondary_prompt() -> String:
 	if locked or is_open or _tweening:
 		return ""
-	return "[F] [HOLD] LOCK"
+	return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock"))
 
 
 ## KF24 secondary action: hold F to lock the closed door again.

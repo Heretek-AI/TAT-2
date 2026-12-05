@@ -119,8 +119,8 @@ func _run() -> void:
 	await process_frame
 
 	# 1. Feature #8: 1P arms real GLB, upright orientation, PBR + VM ShaderMaterial
-	var real_arms: bool = player.get("_fp_use_real_arms") == true
-	var arm_holder: Node3D = player.get("_fp_arm_holder") as Node3D
+	var real_arms: bool = player.is_test_fp_use_real_arms() == true
+	var arm_holder: Node3D = player.get_test_fp_arm_holder() as Node3D
 	var body_upper: Node3D = arm_holder.get_node_or_null("BodyUpper1P") as Node3D if arm_holder != null else null
 	var arms_yaw_ok: bool = body_upper != null and is_equal_approx(body_upper.rotation_degrees.y, 180.0) and absf(body_upper.rotation_degrees.x) < 0.1
 	var arm_vm_surfaces: int = 0
@@ -227,7 +227,7 @@ func _run() -> void:
 		if settle_elapsed >= M2_SETTLE_MAX_WAIT_S:
 			break
 	var ap: AnimationPlayer = player.get("fp_anim_player") as AnimationPlayer
-	var zw_idle_clip: String = str(player.get("_fp_current_clip"))
+	var zw_idle_clip: String = str(player.get_test_fp_current_clip())
 	var zw_playing: bool = ap != null and ap.is_playing() and zw_idle_clip == "AN_ThiefNisha_Zipwire_StandIdle"
 	var cam: Camera3D = player.get("cam") as Camera3D
 	var troot_now: Node3D = player.get("fp_tool_root") as Node3D
@@ -235,14 +235,14 @@ func _run() -> void:
 	var tool_front_ok: bool = tool_in_cam.z < -0.05 and tool_in_cam.z > -1.0
 	player.call("equip_tool", "smoke_bomb")
 	await process_frame
-	var sb_idle_ok: bool = str(player.get("_fp_current_clip")) == "AN_SmokeBomb__Idle"
+	var sb_idle_ok: bool = str(player.get_test_fp_current_clip()) == "AN_SmokeBomb__Idle"
 	player.set("disguise_active", true)
 	player.set("is_crouching", true)
 	# H-H30: drive the public engine entrypoint instead of the private tick.
 	# `_update_fp_anim_state()` runs every `_process` frame in production, so
 	# one real frame applies the disguise/crouch clip change identically.
 	await process_frame
-	var disg_clip_ok: bool = str(player.get("_fp_current_clip")) == "AN_Disguise_Crouch_Idle_1P"
+	var disg_clip_ok: bool = str(player.get_test_fp_current_clip()) == "AN_Disguise_Crouch_Idle_1P"
 	player.set("disguise_active", false)
 	player.set("is_crouching", false)
 	_check(zw_playing and tool_front_ok and sb_idle_ok and disg_clip_ok,
@@ -284,25 +284,25 @@ func _run() -> void:
 		head_node.rotation.x = atan2(4.0 - 1.67, 9.5)
 	var valid_res: Dictionary = player.call("validate_zipwire_target") as Dictionary
 	var valid_hit_ok: bool = valid_res.get("valid", false) == true
-	var launched: bool = player.call("_try_spider_grapple") == true
-	var cable_node: MeshInstance3D = player.get("_zipwire_cable_mesh") as MeshInstance3D
+	var launched: bool = player.test_try_spider_grapple() == true
+	var cable_node: MeshInstance3D = player.get_test_zipwire_cable_mesh() as MeshInstance3D
 	var cable_vis: bool = cable_node != null and cable_node.visible and cable_node.top_level
 	player.set("is_grappling", false)
-	player.call("_update_zipwire_cable")
+	player.test_update_zipwire_cable()
 	var cable_hid: bool = cable_node != null and not cable_node.visible
 	# Crank test: partial cranks grant nothing (GA_Hotwire_Crank full-crank
 	# reward only); a full 6.0s crank clears cooldown and restores +1 charge.
 	player.set("ability_cooldown", 5.0)
 	var ch_before: int = int((player.get("charges") as Dictionary).get("grapple", 0))
-	player.call("_begin_wire_crank")
-	player.call("_tick_wire_crank", 1.0, true)
+	player.test_begin_wire_crank()
+	player.test_tick_wire_crank(1.0, true)
 	var crank_prog_mid: float = float(player.get("crank_progress"))
 	var crank_ret: Dictionary = player.call("get_active_reticle_state") as Dictionary
 	var crank_active_ok: bool = crank_ret.get("crank_active", false) == true and crank_prog_mid > 0.1
-	player.call("_end_wire_crank")
+	player.test_end_wire_crank()
 	var cd_unchanged: bool = is_equal_approx(float(player.get("ability_cooldown")), 5.0)
-	player.call("_begin_wire_crank")
-	player.call("_tick_wire_crank", 6.1, true)
+	player.test_begin_wire_crank()
+	player.test_tick_wire_crank(6.1, true)
 	var ch_after: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	var crank_full_ok: bool = is_equal_approx(float(player.get("ability_cooldown")), 0.0) and ch_after == mini(4, ch_before + 1)
 	# Attached-crank chain: launch -> RMB attach (hang) -> crank progress and
@@ -310,17 +310,17 @@ func _run() -> void:
 	# grants the charge, hides the cable and resets the gear/crank state.
 	player.set("ability_cooldown", 0.0)
 	(player.get("charges") as Dictionary)["grapple"] = 2
-	var hang_launched: bool = player.call("_try_spider_grapple") == true
+	var hang_launched: bool = player.test_try_spider_grapple() == true
 	var travel_ok: bool = player.get("is_grappling") == true
-	player.call("_begin_wire_crank") # RMB during travel
+	player.test_begin_wire_crank() # RMB during travel
 	var hang_ok: bool = player.get("is_wire_hanging") == true and player.get("is_grappling") == false
 	var hang_cable_ok: bool = cable_node != null and cable_node.visible
 	var hang_start_y: float = (player as Node3D).global_position.y
-	player.call("_tick_wire_crank", 1.0, true)
+	player.test_tick_wire_crank(1.0, true)
 	var hang_prog: float = float(player.get("crank_progress"))
 	var hang_height_ok: bool = (player as Node3D).global_position.y > hang_start_y + 0.05
 	var hang_progress_ok: bool = player.get("is_wire_hanging") == true and hang_prog > 0.1 and hang_height_ok
-	player.call("_end_wire_crank", true) # early RMB release
+	player.test_end_wire_crank(true) # early RMB release
 	var hold_pos: Vector3 = (player as Node3D).global_position
 	var hold_prog: float = float(player.get("crank_progress"))
 	# H-H30: step the public engine entrypoint instead of the private tick.
@@ -332,18 +332,18 @@ func _run() -> void:
 		and (player as Node3D).global_position.distance_to(hold_pos) < 0.001 \
 		and is_equal_approx(float(player.get("crank_progress")), hold_prog) \
 		and cable_node != null and cable_node.visible
-	player.call("_begin_wire_crank") # re-press resumes the same channel
-	var resume_ok: bool = player.get("is_wire_hanging") == true and player.get("_is_cranking") == true \
+	player.test_begin_wire_crank() # re-press resumes the same channel
+	var resume_ok: bool = player.get("is_wire_hanging") == true and player.is_test_cranking() == true \
 		and is_equal_approx(float(player.get("crank_progress")), hold_prog)
 	var ch_hang_before: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	player.set("ability_cooldown", 5.0)
-	player.call("_tick_wire_crank", 6.1, true)
+	player.test_tick_wire_crank(6.1, true)
 	var ch_hang_after: int = int((player.get("charges") as Dictionary).get("grapple", 0))
-	var complete_ok: bool = player.get("is_wire_hanging") == false and player.get("_is_cranking") == false \
+	var complete_ok: bool = player.get("is_wire_hanging") == false and player.is_test_cranking() == false \
 		and is_equal_approx(float(player.get("ability_cooldown")), 0.0) \
 		and ch_hang_after == mini(4, ch_hang_before + 1) \
 		and cable_node != null and not cable_node.visible \
-		and str(player.get("_gear_current_clip")) == "" \
+		and str(player.get_test_gear_current_clip()) == "" \
 		and is_equal_approx(float(player.get("crank_progress")), 0.0)
 	_check(hang_launched and travel_ok and hang_ok and hang_cable_ok and hang_progress_ok and release_ok and resume_ok and complete_ok,
 		"M2.5b Zipwire attach -> hang (cable) -> crank height/progress -> release holds -> resume -> completion",
@@ -383,7 +383,7 @@ func _run() -> void:
 	player.move_and_slide()
 	var into_wall: Vector3 = Vector3(0.0, 0.0, -1.0)
 	player.set("stamina", 260.0)
-	var stone_climb: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var stone_climb: bool = player.test_tick_wall_climb(0.05, into_wall) == true
 	var stone_still: bool = player.get("is_wall_climbing") == false
 	ledge.queue_free()
 	await physics_frame
@@ -404,7 +404,7 @@ func _run() -> void:
 	player.move_and_slide()
 	player.set("stamina", 260.0)
 	var stam_before: float = float(player.get("stamina"))
-	var stone_rejected: bool = player.call("_tick_wall_climb", 0.05, into_wall) == false \
+	var stone_rejected: bool = player.test_tick_wall_climb(0.05, into_wall) == false \
 		and player.get("is_wall_climbing") == false
 	var stam_after_stone: float = float(player.get("stamina"))
 	# Lattice (resolved name) climbs with stamina burn at dash speed.
@@ -413,9 +413,9 @@ func _run() -> void:
 	player.move_and_slide()
 	player.set("stamina", 260.0)
 	stam_before = float(player.get("stamina"))
-	var lattice_t1: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
-	var lattice_t2: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
-	var lattice_detach: bool = player.call("_tick_wall_climb", 0.05, into_wall) == false
+	var lattice_t1: bool = player.test_tick_wall_climb(0.05, into_wall) == true
+	var lattice_t2: bool = player.test_tick_wall_climb(0.05, into_wall) == true
+	var lattice_detach: bool = player.test_tick_wall_climb(0.05, into_wall) == false
 	var stam_after: float = float(player.get("stamina"))
 	var climb_vel_ok: bool = player.velocity.y > 0.5 and player.velocity.y <= 2.51
 	# Raw SurfaceType12 tag (the E2E convention) climbs too.
@@ -423,23 +423,23 @@ func _run() -> void:
 	player.velocity = Vector3(0.0, 1.0, 0.0)
 	player.move_and_slide()
 	player.set("stamina", 260.0)
-	var rawtag_climbed: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var rawtag_climbed: bool = player.test_tick_wall_climb(0.05, into_wall) == true
 	# Ivy sustains the authored 125 cm/s past the dash window.
 	player.global_position = Vector3(12.0, 0.5, 0.0)
 	player.velocity = Vector3(0.0, 1.0, 0.0)
 	player.move_and_slide()
 	player.set("stamina", 260.0)
-	var ivy_t1: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
-	var ivy_t2: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
-	var ivy_t3: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
-	var ivy_t4: bool = player.call("_tick_wall_climb", 0.05, into_wall) == true
+	var ivy_t1: bool = player.test_tick_wall_climb(0.05, into_wall) == true
+	var ivy_t2: bool = player.test_tick_wall_climb(0.05, into_wall) == true
+	var ivy_t3: bool = player.test_tick_wall_climb(0.05, into_wall) == true
+	var ivy_t4: bool = player.test_tick_wall_climb(0.05, into_wall) == true
 	var ivy_slow_ok: bool = absf(player.velocity.y - 1.25) < 0.05
 	# MetalPipe (SurfaceType3, not climbable) rejects.
 	player.global_position = Vector3(-12.0, 0.5, 0.0)
 	player.velocity = Vector3(0.0, 1.0, 0.0)
 	player.move_and_slide()
 	player.set("stamina", 260.0)
-	var pipe_rejected: bool = player.call("_tick_wall_climb", 0.05, into_wall) == false
+	var pipe_rejected: bool = player.test_tick_wall_climb(0.05, into_wall) == false
 	stone_wall_box.queue_free()
 	lattice_wall.queue_free()
 	rawtag_wall.queue_free()
@@ -488,11 +488,11 @@ func _run() -> void:
 		and is_equal_approx(float(proj_consts.get("FAILSAFE_LIFETIME_S", 0.0)), 25.0)
 	player.call("equip_tool", "smoke_bomb")
 	(player.get("charges") as Dictionary)["smoke_bomb"] = 1
-	player.call("_update_smoke_trajectory")
-	var traj_node: MeshInstance3D = player.get("_smoke_traj_mesh") as MeshInstance3D
+	player.test_update_smoke_trajectory()
+	var traj_node: MeshInstance3D = player.get_test_smoke_traj_mesh() as MeshInstance3D
 	var traj_vis: bool = traj_node != null and traj_node.visible
 	var before_children: int = arena.get_child_count()
-	player.call("_use_smoke_bomb")
+	player.test_use_smoke_bomb()
 	await process_frame
 	var spawned_proj: RigidBody3D = null
 	for i: int in range(before_children, arena.get_child_count()):
@@ -501,7 +501,7 @@ func _run() -> void:
 			spawned_proj = c as RigidBody3D
 			break
 	var proj_speed_ok: bool = spawned_proj != null and is_equal_approx(spawned_proj.linear_velocity.length(), 30.0)
-	player.call("_update_smoke_trajectory")
+	player.test_update_smoke_trajectory()
 	var traj_hid_empty: bool = traj_node != null and not traj_node.visible
 	if spawned_proj != null and is_instance_valid(spawned_proj):
 		spawned_proj.queue_free()
@@ -514,16 +514,16 @@ func _run() -> void:
 	# Skyward throw with zero impacts: failsafe fires -> freed, never detonated.
 	var sky_proj: RigidBody3D = SmokeProjScript.new() as RigidBody3D
 	arena.add_child(sky_proj)
-	sky_proj.call("_on_failsafe_timeout")
-	var silent_ok: bool = sky_proj.get("_detonated") == false and sky_proj.is_queued_for_deletion()
+	sky_proj.test_on_failsafe_timeout()
+	var silent_ok: bool = sky_proj.is_test_detonated() == false and sky_proj.is_queued_for_deletion()
 	await process_frame
 	await process_frame
 	silent_ok = silent_ok and not is_instance_valid(sky_proj)
 	# Impacted bomb: failsafe is a backstop only; the 0.5 s impact timer detonates.
 	var imp_proj: RigidBody3D = SmokeProjScript.new() as RigidBody3D
 	arena.add_child(imp_proj)
-	imp_proj.call("_on_body_entered", null)
-	var armed_ok: bool = imp_proj.get("_impact_started") == true and not imp_proj.is_queued_for_deletion()
+	imp_proj.test_on_body_entered(null)
+	var armed_ok: bool = imp_proj.is_test_impact_started() == true and not imp_proj.is_queued_for_deletion()
 	await create_timer(0.8).timeout
 	await process_frame
 	var impact_detonated_ok: bool = armed_ok and not is_instance_valid(imp_proj)
@@ -545,11 +545,11 @@ func _run() -> void:
 	# sustained-systems tick, and the tick always applies the base timer drain.
 	player.set("disguise_integrity", 100.0)
 	player.call("apply_guard_viewcone_disguise_decay", 1.0, false)
-	player.call("_tick_sustained_systems", 1.0)
+	player.test_tick_sustained_systems(1.0)
 	var no_cone_drained: float = 100.0 - float(player.get("disguise_integrity"))
 	player.set("disguise_integrity", 100.0)
 	player.call("apply_guard_viewcone_disguise_decay", 1.0, true)
-	player.call("_tick_sustained_systems", 1.0)
+	player.test_tick_sustained_systems(1.0)
 	var cone_drained: float = 100.0 - float(player.get("disguise_integrity"))
 	var no_cone_ok: bool = is_equal_approx(no_cone_drained, r_base)
 	var cone_drain_ok: bool = is_equal_approx(cone_drained, r_cone)
@@ -561,7 +561,7 @@ func _run() -> void:
 	# The attacker half must be the stealth Atk montage (the same pair as the
 	# guard's Vic half), the rig must become visible for the montage, a
 	# third-person camera must take over, and stopping must restore first person.
-	var td_skel: Skeleton3D = player.call("_tp_crank_body_skel") as Skeleton3D
+	var td_skel: Skeleton3D = player.test_tp_crank_body_skel() as Skeleton3D
 	var mesh_root: Node3D = player.get("mesh_root") as Node3D
 	var cam_node: Camera3D = player.get("cam") as Camera3D
 	var td_atk: String = str(ThiefScript.get_script_constant_map().get("TAKEDOWN_ATK_CLIP", ""))
@@ -570,16 +570,16 @@ func _run() -> void:
 	var td_cam_ok: bool = false
 	var td_restored: bool = false
 	if td_skel != null and mesh_root != null:
-		player.call("_tp_takedown_atk_start", null)
+		player.test_tp_takedown_atk_start(null)
 		var tp_player: AnimationPlayer = mesh_root.find_child("TPTakedownPlayer", true, false) as AnimationPlayer
 		td_playing = tp_player != null and tp_player.current_animation == td_atk
 
-		td_visible = mesh_root.visible and bool(player.get("_tp_takedown_presenting"))
+		td_visible = mesh_root.visible and bool(player.is_test_takedown_presenting())
 		var td_cam: Camera3D = player.get_node_or_null("TakedownCam") as Camera3D
 		td_cam_ok = td_cam != null and td_cam.current and cam_node != null and not cam_node.current
-		player.call("_tp_takedown_stop")
+		player.test_tp_takedown_stop()
 		var leftover_cam: Camera3D = player.get_node_or_null("TakedownCam") as Camera3D
-		td_restored = not bool(player.get("_tp_takedown_presenting")) and not mesh_root.visible \
+		td_restored = not bool(player.is_test_takedown_presenting()) and not mesh_root.visible \
 			and cam_node != null and cam_node.current \
 			and (leftover_cam == null or not leftover_cam.current)
 	_check(td_skel != null and td_playing and td_visible and td_cam_ok and td_restored,
@@ -606,10 +606,10 @@ func _run() -> void:
 		and is_equal_approx(float(player.get("shock_seconds_remaining")), 3.0) \
 		and is_equal_approx(float(player.get("shock_damage_mult")), 1.1) \
 		and bool(player.call("is_shocked"))
-	player.call("_tick_shock", 1.0)
+	player.test_tick_shock(1.0)
 	var shock_tick_ok: bool = is_equal_approx(float(player.get("shock_seconds_remaining")), 2.0) \
 		and bool(player.call("is_shocked"))
-	player.call("_tick_shock", 5.0)
+	player.test_tick_shock(5.0)
 	var shock_expire_ok: bool = is_equal_approx(float(player.get("shock_seconds_remaining")), 0.0) \
 		and not bool(player.call("is_shocked"))
 	var live_deliver: Dictionary = RangedAttackScript.call("deliver", player, 5.0, "guard_ranged") as Dictionary
@@ -625,10 +625,10 @@ func _run() -> void:
 	# the stale refund must stay 4 (was 5); below cap the +1 refund still lands.
 	var sap_cap: int = int(ThiefScript.get_script_constant_map().get("SLITHERSAP_CHARGES", -1))
 	player.set("charges", {"slithersap": 4, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0})
-	player.call("_on_sap_armed", -999, Vector3.ZERO)
+	player.test_on_sap_armed(-999, Vector3.ZERO)
 	var sap_full_ok: bool = int((player.get("charges") as Dictionary).get("slithersap", -1)) == 4
 	player.set("charges", {"slithersap": 2, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0})
-	player.call("_on_sap_armed", -999, Vector3.ZERO)
+	player.test_on_sap_armed(-999, Vector3.ZERO)
 	var sap_partial_ok: bool = int((player.get("charges") as Dictionary).get("slithersap", -1)) == 3
 	_check(sap_cap == 4 and sap_full_ok and sap_partial_ok,
 		"M2.12 stale sap refund clamps to authored MaxAmmo 4 (full stays 4, partial 2->3)",

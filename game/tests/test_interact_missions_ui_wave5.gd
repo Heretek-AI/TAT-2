@@ -252,6 +252,41 @@ func _run() -> void:
 		_check(pad_text != kb_text,
 			"crank glyph follows the device (kb=%s pad=%s)" % [kb_text, pad_text])
 		InputGlyphs.set_device("kb")
+		# --- 7b. PR #350: prompt labels take the row's leftover width. -------
+		# A wrapping label with no size flags keeps only its minimum width, so
+		# a short prompt can wrap mid-word into a narrow column and grow the
+		# row. EXPAND_FILL hands each label the 380 px row's leftover width:
+		# authored prompts hold one line, long invented strings wrap inside
+		# the row. This pins allocated size, not just wrap flags.
+		_check(primary.size_flags_horizontal == Control.SIZE_EXPAND_FILL,
+			"primary prompt takes the row leftover width")
+		_check(secondary.size_flags_horizontal == Control.SIZE_EXPAND_FILL,
+			"secondary prompt takes the row leftover width")
+		hud.call("_set_prompt", "[F] OPEN")
+		hud.call("_set_secondary_prompt", "[F] [HOLD] TAKEDOWN")
+		await process_frame
+		await process_frame
+		var primary_row: Control = primary.get_parent() as Control
+		var secondary_row: Control = secondary.get_parent() as Control
+		_check(primary_row != null and absf(primary_row.size.x - 380.0) < 1.0,
+			"primary row is the fixed 380 px (got=%.1f)" % (primary_row.size.x if primary_row != null else -1.0))
+		_check(secondary_row != null and absf(secondary_row.size.x - 380.0) < 1.0,
+			"secondary row is the fixed 380 px (got=%.1f)" % (secondary_row.size.x if secondary_row != null else -1.0))
+		_check(primary.get_visible_line_count() <= 1,
+			"authored OPEN holds one line (got=%d)" % primary.get_visible_line_count())
+		_check(secondary.get_visible_line_count() <= 1,
+			"authored TAKEDOWN holds one line (got=%d)" % secondary.get_visible_line_count())
+		_check(primary.size.x > 100.0 and primary.size.x <= 380.0,
+			"primary label allocated row width (got=%.1f)" % primary.size.x)
+		hud.call("_set_prompt", "[F] " + "VERY LONG INVENTED PROMPT WORD ".repeat(12))
+		await process_frame
+		await process_frame
+		_check(primary.get_visible_line_count() > 1,
+			"long prompt wraps inside the row (lines=%d)" % primary.get_visible_line_count())
+		_check(primary.size.x <= 380.0,
+			"wrapped prompt stays within the 380 px row (got=%.1f)" % primary.size.x)
+		hud.call("_set_prompt", "")
+		hud.call("_set_secondary_prompt", "")
 		var downed: Label = hud.get("downed_lbl") as Label
 		hud.call("set_downed_display", true, 7.0)
 		_check(downed != null and not downed.visible, "respawn readout hidden above 5 s (M21 KF053-055)")

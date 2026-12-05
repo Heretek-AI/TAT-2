@@ -2038,9 +2038,10 @@ func _feat_22_verification_gates() -> void:	# T1-22-A: run_tests suite ratchet (
 	# (not vendored; live reference itself stays owner-only per #13), so an
 	# absent directory must skip with a marker — never hard-fail a fresh clone.
 	# The 56 bar is unchanged whenever refs ARE resolvable.
+	# H-H30: a skip earns no pass. The check counts as considered (`total`),
+	# but `passed` is untouched so skipped checks never inflate the pass rate.
 	if da == null or jpg_cnt < 56:
 		h.total += 1
-		h.passed += 1
 		print("SKIP: [T1-22-E] Steam screenshot refs absent/unresolved at %s (refs=%d, want >=56); TAT2_STEAM_SCREENSHOTS override respected; tracked harness present=%s" % [steam_dir, jpg_cnt, str(cap_gd_txt != "")])
 		return
 	h.require(cap_gd_txt != "", "T1-22-E", "Steam refs=%d (>=56) & capture_e2e_parity.gd present=%s" % [jpg_cnt, str(cap_gd_txt != "")])

@@ -412,9 +412,12 @@ func _run() -> void:
 		print("GEOM_PROBE SKIP real-map section: RE-P-05 origin guard behaviour and")
 		print("GEOM_PROBE SKIP the exported reconciliation counters need --load-map (571 GLBs)")
 		_ll.queue_free()
-		print("GEOM_PROBE checks=%d fails=%d pending_regeneration=%d" % [_checks, _fails, _pending])
-		print("GEOM_PROBE ", "PASS" if _fails == 0 else "FAIL")
-		quit(0 if _fails == 0 else 1)
+		# H-H30: a skip is not a pass. The real-map section was not executed,
+		# so no PASS marker is printed here; the gate must run this probe with
+		# --load-map (or accept the SKIP) instead of counting this as green.
+		print("GEOM_PROBE checks=%d fails=%d pending_regeneration=%d skipped=1" % [_checks, _fails, _pending])
+		print("GEOM_PROBE SKIP (no --load-map; real-map origin-guard behaviour not verified)")
+		quit(1)
 		return
 	if args.has("--load-map"):
 		var host := Node3D.new()

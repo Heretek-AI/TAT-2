@@ -72,6 +72,11 @@ static var _game_data: Node = null
 var _slot_pos: Array[Vector3] = []
 var _slot_val: Array[float] = []
 var _slot_ms: Array[int] = []
+## #348: per-slot light-transform signature. The position+age key alone
+## returned stale values after a spotlight or directional light moved/rotated
+## inside the throttle window (or a light was added/removed/retuned). A slot
+## only hits when its signature still matches the live registry.
+var _slot_sig: Array = []
 var _slot_next: int = 0
 var _sample_calls: int = 0
 var _sample_computes: int = 0
@@ -180,11 +185,16 @@ static func light_visibility_weight(energy: float) -> float:
 func sample_visibility(world_pos: Vector3, space_state: PhysicsDirectSpaceState3D, exclude: Array[RID] = []) -> float:
 	_sample_calls += 1
 	var now_ms: int = Time.get_ticks_msec()
+	var sig: Array = _lights_signature()
 	for slot_i: int in range(_slot_pos.size()):
 		var age_ms: int = now_ms - _slot_ms[slot_i]
 		if age_ms >= 0 and float(age_ms) < SAMPLE_MIN_INTERVAL_SEC * 1000.0:
 			if _slot_pos[slot_i].distance_squared_to(world_pos) <= SAMPLE_CACHE_DISTANCE * SAMPLE_CACHE_DISTANCE:
-				return _slot_val[slot_i]
+				# #348: a moved/rotated spotlight or directional (or any
+				# registry/energy change) misses the cache even when the
+				# position and age still match.
+				if slot_i < _slot_sig.size() and _slot_sig[slot_i] == sig:
+					return _slot_val[slot_i]
 	var total := 0.08 # ambient Kilcairn night floor
 	var max_dist_sq: float = LIGHT_SAMPLE_RANGE * LIGHT_SAMPLE_RANGE
 	for l in registered_lights:
@@ -232,7 +242,7 @@ func sample_visibility(world_pos: Vector3, space_state: PhysicsDirectSpaceState3
 		var falloff := 1.0 - clampf(dist / max_range, 0.0, 1.0)
 		total += falloff * falloff * light_visibility_weight(l.light_energy)
 	var result: float = clampf(total, 0.0, 1.0)
-	_store_slot(world_pos, result, now_ms)
+	_store_slot(world_pos, result, now_ms, sig)
 	_sample_computes += 1
 	return result
 
@@ -260,16 +270,41 @@ func _clear_slots() -> void:
 	_slot_pos.clear()
 	_slot_val.clear()
 	_slot_ms.clear()
+	_slot_sig.clear()
 	_slot_next = 0
 
 
-func _store_slot(world_pos: Vector3, value: float, now_ms: int) -> void:
+## #348: transform signature of the live light registry. Origins matter for
+## every light; basis vectors matter for spots and directionals (a rotated
+## omni is symmetric, so its basis is excluded to avoid false misses).
+## Energy is included so a retuned light recomputes too.
+func _lights_signature() -> Array:
+	var sig: Array = []
+	sig.append(registered_lights.size())
+	for l: Light3D in registered_lights:
+		if not is_instance_valid(l):
+			sig.append(0)
+			continue
+		var t: Transform3D = (l as Node3D).global_transform
+		sig.append(l.get_instance_id())
+		sig.append(t.origin)
+		sig.append(l.light_energy)
+		if l is SpotLight3D or l is DirectionalLight3D:
+			sig.append(t.basis.x)
+			sig.append(t.basis.y)
+			sig.append(t.basis.z)
+	return sig
+
+
+func _store_slot(world_pos: Vector3, value: float, now_ms: int, sig: Array) -> void:
 	if _slot_pos.size() < 2:
 		_slot_pos.append(world_pos)
 		_slot_val.append(value)
 		_slot_ms.append(now_ms)
+		_slot_sig.append(sig.duplicate())
 		return
 	_slot_pos[_slot_next] = world_pos
 	_slot_val[_slot_next] = value
 	_slot_ms[_slot_next] = now_ms
+	_slot_sig[_slot_next] = sig.duplicate()
 	_slot_next = (_slot_next + 1) % 2

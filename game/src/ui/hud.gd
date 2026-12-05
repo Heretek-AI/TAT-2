@@ -1992,6 +1992,12 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	if _sans != null:
 		interact_lbl.add_theme_font_override("font", _sans)
 	interact_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# PR #350: row-derived width bound. In an HBoxContainer a wrapping label
+	# with no size flags keeps only its minimum width, so a short prompt can
+	# wrap mid-word and grow the 30 px row. EXPAND_FILL hands the label the
+	# row's leftover width (380 px row minus keycap + separation): authored
+	# prompts hold one line, long prompts wrap inside the row.
+	interact_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# H-M24: the row is a fixed 380 px; long invented strings must wrap
 	# instead of overflowing the row. Authored prompts stay single-line.
 	interact_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2039,6 +2045,9 @@ func _build_reticle_and_prompt(root: Control) -> void:
 		_prompt_secondary_lbl.add_theme_font_override("font", _sans)
 	_prompt_secondary_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_secondary_lbl.visible = false
+	# PR #350: same row-derived bound as the primary prompt (EXPAND_FILL takes
+	# the 380 px row's leftover width so the 24 px secondary row never grows).
+	_prompt_secondary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# H-M24: same fixed-row wrap insurance as the primary prompt row.
 	_prompt_secondary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt_secondary_lbl.clip_text = false

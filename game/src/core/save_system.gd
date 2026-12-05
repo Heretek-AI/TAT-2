@@ -319,13 +319,16 @@ func apply_saved_settings() -> void:
 	var fps_key: String = str(s.get("fps_limit", "unlimited")).strip_edges()
 	Engine.max_fps = maxi(0, int(fps_key)) if fps_key.is_valid_int() else 0
 	if DisplayServer.get_name() != "headless":
-		# H-M06: authored DisplayMonitor row. Clamp to the live screen list;
-		# screen 0 (the default) preserves the old behaviour exactly. Applied
-		# before the mode/size calls so the mode lands on the chosen screen.
-		if DisplayServer.get_screen_count() > 0:
+		# H-M06: authored DisplayMonitor row. PR #350: -1 is the unset
+		# sentinel (no stored preference) — skip screen selection and keep
+		# the current screen instead of forcing screen 0. An explicit
+		# selection, including explicit screen 0, is clamped to the live
+		# screen list and applied before the mode/size calls so the mode
+		# lands on the chosen screen.
+		var monitor_raw: int = int(s.get("display_monitor", -1))
+		if monitor_raw >= 0 and DisplayServer.get_screen_count() > 0:
 			var max_screen: int = maxi(0, DisplayServer.get_screen_count() - 1)
-			var monitor_idx: int = clampi(int(s.get("display_monitor", 0)), 0, max_screen)
-			DisplayServer.window_set_current_screen(monitor_idx)
+			DisplayServer.window_set_current_screen(clampi(monitor_raw, 0, max_screen))
 		# `fullscreen` is the legacy bool and wins over a stale default
 		# `windowed_fullscreen` (settings_ui._saved_window_mode contract).
 		var fullscreen: bool = bool(s.get("fullscreen", false))
@@ -473,10 +476,11 @@ func _defaults() -> Dictionary:
 			"window_mode": "windowed_fullscreen",
 			# H-M06: authored ST_Settings rows with no extracted backing values.
 			# display_monitor is applied at boot via window_set_current_screen
-			# (0 = keep current behaviour); motion_blur is accepted and persisted
-			# but has no Godot 4 renderer effect to drive, so it stays a
-			# documented no-op until a port effect exists.
-			"display_monitor": 0,
+			# (-1 = unset sentinel: keep the current screen; an explicit 0 or
+			# higher is clamped to the live screens and applied); motion_blur
+			# is accepted and persisted but has no Godot 4 renderer effect to
+			# drive, so it stays a documented no-op until a port effect exists.
+			"display_monitor": -1,
 			"motion_blur": false,
 			"gamepad_sensitivity": 0.0025,
 			"gamepad_invert_y": false,

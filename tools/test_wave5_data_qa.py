@@ -12,7 +12,9 @@ Covers, against the live tree (stdlib only, no Godot):
 * M27-open: escape_gate.gd + den_interactables are pinned in the string audit
   (EXTRA_FILES, EXTRA_FILE_NAMES, den-gated dict/call-literal scan); dead
   `if False` / `--expressions` are gone; the 112 ceiling is measured+documented
-  (live invented <= 112, gate passes); gate_ratchet measured_on is d7fdfda.
+  (live invented <= 112, gate passes); gate_ratchet measured_on is d7fdfda
+  (hex-format pin + wave5-report evidence binding; no local git-object lookup
+  so a post-squash main clone passes).
 * M28: the retired w7e 25-marker census is pinned at data level (14/10/1);
   zero flatpak invocations under build/qa; every `set +e` sits in cleanup();
   the script triage covers every unreferenced script (no silent orphans).
@@ -244,10 +246,24 @@ def main() -> int:
     check(m is not None and int(m.group(1)) <= 112, "live invented within 112")
     ratchet = json.loads((ROOT / "tools/gate_ratchet.json").read_text())
     check(ratchet["measured_on"] == "d7fdfda", "measured_on is d7fdfda")
-    cat = subprocess.run(
-        ["git", "cat-file", "-e", "d7fdfda"], capture_output=True, cwd=ROOT
+    # PR #350: no local-object lookup. d7fdfda is the pre-squash integration
+    # head, so a fresh main clone legitimately lacks that object; requiring
+    # `git cat-file -e` fails a correct tree (and shells out to a partial-path
+    # `git` on request data). Tamper-proofing stays via the format pin plus
+    # the evidence-report chain: the value must also name the head the wave5
+    # report's §4 ratchet row was measured on.
+    check(
+        re.fullmatch(r"[0-9a-f]{7,40}", str(ratchet.get("measured_on", "")))
+        is not None,
+        "measured_on is a hex commit id (got=%s)"
+        % str(ratchet.get("measured_on", "<missing>")),
     )
-    check(cat.returncode == 0, "measured_on commit exists (proof, no re-stamp)")
+    wave5_report = (ROOT / "docs/reports/wave5-20261205.md").read_text()
+    check(
+        str(ratchet.get("measured_on", "")) != ""
+        and str(ratchet["measured_on"]) in wave5_report,
+        "measured_on is bound to the wave5 evidence report (no local git-object lookup)",
+    )
 
     # ------------------------------------------------------------- M28 ------
     level_files = {

@@ -83,7 +83,10 @@ func _check_table() -> void:
 			missing.append(ia)
 	_expect(missing.is_empty(), "no authored action dropped (missing %s)" % str(missing))
 	var ids: Array[String] = InputActions.ids()
-	_expect(ids.size() == 40, "40 port action ids present (%d)" % ids.size())
+	# PR #350: 40 + tool_5. IA_Ability07 (authored Five, keyboard-only) is now a
+	# real table row so InputRebinder accepts slot 5 like slots 1-4; the count
+	# stays exact (any added/dropped row fails loudly).
+	_expect(ids.size() == 41, "41 port action ids present (%d)" % ids.size())
 	# The generated table is the source of truth (W9-P1 / A3 fact sheet A2 + A4).
 	# This check used to pin `source == "authored"` because GENERATED_PATH named
 	# the producer's old `input/` directory; that expectation encoded the bug (the

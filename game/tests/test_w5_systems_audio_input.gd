@@ -98,8 +98,8 @@ func _check_m06_settings_carry() -> void:
 	root.add_child(sv)
 	await process_frame
 	var settings: Dictionary = sv.call("get_settings") as Dictionary
-	_check(int(settings.get("display_monitor", -1)) == 0,
-		"M06 defaults carry display_monitor=0 (keep current screen)",
+	_check(int(settings.get("display_monitor", -2)) == -1,
+		"M06 defaults carry display_monitor=-1 (unset sentinel: keep current screen)",
 		"got %s" % str(settings.get("display_monitor", "<missing>")))
 	_check(bool(settings.get("motion_blur", true)) == false,
 		"M06 defaults carry motion_blur=false (no Godot 4 effect to drive)",
@@ -120,10 +120,15 @@ func _check_m06_settings_carry() -> void:
 	sv.queue_free()
 	await process_frame
 	_remove_fixture("user://w5_systems/m06.json")
-	# The boot source applies the monitor before the mode lands on it.
+	# The boot source skips screen selection for the unset sentinel and still
+	# applies an explicit monitor (including explicit screen 0) via
+	# window_set_current_screen.
 	var src: String = FileAccess.get_file_as_string(SAVE_SYSTEM_PATH)
-	_check(src.find("DisplayServer.window_set_current_screen(monitor_idx)") >= 0,
-		"M06 save_system applies display_monitor via window_set_current_screen",
+	_check(src.find("int(s.get(\"display_monitor\", -1))") >= 0 and src.find("if monitor_raw >= 0") >= 0,
+		"M06 unset sentinel skips screen selection (keeps current screen)",
+		SAVE_SYSTEM_PATH)
+	_check(src.find("DisplayServer.window_set_current_screen(clampi(monitor_raw, 0, max_screen))") >= 0,
+		"M06 save_system applies an explicit monitor via window_set_current_screen",
 		SAVE_SYSTEM_PATH)
 
 

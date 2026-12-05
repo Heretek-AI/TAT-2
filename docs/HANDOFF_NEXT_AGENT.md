@@ -28,20 +28,26 @@ gate-exposed stale pin corrected in integration: suite `156` still expected
 the invented `MUSIC` noun — now asserts the authored bare verbs (strictly
 stronger; BP_Phonograph SourceStrings + Steam KF09 cite).
 
-**Verification (live, serialized runs, `pgrep -a godot` empty, `TMPDIR=/home/john/.tmp-w5gate`):**
-`make check-fast && make test-producers && make gate-ratchet` →
-`scripts checked: 317, broken: 0`; `PASS: 182`–`PASS: 185`;
-`SUMMARY: fails=0` (402 `PASS:` lines); `C3_CARRY_PING_UI PASS checks=74 fails=0`;
-`UI_STRINGS total=387 routed=387 authored=282 invented=105` (`GATE PASS`);
-coverage `12664/12703`; `GATE_MANIFEST: tracked=179 reachable=141 retired=38 orphans=0`;
-37 producer scripts exit `0` (incl. `WAVE5_DATA_QA 262`); `GATE_RATCHET: PASS`.
-`make audit` is green on every leg EXCEPT the two producer-hash stamp lines
-(`parse_tables.py`/`parse_gameplay.py` changed by the `M26` fix; outputs prove
-`--check` identical 255+8 files). **Refresh needed: YES** — Sentinel must run
-`make audit-refresh-stamps REASON='Wave 5 H-M26 producer fixes; outputs byte-identical per --check' APPROVED_BY='reviewer:<name>'`
-(only on the main checkout; chain-linked attestation). Until then `make
-check-fast` exits `2` on the audit leg only. Full evidence:
-`docs/reports/wave5-20261205.md`.
+**Verification (live, serialized runs, `pgrep -a godot` empty, `TMPDIR=/home/john/.tmp-w5gate`, PR #350 round-3 head `038b1d26` + fixes below):**
+three separate invocations (never one `&&` chain — `check-fast` stops at the
+audit leg, so the downstream results come from their own runs):
+- `make check-fast` → exit `2`: `scripts checked: 317, broken: 0`;
+  `SUMMARY: fails=0` (409 `PASS:` lines; `PASS: 182`–`PASS: 185` all print);
+  `CONSUMER AUDIT PASS`, content/coverage legs green (`UI_STRINGS GATE PASS
+  routed=387 authored=282 invented=105`, coverage `12664/12703`), EXCEPT the
+  two producer-hash stamp lines (`parse_tables.py`/`parse_gameplay.py` changed
+  by the `M26` fix; outputs prove `--check` identical 255+8 files).
+- `make test-producers` → exit `0`: all 37 `== tools/test_*.py` scripts pass
+  (incl. `WAVE5_DATA_QA TEST PASS checks=263`).
+- `make gate-ratchet` → exit `0`: `GATE_RATCHET: PASS` (report names
+  `measured_on=d7fdfda`, records `E2E 311/311` + coverage `12664/12703`).
+**Refresh completed on the main checkout** (`bc7c6c0e` + merge `2d6a26aa`,
+`APPROVED_BY='reviewer:audit-20261205-wave5'`, attestation
+`new_sha=bd09544d...`; baseline hashes now match the live producers at main
+`2ea5e98f` — verified, not re-stamped here). The integration branch predates
+that merge, so its own `make audit` still trips the two stamp lines until the
+Sentinel merges. The earlier `AUDIT FAILED: 2 failure(s)` measurements stay as
+historical evidence. Full evidence: `docs/reports/wave5-20261205.md`.
 
 **Ratchet:** `compile.checked 313 → 317`, `run_tests.passes 398 → 402` (four
 new suites `182`–`185`), `gate_manifest tracked/reachable 175/137 → 179/141`
@@ -56,8 +62,8 @@ door-state acoustic, M2 private-call remainder, `M10b` authored-mapping
 ruling, full 72-gate/E2E/`runtime_smoke`/GPU/`linux-build` (not run). No
 `TEST_READY.md`.
 
-**Next:** the Sentinel runs the §8 stamp refresh on the main checkout,
-merges the integration branch, and re-runs the gate to green.
+**Next:** the Sentinel merges the integration branch (which carries the PR #350
+round-3 thread fixes) and re-runs the gate to green.
 
 ## Session 2026-12-05 — Wave 4 review R5 + M2 public test API (integrated, not merged)
 

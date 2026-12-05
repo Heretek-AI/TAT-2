@@ -106,6 +106,37 @@ measured:
 `M2` stays `21` (suite `166`) and `E2E` stays `311/311`; neither was re-run in Wave 4 (out of
 scope) and still names its last measurement. `measured_on=18d1af4`.
 
+**Wave 5 re-measure (2026-12-05):** `d7fdfda` on `teamwork/audit-20261205-wave5-w5-integrate-gate` (integration of the five Wave 5 repair branches + suite registration `182`–`185` + the gate-exposed stale gramophone-pin correction); the ratchet is re-stamped `measured_on=d7fdfda` against this report.
+
+Wave 5 closed the HEAD MEDIUM findings (`H-M01`–`H-M28`) across five verified
+lanes (`w5-shaders-core` `2f11c0f4`, `w5-systems-audio-input` `4ab89ca8`,
+`w5-player-ai` `9d45590f`, `w5-interact-missions-ui` `e69b10ae`,
+`w5-data-producers-qahy` `f8af1963`) and registered the four new suites
+(`182`–`185`). No `make normalize` ran in any worktree (`game/data/generated`
+is a private copy in the integrate worktree); both changed producers prove
+`--check` identical (255 + 8 files), but the audit baseline stamps still name
+the pre-Wave-5 producer hashes — `make audit` is green on every leg except
+those two stamp lines, which await reviewer attestation (see
+`docs/reports/wave5-20261205.md` §8). One serialized gate run
+(`make check-fast && make test-producers && make gate-ratchet`) at `d7fdfda`
+measured:
+
+| Gate | Wave 5 measured |
+|---|---|
+| compile | 317/0 |
+| run_tests | 402 (`SUMMARY: fails=0`, four new child suites `182`–`185`; suite `156` stale gramophone pin corrected to the authored bare verbs) |
+| gate manifest | 179 tracked / 141 reachable / 38 retired / 0 orphans |
+| audit | content legs all `OK`, coverage 12664/12703, `unexpected 0`; `AUDIT FAILED: 2 failure(s)` on the two producer-hash stamp lines only (outputs `--check` identical; refresh needs `reviewer:` attestation) |
+| UI strings | 387 total / 387 routed / 282 authored / 105 invented (`UI_STRINGS GATE PASS`) |
+| producer tests | all 37 `== tools/test_*.py` scripts exit `0` (incl. the new 262-check `test_wave5_data_qa.py`); no `PRODUCER_TESTS PASS` marker (that marker belongs to `run_final_gates.sh`) |
+| parser coverage | `CHECK_PARSER_COVERAGE: PASS` (unchanged floors) |
+| key contracts | `KEY_CONTRACTS PASS files=38 keys=287` (unchanged) |
+| e2e errscan | ceilings/minima unchanged |
+| probe_niagara | live 3695 authored / 3695 retained / 37 systems (no VFX producer changed) |
+
+`M2` stays `21` (suite `166`) and `E2E` stays `311/311`; neither was re-run in Wave 5 (out of
+scope) and still names its last measurement. `measured_on=d7fdfda`.
+
 ## 1. Recovery Scope
 
 - Reclaimed 59 secondary worktrees and stale local/remote branches, returning the repository to a clean single checkout.

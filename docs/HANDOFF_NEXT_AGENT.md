@@ -1,5 +1,64 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-05 — Wave 5 HEAD MEDIUM loop (integrated, not merged)
+
+**Machine state:** run `audit-20261205-wave5`, the run's isolated integration
+worktree (outside the repo, under
+`.teamwork-worktrees/audit-20261205-wave5/w5-integrate-gate`),
+branch `teamwork/audit-20261205-wave5-w5-integrate-gate`, base
+`teamwork/base-audit-20261205-wave5` = merged Wave 5 tree `3e8dc4a` (5 lanes +
+3 synthesis renumbers). Code commit `d7fdfda` plus the ratchet/docs child
+(this commit). The five verified lane branches are ancestors:
+shaders-core `2f11c0f4`, systems-audio-input `4ab89ca8`, player-ai
+`9d45590f`, interact-missions-ui `e69b10ae`, data-producers-qahy `f8af1963`.
+`game/data/generated` is a private copy in this worktree (not a symlink); no
+`make normalize` ran here. `tools/ue4ss/output` is a gitignored symlink to the
+main checkout per the `Makefile` worktree note. No Godot process running.
+**Not pushed or merged** (the Sentinel owns delivery).
+
+**What Wave 5 shipped:** every OPEN `H-M01`–`H-M28` sub-claim fixed at root
+cause (shaders linear hints/escape α/puddle/vine/ward/lens; save-settings
+monitor/blur/FOV; horn captured-tree; 3→5 buses; modal defer; dash slot-5;
+climb-down/senses + `fall_immunity`; live 7/7 census; downed-body prune;
+loot_tag + stash re-prompt; carry provenance; bare gramophone verbs; crank
+refresh + wrap; spider pins; producer derivations; string-audit pins;
+flatpak→`tools/godot`). The 11 already-fixed/closed sub-claims got
+proof-of-fixed replies. Four suites registered as `182`–`185`. One
+gate-exposed stale pin corrected in integration: suite `156` still expected
+the invented `MUSIC` noun — now asserts the authored bare verbs (strictly
+stronger; BP_Phonograph SourceStrings + Steam KF09 cite).
+
+**Verification (live, serialized runs, `pgrep -a godot` empty, `TMPDIR=/home/john/.tmp-w5gate`):**
+`make check-fast && make test-producers && make gate-ratchet` →
+`scripts checked: 317, broken: 0`; `PASS: 182`–`PASS: 185`;
+`SUMMARY: fails=0` (402 `PASS:` lines); `C3_CARRY_PING_UI PASS checks=74 fails=0`;
+`UI_STRINGS total=387 routed=387 authored=282 invented=105` (`GATE PASS`);
+coverage `12664/12703`; `GATE_MANIFEST: tracked=179 reachable=141 retired=38 orphans=0`;
+37 producer scripts exit `0` (incl. `WAVE5_DATA_QA 262`); `GATE_RATCHET: PASS`.
+`make audit` is green on every leg EXCEPT the two producer-hash stamp lines
+(`parse_tables.py`/`parse_gameplay.py` changed by the `M26` fix; outputs prove
+`--check` identical 255+8 files). **Refresh needed: YES** — Sentinel must run
+`make audit-refresh-stamps REASON='Wave 5 H-M26 producer fixes; outputs byte-identical per --check' APPROVED_BY='reviewer:<name>'`
+(only on the main checkout; chain-linked attestation). Until then `make
+check-fast` exits `2` on the audit leg only. Full evidence:
+`docs/reports/wave5-20261205.md`.
+
+**Ratchet:** `compile.checked 313 → 317`, `run_tests.passes 398 → 402` (four
+new suites `182`–`185`), `gate_manifest tracked/reachable 175/137 → 179/141`
+(`retired 38`, `orphans 0` unchanged); `probe_niagara` unchanged;
+`m2.passes` stays `21`, `E2E` stays `311/311`; `measured_on=d7fdfda`.
+`python3 tools/check_gate_ratchet.py` re-run after the update:
+`GATE_RATCHET: PASS`.
+
+**Carried (not claimed):** `ward_zone.gd` activation wiring, turret
+searchlight cone, crank-gem re-capture, `H-H28` census remainder, `#348`
+door-state acoustic, M2 private-call remainder, `M10b` authored-mapping
+ruling, full 72-gate/E2E/`runtime_smoke`/GPU/`linux-build` (not run). No
+`TEST_READY.md`.
+
+**Next:** the Sentinel runs the §8 stamp refresh on the main checkout,
+merges the integration branch, and re-runs the gate to green.
+
 ## Session 2026-12-05 — Wave 4 review R5 + M2 public test API (integrated, not merged)
 
 **Machine state:** run `audit-20261204-wave4-review`, isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave4-review/w4r-integrate-and-gate`), branch `teamwork/audit-20261204-wave4-review-w4r-integrate-and-gate`, base `teamwork/base-audit-20261204-wave4-review` = `fcaad41b`. Three verified lane branches merged as ancestors: producers `f96873f1`, player-api `f84adc12` (`cfed10f7`), m2-tests `8c96b868`. Root `summary.md` coordination notes dropped (untracked, never committed). The `AllowPlayInteriorWeatherAudio` evidence sentence was corrected (trues are window CDOs, not vault doors). No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).

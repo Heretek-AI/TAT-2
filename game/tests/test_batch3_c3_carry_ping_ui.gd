@@ -209,13 +209,15 @@ func _run() -> void:
 	prop.queue_free()
 	await process_frame
 
-	# --- 8. Gramophone routes PromptTurnOn/Off, keeps Music (probe untouched). ---
+	# --- 8. Gramophone routes authored PromptTurnOn/Off bare verbs (H-M23 #338:
+	# BP_Phonograph TurnOnPrompt/TurnOffPrompt SourceString "Turn On"/"Turn Off";
+	# Steam BREAKDOWN.md KF09 shows bare [F] TURN ON -> [F] TURN OFF, no Music noun).
 	var gram: Node = GramophoneScript.new()
 	gram.set("playing", false)
-	_check(str(gram.call("get_interact_prompt")) == "[X] TURN ON MUSIC" or str(gram.call("get_interact_prompt")) == "[F] TURN ON MUSIC", "gramophone prompt names Music + Turn On", str(gram.call("get_interact_prompt")))
+	_check(str(gram.call("get_interact_prompt")) == "[X] TURN ON" or str(gram.call("get_interact_prompt")) == "[F] TURN ON", "gramophone prompt is bare Turn On", str(gram.call("get_interact_prompt")))
 	gram.set("playing", true)
 	var gp_off: String = str(gram.call("get_interact_prompt"))
-	_check(gp_off.to_upper().find("MUSIC") >= 0 and gp_off.to_upper().find("TURN OFF") >= 0, "gramophone off prompt keeps Music subject", gp_off)
+	_check(gp_off.to_upper().find("MUSIC") < 0 and gp_off.to_upper().find("TURN OFF") >= 0, "gramophone off prompt is bare Turn Off", gp_off)
 	gram.free()
 
 	# --- 9. Settings Video rows: vertical FOV preserved, horizontal label. ---

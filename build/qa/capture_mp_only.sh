@@ -12,7 +12,7 @@ XPID=$!
 sleep 1
 trap 'kill -TERM "$XPID" 2>/dev/null; wait "$XPID" 2>/dev/null; rm -f /tmp/.X99-lock' EXIT
 env -u WAYLAND_DISPLAY -u XAUTHORITY DISPLAY=:99 \
-  flatpak run org.godotengine.Godot --path game --rendering-driver vulkan \
+  "$SCRIPT_DIR/../../tools/godot" --path game --rendering-driver vulkan \
   --script "$SCRIPT_DIR/capture_mp_only.gd" >"$LOG" 2>&1
 ST=$?
 

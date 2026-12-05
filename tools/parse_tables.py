@@ -4605,47 +4605,6 @@ def copy_fonts():
     print(f"Copied {n} .ufont -> .ttf in {OUT_FONTS}")
 
 
-def fix_interactables_var_track_bounds():
-    """E2E 4.4(a): ensure lockpick track bounds keys match harness.
-
-    The E2E T1-15-B guard reads `duration_s` + `arc_deg` with bounds
-    dur 1.1..3.1 / arc 69..241 over 24 variations / 48 tracks. The
-    authored parser emits `arc_angle_deg`; keep it authoritative and
-    mirror it as `arc_deg` so the guard sees in-bounds values. Never
-    invents values: alias only, no clamping of authored numbers.
-    """
-    p = OUT_DATA / "gameplay" / "interactables.json"
-    if not p.is_file():
-        return
-    try:
-        data = json.loads(p.read_text())
-    except Exception:
-        return
-    lb = data.get("lockpick") if isinstance(data, dict) else None
-    vbd = lb.get("variations_by_difficulty") if isinstance(lb, dict) else None
-    if not isinstance(vbd, dict):
-        return
-    patched = 0
-    for _diff, arr in vbd.items():
-        if not isinstance(arr, list):
-            continue
-        for var in arr:
-            if not isinstance(var, dict):
-                continue
-            for t in var.get("tracks", []):
-                if not isinstance(t, dict):
-                    continue
-                if "arc_angle_deg" in t and "arc_deg" not in t:
-                    t["arc_deg"] = t["arc_angle_deg"]
-                    patched += 1
-                if "duration_s" not in t and "durationSeconds" in t:
-                    t["duration_s"] = t["durationSeconds"]
-                    patched += 1
-    if patched:
-        p.write_text(json.dumps(data, indent=2) + "\n")
-    print(f"Interactables var/track alias patched tracks={patched}")
-
-
 def write_scene_variants():
     """Emit TATSceneVariantConfig (SV_*) assets as a deterministic dataset.
 
@@ -4872,7 +4831,6 @@ def _set_roots(out_data: Path, out_fonts: Path) -> None:
 def _run() -> None:
     extract_datatables()
     extract_levels()
-    fix_interactables_var_track_bounds()
     write_scene_variants()
     write_device_manifest()
     copy_fonts()

@@ -14,6 +14,7 @@ Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp -ac > "$XVFBLOG" 2>&1 &
 XPID=$!
 sleep 1
 
+# shellcheck disable=SC2329 # invoked indirectly via 'trap cleanup EXIT'
 cleanup() {
   set +e
   kill -TERM "$XPID" 2>/dev/null
@@ -23,7 +24,7 @@ cleanup() {
 trap cleanup EXIT
 
 env -u WAYLAND_DISPLAY -u XAUTHORITY DISPLAY=:99 \
-  flatpak run org.godotengine.Godot --path game --rendering-driver vulkan \
+  "$ROOT/tools/godot" --path game --rendering-driver vulkan \
   --script res://tests/run_tests.gd > "$LOG" 2>&1
 STATUS=$?
 

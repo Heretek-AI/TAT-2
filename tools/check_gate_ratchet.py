@@ -204,6 +204,18 @@ LOG_GATES = {
         "minimums": [(1, "passed"), (2, "total")],
         "equal_groups": (1, 2),
         "passes_key": None,
+        # Round-3 marker-gated exception (PR #349 Ni/Nl): the ONE documented
+        # T1-22-E skip prints SUMMARY passed=310 total=311 with the SKIP
+        # marker line in the same log. That exact summary passes IFF the
+        # marker is present; an unmarked 310 still fails, and every other
+        # summary still needs passed == total >= the 311 floor. The floor is
+        # NOT lowered (owner-machine logs are 311/311). e2e ONLY — no other
+        # spec carries this key.
+        "skip_marker_exception": {
+            "passed": 310,
+            "total": 311,
+            "marker": "SKIP: [T1-22-E]",
+        },
     },
     # P0b acceptance tier a2: one real Contract 02 Novice mission. Standalone
     # (`--tier=a2`) until the integrator merges it into `all`; the log is its
@@ -751,7 +763,26 @@ LOG_GATES = {
     },
 }
 
+
 # Probe logs have no numeric floor: a named marker and a clean run are the gate.
+# Marker-gated 310 exception (round-3, PR #349 Ni/Nl). Pure decision function
+# so the tamper harness can assert it live without evidence logs:
+#   "proven"   — captured (passed, total) is exactly the documented skip
+#                summary AND the SKIP marker line is in the same log text;
+#   "unmarked" — the documented skip summary WITHOUT the marker (reject);
+#   None       — any other summary (normal floor/equality checks apply), or
+#                the spec carries no skip_marker_exception (every gate but e2e).
+def skip_marker_verdict(spec, passed: int, total: int, text: str):
+    exc = spec.get("skip_marker_exception")
+    if not exc:
+        return None
+    if (passed, total) != (exc["passed"], exc["total"]):
+        return None
+    if exc["marker"] in text:
+        return "proven"
+    return "unmarked"
+
+
 PROBE_GATES = {
     # Wave 1/2 probe group: the wrapper runs nine standalone probes under the
     # lock and prints one summary. Bound here so the group gate cannot pass with
@@ -1075,6 +1106,132 @@ def fail(msg: str) -> None:
     print(f"FAIL: {msg}")
 
 
+# Per-gate summary verification: the body of the LOG_GATES evidence loop in
+# main(), factored so the tamper harness can drive it live with synthetic log
+# text (marked-310 accepted / unmarked-310 rejected / plain-311 required).
+# `get` is main's fail-closed ratchet reader; `match` is the spec-pattern
+# match against the log text. Appends via fail(); returns None.
+def verify_gate_summary(
+    gate, spec, get, gates, match, text: str, log_name: str, command: str
+) -> None:
+    print(f"PASS: {log_name} proves {gate} ({spec['pattern'](gates[gate])!r})")
+    # Round-3 marker-gated 310 exception (e2e ONLY): the documented T1-22-E
+    # skip summary passes IFF the SKIP marker is in the same log.
+    marker_verdict = None
+    if spec.get("skip_marker_exception"):
+        marker_verdict = skip_marker_verdict(
+            spec, int(match.group(1)), int(match.group(2)), text
+        )
+        if marker_verdict == "proven":
+            print(
+                f"PASS: {log_name} records the documented T1-22-E skip "
+                f"({match.group(1)}/{match.group(2)}) with the "
+                f"{spec['skip_marker_exception']['marker']!r} marker"
+            )
+        elif marker_verdict == "unmarked":
+            fail(
+                f"{log_name} claims passed=310 total=311 without the "
+                f"{spec['skip_marker_exception']['marker']!r} marker; "
+                "an unmarked skip cannot prove the gate"
+            )
+            return
+    for group, key in spec.get("minimums", []):
+        captured = int(match.group(group))
+        floor = get(gate, key)
+        if marker_verdict == "proven" and (group, key) == (1, "passed"):
+            # The exception IS the documented 310: the 311 floor stands for
+            # every other run, this one log is proven by the marker.
+            print(
+                f"PASS: {log_name} records {gate}.{key}={captured} "
+                "(marker-gated T1-22-E skip; floor 311 unchanged)"
+            )
+            continue
+        if captured < floor:
+            fail(
+                f"{log_name} records {gate}.{key}={captured}, below the floor {floor} — "
+                f"run `{command}` and commit the fresh log"
+            )
+        else:
+            print(f"PASS: {log_name} records {gate}.{key}={captured} >= {floor}")
+    equal = spec.get("equal_groups")
+    if equal:
+        left, right = int(match.group(equal[0])), int(match.group(equal[1]))
+        if marker_verdict == "proven":
+            print(
+                f"PASS: {log_name}: {gate} passed {left} != total {right} "
+                "accepted (marker-gated T1-22-E skip)"
+            )
+        elif left != right:
+            fail(f"{log_name}: {gate} passed {left} != total {right}")
+    for group, key in spec.get("zero_groups", ()):
+        captured = int(match.group(group))
+        if captured != 0:
+            fail(
+                f"{log_name} records {gate} group {group}={captured}, expected 0 — "
+                f"run `{command}` and commit the fresh log"
+            )
+        else:
+            # The pinned==0 side is enforced unconditionally above, so a
+            # log-side 0 here only needs the measurement message.
+            print(
+                f"PASS: {log_name} records {gate} group {group}=0 "
+                f"(pinned {gate}.{key}=0)"
+            )
+    # An exact pin: the log value must equal the ratchet value (not a floor).
+    for group, key in spec.get("exact_groups", ()):
+        captured = int(match.group(group))
+        pinned = get(gate, key)
+        if captured != pinned:
+            fail(
+                f"{log_name} records {gate}.{key}={captured}, expected exactly "
+                f"{pinned} — run `{command}` and commit the fresh log"
+            )
+        else:
+            print(f"PASS: {log_name} records {gate}.{key}={captured} == {pinned}")
+    # A maximum pin: the log value may fall but not exceed the ceiling.
+    for group, key in spec.get("maximums", ()):
+        captured = int(match.group(group))
+        ceiling = get(gate, key)
+        if captured > ceiling:
+            fail(
+                f"{log_name} records {gate}.{key}={captured}, above the ceiling "
+                f"{ceiling} — run `{command}` and commit the fresh log"
+            )
+        else:
+            print(f"PASS: {log_name} records {gate}.{key}={captured} <= {ceiling}")
+    # A gate whose log proves N separate cases by one PASS line each (rather
+    # than one numeric summary) can bind the case count with a regex.
+    for count_re, key in spec.get("count_patterns", ()):
+        captured = len(re.findall(count_re, text))
+        floor = get(gate, key)
+        if captured < floor:
+            fail(
+                f"{log_name} records {gate}.{key}={captured}, below the floor "
+                f"{floor} — run `{command}` and commit the fresh log"
+            )
+        else:
+            print(f"PASS: {log_name} records {gate}.{key}={captured} >= {floor}")
+    num_le_den = spec.get("num_le_den")
+    if num_le_den:
+        left, right = (
+            int(match.group(num_le_den[0])),
+            int(match.group(num_le_den[1])),
+        )
+        if right <= 0 or left > right:
+            fail(f"{log_name}: {gate} coverage {left}/{right} is impossible")
+    passes_key = spec["passes_key"]
+    if passes_key:
+        floor = get(gate, passes_key)
+        passes = len(re.findall(r"^PASS\b", text, flags=re.MULTILINE))
+        if passes >= floor:
+            print(f"PASS: {log_name} records {passes} PASS >= {floor}")
+        else:
+            fail(
+                f"{log_name} records {passes} PASS, below the {gate} floor {floor} — "
+                f"run `{command}` and commit the fresh log"
+            )
+
+
 def main() -> int:
     generating_poststamp = False
     require_logs = False
@@ -1319,89 +1476,7 @@ def main() -> int:
                 f"/{spec['pattern'](gates[gate])}/ — run `{command}` and commit the fresh log"
             )
             continue
-        print(f"PASS: {log_name} proves {gate} ({spec['pattern'](gates[gate])!r})")
-        for group, key in spec.get("minimums", []):
-            captured = int(match.group(group))
-            floor = get(gate, key)
-            if captured < floor:
-                fail(
-                    f"{log_name} records {gate}.{key}={captured}, below the floor {floor} — "
-                    f"run `{command}` and commit the fresh log"
-                )
-            else:
-                print(f"PASS: {log_name} records {gate}.{key}={captured} >= {floor}")
-        equal = spec.get("equal_groups")
-        if equal:
-            left, right = int(match.group(equal[0])), int(match.group(equal[1]))
-            if left != right:
-                fail(f"{log_name}: {gate} passed {left} != total {right}")
-        for group, key in spec.get("zero_groups", ()):
-            captured = int(match.group(group))
-            if captured != 0:
-                fail(
-                    f"{log_name} records {gate} group {group}={captured}, expected 0 — "
-                    f"run `{command}` and commit the fresh log"
-                )
-            else:
-                # The pinned==0 side is enforced unconditionally above, so a
-                # log-side 0 here only needs the measurement message.
-                print(
-                    f"PASS: {log_name} records {gate} group {group}=0 "
-                    f"(pinned {gate}.{key}=0)"
-                )
-        # An exact pin: the log value must equal the ratchet value (not a floor).
-        for group, key in spec.get("exact_groups", ()):
-            captured = int(match.group(group))
-            pinned = get(gate, key)
-            if captured != pinned:
-                fail(
-                    f"{log_name} records {gate}.{key}={captured}, expected exactly "
-                    f"{pinned} — run `{command}` and commit the fresh log"
-                )
-            else:
-                print(f"PASS: {log_name} records {gate}.{key}={captured} == {pinned}")
-        # A maximum pin: the log value may fall but not exceed the ceiling.
-        for group, key in spec.get("maximums", ()):
-            captured = int(match.group(group))
-            ceiling = get(gate, key)
-            if captured > ceiling:
-                fail(
-                    f"{log_name} records {gate}.{key}={captured}, above the ceiling "
-                    f"{ceiling} — run `{command}` and commit the fresh log"
-                )
-            else:
-                print(f"PASS: {log_name} records {gate}.{key}={captured} <= {ceiling}")
-        # A gate whose log proves N separate cases by one PASS line each (rather
-        # than one numeric summary) can bind the case count with a regex.
-        for count_re, key in spec.get("count_patterns", ()):
-            captured = len(re.findall(count_re, text))
-            floor = get(gate, key)
-            if captured < floor:
-                fail(
-                    f"{log_name} records {gate}.{key}={captured}, below the floor "
-                    f"{floor} — run `{command}` and commit the fresh log"
-                )
-            else:
-                print(f"PASS: {log_name} records {gate}.{key}={captured} >= {floor}")
-        num_le_den = spec.get("num_le_den")
-        if num_le_den:
-            left, right = (
-                int(match.group(num_le_den[0])),
-                int(match.group(num_le_den[1])),
-            )
-            if right <= 0 or left > right:
-                fail(f"{log_name}: {gate} coverage {left}/{right} is impossible")
-        passes_key = spec["passes_key"]
-        if passes_key:
-            floor = get(gate, passes_key)
-            passes = len(re.findall(r"^PASS\b", text, flags=re.MULTILINE))
-            if passes >= floor:
-                print(f"PASS: {log_name} records {passes} PASS >= {floor}")
-            else:
-                fail(
-                    f"{log_name} records {passes} PASS, below the {gate} floor {floor} — "
-                    f"run `{command}` and commit the fresh log"
-                )
+        verify_gate_summary(gate, spec, get, gates, match, text, log_name, command)
 
     # Probe clean-ness (no count in the ratchet; a clean marker + no leaks).
     leak_name = evidence.get("probe_leak") if verify_logs else None

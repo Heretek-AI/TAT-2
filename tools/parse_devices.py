@@ -111,6 +111,62 @@ IGNORED_DEVICE_PARAMS: dict[str, str] = {
         "level-variant gating consumed via the scene system, not device params."
     ),
     "TATSceneRequirementVis": ("component ref / infra, not an authored param."),
+    # R5 Wave 4 review (audit-20261204-wave4-review): per-item census of the
+    # 147 previously unreviewed device params measured every one of these as
+    # zero authored data (nulled editor gizmo refs, empty transient structs,
+    # or engine pipeline metadata). Ignored explicitly with the measurement
+    # so the coverage report tracks gameplay scalars only.
+    "Arrow": ("null on all 659 placements (editor arrow gizmo, no authored data)."),
+    "ArrowLeftAngle": (
+        "null on all 478 placements (editor arrow gizmo, no authored data)."
+    ),
+    "ArrowRightAngle": (
+        "null on all 478 placements (editor arrow gizmo, no authored data)."
+    ),
+    "LeftAngleArrow": (
+        "null on all 181 placements (editor arrow gizmo, no authored data)."
+    ),
+    "RightAngleArrow": (
+        "null on all 181 placements (editor arrow gizmo, no authored data)."
+    ),
+    "Billboard": (
+        "null on all 12 placements (editor billboard gizmo, no authored data)."
+    ),
+    "EditorLockBack": (
+        "null on all 12 placements (editor lock gizmo, no authored data)."
+    ),
+    "EditorLockFront": (
+        "null on all 12 placements (editor lock gizmo, no authored data)."
+    ),
+    "EditorLockIndicatorRoot": (
+        "null on all 12 placements (editor lock gizmo, no authored data)."
+    ),
+    "BlueprintCreatedComponents": (
+        "UE class component export list (1656 occurrences); pipeline "
+        "metadata, not an authored gameplay param."
+    ),
+    "UberGraphFrame": (
+        "empty struct on all 24 occurrences; transient Blueprint VM frame."
+    ),
+    "RemoteRole": (
+        "ENetRole::ROLE_SimulatedProxy on the vault classes; net-role "
+        "metadata, engine replication scope, no device gameplay data."
+    ),
+    "FlickeringTimerHandle": (
+        "FTimerHandle {Handle: 0} on all 5 occurrences; transient runtime "
+        "timer state, zero authored data."
+    ),
+    "ResetTimerHandle": (
+        "FTimerHandle {Handle: 0} on all 7 occurrences; transient runtime "
+        "timer state, zero authored data."
+    ),
+    "StimTimerHandler": (
+        "FTimerHandle {Handle: 0} on all 5 occurrences; transient runtime "
+        "timer state, zero authored data."
+    ),
+    "PuddleSpawnTimerHandle": (
+        "FTimerHandle {Handle: 0}; transient runtime timer state, zero authored data."
+    ),
 }
 # Family order is also the census/report order.
 FAMILY_ORDER = [

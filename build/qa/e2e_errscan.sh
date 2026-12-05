@@ -8,7 +8,7 @@
 #
 #       e2e        33
 #       e2e_a2      2
-#       run_tests  638
+#       run_tests  580
 #
 # The 2026-11-28 raise from 482 to 495 covered the nav suite 126's known
 # `Parameter "fd" is null` (+12) and `_get_font_data` (+1) noise; new=0.
@@ -19,6 +19,12 @@
 # new=0) after the import-cache repair, so fd's pinned maximum is 560 and the
 # run_tests ceiling is 638 (560 + 58 + 10 + 3 + 5 + 1 + 1); no other maximum
 # moved.
+# Wave 4 (2026-12-05): the w4-ui lane fixed the hud
+# `_hide_loot_label_if_grouped` deferred-call class at its root cause
+# (WeakRef instead of a bare node through call_deferred); the integration
+# gate measured 0 occurrences, so the allowlist line is deleted and the
+# run_tests ceiling falls 638->580 (560 + 10 + 3 + 5 + 1 + 1). No regex was
+# widened; no ceiling was raised.
 #
 # The 2026-11-27 raise from 31/1 is a reviewed change for a nondeterministic
 # Godot teardown warning (`N resources still in use at exit`). It is at most one
@@ -74,11 +80,13 @@ LOGS=(e2e e2e_a2 run_tests)
 # 2026-11-28 raise 482->495 covers the nav suite 126's known noise (new=0);
 # the 2026-11-29 W12 raise 495->578 covers fd=480/font=8 with 500/10 per-class
 # maxima (new=0); the 2026-12-02 raise 578->638 moves only fd's maximum to 560
-# (measured 552, 8 headroom) after the import-cache repair (572 total, new=0).
+# (measured 552, 8 headroom) after the import-cache repair (572 total, new=0);
+# the Wave 4 lowering 638->580 deletes only the 58-count hud
+# deferred-call line after the root-cause fix measured 0 occurrences.
 # The minima keep a log from passing after its stable known errors were deleted.
 # Lowering a ceiling or a minimum is a deliberate, reviewed change: add a
 # comment here and a note in the wave report.
-declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=638)
+declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=580)
 
 # A complete log must carry its tier's own summary. This is the truncation
 # check: absence of `ERROR:` lines is not truncation, a missing completion

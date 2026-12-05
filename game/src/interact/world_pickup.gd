@@ -3,14 +3,15 @@ extends Area3D
 ## ammo/tool refills, health packs). Real mesh from spawners.json, Area3D
 ## trigger only — no StaticBody3D is created for pickups.
 ##
-## Interaction effects (documented approximations — the cooked UE graphs
-## serialize no heal/refill amounts):
+## Interaction effects (H-H25 authored values where the UE rows cite a source;
+## approximations only where no authored amount exists):
 ##   throwable -> +1 bottle charge on the player ("bottle" charges key)
 ##   ammo      -> refill every tool charge key to its documented max, plus
 ##                +1 bottle (the authored per-pickup rate; #116)
-##   health    -> restore the player to full HP (InteractDuration 1.0 s is
-##                the real extracted BP_Health_Pickup value; the hold-to-use
-##                timing itself is instant here like the other pickups)
+##   health    -> restore 0.33 x max HP (authored GE_HealthPickup 0.33 x
+##                HealthMax; InteractDuration 1.0 s is the real extracted
+##                BP_Health_Pickup value; the hold-to-use timing itself is
+##                instant here like the other pickups)
 
 enum Kind { THROWABLE, AMMO, HEALTH }
 
@@ -178,9 +179,10 @@ func interact(actor: Node) -> void:
 		Kind.HEALTH:
 			if actor.get("health") == null or actor.get("max_health") == null:
 				return
-			# Documented approximation: no heal amount survives cooking, so
-			# a health pack restores full HP.
-			actor.set("health", actor.get("max_health"))
+			# H-H25 authored heal: GE_HealthPickup restores 0.33 x HealthMax,
+			# clamped so a near-full pickup never exceeds max.
+			var hp_max: float = float(actor.get("max_health"))
+			actor.set("health", minf(hp_max, float(actor.get("health")) + 0.33 * hp_max))
 			if actor.has_signal("health_changed"):
 				actor.emit_signal("health_changed", actor.get("health"), actor.get("max_health"))
 	collected = true

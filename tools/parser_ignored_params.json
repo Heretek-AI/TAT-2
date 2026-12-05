@@ -1309,6 +1309,8 @@
     }
   },
   "parse_project_ini": {
+    "ledger_only": true,
+    "ledger_note": "Wave 4 H-H26: no per-param coverage report exists because parse_project_ini.py emits none by design (test_parse_project_ini.py pins its 5-section payload). Consistency is enforced by tools/test_wave4_producers.py H-H26 (ledger accounts for every ini TAT section, count matches names), which runs in the same serialized gate via make test-producers.",
     "reviewed": {
       "/Script/TAT.TATProgressionSettings": "typed: XP awards incl. CoopXPMultiplier, FTUE, XP-to-level refs",
       "/Script/TAT.TATProjectSettings": "typed: maps/missions, endgame durations by difficulty index (index names unproven), unlocks, end-match RPC",
@@ -1351,6 +1353,8 @@
     }
   },
   "unparsed_ue_systems": {
+    "ledger_only": true,
+    "ledger_note": "Wave 4 H-H28: whole-system census with no emitting producer, so no coverage report exists. Every system carries an explicit reason below; tools/test_wave4_producers.py H-H28 asserts each reason is present, and it runs in the same serialized gate via make test-producers.",
     "gameplay_abilities": {
       "census": "181 GA_*.json files in extracted/json (measured 2026-12-05)",
       "status": "carried",

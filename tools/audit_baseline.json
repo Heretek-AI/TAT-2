@@ -251,14 +251,14 @@
       },
       "outputs": {
         "gen:gameplay/contracts.json": {
-          "bytes": 29233,
+          "bytes": 30071,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796375606.6024618,
-          "sha256": "bb423cb8695d897f722f5a1392279864eabd20fb49b0100a075c1294f1111b0c"
+          "newest_mtime": 1796435596.788798,
+          "sha256": "06bb4f694301cf81ca151df23f35d039040c51a6a2dd7cbaf29c19423565db38"
         }
       },
-      "sha256": "0cf5827ad89c73b46b9bcdfec07d4114f39eafa1f2af00970e9974788b30e576"
+      "sha256": "95d6bfd7e0aa6754536a27ddecb8d1e59b17b78cbfc01c015f090d21e2398cab"
     },
     "tools/parse_cubemap.py": {
       "command": "python3 tools/parse_cubemap.py",
@@ -300,25 +300,25 @@
       "metrics": {},
       "outputs": {
         "gen:gameplay/devices_runtime.json": {
-          "bytes": 2138401,
+          "bytes": 2138775,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796375612.4591556,
-          "sha256": "c958c7a13294cc879a55a88e5fb64aadb9d7960bea4707d6b32a5029bdbc468a"
+          "newest_mtime": 1796435599.3291886,
+          "sha256": "731eb938ee794edc21eb086babe1709506a23f0805c553ed3f624b122f8cb615"
         }
       },
-      "sha256": "4bb250d160ae38324b223509763a649a7f59fcb98a8a00e45aeb81f533cb5e0c"
+      "sha256": "0013f6dfe96054896d28e3208578cdadf101ff205cadd7fd6076d7772e8576ef"
     },
     "tools/parse_gameplay.py": {
       "command": "python3 tools/parse_gameplay.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay": {
-          "bytes": 6455270,
+          "bytes": 6476118,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796375615.605618,
-          "sha256": "91bdb9221344f59b2e6d1a9f4a1fd6f3be129c2c340f69a6cb1128a684688455"
+          "newest_mtime": 1796435599.3291886,
+          "sha256": "4b21fe337255350a7e2cd79d337a7e6b42f244cb8d8bad091342500ae3c4d68a"
         }
       },
       "sha256": "7d1b8d75f6e6b432057c02463b958be5fb617b3b2f7346fd1e3717b65dab3858"
@@ -470,53 +470,53 @@
           "bytes": 36776,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796375615.5724573,
+          "newest_mtime": 1796435593.7993584,
           "sha256": "42fd62fd8236235f1edb7d1ff8f9f045f025c08e9463b12584718978905ab976"
         }
       },
-      "sha256": "f86bd28f1bf75d0693d1e109fb5a2f318bffd7945f8fb0dfa5d1cd3b2076b86e"
+      "sha256": "1023eacbf27a4d9f1198a65d7b27be90870e434334e52b17c0fb6dfda8b6a451"
     },
     "tools/parse_quests.py": {
       "command": "python3 tools/parse_quests.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/quests.json": {
-          "bytes": 425493,
+          "bytes": 442874,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796375610.1484833,
-          "sha256": "4832c39ddf526bdc9a694fac06e61171ec0bfb152428987ed8536f18542343bf"
+          "newest_mtime": 1796435596.7460897,
+          "sha256": "931a2dac1cff1752d81ef8b9886d15bafd09fd42b873b29492864981d3191427"
         }
       },
-      "sha256": "bc4154921086617fea2c60a7b7169942e3b690040d6bc73d06ee346453d171a1"
+      "sha256": "b3656e9293a4522cfc311fc3fc6100923b27b710a6fd19d38056d540533dafdc"
     },
     "tools/parse_settings.py": {
       "command": "python3 tools/parse_settings.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/loot_settings.json": {
-          "bytes": 5773,
+          "bytes": 7471,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796375606.6355526,
-          "sha256": "996cfca24576f115992a80ff3bf19023ac2e383a863171cb61d1c3e19e906696"
+          "newest_mtime": 1796435593.7466764,
+          "sha256": "a613d04cd9577356e9cc86d0d37695822cc1fda401eec77ff27b05387999fa28"
         }
       },
-      "sha256": "7ece38073b32f1899a2bdf9f9a43384eaf7f66669359510dab27374775c69e04"
+      "sha256": "9534b1a05a2f00630c8f1cc3ffb4906ea1d003f2d28722c185f3494ee25856f1"
     },
     "tools/parse_spawners.py": {
       "command": "python3 tools/parse_spawners.py",
       "metrics": {},
       "outputs": {
         "gen:gameplay/spawners.json": {
-          "bytes": 10650,
+          "bytes": 11207,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796375613.2525373,
-          "sha256": "b0d8625d3fc0ae168e64509755bf7222e09302c0128332f0775f14e2f242b13b"
+          "newest_mtime": 1796435593.6779587,
+          "sha256": "531d8aaf1549233bdcf5e5086edfab1f310ac50ea4870e2b131d39ca29c33ffc"
         }
       },
-      "sha256": "c05ff83c0e4399e65d7577bc8ba78d08c8dd3ccf40dd61dd78c972008d87cbe5"
+      "sha256": "0f08af6b12eed7f0c491d9e0aea6a47d66c42178b77eb5c0d0c79c705e9efe63"
     },
     "tools/parse_state_tree.py": {
       "command": "python3 tools/parse_state_tree.py",
@@ -533,7 +533,7 @@
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796375615.3202002,
+          "newest_mtime": 1796435570.847624,
           "sha256": "1ae8f94fac21ce7e4b69d70a8ebee99944d0bf497ac22e9c44d154eabbd5ac2b"
         }
       },
@@ -564,11 +564,11 @@
       },
       "outputs": {
         "gen:gameplay": {
-          "bytes": 6455270,
+          "bytes": 6476118,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796375615.605618,
-          "sha256": "91bdb9221344f59b2e6d1a9f4a1fd6f3be129c2c340f69a6cb1128a684688455"
+          "newest_mtime": 1796435599.3291886,
+          "sha256": "4b21fe337255350a7e2cd79d337a7e6b42f244cb8d8bad091342500ae3c4d68a"
         },
         "gen:levels": {
           "bytes": 48023079,
@@ -693,6 +693,13 @@
     }
   },
   "provenance": {
+    "extractor_binary": {
+      "binary_mtime": 1796436307.699873,
+      "bytes": 78192,
+      "newest_source_mtime": 1796435570.8830912,
+      "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
+      "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
+    },
     "usmap": {
       "bytes": 2600600,
       "path": "tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap",
@@ -701,13 +708,6 @@
   },
   "python": "3.10+",
   "refresh_log": [
-    {
-      "notes": [
-        "baseline: infrastructure change accepted: root:Makefile"
-      ],
-      "reason": "P5 string-audit ceiling + final integration",
-      "utc": "2026-11-27T03:25:17Z"
-    },
     {
       "notes": [
         "baseline: output content changed for tools/parse_tables.py: gen:gameplay (refresh accepted)",
@@ -949,6 +949,25 @@
       ],
       "reason": "audit-20261204 Wave 0: regenerate after union producer changes (parse_tables/parse_niagara_overrides/convert_wwise)",
       "utc": "2026-12-04T09:15:13Z"
+    },
+    {
+      "notes": [
+        "baseline: output content changed for tools/parse_tables.py: gen:gameplay (refresh accepted)",
+        "baseline: tools/parse_project_ini.py source drift accepted by refresh (newest output 2026-12-04 20:53)",
+        "baseline: output content changed for tools/parse_gameplay.py: gen:gameplay (refresh accepted)",
+        "baseline: tools/parse_settings.py source drift accepted by refresh (newest output 2026-12-04 20:53)",
+        "baseline: output content changed for tools/parse_settings.py: gen:gameplay/loot_settings.json (refresh accepted)",
+        "baseline: tools/parse_contracts.py source drift accepted by refresh (newest output 2026-12-04 20:53)",
+        "baseline: output content changed for tools/parse_contracts.py: gen:gameplay/contracts.json (refresh accepted)",
+        "baseline: tools/parse_quests.py source drift accepted by refresh (newest output 2026-12-04 20:53)",
+        "baseline: output content changed for tools/parse_quests.py: gen:gameplay/quests.json (refresh accepted)",
+        "baseline: tools/parse_devices.py source drift accepted by refresh (newest output 2026-12-04 20:53)",
+        "baseline: output content changed for tools/parse_devices.py: gen:gameplay/devices_runtime.json (refresh accepted)",
+        "baseline: tools/parse_spawners.py source drift accepted by refresh (newest output 2026-12-04 20:53)",
+        "baseline: output content changed for tools/parse_spawners.py: gen:gameplay/spawners.json (refresh accepted)"
+      ],
+      "reason": "Wave 4 H-H25-H-H28 producer fixes regenerated via the six changed producers",
+      "utc": "2026-12-05T02:27:57Z"
     }
   ],
   "tool_versions": {
@@ -958,5 +977,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-12-04T09:15:13Z"
+  "written_utc": "2026-12-05T02:27:57Z"
 }

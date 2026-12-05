@@ -633,10 +633,19 @@ func _rebuild_unlocks(crossed: Dictionary) -> void:
 ## time weight and the difficulty multiplier are only meaningful when won.
 func _xp_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
+	var detail_nc: Dictionary = _last_award()
+	# #346: a No Contract (free-play) getaway IS credited — the save records
+	# reason=credited + no_contract=true with the earned components
+	# (KF104–KF105). Show the earned rows from the saved award with the No
+	# Contract label. Cleanout / side-mission no-credit runs (awarded=0 or a
+	# non-credited reason) keep the zero rows below.
+	var credited_no_contract: bool = (not _won or not _credits_contract()) \
+		and bool(detail_nc.get("no_contract", false)) \
+		and str(detail_nc.get("reason", "")) == "credited" \
+		and int(detail_nc.get("awarded", 0)) > 0
 	# A cleanout win banks the haul but earns no campaign credit: the screen
 	# must not claim the Contract/Mission/Extraction XP weights were awarded.
-	if not _won or not _credits_contract():
-		var detail_nc: Dictionary = _last_award()
+	if (not _won or not _credits_contract()) and not credited_no_contract:
 		var contract_label: String = ""
 		if not _credits_contract() or bool(detail_nc.get("no_contract", false)):
 			contract_label = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "")
@@ -658,7 +667,13 @@ func _xp_rows() -> Array[Dictionary]:
 	if not detail.is_empty() and str(detail.get("reason", "")) == "credited":
 		var dmult: float = float(detail.get("difficulty_mult", mult))
 		var loot_d: Dictionary = _detail_loot(detail)
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", ""), "value": "+" + _money(int(detail.get("contract_xp", ProgressionScript.xp_award("contracts"))))})
+		# #346: a credited No Contract getaway renders the earned rows with
+		# the No Contract label instead of the Successful contract label.
+		var no_contract_run: bool = not _credits_contract() or bool(detail.get("no_contract", false))
+		var contract_label_c: String = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "") if no_contract_run else ""
+		if contract_label_c == "":
+			contract_label_c = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", "")
+		rows.append({"label": contract_label_c, "value": "+" + _money(int(detail.get("contract_xp", ProgressionScript.xp_award("contracts"))))})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""), "value": "+" + _money(int(detail.get("mission_xp", ProgressionScript.xp_award("mission"))))})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Successful", ""), "value": "+" + _money(int(detail.get("extraction_xp", ProgressionScript.xp_award("win"))))})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Time", ""), "value": "+" + _money(int(detail.get("time_xp", ProgressionScript.xp_award("time", {"minutes": minutes}))))})

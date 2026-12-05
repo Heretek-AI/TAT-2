@@ -287,6 +287,8 @@ var slot_count_lbls: Array[Label] = []
 var disguise_vignette: TextureRect
 var thief_vision_overlay: ColorRect
 var clue_toast_lbl: Label
+## H-H15: token arming the cancellable clue-toast hide (see _arm_clue_toast_hide).
+var _clue_toast_token: int = 0
 var downed_lbl: Label
 ## Steam knockout loop (SF-01, #333): skull death counter beside the compass
 ## (KF056) + hold-to-respawn prompt (KF055/KF068) + safe-room block line.
@@ -1079,11 +1081,17 @@ func _ready() -> void:
 
 	# Issue #257: safe-house marker on the Guildhall contract HUD, shown only
 	# when a safe room is linked. Uses the authored T_Glyph_SafeRoom icon.
+	# H-H22: safe-room marker anchored compass-adjacent (KF035) instead of a
+	# raw _root child at (0,0): center-top, just right of the 580 px compass
+	# strip (half-width 290), mirroring the KO skull on the left. Visibility
+	# still follows set_safe_room_linked via the property setter.
 	safe_room_marker = TextureRect.new()
 	safe_room_marker.name = "SafeRoomMarker"
 	safe_room_marker.texture = load(SAFE_ROOM_ICON_PATH)
 	safe_room_marker.visible = safe_room_linked
 	safe_room_marker.custom_minimum_size = Vector2(24.0, 24.0)
+	safe_room_marker.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	safe_room_marker.position = Vector2(298.0, 8.0)
 	safe_room_marker.size = Vector2(24.0, 24.0)
 	safe_room_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _root != null:
@@ -1291,19 +1299,19 @@ func _suppress_invented_loot_labels() -> void:
 
 func _on_hud_node_added(n: Node) -> void:
 	if n is Node3D:
-		call_deferred("_hide_loot_label_if_grouped", n)
+		# H-H29: `n` may be freed before a bare call_deferred arg is
+		# delivered ("Cannot convert argument 1 from Object to Object", the
+		# 58/run errscan class). A WeakRef survives the free, so the deferred
+		# body degrades to a validity check instead of an engine error.
+		Callable(self, "_hide_loot_label_if_grouped").bind(weakref(n)).call_deferred()
 
 
-func _hide_loot_label_if_grouped(n) -> void:
-	# `n` must stay untyped: this runs deferred, and `node_added` fires for
-	# nodes that can be freed before the call is delivered. A typed `Node`
-	# parameter then fails to bind the freed Object ("Cannot convert argument 1
-	# from Object to Object") once per freed node -- measured 6,062 times in one
-	# E2E run, which buried every other ERROR class in the errscan gate.
+func _hide_loot_label_if_grouped(wr: WeakRef) -> void:
+	var n: Variant = wr.get_ref()
 	if n == null or not is_instance_valid(n):
 		return
-	if n.is_in_group("loot"):
-		_hide_loot_label(n)
+	if (n as Node).is_in_group("loot"):
+		_hide_loot_label(n as Node)
 
 
 func _hide_loot_label(n: Node) -> void:
@@ -2919,7 +2927,13 @@ func set_steal_prompt(text: String) -> void:
 
 
 func show_toast(text: String) -> void:
-	show_clue_toast(UIStringsScript.loc("NOTICE"), text) ## PORT COPY (no authored row)
+	# Generic banner (loot prompts, KO/objective lines): full text, no
+	# truncation, on the shared cancellable toast token so it never races a
+	# clue toast. Keeps the established CLUE — NOTICE line shape.
+	if clue_toast_lbl == null:
+		return
+	clue_toast_lbl.text = UIStringsScript.loc("CLUE — %s: %s") % [UIStringsScript.loc("NOTICE"), text] ## PORT COPY (no authored row)
+	_arm_clue_toast_hide()
 
 
 ## Steam KO loop (SF-01, #333): queue one line on the authored toast stack so
@@ -3293,17 +3307,42 @@ func respawn_prompt_text() -> String:
 	return out
 
 
-func show_clue_toast(title: String, body: String) -> void:
+func show_clue_toast(title: String, _body: String = "") -> void:
 	if clue_toast_lbl == null:
 		return
-	var snippet: String = body if body.length() <= 110 else body.substr(0, 110) + "..."
-	clue_toast_lbl.text = UIStringsScript.loc("CLUE — %s: %s") % [title, snippet] ## PORT COPY (no authored row)
+	# H-H15: the toast carries the title + a READ hint only; the full text
+	# lives in the parchment reader (show_clue_reader). The 110-char snippet
+	# is retired so long clues are never truncated in the HUD.
+	var hint: String = UIStringsScript.st_upper("ST_Interactables", "PromptRead", "Read")
+	clue_toast_lbl.text = UIStringsScript.loc("CLUE — %s: %s") % [title, hint] ## PORT COPY (no authored row)
+	_arm_clue_toast_hide()
+
+
+## H-H15: shared cancellable toast hide. Every toast arms its own token; a
+## stale timer (second clue inside the 5.5 s window) finds a newer token and
+## stands down instead of hiding the fresh toast early. The is_inside_tree
+## re-check keeps a teardown-time fire from touching a dead tree.
+func _arm_clue_toast_hide() -> void:
 	clue_toast_lbl.visible = true
-	if is_inside_tree():
-		get_tree().create_timer(5.5).timeout.connect(func() -> void:
-			if is_instance_valid(clue_toast_lbl):
-				clue_toast_lbl.visible = false
-		)
+	_clue_toast_token += 1
+	var token: int = _clue_toast_token
+	if not is_inside_tree():
+		return
+	get_tree().create_timer(5.5).timeout.connect(func() -> void:
+		if token != _clue_toast_token:
+			return
+		if not is_inside_tree() or not is_instance_valid(clue_toast_lbl):
+			return
+		clue_toast_lbl.visible = false
+	)
+
+
+## Hides a stale toast only when its token is still the latest arm.
+func _hide_clue_toast_if_current(token: int) -> void:
+	if token != _clue_toast_token:
+		return
+	if clue_toast_lbl != null and is_instance_valid(clue_toast_lbl):
+		clue_toast_lbl.visible = false
 
 
 func set_lockpick_progress(active: bool, progress: float, _lock_level: int) -> void:

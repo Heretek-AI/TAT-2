@@ -2870,8 +2870,8 @@ func get_interact_prompt() -> String:
 		return UIStringsScript.st_upper("ST_Interactables", "ErrorDuplicateKey", "Already Have Key")
 	var item_name: String = str(carried_item.get("name", "Key"))
 	if state == Alertness.KNOCKED_OUT:
-		return "[F] LOOT %s" % item_name
-	return "[F] PICK POCKET"
+		return InputGlyphs.prompt("interact", "LOOT %s" % item_name)
+	return InputGlyphs.prompt("interact", "PICK POCKET")
 
 
 func interact(_actor: Node) -> void:

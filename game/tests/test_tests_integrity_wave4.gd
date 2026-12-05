@@ -21,7 +21,8 @@ extends SceneTree
 ##      wall beyond `to` is never queried (gap/tail cast starts never pass
 ##      their interval end); a 2nd open portal in a short tail is admitted
 ##      against the remaining budget; exactly 8 passes are spent for 8
-##      crossings.
+##      crossings; consecutive segments without reset_stats() each count
+##      their own exhaustion once (round-4 option 1: per-segment latch).
 ##   5. Spotlight/visibility cache (#348): a rotated spotlight and a rotated
 ##      directional light recompute inside the throttle window.
 ##
@@ -58,6 +59,7 @@ func _initialize() -> void:
 	_test_scanner_fixtures()
 	_test_allowlist_novel_class()
 	await _test_hearing_exhaustion()
+	await _test_hearing_multi_segment_exhaustion()
 	await _test_hearing_gap_wall()
 	await _test_hearing_second_in_interval()
 	await _test_hearing_gap_start_clamp()
@@ -351,6 +353,32 @@ func _test_hearing_exhaustion() -> void:
 		"#348 exhaustion: 8 crossings + clear remainder stay clear with the budget counted",
 		"#348 exhaustion: 8-crossing verdict wrong: %s stats=%s" % [str(res8), str(st8)])
 	_free_all(walls8)
+
+
+func _test_hearing_multi_segment_exhaustion() -> void:
+	# Round-4 (option 1): each segment counts its own exhaustion once. Two
+	# consecutive 8-crossing segments WITHOUT reset_stats() give
+	# (passes=16, exhaustions=2); the pre-fix `== 0`-only guard leaves the
+	# second segment uncounted (exhaustions stays 1) — verified by temporary
+	# restore. A single segment is unaffected (8, 1).
+	var base := Vector3(9800.0, 0.0, 9800.0)
+	var walls: Array = _build_portal_row(base, 8)
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
+	var from: Vector3 = base + Vector3(0.0, 0.0, 2.0)
+	var to: Vector3 = base + Vector3(0.0, 0.0, -18.0)
+	HearingOcclusion.reset_stats()
+	var res1: Dictionary = HearingOcclusion.path(space, from, to)
+	var st1: Dictionary = HearingOcclusion.stats()
+	_check(int(st1.get("portal_passes", -1)) == 8 and int(st1.get("pass_exhaustions", -1)) == 1,
+		"#348 multi-segment: first 8-crossing segment counts (passes=8, exhaustions=1)",
+		"#348 multi-segment: first segment wrong: %s stats=%s" % [str(res1), str(st1)])
+	var res2: Dictionary = HearingOcclusion.path(space, from, to)
+	var st2: Dictionary = HearingOcclusion.stats()
+	_check(int(st2.get("portal_passes", -1)) == 16 and int(st2.get("pass_exhaustions", -1)) == 2,
+		"#348 multi-segment: two 8-crossing segments without reset count (passes=16, exhaustions=2)",
+		"#348 multi-segment: second segment did not count its own exhaustion: %s stats=%s" % [str(res2), str(st2)])
+	_free_all(walls)
 
 
 func _test_hearing_gap_wall() -> void:

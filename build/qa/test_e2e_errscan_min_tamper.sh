@@ -85,7 +85,7 @@ else
   fi
 fi
 
-# #349 T9 + round-2 marker-proof: a 310-passed/311-total summary (one
+# #349 T9 + round-2 marker-gated acceptance: a 310-passed/311-total summary (one
 # documented T1-22-E skip) passes only with the `SKIP: [T1-22-E]` marker line
 # in the same log; the same summary without the marker is rejected, while
 # truncated logs (missing SUMMARY or missing FINISHED/EXIT footer) still fail.
@@ -140,7 +140,7 @@ else
   fail "no valid log source for 310-skip/truncation cases"
 fi
 
-# Round-3 (PR #349 Ni/Nl): the marker-proof rule lives in ONE shared helper
+# Round-3 (PR #349 Ni/Nl): the marker-gated-acceptance rule lives in ONE shared helper
 # used at BOTH the scanner and the gate-marker level. Wire it first: both
 # call sites must source the helper and carry no private copy of the rule.
 HELPER="$HERE/e2e_310_marker.sh"

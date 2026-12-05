@@ -53,17 +53,27 @@ static var _door_blocks: int = 0
 ## Counted on exhaustion regardless of the final verdict so the bound is
 ## measurable; the verdict itself still comes from inspecting the remainder.
 static var _pass_exhaustions: int = 0
+## Round-4 (option 1): per-segment exhaustion latch. Re-armed at each new
+## segment start (`path()` entry, first statement); set when the segment
+## counts its exhaustion. Each segment therefore counts its own exhaustion
+## once while the cumulative `_pass_exhaustions` total is preserved across
+## segments without `reset_stats()`.
+static var _seg_exhaustion_counted: bool = false
 static var _enabled: bool = true
 
 
 ## #348: every admitted crossing charges the pass budget. The exhaustion event
-## is recorded exactly once — when the budget reaches MAX_PORTAL_PASSES —
+## is recorded exactly once per segment — when the budget reaches MAX_PORTAL_PASSES —
 ## regardless of which exit path the segment then takes (wall block, door
 ## block, short-tail return, or clear remainder). The `== 0` guard keeps the
-## count exact even if a future path admits past the bound.
+## count exact even if a future path admits past the bound, and the
+## per-segment latch (`_seg_exhaustion_counted`, re-armed at each `path()`
+## entry) lets every consecutive segment count its own exhaustion once
+## without `reset_stats()`.
 static func _charge_pass(passes_used: int) -> void:
 	_portal_passes += 1
-	if passes_used == MAX_PORTAL_PASSES and _pass_exhaustions == 0:
+	if passes_used == MAX_PORTAL_PASSES and (_pass_exhaustions == 0 or not _seg_exhaustion_counted):
+		_seg_exhaustion_counted = true
 		_pass_exhaustions += 1
 
 
@@ -74,6 +84,7 @@ static func reset_stats() -> void:
 	_portal_passes = 0
 	_door_blocks = 0
 	_pass_exhaustions = 0
+	_seg_exhaustion_counted = false
 
 
 static func stats() -> Dictionary:
@@ -126,6 +137,10 @@ static func path(
 	to: Vector3,
 	exclude: Array[RID] = [],
 ) -> Dictionary:
+	# Round-4 (option 1): re-arm the per-segment exhaustion latch at each new
+	# segment start so the segment counts its own exhaustion once; the
+	# cumulative `_pass_exhaustions` total is preserved across segments.
+	_seg_exhaustion_counted = false
 	if not _enabled:
 		_passes += 1
 		return {

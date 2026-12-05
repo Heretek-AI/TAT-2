@@ -54,7 +54,8 @@ existing marker behaviour is untouched.
   (frees itself after pickup).
 - `thrown_bottle.gd`: RigidBody3D thrown by `secondary_action` when the
   player holds a bottle charge; impact (or 6 s failsafe) emits
-  `NoiseBus.emit_noise(pos, 10.0, player, "bottle")` so guards investigate.
+  `NoiseBus.emit_noise(pos, 15.0, player, "bottle")` (authored H-H25
+  ProjectileImpact 15 m) so guards investigate.
 - `civilian_npc.gd`: CharacterBody3D on layer 8 / mask 1 (world grounds it,
   the player mask 1|4 never collides with it); head skinned meshes grafted
   onto the body skeleton; MM_Unarmed idle/walk retargeted by bone name via
@@ -63,15 +64,15 @@ existing marker behaviour is untouched.
   at 10 Hz (`PROP_SCAN_INTERVAL`); pickups add no physics bodies.
 - HUD: hotbar line now ends with `BOTTLES:N` (follows `charges["bottle"]`).
 
-## 4. Documented approximations (NOT extracted — cooked graphs carry none)
+## 4. Authored H-H25 values (extracted UE rows) + retained approximations
 
 | Value | Implementation | Status |
 |---|---|---|
-| Health heal amount | full HP restore | APPROXIMATION, labelled in `world_pickup.gd` |
+| Health heal amount | 0.33 x max HP | AUTHORED `GE_HealthPickup.json` (AttributeBasedMagnitude), `world_pickup.gd` (H-H25) |
 | Ammo refill amount | every charge key to max (slithersap 4, smoke 1, fairy 999, grapple 4, bottle 99) | APPROXIMATION, `AMMO_REFILL_MAX` |
-| Bottle throw speed | 12.0 m/s + fixed spin | APPROXIMATION, `THROW_SPEED_M_S` |
-| Bottle impact noise | 10.0 m radius, `"bottle"` tag | APPROXIMATION, `IMPACT_NOISE_M`; guards investigate via the standard `_on_noise_emitted` path |
-| Civilian walk speed | 1.4 m/s | APPROXIMATION, `WALK_SPEED_M_S` |
+| Bottle throw speed | 23.0 m/s + fixed spin | AUTHORED `GA_HoldThrowable.json` MaxSpeed 2300 cm/s, `THROW_SPEED_M_S` (H-H25) |
+| Bottle impact noise | 15.0 m radius, `"bottle"` tag | AUTHORED `DT_HearingStimProperties.json` ProjectileImpact MaxRange 1500 cm, `IMPACT_NOISE_M` (H-H25); guards investigate via the standard `_on_noise_emitted` path |
+| Civilian walk speed | 2.0 m/s | AUTHORED `BP_NPC_Base` MaxWalkSpeed 200 cm/s, `WALK_SPEED_M_S` |
 | Civilian clips | generic `MM_Unarmed_IdleBreak_Fidget` (idle) + `MM_Unarmed_Walk_Fwd` (walk, root-stripped, looped); NO CivFemale clips exist in the manifest, so females use the same generic clips; zero shared bones -> rest pose + 2.2 Hz position bob | documented fallback in `civilian_npc.gd` |
 | Health InteractDuration 1.0 s | real extracted CDO value, recorded in `spawners.json` | EXTRACTED (pickup itself applies instantly like other pickups) |
 | Ammo trigger 35 cm | real extracted sphere value | EXTRACTED (all pickups use a 0.35 m trigger) |
@@ -81,6 +82,11 @@ existence-checked conversion of an extracted UE path, and every invented
 number above is a labelled constant.
 
 ## 5. Verification (temp check, deleted after run)
+
+> Wave 4 H-H25 note: the log below predates the authored-value fix — the
+> `full HP` and `10m noise` lines describe the old approximations, now
+> superseded by 0.33 x HealthMax / 23.0 m/s / 15.0 m (pinned by
+> `run_tests.gd` suite 48).
 
 `game/tests/_tmp_spawners_check.gd` (temporary, NOT part of `run_tests.gd`;
 deleted before `make test`). Full log: final rerun `EXIT:0` with zero

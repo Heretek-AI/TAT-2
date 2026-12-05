@@ -12,10 +12,10 @@ extends SceneTree
 ##      synthetic logs — clean passes, a novel error class fails closed,
 ##      fd-null fails (no blanket allowance), teardown noise still passes,
 ##      and a non-124 exit still fails.
-##   3. Errscan allowlist (H-H29b): ceilings still sum to 33/2/638, every entry
+##   3. Errscan allowlist (H-H29b): ceilings still sum to 33/2/580, every entry
 ##      compiles, a novel error class matches no entry, and the hud.gd
-##      deferred-call line is still pinned at 58 (carried: the UI lane owns
-##      the root-cause fix; integration removes the line after verifying it).
+##      deferred-call line is GONE (integration removed it after verifying 0
+##      occurrences: the UI lane fixed the root cause with a WeakRef).
 ##   4. Hearing edges (#348): pass exhaustion blocks on the remainder and is
 ##      counted; a <5 cm wall behind a portal blocks; a wall beyond `to` is
 ##      never queried; exactly 8 passes are spent for 8 crossings.
@@ -201,9 +201,9 @@ func _test_allowlist_novel_class() -> void:
 			hud_max = int(parts[1])
 	_check(ok, "H-H29b every allowlist entry parses with a compiling regex",
 		"H-H29b allowlist has a malformed entry")
-	_check(int(sums.get("e2e", -1)) == 33 and int(sums.get("e2e_a2", -1)) == 2 and int(sums.get("run_tests", -1)) == 638,
+	_check(int(sums.get("e2e", -1)) == 33 and int(sums.get("e2e_a2", -1)) == 2 and int(sums.get("run_tests", -1)) == 580,
 		"H-H29b ceilings unchanged (e2e=%s e2e_a2=%s run_tests=%s)" % [str(sums.get("e2e")), str(sums.get("e2e_a2")), str(sums.get("run_tests"))],
-		"H-H29b ceiling sums moved: %s (want e2e=33 e2e_a2=2 run_tests=638)" % str(sums))
+		"H-H29b ceiling sums moved: %s (want e2e=33 e2e_a2=2 run_tests=580)" % str(sums))
 	var novel: String = "ERROR: Quantum flux capacitor breached at 0x Novelty"
 	var masked: bool = false
 	for re: RegEx in regexes:
@@ -211,9 +211,9 @@ func _test_allowlist_novel_class() -> void:
 			masked = true
 	_check(not masked, "H-H29b a novel error class matches no allowlist entry (fails closed)",
 		"H-H29b novel error class was silently masked by the allowlist")
-	_check(hud_max == 58,
-		"H-H29b hud.gd deferred-call line still pinned at 58 (carried: UI lane owns the root-cause fix)",
-		"H-H29b hud deferred-call line max=%d (want 58; only integration removes it after the UI fix)" % hud_max)
+	_check(hud_max == -1,
+		"H-H29b hud.gd deferred-call class removed from the allowlist (UI root-cause fix verified: 0 occurrences)",
+		"H-H29b hud deferred-call line max=%d (want absent/-1; the line returns only with the error class)" % hud_max)
 
 
 # --- 4. Hearing edges (#348) --------------------------------------------------

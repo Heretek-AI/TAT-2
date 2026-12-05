@@ -1402,6 +1402,10 @@ func _on_input_device_changed(_device: String) -> void:
 	# it (KBM SPACE/ESC <-> pad X/B).
 	if _lockpick_status_lbl != null:
 		_lockpick_status_lbl.text = _lockpick_prompt_text()
+	# H-M24: the crank ring prompt is built once too (see _crank_prompt_text);
+	# without this a pad player keeps reading [LMB] after the swap.
+	if _crank_prompt_lbl != null:
+		_crank_prompt_lbl.text = _crank_prompt_text()
 
 
 func _exit_tree() -> void:
@@ -1935,8 +1939,7 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	# KF17/KF29 centre prompt: the label first, then the keycap (`CRANK [LMB]`).
 	# The bottom-right `[HOLD] CRANK [RMB]` hint comes from the reticle state and
 	# is unchanged; this centre string is the authored ring prompt.
-	var crank_key: String = InputGlyphs.bracket("primary_action")
-	_crank_prompt_lbl.text = UIStringsScript.loc("Crank").to_upper() + ((" " + crank_key) if crank_key != "" else "")
+	_crank_prompt_lbl.text = _crank_prompt_text()
 	_crank_prompt_lbl.add_theme_font_size_override("font_size", 12)
 	_crank_prompt_lbl.add_theme_color_override("font_color", Color(0.58, 0.92, 1.0, 0.96))
 	_crank_prompt_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
@@ -1946,6 +1949,8 @@ func _build_reticle_and_prompt(root: Control) -> void:
 		_crank_prompt_lbl.add_theme_font_override("font", _sans)
 	_crank_prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crank_prompt_lbl.visible = false
+	_crank_prompt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_crank_prompt_lbl.clip_text = false
 	root.add_child(_crank_prompt_lbl)
 
 	# Diegetic center prompt: white keycap badge + crisp periwinkle-teal label.
@@ -1987,6 +1992,10 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	if _sans != null:
 		interact_lbl.add_theme_font_override("font", _sans)
 	interact_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# H-M24: the row is a fixed 380 px; long invented strings must wrap
+	# instead of overflowing the row. Authored prompts stay single-line.
+	interact_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	interact_lbl.clip_text = false
 	prompt_row.add_child(interact_lbl)
 
 	# KF24/KF25 stacked secondary prompt: [F] [HOLD] LOCK on blue doors and
@@ -2030,7 +2039,18 @@ func _build_reticle_and_prompt(root: Control) -> void:
 		_prompt_secondary_lbl.add_theme_font_override("font", _sans)
 	_prompt_secondary_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_secondary_lbl.visible = false
+	# H-M24: same fixed-row wrap insurance as the primary prompt row.
+	_prompt_secondary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prompt_secondary_lbl.clip_text = false
 	_prompt_secondary_row.add_child(_prompt_secondary_lbl)
+
+
+## H-M24: the crank ring prompt is built once at HUD construction, so a device
+## swap must re-render it (KBM [LMB] <-> pad trigger, same class as the
+## lockpick INF-H09 fix). Single source of truth for the label text.
+func _crank_prompt_text() -> String:
+	var crank_key: String = InputGlyphs.bracket("primary_action")
+	return UIStringsScript.loc("Crank").to_upper() + ((" " + crank_key) if crank_key != "" else "")
 
 
 func _build_tool_hotbar(root: Control) -> void:

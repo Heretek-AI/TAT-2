@@ -50,23 +50,36 @@ func _run() -> void:
 	# --- Den boot: prompts + gramophone + telescope ---
 	var den: Node = await _boot(1, "thieves_den")
 
-	# (1) no bare ON/OFF Den prompt
+	# (1) no bare ON/OFF Den prompt — EXCEPT the gramophone. Steam KF09 shows
+	# the bare `[F] TURN OFF` on the gramophone and ST_Interactables carries
+	# no object noun (PromptTurnOn/PromptTurnOff only); H-M23 (#338) removed
+	# the port-invented " MUSIC" suffix, so the bare verb is authored here.
 	var bare: Array[String] = []
 	for n in get_nodes_in_group("interactables"):
 		var p: String = ""
 		if n.has_method("get_interact_prompt"):
 			p = str(n.call("get_interact_prompt"))
 		var up: String = p.to_upper()
-		if up == "[F] TURN ON" or up == "[F] TURN OFF" or up == "TURN ON" or up == "TURN OFF":
+		var script_path: String = "" if n.get_script() == null else str(n.get_script().resource_path)
+		var is_gramophone: bool = script_path.ends_with("den_gramophone_area.gd")
+		var is_bare_verb: bool = up == "[F] TURN ON" or up == "[F] TURN OFF" or up == "TURN ON" or up == "TURN OFF"
+		if is_bare_verb and not is_gramophone:
 			bare.append(str(n.name) + ":" + p)
-	_check(bare.is_empty(), "no Den prompt is a bare ON/OFF", "bare=%s" % str(bare))
+	_check(bare.is_empty(),
+		"no Den prompt is a bare ON/OFF (gramophone exempt: authored bare verb)",
+		"bare=%s" % str(bare))
 
 	# gramophone subject + cue request
 	var gram: Node = _find_by_script("interactables", "den_gramophone_area.gd")
 	_check(gram != null, "gramophone interactable exists", "")
 	if gram != null:
 		var gp: String = str(gram.call("get_interact_prompt"))
-		_check(gp.to_upper().find("MUSIC") >= 0, "gramophone prompt names its subject", "prompt=%s" % gp)
+		# H-M23 (#338): the authored gramophone prompt is the bare verb
+		# (KF09 `[F] TURN OFF`); the port-invented " MUSIC" noun is gone.
+		_check(gp.to_upper().find("TURN ON") >= 0 or gp.to_upper().find("TURN OFF") >= 0,
+			"gramophone prompt is the authored bare verb", "prompt=%s" % gp)
+		_check(gp.to_upper().find("MUSIC") < 0,
+			"gramophone prompt carries no invented MUSIC noun", "prompt=%s" % gp)
 		gram.call("interact", null)
 		var cue: String = str(gram.get("last_sfx_cue"))
 		_check(cue != "", "gramophone records a cue request on interact", "cue=%s" % cue)

@@ -114,6 +114,21 @@ static func quest_entry_for_tag(tag: String) -> Dictionary:
 	return {}
 
 
+## Authored LootTag for a spawned tier row (H-M18). The container bucket path
+## resolves a loot_actors row name (the DT_LootInfo row, e.g. "JewelKnife");
+## the interactables tier entries carry the matching `key` plus the authored
+## `loot_tag` (e.g. "Loot.Minor.JewelKnife"). "" when the row is unknown, so
+## quest_entry_for_tag keeps its fail-closed contract.
+static func tag_for_tier_row(tier: String, row: String) -> String:
+	if row == "":
+		return ""
+	var entries: Array = _loot_section(tier).get("entries", [])
+	for e: Variant in entries:
+		if e is Dictionary and str((e as Dictionary).get("key", "")) == row:
+			return str((e as Dictionary).get("loot_tag", ""))
+	return ""
+
+
 ## Authored DT_LootInfo `TimeTakenToSteal` for this actor
 ## (interactables.json loot.<tier>.entries). Quest rows resolve by loot_tag,
 ## bucket rows by their authored display name (the loot_actors name IS the
@@ -216,8 +231,15 @@ func _ready() -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.text = display_name if display_name != "" else item_name
 	label.font_size = 28
-	label.visible = is_quest_item or loot_tier == "major" or personal_quest_id != ""
+	label.visible = _authored_label_visible()
 	add_child(label)
+
+
+## Spawn label-visibility policy (H-M19): quest items, major relics and
+## personal-quest items name themselves; ordinary minor loot stays silent.
+## `set_highlighted` restores this instead of inventing visibility.
+func _authored_label_visible() -> bool:
+	return is_quest_item or loot_tier == "major" or personal_quest_id != ""
 
 
 ## Authored GLB units vary per asset: keep scale 1.0 when the assembled prop
@@ -341,7 +363,10 @@ func _interact_personal_quest() -> void:
 
 
 func set_highlighted(on: bool) -> void:
-	label.visible = on or is_quest_item
+	# H-M19: highlight drives the xray silhouette only. It must never invent
+	# label visibility (`on or ...` re-showed a minor label the HUD suppressed
+	# at spawn/node-added). Restore the spawn policy instead.
+	label.visible = _authored_label_visible()
 	if visual_root != null:
 		# C2: authored MI_XrayLoot orange silhouette.
 		XrayOverlay.set_xray_highlight(visual_root, on, "loot")

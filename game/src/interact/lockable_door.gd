@@ -9,6 +9,7 @@ signal lockpick_updated(active: bool, progress: float, lock_level: int)
 
 const _VfxManager = preload('res://src/core/vfx_manager.gd')
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
 const INTERACTABLES_PATH := "res://data/generated/gameplay/interactables.json"
 ## Fallbacks mirror the extracted table (CT_LockpickDamage DamageByLockLevel
@@ -332,12 +333,14 @@ func interact(actor: Node) -> void:
 	NoiseBus.emit_noise(global_position, 5.5, _noise_source(), "door")
 
 
+## Wave 4 H-H24: device-aware prompts. The keycap follows the bound
+## `interact` action (KBM [F], pad [X]); the verbs are unchanged port copy.
 func get_interact_prompt() -> String:
 	if locked:
-		return "[E] Pick Lock (Lv %d) %d%%" % [lock_level, int(lockpick_progress * 100.0)]
+		return InputGlyphs.prompt("interact", "Pick Lock (Lv %d) %d%%" % [lock_level, int(lockpick_progress * 100.0)])
 	if is_open:
-		return "[E] Close Door"
-	return "[E] Open Door"
+		return InputGlyphs.prompt("interact", "Close Door")
+	return InputGlyphs.prompt("interact", "Open Door")
 
 
 ## Interaction LOS point (W2): door handle height above the node origin, so a
@@ -346,11 +349,12 @@ func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 1.1
 
 
-## KF24: closed unlocked doors stack [F] [HOLD] LOCK under the primary OPEN.
+## KF24: closed unlocked doors stack the hold-to-lock row under the primary
+## OPEN. Device-aware (see above); the verb stays the authored `NoKeyLock` row.
 func get_interact_secondary_prompt() -> String:
 	if locked or is_open:
 		return ""
-	return "[F] [HOLD] LOCK"
+	return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock"))
 
 
 ## KF24 secondary action: hold F to lock the closed door again.

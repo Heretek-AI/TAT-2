@@ -127,15 +127,18 @@ func _attach_mesh(visual: Node3D) -> void:
 		visual.add_child(mi)
 
 
+## Wave 4 H-H16: device-aware prompts. The keycap follows the bound
+## `interact` action (KBM [F], pad [X]); the verbs are unchanged port copy
+## (no authored Take-Bottle/Use-Health-Pack rows exist).
 func get_interact_prompt() -> String:
 	match kind:
 		Kind.THROWABLE:
-			return "[E] Take Bottle"
+			return InputGlyphs.prompt("interact", "Take Bottle")
 		Kind.AMMO:
-			return "[E] Refill Tools"
+			return InputGlyphs.prompt("interact", "Refill Tools")
 		Kind.HEALTH:
-			return "[E] Use Health Pack"
-	return "[E] Take"
+			return InputGlyphs.prompt("interact", "Use Health Pack")
+	return InputGlyphs.prompt("interact", "Take")
 
 
 ## Interaction LOS point (W2): grounded pickups can have their origin inside

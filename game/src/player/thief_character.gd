@@ -3189,10 +3189,12 @@ func _interactable_point(node3d: Node3D) -> Vector3:
 	return node3d.global_position + Vector3.UP * 0.5
 
 
+## Wave 4 H-H24: device-aware prompts. The keycap follows the bound
+## `interact` action (KBM [F], pad [X]); the verbs are unchanged port copy.
 func get_look_interact_prompt() -> String:
 	var ko_guard: Node = _get_nearest_ko_guard()
 	if ko_guard != null:
-		return "[E] Steal Guard Disguise"
+		return InputGlyphs.prompt("interact", "Steal Guard Disguise")
 	var n: Node = get_nearest_interactable()
 	if n == null:
 		return ""
@@ -3200,8 +3202,8 @@ func get_look_interact_prompt() -> String:
 		return str(n.call("get_interact_prompt"))
 	var item_nm: Variant = n.get("item_name")
 	if item_nm != null:
-		return "[E] Steal %s" % str(item_nm)
-	return "[E] Interact"
+		return InputGlyphs.prompt("interact", "Steal %s" % str(item_nm))
+	return InputGlyphs.prompt("interact", "Interact")
 
 
 ## KF24/KF25 stacked secondary prompt, shown beneath the primary centre
@@ -3221,9 +3223,11 @@ func get_look_secondary_prompt() -> String:
 ## is bound to secondary_action (RMB/LT), and returning it here used to defer
 ## every F press while carrying, delaying taps and breaking hold-to-steal
 ## (INF-H10). Empty when no genuine hold-secondary is offered.
+## Wave 4 H-H24: device-aware hold prompt. The keycap follows the bound
+## `interact` action (KBM [F], pad [X]); the verb is unchanged port copy.
 func get_hold_secondary_prompt() -> String:
 	if _find_nearest_guard(BLACKJACK_REACH_M) != null:
-		return "[F] [HOLD] TAKEDOWN"
+		return InputGlyphs.prompt("interact", "[HOLD] TAKEDOWN")
 	var n: Node = get_nearest_interactable()
 	if n != null and n.has_method("get_interact_secondary_prompt"):
 		return str(n.call("get_interact_secondary_prompt"))
@@ -3727,6 +3731,11 @@ func _is_carrying() -> bool:
 	return false
 
 # B1 authored abilities (issue #276).
+## Wave 4 #348 overlap rule: a new dash/dodge CANCELS the older action, so at
+## most one impulse is ever live and each lock still ends with its own timer.
+## Rationale: the newer impulse overwrites velocity, so keeping the older flag
+## would hold the steering lock past its impulse with no gameplay meaning.
+## Authored constants/cooldowns below are untouched.
 func _use_dash() -> void:
 	if not can_act():
 		return
@@ -3737,6 +3746,9 @@ func _use_dash() -> void:
 	_exit_wire_states()
 	is_grappling = false
 	is_wire_hanging = false
+	# #348: starting a dash cancels an in-flight dodge (older impulse is gone).
+	dodge_active = false
+	dodge_timer = 0.0
 	if velocity.length() < 0.01:
 		velocity = -global_transform.basis.z * DASH_SPEED_BOOST
 	else:
@@ -3756,6 +3768,9 @@ func _do_dodge() -> void:
 	if _is_carrying():
 		return
 	_exit_wire_states()
+	# #348: starting a dodge cancels an in-flight dash (older impulse is gone).
+	dash_active = false
+	dash_timer = 0.0
 	var dir: Vector3 = -global_transform.basis.z
 	var input_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 	if input_vec.length() > 0.1:
@@ -3771,6 +3786,9 @@ func _do_dodge() -> void:
 	NoiseBus.emit_noise(global_position, 2.0, self, "dodge")
 
 func _do_jump_dodge(dir: Vector3) -> void:
+	# #348: the air-dodge path cancels an in-flight dash like _do_dodge does.
+	dash_active = false
+	dash_timer = 0.0
 	velocity = dir * (DODGE_DISTANCE / DODGE_DURATION) + Vector3.UP * 2.0
 	dodge_active = true
 	dodge_timer = DODGE_DURATION

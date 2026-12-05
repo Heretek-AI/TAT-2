@@ -1475,15 +1475,35 @@ def family_defaults(bp: BlueprintIndex, table: dict[str, dict]) -> dict:
             "slide_seconds": _round(timeline.get("TimelineLength")),
             "starts_open": vault_starts_open(cls),
         }
+    # H-H28: every authored vault variant carries its own TimelineLength
+    # (measured 8.0 on all four) and SlideDistance. The family default is
+    # derived from the single-slide variant -- never a literal -- and fails
+    # closed if the authored timeline is absent.
+    single_seconds = vault_variants["BP_VaultDoor_Sliding_C"]["slide_seconds"]
+    if single_seconds is None:
+        raise SystemExit(
+            "BP_VaultDoor_Sliding_C: authored TimelineTemplate.TimelineLength "
+            "missing; cannot derive vault slide_seconds"
+        )
+    # H-H28: the authored lock lives on the vault classes themselves (which
+    # inherit BP_OSESimpleWindow_C). Query the vault class's merged CDO so the
+    # value is sourced from the vault, not its parent.
+    vault_lock = (
+        bp.merged_cdo_props("BP_VaultDoor_Sliding_C").get("_lockConfig") or {}
+    ).get("MaxLockLevel")
     defaults["vault_door"] = {
         "variant": "single",
-        "slide_seconds": 8.0,
+        "slide_seconds": single_seconds,
+        "slide_seconds_source": (
+            "BP_VaultDoor_Sliding_C TimelineTemplate.TimelineLength "
+            "(all four authored variants measure 8.0)"
+        ),
         "can_lockpick": False,
         "_lockConfig": {
-            "MaxLockLevel": (
-                (
-                    bp.merged_cdo_props("BP_OSESimpleWindow_C").get("_lockConfig") or {}
-                ).get("MaxLockLevel")
+            "MaxLockLevel": vault_lock,
+            "MaxLockLevel_source": (
+                "BP_VaultDoor_Sliding_C merged CDO _lockConfig "
+                "(via BP_OSESimpleWindow_C parent chain)"
             ),
         },
         "variants": vault_variants,
@@ -1651,9 +1671,19 @@ def family_defaults(bp: BlueprintIndex, table: dict[str, dict]) -> dict:
 
     noise_stim = defaults["noise_alarm"]["stim"] or {}
     defaults["noise_alarm"]["metric"] = {
+        # H-H28: authored per-instance overrides only. The class CDO
+        # serializes no _triggeringDuration (the native default is not in
+        # the capture); 11 placed instances serialize 0.5 s and 125 carry
+        # null (see the noise_alarm warning below for the live placement
+        # census). The 0.5 mirrors the authored overrides so the runtime
+        # matches placed behavior; null-carry instances keep params null and
+        # use the runtime fallback.
         "trigger_seconds": 0.5,
-        "trigger_overrides": 11,
-        "trigger_nulls": 125,
+        "trigger_seconds_source": (
+            "11 placed BP_Trap_Action_NoiseAlarm_C instances serialize "
+            "_triggeringDuration=0.5 (Guildhall/OldManor *_Gameplay.json); "
+            "class CDO default not in capture"
+        ),
         "stim": {
             "tag": noise_stim.get("tag"),
             "range_m": _cm_to_m(noise_stim.get("max_range_cm")),
@@ -2005,7 +2035,8 @@ def _run(OUT_PATH: Path) -> int:
                     if isinstance(v, list):
                         return bool(v) and all(_is_infra_ref(x) for x in v)
                     return False
-                for k in (overrides or {}):
+
+                for k in overrides or {}:
                     if k in params or k in IGNORED_DEVICE_PARAMS:
                         continue
                     if _is_infra_ref((overrides or {}).get(k)):
@@ -2031,13 +2062,17 @@ def _run(OUT_PATH: Path) -> int:
                     except Exception:
                         merged = {}
                     if isinstance(merged, dict):
+
                         class _StubRawMap:
                             def components(self, *a, **k):
                                 return []
+
                             def real(self, *a, **k):
                                 return None
+
                             def exports(self, *a, **k):
                                 return {}
+
                         fake_rec = type(
                             "_CovRec",
                             (),
@@ -2450,7 +2485,9 @@ def _run(OUT_PATH: Path) -> int:
     (coverage_dir / "parse_devices.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_devices.json'}")
+    print(
+        f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_devices.json'}"
+    )
 
     print_census(payload, OUT_PATH)
     return 0

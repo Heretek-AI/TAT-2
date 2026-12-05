@@ -10,10 +10,14 @@ Buckets (extracted/json/Missions/Spawners/Buckets/):
   DA_SpawnBucket_Civilians    -> civilian generator variants
 
 Resolved meshes are existence-checked against game/assets/ue/Content/*.glb.
-Values that only exist in cooked Blueprint graphs (health heal amount, ammo
-refill amount, bottle throw speed/impact noise, civilian walk speed) are NOT
-invented here; they are documented approximations in docs/reports/spawners.md
-and implemented as clearly-labelled constants in the GDScript side.
+Values that only exist in cooked Blueprint graphs (ammo refill amount,
+civilian walk speed) are NOT invented here; they are documented approximations
+in docs/reports/spawners.md and implemented as clearly-labelled constants in
+the GDScript side. The health-heal fraction, bottle throw speed and bottle
+impact noise below ARE authored and parsed from the shipped JSON (see the
+``authored`` block): GE_HealthPickup 0.33 x HealthMax, GA_HoldThrowable
+MaxSpeed 2300 cm/s = 23.0 m/s, and the AI.Stim.Hearing.ProjectileImpact
+DT_HearingStimProperties MaxRange 1500 cm = 15.0 m.
 """
 
 import json
@@ -27,6 +31,156 @@ OUT = ROOT / "game" / "data" / "generated" / "gameplay" / "spawners.json"
 ASSETS = ROOT / "game" / "assets" / "ue" / "Content"
 
 BUCKET_DIR = EX / "Missions" / "Spawners" / "Buckets"
+
+# Authored value sources (H-H25). All paths are relative to extracted/json.
+GE_HEALTH = "Gameplay/Combat/Common/GE_HealthPickup.json"
+GA_THROW = "Gameplay/Interactables/Throwables/Ability/GA_HoldThrowable.json"
+BP_THROWABLE_BASE = (
+    "Gameplay/Interactables/Throwables/Base/BP_Throwable_Base_Projectile.json"
+)
+DT_HEARING_STIM = "AI/Data/DT_HearingStimProperties.json"
+
+# Expected authored constants (asserted, not defaulted: a mismatch fails
+# closed so a re-export that changes the authored tuning cannot drift by).
+EXPECTED_HEAL_FRACTION = 0.33
+EXPECTED_HEAL_BASIS = "HealthMax"
+EXPECTED_THROW_SPEED_M_S = 23.0
+EXPECTED_THROW_MAX_SPEED_CM_S = 2300.0
+EXPECTED_IMPACT_STIM_TAG = "AI.Stim.Hearing.ProjectileImpact"
+EXPECTED_IMPACT_NOISE_M = 15.0
+EXPECTED_IMPACT_MAX_RANGE_CM = 1500.0
+CM_PER_M = 100.0
+
+
+class AuthoredGap(SystemExit):
+    """Fail-closed abort when an authored source is missing or changed shape."""
+
+
+def _read_json(rel: str):
+    path = EX / rel
+    if not path.is_file():
+        raise AuthoredGap(f"missing authored source: {rel}")
+    try:
+        return load_json(path)
+    except Exception as e:  # noqa: BLE001 - fail closed with the path
+        raise AuthoredGap(f"unparseable authored source {rel}: {e}")
+
+
+def _walk_find(node, key: str) -> list:
+    """All values stored under ``key`` anywhere in a nested JSON structure."""
+    found: list = []
+
+    def walk(v):
+        if isinstance(v, dict):
+            for k, vv in v.items():
+                if k == key:
+                    found.append(vv)
+                walk(vv)
+        elif isinstance(v, list):
+            for vv in v:
+                walk(vv)
+
+    walk(node)
+    return found
+
+
+def authored_heal() -> dict:
+    """Health-pickup heal amount from GE_HealthPickup (0.33 x HealthMax)."""
+    data = _read_json(GE_HEALTH)
+    coeffs = _walk_find(data, "AttributeBasedMagnitude")
+    if len(coeffs) != 1 or not isinstance(coeffs[0], dict):
+        raise AuthoredGap(
+            f"{GE_HEALTH}: expected exactly one AttributeBasedMagnitude, "
+            f"found {len(coeffs)}"
+        )
+    mag = coeffs[0]
+    coeff = (mag.get("Coefficient") or {}).get("Value")
+    backing = ((mag.get("BackingAttribute") or {}).get("AttributeToCapture") or {}).get(
+        "AttributeName"
+    )
+    if coeff != EXPECTED_HEAL_FRACTION or backing != EXPECTED_HEAL_BASIS:
+        raise AuthoredGap(
+            f"{GE_HEALTH}: expected Coefficient {EXPECTED_HEAL_FRACTION} x "
+            f"{EXPECTED_HEAL_BASIS}, found {coeff!r} x {backing!r}"
+        )
+    return {
+        "heal_fraction": EXPECTED_HEAL_FRACTION,
+        "heal_basis_attribute": EXPECTED_HEAL_BASIS,
+        "source": f"extracted/json/{GE_HEALTH} "
+        "(AttributeBasedMagnitude.Coefficient x BackingAttribute)",
+    }
+
+
+def authored_throw_speed() -> dict:
+    """Bottle throw speed from GA_HoldThrowable MaxSpeed (2300 cm/s = 23 m/s)."""
+    data = _read_json(GA_THROW)
+    speeds = [
+        v
+        for v in _walk_find(data, "MaxSpeed")
+        if isinstance(v, (int, float)) and not isinstance(v, bool)
+    ]
+    if len(speeds) != 1 or float(speeds[0]) != EXPECTED_THROW_MAX_SPEED_CM_S:
+        raise AuthoredGap(
+            f"{GA_THROW}: expected exactly one MaxSpeed "
+            f"{EXPECTED_THROW_MAX_SPEED_CM_S}, found {speeds!r}"
+        )
+    return {
+        "throw_speed_m_s": EXPECTED_THROW_SPEED_M_S,
+        "throw_max_speed_cm_s": EXPECTED_THROW_MAX_SPEED_CM_S,
+        "source": f"extracted/json/{GA_THROW} (MaxSpeed)",
+    }
+
+
+def authored_impact_noise() -> dict:
+    """Bottle impact noise radius from the projectile stim tag.
+
+    BP_Throwable_Base_Projectile serializes ``StimGameplayTag =
+    AI.Stim.Hearing.ProjectileImpact``; DT_HearingStimProperties authors that
+    row with MaxRange 1500 cm = 15.0 m.
+    """
+    bp = _read_json(BP_THROWABLE_BASE)
+    tags = _walk_find(bp, "StimGameplayTag")
+    stim_tags = sorted(
+        {
+            str(t.get("TagName", ""))
+            for t in tags
+            if isinstance(t, dict) and str(t.get("TagName", ""))
+        }
+    )
+    if EXPECTED_IMPACT_STIM_TAG not in stim_tags:
+        raise AuthoredGap(
+            f"{BP_THROWABLE_BASE}: expected stim tag {EXPECTED_IMPACT_STIM_TAG}, "
+            f"found {stim_tags!r}"
+        )
+    table = _read_json(DT_HEARING_STIM)
+    rows: dict = {}
+    for entry in table if isinstance(table, list) else []:
+        if isinstance(entry, dict) and entry.get("Name") == "DT_HearingStimProperties":
+            rows = entry.get("Rows") or {}
+    row = rows.get("ProjectileImpact")
+    if not isinstance(row, dict):
+        raise AuthoredGap(
+            f"{DT_HEARING_STIM}: ProjectileImpact row missing "
+            f"(keys: {sorted(rows)[:5]!r}...)"
+        )
+    row_tag = str((row.get("Tag") or {}).get("TagName", ""))
+    max_range = row.get("MaxRange")
+    if row_tag != EXPECTED_IMPACT_STIM_TAG or max_range != EXPECTED_IMPACT_MAX_RANGE_CM:
+        raise AuthoredGap(
+            f"{DT_HEARING_STIM} ProjectileImpact: expected tag "
+            f"{EXPECTED_IMPACT_STIM_TAG} MaxRange {EXPECTED_IMPACT_MAX_RANGE_CM}, "
+            f"found {row_tag!r} {max_range!r}"
+        )
+    return {
+        "impact_noise_m": EXPECTED_IMPACT_NOISE_M,
+        "impact_noise_max_range_cm": EXPECTED_IMPACT_MAX_RANGE_CM,
+        "stim_tag": EXPECTED_IMPACT_STIM_TAG,
+        "source": (
+            f"extracted/json/{BP_THROWABLE_BASE} (StimGameplayTag) + "
+            f"extracted/json/{DT_HEARING_STIM} (ProjectileImpact.MaxRange)"
+        ),
+    }
+
 
 # Bucket asset -> gameplay kind.
 BUCKET_KIND = {
@@ -326,6 +480,13 @@ def _run(OUT: Path) -> int:
         raise SystemExit(f"civilian meshes missing on disk: {missing_civ}")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        heal = authored_heal()
+        throw = authored_throw_speed()
+        noise = authored_impact_noise()
+    except AuthoredGap as e:
+        print(f"parse_spawners: FAIL-CLOSED: {e}")
+        raise SystemExit(1)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(
             {
@@ -335,11 +496,13 @@ def _run(OUT: Path) -> int:
                 ],
                 "buckets": entries,
                 "civilian_meshes": civilian_meshes,
+                "authored": {
+                    "health_heal": heal,
+                    "bottle_throw": throw,
+                    "bottle_impact_noise": noise,
+                },
                 "approximations": {
-                    "health_heal_amount": "NOT SERIALIZED in cooked graphs; implemented as full heal (documented).",
                     "ammo_refill_amount": "NOT SERIALIZED in cooked graphs; implemented as refill-all-charges (documented).",
-                    "bottle_throw_speed_m_s": "NOT SERIALIZED; documented approximation 12.0 m/s.",
-                    "bottle_impact_noise_m": "NOT SERIALIZED; documented approximation 10.0 m radius.",
                     "civilian_walk_speed_m_s": "Authored BP_NPC_Base MaxWalkSpeed 200 cm/s = 2.0 m/s (const WALK_SPEED_M_S).",
                     "civfemale_clips": "NO CivFemale clips in the animation manifest; generic MM_Unarmed_* clips retargeted by bone name, else rest pose.",
                 },

@@ -1,8 +1,11 @@
 {
   "parse_devices": {
-    "reviewed": {},
+    "reviewed": {
+      "SlideDistance": "H-H28 Wave 4: emitted per vault variant from the merged class CDO (single -300 cm, double -275 cm) and as metric slide_distance_m; family default derived from BP_VaultDoor_Sliding_C TimelineTemplate.TimelineLength=8.0 (all four authored variants). tools/parse_devices.py family_defaults.",
+      "_triggeringDuration": "H-H28 Wave 4: provenance reviewed. Authored CDO defaults: light_beam 0.5 s (BP_Detector_LightBeam_C), pressure_plate 1.5 s (BP_Detector_PressurePlate_C). noise_alarm has NO class-CDO default in the capture: 11 placed instances serialize 0.5 s, 125 carry null and use the runtime fallback. Per-device params carry the authored value or null; the family metric mirrors the 0.5 s overrides with its source recorded."
+    },
     "unreviewed_baseline": {
-      "count": 149,
+      "count": 147,
       "label": "not reviewed",
       "names": [
         "AlarmStimRepeatDelay",
@@ -88,7 +91,6 @@
         "RightAngleArrow",
         "ShardSpawnRate",
         "ShouldShowToast",
-        "SlideDistance",
         "SoftSourceRadius",
         "SoundPortalBox",
         "SourceRadius",
@@ -148,13 +150,20 @@
         "_trackingAngleRestrictionYaw",
         "_trackingRestrictions",
         "_triggerHearingStim",
-        "_triggeringDuration",
         "_turnOffPrompt",
         "_turnOnPrompt",
         "_turretFireGameplayTag",
         "bEnableSecurityStates",
         "bToggleLight"
       ]
+    },
+    "wave4_slice": {
+      "reviewed_this_wave": [
+        "SlideDistance",
+        "_triggeringDuration"
+      ],
+      "unreviewed_remaining": 147,
+      "note": "H-H28 slice (audit-20261204-wave4): vault slide/lock sourcing and noise_alarm trigger provenance are now authored. The remaining params are carried: each needs its CDO-vs-placement provenance reviewed in a later wave, not a bulk accept."
     }
   },
   "parse_materials": {
@@ -1297,6 +1306,83 @@
         "weight",
         "widen V2"
       ]
+    }
+  },
+  "parse_project_ini": {
+    "reviewed": {
+      "/Script/TAT.TATProgressionSettings": "typed: XP awards incl. CoopXPMultiplier, FTUE, XP-to-level refs",
+      "/Script/TAT.TATProjectSettings": "typed: maps/missions, endgame durations by difficulty index (index names unproven), unlocks, end-match RPC",
+      "/Script/TAT.TATScoringSettings": "typed: escape/mission/contract/stash scoring weights",
+      "/Script/Engine.GameSession": "typed: MaxPlayers",
+      "/Script/EngineSettings.GeneralProjectSettings": "typed: project provenance (read-only)",
+      "TATLootSettings.DefaultLootSlotSize": "H-H26 Wave 4: read by tools/parse_settings.py ([1,1,3], index-to-tier mapping unproven); not a typed parse_project_ini block (test_parse_project_ini.py pins the 5-section payload)"
+    },
+    "unreviewed_baseline": {
+      "count": 25,
+      "label": "carried: TAT gameplay tuning sections, Wave-5+ scope",
+      "names": [
+        "/Script/TAT.TATNetJobSettings",
+        "/Script/TAT.TATUIDeveloperSettings",
+        "/Script/TAT.TATLockpickingSettings",
+        "/Script/TAT.TATPlayerInventorySettings",
+        "/Script/TAT.TATSquadAlarmStationSettings",
+        "/Script/TAT.TATAnimSettings",
+        "/Script/TAT.TATDirectionalToolSlotManager",
+        "/Script/TAT.TATDirectionalToolMultiSlot",
+        "/Script/TAT.TATAISense_Hearing",
+        "/Script/TAT.TATAISettings",
+        "/Script/TAT.TATAudioWorldSubsystem",
+        "/Script/TAT.TATLootSettings",
+        "/Script/TAT.TATToolSettings",
+        "/Script/TAT.TATThiefScoreboardEntryWidget",
+        "/Script/TAT.TATDamageSettings",
+        "/Script/TAT.TATCombatSettings",
+        "/Script/TAT.TATThiefsignSettings",
+        "/Script/TAT.TATWeatherSettings",
+        "/Script/TAT.TATAIReactionSettings",
+        "/Script/TAT.TATAbilitySettings",
+        "/Script/TAT.TATUnifiedStealthSettings",
+        "/Script/TAT.TATCooperationSettings",
+        "/Script/TATPragmaIntegration.TATPragmaSettings",
+        "/Script/TAT.TATOutfitSettings",
+        "/Script/TAT.TATInputDeveloperSettings"
+      ],
+      "reason": "H-H26 Wave 4 slice covers XP/slots/durations. The remaining TAT tuning sections (lockpicking, combat, damage, stealth, weather, cooperation, AI/hearing, tools, outfits, UI, pragmas, net jobs) need per-section typed parsing with runtime consumers; carried with tracked reason, not silently dropped. Engine/AkAudio/OSE/* platform sections are out of scope for the gameplay port."
+    }
+  },
+  "unparsed_ue_systems": {
+    "gameplay_abilities": {
+      "census": "181 GA_*.json files in extracted/json (measured 2026-12-05)",
+      "status": "carried",
+      "reason": "ability graphs (GA_HoldThrowable MaxSpeed excepted: parsed for throw speed) need a dedicated ability-system producer; multi-wave scope."
+    },
+    "anim_montage": {
+      "census": "213 files carry Type AnimMontage (measured 2026-12-05)",
+      "status": "carried",
+      "reason": "montage timing is cooked-graph data; needs an animation producer with runtime consumers."
+    },
+    "timeline_template": {
+      "census": "67 files carry Type TimelineTemplate (measured 2026-12-05); vault TimelineLength IS parsed per variant",
+      "status": "partly parsed, remainder carried",
+      "reason": "generic timeline curves outside vault doors need a curve producer."
+    },
+    "materials": {
+      "census": "1,122 unreviewed params (see parse_materials entry)",
+      "status": "carried",
+      "reason": "renderer scope; parse_materials.py is not owned by the Wave-4 producer lane."
+    },
+    "lockdown_ambient": {
+      "status": "partly parsed",
+      "reason": "tools/parse_tables.py already binds lockdown delegates + ambient SOD nodes per level (#262 coverage); remaining ambient/lockdown components are carried with that work."
+    },
+    "multi_spawner_sibling_drop": {
+      "status": "documented in producer",
+      "reason": "BPP_* packed-level actors (ISMs only) are skipped by design with a live bpp_skipped census in devices warnings; not a silent drop."
+    },
+    "bp_puddle": {
+      "census": "extracted/json/Art/Effects/Puddles/BP_Puddle.json present",
+      "status": "carried",
+      "reason": "goo/puddle visual params beyond the parsed goo_pipe defaults need a VFX producer."
     }
   }
 }

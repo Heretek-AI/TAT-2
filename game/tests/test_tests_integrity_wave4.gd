@@ -16,9 +16,12 @@ extends SceneTree
 ##      compiles, a novel error class matches no entry, and the hud.gd
 ##      deferred-call line is GONE (integration removed it after verifying 0
 ##      occurrences: the UI lane fixed the root cause with a WeakRef).
-##   4. Hearing edges (#348): pass exhaustion blocks on the remainder and is
-##      counted; a <5 cm wall behind a portal blocks; a wall beyond `to` is
-##      never queried; exactly 8 passes are spent for 8 crossings.
+##   4. Hearing edges (#348): pass exhaustion is counted once at the 8th
+##      admission on every exit path; a <5 cm wall behind a portal blocks; a
+##      wall beyond `to` is never queried (gap/tail cast starts never pass
+##      their interval end); a 2nd open portal in a short tail is admitted
+##      against the remaining budget; exactly 8 passes are spent for 8
+##      crossings.
 ##   5. Spotlight/visibility cache (#348): a rotated spotlight and a rotated
 ##      directional light recompute inside the throttle window.
 ##
@@ -57,6 +60,7 @@ func _initialize() -> void:
 	await _test_hearing_exhaustion()
 	await _test_hearing_gap_wall()
 	await _test_hearing_second_in_interval()
+	await _test_hearing_gap_start_clamp()
 	await _test_hearing_short_tails()
 	await _test_hearing_paired_budget()
 	await _test_hearing_beyond_to()
@@ -128,8 +132,35 @@ func _test_t122_skip_branch() -> void:
 
 
 # --- 2. Scanner fixtures (H-H29a) ------------------------------------------
+# The fixtures run against a TEMPORARY scanner copy with a controlled sibling
+# config, never the production script path: a local developer
+# `runtime_smoke_allowlist.txt` next to the real script must not leak into the
+# default-policy assertions below. `$ALLOW` resolves next to the invoked copy,
+# so each case dir carries exactly the sibling config it names.
 func _scan_script() -> String:
 	return ProjectSettings.globalize_path("res://../build/qa/runtime_smoke_scan.sh")
+
+
+func _copy_scanner(case_dir: String, allow_lines: PackedStringArray) -> String:
+	DirAccess.make_dir_recursive_absolute(case_dir)
+	var src: String = _scan_script()
+	var dst: String = case_dir.path_join("runtime_smoke_scan.sh")
+	var text: String = FileAccess.get_file_as_string(src)
+	_check(text != "",
+		"H-H29a scanner copy reads the production script",
+		"H-H29a production scanner unreadable at %s" % src)
+	var f: FileAccess = FileAccess.open(dst, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	var rc: int = OS.execute("/bin/chmod", PackedStringArray(["+x", dst]), [])
+	_check(rc == 0,
+		"H-H29a scanner copy is executable",
+		"H-H29a chmod failed on %s (rc=%d)" % [dst, rc])
+	if allow_lines.size() > 0:
+		var af: FileAccess = FileAccess.open(case_dir.path_join("runtime_smoke_allowlist.txt"), FileAccess.WRITE)
+		af.store_string("\n".join(allow_lines) + "\n")
+		af.close()
+	return dst
 
 
 func _write_log(dir: String, leaf: String, lines: PackedStringArray) -> String:
@@ -141,8 +172,12 @@ func _write_log(dir: String, leaf: String, lines: PackedStringArray) -> String:
 
 
 func _run_scan(log_path: String, code: String) -> Dictionary:
+	return _run_scan_with(_scan_script(), log_path, code)
+
+
+func _run_scan_with(scanner: String, log_path: String, code: String) -> Dictionary:
 	var out: Array = []
-	var exit_code: int = OS.execute("/bin/bash", PackedStringArray([_scan_script(), log_path, code]), out, true)
+	var exit_code: int = OS.execute("/bin/bash", PackedStringArray([scanner, log_path, code]), out, true)
 	return {"exit": exit_code, "text": "\n".join(PackedStringArray(out))}
 
 
@@ -152,27 +187,43 @@ func _test_scanner_fixtures() -> void:
 	_check(FileAccess.file_exists(_scan_script()),
 		"H-H29a runtime_smoke_scan.sh resolves from the test",
 		"H-H29a scanner script missing at %s" % _scan_script())
+	# Case A: default policy — no sibling allowlist next to the copy, so the
+	# local developer allowlist (if any) cannot leak in.
+	var script_a: String = _copy_scanner(dir.path_join("case_default"), PackedStringArray([]))
 	var ready: PackedStringArray = PackedStringArray(["TAT-2 mission_ready"])
-	var clean: Dictionary = _run_scan(_write_log(dir, "clean.log", ready), "124")
+	var clean: Dictionary = _run_scan_with(script_a, _write_log(dir, "clean.log", ready), "124")
 	_check(int(clean.get("exit", -1)) == 0 and str(clean.get("text", "")).find("reason=ok") >= 0,
 		"H-H29a clean log passes the scanner (exit 0, reason=ok)",
 		"H-H29a clean log failed: exit=%s text=%s" % [str(clean.get("exit")), str(clean.get("text"))])
-	var novel: Dictionary = _run_scan(_write_log(dir, "novel.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Quantum flux capacitor breached"])), "124")
+	var novel: Dictionary = _run_scan_with(script_a, _write_log(dir, "novel.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Quantum flux capacitor breached"])), "124")
 	_check(int(novel.get("exit", 0)) != 0 and str(novel.get("text", "")).find("reason=runtime_errors") >= 0,
 		"H-H29a a novel error class fails closed (exit!=0)",
 		"H-H29a novel error class did not fail: exit=%s text=%s" % [str(novel.get("exit")), str(novel.get("text"))])
-	var fdnull: Dictionary = _run_scan(_write_log(dir, "fdnull.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Parameter \"fd\" is null"])), "124")
+	var fdnull: Dictionary = _run_scan_with(script_a, _write_log(dir, "fdnull.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Parameter \"fd\" is null"])), "124")
 	_check(int(fdnull.get("exit", 0)) != 0,
 		"H-H29a fd-null is counted, not blanket-allowed (exit!=0)",
 		"H-H29a fd-null was silently allowed: exit=%s text=%s" % [str(fdnull.get("exit")), str(fdnull.get("text"))])
-	var teardown: Dictionary = _run_scan(_write_log(dir, "teardown.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: 3 resources still in use at exit"])), "124")
+	var teardown: Dictionary = _run_scan_with(script_a, _write_log(dir, "teardown.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: 3 resources still in use at exit"])), "124")
 	_check(int(teardown.get("exit", -1)) == 0,
 		"H-H29a genuine teardown noise still allowlists (exit 0)",
 		"H-H29a teardown line failed: exit=%s text=%s" % [str(teardown.get("exit")), str(teardown.get("text"))])
-	var early_exit: Dictionary = _run_scan(_write_log(dir, "clean2.log", ready), "0")
+	var early_exit: Dictionary = _run_scan_with(script_a, _write_log(dir, "clean2.log", ready), "0")
 	_check(int(early_exit.get("exit", 0)) != 0 and str(early_exit.get("text", "")).find("unexpected_exit") >= 0,
 		"H-H29a a non-124 exit still fails (unexpected_exit)",
 		"H-H29a exit 0 was accepted: exit=%s text=%s" % [str(early_exit.get("exit")), str(early_exit.get("text"))])
+	# Case B: controlled sibling config WITH the fd-null allowance — the same
+	# copy then passes fd-null, while a novel class still fails (the allowance
+	# is specific, not a blanket). The production/local allowlist file is never
+	# written by this suite: both cases live under /tmp.
+	var script_b: String = _copy_scanner(dir.path_join("case_fdallow"), PackedStringArray(["^ERROR: Parameter \"fd\" is null"]))
+	var fdnull_b: Dictionary = _run_scan_with(script_b, _write_log(dir, "fdnull_b.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Parameter \"fd\" is null"])), "124")
+	_check(int(fdnull_b.get("exit", -1)) == 0,
+		"H-H29a sibling fd-null allowance passes fd-null (exit 0)",
+		"H-H29a sibling allowance did not apply: exit=%s text=%s" % [str(fdnull_b.get("exit")), str(fdnull_b.get("text"))])
+	var novel_b: Dictionary = _run_scan_with(script_b, _write_log(dir, "novel_b.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Quantum flux capacitor breached"])), "124")
+	_check(int(novel_b.get("exit", 0)) != 0,
+		"H-H29a sibling allowance stays specific (novel class still fails)",
+		"H-H29a sibling allowance masked a novel class: exit=%s text=%s" % [str(novel_b.get("exit")), str(novel_b.get("text"))])
 
 
 # --- 3. Errscan allowlist (H-H29b) -------------------------------------------
@@ -374,7 +425,10 @@ func _test_hearing_short_tails() -> void:
 	var base_a := Vector3(9500.0, 0.0, 9500.0)
 	var wall_a: StaticBody3D = _make_wall(base_a, Vector3(4.0, 4.0, 0.01))
 	var wall_tail: StaticBody3D = _make_wall(base_a + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01))
-	_inject_portals([_make_synthetic_portal(base_a, Vector3(0.04, 0.04, 0.04))])
+	# Shrunk portal box (±1 cm): the main hit (+0.005) classifies, the tail
+	# wall face (-0.015) stays outside it, so the tail hit is an ordinary
+	# wall and blocks.
+	_inject_portals([_make_synthetic_portal(base_a, Vector3(0.02, 0.02, 0.02))])
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
 	HearingOcclusion.reset_stats()
@@ -383,19 +437,92 @@ func _test_hearing_short_tails() -> void:
 		"#348 short-tail: a wall in the <=5 cm remainder blocks",
 		"#348 short-tail: remainder wall ignored (clear=true)")
 	_free_all([wall_a, wall_tail])
-	# B: source 8 mm beyond the portal hit with a plain wall 4 mm after it:
-	# a nonzero sub-cm tail must still be raycast.
+	# B: endpoint 8 mm beyond the first-hit face, thin non-overlapping
+	# walls, blocker between hit and endpoint (float32 grid at this
+	# magnitude is ~1 mm, so every margin below is >= 2 mm). The ~8 mm
+	# remainder is below the old 10 mm early-return, so this fixture FAILS
+	# against that guard (verified by temporary restore) and passes only
+	# when the nonzero tail is really raycast.
 	var base_b := Vector3(9550.0, 0.0, 9550.0)
-	var wall_b: StaticBody3D = _make_wall(base_b, Vector3(4.0, 4.0, 0.01))
-	var wall_subcm: StaticBody3D = _make_wall(base_b + Vector3(0.0, 0.0, -0.004), Vector3(4.0, 4.0, 0.01))
-	_inject_portals([_make_synthetic_portal(base_b, Vector3(0.04, 0.04, 0.04))])
+	var wall_b: StaticBody3D = _make_wall(base_b, Vector3(4.0, 4.0, 0.002))
+	var face_b: float = base_b.z + 0.001
+	var wall_subcm: StaticBody3D = _make_wall(Vector3(base_b.x, base_b.y, face_b - 0.007), Vector3(4.0, 4.0, 0.002))
+	# Portal box ±3 mm: the first-hit face (+1 mm) classifies with 2 mm
+	# margin while the blocker near face (-6 mm) stays 3 mm outside it, so
+	# the tail hit is an ordinary wall and blocks.
+	_inject_portals([_make_synthetic_portal(base_b, Vector3(0.006, 0.006, 0.006))])
 	await physics_frame
 	HearingOcclusion.reset_stats()
-	var res_b: Dictionary = HearingOcclusion.path(space, base_b + Vector3(0.0, 0.0, 5.0), base_b + Vector3(0.0, 0.0, -0.008))
+	var to_b := Vector3(base_b.x, base_b.y, face_b - 0.008)
+	var res_b: Dictionary = HearingOcclusion.path(space, base_b + Vector3(0.0, 0.0, 5.0), to_b)
 	_check(not bool(res_b.get("clear", true)),
-		"#348 short-tail: an 8 mm nonzero remainder is raycast (4 mm wall blocks)",
+		"#348 short-tail: an 8 mm nonzero remainder is raycast (blocker 6 mm past the face blocks)",
 		"#348 short-tail: sub-cm remainder skipped (clear=true)")
+	_check(absf((face_b - to_b.z) - 0.008) < 0.001,
+		"#348 short-tail: B endpoint is 8 mm past the first-hit face (dt=%.6f)" % (face_b - to_b.z),
+		"#348 short-tail: B endpoint mis-measured (to_z=%.6f face=%.6f)" % [to_b.z, face_b])
 	_free_all([wall_b, wall_subcm])
+	# C: source 4 cm beyond the first hit (<= advance) with a SECOND open
+	# portal 2 cm past the first and nothing else: the tail must admit the
+	# second crossing against the remaining budget (crossed, clear, 2
+	# passes, no exhaustion).
+	var base_c := Vector3(9570.0, 0.0, 9570.0)
+	var wall_c1: StaticBody3D = _make_wall(base_c, Vector3(4.0, 4.0, 0.01))
+	var wall_c2: StaticBody3D = _make_wall(base_c + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01))
+	_inject_portals([
+		_make_synthetic_portal(base_c, Vector3(0.04, 0.04, 0.04)),
+		_make_synthetic_portal(base_c + Vector3(0.0, 0.0, -0.02), Vector3(0.04, 0.04, 0.04)),
+	])
+	await physics_frame
+	HearingOcclusion.reset_stats()
+	var res_c: Dictionary = HearingOcclusion.path(space, base_c + Vector3(0.0, 0.0, 5.0), base_c + Vector3(0.0, 0.0, -0.04))
+	var st_c: Dictionary = HearingOcclusion.stats()
+	_check(bool(res_c.get("clear", false)) and bool(res_c.get("crossed", false)),
+		"#348 short-tail: a 2nd open portal in the tail stays clear and crossed",
+		"#348 short-tail: 2nd open portal in the tail blocked the segment: %s" % str(res_c))
+	_check(int(st_c.get("portal_passes", -1)) == 2 and int(st_c.get("pass_exhaustions", -1)) == 0,
+		"#348 short-tail: 2nd portal charges the budget (passes=2, exhaustions=0)",
+		"#348 short-tail: budget wrong after 2nd portal: %s" % str(st_c))
+	_free_all([wall_c1, wall_c2])
+
+
+func _test_hearing_gap_start_clamp() -> void:
+	# A second portal crossing 0.4 mm before `gap_end`, with a plain wall
+	# 0.05 mm past `to`: the +1 mm cast-start offset must never pass
+	# `gap_end` (no backward query), so the wall past the source is never
+	# inspected and the segment stays clear. Against the unclamped start the
+	# backward query crosses the plain wall's near face and blocks.
+	# NOTE: this fixture lives near the origin: at |z| ~ 9590 the float32
+	# grid (~1 mm) swallows the sub-mm window, while here it is ~8 um.
+	# Separations are >= 0.1 mm: two orders above the grid, an order below
+	# the 1 mm self-hit offset (a face only microns from a query origin can
+	# be missed, so the old backward query deterministically meets the
+	# wall mid-window here).
+	var base := Vector3(100.0, 0.0, 100.0)
+	var wall_a: StaticBody3D = _make_wall(base, Vector3(4.0, 4.0, 0.01))
+	var wall_p2: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.0446), Vector3(4.0, 4.0, 0.0002))
+	var wall_past: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.04535), Vector3(4.0, 4.0, 0.0001))
+	# Tight portal box (±0.3 mm) around the 2nd wall: the crossing face
+	# (-44.5 mm rel) classifies with 0.2 mm margin while the plain near face
+	# (-45.3 mm rel) stays 0.7 mm outside it — and outside the broad-phase
+	# sphere — so the backward query (old code) meets an ordinary wall.
+	_inject_portals([
+		_make_synthetic_portal(base, Vector3(0.04, 0.04, 0.04)),
+		_make_synthetic_portal(base + Vector3(0.0, 0.0, -0.0446), Vector3(0.0006, 0.0006, 0.0006)),
+	])
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
+	HearingOcclusion.reset_stats()
+	# Hit face +0.005; gap_end -0.045; 2nd hit face -0.0445 (0.5 mm before
+	# gap_end); `to` -0.04515; plain far face -0.0454 (past `to`, inside the
+	# old 1 mm overshoot window, outside every portal box). The old query
+	# starts 1 mm past the 2nd hit — on the far side of the thin plain
+	# wall — and meets its far face travelling back toward gap_end.
+	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -0.04515))
+	_check(bool(res.get("clear", false)) and bool(res.get("crossed", false)),
+		"#348 gap clamp: a wall past `to` never blocks (start never exceeds gap_end)",
+		"#348 gap clamp: wall past `to` flipped the verdict (backward query): %s" % str(res))
+	_free_all([wall_a, wall_p2, wall_past])
 
 
 func _test_hearing_paired_budget() -> void:
@@ -430,6 +557,40 @@ func _test_hearing_paired_budget() -> void:
 		"#348 budget: exhaustion counted once",
 		"#348 budget: pass_exhaustions=%s (want 1)" % str(st.get("pass_exhaustions")))
 	_free_all(walls)
+	# 8th-crossing-then-wall: 8 portal walls (2 m apart) plus a plain wall
+	# right after the 8th. The budget hits 8 on the last admission and the
+	# plain wall blocks through tail inspection: (8, 1).
+	var base8 := Vector3(9900.0, 0.0, 9900.0)
+	var walls8b: Array = _build_portal_row(base8, 8)
+	var plain8: StaticBody3D = _make_wall(base8 + Vector3(0.0, 0.0, -15.0), Vector3(4.0, 4.0, 0.2))
+	walls8b.append(plain8)
+	await physics_frame
+	HearingOcclusion.reset_stats()
+	var res8b: Dictionary = HearingOcclusion.path(space, base8 + Vector3(0.0, 0.0, 2.0), base8 + Vector3(0.0, 0.0, -18.0))
+	var st8b: Dictionary = HearingOcclusion.stats()
+	_check(not bool(res8b.get("clear", true)) and int(st8b.get("portal_passes", -1)) == 8 and int(st8b.get("pass_exhaustions", -1)) == 1,
+		"#348 budget: 8th crossing then wall blocks with (passes=8, exhaustions=1)",
+		"#348 budget: 8th-then-wall wrong: %s stats=%s" % [str(res8b), str(st8b)])
+	_free_all(walls8b)
+	# 8th-crossing-then-short-tail: 8 crossings with `to` 3 cm past the 8th
+	# hit (<= advance, so the spent budget takes the short-tail branch) and
+	# a thin plain wall nested between the hit face and `to`. The tail is
+	# swept with no budget left: the wall blocks, (8, 1), no fail-open.
+	var base9 := Vector3(9950.0, 0.0, 9950.0)
+	var walls9: Array = _build_portal_row(base9, 8)
+	var tail_wall: StaticBody3D = _make_wall(base9 + Vector3(0.0, 0.0, -14.0), Vector3(4.0, 4.0, 0.01))
+	walls9.append(tail_wall)
+	await physics_frame
+	HearingOcclusion.reset_stats()
+	# 8th wall face is -13.98 rel (40 mm wall); `to` -14.01 rel is 3 cm
+	# past it, tail_wall face -13.995 rel sits between the two.
+	var to9 := base9 + Vector3(0.0, 0.0, -14.01)
+	var res9: Dictionary = HearingOcclusion.path(space, base9 + Vector3(0.0, 0.0, 2.0), to9)
+	var st9: Dictionary = HearingOcclusion.stats()
+	_check(not bool(res9.get("clear", true)) and int(st9.get("portal_passes", -1)) == 8 and int(st9.get("pass_exhaustions", -1)) == 1,
+		"#348 budget: 8th crossing then short-tail wall blocks with (passes=8, exhaustions=1)",
+		"#348 budget: 8th-then-tail wrong: %s stats=%s" % [str(res9), str(st9)])
+	_free_all(walls9)
 
 
 # --- 5. Spotlight / directional cache (#348) -----------------------------------

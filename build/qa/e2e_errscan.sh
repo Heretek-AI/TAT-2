@@ -93,12 +93,21 @@ declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=580)
 # marker is.
 declare -A COMPLETION=(
   # ERE (matched with grep -E below): 311/311 full pass, or 310 passed with
-  # the one documented T2-04-C-suffix skip (#70 R1, #349 T9). total stays 311;
-  # the gate_ratchet floor is not lowered.
+  # the one documented T1-22-E skip (#70 R1, #349 T9). total stays 311; the
+  # gate_ratchet floor is not lowered.
   [e2e]='SUMMARY: fails=0 passed=(310|311) total=311'
   [e2e_a2]='SUMMARY: fails=0 passed=22 total=22'
   [run_tests]='SUMMARY: fails=0'
 )
+
+# Marker proof for the documented T1-22-E skip (round-2 policy): a 310-pass
+# summary is accepted ONLY when the same log carries the
+# `SKIP: [T1-22-E]` marker line the skip branch prints. A 310 from any other
+# (unmarked) skip is rejected as truncation/unproven. The ratchet checker
+# (`tools/check_gate_ratchet.py`) and `tools/gate_ratchet.json` deliberately
+# still require 311/311: the scanner accepts marker-proven 310 runs, the
+# evidence floor stays 311 (owner-machine logs are 311/311).
+SKIP_MARKER='SKIP: [T1-22-E]'
 
 usage() {
   printf 'usage: %s [--logdir DIR] [--allowlist FILE]\n' "$0" >&2
@@ -339,6 +348,15 @@ for log in "${LOGS[@]}"; do
         "log $path is missing its completion marker '${COMPLETION[$log]}'; truncated log cannot prove the gate"
     fi
     continue
+  fi
+  # Marker-proof: a 310-passed e2e summary proves the gate only with the
+  # T1-22-E SKIP marker in the same log.
+  if [ "$log" = "e2e" ] && grep -Eq -- 'SUMMARY: fails=0 passed=310 total=311' "$path" 2>/dev/null; then
+    if ! grep -Fq -- "$SKIP_MARKER" "$path" 2>/dev/null; then
+      note_fail \
+        "log $path claims passed=310 total=311 without the '$SKIP_MARKER' marker; an unmarked skip cannot prove the gate"
+      continue
+    fi
   fi
   # The runner footer proves the gate wrapper closed the log. A file truncated
   # right after `SUMMARY:` still has the marker but loses the footer.

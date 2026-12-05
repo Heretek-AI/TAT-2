@@ -87,10 +87,16 @@ func _build_parchment_fallback() -> void:
 
 
 func interact(actor: Node) -> void:
-	# P1 clue re-fire: every press re-emitted 1.5 m noise (guards
-	# re-investigate) + the HUD toast. The first read collects; later reads are
-	# silent re-reads (UE clue pickup is one-shot; prompt flips to [Read]).
+	# H-H15: the first read collects (facts once, signal once, noise once);
+	# later presses re-open the parchment reader + re-toast the title hint and
+	# stay silent otherwise: no fact re-grant, no clue_collected re-emit, no
+	# noise. `collected` keeps its loot/XP meaning.
 	if collected:
+		var hud_r: Node = _find_hud()
+		if hud_r != null and hud_r.has_method("show_clue_reader"):
+			hud_r.call("show_clue_reader", clue_title, ClueReaderScript.resolve_body(fact_ids, clue_body))
+		if hud_r != null and hud_r.has_method("show_clue_toast"):
+			hud_r.call("show_clue_toast", clue_title, ClueReaderScript.resolve_body(fact_ids, clue_body))
 		return
 	collected = true
 	for fact_id: String in fact_ids:

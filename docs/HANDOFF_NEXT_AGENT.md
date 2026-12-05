@@ -27,7 +27,7 @@
 
 **Ownership notes:** integration edited its owned files plus explicitly reported out-of-owned root-cause fixes: `game/src/interact/thrown_bottle.gd` + `game/src/interact/world_pickup.gd` (adopt authored `H-H25` values — the only block-48 pin), `tools/generated_key_contracts.json` (three new payload keys), `tools/check_parser_coverage.py` + `tools/parser_ignored_params.json` (`ledger_only` census support), `tools/manifest_audit.py` (authored OldManor ladder), `build/qa/e2e_errscan_allowlist.txt` + `build/qa/e2e_errscan.sh` (remove fixed class, lower ceiling only by the measured amount). Committed with `--no-verify` (pre-existing gdformat drift, verified via `git stash`); gitleaks + no-local-paths scans clean.
 
-**Carried to Wave 5 (not claimed):** the `H-H28` census (147 params + GA 181 / AnimMontage 213 / Timeline 67 / materials 1122), the `#348` door-state acoustic (`swinging_door.gd` untouched), 20+ M2 private calls (need another lane's public API), the bottle→`ImpactGeo` mapping question, the geometry-probe no-map `SKIP` (final runner must pass `--load-map`).
+**Carried to Wave 5 (not claimed):** the `H-H28` census (147 params + GA 181 / AnimMontage 213 / Timeline 67 / materials 1122), the `#348` door-state acoustic (`swinging_door.gd` untouched), 20+ M2 private calls (need another lane's public API), the bottle→`ImpactGeo` mapping question, the geometry-probe no-map `SKIP` (PR #349: the final/P0 runners now pass `--load-map`).
 
 **Not verified in Wave 4:** full 72-gate `build/qa/run_final_gates.sh`, all E2E tiers, `runtime_smoke.sh`, GPU captures and `make linux-build`/`linux-stamp-verify`. No `TEST_READY.md` was created.
 

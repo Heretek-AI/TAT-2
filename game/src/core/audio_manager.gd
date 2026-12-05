@@ -2752,10 +2752,15 @@ func play_car_horn(pos: Vector3 = Vector3.ZERO) -> bool:
 func _horn_second_blast(horn: AudioStream, pos: Vector3) -> void:
 	# U3: the 0.15 s replay is skipped when the scene changed under it, so a
 	# stale timer never honks at a dead position in the new scene.
+	# H-M07: the captured `tree` is used after the await, never a fresh
+	# get_tree() — the node may have left the tree while the timer ran, and a
+	# fresh lookup would then honk at a dead position (or crash on null).
 	var tree: SceneTree = get_tree()
-	var scene: Node = tree.current_scene if tree != null else null
-	await get_tree().create_timer(0.15).timeout
-	if horn != null and get_tree() != null and get_tree().current_scene == scene:
+	if tree == null:
+		return
+	var scene: Node = tree.current_scene
+	await tree.create_timer(0.15).timeout
+	if horn != null and is_instance_valid(tree) and tree.current_scene == scene:
 		_play_stream_3d(horn, pos, 0.0, BUS_SFX, str((EXTRA_PINS["car_horn"] as Array)[0]))
 
 

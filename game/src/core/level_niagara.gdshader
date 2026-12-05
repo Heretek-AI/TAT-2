@@ -11,14 +11,18 @@ shader_type spatial;
 // The renderer samples the resolved authored sprite when the measured mask table
 // says it is a usable soft mask (sprite_masks.gd); otherwise the procedural
 // radial falloff is the fallback. No branch of this shader guesses a colour from
-// the system's name.
+// the system's name. H-M01: `tint` below is the per-system authored LINEAR user
+// colour (candle Color1, turret EffectColor...) and carries NO `source_color`
+// hint, so the default (white, decode-invariant) matches the linear values
+// the loader sets at runtime. `sprite_tex` keeps `source_color`: the resolved
+// sprites are authored sRGB PNGs, and the hint is their sRGB decode.
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
 uniform sampler2D sprite_tex : source_color, filter_linear, repeat_disable;
 uniform bool use_sprite = false;
 // Per-system authored material tint (or the counted family fallback). The
 // per-instance custom data multiplies it.
-uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec4 tint = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float base_size : hint_range(0.005, 4.0) = 0.12;
 uniform float pulse_speed : hint_range(0.0, 8.0) = 2.4;
 uniform float pulse_amount : hint_range(0.0, 1.0) = 0.35;

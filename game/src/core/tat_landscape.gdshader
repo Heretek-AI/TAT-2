@@ -134,7 +134,13 @@ void fragment() {
 		if (pw > 0.001) {
 			float op = texture(puddle_opacity, UV * uv_scale).r;
 			puddle = clamp(pw * op, 0.0, 1.0);
-			col = mix(col, vec3(0.035, 0.045, 0.060) * max(total, 1.0), puddle * 0.85);
+			// H-M02: mix toward wet*total, NOT wet*max(total, 1.0). The sum
+			// is divided by total below, so mix(col, wet, k)/total would need
+			// a pre-scaled target: mix(col, wet*total, k)/total ==
+			// mix(col/total, wet, k). The old max() left the puddle tint
+			// divided by total on 0.001 < total < 1.0 (up to 1000x too
+			// bright) while total >= 1.0 was already exact.
+			col = mix(col, vec3(0.035, 0.045, 0.060) * total, puddle * 0.85);
 			NORMAL_MAP = texture(puddle_normal, UV * uv_scale).rgb;
 			NORMAL_MAP_DEPTH = puddle * 0.25;
 		}

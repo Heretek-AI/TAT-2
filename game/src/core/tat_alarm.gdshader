@@ -4,9 +4,12 @@ shader_type spatial;
 // spotlight plus volumetric beam cards; the cooked graph was NOT decompiled.
 // This stand-in makes an open cone read as a strobing volume: view-facing body,
 // axial falloff from the fixture to the floor, and a 2.2 Hz alarm pulse.
+// H-M01: `alarm_color` is a tuned linear-space crimson with NO `source_color`
+// hint, so the default matches the runtime value that `vfx_manager.gd`
+// `spawn_crimson_alarm` already sets unconverted (1.0, 0.07, 0.05, 0.12).
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
-uniform vec4 alarm_color : source_color = vec4(1.0, 0.07, 0.05, 0.12);
+uniform vec4 alarm_color = vec4(1.0, 0.07, 0.05, 0.12);
 uniform float energy = 2.2;
 uniform float strobe_hz = 2.2;
 uniform float strobe_depth = 0.55;

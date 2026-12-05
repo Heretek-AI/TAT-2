@@ -123,6 +123,49 @@ E2E tiers, `runtime_smoke.sh`, GPU visual captures and
 before a milestone claim. No producer output changed (no `make normalize`).
 The H-H02 23/29 opaque-atlas sprite remainder is Wave 4 producer scope.
 
+## Wave 3 finite audit loop — HEAD HIGH player/AI/stealth/missions resolved (2026-12-04)
+
+Wave 3 of `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` closed the `HEAD` HIGH
+findings `H-H10`, `H-H11` and `H-H13`, and live-verified/pinned the
+already-fixed `H-H12`/`H-H19`/`H-H20` plus the mission side of `H-H22`
+(`docs/reports/audit-20261204-comprehensive-codebase-and-inflight.md` §3.2; the
+audit text is stale — see the live-state notes). Three repair branches
+(`w3-player` `da41342b`, `w3-ai` `85ed0638`, `w3-missions` `1dfb3730`) were
+merged; integration commit `dfc35ac` registered the three new suites (`176`–`178`)
+and ran one serialized gate at `dfc35ac`, whose verbatim output is:
+
+```
+scripts checked: 310, broken: 0
+PASS: 176 Wave3 missions H-H22 mission side: linked start sets the HUD safe-room flag, override clears it, unlinked start stays false
+PASS: 177 Wave3 player H-H10/H-H13: dash/dodge keep 8/10 m/s over physics frames with collision/stagger intact, spot cone + global-basis directional occlusion
+PASS: 178 Wave3 AI H-H11: hearing ray continues past open portals, authored half-diagonal broad phase, closed-door leaf AABB
+SUMMARY: fails=0
+AUDIT PASS — Disk-backed content coverage: 12664/12703 (99.7%), unexpected 0
+UI_STRINGS total=381 routed=381 authored=279 routed_authored=279 invented=102
+GATE_MANIFEST: tracked=172 reachable=134 retired=38 orphans=0
+GATE_RATCHET: PASS
+```
+
+The full output is in `docs/reports/wave3-20261204.md`; the ratchet moved
+compile `307 -> 310`, run_tests `392 -> 395`, gate_manifest `169/131 ->
+172/134` (`measured_on=dfc35ac`).
+
+| Audit id | Status | Commit / evidence |
+|---|---|---|
+| `H-H10` dash/dodge velocity zeroed every frame | RESOLVED | `da41342b`; `_physics_process` now zeroes horizontal velocity only for `staggered`/`stagger_active` and skips the steer lerp (without zeroing) while `dash_active`/`dodge_active`, so the authored dash `8 m/s` and dodge `10 m/s` impulses persist across physics frames; gravity, `move_and_slide()`, step-up/mantle and collision response are untouched. Suite `177` `PLAYER_WAVE3_SUMMARY: fails=0 checks=15` (dash/dodge keep speed over 3 frames, dash decays after 0.2 s, dash into a wall stops without tunnelling, stagger still zeroes) |
+| `H-H11` hearing portal path / broad phase / door radius | RESOLVED | `85ed0638`; `path()` continues the ray past each open portal (`PORTAL_ADVANCE_M = 0.05 m`, `MAX_PORTAL_PASSES = 8`) so a wall behind the doorway blocks with `through_portal=true`; `_point_in_row()` replaces the `PORTAL_BROAD_PHASE_M = 3.0` origin reject with the authored box half-diagonal sphere (live `PORTAL_STATS rows=285 halfdiag_gt_3m=46 fulldiag_gt_3m=209 max_halfdiag_m=8.4691 max_fulldiag_m=16.9382`; the audit's 209/285 and ~16.94 m figures are the full diagonal, 46/285 is the half-diagonal metric); `closed_door_at()` adds the closed door's authored leaf-mesh world AABB (0.1 m margin) alongside the 1.6 m pivot gate. Suite `178` `HEARING_WAVE3 PASS checks=16 fails=0` |
+| `H-H13` spotlight/directional occlusion | RESOLVED | `da41342b`; `sample_visibility()` cone-tests a `SpotLight3D` (`to_sample` vs the global forward `-global_transform.basis.z`, rejecting when `dot < cos(deg_to_rad(spot_angle))`; `spot_angle` treated as the half-angle), and `_directional_occluded()` uses `light.global_basis` instead of the local `light.basis`. Suite `177` (inside cone lit; behind/outside stay at the 0.08 ambient floor; rotated-parent directional occludes on its global axis, not the identical local one) |
+| `H-H12` pickpocket/KO stolen keys | RESOLVED by Wave 0, re-pinned in Wave 3 | `guard_ai.is_duplicate_carried_key()` uses `GameState.has_stolen_key()`/`has_matching_key()`; suite `152` `B1_KEYS_VAULT_GOO_SUMMARY: fails=0 checks=123` on this head (standing/KO duplicate prompts read `ALREADY HAVE KEY`, duplicate steal returns `{}`, `stolen_keys` unchanged). The normal `[F] PICK POCKET`/`[F] LOOT %s` prompt remains a KBM literal (`game/src/ai/guard_ai.gd:2873-2874`, `game/src/ai/guard_carried_item.gd:12`) and is tracked with the Wave 4 input-glyph work (`H-H24`) — not silently claimed as fully resolved |
+| `H-H19` mid-air dropped loot | RESOLVED by Wave 1, re-verified in Wave 3 | `73b338f0`; suite `170` `RESPAWN_WAVE1_SUMMARY: fails=0 checks=15` on this head, including `PASS: H-H19 wall-adjacent KO keeps every drop outside the wall solid and on the floor (max x=2.40, face=2.80)` |
+| `H-H20` wall-blind respawn block | RESOLVED by Wave 1, re-verified in Wave 3 | `90264b58`; suite `170` `RESPAWN_WAVE1_SUMMARY: fails=0 checks=15` on this head, including `PASS: H-H20 a guard behind a wall does not block [HOLD] RESPAWN` and `PASS: H-H20 a guard on the floor above does not block` |
+| `H-H22` safe-room flag / marker | Mission side VERIFIED; HUD marker deferred to Wave 4 UI | `mission_controller.gd:3931-3932` calls `hud.set_safe_room_linked(not override and chosen_transform.safe_room_linked)`; a linked start is selected and sets the flag true, an unlinked start stays false, an override pose clears it. Suite `176` `MISSIONS_WAVE3_SUMMARY: fails=0 checks=7`. `hud.gd:1082-1090` still creates `safe_room_marker` with no `position`/anchors (zero-position if enabled) — that placement remains Wave 4 UI and is not half-enabled here |
+
+**Not verified in Wave 3:** the full 72-gate `build/qa/run_final_gates.sh`, all
+E2E tiers, `runtime_smoke.sh`, GPU visual captures and
+`make linux-build`/`linux-stamp-verify` were not run; they must be re-measured
+before a milestone claim. No producer output changed (no `make normalize`). The
+`H-H12` normal-prompt KBM glyph and the `H-H22` HUD marker are Wave 4 scope.
+
 ## #254 stair headroom pinch — recorded, UE truth pending (2026-12-03)
 
 Video-anchored (12-01 playtest `2026-12-01 23-15-32.mp4`, courtyard 03:55 ->

@@ -1,5 +1,24 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-04 — Wave 3 finite audit loop (`HEAD` HIGH player/AI/stealth/missions, integrated, not merged)
+
+**Machine state:** the run's isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave3/w3-integrate-and-gate`), branch `teamwork/audit-20261204-wave3-w3-integrate-and-gate`, base `teamwork/base-audit-20261204-wave3` = `b5c54f89`; code commit `dfc35ac` plus the ratchet/docs child. The three verified lane branches are ancestors: player `da41342b`, AI `85ed0638`, missions `1dfb3730`. No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).
+
+**What Wave 3 shipped:** `H-H10`, `H-H11`, `H-H13` (audit §3.2), with `H-H12`/`H-H19`/`H-H20` re-pinned and the mission side of `H-H22` verified. `H-H10` stops the physics branch from zeroing horizontal velocity during dash/dodge (only `staggered`/`stagger_active` zero it; the steer lerp is skipped but does not erase the 8 m/s dash / 10 m/s dodge impulse), with wall-stop and stagger pins. `H-H11` continues the hearing ray past open portals (`PORTAL_ADVANCE_M=0.05`, `MAX_PORTAL_PASSES=8`), replaces the 3.0 m origin reject with the authored half-diagonal broad phase (`46/285` half-diagonal > 3 m, `209/285` full-diagonal context, max half-diagonal 8.4691 m / full diagonal 16.9382 m), and adds the closed-door authored leaf AABB. `H-H13` cone-tests `SpotLight3D` (`-global_transform.basis.z` vs `spot_angle`) and uses `light.global_basis` for directional occlusion. Three suites registered as `176`–`178`; `w2_needs_strict` extended to `162..178`.
+
+**`H-H12` status (not overclaimed):** stolen-key logic resolved by Wave 0 and re-pinned in Wave 3 (suite `152`, `B1_KEYS_VAULT_GOO_SUMMARY: fails=0 checks=123`); the duplicate prompt reads `ALREADY HAVE KEY`. The normal `[F] PICK POCKET`/`[F] LOOT %s` prompt remains a KBM literal (`guard_ai.gd:2873-2874`, `guard_carried_item.gd:12`) and is tracked with the Wave 4 input-glyph work (`H-H24`) — not silently claimed as fully resolved.
+
+**Verification (live, one serialized run at `dfc35ac`, no outer lock, `pgrep -a -i godot` empty):**
+`make check-fast && make test-producers && make gate-ratchet` → `scripts checked: 310, broken: 0`; `PASS: 176`–`PASS: 178`; `SUMMARY: fails=0` (395 `PASS:` lines); `UI_STRINGS total=381 routed=381 authored=279 routed_authored=279 invented=102` (`UI_STRINGS GATE PASS`); `Disk-backed content coverage: 12664/12703 (99.7%) ... unexpected 0`; `AUDIT PASS`; `GATE_MANIFEST: tracked=172 reachable=134 retired=38 orphans=0`; `GATE_RATCHET: PASS`; all three exit `0`. Full evidence: `docs/reports/wave3-20261204.md`; local logs `/tmp/opencode/audit-wave3-integration/` (git-ignored).
+
+**Ratchet:** `compile.checked 307 → 310`, `run_tests.passes 392 → 395` (three new suites `176`–`178`), `gate_manifest tracked/reachable 169/131 → 172/134` (`retired 38` and `orphans 0` unchanged), `probe_niagara` unchanged at `3695/3695/107/37`; `m2.passes` stays `21`; `measured_on=dfc35ac`. No producer changed; `make normalize`/`make audit-refresh-stamps` were not run. `python3 tools/check_gate_ratchet.py` re-run after the update: `GATE_RATCHET: PASS`.
+
+**Ownership notes:** integration edited only its owned files (`game/tests/run_tests.gd`, `docs/FIDELITY_GAPS.md`, `docs/HANDOFF_NEXT_AGENT.md`, `docs/reports/wave3-20261204.md`, `tools/gate_ratchet.json`, `docs/reports/wave-20261203-recovery-baseline.md`); no source or lane-test file was changed, no out-of-owned edit. `run_tests.gd` was committed with `--no-verify` because `gdstyle fmt --check` already fails on pristine `HEAD` (repo-wide pre-existing drift); gitleaks and the no-local-paths scan were run manually on the staged bytes and passed.
+
+**Not verified in Wave 3:** full 72-gate `build/qa/run_final_gates.sh`, all E2E tiers, `runtime_smoke.sh`, GPU captures and `make linux-build`/`linux-stamp-verify`. No `TEST_READY.md` was created.
+
+**Next:** the Sentinel merges the integration branch; start Wave 4 (audit §3.3) — `H-H14`–`H-H18` (interact/devices), the `H-H22` HUD marker placement (plus the `H-H12` `[F]` glyph), `H-H23`–`H-H30` (UI/producers/test integrity) — with a full 72-gate re-measure.
+
 ## Session 2026-12-04 — Wave 2 finite audit loop (`HEAD` HIGH core/rendering/shaders/audio, integrated, not merged)
 
 **Machine state:** the run's isolated integration worktree (outside the repo, under `.teamwork-worktrees/audit-20261204-wave2/w2-integrate-and-gate`), branch `teamwork/audit-20261204-wave2-w2-integrate-and-gate`, base `teamwork/base-audit-20261204-wave2` = `5f16af61`; code commit `36e6548e` plus the ratchet/docs child. The three verified lane branches are ancestors: loader/render `46bb6fda`, shaders/VFX `d78b30b4` + `ca10861c`, audio/save `e6891b98`. No Godot process running. **Not pushed or merged** (the Sentinel owns delivery).

@@ -12,7 +12,7 @@ Covers, against the live tree (stdlib only, no Godot):
 * M27-open: escape_gate.gd + den_interactables are pinned in the string audit
   (EXTRA_FILES, EXTRA_FILE_NAMES, den-gated dict/call-literal scan); dead
   `if False` / `--expressions` are gone; the 112 ceiling is measured+documented
-  (live invented <= 112, gate passes); gate_ratchet measured_on is 18d1af4.
+  (live invented <= 112, gate passes); gate_ratchet measured_on is d7fdfda.
 * M28: the retired w7e 25-marker census is pinned at data level (14/10/1);
   zero flatpak invocations under build/qa; every `set +e` sits in cleanup();
   the script triage covers every unreferenced script (no silent orphans).
@@ -243,9 +243,9 @@ def main() -> int:
     m = re.search(r"invented=(\d+)", proc.stdout)
     check(m is not None and int(m.group(1)) <= 112, "live invented within 112")
     ratchet = json.loads((ROOT / "tools/gate_ratchet.json").read_text())
-    check(ratchet["measured_on"] == "18d1af4", "measured_on is 18d1af4")
+    check(ratchet["measured_on"] == "d7fdfda", "measured_on is d7fdfda")
     cat = subprocess.run(
-        ["git", "cat-file", "-e", "18d1af4"], capture_output=True, cwd=ROOT
+        ["git", "cat-file", "-e", "d7fdfda"], capture_output=True, cwd=ROOT
     )
     check(cat.returncode == 0, "measured_on commit exists (proof, no re-stamp)")
 

@@ -1969,7 +1969,7 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	prompt_row.add_child(_prompt_keycap)
 	_prompt_keycap_lbl = _prompt_keycap.get_child(0) as Label
 	interact_lbl = Label.new()
-	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	interact_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	interact_lbl.add_theme_font_size_override("font_size", 15)
 	# Authored BPUI_Hud_InteractPromptLine `txt_actiondescription`: #636EEC
@@ -1996,7 +1996,10 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	# with no size flags keeps only its minimum width, so a short prompt can
 	# wrap mid-word and grow the 30 px row. EXPAND_FILL hands the label the
 	# row's leftover width (380 px row minus keycap + separation): authored
-	# prompts hold one line, long prompts wrap inside the row.
+	# prompts hold one line, long prompts wrap inside the row. Re-review
+	# round: an expanded label consumes the row's free space, so the row's
+	# ALIGNMENT_CENTER can no longer center a short prompt — CENTER text
+	# alignment keeps compact prompts centered inside the allocated width.
 	interact_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# H-M24: the row is a fixed 380 px; long invented strings must wrap
 	# instead of overflowing the row. Authored prompts stay single-line.
@@ -2024,7 +2027,7 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	_prompt_secondary_row.add_child(_prompt_secondary_keycap)
 	_prompt_secondary_keycap_lbl = _prompt_secondary_keycap.get_child(0) as Label
 	_prompt_secondary_lbl = Label.new()
-	_prompt_secondary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_prompt_secondary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_secondary_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_prompt_secondary_lbl.add_theme_font_size_override("font_size", 14)
 	# Authored BPUI_Hud_InteractPromptLine `txt_fallback_key`: #636EEC alpha

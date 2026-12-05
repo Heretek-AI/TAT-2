@@ -262,6 +262,10 @@ func _run() -> void:
 			"primary prompt takes the row leftover width")
 		_check(secondary.size_flags_horizontal == Control.SIZE_EXPAND_FILL,
 			"secondary prompt takes the row leftover width")
+		_check(primary.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER,
+			"primary prompt text stays centered in the allocated width")
+		_check(secondary.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER,
+			"secondary prompt text stays centered in the allocated width")
 		hud.call("_set_prompt", "[F] OPEN")
 		hud.call("_set_secondary_prompt", "[F] [HOLD] TAKEDOWN")
 		await process_frame

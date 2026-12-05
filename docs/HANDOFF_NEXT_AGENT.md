@@ -41,7 +41,7 @@ audit leg, so the downstream results come from their own runs):
   (incl. `WAVE5_DATA_QA TEST PASS checks=263`).
 - `make gate-ratchet` → exit `0`: `GATE_RATCHET: PASS` (report names
   `measured_on=d7fdfda`, records `E2E 311/311` + coverage `12664/12703`).
-**Refresh completed on the main checkout** (`bc7c6c0e` + merge `2d6a26aa`,
+**Refresh completed on the main checkout** (`bc7c6d0e` + merge `2d6a26aa`,
 `APPROVED_BY='reviewer:audit-20261205-wave5'`, attestation
 `new_sha=bd09544d...`; baseline hashes now match the live producers at main
 `2ea5e98f` — verified, not re-stamped here). The integration branch predates

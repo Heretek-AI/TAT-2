@@ -242,7 +242,7 @@ GATE_RATCHET: PASS
 (`make audit` is green on every content/consumer/schema/string/provenance leg
 except the two producer-hash stamp lines for the intentionally changed `M26`
 producers — outputs prove `--check` identical; the refresh completed on the
-main checkout, `bc7c6c0e` + merge `2d6a26aa`
+main checkout, `bc7c6d0e` + merge `2d6a26aa`
 (`reviewer:audit-20261205-wave5`), which this branch predates; full detail in
 `docs/reports/wave5-20261205.md` §8. The ratchet
 moved compile `313 -> 317`, run_tests `398 -> 402`, gate_manifest

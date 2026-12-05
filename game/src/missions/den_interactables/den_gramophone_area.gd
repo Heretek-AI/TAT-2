@@ -5,8 +5,11 @@ var last_sfx_cue: String = ""
 
 
 func get_interact_prompt() -> String:
+	# H-M23 (#338): the authored prompt is the bare PromptTurnOn/PromptTurnOff
+	# row ("TURN ON" / "TURN OFF", KF09). The port-invented " MUSIC" suffix is
+	# dropped; Steam shows no object noun on the gramophone prompt.
 	var verb: String = UIStrings.st_upper("ST_Interactables", "PromptTurnOn", "Turn On") if not playing else UIStrings.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off")
-	return InputGlyphs.prompt("interact", verb + " " + UIStrings.loc("Music").to_upper())
+	return InputGlyphs.prompt("interact", verb)
 
 
 func interact(_actor: Node) -> void:

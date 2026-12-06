@@ -12,8 +12,10 @@ extends SceneTree
 ## has elapsed, or a fast headless host samples the pre-blend idle pose.
 const M2_FP_ANIM_BLEND_S: float = 0.2
 ## Wall-clock cap for the settle loop. Frame-count caps are fps-dependent (60
-## frames is < 0.2 s at high frame rates); a wall cap always covers the blend.
+## frames is < 0.2 s at high frame rates); a wall cap always covers the blend,
+## and the safety frame bound is sized for high frame rates (>1000 fps).
 const M2_SETTLE_MAX_WAIT_S: float = 2.0
+const M2_SETTLE_MAX_FRAMES: int = 2400
 
 var fails: int = 0
 
@@ -212,20 +214,25 @@ func _run() -> void:
 	var settle_prev_z: float = 999.0
 	var settle_stable: int = 0
 	var settle_elapsed: float = 0.0
-	while true:
+	var settle_frames: int = 0
+	var settle_converged: bool = false
+	while settle_frames < M2_SETTLE_MAX_FRAMES and settle_elapsed < M2_SETTLE_MAX_WAIT_S:
 		await process_frame
+		settle_frames += 1
 		settle_elapsed = float(Time.get_ticks_usec() - settle_start_usec) / 1_000_000.0
 		if settle_cam != null and settle_root != null and is_instance_valid(settle_root):
 			var settle_z: float = settle_cam.to_local(settle_root.global_position).z
 			if settle_elapsed >= M2_FP_ANIM_BLEND_S and absf(settle_z - settle_prev_z) < 0.0005:
 				settle_stable += 1
 				if settle_stable >= 3:
+					settle_converged = true
 					break
 			else:
 				settle_stable = 0
 			settle_prev_z = settle_z
-		if settle_elapsed >= M2_SETTLE_MAX_WAIT_S:
-			break
+	_check(settle_converged,
+		"M2.3 1P zipwire pose converged in " + str(snappedf(settle_elapsed, 0.001)) + "s (stable=" + str(settle_stable) + ")",
+		"M2.3 1P zipwire pose did not converge before deadline: elapsed=" + str(snappedf(settle_elapsed, 0.001)) + "s stable=" + str(settle_stable) + " frames=" + str(settle_frames))
 	var ap: AnimationPlayer = player.get("fp_anim_player") as AnimationPlayer
 	var zw_idle_clip: String = str(player.get_test_fp_current_clip())
 	var zw_playing: bool = ap != null and ap.is_playing() and zw_idle_clip == "AN_ThiefNisha_Zipwire_StandIdle"

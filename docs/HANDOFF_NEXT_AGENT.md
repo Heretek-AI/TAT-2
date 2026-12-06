@@ -1,5 +1,15 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-06 — Final Remediation Batch B (`#341`, `#343`, `#348`)
+
+- **Branch:** `feat/final-remediation-batch-b` (from `origin/main` `1288dbf0`)
+- **Resolved:** `#341` (X-ray overlay restore order, clue-reader `_physics_process` gate, `test_audio_parity_282_264` await, `test_m2_player` settle convergence), `#343` (`load_sublevels_async` parent validity + abort flag, KO dropped loot waist-height floor query, pruned Chaser claim check, `_enter_downed` hold/astral cleanup), `#348` (`SwingingDoor` acoustic leaf-collision state in `HearingOcclusion`, dash/dodge stagger timer cleanup, vertical spawn bounds). Registered suites `186`–`188` (`test_followup_341.gd`, `test_followup_343.gd`, `test_followup_348.gd`) in `game/tests/run_tests.gd`.
+- **Verification (live, serialized, `pgrep -a -i godot` empty):**
+  - `python3 build/qa/w9/p3_string_audit.py` → `UI_STRINGS total=387 routed=387 authored=282 routed_authored=282 invented=105`, `COVERAGE routed/total=1.0000`
+  - `make check-fast` → `scripts checked: 320, broken: 0`; `SUMMARY: fails=0` (`run_tests.passes=402`); `CONSUMER AUDIT PASS`; `AUDIT PASS`
+  - `make test-producers` → `HYGIENE_PRODUCERS PASS hits=0 files=0 scanned=214`, `DEVICES_PRODUCER_TEST PASS checks=21`, `GAMEPLAY_PRODUCER_TEST PASS checks=45`, `PRODUCER_CLI_TEST PASS checks=108`
+  - `make gate-ratchet` → `GATE_RATCHET: PASS` (`gate_manifest.orphans=0`)
+
 ## Session 2026-12-05 — Wave 5 HEAD MEDIUM loop (integrated, not merged)
 
 **Machine state:** run `audit-20261205-wave5`, the run's isolated integration

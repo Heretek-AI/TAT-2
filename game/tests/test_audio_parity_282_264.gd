@@ -128,7 +128,7 @@ func _initialize() -> void:
 	var events: Array = events_doc.get("events", []) as Array
 
 	_test_menu_music(am, events, mix_doc)
-	_test_loading_silence(am)
+	await _test_loading_silence(am)
 	await _test_deferred_briefing(am)
 	_test_vo_corpus(events)
 	_test_plugin_media(events)

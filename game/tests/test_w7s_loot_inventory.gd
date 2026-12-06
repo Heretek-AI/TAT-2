@@ -222,7 +222,7 @@ func _check_capacity(host: Node, problems: Array[String]) -> void:
 	_expect(problems, GameState.carried_slots_used() == 1, "89.24 minor used != 1 slot")
 	_expect(problems, GameState.loot_value == 45, "89.25 gross loot_value != 45")
 	_expect(problems, GameState.carried_total_value() == 45, "89.26 carried value != 45")
-	_expect(problems, LootInventoryScript.prompt_for(minor) == "[E] Steal Purse", "89.27 minor prompt != authored Steal")
+	_expect(problems, LootInventoryScript.prompt_for(minor) == InputGlyphs.prompt("interact", "Steal Purse"), "89.27 minor prompt != authored Steal")
 	minor.free()
 
 	# A major item costs 3 of the 12 slots.
@@ -250,7 +250,7 @@ func _check_capacity(host: Node, problems: Array[String]) -> void:
 	overflow.call("interact", host)
 	_expect(problems, not bool(overflow.get_meta("collected", false)), "89.31 over-cap item was collected")
 	_expect(problems, overflow.is_in_group("loot") and groups_before, "89.32 over-cap item left the loot group")
-	_expect(problems, LootInventoryScript.prompt_for(overflow) == "[E] INVENTORY FULL", "89.33 over-cap prompt not INVENTORY FULL")
+	_expect(problems, LootInventoryScript.prompt_for(overflow) == InputGlyphs.prompt("interact", "INVENTORY FULL"), "89.33 over-cap prompt not INVENTORY FULL")
 	_expect(problems, LootInventoryScript.show_inventory_full(host) == "INVENTORY FULL", "89.34 refusal helper text wrong")
 	_expect(problems, GameState.carried_slots_used() == 12, "89.35 refusal changed the slot count")
 	overflow.queue_free()
@@ -292,7 +292,7 @@ func _check_quest_items(host: Node, problems: Array[String]) -> void:
 	var qres: Dictionary = LootInventoryScript.carry(quest, host)
 	_expect(problems, bool(qres.get("ok", false)), "89.44 quest pickup refused")
 	_expect(problems, GameState.carried_slots_used() == 1, "89.45 quest used != 1 slot")
-	_expect(problems, LootInventoryScript.prompt_for(quest) == "[E] Take Vistara Files", "89.46 quest prompt != Take")
+	_expect(problems, LootInventoryScript.prompt_for(quest) == InputGlyphs.prompt("interact", "Take Vistara Files"), "89.46 quest prompt != Take")
 	var deposit: Dictionary = LootStashScript.deposit_all(host, 1)
 	_expect(problems, not bool(deposit.get("ok", false)), "89.47 quest-only stash deposit succeeded")
 	_expect(problems, str(deposit.get("reason", "")) == "quest_only", "89.48 quest-only reason != quest_only")

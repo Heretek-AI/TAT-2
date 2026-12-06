@@ -302,7 +302,6 @@ var respawn_block_lbl: Label
 var _respawn_open: bool = false
 ## W7E two-phase HUD: gold door banner shown only during the endgame window.
 var door_lbl: Label
-var lockpick_bar: ProgressBar
 var pause_center: CenterContainer
 var pause_panel: PanelContainer
 var _pause_panel_for_focus: Control = null
@@ -1041,17 +1040,6 @@ func _ready() -> void:
 	door_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	door_lbl.visible = false
 	_root.add_child(door_lbl)
-
-	# Legacy lockpick progress bar (preserved property name for backwards compatibility).
-	lockpick_bar = ProgressBar.new()
-	lockpick_bar.set_anchors_preset(Control.PRESET_CENTER)
-	lockpick_bar.position = Vector2(-90, 56)
-	lockpick_bar.custom_minimum_size = Vector2(180, 12)
-	lockpick_bar.max_value = 1.0
-	lockpick_bar.show_percentage = false
-	lockpick_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lockpick_bar.visible = false
-	_root.add_child(lockpick_bar)
 
 	_build_compass_strip(_root)
 	_build_thief_plate(_root)
@@ -3377,13 +3365,10 @@ func _hide_clue_toast_if_current(token: int) -> void:
 		clue_toast_lbl.visible = false
 
 
-func set_lockpick_progress(active: bool, progress: float, _lock_level: int) -> void:
-	# P2-2: the LockpickDialDraw minigame is the live UI; this legacy bar stays
-	# hidden and only retains its M2 value/property contract for callers.
-	if lockpick_bar == null:
-		return
-	lockpick_bar.visible = false
-	lockpick_bar.value = clampf(progress, 0.0, 1.0)
+func set_lockpick_progress(_active: bool, _progress: float, _lock_level: int) -> void:
+	# P2-2: the LockpickDialDraw minigame is the live UI; legacy lockpick_bar
+	# removed (zero callers/readers in game/src or game/tests).
+	pass
 
 
 func get_soundwave_intensity() -> float:

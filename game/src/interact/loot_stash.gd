@@ -73,10 +73,10 @@ static func default_uses() -> int:
 ## Interact prompt for one stash instance.
 static func prompt_for(uses_left: int, can_deposit: bool) -> String:
 	if uses_left <= 0:
-		return "[F] %s" % prompt_use()
+		return InputGlyphs.prompt("interact", prompt_use())
 	if not can_deposit:
-		return "[F] %s" % prompt_no_loot()
-	return "[F] %s" % prompt_deposit_all()
+		return InputGlyphs.prompt("interact", prompt_no_loot())
+	return InputGlyphs.prompt("interact", prompt_deposit_all())
 
 
 ## Deposit every carried non-quest entry. `uses_left` is the per-stash count

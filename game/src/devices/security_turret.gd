@@ -246,7 +246,9 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	power_required = bool(power.get("require", false))
 	_build()
+	_sync_cone_geometry()
 	_update_light_state()
+	_update_spot_aim()
 
 
 func _difficulty_interval(metric: Dictionary, difficulty_value: int) -> float:
@@ -346,9 +348,7 @@ func _build() -> void:
 	_cone = MeshInstance3D.new()
 	_cone.name = "SearchCone"
 	var cone_mesh := CylinderMesh.new()
-	cone_mesh.top_radius = maxf(tan(deg_to_rad(half_fov_deg)) * sight_m, 0.25)
 	cone_mesh.bottom_radius = 0.08
-	cone_mesh.height = sight_m
 	cone_mesh.radial_segments = 16
 	cone_mesh.rings = 1
 	cone_mesh.cap_top = false
@@ -357,7 +357,16 @@ func _build() -> void:
 	_cone.mesh = cone_mesh
 	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_cone)
+	_sync_cone_geometry()
 	_update_light_state()
+
+
+func _sync_cone_geometry() -> void:
+	if _cone == null or not (_cone.mesh is CylinderMesh):
+		return
+	var cone_mesh: CylinderMesh = _cone.mesh as CylinderMesh
+	cone_mesh.top_radius = maxf(tan(deg_to_rad(half_fov_deg)) * sight_m, 0.25)
+	cone_mesh.height = sight_m
 
 
 ## Authored GLB fallback for the rotating head (used when no loader-adopted
@@ -394,6 +403,8 @@ func set_power_source(src: Node) -> void:
 		_powered = bool(src.call("is_powered")) if src.has_method("is_powered") else true
 	else:
 		_powered = true
+	if _built:
+		_update_light_state()
 
 
 func _on_power_changed(on: bool) -> void:
@@ -430,6 +441,7 @@ func tick(delta: float) -> void:
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	if not can_fire():
+		_tracking = false
 		_stop_alive_loop()
 		_update_light_state()
 		return
@@ -670,13 +682,12 @@ func _update_spot_aim() -> void:
 	# is fwd; the wide top radius sits at range, the narrow bottom tip at the
 	# emitter).
 	if _cone != null:
-		_cone.global_position = muzzle + fwd * (sight_m * 0.5)
 		var x_axis: Vector3 = up.cross(fwd).normalized()
 		var z_axis: Vector3 = x_axis.cross(fwd).normalized()
 		if x_axis.length() < 0.5 or z_axis.length() < 0.5:
 			x_axis = Vector3.RIGHT
 			z_axis = Vector3.FORWARD
-		_cone.basis = Basis(x_axis, fwd, z_axis)
+		_cone.global_transform = Transform3D(Basis(x_axis, fwd, z_axis), muzzle + fwd * (sight_m * 0.5))
 
 
 func _clamp_sweep_yaw(want: float) -> float:
@@ -697,10 +708,12 @@ func _update_light_state() -> void:
 	var switched: bool = alive and is_on and (not power_required or _powered)
 	# Lane C1 (#337): crimson alert shift while the turret holds a detection
 	# (_alarm_hold > 0), has raised its alarm, or is tracking a target.
-	var alerted: bool = alarm_raised or _alarm_hold > 0.0 or _tracking
+	var alerted: bool = switched and (alarm_raised or _alarm_hold > 0.0 or _tracking)
 	if _spot != null:
 		_spot.light_energy = SPOT_ENERGY if (switched and awake) else 0.0
 		_spot.light_color = ALERT_COLOR if alerted else SPOT_COLOR
+	if _cone != null:
+		_cone.visible = switched and awake
 	if _cone_mat != null:
 		_cone_mat.albedo_color = CONE_ALERT_COLOR if alerted else CONE_IDLE_COLOR
 	if _lamp_mat == null:
@@ -778,6 +791,9 @@ func take_damage(amount: float, _source: String = "") -> void:
 	if health <= 0.0:
 		alive = false
 		is_on = false
+		_tracking = false
+		_alarm_hold = 0.0
+		alarm_raised = false
 		_stop_alive_loop()
 	_update_light_state()
 

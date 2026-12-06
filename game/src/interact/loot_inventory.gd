@@ -370,12 +370,12 @@ static func prompt_for(item: Node) -> String:
 	var is_quest_item: bool = bool(item.get("is_quest_item"))
 	var personal: String = str(item.get("personal_quest_id"))
 	if personal != "":
-		return "[E] Take %s" % label
+		return InputGlyphs.prompt("interact", "Take %s" % label)
 	if not bool(can_carry_item(item).get("ok", true)):
-		return "[E] %s" % refusal_text()
+		return InputGlyphs.prompt("interact", refusal_text())
 	if is_quest_item:
-		return "[E] Take %s" % label
-	return "[E] Steal %s" % label
+		return InputGlyphs.prompt("interact", "Take %s" % label)
+	return InputGlyphs.prompt("interact", "Steal %s" % label)
 
 
 ## Keep the collected actor visible for the authored pickup beat, then free it.

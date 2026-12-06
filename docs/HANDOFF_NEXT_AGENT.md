@@ -1,5 +1,19 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-06 — Final Remediation Batch C (`H-L01`–`H-L10` & Wave 5 Carried)
+
+- **Branch:** `feat/final-remediation-batch-c` (from `origin/main` `0f6675d8`)
+- **Resolved:**
+  - `H-L06`, `H-L08`, `H-L09`: Replaced remaining hardcoded `[E]`/`[F]` prompts in `loot_inventory.gd`, `loot_stash.gd`, `power_source.gd`, and `npc_clue_actor.gd` with single-line `InputGlyphs.prompt("interact", ...)`; updated legacy `[E]` assertions in `test_personal_quest_settle.gd`, `test_spider_runtime.gd`, `test_batch3_c2_map_clues_lockpick.gd`, and `test_w7s_loot_inventory.gd` to match `InputGlyphs.prompt("interact", ...)`.
+  - `H-L07`, `H-L10`, `H-L05`: Added `astral_active` noise suppression in `civilian_npc._on_noise_record`; removed dead `lockpick_bar` stub in `hud.gd`; verified `thief_character._enter_downed()` resets, `ladder_truck.gd.uid`, and kept referenced `game_state.gd`/`vfx_manager.gd`/shader symbols.
+  - Wave 5 carried: Completed `ward_zone.gd` activation/deactivation/power-gating wiring (`ward_deactivated`, `deactivate`, `set_active`, `power.require` safe bool parse, mode rebuild) and `security_turret.gd` searchlight cone visibility/global orientation/power/death gating.
+  - Registered suites `189`–`191` (`test_low_glyphs_c1.gd`, `test_low_hygiene_c2.gd`, `test_carried_devices_c3.gd`) in `game/tests/run_tests.gd`.
+- **Verification (live, serialized, `pgrep -a -i godot` empty):**
+  - `python3 build/qa/w9/p3_string_audit.py` → `UI_STRINGS total=387 routed=387 authored=282 routed_authored=282 invented=105`, `COVERAGE routed/total=1.0000`
+  - `make check-fast` → `scripts checked: 323, broken: 0`; `SUMMARY: fails=0`; `CONSUMER AUDIT PASS`; `AUDIT PASS`
+  - `make test-producers` → PASS
+  - `make gate-ratchet` → `GATE_RATCHET: PASS` (`gate_manifest.orphans=0`)
+
 ## Session 2026-12-06 — Final Remediation Batch B (`#341`, `#343`, `#348`)
 
 - **Branch:** `feat/final-remediation-batch-b` (from `origin/main` `1288dbf0`)

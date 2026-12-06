@@ -652,6 +652,9 @@ func _on_noise_record(record: Dictionary) -> void:
 	var source: Node = record.get("source") as Node
 	if source == self:
 		return
+	# The Moth's astral form makes no noise (matches guard_ai._hear).
+	if source != null and source.is_in_group("player") and _bool_property(source, "astral_active"):
+		return
 	var stim: Dictionary = record.get("stim", {}) as Dictionary
 	if stim.is_empty():
 		return

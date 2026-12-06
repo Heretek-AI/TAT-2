@@ -8229,6 +8229,9 @@ func _initialize() -> void:
 		["186", "Batch B #341 followups: xray overlay restore order, clue-reader physics gate, KO hold/astral, dash/dodge overlap", "res://tests/test_followup_341.gd", "FOLLOWUP_341_SUMMARY: fails=0"],
 		["187", "Batch B #343 followups: async level abort guard, KO dropped loot ceiling grounding", "res://tests/test_followup_343.gd", "FOLLOWUP_343_SUMMARY: fails=0"],
 		["188", "Batch B #348 followups: chaser pruned claim, hearing portal/door edges, spotlight cache invalidation", "res://tests/test_followup_348.gd", "FOLLOWUP_348_SUMMARY: fails=0"],
+		["189", "Batch C C1 H-L06/H-L08/H-L09: InputGlyphs interact prompts across interactables, power_source, npc_clue_actor", "res://tests/test_low_glyphs_c1.gd", "LOW_GLYPHS_C1_SUMMARY: fails=0"],
+		["190", "Batch C C2 H-L05/H-L07/H-L10: KO state reset, civilian astral noise suppression, ladder_truck uid", "res://tests/test_low_hygiene_c2.gd", "LOW_HYGIENE_C2_SUMMARY: fails=0"],
+		["191", "Batch C C3 Wave 5 carried: ward_zone activation/power wiring and security_turret searchlight cone", "res://tests/test_carried_devices_c3.gd", "CARRIED_DEVICES_C3_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

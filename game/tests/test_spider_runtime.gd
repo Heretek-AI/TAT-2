@@ -122,7 +122,7 @@ static func run(host: Node) -> Array[String]:
 	# --- Courier actor: prompt, first line, follow-up ---------------------
 	var courier: Node = NpcActorScript.new()
 	courier.call("setup_npc", "courier", "spider", "", "", Vector3.ZERO)
-	_check(problems, str(courier.call("get_interact_prompt")) == "[E] Talk", "courier prompt is [E] Talk")
+	_check(problems, str(courier.call("get_interact_prompt")) == InputGlyphs.prompt("interact", "Talk"), "courier prompt matches InputGlyphs Talk")
 	var talk1: Dictionary = courier.call("resolve_talk")
 	_check(problems, bool(talk1.get("ok", false)) and bool(talk1.get("first", false)), "courier first interaction succeeds")
 	_check(problems, str(talk1.get("text", "")) == FIRST_03, "courier first line is the shipped 03 line", "courier line=%s" % str(talk1.get("text", "")))
@@ -140,7 +140,7 @@ static func run(host: Node) -> Array[String]:
 	# --- Informant actor: first fact, then follow-up close ---------------
 	var informant: Node = NpcActorScript.new()
 	informant.call("setup_npc", "informant", "spider", "", "", Vector3.ZERO)
-	_check(problems, str(informant.call("get_interact_prompt")) == "[E] Talk", "informant prompt is [E] Talk")
+	_check(problems, str(informant.call("get_interact_prompt")) == InputGlyphs.prompt("interact", "Talk"), "informant prompt matches InputGlyphs Talk")
 	var info1: Dictionary = informant.call("resolve_talk")
 	_check(problems, bool(info1.get("ok", false)) and str(info1.get("text", "")) == FIRST_04, "informant first line is the shipped 04 line", "informant line=%s" % str(info1.get("text", "")))
 	_check(problems, (PersonalQuestScript.facts_for("spider") as Array).has("DT_ClueFacts_Personal_Spider_04:GotInfo"), "informant grants 04:GotInfo once")
@@ -190,7 +190,7 @@ static func run(host: Node) -> Array[String]:
 	owl.name = "SpiderRuntimeOwlFixture"
 	host.add_child(owl)
 	_check(problems, not owl.is_in_group("loot"), "the Owl is not in the loot group")
-	_check(problems, str(owl.call("get_interact_prompt")) == "[E] Take Theban Owl", "Owl prompt is [E] Take Theban Owl", "owL prompt=%s" % str(owl.call("get_interact_prompt")))
+	_check(problems, str(owl.call("get_interact_prompt")) == InputGlyphs.prompt("interact", "Take Theban Owl"), "Owl prompt matches InputGlyphs Take Theban Owl", "owL prompt=%s" % str(owl.call("get_interact_prompt")))
 	owl.call("interact", null)
 	_check(problems, str(PersonalQuestScript.stage_for("spider")) == "carrying" and str(PersonalQuestScript.owl_for("spider")) == "held", "Owl interaction -> carrying/held")
 	_check(problems, int(gs.get("loot_collected")) == loot_before and int(gs.get("loot_value")) == value_before, "Owl pickup adds no loot count/value")

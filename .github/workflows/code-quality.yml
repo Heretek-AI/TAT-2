@@ -20,6 +20,6 @@ permissions:
 
 jobs:
   code-quality:
-    uses: Heretek-AI/.github/.github/workflows/code-quality.yml@f27b1cc01ec712c15e73e14e363457dcddd1f524 # main
+    uses: Heretek-AI/.github/.github/workflows/code-quality.yml@21294f57e9e5c4dbfdcf25e983a3546565a6a180 # main
     with:
       blocking: false

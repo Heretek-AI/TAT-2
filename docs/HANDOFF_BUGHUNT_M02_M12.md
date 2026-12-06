@@ -6,7 +6,11 @@ Written 2026-12-06 when the Gemini quota ran out. Nothing below was re-run after
 - Batch D is merged as PR #392. `main` and `origin/main` are at `a2a7906f`.
   - Gate runs reported 72/72 gates `exit=0` on `84d35ccb`.
   - M01 baseline reported: `compile 323/0`, `p3_string_audit invented=105`, `gate_manifest orphans=0`.
-- Open PRs: none.
+- M02 is merged as PR #393, squash commit `7b3981b3` on `main` (issues #353, #358, #366, #367 closed).
+  - Gate-1 (orchestrator, serialized): `scripts checked: 324, broken: 0`; `M02_SUMMARY: fails=0 checks=26`; `p3_string_audit invented=105`; `gate_manifest orphans=0 PASS`; `make check-fast` EXIT 0 (`SUMMARY: fails=0`, `AUDIT PASS`); `make gate-ratchet` EXIT 0 (`GATE_RATCHET: PASS`).
+  - Review: 20 threads (15 round-1 + 5 CodeRabbit round-2) all resolved root-cause; GraphQL recheck `unresolved=0` before merge. Round-2 strengthened box-winding check exposed a real `_append_box` winding defect (12/12 outward-cross tris), fixed in producer.
+  - Caveat (backlog, not M02): per-site vault `require_variant` is absent from generated `devices_runtime.json` (0/12 vault records), so dedup picks closed-in-quest / open-in-free-play by policy; producer emission needs a `parse_devices`/`parse_tables` change + `make normalize` on the main checkout.
+- Open PRs: none at time of writing (re-verify live).
 
 ## In flight at time of writing (historical snapshot — UNCOMMITTED, unverified then)
 Current branch is `feat/bughunt-p1-core`, at the same commit as `main`. The working tree holds two implementers' edits. Neither has been compiled or tested, and no Godot run happened. The M02 completion update appended to its entry below supersedes this snapshot for M02 only; M03 remained partial at that snapshot.

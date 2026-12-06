@@ -21,6 +21,7 @@ extends RefCounted
 ## Phase 3C: the safe-room spawn is the authored BP_TATSafeRoom-linked P-level
 ## start (-15.109, 26.1198, 82.7748), not the legacy Area6 corridor start.
 const SAFE_ROOM_SPAWN_XZ: Vector2 = Vector2(-15.109, 82.7748)
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
 var h: RefCounted
 var _save_snap: Dictionary = {}
@@ -388,7 +389,7 @@ func _cleanout_display_copy(mission: Node, have_mission: bool) -> bool:
 		var contract_lbl: Label = ui.get("_contract_lbl") as Label
 		var contract_text: String = str(contract_lbl.text) if contract_lbl != null else "<missing>"
 		var contract_visible: bool = contract_lbl.visible if contract_lbl != null else true
-		var xp_values: Array[String] = _xp_value_texts(ui.get("_xp_box") as Node)
+		var xp_box_ok: bool = _cleanout_xp_rows_ok(ui.get("_xp_box") as Node)
 		var total_values: Array[String] = _xp_value_texts(ui.get("_total_box") as Node)
 		var ui_text: String = ""
 		for n_v: Node in ui.find_children("*", "Label", true, false):
@@ -397,7 +398,7 @@ func _cleanout_display_copy(mission: Node, have_mission: bool) -> bool:
 		# absent Matchmaking Bonus and Co-op Bonus cells render blank (""), not "+0",
 		# while the non-blank Cleanout XP rows render "+0".
 		ui_ok = contract_text == "" and not contract_visible \
-			and _zero_or_blank_xp_rows(xp_values) \
+			and xp_box_ok \
 			and total_values.size() == 1 and total_values[0] == "+0" \
 			and ui_text.find("+20") < 0 and ui_text.find("+80") < 0
 		ui.queue_free()
@@ -520,14 +521,42 @@ func _xp_value_texts(box: Node) -> Array[String]:
 	return out
 
 
-func _zero_or_blank_xp_rows(values: Array[String]) -> bool:
-	var zero_count: int = 0
-	for v: String in values:
-		if v == "+0":
-			zero_count += 1
-		elif v != "":
+func _cleanout_xp_rows_ok(box: Node) -> bool:
+	if box == null:
+		return false
+	var by_label: Dictionary = {}
+	for row_v: Node in box.get_children():
+		if not (row_v is HBoxContainer):
+			continue
+		var labels: Array[Node] = (row_v as HBoxContainer).get_children()
+		if labels.size() != 2 or not (labels[0] is Label) or not (labels[1] is Label):
+			continue
+		var row_label: String = (labels[0] as Label).text
+		var row_value: String = (labels[1] as Label).text
+		if by_label.has(row_label):
 			return false
-	return zero_count >= 5
+		by_label[row_label] = row_value
+	var contract_lbl: String = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "")
+	if contract_lbl == "":
+		contract_lbl = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Unsuccessful", "")
+	var required_zero: Array[String] = [
+		contract_lbl,
+		UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""),
+		UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Unsuccessful", ""),
+		UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""),
+		UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""),
+	]
+	var required_blank: Array[String] = [
+		UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""),
+		UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""),
+	]
+	for lbl: String in required_zero:
+		if lbl == "" or not by_label.has(lbl) or str(by_label[lbl]) != "+0":
+			return false
+	for lbl: String in required_blank:
+		if lbl == "" or not by_label.has(lbl) or str(by_label[lbl]) != "":
+			return false
+	return by_label.size() == required_zero.size() + required_blank.size()
 
 
 func _snapshot() -> void:

@@ -100,6 +100,19 @@ if [ -L "$OUT" ] || [ ! -d "$OUT" ]; then
   printf 'FINAL_GATES FAIL output root %s is not a real directory; refusing\n' "$OUT" >&2
   exit 5
 fi
+# Acquire a non-blocking exclusive runner-level lock on ${LOCK}.runner (NOT
+# $LOCK, which inner runtime_smoke.sh/p0b_capture.sh/probe invocations take)
+# before opening or truncating any output log.
+RUNNER_LOCK="${LOCK}.runner"
+if [ -L "$RUNNER_LOCK" ] || { [ -e "$RUNNER_LOCK" ] && [ ! -f "$RUNNER_LOCK" ]; }; then
+  printf 'FINAL_GATES FAIL runner lock %s is unsafe (symlink/non-regular); refusing\n' "$RUNNER_LOCK" >&2
+  exit 5
+fi
+exec 9>"$RUNNER_LOCK" || exit 2
+if ! flock -n 9; then
+  printf 'FINAL_GATES BLOCKED: another run_final_gates.sh holds %s.\n' "$RUNNER_LOCK" >&2
+  exit 2
+fi
 cd "$ROOT" || exit 2
 # Round-3 shared marker-gated-acceptance predicate (same rule as the
 # e2e_errscan.sh scanner): a 310/311 e2e summary is accepted at the gate only
@@ -212,16 +225,29 @@ _gate_body() { # <name> <log> <command...> — sets GATE_CODE
   local log="${2:?gate log path}"
   shift 2
   local log_rel
-  local stage_log="${log}.running"
-  _open_log "$name" "$stage_log" "$@"
-  "$@" >>"$stage_log" 2>&1
-  GATE_CODE=$?
-  _finish_log "$stage_log" "$GATE_CODE"
   if ! _safe_output_file "$log"; then
     say "FINAL_GATES FAIL gate=$name log=$log is unsafe (symlink/hardlink/non-regular); refusing to open it"
     exit 5
   fi
-  mv -f "$stage_log" "$log"
+  rm -f -- "$log"
+  local stage_log="${log}.running.$$"
+  rm -f -- "$stage_log"
+  _open_log "$name" "$stage_log" "$@"
+  export TAT2_STAGE_LOG="$stage_log"
+  "$@" >>"$stage_log" 2>&1
+  GATE_CODE=$?
+  unset TAT2_STAGE_LOG
+  _finish_log "$stage_log" "$GATE_CODE"
+  if ! _safe_output_file "$log"; then
+    say "FINAL_GATES FAIL gate=$name log=$log is unsafe (symlink/hardlink/non-regular); refusing to open it"
+    rm -f -- "$stage_log"
+    exit 5
+  fi
+  if ! mv -f -- "$stage_log" "$log"; then
+    say "FINAL_GATES FAIL gate=$name could not publish log=$log"
+    rm -f -- "$stage_log"
+    exit 5
+  fi
   log_rel="${log#"$ROOT"/}"
   GATE_COUNT=$((GATE_COUNT + 1))
   printf '%s\texit=%d\t%s\n' "$name" "$GATE_CODE" "$log_rel" >>"$SUMMARY"

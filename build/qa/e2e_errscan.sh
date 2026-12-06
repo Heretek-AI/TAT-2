@@ -175,6 +175,7 @@ fi
 MIN_FLOOR_E2E=31
 MIN_FLOOR_E2E_A2=0
 MIN_FLOOR_RUN_TESTS=5
+SAVE_CORRUPT_MIN=5
 
 load_minima() {
   python3 - "$1" <<'PY'
@@ -285,6 +286,7 @@ count_errors() {
 pat_log=()
 pat_max=()
 pat_re=()
+save_corrupt_idx=-1
 declare -A SUM=([e2e]=0 [e2e_a2]=0 [run_tests]=0)
 MAX_RE='^(0|[1-9][0-9]{0,7})$'
 lineno=0
@@ -320,11 +322,18 @@ while IFS=$'\t' read -r log max re; do
       "allowlist line $lineno: regex has no literal alphanumeric character (wildcard pattern)"
     continue
   fi
+  if [ "$log" = "run_tests" ] && [[ "$re" == *"save_system"* ]] && [[ "$re" == *"is unusable"* ]]; then
+    save_corrupt_idx=${#pat_log[@]}
+  fi
   pat_log+=("$log")
   pat_max+=("$max_i")
   pat_re+=("$re")
   SUM[$log]=$((${SUM[$log]} + max_i))
 done <"$ALLOWLIST"
+
+if [ "$save_corrupt_idx" -lt 0 ]; then
+  note_fail "allowlist missing run_tests save_system corrupt-save class"
+fi
 
 for log in "${LOGS[@]}"; do
   if [ "${SUM[$log]}" -ne "${CEILING[$log]}" ]; then
@@ -452,6 +461,12 @@ for log in "${LOGS[@]}"; do
         "log $log pattern ${i} matched ${counts[$i]} times, above its pinned maximum ${pat_max[$i]}: ${pat_re[$i]}"
     fi
   done
+  if [ "$log" = "run_tests" ] && [ "$save_corrupt_idx" -ge 0 ]; then
+    if [ "${counts[$save_corrupt_idx]}" -lt "$SAVE_CORRUPT_MIN" ]; then
+      note_fail \
+        "log run_tests matched save_system corrupt-save class ${counts[$save_corrupt_idx]} times, below minimum $SAVE_CORRUPT_MIN"
+    fi
+  fi
 done
 
 if [ "$new_errors" -gt 0 ]; then

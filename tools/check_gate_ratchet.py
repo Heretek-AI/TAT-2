@@ -118,6 +118,33 @@ def _path_is_under(path: Path, root: Path) -> bool:
         return False
 
 
+_MEASURED_ON_HEADER_PATTERNS = (
+    re.compile(
+        r"^\*\*Code commit \(`measured_on`\):\*\*\s*`([0-9a-f]{7,40})`",
+        re.MULTILINE,
+    ),
+    re.compile(
+        r"^\|\s*\*\*measured_on\*\*\s*\|\s*(?:\*\*)?`([0-9a-f]{7,40})`",
+        re.MULTILINE,
+    ),
+)
+_MEASURED_ON_FIELD_RE = re.compile(
+    r"`?measured_on`?\s*(?:=|:)\s*`?([0-9a-f]{7,40})`?"
+)
+
+
+def _extract_measured_on(report_text: str) -> str | None:
+    """Return the explicit measured_on SHA declared by a report, or None."""
+    for pat in _MEASURED_ON_HEADER_PATTERNS:
+        hits = pat.findall(report_text)
+        if hits:
+            return hits[-1] if len(set(hits)) == 1 else None
+    field_hits = _MEASURED_ON_FIELD_RE.findall(report_text)
+    if not field_hits:
+        return None
+    return field_hits[-1] if len(set(field_hits)) == 1 else None
+
+
 def safe_join_under(root: Path, base: Path, name: str) -> Path | None:
     """Join `name` under `root`/`base`, rejecting absolute and `..` escapes."""
     raw = str(name)
@@ -1660,10 +1687,14 @@ def main() -> int:
                     f"report does not record {label}: no /{pattern}/ — update "
                     f"{report.relative_to(ROOT)} from the ratchet JSON"
                 )
-        if measured_on and measured_on in text:
+        report_measured_on = _extract_measured_on(text)
+        if measured_on and report_measured_on == measured_on:
             print(f"PASS: report names measured_on={measured_on}")
         else:
-            fail(f"report does not name measured_on={measured_on}")
+            fail(
+                f"report measured_on={report_measured_on!r} does not match "
+                f"ratchet measured_on={measured_on!r}"
+            )
 
     if fails:
         print(f"\nGATE_RATCHET: FAIL ({len(fails)} problem(s))")

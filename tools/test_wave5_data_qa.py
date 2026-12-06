@@ -245,17 +245,22 @@ def main() -> int:
     check(proc.returncode == 0, "string-audit gate passes", proc.stderr[-500:])
     m = re.search(r"invented=(\d+)", proc.stdout)
     check(m is not None and int(m.group(1)) <= 112, "live invented within 112")
+    sys.path.insert(0, str(ROOT / "tools"))
+    import check_gate_ratchet as cgr  # noqa: PLC0415
+
     ratchet = json.loads((ROOT / "tools/gate_ratchet.json").read_text())
     wave5_report = (ROOT / "docs/reports/wave5-20261205.md").read_text()
+    wave5_measured_on = cgr._extract_measured_on(wave5_report)
     check(
-        "d7fdfda" in wave5_report,
-        "wave5 report preserves historical measured_on=d7fdfda",
+        wave5_measured_on == "d7fdfda",
+        "wave5 report preserves historical measured_on=d7fdfda (got=%r)"
+        % wave5_measured_on,
     )
     # PR #350 + Batch D: no local-object lookup. Pre-squash/wave heads may be
     # absent in a fresh main clone; requiring `git cat-file -e` fails a correct
     # tree (and shells out to a partial-path `git` on request data).
     # Tamper-proofing stays via the hex format pin, safe resolution under
-    # docs/reports/, report evidence binding, and non-lowering Wave 5 floors.
+    # docs/reports/, explicit measured_on field binding, and non-lowering floors.
     measured_on = str(ratchet.get("measured_on", ""))
     check(
         re.fullmatch(r"[0-9a-f]{7,40}", measured_on) is not None,
@@ -278,9 +283,11 @@ def main() -> int:
         % report_rel,
     )
     report_text = report_candidate.read_text() if report_safe and report_candidate else ""
+    report_measured_on = cgr._extract_measured_on(report_text) if report_text else None
     check(
-        measured_on != "" and measured_on in report_text,
-        "measured_on is bound to gate_ratchet.report (no local git-object lookup)",
+        measured_on != "" and report_measured_on == measured_on,
+        "measured_on matches explicit field in gate_ratchet.report (got=%r want=%r)"
+        % (report_measured_on, measured_on),
     )
     gates_obj = ratchet.get("gates", {}) if isinstance(ratchet.get("gates"), dict) else {}
     compile_checked = int(gates_obj.get("compile", {}).get("checked", 0))

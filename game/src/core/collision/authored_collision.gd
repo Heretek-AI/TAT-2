@@ -766,7 +766,10 @@ static func _append_box(tris: PackedVector3Array, xf: Transform3D, center: Vecto
 	]
 	for q_var: Variant in quads:
 		var q: Array = q_var as Array
-		_append_quad(tris, v[int(q[0])], v[int(q[1])], v[int(q[2])], v[int(q[3])])
+		# Quad literals above are clockwise seen from outside; _append_quad
+		# emits (a, c, b), reversing traversal, so pass them reversed to land
+		# on Godot's clockwise front-face order (cross products inward).
+		_append_quad(tris, v[int(q[0])], v[int(q[3])], v[int(q[2])], v[int(q[1])])
 
 
 ## UV sphere in element-local space (axis-agnostic), radius r.
@@ -779,11 +782,11 @@ static func _append_sphere(tris: PackedVector3Array, xf: Transform3D, r: float) 
 		for j: int in range(segs):
 			var a0: float = TAU * (float(j) / float(segs))
 			var a1: float = TAU * (float(j + 1) / float(segs))
-			var v00: Vector3 = xf * Vector3(cos(p0) * cos(a0), sin(p0), cos(p0) * sin(a0)) * r
-			var v01: Vector3 = xf * Vector3(cos(p0) * cos(a1), sin(p0), cos(p0) * sin(a1)) * r
-			var v10: Vector3 = xf * Vector3(cos(p1) * cos(a0), sin(p1), cos(p1) * sin(a0)) * r
-			var v11: Vector3 = xf * Vector3(cos(p1) * cos(a1), sin(p1), cos(p1) * sin(a1)) * r
-			_append_quad(tris, v00, v01, v11, v10)
+			var v00: Vector3 = xf * (Vector3(cos(p0) * cos(a0), sin(p0), cos(p0) * sin(a0)) * r)
+			var v01: Vector3 = xf * (Vector3(cos(p0) * cos(a1), sin(p0), cos(p0) * sin(a1)) * r)
+			var v10: Vector3 = xf * (Vector3(cos(p1) * cos(a0), sin(p1), cos(p1) * sin(a0)) * r)
+			var v11: Vector3 = xf * (Vector3(cos(p1) * cos(a1), sin(p1), cos(p1) * sin(a1)) * r)
+			_append_quad(tris, v01, v00, v10, v11)
 
 
 ## Capsule in the element's xf-local frame. That frame is `S · UE_local`
@@ -801,7 +804,7 @@ static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float,
 		var b1: Vector3 = xf * Vector3(cos(a1) * r, -hy, sin(a1) * r)
 		var t0: Vector3 = xf * Vector3(cos(a0) * r, hy, sin(a0) * r)
 		var t1: Vector3 = xf * Vector3(cos(a1) * r, hy, sin(a1) * r)
-		_append_quad(tris, b0, b1, t1, t0)
+		_append_quad(tris, b1, b0, t0, t1)
 		# Top cap: rings from the cylinder edge to the pole.
 		for k: int in range(caps):
 			var q0: float = PI * 0.5 * (float(k) / float(caps))
@@ -810,7 +813,7 @@ static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float,
 			var c01: Vector3 = xf * Vector3(cos(q0) * cos(a1) * r, hy + sin(q0) * r, cos(q0) * sin(a1) * r)
 			var c10: Vector3 = xf * Vector3(cos(q1) * cos(a0) * r, hy + sin(q1) * r, cos(q1) * sin(a0) * r)
 			var c11: Vector3 = xf * Vector3(cos(q1) * cos(a1) * r, hy + sin(q1) * r, cos(q1) * sin(a1) * r)
-			_append_quad(tris, c00, c01, c11, c10)
+			_append_quad(tris, c01, c00, c10, c11)
 		# Bottom cap (mirrored).
 		for k2: int in range(caps):
 			var d0: float = PI * 0.5 * (float(k2) / float(caps))
@@ -819,7 +822,7 @@ static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float,
 			var e01: Vector3 = xf * Vector3(cos(d0) * cos(a1) * r, -hy - sin(d0) * r, cos(d0) * sin(a1) * r)
 			var e10: Vector3 = xf * Vector3(cos(d2) * cos(a0) * r, -hy - sin(d2) * r, cos(d2) * sin(a0) * r)
 			var e11: Vector3 = xf * Vector3(cos(d2) * cos(a1) * r, -hy - sin(d2) * r, cos(d2) * sin(a1) * r)
-			_append_quad(tris, e00, e11, e10, e01)
+			_append_quad(tris, e10, e00, e01, e11)
 
 
 ## Quad -> 2 triangles, Godot's clockwise front-face order.

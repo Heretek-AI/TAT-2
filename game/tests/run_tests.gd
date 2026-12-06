@@ -6291,7 +6291,7 @@ func _initialize() -> void:
 			"70.0 devices_runtime: 2,095 loaded (guildhall 903, old_manor 1164, ftue 26, den 2); 13 device-record family counts match (magnetic_lock is component-only)",
 			"70.0 devices_runtime census mismatch: total=%d by_map=%s counted=%s" % [w3_total, w3_by_map, w3_counted])
 
-		# Spawn pass: Guildhall 903 nodes in id order, authored transforms, no scale.
+		# Spawn pass: Guildhall 900 nodes in id order (#367 dedup), authored transforms, no scale.
 		var w3_layer: Node3D = w3_layer_scr.new() as Node3D
 		root.add_child(w3_layer)
 		w3_layer.call("set_tick_enabled", false)
@@ -6312,7 +6312,7 @@ func _initialize() -> void:
 					var w3_rid: String = str((w3_rec_v2 as Dictionary).get("id", ""))
 					if not w3_rid.is_empty():
 						w3_rec_by_id[w3_rid] = w3_rec_v2
-		var w3_spawn_ok: bool = w3_spawn == 903 and w3_nodes.size() == 903 and w3_order.size() == 903
+		var w3_spawn_ok: bool = w3_spawn == 900 and w3_nodes.size() == 900 and w3_order.size() == 900
 		w3_spawn_ok = w3_spawn_ok and int(w3_layer.call("family_count", "turret")) == 229 and int(w3_layer.call("family_count", "pressure_plate")) == 162 and int(w3_layer.call("family_count", "light_beam")) == 134 and int(w3_layer.call("family_count", "ward_blocker")) == 36 and int(w3_layer.call("family_count", "ward_slow")) == 41
 		var w3_sample_lines: Array[String] = []
 		for w3_sid: String in w3_sample_ids:
@@ -6330,7 +6330,7 @@ func _initialize() -> void:
 				w3_spawn_ok = false
 			w3_sample_lines.append("%s pos=%s scale=%.3f" % [w3_sid.get_file(), w3_node.global_position, w3_node.global_transform.basis.get_scale().x])
 		fails += _w3_check(w3_spawn_ok,
-			"70.1 spawn pass: Guildhall 903 devices, id-sorted, 5 authored transforms match (basis exact, scale 1.0); " + str(w3_sample_lines),
+			"70.1 spawn pass: Guildhall 900 devices (903 loaded #367 dedup -3 vault pairs), id-sorted, 5 authored transforms match (basis exact, scale 1.0); " + str(w3_sample_lines),
 			"70.1 spawn pass mismatch: count=%d nodes=%d order=%d lines=%s" % [w3_spawn, w3_nodes.size(), w3_order.size(), w3_sample_lines])
 
 		# Determinism: a second pass gives the identical id order.
@@ -6346,13 +6346,13 @@ func _initialize() -> void:
 					w3_det_ok = false
 					break
 		fails += _w3_check(w3_det_ok,
-			"70.2 determinism: two Guildhall spawn passes produce the identical 903-id order",
+			"70.2 determinism: two Guildhall spawn passes produce the identical 900-id order",
 			"70.2 determinism failed: n1=%d n2=%d" % [w3_order.size(), w3_order2.size()])
 		w3_layer2.queue_free()
 		await process_frame
-		var w3_group_ok: bool = get_nodes_in_group("devices").size() == 903 and get_nodes_in_group("device_detector").size() == 356 and get_nodes_in_group("device_action").size() == 509 and get_nodes_in_group("ward_zone").size() == 77 and get_nodes_in_group("power_source").size() == 38
+		var w3_group_ok: bool = get_nodes_in_group("devices").size() == 900 and get_nodes_in_group("device_detector").size() == 356 and get_nodes_in_group("device_action").size() == 506 and get_nodes_in_group("ward_zone").size() == 77 and get_nodes_in_group("power_source").size() == 38
 		fails += _w3_check(w3_group_ok,
-			"70.2b groups: devices=903, device_detector=356, device_action=509, ward_zone=77, power_source=38",
+			"70.2b groups: devices=900, device_detector=356, device_action=506, ward_zone=77, power_source=38",
 			"70.2b group census mismatch: devices=%d detector=%d action=%d ward=%d power=%d" % [get_nodes_in_group("devices").size(), get_nodes_in_group("device_detector").size(), get_nodes_in_group("device_action").size(), get_nodes_in_group("ward_zone").size(), get_nodes_in_group("power_source").size()])
 
 		# 70.3 beam: authored 7.748 m sample, capsule geometry, endpoints,
@@ -8232,6 +8232,7 @@ func _initialize() -> void:
 		["189", "Batch C C1 H-L06/H-L08/H-L09: InputGlyphs interact prompts across interactables, power_source, npc_clue_actor", "res://tests/test_low_glyphs_c1.gd", "LOW_GLYPHS_C1_SUMMARY: fails=0"],
 		["190", "Batch C C2 H-L05/H-L07/H-L10: KO state reset, civilian astral noise suppression, ladder_truck uid", "res://tests/test_low_hygiene_c2.gd", "LOW_HYGIENE_C2_SUMMARY: fails=0"],
 		["191", "Batch C C3 Wave 5 carried: ward_zone activation/power wiring and security_turret searchlight cone", "res://tests/test_carried_devices_c3.gd", "CARRIED_DEVICES_C3_SUMMARY: fails=0"],
+		["192", "Bughunt M02 geom/vault (#353,#358,#366,#367)", "res://tests/test_bughunt_m02_geom_vault.gd", "M02_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

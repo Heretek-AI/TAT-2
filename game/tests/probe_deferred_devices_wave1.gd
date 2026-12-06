@@ -22,8 +22,8 @@ extends SceneTree
 const LAYER_SCRIPT := "res://src/devices/device_layer.gd"
 const RUNTIME_DOC := "res://data/generated/gameplay/devices_runtime.json"
 const MAP_EXPECTED: Dictionary = {
-	"guildhall": 903,
-	"old_manor": 1164,
+	"guildhall": 900,
+	"old_manor": 1161,
 	"ftue": 26,
 	"thieves_den": 2,
 }

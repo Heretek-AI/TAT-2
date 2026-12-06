@@ -79,7 +79,8 @@ func _parse_row_geometry(row: Dictionary) -> Dictionary:
 		b = Basis(
 			Vector3(float(a[0]), float(a[1]), float(a[2])),
 			Vector3(float(a[3]), float(a[4]), float(a[5])),
-			Vector3(float(a[6]), float(a[7]), float(a[8])))
+			Vector3(float(a[6]), float(a[7]), float(a[8])),
+		).transposed()
 	return { "origin": origin, "basis": b, "half": Vector3(0.5 * sx, 0.5 * sy, 0.5 * sz) }
 
 

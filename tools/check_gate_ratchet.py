@@ -70,8 +70,11 @@ POSTSTAMP_MIN_PASS = 300
 
 # The three large gate logs keep their summary/footer even when gutted. Pin a
 # minimum size so a 10-line e2e stub cannot pass on a matching summary and an
-# allowlisted ERROR count. Current sizes: e2e ~4.3k, run_tests ~3.6k, a2 ~250.
-LARGE_LOG_MIN_LINES = {"e2e": 4000, "run_tests": 3000, "e2e_a2": 200}
+# allowlisted ERROR count. Current sizes: e2e ~4.3k, a2 ~250, run_tests 2,155
+# (eliminating the 570 INF-C01 font errors and their backtraces shrank
+# run_tests.log from ~3.6k to 2,155; 1800 keeps a strong anti-gutting floor
+# with margin for the remaining #385 error cleanup).
+LARGE_LOG_MIN_LINES = {"e2e": 4000, "run_tests": 1800, "e2e_a2": 200}
 
 # The small-but-real gate logs have the same forgery shape: one summary line
 # plus coherent STARTED/FINISHED stamps satisfies every other check, so a
@@ -113,6 +116,33 @@ def _path_is_under(path: Path, root: Path) -> bool:
         return True
     except (ValueError, OSError):
         return False
+
+
+_MEASURED_ON_HEADER_PATTERNS = (
+    re.compile(
+        r"^\*\*Code commit \(`measured_on`\):\*\*\s*`([0-9a-f]{7,40})`",
+        re.MULTILINE,
+    ),
+    re.compile(
+        r"^\|\s*\*\*measured_on\*\*\s*\|\s*(?:\*\*)?`([0-9a-f]{7,40})`",
+        re.MULTILINE,
+    ),
+)
+_MEASURED_ON_FIELD_RE = re.compile(
+    r"`?measured_on`?\s*(?:=|:)\s*`?([0-9a-f]{7,40})`?"
+)
+
+
+def _extract_measured_on(report_text: str) -> str | None:
+    """Return the explicit measured_on SHA declared by a report, or None."""
+    for pat in _MEASURED_ON_HEADER_PATTERNS:
+        hits = pat.findall(report_text)
+        if hits:
+            return hits[-1] if len(set(hits)) == 1 else None
+    field_hits = _MEASURED_ON_FIELD_RE.findall(report_text)
+    if not field_hits:
+        return None
+    return field_hits[-1] if len(set(field_hits)) == 1 else None
 
 
 def safe_join_under(root: Path, base: Path, name: str) -> Path | None:
@@ -695,11 +725,11 @@ LOG_GATES = {
         "zero_groups": ((4, "orphans"),),
         "passes_key": None,
     },
-    # Phase 3 engine-error ceiling scan. The allowlist and the 33/2/578
+    # Phase 3 engine-error ceiling scan. The allowlist and the 33/2/10
     # ceilings/minimum totals live in build/qa/e2e_errscan.sh + its allowlist;
     # the ceilings are pinned in gate_ratchet.json too, `new` (an unlisted
     # ERROR: message) is an exact zero, and the actual counts must stay at or
-    # above the tamper minima (e2e 31, e2e_a2 0, run_tests 482).
+    # above the tamper minima (e2e 31, e2e_a2 0, run_tests 5).
     "e2e_errscan": {
         "command": "bash build/qa/e2e_errscan.sh --logdir docs/reports/logs/final",
         "pattern": lambda g: (
@@ -792,10 +822,10 @@ PROBE_GATES = {
         "bash build/qa/run_wave2_probes.sh docs/reports/logs/final",
     ),
     # Den UI (#301): bound after the d70d368 72/72 run regenerated the log at a
-    # head containing the free-play `clue_facts` fix (66966e5); the committed
-    # log carries 0 SCRIPT ERROR and DEN_UI PASS checks=10 fails=0.
+    # head containing the free-play `clue_facts` fix (66966e5); Wave 5
+    # `16caf838` added the 11th check so the probe prints DEN_UI PASS checks=11 fails=0.
     "probe_den_ui": (
-        "DEN_UI PASS checks=10",
+        "DEN_UI PASS checks=11",
         "tools/godot --headless --path game --script res://tests/probe_den_ui.gd",
     ),
     "probe_door_walk": (
@@ -1657,10 +1687,14 @@ def main() -> int:
                     f"report does not record {label}: no /{pattern}/ — update "
                     f"{report.relative_to(ROOT)} from the ratchet JSON"
                 )
-        if measured_on and measured_on in text:
+        report_measured_on = _extract_measured_on(text)
+        if measured_on and report_measured_on == measured_on:
             print(f"PASS: report names measured_on={measured_on}")
         else:
-            fail(f"report does not name measured_on={measured_on}")
+            fail(
+                f"report measured_on={report_measured_on!r} does not match "
+                f"ratchet measured_on={measured_on!r}"
+            )
 
     if fails:
         print(f"\nGATE_RATCHET: FAIL ({len(fails)} problem(s))")

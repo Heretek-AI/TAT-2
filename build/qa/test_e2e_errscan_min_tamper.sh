@@ -35,7 +35,7 @@ else
 fi
 
 # A baseline that merely omits the file (fallback) still floors correctly: run
-# with no minima arg but ratchet present uses 482 floor; here ratchet absent so
+# with no minima arg but ratchet present uses 5 floor; here ratchet absent so
 # errscan_minima.json floors apply. Force fallback by pointing MINIMA at a
 # missing path -> fail closed.
 if "$SCAN" --logdir "$TMP/logs" --minima "$TMP/does-not-exist.json" >/dev/null 2>&1; then
@@ -58,8 +58,8 @@ if [ -f "$ROOT/docs/reports/logs/final/run_tests.log" ] &&
 else
   mkdir -p "$TMP/valid_logs"
   {
-    for _ in $(seq 1 482); do
-      printf 'ERROR: Parameter "fd" is null.\n'
+    for _ in $(seq 1 5); do
+      printf 'ERROR: [save_system] save at user://corrupt.json is unusable (bad); preserved as user://corrupt.json.corrupt-1. Defaults are live for this boot and will not be written.\n'
     done
     printf 'SUMMARY: fails=0\nFINISHED: x\nEXIT: 0\n'
   } >"$TMP/valid_logs/run_tests.log"

@@ -13,10 +13,33 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOCK="${TAT2_GODOT_LOCK:-/tmp/opencode/tat2-godot.lock}"
 OUT="${1:-$ROOT/docs/reports/logs/final}"
+OUT="${OUT%/}"
+if [ -L "$OUT" ] || { [ -e "$OUT" ] && [ ! -d "$OUT" ]; }; then
+  echo "WAVE2_PROBES FAIL output root $OUT is unsafe (symlink or non-directory)" >&2
+  exit 5
+fi
 mkdir -p "$OUT"
 # flock cannot create the lock file if its parent is missing (fresh host).
 mkdir -p "$(dirname "$LOCK")"
 LOG="$OUT/wave2_probes.log"
+if [ -n "${TAT2_STAGE_LOG:-}" ]; then
+  rel_stage="${TAT2_STAGE_LOG#"$OUT"/}"
+  if [ "$TAT2_STAGE_LOG" != "$OUT/$rel_stage" ] || [ -z "$rel_stage" ] || [ "$rel_stage" = "." ] || [ "$rel_stage" = ".." ]; then
+    echo "WAVE2_PROBES FAIL unsafe TAT2_STAGE_LOG=$TAT2_STAGE_LOG" >&2
+    exit 5
+  fi
+  case "$rel_stage" in
+  */*)
+    echo "WAVE2_PROBES FAIL nested TAT2_STAGE_LOG=$TAT2_STAGE_LOG" >&2
+    exit 5
+    ;;
+  esac
+  LOG="$TAT2_STAGE_LOG"
+fi
+if [ -L "$LOG" ] || { [ -e "$LOG" ] && [ ! -f "$LOG" ]; }; then
+  echo "WAVE2_PROBES FAIL log $LOG is unsafe (symlink/non-regular)" >&2
+  exit 5
+fi
 # Append, never truncate: the final runner writes its FINAL_GATE/COMMAND/CWD/
 # STARTED header to this same file before invoking us, and `: >"$LOG"` wiped
 # that provenance while the gate still passed.

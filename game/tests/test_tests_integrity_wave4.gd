@@ -12,10 +12,11 @@ extends SceneTree
 ##      synthetic logs — clean passes, a novel error class fails closed,
 ##      fd-null fails (no blanket allowance), teardown noise still passes,
 ##      and a non-124 exit still fails.
-##   3. Errscan allowlist (H-H29b): ceilings still sum to 33/2/580, every entry
+##   3. Errscan allowlist (H-H29b): ceilings still sum to 33/2/10, every entry
 ##      compiles, a novel error class matches no entry, and the hud.gd
 ##      deferred-call line is GONE (integration removed it after verifying 0
-##      occurrences: the UI lane fixed the root cause with a WeakRef).
+##      occurrences: the UI lane fixed the root cause with a WeakRef); Batch D
+##      removed the 570 eliminated INF-C01 font errors (580->10).
 ##   4. Hearing edges (#348): pass exhaustion is counted once at the 8th
 ##      admission on every exit path; a <5 cm wall behind a portal blocks; a
 ##      wall beyond `to` is never queried (gap/tail cast starts never pass
@@ -257,9 +258,10 @@ func _test_allowlist_novel_class() -> void:
 			hud_max = int(parts[1])
 	_check(ok, "H-H29b every allowlist entry parses with a compiling regex",
 		"H-H29b allowlist has a malformed entry")
-	_check(int(sums.get("e2e", -1)) == 33 and int(sums.get("e2e_a2", -1)) == 2 and int(sums.get("run_tests", -1)) == 580,
+	# Batch D (2026-12-06): reviewed removal of the 570 eliminated INF-C01 font errors (580 -> 10: 3 + 5 + 1 + 1).
+	_check(int(sums.get("e2e", -1)) == 33 and int(sums.get("e2e_a2", -1)) == 2 and int(sums.get("run_tests", -1)) == 10,
 		"H-H29b ceilings unchanged (e2e=%s e2e_a2=%s run_tests=%s)" % [str(sums.get("e2e")), str(sums.get("e2e_a2")), str(sums.get("run_tests"))],
-		"H-H29b ceiling sums moved: %s (want e2e=33 e2e_a2=2 run_tests=580)" % str(sums))
+		"H-H29b ceiling sums moved: %s (want e2e=33 e2e_a2=2 run_tests=10)" % str(sums))
 	var novel: String = "ERROR: Quantum flux capacitor breached at 0x Novelty"
 	var masked: bool = false
 	for re: RegEx in regexes:

@@ -100,6 +100,19 @@ if [ -L "$OUT" ] || [ ! -d "$OUT" ]; then
   printf 'FINAL_GATES FAIL output root %s is not a real directory; refusing\n' "$OUT" >&2
   exit 5
 fi
+# Acquire a non-blocking exclusive runner-level lock on ${LOCK}.runner (NOT
+# $LOCK, which inner runtime_smoke.sh/p0b_capture.sh/probe invocations take)
+# before opening or truncating any output log.
+RUNNER_LOCK="${LOCK}.runner"
+if [ -L "$RUNNER_LOCK" ] || { [ -e "$RUNNER_LOCK" ] && [ ! -f "$RUNNER_LOCK" ]; }; then
+  printf 'FINAL_GATES FAIL runner lock %s is unsafe (symlink/non-regular); refusing\n' "$RUNNER_LOCK" >&2
+  exit 5
+fi
+exec 9>"$RUNNER_LOCK" || exit 2
+if ! flock -n 9; then
+  printf 'FINAL_GATES BLOCKED: another run_final_gates.sh holds %s.\n' "$RUNNER_LOCK" >&2
+  exit 2
+fi
 cd "$ROOT" || exit 2
 # Round-3 shared marker-gated-acceptance predicate (same rule as the
 # e2e_errscan.sh scanner): a 310/311 e2e summary is accepted at the gate only
@@ -212,10 +225,29 @@ _gate_body() { # <name> <log> <command...> — sets GATE_CODE
   local log="${2:?gate log path}"
   shift 2
   local log_rel
-  _open_log "$name" "$log" "$@"
-  "$@" >>"$log" 2>&1
+  if ! _safe_output_file "$log"; then
+    say "FINAL_GATES FAIL gate=$name log=$log is unsafe (symlink/hardlink/non-regular); refusing to open it"
+    exit 5
+  fi
+  rm -f -- "$log"
+  local stage_log="${log}.running.$$"
+  rm -f -- "$stage_log"
+  _open_log "$name" "$stage_log" "$@"
+  export TAT2_STAGE_LOG="$stage_log"
+  "$@" >>"$stage_log" 2>&1
   GATE_CODE=$?
-  _finish_log "$log" "$GATE_CODE"
+  unset TAT2_STAGE_LOG
+  _finish_log "$stage_log" "$GATE_CODE"
+  if ! _safe_output_file "$log"; then
+    say "FINAL_GATES FAIL gate=$name log=$log is unsafe (symlink/hardlink/non-regular); refusing to open it"
+    rm -f -- "$stage_log"
+    exit 5
+  fi
+  if ! mv -f -- "$stage_log" "$log"; then
+    say "FINAL_GATES FAIL gate=$name could not publish log=$log"
+    rm -f -- "$stage_log"
+    exit 5
+  fi
   log_rel="${log#"$ROOT"/}"
   GATE_COUNT=$((GATE_COUNT + 1))
   printf '%s\texit=%d\t%s\n' "$name" "$GATE_CODE" "$log_rel" >>"$SUMMARY"
@@ -400,9 +432,9 @@ gate_marker wave2_probes "$OUT/wave2_probes.log" \
 # the candle emissive census (~35 s). Own gate, so it runs exactly once.
 # It used to idle forever: the ScriptTree probe defined `_run()` but had no
 # `_initialize()`, so the wrapper's 600 s timeout was the only thing that
-# ended it (fixed 2026-12-02 — `DEN_UI PASS checks=10`).
+# ended it (fixed 2026-12-02; Wave 5 `16caf838` added the 11th check — `DEN_UI PASS checks=11`).
 gate_marker probe_den_ui "$OUT/probe_den_ui.log" \
-  "DEN_UI PASS checks=10" \
+  "DEN_UI PASS checks=11" \
   timeout 300 flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_ui.gd
 
@@ -559,8 +591,9 @@ gate_marker e2e_p2 "$OUT/e2e_p2.log" \
 
 # Engine-error scan over the three big Godot logs. `build/qa/e2e_errscan.sh`
 # pins an explicit allowlist with per-message maxima and per-log ceilings
-# (e2e 31 / e2e_a2 1 / run_tests 482). Any new `ERROR:` message fails, and a
-# count above a ceiling fails; a lower count is fine.
+# (e2e 33 / e2e_a2 2 / run_tests 10; minima 31 / 0 / 5). Any new `ERROR:`
+# message fails, and a count above a ceiling fails; a lower count (down to the
+# tamper minimum) is fine.
 gate_marker e2e_errscan "$OUT/e2e_errscan.log" "E2E_ERRSCAN PASS" \
   bash build/qa/e2e_errscan.sh --logdir "$OUT"
 

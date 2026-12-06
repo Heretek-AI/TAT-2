@@ -28,6 +28,9 @@ const FALLBACK_SLIDE_DOUBLE_M: float = -2.75
 const SINGLE_LEAF_GLB := "res://assets/ue/Content/Art/Environment/VaultDoors/SM_VaultLargeA_Door.glb"
 const SINGLE_WHEEL_GLB := "res://assets/ue/Content/Art/Environment/VaultDoors/SM_VaultLargeA_Wheel.glb"
 const DOUBLE_LEAF_GLB := "res://assets/ue/Content/Art/Environment/Bank/SM_VaultDoor.glb"
+const SINGLE_LEAF_UE_MESH := "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door"
+const SINGLE_WHEEL_UE_MESH := "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wheel"
+const DOUBLE_LEAF_UE_MESH := "/Game/Art/Environment/Bank/SM_VaultDoor"
 
 ## PORT_DECISION: the runtime door builds leaves + blocker only. Static wall
 ## frames (`SM_VaultLargeA_Wall`, `SM_VaultDoor_B`) stay visible/collidable in
@@ -129,14 +132,14 @@ func _build() -> void:
 	_leaf_root.name = "VaultLeaf"
 	add_child(_leaf_root)
 	if variant_name_is_double():
-		_build_leaf(_leaf_root, DOUBLE_LEAF_GLB, Vector3(-0.7, 1.6, 0.0))
+		_build_leaf(_leaf_root, DOUBLE_LEAF_GLB, Vector3(-0.7, 1.6, 0.0), DOUBLE_LEAF_UE_MESH)
 		_leaf_b = Node3D.new()
 		_leaf_b.name = "VaultLeafB"
 		add_child(_leaf_b)
-		_build_leaf(_leaf_b, DOUBLE_LEAF_GLB, Vector3(0.7, 1.6, 0.0))
+		_build_leaf(_leaf_b, DOUBLE_LEAF_GLB, Vector3(0.7, 1.6, 0.0), DOUBLE_LEAF_UE_MESH)
 	else:
-		_build_leaf(_leaf_root, SINGLE_LEAF_GLB, Vector3(0.0, 1.6, 0.0))
-		_wheel = _try_mesh(SINGLE_WHEEL_GLB, Vector3(0.0, 1.6, 0.25))
+		_build_leaf(_leaf_root, SINGLE_LEAF_GLB, Vector3(0.0, 1.6, 0.0), SINGLE_LEAF_UE_MESH)
+		_wheel = _try_mesh(SINGLE_WHEEL_GLB, Vector3(0.0, 1.6, 0.25), SINGLE_WHEEL_UE_MESH)
 		if _wheel != null:
 			_wheel.name = "VaultWheel"
 			_leaf_root.add_child(_wheel)
@@ -158,15 +161,15 @@ func variant_name_is_double() -> bool:
 	return variant == "double" or variant == "double_always_open"
 
 
-func _build_leaf(host: Node3D, glb: String, offset: Vector3) -> void:
-	var inst: Node3D = _try_mesh(glb, offset)
+func _build_leaf(host: Node3D, glb: String, offset: Vector3, ue_path: String = "") -> void:
+	var inst: Node3D = _try_mesh(glb, offset, ue_path)
 	if inst == null:
 		return
 	inst.name = "VaultLeafMesh"
 	host.add_child(inst)
 
 
-func _try_mesh(glb: String, offset: Vector3) -> Node3D:
+func _try_mesh(glb: String, offset: Vector3, ue_path: String = "") -> Node3D:
 	if not ResourceLoader.exists(glb):
 		return null
 	var packed: PackedScene = ResourceLoader.load(glb) as PackedScene
@@ -177,8 +180,37 @@ func _try_mesh(glb: String, offset: Vector3) -> Node3D:
 		if is_instance_valid(inst):
 			inst.free()
 		return null
+	var bound_mesh: Mesh = _bound_mesh_for(ue_path)
+	if ue_path != "":
+		_apply_bound_mesh(inst, bound_mesh, ue_path)
 	(inst as Node3D).position = offset
 	return inst as Node3D
+
+
+func _bound_mesh_for(ue_path: String) -> Mesh:
+	if ue_path == "" or not is_inside_tree():
+		return null
+	var loader: Node = get_tree().get_first_node_in_group("level_loader")
+	if loader == null or not loader.has_method("_get_mesh_and_shape"):
+		return null
+	var info_v: Variant = loader.call("_get_mesh_and_shape", ue_path)
+	if info_v is Dictionary:
+		return (info_v as Dictionary).get("mesh") as Mesh
+	return null
+
+
+func _apply_bound_mesh(node: Node, bound_mesh: Mesh, ue_path: String) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if bound_mesh != null:
+			mi.mesh = bound_mesh
+			mi.material_override = null
+			for s: int in range(mi.get_surface_override_material_count()):
+				mi.set_surface_override_material(s, null)
+		if ue_path != "":
+			mi.set_meta("ue_mesh", ue_path)
+	for child: Node in node.get_children():
+		_apply_bound_mesh(child, bound_mesh, ue_path)
 
 
 func _apply_open_pose() -> void:

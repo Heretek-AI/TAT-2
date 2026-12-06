@@ -17,6 +17,16 @@ Ground-truth ingest of the `37:35.75` official Steam `Vault Heist` (`Steal Warbu
 - **SF-05 (MEDIUM) — Sequential Post-Match Flow:** Official Steam build transitions `2ND FLOOR EXIT` portal → black spectate screen → `LOADING...` → `MISSION SUCCESS!` haul screen → `XP BREAKDOWN` (`Level 4`, `94/500 → 244/500`) → Den return. Port (`game/src/ui/hud.gd:2502-2516`, `game/src/ui/post_match_ui.gd:200-286`) uses an inline `PostMatchPanel` with an optional `XP BREAKDOWN` modal.
 - **SF-06 / SF-10 (MEDIUM–HIGH) — Carry/Drop (`[LT] DROP`) & Goo Pipes (`[X] TURN VALVE`):** `game/src/player/thief_character.gd:3520-3524` (`_is_carrying()`) has no physical prop carry/drop (`[LT] DROP`, `KF091`), and `game/src/devices/device_layer.gd:35-38` leaves `"goo_pipe"` as a deferred data-only marker (`KF110`, `#278`).
 
+## Final Remediation Batch D — Full 72-Gate Sign-Off (`84d35ccb`, 2026-12-06)
+
+- **Resolved (`docs/final-remediation-batch-d`):**
+  - `goo_pipe.gd` & `vault_door.gd`: bound authored `mesh_materials.json` PBR materials via `LevelLoader._get_mesh_and_shape`, clearing `A2-WHITE`.
+  - `e2e_s2_cleanout.gd`: `S2-19` updated per `AGENTS.md` Rule 3 to accept blank cells on absent Matchmaking/Co-op rows matching UE 5.5 / Steam `KF105` ground truth.
+  - `probe_turret_tracking.gd`: `SPOTTED_COLOR` aligned with `security_turret.gd` orange/amber beam colour (`#337`); `probe_den_ui` aligned at `DEN_UI PASS checks=11 fails=0` across runner, ratchet checker, and `tools/gate_ratchet.json`.
+  - `run_final_gates.sh`: `_gate_body` stages logs to `${log}.running` and atomically moves after `_safe_output_file`.
+  - `e2e_errscan`: lockstep reduction (`run_tests` ceiling `580 -> 10`, tamper min `482 -> 5`, `LARGE_LOG_MIN_LINES["run_tests"]` `3000 -> 1800`) documenting Wave 0 `INF-C01` (`ce6c7d50`) eliminating all `570` font `ERROR:` lines.
+- **Full 72-gate serial verification (`84d35ccb`):** `FINAL_GATES PASS head=84d35ccb1b679a0dde3f8b4f184c1b585ad88212 gates=72` (`72 / 72` `exit=0`; `compile` `323 / 0`; `run_tests` `408` PASS / `0` FAIL; `m2` `22` PASS / `0` FAIL; `e2e` `311 / 311`; `e2e_a2` `22 / 22`; `e2e_p2` `17 / 17`, `unexpected_fail=0`; `e2e_errscan` `e2e=32/33 e2e_a2=1/2 run_tests=10/10 new=0`; `audit` `12664/12703`, `AUDIT PASS`; `texture_cap` `offenders: 0`; `string_audit` `routed=387 authored=282 invented=105`; `gate_ratchet` `GATE_RATCHET: PASS`). Full report: `docs/reports/wave6-final-remediation-20261205.md`. `make run` not verified (no human watcher).
+
 ## Final Remediation Batch C — Audit LOW (`H-L01`–`H-L10`) & Wave 5 Carried (2026-12-06)
 
 - **Resolved (`feat/final-remediation-batch-c`):**

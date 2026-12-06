@@ -12,9 +12,10 @@ Covers, against the live tree (stdlib only, no Godot):
 * M27-open: escape_gate.gd + den_interactables are pinned in the string audit
   (EXTRA_FILES, EXTRA_FILE_NAMES, den-gated dict/call-literal scan); dead
   `if False` / `--expressions` are gone; the 112 ceiling is measured+documented
-  (live invented <= 112, gate passes); gate_ratchet measured_on is d7fdfda
-  (hex-format pin + wave5-report evidence binding; no local git-object lookup
-  so a post-squash main clone passes).
+  (live invented <= 112, gate passes); wave5 report preserves d7fdfda and
+  gate_ratchet measured_on stays hex-formatted + bound to its resolved
+  docs/reports/ evidence report with Wave 5 compile/run_tests floors >= 317/402
+  (no local git-object lookup so a post-squash main clone passes).
 * M28: the retired w7e 25-marker census is pinned at data level (14/10/1);
   zero flatpak invocations under build/qa; every `set +e` sits in cleanup();
   the script triage covers every unreferenced script (no silent orphans).
@@ -245,24 +246,49 @@ def main() -> int:
     m = re.search(r"invented=(\d+)", proc.stdout)
     check(m is not None and int(m.group(1)) <= 112, "live invented within 112")
     ratchet = json.loads((ROOT / "tools/gate_ratchet.json").read_text())
-    check(ratchet["measured_on"] == "d7fdfda", "measured_on is d7fdfda")
-    # PR #350: no local-object lookup. d7fdfda is the pre-squash integration
-    # head, so a fresh main clone legitimately lacks that object; requiring
-    # `git cat-file -e` fails a correct tree (and shells out to a partial-path
-    # `git` on request data). Tamper-proofing stays via the format pin plus
-    # the evidence-report chain: the value must also name the head the wave5
-    # report's §4 ratchet row was measured on.
-    check(
-        re.fullmatch(r"[0-9a-f]{7,40}", str(ratchet.get("measured_on", "")))
-        is not None,
-        "measured_on is a hex commit id (got=%s)"
-        % str(ratchet.get("measured_on", "<missing>")),
-    )
     wave5_report = (ROOT / "docs/reports/wave5-20261205.md").read_text()
     check(
-        str(ratchet.get("measured_on", "")) != ""
-        and str(ratchet["measured_on"]) in wave5_report,
-        "measured_on is bound to the wave5 evidence report (no local git-object lookup)",
+        "d7fdfda" in wave5_report,
+        "wave5 report preserves historical measured_on=d7fdfda",
+    )
+    # PR #350 + Batch D: no local-object lookup. Pre-squash/wave heads may be
+    # absent in a fresh main clone; requiring `git cat-file -e` fails a correct
+    # tree (and shells out to a partial-path `git` on request data).
+    # Tamper-proofing stays via the hex format pin, safe resolution under
+    # docs/reports/, report evidence binding, and non-lowering Wave 5 floors.
+    measured_on = str(ratchet.get("measured_on", ""))
+    check(
+        re.fullmatch(r"[0-9a-f]{7,40}", measured_on) is not None,
+        "measured_on is a hex commit id (got=%s)" % (measured_on or "<missing>"),
+    )
+    reports_root = (ROOT / "docs" / "reports").resolve()
+    report_rel = str(ratchet.get("report", ""))
+    report_candidate = ROOT / report_rel if report_rel else None
+    report_safe = (
+        report_candidate is not None
+        and not Path(report_rel).is_absolute()
+        and ".." not in Path(report_rel).parts
+        and not report_candidate.is_symlink()
+        and report_candidate.is_file()
+        and report_candidate.resolve().is_relative_to(reports_root)
+    )
+    check(
+        report_safe,
+        "gate_ratchet report resolves safely under docs/reports/ (got=%r)"
+        % report_rel,
+    )
+    report_text = report_candidate.read_text() if report_safe and report_candidate else ""
+    check(
+        measured_on != "" and measured_on in report_text,
+        "measured_on is bound to gate_ratchet.report (no local git-object lookup)",
+    )
+    gates_obj = ratchet.get("gates", {}) if isinstance(ratchet.get("gates"), dict) else {}
+    compile_checked = int(gates_obj.get("compile", {}).get("checked", 0))
+    run_tests_passes = int(gates_obj.get("run_tests", {}).get("passes", 0))
+    check(
+        compile_checked >= 317 and run_tests_passes >= 402,
+        "Wave 5 compile/run_tests floors never lowered (got compile=%d run_tests=%d)"
+        % (compile_checked, run_tests_passes),
     )
 
     # ------------------------------------------------------------- M28 ------

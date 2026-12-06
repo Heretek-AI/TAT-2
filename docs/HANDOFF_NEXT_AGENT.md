@@ -1,5 +1,21 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-06 — Final Remediation Batch D — Full 72-Gate Sign-Off (`84d35ccb`)
+
+- **Branch / HEAD:** `docs/final-remediation-batch-d` at `84d35ccb` (`84d35ccb1b679a0dde3f8b4f184c1b585ad88212`).
+- **Resolved:**
+  - `goo_pipe.gd` & `vault_door.gd`: bound authored `mesh_materials.json` PBR materials via `LevelLoader._get_mesh_and_shape` (clearing `A2-WHITE`).
+  - `e2e_s2_cleanout.gd`: `S2-19` updated per `AGENTS.md` Rule 3 to accept blank cells on absent Matchmaking/Co-op rows (`KF105`).
+  - `probe_turret_tracking.gd`: aligned `SPOTTED_COLOR` (`#337`); `probe_den_ui` aligned at `DEN_UI PASS checks=11` across runner, ratchet checker, and `tools/gate_ratchet.json`; `run_final_gates.sh` `_gate_body` uses atomic `.running` staging.
+  - Lockstep `e2e_errscan` reduction (`run_tests` ceiling `580 -> 10`, tamper min `482 -> 5`, `LARGE_LOG_MIN_LINES["run_tests"]` `3000 -> 1800`) documenting Wave 0 `INF-C01` eliminating all `570` font `ERROR:` lines.
+- **Full 72-Gate Serial Run (verbatim, `84d35ccb`, `pgrep -a -i godot` empty):**
+  - `bash build/qa/run_final_gates.sh` → `FINAL_GATES PASS head=84d35ccb1b679a0dde3f8b4f184c1b585ad88212 gates=72` (`72 / 72` `exit=0`).
+  - `compile`: `scripts checked: 323, broken: 0`; `run_tests`: `SUMMARY: fails=0` (`408` `^PASS:`); `m2`: `M2_SUMMARY: fails=0` (`22` `^PASS:`); `e2e`: `SUMMARY: fails=0 passed=311 total=311`; `e2e_a2`: `SUMMARY: fails=0 passed=22 total=22`; `e2e_p2`: `P2_SUMMARY: expected_fail=0 expected_delta=0 fixed=0 unexpected_fail=0` (`17 / 17`).
+  - `e2e_errscan`: `E2E_ERRSCAN PASS e2e=32/33 e2e_a2=1/2 run_tests=10/10 new=0`.
+  - `gate_manifest`: `GATE_MANIFEST: tracked=185 reachable=147 retired=38 orphans=0`; `audit`: `12664/12703`, `AUDIT PASS`; `texture_cap`: `capped: 803`, `offenders: 0`; `string_audit`: `UI_STRINGS total=387 routed=387 authored=282 routed_authored=282 invented=105`; `literal_greps`: `files=130 sh_files=60`, `code_hits=0`; `probe_geometry_placement`: `GEOM_PROBE checks=9 fails=0`; `probe_den_ui`: `DEN_UI PASS checks=11 fails=0`.
+- **Ratchet (`tools/gate_ratchet.json`, `measured_on=84d35ccb`):** raised `compile.checked 317 -> 323`, `run_tests.passes 402 -> 408`, `m2.passes 21 -> 22`, `gate_manifest 179/141 -> 185/147`, `literal_greps.sh_files 57 -> 60`, `probe_geometry_placement.checks 7 -> 9`, `string_audit.authored 199 -> 282` / `routed 311 -> 387` (`invented` max `112`). Full report: `docs/reports/wave6-final-remediation-20261205.md`.
+- **Not verified:** `make run` (no human watcher).
+
 ## Session 2026-12-06 — Final Remediation Batch C (`H-L01`–`H-L10` & Wave 5 Carried)
 
 - **Branch:** `feat/final-remediation-batch-c` (from `origin/main` `0f6675d8`)

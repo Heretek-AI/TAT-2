@@ -507,6 +507,27 @@ static func _door_world_aabb(door: Node3D) -> AABB:
 	return out if found else AABB()
 
 
+## True when a swinging door's leaf has actually cleared its collision-disable
+## angle (rather than merely having `is_open` toggled at swing start).
+## Synthetic test doors without `_leaf_disabled` fall back to `is_open`.
+static func _door_is_acoustically_open(door: Node3D) -> bool:
+	var leaf_disabled_v: Variant = door.get("_leaf_disabled")
+	if leaf_disabled_v is bool:
+		if not (leaf_disabled_v as bool):
+			return false
+		if door.has_method("should_disable_leaf") and door.has_method("open_angle_deg"):
+			if not bool(door.call("should_disable_leaf", float(door.call("open_angle_deg")))):
+				return false
+		var bodies_v: Variant = door.get("_leaf_bodies")
+		if bodies_v is Array and not (bodies_v as Array).is_empty():
+			for b_var: Variant in bodies_v as Array:
+				if b_var is CollisionObject3D and is_instance_valid(b_var) and (b_var as CollisionObject3D).collision_layer != 0:
+					return false
+		return true
+	var open_v: Variant = door.get("is_open")
+	return open_v is bool and (open_v as bool)
+
+
 ## Name of a closed swinging door at `point`, or "" when the doorway is open (or
 ## the door class is not loaded). `swinging_doors` is the runtime group name the
 ## loader and audio layer already publish (AGENTS rule 7).
@@ -522,9 +543,7 @@ static func closed_door_at(point: Vector3) -> String:
 		var door: Node3D = node as Node3D
 		if door == null or not is_instance_valid(door):
 			continue
-		var open_v: Variant = door.get("is_open")
-		var is_open: bool = open_v is bool and open_v == true
-		if is_open:
+		if _door_is_acoustically_open(door):
 			continue
 		if door.global_position.distance_to(point) > DOOR_GATE_RADIUS_M:
 			var extent: AABB = _door_world_aabb(door)

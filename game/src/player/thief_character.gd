@@ -988,12 +988,18 @@ func can_act() -> bool:
 		return false
 	if staggered or stagger_active:
 		return false
-	var hud_node: Node = _find_hud()
-	if hud_node != null and hud_node.has_method("is_clue_reader_open") and bool(hud_node.call("is_clue_reader_open")):
-		return false
-	if _input_ctx != null and _input_ctx.has_method("blocks_gameplay") and bool(_input_ctx.call("blocks_gameplay")):
+	if _is_gameplay_modal_open():
 		return false
 	return true
+
+
+func _is_gameplay_modal_open() -> bool:
+	var hud_node: Node = _find_hud()
+	if hud_node != null and hud_node.has_method("is_clue_reader_open") and bool(hud_node.call("is_clue_reader_open")):
+		return true
+	if _input_ctx != null and _input_ctx.has_method("blocks_gameplay") and bool(_input_ctx.call("blocks_gameplay")):
+		return true
+	return false
 
 
 ## Resolve the live HUD (mission-owned first, then the "hud" group) without
@@ -1048,8 +1054,12 @@ func _enter_downed() -> void:
 	# an interaction started before the KO. Clear the full stagger state (timer
 	# + variant flags), the hold clock, and the astral movement mode.
 	end_stagger()
+	_interact_hold_ms = -1
 	_interact_hold_sec = -1.0
-	astral_active = false
+	_hold_target = null
+	_hold_required_sec = 0.0
+	interact_hold_progress = 0.0
+	_end_astral()
 	# PORT_DECISION #338: a held prop cannot ride the KO presentation; drop it.
 	if carried_prop != null:
 		drop_carried_prop()
@@ -1750,12 +1760,12 @@ func _physics_process(delta: float) -> void:
 	_track_fall_state()
 	_tick_gamepad_look(delta)
 
-	# Modal gate (lockpick / map / mission letter / ping radial): the authored
-	# GA_Lockpick disables Movement, Look, Interaction and ToolEquipping through
-	# four Status.* tags; MAP/LETTER/PING have no authored tag set, so InputContext
-	# mirrors the shipped effect (nothing runs under the overlay). Look is handled
-	# above so a modal that keeps look (none today) still turns the camera.
-	if _input_ctx != null and _input_ctx.has_method("blocks_gameplay") and bool(_input_ctx.call("blocks_gameplay")):
+	# Modal gate (lockpick / map / mission letter / ping radial / clue reader):
+	# the authored GA_Lockpick disables Movement, Look, Interaction and
+	# ToolEquipping through four Status.* tags; MAP/LETTER/PING/CLUE_READER
+	# mirror the shipped effect (nothing runs under the overlay). Look is
+	# handled above so a modal that keeps look still turns the camera.
+	if _is_gameplay_modal_open():
 		velocity.x = move_toward(velocity.x, 0.0, 40.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 40.0 * delta)
 		if not is_on_floor():
@@ -3921,7 +3931,9 @@ func apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = 
 	_set_stagger_variant(variant, true)
 	velocity = Vector3.ZERO
 	dash_active = false
+	dash_timer = 0.0
 	dodge_active = false
+	dodge_timer = 0.0
 	# PR #350: a stagger ends the controlled descent through _end_climb_down
 	# so the fall_immunity metadata clears with the flag. Clearing only the
 	# flag left stale immunity: the next free-fall landing skipped damage.
@@ -5698,6 +5710,14 @@ func _update_thief_vision() -> void:
 	thief_vision = thief_vision_on
 	if not is_inside_tree():
 		return
+	# #341: guards belong to both "thief_vision_highlight" and "guards", and
+	# both layers save/restore material_overlay in LIFO order. Enable applies
+	# category highlight then guard silhouette; disable must unwind in reverse
+	# (guard silhouette first, then category highlight) so guards never retain
+	# the red category overlay after Thief Vision turns off.
+	if not thief_vision_on:
+		for g: Node in get_tree().get_nodes_in_group("guards"):
+			XrayOverlay.set_guard_silhouette(g, false)
 	for n: Node in get_tree().get_nodes_in_group("thief_vision_highlight"):
 		if n.has_method("set_xray_highlight"):
 			n.call("set_xray_highlight", thief_vision_on, "")
@@ -5708,8 +5728,9 @@ func _update_thief_vision() -> void:
 	# INF-H04 (KF069): the emerald X-ray guard silhouette shares the same
 	# astral/Vistara toggle as the loot/clue highlights, giving the previously
 	# dead static API a gameplay caller.
-	for g: Node in get_tree().get_nodes_in_group("guards"):
-		XrayOverlay.set_guard_silhouette(g, thief_vision_on)
+	if thief_vision_on:
+		for g: Node in get_tree().get_nodes_in_group("guards"):
+			XrayOverlay.set_guard_silhouette(g, true)
 
 
 # ---------------------------------------------------------------------------

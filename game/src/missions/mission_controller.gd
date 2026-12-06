@@ -1039,18 +1039,34 @@ func start_contract(order: int) -> void:
 	_loaded_level_names = _levels_from_sublevel_paths(sublevels)
 	var ue_level_data: Dictionary = {}
 	var light_budget: int = MobileProfile.max_lights()
-	if level_loader.has_method("load_sublevels_async"):
-		if level_loader.has_signal("load_progress") and loading.has_method("set_progress"):
+	var loader_ref: Node = level_loader
+	if loader_ref.has_method("load_sublevels_async"):
+		if loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
 			var prog_cb: Callable = Callable(loading, "set_progress")
-			if not level_loader.is_connected("load_progress", prog_cb):
-				level_loader.connect("load_progress", prog_cb)
-		var async_res: Variant = await level_loader.call("load_sublevels_async", sublevels, self, light_probe, light_budget)
+			if not loader_ref.is_connected("load_progress", prog_cb):
+				loader_ref.connect("load_progress", prog_cb)
+		var async_res: Variant = await loader_ref.call("load_sublevels_async", sublevels, self, light_probe, light_budget)
+		if not is_instance_valid(self):
+			if is_instance_valid(loader_ref) and is_instance_valid(loading) and loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
+				var prog_cb_freed: Callable = Callable(loading, "set_progress")
+				if loader_ref.is_connected("load_progress", prog_cb_freed):
+					loader_ref.disconnect("load_progress", prog_cb_freed)
+			if is_instance_valid(loading):
+				loading.queue_free()
+			return
 		if async_res is Dictionary:
 			ue_level_data = async_res
-		if level_loader.has_signal("load_progress") and loading.has_method("set_progress"):
+		if is_instance_valid(loader_ref) and loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
 			var prog_cb2: Callable = Callable(loading, "set_progress")
-			if level_loader.is_connected("load_progress", prog_cb2):
-				level_loader.disconnect("load_progress", prog_cb2)
+			if loader_ref.is_connected("load_progress", prog_cb2):
+				loader_ref.disconnect("load_progress", prog_cb2)
+		if bool(ue_level_data.get("aborted", false)) or not bool(ue_level_data.get("valid", true)) or not is_inside_tree():
+			if is_instance_valid(loading):
+				if loading.has_method("finish_loading"):
+					loading.call("finish_loading")
+				else:
+					loading.queue_free()
+			return
 	else:
 		if loading.has_method("set_progress"):
 			# The status text arg is unused: the loading screen prints real progress.
@@ -4216,13 +4232,17 @@ const SPAWN_GROUND_CLEARANCE: float = 0.03
 ## H-H19: horizontal clearance kept from layer-1 geometry when a KO drops the
 ## haul into the world (a 0.7 m loot sphere would otherwise clip a wall).
 const DROPPED_LOOT_CLEARANCE_M: float = 0.35
+## #343 item 2: KO dropped loot casts downward from waist height (~0.8 m above
+## the player's feet) rather than +2.0 m so a low ceiling slab (e.g. 1.90 m)
+## never catches the ray and grounds a quest item onto the ceiling's top.
+const DROPPED_LOOT_GROUND_RAY_UP_M: float = 0.8
 
 
-func _ground_spawn_node(node: Node3D, marker: Vector3, clearance: float = SPAWN_GROUND_CLEARANCE) -> void:
+func _ground_spawn_node(node: Node3D, marker: Vector3, clearance: float = SPAWN_GROUND_CLEARANCE, ray_up: float = 2.0) -> void:
 	var bottom: float = _spawned_mesh_bottom(node)
 	var w3d: World3D = get_world_3d()
 	if w3d != null:
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(marker + Vector3(0.0, 2.0, 0.0), marker + Vector3(0.0, -6.0, 0.0), 1)
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(marker + Vector3(0.0, ray_up, 0.0), marker + Vector3(0.0, -6.0, 0.0), 1)
 		var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
 			var hp: Variant = hit.get("position", null)
@@ -6066,7 +6086,7 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 			slot = _nearest_clear_dropped_loot_slot(ko_pos, base)
 		item.position = slot
 		add_child(item)
-		_ground_spawn_node(item, slot)
+		_ground_spawn_node(item, slot, SPAWN_GROUND_CLEARANCE, DROPPED_LOOT_GROUND_RAY_UP_M)
 		i += 1
 
 

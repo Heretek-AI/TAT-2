@@ -8616,6 +8616,8 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	_build_gc_layers(acc["gc"], acc["gc_leaves"], parent, ctx)
 	_finalize(acc["result"], ctx, total_inst)
 	_log_perf_census(parent, ctx, acc["result"], json_paths)
+	(acc["result"] as Dictionary)["aborted"] = false
+	(acc["result"] as Dictionary)["valid"] = true
 	return acc["result"]
 
 
@@ -8633,12 +8635,23 @@ func _async_parent_alive(parent, stage: String) -> bool:
 	return false
 
 
+func _async_abort_result(acc: Dictionary) -> Dictionary:
+	var res: Dictionary = acc["result"] as Dictionary
+	res["aborted"] = true
+	res["valid"] = false
+	res["abort_stage"] = _async_abort_stage
+	return res
+
+
 func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node = null, max_lights: int = 96, generate_collision: bool = true) -> Dictionary:
 	var _timing: bool = OS.has_environment("TAT_LOAD_TIMING")
 	var _t0: int = Time.get_ticks_msec()
+	_async_abort_stage = ""
 	if _materials_db.is_empty():
 		_load_material_dbs()
 	var acc: Dictionary = _new_accumulator()
+	(acc["result"] as Dictionary)["aborted"] = false
+	(acc["result"] as Dictionary)["valid"] = true
 	_prof_glb_ms = 0
 	_prof_mat_ms = 0
 	_prof_shape_ms = 0
@@ -8674,13 +8687,13 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		load_progress.emit(frac, "Parsing JSON %d/%d..." % [int(progress_state["idx"]), json_paths.size()])
 	_parse_sublevels_with_graph(json_paths, acc, parent, parse_tick)
 	if not _async_parent_alive(parent, "parse"):
-		return acc["result"]
+		return _async_abort_result(acc)
 	if parent.get_tree() != null:
 		await parent.get_tree().process_frame
 		# #341 item 4: the parent may be freed while this frame is awaited; the
 		# next use is `_new_build_ctx(parent, ...)` below, so re-check first.
 		if not _async_parent_alive(parent, "parse"):
-			return acc["result"]
+			return _async_abort_result(acc)
 
 	if _timing:
 		print("LoadTiming parse_ms=", Time.get_ticks_msec() - _t0)
@@ -8712,12 +8725,12 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		_build_one_landscape(landscapes[lc_i], parent, ctx)
 		load_progress.emit(0.5 + 0.02 * float(lc_i + 1) / float(landscapes.size()), "Building terrain %d/%d..." % [lc_i + 1, landscapes.size()])
 		if not _async_parent_alive(parent, "terrain"):
-			return acc["result"]
+			return _async_abort_result(acc)
 		if parent.get_tree() != null:
 			await parent.get_tree().process_frame
 			# #341 item 4: `_build_curbs_from_splines` uses `parent` next.
 			if not _async_parent_alive(parent, "terrain"):
-				return acc["result"]
+				return _async_abort_result(acc)
 	_build_curbs_from_splines(acc["splines"], parent, ctx)
 	_build_guildhall_saferoom_floor(parent, ctx)
 	if _timing:
@@ -8744,13 +8757,13 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		if built % PROGRESS_YIELD_EVERY == 0 or built == items.size():
 			load_progress.emit(0.52 + 0.46 * float(built) / float(maxi(items.size(), 1)), "Batching meshes %d/%d..." % [built, items.size()])
 			if not _async_parent_alive(parent, "draw"):
-				return acc["result"]
+				return _async_abort_result(acc)
 			if parent.get_tree() != null:
 				await parent.get_tree().process_frame
 				# #341 item 4: `_build_gc_layers` / `_finalize` use `parent`
 				# next; abort when it was freed during the awaited frame.
 				if not _async_parent_alive(parent, "draw"):
-					return acc["result"]
+					return _async_abort_result(acc)
 	if _timing:
 		print("LoadTiming draw_ms=", Time.get_ticks_msec() - _t0, " items=", items.size(), " instances=", total_inst, " mesh_ms=", int(ctx.get("perf_mesh_ms", 0)), " build_ms=", int(ctx.get("perf_build_ms", 0)), " glb_ms=", _prof_glb_ms, " mat_ms=", _prof_mat_ms, " shape_ms=", _prof_shape_ms, " downscaled=", downscaled_count)
 	# H-H05 ordering: the generic light plan runs only now, after `_build_volumes`
@@ -8771,13 +8784,13 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		if li % 20 == 0 or li == selection.size() - 1:
 			load_progress.emit(0.99, "Creating lights %d/%d..." % [li + 1, selection.size()])
 			if not _async_parent_alive(parent, "lights"):
-				return acc["result"]
+				return _async_abort_result(acc)
 			if parent.get_tree() != null:
 				await parent.get_tree().process_frame
 				# #341 item 4: the next loop iteration adds into `parent`; abort
 				# before that when it was freed during the awaited frame.
 				if not _async_parent_alive(parent, "lights"):
-					return acc["result"]
+					return _async_abort_result(acc)
 	ctx["light_count"] = lights_added + int(ctx.get("rect_light_count", 0))
 	ctx["gate_light_count"] = forced_lights
 	ctx["light_allocation"] = plan["stats"] as Dictionary
@@ -8794,6 +8807,8 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		acc["result"]["safe_room_links_resolved"] = async_safe_room_resolved
 	_finalize(acc["result"], ctx, total_inst)
 	_log_perf_census(parent, ctx, acc["result"], json_paths)
+	(acc["result"] as Dictionary)["aborted"] = false
+	(acc["result"] as Dictionary)["valid"] = true
 	return acc["result"]
 
 

@@ -1778,6 +1778,8 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 	# 1.01 m. A guard with no claim outside the band still reads RANGED, so the
 	# default role, CHASER_MAX and the 5 s grace are unchanged.
 	var band_min: float = RangedAttack.ideal_band_m().x
+	if combat_role == COMBAT_ROLE_CHASER and not _has_live_chaser_claim(player):
+		combat_role = ""
 	var wants_chaser: bool = combat_role == COMBAT_ROLE_CHASER or dist <= band_min
 	var role: String = _combat_role(player, wants_chaser)
 	if role == COMBAT_ROLE_CHASER:
@@ -1802,6 +1804,20 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 	# Inside the band with LOS but on cooldown: hold position and keep facing.
 	_face_towards(player.global_position)
 	return {"target": global_position, "speed": 0.0}
+
+
+## True when this guard still holds the live Chaser claim in ReactionRoles
+## for `player`. Prevents a stale cached `combat_role` from re-creating a
+## pruned Chaser entry outside the EQS band minimum.
+func _has_live_chaser_claim(player: CharacterBody3D) -> bool:
+	if player == null:
+		return false
+	var key: String = "combat:%d" % player.get_instance_id()
+	var ev: Variant = ReactionRoles._combat.get(key, null)
+	if not (ev is Dictionary):
+		return false
+	var claims: Variant = (ev as Dictionary).get("claims", null)
+	return claims is Dictionary and (claims as Dictionary).has(get_instance_id())
 
 
 ## The authored combat role for this guard (DT_ReactionEvents.Combat: one Chaser

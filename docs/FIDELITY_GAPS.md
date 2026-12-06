@@ -17,6 +17,14 @@ Ground-truth ingest of the `37:35.75` official Steam `Vault Heist` (`Steal Warbu
 - **SF-05 (MEDIUM) — Sequential Post-Match Flow:** Official Steam build transitions `2ND FLOOR EXIT` portal → black spectate screen → `LOADING...` → `MISSION SUCCESS!` haul screen → `XP BREAKDOWN` (`Level 4`, `94/500 → 244/500`) → Den return. Port (`game/src/ui/hud.gd:2502-2516`, `game/src/ui/post_match_ui.gd:200-286`) uses an inline `PostMatchPanel` with an optional `XP BREAKDOWN` modal.
 - **SF-06 / SF-10 (MEDIUM–HIGH) — Carry/Drop (`[LT] DROP`) & Goo Pipes (`[X] TURN VALVE`):** `game/src/player/thief_character.gd:3520-3524` (`_is_carrying()`) has no physical prop carry/drop (`[LT] DROP`, `KF091`), and `game/src/devices/device_layer.gd:35-38` leaves `"goo_pipe"` as a deferred data-only marker (`KF110`, `#278`).
 
+## Final Remediation Batch B — Review Follow-ups `#341`, `#343`, `#348` (2026-12-06)
+
+- **Resolved (`feat/final-remediation-batch-b`):**
+  - `#341`: `thief_character._update_thief_vision` clears guard silhouettes before category restore on disable; `_physics_process` & `can_act()` share `_is_gameplay_modal_open()` including `hud.is_clue_reader_open()`; `test_audio_parity_282_264.gd` awaits `_test_loading_silence`; `test_m2_player.gd` requires `settle_elapsed >= 0.2` and `settle_stable >= 3` with explicit convergence failure.
+  - `#343`: `level_loader.load_sublevels_async` re-checks `_async_parent_alive` around every `await` and marks `aborted = true` / `valid = false`; `mission_controller.start_contract` skips setup on aborted/invalid results; `_spawn_dropped_loot` casts from `0.8 m` waist height to avoid low ceiling slabs; `guard_ai._service_combat` verifies live `ReactionRoles` Chaser claim before keeping `COMBAT_ROLE_CHASER`; `thief_character._enter_downed` clears hold state and calls `_end_astral()`.
+  - `#348`: `hearing_occlusion.closed_door_at` checks `SwingingDoor` actual leaf collision state (`_leaf_disabled` + `should_disable_leaf`) rather than target `is_open`; `thief_character.apply_stagger` clears `dash_timer`/`dodge_timer`; `test_followup_341.gd`, `test_followup_343.gd`, `test_followup_348.gd` registered as suites `186`–`188`.
+- **Gate:** `p3_string_audit.py` (`COVERAGE routed/total=1.0000`), `make check-fast` (`scripts checked: 320, broken: 0`, `SUMMARY: fails=0`, `AUDIT PASS`), `make test-producers`, `make gate-ratchet` (`GATE_RATCHET: PASS`).
+
 ## Wave 0 finite audit loop — inflight findings resolved (2026-12-04)
 
 Wave 0 of `docs/PROMPT_OPENCODE_TEAMWORK_AUDIT_LOOP.md` repaired the

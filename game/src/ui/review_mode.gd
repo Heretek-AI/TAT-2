@@ -158,7 +158,11 @@ func _load_world() -> void:
 	_world_root.add_child(container)
 	_status("Loading %d sublevels in one LevelLoader call..." % existing.size())
 	_update_hud()
-	await loader.call("load_sublevels_async", existing, container, null, MAX_LIGHTS_TOTAL, true)
+	var load_res: Variant = await loader.call("load_sublevels_async", existing, container, null, MAX_LIGHTS_TOTAL, true)
+	if load_res is Dictionary and (bool((load_res as Dictionary).get("aborted", false)) or not bool((load_res as Dictionary).get("valid", true))):
+		push_warning("REVIEW load aborted/invalid for map=%s" % map_id)
+		_loading = false
+		return
 	print("REVIEW loader done nodes=", container.get_child_count())
 	Tagger.apply_tags(container)
 	print("REVIEW tagged")

@@ -8226,6 +8226,9 @@ func _initialize() -> void:
 		["183", "Wave5 systems/audio/input H-M06-open/H-M07/H-M08/H-M09-open/H-M10/H-M11: monitor/blur/FOV carries, horn tree, mix/census, AEM/IBL defaults, modal defer + lockpick tags, progression readers", "res://tests/test_w5_systems_audio_input.gd", "W5_SYSTEMS_SUMMARY: fails=0"],
 		["184", "Wave5 player/AI MEDIUMs H-M12..H-M16: dash slot-5 binding/reticle/viewmodel, climb-down/senses wiring + fall_immunity, live player_tools.json census, witness-cap prune, marker/VFX contract", "res://tests/probe_player_ai_wave5.gd", "PROBE_PLAYER_AI_W5 checks="],
 		["185", "Wave5 interact/missions/UI H-M17-M24: container loot_tag, stash re-prompt, carry provenance, highlight policy, gramophone verb, crank refresh + wrap, respawn window", "res://tests/test_interact_missions_ui_wave5.gd", "W5_INTERACT_MISSIONS_UI_SUMMARY: fails=0"],
+		["186", "Batch B #341 followups: xray overlay restore order, clue-reader physics gate, KO hold/astral, dash/dodge overlap", "res://tests/test_followup_341.gd", "FOLLOWUP_341_SUMMARY: fails=0"],
+		["187", "Batch B #343 followups: async level abort guard, KO dropped loot ceiling grounding", "res://tests/test_followup_343.gd", "FOLLOWUP_343_SUMMARY: fails=0"],
+		["188", "Batch B #348 followups: chaser pruned claim, hearing portal/door edges, spotlight cache invalidation", "res://tests/test_followup_348.gd", "FOLLOWUP_348_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -8248,7 +8251,8 @@ func _initialize() -> void:
 		# their own self-declared summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
 		var w2_suite_id: int = int(str(w2_suite[0]))
 		var w2_needs_strict: bool = (w2_suite_id >= 154 and w2_suite_id <= 160) \
-			or (w2_suite_id >= 162 and w2_suite_id <= 181)
+			or (w2_suite_id >= 162 and w2_suite_id <= 181) \
+			or w2_suite_id >= 186
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \
 			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)

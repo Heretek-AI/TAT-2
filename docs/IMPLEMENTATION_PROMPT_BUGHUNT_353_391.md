@@ -275,18 +275,18 @@ tools/
 ### M12 — Final Serialized Gate Verification, Docs Update & PR Delivery `[OpenCode + DeepSeek V4.1 1017]`
 - **Do:**
   1. Register all new `game/tests/test_bughunt_m*.gd` suites in `game/tests/run_tests.gd` (with strict `M0X_SUMMARY: fails=0` matchers).
-  2. Confirm `pgrep -a -i godot` is empty, then run the serialized gate suite once per PR batch, and — before declaring M12 sign-off — run the full serial gate pipeline on the final revision (never wrapped in an outer `flock`; the runner manages its own lock):
+  2. Update `docs/FIDELITY_GAPS.md` and `docs/HANDOFF_NEXT_AGENT.md` with verbatim outputs and **commit the documentation first** — any docs commit after the gates changes HEAD, so a gate run recording the earlier HEAD cannot satisfy the final-revision requirement. Do not edit tracked files after step 3 without re-running it.
+  3. Confirm `pgrep -a -i godot` is empty, then run the serialized gate suite once per PR batch, and — before declaring M12 sign-off — run the full serial gate pipeline on the final (post-docs-commit) revision (never wrapped in an outer `flock`; the runner manages its own lock). Record the gate output outside tracked files (gitignored logs / run dir only), never by committing it:
      ```bash
      python3 build/qa/w9/p3_string_audit.py
      make check-fast
      make test-producers
      make gate-ratchet
      build/qa/run_final_gates.sh
-     build/qa/poststamp_gate_ratchet.sh
+     bash build/qa/poststamp_gate_ratchet.sh
      python3 tools/check_gate_ratchet.py --require-logs
      ```
      Sign-off is invalid without the `run_final_gates.sh` result for the final revision.
-  3. Update `docs/FIDELITY_GAPS.md` and `docs/HANDOFF_NEXT_AGENT.md` with verbatim outputs.
   4. Open PRs with `Closes #<N>` for every fixed issue, verify `git status --short` has zero stray/extracted files and zero `/home/...` paths, and resolve all PR review threads before merging.
 - **Acceptance:**
   ```bash
@@ -294,7 +294,7 @@ tools/
   make test-producers   # exit 0
   make gate-ratchet     # GATE_RATCHET: PASS
   build/qa/run_final_gates.sh   # FINAL_GATES PASS on the final revision (no outer flock)
-  build/qa/poststamp_gate_ratchet.sh
+  bash build/qa/poststamp_gate_ratchet.sh
   python3 tools/check_gate_ratchet.py --require-logs   # strict local verification incl. final logs
   ```
 

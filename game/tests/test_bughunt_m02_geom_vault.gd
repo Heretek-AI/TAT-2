@@ -188,9 +188,9 @@ func _test_353_collision_sphere_and_capsule() -> void:
 		var bc: Vector3 = box_tris[i + 2]
 		var bn: Vector3 = (bb - ba).cross(bc - ba)
 		var btc: Vector3 = (ba + bb + bc) / 3.0
-		var b_out: Vector3 = btc - Vector3(
-			clampf(btc.x, -1.0, 1.0), clampf(btc.y, -2.0, 2.0), clampf(btc.z, -3.0, 3.0)
-		)
+		# Box is centered at Vector3.ZERO (fixture above), so centroid-from-center
+		# is a nonzero outward direction; clamped-centroid would be zero here.
+		var b_out: Vector3 = btc - Vector3.ZERO
 		if bn.length_squared() > 1e-10 and bn.dot(b_out) > 0.0:
 			box_wrong += 1
 	_check(
@@ -642,7 +642,8 @@ func _test_367_device_layer_vault_dedup(holder: Node3D) -> void:
 		"#367 variant policy wrong: open-pick=%s closed-pick=%s"
 		% [str(picked_open.get("id", "")), str(picked_closed.get("id", ""))]
 	)
-	var req_open: Dictionary = closed_rec.duplicate()
+	var req_open: Dictionary = open_rec.duplicate()
+	req_open["id"] = "m02/v/o-req"
 	req_open["require_variant"] = "SV_Quest_Tower_On"
 	var req_cluster: Array = [closed_rec, req_open]
 	var picked_req: Dictionary = layer_script.call(

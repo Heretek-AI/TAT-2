@@ -766,7 +766,10 @@ static func _append_box(tris: PackedVector3Array, xf: Transform3D, center: Vecto
 	]
 	for q_var: Variant in quads:
 		var q: Array = q_var as Array
-		_append_quad(tris, v[int(q[0])], v[int(q[1])], v[int(q[2])], v[int(q[3])])
+		# Quad literals above are clockwise seen from outside; _append_quad
+		# emits (a, c, b), reversing traversal, so pass them reversed to land
+		# on Godot's clockwise front-face order (cross products inward).
+		_append_quad(tris, v[int(q[0])], v[int(q[3])], v[int(q[2])], v[int(q[1])])
 
 
 ## UV sphere in element-local space (axis-agnostic), radius r.

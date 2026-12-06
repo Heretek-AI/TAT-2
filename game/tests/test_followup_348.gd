@@ -265,12 +265,14 @@ func _test_hearing_opening_door_state() -> void:
 		"H-H11 door: opening door at 30 deg (is_open=true) still blocks acoustics",
 		"H-H11 door: opening door at 30 deg prematurely passed acoustics")
 
-	# Swing past OPEN_DISABLE_DEG (80 deg > 70 deg): leaf collision disables.
+	# Swing past OPEN_DISABLE_DEG (80 deg > 70 deg): wait for deferred collision_layer=0.
 	pivot.rotation.y = deg_to_rad(80.0)
 	door.call("_update_leaf_collision")
-	_check(HearingOcclusion.closed_door_at(hit) == "",
-		"H-H11 door: door past OPEN_DISABLE_DEG passes acoustics",
-		"H-H11 door: door past OPEN_DISABLE_DEG still blocked acoustics")
+	await physics_frame
+	await process_frame
+	_check(leaf.collision_layer == 0 and HearingOcclusion.closed_door_at(hit) == "",
+		"H-H11 door: door past OPEN_DISABLE_DEG passes acoustics once collision disabled",
+		"H-H11 door: door past OPEN_DISABLE_DEG still blocked acoustics (layer=%d)" % leaf.collision_layer)
 
 	door.queue_free()
 	await process_frame

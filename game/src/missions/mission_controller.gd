@@ -1039,26 +1039,27 @@ func start_contract(order: int) -> void:
 	_loaded_level_names = _levels_from_sublevel_paths(sublevels)
 	var ue_level_data: Dictionary = {}
 	var light_budget: int = MobileProfile.max_lights()
-	if level_loader.has_method("load_sublevels_async"):
-		if level_loader.has_signal("load_progress") and loading.has_method("set_progress"):
+	var loader_ref: Node = level_loader
+	if loader_ref.has_method("load_sublevels_async"):
+		if loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
 			var prog_cb: Callable = Callable(loading, "set_progress")
-			if not level_loader.is_connected("load_progress", prog_cb):
-				level_loader.connect("load_progress", prog_cb)
-		var async_res: Variant = await level_loader.call("load_sublevels_async", sublevels, self, light_probe, light_budget)
+			if not loader_ref.is_connected("load_progress", prog_cb):
+				loader_ref.connect("load_progress", prog_cb)
+		var async_res: Variant = await loader_ref.call("load_sublevels_async", sublevels, self, light_probe, light_budget)
 		if not is_instance_valid(self):
-			if is_instance_valid(level_loader) and is_instance_valid(loading) and level_loader.has_signal("load_progress") and loading.has_method("set_progress"):
+			if is_instance_valid(loader_ref) and is_instance_valid(loading) and loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
 				var prog_cb_freed: Callable = Callable(loading, "set_progress")
-				if level_loader.is_connected("load_progress", prog_cb_freed):
-					level_loader.disconnect("load_progress", prog_cb_freed)
+				if loader_ref.is_connected("load_progress", prog_cb_freed):
+					loader_ref.disconnect("load_progress", prog_cb_freed)
 			if is_instance_valid(loading):
 				loading.queue_free()
 			return
 		if async_res is Dictionary:
 			ue_level_data = async_res
-		if level_loader.has_signal("load_progress") and loading.has_method("set_progress"):
+		if is_instance_valid(loader_ref) and loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
 			var prog_cb2: Callable = Callable(loading, "set_progress")
-			if level_loader.is_connected("load_progress", prog_cb2):
-				level_loader.disconnect("load_progress", prog_cb2)
+			if loader_ref.is_connected("load_progress", prog_cb2):
+				loader_ref.disconnect("load_progress", prog_cb2)
 		if bool(ue_level_data.get("aborted", false)) or not bool(ue_level_data.get("valid", true)) or not is_inside_tree():
 			if is_instance_valid(loading):
 				if loading.has_method("finish_loading"):

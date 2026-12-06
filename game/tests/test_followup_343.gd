@@ -183,9 +183,10 @@ func _test_mission_skips_aborted_load_and_ko_ceiling(mission_scr: GDScript) -> v
 	mission.set("_mission_ready_emitted", false)
 
 	await mission.call("start_contract", 0)
-	_check(mission.get("player") == null and not bool(mission.get("_mission_ready_emitted")),
+	_check(mock_loader.called and mission.get("player") == null and not bool(mission.get("_mission_ready_emitted")),
 		"#343 item 1: mission_controller skips setup and mission_ready on aborted async load",
-		"mission_controller ran setup despite aborted async load (player=%s ready=%s)" % [
+		"mission_controller ran setup despite aborted async load (called=%s player=%s ready=%s)" % [
+			str(mock_loader.called),
 			str(mission.get("player")),
 			str(mission.get("_mission_ready_emitted")),
 		])
@@ -242,6 +243,7 @@ func _finish() -> void:
 
 class MockAbortedLoader extends Node:
 	signal load_progress(progress: float, status: String)
+	var called: bool = false
 
 	func load_sublevels_async(
 		_json_paths: Array,
@@ -250,6 +252,7 @@ class MockAbortedLoader extends Node:
 		_max_lights: int = 96,
 		_generate_collision: bool = true,
 	) -> Dictionary:
+		called = true
 		await get_tree().process_frame
 		return {
 			"aborted": true,

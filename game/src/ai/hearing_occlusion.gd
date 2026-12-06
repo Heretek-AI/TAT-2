@@ -516,7 +516,13 @@ static func _door_is_acoustically_open(door: Node3D) -> bool:
 		if not (leaf_disabled_v as bool):
 			return false
 		if door.has_method("should_disable_leaf") and door.has_method("open_angle_deg"):
-			return bool(door.call("should_disable_leaf", float(door.call("open_angle_deg"))))
+			if not bool(door.call("should_disable_leaf", float(door.call("open_angle_deg")))):
+				return false
+		var bodies_v: Variant = door.get("_leaf_bodies")
+		if bodies_v is Array and not (bodies_v as Array).is_empty():
+			for b_var: Variant in bodies_v as Array:
+				if b_var is CollisionObject3D and is_instance_valid(b_var) and (b_var as CollisionObject3D).collision_layer != 0:
+					return false
 		return true
 	var open_v: Variant = door.get("is_open")
 	return open_v is bool and (open_v as bool)

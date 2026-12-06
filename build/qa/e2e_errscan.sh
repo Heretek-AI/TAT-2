@@ -8,7 +8,7 @@
 #
 #       e2e        33
 #       e2e_a2      2
-#       run_tests  580
+#       run_tests  10
 #
 # The 2026-11-28 raise from 482 to 495 covered the nav suite 126's known
 # `Parameter "fd" is null` (+12) and `_get_font_data` (+1) noise; new=0.
@@ -25,6 +25,15 @@
 # gate measured 0 occurrences, so the allowlist line is deleted and the
 # run_tests ceiling falls 638->580 (560 + 10 + 3 + 5 + 1 + 1). No regex was
 # widened; no ceiling was raised.
+# Batch D (2026-12-06, `run_final_gates.sh` on `d05103b1+`): Wave 0 `INF-C01`
+# (`ce6c7d50`) eliminated all 570 font errors (`Parameter "fd" is null.` max
+# 560 + `Parameter "_get_font_data(p_fonts[i])" is null.` max 10) — live
+# complete `run_tests.log` measured 0 occurrences of both classes (10 total:
+# 3 + 5 + 1 + 1). Both allowlist lines are deleted, `run_tests` ceiling falls
+# 580->10, and `MIN_FLOOR_RUN_TESTS` falls 482->5 (the 5 intentional
+# `[save_system]` corrupt-save negative-test errors in `run_tests.gd`, so a
+# gutted 0-error log still fails closed while allowing `#385` to fix the
+# remaining 5 real engine errors later).
 #
 # The 2026-11-27 raise from 31/1 is a reviewed change for a nondeterministic
 # Godot teardown warning (`N resources still in use at exit`). It is at most one
@@ -43,7 +52,7 @@
 #     missing footer, or an empty file fails as truncated. Zero ERROR: lines in
 #     a complete log pass only where the per-log minimum total is 0.
 #   * A log may not fall below its tamper minimum (e2e 31, e2e_a2 0,
-#     run_tests 482) or exceed its ceiling. A legitimate class disappearance is
+#     run_tests 5) or exceed its ceiling. A legitimate class disappearance is
 #     a reviewed change to the minimum, never a silent pass.
 #   * A pattern may not exceed its pinned maximum and a log may not exceed its
 #     pinned ceiling. A lower count is fine (noise may disappear).
@@ -74,7 +83,7 @@ ALLOWLIST="$ROOT/build/qa/e2e_errscan_allowlist.txt"
 MINIMA=""
 LOGS=(e2e e2e_a2 run_tests)
 
-# Pinned ceilings and tamper minima. e2e 33 / e2e_a2 2 / run_tests 578: the
+# Pinned ceilings and tamper minima. e2e 33 / e2e_a2 2 / run_tests 10: the
 # 2026-11-27 raise from 31/1 covers the nondeterministic `N resources still in
 # use at exit` teardown class (observed 0-1; 2 is one-slot headroom); the
 # 2026-11-28 raise 482->495 covers the nav suite 126's known noise (new=0);
@@ -82,11 +91,14 @@ LOGS=(e2e e2e_a2 run_tests)
 # maxima (new=0); the 2026-12-02 raise 578->638 moves only fd's maximum to 560
 # (measured 552, 8 headroom) after the import-cache repair (572 total, new=0);
 # the Wave 4 lowering 638->580 deletes only the 58-count hud
-# deferred-call line after the root-cause fix measured 0 occurrences.
+# deferred-call line after the root-cause fix measured 0 occurrences;
+# Batch D (2026-12-06, `d05103b1+`) lowers ceiling 580->10 and minimum 482->5
+# after Wave 0 `INF-C01` (`ce6c7d50`) measured 0 occurrences of both font
+# classes (560 + 10).
 # The minima keep a log from passing after its stable known errors were deleted.
 # Lowering a ceiling or a minimum is a deliberate, reviewed change: add a
 # comment here and a note in the wave report.
-declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=580)
+declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=10)
 
 # A complete log must carry its tier's own summary. This is the truncation
 # check: absence of `ERROR:` lines is not truncation, a missing completion
@@ -162,7 +174,7 @@ fi
 
 MIN_FLOOR_E2E=31
 MIN_FLOOR_E2E_A2=0
-MIN_FLOOR_RUN_TESTS=482
+MIN_FLOOR_RUN_TESTS=5
 
 load_minima() {
   python3 - "$1" <<'PY'

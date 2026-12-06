@@ -393,8 +393,11 @@ func _cleanout_display_copy(mission: Node, have_mission: bool) -> bool:
 		var ui_text: String = ""
 		for n_v: Node in ui.find_children("*", "Label", true, false):
 			ui_text += (n_v as Label).text + "\n"
+		# UE 5.5 ground truth (docs/reference/clip_20261203_steam_full/clean/KF105_37m26s_mission_success_xp_244.jpg):
+		# absent Matchmaking Bonus and Co-op Bonus cells render blank (""), not "+0",
+		# while the non-blank Cleanout XP rows render "+0".
 		ui_ok = contract_text == "" and not contract_visible \
-			and not xp_values.is_empty() and _all_plus_zero(xp_values) \
+			and _zero_or_blank_xp_rows(xp_values) \
 			and total_values.size() == 1 and total_values[0] == "+0" \
 			and ui_text.find("+20") < 0 and ui_text.find("+80") < 0
 		ui.queue_free()
@@ -517,11 +520,14 @@ func _xp_value_texts(box: Node) -> Array[String]:
 	return out
 
 
-func _all_plus_zero(values: Array[String]) -> bool:
+func _zero_or_blank_xp_rows(values: Array[String]) -> bool:
+	var zero_count: int = 0
 	for v: String in values:
-		if v != "+0":
+		if v == "+0":
+			zero_count += 1
+		elif v != "":
 			return false
-	return true
+	return zero_count >= 5
 
 
 func _snapshot() -> void:

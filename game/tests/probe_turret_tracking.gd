@@ -40,7 +40,7 @@ const DEVICES_JSON := "res://data/generated/gameplay/devices_runtime.json"
 const TURRET_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1"
 const SWEEP_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1"
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
-const SPOTTED_COLOR := Color(1.0, 0.07, 0.05)
+const SPOTTED_COLOR := Color(0.95, 0.14, 0.14) # SecurityTurret.ALERT_COLOR (#337)
 
 var _fails: int = 0
 var _checks: int = 0

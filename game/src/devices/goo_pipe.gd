@@ -18,6 +18,8 @@ const SlipPuddleScript := preload("res://src/interact/slip_puddle.gd")
 
 const BODY_GLB := "res://assets/ue/Content/Art/Gameplay/GooValve/SM_GooValve_Body.glb"
 const VALVE_GLB := "res://assets/ue/Content/Art/Gameplay/GooValve/SM_GooValve_Valve.glb"
+const BODY_UE_MESH := "/Game/Art/Gameplay/GooValve/SM_GooValve_Body"
+const VALVE_UE_MESH := "/Game/Art/Gameplay/GooValve/SM_GooValve_Valve"
 const VALVE_OFFSET := Vector3(-0.297, 0.531, 0.357)
 const FALLBACK_AUTO_OFF_SECONDS: float = 7.0
 const FALLBACK_SPAWN_INTERVAL_SECONDS: float = 2.5
@@ -109,17 +111,17 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	var body: Node3D = _try_mesh(BODY_GLB, Vector3.ZERO)
+	var body: Node3D = _try_mesh(BODY_GLB, Vector3.ZERO, BODY_UE_MESH)
 	if body != null:
 		body.name = "GooValveBody"
 		add_child(body)
-	_valve = _try_mesh(VALVE_GLB, VALVE_OFFSET)
+	_valve = _try_mesh(VALVE_GLB, VALVE_OFFSET, VALVE_UE_MESH)
 	if _valve != null:
 		_valve.name = "GooValveCrank"
 		add_child(_valve)
 
 
-func _try_mesh(glb: String, offset: Vector3) -> Node3D:
+func _try_mesh(glb: String, offset: Vector3, ue_path: String = "") -> Node3D:
 	if not ResourceLoader.exists(glb):
 		return null
 	var packed: PackedScene = ResourceLoader.load(glb) as PackedScene
@@ -130,8 +132,37 @@ func _try_mesh(glb: String, offset: Vector3) -> Node3D:
 		if is_instance_valid(inst):
 			inst.free()
 		return null
+	var bound_mesh: Mesh = _bound_mesh_for(ue_path)
+	if ue_path != "":
+		_apply_bound_mesh(inst, bound_mesh, ue_path)
 	(inst as Node3D).position = offset
 	return inst as Node3D
+
+
+func _bound_mesh_for(ue_path: String) -> Mesh:
+	if ue_path == "" or not is_inside_tree():
+		return null
+	var loader: Node = get_tree().get_first_node_in_group("level_loader")
+	if loader == null or not loader.has_method("_get_mesh_and_shape"):
+		return null
+	var info_v: Variant = loader.call("_get_mesh_and_shape", ue_path)
+	if info_v is Dictionary:
+		return (info_v as Dictionary).get("mesh") as Mesh
+	return null
+
+
+func _apply_bound_mesh(node: Node, bound_mesh: Mesh, ue_path: String) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if bound_mesh != null:
+			mi.mesh = bound_mesh
+			mi.material_override = null
+			for s: int in range(mi.get_surface_override_material_count()):
+				mi.set_surface_override_material(s, null)
+		if ue_path != "":
+			mi.set_meta("ue_mesh", ue_path)
+	for child: Node in node.get_children():
+		_apply_bound_mesh(child, bound_mesh, ue_path)
 
 
 func set_player(p: Node3D) -> void:

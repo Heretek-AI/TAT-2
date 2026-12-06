@@ -19,9 +19,8 @@ extends "res://src/ai/civilian_npc.gd"
 
 const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
 const NpcClueDialogueScript := preload("res://src/quests/npc_clue_dialogue.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
-## Shipped interaction prompt for a talkable NPC (ST_Interactables.PromptTalk).
-const PROMPT_TALK: String = "[E] Talk"
 ## Torso/chest target: the civilian origin is the floor and the body is about
 ## 1.7 m tall, so +1.2 m sits inside the chest for the interaction LOS ray.
 const INTERACT_HEIGHT_M: float = 1.2
@@ -62,7 +61,7 @@ func _physics_process(delta: float) -> void:
 
 
 func get_interact_prompt() -> String:
-	return PROMPT_TALK
+	return InputGlyphs.prompt("interact", UIStringsScript.st_text("ST_Interactables", "PromptTalk", "Talk"))
 
 
 func get_interact_point() -> Vector3:

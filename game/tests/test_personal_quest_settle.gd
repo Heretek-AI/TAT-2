@@ -160,8 +160,8 @@ func run(host: Node) -> Array[String]:
 			_check(problems, bool(owl.get("is_quest_item")), "Owl is is_quest_item=true")
 			_check(problems, str(owl.get("personal_quest_id")) == "personal_spider",
 				"Owl keeps its personal quest id", "Owl id=%s" % str(owl.get("personal_quest_id")))
-			_check(problems, str(owl.call("get_interact_prompt")) == "[E] Take Theban Owl",
-				"Owl prompt is [E] Take Theban Owl", "Owl prompt=%s" % str(owl.call("get_interact_prompt")))
+			_check(problems, str(owl.call("get_interact_prompt")) == InputGlyphs.prompt("interact", "Take Theban Owl"),
+				"Owl prompt matches InputGlyphs Take Theban Owl", "Owl prompt=%s" % str(owl.call("get_interact_prompt")))
 			_check(problems, owl.rotation.is_zero_approx(), "Owl node is not rotated (its visual root spins)")
 
 	# --- NPC: feet on the requested world y, authored yaw, thief bound ----

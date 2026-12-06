@@ -26,6 +26,7 @@ extends Node3D
 ## plus the NS_WardZone_Shards Niagara.
 
 signal ward_activated(source: Node)
+signal ward_deactivated(source: Node)
 signal ward_triggered(source: Node, body: Node)
 signal power_state_changed(on: bool)
 signal ward_shattered(source: Node)
@@ -124,13 +125,37 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# for the collision/visual box; NewBoxExtents is data-only for now.
 	zone_size_m = Vector3(x_cm, z_cm, y_cm) * Geometry.CM_TO_M
 	zone_center_m = Vector3(0.0, z_cm * 0.005, 0.0)
+	var power_v: Variant = rec.get("power", {})
+	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
+	var req_v: Variant = power.get("require", null)
+	power_required = (req_v as bool) if req_v is bool else (power.get("source", null) != null)
+	shattered = false
+	_inside = false
+	_immunity = 0.0
 	active = initially_active
+	var needs_rebuild: bool = _built and (
+		(mode == "blocker" and blocker_body == null) or
+		(mode != "blocker" and slow_area == null)
+	)
+	if needs_rebuild:
+		if blocker_body != null and is_instance_valid(blocker_body):
+			blocker_body.queue_free()
+			blocker_body = null
+		if slow_area != null and is_instance_valid(slow_area):
+			slow_area.queue_free()
+			slow_area = null
+		if _fallback_cluster != null and is_instance_valid(_fallback_cluster):
+			_fallback_cluster.queue_free()
+			_fallback_cluster = null
+		if _veil != null and is_instance_valid(_veil):
+			_veil.queue_free()
+			_veil = null
+		_built = false
 	if _built:
 		_apply_geometry()
 	else:
 		_build()
-	if active:
-		_apply_active()
+	_sync_state()
 
 
 func _ready() -> void:
@@ -288,11 +313,12 @@ func _build_fallback_cluster() -> void:
 ## ward state. Release hides them again (the loader spawns them hidden).
 func adopt_ward_shards(shards: Array) -> void:
 	authored_shards.clear()
+	var eff: bool = _is_effectively_active()
 	for s_v: Variant in shards:
 		if s_v is Node3D and is_instance_valid(s_v as Node3D):
 			var shard: Node3D = s_v as Node3D
 			authored_shards.append(shard)
-			shard.visible = active
+			shard.visible = eff
 			if shard is MeshInstance3D:
 				(shard as MeshInstance3D).material_override = shard_material()
 	if _fallback_cluster != null:
@@ -306,8 +332,11 @@ func release_ward_shards() -> void:
 		if is_instance_valid(shard):
 			shard.visible = false
 	authored_shards.clear()
+	var eff: bool = _is_effectively_active()
 	if _fallback_cluster != null:
-		_fallback_cluster.visible = active
+		_fallback_cluster.visible = eff
+	if _veil != null:
+		_veil.visible = eff
 
 
 func has_authored_shards() -> bool:
@@ -330,11 +359,14 @@ func set_power_source(src: Node) -> void:
 		_powered = bool(src.call("is_powered")) if src.has_method("is_powered") else true
 	else:
 		_powered = true
+	if _built:
+		_sync_state()
 
 
 func _on_power_changed(on: bool) -> void:
 	_powered = on
 	power_state_changed.emit(on)
+	_sync_state()
 
 
 func activate_from(_source: Node = null) -> void:
@@ -345,10 +377,30 @@ func activate() -> void:
 	if active or shattered:
 		return
 	active = true
-	_apply_active()
+	_sync_state()
 	ward_activated.emit(self)
 	if AudioManager != null and AudioManager.has_method("play_cue"):
 		AudioManager.call("play_cue", "ward_activate", global_position)
+
+
+func deactivate_from(source: Node = null) -> void:
+	deactivate(source)
+
+
+func deactivate(source: Node = null) -> void:
+	if not active or shattered:
+		return
+	active = false
+	_inside = false
+	_sync_state()
+	ward_deactivated.emit(self if source == null else source)
+
+
+func set_active(value: bool, source: Node = null) -> void:
+	if value:
+		activate_from(source)
+	else:
+		deactivate(source)
 
 
 ## Public shatter seam (KF29 G5-04). The barrier collapses: the collision goes
@@ -358,38 +410,38 @@ func shatter(source: Node = null) -> void:
 		return
 	shattered = true
 	active = false
-	if blocker_body != null:
-		blocker_body.collision_layer = 0
-	if slow_area != null:
-		slow_area.monitoring = false
-	for shard: Node3D in authored_shards:
-		if is_instance_valid(shard):
-			shard.visible = false
-	if _fallback_cluster != null:
-		_fallback_cluster.visible = false
-	if _veil != null:
-		_veil.visible = false
+	_inside = false
+	_sync_state()
 	if AudioManager != null and AudioManager.has_method("play_cue"):
 		AudioManager.call("play_cue", "ward_end", global_position)
 	ward_shattered.emit(self if source == null else source)
 
 
+func _is_effectively_active() -> bool:
+	return active and not shattered and (not power_required or _powered)
+
+
 func _apply_active() -> void:
+	_sync_state()
+
+
+func _sync_state() -> void:
+	var eff: bool = _is_effectively_active()
 	if mode == "blocker":
 		if blocker_body != null:
-			blocker_body.collision_layer = WARD_BLOCKER_LAYER
+			blocker_body.collision_layer = WARD_BLOCKER_LAYER if eff else 0
 	else:
 		if slow_area != null:
-			slow_area.monitoring = true
+			slow_area.monitoring = eff
 	for shard: Node3D in authored_shards:
 		if is_instance_valid(shard):
-			shard.visible = true
+			shard.visible = eff
 	if _fallback_cluster != null:
 		# Exactly one visual: the procedural cluster is the detached/synthetic
 		# fallback only, never shown beside adopted authored shards.
-		_fallback_cluster.visible = authored_shards.is_empty()
+		_fallback_cluster.visible = eff and authored_shards.is_empty()
 	if _veil != null:
-		_veil.visible = authored_shards.is_empty()
+		_veil.visible = eff and authored_shards.is_empty()
 
 
 func can_trigger() -> bool:
@@ -405,7 +457,7 @@ func set_awake(value: bool) -> void:
 func tick(delta: float) -> void:
 	if _immunity > 0.0:
 		_immunity = maxf(0.0, _immunity - delta)
-	if not active or mode != "slow":
+	if not can_trigger() or mode != "slow":
 		return
 	var target: Node3D = _resolve_player()
 	if target == null:

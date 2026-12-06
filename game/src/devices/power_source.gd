@@ -112,8 +112,8 @@ func interact(_actor: Node) -> void:
 
 func get_interact_prompt() -> String:
 	if broken:
-		return "[F] POWER SUPPLY BROKEN"
-	return "[F] POWER OFF" if _is_on else "[F] POWER ON"
+		return InputGlyphs.prompt("interact", "POWER SUPPLY BROKEN")
+	return InputGlyphs.prompt("interact", "POWER OFF" if _is_on else "POWER ON")
 
 
 func take_damage(amount: float, _source: String = "") -> void:

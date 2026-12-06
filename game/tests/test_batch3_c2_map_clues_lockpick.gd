@@ -195,7 +195,7 @@ func _run() -> void:
 	plain.name = "C2PlainLoot"
 	root.add_child(plain)
 	await process_frame
-	_check(str(plain.call("get_interact_prompt")) == "[E] Steal Silver Candlestick", "prompt_for unchanged for ordinary loot")
+	_check(str(plain.call("get_interact_prompt")) == InputGlyphs.prompt("interact", "Steal Silver Candlestick"), "prompt_for unchanged for ordinary loot")
 	var cased: Area3D = loot_script.new() as Area3D
 	cased.name = "C2CasedLoot"
 	cased.set("requires_hold_take", true)

@@ -17,6 +17,14 @@ Ground-truth ingest of the `37:35.75` official Steam `Vault Heist` (`Steal Warbu
 - **SF-05 (MEDIUM) — Sequential Post-Match Flow:** Official Steam build transitions `2ND FLOOR EXIT` portal → black spectate screen → `LOADING...` → `MISSION SUCCESS!` haul screen → `XP BREAKDOWN` (`Level 4`, `94/500 → 244/500`) → Den return. Port (`game/src/ui/hud.gd:2502-2516`, `game/src/ui/post_match_ui.gd:200-286`) uses an inline `PostMatchPanel` with an optional `XP BREAKDOWN` modal.
 - **SF-06 / SF-10 (MEDIUM–HIGH) — Carry/Drop (`[LT] DROP`) & Goo Pipes (`[X] TURN VALVE`):** `game/src/player/thief_character.gd:3520-3524` (`_is_carrying()`) has no physical prop carry/drop (`[LT] DROP`, `KF091`), and `game/src/devices/device_layer.gd:35-38` leaves `"goo_pipe"` as a deferred data-only marker (`KF110`, `#278`).
 
+## Final Remediation Batch C — Audit LOW (`H-L01`–`H-L10`) & Wave 5 Carried (2026-12-06)
+
+- **Resolved (`feat/final-remediation-batch-c`):**
+  - `H-L06`, `H-L08`, `H-L09`: `loot_inventory.gd`, `loot_stash.gd`, `power_source.gd`, and `npc_clue_actor.gd` now route all interact prompts through `InputGlyphs.prompt("interact", ...)` on single source lines; legacy `[E]` expectations in `test_personal_quest_settle.gd`, `test_spider_runtime.gd`, `test_batch3_c2_map_clues_lockpick.gd`, and `test_w7s_loot_inventory.gd` updated to `InputGlyphs.prompt("interact", ...)`.
+  - `H-L01`–`H-L05`, `H-L07`, `H-L10`: `civilian_npc._on_noise_record` suppresses noise when `player` has `astral_active`; `hud.gd` removes unreferenced `lockpick_bar` stub; verified `thief_character._enter_downed()` resets and `ladder_truck.gd.uid`; retained `game_state.gd`/`vfx_manager.gd`/shader symbols still consumed by tests/QA probes.
+  - Wave 5 carried: `ward_zone.gd` symmetric `activate`/`deactivate`/`set_active` + `power.require` wiring; `security_turret.gd` `SearchCone` visibility, global aim basis, power/cull/death gating; suites `189`–`191` registered in `game/tests/run_tests.gd`.
+- **Gate:** `p3_string_audit.py` (`COVERAGE routed/total=1.0000`), `make check-fast` (`scripts checked: 323, broken: 0`, `SUMMARY: fails=0`, `AUDIT PASS`), `make test-producers`, `make gate-ratchet` (`GATE_RATCHET: PASS`).
+
 ## Final Remediation Batch B — Review Follow-ups `#341`, `#343`, `#348` (2026-12-06)
 
 - **Resolved (`feat/final-remediation-batch-b`):**

@@ -31,6 +31,21 @@ const DOUBLE_LEAF_GLB := "res://assets/ue/Content/Art/Environment/Bank/SM_VaultD
 const SINGLE_LEAF_UE_MESH := "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Door"
 const SINGLE_WHEEL_UE_MESH := "/Game/Art/Environment/VaultDoors/SM_VaultLargeA_Wheel"
 const DOUBLE_LEAF_UE_MESH := "/Game/Art/Environment/Bank/SM_VaultDoor"
+## Authored aperture offsets relative to the BP_VaultDoor_Sliding* actor origin:
+## Single (`BP_VaultDoor_Sliding_C`): `Offset(-300, 0, 0) + MeshRoot(0, -80, 210)` cm
+## -> Godot `(-3.0, 2.1, -0.8)` m, centered inside `SM_VaultLargeA_Wall`.
+## `SM_VaultLargeA_Wheel.glb` already encodes its +Z face offset (`[0.52, 0.74]` m),
+## so it shares the leaf origin directly.
+const SINGLE_APERTURE_OFFSET := Vector3(-3.0, 2.1, -0.8)
+const SINGLE_BLOCKER_SIZE := Vector3(4.0, 4.2, 1.3)
+## Double (`BP_VaultDoor_SlidingDouble_C`): `SM_VaultDoor_B` sits at `(-2.75, 0, 0)` m;
+## left `-X` leaf (`DoorMesh1`) sits at `(-5.56, 0, 0)` m rotated PI around Y, and
+## right `+X` leaf (`DoorMesh`) sits at `(0, 0, 0)` m unrotated.
+const DOUBLE_LEFT_LEAF_OFFSET := Vector3(-5.56, 0.0, 0.0)
+const DOUBLE_RIGHT_LEAF_OFFSET := Vector3(0.0, 0.0, 0.0)
+const DOUBLE_APERTURE_CENTER := Vector3(-2.75, 2.1, 0.0)
+const DOUBLE_BLOCKER_OFFSET := Vector3(-2.75, 3.3, 0.0)
+const DOUBLE_BLOCKER_SIZE := Vector3(5.6, 6.6, 1.35)
 
 ## PORT_DECISION: the runtime door builds leaves + blocker only. Static wall
 ## frames (`SM_VaultLargeA_Wall`, `SM_VaultDoor_B`) stay visible/collidable in
@@ -132,14 +147,14 @@ func _build() -> void:
 	_leaf_root.name = "VaultLeaf"
 	add_child(_leaf_root)
 	if variant_name_is_double():
-		_build_leaf(_leaf_root, DOUBLE_LEAF_GLB, Vector3(-0.7, 1.6, 0.0), DOUBLE_LEAF_UE_MESH)
+		_build_leaf(_leaf_root, DOUBLE_LEAF_GLB, DOUBLE_LEFT_LEAF_OFFSET, DOUBLE_LEAF_UE_MESH, PI)
 		_leaf_b = Node3D.new()
 		_leaf_b.name = "VaultLeafB"
 		add_child(_leaf_b)
-		_build_leaf(_leaf_b, DOUBLE_LEAF_GLB, Vector3(0.7, 1.6, 0.0), DOUBLE_LEAF_UE_MESH)
+		_build_leaf(_leaf_b, DOUBLE_LEAF_GLB, DOUBLE_RIGHT_LEAF_OFFSET, DOUBLE_LEAF_UE_MESH, 0.0)
 	else:
-		_build_leaf(_leaf_root, SINGLE_LEAF_GLB, Vector3(0.0, 1.6, 0.0), SINGLE_LEAF_UE_MESH)
-		_wheel = _try_mesh(SINGLE_WHEEL_GLB, Vector3(0.0, 1.6, 0.25), SINGLE_WHEEL_UE_MESH)
+		_build_leaf(_leaf_root, SINGLE_LEAF_GLB, SINGLE_APERTURE_OFFSET, SINGLE_LEAF_UE_MESH)
+		_wheel = _try_mesh(SINGLE_WHEEL_GLB, SINGLE_APERTURE_OFFSET, SINGLE_WHEEL_UE_MESH)
 		if _wheel != null:
 			_wheel.name = "VaultWheel"
 			_leaf_root.add_child(_wheel)
@@ -147,12 +162,12 @@ func _build() -> void:
 	_blocker.name = "VaultBlocker"
 	_blocker.collision_layer = 1
 	_blocker.collision_mask = 0
-	_leaf_root.add_child(_blocker)
+	add_child(_blocker)
 	_blocker_shape = CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(2.4, 3.2, 0.6)
+	box.size = DOUBLE_BLOCKER_SIZE if variant_name_is_double() else SINGLE_BLOCKER_SIZE
 	_blocker_shape.shape = box
-	_blocker_shape.position = Vector3(0.0, 1.6, 0.0)
+	_blocker_shape.position = DOUBLE_BLOCKER_OFFSET if variant_name_is_double() else SINGLE_APERTURE_OFFSET
 	_blocker.add_child(_blocker_shape)
 	_apply_open_pose()
 
@@ -161,11 +176,12 @@ func variant_name_is_double() -> bool:
 	return variant == "double" or variant == "double_always_open"
 
 
-func _build_leaf(host: Node3D, glb: String, offset: Vector3, ue_path: String = "") -> void:
+func _build_leaf(host: Node3D, glb: String, offset: Vector3, ue_path: String = "", yaw_rad: float = 0.0) -> void:
 	var inst: Node3D = _try_mesh(glb, offset, ue_path)
 	if inst == null:
 		return
 	inst.name = "VaultLeafMesh"
+	inst.rotation.y = yaw_rad
 	host.add_child(inst)
 
 
@@ -216,11 +232,15 @@ func _apply_bound_mesh(node: Node, bound_mesh: Mesh, ue_path: String) -> void:
 func _apply_open_pose() -> void:
 	if _leaf_root == null:
 		return
-	var off: float = slide_distance_m if is_open else 0.0
-	_leaf_root.position.x = off
-	if _leaf_b != null and is_instance_valid(_leaf_b):
-		# Double doors part at the centre: the second leaf mirrors the first.
-		_leaf_b.position.x = -off
+	if variant_name_is_double():
+		var dist: float = absf(slide_distance_m) if is_open else 0.0
+		_leaf_root.position.x = -dist
+		if _leaf_b != null and is_instance_valid(_leaf_b):
+			# Double doors part outward from the centre: left leaf slides -X, right leaf slides +X.
+			_leaf_b.position.x = dist
+	else:
+		var off: float = slide_distance_m if is_open else 0.0
+		_leaf_root.position.x = off
 	_update_blocker()
 
 
@@ -277,8 +297,12 @@ func _key_label() -> String:
 	return GameState.key_display_name_for_tag(key_tag)
 
 
+func _aperture_center() -> Vector3:
+	return DOUBLE_APERTURE_CENTER if variant_name_is_double() else SINGLE_APERTURE_OFFSET
+
+
 func get_interact_point() -> Vector3:
-	return global_position + Vector3.UP * 1.6
+	return global_transform * _aperture_center()
 
 
 func get_interact_hold_seconds() -> float:
@@ -330,10 +354,15 @@ func tick(delta: float) -> void:
 	_slide_t += delta
 	var t: float = clampf(_slide_t / maxf(slide_seconds, 0.01), 0.0, 1.0)
 	var eased: float = t * t * (3.0 - 2.0 * t)
-	if _leaf_root != null and is_instance_valid(_leaf_root):
-		_leaf_root.position.x = slide_distance_m * eased
-	if _leaf_b != null and is_instance_valid(_leaf_b):
-		_leaf_b.position.x = -slide_distance_m * eased
+	if variant_name_is_double():
+		var dist: float = absf(slide_distance_m) * eased
+		if _leaf_root != null and is_instance_valid(_leaf_root):
+			_leaf_root.position.x = -dist
+		if _leaf_b != null and is_instance_valid(_leaf_b):
+			_leaf_b.position.x = dist
+	else:
+		if _leaf_root != null and is_instance_valid(_leaf_root):
+			_leaf_root.position.x = slide_distance_m * eased
 	if t >= 1.0:
 		_opening = false
 		is_open = true

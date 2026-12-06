@@ -779,10 +779,10 @@ static func _append_sphere(tris: PackedVector3Array, xf: Transform3D, r: float) 
 		for j: int in range(segs):
 			var a0: float = TAU * (float(j) / float(segs))
 			var a1: float = TAU * (float(j + 1) / float(segs))
-			var v00: Vector3 = xf * Vector3(cos(p0) * cos(a0), sin(p0), cos(p0) * sin(a0)) * r
-			var v01: Vector3 = xf * Vector3(cos(p0) * cos(a1), sin(p0), cos(p0) * sin(a1)) * r
-			var v10: Vector3 = xf * Vector3(cos(p1) * cos(a0), sin(p1), cos(p1) * sin(a0)) * r
-			var v11: Vector3 = xf * Vector3(cos(p1) * cos(a1), sin(p1), cos(p1) * sin(a1)) * r
+			var v00: Vector3 = xf * (Vector3(cos(p0) * cos(a0), sin(p0), cos(p0) * sin(a0)) * r)
+			var v01: Vector3 = xf * (Vector3(cos(p0) * cos(a1), sin(p0), cos(p0) * sin(a1)) * r)
+			var v10: Vector3 = xf * (Vector3(cos(p1) * cos(a0), sin(p1), cos(p1) * sin(a0)) * r)
+			var v11: Vector3 = xf * (Vector3(cos(p1) * cos(a1), sin(p1), cos(p1) * sin(a1)) * r)
 			_append_quad(tris, v00, v01, v11, v10)
 
 
@@ -819,7 +819,7 @@ static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float,
 			var e01: Vector3 = xf * Vector3(cos(d0) * cos(a1) * r, -hy - sin(d0) * r, cos(d0) * sin(a1) * r)
 			var e10: Vector3 = xf * Vector3(cos(d2) * cos(a0) * r, -hy - sin(d2) * r, cos(d2) * sin(a0) * r)
 			var e11: Vector3 = xf * Vector3(cos(d2) * cos(a1) * r, -hy - sin(d2) * r, cos(d2) * sin(a1) * r)
-			_append_quad(tris, e00, e11, e10, e01)
+			_append_quad(tris, e00, e10, e11, e01)
 
 
 ## Quad -> 2 triangles, Godot's clockwise front-face order.

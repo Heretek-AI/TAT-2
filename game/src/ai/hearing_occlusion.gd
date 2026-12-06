@@ -475,12 +475,14 @@ static func _point_in_row(row: Dictionary, point: Vector3) -> bool:
 	var b: Basis = Basis.IDENTITY
 	if basis_v is Array and (basis_v as Array).size() >= 9:
 		var a: Array = basis_v as Array
-		# parse_tables flattens the basis component-major: Godot's Basis rows are
-		# the basis vectors, so rows 0/1/2 come from a[0..2], a[3..5], a[6..8].
+		# parse_tables flattens the basis row-major [r0x,r0y,r0z, r1x,r1y,r1z, r2x,r2y,r2z];
+		# Godot's Basis(v0, v1, v2) takes column vectors, so transpose after
+		# construction (matching level_loader.gd:8008-8012).
 		b = Basis(
 			Vector3(float(a[0]), float(a[1]), float(a[2])),
 			Vector3(float(a[3]), float(a[4]), float(a[5])),
-			Vector3(float(a[6]), float(a[7]), float(a[8])))
+			Vector3(float(a[6]), float(a[7]), float(a[8])),
+		).transposed()
 	var local: Vector3 = b.transposed() * (point - origin)
 	return absf(local.x) <= ext.x and absf(local.y) <= ext.y and absf(local.z) <= ext.z
 

@@ -35,6 +35,15 @@ const MagneticLockScript := preload("res://src/devices/magnetic_lock.gd")
 const TICK_HZ: float = 10.0
 const TICK_STEP: float = 1.0 / TICK_HZ
 const CULL_DISTANCE_M: float = 60.0
+const VAULT_SITE_DEDUP_RADIUS_M: float = 0.5
+const VAULT_QUEST_VARIANTS: Array[String] = [
+	"SV_Quest_Tower_On",
+	"SV_Quest_CeremonialChambers_On",
+	"SV_Quest_Archival_On",
+	"SV_Quest_OldManor_GallaryVault",
+	"SV_Quest_OldManor_BasementVault",
+	"SV_Quest_OldManor_TowerVault",
+]
 ## Every authored family gets a node so the spawn census stays complete. Every
 ## family in today's devices_runtime.json has an explicit script (H-C04); the
 ## generic `Node3D` fallback below is a fail-open census marker for a future
@@ -133,6 +142,7 @@ func spawn_for_map(map_id_value: String, player_value: Node3D = null, difficulty
 		var bi: String = str((b as Dictionary).get("id", "")) if b is Dictionary else ""
 		return ai < bi
 	)
+	records = _deduplicate_vault_doors(records)
 	var defaults_v: Variant = (doc.get("stats", {}) as Dictionary).get("family_defaults", {})
 	var family_defaults: Dictionary = defaults_v as Dictionary if defaults_v is Dictionary else {}
 	var index: int = 0
@@ -165,6 +175,95 @@ func spawn_for_map(map_id_value: String, player_value: Node3D = null, difficulty
 	_update_awake(false)
 	layer_spawned.emit(map_id, spawn_count)
 	return spawn_count
+
+
+## #367: Every physical vault doorway site in Guildhall and Old Manor emits
+## both a closed key-locked record and a StartsOpen/AlwaysOpen record at the
+## same coordinates. Deduplicate co-located `vault_door` records (< 0.5 m) so
+## at most one active VaultDoor spawns per physical site.
+func _deduplicate_vault_doors(records: Array) -> Array:
+	var vault_clusters: Array = []  # Array[Array[Dictionary]]
+	var cluster_pos: Array[Vector3] = []
+	for rec_v: Variant in records:
+		if not (rec_v is Dictionary):
+			continue
+		var rec: Dictionary = rec_v as Dictionary
+		if str(rec.get("family", "")) != "vault_door":
+			continue
+		var pos: Vector3 = _record_pos(rec)
+		var matched_idx: int = -1
+		for i: int in range(cluster_pos.size()):
+			if cluster_pos[i].distance_to(pos) < VAULT_SITE_DEDUP_RADIUS_M:
+				matched_idx = i
+				break
+		if matched_idx < 0:
+			cluster_pos.append(pos)
+			vault_clusters.append([rec])
+		else:
+			(vault_clusters[matched_idx] as Array).append(rec)
+	if vault_clusters.is_empty():
+		return records
+	var prefer_open: bool = _prefer_open_vault_variant()
+	var active_variants: Array[String] = GameState.active_scene_variants if GameState != null else ([] as Array[String])
+	var keep_vault_ids: Dictionary = {}
+	for cluster_v: Variant in vault_clusters:
+		var cluster: Array = cluster_v as Array
+		var chosen: Dictionary = _pick_vault_site_record(cluster, prefer_open, active_variants)
+		var cid: String = str(chosen.get("id", ""))
+		if cid != "":
+			keep_vault_ids[cid] = true
+	var out: Array = []
+	for rec_v: Variant in records:
+		if not (rec_v is Dictionary):
+			continue
+		var rec: Dictionary = rec_v as Dictionary
+		if str(rec.get("family", "")) == "vault_door":
+			if keep_vault_ids.has(str(rec.get("id", ""))):
+				out.append(rec)
+		else:
+			out.append(rec)
+	return out
+
+
+static func _record_pos(rec: Dictionary) -> Vector3:
+	var p_v: Variant = rec.get("pos", null)
+	if p_v is Array and (p_v as Array).size() >= 3:
+		var p: Array = p_v as Array
+		return Vector3(float(p[0]), float(p[1]), float(p[2]))
+	return Vector3.ZERO
+
+
+static func _is_open_vault_record(rec: Dictionary) -> bool:
+	var params_v: Variant = rec.get("params", {})
+	var params: Dictionary = params_v as Dictionary if params_v is Dictionary else {}
+	var variant_name: String = str(params.get("variant", ""))
+	if variant_name == "single_starts_open" or variant_name == "double_always_open":
+		return true
+	var cls: String = str(rec.get("class", ""))
+	return cls.find("StartsOpen") >= 0 or cls.find("AlwaysOpen") >= 0
+
+
+func _prefer_open_vault_variant() -> bool:
+	if GameState == null or not bool(GameState.free_play):
+		return false
+	for sv: String in GameState.active_scene_variants:
+		if VAULT_QUEST_VARIANTS.has(sv):
+			return false
+	return true
+
+
+static func _pick_vault_site_record(cluster: Array, prefer_open: bool, active_variants: Array[String]) -> Dictionary:
+	if not active_variants.is_empty():
+		for rec_v: Variant in cluster:
+			var rec: Dictionary = rec_v as Dictionary
+			var req_v: String = str(rec.get("require_variant", "")).strip_edges()
+			if req_v != "" and active_variants.has(req_v):
+				return rec
+	for rec_v: Variant in cluster:
+		var rec: Dictionary = rec_v as Dictionary
+		if _is_open_vault_record(rec) == prefer_open:
+			return rec
+	return cluster[0] as Dictionary
 
 
 ## Drop a previous pass (the layer is safe to re-spawn on the same instance).

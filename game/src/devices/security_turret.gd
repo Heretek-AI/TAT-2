@@ -240,11 +240,16 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	else:
 		starts_on = true
 	is_on = starts_on
+	alive = true
+	_tracking = false
+	alarm_raised = false
+	_alarm_hold = 0.0
 	health = FALLBACK_HEALTH
 	max_health = FALLBACK_HEALTH
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
-	power_required = bool(power.get("require", false))
+	var req_v: Variant = power.get("require", null)
+	power_required = (req_v as bool) if req_v is bool else (power.get("source", null) != null)
 	_build()
 	_sync_cone_geometry()
 	_update_light_state()

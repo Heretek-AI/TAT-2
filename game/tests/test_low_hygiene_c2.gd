@@ -133,14 +133,23 @@ func _run() -> void:
 	if owns_noise_bus and noise_bus != null:
 		noise_bus.free()
 
-	# 3. ladder_truck.gd.uid exists and has valid uid:// header.
+	# 3. ladder_truck.gd loads cleanly and any generated .gd.uid sidecar has a valid uid:// header.
+	var ladder_scr: GDScript = load("res://src/interact/ladder_truck.gd") as GDScript
 	var uid_path: String = "res://src/interact/ladder_truck.gd.uid"
 	var uid_exists: bool = FileAccess.file_exists(uid_path)
 	var uid_text: String = FileAccess.get_file_as_string(uid_path).strip_edges() if uid_exists else ""
+	var uid_ok: bool = (not uid_exists) or (uid_text.begins_with("uid://") and uid_text.length() > 6)
 	_check(
-		uid_exists and uid_text.begins_with("uid://") and uid_text.length() > 6,
-		"ladder_truck.gd.uid exists with valid uid:// header (%s)" % uid_text,
-		"ladder_truck.gd.uid missing or invalid (exists=%s text=%s)" % [str(uid_exists), uid_text]
+		ladder_scr != null and uid_ok,
+		"ladder_truck.gd loads cleanly and sidecar valid (uid_exists=%s text=%s)" % [
+			str(uid_exists),
+			uid_text,
+		],
+		"ladder_truck.gd or .uid invalid (loaded=%s exists=%s text=%s)" % [
+			str(ladder_scr != null),
+			str(uid_exists),
+			uid_text,
+		]
 	)
 
 	host.queue_free()

@@ -127,8 +127,8 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	zone_center_m = Vector3(0.0, z_cm * 0.005, 0.0)
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
-	var req_v: Variant = power.get("require", false)
-	power_required = req_v is bool and (req_v as bool)
+	var req_v: Variant = power.get("require", null)
+	power_required = (req_v as bool) if req_v is bool else (power.get("source", null) != null)
 	shattered = false
 	_inside = false
 	_immunity = 0.0
@@ -144,6 +144,9 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		if slow_area != null and is_instance_valid(slow_area):
 			slow_area.queue_free()
 			slow_area = null
+		if _fallback_cluster != null and is_instance_valid(_fallback_cluster):
+			_fallback_cluster.queue_free()
+			_fallback_cluster = null
 		if _veil != null and is_instance_valid(_veil):
 			_veil.queue_free()
 			_veil = null
@@ -455,7 +458,6 @@ func tick(delta: float) -> void:
 	if _immunity > 0.0:
 		_immunity = maxf(0.0, _immunity - delta)
 	if not can_trigger() or mode != "slow":
-		_inside = false
 		return
 	var target: Node3D = _resolve_player()
 	if target == null:

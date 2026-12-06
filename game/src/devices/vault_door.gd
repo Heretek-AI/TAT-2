@@ -7,8 +7,9 @@ extends Node3D
 ## (`level_loader.is_movable_runtime_mesh`), so this node builds leaves only:
 ## a circular leaf (`SM_VaultLargeA_Door.glb`) + spin wheel child
 ## (`SM_VaultLargeA_Wheel.glb`) for singles, twin sliding leaves
-## (`SM_VaultDoor.glb`) for doubles, each with a StaticBody3D blocker that
-## slides with the leaf and disables past open.
+## (`SM_VaultDoor.glb`) for doubles. The single root-parented StaticBody3D
+## `VaultBlocker` stays fixed at the aperture while the leaves slide, and
+## disables only once the door is fully open.
 ##
 ## Open timeline (`KF096`): the wheel spins ~1.2 s first, then the leaf slides
 ## `slide_distance_m` (-3.0 single, -2.75 double) over `slide_seconds` (8.0,
@@ -20,7 +21,6 @@ extends Node3D
 signal opened(door_id: String)
 
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-
 const SPIN_SECONDS: float = 1.2
 const FALLBACK_SLIDE_SECONDS: float = 8.0
 const FALLBACK_SLIDE_SINGLE_M: float = -3.0
@@ -61,13 +61,11 @@ var slide_seconds: float = FALLBACK_SLIDE_SECONDS
 var slide_distance_m: float = FALLBACK_SLIDE_SINGLE_M
 var is_open: bool = false
 var locked: bool = true
-
 var player: Node3D = null
 var action_targets: Array = []
 var power_source: Node = null
 var awake: bool = true
 var alive: bool = true
-
 var _built: bool = false
 var _opening: bool = false
 var _spin_t: float = 0.0
@@ -102,14 +100,19 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		_apply_open_pose()
 
 
-func _metric_seconds(rec_params: Dictionary, family_defaults: Dictionary, variant_name: String) -> float:
+func _metric_seconds(
+	rec_params: Dictionary,
+	family_defaults: Dictionary,
+	variant_name: String,
+) -> float:
 	var metric_v: Variant = rec_params.get("metric", {})
 	if metric_v is Dictionary and float((metric_v as Dictionary).get("slide_seconds", 0.0)) > 0.0:
 		return float((metric_v as Dictionary)["slide_seconds"])
 	var variants_v: Variant = ((family_defaults.get("vault_door", {}) as Dictionary).get("variants", {}) if family_defaults.get("vault_door", {}) is Dictionary else {})
 	if variants_v is Dictionary:
 		for cls_v: Variant in (variants_v as Dictionary).values():
-			if cls_v is Dictionary and str((cls_v as Dictionary).get("variant", "")) == variant_name:
+			if (cls_v is Dictionary
+					and str((cls_v as Dictionary).get("variant", "")) == variant_name):
 				if float((cls_v as Dictionary).get("slide_seconds", 0.0)) > 0.0:
 					return float((cls_v as Dictionary)["slide_seconds"])
 	var metric2: Dictionary = (family_defaults.get("vault_door", {}) as Dictionary).get("metric", {}) as Dictionary
@@ -118,14 +121,20 @@ func _metric_seconds(rec_params: Dictionary, family_defaults: Dictionary, varian
 	return FALLBACK_SLIDE_SECONDS
 
 
-func _metric_distance(rec_params: Dictionary, family_defaults: Dictionary, variant_name: String) -> float:
+func _metric_distance(
+	rec_params: Dictionary,
+	family_defaults: Dictionary,
+	variant_name: String,
+) -> float:
 	var metric_v: Variant = rec_params.get("metric", {})
-	if metric_v is Dictionary and float((metric_v as Dictionary).get("slide_distance_m", 0.0)) != 0.0:
+	if (metric_v is Dictionary
+			and float((metric_v as Dictionary).get("slide_distance_m", 0.0)) != 0.0):
 		return float((metric_v as Dictionary)["slide_distance_m"])
 	var variants_v: Variant = ((family_defaults.get("vault_door", {}) as Dictionary).get("variants", {}) if family_defaults.get("vault_door", {}) is Dictionary else {})
 	if variants_v is Dictionary:
 		for cls_v: Variant in (variants_v as Dictionary).values():
-			if cls_v is Dictionary and str((cls_v as Dictionary).get("variant", "")) == variant_name:
+			if (cls_v is Dictionary
+					and str((cls_v as Dictionary).get("variant", "")) == variant_name):
 				if float((cls_v as Dictionary).get("slide_distance_m", 0.0)) != 0.0:
 					return float((cls_v as Dictionary)["slide_distance_m"])
 	if variant_name == "double" or variant_name == "double_always_open":
@@ -176,7 +185,13 @@ func variant_name_is_double() -> bool:
 	return variant == "double" or variant == "double_always_open"
 
 
-func _build_leaf(host: Node3D, glb: String, offset: Vector3, ue_path: String = "", yaw_rad: float = 0.0) -> void:
+func _build_leaf(
+	host: Node3D,
+	glb: String,
+	offset: Vector3,
+	ue_path: String = "",
+	yaw_rad: float = 0.0,
+) -> void:
 	var inst: Node3D = _try_mesh(glb, offset, ue_path)
 	if inst == null:
 		return
@@ -285,10 +300,26 @@ func get_interact_prompt() -> String:
 	if is_open:
 		return ""
 	if _has_key():
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.KeyUnlock", "Unlock with Key"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.KeyUnlock",
+				"Unlock with Key",
+			),
+		)
 	if _has_wrong_key():
-		return UIStringsScript.st_text("ST_Lockpicking", "Locked.Vault.IncorrectKey", "A vault key can only open the vault it was made for. This is the wrong vault for the key you have. ")
-	return UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.KeyRequired", "Requires {Key} to Unlock", {"Key": _key_label()})
+		return UIStringsScript.st_text(
+			"ST_Lockpicking",
+			"Locked.Vault.IncorrectKey",
+			"A vault key can only open the vault it was made for. This is the wrong vault for the key you have. ",
+		)
+	return UIStringsScript.st_template(
+		"ST_Lockpicking",
+		"LockPicking.Lock.KeyRequired",
+		"Requires {Key} to Unlock",
+		{ "Key": _key_label() },
+	)
 
 
 func _key_label() -> String:
@@ -303,6 +334,18 @@ func _aperture_center() -> Vector3:
 
 func get_interact_point() -> Vector3:
 	return global_transform * _aperture_center()
+
+
+## RID of the root-parented `VaultBlocker` body, for interaction LOS
+## exclusion (thief_character). The blocker is 1.3 m deep (single) / 1.35 m
+## (double) and centred on the aperture, so its half-depth (0.65 / 0.675 m)
+## exceeds the 0.6 m interaction-LOS standoff: without exclusion the ray ends
+## inside the blocker and the vault's own prompt is hidden. Physical
+## collision is untouched — this only feeds the LOS ray's exclude list.
+func get_blocker_rid() -> RID:
+	if _blocker == null or not is_instance_valid(_blocker):
+		return RID()
+	return _blocker.get_rid()
 
 
 func get_interact_hold_seconds() -> float:

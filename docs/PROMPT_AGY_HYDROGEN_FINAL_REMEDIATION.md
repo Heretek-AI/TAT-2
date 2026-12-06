@@ -8,6 +8,8 @@
 
 Execute the post-Wave-5 final remediation and milestone sign-off in `<repo>` on `main` (Waves 0–5 `#340`, `#342`, `#345`, `#347`, `#349`, `#350`, plus `#344` are already merged; `#334`–`#338` and `#346` are already closed; all stale worktrees are pruned).
 
+> **Historical status (verified against `docs/FIDELITY_GAPS.md`):** Batch B (`#341`/`#343`/`#348`), Batch C (Audit LOW `H-L01`–`H-L10` + Wave 5 carried), and the Batch D 72-gate sign-off (`84d35ccb`) are COMPLETED historical work — merged, with their test suites registered in `game/tests/run_tests.gd`. Do NOT re-implement them. Before dispatching any worker, verify on clean `main` whether any Batch B/C/D item remains unfixed; dispatch only for a verified remainder, and treat the batch sections below as reference history, not pending task lists.
+
 Follow `AGENTS.md` strictly:
 - Treat the codebase as broken until proven live on `HEAD`.
 - Never weaken, skip, or delete a test (`AGENTS.md` Rule 3). Never add `NOSONAR`.

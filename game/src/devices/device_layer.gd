@@ -31,7 +31,6 @@ const GooPipeScript := preload("res://src/devices/goo_pipe.gd")
 const JunctionScript := preload("res://src/devices/junction.gd")
 const AcousticPortalScript := preload("res://src/devices/acoustic_portal.gd")
 const MagneticLockScript := preload("res://src/devices/magnetic_lock.gd")
-
 const TICK_HZ: float = 10.0
 const TICK_STEP: float = 1.0 / TICK_HZ
 const CULL_DISTANCE_M: float = 60.0
@@ -70,6 +69,7 @@ var spawn_count: int = 0
 var beam_cards_adopted: int = 0
 ## Authored SM_TurretHead meshes paired to their turret (one visual per turret).
 var turret_heads_adopted: int = 0
+
 ## Authored SM_BlockerWard shard clusters paired to their ward (one visual per
 ## ward); shards stay at their authored transforms and follow ward state.
 ## `AddMeshesAlongVolume` spreads a cluster along the authored zone depth, so a
@@ -77,9 +77,9 @@ var turret_heads_adopted: int = 0
 ## Guildhall_Gameplay). Nearest-ward assignment with a 6 m cap covers every
 ## loaded shard; a shard is never shared by two wards.
 const WARD_SHARD_PAIR_RADIUS_M: float = 6.0
+
 var ward_shards_total: int = 0
 var ward_shards_adopted: int = 0
-
 var _accum: float = 0.0
 var _tick_enabled: bool = true
 var _record_by_id: Dictionary = {}
@@ -111,10 +111,17 @@ func _ready() -> void:
 	set_physics_process(true)
 
 
-## Spawn the active map's authored devices. Returns the record count. Safe to
-## call on a layer that is already inside the tree; tests also call it on a
+## Spawn the active map's authored devices. Returns the number of active
+## devices spawned after vault deduplication (#367: co-located closed/open
+## vault pairs collapse to one active door per site, so this is NOT the
+## authored record count when vault pairs are present). Safe to call on a
+## layer that is already inside the tree; tests also call it on a
 ## free-standing layer for deterministic census checks.
-func spawn_for_map(map_id_value: String, player_value: Node3D = null, difficulty_value: int = -1) -> int:
+func spawn_for_map(
+	map_id_value: String,
+	player_value: Node3D = null,
+	difficulty_value: int = -1,
+) -> int:
 	if not device_order.is_empty():
 		clear_spawned()
 	_accum = 0.0
@@ -181,6 +188,22 @@ func spawn_for_map(map_id_value: String, player_value: Node3D = null, difficulty
 ## both a closed key-locked record and a StartsOpen/AlwaysOpen record at the
 ## same coordinates. Deduplicate co-located `vault_door` records (< 0.5 m) so
 ## at most one active VaultDoor spawns per physical site.
+##
+## Variant selection policy (live-verified against the current producer
+## output, `devices_runtime.json`): gate actors gated by per-site
+## `require_variant`/`scene_requirement` in UE reach this consumer WITHOUT
+## those keys — the vault records carry no `require_variant` field (census:
+## 0/12 records, `tools/parse_tables._spawner_component_fields` emits it only
+## for spawner-component-authored records) and `GameState.active_scene_variants`
+## is a flat mission-wide list with no site mapping, so a per-site required
+## state cannot be resolved from generated data today. Selection therefore
+## is: (1) an explicit record `require_variant` matching an active variant
+## wins when present (future producer output); else (2) policy fallback —
+## closed key-locked variant in quests, StartsOpen/AlwaysOpen variant in
+## free play without an active vault-quest variant. Regenerating per-site
+## requirements is a producer change (`parse_tables`/`parse_devices`), out of
+## scope for this partition-stable dedup; until then the fallback above is
+## the documented site-state policy, not an accident of iteration order.
 func _deduplicate_vault_doors(records: Array) -> Array:
 	var vault_clusters: Array = []  # Array[Array[Dictionary]]
 	var cluster_pos: Array[Vector3] = []
@@ -252,13 +275,24 @@ func _prefer_open_vault_variant() -> bool:
 	return true
 
 
-static func _pick_vault_site_record(cluster: Array, prefer_open: bool, active_variants: Array[String]) -> Dictionary:
+static func _pick_vault_site_record(
+	cluster: Array,
+	prefer_open: bool,
+	active_variants: Array[String],
+) -> Dictionary:
+	## (1) Per-site explicit requirement: a record whose authored
+	## `require_variant` is active wins. Today's runtime records omit the key
+	## entirely, so this branch is inert until the producer emits it per site.
 	if not active_variants.is_empty():
 		for rec_v: Variant in cluster:
 			var rec: Dictionary = rec_v as Dictionary
 			var req_v: String = str(rec.get("require_variant", "")).strip_edges()
 			if req_v != "" and active_variants.has(req_v):
 				return rec
+	## (2) Documented policy fallback: closed key-locked in quests, open
+	## variant in free play (`_prefer_open_vault_variant`). Per-site quest
+	## state is unavailable from current generated data (see
+	## `_deduplicate_vault_doors`), so no stricter selection is honest here.
 	for rec_v: Variant in cluster:
 		var rec: Dictionary = rec_v as Dictionary
 		if _is_open_vault_record(rec) == prefer_open:

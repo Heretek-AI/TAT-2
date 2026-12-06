@@ -3202,7 +3202,17 @@ func get_nearest_interactable() -> Node:
 		var point: Vector3 = _interactable_point(node3d)
 		var back: Vector3 = eye - point
 		var standoff: float = minf(INTERACT_LOS_STANDOFF_M, maxf(0.0, back.length() - 0.05))
-		if not _los_clear(eye, point + back.normalized() * standoff, [get_rid()]):
+		# Exclude the target vault's own VaultBlocker (RID): the blocker is
+		# centred on the aperture point with half-depth 0.65 m (single) /
+		# 0.675 m (double), deeper than the 0.6 m standoff, so an unfiltered
+		# ray stops inside it and hides the vault's own prompt. Physical
+		# collision and LOS against intervening walls are unaffected.
+		var los_exclude: Array[RID] = [get_rid()]
+		if node3d.has_method("get_blocker_rid"):
+			var blocker_rid: Variant = node3d.call("get_blocker_rid")
+			if blocker_rid is RID and (blocker_rid as RID).is_valid():
+				los_exclude.append(blocker_rid as RID)
+		if not _los_clear(eye, point + back.normalized() * standoff, los_exclude):
 			continue
 		best_ground_d = d
 		best = node

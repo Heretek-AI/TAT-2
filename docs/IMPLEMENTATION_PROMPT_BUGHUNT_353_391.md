@@ -122,9 +122,9 @@ tools/
 
 ### M02 — 3D Collision, Acoustic Portal Basis & Vault Door Geometry/Dedup `[Gemini 4 Hydrogen]`
 - **Issues:** `#353`, `#358`, `#366`, `#367`
-- **Owned files:** `game/src/core/authored_collision.gd`, `game/src/ai/hearing_occlusion.gd`, `game/src/devices/vault_door.gd`, `game/src/devices/device_layer.gd`, `game/tests/test_bughunt_m02_geom_vault.gd`
+- **Owned files:** `game/src/core/collision/authored_collision.gd`, `game/src/ai/hearing_occlusion.gd`, `game/src/devices/vault_door.gd`, `game/src/devices/device_layer.gd`, `game/tests/test_bughunt_m02_geom_vault.gd`
 - **Do:**
-  1. **`#353` (`authored_collision.gd`):** In `_append_sphere`, do NOT scale the transform origin by `radius` on multi-sphere primitives; apply `Transform3D(Basis.IDENTITY, center)` to the `CollisionShape3D` and set `SphereShape3D.radius = radius` directly.
+  1. **`#353` (`game/src/core/collision/authored_collision.gd`):** `_append_sphere` emits transformed triangle vertices into the concave mesh — it does NOT create a `CollisionShape3D`/`SphereShape3D`, so no shape-node edit applies. Parenthesize the radius before the transform multiply: build each unit vertex, scale by `radius` (`(unit * r)`), THEN apply `xf` (`xf * (unit * r)`), so `xf.origin` is never scaled by `radius`. The capsule sibling (`_append_capsule`) shares `_append_quad` and must keep Godot's clockwise front-face winding (cross product points inward on outward faces).
   2. **`#358` (`hearing_occlusion.gd`):** In `_point_in_row`, construct `Basis` from the row-major portal rows using transposed rows (`Basis(row0, row1, row2).transposed()`) so world-to-local projection aligns with the 285 authored acoustic portals.
   3. **`#366` (`vault_door.gd`):** Align vault door leaf, wheel, and blocker to the authored wall aperture origin (remove hardcoded `(0, 1.6, 0)` offset drift) and slide double leaves in opposite directions (`-X` and `+X`) so they do not overlap across center.
   4. **`#367` (`device_layer.gd`):** Deduplicate co-located closed + `StartsOpen`/`AlwaysOpen` `VaultDoor` pairs at identical coordinates (6 per map on 3 sites) so only the active variant spawns per site.
@@ -263,7 +263,7 @@ tools/
 - **Do:**
   1. Parse the 25 remaining `DefaultGame.ini` TAT tuning sections in `tools/parse_project_ini.py` (never hand-edit `game/data/generated/`).
   2. Wire unused `Progression` scoring/looting getters to their runtime consumers where Steam ground truth confirms active use (or document inert/unused sections explicitly in `tools/parser_ignored_params.json`).
-  3. On the **main checkout only** (never a symlinked worktree), run `make normalize` and `make audit-refresh-stamps REASON='Parse 25 DefaultGame.ini TAT sections (#391)' APPROVED_BY='reviewer:bughunt-m11'`.
+  3. On the **main checkout only** (never a symlinked worktree), run `make normalize` and `make audit-refresh-stamps REASON='Parse 25 DefaultGame.ini TAT sections (#391)' APPROVED_BY='<actual-independent-reviewer>'`, where `<actual-independent-reviewer>` is the identity of the named independent reviewer who approved the stamp refresh (obtain approval first; never use a fixed placeholder value such as `reviewer:bughunt-m11`).
   4. Write `tools/test_bughunt_m11_ini_progression.py` asserting all 25 sections parse cleanly.
 - **Acceptance:**
   ```bash
@@ -275,13 +275,17 @@ tools/
 ### M12 — Final Serialized Gate Verification, Docs Update & PR Delivery `[OpenCode + DeepSeek V4.1 1017]`
 - **Do:**
   1. Register all new `game/tests/test_bughunt_m*.gd` suites in `game/tests/run_tests.gd` (with strict `M0X_SUMMARY: fails=0` matchers).
-  2. Confirm `pgrep -a -i godot` is empty, then run the serialized gate suite once per PR batch:
+  2. Confirm `pgrep -a -i godot` is empty, then run the serialized gate suite once per PR batch, and — before declaring M12 sign-off — run the full serial gate pipeline on the final revision (never wrapped in an outer `flock`; the runner manages its own lock):
      ```bash
      python3 build/qa/w9/p3_string_audit.py
      make check-fast
      make test-producers
      make gate-ratchet
+     build/qa/run_final_gates.sh
+     build/qa/poststamp_gate_ratchet.sh
+     python3 tools/check_gate_ratchet.py --require-logs
      ```
+     Sign-off is invalid without the `run_final_gates.sh` result for the final revision.
   3. Update `docs/FIDELITY_GAPS.md` and `docs/HANDOFF_NEXT_AGENT.md` with verbatim outputs.
   4. Open PRs with `Closes #<N>` for every fixed issue, verify `git status --short` has zero stray/extracted files and zero `/home/...` paths, and resolve all PR review threads before merging.
 - **Acceptance:**
@@ -289,6 +293,9 @@ tools/
   make check-fast       # exit 0, SUMMARY: fails=0, AUDIT PASS
   make test-producers   # exit 0
   make gate-ratchet     # GATE_RATCHET: PASS
+  build/qa/run_final_gates.sh   # FINAL_GATES PASS on the final revision (no outer flock)
+  build/qa/poststamp_gate_ratchet.sh
+  python3 tools/check_gate_ratchet.py --require-logs   # strict local verification incl. final logs
   ```
 
 ---

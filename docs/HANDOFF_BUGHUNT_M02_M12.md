@@ -17,7 +17,7 @@ Current branch is `feat/bughunt-p1-core`, at the same commit as `main`. The work
   - `game/src/devices/vault_door.gd`
   - `game/src/devices/device_layer.gd`
   - `game/tests/test_hearing_wave3.gd`
-  - `game/tests/test_bughunt_m02_geom_vault.gd` (new; not yet registered in `game/tests/run_tests.gd`)
+  - `game/tests/test_bughunt_m02_geom_vault.gd` (new; registered in `game/tests/run_tests.gd` as row 192, `M02_SUMMARY: fails=0` — M02 completed on branch `feat/bughunt-m02`, PR #393)
 - **M03 (partial)** touches:
   - `game/src/core/xray_overlay.gd`
   - `game/src/player/thief_character.gd`
@@ -56,7 +56,7 @@ python3 build/qa/w9/p3_string_audit.py
 python3 build/qa/gate_manifest.py
 make check-fast && make gate-ratchet
 ```
-Run `build/qa/run_final_gates.sh` once at the end, in M12.
+Per `AGENTS.md`, the full serial gate pipeline (`build/qa/run_final_gates.sh`, `build/qa/poststamp_gate_ratchet.sh`, `python3 tools/check_gate_ratchet.py --require-logs`) runs at milestones; per-milestone daily PRs verify with `make check-fast` + `make gate-ratchet` above, and the full pipeline runs once at the end, in M12 (no outer `flock`).
 
 ## Suggested order
 1. M02: finish, register the test, run the checks, PR.

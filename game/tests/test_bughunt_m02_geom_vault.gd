@@ -19,6 +19,7 @@ extends SceneTree
 const AuthoredCollisionScript := preload("res://src/core/collision/authored_collision.gd")
 const HearingOcclusionScript := preload("res://src/ai/hearing_occlusion.gd")
 const HearingDataScript := preload("res://src/ai/hearing_data.gd")
+const THIEF_SCRIPT := "res://src/player/thief_character.gd"
 
 var fails: int = 0
 var checks: int = 0
@@ -53,6 +54,7 @@ func _run() -> void:
 	_test_353_collision_sphere_and_capsule()
 	_test_358_hearing_portal_basis()
 	await _test_366_vault_door_geometry(holder)
+	await _test_366_vault_interact_prompt_selection(holder)
 	await _test_367_device_layer_vault_dedup(holder)
 
 	holder.free()
@@ -137,9 +139,16 @@ func _test_353_collision_sphere_and_capsule() -> void:
 			"#353 SM_FixtureFloorA bounds shifted: min_y=%.3f max_y=%.3f" % [f_min_y, f_max_y]
 		)
 
+	# Godot front faces are CLOCKWISE (authored_collision.gd:743/:825), so for
+	# an outward face the geometric cross product (b-a)x(c-a) points INWARD.
+	# The legacy check required the cross product to point outward, which
+	# accepts CCW (back-facing) triangles and rejects correct Godot winding —
+	# it could not catch the winding defect it guarded. One convention must
+	# hold across box/sphere/capsule: cross dot outward_dir <= 0 (points
+	# inward) for every non-degenerate triangle.
 	var cap_tris := PackedVector3Array()
 	AuthoredCollisionScript._append_capsule(cap_tris, Transform3D.IDENTITY, 1.0, 4.0)
-	var inward_tris: int = 0
+	var wrong_wind_tris: int = 0
 	var bottom_tris: int = 0
 	for i: int in range(0, cap_tris.size(), 3):
 		var a: Vector3 = cap_tris[i]
@@ -151,18 +160,43 @@ func _test_353_collision_sphere_and_capsule() -> void:
 		var outward_dir: Vector3 = tc - ref_center
 		if tc.y < -1.001:
 			bottom_tris += 1
-		if n.length_squared() > 1e-10 and n.dot(outward_dir) <= 0.0:
-			inward_tris += 1
+		if n.length_squared() > 1e-10 and n.dot(outward_dir) > 0.0:
+			wrong_wind_tris += 1
 	_check(
-		bottom_tris > 0 and inward_tris == 0,
+		bottom_tris > 0 and wrong_wind_tris == 0,
 		(
-			"#353 _append_capsule all %d tris (%d bottom-cap) have outward winding"
+			"#353 _append_capsule all %d tris (%d bottom-cap) use Godot clockwise front-face winding (cross points inward)"
 			% [cap_tris.size() / 3, bottom_tris]
 		),
 		(
-			"#353 _append_capsule has %d inward-wound tris across %d bottom-cap tris"
-			% [inward_tris, bottom_tris]
+			"#353 _append_capsule has %d wrong-wound (CCW) tris across %d bottom-cap tris"
+			% [wrong_wind_tris, bottom_tris]
 		)
+	)
+	# Same convention on the box primitive (shared _append_quad path).
+	var box_tris := PackedVector3Array()
+	AuthoredCollisionScript._append_box(
+		box_tris,
+		Transform3D.IDENTITY,
+		Vector3.ZERO,
+		Vector3(1.0, 2.0, 3.0),
+	)
+	var box_wrong: int = 0
+	for i: int in range(0, box_tris.size(), 3):
+		var ba: Vector3 = box_tris[i]
+		var bb: Vector3 = box_tris[i + 1]
+		var bc: Vector3 = box_tris[i + 2]
+		var bn: Vector3 = (bb - ba).cross(bc - ba)
+		var btc: Vector3 = (ba + bb + bc) / 3.0
+		var b_out: Vector3 = btc - Vector3(
+			clampf(btc.x, -1.0, 1.0), clampf(btc.y, -2.0, 2.0), clampf(btc.z, -3.0, 3.0)
+		)
+		if bn.length_squared() > 1e-10 and bn.dot(b_out) > 0.0:
+			box_wrong += 1
+	_check(
+		box_tris.size() == 36 and box_wrong == 0,
+		"#353 _append_box 12 tris use Godot clockwise front-face winding (cross points inward)",
+		"#353 _append_box has %d wrong-wound tris of %d" % [box_wrong, box_tris.size() / 3]
 	)
 
 
@@ -276,18 +310,46 @@ func _test_366_vault_door_geometry(holder: Node3D) -> void:
 		"#366 single VaultWheel aligned flush on leaf (-3.0, 2.1, -0.8)",
 		"#366 single VaultWheel misaligned: %s" % str(s_wheel.position if s_wheel else null)
 	)
+	var s_blocker: StaticBody3D = single.get_node_or_null("VaultBlocker") as StaticBody3D
+	var s_blocker_world_closed: Vector3 = (
+		s_blocker.global_position if s_blocker != null else Vector3.INF
+	)
 	_check(
 		(
 			s_blocker_shape != null
 			and s_blocker_shape.position.distance_to(want_single) < 0.01
 			and (s_blocker_shape.shape as BoxShape3D).size.x >= 3.8
+			and s_blocker != null
+			and s_blocker.get_parent() == single
+			and not (single.get_node_or_null("VaultLeaf") as Node).is_ancestor_of(s_blocker)
 		),
-		"#366 single VaultBlocker aligned to aperture and spans doorway",
+		"#366 single VaultBlocker root-parented (independent of moving leaf), aligned and spans doorway",
 		(
-			"#366 single VaultBlocker misaligned: pos=%s"
-			% str(s_blocker_shape.position if s_blocker_shape else null)
+			"#366 single VaultBlocker misaligned or leaf-parented: pos=%s parent=%s"
+			% [
+				str(s_blocker_shape.position if s_blocker_shape else null),
+				str(s_blocker.get_parent().name if s_blocker != null and s_blocker.get_parent() != null else "null"),
+			]
 		)
 	)
+	# Blocker world position must stay fixed while the leaf opens.
+	_gs.set("stolen_keys", ["Item.Key.Vault.VaultB"])
+	single.call("interact", null)
+	single.call("tick", 1.2)
+	single.call("tick", 4.0)
+	var s_blocker_world_open: Vector3 = (
+		s_blocker.global_position if s_blocker != null and is_instance_valid(s_blocker) else Vector3.INF
+	)
+	_check(
+		s_blocker_world_open.distance_to(s_blocker_world_closed) < 0.001,
+		"#366 single VaultBlocker world position fixed during opening",
+		(
+			"#366 single VaultBlocker moved during opening: closed=%s open=%s"
+			% [str(s_blocker_world_closed), str(s_blocker_world_open)]
+		)
+	)
+	single.call("tick", 4.0)
+	_gs.set("stolen_keys", saved_keys)
 	var ip_single: Vector3 = single.call("get_interact_point") as Vector3
 	var expected_ip_single: Vector3 = single.global_transform * want_single
 	_check(
@@ -365,14 +427,18 @@ func _test_366_vault_door_geometry(holder: Node3D) -> void:
 	var sep5: float = (
 		((float(b5_r[0]) + float(b5_r[1])) * 0.5) - ((float(b5_l[0]) + float(b5_l[1])) * 0.5)
 	)
+	var c5_l: float = (float(b5_l[0]) + float(b5_l[1])) * 0.5
+	var c5_r: float = (float(b5_r[0]) + float(b5_r[1])) * 0.5
 	_check(
 		(
 			is_equal_approx(float(dbl.call("open_fraction")), 0.5)
 			and float(b5_l[1]) < float(b5_r[0])
 			and sep5 > sep0
+			and c5_l < c0_l - 0.5
+			and c5_r > c0_r + 0.5
 		),
 		(
-			"#366 double leaves at open_fraction=0.5 part outward with zero overlap (L_max=%.3f < R_min=%.3f sep=%.3f)"
+			"#366 double leaves at open_fraction=0.5 part outward with zero overlap (L_max=%.3f < R_min=%.3f sep=%.3f, L moved -X, R moved +X)"
 			% [float(b5_l[1]), float(b5_r[0]), sep5]
 		),
 		(
@@ -395,14 +461,18 @@ func _test_366_vault_door_geometry(holder: Node3D) -> void:
 	var sep1: float = (
 		((float(b1_r[0]) + float(b1_r[1])) * 0.5) - ((float(b1_l[0]) + float(b1_l[1])) * 0.5)
 	)
+	var c1_l: float = (float(b1_l[0]) + float(b1_l[1])) * 0.5
+	var c1_r: float = (float(b1_r[0]) + float(b1_r[1])) * 0.5
 	_check(
 		(
 			is_equal_approx(float(dbl.call("open_fraction")), 1.0)
 			and float(b1_l[1]) < float(b1_r[0])
 			and sep1 > sep5
+			and c1_l < c5_l - 0.5
+			and c1_r > c5_r + 0.5
 		),
 		(
-			"#366 double leaves at open_fraction=1.0 fully parted with zero overlap (L_max=%.3f < R_min=%.3f sep=%.3f)"
+			"#366 double leaves at open_fraction=1.0 fully parted with zero overlap (L_max=%.3f < R_min=%.3f sep=%.3f, L moved -X, R moved +X)"
 			% [float(b1_l[1]), float(b1_r[0]), sep1]
 		),
 		(
@@ -413,6 +483,57 @@ func _test_366_vault_door_geometry(holder: Node3D) -> void:
 
 	dbl.free()
 	_gs.set("stolen_keys", saved_keys)
+
+
+## Player-selection regression (#366/#393 thread 14): the VaultBlocker's
+## 0.65 m half-depth exceeds the 0.6 m interaction-LOS standoff, so without
+## excluding the target vault's blocker RID the prompt ray ends inside the
+## blocker and `get_nearest_interactable()` returns null. Exercises the real
+## thief selection path (not `interact()` directly), mirroring
+## test_interact_devices_wave4's thief fixture pattern.
+func _test_366_vault_interact_prompt_selection(holder: Node3D) -> void:
+	var thief_script: GDScript = load(THIEF_SCRIPT) as GDScript
+	var thief: CharacterBody3D = (thief_script.new() as CharacterBody3D) as CharacterBody3D
+	holder.add_child(thief)
+	var vault: Node3D = (load("res://src/devices/vault_door.gd") as GDScript).new() as Node3D
+	(
+		vault
+		.call(
+			"configure",
+			{
+				"id": "m02/prompt_vault",
+				"family": "vault_door",
+				"pos": [0.0, 0.0, 0.0],
+				"params":
+				{
+					"variant": "single",
+					"_lockConfig": { "KeyTag": { "TagName": "Item.Key.Vault.VaultC" } },
+				},
+			},
+			{},
+			-1
+		)
+	)
+	vault.global_position = Vector3.ZERO
+	holder.add_child(vault)
+	# Player feet in front of the door: the capsule-centre reach origin must
+	# be within INTERACT_RANGE (1.75 m) of the door ORIGIN (can_reach uses the
+	# node origin, not the aperture point), while the eye->interact-point LOS
+	# endpoint (0.6 m standoff before the aperture point (-3,2.1,-0.8)) still
+	# lands inside the blocker box (x[-5,-1] y[0,4.2] z[-1.45,-0.15]) — the
+	# exact geometry that hid the prompt before the RID exclusion.
+	thief.global_position = Vector3(-0.8, 0.1, 0.4)
+	await physics_frame
+	await physics_frame
+	var found: Node = thief.call("get_nearest_interactable") as Node
+	_check(
+		found == vault,
+		"#366 thief prompt selection finds the vault (VaultBlocker excluded from interaction LOS)",
+		"#366 thief prompt selection missed the vault through its own blocker (found=%s)" % str(found)
+	)
+	holder.remove_child(thief)
+	thief.free()
+	vault.free()
 
 
 func _collect_vault_nodes(layer: Node3D) -> Array[Node3D]:
@@ -490,6 +611,49 @@ func _test_367_device_layer_vault_dedup(holder: Node3D) -> void:
 				% [map_id, vcount, vnodes.size(), min_d, closed_cnt]
 			)
 		)
+
+	# Thread 1 (variant selection policy): generated runtime records omit
+	# per-site `require_variant`, so selection is the documented policy —
+	# explicit require_variant wins when present, else closed-in-quest /
+	# open-in-free-play. Exercise the static picker directly (pure function).
+	var layer_script: GDScript = load("res://src/devices/device_layer.gd") as GDScript
+	var closed_rec: Dictionary = {
+		"id": "m02/v/c",
+		"family": "vault_door",
+		"class": "BP_VaultDoor_Sliding_C",
+		"params": { "variant": "single" },
+	}
+	var open_rec: Dictionary = {
+		"id": "m02/v/o",
+		"family": "vault_door",
+		"class": "BP_VaultDoor_Sliding_StartsOpen_C",
+		"params": { "variant": "single_starts_open" },
+	}
+	var cluster: Array = [open_rec, closed_rec]
+	var picked_open: Dictionary = layer_script.call(
+		"_pick_vault_site_record", cluster, true, [] as Array[String]
+	) as Dictionary
+	var picked_closed: Dictionary = layer_script.call(
+		"_pick_vault_site_record", cluster, false, [] as Array[String]
+	) as Dictionary
+	_check(
+		str(picked_open.get("id", "")) == "m02/v/o" and str(picked_closed.get("id", "")) == "m02/v/c",
+		"#367 variant policy: free-play picks open variant, quest picks closed variant",
+		"#367 variant policy wrong: open-pick=%s closed-pick=%s"
+		% [str(picked_open.get("id", "")), str(picked_closed.get("id", ""))]
+	)
+	var req_open: Dictionary = closed_rec.duplicate()
+	req_open["require_variant"] = "SV_Quest_Tower_On"
+	var req_cluster: Array = [closed_rec, req_open]
+	var picked_req: Dictionary = layer_script.call(
+		"_pick_vault_site_record", req_cluster, false, ["SV_Quest_Tower_On"] as Array[String]
+	) as Dictionary
+	_check(
+		str(picked_req.get("id", "")) == req_open["id"],
+		"#367 variant policy: explicit active require_variant wins over policy fallback",
+		"#367 variant policy: require_variant record not picked (got %s)"
+		% str(picked_req.get("id", ""))
+	)
 
 	layer.call("clear_spawned")
 	layer.free()

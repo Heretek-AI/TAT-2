@@ -300,7 +300,7 @@ func get_interact_prompt() -> String:
 		return LootInventoryScript.prompt_for(self)
 	if requires_hold_take and not get_meta("collected", false):
 		var take_label: String = display_name if display_name != "" else item_name
-		return UIStringsScript.st_template("ST_HUD", "Interact.HoldAction", "[Hold] {action}", {"action": UIStringsScript.st_template("ST_Interactables", "PromptTakeItemSingle", "Take {Item}", {"Item": take_label})}).to_upper()
+		return InputGlyphs.prompt("interact", UIStringsScript.st_template("ST_HUD", "Interact.HoldAction", "[Hold] {action}", {"action": UIStringsScript.st_template("ST_Interactables", "PromptTakeItemSingle", "Take {Item}", {"Item": take_label})}).to_upper())
 	return LootInventoryScript.prompt_for(self)
 
 

@@ -21,6 +21,15 @@ const VALVE_GLB := "res://assets/ue/Content/Art/Gameplay/GooValve/SM_GooValve_Va
 const BODY_UE_MESH := "/Game/Art/Gameplay/GooValve/SM_GooValve_Body"
 const VALVE_UE_MESH := "/Game/Art/Gameplay/GooValve/SM_GooValve_Valve"
 const VALVE_OFFSET := Vector3(-0.297, 0.531, 0.357)
+## Authored emitter (#369, BP_GooPipe `PuddleEmitterTransform` CDO):
+## Unreal-local (0, 60, 53) cm yawed 90 deg about Unreal up -> Godot-local offset
+## (0, 0.53, 0.60) m firing along local +Z. Blobs cone around that axis
+## transformed by this node's authored basis, never world up.
+const NOZZLE_OFFSET := Vector3(0.0, 0.53, 0.60)
+const NOZZLE_AXIS_LOCAL := Vector3(0.0, 0.0, 1.0)
+## Authored crank timeline is 1.0 s linear (0 -> 1 amount); one full turn
+## of the crank mesh per timeline second while the valve erupts (#369).
+const CRANK_ROTATE_SPEED_RAD_S: float = TAU
 const FALLBACK_AUTO_OFF_SECONDS: float = 7.0
 const FALLBACK_SPAWN_INTERVAL_SECONDS: float = 2.5
 const FALLBACK_PARTICLE_COUNT: int = 3
@@ -216,6 +225,10 @@ func _set_active(value: bool) -> void:
 	burst_timer = 0.0
 	_clear_blobs(value)
 	valve_changed.emit(device_id, active)
+	# #369: the valve erupts immediately on turn; the spawn interval only
+	# governs subsequent bursts (removes the authored 2.5 s dead delay).
+	if value:
+		_fire_burst()
 
 
 ## Layer-driven 10 Hz tick (also callable directly in tests).
@@ -229,6 +242,10 @@ func tick(delta: float) -> void:
 	if active_elapsed + 0.000001 >= maxf(auto_off_seconds, 0.01):
 		_set_active(false)
 		return
+	# #369: crank mesh turns while the valve erupts (valve GLB thin axis is
+	# local X, so rotation.x spins the wheel in its authored plane).
+	if _valve != null and is_instance_valid(_valve):
+		_valve.rotation.x += delta * CRANK_ROTATE_SPEED_RAD_S
 	burst_timer += delta
 	if burst_timer + 0.000001 >= maxf(spawn_interval_seconds, 0.01):
 		burst_timer = 0.0
@@ -237,7 +254,9 @@ func tick(delta: float) -> void:
 
 func _fire_burst() -> void:
 	bursts_fired += 1
-	var origin: Vector3 = global_position if is_inside_tree() else position
+	# #369: spawn at the authored emitter offset (local (0, 0.53, 0.60) m),
+	# not the pipe origin.
+	var origin: Vector3 = to_global(NOZZLE_OFFSET) if is_inside_tree() else transform * NOZZLE_OFFSET
 	var floor_y: float = _floor_y(origin)
 	var landed: bool = false
 	for i: int in range(maxi(particle_count, 1)):
@@ -249,15 +268,27 @@ func _fire_burst() -> void:
 			landed = true
 
 
+## #369: cone around the authored nozzle axis (node basis * local +Z),
+## half-angle = trace_cone_deg/2. The old cone sampled around world UP,
+## so a rotated pipe (KF110, rotation_degrees z=90) still fired upward.
 func _cone_direction() -> Vector3:
 	var half_rad: float = deg_to_rad(maxf(trace_cone_deg, 0.0) * 0.5)
-	var up: Vector3 = Vector3.UP
+	var axis: Vector3 = _nozzle_axis()
 	var ang: float = _rng.randf_range(0.0, TAU)
 	var tilt: float = _rng.randf_range(0.0, half_rad)
-	var dir: Vector3 = up.rotated(Vector3.RIGHT, tilt).rotated(Vector3.UP, ang)
-	if dir.y < 0.15:
-		dir.y = 0.15
-	return dir.normalized()
+	var ref: Vector3 = Vector3.UP if absf(axis.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT
+	var side: Vector3 = axis.cross(ref).normalized()
+	var up2: Vector3 = side.cross(axis).normalized()
+	var dir: Vector3 = axis * cos(tilt) + (side * cos(ang) + up2 * sin(ang)) * sin(tilt)
+	return dir.normalized() if dir.length_squared() > 0.000001 else axis
+
+
+func _nozzle_axis() -> Vector3:
+	var b: Basis = global_transform.basis if is_inside_tree() else basis
+	var axis: Vector3 = b * NOZZLE_AXIS_LOCAL
+	if axis.length_squared() < 0.000001:
+		return NOZZLE_AXIS_LOCAL
+	return axis.normalized()
 
 
 func _floor_y(origin: Vector3) -> float:

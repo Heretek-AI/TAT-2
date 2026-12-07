@@ -666,10 +666,22 @@ func _apply_sweep(delta: float) -> void:
 ## player back inside the 15 deg half-FOV instead of staring dead-ahead.
 func _aim_at(point: Vector3) -> void:
 	var to: Vector3 = point - global_position
-	to.y = 0.0
 	if to.length_squared() < 0.000001:
 		return
+	# #370: preserve vertical pitch. The gun's forward is local +X; in the
+	# node Euler order (YXZ) rotation.z tilts +X toward +Y, so pitch =
+	# asin(dir.y) aims the gun/spot at elevated or depressed targets
+	# instead of flattening every engagement to the horizontal plane.
+	var pitch: float = asin(clampf(to.y / to.length(), -1.0, 1.0))
+	to.y = 0.0
+	if to.length_squared() < 0.000001:
+		# Target (near-)directly overhead/underfoot: keep the last yaw,
+		# apply the near-vertical pitch only.
+		rotation.z = pitch
+		_update_spot_aim()
+		return
 	rotation.y = _clamp_sweep_yaw(atan2(-to.z, to.x))
+	rotation.z = pitch
 	_update_spot_aim()
 
 

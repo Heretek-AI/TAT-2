@@ -362,7 +362,10 @@ func _run_goo_pipe(holder: Node) -> void:
 	await process_frame
 	for i: int in range(60):
 		g.call("tick", 0.1)
-	_check(int(g.get("bursts_fired")) == 2 and int(g.get("blobs_fired")) == 6, "6.0 s ticks fire 2 bursts of 3 blobs", "burst cadence wrong: bursts=%d blobs=%d" % [int(g.get("bursts_fired")), int(g.get("blobs_fired"))])
+	# #369 (KF110): first burst fires immediately on valve turn, then every
+	# spawn_interval (2.5 s) -> 3 bursts / 9 blobs in 6.0 s. The previous
+	# 2-burst expectation encoded the removed 2.5 s initial-delay bug.
+	_check(int(g.get("bursts_fired")) == 3 and int(g.get("blobs_fired")) == 9, "6.0 s ticks fire 3 bursts of 3 blobs (immediate first burst, #369)", "burst cadence wrong: bursts=%d blobs=%d" % [int(g.get("bursts_fired")), int(g.get("blobs_fired"))])
 	_check(int(g.get("puddles_spawned")) >= 1, "bursts spawn SlipPuddles on floor impact", "no puddle spawned: %d" % int(g.get("puddles_spawned")))
 	for i: int in range(20):
 		g.call("tick", 0.1)

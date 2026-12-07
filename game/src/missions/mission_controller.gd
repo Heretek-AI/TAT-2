@@ -340,6 +340,14 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 			contract_info["timed_out"] = true
 	GameState.resolve_phase()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# CR thread PRRT_kwDOVvr3_87Aags7: mirror _finish_run cleanup so a co-op
+	# resolution during the respawn window drops the pending respawn/bleed-out
+	# state and the safe-room silhouettes instead of stranding them over the
+	# result panel.
+	_respawn_pending = false
+	_respawn_hold_t = 0.0
+	_respawn_delay_t = -1.0
+	_clear_safe_room_silhouettes()
 	if hud != null and hud.has_method("show_result"):
 		hud.show_result(outcome == "escape", final_score, contract_info)
 

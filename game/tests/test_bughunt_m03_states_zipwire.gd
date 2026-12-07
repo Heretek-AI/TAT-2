@@ -219,6 +219,27 @@ func _test_354_mission_silhouette() -> void:
 	_make_floor(_root, Vector3(0.0, -0.5, 0.0), Vector3(40.0, 1.0, 40.0))
 	var sentinel := StandardMaterial3D.new()
 	sentinel.albedo_color = Color(0.44, 0.33, 0.22)
+	# CR thread PRRT_kwDOVvr3_87AagtB: add_child -> _ready -> start_contract ->
+	# PersonalQuest.on_deploy() can advance+write the developer Spider quest
+	# save. Point SaveSystem at a disposable file BEFORE add_child (path_override
+	# seam, save_system.gd:199/:235) and snapshot the in-memory record (public
+	# `data` var, save_system.gd:182) so both disk and memory are restored.
+	var save_sys: Node = _root.get_node_or_null("SaveSystem")
+	var sv_path_override: String = ""
+	var sv_data_snapshot: Dictionary = {}
+	var sv_save_path: String = ""
+	var disposal_used: bool = false
+	if save_sys != null:
+		sv_path_override = str(save_sys.get("path_override"))
+		sv_data_snapshot = (save_sys.get("data") as Dictionary).duplicate(true)
+		var disposable: String = "user://m03_cr_fix_disposable/save_game.json"
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://m03_cr_fix_disposable"))
+		save_sys.set("path_override", disposable)
+		sv_save_path = str(save_sys.call("save_path"))
+		disposal_used = sv_save_path == disposable
+	_check(save_sys != null and disposal_used,
+		"#354 CR-isolation disposable save_path armed before mission add_child",
+		"#354 CR-isolation save_sys=%s save_path=%s" % [str(save_sys != null), sv_save_path])
 	var mission: Node3D = mission_script.new() as Node3D
 	_root.add_child(mission)
 	await process_frame
@@ -249,8 +270,46 @@ func _test_354_mission_silhouette() -> void:
 	_check(ok and guard.mesh.material_overlay == sentinel,
 		"#354 M4 try_respawn clears emerald on success",
 		"#354 M4 ok=%s overlay=%s" % [str(ok), str(guard.mesh.material_overlay)])
+	# CR thread PRRT_kwDOVvr3_87Aags7: co-op resolved path must drop the
+	# respawn window (same cleanup as _finish_run) before show_result.
+	# Real seam: emerald applied via is_respawn_blocked, then real
+	# _on_coop_run_resolved (bank_payout writes only to the disposable path).
+	guard.position = Vector3(0.0, 0.0, 7.0)
+	mission.set("_respawn_pending", true)
+	mission.set("_respawn_hold_t", 0.5)
+	mission.set("_respawn_delay_t", 2.0)
+	blocked = bool(mission.call("is_respawn_blocked"))
+	var coop_pre_ok: bool = blocked and _is_emerald(guard.mesh.material_overlay) and bool(mission.get("_respawn_pending"))
+	var coop_payout: Dictionary = {
+		"match_id": "m03-cr-coop-1", "mission_id": "Mission.M03CR", "contract_order": 0,
+		"map_id": "old_manor", "outcome": "escape", "original": 100, "kept": 100,
+		"stashed": 0, "reward": 100, "score": 100, "money_taken": 10,
+		"stealth_mult": 1.0, "capture": false, "free_play": true, "applied": false,
+		"banked": 0, "carried": [],
+	}
+	mission.call("_on_coop_run_resolved", "escape", coop_payout)
+	_check(coop_pre_ok and guard.mesh.material_overlay == sentinel and not bool(mission.get("_respawn_pending")) \
+		and is_equal_approx(float(mission.get("_respawn_hold_t")), 0.0) \
+		and is_equal_approx(float(mission.get("_respawn_delay_t")), -1.0),
+		"#354 CR-coop resolved clears respawn pending + emerald sentinel",
+		"#354 CR-coop pre=%s overlay=%s pending=%s hold=%s delay=%s state=%s" % [
+			str(coop_pre_ok), str(guard.mesh.material_overlay), str(mission.get("_respawn_pending")),
+			str(mission.get("_respawn_hold_t")), str(mission.get("_respawn_delay_t")), str(_gs.get("state"))])
+	_gs.set("state", "playing")
 	_root.remove_child(guard)
 	guard.free()
+	# CR-isolation teardown: restore in-memory record + prior path_override,
+	# then prove the real save path is back and untouched by this fixture.
+	if save_sys != null:
+		save_sys.set("data", sv_data_snapshot.duplicate(true))
+		save_sys.set("path_override", sv_path_override)
+	_check(save_sys != null and str(save_sys.get("path_override")) == sv_path_override \
+		and str(save_sys.call("save_path")) != sv_save_path \
+		and (save_sys.get("data") as Dictionary) == sv_data_snapshot,
+		"#354 CR-isolation path_override + in-memory save restored after fixture",
+		"#354 CR-isolation restored_override=%s path=%s" % [
+			str(save_sys.get("path_override")) if save_sys != null else "null-save",
+			str(save_sys.call("save_path")) if save_sys != null else "null-save"])
 	_root.remove_child(mission)
 	mission.free()
 	await process_frame
@@ -373,12 +432,35 @@ func _test_359_ko_arbitration() -> void:
 	_check(nearest4 == g2 and prompt4.find("Steal Guard Disguise") >= 0,
 		"#359 arbitration pin: 2.2 m (1.75-2.8 band) loot guard still offers disguise",
 		"#359 case4 nearest=%s prompt=%s" % [str(nearest4), prompt4])
+	# Case 4b (CR thread PRRT_kwDOVvr3_87Aags-): two different KO guards -
+	# nearest-first arbitration across guards (was: nearest interactable /
+	# group-order early-return, so empty@1.0m lost to key@1.5m).
+	_host.remove_child(g2)
+	g2.free()
+	var g_empty_far: CharacterBody3D = _make_ko_guard(_host, Vector3(1.5, reach.y, 0.0), false)
+	var g_key_near: CharacterBody3D = _make_ko_guard(_host, Vector3(1.0, reach.y, 0.0), true)
+	var nearest_4b: Node = player.call("_get_nearest_ko_guard") as Node
+	_check(nearest_4b == null,
+		"#359 CR nearest-first: key@1.0m beats empty@1.5m (loot wins, no offer)",
+		"#359 CR case4b key-near nearest=%s want null" % str(nearest_4b))
+	_host.remove_child(g_empty_far)
+	g_empty_far.free()
+	_host.remove_child(g_key_near)
+	g_key_near.free()
+	var g_empty_near: CharacterBody3D = _make_ko_guard(_host, Vector3(1.0, reach.y, 0.0), false)
+	var g_key_far: CharacterBody3D = _make_ko_guard(_host, Vector3(1.5, reach.y, 0.0), true)
+	var nearest_4c: Node = player.call("_get_nearest_ko_guard") as Node
+	_check(nearest_4c == g_empty_near,
+		"#359 CR nearest-first: empty@1.0m beats key@1.5m (nearest disguise offered)",
+		"#359 CR case4c empty-near nearest=%s want empty-near guard" % str(nearest_4c))
+	_host.remove_child(g_empty_near)
+	g_empty_near.free()
+	_host.remove_child(g_key_far)
+	g_key_far.free()
 	# Case 5: disguise_active pre-set blocks offers on a fresh empty guard and
 	# leaves integrity untouched.
 	player.set("disguise_active", true)
 	player.set("disguise_integrity", 42.0)
-	_host.remove_child(g2)
-	g2.free()
 	var g3: CharacterBody3D = _make_ko_guard(_host, Vector3(1.2, reach.y, 0.0), false)
 	_check(player.call("_get_nearest_ko_guard") == null and is_equal_approx(float(player.get("disguise_integrity")), 42.0),
 		"#359 disguise_active blocks re-steal, integrity unchanged",

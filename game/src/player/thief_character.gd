@@ -3361,29 +3361,41 @@ func _perform_hold_action() -> void:
 func _get_nearest_ko_guard() -> Node:
 	if GameState.thief_id != "chameleon" or disguise_active:
 		return null
-	var nearest_i: Node = get_nearest_interactable()
-	if nearest_i != null:
-		if nearest_i.has_method("has_carried_item") and bool(nearest_i.call("has_carried_item")):
-			return null
-		var owner_g: Variant = nearest_i.get("owner_guard")
-		if owner_g is Node and is_instance_valid(owner_g as Node):
-			return null
-	var best: Node = null
-	var best_d: float = DISGUISE_STEAL_RANGE
+	# CR thread PRRT_kwDOVvr3_87Aags-: nearest-first arbitration across guards.
+	# D = nearest eligible disguise candidate (stripped skipped, state 5,
+	# <= DISGUISE_STEAL_RANGE, facing rule). L = nearest carried-loot guard
+	# (owns the nearest carried-item interactable, else has_carried_item)
+	# within INTERACT_RANGE. Same guard: loot wins < INTERACT_RANGE, disguise
+	# wins in the 1.75-2.8 m band. Different guards: nearer wins (dD <= dL).
+	var origin: Vector3 = interaction_reach_origin()
 	var fwd: Vector3 = Vector3.ZERO
 	var has_fwd: bool = cam != null
 	if has_fwd:
 		fwd = -cam.global_transform.basis.z
+	var best_d_node: Node = null
+	var best_d: float = DISGUISE_STEAL_RANGE
+	var loot_guard: Node = null
+	var loot_d: float = INTERACT_RANGE
+	var nearest_i: Node = get_nearest_interactable()
+	if nearest_i != null:
+		var owner_g: Variant = nearest_i.get("owner_guard")
+		if owner_g is Node and is_instance_valid(owner_g as Node) and (owner_g as Node) is Node3D:
+			var owner_d: float = origin.distance_to((owner_g as Node3D).global_position)
+			if owner_d < INTERACT_RANGE:
+				loot_guard = owner_g as Node
+				loot_d = owner_d
 	for g: Node in get_tree().get_nodes_in_group("guards"):
 		if not (g is Node3D):
 			continue
+		var guard_node: Node3D = g as Node3D
+		var d: float = origin.distance_to(guard_node.global_position)
+		if d < INTERACT_RANGE and d < loot_d and g.has_method("has_carried_item") and bool(g.call("has_carried_item")):
+			loot_guard = g
+			loot_d = d
 		if bool(g.get_meta("_disguise_stripped", false)):
 			continue
-		var guard_node: Node3D = g as Node3D
-		var guard_state: int = int(g.get("state"))
-		if guard_state != 5:
+		if int(g.get("state")) != 5:
 			continue
-		var d: float = interaction_reach_origin().distance_to(guard_node.global_position)
 		if d > best_d:
 			continue
 		if has_fwd:
@@ -3392,11 +3404,15 @@ func _get_nearest_ko_guard() -> Node:
 			var flat_to: Vector3 = Vector3(to_guard.x, 0.0, to_guard.z).normalized()
 			if flat_fwd.length() > 0.1 and flat_to.length() > 0.1 and flat_fwd.dot(flat_to) < -0.2 and d > 1.2:
 				continue
-		if d < INTERACT_RANGE and g.has_method("has_carried_item") and bool(g.call("has_carried_item")):
-			return null
 		best_d = d
-		best = g
-	return best
+		best_d_node = g
+	if loot_guard != null and loot_guard == best_d_node:
+		return null if best_d < INTERACT_RANGE else best_d_node
+	if loot_guard != null and best_d_node != null:
+		return best_d_node if best_d <= loot_d else null
+	if loot_guard != null:
+		return null
+	return best_d_node
 
 
 func _try_steal_disguise(guard: Node) -> bool:

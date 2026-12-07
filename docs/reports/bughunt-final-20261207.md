@@ -28,9 +28,9 @@ Executed `build/qa/run_final_gates.sh` serially on `2a626c2b9eb7f6cb8982c4fc0c40
 | E2E | 311 / 311 (`SUMMARY: fails=0 passed=311 total=311`) |
 | e2e_a2 | `SUMMARY: fails=0 passed=22 total=22` |
 | e2e_p2 | `SUMMARY: fails=0 passed=17 total=17` |
-| e2e_errscan | `E2E_ERRSCAN PASS e2e=24/26 e2e_a2=0/2 run_tests=5/8 new=0` |
+| e2e_errscan | `E2E_ERRSCAN PASS e2e=25/26 e2e_a2=0/2 run_tests=5/8 new=0` |
 | gate_manifest | `GATE_MANIFEST: tracked=194 reachable=156 retired=38 orphans=0` / `GATE_MANIFEST: PASS` |
-| string_audit | `UI_STRINGS total=351 routed=351 authored=247 routed_authored=247 invented=104` / `UI_STRINGS GATE PASS routed=351 authored=247 invented=104` |
+| string_audit | `UI_STRINGS total=389 routed=389 authored=285 routed_authored=285 invented=104` / `UI_STRINGS GATE PASS routed=389 authored=285 invented=104` |
 | literal_greps | `LITERAL_GREPS PASS code_hits=0 ui_rating_literals=0 flock_c_hits=0 files=130 sh_files=62` |
 | audit | `12664/12703` (`AUDIT PASS`, `baseline: matches tools/audit_baseline.json`) |
 
@@ -49,7 +49,7 @@ Re-based on live `2a626c2b` evidence (`measured_on=2a626c2b`, `report=docs/repor
 - `run_tests.passes`: `408 -> 417` (`fails: 0`)
 - `gate_manifest` tracked/reachable: `185/147 -> 194/156` (retired 38, orphans 0 unchanged; suites 194–200 registered)
 - `literal_greps.sh_files`: `60 -> 62`
-- `string_audit.routed`: `387 -> 351`, `string_audit.authored`: `282 -> 247` (invented ceiling retained at `112`; live `104`). The routed/authored drop is the M07 gdstyle formatting of UI files splitting pre-existing prompt calls across lines so the single-line audit no longer counts them; invented (the anti-invention metric) is unchanged in substance (105 → 104). Re-baselined from the live log with this note, following the reviewed-ceiling-lowering pattern used for errscan above.
+- `string_audit.routed`: `387 -> 389`, `string_audit.authored`: `282 -> 285` (invented ceiling retained at `112`; live `104`). The M07 gdstyle formatting had split pre-existing prompt calls across lines so the single-line audit no longer counted them (351/247, invented unchanged); CodeRabbit review on #409 flagged lowering floors to accept the incomplete scan, so the split calls in the M07 UI files were rejoined to single source lines (whitespace-only; trailing commas dropped) and coverage was restored before re-measuring.
 - `e2e_errscan` ceilings/minima as in §3 (e2e 26/24, e2e_a2 2/0, run_tests 8/5, new=0).
 - All other floors unchanged (already ≤ live measured).
 

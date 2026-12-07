@@ -136,7 +136,8 @@ static func key_only_exclusions() -> Dictionary:
 
 func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 	locked = p_locked
-	lock_level = clampi(p_lock_level, 1, LockableDoorScript.table_max_lock_level()) if p_locked else 0
+	# Wave2 Lane E D8: an authored level-0 lock stays level 0.
+	lock_level = clampi(p_lock_level, 0, LockableDoorScript.table_max_lock_level()) if p_locked else 0
 	lockpick_progress = 0.0
 	is_lockpicking = false
 
@@ -417,7 +418,7 @@ func get_interact_prompt() -> String:
 	if locked:
 		if is_lockpicking:
 			return "[Picking Lock...]"
-		return InputGlyphs.prompt("interact", "PICK LOCK (Lv %d)" % maxi(lock_level, 1))
+		return InputGlyphs.prompt("interact", "PICK LOCK (Lv %d)" % lock_level)
 	if is_open:
 		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptClose", "Close"))
 	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"))
@@ -590,7 +591,7 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 	if success:
 		locked = false
 		lockpick_progress = 1.0
-		lockpick_updated.emit(false, 1.0, maxi(lock_level, 1))
+		lockpick_updated.emit(false, 1.0, lock_level)
 		# W7H: exactly one creak per unlock. A successful pick on a closed door
 		# swings it, and the swing emits; an already-open door has no swing, so
 		# the unlock emits the authored OpeningCreak itself. The old path emitted
@@ -604,7 +605,7 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 		# W7H: a jam is the loud outcome (authored LockPicking.Jammed 10 m); the
 		# working pick ticks stay on the quiet Picked row (3 m).
 		NoiseBus.emit_noise(global_position, 10.0, _noise_source(), "lockpick_jammed")
-		lockpick_updated.emit(false, lockpick_progress, maxi(lock_level, 1))
+		lockpick_updated.emit(false, lockpick_progress, lock_level)
 
 
 func interact(actor: Node) -> void:
@@ -621,7 +622,7 @@ func interact(actor: Node) -> void:
 	if locked:
 		if is_lockpicking:
 			return
-		var lvl: int = clampi(maxi(lock_level, 1), 1, LockableDoorScript.table_max_lock_level())
+		var lvl: int = clampi(lock_level, 0, LockableDoorScript.table_max_lock_level())
 		lock_level = lvl
 		if actor != null and actor.has_method("set_lockpicking_active"):
 			_lockpick_actor = actor

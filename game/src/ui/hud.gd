@@ -499,6 +499,12 @@ var _stashed_value_seen: int = 0
 ## green. Frame-stamped (not a bool) so a stale arm can never suppress a later
 ## unrelated shrink.
 var _stash_value_toast_frame: int = -1_000_000
+## Wave2 Lane E D3: stash confirm gate (opened by loot_container before
+## LootStash.deposit_all; pad [X] deposits, pad [B] cancels).
+var _stash_confirm_root: Control = null
+var _stash_confirm_lbl: Label = null
+var _stash_confirm_active: bool = false
+var _stash_confirm_callback: Callable = Callable()
 ## Lane B2 (#335): live extraction -> spectate -> loading widgets on the
 ## result panel. Hidden unless a live mission escape shows them.
 var _spectate_box: VBoxContainer = null
@@ -1442,6 +1448,76 @@ func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
 	if _toast != null and _toast.has_method("show_stash_value_changed"):
 		return _toast.call("show_stash_value_changed", delta_value, total_value) as Dictionary
 	return { "shown": false }
+
+
+## Wave2 Lane E D3: stash confirm panel. Shows Cash in Hand (depositable
+## carried value) and Stashed (banked value); [X] deposits, [B] cancels
+## (KBM: [F] deposits, [ESC] cancels). Returns false only if unbuildable.
+func show_stash_confirm(cash_in_hand: int, stashed: int, on_confirm: Callable) -> bool:
+	_ensure_stash_confirm_built()
+	if _stash_confirm_root == null or _stash_confirm_lbl == null:
+		return false
+	_stash_confirm_callback = on_confirm
+	_stash_confirm_lbl.text = "%s: %s\n%s: %s\n[X] %s    [B] %s" % [
+		UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "Cash in Hand"),
+		GameState.format_thousands(cash_in_hand),
+		UIStringsScript.loc("Stashed"),
+		GameState.format_thousands(stashed),
+		UIStringsScript.loc("Deposit"),
+		UIStringsScript.loc("Cancel")]
+	_stash_confirm_active = true
+	_stash_confirm_root.visible = true
+	return true
+
+
+func is_stash_confirm_open() -> bool:
+	return _stash_confirm_active and _stash_confirm_root != null and _stash_confirm_root.visible
+
+
+func stash_confirm_text() -> String:
+	return _stash_confirm_lbl.text if _stash_confirm_lbl != null else ""
+
+
+func _resolve_stash_confirm(confirmed: bool) -> void:
+	if not _stash_confirm_active:
+		return
+	_stash_confirm_active = false
+	if _stash_confirm_root != null:
+		_stash_confirm_root.visible = false
+	var cb: Callable = _stash_confirm_callback
+	_stash_confirm_callback = Callable()
+	if confirmed and cb.is_valid():
+		cb.call()
+
+
+func _ensure_stash_confirm_built() -> void:
+	if _stash_confirm_root != null:
+		return
+	_stash_confirm_root = Control.new()
+	_stash_confirm_root.name = "StashConfirmPanel"
+	_stash_confirm_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stash_confirm_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.visible = false
+	add_child(_stash_confirm_root)
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.006, 0.010, 0.022, 0.56)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.add_child(dim)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 8, Color(0.025, 0.052, 0.070, 0.92), 18))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(panel)
+	_stash_confirm_lbl = Label.new()
+	_stash_confirm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stash_confirm_lbl.add_theme_font_size_override("font_size", 17)
+	_stash_confirm_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
+	_stash_confirm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_stash_confirm_lbl)
 
 
 ## RE-L/C5-03: the world-space loot Label3D (font 28, no panel) is port
@@ -3720,7 +3796,7 @@ func start_lockpick_minigame(lock_level: int, target_label: String, on_complete:
 	_init_lockpick_track(0)
 	if _lockpick_title_lbl != null:
 		var lbl: String = target_label.strip_edges()
-		_lockpick_title_lbl.text = (lbl.to_upper() if lbl != "" else UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")) + UIStringsScript.loc(" — LV %d") % maxi(1, _lockpick_level)
+		_lockpick_title_lbl.text = (lbl.to_upper() if lbl != "" else UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")) + UIStringsScript.loc(" — LV %d") % _lockpick_level  # Wave2 Lane E D8: LV 0 stays LV 0
 	if _lockpick_root != null:
 		_lockpick_root.visible = true
 	_lockpick_prev_mouse = Input.mouse_mode
@@ -4172,6 +4248,17 @@ func _input(event: InputEvent) -> void:
 					_attempt_lockpick_strike()
 					_mark_input_handled()
 					return
+			# Wave2 Lane E D3: stash confirm -- [F]/ENTER deposit, [ESC] cancels.
+			if _stash_confirm_active:
+				if kev.keycode == KEY_F or kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER:
+					_resolve_stash_confirm(true)
+					_mark_input_handled()
+					return
+				if kev.keycode == KEY_ESCAPE:
+					_pause_consumed_frame = Engine.get_process_frames()
+					_resolve_stash_confirm(false)
+					_mark_input_handled()
+					return
 			# Map overlay close (the parchment overlay consumes its own keys
 			# first; if it already handled this event, stay shut).
 			if _map_open:
@@ -4238,6 +4325,17 @@ func _input(event: InputEvent) -> void:
 				return
 			if jv.button_index == JOY_BUTTON_A:
 				_advance_spectate_to_postmatch()
+				_mark_input_handled()
+				return
+		# Wave2 Lane E D3: stash confirm -- pad [X] deposits, pad [B] cancels.
+		if jv.pressed and _stash_confirm_active:
+			if jv.button_index == JOY_BUTTON_X:
+				_resolve_stash_confirm(true)
+				_mark_input_handled()
+				return
+			if jv.button_index == JOY_BUTTON_B:
+				_pause_consumed_frame = Engine.get_process_frames()
+				_resolve_stash_confirm(false)
 				_mark_input_handled()
 				return
 		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
@@ -5463,23 +5561,12 @@ func _attempt_lockpick_strike() -> void:
 	if hit_idx >= 0:
 		if hit_idx < _lockpick_broken_flags.size():
 			_lockpick_broken_flags[hit_idx] = true
-		var all_broken: bool = true
-		for f: bool in _lockpick_broken_flags:
-			if not f:
-				all_broken = false
-				break
-		if all_broken:
-			if _lockpick_track_idx + 1 < _lockpick_tracks.size():
-				_init_lockpick_track(_lockpick_track_idx + 1)
-			else:
-				_finish_lockpick(true)
+		# Wave2 Lane E D8: one successful press passes the track -- the
+		# remaining sections of this track do not need individual cracks.
+		if _lockpick_track_idx + 1 < _lockpick_tracks.size():
+			_init_lockpick_track(_lockpick_track_idx + 1)
 		else:
-			if _lockpick_status_lbl != null:
-				# #388 (KF108): a cracked tumbler returns to the crack/cancel
-				# prompt; the port's PIN SET shout has no authored row.
-				_lockpick_status_lbl.text = _lockpick_prompt_text()
-				_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
-			_sync_lockpick_dial(tr)
+			_finish_lockpick(true)
 	else:
 		# Jammed! Apply authored jam delay, emit noise, and apply jam damage if supported.
 		_lockpick_jam_timer = float(_lockpick_db.get("jam_damage_delay_s", 0.5))

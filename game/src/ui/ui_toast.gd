@@ -86,8 +86,9 @@ static func stashed_text(loot_name: String) -> String:
 
 
 ## Lane B2 (#335, KF083): the authored stash VALUE line: `ST_Toasts.StashValueChanged`.
+## Wave2 Lane E D10: no pound prefixes (Steam prints bare values here).
 static func stash_value_changed_text(delta_value: int, total_value: int) -> String:
-	return UIStrings.st_template("ST_Toasts", "StashValueChanged", "{StashDelta} worth of loot added to the stash (now {StashTotal})", {"StashDelta": "£" + _thousands(delta_value), "StashTotal": "£" + _thousands(total_value)})
+	return UIStrings.st_template("ST_Toasts", "StashValueChanged", "{StashDelta} worth of loot added to the stash (now {StashTotal})", {"StashDelta": _thousands(delta_value), "StashTotal": _thousands(total_value)})
 
 
 ## Lane B2 (#335): thousands grouping for the stash value line. Local copy of

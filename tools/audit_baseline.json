@@ -119,7 +119,7 @@
           "bytes": 3532,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614895.869411,
+          "newest_mtime": 1796678041.7202725,
           "sha256": "86fdefcf12e121de815a3dc05e1889aac230fc41fed452f99e36e01689ad7f08"
         }
       },
@@ -137,21 +137,21 @@
           "bytes": 581494231,
           "exists": true,
           "files": 5019,
-          "newest_mtime": 1796614893.4478967,
-          "sha256": "010dbf52fac61914c665eac841e6bdd9bf68d09642dd0b77f3801caee95731d3"
+          "newest_mtime": 1796678039.2535489,
+          "sha256": "ee6144c382632bd072b661464e82e1840b080714befcc52f75d05137537056d5"
         },
         "gen:audio_events.json": {
           "bytes": 1745436,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614893.4461825,
+          "newest_mtime": 1796678039.251924,
           "sha256": "5c1c47532851d2964f66d8c9fde001fa6e5d6a9d15465667ad0628d528eaf6f2"
         },
         "gen:audio_library.json": {
           "bytes": 1423393,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614892.967174,
+          "newest_mtime": 1796678038.8549173,
           "sha256": "27337aac0f53643e58c76d201b1ba30f45f7815750a2a57f1fcc887c96fc3241"
         }
       },
@@ -165,8 +165,8 @@
           "bytes": 581725265,
           "exists": true,
           "files": 5028,
-          "newest_mtime": 1796614893.4478967,
-          "sha256": "4e683d43dd229c5615b8789945528bd28b7436599ee5b5992c98795f4f6e467a"
+          "newest_mtime": 1796678039.2535489,
+          "sha256": "e2e4e976f80e356b2b2339615abf4ea11669a37ba17c007a07831f499db80032"
         }
       },
       "sha256": "8429ad8ead48aa39c595e2dea7e030afa2cafbf50fec3a078af81e7969cb59ee"
@@ -179,7 +179,7 @@
           "bytes": 1058776,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614898.753297,
+          "newest_mtime": 1796678045.0837085,
           "sha256": "70b6c2358b3bd80194a4dfaa23764033a39b9ad45f009a7bebe54e55dc4d6975"
         }
       },
@@ -193,7 +193,7 @@
           "bytes": 525151,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614894.4523864,
+          "newest_mtime": 1796678040.3310964,
           "sha256": "fa8e21039aa8aa6e8d23c0be294e0d216603f8231c7b26bc2ba89a4ea96d8010"
         }
       },
@@ -207,7 +207,7 @@
           "bytes": 1514019,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614811.5108492,
+          "newest_mtime": 1796677958.8815887,
           "sha256": "f147dc87fe6636a32ccb9854d91d07ebfbabb8c5b9baaaa40868f61c4e5c30d0"
         }
       },
@@ -221,7 +221,7 @@
           "bytes": 18311304,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614824.9209867,
+          "newest_mtime": 1796677970.8987885,
           "sha256": "6291278828b2bf88b658928ff19086e676dbfae9603da8dce99d7c5cb1a9f9eb"
         }
       },
@@ -237,7 +237,7 @@
           "bytes": 10594,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614817.1981905,
+          "newest_mtime": 1796677963.9166722,
           "sha256": "dc1b0aacd93d175d70297c1e54e1554917e3b8941d492cb1e2bffe1892d0e164"
         }
       },
@@ -254,7 +254,7 @@
           "bytes": 30071,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614810.0656059,
+          "newest_mtime": 1796677957.4878368,
           "sha256": "06bb4f694301cf81ca151df23f35d039040c51a6a2dd7cbaf29c19423565db38"
         }
       },
@@ -268,7 +268,7 @@
           "bytes": 5427,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614820.496372,
+          "newest_mtime": 1796677967.0871353,
           "sha256": "cbc59e73dcfd559704c2928bb4c1070ee565eb19e1002ef1db58cd44fcb2143b"
         }
       },
@@ -282,18 +282,18 @@
           "bytes": 80654,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614800.2498083,
+          "newest_mtime": 1796677948.1675732,
           "sha256": "837ef61fb3880a0d00bf7a9551b9f34b46db94dd18c88ba4217b21bd0963346a"
         },
         "gen:tables": {
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1796614800.249278,
+          "newest_mtime": 1796677948.1671133,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
-      "sha256": "5285c1422b5f68d1c41c3c992e4760c50e8d40d886b25e43f2e2ea33aafe9e82"
+      "sha256": "1149b152284406e9f005c22dda811ee0ac546a4335d6ff6c0e7f3cc33c2ed812"
     },
     "tools/parse_devices.py": {
       "command": "python3 tools/parse_devices.py",
@@ -303,7 +303,7 @@
           "bytes": 2138775,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614817.0908687,
+          "newest_mtime": 1796677963.8138466,
           "sha256": "731eb938ee794edc21eb086babe1709506a23f0805c553ed3f624b122f8cb615"
         }
       },
@@ -314,11 +314,11 @@
       "metrics": {},
       "outputs": {
         "gen:gameplay": {
-          "bytes": 6476118,
+          "bytes": 6476522,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796614820.585911,
-          "sha256": "4b21fe337255350a7e2cd79d337a7e6b42f244cb8d8bad091342500ae3c4d68a"
+          "newest_mtime": 1796677967.1713395,
+          "sha256": "8ffa978ec2b216463e5161951185e74b9340bc4e2cff915bc389715b962c601f"
         }
       },
       "sha256": "609433e872b62cbe473e474489fe857104ab6116d4701deb2dbe210529340e37"
@@ -331,14 +331,14 @@
           "bytes": 242354,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614820.107799,
+          "newest_mtime": 1796677966.6873062,
           "sha256": "2f30d7af62b7d09e69848ef9938ab8a65c006f5111c9ae2f17de08b82a0b080b"
         },
         "gen:gameplay/perception.json": {
           "bytes": 13314,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614820.108443,
+          "newest_mtime": 1796677966.68807,
           "sha256": "a051f2b4a26796916e8d9cd9a8512707afe84c77b9c9a4f9ee790f4ab430d9f0"
         }
       },
@@ -352,7 +352,7 @@
           "bytes": 270658,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614820.585911,
+          "newest_mtime": 1796677967.1713395,
           "sha256": "db01b27f0b56a79e0a004982ee9fcf1fd093c99b00cb3a3e7063d9644f1e7f2c"
         }
       },
@@ -366,7 +366,7 @@
           "bytes": 60362,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614817.2318525,
+          "newest_mtime": 1796677963.9476728,
           "sha256": "8bf683e0a8c08e5f83a4114a32ff261b67b393dcb7c92c4244b7b814234acc3f"
         }
       },
@@ -382,7 +382,7 @@
           "bytes": 2181168,
           "exists": true,
           "files": 9,
-          "newest_mtime": 1796614894.5332015,
+          "newest_mtime": 1796678040.4169433,
           "sha256": "ea1767ad076aae99c03299e0fb1aaab2de2724c822113006f7799b8e61ef032c"
         }
       },
@@ -396,7 +396,7 @@
           "bytes": 60762,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614817.6438596,
+          "newest_mtime": 1796677964.330261,
           "sha256": "9a758561abaa435be49057e21886757074fe30f8b34a03812892366df5de318e"
         }
       },
@@ -414,21 +414,21 @@
           "bytes": 2776741,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614809.5587184,
+          "newest_mtime": 1796677956.977557,
           "sha256": "1eb1c6321922812bd175a8ba786d2fd634fab8a6614ba36008c4cca942ed1c22"
         },
         "gen:mesh_materials.json": {
           "bytes": 443590,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614809.9639254,
+          "newest_mtime": 1796677957.4117637,
           "sha256": "d7bee4cb137f79fa3bc4263923959ea84f90dae5fa0b7df8327ac19b95584dc5"
         },
         "gen:mesh_materials_provenance.json": {
           "bytes": 849694,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614809.967568,
+          "newest_mtime": 1796677957.4151862,
           "sha256": "0e1a901553a20101fc6dec9fb91349899bf39a500bd2985ef7ccc4b1d0c0db12"
         }
       },
@@ -442,7 +442,7 @@
           "bytes": 1115916,
           "exists": true,
           "files": 7,
-          "newest_mtime": 1796614821.2333663,
+          "newest_mtime": 1796677967.5507326,
           "sha256": "98c77ab82154be2284475ba0ae58eed5759c0212ff72c355ff819055717afc59"
         }
       },
@@ -456,7 +456,7 @@
           "bytes": 30531,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614818.9317145,
+          "newest_mtime": 1796677965.5012844,
           "sha256": "6208da180fa87d7e013527a7be1b1cc6897197ebc9ab340fb2ac5266a930ae5c"
         }
       },
@@ -470,7 +470,7 @@
           "bytes": 92186,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614820.5437436,
+          "newest_mtime": 1796677967.1338134,
           "sha256": "3560d34028e307ef0e00ae1e4b4d2f996e4428d6f338c79395eec031739ef414"
         }
       },
@@ -484,7 +484,7 @@
           "bytes": 442874,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614814.5938065,
+          "newest_mtime": 1796677961.5686333,
           "sha256": "931a2dac1cff1752d81ef8b9886d15bafd09fd42b873b29492864981d3191427"
         }
       },
@@ -495,14 +495,14 @@
       "metrics": {},
       "outputs": {
         "gen:gameplay/loot_settings.json": {
-          "bytes": 7471,
+          "bytes": 7875,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614810.1127715,
-          "sha256": "a613d04cd9577356e9cc86d0d37695822cc1fda401eec77ff27b05387999fa28"
+          "newest_mtime": 1796677957.5260987,
+          "sha256": "8625711bee7430ee65576825176dc613cbe3fb98d383b785cf3f7d591477871c"
         }
       },
-      "sha256": "cdc2e9508f5f4d598fe56d288c673e194fbb742f8b5396668cd4bb9a51a2ef05"
+      "sha256": "6336da2cafc8f475261373585c47642d3625a60efbe0dd0352850d61baab08dd"
     },
     "tools/parse_spawners.py": {
       "command": "python3 tools/parse_spawners.py",
@@ -512,7 +512,7 @@
           "bytes": 11207,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614817.895864,
+          "newest_mtime": 1796677964.5526829,
           "sha256": "531d8aaf1549233bdcf5e5086edfab1f310ac50ea4870e2b131d39ca29c33ffc"
         }
       },
@@ -526,15 +526,15 @@
           "bytes": 1533813,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614820.2492864,
+          "newest_mtime": 1796677966.8117204,
           "sha256": "c6c9a8060d41134fb99a24d87131dda3e2ff021fbd1d7b7528b4d0e29e0c6992"
         },
         "root:docs/reports/w5e-guard-state-tree.md": {
           "bytes": 20380,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614820.2507024,
-          "sha256": "1ae8f94fac21ce7e4b69d70a8ebee99944d0bf497ac22e9c44d154eabbd5ac2b"
+          "newest_mtime": 1796677966.8149657,
+          "sha256": "af8b28cba991396bf2784b9b1549150752ec8018dfa43edcfd147ed24782a2b2"
         }
       },
       "sha256": "92718df11b06096dbec4c690cbfcd3de6bc70e2d906478ea94a76c2d73e0db37"
@@ -547,7 +547,7 @@
           "bytes": 18201,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614899.1851294,
+          "newest_mtime": 1796678045.6459138,
           "sha256": "75625e31a41c4cd6e9fcf8220719cba0a3ada38f17ec79bd141d791ec03a23be"
         }
       },
@@ -564,31 +564,31 @@
       },
       "outputs": {
         "gen:gameplay": {
-          "bytes": 6476118,
+          "bytes": 6476522,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796614820.585911,
-          "sha256": "4b21fe337255350a7e2cd79d337a7e6b42f244cb8d8bad091342500ae3c4d68a"
+          "newest_mtime": 1796677967.1713395,
+          "sha256": "8ffa978ec2b216463e5161951185e74b9340bc4e2cff915bc389715b962c601f"
         },
         "gen:levels": {
           "bytes": 48023079,
           "exists": true,
           "files": 108,
-          "newest_mtime": 1796614795.4888272,
+          "newest_mtime": 1796677943.5761566,
           "sha256": "82fe5460c162cb10c42bdbe6397d8f342c26064bbdffb6c36c0667c8738eafdb"
         },
         "gen:scene_variants.json": {
           "bytes": 52495,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614795.5311522,
+          "newest_mtime": 1796677943.6161926,
           "sha256": "dcca6e39a062b4e997ac32f9387c150b36eb61889a44b4f4992d263b80df118a"
         },
         "gen:tables": {
           "bytes": 1874019,
           "exists": true,
           "files": 160,
-          "newest_mtime": 1796614800.249278,
+          "newest_mtime": 1796677948.1671133,
           "sha256": "7f2aac5b35da0b9aaed74dae81520e554957f0bc0d1325ec4e5561e32c0667fd"
         }
       },
@@ -602,7 +602,7 @@
           "bytes": 234102,
           "exists": true,
           "files": 225,
-          "newest_mtime": 1796614820.7283583,
+          "newest_mtime": 1796677967.292226,
           "sha256": "f5654f9e89c12773932002b6f757d0851b0e3cb039d855008520e07d9b746d63"
         }
       },
@@ -616,7 +616,7 @@
           "bytes": 117228,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614818.9682379,
+          "newest_mtime": 1796677965.538109,
           "sha256": "1268019dac3fe30453556cb8f9e2a27c3d96918ca425b1d93f41aa3355ca10e1"
         }
       },
@@ -630,7 +630,7 @@
           "bytes": 1425825,
           "exists": true,
           "files": 3,
-          "newest_mtime": 1796614818.9317145,
+          "newest_mtime": 1796677965.5012844,
           "sha256": "a22eb24d67759624e1767cb65bcc0ac7fd7aa7fa93bb4e0ac8e5024a47a2f1bb"
         }
       },
@@ -644,7 +644,7 @@
           "bytes": 41806,
           "exists": true,
           "files": 17,
-          "newest_mtime": 1796614820.464934,
+          "newest_mtime": 1796677967.0550756,
           "sha256": "14e76997ca4d1515609e05642ee9dc44985d0c31a7164c58ca81fc347b8748d7"
         }
       },
@@ -658,7 +658,7 @@
           "bytes": 1378853,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796614825.7240007,
+          "newest_mtime": 1796677971.7103312,
           "sha256": "c87c62c189bb1b5ff5fbb1a1e3aea2ea7a188b37b7ba7c0ac0f0fd2208c95a9d"
         }
       },
@@ -694,9 +694,9 @@
   },
   "provenance": {
     "extractor_binary": {
-      "binary_mtime": 1796614181.8337538,
+      "binary_mtime": 1796631244.5207555,
       "bytes": 78192,
-      "newest_source_mtime": 1796613877.241406,
+      "newest_source_mtime": 1796185230.0796647,
       "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
       "sha256": "dc806d85be6ce8f1026a9e85642a6ca256e87994ac256df2181b616cf37ddafa"
     },
@@ -708,11 +708,6 @@
   },
   "python": "3.10+",
   "refresh_log": [
-    {
-      "notes": [],
-      "reason": "Phase 3C: record the usmap provenance path repo-relative (hygiene)",
-      "utc": "2026-11-28T22:11:14Z"
-    },
     {
       "notes": [
         "baseline: infrastructure change accepted: root:Makefile",
@@ -943,6 +938,20 @@
       ],
       "reason": "M11 #391: parse_project_ini emits payload.tat_tuning for 25 sections; regenerated via make normalize in private-data worktree. Audio baseline drift (extract_audio/convert_wwise outputs) verified identical on clean main 8a65b94f prior to refresh.",
       "utc": "2026-12-07T03:42:08Z"
+    },
+    {
+      "notes": [
+        "baseline: output content changed for tools/parse_tables.py: gen:gameplay (refresh accepted)",
+        "baseline: tools/parse_curves.py source drift accepted by refresh (newest output 2026-12-07 16:12)",
+        "baseline: output content changed for tools/parse_gameplay.py: gen:gameplay (refresh accepted)",
+        "baseline: tools/parse_settings.py source drift accepted by refresh (newest output 2026-12-07 16:12)",
+        "baseline: output content changed for tools/parse_settings.py: gen:gameplay/loot_settings.json (refresh accepted)",
+        "baseline: output content changed for tools/parse_state_tree.py: root:docs/reports/w5e-guard-state-tree.md (refresh accepted)",
+        "baseline: output content changed for tools/extract_audio.py: assets:ue/audio (refresh accepted)",
+        "baseline: output content changed for tools/convert_wwise.py: assets:ue/audio/wwise (refresh accepted)"
+      ],
+      "reason": "Wave3 parser lane: parse_curves InterpMode + parse_settings authored slot-cost basis regenerated via make normalize; w5e census refreshed after Lane B; audio manifest drift from regenerated outputs",
+      "utc": "2026-12-07T21:26:14Z"
     }
   ],
   "tool_versions": {
@@ -952,5 +961,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-12-07T03:42:08Z"
+  "written_utc": "2026-12-07T21:26:14Z"
 }

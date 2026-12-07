@@ -42,7 +42,7 @@ func _init() -> void:
 func _check(cond: bool, label: String) -> void:
 	checks += 1
 	if cond:
-		print("M10 OK ", label)
+		print("PASS: M10 ", label)
 	else:
 		fails += 1
 		printerr("M10 FAIL ", label)

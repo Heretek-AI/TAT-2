@@ -317,9 +317,15 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 		"fact_source": str(item.get("fact_source")),
 		"personal_quest_id": str(item.get("personal_quest_id")),
 		"authored_actor_class": str(item.get("authored_actor_class")),
+		# #373: the hold-to-take gate must survive the carried record so a KO
+		# drop can restore it on the world actor (display-case items).
+		"requires_hold_take": bool(item.get("requires_hold_take")),
 	}
 	GameState.carried_tracking_active = true
 	GameState.carried_loot.append(entry)
+	# #381: remember every pickup this run so a later stash deposit can
+	# still be named in the payout (deposit moves entries out of the bag).
+	GameState.collected_loot_entries.append(entry.duplicate(true))
 	GameState.add_loot(1, value, is_quest_item, str(item.get("objective_id")))
 	GameState.notify_carried_loot_changed()
 	# T05 capacity widget contract: every accepted pickup publishes used/max so
@@ -440,6 +446,12 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	for entry_v: Variant in GameState.carried_loot:
 		if entry_v is Dictionary:
 			entries.append((entry_v as Dictionary).duplicate(true))
+	# #381: stashed entries ride in the same list so last_match counts them
+	# for Major/Minor Loot XP (KF104-KF105) exactly like carried entries.
+	# The money math above is unchanged: score still prices the carried
+	# haul only, stashed value already rides in money_taken via `stashed`.
+	for entry_v: Variant in GameState.stashed_loot_entries():
+		entries.append((entry_v as Dictionary).duplicate(true))
 	var match_id: String = str(opts.get("match_id", GameState.loot_run_id))
 	if match_id == "":
 		match_id = "%s|%s|%d" % [GameState.active_mission_id, GameState.active_map_id, int(GameState.elapsed_sec)]

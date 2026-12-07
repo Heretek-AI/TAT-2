@@ -206,8 +206,9 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 		"W2SAV3 a normal contract runs credited with no_contract=false",
 		"W2SAV3 normal detail=%s" % str(detail))
 
-	# No Contract ("Contract Inactive", KF104) still awards the same +150 and
-	# must not write a completion row.
+	# No Contract ("Contract Inactive", KF104) still awards XP -- win 80 +
+	# mission 20 + major 12 + minor 18 = +130, with contracts/time XP zeroed
+	# (#383) -- and must not write a completion row.
 	gs.set("free_play", true)
 	gs.set("active_mission_id", "Mission.Guildhall.LootTheRoom")
 	_xp_fixture(ss)
@@ -217,14 +218,14 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 	var nc_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
 	var nc_cc: Dictionary = (ss.get("data") as Dictionary).get("completed_contracts", {}) as Dictionary
 	var nc_delta: int = int((ss.get("data") as Dictionary).get("xp", 0)) - before_nc
-	_check(int(nc_detail.get("awarded", -1)) == 150 and nc_delta == 150 and bool(nc_detail.get("no_contract", false)) and str(nc_detail.get("reason", "")) == "credited",
-		"W2SAV4 No Contract getaway awards the KF104-KF105 +150 with no_contract=true",
-		"W2SAV4 No Contract award=%s delta=%d detail=%s (want 150, no_contract=true, reason=credited)" % [str(nc_detail.get("awarded", "")), nc_delta, str(nc_detail)])
+	_check(int(nc_detail.get("awarded", -1)) == 130 and nc_delta == 130 and bool(nc_detail.get("no_contract", false)) and str(nc_detail.get("reason", "")) == "credited",
+		"W2SAV4 No Contract getaway awards the KF104-KF105 +130 with no_contract=true",
+		"W2SAV4 No Contract award=%s delta=%d detail=%s (want 130, no_contract=true, reason=credited)" % [str(nc_detail.get("awarded", "")), nc_delta, str(nc_detail)])
 	_check(str(nc_cc) == str(cc_before), "W2SAV5 No Contract writes no contract completion row", "W2SAV5 No Contract wrote a completion row: %s (want %s)" % [str(nc_cc), str(cc_before)])
 
 	# KF104-KF105: the one-time +60 FTUE credit must not repeat on No Contract
 	# runs (they write no completion row to consume it). A fresh profile must
-	# award 150 then 300, never 210 then 420.
+	# award 130 then 260, never 190 then 380.
 	gs.set("free_play", true)
 	gs.set("active_mission_id", "Mission.Guildhall.LootTheRoom")
 	_xp_fixture(ss, false, 0)
@@ -234,11 +235,11 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 	ss.call("record_contract_complete", 2, 625, true)
 	var ftue_second_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
 	var ftue_second_xp: int = int((ss.get("data") as Dictionary).get("xp", 0))
-	_check(ftue_first_xp == 150 and int(ftue_first_detail.get("awarded", -1)) == 150 and int(ftue_first_detail.get("ftue_xp", -1)) == 0,
-		"W2SAV4b first No Contract run awards 150 and pays no repeatable FTUE +60 (KF105)",
+	_check(ftue_first_xp == 130 and int(ftue_first_detail.get("awarded", -1)) == 130 and int(ftue_first_detail.get("ftue_xp", -1)) == 0,
+		"W2SAV4b first No Contract run awards 130 and pays no repeatable FTUE +60 (KF105)",
 		"W2SAV4b first xp=%d detail=%s" % [ftue_first_xp, str(ftue_first_detail)])
-	_check(ftue_second_xp == 300 and int(ftue_second_detail.get("awarded", -1)) == 150 and int(ftue_second_detail.get("ftue_xp", -1)) == 0,
-		"W2SAV4c second No Contract run awards 150 again (xp 300), not 210/420",
+	_check(ftue_second_xp == 260 and int(ftue_second_detail.get("awarded", -1)) == 130 and int(ftue_second_detail.get("ftue_xp", -1)) == 0,
+		"W2SAV4c second No Contract run awards 130 again (xp 260), not 190/380",
 		"W2SAV4c second xp=%d detail=%s" % [ftue_second_xp, str(ftue_second_detail)])
 
 	# A first-class Cleanout row still banks the haul but earns no campaign XP.

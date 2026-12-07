@@ -1142,6 +1142,7 @@ func start_contract(order: int) -> void:
 	# the Den hub has no generated navmesh and skips the runtime.
 	_spawn_swinging_doors(ue_level_data)
 	await _start_nav_runtime(map_id)
+	if not is_inside_tree(): return
 	if map_id == "thieves_den":
 		_setup_thieves_den_hub(anchor, ue_level_data)
 	else:
@@ -6124,6 +6125,22 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 		item.set("carry_mesh_path", str(entry.get("carry_mesh_path", "")))
 		item.set("objective_id", str(entry.get("objective_id", "")))
 		item.set("is_large_carry", bool(entry.get("is_large_carry", false)))
+		# #373: restore the carried entry's provenance on the world actor —
+		# fact grants on re-pickup, the authored class, and the display-case
+		# hold-to-take gate must not be lost by a KO drop.
+		item.set("authored_actor_class", str(entry.get("authored_actor_class", "")))
+		item.set("requires_hold_take", bool(entry.get("requires_hold_take", false)))
+		item.set("fact_source", str(entry.get("fact_source", "loot")))
+		var fact_params_v: Variant = entry.get("fact_params", {})
+		item.set("fact_params", (fact_params_v as Dictionary).duplicate(true) if fact_params_v is Dictionary else {})
+		var spawn_fact_ids: Array[String] = []
+		var fact_ids_v: Variant = entry.get("fact_ids", [])
+		if fact_ids_v is Array:
+			for fid_v: Variant in (fact_ids_v as Array):
+				var fid: String = str(fid_v)
+				if fid != "":
+					spawn_fact_ids.append(fid)
+		item.set("fact_ids", spawn_fact_ids)
 		item.set_meta("knockout_drop", true)
 		# Deterministic 3-column grid, shrunk toward the KO point until the slot
 		# is clear of layer-1 geometry; the KO point itself is the fail-closed

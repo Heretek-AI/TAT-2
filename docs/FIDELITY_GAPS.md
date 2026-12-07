@@ -2403,3 +2403,16 @@ capture in this lane (pixel re-score unverified).
 NOTE (PR #309): bubble (0,0,0) (Guildhall_Vault_CeremonialChambers) moved
 direct->spill (nearest kept light 16.1 m, radius 24.0 m, excess -7.9 m);
 true_dark 19->2; revisit if a slot frees.
+
+## Wave2 Adversarial Audit (2026-12-07, integration `audit/wave2-integration-20261207`)
+
+Fixed and integrated (targeted pre/post suites green; full gates run once pre-PR):
+- D1/D6 authored revive 0.3xMax + zero climb stamina burn (`937d9910`).
+- D15/D4 civilian sight escalation rows + guard 3-bar alert fan (`ee0387e8`).
+- D2/D11/D16 escaped-unsuccessful axis, KO compass POIs, difficulty loot multiplier (`9bebf6af`).
+- D3/D8/D9/D10 stash confirm panel, lockpick L0/one-press, clue verbatim preference, pound-free stash toast (`e819f98e`); suites 202-204 scheduled, stale B2/C2 expectations updated to shipped-verbatim values with Rule-3 proof.
+
+Explicitly deferred (parser/visual HIGH findings; do not claim parity):
+- Parser: generic GA/GE parser absent (105 abilities hand-copied per-constant); Niagara graphs untranslated (ParameterData names only); AnimNotify payloads name-only (1,734) and BlendSpace/AnimBP unparsed; UMG layouts parsed-not-consumed (225 widgets, 0 runtime consumers); StateTree shadow-only (1/17 emitters live); materials 1,132 params passed through unused; collision convex index_data excluded; eval_curve always-lerp ignoring InterpMode; parser_coverage census only 2/30 producers; StringTables 57 census vs 54 generated unexplained.
+- Visual: authored Xbox glyph sheet unused (procedural badges, #338); toast panel reconstruction; endgame gold door banner PORT COPY; 14 untextured exact-white tints; exposure AEM opt-in vs fixed 1.15 default; IBL off default; GI bubble budget substitute (#91 HARD_LIMIT stands); volumetric cone port-authored vs KF074 gradient; smoke warm-rim tint; Niagara billboard collapse (#279); fog port scales; lockpick stand-in hands.
+These require producer/runtime work beyond this audit-fix PR and must not be described as shipped parity until implemented with probes.

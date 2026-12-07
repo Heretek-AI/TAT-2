@@ -8249,6 +8249,9 @@ func _initialize() -> void:
 		["199", "Bughunt M09 VFX/net/den (#357,#384,#385,#98)", "res://tests/test_bughunt_m09_vfx_net_den.gd", "M09_SUMMARY: fails=0"],
 		["200", "Bughunt M10 render/beams (#355,#356,#239,#313)", "res://tests/test_bughunt_m10_render_beams.gd", "M10_SUMMARY: fails=0"],
 		["201", "Wave2 Lane C (D2 escaped-unsuccessful axis, D11 KO compass POIs, D16 difficulty loot multiplier)", "res://tests/test_wave2_lane_c.gd", "WAVE2_LANE_C_SUMMARY: fails=0"],
+		["202", "Wave2 Lane A (authored 0.3x revive, zero climb stamina burn)", "res://tests/test_wave2_lane_a.gd", "WAVE2_LANE_A_SUMMARY: fails=0"],
+		["203", "Wave2 Lane B (civilian sight escalation, guard alert fan)", "res://tests/test_wave2_lane_b.gd", "WAVE2_LANE_B_SUMMARY: fails=0"],
+		["204", "Wave2 Lane E (stash confirm/toast, clue verbatim, lockpick L0/one-press)", "res://tests/test_wave2_lane_e.gd", "WAVE2_LANE_E PASS"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

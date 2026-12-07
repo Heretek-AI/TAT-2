@@ -156,7 +156,7 @@ func _stash_toast_checks() -> void:
 	var toast_script: GDScript = load(TOAST_SCRIPT) as GDScript
 	_check(toast_script != null, "B2.10 ui_toast.gd loads")
 	var got: String = str(toast_script.call("stash_value_changed_text", 225, 1000))
-	_check(got == "£225 worth of loot added to the stash (now £1,000)",
+	_check(got == "225 worth of loot added to the stash (now 1,000)",
 		"B2.11 StashValueChanged text is exact (%s)" % got)
 	_check(str(UIStringsScript.raw("ST_Toasts", "StashValueChanged", "")) == "{StashDelta} worth of loot added to the stash (now {StashTotal})",
 		"B2.12 StashValueChanged cites the authored row")
@@ -199,7 +199,7 @@ func _stash_toast_checks() -> void:
 			valued = t
 		if t.find("stashed the Cat Statue") >= 0:
 			duped = t
-	_check(valued.find("£225") >= 0 and valued.find("(now £225)") >= 0,
+	_check(valued.find("225 worth") >= 0 and valued.find("(now 225)") >= 0 and valued.find("£") < 0,
 		"B2.14 deposit drives the KF083 value toast (%s)" % valued)
 	_check(duped == "",
 		"B2.15 1-frame suppression kills the per-item duplicate (%s)" % duped)

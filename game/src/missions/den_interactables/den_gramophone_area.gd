@@ -13,8 +13,14 @@ func get_interact_prompt() -> String:
 
 
 func interact(_actor: Node) -> void:
-	if AudioManager == null:
-		last_sfx_cue = "gramophone_on" if not playing else "gramophone_off"
+	# #390: no AudioManager node in the tree (unit tests/isolated scenes)
+	# still toggles the local playing state so the prompt flips ON/OFF
+	# honestly. The autoload identifier alone is not proof of presence --
+	# a removed/freed singleton still resolves -- so probe the tree node.
+	var am: Node = get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if am == null or AudioManager == null:
+		playing = not playing
+		last_sfx_cue = "gramophone_on" if playing else "gramophone_off"
 		return
 	if AudioManager.has_method("toggle_gramophone"):
 		playing = bool(AudioManager.toggle_gramophone())

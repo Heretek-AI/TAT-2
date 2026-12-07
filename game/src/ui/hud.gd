@@ -505,6 +505,15 @@ var _spectate_box: VBoxContainer = null
 var _spectate_title_lbl: Label = null
 var _loading_lbl: Label = null
 var _spectate_index: int = -1
+## #379: true while the live spectate window (KF103) is up and input-driven.
+## Cleared by _advance_spectate_to_postmatch on confirm.
+var _spectate_live: bool = false
+## #379: set when PostMatchUI Continue already routed to the Den, so the
+## trailing `closed` signal does not resurrect the legacy result panel.
+var _post_match_continued: bool = false
+## #379: the legacy result panel was hidden by _open_post_match_xp and must
+## be restored only on a non-Continue close (ESC/back path).
+var _result_panel_hidden_by_postmatch: bool = false
 var _thief_vision_was_on: bool = false
 var _last_won: bool = false
 var _last_score: int = 0
@@ -512,6 +521,10 @@ var _last_info: Dictionary = {}
 var _map_title_lbl: Label
 var _map_draw: TacticalMapDraw
 var _map_open: bool = false
+## #387: signature of the last vault-marker sync (vault positions/open
+## states + overlay tab). _refresh_tactical_map runs every frame while the
+## map is open; markers rebuild only when this actually changes.
+var _vault_marker_sig: String = ""
 var _map_prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 ## Lane C2 (#336): parchment Map/Clues overlay hosted inside `_map_root`.
 ## Lane C3 owns the ping radial + safe-room blocks; keep map edits here only.
@@ -1117,7 +1130,12 @@ func _ready() -> void:
 	# Clue toast label (top-center below compass).
 	clue_toast_lbl = Label.new()
 	clue_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	clue_toast_lbl.position = Vector2(-280, 56)
+	# #389: offsets, not .position after a CENTER preset (position resolves
+	# against the parent size at assignment time and drifts on rebuilds).
+	clue_toast_lbl.offset_left = -280.0
+	clue_toast_lbl.offset_top = 56.0
+	clue_toast_lbl.offset_right = 280.0
+	clue_toast_lbl.offset_bottom = 100.0
 	clue_toast_lbl.custom_minimum_size = Vector2(560, 44)
 	clue_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clue_toast_lbl.add_theme_font_size_override("font_size", 15)
@@ -1129,7 +1147,10 @@ func _ready() -> void:
 	# Downed countdown label.
 	downed_lbl = Label.new()
 	downed_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	downed_lbl.position = Vector2(-280, 104)
+	downed_lbl.offset_left = -280.0
+	downed_lbl.offset_top = 104.0
+	downed_lbl.offset_right = 280.0
+	downed_lbl.offset_bottom = 148.0
 	downed_lbl.custom_minimum_size = Vector2(560, 44)
 	downed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	downed_lbl.add_theme_font_size_override("font_size", 26)
@@ -1148,7 +1169,10 @@ func _ready() -> void:
 	respawn_lbl = Label.new()
 	respawn_lbl.name = "RespawnPrompt"
 	respawn_lbl.set_anchors_preset(Control.PRESET_CENTER)
-	respawn_lbl.position = Vector2(-280, -20)
+	respawn_lbl.offset_left = -280.0
+	respawn_lbl.offset_top = -20.0
+	respawn_lbl.offset_right = 280.0
+	respawn_lbl.offset_bottom = 16.0
 	respawn_lbl.custom_minimum_size = Vector2(560, 36)
 	respawn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	respawn_lbl.add_theme_font_size_override("font_size", 22)
@@ -1162,7 +1186,10 @@ func _ready() -> void:
 	respawn_block_lbl = Label.new()
 	respawn_block_lbl.name = "RespawnBlockMessage"
 	respawn_block_lbl.set_anchors_preset(Control.PRESET_CENTER)
-	respawn_block_lbl.position = Vector2(-360, 16)
+	respawn_block_lbl.offset_left = -360.0
+	respawn_block_lbl.offset_top = 16.0
+	respawn_block_lbl.offset_right = 360.0
+	respawn_block_lbl.offset_bottom = 44.0
 	respawn_block_lbl.custom_minimum_size = Vector2(720, 28)
 	respawn_block_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	respawn_block_lbl.add_theme_font_size_override("font_size", 15)
@@ -1177,7 +1204,10 @@ func _ready() -> void:
 	door_lbl = Label.new()
 	door_lbl.name = "DoorWarningLabel"
 	door_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	door_lbl.position = Vector2(-360, 144)
+	door_lbl.offset_left = -360.0
+	door_lbl.offset_top = 144.0
+	door_lbl.offset_right = 360.0
+	door_lbl.offset_bottom = 176.0
 	door_lbl.custom_minimum_size = Vector2(720, 32)
 	door_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_lbl.add_theme_font_size_override("font_size", 17)
@@ -1227,8 +1257,10 @@ func _ready() -> void:
 	safe_room_marker.visible = safe_room_linked
 	safe_room_marker.custom_minimum_size = Vector2(24.0, 24.0)
 	safe_room_marker.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	safe_room_marker.position = Vector2(298.0, 8.0)
-	safe_room_marker.size = Vector2(24.0, 24.0)
+	safe_room_marker.offset_left = 298.0
+	safe_room_marker.offset_top = 8.0
+	safe_room_marker.offset_right = 322.0
+	safe_room_marker.offset_bottom = 32.0
 	safe_room_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _root != null:
 		_root.add_child(safe_room_marker)
@@ -2608,6 +2640,10 @@ func _build_lockpick_minigame(root: Control) -> void:
 	_lockpick_title_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if _serif != null:
 		_lockpick_title_lbl.add_theme_font_override("font", _serif)
+	# #388 (KF108): Steam shows the circular keyhole, pick tip and tumblers
+	# with PRESS prompts only -- no LOCKPICKING/TUMBLER headings. Nodes stay
+	# (tests read them) but never paint.
+	_lockpick_title_lbl.visible = false
 	vb.add_child(_lockpick_title_lbl)
 
 	_lockpick_track_lbl = Label.new()
@@ -2615,6 +2651,7 @@ func _build_lockpick_minigame(root: Control) -> void:
 	_lockpick_track_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lockpick_track_lbl.add_theme_font_size_override("font_size", 13)
 	_lockpick_track_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
+	_lockpick_track_lbl.visible = false
 	vb.add_child(_lockpick_track_lbl)
 
 	var dial_wrap: Control = Control.new()
@@ -3333,6 +3370,7 @@ func _hide_live_extraction() -> void:
 	if _loading_lbl != null:
 		_loading_lbl.visible = false
 	_spectate_index = -1
+	_spectate_live = false
 
 
 ## Lane B2 (#335): live extraction -> spectate -> LOADING... -> PostMatchUI
@@ -3352,6 +3390,12 @@ func _show_live_extraction(mission: Node) -> void:
 		]
 		_spectate_box.visible = true
 		_spectate_index = 0
+		# #379 (KF103): the spectate window stays live until the player
+		# confirms (see _input) -- it no longer auto-ends after one frame.
+		# _advance_spectate_to_postmatch runs the LOADING hand-off below.
+		_spectate_live = true
+		_loading_lbl.visible = false
+		return
 	_loading_lbl.text = UIStringsScript.st_text("ST_GeneralUI", "Loading", "Loading...")
 	_loading_lbl.visible = true
 	# INF-H02: the spectate strip and LOADING... must be observable for at
@@ -3362,6 +3406,29 @@ func _show_live_extraction(mission: Node) -> void:
 		if not is_inside_tree():
 			return
 	# Hand the escape gate's spectate state to PostMatch (0 callers before).
+	_end_live_spectate()
+	_open_post_match_xp()
+	if (_post_match_ui != null
+			and is_instance_valid(_post_match_ui)
+			and _post_match_ui.has_method("set_page")):
+		_post_match_ui.call("set_page", 1)
+
+
+## #379 (KF103): spectate confirm -- hide the spectate strip, paint
+## LOADING... for one observable frame (INF-H02), then hand off to
+## PostMatch Page 1 exactly like the non-spectate live path.
+func _advance_spectate_to_postmatch() -> void:
+	if not _spectate_live:
+		return
+	_spectate_live = false
+	if _spectate_box != null:
+		_spectate_box.visible = false
+	_loading_lbl.text = UIStringsScript.st_text("ST_GeneralUI", "Loading", "Loading...")
+	_loading_lbl.visible = true
+	if is_inside_tree():
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	_end_live_spectate()
 	_open_post_match_xp()
 	if (_post_match_ui != null
@@ -3414,6 +3481,12 @@ func _open_post_match_xp() -> void:
 		remove_child(_post_match_ui)
 		_post_match_ui.queue_free()
 	_post_match_ui = null
+	# #379: PostMatchUI is the sole post-match surface while up. Hiding the
+	# legacy result panel removes the second Continue the old flow demanded
+	# (PostMatchUI Continue -> result panel Continue -> Den).
+	if result_panel != null and result_panel.visible:
+		result_panel.visible = false
+		_result_panel_hidden_by_postmatch = true
 	FocusNavScript.remember()
 	var ui: CanvasLayer = script.new() as CanvasLayer
 	# The HUD is a CanvasLayer; a same/default layer child has non-deterministic
@@ -3436,13 +3509,25 @@ func _open_post_match_xp() -> void:
 ## is already closed by the time this runs — but a future caller that emits
 ## without closing must not leave a HUD-owned layer behind.
 func _on_post_match_continue() -> void:
+	# #379: one Continue out of the rack-up -- Page 1 -> Page 2 stays inside
+	# PostMatchUI (XP button), and its Continue returns straight to the Den.
+	# The trailing `closed` emit must not resurrect the result panel.
+	_post_match_continued = true
 	if _post_match_ui != null and is_instance_valid(_post_match_ui):
 		if bool(_post_match_ui.call("is_open")):
 			_post_match_ui.call("close")
-	_restore_result_focus()
+	_continue_to_den()
 
 
 func _on_post_match_closed() -> void:
+	if _post_match_continued:
+		_post_match_continued = false
+		return
+	# ESC/back close (not Continue): bring the legacy result panel back so
+	# its own Continue still reaches the Den.
+	if _result_panel_hidden_by_postmatch and result_panel != null:
+		result_panel.visible = true
+		_result_panel_hidden_by_postmatch = false
 	_restore_result_focus()
 
 
@@ -4099,6 +4184,21 @@ func _input(event: InputEvent) -> void:
 				toggle_fps_overlay()
 				_mark_input_handled()
 				return
+			# #379 (KF103): live spectate -- RIGHT/TAB next, LEFT previous,
+			# ENTER/SPACE confirms through LOADING... into PostMatch.
+			if _spectate_live:
+				if kev.keycode == KEY_RIGHT or kev.keycode == KEY_TAB:
+					cycle_spectate(1)
+					_mark_input_handled()
+					return
+				if kev.keycode == KEY_LEFT:
+					cycle_spectate(-1)
+					_mark_input_handled()
+					return
+				if kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER or kev.keycode == KEY_SPACE:
+					_advance_spectate_to_postmatch()
+					_mark_input_handled()
+					return
 			# Mission Start Letter input
 			if _letter_open:
 				if (kev.keycode == KEY_SPACE
@@ -4180,6 +4280,20 @@ func _input(event: InputEvent) -> void:
 				if jv.button_index == JOY_BUTTON_B:
 					_pause_consumed_frame = Engine.get_process_frames()
 				_close_mission_letter()
+				_mark_input_handled()
+				return
+		# #379 (KF103): pad spectate -- RB next, LB previous, A confirms.
+		if jv.pressed and _spectate_live:
+			if jv.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+				cycle_spectate(1)
+				_mark_input_handled()
+				return
+			if jv.button_index == JOY_BUTTON_LEFT_SHOULDER:
+				cycle_spectate(-1)
+				_mark_input_handled()
+				return
+			if jv.button_index == JOY_BUTTON_A:
+				_advance_spectate_to_postmatch()
 				_mark_input_handled()
 				return
 		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
@@ -5428,8 +5542,10 @@ func _attempt_lockpick_strike() -> void:
 				_finish_lockpick(true)
 		else:
 			if _lockpick_status_lbl != null:
-				_lockpick_status_lbl.text = UIStringsScript.loc("PIN SET! HIT NEXT SWEET SPOT") ## PORT COPY (no authored row)
-				_lockpick_status_lbl.add_theme_color_override("font_color", Color(0.40, 0.96, 0.68))
+				# #388 (KF108): a cracked tumbler returns to the crack/cancel
+				# prompt; the port's PIN SET shout has no authored row.
+				_lockpick_status_lbl.text = _lockpick_prompt_text()
+				_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
 			_sync_lockpick_dial(tr)
 	else:
 		# Jammed! Apply authored jam delay, emit noise, and apply jam damage if supported.
@@ -5550,6 +5666,20 @@ func _sync_unknown_vault_markers() -> void:
 		return
 	if not is_inside_tree():
 		return
+	# #387: rebuild only on a real change (map open re-syncs because the hid/
+	# show sweep leaves the signature stale-empty; floor changes ride the
+	# overlay's own _apply_tab_state). Position/open/tab churn is the only
+	# input -- the per-frame tactical redraw keeps its live points.
+	var sig_parts: Array[String] = [str(_map_overlay.get("active_tab"))]
+	for dev: Node in get_tree().get_nodes_in_group("devices"):
+		if not (dev is Node3D) or str(dev.get("family")) != "vault_door":
+			continue
+		var wp: Vector3 = (dev as Node3D).global_position
+		sig_parts.append("%s,%s,%s,%s" % [wp.x, wp.y, wp.z, str(bool(dev.get("is_open")))])
+	var sig: String = "|".join(sig_parts)
+	if sig == _vault_marker_sig:
+		return
+	_vault_marker_sig = sig
 	_map_overlay.call("set_unknown_vault_markers", [])
 	if not _map_overlay.has_method("add_unknown_vault_marker"):
 		return
@@ -5580,7 +5710,10 @@ func _vault_floor_id(label_source: String) -> String:
 			or clean.find("3rd") >= 0
 			or clean.find("tower") >= 0):
 		return "second_floor"
-	return "first_floor"
+	# #387: unmapped (fallback, no boundary rows) vaults default to the
+	# basement tab, where the authored vaults live -- first_floor hid every
+	# basement ??? marker from its tab.
+	return "basement"
 
 
 func _on_map_clicked(world_pos: Vector3) -> void:
@@ -6016,11 +6149,15 @@ func _set_prompt(raw: String) -> void:
 		if end > 1:
 			key = txt.substr(1, end - 1).strip_edges()
 			rest = txt.substr(end + 1).strip_edges()
-	# Interact is bound to F (project.godot physical key 70); E is a legacy
-	# alias, so the visible keycap always reads F. Lock/close phrasing follows
-	# the KF24 door prompts while the test-facing door strings stay intact.
+	# Interact is bound to F on KBM (project.godot physical key 70); E is a
+	# legacy alias. Lock/close phrasing follows the KF24 door prompts while
+	# the test-facing door strings stay intact.
+	# #389: consult the live interact glyph instead of hardcoding F (a pad
+	# player must see [X], not [F], for an [E]-prefixed prompt).
 	if key == "E":
-		key = "F"
+		var glyph: String = InputGlyphs.text("interact")
+		if glyph != "":
+			key = glyph
 	# KF24 door flow: OPEN / CLOSE are the primary prompts. The [HOLD] LOCK
 	# secondary is pushed separately by the door's secondary prompt so a pick
 	# lock action is never mislabelled as a hold action.
@@ -6053,8 +6190,7 @@ func _set_secondary_prompt(raw: String) -> void:
 			_prompt_secondary_row.visible = false
 		return
 	# KF24: the shipped row draws its own keycap, so the leading `[KEY]` token is
-	# the key, not copy. Same treatment as the primary prompt: E is the legacy
-	# alias and the badge always reads F.
+	# the key, not copy. Same treatment as the primary prompt.
 	var key: String = ""
 	var rest: String = txt
 	if txt.begins_with("["):
@@ -6062,8 +6198,12 @@ func _set_secondary_prompt(raw: String) -> void:
 		if end > 1:
 			key = txt.substr(1, end - 1).strip_edges()
 			rest = txt.substr(end + 1).strip_edges()
+	# #389: consult the live interact glyph instead of hardcoding F (a pad
+	# player must see [X], not [F], for an [E]-prefixed prompt).
 	if key == "E":
-		key = "F"
+		var glyph: String = InputGlyphs.text("interact")
+		if glyph != "":
+			key = glyph
 	if _prompt_secondary_row != null:
 		_prompt_secondary_row.visible = true
 	if key != "" and _prompt_secondary_keycap != null and _prompt_secondary_keycap_lbl != null:

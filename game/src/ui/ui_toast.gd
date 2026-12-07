@@ -147,7 +147,8 @@ func show_stashed_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 
 ## Lane B2 (#335, KF083): show the authored stash VALUE toast (StashValueChanged).
 func show_stash_value_changed(delta_value: int, total_value: int, duration_s: float = 4.0) -> Dictionary:
-	return show_text(stash_value_changed_text(delta_value, total_value), STASH_ICON, false, "StashValueChanged")
+	# #389: duration_s is honored -- it rides the queue entry into _play_show.
+	return show_text(stash_value_changed_text(delta_value, total_value), STASH_ICON, false, "StashValueChanged", duration_s)
 
 
 ## Steam knockout loop (SF-01, #333): toast one dropped entry (KF100).
@@ -170,7 +171,7 @@ func show_respawned(player_name: String) -> Dictionary:
 
 
 ## Generic authored toast: text already localised by the caller.
-func show_text(text: String, icon_res: String = "", eye_catching: bool = false, authored_key: String = "MajorLootTaken") -> Dictionary:
+func show_text(text: String, icon_res: String = "", eye_catching: bool = false, authored_key: String = "MajorLootTaken", hold_s: float = HOLD_SECONDS) -> Dictionary:
 	if _stack == null:
 		return {"shown": false}
 	var panel: PanelContainer = PanelContainer.new()
@@ -222,7 +223,8 @@ func show_text(text: String, icon_res: String = "", eye_catching: bool = false, 
 	panel.visible = false
 	_stack.add_child(panel)
 	_shown += 1
-	_queue.append({"panel": panel, "eye_catching": eye_catching})
+	panel.set_meta("hold_s", hold_s)
+	_queue.append({"panel": panel, "eye_catching": eye_catching, "hold_s": hold_s})
 	while _queue.size() > MAX_QUEUED:
 		# Overflow can only be a row queued after every live slot filled; drop
 		# the oldest queued row (never a live row, so KO/first drop stay).
@@ -251,7 +253,7 @@ func show_text(text: String, icon_res: String = "", eye_catching: bool = false, 
 ## scale pulse) as Tweens. The authored animations are UMG widget animations;
 ## their curves are not in the dump, so the timing below is the port's labelled
 ## reconstruction of the two states.
-func _play_show(panel: Control, eye_catching: bool) -> void:
+func _play_show(panel: Control, eye_catching: bool, hold_s: float = HOLD_SECONDS) -> void:
 	panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	var start_x: float = panel.position.x
 	panel.position.x = start_x + 52.0
@@ -259,7 +261,7 @@ func _play_show(panel: Control, eye_catching: bool) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(panel, "modulate:a", 1.0, SHOW_SECONDS)
 	tw.tween_property(panel, "position:x", start_x, SHOW_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_interval(HOLD_SECONDS)
+	tw.chain().tween_interval(maxf(hold_s, 0.0))
 	tw.chain().tween_property(panel, "modulate:a", 0.0, 0.35)
 	tw.chain().tween_callback(func() -> void: _retire(panel))
 	if eye_catching:
@@ -286,7 +288,7 @@ func _fill_live() -> void:
 			continue
 		panel.visible = true
 		_live.append(panel)
-		_play_show(panel, bool(entry.get("eye_catching", false)))
+		_play_show(panel, bool(entry.get("eye_catching", false)), float(entry.get("hold_s", HOLD_SECONDS)))
 
 
 ## Port reconstruction of `M_UI_Smoke`: a rounded translucent near-black panel

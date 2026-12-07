@@ -159,10 +159,14 @@ func _ensure_built() -> void:
 		return
 	_built = true
 
+	# #388 (KF077/KF085): skewed parchment over the live, un-dimmed world --
+	# the backdrop is fully transparent (click-through) and the sheet is
+	# rotated a few degrees like the authored held note.
 	var dim: ColorRect = ColorRect.new()
 	dim.name = "ClueReaderBackdrop"
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.010, 0.014, 0.024, 0.72)
+	dim.color = Color(0.010, 0.014, 0.024, 0.0)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 
 	var center: CenterContainer = CenterContainer.new()
@@ -173,6 +177,8 @@ func _ensure_built() -> void:
 	_sheet.name = "ClueReaderSheet"
 	_sheet.custom_minimum_size = Vector2(640, 480)
 	_sheet.size = Vector2(640, 480)
+	_sheet.pivot_offset = Vector2(320, 240)
+	_sheet.rotation_degrees = -2.5
 	center.add_child(_sheet)
 
 	var paper_bg: PanelContainer = PanelContainer.new()
@@ -214,6 +220,9 @@ func _ensure_built() -> void:
 	var map_font: Font = ArtNouveauTheme.font_map_hand()
 	if map_font != null:
 		_title_lbl.add_theme_font_override("font", map_font)
+	# #388 (KF077/KF085): the authored note carries no header title; the node
+	# and its text stay for reader_text() compatibility but never paint.
+	_title_lbl.visible = false
 	vb.add_child(_title_lbl)
 
 	_body_lbl = Label.new()
@@ -227,13 +236,35 @@ func _ensure_built() -> void:
 		_body_lbl.add_theme_font_override("font", type_font)
 	vb.add_child(_body_lbl)
 
+	# #388 (KF077/KF085): the continue prompt is a teal-bordered pill beneath
+	# the paper, not inline text inside the parchment box.
+	var pill := PanelContainer.new()
+	pill.name = "ClueReaderContinuePill"
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color(0.012, 0.05, 0.06, 0.92)
+	pill_style.border_color = Color(0.30, 0.75, 0.72, 1.0)
+	pill_style.set_border_width_all(2)
+	pill_style.set_corner_radius_all(18)
+	pill_style.content_margin_left = 18
+	pill_style.content_margin_right = 18
+	pill_style.content_margin_top = 6
+	pill_style.content_margin_bottom = 6
+	pill.add_theme_stylebox_override("panel", pill_style)
+	pill.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	pill.offset_left = -120.0
+	pill.offset_top = -14.0
+	pill.offset_right = 120.0
+	pill.offset_bottom = 34.0
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.add_child(pill)
 	_continue_lbl = Label.new()
 	_continue_lbl.name = "ClueReaderContinue"
 	_continue_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_continue_lbl.add_theme_font_size_override("font_size", 16)
-	_continue_lbl.add_theme_color_override("font_color", INK_MUTED)
+	_continue_lbl.add_theme_color_override("font_color", Color(0.55, 0.92, 0.88, 1.0))
 	var sans_font: Font = ArtNouveauTheme.font_sans()
 	if sans_font != null:
 		_continue_lbl.add_theme_font_override("font", sans_font)
-	vb.add_child(_continue_lbl)
+	_continue_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(_continue_lbl)
 	_refresh_continue_hint()

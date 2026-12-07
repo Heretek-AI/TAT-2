@@ -868,7 +868,9 @@ func _on_fallback_canvas_input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _fallback_canvas != null:
 			var rel: Vector2 = (mb.position - _fallback_canvas.size * 0.5) / maxf(10.0, minf(_fallback_canvas.size.x, _fallback_canvas.size.y))
-			waypoint_requested.emit(Vector3(rel.x * 80.0, 0.0, rel.y * 80.0))
+			# #387: match TacticalMapDraw's 64.0 world span (was 80.0, which
+			# misaligned every fallback-canvas waypoint).
+			waypoint_requested.emit(Vector3(rel.x * 64.0, 0.0, rel.y * 64.0))
 
 
 func _style_parchment_btn(btn: Button, active: bool) -> void:

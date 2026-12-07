@@ -109,6 +109,8 @@ var _xp_gain_lbl: Label = null
 var _catalog: RefCounted = null
 
 var _won: bool = false
+var _escaped: bool = false
+var _mission_success: bool = false
 var _score: int = 0
 var _info: Dictionary = {}
 var _xp_awarded: int = -1
@@ -124,6 +126,15 @@ func _ready() -> void:
 ## already has, and `xp_awarded` is the measured XP gain (-1 = unmeasured).
 func open_result(won: bool, score: int, info: Dictionary, xp_awarded: int = -1) -> void:
 	_won = won
+	# D2: getaway (escaped) and mission-success are separate axes. Legacy
+	# callers pass only `won`, which then means both, as before.
+	_escaped = bool(info.get("escaped", won))
+	if info.has("mission_success"):
+		_mission_success = bool(info.get("mission_success"))
+	elif info.has("objectives_complete"):
+		_mission_success = _escaped and bool(info.get("objectives_complete"))
+	else:
+		_mission_success = _escaped
 	_score = maxi(score, 0)
 	_info = info.duplicate(true)
 	_xp_awarded = xp_awarded
@@ -442,14 +453,16 @@ func _refresh() -> void:
 		status_text = UIStringsScript.st_upper("ST_PostMatch", status_key, "")
 	_status_lbl.text = status_text
 	# #379: KF104 carries one header (MISSION SUCCESS!); showing ESCAPED under
-	# it doubles the header, so the status row only paints on a loss.
-	_status_lbl.visible = not _won
+	# it doubles the header, so the status row only paints on a loss. D2: an
+	# escaped-but-unsuccessful run is not a loss-capture either — the status
+	# row (Escaped) paints and the success header stays hidden.
+	_status_lbl.visible = not _mission_success
 	# Lane B2 (#335, KF104): success header + Page 1 mission/inactive rows.
-	if _won:
+	if _mission_success:
 		_success_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.PostMatch.Success", "Mission Success!")
 	else:
 		_success_lbl.text = ""
-	_success_lbl.visible = _won
+	_success_lbl.visible = _mission_success
 	var contract_line: String = _contract_outcome_line()
 	_contract_lbl.text = contract_line
 	_contract_lbl.visible = contract_line != ""
@@ -517,7 +530,7 @@ func _refresh_xp() -> void:
 	if _xp_awarded >= 0:
 		var expected: int = _expected_xp()
 		var remainder: int = _xp_awarded - expected
-		if _won and _credits_contract() and remainder > 0:
+		if _won and _mission_success and _credits_contract() and remainder > 0:
 			var ftue_label: String = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.FinishedTutorial", "")
 			if ftue_label != "":
 				_add_row(_total_box, ftue_label, "+" + _money(remainder), ThemeScript.TEAL_MUTED)
@@ -676,7 +689,10 @@ func _xp_rows() -> Array[Dictionary]:
 		if contract_label_c == "":
 			contract_label_c = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", "")
 		rows.append({"label": contract_label_c, "value": "+" + _money(int(detail.get("contract_xp", ProgressionScript.xp_award("contracts"))))})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""), "value": "+" + _money(int(detail.get("mission_xp", ProgressionScript.xp_award("mission"))))})
+		if _mission_success:
+			rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""), "value": "+" + _money(int(detail.get("mission_xp", ProgressionScript.xp_award("mission"))))})
+		else:
+			rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0"})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Successful", ""), "value": "+" + _money(int(detail.get("extraction_xp", ProgressionScript.xp_award("win"))))})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Time", ""), "value": "+" + _money(int(detail.get("time_xp", ProgressionScript.xp_award("time", {"minutes": minutes}))))})
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""), "value": "×" + _mult_text(dmult), "multiplier": true})
@@ -687,8 +703,11 @@ func _xp_rows() -> Array[Dictionary]:
 		return rows
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", ""),
 		"value": "+" + _money(ProgressionScript.xp_award("contracts"))})
-	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""),
-		"value": "+" + _money(ProgressionScript.xp_award("mission"))})
+	if _mission_success:
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""),
+			"value": "+" + _money(ProgressionScript.xp_award("mission"))})
+	else:
+		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0"})
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Successful", ""),
 		"value": "+" + _money(ProgressionScript.xp_award("win"))})
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Time", ""),
@@ -777,7 +796,7 @@ func _mission_outcome_line() -> String:
 			break
 	if type_tag == "":
 		return ""
-	var key: String = "PostMatch.Mission.%s.%s.%s" % [map_tag, type_tag, "Success" if _won else "Failure"]
+	var key: String = "PostMatch.Mission.%s.%s.%s" % [map_tag, type_tag, "Success" if _mission_success else "Failure"]
 	return UIStringsScript.st_text("ST_PostMatch", key, "")
 
 
@@ -819,7 +838,7 @@ func _contract_outcome_line() -> String:
 	var order: int = _contract_order()
 	if order <= 0:
 		return ""
-	var key: String = "PostMatch.Contract.%d.%s" % [order, "Success" if _won else "Failure"]
+	var key: String = "PostMatch.Contract.%d.%s" % [order, "Success" if _mission_success else "Failure"]
 	var row: String = UIStringsScript.st_text("ST_PostMatch", key, "")
 	if row == "":
 		return ""

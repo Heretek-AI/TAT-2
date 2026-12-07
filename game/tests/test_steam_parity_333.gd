@@ -62,6 +62,8 @@ func _run() -> void:
 		return
 	# Snapshot live run state; every mutation below is restored before exit.
 	var sv_knockouts: int = int(gs.get("knockout_count"))
+	var sv_pos_v: Variant = gs.get("knockout_positions")
+	var sv_ko_positions: Array = (sv_pos_v as Array).duplicate() if sv_pos_v is Array else []
 	var sv_carried: Array = (gs.get("carried_loot") as Array).duplicate(true)
 	var sv_value: int = int(gs.get("loot_value"))
 	var sv_collected: int = int(gs.get("loot_collected"))
@@ -150,24 +152,40 @@ func _run() -> void:
 	# --- 4. HUD: skull, respawn copy, prompts ---------------------------------
 	var hud_script: GDScript = load(HUD_SCRIPT) as GDScript
 	_check(hud_script != null, "hud.gd loads", "hud.gd failed to load")
-	# H-C05.2: GameState already counts KOs; a HUD built now must seed the
-	# skull from that state, not wait for the next knockout signal.
-	gs.set("knockout_count", 2)
+	# H-C05.2 / D11: GameState already records KO deaths; a HUD built now
+	# paints one compass skull POI per death site (BP_KOIndicator), not a
+	# `☠ xN` counter. Proof for retiring xN: GOALS.md G6 — shipped per-KO
+	# compass BP_KOIndicator skull POI markers at the death site with
+	# distance labels stacking across deaths; the port counter is invented.
+	gs.set("knockout_count", 0)
+	(gs.get("knockout_positions") as Array).clear()
+	gs.call("record_knockout", Vector3(3, 0, -4))
+	gs.call("record_knockout", Vector3(-4, 0, -3))
 	var hud: CanvasLayer = hud_script.new() as CanvasLayer
 	root.add_child(hud)
 	await process_frame
 	await process_frame
-	_check(str(hud.call("knockout_skull_text")) == "☠ x2",
-		"HUD build seeds the skull from GameState.knockout_count (H-C05.2)",
-		"seeded skull text=%s" % str(hud.call("knockout_skull_text")))
+	_check(str(hud.call("knockout_skull_text")) == "",
+		"HUD build retires the ☠ xN counter (D11, BP_KOIndicator per-KO POIs)",
+		"counter text=%s" % str(hud.call("knockout_skull_text")))
+	var poi_player := Node3D.new()
+	root.add_child(poi_player)
+	await process_frame
+	hud.call("_update_compass_pois", poi_player)
+	await process_frame
+	var poi_texts: PackedStringArray = hud.call("knockout_poi_texts") as PackedStringArray
+	_check(poi_texts.size() == 2 and poi_texts[0].find("☠") >= 0 and poi_texts[0].find("5m") >= 0,
+		"compass paints one labelled skull POI per death (☠ 5m x2)",
+		"poi_texts=%s" % str(poi_texts))
+	poi_player.queue_free()
 	gs.set("knockout_count", 1)
 	hud.call("set_knockout_count", 1)
-	_check(bool(hud.get("skull_lbl").visible) and str(hud.call("knockout_skull_text")) == "☠",
-		"skull appears beside the compass after the first KO",
+	_check(not bool(hud.get("skull_lbl").visible) and str(hud.call("knockout_skull_text")) == "",
+		"counter label stays hidden after the first KO (D11)",
 		"skull text=%s visible=%s" % [str(hud.call("knockout_skull_text")), str(hud.get("skull_lbl").visible)])
 	hud.call("set_knockout_count", 2)
-	_check(str(hud.call("knockout_skull_text")) == "☠ x2",
-		"second KO counts up (☠ x2)",
+	_check(str(hud.call("knockout_skull_text")) == "",
+		"counter stays retired at two KOs (POIs carry the count)",
 		"skull text=%s" % str(hud.call("knockout_skull_text")))
 	# H-C05.3: U+2620 is not in the shipping Latin faces; the label must carry
 	# an explicit font override and a box wide enough for `☠ x12`.
@@ -457,6 +475,10 @@ func _run() -> void:
 	ArtNouveauTheme.cleanup_static_caches()
 	# Restore live run state.
 	gs.set("knockout_count", sv_knockouts)
+	if gs.get("knockout_positions") is Array:
+		(gs.get("knockout_positions") as Array).clear()
+		for sv_pos_v2: Variant in sv_ko_positions:
+			(gs.get("knockout_positions") as Array).append(sv_pos_v2)
 	gs.set("carried_loot", sv_carried)
 	gs.set("loot_value", sv_value)
 	gs.set("loot_collected", sv_collected)

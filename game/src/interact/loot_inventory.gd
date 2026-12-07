@@ -1,4 +1,7 @@
 extends RefCounted
+
+const ProgressionScript := preload("res://src/core/progression.gd")
+
 ## Carried loot inventory, payout model and picked-up-actor linger (W7S-S2).
 ##
 ## The authored inventory component is TATLootInventoryComponent on
@@ -423,13 +426,20 @@ static func begin_linger(item: Node, seconds: float = -1.0) -> float:
 ## a capture keeps only Stashed, and free play records the same numbers but
 ## SaveSystem.bank_payout banks 0.
 static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
-	var stashed: int = maxi(GameState.stashed_loot_value, 0)
-	var original: int = maxi(GameState.loot_value, 0)
+	# D16: authored DifficultyToLootMultiplier (Easy 1 / Normal 2 / Hard 3).
+	# Verified absent at pickup time: carry() banks the raw face value and
+	# level spawning applies no difficulty scaling, and the generated
+	# multiplier table had zero runtime consumers. Original/Kept/Stashed are
+	# loot value and scale; the flat contract reward below does not.
+	var loot_mult: float = ProgressionScript.difficulty_loot_multiplier(int(GameState.difficulty))
+	var stashed: int = int(round(float(maxi(GameState.stashed_loot_value, 0)) * loot_mult))
+	var original: int = int(round(float(maxi(GameState.loot_value, 0)) * loot_mult))
 	var carried_total: int = carried_value()
 	if not GameState.carried_tracking_active:
 		# Legacy/staged runs (and the headless suites) set loot_value directly:
 		# treat the gross counter as the carried haul instead of dropping it.
-		carried_total = original
+		carried_total = maxi(GameState.loot_value, 0)
+	carried_total = int(round(float(carried_total) * loot_mult))
 	var ratio: float = kept_ratio(outcome)
 	var kept: int = int(round(float(carried_total) * ratio))
 	var stealth: float = GameState.compute_stealth_bonus_multiplier()
@@ -468,6 +478,8 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		"score": score,
 		"money_taken": money_taken,
 		"stealth_mult": stealth,
+		"loot_mult": loot_mult,
+		"objectives_complete": complete,
 		"capture": outcome != "escape",
 		"free_play": free_play,
 		"applied": false,

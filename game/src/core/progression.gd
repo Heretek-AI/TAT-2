@@ -257,6 +257,36 @@ static func difficulty_xp_multiplier(difficulty: int) -> float:
 	return maxf(_number(table, label, fallback, "progression.difficulty_xp_multipliers." + label), 0.0)
 
 
+## Authored loot-value difficulty multiplier (TATLootSettings
+## .DifficultyToLootMultiplier: Easy 1.0 / Normal 2.0 / Hard 3.0) for the
+## same proven ordinal join. The generated table is a list of
+## `[label, value]` pairs under
+## tat_tuning["/Script/TAT.TATLootSettings"].difficulty_to_loot_multiplier.
+static func difficulty_loot_multiplier(difficulty: int) -> float:
+	var idx: int = difficulty
+	if not DIFFICULTY_TO_AUTHORED_LABEL.has(idx):
+		_note("difficulty %d is outside the authored 1..3 enum; using Easy loot multiplier" % idx)
+		idx = 1
+	var label: String = str(DIFFICULTY_TO_AUTHORED_LABEL[idx])
+	var fallback: float = 1.0
+	if idx == 2:
+		fallback = 2.0
+	elif idx == 3:
+		fallback = 3.0
+	var tuning: Dictionary = _section("tat_tuning")
+	var loot_settings_v: Variant = tuning.get("/Script/TAT.TATLootSettings", null)
+	if loot_settings_v is Dictionary:
+		var pairs_v: Variant = (loot_settings_v as Dictionary).get("difficulty_to_loot_multiplier", null)
+		if pairs_v is Array:
+			for pair_v: Variant in (pairs_v as Array):
+				if pair_v is Array:
+					var pair: Array = pair_v as Array
+					if pair.size() >= 2 and str(pair[0]) == label and (pair[1] is float or pair[1] is int):
+						return maxf(float(pair[1]), 0.0)
+	_note("progression.difficulty_to_loot_multiplier.%s missing; using the documented fallback %s" % [label, str(fallback)])
+	return fallback
+
+
 static func coop_xp_multiplier() -> float:
 	return maxf(_number(_section("progression"), "coop_xp_multiplier", FALLBACK_COOP_XP_MULTIPLIER, "progression.coop_xp_multiplier"), 0.0)
 

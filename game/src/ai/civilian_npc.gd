@@ -135,6 +135,13 @@ var _material_stats: Dictionary = {"total": 0, "bound": 0, "textured": 0, "defau
 ## W8 authored civilian behaviour state.
 var mode: int = Mode.WANDER
 var health: float = CIVILIAN_MAX_HP
+## Authored AIC_Civilian escalation row for `sight_row()` (Wave2 Lane B):
+## Fresh calm -> Vigilant after the witness/hearing reaction (`_start_flee`)
+## -> Mindful stepping back down after cowering / waking knocked out ->
+## Fresh once the calm cooldown expires; Drowsy while knocked out. Unknown
+## values fall back to Fresh in `sight_row()` / `_set_escalation()`.
+const ESCALATION_ROWS: Array[String] = ["Drowsy", "Fresh", "Mindful", "Vigilant"]
+var escalation: String = "Fresh"
 var mode_timer: float = 0.0
 var _sight_timer: float = 0.0
 var _calm_cooldown: float = 0.0
@@ -238,10 +245,18 @@ func hearing_sense_multiplier() -> float:
 	return maxf(0.0, _weather_sound_carry * perception)
 
 
-## Authored civilian sight row (AIC_Civilian, Fresh row while calm). Falls back
-## to the documented asset values via SightModel until T01 extracts them.
+## Authored civilian sight row (AIC_Civilian): the row for this civilian's
+## current escalation state. Falls back to the documented asset values via
+## SightModel until T01 extracts them; an unknown escalation falls back to
+## the Fresh row.
 func sight_row() -> Dictionary:
-	return SightModel.row("civilian", "Fresh")
+	var row_name: String = escalation if escalation in ESCALATION_ROWS else "Fresh"
+	return SightModel.row("civilian", row_name)
+
+
+## Set the escalation row, normalised to a known authored row (else Fresh).
+func _set_escalation(row_name: String) -> void:
+	escalation = row_name if row_name in ESCALATION_ROWS else "Fresh"
 
 
 func state_name() -> String:
@@ -276,6 +291,7 @@ func take_knockout(dmg: float) -> void:
 func _enter_downed() -> void:
 	mode = Mode.DOWNED
 	mode_timer = CIVILIAN_KNOCKOUT_S
+	_set_escalation("Drowsy")
 	velocity = Vector3.ZERO
 	_play_role("idle")
 
@@ -284,6 +300,7 @@ func _wake_from_downed() -> void:
 	health = CIVILIAN_MAX_HP
 	mode = Mode.COWER
 	mode_timer = COWER_SECONDS
+	_set_escalation("Mindful")
 
 
 func civilian_mesh_paths() -> Array[String]:
@@ -479,7 +496,11 @@ func _physics_process(delta: float) -> void:
 	# CT_AIStats CivilianBaseHealthRegenRate 5: an unhurt-again civilian recovers.
 	if health < CIVILIAN_MAX_HP and mode != Mode.DOWNED:
 		health = minf(CIVILIAN_MAX_HP, health + CIVILIAN_REGEN_PER_S * delta)
+	var was_calm_cooling: bool = _calm_cooldown > 0.0
 	_calm_cooldown = maxf(0.0, _calm_cooldown - delta)
+	if was_calm_cooling and _calm_cooldown <= 0.0:
+		# Calm again after the post-cower cooldown: back to the Fresh row.
+		_set_escalation("Fresh")
 	_sight_timer -= delta
 	if _sight_timer <= 0.0:
 		_sight_timer = SIGHT_INTERVAL_S
@@ -511,6 +532,8 @@ func _physics_process(delta: float) -> void:
 			if mode_timer <= 0.0:
 				mode = Mode.WANDER
 				_calm_cooldown = CALM_COOLDOWN_S
+				if escalation == "Vigilant":
+					_set_escalation("Mindful")
 				_pick_new_target()
 		_:
 			_do_wander(delta)
@@ -640,6 +663,7 @@ func _start_flee(threat: Vector3) -> void:
 		return
 	mode = Mode.FLEE
 	mode_timer = FLEE_SECONDS
+	_set_escalation("Vigilant")
 	_flee_from = threat
 	_called_help = false
 	yelps += 1

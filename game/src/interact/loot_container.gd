@@ -196,7 +196,8 @@ func _warn_missing_container_class(p_class: String) -> void:
 
 func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 	locked = p_locked
-	lock_level = clampi(p_lock_level, 1, 6) if p_locked else 0
+	# Wave2 Lane E D8: an authored level-0 lock stays level 0.
+	lock_level = clampi(p_lock_level, 0, 6) if p_locked else 0
 	lockpick_progress = 0.0
 	is_lockpicking = false
 
@@ -436,7 +437,7 @@ func get_interact_prompt() -> String:
 	if locked:
 		if is_lockpicking:
 			return UIStringsScript.loc("[Picking Lock...]") ## PORT COPY (no authored row)
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Pompt.Start", "Pick Lock")) + "\n" + UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.Level", "Lock Level {LockLevel}", {"LockLevel": str(maxi(lock_level, 1))})
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Pompt.Start", "Pick Lock")) + "\n" + UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.Level", "Lock Level {LockLevel}", {"LockLevel": str(lock_level)})
 	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"))
 
 
@@ -558,12 +559,12 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 	if success:
 		locked = false
 		lockpick_progress = 1.0
-		lockpick_updated.emit(false, 1.0, maxi(lock_level, 1))
+		lockpick_updated.emit(false, 1.0, lock_level)
 		_open_container()
 	else:
 		_VfxManager.spawn_lockpick_sparks(get_parent(), global_position + Vector3(0.0, 0.5, 0.0))
 		NoiseBus.emit_noise(global_position, 5.0, _noise_source(), "lockpick")
-		lockpick_updated.emit(false, lockpick_progress, maxi(lock_level, 1))
+		lockpick_updated.emit(false, lockpick_progress, lock_level)
 
 
 ## Wave 4 H-H14: true when the player holds the key this container wants.
@@ -599,7 +600,7 @@ func interact(actor: Node) -> void:
 	if locked:
 		if is_lockpicking:
 			return
-		var lvl: int = clampi(maxi(lock_level, 1), 1, 6)
+		var lvl: int = clampi(lock_level, 0, 6)
 		lock_level = lvl
 		if actor != null and actor.has_method("set_lockpicking_active"):
 			_lockpick_actor = actor
@@ -634,6 +635,26 @@ func interact(actor: Node) -> void:
 
 
 func _deposit_stash(actor: Node) -> void:
+	# Wave2 Lane E D3: a depositable stash first asks the HUD confirm panel
+	# (Cash in Hand / Stashed values, [X] deposit / [B] cancel); deposit_all
+	# runs only on confirmation. No HUD/confirm seam (headless, mocks) keeps
+	# the direct deposit_all path.
+	if stash_uses > 0 and LootInventoryScript.has_depositable():
+		var hud_node: Node = _find_hud()
+		if hud_node != null and hud_node.has_method("show_stash_confirm"):
+			var cash_in_hand: int = 0
+			for entry_v: Variant in GameState.carried_loot:
+				if entry_v is Dictionary and not bool((entry_v as Dictionary).get("is_quest_item", false)):
+					cash_in_hand += maxi(int((entry_v as Dictionary).get("value", 0)), 0)
+			var shown_v: Variant = hud_node.call("show_stash_confirm", cash_in_hand, maxi(GameState.stashed_loot_value, 0), func() -> void: _do_deposit_stash(actor))
+			if bool(shown_v):
+				opened = true
+				set_meta("opened", true)
+				return
+	_do_deposit_stash(actor)
+
+
+func _do_deposit_stash(actor: Node) -> void:
 	opened = true
 	set_meta("opened", true)
 	var result: Dictionary = LootStashScript.deposit_all(self, stash_uses)

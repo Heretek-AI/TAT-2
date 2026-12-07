@@ -288,8 +288,10 @@ var clue_toast_lbl: Label
 ## H-H15: token arming the cancellable clue-toast hide (see _arm_clue_toast_hide).
 var _clue_toast_token: int = 0
 var downed_lbl: Label
-## Steam knockout loop (SF-01, #333): skull death counter beside the compass
-## (KF056) + hold-to-respawn prompt (KF055/KF068) + safe-room block line.
+## Steam knockout loop (SF-01, #333): per-KO compass skull POI markers
+## (BP_KOIndicator, KF056) + hold-to-respawn prompt (KF055/KF068) +
+## safe-room block line. `skull_lbl` is the retired counter label, kept
+## hidden: shipped presentation is one POI marker per death, not `☠ xN`.
 var skull_lbl: Label
 var respawn_lbl: Label
 var respawn_block_lbl: Label
@@ -417,6 +419,7 @@ var _crank_prompt_lbl: Label
 # Compass PoIs
 var _compass_poi_layer: Control
 var _compass_poi_pool: Array[TextureRect] = []
+var _compass_ko_pool: Array[Label] = []
 var _poi_gold_tex: AtlasTexture
 var _poi_teal_tex: AtlasTexture
 # Safe-room (safe house) marker shown on the Guildhall contract HUD only when
@@ -499,6 +502,12 @@ var _stashed_value_seen: int = 0
 ## green. Frame-stamped (not a bool) so a stale arm can never suppress a later
 ## unrelated shrink.
 var _stash_value_toast_frame: int = -1_000_000
+## Wave2 Lane E D3: stash confirm gate (opened by loot_container before
+## LootStash.deposit_all; pad [X] deposits, pad [B] cancels).
+var _stash_confirm_root: Control = null
+var _stash_confirm_lbl: Label = null
+var _stash_confirm_active: bool = false
+var _stash_confirm_callback: Callable = Callable()
 ## Lane B2 (#335): live extraction -> spectate -> loading widgets on the
 ## result panel. Hidden unless a live mission escape shows them.
 var _spectate_box: VBoxContainer = null
@@ -1333,9 +1342,12 @@ func _setup_authored_toast() -> void:
 	if gs != null and gs.has_signal("knockout_count_changed"):
 		if not gs.is_connected("knockout_count_changed", set_knockout_count):
 			gs.connect("knockout_count_changed", set_knockout_count)
-	# H-C05.2: seed the skull from the live run state. Without this a HUD built
-	# after a KO (respawn/rebuild) shows no skull until the next knockout even
-	# though GameState.knockout_count already counts the run's KOs.
+	if gs != null and gs.has_signal("knockout_positions_changed"):
+		if not gs.is_connected("knockout_positions_changed", set_knockout_positions):
+			gs.connect("knockout_positions_changed", set_knockout_positions)
+	# H-C05.2 (D11): a HUD built after a KO (respawn/rebuild) seeds from the
+	# live run state. The compass reads GameState.knockout_positions every
+	# frame, so seeding only retires the old counter label here.
 	if gs != null:
 		var seeded_v: Variant = gs.get("knockout_count")
 		if seeded_v != null:
@@ -1442,6 +1454,76 @@ func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
 	if _toast != null and _toast.has_method("show_stash_value_changed"):
 		return _toast.call("show_stash_value_changed", delta_value, total_value) as Dictionary
 	return { "shown": false }
+
+
+## Wave2 Lane E D3: stash confirm panel. Shows Cash in Hand (depositable
+## carried value) and Stashed (banked value); [X] deposits, [B] cancels
+## (KBM: [F] deposits, [ESC] cancels). Returns false only if unbuildable.
+func show_stash_confirm(cash_in_hand: int, stashed: int, on_confirm: Callable) -> bool:
+	_ensure_stash_confirm_built()
+	if _stash_confirm_root == null or _stash_confirm_lbl == null:
+		return false
+	_stash_confirm_callback = on_confirm
+	_stash_confirm_lbl.text = "%s: %s\n%s: %s\n[X] %s    [B] %s" % [
+		UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "Cash in Hand"),
+		GameState.format_thousands(cash_in_hand),
+		UIStringsScript.loc("Stashed"),
+		GameState.format_thousands(stashed),
+		UIStringsScript.loc("Deposit"),
+		UIStringsScript.loc("Cancel")]
+	_stash_confirm_active = true
+	_stash_confirm_root.visible = true
+	return true
+
+
+func is_stash_confirm_open() -> bool:
+	return _stash_confirm_active and _stash_confirm_root != null and _stash_confirm_root.visible
+
+
+func stash_confirm_text() -> String:
+	return _stash_confirm_lbl.text if _stash_confirm_lbl != null else ""
+
+
+func _resolve_stash_confirm(confirmed: bool) -> void:
+	if not _stash_confirm_active:
+		return
+	_stash_confirm_active = false
+	if _stash_confirm_root != null:
+		_stash_confirm_root.visible = false
+	var cb: Callable = _stash_confirm_callback
+	_stash_confirm_callback = Callable()
+	if confirmed and cb.is_valid():
+		cb.call()
+
+
+func _ensure_stash_confirm_built() -> void:
+	if _stash_confirm_root != null:
+		return
+	_stash_confirm_root = Control.new()
+	_stash_confirm_root.name = "StashConfirmPanel"
+	_stash_confirm_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stash_confirm_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.visible = false
+	add_child(_stash_confirm_root)
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.006, 0.010, 0.022, 0.56)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.add_child(dim)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 8, Color(0.025, 0.052, 0.070, 0.92), 18))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(panel)
+	_stash_confirm_lbl = Label.new()
+	_stash_confirm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stash_confirm_lbl.add_theme_font_size_override("font_size", 17)
+	_stash_confirm_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
+	_stash_confirm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_stash_confirm_lbl)
 
 
 ## RE-L/C5-03: the world-space loot Label3D (font 28, no panel) is port
@@ -1600,6 +1682,10 @@ func _exit_tree() -> void:
 			and gs.has_signal("knockout_count_changed")
 			and gs.is_connected("knockout_count_changed", set_knockout_count)):
 		gs.disconnect("knockout_count_changed", set_knockout_count)
+	if (gs != null
+			and gs.has_signal("knockout_positions_changed")
+			and gs.is_connected("knockout_positions_changed", set_knockout_positions)):
+		gs.disconnect("knockout_positions_changed", set_knockout_positions)
 	# H-C05.2: every signal connected in _setup_authored_toast must be released
 	# here; carried_loot_changed / vault_opened were left attached.
 	if (gs != null
@@ -3248,6 +3334,13 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	_last_won = won
 	_last_score = maxi(score, 0)
 	_last_info = info.duplicate(true)
+	# D2: `won` is the getaway (escaped) axis; mission-success is separate.
+	# Legacy callers without the axis in info keep won == mission-success.
+	var mission_success: bool = won
+	if info.has("mission_success"):
+		mission_success = bool(info.get("mission_success"))
+	elif info.has("objectives_complete"):
+		mission_success = won and bool(info.get("objectives_complete"))
 	if _result_xp_btn != null:
 		_result_xp_btn.visible = true
 	# W10-A INV-1d.5/INV-1d.6/INV-1d.7: a timed-out run is not a capture. The
@@ -3280,10 +3373,10 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 				"money_taken": score_only,
 				"stashed": 0,
 			}
-	var mission_line: String = _post_match_mission_line(won)
+	var mission_line: String = _post_match_mission_line(mission_success)
 	if mission_line != "":
 		_add_result_line(mission_line, ThemeScript.TEAL_TEXT, 18)
-	var contract_line: String = _post_match_contract_line(won)
+	var contract_line: String = _post_match_contract_line(mission_success)
 	if contract_line != "":
 		_add_result_line(contract_line, ThemeScript.TEAL_MUTED, 16)
 	var haul_header: String = UIStringsScript.st_text("ST_PostMatch","PostMatch.Haul","Ill-Gotten Gains")
@@ -3600,20 +3693,62 @@ func _update_downed_readout(p: Node) -> void:
 	set_downed_display(p.get("is_downed") == true, float(p.call("downed_remaining")))
 
 
-## Steam knockout loop (SF-01, #333): skull counter beside the compass (KF056).
-## Hidden at zero; `xN` once the run has knockouts.
-func set_knockout_count(count: int) -> void:
-	if skull_lbl == null:
-		return
-	var n: int = maxi(count, 0)
-	skull_lbl.visible = n > 0
-	skull_lbl.text = "☠" if n == 1 else "☠ x%d" % n
+## Steam knockout loop (SF-01, #333) / D11: the `☠ xN` counter is retired.
+## Shipped presentation is one compass skull POI marker per death
+## (BP_KOIndicator with distance labels), painted by _update_compass_pois
+## from GameState.knockout_positions. Kept as a no-visual seam for callers.
+func set_knockout_count(_count: int) -> void:
+	if skull_lbl != null:
+		skull_lbl.visible = false
+		skull_lbl.text = ""
+
+
+func set_knockout_positions(_positions: Array) -> void:
+	if skull_lbl != null:
+		skull_lbl.visible = false
+		skull_lbl.text = ""
 
 
 func knockout_skull_text() -> String:
-	if skull_lbl == null:
-		return ""
-	return skull_lbl.text if skull_lbl.visible else ""
+	return ""
+
+
+## Visible KO compass POI labels (`☠ <distance>m`), one per recorded death.
+func knockout_poi_texts() -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	for lbl: Label in _compass_ko_pool:
+		if lbl != null and lbl.visible:
+			out.append(lbl.text)
+	return out
+
+
+func _knockout_death_positions() -> Array:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs == null:
+		return []
+	var v: Variant = gs.get("knockout_positions")
+	return (v as Array).duplicate() if v is Array else []
+
+
+func _get_compass_ko_node(idx: int) -> Label:
+	while _compass_ko_pool.size() <= idx:
+		var lbl: Label = Label.new()
+		lbl.name = "CompassKnockoutPoi"
+		lbl.custom_minimum_size = Vector2(56, 20)
+		lbl.size = Vector2(56, 20)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95, 0.95))
+		lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+		lbl.add_theme_constant_override("shadow_offset_x", 1)
+		lbl.add_theme_constant_override("shadow_offset_y", 1)
+		if skull_lbl != null and skull_lbl.has_theme_font_override("font"):
+			lbl.add_theme_font_override("font", skull_lbl.get_theme_font("font"))
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_compass_poi_layer.add_child(lbl)
+		_compass_ko_pool.append(lbl)
+	return _compass_ko_pool[idx]
 
 
 func _respawn_hold_prompt_text() -> String:
@@ -3720,7 +3855,7 @@ func start_lockpick_minigame(lock_level: int, target_label: String, on_complete:
 	_init_lockpick_track(0)
 	if _lockpick_title_lbl != null:
 		var lbl: String = target_label.strip_edges()
-		_lockpick_title_lbl.text = (lbl.to_upper() if lbl != "" else UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")) + UIStringsScript.loc(" — LV %d") % maxi(1, _lockpick_level)
+		_lockpick_title_lbl.text = (lbl.to_upper() if lbl != "" else UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")) + UIStringsScript.loc(" — LV %d") % _lockpick_level  # Wave2 Lane E D8: LV 0 stays LV 0
 	if _lockpick_root != null:
 		_lockpick_root.visible = true
 	_lockpick_prev_mouse = Input.mouse_mode
@@ -4172,6 +4307,17 @@ func _input(event: InputEvent) -> void:
 					_attempt_lockpick_strike()
 					_mark_input_handled()
 					return
+			# Wave2 Lane E D3: stash confirm -- [F]/ENTER deposit, [ESC] cancels.
+			if _stash_confirm_active:
+				if kev.keycode == KEY_F or kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER:
+					_resolve_stash_confirm(true)
+					_mark_input_handled()
+					return
+				if kev.keycode == KEY_ESCAPE:
+					_pause_consumed_frame = Engine.get_process_frames()
+					_resolve_stash_confirm(false)
+					_mark_input_handled()
+					return
 			# Map overlay close (the parchment overlay consumes its own keys
 			# first; if it already handled this event, stay shut).
 			if _map_open:
@@ -4238,6 +4384,17 @@ func _input(event: InputEvent) -> void:
 				return
 			if jv.button_index == JOY_BUTTON_A:
 				_advance_spectate_to_postmatch()
+				_mark_input_handled()
+				return
+		# Wave2 Lane E D3: stash confirm -- pad [X] deposits, pad [B] cancels.
+		if jv.pressed and _stash_confirm_active:
+			if jv.button_index == JOY_BUTTON_X:
+				_resolve_stash_confirm(true)
+				_mark_input_handled()
+				return
+			if jv.button_index == JOY_BUTTON_B:
+				_pause_consumed_frame = Engine.get_process_frames()
+				_resolve_stash_confirm(false)
 				_mark_input_handled()
 				return
 		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
@@ -5153,7 +5310,12 @@ func _update_compass_pois(p: Node3D) -> void:
 	for node: Node in get_tree().get_nodes_in_group("objectives"):
 		if node is Node3D and (node as Node3D).visible:
 			pois.append({ "pos": (node as Node3D).global_position, "kind": "objective" })
+	# D11: one skull POI per recorded KO death site (BP_KOIndicator).
+	for ko_pos_v: Variant in _knockout_death_positions():
+		if ko_pos_v is Vector3:
+			pois.append({ "pos": ko_pos_v, "kind": "knockout" })
 	var used: int = 0
+	var ko_used: int = 0
 	var vert_used: int = 0
 	var strip_w: float = 500.0
 	var fwd: Vector3 = -p.global_transform.basis.z
@@ -5176,11 +5338,18 @@ func _update_compass_pois(p: Node3D) -> void:
 			continue
 		var norm_x: float = clampf(angle_rad / deg_to_rad(85.0), -1.0, 1.0)
 		var px: float = 40.0 + (norm_x * 0.5 + 0.5) * strip_w - 9.0
-		var tr: TextureRect = _get_compass_poi_node(used)
-		used += 1
-		tr.texture = _poi_teal_tex if str(poi.get("kind", "")) == "ping" else _poi_gold_tex
-		tr.position = Vector2(px, 6.0)
-		tr.visible = tr.texture != null
+		if str(poi.get("kind", "")) == "knockout":
+			var kl: Label = _get_compass_ko_node(ko_used)
+			ko_used += 1
+			kl.text = "☠ %dm" % int(round(to_poi.length()))
+			kl.position = Vector2(px - 19.0, 4.0)
+			kl.visible = true
+		else:
+			var tr: TextureRect = _get_compass_poi_node(used)
+			used += 1
+			tr.texture = _poi_teal_tex if str(poi.get("kind", "")) == "ping" else _poi_gold_tex
+			tr.position = Vector2(px, 6.0)
+			tr.visible = tr.texture != null
 		var dy: float = pos.y - p.global_position.y
 		if absf(dy) > COMPASS_VERTICALITY_THRESHOLD_M and _compass_verticality_tex != null:
 			var va: TextureRect = _get_compass_verticality_node(vert_used)
@@ -5192,6 +5361,8 @@ func _update_compass_pois(p: Node3D) -> void:
 
 	for i: int in range(used, _compass_poi_pool.size()):
 		_compass_poi_pool[i].visible = false
+	for k: int in range(ko_used, _compass_ko_pool.size()):
+		_compass_ko_pool[k].visible = false
 	for j: int in range(vert_used, _compass_verticality_pool.size()):
 		_compass_verticality_pool[j].visible = false
 
@@ -5463,23 +5634,12 @@ func _attempt_lockpick_strike() -> void:
 	if hit_idx >= 0:
 		if hit_idx < _lockpick_broken_flags.size():
 			_lockpick_broken_flags[hit_idx] = true
-		var all_broken: bool = true
-		for f: bool in _lockpick_broken_flags:
-			if not f:
-				all_broken = false
-				break
-		if all_broken:
-			if _lockpick_track_idx + 1 < _lockpick_tracks.size():
-				_init_lockpick_track(_lockpick_track_idx + 1)
-			else:
-				_finish_lockpick(true)
+		# Wave2 Lane E D8: one successful press passes the track -- the
+		# remaining sections of this track do not need individual cracks.
+		if _lockpick_track_idx + 1 < _lockpick_tracks.size():
+			_init_lockpick_track(_lockpick_track_idx + 1)
 		else:
-			if _lockpick_status_lbl != null:
-				# #388 (KF108): a cracked tumbler returns to the crack/cancel
-				# prompt; the port's PIN SET shout has no authored row.
-				_lockpick_status_lbl.text = _lockpick_prompt_text()
-				_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
-			_sync_lockpick_dial(tr)
+			_finish_lockpick(true)
 	else:
 		# Jammed! Apply authored jam delay, emit noise, and apply jam damage if supported.
 		_lockpick_jam_timer = float(_lockpick_db.get("jam_damage_delay_s", 0.5))

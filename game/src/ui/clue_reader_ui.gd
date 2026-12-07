@@ -22,9 +22,13 @@ var _body_lbl: Label = null
 var _continue_lbl: Label = null
 
 
-## Full reader body for authored fact ids (clues.json journal_text), joined as
-## paragraphs; falls back to the placed note text when no fact resolves.
+## Full reader body. Wave2 Lane E D9: a placed note's verbatim text wins
+## over the fact journal; authored fact ids (clues.json journal_text) join
+## as paragraphs only when no placed note text is supplied.
 static func resolve_body(fact_ids: Array, fallback: String = "") -> String:
+	var placed_text: String = fallback.strip_edges()
+	if placed_text != "":
+		return placed_text
 	var parts: Array[String] = []
 	for id_v: Variant in fact_ids:
 		var rec: Dictionary = GameData.get_fact(str(id_v))

@@ -11,18 +11,14 @@ const MobileProfile := preload("res://src/core/mobile_profile.gd")
 const WeatherProfile := preload("res://src/core/weather_profile.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
-
 ## Desktop quality ladder (WeatherProfile.quality_level). Kept separate from
 ## mobile_quality: a desktop choice must never rewrite the Android tier.
 const DESKTOP_QUALITY_KEYS: Array[String] = ["low", "medium", "high"]
 const DESKTOP_QUALITY_LABELS: Array[String] = ["Low", "Medium", "High"]
-
 const ST_SETTINGS_PATH: String = "res://data/generated/tables/StringTables/ST_Settings.json"
-
 # P1 dedup (audit-ui P1-2): local TEAL_* consts deleted. Single source of truth
 # is res://src/ui/art_nouveau_theme.gd (ThemeScript.TEAL_*). Any future accent/
 # radius/margin change lands in the theme file only — settings drifts no more.
-
 const SENS_STEPS: Array[String] = InputActions.SENSITIVITY_STEPS
 const FOV_MIN: float = 50.0
 const FOV_MAX: float = 105.0
@@ -32,14 +28,20 @@ const VOL_STEP: float = 0.05
 const SCALE_MIN: float = 0.6
 const SCALE_MAX: float = 1.0
 const SCALE_STEP: float = 0.05
-
 const TABS: Array[String] = ["GENERAL", "VIDEO", "AUDIO", "CONTROLS"]
-
 ## Lane C3 (issue #338, KF026): authored Display/Video rows. Window modes map
 ## to DisplayServer modes in _apply_display_mode; resolutions are W x H pairs;
 ## FPS "unlimited" means Engine.max_fps = 0.
 const WINDOW_MODES: Array[String] = ["windowed", "fullscreen", "windowed_fullscreen"]
-const RESOLUTIONS: Array = [[1280, 720], [1600, 900], [1920, 1080], [1920, 1200], [1920, 1440], [2560, 1440], [3840, 2160]]
+const RESOLUTIONS: Array = [
+	[1280, 720],
+	[1600, 900],
+	[1920, 1080],
+	[1920, 1200],
+	[1920, 1440],
+	[2560, 1440],
+	[3840, 2160],
+]
 const DEFAULT_RESOLUTION: String = "1920x1080"
 const FPS_LIMITS: Array[String] = ["30", "60", "120", "unlimited"]
 const QUALITY_PRESETS: Array[String] = ["low", "medium", "high", "custom"]
@@ -119,6 +121,62 @@ func _ready() -> void:
 	switch_tab(0)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	# Rebind capture: the next key / mouse button / pad button is the binding.
+	# Motion and echoes are swallowed so a stick cannot rebind by accident.
+	if _rebind_token != "":
+		if event is InputEventKey:
+			var kcap: InputEventKey = event as InputEventKey
+			if kcap.pressed and not kcap.echo:
+				if kcap.keycode == KEY_ESCAPE or kcap.physical_keycode == KEY_ESCAPE:
+					FocusNavScript.mark_escape_consumed()
+					_cancel_rebind()
+				else:
+					_commit_rebind(event)
+				get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			_commit_rebind(event)
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+			_commit_rebind(event)
+			get_viewport().set_input_as_handled()
+			return
+		return
+	if event.is_action_pressed("ui_cancel"):
+		FocusNavScript.mark_escape_consumed()
+		close_settings()
+		get_viewport().set_input_as_handled()
+		return
+	# Lane C3: Q/E share the tab_prev/tab_next pair with pad LB/RB, so the
+	# raw key branches are gone; the hint line re-renders per device. M07
+	# (#375): this must run for joypad button events too, not only inside
+	# the InputEventKey branch below, or pad LB/RB never switch tabs.
+	if event.is_action_pressed("tab_prev"):
+		switch_tab((_tab_idx - 1 + TABS.size()) % TABS.size())
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("tab_next"):
+		switch_tab((_tab_idx + 1) % TABS.size())
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey:
+		var kev: InputEventKey = event as InputEventKey
+		if not kev.pressed or kev.echo:
+			return
+		# Physical first: the InputMap is physical (RE-H-15), so an AZERTY player
+		# must press the same physical key here as in game.
+		var code: int = kev.physical_keycode if kev.physical_keycode != 0 else kev.keycode
+		if code == KEY_ESCAPE:
+			FocusNavScript.mark_escape_consumed()
+			close_settings()
+			get_viewport().set_input_as_handled()
+			return
+
+
 func _load_string_table() -> void:
 	# Sentinel: log the cooked source; fail loudly (not silently) when absent.
 	if not FileAccess.file_exists(ST_SETTINGS_PATH):
@@ -183,60 +241,6 @@ func _refresh_tabs() -> void:
 		var p: Control = _pages[j]
 		if p != null:
 			p.visible = (j == _tab_idx)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
-		return
-	# Rebind capture: the next key / mouse button / pad button is the binding.
-	# Motion and echoes are swallowed so a stick cannot rebind by accident.
-	if _rebind_token != "":
-		if event is InputEventKey:
-			var kcap: InputEventKey = event as InputEventKey
-			if kcap.pressed and not kcap.echo:
-				if kcap.keycode == KEY_ESCAPE or kcap.physical_keycode == KEY_ESCAPE:
-					FocusNavScript.mark_escape_consumed()
-					_cancel_rebind()
-				else:
-					_commit_rebind(event)
-				get_viewport().set_input_as_handled()
-			return
-		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-			_commit_rebind(event)
-			get_viewport().set_input_as_handled()
-			return
-		if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
-			_commit_rebind(event)
-			get_viewport().set_input_as_handled()
-			return
-		return
-	if event.is_action_pressed("ui_cancel"):
-		FocusNavScript.mark_escape_consumed()
-		close_settings()
-		get_viewport().set_input_as_handled()
-		return
-	if event is InputEventKey:
-		var kev: InputEventKey = event as InputEventKey
-		if not kev.pressed or kev.echo:
-			return
-		# Physical first: the InputMap is physical (RE-H-15), so an AZERTY player
-		# must press the same physical key here as in game.
-		var code: int = kev.physical_keycode if kev.physical_keycode != 0 else kev.keycode
-		if code == KEY_ESCAPE:
-			FocusNavScript.mark_escape_consumed()
-			close_settings()
-			get_viewport().set_input_as_handled()
-			return
-		# Lane C3: Q/E share the tab_prev/tab_next pair with pad LB/RB, so the
-		# raw key branches are gone; the hint line re-renders per device.
-		if event.is_action_pressed("tab_prev"):
-			switch_tab((_tab_idx - 1 + TABS.size()) % TABS.size())
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("tab_next"):
-			switch_tab((_tab_idx + 1) % TABS.size())
-			get_viewport().set_input_as_handled()
-			return
 
 
 func _settings() -> Dictionary:
@@ -365,9 +369,17 @@ func _load_from_save() -> void:
 	if _sfx_slider != null:
 		_sfx_slider.value = clampf(float(s.get("sfx_volume", 0.8)), VOL_MIN, VOL_MAX)
 	if _amb_slider != null:
-		_amb_slider.value = clampf(float(s.get("ambience_volume", s.get("sfx_volume", 0.8))), VOL_MIN, VOL_MAX)
+		_amb_slider.value = clampf(
+			float(s.get("ambience_volume", s.get("sfx_volume", 0.8))),
+			VOL_MIN,
+			VOL_MAX,
+		)
 	if _ui_vol_slider != null:
-		_ui_vol_slider.value = clampf(float(s.get("ui_volume", s.get("sfx_volume", 0.8))), VOL_MIN, VOL_MAX)
+		_ui_vol_slider.value = clampf(
+			float(s.get("ui_volume", s.get("sfx_volume", 0.8))),
+			VOL_MIN,
+			VOL_MAX,
+		)
 	if _dlg_slider != null:
 		_dlg_slider.value = clampf(float(s.get("dialogue_volume", 0.8)), VOL_MIN, VOL_MAX)
 	if _fullscreen_check != null:
@@ -520,7 +532,12 @@ func _build_ui() -> void:
 	# KBM, [LB]/[RB] on pad; [ESC]/[B] back). The subtitle is owned here (not
 	# in make_modal) so a device swap can re-render it without touching the
 	# shared theme helper.
-	var modal: Dictionary = ThemeScript.make_modal(self, Vector2(680, 0), UIStringsScript.st_upper("ST_Settings", "Settings.Header", "Settings"), "")
+	var modal: Dictionary = ThemeScript.make_modal(
+		self,
+		Vector2(680, 0),
+		UIStringsScript.st_upper("ST_Settings", "Settings.Header", "Settings"),
+		"",
+	)
 	_modal_panel = modal["panel"] as PanelContainer
 	if _modal_panel != null:
 		var teal_panel: StyleBoxFlat = ThemeScript.panel_style(2, 8, ThemeScript.TEAL_PANEL_BG)
@@ -639,7 +656,9 @@ func _build_ui() -> void:
 		]
 		for entry: Array in rows:
 			ctrl_vb.add_child(_make_binding_row(str(entry[0]), str(entry[1])))
-			ctrl_vb.add_child(_make_slider_row("touch_sensitivity", UIStringsScript.loc("Touch Look"), 0.5, 5.0, 0.1))  # PORT COPY (no authored row)
+		# M07 (#376): ONE Touch Look slider for the whole tab. It used to sit
+		# inside the row loop above, duplicating once per binding row (7x).
+		ctrl_vb.add_child(_make_slider_row("touch_sensitivity", UIStringsScript.loc("Touch Look"), 0.5, 5.0, 0.1))  # PORT COPY (no authored row)
 		var qrow: HBoxContainer = HBoxContainer.new()
 		_quality_btn = Button.new()
 		_quality_btn.text = UIStringsScript.loc("MOBILE QUALITY: ") + MobileProfile.tier_label(MobileProfile.current_tier()).to_upper() ## PORT COPY (no authored row)
@@ -796,7 +815,11 @@ func _on_language_selected(idx: int) -> void:
 ## [LB]/[RB]/[B] on pad). Plain code, not a StringTable row: the glyphs come
 ## from InputGlyphs so the audit counts no invented string.
 func _tab_hint_text() -> String:
-	return "%s / %s SWITCH TAB   ·   %s BACK" % [InputGlyphs.bracket("tab_prev"), InputGlyphs.bracket("tab_next"), InputGlyphs.bracket("pause")]
+	return "%s / %s SWITCH TAB   ·   %s BACK" % [
+		InputGlyphs.bracket("tab_prev"),
+		InputGlyphs.bracket("tab_next"),
+		InputGlyphs.bracket("pause"),
+	]
 
 
 func _refresh_tab_hint() -> void:
@@ -806,7 +829,9 @@ func _refresh_tab_hint() -> void:
 
 func _watch_device() -> void:
 	var ic: Node = get_node_or_null("/root/InputContext")
-	if ic != null and ic.has_signal("device_changed") and not ic.is_connected("device_changed", _on_input_device_changed):
+	if (ic != null
+			and ic.has_signal("device_changed")
+			and not ic.is_connected("device_changed", _on_input_device_changed)):
 		ic.connect("device_changed", _on_input_device_changed)
 
 
@@ -831,6 +856,7 @@ func _make_binding_row(key_text: String, action_text: String) -> HBoxContainer:
 # ---------------------------------------------------------------------------
 # Controls tab: device toggle, authored rebind cells, ladder (RE-H-05/08)
 # ---------------------------------------------------------------------------
+
 
 func _input_context() -> Node:
 	return get_node_or_null("/root/InputContext")
@@ -1011,7 +1037,7 @@ func _window_mode_items() -> Array:
 func _resolution_items() -> Array:
 	var out: Array = []
 	for res: Array in RESOLUTIONS:
-		out.append([UIStringsScript.st_template("ST_Settings", "Settings.Display.Resolution.Option", "{Width} x {Height}", {"Width": res[0], "Height": res[1]}), "%dx%d" % [int(res[0]), int(res[1])]])
+		out.append([UIStringsScript.st_template("ST_Settings", "Settings.Display.Resolution.Option", "{Width} x {Height}", { "Width": res[0], "Height": res[1] }), "%dx%d" % [int(res[0]), int(res[1])]])
 	return out
 
 
@@ -1111,17 +1137,29 @@ func _toggle_controls_device() -> void:
 func _refresh_rebind_buttons() -> void:
 	if _device_btn != null:
 		var dev_label: String = str(InputGlyphs.DEVICE_LABELS.get(_controls_device, _controls_device))
-		_device_btn.text = UIStringsScript.st_upper("ST_Settings", "Settings.Display", "Display") + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
+		_device_btn.text = UIStringsScript.st_upper(
+			"ST_Settings",
+			"Settings.Display",
+			"Display",
+		) + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
 	for action_v: Variant in _rebind_buttons.keys():
 		var action: String = str(action_v)
 		var btn: Button = _rebind_buttons[action_v] as Button
 		if btn == null:
 			continue
 		if _rebind_token == action + "|" + _controls_device:
-			btn.text = "[ " + UIStringsScript.st_text("ST_Settings_Input", "InputSetting.PressAnyKey", "Press Any Key").to_upper() + " ]"
+			btn.text = "[ " + UIStringsScript.st_text(
+				"ST_Settings_Input",
+				"InputSetting.PressAnyKey",
+				"Press Any Key",
+			).to_upper() + " ]"
 			continue
 		var text: String = InputGlyphs.text(action, _controls_device)
-		var overridden: bool = InputRebinder.is_overridden(action, _controls_device, _current_overrides())
+		var overridden: bool = InputRebinder.is_overridden(
+			action,
+			_controls_device,
+			_current_overrides(),
+		)
 		btn.text = "[" + text + "]" if text != "" else "[ UNBOUND ]"
 		if overridden:
 			btn.text += " *"
@@ -1214,7 +1252,13 @@ func _save_quiet() -> void:
 		SaveSystem.write_save()
 
 
-func _make_slider_row(setting_key: String, label_text: String, min_v: float, max_v: float, step_v: float) -> HBoxContainer:
+func _make_slider_row(
+	setting_key: String,
+	label_text: String,
+	min_v: float,
+	max_v: float,
+	step_v: float,
+) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var lab: Label = Label.new()

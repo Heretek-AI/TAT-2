@@ -694,6 +694,12 @@ func _ensure_dash_binding() -> void:
 
 
 func _exit_tree() -> void:
+	# #385: clear fp surface overrides before teardown frees the instances
+	# together with their fresh wrapper materials.
+	if fp_tool_root != null and is_instance_valid(fp_tool_root):
+		_clear_surface_overrides(fp_tool_root)
+	if _fp_arm_holder != null and is_instance_valid(_fp_arm_holder):
+		_clear_surface_overrides(_fp_arm_holder)
 	if _fp_mat_loader != null and is_instance_valid(_fp_mat_loader):
 		_fp_mat_loader.queue_free()
 		_fp_mat_loader = null
@@ -1751,6 +1757,10 @@ func add_look_pixel_delta(delta_px: Vector2) -> void:
 ## W6b co-op transport: publish this thief's pose so the other peer's cosmetic
 ## RemotePeer_* visual follows. Solo play is one bool check per physics tick.
 func _tick_coop_broadcast(delta: float) -> void:
+	# #385: never broadcast from outside the tree (global_position would
+	# emit the `!is_inside_tree()` engine ERROR and return identity).
+	if not is_inside_tree():
+		return
 	if NetManager == null or not NetManager.is_coop:
 		return
 	_coop_broadcast_accum += delta
@@ -5302,8 +5312,26 @@ func _fp_clear_tool() -> void:
 	if fp_tool_root == null:
 		return
 	for child: Node in fp_tool_root.get_children():
+		# #385: clear surface overrides before the free (see helper).
+		_clear_surface_overrides(child)
 		fp_tool_root.remove_child(child)
 		child.queue_free()
+
+
+## #385: drop per-surface override materials before an instance frees.
+## Fresh wrapper materials (viewmodel wraps built per equip) freed in the
+## same teardown as their MeshInstance emit the dummy-RS
+## `Parameter "material" is null.` ERROR; clearing first lets the mesh
+## surface material carry the instance out.
+func _clear_surface_overrides(root_node: Node) -> void:
+	if root_node is MeshInstance3D:
+		var mi := root_node as MeshInstance3D
+		mi.material_override = null
+		if mi.mesh != null:
+			for s: int in range(mi.mesh.get_surface_count()):
+				mi.set_surface_override_material(s, null)
+	for child: Node in root_node.get_children():
+		_clear_surface_overrides(child)
 
 
 func _fp_set_tool(tool_id: String) -> void:

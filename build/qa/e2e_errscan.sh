@@ -8,7 +8,7 @@
 #
 #       e2e        33
 #       e2e_a2      2
-#       run_tests  10
+#       run_tests   8
 #
 # The 2026-11-28 raise from 482 to 495 covered the nav suite 126's known
 # `Parameter "fd" is null` (+12) and `_get_font_data` (+1) noise; new=0.
@@ -34,6 +34,10 @@
 # `[save_system]` corrupt-save negative-test errors in `run_tests.gd`, so a
 # gutted 0-error log still fails closed while allowing `#385` to fix the
 # remaining 5 real engine errors later).
+# M09 bughunt (2026-12-07, #384/#385): post-fix complete run_tests.log
+# measured 0 occurrences of both the RPC-on-yourself and !is_inside_tree()
+# classes (was 1 + 1); both allowlist lines are deleted, run_tests ceiling
+# falls 10->8 (3 + 5). No regex was widened; no ceiling was raised.
 #
 # The 2026-11-27 raise from 31/1 is a reviewed change for a nondeterministic
 # Godot teardown warning (`N resources still in use at exit`). It is at most one
@@ -83,7 +87,7 @@ ALLOWLIST="$ROOT/build/qa/e2e_errscan_allowlist.txt"
 MINIMA=""
 LOGS=(e2e e2e_a2 run_tests)
 
-# Pinned ceilings and tamper minima. e2e 33 / e2e_a2 2 / run_tests 10: the
+# Pinned ceilings and tamper minima. e2e 33 / e2e_a2 2 / run_tests 8: the
 # 2026-11-27 raise from 31/1 covers the nondeterministic `N resources still in
 # use at exit` teardown class (observed 0-1; 2 is one-slot headroom); the
 # 2026-11-28 raise 482->495 covers the nav suite 126's known noise (new=0);
@@ -98,7 +102,7 @@ LOGS=(e2e e2e_a2 run_tests)
 # The minima keep a log from passing after its stable known errors were deleted.
 # Lowering a ceiling or a minimum is a deliberate, reviewed change: add a
 # comment here and a note in the wave report.
-declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=10)
+declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=8)
 
 # A complete log must carry its tier's own summary. This is the truncation
 # check: absence of `ERROR:` lines is not truncation, a missing completion

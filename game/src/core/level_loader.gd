@@ -2442,7 +2442,9 @@ func _bind_glb_materials(m: Mesh, mat_slots: Array, ue_path: String = "") -> voi
 		if mp == "":
 			mp = _slot_name_fallback(m, mat_slots, s)
 		if mp != "":
-			m.surface_set_material(s, get_material_for_ue(mp))
+			var slot_mat: Material = get_material_for_ue(mp)
+			if slot_mat != null:
+				m.surface_set_material(s, slot_mat)
 
 
 ## Rescues an empty authored slot by surface name. Returns "" when the surface

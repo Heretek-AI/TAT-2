@@ -4140,7 +4140,11 @@ func _initialize() -> void:
 				var dd_mirror_src: Material = dd_mirror_mi.mesh.surface_get_material(s_dm)
 				if dd_mirror_src is BaseMaterial3D:
 					dd_mirror_surfaces += 1
+					# Effective material (override, else mesh surface): #385 mirrored
+					# leaves carry cull-disabled duplicates on the duplicated mesh.
 					var dd_mirror_ov: Material = dd_mirror_mi.get_surface_override_material(s_dm)
+					if dd_mirror_ov == null:
+						dd_mirror_ov = dd_mirror_src
 					if dd_mirror_ov is BaseMaterial3D and (dd_mirror_ov as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED:
 						dd_mirror_culled += 1
 			dd_mirror_ok = dd_mirror_composed < 0.0 and dd_mirror_surfaces > 0 and dd_mirror_culled == dd_mirror_surfaces
@@ -6939,17 +6943,20 @@ func _initialize() -> void:
 		var w6_far_send: bool = bool(w6_nm.call("broadcast_player_state", Vector3(6000.0, 0.0, 0.0), 0.0, false, "chameleon"))
 		var w6_send_delta: int = int(w6_nm.get("broadcast_send_count")) - w6_count0
 		# RE-N-18: prove the controller publishes instead of reading its source
-		# text. A bare ThiefCharacter (never added to the tree, so `_ready` and
-		# the GLB load never run) is driven through its own 20 Hz tick and the
-		# transport's send counter is the observation.
+		# text. A ThiefCharacter parented into the tree (#385: the tick guards
+		# on is_inside_tree(), so a bare out-of-tree instance must stay silent)
+		# is driven through its own 20 Hz tick and the transport's send
+		# counter is the observation.
 		w6_nm.set("_last_broadcast_msec", -100000)
 		var w6_tick0: int = int(w6_nm.get("broadcast_send_count"))
 		var w6_thief: Node = (load("res://src/player/thief_character.gd") as GDScript).new() as Node
+		root.add_child(w6_thief)
 		w6_thief.call("_tick_coop_broadcast", 0.06)
 		var w6_tick_sent: bool = int(w6_nm.get("broadcast_send_count")) == w6_tick0 + 1
 		w6_thief.call("_tick_coop_broadcast", 0.01)
 		var w6_tick_gated: bool = int(w6_nm.get("broadcast_send_count")) == w6_tick0 + 1
-		w6_thief.free()
+		w6_thief.queue_free()
+		await process_frame
 		w6_nm.set("is_coop", false)
 		var w6_solo0: int = int(w6_nm.get("broadcast_send_count"))
 		var w6_solo_thief: Node = (load("res://src/player/thief_character.gd") as GDScript).new() as Node
@@ -8239,6 +8246,7 @@ func _initialize() -> void:
 		["196", "Bughunt M07 UI/gamepad/FTUE (#375,#376,#377,#378,#386)", "res://tests/test_bughunt_m07_ui_gamepad_ftue.gd", "M07_SUMMARY: fails=0"],
 		["197", "Bughunt M04 AI/smoke/slots (#361,#362,#363,#364,#365)", "res://tests/test_bughunt_m04_ai_smoke_slots.gd", "M04_SUMMARY: fails=0"],
 		["198", "Bughunt M08 postmatch/HUD (#379,#380,#387,#388,#389,#390)", "res://tests/test_bughunt_m08_postmatch_hud.gd", "M08_SUMMARY: fails=0"],
+		["199", "Bughunt M09 VFX/net/den (#357,#384,#385,#98)", "res://tests/test_bughunt_m09_vfx_net_den.gd", "M09_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

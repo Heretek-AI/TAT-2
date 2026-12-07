@@ -220,6 +220,12 @@ func request_world_event(kind: String, target_name: String) -> void:
 		if not is_coop or multiplayer.multiplayer_peer == null:
 			return
 		if is_client():
+			# #384: an offline peer has no server to rpc_id(1) to (the call
+			# lands on ourselves and emits an engine RPC ERROR); dispatch
+			# through the local host gate instead.
+			if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+				_host_accept_world_event(kind, target_name, local_peer_id())
+				return
 			request_world_event.rpc_id(1, kind, target_name)
 			return
 		_host_accept_world_event(kind, target_name, local_peer_id())
@@ -257,6 +263,12 @@ func request_run_resolved(outcome: String) -> void:
 		if not is_coop:
 			return
 		if is_client():
+			# #384: offline peers cannot rpc_id(1) (it lands on ourselves
+			# and emits an engine RPC ERROR); dispatch through the local
+			# host gate instead, exactly like a host-local call.
+			if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+				_host_accept_run_request(outcome, local_peer_id())
+				return
 			run_request_count += 1
 			if multiplayer.multiplayer_peer != null:
 				request_run_resolved.rpc_id(1, outcome)

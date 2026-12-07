@@ -8247,6 +8247,7 @@ func _initialize() -> void:
 		["197", "Bughunt M04 AI/smoke/slots (#361,#362,#363,#364,#365)", "res://tests/test_bughunt_m04_ai_smoke_slots.gd", "M04_SUMMARY: fails=0"],
 		["198", "Bughunt M08 postmatch/HUD (#379,#380,#387,#388,#389,#390)", "res://tests/test_bughunt_m08_postmatch_hud.gd", "M08_SUMMARY: fails=0"],
 		["199", "Bughunt M09 VFX/net/den (#357,#384,#385,#98)", "res://tests/test_bughunt_m09_vfx_net_den.gd", "M09_SUMMARY: fails=0"],
+		["200", "Bughunt M10 render/beams (#355,#356,#239,#313)", "res://tests/test_bughunt_m10_render_beams.gd", "M10_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

@@ -436,7 +436,7 @@ func _defaults() -> Dictionary:
 		"xp": 0,
 		"level": 1,
 		"completed_contracts": {},
-		"unlocked_tools": ["blackjack", "smoke_bomb", "zipwire"],
+		"unlocked_tools": STARTER_TOOLS.duplicate(),
 		"unlocked_perks": ["novice_difficulty", "guildhall", "old_manor", "spider"],
 		"unlocked_cosmetics": STARTER_COSMETICS.duplicate(),
 		"unlock_ids_schema": UNLOCK_IDS_SCHEMA_VERSION,
@@ -489,6 +489,17 @@ func _defaults() -> Dictionary:
 			"touch_sensitivity": 2.5,
 			"mobile_quality": "balanced",
 			"locale": "en",
+			# Live settings_ui.gd / input_rebinder.gd keys (#382): they must be
+			# in the schema or _merge_into drops them on every load (rebinds
+			# and video/sensitivity choices reset to authored defaults).
+			# Defaults mirror settings_ui.reset_defaults().
+			"bindings": {},
+			"bindings_schema": 1,
+			"resolution": DEFAULT_RESOLUTION,
+			"fps_limit": "unlimited",
+			"mouse_look_sensitivity": "Normal",
+			"gamepad_look_sensitivity": "Normal",
+			"gamepad_move_sensitivity": "Normal",
 		},
 	}
 
@@ -808,7 +819,12 @@ func _ensure_defaults() -> void:
 		# unknown value; WeatherProfile would silently fall back to high, but
 		# the settings UI needs a canonical stored key. Normalise in place.
 		var gq: Variant = s.get("graphics_quality", GRAPHICS_QUALITY_DEFAULT)
-		if not (gq is String) or not GRAPHICS_QUALITY_KEYS.has(str(gq).to_lower()):
+		# "custom" is a stored preset, not a ladder rung: settings_ui writes
+		# it when the player moves render_scale off a preset (#382). It must
+		# survive load instead of being reset to the ladder default.
+		if gq is String and str(gq).to_lower() == "custom":
+			s["graphics_quality"] = "custom"
+		elif not (gq is String) or not GRAPHICS_QUALITY_KEYS.has(str(gq).to_lower()):
 			s["graphics_quality"] = GRAPHICS_QUALITY_DEFAULT
 		else:
 			s["graphics_quality"] = str(gq).to_lower()
@@ -1205,13 +1221,19 @@ func load_save() -> void:
 		_report_load_failure(path, reason, problem)
 		return
 	_merge_validated(parsed as Dictionary)
+	# _migrate_save_schema must run BEFORE _ensure_defaults (#383): the
+	# backfill stamps save_schema/loot_schema and rebuilds applied_matches
+	# in memory, which masked its before/after change detection — a pure
+	# pre-v8 save reported migrated=false and the stamps never persisted.
+	var migrated: bool = _migrate_save_schema()
 	_ensure_defaults()
 	_sync_level_from_xp()
 	# Persist the one-time migrations (settings schema v2 FOV, capture persona
 	# -> blank, personal-quest record, catalog save ids, authored progression
 	# floor, W7S-S2 root v8) so the next load sees their flags and never
 	# re-runs them.
-	var migrated: bool = _migrate_settings_schema()
+	if _migrate_settings_schema():
+		migrated = true
 	if _migrate_player_name():
 		migrated = true
 	if _migrate_personal_quest():
@@ -1219,8 +1241,6 @@ func load_save() -> void:
 	if _migrate_unlock_ids():
 		migrated = true
 	if _migrate_progression():
-		migrated = true
-	if _migrate_save_schema():
 		migrated = true
 	if migrated:
 		write_save()
@@ -1363,7 +1383,8 @@ func _remove_file(path: String) -> void:
 ##   base    = contracts_xp + mission_xp + win_xp + time_xp
 ##             + major_loot_xp * majors + minor_loot_xp * minors
 ##   time_xp = clamp(xp_per_minute * elapsed_minutes, 0, maximum_time_in_game_xp)
-##   award   = round(base * difficulty_xp_multiplier)  [+ FTUE credit]
+##   award   = round(base * difficulty_xp_multiplier) [+ FTUE credit]
+##             [+ coop_bonus]   (No Contract: contracts/time terms are 0)
 ## The last_xp_award_detail() record stores the post-clamp delta the profile
 ## actually gains (a capped run banks only the headroom); the pre-clamp figure
 ## survives alongside as calculated, so ordinary awards read identically.
@@ -1425,10 +1446,14 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	var major_loot: Dictionary = _loot_tier_award("major")
 	var minor_loot: Dictionary = _loot_tier_award("minor")
 	var loot_xp: int = int(major_loot.get("xp", 0)) + int(minor_loot.get("xp", 0))
-	var base: int = Progression.xp_award("contracts") \
+	# #383: a No Contract (free-play) getaway is not a contract completion —
+	# no contracts XP and no time XP ride along with the win/mission/loot.
+	var contracts_xp: int = 0 if no_contract else Progression.xp_award("contracts")
+	var time_xp: int = 0 if no_contract else Progression.xp_award("time", {"minutes": minutes})
+	var base: int = contracts_xp \
 		+ Progression.xp_award("mission") \
 		+ Progression.xp_award("win") \
-		+ Progression.xp_award("time", {"minutes": minutes}) \
+		+ time_xp \
 		+ loot_xp
 	# Novice is the documented default when no GameState is present (a headless
 	# save fixture); the live path always reads the run's difficulty.
@@ -1443,6 +1468,10 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	var ftue_credit: bool = is_ftue and not no_contract and Progression.ftue_level_up_xp_is_on_top_of_regular_xp()
 	if ftue_credit:
 		awarded += Progression.ftue_level_up_xp()
+	# #383: the co-op bonus is credited XP, not just a breakdown row — the
+	# record's coop_bonus must be part of what the profile gains.
+	var coop_bonus: int = _coop_bonus(base)
+	awarded += coop_bonus
 	# The record stores what the profile actually gains: awarded is the
 	# post-clamp stored delta (a capped run banks only the headroom), while
 	# calculated keeps the pre-clamp figure. Ordinary awards below the cap
@@ -1459,8 +1488,8 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 		"ftue": is_ftue,
 		"extraction_xp": Progression.xp_award("win"),
 		"mission_xp": Progression.xp_award("mission"),
-		"contract_xp": Progression.xp_award("contracts"),
-		"time_xp": Progression.xp_award("time", {"minutes": minutes}),
+		"contract_xp": contracts_xp,
+		"time_xp": time_xp,
 		"difficulty_mult": Progression.difficulty_xp_multiplier(difficulty),
 		"ftue_xp": Progression.ftue_level_up_xp() if ftue_credit else 0,
 		"major_loot": major_loot,
@@ -1469,7 +1498,7 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 		# weight has no run to attach to, so the tracked bonus stays 0 while
 		# the Page 2 Matchmaking row keeps its schema slot (KF105 blank cell).
 		"matchmaking_bonus": 0,
-		"coop_bonus": _coop_bonus(base),
+		"coop_bonus": coop_bonus,
 		"no_contract": no_contract,
 		"xp_before": xp_before,
 		"xp_after": xp_after,
@@ -1503,7 +1532,7 @@ func _loot_tier_award(tier: String) -> Dictionary:
 ## Lane B2 (#335): tracked co-op bonus for the breakdown record. The authored
 ## coop_xp_multiplier prices the bonus off the run base when a co-op run is
 ## observed (several extracted peers or the coop transport); solo runs record
-## 0. Tracked only — the awarded economy is unchanged.
+## 0. Credited since #383: the bonus is part of the awarded XP.
 func _coop_bonus(run_base: int) -> int:
 	var peers: int = 0
 	var gs: Node = get_node_or_null("/root/GameState")

@@ -8235,6 +8235,7 @@ func _initialize() -> void:
 		["192", "Bughunt M02 geom/vault (#353,#358,#366,#367)", "res://tests/test_bughunt_m02_geom_vault.gd", "M02_SUMMARY: fails=0"],
 		["193", "Bughunt M03 states/zipwire (#354,#359,#360,#254)", "res://tests/test_bughunt_m03_states_zipwire.gd", "M03_SUMMARY: fails=0"],
 		["194", "Bughunt M06 devices/interact (#368,#369,#370,#371,#372)", "res://tests/test_bughunt_m06_devices_interact.gd", "M06_SUMMARY: fails=0"],
+		["195", "Bughunt M05 save/XP/KO (#373,#374,#381,#382,#383)", "res://tests/test_bughunt_m05_save_xp_ko.gd", "M05_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

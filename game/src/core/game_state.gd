@@ -118,6 +118,11 @@ var carried_loot: Array[Dictionary] = []
 var carried_tracking_active: bool = false
 ## Value already deposited in a stash; always kept at match end.
 var stashed_loot_value: int = 0
+## Every entry picked up this run, in pickup order (#381). LootInventory.carry
+## appends here; a KO drop removes its dropped entries. Entries deposited in
+## a stash stay listed, so stashed_loot_entries() can still name them for the
+## payout/XP record after they leave carried_loot.
+var collected_loot_entries: Array[Dictionary] = []
 ## Payout id for this run (idempotent SaveSystem.bank_payout key).
 var loot_run_id: String = ""
 ## Last built payout record (UI/read-only mirror of SaveSystem.last_match).
@@ -351,6 +356,7 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	loot_value = 0
 	loot_goal = 0
 	carried_loot = []
+	collected_loot_entries = []
 	carried_tracking_active = false
 	stashed_loot_value = 0
 	last_payout = {}
@@ -411,6 +417,39 @@ func notify_carried_loot_changed() -> void:
 	carried_loot_changed.emit(carried_slots_used(), 12, carried_total_value())
 
 
+## Entries deposited in a stash this run (#381): picked-up entries that are
+## no longer carried, quest items excluded (a deposit never stashes them),
+## capped by the banked stash value so staged/legacy runs that only set
+## stashed_loot_value keep their old behaviour (no entries named). Pickup
+## order is preserved; duplicates match the carried bag as a multiset.
+func stashed_loot_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if collected_loot_entries.is_empty() or stashed_loot_value <= 0:
+		return out
+	var carried_pool: Array = []
+	for carried_entry: Dictionary in carried_loot:
+		carried_pool.append(carried_entry)
+	var budget: int = stashed_loot_value
+	for entry_v: Variant in collected_loot_entries:
+		if not (entry_v is Dictionary):
+			continue
+		var entry: Dictionary = entry_v as Dictionary
+		var matched: bool = false
+		for i: int in range(carried_pool.size()):
+			if (carried_pool[i] as Dictionary) == entry:
+				carried_pool.remove_at(i)
+				matched = true
+				break
+		if matched or bool(entry.get("is_quest_item", false)):
+			continue
+		var entry_value: int = maxi(int(entry.get("value", 0)), 0)
+		if entry_value > budget:
+			continue
+		budget -= entry_value
+		out.append(entry.duplicate(true))
+	return out
+
+
 func notify_stash_changed() -> void:
 	stash_changed.emit(maxi(stashed_loot_value, 0))
 
@@ -428,8 +467,9 @@ func record_knockout() -> int:
 ## caller can spawn world actors and toast `<Player> dropped the <Item>!` per
 ## entry (KF100) plus `Quest objective is no longer complete.` only when an
 ## objective actually re-opened. Carried slots clear, the gross counters give
-## back the dropped value/count, any completed quest objective re-opens so the
-## player can walk back and re-collect it (KF101), and the Cleanout
+## back the dropped value/count, objectives backed by the dropped entries
+## re-open so the player can walk back and re-collect them (KF101; credit
+## from already-stashed items stays), and the Cleanout
 ## `[current/target]` tracker follows the reduced haul. Stashed value is kept.
 ## Emits objectives_updated + carried/loot signals when anything moved.
 func drop_carried_loot_for_knockout() -> Dictionary:
@@ -446,21 +486,72 @@ func drop_carried_loot_for_knockout() -> Dictionary:
 	loot_value = maxi(loot_value - dropped_value, 0)
 	loot_collected = maxi(loot_collected - dropped.size(), 0)
 	carried_tracking_active = false if carried_loot.is_empty() else carried_tracking_active
+	# Dropped entries leave the pickup history too (#381): they are world
+	# loot again, not banked haul, until carried a second time.
+	for entry_v: Variant in dropped:
+		if entry_v is Dictionary:
+			var gone: Dictionary = entry_v as Dictionary
+			for i: int in range(collected_loot_entries.size()):
+				if collected_loot_entries[i] == gone:
+					collected_loot_entries.remove_at(i)
+					break
+	# Which objectives the dropped bag actually backed (#373): only those
+	# revert. An objective credited by an item already stashed (or never in
+	# the bag) keeps its completion — the old code zeroed every set/vault
+	# objective whenever anything dropped.
+	var dropped_ids: Dictionary = {}
+	var generic_quest_drops: int = 0
+	var set_credit_drops: int = 0
+	var dropped_quest: bool = false
+	for entry_v: Variant in dropped:
+		if not (entry_v is Dictionary):
+			continue
+		var dropped_entry: Dictionary = entry_v as Dictionary
+		var oid: String = str(dropped_entry.get("objective_id", ""))
+		if oid != "":
+			dropped_ids[oid] = int(dropped_ids.get(oid, 0)) + 1
+		if bool(dropped_entry.get("is_quest_item", false)):
+			dropped_quest = true
+			if oid.begins_with("set_item_"):
+				set_credit_drops += 1
+			elif oid == "" or oid == "set_main":
+				generic_quest_drops += 1
+				set_credit_drops += 1
 	# quest_reverted drives the KF100 `Quest objective is no longer complete.`
 	# toast: only a real re-open (quest flag, vault/contract/set objective, or
 	# a completed Cleanout dropping back open). A mere Cleanout counter
 	# tick-down is progress loss, not a lost completion.
 	var quest_reverted: bool = false
 	var objectives_dirty: bool = false
-	if quest_item_acquired:
+	if quest_item_acquired and dropped_quest:
 		quest_item_acquired = false
 		quest_reverted = true
 		objectives_dirty = true
 	for i: int in range(mission_objectives.size()):
 		var entry: Dictionary = mission_objectives[i]
 		var eid: String = str(entry.get("id", ""))
-		if eid == "vault_main" or eid == "contract_main" or eid == "set_main" or eid.begins_with("set_item_"):
-			if entry.get("done") == true or int(entry.get("current", 0)) > 0:
+		if eid == "set_main":
+			var decrement: int = mini(set_credit_drops, int(entry.get("current", 0)))
+			if decrement > 0:
+				var was_done_main: bool = entry.get("done") == true
+				entry["current"] = int(entry.get("current", 0)) - decrement
+				entry["done"] = int(entry.get("target", 0)) > 0 and int(entry["current"]) >= int(entry.get("target", 0))
+				mission_objectives[i] = entry
+				objectives_dirty = true
+				if was_done_main and not bool(entry["done"]):
+					quest_reverted = true
+		elif eid.begins_with("set_item_"):
+			var item_drops: int = int(dropped_ids.get(eid, 0))
+			if item_drops > 0 and int(entry.get("current", 0)) > 0:
+				var was_done_item: bool = entry.get("done") == true
+				entry["current"] = maxi(int(entry.get("current", 0)) - item_drops, 0)
+				entry["done"] = int(entry.get("target", 0)) > 0 and int(entry["current"]) >= int(entry.get("target", 0))
+				mission_objectives[i] = entry
+				objectives_dirty = true
+				if was_done_item and not bool(entry["done"]):
+					quest_reverted = true
+		elif eid == "vault_main" or eid == "contract_main":
+			if (dropped_ids.has(eid) or generic_quest_drops > 0) and (entry.get("done") == true or int(entry.get("current", 0)) > 0):
 				entry["current"] = 0
 				entry["done"] = false
 				mission_objectives[i] = entry
@@ -476,6 +567,28 @@ func drop_carried_loot_for_knockout() -> Dictionary:
 				entry["done"] = next_done
 				mission_objectives[i] = entry
 				objectives_dirty = true
+	# Generic quest pickups (no objective_id) credit the first incomplete
+	# set_item_* in add_loot; the inverse drop un-completes the last done
+	# one per generic piece dropped. Explicit set_item drops already
+	# reverted their own objective above.
+	var generic_left: int = generic_quest_drops
+	if generic_left > 0:
+		for i: int in range(mission_objectives.size() - 1, -1, -1):
+			if generic_left <= 0:
+				break
+			var g_entry: Dictionary = mission_objectives[i]
+			if not str(g_entry.get("id", "")).begins_with("set_item_"):
+				continue
+			if int(g_entry.get("current", 0)) <= 0 and g_entry.get("done") != true:
+				continue
+			var was_done_generic: bool = g_entry.get("done") == true
+			g_entry["current"] = maxi(int(g_entry.get("current", 0)) - 1, 0)
+			g_entry["done"] = int(g_entry.get("target", 0)) > 0 and int(g_entry["current"]) >= int(g_entry.get("target", 0))
+			mission_objectives[i] = g_entry
+			objectives_dirty = true
+			generic_left -= 1
+			if was_done_generic and not bool(g_entry["done"]):
+				quest_reverted = true
 	out["reverted"] = quest_reverted
 	notify_carried_loot_changed()
 	loot_changed.emit(loot_collected, loot_needed, loot_value)

@@ -286,20 +286,20 @@ func _save_breakdown_checks() -> void:
 		"B2.25 xp_before/after bracket the award")
 	_check(int(detail.get("level_after", 0)) >= int(detail.get("level_before", 0)),
 		"B2.26 level_before/after recorded")
-	# H-H09 / KF104-KF105: the Steam "Contract Inactive" (No Contract) getaway
-	# still earns XP: Getaway Successful 100 + Mission 20 + Major Loot 12 +
-	# Minor Loot 18 = +150 for the reference run. This synthetic run is the
-	# 121 base (20 contract + 20 mission + 80 getaway + 1 time) + 10 loot XP
-	# (1 major x 6 + 2 minor x 2), and writes no contract completion row.
+	# H-H09 / KF104-KF105 + #383: the Steam "Contract Inactive" (No Contract)
+	# getaway still earns XP, but contracts XP and time XP are zero on a No
+	# Contract run (#383). This synthetic run is therefore the 100 base
+	# (20 mission + 80 getaway, contract/time zeroed) + 10 loot XP
+	# (1 major x 6 + 2 minor x 2) = 110, and writes no contract completion row.
 	var cc_before_free: Dictionary = (data.get("completed_contracts", {}) as Dictionary).duplicate(true)
 	var xp_before_free: int = int(data.get("xp", 0))
 	gs.set("free_play", true)
 	ss.call("record_contract_complete", 2, 625, true)
 	var free_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
 	var free_cc: Dictionary = data.get("completed_contracts", {}) as Dictionary
-	_check(int(free_detail.get("awarded", -1)) == 131 and str(free_detail.get("reason", "")) == "credited",
-		"B2.27 No Contract getaway credits the loot-inclusive award (KF104-KF105: 121 base + 10 loot = 131)")
-	_check(int(data.get("xp", 0)) - xp_before_free == 131 and str(free_cc) == str(cc_before_free),
+	_check(int(free_detail.get("awarded", -1)) == 110 and str(free_detail.get("reason", "")) == "credited",
+		"B2.27 No Contract getaway credits the loot-inclusive award (KF104-KF105 + #383: 100 base + 10 loot = 110)")
+	_check(int(data.get("xp", 0)) - xp_before_free == 110 and str(free_cc) == str(cc_before_free),
 		"B2.27b No Contract banks XP but writes no completion row")
 	_check(bool(free_detail.get("no_contract", false)) == true,
 		"B2.28 No Contract flags no_contract")

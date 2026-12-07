@@ -21,6 +21,13 @@ extends Node3D
 signal opened(door_id: String)
 
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
+## Authored vault mechanical SFX (#368): `Play_Prop_Int_Door_Vault_Open`
+## fires when unlocking begins, `..._Close` when the leaf seats fully open
+## at completion. PORT_DECISION: the port has no authored closing timeline
+## (the door is one-shot open), so the Close event marks the leaf seating
+## into its recess instead of a closing animation.
+const VAULT_OPEN_EVENT := "Play_Prop_Int_Door_Vault_Open"
+const VAULT_CLOSE_EVENT := "Play_Prop_Int_Door_Vault_Close"
 const SPIN_SECONDS: float = 1.2
 const FALLBACK_SLIDE_SECONDS: float = 8.0
 const FALLBACK_SLIDE_SINGLE_M: float = -3.0
@@ -75,6 +82,10 @@ var _leaf_b: Node3D = null
 var _wheel: Node3D = null
 var _blocker: StaticBody3D = null
 var _blocker_shape: CollisionShape3D = null
+## Authored vault SFX requests in fire order (#368), recorded even when no
+## AudioManager clip is loaded so headless probes can pin the edges.
+var vault_cues: Array[String] = []
+var last_vault_cue: String = ""
 
 
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
@@ -297,7 +308,9 @@ func _has_wrong_key() -> bool:
 
 
 func get_interact_prompt() -> String:
-	if is_open:
+	# #368: no prompt while the 9.2 s opening sequence runs (spin + slide);
+	# can_interact already gates the action, the prompt must not re-offer it.
+	if is_open or _opening:
 		return ""
 	if _has_key():
 		return InputGlyphs.prompt(
@@ -360,6 +373,19 @@ func interact(actor: Node) -> void:
 	_opening = true
 	_spin_t = 0.0
 	_slide_t = 0.0
+	# #368: authored mechanical SFX at unlock begin, not only at completion.
+	_play_vault_cue(VAULT_OPEN_EVENT)
+
+
+## Fire one authored vault mechanical event (#368). Recorded in
+## `vault_cues` even when AudioManager has no clip/event loaded so the
+## edge is probeable headlessly (turret cue precedent).
+func _play_vault_cue(event_name: String) -> void:
+	last_vault_cue = event_name
+	vault_cues.append(event_name)
+	if AudioManager != null and AudioManager.has_method("fire_event"):
+		var pos: Vector3 = global_position if is_inside_tree() else position
+		AudioManager.call("fire_event", event_name, pos, true)
 
 
 func interact_hold(actor: Node) -> void:
@@ -411,6 +437,9 @@ func tick(delta: float) -> void:
 		is_open = true
 		locked = false
 		_update_blocker()
+		# #368: Close event as the leaf seats fully open (PORT_DECISION: no
+		# authored closing timeline exists in the port; see consts above).
+		_play_vault_cue(VAULT_CLOSE_EVENT)
 		opened.emit(device_id)
 		if GameState.has_signal("vault_opened"):
 			GameState.emit_signal("vault_opened", device_id)

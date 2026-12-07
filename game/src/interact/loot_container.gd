@@ -449,7 +449,10 @@ func get_interact_secondary_prompt() -> String:
 	if broken or opened or is_stash:
 		return ""
 	# Lane C2 (#336, KF109): display cases lock with [HOLD] instead of smashing.
-	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked and not key_locked:
+	# #371: the LOCK offer stays available even when an authored broken
+	# overlay is bound (the old overlay guard hid LOCK and offered DESTROY
+	# instead); the `broken` guard above still suppresses both once broken.
+	if container_class.find("DisplayCase") >= 0 and not locked and not key_locked:
 		return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock"))
 	if not has_broken_overlay():
 		return ""
@@ -465,10 +468,16 @@ func interact_hold(actor: Node) -> void:
 		return
 	# Lane C2 (#336, KF109): closed unlocked display cases [HOLD] LOCK (within
 	# the authored lock band); destructible chests keep break_container below.
-	if container_class.find("DisplayCase") >= 0 and not has_broken_overlay() and not locked and not key_locked:
-		locked = true
-		if lock_level <= 0:
-			lock_level = 1
+	# #371: stays available with a broken overlay bound, clears any stale
+	# lockpick session/progress, and emits the same "lock" noise the door
+	# relock path uses (AudioManager mirrors tag "lock" to its lockpick SFX).
+	if container_class.find("DisplayCase") >= 0 and not locked and not key_locked:
+		var src: Node = actor if actor != null and is_instance_valid(actor) else self
+		set_locked(true, maxi(lock_level, 1))
+		_clear_actor_lockpicking()
+		lockpick_updated.emit(false, 0.0, lock_level)
+		if is_inside_tree():
+			NoiseBus.emit_noise(global_position, 3.0, src, "lock")
 		return
 	if not has_broken_overlay():
 		return

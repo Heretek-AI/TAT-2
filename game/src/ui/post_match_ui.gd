@@ -441,6 +441,9 @@ func _refresh() -> void:
 		var status_key: String = "PostMatch.Status.Escaped" if _won else "PostMatch.Status.Caught"
 		status_text = UIStringsScript.st_upper("ST_PostMatch", status_key, "")
 	_status_lbl.text = status_text
+	# #379: KF104 carries one header (MISSION SUCCESS!); showing ESCAPED under
+	# it doubles the header, so the status row only paints on a loss.
+	_status_lbl.visible = not _won
 	# Lane B2 (#335, KF104): success header + Page 1 mission/inactive rows.
 	if _won:
 		_success_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.PostMatch.Success", "Mission Success!")
@@ -468,21 +471,20 @@ func _refresh_haul() -> void:
 	_clear(_haul_box)
 	var payout: Dictionary = _payout()
 	var kept: int = int(payout.get("kept", 0))
-	var original: int = int(payout.get("original", kept))
 	var cash: int = int(payout.get("money_taken", kept))
 	var haul_header: String = UIStringsScript.st_text("ST_PostMatch", "PostMatch.Haul", "")
 	if haul_header != "":
 		_haul_box.add_child(ThemeScript.section_header(haul_header, ThemeScript.PX_SESSION + 2))
-	var earned: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.LootEarned", "").replace("{0}", _money(kept))
-	if earned != "":
-		_haul_box.add_child(_line(earned, ThemeScript.TEAL_TEXT, ThemeScript.PX_SESSION, ThemeScript.font_sans()))
-	if original > kept:
-		var lost: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.LootLost", "").replace("{0}", _money(original - kept))
-		if lost != "":
-			_haul_box.add_child(_line(lost, ThemeScript.RED_INSUFFICIENT, ThemeScript.PX_SESSION, ThemeScript.font_sans()))
+	# #379 (KF104): Page 1 carries Cash in Hand / Stashed Cash / Total Haul /
+	# Total Assets only -- no Loot Earned/Lost block. Cash in Hand is the
+	# priced carried haul (payout score); Total Haul sums Cash in Hand +
+	# Stashed Cash + Mission Bonus (reward), matching banked money_taken.
+	var stashed_amt: int = int(payout.get("stashed", 0))
+	var reward_amt: int = int(payout.get("reward", 0))
+	var cash_hand: int = int(payout.get("score", maxi(cash - stashed_amt - reward_amt, 0)))
 	var cash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "")
 	if cash_label != "":
-		_add_row(_haul_box, cash_label, "£ " + _money(cash), ThemeScript.TEAL_TITLE)
+		_add_row(_haul_box, cash_label, "£ " + _money(cash_hand), ThemeScript.TEAL_TITLE)
 	var stash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInStash", "")
 	if stash_label != "":
 		_add_row(_haul_box, stash_label, "£ " + _money(int(payout.get("stashed", 0))), ThemeScript.TEAL_TEXT)
@@ -491,7 +493,7 @@ func _refresh_haul() -> void:
 		_add_row(_haul_box, assets_label, "(£) " + _money(_currency()), ThemeScript.GOLD)
 	var total_haul_label: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.TotalHaul", "")
 	if total_haul_label != "":
-		_add_row(_haul_box, total_haul_label, "£ " + _money(kept), ThemeScript.TEAL_TITLE)
+		_add_row(_haul_box, total_haul_label, "£ " + _money(cash_hand + stashed_amt + reward_amt), ThemeScript.TEAL_TITLE)
 
 
 func _refresh_xp() -> void:
@@ -787,12 +789,24 @@ func _expected_xp() -> int:
 		return 0
 	var gs: Node = _autoload("GameState")
 	var minutes: float = maxf(_node_float(gs, "elapsed_sec", 0.0), 0.0) / 60.0
+	# #380: record_contract_complete prices loot_xp (major+minor) inside the
+	# difficulty-multiplied base; mirror it exactly or the remainder reads as
+	# a bogus Finished Tutorial row on every non-FTUE loot win.
+	var detail: Dictionary = _last_award()
+	var loot_d: Dictionary = _detail_loot(detail)
+	var loot_xp: int = int(loot_d.get("major", 0)) + int(loot_d.get("minor", 0))
 	var base: int = ProgressionScript.xp_award("contracts") \
 		+ ProgressionScript.xp_award("mission") \
 		+ ProgressionScript.xp_award("win") \
-		+ ProgressionScript.xp_award("time", {"minutes": minutes})
+		+ ProgressionScript.xp_award("time", {"minutes": minutes}) \
+		+ loot_xp
 	var difficulty: int = _node_int(gs, "difficulty", 1)
-	return int(roundf(float(base) * ProgressionScript.difficulty_xp_multiplier(difficulty)))
+	var expected: int = int(roundf(float(base) * ProgressionScript.difficulty_xp_multiplier(difficulty)))
+	# The save also credits the co-op bonus on top of the multiplied base;
+	# include the recorded bonus so a co-op win never reads as FTUE either.
+	if str(detail.get("reason", "")) == "credited":
+		expected += int(detail.get("coop_bonus", 0))
+	return expected
 
 
 ## Authored PostMatch.Contract.<order>.<Result> row ("Contract: Success"), using

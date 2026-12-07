@@ -153,15 +153,16 @@ func _build_ui() -> void:
 	_subtitle_lbl.visible = false
 	vb.add_child(_subtitle_lbl)
 
-	# P2-3: slim visible progress bar under the spinner (was permanently hidden).
-	# Full-bleed art stays uncovered: 4px bar in the center column.
+	# #388 (KF032): the authored loading screen is skyline art + spinner +
+	# LOADING... + bottom gold logo -- no progress bar, no % text. The bar
+	# object stays for the set_progress API/value contract but never paints.
 	_bar = ProgressBar.new()
 	_bar.min_value = 0.0
 	_bar.max_value = 100.0
 	_bar.value = 5.0
 	_bar.custom_minimum_size = Vector2(280, 4)
 	_bar.show_percentage = false
-	_bar.visible = true
+	_bar.visible = false
 	var bar_bg: StyleBoxFlat = StyleBoxFlat.new()
 	bar_bg.bg_color = Color(0.02, 0.05, 0.08, 0.85)
 	bar_bg.border_color = ThemeScript.TEAL_BORDER
@@ -185,6 +186,23 @@ func _build_ui() -> void:
 	if sans != null:
 		_status_lbl.add_theme_font_override("font", sans)
 	vb.add_child(_status_lbl)
+
+	# #388 (KF032): bottom-center gold THICK AS THIEVES logo. Offsets (not
+	# .position after a CENTER preset) so placement is parent-size proof.
+	var logo := TextureRect.new()
+	logo.name = "LoadingLogo"
+	logo.texture = _load_art(LOGO_TEX_PATH)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.modulate = Color(0.90, 0.74, 0.36, 1.0)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	logo.offset_left = -170.0
+	logo.offset_top = -120.0
+	logo.offset_right = 170.0
+	logo.offset_bottom = -36.0
+	logo.visible = logo.texture != null
+	_root.add_child(logo)
 
 
 
@@ -224,8 +242,9 @@ func set_progress(pct_0_to_1: float, _status_text: String) -> void:
 	if _bar != null:
 		_bar.value = clamped * 100.0
 	if _status_lbl != null:
-		# Real loader progress, never the loader's internal step text.
-		_status_lbl.text = "%d%%" % int(round(clamped * 100.0))
+		# #388 (KF032): no % readout on the authored loading screen; progress
+		# stays in the (hidden) bar value only.
+		_status_lbl.text = ""
 
 
 ## Set 100%, hide and free so the level is revealed.
@@ -233,7 +252,7 @@ func finish_loading() -> void:
 	if _bar != null:
 		_bar.value = 100.0
 	if _status_lbl != null:
-		_status_lbl.text = "%d%%" % 100
+		_status_lbl.text = ""
 	visible = false
 	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
 		AudioManager.end_loading_silence(true)

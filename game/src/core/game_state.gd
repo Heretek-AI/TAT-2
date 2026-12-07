@@ -922,7 +922,15 @@ func has_incorrect_vault_key(incorrect_tags: Array) -> bool:
 		var tag: String = str(t_v).strip_edges()
 		if tag == "":
 			continue
-		if has_stolen_key(tag) or has_matching_key(tag):
+		if has_stolen_key(tag):
+			return true
+		# #390: the generic key_vault bridge in has_matching_key is a
+		# correct-key match for every vault, never an incorrect-key hit, so
+		# specific Vault tags skip the bridge here (exact holds already
+		# returned above).
+		if tag.begins_with("Item.Key.Vault."):
+			continue
+		if has_matching_key(tag):
 			return true
 	return false
 

@@ -512,8 +512,11 @@ func _hud_live_flow_checks() -> void:
 		"B2.51 spectate strip shows while allies remain")
 	_check((hud.get("_spectate_title_lbl") as Label).text.find("View the next player") >= 0,
 		"B2.52 spectate controls use the authored rows")
-	_check(not bool(live_gate.get("spectate_active")) and int(live_gate.get("spectate_index")) == -1,
-		"B2.52a live transition calls end_spectate on the escape gate")
+	# #379/KF103: spectate stays live during the live window until confirm;
+	# the previous expectation (end_spectate on transition) encoded the
+	# 1-frame spectate-death bug.
+	_check(bool(live_gate.get("spectate_active")) and int(live_gate.get("spectate_index")) == 0,
+		"B2.52a live transition keeps spectate live until confirm (KF103, #379)")
 	live_gate.queue_free()
 	await _wait(1)
 	# Standalone safety: no mission context -> no scene change, no crash.

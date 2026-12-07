@@ -388,6 +388,14 @@ func _map_display_name(map_id: String, order: int = 0) -> String:
 	return mid.replace("_", " ").to_upper() ## PORT COPY (unknown map key)
 
 
+## #254.3: selection grow/shrink state for the splash, per map. Both maps
+## run the identical pulse in _animate_splash (the playtest saw only the
+## manor token move); the counters let suites assert per-map animation.
+var _splash_anim_map: String = ""
+var _splash_anim_count: int = 0
+var _splash_tween: Tween = null
+
+
 func _update_splash(map_id: String) -> void:
 	if _splash_rect == null:
 		return
@@ -397,6 +405,29 @@ func _update_splash(map_id: String) -> void:
 		_splash_rect.visible = true
 	else:
 		_splash_rect.visible = false
+	_animate_splash(map_id)
+
+
+## Identical grow/shrink pulse for every map: pivot-centered scale from
+## 1.08 back to 1.0 over 0.25 s. No per-map branch -- guildhall and
+## old_manor animate exactly alike.
+func _animate_splash(map_id: String) -> void:
+	_splash_anim_map = map_id
+	_splash_anim_count += 1
+	if _splash_rect == null:
+		return
+	var base_size: Vector2 = _splash_rect.size
+	if base_size.x <= 1.0 or base_size.y <= 1.0:
+		base_size = _splash_rect.custom_minimum_size
+	_splash_rect.pivot_offset = base_size * 0.5
+	if _splash_tween != null and _splash_tween.is_valid():
+		_splash_tween.kill()
+	_splash_rect.scale = Vector2(1.08, 1.08)
+	if is_inside_tree():
+		_splash_tween = create_tween()
+		_splash_tween.tween_property(_splash_rect, "scale", Vector2.ONE, 0.25)
+	else:
+		_splash_rect.scale = Vector2.ONE
 
 
 func _splash_for(map_id: String) -> Texture2D:

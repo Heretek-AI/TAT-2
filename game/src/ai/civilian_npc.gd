@@ -609,6 +609,15 @@ func _can_see(player: CharacterBody3D) -> bool:
 		return false
 	if not SightModel.frustum_admits(row, to_target, -global_transform.basis.z):
 		return false
+	# #364 (KF041-KF042): an active smoke volume breaks the sightline,
+	# mirroring the GuardAI is_blocked_by_smoke gate (mission group).
+	if is_inside_tree():
+		var mission: Node = get_tree().get_first_node_in_group("mission")
+		if mission != null and mission.has_method("is_blocked_by_smoke"):
+			var smoke_from: Vector3 = SightModel.head_position(self)
+			var smoke_to: Vector3 = SightModel.target_point(player)
+			if bool(mission.call("is_blocked_by_smoke", smoke_from, smoke_to)):
+				return false
 	var world: World3D = get_world_3d()
 	if world == null:
 		return true

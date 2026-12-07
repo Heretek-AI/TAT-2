@@ -528,6 +528,13 @@ func can_see(target: Node3D) -> bool:
 	var angle_deg: float = rad_to_deg(fwd.angle_to(to_target / distance))
 	if angle_deg > half_fov_deg + 0.0001:
 		return false
+	# #364 (KF041-KF042): an active smoke volume breaks the sightline,
+	# mirroring the GuardAI is_blocked_by_smoke gate (mission group).
+	if is_inside_tree():
+		var mission: Node = get_tree().get_first_node_in_group("mission")
+		if mission != null and mission.has_method("is_blocked_by_smoke"):
+			if bool(mission.call("is_blocked_by_smoke", from, aim)):
+				return false
 	return _has_los(target, from, aim)
 
 

@@ -1531,6 +1531,23 @@ func _refresh_light_sector() -> void:
 			max_range = (l as SpotLight3D).spot_range
 		if dist <= 0.01 or dist > max_range:
 			continue
+		# #365: match LightProbe.sample_visibility so the HUD sector and the
+		# stealth light level agree: a spot only lights inside its cone
+		# (forward = -basis.z, half-angle spot_angle, cone test at the probe's
+		# feet sample point), and world geometry occludes it at the probe's
+		# eye-offset endpoint (mask 1).
+		if l is SpotLight3D:
+			var spot_fwd: Vector3 = -(l as SpotLight3D).global_transform.basis.z
+			if spot_fwd.length_squared() > 0.000001:
+				var cos_limit: float = cos(deg_to_rad((l as SpotLight3D).spot_angle))
+				var to_feet: Vector3 = global_position - l.global_position
+				if to_feet.length_squared() > 0.000001 and spot_fwd.normalized().dot(to_feet.normalized()) < cos_limit:
+					continue
+		# Occlusion endpoint matches LightProbe EYE_OFFSET_M (0.9 m).
+		var oq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			l.global_position, global_position + Vector3.UP * 0.9, 1, [get_rid()])
+		if not get_world_3d().direct_space_state.intersect_ray(oq).is_empty():
+			continue
 		var falloff: float = 1.0 - clampf(dist / max_range, 0.0, 1.0)
 		var weight: float = falloff * falloff * l.light_energy
 		if weight > best:
@@ -1636,6 +1653,14 @@ func get_tool_slots() -> Array[Dictionary]:
 			"id": "vistara_diamond",
 			"count": -1,
 			"active": equipped_tool == "vistara_diamond",
+		},
+		{
+			# #363: slot 5 (tool_5 / IA_Ability07) equips "dash"; the HUD
+			# hotbar reads get_tool_slots, so omitting it desyncs highlight.
+			"slot": 5,
+			"id": "dash",
+			"count": -1,
+			"active": equipped_tool == "dash",
 		},
 	]
 	return slots
@@ -3685,6 +3710,7 @@ func _use_smoke_bomb() -> void:
 	# the charge with no cloud (UE BP_SmokeBomb_Bomb_Tool throw path). Decrement
 	# only after a spawn path commits; otherwise fail loudly and keep it.
 	var smoke_spawned: bool = false
+	var used_projectile: bool = false
 	if cam != null and get_parent() != null:
 		var fwd: Vector3 = -cam.global_transform.basis.z
 		var right: Vector3 = cam.global_transform.basis.x
@@ -3692,6 +3718,7 @@ func _use_smoke_bomb() -> void:
 		var origin: Vector3 = cam.global_position + fwd * 0.5 + right * 0.14 - up * 0.05
 		SmokeProjectileScript.throw_from(get_parent(), origin, fwd, self, level_ctrl)
 		smoke_spawned = true
+		used_projectile = true
 	elif level_ctrl != null and level_ctrl.has_method("spawn_smoke"):
 		var ground: Vector3 = global_position + (-global_transform.basis.z) * 2.5
 		level_ctrl.spawn_smoke(ground, 25.0)
@@ -3701,7 +3728,11 @@ func _use_smoke_bomb() -> void:
 		assert(false, "smoke spawn has no valid path")
 		return
 	charges["smoke_bomb"] = int(charges.get("smoke_bomb", 0)) - 1
-	NoiseBus.emit_noise(global_position, 7.0, self, "smoke")
+	# #364: the 7 m "smoke" noise fires once, at projectile detonation
+	# (smoke_projectile.gd). Only the direct-spawn fallback, which has no
+	# detonation emission, emits here.
+	if not used_projectile:
+		NoiseBus.emit_noise(global_position, 7.0, self, "smoke")
 	tool_used.emit("smoke_bomb", int(charges.get("smoke_bomb", 0)))
 
 
@@ -3785,13 +3816,19 @@ func drop_carried_prop() -> void:
 	if is_inside_tree():
 		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 		# Horizontal wall clearance: stop short of the first world surface.
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(drop_pos, drop_pos + fwd * 1.2, 1)
+		# #365: cast from the player origin, not the prop: the carry anchor
+		# sits 0.75 m ahead and can already be past a wall face, so a ray
+		# starting at the prop only sees the far side and drops through it.
+		var ray_origin: Vector3 = Vector3(global_position.x, drop_pos.y, global_position.z)
+		var anchor_fwd: float = maxf(0.0, (drop_pos - ray_origin).dot(fwd))
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			ray_origin, ray_origin + fwd * (anchor_fwd + 1.2), 1)
 		q.exclude = [get_rid()]
 		var hit: Dictionary = space.intersect_ray(q)
-		var clearance: float = 1.2
+		var clearance: float = anchor_fwd + 1.2
 		if not hit.is_empty():
-			clearance = maxf(0.25, drop_pos.distance_to(hit.get("position", drop_pos)) - 0.2)
-		drop_pos = drop_pos + fwd * clearance
+			clearance = maxf(0.05, ray_origin.distance_to(hit.get("position", ray_origin)) - 0.2)
+		drop_pos = ray_origin + fwd * clearance
 		# Floor snap: from above the toss point straight down onto walkable
 		# world geometry (mask 1). A ceiling/ramp contact (normal below the
 		# floor threshold) is ignored so the prop never snaps upward.
@@ -3900,10 +3937,19 @@ func _use_dash() -> void:
 	# #348: starting a dash cancels an in-flight dodge (older impulse is gone).
 	dodge_active = false
 	dodge_timer = 0.0
-	if velocity.length() < 0.01:
-		velocity = -global_transform.basis.z * DASH_SPEED_BOOST
+	# #365: boost horizontal XZ only; a falling/rising player keeps velocity.y
+	# instead of amplifying the full 3D velocity along its normalized axis.
+	var fall_y: float = velocity.y
+	var horiz_vel: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+	if horiz_vel.length() < 0.01:
+		var dash_fwd: Vector3 = -global_transform.basis.z
+		dash_fwd.y = 0.0
+		if dash_fwd.length() < 0.05:
+			dash_fwd = Vector3(0.0, 0.0, -1.0)
+		horiz_vel = dash_fwd.normalized() * DASH_SPEED_BOOST
 	else:
-		velocity = velocity.normalized() * (velocity.length() + DASH_SPEED_BOOST)
+		horiz_vel = horiz_vel.normalized() * (horiz_vel.length() + DASH_SPEED_BOOST)
+	velocity = Vector3(horiz_vel.x, fall_y, horiz_vel.z)
 	dash_active = true
 	dash_timer = DASH_DURATION
 	dash_cooldown = DASH_COOLDOWN

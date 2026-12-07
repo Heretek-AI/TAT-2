@@ -153,6 +153,18 @@ static func claim_combat(target_key: String, listener_id: int, now_ms: int, want
 	return ROLE_RANGED
 
 
+## Release any Chaser claim held by `listener_id` (on KO or COMBAT exit) so
+## CHASER_MAX opens up immediately for another close guard.
+static func release_combat(listener_id: int) -> void:
+	for key: Variant in _combat.keys():
+		var ev: Dictionary = _combat[key] as Dictionary
+		var claims: Dictionary = ev.get("claims", {}) as Dictionary
+		if claims.has(listener_id):
+			claims.erase(listener_id)
+			if claims.is_empty():
+				_combat.erase(key)
+
+
 ## Authored SawIncorrectObject pair: `DefaultRole = None` for everyone, plus
 ## **one** `AI.Behavior.Role.Fixer` (max 1, 0.0 s registration grace) against
 ## the target swinging door. The door announces the event (see

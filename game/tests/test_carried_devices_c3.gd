@@ -230,7 +230,7 @@ func _test_turret_searchlight_cone(turret_scr: GDScript, power_scr: GDScript) ->
 	# 3. Alert state shifts cone color; power loss / cull / death hide cone and clear alert
 	tur.set("_tracking", true)
 	tur.call("_update_light_state")
-	_check(cone.visible and cone_mat.albedo_color.is_equal_approx(cone_alert),
+	_check(cone.visible and cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(cone_alert),
 		"turret tracking shifts SearchCone to alert color",
 		"turret alert color mismatch")
 

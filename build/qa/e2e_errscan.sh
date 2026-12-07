@@ -6,7 +6,7 @@
 # `ERROR:` message is a regression that a `fails=0` summary cannot see, so this
 # gate pins an explicit allowlist and a hard ceiling per log:
 #
-#       e2e        33
+#       e2e        26
 #       e2e_a2      2
 #       run_tests   8
 #
@@ -38,6 +38,12 @@
 # measured 0 occurrences of both the RPC-on-yourself and !is_inside_tree()
 # classes (was 1 + 1); both allowlist lines are deleted, run_tests ceiling
 # falls 10->8 (3 + 5). No regex was widened; no ceiling was raised.
+# M12 bughunt final (2026-12-07): the merged-HEAD final-gates e2e log
+# measured 0 material-null occurrences (was 7; #385 guards in thief/
+# loader/swinging-door landed via M09), so the e2e material allowlist line
+# is deleted, e2e ceiling falls 33->26 (13 + 10 + 1 + 2), and the e2e
+# tamper minimum falls 31->24 across script floor, minima JSON, and the
+# gate ratchet. No regex was widened; no ceiling was raised.
 #
 # The 2026-11-27 raise from 31/1 is a reviewed change for a nondeterministic
 # Godot teardown warning (`N resources still in use at exit`). It is at most one
@@ -87,7 +93,7 @@ ALLOWLIST="$ROOT/build/qa/e2e_errscan_allowlist.txt"
 MINIMA=""
 LOGS=(e2e e2e_a2 run_tests)
 
-# Pinned ceilings and tamper minima. e2e 33 / e2e_a2 2 / run_tests 8: the
+# Pinned ceilings and tamper minima. e2e 26 / e2e_a2 2 / run_tests 8: the
 # 2026-11-27 raise from 31/1 covers the nondeterministic `N resources still in
 # use at exit` teardown class (observed 0-1; 2 is one-slot headroom); the
 # 2026-11-28 raise 482->495 covers the nav suite 126's known noise (new=0);
@@ -102,7 +108,7 @@ LOGS=(e2e e2e_a2 run_tests)
 # The minima keep a log from passing after its stable known errors were deleted.
 # Lowering a ceiling or a minimum is a deliberate, reviewed change: add a
 # comment here and a note in the wave report.
-declare -A CEILING=([e2e]=33 [e2e_a2]=2 [run_tests]=8)
+declare -A CEILING=([e2e]=26 [e2e_a2]=2 [run_tests]=8)
 
 # A complete log must carry its tier's own summary. This is the truncation
 # check: absence of `ERROR:` lines is not truncation, a missing completion
@@ -176,7 +182,7 @@ if [ -L "$MINIMA" ] || [ ! -f "$MINIMA" ]; then
   exit 1
 fi
 
-MIN_FLOOR_E2E=31
+MIN_FLOOR_E2E=24
 MIN_FLOOR_E2E_A2=0
 MIN_FLOOR_RUN_TESTS=5
 SAVE_CORRUPT_MIN=5

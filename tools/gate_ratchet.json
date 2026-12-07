@@ -96,8 +96,8 @@
   "e2e_errscan": {
    "e2e_a2_ceiling": 2,
    "e2e_a2_min": 0,
-   "e2e_ceiling": 33,
-   "e2e_min": 31,
+   "e2e_ceiling": 26,
+   "e2e_min": 24,
    "new": 0,
    "run_tests_ceiling": 8,
    "run_tests_min": 5

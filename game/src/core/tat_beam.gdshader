@@ -63,6 +63,22 @@ uniform float edge_fade_power = 0.5;
 // 2 = axis local Z, radial XY. The authored card is 0; the security_beam.gd
 // fallback cylinder and the QA foyer beams are 1.
 uniform int radial_axis = 0;
+// #239/#313 volumetric profile (beam_profile 1): solid cone/cylinder shafts
+// (level-loader light shafts, turret SearchCone) share this shader instead of
+// a flat unshaded StandardMaterial3D. Alpha is a soft Fresnel edge (pow of
+// |NdotV|, zero at the silhouette so no hard bar edge), an axial fade along
+// the caller-supplied local span (axial_axis/min/max, bright at the emitter,
+// falling to the far end cap), and the same world-space distance fade as the
+// card profile. beam_color.a is the peak alpha; emissive_multiplier scales
+// the HDR rgb exactly as in the card profile. PORT_DECISION: no authored
+// volumetric cone material exists in the dumps, so the profile shape is a
+// stand-in around the authored shaft placement and colors.
+uniform int beam_profile = 0;
+uniform int axial_axis = 1;
+uniform float axial_min = -0.5;
+uniform float axial_max = 0.5;
+uniform float volumetric_edge_power = 2.0;
+uniform float volumetric_axial_falloff = 0.55;
 
 varying vec3 v_local;
 varying vec3 v_world;
@@ -73,6 +89,26 @@ void vertex() {
 }
 
 void fragment() {
+	if (beam_profile == 1) {
+		float axial_coord = v_local.y;
+		if (axial_axis == 0) {
+			axial_coord = v_local.x;
+		} else if (axial_axis == 2) {
+			axial_coord = v_local.z;
+		}
+		float axial_t = clamp((axial_coord - axial_min) / max(axial_max - axial_min, 0.0001), 0.0, 1.0);
+		float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+		float soft_edge = pow(ndv, max(volumetric_edge_power, 0.001));
+		float axial_fade = (1.0 - volumetric_axial_falloff * axial_t) * smoothstep(0.0, 0.04, axial_t);
+		axial_fade *= 1.0 - smoothstep(0.92, 1.0, axial_t);
+		float vol_fade_start = fade_distance * 0.75;
+		float vol_cam_dist = distance(v_world, CAMERA_POSITION_WORLD);
+		float dist_fade = 1.0 - smoothstep(vol_fade_start, max(fade_distance, vol_fade_start + 0.001), vol_cam_dist);
+		float vol_alpha = clamp(beam_color.a * soft_edge * axial_fade * dist_fade, 0.0, 1.0);
+		ALBEDO = beam_color.rgb * emissive_multiplier;
+		ALPHA = vol_alpha;
+		return;
+	}
 	vec2 radial = v_local.yz;
 	if (radial_axis == 1) {
 		radial = v_local.xz;

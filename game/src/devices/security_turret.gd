@@ -153,7 +153,7 @@ var _spot: SpotLight3D = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
 var _cone: MeshInstance3D = null
-var _cone_mat: StandardMaterial3D = null
+var _cone_mat: ShaderMaterial = null
 ## Lane C1: true while the gun holds a seen/recently-seen target (drives the
 ## crimson alert shift alongside _alarm_hold/alarm_raised).
 var _tracking: bool = false
@@ -344,12 +344,16 @@ func _build() -> void:
 	# and wide base at full sight range. The cylinder's local +Y is the range
 	# end (the aim basis maps Y to fwd in _update_spot_aim), so top_radius is
 	# the authored half-FOV spread and bottom_radius the 0.08 m emitter tip.
-	_cone_mat = StandardMaterial3D.new()
-	_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_cone_mat.albedo_color = CONE_IDLE_COLOR
+	# #313: volumetric tat_beam profile (soft Fresnel edge + axial + distance
+	# fade) replaces the flat unshaded StandardMaterial3D that rendered as a
+	# hard white bar. CONE_*_COLOR alpha is now the shader peak alpha.
+	_cone_mat = ShaderMaterial.new()
+	_cone_mat.shader = load("res://src/core/tat_beam.gdshader") as Shader
+	_cone_mat.set_shader_parameter("beam_profile", 1)
+	_cone_mat.set_shader_parameter("beam_color", CONE_IDLE_COLOR)
+	_cone_mat.set_shader_parameter("emissive_multiplier", 1.0)
+	_cone_mat.set_shader_parameter("fade_distance", 30.0)
+	_cone_mat.set_shader_parameter("axial_axis", 1)
 	_cone = MeshInstance3D.new()
 	_cone.name = "SearchCone"
 	var cone_mesh := CylinderMesh.new()
@@ -372,6 +376,10 @@ func _sync_cone_geometry() -> void:
 	var cone_mesh: CylinderMesh = _cone.mesh as CylinderMesh
 	cone_mesh.top_radius = maxf(tan(deg_to_rad(half_fov_deg)) * sight_m, 0.25)
 	cone_mesh.height = sight_m
+	if _cone_mat != null:
+		# Cylinder local Y spans -height/2 (emitter tip) .. +height/2 (range end).
+		_cone_mat.set_shader_parameter("axial_min", -sight_m * 0.5)
+		_cone_mat.set_shader_parameter("axial_max", sight_m * 0.5)
 
 
 ## Authored GLB fallback for the rotating head (used when no loader-adopted
@@ -739,7 +747,8 @@ func _update_light_state() -> void:
 	if _cone != null:
 		_cone.visible = switched and awake
 	if _cone_mat != null:
-		_cone_mat.albedo_color = CONE_ALERT_COLOR if alerted else CONE_IDLE_COLOR
+		_cone_mat.set_shader_parameter("beam_color",
+			CONE_ALERT_COLOR if alerted else CONE_IDLE_COLOR)
 	if _lamp_mat == null:
 		return
 	if not switched:

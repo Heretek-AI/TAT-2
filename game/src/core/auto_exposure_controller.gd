@@ -139,11 +139,22 @@ func _attach_meter() -> void:
 
 
 func _exit_tree() -> void:
-	if _owns_compositor and camera != null and is_instance_valid(camera) and camera.compositor == _compositor:
-		camera.compositor = null
+	if _owns_compositor and camera != null:
+		if is_instance_valid(camera) and camera.compositor == _compositor:
+			camera.compositor = null
+	elif camera != null and is_instance_valid(camera) and not _owns_compositor \
+			and camera.compositor != null and meter != null:
+		# #355: the meter was appended to a pre-existing shared compositor;
+		# leaving it there leaks an active meter across reloads. Remove
+		# only our effect and keep the owner's compositor intact.
+		var effects: Array[CompositorEffect] = camera.compositor.compositor_effects
+		if effects.has(meter):
+			effects.erase(meter)
+			camera.compositor.compositor_effects = effects
 	_compositor = null
 	meter = null
 	camera = null
+	attached = false
 
 
 func state() -> Dictionary:

@@ -640,6 +640,7 @@ def test_h28() -> None:
             systems.get(k, {}).get("reason")
             for k in (
                 "gameplay_abilities",
+                "gameplay_effects",
                 "anim_montage",
                 "timeline_template",
                 "materials",
@@ -1136,6 +1137,7 @@ def test_r5_systems() -> None:
 
     for key in (
         "gameplay_abilities",
+        "gameplay_effects",
         "anim_montage",
         "timeline_template",
         "materials",
@@ -1150,6 +1152,13 @@ def test_r5_systems() -> None:
     check(
         len(systems.get("gameplay_abilities", {}).get("ga_files", [])) == 181,
         "R5 ledger lists all 181 GA files",
+    )
+    ge_live = sorted(p.relative_to(EX).as_posix() for p in EX.rglob("GE_*.json"))
+    check(len(ge_live) == 180, "R5 live census is 180 GE files", str(len(ge_live)))
+    check(
+        systems.get("gameplay_effects", {}).get("ge_files", []) == ge_live,
+        "R5 ledger lists all 180 GE files (sorted, live-equal)",
+        f"ledger={len(systems.get('gameplay_effects', {}).get('ge_files', []))}",
     )
     check(
         len(systems.get("timeline_template", {}).get("timeline_files", [])) == 67,

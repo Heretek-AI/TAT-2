@@ -2196,12 +2196,27 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 			var m := mi.mesh.duplicate() as Mesh
 			var low_u := ue_path.to_lower()
 			if _is_additive_light_shaft(low_u):
-				var beam_mat := StandardMaterial3D.new()
-				beam_mat.albedo_color = Color(0.55, 0.78, 0.95, 0.08)
-				beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-				beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+				# #239/#313: volumetric tat_beam profile (soft Fresnel edge +
+				# axial + world distance fade) replaces the flat unshaded
+				# StandardMaterial3D (alpha 0.08) that rendered as hard bars.
+				# The axial span is the mesh-local AABB's longest axis, which
+				# is the shaft's length for these authored cone/card meshes.
+				var beam_mat := ShaderMaterial.new()
+				beam_mat.shader = BEAM_SHADER
+				beam_mat.set_shader_parameter("beam_profile", 1)
+				beam_mat.set_shader_parameter("beam_color", Color(0.55, 0.78, 0.95, 0.20))
+				beam_mat.set_shader_parameter("emissive_multiplier", 1.0)
+				beam_mat.set_shader_parameter("fade_distance", 80.0)
+				var shaft_aabb: AABB = m.get_aabb()
+				var shaft_axis: int = 0
+				if shaft_aabb.size.y > shaft_aabb.size[shaft_axis]:
+					shaft_axis = 1
+				if shaft_aabb.size.z > shaft_aabb.size[shaft_axis]:
+					shaft_axis = 2
+				beam_mat.set_shader_parameter("axial_axis", shaft_axis)
+				beam_mat.set_shader_parameter("axial_min", shaft_aabb.position[shaft_axis])
+				beam_mat.set_shader_parameter("axial_max",
+					shaft_aabb.position[shaft_axis] + shaft_aabb.size[shaft_axis])
 				for s in range(m.get_surface_count()):
 					m.surface_set_material(s, beam_mat)
 				out["mesh"] = m

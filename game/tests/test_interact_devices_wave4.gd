@@ -508,9 +508,9 @@ func _run_cone_alert() -> void:
 	tur.call("configure", {}, {}, 2)
 	await process_frame
 	var cone: Node = tur.get_node_or_null("SearchCone")
-	var cone_mat: StandardMaterial3D = tur.get("_cone_mat") as StandardMaterial3D
+	var cone_mat: Material = tur.get("_cone_mat") as Material
 	_check(cone is MeshInstance3D and cone_mat != null
-			and cone_mat.albedo_color.is_equal_approx(consts.get("CONE_IDLE_COLOR", Color.MAGENTA)),
+			and cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(consts.get("CONE_IDLE_COLOR", Color.MAGENTA)),
 		"searchlight cone idles warm-white (volumetric stand-in present)",
 		"cone idle state wrong")
 	var spot: Node = tur.get_node_or_null("CameraViewLight")
@@ -519,10 +519,10 @@ func _run_cone_alert() -> void:
 		"spot missing")
 	tur.set("_tracking", true)
 	tur.call("_update_light_state")
-	_check(cone_mat.albedo_color.is_equal_approx(consts.get("CONE_ALERT_COLOR", Color.MAGENTA))
+	_check(cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(consts.get("CONE_ALERT_COLOR", Color.MAGENTA))
 			and (spot as SpotLight3D).light_color.is_equal_approx(consts.get("ALERT_COLOR", Color.MAGENTA)),
 		"tracking shifts cone + spot to the authored crimson alert",
-		"alert shift wrong (cone=%s spot=%s)" % [str(cone_mat.albedo_color), str((spot as SpotLight3D).light_color)])
+		"alert shift wrong (cone=%s spot=%s)" % [str(cone_mat), str((spot as SpotLight3D).light_color)])
 
 
 func _finish() -> void:

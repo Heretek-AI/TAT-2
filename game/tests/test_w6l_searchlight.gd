@@ -81,7 +81,19 @@ func check_shaft_material() -> void:
 		var mat: Material = mesh.surface_get_material(s)
 		if bool(ll.call("_is_worldgrid_material", mat)):
 			grid_surfaces += 1
-		if mat is StandardMaterial3D:
+		# #239/#313: shaft surfaces are volumetric tat_beam ShaderMaterials
+		# (beam_profile=1); the legacy additive StandardMaterial card remains
+		# acceptable where the authored card path still applies.
+		if mat is ShaderMaterial:
+			var shm := mat as ShaderMaterial
+			var sh_path: String = str(shm.shader.resource_path) if shm.shader != null else ""
+			var is_volumetric: bool = sh_path.ends_with("tat_beam.gdshader") \
+				and int(shm.get_shader_parameter("beam_profile")) == 1
+			if is_volumetric:
+				beam_surfaces += 1
+			else:
+				bad_mat.append("ShaderMaterial %s profile=%s" % [sh_path, str(shm.get_shader_parameter("beam_profile"))])
+		elif mat is StandardMaterial3D:
 			var sm := mat as StandardMaterial3D
 			var is_beam: bool = sm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED \
 				and sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA \
@@ -98,7 +110,7 @@ func check_shaft_material() -> void:
 		"VFX_SkySearchLight_Mesh has no WorldGrid surface left (%d surfaces)" % mesh.get_surface_count(),
 		"VFX_SkySearchLight_Mesh still shows WorldGrid on %d surfaces" % grid_surfaces)
 	_check(beam_surfaces == mesh.get_surface_count(),
-		"all %d cone surfaces use the authored additive unshaded card" % beam_surfaces,
+		"all %d cone surfaces use the volumetric beam shader (#239/#313)" % beam_surfaces,
 		"shaft surfaces not on the additive card: " + str(bad_mat))
 
 

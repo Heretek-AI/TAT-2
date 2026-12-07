@@ -198,14 +198,14 @@ func _test_turret_searchlight_cone(turret_scr: GDScript, power_scr: GDScript) ->
 	await process_frame
 
 	var cone: MeshInstance3D = tur.get_node_or_null("SearchCone") as MeshInstance3D
-	var cone_mat: StandardMaterial3D = tur.get("_cone_mat") as StandardMaterial3D
+	var cone_mat: Material = tur.get("_cone_mat") as Material
 	var spot: SpotLight3D = tur.get_node_or_null("CameraViewLight") as SpotLight3D
 	_check(cone != null and cone_mat != null and spot != null and not cone.visible and is_zero_approx(spot.light_energy),
 		"turret starts off -> SearchCone hidden and spot dark",
 		"turret off state did not hide SearchCone")
 
 	tur.call("activate_from", pwr)
-	_check(cone.visible and spot.light_energy > 0.0 and cone_mat.albedo_color.is_equal_approx(cone_idle),
+	_check(cone.visible and spot.light_energy > 0.0 and cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(cone_idle),
 		"turret activate_from shows SearchCone in idle color and lights spot",
 		"turret activate_from did not show SearchCone")
 
@@ -230,7 +230,7 @@ func _test_turret_searchlight_cone(turret_scr: GDScript, power_scr: GDScript) ->
 	# 3. Alert state shifts cone color; power loss / cull / death hide cone and clear alert
 	tur.set("_tracking", true)
 	tur.call("_update_light_state")
-	_check(cone.visible and cone_mat.albedo_color.is_equal_approx(cone_alert),
+	_check(cone.visible and cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(cone_alert),
 		"turret tracking shifts SearchCone to alert color",
 		"turret alert color mismatch")
 

@@ -11,12 +11,19 @@ Reads every extracted `NS_*.json` under `extracted/json/` and writes:
     table for art review.
 
 No numbers are invented: fields absent from the source JSON become null.
-Niagara compiled graphs are NOT translated; parameters are recorded only as
-names/types observed in `ExposedParameters` (defaults live in raw
-`ParameterData` bytes and are not decoded).
+Niagara compiled graphs are NOT translated. Exposed-parameter defaults are
+decoded from the plainly structured `ExposedParameters` store
+(`SortedParameterOffsets` = byte offset/name/type per parameter,
+`ParameterData` = little-endian byte list) for the plain scalar/vector
+types in ``PLAIN_PARAM_TYPES``; reference/data-interface types (Object,
+MaterialInterface, Texture, StaticMesh, NiagaraDataInterface*) occupy no
+ParameterData bytes and are recorded with ``default`` null /
+``default_decoded`` false, never invented. Measured census (120 systems,
+287 offset entries): 269 decoded, 18 reference-typed undecodable.
 """
 
 import json
+import struct
 from collections import Counter
 from pathlib import Path
 
@@ -59,6 +66,88 @@ RENDERER_KIND = {
 
 # Preferred materials.json texture slot for a sprite texture, in order.
 TEX_PREFERENCE = ("albedo", "emissive", "normal", "orm")
+
+# Plain exposed-parameter types whose ParameterData layout is a fixed-size
+# little-endian scalar/vector at the SortedParameterOffsets byte offset.
+# Sizes are pinned by the census: every one of the 287 offset entries at
+# the measured tree either matches one of these sizes exactly or is a
+# zero-byte reference/data-interface type (18 entries). A plain type at a
+# duplicated offset (two plain types sharing one offset) is NOT decoded:
+# the bytes cannot be attributed to both.
+PLAIN_PARAM_TYPES = {
+    "NiagaraFloat": ("float", 4),
+    "NiagaraInt32": ("int", 4),
+    "NiagaraBool": ("bool", 4),
+    "Vector2f": ("vec", 8),
+    "Vector3f": ("vec", 12),
+    "NiagaraPosition": ("vec", 12),
+    "Vector4f": ("vec", 16),
+    "LinearColor": ("vec", 16),
+}
+
+
+def _decode_plain_default(kind, raw: bytes):
+    if kind == "float":
+        return round(struct.unpack("<f", raw)[0], 6)
+    if kind == "int":
+        return struct.unpack("<i", raw)[0]
+    if kind == "bool":
+        return struct.unpack("<i", raw)[0] != 0
+    return [
+        round(struct.unpack_from("<f", raw, i)[0], 6) for i in range(0, len(raw) - 3, 4)
+    ]
+
+
+def _exposed_defaults(exposed):
+    """Decode ExposedParameters defaults.
+
+    Returns ``(by_name, summary)`` where ``by_name[name] = (decoded, value)``
+    keyed by the full offset-entry name (``User.X``) and ``summary`` counts
+    offset entries as ``{"decoded": n, "undecodable": m}``. Reference and
+    data-interface types, truncated entries, and plain types sharing an
+    offset with another plain type are undecodable (value ``None``).
+    A reference type sharing offset 0 with a plain type does not block the
+    plain type: references occupy no ParameterData bytes (measured: the
+    NS_Firefly_Target MaterialInterface entries at offsets 0/1).
+    """
+    pd = exposed.get("ParameterData") or []
+    if not isinstance(pd, list) or not all(
+        isinstance(b, int) and 0 <= b <= 255 for b in pd
+    ):
+        pd = []
+    raw = bytes(pd)
+    offsets = exposed.get("SortedParameterOffsets") or []
+    plain_offset_counts = Counter()
+    parsed = []
+    for entry in offsets:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("Name")
+        type_name = _type_name(entry.get("TypeDef"))
+        offset = entry.get("Offset")
+        parsed.append((name, type_name, offset))
+        if type_name in PLAIN_PARAM_TYPES and isinstance(offset, int):
+            plain_offset_counts[offset] += 1
+    by_name = {}
+    decoded = undecodable = 0
+    for name, type_name, offset in parsed:
+        if not isinstance(name, str) or not name:
+            continue
+        spec = PLAIN_PARAM_TYPES.get(type_name)
+        if (
+            spec is None
+            or not isinstance(offset, int)
+            or plain_offset_counts[offset] > 1
+            or offset < 0
+            or offset + spec[1] > len(raw)
+        ):
+            by_name[name] = (False, None)
+            undecodable += 1
+            continue
+        kind, size = spec
+        by_name[name] = (True, _decode_plain_default(kind, raw[offset : offset + size]))
+        decoded += 1
+    return by_name, {"decoded": decoded, "undecodable": undecodable}
 
 
 def _ref_path(v):
@@ -224,6 +313,21 @@ def _parse_system(path, materials):
                 continue
             seen_params.add(name)
             params.append({"name": name, "type": _type_name(key.get("TypeDef"))})
+    # Exposed-parameter defaults decoded from ParameterData (see
+    # _exposed_defaults): full offset names are "User.X" while redirect
+    # keys are short "X", so look up both spellings.
+    defaults_by_name, defaults_summary = _exposed_defaults(exposed)
+    for p in params:
+        hit = defaults_by_name.get(p["name"]) or defaults_by_name.get(
+            "User." + p["name"]
+        )
+        if hit is None:
+            p["default"] = None
+            p["default_decoded"] = False
+        else:
+            decoded_flag, value = hit
+            p["default"] = value
+            p["default_decoded"] = decoded_flag
     exposed_refs = []
     for ref in (exposed.get("UObjects", []) or []) + (
         exposed.get("DataInterfaces", []) or []
@@ -370,11 +474,15 @@ def _parse_system(path, materials):
         "compiled_variables": variables,
         "compiled_variable_count": len(variables),
         "exposed_parameters": params,
-        # P2-5: defaults live in raw ParameterData bytes and are NOT
-        # decoded — recorded explicitly per system so "no authored look"
-        # is a stated boundary, not an assumption a reader must recover
-        # from the file notes.
-        "parameter_defaults": "unknown (ParameterData bytes not decoded)",
+        # ParameterData defaults: plain scalar/vector types decoded
+        # (269/287 offset entries at the measured census); reference and
+        # data-interface types carry no ParameterData bytes and stay
+        # undecodable (18). Per-param values live on exposed_parameters[].
+        "parameter_defaults": {
+            **defaults_summary,
+            "note": "plain types decoded from ParameterData; "
+            "reference/data-interface types undecodable (no bytes)",
+        },
         "exposed_object_refs": sorted(set(exposed_refs)),
         "curve_luts": {**lut_counts, "total": lut_total},
         "curve_lut_names": sorted(set(lut_names)),
@@ -454,9 +562,18 @@ def _run(OUT_DIR: Path) -> int:
         1 for s in systems for r in s["renderers"] if r.get("sprite_texture")
     )
 
+    param_decoded = sum(int(s["parameter_defaults"].get("decoded", 0)) for s in systems)
+    param_undecodable = sum(
+        int(s["parameter_defaults"].get("undecodable", 0)) for s in systems
+    )
     data = {
         "generated_by": "tools/parse_vfx.py",
         "system_count": len(systems),
+        "parameter_default_census": {
+            "decoded": param_decoded,
+            "undecodable": param_undecodable,
+            "total": param_decoded + param_undecodable,
+        },
         "classes": dict(sorted(by_class.items())),
         "by_folder": dict(sorted(by_folder.items())),
         "material_resolution": {
@@ -470,8 +587,13 @@ def _run(OUT_DIR: Path) -> int:
             "loop_duration is null for every system: SystemStateData carries "
             "only an unbound ParameterBinding, so no duration is resolvable "
             "from the extracted JSON.",
-            "Exposed parameters are names/types only; defaults live in raw "
-            "ParameterData bytes and are not decoded.",
+            "Exposed parameters carry names/types plus decoded defaults for "
+            "the plain scalar/vector types (NiagaraFloat/Int32/Bool, "
+            "Vector2f/3f/4f, NiagaraPosition, LinearColor) read as "
+            "little-endian values at their SortedParameterOffsets byte "
+            "offsets in ParameterData; reference/data-interface types "
+            "(18 of 287 offset entries) have no ParameterData bytes and "
+            "are left undecodable with default null.",
             "Niagara compiled graphs are not translated; curve LUTs are counted, "
             "not resampled.",
             "complexity sprite_only means convertible to a plain sprite pipeline; "

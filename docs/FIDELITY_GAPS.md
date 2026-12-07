@@ -6,12 +6,131 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
+## Wave 4 parser lane — GA/GE census, Niagara ParameterData decode, AnimNotify map, UMG classification (2026-12-07)
+
+Branch `feat/wave4-parser` (private-data worktree `TAT-2-wt/wave4-parser`); suite `tools/test_wave4_parser_census.py` (29 checks) + `tools/test_wave4_producers.py` (181 checks). No generic ability/effect parser or UMG layout engine was built; no ability payloads were invented.
+
+- **GA/GE census (DEFERRED with exact counts):** live extracted census is **181 `GA_*.json` + 180 `GE_*.json`** (361 dumps). The ledger-only census in `tools/parser_ignored_params.json` (`unparsed_ue_systems`) already listed all 181 GA files; this lane adds the missing sibling **`gameplay_effects` with all 180 GE files** (sorted, live-equal, pinned by both suites), with the per-constant `parse_gameplay.py` exceptions named in its reason (GE_Stamina_Regen, GE_Disguise_Cooldown/Active, GE_Melee_RangedAttack_Cooldown/Shock, GE_GrantPlayerDowned_Duration, GE_PostReviveCooldown, plus GE_HealthPickup via parse_spawners). Both systems stay `carried`: a dedicated ability-system producer with runtime consumers is still required.
+- **Niagara ParameterData (DECODED for plain types):** `ExposedParameters.SortedParameterOffsets` (byte offset/name/type) + `ParameterData` (little-endian byte list) is plainly structured. `tools/parse_vfx.py` now decodes NiagaraFloat/NiagaraInt32/NiagaraBool/Vector2f/Vector3f/NiagaraPosition/Vector4f/LinearColor defaults onto `exposed_parameters[].default` (269 of 287 offset entries across 120 systems), leaving the 18 reference/data-interface entries (Object/MaterialInterface/Texture/StaticMesh/NiagaraDataInterface*) at `default: null, default_decoded: false`. Anchors pinned in the suite: NS_SmokeBomb ParticleScale=1.0, NS_AntiStealth_TripwireEffect BeamBrightness=40.0/BeamEnd=[600,0,0], NS_LootStash Closing=true. Niagara compiled graphs/VM bytecode remain untranslated (loop duration still null for all 120 systems).
+- **AnimNotify consumption map (documented + pinned):** `anims_meta.json` carries 3,594 notifies = 1,860 classified into 17 named classes + 1,734 empty-class (name-only). Runtime consumption (`game/src/player/anim_notify.gd` + callers): only `AnimNotifyState_CombatHitbox` (95) is polled (`windows_for`/`arm`/`hit_time` defaults, via `guard_ai.gd`/`thief_character.gd`). `FOOTSTEP_CLASSES` (`AnimNotify_Footstep_Previewable_C` 1,313 + `AnimNotify_Footstep` 8) is declared in anim_notify.gd but referenced by no other game/src file — declared, not consumed. The other 14 named classes (444 notifies: AkPlayerEvent 205, ForceControllerRotation 83, TransitionToLocomotion_C 45, CombatAnimationEnd 18, CombatMontage 17, WorldInteractCamera_C 16, GameplayEvent_C 14, CombatAnimationStart 12, CombatAutoAim 11, ToolAnimationEvent_C 11, MotionWarping 5, ToolAnimationEvent state 3, PlayMontageNotify 3, FOVBoost_C 1) are unconsumed by the runtime. No payloads were invented; payload fields already in anims_meta are untouched.
+- **UMG classification (REFERENCE-ONLY):** 225 extracted `BPUI_*.json` == 225 generated `ui/layouts/*.json` (`tat2.umg/1`). No game/src file loads a `ui/layouts` path; `tools/consumer_allowlist.json` classifies `ui/layouts/**` as `blocked_on_team` (owner `ui`) and `tools/check_consumers.py` passes on that basis (its stem-literal heuristic counts 4 layouts as runtime-read — BPUI_GamepadButton/BPUI_MainMenu/BPUI_ToastWidget/BPUI_MapToolDisplay widget *names* in hand-written UI — which is why the blocked count reads 221, not 225). Building a UMG layout consumer remains the ui lane's work.
+
+Verification (targeted only; no `make check-fast`/full gates): `tools/test_wave4_parser_census.py` → `PASS: 29 checks`; `tools/test_wave4_producers.py` → `PASS: 181 checks`; `tools/parse_vfx.py` regenerated in-worktree (`Parsed 120 Niagara systems`, census `{'decoded': 269, 'undecodable': 18, 'total': 287}`; `--check` → `parse_vfx: CHECK PASS`). **Normalize needed: YES for `tools/parse_vfx.py` on the main checkout** (producer output `game/data/generated/vfx/systems.json` is gitignored; audit-baseline stamp refresh is the integrator's step — not run here).
+
 ## Wave 3 parser lane — curve interp, loot slot enum, StringTable census, coverage (2026-12-07)
 
 - **`eval_curve` InterpMode (RESOLVED):** `GameData._eval_keys` now honours authored UE RichCurve modes — per-key `RCIM_Constant` hold (standalone curves), **row-level** `ERichCurveInterpMode::RCIM_*` inheritance (CurveTables; previously lerped, e.g. `CT_AIStats.GuardKnockoutDuration` read 240 at x=1.5 instead of the held 300), `RCIM_Linear` lerp, and `RCIM_Cubic` Hermite over authored `LeaveTangent`/`ArriveTangent` (zero-tangent ⇒ UE smoothstep, matching `light_probe.gd`'s own call site). Tangents/modes were already emitted by `parse_curves.py` (no producer output change; docstring corrected). No-mode keys keep the legacy lerp. Pre-fix `test_wave3_curves_interp.gd` measured `fails=4 checks=9`; post-fix `fails=0 checks=9`.
 - **Loot `slot_cost` major=3 (CONFIRMED AUTHORED):** `ETATLootType` order resolved from `tools/ue4ss/output/CXXHeaderDump/TAT_enums.hpp:600-605`: `None=0, MinorLoot=1, MajorLoot=2, MAX=3`. `DefaultGame.ini [TATLootSettings] DefaultLootSlotSize[0..2]=1/1/3` therefore authors minor=1, **major=3**; the DT `SlotSizeOverride=1` rows are the unused override (`UseSlotSizeOverride=false` everywhere). `parse_settings.py` now maps the ini array by that order (fail-closed on length mismatch), emits `authored_by_tier`, and drops the false `port_decisions.major_slot_cost` label. Quest has no enum member (`DT_LootInfo_Quest` rows are MinorLoot×15/MajorLoot×30 types); port quest-tier cost 1 is retained and labelled as such.
 - **StringTables 57 vs 54 (CENSUS ARTIFACT, no gap):** extracted carries 57 `StringTable` exports; 54 live under `tables/StringTables/`, and the other 3 are emitted by `parse_tables.py` at package-relative paths — `Gameplay/Clues/ClueSets/St_Clues_TextReplacement.json` (9 entries), `Gameplay/Loot/Data/ST_LootInfo.json` (58), `Maps/OldManor/QuestGraphs/ST_Missions_OldManor_Clues.json` (86). Generated-by-type count is 57/57; counting only the `StringTables/` directory undercounts. Pinned in `tools/test_wave3_parser.py`.
 - **Parser-coverage census extension (parse_curves DONE; tables/gameplay/vfx DEFERRED with reason):** `parse_curves.py` now emits `parser_coverage/parse_curves.json` (the #287 pattern): exactly 4 unemitted fields measured (`AdjustBrightness`/`AdjustSaturation`/`AdjustVibrance` on `C_Sky_Gradient`, `bIsEventCurve` on 3 nested BP defaults), all Tier-1 reviewed in `parser_ignored_params.json`; key/channel fields are fully copied. `parse_tables.py` (4,895 lines, 75 functions, ~15 derived emitters), `parse_gameplay.py` (23 readers over dozens of BP/DT sources) and `parse_vfx.py` (recursive Niagara struct walk) have no single consumed-field allowlist to diff against — a faithful census needs per-emitter consumed sets, a dedicated audit per producer, not a byproduct loop. Deferred to a follow-up census wave; not claimed as covered.
+
+## Wave4-visual — StateTree seam, Niagara renderer kinds, GI/exposure/IBL (2026-12-07)
+
+Targeted headless runs only on `feat/wave4-visual` (base `b2610847`); no `make`
+full gates and no GPU capture in this lane. No default was flipped in any of the
+three areas.
+
+- **StateTree — writer spike audited against the hand FSM; no emitter wired, no
+  promotion.** Census re-measured by `test_w9p4_statetree.gd`
+  (`W9P4_STATETREE_SUMMARY: fails=0 checks=214`):
+  `authored=17 emitted=1 unemitted=16 enter=3 transition=89 total=92`.
+  The one live emitter remains `StateTreeEvent.StimChange` from
+  `guard_ai._hear()` (labelled PORT INFERENCE in `statetree/events.gd`).
+  `test_w9p4_shadow.gd` (`fails=0 checks=65`) re-proves shadow is inert
+  (`off_sig == shadow_sig`, `dev_off_shadow=0.000000000`) and that the writer
+  spike diverges (`dev_patrol=0.255`, `writer_moves=221 writer_advances=2
+  writer_holds=18 writer_step_max=0.0213`).
+  Writer-vs-FSM blockers (measured in `writer_spike.gd` vs `guard_ai.gd`
+  `_move_ai`/`_patrol_service_waypoint`): (a) straight-line steering, no
+  `NavSteering.step_towards` fail-closed behaviour at closed doors/walls;
+  (b) no authored `WaitSeconds` dwell and no authored facing yaw;
+  (c) non-NEUTRAL alertness holds position — the writer replaces `_move_ai`
+  wholesale (`guard_ai.gd:1669`), so SUSPICIOUS/ALERTED/SEARCH/COMBAT movement
+  is lost, not delegated; (d) hardcoded `9.8` gravity instead of the guard's
+  own; (e) only `ST_Patrol` `Move To Point`/`Move To Broken Point` drive
+  movement, and no smart-object/EQS/VO/alarm path exists.
+  Unemitted tags and the exact blocker per group (gate counts from
+  `guard_behavior.json`; producer evidence from `build/qa/w9/p4-re-statetree.md`
+  §4.3–4.4 and the raw `extracted/json/AI/StateTrees/**` dump):
+  `TargetChange` ×48 — producer is the native targeting component (not in the
+  dump; "almost certainly" only), and the port has no targeting-group/knowledge
+  subsystem, so mapping "spotted" → `TargetChange` would be a new inference;
+  `GameplayTagChange` ×10 — a controller tag listener exists in the dump, but
+  no per-gate tag value is serialised and port FSM states are not gameplay tags;
+  `ReactionRoleChange` ×4 (2 enter + 2 transition) — payload struct
+  `TATAITargetingEvent_ReactionRoleChanged` is proven, but the port's
+  `ReactionRoles` has no such payload/extraction task; `DistractionEvent` ×2 —
+  payload proven, but `STT Distraction Smart Objects`/EQS distraction consumer
+  absent; `ConversationEvent` ×2 + `ConversationEvent.Response` ×1 — send
+  sites `ST_Guard[70]`/`[77]` are proven, yet `TargetNPC` is null in the
+  template (bound from the conversation event) and the port has neither a
+  conversation system nor a cross-NPC runner registry (`civilian_npc.gd` has
+  no shadow runner at all); `ShareTarget` ×1 — send site
+  `ST_Subtree_Flee[14]` proven, `TargetNPC`/`TargetToShare` likewise bound and
+  unimplemented; `SharePartnerLost` ×1, `Civilian.Flee` ×1, `ClueChange` ×1 —
+  civilian trees with no civilian runner; lockdown tags ×5
+  (`LockdownEvent`, `AbandonLockdown`, `LockdownHoldPosition`,
+  `LockdownNewAlarmGuard` ×2, `LockdownGuardLeaving`) — no lockdown/alarm-guard
+  registry in the port; `ReactionEventEnd` ×1 — no standby-reaction registry.
+  Promotion therefore stays blocked on, in order: a targeting/knowledge/event
+  bus, writer nav+dwell+yaw parity, and non-NEUTRAL delegation. Defaults
+  unchanged: `TAT2_STATETREE=off`, `patrol` fails closed without
+  `TAT2_STATETREE_WRITER=on`.
+- **Niagara renderer kinds — census plumbing fixed (CODE); per-kind deferral
+  unchanged and now measurable.** `niagara_library.gd` dropped the producer's
+  `renderer_kinds` when building its runtime record, so the loader's
+  `niagara_fallback_<kind>` census (`level_loader.gd` `_spawn_level_niagara`)
+  silently stayed at zero for every kind. The field is now carried verbatim
+  (`tools/parse_vfx.py:316` emits sorted distinct renderer types).
+  Regression added to `test_r1_niagara_status.gd`: pre-fix
+  `R1_NIAGARA FAIL checks=29 fails=1` (all 37 placed systems dropped the
+  field), post-fix `R1_NIAGARA PASS checks=29 fails=0`;
+  `probe_niagara.gd` still `NIAGARA_PROBE PASS`.
+  Placed census (37 systems, 3,695 placements; one count per placement per
+  distinct kind, as the loader counts): `sprite` 3,439 placements / 31 systems
+  (full: authored sprite when mask-acceptable, else procedural falloff);
+  `mesh` 789 / 14 (billboard tint only, mesh shape not instanced);
+  `ribbon` 521 / 7 (single tinted quad, no trail sim); `light` 156 / 4
+  (none spawned — no budget-exempt VFX lights); `component` 15 / 1 (billboard,
+  needs parent sim context); `decal` 0 placed (2 catalogue systems).
+  `NS_WardZone_Shards` (80 placements) has `renderer_kinds=[]` and zero
+  catalogue renderers, so it censuses nothing and keeps the tint/size fallback.
+  No authored-sprite fallback improvement was made for mesh/ribbon: their
+  `sprite_texture` is the material's normal/albedo pick, not a billboard
+  sprite — e.g. placed mesh-only `NS_Moth` (30) carries `T_Moths_N.png`
+  (`texture_slot=normal`) and `NS_Chimney_Plane` (6) carries
+  `T_ChimneyPipesA_D.png` (`albedo`); binding either as a quad would be
+  invented imagery. Catalogue totals (120 systems by kind): sprite 98,
+  mesh 41, ribbon 21, light 16, decal 2, component 1.
+- **GI / exposure / IBL — annotations verified, defaults NOT flipped;
+  capture-proof checklist recorded.** GI (`weather_profile.gd` `gi_mode()`):
+  default `ssil`, `TAT2_GI=off|ssil|sdfgi` opt-in; `sdfgi` is annotated
+  unmeasured on the 60 FPS desktop gate and the authored
+  `LumenDiffuseColorBoost` is not emitted by the producer yet; SSAO default ON,
+  `TAT2_AO=off` is a diagnostic A/B switch only. Exposure
+  (`auto_exposure.gd`): default `fixed`, `TAT2_AEM=fixed|model|meter`; the
+  meter attaches only under `meter` and is NAN headless — verified by
+  `probe_auto_exposure.gd` (`AEM_PROBE: fails=0 passed=77`). IBL
+  (`cubemap_loader.gd`): default `off`, `TAT2_IBL=ambient` measured energy
+  `0.001540` vs the `0.16` flat substitute (darkens interiors by design) —
+  verified by `probe_cubemap.gd` (`CUBEMAP_PROBE: fails=0 passed=51`).
+  Serialized capture proof still required before any flip (one Xvfb/GPU job at
+  a time, `pgrep -a -i godot` empty first, never wrap `run_final_gates.sh` in
+  an outer flock):
+  1. Baseline capture at a fixed pose with all levers unset; record mean/p50/
+     p95/%dark against the same-pose Steam reference frame.
+  2. One lever at a time at the identical pose/light/time (warm-up frames
+     discarded): `TAT2_GI=sdfgi`, `TAT2_GI=off`, `TAT2_AO=off`,
+     `TAT2_IBL=ambient`, `TAT2_AEM=model`, then `TAT2_AEM=meter` allowing the
+     ~20 s adaptation and logging the `TAT-2 AEM meter:` residual lines.
+  3. Per capture record image stats plus frame-time cost (`sdfgi` and the
+     meter must pass the desktop perf gate, not just look better).
+  4. Flip a default only if a lever beats baseline on pre-registered criteria
+     and passes perf; otherwise keep the default. Quote verbatim logs.
+  5. After any flip, rerun `probe_cubemap.gd`, `probe_auto_exposure.gd`,
+     `probe_render_t07.gd` and the script-compile check.
+  Status: **not verified by GPU capture in this lane** (no GPU captures by
+  dispatch); annotations and headless probes only.
 
 ## Steam Full-Mission Reference Findings (`clip_20261203_steam_full`, 2026-12-03)
 

@@ -8233,6 +8233,7 @@ func _initialize() -> void:
 		["190", "Batch C C2 H-L05/H-L07/H-L10: KO state reset, civilian astral noise suppression, ladder_truck uid", "res://tests/test_low_hygiene_c2.gd", "LOW_HYGIENE_C2_SUMMARY: fails=0"],
 		["191", "Batch C C3 Wave 5 carried: ward_zone activation/power wiring and security_turret searchlight cone", "res://tests/test_carried_devices_c3.gd", "CARRIED_DEVICES_C3_SUMMARY: fails=0"],
 		["192", "Bughunt M02 geom/vault (#353,#358,#366,#367)", "res://tests/test_bughunt_m02_geom_vault.gd", "M02_SUMMARY: fails=0"],
+		["193", "Bughunt M03 states/zipwire (#354,#359,#360,#254)", "res://tests/test_bughunt_m03_states_zipwire.gd", "M03_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

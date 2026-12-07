@@ -97,14 +97,22 @@ static func set_xray_highlight(target: Node, enabled: bool, category: String = "
 					gi.material_overlay = want
 					gi.set_meta("_xray_category", cat)
 				continue
-			gi.set_meta("_xray_prev_overlay", gi.material_overlay)
+			var base_overlay: Material = gi.material_overlay
+			if gi.has_meta("_xray_sil_on") and bool(gi.get_meta("_xray_sil_on")):
+				base_overlay = gi.get_meta("_xray_sil_prev_overlay", null) as Material
+			gi.set_meta("_xray_prev_overlay", base_overlay)
 			gi.set_meta("_xray_on", true)
 			gi.set_meta("_xray_category", cat)
 			gi.material_overlay = want
 		else:
 			if not gi.has_meta("_xray_on"):
 				continue
-			gi.material_overlay = gi.get_meta("_xray_prev_overlay", null) as Material
+			var restored: Material = gi.get_meta("_xray_prev_overlay", null) as Material
+			if gi.has_meta("_xray_sil_on") and bool(gi.get_meta("_xray_sil_on")):
+				gi.set_meta("_xray_sil_prev_overlay", restored)
+				gi.material_overlay = _get_silhouette_mat()
+			else:
+				gi.material_overlay = restored
 			gi.remove_meta("_xray_on")
 			gi.remove_meta("_xray_prev_overlay")
 			gi.remove_meta("_xray_category")
@@ -169,8 +177,10 @@ static func _belt_key_texture() -> Texture2D:
 
 
 ## Lane C1 (KF069): translucent emerald-green X-ray guard silhouette for
-## occluded guards while Thief Vision is active. Applied as material_overlay
-## with depth test disabled; previous overlays are restored on disable.
+## occluded guards while the safe-room respawn window disperse-blocks
+## (applied by mission_controller, never by Thief Vision).
+## Applied as material_overlay with depth test disabled; previous overlays
+## are restored on disable.
 static func set_guard_silhouette(target: Node, enabled: bool) -> void:
 	if target == null or not is_instance_valid(target):
 		return
@@ -186,13 +196,19 @@ static func set_guard_silhouette(target: Node, enabled: bool) -> void:
 		if enabled:
 			if gi.has_meta("_xray_sil_on") and bool(gi.get_meta("_xray_sil_on")):
 				continue
-			gi.set_meta("_xray_sil_prev_overlay", gi.material_overlay)
+			var base_overlay: Material = gi.material_overlay
+			if gi.has_meta("_xray_on") and bool(gi.get_meta("_xray_on")):
+				base_overlay = gi.get_meta("_xray_prev_overlay", null) as Material
+			gi.set_meta("_xray_sil_prev_overlay", base_overlay)
 			gi.set_meta("_xray_sil_on", true)
-			gi.material_overlay = _get_silhouette_mat()
+			if not (gi.has_meta("_xray_on") and bool(gi.get_meta("_xray_on"))):
+				gi.material_overlay = _get_silhouette_mat()
 		else:
 			if not gi.has_meta("_xray_sil_on"):
 				continue
-			gi.material_overlay = gi.get_meta("_xray_sil_prev_overlay", null) as Material
+			var restored: Material = gi.get_meta("_xray_sil_prev_overlay", null) as Material
+			if not (gi.has_meta("_xray_on") and bool(gi.get_meta("_xray_on"))):
+				gi.material_overlay = restored
 			gi.remove_meta("_xray_sil_on")
 			gi.remove_meta("_xray_sil_prev_overlay")
 

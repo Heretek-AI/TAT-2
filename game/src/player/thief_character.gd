@@ -477,6 +477,7 @@ var is_grappling: bool = false
 ## Attached to the fired cable. Position is held (no gravity/steering) while
 ## the cable stays live; LMB cranks along it. Cleared on every exit path.
 var is_wire_hanging: bool = false
+var _test_keep_wire_hang: bool = false
 var grapple_target: Vector3 = Vector3.ZERO
 var _is_cranking: bool = false
 var _crank_elapsed: float = 0.0
@@ -1243,6 +1244,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sens)
 		head.rotation.x = clampf(head.rotation.x + event.relative.y * mouse_sens * y_dir, deg_to_rad(-80), deg_to_rad(80))
 		return
+	# #254: releasing primary_action while staggered or in a modal must still
+	# detach a connected wire hang / crank so the player is never stranded.
+	if event.is_action_released("primary_action"):
+		if is_wire_hanging:
+			_detach_wire_hang()
+		elif _is_cranking:
+			_end_wire_crank(false)
 	# Downed: camera look above stays live; everything else is blocked.
 	if not can_act():
 		return
@@ -1766,6 +1774,8 @@ func _physics_process(delta: float) -> void:
 	# mirror the shipped effect (nothing runs under the overlay). Look is
 	# handled above so a modal that keeps look still turns the camera.
 	if _is_gameplay_modal_open():
+		if is_wire_hanging and not Input.is_action_pressed("primary_action") and not _test_keep_wire_hang:
+			_detach_wire_hang()
 		velocity.x = move_toward(velocity.x, 0.0, 40.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 40.0 * delta)
 		if not is_on_floor():
@@ -1816,6 +1826,8 @@ func _physics_process(delta: float) -> void:
 	_tick_wire_crank(delta, false)
 	# LMB 0.2 s hold -> GA_Hotwire_Child_Launch travel.
 	_tick_wire_launch(delta)
+	if is_wire_hanging and not _is_cranking and not _test_keep_wire_hang and not Input.is_action_pressed("primary_action"):
+		_detach_wire_hang()
 
 	# Cable hang: hold the attach point with no gravity or steering. The crank
 	# tick above already performed any collision-safe along-cable movement and
@@ -2267,6 +2279,7 @@ func _begin_wire_crank() -> void:
 		# Grounded crank channel: a fresh press restarts the 6 s reward.
 		_crank_elapsed = 0.0
 		crank_progress = 0.0
+	_test_keep_wire_hang = false
 	_is_cranking = true
 	_set_fp_tool_swing_suppressed(true)
 	fp_swing_t = 0.0
@@ -2307,6 +2320,8 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	if not _is_cranking:
 		return
 	var holding: bool = force_holding or Input.is_action_pressed("primary_action")
+	if holding:
+		_test_keep_wire_hang = false
 	if not holding or equipped_tool != "zipwire" or is_mantling or is_wall_climbing or not can_act():
 		# Releasing LMB while hanging detaches from the cable (no strand):
 		# stop the crank presentation and let gravity apply.
@@ -2369,6 +2384,7 @@ func _finish_wire_hang_arrival() -> void:
 	else:
 		horiz = -global_transform.basis.z
 	is_wire_hanging = false
+	_test_keep_wire_hang = false
 	_wire_arrival_grace = 0.0
 	_wire_hang_travel_speed = 0.0
 	velocity = horiz * 1.5 + Vector3.UP * 2.0
@@ -2385,6 +2401,7 @@ func _detach_wire_hang() -> void:
 	_set_fp_tool_swing_suppressed(false)
 	_is_cranking = false
 	is_wire_hanging = false
+	_test_keep_wire_hang = false
 	_wire_arrival_grace = 0.0
 	_wire_hang_travel_speed = 0.0
 	_crank_elapsed = 0.0
@@ -2399,6 +2416,7 @@ func _exit_wire_states() -> void:
 		_end_wire_crank()
 	_set_fp_tool_swing_suppressed(false)
 	is_wire_hanging = false
+	_test_keep_wire_hang = false
 	_wire_arrival_grace = 0.0
 	_wire_hang_travel_speed = 0.0
 	_crank_elapsed = 0.0
@@ -3341,8 +3359,15 @@ func _perform_hold_action() -> void:
 
 
 func _get_nearest_ko_guard() -> Node:
-	if GameState.thief_id != "chameleon":
+	if GameState.thief_id != "chameleon" or disguise_active:
 		return null
+	var nearest_i: Node = get_nearest_interactable()
+	if nearest_i != null:
+		if nearest_i.has_method("has_carried_item") and bool(nearest_i.call("has_carried_item")):
+			return null
+		var owner_g: Variant = nearest_i.get("owner_guard")
+		if owner_g is Node and is_instance_valid(owner_g as Node):
+			return null
 	var best: Node = null
 	var best_d: float = DISGUISE_STEAL_RANGE
 	var fwd: Vector3 = Vector3.ZERO
@@ -3351,6 +3376,8 @@ func _get_nearest_ko_guard() -> Node:
 		fwd = -cam.global_transform.basis.z
 	for g: Node in get_tree().get_nodes_in_group("guards"):
 		if not (g is Node3D):
+			continue
+		if bool(g.get_meta("_disguise_stripped", false)):
 			continue
 		var guard_node: Node3D = g as Node3D
 		var guard_state: int = int(g.get("state"))
@@ -3365,14 +3392,19 @@ func _get_nearest_ko_guard() -> Node:
 			var flat_to: Vector3 = Vector3(to_guard.x, 0.0, to_guard.z).normalized()
 			if flat_fwd.length() > 0.1 and flat_to.length() > 0.1 and flat_fwd.dot(flat_to) < -0.2 and d > 1.2:
 				continue
+		if d < INTERACT_RANGE and g.has_method("has_carried_item") and bool(g.call("has_carried_item")):
+			return null
 		best_d = d
 		best = g
 	return best
 
 
 func _try_steal_disguise(guard: Node) -> bool:
-	if guard == null:
+	if guard == null or not is_instance_valid(guard):
 		return false
+	if disguise_active or bool(guard.get_meta("_disguise_stripped", false)):
+		return false
+	guard.set_meta("_disguise_stripped", true)
 	disguise_active = true
 	disguise_integrity = 100.0
 	disguise_ttl = DISGUISE_ACTIVE_TIME
@@ -3944,6 +3976,8 @@ func apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = 
 	dash_timer = 0.0
 	dodge_active = false
 	dodge_timer = 0.0
+	if is_wire_hanging or _is_cranking:
+		_detach_wire_hang()
 	# PR #350: a stagger ends the controlled descent through _end_climb_down
 	# so the fall_immunity metadata clears with the flag. Clearing only the
 	# flag left stale immunity: the next free-fall landing skipped damage.
@@ -5720,14 +5754,6 @@ func _update_thief_vision() -> void:
 	thief_vision = thief_vision_on
 	if not is_inside_tree():
 		return
-	# #341: guards belong to both "thief_vision_highlight" and "guards", and
-	# both layers save/restore material_overlay in LIFO order. Enable applies
-	# category highlight then guard silhouette; disable must unwind in reverse
-	# (guard silhouette first, then category highlight) so guards never retain
-	# the red category overlay after Thief Vision turns off.
-	if not thief_vision_on:
-		for g: Node in get_tree().get_nodes_in_group("guards"):
-			XrayOverlay.set_guard_silhouette(g, false)
 	for n: Node in get_tree().get_nodes_in_group("thief_vision_highlight"):
 		if n.has_method("set_xray_highlight"):
 			n.call("set_xray_highlight", thief_vision_on, "")
@@ -5735,12 +5761,6 @@ func _update_thief_vision() -> void:
 			n.call("set_highlighted", thief_vision_on)
 		elif n.has_method("set_highlight"):
 			n.call("set_highlight", thief_vision_on)
-	# INF-H04 (KF069): the emerald X-ray guard silhouette shares the same
-	# astral/Vistara toggle as the loot/clue highlights, giving the previously
-	# dead static API a gameplay caller.
-	if thief_vision_on:
-		for g: Node in get_tree().get_nodes_in_group("guards"):
-			XrayOverlay.set_guard_silhouette(g, true)
 
 
 # ---------------------------------------------------------------------------
@@ -5777,6 +5797,7 @@ func test_tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 ## Test seam: exit the wire-crank channel (keep_hang holds the cable).
 func test_end_wire_crank(keep_hang: bool = false) -> void:
 	_end_wire_crank(keep_hang)
+	_test_keep_wire_hang = keep_hang and is_wire_hanging
 
 
 ## Test seam: refresh zipwire cable visibility/transform.

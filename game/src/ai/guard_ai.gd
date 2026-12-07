@@ -317,6 +317,7 @@ var _roster_row: Dictionary = {}
 var ranged_accuracy_stacks: int = 0
 var _accuracy_age_s: float = 0.0
 var combat_role: String = ""
+var _role_prune_timer: float = 0.0
 var last_ranged_damage: float = 0.0
 var _ranged_hits: int = 0
 var _body_scan_timer: float = 0.0
@@ -1381,6 +1382,8 @@ func _set_state(new_state: int) -> void:
 	# P1 sticky de-escalation: state_timer was set manually at every call
 	# site, so one miss = stale-timer leak. Central reset (callers overwrite).
 	state_timer = 0.0
+	if previous_state == Alertness.COMBAT and new_state != Alertness.COMBAT:
+		_release_combat_role()
 	# P1 ally-revive strand: escalating mid-revive left _revive_target set with
 	# no reset path (the old early return skipped cleanup). Clear on leaving
 	# the calm set (UE GA_SyncedAbility_Revive channel breaks on alert).
@@ -1574,6 +1577,10 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_tick_regen(delta)
+	_role_prune_timer -= delta
+	if _role_prune_timer <= 0.0:
+		_role_prune_timer = 0.25
+		ReactionRoles.prune(Time.get_ticks_msec())
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	_regen_blackout = maxf(0.0, _regen_blackout - delta)
 	_seconds_in_state += delta
@@ -1756,6 +1763,7 @@ func _move_ai(delta: float, player: CharacterBody3D) -> void:
 ## target is inside the damage curve's 20 m extent with line of sight, and back
 ## off when the player closes inside the band minimum.
 func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
+	ReactionRoles.prune(Time.get_ticks_msec())
 	var to_player: Vector3 = player.global_position - global_position
 	var dist: float = to_player.length()
 	# "Melee up close" (ST_Subtree_Combat Chaser branch) applies to every role:
@@ -1826,6 +1834,11 @@ func _combat_role(player: CharacterBody3D, wants_chaser: bool) -> String:
 	var key: String = "combat:%d" % player.get_instance_id()
 	combat_role = ReactionRoles.claim_combat(key, get_instance_id(), Time.get_ticks_msec(), wants_chaser)
 	return combat_role
+
+
+func _release_combat_role() -> void:
+	combat_role = ""
+	ReactionRoles.release_combat(get_instance_id())
 
 
 ## Fire one authored ranged attack: damage from the distance curve, accuracy
@@ -2275,6 +2288,7 @@ func apply_damage(dmg: float) -> void:
 func knock_out(duration_override: float = -1.0) -> void:
 	if state == Alertness.KNOCKED_OUT:
 		return
+	_release_combat_role()
 	_set_state(Alertness.KNOCKED_OUT)
 	# W8 `GuardDowned` (RE-I-12): a downed guard is a Heavy *visual* stimulus
 	# (DT_StimProperties), so the body joins the group other guards scan.

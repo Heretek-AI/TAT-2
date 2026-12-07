@@ -5529,6 +5529,7 @@ func _tick_respawn_hold(delta: float) -> void:
 	if player != null and player.get("is_downed") == false:
 		_respawn_pending = false
 		_respawn_hold_t = 0.0
+		_clear_safe_room_silhouettes()
 		_refresh_respawn_prompt()
 		return
 	_refresh_respawn_prompt()
@@ -5707,6 +5708,7 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 	_respawn_pending = false
 	_respawn_hold_t = 0.0
 	_respawn_delay_t = -1.0
+	_clear_safe_room_silhouettes()
 	if hud != null and hud.has_method("set_respawn_prompt"):
 		hud.call("set_respawn_prompt", false, false)
 	# Lead probe 2026-11-25: the pre-consolidation escape path called
@@ -5810,6 +5812,7 @@ const GUARD_SAFE_ROOM_EYE_M: float = 1.4
 const RESPAWN_SPAWN_CHEST_M: float = 1.0
 var _respawn_pending: bool = false
 var _respawn_hold_t: float = 0.0
+var _safe_room_silhouette_guards: Array[Node] = []
 ## Steam 5 s arming (SF-01, #333): the hold prompt opens when 5 s of bleed-out
 ## remain, not when the 10 s authored window expires. Armed by
 ## `_on_player_downed_started`, ticked in `_process`.
@@ -5864,7 +5867,7 @@ func _enter_respawn_loop() -> void:
 		elif hud.has_method("show_toast"):
 			for line: String in _last_ko_toasts:
 				hud.call("show_toast", line)
-		_refresh_respawn_prompt()
+	_refresh_respawn_prompt()
 	print("TAT-2 knockout: count=%d dropped=%d state=playing (respawn loop)" % [GameState.knockout_count, dropped.size()])
 
 
@@ -5892,62 +5895,108 @@ func _knockout_toast_lines(player_name: String, dropped: Array, quest_reverted: 
 	return lines
 
 
-## Steam safe-room disperse block (SF-01, KF068): while the respawn window is
-## open, an enemy inside the safe room blocks the hold prompt.
+func _safe_room_center() -> Vector3:
+	if _have_run_spawn:
+		return _run_spawn_pos
+	if player != null and (player is Node3D):
+		return (player as Node3D).global_position
+	return Vector3.ZERO
+
+
+func _is_guard_blocking_safe_room(gn: Node, center: Vector3, w3d: World3D) -> bool:
+	if gn == null or not is_instance_valid(gn) or not (gn is Node3D):
+		return false
+	var guard_3d: Node3D = gn as Node3D
+	# A knocked-out guard is not an enemy presence: read the authored
+	# alert snapshot (`KNOCKED_OUT`) rather than probing for methods
+	# the guard script never defines.
+	if gn.has_method("get_alert_state"):
+		var alert: Variant = gn.call("get_alert_state")
+		if alert is Dictionary and str((alert as Dictionary).get("state", "")) == "KNOCKED_OUT":
+			return false
+	if (guard_3d.global_position - center).length() > SAFE_ROOM_CLEAR_RADIUS_M:
+		return false
+	# H-H20: a guard on another floor is not inside this safe room.
+	if absf(guard_3d.global_position.y - center.y) > SAFE_ROOM_SAME_FLOOR_M:
+		return false
+	# H-H20: a guard behind a wall/pillar does not see into the safe room.
+	# The ray only tests world geometry (layer 1) and excludes the guard and
+	# the player body, so cover works while a guard in the same room still
+	# blocks. No world (headless seam) keeps the conservative distance rule.
+	if w3d != null:
+		var from_pos: Vector3 = guard_3d.global_position + Vector3(0.0, GUARD_SAFE_ROOM_EYE_M, 0.0)
+		var to_pos: Vector3 = center + Vector3(0.0, RESPAWN_SPAWN_CHEST_M, 0.0)
+		if from_pos.distance_to(to_pos) > 0.05:
+			var exclude: Array[RID] = []
+			if gn is CollisionObject3D:
+				exclude.append((gn as CollisionObject3D).get_rid())
+			if player is CollisionObject3D:
+				exclude.append((player as CollisionObject3D).get_rid())
+			var sight: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1, exclude)
+			if not w3d.direct_space_state.intersect_ray(sight).is_empty():
+				return false
+	return true
+
+
+func _clear_safe_room_silhouettes() -> void:
+	for prev_g: Node in _safe_room_silhouette_guards:
+		if prev_g != null and is_instance_valid(prev_g):
+			XrayOverlay.set_guard_silhouette(prev_g, false)
+	_safe_room_silhouette_guards.clear()
+	if is_inside_tree():
+		var tree := get_tree()
+		if tree != null:
+			for g: Variant in tree.get_nodes_in_group("guards"):
+				if g is Node and is_instance_valid(g as Node):
+					XrayOverlay.set_guard_silhouette(g as Node, false)
+
+
+## Steam safe-room disperse block (SF-01, KF068/KF069): while the respawn window
+## is open, an enemy inside the safe room blocks the hold prompt and gets the
+## translucent emerald silhouette.
 func is_respawn_blocked() -> bool:
-	if respawn_block_override == 1:
-		return true
 	if respawn_block_override == 0:
+		_clear_safe_room_silhouettes()
 		return false
 	if not is_inside_tree():
-		return false
+		_clear_safe_room_silhouettes()
+		return respawn_block_override == 1
 	var tree := get_tree()
 	if tree == null:
-		return false
-	var center: Vector3 = _run_spawn_pos if _have_run_spawn else Vector3.ZERO
-	if not _have_run_spawn and player != null and (player is Node3D):
-		center = (player as Node3D).global_position
+		_clear_safe_room_silhouettes()
+		return respawn_block_override == 1
+	var center: Vector3 = _safe_room_center()
+	var w3d: World3D = get_world_3d()
+	var apply_silhouettes: bool = _respawn_pending and GameState.state == "playing"
+	var next_blocking: Array[Node] = []
+	var blocked: bool = false
 	for g: Variant in tree.get_nodes_in_group("guards"):
-		if not (g is Node3D):
+		if not (g is Node) or not is_instance_valid(g as Node):
 			continue
 		var gn: Node = g as Node
-		var guard_3d: Node3D = g as Node3D
-		# A knocked-out guard is not an enemy presence: read the authored
-		# alert snapshot (`KNOCKED_OUT`) rather than probing for methods
-		# the guard script never defines.
-		if gn.has_method("get_alert_state"):
-			var alert: Variant = gn.call("get_alert_state")
-			if alert is Dictionary and str((alert as Dictionary).get("state", "")) == "KNOCKED_OUT":
-				continue
-		if ((guard_3d.global_position - center).length() > SAFE_ROOM_CLEAR_RADIUS_M):
-			continue
-		# H-H20: a guard on another floor is not inside this safe room.
-		if absf(guard_3d.global_position.y - center.y) > SAFE_ROOM_SAME_FLOOR_M:
-			continue
-		# H-H20: a guard behind a wall/pillar does not see into the safe room.
-		# The ray only tests world geometry (layer 1) and excludes the guard and
-		# the player body, so cover works while a guard in the same room still
-		# blocks. No world (headless seam) keeps the conservative distance rule.
-		var w3d: World3D = get_world_3d()
-		if w3d != null:
-			var from_pos: Vector3 = guard_3d.global_position + Vector3(0.0, GUARD_SAFE_ROOM_EYE_M, 0.0)
-			var to_pos: Vector3 = center + Vector3(0.0, RESPAWN_SPAWN_CHEST_M, 0.0)
-			if from_pos.distance_to(to_pos) > 0.05:
-				var exclude: Array[RID] = []
-				if gn is CollisionObject3D:
-					exclude.append((gn as CollisionObject3D).get_rid())
-				if player is CollisionObject3D:
-					exclude.append((player as CollisionObject3D).get_rid())
-				var sight: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1, exclude)
-				if not w3d.direct_space_state.intersect_ray(sight).is_empty():
-					continue
+		var guard_blocks: bool = _is_guard_blocking_safe_room(gn, center, w3d)
+		if guard_blocks:
+			blocked = true
+		if apply_silhouettes:
+			XrayOverlay.set_guard_silhouette(gn, guard_blocks)
+			if guard_blocks:
+				next_blocking.append(gn)
+	if apply_silhouettes:
+		for prev_g: Node in _safe_room_silhouette_guards:
+			if prev_g != null and is_instance_valid(prev_g) and not next_blocking.has(prev_g):
+				XrayOverlay.set_guard_silhouette(prev_g, false)
+		_safe_room_silhouette_guards = next_blocking
+	else:
+		_clear_safe_room_silhouettes()
+	if respawn_block_override == 1:
 		return true
-	return false
+	return blocked
 
 
 func _refresh_respawn_prompt() -> void:
+	var blocked: bool = is_respawn_blocked()
 	if hud != null and hud.has_method("set_respawn_prompt"):
-		hud.call("set_respawn_prompt", _respawn_pending, _respawn_pending and is_respawn_blocked())
+		hud.call("set_respawn_prompt", _respawn_pending, _respawn_pending and blocked)
 
 
 ## Steam hold-to-respawn (SF-01, KF055/KF068). Blocked while an enemy is inside
@@ -5964,6 +6013,7 @@ func try_respawn() -> bool:
 		return false
 	_respawn_pending = false
 	_respawn_hold_t = 0.0
+	_clear_safe_room_silhouettes()
 	if player != null:
 		if _have_run_spawn and (player is Node3D):
 			(player as Node3D).global_position = _run_spawn_pos
@@ -6177,6 +6227,7 @@ func _exit_tree() -> void:
 	VfxManager.cleanup_static_caches()
 	GuardAnimationLibrary.cleanup_static_caches()
 	ArtNouveauTheme.cleanup_static_caches()
+	_clear_safe_room_silhouettes()
 	XrayOverlay.clear_static_caches()
 	(load("res://src/core/weather_profile.gd") as GDScript).cleanup_static_caches()
 	(load("res://src/core/weather_visuals.gd") as GDScript).cleanup_static_caches()

@@ -92,6 +92,8 @@ static var _mode_warned: bool = false
 
 
 ## `TAT2_AEM=fixed|model|meter`. Unset/unknown -> fixed (today's behaviour).
+## DEFERRED (wave3-visual): flipping the default to model/meter needs GPU
+## capture proof of the adapted exposure; do not flip blindly.
 static func mode() -> String:
 	var raw: String = OS.get_environment("TAT2_AEM").strip_edges().to_lower()
 	if raw == "":

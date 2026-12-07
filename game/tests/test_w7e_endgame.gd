@@ -495,8 +495,14 @@ func _initialize() -> void:
 	_check(main_str == "55:00" and main_warn == "",
 		"S5.10a main HUD countdown reads 55:00 with no door warning",
 		"S5.10a main='%s' warn='%s'" % [main_str, main_warn])
-	_check(end_str == "20:00" and end_warn.find("MAGIC DOOR") >= 0 and end_warn.find("20:00") >= 0,
-		"S5.10b endgame HUD countdown reads 20:00 with the door warning",
+	# Rule-3 proof (wave3-visual): no authored banner row exists for the old
+	# invented "THE MAGIC DOOR IS OPEN -- ... BEFORE IT COLLAPSES" PORT COPY
+	# (ST_Toasts carries only MatchEnd_5m..2m threshold toasts; ST_EscapeNames
+	# GH.secondfloor = "2nd Floor Exit"). The banner therefore shows only the
+	# routed authored escape name + timer.
+	_check(end_str == "20:00" and end_warn == "2ND FLOOR EXIT 20:00"
+		and end_warn.find("MAGIC DOOR") < 0 and end_warn.find("COLLAPSE") < 0,
+		"S5.10b endgame banner is authored escape name + 20:00 timer only",
 		"S5.10b endgame='%s' warn='%s'" % [end_str, end_warn])
 	_check(door_lbl != null and door_lbl.visible and door_lbl.text == end_warn,
 		"S5.10c endgame door banner is visible with the warning text",

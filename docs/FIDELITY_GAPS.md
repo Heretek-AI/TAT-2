@@ -2416,3 +2416,26 @@ Explicitly deferred (parser/visual HIGH findings; do not claim parity):
 - Parser: generic GA/GE parser absent (105 abilities hand-copied per-constant); Niagara graphs untranslated (ParameterData names only); AnimNotify payloads name-only (1,734) and BlendSpace/AnimBP unparsed; UMG layouts parsed-not-consumed (225 widgets, 0 runtime consumers); StateTree shadow-only (1/17 emitters live); materials 1,132 params passed through unused; collision convex index_data excluded; eval_curve always-lerp ignoring InterpMode; parser_coverage census only 2/30 producers; StringTables 57 census vs 54 generated unexplained.
 - Visual: authored Xbox glyph sheet unused (procedural badges, #338); toast panel reconstruction; endgame gold door banner PORT COPY; 14 untextured exact-white tints; exposure AEM opt-in vs fixed 1.15 default; IBL off default; GI bubble budget substitute (#91 HARD_LIMIT stands); volumetric cone port-authored vs KF074 gradient; smoke warm-rim tint; Niagara billboard collapse (#279); fog port scales; lockpick stand-in hands.
 These require producer/runtime work beyond this audit-fix PR and must not be described as shipped parity until implemented with probes.
+
+## Wave3 Visual (2026-12-07, lane `feat/wave3-visual`)
+
+Closed in-lane (targeted suites fail-pre -> post; see commit):
+- Xbox pad glyphs now crop the authored sheet regions
+  (`S_Controller_Xbox_*` BakedSourceUV into `T_Icon_Controls_XBox`, 12 distinct
+  sprites / 14 DT rows) via `InputGlyphs.XBOX_SPRITE_REGIONS`; procedural
+  badges remain only as the missing-sheet fallback (PORT_DECISION #338 label
+  retained at the definition in `input_glyphs.gd`).
+- Endgame door banner: invented PORT COPY removed; banner now shows only the
+  routed authored escape name (`ST_EscapeNames` via `_endgame_escape_name`)
+  plus the MM:SS countdown. No authored banner row exists (ST_Toasts carries
+  only MatchEnd_5m..2m threshold toasts).
+- Smoke `warm_rim` neutralized to strength 0 at the neutral body tint
+  (KF042 opaque grey-white plume; authored materials are MSM_Unlit);
+  alpha ceiling 0.95 unchanged.
+
+Explicitly deferred (do not flip blindly):
+- Exposure/IBL defaults unchanged (`TAT2_AEM=fixed` 1.15, `TAT2_IBL=off`).
+  AEM model/meter and IBL ambient enablement need serialized GPU capture
+  proof of adapted exposure / IBL ambient in the relevant maps; annotated
+  DEFERRED at `auto_exposure.mode()` and `cubemap_loader.mode()`. Full-gate
+  and GPU-capture verification were not run in this lane.

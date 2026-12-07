@@ -6939,17 +6939,20 @@ func _initialize() -> void:
 		var w6_far_send: bool = bool(w6_nm.call("broadcast_player_state", Vector3(6000.0, 0.0, 0.0), 0.0, false, "chameleon"))
 		var w6_send_delta: int = int(w6_nm.get("broadcast_send_count")) - w6_count0
 		# RE-N-18: prove the controller publishes instead of reading its source
-		# text. A bare ThiefCharacter (never added to the tree, so `_ready` and
-		# the GLB load never run) is driven through its own 20 Hz tick and the
-		# transport's send counter is the observation.
+		# text. A ThiefCharacter parented into the tree (#385: the tick guards
+		# on is_inside_tree(), so a bare out-of-tree instance must stay silent)
+		# is driven through its own 20 Hz tick and the transport's send
+		# counter is the observation.
 		w6_nm.set("_last_broadcast_msec", -100000)
 		var w6_tick0: int = int(w6_nm.get("broadcast_send_count"))
 		var w6_thief: Node = (load("res://src/player/thief_character.gd") as GDScript).new() as Node
+		root.add_child(w6_thief)
 		w6_thief.call("_tick_coop_broadcast", 0.06)
 		var w6_tick_sent: bool = int(w6_nm.get("broadcast_send_count")) == w6_tick0 + 1
 		w6_thief.call("_tick_coop_broadcast", 0.01)
 		var w6_tick_gated: bool = int(w6_nm.get("broadcast_send_count")) == w6_tick0 + 1
-		w6_thief.free()
+		w6_thief.queue_free()
+		await process_frame
 		w6_nm.set("is_coop", false)
 		var w6_solo0: int = int(w6_nm.get("broadcast_send_count"))
 		var w6_solo_thief: Node = (load("res://src/player/thief_character.gd") as GDScript).new() as Node

@@ -1533,16 +1533,19 @@ func _refresh_light_sector() -> void:
 			continue
 		# #365: match LightProbe.sample_visibility so the HUD sector and the
 		# stealth light level agree: a spot only lights inside its cone
-		# (forward = -basis.z, half-angle spot_angle), and world geometry
-		# between the light and the eye occludes it (mask 1).
+		# (forward = -basis.z, half-angle spot_angle, cone test at the probe's
+		# feet sample point), and world geometry occludes it at the probe's
+		# eye-offset endpoint (mask 1).
 		if l is SpotLight3D:
 			var spot_fwd: Vector3 = -(l as SpotLight3D).global_transform.basis.z
 			if spot_fwd.length_squared() > 0.000001:
 				var cos_limit: float = cos(deg_to_rad((l as SpotLight3D).spot_angle))
-				if spot_fwd.normalized().dot(-to_light / dist) < cos_limit:
+				var to_feet: Vector3 = global_position - l.global_position
+				if to_feet.length_squared() > 0.000001 and spot_fwd.normalized().dot(to_feet.normalized()) < cos_limit:
 					continue
+		# Occlusion endpoint matches LightProbe EYE_OFFSET_M (0.9 m).
 		var oq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			l.global_position, eye, 1, [get_rid()])
+			l.global_position, global_position + Vector3.UP * 0.9, 1, [get_rid()])
 		if not get_world_3d().direct_space_state.intersect_ray(oq).is_empty():
 			continue
 		var falloff: float = 1.0 - clampf(dist / max_range, 0.0, 1.0)

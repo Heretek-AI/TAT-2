@@ -418,13 +418,17 @@ func _test_254_zipwire_release() -> void:
 	ev.pressed = false
 	player.call("_unhandled_input", ev)
 	Input.action_release("primary_action")
+	var held_after_release: bool = bool(player.get("is_wire_hanging"))
 	player.set_physics_process(false)
 	player.call("_physics_process", 0.016)
 	await process_frame
 	var vel: Vector3 = player.get("velocity") as Vector3
 	var held: bool = bool(player.get("is_wire_hanging"))
-	_check(vel.y != 0.0 or held or bool(player.call("is_on_floor")),
-		"#254 LMB release mid-hang: falling or still held, never frozen (vel.y=%.3f held=%s)" % [
+	_check(not held_after_release,
+		"#254 release detaches the wire hang immediately",
+		"#254 wire hang persists after release (held=%s)" % str(held_after_release))
+	_check(vel.y < 0.0 or bool(player.call("is_on_floor")),
+		"#254 LMB release mid-hang: falling after detach, never frozen (vel.y=%.3f held=%s)" % [
 			vel.y,
 			str(held),
 		],

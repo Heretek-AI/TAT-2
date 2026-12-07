@@ -1,4 +1,17 @@
 {
+  "parse_curves": {
+    "reviewed": {
+      "AdjustBrightness": "Wave3 census: authored CurveLinearColor asset scalar on C_Sky_Gradient (0.03); parse_curves emits the FloatCurves channels only and no runtime consumer reads asset-level Adjust* fields (no hits in game/src). Carried with tracked reason.",
+      "AdjustSaturation": "Wave3 census: authored CurveLinearColor asset scalar on C_Sky_Gradient (0.0); parse_curves emits the FloatCurves channels only and no runtime consumer reads asset-level Adjust* fields (no hits in game/src). Carried with tracked reason.",
+      "AdjustVibrance": "Wave3 census: authored CurveLinearColor asset scalar on C_Sky_Gradient (1.0); parse_curves emits the FloatCurves channels only and no runtime consumer reads asset-level Adjust* fields (no hits in game/src). Carried with tracked reason.",
+      "bIsEventCurve": "Wave3 census: event-curve flag on 3 nested Blueprint curve sub-object defaults (first: BP_Automobile_AlarmBase); nested curves are indexed in curves.json and never emitted as tables, and no standalone curve asset carries the flag. Carried with tracked reason."
+    },
+    "unreviewed_baseline": {
+      "count": 0,
+      "names": [],
+      "note": "Wave3 (2026-12-07): initial parse_curves census — key/channel fields are fully copied (zero ignored); only the 4 reviewed curve-level properties above remain unemitted."
+    }
+  },
   "parse_devices": {
     "reviewed": {
       "SlideDistance": "H-H28 Wave 4: emitted per vault variant from the merged class CDO (single -300 cm, double -275 cm) and as metric slide_distance_m; family default derived from BP_VaultDoor_Sliding_C TimelineTemplate.TimelineLength=8.0 (all four authored variants). tools/parse_devices.py family_defaults.",

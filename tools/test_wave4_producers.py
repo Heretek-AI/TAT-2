@@ -26,7 +26,7 @@ Authored citations under test
          DT_HearingStimProperties.json (ProjectileImpact MaxRange 1500 cm).
   H-H26  DefaultGame.ini [TATProgressionSettings] XP awards incl.
          CoopXPMultiplier=1.5, [TATLootSettings] DefaultLootSlotSize [1,1,3]
-         (index-to-tier mapping unproven: no ETATLootType enum dump).
+         (Wave 3: index-to-tier resolved by ETATLootType order).
   H-H27  QG_OldManor_LootTheRoom.json (Node_16=4000, Node_15=6000,
          Node_17=8000 -> ladder [4000,6000,8000]),
          DT_Missions_OldManor.json Mission.OldManor.LootTheRoom (4500/1800/1500),
@@ -266,8 +266,9 @@ def test_h26() -> None:
     )
     check(
         slots["default_loot_slot_size"] == [1, 1, 3]
-        and slots["index_to_tier"].startswith("unproven"),
-        "H-H26 slot array is [1,1,3] with the mapping unproven",
+        and slots["index_to_tier"].startswith("ETATLootType order")
+        and slots["authored_by_tier"] == {"major": 3, "minor": 1, "none": 1},
+        "H-H26 slot array is [1,1,3] mapped by ETATLootType order (Wave3)",
         repr(slots),
     )
     loot_lines = _ini_section_text("/Script/TAT.TATLootSettings")
@@ -303,8 +304,11 @@ def test_h26() -> None:
     )
     check(
         payload["slot_cost_port"] == {"minor": 1, "major": 3, "quest": 1}
-        and "RETAINED port default" in payload["slot_cost_basis"]["status"],
-        "H-H26 slot_cost_port retained with the authored basis recorded",
+        and "AUTHORED" in payload["slot_cost_basis"]["status"]
+        and payload["slot_cost_basis"]["ini_default_loot_slot_size"]["authored_by_tier"]
+        == {"major": 3, "minor": 1, "none": 1}
+        and "major_slot_cost" not in payload["port_decisions"],
+        "H-H26/Wave3 slot_cost_port minor+major authored via ETATLootType ini indices",
     )
 
     coop = json.loads(

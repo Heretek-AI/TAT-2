@@ -9,16 +9,14 @@ const ProgressionScript := preload("res://src/core/progression.gd")
 ## state (GameState.carried_loot); LootInventory owns the rules, the save file
 ## only ever sees the payout summary (SaveSystem v8).
 ##
-## Port decisions (no authored value exists for these):
-##   * a major item occupies 3 of the 12 slots, minor/quest 1 each. The authored
-##     row cost is 1/1/1 (`DT_LootInfo_*.SlotSizeOverride` = 1 with
-##     `UseSlotSizeOverride=false` everywhere), so `major = 3` is an explicit
-##     port capacity decision (recorded in loot_settings.json
-##     "port_decisions.major_slot_cost") and `minor`/`quest` follow the authored
-##     row. `DefaultGame.ini DefaultLootSlotSize = 1/1/3` exists but no producer
-##     reads it and no shipped call site is proven (RE-K-02); it is not the
-##     provenance of the 3. Capacity refusals are therefore a port-tuned
-##     timing, not authored.
+## Slot costs (authored, Wave 3):
+##   * a major item occupies 3 of the 12 slots, minor 1: `DefaultGame.ini
+##     [TATLootSettings] DefaultLootSlotSize[0..2] = 1/1/3`, indexed by
+##     ETATLootType (None=0, MinorLoot=1, MajorLoot=2), emitted as
+##     `slot_cost_port` by tools/parse_settings.py. The DT row
+##     `SlotSizeOverride = 1` is the unused override
+##     (`UseSlotSizeOverride=false` everywhere), not the cost. Quest has no
+##     ETATLootType member, so the port quest tier keeps cost 1.
 ##   * the cap (12, BP_TATPlayerState.InventorySlotMaxCapacity) IS authored.
 ##   * a picked-up actor stays visible for the authored 1.0 s loot-bag pickup
 ##     beat (BP_LootBagActor._minInteractDuration) instead of vanishing in the

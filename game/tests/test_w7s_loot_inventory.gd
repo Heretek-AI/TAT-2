@@ -362,13 +362,21 @@ func _check_payout(problems: Array[String]) -> void:
 	_expect(problems, int(capture.get("money_taken", -1)) == 250, "89.73 capture MoneyTaken != stashed 250")
 	_expect(problems, int(capture.get("reward", -1)) == 0, "89.74 capture paid a contract reward")
 
-	# No difficulty multiplier is applied anywhere in the payout.
+	# D16: the authored DifficultyToLootMultiplier (Easy 1 / Normal 2 /
+	# Hard 3; generated project_settings.json tat_tuning TATLootSettings,
+	# ordinal join in progression.gd) scales loot value in the payout.
+	# Pickup-time scaling was verified absent (carry() banks the raw face
+	# value), so build_payout is the application point. This replaces the
+	# former "no difficulty multiplier" expectation, which contradicted the
+	# authored table. Staged numbers: kept 1000, stashed 250, ghost x1.25,
+	# flat reward 1000 (not scaled): 2500 / 4000 / 5500.
 	var scores: Array[int] = []
 	for diff: int in [GameState.Difficulty.NOVICE, GameState.Difficulty.THIEF, GameState.Difficulty.MASTER_THIEF]:
 		GameState.difficulty = diff
 		var p: Dictionary = LootInventoryScript.build_payout("escape", {"objectives_complete": true, "match_id": "diff"})
 		scores.append(int(p.get("money_taken", 0)))
-	_expect(problems, scores.size() == 3 and scores[0] == scores[1] and scores[1] == scores[2], "89.75 difficulty changed the payout")
+	_expect(problems, scores == [2500, 4000, 5500], "89.75 difficulty loot multiplier wrong: %s (want [2500, 4000, 5500])" % str(scores))
+	GameState.difficulty = GameState.Difficulty.NOVICE
 
 	# Stealth behaviour stays explicit: spot but never chased = Shadow 1.10.
 	GameState.ever_spotted = true
@@ -396,4 +404,4 @@ func _check_payout(problems: Array[String]) -> void:
 	GameState.stashed_loot_value = 0
 	var legacy: Dictionary = LootInventoryScript.build_payout("escape", {"objectives_complete": false, "match_id": "legacy"})
 	_expect(problems, int(legacy.get("kept", 0)) == 500 and int(legacy.get("money_taken", 0)) == 625, "89.81 legacy staged payout != 625")
-	print("PASS: 89 payout (Original/Kept/Stashed/MoneyTaken, reward, binary keep, stealth, no difficulty)")
+	print("PASS: 89 payout (Original/Kept/Stashed/MoneyTaken, reward, binary keep, stealth, difficulty loot multiplier)")

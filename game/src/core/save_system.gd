@@ -413,6 +413,8 @@ func _default_payout_record() -> Dictionary:
 		"score": 0,
 		"money_taken": 0,
 		"stealth_mult": 1.0,
+		"loot_mult": 1.0,
+		"objectives_complete": false,
 		"capture": false,
 		"free_play": false,
 		"applied": false,
@@ -617,6 +619,8 @@ func _normalise_payout(incoming: Variant) -> Dictionary:
 	for key: String in ["original", "kept", "stashed", "reward", "score", "money_taken", "banked"]:
 		out[key] = maxi(_payout_int(src.get(key, 0)), 0)
 	out["stealth_mult"] = clampf(_payout_float(src.get("stealth_mult", 1.0)), 0.0, 16.0)
+	out["loot_mult"] = clampf(_payout_float(src.get("loot_mult", 1.0)), 0.0, 16.0)
+	out["objectives_complete"] = _payout_bool(src.get("objectives_complete", false))
 	out["capture"] = _payout_bool(src.get("capture", false))
 	out["free_play"] = _payout_bool(src.get("free_play", false))
 	out["applied"] = _payout_bool(src.get("applied", false))

@@ -12,6 +12,7 @@ signal objectives_updated()
 signal mission_letter_requested(title: String, intro_text: String)
 signal clue_facts_changed()
 signal knockout_count_changed(count: int)
+signal knockout_positions_changed(positions: Array)
 ## Emitted when a chambers vault door finishes its slide timeline (B1 #334).
 ## `vault_door.gd` notifies through this signal so `hud.gd` needs no B1 edit.
 signal vault_opened(door_id: String)
@@ -87,7 +88,7 @@ var active_thief_id: String:
 	set(value):
 		thief_id = value
 
-var state: String = "menu" # menu | hub | playing | paused | victory | failed
+var state: String = "menu" # menu | hub | playing | paused | victory | escaped | failed
 var elapsed_sec: float = 0.0
 var run_time_limit: float = 0.0 # main-phase match timer seconds; 0 = unlimited (FTUE/tutorial/expansion)
 ## W7E two-phase clock. `phase` is main until the objectives complete, then
@@ -157,10 +158,13 @@ var ever_spotted: bool = false
 var ever_chased: bool = false
 var takedowns: int = 0
 ## Steam full-mission knockout loop (SF-01, #333): knockouts never end the run.
-## Each KO increments this counter (the skull row beside the top-center
-## compass, KF056/KF067) and survives until reset_run. Stashed value is kept;
-## carried loot drops into the world via drop_carried_loot_for_knockout().
+## Each KO increments this counter and records its death position; the HUD
+## paints one compass skull POI per recorded death (BP_KOIndicator,
+## KF056/KF067 — shipped presentation is per-death POI markers with distance
+## labels, not a counter). Both survive until reset_run. Stashed value is
+## kept; carried loot drops into the world via drop_carried_loot_for_knockout().
 var knockout_count: int = 0
+var knockout_positions: Array[Vector3] = []
 var player_light_visibility: float = 0.2 # 0.0 shadow .. 1.0 bright
 
 
@@ -383,6 +387,7 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	ever_chased = false
 	takedowns = 0
 	knockout_count = 0
+	knockout_positions.clear()
 	player_light_visibility = 0.2
 	state = "playing"
 	state_changed.emit(state)
@@ -454,10 +459,15 @@ func notify_stash_changed() -> void:
 	stash_changed.emit(maxi(stashed_loot_value, 0))
 
 
-## Steam knockout loop (SF-01, #333): record one KO. The skull counter beside
-## the compass increments per KO (KF056); stashed value is untouched.
-func record_knockout() -> int:
+## Steam knockout loop (SF-01, #333): record one KO. The compass paints one
+## skull POI per recorded death (BP_KOIndicator, KF056); stashed value is
+## untouched. `position` defaults to a non-finite sentinel so legacy
+## position-less callers still count without inventing a death site.
+func record_knockout(position: Vector3 = Vector3.INF) -> int:
 	knockout_count = maxi(knockout_count, 0) + 1
+	if position.is_finite():
+		knockout_positions.append(position)
+		knockout_positions_changed.emit(knockout_positions.duplicate())
 	knockout_count_changed.emit(knockout_count)
 	return knockout_count
 

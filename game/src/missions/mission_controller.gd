@@ -325,6 +325,12 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 	var banked_record: Dictionary = SaveSystem.get_last_match()
 	GameState.last_payout = banked_record if not banked_record.is_empty() else payout.duplicate(true)
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
+	# D2: same getaway/mission-success split as _finish_run, read from the
+	# host's banked payout record (objectives_complete rides the record).
+	var client_objectives_done: bool = outcome == "escape" and bool(payout.get("objectives_complete", false))
+	contract_info["escaped"] = outcome == "escape"
+	contract_info["objectives_complete"] = client_objectives_done
+	contract_info["mission_success"] = client_objectives_done
 	if outcome == "escape":
 		# Unconditional: record_contract_complete() owns the
 		# run_credits_contract() gate internally. A free-play "Contract
@@ -333,7 +339,7 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 		# writing no completion row; a Cleanout/side-mission run records the
 		# no-XP outcome instead of vanishing silently.
 		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
-		GameState.state = "victory"
+		GameState.state = "victory" if client_objectives_done else "escaped"
 	else:
 		GameState.state = "failed"
 		if outcome == "timeout":
@@ -5710,12 +5716,20 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 	elif (GameState.last_payout as Dictionary).is_empty():
 		GameState.last_payout = payout
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
+	# D2: getaway and mission-success are separate shipped axes. An escape
+	# with incomplete objectives is escaped-but-unsuccessful ("escaped"),
+	# never "victory"; the payout reward gate above already pays 0 for it.
+	# (_on_extracted reaches this same finisher, so it is guarded too.)
+	var escaped: bool = outcome == "escape"
+	contract_info["escaped"] = escaped
+	contract_info["objectives_complete"] = objectives_done
+	contract_info["mission_success"] = escaped and objectives_done
 	if outcome == "escape":
 		# Unconditional for the same reason as _on_coop_run_resolved: the
 		# save owns the run_credits_contract() gate and records the no-credit
 		# run loudly instead of skipping the record.
 		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
-		GameState.state = "victory"
+		GameState.state = "victory" if objectives_done else "escaped"
 		_begin_escape_spectate()
 	else:
 		GameState.state = "failed"
@@ -5869,10 +5883,10 @@ func _enter_respawn_loop() -> void:
 	_play_knockout_gloat()
 	_respawn_delay_t = -1.0
 	var player_name: String = GameState.player_display_name()
-	GameState.record_knockout()
 	var ko_pos: Vector3 = _run_spawn_pos
 	if player != null and (player is Node3D):
 		ko_pos = (player as Node3D).global_position
+	GameState.record_knockout(ko_pos)
 	var result: Dictionary = GameState.drop_carried_loot_for_knockout()
 	var dropped: Array = result.get("dropped", [])
 	_dropped_cache = dropped

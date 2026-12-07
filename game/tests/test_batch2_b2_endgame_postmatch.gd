@@ -387,6 +387,7 @@ func _mission_flow_checks() -> void:
 		"mid": str(gs.get("active_mission_id")),
 		"free": bool(gs.get("free_play")), "clean": bool(gs.get("cleanout_run")),
 		"spotted": bool(gs.get("ever_spotted")),
+		"quest": bool(gs.get("quest_item_acquired")),
 		"run_id": str(gs.get("loot_run_id")),
 		"carried": (gs.get("carried_loot") as Array).duplicate(true),
 		"tracking": bool(gs.get("carried_tracking_active")),
@@ -430,6 +431,9 @@ func _mission_flow_checks() -> void:
 	gs.set("stashed_loot_value", 100)
 	gs.set("loot_value", 100)
 	gs.set("mission_objectives", [])
+	# D2 staging: an endgame escape follows completed objectives, so the
+	# empty-objectives legacy path needs the quest flag for victory.
+	gs.set("quest_item_acquired", true)
 	var mc2: Node = mc_script.new() as Node
 	mc2.set("contract_info", {})
 	mc2.set("hud", null)
@@ -456,6 +460,7 @@ func _mission_flow_checks() -> void:
 	gs.set("stashed_loot_value", int(snap["stashed"]))
 	gs.set("loot_value", int(snap["value"]))
 	gs.set("last_payout", snap["payout"])
+	gs.set("quest_item_acquired", bool(snap["quest"]))
 	ss.set("data", data_snap)
 	ss.set("_last_xp_award", xp_snap)
 	ss.set("path_override", "")

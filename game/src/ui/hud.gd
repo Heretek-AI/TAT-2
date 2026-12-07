@@ -288,8 +288,10 @@ var clue_toast_lbl: Label
 ## H-H15: token arming the cancellable clue-toast hide (see _arm_clue_toast_hide).
 var _clue_toast_token: int = 0
 var downed_lbl: Label
-## Steam knockout loop (SF-01, #333): skull death counter beside the compass
-## (KF056) + hold-to-respawn prompt (KF055/KF068) + safe-room block line.
+## Steam knockout loop (SF-01, #333): per-KO compass skull POI markers
+## (BP_KOIndicator, KF056) + hold-to-respawn prompt (KF055/KF068) +
+## safe-room block line. `skull_lbl` is the retired counter label, kept
+## hidden: shipped presentation is one POI marker per death, not `☠ xN`.
 var skull_lbl: Label
 var respawn_lbl: Label
 var respawn_block_lbl: Label
@@ -417,6 +419,7 @@ var _crank_prompt_lbl: Label
 # Compass PoIs
 var _compass_poi_layer: Control
 var _compass_poi_pool: Array[TextureRect] = []
+var _compass_ko_pool: Array[Label] = []
 var _poi_gold_tex: AtlasTexture
 var _poi_teal_tex: AtlasTexture
 # Safe-room (safe house) marker shown on the Guildhall contract HUD only when
@@ -1333,9 +1336,12 @@ func _setup_authored_toast() -> void:
 	if gs != null and gs.has_signal("knockout_count_changed"):
 		if not gs.is_connected("knockout_count_changed", set_knockout_count):
 			gs.connect("knockout_count_changed", set_knockout_count)
-	# H-C05.2: seed the skull from the live run state. Without this a HUD built
-	# after a KO (respawn/rebuild) shows no skull until the next knockout even
-	# though GameState.knockout_count already counts the run's KOs.
+	if gs != null and gs.has_signal("knockout_positions_changed"):
+		if not gs.is_connected("knockout_positions_changed", set_knockout_positions):
+			gs.connect("knockout_positions_changed", set_knockout_positions)
+	# H-C05.2 (D11): a HUD built after a KO (respawn/rebuild) seeds from the
+	# live run state. The compass reads GameState.knockout_positions every
+	# frame, so seeding only retires the old counter label here.
 	if gs != null:
 		var seeded_v: Variant = gs.get("knockout_count")
 		if seeded_v != null:
@@ -1600,6 +1606,10 @@ func _exit_tree() -> void:
 			and gs.has_signal("knockout_count_changed")
 			and gs.is_connected("knockout_count_changed", set_knockout_count)):
 		gs.disconnect("knockout_count_changed", set_knockout_count)
+	if (gs != null
+			and gs.has_signal("knockout_positions_changed")
+			and gs.is_connected("knockout_positions_changed", set_knockout_positions)):
+		gs.disconnect("knockout_positions_changed", set_knockout_positions)
 	# H-C05.2: every signal connected in _setup_authored_toast must be released
 	# here; carried_loot_changed / vault_opened were left attached.
 	if (gs != null
@@ -3248,6 +3258,13 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	_last_won = won
 	_last_score = maxi(score, 0)
 	_last_info = info.duplicate(true)
+	# D2: `won` is the getaway (escaped) axis; mission-success is separate.
+	# Legacy callers without the axis in info keep won == mission-success.
+	var mission_success: bool = won
+	if info.has("mission_success"):
+		mission_success = bool(info.get("mission_success"))
+	elif info.has("objectives_complete"):
+		mission_success = won and bool(info.get("objectives_complete"))
 	if _result_xp_btn != null:
 		_result_xp_btn.visible = true
 	# W10-A INV-1d.5/INV-1d.6/INV-1d.7: a timed-out run is not a capture. The
@@ -3280,10 +3297,10 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 				"money_taken": score_only,
 				"stashed": 0,
 			}
-	var mission_line: String = _post_match_mission_line(won)
+	var mission_line: String = _post_match_mission_line(mission_success)
 	if mission_line != "":
 		_add_result_line(mission_line, ThemeScript.TEAL_TEXT, 18)
-	var contract_line: String = _post_match_contract_line(won)
+	var contract_line: String = _post_match_contract_line(mission_success)
 	if contract_line != "":
 		_add_result_line(contract_line, ThemeScript.TEAL_MUTED, 16)
 	var haul_header: String = UIStringsScript.st_text("ST_PostMatch","PostMatch.Haul","Ill-Gotten Gains")
@@ -3600,20 +3617,62 @@ func _update_downed_readout(p: Node) -> void:
 	set_downed_display(p.get("is_downed") == true, float(p.call("downed_remaining")))
 
 
-## Steam knockout loop (SF-01, #333): skull counter beside the compass (KF056).
-## Hidden at zero; `xN` once the run has knockouts.
-func set_knockout_count(count: int) -> void:
-	if skull_lbl == null:
-		return
-	var n: int = maxi(count, 0)
-	skull_lbl.visible = n > 0
-	skull_lbl.text = "☠" if n == 1 else "☠ x%d" % n
+## Steam knockout loop (SF-01, #333) / D11: the `☠ xN` counter is retired.
+## Shipped presentation is one compass skull POI marker per death
+## (BP_KOIndicator with distance labels), painted by _update_compass_pois
+## from GameState.knockout_positions. Kept as a no-visual seam for callers.
+func set_knockout_count(_count: int) -> void:
+	if skull_lbl != null:
+		skull_lbl.visible = false
+		skull_lbl.text = ""
+
+
+func set_knockout_positions(_positions: Array) -> void:
+	if skull_lbl != null:
+		skull_lbl.visible = false
+		skull_lbl.text = ""
 
 
 func knockout_skull_text() -> String:
-	if skull_lbl == null:
-		return ""
-	return skull_lbl.text if skull_lbl.visible else ""
+	return ""
+
+
+## Visible KO compass POI labels (`☠ <distance>m`), one per recorded death.
+func knockout_poi_texts() -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	for lbl: Label in _compass_ko_pool:
+		if lbl != null and lbl.visible:
+			out.append(lbl.text)
+	return out
+
+
+func _knockout_death_positions() -> Array:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs == null:
+		return []
+	var v: Variant = gs.get("knockout_positions")
+	return (v as Array).duplicate() if v is Array else []
+
+
+func _get_compass_ko_node(idx: int) -> Label:
+	while _compass_ko_pool.size() <= idx:
+		var lbl: Label = Label.new()
+		lbl.name = "CompassKnockoutPoi"
+		lbl.custom_minimum_size = Vector2(56, 20)
+		lbl.size = Vector2(56, 20)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95, 0.95))
+		lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+		lbl.add_theme_constant_override("shadow_offset_x", 1)
+		lbl.add_theme_constant_override("shadow_offset_y", 1)
+		if skull_lbl != null and skull_lbl.has_theme_font_override("font"):
+			lbl.add_theme_font_override("font", skull_lbl.get_theme_font("font"))
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_compass_poi_layer.add_child(lbl)
+		_compass_ko_pool.append(lbl)
+	return _compass_ko_pool[idx]
 
 
 func _respawn_hold_prompt_text() -> String:
@@ -5153,7 +5212,12 @@ func _update_compass_pois(p: Node3D) -> void:
 	for node: Node in get_tree().get_nodes_in_group("objectives"):
 		if node is Node3D and (node as Node3D).visible:
 			pois.append({ "pos": (node as Node3D).global_position, "kind": "objective" })
+	# D11: one skull POI per recorded KO death site (BP_KOIndicator).
+	for ko_pos_v: Variant in _knockout_death_positions():
+		if ko_pos_v is Vector3:
+			pois.append({ "pos": ko_pos_v, "kind": "knockout" })
 	var used: int = 0
+	var ko_used: int = 0
 	var vert_used: int = 0
 	var strip_w: float = 500.0
 	var fwd: Vector3 = -p.global_transform.basis.z
@@ -5176,11 +5240,18 @@ func _update_compass_pois(p: Node3D) -> void:
 			continue
 		var norm_x: float = clampf(angle_rad / deg_to_rad(85.0), -1.0, 1.0)
 		var px: float = 40.0 + (norm_x * 0.5 + 0.5) * strip_w - 9.0
-		var tr: TextureRect = _get_compass_poi_node(used)
-		used += 1
-		tr.texture = _poi_teal_tex if str(poi.get("kind", "")) == "ping" else _poi_gold_tex
-		tr.position = Vector2(px, 6.0)
-		tr.visible = tr.texture != null
+		if str(poi.get("kind", "")) == "knockout":
+			var kl: Label = _get_compass_ko_node(ko_used)
+			ko_used += 1
+			kl.text = "☠ %dm" % int(round(to_poi.length()))
+			kl.position = Vector2(px - 19.0, 4.0)
+			kl.visible = true
+		else:
+			var tr: TextureRect = _get_compass_poi_node(used)
+			used += 1
+			tr.texture = _poi_teal_tex if str(poi.get("kind", "")) == "ping" else _poi_gold_tex
+			tr.position = Vector2(px, 6.0)
+			tr.visible = tr.texture != null
 		var dy: float = pos.y - p.global_position.y
 		if absf(dy) > COMPASS_VERTICALITY_THRESHOLD_M and _compass_verticality_tex != null:
 			var va: TextureRect = _get_compass_verticality_node(vert_used)
@@ -5192,6 +5263,8 @@ func _update_compass_pois(p: Node3D) -> void:
 
 	for i: int in range(used, _compass_poi_pool.size()):
 		_compass_poi_pool[i].visible = false
+	for k: int in range(ko_used, _compass_ko_pool.size()):
+		_compass_ko_pool[k].visible = false
 	for j: int in range(vert_used, _compass_verticality_pool.size()):
 		_compass_verticality_pool[j].visible = false
 

@@ -4720,15 +4720,18 @@ func phase_countdown_text() -> String:
 
 ## W7E: endgame door banner. Empty outside the endgame phase so the banner is
 ## never shown over the main window or the result screen.
+## The old "THE MAGIC DOOR IS OPEN -- ... BEFORE IT COLLAPSES" wording was
+## invented PORT COPY: no authored banner row exists (ST_Toasts carries only
+## the MatchEnd_5m..2m threshold toasts). The banner therefore shows only
+## the routed authored escape name (ST_EscapeNames via _endgame_escape_name)
+## plus the MM:SS countdown.
 func door_warning_text() -> String:
 	if GameState.phase != GameState.PHASE_ENDGAME:
 		return ""
 	var countdown: String = phase_countdown_text()
 	if countdown == "":
-		return UIStringsScript.loc("THE MAGIC DOOR IS OPEN") ## PORT COPY (no authored row)
-
-
-	return UIStringsScript.loc("THE MAGIC DOOR IS OPEN — %s BEFORE IT COLLAPSES") % countdown ## PORT COPY (no authored row)
+		return _endgame_escape_name()
+	return "%s %s" % [_endgame_escape_name(), countdown]
 
 
 func _update_phase_banner(is_hub: bool) -> void:

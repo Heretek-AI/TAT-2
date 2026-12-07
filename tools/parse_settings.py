@@ -26,10 +26,14 @@ Authored inputs
       Easy/Normal/HardDifficultyXPMultiplier 1/2/3, CoopXPMultiplier 1.5)
       [TATLootSettings] DefaultLootSlotSize
       [0..2] = 1/1/3, declared and read from [TATLootSettings] only
-      ([TATPlayerInventorySettings] carries no slot array). The ini never names the array indices, so the
-      index-to-tier mapping is UNPROVEN (ETATLootType values are named in
-      captured JSON but no enum dump gives the order); the runtime-facing
-      slot_cost_port default (major 3) is therefore RETAINED, not authored.
+      ([TATPlayerInventorySettings] carries no slot array). The ini never names the array indices, but the
+      index-to-tier mapping is resolved by ETATLootType order
+      (None=0, MinorLoot=1, MajorLoot=2, MAX=3 —
+      tools/ue4ss/output/CXXHeaderDump/TAT_enums.hpp:600-605 in the main
+      checkout): index 1 (MinorLoot) = 1 and index 2 (MajorLoot) = 3, so the
+      runtime-facing slot_cost_port minor/major values are AUTHORED. Quest
+      has no ETATLootType member (DT_LootInfo_Quest rows carry MinorLoot x15
+      / MajorLoot x30 lootTypes); the port quest-tier cost 1 is retained.
   Gameplay/Quests/DT_Missions_*.json (generated tables copy)
       Rewards[] money quantities (1000 on the shipped maps)
   StringTables/ST_Interactables.json
@@ -40,11 +44,11 @@ Authored inputs
       Ability.Stash.Use / instant take animation tag
 
 Port decisions (recorded in "port_decisions", not presented as authored):
-  major loot occupies 3 of the 12 inventory slots (minor/quest 1) — RETAINED
-  port default, not an authored claim (see slot_cost_basis: DT rows author
-  1/1/1 with UseSlotSizeOverride=false everywhere, and DefaultGame.ini authors
-  DefaultLootSlotSize [1,1,3] under [TATLootSettings] only, but the index-to-tier
-  mapping is unproven, so no authored per-tier cost can be emitted),
+  slot costs minor 1 / major 3 are AUTHORED (DefaultGame.ini
+  DefaultLootSlotSize[ETATLootType] under [TATLootSettings]; see
+  slot_cost_basis — DT row SlotSizeOverride=1 with UseSlotSizeOverride=false
+  everywhere is the unused override, not the cost). The port quest tier
+  (no ETATLootType member) costs 1, retained from the DT quest rows,
   the cap is enforced at pickup with the authored INVENTORY FULL line,
   each secret stash is a one-use deposit-all,
   kept-on-escape 1.0 / kept-on-capture 0.0 (stashed loot is always kept),
@@ -57,8 +61,8 @@ import json
 import sys
 from pathlib import Path
 
-import producer_cli
 import parse_project_ini as ppi
+import producer_cli
 
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted" / "json"
@@ -69,6 +73,14 @@ MISSION_TABLES = ROOT / "game" / "data" / "generated" / "tables" / "Gameplay" / 
 # Authored slot-cost array lives under [TATLootSettings] only
 # (TATPlayerInventorySettings carries prompts/loadout rules, no slot array).
 INV_SECTION = "/Script/TAT.TATLootSettings"
+
+# ETATLootType order, resolved Wave 3 from the shipped header dump
+# (tools/ue4ss/output/CXXHeaderDump/TAT_enums.hpp:600-605, main checkout;
+# not every checkout carries ue4ss output, so the order is pinned here and
+# the ini array length is validated against it fail-closed):
+#   enum class ETATLootType { None = 0, MinorLoot = 1, MajorLoot = 2, MAX = 3 };
+# DefaultLootSlotSize[i] is the slot cost for the loot type with enum value i.
+ETAT_LOOT_TYPE_ORDER = {"none": 0, "minor": 1, "major": 2}
 
 PLAYER_STATE = "Core/BP_TATPlayerState.json"
 LOOT_TABLES = {
@@ -190,8 +202,8 @@ def ini_awards_and_slots() -> tuple[dict, dict]:
     Reuses the parse_project_ini grammar (no duplicated ini logic). The
     progression scalars are explicitly named authored keys; the
     DefaultLootSlotSize array is declared and read only from
-    [TATLootSettings] and returned raw because the index-to-tier mapping is unproven (no
-    ETATLootType enum dump in the capture).
+    [TATLootSettings] and mapped onto tiers by ETAT_LOOT_TYPE_ORDER
+    (Wave 3: ETATLootType order resolved from the CXX header dump).
     """
     try:
         text = RAW_INI.read_text(encoding="utf-8")
@@ -232,14 +244,24 @@ def ini_awards_and_slots() -> tuple[dict, dict]:
     except ppi.IniError as e:
         raise Fail(f"authored ini key error: {e}")
     first = slot_arrays[INV_SECTION]
+    if len(first) != len(ETAT_LOOT_TYPE_ORDER):
+        raise Fail(
+            "DefaultLootSlotSize has %d entries, ETATLootType has %d members "
+            "(None/MinorLoot/MajorLoot): refusing to guess the index mapping"
+            % (len(first), len(ETAT_LOOT_TYPE_ORDER))
+        )
     slots = {
         "default_loot_slot_size": first,
         "section": INV_SECTION,
         "index_to_tier": (
-            "unproven: the ini never names the array indices and no "
-            "ETATLootType enum dump is in the capture, so no per-tier cost "
-            "is emitted from this array"
+            "ETATLootType order (None=0, MinorLoot=1, MajorLoot=2; "
+            "tools/ue4ss/output/CXXHeaderDump/TAT_enums.hpp:600-605): "
+            "DefaultLootSlotSize[i] is the cost of the loot type with enum "
+            "value i"
         ),
+        "authored_by_tier": {
+            tier: first[idx] for tier, idx in sorted(ETAT_LOOT_TYPE_ORDER.items())
+        },
     }
     return awards, slots
 
@@ -386,11 +408,15 @@ def _run(OUT: Path) -> int:
                 ),
                 "ini_default_loot_slot_size": slots_ini,
                 "status": (
-                    "slot_cost_port is a RETAINED port default for runtime "
-                    "compatibility (loot_inventory.gd reads it): the DT rows "
-                    "author 1/1/1 and the ini authors [1,1,3] but the "
-                    "index-to-tier mapping is unproven, so major=3 is not "
-                    "claimed as authored"
+                    "slot_cost_port minor/major are AUTHORED: DefaultGame.ini "
+                    "[TATLootSettings] DefaultLootSlotSize[0..2]=1/1/3 indexed "
+                    "by ETATLootType (None=0, MinorLoot=1, MajorLoot=2), so "
+                    "minor=1 and major=3 (loot_inventory.gd reads "
+                    "slot_cost_port). The DT rows' SlotSizeOverride=1 is the "
+                    "unused override (UseSlotSizeOverride=false everywhere), "
+                    "not the cost. Quest has no ETATLootType member "
+                    "(DT_LootInfo_Quest rows are MinorLoot/MajorLoot types); "
+                    "the port quest-tier cost 1 is retained from those rows"
                 ),
             },
             "is_large_carry": {
@@ -431,7 +457,6 @@ def _run(OUT: Path) -> int:
             },
             "xp_authored_awards": awards,
             "port_decisions": {
-                "major_slot_cost": 3,
                 "capacity_refusal_line": prompts["ErrorInventoryFull"],
                 "actor_linger_s": (
                     "The 1.0 s pickup beat reuses the authored loot-bag "
@@ -464,8 +489,8 @@ def _run(OUT: Path) -> int:
                 ),
                 "slot_cost_ini": (
                     "extracted/raw/TAT/Config/DefaultGame.ini "
-                    "([TATLootSettings] DefaultLootSlotSize; "
-                    "index-to-tier mapping unproven)"
+                    "([TATLootSettings] DefaultLootSlotSize; indices resolved "
+                    "by ETATLootType order, CXXHeaderDump/TAT_enums.hpp:600-605)"
                 ),
                 "prompts": f"extracted/json/{STRINGS}",
                 "actor_linger_s": (

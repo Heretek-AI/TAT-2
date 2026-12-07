@@ -323,15 +323,58 @@ const KBM_SHEET_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/Input/T_Icon_Co
 
 static var _badge_cache: Dictionary = {}
 static var _sheet_cache: Dictionary = {}
+static var _xbox_missing: bool = false
+
+## Authored Xbox sprite regions in T_Icon_Controls_XBox (1024x1024), transcribed
+## from the extracted PaperSprites under extracted/json/Art/UI/Icons/Input/
+## (BakedSourceUV + BakedSourceDimension 128x128, BakedSourceTexture
+## T_Icon_Controls_XBox). S_Controller_Xbox_Confirm authors no BakedSourceUV;
+## its BakedRenderData UVs span 0.0..0.125 on both axes, i.e. (0,0,128,128).
+## These are the 12 distinct sprites named by the 14 DT_InputKeysToGlyphs
+## Xbox rows (LT/RT each appear twice: button + axis).
+const XBOX_SPRITE_REGIONS: Dictionary = {
+	"S_Controller_Xbox_Confirm": Rect2(0, 0, 128, 128),
+	"S_Controller_Xbox_Cancel": Rect2(128, 0, 128, 128),
+	"S_Controller_Xbox_X": Rect2(256, 0, 128, 128),
+	"S_Controller_Xbox_Y": Rect2(384, 0, 128, 128),
+	"S_Controller_Xbox_LB": Rect2(512, 0, 128, 128),
+	"S_Controller_Xbox_RB": Rect2(640, 0, 128, 128),
+	"S_Controller_Xbox_LT": Rect2(768, 0, 128, 128),
+	"S_Controller_Xbox_RT": Rect2(896, 0, 128, 128),
+	"S_Controller_Xbox_Special_Left": Rect2(896, 128, 128, 128),
+	"S_Controller_Xbox_L3": Rect2(768, 384, 128, 128),
+	"S_Controller_Xbox_R3": Rect2(896, 384, 128, 128),
+	"S_Controller_Xbox_Special_Right": Rect2(0, 512, 128, 128),
+}
 
 
-## Sprite for an action's bound key. The authored DT_InputKeysToGlyphs rows name
-## sprites (S_Controller_Xbox_X, S_Controller_PC_Q, ...) but ship no atlas
-## regions, so per-key regions cannot be derived without inventing coordinates
-## (PORT_DECISION #338): pad keys resolve to color-coded Xbox badges
-## (procedural discs in the authored face-button colors); KBM keys resolve to
-## the authored KBM sheet. Returns null when the action is unbound or the art
-## is missing (headless-safe via ResourceLoader.exists).
+## Authored cropped glyph for a pad sprite, or null when the sheet or the
+## sprite's authored region is unavailable (callers fall back to badges).
+static func _xbox_atlas_texture(icon: String) -> Texture2D:
+	if not XBOX_SPRITE_REGIONS.has(icon) or _xbox_missing:
+		return null
+	var sheet: Texture2D = _sheet_cache.get(XBOX_SHEET_PATH) as Texture2D
+	if sheet == null:
+		if not ResourceLoader.exists(XBOX_SHEET_PATH):
+			_xbox_missing = true
+			return null
+		sheet = ResourceLoader.load(XBOX_SHEET_PATH) as Texture2D
+		if sheet == null:
+			_xbox_missing = true
+			return null
+		_sheet_cache[XBOX_SHEET_PATH] = sheet
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sheet
+	atlas.region = XBOX_SPRITE_REGIONS[icon] as Rect2
+	return atlas
+
+
+## Sprite for an action's bound key. Pad keys resolve first to the authored
+## cropped Xbox glyph (XBOX_SPRITE_REGIONS above); only when the sheet or
+## region is missing do they fall back to color-coded procedural badges
+## (PORT_DECISION #338: badge fallback, not the primary pad resolution).
+## KBM keys resolve to the authored KBM sheet. Returns null when the action
+## is unbound or the art is missing (headless-safe via ResourceLoader.exists).
 static func icon_texture(id: String, device: String = "") -> Texture2D:
 	var icon: String = icon_name(id, device)
 	if icon == "":
@@ -341,9 +384,11 @@ static func icon_texture(id: String, device: String = "") -> Texture2D:
 	if want == DEVICE_PAD or device_of_key(key_name) == DEVICE_PAD:
 		if _badge_cache.has(icon):
 			return _badge_cache[icon] as Texture2D
-		var badge: Texture2D = _make_pad_badge(icon)
-		_badge_cache[icon] = badge
-		return badge
+		var pad_tex: Texture2D = _xbox_atlas_texture(icon)
+		if pad_tex == null:
+			pad_tex = _make_pad_badge(icon)
+		_badge_cache[icon] = pad_tex
+		return pad_tex
 	if _sheet_cache.has(KBM_SHEET_PATH):
 		return _sheet_cache[KBM_SHEET_PATH] as Texture2D
 	if not ResourceLoader.exists(KBM_SHEET_PATH):

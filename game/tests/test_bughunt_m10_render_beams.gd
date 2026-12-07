@@ -4,8 +4,11 @@ extends SceneTree
 ## #355: AutoExposureController._exit_tree must remove the injected
 ## AutoExposureMeter from a pre-existing shared Compositor (not just the
 ## self-owned one), without clobbering that compositor.
-## #356: the smoke plume shader must not hard-cap ALPHA at 0.62 and must add
-## warm-lit rim shading (Steam KF042: opaque warm-lit billowing core).
+## #356: the smoke plume shader must not hard-cap ALPHA at 0.62. The warm rim
+## added for #356 was invented beyond the source: KF042 is an opaque
+## grey-white plume (clip_20261203_steam_full BREAKDOWN/KEYFRAME_INDEX), and
+## the authored smoke materials are MSM_Unlit, so the rim is neutralized to
+## strength 0 at the neutral body tint (wave3-visual).
 ## #239/#313: additive light shafts (level loader) and the turret SearchCone
 ## must use the volumetric tat_beam profile (soft Fresnel edge + axial fade +
 ## world distance fade), not a flat unshaded StandardMaterial3D.
@@ -26,7 +29,7 @@ const LOADER_PATH := "res://src/core/level_loader.gd"
 const TURRET_PATH := "res://src/devices/security_turret.gd"
 const SHAFT_MESH := "/Game/Art/Environment/Lights/Searchlight/VFX_SkySearchLight_Mesh"
 const SMOKE_ALPHA_CEILING := 0.95
-const SMOKE_WARM_STRENGTH := 0.55
+const SMOKE_WARM_STRENGTH := 0.0
 const SMOKE_WARM_POWER := 2.0
 const VOL_EDGE_POWER := 2.0
 const VOL_AXIAL_FALLOFF := 0.55
@@ -117,22 +120,27 @@ func _check_compositor_leak() -> void:
 	cam2.queue_free()
 
 
-## #356: alpha ceiling above 0.62 plus warm-lit rim shading.
+## #356 + wave3-visual: alpha ceiling stays 0.95, warm rim neutralized.
+## Rule-3 proof: KF042 is documented as an opaque grey-white plume
+## (BREAKDOWN.md "opaque grey-white plume", KEYFRAME_INDEX "Guard inside
+## opaque Smoke Bomb plume"); no authored warm tint exists in the source
+## materials (MSM_Unlit), so strength 0 + neutral body-tint rim color.
 func _check_smoke_shader() -> void:
 	var txt: String = _text(SMOKE_SHADER_PATH)
 	_check(txt != "", "#356 smoke shader source loads")
 	_check(txt.find("0.0, 0.62") < 0, "#356 hard 0.62 alpha cap is gone")
 	_check(txt.find("uniform float alpha_ceiling = 0.95") >= 0,
 		"#356 alpha ceiling raised to 0.95 (above the old 0.62)")
-	_check(txt.find("warm_rim_color") >= 0 and txt.find("warm_rim_strength = 0.55") >= 0
-		and txt.find("warm_rim_power = 2.0") >= 0 and txt.find("1.0 - ndv") >= 0,
-		"#356 warm rim shading terms present (KF042 lantern-lit edge)")
+	_check(txt.find("warm_rim_strength = 0.0") >= 0
+		and txt.find("vec3(1.0, 0.82, 0.58)") < 0
+		and txt.find("vec3(0.86, 0.88, 0.91)") >= 0,
+		"wave3 smoke warm rim neutralized (strength 0, neutral tint, no warm vec3)")
 	var core: float = clampf(1.0 * 1.0 * 1.0, 0.0, SMOKE_ALPHA_CEILING)
 	_check(core > 0.62, "#356 mirrored core alpha %.2f exceeds old 0.62 cap" % core)
 	var rim_edge: float = pow(1.0 - 0.0, SMOKE_WARM_POWER) * SMOKE_WARM_STRENGTH
 	var rim_core: float = pow(1.0 - 1.0, SMOKE_WARM_POWER) * SMOKE_WARM_STRENGTH
-	_check(rim_edge > 0.5 and rim_core == 0.0,
-		"#356 mirrored warm rim is strong at silhouette, absent at core")
+	_check(rim_edge == 0.0 and rim_core == 0.0,
+		"wave3 mirrored rim is neutral at silhouette and core (KF042 grey-white)")
 
 
 ## #239/#313: tat_beam volumetric profile (Fresnel edge + axial + distance).

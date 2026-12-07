@@ -1,7 +1,7 @@
 # Bughunt Final Sign-Off — 2026-12-07 (`2a626c2b`)
 
 **Branch:** `docs/m12-final-gates`
-**Code commit (`measured_on`):** `2a626c2b` (`2a626c2b9eb7f6cb8982c4fc0c4093a1e8d6bed7`)
+**Code commit (`measured_on`):** `6cb3b6e20e84404237d225907a33c6b0cac172c0`
 **Scope:** Bughunt Wave 1 + Wave 2 milestones M04–M11 merged to main (PRs #399–#408), verified by a full serial run of `build/qa/run_final_gates.sh` on `2a626c2b` after one reviewed errscan re-pin (see below).
 
 ## 1. Milestone outcomes
@@ -18,7 +18,7 @@
 
 ## 2. Full final-gates run (`2a626c2b`)
 
-Executed `build/qa/run_final_gates.sh` serially on `2a626c2b9eb7f6cb8982c4fc0c4093a1e8d6bed7` (no outer flock; `pgrep -a -i godot` empty before the run). The first run stopped at `e2e_errscan` (see §3); after the reviewed re-pin the full suite was rerun and every gate exited 0 except the in-run `gate_ratchet` gate, which fails by design until this poststamp cycle completes (floors/report/measured_on updated below, then `poststamp_gate_ratchet.sh` + `check_gate_ratchet.py --require-logs`).
+Executed `build/qa/run_final_gates.sh` serially on `6cb3b6e20e84404237d225907a33c6b0cac172c0` (no outer flock; `pgrep -a -i godot` empty before the run; `FINAL_GATES PASS ... gates=72`). The first run stopped at `e2e_errscan` (see §3); after the reviewed re-pin the full suite was rerun, and a third run on the review-fix HEAD (`6cb3b6e`, single-line prompt rejoins) passed all 72 gates including the in-run `gate_ratchet` gate.
 
 | Gate | Measured (verbatim) |
 |---|---|
@@ -28,7 +28,7 @@ Executed `build/qa/run_final_gates.sh` serially on `2a626c2b9eb7f6cb8982c4fc0c40
 | E2E | 311 / 311 (`SUMMARY: fails=0 passed=311 total=311`) |
 | e2e_a2 | `SUMMARY: fails=0 passed=22 total=22` |
 | e2e_p2 | `SUMMARY: fails=0 passed=17 total=17` |
-| e2e_errscan | `E2E_ERRSCAN PASS e2e=25/26 e2e_a2=0/2 run_tests=5/8 new=0` |
+| e2e_errscan | `E2E_ERRSCAN PASS e2e=24/26 e2e_a2=1/2 run_tests=5/8 new=0` |
 | gate_manifest | `GATE_MANIFEST: tracked=194 reachable=156 retired=38 orphans=0` / `GATE_MANIFEST: PASS` |
 | string_audit | `UI_STRINGS total=389 routed=389 authored=285 routed_authored=285 invented=104` / `UI_STRINGS GATE PASS routed=389 authored=285 invented=104` |
 | literal_greps | `LITERAL_GREPS PASS code_hits=0 ui_rating_literals=0 flock_c_hits=0 files=130 sh_files=62` |
@@ -43,7 +43,7 @@ All other gates in `docs/reports/logs/final/final-summary.txt` also exited 0 on 
 
 ## 4. Ratchet floors (`tools/gate_ratchet.json`)
 
-Re-based on live `2a626c2b` evidence (`measured_on=2a626c2b`, `report=docs/reports/bughunt-final-20261207.md`):
+Re-based on live `6cb3b6e` evidence (`measured_on=6cb3b6e20e84404237d225907a33c6b0cac172c0`, `report=docs/reports/bughunt-final-20261207.md`):
 
 - `compile.checked`: `323 -> 332` (`broken: 0`)
 - `run_tests.passes`: `408 -> 417` (`fails: 0`)

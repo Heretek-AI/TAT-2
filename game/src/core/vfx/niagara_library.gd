@@ -161,6 +161,17 @@ static func ensure_loaded() -> bool:
 				sprite_path = token_path
 		if sprite_path != "":
 			sprites_usable += 1
+		# Producer `renderer_kinds` (sorted distinct renderer types, tools/
+		# parse_vfx.py): the loader censuses per-kind fallbacks from this field
+		# (`niagara_fallback_<kind>`), so it must survive into the runtime
+		# record verbatim — dropping it left that census at zero for every kind.
+		var renderer_kinds: Array = []
+		var kinds_v: Variant = s.get("renderer_kinds", null)
+		if kinds_v is Array:
+			for kind_v: Variant in (kinds_v as Array):
+				var kind_s: String = str(kind_v)
+				if kind_s != "" and not renderer_kinds.has(kind_s):
+					renderer_kinds.append(kind_s)
 		_by_key[key] = {
 			"name": str(s.get("name", "")),
 			"class": str(s.get("complexity", "")),
@@ -171,6 +182,7 @@ static func ensure_loaded() -> bool:
 			"folder": str(s.get("folder", "")),
 			"materials": materials,
 			"sprite_tokens": tokens,
+			"renderer_kinds": renderer_kinds,
 		}
 	_stats = {
 		"systems": _by_key.size(),

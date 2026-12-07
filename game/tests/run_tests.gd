@@ -8252,6 +8252,7 @@ func _initialize() -> void:
 		["202", "Wave2 Lane A (authored 0.3x revive, zero climb stamina burn)", "res://tests/test_wave2_lane_a.gd", "WAVE2_LANE_A_SUMMARY: fails=0"],
 		["203", "Wave2 Lane B (civilian sight escalation, guard alert fan)", "res://tests/test_wave2_lane_b.gd", "WAVE2_LANE_B_SUMMARY: fails=0"],
 		["204", "Wave2 Lane E (stash confirm/toast, clue verbatim, lockpick L0/one-press)", "res://tests/test_wave2_lane_e.gd", "WAVE2_LANE_E PASS"],
+		["205", "Wave3 parser (eval_curve InterpMode Constant/Cubic/Linear)", "res://tests/test_wave3_curves_interp.gd", "WAVE3_CURVES_INTERP_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

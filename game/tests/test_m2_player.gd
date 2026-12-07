@@ -265,7 +265,8 @@ func _run() -> void:
 	var tv_on_vistara: bool = player.call("is_thief_vision_active") == true
 	var eq_vistara: String = str(player.call("get_equipped_tool"))
 	var slots: Array = player.call("get_tool_slots") as Array
-	var slots_ok: bool = slots.size() == 4 \
+	# #363: slot 5 (dash) appended by get_tool_slots(); indices 0/1/3 unchanged.
+	var slots_ok: bool = slots.size() == 5 \
 		and str((slots[0] as Dictionary).get("id", "")) == "zipwire" \
 		and str((slots[1] as Dictionary).get("id", "")) == "smoke_bomb" \
 		and int((slots[3] as Dictionary).get("count", 0)) == -1 \

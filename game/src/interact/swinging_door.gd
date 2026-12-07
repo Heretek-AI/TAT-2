@@ -297,18 +297,21 @@ func _build_leaf(leaf: Dictionary) -> void:
 	var leaf_basis: Basis = mi.transform.basis
 	var door_basis: Basis = global_transform.basis if is_inside_tree() else transform.basis
 	if door_basis.determinant() * leaf_basis.determinant() < 0.0:
-		for s: int in range(mesh.get_surface_count()):
-			var src: Material = mi.get_surface_override_material(s)
-			if src == null:
-				src = mesh.surface_get_material(s)
-			var bm := src as BaseMaterial3D
-			if bm == null:
-				continue
-			var mirrored := bm.duplicate() as BaseMaterial3D
-			if mirrored == null:
-				continue
-			mirrored.cull_mode = BaseMaterial3D.CULL_DISABLED
-			mi.set_surface_override_material(s, mirrored)
+		# #385: put the mirrored materials on a duplicated mesh instead of
+		# per-instance overrides; freed mirrored leaves otherwise leave
+		# null-material override instances behind (material-null engine errors).
+		var mirrored_mesh := mesh.duplicate() as Mesh
+		if mirrored_mesh != null:
+			for s: int in range(mesh.get_surface_count()):
+				var bm := mesh.surface_get_material(s) as BaseMaterial3D
+				if bm == null:
+					continue
+				var mirrored := bm.duplicate() as BaseMaterial3D
+				if mirrored == null:
+					continue
+				mirrored.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mirrored_mesh.surface_set_material(s, mirrored)
+			mi.mesh = mirrored_mesh
 	pivot.add_child(mi)
 	var aabb: AABB = mesh.get_aabb()
 	var body := AnimatableBody3D.new()

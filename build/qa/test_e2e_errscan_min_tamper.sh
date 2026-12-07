@@ -63,15 +63,14 @@ else
     done
     printf 'SUMMARY: fails=0\nFINISHED: x\nEXIT: 0\n'
   } >"$TMP/valid_logs/run_tests.log"
+  # M12 (2026-12-07): material-null class measured 0 after the #385 guards;
+  # valid synthetic e2e log is 24 errors (13 lambda + 10 inside-tree + 1 RID).
   {
     for _ in $(seq 1 13); do
       printf 'ERROR: Lambda capture at index 0 was freed. Passed "null" instead.\n'
     done
     for _ in $(seq 1 10); do
       printf 'ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()\n'
-    done
-    for _ in $(seq 1 7); do
-      printf 'ERROR: Parameter "material" is null.\n'
     done
     printf "ERROR: 1 RID allocations of type 'N17RendererSceneCull8InstanceE' were leaked at exit.\n"
     printf 'SUMMARY: fails=0 passed=311 total=311\nFINISHED: x\nEXIT: 0\n'

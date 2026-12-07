@@ -722,11 +722,7 @@ func _build_left_panel() -> VBoxContainer:
 	left.add_child(_cells_row)
 	# KF03 cite: hint below the loadout slots (verified on-screen text).
 	var load_hint: Label = Label.new()
-	load_hint.text = UIStringsScript.st_text(
-		"ST_ThievesDen",
-		"Wardrobe.SelectLoadout",
-		"Select a loadout slot to equip or swap out tools",
-	)
+	load_hint.text = UIStringsScript.st_text("ST_ThievesDen","Wardrobe.SelectLoadout","Select a loadout slot to equip or swap out tools")
 	load_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	load_hint.add_theme_font_size_override("font_size", 12)
 	load_hint.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
@@ -793,11 +789,7 @@ func _build_preview_panel() -> VBoxContainer:
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_constant_override("separation", 4)
 	var prev_hdr: Label = Label.new()
-	prev_hdr.text = UIStringsScript.st_upper(
-		"ST_ThievesDen",
-		"Wardrobe.Header",
-		"Wardrobe",
-	) + " — " + UIStringsScript.loc("Drag to Rotate").to_upper() ## PORT COPY ("Drag to Rotate" has no authored row)
+	prev_hdr.text = UIStringsScript.st_upper("ST_ThievesDen","Wardrobe.Header","Wardrobe") + " — " + UIStringsScript.loc("Drag to Rotate").to_upper() ## PORT COPY ("Drag to Rotate" has no authored row)
 	prev_hdr.add_theme_font_size_override("font_size", 13)
 	prev_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
 	var sans: Font = ThemeScript.font_sans()
@@ -837,11 +829,7 @@ func _build_right_panel() -> PanelContainer:
 	right.add_theme_constant_override("separation", 4)
 	right_card.add_child(right)
 	var cust_hdr: Label = Label.new()
-	cust_hdr.text = UIStringsScript.st_upper(
-		"ST_BlackMarket",
-		"Category.Customizations",
-		"Customizations",
-	)
+	cust_hdr.text = UIStringsScript.st_upper("ST_BlackMarket","Category.Customizations","Customizations")
 	cust_hdr.add_theme_font_size_override("font_size", 18)
 	cust_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if serif != null:
@@ -870,11 +858,7 @@ func _build_right_panel() -> PanelContainer:
 	_body_card = _build_outfit_card(_on_body_card_pressed)
 	right.add_child(_body_card)
 	var card_hdr: Label = Label.new()
-	card_hdr.text = UIStringsScript.st_text(
-		"ST_ThievesDen",
-		"Wardrobe.OutfitCallingCard",
-		"Calling Card",
-	)
+	card_hdr.text = UIStringsScript.st_text("ST_ThievesDen","Wardrobe.OutfitCallingCard","Calling Card")
 	card_hdr.add_theme_font_size_override("font_size", 17)
 	card_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if serif != null:

@@ -1,5 +1,15 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-07 — Bughunt M12 Final Gates (`2a626c2b` measured; branch `docs/m12-final-gates`)
+
+- **HEAD measured:** `2a626c2b9eb7f6cb8982c4fc0c4093a1e8d6bed7` (branch `docs/m12-final-gates`, off merged bughunt main `4ff8b3a9`). Full report: `docs/reports/bughunt-final-20261207.md`.
+- **Bughunt outcome:** M04–M11 all merged (#399 prep, #400 M06, #401 M05, #402 M07, #403 M11, #404 M04, #405 M08, #406 M09, #408 M10). Bughunt issues #353–#391 plus #98/#239/#313 are closed. **#254 remains open for one recorded remainder:** the Guildhall stairs invisible-ceiling root cause is measured (authored `SM_sf2_bush_03` QueryOnly boxes kept on layer 1 by the loader collide with the player mask; dedicated-layer fix needs a mask-wide audit) — details in the M12 report §5. #254 zipwire (M03/M04) and map-table (M08) sub-items are fixed.
+- **Full 72-gate serial run (verbatim, `2a626c2b`):** first run stopped at `e2e_errscan` (e2e log 24 ERROR lines < tamper min 31: material-null class measured 0 after the M09 #385 guards). Reviewed re-pin committed (`2a626c2b`): e2e material allowlist line deleted, e2e ceiling `33 -> 26`, tamper min `31 -> 24` across `e2e_errscan.sh`, `errscan_minima.json`, `gate_ratchet.json`, H-H29b pin. Rerun: all gates `exit=0` except the in-run `gate_ratchet` (exit 1 by design until poststamp); final errscan line `E2E_ERRSCAN PASS e2e=25/26 e2e_a2=0/2 run_tests=5/8 new=0`.
+  - `compile`: `scripts checked: 332, broken: 0`; `run_tests`: `SUMMARY: fails=0` (`417` `^PASS:`, 2130 log lines); `m2`: `M2_SUMMARY: fails=0` (`22` `^PASS:`); `e2e`: `SUMMARY: fails=0 passed=311 total=311`; `e2e_a2`: `22/22`; `e2e_p2`: `required_fail=0 expected_delta=0 fixed=0 unexpected_fail=0`.
+  - `gate_manifest`: `tracked=194 reachable=156 retired=38 orphans=0`; `audit`: `12664/12703`, `AUDIT PASS`; `string_audit`: `UI_STRINGS total=389 routed=389 authored=285 routed_authored=285 invented=104` (single-line prompt calls restored in the M07 UI files after #409 review; see report); `literal_greps`: `files=130 sh_files=62`, `code_hits=0`.
+- **Ratchet (`tools/gate_ratchet.json`, `measured_on=2a626c2b`):** `compile.checked 323 -> 332`, `run_tests.passes 408 -> 417`, `gate_manifest 185/147 -> 194/156`, `literal_greps.sh_files 60 -> 62`, `string_audit.routed/authored 387/282 -> 389/285` (single-line prompt calls restored in the M07 UI files after #409 review; invented ceiling retained `112`, live `104`); errscan pins per above. Poststamp + `check_gate_ratchet.py --require-logs` PASS on this branch before docs commit.
+- **Not verified:** `make run` (no human watcher); M10 GPU visual beam proof is limited to error-free capture compile + suite shader-param assertions (review bookmarks do not frame sky shafts closely).
+
 ## Session 2026-12-06 — Final Remediation Batch D — Full 72-Gate Sign-Off (`84d35ccb`)
 
 - **Branch / HEAD:** `docs/final-remediation-batch-d` at `84d35ccb` (`84d35ccb1b679a0dde3f8b4f184c1b585ad88212`).

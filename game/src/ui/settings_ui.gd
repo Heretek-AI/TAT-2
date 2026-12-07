@@ -1137,22 +1137,14 @@ func _toggle_controls_device() -> void:
 func _refresh_rebind_buttons() -> void:
 	if _device_btn != null:
 		var dev_label: String = str(InputGlyphs.DEVICE_LABELS.get(_controls_device, _controls_device))
-		_device_btn.text = UIStringsScript.st_upper(
-			"ST_Settings",
-			"Settings.Display",
-			"Display",
-		) + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
+		_device_btn.text = UIStringsScript.st_upper("ST_Settings","Settings.Display","Display") + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
 	for action_v: Variant in _rebind_buttons.keys():
 		var action: String = str(action_v)
 		var btn: Button = _rebind_buttons[action_v] as Button
 		if btn == null:
 			continue
 		if _rebind_token == action + "|" + _controls_device:
-			btn.text = "[ " + UIStringsScript.st_text(
-				"ST_Settings_Input",
-				"InputSetting.PressAnyKey",
-				"Press Any Key",
-			).to_upper() + " ]"
+			btn.text = "[ " + UIStringsScript.st_text("ST_Settings_Input","InputSetting.PressAnyKey","Press Any Key").to_upper() + " ]"
 			continue
 		var text: String = InputGlyphs.text(action, _controls_device)
 		var overridden: bool = InputRebinder.is_overridden(

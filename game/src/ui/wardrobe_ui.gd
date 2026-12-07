@@ -25,16 +25,13 @@ const FocusNavScript: GDScript = preload("res://src/ui/focus_nav.gd")
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
 const GuardAnimLibScript: GDScript = preload("res://src/core/animation_library.gd")
 const ToolPreviewScript: GDScript = preload("res://src/ui/tool_preview.gd")
-
 const OUTFITS_JSON_PATH: String = "res://data/generated/tables/Character/Player/DT_CharacterOutfitsMetadata.json"
 const LOCK_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Locked.png"
-
 const BODY_BASE_PATH: String = "res://assets/ue/Content/Art/Animation/ThiefNisha/Skin/Base/SK_ThiefNisha__Body.glb"
 const BODY_TARANTULA_PATH: String = "res://assets/ue/Content/Art/Animation/ThiefNisha/Skin/Base/Dyn/SK_ThiefNisha_Dyn__Body_Tarantula.glb"
 const BODY_TARANTULA_B_PATH: String = "res://assets/ue/Content/Art/Animation/ThiefNisha/Skin/Base/Dyn/SK_ThiefNisha_Dyn__Body_Tarantula_PatternB.glb"
 const HEAD_STATIC_PATH: String = "res://assets/ue/Content/Art/Animation/ThiefNisha/Skin/Base/SK_ThiefNisha__Head.glb"
 const DYN_HEAD_DIR: String = "res://assets/ue/Content/Art/Animation/ThiefNisha/Skin/Base/Dyn/"
-
 ## Chameleon = ThiefCotter (the authored male disguise body). W7V: the wardrobe
 ## previously rendered every thief on the Nisha skeleton, so the Chameleon wore
 ## a Nisha head over a Nisha body. These are the authored Cotter meshes that
@@ -68,7 +65,6 @@ const COTTER_HEAD_MESHES: Dictionary = {
 	"Outfit.Chameleon.Head.TopHatA.MonocleA": "SK_ThiefCotter__Head_TopHatA_MonocleA_BeardA.glb",
 	"Outfit.Chameleon.Head.TopHatA.MustacheA": "SK_ThiefCotter__Head_TopHatA_MustacheA.glb",
 }
-
 const CARD_SPIDER: String = "res://assets/ue/Content/Art/Gameplay/CallingCards/Spider/SM_CallingCard_Spider.glb"
 const CARD_SPIDER_SILVER: String = "res://assets/ue/Content/Art/Gameplay/CallingCards/Spider/SM_CallingCard_Spider_Silver.glb"
 const CARD_SPIDER_GOLD: String = "res://assets/ue/Content/Art/Gameplay/CallingCards/Spider/SM_CallingCard_Spider_Gold.glb"
@@ -79,12 +75,10 @@ const CARD_CHAMELEON_SILVER: String = "res://assets/ue/Content/Art/Gameplay/Call
 const CARD_CHAMELEON_GOLD: String = "res://assets/ue/Content/Art/Gameplay/CallingCards/Chameleon/SM_CallingCard_Chameleon_Gold.glb"
 const CARD_CHAMELEON_MAGIC: String = "res://assets/ue/Content/Art/Gameplay/CallingCards/Chameleon/SM_CallingCard_Chameleon_Magic.glb"
 const CARD_CHAMELEON_SHIP: String = "res://assets/ue/Content/Art/Gameplay/CallingCards/Ship/SM_CallingCard_Ship_Chameleon.glb"
-
 ## Catalog save id -> authored gear mesh. Single source of truth lives in
 ## ToolPreviewStage so the Wardrobe and the Ledger Black Market previews can
 ## never drift apart.
 const TOOL_MESHES: Dictionary = ToolPreviewScript.TOOL_MESHES
-
 ## KF03: slot 1 and slot 4 are the thief's signature tools (grey padlock,
 ## "Signature Tools cannot be swapped out"). The other two slots swap from the
 ## KF04 candidate row. Spider's disguise counterpart is the Chameleon's Glamour.
@@ -94,12 +88,10 @@ const SIGNATURES_BY_THIEF: Dictionary = {
 }
 const SIGNATURE_SLOTS: Array[int] = [0, 3]
 const SLOT_COUNT: int = 4
-
 ## KF03/KF04 cite: pink/magenta LOCKED badges (thief portrait overlay, slot-3
 ## expanded-row tool locks). P2-1 token pass: routed to ThemeScript.PINK_LOCKED;
 ## this alias stays so existing comments/call sites keep a local name.
 const LOCKED_PINK: Color = Color(1.0, 0.38, 0.72)
-
 const THIEF_IDS: Array[String] = ["spider", "chameleon"]
 const THIEF_LABELS: Array[String] = ["The Spider", "The Chameleon"]
 
@@ -116,12 +108,10 @@ var _card_keys: Array[String] = []
 var _body: String = ""
 var _head: String = ""
 var _card: String = ""
-
 var _yaw: float = 0.6
 var _pitch: float = 0.0
 var _last_drag_msec: int = 0
 var _tool_yaw: float = 0.5
-
 var _hint_lbl: Label
 var _body_card: Button
 var _head_card: Button
@@ -137,11 +127,12 @@ var _cell_btns: Array[Button] = []
 var _cell_locks: Array[TextureRect] = []
 var _cells_row: HBoxContainer
 var _slot_row: HBoxContainer
+var _thief_prev_btn: Button
+var _thief_next_btn: Button
 var _desc_lbl: Label
 var _tool_name_lbl: Label
 var _tool_desc_lbl: Label
 var _tool_cond_lbl: Label
-
 var _turntable: Node3D
 var _preview_cam: Camera3D
 var _tool_cam: Camera3D
@@ -153,6 +144,14 @@ var _mat_loader: Node = null
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# M07 (#386): register tab_prev/tab_next (Q/E + LB/RB) for pad cycling and
+	# follow device_changed so the switcher glyphs re-render live.
+	InputGlyphs.ensure_tab_actions()
+	var ic: Node = get_node_or_null("/root/InputContext")
+	if (ic != null
+			and ic.has_signal("device_changed")
+			and not ic.is_connected("device_changed", _on_input_device_changed)):
+		ic.connect("device_changed", _on_input_device_changed)
 	_last_drag_msec = Time.get_ticks_msec()
 	_thief_id = str(GameState.thief_id) if str(GameState.thief_id) != "" else "spider"
 	if not THIEF_IDS.has(_thief_id):
@@ -322,6 +321,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_and_close(true)
 		get_viewport().set_input_as_handled()
 		return
+	# M07 (#386): pad LB/RB mirror the Q/E thief cycle (tab_prev/tab_next are
+	# registered in _ready); pad X activates the focused control, pad B backs
+	# out. The KEY_Q/KEY_E branches below stay as the raw-key fallback.
+	if event.is_action_pressed("tab_prev"):
+		_cycle_thief(-1)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("tab_next"):
+		_cycle_thief(1)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton:
+		var jv: InputEventJoypadButton = event as InputEventJoypadButton
+		if jv.pressed and jv.button_index == JOY_BUTTON_X:
+			var owner: Control = get_viewport().gui_get_focus_owner()
+			if owner is Button and is_ancestor_of(owner):
+				(owner as Button).pressed.emit()
+				get_viewport().set_input_as_handled()
+				return
+		if jv.pressed and jv.button_index == JOY_BUTTON_B:
+			FocusNavScript.mark_escape_consumed()
+			_apply_and_close(true)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if not kev.pressed or kev.echo:
@@ -397,7 +420,10 @@ func _build_top_bar() -> PanelContainer:
 	var bar: PanelContainer = PanelContainer.new()
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bar.custom_minimum_size = Vector2(400, 0)
-	bar.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 8))
+	bar.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 8),
+	)
 	ThemeScript.add_teal_filigree(bar, 3.0, 14.0)
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
@@ -408,6 +434,7 @@ func _build_top_bar() -> PanelContainer:
 	q_btn.custom_minimum_size = Vector2(56, 34)
 	ThemeScript.style_teal_button(q_btn, false, 20)
 	q_btn.pressed.connect(_cycle_thief.bind(-1))
+	_thief_prev_btn = q_btn
 	hb.add_child(q_btn)
 	hb.add_child(_build_thief_card("spider", UIStringsScript.st_text("ST_BlackMarket", "Thief.Spider.Title", "The Spider")))
 	hb.add_child(_build_thief_card("chameleon", UIStringsScript.st_text("ST_BlackMarket", "Thief.Chameleon.Title", "The Chameleon")))
@@ -416,8 +443,30 @@ func _build_top_bar() -> PanelContainer:
 	e_btn.custom_minimum_size = Vector2(56, 34)
 	ThemeScript.style_teal_button(e_btn, false, 20)
 	e_btn.pressed.connect(_cycle_thief.bind(1))
+	_thief_next_btn = e_btn
 	hb.add_child(e_btn)
+	_refresh_thief_device_glyphs()
 	return bar
+
+
+## M07 (#386): the thief-switcher flanks are built once with raw Q/E labels;
+## re-render them from the tab_prev/tab_next glyphs on a device swap ([Q] on
+## KBM, [LB] on pad), falling back to the authored key letters.
+func _refresh_thief_device_glyphs() -> void:
+	var prev_label: String = InputGlyphs.text("tab_prev")
+	if prev_label == "":
+		prev_label = InputGlyphs.key_label("Q")
+	var next_label: String = InputGlyphs.text("tab_next")
+	if next_label == "":
+		next_label = InputGlyphs.key_label("E")
+	if _thief_prev_btn != null:
+		_thief_prev_btn.text = "< " + prev_label
+	if _thief_next_btn != null:
+		_thief_next_btn.text = next_label + " >"
+
+
+func _on_input_device_changed(_device: String) -> void:
+	_refresh_thief_device_glyphs()
 
 
 ## KF03 cite: portrait card + name label per thief. Empty frame until portrait
@@ -673,7 +722,11 @@ func _build_left_panel() -> VBoxContainer:
 	left.add_child(_cells_row)
 	# KF03 cite: hint below the loadout slots (verified on-screen text).
 	var load_hint: Label = Label.new()
-	load_hint.text = UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.SelectLoadout", "Select a loadout slot to equip or swap out tools")
+	load_hint.text = UIStringsScript.st_text(
+		"ST_ThievesDen",
+		"Wardrobe.SelectLoadout",
+		"Select a loadout slot to equip or swap out tools",
+	)
 	load_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	load_hint.add_theme_font_size_override("font_size", 12)
 	load_hint.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
@@ -682,7 +735,10 @@ func _build_left_panel() -> VBoxContainer:
 	left.add_child(load_hint)
 	var card: PanelContainer = PanelContainer.new()
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", ThemeScript.teal_card_style(1, 5, ThemeScript.TEAL_PANEL_BG, 10))
+	card.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_card_style(1, 5, ThemeScript.TEAL_PANEL_BG, 10),
+	)
 	ThemeScript.add_teal_filigree(card, 2.0, 10.0)
 	left.add_child(card)
 	var card_hb: HBoxContainer = HBoxContainer.new()
@@ -737,7 +793,11 @@ func _build_preview_panel() -> VBoxContainer:
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_constant_override("separation", 4)
 	var prev_hdr: Label = Label.new()
-	prev_hdr.text = UIStringsScript.st_upper("ST_ThievesDen", "Wardrobe.Header", "Wardrobe") + " — " + UIStringsScript.loc("Drag to Rotate").to_upper() ## PORT COPY ("Drag to Rotate" has no authored row)
+	prev_hdr.text = UIStringsScript.st_upper(
+		"ST_ThievesDen",
+		"Wardrobe.Header",
+		"Wardrobe",
+	) + " — " + UIStringsScript.loc("Drag to Rotate").to_upper() ## PORT COPY ("Drag to Rotate" has no authored row)
 	prev_hdr.add_theme_font_size_override("font_size", 13)
 	prev_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
 	var sans: Font = ThemeScript.font_sans()
@@ -767,14 +827,21 @@ func _build_right_panel() -> PanelContainer:
 	var right_card: PanelContainer = PanelContainer.new()
 	right_card.custom_minimum_size = Vector2(292, 0)
 	right_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_card.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(1, 6, ThemeScript.TEAL_PANEL_BG, 16))
+	right_card.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(1, 6, ThemeScript.TEAL_PANEL_BG, 16),
+	)
 	ThemeScript.add_teal_filigree(right_card, 3.0, 14.0)
 	var right: VBoxContainer = VBoxContainer.new()
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 4)
 	right_card.add_child(right)
 	var cust_hdr: Label = Label.new()
-	cust_hdr.text = UIStringsScript.st_upper("ST_BlackMarket", "Category.Customizations", "Customizations")
+	cust_hdr.text = UIStringsScript.st_upper(
+		"ST_BlackMarket",
+		"Category.Customizations",
+		"Customizations",
+	)
 	cust_hdr.add_theme_font_size_override("font_size", 18)
 	cust_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if serif != null:
@@ -803,7 +870,11 @@ func _build_right_panel() -> PanelContainer:
 	_body_card = _build_outfit_card(_on_body_card_pressed)
 	right.add_child(_body_card)
 	var card_hdr: Label = Label.new()
-	card_hdr.text = UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.OutfitCallingCard", "Calling Card")
+	card_hdr.text = UIStringsScript.st_text(
+		"ST_ThievesDen",
+		"Wardrobe.OutfitCallingCard",
+		"Calling Card",
+	)
 	card_hdr.add_theme_font_size_override("font_size", 17)
 	card_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if serif != null:
@@ -926,25 +997,81 @@ func _build_dressing_room(sv: SubViewport) -> void:
 	var wall_col: Color = Color(0.130, 0.078, 0.052)
 	var trim_col: Color = Color(0.205, 0.126, 0.080)
 	_add_room_box(room, Vector3(8.0, 0.10, 7.4), Vector3(0.0, -0.05, 0.2), floor_col, 0.86)
-	_add_room_box(room, Vector3(2.6, 0.025, 1.9), Vector3(0.0, 0.015, 0.45), Color(0.235, 0.075, 0.060), 0.95)
+	_add_room_box(
+		room,
+		Vector3(2.6, 0.025, 1.9),
+		Vector3(0.0, 0.015, 0.45),
+		Color(0.235, 0.075, 0.060),
+		0.95,
+	)
 	_add_room_box(room, Vector3(8.0, 3.8, 0.12), Vector3(0.0, 1.9, -2.4), wall_col, 0.92)
-	_add_room_box(room, Vector3(0.12, 3.8, 7.4), Vector3(-3.1, 1.9, 0.2), wall_col.darkened(0.12), 0.94)
-	_add_room_box(room, Vector3(0.12, 3.8, 7.4), Vector3(3.1, 1.9, 0.2), wall_col.darkened(0.12), 0.94)
+	_add_room_box(
+		room,
+		Vector3(0.12, 3.8, 7.4),
+		Vector3(-3.1, 1.9, 0.2),
+		wall_col.darkened(0.12),
+		0.94,
+	)
+	_add_room_box(
+		room,
+		Vector3(0.12, 3.8, 7.4),
+		Vector3(3.1, 1.9, 0.2),
+		wall_col.darkened(0.12),
+		0.94,
+	)
 	# Vertical panelling battens + chair rail / baseboard.
 	for i: int in range(8):
 		var x: float = -2.8 + float(i) * 0.8
 		_add_room_box(room, Vector3(0.055, 3.5, 0.035), Vector3(x, 1.75, -2.32), trim_col, 0.80)
-	_add_room_box(room, Vector3(7.6, 0.10, 0.055), Vector3(0.0, 0.95, -2.31), Color(0.085, 0.050, 0.033), 0.72)
-	_add_room_box(room, Vector3(7.6, 0.14, 0.07), Vector3(0.0, 0.07, -2.31), Color(0.085, 0.050, 0.033), 0.72)
+	_add_room_box(
+		room,
+		Vector3(7.6, 0.10, 0.055),
+		Vector3(0.0, 0.95, -2.31),
+		Color(0.085, 0.050, 0.033),
+		0.72,
+	)
+	_add_room_box(
+		room,
+		Vector3(7.6, 0.14, 0.07),
+		Vector3(0.0, 0.07, -2.31),
+		Color(0.085, 0.050, 0.033),
+		0.72,
+	)
 	# Dresser on the right, matching the reference's chest of drawers.
-	_add_room_box(room, Vector3(1.7, 1.05, 0.60), Vector3(1.95, 0.525, -1.45), Color(0.145, 0.083, 0.055), 0.78)
+	_add_room_box(
+		room,
+		Vector3(1.7, 1.05, 0.60),
+		Vector3(1.95, 0.525, -1.45),
+		Color(0.145, 0.083, 0.055),
+		0.78,
+	)
 	_add_room_box(room, Vector3(1.82, 0.07, 0.68), Vector3(1.95, 1.085, -1.45), trim_col, 0.62)
 	for d: int in range(3):
 		var dy: float = 0.24 + float(d) * 0.29
-		_add_room_box(room, Vector3(1.42, 0.22, 0.035), Vector3(1.95, dy, -1.13), Color(0.180, 0.108, 0.070), 0.70)
-		_add_room_box(room, Vector3(0.11, 0.03, 0.030), Vector3(1.95, dy, -1.10), Color(0.60, 0.44, 0.20), 0.35, true)
+		_add_room_box(
+			room,
+			Vector3(1.42, 0.22, 0.035),
+			Vector3(1.95, dy, -1.13),
+			Color(0.180, 0.108, 0.070),
+			0.70,
+		)
+		_add_room_box(
+			room,
+			Vector3(0.11, 0.03, 0.030),
+			Vector3(1.95, dy, -1.10),
+			Color(0.60, 0.44, 0.20),
+			0.35,
+			true,
+		)
 	# Warm wall lamp above the dresser: fixture, glowing globe + practical.
-	_add_room_box(room, Vector3(0.16, 0.28, 0.09), Vector3(2.52, 1.95, -2.31), Color(0.42, 0.30, 0.14), 0.40, true)
+	_add_room_box(
+		room,
+		Vector3(0.16, 0.28, 0.09),
+		Vector3(2.52, 1.95, -2.31),
+		Color(0.42, 0.30, 0.14),
+		0.40,
+		true,
+	)
 	var globe: MeshInstance3D = MeshInstance3D.new()
 	var sphere: SphereMesh = SphereMesh.new()
 	sphere.radius = 0.13
@@ -966,7 +1093,14 @@ func _build_dressing_room(sv: SubViewport) -> void:
 	room.add_child(lamp)
 
 
-func _add_room_box(parent: Node, box_size: Vector3, pos: Vector3, color: Color, roughness: float, metallic: bool = false) -> MeshInstance3D:
+func _add_room_box(
+	parent: Node,
+	box_size: Vector3,
+	pos: Vector3,
+	color: Color,
+	roughness: float,
+	metallic: bool = false,
+) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
 	box.size = box_size
@@ -1136,7 +1270,10 @@ func _refresh_tool_ui() -> void:
 		if i < _cell_locks.size():
 			_cell_locks[i].visible = not _is_tool_owned(candidates[i])
 		_cell_btns[i].button_pressed = str(candidates[i].get("id", "")) == _slots[_slot_index]
-		ThemeScript.style_teal_tab(_cell_btns[i], str(candidates[i].get("id", "")) == _slots[_slot_index])
+		ThemeScript.style_teal_tab(
+			_cell_btns[i],
+			str(candidates[i].get("id", "")) == _slots[_slot_index],
+		)
 	# 3D tool preview + authored name/description/condition.
 	var shown: Dictionary = _tool(_slots[_current_slot_for_preview()])
 	if shown.is_empty() and not _is_signature_slot(_slot_index) and not candidates.is_empty():
@@ -1320,7 +1457,10 @@ func _rebuild_figure() -> void:
 ## turntable space, so the thief fills the tall centre stage instead of sitting
 ## small in a wide letterbox. Height-fit uses the camera's vertical FOV.
 func _frame_preview_camera() -> void:
-	if _preview_cam == null or _turntable == null or not is_instance_valid(_preview_cam) or not is_instance_valid(_turntable):
+	if (_preview_cam == null
+			or _turntable == null
+			or not is_instance_valid(_preview_cam)
+			or not is_instance_valid(_turntable)):
 		return
 	if not _turntable.is_inside_tree() or not _preview_cam.is_inside_tree():
 		return
@@ -1346,7 +1486,10 @@ func _frame_preview_camera() -> void:
 	var dist: float = (height * 0.5) / tan(fov * 0.5) * 1.12
 	dist = clampf(dist, 1.8, 7.0)
 	_preview_cam.position = Vector3(center.x, center.y + height * 0.06, center.z + dist)
-	_preview_cam.look_at_from_position(_preview_cam.position, Vector3(center.x, center.y - height * 0.02, center.z))
+	_preview_cam.look_at_from_position(
+		_preview_cam.position,
+		Vector3(center.x, center.y - height * 0.02, center.z),
+	)
 
 
 func _apply_preview_idle(root: Node) -> void:

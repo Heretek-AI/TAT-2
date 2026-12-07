@@ -25,18 +25,15 @@ const HEAD_CANDIDATES: Array[String] = [
 	"res://assets/ue/Raw/Art/Character/SK_ThiefNisha__Head.glb",
 	"res://assets/ue/Content/Art/Gameplay/Thief/SK_ThiefNisha__Head.glb",
 ]
-
 const LOC_OLD_MANOR_DESC: String = "This is the estate of the three Elway sisters. Although it has fallen into disrepair, both the house and the family that holds it have a very long history in Kilcairn."
 const LOC_GUILDHALL_DESC: String = "This is the headquarters and operational base for the Constables, Kilcairn's police force."
 const CONTRACT_INACTIVE: String = "Contract Inactive"
-
 const LOCATION_ART_MAP: Dictionary = {
 	"old_manor": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_OldManor.png",
 	"guildhall": "res://assets/ue/Raw/Art/UI/Shell/MapSplash_Guildhall.png",
 	"jaspering_hall": "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_1.png",
 	"thieves_den": "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_2.png",
 }
-
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
 const WeatherProfile: GDScript = preload("res://src/core/weather_profile.gd")
 const WeatherVisuals: GDScript = preload("res://src/core/weather_visuals.gd")
@@ -45,7 +42,6 @@ const MobileProfile: GDScript = preload("res://src/core/mobile_profile.gd")
 const ThemeScript: GDScript = preload("res://src/ui/art_nouveau_theme.gd")
 const UIStringsScript: GDScript = preload("res://src/ui/ui_strings.gd")
 const FocusNavScript: GDScript = preload("res://src/ui/focus_nav.gd")
-
 ## Authored MissionLobby_Geo3 CameraActor_0. UE FOV is the horizontal field of
 ## view, so Godot maps it with keep_aspect KEEP_WIDTH: fov reads 20.0 while the
 ## rendered vertical stays ~11.33 at 16:9.
@@ -120,7 +116,6 @@ const STAGE_MOON_DISC_ENERGY: float = 2.4
 const STAGE_KEY_ENERGY: float = 1.8
 const STAGE_FILL_ENERGY: float = 0.32
 const STAGE_RIM_ENERGY: float = 1.4
-
 ## W7V KF11 distant skyline: tracked TAT-2 expansion layout over the shipped
 ## Skybox distant-building kit. Stage-relative (azimuth/distance/base_y) so a
 ## reframe keeps the composition. See game/data/expansion/prep_skyline.json.
@@ -140,7 +135,6 @@ const PREP_SKYLINE_GROUP: String = "prep_skyline"
 const PREP_SKYLINE_MAX_WIDTH_FRAC: float = 0.60
 const PREP_SKYLINE_TOP_MIN: float = 0.28
 const PREP_SKYLINE_TOP_MAX: float = 0.46
-
 ## W9-P1 stage composition. The authored frame's occluder is the NEAR lobby
 ## facade 14-22 m behind the thief, not the far city and not the Periphery:
 ## freeing all 306 Periphery nodes leaves the frame statistically identical
@@ -177,14 +171,12 @@ const LOBBY_STAGE_KEEP_RADIUS_M: float = 9.0
 ## captured frame reads as the authored ledge without a hole. Add a token only
 ## with a capture that shows the artefact.
 const LOBBY_STAGE_EXCLUDE_TOKENS: Array[String] = []
-
 ## Authored backdrop size for the 3D rooftop stage. The stage container must
 ## deliver at least this size at runtime: anything smaller (in particular the
 ## (2,2) engine-minimum floor) plus SSIL enabled reproduces the
 ## godotengine/godot#86631 RenderingDevice error cascade, so both _build_all
 ## and _ensure_stage_size treat this as a floor that is never shrunk.
 const STAGE_VIEWPORT_SIZE: Vector2i = Vector2i(1280, 720)
-
 ## Authored 6-tick lobby countdown (AU4 plays exactly 6 one-second ticks).
 const COUNTDOWN_SECONDS: float = 6.0
 ## Body copy wrap width. The card's content box is ~500 px at 1280x720; this
@@ -203,7 +195,6 @@ var free_play: bool = false
 ## (Mission.Guildhall.LootTheRoom). READY stages GameState.begin_cleanout():
 ## free_play stays false, the haul banks, the hosting contract is not credited.
 var side_mission_id: String = ""
-
 var _location_body: Label
 var _location_title_lbl: Label
 var _location_art: TextureRect
@@ -221,11 +212,11 @@ var _diff_sub_lbl: Label
 var _countdown_lbl: Label
 var _readiness_lbl: Label
 var _ready_btn: Button
+var _back_btn: Button
 var _thief_name_lbl: Label
 var _thief_body_node: Node = null
 var _thief_head_node: Node = null
 var _mat_loader: Node = null
-
 ## Player-paced READY/UNREADY countdown state. The first press starts a real
 ## 6 s countdown; a second press cancels it; reaching zero deploys exactly once.
 var _countdown_running: bool = false
@@ -236,6 +227,14 @@ var _deploy_emitted: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# M07 (#386): register tab_prev/tab_next (Q/E + LB/RB) for pad mission
+	# cycling and follow device_changed so the READY/BACK glyphs re-render.
+	InputGlyphs.ensure_tab_actions()
+	var ic: Node = get_node_or_null("/root/InputContext")
+	if (ic != null
+			and ic.has_signal("device_changed")
+			and not ic.is_connected("device_changed", _on_input_device_changed)):
+		ic.connect("device_changed", _on_input_device_changed)
 	_build_all()
 	_refresh_all()
 	resized.connect(_ensure_stage_size)
@@ -248,7 +247,14 @@ func _ready() -> void:
 ## Show the prep screen for the given settings and take mouse control.
 ## `p_side_mission_id` non-empty opens a first-class Cleanout prep for that
 ## authored side-mission row with free_play left false.
-func open_prep(p_map_id: String, p_difficulty: int, p_mode: String, p_contract_order: int, p_free_play: bool = false, p_side_mission_id: String = "") -> void:
+func open_prep(
+	p_map_id: String,
+	p_difficulty: int,
+	p_mode: String,
+	p_contract_order: int,
+	p_free_play: bool = false,
+	p_side_mission_id: String = "",
+) -> void:
 	map_id = p_map_id
 	difficulty = clampi(p_difficulty, 1, 3)
 	mode = p_mode
@@ -286,6 +292,30 @@ func close_prep() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
+	# M07 (#386): pad LB/RB cycle the mission selector, pad X is READY (the
+	# interact glyph on the button), pad B is BACK. tab_prev/tab_next carry
+	# Q/E too; _on_mission_selected already ignores fixed-selector modes.
+	if event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next"):
+		var vp_prev: Viewport = get_viewport()
+		if vp_prev != null:
+			vp_prev.set_input_as_handled()
+		_cycle_mission(-1 if event.is_action_pressed("tab_prev") else 1)
+		return
+	if event is InputEventJoypadButton:
+		var jv: InputEventJoypadButton = event as InputEventJoypadButton
+		if jv.pressed and jv.button_index == JOY_BUTTON_X:
+			var vp_x: Viewport = get_viewport()
+			if vp_x != null:
+				vp_x.set_input_as_handled()
+			_on_ready_action()
+			return
+		if jv.pressed and jv.button_index == JOY_BUTTON_B:
+			FocusNavScript.mark_escape_consumed()
+			var vp_b: Viewport = get_viewport()
+			if vp_b != null:
+				vp_b.set_input_as_handled()
+			close_prep()
+			return
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo:
@@ -301,6 +331,24 @@ func _unhandled_input(event: InputEvent) -> void:
 					vp.set_input_as_handled()
 				close_prep()
 				return
+
+
+## M07 (#386): LB/RB mission cycling. Wraps through the populated rows and
+## funnels through the same selection path as the OptionButton; fixed modes
+## (free play / authored side mission) keep their single row.
+func _cycle_mission(dir: int) -> void:
+	if free_play or side_mission_id != "" or _mission_rows.size() <= 1 or _selected_mission_idx < 0:
+		return
+	var next_idx: int = wrapi(_selected_mission_idx + dir, 0, _mission_rows.size())
+	if _mission_selector != null:
+		_mission_selector.select(next_idx)
+	_on_mission_selected(next_idx)
+
+
+## M07 (#386): READY/BACK/controls glyphs are built once; a device swap
+## re-renders them through the same path the countdown ticker uses.
+func _on_input_device_changed(_device: String) -> void:
+	_refresh_ready_controls()
 
 
 ## READY is now a two-state action: first press starts the authored 6 s
@@ -397,6 +445,11 @@ func _emit_ready() -> void:
 ## Leaving the prep screen (READY, BACK, or table teardown) ends the S09 bed;
 ## mission_controller then starts the destination scene beds.
 func _exit_tree() -> void:
+	var ic: Node = get_node_or_null("/root/InputContext")
+	if (ic != null
+			and ic.has_signal("device_changed")
+			and ic.is_connected("device_changed", _on_input_device_changed)):
+		ic.disconnect("device_changed", _on_input_device_changed)
 	if _countdown_running and AudioManager != null and AudioManager.has_method("stop_countdown"):
 		AudioManager.stop_countdown()
 	if AudioManager != null and AudioManager.has_method("stop_bed"):
@@ -480,12 +533,22 @@ func _build_all() -> void:
 	_countdown_lbl = title
 	var underline: ColorRect = ColorRect.new()
 	underline.custom_minimum_size = Vector2(0.0, 1.0)
-	underline.color = Color(ThemeScript.TEAL_ACCENT.r, ThemeScript.TEAL_ACCENT.g, ThemeScript.TEAL_ACCENT.b, 0.55)
+	underline.color = Color(
+		ThemeScript.TEAL_ACCENT.r,
+		ThemeScript.TEAL_ACCENT.g,
+		ThemeScript.TEAL_ACCENT.b,
+		0.55,
+	)
 	underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_hdr.add_child(underline)
 
 	_mode_sub_lbl = Label.new()
-	_mode_sub_lbl.text = UIStringsScript.st_template("ST_Screens", "Screen.MissionLobby.Mode", "Mode: {mode}", {"mode": _loc("Solo")})
+	_mode_sub_lbl.text = UIStringsScript.st_template(
+		"ST_Screens",
+		"Screen.MissionLobby.Mode",
+		"Mode: {mode}",
+		{ "mode": _loc("Solo") },
+	)
 	_mode_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mode_sub_lbl.add_theme_font_size_override("font_size", 14)
 	_mode_sub_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
@@ -495,7 +558,12 @@ func _build_all() -> void:
 	top_hdr.add_child(_mode_sub_lbl)
 
 	_diff_sub_lbl = Label.new()
-	_diff_sub_lbl.text = UIStringsScript.st_template("ST_Screens", "Screen.MissionLobby.Difficulty", "Difficulty: {difficulty}", {"difficulty": _loc("Novice")})
+	_diff_sub_lbl.text = UIStringsScript.st_template(
+		"ST_Screens",
+		"Screen.MissionLobby.Difficulty",
+		"Difficulty: {difficulty}",
+		{ "difficulty": _loc("Novice") },
+	)
 	_diff_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_diff_sub_lbl.add_theme_font_size_override("font_size", 14)
 	_diff_sub_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
@@ -511,7 +579,11 @@ func _build_all() -> void:
 	left.add_theme_constant_override("separation", 10)
 	left.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(left)
-	var loc_card: PanelContainer = _make_card(UIStringsScript.loc("Location").to_upper(), "", "") ## PORT COPY (no authored row)
+	var loc_card: PanelContainer = _make_card(
+		UIStringsScript.loc("Location").to_upper(),
+		"",
+		"",
+	) ## PORT COPY (no authored row)
 	left.add_child(loc_card)
 	_location_title_lbl = loc_card.get_meta("title_lbl") as Label
 	_location_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -543,7 +615,11 @@ func _build_all() -> void:
 	art_box.add_child(_location_art)
 	loc_vb.move_child(art_box, 2)
 
-	var mis_card: PanelContainer = _make_card(UIStringsScript.st_upper("ST_PostMatch", "PostMatch.Mission", "Mission"), "", "")
+	var mis_card: PanelContainer = _make_card(
+		UIStringsScript.st_upper("ST_PostMatch", "PostMatch.Mission", "Mission"),
+		"",
+		"",
+	)
 	mis_card.mouse_filter = Control.MOUSE_FILTER_PASS
 	left.add_child(mis_card)
 	_mission_title_lbl = mis_card.get_meta("title_lbl") as Label
@@ -574,7 +650,11 @@ func _build_all() -> void:
 	mis_vb.add_child(_mission_selector)
 	_populate_mission_rows()
 
-	var con_card: PanelContainer = _make_card(UIStringsScript.st_upper("ST_PostMatch", "PostMatch.Contract", "Contract"), "", "")
+	var con_card: PanelContainer = _make_card(
+		UIStringsScript.st_upper("ST_PostMatch", "PostMatch.Contract", "Contract"),
+		"",
+		"",
+	)
 	left.add_child(con_card)
 	_contract_title_lbl = con_card.get_meta("title_lbl") as Label
 	_contract_body = con_card.get_meta("body_lbl") as Label
@@ -647,6 +727,7 @@ func _build_all() -> void:
 	back_btn.custom_minimum_size = Vector2(146, 42)
 	ThemeScript.style_teal_button(back_btn, false, 28)
 	back_btn.pressed.connect(close_prep)
+	_back_btn = back_btn
 	btn_row.add_child(back_btn)
 
 
@@ -687,8 +768,15 @@ func _ensure_stage_size() -> void:
 
 func _make_card(header: String, title_text: String, body_text: String) -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(400, 0)
-	panel.add_theme_stylebox_override("panel", ThemeScript.teal_card_style(1, 4, Color(0.024, 0.056, 0.075, 0.84), 12))
+	# M07 (#386): the panel must fit the 468 wrap plus the teal_card_style
+	# 12px content margins on both sides (468 + 12 + 12 = 492, the ~500px
+	# content box the wrap width was authored for). At 400 the body label
+	# overflowed the card border by ~92px.
+	panel.custom_minimum_size = Vector2(CARD_BODY_WRAP_WIDTH + 24.0, 0)
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_card_style(1, 4, Color(0.024, 0.056, 0.075, 0.84), 12),
+	)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Authored BP_BorderStyle_Frame_Ornate 9-slice (T05). Replaces the procedural
 	# filigree that C5-03 identified as the "corrupted ribbon" substitute.
@@ -797,7 +885,11 @@ func _build_stage(viewport: SubViewport) -> void:
 	cam.environment = env
 	# The authored yaw already keeps the information stack left and the
 	# thief in the open right half; adding yaw here swings into the facade.
-	cam.look_at_from_position(cam.position, cam.position + LOBBY_CAM_FWD.normalized() * 15.0, Vector3.UP)
+	cam.look_at_from_position(
+		cam.position,
+		cam.position + LOBBY_CAM_FWD.normalized() * 15.0,
+		Vector3.UP,
+	)
 	# Authored CameraActor_0 roll (-14.780165 deg). The authored pitch is already
 	# encoded in LOBBY_CAM_FWD.y, so look_at reproduces pitch/yaw and this adds
 	# only the roll component.
@@ -966,7 +1058,12 @@ func _build_stage_character_lights(stage_root: Node3D) -> void:
 ## (disc) and the DirectionalLight travel direction (key) are deliberately
 ## different values; the earlier code forced both onto one screen point, so
 ## moving the moon also re-lit the character from the wall.
-func _aim_stage_moon_and_key(env: Environment, cam: Camera3D, viewport: SubViewport, moonlight: DirectionalLight3D) -> void:
+func _aim_stage_moon_and_key(
+	env: Environment,
+	cam: Camera3D,
+	viewport: SubViewport,
+	moonlight: DirectionalLight3D,
+) -> void:
 	if env == null or cam == null or moonlight == null:
 		return
 	var basis: Basis = cam.global_transform.basis
@@ -978,10 +1075,22 @@ func _aim_stage_moon_and_key(env: Environment, cam: Camera3D, viewport: SubViewp
 		aspect = float(viewport.size.x) / float(viewport.size.y)
 	var tan_h: float = tan(deg_to_rad(cam.fov * 0.5))
 	var tan_v: float = tan(atan(tan_h / aspect)) if aspect > 0.001 else tan_h
-	var disc_dir: Vector3 = _screen_dir(fwd, right, up, tan_h, tan_v, MOON_DISC_SCREEN_X, MOON_DISC_SCREEN_Y)
+	var disc_dir: Vector3 = _screen_dir(
+		fwd,
+		right,
+		up,
+		tan_h,
+		tan_v,
+		MOON_DISC_SCREEN_X,
+		MOON_DISC_SCREEN_Y,
+	)
 	var key_dir: Vector3 = _screen_dir(fwd, right, up, tan_h, tan_v, KEY_SCREEN_X, KEY_SCREEN_Y)
 	moonlight.light_energy = maxf(moonlight.light_energy, STAGE_MOON_ENERGY)
-	moonlight.look_at_from_position(moonlight.global_position, moonlight.global_position - key_dir, Vector3.UP)
+	moonlight.look_at_from_position(
+		moonlight.global_position,
+		moonlight.global_position - key_dir,
+		Vector3.UP,
+	)
 	moonlight.set_meta("stage_light_role", "moon_key")
 	var sky_mat: Material = env.sky.sky_material if env.sky != null else null
 	if sky_mat is ShaderMaterial:
@@ -992,7 +1101,15 @@ func _aim_stage_moon_and_key(env: Environment, cam: Camera3D, viewport: SubViewp
 
 
 ## Normalised camera ray through a UI-space point (0..1, top-left origin).
-func _screen_dir(fwd: Vector3, right: Vector3, up: Vector3, tan_h: float, tan_v: float, sx: float, sy: float) -> Vector3:
+func _screen_dir(
+	fwd: Vector3,
+	right: Vector3,
+	up: Vector3,
+	tan_h: float,
+	tan_v: float,
+	sx: float,
+	sy: float,
+) -> Vector3:
 	return (fwd + right * ((sx * 2.0 - 1.0) * tan_h) + up * ((1.0 - sy * 2.0) * tan_v)).normalized()
 
 
@@ -1172,7 +1289,12 @@ func _apply_thief_idle_pose(root: Node) -> void:
 	var alib: GuardAnimationLibrary = GuardAnimLibScript.new()
 	if not alib.setup("club", skel):
 		return
-	var anim: Animation = alib._retarget_general("AN_ThiefNisha_Unarmed_StandIdle", true, true, true)
+	var anim: Animation = alib._retarget_general(
+		"AN_ThiefNisha_Unarmed_StandIdle",
+		true,
+		true,
+		true,
+	)
 	if anim == null:
 		anim = alib._retarget_general("AN_ThiefNisha_WardrobeIdle", true, true, true)
 	if anim == null:
@@ -1385,7 +1507,9 @@ func _select_default_mission_for_map() -> void:
 		_selected_mission_idx = 0
 	else:
 		_selected_mission_idx = -1
-	if _mission_selector != null and _selected_mission_idx >= 0 and _selected_mission_idx < _mission_selector.item_count:
+	if (_mission_selector != null
+			and _selected_mission_idx >= 0
+			and _selected_mission_idx < _mission_selector.item_count):
 		_mission_selector.select(_selected_mission_idx)
 
 
@@ -1409,7 +1533,11 @@ func _location_info() -> Array:
 	if map_id == "old_manor":
 		return [
 			UIStringsScript.st_upper("ST_OldManor_map", "OldManor.MapName", "Elway Manor"),
-			UIStringsScript.st_text("ST_OldManor_map", "OldManor.MapFlavorText", LOC_OLD_MANOR_DESC)]
+			UIStringsScript.st_text(
+				"ST_OldManor_map",
+				"OldManor.MapFlavorText",
+				LOC_OLD_MANOR_DESC,
+			)]
 	if map_id == "guildhall":
 		return [
 			UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall"),
@@ -1417,6 +1545,8 @@ func _location_info() -> Array:
 	if map_id == "jaspering_hall":
 		return [UIStringsScript.loc("JASPERING HALL"), ## PORT COPY (no authored row)
 			UIStringsScript.loc("A glittering jewelry house and private gallery in Kilcairn's merchant quarter, heavy with private security.")] ## PORT COPY (no authored row)
+
+
 	return [map_id.to_upper(), UIStringsScript.loc("A shadowed mark in Kilcairn, ripe for the taking.")] ## PORT COPY (no authored row)
 
 
@@ -1430,13 +1560,26 @@ func _refresh_mission_card() -> void:
 	# Authored heist titles (ST_Screens MissionLobby quest titles).
 	var titles: Array[String] = [
 		UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.VaultQuestTitle", "Vault Heist"),
-		UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.SetQuestTitle", "Item Collection Heist"),
-		UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.GuildHall.LootTheRoomTitle", "Cleanout Heist"),
+		UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.SetQuestTitle",
+			"Item Collection Heist",
+		),
+		UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.GuildHall.LootTheRoomTitle",
+			"Cleanout Heist",
+		),
 	]
 	_mission_title_lbl.text = titles[idx]
 	var minutes: int = _mission_minutes(idx, difficulty)
 	var desc: String = _mission_description(idx, minutes)
-	_mission_body.text = desc + "\n" + UIStringsScript.st_template("ST_Screens", "Screen.MissionLobby.TimeLimit", "Time Limit: {matchDurationInMinutes} minutes", {"matchDurationInMinutes": minutes})
+	_mission_body.text = desc + "\n" + UIStringsScript.st_template(
+		"ST_Screens",
+		"Screen.MissionLobby.TimeLimit",
+		"Time Limit: {matchDurationInMinutes} minutes",
+		{ "matchDurationInMinutes": minutes },
+	)
 	if _mission_icon != null:
 		_mission_icon.texture = null
 		_mission_icon.visible = false
@@ -1454,7 +1597,12 @@ func _apply_selected_mission_row() -> void:
 	if desc.find("{MatchDurationInMinutes}") >= 0:
 		desc = desc.replace("{MatchDurationInMinutes}", str(minutes))
 	if minutes > 0:
-		_mission_body.text = desc + "\n" + UIStringsScript.st_template("ST_Screens", "Screen.MissionLobby.TimeLimit", "Time Limit: {matchDurationInMinutes} minutes", {"matchDurationInMinutes": minutes})
+		_mission_body.text = desc + "\n" + UIStringsScript.st_template(
+			"ST_Screens",
+			"Screen.MissionLobby.TimeLimit",
+			"Time Limit: {matchDurationInMinutes} minutes",
+			{ "matchDurationInMinutes": minutes },
+		)
 	else:
 		_mission_body.text = desc + "\n" + UIStringsScript.loc("Time Limit: Unlimited") ## PORT COPY (no authored row)
 	if _mission_icon != null:
@@ -1504,7 +1652,11 @@ func _mission_description(mission_idx: int, minutes: int) -> String:
 	else:
 		key = "Screen.MissionLobby.GuildHall.LootTheRoomDescription"
 		fallback = "The Constables' Guildhall is full of confiscated treasures. Infiltrate the building and reacquire some of the riches they have just left lying around, then slip away before anyone notices."
-	return UIStringsScript.st_text("ST_Screens", key, fallback).replace("{MatchDurationInMinutes}", mins)
+	return UIStringsScript.st_text(
+		"ST_Screens",
+		key,
+		fallback,
+	).replace("{MatchDurationInMinutes}", mins)
 
 
 func _refresh_contract_card() -> void:
@@ -1547,10 +1699,18 @@ func _contract_info() -> Array:
 
 func _refresh_controls() -> void:
 	if _mode_sub_lbl != null:
-		var mode_tmpl: String = UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.Mode", "Mode: {mode}")
+		var mode_tmpl: String = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.Mode",
+			"Mode: {mode}",
+		)
 		_mode_sub_lbl.text = mode_tmpl.replace("{mode}", mode)
 	if _diff_sub_lbl != null:
-		var diff_tmpl: String = UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.Difficulty", "Difficulty: {difficulty}")
+		var diff_tmpl: String = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.Difficulty",
+			"Difficulty: {difficulty}",
+		)
 		_diff_sub_lbl.text = diff_tmpl.replace("{difficulty}", _difficulty_label())
 	_refresh_countdown()
 	if _thief_name_lbl != null:
@@ -1566,11 +1726,17 @@ func _refresh_controls() -> void:
 func _refresh_ready_controls() -> void:
 	if _readiness_lbl != null:
 		_readiness_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.Lobby.Ready", "Ready")
-	var action: String = UIStringsScript.st_text("ST_Screens", "Screen.Lobby.Unready", "Unready") if _countdown_running \
+	var action: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.Lobby.Unready",
+		"Unready",
+	) if _countdown_running \
 		else UIStringsScript.st_text("ST_Screens", "Screen.Lobby.Ready", "Ready")
 	var upper: String = action.to_upper()
 	if _ready_btn != null:
 		_ready_btn.text = ("[%s]  " + upper) % InputGlyphs.text("interact")
+	if _back_btn != null:
+		_back_btn.text = ("[%s]  " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % InputGlyphs.text("pause")
 	if _controls_lbl != null:
 		_controls_lbl.text = ("[%s] %s  ·  [%s] " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % [
 			InputGlyphs.text("interact"), upper, InputGlyphs.text("pause")]
@@ -1589,7 +1755,11 @@ func _refresh_countdown() -> void:
 ## One countdown render shared by the build-time initial label and the ticker, so
 ## the header never shows a hardcoded digit that differs from COUNTDOWN_SECONDS.
 func _countdown_text(seconds: int) -> String:
-	var tmpl: String = UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.Countdown", "Mission Starting in <Num>{number}</>...")
+	var tmpl: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.MissionLobby.Countdown",
+		"Mission Starting in <Num>{number}</>...",
+	)
 	tmpl = tmpl.replace("<Num>", "").replace("</>", "")
 	return tmpl.replace("{number}", str(seconds)).to_upper()
 

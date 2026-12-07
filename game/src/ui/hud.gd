@@ -27,17 +27,23 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const MapCluesOverlayScript := preload("res://src/ui/map_clues_overlay.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 const MobileProfile := preload("res://src/core/mobile_profile.gd")
-
 ## W9-P3: legacy "[KEY]" tokens in the HUD's own prompt lines -> port action ids,
 ## so `InputGlyphs.format_legend()` prints the live bound key on the active device.
-const LOCKPICK_LEGEND_ACTIONS: Dictionary = {"SPACE": "jump", "LMB": "primary_action", "ESC": "pause"}
-const MAP_LEGEND_ACTIONS: Dictionary = {"LMB": "primary_action", "TAB": "map_toggle", "ESC": "pause"}
+const LOCKPICK_LEGEND_ACTIONS: Dictionary = {
+	"SPACE": "jump",
+	"LMB": "primary_action",
+	"ESC": "pause",
+}
+const MAP_LEGEND_ACTIONS: Dictionary = {
+	"LMB": "primary_action",
+	"TAB": "map_toggle",
+	"ESC": "pause",
+}
 ## Issue #257: authored safe-room ("safe house") glyph used by the Guildhall
 ## contract HUD marker. No invented glyph; path cited in probe output.
 const SAFE_ROOM_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_SafeRoom.png"
 ## Lane B2 (#335, KF083): red endgame exit readout (2ND FLOOR EXIT MM:SS).
 const ENDGAME_EXIT_RED: Color = Color(0.878431, 0.227451, 0.227451)
-
 const VERSION_STRING: String = "v1.5.148559"
 ## W5D: one heading at the centre tick, matching the reference HUD. The old
 ## 580 px scrolling cardinal ribbon is gone (compass_lbl still owns the public
@@ -83,7 +89,6 @@ const GEM_ORB_PROCEDURAL_SIZE: float = 62.0
 const GEM_SLICE_ANGLE_WEIGHT: float = 0.35
 const DEN_SCENE_PATH: String = "res://scenes/mission.tscn"
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
-
 const TOOL_ICON_MAP: Dictionary = {
 	"zipwire": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_Zipwire_Wide.png",
 	"smoke_bomb": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_Bomb_Smoke_Wide.png",
@@ -94,7 +99,6 @@ const TOOL_ICON_MAP: Dictionary = {
 	"vistara_diamond": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_VistaraDiamond_Wide.png",
 	"blackjack": "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Abilities.png",
 }
-
 const ABILITY_BG_MASK_SHADER: String = """
 shader_type canvas_item;
 uniform vec4 tint_color : source_color = vec4(0.05, 0.08, 0.16, 0.74);
@@ -103,7 +107,6 @@ void fragment() {
 	COLOR = vec4(tint_color.rgb, m * tint_color.a);
 }
 """
-
 ## UI3 Light Gem fallback. The authored `BPUI_UniversalStealthBall` samples one
 ## of 21 directional slices from `T_stealthball_Array`. U-4 extracts that payload
 ## (`slice_00..20.png`) and binds it as a real `Texture2DArray`; when the payload
@@ -170,7 +173,6 @@ void fragment() {
 	COLOR = vec4(col, mask * 0.98);
 }
 """
-
 ## U-4: authored `T_stealthball_Array` sampled as a real `Texture2DArray`.
 ## `MI_StealthBallTextureArray` (parent `M_TextureArray`) samples `TexArray`
 ## with a scalar `Index`; this shader is the canvas equivalent: one binding of
@@ -194,7 +196,6 @@ void fragment() {
 	COLOR = texture(ball_array, vec3(UV, slice_index));
 }
 """
-
 const THIEF_VISION_VIGNETTE_SHADER: String = """
 shader_type canvas_item;
 uniform float strength : hint_range(0.0, 1.0) = 1.0;
@@ -206,7 +207,6 @@ void fragment() {
 	COLOR = vec4(col, edge * 0.28 * strength);
 }
 """
-
 ## KF13 briefing backdrop: the live safe-room view, blurred and darkened, not a
 ## flat dim. The letter is opened after the gameplay HUD is hidden, so this
 ## samples only the 3D frame. CanvasItem screen textures cannot use mipmaps
@@ -234,7 +234,6 @@ void fragment() {
 	COLOR = vec4(c * tint.rgb, 1.0);
 }
 """
-
 ## KF13 parchment sheet at 1280x720 design resolution: the 1920x1080 reference
 ## sheet is 824x666 (crop 107,69 813x882 in the 1024^2 T_Paper01 source).
 ## The text column is 412 px at 19 px SpecialElite, which reproduces the
@@ -254,7 +253,6 @@ void fragment() {
 	COLOR = vec4(mix(t.rgb, paper_color.rgb, lift), t.a);
 }
 """
-
 const BRIEFING_PAPER_SIZE: Vector2 = Vector2(549.0, 444.0)
 const BRIEFING_PAPER_SOURCE_CROP: Rect2 = Rect2(107.0, 69.0, 813.0, 882.0)
 const BRIEFING_TEXT_ORIGIN: Vector2 = Vector2(68.0, 52.0)
@@ -313,7 +311,6 @@ var contract_data: Dictionary = {}
 var current_prompt: String = ""
 var fps_overlay: Label
 var fps_overlay_enabled: bool = false
-
 # Internal HUD controls & state
 var _root: Control
 ## UI5-06: status icons above the Light Gem (kind -> StatusIcon).
@@ -335,7 +332,6 @@ var _fps_refresh: float = 0.0
 ## KF30 footer seed: the deterministic run seed published by GameState, so the
 ## pause footer and the mission share one value (no wall-clock randomness).
 var _run_seed: int = 0
-
 var _pause_root: Control
 ## KF30: the pause screen shows the modal over a darkened, blurred world with
 ## NO live HUD. Visibility is snapshotted on pause and restored on resume.
@@ -354,7 +350,6 @@ var _prompt_keycap: PanelContainer
 var _prompt_keycap_lbl: Label
 var _thief_name_lbl: Label
 var _level_badge_lbl: Label
-
 # Top-left Health / Loot / Objectives
 var _hp_container: Control
 var _hp_clip: Control
@@ -363,14 +358,15 @@ var _hp_ticks_box: Control
 var _hp_block_cache: Array = []
 var _stam_bg: ColorRect
 var _loot_lbl: Label
+
 ## C-4 experiment: one HUD instance per mission; the recording showed the hp
 ## frame's right cap and some labels drawn twice with only one HudScript, so the
 ## build path now accounts for itself (printed once on _ready, exposed via
 ## debug_hud_counts() and asserted by game/tests/test_t05_ui_contract.gd).
 static var _hud_build_serial: int = 0
+
 var hud_build_id: int = 0
 var _hp_frame_builds: int = 0
-
 # Bottom-center Stealth Ball & SoundWaves
 var _stealth_holder: Control
 var _stealth_orb_mat: ShaderMaterial
@@ -397,7 +393,6 @@ var _gem_array_source: String = ""
 var _gem_array_mapping: Dictionary = {}
 var _gem_array_checked: bool = false
 var _gem_slice_index: int = -1
-
 # Bottom-left Octagonal Tool Hotbar
 var _hotbar_anchor: Control
 var _slot_containers: Array[Control] = []
@@ -407,22 +402,18 @@ var _slot_borders: Array[TextureRect] = []
 var _slot_bgs: Array[TextureRect] = []
 var _slot_key_lbls: Array[Label] = []
 var _slot_last_ids: Array[String] = ["", "", "", ""]
-
 # Bottom-left stolen-key row (above the tool hotbar)
 var _keys_anchor: Control
 var _keys_lbl: Label
 var _keys_sig: String = ""
 var _keys_shown: bool = false
-
 # Bottom-right Action Hints
 var _action_hints_box: VBoxContainer
 var _den_bottom_hints: Array = []
 var _last_hints_sig: String = ""
-
 # Dynamic Center Reticle
 var _reticle_draw: ReticleDraw
 var _crank_prompt_lbl: Label
-
 # Compass PoIs
 var _compass_poi_layer: Control
 var _compass_poi_pool: Array[TextureRect] = []
@@ -431,14 +422,17 @@ var _poi_teal_tex: AtlasTexture
 # Safe-room (safe house) marker shown on the Guildhall contract HUD only when
 # a safe room is linked (issue #257). Authored glyph: T_Glyph_SafeRoom.png.
 var safe_room_marker: TextureRect
+
 var safe_room_linked: bool = false:
 	set(value):
 		safe_room_linked = value
 		_apply_safe_room_marker_visibility()
+
 # Compass verticality arrows (authored T_compass_verticality_arrow): shown for
 # a PoI above/below the player's eye plane, flipped for below.
 var _compass_verticality_tex: Texture2D
 var _compass_verticality_pool: Array[TextureRect] = []
+
 const COMPASS_VERTICALITY_THRESHOLD_M: float = 0.75
 
 # Guard Pips & Offscreen Threat Arcs
@@ -450,7 +444,6 @@ var _pip_tex_susp: AtlasTexture
 var _pip_tex_alert: AtlasTexture
 var _pip_tex_combat: AtlasTexture
 var _offscreen_tex: Texture2D
-
 # Lockpicking Timing Minigame (DA_LockpickMinigameVariations)
 var _lockpick_db: Dictionary = {}
 var _lockpick_root: Control
@@ -474,7 +467,6 @@ var _lockpick_prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 ## frame counter is monotonic, so a stale stamp can never match a later frame
 ## and no explicit reset is needed.
 var _pause_consumed_frame: int = -1
-
 # [TAB] Tactical Map Overlay
 var _map_root: Control
 var _map_panel: Control = null
@@ -506,7 +498,7 @@ var _stashed_value_seen: int = 0
 ## notify_carried_loot_changed tests (suite 108) never arm this, so they stay
 ## green. Frame-stamped (not a bool) so a stale arm can never suppress a later
 ## unrelated shrink.
-var _stash_value_toast_frame: int = -1000000
+var _stash_value_toast_frame: int = -1_000_000
 ## Lane B2 (#335): live extraction -> spectate -> loading widgets on the
 ## result panel. Hidden unless a live mission escape shows them.
 var _spectate_box: VBoxContainer = null
@@ -526,7 +518,6 @@ var _map_prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 var _map_overlay: Control = null
 ## Lane C2 (#336): parchment clue reader overlay.
 var _clue_reader: Control = null
-
 # [MMB] Ping Radial & Active World Pings
 var _ping_root: Control
 var _ping_radial: PingRadialDraw
@@ -538,7 +529,6 @@ var _ping_prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 var _active_pings: Array[Dictionary] = []
 var _ping_marker_layer: Control
 var _ping_marker_pool: Array[Control] = []
-
 # Mission Start Letter (T_Paper01 + [SPACE] CONTINUE)
 var _letter_root: Control
 var _letter_title_lbl: Label
@@ -548,8 +538,8 @@ var _letter_prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 var _letter_blur_backdrop: ColorRect
 var _letter_paper: TextureRect
 var _letter_scrollbar: Panel
+var _letter_continue_btn: Button
 var _letter_hud_visibility: Dictionary = {}
-
 # Thieves' Den Look-At Card
 var _den_card_panel: PanelContainer
 var _den_card_title_lbl: Label
@@ -564,6 +554,7 @@ var _den_device_icon: TextureRect
 # Inner Custom-Draw Controls
 # =============================================================================
 
+
 class SoundWavesDraw extends Control:
 	var energy: float = 0.0
 	var phase: float = 0.0
@@ -575,8 +566,26 @@ class SoundWavesDraw extends Control:
 		var rest_alpha: float = lerpf(0.22, 0.05, clampf(energy * 2.0, 0.0, 1.0))
 		if rest_alpha > 0.02:
 			var rest_col: Color = Color(0.56, 0.66, 0.90, rest_alpha)
-			draw_arc(center, base_r + 6.0, deg_to_rad(-32.0), deg_to_rad(32.0), 18, rest_col, 1.6, true)
-			draw_arc(center, base_r + 6.0, deg_to_rad(148.0), deg_to_rad(212.0), 18, rest_col, 1.6, true)
+			draw_arc(
+				center,
+				base_r + 6.0,
+				deg_to_rad(-32.0),
+				deg_to_rad(32.0),
+				18,
+				rest_col,
+				1.6,
+				true,
+			)
+			draw_arc(
+				center,
+				base_r + 6.0,
+				deg_to_rad(148.0),
+				deg_to_rad(212.0),
+				18,
+				rest_col,
+				1.6,
+				true,
+			)
 		if energy <= 0.03:
 			return
 		var waves: int = 1 + int(clampf(energy * 2.5, 0.0, 2.0))
@@ -588,8 +597,26 @@ class SoundWavesDraw extends Control:
 			var a: float = clampf(energy * (1.0 - fi * 0.24) * (1.0 - pulse * 0.45), 0.0, 0.92)
 			var col: Color = Color(0.96, 0.18, 0.16, a)
 			var width: float = lerpf(3.4, 2.0, fi / 3.0)
-			draw_arc(center, radius, deg_to_rad(-span_deg), deg_to_rad(span_deg), 22, col, width, true)
-			draw_arc(center, radius, deg_to_rad(180.0 - span_deg), deg_to_rad(180.0 + span_deg), 22, col, width, true)
+			draw_arc(
+				center,
+				radius,
+				deg_to_rad(-span_deg),
+				deg_to_rad(span_deg),
+				22,
+				col,
+				width,
+				true,
+			)
+			draw_arc(
+				center,
+				radius,
+				deg_to_rad(180.0 - span_deg),
+				deg_to_rad(180.0 + span_deg),
+				22,
+				col,
+				width,
+				true,
+			)
 
 
 class ReticleDraw extends Control:
@@ -610,7 +637,16 @@ class ReticleDraw extends Control:
 		if hold_progress > 0.001:
 			var r_hold: float = 22.0
 			draw_arc(c, r_hold, 0.0, TAU, 40, Color(0.86, 0.92, 1.0, 0.22), 2.0, true)
-			draw_arc(c, r_hold, -PI * 0.5, -PI * 0.5 + TAU * clampf(hold_progress, 0.0, 1.0), 40, Color(1.0, 0.94, 0.72, 0.95), 3.0, true)
+			draw_arc(
+				c,
+				r_hold,
+				-PI * 0.5,
+				-PI * 0.5 + TAU * clampf(hold_progress, 0.0, 1.0),
+				40,
+				Color(1.0, 0.94, 0.72, 0.95),
+				3.0,
+				true,
+			)
 		if mode == "zipwire":
 			if crank_active or crank_progress > 0.001:
 				var r_crank: float = 28.0
@@ -618,12 +654,32 @@ class ReticleDraw extends Control:
 				for k: int in range(6):
 					var ang: float = deg_to_rad(float(k) * 60.0 - 90.0)
 					var dir: Vector2 = Vector2(cos(ang), sin(ang))
-					draw_line(c + dir * (r_crank - 5.0), c + dir * (r_crank + 5.0), Color(0.75, 0.90, 1.0, 0.85), 1.6, true)
+					draw_line(
+						c + dir * (r_crank - 5.0),
+						c + dir * (r_crank + 5.0),
+						Color(0.75, 0.90, 1.0, 0.85),
+						1.6,
+						true,
+					)
 				var prog: float = clampf(crank_progress, 0.0, 1.0)
 				if prog > 0.005:
-					draw_arc(c, r_crank, -PI * 0.5, -PI * 0.5 + TAU * prog, 48, Color(0.38, 0.86, 1.0, 0.96), 3.6, true)
+					draw_arc(
+						c,
+						r_crank,
+						-PI * 0.5,
+						-PI * 0.5 + TAU * prog,
+						48,
+						Color(0.38, 0.86, 1.0, 0.96),
+						3.6,
+						true,
+					)
 			else:
-				var col: Color = Color(0.45, 0.94, 1.0, 0.95) if target_valid else Color(0.72, 0.82, 0.96, 0.42)
+				var col: Color = Color(
+					0.45,
+					0.94,
+					1.0,
+					0.95,
+				) if target_valid else Color(0.72, 0.82, 0.96, 0.42)
 				var r_zw: float = 16.0 if target_valid else 13.0
 				draw_arc(c, r_zw, 0.0, TAU, 36, Color(col.r, col.g, col.b, col.a * 0.35), 1.2, true)
 				for k: int in range(4):
@@ -639,14 +695,27 @@ class ReticleDraw extends Control:
 				draw_line(c + Vector2(-dx, -dx), c + Vector2(dx, dx), dc, 3.0, true)
 				draw_line(c + Vector2(-dx, dx), c + Vector2(dx, -dx), dc, 3.0, true)
 		elif mode == "smoke_bomb" or mode == "slithersap":
-			var col2: Color = Color(0.95, 0.92, 0.65, 0.85) if target_valid else Color(0.70, 0.76, 0.88, 0.32)
+			var col2: Color = Color(
+				0.95,
+				0.92,
+				0.65,
+				0.85,
+			) if target_valid else Color(0.70, 0.76, 0.88, 0.32)
 			draw_arc(c, 13.0, deg_to_rad(-155.0), deg_to_rad(-25.0), 18, col2, 1.6, true)
 			draw_arc(c, 13.0, deg_to_rad(25.0), deg_to_rad(155.0), 18, col2, 1.6, true)
 		elif mode == "fairy":
-			var col3: Color = Color(0.45, 0.96, 0.90, 0.92) if target_valid else Color(0.65, 0.80, 0.92, 0.38)
+			var col3: Color = Color(
+				0.45,
+				0.96,
+				0.90,
+				0.92,
+			) if target_valid else Color(0.65, 0.80, 0.92, 0.38)
 			var d: float = 12.0 if target_valid else 9.0
 			var pts: PackedVector2Array = PackedVector2Array([
-				c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0), c + Vector2(0, -d)
+				c + Vector2(
+					0,
+					-d,
+				), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0), c + Vector2(0, -d),
 			])
 			draw_polyline(pts, col3, 1.6, true)
 
@@ -669,7 +738,12 @@ class LockpickDialDraw extends Control:
 		# Progress pips for multi-track locks.
 		for ti: int in range(track_total):
 			var pip_x: float = c.x + (float(ti) - float(track_total - 1) * 0.5) * 18.0
-			var pip_col: Color = Color(0.35, 0.95, 0.75, 0.95) if ti < track_idx else (Color(0.55, 0.94, 0.96, 1.0) if ti == track_idx else Color(0.30, 0.40, 0.48, 0.65))
+			var pip_col: Color = Color(
+				0.35,
+				0.95,
+				0.75,
+				0.95,
+			) if ti < track_idx else (Color(0.55, 0.94, 0.96, 1.0) if ti == track_idx else Color(0.30, 0.40, 0.48, 0.65))
 			draw_circle(Vector2(pip_x, c.y + outer_r - 4.0), 4.5, pip_col)
 
 		var dur: float = maxf(0.2, float(track_data.get("duration_s", 1.8)))
@@ -678,7 +752,12 @@ class LockpickDialDraw extends Control:
 		var end_ang: float = start_ang + deg_to_rad(arc_deg)
 
 		# Base jammable track arc.
-		var base_col: Color = Color(0.92, 0.24, 0.22, 0.90) if jam_flash > 0.0 else Color(0.55, 0.26, 0.24, 0.75)
+		var base_col: Color = Color(
+			0.92,
+			0.24,
+			0.22,
+			0.90,
+		) if jam_flash > 0.0 else Color(0.55, 0.26, 0.24, 0.75)
 		draw_arc(c, track_r, start_ang, end_ang, 56, base_col, 14.0, true)
 
 		# Breakable sweet-spot sections from DA_LockpickMinigameVariations.
@@ -696,7 +775,12 @@ class LockpickDialDraw extends Control:
 				var a1: float = lerpf(start_ang, end_ang, s1)
 				var is_broken: bool = i < broken_flags.size() and broken_flags[i]
 				# Lane C2 (#336, KF108): uncracked tumbler arcs gold/amber, cracked green.
-				var sec_col: Color = Color(0.10, 0.90, 0.40, 0.98) if is_broken else Color(0.95, 0.72, 0.20, 0.98)
+				var sec_col: Color = Color(
+					0.10,
+					0.90,
+					0.40,
+					0.98,
+				) if is_broken else Color(0.95, 0.72, 0.20, 0.98)
 				draw_arc(c, track_r, a0, a1, 24, sec_col, 16.0, true)
 
 		# Track end caps.
@@ -709,26 +793,54 @@ class LockpickDialDraw extends Control:
 		var frac: float = clampf(cursor_t / dur, 0.0, 1.0)
 		var cur_ang: float = lerpf(start_ang, end_ang, frac)
 		var dir: Vector2 = Vector2(cos(cur_ang), sin(cur_ang))
-		draw_line(c + dir * (track_r - 22.0), c + dir * (track_r + 18.0), Color(0.98, 0.88, 0.48, 1.0), 3.6, true)
+		draw_line(
+			c + dir * (track_r - 22.0),
+			c + dir * (track_r + 18.0),
+			Color(0.98, 0.88, 0.48, 1.0),
+			3.6,
+			true,
+		)
 		draw_circle(c + dir * track_r, 6.0, Color(1.0, 0.98, 0.85, 1.0))
 
 
 class TacticalMapDraw extends Control:
 	signal map_clicked(world_pos: Vector3)
 
+
 	var player_pos: Vector3 = Vector3.ZERO
+
+
 	var player_yaw: float = 0.0
+
+
 	var guard_points: Array[Dictionary] = []
+
+
 	var loot_points: Array[Dictionary] = []
+
+
 	var objective_points: Array[Dictionary] = []
+
+
 	var ping_points: Array[Dictionary] = []
+
+
 	var _world_center: Vector2 = Vector2.ZERO
+
+
 	var _world_span: float = 64.0
+
+
 	## Authored TATWorldMapBoundary rows for the active map (empty until the
 	## producer emits `map_boundaries`; see MapBoundariesScript).
 	var boundaries: Array[Dictionary] = []
+
+
 	var active_boundary: Dictionary = {}
+
+
 	var boundary_source: String = "fallback"
+
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
@@ -738,46 +850,6 @@ class TacticalMapDraw extends Control:
 				map_clicked.emit(wpos)
 				accept_event()
 
-	func _compute_bounds() -> void:
-		# Authored map extent: the Primary boundary is the map capture volume
-		# (Guildhall _0 is a 235 m wide, 2 m tall capture slab), so its XZ box is the authored frame.
-		if not boundaries.is_empty():
-			var prim: Dictionary = MapBoundariesScript.primary_for(boundaries)
-			if not prim.is_empty():
-				var pc: Vector3 = prim.get("pos", Vector3.ZERO) as Vector3
-				var ps: Vector3 = prim.get("size", Vector3(64.0, 1.0, 64.0)) as Vector3
-				_world_center = Vector2(pc.x, pc.z)
-				_world_span = clampf(maxf(ps.x, ps.z), 36.0, 400.0)
-				return
-		var min_x: float = player_pos.x - 24.0
-		var max_x: float = player_pos.x + 24.0
-		var min_z: float = player_pos.z - 24.0
-		var max_z: float = player_pos.z + 24.0
-		var all_lists: Array = [guard_points, loot_points, objective_points, ping_points]
-		for lst_v: Variant in all_lists:
-			if lst_v is Array:
-				for item_v: Variant in (lst_v as Array):
-					if item_v is Dictionary:
-						var p: Vector3 = (item_v as Dictionary).get("pos", Vector3.ZERO) as Vector3
-						min_x = minf(min_x, p.x - 6.0)
-						max_x = maxf(max_x, p.x + 6.0)
-						min_z = minf(min_z, p.z - 6.0)
-						max_z = maxf(max_z, p.z + 6.0)
-		_world_center = Vector2((min_x + max_x) * 0.5, (min_z + max_z) * 0.5)
-		_world_span = clampf(maxf(max_x - min_x, max_z - min_z), 36.0, 220.0)
-
-	func _world_to_screen(pos: Vector3) -> Vector2:
-		var pad: float = 28.0
-		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
-		var rel_x: float = (pos.x - _world_center.x) / _world_span
-		var rel_z: float = (pos.z - _world_center.y) / _world_span
-		return size * 0.5 + Vector2(rel_x, rel_z) * usable
-
-	func _screen_to_world(pt: Vector2) -> Vector3:
-		var pad: float = 28.0
-		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
-		var rel: Vector2 = (pt - size * 0.5) / usable
-		return Vector3(_world_center.x + rel.x * _world_span, player_pos.y, _world_center.y + rel.y * _world_span)
 
 	func _draw() -> void:
 		_compute_bounds()
@@ -825,8 +897,21 @@ class TacticalMapDraw extends Control:
 				if label == "":
 					continue
 				var active2: bool = str(b2.get("name", "")) == str(active_boundary.get("name", ""))
-				var col: Color = Color(0.86, 0.97, 0.98, 0.95) if active2 else Color(0.55, 0.72, 0.75, 0.62)
-				draw_string(font, Vector2(12.0, ly), label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, col)
+				var col: Color = Color(
+					0.86,
+					0.97,
+					0.98,
+					0.95,
+				) if active2 else Color(0.55, 0.72, 0.75, 0.62)
+				draw_string(
+					font,
+					Vector2(12.0, ly),
+					label,
+					HORIZONTAL_ALIGNMENT_LEFT,
+					-1.0,
+					13,
+					col,
+				)
 				ly += 17.0
 			var active_label: String = MapBoundariesScript.label_for(active_boundary)
 			if active_label != "":
@@ -853,7 +938,10 @@ class TacticalMapDraw extends Control:
 				var pt2: Vector2 = _world_to_screen((ov as Dictionary).get("pos", Vector3.ZERO) as Vector3)
 				var d: float = 7.0 * (64.0 / maxf(_world_span, 1.0))
 				var poly: PackedVector2Array = PackedVector2Array([
-					pt2 + Vector2(0, -d), pt2 + Vector2(d, 0), pt2 + Vector2(0, d), pt2 + Vector2(-d, 0)
+					pt2 + Vector2(
+						0,
+						-d,
+					), pt2 + Vector2(d, 0), pt2 + Vector2(0, d), pt2 + Vector2(-d, 0),
 				])
 				draw_colored_polygon(poly, Color(0.98, 0.84, 0.34, 0.96))
 
@@ -862,11 +950,21 @@ class TacticalMapDraw extends Control:
 			if gv is Dictionary:
 				var gd: Dictionary = gv as Dictionary
 				var pt3: Vector2 = _world_to_screen(gd.get("pos", Vector3.ZERO) as Vector3)
-				var gcol: Color = Color(0.95, 0.24, 0.22, 0.95) if gd.get("combat", false) == true else (
-					Color(0.98, 0.58, 0.20, 0.92) if gd.get("alerted", false) == true else Color(0.92, 0.82, 0.32, 0.75)
+				var gcol: Color = Color(
+					0.95,
+					0.24,
+					0.22,
+					0.95,
+				) if gd.get("combat", false) == true else (
+					Color(
+						0.98,
+						0.58,
+						0.20,
+						0.92,
+					) if gd.get("alerted", false) == true else Color(0.92, 0.82, 0.32, 0.75)
 				)
 				var tri: PackedVector2Array = PackedVector2Array([
-					pt3 + Vector2(0, -6), pt3 + Vector2(5.5, 5), pt3 + Vector2(-5.5, 5)
+					pt3 + Vector2(0, -6), pt3 + Vector2(5.5, 5), pt3 + Vector2(-5.5, 5),
 				])
 				draw_colored_polygon(tri, gcol)
 
@@ -892,6 +990,55 @@ class TacticalMapDraw extends Control:
 		draw_arc(pp, 8.5, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.85), 1.5, true)
 
 
+	func _compute_bounds() -> void:
+		# Authored map extent: the Primary boundary is the map capture volume
+		# (Guildhall _0 is a 235 m wide, 2 m tall capture slab), so its XZ box is the authored
+		# frame.
+		if not boundaries.is_empty():
+			var prim: Dictionary = MapBoundariesScript.primary_for(boundaries)
+			if not prim.is_empty():
+				var pc: Vector3 = prim.get("pos", Vector3.ZERO) as Vector3
+				var ps: Vector3 = prim.get("size", Vector3(64.0, 1.0, 64.0)) as Vector3
+				_world_center = Vector2(pc.x, pc.z)
+				_world_span = clampf(maxf(ps.x, ps.z), 36.0, 400.0)
+				return
+		var min_x: float = player_pos.x - 24.0
+		var max_x: float = player_pos.x + 24.0
+		var min_z: float = player_pos.z - 24.0
+		var max_z: float = player_pos.z + 24.0
+		var all_lists: Array = [guard_points, loot_points, objective_points, ping_points]
+		for lst_v: Variant in all_lists:
+			if lst_v is Array:
+				for item_v: Variant in (lst_v as Array):
+					if item_v is Dictionary:
+						var p: Vector3 = (item_v as Dictionary).get("pos", Vector3.ZERO) as Vector3
+						min_x = minf(min_x, p.x - 6.0)
+						max_x = maxf(max_x, p.x + 6.0)
+						min_z = minf(min_z, p.z - 6.0)
+						max_z = maxf(max_z, p.z + 6.0)
+		_world_center = Vector2((min_x + max_x) * 0.5, (min_z + max_z) * 0.5)
+		_world_span = clampf(maxf(max_x - min_x, max_z - min_z), 36.0, 220.0)
+
+
+	func _world_to_screen(pos: Vector3) -> Vector2:
+		var pad: float = 28.0
+		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
+		var rel_x: float = (pos.x - _world_center.x) / _world_span
+		var rel_z: float = (pos.z - _world_center.y) / _world_span
+		return size * 0.5 + Vector2(rel_x, rel_z) * usable
+
+
+	func _screen_to_world(pt: Vector2) -> Vector3:
+		var pad: float = 28.0
+		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
+		var rel: Vector2 = (pt - size * 0.5) / usable
+		return Vector3(
+			_world_center.x + rel.x * _world_span,
+			player_pos.y,
+			_world_center.y + rel.y * _world_span,
+		)
+
+
 ## 3-sector Ping Wheel lives in ping_radial_ui.gd (issue #338, KF040); the HUD
 ## keeps only ping delegation (open/close/is_open/get_active_pings).
 const PingRadialDraw := preload("res://src/ui/ping_radial_ui.gd")
@@ -900,6 +1047,7 @@ const PingRadialDraw := preload("res://src/ui/ping_radial_ui.gd")
 # =============================================================================
 # Lifecycle
 # =============================================================================
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1054,7 +1202,7 @@ func _ready() -> void:
 	hotbar_lbl.visible = false
 	_root.add_child(hotbar_lbl)
 
-	var is_hub: bool = GameState.active_contract_order <= 1
+	var is_hub: bool = _is_den_hub()
 	if not is_hub and not MobileProfile.is_mobile():
 		_build_tool_hotbar(_root)
 	_build_key_row(_root)
@@ -1125,6 +1273,7 @@ func set_safe_room_marker_visible(visible: bool) -> void:
 func set_safe_room_marker(linked: bool) -> void:
 	safe_room_linked = linked
 
+
 ## W9-P3-C4: authored loot toast (`BPUI_ToastWidget` / `Toasts.MajorLootTaken`).
 ## GameState.carried_loot_changed fires once per accepted pickup; the toast is
 ## the authored major-loot row, minor pickups keep the HUD counter only.
@@ -1187,7 +1336,7 @@ func _on_carried_loot_changed(used: int, _maximum: int, _value: int) -> void:
 	# by show_stash_value_changed within the last frame). Consume the arm and
 	# skip the per-item duplicate; the baselines above still update.
 	if Engine.get_process_frames() - _stash_value_toast_frame <= 1:
-		_stash_value_toast_frame = -1000000
+		_stash_value_toast_frame = -1_000_000
 		return
 	if not grew:
 		# DT_ToastConfig NewRow_0 is Toast.Type.Gameplay.Loot.Deposited: the
@@ -1260,7 +1409,7 @@ func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
 	_stash_value_toast_frame = int(Engine.get_process_frames())
 	if _toast != null and _toast.has_method("show_stash_value_changed"):
 		return _toast.call("show_stash_value_changed", delta_value, total_value) as Dictionary
-	return {"shown": false}
+	return { "shown": false }
 
 
 ## RE-L/C5-03: the world-space loot Label3D (font 28, no panel) is port
@@ -1365,6 +1514,13 @@ func pause_first_control_for_test() -> Control:
 	return controls[0] if not controls.is_empty() else null
 
 
+## M07 (#378): the letter CONTINUE glyph is built once ([SPACE] on KBM,
+## [A] on pad), so a device swap must re-render it like the lockpick prompt.
+func _refresh_letter_continue_text() -> void:
+	if _letter_continue_btn != null:
+		_letter_continue_btn.text = ("[%s]  " + UIStringsScript.st_upper("ST_Screens", "Screen.Continue", "CONTINUE")) % InputGlyphs.text("jump")
+
+
 ## W9-P3-C3: live glyph re-render on a device swap. The labels below are built
 ## once at HUD construction, so without this a pad player keeps reading [TAB].
 func _on_input_device_changed(_device: String) -> void:
@@ -1394,31 +1550,45 @@ func _on_input_device_changed(_device: String) -> void:
 	# without this a pad player keeps reading [LMB] after the swap.
 	if _crank_prompt_lbl != null:
 		_crank_prompt_lbl.text = _crank_prompt_text()
+	_refresh_letter_continue_text()
 
 
 func _exit_tree() -> void:
 	var nb: Node = get_node_or_null("/root/NoiseBus")
-	if nb != null and nb.has_signal("noise_emitted") and nb.is_connected("noise_emitted", _on_noise_emitted):
+	if (nb != null
+			and nb.has_signal("noise_emitted")
+			and nb.is_connected("noise_emitted", _on_noise_emitted)):
 		nb.disconnect("noise_emitted", _on_noise_emitted)
 	var gs: Node = get_node_or_null("/root/GameState")
-	if gs != null and gs.has_signal("mission_letter_requested") and gs.is_connected("mission_letter_requested", _on_mission_letter_requested):
+	if (gs != null
+			and gs.has_signal("mission_letter_requested")
+			and gs.is_connected("mission_letter_requested", _on_mission_letter_requested)):
 		gs.disconnect("mission_letter_requested", _on_mission_letter_requested)
-	if gs != null and gs.has_signal("knockout_count_changed") and gs.is_connected("knockout_count_changed", set_knockout_count):
+	if (gs != null
+			and gs.has_signal("knockout_count_changed")
+			and gs.is_connected("knockout_count_changed", set_knockout_count)):
 		gs.disconnect("knockout_count_changed", set_knockout_count)
 	# H-C05.2: every signal connected in _setup_authored_toast must be released
 	# here; carried_loot_changed / vault_opened were left attached.
-	if gs != null and gs.has_signal("carried_loot_changed") and gs.is_connected("carried_loot_changed", _on_carried_loot_changed):
+	if (gs != null
+			and gs.has_signal("carried_loot_changed")
+			and gs.is_connected("carried_loot_changed", _on_carried_loot_changed)):
 		gs.disconnect("carried_loot_changed", _on_carried_loot_changed)
-	if gs != null and gs.has_signal("vault_opened") and gs.is_connected("vault_opened", _on_vault_opened):
+	if (gs != null
+			and gs.has_signal("vault_opened")
+			and gs.is_connected("vault_opened", _on_vault_opened)):
 		gs.disconnect("vault_opened", _on_vault_opened)
 	var ic: Node = get_node_or_null("/root/InputContext")
-	if ic != null and ic.has_signal("device_changed") and ic.is_connected("device_changed", _on_input_device_changed):
+	if (ic != null
+			and ic.has_signal("device_changed")
+			and ic.is_connected("device_changed", _on_input_device_changed)):
 		ic.disconnect("device_changed", _on_input_device_changed)
 
 
 # =============================================================================
 # HUD Layout Builders
 # =============================================================================
+
 
 ## W5D: nearest of the eight authored headings to a compass angle in degrees
 ## (0 = north, clockwise). The centre tick is the only heading shown now.
@@ -1452,7 +1622,10 @@ func _build_compass_strip(root: Control) -> void:
 	# ABOVE the rule. The authored 100x30 T_compass_lines strip holds only that
 	# rule, so it is stretched to the measured width instead of shown as a
 	# 100 px solid bar.
-	var c_lines: TextureRect = _tex_rect("res://assets/ue/Raw/Art/UI/HUD/T_compass_lines.png", Vector2(560, 8))
+	var c_lines: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/HUD/T_compass_lines.png",
+		Vector2(560, 8),
+	)
 	if c_lines != null:
 		c_lines.name = "CompassCenterLine"
 		c_lines.stretch_mode = TextureRect.STRETCH_SCALE
@@ -1578,7 +1751,10 @@ func _build_thief_plate(root: Control) -> void:
 	port_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(port_anchor)
 
-	var p_bg: TextureRect = _tex_rect("res://assets/ue/Raw/Art/UI/HUD/portrait/T_portrait_frameBg.png", Vector2(76, 76))
+	var p_bg: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/HUD/portrait/T_portrait_frameBg.png",
+		Vector2(76, 76),
+	)
 	if p_bg != null:
 		p_bg.modulate = Color(0.14, 0.18, 0.34, 0.92)
 		port_anchor.add_child(p_bg)
@@ -1593,7 +1769,10 @@ func _build_thief_plate(root: Control) -> void:
 			p_img.modulate = Color(0.75, 0.65, 1.0)
 		port_anchor.add_child(p_img)
 
-	var p_frame: TextureRect = _tex_rect("res://assets/ue/Raw/Art/UI/Components/T_PortraitFrame_noPlayerColor.png", Vector2(76, 76))
+	var p_frame: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/Components/T_PortraitFrame_noPlayerColor.png",
+		Vector2(76, 76),
+	)
 	if p_frame != null:
 		p_frame.modulate = Color(0.46, 0.56, 0.96, 0.98)
 		port_anchor.add_child(p_frame)
@@ -1607,11 +1786,17 @@ func _build_thief_plate(root: Control) -> void:
 	lvl_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	port_anchor.add_child(lvl_box)
 
-	var lvl_bg: TextureRect = _tex_rect("res://assets/ue/Raw/Art/UI/HUD/portrait/T_portrait_levelBg.png", Vector2(26, 26))
+	var lvl_bg: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/HUD/portrait/T_portrait_levelBg.png",
+		Vector2(26, 26),
+	)
 	if lvl_bg != null:
 		lvl_bg.modulate = Color(0.06, 0.09, 0.18, 0.96)
 		lvl_box.add_child(lvl_bg)
-	var lvl_frame: TextureRect = _tex_rect("res://assets/ue/Raw/Art/UI/HUD/portrait/T_portrait_levelFrame.png", Vector2(26, 26))
+	var lvl_frame: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/HUD/portrait/T_portrait_levelFrame.png",
+		Vector2(26, 26),
+	)
 	if lvl_frame != null:
 		lvl_frame.modulate = Color(0.50, 0.60, 0.98, 0.98)
 		lvl_box.add_child(lvl_frame)
@@ -1653,7 +1838,7 @@ func _build_thief_plate(root: Control) -> void:
 
 
 func _build_top_left_health_and_objectives(root: Control) -> void:
-	var is_hub: bool = GameState.active_contract_order <= 1
+	var is_hub: bool = _is_den_hub()
 	var tl_stack: VBoxContainer = VBoxContainer.new()
 	tl_stack.name = "TopLeftStack"
 	tl_stack.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -1705,7 +1890,10 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hp_clip.add_child(hp_fill)
 
-	_hp_splatter = _tex_rect("res://assets/ue/Raw/Art/UI/HUD/HealthBar/hpBar_straight/T_healthBar_splatter_red.png", Vector2(HP_BAR_MAX_W, HP_BAR_H))
+	_hp_splatter = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/HUD/HealthBar/hpBar_straight/T_healthBar_splatter_red.png",
+		Vector2(HP_BAR_MAX_W, HP_BAR_H),
+	)
 	if _hp_splatter != null:
 		_hp_splatter.name = "HpSplatter"
 		_hp_splatter.stretch_mode = TextureRect.STRETCH_SCALE
@@ -1721,7 +1909,10 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	_hp_container.add_child(_hp_ticks_box)
 	_rebuild_hp_block_ticks([25, 25, 25, 25])
 
-	var hp_frame: TextureRect = _tex_rect("res://assets/ue/Raw/Art/UI/HUD/HealthBar/hpBar_straight/T_healthBar_straight_frame.png", Vector2(HP_BAR_MAX_W, HP_BAR_H))
+	var hp_frame: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/HUD/HealthBar/hpBar_straight/T_healthBar_straight_frame.png",
+		Vector2(HP_BAR_MAX_W, HP_BAR_H),
+	)
 	if hp_frame != null:
 		hp_frame.name = "HpFrame"
 		# The frame is authored 1024x256 and drawn at the same 4:1 aspect, so
@@ -1803,7 +1994,7 @@ func _rebuild_hp_block_ticks(blocks: Array) -> void:
 
 
 func _build_stealth_ball_and_soundwaves(root: Control) -> void:
-	var is_hub: bool = GameState.active_contract_order <= 1
+	var is_hub: bool = _is_den_hub()
 	_stealth_holder = Control.new()
 	_stealth_holder.name = "StealthBallContainer"
 	_stealth_holder.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -1827,7 +2018,10 @@ func _build_stealth_ball_and_soundwaves(root: Control) -> void:
 	# authored 21-slice array at the first state apply when the payload exists).
 	var orb: ColorRect = ColorRect.new()
 	orb.name = "StealthOrbInner"
-	orb.position = Vector2(110.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5, 48.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5)
+	orb.position = Vector2(
+		110.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5,
+		48.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5,
+	)
 	orb.size = Vector2(GEM_ORB_PROCEDURAL_SIZE, GEM_ORB_PROCEDURAL_SIZE)
 	orb.color = Color(1.0, 1.0, 1.0, 1.0)
 	orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1845,7 +2039,10 @@ func _build_stealth_ball_and_soundwaves(root: Control) -> void:
 	_gem_orb = orb
 
 	# Ornate Art Nouveau Stealth Ball frame (preserved stealth_gem property).
-	stealth_gem = _tex_rect("res://assets/ue/Raw/Art/UI/HUD/Stealth_Ball/T_stealthball_frame.png", Vector2(84, 84))
+	stealth_gem = _tex_rect(
+		"res://assets/ue/Raw/Art/UI/HUD/Stealth_Ball/T_stealthball_frame.png",
+		Vector2(84, 84),
+	)
 	if stealth_gem != null:
 		stealth_gem.name = "StealthGemFrame"
 		stealth_gem.position = Vector2(110.0 - 42.0, 48.0 - 42.0)
@@ -2181,7 +2378,10 @@ func _build_tool_hotbar(root: Control) -> void:
 	_hotbar_anchor.add_child(hint_row)
 
 	# W9-P3-C3: the keycap follows the active device/rebind (map_toggle).
-	var map_key: PanelContainer = ThemeScript.white_keycap(InputGlyphs.text("map_toggle").to_upper(), 10)
+	var map_key: PanelContainer = ThemeScript.white_keycap(
+		InputGlyphs.text("map_toggle").to_upper(),
+		10,
+	)
 	_hint_map_key_lbl = map_key.get_child(0) as Label
 	hint_row.add_child(map_key)
 	var map_lbl: Label = Label.new()
@@ -2197,7 +2397,10 @@ func _build_tool_hotbar(root: Control) -> void:
 	gap.custom_minimum_size = Vector2(8, 1)
 	hint_row.add_child(gap)
 
-	var ping_key: PanelContainer = ThemeScript.white_keycap(InputGlyphs.text("ping_menu").to_upper(), 10)
+	var ping_key: PanelContainer = ThemeScript.white_keycap(
+		InputGlyphs.text("ping_menu").to_upper(),
+		10,
+	)
 	_hint_ping_key_lbl = ping_key.get_child(0) as Label
 	hint_row.add_child(ping_key)
 	var ping_lbl: Label = Label.new()
@@ -2275,7 +2478,10 @@ func _build_den_lookat_card(root: Control) -> void:
 	_den_card_panel.offset_right = 140.0
 	_den_card_panel.offset_bottom = 178.0
 	_den_card_panel.custom_minimum_size = Vector2(280, 0)
-	_den_card_panel.add_theme_stylebox_override("panel", ThemeScript.teal_card_style(1, 4, Color(0.018, 0.038, 0.052, 0.88), 14))
+	_den_card_panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_card_style(1, 4, Color(0.018, 0.038, 0.052, 0.88), 14),
+	)
 	_den_card_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_den_card_panel.visible = false
 	root.add_child(_den_card_panel)
@@ -2344,7 +2550,23 @@ func _lockpick_prompt_text() -> String:
 	var pad: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
 	var crack_key: String = InputGlyphs.bracket("interact") if pad else "[" + InputGlyphs.key_label("SpaceBar") + "]"
 	var cancel_key: String = InputGlyphs.bracket("crouch") if pad else "[" + InputGlyphs.key_label("Escape") + "]"
-	return UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + crack_key + " " + UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Prompt.Interact", "to Crack") + "   ·   " + UIStringsScript.st_upper("ST_GeneralUI", "Term.Press", "Press") + " " + cancel_key + " " + UIStringsScript.st_upper("ST_GeneralUI", "Prompt.ToCancel", "To Cancel")
+	return UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Term.Press",
+		"Press",
+	) + " " + crack_key + " " + UIStringsScript.st_upper(
+		"ST_Lockpicking",
+		"Lockpicking.Prompt.Interact",
+		"to Crack",
+	) + "   ·   " + UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Term.Press",
+		"Press",
+	) + " " + cancel_key + " " + UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Prompt.ToCancel",
+		"To Cancel",
+	)
 
 
 func _build_lockpick_minigame(root: Control) -> void:
@@ -2367,7 +2589,10 @@ func _build_lockpick_minigame(root: Control) -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(390, 440)
-	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 8, Color(0.025, 0.052, 0.070, 0.92), 18))
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 8, Color(0.025, 0.052, 0.070, 0.92), 18),
+	)
 	center.add_child(panel)
 	ThemeScript.add_teal_filigree(panel)
 
@@ -2397,7 +2622,10 @@ func _build_lockpick_minigame(root: Control) -> void:
 	dial_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vb.add_child(dial_wrap)
 
-	var bg_tex: TextureRect = _tex_rect("res://assets/ue/Raw/Art/Gameplay/Lockpicking/T_Lockpicking_BG.png", Vector2(260, 260))
+	var bg_tex: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/Gameplay/Lockpicking/T_Lockpicking_BG.png",
+		Vector2(260, 260),
+	)
 	if bg_tex != null:
 		bg_tex.position = Vector2(10, 10)
 		bg_tex.modulate = Color(0.85, 0.92, 0.96, 0.88)
@@ -2410,7 +2638,10 @@ func _build_lockpick_minigame(root: Control) -> void:
 	_lockpick_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dial_wrap.add_child(_lockpick_dial)
 
-	var keyhole: TextureRect = _tex_rect("res://assets/ue/Raw/Art/Gameplay/Lockpicking/T_Lockpicking_KeyholeCover.png", Vector2(96, 96))
+	var keyhole: TextureRect = _tex_rect(
+		"res://assets/ue/Raw/Art/Gameplay/Lockpicking/T_Lockpicking_KeyholeCover.png",
+		Vector2(96, 96),
+	)
 	if keyhole != null:
 		keyhole.position = Vector2(92, 92)
 		keyhole.modulate = Color(0.82, 0.88, 0.94, 0.72)
@@ -2445,7 +2676,10 @@ func _build_map_overlay(root: Control) -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	_map_panel = panel
 	panel.custom_minimum_size = Vector2(760, 540)
-	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 18))
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 18),
+	)
 	center.add_child(panel)
 	ThemeScript.add_teal_filigree(panel)
 
@@ -2656,7 +2890,10 @@ func _build_mission_letter(root: Control) -> void:
 	var text_box: Control = Control.new()
 	text_box.name = "MissionLetterText"
 	text_box.position = BRIEFING_TEXT_ORIGIN
-	text_box.size = Vector2(BRIEFING_TEXT_WIDTH, BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 26.0)
+	text_box.size = Vector2(
+		BRIEFING_TEXT_WIDTH,
+		BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 26.0,
+	)
 	text_box.custom_minimum_size = text_box.size
 	text_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paper_box.add_child(text_box)
@@ -2692,6 +2929,7 @@ func _build_mission_letter(root: Control) -> void:
 	cont_btn.custom_minimum_size = Vector2(210, 42)
 	ThemeScript.style_teal_button(cont_btn, false, 24)
 	cont_btn.pressed.connect(_close_mission_letter)
+	_letter_continue_btn = cont_btn
 	btn_wrap.add_child(cont_btn)
 
 
@@ -2706,7 +2944,10 @@ func _build_result_panel(root: Control) -> void:
 	root.add_child(cc)
 	result_panel = PanelContainer.new()
 	result_panel.name = "PostMatchPanel"
-	result_panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 8, ThemeScript.TEAL_PANEL_BG, 24))
+	result_panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 8, ThemeScript.TEAL_PANEL_BG, 24),
+	)
 	result_panel.visible = false
 	cc.add_child(result_panel)
 	ThemeScript.add_authored_frame(result_panel, true, 0)
@@ -2740,7 +2981,11 @@ func _build_result_panel(root: Control) -> void:
 	_result_xp_btn.visible = false
 	vb.add_child(_result_xp_btn)
 	_result_continue_btn = Button.new()
-	_result_continue_btn.text = UIStringsScript.st_upper("ST_Screens", "Screen.Continue", "CONTINUE")
+	_result_continue_btn.text = UIStringsScript.st_upper(
+		"ST_Screens",
+		"Screen.Continue",
+		"CONTINUE",
+	)
 	ThemeScript.style_teal_button(_result_continue_btn, true, 24)
 	_result_continue_btn.pressed.connect(func() -> void: _continue_to_den())
 	vb.add_child(_result_continue_btn)
@@ -2895,18 +3140,27 @@ func _pause_footer_text() -> String:
 	var build: String = VERSION_STRING
 	if build.begins_with("v"):
 		build = build.substr(1)
-	var diff_lbl: String = UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Easy", "Novice")
+	var diff_lbl: String = UIStringsScript.st_text(
+		"ST_GeneralUI",
+		"Mission.Difficulty.Easy",
+		"Novice",
+	)
 	var d: int = int(GameState.difficulty)
 	if d == 2:
 		diff_lbl = UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Normal", "Thief")
 	elif d >= 3:
-		diff_lbl = UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Hard", "Master Thief")
+		diff_lbl = UIStringsScript.st_text(
+			"ST_GeneralUI",
+			"Mission.Difficulty.Hard",
+			"Master Thief",
+		)
 	return "%s   %s   %d" % [build, diff_lbl, int(GameState.active_map_seed)]
 
 
 # =============================================================================
 # Public API (Preserved + M3/M4 Interface Contracts)
 # =============================================================================
+
 
 func is_fps_overlay_visible() -> bool:
 	return fps_overlay_enabled
@@ -3001,7 +3255,11 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 		result_lbl.text = timeout_reason.to_upper()
 	else:
 		var status_key: String = "PostMatch.Status.Escaped" if won else "PostMatch.Status.Caught"
-		result_lbl.text = UIStringsScript.st_text("ST_PostMatch", status_key, "Escaped" if won else "Caught").to_upper()
+		result_lbl.text = UIStringsScript.st_text(
+			"ST_PostMatch",
+			status_key,
+			"Escaped" if won else "Caught",
+		).to_upper()
 	for c: Node in _result_lines.get_children():
 		_result_lines.remove_child(c)
 		c.queue_free()
@@ -3011,14 +3269,23 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	if str(payout.get("match_id", "")) == "":
 		var score_only: int = maxi(0, score)
 		if score_only > 0:
-			payout = {"kept": score_only, "original": score_only, "money_taken": score_only, "stashed": 0}
+			payout = {
+				"kept": score_only,
+				"original": score_only,
+				"money_taken": score_only,
+				"stashed": 0,
+			}
 	var mission_line: String = _post_match_mission_line(won)
 	if mission_line != "":
 		_add_result_line(mission_line, ThemeScript.TEAL_TEXT, 18)
 	var contract_line: String = _post_match_contract_line(won)
 	if contract_line != "":
 		_add_result_line(contract_line, ThemeScript.TEAL_MUTED, 16)
-	var haul_header: String = UIStringsScript.st_text("ST_PostMatch", "PostMatch.Haul", "Ill-Gotten Gains")
+	var haul_header: String = UIStringsScript.st_text(
+		"ST_PostMatch",
+		"PostMatch.Haul",
+		"Ill-Gotten Gains",
+	)
 	_add_result_line(haul_header.to_upper(), ThemeScript.GOLD, 18)
 	var kept: int = int(payout.get("kept", 0))
 	var original: int = int(payout.get("original", kept))
@@ -3028,7 +3295,11 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	if original > kept:
 		_add_result_line(UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.LootLost", "Loot Lost: £{0}").replace("{0}", str(original - kept)),
 			ThemeScript.RED_INSUFFICIENT, 16)
-	var cash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "Cash in Hand")
+	var cash_label: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.PostMatch.CashInHand",
+		"Cash in Hand",
+	)
 	_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
 	_update_live_extraction_flow(won)
 
@@ -3069,8 +3340,16 @@ func _hide_live_extraction() -> void:
 func _show_live_extraction(mission: Node) -> void:
 	var spectating: bool = mission != null and mission.has_method("spectate_active") and bool(mission.call("spectate_active"))
 	if spectating:
-		var prev_lbl: String = UIStringsScript.st_text("ST_HUD", "Spectator.ViewPreviousPlayer", "View the previous player")
-		_spectate_title_lbl.text = "%s   ·   %s   ·   %s" % [_view_next_spectate_text(), prev_lbl, _escape_spectate_text()]
+		var prev_lbl: String = UIStringsScript.st_text(
+			"ST_HUD",
+			"Spectator.ViewPreviousPlayer",
+			"View the previous player",
+		)
+		_spectate_title_lbl.text = "%s   ·   %s   ·   %s" % [
+			_view_next_spectate_text(),
+			prev_lbl,
+			_escape_spectate_text(),
+		]
 		_spectate_box.visible = true
 		_spectate_index = 0
 	_loading_lbl.text = UIStringsScript.st_text("ST_GeneralUI", "Loading", "Loading...")
@@ -3085,7 +3364,9 @@ func _show_live_extraction(mission: Node) -> void:
 	# Hand the escape gate's spectate state to PostMatch (0 callers before).
 	_end_live_spectate()
 	_open_post_match_xp()
-	if _post_match_ui != null and is_instance_valid(_post_match_ui) and _post_match_ui.has_method("set_page"):
+	if (_post_match_ui != null
+			and is_instance_valid(_post_match_ui)
+			and _post_match_ui.has_method("set_page")):
 		_post_match_ui.call("set_page", 1)
 
 
@@ -3210,7 +3491,11 @@ func _post_match_mission_line(won: bool) -> String:
 			break
 	if type_tag == "":
 		return ""
-	var key: String = "PostMatch.Mission.%s.%s.%s" % [map_tag, type_tag, "Success" if won else "Failure"]
+	var key: String = "PostMatch.Mission.%s.%s.%s" % [
+		map_tag,
+		type_tag,
+		"Success" if won else "Failure",
+	]
 	return UIStringsScript.st_text("ST_PostMatch", key, "")
 
 
@@ -3261,7 +3546,12 @@ func set_downed_display(active: bool, seconds: float) -> void:
 	if show:
 		# 5.0/4.0 -> 0:04, 3.0 -> 0:03, 0.0 -> 0:00 (the exact Steam window).
 		var shown: int = mini(maxi(int(ceil(seconds)), 0), 4)
-		downed_lbl.text = UIStringsScript.st_template("ST_HUD", "RespawnTimer", "Time Until Respawn: {Time}", {"Time": "0:%02d" % shown})
+		downed_lbl.text = UIStringsScript.st_template(
+			"ST_HUD",
+			"RespawnTimer",
+			"Time Until Respawn: {Time}",
+			{ "Time": "0:%02d" % shown },
+		)
 
 
 ## Per-frame respawn readout, split out of `_process` so a process-level test
@@ -3293,7 +3583,12 @@ func knockout_skull_text() -> String:
 
 
 func _respawn_hold_prompt_text() -> String:
-	var hold_respawn: String = UIStringsScript.st_template("ST_HUD", "Interact.HoldAction", "[Hold] {action}", {"action": UIStringsScript.loc("Respawn")}).to_upper()
+	var hold_respawn: String = UIStringsScript.st_template(
+		"ST_HUD",
+		"Interact.HoldAction",
+		"[Hold] {action}",
+		{ "action": UIStringsScript.loc("Respawn") },
+	).to_upper()
 	return InputGlyphs.prompt("interact", hold_respawn)
 
 
@@ -3448,11 +3743,17 @@ func show_mission_letter(title: String, intro_text: String) -> void:
 			if lines.size() > 0:
 				body_text = "\n".join(lines)
 			_letter_body_lbl.position = Vector2.ZERO
-			_letter_body_lbl.size = Vector2(BRIEFING_TEXT_WIDTH, BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 26.0)
+			_letter_body_lbl.size = Vector2(
+				BRIEFING_TEXT_WIDTH,
+				BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 26.0,
+			)
 			_letter_body_lbl.custom_minimum_size = _letter_body_lbl.size
 		else:
 			_letter_body_lbl.position = Vector2(0.0, 30.0)
-			_letter_body_lbl.size = Vector2(BRIEFING_TEXT_WIDTH, BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 56.0)
+			_letter_body_lbl.size = Vector2(
+				BRIEFING_TEXT_WIDTH,
+				BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 56.0,
+			)
 			_letter_body_lbl.custom_minimum_size = _letter_body_lbl.size
 		_letter_body_lbl.text = body_text
 	if not was_open:
@@ -3545,16 +3846,32 @@ func set_den_lookat_card(card: Dictionary) -> void:
 		for item_v: Variant in (lines_v as Array):
 			if item_v is Dictionary:
 				var ld: Dictionary = item_v as Dictionary
-				_add_den_card_row(str(ld.get("key", "")), str(ld.get("label", "")), str(ld.get("value", "")))
+				_add_den_card_row(
+					str(ld.get("key", "")),
+					str(ld.get("label", "")),
+					str(ld.get("value", "")),
+				)
 			else:
 				_add_den_card_row("", str(item_v), "")
 	else:
 		if card.has("difficulty"):
-			_add_den_card_row("H", UIStringsScript.st_text("ST_ThievesDen", "CityMap.DifficultyHeader", "Difficulty:"), str(card.get("difficulty", "Novice")))
+			_add_den_card_row(
+				"H",
+				UIStringsScript.st_text("ST_ThievesDen", "CityMap.DifficultyHeader", "Difficulty:"),
+				str(card.get("difficulty", "Novice")),
+			)
 		if card.has("mode"):
-			_add_den_card_row("R", UIStringsScript.st_text("ST_ThievesDen", "CityMap.GameModeHeader", "Mode:"), str(card.get("mode", "Solo")))
+			_add_den_card_row(
+				"R",
+				UIStringsScript.st_text("ST_ThievesDen", "CityMap.GameModeHeader", "Mode:"),
+				str(card.get("mode", "Solo")),
+			)
 		if card.has("prompt"):
-			_add_den_card_row("F", str(card.get("prompt", UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))), "")
+			_add_den_card_row(
+				"F",
+				str(card.get("prompt", UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))),
+				"",
+			)
 	var bh_v: Variant = card.get("bottom_hints", null)
 	if bh_v is Array:
 		_den_bottom_hints = _translated_den_hints(bh_v as Array)
@@ -3615,22 +3932,39 @@ func _rebuild_den_card_rows() -> void:
 		for item_v: Variant in (lines_v as Array):
 			if item_v is Dictionary:
 				var ld: Dictionary = item_v as Dictionary
-				_add_den_card_row(str(ld.get("key", "")), str(ld.get("label", "")), str(ld.get("value", "")))
+				_add_den_card_row(
+					str(ld.get("key", "")),
+					str(ld.get("label", "")),
+					str(ld.get("value", "")),
+				)
 			else:
 				_add_den_card_row("", str(item_v), "")
 	else:
 		if _den_lookat_card.has("difficulty"):
-			_add_den_card_row("H", UIStringsScript.st_text("ST_ThievesDen", "CityMap.DifficultyHeader", "Difficulty:"), str(_den_lookat_card.get("difficulty", "Novice")))
+			_add_den_card_row(
+				"H",
+				UIStringsScript.st_text("ST_ThievesDen", "CityMap.DifficultyHeader", "Difficulty:"),
+				str(_den_lookat_card.get("difficulty", "Novice")),
+			)
 		if _den_lookat_card.has("mode"):
-			_add_den_card_row("R", UIStringsScript.st_text("ST_ThievesDen", "CityMap.GameModeHeader", "Mode:"), str(_den_lookat_card.get("mode", "Solo")))
+			_add_den_card_row(
+				"R",
+				UIStringsScript.st_text("ST_ThievesDen", "CityMap.GameModeHeader", "Mode:"),
+				str(_den_lookat_card.get("mode", "Solo")),
+			)
 		if _den_lookat_card.has("prompt"):
-			_add_den_card_row("F", str(_den_lookat_card.get("prompt", UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))), "")
+			_add_den_card_row(
+				"F",
+				str(_den_lookat_card.get("prompt", UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))),
+				"",
+			)
 
 
 func toggle_map_overlay() -> void:
 	if _map_root == null:
 		return
-	if not _map_open and (get_tree().paused or _lockpick_active or _letter_open or is_clue_reader_open() or is_npc_dialogue_open()):
+	if (not _map_open
+			and (get_tree().paused or _lockpick_active or _letter_open or is_clue_reader_open() or is_npc_dialogue_open())):
 		return
 	_map_open = not _map_open
 	_map_root.visible = _map_open
@@ -3688,7 +4022,12 @@ func is_map_open() -> bool:
 
 
 func open_ping_radial() -> void:
-	if _ping_root == null or get_tree().paused or _lockpick_active or _letter_open or _map_open or is_npc_dialogue_open():
+	if (_ping_root == null
+			or get_tree().paused
+			or _lockpick_active
+			or _letter_open
+			or _map_open
+			or is_npc_dialogue_open()):
 		return
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("open")
@@ -3728,7 +4067,10 @@ func _refresh_ping_center() -> void:
 func _tick_ping_stick() -> void:
 	if not _ping_open:
 		return
-	var raw := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	var raw := Vector2(
+		Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
+		Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y),
+	)
 	if raw.length() < 0.35:
 		return
 	var next: int = PingRadialDraw.sector_for_angle(rad_to_deg(atan2(raw.y, raw.x)))
@@ -3748,6 +4090,7 @@ func get_active_pings() -> Array[Dictionary]:
 # Input Handling
 # =============================================================================
 
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
@@ -3758,7 +4101,16 @@ func _input(event: InputEvent) -> void:
 				return
 			# Mission Start Letter input
 			if _letter_open:
-				if kev.keycode == KEY_SPACE or kev.keycode == KEY_ENTER or kev.keycode == KEY_ESCAPE:
+				if (kev.keycode == KEY_SPACE
+						or kev.keycode == KEY_ENTER
+						or kev.keycode == KEY_ESCAPE
+						or event.is_action_pressed("ui_cancel")):
+					# M07 (#378): stamp before closing on ESC/ui_cancel — the same key
+					# is the `pause` action, and `_process` would otherwise fall through
+					# the now-closed letter and open the Pause Menu behind it (the
+					# lockpick protocol below).
+					if kev.keycode == KEY_ESCAPE or event.is_action_pressed("ui_cancel"):
+						_pause_consumed_frame = Engine.get_process_frames()
 					_close_mission_letter()
 					_mark_input_handled()
 				return
@@ -3793,7 +4145,10 @@ func _input(event: InputEvent) -> void:
 					return
 			# Ping radial number selection
 			if _ping_open:
-				if kev.keycode == KEY_ESCAPE:
+				if kev.keycode == KEY_ESCAPE or event.is_action_pressed("ui_cancel"):
+					# M07 (#378): stamp like the letter above so this ESC cannot also
+					# open the Pause Menu in `_process`.
+					_pause_consumed_frame = Engine.get_process_frames()
 					close_ping_radial(false)
 					_mark_input_handled()
 					return
@@ -3804,17 +4159,29 @@ func _input(event: InputEvent) -> void:
 					return
 			# Map toggle via TAB or map_toggle action (skip when an overlay
 			# already consumed this key, e.g. the parchment map self-close).
-			if GameState.state == "playing" and not get_tree().paused and not is_npc_dialogue_open():
+			if (GameState.state == "playing"
+					and not get_tree().paused
+					and not is_npc_dialogue_open()):
 				var _vp_toggle: Viewport = get_viewport()
 				if _vp_toggle != null and _vp_toggle.is_input_handled():
 					return
-				if (InputMap.has_action("map_toggle") and event.is_action_pressed("map_toggle")) or kev.keycode == KEY_TAB:
+				if ((InputMap.has_action("map_toggle") and event.is_action_pressed("map_toggle"))
+						or kev.keycode == KEY_TAB):
 					toggle_map_overlay()
 					_mark_input_handled()
 					return
 
 	if event is InputEventJoypadButton:
 		var jv: InputEventJoypadButton = event as InputEventJoypadButton
+		# M07 (#378): pad [A] confirms / pad [B] cancels the Mission Start
+		# Letter; [B] stamps the pause-consumed frame like lockpick ESC.
+		if jv.pressed and _letter_open:
+			if jv.button_index == JOY_BUTTON_A or jv.button_index == JOY_BUTTON_B:
+				if jv.button_index == JOY_BUTTON_B:
+					_pause_consumed_frame = Engine.get_process_frames()
+				_close_mission_letter()
+				_mark_input_handled()
+				return
 		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
 		# `_pause_consumed_frame` before `_finish_lockpick(false)`).
 		if jv.pressed and _lockpick_active:
@@ -3834,7 +4201,12 @@ func _input(event: InputEvent) -> void:
 			_attempt_lockpick_strike()
 			_mark_input_handled()
 			return
-		if GameState.state == "playing" and not get_tree().paused and not _lockpick_active and not _letter_open and not _map_open and not is_npc_dialogue_open():
+		if (GameState.state == "playing"
+				and not get_tree().paused
+				and not _lockpick_active
+				and not _letter_open
+				and not _map_open
+				and not is_npc_dialogue_open()):
 			var is_ping_btn: bool = mb.button_index == MOUSE_BUTTON_MIDDLE or (InputMap.has_action("ping_menu") and (event.is_action_pressed("ping_menu") or event.is_action_released("ping_menu")))
 			if is_ping_btn:
 				if mb.pressed:
@@ -3865,18 +4237,34 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventJoypadButton:
 		var jb: InputEventJoypadButton = event as InputEventJoypadButton
-		if InputMap.has_action("ping_menu") and (event.is_action_pressed("ping_menu") or event.is_action_released("ping_menu")):
+		if (InputMap.has_action("ping_menu")
+				and (event.is_action_pressed("ping_menu") or event.is_action_released("ping_menu"))):
 			if _ping_open:
 				if event.is_action_released("ping_menu"):
 					close_ping_radial(true)
 					_mark_input_handled()
 					return
-			elif jb.pressed and GameState.state == "playing" and not get_tree().paused and not _lockpick_active and not _letter_open and not _map_open and not is_npc_dialogue_open():
+			elif (jb.pressed
+					and GameState.state == "playing"
+					and not get_tree().paused
+					and not _lockpick_active
+					and not _letter_open
+					and not _map_open
+					and not is_npc_dialogue_open()):
 				open_ping_radial()
 				_mark_input_handled()
 				return
-		if _ping_open and jb.pressed and (jb.button_index == JOY_BUTTON_B or (InputMap.has_action("crouch") and event.is_action_pressed("crouch"))):
-			# [B] TO CANCEL (ST_GeneralUI.Prompt.ToCancel).
+		if _ping_open and jb.pressed and jb.button_index == JOY_BUTTON_A:
+			# M07 (#378): pad [A] commits the highlighted sector.
+			close_ping_radial(true)
+			_mark_input_handled()
+			return
+		if (_ping_open
+				and jb.pressed
+				and (jb.button_index == JOY_BUTTON_B or (InputMap.has_action("crouch") and event.is_action_pressed("crouch")))):
+			# [B] TO CANCEL (ST_GeneralUI.Prompt.ToCancel). M07 (#378): stamp
+			# the frame so a B bound to ui_cancel/pause cannot also pause.
+			_pause_consumed_frame = Engine.get_process_frames()
 			close_ping_radial(false)
 			_mark_input_handled()
 			return
@@ -3899,6 +4287,15 @@ func _notification(what: int) -> void:
 # =============================================================================
 # Per-Frame Update
 # =============================================================================
+
+
+## M07 (#377): the Den-hub gate in ONE predicate. FTUE launches at contract
+## order 0 with map_id "ftue" (main_menu._start_tutorial_mission) — a real
+## mission map — so the order alone must not hide the hotbar, objectives or
+## stealth gem there. Every hub-gated surface reads this.
+func _is_den_hub() -> bool:
+	return GameState.active_contract_order <= 1 and str(GameState.active_map_id) != "ftue"
+
 
 func _process(delta: float) -> void:
 	# INF-C01: a mission teardown can poison the shared theme fonts mid-session.
@@ -3957,7 +4354,7 @@ func _process(delta: float) -> void:
 	if GameState.state != "playing":
 		return
 
-	var is_hub: bool = GameState.active_contract_order <= 1
+	var is_hub: bool = _is_den_hub()
 	var p: Node3D = _get_player()
 
 	_update_objectives_and_loot(is_hub)
@@ -4029,7 +4426,10 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 	# the same bracket ("Mission: Steal 4,000 in loot value[0/4,000]") and no
 	# timer suffix or ❧ sub-line. Normal contracts keep the formatter below.
 	if GameState.free_play or GameState.cleanout_run:
-		var fp_label: String = UIStringsScript.loc_template("Steal {Amount} in loot value", {"Amount": GameState.format_thousands(maxi(GameState.loot_goal, 0))})
+		var fp_label: String = UIStringsScript.loc_template(
+			"Steal {Amount} in loot value",
+			{ "Amount": GameState.format_thousands(maxi(GameState.loot_goal, 0)) },
+		)
 		var fp_cur: int = 0
 		var fp_tgt: int = maxi(GameState.loot_goal, 0)
 		if objs_v is Array:
@@ -4073,13 +4473,21 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 			hdr_title, done_cnt, objs.size(), timing, "\n".join(sub_lines)]
 		return
 
-	var title: String = str(contract_data.get("title", UIStringsScript.st_template("ST_Screens", "Screen.Contract.Number", "Contract #{number}", {"number": GameState.active_contract_order})))
+	var title: String = str(contract_data.get("title", UIStringsScript.st_template("ST_Screens", "Screen.Contract.Number", "Contract #{number}", { "number": GameState.active_contract_order })))
 	var item: String = str(contract_data.get("quest_item", UIStringsScript.loc("Objective"))) ## PORT COPY fallback
 	var _loot_goal: int = maxi(GameState.loot_goal, 0)
-	var _loot_status: String = "❧ %s  (£) %d / £ %d" % [item, GameState.loot_value, _loot_goal] if _loot_goal > 0 else "❧ %s" % item
+	var _loot_status: String = "❧ %s  (£) %d / £ %d" % [
+		item,
+		GameState.loot_value,
+		_loot_goal,
+	] if _loot_goal > 0 else "❧ %s" % item
 	var status: String = UIStringsScript.loc("Reach Escape Gate") if GameState.are_all_objectives_complete() else _loot_status ## PORT COPY (no authored row)
 	obj_lbl.text = UIStringsScript.loc("%s: %s%s\n   %s") % [
-		UIStringsScript.st_text("ST_PostMatch", "PostMatch.Mission", "Mission"), title, timing, status]
+		UIStringsScript.st_text(
+			"ST_PostMatch",
+			"PostMatch.Mission",
+			"Mission",
+		), title, timing, status]
 
 
 ## Lane B2 (#335, KF083): endgame exit readout name (`2ND FLOOR EXIT MM:SS`).
@@ -4088,7 +4496,11 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 ## to authored ST_EscapeNames rows (Guildhall endgame pins GH.secondfloor).
 func _endgame_escape_name() -> String:
 	if str(GameState.active_map_id) == "old_manor":
-		return UIStringsScript.st_upper("ST_EscapeNames", "OM.Secondfloor.Stairwell", "Second Floor Stairwell")
+		return UIStringsScript.st_upper(
+			"ST_EscapeNames",
+			"OM.Secondfloor.Stairwell",
+			"Second Floor Stairwell",
+		)
 	return UIStringsScript.st_upper("ST_EscapeNames", "GH.secondfloor", "2nd Floor Exit")
 
 
@@ -4110,6 +4522,8 @@ func door_warning_text() -> String:
 	var countdown: String = phase_countdown_text()
 	if countdown == "":
 		return UIStringsScript.loc("THE MAGIC DOOR IS OPEN") ## PORT COPY (no authored row)
+
+
 	return UIStringsScript.loc("THE MAGIC DOOR IS OPEN — %s BEFORE IT COLLAPSES") % countdown ## PORT COPY (no authored row)
 
 
@@ -4235,7 +4649,10 @@ func clear_gem_array() -> void:
 	_gem_array_checked = true
 	if _gem_orb != null:
 		_gem_orb.material = _stealth_orb_mat
-		_gem_orb.position = Vector2(110.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5, 48.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5)
+		_gem_orb.position = Vector2(
+			110.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5,
+			48.0 - GEM_ORB_PROCEDURAL_SIZE * 0.5,
+		)
 		_gem_orb.size = Vector2(GEM_ORB_PROCEDURAL_SIZE, GEM_ORB_PROCEDURAL_SIZE)
 
 
@@ -4376,7 +4793,10 @@ func gem_array_info() -> Dictionary:
 	return {
 		"bound": _gem_array != null,
 		"layers": _gem_array.get_layers() if _gem_array != null else 0,
-		"size": Vector2i(_gem_array.get_width(), _gem_array.get_height()) if _gem_array != null else Vector2i.ZERO,
+		"size": Vector2i(
+			_gem_array.get_width(),
+			_gem_array.get_height(),
+		) if _gem_array != null else Vector2i.ZERO,
 		"source": _gem_array_source,
 		"mapping_kind": str(_gem_array_mapping.get("kind", "")),
 		"slice_index": _gem_slice_index,
@@ -4541,7 +4961,9 @@ func _update_tool_hotbar_and_reticle(p: Node3D, is_hub: bool) -> void:
 				# on the unlimited signature slot for the contract, never drawn.
 				slot_count_lbls[i].text = "∞" if cnt < 0 else ""
 				slot_count_lbls[i].visible = false
-				if i < _slot_icons.size() and i < _slot_last_ids.size() and _slot_last_ids[i] != tid:
+				if (i < _slot_icons.size()
+						and i < _slot_last_ids.size()
+						and _slot_last_ids[i] != tid):
 					_slot_last_ids[i] = tid
 					var tex: Texture2D = _tool_icon_for(tid)
 					if tex != null:
@@ -4633,7 +5055,10 @@ func _refresh_action_hints(hints: Array) -> void:
 		# Prompt contrast (L3-14): the disabled state used 48 % alpha over lit
 		# walls (measured ~2 % luminance separation). Both states now carry a
 		# near-white body and a 2 px black shadow; no type/colour restyle.
-		lbl.add_theme_color_override("font_color", Color(0.93, 0.96, 1.0, 1.0) if enabled else Color(0.80, 0.85, 0.94, 0.82))
+		lbl.add_theme_color_override(
+			"font_color",
+			Color(0.93, 0.96, 1.0, 1.0) if enabled else Color(0.80, 0.85, 0.94, 0.82),
+		)
 		lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
 		lbl.add_theme_constant_override("shadow_offset_x", 2)
 		lbl.add_theme_constant_override("shadow_offset_y", 2)
@@ -4652,6 +5077,7 @@ func _refresh_action_hints(hints: Array) -> void:
 # =============================================================================
 # Compass PoIs, Guard Pips & Offscreen Threat Arcs
 # =============================================================================
+
 
 func _init_alert_textures() -> void:
 	var sheet: Texture2D = ResourceLoader.load("res://assets/ue/Raw/Art/UI/HUD/GuardPips/T_GuardPip_SpriteSheet.png") as Texture2D
@@ -4676,10 +5102,10 @@ func _update_compass_pois(p: Node3D) -> void:
 		return
 	var pois: Array[Dictionary] = []
 	for ping: Dictionary in _active_pings:
-		pois.append({"pos": ping.get("pos", Vector3.ZERO), "kind": "ping"})
+		pois.append({ "pos": ping.get("pos", Vector3.ZERO), "kind": "ping" })
 	for node: Node in get_tree().get_nodes_in_group("objectives"):
 		if node is Node3D and (node as Node3D).visible:
-			pois.append({"pos": (node as Node3D).global_position, "kind": "objective"})
+			pois.append({ "pos": (node as Node3D).global_position, "kind": "objective" })
 	var used: int = 0
 	var vert_used: int = 0
 	var strip_w: float = 500.0
@@ -4788,7 +5214,12 @@ func _update_guard_pips_and_offscreen(p: Node3D, is_hub: bool) -> void:
 				pip.position = spos - Vector2(22.0, 44.0)
 				# UI5: red = alerted/combat, green = suspicion/warning.
 				var pip_alpha: float = clampf(0.45 + susp * 0.55, 0.45, 1.0)
-				pip.modulate = Color(1.0, 0.36, 0.30, pip_alpha) if (alerted or combat) else Color(0.46, 1.0, 0.58, pip_alpha)
+				pip.modulate = Color(
+					1.0,
+					0.36,
+					0.30,
+					pip_alpha,
+				) if (alerted or combat) else Color(0.46, 1.0, 0.58, pip_alpha)
 				pip.visible = pip.texture != null
 			else:
 				var off: TextureRect = _get_offscreen_node(off_used)
@@ -4801,13 +5232,21 @@ func _update_guard_pips_and_offscreen(p: Node3D, is_hub: bool) -> void:
 					dir2 = Vector2(0.0, 1.0)
 				else:
 					dir2 = dir2.normalized()
-				var pos2: Vector2 = center + Vector2(dir2.x * minf(260.0, vp_size.x * 0.34), dir2.y * minf(175.0, vp_size.y * 0.34))
+				var pos2: Vector2 = center + Vector2(
+					dir2.x * minf(260.0, vp_size.x * 0.34),
+					dir2.y * minf(175.0, vp_size.y * 0.34),
+				)
 				off.position = pos2 - Vector2(18.0, 21.0)
 				# T_DetectionMeter_Offscreen points downward (+Y), so align +Y with dir2.
 				off.rotation = atan2(dir2.y, dir2.x) - PI * 0.5
 				# UI5 parity: red = alerted/combat, green = suspicion/warning,
 				# matching the overhead pips (KF21/KF22).
-				var col: Color = Color(0.98, 0.22, 0.20, 0.95) if (combat or alerted) else Color(0.46, 1.0, 0.58, clampf(0.4 + susp * 0.6, 0.4, 0.92))
+				var col: Color = Color(
+					0.98,
+					0.22,
+					0.20,
+					0.95,
+				) if (combat or alerted) else Color(0.46, 1.0, 0.58, clampf(0.4 + susp * 0.6, 0.4, 0.92))
 				off.modulate = col
 				off.visible = off.texture != null
 
@@ -4869,6 +5308,7 @@ func _get_offscreen_node(idx: int) -> TextureRect:
 # Lockpicking Minigame Logic (DA_LockpickMinigameVariations)
 # =============================================================================
 
+
 func _load_lockpick_db() -> void:
 	if not FileAccess.file_exists(INTERACTABLES_JSON_PATH):
 		return
@@ -4902,8 +5342,8 @@ func _pick_lockpick_tracks(lock_level: int) -> Array:
 		"arc_angle_deg": 90.0,
 		"default_section_type": "Lockpick.TrackSection.Jammable",
 		"defined_sections": [
-			{"section_type": "Lockpick.TrackSection.Breakable", "start_s": 0.4, "end_s": 0.8},
-			{"section_type": "Lockpick.TrackSection.Breakable", "start_s": 1.1, "end_s": 1.6},
+			{ "section_type": "Lockpick.TrackSection.Breakable", "start_s": 0.4, "end_s": 0.8 },
+			{ "section_type": "Lockpick.TrackSection.Breakable", "start_s": 1.1, "end_s": 1.6 },
 		],
 	}]
 
@@ -4995,7 +5435,15 @@ func _attempt_lockpick_strike() -> void:
 		# Jammed! Apply authored jam delay, emit noise, and apply jam damage if supported.
 		_lockpick_jam_timer = float(_lockpick_db.get("jam_damage_delay_s", 0.5))
 		if _lockpick_status_lbl != null:
-			_lockpick_status_lbl.text = UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "LOCK") + " " + UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Term.Jammed", "JAMMED!")
+			_lockpick_status_lbl.text = UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.NoKeyLock",
+				"LOCK",
+			) + " " + UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"Lockpicking.Term.Jammed",
+				"JAMMED!",
+			)
 			_lockpick_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.34, 0.30))
 		var p: Node3D = _get_player()
 		if p != null:
@@ -5027,14 +5475,23 @@ func _finish_lockpick(success: bool) -> void:
 # Map, Ping & Mission Letter Helpers
 # =============================================================================
 
+
 func _refresh_tactical_map() -> void:
 	if _map_draw == null:
 		return
 	# Authored map-name rows (ST_ThievesDen CityMap.* / ST_MapTool *.MapName), so the
 	# overlay header follows the locale like the rest of the UI.
-	var map_title: String = UIStringsScript.st_upper("ST_ThievesDen", "CityMap.OldManor", "Elway Manor") if GameState.active_map_id == "old_manor" else (
-		UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall") if GameState.active_map_id == "guildhall" else (
-			UIStringsScript.loc("Thieves' Den").to_upper() if GameState.active_contract_order <= 1 else str(GameState.active_map_id).to_upper() ## PORT COPY (no authored row)
+	var map_title: String = UIStringsScript.st_upper(
+		"ST_ThievesDen",
+		"CityMap.OldManor",
+		"Elway Manor",
+	) if GameState.active_map_id == "old_manor" else (
+		UIStringsScript.st_upper(
+			"ST_MapTool",
+			"Guildhall.MapName",
+			"Constables' Guildhall",
+		) if GameState.active_map_id == "guildhall" else (
+			UIStringsScript.loc("Thieves' Den").to_upper() if _is_den_hub() else str(GameState.active_map_id).to_upper() ## PORT COPY (no authored row)
 		)
 	)
 	if _map_title_lbl != null:
@@ -5054,7 +5511,10 @@ func _refresh_tactical_map() -> void:
 		_boundary_rows, p.global_position if p != null else Vector3.ZERO)
 	# Lane C2 (#336): AUTO badge follows the authored boundary floor label.
 	if _map_overlay != null and _map_overlay.has_method("apply_auto_floor"):
-		_map_overlay.call("apply_auto_floor", str(_map_draw.active_boundary.get("label_source", "")))
+		_map_overlay.call(
+			"apply_auto_floor",
+			str(_map_draw.active_boundary.get("label_source", "")),
+		)
 	var guards: Array[Dictionary] = []
 	for g: Node in get_tree().get_nodes_in_group("guards"):
 		if g is Node3D:
@@ -5070,12 +5530,12 @@ func _refresh_tactical_map() -> void:
 	var loot_pts: Array[Dictionary] = []
 	for ln: Node in get_tree().get_nodes_in_group("loot"):
 		if ln is Node3D and (ln as Node3D).visible:
-			loot_pts.append({"pos": (ln as Node3D).global_position})
+			loot_pts.append({ "pos": (ln as Node3D).global_position })
 	_map_draw.loot_points = loot_pts
 	var obj_pts: Array[Dictionary] = []
 	for on: Node in get_tree().get_nodes_in_group("objectives"):
 		if on is Node3D and (on as Node3D).visible:
-			obj_pts.append({"pos": (on as Node3D).global_position})
+			obj_pts.append({ "pos": (on as Node3D).global_position })
 	_map_draw.objective_points = obj_pts
 	_map_draw.ping_points = _active_pings
 	_sync_unknown_vault_markers()
@@ -5099,7 +5559,12 @@ func _sync_unknown_vault_markers() -> void:
 		var wpos: Vector3 = (dev as Node3D).global_position
 		var boundary: Dictionary = MapBoundariesScript.boundary_at(_boundary_rows, wpos)
 		var discovered: bool = bool(dev.get("is_open"))
-		_map_overlay.call("add_unknown_vault_marker", wpos, _vault_floor_id(str(boundary.get("label_source", ""))), discovered)
+		_map_overlay.call(
+			"add_unknown_vault_marker",
+			wpos,
+			_vault_floor_id(str(boundary.get("label_source", ""))),
+			discovered,
+		)
 
 
 ## MapBoundaries floor label -> map_clues_overlay tab id (four floors + CLUES).
@@ -5109,13 +5574,21 @@ func _vault_floor_id(label_source: String) -> String:
 		return "basement"
 	if clean.find("roof") >= 0:
 		return "rooftop"
-	if clean.find("second") >= 0 or clean.find("2nd") >= 0 or clean.find("third") >= 0 or clean.find("3rd") >= 0 or clean.find("tower") >= 0:
+	if (clean.find("second") >= 0
+			or clean.find("2nd") >= 0
+			or clean.find("third") >= 0
+			or clean.find("3rd") >= 0
+			or clean.find("tower") >= 0):
 		return "second_floor"
 	return "first_floor"
 
 
 func _on_map_clicked(world_pos: Vector3) -> void:
-	_add_ping(world_pos, UIStringsScript.loc("Waypoint").to_upper(), Color(0.45, 0.95, 0.92, 0.96)) ## PORT COPY (no authored row)
+	_add_ping(
+		world_pos,
+		UIStringsScript.loc("Waypoint").to_upper(),
+		Color(0.45, 0.95, 0.92, 0.96),
+	) ## PORT COPY (no authored row)
 	_refresh_tactical_map()
 
 
@@ -5138,7 +5611,10 @@ func _commit_radial_ping(idx: int) -> void:
 		target_pos = from + dir * 12.0
 		var w3d: World3D = cam.get_world_3d()
 		if w3d != null:
-			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, from + dir * 60.0)
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				from,
+				from + dir * 60.0,
+			)
 			var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 			if not hit.is_empty():
 				target_pos = hit.get("position", target_pos) as Vector3
@@ -5183,7 +5659,10 @@ func _update_world_ping_markers(p: Node3D) -> void:
 			if cam.is_position_behind(pos):
 				continue
 			var spos: Vector2 = cam.unproject_position(pos)
-			if spos.x < 16.0 or spos.x > vp_size.x - 16.0 or spos.y < 16.0 or spos.y > vp_size.y - 16.0:
+			if (spos.x < 16.0
+					or spos.x > vp_size.x - 16.0
+					or spos.y < 16.0
+					or spos.y > vp_size.y - 16.0):
 				continue
 			var m: Control = _get_ping_marker_node(used)
 			used += 1
@@ -5192,7 +5671,12 @@ func _update_world_ping_markers(p: Node3D) -> void:
 			var col: Color = ping.get("color", Color(0.45, 0.95, 0.92, 0.96)) as Color
 			var dist_m: int = int(round(p.global_position.distance_to(pos)))
 			if lbl != null:
-				var dist_text: String = UIStringsScript.st_template("ST_GeneralUI", "Format.Distance", "{Distance} m", {"Distance": str(dist_m)})
+				var dist_text: String = UIStringsScript.st_template(
+					"ST_GeneralUI",
+					"Format.Distance",
+					"{Distance} m",
+					{ "Distance": str(dist_m) },
+				)
 				lbl.text = "◆ %s (%s)" % [
 					str(ping.get("label", UIStringsScript.st_upper("ST_Settings", "Settings.Controls.Ping", "Ping"))), dist_text]
 				lbl.add_theme_color_override("font_color", col)
@@ -5204,7 +5688,10 @@ func _update_world_ping_markers(p: Node3D) -> void:
 func _get_ping_marker_node(idx: int) -> Control:
 	while _ping_marker_pool.size() <= idx:
 		var box: PanelContainer = PanelContainer.new()
-		box.add_theme_stylebox_override("panel", ThemeScript.teal_card_style(1, 3, Color(0.02, 0.05, 0.07, 0.78), 4))
+		box.add_theme_stylebox_override(
+			"panel",
+			ThemeScript.teal_card_style(1, 3, Color(0.02, 0.05, 0.07, 0.78), 4),
+		)
 		box.custom_minimum_size = Vector2(112, 22)
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var lbl: Label = Label.new()
@@ -5232,7 +5719,12 @@ func _on_mission_letter_requested(title: String, intro_text: String) -> void:
 	show_mission_letter(title, intro_text)
 
 
-func _on_noise_emitted(_origin: Vector3, loudness_meters: float, source: Node, _tag: String) -> void:
+func _on_noise_emitted(
+	_origin: Vector3,
+	loudness_meters: float,
+	source: Node,
+	_tag: String,
+) -> void:
 	if not is_inside_tree():
 		return
 	# UI5: the bilateral arcs read the player's own noise output only. Guard
@@ -5261,7 +5753,10 @@ func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) ->
 		var lbl: Label = Label.new()
 		lbl.text = label_txt
 		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED if value_txt != "" else ThemeScript.TEAL_TEXT)
+		lbl.add_theme_color_override(
+			"font_color",
+			ThemeScript.TEAL_MUTED if value_txt != "" else ThemeScript.TEAL_TEXT,
+		)
 		if _sans != null:
 			lbl.add_theme_font_override("font", _sans)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -5283,6 +5778,7 @@ func _add_den_card_row(key_txt: String, label_txt: String, value_txt: String) ->
 # =============================================================================
 # Internal Utilities
 # =============================================================================
+
 
 ## INF-C01: defensive font resolution. A leaked HUD torn down after the theme's
 ## static font cache is released can still shape one frame with a freed face,
@@ -5439,12 +5935,15 @@ func _settle_run_for_exit() -> Dictionary:
 	# Hub exits (Den, contract order <= 1) have no run to settle; a live mission
 	# always owes exactly one payout.
 	if _payout_applied or GameState.state != "playing" or int(GameState.active_contract_order) <= 1:
-		return {"applied": false, "banked": 0}
-	var payout: Dictionary = LootInventoryScript.build_payout("capture", {"objectives_complete": false})
+		return { "applied": false, "banked": 0 }
+	var payout: Dictionary = LootInventoryScript.build_payout(
+		"capture",
+		{ "objectives_complete": false },
+	)
 	var res: Dictionary = SaveSystem.bank_payout(payout)
 	_payout_applied = true
 	GameState.resolve_phase()
-	return {"applied": bool(res.get("applied", false)), "banked": int(res.get("banked", 0))}
+	return { "applied": bool(res.get("applied", false)), "banked": int(res.get("banked", 0)) }
 
 
 func _pause_return_to_den() -> void:
@@ -5585,11 +6084,15 @@ func _update_fps_overlay() -> void:
 	var objects: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 	var primitives: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	var nodes: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-	var vram_mb: float = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+	var vram_mb: float = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1_048_576.0
 	var pos_txt: String = "-"
 	var p: Node3D = _get_player()
 	if p != null:
-		pos_txt = "%.1f, %.1f, %.1f" % [p.global_position.x, p.global_position.y, p.global_position.z]
+		pos_txt = "%.1f, %.1f, %.1f" % [
+			p.global_position.x,
+			p.global_position.y,
+			p.global_position.z,
+		]
 	fps_overlay.text = "FPS %d | %.1f ms | draws %d | objs %d | prims %d\nnodes %d | VRAM %.0f MB | pos %s | %s" % [
 		int(round(fps)), frame_ms, draw_calls, objects, primitives, nodes, vram_mb, pos_txt,
 		str(contract_data.get("title", "Contract #%d" % GameState.active_contract_order)),

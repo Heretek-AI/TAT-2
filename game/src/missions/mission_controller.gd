@@ -1734,7 +1734,20 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	ward_area.name = "DenWardrobeArea"
 	ward_area.position = wardrobe_pos
 	ward_area.add_to_group("interactables")
-	ward_area.set_meta("interaction_point", wardrobe_pos + Vector3.UP * 1.2)
+	# #98: the authored point sat at the wardrobe origin, behind its front
+	# face and inside the open-wing collision (~0.62 m forward of the
+	# origin), so the eye-to-point LOS ray stopped inside the wings and
+	# the prompt never resolved. Offset 0.75 m toward the map table: the
+	# authored SM_ThievesDen_Wardrobe basis forward (ThievesDenTest_P
+	# record, col Z (0.85109, 0, -0.52502)) points at the hub/map table,
+	# which clears the wing envelope by ~0.13 m.
+	var ward_forward: Vector3 = desk_pos - wardrobe_pos
+	ward_forward.y = 0.0
+	if ward_forward.length() > 0.05:
+		ward_forward = ward_forward.normalized()
+	else:
+		ward_forward = Vector3(0.0, 0.0, 1.0)
+	ward_area.set_meta("interaction_point", wardrobe_pos + ward_forward * 0.75 + Vector3.UP * 1.2)
 	var wcol := CollisionShape3D.new()
 	var wsph := SphereShape3D.new()
 	wsph.radius = 2.2

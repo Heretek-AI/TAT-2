@@ -33,6 +33,13 @@
 # binary's per-log minimum totals still reject a log with its known errors
 # deleted. Do not raise this silently.
 #
+# M09 (bughunt #384/#385, 2026-12-07): the run_tests RPC-on-yourself and
+# `!is_inside_tree()` lines are deleted after a live post-fix run_tests run
+# measured 0 occurrences of both classes (was 1 + 1, backtraces at
+# net_manager.gd request_run_resolved and thief_character.gd
+# _tick_coop_broadcast). The run_tests material-null line (3) stays: those
+# errors come from swinging_door.gd mirrored-duplicate frees, outside M09
+# ownership. Ceiling/minima re-pin is left to integration.
 # Format: <log><TAB><max><TAB><extended-regex>
 
 e2e	13	Lambda capture at index 0 was freed\. Passed "null" instead\.
@@ -45,5 +52,3 @@ e2e_a2	2	[0-9]+ resources still in use at exit \(run with --verbose for details\
 
 run_tests	3	Parameter "material" is null\.
 run_tests	5	\[save_system\] save at user://[^ ]+ is unusable \([^;]*\); preserved as user://[^ ]+\.corrupt-[0-9]+\. Defaults are live for this boot and will not be written\.
-run_tests	1	RPC 'request_run_resolved' on yourself is not allowed by selected mode\.
-run_tests	1	Condition "!is_inside_tree\(\)" is true\. Returning: Transform3D\(\)

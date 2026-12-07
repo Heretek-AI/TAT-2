@@ -171,7 +171,9 @@ static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	var tree: SceneTree = parent.get_tree()
 	if tree == null:
 		return
-	var fade_tween: Tween = tree.create_tween()
+	# #357: bind the fade to the flash node so it dies with the burst
+	# instead of running unbound on the SceneTree after the root frees.
+	var fade_tween: Tween = flash.create_tween()
 	fade_tween.tween_property(flash, "light_energy", 0.0, 0.9)
 	tree.create_timer(0.9).timeout.connect(root.queue_free)
 
@@ -866,11 +868,13 @@ static func spawn_smoke_plume(parent: Node, pos: Vector3, half_extents: Vector3 
 
 	var tree: SceneTree = parent.get_tree()
 	if tree != null:
-		var fade: Tween = tree.create_tween()
+		# #357: bind both fades to the flash node (the plume's owned light)
+		# so they die with the plume instead of running unbound.
+		var fade: Tween = flash.create_tween()
 		fade.tween_property(flash, "light_energy", 0.0, 1.2)
 		# KF20 linger/dissipate: the low haze thins out before the authored
 		# 25 s box life ends instead of vanishing with the burst layers.
-		var haze_fade: Tween = tree.create_tween()
+		var haze_fade: Tween = flash.create_tween()
 		haze_fade.tween_interval(2.0)
 		haze_fade.tween_property(haze_mat, "shader_parameter/density", 0.0, maxf(ttl - 2.0, 2.0))
 		tree.create_timer(maxf(ttl, 6.0)).timeout.connect(root.queue_free)

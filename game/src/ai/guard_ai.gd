@@ -467,7 +467,8 @@ func _ready() -> void:
 				"id": key_id,
 				"name": GuardRoster.carried_key_name(key_id),
 				"kind": "key",
-				"value": 150,
+				# #362 (KF043/KF047): a stolen key pays GBP 0, never cash loot.
+				"value": 0,
 				"mesh_path": DEFAULT_KEY_GLB,
 			}
 	_build_visuals()
@@ -2298,6 +2299,15 @@ func knock_out(duration_override: float = -1.0) -> void:
 	else:
 		ko_timer = GameData.eval_curve("CT_AIStats", "GuardKnockoutDuration", GameState.difficulty_curve_x(), 180.0)
 	alert_indicator.text = "ZZZ"
+	# #361 (KF052/KF053): KO early-returns _physics_process before
+	# _update_indicator, so clear the frozen combat presentation here:
+	# white tint, hidden AlertFill (state is already KNOCKED_OUT), eyes off.
+	alert_indicator.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	_update_alert_fill()
+	for eye_var: Variant in _eye_glow_nodes:
+		var eye_node: Node3D = eye_var as Node3D
+		if eye_node != null and is_instance_valid(eye_node):
+			eye_node.visible = false
 	if lantern_light != null and is_instance_valid(lantern_light):
 		lantern_light.visible = false
 	_update_hip_light()
@@ -2337,6 +2347,11 @@ func wake_up_from_ko() -> void:
 func _recover_from_ko() -> void:
 	health = _guard_max_hp()
 	alert_indicator.text = ""
+	# #361 wake counterpart: the KO cleanup hid the EyeGlow spheres.
+	for eye_var: Variant in _eye_glow_nodes:
+		var eye_node: Node3D = eye_var as Node3D
+		if eye_node != null and is_instance_valid(eye_node):
+			eye_node.visible = true
 	remove_from_group(GUARD_BODY_GROUP)
 	if lantern_light != null and is_instance_valid(lantern_light):
 		lantern_light.visible = true
@@ -2827,8 +2842,10 @@ func steal_carried_item() -> Dictionary:
 	_carried_node = null
 	if is_in_group("interactables"):
 		remove_from_group("interactables")
+	# #362 (KF043/KF047): keys award GBP 0 whatever value the pocket dict
+	# carries (mission key pools included); only cash pockets pay out.
 	var val: int = int(stolen.get("value", 0))
-	if val > 0:
+	if val > 0 and str(stolen.get("kind", "")) != "key":
 		GameState.add_loot(1, val, false)
 	if str(stolen.get("kind", "")) == "key":
 		var kid: String = str(stolen.get("id", stolen.get("name", "guard_key")))

@@ -4,16 +4,21 @@
 Inputs
 ------
 ``<extracted>/raw/TAT/Config/DefaultGame.ini`` — the cooked project config
-(898 CRLF lines in the shipped build). Only five sections are covered
-(H-H26: extending coverage is Wave-5+ carry; the uncovered TAT tuning
-sections are triaged in tools/parser_ignored_params.json, not silently
-dropped):
+(898 CRLF lines in the shipped build). Five sections get bespoke typed
+blocks (H-H26):
 
   /Script/TAT.TATProgressionSettings       progression / XP curve settings
   /Script/TAT.TATProjectSettings           maps, missions, FTUE, endgame clock
   /Script/TAT.TATScoringSettings           end-of-match scoring weights
   /Script/Engine.GameSession               MaxPlayers (1 key)
   /Script/EngineSettings.GeneralProjectSettings   project provenance (read-only)
+
+The 25 remaining TAT tuning sections (M11, #391 — formerly carried in
+``tools/parser_ignored_params.json``) are emitted under ``tat_tuning``,
+keyed by full section name, with one typed snake_case field per authored
+key plus the same byte-exact ``raw`` map the bespoke blocks carry. Every
+value must parse structured; a fallback or a duplicate plain assignment
+fails the run instead of being silently approximated.
 
 Output
 ------
@@ -191,6 +196,37 @@ PROJECT = "/Script/TAT.TATProjectSettings"
 SCORING = "/Script/TAT.TATScoringSettings"
 GAME_SESSION = "/Script/Engine.GameSession"
 GENERAL = "/Script/EngineSettings.GeneralProjectSettings"
+
+# M11 (#391): the 25 TAT tuning sections formerly carried unparsed in
+# tools/parser_ignored_params.json (`parse_project_ini.unreviewed_baseline`),
+# in DefaultGame.ini order. Each emits under payload["tat_tuning"].
+TAT_TUNING_SECTIONS = (
+    "/Script/TAT.TATNetJobSettings",
+    "/Script/TAT.TATUIDeveloperSettings",
+    "/Script/TAT.TATLockpickingSettings",
+    "/Script/TAT.TATPlayerInventorySettings",
+    "/Script/TAT.TATSquadAlarmStationSettings",
+    "/Script/TAT.TATAnimSettings",
+    "/Script/TAT.TATDirectionalToolSlotManager",
+    "/Script/TAT.TATDirectionalToolMultiSlot",
+    "/Script/TAT.TATAISense_Hearing",
+    "/Script/TAT.TATAISettings",
+    "/Script/TAT.TATAudioWorldSubsystem",
+    "/Script/TAT.TATLootSettings",
+    "/Script/TAT.TATToolSettings",
+    "/Script/TAT.TATThiefScoreboardEntryWidget",
+    "/Script/TAT.TATDamageSettings",
+    "/Script/TAT.TATCombatSettings",
+    "/Script/TAT.TATThiefsignSettings",
+    "/Script/TAT.TATWeatherSettings",
+    "/Script/TAT.TATAIReactionSettings",
+    "/Script/TAT.TATAbilitySettings",
+    "/Script/TAT.TATUnifiedStealthSettings",
+    "/Script/TAT.TATCooperationSettings",
+    "/Script/TATPragmaIntegration.TATPragmaSettings",
+    "/Script/TAT.TATOutfitSettings",
+    "/Script/TAT.TATInputDeveloperSettings",
+)
 
 
 class IniError(ValueError):
@@ -918,6 +954,54 @@ def _general(session: Section, general: Section) -> dict[str, Any]:
     return out
 
 
+def _tuning_field_name(key: str) -> str:
+    """Authored CamelCase key -> snake_case field name (leading ``_`` dropped)."""
+    name = key.lstrip("_")
+    name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+    return name.lower()
+
+
+def _tuning_section(section: Section) -> dict[str, Any]:
+    """Typed block for one M11 tuning section: snake_case fields + ``raw``.
+
+    ``Key[n]`` entries become an index-ordered list; ``+``/``-``/``!``/``.``
+    array operations go through :func:`effective_array`; a single plain
+    assignment keeps its parsed value. Duplicate plain assignments are
+    ambiguous, so they fail closed (the shipped ini has none) rather than
+    silently picking a winner — the ``raw`` map still records every
+    authored occurrence verbatim.
+    """
+    _assert_structured(section)
+    out: dict[str, Any] = {}
+    authored_keys: list[str] = []
+    for entry in section.entries:
+        if entry.key not in authored_keys:
+            authored_keys.append(entry.key)
+    for key in authored_keys:
+        field_name = _tuning_field_name(key)
+        if field_name in out or field_name == "raw":
+            raise IniError(
+                f"{section.name}: authored keys collide at field {field_name!r}"
+            )
+        entries = [e for e in section.entries if e.key == key]
+        if any(e.index is not None for e in entries):
+            if any(e.index is None for e in entries):
+                raise IniError(f"{section.name}: {key!r} mixes indexed and plain")
+            out[field_name] = [v for _, v in indexed_values(section, key)]
+        elif any(e.op != "set" for e in entries):
+            out[field_name] = effective_array(section, key)
+        else:
+            if len(entries) > 1:
+                raise IniError(
+                    f"{section.name}: {key!r} has {len(entries)} plain "
+                    "assignments; refusing to guess which one wins"
+                )
+            out[field_name] = entries[0].value
+    out["raw"] = raw_map(section)
+    return out
+
+
 def build_payload(text: str, source_sha256: str) -> dict[str, Any]:
     """Build the full payload from ini text (usable with fixture text)."""
     sections = parse_ini_text(text)
@@ -939,6 +1023,13 @@ def build_payload(text: str, source_sha256: str) -> dict[str, Any]:
         "general": _general(session, general),
         "unmapped_keys": unmapped,
     }
+    # M11 (#391): the 25 formerly carried tuning sections. Built after the
+    # bespoke blocks so an incomplete ini still fails on the core sections
+    # first (pinned by tools/test_parse_project_ini.py).
+    tuning_sections = [_section(sections, name) for name in TAT_TUNING_SECTIONS]
+    payload["tat_tuning"] = {
+        section.name: _tuning_section(section) for section in tuning_sections
+    }
     # Fail closed if a covered section ever stops being fully represented.
     for section, raw in (
         (progression, payload["progression"]["raw"]),
@@ -946,6 +1037,9 @@ def build_payload(text: str, source_sha256: str) -> dict[str, Any]:
         (scoring, payload["scoring"]["raw"]),
         (session, payload["general"]["max_players_raw"]),
         (general, payload["general"]["raw"]),
+    ) + tuple(
+        (section, payload["tat_tuning"][section.name]["raw"])
+        for section in tuning_sections
     ):
         missing = sorted({e.raw_name for e in section.entries} - set(raw))
         if missing:

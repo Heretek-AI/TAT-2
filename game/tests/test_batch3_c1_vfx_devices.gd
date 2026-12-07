@@ -142,13 +142,14 @@ func _test_turret() -> void:
 	var cone_ok: bool = cone != null and cone.mesh is CylinderMesh \
 		and (absf(((cone.mesh as CylinderMesh).top_radius) - (expect_r)) <= 0.02) \
 		and is_equal_approx(((cone.mesh as CylinderMesh).bottom_radius), 0.08) \
-		and ((cone.mesh as CylinderMesh).material as StandardMaterial3D).albedo_color.is_equal_approx(CONE_IDLE)
+		and (cone.mesh as CylinderMesh).material is ShaderMaterial \
+		and (((cone.mesh as CylinderMesh).material as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(CONE_IDLE)
 	_check(cone_ok, "turret_cone_idle", "wide r~3.216 at range, tip at emitter, pale cone")
 	turret.set("_alarm_hold", 2.0)
 	turret.call("_update_light_state")
 	var spot_red: bool = spot != null and spot.light_color.is_equal_approx(ALERT_RED)
 	var lamp_red: bool = lamp != null and (lamp.material_override as StandardMaterial3D).albedo_color.is_equal_approx(ALERT_RED)
-	var cone_red: bool = cone != null and ((cone.mesh as CylinderMesh).material as StandardMaterial3D).albedo_color.is_equal_approx(Color(0.95, 0.14, 0.14, 0.28))
+	var cone_red: bool = cone != null and (cone.mesh as CylinderMesh).material is ShaderMaterial and (((cone.mesh as CylinderMesh).material as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(Color(0.95, 0.14, 0.14, 0.28))
 	_check(spot_red and lamp_red and cone_red, "turret_alert_shift", "spot+lamp+cone crimson")
 	turret.set("_alarm_hold", 0.0)
 	turret.set("alarm_raised", false)

@@ -3216,25 +3216,33 @@ func get_nearest_interactable() -> Node:
 		# cap (not the 0.25 constant alone) was what kept the prompt unresolved.
 		# The cap is gone: the endpoint is always INTERACT_LOS_STANDOFF_M before
 		# the point, or 0.05 m before it for a point closer than the standoff.
-		var eye: Vector3 = _player_eye_position()
-		var point: Vector3 = _interactable_point(node3d)
-		var back: Vector3 = eye - point
-		var standoff: float = minf(INTERACT_LOS_STANDOFF_M, maxf(0.0, back.length() - 0.05))
-		# Exclude the target vault's own VaultBlocker (RID): the blocker is
-		# centred on the aperture point with half-depth 0.65 m (single) /
-		# 0.675 m (double), deeper than the 0.6 m standoff, so an unfiltered
-		# ray stops inside it and hides the vault's own prompt. Physical
-		# collision and LOS against intervening walls are unaffected.
-		var los_exclude: Array[RID] = [get_rid()]
-		if node3d.has_method("get_blocker_rid"):
-			var blocker_rid: Variant = node3d.call("get_blocker_rid")
-			if blocker_rid is RID and (blocker_rid as RID).is_valid():
-				los_exclude.append(blocker_rid as RID)
-		if not _los_clear(eye, point + back.normalized() * standoff, los_exclude):
+		if not _interactable_los_clear(node3d):
 			continue
 		best_ground_d = d
 		best = node
 	return best
+
+
+## World-geometry LOS for one interactable target: eye to the interaction
+## point, stopping INTERACT_LOS_STANDOFF_M short so the prop itself cannot
+## occlude. The target vault's own VaultBlocker (RID) is excluded: the
+## blocker is centred on the aperture point with half-depth 0.65 m (single) /
+## 0.675 m (double), deeper than the 0.6 m standoff, so an unfiltered ray
+## stops inside it and hides the vault's own prompt. Physical collision and
+## LOS against intervening walls are unaffected. Shared by
+## get_nearest_interactable() and the KO carried-loot arbitration (an
+## occluded carried item must never suppress a disguise steal).
+func _interactable_los_clear(node3d: Node3D) -> bool:
+	var eye: Vector3 = _player_eye_position()
+	var point: Vector3 = _interactable_point(node3d)
+	var back: Vector3 = eye - point
+	var standoff: float = minf(INTERACT_LOS_STANDOFF_M, maxf(0.0, back.length() - 0.05))
+	var los_exclude: Array[RID] = [get_rid()]
+	if node3d.has_method("get_blocker_rid"):
+		var blocker_rid: Variant = node3d.call("get_blocker_rid")
+		if blocker_rid is RID and (blocker_rid as RID).is_valid():
+			los_exclude.append(blocker_rid as RID)
+	return _los_clear(eye, point + back.normalized() * standoff, los_exclude)
 
 
 ## Interaction reach origin: the capsule centre, not the feet. The authored
@@ -3364,7 +3372,8 @@ func _get_nearest_ko_guard() -> Node:
 	# CR thread PRRT_kwDOVvr3_87Aags-: nearest-first arbitration across guards.
 	# D = nearest eligible disguise candidate (stripped skipped, state 5,
 	# <= DISGUISE_STEAL_RANGE, facing rule). L = nearest carried-loot guard
-	# (owns the nearest carried-item interactable, else has_carried_item)
+	# (owns the nearest carried-item interactable, else has_carried_item with
+	# interaction LOS clear, so an occluded item never suppresses a steal)
 	# within INTERACT_RANGE. Same guard: loot wins < INTERACT_RANGE, disguise
 	# wins in the 1.75-2.8 m band. Different guards: nearer wins (dD <= dL).
 	var origin: Vector3 = interaction_reach_origin()
@@ -3389,7 +3398,7 @@ func _get_nearest_ko_guard() -> Node:
 			continue
 		var guard_node: Node3D = g as Node3D
 		var d: float = origin.distance_to(guard_node.global_position)
-		if d < INTERACT_RANGE and d < loot_d and g.has_method("has_carried_item") and bool(g.call("has_carried_item")):
+		if d < INTERACT_RANGE and d < loot_d and g.has_method("has_carried_item") and bool(g.call("has_carried_item")) and _interactable_los_clear(guard_node):
 			loot_guard = g
 			loot_d = d
 		if bool(g.get_meta("_disguise_stripped", false)):
@@ -3404,6 +3413,8 @@ func _get_nearest_ko_guard() -> Node:
 			var flat_to: Vector3 = Vector3(to_guard.x, 0.0, to_guard.z).normalized()
 			if flat_fwd.length() > 0.1 and flat_to.length() > 0.1 and flat_fwd.dot(flat_to) < -0.2 and d > 1.2:
 				continue
+		if not _interactable_los_clear(guard_node):
+			continue
 		best_d = d
 		best_d_node = g
 	if loot_guard != null and loot_guard == best_d_node:

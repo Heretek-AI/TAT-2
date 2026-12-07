@@ -457,6 +457,37 @@ func _test_359_ko_arbitration() -> void:
 	g_empty_near.free()
 	_host.remove_child(g_key_far)
 	g_key_far.free()
+	# Case 4d (CR thread PRRT_kwDOVvr3_87AcBZ2): an OCCLUDED carried-item KO
+	# guard must not suppress a disguise steal. A wall (layer 1) between the
+	# player eye and the key guard blocks interaction LOS, so the key guard
+	# is not a loot candidate and the empty KO guard is offered. Pre-fix the
+	# fallback loot loop used has_carried_item() alone and returned null.
+	var g_key_occ: CharacterBody3D = _make_ko_guard(_host, Vector3(1.0, reach.y, 0.0), true)
+	var g_empty_vis: CharacterBody3D = _make_ko_guard(_host, Vector3(0.6, reach.y, -2.2), false)
+	var wall: StaticBody3D = _make_floor(_host, Vector3(0.25, reach.y, 0.0), Vector3(0.2, 3.0, 0.6))
+	await physics_frame
+	await physics_frame
+	var nearest_4d: Node = player.call("_get_nearest_ko_guard") as Node
+	_check(nearest_4d == g_empty_vis,
+		"#359 CR occluded: key behind wall does not suppress disguise steal",
+		"#359 CR case4d occluded nearest=%s want empty-vis guard" % str(nearest_4d))
+	# Case 4e (control): same arrangement with the wall removed -- the now
+	# visible nearer key guard wins the arbitration (loot priority kept).
+	# Empty guard sits off-axis at (0.6, -2.2) (camera-forward side,
+	# so the facing rule passes) so the wall (z +/-0.3 m at
+	# x=0.25 m) occludes only the key guard's eye ray, not the empty ray.
+	_host.remove_child(wall)
+	wall.free()
+	await physics_frame
+	await physics_frame
+	var nearest_4e: Node = player.call("_get_nearest_ko_guard") as Node
+	_check(nearest_4e == null,
+		"#359 CR visible control: key@1.0m visible beats empty@2.3m (loot wins)",
+		"#359 CR case4e visible nearest=%s want null" % str(nearest_4e))
+	_host.remove_child(g_key_occ)
+	g_key_occ.free()
+	_host.remove_child(g_empty_vis)
+	g_empty_vis.free()
 	# Case 5: disguise_active pre-set blocks offers on a fresh empty guard and
 	# leaves integrity untouched.
 	player.set("disguise_active", true)

@@ -107,62 +107,62 @@ void fragment() {
 		float vol_alpha = clamp(beam_color.a * soft_edge * axial_fade * dist_fade, 0.0, 1.0);
 		ALBEDO = beam_color.rgb * emissive_multiplier;
 		ALPHA = vol_alpha;
-		return;
+		} else {
+		vec2 radial = v_local.yz;
+		if (radial_axis == 1) {
+			radial = v_local.xz;
+		} else if (radial_axis == 2) {
+			radial = v_local.xy;
+		}
+		float radius = length(radial);
+
+		// Centre line: a 1.5 cm band with the authored 0.25 falloff.
+		float half_thickness = max(center_line_thickness * 0.5, 0.0005);
+		float inner = max(half_thickness * (1.0 - center_line_falloff), 0.0);
+		float outer = max(half_thickness * (1.0 + center_line_falloff), inner + 0.0001);
+		float line = 1.0 - smoothstep(inner, outer, radius);
+
+		// Fake glow (authored row): a tight core (Fake Glow Thickness) with the
+		// centre power, inside the 8.5 cm centre glow (Fake Glow Power), at the
+		// authored 6 % peak. The two lobes are summed and clamped to the authored
+		// peak so the core can never exceed Fake Glow Opacity. Every value is a
+		// uniform fed from materials.json; the fallbacks are the authored values.
+		float core_radius = max(fake_glow_thickness * 0.5, 0.0001);
+		float center_radius = max(fake_glow_center_width, core_radius + 0.0001);
+		float body_t = clamp(1.0 - radius / center_radius, 0.0, 1.0);
+		float glow_body = pow(body_t, max(fake_glow_power, 0.001));
+		float core_t = clamp(1.0 - radius / core_radius, 0.0, 1.0);
+		float glow_core = pow(core_t, max(fake_glow_center_power, 0.001));
+		float glow = fake_glow_opacity * min(glow_body + glow_core, 1.0);
+
+		float alpha = clamp(center_line_opacity * line + glow, 0.0, 1.0);
+		// R1 (#313/#239): axial end-cap fade. The authored card spans 10.2 cm on
+		// its local X (UE bounds X -0.1..10.1 cm, scaled onto the beam direction),
+		// and the old profile held full energy to the last vertex, so a beam that
+		// ends in mid-air terminated in a hard quad edge. There is no authored
+		// axial term (PORT_DECISION): fade the outer 8 % of each end, keeping 84 %
+		// of the span at full authored energy. Cards only (radial_axis 0): the
+		// fallback cylinders (radial_axis 1) carry their length on local Y with a
+		// mesh-dependent half-extent the shader cannot know, so they keep the
+		// distance fade only.
+		if (radial_axis == 0) {
+			float axial_t = clamp((v_local.x + 0.001) / 0.102, 0.0, 1.0);
+			float axial_fade = smoothstep(0.0, 0.08, axial_t) * (1.0 - smoothstep(0.92, 1.0, axial_t));
+			alpha *= axial_fade;
+		}
+		// Authored 25 m fade distance. Fade only the last quarter so the beam keeps
+		// its authored brightness across the foyer and disappears by 25 m.
+		// R1 (#313/#239): world-space camera distance. The old length(VERTEX)
+		// read the interpolated vertex, whose coordinate space depends on
+		// shader-stage conventions; the shaft on a 236x-scaled card therefore had
+		// no fade provably measured in world units. The explicit varying makes
+		// the 25 m authored fade hold in metres on every card and cylinder.
+		float fade_start = fade_distance * 0.75;
+		float cam_dist = distance(v_world, CAMERA_POSITION_WORLD);
+		alpha *= 1.0 - smoothstep(fade_start, max(fade_distance, fade_start + 0.001), cam_dist);
+		alpha = clamp(alpha, 0.0, 1.0);
+
+		ALBEDO = beam_color.rgb * emissive_multiplier;
+		ALPHA = alpha;
 	}
-	vec2 radial = v_local.yz;
-	if (radial_axis == 1) {
-		radial = v_local.xz;
-	} else if (radial_axis == 2) {
-		radial = v_local.xy;
-	}
-	float radius = length(radial);
-
-	// Centre line: a 1.5 cm band with the authored 0.25 falloff.
-	float half_thickness = max(center_line_thickness * 0.5, 0.0005);
-	float inner = max(half_thickness * (1.0 - center_line_falloff), 0.0);
-	float outer = max(half_thickness * (1.0 + center_line_falloff), inner + 0.0001);
-	float line = 1.0 - smoothstep(inner, outer, radius);
-
-	// Fake glow (authored row): a tight core (Fake Glow Thickness) with the
-	// centre power, inside the 8.5 cm centre glow (Fake Glow Power), at the
-	// authored 6 % peak. The two lobes are summed and clamped to the authored
-	// peak so the core can never exceed Fake Glow Opacity. Every value is a
-	// uniform fed from materials.json; the fallbacks are the authored values.
-	float core_radius = max(fake_glow_thickness * 0.5, 0.0001);
-	float center_radius = max(fake_glow_center_width, core_radius + 0.0001);
-	float body_t = clamp(1.0 - radius / center_radius, 0.0, 1.0);
-	float glow_body = pow(body_t, max(fake_glow_power, 0.001));
-	float core_t = clamp(1.0 - radius / core_radius, 0.0, 1.0);
-	float glow_core = pow(core_t, max(fake_glow_center_power, 0.001));
-	float glow = fake_glow_opacity * min(glow_body + glow_core, 1.0);
-
-	float alpha = clamp(center_line_opacity * line + glow, 0.0, 1.0);
-	// R1 (#313/#239): axial end-cap fade. The authored card spans 10.2 cm on
-	// its local X (UE bounds X -0.1..10.1 cm, scaled onto the beam direction),
-	// and the old profile held full energy to the last vertex, so a beam that
-	// ends in mid-air terminated in a hard quad edge. There is no authored
-	// axial term (PORT_DECISION): fade the outer 8 % of each end, keeping 84 %
-	// of the span at full authored energy. Cards only (radial_axis 0): the
-	// fallback cylinders (radial_axis 1) carry their length on local Y with a
-	// mesh-dependent half-extent the shader cannot know, so they keep the
-	// distance fade only.
-	if (radial_axis == 0) {
-		float axial_t = clamp((v_local.x + 0.001) / 0.102, 0.0, 1.0);
-		float axial_fade = smoothstep(0.0, 0.08, axial_t) * (1.0 - smoothstep(0.92, 1.0, axial_t));
-		alpha *= axial_fade;
-	}
-	// Authored 25 m fade distance. Fade only the last quarter so the beam keeps
-	// its authored brightness across the foyer and disappears by 25 m.
-	// R1 (#313/#239): world-space camera distance. The old length(VERTEX)
-	// read the interpolated vertex, whose coordinate space depends on
-	// shader-stage conventions; the shaft on a 236x-scaled card therefore had
-	// no fade provably measured in world units. The explicit varying makes
-	// the 25 m authored fade hold in metres on every card and cylinder.
-	float fade_start = fade_distance * 0.75;
-	float cam_dist = distance(v_world, CAMERA_POSITION_WORLD);
-	alpha *= 1.0 - smoothstep(fade_start, max(fade_distance, fade_start + 0.001), cam_dist);
-	alpha = clamp(alpha, 0.0, 1.0);
-
-	ALBEDO = beam_color.rgb * emissive_multiplier;
-	ALPHA = alpha;
 }

@@ -6,6 +6,9 @@ Applies to every coding agent working in `<repo>`, whatever the harness
 **Default stance: treat the codebase as broken until proven live on `HEAD`.**
 Never assume a subsystem works, a test passes, a bug is closed, or a doc/handoff
 is accurate without running the code and inspecting the live files yourself.
+At the start of every session, loop adversarially against `GOALS.md` using the
+read-only Steam build (`$HOME/.steam/steam/steamapps/common/Thick As Thieves/`)
+and `docs/reference/clip_20261203_steam_full/clean/` as ground truth.
 Current numeric floors live in `tools/gate_ratchet.json` and
 `tools/audit_baseline.json`—read them directly rather than trusting prose.
 
@@ -19,6 +22,7 @@ redistributed.
 
 | Area | Inspect directly |
 |---|---|
+| Steam parity goals & adversarial loop | `GOALS.md`, `docs/reference/clip_20261203_steam_full/` (`clean/`, `PORT_FINDINGS.md`) |
 | Rendering, loader, materials, lighting | `game/src/core/`, `docs/FIDELITY_GAPS.md`, latest `docs/reports/` |
 | Extraction & data producers | `tools/tat-extract/`, `tools/parse_*.py`, `docs/HANDOFF_NEXT_AGENT.md` |
 | Gameplay, AI, UI, mission flow | `game/src/`, `game/tests/` |
@@ -119,8 +123,13 @@ build/qa/             tracked capture, probe, and gate runner scripts
 
 When splitting work across isolated git worktrees:
 
-- Symlink `game/assets`, `game/data/generated`, `extracted`, and gitignored
-  `tools/bin` (`vgmstream`) into the worktree; copy `game/.godot` for imports.
+- Use `tools/setup_worktree.sh <name>` (or `--hydrate <dir>` for Orca/Claude/OpenCode
+  worktrees; pass `--private-data` if the lane runs `make normalize`) to symlink
+  `game/assets`, `game/data/generated`, `extracted`, and gitignored `tools/bin`
+  (`vgmstream`) and copy `game/.godot` for imports.
+- Use `tools/godot_locked.sh` instead of bare `tools/godot` in parallel workers
+  (shares `/tmp/opencode/tat2-godot.lock`; never wrap `run_final_gates.sh`,
+  `nav_runtime_probe.sh`, or `runtime_smoke.sh`).
 - Never edit the main checkout from a worker worktree.
 - **Treat symlinked `game/data` as read-only for workers.** Running
   `make normalize`, `tools/parse_*.py`, or `make audit-refresh-stamps` inside a

@@ -50,7 +50,7 @@ func _init() -> void:
 func _check(ok: bool, name: String, detail: String = "") -> void:
 	_checks += 1
 	if ok:
-		print("  ok: ", name, (" " + detail) if detail != "" else "")
+		print("PASS: ", name, (" " + detail) if detail != "" else "")
 	else:
 		_fails += 1
 		printerr("  FAIL: ", name, (" " + detail) if detail != "" else "")

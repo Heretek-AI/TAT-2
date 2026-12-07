@@ -4140,7 +4140,11 @@ func _initialize() -> void:
 				var dd_mirror_src: Material = dd_mirror_mi.mesh.surface_get_material(s_dm)
 				if dd_mirror_src is BaseMaterial3D:
 					dd_mirror_surfaces += 1
+					# Effective material (override, else mesh surface): #385 mirrored
+					# leaves carry cull-disabled duplicates on the duplicated mesh.
 					var dd_mirror_ov: Material = dd_mirror_mi.get_surface_override_material(s_dm)
+					if dd_mirror_ov == null:
+						dd_mirror_ov = dd_mirror_src
 					if dd_mirror_ov is BaseMaterial3D and (dd_mirror_ov as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED:
 						dd_mirror_culled += 1
 			dd_mirror_ok = dd_mirror_composed < 0.0 and dd_mirror_surfaces > 0 and dd_mirror_culled == dd_mirror_surfaces

@@ -159,8 +159,14 @@ var _payout_applied: bool = false
 ## W7E endgame: every authored escape marker spawned this run (gate nodes are
 ## also mirrored in GameState.escape_markers for HUD/QA state).
 var _escape_gates: Array[Node] = []
-## Authored QG/override value is preferred; this bounded fallback only applies
-## when the mission authors no EndgameDuration node at all.
+## PORT_DECISION (H3-2, Wave-3): sourceless bounded fallback, applied only
+## when the mission resolves no authored endgame window at all. Precedence:
+## KF13 briefing override (1200) > authored difficulty ladder
+## [1200/600/300] > QG EndgameDuration node (480 LootTheRoom/OldManor,
+## 300 VaultHeist) > this fallback (game_data.gd
+## get_mission_endgame_seconds). Native precedence between ladder and QG is
+## UNPROVEN (GOALS G6); the ladder-over-QG order is the W9-P1 port decision
+## documented there. Pinned in tests/test_endgame_precedence.gd.
 const ENDGAME_FALLBACK_SEC: float = 480.0
 const TIME_EXPIRED_REASON: String = "TIME EXPIRED"
 const DOOR_COLLAPSED_REASON: String = "MAGIC DOOR COLLAPSED"
@@ -1248,6 +1254,7 @@ func _apply_run_clock(map_id: String) -> Dictionary:
 	if endgame_limit <= 0.0:
 		endgame_limit = ENDGAME_FALLBACK_SEC
 		endgame_source = "fallback"
+		push_warning("[mission_controller] endgame window: PORT_DECISION 480 s fallback (no KF13 override, ladder, or QG EndgameDuration resolved; map=", map_id, " mission=", mid, ")")
 	GameState.run_time_limit = main_limit
 	GameState.endgame_time_limit = endgame_limit
 	GameState.phase = GameState.PHASE_MAIN

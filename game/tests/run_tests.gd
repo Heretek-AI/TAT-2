@@ -8263,6 +8263,12 @@ func _initialize() -> void:
 		["208", "Wave2 fix B AI smoke/sap/KO/astral (D7/sight-hearing)", "res://tests/test_wave2_fix_b.gd", "WAVE2_FIX_B_SUMMARY: fails=0"],
 		["209", "Wave2 fix C turret/beam/goo/ward/weather honesty (D7/D13)", "res://tests/test_wave2_fix_c_turret_devices.gd", "WAVE2_FIX_C_SUMMARY: fails=0"],
 		["210", "Wave2 fix D clue modal + vault/map/postmatch strings", "res://tests/test_wave2_fix_d.gd", "WAVE2_LANE_D_SUMMARY: fails=0"],
+		["211", "Sprint Wave-3 Lane A carry gating H1-1 (bag does not block dash/dodge; prop does; 0.6/0.3 kept)", "res://tests/test_carry_gating.gd", "CARRY_GATING SUMMARY: fails=0"],
+		["212", "Sprint Wave-3 Lane A stairs headroom #254 (1.82 m clearance; 5 recorded QueryOnly intrusions pinned, Refs)", "res://tests/probe_stairs_headroom.gd", "STAIR_HEADROOM SUMMARY: fails=0"],
+		["213", "Sprint Wave-3 Lane B device power policy H4-F1 + foyer gap H2-1 + turret arc H2-2", "res://tests/test_devices_power_defaults.gd", "DEVICES_POWER_SUMMARY: fails=0"],
+		["214", "Sprint Wave-3 Lane C crank-gem repro #225 (amount pipeline faithful; not-reproduced verdict)", "res://tests/probe_crank_gem.gd", "CRANK_GEM_SUMMARY: fails=0"],
+		["215", "Sprint Wave-3 Lane D ability-gap probe #276 (4 invented tools bound to authored gear rows)", "res://tests/probe_abilities_gap.gd", "ABILITIES_GAP_SUMMARY: fails=0"],
+		["216", "Sprint Wave-3 serial endgame precedence H3-2 (KF13 > ladder > QG > PORT_DECISION 480 fallback)", "res://tests/test_endgame_precedence.gd", "ENDGAME_PRECEDENCE_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

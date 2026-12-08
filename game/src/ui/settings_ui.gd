@@ -292,7 +292,9 @@ func _ensure_settings() -> void:
 	if not s.has("fullscreen"):
 		s["fullscreen"] = false
 	if not s.has("window_mode"):
-		s["window_mode"] = "windowed"
+		# H3-8: aligned to the save-system factory default
+		# (save_system.gd default "windowed_fullscreen").
+		s["window_mode"] = "windowed_fullscreen"
 	if not s.has("resolution"):
 		s["resolution"] = DEFAULT_RESOLUTION
 	if not s.has("fps_limit"):
@@ -328,7 +330,7 @@ func reset_defaults() -> void:
 	s["ui_volume"] = 0.8
 	s["dialogue_volume"] = 0.8
 	s["fullscreen"] = false
-	s["window_mode"] = "windowed"
+	s["window_mode"] = "windowed_fullscreen"  # H3-8: save-system factory default
 	s["resolution"] = DEFAULT_RESOLUTION
 	s["fps_limit"] = "unlimited"
 	s["render_scale"] = 1.0
@@ -1057,7 +1059,7 @@ func _option_key(opt: OptionButton, fallback: String) -> String:
 
 
 func _window_mode_key() -> String:
-	return _option_key(_window_mode_option, "windowed")
+	return _option_key(_window_mode_option, "windowed_fullscreen")  # H3-8
 
 
 func _resolution_key() -> String:
@@ -1088,8 +1090,8 @@ func _select_option_key(opt: OptionButton, key: String, fallback_idx: int) -> vo
 func _saved_window_mode(s: Dictionary) -> String:
 	if bool(s.get("fullscreen", false)):
 		return "fullscreen"
-	var wm: String = str(s.get("window_mode", "windowed"))
-	return wm if WINDOW_MODES.has(wm) else "windowed"
+	var wm: String = str(s.get("window_mode", "windowed_fullscreen"))
+	return wm if WINDOW_MODES.has(wm) else "windowed_fullscreen"  # H3-8
 
 
 ## Applies the authored Video rows live. Headless-guarded: a gate run has no

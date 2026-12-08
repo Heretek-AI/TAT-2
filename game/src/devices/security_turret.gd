@@ -31,15 +31,18 @@ signal power_state_changed(on: bool)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const ProjectileScript := preload("res://src/devices/turret_projectile.gd")
-
 const FALLBACK_HEALTH: float = 150.0
-
 ## Authored camera lamp (BP_SecurityTurret CameraViewLight_GEN_VARIABLE):
 ## 36 deg outer cone (30 inner), D1E4FF = (209, 228, 255), intensity 15,
 ## 11 m range (AttenuationRadius 1100 cm), 0.523 m forward / 0.194 m up.
 ## bToggleLight=true: the lamp is dark when the trap is off, dead or
 ## unpowered (CDO LightColor 00000000).
-## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000 off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing); VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white and crimson alert shift are PORT_DECISION stand-ins around the authored lamp; the invented per-shot cyan arc was removed in Wave-3 (H2-2).
+## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000
+## off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing);
+## VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike
+## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white and crimson alert
+## shift are PORT_DECISION stand-ins around the authored lamp; the invented per-shot cyan arc was
+## removed in Wave-3 (H2-2).
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
@@ -118,6 +121,7 @@ var alarm_raised: bool = false
 var alarm_count: int = 0
 var _alarm_hold: float = 0.0
 var _no_target_sec: float = 0.0
+
 ## The authored security-device alarm stim (hearing.json
 ## SecurityDevice.Alarm.Triggered, 25 m Heavy). No turret-specific hearing row
 ## is authored, so the security alarm row is the honest stimulus.
@@ -133,7 +137,6 @@ var shots_fired: int = 0
 var last_projectile: Node = null
 var power_source: Node = null
 var power_required: bool = false
-
 var _powered: bool = true
 var _fire_cooldown: float = 0.0
 var _time: float = 0.0
@@ -152,7 +155,7 @@ var _last_seen_time: float = -1000.0
 ## _resume_from/_resume_t drive the linear blend.
 var _was_tracking: bool = false
 var _resume_from_yaw: float = 0.0
-var _resume_t: float = 1000000.0
+var _resume_t: float = 1_000_000.0
 var _spot: SpotLight3D = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
@@ -229,7 +232,11 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		var swivel_rows_v: Variant = defaults.get("_difficultyToSwivelSettingsMap", [])
 		if swivel_rows_v is Array and not (swivel_rows_v as Array).is_empty():
 			var rows: Array = swivel_rows_v as Array
-			var diff_idx: int = clampi((difficulty_value if difficulty_value >= 0 else int(GameState.difficulty)) - 1, 0, rows.size() - 1)
+			var diff_idx: int = clampi(
+				(difficulty_value if difficulty_value >= 0 else int(GameState.difficulty)) - 1,
+				0,
+				rows.size() - 1,
+			)
 			var row_v: Variant = rows[diff_idx]
 			if row_v is Dictionary:
 				var value_v: Variant = (row_v as Dictionary).get("Value", {})
@@ -238,10 +245,13 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# Resolution order: per-instance starts_on, authored State.bIsOn, variant
 	# metric, then the base-class runtime fallback (on). This keeps the
 	# explicitly-off _180_Triggered variant off and the silent base variant on.
-	if params.has("starts_on") and (params.get("starts_on") is bool or params.get("starts_on") == null):
+	if (params.has("starts_on")
+			and (params.get("starts_on") is bool or params.get("starts_on") == null)):
 		var so_v: Variant = params.get("starts_on")
 		starts_on = true if so_v == null else bool(so_v)
-	elif params.has("State") and params.get("State") is Dictionary and (params.get("State") as Dictionary).has("bIsOn"):
+	elif (params.has("State")
+			and params.get("State") is Dictionary
+			and (params.get("State") as Dictionary).has("bIsOn")):
 		starts_on = bool((params.get("State") as Dictionary).get("bIsOn"))
 	elif variant_metric.has("starts_on") and variant_metric.get("starts_on") != null:
 		starts_on = bool(variant_metric.get("starts_on"))
@@ -257,7 +267,9 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	# D7 (audit-20261207): authored require is class-CDO (_requirePowerSource: false); runtime census 478/478 require=false, 223 sourced. Explicit false fires regardless of supply; only explicit true gates, null (unset) reads ungated.
+	# D7 (audit-20261207): authored require is class-CDO (_requirePowerSource: false); runtime
+	# census 478/478 require=false, 223 sourced. Explicit false fires regardless of supply; only
+	# explicit true gates, null (unset) reads ungated.
 	power_required = bool(req_v) if req_v is bool else false
 	_build()
 	_sync_cone_geometry()
@@ -276,7 +288,12 @@ func _difficulty_interval(metric: Dictionary, difficulty_value: int) -> float:
 	return float(steps[clampi(diff - 1, 0, steps.size() - 1)])
 
 
-func _param_or_metric(param_key: String, metric_key: String, variant_metric: Dictionary, fallback: float) -> float:
+func _param_or_metric(
+	param_key: String,
+	metric_key: String,
+	variant_metric: Dictionary,
+	fallback: float,
+) -> float:
 	if params.has(param_key):
 		var v: Variant = params.get(param_key)
 		if v is float or v is int:
@@ -807,7 +824,10 @@ func _update_spot_aim() -> void:
 		if x_axis.length() < 0.5 or z_axis.length() < 0.5:
 			x_axis = Vector3.RIGHT
 			z_axis = Vector3.FORWARD
-		_cone.global_transform = Transform3D(Basis(x_axis, fwd, z_axis), muzzle + fwd * (sight_m * 0.5))
+		_cone.global_transform = Transform3D(
+			Basis(x_axis, fwd, z_axis),
+			muzzle + fwd * (sight_m * 0.5),
+		)
 
 
 func _clamp_sweep_yaw(want: float) -> float:
@@ -865,7 +885,15 @@ func _fire() -> void:
 	var fwd: Vector3 = forward_direction()
 	var origin: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
 	var projectile: Node = ProjectileScript.new()
-	projectile.call("configure", origin, fwd, projectile_speed_m_s, projectile_damage, projectile_life_s, self)
+	projectile.call(
+		"configure",
+		origin,
+		fwd,
+		projectile_speed_m_s,
+		projectile_damage,
+		projectile_life_s,
+		self,
+	)
 	var host: Node = get_parent()
 	if host == null:
 		host = self

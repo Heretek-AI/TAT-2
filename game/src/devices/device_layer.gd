@@ -276,7 +276,10 @@ func _deduplicate_turrets(records: Array) -> Array:
 				dup = true
 				break
 		if dup:
-			push_warning("[device_layer] #42 duplicate turret record dropped: ", str(rec.get("id", "")))
+			push_warning(
+				"[device_layer] #42 duplicate turret record dropped: ",
+				str(rec.get("id", "")),
+			)
 			continue
 		kept.append(rec)
 	if kept.size() == records.size():

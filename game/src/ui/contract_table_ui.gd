@@ -12,7 +12,6 @@ const MissionPrepUIScript: GDScript = preload("res://src/ui/mission_prep_ui.gd")
 const ThemeScript: GDScript = preload("res://src/ui/art_nouveau_theme.gd")
 const UIStringsScript: GDScript = preload("res://src/ui/ui_strings.gd")
 const FocusNavScript: GDScript = preload("res://src/ui/focus_nav.gd")
-
 const SPLASH_CANDIDATES: Array[String] = [
 	"res://assets/ue/Raw/Art/UI/Shell/MapSplash_Guildhall.png",
 	"res://assets/ue/Raw/Art/UI/Map/Textures/T_MapBuilding_GuildHall_D.png",
@@ -31,7 +30,6 @@ var free_play: bool = false
 ## First-class Cleanout flag: true when the table's cleanout entry was used.
 ## Threads the side-mission id into prep with free_play left false.
 var cleanout: bool = false
-
 var _contracts: Array[Dictionary] = []
 var _main_root: Control
 var _confirm_root: Control
@@ -47,6 +45,12 @@ var _intel_lbl: Label
 var _diff_opt: OptionButton
 var _net_status: Label
 var _ip_edit: LineEdit
+## #254.3: selection grow/shrink state for the splash, per map. Both maps
+## run the identical pulse in _animate_splash (the playtest saw only the
+## manor token move); the counters let suites assert per-map animation.
+var _splash_anim_map: String = ""
+var _splash_anim_count: int = 0
+var _splash_tween: Tween = null
 
 
 func _ready() -> void:
@@ -58,25 +62,6 @@ func _ready() -> void:
 	if AudioManager != null and AudioManager.has_method("wire_hover_sfx"):
 		AudioManager.wire_hover_sfx(self)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-func _ui_sfx(cue: String) -> void:
-	if AudioManager != null and AudioManager.has_method("play_ui"):
-		AudioManager.play_ui(cue)
-
-
-## Instance helper: show the table and take mouse control.
-func open_table() -> void:
-	visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_ui_sfx("open")
-	_refresh_list()
-	FocusNavScript.install_and_focus(_panel)
-
-
-## Instance helper: restore mouse, emit closed, hide.
-func close_table() -> void:
-	_close_ui()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -104,6 +89,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			FocusNavScript.mark_escape_consumed()
 			_close_ui()
 			get_viewport().set_input_as_handled()
+
+
+func _ui_sfx(cue: String) -> void:
+	if AudioManager != null and AudioManager.has_method("play_ui"):
+		AudioManager.play_ui(cue)
+
+
+## Instance helper: show the table and take mouse control.
+func open_table() -> void:
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_ui_sfx("open")
+	_refresh_list()
+	FocusNavScript.install_and_focus(_panel)
+
+
+## Instance helper: restore mouse, emit closed, hide.
+func close_table() -> void:
+	_close_ui()
 
 
 ## Confirmation-modal keys: [SPACE/F] prepare, [ESC] cancel, [H] difficulty, [R] mode.
@@ -145,7 +149,10 @@ func _build_ui() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	_panel = panel
 	panel.custom_minimum_size = Vector2(1020, 640)
-	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 20))
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 20),
+	)
 	center.add_child(panel)
 	ThemeScript.add_teal_filigree(panel)
 	var serif: Font = ThemeScript.font_serif()
@@ -164,7 +171,12 @@ func _build_ui() -> void:
 	_list = ItemList.new()
 	_list.custom_minimum_size = Vector2(360, 0)
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var list_style: StyleBoxFlat = ThemeScript.teal_card_style(1, 4, Color(0.028, 0.062, 0.082, 0.92), 8)
+	var list_style: StyleBoxFlat = ThemeScript.teal_card_style(
+		1,
+		4,
+		Color(0.028, 0.062, 0.082, 0.92),
+		8,
+	)
 	_list.add_theme_stylebox_override("panel", list_style)
 	_list.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
 	_list.add_theme_color_override("font_selected_color", Color(0.98, 1.0, 1.0))
@@ -212,15 +224,32 @@ func _build_ui() -> void:
 	diff_row.add_theme_constant_override("separation", 10)
 	right.add_child(diff_row)
 	var diff_lbl: Label = Label.new()
-	diff_lbl.text = UIStringsScript.st_text("ST_ThievesDen", "CityMap.DifficultyHeader", "Difficulty:")
+	diff_lbl.text = UIStringsScript.st_text(
+		"ST_ThievesDen",
+		"CityMap.DifficultyHeader",
+		"Difficulty:",
+	)
 	diff_lbl.add_theme_font_size_override("font_size", 16)
 	diff_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
 	diff_row.add_child(diff_lbl)
 	_diff_opt = OptionButton.new()
 	# Authored difficulty names; the port's "(n)" index suffix is unchanged text.
-	_diff_opt.add_item("%s (1)" % UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Easy", "Novice"), 1)
-	_diff_opt.add_item("%s (2)" % UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Normal", "Thief"), 2)
-	_diff_opt.add_item("%s (3)" % UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Hard", "Master Thief"), 3)
+	_diff_opt.add_item(
+		"%s (1)" % UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Easy", "Novice"),
+		1,
+	)
+	_diff_opt.add_item(
+		"%s (2)" % UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Normal", "Thief"),
+		2,
+	)
+	_diff_opt.add_item(
+		"%s (3)" % UIStringsScript.st_text(
+			"ST_GeneralUI",
+			"Mission.Difficulty.Hard",
+			"Master Thief",
+		),
+		3,
+	)
 	ThemeScript.style_teal_option(_diff_opt)
 	_diff_opt.item_selected.connect(_on_difficulty_selected)
 	diff_row.add_child(_diff_opt)
@@ -238,7 +267,12 @@ func _build_ui() -> void:
 	_ip_edit = LineEdit.new()
 	_ip_edit.text = "127.0.0.1"
 	_ip_edit.custom_minimum_size = Vector2(130, 0)
-	var ip_style: StyleBoxFlat = ThemeScript.teal_card_style(1, 4, Color(0.04, 0.09, 0.115, 0.94), 6)
+	var ip_style: StyleBoxFlat = ThemeScript.teal_card_style(
+		1,
+		4,
+		Color(0.04, 0.09, 0.115, 0.94),
+		6,
+	)
 	_ip_edit.add_theme_stylebox_override("normal", ip_style)
 	_ip_edit.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
 	coop_row.add_child(_ip_edit)
@@ -263,7 +297,10 @@ func _build_ui() -> void:
 	var free_btn: Button = Button.new()
 	# PORT COPY (no authored row): free play is the port's Cleanout entry, labelled
 	# with its own name; [G] is the live device glyph.
-	free_btn.text = "%s [%s]" % [UIStringsScript.loc("FREE PLAY: GUILDHALL CLEANOUT"), InputGlyphs.key_label("G")]
+	free_btn.text = "%s [%s]" % [
+		UIStringsScript.loc("FREE PLAY: GUILDHALL CLEANOUT"),
+		InputGlyphs.key_label("G"),
+	]
 	free_btn.custom_minimum_size = Vector2(300, 44)
 	ThemeScript.style_teal_button(free_btn, false, 20)
 	free_btn.pressed.connect(_start_free_play)
@@ -385,15 +422,9 @@ func _map_display_name(map_id: String, order: int = 0) -> String:
 		return UIStringsScript.loc("Thieves' Den").to_upper() ## PORT COPY (no authored standalone map-name row; the hub is Thieves' Den)
 	if mid == "":
 		return UIStringsScript.loc("Contract").to_upper() ## PORT COPY (no authored row)
+
+
 	return mid.replace("_", " ").to_upper() ## PORT COPY (unknown map key)
-
-
-## #254.3: selection grow/shrink state for the splash, per map. Both maps
-## run the identical pulse in _animate_splash (the playtest saw only the
-## manor token move); the counters let suites assert per-map animation.
-var _splash_anim_map: String = ""
-var _splash_anim_count: int = 0
-var _splash_tween: Tween = null
 
 
 func _update_splash(map_id: String) -> void:
@@ -554,7 +585,10 @@ func _confirm_text() -> String:
 	# The authored row separates its lines with \r\n; Labels render \n only.
 	return UIStringsScript.st_template("ST_ThievesDen", "CityMap.ConfirmJoinLobby",
 		"Join Mission with these settings?\nDifficulty: {difficulty}\nMode: {mode}",
-		{"difficulty": _difficulty_label(), "mode": coop_mode}).replace("\r\n", "\n").replace("\r", "\n")
+		{
+			"difficulty": _difficulty_label(),
+			"mode": coop_mode,
+		}).replace("\r\n", "\n").replace("\r", "\n")
 
 
 func _show_confirm() -> void:
@@ -601,7 +635,10 @@ func _build_confirm() -> void:
 	dim.add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(540, 0)
-	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 24))
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 24),
+	)
 	center.add_child(panel)
 	ThemeScript.add_teal_filigree(panel)
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -630,7 +667,10 @@ func _build_confirm() -> void:
 	row.add_theme_constant_override("separation", 12)
 	vb.add_child(row)
 	var go_btn: Button = Button.new()
-	go_btn.text = InputGlyphs.prompt("jump", UIStringsScript.st_upper("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"))
+	go_btn.text = InputGlyphs.prompt(
+		"jump",
+		UIStringsScript.st_upper("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"),
+	)
 	go_btn.custom_minimum_size = Vector2(280, 44)
 	ThemeScript.style_teal_button(go_btn, true, 24)
 	go_btn.pressed.connect(_confirm_prepare)

@@ -45,16 +45,8 @@ const SPOTTED_COLOR := Color(0.95, 0.14, 0.14) # SecurityTurret.ALERT_COLOR (#33
 var _fails: int = 0
 var _checks: int = 0
 var _last: String = ""
-
 var _turret_script: GDScript = null
 var _level_loader_script: GDScript = null
-
-
-class TrackMockPlayer:
-	extends CharacterBody3D
-
-	func body_height_m() -> float:
-		return 1.78
 
 
 func _init() -> void:
@@ -214,7 +206,10 @@ func _run() -> void:
 		pitch_ok = absf((turret as Node3D).rotation.z) < 0.001 and pz < -0.05 and pz >= -0.80
 	_check(
 		pitch_ok,
-		"head-pivot pitch only node_z=%.3f pivot_z=%.3f" % [(turret as Node3D).rotation.z, (pivot as Node3D).rotation.z if pivot != null else 999.0]
+		"head-pivot pitch only node_z=%.3f pivot_z=%.3f" % [
+			(turret as Node3D).rotation.z,
+			(pivot as Node3D).rotation.z if pivot != null else 999.0,
+		]
 	)
 
 	# 8-9. Projectile: authored shaft mesh + override material on every
@@ -311,3 +306,10 @@ func _run() -> void:
 	print("TURRET_TRACKING_SUMMARY: fails=%d passed=%d" % [_fails, _checks - _fails])
 	await process_frame
 	quit(0 if _fails == 0 else 1)
+
+
+class TrackMockPlayer:
+	extends CharacterBody3D
+
+	func body_height_m() -> float:
+		return 1.78

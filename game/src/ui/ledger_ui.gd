@@ -17,63 +17,48 @@ const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionUIScript := preload("res://src/ui/progression_ui.gd")
 const ToolPreviewScript := preload("res://src/ui/tool_preview.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-
 const PORTRAIT_PATH: String = "res://assets/ue/Raw/Art/UI/Shell/CharacterSelect/T_portrait_%s.png"
 const CHECK_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_CheckMark.png"
 const LOCK_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Locked.png"
-
 ## Offline contract copy (GameData.contracts empty). Live rows always win.
 const FALLBACK_CONTRACTS: Array = [
-	{"order": 1, "title": "In the Eye of the Beholder", "description": "Steal the Beholder's Eye diamond from the Guildhall vault.", "location": "Constables' Guildhall"},
-	{"order": 2, "title": "Into the Lion's Den", "description": "Infiltrate the Guildhall under heightened watch.", "location": "Constables' Guildhall"},
-	{"order": 3, "title": "Shadows over Old Manor", "description": "Burgle the Elway Manor gallery without waking the household.", "location": "Elway Manor"},
-	{"order": 4, "title": "The Spider's Gambit", "description": "A high-wire score across the rooftops of Kilcairn.", "location": "Kilcairn Rooftops"},
-	{"order": 5, "title": "The Chameleon's Masquerade", "description": "Blend in at the masquerade and lift the guest of honour's seal.", "location": "Jaspering Hall"},
-	{"order": 6, "title": "The Constable's Due", "description": "Reclaim impounded loot from the constabulary lockup.", "location": "Constables' Guildhall"},
+	{
+		"order": 1,
+		"title": "In the Eye of the Beholder",
+		"description": "Steal the Beholder's Eye diamond from the Guildhall vault.",
+		"location": "Constables' Guildhall",
+	},
+	{
+		"order": 2,
+		"title": "Into the Lion's Den",
+		"description": "Infiltrate the Guildhall under heightened watch.",
+		"location": "Constables' Guildhall",
+	},
+	{
+		"order": 3,
+		"title": "Shadows over Old Manor",
+		"description": "Burgle the Elway Manor gallery without waking the household.",
+		"location": "Elway Manor",
+	},
+	{
+		"order": 4,
+		"title": "The Spider's Gambit",
+		"description": "A high-wire score across the rooftops of Kilcairn.",
+		"location": "Kilcairn Rooftops",
+	},
+	{
+		"order": 5,
+		"title": "The Chameleon's Masquerade",
+		"description": "Blend in at the masquerade and lift the guest of honour's seal.",
+		"location": "Jaspering Hall",
+	},
+	{
+		"order": 6,
+		"title": "The Constable's Due",
+		"description": "Reclaim impounded loot from the constabulary lockup.",
+		"location": "Constables' Guildhall",
+	},
 ]
-
-## Slanted KF07 XP bar: teal fill inside a parchment-boat frame. Canvas-only so
-## it costs nothing headless.
-class XpBar extends Control:
-	const SKEW: float = 9.0
-	var ratio: float = 0.0
-	var fill_color: Color = Color(0.30, 0.75, 0.72)
-	var bg_color: Color = Color(0.045, 0.09, 0.11, 0.95)
-	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
-
-	func set_ratio(value: float) -> void:
-		var next: float = clampf(value, 0.0, 1.0)
-		if is_equal_approx(next, ratio):
-			return
-		ratio = next
-		queue_redraw()
-
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED:
-			queue_redraw()
-
-	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
-		if w <= 1.0 or h <= 1.0:
-			return
-		var skew: float = minf(SKEW, w * 0.08)
-		var outer: PackedVector2Array = PackedVector2Array([
-			Vector2(skew, 0.0), Vector2(w, 0.0),
-			Vector2(w - skew, h), Vector2(0.0, h),
-		])
-		draw_colored_polygon(outer, bg_color)
-		var span: float = w - skew
-		if ratio > 0.001:
-			var top: float = skew + ratio * span
-			var bottom: float = ratio * span
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(skew, 0.0), Vector2(top, 0.0),
-				Vector2(bottom, h), Vector2(0.0, h),
-			]), fill_color)
-		var closed: PackedVector2Array = outer.duplicate()
-		closed.append(outer[0])
-		draw_polyline(closed, border_color, 1.5, true)
 
 var _tab: int = 0
 var _panel: Control = null
@@ -141,25 +126,6 @@ func _ready() -> void:
 	FocusNavScript.install_and_focus(_panel)
 
 
-## Instance helper: show the ledger and take mouse control.
-func open_ledger() -> void:
-	visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if AudioManager != null and AudioManager.has_method("play_ui"):
-		AudioManager.play_ui("ledger_open")
-	_refresh_journal()
-	_refresh_market()
-	_show_tab(_tab)
-	FocusNavScript.install_and_focus(_panel)
-
-
-## Keeps the modal centred at the viewport's logical size under the
-## canvas_items stretch (1280x720 design, 1920x1080 output).
-func _sync_logical_size() -> void:
-	if is_inside_tree():
-		size = get_viewport_rect().size
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -169,8 +135,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	# Review R21: pad BACK shows [B] (review R21 label); accept JOY_BUTTON_B explicitly —
-	# ui_cancel carries Escape only in this project, so the displayed input would otherwise do nothing.
-	if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B:
+	# ui_cancel carries Escape only in this project, so the displayed input would otherwise do
+	# nothing.
+	if (event is InputEventJoypadButton
+			and (event as InputEventJoypadButton).pressed
+			and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B):
 		FocusNavScript.mark_escape_consumed()
 		_close_ui()
 		get_viewport().set_input_as_handled()
@@ -193,7 +162,27 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
-## Shipped BACK keycap (KF012 ledger, KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action renders [MENU] on pad, so BACK must not use it.
+## Instance helper: show the ledger and take mouse control.
+func open_ledger() -> void:
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if AudioManager != null and AudioManager.has_method("play_ui"):
+		AudioManager.play_ui("ledger_open")
+	_refresh_journal()
+	_refresh_market()
+	_show_tab(_tab)
+	FocusNavScript.install_and_focus(_panel)
+
+
+## Keeps the modal centred at the viewport's logical size under the
+## canvas_items stretch (1280x720 design, 1920x1080 output).
+func _sync_logical_size() -> void:
+	if is_inside_tree():
+		size = get_viewport_rect().size
+
+
+## Shipped BACK keycap (KF012 ledger, KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action
+## renders [MENU] on pad, so BACK must not use it.
 static func _back_key() -> String:
 	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
 
@@ -209,7 +198,10 @@ func _build_ui() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	_panel = panel
 	panel.custom_minimum_size = Vector2(1100, 660)
-	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 20))
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 20),
+	)
 	center.add_child(panel)
 	ThemeScript.add_teal_filigree(panel)
 	var serif: Font = ThemeScript.font_serif()
@@ -239,7 +231,10 @@ func _build_ui() -> void:
 	header.add_child(spacer)
 	var back_btn: Button = Button.new()
 	_back_btn = back_btn
-	back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), LedgerUI._back_key()]
+	back_btn.text = "%s [%s]" % [
+		UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"),
+		LedgerUI._back_key(),
+	]
 	back_btn.custom_minimum_size = Vector2(150, 40)
 	ThemeScript.style_teal_button(back_btn, false, 20)
 	back_btn.pressed.connect(_on_back_pressed)
@@ -265,7 +260,10 @@ func _build_ui() -> void:
 	portrait_col.add_child(portrait_stack)
 	var portrait_frame: PanelContainer = PanelContainer.new()
 	portrait_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	portrait_frame.add_theme_stylebox_override("panel", ThemeScript.teal_card_style(1, 3, ThemeScript.TEAL_GROUP_BG, 2))
+	portrait_frame.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_card_style(1, 3, ThemeScript.TEAL_GROUP_BG, 2),
+	)
 	portrait_stack.add_child(portrait_frame)
 	_portrait = TextureRect.new()
 	_portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -305,7 +303,7 @@ func _build_ui() -> void:
 	xp_col.add_theme_constant_override("separation", 2)
 	head_row.add_child(xp_col)
 	_level_lbl = Label.new()
-	_level_lbl.text = UIStringsScript.loc_template("Level {CurrentLevel}", {"CurrentLevel": 1})
+	_level_lbl.text = UIStringsScript.loc_template("Level {CurrentLevel}", { "CurrentLevel": 1 })
 	_level_lbl.add_theme_font_size_override("font_size", 24)
 	_level_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if serif != null:
@@ -426,7 +424,10 @@ func _build_preview_card() -> PanelContainer:
 	var sans: Font = ThemeScript.font_sans()
 	var preview: PanelContainer = PanelContainer.new()
 	preview.custom_minimum_size = Vector2(0, 250)
-	preview.add_theme_stylebox_override("panel", ThemeScript.teal_card_style(1, 5, ThemeScript.TEAL_GROUP_BG, 10))
+	preview.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_card_style(1, 5, ThemeScript.TEAL_GROUP_BG, 10),
+	)
 	ThemeScript.add_teal_filigree(preview, 3.0, 14.0)
 	var pv: VBoxContainer = VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 2)
@@ -512,7 +513,11 @@ func _build_preview_card() -> PanelContainer:
 	_buy_btn = Button.new()
 	# Authored Black Market purchase verb (ST_ThievesDen.Ledger.BlackMarket.Purchase
 	# is "Purchase"); the port used to invent a short "BUY".
-	_buy_btn.text = UIStringsScript.st_upper("ST_ThievesDen", "Ledger.BlackMarket.Purchase", "Purchase")
+	_buy_btn.text = UIStringsScript.st_upper(
+		"ST_ThievesDen",
+		"Ledger.BlackMarket.Purchase",
+		"Purchase",
+	)
 	_buy_btn.custom_minimum_size = Vector2(150, 32)
 	ThemeScript.style_teal_button(_buy_btn, true, 24)
 	_buy_btn.pressed.connect(_on_buy_pressed)
@@ -550,7 +555,12 @@ func _build_table(column: Dictionary) -> VBoxContainer:
 		unit.add_theme_font_override("font", sans)
 	hdr.add_child(unit)
 	var rule: ColorRect = ColorRect.new()
-	rule.color = Color(ThemeScript.TEAL_BORDER.r, ThemeScript.TEAL_BORDER.g, ThemeScript.TEAL_BORDER.b, 0.55)
+	rule.color = Color(
+		ThemeScript.TEAL_BORDER.r,
+		ThemeScript.TEAL_BORDER.g,
+		ThemeScript.TEAL_BORDER.b,
+		0.55,
+	)
 	rule.custom_minimum_size = Vector2(0, 1)
 	table.add_child(rule)
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -569,21 +579,32 @@ func _build_table(column: Dictionary) -> VBoxContainer:
 ## Lane C3: tab glyphs follow the live device ([Q]/[E] KBM, [LB]/[RB] pad).
 func _watch_device() -> void:
 	var ic: Node = get_node_or_null("/root/InputContext")
-	if ic != null and ic.has_signal("device_changed") and not ic.is_connected("device_changed", _on_input_device_changed):
+	if (ic != null
+			and ic.has_signal("device_changed")
+			and not ic.is_connected("device_changed", _on_input_device_changed)):
 		ic.connect("device_changed", _on_input_device_changed)
 
 
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_tab_hints()
 	if _back_btn != null:
-		_back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), LedgerUI._back_key()]
+		_back_btn.text = "%s [%s]" % [
+			UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"),
+			LedgerUI._back_key(),
+		]
 
 
 func _refresh_tab_hints() -> void:
 	if _journal_btn != null:
-		_journal_btn.text = "%s %s" % [InputGlyphs.bracket("tab_prev"), UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.Journal", "Journal")]
+		_journal_btn.text = "%s %s" % [
+			InputGlyphs.bracket("tab_prev"),
+			UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.Journal", "Journal"),
+		]
 	if _market_btn != null:
-		_market_btn.text = "%s %s" % [UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.BlackMarket", "Black Market"), InputGlyphs.bracket("tab_next")]
+		_market_btn.text = "%s %s" % [
+			UIStringsScript.st_upper("ST_Screens", "Screen.Ledger.BlackMarket", "Black Market"),
+			InputGlyphs.bracket("tab_next"),
+		]
 
 
 func _show_tab(idx: int) -> void:
@@ -667,7 +688,10 @@ func _refresh_journal() -> void:
 	var level: int = int(prog.get("level", 1))
 	var in_level: int = int(prog.get("xp_in_level", 0))
 	var needed: int = int(prog.get("xp_needed", 500))
-	_level_lbl.text = UIStringsScript.loc_template("Level {CurrentLevel}", {"CurrentLevel": level})
+	_level_lbl.text = UIStringsScript.loc_template(
+		"Level {CurrentLevel}",
+		{ "CurrentLevel": level },
+	)
 	if _level_badge != null:
 		_level_badge.text = str(level)
 	if _thief_lbl != null:
@@ -695,11 +719,22 @@ func _refresh_journal() -> void:
 		slot.add_theme_constant_override("separation", 4)
 		_contracts_box.add_child(slot)
 		var status_above: Label = Label.new()
-		status_above.text = UIStringsScript.st_text("ST_Screens", "Screen.Ledger.Contract.Status.Complete", "Completed") if done \
-			else UIStringsScript.st_text("ST_Screens", "Screen.Ledger.Contract.Status.InProgress", "Active")
+		status_above.text = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.Ledger.Contract.Status.Complete",
+			"Completed",
+		) if done \
+			else UIStringsScript.st_text(
+				"ST_Screens",
+				"Screen.Ledger.Contract.Status.InProgress",
+				"Active",
+			)
 		status_above.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_above.add_theme_font_size_override("font_size", 14)
-		status_above.add_theme_color_override("font_color", ThemeScript.GREEN_COMPLETED if done else ThemeScript.TEAL_ACCENT)
+		status_above.add_theme_color_override(
+			"font_color",
+			ThemeScript.GREEN_COMPLETED if done else ThemeScript.TEAL_ACCENT,
+		)
 		if italic != null:
 			status_above.add_theme_font_override("font", italic)
 		slot.add_child(status_above)
@@ -715,7 +750,12 @@ func _refresh_journal() -> void:
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 		var tab: Label = Label.new()
-		tab.text = UIStringsScript.st_template("ST_Screens", "Screen.Contract.Number", "Contract #{number}", {"number": order})
+		tab.text = UIStringsScript.st_template(
+			"ST_Screens",
+			"Screen.Contract.Number",
+			"Contract #{number}",
+			{ "number": order },
+		)
 		tab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tab.add_theme_font_size_override("font_size", 15)
 		tab.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
@@ -727,7 +767,10 @@ func _refresh_journal() -> void:
 		t.text = str(cd.get("title", UIStringsScript.st_text("ST_MapTool", "Legend.Contract", "Contract")))
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.add_theme_font_size_override("font_size", 18)
-		t.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE if not done else ThemeScript.TEAL_TEXT)
+		t.add_theme_color_override(
+			"font_color",
+			ThemeScript.TEAL_TITLE if not done else ThemeScript.TEAL_TEXT,
+		)
 		var title_font: Font = italic if italic != null else serif
 		if title_font != null:
 			t.add_theme_font_override("font", title_font)
@@ -873,7 +916,12 @@ func _build_market_row(entry: Dictionary) -> Button:
 	btn.add_theme_color_override("font_hover_color", ThemeScript.TEAL_ACCENT)
 	var normal: StyleBoxFlat = StyleBoxFlat.new()
 	normal.bg_color = Color(0.02, 0.05, 0.06, 0.30)
-	normal.border_color = Color(ThemeScript.TEAL_BORDER.r, ThemeScript.TEAL_BORDER.g, ThemeScript.TEAL_BORDER.b, 0.35)
+	normal.border_color = Color(
+		ThemeScript.TEAL_BORDER.r,
+		ThemeScript.TEAL_BORDER.g,
+		ThemeScript.TEAL_BORDER.b,
+		0.35,
+	)
 	normal.border_width_bottom = 1
 	normal.content_margin_left = 7
 	normal.content_margin_right = 7
@@ -938,7 +986,11 @@ func _item_button_text(item: Dictionary) -> String:
 	var name_text: String = str(item.get("name", "?"))
 	var entry: Dictionary = _entry_for_item(item)
 	var locked_badge: String = UIStringsScript.st_upper("ST_ThievesDen", "CityMap.Locked", "LOCKED")
-	var purchased_badge: String = "✓ " + UIStringsScript.st_upper("ST_BlackMarket", "Availability.Purchased", "Purchased")
+	var purchased_badge: String = "✓ " + UIStringsScript.st_upper(
+		"ST_BlackMarket",
+		"Availability.Purchased",
+		"Purchased",
+	)
 	if entry.is_empty():
 		return "%s  %s" % [name_text, locked_badge]
 	var state: String = _catalog.state_of(entry)
@@ -996,9 +1048,17 @@ func _refresh_preview() -> void:
 	_preview_condition.text = condition
 	var state: String = _catalog.state_of(entry)
 	_buy_btn.visible = false
-	_buy_btn.text = UIStringsScript.st_upper("ST_ThievesDen", "Ledger.BlackMarket.Purchase", "Purchase")
+	_buy_btn.text = UIStringsScript.st_upper(
+		"ST_ThievesDen",
+		"Ledger.BlackMarket.Purchase",
+		"Purchase",
+	)
 	_preview_status.text = ""
-	var purchased_badge: String = "✓ " + UIStringsScript.st_upper("ST_BlackMarket", "Availability.Purchased", "Purchased")
+	var purchased_badge: String = "✓ " + UIStringsScript.st_upper(
+		"ST_BlackMarket",
+		"Availability.Purchased",
+		"Purchased",
+	)
 	if state == CatalogScript.STATE_PURCHASED:
 		_preview_state.text = purchased_badge
 		_preview_state.add_theme_color_override("font_color", ThemeScript.GREEN_PURCHASED)
@@ -1082,3 +1142,58 @@ func _close_ui() -> void:
 	closed.emit()
 	visible = false
 	queue_free()
+
+
+## Slanted KF07 XP bar: teal fill inside a parchment-boat frame. Canvas-only so
+## it costs nothing headless.
+class XpBar extends Control:
+	const SKEW: float = 9.0
+
+
+	var ratio: float = 0.0
+
+
+	var fill_color: Color = Color(0.30, 0.75, 0.72)
+
+
+	var bg_color: Color = Color(0.045, 0.09, 0.11, 0.95)
+
+
+	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
+
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			queue_redraw()
+
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w <= 1.0 or h <= 1.0:
+			return
+		var skew: float = minf(SKEW, w * 0.08)
+		var outer: PackedVector2Array = PackedVector2Array([
+			Vector2(skew, 0.0), Vector2(w, 0.0),
+			Vector2(w - skew, h), Vector2(0.0, h),
+		])
+		draw_colored_polygon(outer, bg_color)
+		var span: float = w - skew
+		if ratio > 0.001:
+			var top: float = skew + ratio * span
+			var bottom: float = ratio * span
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(skew, 0.0), Vector2(top, 0.0),
+				Vector2(bottom, h), Vector2(0.0, h),
+			]), fill_color)
+		var closed: PackedVector2Array = outer.duplicate()
+		closed.append(outer[0])
+		draw_polyline(closed, border_color, 1.5, true)
+
+
+	func set_ratio(value: float) -> void:
+		var next: float = clampf(value, 0.0, 1.0)
+		if is_equal_approx(next, ratio):
+			return
+		ratio = next
+		queue_redraw()

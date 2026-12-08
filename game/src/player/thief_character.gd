@@ -11,7 +11,6 @@ const SmokeProjectileScript := preload("res://src/player/smoke_projectile.gd")
 const SurfaceResolver := preload("res://src/stealth/surface_resolver.gd")
 const AnimNotify = preload("res://src/player/anim_notify.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
-
 # Real ThiefNisha meshes (BP_Player_Thief_Spider skeletal components -> GLB;
 # sources in extracted/json/Character/Player/BP_Player_Thief_Spider.json).
 const THIEF_3P_BODY_GLB: String = "res://assets/ue/Content/Art/Animation/ThiefNisha/Skin/Base/Dyn/SK_ThiefNisha_Dyn__Body_NoPostProcABP.glb"
@@ -37,7 +36,6 @@ const FP_VM_SCALE: float = 0.5
 # UE OSECableComponent normal traversal cable: authored steel, no emission.
 # MI_Zipwire is the launcher and M_Hotwire_Glow only the shock helper.
 const ZIPWIRE_CABLE_MAT: String = "/Game/Art/Environment/Props/WiringKit/MI_WiredCableSmall"
-
 const STAND_HEAD_HEIGHT: float = 1.66875
 const CROUCH_HEAD_HEIGHT: float = 0.88875
 ## W5A: authored UE capsule (ACharacter default 91 cm half-height, 32 cm
@@ -66,7 +64,6 @@ const WARD_BLOCKER_LAYER: int = 16
 const LEAN_OFFSET: float = 0.45
 const LEAN_ROLL: float = 0.14
 const LEAN_WALL_CHECK_DIST: float = 0.6
-
 # Real UE gameplay values (tools/parse_gameplay.py; sources in
 # game/data/generated/gameplay/*.json "sources"). Curve-table overrides via
 # GameData.eval_curve are kept only for rows the real data defines.
@@ -315,11 +312,23 @@ const HEALTH_BLOCKS_FALLBACK: Array = [25, 25, 25, 25] # Spider row
 ## these fallbacks (the extracted values) apply only when it is unreadable.
 const CHARACTER_MOVEMENT_PATH := "res://data/generated/gameplay/character_movement.json"
 const WALL_CLIMB_ONLY_ON_SURFACES_FALLBACK: bool = true # BP_Player_Base._allowWallClimbOnlyOnSomeSurfaces
-const WALL_CLIMBABLE_SURFACES_FALLBACK: Array = ["SurfaceType12", "SurfaceType13", "SurfaceType24"] # BP_Player_Base._wallClimbableSurfaces
-const WALL_CLIMBABLE_NAMES_FALLBACK: Array = ["Lattice", "Ivy", "ClimbablePipe"] # physmat SurfaceType12/13/24
+const WALL_CLIMBABLE_SURFACES_FALLBACK: Array = [
+	"SurfaceType12",
+	"SurfaceType13",
+	"SurfaceType24",
+] # BP_Player_Base._wallClimbableSurfaces
+const WALL_CLIMBABLE_NAMES_FALLBACK: Array = [
+	"Lattice",
+	"Ivy",
+	"ClimbablePipe",
+] # physmat SurfaceType12/13/24
 const WALL_CLIMB_DASH_DURATION_FALLBACK: float = 0.1 # _wallClimbSettings.WallClimbDashDuration
 const WALL_CLIMB_SURFACE_FALLBACK: Dictionary = { # _surfaceWallClimbSettingOverrides (only shipped entry)
-	"Ivy": {"dash_speed_m_s": 1.25, "sustained_speed_m_s": 1.25, "dash_duration_s": 0.1}, # WallClimbSpeed/Dash 125cm/s
+	"Ivy": {
+		"dash_speed_m_s": 1.25,
+		"sustained_speed_m_s": 1.25,
+		"dash_duration_s": 0.1,
+	}, # WallClimbSpeed/Dash 125cm/s
 }
 ## Issue #92: torso-core probe for the mantle path sweep (radius, metres). The
 ## straight lerp only ever grazes the ledge corner with the capsule bottom; the
@@ -330,6 +339,7 @@ const MANTLE_SWEEP_SPHERE_R: float = 0.1
 ## second wall. Anything farther out on the path is solid the lerp must not
 ## cross. Proven by the E2E T1-10-J/T2-10-C seam geometry, not tuned.
 const MANTLE_LEDGE_GRAZE_M: float = 0.35
+
 var is_downed: bool = false
 ## Last `take_damage` source string (`"fall"`, `"melee"`, `"guard_ranged"`, …).
 ## The KO-gloat VO attribution reads this: only guard-caused damage lets a
@@ -354,7 +364,6 @@ var _health_block_data: Dictionary = {}
 ## on every fresh attach (was_climbing false -> 0).
 var _traversal_data: Dictionary = {}
 var _wall_climb_elapsed: float = 0.0
-
 var is_crouching: bool = false
 var _coop_broadcast_accum: float = 0.0
 var is_sprinting: bool = false
@@ -376,6 +385,7 @@ var _input_ctx: Node = null
 var lean_dir: float = 0.0
 var thief_vision_on: bool = false
 var thief_vision: bool = false
+
 const DISGUISE_STEAL_RANGE: float = 2.8 # retained approximation: no UE source; interaction targeter range is 1.75
 const GRAPPLE_ARRIVE_DIST: float = 1.0 # authored player_tools.json zipwire.arrival_threshold_m (HotwireArrivalThreshold); was 1.8 unlabelled port decision (#280)
 const GRAPPLE_VAULT_Y: float = 6.5
@@ -392,10 +402,10 @@ const WIRE_ARRIVAL_GRACE_SEC: float = 0.25
 const WIRE_HANG_STANDOFF: float = 0.6
 const ASTRAL_DURATION: float = 8.0
 const PROP_SCAN_INTERVAL: float = 0.1
+
 var _bj_punch_tween: Tween = null
 var _prop_scan_accum: float = 0.0
 var grapple_time: float = 0.0
-
 # First-person viewmodel rig (Workstream 5). When _fp_use_real_arms is true
 # the rig holds the real SK_ThiefNisha__BodyUpper mesh + retargeted 1P clips;
 # otherwise the procedural box-glove fallback below is built instead.
@@ -425,6 +435,7 @@ var _fp_airborne: bool = false
 var _lockpick_standin: Node3D = null
 var _lockpick_rig_pos_saved: bool = false
 var _lockpick_base_rig_pos: Vector3 = Vector3.ZERO
+
 ## Fixed stand-in pose (metres / degrees, 1P rig space; the right glove sits at
 ## (+0.28, -0.24, -0.55) in the procedural fallback).
 const LOCKPICK_STANDIN_OFFSET := Vector3(0.24, -0.20, -0.48)
@@ -432,6 +443,7 @@ const LOCKPICK_STANDIN_ROT_DEG := Vector3(-16.0, -24.0, 8.0)
 ## Static lean while picking, added to the bob base: `_update_first_person`
 ## composes fp_base_rig_pos + bob, so the bob is never overwritten.
 const LOCKPICK_POSE_RIG_OFFSET := Vector3(0.0, -0.012, 0.02)
+
 ## Separate AnimationPlayer for the SK_Zipwire tool skeleton: the gear montage
 ## animates gear/arrow/spring/blade/hinge/trigger, a different skeleton from the
 ## 1P arms and 3P body (UE AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_*).
@@ -457,16 +469,17 @@ var interact_hold_progress: float = 0.0
 var _fp_action_ttl: float = 0.0
 var _fp_swing_suppressed: bool = false
 var _fp_mat_loader: Node = null
+
 static var _vm_opaque_shader: Shader = null
 static var _vm_opaque_cull_disabled_shader: Shader = null
 static var _vm_glass_shader: Shader = null
+
 var fp_bob_phase: float = 0.0
 var fp_breathe_time: float = 0.0
 var fp_step_left: bool = false
 var fp_swing_t: float = 0.0
 var fp_base_rig_pos: Vector3 = Vector3.ZERO
 var fp_highlight_target: Node = null
-
 # Abilities & M2 traversal/tool states
 var ability_cooldown: float = 0.0
 var disguise_active: bool = false
@@ -500,8 +513,10 @@ var _wire_launch_hold_sec: float = 0.0
 ## ("deny_flash") with the authored Play_UI_Invalid cue; no text invented.
 var _zipwire_deny_ttl: float = 0.0
 var _zipwire_deny_reason: String = ""
+
 ## Length of the deny flash in seconds (matches the lockpick jam-flash order).
 const ZIPWIRE_DENY_FLASH_SEC: float = 0.6
+
 var _zipwire_cable_mesh: MeshInstance3D = null
 var _smoke_traj_mesh: MeshInstance3D = null
 var is_mantling: bool = false
@@ -575,6 +590,7 @@ const FAIRY_BLOCK_ANGLE_DEG: float = 30.0 # MaximumFacingAngleToBlock
 const FAIRY_STEAL_RADIUS: float = 10.0 # retained: no UE source; loot the mark picks up nearby
 const SlipPuddleScript := preload("res://src/interact/slip_puddle.gd")
 const ThrownBottleScript := preload("res://src/interact/thrown_bottle.gd")
+
 var charges: Dictionary = {
 	"slithersap": 4,
 	"smoke_bomb": 1,
@@ -600,15 +616,19 @@ var _damage_flash_tween: Tween = null
 var dash_cooldown: float = 0.0
 var dash_active: bool = false
 var dash_timer: float = 0.0
+
 const DASH_DURATION: float = 0.2
 const DASH_SPEED_BOOST: float = 8.0
 const DASH_COOLDOWN: float = 10.0
+
 var dodge_cooldown: float = 0.0
 var dodge_active: bool = false
 var dodge_timer: float = 0.0
+
 const DODGE_DURATION: float = 0.3
 const DODGE_DISTANCE: float = 3.0
 const DODGE_COOLDOWN: float = 1.0
+
 var heightened_senses_active: bool = false
 var climb_down_active: bool = false
 # B2 authored stagger/combat abilities (issue #276):
@@ -623,10 +643,12 @@ var staggered_aoe_active: bool = false
 var staggered_default_active: bool = false
 var staggered_fall_damage_active: bool = false
 var staggered_from_chain_active: bool = false
+
 const STAGGER_DURATION_DEFAULT: float = 0.5
 const STAGGER_DURATION_AOE: float = 0.4
 const STAGGER_DURATION_FALL: float = 0.6
 const STAGGER_DURATION_CHAIN: float = 0.3
+
 var noise_timer: float = 0.0
 var _fairy_seq: int = 0 # P1 fairy SceneTree-timer cancel: each cast bumps the seq; stale arrivals (level change, downed mid-flight, superseded cast) return silently.
 var _sap_seq: int = 0 # P1 sap arm-delay guard: same stale-timer discipline as the fairy.
@@ -640,7 +662,6 @@ var _rtpc_push_accum: float = 0.0
 var _last_crouch_rtpc: int = -1
 var _last_disguise_active_emitted: bool = false
 var _smoke_preview_accum: float = 0.0 # P2 smoke preview: 32-ray ballistic sweep throttled to PROP_SCAN_INTERVAL (was every rendered frame).
-
 var head: Node3D
 var cam: Camera3D
 var ose_renderer: Node3D
@@ -676,7 +697,9 @@ func _ready() -> void:
 		# this a respawn inherits the dead run's mix (first V press then only
 		# flips the local flag; audio changes on the second press).
 		AudioManager.set_state("Player_HeightenedSenses", "Normal")
-	if not OS.has_feature("headless") and DisplayServer.get_name() != "headless" and not MobileProfile.is_mobile():
+	if (not OS.has_feature("headless")
+			and DisplayServer.get_name() != "headless"
+			and not MobileProfile.is_mobile()):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -866,7 +889,11 @@ func _wall_climb_speeds(surface: String) -> Dictionary:
 		dash_speed = float(rec.get("dash_speed_m_s", dash_speed))
 		dash_dur = float(rec.get("dash_duration_s", dash_dur))
 		sustained = float(rec.get("sustained_speed_m_s", rec.get("wall_climb_speed_m_s", -1.0)))
-	return {"dash_speed_m_s": dash_speed, "dash_duration_s": dash_dur, "sustained_speed_m_s": sustained}
+	return {
+		"dash_speed_m_s": dash_speed,
+		"dash_duration_s": dash_dur,
+		"sustained_speed_m_s": sustained,
+	}
 
 
 static func _read_generated_json(path: String) -> Dictionary:
@@ -898,7 +925,13 @@ func _build_fall_curve() -> Curve:
 	else:
 		c.add_point(Vector2(0.0, 0.0), 0.0, 0.0, Curve.TANGENT_FREE, Curve.TANGENT_FREE)
 		c.add_point(Vector2(0.7, 0.4), 1.2960153, 1.2960153, Curve.TANGENT_FREE, Curve.TANGENT_FREE)
-		c.add_point(Vector2(1.0, 1.0), 0.05426467, 0.05426467, Curve.TANGENT_FREE, Curve.TANGENT_FREE)
+		c.add_point(
+			Vector2(1.0, 1.0),
+			0.05426467,
+			0.05426467,
+			Curve.TANGENT_FREE,
+			Curve.TANGENT_FREE,
+		)
 	return c
 
 
@@ -926,6 +959,8 @@ func fall_damage_for_drop(drop_m: float) -> float:
 ## re-grapple) revoke it at the chain limit (UE path: none authored; retained
 ## tuning AIR_GRAPPLE_CHAIN_LIMIT, fail-loud below).
 const AIR_GRAPPLE_CHAIN_LIMIT: int = 2
+
+
 ## P1 fall-immunity chains: counts consecutive airborne immune-engagement
 ## starts (grapple fire, astral activation) without a grounded reset. Starting
 ## link 3+ revokes the immunity so release-at-apex + re-grapple loops pay
@@ -938,15 +973,30 @@ func _note_air_link_start() -> void:
 	_air_grapple_chains += 1
 	if _air_grapple_chains > AIR_GRAPPLE_CHAIN_LIMIT:
 		_fall_immunity_revoked = true
-		push_warning("[thief] fall immunity revoked: ", _air_grapple_chains, " consecutive air links (UE path: none; retained tuning AIR_GRAPPLE_CHAIN_LIMIT=", AIR_GRAPPLE_CHAIN_LIMIT, ")")
+		push_warning(
+			"[thief] fall immunity revoked: ",
+			_air_grapple_chains,
+			" consecutive air links (UE path: none; retained tuning AIR_GRAPPLE_CHAIN_LIMIT=",
+			AIR_GRAPPLE_CHAIN_LIMIT,
+			")",
+		)
+
+
 func _apply_fall_damage(drop_m: float) -> float:
 	# H-M13: honor the climb-down immunity metadata. _try_climb_down sets
 	# fall_immunity for the controlled descent; without this read the flag was
 	# write-only and descents paid full fall damage.
-	if (is_grappling or is_wire_hanging or astral_active or has_meta("fall_immunity")) and not _fall_immunity_revoked:
+	if ((is_grappling or is_wire_hanging or astral_active or has_meta("fall_immunity"))
+			and not _fall_immunity_revoked):
 		return 0.0
 	if _fall_immunity_revoked:
-		push_warning("[thief] fall immunity revoked after ", _air_grapple_chains, " chained air engagements (no UE immunity chain source; retained tuning AIR_GRAPPLE_CHAIN_LIMIT=", AIR_GRAPPLE_CHAIN_LIMIT, ")")
+		push_warning(
+			"[thief] fall immunity revoked after ",
+			_air_grapple_chains,
+			" chained air engagements (no UE immunity chain source; retained tuning AIR_GRAPPLE_CHAIN_LIMIT=",
+			AIR_GRAPPLE_CHAIN_LIMIT,
+			")",
+		)
 	var dmg: float = fall_damage_for_drop(drop_m)
 	if dmg > 0.0:
 		take_damage(dmg, "fall")
@@ -1007,9 +1057,13 @@ func can_act() -> bool:
 
 func _is_gameplay_modal_open() -> bool:
 	var hud_node: Node = _find_hud()
-	if hud_node != null and hud_node.has_method("is_clue_reader_open") and bool(hud_node.call("is_clue_reader_open")):
+	if (hud_node != null
+			and hud_node.has_method("is_clue_reader_open")
+			and bool(hud_node.call("is_clue_reader_open"))):
 		return true
-	if _input_ctx != null and _input_ctx.has_method("blocks_gameplay") and bool(_input_ctx.call("blocks_gameplay")):
+	if (_input_ctx != null
+			and _input_ctx.has_method("blocks_gameplay")
+			and bool(_input_ctx.call("blocks_gameplay"))):
 		return true
 	return false
 
@@ -1114,6 +1168,8 @@ func _tick_post_revive(delta: float) -> void:
 ## is no ally-vs-respawn distinction on this path. Also starts the real
 ## post-revive cooldown value.
 const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFromDowned coefficient.
+
+
 func revive() -> void:
 	# #45: a revive/respawn starts level. The camera pitch lives on the head
 	# node and the KO teleport carried residual velocity; leaving either in
@@ -1246,7 +1302,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	_ensure_dash_binding() # H-M12: keep slot 5 registered across rebinder rebuilds.
 	# C1 debug toggles (F6 NPR ink, F7 SNN painterly). Defaults stay off;
 	# the authored MPC_Painterly Effect Intensity is 0.0.
-	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+	if (event is InputEventKey
+			and (event as InputEventKey).pressed
+			and not (event as InputEventKey).echo):
 		match (event as InputEventKey).keycode:
 			KEY_F6:
 				set_npr_effect(not _npr_enabled)
@@ -1256,13 +1314,21 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 	if GameState.state != "playing":
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not MobileProfile.is_mobile():
-		if _input_ctx != null and _input_ctx.has_method("blocks_look") and bool(_input_ctx.call("blocks_look")):
+	if (event is InputEventMouseMotion
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+			and not MobileProfile.is_mobile()):
+		if (_input_ctx != null
+				and _input_ctx.has_method("blocks_look")
+				and bool(_input_ctx.call("blocks_look"))):
 			return
 		apply_saved_settings()
 		var y_dir: float = 1.0 if invert_y else -1.0
 		rotate_y(-event.relative.x * mouse_sens)
-		head.rotation.x = clampf(head.rotation.x + event.relative.y * mouse_sens * y_dir, deg_to_rad(-80), deg_to_rad(80))
+		head.rotation.x = clampf(
+			head.rotation.x + event.relative.y * mouse_sens * y_dir,
+			deg_to_rad(-80),
+			deg_to_rad(80),
+		)
 		return
 	# #254: releasing primary_action while staggered or in a modal must still
 	# detach a connected wire hang / crank so the player is never stranded.
@@ -1307,7 +1373,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var steal_target: Node = get_hold_interactable()
 			if steal_target != null:
 				_hold_target = steal_target
-				_hold_required_sec = maxf(float(steal_target.call("get_interact_hold_seconds")), 0.0)
+				_hold_required_sec = maxf(
+					float(steal_target.call("get_interact_hold_seconds")),
+					0.0,
+				)
 				_interact_hold_ms = Time.get_ticks_msec()
 				_interact_hold_sec = 0.0
 			else:
@@ -1359,7 +1428,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# H-M12: authored slot 5 (IA_Ability07 = Five) equips the dash burst.
 		equip_tool("dash")
 	elif event.is_action_pressed("primary_action"):
-		if equipped_tool == "zipwire" and (is_grappling or is_wire_hanging or _wire_arrival_grace > 0.0):
+		if (equipped_tool == "zipwire"
+				and (is_grappling or is_wire_hanging or _wire_arrival_grace > 0.0)):
 			# LMB hold cranks the cable (GA_Hotwire_Crank = AbilityActionPrimaryHold).
 			# A short tap instead launches (GA_Hotwire_Child_Launch = AbilityActionPrimary).
 			if is_grappling:
@@ -1406,7 +1476,9 @@ func _tick_gamepad_look(delta: float) -> void:
 		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	if _input_ctx != null and _input_ctx.has_method("blocks_look") and bool(_input_ctx.call("blocks_look")):
+	if (_input_ctx != null
+			and _input_ctx.has_method("blocks_look")
+			and bool(_input_ctx.call("blocks_look"))):
 		return
 	var raw := Vector2(
 		Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
@@ -1427,7 +1499,11 @@ static func _axi_deadzone(value: float) -> float:
 	var a: float = absf(value)
 	if a <= InputActions.DEADZONE_LOOK:
 		return 0.0
-	var norm: float = clampf((a - InputActions.DEADZONE_LOOK) / (InputActions.LOOK_UPPER - InputActions.DEADZONE_LOOK), 0.0, 1.0)
+	var norm: float = clampf(
+		(a - InputActions.DEADZONE_LOOK) / (InputActions.LOOK_UPPER - InputActions.DEADZONE_LOOK),
+		0.0,
+		1.0,
+	)
 	return signf(value) * norm
 
 
@@ -1561,7 +1637,8 @@ func _refresh_light_sector() -> void:
 			if spot_fwd.length_squared() > 0.000001:
 				var cos_limit: float = cos(deg_to_rad((l as SpotLight3D).spot_angle))
 				var to_feet: Vector3 = global_position - l.global_position
-				if to_feet.length_squared() > 0.000001 and spot_fwd.normalized().dot(to_feet.normalized()) < cos_limit:
+				if (to_feet.length_squared() > 0.000001
+						and spot_fwd.normalized().dot(to_feet.normalized()) < cos_limit):
 					continue
 		# Occlusion endpoint matches LightProbe EYE_OFFSET_M (0.9 m).
 		var oq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
@@ -1689,6 +1766,7 @@ func get_tool_slots() -> Array[Dictionary]:
 func _reticle_hints() -> Array:
 	return (get_active_reticle_state().get("hints", []) as Array)
 
+
 func get_active_reticle_state() -> Dictionary:
 	var target_valid: bool = false
 	var hints: Array[Dictionary] = []
@@ -1698,19 +1776,19 @@ func get_active_reticle_state() -> Dictionary:
 			target_valid = zw.get("valid", false) == true
 			var can_launch: bool = target_valid and ability_cooldown <= 0.0 and int(charges.get("grapple", 0)) > 0
 			var can_crank: bool = is_wire_hanging or (not is_grappling and (ability_cooldown > 0.0 or int(charges.get("grapple", 0)) < GRAPPLE_MAX_CHARGES))
-			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "LAUNCH", "enabled": can_launch})
-			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "[HOLD] CRANK", "enabled": can_crank})
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "LAUNCH", "enabled": can_launch })
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "[HOLD] CRANK", "enabled": can_crank })
 		"smoke_bomb":
 			target_valid = int(charges.get("smoke_bomb", 0)) > 0
-			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "THROW", "enabled": target_valid})
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "THROW", "enabled": target_valid })
 		"slithersap":
 			target_valid = int(charges.get("slithersap", 0)) > 0
-			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "SPLASH", "enabled": target_valid})
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "SPLASH", "enabled": target_valid })
 		"fairy":
 			var fwd: Vector3 = -cam.global_transform.basis.z if cam != null else -global_transform.basis.z
 			var guards: Array = get_tree().get_nodes_in_group("guards") if is_inside_tree() else []
 			target_valid = pickpocket_select_target(guards, global_position, fwd) != null
-			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "PICK POCKET", "enabled": pickpocket_cooldown <= 0.0})
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "PICK POCKET", "enabled": pickpocket_cooldown <= 0.0 })
 		"vistara_diamond":
 			target_valid = true
 			# PORT_DECISION (#283): authored input is IA_ToolSelect_EquipVistaraDiamond
@@ -1726,7 +1804,7 @@ func get_active_reticle_state() -> Dictionary:
 			# Scan pulse: HARD_LIMIT — no authored Vistara VFX or green XrayGuard
 			# colour keys (MI_XrayGuard is red-only 0.109/0/0.0044 + 5/0/0);
 			# missing assets: Vistara scan VFX + green guard xray material/ramp.
-			hints.append({"key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true})
+			hints.append({ "key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true })
 		"dash":
 			# H-M12: slot 5 has its own reticle (DASH [5]), never the TAKEDOWN fallback.
 			# PR #350: pressing tool_5 only EQUIPS the burst (line 1314); the
@@ -1734,10 +1812,10 @@ func get_active_reticle_state() -> Dictionary:
 			# the hint names the activation binding while tool_5 stays the
 			# selection binding.
 			target_valid = dash_cooldown <= 0.0 and not _is_carrying()
-			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "DASH", "enabled": target_valid})
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "DASH", "enabled": target_valid })
 		_:
 			target_valid = is_inside_tree() and _find_nearest_guard(BLACKJACK_REACH_M) != null
-			hints.append({"key": InputGlyphs.bracket("primary_action"), "label": "TAKEDOWN", "enabled": true})
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "TAKEDOWN", "enabled": true })
 	return {
 		"mode": equipped_tool,
 		"target_valid": target_valid,
@@ -1765,7 +1843,11 @@ func add_look_pixel_delta(delta_px: Vector2) -> void:
 	var y_dir: float = 1.0 if invert_y else -1.0
 	rotate_y(-delta_px.x * mouse_sens)
 	if head != null:
-		head.rotation.x = clampf(head.rotation.x + delta_px.y * mouse_sens * y_dir, deg_to_rad(-80), deg_to_rad(80))
+		head.rotation.x = clampf(
+			head.rotation.x + delta_px.y * mouse_sens * y_dir,
+			deg_to_rad(-80),
+			deg_to_rad(80),
+		)
 
 
 ## W6b co-op transport: publish this thief's pose so the other peer's cosmetic
@@ -1781,7 +1863,12 @@ func _tick_coop_broadcast(delta: float) -> void:
 	if _coop_broadcast_accum < COOP_BROADCAST_INTERVAL_SEC:
 		return
 	_coop_broadcast_accum = 0.0
-	NetManager.broadcast_player_state(global_position, rotation.y, is_crouching, str(GameState.thief_id))
+	NetManager.broadcast_player_state(
+		global_position,
+		rotation.y,
+		is_crouching,
+		str(GameState.thief_id),
+	)
 
 
 func _physics_process(delta: float) -> void:
@@ -1823,7 +1910,9 @@ func _physics_process(delta: float) -> void:
 	# mirror the shipped effect (nothing runs under the overlay). Look is
 	# handled above so a modal that keeps look still turns the camera.
 	if _is_gameplay_modal_open():
-		if is_wire_hanging and not Input.is_action_pressed("primary_action") and not _test_keep_wire_hang:
+		if (is_wire_hanging
+				and not Input.is_action_pressed("primary_action")
+				and not _test_keep_wire_hang):
 			_detach_wire_hang()
 		velocity.x = move_toward(velocity.x, 0.0, 40.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 40.0 * delta)
@@ -1854,7 +1943,11 @@ func _physics_process(delta: float) -> void:
 	# is tracked separately (_head_base_y) because feeding the offset back into
 	# the same lerped value compounded it into a view sink; the camera itself
 	# cannot carry it because SpringArm3D rewrites the child camera's position.
-	_step_camera_offset = lerpf(_step_camera_offset, 0.0, clampf(delta * STEP_CAMERA_SMOOTH_RATE, 0.0, 1.0))
+	_step_camera_offset = lerpf(
+		_step_camera_offset,
+		0.0,
+		clampf(delta * STEP_CAMERA_SMOOTH_RATE, 0.0, 1.0),
+	)
 	var target_head_h: float = CROUCH_HEAD_HEIGHT if is_crouching else STAND_HEAD_HEIGHT
 	_head_base_y = lerpf(_head_base_y, target_head_h, delta * 10.0)
 	head.position.y = _head_base_y - _step_camera_offset
@@ -1875,7 +1968,10 @@ func _physics_process(delta: float) -> void:
 	_tick_wire_crank(delta, false)
 	# LMB 0.2 s hold -> GA_Hotwire_Child_Launch travel.
 	_tick_wire_launch(delta)
-	if is_wire_hanging and not _is_cranking and not _test_keep_wire_hang and not Input.is_action_pressed("primary_action"):
+	if (is_wire_hanging
+			and not _is_cranking
+			and not _test_keep_wire_hang
+			and not Input.is_action_pressed("primary_action")):
 		_detach_wire_hang()
 
 	# Cable hang: hold the attach point with no gravity or steering. The crank
@@ -1953,7 +2049,9 @@ func _physics_process(delta: float) -> void:
 	var inp: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 	# Authored OSEEnhancedInputModifierGamepadMoveSensitivity: the 5-step
 	# GamepadMoveSensitivity ladder scales the stick, never the keyboard.
-	if _input_ctx != null and _input_ctx.has_method("device") and str(_input_ctx.call("device")) == InputActions.DEVICE_PAD:
+	if (_input_ctx != null
+			and _input_ctx.has_method("device")
+			and str(_input_ctx.call("device")) == InputActions.DEVICE_PAD):
 		inp = (inp * gamepad_move_scale).limit_length(1.0)
 	var wish: Vector3 = (transform.basis * Vector3(inp.x, 0.0, inp.y)).normalized()
 	if sprint_toggle_mode:
@@ -1987,9 +2085,18 @@ func _physics_process(delta: float) -> void:
 	if is_sprinting:
 		# P2 absf sign check: CT_StaminaSystem.Sprint stores a drain (<= 0).
 		# absf would silently turn a future positive regen row into a drain.
-		var raw_drain: float = GameData.eval_curve("CT_StaminaSystem", "StaminaPerSecond.Sprint", 1.0, -5.0)
+		var raw_drain: float = GameData.eval_curve(
+			"CT_StaminaSystem",
+			"StaminaPerSecond.Sprint",
+			1.0,
+			-5.0,
+		)
 		if raw_drain > 0.0:
-			push_error("[thief] CT_StaminaSystem.StaminaPerSecond.Sprint returned positive ", raw_drain, "; expected a drain (UE CT_StaminaSystem)")
+			push_error(
+				"[thief] CT_StaminaSystem.StaminaPerSecond.Sprint returned positive ",
+				raw_drain,
+				"; expected a drain (UE CT_StaminaSystem)",
+			)
 			assert(false, "sprint stamina curve sign flipped positive")
 		var drain: float = absf(raw_drain)
 		stamina = maxf(0.0, stamina - drain * delta)
@@ -2039,14 +2146,20 @@ func _physics_process(delta: float) -> void:
 		_step_down_grace = STEP_DOWN_GRACE_SEC
 	elif _step_down_grace > 0.0:
 		_step_down_grace = maxf(0.0, _step_down_grace - delta)
-	if not is_on_floor() and velocity.y <= 0.0 and _step_rise_this_frame <= 0.0 and _step_down_grace > 0.0:
+	if (not is_on_floor()
+			and velocity.y <= 0.0
+			and _step_rise_this_frame <= 0.0
+			and _step_down_grace > 0.0):
 		_try_step_down()
 
 	# Grounded mantle: walking into a 0.5-1.2 m ledge used to do nothing until
 	# the player jumped. is_on_wall() is populated by the move_and_slide above.
 	# W5A: a committed step-up already answered this obstacle, so mantle is not
 	# allowed to cancel it on the same frame.
-	if not _step_rise_this_frame and not is_mantling and (not is_on_floor() or is_on_wall()) 			and (Input.is_action_pressed("jump") or wish.length() > 0.1):
+	if (not _step_rise_this_frame
+			and not is_mantling
+			and (not is_on_floor() or is_on_wall())
+			and (Input.is_action_pressed("jump") or wish.length() > 0.1)):
 		try_auto_mantle()
 
 	# Footstep cadence timer while moving on floor. Astral form makes no noise.
@@ -2069,7 +2182,11 @@ func _physics_process(delta: float) -> void:
 				AudioManager.play_footstep(_audio_surface(), _audio_gait(), global_position,
 					SurfaceResolver.layer_for(footstep_surface()))
 			fp_step_left = not fp_step_left
-			var fwd_flat: Vector3 = Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z)
+			var fwd_flat: Vector3 = Vector3(
+				-global_transform.basis.z.x,
+				0.0,
+				-global_transform.basis.z.z,
+			)
 			if fwd_flat.length() < 0.05:
 				fwd_flat = Vector3(0.0, 0.0, -1.0)
 			fwd_flat = fwd_flat.normalized()
@@ -2105,7 +2222,12 @@ func _tick_sustained_systems(delta: float) -> void:
 	if disguise_active:
 		var guard_near: bool = _is_guard_within(DISGUISE_GUARD_PROXIMITY_M)
 		var in_cone: bool = _consume_pending_viewcone() or _is_in_guard_viewcone()
-		var drain_rate: float = disguise_drain_rate(is_sprinting, guard_near, is_lockpicking, in_cone)
+		var drain_rate: float = disguise_drain_rate(
+			is_sprinting,
+			guard_near,
+			is_lockpicking,
+			in_cone,
+		)
 		disguise_integrity = maxf(0.0, disguise_integrity - drain_rate * delta)
 		disguise_ttl = maxf(0.0, disguise_ttl - delta)
 		if disguise_ttl <= 0.0:
@@ -2118,7 +2240,11 @@ func _tick_sustained_systems(delta: float) -> void:
 	# Light visibility probe
 	if light_probe != null and light_probe.has_method("sample_visibility"):
 		var excl: Array[RID] = [get_rid()]
-		GameState.player_light_visibility = light_probe.sample_visibility(global_position, get_world_3d().direct_space_state, excl)
+		GameState.player_light_visibility = light_probe.sample_visibility(
+			global_position,
+			get_world_3d().direct_space_state,
+			excl,
+		)
 		_light_sector_refresh -= delta
 		if _light_sector_refresh <= 0.0:
 			_light_sector_refresh = 0.25
@@ -2206,7 +2332,11 @@ func body_height_m() -> float:
 
 ## Test/QA seam: effective locomotion speed after the ward and carry multipliers.
 func effective_speed(base_speed: float) -> float:
-	return base_speed * clampf(speed_multiplier, 0.0, 4.0) * LootInventoryScript.carry_speed_multiplier()
+	return base_speed * clampf(
+		speed_multiplier,
+		0.0,
+		4.0,
+	) * LootInventoryScript.carry_speed_multiplier()
 
 
 func ward_slow_remaining() -> float:
@@ -2266,7 +2396,8 @@ func is_shocked() -> bool:
 
 ## P2 per-tick signal spam: disguise_changed fires only when integrity or state moved.
 func _emit_disguise_if_changed() -> void:
-	if absf(disguise_integrity - _last_disguise_emitted) > 0.01 or disguise_active != _last_disguise_active_emitted:
+	if (absf(disguise_integrity - _last_disguise_emitted) > 0.01
+			or disguise_active != _last_disguise_active_emitted):
 		_last_disguise_emitted = disguise_integrity
 		_last_disguise_active_emitted = disguise_active
 		disguise_changed.emit(disguise_integrity, disguise_active)
@@ -2304,10 +2435,18 @@ func _begin_wire_hang() -> void:
 	_fall_peak_y = global_position.y
 	_crank_elapsed = 0.0
 	crank_progress = 0.0
-	var dur: float = GameData.eval_curve("CT_WireCrank", "CrankDuration", WIRE_CRANK_LEVEL, WIRE_CRANK_DURATION_FALLBACK)
+	var dur: float = GameData.eval_curve(
+		"CT_WireCrank",
+		"CrankDuration",
+		WIRE_CRANK_LEVEL,
+		WIRE_CRANK_DURATION_FALLBACK,
+	)
 	if dur <= 0.0:
 		dur = WIRE_CRANK_DURATION_FALLBACK
-	var travel_room: float = maxf(0.0, global_position.distance_to(grapple_target) - WIRE_HANG_STANDOFF)
+	var travel_room: float = maxf(
+		0.0,
+		global_position.distance_to(grapple_target) - WIRE_HANG_STANDOFF,
+	)
 	_wire_hang_travel_speed = travel_room / maxf(dur, WIRE_CRANK_MIN_TIME)
 	_update_zipwire_cable()
 
@@ -2371,7 +2510,11 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	var holding: bool = force_holding or Input.is_action_pressed("primary_action")
 	if holding:
 		_test_keep_wire_hang = false
-	if not holding or equipped_tool != "zipwire" or is_mantling or is_wall_climbing or not can_act():
+	if (not holding
+			or equipped_tool != "zipwire"
+			or is_mantling
+			or is_wall_climbing
+			or not can_act()):
 		# Releasing LMB while hanging detaches from the cable (no strand):
 		# stop the crank presentation and let gravity apply.
 		if is_wire_hanging and not Input.is_action_pressed("primary_action"):
@@ -2382,7 +2525,12 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 		_end_wire_crank(is_wire_hanging)
 		return
 	_crank_elapsed += delta
-	var dur: float = GameData.eval_curve("CT_WireCrank", "CrankDuration", WIRE_CRANK_LEVEL, WIRE_CRANK_DURATION_FALLBACK)
+	var dur: float = GameData.eval_curve(
+		"CT_WireCrank",
+		"CrankDuration",
+		WIRE_CRANK_LEVEL,
+		WIRE_CRANK_DURATION_FALLBACK,
+	)
 	if dur <= 0.0:
 		dur = WIRE_CRANK_DURATION_FALLBACK
 	crank_progress = clampf(_crank_elapsed / maxf(dur, WIRE_CRANK_MIN_TIME), 0.0, 1.0)
@@ -2615,7 +2763,12 @@ func _try_step_up(planar_velocity: Vector3) -> float:
 	var probe_xy: Vector3 = global_position + dir * reach
 	var probe_top: Vector3 = probe_xy + Vector3.UP * STEP_UP_MAX_M
 	var probe_bottom: Vector3 = probe_top - Vector3.UP * (STEP_UP_MAX_M + STEP_UP_DOWN_M)
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(probe_top, probe_bottom, 1, [get_rid()])
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		probe_top,
+		probe_bottom,
+		1,
+		[get_rid()],
+	)
 	var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return 0.0
@@ -2787,7 +2940,11 @@ func try_auto_mantle() -> bool:
 	# middle of the climb. Half a radius stays on any ledge a 0.32 m capsule
 	# can actually stand on, and a 0.25 m riser now fails the 0.45 m floor.
 	var ledge_probe_m: float = CAPSULE_RADIUS_M * 0.5
-	var top_from: Vector3 = Vector3(wp.x + fwd.x * ledge_probe_m, global_position.y + MANTLE_MAX_HEIGHT_M + 0.25, wp.z + fwd.z * ledge_probe_m)
+	var top_from: Vector3 = Vector3(
+		wp.x + fwd.x * ledge_probe_m,
+		global_position.y + MANTLE_MAX_HEIGHT_M + 0.25,
+		wp.z + fwd.z * ledge_probe_m,
+	)
 	var top_to: Vector3 = Vector3(top_from.x, global_position.y + 0.45, top_from.z)
 	var top_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(top_from, top_to, 1, excl))
 	if top_hit.is_empty():
@@ -2858,7 +3015,8 @@ func try_auto_mantle() -> bool:
 				ledge_ok = true
 		if not ledge_ok:
 			var fwd_pos: Vector3 = fwd_hit.get("position", core_from) as Vector3
-			if fwd_hit.get("collider") == top_hit.get("collider") and fwd_pos.distance_to(ledge_pos) <= MANTLE_LEDGE_GRAZE_M:
+			if (fwd_hit.get("collider") == top_hit.get("collider")
+					and fwd_pos.distance_to(ledge_pos) <= MANTLE_LEDGE_GRAZE_M):
 				ledge_ok = true
 		if not ledge_ok:
 			return false
@@ -2927,7 +3085,13 @@ func _detach_wall_climb() -> void:
 
 func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	var was_climbing: bool = is_wall_climbing
-	if is_on_floor() or is_crouching or is_grappling or is_wire_hanging or is_mantling or stamina <= 2.0 or not is_inside_tree():
+	if (is_on_floor()
+			or is_crouching
+			or is_grappling
+			or is_wire_hanging
+			or is_mantling
+			or stamina <= 2.0
+			or not is_inside_tree()):
 		_detach_wall_climb()
 		return false
 	var w3d := get_world_3d()
@@ -2999,7 +3163,11 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 		return is_wall_climbing
 	# R10: GE_CarryingLargeCarryLoot_Climbing multiplies the authored climb
 	# speed by 0.3 while a large-carry relic is on the shoulder.
-	velocity.y = move_toward(velocity.y, climb_speed * LootInventoryScript.carry_climb_multiplier(), WALL_CLIMB_ACCEL * delta)
+	velocity.y = move_toward(
+		velocity.y,
+		climb_speed * LootInventoryScript.carry_climb_multiplier(),
+		WALL_CLIMB_ACCEL * delta,
+	)
 	velocity.x = -wn.x * 0.5
 	velocity.z = -wn.z * 0.5
 	# Authored Climb.Base is 0.0, so climb_curve is 0 and CLIMB_STAMINA_BURN_FALLBACK
@@ -3022,7 +3190,12 @@ func _get_lean_wall_factor(side_sign: float) -> float:
 	var side: Vector3 = global_transform.basis.x.normalized() * side_sign
 	var from: Vector3 = head.global_position
 	var to: Vector3 = from + side * LEAN_WALL_CHECK_DIST
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from,
+		to,
+		1,
+		[get_rid()],
+	)
 	var hit: Dictionary = space.intersect_ray(query)
 	if hit.is_empty():
 		return 1.0
@@ -3453,7 +3626,11 @@ func _get_nearest_ko_guard() -> Node:
 			continue
 		var guard_node: Node3D = g as Node3D
 		var d: float = origin.distance_to(guard_node.global_position)
-		if d < INTERACT_RANGE and d < loot_d and g.has_method("has_carried_item") and bool(g.call("has_carried_item")) and _interactable_los_clear(guard_node):
+		if (d < INTERACT_RANGE
+				and d < loot_d
+				and g.has_method("has_carried_item")
+				and bool(g.call("has_carried_item"))
+				and _interactable_los_clear(guard_node)):
 			loot_guard = g
 			loot_d = d
 		if bool(g.get_meta("_disguise_stripped", false)):
@@ -3466,7 +3643,10 @@ func _get_nearest_ko_guard() -> Node:
 			var to_guard: Vector3 = (guard_node.global_position - global_position).normalized()
 			var flat_fwd: Vector3 = Vector3(fwd.x, 0.0, fwd.z).normalized()
 			var flat_to: Vector3 = Vector3(to_guard.x, 0.0, to_guard.z).normalized()
-			if flat_fwd.length() > 0.1 and flat_to.length() > 0.1 and flat_fwd.dot(flat_to) < -0.2 and d > 1.2:
+			if (flat_fwd.length() > 0.1
+					and flat_to.length() > 0.1
+					and flat_fwd.dot(flat_to) < -0.2
+					and d > 1.2):
 				continue
 		if not _interactable_los_clear(guard_node):
 			continue
@@ -3547,7 +3727,10 @@ func _trigger_thief_ability() -> void:
 			disguise_changed.emit(disguise_integrity, disguise_active)
 			_last_disguise_emitted = disguise_integrity
 			_last_disguise_active_emitted = disguise_active
-			tool_used.emit("disguise", -1) # P1 tool_used gap: HUD/cooldown listeners keyed on tool_used missed the chameleon toggle.
+			tool_used.emit(
+				"disguise",
+				-1,
+			) # P1 tool_used gap: HUD/cooldown listeners keyed on tool_used missed the chameleon toggle.
 			ability_cooldown = DISGUISE_COOLDOWN
 		"moth":
 			# P1 no-astral-cleanup: the moth branch set astral_active without
@@ -3588,22 +3771,27 @@ func _end_astral() -> void:
 
 func validate_zipwire_target() -> Dictionary:
 	if cam == null or not is_inside_tree():
-		return {"valid": false, "pos": Vector3.ZERO, "reason": "no_camera"}
+		return { "valid": false, "pos": Vector3.ZERO, "reason": "no_camera" }
 	var w3d := get_world_3d()
 	if w3d == null:
-		return {"valid": false, "pos": Vector3.ZERO, "reason": "no_world"}
+		return { "valid": false, "pos": Vector3.ZERO, "reason": "no_world" }
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	var from: Vector3 = cam.global_position
 	var fwd: Vector3 = -cam.global_transform.basis.z
 	var to: Vector3 = from + fwd * GRAPPLE_MAX_RANGE
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from,
+		to,
+		1,
+		[get_rid()],
+	)
 	var hit: Dictionary = space.intersect_ray(query)
 	if hit.is_empty():
-		return {"valid": false, "pos": Vector3.ZERO, "reason": "no_hit"}
+		return { "valid": false, "pos": Vector3.ZERO, "reason": "no_hit" }
 	# Blocking volumes are not anchors: they are invisible, so hooking one would
 	# hang the player on nothing (and on a real anchor hidden behind it).
 	if _is_blocking_volume_hit(hit):
-		return {"valid": false, "pos": Vector3.ZERO, "reason": "blocking_volume"}
+		return { "valid": false, "pos": Vector3.ZERO, "reason": "blocking_volume" }
 	var hit_pos: Vector3 = hit["position"] as Vector3
 	var hit_normal: Vector3 = Vector3.UP
 	var normal_var: Variant = hit.get("normal", Vector3.UP)
@@ -3612,12 +3800,12 @@ func validate_zipwire_target() -> Dictionary:
 	# Anchor surface check: reject point-blank hooks, walkable floor below the
 	# thief, and downward anchors (the zipwire only winches up/forward).
 	if hit_pos.distance_to(global_position) < GRAPPLE_MIN_RANGE:
-		return {"valid": false, "pos": hit_pos, "reason": "too_close"}
+		return { "valid": false, "pos": hit_pos, "reason": "too_close" }
 	if hit_normal.dot(Vector3.UP) > 0.7 and hit_pos.y < global_position.y + 2.0:
-		return {"valid": false, "pos": hit_pos, "reason": "floor"}
+		return { "valid": false, "pos": hit_pos, "reason": "floor" }
 	if hit_pos.y < global_position.y - 0.5:
-		return {"valid": false, "pos": hit_pos, "reason": "below"}
-	return {"valid": true, "pos": hit_pos, "normal": hit_normal, "reason": "ok"}
+		return { "valid": false, "pos": hit_pos, "reason": "below" }
+	return { "valid": true, "pos": hit_pos, "normal": hit_normal, "reason": "ok" }
 
 
 ## #254 F2: surface a failed zipwire launch. The fired-hook path used to fail
@@ -3711,6 +3899,8 @@ func _on_sap_armed(seq: int, aim: Vector3) -> void:
 	VfxManager.spawn_sap_burst(host, aim + Vector3.UP * 0.2)
 	NoiseBus.emit_noise(aim, 4.0, self, "slithersap")
 	tool_used.emit("slithersap", int(charges.get("slithersap", 0)))
+
+
 ## Aim raycast for the Slithersap puddle. Falls back to flat ground ahead.
 func _slithersap_aim_point() -> Vector3:
 	var fallback: Vector3 = global_position + (-global_transform.basis.z) * 2.5
@@ -3720,7 +3910,12 @@ func _slithersap_aim_point() -> Vector3:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var from: Vector3 = cam.global_position
 	var to: Vector3 = from + (-cam.global_transform.basis.z) * SLITHERSAP_AIM_DISTANCE
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from,
+		to,
+		1,
+		[get_rid()],
+	)
 	var hit: Dictionary = space.intersect_ray(query)
 	if hit.is_empty():
 		return fallback
@@ -3862,7 +4057,11 @@ func drop_carried_prop() -> void:
 		# Floor snap: from above the toss point straight down onto walkable
 		# world geometry (mask 1). A ceiling/ramp contact (normal below the
 		# floor threshold) is ignored so the prop never snaps upward.
-		var fq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(drop_pos + Vector3.UP * 2.0, drop_pos + Vector3.DOWN * 6.0, 1)
+		var fq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			drop_pos + Vector3.UP * 2.0,
+			drop_pos + Vector3.DOWN * 6.0,
+			1,
+		)
 		fq.exclude = [get_rid()]
 		var floor_hit: Dictionary = space.intersect_ray(fq)
 		if not floor_hit.is_empty():
@@ -3951,6 +4150,7 @@ func _is_carrying() -> bool:
 	# entries must not disable Dash/Dodge.
 	return carried_prop != null and is_instance_valid(carried_prop)
 
+
 # B1 authored abilities (issue #276).
 ## Wave 4 #348 overlap rule: a new dash/dodge CANCELS the older action, so at
 ## most one impulse is ever live and each lock still ends with its own timer.
@@ -4009,6 +4209,7 @@ func _use_dash() -> void:
 	tool_used.emit("dash", int(charges.get("dash", 0)))
 	NoiseBus.emit_noise(global_position, 3.0, self, "dash")
 
+
 func _do_dodge() -> void:
 	if not can_act():
 		return
@@ -4021,7 +4222,12 @@ func _do_dodge() -> void:
 	dash_active = false
 	dash_timer = 0.0
 	var dir: Vector3 = -global_transform.basis.z
-	var input_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	var input_vec: Vector2 = Input.get_vector(
+		"move_left",
+		"move_right",
+		"move_forward",
+		"move_backward",
+	)
 	if input_vec.length() > 0.1:
 		dir = (global_transform.basis.x * input_vec.x + -global_transform.basis.z * input_vec.y).normalized()
 	if not is_on_floor():
@@ -4034,6 +4240,7 @@ func _do_dodge() -> void:
 	_fp_play_action("dodge")
 	NoiseBus.emit_noise(global_position, 2.0, self, "dodge")
 
+
 func _do_jump_dodge(dir: Vector3) -> void:
 	# #348: the air-dodge path cancels an in-flight dash like _do_dodge does.
 	dash_active = false
@@ -4044,6 +4251,7 @@ func _do_jump_dodge(dir: Vector3) -> void:
 	dodge_cooldown = DODGE_COOLDOWN
 	_fp_play_action("jump_dodge")
 
+
 func _try_climb_down() -> bool:
 	if not can_act():
 		return false
@@ -4052,14 +4260,17 @@ func _try_climb_down() -> bool:
 	set_meta("fall_immunity", true)
 	return true
 
+
 func _end_climb_down() -> void:
 	climb_down_active = false
 	if has_meta("fall_immunity"):
 		remove_meta("fall_immunity")
 
+
 func _toggle_heightened_senses() -> void:
 	heightened_senses_active = not heightened_senses_active
 	_update_heightened_senses()
+
 
 func _update_heightened_senses() -> void:
 	var am: Node = get_node_or_null("/root/AudioManager")
@@ -4068,6 +4279,7 @@ func _update_heightened_senses() -> void:
 	var state: String = "Listening" if heightened_senses_active else "Normal"
 	if am.has_method("set_state"):
 		am.call("set_state", "Player_HeightenedSenses", state)
+
 
 # B2 authored stagger/combat abilities (issue #276).
 ## H-M13 caller census (full repo, not just player/): the core apply_stagger /
@@ -4086,7 +4298,12 @@ func _set_stagger_variant(variant: String, active: bool) -> void:
 	staggered_fall_damage_active = (variant == "fall_damage") and active
 	staggered_from_chain_active = (variant == "from_chain") and active
 
-func apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+
+func apply_stagger(
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> void:
 	if is_downed:
 		return
 	staggered = true
@@ -4108,38 +4325,80 @@ func apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = 
 	# flag left stale immunity: the next free-fall landing skipped damage.
 	_end_climb_down()
 
-func start_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+
+func start_stagger(
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> void:
 	apply_stagger(duration, source, variant)
 
-func begin_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+
+func begin_stagger(
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> void:
 	apply_stagger(duration, source, variant)
 
-func _apply_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+
+func _apply_stagger(
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> void:
 	apply_stagger(duration, source, variant)
 
-func _start_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+
+func _start_stagger(
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> void:
 	apply_stagger(duration, source, variant)
 
-func _do_stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+
+func _do_stagger(
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> void:
 	apply_stagger(duration, source, variant)
 
-func stagger(duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> void:
+
+func stagger(
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> void:
 	apply_stagger(duration, source, variant)
+
 
 func apply_stagger_base(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
 	apply_stagger(duration, source, "base")
 
+
 func apply_stagger_aoe(duration: float = STAGGER_DURATION_AOE, source: String = "") -> void:
 	apply_stagger(duration, source, "aoe")
+
 
 func apply_stagger_default(duration: float = STAGGER_DURATION_DEFAULT, source: String = "") -> void:
 	apply_stagger(duration, source, "default")
 
-func apply_stagger_fall_damage(duration: float = STAGGER_DURATION_FALL, source: String = "fall") -> void:
+
+func apply_stagger_fall_damage(
+	duration: float = STAGGER_DURATION_FALL,
+	source: String = "fall",
+) -> void:
 	apply_stagger(duration, source, "fall_damage")
 
-func apply_stagger_from_chain(duration: float = STAGGER_DURATION_CHAIN, source: String = "chain") -> void:
+
+func apply_stagger_from_chain(
+	duration: float = STAGGER_DURATION_CHAIN,
+	source: String = "chain",
+) -> void:
 	apply_stagger(duration, source, "from_chain")
+
 
 func end_stagger() -> void:
 	staggered = false
@@ -4150,14 +4409,18 @@ func end_stagger() -> void:
 	stagger_variant = ""
 	_set_stagger_variant("", false)
 
+
 func _end_stagger() -> void:
 	end_stagger()
+
 
 func is_staggered() -> bool:
 	return staggered or stagger_active
 
+
 func get_staggered() -> bool:
 	return staggered or stagger_active
+
 
 func cause_stagger_from_body_check(target: Node) -> bool:
 	if target == null or not is_instance_valid(target):
@@ -4170,16 +4433,24 @@ func cause_stagger_from_body_check(target: Node) -> bool:
 		return true
 	return false
 
+
 func _cause_stagger_from_body_check(target: Node) -> bool:
 	return cause_stagger_from_body_check(target)
 
-func apply_stagger_to(target: Node, duration: float = STAGGER_DURATION_DEFAULT, source: String = "", variant: String = "base") -> bool:
+
+func apply_stagger_to(
+	target: Node,
+	duration: float = STAGGER_DURATION_DEFAULT,
+	source: String = "",
+	variant: String = "base",
+) -> bool:
 	if target == null or not is_instance_valid(target):
 		return false
 	if target.has_method("apply_stagger"):
 		target.call("apply_stagger", duration, source, variant)
 		return true
 	return false
+
 
 func _use_pickpocket_fairy() -> void:
 	if not can_act():
@@ -4196,7 +4467,11 @@ func _use_pickpocket_fairy() -> void:
 	var fwd: Vector3 = -global_transform.basis.z
 	if cam != null:
 		fwd = -cam.global_transform.basis.z
-	var target: Node = pickpocket_select_target(get_tree().get_nodes_in_group("guards"), global_position, fwd)
+	var target: Node = pickpocket_select_target(
+		get_tree().get_nodes_in_group("guards"),
+		global_position,
+		fwd,
+	)
 	if target == null or not (target is Node3D):
 		tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
 		return
@@ -4211,7 +4486,12 @@ func _use_pickpocket_fairy() -> void:
 	var seq: int = _fairy_seq
 	var dist: float = global_position.distance_to(mark.global_position)
 	var travel: float = fairy_travel_time(dist)
-	VfxManager.spawn_fairy_orb(get_parent(), global_position + Vector3.UP * 1.3, mark.global_position + Vector3.UP * 1.2, travel)
+	VfxManager.spawn_fairy_orb(
+		get_parent(),
+		global_position + Vector3.UP * 1.3,
+		mark.global_position + Vector3.UP * 1.2,
+		travel,
+	)
 	NoiseBus.emit_noise(mark.global_position, 3.0, self, "fairy")
 	get_tree().create_timer(travel).timeout.connect(_on_fairy_arrived.bind(mark, throw_pos, seq))
 	tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
@@ -4286,7 +4566,11 @@ func _takedown_geometry_ok(guard_node: Node3D) -> bool:
 	var body: PhysicsBody3D = guard_node as PhysicsBody3D
 	if body != null:
 		exclude.append(body.get_rid())
-	return _los_clear(_player_eye_position(), guard_node.global_position + Vector3.UP * 1.2, exclude)
+	return _los_clear(
+		_player_eye_position(),
+		guard_node.global_position + Vector3.UP * 1.2,
+		exclude,
+	)
 
 
 func _try_blackjack(preferred: Node3D = null) -> void:
@@ -4304,8 +4588,18 @@ func _try_blackjack(preferred: Node3D = null) -> void:
 		var swing_pos: Vector3 = head.global_position + swing_dir * 0.7
 		VfxManager.spawn_blackjack_swing(get_parent(), swing_pos, swing_dir)
 	_play_blackjack_camera_punch()
-	var base_dmg: float = GameData.eval_curve("CT_Tool_Blackjack", "BlackjackDamageLight", 1.0, BLACKJACK_LIGHT_DMG)
-	var heavy_dmg: float = GameData.eval_curve("CT_Tool_Blackjack", "BlackjackDamageHeavy", 1.0, BLACKJACK_HEAVY_DMG)
+	var base_dmg: float = GameData.eval_curve(
+		"CT_Tool_Blackjack",
+		"BlackjackDamageLight",
+		1.0,
+		BLACKJACK_LIGHT_DMG,
+	)
+	var heavy_dmg: float = GameData.eval_curve(
+		"CT_Tool_Blackjack",
+		"BlackjackDamageHeavy",
+		1.0,
+		BLACKJACK_HEAVY_DMG,
+	)
 	if heavy_dmg <= 0.0:
 		heavy_dmg = base_dmg
 	for g: Node in _blackjack_candidates(preferred):
@@ -4479,7 +4773,10 @@ func _bind_ue_mesh_materials(root_node: Node, ue_mesh_path: String) -> void:
 				mi.set_surface_override_material(s, mat)
 
 
-func _set_cast_shadow_recursive(root_node: Node, mode: GeometryInstance3D.ShadowCastingSetting) -> void:
+func _set_cast_shadow_recursive(
+	root_node: Node,
+	mode: GeometryInstance3D.ShadowCastingSetting,
+) -> void:
 	if root_node is GeometryInstance3D:
 		(root_node as GeometryInstance3D).cast_shadow = mode
 	for child: Node in root_node.get_children():
@@ -4635,7 +4932,7 @@ func _wrap_material_for_vm(src_mat: Material) -> ShaderMaterial:
 			"albedo_tex", "opacity_tex", "normal_tex", "orm_tex",
 			"albedo_tint", "opacity_scale", "roughness_val", "metallic_val",
 			"specular_val", "uv_scale", "emission_color", "emission_energy",
-			"use_albedo_tex", "use_opacity_tex", "use_normal_tex", "use_orm_tex"
+			"use_albedo_tex", "use_opacity_tex", "use_normal_tex", "use_orm_tex",
 		]:
 			var val: Variant = src_sh.get_shader_parameter(p_name)
 			if val != null:
@@ -4675,8 +4972,17 @@ func _wrap_material_for_vm(src_mat: Material) -> ShaderMaterial:
 	if std.emission_enabled:
 		var vm_e: float = minf(std.emission_energy_multiplier, VM_EMISSION_CAP)
 		assert(vm_e <= VM_EMISSION_CAP + 0.001, "TongCap: viewmodel emission exceeds cap")
-		print("TongCap: viewmodel emission_energy=", vm_e, " cap=", VM_EMISSION_CAP, " (loader PBR tongs/3P clamped to mission glow 0.65)")
-		smat.set_shader_parameter("emission_color", Vector3(std.emission.r, std.emission.g, std.emission.b))
+		print(
+			"TongCap: viewmodel emission_energy=",
+			vm_e,
+			" cap=",
+			VM_EMISSION_CAP,
+			" (loader PBR tongs/3P clamped to mission glow 0.65)",
+		)
+		smat.set_shader_parameter(
+			"emission_color",
+			Vector3(std.emission.r, std.emission.g, std.emission.b),
+		)
 		smat.set_shader_parameter("emission_energy", vm_e)
 		if not is_trans:
 			smat.set_shader_parameter("use_emission_tex", std.emission_texture != null)
@@ -4757,7 +5063,10 @@ func _try_build_real_fp_arms() -> bool:
 	var cam_origin := Vector3(0.0, STAND_HEAD_HEIGHT, 0.0)
 	inst3d.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	inst3d.position = Vector3(cam_origin.x, -cam_origin.y, cam_origin.z)
-	_bind_ue_mesh_materials(inst3d, "/Game/Art/Animation/ThiefNisha/Skin/Base/SK_ThiefNisha__BodyUpper")
+	_bind_ue_mesh_materials(
+		inst3d,
+		"/Game/Art/Animation/ThiefNisha/Skin/Base/SK_ThiefNisha__BodyUpper",
+	)
 	_set_cast_shadow_recursive(inst3d, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	_apply_viewmodel_isolation(inst3d)
 	_fp_arm_holder = holder
@@ -4986,7 +5295,9 @@ func _setup_gear_anim(loaded: Node) -> void:
 ## Plays the 4.35 s authored reload montage once, then the 1.32 s crank loop
 ## for the remainder of the 6 s hold (CT_WireCrank.CrankDuration lvl 0).
 func _start_gear_crank() -> void:
-	if _gear_anim_player == null or not is_instance_valid(_gear_anim_player) or _gear_anim_lib == null:
+	if (_gear_anim_player == null
+			or not is_instance_valid(_gear_anim_player)
+			or _gear_anim_lib == null):
 		return
 	var start_clip: String = str(_gear_anim_lib.call("ensure_gear_clip", _gear_anim_player, "zipwire_gear_reload_start"))
 	var loop_clip: String = str(_gear_anim_lib.call("ensure_gear_clip", _gear_anim_player, "zipwire_gear_reload_loop"))
@@ -5010,7 +5321,9 @@ func _tick_gear_crank() -> void:
 
 
 func _stop_gear_crank() -> void:
-	if _gear_anim_player != null and is_instance_valid(_gear_anim_player) and _gear_anim_player.is_playing():
+	if (_gear_anim_player != null
+			and is_instance_valid(_gear_anim_player)
+			and _gear_anim_player.is_playing()):
 		_gear_anim_player.stop()
 	# Stop() leaves the last evaluated pose on the tool skeleton, so the gear/
 	# handle stayed frozen cranked after release (KF24 exit capture). Reset the
@@ -5026,7 +5339,9 @@ func _stop_gear_crank() -> void:
 ## its arrow/gear phase) is not overwritten; the probe still gets the manual
 ## path because it calls _tp_crank_tick without starting a crank.
 func _gear_drives_crank_arm() -> bool:
-	if _gear_anim_player == null or not is_instance_valid(_gear_anim_player) or not _gear_anim_player.is_playing():
+	if (_gear_anim_player == null
+			or not is_instance_valid(_gear_anim_player)
+			or not _gear_anim_player.is_playing()):
 		return false
 	var an: String = _gear_anim_player.current_animation
 	if an == "":
@@ -5238,7 +5553,7 @@ func _queue_blackjack_hit(target: Node3D, dmg: float) -> void:
 		push_warning("Blackjack: no authored CombatHitbox for " + BLACKJACK_SWING_CLIP + "; applying damage on contact frame")
 		_apply_blackjack_hit(target, dmg)
 		return
-	_bj_pending.append({"guard": target, "dmg": dmg, "clip": BLACKJACK_SWING_CLIP, "at": at, "elapsed": 0.0})
+	_bj_pending.append({ "guard": target, "dmg": dmg, "clip": BLACKJACK_SWING_CLIP, "at": at, "elapsed": 0.0 })
 
 
 func _tick_pending_melee(delta: float) -> void:
@@ -5456,18 +5771,39 @@ func _apply_vistara_materials(root_node: Node) -> void:
 	gem_mat.emission_enabled = true
 	gem_mat.emission = Color(0.32, 0.72, 1.0)
 	gem_mat.emission_energy_multiplier = DIAMOND_ENERGY_CAP
-	assert(gem_mat.emission_energy_multiplier <= DIAMOND_ENERGY_CAP + 0.001, "DiamondCap: gem energy exceeds UE-derived cap")
-	print("DiamondCap: vistara gem emission_energy=", gem_mat.emission_energy_multiplier, " cap=", DIAMOND_ENERGY_CAP, " (UE MI_VistaraDiamond Emissive Off; mission glow 0.65)")
+	assert(
+		gem_mat.emission_energy_multiplier <= DIAMOND_ENERGY_CAP + 0.001,
+		"DiamondCap: gem energy exceeds UE-derived cap",
+	)
+	print(
+		"DiamondCap: vistara gem emission_energy=",
+		gem_mat.emission_energy_multiplier,
+		" cap=",
+		DIAMOND_ENERGY_CAP,
+		" (UE MI_VistaraDiamond Emissive Off; mission glow 0.65)",
+	)
 	gem_mat.set_meta("fresnel_color", Color(0.75, 0.94, 1.0))
 	gem_mat.set_meta("fresnel_power", 2.4)
 	gem_mat.set_meta("fresnel_strength", 1.8)
 	var tong_mat: Material = null
 	if loader != null:
-		tong_mat = loader.call("get_material_for_ue", "/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond") as Material
+		tong_mat = loader.call(
+			"get_material_for_ue",
+			"/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond",
+		) as Material
 	if tong_mat is StandardMaterial3D and (tong_mat as StandardMaterial3D).emission_enabled:
 		(tong_mat as StandardMaterial3D).emission_energy_multiplier = minf((tong_mat as StandardMaterial3D).emission_energy_multiplier, TONGS_ENERGY_CAP)
-		assert((tong_mat as StandardMaterial3D).emission_energy_multiplier <= TONGS_ENERGY_CAP + 0.001, "TongsCap: tongs energy exceeds cap")
-		print("TongsCap: tongs emission_energy=", (tong_mat as StandardMaterial3D).emission_energy_multiplier, " cap=", TONGS_ENERGY_CAP, " (UE MI_VistaraDiamond Emissive Off; mission glow 0.65)")
+		assert(
+			(tong_mat as StandardMaterial3D).emission_energy_multiplier <= TONGS_ENERGY_CAP + 0.001,
+			"TongsCap: tongs energy exceeds cap",
+		)
+		print(
+			"TongsCap: tongs emission_energy=",
+			(tong_mat as StandardMaterial3D).emission_energy_multiplier,
+			" cap=",
+			TONGS_ENERGY_CAP,
+			" (UE MI_VistaraDiamond Emissive Off; mission glow 0.65)",
+		)
 	for child: Node in root_node.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = child as MeshInstance3D
 		if mi == null or mi.mesh == null:
@@ -5491,8 +5827,17 @@ func _apply_fairy_materials(root_node: Node) -> void:
 	orb_mat.emission_enabled = true
 	orb_mat.emission = Color(0.45, 0.85, 1.0)
 	orb_mat.emission_energy_multiplier = FAIRY_ORB_ENERGY_CAP
-	assert(orb_mat.emission_energy_multiplier <= FAIRY_ORB_ENERGY_CAP + 0.001, "FairyCap: fairy orb energy exceeds cap")
-	print("FairyCap: fairy orb emission_energy=", orb_mat.emission_energy_multiplier, " cap=", FAIRY_ORB_ENERGY_CAP, " (no UE orb authoring; mission glow 0.65)")
+	assert(
+		orb_mat.emission_energy_multiplier <= FAIRY_ORB_ENERGY_CAP + 0.001,
+		"FairyCap: fairy orb energy exceeds cap",
+	)
+	print(
+		"FairyCap: fairy orb emission_energy=",
+		orb_mat.emission_energy_multiplier,
+		" cap=",
+		FAIRY_ORB_ENERGY_CAP,
+		" (no UE orb authoring; mission glow 0.65)",
+	)
 	orb_mat.set_meta("fresnel_color", Color(0.55, 0.95, 1.0))
 	orb_mat.set_meta("fresnel_power", 2.2)
 	orb_mat.set_meta("fresnel_strength", 1.5)
@@ -5575,6 +5920,8 @@ func _fp_try_load_tool_glb(tool_id: String) -> Node:
 
 
 const FP_FALLBACK_ENERGY_CAP := 0.65
+
+
 func _fp_fallback_mat(base: Color, emission: Color, energy: float) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = base
@@ -5584,9 +5931,18 @@ func _fp_fallback_mat(base: Color, emission: Color, energy: float) -> StandardMa
 		mat.emission_enabled = true
 		mat.emission = emission
 		mat.emission_energy_multiplier = minf(energy, FP_FALLBACK_ENERGY_CAP)
-		assert(mat.emission_energy_multiplier <= FP_FALLBACK_ENERGY_CAP + 0.001, "FallbackCap: fp fallback energy exceeds cap")
+		assert(
+			mat.emission_energy_multiplier <= FP_FALLBACK_ENERGY_CAP + 0.001,
+			"FallbackCap: fp fallback energy exceeds cap",
+		)
 		if energy > FP_FALLBACK_ENERGY_CAP + 0.001:
-			print("FallbackCap: fp fallback emission_energy=", mat.emission_energy_multiplier, " cap=", FP_FALLBACK_ENERGY_CAP, " (port-authored glow clamped to mission glow 0.65)")
+			print(
+				"FallbackCap: fp fallback emission_energy=",
+				mat.emission_energy_multiplier,
+				" cap=",
+				FP_FALLBACK_ENERGY_CAP,
+				" (port-authored glow clamped to mission glow 0.65)",
+			)
 	return mat
 
 
@@ -5620,10 +5976,27 @@ func _build_fp_blackjack_fallback() -> void:
 
 func _build_fp_zipwire_fallback() -> void:
 	const ZIPWIRE_TIP_ENERGY_CAP := 0.65
-	var frame_mat: StandardMaterial3D = _fp_fallback_mat(Color(0.16, 0.15, 0.14), Color(0, 0, 0), 0.0)
-	var glow_mat: StandardMaterial3D = _fp_fallback_mat(Color(0.4, 0.85, 1.0), Color(0.35, 0.8, 1.0), 2.0)
-	assert(glow_mat.emission_energy_multiplier <= ZIPWIRE_TIP_ENERGY_CAP + 0.001, "ZipwireTipCap: zipwire tip energy exceeds cap")
-	print("ZipwireTipCap: zipwire tip emission_energy=", glow_mat.emission_energy_multiplier, " cap=", ZIPWIRE_TIP_ENERGY_CAP, " (port-authored glow clamped to mission glow 0.65)")
+	var frame_mat: StandardMaterial3D = _fp_fallback_mat(
+		Color(0.16, 0.15, 0.14),
+		Color(0, 0, 0),
+		0.0,
+	)
+	var glow_mat: StandardMaterial3D = _fp_fallback_mat(
+		Color(0.4, 0.85, 1.0),
+		Color(0.35, 0.8, 1.0),
+		2.0,
+	)
+	assert(
+		glow_mat.emission_energy_multiplier <= ZIPWIRE_TIP_ENERGY_CAP + 0.001,
+		"ZipwireTipCap: zipwire tip energy exceeds cap",
+	)
+	print(
+		"ZipwireTipCap: zipwire tip emission_energy=",
+		glow_mat.emission_energy_multiplier,
+		" cap=",
+		ZIPWIRE_TIP_ENERGY_CAP,
+		" (port-authored glow clamped to mission glow 0.65)",
+	)
 	var body_mesh: BoxMesh = BoxMesh.new()
 	body_mesh.size = Vector3(0.05, 0.07, 0.30)
 	body_mesh.material = frame_mat
@@ -5686,7 +6059,11 @@ func _build_fp_zipwire_fallback() -> void:
 
 
 func _build_fp_smoke_fallback() -> void:
-	var bomb_mat: StandardMaterial3D = _fp_fallback_mat(Color(0.10, 0.10, 0.12), Color(0, 0, 0), 0.0)
+	var bomb_mat: StandardMaterial3D = _fp_fallback_mat(
+		Color(0.10, 0.10, 0.12),
+		Color(0, 0, 0),
+		0.0,
+	)
 	var bomb_mesh: SphereMesh = SphereMesh.new()
 	bomb_mesh.radius = 0.05
 	bomb_mesh.height = 0.10
@@ -5720,8 +6097,17 @@ func _build_fp_sap_fallback() -> void:
 	vial_mat.emission_enabled = true
 	vial_mat.emission = Color(0.3, 1.0, 0.7)
 	vial_mat.emission_energy_multiplier = SAP_VIAL_ENERGY_CAP
-	assert(vial_mat.emission_energy_multiplier <= SAP_VIAL_ENERGY_CAP + 0.001, "SapCap: sap vial energy exceeds cap")
-	print("SapCap: sap vial emission_energy=", vial_mat.emission_energy_multiplier, " cap=", SAP_VIAL_ENERGY_CAP, " (UE MI_SlimeBomb EmissiveStrength unrecovered; mission glow 0.65)")
+	assert(
+		vial_mat.emission_energy_multiplier <= SAP_VIAL_ENERGY_CAP + 0.001,
+		"SapCap: sap vial energy exceeds cap",
+	)
+	print(
+		"SapCap: sap vial emission_energy=",
+		vial_mat.emission_energy_multiplier,
+		" cap=",
+		SAP_VIAL_ENERGY_CAP,
+		" (UE MI_SlimeBomb EmissiveStrength unrecovered; mission glow 0.65)",
+	)
 	var vial_mesh: CylinderMesh = CylinderMesh.new()
 	vial_mesh.top_radius = 0.03
 	vial_mesh.bottom_radius = 0.03
@@ -5738,11 +6124,24 @@ func _build_fp_sap_fallback() -> void:
 
 func _build_fp_fairy_fallback() -> void:
 	const FAIRY_FALLBACK_ENERGY_CAP := 0.65
-	var glow_mat: StandardMaterial3D = _fp_fallback_mat(Color(0.55, 0.95, 1.0), Color(0.4, 0.9, 1.0), 2.5)
+	var glow_mat: StandardMaterial3D = _fp_fallback_mat(
+		Color(0.55, 0.95, 1.0),
+		Color(0.4, 0.9, 1.0),
+		2.5,
+	)
 	var orb_mesh: SphereMesh = SphereMesh.new()
 	orb_mesh.radius = 0.035
-	assert(glow_mat.emission_energy_multiplier <= FAIRY_FALLBACK_ENERGY_CAP + 0.001, "FairyFallbackCap: fairy fallback energy exceeds cap")
-	print("FairyFallbackCap: fairy fallback emission_energy=", glow_mat.emission_energy_multiplier, " cap=", FAIRY_FALLBACK_ENERGY_CAP, " (port-authored glow clamped to mission glow 0.65)")
+	assert(
+		glow_mat.emission_energy_multiplier <= FAIRY_FALLBACK_ENERGY_CAP + 0.001,
+		"FairyFallbackCap: fairy fallback energy exceeds cap",
+	)
+	print(
+		"FairyFallbackCap: fairy fallback emission_energy=",
+		glow_mat.emission_energy_multiplier,
+		" cap=",
+		FAIRY_FALLBACK_ENERGY_CAP,
+		" (port-authored glow clamped to mission glow 0.65)",
+	)
 	orb_mesh.height = 0.07
 	orb_mesh.radial_segments = 12
 	orb_mesh.rings = 8
@@ -5786,8 +6185,17 @@ func _update_smoke_trajectory() -> void:
 		tmat.emission_enabled = true
 		tmat.emission = Color(0.95, 0.92, 0.78)
 		tmat.emission_energy_multiplier = SMOKE_TRAJ_ENERGY_CAP
-		assert(tmat.emission_energy_multiplier <= SMOKE_TRAJ_ENERGY_CAP + 0.001, "SmokeTrajCap: smoke traj energy exceeds cap")
-		print("SmokeTrajCap: smoke traj emission_energy=", tmat.emission_energy_multiplier, " cap=", SMOKE_TRAJ_ENERGY_CAP, " (no UE traj authoring; mission glow 0.65)")
+		assert(
+			tmat.emission_energy_multiplier <= SMOKE_TRAJ_ENERGY_CAP + 0.001,
+			"SmokeTrajCap: smoke traj energy exceeds cap",
+		)
+		print(
+			"SmokeTrajCap: smoke traj emission_energy=",
+			tmat.emission_energy_multiplier,
+			" cap=",
+			SMOKE_TRAJ_ENERGY_CAP,
+			" (no UE traj authoring; mission glow 0.65)",
+		)
 		_smoke_traj_mesh = MeshInstance3D.new()
 		_smoke_traj_mesh.name = "SmokeTrajectoryMesh"
 		_smoke_traj_mesh.top_level = true

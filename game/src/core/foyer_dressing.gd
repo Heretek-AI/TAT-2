@@ -31,7 +31,6 @@ const NODE_MESH_SUFFIX: String = "SM_Sphere2Count"
 const BULB_UE: String = "/Game/Art/Gameplay/LightBeam/SM_LightBeam_Bulb"
 const NODE_UE: String = "/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count"
 const FLOOR_PLATE_UE: String = "/Game/Art/Environment/Urban/Industrial/SM_FloorPlate"
-
 ## MI_LightBeam authored emissive colour (vectors.Emissive Color) x
 ## params.Brightness. The bulb is the white-warm disc at KF27#1.
 const BULB_EMISSIVE: Color = Color(1.0, 0.6892, 0.2661)
@@ -243,13 +242,19 @@ static func _loader_mesh(loader: Node, ue_path: String) -> Mesh:
 ## A negative `radius` accepts any placement; otherwise one instance origin
 ## must be within `radius` of `target` (so the foyer node is not confused with
 ## the other SM_Sphere2Count light modules in the POI).
-static func _find_ue_item(root: Node, suffix: String, target: Vector3, radius: float) -> GeometryInstance3D:
+static func _find_ue_item(
+	root: Node,
+	suffix: String,
+	target: Vector3,
+	radius: float,
+) -> GeometryInstance3D:
 	if root == null:
 		return null
 	for child: Node in root.get_children():
 		if child is GeometryInstance3D:
 			var mp: String = str(child.get_meta("ue_mesh", ""))
-			if mp.ends_with(suffix) and (radius < 0.0 or _item_near(child as GeometryInstance3D, target, radius)):
+			if (mp.ends_with(suffix)
+					and (radius < 0.0 or _item_near(child as GeometryInstance3D, target, radius))):
 				return child as GeometryInstance3D
 		var found: GeometryInstance3D = _find_ue_item(child, suffix, target, radius)
 		if found != null:

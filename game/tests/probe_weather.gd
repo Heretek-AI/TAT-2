@@ -3,6 +3,7 @@ extends SceneTree
 
 const WeatherVisuals := preload("res://src/core/weather_visuals.gd")
 
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -11,7 +12,7 @@ func _run() -> void:
 	var target := Node3D.new()
 	target.position = Vector3(0, 0, 0)
 	root.add_child(target)
-	var rain_preset: Dictionary = {"rain": {"enabled": true, "intensity": 1.0}}
+	var rain_preset: Dictionary = { "rain": { "enabled": true, "intensity": 1.0 } }
 	var rain: Node3D = WeatherVisuals.make_rain(target, rain_preset) as Node3D
 	var grid_ok: bool = rain != null and rain.get_child_count() == 64
 	var outside_visible: bool = true
@@ -80,7 +81,10 @@ func _run() -> void:
 			lens_mat = rect.material as ShaderMaterial
 		lens_ok = lens_mat != null and lens_mat.shader != null \
 			and lens_mat.shader.resource_path.ends_with("tat_lens_rain.gdshader")
-	var clear_lens: CanvasLayer = WeatherVisuals.make_lens_rain(root, {"rain": {"enabled": false, "intensity": 0.0}}) as CanvasLayer
+	var clear_lens: CanvasLayer = WeatherVisuals.make_lens_rain(
+		root,
+		{ "rain": { "enabled": false, "intensity": 0.0 } },
+	) as CanvasLayer
 	var clear_lens_ok: bool = clear_lens == null
 
 	# Authored LocalVolumetric boxes -> FogVolume/FogMaterial.
@@ -101,8 +105,32 @@ func _run() -> void:
 		fog_ok = fog != null and fm != null and absf(fm.density - 0.05) < 0.001 \
 			and fm.albedo.is_equal_approx(Color(0.5, 0.5, 0.5, 1.0))
 
-	if not grid_ok or not outside_visible or not roof_ok or not clear_sky_ok or not partial_ok or not lens_ok or not clear_lens_ok or not fog_ok:
-		printerr("WEATHER_PROBE FAIL grid=", grid_ok, " outside=", outside_visible, " roof_hidden=", hidden_under_roof, " clear=", shown_after, " partial=", partial_ok, " lens=", lens_ok, " clear_lens=", clear_lens_ok, " fog=", fog_ok)
+	if (not grid_ok
+			or not outside_visible
+			or not roof_ok
+			or not clear_sky_ok
+			or not partial_ok
+			or not lens_ok
+			or not clear_lens_ok
+			or not fog_ok):
+		printerr(
+			"WEATHER_PROBE FAIL grid=",
+			grid_ok,
+			" outside=",
+			outside_visible,
+			" roof_hidden=",
+			hidden_under_roof,
+			" clear=",
+			shown_after,
+			" partial=",
+			partial_ok,
+			" lens=",
+			lens_ok,
+			" clear_lens=",
+			clear_lens_ok,
+			" fog=",
+			fog_ok,
+		)
 		quit(1)
 		return
 	print("WEATHER_PROBE PASS rain_columns=64 roof_hidden=64 outside_shown=64 lens=true clear_lens=none fog_volumes=1 density=0.05")

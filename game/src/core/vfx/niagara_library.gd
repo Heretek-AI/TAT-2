@@ -33,8 +33,8 @@ const BASE_SIZE_BY_CLASS: Dictionary = {
 ## renderer kind. `full` = honoured; anything else is the recorded fallback
 ## with its reason (the issue acceptance allows either, never silence).
 ##   * sprite: honoured — instanced billboard with the authored sprite/tint.
-##   * mesh: the static mesh shape is not instanced (3,695 placements stay one
-##     quad each); the override-material tint is carried by the billboard.
+##   * mesh: the authored static mesh is instanced (see RENDERER_FALLBACK below);
+##     an unresolvable authored mesh stays a counted billboard fallback.
 ##   * ribbon: the trail path needs a trail sim; the single quad carries the tint.
 ##   * light: budgeted_light — one OmniLight3D per SYSTEM carved out of the
 ##     remaining level-light budget, so a VFX flash never bypasses the cap.
@@ -42,7 +42,7 @@ const BASE_SIZE_BY_CLASS: Dictionary = {
 ##   * component: the child-actor component needs its parent sim context.
 const RENDERER_FALLBACK: Dictionary = {
 	"sprite": {"handling": "full", "reason": "instanced billboard with the authored sprite and tint"},
-	"mesh": {"handling": "billboard", "reason": "Wave-3 slice: authored mesh+scale+override materials carried in info().mesh_renderers and mask-acceptable override texture binds; static mesh shape itself still billboarded (loader instancing out of scope)"},
+	"mesh": {"handling": "authored_mesh", "reason": "the authored static mesh (first mesh renderer) is instanced through the level MultiMesh path with its authored renderer scale; PORT_DECISION: the surface keeps the system tint material because the authored VFX material graph is not reproducible, and a system whose authored mesh cannot be resolved is counted (niagara_mesh_missing) and stays a billboard"},
 	"ribbon": {"handling": "billboard", "reason": "Wave-3 slice: authored material+uv_distribution carried in info().ribbon_renderers and mask-acceptable ribbon texture binds; trail path itself still needs a trail sim (loader-owned)"},
 	"light": {"handling": "budgeted_light", "reason": "honoured as ONE OmniLight3D per system from the remaining level-light budget (never budget-exempt; energy/range are PORT_DECISION stand-ins because color_add is an HDR unit with no Godot equivalent)"},
 	"decal": {"handling": "billboard", "reason": "projection needs the decal path; no placed system carries one"},

@@ -7527,6 +7527,9 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["niagara_light_count"] = int(ctx.get("niagara_light_count", 0))
 	result["niagara_light_budget_skipped"] = int(ctx.get("niagara_light_budget_skipped", 0))
 	result["niagara_light_inactive_skipped"] = int(ctx.get("niagara_light_inactive_skipped", 0))
+	result["niagara_mesh_systems"] = int(ctx.get("niagara_mesh_systems", 0))
+	result["niagara_mesh_instances"] = int(ctx.get("niagara_mesh_instances", 0))
+	result["niagara_mesh_missing"] = int(ctx.get("niagara_mesh_missing", 0))
 	result["light_allocation"] = (ctx.get("light_allocation", {}) as Dictionary).duplicate()
 	# H-H05: prove the live light plan was handed the world wall query.
 	result["light_wall_aware"] = bool(ctx.get("light_wall_aware", false))
@@ -8359,6 +8362,33 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				mat.set_shader_parameter("use_sprite", true)
 				sprites += 1
 		var sys_name: String = str(asset).get_file().replace(".", "_")
+		# #279: honour the `mesh` renderer kind as the authored static mesh in
+		# the same MultiMesh path the billboard uses. The cooked renderer carries
+		# the mesh asset and its scale; the first mesh renderer is the shape.
+		# Unresolvable authored meshes stay a counted billboard fallback, never
+		# silent. PORT_DECISION: the mesh keeps the system tint material (the
+		# authored VFX material graph is not reproducible), so the shape is
+		# authored while the surface treatment stays the documented tint chain.
+		var mesh_choice: Mesh = null
+		var mesh_scale := Vector3.ONE
+		var mesh_recs: Array = info.get("mesh_renderers", []) as Array
+		if not mesh_recs.is_empty():
+			var mr_v: Variant = mesh_recs[0]
+			if mr_v is Dictionary:
+				var ue_mesh: String = str((mr_v as Dictionary).get("mesh", ""))
+				var ms_v: Variant = (mr_v as Dictionary).get("scale", null)
+				if ms_v is Vector3:
+					mesh_scale = ms_v as Vector3
+				if ue_mesh != "":
+					var resolved: Dictionary = _get_mesh_and_shape(ue_mesh)
+					var mv: Variant = resolved.get("mesh", null)
+					if mv is Mesh:
+						mesh_choice = mv as Mesh
+		if not mesh_recs.is_empty():
+			if mesh_choice != null:
+				ctx["niagara_mesh_systems"] = int(ctx.get("niagara_mesh_systems", 0)) + 1
+			else:
+				ctx["niagara_mesh_missing"] = int(ctx.get("niagara_mesh_missing", 0)) + 1
 		var chunks2: Dictionary = grp2["chunks"] as Dictionary
 		for cell_v: Variant in chunks2.keys():
 			var cell: Vector2i = cell_v as Vector2i
@@ -8367,7 +8397,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			var cols: Array = bucket2["cols"] as Array
 			if trs.is_empty():
 				continue
-			var quad := QuadMesh.new()
+			var quad: Mesh = mesh_choice if mesh_choice != null else QuadMesh.new()
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
@@ -8383,6 +8413,10 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			for i: int in range(trs.size()):
 				var tr: Transform3D = trs[i] as Transform3D
 				var local := Transform3D(tr.basis, tr.origin - chunk_origin)
+				if mesh_choice != null:
+					# Authored mesh-local scale (e.g. 100 cm cube) applies before
+					# the placement rotation, like the cooked component.
+					local.basis = local.basis * Basis.from_scale(mesh_scale)
 				mm.set_instance_transform(i, local)
 				mm.set_instance_custom_data(i, cols[i] as Color)
 				lo = lo.min(local.origin)
@@ -8400,6 +8434,8 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			culler.call("add_chunk", mmi, radius, str(asset).get_file())
 			nodes += 1
 			total += trs.size()
+			if mesh_choice != null:
+				ctx["niagara_mesh_instances"] = int(ctx.get("niagara_mesh_instances", 0)) + trs.size()
 	# H-H02: hand the authored initial activation state to the culler, the one
 	# owner of chunk visibility. Event-gated systems were retained above and are
 	# switched off here, so the owning device can switch them on later; the

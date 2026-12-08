@@ -162,9 +162,15 @@ func _run() -> void:
 	var tint_param: int = int(ctx.get("niagara_tint_param", -1))
 	var tint_material: int = int(ctx.get("niagara_tint_material", -1))
 	var tint_fallback: int = int(ctx.get("niagara_tint_fallback", -1))
+	# #279: the authored `mesh` kind is now real geometry; its counters must be
+	# present and non-zero so a silent regression to billboard-only is caught.
+	var mesh_instances: int = int(ctx.get("niagara_mesh_instances", -1))
+	var mesh_systems: int = int(ctx.get("niagara_mesh_systems", -1))
+	var mesh_missing: int = int(ctx.get("niagara_mesh_missing", -1))
 	print("NIAGARA_PROBE files=", files.size(), " authored=", records.size(),
 		" active=", spawned, " skipped=", skipped, " systems=", systems, " nodes=", nodes,
-		" sprites=", sprites, " params=", params_applied,
+		" sprites=", sprites, " mesh(inst/sys/miss)=", mesh_instances, "/", mesh_systems, "/", mesh_missing,
+		" params=", params_applied,
 		" tint(param/material/fallback)=", tint_param, "/", tint_material, "/", tint_fallback)
 	print("NIAGARA_ACTIVATION retained=", spawned, " active_instances=", active_instances,
 		" event_gated_instances=", event_gated_instances, " inactive_systems=", inactive_systems.size(),
@@ -180,6 +186,10 @@ func _run() -> void:
 	_check(inactive_systems.size() == EXPECTED_INACTIVE_SYSTEMS,
 		"switched-off systems %d != %d" % [inactive_systems.size(), EXPECTED_INACTIVE_SYSTEMS])
 	_check(skipped == 0, "malformed placements skipped %d != 0" % skipped)
+	_check(mesh_instances > 0 and mesh_systems > 0,
+		"the authored mesh renderer kind spawns real mesh instances (inst=%d sys=%d)" % [mesh_instances, mesh_systems])
+	_check(mesh_instances >= 0 and mesh_missing >= 0,
+		"mesh resolution is accounted (inst=%d missing_systems=%d)" % [mesh_instances, mesh_missing])
 	_check(systems == EXPECTED_SYSTEMS, "systems %d != %d" % [systems, EXPECTED_SYSTEMS])
 	_check(params_applied > 0, "no decoded parameter set reached a placement")
 

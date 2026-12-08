@@ -284,9 +284,9 @@ func _run() -> void:
 	_check(want_ribbon == 35 and got_ribbon == want_ribbon,
 		"Wave-3 slice: all %d authored ribbon renderers carried with material (got %d)" % [want_ribbon, got_ribbon])
 	_check(payload_bad.is_empty(), "Wave-3 slice: carried mesh/ribbon payload well-formed (bad=%s)" % str(payload_bad))
-	_check(str(NiagaraLibrary.renderer_fallback("mesh").get("handling", "")) == "billboard" \
+	_check(str(NiagaraLibrary.renderer_fallback("mesh").get("handling", "")) == "authored_mesh" \
 		and str(NiagaraLibrary.renderer_fallback("ribbon").get("handling", "")) == "billboard",
-		"Wave-3 slice: mesh/ribbon shape+trail remain recorded billboard fallback (loader-owned instancing)")
+		"mesh is honoured as the authored mesh; ribbon trail remains a recorded billboard fallback")
 
 	print("R1_NIAGARA %s checks=%d fails=%d" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	quit(0 if fails == 0 else 1)

@@ -10,7 +10,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 502
+          "line": 559
         }
       ]
     },
@@ -20,7 +20,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 387
+          "line": 424
         }
       ]
     },
@@ -30,7 +30,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 487
+          "line": 544
         }
       ]
     },
@@ -40,7 +40,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 484
+          "line": 541
         }
       ]
     },
@@ -50,7 +50,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 372
+          "line": 409
         }
       ]
     },
@@ -60,7 +60,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 246
+          "line": 280
         }
       ]
     },
@@ -70,7 +70,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 505
+          "line": 562
         }
       ]
     },
@@ -80,7 +80,7 @@
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 251
+          "line": 285
         }
       ]
     },
@@ -90,11 +90,11 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 3372
+          "line": 3568
         },
         {
           "file": "game/src/ui/hud.gd",
-          "line": 3909
+          "line": 4108
         }
       ]
     },
@@ -104,7 +104,7 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 2763
+          "line": 2947
         }
       ]
     },
@@ -114,7 +114,7 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 4821
+          "line": 5114
         }
       ]
     },
@@ -124,11 +124,11 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 2854
+          "line": 3038
         },
         {
           "file": "game/src/ui/hud.gd",
-          "line": 5851
+          "line": 6148
         }
       ]
     },
@@ -138,11 +138,11 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 2776
+          "line": 2960
         },
         {
           "file": "game/src/ui/hud.gd",
-          "line": 5731
+          "line": 6028
         }
       ]
     },
@@ -152,7 +152,7 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 5961
+          "line": 6258
         }
       ]
     },
@@ -162,7 +162,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 963
+          "line": 1018
         }
       ]
     },
@@ -172,7 +172,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 1065
+          "line": 1128
         }
       ]
     },
@@ -182,7 +182,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 974
+          "line": 1029
         }
       ]
     },
@@ -192,7 +192,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 975
+          "line": 1030
         }
       ]
     },
@@ -202,7 +202,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 964
+          "line": 1019
         }
       ]
     },
@@ -282,7 +282,7 @@
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
-          "line": 872
+          "line": 969
         }
       ]
     },
@@ -292,7 +292,7 @@
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
-          "line": 871
+          "line": 968
         }
       ]
     },
@@ -302,7 +302,7 @@
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
-          "line": 870
+          "line": 967
         }
       ]
     },
@@ -312,7 +312,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 3355
+          "line": 3789
         }
       ]
     },
@@ -322,7 +322,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 2935
+          "line": 3274
         }
       ]
     },
@@ -332,7 +332,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 2992
+          "line": 3368
         }
       ]
     },
@@ -342,7 +342,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1531
+          "line": 1565
         }
       ]
     },
@@ -352,7 +352,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1631
+          "line": 1687
         }
       ]
     },
@@ -362,7 +362,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 575
+          "line": 599
         }
       ]
     },
@@ -372,7 +372,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1648
+          "line": 1704
         }
       ]
     },
@@ -382,7 +382,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1570
+          "line": 1622
         }
       ]
     },
@@ -506,11 +506,11 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 1193
+          "line": 1210
         },
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 1195
+          "line": 1212
         }
       ]
     },
@@ -524,11 +524,11 @@
         },
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 666
+          "line": 675
         },
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 704
+          "line": 713
         }
       ]
     },
@@ -538,7 +538,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 1164
+          "line": 1181
         }
       ]
     },
@@ -548,7 +548,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 911
+          "line": 920
         }
       ]
     },
@@ -558,7 +558,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 937
+          "line": 946
         }
       ]
     },
@@ -568,7 +568,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 663
+          "line": 672
         }
       ]
     },
@@ -588,7 +588,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 1289
+          "line": 1315
         }
       ]
     },
@@ -598,7 +598,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 713
+          "line": 720
         }
       ]
     },
@@ -608,7 +608,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 1694
+          "line": 1720
         }
       ]
     },
@@ -618,7 +618,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 1293
+          "line": 1319
         }
       ]
     }

@@ -5662,10 +5662,10 @@ func active_escape_gate_name() -> String:
 			continue
 		if not bool(gate.get("active")):
 			continue
-		# The active gate selects the route; the HUD resolves the routed
-		# authored ST_EscapeNames row for the per-map fallback. Basement
-		# gates are live gates here, so they resolve like any active gate.
-		return "2nd Floor Exit" if str(GameState.active_map_id) != "old_manor" else "Second Floor Stairwell"
+		# The active gate selects the route; return the ST_EscapeNames key so the
+		# HUD resolves the authored row ( Basement gates included as live gates).
+		# Keys match game/data/generated/tables/StringTables/ST_EscapeNames.json.
+		return "GH.secondfloor" if str(GameState.active_map_id) != "old_manor" else "OM.Secondfloor.Stairwell"
 	return ""
 
 

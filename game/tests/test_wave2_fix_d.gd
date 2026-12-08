@@ -223,7 +223,7 @@ func _run() -> void:
 			and str(gen_pm.get("PostMatch.Contract.8.Failure", "")) == "Failure",
 		"D2.5 PostMatch.Contract.8.* rows ship authored Success/Failure",
 		"D2.5 ST_PostMatch lacks the Contract.8 rows")
-	_map_key_check(map_script)
+	await _map_key_check(map_script)
 
 	# --- D3: Effigy + reward provenance ------------------------------------
 	var effigy_entry: Dictionary = item_script.call(

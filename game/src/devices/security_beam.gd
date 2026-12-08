@@ -69,7 +69,7 @@ var _inside: bool = false
 var _built: bool = false
 
 
-## Beam orientation (audit-20261207): SM_LightBeam authors RelativeRotation.Yaw = 90, so record basis col2 is the beam direction and scale slot 2 the authored span; the card local X rotates onto col2. Sourceless require=true beams (GH _17/_18/_20) render dark.
+## Beam orientation (audit-20261207): SM_LightBeam authors RelativeRotation.Yaw = 90, so record basis col2 is the beam direction and scale slot 2 the authored span; the card local X rotates onto col2. Sourceless require=true beams (GH _17/_18/_20) default unpowered and render dark until a live source powers them.
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "light_beam"))
@@ -93,6 +93,9 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power: Dictionary = pv as Dictionary if pv is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
 	power_required = true if req_v == null else bool(req_v)
+	var src_v: Variant = power.get("source", null)
+	if power_required and (src_v == null or str(src_v) == ""):
+		_powered = false
 	if _built:
 		_apply_geometry()
 	else:

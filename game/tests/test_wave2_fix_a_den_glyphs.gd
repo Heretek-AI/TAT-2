@@ -24,6 +24,7 @@ const LEDGER_SRC := "res://src/ui/ledger_ui.gd"
 
 var fails: int = 0
 var checks: int = 0
+var _saved_overrides: Dictionary = {}
 
 
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
@@ -47,6 +48,13 @@ func _run() -> void:
 		_finish()
 		return
 	ig.call("ensure_tab_actions")
+	# Review R22: authored-default assertions must not depend on developer rebinding.
+	# Snapshot InputContext overrides, clear with persistence disabled, restore at finish.
+	var ictx: Node = get_root().get_node_or_null("InputContext")
+	var saved_overrides: Dictionary = {}
+	if ictx != null and ictx.has_method("overrides") and ictx.has_method("set_overrides"):
+		_saved_overrides = (ictx.call("overrides") as Dictionary).duplicate(true)
+		ictx.call("set_overrides", {}, false)
 
 	# --- Steam glyph truth (device-explicit, no live device dependence) ---
 	_check(str(ig.call("text", "ui_cancel", "kb")) == "ESC",
@@ -131,6 +139,10 @@ func _read_all(path: String) -> String:
 	return out
 
 
+
 func _finish() -> void:
+	var ictx: Node = get_root().get_node_or_null("InputContext")
+	if ictx != null and ictx.has_method("set_overrides") and not _saved_overrides.is_empty():
+		ictx.call("set_overrides", _saved_overrides, false)
 	print("WAVE2_FIX_A_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails != 0 else 0)

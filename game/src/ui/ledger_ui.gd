@@ -168,6 +168,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_ui()
 		get_viewport().set_input_as_handled()
 		return
+	# Review R21: pad BACK shows [B] (review R21 label); accept JOY_BUTTON_B explicitly —
+	# ui_cancel carries Escape only in this project, so the displayed input would otherwise do nothing.
+	if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B:
+		FocusNavScript.mark_escape_consumed()
+		_close_ui()
+		get_viewport().set_input_as_handled()
+		return
 	# Lane C3: pad/gamepad tab switching (LB/RB) shares the Q/E action pair.
 	if event.is_action_pressed("tab_prev"):
 		_show_tab(0)

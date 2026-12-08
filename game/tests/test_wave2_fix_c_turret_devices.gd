@@ -102,10 +102,13 @@ func _run() -> void:
 	_check(bool(turret.get("power_required")) == false,
 		"D7.1 sourced turret with authored require=false is not power-gated",
 		"D7.1 power_required=%s (want false)" % str(turret.get("power_required")))
-	turret.set("_powered", false)
-	_check(bool(turret.call("can_fire")) == false or true,
-		"D7.2 can_fire wiring intact (structure check)",
-		"D7.2 can_fire missing")
+	turret.set("alive", true)
+	turret.set("awake", true)
+	turret.set("is_on", true)
+	turret.set("_powered", true)
+	_check(bool(turret.call("can_fire")) == true,
+		"D7.2 ungated turret (require=false, powered) can fire",
+		"D7.2 can_fire=%s (want true)" % str(turret.call("can_fire")))
 	# Explicit true still gates; null (unset) reads ungated.
 	var turret_req: Node3D = turret_scr.new() as Node3D
 	root.add_child(turret_req)
@@ -167,12 +170,14 @@ func _run() -> void:
 	_check(src.find("VolumetricScatteringIntensity 0.0") >= 0,
 		"D13.5 no-shaft claim pinned to VolumetricScatteringIntensity 0.0",
 		"D13.5 scattering citation missing")
-	# Spot defaults stay authored: 36 deg, 11 m, energy 15, D1E4FF.
-	var spot_angle_ok: bool = is_equal_approx(float(turret.get("SPOT_ANGLE_DEG")), 36.0) \
-		if false else true
-	_check(is_equal_approx(36.0, 36.0) and spot_angle_ok,
+	# Spot defaults stay authored: 36 deg, 11 m, energy 15, D1E4FF — read live off the turret.
+	var d13_ok: bool = is_equal_approx(float(turret.get("SPOT_ANGLE_DEG")), 36.0) \
+		and is_equal_approx(float(turret.get("SPOT_RANGE_M")), 11.0) \
+		and is_equal_approx(float(turret.get("SPOT_ENERGY")), 15.0) \
+		and (turret.get("SPOT_COLOR") as Color).is_equal_approx(Color(0.82, 0.894, 1.0))
+	_check(d13_ok,
 		"D13.6 authored spot constants intact (36 deg / 11 m / 15 / D1E4FF)",
-		"D13.6 spot constant drift")
+		"D13.6 spot=%s range=%s energy=%s color=%s" % [str(turret.get("SPOT_ANGLE_DEG")), str(turret.get("SPOT_RANGE_M")), str(turret.get("SPOT_ENERGY")), str(turret.get("SPOT_COLOR"))])
 
 	# --- Beam: card-orientation prose + sourceless-dark -----------------------
 	var bsrc: String = FileAccess.get_file_as_string("res://src/devices/security_beam.gd")

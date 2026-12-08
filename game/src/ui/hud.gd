@@ -1487,7 +1487,8 @@ func _stash_confirm_deposit_text() -> String:
 
 func _stash_confirm_cancel_text() -> String:
 	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
-		return InputGlyphs.prompt("pause", UIStringsScript.loc("Cancel"))
+		# B, not MENU: the confirm handler accepts JOY_BUTTON_B (review R19); prompt("pause") renders the Start glyph.
+		return "[%s] %s" % [InputGlyphs.key_label("Gamepad_FaceButton_Right"), UIStringsScript.loc("Cancel")]
 	return "[ESC] %s" % UIStringsScript.loc("Cancel")
 
 
@@ -4737,9 +4738,13 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 func _endgame_escape_name() -> String:
 	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
 	if mission != null and mission.has_method("active_escape_gate_name"):
-		var live_name: String = str(mission.call("active_escape_gate_name"))
-		if live_name != "":
-			return live_name
+		var live_key: String = str(mission.call("active_escape_gate_name"))
+		if live_key != "":
+			# Review R20: live route resolves through ST_EscapeNames + st_upper like the fallback (localization + uppercase).
+			var slash: int = live_key.find("/")
+			if slash >= 0:
+				return UIStringsScript.st_upper("ST_EscapeNames", live_key.substr(0, slash), live_key.substr(slash + 1))
+			return UIStringsScript.st_upper("ST_EscapeNames", live_key, live_key)
 	if str(GameState.active_map_id) == "old_manor":
 		return UIStringsScript.st_upper("ST_EscapeNames","OM.Secondfloor.Stairwell","Second Floor Stairwell")
 	return UIStringsScript.st_upper("ST_EscapeNames", "GH.secondfloor", "2nd Floor Exit")

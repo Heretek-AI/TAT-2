@@ -298,7 +298,8 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 				key_locked = true
 		else:
 			var cap_lvl: int = int(entry.get("max_lock_level", 1))
-			set_locked(true, clampi(cap_lvl, 1, 6))
+			# Authored 0 stays 0 (no authored LockLevel 0 exists in live data — dormant path, correct contract per review).
+			set_locked(true, clampi(cap_lvl, 0, 6))
 
 
 ## W10-A3-GC: bind the level-owned intact leaves and hidden broken overlays for
@@ -646,7 +647,12 @@ func _deposit_stash(actor: Node) -> void:
 			for entry_v: Variant in GameState.carried_loot:
 				if entry_v is Dictionary and not bool((entry_v as Dictionary).get("is_quest_item", false)):
 					cash_in_hand += maxi(int((entry_v as Dictionary).get("value", 0)), 0)
-			var shown_v: Variant = hud_node.call("show_stash_confirm", cash_in_hand, maxi(GameState.stashed_loot_value, 0), func() -> void: _do_deposit_stash(actor))
+			var confirm_origin: Vector3 = (actor as Node3D).global_position if actor is Node3D else global_position
+			var shown_v: Variant = hud_node.call("show_stash_confirm", cash_in_hand, maxi(GameState.stashed_loot_value, 0), func() -> void:
+				if actor is Node3D and (actor as Node3D).global_position.distance_to(confirm_origin) > 1.75:
+					# Walked away while confirming: cancel, consume nothing (review R6).
+					return
+				_do_deposit_stash(actor))
 			if bool(shown_v):
 				opened = true
 				set_meta("opened", true)

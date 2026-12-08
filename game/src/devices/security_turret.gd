@@ -304,8 +304,13 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	# Authored CameraViewLight: unshadowed (perf; alarm_eye precedent), range
-	# 11 m, 36 deg outer cone, D1E4FF, energy 15. The visual gun/base/bulb
+	# Authored CameraViewLight: shadowed. The extracted BP_SecurityTurret
+	# CameraViewLight_GEN_VARIABLE carries no CastShadows=false (UE default
+	# true) and sets bCastVolumetricShadow=true, so the port's former
+	# unshadowed spot let cones flood through rooflines/balustrades (#49).
+	# Cost stays bounded: the spot is energised only while switched+awake
+	# (60 m device cull, 11 m range). Range 11 m, 36 deg outer cone, D1E4FF,
+	# energy 15. The visual gun/base/bulb
 	# meshes are NOT duplicated here: the static level batch already carries
 	# SM_TurretHead/Base/Bulb/Switch at this exact authored transform, so a
 	# co-located copy would z-fight.
@@ -315,7 +320,7 @@ func _build() -> void:
 	_spot.light_energy = SPOT_ENERGY
 	_spot.spot_angle = SPOT_ANGLE_DEG
 	_spot.spot_range = SPOT_RANGE_M
-	_spot.shadow_enabled = false
+	_spot.shadow_enabled = true
 	_spot.position = SPOT_OFFSET_M
 	add_child(_spot)
 	# Authored head pivot (#94): prefer the loader-adopted per-instance mesh;

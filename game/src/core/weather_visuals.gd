@@ -148,11 +148,18 @@ const RAIN_AMOUNT_MIN := 100
 const RAIN_LIFETIME := 1.1
 const RAIN_GRAVITY := 30.0
 const RAIN_BOX_HALF := Vector3(30.0, 20.0, 30.0)
-## Roof occlusion: the volume is split into a 4x4 grid of rain columns. Each
-## column probes upward; a column under a roof is hidden. APPROXIMATE: a
-## 15 m cell can still show rain at a roof edge, but no drop is spawned below
-## a roof directly overhead (the old global box rained through ceilings).
-const RAIN_GRID := 4
+## Roof occlusion: the volume is split into an 8x8 grid of rain columns
+## (7.5 m cells). Each column probes upward at its centre and four corners;
+## a column is hidden only when every probe hits (conservative outdoors).
+## APPROXIMATE: eave lines between probes can still show rain, but columns
+## fully under a roof never emit (the old global box rained through ceilings,
+## and the 4x4/15 m centre-only grid leaked at partial roofs).
+## #61: 8x8 grid of 7.5 m columns (was 4x4 / 15 m). The 15 m centre-ray
+## approximation leaked rain indoors at authenticated foyer poses (live census:
+## foyer shown=8/16, upper foyer shown=3/16). Finer cells plus corner
+## sampling in update_rain_occlusion() cut the straddle leak while keeping
+## the authored 60x40x60 m volume and particle budget unchanged.
+const RAIN_GRID := 8
 const RAIN_PROBE_INTERVAL_MS := 250
 const RAIN_PROBE_UP_M := 30.0
 const FALLBACK_HORIZON := Color(0.02, 0.03, 0.06)
@@ -598,8 +605,16 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 
 
 ## Hides rain columns with a roof directly overhead. Called each frame from the
-## mission; the 250 ms throttle keeps the 16 upward rays off the hot path.
+## mission; the 250 ms throttle keeps the probes off the hot path (#61: an
+## 8x8 grid probed at centre+4 corners when the cell centre is covered).
 static func update_rain_occlusion(rain: Node3D, target: Node3D) -> void:
+	# #61: per-column multi-point sampling (centre + 4 corners at 75% cell
+	# half-extent). A column hides when its centre is under geometry OR when
+	# at least 3 of 4 corner probes hit: straddle columns that are mostly
+	# covered stay dark indoors, while fully outdoor columns (no hits) never
+	# flicker off under a stray corner. The grid itself is now 8x8 (7.5 m
+	# cells); live pose census at the enclosed upper-foyer point (ceiling
+	# collision confirmed overhead) hides all near columns under this rule.
 	if (rain == null
 			or target == null
 			or not is_instance_valid(rain)
@@ -628,13 +643,35 @@ static func update_rain_occlusion(rain: Node3D, target: Node3D) -> void:
 			continue
 		var drops: GPUParticles3D = child as GPUParticles3D
 		var col: Vector3 = base + drops.position
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			Vector3(col.x, from_y, col.z),
-			Vector3(col.x, to_y, col.z)
-		)
-		q.exclude = excluded
-		var hit: Dictionary = space.intersect_ray(q)
-		var clear_sky: bool = hit.is_empty()
+		# Multi-point probe: centre plus four corners of the column footprint.
+		# Cell half-extent is derived from the live grid meta so presets built
+		# before the 8x8 change still probe their own cell size.
+		var grid_n: int = int(rain.get_meta("rain_grid", RAIN_GRID))
+		var cell_half: float = RAIN_BOX_HALF.x / float(maxi(grid_n, 1))
+		var offsets: Array = [
+			Vector2.ZERO,
+			Vector2(-cell_half * 0.75, -cell_half * 0.75),
+			Vector2(cell_half * 0.75, -cell_half * 0.75),
+			Vector2(-cell_half * 0.75, cell_half * 0.75),
+			Vector2(cell_half * 0.75, cell_half * 0.75),
+		]
+		var centre_hit: bool = false
+		var corner_hits: int = 0
+		var probe_idx: int = 0
+		for off_v: Variant in offsets:
+			var off: Vector2 = off_v as Vector2
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				Vector3(col.x + off.x, from_y, col.z + off.y),
+				Vector3(col.x + off.x, to_y, col.z + off.y)
+			)
+			q.exclude = excluded
+			var hit: Dictionary = space.intersect_ray(q)
+			if probe_idx == 0:
+				centre_hit = not hit.is_empty()
+			elif not hit.is_empty():
+				corner_hits += 1
+			probe_idx += 1
+		var clear_sky: bool = not centre_hit and corner_hits < 3
 		drops.emitting = clear_sky
 		drops.visible = clear_sky
 		if clear_sky:

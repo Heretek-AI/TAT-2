@@ -53,7 +53,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var columns: int = rain.get_child_count()
-	_check(columns == 16, "rain split into 4x4 occlusion columns (got %d)" % columns)
+	# #61: grid refined 4x4 -> 8x8 (7.5 m cells) with centre+corner probes.
+	_check(columns == 64, "rain split into 8x8 occlusion columns (got %d)" % columns)
 
 	var drops: GPUParticles3D = null
 	for c: Node in rain.get_children():

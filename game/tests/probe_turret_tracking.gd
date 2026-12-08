@@ -143,11 +143,11 @@ func _run() -> void:
 			and is_equal_approx(s.spot_range, 11.0)
 			and is_equal_approx(s.light_energy, 15.0)
 			and s.light_color.is_equal_approx(SPOT_COLOR)
-			and not s.shadow_enabled
+			and s.shadow_enabled
 		)
 	_check(
 		spot_params_ok,
-		"spot authored 36deg/11m/D1E4FF/energy15 unshadowed params=%s" % str(spot_params_ok)
+		"spot authored 36deg/11m/D1E4FF/energy15 shadowed params=%s" % str(spot_params_ok)
 	)
 
 	# 3. Idle lamp = authored camera hue.

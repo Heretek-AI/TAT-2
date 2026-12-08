@@ -126,7 +126,10 @@ func _repair_emitter_bulbs(root: Node) -> void:
 func _repair_cyan_node(root: Node, loader: Node) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = NODE_LIGHT_COLOR * 3.0
+	# #68: x3.0 unshaded HDR clipped the small lozenge to a ragged white-cyan
+	# quad at foyer distances. Keep the authored hue at readable emissive
+	# level instead; the node is still unshaded (it is a glowing junction).
+	mat.albedo_color = NODE_LIGHT_COLOR * 1.2
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var item := _find_ue_item(root, NODE_MESH_SUFFIX, NODE_POS, 1.0)
 	# The POI record for this shape is hidden_in_game: the shipped node is a

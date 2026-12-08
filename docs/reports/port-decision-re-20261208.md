@@ -137,6 +137,68 @@ parameter also being centimetres.
 
 **Verdict:** consistent inference, not proven; a second distinct value would settle it.
 
+## 9. WireCrank duration — AUTHORED
+
+`CT_WireCrank.Rows.CrankDuration` is a float curve: `(0.0, 6.0)` → `(2.0, 4.0)` seconds
+with linear interpolation. The port already consumes this table for the crank timeline
+(#280), so the value flows verbatim.
+
+**Verdict:** authored; no change needed.
+
+## 10. Warm ambient / skylight — NOT IN DATA (in-level)
+
+The Guildhall sublevels contain no `SkyLight` / `SkyLightComponent` actor at all: the only
+occurrences in `extracted/json/Maps/**` are in `MainMenu/BeautifulCorner_Startscreen_Lighting.json`
+(2 actors / 18 components, menu only). The warm amber floor and warm skylight substitution
+therefore have no authored in-level source.
+
+**Verdict:** labelled inference stands; do not describe it as authored.
+
+## 11. Swinging-door angle band — NOT FOUND
+
+Door actors serialise `DoorOpenDirection` but no open-angle band/cap field in the door
+packages. The port's "band floor is used, not its cap" has no found authored band yet.
+
+**Verdict:** unresolved; needs the door Blueprint's authored variable default or footage.
+
+## 12. Escape markers — AUTHORED positions only
+
+`extracted/json/Maps/**` contains 2,825 `BP_EscapePoint_C` placements, i.e. positions, with
+no route-key field. The port's "markers carry positions, not route keys" is correct.
+
+**Verdict:** authored positions; route ordering remains a port decision.
+
+## 13. Unconscious head art — NO 2D ART
+
+The dump contains face *animation* assets (`AN_Face_Exp_Unconscious_BaseMale`, ABP face
+layers) but no authored 2D head icon for the KF28 status marker.
+
+**Verdict:** procedural HUD chrome is correctly labelled; the 3D face animation assets are
+available if a portrait is ever needed.
+
+## 14. ConversationEvent — REAL GATE, NO AUTHORED TRIGGER
+
+`StateTreeEvent.ConversationEvent` is consumed by **ST_Guard** (the "React To Stims,
+Intruder, Broken Object and Conversation Event" state) and by `ST_Subtree_Flee`
+("Wait for Response"), and the port has a real NPC dialogue system
+(`npc_clue_dialogue.gd` `open()` / `closed`). However, neither the dump nor the dialogue
+code carries an authored range/trigger mapping (no stim row, no radius). Wiring it would be
+another labelled inference, not authored parity.
+
+**Verdict:** gate and system both real; trigger range missing. Candidate for a
+`PORT_INFERENCE` emitter if the owner wants it.
+
+## Full remaining tag list (17 authored)
+
+`StimChange`, `TargetChange`, `GameplayTagChange`, `ReactionRoleChange`, `ReactionEventEnd`,
+`DistractionEvent` are emitted. The 11 unemitted are: `AbandonLockdown`,
+`Civilian.Flee`, `ClueChange`, `ConversationEvent`, `ConversationEvent.Response`,
+`LockdownEvent`, `LockdownGuardLeaving`, `LockdownHoldPosition`, `LockdownNewAlarmGuard`,
+`ShareTarget`, `SharePartnerLost`. `ClueChange` and `Civilian.Flee` are consumed only by
+`ST_Civilian`, which has no runner in the port; the five `Lockdown*` tags describe guard
+recruitment, while the port's only lockdown is the foyer ward barrier; `Share*` is co-op
+(Refs-only #412).
+
 ## Still to check (next batches)
 
 - Guard head visuals (needs reference frames).

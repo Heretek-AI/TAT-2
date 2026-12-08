@@ -163,6 +163,10 @@ def self_test() -> int:
 SHOT_MAP: dict[str, str] = {
     "parity_startscreen.png": "KF001_00m01s_main_menu_neon.jpg",
     "parity_loading_screen.png": "KF003_00m04s_loading1.jpg",
+    # #284: same camera/composition (den map table, castle pieces, ENTER MATCH,
+    # prep card). The selected mission differs (port: Constables' Guildhall,
+    # reference: Elway Manor), which is content, not scene lighting.
+    "parity_thieves_den_map_table.png": "KF007_00m25s_map_table_guildhall.jpg",
 }
 
 

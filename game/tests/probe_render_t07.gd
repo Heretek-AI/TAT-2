@@ -427,6 +427,39 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			% [void_cells.size(), spill_covered, void_cells.size() - spill_covered]
 		)
 	)
+	# #91 sampling artifact: the single representative point above is the first
+	# AUTHORED fixture in the bubble, while the planner judges spill at the
+	# first PRIORITISED fixture. A 16 m bubble is a volume, so a DARK verdict at
+	# one point can coexist with light reaching another. A bubble is black only
+	# when NO authored fixture point inside it is reached by any kept light;
+	# this additive census measures exactly that and leaves every line above
+	# unchanged.
+	var cell_points: Dictionary = {}
+	for l: Dictionary in authored:
+		var pp: Array = l.get("pos", []) as Array
+		if pp.size() < 3:
+			continue
+		var pk: Vector3i = _cell_of(l, coarse)
+		if not cell_points.has(pk):
+			cell_points[pk] = []
+		(cell_points[pk] as Array).append(Vector3(float(pp[0]), float(pp[1]), float(pp[2])))
+	var any_point_dark: int = 0
+	for pk2: Vector3i in void_cells:
+		var lit: bool = false
+		for pv: Variant in (cell_points.get(pk2, []) as Array):
+			for kl2: Dictionary in kept:
+				var kp2: Array = kl2.get("pos", [0, 0, 0]) as Array
+				if kp2.size() < 3:
+					continue
+				var kv2 := Vector3(float(kp2[0]), float(kp2[1]), float(kp2[2]))
+				if (pv as Vector3).distance_to(kv2) <= _radius(kl2):
+					lit = true
+					break
+			if lit:
+				break
+		if not lit:
+			any_point_dark += 1
+	print("void_16m_anypoint: bubbles=%d any_point_dark=%d" % [void_cells.size(), any_point_dark])
 	var kept_bubbles: Dictionary = {}
 	for l: Dictionary in kept:
 		kept_bubbles[_cell_of(l, BUBBLE_M)] = true

@@ -41,6 +41,25 @@ Base `00c1e58b`; integration branch `feat/sprint-wave-3`; full per-lane evidence
   reach `info()`, and mask-acceptable mesh/ribbon textures bind through the same gate as
   sprites (catalogue binds 17 → 20). `NIAGARA_PROBE PASS` at `3695/3695`, 37 systems.
   Shape/trail instancing and light/decal/component remain recorded fallbacks.
+- **#91 light voids (MEASURED — HARD_LIMIT, owner decision pending):** with the desktop cap
+  at 160 lights the Guildhall authors 914 accepted lights across 189 sixteen-metre bubbles;
+  151 generic fair slots cannot give every bubble its own light (pigeonhole), so
+  `fair covered=154/189` and `uncovered=35` are structural, not wasted slots — the round-robin
+  already spends every slot on a distinct bubble and the spill pass moves lights into
+  dark ones while keeping their donors lit. The remaining `true_dark=2` is a **sampling
+  artifact**: the probe's void table judges spill at the first *authored* fixture in a
+  bubble while the planner judges at the first *prioritised* one, and a 16 m bubble is a
+  volume. The additive census in `probe_render_t07.gd` now measures the physical question —
+  a bubble is black only when no authored fixture point inside it is reached by any kept
+  light — and reports `void_16m_anypoint: bubbles=35 any_point_dark=0`, i.e. every bubble
+  without its own light still receives light. Measured live on `b5bfaa7`:
+  `authored_records=914`, `rooms 16 m: fair covered=154 (81.5 %)`,
+  `void_16m_summary: uncovered=35 spill_covered=33 true_dark=2`,
+  `void_16m_anypoint: bubbles=35 any_point_dark=0`, `T07_SUMMARY: fails=0`.
+  A behavioural fix still needs the owner's choice from #91: (a) keep this HARD_LIMIT
+  record, (b) raise the desktop cap with measured FPS/VRAM proof, or (c) author a fill
+  (bounce/IBL/second-round rule) with producer + probe changes. No cap, IBL, AEM or candle
+  default was changed.
 - **#276 (probe added — Refs):** `probe_abilities_gap.gd` enumerates extracted GA/gear rows
   and dispositions the four historically invented tools as authored-backed; no removals.
 - **#225 (NOT REPRODUCED — no change):** headless repro shows the gem amount and slice

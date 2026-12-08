@@ -283,6 +283,84 @@ overlay is an optional generated merge, not a required tracked input.
 
 **Verdict:** as designed; nothing to fix, and the fallback path is the authored one.
 
+## 23. FTUE intro audio — AUTHORED LINE, PORT TIMING
+
+`Play_VO_Player_MainQuestIntro_Generic` exists in the authored audio events, so the line
+the port defers is real. The deferral itself (`DEFERRED_VO_MAX_WAIT_MS = 6000`,
+`audio_manager.gd`) exists because `play_vo()` refuses during the loading silence; it is a
+port timing rule, not authored data.
+
+**Verdict:** authored cue; the 6 s deferral bound is port-only.
+
+## 24. Curve edge clamp — PORT INFERENCE (UE behaviour), suite-pinned
+
+`_eval_keys` clamps outside the authored key range to the first/last value, and honours
+row-level InterpMode plus weighted tangents. The cooked keys carry Time/Value (and tangent
+data); they do not state an out-of-range rule. Clamp-to-endpoint is standard UE curve
+behaviour and is pinned by suites 65 and `test_wave3_curves_interp`.
+
+**Verdict:** inference, correctly labelled; no authored field to copy.
+
+## 25. Hearing surface loudness — AUTHORED MULTIPLIERS
+
+`gameplay/guard_ai.json surface_loudness` carries the authored rows verbatim:
+`Carpet 0.0`, `Foliage 0.0`, `Ivy 0.0`, `Grass 0.0`, `Dirt 0.0`, `Glass 1.5`,
+`MetalThick 1.5`, `Puddle 1.5`, `WoodFloor 1.5`, `Stone 1.5`, `Lattice 1.0`,
+`Tile 1.0`, … (22 rows). `HearingData.SURFACE_TOKEN_ALIASES` only maps the port's
+audio tokens onto those rows; the multipliers themselves flow verbatim.
+
+**Verdict:** multipliers authored; the alias map is the labelled port piece.
+
+## 26. Display-title fallback — AUTHORED TYPO, PORT REBUILD
+
+The Contract 3 string table really ships the key as `Contract3.TItle` (transposed "It"),
+so the exact `Contract3.Title` lookup misses. The fallback rebuilds from the authored
+`quest_item`/`location` fields, never invents lore.
+
+**Verdict:** authored typo confirmed; the rebuild is a documented fallback.
+
+## 27. Lantern station transform — COMPONENTS AUTHORED, TRANSFORM ABSENT
+
+`BP_ToggleableLanternA_C` in `Guildhall_PeripheryA` serialises its components
+(`GasLamp_A`, `Arrow`, `LampPlaceHolderGeo`, `TATShadowSpotLight`, `LightFadeTimeline`)
+and an authored `LightRotationOffset` (`Pitch -70.0`, `Yaw 64.795784`), but the per-actor
+dump carries no actor `Transform`. The mission's lantern-station anchor is therefore a
+documented port decision; the lamp's rotation offset is authored and can be applied.
+
+**Verdict:** rotation authored; placement decision stands.
+
+## 28. Escape/failure VO — AUTHORED EVENT
+
+`Play_VO_Player_EscapePhaseStarted` is an authored event, so the escape-phase voice line
+exists. Which guard voices an explicit failure ("nearest hunting guard" in the port) is a
+port mapping; no authored failure-speaker rule was found.
+
+**Verdict:** authored event; speaker mapping is port.
+
+## 29. Input glyphs — AUTHORED SHEET EXISTS
+
+`T_ButtonSheet` exists in the extracted art, alongside gameplay glyphs
+(`T_Glyph_SafeRoom`, `T_Glyph_LootBag`, `T_Glyph_NoiseStim`, …). The port's badge fallback
+is therefore a slicing/atlas decision, not missing art.
+
+**Verdict:** authored button sheet available; wiring it is an open improvement.
+
+## 30. Safe-room composition — NO SINGLE AUTHORED ACTOR
+
+The extracts carry wall/bank safes (`BP_LargeFancySafe`, `BP_ConcealedWallSafe_*`) but no
+`BP_SafeRoom` actor; the safe room is a gameplay area defined by spawn/clear logic. The
+dressing composition is a port assembly whose individual numbers are authored-cited.
+
+**Verdict:** composition decision stands; no authored room actor to copy.
+
+## 31. Interaction prompts — AUTHORED ROWS
+
+`ST_Interactables` ships 82 rows including `PromptOpen`, `PromptClose`,
+`PromptDouseLight`, `PromptSelectCharacter`, `PromptMissionSelect`. The authored prompt
+text exists; the port's interaction convention is the mapping layer.
+
+**Verdict:** prompts authored; convention is port.
+
 ## Still to check (next batches)
 
 - Guard head visuals (needs reference frames).

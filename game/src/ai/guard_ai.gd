@@ -1394,6 +1394,14 @@ func _set_state(new_state: int) -> void:
 	var previous_state: int = state
 	state = new_state
 	_seconds_in_state = 0.0
+	# #442: the guard's authored alertness IS its gameplay-tag surface, so a real
+	# state transition is what the 20 GameplayTagChange gates react to. Mapping
+	# the numeric alertness to an `Alertness.<NAME>` tag is a PORT INFERENCE -
+	# the cook serialises the tag name only - and is registered in events.gd.
+	_st_push(StateTreeEvents.GAMEPLAY_TAG_CHANGE, {
+		"tag": "Alertness." + alertness_name(new_state),
+		"previous": "Alertness." + alertness_name(previous_state),
+	})
 	# P1 sticky de-escalation: state_timer was set manually at every call
 	# site, so one miss = stale-timer leak. Central reset (callers overwrite).
 	state_timer = 0.0

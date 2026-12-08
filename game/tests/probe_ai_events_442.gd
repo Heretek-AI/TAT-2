@@ -98,8 +98,8 @@ func _run() -> void:
 		if ev_src.find('"%s"' % str(t)) >= 0:
 			emitted.append(str(t))
 	print("AI_EVENTS_442 emitted=%d unemitted=%d" % [emitted.size(), tags.size() - emitted.size()])
-	_check(emitted.size() == 4, "4 of 17 tags have a registered emitter",
-		"emitted=%d (want 4)" % emitted.size())
+	_check(emitted.size() == 5, "5 of 17 tags have a registered emitter",
+		"emitted=%d (want 5)" % emitted.size())
 
 	print("AI_EVENTS_442_SUMMARY: fails=", fails, " checks=", checks)
 	quit(0 if fails == 0 else 1)

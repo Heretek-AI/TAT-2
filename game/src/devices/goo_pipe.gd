@@ -76,6 +76,15 @@ var _blobs: Array = []
 var _rng := RandomNumberGenerator.new()
 
 
+## #278: `configure()` runs before the device is added to the tree, so a
+## Node.get_node() on an absolute path errors ("outside the active scene tree").
+## Resolve the GameData autoload through the scene tree instead.
+static func _autoload(name: String) -> Node:
+	var loop: MainLoop = Engine.get_main_loop()
+	if loop is SceneTree:
+		return (loop as SceneTree).root.get_node_or_null(name)
+	return null
+
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "goo_pipe"))
@@ -86,7 +95,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	auto_off_seconds = _num(metric, top, "auto_off_seconds", FALLBACK_AUTO_OFF_SECONDS)
 	# #278: prefer the authored TimelineComponent length over the fallback.
 	crank_seconds = FALLBACK_CRANK_SECONDS
-	var gd: Node = get_node_or_null("/root/GameData")
+	var gd: Node = _autoload("GameData")
 	if gd != null and gd.has_method("get_timelines"):
 		for rec_v: Variant in (gd.call("get_timelines", "BP_GooPipe_C") as Array):
 			if rec_v is Dictionary and float((rec_v as Dictionary).get("length", 0.0)) > 0.0:

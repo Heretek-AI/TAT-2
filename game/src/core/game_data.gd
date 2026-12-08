@@ -25,6 +25,12 @@ var standalone_curves: Dictionary = {}
 var curves_index_missing: int = 0
 var _curves_index_loaded: bool = false
 const CURVES_INDEX_PATH: String = "res://data/generated/curves.json"
+## #439: authored Blueprint TimelineTemplate records (length, float-track
+## property bindings, curve keys, direction/update/finished function names),
+## keyed by Blueprint class. Emitted by tools/parse_tables.py write_timelines().
+const TIMELINES_PATH: String = "res://data/generated/gameplay/timelines.json"
+var timelines: Dictionary = {}
+var timelines_census: Dictionary = {}
 var contract_strings: Dictionary = {} # contract_order -> Dictionary[key -> text]
 var mission_durations: Dictionary = {} # map_id -> { durations, quest_graph_ue_path, title/description, source_* }
 var missions: Array[Dictionary] = [] # all CDT_Missions / DT_Missions_* rows (11 authored rows)
@@ -103,6 +109,7 @@ var icon_unimported_rows: Array[String] = []
 func _ready() -> void:
 	_load_curves()
 	_load_curves_index()
+	_load_timelines()
 	_load_contracts()
 	_load_contracts_json()
 	_load_contract_strings()
@@ -120,6 +127,31 @@ func _load_json(path: String) -> Variant:
 		return null
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	return parsed
+
+
+## #439: load the authored TimelineTemplate payload. Missing or malformed data
+## leaves `timelines` empty rather than inventing timings; callers must treat an
+## empty record as "no authored timeline" and keep their documented fallback.
+func _load_timelines() -> void:
+	timelines = {}
+	timelines_census = {}
+	if not FileAccess.file_exists(TIMELINES_PATH):
+		return
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(TIMELINES_PATH))
+	if not (doc is Dictionary):
+		return
+	var by: Variant = (doc as Dictionary).get("by_class", null)
+	if by is Dictionary:
+		timelines = by as Dictionary
+	var cen: Variant = (doc as Dictionary).get("census", null)
+	if cen is Dictionary:
+		timelines_census = cen as Dictionary
+
+
+## Authored timelines for one Blueprint class (e.g. "BP_ChestTrunk_C").
+func get_timelines(bp_class: String) -> Array:
+	var v: Variant = timelines.get(bp_class, null)
+	return v as Array if v is Array else []
 
 
 func _load_curves() -> void:

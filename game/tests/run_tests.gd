@@ -8269,6 +8269,7 @@ func _initialize() -> void:
 		["214", "Sprint Wave-3 Lane C crank-gem repro #225 (amount pipeline faithful; not-reproduced verdict)", "res://tests/probe_crank_gem.gd", "CRANK_GEM_SUMMARY: fails=0"],
 		["215", "Sprint Wave-3 Lane D ability-gap probe #276 (4 invented tools bound to authored gear rows)", "res://tests/probe_abilities_gap.gd", "ABILITIES_GAP_SUMMARY: fails=0"],
 		["216", "Sprint Wave-3 serial endgame precedence H3-2 (KF13 > ladder > QG > PORT_DECISION 480 fallback)", "res://tests/test_endgame_precedence.gd", "ENDGAME_PRECEDENCE_SUMMARY: fails=0"],
+		["217", "#439 authored Blueprint timelines (66 classes / 85 records / 96 tracks / 261 keys) + GameData consumer", "res://tests/probe_timelines_439.gd", "TIMELINES_439_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

@@ -4808,6 +4808,113 @@ def write_device_manifest():
     )
 
 
+## #439: Blueprint TimelineTemplate records. Cooked Blueprints keep their
+## Timeline components (the EventGraph is stripped, the timeline data is not), so
+## the authored length, per-track property binding, curve keys and the
+## direction/update/finished function names are all recoverable. The consumer
+## side (#278) needs these to drive goo pipes, vault doors, secret bookcases,
+## gates, ladders and vents instead of approximate timings.
+def build_bp_timelines():
+    """Return {bp_class: [timeline_records]} from every Blueprint dump."""
+    scan_files = list((EX / "json" / "Maps").rglob("BPP_*.json"))
+    for jf in (EX / "json").rglob("*.json"):
+        if "/Maps/" in str(jf) or "\\Maps\\" in str(jf):
+            continue
+        scan_files.append(jf)
+    by_class = {}
+    for jf in scan_files:
+        try:
+            exps = json.loads(jf.read_text())
+        except Exception:
+            continue
+        if not isinstance(exps, list):
+            continue
+        curves = {}
+        timelines = []
+        for e in exps:
+            if not isinstance(e, dict):
+                continue
+            et = str(e.get("Type", ""))
+            name = str(e.get("Name", ""))
+            if et == "CurveFloat":
+                props = e.get("Properties") or {}
+                fc = props.get("FloatCurve") or {}
+                keys = fc.get("Keys") if isinstance(fc, dict) else None
+                if isinstance(keys, list):
+                    curves[name] = keys
+            elif et == "TimelineTemplate":
+                timelines.append(e)
+        if not timelines:
+            continue
+        bp_class = jf.stem + "_C"
+        out_list = by_class.setdefault(bp_class, [])
+        for t_e in timelines:
+            props = t_e.get("Properties") or {}
+            tracks = []
+            for tr in props.get("FloatTracks") or []:
+                if not isinstance(tr, dict):
+                    continue
+                curve_ref = tr.get("CurveFloat") or {}
+                cname = str(curve_ref.get("ObjectName", ""))
+                # ObjectName looks like "CurveFloat'BP_X_C:CurveFloat_0'"
+                ckey = cname.split(":")[-1].rstrip("'") if ":" in cname else cname
+                raw_keys = curves.get(ckey, [])
+                keys = []
+                for k in raw_keys:
+                    if not isinstance(k, dict):
+                        continue
+                    keys.append({
+                        "t": float(k.get("Time", 0.0)),
+                        "v": float(k.get("Value", 0.0)),
+                        "interp": str(k.get("InterpMode", "")),
+                    })
+                tracks.append({
+                    "property": str(tr.get("PropertyName", "")),
+                    "track_name": str(tr.get("TrackName", "")),
+                    "external_curve": bool(tr.get("bIsExternalCurve", False)),
+                    "keys": keys,
+                })
+            out_list.append({
+                "name": str(t_e.get("Name", "")),
+                "length": float(props.get("TimelineLength", 0.0) or 0.0),
+                "length_mode": str(props.get("TimelineLengthMode", "")),
+                "variable_name": str(props.get("VariableName", "")),
+                "direction_property": str(props.get("DirectionPropertyName", "")),
+                "update_function": str(props.get("UpdateFunctionName", "")),
+                "finished_function": str(props.get("FinishedFunctionName", "")),
+                "tracks": tracks,
+            })
+    return by_class
+
+
+def write_timelines() -> None:
+    by_class = build_bp_timelines()
+    timelines = sum(len(v) for v in by_class.values())
+    tracks = sum(len(t["tracks"]) for v in by_class.values() for t in v)
+    keys = sum(
+        len(tr["keys"]) for v in by_class.values() for t in v for tr in t["tracks"]
+    )
+    payload = {
+        "source": "extracted/json Blueprint dumps (Steam 1.5.193.148559)",
+        "generated_by": "tools/parse_tables.py",
+        "schema": "tat2.timelines/1",
+        "census": {
+            "classes": len(by_class),
+            "timelines": timelines,
+            "tracks": tracks,
+            "keys": keys,
+        },
+        "by_class": dict(sorted(by_class.items())),
+    }
+    out = OUT_DATA / "gameplay" / "timelines.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"Timelines: {timelines} records across {len(by_class)} Blueprint classes, "
+        f"{tracks} float tracks, {keys} keys -> {out}"
+    )
+
+
 def _set_roots(out_data: Path, out_fonts: Path) -> None:
     """Rebind output roots (#134).
 
@@ -4833,6 +4940,7 @@ def _run() -> None:
     extract_levels()
     write_scene_variants()
     write_device_manifest()
+    write_timelines()
     copy_fonts()
 
 

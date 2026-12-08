@@ -144,3 +144,31 @@ Read honestly:
 
 Next measurement step is one-lever ablation on the foyer pose (exposure, ambient, fog) —
 one GPU capture per lever, scored with the same command.
+
+## #284 foyer one-lever ablation (measured)
+
+Same foyer pose, same reference (`KF074_15m45s_foyer_purple_lights`), one runtime
+switch per run (`build/qa/ablate_foyer.sh` -> `capture_foyer_ablation.gd`):
+
+| Lever | luma port | delta vs ref 25.0 | score |
+|---|---|---|---|
+| baseline (`TAT2_AEM=fixed`, default) | 32.0 | **+28.0 %** | 0.505 |
+| `TAT2_GI=off` (no SSIL) | 32.2 | +28.8 % | 0.501 |
+| `TAT2_AO=off` | 32.0 | +28.0 % | 0.503 |
+| `TAT2_IBL=ambient` | 15.7 | −37.2 % | 0.409 |
+| `TAT2_AEM=model` | 31.9 | +27.6 % | 0.505 |
+| `TAT2_AEM=meter` | **28.1** | **+12.4 %** | 0.538 |
+
+Attribution:
+
+- **SSIL and AO are not the cause** (no measurable change), and IBL-off is already
+  correct: turning it on over-corrects the foyer to −37 %.
+- **Exposure is the named lever**: the metered path drops the scene 32.0 → 28.1,
+  removing about 56 % of the excess (+28 % → +12.4 %). The port's default is the
+  `fixed` anchor 1.15 (`auto_exposure.gd`), which is the #26 look decision; flipping
+  the default is therefore an owner decision, not a silent fix.
+- The remaining ~12 % is content/lighting (foyer warm floor, ward and door emissives)
+  and needs the next lever (per-light energy or fog), not exposure.
+
+Parlor remains unmeasured: the Old Manor extracts label a "Lounge" area but carry no
+placed anchor for it, so a clean parlor pose needs geometry work rather than a guess.

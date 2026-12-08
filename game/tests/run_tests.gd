@@ -6231,14 +6231,17 @@ func _initialize() -> void:
 		c65_ok = false
 	# (5) Contract title rebuild: Contract 3's table ships the typo key
 	# "Contract3.TItle", so the exact lookup misses and the port rebuilds from
-	# the authored QuestItem_Name; a table-less contract falls back to bare
-	# "Contract 1"; real authored titles are untouched.
+	# the authored QuestItem_Name; real authored titles are untouched.
+	# M10: contract 1's authored title is "A Simple Job" (ST_Tutorial
+	# Tut_Contract1_Title = producer title_text); the old bare-"Contract 1"
+	# fallback pin encoded the pre-#86 broken path and is superseded by the
+	# authored value (AGENTS rule 3; see NOTES M10).
 	var c65_c1: Dictionary = gd.call("get_contract_display", 1) as Dictionary
 	var c65_c2t: Dictionary = gd.call("get_contract_display", 2) as Dictionary
 	var c65_c3: Dictionary = gd.call("get_contract_display", 3) as Dictionary
 	var c65_c9: Dictionary = gd.call("get_contract_display", 9) as Dictionary
 	if str(c65_c3.get("title", "")) != "Contract 3 — Mary Elway's Papers" \
-			or str(c65_c1.get("title", "")) != "Contract 1" \
+			or str(c65_c1.get("title", "")) != "A Simple Job" \
 			or str(c65_c2t.get("title", "")) != "Into the Lion's Den" \
 			or str(c65_c9.get("title", "")) != "Missing":
 		printerr("FAIL: 65 title rebuild: c1='", c65_c1.get("title", ""), "' c2='", c65_c2t.get("title", ""), "' c3='", c65_c3.get("title", ""), "' c9='", c65_c9.get("title", ""), "'")
@@ -6316,8 +6319,10 @@ func _initialize() -> void:
 					var w3_rid: String = str((w3_rec_v2 as Dictionary).get("id", ""))
 					if not w3_rid.is_empty():
 						w3_rec_by_id[w3_rid] = w3_rec_v2
-		var w3_spawn_ok: bool = w3_spawn == 900 and w3_nodes.size() == 900 and w3_order.size() == 900
-		w3_spawn_ok = w3_spawn_ok and int(w3_layer.call("family_count", "turret")) == 229 and int(w3_layer.call("family_count", "pressure_plate")) == 162 and int(w3_layer.call("family_count", "light_beam")) == 134 and int(w3_layer.call("family_count", "ward_blocker")) == 36 and int(w3_layer.call("family_count", "ward_slow")) == 41
+		# M10 #42: one exact-duplicate Guildhall turret record is deduped
+		# (BP_SecurityTurret_C_186): 903 loaded -> 899 spawned (turret 228).
+		var w3_spawn_ok: bool = w3_spawn == 899 and w3_nodes.size() == 899 and w3_order.size() == 899
+		w3_spawn_ok = w3_spawn_ok and int(w3_layer.call("family_count", "turret")) == 228 and int(w3_layer.call("family_count", "pressure_plate")) == 162 and int(w3_layer.call("family_count", "light_beam")) == 134 and int(w3_layer.call("family_count", "ward_blocker")) == 36 and int(w3_layer.call("family_count", "ward_slow")) == 41
 		var w3_sample_lines: Array[String] = []
 		for w3_sid: String in w3_sample_ids:
 			var w3_rec: Dictionary = w3_rec_by_id.get(w3_sid, {}) as Dictionary
@@ -6334,7 +6339,7 @@ func _initialize() -> void:
 				w3_spawn_ok = false
 			w3_sample_lines.append("%s pos=%s scale=%.3f" % [w3_sid.get_file(), w3_node.global_position, w3_node.global_transform.basis.get_scale().x])
 		fails += _w3_check(w3_spawn_ok,
-			"70.1 spawn pass: Guildhall 900 devices (903 loaded #367 dedup -3 vault pairs), id-sorted, 5 authored transforms match (basis exact, scale 1.0); " + str(w3_sample_lines),
+			"70.1 spawn pass: Guildhall 899 devices (903 loaded, #367 vault dedup -3, #42 turret dedup -1), id-sorted, 5 authored transforms match (basis exact, scale 1.0); " + str(w3_sample_lines),
 			"70.1 spawn pass mismatch: count=%d nodes=%d order=%d lines=%s" % [w3_spawn, w3_nodes.size(), w3_order.size(), w3_sample_lines])
 
 		# Determinism: a second pass gives the identical id order.
@@ -6350,13 +6355,13 @@ func _initialize() -> void:
 					w3_det_ok = false
 					break
 		fails += _w3_check(w3_det_ok,
-			"70.2 determinism: two Guildhall spawn passes produce the identical 900-id order",
+			"70.2 determinism: two Guildhall spawn passes produce the identical 899-id order",
 			"70.2 determinism failed: n1=%d n2=%d" % [w3_order.size(), w3_order2.size()])
 		w3_layer2.queue_free()
 		await process_frame
-		var w3_group_ok: bool = get_nodes_in_group("devices").size() == 900 and get_nodes_in_group("device_detector").size() == 356 and get_nodes_in_group("device_action").size() == 506 and get_nodes_in_group("ward_zone").size() == 77 and get_nodes_in_group("power_source").size() == 38
+		var w3_group_ok: bool = get_nodes_in_group("devices").size() == 899 and get_nodes_in_group("device_detector").size() == 356 and get_nodes_in_group("device_action").size() == 505 and get_nodes_in_group("ward_zone").size() == 77 and get_nodes_in_group("power_source").size() == 38
 		fails += _w3_check(w3_group_ok,
-			"70.2b groups: devices=900, device_detector=356, device_action=506, ward_zone=77, power_source=38",
+			"70.2b groups: devices=899, device_detector=356, device_action=505, ward_zone=77, power_source=38",
 			"70.2b group census mismatch: devices=%d detector=%d action=%d ward=%d power=%d" % [get_nodes_in_group("devices").size(), get_nodes_in_group("device_detector").size(), get_nodes_in_group("device_action").size(), get_nodes_in_group("ward_zone").size(), get_nodes_in_group("power_source").size()])
 
 		# 70.3 beam: authored 7.748 m sample, capsule geometry, endpoints,
@@ -8182,7 +8187,7 @@ func _initialize() -> void:
 	# The Den UI probe is NOT here: it boots two full missions and lives in the
 	# final-gate group instead (build/qa/run_wave2_probes.sh, gate `wave2_probes`).
 	for w2_suite: Array in [
-		["128", "Wave2 turret stack/smoke: 229 authored heads, one per turret, no smoke plume", "res://tests/probe_pt_turrets.gd", "PT_TURRETS_SUMMARY: fails=0"],
+		["128", "Wave2 turret stack/smoke: 228 authored heads (229 records - #42 duplicate), one per turret, no smoke plume", "res://tests/probe_pt_turrets.gd", "PT_TURRETS_SUMMARY: fails=0"],
 		["129", "Wave2 turret track: visible head yaw, spotlight aim, authored muzzle VFX", "res://tests/test_w1b_turret_track.gd", "W1B_TURRET_TRACK_SUMMARY: fails=0"],
 		["130", "Wave2 zipwire release: detach, no velocity pin, crank presentation stopped", "res://tests/probe_zip_release.gd", "ZIP_RELEASE_PROBE fails=0"],
 		["131", "Wave2 stair collision: geometry-bearing resolve, no coalesced ceiling slab", "res://tests/probe_collision_ceiling.gd", "STAIR_COLLISION_PROBE fails=0"],

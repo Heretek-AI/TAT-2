@@ -808,6 +808,15 @@ func _load_contracts_json() -> void:
 			c["clues_ue_path"] = str(j.get("clues_ue_path", ""))
 		if str(j.get("outro_flow", "")) != "":
 			c["outro_flow"] = str(j.get("outro_flow", ""))
+		# M10 (#65 regression from M4 seeding): the producer emits
+		# title_text/description_text (resolved from ST_Tutorial for
+		# contract 1: "A Simple Job" / "Steal the Vistara Diamond") but
+		# this merge never copied them, so get_contract_display seeded
+		# from the raw id and rebuilt "Contract 1 — thieves_den".
+		if str(j.get("title_text", "")) != "":
+			c["title_text"] = str(j.get("title_text", ""))
+		if str(j.get("description_text", "")) != "":
+			c["description_text"] = str(j.get("description_text", ""))
 		if str(j.get("intro_text", "")) != "":
 			c["intro"] = str(j.get("intro_text", ""))
 		if str(j.get("outro_text", "")) != "":
@@ -1136,7 +1145,9 @@ func get_contract_display(order: int) -> Dictionary:
 	base["title"] = str(base.get("title_text", base.get("id", "Contract %d" % order)))
 	base["description"] = str(base.get("description_text", ""))
 	base["quest_item"] = ""
-	base["location"] = str(base.get("map_id", ""))
+	# Location seed only from a real location text row, never the raw
+	# map_id (that fed the title rebuild "Contract 1 — thieves_den").
+	base["location"] = str(base.get("location_text", ""))
 	base["intro"] = str(base.get("intro_text", ""))
 	base["outro"] = str(base.get("outro_text", ""))
 	if st.is_empty():

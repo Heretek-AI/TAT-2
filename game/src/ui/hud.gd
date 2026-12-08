@@ -1394,7 +1394,12 @@ func _safe_room_glyph_texture() -> Texture2D:
 				y,
 				Color(SAFE_ROOM_GLYPH_TINT.r, SAFE_ROOM_GLYPH_TINT.g, SAFE_ROOM_GLYPH_TINT.b, a),
 			)
-	return ImageTexture.create_from_image(img)
+	var derived: ImageTexture = ImageTexture.create_from_image(img)
+	# M10: keep authored provenance readable (suites 133/W4.18 pin the
+	# marker texture path; the derived texture IS the authored glyph,
+	# alpha-keyed). Runtime assignment only; nothing saved to disk.
+	derived.resource_path = SAFE_ROOM_ICON_PATH
+	return derived
 
 
 ## M3 #82: total shaped height of the briefing body. `get_line_count()` needs

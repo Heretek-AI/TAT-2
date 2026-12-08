@@ -90,8 +90,10 @@ func _run() -> void:
 		var fam: String = str(n.get_meta("device_family", ""))
 		if fam != "turret":
 			continue
+		# M7: the adopted head lives under HeadPivot (pitch pivot), not as a
+		# direct device child — count descendants, same one-head intent.
 		var hc: int = 0
-		for c in n.get_children():
+		for c in n.find_children("*", "", true, false):
 			if str(c.name).begins_with("TurretHead"):
 				hc += 1
 		total_head_children += hc
@@ -106,13 +108,19 @@ func _run() -> void:
 	print("PT_TURRETS turrets_with_zero_heads=", turrets_with_zero)
 	print("PT_TURRETS turrets_with_multi_heads=", turrets_with_multi)
 	print("PT_TURRETS turrets_with_valid_head=", turrets_with_valid_head)
-	var remaining_heads: int = heads.size() - int(layer.get("turret_heads_adopted"))
+	# M10 #42: the deduped duplicate's orphan head is hidden + ungrouped by
+	# _adopt_turret_heads, so the post-spawn group holds exactly the adopted
+	# heads. Batch census at load stays 229 (authored level geometry).
+	var heads_after: Array = get_nodes_in_group("turret_heads")
+	var remaining_heads: int = heads_after.size() - int(layer.get("turret_heads_adopted"))
 	if remaining_heads < 0:
 		remaining_heads = 0
 	print("PT_TURRETS remaining_unmatched_heads=", remaining_heads)
-	_check(turret_count == 229, "turret devices = 229 (got %d)" % turret_count)
-	_check(heads.size() == 229, "authored turret heads = 229 (got %d)" % heads.size())
-	_check(int(layer.get("turret_heads_adopted")) == 229, "adopted = 229 (got %d)" % int(layer.get("turret_heads_adopted")))
+	# M10 #42: 229 authored records - 1 exact-duplicate turret deduped = 228.
+	_check(turret_count == 228, "turret devices = 228 (got %d)" % turret_count)
+	_check(heads.size() == 229, "authored batch turret heads = 229 (got %d)" % heads.size())
+	_check(heads_after.size() == 228, "visible turret heads after dedupe = 228 (got %d)" % heads_after.size())
+	_check(int(layer.get("turret_heads_adopted")) == 228, "adopted = 228 (got %d)" % int(layer.get("turret_heads_adopted")))
 	_check(turrets_with_zero == 0, "no turret with 0 heads (got %d)" % turrets_with_zero)
 	_check(turrets_with_multi == 0, "no turret with >1 head (got %d)" % turrets_with_multi)
 	_check(remaining_heads == 0, "no unmatched heads (got %d)" % remaining_heads)

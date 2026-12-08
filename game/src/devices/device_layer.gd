@@ -547,6 +547,23 @@ func _adopt_turret_heads() -> void:
 			node.call("adopt_turret_head", best)
 			used[best] = true
 			turret_heads_adopted += 1
+	# M10 #42: hide orphan heads left by deduped duplicate turret records
+	# (unused head within TURRET_DUP_RADIUS_M of a device that adopted one).
+	# Without this the duplicate's head mesh z-fights the survivor's.
+	for h_var2: Variant in heads:
+		if not (h_var2 is Node3D):
+			continue
+		var orphan: Node3D = h_var2 as Node3D
+		if used.has(orphan):
+			continue
+		for id2: String in device_order:
+			var dev2: Node = devices.get(id2) as Node
+			if dev2 == null or not (dev2 is Node3D):
+				continue
+			if (dev2 as Node3D).global_position.distance_to(orphan.global_position) <= TURRET_DUP_RADIUS_M:
+				orphan.visible = false
+				orphan.remove_from_group("turret_heads")
+				break
 
 
 ## Pair each authored `SM_BlockerWard_*` shard cluster with its nearest ward

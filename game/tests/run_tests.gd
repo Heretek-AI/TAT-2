@@ -539,7 +539,7 @@ func _initialize() -> void:
 		and int(gh_census.get("collision_shapes", 0)) > 0 \
 		and int(gh_census.get("periph_nodes", 0)) > 0 \
 		and int(gh_census.get("hero_shadows", -1)) == 6 \
-		and int(gh_census.get("light_budget", -1)) == 160 \
+		and int(gh_census.get("light_budget", -1)) == 193 \
 		and int(gh_src_totals.get("Guildhall_PeripheryA", 0)) > 0 \
 		and gh_src_sum_ok
 	var gh_draw_nodes: int = 0

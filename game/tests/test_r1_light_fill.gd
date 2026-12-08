@@ -1,9 +1,12 @@
 extends SceneTree
 ## R1 light-budget prioritization test (#91: black void bubbles).
 ##
-## The 160-light desktop cap is a hard node cap (perf-gated, never raised
-## here), so coverage is a prioritization problem: 189 Guildhall bubbles share
-## 151 generic slots. The fair round-robin used to spend a slot duplicating a
+## The desktop cap is a hard node cap. It was 160 when this policy was written
+## (189 Guildhall bubbles sharing 151 generic slots) and #91's owner decision
+## raised it to 193 on 2026-12-08; the synthetic four-light fixtures below are
+## independent of the number, so this test still pins the allocation POLICY:
+## forced bubbles are pre-covered, every fair slot covers a distinct bubble,
+## and the selection is deterministic. The fair round-robin used to spend a slot duplicating a
 ## bubble that already holds a never-evicted forced (gate/safe-room) light
 ## while another bubble went dark. R1 pre-marks forced bubbles as covered for
 ## the first round (and excludes them from spill-redistribution swap targets),

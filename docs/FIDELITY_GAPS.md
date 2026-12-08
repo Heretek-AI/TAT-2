@@ -41,25 +41,38 @@ Base `00c1e58b`; integration branch `feat/sprint-wave-3`; full per-lane evidence
   reach `info()`, and mask-acceptable mesh/ribbon textures bind through the same gate as
   sprites (catalogue binds 17 → 20). `NIAGARA_PROBE PASS` at `3695/3695`, 37 systems.
   Shape/trail instancing and light/decal/component remain recorded fallbacks.
-- **#91 light voids (MEASURED — HARD_LIMIT, owner decision pending):** with the desktop cap
-  at 160 lights the Guildhall authors 914 accepted lights across 189 sixteen-metre bubbles;
-  151 generic fair slots cannot give every bubble its own light (pigeonhole), so
-  `fair covered=154/189` and `uncovered=35` are structural, not wasted slots — the round-robin
-  already spends every slot on a distinct bubble and the spill pass moves lights into
-  dark ones while keeping their donors lit. The remaining `true_dark=2` is a **sampling
-  artifact**: the probe's void table judges spill at the first *authored* fixture in a
-  bubble while the planner judges at the first *prioritised* one, and a 16 m bubble is a
-  volume. The additive census in `probe_render_t07.gd` now measures the physical question —
-  a bubble is black only when no authored fixture point inside it is reached by any kept
-  light — and reports `void_16m_anypoint: bubbles=35 any_point_dark=0`, i.e. every bubble
-  without its own light still receives light. Measured live on `b5bfaa7`:
-  `authored_records=914`, `rooms 16 m: fair covered=154 (81.5 %)`,
-  `void_16m_summary: uncovered=35 spill_covered=33 true_dark=2`,
-  `void_16m_anypoint: bubbles=35 any_point_dark=0`, `T07_SUMMARY: fails=0`.
-  A behavioural fix still needs the owner's choice from #91: (a) keep this HARD_LIMIT
-  record, (b) raise the desktop cap with measured FPS/VRAM proof, or (c) author a fill
-  (bounce/IBL/second-round rule) with producer + probe changes. No cap, IBL, AEM or candle
-  default was changed.
+- **#91 light voids (RESOLVED — desktop cap raised 160 → 193 by owner decision):** the
+  Guildhall authors 914 accepted lights across 189 sixteen-metre bubbles. At the old
+  160-light cap only 151 generic fair slots existed, so 35 bubbles had no light of their
+  own. The owner chose option (b) from #91: raise the desktop cap. `DESKTOP_MAX_LIGHTS` is
+  now **193** (187 non-protected bubbles − 3 already covered by forced gate lights +
+  8 forced + 1 rect = 193); hero shadows stay 6, so the extra 32 lights are shadowless.
+  Measured live after the raise (`probe_render_t07.gd`):
+  `budget_total=193 generic_budget=192`, `authored_records=914`, `instanced=192 (21.0 %)`,
+  `rooms 16 m: authored=189 | fair covered=187 (98.9 %)`,
+  `void_16m_summary: uncovered=2 spill_covered=2 true_dark=0`,
+  `void_16m_anypoint: bubbles=2 any_point_dark=0`, `T07_SUMMARY: fails=0`. The 2 remaining
+  "uncovered" bubbles are the protected-only cells whose forced gate lights are never
+  evicted, so every authored 16 m bubble is now lit.
+  **Performance proof (same binary, A/B with `TAT2_LIGHT_BUDGET`):** `build/qa/perf_probe.sh
+  1920x1080` under Xvfb, Guildhall (the only scene where the cap binds) measured
+  `fps=12.4 mean_ms=80.90` at 160 lights and `fps=12.4 mean_ms=80.71` at 193 (+32
+  shadowless lights) — no measurable cost. The Thieves' Den control loads 13 lights, so the
+  cap never binds there and its run-to-run variance (29.2 vs 25.0 FPS) is host noise, not
+  the raise. **Thermal caveat (owner-reported 2026-12-08):** this measurement host had a
+  clogged fan and a 23 W CPU power cap, i.e. severe thermal throttling, so every absolute
+  FPS figure above is a throttled lower bound, not a healthy-host result; the 160↔193
+  comparison is still valid because both arms ran throttled on the same binary. The
+  original 160-cap rationale ("~37 FPS") was measured under the same throttling, which is
+  why the cap was unnecessarily tight; re-measure on a healthy host before using any of
+  these numbers to tighten a budget again. No FPS floor exists in
+  `tools/gate_ratchet.json` (only the wrapper contract `perf_guard_contract`), so no gate
+  floor depends on the throttled figures.
+  The void census also records the sampling artifact that made `true_dark=2` look like a
+  defect at 160: the probe's single representative point is the first *authored* fixture
+  while the planner judges at the first *prioritised* one, and a 16 m bubble is a volume;
+  the additive `void_16m_anypoint` line measures the physical claim (no bubble is black at
+  any authored fixture point).
 - **#276 (probe added — Refs):** `probe_abilities_gap.gd` enumerates extracted GA/gear rows
   and dispositions the four historically invented tools as authored-backed; no removals.
 - **#225 (NOT REPRODUCED — no change):** headless repro shows the gem amount and slice

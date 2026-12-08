@@ -470,7 +470,7 @@ const LIGHT_RANGE_CEIL: float = 200.0
 
 ## --- T07 P0: fair per-room light allocation --------------------------------
 ##
-## The desktop budget is a hard node cap (MobileProfile.DESKTOP_MAX_LIGHTS = 160;
+## The desktop budget is a hard node cap (MobileProfile.DESKTOP_MAX_LIGHTS = 193;
 ## the Guildhall already runs ~37 FPS at 1080p/high per
 ## docs/reports/w1p-structural-perf-prototype.md, so the cap is NOT raised here).
 ## What changes is *how* the cap is spent.

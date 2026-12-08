@@ -547,11 +547,13 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			"six hero shadow casters",
 			"shadows=%d" % int(stats.get("hero_shadows", 0))
 		)
-		# #91 HARD_LIMIT pins (strengthening only): the fair allocation spends
-		# every generic slot on a distinct non-protected bubble until the budget
-		# runs out, so the 35 voids are the pigeonhole bound (189 cells > 159
-		# generic slots), not wasted slots. Removing this HARD_LIMIT (raising
-		# the cap, authoring a fill) must update this probe and FIDELITY_GAPS.
+		# #91 HARD_LIMIT pins. The 160-light cap left 35 voids by pigeonhole
+		# (189 cells > 159 generic slots). The owner raised the desktop cap to
+		# 193 on 2026-12-08 (desktop_max_lights), so the only cells without a
+		# fair light are the 2 "protected-only" bubbles whose lights are the
+		# never-evicted forced gate heroes. Every remaining void must be
+		# spill-covered: true_dark must be 0. A future cap change or fill must
+		# update this probe and docs/FIDELITY_GAPS.md.
 		var plan_cells: int = int(stats.get("cells", 0))
 		var plan_covered: int = int(stats.get("covered", 0))
 		var plan_forced: int = int(stats.get("forced", 0))
@@ -562,8 +564,8 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			"plan covered=%d cells=%d keep_target=%d" % [plan_covered, plan_cells, keep_target]
 		)
 		_check(
-			cells_auth.size() - covered > 0,
-			"void set is non-empty (HARD_LIMIT #91: 189 bubbles > 159 slots)",
+			cells_auth.size() - covered == 2,
+			"only the 2 protected-only bubbles lack a fair light (#91 cap 193)",
 			"uncovered=%d" % [cells_auth.size() - covered]
 		)
 		_check(
@@ -571,17 +573,18 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 			"void table agrees with the coverage count",
 			"void=%d uncovered=%d" % [void_cells.size(), cells_auth.size() - covered]
 		)
-		# #248 void-coverage (strengthening): redistribution must push most
-		# void bubbles into spill range of a kept light, leaving at most 5
-		# true-dark voids (was 19) and >= 30 spill-covered (was 16).
+		# #248 void-coverage, strengthened for the raised cap: the invariant is
+		# no longer "most voids are spill-covered" but "EVERY remaining void is
+		# spill-covered", i.e. no bubble is unlit. The any-point census in the
+		# void section above independently confirms the volume claim.
 		_check(
-			spill_covered >= 30,
-			"void spill coverage >= 30 of the void bubbles (#248)",
+			spill_covered == void_cells.size(),
+			"every remaining void bubble is spill-covered (#248)",
 			"spill=%d/%d" % [spill_covered, void_cells.size()]
 		)
 		_check(
-			void_cells.size() - spill_covered <= 5,
-			"true-dark voids reduced to <= 5 (#248)",
+			void_cells.size() - spill_covered == 0,
+			"no true-dark void remains (#248)",
 			"true_dark=%d" % [void_cells.size() - spill_covered]
 		)
 	elif map_id == "thieves_den":

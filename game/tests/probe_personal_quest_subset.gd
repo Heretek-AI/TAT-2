@@ -95,7 +95,7 @@ const STRICT_LEVELS := {
 }
 
 ## Desktop shipping budget (MobileProfile.DESKTOP_MAX_LIGHTS).
-const LIGHT_BUDGET: int = 160
+const LIGHT_BUDGET: int = 193
 ## Authored pins (producer positions; must equal the expansion anchors).
 const PIN_NOTE := Vector3(-26.8541, 28.0021, -9.4431)
 const PIN_OWL := Vector3(-31.6286, 36.4655, -43.9759)

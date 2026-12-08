@@ -73,7 +73,7 @@ func _run() -> void:
 		_finish()
 		return
 	var cap: int = int(mobile_profile.get("DESKTOP_MAX_LIGHTS"))
-	_check(cap == 160, "desktop light budget is the authored cap (160)", "budget=%d" % cap)
+	_check(cap == 193, "desktop light budget is the #91 owner-raised cap (193)", "budget=%d" % cap)
 
 	# --- 1. one light per SYSTEM, not per placement ---------------------------
 	var host := Node3D.new()

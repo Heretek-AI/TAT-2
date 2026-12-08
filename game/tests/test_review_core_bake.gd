@@ -72,7 +72,7 @@ func _run() -> void:
 	var core: Dictionary = m.get("core", {})
 	var core_subs: Array = core.get("sublevels", [])
 	_check(core_subs.size() >= 2, "4.7 core sublevels loaded in one call (%d)" % core_subs.size(), "core sublevels=%d" % core_subs.size())
-	_check(int(core.get("light_budget", 0)) == 160, "4.8 one 160-light budget", "budget=" + str(core.get("light_budget")))
+	_check(int(core.get("light_budget", 0)) == 193, "4.8 one 193-light budget", "budget=" + str(core.get("light_budget")))
 	var has_periphery: bool = false
 	for sub_v: Variant in core_subs:
 		if str(sub_v).to_lower().find("periphery") >= 0 or str(sub_v).to_lower().find("skyboxgeo") >= 0:
@@ -80,7 +80,7 @@ func _run() -> void:
 	_check(not has_periphery, "4.9 core set excludes PeripheryA/SkyboxGeo", "periphery in core: " + str(core_subs))
 	var loader_counts: Dictionary = core.get("loader_counts", {})
 	var loader_lights: int = int(loader_counts.get("light_count", -1))
-	_check(loader_lights >= 0 and loader_lights <= 160, "4.10 loader light_count <= 160 (%d)" % loader_lights, "light_count=%d" % loader_lights)
+	_check(loader_lights >= 0 and loader_lights <= 193, "4.10 loader light_count <= 193 (%d)" % loader_lights, "light_count=%d" % loader_lights)
 	var by_sub: Dictionary = m.get("by_sublevel", {})
 	_check(not by_sub.is_empty(), "4.11 manifest aggregates by review_sublevel (%d stems)" % by_sub.size(), "by_sublevel empty")
 	var tagged_stems: int = 0
@@ -121,7 +121,7 @@ func _run() -> void:
 		_check(int(counts.get("tagged", 0)) > 0, "4.20 core scene keeps review_sublevel provenance (%d nodes)" % int(counts.get("tagged", 0)), "no provenance tags")
 		_check(int(counts.get("authored_meta", 0)) == int(counts.get("nodes", -1)), "4.21 every loaded node carries review_authored_visible (%d)" % int(counts.get("authored_meta", 0)), "authored meta missing on some nodes")
 		_check(int(counts.get("hidden_visible", 0)) == 0, "4.22 authored-hidden core nodes are not visible (%d visible)" % int(counts.get("hidden_visible", 0)), "hidden node visible in core scene")
-		_check(int(counts.get("lights", 0)) <= 160, "4.23 core scene lights <= 160 (%d)" % int(counts.get("lights", 0)), "lights=%d" % int(counts.get("lights", 0)))
+		_check(int(counts.get("lights", 0)) <= 193, "4.23 core scene lights <= 193 (%d)" % int(counts.get("lights", 0)), "lights=%d" % int(counts.get("lights", 0)))
 		if inst != null:
 			inst.free()
 

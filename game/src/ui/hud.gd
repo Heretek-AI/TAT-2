@@ -3972,6 +3972,9 @@ func set_downed_display(active: bool, seconds: float) -> void:
 	var show: bool = active and seconds <= RESPAWN_DISPLAY_MAX_S + 0.001
 	downed_lbl.visible = show
 	if show:
+		# #45: the KO toasts stack above this readout when built later; the
+		# countdown must stay readable (A2: clipped behind toast).
+		downed_lbl.move_to_front()
 		# 5.0/4.0 -> 0:04, 3.0 -> 0:03, 0.0 -> 0:00 (the exact Steam window).
 		var shown: int = mini(maxi(int(ceil(seconds)), 0), 4)
 		downed_lbl.text = UIStringsScript.st_template(

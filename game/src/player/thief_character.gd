@@ -1115,6 +1115,12 @@ func _tick_post_revive(delta: float) -> void:
 ## post-revive cooldown value.
 const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFromDowned coefficient.
 func revive() -> void:
+	# #45: a revive/respawn starts level. The camera pitch lives on the head
+	# node and the KO teleport carried residual velocity; leaving either in
+	# place spawned the player pitched at the floor (A3/A4 respawn frames).
+	if head != null and is_instance_valid(head):
+		head.rotation.x = 0.0
+	velocity = Vector3.ZERO
 	is_downed = false
 	downed_timer = 0.0
 	_downed_fired = false

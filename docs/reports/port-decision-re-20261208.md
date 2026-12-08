@@ -260,6 +260,29 @@ have no authored IA; the shipped thiefsign radial is authored but unimplemented 
 
 **Verdict:** labelled decisions stand; the radial is a real authored feature still missing.
 
+## 21. Beam shader HDR card profile — AUTHORED
+
+The beam materials serialise the HDR profile the port's card shader approximates:
+
+- `MI_LightBeam_SM`: `tint`/`BaseColor` = `[5.0, 4.381, 3.516, 0.5]`,
+  `EmissiveMultiplier = 3.0`, `FadeDistance = 25.0`, `EdgeFadePower = 0.5`
+- `MI_LightBeam`: `Emissive Color = [1.0, 0.6892, 0.2661]`,
+  `Core Fresnel Emissive = 31.74`, `Brightness = 2.0`, `FadeDistance = 25.0`
+- `M_LightBeam`: `Emissive Color = [0.375, 0.2585, 0.0998]`,
+  `Core Fresnel Emissive = 10.0`
+
+**Verdict:** the HDR card values and `FadeDistance` are authored and should flow verbatim;
+the 8 % axial end-fade term is the only port-only piece.
+
+## 22. `contracts.json` overlay on a fresh checkout — GENERATED, NOT TRACKED
+
+`tools/parse_contracts.py` writes `game/data/generated/gameplay/contracts.json`, and
+`game/data/generated/` is gitignored. A fresh checkout therefore has no overlay until
+`make normalize`; the loader then falls back to the authored DT/CDT mission tables. The
+overlay is an optional generated merge, not a required tracked input.
+
+**Verdict:** as designed; nothing to fix, and the fallback path is the authored one.
+
 ## Still to check (next batches)
 
 - Guard head visuals (needs reference frames).

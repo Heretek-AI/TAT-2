@@ -417,7 +417,7 @@ gate_marker probe_turret_120_122 "$OUT/probe_turret_120_122.log" \
   --script res://tests/probe_turret_120_122.gd
 
 gate_marker probe_turret_tracking "$OUT/probe_turret_tracking.log" \
-  "TURRET_TRACKING_SUMMARY: fails=0 passed=14" \
+  "TURRET_TRACKING_SUMMARY: fails=0 passed=15" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_turret_tracking.gd
 

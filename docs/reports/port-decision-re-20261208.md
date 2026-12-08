@@ -230,6 +230,36 @@ floor rows). The authored floor/location labels live in other tables, e.g.
 **Verdict:** authored labels exist; which rows drive the AUTO floor-follow is the port
 decision, and the overlay should cite these tables rather than `ST_MapTool`.
 
+## 18. Spawn standable-search bounds — PORT_DECISION (no authored value)
+
+`mission_controller.gd:4175` (`SPAWN_STANDABLE_SEARCH_RADIUS_M = 3.0`,
+`SPAWN_STANDABLE_SEARCH_STEP_M = 0.25`) exists because the authored start floats
+~1.67 m above the room floor inside the Civic wall shell and the legacy first-hit-down snap
+parked the capsule on the wall top. No authored search radius/step exists in the dump.
+
+**Verdict:** correctly labelled port bound; nothing authored to copy.
+
+## 19. Niagara light `color_add` — AUTHORED HDR, port uses a fixed energy
+
+The light renderers serialise `color_add` values, e.g. `NS_AVAlarm` / `NS_KnockoutGas` /
+`NS_Stamina_Bomb` = (40000, 40000, 40000), `NS_StunTruncheon_Impact` = (0, 10, 10),
+`NS_Truncheon_Hit` = (0, 0, 5). The port honours the authored hue but uses one fixed
+`NIAGARA_LIGHT_ENERGY = 1.6` / `NIAGARA_LIGHT_RANGE_M = 6.0` for every system, so the
+authored *relative* intensity (40000 vs 5–10) is not carried.
+
+**Verdict:** hue authored; relative energy is a documented stand-in and could be improved
+by deriving energy from the `color_add` luminance with an explicit normalisation.
+
+## 20. Input actions — 65 authored IAs, no Pause/Pick/Split/Merge
+
+The extracted input set contains 65 `IA_*` actions (movement, abilities, interact, radial,
+tool select, weapons). It contains `IA_Ability_OpenThiefsignRadial` and
+`IA_ToolSelect_EquipVistaraDiamond`, but **no** `Pause`, `Pick`, `Split` or `Merge` action.
+The port's `PORT_DECISIONS` rows for merge/pick/split and the legacy `Pause` row therefore
+have no authored IA; the shipped thiefsign radial is authored but unimplemented in the port.
+
+**Verdict:** labelled decisions stand; the radial is a real authored feature still missing.
+
 ## Still to check (next batches)
 
 - Guard head visuals (needs reference frames).

@@ -6,6 +6,153 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
+## Wave 5 review-thread fixes — civilian cooldown, progression NaN guard, parse_settings authored_by_tier, stash device prompts, escape-name seam (2026-12-07)
+
+Branch `audit/wave2-integration-20261207` (this checkout); targeted checks only, no `make check-fast`/full gates per orchestration (long-form gates run pre-PR only). All fixes are parser-truth-preserving: extracted values flow verbatim, no new invented mechanisms.
+
+- **Civilian cooldown/scan separation (RESOLVED, review thread):** `_physics_process` reset `escalation` to `Fresh` whenever `_calm_cooldown` expired, even mid-FLEE/DOWNED (`game/src/ai/civilian_npc.gd:501-503` pre-fix). Now WANDER-only (`mode == Mode.WANDER`); FLEE/COWER/DOWNED never arm the cooldown so a stale expiry cannot clobber a newer escalation. Separately, `_scan_for_thief` no longer early-returns on `_calm_cooldown > 0.0` — cooldown decay and scan eligibility are decoupled, scans use the elevated row while the cooldown ticks. New suite `game/tests/test_review_c1_civilian_cooldown.gd` (3 checks): stale cooldown keeps FLEE=Vigilant, keeps DOWNED=Drowsy, calm WANDER still resets Fresh. Verbatim: `REVIEW_C1_CIVILIAN_COOLDOWN SUMMARY: fails=0 checks=3`.
+- **Progression loot-multiplier NaN guard (RESOLVED, review thread):** `difficulty_loot_multiplier` returned any stored numeric pair value (`game/src/core/progression.gd:284` pre-fix); a NaN/Inf in generated JSON would propagate through XP awards. Now requires `is_finite(float(pair[1]))`, matching `_number()`'s own finiteness pattern (`:162`); non-finite values fall through to the documented 3.0 fallback. No behavior change on live data. Suite `test_w9_progression.gd`: `W9_PROGRESSION SUMMARY: fails=0`.
+- **parse_settings slot_cost_port derivation (RESOLVED, review thread):** minor/major were hardcoded `{"minor": 1, "major": 3, "quest": 1}` (`tools/parse_settings.py:402` pre-fix) while `slots_ini["authored_by_tier"]` (ini `[TATLootSettings] DefaultLootSlotSize` indexed by `ETATLootType`, live `[(0, 1), (1, 1), (2, 3)]`) sat unused one screen above. Now `minor`/`major` read from `authored_by_tier`; quest keeps explicit port cost 1 (no ETATLootType member). Output byte-identical: `parse_settings: CHECK PASS (1 file(s) identical)`, `slot_cost_port: {'minor': 1, 'major': 3, 'quest': 1}`.
+- **Stash confirm device-aware prompts + result-screen cancel (RESOLVED, review thread):** `show_stash_confirm` hardcoded `[X] Deposit / [B] Cancel` (`game/src/ui/hud.gd:1470` pre-fix) while `_input` accepts KBM F/ENTER/KP_ENTER + ESC. Now `_stash_confirm_deposit_text()`/`_cancel_text()` route pad through `InputGlyphs.prompt` and KBM through `[F]`/`[ESC]` literals (single source of truth for panel + `_input`), refreshed on `device_changed` via `_refresh_stash_confirm_text()`. `show_result` now `_resolve_stash_confirm(false)` before banking so a pending callback can never fire post-payout or overlay the result. `test_wave2_lane_e.gd` D3 assertion updated to the device-aware contract (was asserting hardcoded `[X]`/`[B]` on KBM — itself the bug). Verbatim: `WAVE2_LANE_E PASS checks=33 fails=0` (pre-fix lane run: `fails=13` across D3/D8/D10/toast prompts; post-fix `fails=0`, all 33 green). Touch-only users: `mobile_touch_ui.gd` dispatches through input actions (`interact`/`pause`), which the confirm handlers already consume — no separate touch path needed; verified by code read, not a touch-device run (not verified on hardware).
+- **Escape-name active-gate seam (PARTIAL, review thread; routing unresolved):** `_endgame_escape_name()` was per-map static with no route awareness. New `mission_controller.active_escape_gate_name()` returns the first active (summoned, unexpired, uncollapsed) gate's `ST_EscapeNames` key — basement gates included — with `""` pre-summon fallback to the authored per-map row (R20: live route now resolves through `st_upper` like the fallback). LIMIT recorded: the seam returns a fixed per-map English name (`GH.secondfloor` / `OM.Secondfloor.Stairwell`) without reading the gate's route, and the HUD prefers the live value over the table lookup — route data and authored per-gate text remain unused. Suite `test_wave2_lane_c.gd`: `WAVE2_LANE_C SUMMARY: fails=0 checks=20`.
+- **Verified-against-live, no change:** S2-07 stash/HUD-confirm (headless bypass is by design — `_deposit_stash` `:640-641` keeps the direct path when no HUD seam exists; confirm coverage lives in lane_e D3 + S2-07 value assertions); stash-reach revalidation (no use consumed until confirm — correctly scoped out); lock-0 clamp (already `clampi(...,0,...)` in both `loot_container.gd:200` and `swinging_door.gd:140`; thread asked for pre-change proof testing, out of scope); co-op credit / mission-XP (`_finish_run` already passes `objectives_complete` through, `record_contract_complete` owns the gate; display-only `post_match_ui.gd` edit would be wrong).
+
+Verification (targeted only, serialized, `pgrep -a -i godot` empty before each):
+`scripts checked: 338, broken: 0`; `REVIEW_C1_CIVILIAN_COOLDOWN SUMMARY: fails=0 checks=3`; `WAVE2_LANE_E PASS checks=33 fails=0`; `WAVE2_LANE_B_SUMMARY: fails=0 checks=21`; `W9_PROGRESSION SUMMARY: fails=0`; `W10A2_CIV_SUMMARY: fails=0 passed=23 total=23`; `WAVE2_LANE_C_SUMMARY: fails=0 checks=20`; `WAVE3_CURVES_INTERP_SUMMARY: fails=0 checks=9`; `parse_settings: CHECK PASS (1 file(s) identical)`.
+- **Lane A reintegrated without reflow (2026-12-07):** Den BACK glyph fix re-applied as single-line edits after the shared-checkout bulk reflow broke string attribution (395->377 routed). Post-fix: `WAVE2_FIX_A_SUMMARY: fails=0 checks=26`, compile `339/0`, audit `399 total / 397 routed / 292 authored` (attribution intact).
+- **E2E reds root-caused to stale assertions, not regressions (2026-12-07):** full-gate `e2e` stopped at 3 fails / 308 / 311. (1) `T2-13-C` expected full-Max revive (300); authored contract is `REVIVE_MAX_FRACTION 0.3 x HealthMax` (`thief_character.gd:1116,1121`, `GE_SetPlayerAttributesAfterRecoverFromDowned`) — updated to `0.3 x max_health` (90 on the 300-Max rig). (2) `S2-07` drove `stash.interact(null)` on the live mission where the HUD opens `show_stash_confirm` and waits; the e2e now confirms via `mission_hud._resolve_stash_confirm(true)` before asserting (unit-level D3 covers the panel itself). (3) `S2-20` expected `victory` on a cleanout resolve with no objectives; the shipped D2 axis (`mission_controller.gd:331-334`, `contract_info` same split in `_on_coop_run_resolved`) is `escaped` for incomplete objectives — updated, banking/idempotency/no-credit assertions unchanged. Post-fix e2e tier: `SUMMARY: fails=0 passed=311 total=311`.
+- **Lane D reintegrated without reflow (2026-12-07):** clue-reader `InputContext` modal (`clue_reader_ui.gd`: `CLUE_READER_MODAL_ID` + LETTER-shaped disabled set, push on open / pop on close + `_exit_tree`; the `thief_character.gd:995-997` comment admitting no modal binding is now resolved). Map overlay Lane D string claims verified already-routed at HEAD (17 `st_text/st_upper` routings, vault/container/door/stash/toast per the lane's D2 evidence) — no map file change needed, reflow dropped. `WAVE2_LANE_D_SUMMARY: fails=0 checks=36`, `BATCH3_C2_MAP_CLUES_LOCKPICK PASS checks=62 fails=0`, `W4_UI_SUMMARY: fails=0 checks=47`, compile `343/0`, audit `399/397/292`.
+- **Lane B reintegrated without reflow (2026-12-07):** guard `_smoke_blocks` mission-group failover (`guard_ai.gd`, probes/external spawners with `level_ctrl == null` now resolve via the `mission` group like turret/civilian gates); sap radii split into one const per authored CDO field (Puddle Radius 200 cm vs InhibitableActorSearchRadius 150 cm); KO durations evidenced (GuardKnockoutDuration 300/180/90, civilian 60/Drowsy); astral invisibility labeled PORT_DECISION on all four gates. Body-carry investigated MISSING in both port and shipped data (no `BodyCarry`/`Carry_Body` ability in `AbilitySet_Player_Base.json` or `Gameplay/Tools/`; only `GA_CarryTargetThrow` + large-carry penalties) — GOALS G2 body-carry claim needs a producer/contract decision, recorded not fixed. `WAVE2_FIX_B_SUMMARY: fails=0 checks=22` (pre-fix lane run: `fails=9` across smoke/sap/KO/astral; post-fix `fails=0`), `WAVE2_LANE_B_SUMMARY: fails=0 checks=21`, compile `342/0`, audit `399/397/292`.
+- **Lane C reintegrated without reflow (2026-12-07):** `level_loader.gd` reverted outright (1,072+/239-, zero functional lines — pure whitespace). D7 power-gating (`turret` + `ward_zone` require-null/false semantics, verified live: 478/478 turrets `require=false` with 223 sourced; 143 wards `require=null`), D13/SF-07 turret honesty, beam/goo/ward/weather prose re-applied as compact comments. `WAVE2_FIX_C_SUMMARY: fails=0 checks=22`, compile `340/0`, audit unchanged at `399/397/292`.
+
+Not verified: `make check-fast`, `make gate-ratchet`, `build/qa/run_final_gates.sh`, E2E tiers, `runtime_smoke`, GPU captures, `make run` (no human watcher), touch hardware.
+
+## Wave 4 parser lane — GA/GE census, Niagara ParameterData decode, AnimNotify map, UMG classification (2026-12-07)
+
+Branch `feat/wave4-parser` (private-data worktree `TAT-2-wt/wave4-parser`); suite `tools/test_wave4_parser_census.py` (29 checks) + `tools/test_wave4_producers.py` (181 checks). No generic ability/effect parser or UMG layout engine was built; no ability payloads were invented.
+
+- **GA/GE census (DEFERRED with exact counts):** live extracted census is **181 `GA_*.json` + 180 `GE_*.json`** (361 dumps). The ledger-only census in `tools/parser_ignored_params.json` (`unparsed_ue_systems`) already listed all 181 GA files; this lane adds the missing sibling **`gameplay_effects` with all 180 GE files** (sorted, live-equal, pinned by both suites), with the per-constant `parse_gameplay.py` exceptions named in its reason (GE_Stamina_Regen, GE_Disguise_Cooldown/Active, GE_Melee_RangedAttack_Cooldown/Shock, GE_GrantPlayerDowned_Duration, GE_PostReviveCooldown, plus GE_HealthPickup via parse_spawners). Both systems stay `carried`: a dedicated ability-system producer with runtime consumers is still required.
+- **Niagara ParameterData (DECODED for plain types):** `ExposedParameters.SortedParameterOffsets` (byte offset/name/type) + `ParameterData` (little-endian byte list) is plainly structured. `tools/parse_vfx.py` now decodes NiagaraFloat/NiagaraInt32/NiagaraBool/Vector2f/Vector3f/NiagaraPosition/Vector4f/LinearColor defaults onto `exposed_parameters[].default` (269 of 287 offset entries across 120 systems), leaving the 18 reference/data-interface entries (Object/MaterialInterface/Texture/StaticMesh/NiagaraDataInterface*) at `default: null, default_decoded: false`. Anchors pinned in the suite: NS_SmokeBomb ParticleScale=1.0, NS_AntiStealth_TripwireEffect BeamBrightness=40.0/BeamEnd=[600,0,0], NS_LootStash Closing=true. Niagara compiled graphs/VM bytecode remain untranslated (loop duration still null for all 120 systems).
+- **AnimNotify consumption map (documented + pinned):** `anims_meta.json` carries 3,594 notifies = 1,860 classified into 17 named classes + 1,734 empty-class (name-only). Runtime consumption (`game/src/player/anim_notify.gd` + callers): only `AnimNotifyState_CombatHitbox` (95) is polled (`windows_for`/`arm`/`hit_time` defaults, via `guard_ai.gd`/`thief_character.gd`). `FOOTSTEP_CLASSES` (`AnimNotify_Footstep_Previewable_C` 1,313 + `AnimNotify_Footstep` 8) is declared in anim_notify.gd but referenced by no other game/src file — declared, not consumed. The other 14 named classes (444 notifies: AkPlayerEvent 205, ForceControllerRotation 83, TransitionToLocomotion_C 45, CombatAnimationEnd 18, CombatMontage 17, WorldInteractCamera_C 16, GameplayEvent_C 14, CombatAnimationStart 12, CombatAutoAim 11, ToolAnimationEvent_C 11, MotionWarping 5, ToolAnimationEvent state 3, PlayMontageNotify 3, FOVBoost_C 1) are unconsumed by the runtime. No payloads were invented; payload fields already in anims_meta are untouched.
+- **UMG classification (REFERENCE-ONLY):** 225 extracted `BPUI_*.json` == 225 generated `ui/layouts/*.json` (`tat2.umg/1`). No game/src file loads a `ui/layouts` path; `tools/consumer_allowlist.json` classifies `ui/layouts/**` as `blocked_on_team` (owner `ui`) and `tools/check_consumers.py` passes on that basis (its stem-literal heuristic counts 4 layouts as runtime-read — BPUI_GamepadButton/BPUI_MainMenu/BPUI_ToastWidget/BPUI_MapToolDisplay widget *names* in hand-written UI — which is why the blocked count reads 221, not 225). Building a UMG layout consumer remains the ui lane's work.
+
+Verification (targeted only; no `make check-fast`/full gates): `tools/test_wave4_parser_census.py` → `PASS: 29 checks`; `tools/test_wave4_producers.py` → `PASS: 181 checks`; `tools/parse_vfx.py` regenerated in-worktree (`Parsed 120 Niagara systems`, census `{'decoded': 269, 'undecodable': 18, 'total': 287}`; `--check` → `parse_vfx: CHECK PASS`). **Normalize needed: YES for `tools/parse_vfx.py` on the main checkout** (producer output `game/data/generated/vfx/systems.json` is gitignored; audit-baseline stamp refresh is the integrator's step — not run here).
+
+## Wave 3 parser lane — curve interp, loot slot enum, StringTable census, coverage (2026-12-07)
+
+- **`eval_curve` InterpMode (RESOLVED):** `GameData._eval_keys` now honours authored UE RichCurve modes — per-key `RCIM_Constant` hold (standalone curves), **row-level** `ERichCurveInterpMode::RCIM_*` inheritance (CurveTables; previously lerped, e.g. `CT_AIStats.GuardKnockoutDuration` read 240 at x=1.5 instead of the held 300), `RCIM_Linear` lerp, and `RCIM_Cubic` Hermite over authored `LeaveTangent`/`ArriveTangent` (zero-tangent ⇒ UE smoothstep, matching `light_probe.gd`'s own call site). Tangents/modes were already emitted by `parse_curves.py` (no producer output change; docstring corrected). No-mode keys keep the legacy lerp. Pre-fix `test_wave3_curves_interp.gd` measured `fails=4 checks=9`; post-fix `fails=0 checks=9`.
+- **Loot `slot_cost` major=3 (CONFIRMED AUTHORED):** `ETATLootType` order resolved from `tools/ue4ss/output/CXXHeaderDump/TAT_enums.hpp:600-605`: `None=0, MinorLoot=1, MajorLoot=2, MAX=3`. `DefaultGame.ini [TATLootSettings] DefaultLootSlotSize[0..2]=1/1/3` therefore authors minor=1, **major=3**; the DT `SlotSizeOverride=1` rows are the unused override (`UseSlotSizeOverride=false` everywhere). `parse_settings.py` now maps the ini array by that order (fail-closed on length mismatch), emits `authored_by_tier`, and drops the false `port_decisions.major_slot_cost` label. Quest has no enum member (`DT_LootInfo_Quest` rows are MinorLoot×15/MajorLoot×30 types); port quest-tier cost 1 is retained and labelled as such.
+- **StringTables 57 vs 54 (CENSUS ARTIFACT, no gap):** extracted carries 57 `StringTable` exports; 54 live under `tables/StringTables/`, and the other 3 are emitted by `parse_tables.py` at package-relative paths — `Gameplay/Clues/ClueSets/St_Clues_TextReplacement.json` (9 entries), `Gameplay/Loot/Data/ST_LootInfo.json` (58), `Maps/OldManor/QuestGraphs/ST_Missions_OldManor_Clues.json` (86). Generated-by-type count is 57/57; counting only the `StringTables/` directory undercounts. Pinned in `tools/test_wave3_parser.py`.
+- **Parser-coverage census extension (parse_curves DONE; tables/gameplay/vfx DEFERRED with reason):** `parse_curves.py` now emits `parser_coverage/parse_curves.json` (the #287 pattern): exactly 4 unemitted fields measured (`AdjustBrightness`/`AdjustSaturation`/`AdjustVibrance` on `C_Sky_Gradient`, `bIsEventCurve` on 3 nested BP defaults), all Tier-1 reviewed in `parser_ignored_params.json`; key/channel fields are fully copied. `parse_tables.py` (4,895 lines, 75 functions, ~15 derived emitters), `parse_gameplay.py` (23 readers over dozens of BP/DT sources) and `parse_vfx.py` (recursive Niagara struct walk) have no single consumed-field allowlist to diff against — a faithful census needs per-emitter consumed sets, a dedicated audit per producer, not a byproduct loop. Deferred to a follow-up census wave; not claimed as covered.
+
+## Wave4-visual — StateTree seam, Niagara renderer kinds, GI/exposure/IBL (2026-12-07)
+
+Targeted headless runs only on `feat/wave4-visual` (base `b2610847`); no `make`
+full gates and no GPU capture in this lane. No default was flipped in any of the
+three areas.
+
+- **StateTree — writer spike audited against the hand FSM; no emitter wired, no
+  promotion.** Census re-measured by `test_w9p4_statetree.gd`
+  (`W9P4_STATETREE_SUMMARY: fails=0 checks=214`):
+  `authored=17 emitted=1 unemitted=16 enter=3 transition=89 total=92`.
+  The one live emitter remains `StateTreeEvent.StimChange` from
+  `guard_ai._hear()` (labelled PORT INFERENCE in `statetree/events.gd`).
+  `test_w9p4_shadow.gd` (`fails=0 checks=65`) re-proves shadow is inert
+  (`off_sig == shadow_sig`, `dev_off_shadow=0.000000000`) and that the writer
+  spike diverges (`dev_patrol=0.255`, `writer_moves=221 writer_advances=2
+  writer_holds=18 writer_step_max=0.0213`).
+  Writer-vs-FSM blockers (measured in `writer_spike.gd` vs `guard_ai.gd`
+  `_move_ai`/`_patrol_service_waypoint`): (a) straight-line steering, no
+  `NavSteering.step_towards` fail-closed behaviour at closed doors/walls;
+  (b) no authored `WaitSeconds` dwell and no authored facing yaw;
+  (c) non-NEUTRAL alertness holds position — the writer replaces `_move_ai`
+  wholesale (`guard_ai.gd:1669`), so SUSPICIOUS/ALERTED/SEARCH/COMBAT movement
+  is lost, not delegated; (d) hardcoded `9.8` gravity instead of the guard's
+  own; (e) only `ST_Patrol` `Move To Point`/`Move To Broken Point` drive
+  movement, and no smart-object/EQS/VO/alarm path exists.
+  Unemitted tags and the exact blocker per group (gate counts from
+  `guard_behavior.json`; producer evidence from `build/qa/w9/p4-re-statetree.md`
+  §4.3–4.4 and the raw `extracted/json/AI/StateTrees/**` dump):
+  `TargetChange` ×48 — producer is the native targeting component (not in the
+  dump; "almost certainly" only), and the port has no targeting-group/knowledge
+  subsystem, so mapping "spotted" → `TargetChange` would be a new inference;
+  `GameplayTagChange` ×10 — a controller tag listener exists in the dump, but
+  no per-gate tag value is serialised and port FSM states are not gameplay tags;
+  `ReactionRoleChange` ×4 (2 enter + 2 transition) — payload struct
+  `TATAITargetingEvent_ReactionRoleChanged` is proven, but the port's
+  `ReactionRoles` has no such payload/extraction task; `DistractionEvent` ×2 —
+  payload proven, but `STT Distraction Smart Objects`/EQS distraction consumer
+  absent; `ConversationEvent` ×2 + `ConversationEvent.Response` ×1 — send
+  sites `ST_Guard[70]`/`[77]` are proven, yet `TargetNPC` is null in the
+  template (bound from the conversation event) and the port has neither a
+  conversation system nor a cross-NPC runner registry (`civilian_npc.gd` has
+  no shadow runner at all); `ShareTarget` ×1 — send site
+  `ST_Subtree_Flee[14]` proven, `TargetNPC`/`TargetToShare` likewise bound and
+  unimplemented; `SharePartnerLost` ×1, `Civilian.Flee` ×1, `ClueChange` ×1 —
+  civilian trees with no civilian runner; lockdown tags ×5
+  (`LockdownEvent`, `AbandonLockdown`, `LockdownHoldPosition`,
+  `LockdownNewAlarmGuard` ×2, `LockdownGuardLeaving`) — no lockdown/alarm-guard
+  registry in the port; `ReactionEventEnd` ×1 — no standby-reaction registry.
+  Promotion therefore stays blocked on, in order: a targeting/knowledge/event
+  bus, writer nav+dwell+yaw parity, and non-NEUTRAL delegation. Defaults
+  unchanged: `TAT2_STATETREE=off`, `patrol` fails closed without
+  `TAT2_STATETREE_WRITER=on`.
+- **Niagara renderer kinds — census plumbing fixed (CODE); per-kind deferral
+  unchanged and now measurable.** `niagara_library.gd` dropped the producer's
+  `renderer_kinds` when building its runtime record, so the loader's
+  `niagara_fallback_<kind>` census (`level_loader.gd` `_spawn_level_niagara`)
+  silently stayed at zero for every kind. The field is now carried verbatim
+  (`tools/parse_vfx.py:316` emits sorted distinct renderer types).
+  Regression added to `test_r1_niagara_status.gd`: pre-fix
+  `R1_NIAGARA FAIL checks=29 fails=1` (all 37 placed systems dropped the
+  field), post-fix `R1_NIAGARA PASS checks=29 fails=0`;
+  `probe_niagara.gd` still `NIAGARA_PROBE PASS`.
+  Placed census (37 systems, 3,695 placements; one count per placement per
+  distinct kind, as the loader counts): `sprite` 3,439 placements / 31 systems
+  (full: authored sprite when mask-acceptable, else procedural falloff);
+  `mesh` 789 / 14 (billboard tint only, mesh shape not instanced);
+  `ribbon` 521 / 7 (single tinted quad, no trail sim); `light` 156 / 4
+  (none spawned — no budget-exempt VFX lights); `component` 15 / 1 (billboard,
+  needs parent sim context); `decal` 0 placed (2 catalogue systems).
+  `NS_WardZone_Shards` (80 placements) has `renderer_kinds=[]` and zero
+  catalogue renderers, so it censuses nothing and keeps the tint/size fallback.
+  No authored-sprite fallback improvement was made for mesh/ribbon: their
+  `sprite_texture` is the material's normal/albedo pick, not a billboard
+  sprite — e.g. placed mesh-only `NS_Moth` (30) carries `T_Moths_N.png`
+  (`texture_slot=normal`) and `NS_Chimney_Plane` (6) carries
+  `T_ChimneyPipesA_D.png` (`albedo`); binding either as a quad would be
+  invented imagery. Catalogue totals (120 systems by kind): sprite 98,
+  mesh 41, ribbon 21, light 16, decal 2, component 1.
+- **GI / exposure / IBL — annotations verified, defaults NOT flipped;
+  capture-proof checklist recorded.** GI (`weather_profile.gd` `gi_mode()`):
+  default `ssil`, `TAT2_GI=off|ssil|sdfgi` opt-in; `sdfgi` is annotated
+  unmeasured on the 60 FPS desktop gate and the authored
+  `LumenDiffuseColorBoost` is not emitted by the producer yet; SSAO default ON,
+  `TAT2_AO=off` is a diagnostic A/B switch only. Exposure
+  (`auto_exposure.gd`): default `fixed`, `TAT2_AEM=fixed|model|meter`; the
+  meter attaches only under `meter` and is NAN headless — verified by
+  `probe_auto_exposure.gd` (`AEM_PROBE: fails=0 passed=77`). IBL
+  (`cubemap_loader.gd`): default `off`, `TAT2_IBL=ambient` measured energy
+  `0.001540` vs the `0.16` flat substitute (darkens interiors by design) —
+  verified by `probe_cubemap.gd` (`CUBEMAP_PROBE: fails=0 passed=51`).
+  Serialized capture proof still required before any flip (one Xvfb/GPU job at
+  a time, `pgrep -a -i godot` empty first, never wrap `run_final_gates.sh` in
+  an outer flock):
+  1. Baseline capture at a fixed pose with all levers unset; record mean/p50/
+     p95/%dark against the same-pose Steam reference frame.
+  2. One lever at a time at the identical pose/light/time (warm-up frames
+     discarded): `TAT2_GI=sdfgi`, `TAT2_GI=off`, `TAT2_AO=off`,
+     `TAT2_IBL=ambient`, `TAT2_AEM=model`, then `TAT2_AEM=meter` allowing the
+     ~20 s adaptation and logging the `TAT-2 AEM meter:` residual lines.
+  3. Per capture record image stats plus frame-time cost (`sdfgi` and the
+     meter must pass the desktop perf gate, not just look better).
+  4. Flip a default only if a lever beats baseline on pre-registered criteria
+     and passes perf; otherwise keep the default. Quote verbatim logs.
+  5. After any flip, rerun `probe_cubemap.gd`, `probe_auto_exposure.gd`,
+     `probe_render_t07.gd` and the script-compile check.
+  Status: **not verified by GPU capture in this lane** (no GPU captures by
+  dispatch); annotations and headless probes only.
+
 ## Steam Full-Mission Reference Findings (`clip_20261203_steam_full`, 2026-12-03)
 
 Ground-truth ingest of the `37:35.75` official Steam `Vault Heist` (`Steal Warburg Effigy`, build `1.5.148559`) playthrough in `docs/reference/clip_20261203_steam_full/` (`110` keyframes `KF001`–`KF110`, `40` contiguous segments `S01`–`S40`). Key port discrepancies verified against `game/src/` (full detail in `docs/reference/clip_20261203_steam_full/PORT_FINDINGS.md`):
@@ -2403,3 +2550,39 @@ capture in this lane (pixel re-score unverified).
 NOTE (PR #309): bubble (0,0,0) (Guildhall_Vault_CeremonialChambers) moved
 direct->spill (nearest kept light 16.1 m, radius 24.0 m, excess -7.9 m);
 true_dark 19->2; revisit if a slot frees.
+
+## Wave2 Adversarial Audit (2026-12-07, integration `audit/wave2-integration-20261207`)
+
+Fixed and integrated (targeted pre/post suites green; full gates run once pre-PR):
+- D1/D6 authored revive 0.3xMax + zero climb stamina burn (`937d9910`).
+- D15/D4 civilian sight escalation rows + guard 3-bar alert fan (`ee0387e8`).
+- D2/D11/D16 escaped-unsuccessful axis, KO compass POIs, difficulty loot multiplier (`9bebf6af`).
+- D3/D8/D9/D10 stash confirm panel, lockpick L0/one-press, clue verbatim preference, pound-free stash toast (`e819f98e`); suites 202-204 scheduled, stale B2/C2 expectations updated to shipped-verbatim values with Rule-3 proof.
+
+Explicitly deferred (parser/visual HIGH findings; do not claim parity):
+- Parser: generic GA/GE parser absent (105 abilities hand-copied per-constant); Niagara graphs untranslated (ParameterData names only); AnimNotify payloads name-only (1,734) and BlendSpace/AnimBP unparsed; UMG layouts parsed-not-consumed (225 widgets, 0 runtime consumers); StateTree shadow-only (1/17 emitters live); materials 1,132 params passed through unused; collision convex index_data excluded; eval_curve always-lerp ignoring InterpMode; parser_coverage census only 2/30 producers; StringTables 57 census vs 54 generated unexplained.
+- Visual: authored Xbox glyph sheet unused (procedural badges, #338); toast panel reconstruction; endgame gold door banner PORT COPY; 14 untextured exact-white tints; exposure AEM opt-in vs fixed 1.15 default; IBL off default; GI bubble budget substitute (#91 HARD_LIMIT stands); volumetric cone port-authored vs KF074 gradient; smoke warm-rim tint; Niagara billboard collapse (#279); fog port scales; lockpick stand-in hands.
+These require producer/runtime work beyond this audit-fix PR and must not be described as shipped parity until implemented with probes.
+
+## Wave3 Visual (2026-12-07, lane `feat/wave3-visual`)
+
+Closed in-lane (targeted suites fail-pre -> post; see commit):
+- Xbox pad glyphs now crop the authored sheet regions
+  (`S_Controller_Xbox_*` BakedSourceUV into `T_Icon_Controls_XBox`, 12 distinct
+  sprites / 14 DT rows) via `InputGlyphs.XBOX_SPRITE_REGIONS`; procedural
+  badges remain only as the missing-sheet fallback (PORT_DECISION #338 label
+  retained at the definition in `input_glyphs.gd`).
+- Endgame door banner: invented PORT COPY removed; banner now shows only the
+  routed authored escape name (`ST_EscapeNames` via `_endgame_escape_name`)
+  plus the MM:SS countdown. No authored banner row exists (ST_Toasts carries
+  only MatchEnd_5m..2m threshold toasts).
+- Smoke `warm_rim` neutralized to strength 0 at the neutral body tint
+  (KF042 opaque grey-white plume; authored materials are MSM_Unlit);
+  alpha ceiling 0.95 unchanged.
+
+Explicitly deferred (do not flip blindly):
+- Exposure/IBL defaults unchanged (`TAT2_AEM=fixed` 1.15, `TAT2_IBL=off`).
+  AEM model/meter and IBL ambient enablement need serialized GPU capture
+  proof of adapted exposure / IBL ambient in the relevant maps; annotated
+  DEFERRED at `auto_exposure.mode()` and `cubemap_loader.mode()`. Full-gate
+  and GPU-capture verification were not run in this lane.

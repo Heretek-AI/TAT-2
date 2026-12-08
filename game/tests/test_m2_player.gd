@@ -464,8 +464,11 @@ func _run() -> void:
 	_check((not stone_climb) and stone_rejected and stone_still and is_equal_approx(stam_after_stone, 260.0),
 		"M2.6b Stone wall (no surface meta) rejects the climb with no stamina burn",
 		"M2.6b Stone climbed (issue #92): ledge_box=" + str(stone_climb) + " rejected=" + str(stone_rejected) + " still=" + str(stone_still) + " stam=260->" + str(stam_after_stone))
-	_check(lattice_t1 and lattice_t2 and lattice_detach and stam_after < stam_before and climb_vel_ok,
-		"M2.6c Lattice climbs at dash speed with stamina burn, then detaches past the 0.1 s dash",
+	# Wave2 Lane A / authored CT_StaminaSystem: Climb.Base burns 0/s, so the
+	# Lattice climb detaches past the dash window with stamina unchanged.
+	# (Former expectation of burn pinned the invented 5.0/s fallback.)
+	_check(lattice_t1 and lattice_t2 and lattice_detach and is_equal_approx(stam_after, stam_before) and climb_vel_ok,
+		"M2.6c Lattice climbs at dash speed with zero stamina burn, then detaches past the 0.1 s dash",
 		"M2.6c Lattice failed: t1=" + str(lattice_t1) + " t2=" + str(lattice_t2) + " detach=" + str(lattice_detach) + " stam=" + str(stam_before) + "->" + str(stam_after) + " vy=" + str(player.velocity.y))
 	_check(rawtag_climbed and ivy_t1 and ivy_t2 and ivy_t3 and ivy_t4 and ivy_slow_ok and pipe_rejected,
 		"M2.6d SurfaceType12 tag climbs, Ivy sustains 1.25 m/s past the dash, MetalPipe rejects",

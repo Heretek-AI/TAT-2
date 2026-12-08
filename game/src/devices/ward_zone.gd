@@ -56,6 +56,7 @@ var params: Dictionary = {}
 var zone_size_m: Vector3 = Vector3(0.3, 3.5, 1.0)
 var zone_center_m: Vector3 = Vector3(0.0, 1.75, 0.0)
 var initially_active: bool = false
+## Stacking honesty (audit-20261207): ward slows do NOT stack multiplicatively; re-entry overwrites and refreshes the 6 s timer.
 var slow_multiplier: float = 0.25
 var slow_seconds: float = 6.0
 var magic_damage: float = 50.0
@@ -128,7 +129,8 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	power_required = (req_v as bool) if req_v is bool else (power.get("source", null) != null)
+	# D7 (audit-20261207): ward BPs author no require key (require=null on all 63+80), so null reads ungated; only explicit true gates.
+	power_required = bool(req_v) if req_v is bool else false
 	shattered = false
 	_inside = false
 	_immunity = 0.0

@@ -231,26 +231,36 @@ func eval_curve(table_name: String, row_name: String, x: float, fallback: float 
 	var row: Variant = (tbl as Dictionary).get(row_name)
 	if row == null or not (row is Dictionary):
 		return fallback
-	return _eval_keys((row as Dictionary).get("Keys", []), x, fallback)
+	return _eval_keys((row as Dictionary).get("Keys", []), x, fallback, str((row as Dictionary).get("InterpMode", "")))
+
+
+## Normalises an authored InterpMode token: standalone-curve keys carry the
+## bare ``RCIM_*`` name, CurveTable rows carry ``ERichCurveInterpMode::RCIM_*``.
+func _interp_mode_name(raw: String) -> String:
+	var idx: int = raw.rfind("::")
+	return raw.substr(idx + 2) if idx >= 0 else raw
 
 
 ## Shared key evaluator for the CurveTable cache and the standalone curve index.
 ## UE stores InterpMode on the key that STARTS a segment:
 ##   * RCIM_Constant holds that key's value until the next key's time
 ##     (Curve_AI_HeightDifferenceToStrengthMultiplier needs this: 1.0 across
-##     2.0..3.0 m, then 0.0),
-##   * RCIM_Linear / RCIM_Cubic keep the port's lerp. Cubic tangents are not
-##     reconstructed here; a 2-key zero-tangent cubic (UE's smoothstep) is
-##     reproduced at its own call site (light_probe.gd), not silently here.
-## PORT_DECISION (TAT-2 #140): the RCIM_Constant hold, the clamp-to-first /
-## clamp-to-last edges and the lerp between keys are port inference over cooked
-## CurveTable keys, not engine spec. Authored citation: the shipped
-## Curve_AI_HeightDifferenceToStrengthMultiplier row is exactly
-## {Time 2.0, Value 1.0, RCIM_Constant} -> {Time 3.0, Value 0.0, RCIM_Linear}
-## (game/data/generated/tables/AI/Alertness/...json) — the hold-then-fall the
-## evaluator reproduces. Suite 65 pins the hold, the edges and the fallback
-## paths as unit cases; a curve with no InterpMode keeps the old lerp.
-func _eval_keys(keys_v: Variant, x: float, fallback: float) -> float:
+##     2.0..3.0 m, then 0.0; CT_AIStats.GuardKnockoutDuration carries the mode
+##     at row level instead of per key),
+##   * RCIM_Linear lerps between keys,
+##   * RCIM_Cubic is the UE Hermite spline over the authored LeaveTangent of
+##     the starting key and ArriveTangent of the ending key (a zero-tangent
+##     2-key cubic reduces to UE smoothstep; light_probe.gd keeps its own
+##     call site, which computes the same shape).
+## A key with no InterpMode inherits the row-level mode (CurveTables author
+## the mode on the row, keys carry only Time/Value); with neither, the legacy
+## lerp is kept. Weighted tangents (RCTWM_Weighted) scale the tangent by its
+## authored weight, matching UE; every shipped key is RCTWM_WeightedNone.
+## PORT_DECISION (TAT-2 #140): the clamp-to-first / clamp-to-last edges are
+## port inference over cooked keys. Suite 65 pins the per-key constant hold,
+## the edges and the fallback paths; test_wave3_curves_interp pins the
+## row-level hold and both cubic shapes against authored keys.
+func _eval_keys(keys_v: Variant, x: float, fallback: float, row_mode: String = "") -> float:
 	if not (keys_v is Array):
 		return fallback
 	var keys: Array = keys_v as Array
@@ -269,11 +279,39 @@ func _eval_keys(keys_v: Variant, x: float, fallback: float) -> float:
 		if x <= t1:
 			if is_equal_approx(t0, t1):
 				return v1
-			if str(ka.get("InterpMode", "")) == "RCIM_Constant" and x < t1:
+			var mode: String = _interp_mode_name(str(ka.get("InterpMode", "")))
+			if mode == "":
+				mode = _interp_mode_name(row_mode)
+			if mode == "RCIM_Constant" and x < t1:
 				return v0
+			if mode == "RCIM_Cubic":
+				return _eval_cubic_segment(ka, kb, t0, v0, t1, v1, x)
 			return lerpf(v0, v1, (x - t0) / (t1 - t0))
 	var last: Dictionary = keys[-1]
 	return float(last.get("Value", fallback))
+
+
+## UE RichCurve cubic segment: Hermite spline through (t0, v0) with the
+## starting key's LeaveTangent and (t1, v1) with the ending key's
+## ArriveTangent, tangents in value-per-time units.
+func _eval_cubic_segment(ka: Dictionary, kb: Dictionary, t0: float, v0: float, t1: float, v1: float, x: float) -> float:
+	var dt: float = t1 - t0
+	if is_equal_approx(dt, 0.0):
+		return v1
+	var s: float = (x - t0) / dt
+	var m0: float = float(ka.get("LeaveTangent", 0.0))
+	if str(ka.get("TangentWeightMode", "")) == "RCTWM_Weighted":
+		m0 *= float(ka.get("LeaveTangentWeight", 0.0))
+	var m1: float = float(kb.get("ArriveTangent", 0.0))
+	if str(kb.get("TangentWeightMode", "")) == "RCTWM_Weighted":
+		m1 *= float(kb.get("ArriveTangentWeight", 0.0))
+	var s2: float = s * s
+	var s3: float = s2 * s
+	var h00: float = 2.0 * s3 - 3.0 * s2 + 1.0
+	var h10: float = s3 - 2.0 * s2 + s
+	var h01: float = -2.0 * s3 + 3.0 * s2
+	var h11: float = s3 - s2
+	return h00 * v0 + h10 * dt * m0 + h01 * v1 + h11 * dt * m1
 
 
 # ---------------------------------------------------------------------------

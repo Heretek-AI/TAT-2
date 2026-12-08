@@ -288,7 +288,7 @@ Status is a curated read of the port source, not a runtime measurement. `grep hi
 | Forced agro | `Forced Agro` | **missing** | `forced.?agro` → 0 in `game/src/ai/guard_ai.gd` | no forced-target branch |
 | Post-revival / post-smoke search | `Post-Revival Behavior / Post-Smoke Behavior` | **missing** | `Post-Revival|Post-Smoke` → 0 in `game/src/ai/guard_ai.gd` | no behaviour hook after a revive or after smoke clears |
 | Civilian clue giving (ST_ClueGiving) | `Clue Giving` | **missing** | `clue` → 2 in `game/src/ai/civilian_npc.gd` | civilian only idles/wanders |
-| Civilian cower / flee (ST_TriggerFlee_Civilian, ST_Subtree_Flee) | `Trigger Flee / Flee Behavior` | **missing** | `flee|cower` → 41 in `game/src/ai/civilian_npc.gd` | no cower or flee path in the civilian |
+| Civilian cower / flee (ST_TriggerFlee_Civilian, ST_Subtree_Flee) | `Trigger Flee / Flee Behavior` | **missing** | `flee|cower` → 44 in `game/src/ai/civilian_npc.gd` | no cower or flee path in the civilian |
 
 ## Missing branches
 

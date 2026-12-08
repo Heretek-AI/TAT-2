@@ -39,6 +39,7 @@ const FALLBACK_HEALTH: float = 150.0
 ## 11 m range (AttenuationRadius 1100 cm), 0.523 m forward / 0.194 m up.
 ## bToggleLight=true: the lamp is dark when the trap is off, dead or
 ## unpowered (CDO LightColor 00000000).
+## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000 off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing); VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white, crimson alert shift and per-shot cyan arc are PORT_DECISION stand-ins around the authored lamp.
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
@@ -249,7 +250,8 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	power_required = (req_v as bool) if req_v is bool else (power.get("source", null) != null)
+	# D7 (audit-20261207): authored require is class-CDO (_requirePowerSource: false); runtime census 478/478 require=false, 223 sourced. Explicit false fires regardless of supply; only explicit true gates, null (unset) reads ungated.
+	power_required = bool(req_v) if req_v is bool else false
 	_build()
 	_sync_cone_geometry()
 	_update_light_state()

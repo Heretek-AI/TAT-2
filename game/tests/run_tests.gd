@@ -8248,6 +8248,16 @@ func _initialize() -> void:
 		["198", "Bughunt M08 postmatch/HUD (#379,#380,#387,#388,#389,#390)", "res://tests/test_bughunt_m08_postmatch_hud.gd", "M08_SUMMARY: fails=0"],
 		["199", "Bughunt M09 VFX/net/den (#357,#384,#385,#98)", "res://tests/test_bughunt_m09_vfx_net_den.gd", "M09_SUMMARY: fails=0"],
 		["200", "Bughunt M10 render/beams (#355,#356,#239,#313)", "res://tests/test_bughunt_m10_render_beams.gd", "M10_SUMMARY: fails=0"],
+		["201", "Wave2 Lane C (D2 escaped-unsuccessful axis, D11 KO compass POIs, D16 difficulty loot multiplier)", "res://tests/test_wave2_lane_c.gd", "WAVE2_LANE_C_SUMMARY: fails=0"],
+		["202", "Wave2 Lane A (authored 0.3x revive, zero climb stamina burn)", "res://tests/test_wave2_lane_a.gd", "WAVE2_LANE_A_SUMMARY: fails=0"],
+		["203", "Wave2 Lane B (civilian sight escalation, guard alert fan)", "res://tests/test_wave2_lane_b.gd", "WAVE2_LANE_B_SUMMARY: fails=0"],
+		["204", "Wave2 Lane E (stash confirm/toast, clue verbatim, lockpick L0/one-press)", "res://tests/test_wave2_lane_e.gd", "WAVE2_LANE_E PASS"],
+		["205", "Wave3 parser (eval_curve InterpMode Constant/Cubic/Linear)", "res://tests/test_wave3_curves_interp.gd", "WAVE3_CURVES_INTERP_SUMMARY: fails=0"],
+		["206", "Review C1 civilian cooldown/scan separation", "res://tests/test_review_c1_civilian_cooldown.gd", "REVIEW_C1_CIVILIAN_COOLDOWN SUMMARY: fails=0"],
+		["207", "Wave2 fix A Den BACK glyphs (KF012/KF019/KF021/KF030)", "res://tests/test_wave2_fix_a_den_glyphs.gd", "WAVE2_FIX_A_SUMMARY: fails=0"],
+		["208", "Wave2 fix B AI smoke/sap/KO/astral (D7/sight-hearing)", "res://tests/test_wave2_fix_b.gd", "WAVE2_FIX_B_SUMMARY: fails=0"],
+		["209", "Wave2 fix C turret/beam/goo/ward/weather honesty (D7/D13)", "res://tests/test_wave2_fix_c_turret_devices.gd", "WAVE2_FIX_C_SUMMARY: fails=0"],
+		["210", "Wave2 fix D clue modal + vault/map/postmatch strings", "res://tests/test_wave2_fix_d.gd", "WAVE2_LANE_D_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

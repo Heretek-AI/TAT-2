@@ -288,8 +288,10 @@ var clue_toast_lbl: Label
 ## H-H15: token arming the cancellable clue-toast hide (see _arm_clue_toast_hide).
 var _clue_toast_token: int = 0
 var downed_lbl: Label
-## Steam knockout loop (SF-01, #333): skull death counter beside the compass
-## (KF056) + hold-to-respawn prompt (KF055/KF068) + safe-room block line.
+## Steam knockout loop (SF-01, #333): per-KO compass skull POI markers
+## (BP_KOIndicator, KF056) + hold-to-respawn prompt (KF055/KF068) +
+## safe-room block line. `skull_lbl` is the retired counter label, kept
+## hidden: shipped presentation is one POI marker per death, not `☠ xN`.
 var skull_lbl: Label
 var respawn_lbl: Label
 var respawn_block_lbl: Label
@@ -417,6 +419,7 @@ var _crank_prompt_lbl: Label
 # Compass PoIs
 var _compass_poi_layer: Control
 var _compass_poi_pool: Array[TextureRect] = []
+var _compass_ko_pool: Array[Label] = []
 var _poi_gold_tex: AtlasTexture
 var _poi_teal_tex: AtlasTexture
 # Safe-room (safe house) marker shown on the Guildhall contract HUD only when
@@ -499,6 +502,12 @@ var _stashed_value_seen: int = 0
 ## green. Frame-stamped (not a bool) so a stale arm can never suppress a later
 ## unrelated shrink.
 var _stash_value_toast_frame: int = -1_000_000
+## Wave2 Lane E D3: stash confirm gate (opened by loot_container before
+## LootStash.deposit_all; pad [X] deposits, pad [B] cancels).
+var _stash_confirm_root: Control = null
+var _stash_confirm_lbl: Label = null
+var _stash_confirm_active: bool = false
+var _stash_confirm_callback: Callable = Callable()
 ## Lane B2 (#335): live extraction -> spectate -> loading widgets on the
 ## result panel. Hidden unless a live mission escape shows them.
 var _spectate_box: VBoxContainer = null
@@ -1333,9 +1342,12 @@ func _setup_authored_toast() -> void:
 	if gs != null and gs.has_signal("knockout_count_changed"):
 		if not gs.is_connected("knockout_count_changed", set_knockout_count):
 			gs.connect("knockout_count_changed", set_knockout_count)
-	# H-C05.2: seed the skull from the live run state. Without this a HUD built
-	# after a KO (respawn/rebuild) shows no skull until the next knockout even
-	# though GameState.knockout_count already counts the run's KOs.
+	if gs != null and gs.has_signal("knockout_positions_changed"):
+		if not gs.is_connected("knockout_positions_changed", set_knockout_positions):
+			gs.connect("knockout_positions_changed", set_knockout_positions)
+	# H-C05.2 (D11): a HUD built after a KO (respawn/rebuild) seeds from the
+	# live run state. The compass reads GameState.knockout_positions every
+	# frame, so seeding only retires the old counter label here.
 	if gs != null:
 		var seeded_v: Variant = gs.get("knockout_count")
 		if seeded_v != null:
@@ -1442,6 +1454,114 @@ func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
 	if _toast != null and _toast.has_method("show_stash_value_changed"):
 		return _toast.call("show_stash_value_changed", delta_value, total_value) as Dictionary
 	return { "shown": false }
+
+
+## Wave2 Lane E D3: stash confirm panel. Shows Cash in Hand (depositable
+## carried value) and Stashed (banked value) plus a device-aware keycap line
+## (KBM: live jump/cancel keys; pad: [X]/[B]). Returns false if unbuildable.
+func show_stash_confirm(cash_in_hand: int, stashed: int, on_confirm: Callable) -> bool:
+	_ensure_stash_confirm_built()
+	if _stash_confirm_root == null or _stash_confirm_lbl == null:
+		return false
+	_stash_confirm_callback = on_confirm
+	_stash_confirm_lbl.text = "%s: %s\n%s: %s\n%s    %s" % [
+		UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "Cash in Hand"),
+		GameState.format_thousands(cash_in_hand),
+		UIStringsScript.loc("Stashed"),
+		GameState.format_thousands(stashed),
+		_stash_confirm_deposit_text(),
+		_stash_confirm_cancel_text()]
+	_stash_confirm_active = true
+	_stash_confirm_root.visible = true
+	return true
+
+
+## Device-aware stash confirm verbs: pad keeps the authored [X]/[B] action
+## glyphs, KBM re-keys with the live jump/cancel bindings. Touch: the mobile
+## Use button dispatches InputEventAction("interact") with no keycode (see the
+## joypad-block action catch in _input), so touch deposits via the interact
+## action; no touch Cancel exists (mobile has no cancel action — its pause
+## button toggles the pause menu), so touch cancellation stays KBM/pad-only.
+## Single source of truth for the panel text and the _input key handling.
+func _stash_confirm_deposit_text() -> String:
+	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
+		return InputGlyphs.prompt("interact", UIStringsScript.loc("Deposit"))
+	return "[F] %s" % UIStringsScript.loc("Deposit")
+
+
+func _stash_confirm_cancel_text() -> String:
+	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
+		# B, not MENU: the confirm handler accepts JOY_BUTTON_B (review R19); prompt("pause")
+		# renders the Start glyph.
+		return "[%s] %s" % [
+			InputGlyphs.key_label("Gamepad_FaceButton_Right"),
+			UIStringsScript.loc("Cancel"),
+		]
+	return "[ESC] %s" % UIStringsScript.loc("Cancel")
+
+
+## Refresh the confirm keycap line on a device swap while the panel is open.
+func _refresh_stash_confirm_text() -> void:
+	if not _stash_confirm_active or _stash_confirm_lbl == null:
+		return
+	var lines: PackedStringArray = _stash_confirm_lbl.text.split("\n")
+	if lines.size() < 3:
+		return
+	lines[2] = "%s    %s" % [_stash_confirm_deposit_text(), _stash_confirm_cancel_text()]
+	_stash_confirm_lbl.text = "\n".join(lines)
+
+
+func is_stash_confirm_open() -> bool:
+	return _stash_confirm_active and _stash_confirm_root != null and _stash_confirm_root.visible
+
+
+func stash_confirm_text() -> String:
+	return _stash_confirm_lbl.text if _stash_confirm_lbl != null else ""
+
+
+func _resolve_stash_confirm(confirmed: bool) -> void:
+	if not _stash_confirm_active:
+		return
+	_stash_confirm_active = false
+	if _stash_confirm_root != null:
+		_stash_confirm_root.visible = false
+	var cb: Callable = _stash_confirm_callback
+	_stash_confirm_callback = Callable()
+	if confirmed and cb.is_valid():
+		cb.call()
+
+
+func _ensure_stash_confirm_built() -> void:
+	if _stash_confirm_root != null:
+		return
+	_stash_confirm_root = Control.new()
+	_stash_confirm_root.name = "StashConfirmPanel"
+	_stash_confirm_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stash_confirm_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.visible = false
+	add_child(_stash_confirm_root)
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.006, 0.010, 0.022, 0.56)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.add_child(dim)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stash_confirm_root.add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 8, Color(0.025, 0.052, 0.070, 0.92), 18),
+	)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(panel)
+	_stash_confirm_lbl = Label.new()
+	_stash_confirm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stash_confirm_lbl.add_theme_font_size_override("font_size", 17)
+	_stash_confirm_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
+	_stash_confirm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_stash_confirm_lbl)
 
 
 ## RE-L/C5-03: the world-space loot Label3D (font 28, no panel) is port
@@ -1582,6 +1702,8 @@ func _on_input_device_changed(_device: String) -> void:
 	# without this a pad player keeps reading [LMB] after the swap.
 	if _crank_prompt_lbl != null:
 		_crank_prompt_lbl.text = _crank_prompt_text()
+	# Stash confirm keycap line follows the device too ([F]/[ESC] <-> [X]/[B]).
+	_refresh_stash_confirm_text()
 	_refresh_letter_continue_text()
 
 
@@ -1600,6 +1722,10 @@ func _exit_tree() -> void:
 			and gs.has_signal("knockout_count_changed")
 			and gs.is_connected("knockout_count_changed", set_knockout_count)):
 		gs.disconnect("knockout_count_changed", set_knockout_count)
+	if (gs != null
+			and gs.has_signal("knockout_positions_changed")
+			and gs.is_connected("knockout_positions_changed", set_knockout_positions)):
+		gs.disconnect("knockout_positions_changed", set_knockout_positions)
 	# H-C05.2: every signal connected in _setup_authored_toast must be released
 	# here; carried_loot_changed / vault_opened were left attached.
 	if (gs != null
@@ -2582,7 +2708,23 @@ func _lockpick_prompt_text() -> String:
 	var pad: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
 	var crack_key: String = InputGlyphs.bracket("interact") if pad else "[" + InputGlyphs.key_label("SpaceBar") + "]"
 	var cancel_key: String = InputGlyphs.bracket("crouch") if pad else "[" + InputGlyphs.key_label("Escape") + "]"
-	return UIStringsScript.st_upper("ST_GeneralUI","Term.Press","Press") + " " + crack_key + " " + UIStringsScript.st_upper("ST_Lockpicking","Lockpicking.Prompt.Interact","to Crack") + "   ·   " + UIStringsScript.st_upper("ST_GeneralUI","Term.Press","Press") + " " + cancel_key + " " + UIStringsScript.st_upper("ST_GeneralUI","Prompt.ToCancel","To Cancel")
+	return UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Term.Press",
+		"Press",
+	) + " " + crack_key + " " + UIStringsScript.st_upper(
+		"ST_Lockpicking",
+		"Lockpicking.Prompt.Interact",
+		"to Crack",
+	) + "   ·   " + UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Term.Press",
+		"Press",
+	) + " " + cancel_key + " " + UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Prompt.ToCancel",
+		"To Cancel",
+	)
 
 
 func _build_lockpick_minigame(root: Control) -> void:
@@ -3002,7 +3144,11 @@ func _build_result_panel(root: Control) -> void:
 	_result_xp_btn.visible = false
 	vb.add_child(_result_xp_btn)
 	_result_continue_btn = Button.new()
-	_result_continue_btn.text = UIStringsScript.st_upper("ST_Screens","Screen.Continue","CONTINUE")
+	_result_continue_btn.text = UIStringsScript.st_upper(
+		"ST_Screens",
+		"Screen.Continue",
+		"CONTINUE",
+	)
 	ThemeScript.style_teal_button(_result_continue_btn, true, 24)
 	_result_continue_btn.pressed.connect(func() -> void: _continue_to_den())
 	vb.add_child(_result_continue_btn)
@@ -3157,12 +3303,20 @@ func _pause_footer_text() -> String:
 	var build: String = VERSION_STRING
 	if build.begins_with("v"):
 		build = build.substr(1)
-	var diff_lbl: String = UIStringsScript.st_text("ST_GeneralUI","Mission.Difficulty.Easy","Novice")
+	var diff_lbl: String = UIStringsScript.st_text(
+		"ST_GeneralUI",
+		"Mission.Difficulty.Easy",
+		"Novice",
+	)
 	var d: int = int(GameState.difficulty)
 	if d == 2:
 		diff_lbl = UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Normal", "Thief")
 	elif d >= 3:
-		diff_lbl = UIStringsScript.st_text("ST_GeneralUI","Mission.Difficulty.Hard","Master Thief")
+		diff_lbl = UIStringsScript.st_text(
+			"ST_GeneralUI",
+			"Mission.Difficulty.Hard",
+			"Master Thief",
+		)
 	return "%s   %s   %d" % [build, diff_lbl, int(GameState.active_map_seed)]
 
 
@@ -3236,6 +3390,9 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	# window is open. Clear the hold prompt and block line before the PostMatch
 	# panel paints, or `[HOLD] RESPAWN` / the disperse line leak over it.
 	set_respawn_prompt(false, false)
+	# The stash confirm owns a deposit callback: cancel it here so the result
+	# payout can never trigger a deposit or leave the panel over the result.
+	_resolve_stash_confirm(false)
 	if _lockpick_active:
 		_finish_lockpick(false)
 	if _map_open:
@@ -3248,6 +3405,13 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	_last_won = won
 	_last_score = maxi(score, 0)
 	_last_info = info.duplicate(true)
+	# D2: `won` is the getaway (escaped) axis; mission-success is separate.
+	# Legacy callers without the axis in info keep won == mission-success.
+	var mission_success: bool = won
+	if info.has("mission_success"):
+		mission_success = bool(info.get("mission_success"))
+	elif info.has("objectives_complete"):
+		mission_success = won and bool(info.get("objectives_complete"))
 	if _result_xp_btn != null:
 		_result_xp_btn.visible = true
 	# W10-A INV-1d.5/INV-1d.6/INV-1d.7: a timed-out run is not a capture. The
@@ -3264,7 +3428,11 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 		result_lbl.text = timeout_reason.to_upper()
 	else:
 		var status_key: String = "PostMatch.Status.Escaped" if won else "PostMatch.Status.Caught"
-		result_lbl.text = UIStringsScript.st_text("ST_PostMatch",status_key,"Escaped" if won else "Caught").to_upper()
+		result_lbl.text = UIStringsScript.st_text(
+			"ST_PostMatch",
+			status_key,
+			"Escaped" if won else "Caught",
+		).to_upper()
 	for c: Node in _result_lines.get_children():
 		_result_lines.remove_child(c)
 		c.queue_free()
@@ -3280,21 +3448,45 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 				"money_taken": score_only,
 				"stashed": 0,
 			}
-	var mission_line: String = _post_match_mission_line(won)
+	var mission_line: String = _post_match_mission_line(mission_success)
 	if mission_line != "":
 		_add_result_line(mission_line, ThemeScript.TEAL_TEXT, 18)
-	var contract_line: String = _post_match_contract_line(won)
+	var contract_line: String = _post_match_contract_line(mission_success)
 	if contract_line != "":
 		_add_result_line(contract_line, ThemeScript.TEAL_MUTED, 16)
-	var haul_header: String = UIStringsScript.st_text("ST_PostMatch","PostMatch.Haul","Ill-Gotten Gains")
+	var haul_header: String = UIStringsScript.st_text(
+		"ST_PostMatch",
+		"PostMatch.Haul",
+		"Ill-Gotten Gains",
+	)
 	_add_result_line(haul_header.to_upper(), ThemeScript.GOLD, 18)
 	var kept: int = int(payout.get("kept", 0))
 	var original: int = int(payout.get("original", kept))
 	var cash: int = int(payout.get("money_taken", kept))
-	_add_result_line(UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.LootEarned", "Loot Earned: £{0}").replace("{0}", str(kept)),ThemeScript.TEAL_TEXT, 16)
+	_add_result_line(
+		UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.PostMatch.LootEarned",
+			"Loot Earned: £{0}",
+		).replace("{0}", str(kept)),
+		ThemeScript.TEAL_TEXT,
+		16,
+	)
 	if original > kept:
-		_add_result_line(UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.LootLost", "Loot Lost: £{0}").replace("{0}", str(original - kept)),ThemeScript.RED_INSUFFICIENT, 16)
-	var cash_label: String = UIStringsScript.st_text("ST_Screens","Screen.PostMatch.CashInHand","Cash in Hand")
+		_add_result_line(
+			UIStringsScript.st_text(
+				"ST_Screens",
+				"Screen.PostMatch.LootLost",
+				"Loot Lost: £{0}",
+			).replace("{0}", str(original - kept)),
+			ThemeScript.RED_INSUFFICIENT,
+			16,
+		)
+	var cash_label: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.PostMatch.CashInHand",
+		"Cash in Hand",
+	)
 	_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
 	_update_live_extraction_flow(won)
 
@@ -3336,7 +3528,11 @@ func _hide_live_extraction() -> void:
 func _show_live_extraction(mission: Node) -> void:
 	var spectating: bool = mission != null and mission.has_method("spectate_active") and bool(mission.call("spectate_active"))
 	if spectating:
-		var prev_lbl: String = UIStringsScript.st_text("ST_HUD","Spectator.ViewPreviousPlayer","View the previous player")
+		var prev_lbl: String = UIStringsScript.st_text(
+			"ST_HUD",
+			"Spectator.ViewPreviousPlayer",
+			"View the previous player",
+		)
 		_spectate_title_lbl.text = "%s   ·   %s   ·   %s" % [
 			_view_next_spectate_text(),
 			prev_lbl,
@@ -3585,7 +3781,12 @@ func set_downed_display(active: bool, seconds: float) -> void:
 	if show:
 		# 5.0/4.0 -> 0:04, 3.0 -> 0:03, 0.0 -> 0:00 (the exact Steam window).
 		var shown: int = mini(maxi(int(ceil(seconds)), 0), 4)
-		downed_lbl.text = UIStringsScript.st_template("ST_HUD","RespawnTimer","Time Until Respawn: {Time}",{ "Time": "0:%02d" % shown })
+		downed_lbl.text = UIStringsScript.st_template(
+			"ST_HUD",
+			"RespawnTimer",
+			"Time Until Respawn: {Time}",
+			{ "Time": "0:%02d" % shown },
+		)
 
 
 ## Per-frame respawn readout, split out of `_process` so a process-level test
@@ -3600,24 +3801,71 @@ func _update_downed_readout(p: Node) -> void:
 	set_downed_display(p.get("is_downed") == true, float(p.call("downed_remaining")))
 
 
-## Steam knockout loop (SF-01, #333): skull counter beside the compass (KF056).
-## Hidden at zero; `xN` once the run has knockouts.
-func set_knockout_count(count: int) -> void:
-	if skull_lbl == null:
-		return
-	var n: int = maxi(count, 0)
-	skull_lbl.visible = n > 0
-	skull_lbl.text = "☠" if n == 1 else "☠ x%d" % n
+## Steam knockout loop (SF-01, #333) / D11: the `☠ xN` counter is retired.
+## Shipped presentation is one compass skull POI marker per death
+## (BP_KOIndicator with distance labels), painted by _update_compass_pois
+## from GameState.knockout_positions. Kept as a no-visual seam for callers.
+func set_knockout_count(_count: int) -> void:
+	if skull_lbl != null:
+		skull_lbl.visible = false
+		skull_lbl.text = ""
+
+
+func set_knockout_positions(_positions: Array) -> void:
+	if skull_lbl != null:
+		skull_lbl.visible = false
+		skull_lbl.text = ""
 
 
 func knockout_skull_text() -> String:
-	if skull_lbl == null:
-		return ""
-	return skull_lbl.text if skull_lbl.visible else ""
+	return ""
+
+
+## Visible KO compass POI labels (`☠ <distance>m`), one per recorded death.
+func knockout_poi_texts() -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	for lbl: Label in _compass_ko_pool:
+		if lbl != null and lbl.visible:
+			out.append(lbl.text)
+	return out
+
+
+func _knockout_death_positions() -> Array:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs == null:
+		return []
+	var v: Variant = gs.get("knockout_positions")
+	return (v as Array).duplicate() if v is Array else []
+
+
+func _get_compass_ko_node(idx: int) -> Label:
+	while _compass_ko_pool.size() <= idx:
+		var lbl: Label = Label.new()
+		lbl.name = "CompassKnockoutPoi"
+		lbl.custom_minimum_size = Vector2(56, 20)
+		lbl.size = Vector2(56, 20)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95, 0.95))
+		lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+		lbl.add_theme_constant_override("shadow_offset_x", 1)
+		lbl.add_theme_constant_override("shadow_offset_y", 1)
+		if skull_lbl != null and skull_lbl.has_theme_font_override("font"):
+			lbl.add_theme_font_override("font", skull_lbl.get_theme_font("font"))
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_compass_poi_layer.add_child(lbl)
+		_compass_ko_pool.append(lbl)
+	return _compass_ko_pool[idx]
 
 
 func _respawn_hold_prompt_text() -> String:
-	var hold_respawn: String = UIStringsScript.st_template("ST_HUD","Interact.HoldAction","[Hold] {action}",{ "action": UIStringsScript.loc("Respawn") }).to_upper()
+	var hold_respawn: String = UIStringsScript.st_template(
+		"ST_HUD",
+		"Interact.HoldAction",
+		"[Hold] {action}",
+		{ "action": UIStringsScript.loc("Respawn") },
+	).to_upper()
 	return InputGlyphs.prompt("interact", hold_respawn)
 
 
@@ -3720,7 +3968,7 @@ func start_lockpick_minigame(lock_level: int, target_label: String, on_complete:
 	_init_lockpick_track(0)
 	if _lockpick_title_lbl != null:
 		var lbl: String = target_label.strip_edges()
-		_lockpick_title_lbl.text = (lbl.to_upper() if lbl != "" else UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")) + UIStringsScript.loc(" — LV %d") % maxi(1, _lockpick_level)
+		_lockpick_title_lbl.text = (lbl.to_upper() if lbl != "" else UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock")) + UIStringsScript.loc(" — LV %d") % _lockpick_level  # Wave2 Lane E D8: LV 0 stays LV 0
 	if _lockpick_root != null:
 		_lockpick_root.visible = true
 	_lockpick_prev_mouse = Input.mouse_mode
@@ -4139,7 +4387,9 @@ func _input(event: InputEvent) -> void:
 					cycle_spectate(-1)
 					_mark_input_handled()
 					return
-				if kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER or kev.keycode == KEY_SPACE:
+				if (kev.keycode == KEY_ENTER
+						or kev.keycode == KEY_KP_ENTER
+						or kev.keycode == KEY_SPACE):
 					_advance_spectate_to_postmatch()
 					_mark_input_handled()
 					return
@@ -4170,6 +4420,17 @@ func _input(event: InputEvent) -> void:
 					return
 				if kev.keycode == KEY_SPACE:
 					_attempt_lockpick_strike()
+					_mark_input_handled()
+					return
+			# Wave2 Lane E D3: stash confirm -- [F]/ENTER deposit, [ESC] cancels.
+			if _stash_confirm_active:
+				if kev.keycode == KEY_F or kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER:
+					_resolve_stash_confirm(true)
+					_mark_input_handled()
+					return
+				if kev.keycode == KEY_ESCAPE:
+					_pause_consumed_frame = Engine.get_process_frames()
+					_resolve_stash_confirm(false)
 					_mark_input_handled()
 					return
 			# Map overlay close (the parchment overlay consumes its own keys
@@ -4240,6 +4501,24 @@ func _input(event: InputEvent) -> void:
 				_advance_spectate_to_postmatch()
 				_mark_input_handled()
 				return
+		# Wave2 Lane E D3: stash confirm -- pad [X] deposits, pad [B] cancels.
+		if jv.pressed and _stash_confirm_active:
+			if jv.button_index == JOY_BUTTON_X:
+				_resolve_stash_confirm(true)
+				_mark_input_handled()
+				return
+			if jv.button_index == JOY_BUTTON_B:
+				_pause_consumed_frame = Engine.get_process_frames()
+				_resolve_stash_confirm(false)
+				_mark_input_handled()
+				return
+		# Review U5: mobile dispatches InputEventAction("interact") with no
+		# keycode/joypad button, so the handlers above never fire. Consume the
+		# action here while the confirm is open, before world interaction.
+		if _stash_confirm_active and event.is_action_pressed("interact"):
+			_resolve_stash_confirm(true)
+			_mark_input_handled()
+			return
 		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
 		# `_pause_consumed_frame` before `_finish_lockpick(false)`).
 		if jv.pressed and _lockpick_active:
@@ -4484,7 +4763,10 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 	# the same bracket ("Mission: Steal 4,000 in loot value[0/4,000]") and no
 	# timer suffix or ❧ sub-line. Normal contracts keep the formatter below.
 	if GameState.free_play or GameState.cleanout_run:
-		var fp_label: String = UIStringsScript.loc_template("Steal {Amount} in loot value",{ "Amount": GameState.format_thousands(maxi(GameState.loot_goal, 0)) })
+		var fp_label: String = UIStringsScript.loc_template(
+			"Steal {Amount} in loot value",
+			{ "Amount": GameState.format_thousands(maxi(GameState.loot_goal, 0)) },
+		)
 		var fp_cur: int = 0
 		var fp_tgt: int = maxi(GameState.loot_goal, 0)
 		if objs_v is Array:
@@ -4538,16 +4820,39 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 	] if _loot_goal > 0 else "❧ %s" % item
 	var status: String = UIStringsScript.loc("Reach Escape Gate") if GameState.are_all_objectives_complete() else _loot_status ## PORT COPY (no authored row)
 	obj_lbl.text = UIStringsScript.loc("%s: %s%s\n   %s") % [
-		UIStringsScript.st_text("ST_PostMatch","PostMatch.Mission","Mission"), title, timing, status]
+		UIStringsScript.st_text(
+			"ST_PostMatch",
+			"PostMatch.Mission",
+			"Mission",
+		), title, timing, status]
 
 
 ## Lane B2 (#335, KF083): endgame exit readout name (`2ND FLOOR EXIT MM:SS`).
 ## PORT_DECISION: the extracted escape markers carry positions, not route keys,
-## so there is no authored marker->route-key join; the readout defaults per map
-## to authored ST_EscapeNames rows (Guildhall endgame pins GH.secondfloor).
+## so there is no authored marker->route-key join; the readout prefers the
+## active (summoned, unexpired) gate -- including basement gates -- and falls
+## back per map to authored ST_EscapeNames rows (Guildhall pins GH.secondfloor).
 func _endgame_escape_name() -> String:
+	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
+	if mission != null and mission.has_method("active_escape_gate_name"):
+		var live_key: String = str(mission.call("active_escape_gate_name"))
+		if live_key != "":
+			# Review R20: live route resolves through ST_EscapeNames + st_upper like the fallback
+			# (localization + uppercase).
+			var slash: int = live_key.find("/")
+			if slash >= 0:
+				return UIStringsScript.st_upper(
+					"ST_EscapeNames",
+					live_key.substr(0, slash),
+					live_key.substr(slash + 1),
+				)
+			return UIStringsScript.st_upper("ST_EscapeNames", live_key, live_key)
 	if str(GameState.active_map_id) == "old_manor":
-		return UIStringsScript.st_upper("ST_EscapeNames","OM.Secondfloor.Stairwell","Second Floor Stairwell")
+		return UIStringsScript.st_upper(
+			"ST_EscapeNames",
+			"OM.Secondfloor.Stairwell",
+			"Second Floor Stairwell",
+		)
 	return UIStringsScript.st_upper("ST_EscapeNames", "GH.secondfloor", "2nd Floor Exit")
 
 
@@ -4563,15 +4868,18 @@ func phase_countdown_text() -> String:
 
 ## W7E: endgame door banner. Empty outside the endgame phase so the banner is
 ## never shown over the main window or the result screen.
+## The old "THE MAGIC DOOR IS OPEN -- ... BEFORE IT COLLAPSES" wording was
+## invented PORT COPY: no authored banner row exists (ST_Toasts carries only
+## the MatchEnd_5m..2m threshold toasts). The banner therefore shows only
+## the routed authored escape name (ST_EscapeNames via _endgame_escape_name)
+## plus the MM:SS countdown.
 func door_warning_text() -> String:
 	if GameState.phase != GameState.PHASE_ENDGAME:
 		return ""
 	var countdown: String = phase_countdown_text()
 	if countdown == "":
-		return UIStringsScript.loc("THE MAGIC DOOR IS OPEN") ## PORT COPY (no authored row)
-
-
-	return UIStringsScript.loc("THE MAGIC DOOR IS OPEN — %s BEFORE IT COLLAPSES") % countdown ## PORT COPY (no authored row)
+		return _endgame_escape_name()
+	return "%s %s" % [_endgame_escape_name(), countdown]
 
 
 func _update_phase_banner(is_hub: bool) -> void:
@@ -5153,7 +5461,12 @@ func _update_compass_pois(p: Node3D) -> void:
 	for node: Node in get_tree().get_nodes_in_group("objectives"):
 		if node is Node3D and (node as Node3D).visible:
 			pois.append({ "pos": (node as Node3D).global_position, "kind": "objective" })
+	# D11: one skull POI per recorded KO death site (BP_KOIndicator).
+	for ko_pos_v: Variant in _knockout_death_positions():
+		if ko_pos_v is Vector3:
+			pois.append({ "pos": ko_pos_v, "kind": "knockout" })
 	var used: int = 0
+	var ko_used: int = 0
 	var vert_used: int = 0
 	var strip_w: float = 500.0
 	var fwd: Vector3 = -p.global_transform.basis.z
@@ -5176,11 +5489,18 @@ func _update_compass_pois(p: Node3D) -> void:
 			continue
 		var norm_x: float = clampf(angle_rad / deg_to_rad(85.0), -1.0, 1.0)
 		var px: float = 40.0 + (norm_x * 0.5 + 0.5) * strip_w - 9.0
-		var tr: TextureRect = _get_compass_poi_node(used)
-		used += 1
-		tr.texture = _poi_teal_tex if str(poi.get("kind", "")) == "ping" else _poi_gold_tex
-		tr.position = Vector2(px, 6.0)
-		tr.visible = tr.texture != null
+		if str(poi.get("kind", "")) == "knockout":
+			var kl: Label = _get_compass_ko_node(ko_used)
+			ko_used += 1
+			kl.text = "☠ %dm" % int(round(to_poi.length()))
+			kl.position = Vector2(px - 19.0, 4.0)
+			kl.visible = true
+		else:
+			var tr: TextureRect = _get_compass_poi_node(used)
+			used += 1
+			tr.texture = _poi_teal_tex if str(poi.get("kind", "")) == "ping" else _poi_gold_tex
+			tr.position = Vector2(px, 6.0)
+			tr.visible = tr.texture != null
 		var dy: float = pos.y - p.global_position.y
 		if absf(dy) > COMPASS_VERTICALITY_THRESHOLD_M and _compass_verticality_tex != null:
 			var va: TextureRect = _get_compass_verticality_node(vert_used)
@@ -5192,6 +5512,8 @@ func _update_compass_pois(p: Node3D) -> void:
 
 	for i: int in range(used, _compass_poi_pool.size()):
 		_compass_poi_pool[i].visible = false
+	for k: int in range(ko_used, _compass_ko_pool.size()):
+		_compass_ko_pool[k].visible = false
 	for j: int in range(vert_used, _compass_verticality_pool.size()):
 		_compass_verticality_pool[j].visible = false
 
@@ -5463,28 +5785,25 @@ func _attempt_lockpick_strike() -> void:
 	if hit_idx >= 0:
 		if hit_idx < _lockpick_broken_flags.size():
 			_lockpick_broken_flags[hit_idx] = true
-		var all_broken: bool = true
-		for f: bool in _lockpick_broken_flags:
-			if not f:
-				all_broken = false
-				break
-		if all_broken:
-			if _lockpick_track_idx + 1 < _lockpick_tracks.size():
-				_init_lockpick_track(_lockpick_track_idx + 1)
-			else:
-				_finish_lockpick(true)
+		# Wave2 Lane E D8: one successful press passes the track -- the
+		# remaining sections of this track do not need individual cracks.
+		if _lockpick_track_idx + 1 < _lockpick_tracks.size():
+			_init_lockpick_track(_lockpick_track_idx + 1)
 		else:
-			if _lockpick_status_lbl != null:
-				# #388 (KF108): a cracked tumbler returns to the crack/cancel
-				# prompt; the port's PIN SET shout has no authored row.
-				_lockpick_status_lbl.text = _lockpick_prompt_text()
-				_lockpick_status_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
-			_sync_lockpick_dial(tr)
+			_finish_lockpick(true)
 	else:
 		# Jammed! Apply authored jam delay, emit noise, and apply jam damage if supported.
 		_lockpick_jam_timer = float(_lockpick_db.get("jam_damage_delay_s", 0.5))
 		if _lockpick_status_lbl != null:
-			_lockpick_status_lbl.text = UIStringsScript.st_upper("ST_Lockpicking","LockPicking.Lock.NoKeyLock","LOCK") + " " + UIStringsScript.st_upper("ST_Lockpicking","Lockpicking.Term.Jammed","JAMMED!")
+			_lockpick_status_lbl.text = UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.NoKeyLock",
+				"LOCK",
+			) + " " + UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"Lockpicking.Term.Jammed",
+				"JAMMED!",
+			)
 			_lockpick_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.34, 0.30))
 		var p: Node3D = _get_player()
 		if p != null:
@@ -5523,7 +5842,11 @@ func _refresh_tactical_map() -> void:
 	# Authored map-name rows (ST_ThievesDen CityMap.* / ST_MapTool *.MapName), so the
 	# overlay header follows the locale like the rest of the UI.
 	# PORT COPY (no authored row) on the Thieves Den fallback below.
-	var map_title: String = UIStringsScript.st_upper("ST_ThievesDen","CityMap.OldManor","Elway Manor") if GameState.active_map_id == "old_manor" else (UIStringsScript.st_upper("ST_MapTool","Guildhall.MapName","Constables' Guildhall") if GameState.active_map_id == "guildhall" else (UIStringsScript.loc("Thieves' Den").to_upper() if _is_den_hub() else str(GameState.active_map_id).to_upper()))
+	var map_title: String = UIStringsScript.st_upper(
+		"ST_ThievesDen",
+		"CityMap.OldManor",
+		"Elway Manor",
+	) if GameState.active_map_id == "old_manor" else (UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall") if GameState.active_map_id == "guildhall" else (UIStringsScript.loc("Thieves' Den").to_upper() if _is_den_hub() else str(GameState.active_map_id).to_upper()))
 	if _map_title_lbl != null:
 		_map_title_lbl.text = UIStringsScript.loc("Tactical Map").to_upper() + " — " + map_title ## PORT COPY (no authored row)
 	var p: Node3D = _get_player()
@@ -5718,7 +6041,12 @@ func _update_world_ping_markers(p: Node3D) -> void:
 			var col: Color = ping.get("color", Color(0.45, 0.95, 0.92, 0.96)) as Color
 			var dist_m: int = int(round(p.global_position.distance_to(pos)))
 			if lbl != null:
-				var dist_text: String = UIStringsScript.st_template("ST_GeneralUI","Format.Distance","{Distance} m",{ "Distance": str(dist_m) })
+				var dist_text: String = UIStringsScript.st_template(
+					"ST_GeneralUI",
+					"Format.Distance",
+					"{Distance} m",
+					{ "Distance": str(dist_m) },
+				)
 				lbl.text = "◆ %s (%s)" % [
 					str(ping.get("label", UIStringsScript.st_upper("ST_Settings", "Settings.Controls.Ping", "Ping"))), dist_text]
 				lbl.add_theme_color_override("font_color", col)
@@ -5916,6 +6244,13 @@ func _set_paused(value: bool) -> void:
 	var touch_ui: Node = get_tree().get_first_node_in_group("mobile_touch_ui")
 	if touch_ui != null and touch_ui.has_method("clear_input"):
 		touch_ui.call("clear_input")
+	# Review U2: the stash confirm owns a deposit callback and keeps its own
+	# panel open above the HUD. Pausing hides the whole live HUD
+	# (_hide_live_hud_for_pause), but the callback stays armed underneath —
+	# Enter would fire the deposit through the paused overlay. Resolve it
+	# unconfirmed on Pause so it can neither intercept input nor fire later.
+	if value:
+		_resolve_stash_confirm(false)
 	if _pause_root != null:
 		_pause_root.visible = value
 	if pause_center != null and _pause_root == null:

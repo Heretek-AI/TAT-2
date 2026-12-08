@@ -151,6 +151,7 @@ const IBL_AMBIENT_PORT_SCALE := 1.0
 # old ACES 1.0 path left the gate at p50 0.04-0.06 against the reference
 # 0.10-0.11. W5C scoped this to the bare preset id "midnight_clear", which NO
 # map resolves to (`map_weather.json`: guildhall -> gloomy), so the Guildhall --
+# WX.1 port inference note: the manager authors no PresetOverrides for guildhall, so gloomy is an evidence-routed port inference, not an authored PresetOverrides row. --
 # the map this calibration was measured on (KF16/KF17/KF18 are Guildhall frames)
 # -- ran at 1.0, i.e. exactly the configuration the sentence above says crushes
 # the gate. T07 applies it to every authored night preset through

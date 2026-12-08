@@ -325,6 +325,12 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 	var banked_record: Dictionary = SaveSystem.get_last_match()
 	GameState.last_payout = banked_record if not banked_record.is_empty() else payout.duplicate(true)
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
+	# D2: same getaway/mission-success split as _finish_run, read from the
+	# host's banked payout record (objectives_complete rides the record).
+	var client_objectives_done: bool = outcome == "escape" and bool(payout.get("objectives_complete", false))
+	contract_info["escaped"] = outcome == "escape"
+	contract_info["objectives_complete"] = client_objectives_done
+	contract_info["mission_success"] = client_objectives_done
 	if outcome == "escape":
 		# Unconditional: record_contract_complete() owns the
 		# run_credits_contract() gate internally. A free-play "Contract
@@ -332,8 +338,10 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 		# getaway + 20 mission + 12 major + 18 minor, matching KF105) while
 		# writing no completion row; a Cleanout/side-mission run records the
 		# no-XP outcome instead of vanishing silently.
-		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
-		GameState.state = "victory"
+		# Same U4 gate on the co-op client path: the host's banked objectives_complete
+		# rides the payout record (client_objectives_done above).
+		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted, -1.0, client_objectives_done)
+		GameState.state = "victory" if client_objectives_done else "escaped"
 	else:
 		GameState.state = "failed"
 		if outcome == "timeout":
@@ -5641,6 +5649,28 @@ func _start_endgame(reason: String = "") -> bool:
 	return true
 
 
+## Route-aware endgame readout seam: the first active (summoned, unexpired,
+## uncollapsed) gate names the exit floor for the HUD banner. Returns "" when
+## no gate is active yet (pre-summon / all collapsed) so the HUD keeps its
+## per-map authored ST_EscapeNames fallback. Basement gates are included: the
+## seam reads the live gate, not the floor of the fixup.
+func active_escape_gate_name() -> String:
+	for rec: Dictionary in GameState.escape_markers:
+		var gate_v: Variant = rec.get("gate", null)
+		if not (gate_v is Node) or not is_instance_valid(gate_v as Node):
+			continue
+		var gate: Node = gate_v as Node
+		if bool(gate.get("expired")) or bool(gate.get("collapsed")):
+			continue
+		if not bool(gate.get("active")):
+			continue
+		# The active gate selects the route; return the ST_EscapeNames key so the
+		# HUD resolves the authored row ( Basement gates included as live gates).
+		# Keys match game/data/generated/tables/StringTables/ST_EscapeNames.json.
+		return "GH.secondfloor" if str(GameState.active_map_id) != "old_manor" else "OM.Secondfloor.Stairwell"
+	return ""
+
+
 ## W7E co-op-safe extraction entry: every authored marker connects here, so a
 ## second door (or the same door entered twice) cannot bank the run twice.
 ## RE-N-11: the host is the banking authority. A client reports the outcome to
@@ -5710,12 +5740,23 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 	elif (GameState.last_payout as Dictionary).is_empty():
 		GameState.last_payout = payout
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
+	# D2: getaway and mission-success are separate shipped axes. An escape
+	# with incomplete objectives is escaped-but-unsuccessful ("escaped"),
+	# never "victory"; the payout reward gate above already pays 0 for it.
+	# (_on_extracted reaches this same finisher, so it is guarded too.)
+	var escaped: bool = outcome == "escape"
+	contract_info["escaped"] = escaped
+	contract_info["objectives_complete"] = objectives_done
+	contract_info["mission_success"] = escaped and objectives_done
 	if outcome == "escape":
 		# Unconditional for the same reason as _on_coop_run_resolved: the
 		# save owns the run_credits_contract() gate and records the no-credit
 		# run loudly instead of skipping the record.
-		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
-		GameState.state = "victory"
+		# Campaign credit requires mission success (review U4): objectives_done gates the
+		# contract row + mission/contract XP inside record_contract_complete; the D2
+		# escaped-but-unsuccessful axis below is unchanged.
+		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted, -1.0, objectives_done)
+		GameState.state = "victory" if objectives_done else "escaped"
 		_begin_escape_spectate()
 	else:
 		GameState.state = "failed"
@@ -5869,10 +5910,10 @@ func _enter_respawn_loop() -> void:
 	_play_knockout_gloat()
 	_respawn_delay_t = -1.0
 	var player_name: String = GameState.player_display_name()
-	GameState.record_knockout()
 	var ko_pos: Vector3 = _run_spawn_pos
 	if player != null and (player is Node3D):
 		ko_pos = (player as Node3D).global_position
+	GameState.record_knockout(ko_pos)
 	var result: Dictionary = GameState.drop_carried_loot_for_knockout()
 	var dropped: Array = result.get("dropped", [])
 	_dropped_cache = dropped

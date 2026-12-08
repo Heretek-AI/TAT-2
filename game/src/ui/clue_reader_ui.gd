@@ -8,6 +8,10 @@ extends Control
 
 signal closed()
 
+## D1 modal (Wave-2 Lane D): the reader never registered an InputContext modal, so movement/tools stayed live under the parchment. LETTER-shaped gate (move/look/tools/map), pushed on open, popped on close + exit.
+const CLUE_READER_MODAL_ID: String = "clue_reader"
+const CLUE_READER_DISABLED: Array[String] = ["move_forward", "move_backward", "move_left", "move_right", "jump", "crouch", "sprint", "lean_left", "lean_right", "interact", "secondary_interact", "tool_1", "tool_2", "tool_3", "tool_4", "primary_action", "secondary_action", "ping_menu", "ability", "thief_vision", "look_gamepad", "map_toggle"]
+
 const PAPER_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/InGameScreens/T_Paper01.png"
 const PARCHMENT_CREAM: Color = Color(0.90, 0.85, 0.74, 0.98)
 const INK_DARK: Color = Color(0.12, 0.10, 0.08, 0.96)
@@ -22,9 +26,13 @@ var _body_lbl: Label = null
 var _continue_lbl: Label = null
 
 
-## Full reader body for authored fact ids (clues.json journal_text), joined as
-## paragraphs; falls back to the placed note text when no fact resolves.
+## Full reader body. Wave2 Lane E D9: a placed note's verbatim text wins
+## over the fact journal; authored fact ids (clues.json journal_text) join
+## as paragraphs only when no placed note text is supplied.
 static func resolve_body(fact_ids: Array, fallback: String = "") -> String:
+	var placed_text: String = fallback.strip_edges()
+	if placed_text != "":
+		return placed_text
 	var parts: Array[String] = []
 	for id_v: Variant in fact_ids:
 		var rec: Dictionary = GameData.get_fact(str(id_v))
@@ -49,6 +57,7 @@ func set_owner_hud(owner_hud: Node) -> void:
 
 func open_reader(owner_hud: Node, title: String, body: String) -> void:
 	_ensure_built()
+	_push_modal()
 	_owner_hud = owner_hud
 	_prev_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -64,6 +73,7 @@ func open_reader(owner_hud: Node, title: String, body: String) -> void:
 func close_reader() -> void:
 	if not visible:
 		return
+	_pop_modal()
 	FocusNav.release_if_inside(_sheet)
 	visible = false
 	Input.mouse_mode = _prev_mouse
@@ -85,6 +95,34 @@ func reader_text() -> String:
 
 func continue_text() -> String:
 	return _continue_lbl.text if _continue_lbl != null else ""
+
+
+func _push_modal() -> void:
+	var ctx: Node = _input_context()
+	if ctx != null and ctx.has_method("push_modal"):
+		var disabled: Array = []
+		disabled.assign(CLUE_READER_DISABLED)
+		ctx.call("push_modal", CLUE_READER_MODAL_ID, disabled)
+
+
+func _pop_modal() -> void:
+	var ctx: Node = _input_context()
+	if ctx != null and ctx.has_method("pop_modal"):
+		ctx.call("pop_modal", CLUE_READER_MODAL_ID)
+
+
+func _input_context() -> Node:
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return null
+	var tree: SceneTree = loop as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null("InputContext")
+
+
+func _exit_tree() -> void:
+	_pop_modal()
 
 
 func _input(event: InputEvent) -> void:

@@ -74,11 +74,17 @@ func run() -> void:
 		"real major pickup: 3 slots, value %d -> %d, actor lingers out of the loot group" % [value_before, GameState.loot_value]
 	)
 
-	# Real secret-stash marker: one-use deposit-all.
+	# Real secret-stash marker: one-use deposit-all through the mission HUD
+	# confirm panel (D3 gate). The live HUD opens show_stash_confirm and waits
+	# for confirmation, so the e2e confirms explicitly before asserting.
 	var stash: Node = _find_stash()
 	var deposited: int = 0
+	var mission_hud: Node = mission.get("hud") as Node
 	if stash != null:
 		stash.call("interact", null)
+		if mission_hud != null and bool(mission_hud.call("is_stash_confirm_open")):
+			mission_hud.call("_resolve_stash_confirm", true)
+			await h.step_process(1)
 		deposited = int(GameState.stashed_loot_value)
 	var stash_ok: bool = stash != null and deposited >= major_value \
 		and GameState.carried_loot.is_empty() \

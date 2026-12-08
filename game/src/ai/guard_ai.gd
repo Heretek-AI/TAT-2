@@ -414,11 +414,20 @@ const GUARD_HIP_LIGHT_RANGE := 10.0
 const GUARD_HIP_LIGHT_ANGLE := 32.0
 const GUARD_BATON_COLOR := Color(0.24, 0.85, 1.0)
 const GUARD_BATON_FLASH_COLOR := Color(0.25, 0.86, 1.0)
+## Wave2 Lane B alert fan: lit-bar count + colour per Alertness in
+## `_update_alert_fan()`. NEUTRAL/KNOCKED_OUT show no bars; SEARCH (Godot-only
+## state, the Label3D "?" orange) shows one bar in its label colour.
+const GUARD_ALERT_FAN_SUSPICIOUS_COLOR := Color(0.9, 0.62, 0.15, 0.9)
+const GUARD_ALERT_FAN_ALERTED_COLOR := Color(1.0, 0.35, 0.08, 0.95)
+const GUARD_ALERT_FAN_COMBAT_COLOR := Color(1.0, 0.07, 0.1, 1.0)
+const GUARD_ALERT_FAN_SEARCH_COLOR := Color(1.0, 0.6, 0.1, 0.9)
 var _eye_glow_nodes: Array = []
 var _hip_light: SpotLight3D = null
 var _hip_cone: MeshInstance3D = null
 var _alert_fill: MeshInstance3D = null
 var _alert_fill_mat: StandardMaterial3D = null
+var _alert_fan_bars: Array = []
+var _alert_fan_mat: StandardMaterial3D = null
 var _baton_vfx: MeshInstance3D = null
 var _guard_mesh_mats: Dictionary = {}
 var _guard_mesh_lower: Dictionary = {}
@@ -700,6 +709,7 @@ func _build_visuals() -> void:
 	_build_eye_glow()
 	_build_hip_flashlight()
 	_build_alert_fill()
+	_build_alert_fan()
 	_build_baton_vfx()
 	_setup_guard_anims()
 
@@ -2031,6 +2041,18 @@ func _advance_patrol_index() -> void:
 		wp_index = (wp_index + 1) % count
 
 
+## Wave-2 Lane B smoke helper: true when the segment crosses an active smoke volume. Prefers the spawned level_ctrl; falls back to the mission group when level_ctrl == null (probes / external spawners); fail-open with no mission.
+func _smoke_blocks(a: Vector3, b: Vector3) -> bool:
+	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
+		return bool(level_ctrl.call("is_blocked_by_smoke", a, b))
+	if is_inside_tree():
+		var mission: Node = get_tree().get_first_node_in_group("mission")
+		if mission != null and mission.has_method("is_blocked_by_smoke"):
+			return bool(mission.call("is_blocked_by_smoke", a, b))
+	return false
+
+
+## Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Symmetric gate kept on both AI listeners.
 func _can_see_player(player: CharacterBody3D) -> bool:
 	if player == null:
 		return false
@@ -2083,10 +2105,9 @@ func _can_see_player(player: CharacterBody3D) -> bool:
 	# minimum radius.
 	if not SightModel.frustum_admits(row, to_target, fwd, -1.0, sight_frustum_enabled):
 		return false
-	# Smoke bomb LOS check
-	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
-		if level_ctrl.is_blocked_by_smoke(global_position + Vector3.UP * 1.5, player.global_position + Vector3.UP * 1.0):
-			return false
+	# Smoke bomb LOS check with mission-group failover (probes / external spawners build guards directly with level_ctrl == null; same lookup the turret/civilian gates use).
+	if _smoke_blocks(global_position + Vector3.UP * 1.5, player.global_position + Vector3.UP * 1.0):
+		return false
 	# P1 body-transparent sight: the world-only mask let a line of guards
 	# screen the player (UE sight is body-blocked). World + player + guard
 	# layers. Both the guard and the player are excluded by RID: the eye ray
@@ -2286,6 +2307,7 @@ func apply_damage(dmg: float) -> void:
 	take_knockout(dmg)
 
 
+## KO durations (CT_AIStats.GuardKnockoutDuration keys 1/2/3 -> 300/180/90 s; difficulty 1/2/3 NOVICE/THIEF/MASTER_THIEF): knock_out reads the live curve, 180.0 fallback is the Thief row.
 func knock_out(duration_override: float = -1.0) -> void:
 	if state == Alertness.KNOCKED_OUT:
 		return
@@ -2304,6 +2326,7 @@ func knock_out(duration_override: float = -1.0) -> void:
 	# white tint, hidden AlertFill (state is already KNOCKED_OUT), eyes off.
 	alert_indicator.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	_update_alert_fill()
+	_update_alert_fan()
 	for eye_var: Variant in _eye_glow_nodes:
 		var eye_node: Node3D = eye_var as Node3D
 		if eye_node != null and is_instance_valid(eye_node):
@@ -2512,6 +2535,7 @@ func _update_indicator() -> void:
 	# Lane C1 (#337): hip light follows KO; suspicion fill follows detection.
 	_update_hip_light()
 	_update_alert_fill()
+	_update_alert_fan()
 	match state:
 		Alertness.NEUTRAL: alert_indicator.text = ""
 		Alertness.SUSPICIOUS:
@@ -2752,6 +2776,64 @@ func _update_alert_fill() -> void:
 	_alert_fill.scale = Vector3(1.0, h, 1.0)
 	_alert_fill.position = Vector3(0.0, 2.95 - 0.225 * (1.0 - h), 0.0)
 	_alert_fill_mat.albedo_color = Color(1.0, lerpf(0.85, 0.15, susp), lerpf(0.2, 0.15, susp), 0.55)
+
+
+## Wave2 Lane B: three-bar alert fan above the head (billboarded quads
+## stacked bottom-to-top over the Label3D at y=2.56 and the AlertFill).
+## PORT_DECISION mesh pair beside the retained Label3D glyphs: no authored
+## marker mesh exists in the dump (see `_update_indicator`), so the fan is
+## plain unshaded quads, one shared material tinted per alertness.
+func _build_alert_fan() -> void:
+	if visual_root == null or not _alert_fan_bars.is_empty():
+		return
+	_alert_fan_mat = StandardMaterial3D.new()
+	_alert_fan_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_alert_fan_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_alert_fan_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_alert_fan_mat.albedo_color = GUARD_ALERT_FAN_SUSPICIOUS_COLOR
+	for i: int in range(3):
+		var bar := MeshInstance3D.new()
+		bar.name = "AlertFanBar%d" % i
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.34, 0.09)
+		quad.material = _alert_fan_mat
+		bar.mesh = quad
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visual_root.add_child(bar)
+		bar.position = Vector3(0.0, 3.28 + float(i) * 0.15, 0.0)
+		bar.visible = false
+		_alert_fan_bars.append(bar)
+
+
+## Wave2 Lane B: fan follows the alertness every `_update_indicator` --
+## NEUTRAL/KNOCKED_OUT hidden, SUSPICIOUS/SEARCH 1 bar, ALERTED 2 bars,
+## COMBAT 3 bars (bottom prefix lit). `knock_out()` also calls this because
+## the KO branch early-returns `_physics_process` before `_update_indicator`.
+func _update_alert_fan() -> void:
+	if _alert_fan_bars.is_empty():
+		_build_alert_fan()
+	if _alert_fan_mat == null:
+		return
+	var lit: int = 0
+	match state:
+		Alertness.SUSPICIOUS:
+			lit = 1
+			_alert_fan_mat.albedo_color = GUARD_ALERT_FAN_SUSPICIOUS_COLOR
+		Alertness.ALERTED:
+			lit = 2
+			_alert_fan_mat.albedo_color = GUARD_ALERT_FAN_ALERTED_COLOR
+		Alertness.COMBAT:
+			lit = 3
+			_alert_fan_mat.albedo_color = GUARD_ALERT_FAN_COMBAT_COLOR
+		Alertness.SEARCH:
+			lit = 1
+			_alert_fan_mat.albedo_color = GUARD_ALERT_FAN_SEARCH_COLOR
+		_:
+			lit = 0
+	for i: int in range(_alert_fan_bars.size()):
+		var bar := _alert_fan_bars[i] as MeshInstance3D
+		if bar != null and is_instance_valid(bar):
+			bar.visible = i < lit
 
 
 ## Lane C1 (#337, KF052): emissive cyan-blue baton glow, flashed on swing.
@@ -3013,9 +3095,8 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 	var angle_deg: float = rad_to_deg(fwd.normalized().angle_to(to_player / dist))
 	if angle_deg > VIEWCONE_DISGUISE_HALF_DEG:
 		return
-	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
-		if level_ctrl.call("is_blocked_by_smoke", guard_eye, player_eye) == true:
-			return
+	if _smoke_blocks(guard_eye, player_eye):
+		return
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
 		return

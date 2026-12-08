@@ -126,7 +126,25 @@ func _run() -> void:
 	# --- 2. Sprite glyphs. ---
 	var badge: Texture2D = InputGlyphs.icon_texture("interact", "pad")
 	_check(badge != null, "pad interact badge non-null", "")
-	_check(badge != null and badge.get_size().x == 56 and badge.get_size().y == 56, "pad badge is 56x56", str(badge.get_size()) if badge != null else "null")
+	# Rule-3 proof (wave3-visual): the extracted PaperSprite
+	# S_Controller_Xbox_X authors BakedSourceUV (256,0) + BakedSourceDimension
+	# 128x128 into T_Icon_Controls_XBox, so pad glyphs crop that authored
+	# region (128x128 AtlasTexture) instead of the old invented 56x56 badge.
+	# The badge remains only as the missing-sheet fallback (PORT_DECISION #338).
+	var atlas_ok: bool = badge is AtlasTexture \
+		and (badge as AtlasTexture).region == Rect2(256, 0, 128, 128) \
+		and badge.get_size() == Vector2(128, 128)
+	var badge_fallback_ok: bool = badge != null and badge.get_size() == Vector2(56, 56)
+	_check(atlas_ok or (badge_fallback_ok and not ResourceLoader.exists(InputGlyphs.XBOX_SHEET_PATH)),
+		"pad interact glyph is the authored Xbox X crop (256,0,128,128)",
+		"size=%s atlas=%s" % [str(badge.get_size()) if badge != null else "null", str(badge is AtlasTexture)])
+	var lb_tex: Texture2D = InputGlyphs.icon_texture("tab_prev", "pad")
+	_check((lb_tex is AtlasTexture and (lb_tex as AtlasTexture).region == Rect2(512, 0, 128, 128))
+		or (lb_tex != null and lb_tex.get_size() == Vector2(56, 56)
+			and not ResourceLoader.exists(InputGlyphs.XBOX_SHEET_PATH)),
+		"pad tab_prev glyph is the authored Xbox LB crop (512,0,128,128)",
+		"size=%s region=%s" % [str(lb_tex.get_size()) if lb_tex != null else "null",
+			str((lb_tex as AtlasTexture).region) if lb_tex is AtlasTexture else "not-atlas"])
 	_check(InputGlyphs.icon_texture("no_such_action_xyz", "pad") == null, "unknown action yields null icon", "")
 	_check(InputGlyphs.icon_name("interact", "pad") == "S_Controller_Xbox_X", "pad interact sprite is S_Controller_Xbox_X", InputGlyphs.icon_name("interact", "pad"))
 

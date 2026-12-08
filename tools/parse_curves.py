@@ -65,9 +65,11 @@ Row names are channel names, so a consumer reads::
     GameData.eval_curve("C_Sky_Gradient", "R", t)
 
 ``InterpMode`` is the **outgoing segment** mode of the key it is stored on (UE
-semantics: the mode on key *i* governs the segment [key i, key i+1)). It is
-emitted so a consumer can honour ``RCIM_Constant`` without re-reading the raw
-dump; the current ``GameData.eval_curve`` always lerps and ignores it.
+semantics: the mode on key *i* governs the segment [key i, key i+1)), and the
+arrive/leave tangents ride along verbatim. ``GameData.eval_curve`` honours all
+three modes (Constant hold, Linear lerp, Cubic Hermite over the authored
+tangents); CurveTable rows author the mode at row level, which the evaluator
+inherits when a key carries none.
 
 ``<out-dir>/curves.json`` (index + reconciliation)::
 
@@ -99,6 +101,11 @@ dump; the current ``GameData.eval_curve`` always lerps and ignores it.
 
 Deterministic: every list is sorted and no timestamp is written, because
 ``tools/audit_baseline.json`` pins the SHA-256 of the produced bytes.
+
+Also emits ``<out-dir>/parser_coverage/parse_curves.json`` (Wave 3 census, the
+#287 pattern from parse_devices/parse_materials): every authored field name
+this producer does not emit, classified in
+``tools/parser_ignored_params.json`` under ``parse_curves``.
 """
 
 from __future__ import annotations
@@ -243,13 +250,53 @@ def _rel_table_path(pkg: str, name: str) -> Path:
     return Path(*parts) / (name + ".json")
 
 
-def collect(extracted: Path) -> tuple[list[dict], list[dict], int]:
-    """Return (standalone curves, nested curves, CurveTable count)."""
+def _census_note(census: dict, param: str, example: str, hint: str) -> None:
+    entry = census.get(param)
+    if entry is None:
+        census[param] = {
+            "param": param,
+            "occurrences": 1,
+            "example_asset": example,
+            "slot_hint": hint,
+        }
+    else:
+        entry["occurrences"] += 1
+
+
+def _census_curve_export(census: dict, export: dict, pkg: str) -> None:
+    """Parser-coverage census (#287 pattern, cf. parse_devices/parse_materials):
+    record authored field names this producer does not emit — curve-level
+    properties besides the FloatCurve(s) channels, channel-struct fields
+    besides ``Keys``, and key fields besides Time/Value and KEY_FIELDS."""
+    properties = export.get("Properties") or {}
+    for prop, value in properties.items():
+        is_channel = prop in ("FloatCurve", "FloatCurves") or (
+            prop.startswith("FloatCurves[") and prop.endswith("]")
+        )
+        if not is_channel:
+            _census_note(census, str(prop), pkg, "curve_property")
+            continue
+        if not isinstance(value, dict):
+            continue
+        for field in value:
+            if field != "Keys":
+                _census_note(census, str(field), pkg, "curve_channel")
+        for key in value.get("Keys") or ():
+            if not isinstance(key, dict):
+                continue
+            for field in key:
+                if field not in ("Time", "Value") and field not in KEY_FIELDS:
+                    _census_note(census, str(field), pkg, "curve_key")
+
+
+def collect(extracted: Path) -> tuple[list[dict], list[dict], int, dict]:
+    """Return (standalone curves, nested curves, CurveTable count, census)."""
     json_root = extracted / "json"
     if not json_root.is_dir():
         raise SystemExit("missing extracted JSON tree: %s" % json_root)
     standalone: list[dict] = []
     nested: list[dict] = []
+    census: dict = {}
     curve_tables = 0
     for dump in sorted(json_root.rglob("*.json")):
         data = _load(dump)
@@ -279,6 +326,7 @@ def collect(extracted: Path) -> tuple[list[dict], list[dict], int]:
                         % (name, dump)
                     )
                 pkg = outer.rsplit(".", 1)[0]
+            _census_curve_export(census, export, pkg)
             if pkg.rsplit("/", 1)[-1] == name:
                 record = _standalone_record(export, pkg)
                 record["source_dump"] = str(dump.relative_to(extracted.parent))
@@ -304,11 +352,12 @@ def collect(extracted: Path) -> tuple[list[dict], list[dict], int]:
                 )
     standalone.sort(key=lambda r: r["asset"])
     nested.sort(key=lambda r: (r["owner"], r["name"]))
-    return standalone, nested, curve_tables
+    census_list = [census[k] for k in sorted(census)]
+    return standalone, nested, curve_tables, census_list
 
 
 def write_outputs(extracted: Path, out_dir: Path, quiet: bool) -> tuple[int, int, int]:
-    standalone, nested, curve_tables = collect(extracted)
+    standalone, nested, curve_tables, census = collect(extracted)
     tables_root = out_dir / "tables"
     written = 0
     for record in standalone:
@@ -364,6 +413,19 @@ def write_outputs(extracted: Path, out_dir: Path, quiet: bool) -> tuple[int, int
     (out_dir / "curves.json").write_text(
         json.dumps(index, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+    # Parser coverage report (#287 pattern): every authored curve field name
+    # this producer does not emit, classified in
+    # tools/parser_ignored_params.json under "parse_curves".
+    coverage_dir = out_dir / "parser_coverage"
+    coverage_dir.mkdir(parents=True, exist_ok=True)
+    (coverage_dir / "parse_curves.json").write_text(
+        json.dumps(census, indent=2) + "\n", encoding="utf-8"
+    )
+    if not quiet:
+        print(
+            "curves: parser coverage (%d unclassified) -> %s"
+            % (len(census), coverage_dir / "parse_curves.json")
+        )
     if not quiet:
         print(
             "curves: %d standalone (%s) -> %d table files, %d nested indexed, "

@@ -804,12 +804,14 @@ func _bVA_13_hud_core() -> void:
 	var no_flash: bool = sw_draw != null and energy_zero <= 0.001 and draw_energy <= 0.001 and energy_before <= 0.001
 	h.require(no_flash, "T2-13-B", "Zero-loudness noise leaves SoundWaves energy=%.4f (draw=%.4f, before=%.4f)" % [energy_zero, draw_energy, energy_before])
 
-	# T2-13-C: Health Clamped [0.0, 300.0]
+	# T2-13-C: Health Clamped [0.0, 0.3xMax] (GE_SetPlayerAttributesAfterRecoverFromDowned:
+	# revive restores the authored 0.3 x HealthMax, not full Max; Wave-2 Lane A pins this in test_wave2_lane_a.gd D1).
 	p.call("take_damage", 9999.0)
 	var hp_min: float = float(p.get("health"))
 	p.call("revive")
 	var hp_max: float = float(p.get("health"))
-	h.require(hp_min == 0.0 and absf(hp_max - 300.0) < 0.1, "T2-13-C", "Health clamped [0,300]: min=%.1f max=%.1f" % [hp_min, hp_max])
+	var hp_want: float = 0.3 * float(p.get("max_health"))
+	h.require(hp_min == 0.0 and absf(hp_max - hp_want) < 0.5, "T2-13-C", "Health clamped [0,0.3xMax]: min=%.1f max=%.1f want=%.1f" % [hp_min, hp_max, hp_want])
 
 	# T2-13-D: Downed State (10.0 s) & Post-Revive Cooldown (3.0 s)
 	p.call("take_damage", 9999.0)

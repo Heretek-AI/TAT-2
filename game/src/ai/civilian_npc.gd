@@ -135,6 +135,13 @@ var _material_stats: Dictionary = {"total": 0, "bound": 0, "textured": 0, "defau
 ## W8 authored civilian behaviour state.
 var mode: int = Mode.WANDER
 var health: float = CIVILIAN_MAX_HP
+## Authored AIC_Civilian escalation row for `sight_row()` (Wave2 Lane B):
+## Fresh calm -> Vigilant after the witness/hearing reaction (`_start_flee`)
+## -> Mindful stepping back down after cowering / waking knocked out ->
+## Fresh once the calm cooldown expires; Drowsy while knocked out. Unknown
+## values fall back to Fresh in `sight_row()` / `_set_escalation()`.
+const ESCALATION_ROWS: Array[String] = ["Drowsy", "Fresh", "Mindful", "Vigilant"]
+var escalation: String = "Fresh"
 var mode_timer: float = 0.0
 var _sight_timer: float = 0.0
 var _calm_cooldown: float = 0.0
@@ -238,10 +245,18 @@ func hearing_sense_multiplier() -> float:
 	return maxf(0.0, _weather_sound_carry * perception)
 
 
-## Authored civilian sight row (AIC_Civilian, Fresh row while calm). Falls back
-## to the documented asset values via SightModel until T01 extracts them.
+## Authored civilian sight row (AIC_Civilian): the row for this civilian's
+## current escalation state. Falls back to the documented asset values via
+## SightModel until T01 extracts them; an unknown escalation falls back to
+## the Fresh row.
 func sight_row() -> Dictionary:
-	return SightModel.row("civilian", "Fresh")
+	var row_name: String = escalation if escalation in ESCALATION_ROWS else "Fresh"
+	return SightModel.row("civilian", row_name)
+
+
+## Set the escalation row, normalised to a known authored row (else Fresh).
+func _set_escalation(row_name: String) -> void:
+	escalation = row_name if row_name in ESCALATION_ROWS else "Fresh"
 
 
 func state_name() -> String:
@@ -276,6 +291,7 @@ func take_knockout(dmg: float) -> void:
 func _enter_downed() -> void:
 	mode = Mode.DOWNED
 	mode_timer = CIVILIAN_KNOCKOUT_S
+	_set_escalation("Drowsy")
 	velocity = Vector3.ZERO
 	_play_role("idle")
 
@@ -284,6 +300,7 @@ func _wake_from_downed() -> void:
 	health = CIVILIAN_MAX_HP
 	mode = Mode.COWER
 	mode_timer = COWER_SECONDS
+	_set_escalation("Mindful")
 
 
 func civilian_mesh_paths() -> Array[String]:
@@ -479,7 +496,11 @@ func _physics_process(delta: float) -> void:
 	# CT_AIStats CivilianBaseHealthRegenRate 5: an unhurt-again civilian recovers.
 	if health < CIVILIAN_MAX_HP and mode != Mode.DOWNED:
 		health = minf(CIVILIAN_MAX_HP, health + CIVILIAN_REGEN_PER_S * delta)
+	var was_calm_cooling: bool = _calm_cooldown > 0.0
 	_calm_cooldown = maxf(0.0, _calm_cooldown - delta)
+	if was_calm_cooling and _calm_cooldown <= 0.0 and mode == Mode.WANDER:
+		# Calm again after the post-cower cooldown: back to the Fresh row. WANDER-only so a stale cooldown cannot replace a newer FLEE/DOWNED escalation (FLEE/COWER/DOWNED never arm the cooldown); calm that remains uninterrupted still resets to Fresh.
+		_set_escalation("Fresh")
 	_sight_timer -= delta
 	if _sight_timer <= 0.0:
 		_sight_timer = SIGHT_INTERVAL_S
@@ -511,6 +532,8 @@ func _physics_process(delta: float) -> void:
 			if mode_timer <= 0.0:
 				mode = Mode.WANDER
 				_calm_cooldown = CALM_COOLDOWN_S
+				if escalation == "Vigilant":
+					_set_escalation("Mindful")
 				_pick_new_target()
 		_:
 			_do_wander(delta)
@@ -572,13 +595,14 @@ func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
 
 
 ## Authored civilian sight (AIC_Civilian Fresh: 15 m, 50 deg half-angle, POV
-## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Astral and disguised
+## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Disguise non-recognition matches the port's lack of a civilian disguise-detection row. Astral and disguised
 ## thieves are not recognised: the civilian has no disguise detection row.
 func _scan_for_thief() -> void:
-	if mode == Mode.DOWNED or _calm_cooldown > 0.0:
+	if mode == Mode.DOWNED:
 		return
 	if mode != Mode.WANDER:
 		return
+	# Cooldown decay and scan eligibility are separate: a calm civilian still scans on the elevated row while the cooldown ticks; only the escalation reset waits for expiry (above).
 	if not is_inside_tree():
 		return
 	for node: Node in get_tree().get_nodes_in_group("player"):
@@ -640,13 +664,14 @@ func _start_flee(threat: Vector3) -> void:
 		return
 	mode = Mode.FLEE
 	mode_timer = FLEE_SECONDS
+	_set_escalation("Vigilant")
 	_flee_from = threat
 	_called_help = false
 	yelps += 1
 	NoiseBus.emit_noise(global_position, 25.0, self, "npc_yelp")
 
 
-## Authored hearing: a Heavy stimulus inside its authored radius is enough to
+## Wave-2 Lane B: astral silence is a PORT_DECISION (same dump finding as sight above). Authored hearing: a Heavy stimulus inside its authored radius is enough to
 ## run. Light stimuli are ignored: the civilian has no investigation branch in
 ## this port. The radius is the authored stim MaxRange x the record surface
 ## multiplier, capped by the civilian HearingRange x the listener-side weather

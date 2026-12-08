@@ -17,13 +17,13 @@ extends Area3D
 ## invented. The thief spawns the puddle at a raycast aim point instead of
 ## simulating a lobbed projectile.
 
-const PUDDLE_RADIUS: float = 2.0 # 200 cm
-const PUDDLE_LIFETIME: float = 30.0 # Inhibitor InitialLifeSpan 30.0
+const PUDDLE_RADIUS: float = 2.0 # BP_MagicSlime_ExplodingProjectile "Puddle Radius" 200 cm: the goo decal/overlap the guards slip on.
+const PUDDLE_LIFETIME: float = 30.0 # BP_MagicSlime_Inhibitor_CD0 InitialLifeSpan 30.0: the inhibitor (and hence the puddle) lives 30 s.
 const PUDDLE_COLOR: Color = Color(0.6035, 0.0943, 0.8177)
-const PUDDLE_DAMAGE: float = 5.0 # Puddle Damage Per Overlap
-const INHIBITOR_RADIUS: float = 1.5 # InhibitableActorSearchRadius 150 cm
-const INHIBITOR_LIFESPAN: float = 30.0
-const SLIP_KNOCKDOWN_DURATION: float = 10.0 # SlipDuration / GE 10 s
+const PUDDLE_DAMAGE: float = 5.0 # BP_MagicSlime_PuddleCluster_CD0 "Puddle Damage Per Overlap" 5.0.
+const INHIBITOR_RADIUS: float = 1.5 # BP_MagicSlime_ExplodingProjectile_CD0 InhibitableActorSearchRadius 150 cm: the light short-circuit search, NOT the 2.0 m goo puddle; one const per authored field so they cannot be merged.
+const INHIBITOR_LIFESPAN: float = 30.0 # BP_MagicSlime_Inhibitor_CD0 InitialLifeSpan 30.0.
+const SLIP_KNOCKDOWN_DURATION: float = 10.0 # GA_MagicSlime_GuardKnockdown_CD0 SlipDuration 10.0 + GE_MagicSlime_Knockdown 10 s.
 
 var radius: float = PUDDLE_RADIUS
 var lifetime: float = PUDDLE_LIFETIME
@@ -114,6 +114,4 @@ func _on_body_entered(body: Node) -> void:
 			body.call("play_slip")
 	elif body.has_method("take_damage"):
 		body.take_damage(PUDDLE_DAMAGE)
-	# NOTE (documented skip): no slippery locomotion effect is applied to the
-	# player — there is no cooked source for a friction/slide value, so none
-	# is invented.
+	# NOTE (documented skip): no slippery locomotion effect is applied. GE_MagicSlime_Slippery_Player is a MovementMaxSpeedMultiplier x1.6, not friction; the PuddleCluster velocity bands carry no port-consumable scalar, so no slide is invented.

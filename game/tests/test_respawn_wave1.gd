@@ -202,15 +202,16 @@ func _run() -> void:
 		"staggered=%s stagger_active=%s hold=%s astral=%s" % [
 			str(thief.get("staggered")), str(thief.get("stagger_active")),
 			str(thief.get("_interact_hold_sec")), str(thief.get("astral_active"))])
-	var consts: Dictionary = thief_script.get_script_constant_map()
-	var full_restore: bool = bool(consts.get("REVIVE_RESTORES_FULL_HEALTH", false))
 	var max_hp: float = float(thief.get("max_health"))
 	thief.set("health", 1.0)
 	thief.call("revive")
-	_check(full_restore and bool(thief.get("is_downed")) == false and is_equal_approx(float(thief.get("health")), max_hp),
-		"H-L05 revive clears downed and applies the documented PORT_DECISION full restore",
-		"full_restore=%s downed=%s health=%s max=%s" % [
-			str(full_restore), str(thief.get("is_downed")), str(thief.get("health")), str(max_hp)])
+	# Wave2 Lane A / GOALS G6: authored GE_SetPlayerAttributesAfterRecoverFromDowned
+	# Overrides Health and Stamina to 0.3 x Max (Coefficient 0.3 in extracted
+	# dump). The former full-restore PORT_DECISION pin contradicted shipped data.
+	_check(bool(thief.get("is_downed")) == false and is_equal_approx(float(thief.get("health")), 0.3 * max_hp),
+		"H-L05 revive clears downed and applies authored 0.3xMax restore",
+		"downed=%s health=%s max=%s" % [
+			str(thief.get("is_downed")), str(thief.get("health")), str(max_hp)])
 	_check(bool(thief.call("can_act")) == true,
 		"H-L05 a revived thief can act (no stale stagger lockout)",
 		"can_act() false after revive")

@@ -1,5 +1,13 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-07 — Wave 4 parser lane (`feat/wave4-parser`)
+
+- Worktree `TAT-2-wt/wave4-parser`, branch `feat/wave4-parser`. Suite `tools/test_wave4_parser_census.py` PASS (29 checks); `tools/test_wave4_producers.py` PASS (181 checks).
+- **Niagara:** `tools/parse_vfx.py` decodes plain `ParameterData` defaults (269/287 offset entries across 120 systems; 18 reference/data-interface entries stay null). Regenerated in-worktree (`parse_vfx: CHECK PASS`); **normalize needed: YES (`tools/parse_vfx.py` — local `make normalize`; generated output is gitignored so this checkout cannot confirm the main-checkout `gen:vfx` stamp). No audit-baseline stamp refresh is needed for the `parse_vfx.py` producer hash (already current at `tools/audit_baseline.json:625`). Independent review of the Wave-4 parser lane is still pending (attestation `reviewer:wave4-integration-self-check-pending-independent-review`).
+- **GA/GE:** ledger adds `gameplay_effects` (all 180 GE files) beside the existing 181 GA census in `tools/parser_ignored_params.json`; both stay carried (no generic ability parser built).
+- **AnimNotify:** consumption map pinned in the census suite + `docs/FIDELITY_GAPS.md` (only CombatHitbox 95 polled; FOOTSTEP_CLASSES 1,321 declared-not-consumed; 14 classes/444 unconsumed; 1,734 name-only).
+- **UMG:** 225 layouts reference-only (`blocked_on_team` owner ui; no game/src reads `ui/layouts`).
+
 ## Session 2026-12-07 — Bughunt M12 Final Gates (`2a626c2b` measured; branch `docs/m12-final-gates`)
 
 - **HEAD measured:** `2a626c2b9eb7f6cb8982c4fc0c4093a1e8d6bed7` (branch `docs/m12-final-gates`, off merged bughunt main `4ff8b3a9`). Full report: `docs/reports/bughunt-final-20261207.md`.

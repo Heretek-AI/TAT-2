@@ -16,29 +16,11 @@ const STASH_SCRIPT: String = "res://src/interact/loot_stash.gd"
 const GATE_SCRIPT: String = "res://src/interact/escape_gate.gd"
 const MISSION_SCRIPT: String = "res://src/missions/mission_controller.gd"
 const POST_MATCH_SCRIPT: String = "res://src/ui/post_match_ui.gd"
-
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 
 var fails: int = 0
 var checks: int = 0
-
-
-class SpyHud extends CanvasLayer:
-	var toasts: Array[String] = []
-	var stacked: Array[String] = []
-	func show_toast(text: String) -> void:
-		toasts.append(text)
-	func show_stacked_toast(text: String, _eye: bool = false) -> void:
-		stacked.append(text)
-
-
-class StubMission extends Node:
-	var _spectate: bool = false
-	func spectate_active() -> bool:
-		return _spectate
-	func cycle_spectate(dir: int) -> int:
-		return 1 if dir >= 0 else 0
 
 
 func _init() -> void:
@@ -94,6 +76,7 @@ func _run() -> void:
 
 # --- 1. Endgame exit readout -----------------------------------------------
 
+
 func _readout_checks() -> void:
 	var gs: Node = _gs()
 	_check(gs != null, "B2.1 GameState autoload is present")
@@ -148,6 +131,7 @@ func _readout_checks() -> void:
 
 # --- 2. Stash value toast ----------------------------------------------------
 
+
 func _stash_toast_checks() -> void:
 	var gs: Node = _gs()
 	_check(gs != null, "B2.9 GameState present for stash checks")
@@ -156,7 +140,7 @@ func _stash_toast_checks() -> void:
 	var toast_script: GDScript = load(TOAST_SCRIPT) as GDScript
 	_check(toast_script != null, "B2.10 ui_toast.gd loads")
 	var got: String = str(toast_script.call("stash_value_changed_text", 225, 1000))
-	_check(got == "£225 worth of loot added to the stash (now £1,000)",
+	_check(got == "225 worth of loot added to the stash (now 1,000)",
 		"B2.11 StashValueChanged text is exact (%s)" % got)
 	_check(str(UIStringsScript.raw("ST_Toasts", "StashValueChanged", "")) == "{StashDelta} worth of loot added to the stash (now {StashTotal})",
 		"B2.12 StashValueChanged cites the authored row")
@@ -199,7 +183,7 @@ func _stash_toast_checks() -> void:
 			valued = t
 		if t.find("stashed the Cat Statue") >= 0:
 			duped = t
-	_check(valued.find("£225") >= 0 and valued.find("(now £225)") >= 0,
+	_check(valued.find("225 worth") >= 0 and valued.find("(now 225)") >= 0 and valued.find("£") < 0,
 		"B2.14 deposit drives the KF083 value toast (%s)" % valued)
 	_check(duped == "",
 		"B2.15 1-frame suppression kills the per-item duplicate (%s)" % duped)
@@ -237,6 +221,7 @@ func _stash_toast_checks() -> void:
 
 # --- 3. Save XP breakdown ------------------------------------------------------
 
+
 func _save_breakdown_checks() -> void:
 	var ss: Node = _ss()
 	var gs: Node = _gs()
@@ -252,13 +237,13 @@ func _save_breakdown_checks() -> void:
 	}
 	ss.set("path_override", "user://tat2_b2_b2test.json")
 	var data: Dictionary = ss.get("data") as Dictionary
-	data["completed_contracts"] = {"1": {"best_score": 100, "ghost": false}}
+	data["completed_contracts"] = { "1": { "best_score": 100, "ghost": false } }
 	data["xp"] = 1000
 	data["last_match"] = {"carried": [
-		{"name": "A", "tier": "major", "value": 100, "is_quest_item": false},
-		{"name": "B", "tier": "minor", "value": 20, "is_quest_item": false},
-		{"name": "C", "tier": "minor", "value": 30, "is_quest_item": false},
-		{"name": "Q", "tier": "major", "value": 500, "is_quest_item": true},
+		{ "name": "A", "tier": "major", "value": 100, "is_quest_item": false },
+		{ "name": "B", "tier": "minor", "value": 20, "is_quest_item": false },
+		{ "name": "C", "tier": "minor", "value": 30, "is_quest_item": false },
+		{ "name": "Q", "tier": "major", "value": 500, "is_quest_item": true },
 	]}
 	ss.set("data", data)
 	gs.set("free_play", false)
@@ -286,11 +271,12 @@ func _save_breakdown_checks() -> void:
 		"B2.25 xp_before/after bracket the award")
 	_check(int(detail.get("level_after", 0)) >= int(detail.get("level_before", 0)),
 		"B2.26 level_before/after recorded")
-	# H-H09 / KF104-KF105 + #383: the Steam "Contract Inactive" (No Contract)
-	# getaway still earns XP, but contracts XP and time XP are zero on a No
-	# Contract run (#383). This synthetic run is therefore the 100 base
-	# (20 mission + 80 getaway, contract/time zeroed) + 10 loot XP
-	# (1 major x 6 + 2 minor x 2) = 110, and writes no contract completion row.
+	# H-H09 / KF104-KF105 + #383 + review U1: the Steam "Contract Inactive"
+	# (No Contract) getaway still earns XP; contracts/time XP are zero without
+	# a completion row, while mission XP is credited when objectives_complete
+	# is true (free-play objectives are trivially complete on LootTheRoom). This synthetic run is therefore the 80
+	# getaway + 10 loot XP (1 major x 6 + 2 minor x 2) = 90, and writes no
+	# contract completion row.
 	var cc_before_free: Dictionary = (data.get("completed_contracts", {}) as Dictionary).duplicate(true)
 	var xp_before_free: int = int(data.get("xp", 0))
 	gs.set("free_play", true)
@@ -298,7 +284,7 @@ func _save_breakdown_checks() -> void:
 	var free_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
 	var free_cc: Dictionary = data.get("completed_contracts", {}) as Dictionary
 	_check(int(free_detail.get("awarded", -1)) == 110 and str(free_detail.get("reason", "")) == "credited",
-		"B2.27 No Contract getaway credits the loot-inclusive award (KF104-KF105 + #383: 100 base + 10 loot = 110)")
+		"B2.27 No Contract getaway credits the loot-inclusive award (KF104-KF105 + #383 + U1: 100 base + 10 loot = 110)")
 	_check(int(data.get("xp", 0)) - xp_before_free == 110 and str(free_cc) == str(cc_before_free),
 		"B2.27b No Contract banks XP but writes no completion row")
 	_check(bool(free_detail.get("no_contract", false)) == true,
@@ -323,6 +309,7 @@ func _save_breakdown_checks() -> void:
 
 
 # --- 4. Escape gate spectate -----------------------------------------------------
+
 
 func _gate_spectate_checks() -> void:
 	var gate_script: GDScript = load(GATE_SCRIPT) as GDScript
@@ -373,6 +360,7 @@ func _gate_spectate_checks() -> void:
 
 # --- 5. Mission controller flow ----------------------------------------------------
 
+
 func _mission_flow_checks() -> void:
 	var gs: Node = _gs()
 	_check(gs != null, "B2.38 GameState present for mission checks")
@@ -387,6 +375,7 @@ func _mission_flow_checks() -> void:
 		"mid": str(gs.get("active_mission_id")),
 		"free": bool(gs.get("free_play")), "clean": bool(gs.get("cleanout_run")),
 		"spotted": bool(gs.get("ever_spotted")),
+		"quest": bool(gs.get("quest_item_acquired")),
 		"run_id": str(gs.get("loot_run_id")),
 		"carried": (gs.get("carried_loot") as Array).duplicate(true),
 		"tracking": bool(gs.get("carried_tracking_active")),
@@ -409,7 +398,11 @@ func _mission_flow_checks() -> void:
 	gs.set("state", "playing")
 	var ok: bool = bool(mc.call("_start_endgame", "test"))
 	_check(ok, "B2.39 _start_endgame succeeds from the main phase")
-	var want: String = UIStringsScript.st_text("ST_Toasts", "QuestObjectiveComplete", "Quest objective is complete! (for now)")
+	var want: String = UIStringsScript.st_text(
+		"ST_Toasts",
+		"QuestObjectiveComplete",
+		"Quest objective is complete! (for now)",
+	)
 	_check(spy.stacked.has(want) and want == "Quest objective is complete! (for now)",
 		"B2.40 endgame toasts the authored objective line")
 	_check(not bool(mc.call("_start_endgame", "test")) and spy.stacked.size() == 1,
@@ -430,6 +423,9 @@ func _mission_flow_checks() -> void:
 	gs.set("stashed_loot_value", 100)
 	gs.set("loot_value", 100)
 	gs.set("mission_objectives", [])
+	# D2 staging: an endgame escape follows completed objectives, so the
+	# empty-objectives legacy path needs the quest flag for victory.
+	gs.set("quest_item_acquired", true)
 	var mc2: Node = mc_script.new() as Node
 	mc2.set("contract_info", {})
 	mc2.set("hud", null)
@@ -456,6 +452,7 @@ func _mission_flow_checks() -> void:
 	gs.set("stashed_loot_value", int(snap["stashed"]))
 	gs.set("loot_value", int(snap["value"]))
 	gs.set("last_payout", snap["payout"])
+	gs.set("quest_item_acquired", bool(snap["quest"]))
 	ss.set("data", data_snap)
 	ss.set("_last_xp_award", xp_snap)
 	ss.set("path_override", "")
@@ -463,6 +460,7 @@ func _mission_flow_checks() -> void:
 
 
 # --- 6. HUD live extraction flow -----------------------------------------------------
+
 
 func _hud_live_flow_checks() -> void:
 	var hud: CanvasLayer = (load(HUD_SCRIPT) as GDScript).new() as CanvasLayer
@@ -546,6 +544,7 @@ func _postmatch_kids(hud: CanvasLayer) -> Array[Node]:
 
 # --- 7. Two-page PostMatchUI -----------------------------------------------------------
 
+
 func _post_match_page_checks() -> void:
 	var gs: Node = _gs()
 	var order_snap: int = int(gs.get("active_contract_order"))
@@ -561,15 +560,23 @@ func _post_match_page_checks() -> void:
 	var scr: CanvasLayer = (load(POST_MATCH_SCRIPT) as GDScript).new() as CanvasLayer
 	root.add_child(scr)
 	await _wait(3)
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 120)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 120)
 	await _wait(3)
 	_check(int(scr.call("current_page")) == 1,
 		"B2.54 PostMatchUI opens on Page 1")
 	var text: String = _labels_text(scr)
-	var success: String = UIStringsScript.raw("ST_Screens", "Screen.PostMatch.Success", "Mission Success!").to_upper()
+	var success: String = UIStringsScript.raw(
+		"ST_Screens",
+		"Screen.PostMatch.Success",
+		"Mission Success!",
+	).to_upper()
 	_check(text.find(success) >= 0,
 		"B2.55 Page 1 shows the MISSION SUCCESS header (%s)" % success)
-	var escaped: String = UIStringsScript.raw("ST_PostMatch", "PostMatch.Status.Escaped", "Escaped").to_upper()
+	var escaped: String = UIStringsScript.raw(
+		"ST_PostMatch",
+		"PostMatch.Status.Escaped",
+		"Escaped",
+	).to_upper()
 	_check(text.find(escaped) >= 0,
 		"B2.56 Page 1 keeps the authored Escaped status")
 	for key: String in ["Screen.PostMatch.CashInHand", "Screen.PostMatch.CashInStash", "Screen.Label.TotalHaul", "Screen.Label.TotalAssets"]:
@@ -623,7 +630,7 @@ func _post_match_page_checks() -> void:
 	bar_data["xp"] = 450
 	ss_bar.set("_last_xp_award", {"awarded": 100, "xp_before": 450, "xp_after": 550,
 		"level_before": 1, "level_after": 2})
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 100)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 100)
 	await _wait(2)
 	scr.call("set_page", 2)
 	await _wait(2)
@@ -636,7 +643,7 @@ func _post_match_page_checks() -> void:
 		"B2.69b level-up tally is not clamped to 0 mid-tween (%s)" % (bar_tally.text if bar_tally != null else "null"))
 	bar_data["xp"] = xp_snap_bar
 	ss_bar.set("_last_xp_award", bar_award)
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 120)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 120)
 	await _wait(2)
 	# Single-click Continue closes + emits exactly once.
 	var emitted: Array = [0]
@@ -648,7 +655,7 @@ func _post_match_page_checks() -> void:
 	_check(not bool(scr.call("is_open")) and int(emitted[0]) == 1,
 		"B2.71 single-click Continue closes + emits once (emits=%d)" % int(emitted[0]))
 	# ui_cancel closes.
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 120)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 120)
 	await _wait(2)
 	var cancel := InputEventAction.new()
 	cancel.action = "ui_cancel"
@@ -675,3 +682,20 @@ func _post_match_page_checks() -> void:
 	gs.set("cleanout_run", clean_snap)
 	scr.queue_free()
 	await _wait(2)
+
+
+class SpyHud extends CanvasLayer:
+	var toasts: Array[String] = []
+	var stacked: Array[String] = []
+	func show_toast(text: String) -> void:
+		toasts.append(text)
+	func show_stacked_toast(text: String, _eye: bool = false) -> void:
+		stacked.append(text)
+
+
+class StubMission extends Node:
+	var _spectate: bool = false
+	func spectate_active() -> bool:
+		return _spectate
+	func cycle_spectate(dir: int) -> int:
+		return 1 if dir >= 0 else 0

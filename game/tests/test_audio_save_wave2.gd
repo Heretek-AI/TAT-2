@@ -207,8 +207,9 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 		"W2SAV3 normal detail=%s" % str(detail))
 
 	# No Contract ("Contract Inactive", KF104) still awards XP -- win 80 +
-	# mission 20 + major 12 + minor 18 = +130, with contracts/time XP zeroed
-	# (#383) -- and must not write a completion row.
+	# major 12 + minor 18 = +130, with contracts/time XP zeroed
+	# (#383 + review U6: mission XP is campaign credit, withheld without a
+	# completion row) -- and must not write a completion row.
 	gs.set("free_play", true)
 	gs.set("active_mission_id", "Mission.Guildhall.LootTheRoom")
 	_xp_fixture(ss)
@@ -219,7 +220,7 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 	var nc_cc: Dictionary = (ss.get("data") as Dictionary).get("completed_contracts", {}) as Dictionary
 	var nc_delta: int = int((ss.get("data") as Dictionary).get("xp", 0)) - before_nc
 	_check(int(nc_detail.get("awarded", -1)) == 130 and nc_delta == 130 and bool(nc_detail.get("no_contract", false)) and str(nc_detail.get("reason", "")) == "credited",
-		"W2SAV4 No Contract getaway awards the KF104-KF105 +130 with no_contract=true",
+		"W2SAV4 No Contract getaway awards +130 with no_contract=true (win 80 + mission 20 + loot 30; review U1: free-play objectives complete)",
 		"W2SAV4 No Contract award=%s delta=%d detail=%s (want 130, no_contract=true, reason=credited)" % [str(nc_detail.get("awarded", "")), nc_delta, str(nc_detail)])
 	_check(str(nc_cc) == str(cc_before), "W2SAV5 No Contract writes no contract completion row", "W2SAV5 No Contract wrote a completion row: %s (want %s)" % [str(nc_cc), str(cc_before)])
 
@@ -237,7 +238,7 @@ func _check_xp_contract(ss: Node, gs: Node) -> void:
 	var ftue_second_xp: int = int((ss.get("data") as Dictionary).get("xp", 0))
 	_check(ftue_first_xp == 130 and int(ftue_first_detail.get("awarded", -1)) == 130 and int(ftue_first_detail.get("ftue_xp", -1)) == 0,
 		"W2SAV4b first No Contract run awards 130 and pays no repeatable FTUE +60 (KF105)",
-		"W2SAV4b first xp=%d detail=%s" % [ftue_first_xp, str(ftue_first_detail)])
+		"W2SAV4b first xp=%d detail=%s (want 130)" % [ftue_first_xp, str(ftue_first_detail)])
 	_check(ftue_second_xp == 260 and int(ftue_second_detail.get("awarded", -1)) == 130 and int(ftue_second_detail.get("ftue_xp", -1)) == 0,
 		"W2SAV4c second No Contract run awards 130 again (xp 260), not 190/380",
 		"W2SAV4c second xp=%d detail=%s" % [ftue_second_xp, str(ftue_second_detail)])

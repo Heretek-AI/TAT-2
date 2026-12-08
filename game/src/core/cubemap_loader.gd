@@ -68,6 +68,8 @@ static func cube_faces(id: String) -> Array:
 
 
 ## `TAT2_IBL=off|ambient`. Unset/unknown -> off (today's look).
+## DEFERRED (wave3-visual): flipping the default to ambient needs GPU
+## capture proof of the IBL ambient; do not flip blindly.
 static func mode() -> String:
 	var raw: String = OS.get_environment("TAT2_IBL").strip_edges().to_lower()
 	if raw == "":

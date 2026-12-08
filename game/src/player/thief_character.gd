@@ -241,9 +241,14 @@ const WALL_CLIMB_ACCEL: float = 12.0 # BP_Player_Base._wallClimbSettings.WallCli
 ## authored ledge->mantle pose (AN_Climb_Ledge_ToMantle). One physics frame of
 ## margin at 60 Hz plus the vertical rise of a crest; not an authored constant.
 const WALL_CLIMB_CREST_GRACE_SEC: float = 0.12
-# Documented gameplay fallback: CT_StaminaSystem.StaminaPerSecond.Climb.Base stores 0.0;
-# 5.0/s matches StaminaPerSecond.Sprint so wall-climb consumes stamina per M2 scope.
-const CLIMB_STAMINA_BURN_FALLBACK: float = 5.0
+# Authored CT_StaminaSystem.StaminaPerSecond.Climb.Base stores 0.0 (generated
+# table, Key Value 0.0 at Time 1.0), so wall-climb burns no stamina. The old
+# 5.0/s fallback (borrowed from Sprint) invented a drain the authored curve
+# does not have; keep the constant at the authored 0.0 so a missing/zero
+# curve drains nothing. Detach stays sane via the existing gates: entry is
+# refused at stamina <= 2.0, so a thief cannot start a climb on empty, and
+# the authored dash-window expiry still detaches non-sustained climbs.
+const CLIMB_STAMINA_BURN_FALLBACK: float = 0.0
 const DISGUISE_COOLDOWN: float = 15.0 # GE_Disguise_Cooldown magnitude
 const DISGUISE_ACTIVE_TIME: float = 60.0 # GE_Disguise_Active magnitude (max active time)
 # Authored disguise integrity rows (DT_DisguiseV3IntegrityReduction, enabled rows).
@@ -1098,22 +1103,25 @@ func _tick_post_revive(delta: float) -> void:
 		post_revive_ttl = maxf(0.0, post_revive_ttl - delta)
 
 
-## Single-player revive is not wired to any ability; this helper restores the
-## thief (e.g. after a co-op help-up) and starts the real 3 s post-revive
-## cooldown value.
-##
-## PORT_DECISION: restored HP is full health. The authored post-revive
-## attribute set `GE_SetPlayerAttributesAfterRecoverFromDowned` is not in the
-## extraction dump, so no ratio is invented; the port keeps the pre-existing
-## full restore until Wave 5 data work can source the authored value.
-const REVIVE_RESTORES_FULL_HEALTH: bool = true ## PORT_DECISION (see above).
+## Revive restores the authored post-revive attribute set
+## `GE_SetPlayerAttributesAfterRecoverFromDowned`: Override Health to
+## 0.3 x HealthMax and Override Stamina to 0.3 x StaminaMax (extracted
+## GE_SetPlayerAttributesAfterRecoverFromDowned.json, ModifierOp Override,
+## AttributeBased Coefficient 0.3 on both). This helper's only shipped
+## caller is the safe-room respawn in mission_controller.try_respawn();
+## the guard ally wake-up (guard_ai._update_ally_wakeup) revives KO'd
+## guards via wake_up_from_ko() and never calls player revive(), so there
+## is no ally-vs-respawn distinction on this path. Also starts the real
+## post-revive cooldown value.
+const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFromDowned coefficient.
 func revive() -> void:
 	is_downed = false
 	downed_timer = 0.0
 	_downed_fired = false
-	if REVIVE_RESTORES_FULL_HEALTH:
-		health = max_health
-		health_changed.emit(health, max_health)
+	health = REVIVE_MAX_FRACTION * max_health
+	stamina = REVIVE_MAX_FRACTION * max_stamina
+	health_changed.emit(health, max_health)
+	stamina_changed.emit(stamina, max_stamina)
 	post_revive_ttl = post_revive_cooldown_s
 	revived.emit() # P2 hygiene: downed-cleared counterpart to downed_started/downed.
 	# Help-up clears the authored downed state (same fail-closed guard as above).
@@ -2984,6 +2992,8 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	velocity.y = move_toward(velocity.y, climb_speed * LootInventoryScript.carry_climb_multiplier(), WALL_CLIMB_ACCEL * delta)
 	velocity.x = -wn.x * 0.5
 	velocity.z = -wn.z * 0.5
+	# Authored Climb.Base is 0.0, so climb_curve is 0 and CLIMB_STAMINA_BURN_FALLBACK
+	# (also the authored 0.0) keeps the drain at zero - no invented fallback burn.
 	var climb_curve: float = absf(GameData.eval_curve("CT_StaminaSystem", "StaminaPerSecond.Climb.Base", 1.0, 0.0))
 	var climb_burn: float = climb_curve if climb_curve > 0.0 else CLIMB_STAMINA_BURN_FALLBACK
 	stamina = maxf(0.0, stamina - climb_burn * delta)

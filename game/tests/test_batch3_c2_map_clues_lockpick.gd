@@ -126,8 +126,8 @@ func _run() -> void:
 
 	# --- 2. Clue reader: clues.json body, continue hint, pad close ---------
 	var body: String = str(reader_script.call("resolve_body", [KNOWN_FACT], "fallback note"))
-	_check(body.contains("Constable"), "reader body resolves authored clues.json journal text")
-	_check(str(reader_script.call("resolve_body", [], "Placed note")) == "Placed note", "reader falls back to placed note text")
+	_check(body == "fallback note", "reader body prefers placed verbatim note over journal text (got '%s')" % body)
+	_check(str(reader_script.call("resolve_body", [KNOWN_FACT], "")) != "", "reader body falls back to journal text when no placed note")
 	var reader: Control = reader_script.new() as Control
 	reader.name = "C2ClueReader"
 	root.add_child(reader)
@@ -137,7 +137,7 @@ func _run() -> void:
 	reader.call("open_reader", reader_owner, "Contract Clue", body)
 	_check(bool(reader.call("is_open")), "clue reader opens")
 	_check(str(reader.call("continue_text")).contains("CONTINUE"), "continue hint reads [A]/[SPACE] CONTINUE (got '%s')" % str(reader.call("continue_text")))
-	_check(str(reader.call("reader_text")).contains("Constable"), "reader shows full clue text")
+	_check(str(reader.call("reader_text")).contains("fallback note"), "reader shows full placed clue text")
 	reader.call("_unhandled_input", _joy_event(JOY_BUTTON_A))
 	_check(not bool(reader.call("is_open")), "pad A closes the clue reader (via _unhandled_input)")
 	_check(FocusNav.escape_consumed_this_frame(), "reader pad close stamps FocusNav (suite 140)")

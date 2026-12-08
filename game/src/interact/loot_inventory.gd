@@ -1,4 +1,7 @@
 extends RefCounted
+
+const ProgressionScript := preload("res://src/core/progression.gd")
+
 ## Carried loot inventory, payout model and picked-up-actor linger (W7S-S2).
 ##
 ## The authored inventory component is TATLootInventoryComponent on
@@ -6,16 +9,14 @@ extends RefCounted
 ## state (GameState.carried_loot); LootInventory owns the rules, the save file
 ## only ever sees the payout summary (SaveSystem v8).
 ##
-## Port decisions (no authored value exists for these):
-##   * a major item occupies 3 of the 12 slots, minor/quest 1 each. The authored
-##     row cost is 1/1/1 (`DT_LootInfo_*.SlotSizeOverride` = 1 with
-##     `UseSlotSizeOverride=false` everywhere), so `major = 3` is an explicit
-##     port capacity decision (recorded in loot_settings.json
-##     "port_decisions.major_slot_cost") and `minor`/`quest` follow the authored
-##     row. `DefaultGame.ini DefaultLootSlotSize = 1/1/3` exists but no producer
-##     reads it and no shipped call site is proven (RE-K-02); it is not the
-##     provenance of the 3. Capacity refusals are therefore a port-tuned
-##     timing, not authored.
+## Slot costs (authored, Wave 3):
+##   * a major item occupies 3 of the 12 slots, minor 1: `DefaultGame.ini
+##     [TATLootSettings] DefaultLootSlotSize[0..2] = 1/1/3`, indexed by
+##     ETATLootType (None=0, MinorLoot=1, MajorLoot=2), emitted as
+##     `slot_cost_port` by tools/parse_settings.py. The DT row
+##     `SlotSizeOverride = 1` is the unused override
+##     (`UseSlotSizeOverride=false` everywhere), not the cost. Quest has no
+##     ETATLootType member, so the port quest tier keeps cost 1.
 ##   * the cap (12, BP_TATPlayerState.InventorySlotMaxCapacity) IS authored.
 ##   * a picked-up actor stays visible for the authored 1.0 s loot-bag pickup
 ##     beat (BP_LootBagActor._minInteractDuration) instead of vanishing in the
@@ -423,13 +424,20 @@ static func begin_linger(item: Node, seconds: float = -1.0) -> float:
 ## a capture keeps only Stashed, and free play records the same numbers but
 ## SaveSystem.bank_payout banks 0.
 static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
-	var stashed: int = maxi(GameState.stashed_loot_value, 0)
-	var original: int = maxi(GameState.loot_value, 0)
+	# D16: authored DifficultyToLootMultiplier (Easy 1 / Normal 2 / Hard 3).
+	# Verified absent at pickup time: carry() banks the raw face value and
+	# level spawning applies no difficulty scaling, and the generated
+	# multiplier table had zero runtime consumers. Original/Kept/Stashed are
+	# loot value and scale; the flat contract reward below does not.
+	var loot_mult: float = ProgressionScript.difficulty_loot_multiplier(int(GameState.difficulty))
+	var stashed: int = int(round(float(maxi(GameState.stashed_loot_value, 0)) * loot_mult))
+	var original: int = int(round(float(maxi(GameState.loot_value, 0)) * loot_mult))
 	var carried_total: int = carried_value()
 	if not GameState.carried_tracking_active:
 		# Legacy/staged runs (and the headless suites) set loot_value directly:
 		# treat the gross counter as the carried haul instead of dropping it.
-		carried_total = original
+		carried_total = maxi(GameState.loot_value, 0)
+	carried_total = int(round(float(carried_total) * loot_mult))
 	var ratio: float = kept_ratio(outcome)
 	var kept: int = int(round(float(carried_total) * ratio))
 	var stealth: float = GameState.compute_stealth_bonus_multiplier()
@@ -468,6 +476,8 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		"score": score,
 		"money_taken": money_taken,
 		"stealth_mult": stealth,
+		"loot_mult": loot_mult,
+		"objectives_complete": complete,
 		"capture": outcome != "escape",
 		"free_play": free_play,
 		"applied": false,

@@ -713,7 +713,7 @@ func _build_all() -> void:
 	btn_row.add_child(ready_btn)
 	_ready_btn = ready_btn
 	var back_btn: Button = Button.new()
-	back_btn.text = ("[%s]  " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % InputGlyphs.text("pause")
+	back_btn.text = ("[%s]  " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % MissionPrepUI._back_key()
 	back_btn.custom_minimum_size = Vector2(146, 42)
 	ThemeScript.style_teal_button(back_btn, false, 28)
 	back_btn.pressed.connect(close_prep)
@@ -1677,6 +1677,11 @@ func _refresh_controls() -> void:
 ## a countdown runs. KF11 at 01:00 shows label READY + button [F] UNREADY + hint
 ## [F] UNREADY / [ESC] BACK. (Before T05 all three shared one word, so the
 ## nameplate read UNREADY during the countdown.)
+## Shipped BACK keycap (KF030 prep, KF012/KF019/KF021): [B] on pad, [ESC] on KBM.
+static func _back_key() -> String:
+	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
+
+
 func _refresh_ready_controls() -> void:
 	if _readiness_lbl != null:
 		_readiness_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.Lobby.Ready", "Ready")
@@ -1686,10 +1691,9 @@ func _refresh_ready_controls() -> void:
 	if _ready_btn != null:
 		_ready_btn.text = ("[%s]  " + upper) % InputGlyphs.text("interact")
 	if _back_btn != null:
-		_back_btn.text = ("[%s]  " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % InputGlyphs.text("pause")
+		_back_btn.text = ("[%s]  " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % MissionPrepUI._back_key()
 	if _controls_lbl != null:
-		_controls_lbl.text = ("[%s] %s  ·  [%s] " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % [
-			InputGlyphs.text("interact"), upper, InputGlyphs.text("pause")]
+		_controls_lbl.text = ("[%s] %s  ·  [%s] " + UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back")) % [InputGlyphs.text("interact"), upper, MissionPrepUI._back_key()]
 
 
 ## Header line: the authored MissionLobby countdown template with its number

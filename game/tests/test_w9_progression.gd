@@ -447,9 +447,17 @@ func _check_award() -> void:
 				if prev.find("run_credits_contract") >= 0:
 					guarded.append(i + 1)
 				break
-	_check(call_lines.size() == 2 and guarded.is_empty(),
-		"W9.3l both escape paths call record_contract_complete() with no run_credits_contract() caller gate",
-		"W9.3l call sites=%s guarded=%s" % [str(call_lines), str(guarded)])
+	# U4: both calls pass objectives completeness (solo: objectives_done, co-op:
+	# client_objectives_done) so the save can withhold campaign credit on
+	# incomplete escapes. The save still owns the run_credits_contract() gate.
+	var flagged: Array[int] = []
+	for ln: int in call_lines:
+		var src: String = mc_lines[ln - 1]
+		if src.find("objectives_done") < 0 and src.find("client_objectives_done") < 0:
+			flagged.append(ln)
+	_check(call_lines.size() == 2 and guarded.is_empty() and flagged.is_empty(),
+		"W9.3l both escape paths call record_contract_complete() with no run_credits_contract() caller gate and pass objectives completeness",
+		"W9.3l call sites=%s guarded=%s unflagged=%s" % [str(call_lines), str(guarded), str(flagged)])
 	root.remove_child(sv)
 	sv.free()
 

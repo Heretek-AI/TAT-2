@@ -209,5 +209,34 @@ func _run() -> void:
 	_check(unplaced > 0 and by_key.size() == 120,
 		"%d/120 systems have no placement record (authored absence)" % unplaced)
 
+	# --- runtime library carries renderer_kinds (wave4-visual) -------------
+	# The loader censuses `niagara_fallback_<kind>` from
+	# `NiagaraLibrary.info(asset)["renderer_kinds"]`; if the library drops the
+	# producer's field the census silently stays at zero for every kind.
+	var kinds_dropped: Array = []
+	var kinds_mismatch: Array = []
+	for asset2: String in placed.keys():
+		var lib_info: Dictionary = NiagaraLibrary.info(asset2)
+		if not lib_info.has("renderer_kinds"):
+			kinds_dropped.append(asset2)
+			continue
+		var want: Dictionary = {}
+		for wk_v: Variant in ((by_key[_asset_key(asset2)] as Dictionary).get("renderer_kinds", []) as Array):
+			want[str(wk_v)] = true
+		var got: Dictionary = {}
+		for gk_v: Variant in (lib_info.get("renderer_kinds", []) as Array):
+			got[str(gk_v)] = true
+		if got.size() != want.size():
+			kinds_mismatch.append(asset2)
+		else:
+			for wk2: String in want.keys():
+				if not got.has(wk2):
+					kinds_mismatch.append(asset2)
+					break
+	_check(kinds_dropped.is_empty(),
+		"NiagaraLibrary.info carries renderer_kinds for every placed system (dropped=%s)" % str(kinds_dropped))
+	_check(kinds_mismatch.is_empty(),
+		"NiagaraLibrary renderer_kinds match systems.json for placed systems (mismatch=%s)" % str(kinds_mismatch))
+
 	print("R1_NIAGARA %s checks=%d fails=%d" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	quit(0 if fails == 0 else 1)

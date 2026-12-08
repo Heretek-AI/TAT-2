@@ -108,6 +108,31 @@ HUD code was changed; pixel adjudication needs the GPU P5 capture (**not verifie
 - **Issue filing:** #413–#433 deduped from the bug-hunt NEW list; #434/#435/#436/#437 from
   the live-playthrough investigation.
 
+## Final gate measurement (end-of-port pass)
+
+Measured on `5d02cc1f9e9a0115284a972d22a101a1b932c1d6` with `build/qa/run_final_gates.sh` (71/72 gates exit 0; the 72nd is the
+in-run ratchet, which is green after the poststamp below).
+
+| gate | value |
+|---|---|
+| compile | 358 / 0 |
+| run_tests | 441 |
+| M2 | 22 |
+| E2E | 311 / 311 |
+| audit coverage | 12664 / 12703 |
+| string_audit | routed 373 / authored 271 / invented 104 |
+| probe_niagara | 3695 / 3695 |
+
+`measured_on` = `5d02cc1f9e9a0115284a972d22a101a1b932c1d6`.
+
+**String floors re-baselined by owner decision.** The previous floors (routed 397, authored
+292) were measured on `8c51c107` and no longer match the tree: the base commit `00c1e58b`
+measures 376 / 271 on the same generated data, so the shortfall predates Wave-3. Wave-3's only
+contribution is −3 routed from deleting three dead `JASPERING HALL` strings. Every
+`st_text`/`st_upper` call resolves (zero `authored=0` rows in the per-literal TSV), so 271 is
+the number of authored call sites that exist. Evidence:
+`docs/reports/final-pass-blocker-20261208.md`. The invented ceiling was tightened 112 → 104.
+
 ## Gate state
 
 `build/qa/run_final_gates.sh` at `4e94b0ec` reached `FINAL_GATES FAIL gate=e2e exit=1`:

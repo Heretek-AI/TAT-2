@@ -317,6 +317,10 @@ var _roster_row: Dictionary = {}
 var ranged_accuracy_stacks: int = 0
 var _accuracy_age_s: float = 0.0
 var combat_role: String = ""
+## #442: last target this guard reported to the StateTree event bus, so
+## TargetChange fires only on an actual acquisition/switch, and the loss event
+## fires once when combat ends.
+var _st_target_id: int = 0
 var _role_prune_timer: float = 0.0
 var last_ranged_damage: float = 0.0
 var _ranged_hits: int = 0
@@ -1395,6 +1399,14 @@ func _set_state(new_state: int) -> void:
 	state_timer = 0.0
 	if previous_state == Alertness.COMBAT and new_state != Alertness.COMBAT:
 		_release_combat_role()
+		# #442: leaving combat drops the target, and the trees gate on that.
+		if _st_target_id != 0:
+			_st_push(StateTreeEvents.TARGET_CHANGE, {
+				"target": 0,
+				"previous": _st_target_id,
+				"acquired": false,
+			})
+			_st_target_id = 0
 	# P1 ally-revive strand: escalating mid-revive left _revive_target set with
 	# no reset path (the old early return skipped cleanup). Clear on leaving
 	# the calm set (UE GA_SyncedAbility_Revive channel breaks on alert).
@@ -1775,6 +1787,18 @@ func _move_ai(delta: float, player: CharacterBody3D) -> void:
 ## off when the player closes inside the band minimum.
 func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 	ReactionRoles.prune(Time.get_ticks_msec())
+	# #442: TargetChange gates 96 authored transitions - the single highest-value
+	# event in the payload. Emit only when the guard actually acquires or
+	# switches target, never once per frame.
+	if player != null:
+		var tid: int = player.get_instance_id()
+		if tid != _st_target_id:
+			_st_push(StateTreeEvents.TARGET_CHANGE, {
+				"target": tid,
+				"previous": _st_target_id,
+				"acquired": _st_target_id == 0,
+			})
+			_st_target_id = tid
 	var to_player: Vector3 = player.global_position - global_position
 	var dist: float = to_player.length()
 	# "Melee up close" (ST_Subtree_Combat Chaser branch) applies to every role:

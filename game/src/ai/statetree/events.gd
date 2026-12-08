@@ -44,12 +44,17 @@ const STIM_CHANGE: String = "StateTreeEvent.StimChange"
 const REACTION_ROLE_CHANGE: String = "StateTreeEvent.ReactionRoleChange"
 ## #442: pushed by `guard_ai._release_combat_role()` when a held role ends.
 const REACTION_EVENT_END: String = "StateTreeEvent.ReactionEventEnd"
+## #442: pushed by `guard_ai._service_combat()` on a real acquisition/switch and
+## by `_set_alertness()` when combat ends (target 0). Gates 96 authored
+## transitions - the highest-value event in the payload.
+const TARGET_CHANGE: String = "StateTreeEvent.TargetChange"
 
 ## tag -> the live port path that pushes it. One entry per measured emitter.
 const EMITTERS: Dictionary = {
 	STIM_CHANGE: "guard_ai._hear (NoiseBus hearing record, after the heard-by/query/range/occlusion filters) -- PORT INFERENCE, see the header",
 	REACTION_ROLE_CHANGE: "guard_ai._combat_role (ReactionRoles.claim_combat returned a different role than the guard held)",
 	REACTION_EVENT_END: "guard_ai._release_combat_role (a held combat role is released)",
+	TARGET_CHANGE: "guard_ai._service_combat (target acquired/switched) + _set_alertness (combat exit drops the target)",
 }
 
 

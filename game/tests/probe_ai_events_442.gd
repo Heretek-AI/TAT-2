@@ -44,8 +44,9 @@ func _run() -> void:
 	_check(ev_src.find('const STIM_CHANGE: String = "StateTreeEvent.StimChange"') >= 0,
 		"StimChange constant present")
 	_check(ev_src.find('const REACTION_ROLE_CHANGE: String = "StateTreeEvent.ReactionRoleChange"') >= 0 \
-			and ev_src.find('const REACTION_EVENT_END: String = "StateTreeEvent.ReactionEventEnd"') >= 0,
-		"#442 ReactionRoleChange + ReactionEventEnd constants present",
+			and ev_src.find('const REACTION_EVENT_END: String = "StateTreeEvent.ReactionEventEnd"') >= 0 \
+			and ev_src.find('const TARGET_CHANGE: String = "StateTreeEvent.TargetChange"') >= 0,
+		"#442 ReactionRoleChange + ReactionEventEnd + TargetChange constants present",
 		"#442 tag constants missing")
 
 	# Each emitter must be attached to the real transition, in the right function.
@@ -97,8 +98,8 @@ func _run() -> void:
 		if ev_src.find('"%s"' % str(t)) >= 0:
 			emitted.append(str(t))
 	print("AI_EVENTS_442 emitted=%d unemitted=%d" % [emitted.size(), tags.size() - emitted.size()])
-	_check(emitted.size() == 3, "3 of 17 tags have a registered emitter",
-		"emitted=%d (want 3)" % emitted.size())
+	_check(emitted.size() == 4, "4 of 17 tags have a registered emitter",
+		"emitted=%d (want 4)" % emitted.size())
 
 	print("AI_EVENTS_442_SUMMARY: fails=", fails, " checks=", checks)
 	quit(0 if fails == 0 else 1)

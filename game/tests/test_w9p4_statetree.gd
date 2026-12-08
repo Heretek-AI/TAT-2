@@ -957,11 +957,12 @@ func _check_vacuous_and_events() -> void:
 		"StateTreeEvent.ReactionEventEnd",
 		"StateTreeEvent.ReactionRoleChange",
 		"StateTreeEvent.StimChange",
+		"StateTreeEvent.TargetChange",
 	]
-	_ok(int(counts["emitted"]) == 3 and (events["emitted"] as Array) == want_emitted,
-		"3 live-emitted tags are StimChange + ReactionRoleChange + ReactionEventEnd (got %s)" % str(events["emitted"]))
-	_ok(int(counts["unemitted"]) == 14,
-		"14 authored tags remain unemitted (got %d)" % int(counts["unemitted"]))
+	_ok(int(counts["emitted"]) == 4 and (events["emitted"] as Array) == want_emitted,
+		"4 live-emitted tags are StimChange + ReactionRoleChange + ReactionEventEnd + TargetChange (got %s)" % str(events["emitted"]))
+	_ok(int(counts["unemitted"]) == 13,
+		"13 authored tags remain unemitted (got %d)" % int(counts["unemitted"]))
 	_ok(not (events["unemitted"] as Array).has("StateTreeEvent.StimChange"),
 		"StimChange is not counted as unemitted")
 	_ok(str((events["emitters"] as Dictionary).get("StateTreeEvent.StimChange", "")).find("guard_ai._hear") >= 0,

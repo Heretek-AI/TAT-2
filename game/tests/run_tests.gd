@@ -8272,6 +8272,7 @@ func _initialize() -> void:
 		["217", "#439 authored Blueprint timelines (66 classes / 85 records / 96 tracks / 261 keys) + GameData consumer", "res://tests/probe_timelines_439.gd", "TIMELINES_439_SUMMARY: fails=0"],
 		["218", "#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 122/170 records, 65 modifier rows) + GameData consumer", "res://tests/probe_abilities_440.gd", "ABILITIES_440_SUMMARY: fails=0"],
 		["219", "#441 UMG tree census + dispositions (225 layouts, 1,982 widgets) + 66 consumable layouts built by umg_layout_builder", "res://tests/probe_umg_441.gd", "UMG_441_SUMMARY: fails=0"],
+		["220", "#434 guard concurrency cap is a recorded PORT_DECISION (116 authored spawners, 113 eligible Novice, no authored cap)", "res://tests/probe_guard_cap_434.gd", "GUARD_CAP_434_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

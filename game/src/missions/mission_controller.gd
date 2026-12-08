@@ -4330,17 +4330,29 @@ func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 	]
 
 
+## PORT_DECISION (#434, measured 2026-12-08): 4 Novice / 6 Thief / 8 Master
+## Thief concurrent guards. There is **no authored concurrency cap** in the
+## shipped data: Guildhall carries 116 BP_MissionSpawner_Character_C markers,
+## every one with SpawnCollisionHandlingMethod=AlwaysSpawn, difficulty encoded
+## in their Layers (e.g. "Security_Basement_Kitchen_A" vs
+## "Security_Basement_Kitchen_A_Easy"), and neither TATSpawnerComponent nor the
+## spawner CDO carries a count/limit/active field. So this number is port
+## tuning, retained until a live Contract 02 capture settles the real count;
+## do not describe it as authored. Eligibility below IS authored (10-120 m
+## anchor band + guard SpawnBucket), and the Novice pool is 113 of the 116
+## markers (3 are gated by SV_Security_SecondFloorC / Difficulty.MasterThief).
+const GUARD_LIMIT_NOVICE: int = 4
+const GUARD_LIMIT_THIEF: int = 6
+const GUARD_LIMIT_MASTER_THIEF: int = 8
+
+
 func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) -> void:
-	# PORT_DECISION: 4 Novice / 6 Thief / 8 Master Thief. The shipped game has
-	# no authored per-difficulty guard count in the extracted tables; this is
-	# retained tuning until the live Contract 02 capture (PARITY_APPROX) and
-	# must not be described as authored.
-	var limit: int = 6
+	var limit: int = GUARD_LIMIT_THIEF
 	match GameState.difficulty:
 		GameState.Difficulty.NOVICE:
-			limit = 4
+			limit = GUARD_LIMIT_NOVICE
 		GameState.Difficulty.MASTER_THIEF:
-			limit = 8
+			limit = GUARD_LIMIT_MASTER_THIEF
 	# P0a authored eligibility: 10-120 m from the anchor and a guard SpawnBucket
 	# (StandardGuards_*, PrivateSecurity_*, KeyHolder). Hauntstable, civilians and
 	# SmartObject posts never enter the pool. The loader hands us full records;

@@ -581,11 +581,20 @@ func _build_ui() -> void:
 
 	_pages.clear()
 	_group_cards.clear()
+	# M3 #3: each tab page scrolls. The panel is now viewport-capped in
+	# make_modal, and a tall tab (Controls binds / Video sliders) that cannot
+	# compress used to push the REVERT/APPLY row off the bottom edge with no
+	# way to reach it — the reference scrolls (KF026/KF027).
+	var pages_scroll: ScrollContainer = ScrollContainer.new()
+	pages_scroll.name = "SettingsPagesScroll"
+	pages_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pages_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(pages_scroll)
 	for _t: int in range(TABS.size()):
 		var page: VBoxContainer = VBoxContainer.new()
 		page.add_theme_constant_override("separation", 10)
-		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		vbox.add_child(page)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pages_scroll.add_child(page)
 		_pages.append(page)
 
 	# GENERAL tab: grouped into Mouse + Gameplay cards.
@@ -1139,14 +1148,22 @@ func _toggle_controls_device() -> void:
 func _refresh_rebind_buttons() -> void:
 	if _device_btn != null:
 		var dev_label: String = str(InputGlyphs.DEVICE_LABELS.get(_controls_device, _controls_device))
-		_device_btn.text = UIStringsScript.st_upper("ST_Settings","Settings.Display","Display") + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
+		_device_btn.text = UIStringsScript.st_upper(
+			"ST_Settings",
+			"Settings.Display",
+			"Display",
+		) + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
 	for action_v: Variant in _rebind_buttons.keys():
 		var action: String = str(action_v)
 		var btn: Button = _rebind_buttons[action_v] as Button
 		if btn == null:
 			continue
 		if _rebind_token == action + "|" + _controls_device:
-			btn.text = "[ " + UIStringsScript.st_text("ST_Settings_Input","InputSetting.PressAnyKey","Press Any Key").to_upper() + " ]"
+			btn.text = "[ " + UIStringsScript.st_text(
+				"ST_Settings_Input",
+				"InputSetting.PressAnyKey",
+				"Press Any Key",
+			).to_upper() + " ]"
 			continue
 		var text: String = InputGlyphs.text(action, _controls_device)
 		var overridden: bool = InputRebinder.is_overridden(

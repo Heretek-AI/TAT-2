@@ -89,14 +89,13 @@ const SKY_SHADER := preload("res://src/core/tat_sky.gdshader")
 const LENS_RAIN_SHADER := preload("res://src/core/tat_lens_rain.gdshader")
 const LENS_DROP_TEXTURE := "res://assets/ue/Raw/Art/VFX/Environment/RainStorm/Textures/T_RainDropsPacked.png"
 const MOON_PANORAMA_PATH := "res://assets/ue/Raw/Art/Environment/City/Architecture/BeautifulCorner/Materials/T_Moon_D.png"
-
 # Moon disc: authored SM_Moon scale -> real angular diameter (see mapping).
 # MOON_SPHERE_RADIUS_CM: SM_Moon SphereRadius, 10771.60558231864 cm
 #   (extracted/json/Art/Environment/City/Architecture/BeautifulCorner/SM_Moon.json).
-const MOON_SPHERE_RADIUS_CM := 10771.60558231864
+const MOON_SPHERE_RADIUS_CM := 10_771.60558231864
 # MOON_ORBIT_DISTANCE_CM: |Moon_GEN_VARIABLE RelativeLocation.X|, 1469413.0 cm
 #   (extracted/json/Art/Environment/Weather/BP_WeatherPreset_Base_Skybox.json).
-const MOON_ORBIT_DISTANCE_CM := 1469413.0
+const MOON_ORBIT_DISTANCE_CM := 1_469_413.0
 # moon.size is the authored Blueprint variable "Moon Size", which the extracted
 # data exposes as the Moon_GEN_VARIABLE RelativeScale3D.x. The BP graph that
 # drives it is cooked, so the correspondence is INFERRED from the matching
@@ -141,7 +140,6 @@ const CLOUD_HAZE_MAX := 0.55
 const OUTDOOR_HORIZON_HAZE := 0.55
 const HORIZON_HAZE_NEUTRAL := Color(0.12, 0.13, 0.15)
 const HORIZON_HAZE_CLOUD_TINT := 0.35
-
 # Rain volume (documented approximations, see mapping above).
 const RAIN_MIN_INTENSITY := 0.05
 const RAIN_AMOUNT_AT_FULL := 1800
@@ -157,7 +155,6 @@ const RAIN_BOX_HALF := Vector3(30.0, 20.0, 30.0)
 const RAIN_GRID := 4
 const RAIN_PROBE_INTERVAL_MS := 250
 const RAIN_PROBE_UP_M := 30.0
-
 const FALLBACK_HORIZON := Color(0.02, 0.03, 0.06)
 const FALLBACK_ZENITH := Color(0.005, 0.008, 0.02)
 
@@ -252,9 +249,17 @@ static func _moon_panorama() -> Texture2D:
 	if not _pano_cache_miss_logged:
 		_pano_cache_miss_logged = true
 		if _pano_cache != null:
-			print("MoonPanorama: cached ", MOON_PANORAMA_PATH, " (4096x2048, one decode per session)")
+			print(
+				"MoonPanorama: cached ",
+				MOON_PANORAMA_PATH,
+				" (4096x2048, one decode per session)",
+			)
 		else:
-			push_warning("[weather_visuals] moon panorama missing at ", MOON_PANORAMA_PATH, "; moon disc hidden (no invented texture)")
+			push_warning(
+				"[weather_visuals] moon panorama missing at ",
+				MOON_PANORAMA_PATH,
+				"; moon disc hidden (no invented texture)",
+			)
 	return _pano_cache
 
 
@@ -425,7 +430,14 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	var haze_amount: float = 0.0
 	if _uses_night_sky_calibration(preset):
 		haze_amount = MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT
-	mat.set_shader_parameter("haze_color", Vector3(MIDNIGHT_CLEAR_SKY_HAZE_COLOR.r, MIDNIGHT_CLEAR_SKY_HAZE_COLOR.g, MIDNIGHT_CLEAR_SKY_HAZE_COLOR.b))
+	mat.set_shader_parameter(
+		"haze_color",
+		Vector3(
+			MIDNIGHT_CLEAR_SKY_HAZE_COLOR.r,
+			MIDNIGHT_CLEAR_SKY_HAZE_COLOR.g,
+			MIDNIGHT_CLEAR_SKY_HAZE_COLOR.b,
+		),
+	)
 	mat.set_shader_parameter("haze_amount", haze_amount)
 	# Overcast night skies fade the veil with altitude (issue #310); clear
 	# night skies keep the full-sky calibration.
@@ -461,7 +473,10 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		# authored fog over the sky (weather_profile pins 0.0 for other presets)
 		# and lift the background so the gradient reaches the UE brightness.
 		env.fog_sky_affect = MIDNIGHT_CLEAR_FOG_SKY_AFFECT
-		env.background_energy_multiplier = maxf(env.background_energy_multiplier, MIDNIGHT_CLEAR_BACKGROUND_ENERGY)
+		env.background_energy_multiplier = maxf(
+			env.background_energy_multiplier,
+			MIDNIGHT_CLEAR_BACKGROUND_ENERGY,
+		)
 		# UE's SkyAtmosphere lights the height fog; the port's authored
 		# fog inscattering (0.0011,0.0016,0.004) is self-lit and much darker
 		# than the sky, so a raw blend dims the zenith. Use a neutral haze
@@ -494,9 +509,21 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 	var intensity: float = float(raw)
 	var tier_scale: float = MobileProfile.rain_scale()
 	var scaled_max: int = maxi(int(float(RAIN_AMOUNT_MAX) * tier_scale), RAIN_AMOUNT_MIN)
-	var total: int = clampi(int(RAIN_AMOUNT_AT_FULL * intensity * tier_scale), RAIN_AMOUNT_MIN, scaled_max)
+	var total: int = clampi(
+		int(RAIN_AMOUNT_AT_FULL * intensity * tier_scale),
+		RAIN_AMOUNT_MIN,
+		scaled_max,
+	)
 	if tier_scale < 1.0:
-		print("RainTier: mobile scale=", tier_scale, " max=", scaled_max, " (preset intensity=", intensity, ")")
+		print(
+			"RainTier: mobile scale=",
+			tier_scale,
+			" max=",
+			scaled_max,
+			" (preset intensity=",
+			intensity,
+			")",
+		)
 	var root := Node3D.new()
 	root.name = "RainVolume"
 	var cell_w: float = (RAIN_BOX_HALF.x * 2.0) / float(RAIN_GRID)
@@ -536,7 +563,10 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 			drops.amount = per_column
 			drops.lifetime = RAIN_LIFETIME
 			drops.local_coords = false
-			drops.visibility_aabb = AABB(-Vector3(cell_w * 0.75, 25.0, cell_d * 0.75), Vector3(cell_w * 1.5, 50.0, cell_d * 1.5))
+			drops.visibility_aabb = AABB(
+				-Vector3(cell_w * 0.75, 25.0, cell_d * 0.75),
+				Vector3(cell_w * 1.5, 50.0, cell_d * 1.5),
+			)
 			# Emitter-side velocity alignment (issue #311): the copy shader
 			# orients Z to the camera and Y to screen-projected velocity, and
 			# the un-billboarded draw pass keeps the full transform. A
@@ -570,7 +600,10 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 ## Hides rain columns with a roof directly overhead. Called each frame from the
 ## mission; the 250 ms throttle keeps the 16 upward rays off the hot path.
 static func update_rain_occlusion(rain: Node3D, target: Node3D) -> void:
-	if rain == null or target == null or not is_instance_valid(rain) or not is_instance_valid(target):
+	if (rain == null
+			or target == null
+			or not is_instance_valid(rain)
+			or not is_instance_valid(target)):
 		return
 	var now: int = Time.get_ticks_msec()
 	if now < int(rain.get_meta("_next_probe_ms", 0)):
@@ -627,7 +660,13 @@ static func make_lens_rain(parent: Node, preset: Dictionary) -> CanvasLayer:
 		return null
 	var layer := CanvasLayer.new()
 	layer.name = "LensRain"
-	layer.layer = 20
+	# M3 #21/#62: below the HUD (layer 0) and every modal above it. Layer 20 drew
+	# the drops over the objectives/health HUD and the pause backdrop, so rain
+	# crossed briefings and the pause menu. Canvas physics: HUD=0, settings/
+	# post-match=25; the wardrobe picker is also 20 but is a fullscreen modal
+	# whose own dim/blur does not compose with a screen-texture shader, so the
+	# lens rain must sit under all of them: -10 keeps it above the 3D frame only.
+	layer.layer = -10
 	var rect := ColorRect.new()
 	rect.name = "LensDrops"
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)

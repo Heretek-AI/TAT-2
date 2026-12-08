@@ -301,7 +301,21 @@ def _compass(frame: Frame) -> dict:
     return result
 
 
-def _ink_stats(frame: Frame, box, threshold: float = 0.45) -> dict:
+def _band_has_ink(frame: Frame, x0: int, y0: int, x1: int, y1: int, threshold: float) -> bool:
+    """True when any ink pixel sits in the given (unclamped) band."""
+    w, h = frame.size
+    for y in range(max(0, y0), min(h, y1), SAMPLE):
+        for x in range(max(0, x0), min(w, x1), SAMPLE):
+            r, g, b, a = frame.pixel(x, y)
+            if a < 16:
+                continue
+            if luma(r, g, b) / 255.0 >= threshold:
+                return True
+    return False
+
+
+def _ink_stats(frame: Frame, box, threshold: float = 0.45,
+               ignore_edges: tuple[str, ...] = ()) -> dict:
     x0, y0, x1, y1 = box
     values: list[float] = []
     ix0 = iy0 = 10**9
@@ -332,15 +346,22 @@ def _ink_stats(frame: Frame, box, threshold: float = 0.45) -> dict:
     roi_area = max(1, (x1 - x0) * (y1 - y0))
     solid = bool(ink and bbox_area >= roi_area * 0.90)
     if ink and not solid:
+        # A tight ROI is not a clipped text run: only flag an edge when ink
+        # actually continues in the 2 px band immediately OUTSIDE the box. The
+        # old test flagged "close to the edge", so neighbouring rows/ring arcs
+        # produced false clip=top/bottom (#225).
         pad = 2
-        if ix0 <= x0 + pad:
+        band = 2
+        if ix0 <= x0 + pad and _band_has_ink(frame, x0 - band, y0, x0, y1, threshold):
             clipped.append("left")
-        if iy0 <= y0 + pad:
+        if iy0 <= y0 + pad and _band_has_ink(frame, x0, y0 - band, x1, y0, threshold):
             clipped.append("top")
-        if ix1 >= x1 - 1 - pad:
+        if ix1 >= x1 - 1 - pad and _band_has_ink(frame, x1, y0, x1 + band, y1, threshold):
             clipped.append("right")
-        if iy1 >= y1 - 1 - pad:
+        if iy1 >= y1 - 1 - pad and _band_has_ink(frame, x0, y1, x1, y1 + band, threshold):
             clipped.append("bottom")
+        if ignore_edges:
+            clipped = [e for e in clipped if e not in ignore_edges]
     return {
         "present": True,
         "px": len(values),
@@ -482,7 +503,12 @@ def analyse(frames: list[Frame]) -> dict:
             text: dict[str, dict] = {}
             for roi in TEXT_ROIS:
                 if roi in frame.rois:
-                    text[roi] = _ink_stats(frame, frame.rect(roi))
+                    # The two prompt rows are adjacent (1 px gap at 720p), so
+                    # the row-facing edges cannot hold padding and are not
+                    # clipping measurements: only the stack's OUTER edges are
+                    # (#225). Primary bottom / secondary top are ignored.
+                    ignore = ("bottom",) if roi == "prompt" else (("top",) if roi == "prompt_secondary" else ())
+                    text[roi] = _ink_stats(frame, frame.rect(roi), ignore_edges=ignore)
             if text:
                 row["text"] = text
             out[key] = row
@@ -494,15 +520,64 @@ def analyse(frames: list[Frame]) -> dict:
     return out
 
 
+class _SyntheticFrame:
+    """Minimal Frame stand-in for the clip-rule self-test."""
+
+    def __init__(self, w: int, h: int, ink_rows: set[int]) -> None:
+        self._w = w
+        self._h = h
+        self._ink = ink_rows
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return self._w, self._h
+
+    def pixel(self, x: int, y: int):
+        if y in self._ink:
+            return 255, 255, 255, 255
+        return 13, 13, 13, 255
+
+
+def _self_test() -> int:
+    """#225: a tight box is not clipped; ink continuing outside IS clipped."""
+    fails = 0
+
+    def check(cond: bool, label: str) -> None:
+        nonlocal fails
+        print(("SELFTEST PASS " if cond else "SELFTEST FAIL ") + label)
+        if not cond:
+            fails += 1
+
+    inside = _SyntheticFrame(20, 20, set(range(5, 10)))
+    r1 = _ink_stats(inside, (0, 0, 20, 20))
+    check(r1["clipped_edges"] == [], "ink with padding inside the box is not clipped")
+
+    over = _SyntheticFrame(20, 20, set(range(5, 19)))
+    r2 = _ink_stats(over, (0, 0, 20, 15))
+    check("bottom" in r2["clipped_edges"], "ink continuing below the box flags bottom")
+
+    above = _SyntheticFrame(20, 24, set(range(8, 10)) | set(range(11, 16)))
+    r3 = _ink_stats(above, (0, 10, 20, 20))
+    check("top" in r3["clipped_edges"], "neighbouring ink above the box flags top")
+    r4 = _ink_stats(above, (0, 10, 20, 20), ignore_edges=("top",))
+    check("top" not in r4["clipped_edges"], "ignore_edges suppresses the row-facing edge")
+
+    print("UI_PIXEL_SELFTEST %s fails=%d" % ("PASS" if fails == 0 else "FAIL", fails))
+    return 0 if fails == 0 else 1
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--dir", required=True)
+    ap.add_argument("--self-test", action="store_true", help="verify the #225 clip rule")
+    ap.add_argument("--dir", default="")
     ap.add_argument("--json", default="")
     ap.add_argument("--size", default="", help="720 | 1080 (default all)")
     ap.add_argument("--shots", default="", help="comma list of shot names")
     ap.add_argument("--require", default="", help="comma list that must be present")
     ap.add_argument("--strict", action="store_true")
     args = ap.parse_args(argv)
+    if args.self_test:
+        return _self_test()
 
     root = Path(args.dir)
     if not root.is_dir():

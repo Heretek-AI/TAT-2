@@ -172,3 +172,20 @@ Attribution:
 
 Parlor remains unmeasured: the Old Manor extracts label a "Lounge" area but carry no
 placed anchor for it, so a clean parlor pose needs geometry work rather than a guess.
+
+## #284 parlor red fire glow — traced to authored FlameColor
+
+The acceptance item "trace the parlor's lost red fire glow to a specific authored
+light/emissive (or record it as unavailable)" is answered by the material data:
+
+```
+/Game/Art/Effects/Fireplace/M_FireMesh          FlameColor = [1.65, 0.1604, 0.0, 1.0]
+/Game/Art/Effects/Fireplace/MI_FireBarrelCenter FlameColor = [0.8,  0.0778, 0.0, 1.0]
+```
+
+`niagara_library.material_tint()` reads `FlameColor` explicitly (its R1 note cites these
+two rows), so the parlor fire glow has an authored source and is not missing data.
+
+The parlor *scene* itself still has no matched capture pose (the Old Manor extracts label
+a "Lounge" area but carry no placed anchor), so its luma delta stays unmeasured rather
+than guessed.

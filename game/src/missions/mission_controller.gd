@@ -338,7 +338,9 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 		# getaway + 20 mission + 12 major + 18 minor, matching KF105) while
 		# writing no completion row; a Cleanout/side-mission run records the
 		# no-XP outcome instead of vanishing silently.
-		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
+		# Same U4 gate on the co-op client path: the host's banked objectives_complete
+		# rides the payout record (client_objectives_done above).
+		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted, -1.0, client_objectives_done)
 		GameState.state = "victory" if client_objectives_done else "escaped"
 	else:
 		GameState.state = "failed"
@@ -5750,7 +5752,10 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 		# Unconditional for the same reason as _on_coop_run_resolved: the
 		# save owns the run_credits_contract() gate and records the no-credit
 		# run loudly instead of skipping the record.
-		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted)
+		# Campaign credit requires mission success (review U4): objectives_done gates the
+		# contract row + mission/contract XP inside record_contract_complete; the D2
+		# escaped-but-unsuccessful axis below is unchanged.
+		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted, -1.0, objectives_done)
 		GameState.state = "victory" if objectives_done else "escaped"
 		_begin_escape_spectate()
 	else:

@@ -1413,7 +1413,7 @@ func _remove_file(path: String) -> void:
 ## on a No Contract run: that run writes no completion row, so the one-time
 ## FTUE credit would repeat on every free-play escape (KF105 shows only
 ## 100/20/12/18 for the reference run).
-func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: float = 0.0) -> void:
+func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: float = 0.0, objectives_complete: bool = true) -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
 	var no_contract: bool = false
 	if gs != null:
@@ -1430,6 +1430,12 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 		elif bool(gs.get("free_play")):
 			# Defensive pre-3B.5 shape (no run_credits_contract method).
 			no_contract = true
+	# Campaign credit requires mission success (review U4/U6; GOALS G6/RE10): an
+	# escape with incomplete objectives banks the getaway (handled by bank_payout)
+	# but writes no completion row and earns no contract-gated XP. Loot +
+	# extraction XP are preserved below via the no_contract path.
+	if not objectives_complete:
+		no_contract = true
 	var k: String = str(order)
 	var cc_v: Variant = data.get("completed_contracts", {})
 	var cc: Dictionary = cc_v as Dictionary if cc_v is Dictionary else {}
@@ -1454,8 +1460,9 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	# no contracts XP and no time XP ride along with the win/mission/loot.
 	var contracts_xp: int = 0 if no_contract else Progression.xp_award("contracts")
 	var time_xp: int = 0 if no_contract else Progression.xp_award("time", {"minutes": minutes})
+	var mission_xp: int = 0 if no_contract else Progression.xp_award("mission")
 	var base: int = contracts_xp \
-		+ Progression.xp_award("mission") \
+		+ mission_xp \
 		+ Progression.xp_award("win") \
 		+ time_xp \
 		+ loot_xp
@@ -1491,7 +1498,7 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 		"base": base,
 		"ftue": is_ftue,
 		"extraction_xp": Progression.xp_award("win"),
-		"mission_xp": Progression.xp_award("mission"),
+		"mission_xp": mission_xp,
 		"contract_xp": contracts_xp,
 		"time_xp": time_xp,
 		"difficulty_mult": Progression.difficulty_xp_multiplier(difficulty),

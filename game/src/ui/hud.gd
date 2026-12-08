@@ -1477,8 +1477,12 @@ func show_stash_confirm(cash_in_hand: int, stashed: int, on_confirm: Callable) -
 
 
 ## Device-aware stash confirm verbs: pad keeps the authored [X]/[B] action
-## glyphs, KBM re-keys with the live jump/cancel bindings. Single source of
-## truth for the panel text and the _input key handling.
+## glyphs, KBM re-keys with the live jump/cancel bindings. Touch: the mobile
+## Use button dispatches InputEventAction("interact") with no keycode (see the
+## joypad-block action catch in _input), so touch deposits via the interact
+## action; no touch Cancel exists (mobile has no cancel action — its pause
+## button toggles the pause menu), so touch cancellation stays KBM/pad-only.
+## Single source of truth for the panel text and the _input key handling.
 func _stash_confirm_deposit_text() -> String:
 	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
 		return InputGlyphs.prompt("interact", UIStringsScript.loc("Deposit"))
@@ -1487,8 +1491,12 @@ func _stash_confirm_deposit_text() -> String:
 
 func _stash_confirm_cancel_text() -> String:
 	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
-		# B, not MENU: the confirm handler accepts JOY_BUTTON_B (review R19); prompt("pause") renders the Start glyph.
-		return "[%s] %s" % [InputGlyphs.key_label("Gamepad_FaceButton_Right"), UIStringsScript.loc("Cancel")]
+		# B, not MENU: the confirm handler accepts JOY_BUTTON_B (review R19); prompt("pause")
+		# renders the Start glyph.
+		return "[%s] %s" % [
+			InputGlyphs.key_label("Gamepad_FaceButton_Right"),
+			UIStringsScript.loc("Cancel"),
+		]
 	return "[ESC] %s" % UIStringsScript.loc("Cancel")
 
 
@@ -1542,7 +1550,10 @@ func _ensure_stash_confirm_built() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stash_confirm_root.add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", ThemeScript.teal_panel_style(2, 8, Color(0.025, 0.052, 0.070, 0.92), 18))
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 8, Color(0.025, 0.052, 0.070, 0.92), 18),
+	)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(panel)
 	_stash_confirm_lbl = Label.new()
@@ -2697,7 +2708,23 @@ func _lockpick_prompt_text() -> String:
 	var pad: bool = InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD
 	var crack_key: String = InputGlyphs.bracket("interact") if pad else "[" + InputGlyphs.key_label("SpaceBar") + "]"
 	var cancel_key: String = InputGlyphs.bracket("crouch") if pad else "[" + InputGlyphs.key_label("Escape") + "]"
-	return UIStringsScript.st_upper("ST_GeneralUI","Term.Press","Press") + " " + crack_key + " " + UIStringsScript.st_upper("ST_Lockpicking","Lockpicking.Prompt.Interact","to Crack") + "   ·   " + UIStringsScript.st_upper("ST_GeneralUI","Term.Press","Press") + " " + cancel_key + " " + UIStringsScript.st_upper("ST_GeneralUI","Prompt.ToCancel","To Cancel")
+	return UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Term.Press",
+		"Press",
+	) + " " + crack_key + " " + UIStringsScript.st_upper(
+		"ST_Lockpicking",
+		"Lockpicking.Prompt.Interact",
+		"to Crack",
+	) + "   ·   " + UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Term.Press",
+		"Press",
+	) + " " + cancel_key + " " + UIStringsScript.st_upper(
+		"ST_GeneralUI",
+		"Prompt.ToCancel",
+		"To Cancel",
+	)
 
 
 func _build_lockpick_minigame(root: Control) -> void:
@@ -3117,7 +3144,11 @@ func _build_result_panel(root: Control) -> void:
 	_result_xp_btn.visible = false
 	vb.add_child(_result_xp_btn)
 	_result_continue_btn = Button.new()
-	_result_continue_btn.text = UIStringsScript.st_upper("ST_Screens","Screen.Continue","CONTINUE")
+	_result_continue_btn.text = UIStringsScript.st_upper(
+		"ST_Screens",
+		"Screen.Continue",
+		"CONTINUE",
+	)
 	ThemeScript.style_teal_button(_result_continue_btn, true, 24)
 	_result_continue_btn.pressed.connect(func() -> void: _continue_to_den())
 	vb.add_child(_result_continue_btn)
@@ -3272,12 +3303,20 @@ func _pause_footer_text() -> String:
 	var build: String = VERSION_STRING
 	if build.begins_with("v"):
 		build = build.substr(1)
-	var diff_lbl: String = UIStringsScript.st_text("ST_GeneralUI","Mission.Difficulty.Easy","Novice")
+	var diff_lbl: String = UIStringsScript.st_text(
+		"ST_GeneralUI",
+		"Mission.Difficulty.Easy",
+		"Novice",
+	)
 	var d: int = int(GameState.difficulty)
 	if d == 2:
 		diff_lbl = UIStringsScript.st_text("ST_GeneralUI", "Mission.Difficulty.Normal", "Thief")
 	elif d >= 3:
-		diff_lbl = UIStringsScript.st_text("ST_GeneralUI","Mission.Difficulty.Hard","Master Thief")
+		diff_lbl = UIStringsScript.st_text(
+			"ST_GeneralUI",
+			"Mission.Difficulty.Hard",
+			"Master Thief",
+		)
 	return "%s   %s   %d" % [build, diff_lbl, int(GameState.active_map_seed)]
 
 
@@ -3389,7 +3428,11 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 		result_lbl.text = timeout_reason.to_upper()
 	else:
 		var status_key: String = "PostMatch.Status.Escaped" if won else "PostMatch.Status.Caught"
-		result_lbl.text = UIStringsScript.st_text("ST_PostMatch",status_key,"Escaped" if won else "Caught").to_upper()
+		result_lbl.text = UIStringsScript.st_text(
+			"ST_PostMatch",
+			status_key,
+			"Escaped" if won else "Caught",
+		).to_upper()
 	for c: Node in _result_lines.get_children():
 		_result_lines.remove_child(c)
 		c.queue_free()
@@ -3411,15 +3454,39 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	var contract_line: String = _post_match_contract_line(mission_success)
 	if contract_line != "":
 		_add_result_line(contract_line, ThemeScript.TEAL_MUTED, 16)
-	var haul_header: String = UIStringsScript.st_text("ST_PostMatch","PostMatch.Haul","Ill-Gotten Gains")
+	var haul_header: String = UIStringsScript.st_text(
+		"ST_PostMatch",
+		"PostMatch.Haul",
+		"Ill-Gotten Gains",
+	)
 	_add_result_line(haul_header.to_upper(), ThemeScript.GOLD, 18)
 	var kept: int = int(payout.get("kept", 0))
 	var original: int = int(payout.get("original", kept))
 	var cash: int = int(payout.get("money_taken", kept))
-	_add_result_line(UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.LootEarned", "Loot Earned: £{0}").replace("{0}", str(kept)),ThemeScript.TEAL_TEXT, 16)
+	_add_result_line(
+		UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.PostMatch.LootEarned",
+			"Loot Earned: £{0}",
+		).replace("{0}", str(kept)),
+		ThemeScript.TEAL_TEXT,
+		16,
+	)
 	if original > kept:
-		_add_result_line(UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.LootLost", "Loot Lost: £{0}").replace("{0}", str(original - kept)),ThemeScript.RED_INSUFFICIENT, 16)
-	var cash_label: String = UIStringsScript.st_text("ST_Screens","Screen.PostMatch.CashInHand","Cash in Hand")
+		_add_result_line(
+			UIStringsScript.st_text(
+				"ST_Screens",
+				"Screen.PostMatch.LootLost",
+				"Loot Lost: £{0}",
+			).replace("{0}", str(original - kept)),
+			ThemeScript.RED_INSUFFICIENT,
+			16,
+		)
+	var cash_label: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.PostMatch.CashInHand",
+		"Cash in Hand",
+	)
 	_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
 	_update_live_extraction_flow(won)
 
@@ -3461,7 +3528,11 @@ func _hide_live_extraction() -> void:
 func _show_live_extraction(mission: Node) -> void:
 	var spectating: bool = mission != null and mission.has_method("spectate_active") and bool(mission.call("spectate_active"))
 	if spectating:
-		var prev_lbl: String = UIStringsScript.st_text("ST_HUD","Spectator.ViewPreviousPlayer","View the previous player")
+		var prev_lbl: String = UIStringsScript.st_text(
+			"ST_HUD",
+			"Spectator.ViewPreviousPlayer",
+			"View the previous player",
+		)
 		_spectate_title_lbl.text = "%s   ·   %s   ·   %s" % [
 			_view_next_spectate_text(),
 			prev_lbl,
@@ -3710,7 +3781,12 @@ func set_downed_display(active: bool, seconds: float) -> void:
 	if show:
 		# 5.0/4.0 -> 0:04, 3.0 -> 0:03, 0.0 -> 0:00 (the exact Steam window).
 		var shown: int = mini(maxi(int(ceil(seconds)), 0), 4)
-		downed_lbl.text = UIStringsScript.st_template("ST_HUD","RespawnTimer","Time Until Respawn: {Time}",{ "Time": "0:%02d" % shown })
+		downed_lbl.text = UIStringsScript.st_template(
+			"ST_HUD",
+			"RespawnTimer",
+			"Time Until Respawn: {Time}",
+			{ "Time": "0:%02d" % shown },
+		)
 
 
 ## Per-frame respawn readout, split out of `_process` so a process-level test
@@ -3784,7 +3860,12 @@ func _get_compass_ko_node(idx: int) -> Label:
 
 
 func _respawn_hold_prompt_text() -> String:
-	var hold_respawn: String = UIStringsScript.st_template("ST_HUD","Interact.HoldAction","[Hold] {action}",{ "action": UIStringsScript.loc("Respawn") }).to_upper()
+	var hold_respawn: String = UIStringsScript.st_template(
+		"ST_HUD",
+		"Interact.HoldAction",
+		"[Hold] {action}",
+		{ "action": UIStringsScript.loc("Respawn") },
+	).to_upper()
 	return InputGlyphs.prompt("interact", hold_respawn)
 
 
@@ -4306,7 +4387,9 @@ func _input(event: InputEvent) -> void:
 					cycle_spectate(-1)
 					_mark_input_handled()
 					return
-				if kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER or kev.keycode == KEY_SPACE:
+				if (kev.keycode == KEY_ENTER
+						or kev.keycode == KEY_KP_ENTER
+						or kev.keycode == KEY_SPACE):
 					_advance_spectate_to_postmatch()
 					_mark_input_handled()
 					return
@@ -4429,6 +4512,13 @@ func _input(event: InputEvent) -> void:
 				_resolve_stash_confirm(false)
 				_mark_input_handled()
 				return
+		# Review U5: mobile dispatches InputEventAction("interact") with no
+		# keycode/joypad button, so the handlers above never fire. Consume the
+		# action here while the confirm is open, before world interaction.
+		if _stash_confirm_active and event.is_action_pressed("interact"):
+			_resolve_stash_confirm(true)
+			_mark_input_handled()
+			return
 		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
 		# `_pause_consumed_frame` before `_finish_lockpick(false)`).
 		if jv.pressed and _lockpick_active:
@@ -4673,7 +4763,10 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 	# the same bracket ("Mission: Steal 4,000 in loot value[0/4,000]") and no
 	# timer suffix or ❧ sub-line. Normal contracts keep the formatter below.
 	if GameState.free_play or GameState.cleanout_run:
-		var fp_label: String = UIStringsScript.loc_template("Steal {Amount} in loot value",{ "Amount": GameState.format_thousands(maxi(GameState.loot_goal, 0)) })
+		var fp_label: String = UIStringsScript.loc_template(
+			"Steal {Amount} in loot value",
+			{ "Amount": GameState.format_thousands(maxi(GameState.loot_goal, 0)) },
+		)
 		var fp_cur: int = 0
 		var fp_tgt: int = maxi(GameState.loot_goal, 0)
 		if objs_v is Array:
@@ -4727,7 +4820,11 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 	] if _loot_goal > 0 else "❧ %s" % item
 	var status: String = UIStringsScript.loc("Reach Escape Gate") if GameState.are_all_objectives_complete() else _loot_status ## PORT COPY (no authored row)
 	obj_lbl.text = UIStringsScript.loc("%s: %s%s\n   %s") % [
-		UIStringsScript.st_text("ST_PostMatch","PostMatch.Mission","Mission"), title, timing, status]
+		UIStringsScript.st_text(
+			"ST_PostMatch",
+			"PostMatch.Mission",
+			"Mission",
+		), title, timing, status]
 
 
 ## Lane B2 (#335, KF083): endgame exit readout name (`2ND FLOOR EXIT MM:SS`).
@@ -4740,13 +4837,22 @@ func _endgame_escape_name() -> String:
 	if mission != null and mission.has_method("active_escape_gate_name"):
 		var live_key: String = str(mission.call("active_escape_gate_name"))
 		if live_key != "":
-			# Review R20: live route resolves through ST_EscapeNames + st_upper like the fallback (localization + uppercase).
+			# Review R20: live route resolves through ST_EscapeNames + st_upper like the fallback
+			# (localization + uppercase).
 			var slash: int = live_key.find("/")
 			if slash >= 0:
-				return UIStringsScript.st_upper("ST_EscapeNames", live_key.substr(0, slash), live_key.substr(slash + 1))
+				return UIStringsScript.st_upper(
+					"ST_EscapeNames",
+					live_key.substr(0, slash),
+					live_key.substr(slash + 1),
+				)
 			return UIStringsScript.st_upper("ST_EscapeNames", live_key, live_key)
 	if str(GameState.active_map_id) == "old_manor":
-		return UIStringsScript.st_upper("ST_EscapeNames","OM.Secondfloor.Stairwell","Second Floor Stairwell")
+		return UIStringsScript.st_upper(
+			"ST_EscapeNames",
+			"OM.Secondfloor.Stairwell",
+			"Second Floor Stairwell",
+		)
 	return UIStringsScript.st_upper("ST_EscapeNames", "GH.secondfloor", "2nd Floor Exit")
 
 
@@ -5689,7 +5795,15 @@ func _attempt_lockpick_strike() -> void:
 		# Jammed! Apply authored jam delay, emit noise, and apply jam damage if supported.
 		_lockpick_jam_timer = float(_lockpick_db.get("jam_damage_delay_s", 0.5))
 		if _lockpick_status_lbl != null:
-			_lockpick_status_lbl.text = UIStringsScript.st_upper("ST_Lockpicking","LockPicking.Lock.NoKeyLock","LOCK") + " " + UIStringsScript.st_upper("ST_Lockpicking","Lockpicking.Term.Jammed","JAMMED!")
+			_lockpick_status_lbl.text = UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.NoKeyLock",
+				"LOCK",
+			) + " " + UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"Lockpicking.Term.Jammed",
+				"JAMMED!",
+			)
 			_lockpick_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.34, 0.30))
 		var p: Node3D = _get_player()
 		if p != null:
@@ -5728,7 +5842,11 @@ func _refresh_tactical_map() -> void:
 	# Authored map-name rows (ST_ThievesDen CityMap.* / ST_MapTool *.MapName), so the
 	# overlay header follows the locale like the rest of the UI.
 	# PORT COPY (no authored row) on the Thieves Den fallback below.
-	var map_title: String = UIStringsScript.st_upper("ST_ThievesDen","CityMap.OldManor","Elway Manor") if GameState.active_map_id == "old_manor" else (UIStringsScript.st_upper("ST_MapTool","Guildhall.MapName","Constables' Guildhall") if GameState.active_map_id == "guildhall" else (UIStringsScript.loc("Thieves' Den").to_upper() if _is_den_hub() else str(GameState.active_map_id).to_upper()))
+	var map_title: String = UIStringsScript.st_upper(
+		"ST_ThievesDen",
+		"CityMap.OldManor",
+		"Elway Manor",
+	) if GameState.active_map_id == "old_manor" else (UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall") if GameState.active_map_id == "guildhall" else (UIStringsScript.loc("Thieves' Den").to_upper() if _is_den_hub() else str(GameState.active_map_id).to_upper()))
 	if _map_title_lbl != null:
 		_map_title_lbl.text = UIStringsScript.loc("Tactical Map").to_upper() + " — " + map_title ## PORT COPY (no authored row)
 	var p: Node3D = _get_player()
@@ -5923,7 +6041,12 @@ func _update_world_ping_markers(p: Node3D) -> void:
 			var col: Color = ping.get("color", Color(0.45, 0.95, 0.92, 0.96)) as Color
 			var dist_m: int = int(round(p.global_position.distance_to(pos)))
 			if lbl != null:
-				var dist_text: String = UIStringsScript.st_template("ST_GeneralUI","Format.Distance","{Distance} m",{ "Distance": str(dist_m) })
+				var dist_text: String = UIStringsScript.st_template(
+					"ST_GeneralUI",
+					"Format.Distance",
+					"{Distance} m",
+					{ "Distance": str(dist_m) },
+				)
 				lbl.text = "◆ %s (%s)" % [
 					str(ping.get("label", UIStringsScript.st_upper("ST_Settings", "Settings.Controls.Ping", "Ping"))), dist_text]
 				lbl.add_theme_color_override("font_color", col)

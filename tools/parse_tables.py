@@ -4915,6 +4915,242 @@ def write_timelines() -> None:
     )
 
 
+## #440: GA/GE CDO payload. Cooked Blueprints keep each ability/effect CDO's
+## serialized property bag even though the EventGraph is stripped, so the
+## authored cost/cooldown links, tag containers, net policies and (for effects)
+## duration, period, stacking and modifier rows are recoverable. Everything is
+## fail-closed: an absent field is omitted, never defaulted to an invented value.
+def _tag_list(v) -> list:
+    """Normalise the several authored tag-container shapes to a list of names."""
+    out = []
+    if v is None:
+        return out
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, list):
+        for item in v:
+            if isinstance(item, str):
+                out.append(item)
+            elif isinstance(item, dict):
+                if "TagName" in item:
+                    out.append(str(item["TagName"]))
+                elif "CombinedTags" in item:
+                    out.extend(_tag_list(item["CombinedTags"]))
+        return out
+    if isinstance(v, dict):
+        for key in ("CombinedTags", "Tags", "GameplayTags"):
+            if key in v:
+                return _tag_list(v[key])
+        if "TagName" in v:
+            return [str(v["TagName"])]
+    return out
+
+
+def _class_ref(v) -> str:
+    """'BlueprintGeneratedClass\'GE_X_C\'' -> 'GE_X_C' (empty when absent)."""
+    if not isinstance(v, dict):
+        return ""
+    name = str(v.get("ObjectName", ""))
+    if "'" in name:
+        name = name.split("'")[1] if len(name.split("'")) > 1 else name
+    return name
+
+
+def _scalable(v):
+    """ScalableFloat magnitude -> {value, curve_table, curve_row} or None."""
+    if not isinstance(v, dict):
+        return None
+    sfm = v.get("ScalableFloatMagnitude")
+    if not isinstance(sfm, dict):
+        return None
+    out = {}
+    if "Value" in sfm:
+        out["value"] = float(sfm.get("Value", 0.0) or 0.0)
+    curve = sfm.get("Curve")
+    if isinstance(curve, dict):
+        ct = curve.get("CurveTable")
+        table = _class_ref(ct) if isinstance(ct, dict) else ""
+        row = str(curve.get("RowName", ""))
+        if table:
+            out["curve_table"] = table
+        if row and row != "None":
+            out["curve_row"] = row
+    return out
+
+
+def _ge_modifiers(props: dict) -> list:
+    rows = []
+    for m in props.get("Modifiers") or []:
+        if not isinstance(m, dict):
+            continue
+        row = {}
+        attr = m.get("Attribute")
+        if isinstance(attr, dict):
+            an = str(attr.get("AttributeName", ""))
+            if an:
+                row["attribute"] = an
+        op = str(m.get("ModifierOp", ""))
+        if op:
+            row["op"] = op.replace("EGameplayModOp::", "")
+        mag = m.get("ModifierMagnitude")
+        if isinstance(mag, dict):
+            calc = str(mag.get("MagnitudeCalculationType", ""))
+            if calc:
+                row["calc"] = calc.replace("EGameplayEffectMagnitudeCalculation::", "")
+            sf = _scalable(mag)
+            if sf:
+                row.update(sf)
+            ab = mag.get("AttributeBasedMagnitude")
+            if isinstance(ab, dict):
+                coef = ab.get("Coefficient")
+                if isinstance(coef, dict) and "Value" in coef:
+                    row["coefficient"] = float(coef.get("Value", 0.0) or 0.0)
+        if row:
+            rows.append(row)
+    return rows
+
+
+def write_ability_payload() -> None:
+    ga_by_class = {}
+    ge_by_class = {}
+    ga_with_tags = 0
+    ga_with_cooldown = 0
+    ga_scanned = 0
+    ge_scanned = 0
+    ge_with_modifiers = 0
+    modifier_rows = 0
+    for jf in (EX / "json").rglob("GA_*.json"):
+        try:
+            exps = json.loads(jf.read_text())
+        except Exception:
+            continue
+        for e in exps:
+            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith("Default__"):
+                continue
+            ga_scanned += 1
+            cls = str(e.get("Name", "")).replace("Default__", "", 1)
+            props = e.get("Properties") or {}
+            rec = {}
+            tags = {}
+            for field, key in (
+                ("AbilityTags", "ability"),
+                ("ActivationOwnedTags", "owned"),
+                ("ActivationRequiredTags", "required"),
+                ("ActivationBlockedTags", "blocked"),
+                ("CancelAbilitiesWithTag", "cancel"),
+            ):
+                vals = _tag_list(props.get(field))
+                if vals:
+                    tags[key] = vals
+            if tags:
+                rec["tags"] = tags
+                ga_with_tags += 1
+            cd = _class_ref(props.get("CooldownGameplayEffectClass"))
+            if cd:
+                rec["cooldown_ge"] = cd
+                ga_with_cooldown += 1
+            cost = _class_ref(props.get("CostGameplayEffectClass"))
+            if cost:
+                rec["cost_ge"] = cost
+            for field, key in (
+                ("NetExecutionPolicy", "net_execution_policy"),
+                ("NetSecurityPolicy", "net_security_policy"),
+                ("ToolUsageTag", "tool_usage_tag"),
+                ("ThrowEventTag", "throw_event_tag"),
+            ):
+                v = props.get(field)
+                if isinstance(v, str) and v and v != "None":
+                    rec[key] = v
+            triggers = []
+            for t in props.get("AbilityTriggers") or []:
+                if not isinstance(t, dict):
+                    continue
+                tt = t.get("TriggerTag")
+                name = str(tt.get("TagName", "")) if isinstance(tt, dict) else ""
+                src = str(t.get("TriggerSource", ""))
+                if name or src:
+                    triggers.append({
+                        "tag": name,
+                        "source": src.replace("EGameplayAbilityTriggerSource::", ""),
+                    })
+            if triggers:
+                rec["triggers"] = triggers
+            if rec:
+                ga_by_class[cls] = rec
+    for jf in (EX / "json").rglob("GE_*.json"):
+        try:
+            exps = json.loads(jf.read_text())
+        except Exception:
+            continue
+        for e in exps:
+            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith("Default__"):
+                continue
+            ge_scanned += 1
+            cls = str(e.get("Name", "")).replace("Default__", "", 1)
+            props = e.get("Properties") or {}
+            rec = {}
+            dp = str(props.get("DurationPolicy", ""))
+            if dp:
+                rec["duration_policy"] = dp.replace("EGameplayEffectDurationType::", "")
+            dm = _scalable(props.get("DurationMagnitude"))
+            if dm:
+                rec["duration"] = dm
+            period = _scalable(props.get("Period"))
+            if period:
+                rec["period"] = period
+            st = str(props.get("StackingType", ""))
+            if st:
+                rec["stacking_type"] = st.replace("EGameplayEffectStackingType::", "")
+            if "StackLimitCount" in props:
+                rec["stack_limit"] = int(props.get("StackLimitCount", 0) or 0)
+            mods = _ge_modifiers(props)
+            if mods:
+                rec["modifiers"] = mods
+                ge_with_modifiers += 1
+                modifier_rows += len(mods)
+            owned = _tag_list(props.get("InheritableOwnedTagsContainer"))
+            if owned:
+                rec["owned_tags"] = owned
+            asset = _tag_list(props.get("InheritableGameplayEffectTags"))
+            if asset:
+                rec["asset_tags"] = asset
+            granted = []
+            for comp_ref in props.get("GEComponents") or []:
+                if isinstance(comp_ref, dict):
+                    nm = str(comp_ref.get("ObjectName", ""))
+                    if "OSEAbilitiesGameplayEffectComponent" in nm:
+                        granted.append(nm)
+            if granted:
+                rec["grant_components"] = granted
+            if rec:
+                ge_by_class[cls] = rec
+    payload = {
+        "source": "extracted/json GA_/GE_ CDO dumps (Steam 1.5.193.148559)",
+        "generated_by": "tools/parse_tables.py",
+        "schema": "tat2.abilities_runtime/1",
+        "census": {
+            "ga_dumps": ga_scanned,
+            "ge_dumps": ge_scanned,
+            "ga": len(ga_by_class),
+            "ge": len(ge_by_class),
+            "ga_with_tags": ga_with_tags,
+            "ga_with_cooldown": ga_with_cooldown,
+            "ge_with_modifiers": ge_with_modifiers,
+            "modifier_rows": modifier_rows,
+        },
+        "ga": dict(sorted(ga_by_class.items())),
+        "ge": dict(sorted(ge_by_class.items())),
+    }
+    out = OUT_DATA / "gameplay" / "abilities_runtime.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"Abilities: {len(ga_by_class)} GA / {len(ge_by_class)} GE CDO records "
+        f"({ga_with_tags} tagged, {ga_with_cooldown} with cooldown GE, "
+        f"{ge_with_modifiers} effects with {modifier_rows} modifier rows) -> {out}"
+    )
+
+
 def _set_roots(out_data: Path, out_fonts: Path) -> None:
     """Rebind output roots (#134).
 
@@ -4941,6 +5177,7 @@ def _run() -> None:
     write_scene_variants()
     write_device_manifest()
     write_timelines()
+    write_ability_payload()
     copy_fonts()
 
 

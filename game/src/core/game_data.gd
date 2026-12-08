@@ -29,6 +29,13 @@ const CURVES_INDEX_PATH: String = "res://data/generated/curves.json"
 ## property bindings, curve keys, direction/update/finished function names),
 ## keyed by Blueprint class. Emitted by tools/parse_tables.py write_timelines().
 const TIMELINES_PATH: String = "res://data/generated/gameplay/timelines.json"
+## #440: authored GA/GE CDO payload (tags, cooldown/cost links, net policies,
+## and per-effect duration/period/stacking/modifier rows), keyed by class.
+## Emitted by tools/parse_tables.py write_ability_payload(); absent fields stay
+## absent (fail-closed), so a missing key means "not authored", never zero.
+const ABILITIES_RUNTIME_PATH: String = "res://data/generated/gameplay/abilities_runtime.json"
+var abilities_runtime: Dictionary = {"ga": {}, "ge": {}}
+var abilities_runtime_census: Dictionary = {}
 var timelines: Dictionary = {}
 var timelines_census: Dictionary = {}
 var contract_strings: Dictionary = {} # contract_order -> Dictionary[key -> text]
@@ -110,6 +117,7 @@ func _ready() -> void:
 	_load_curves()
 	_load_curves_index()
 	_load_timelines()
+	_load_abilities_runtime()
 	_load_contracts()
 	_load_contracts_json()
 	_load_contract_strings()
@@ -127,6 +135,40 @@ func _load_json(path: String) -> Variant:
 		return null
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	return parsed
+
+
+## #440: load the authored GA/GE CDO payload. Missing or malformed data leaves
+## empty maps; callers must keep their documented fallback rather than invent a
+## cost, cooldown or duration the extract never carried.
+func _load_abilities_runtime() -> void:
+	abilities_runtime = {"ga": {}, "ge": {}}
+	abilities_runtime_census = {}
+	if not FileAccess.file_exists(ABILITIES_RUNTIME_PATH):
+		return
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(ABILITIES_RUNTIME_PATH))
+	if not (doc is Dictionary):
+		return
+	var ga_v: Variant = (doc as Dictionary).get("ga", null)
+	var ge_v: Variant = (doc as Dictionary).get("ge", null)
+	abilities_runtime = {
+		"ga": ga_v if ga_v is Dictionary else {},
+		"ge": ge_v if ge_v is Dictionary else {},
+	}
+	var cen: Variant = (doc as Dictionary).get("census", null)
+	if cen is Dictionary:
+		abilities_runtime_census = cen as Dictionary
+
+
+## Authored CDO record for one ability class (e.g. "GA_Drowsy_Asleep_C").
+func get_ability_record(cls: String) -> Dictionary:
+	var v: Variant = (abilities_runtime.get("ga", {}) as Dictionary).get(cls, null)
+	return v as Dictionary if v is Dictionary else {}
+
+
+## Authored CDO record for one gameplay-effect class (e.g. "GE_X_C").
+func get_effect_record(cls: String) -> Dictionary:
+	var v: Variant = (abilities_runtime.get("ge", {}) as Dictionary).get(cls, null)
+	return v as Dictionary if v is Dictionary else {}
 
 
 ## #439: load the authored TimelineTemplate payload. Missing or malformed data

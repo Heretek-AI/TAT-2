@@ -34,7 +34,7 @@ const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
 ## 17 with a bound soft-mask sprite). Not a tuned constant: the check below
 ## re-derives the same count from systems.json + NiagaraLibrary.info().
 const EXPECTED_CATALOGUE_SYSTEMS: int = 120
-const EXPECTED_BOUND_SPRITES: int = 17
+const EXPECTED_BOUND_SPRITES: int = 20
 const EXPECTED_ACCEPTABLE_MASKS: int = 6
 const EXPECTED_OPAQUE_MASKS: int = 23
 
@@ -373,10 +373,12 @@ func _test_sprite_mask_band() -> void:
 	var stats: Dictionary = NiagaraLibrary.call("stats") as Dictionary
 	print("SPRITE_CENSUS systems=", int(stats.get("systems", 0)), " sprites_usable=", int(stats.get("sprites_usable", 0)), " bound_renderers=", bound)
 	_check(int(stats.get("systems", 0)) == EXPECTED_CATALOGUE_SYSTEMS, "catalogue system count unchanged (120)")
-	_check(bound == EXPECTED_BOUND_SPRITES, "17 catalogue systems bind a measured soft mask")
+	_check(bound == EXPECTED_BOUND_SPRITES, "20 catalogue systems bind a measured soft mask (17 sprite + 3 Wave-3 mesh/ribbon slice)")
 	_check(bound_ok, "no system binds a sprite the measured band rejects")
 	_check(int(stats.get("sprites_usable", -1)) == bound, "library stats agree with the bind census")
-	# The 6th acceptable texture is authored on a MESH renderer (rain debris),
-	# not a billboard sprite, so it must not appear in the sprite bind set.
-	_check(not bound_paths.has("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Plants/T_BushesLeaves_DA.png"),
-		"mesh-renderer texture is not counted as a billboard sprite bind")
+	# Wave-3 slice (#279): the BushesLeaves texture is authored on MESH
+	# renderers (rain debris); it now binds through the same acceptable()
+	# gate as sprite textures (bound_ok above re-proves the band). The two
+	# rain-debris systems are the only mesh-texture binds.
+	_check(bound_paths.has("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Plants/T_BushesLeaves_DA.png"),
+		"Wave-3 mesh slice: rain-debris mesh texture binds via measured mask gate")

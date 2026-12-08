@@ -419,6 +419,7 @@ def main() -> int:
         "build/qa/probe_escape.gd": "B runtime escape-point probe; data census pinned above",
         "build/qa/perf_gh.gd": "B guildhall perf probe (manual)",
         "build/qa/pixel_stats_landscape_patches.sh": "B patch-stats variant (manual)",
+        "build/qa/ablate_foyer.sh": "B one-lever foyer ablation (#284), cited in docs/reports/visual-parity-loop-20261208.md",
     }
     check(
         set(unref) <= set(triaged),

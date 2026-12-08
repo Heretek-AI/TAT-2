@@ -53,6 +53,9 @@ const TARGET_CHANGE: String = "StateTreeEvent.TargetChange"
 ## payload serialises the tag name only, and the guard's alertness is the port's
 ## gameplay-tag surface, so a state change is what these 20 gates observe.
 const GAMEPLAY_TAG_CHANGE: String = "StateTreeEvent.GameplayTagChange"
+## #442: pushed by `guard_ai._hear()` when the accepted record carries the
+## authored distraction-bottle tag ("bottle", BP_Tool_Throwable_Distraction_Base).
+const DISTRACTION_EVENT: String = "StateTreeEvent.DistractionEvent"
 
 ## tag -> the live port path that pushes it. One entry per measured emitter.
 const EMITTERS: Dictionary = {
@@ -61,6 +64,7 @@ const EMITTERS: Dictionary = {
 	REACTION_EVENT_END: "guard_ai._release_combat_role (a held combat role is released)",
 	TARGET_CHANGE: "guard_ai._service_combat (target acquired/switched) + _set_alertness (combat exit drops the target)",
 	GAMEPLAY_TAG_CHANGE: "guard_ai._set_alertness (real alertness transition) -- PORT INFERENCE, see the constant",
+	DISTRACTION_EVENT: "guard_ai._hear (accepted hearing record tagged 'bottle' - the authored distraction tool)",
 }
 
 

@@ -2274,6 +2274,17 @@ func _hear(record: Dictionary) -> void:
 			"heard_tag": tag,
 			"stim_tag": stim_tag,
 		})
+	# #442: the distraction bottle is an authored tool
+	# (BP_Tool_Throwable_Distraction_Base) and its impact record carries the
+	# "bottle" tag, so an accepted bottle record is exactly what the 3
+	# DistractionEvent gates listen for. Emitted on the same accepted-hearing
+	# path, after the authored range/occlusion filters.
+	if tag == "bottle":
+		_st_push(StateTreeEvents.DISTRACTION_EVENT, {
+			"heard_tag": tag,
+			"distance_m": dist_m,
+			"position": investigate_pos,
+		})
 	# guard_alert is the authored shout path (the only stim-shaped legacy tag):
 	# ST_InvestigateStims_Guard "React To Guard Calling For Help" raises
 	# alertness and investigates. Keep the existing ALERTED transition.

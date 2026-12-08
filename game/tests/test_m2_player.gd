@@ -312,7 +312,9 @@ func _run() -> void:
 	player.test_begin_wire_crank()
 	player.test_tick_wire_crank(6.1, true)
 	var ch_after: int = int((player.get("charges") as Dictionary).get("grapple", 0))
-	var crank_full_ok: bool = is_equal_approx(float(player.get("ability_cooldown")), 0.0) and ch_after == mini(4, ch_before + 1)
+	# H1-4: grounded crank with no cable/anchor grants nothing; only the
+	# hanging crank (M2.5b below) rewards. Cooldown + charge unchanged.
+	var crank_full_ok: bool = is_equal_approx(float(player.get("ability_cooldown")), 5.0) and ch_after == ch_before
 	# Attached-crank chain: launch -> RMB attach (hang) -> crank progress and
 	# height -> release holds/cable stays -> re-press resumes -> completion
 	# grants the charge, hides the cable and resets the gear/crank state.

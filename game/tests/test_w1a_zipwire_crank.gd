@@ -91,6 +91,18 @@ func _run() -> void:
 		f.close()
 	_check(src2.find("InputGlyphs.bracket") >= 0, "W1A-glyph: InputGlyphs.bracket routing present")
 
+	# 4. H1-4: grounded crank with no cable/anchor must not mint a charge.
+	player.call("equip_tool", "zipwire")
+	player.set("is_wire_hanging", false)
+	player.set("is_grappling", false)
+	(player.get("charges") as Dictionary)["grapple"] = 1
+	player.set("ability_cooldown", 3.0)
+	player.call("test_begin_wire_crank")
+	player.call("test_tick_wire_crank", 6.5, true)
+	var grounded_charges: int = int((player.get("charges") as Dictionary).get("grapple", 0))
+	_check(grounded_charges == 1, "H1-4 grounded crank mints no charge (got %d, want 1)" % grounded_charges)
+	_check(not player.is_test_cranking(), "H1-4 grounded crank channel ends after full hold")
+
 	arena.queue_free()
 	await process_frame
 

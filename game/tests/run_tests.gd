@@ -8189,7 +8189,7 @@ func _initialize() -> void:
 		["138", "Wave2 wire crank curve: authored CrankDuration levels + GRAPPLE_ARRIVE_DIST", "res://tests/probe_wire_crank_curve.gd", "WIRE_CRANK_CURVE SUMMARY: fails=0"],
 		["139", "Wave2 mantle: resolved clip non-empty, playing, move duration == clip length", "res://tests/probe_mantle_clips.gd", "MANTLE_PROBE checks="],
 		["140", "Wave2 ESC focus stamp: every ESC-closing screen stamps FocusNav", "res://tests/probe_esc_focus_stamp.gd", "ESC_FOCUS_STAMP_PROBE: PASS"],
-		["141", "Abilities batch 1: dash/dodge/jump-dodge/climb-down/heightened senses", "res://tests/probe_abilities_b1.gd", "PROBE_ABILITIES_B1 checks=13 fails=0"],
+		["141", "Abilities batch 1: dash/dodge/jump-dodge/climb-down/heightened senses", "res://tests/probe_abilities_b1.gd", "PROBE_ABILITIES_B1 checks=15 fails=0"],
 		["142", "Abilities batch 2: stagger/combat body-check + staggered variants", "res://tests/probe_abilities_b2.gd", "PROBE_ABILITIES_B2 checks=6 fails=0"],
 		["143", "Montages first increment: one combat montage wired end-to-end", "res://tests/probe_montages.gd", "PROBE_MONTAGES checks="],
 		["144", "Street night sky: gloomy overcast keeps indigo gradient + moon (issue #310)", "res://tests/probe_street_sky.gd", "STREET_SKY_PROBE: fails=0"],

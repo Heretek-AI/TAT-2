@@ -66,7 +66,8 @@ func _run() -> void:
 	var cd_before: float = float(player.get("dash_cooldown"))
 	player.call("_use_dash")
 	_check(float(player.get("dash_cooldown")) == cd_before, "dash cooldown blocks re-cast")
-	# carrying blocks
+	# H1-1: loot-bag inventory does NOT block (authored large-carry is
+	# slow-not-blocked 0.6/0.3); only a physically carried prop blocks.
 	var gs2: Node = root.get_node_or_null("GameState")
 	if gs2 == null:
 		gs2 = root.get_node_or_null("/root/GameState")
@@ -77,14 +78,23 @@ func _run() -> void:
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
 	player.call("_use_dash")
-	_check(bool(player.get("dash_active")) == false, "dash blocked while carrying")
+	_check(bool(player.get("dash_active")) == true, "dash fires with loot in bag (H1-1)")
+	var b1_prop := Node3D.new()
+	arena.add_child(b1_prop)
+	player.set("carried_prop", b1_prop)
+	player.set("dash_cooldown", 0.0)
+	player.set("dash_active", false)
+	player.call("_use_dash")
+	_check(bool(player.get("dash_active")) == false, "dash blocked while carrying prop")
+	player.set("carried_prop", null)
+	b1_prop.queue_free()
 	if gs2 != null:
 		gs2.carried_loot.clear()
 		if prev_carried is Array:
 			for e in prev_carried as Array:
 				gs2.carried_loot.append(e)
 
-	# Dodge: active flag + cooldown, blocked while carrying.
+	# Dodge: active flag + cooldown; bag does not block, prop does (H1-1).
 	player.set("dodge_cooldown", 0.0)
 	player.set("dodge_active", false)
 	var gs3: Node = root.get_node_or_null("GameState")
@@ -96,14 +106,23 @@ func _run() -> void:
 	player.call("_do_dodge")
 	_check(bool(player.get("dodge_active")) == true, "dodge activates")
 	_check(float(player.get("dodge_cooldown")) > 0.0, "dodge sets cooldown")
-	# blocked while carrying
+	# H1-1: bag does not block; prop does.
 	if gs3 != null:
 		gs3.carried_loot.clear()
 		gs3.carried_loot.append({"id": "dummy"})
 	player.set("dodge_cooldown", 0.0)
 	player.set("dodge_active", false)
 	player.call("_do_dodge")
-	_check(bool(player.get("dodge_active")) == false, "dodge blocked while carrying")
+	_check(bool(player.get("dodge_active")) == true, "dodge fires with loot in bag (H1-1)")
+	var b1_prop2 := Node3D.new()
+	arena.add_child(b1_prop2)
+	player.set("carried_prop", b1_prop2)
+	player.set("dodge_cooldown", 0.0)
+	player.set("dodge_active", false)
+	player.call("_do_dodge")
+	_check(bool(player.get("dodge_active")) == false, "dodge blocked while carrying prop")
+	player.set("carried_prop", null)
+	b1_prop2.queue_free()
 	if gs3 != null:
 		gs3.carried_loot.clear()
 		if prev_carried2 is Array:

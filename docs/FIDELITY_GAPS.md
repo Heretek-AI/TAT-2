@@ -220,10 +220,17 @@ three areas.
   Placed census (37 systems, 3,695 placements; one count per placement per
   distinct kind, as the loader counts): `sprite` 3,439 placements / 31 systems
   (full: authored sprite when mask-acceptable, else procedural falloff);
-  `mesh` 789 / 14 (billboard tint only, mesh shape not instanced);
-  `ribbon` 521 / 7 (single tinted quad, no trail sim); `light` 156 / 4
-  (none spawned — no budget-exempt VFX lights); `component` 15 / 1 (billboard,
-  needs parent sim context); `decal` 0 placed (2 catalogue systems).
+  `mesh` 789 / 14 (**authored mesh instanced through the level MultiMesh path**:
+  748 placements / 11 systems resolve to real geometry, 3 systems counted as
+  `niagara_mesh_missing` billboards; surface keeps the system tint material by
+  PORT_DECISION because the authored material graph is not reproducible);
+  `ribbon` 521 / 7 (single tinted quad: the dump carries only material +
+  `uv_distribution`, no point/trajectory data, so a trail cannot be authored;
+  several use the unresolvable `/Niagara/DefaultAssets/DefaultRIbbonMaterial`);
+  `light` 156 / 4 (honoured as one budgeted OmniLight3D per system);
+  `component` 15 / 1 (`NiagaraComponentRendererProperties` carries no child
+  actor/material in the dump, so there is nothing to spawn); `decal` 0 placed
+  (2 catalogue systems).
   `NS_WardZone_Shards` (80 placements) has `renderer_kinds=[]` and zero
   catalogue renderers, so it censuses nothing and keeps the tint/size fallback.
   No authored-sprite fallback improvement was made for mesh/ribbon: their

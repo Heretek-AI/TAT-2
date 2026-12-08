@@ -199,6 +199,15 @@ another labelled inference, not authored parity.
 recruitment, while the port's only lockdown is the foyer ward barrier; `Share*` is co-op
 (Refs-only #412).
 
+## 15. Security-turret lens colour — PARTLY AUTHORED
+
+`BP_SecurityTurret.json` serialises exactly one lens colour, `D1E4FF`
+(R=209, G=228, B=255, A=255) with `bCastVolumetricShadow = true`. There is no second
+authored colour for the alert/crimson state, so the port's crimson shift is an inference
+around a real authored lamp colour; the "on" colour itself should match `D1E4FF`.
+
+**Verdict:** authored base colour; alert tint remains a labelled stand-in.
+
 ## Still to check (next batches)
 
 - Guard head visuals (needs reference frames).

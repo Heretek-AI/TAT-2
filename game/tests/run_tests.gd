@@ -8271,6 +8271,7 @@ func _initialize() -> void:
 		["216", "Sprint Wave-3 serial endgame precedence H3-2 (KF13 > ladder > QG > PORT_DECISION 480 fallback)", "res://tests/test_endgame_precedence.gd", "ENDGAME_PRECEDENCE_SUMMARY: fails=0"],
 		["217", "#439 authored Blueprint timelines (66 classes / 85 records / 96 tracks / 261 keys) + GameData consumer", "res://tests/probe_timelines_439.gd", "TIMELINES_439_SUMMARY: fails=0"],
 		["218", "#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 122/170 records, 65 modifier rows) + GameData consumer", "res://tests/probe_abilities_440.gd", "ABILITIES_440_SUMMARY: fails=0"],
+		["219", "#441 UMG tree census + dispositions (225 layouts, 1,982 widgets) + 66 consumable layouts built by umg_layout_builder", "res://tests/probe_umg_441.gd", "UMG_441_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

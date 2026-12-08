@@ -88,6 +88,12 @@ OUT="$ROOT/docs/reports/logs/final"
 MASTER="$OUT/final-run.log"
 SUMMARY="$OUT/final-summary.txt"
 LOCK="/tmp/opencode/tat2-godot.lock"
+# #443: isolate the Godot user directory for the whole run so no gate reads or
+# writes the developer's real save. Repo-local (gitignored via build/*) to avoid
+# /tmp quota, and overridable when the caller already set XDG_DATA_HOME.
+: "${XDG_DATA_HOME:=$ROOT/build/gate-profile}"
+export XDG_DATA_HOME
+mkdir -p "$XDG_DATA_HOME" || exit 2
 
 # Refuse an unsafe output root before any truncation: a symlinked or
 # non-directory $OUT would redirect MASTER, SUMMARY and every gate log.

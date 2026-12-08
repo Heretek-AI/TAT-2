@@ -293,8 +293,14 @@ test-producers:
 audit-imports:
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-imports
 
+# #443: gate/test runs use an isolated Godot user directory so no suite can read
+# or write the developer's real save (~/.local/share/godot/app_userdata/...).
+# `make run` deliberately keeps the real profile.
+GODOT_TEST_PROFILE ?= $(CURDIR)/build/gate-profile
+
 test:
-	$(GODOT) --headless --path game --script res://tests/run_tests.gd
+	mkdir -p "$(GODOT_TEST_PROFILE)"
+	XDG_DATA_HOME="$(GODOT_TEST_PROFILE)" $(GODOT) --headless --path game --script res://tests/run_tests.gd
 
 check-fast:
 	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"

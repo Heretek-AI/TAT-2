@@ -9582,6 +9582,65 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 
 ## Builds one LandscapeComponent heightfield mesh. Each component gets its own
 ## StaticBody3D so a single landscape never becomes a massive compound body.
+## #437: the authored `LandscapeVisibilityLayerInfo` allocation for one
+## component (weightmap texture index + channel), or {-1,-1} when the component
+## carries no visibility layer. This is the SAME layer the landscape shader
+## samples for `discard`; the collision build must use it too, or a hole renders
+## invisible while remaining a solid walkable plane (the courtyard slab).
+static func landscape_visibility_layer(lc: Dictionary) -> Dictionary:
+	for l_var: Variant in (lc.get("layers", []) as Array):
+		if not (l_var is Dictionary):
+			continue
+		var l: Dictionary = l_var as Dictionary
+		if str(l.get("layer", "")).to_lower().contains("visibility"):
+			return {"tex": int(l.get("tex", -1)), "channel": int(l.get("channel", -1))}
+	return {"tex": -1, "channel": -1}
+
+
+## #437: per-vertex hole grid for one component, sampled with the same UV
+## convention the shader uses (UV = quad / quads over the weightmap texture).
+## Returns an empty array when the component has no mask, when the mask mode is
+## not `discard`, or when the weightmap cannot be read (fail open: no holes).
+func _landscape_hole_grid(lc: Dictionary, quads: int, stride: int) -> PackedByteArray:
+	var vis: Dictionary = landscape_visibility_layer(lc)
+	var tex_idx: int = int(vis.get("tex", -1))
+	var ch: int = int(vis.get("channel", -1))
+	if tex_idx < 0 or ch < 0 or ch > 3:
+		return PackedByteArray()
+	if landscape_mask_mode() != "discard":
+		return PackedByteArray()
+	var wm_paths: Array = lc.get("weightmaps", []) as Array
+	var path: String = ""
+	if tex_idx < wm_paths.size():
+		path = str(wm_paths[tex_idx])
+	elif tex_idx == 0:
+		path = str(lc.get("weightmap", ""))
+	if path == "":
+		return PackedByteArray()
+	var img: Image = null
+	var tex: Texture2D = _load_tex(path)
+	if tex != null:
+		img = tex.get_image()
+	if img == null and FileAccess.file_exists(path):
+		img = Image.load_from_file(path)
+	if img == null:
+		return PackedByteArray()
+	var iw: int = img.get_width()
+	var ih: int = img.get_height()
+	if iw <= 0 or ih <= 0:
+		return PackedByteArray()
+	var grid := PackedByteArray()
+	grid.resize(stride * stride)
+	for vy: int in range(stride):
+		for vx: int in range(stride):
+			var px: int = clampi(int(round((float(vx) / float(quads)) * float(iw - 1))), 0, iw - 1)
+			var py: int = clampi(int(round((float(vy) / float(quads)) * float(ih - 1))), 0, ih - 1)
+			var c: Color = img.get_pixel(px, py)
+			var v: float = [c.r, c.g, c.b, c.a][ch]
+			grid[vy * stride + vx] = 1 if v > 0.5 else 0
+	return grid
+
+
 func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> void:
 	if not (lc_var is Dictionary):
 		return
@@ -9671,8 +9730,20 @@ func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> v
 	var faces: PackedVector3Array = PackedVector3Array()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# #437: the authored visibility mask gates BOTH the visual triangles and the
+	# collision faces. Before this, the shader discarded holes visually while
+	# `faces` still carried every quad into the ConcavePolygonShape3D, so an
+	# authored hole stayed a solid, walkable, grapple-attachable plane (the
+	# Guildhall courtyard slab at stair-top height).
+	var holes: PackedByteArray = _landscape_hole_grid(lc, quads, stride)
 	for qy: int in range(quads):
 		for qx: int in range(quads):
+			if not holes.is_empty():
+				# Any hole corner drops the quad: a triangle spanning a hole edge
+				# would otherwise still present a solid face over it.
+				if holes[qy * stride + qx] != 0 or holes[qy * stride + (qx + 1)] != 0 \
+						or holes[(qy + 1) * stride + qx] != 0 or holes[(qy + 1) * stride + (qx + 1)] != 0:
+					continue
 			var p00 := Vector3(float(qx) * step_x, heights[qy * stride + qx], float(qy) * step_z)
 			var p10 := Vector3(float(qx + 1) * step_x, heights[qy * stride + (qx + 1)], float(qy) * step_z)
 			var p01 := Vector3(float(qx) * step_x, heights[(qy + 1) * stride + qx], float(qy + 1) * step_z)

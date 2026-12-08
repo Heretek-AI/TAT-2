@@ -25,6 +25,8 @@ extends RefCounted
 ## stay untouched, and a warning names the missing producer output.
 
 const GENERATED_PATH: String = "res://data/generated/gameplay/input_actions.json"
+## #447: parity-only governance gate for expansion input bindings.
+const Governance := preload("res://src/core/parity_governance.gd")
 const SCHEMA: String = "tat2.input_actions/1"
 ## The three shipping IMCs. The producer's per-context `shipping` flag is
 ## authoritative; this list is the fallback and documents what "shipping" means.
@@ -1080,7 +1082,11 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 	# With no loaded table there is nothing to bind: rows() is empty and the
 	# actions already in project.godot [input] stay untouched (no transcription).
 	var use_rows: Array = table_rows if not table_rows.is_empty() else rows()
-	var report: Dictionary = {"actions": 0, "events": 0, "unbound": [] as Array[String], "source": ""}
+	var report: Dictionary = {"actions": 0, "events": 0, "unbound": [] as Array[String], "expansion_unbound": [] as Array[String], "source": ""}
+	# #447: a parity-only build must not put expansion content on an authored
+	# action slot. Governance is consulted per action, not once globally, so a
+	# build cannot silently rebind the shipped thiefsign slot.
+	var parity_only: bool = Governance.enabled()
 	var seen: Dictionary = {}
 	for v: Variant in use_rows:
 		var r: Dictionary = v as Dictionary
@@ -1088,6 +1094,11 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 		if id == "" or seen.has(id):
 			continue
 		seen[id] = true
+		if not Governance.binding_allowed(id, parity_only):
+			var exp: Dictionary = Governance.expansion_binding(id)
+			(report["expansion_unbound"] as Array).append(id)
+			(report["unbound"] as Array).append(id)
+			continue
 		var authored_kb: Array = r.get("kb", []) as Array
 		var authored_pad: Array = r.get("pad", []) as Array
 		if authored_kb.is_empty() and authored_pad.is_empty():

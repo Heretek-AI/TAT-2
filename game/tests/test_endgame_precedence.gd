@@ -36,7 +36,18 @@ func _run() -> void:
 	var gs: Node = root.get_node_or_null("/root/GameState")
 	_check(gd != null and gs != null, "GameData + GameState autoloads present", "autoload missing")
 	if gd == null or gs == null:
-		print("ENDGAME_PRECEDENCE_SUMMARY: fails=", fails, " checks=", checks)
+		# #444, decided from shipped footage 2026-12-08: the reference full-mission
+	# capture (Vault Heist) shows `2ND FLOOR EXIT 19:57` on the Warburg Effigy
+	# grab (BREAKDOWN.md:206-208, KF098) = a 1200 s window at the default
+	# difficulty, which is the LADDER value, not the 300 s QG row. So the ladder
+	# staying player-facing is authored-evidence-backed, and the QG value is
+	# authored-plan data only. This pins the cite alongside the order.
+	var mc_src: String = FileAccess.get_file_as_string("res://src/missions/mission_controller.gd")
+	_check(mc_src.find("2ND FLOOR EXIT 19:57") >= 0 and mc_src.find("KF098") >= 0,
+		"#444: player-facing window cites shipped footage (KF098, 1200 s)",
+		"#444: shipped-footage cite missing from mission_controller")
+
+	print("ENDGAME_PRECEDENCE_SUMMARY: fails=", fails, " checks=", checks)
 		quit(1)
 		return
 

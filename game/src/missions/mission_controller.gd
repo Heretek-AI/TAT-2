@@ -1206,9 +1206,19 @@ func start_contract(order: int) -> void:
 ## W7E: resolve and publish the two-phase run clock. The main window prefers
 ## the resolved mission row's authored MatchDurationsByDifficulty (validated
 ## against the map) and falls back to the map row for legacy paths that never
-## set a mission id. The endgame window is the tracked briefing override first
-## (KF13 1200 s) and the authored QG EndgameDuration node second (480 s for
-## LootTheRoom/OldManor, 300 s for the Guildhall vault heist).
+## set a mission id.
+##
+## Endgame window, decided from shipped footage on 2026-12-08 (#444): the
+## player-facing door window is the tracked briefing override (KF13, 1200 s)
+## and otherwise the authored per-difficulty ladder
+## (project.endgame_durations_by_difficulty = 1200/600/300). The mission's own
+## QG EndgameDuration node (480 LootTheRoom/OldManor, 300 Guildhall VaultHeist)
+## is authored data but NOT what the player sees: the reference full-mission
+## capture (Vault Heist) shows `2ND FLOOR EXIT 19:57` on the Warburg Effigy
+## grab, i.e. a 1200 s window at the default difficulty — the ladder value, not
+## the 300 s QG row. Evidence: docs/reference/clip_20261203_steam_full/
+## BREAKDOWN.md:206-208 (KF098). The QG value stays recorded and asserted as
+## authored-plan data; it just does not drive the run clock.
 ##
 ## RE-N-15: the Thieves' Den is the hub, not a mission. Its authored durations
 ## ([5400, 3600, 2700] on Mission.Tutorial.ThievesDen) describe the tutorial

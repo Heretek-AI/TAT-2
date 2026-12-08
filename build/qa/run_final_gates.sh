@@ -650,7 +650,7 @@ gate_marker probe_p5_ui "$OUT/probe_p5_ui.log" "P5_UI PASS checks=54" \
 # mission load); headless only, no render. The script starts Godot itself, so
 # the outer lock is held for its duration.
 gate_marker test_capture_p5_filter "$OUT/test_capture_p5_filter.log" \
-  "CAPTURE_P5_FILTER_TEST PASS checks=11" \
+  "CAPTURE_P5_FILTER_TEST PASS checks=12" \
   flock "$LOCK" "$ROOT/build/qa/test_capture_p5_ui_filter.sh"
 
 gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=12 fails=0" \

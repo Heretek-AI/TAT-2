@@ -1,0 +1,326 @@
+# PR #448 Playthrough Remediation — Ground-Truth Notes
+
+Live audit root: current checkout (repository root)
+PR: #448 (`https://github.com/Heretek-AI/TAT-2/pull/448`)
+Branch: `feat/sprint-wave-3`
+Milestone 0 start HEAD: `fe727877` (`docs: add session handoff for the port-decision/visual pass`)
+Milestone 0 current HEAD after the pending QA-triage commit: `7780cc5e7770227d9c1fdc1577d7a75865874c58`
+Scope: the 2026-12-08 playthrough (`$HOME/Videos/TAT2-12-8-2026/2026-12-08 12-26-17.mp4`) and the 62 reported bugs in the remediation brief.
+
+`git diff --stat origin/main...HEAD` at the audit HEAD: **91 files changed, 7,333 insertions(+), 273 deletions(-)**. The diff is concentrated in the Wave-3 work already on the branch: `game/src/core/level_loader.gd`, `game/src/player/thief_character.gd`, `game/src/ui/umg_layout_builder.gd`, `game/src/ai/guard_ai.gd`, device/interact scripts, 40+ new/changed Godot test probes, the Wave-3 reports, and the QA-triage test. `docs/NOTES.md` itself is untracked at the time of this read and is not counted in that number.
+
+> This file records only what was observed live at the paths above. Existing `AGENTS.md`, handoff files, reports and docstrings are treated as claims until checked against the tree, the logs, or the extracted UE 5.5 data.
+
+## Session recovery note
+
+Before this Milestone 0 restart, a `make test-producers` run was executed and passed (`FULL_TEST_PRODUCERS PASS`). A `build/qa/run_final_gates.sh` run was then started by mistake and terminated on the owner's explicit instruction before it completed. Neither run is used as Milestone 0 evidence. No QA gate is being run again before Milestone 10.
+
+`docs/handoff.md` at `fe727877` describes a different final-pass workflow and a stale HEAD (`0617950`); it is not the source of truth for this brief. The pending `tools/test_wave5_data_qa.py` triage entry was verified with `python3 tools/test_wave5_data_qa.py` (`WAVE5_DATA_QA TEST PASS checks=275`) and committed as `7780cc5` with explicit staging and signoff.
+
+## Verified environment
+
+| Item | Verified value |
+|---|---|
+| Repository | current checkout (repository root; no `~/P/TAT-2` alias used) |
+| Branch | `feat/sprint-wave-3` |
+| Remote | `https://github.com/Heretek-AI/TAT-2` |
+| Godot | `4.7.2.stable.official.ed1daf0bf` via `tools/godot` |
+| ffmpeg | `ffmpeg version 9.1` |
+| Python | `3.15.2` |
+| .NET SDK used by extractor | `10.0.404` via `~/.dotnet10/dotnet`; project targets `net10.0` |
+| `dotnet` on PATH | `8.0.134` (not the extractor build SDK) |
+| Cargo | `1.100.0 (3acc79c0c 2026-11-05) (Homebrew)` |
+| Steam install | present at `$HOME/.steam/steam/steamapps/common/Thick As Thieves` |
+| New playthrough video | present at `$HOME/Videos/TAT2-12-8-2026/2026-12-08 12-26-17.mp4` |
+| Official reference video | present at `$HOME/Videos/gameplay 12-3-2026/STEAM Full Mission 2026-12-03 18-33-13.mp4` |
+| Reference keyframes | present under `docs/reference/clip_20261203_steam_full/` (230 files; `annotated/` and `clean/`) |
+
+### Anti-cheat safety check
+
+A depth-4 search for `*anticheat*`, `*battleye*`, `*easyanticheat*`, `*eac*`, `*nprotect*` and `*ace*` under the Steam install returned **no matches**. The install contains `TAT-Win64-Shipping.exe`, IoStore containers and ordinary engine binaries; no known anti-cheat binary was found. UE4SS injection is therefore not blocked by a detected anti-cheat, but it is not needed for static verification because a matching `.usmap` already exists.
+
+## Extractor and mapping inventory
+
+### Existing `.usmap`
+
+- Path: `tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap`
+- Size: `2,600,600` bytes
+- SHA-256: `52a50d957c48ea1dc38216ecda2b1d5e41378195c0f5bd0fd59e5bc41277f72a`
+- Existing UE4SS output also includes `tools/ue4ss/output/CXXHeaderDump/` (Blueprint/class headers).
+- No additional `.usmap`/`.jmap` was found elsewhere in the repository.
+
+### Extracted data already present
+
+`extracted/` is present and populated:
+
+- `extracted/json/`: 12,545 JSON dumps
+- `extracted/json/Maps/`: 625 map/level JSON files
+- `extracted/json/UI/`: 327 UMG/UI dumps
+- `extracted/json/Gameplay/`: 1,193 gameplay dumps
+- `extracted/json/AI/`: 177 AI dumps
+- `extracted/assets/`: 11,333 files
+- `extracted/nav/`, `extracted/audio/`, `extracted/raw/`, `extracted/anims/` are also present.
+- `extracted/levels/` has **0 files**; current map extraction is in `extracted/json/Maps/**`, not the extractor's legacy `levels` output directory.
+
+### `tools/tat-extract` (CUE4Parse)
+
+`tools/tat-extract` is a .NET 10 / CUE4Parse 1.2.2.202611 extractor pinned in `tools/tat-extract/tat-extract.csproj`. It mounts `TAT/Content/Paks` through `DefaultFileProvider` with `EGame.GAME_UE5_5` and can load a supplied `.usmap`; without mappings its own warning is:
+
+```text
+WARNING: no usmap; unversioned packages will fail
+```
+
+Commands and outputs:
+
+| Command | Source/format | Output |
+|---|---|---|
+| `probe` | mounted `.pak` / IoStore | parse sentinel |
+| `list` | mounted package index | `OUT/filelist.txt` |
+| `json` | every matching `.uasset`/`.umap` | `OUT/json/<path>.json` |
+| `tables` | DataTables / CurveTables / DataAssets | `OUT/json` |
+| `levels` | `.umap` | `OUT/levels/<path>.json` (not currently populated) |
+| `textures` | `Texture2D` / `Texture2DArray` | `OUT/assets/**/*.png` + manifests |
+| `meshes` | `StaticMesh` / `SkeletalMesh` | `OUT/assets/**/*.gltf` |
+| `anims` | `AnimSequence` | `OUT/assets/**/*.gltf` |
+| `audio` | Wwise `.wem` / raw sound | `OUT/audio` |
+| `raw` | locres, ini, ufont, uproject, AssetRegistry | `OUT/raw` |
+| `cubemaps` | sky `TextureCube` faces | `OUT/assets/TAT/Content/Cubemaps/<id>` |
+| `nav` | `ARecastNavMesh` tiles | `OUT/nav` |
+| `census` | AssetRegistry vs extracted JSON | `OUT/census.json` |
+
+The extractor accepts `.pak`, `.utoc`, `.ucas`, and `--usmap FILE`. Its `--fail-on-error` option makes package parse failures fail the command. Oodle is pinned and SHA-256 verified before load (`tools/tat-extract/oodle_pins.json`).
+
+### Producers in `tools/`
+
+There are 30 `tools/parse_*.py` producers. The current relevant set is:
+
+| Producer | Consumes | Writes/feeds |
+|---|---|---|
+| `parse_tables.py` | extracted DataTables, curves, StringTables, level actors, World Partition/PackedLevelActor data | `game/data/generated/tables/`, `levels/`, `gameplay/` |
+| `parse_gameplay.py` | extracted gameplay/Blueprint/Mission JSON | `game/data/generated/gameplay/` constants and actor rows |
+| `parse_umg.py` | `extracted/json/UI/**/BPUI_*.json` | `game/data/generated/ui/layouts/` |
+| `parse_materials.py` | extracted material JSON + PNGs | `game/data/generated/materials.json`, `mesh_materials.json` |
+| `parse_collision.py` | extracted `AggGeom` data | `game/data/generated/mesh_collision.json` |
+| `parse_devices.py` | cooked map JSON + device Blueprint CDOs | `game/data/generated/gameplay/devices_runtime.json` |
+| `parse_loot.py` | loot spawn buckets + loot actor Blueprints | `game/data/generated/gameplay/loot_actors.json` |
+| `parse_interactables.py` | extracted interactable/lockpick/loot data | `game/data/generated/gameplay/interactables.json` |
+| `parse_spawners.py` | four spawner buckets + pickup/civilian Blueprints | `game/data/generated/gameplay/spawners.json` |
+| `parse_weather.py` | `BP_WeatherPreset_*.json` | `game/data/generated/weather/<preset>.json`, `map_weather.json` |
+| `parse_vfx.py` | extracted `NS_*.json` Niagara systems | `game/data/generated/vfx/systems.json`, `catalogue.md` |
+| `parse_niagara_overrides.py` | authored Niagara overrides | `game/data/generated/vfx/niagara_overrides.json` |
+| `parse_anim_meta.py` | extracted `AN_*` / `AM_*` JSON | `game/data/generated/anims_meta.json` |
+| `parse_input.py` | `IMC_*` / `IA_*` assets | `game/data/generated/gameplay/input_actions.json` |
+| `parse_hearing.py` | hearing/perception DataTables, weather, map portals | `game/data/generated/gameplay/hearing.json` |
+| `parse_state_tree.py` | `extracted/json/AI/StateTrees/` | `game/data/generated/gameplay/guard_behavior.json` |
+| `parse_nav.py` | extractor `nav` dump | `game/data/generated/nav/` |
+| Other producers | `parse_audio_control.py`, `parse_clues.py`, `parse_containers.py`, `parse_contracts.py`, `parse_cubemap.py`, `parse_curves.py`, `parse_locres.py`, `parse_project_ini.py`, `parse_quests.py`, `parse_settings.py`, `parse_stealthball_array.py`, `parse_unlocks.py`, `parse_wwise.py` | corresponding generated tables/data |
+
+`game/data/generated/` is populated; it is git-ignored and must never be committed. The extractor and generated data are read-only evidence for this brief; source fixes belong in the producers and consumers.
+
+## Playthrough log audit
+
+### `make.log` (54 lines)
+
+The extractor build succeeded:
+
+```text
+Build succeeded.
+    21 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:01.79
+```
+
+Warnings are extractor/toolchain warnings, not playthrough failures:
+
+- `NU1903` Microsoft.Bcl.Memory 9.0.0 known high-severity advisory (GHSA-73j8-2gch-69rq), repeated.
+- `NU1902` SixLabors.ImageSharp 3.1.12 known moderate advisories (GHSA-gwg2-r3hj-4w44, GHSA-wmxv-xphr-5c9g), repeated.
+- `NU1903` SixLabors.ImageSharp 3.1.12 known high-severity advisories (GHSA-j3p4-wp97-rph4, GHSA-j9gm-c75j-xc9q, GHSA-jjfr-hcj7-qf5w, GHSA-v76p-62qx-wwq2), repeated.
+- `Exporter.cs(928,42)`, `(930,71)`, `(931,42)`, `(932,28)`, `(981,50)`, `(982,43)`: `CS8602` possible null dereference.
+- `Exporter.cs(1240,33)`: `CS8600` possible null conversion.
+
+No C# errors. No game-runtime evidence is in this log.
+
+### `playest.log` (403 lines)
+
+The log is a real Godot 4.7.2 Vulkan forward+ launch on the RTX 4070 Laptop GPU. It contains **no** `ERROR:`, `SCRIPT ERROR`, `Parse Error`, `FAIL`, or missing-resource line. It reaches:
+
+- Thieves Den load: `TAT-2 Loaded thieves_den: meshes=2434 lights=13`
+- Den hub-facing correction: `misalign_before_deg=127.6 rotated_to_face=true`
+- Guildhall load: `TAT-2 Loaded guildhall: meshes=64682 lights=193`
+- authored devices: `TAT-2 authored devices: 900 (... turret=229 ...)`
+- loot containers: `TAT-2 loot containers: 125`
+- clues: `TAT-2 clues: spawned=6 set(s)=CLS_Contract_02 map=guildhall`
+- escape markers: `authored=14 spawned=14 grounded=14 connected=14 phase=main`
+- spawners: `throwable=133 ammo=45 health=5 civilian=3`
+- the log ends after four respawn-loop iterations:
+  `TAT-2 knockout: count=4 dropped=0 state=playing (respawn loop)`
+
+This confirms the run reached the Den and Guildhall and the playthrough continued after multiple knockouts. It does not contain frame/contact-sheet evidence; that is Milestone 1.
+
+### `error.log` (495 lines)
+
+The log contains 91 diagnostic first-lines across 19 unique messages. The full unique set, with occurrence counts:
+
+| Count | Message |
+|---:|---|
+| 45 | `WARNING: FP anim: no clip for role 'dodge' (UE clip absent from manifest or retarget yielded 0 shared bones)` |
+| 24 | `ERROR: Parameter "material" is null.` (engine material storage: casts shadows / animated / shader params / dependency) |
+| 4 | `WARNING: FP anim: no clip for role 'jump_dodge' (...)` |
+| 3 | `WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' ... flat=1` |
+| 1 | `WARNING: [level_loader] material flat white: '/Engine/BasicShapes/BasicShapeMaterial' ... flat=3` |
+| 1 | `WARNING: [level_loader] material flat white: '/Game/MaterialLibrary/Debug/MI_Default_White' ... flat=6` |
+| 1 | `WARNING: [level_loader] slot_map absent for '/Game/Art/Environment/Urban/Walls/Unused/SM_Urban_Ext_WindowB_Closed_4x6'; binding by index` |
+| 1 | `WARNING: [game_data] map fallback ... row 'Mission.Example.Multi'` |
+| 1 | `WARNING: [game_data] map fallback ... row 'Mission.Example.Vault'` |
+| 1 | `WARNING: [game_data] map fallback ... row 'Mission.Example.Clue'` |
+| 1 | `WARNING: [level_loader] level Niagara: 5 placements across 3 systems in 4 chunk nodes ...` |
+| 1 | `WARNING: [level_loader] level Niagara: 23 placements across 4 systems in 7 chunk nodes ...` |
+| 1 | `WARNING: [level_loader] level Niagara: 6 placements across 1 systems in 4 chunk nodes ...` |
+| 1 | `WARNING: [level_loader] level Niagara: 1800 placements across 26 systems in 259 chunk nodes ...` |
+| 1 | `WARNING: [hearing_data] 5 authored investigation-range anomalies clamped ...` |
+| 1 | `WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready().` (from `ledger_ui.gd:128` in the backtrace) |
+| 1 | `WARNING: [civilian_npc] navmesh snap deferred: query landed before first map sync ...` |
+| 1 | `WARNING: [nav_steering] no synchronised navigation map ... AI uses straight-line steering ...` |
+| 1 | `WARNING: 7 RIDs of type "Texture" were leaked.` |
+
+Notable exact stacks/owners:
+
+- Missing dodge/jump-dodge clips: `game/src/player/thief_character.gd:4819` (`_fp_play_action`), reached from `_do_dodge` / `_do_jump_dodge` around `:4028` / `:4039`.
+- Null material errors: engine `material_casts_shadows`, `material_is_animated`, `material_get_instance_shader_parameters`, `material_update_dependency`; no GDScript frame is printed. This is consistent with a missing/invalid material binding on a loaded mesh and is a candidate root cause for white/glowing meshes, but is not yet assigned as a confirmed bug.
+- Ledger anchor warning: `res://src/ui/ledger_ui.gd:128`, called from `mission_controller.gd:1927` through `den_ledger_area.gd:13`.
+- `game_data` fallback rows are example fixture rows (`Mission.Example.*`), not the shipped Guildhall contracts.
+- Navmesh warnings are documented degradation (`nav_steering.gd:234`, `civilian_npc.gd:792`), not evidence of a missing extraction.
+
+The seven leaked Texture RIDs occurred at shutdown after the playthrough; they are a cleanup defect to verify in Milestone 2/9, not a gameplay blocker by itself.
+
+## Bug-to-owner map (provisional, verified by live file presence)
+
+This is the Cluster A–F ownership map used to keep Milestones 3–8 file-disjoint. Any file used by more than one cluster is marked **shared**; shared files must be edited in strict milestone order, or handed off explicitly rather than edited in parallel.
+
+### Cluster A — UI, menus, loading, HUD, weather overlay (Milestone 3)
+
+Bugs: `#1`, `#2`, `#3`, `#4`, `#5`, `#6`, `#18`, `#20`, `#21`, `#22`, `#23`, `#51`, `#59`, `#62`.
+
+Primary live owners:
+
+- `game/src/ui/main_menu.gd` — startscreen/layout, title wordmark, menu rain (`_spawn_menu_rain` at `:352`), title/menu construction near `:635`.
+- `game/src/ui/loading_screen.gd` — loading art, spinner, `LOADING...`, title labels (`:40` onward); loading transition in `main_menu.gd` must be changed with it.
+- `game/src/ui/settings_ui.gd` — settings tabs/cards and clipping (`_make_group_card` at `:523`, scroll/content construction around `:350–406`).
+- `game/src/ui/mission_prep_ui.gd` — three info pages, prep layout (`:461–531` and following).
+- `game/src/ui/umg_layout_builder.gd` — UMG anchors/offsets/container sizing consumed by UI screens.
+- `game/src/ui/hud.gd` — health bar (`:3`, `:53`, `:279`), safe-house glyph (`:42`), lockpick minigame (`:3954`), pause visibility/rain layering (`:337–348`), HUD slot labels (`:284`, `:400–406`).
+- `game/src/core/weather_visuals.gd` — rain particles, rain columns/roof occlusion (`:145–159`, `make_rain` at `:483`).
+- `game/src/core/tat_lens_rain.gdshader` — screen-space lens rain; z-order consumer is `hud.gd` / `main_menu.gd`.
+- `game/src/missions/safe_room_dressing.gd` and `game/src/missions/den_interactables/*` — safe-room house dressing/icon source, if the glyph is not solely HUD-owned.
+- `tools/parse_umg.py` → `game/data/generated/ui/layouts/` — UMG source data for #1/#3/#18/#20/#59.
+- `tools/parse_tables.py`, `tools/parse_locres.py` — string/table source for credits, labels, and localization.
+
+### Cluster B — Den hub, props, interactables and dynamic state (Milestone 4)
+
+Bugs: `#7`, `#8`, `#9`, `#10`, `#11`, `#12`, `#13`, `#14`, `#15`, `#16`, `#17`, `#19`.
+
+Primary live owners:
+
+- `game/src/missions/den_interactables/den_decoration_pedestal.gd` — `#7` prompt spacing, `#8` decoration target/visible swap, `#9` default/unlocked decorations.
+- `game/src/missions/den_interactables/den_wardrobe_area.gd` + `game/src/ui/wardrobe_ui.gd` — `#11` approach highlight, `#12` bright white preview objects.
+- `game/src/missions/den_interactables/den_map_table_area.gd` + `game/src/ui/contract_table_ui.gd` — `#13`/`#14` map-table hemisphere/highlight; `#16` map-table lamp prompt/animation.
+- `game/src/ui/ledger_ui.gd` — `#15` ledger entries; anchor warning at `:128` is relevant.
+- `game/src/core/vfx_manager.gd` — `#17` candle flame placement/orientation (`spawn_candle_flame` at `:234`).
+- `game/src/core/audio_manager.gd` — `#19` gramophone playback/toggle (`GRAMOPHONE_PIN`/`toggle_gramophone`).
+- `game/src/core/level_loader.gd` — Den prop placement, material binding, cheese-wheel/chunk hierarchy, shared with other clusters.
+- `game/src/missions/mission_controller.gd` — Den UI open paths and spawn wiring (`open_ledger_ui` at `:1927` from `den_ledger_area.gd`).
+- `tools/parse_interactables.py`, `tools/parse_gameplay.py`, `tools/parse_tables.py`, `tools/parse_materials.py`, `tools/parse_vfx.py` — authored rows for decoration, interactables, materials, candle/flame data.
+
+### Cluster C — level geometry, transforms, lighting, indoor weather (Milestone 5)
+
+Bugs: `#29`, `#30`, `#31`, `#46`, `#49`, `#50`, `#54`, `#60`, `#61`.
+
+Primary live owners:
+
+- `game/src/core/level_loader.gd` — static mesh placement/transform, signs, shed, collision, light allocation/shadow settings, wet-ground material mapping. This is the central **shared** file.
+- `game/src/core/foyer_dressing.gd` — foyer signs, detector bulbs, beam/light dressing (`:42–55`, `:117`, `:154`).
+- `game/src/core/weather_visuals.gd` + `game/src/core/weather_profile.gd` — indoor rain occlusion `#61`; `weather_visuals.gd` documents the roof-column probe at `:153–159`.
+- `game/src/core/vfx_manager.gd` — authored beam/candle/decor VFX; `#50` beam investigation.
+- `game/src/devices/security_beam.gd` — authored beam cards and device-side beam geometry, if the `11:54` beam is a detector rather than a level prop.
+- `game/src/core/mobile_profile.gd` — light/glow budgets, shadow settings, rain scale.
+- `tools/parse_tables.py` (level actors/World Partition/PackedLevelActor), `tools/parse_gameplay.py`, `tools/parse_devices.py`, `tools/parse_materials.py`, `tools/parse_weather.py`, `tools/parse_vfx.py` — extracted source rows.
+- Raw source: `extracted/json/Maps/**` (625 files) and `extracted/assets/Maps/**` GLBs.
+
+### Cluster D — player controls, gadgets, inventory, death/respawn (Milestone 6)
+
+Bugs: `#24`, `#25`, `#26`, `#27`, `#28`, `#34`, `#45`, `#52a`, `#52b`.
+
+Primary live owners:
+
+- `game/src/player/thief_character.gd` — slots/input, smoke trajectory (`SmokeProjectileScript` at `:10`), Thief Vision/crystal activation, zipwire pulling/cranking, sprint/dodge, damage/death state. **Shared** with Cluster F for bottle/loot input.
+- `game/src/ui/hud.gd` — HUD slots `[1][2][4]` (`:400–406`), Thief Vision overlay (`:199`, `:526`), knockout/respawn prompt (`:291–302`), damage feedback; the lockpick minigame entry is `open_lockpick_minigame()` at `:3954`. **Shared** with Cluster A.
+- `game/src/ui/wardrobe_ui.gd` — SLOT_COUNT/SIGNATURE_SLOTS/slot swap (`:82–105`, `:243–365`).
+- `game/src/core/save_system.gd` — slot persistence/loadout (`:386–391`).
+- `game/src/core/xray_overlay.gd` — Thief Vision highlighting and deactivation (`:93`, `:180`).
+- `game/src/core/input_actions.gd`, `game/src/core/input_context.gd`, `game/src/core/input_rebinder.gd` — Shift/sprint/dodge and LMB crank/fire input gating.
+- `game/src/core/animation_library.gd` — dodge/jump-dodge/damage/zipwire clips.
+- `game/src/missions/mission_controller.gd` — respawn/death flow and portal.
+- `game/src/core/game_state.gd` — knockout/respawn/loot state.
+- `tools/parse_input.py`, `tools/parse_anim_meta.py`, `tools/parse_gameplay.py`, `tools/parse_interactables.py` — input/animation/tool source rows.
+
+### Cluster E — turrets, Evil Eyes and NPC AI (Milestone 7)
+
+Bugs: `#35`, `#36`, `#37`, `#38`, `#39`, `#40`, `#41`, `#42`, `#53`, `#55`, `#56`.
+
+Primary live owners:
+
+- `game/src/devices/security_turret.gd` — hierarchy, yaw/pitch, light state machine, power switch attachment, firing/detection (`:37–57`, tracking sections after `:133`).
+- `game/src/devices/turret_projectile.gd` — authored projectile mesh/visual and impact (`:2–20`, `:100–184`, `:271–294`).
+- `game/src/devices/alarm_eye.gd` — Evil Eye/alarm camera mesh/spotlight, swivel, detection (`:2–46`, `:224–257`).
+- `game/src/devices/security_beam.gd` — beam/detector companion.
+- `game/src/devices/device_layer.gd`, `game/src/devices/device_geometry.gd` — device instantiation/geometry.
+- `game/src/core/level_loader.gd` — `turret_heads`/`lightbeam_cards`/device placement, duplicate actor coordinates, shared with Clusters B/C.
+- `game/src/missions/mission_controller.gd` — device spawn and Evil Eye placement, shared with Clusters B/D/F.
+- `game/src/ai/guard_ai.gd` — perception/reaction state machine, sight/light/smoke, alert transitions.
+- `game/src/ai/sight_model.gd`, `game/src/ai/hearing_data.gd`, `game/src/ai/statetree/*` — vision cone/hearing/StateTree bindings.
+- `game/src/core/vfx/niagara_library.gd`, `game/src/core/vfx/level_niagara_culler.gd`, `game/src/core/vfx_manager.gd` — authored turret/eye VFX.
+- `tools/parse_devices.py`, `tools/parse_gameplay.py`, `tools/parse_spawners.py`, `tools/parse_niagara_overrides.py`, `tools/parse_vfx.py`, `tools/parse_state_tree.py`, `tools/parse_hearing.py`, `tools/parse_tables.py` — device/actor/StateTree/VFX source rows.
+
+### Cluster F — world interactables, loot, bottles, cars, plates, display cases (Milestone 8)
+
+Bugs: `#32`, `#33`, `#43`, `#44`, `#47`, `#48`, `#52c`, `#57`, `#58`.
+
+Primary live owners:
+
+- `game/src/interact/street_car.gd` — car alarm prompt/SFX/headlights/AI stimulus (`:2–34`).
+- `game/src/interact/thrown_bottle.gd` — bottle throw/impact/distraction (`:2–36`, `:76–77`).
+- `game/src/interact/world_pickup.gd` — bottle pickup and carry prop (`:2–49`, `:133–158`).
+- `game/src/interact/loot_item.gd` — loot pickup/hold (`requires_hold_take` `:31–34`), world item visuals.
+- `game/src/interact/loot_container.gd` — chest/display case/lockpick/open/lid (`:2–35`, static loot tables at `:56`).
+- `game/src/interact/loot_inventory.gd` — inventory/hold consumers.
+- `game/src/devices/pressure_plate.gd` — plate trigger/reset/trap logic (`:2–10`, `:58`, `:113`).
+- `game/src/player/thief_character.gd` — throw input and hold-to-loot path; **shared** with Cluster D.
+- `game/src/ui/hud.gd` — loot hold prompt/display-case lockpick UI; **shared** with Clusters A/D.
+- `game/src/core/level_loader.gd` — display-case/chest spawn, GLB transforms, collision, shared with Clusters B/C/E.
+- `game/src/missions/mission_controller.gd` — car/loot/display-case spawn wiring, shared with Clusters B/D/E.
+- `tools/parse_loot.py`, `tools/parse_interactables.py`, `tools/parse_spawners.py`, `tools/parse_devices.py`, `tools/parse_tables.py`, `tools/parse_gameplay.py` — loot/actor/device source rows.
+
+## Shared-file rule for Milestones 3–8
+
+These files appear in more than one cluster and must not be edited by two parallel workers:
+
+- `game/src/core/level_loader.gd` — B, C, E, F
+- `game/src/missions/mission_controller.gd` — B, D, E, F
+- `game/src/ui/hud.gd` — A, D, F
+- `game/src/player/thief_character.gd` — D, F
+- `game/src/core/game_state.gd` — D, F
+- `game/src/core/input_actions.gd` / `input_context.gd` — D, E
+- `game/src/core/vfx_manager.gd` — A, B, C, E
+- `tools/parse_*.py` and `tools/tat-extract/**` — owned by Milestone 2 by default; later parser discoveries must be handed back to the M2 owner rather than edited inside a scene lane.
+
+If two clusters need a shared file, run them sequentially or give the file to the earlier milestone and hand off a patch request to the later one. Do not parallelize the shared file.
+
+## Milestone 0 acceptance evidence
+
+- Repository path, branch, status and PR #448 diff summary: captured above; `git status -sb` showed only the triage edit plus pre-existing untracked docs/logs. The triage edit was committed as `7780cc5`.
+- Playthrough logs read in full: `make.log` 54 lines, `playest.log` 403 lines, `error.log` 495 lines; all unique diagnostic messages listed above.
+- Tool versions and install paths: captured above.
+- Anti-cheat search: no match.
+- Parser/extractor inventory: 30 producers plus CUE4Parse extractor, `.usmap` hash, and generated data paths captured above.
+- Bug cluster ownership map: captured above.
+- `make` QA gates executed as part of Milestone 0: **none**. The earlier mistaken pre-M0 `make test-producers`/gate attempt is recorded in the session recovery note; no gate result is claimed here.

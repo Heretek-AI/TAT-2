@@ -42,8 +42,8 @@ const BASE_SIZE_BY_CLASS: Dictionary = {
 ##   * component: the child-actor component needs its parent sim context.
 const RENDERER_FALLBACK: Dictionary = {
 	"sprite": {"handling": "full", "reason": "instanced billboard with the authored sprite and tint"},
-	"mesh": {"handling": "billboard", "reason": "static mesh shape not instanced; override-material tint carried by the billboard"},
-	"ribbon": {"handling": "billboard", "reason": "trail path needs a trail sim; single quad carries the tint"},
+	"mesh": {"handling": "billboard", "reason": "Wave-3 slice: authored mesh+scale+override materials carried in info().mesh_renderers and mask-acceptable override texture binds; static mesh shape itself still billboarded (loader instancing out of scope)"},
+	"ribbon": {"handling": "billboard", "reason": "Wave-3 slice: authored material+uv_distribution carried in info().ribbon_renderers and mask-acceptable ribbon texture binds; trail path itself still needs a trail sim (loader-owned)"},
 	"light": {"handling": "none", "reason": "transient VFX flash needs an emitter sim; no budget-exempt light nodes spawned"},
 	"decal": {"handling": "billboard", "reason": "projection needs the decal path; no placed system carries one"},
 	"component": {"handling": "billboard", "reason": "child-actor component needs its parent sim context"},
@@ -113,6 +113,8 @@ static func ensure_loaded() -> bool:
 		var textured: int = 0
 		var materials: Array[String] = []
 		var tokens: Array = []
+		var mesh_renderers: Array = []
+		var ribbon_renderers: Array = []
 		for r_v: Variant in (s.get("renderers", []) as Array):
 			if not (r_v is Dictionary):
 				continue
@@ -121,7 +123,45 @@ static func ensure_loaded() -> bool:
 			var mat: String = str(mat_v) if mat_v != null else ""
 			if mat != "" and not materials.has(mat):
 				materials.append(mat)
-			if str(r.get("type", "")) != "sprite":
+			var rtype: String = str(r.get("type", ""))
+			if rtype == "mesh":
+				# Wave-3 slice (#279): carry the authored mesh payload verbatim
+				# (mesh path + scale) and fold override materials into the tint
+				# chain. The billboard shape stays loader-owned; the payload
+				# must reach info() instead of being dropped here.
+				var mesh_path: String = ""
+				var mesh_scale := Vector3.ONE
+				var meshes_v: Variant = r.get("meshes", null)
+				if meshes_v is Array and not (meshes_v as Array).is_empty():
+					var m0: Dictionary = (meshes_v as Array)[0] as Dictionary
+					mesh_path = str(m0.get("mesh", ""))
+					var sc_v: Variant = m0.get("scale", null)
+					if sc_v is Dictionary:
+						var scd: Dictionary = sc_v as Dictionary
+						mesh_scale = Vector3(float(scd.get("X", 1.0)), float(scd.get("Y", 1.0)), float(scd.get("Z", 1.0)))
+				var overrides: Array = []
+				var ov_v: Variant = r.get("override_materials", null)
+				if ov_v is Array:
+					for ov_e: Variant in (ov_v as Array):
+						var ov_s: String = str(ov_e)
+						if ov_s != "":
+							overrides.append(ov_s)
+							if not materials.has(ov_s):
+								materials.append(ov_s)
+				mesh_renderers.append({
+					"mesh": mesh_path,
+					"scale": mesh_scale,
+					"override_materials": overrides,
+					"material": mat,
+				})
+				continue
+			if rtype == "ribbon":
+				ribbon_renderers.append({
+					"material": mat,
+					"uv_distribution": r.get("uv_distribution", null),
+				})
+				continue
+			if rtype != "sprite":
 				continue
 			sprite_count += 1
 			# JSON null must stay empty: `str(null)` is the literal "<null>", which
@@ -157,6 +197,28 @@ static func ensure_loaded() -> bool:
 			if sprite_path == "" and token_path != "" and token_reason != "subuv_atlas" \
 					and SpriteMasks.acceptable(token_path):
 				sprite_path = token_path
+		if sprite_path == "":
+			# Wave-3 slice: mesh-only / ribbon-only systems resolve their
+			# authored material texture through the same mask gate
+			# (SpriteMasks.acceptable) the sprite path uses. Opaque atlas or
+			# normal pages fail the gate and the system keeps the procedural
+			# falloff — no sampler is bound on a guess.
+			for mr_v: Variant in mesh_renderers:
+				if sprite_path != "":
+					break
+				for ov_s2: Variant in ((mr_v as Dictionary).get("override_materials", []) as Array):
+					var tok2: Dictionary = SpriteTokens.resolve_sprite_texture(str(ov_s2), "")
+					var tp2: String = str(tok2.get("path", ""))
+					if tp2 != "" and str(tok2.get("reason", "")) != "subuv_atlas" and SpriteMasks.acceptable(tp2):
+						sprite_path = tp2
+						break
+			for rr_v: Variant in ribbon_renderers:
+				if sprite_path != "":
+					break
+				var tok3: Dictionary = SpriteTokens.resolve_sprite_texture(str((rr_v as Dictionary).get("material", "")), "")
+				var tp3: String = str(tok3.get("path", ""))
+				if tp3 != "" and str(tok3.get("reason", "")) != "subuv_atlas" and SpriteMasks.acceptable(tp3):
+					sprite_path = tp3
 		if sprite_path != "":
 			sprites_usable += 1
 		# Producer `renderer_kinds` (sorted distinct renderer types, tools/
@@ -181,6 +243,8 @@ static func ensure_loaded() -> bool:
 			"materials": materials,
 			"sprite_tokens": tokens,
 			"renderer_kinds": renderer_kinds,
+			"mesh_renderers": mesh_renderers,
+			"ribbon_renderers": ribbon_renderers,
 		}
 	_stats = {
 		"systems": _by_key.size(),

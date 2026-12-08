@@ -91,7 +91,8 @@ const EXPECTED_CHUNK_SIZE: float = 32.0
 const EXPECTED_SPRITE_SYSTEMS: Array[String] = [
 	"NS_Falling_Leaves", "NS_PowerSupply_Electrify", "NS_Ripple_02a",
 	"NS_SecurityEye_Alerted", "NS_SecurityEye_Neutral", "NS_SecurityEye_Spotted",
-	"NS_Train_SparksEngine", "NS_TutorialFairy_Spawn", "NS_WireSpline_Electrify_Idle",
+	"NS_RainStorm_Debris_BC", "NS_Train_SparksEngine", "NS_TutorialFairy_Spawn",
+	"NS_WireSpline_Electrify_Idle",
 ]
 
 var _fails: Array[String] = []

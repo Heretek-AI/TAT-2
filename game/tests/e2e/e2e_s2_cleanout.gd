@@ -426,6 +426,10 @@ func _coop_cleanout_skips_credit(mission: Node, have_mission: bool) -> bool:
 	var before_currency: int = int(save_data.get("currency", 0))
 	GameState.end_free_play()
 	GameState.begin_cleanout("Mission.Guildhall.LootTheRoom")
+	# The hosting contract order is live state: record_contract_complete reads
+	# active_contract_order at resolve time, so the cleanout must prove it does
+	# NOT record order 2 (the order the contract run would credit).
+	GameState.active_contract_order = 2
 	GameState.state = "playing"
 	GameState.phase = GameState.PHASE_MAIN
 	var run_id: String = "s2-cleanout-coop-%d" % int(Time.get_ticks_usec())
@@ -453,12 +457,13 @@ func _coop_cleanout_skips_credit(mission: Node, have_mission: bool) -> bool:
 	mission.call("_on_coop_run_resolved", "escape", payout)
 	await h.step_process(1)
 	var last: Dictionary = ss.call("get_last_match")
+	var award: Dictionary = ss.call("last_xp_award_detail")
 	var ok: bool = str(last.get("match_id", "")) == run_id \
 		and int(last.get("banked", -1)) == 600 \
 		and int(save_data.get("currency", 0)) == before_currency + 600 \
 		and int(save_data.get("xp", 0)) == before_xp \
 		and ((save_data.get("completed_contracts", {}) as Dictionary) == before_contracts) \
-		and str(GameState.state) == "victory"
+		and str(GameState.state) == "escaped"
 	save_data["completed_contracts"] = before_contracts
 	save_data["xp"] = before_xp
 	save_data["currency"] = before_currency

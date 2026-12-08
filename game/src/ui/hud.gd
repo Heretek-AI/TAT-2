@@ -1457,23 +1457,49 @@ func show_stash_value_changed(delta_value: int, total_value: int) -> Dictionary:
 
 
 ## Wave2 Lane E D3: stash confirm panel. Shows Cash in Hand (depositable
-## carried value) and Stashed (banked value); [X] deposits, [B] cancels
-## (KBM: [F] deposits, [ESC] cancels). Returns false only if unbuildable.
+## carried value) and Stashed (banked value) plus a device-aware keycap line
+## (KBM: live jump/cancel keys; pad: [X]/[B]). Returns false if unbuildable.
 func show_stash_confirm(cash_in_hand: int, stashed: int, on_confirm: Callable) -> bool:
 	_ensure_stash_confirm_built()
 	if _stash_confirm_root == null or _stash_confirm_lbl == null:
 		return false
 	_stash_confirm_callback = on_confirm
-	_stash_confirm_lbl.text = "%s: %s\n%s: %s\n[X] %s    [B] %s" % [
+	_stash_confirm_lbl.text = "%s: %s\n%s: %s\n%s    %s" % [
 		UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "Cash in Hand"),
 		GameState.format_thousands(cash_in_hand),
 		UIStringsScript.loc("Stashed"),
 		GameState.format_thousands(stashed),
-		UIStringsScript.loc("Deposit"),
-		UIStringsScript.loc("Cancel")]
+		_stash_confirm_deposit_text(),
+		_stash_confirm_cancel_text()]
 	_stash_confirm_active = true
 	_stash_confirm_root.visible = true
 	return true
+
+
+## Device-aware stash confirm verbs: pad keeps the authored [X]/[B] action
+## glyphs, KBM re-keys with the live jump/cancel bindings. Single source of
+## truth for the panel text and the _input key handling.
+func _stash_confirm_deposit_text() -> String:
+	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
+		return InputGlyphs.prompt("interact", UIStringsScript.loc("Deposit"))
+	return "[F] %s" % UIStringsScript.loc("Deposit")
+
+
+func _stash_confirm_cancel_text() -> String:
+	if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD:
+		return InputGlyphs.prompt("pause", UIStringsScript.loc("Cancel"))
+	return "[ESC] %s" % UIStringsScript.loc("Cancel")
+
+
+## Refresh the confirm keycap line on a device swap while the panel is open.
+func _refresh_stash_confirm_text() -> void:
+	if not _stash_confirm_active or _stash_confirm_lbl == null:
+		return
+	var lines: PackedStringArray = _stash_confirm_lbl.text.split("\n")
+	if lines.size() < 3:
+		return
+	lines[2] = "%s    %s" % [_stash_confirm_deposit_text(), _stash_confirm_cancel_text()]
+	_stash_confirm_lbl.text = "\n".join(lines)
 
 
 func is_stash_confirm_open() -> bool:
@@ -1664,6 +1690,8 @@ func _on_input_device_changed(_device: String) -> void:
 	# without this a pad player keeps reading [LMB] after the swap.
 	if _crank_prompt_lbl != null:
 		_crank_prompt_lbl.text = _crank_prompt_text()
+	# Stash confirm keycap line follows the device too ([F]/[ESC] <-> [X]/[B]).
+	_refresh_stash_confirm_text()
 	_refresh_letter_continue_text()
 
 
@@ -3322,6 +3350,9 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	# window is open. Clear the hold prompt and block line before the PostMatch
 	# panel paints, or `[HOLD] RESPAWN` / the disperse line leak over it.
 	set_respawn_prompt(false, false)
+	# The stash confirm owns a deposit callback: cancel it here so the result
+	# payout can never trigger a deposit or leave the panel over the result.
+	_resolve_stash_confirm(false)
 	if _lockpick_active:
 		_finish_lockpick(false)
 	if _map_open:
@@ -4700,9 +4731,15 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 
 ## Lane B2 (#335, KF083): endgame exit readout name (`2ND FLOOR EXIT MM:SS`).
 ## PORT_DECISION: the extracted escape markers carry positions, not route keys,
-## so there is no authored marker->route-key join; the readout defaults per map
-## to authored ST_EscapeNames rows (Guildhall endgame pins GH.secondfloor).
+## so there is no authored marker->route-key join; the readout prefers the
+## active (summoned, unexpired) gate -- including basement gates -- and falls
+## back per map to authored ST_EscapeNames rows (Guildhall pins GH.secondfloor).
 func _endgame_escape_name() -> String:
+	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
+	if mission != null and mission.has_method("active_escape_gate_name"):
+		var live_name: String = str(mission.call("active_escape_gate_name"))
+		if live_name != "":
+			return live_name
 	if str(GameState.active_map_id) == "old_manor":
 		return UIStringsScript.st_upper("ST_EscapeNames","OM.Secondfloor.Stairwell","Second Floor Stairwell")
 	return UIStringsScript.st_upper("ST_EscapeNames", "GH.secondfloor", "2nd Floor Exit")

@@ -2041,6 +2041,18 @@ func _advance_patrol_index() -> void:
 		wp_index = (wp_index + 1) % count
 
 
+## Wave-2 Lane B smoke helper: true when the segment crosses an active smoke volume. Prefers the spawned level_ctrl; falls back to the mission group when level_ctrl == null (probes / external spawners); fail-open with no mission.
+func _smoke_blocks(a: Vector3, b: Vector3) -> bool:
+	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
+		return bool(level_ctrl.call("is_blocked_by_smoke", a, b))
+	if is_inside_tree():
+		var mission: Node = get_tree().get_first_node_in_group("mission")
+		if mission != null and mission.has_method("is_blocked_by_smoke"):
+			return bool(mission.call("is_blocked_by_smoke", a, b))
+	return false
+
+
+## Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Symmetric gate kept on both AI listeners.
 func _can_see_player(player: CharacterBody3D) -> bool:
 	if player == null:
 		return false
@@ -2093,10 +2105,9 @@ func _can_see_player(player: CharacterBody3D) -> bool:
 	# minimum radius.
 	if not SightModel.frustum_admits(row, to_target, fwd, -1.0, sight_frustum_enabled):
 		return false
-	# Smoke bomb LOS check
-	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
-		if level_ctrl.is_blocked_by_smoke(global_position + Vector3.UP * 1.5, player.global_position + Vector3.UP * 1.0):
-			return false
+	# Smoke bomb LOS check with mission-group failover (probes / external spawners build guards directly with level_ctrl == null; same lookup the turret/civilian gates use).
+	if _smoke_blocks(global_position + Vector3.UP * 1.5, player.global_position + Vector3.UP * 1.0):
+		return false
 	# P1 body-transparent sight: the world-only mask let a line of guards
 	# screen the player (UE sight is body-blocked). World + player + guard
 	# layers. Both the guard and the player are excluded by RID: the eye ray
@@ -2296,6 +2307,7 @@ func apply_damage(dmg: float) -> void:
 	take_knockout(dmg)
 
 
+## KO durations (CT_AIStats.GuardKnockoutDuration keys 1/2/3 -> 300/180/90 s; difficulty 1/2/3 NOVICE/THIEF/MASTER_THIEF): knock_out reads the live curve, 180.0 fallback is the Thief row.
 func knock_out(duration_override: float = -1.0) -> void:
 	if state == Alertness.KNOCKED_OUT:
 		return
@@ -3083,9 +3095,8 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 	var angle_deg: float = rad_to_deg(fwd.normalized().angle_to(to_player / dist))
 	if angle_deg > VIEWCONE_DISGUISE_HALF_DEG:
 		return
-	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
-		if level_ctrl.call("is_blocked_by_smoke", guard_eye, player_eye) == true:
-			return
+	if _smoke_blocks(guard_eye, player_eye):
+		return
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
 		return

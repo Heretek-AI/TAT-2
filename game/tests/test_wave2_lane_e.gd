@@ -10,6 +10,7 @@ extends SceneTree
 const TOAST_SCRIPT := "res://src/ui/ui_toast.gd"
 const READER_SCRIPT := "res://src/ui/clue_reader_ui.gd"
 const HUD_SCRIPT := "res://src/ui/hud.gd"
+const InputGlyphs := preload("res://src/ui/input_glyphs.gd")
 const CONTAINER_SCRIPT := "res://src/interact/loot_container.gd"
 const DOOR_SCRIPT := "res://src/interact/swinging_door.gd"
 const KNOWN_FACT := "DT_ClueFacts_Contracts_02:Clue01"
@@ -112,8 +113,13 @@ func _run() -> void:
 			"D3 panel shows Cash in Hand value (got '%s')" % confirm_txt)
 		_check(confirm_txt.contains("Stashed") and confirm_txt.contains("1,000"),
 			"D3 panel shows Stashed value (got '%s')" % confirm_txt)
-		_check(confirm_txt.contains("[X]") and confirm_txt.contains("Deposit") and confirm_txt.contains("[B]") and confirm_txt.contains("Cancel"),
-			"D3 panel shows X deposit / B cancel prompts (got '%s')" % confirm_txt)
+		# Device-aware keycaps: KBM shows [F]/[ESC] (the _input handler
+		# accepts F/ENTER/KP_ENTER to deposit, ESC to cancel), pad shows
+		# [X]/[B]. Assert both verbs plus the keycap for the active device.
+		var want_deposit: String = "[X]" if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else "[F]"
+		var want_cancel: String = "[B]" if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else "[ESC]"
+		_check(confirm_txt.contains(want_deposit) and confirm_txt.contains("Deposit") and confirm_txt.contains(want_cancel) and confirm_txt.contains("Cancel"),
+			"D3 panel shows device-aware deposit/cancel prompts (got '%s')" % confirm_txt)
 		# B cancels: nothing deposits, panel closes.
 		hud.call("_input", _joy_event(JOY_BUTTON_B))
 		_check(not bool(hud.call("is_stash_confirm_open")), "D3 pad B cancels the confirm panel")

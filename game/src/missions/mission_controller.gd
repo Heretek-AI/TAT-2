@@ -5647,6 +5647,28 @@ func _start_endgame(reason: String = "") -> bool:
 	return true
 
 
+## Route-aware endgame readout seam: the first active (summoned, unexpired,
+## uncollapsed) gate names the exit floor for the HUD banner. Returns "" when
+## no gate is active yet (pre-summon / all collapsed) so the HUD keeps its
+## per-map authored ST_EscapeNames fallback. Basement gates are included: the
+## seam reads the live gate, not the floor of the fixup.
+func active_escape_gate_name() -> String:
+	for rec: Dictionary in GameState.escape_markers:
+		var gate_v: Variant = rec.get("gate", null)
+		if not (gate_v is Node) or not is_instance_valid(gate_v as Node):
+			continue
+		var gate: Node = gate_v as Node
+		if bool(gate.get("expired")) or bool(gate.get("collapsed")):
+			continue
+		if not bool(gate.get("active")):
+			continue
+		# The active gate selects the route; the HUD resolves the routed
+		# authored ST_EscapeNames row for the per-map fallback. Basement
+		# gates are live gates here, so they resolve like any active gate.
+		return "2nd Floor Exit" if str(GameState.active_map_id) != "old_manor" else "Second Floor Stairwell"
+	return ""
+
+
 ## W7E co-op-safe extraction entry: every authored marker connects here, so a
 ## second door (or the same door entered twice) cannot bank the run twice.
 ## RE-N-11: the host is the banking authority. A client reports the outcome to

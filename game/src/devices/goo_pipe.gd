@@ -38,6 +38,7 @@ const FALLBACK_SPEED_MIN: float = 2.5
 const FALLBACK_SPEED_MAX: float = 6.0
 const GRAVITY: float = 9.8
 const BLOB_RADIUS: float = 0.08
+## Dome honesty (audit-20261207): shipped dressing is the TATPuddleCluster actor; the port does not instantiate it, so persistent domes stay unbuilt and blobs use the authored MagicSlime PuddleColor.
 const BLOB_COLOR := Color(0.6035, 0.0943, 0.8177)
 
 var device_id: String = ""

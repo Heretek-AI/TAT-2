@@ -317,7 +317,7 @@
           "bytes": 6476522,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796679909.0032184,
+          "newest_mtime": 1796689881.361772,
           "sha256": "8ffa978ec2b216463e5161951185e74b9340bc4e2cff915bc389715b962c601f"
         }
       },
@@ -498,11 +498,11 @@
           "bytes": 7875,
           "exists": true,
           "files": 1,
-          "newest_mtime": 1796679900.1175659,
+          "newest_mtime": 1796689881.361772,
           "sha256": "8625711bee7430ee65576825176dc613cbe3fb98d383b785cf3f7d591477871c"
         }
       },
-      "sha256": "6336da2cafc8f475261373585c47642d3625a60efbe0dd0352850d61baab08dd"
+      "sha256": "5f680398513335b896127708988929a9a43fd359e73171d8fa349925d29c04ea"
     },
     "tools/parse_spawners.py": {
       "command": "python3 tools/parse_spawners.py",
@@ -567,7 +567,7 @@
           "bytes": 6476522,
           "exists": true,
           "files": 23,
-          "newest_mtime": 1796679909.0032184,
+          "newest_mtime": 1796689881.361772,
           "sha256": "8ffa978ec2b216463e5161951185e74b9340bc4e2cff915bc389715b962c601f"
         },
         "gen:levels": {
@@ -694,7 +694,7 @@
   },
   "provenance": {
     "extractor_binary": {
-      "binary_mtime": 1796631244.5207555,
+      "binary_mtime": 1796680407.3387582,
       "bytes": 78192,
       "newest_source_mtime": 1796185230.0796647,
       "path": "tools/tat-extract/bin/Release/net10.0/tat-extract",
@@ -708,13 +708,6 @@
   },
   "python": "3.10+",
   "refresh_log": [
-    {
-      "notes": [
-        "baseline: infrastructure change accepted: root:tools/fetch_vgmstream.sh"
-      ],
-      "reason": "L-D follow-up: guard the vgmstream banner pipeline and re-stamp the changed infrastructure hash",
-      "utc": "2026-11-29T02:37:34Z"
-    },
     {
       "notes": [
         "baseline: output content changed for tools/parse_vfx.py: gen:vfx (refresh accepted)",
@@ -951,6 +944,13 @@
       ],
       "reason": "Wave4 parser lane: parse_vfx ParameterData decode changes systems.json (parameter_default_census + decoded defaults); regenerated via make normalize in integrated checkout",
       "utc": "2026-12-07T21:47:44Z"
+    },
+    {
+      "notes": [
+        "baseline: tools/parse_settings.py source drift accepted by refresh (newest output 2026-12-07 19:31)"
+      ],
+      "reason": "Wave2 review-thread fix: parse_settings slot_cost_port minor/major now derived from authored_by_tier (ini DefaultLootSlotSize indexed by ETATLootType); output byte-identical CHECK PASS",
+      "utc": "2026-12-08T00:31:39Z"
     }
   ],
   "tool_versions": {
@@ -960,5 +960,5 @@
     "vgmstream": "vgmstream CLI decoder r2168 (Oct 25 2026)"
   },
   "version": 2,
-  "written_utc": "2026-12-07T21:47:44Z"
+  "written_utc": "2026-12-08T00:31:39Z"
 }

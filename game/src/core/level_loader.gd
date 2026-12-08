@@ -141,7 +141,7 @@ var _prof_mat_ms: int = 0
 var _prof_shape_ms: int = 0 # ue_path -> { "mesh": Mesh, "shape": Shape3D }
 ## L1/L2 sentinels: corrupt imports (resolved path, failed load) are tracked
 ## separately from missing meshes so a broken GLB never hides in the missing
-## list; substring-guess fallback materials are tiered + counted. Export
+## list; substring-guess fallback materials are tiered + counted: tier 2 = guessed texture bind, tier 3 = flat colour. Export
 ## gates read these via _finalize (meshes_ok).
 var corrupt_meshes: Array[String] = []
 var corrupt_mesh_count: int = 0

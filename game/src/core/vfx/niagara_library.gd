@@ -22,9 +22,7 @@ const MATERIALS_PATH: String = "res://data/generated/materials.json"
 const SpriteMasks := preload("res://src/core/vfx/sprite_masks.gd")
 const SpriteTokens := preload("res://src/core/vfx/sprite_tokens.gd")
 
-## Base billboard size (metres) per authored complexity class. A stand-in where
-## neither the placement scale nor a User.Scale parameter is authored; it is
-## keyed by the catalogue's own classification, never by a substring of the name.
+## Base billboard size (metres) per authored complexity class. PORT_DECISION guessed size stand-in: no authored billboard size is serialized, so placements taking this path are sized by convention, never by authored data. Keyed by the catalogue's own classification, never by a substring of the name.
 const BASE_SIZE_BY_CLASS: Dictionary = {
 	"sprite_only": 0.12,
 	"graph_heavy": 0.18,

@@ -8253,6 +8253,11 @@ func _initialize() -> void:
 		["203", "Wave2 Lane B (civilian sight escalation, guard alert fan)", "res://tests/test_wave2_lane_b.gd", "WAVE2_LANE_B_SUMMARY: fails=0"],
 		["204", "Wave2 Lane E (stash confirm/toast, clue verbatim, lockpick L0/one-press)", "res://tests/test_wave2_lane_e.gd", "WAVE2_LANE_E PASS"],
 		["205", "Wave3 parser (eval_curve InterpMode Constant/Cubic/Linear)", "res://tests/test_wave3_curves_interp.gd", "WAVE3_CURVES_INTERP_SUMMARY: fails=0"],
+		["206", "Review C1 civilian cooldown/scan separation", "res://tests/test_review_c1_civilian_cooldown.gd", "REVIEW_C1_CIVILIAN_COOLDOWN SUMMARY: fails=0"],
+		["207", "Wave2 fix A Den BACK glyphs (KF012/KF019/KF021/KF030)", "res://tests/test_wave2_fix_a_den_glyphs.gd", "WAVE2_FIX_A_SUMMARY: fails=0"],
+		["208", "Wave2 fix B AI smoke/sap/KO/astral (D7/sight-hearing)", "res://tests/test_wave2_fix_b.gd", "WAVE2_FIX_B_SUMMARY: fails=0"],
+		["209", "Wave2 fix C turret/beam/goo/ward/weather honesty (D7/D13)", "res://tests/test_wave2_fix_c_turret_devices.gd", "WAVE2_FIX_C_SUMMARY: fails=0"],
+		["210", "Wave2 fix D clue modal + vault/map/postmatch strings", "res://tests/test_wave2_fix_d.gd", "WAVE2_LANE_D_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

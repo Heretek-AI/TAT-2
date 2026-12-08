@@ -96,6 +96,8 @@ const THIEF_IDS: Array[String] = ["spider", "chameleon"]
 const THIEF_LABELS: Array[String] = ["The Spider", "The Chameleon"]
 
 var _thief_id: String = "spider"
+## Lane-A BACK button (device-aware keycap, KF019/KF021).
+var _back_btn: Button = null
 var _catalog: RefCounted = null
 var _tools: Array[Dictionary] = []
 var _slots: Array[String] = []
@@ -467,6 +469,8 @@ func _refresh_thief_device_glyphs() -> void:
 
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_thief_device_glyphs()
+	if _back_btn != null:
+		_back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), WardrobeUI._back_key()]
 
 
 ## KF03 cite: portrait card + name label per thief. Empty frame until portrait
@@ -553,13 +557,17 @@ func _on_portrait_pressed(thief: String) -> void:
 
 
 ## KF03/KF04 cite: BACK sits bottom-right (was top bar: task-6 row 22 MISMATCH).
+## Shipped BACK keycap (KF012/KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action renders [MENU] on pad, so BACK must not use it.
+static func _back_key() -> String:
+	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
+
+
 func _build_bottom_bar() -> HBoxContainer:
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_END
 	var back_btn: Button = Button.new()
-	back_btn.text = "%s [%s]" % [
-		UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"),
-		InputGlyphs.text("pause")]
+	_back_btn = back_btn
+	back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), WardrobeUI._back_key()]
 	back_btn.custom_minimum_size = Vector2(160, 34)
 	ThemeScript.style_teal_button(back_btn, false, 20)
 	back_btn.pressed.connect(func() -> void: _apply_and_close(true))

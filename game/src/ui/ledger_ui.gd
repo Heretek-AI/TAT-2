@@ -80,6 +80,8 @@ var _panel: Control = null
 var _progression_btn: Button = null
 var _catalog: RefCounted = null
 var _journal_btn: Button
+## Lane-A BACK button (device-aware keycap, KF012).
+var _back_btn: Button = null
 var _market_btn: Button
 var _journal_page: VBoxContainer
 var _market_page: VBoxContainer
@@ -184,6 +186,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
+## Shipped BACK keycap (KF012 ledger, KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action renders [MENU] on pad, so BACK must not use it.
+static func _back_key() -> String:
+	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
+
+
 func _build_ui() -> void:
 	var dim: ColorRect = ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -224,9 +231,8 @@ func _build_ui() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 	var back_btn: Button = Button.new()
-	back_btn.text = "%s [%s]" % [
-		UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"),
-		InputGlyphs.text("pause")]
+	_back_btn = back_btn
+	back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), LedgerUI._back_key()]
 	back_btn.custom_minimum_size = Vector2(150, 40)
 	ThemeScript.style_teal_button(back_btn, false, 20)
 	back_btn.pressed.connect(_on_back_pressed)
@@ -562,6 +568,8 @@ func _watch_device() -> void:
 
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_tab_hints()
+	if _back_btn != null:
+		_back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), LedgerUI._back_key()]
 
 
 func _refresh_tab_hints() -> void:

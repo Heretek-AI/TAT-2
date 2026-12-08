@@ -498,8 +498,8 @@ func _physics_process(delta: float) -> void:
 		health = minf(CIVILIAN_MAX_HP, health + CIVILIAN_REGEN_PER_S * delta)
 	var was_calm_cooling: bool = _calm_cooldown > 0.0
 	_calm_cooldown = maxf(0.0, _calm_cooldown - delta)
-	if was_calm_cooling and _calm_cooldown <= 0.0:
-		# Calm again after the post-cower cooldown: back to the Fresh row.
+	if was_calm_cooling and _calm_cooldown <= 0.0 and mode == Mode.WANDER:
+		# Calm again after the post-cower cooldown: back to the Fresh row. WANDER-only so a stale cooldown cannot replace a newer FLEE/DOWNED escalation (FLEE/COWER/DOWNED never arm the cooldown); calm that remains uninterrupted still resets to Fresh.
 		_set_escalation("Fresh")
 	_sight_timer -= delta
 	if _sight_timer <= 0.0:
@@ -595,13 +595,14 @@ func _face_and_move(dir: Vector3, speed: float, delta: float) -> void:
 
 
 ## Authored civilian sight (AIC_Civilian Fresh: 15 m, 50 deg half-angle, POV
-## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Astral and disguised
+## 1.2 m, near clip 1.5 m, aspect 2.0, pitch -20 deg). Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Disguise non-recognition matches the port's lack of a civilian disguise-detection row. Astral and disguised
 ## thieves are not recognised: the civilian has no disguise detection row.
 func _scan_for_thief() -> void:
-	if mode == Mode.DOWNED or _calm_cooldown > 0.0:
+	if mode == Mode.DOWNED:
 		return
 	if mode != Mode.WANDER:
 		return
+	# Cooldown decay and scan eligibility are separate: a calm civilian still scans on the elevated row while the cooldown ticks; only the escalation reset waits for expiry (above).
 	if not is_inside_tree():
 		return
 	for node: Node in get_tree().get_nodes_in_group("player"):
@@ -670,7 +671,7 @@ func _start_flee(threat: Vector3) -> void:
 	NoiseBus.emit_noise(global_position, 25.0, self, "npc_yelp")
 
 
-## Authored hearing: a Heavy stimulus inside its authored radius is enough to
+## Wave-2 Lane B: astral silence is a PORT_DECISION (same dump finding as sight above). Authored hearing: a Heavy stimulus inside its authored radius is enough to
 ## run. Light stimuli are ignored: the civilian has no investigation branch in
 ## this port. The radius is the authored stim MaxRange x the record surface
 ## multiplier, capped by the civilian HearingRange x the listener-side weather

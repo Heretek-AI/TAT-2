@@ -399,7 +399,15 @@ def _run(OUT: Path) -> int:
                     (t, info["slot_size_values"]) for t, info in loot_tables.items()
                 )
             },
-            "slot_cost_port": {"minor": 1, "major": 3, "quest": 1},
+            # slot_cost_port minor/major come from authored_by_tier (the ini
+            # array indexed by ETATLootType); quest keeps the explicit port
+            # cost 1 (no ETATLootType member). Result unchanged for the
+            # shipped [1,1,3] array: minor=1, major=3, quest=1.
+            "slot_cost_port": {
+                "minor": slots_ini["authored_by_tier"]["minor"],
+                "major": slots_ini["authored_by_tier"]["major"],
+                "quest": 1,
+            },
             "slot_cost_basis": {
                 "dt_rows": (
                     "DT_LootInfo_Minor/Major/Quest author SlotSizeOverride=1 "

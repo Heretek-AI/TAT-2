@@ -281,7 +281,9 @@ static func difficulty_loot_multiplier(difficulty: int) -> float:
 			for pair_v: Variant in (pairs_v as Array):
 				if pair_v is Array:
 					var pair: Array = pair_v as Array
-					if pair.size() >= 2 and str(pair[0]) == label and (pair[1] is float or pair[1] is int):
+					# Non-finite stored values fall through to the documented
+					# fallback path below, like any other unreadable entry.
+					if pair.size() >= 2 and str(pair[0]) == label and (pair[1] is float or pair[1] is int) and is_finite(float(pair[1])):
 						return maxf(float(pair[1]), 0.0)
 	_note("progression.difficulty_to_loot_multiplier.%s missing; using the documented fallback %s" % [label, str(fallback)])
 	return fallback

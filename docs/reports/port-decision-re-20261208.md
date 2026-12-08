@@ -219,6 +219,17 @@ suite 122 rather than borrowed from another speaker.
 
 **Verdict:** authored lines and a labelled mapping; no change needed.
 
+## 17. Map-clues AUTO floor-follow — AUTHORED LOCATION LABELS EXIST
+
+`ST_MapTool` carries only `AutoMap`, `Guildhall.MapName` and `Guildhall.MapFlavorText` (no
+floor rows). The authored floor/location labels live in other tables, e.g.
+`ST_Missions_SetLocations` (`OM.Basement` = "Basement", `OM.Secondfloor.Stairwell` =
+"Second Floor Stairwell", `OM.CourtyardHall` = "Second Floor Courtyard Hallway") and
+`ST_EscapeNames` (`GH.Basement` = "Basement Exit").
+
+**Verdict:** authored labels exist; which rows drive the AUTO floor-follow is the port
+decision, and the overlay should cite these tables rather than `ST_MapTool`.
+
 ## Still to check (next batches)
 
 - Guard head visuals (needs reference frames).

@@ -3935,11 +3935,14 @@ func fairy_travel_time(dist: float) -> float:
 
 
 func _is_carrying() -> bool:
-	# H1-1: only a physically carried world prop gates traversal. Loot-bag
-	# inventory (GameState.carried_loot) is NOT a carry gate: the authored
-	# large-carry model is slow-not-blocked (GE_CarryingLargeCarryLoot
-	# MovementMaxSpeedMultiplier 0.6 walk / 0.3 climb, Primary = Drop), and no
-	# UE source ties bag inventory to dash/dodge availability.
+	# H1-1: only a physically carried world prop gates traversal, and that gate
+	# is authored: GA_Dash_C authors blocked tags [Condition.Negative,
+	# Status.Carrying, Status.AbilitiesDisabled] (gameplay/abilities_runtime.json,
+	# from extracted GA_Dash.json), i.e. the UE game blocks Dash while a prop is
+	# physically carried. Loot-bag inventory (GameState.carried_loot) is NOT that
+	# state: the authored large-carry model is slow-not-blocked
+	# (GE_CarryingLargeCarryLoot 0.6 walk / 0.3 climb, Primary = Drop), so bag
+	# entries must not disable Dash/Dodge.
 	return carried_prop != null and is_instance_valid(carried_prop)
 
 # B1 authored abilities (issue #276).
@@ -3948,6 +3951,25 @@ func _is_carrying() -> bool:
 ## Rationale: the newer impulse overwrites velocity, so keeping the older flag
 ## would hold the steering lock past its impulse with no gameplay meaning.
 ## Authored constants/cooldowns below are untouched.
+## #276: the authored Dash cooldown comes from GA_Dash_C's linked
+## GE_Dash_Cooldown_C (HasDuration 10.0 s, owned tag Cooldown.Dash) via
+## gameplay/abilities_runtime.json. The DASH_COOLDOWN constant is the documented
+## fallback for a tree without the payload; on the shipped extract they agree.
+func _authored_dash_cooldown() -> float:
+	var gd: Node = get_node_or_null("/root/GameData")
+	if gd != null and gd.has_method("get_ability_record") and gd.has_method("get_effect_record"):
+		var ga: Dictionary = gd.call("get_ability_record", "GA_Dash_C") as Dictionary
+		var ge_name: String = str(ga.get("cooldown_ge", ""))
+		if ge_name != "":
+			var ge: Dictionary = gd.call("get_effect_record", ge_name) as Dictionary
+			var dur: Variant = ge.get("duration", null)
+			if dur is Dictionary:
+				var v: float = float((dur as Dictionary).get("value", 0.0))
+				if v > 0.0:
+					return v
+	return DASH_COOLDOWN
+
+
 func _use_dash() -> void:
 	if not can_act():
 		return
@@ -3976,7 +3998,7 @@ func _use_dash() -> void:
 	velocity = Vector3(horiz_vel.x, fall_y, horiz_vel.z)
 	dash_active = true
 	dash_timer = DASH_DURATION
-	dash_cooldown = DASH_COOLDOWN
+	dash_cooldown = _authored_dash_cooldown()
 	_fp_play_action("dash")
 	tool_used.emit("dash", int(charges.get("dash", 0)))
 	NoiseBus.emit_noise(global_position, 3.0, self, "dash")

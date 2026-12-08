@@ -8275,6 +8275,7 @@ func _initialize() -> void:
 		["220", "#434 guard concurrency cap is a recorded PORT_DECISION (116 authored spawners, 113 eligible Novice, no authored cap)", "res://tests/probe_guard_cap_434.gd", "GUARD_CAP_434_SUMMARY: fails=0"],
 		["221", "#442 AI StateTree event bus: 3 of 17 authored tags emitted from real transitions (StimChange, ReactionRoleChange, ReactionEventEnd)", "res://tests/probe_ai_events_442.gd", "AI_EVENTS_442_SUMMARY: fails=0"],
 		["222", "#278 device timings read authored timelines (goo crank 1.0 s, vault slide 8.0 s) with fallbacks intact", "res://tests/probe_timeline_consumers_278.gd", "TIMELINE_CONSUMERS_278_SUMMARY: fails=0"],
+		["223", "#276 ability path reads GA/GE rows (Dash cooldown 10.0 s) and cites the authored Status.Carrying block", "res://tests/probe_ability_consumers_276.gd", "ABILITY_CONSUMERS_276_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

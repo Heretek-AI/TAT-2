@@ -157,6 +157,11 @@ audio-tools:
 audit: content-overrides texture-cap-check check-logic check-consumers check-schemas string-audit check-greps check-census check-parser-coverage
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-usmap
 
+# #445: the PORT COPY table must stay in sync with the inline literals, so a new
+# untranslated string cannot slip in unnoticed.
+port-copy-check:
+	python3 tools/build_port_copy_table.py --check
+
 # Fail-closed validator for the logic-data payloads (was wired to no target).
 check-logic:
 	python3 tools/check_logic_data.py
@@ -306,6 +311,7 @@ check-fast:
 	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"
 	$(MAKE) test
 	$(MAKE) audit
+	$(MAKE) port-copy-check
 
 run:
 	$(GODOT) --path game

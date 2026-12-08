@@ -1,0 +1,594 @@
+{
+  "schema": "tat2.st_port/1",
+  "description": "Tracked TAT-2 expansion string table for PORT COPY: user-visible strings the shipped StringTables do not carry. Hand-authored expansion data, never generated. Keys are stable; translate the values per locale without touching game/src.",
+  "count": 62,
+  "sites": 69,
+  "strings": {
+    "contract_table_ui.connecting_to": {
+      "text": "Connecting to ",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 502
+        }
+      ]
+    },
+    "contract_table_ui.contract": {
+      "text": "Contract",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 387
+        }
+      ]
+    },
+    "contract_table_ui.host_failed_d": {
+      "text": "Host failed: %d",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 487
+        }
+      ]
+    },
+    "contract_table_ui.hosting_co_op": {
+      "text": "Hosting co-op",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 484
+        }
+      ]
+    },
+    "contract_table_ui.intel_n": {
+      "text": "Intel:\\n",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 372
+        }
+      ]
+    },
+    "contract_table_ui.join_co_op": {
+      "text": "Join Co-op",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 246
+        }
+      ]
+    },
+    "contract_table_ui.join_failed_d": {
+      "text": "Join failed: %d",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 505
+        }
+      ]
+    },
+    "contract_table_ui.solo_mode": {
+      "text": "Solo Mode",
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 251
+        }
+      ]
+    },
+    "hud.clue_s_s": {
+      "text": "CLUE — %s: %s",
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 3372
+        },
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 3909
+        }
+      ]
+    },
+    "hud.lockpicking": {
+      "text": "Lockpicking",
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 2763
+        }
+      ]
+    },
+    "hud.reach_escape_gate": {
+      "text": "Reach Escape Gate",
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 4821
+        }
+      ]
+    },
+    "hud.tactical_map": {
+      "text": "Tactical Map",
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 2854
+        },
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5851
+        }
+      ]
+    },
+    "hud.tumbler_d_d": {
+      "text": "TUMBLER %d / %d",
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 2776
+        },
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5731
+        }
+      ]
+    },
+    "hud.waypoint": {
+      "text": "Waypoint",
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5961
+        }
+      ]
+    },
+    "ledger_ui.black_market_unavailable": {
+      "text": "Black Market unavailable",
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 963
+        }
+      ]
+    },
+    "ledger_ui.insufficient_funds_have_s_need_s": {
+      "text": "Insufficient funds (have (£) %s, need £ %s)",
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 1065
+        }
+      ]
+    },
+    "ledger_ui.no_item_selected": {
+      "text": "No item selected",
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 974
+        }
+      ]
+    },
+    "ledger_ui.select_an_item_from_a_table": {
+      "text": "Select an item from a table.",
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 975
+        }
+      ]
+    },
+    "ledger_ui.the_authored_catalog_is_missing_nothing_can_be_purchased": {
+      "text": "The authored catalog is missing. Nothing can be purchased.",
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 964
+        }
+      ]
+    },
+    "loot_container.display_safe": {
+      "text": "Display Safe",
+      "sites": [
+        {
+          "file": "game/src/interact/loot_container.gd",
+          "line": 536
+        }
+      ]
+    },
+    "loot_container.locked_chest": {
+      "text": "Locked Chest",
+      "sites": [
+        {
+          "file": "game/src/interact/loot_container.gd",
+          "line": 538
+        }
+      ]
+    },
+    "loot_container.noble_relic": {
+      "text": "Noble Relic",
+      "sites": [
+        {
+          "file": "game/src/interact/loot_container.gd",
+          "line": 698
+        }
+      ]
+    },
+    "loot_container.noble_relic_d": {
+      "text": "Noble Relic #%d",
+      "sites": [
+        {
+          "file": "game/src/interact/loot_container.gd",
+          "line": 710
+        }
+      ]
+    },
+    "loot_container.opened": {
+      "text": "[Opened]",
+      "sites": [
+        {
+          "file": "game/src/interact/loot_container.gd",
+          "line": 430
+        }
+      ]
+    },
+    "loot_container.picking_lock": {
+      "text": "[Picking Lock...]",
+      "sites": [
+        {
+          "file": "game/src/interact/loot_container.gd",
+          "line": 440
+        }
+      ]
+    },
+    "loot_container.safe_lock": {
+      "text": "Safe Lock",
+      "sites": [
+        {
+          "file": "game/src/interact/loot_container.gd",
+          "line": 539
+        }
+      ]
+    },
+    "main_menu.godot_4_7_port_tat_2": {
+      "text": "Godot 4.7 Port — TAT-2",
+      "sites": [
+        {
+          "file": "game/src/ui/main_menu.gd",
+          "line": 872
+        }
+      ]
+    },
+    "main_menu.paul_neurath_executive_producer": {
+      "text": "Paul Neurath — Executive Producer",
+      "sites": [
+        {
+          "file": "game/src/ui/main_menu.gd",
+          "line": 871
+        }
+      ]
+    },
+    "main_menu.warren_spector_studio_director": {
+      "text": "Warren Spector — Studio Director",
+      "sites": [
+        {
+          "file": "game/src/ui/main_menu.gd",
+          "line": 870
+        }
+      ]
+    },
+    "mission_controller.esteemed_colleague_infiltrate_the_target_site_secure_the_objective_and_slip_away_unseen": {
+      "text": "Esteemed Colleague — Infiltrate the target site, secure the objective, and slip away unseen.",
+      "sites": [
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 3350
+        }
+      ]
+    },
+    "mission_controller.jaspering_hall": {
+      "text": "JASPERING HALL",
+      "sites": [
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 2963
+        }
+      ]
+    },
+    "mission_controller.kilcairn_skyline": {
+      "text": "KILCAIRN SKYLINE",
+      "sites": [
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 2929
+        }
+      ]
+    },
+    "mission_controller.telescope": {
+      "text": "TELESCOPE",
+      "sites": [
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 2987
+        }
+      ]
+    },
+    "mission_prep_ui.a_glittering_jewelry_house_and_private_gallery_in_kilcairn_s_merchant_quarter_heavy_with_private_security": {
+      "text": "A glittering jewelry house and private gallery in Kilcairn's merchant quarter, heavy with private security.",
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1533
+        }
+      ]
+    },
+    "mission_prep_ui.a_shadowed_mark_in_kilcairn_ripe_for_the_taking": {
+      "text": "A shadowed mark in Kilcairn, ripe for the taking.",
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1536
+        }
+      ]
+    },
+    "mission_prep_ui.free_play_clean_out_the_location_for_a_score_no_contract_progress_is_recorded": {
+      "text": "Free play: clean out the location for a score. No contract progress is recorded.",
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1636
+        }
+      ]
+    },
+    "mission_prep_ui.jaspering_hall": {
+      "text": "JASPERING HALL",
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1532
+        }
+      ]
+    },
+    "mission_prep_ui.location": {
+      "text": "Location",
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 576
+        }
+      ]
+    },
+    "mission_prep_ui.st_screens": {
+      "text": "ST_Screens",
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1653
+        }
+      ]
+    },
+    "mission_prep_ui.time_limit_unlimited": {
+      "text": "Time Limit: Unlimited",
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1575
+        }
+      ]
+    },
+    "mobile_touch_ui.astral": {
+      "text": "Astral",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 555
+        }
+      ]
+    },
+    "mobile_touch_ui.eye": {
+      "text": "EYE",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 117
+        }
+      ]
+    },
+    "mobile_touch_ui.fairy": {
+      "text": "FAIRY",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 116
+        }
+      ]
+    },
+    "mobile_touch_ui.hit": {
+      "text": "HIT",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 108
+        }
+      ]
+    },
+    "mobile_touch_ui.lean_l": {
+      "text": "LEAN L",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 121
+        }
+      ]
+    },
+    "mobile_touch_ui.lean_r": {
+      "text": "LEAN R",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 122
+        }
+      ]
+    },
+    "mobile_touch_ui.mask": {
+      "text": "Mask",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 553
+        }
+      ]
+    },
+    "mobile_touch_ui.sap": {
+      "text": "SAP",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 114
+        }
+      ]
+    },
+    "mobile_touch_ui.skill": {
+      "text": "SKILL",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 112
+        },
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 557
+        }
+      ]
+    },
+    "mobile_touch_ui.smoke": {
+      "text": "SMOKE",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 115
+        }
+      ]
+    },
+    "mobile_touch_ui.wire": {
+      "text": "Wire",
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 551
+        }
+      ]
+    },
+    "settings_ui.bound": {
+      "text": "BOUND: ",
+      "sites": [
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 1193
+        },
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 1195
+        }
+      ]
+    },
+    "settings_ui.mobile_quality": {
+      "text": "MOBILE QUALITY: ",
+      "sites": [
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 404
+        },
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 666
+        },
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 704
+        }
+      ]
+    },
+    "settings_ui.press_any_key_esc_cancel": {
+      "text": "PRESS ANY KEY  ·  [ESC] CANCEL",
+      "sites": [
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 1164
+        }
+      ]
+    },
+    "settings_ui.reset_bindings": {
+      "text": "Reset Bindings",
+      "sites": [
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 911
+        }
+      ]
+    },
+    "settings_ui.reset_this_binding": {
+      "text": "Reset this binding",
+      "sites": [
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 937
+        }
+      ]
+    },
+    "settings_ui.touch_look": {
+      "text": "Touch Look",
+      "sites": [
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 663
+        }
+      ]
+    },
+    "settings_ui.x_1f": {
+      "text": "x%.1f",
+      "sites": [
+        {
+          "file": "game/src/ui/settings_ui.gd",
+          "line": 516
+        }
+      ]
+    },
+    "wardrobe_ui.empty_slot": {
+      "text": "Empty slot",
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1289
+        }
+      ]
+    },
+    "wardrobe_ui.loadout_slots": {
+      "text": "Loadout Slots",
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 713
+        }
+      ]
+    },
+    "wardrobe_ui.no_outfits_found_for_this_thief": {
+      "text": "No outfits found for this thief.",
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1694
+        }
+      ]
+    },
+    "wardrobe_ui.select_a_tool_below_to_fill_this_slot": {
+      "text": "Select a tool below to fill this slot",
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1293
+        }
+      ]
+    }
+  }
+}

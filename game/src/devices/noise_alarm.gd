@@ -20,7 +20,7 @@ var params: Dictionary = {}
 var trigger_seconds: float = FALLBACK_TRIGGER_SECONDS
 
 var power_source: Node = null
-var power_required: bool = true
+var power_required: bool = false
 var _powered: bool = true
 var awake: bool = true
 var alive: bool = true
@@ -44,9 +44,12 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	# The noise-alarm CDO serializes neither require flag; a linked supply is
-	# still authored intent, so the null fallback is "requires power".
-	power_required = true if req_v == null else bool(req_v)
+	# Wave-3 power policy (H4-F1): ONLY an explicit require=true gates;
+	# require=null is ungated. Alarm/noise CDOs author no require flag
+	# (census: 181 alarm + 136 noise null-require records), detector CDOs
+	# author true, turret/vault author false. See
+	# tests/test_devices_power_defaults.gd.
+	power_required = bool(req_v) if req_v is bool else false
 	_build()
 
 

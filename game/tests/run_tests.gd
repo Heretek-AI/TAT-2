@@ -6516,8 +6516,9 @@ func _initialize() -> void:
 		w3_noise.queue_free()
 		await process_frame
 
-		# 70.5 power: Guildhall C_3 cuts its authored 328-device graph (321
-		# detectors), 30 s auto-reset restores it; breakable health 20.
+		# 70.5 power: Guildhall C_3 cuts its authored 328-device graph; the 204
+		# explicit require=true detectors go dark, 117 null-require stay on
+		# (H4-F1), 30 s auto-reset restores all; breakable health 20.
 		var w3_src: Node = w3_layer.call("get_device", "guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_3") as Node
 		var w3_power_ok: bool = w3_src != null and bool(w3_src.call("is_powered"))
 		var w3_power_lines: Array[String] = []
@@ -6541,7 +6542,11 @@ func _initialize() -> void:
 				if w3_c2 != null and w3_c2.has_method("can_trigger") and bool(w3_c2.call("can_trigger")):
 					w3_reenabled += 1
 			w3_power_lines.append("C_3 consumers=328 detectors_off=%d auto=%.0fs still_off=%.0f reenabled=%d" % [w3_off, w3_auto, 1.0 if w3_still_off else 0.0, w3_reenabled])
-			w3_power_ok = w3_power_ok and w3_off == 321 and w3_still_off and w3_back_on and w3_reenabled == 321
+			# H4-F1 Wave-3: only explicit require=true detectors go dark on a cut
+			# (90 light_beam + 114 pressure_plate = 204); the 117 null-require
+			# alarm/noise consumers stay triggerable. Census in
+			# test_devices_power_defaults.gd.
+			w3_power_ok = w3_power_ok and w3_off == 204 and w3_still_off and w3_back_on and w3_reenabled == 321
 		var w3_src_b_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_1", {}) as Dictionary
 		var w3_src_b: Node3D = w3_power_scr.new() as Node3D
 		root.add_child(w3_src_b)
@@ -6551,7 +6556,7 @@ func _initialize() -> void:
 		w3_break_ok = w3_break_ok and not bool(w3_src_b.call("is_powered")) and bool(w3_src_b.get("broken"))
 		w3_src_b.queue_free()
 		fails += _w3_check(w3_power_ok and w3_break_ok,
-			"70.5 power: C_3 disables its 321 authored detectors (328 linked devices; brief said 339, data has 328), 30 s auto-reset re-enables, breakable 20 toggles off; " + str(w3_power_lines),
+			"70.5 power: C_3 disables its 204 explicit-require detectors, 117 null-require stay on (H4-F1), 30 s auto-reset re-enables all 321, breakable 20 toggles off; " + str(w3_power_lines),
 			"70.5 power failed: %s break=%s" % [w3_power_lines, w3_break_ok])
 
 		# 70.6 turret: 12 m / +/-15 deg, 0.5 s Normal interval, 40 m/s

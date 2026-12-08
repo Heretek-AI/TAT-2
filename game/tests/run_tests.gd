@@ -8280,6 +8280,7 @@ func _initialize() -> void:
 		["225", "#445 PORT COPY strings routed through the tracked st_port table (59 keys / 66 sites, translations slot)", "res://tests/probe_port_copy_445.gd", "PORT_COPY_445_SUMMARY: fails=0"],
 		["226", "#437 landscape collision honours the authored visibility mask (holes emit no collider, solid ground still hits)", "res://tests/probe_landscape_collision_437.gd", "LANDSCAPE_COLLISION_SUMMARY: fails=0"],
 		["227", "#446 Niagara size precedence: authored SpriteSize/Scale beat the guessed band, band only when no user size", "res://tests/probe_niagara_size_446.gd", "NIAGARA_SIZE_446_SUMMARY: fails=0"],
+		["228", "#279 Niagara light kind honoured as one budgeted OmniLight3D per system (never budget-exempt, dormant systems stay dark)", "res://tests/probe_niagara_light_279.gd", "NIAGARA_LIGHT_279_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

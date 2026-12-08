@@ -163,8 +163,11 @@ func _run() -> void:
 				or str((rec2 as Dictionary).get("reason", "")) == "":
 			kinds_ok = false
 	_check(kinds_ok, "every renderer kind has a handling + reason")
-	_check(str(NiagaraLibrary.renderer_fallback("light").get("handling", "")) == "none",
-		"VFX light renderers spawn no budget-exempt nodes")
+	_check(str(NiagaraLibrary.renderer_fallback("light").get("handling", "")) == "budgeted_light",
+		"VFX light renderers are budgeted, never budget-exempt")
+	var light_reason: String = str(NiagaraLibrary.renderer_fallback("light").get("reason", ""))
+	_check(light_reason.find("PORT_DECISION") >= 0 or light_reason.find("budget") >= 0,
+		"the light handling records why energy/range are stand-ins")
 	_check(NiagaraLibrary.renderer_fallback("bogus_kind").is_empty(),
 		"unknown renderer kind fails closed (no silent billboard)")
 	_check(loader_txt.find("niagara_fallback_") >= 0,

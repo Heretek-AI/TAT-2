@@ -6999,6 +6999,9 @@ func _add_lights(pending_lights: Array, parent: Node3D, light_probe: Node, max_l
 			if bool(sel.get("forced", false)):
 				forced_added += 1
 	ctx["light_count"] = added
+	# #279: the applied cap (env override already resolved) so the VFX stage can
+	# spend only the remaining headroom instead of guessing a budget.
+	ctx["light_budget_applied"] = _effective_light_budget(max_lights)
 	ctx["gate_light_count"] = forced_added
 	ctx["hero_shadows"] = MobileProfile.hero_shadows()
 	ctx["light_allocation"] = stats
@@ -7521,6 +7524,9 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["health_spawn_count"] = (result.get("health_spawns", []) as Array).size()
 	result["civilian_spawn_count"] = (result.get("civilian_spawns", []) as Array).size()
 	result["light_count"] = int(ctx.get("light_count", 0))
+	result["niagara_light_count"] = int(ctx.get("niagara_light_count", 0))
+	result["niagara_light_budget_skipped"] = int(ctx.get("niagara_light_budget_skipped", 0))
+	result["niagara_light_inactive_skipped"] = int(ctx.get("niagara_light_inactive_skipped", 0))
 	result["light_allocation"] = (ctx.get("light_allocation", {}) as Dictionary).duplicate()
 	# H-H05: prove the live light plan was handed the world wall query.
 	result["light_wall_aware"] = bool(ctx.get("light_wall_aware", false))
@@ -8183,6 +8189,9 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	# chunks exist. A placement whose own component states `bAutoActivate` wins;
 	# systems with at least one authored-active placement start on.
 	var system_initial_on: Dictionary = {}
+	# #279: the `light` renderer kind is honoured once per SYSTEM, not once per
+	# placement (a system with 40 placements must not add 40 lights).
+	var system_light_spawned: Dictionary = {}
 	for r_v: Variant in records:
 		if not (r_v is Dictionary):
 			continue
@@ -8264,6 +8273,35 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				var ckey: String = "niagara_fallback_" + kind_s
 				ctx[ckey] = int(ctx.get(ckey, 0)) + 1
 		var p := Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+		# #279: honour the `light` renderer kind as ONE budgeted OmniLight3D per
+		# system, carrying the placement's authored tint. The level light planner
+		# already ran, so `light_budget_applied` is the exact cap and Niagara can
+		# never push a map over MobileProfile's budget; a system that does not fit
+		# is counted in `niagara_light_budget_skipped`, never silently dropped.
+		# Energy/range are PORT_DECISION stand-ins: the cooked renderer serialises
+		# `color_add` (e.g. 40000,40000,40000) in an HDR unit with no Godot
+		# equivalent, so only the authored hue is carried.
+		if kinds_v is Array and (kinds_v as Array).has("light") and not system_light_spawned.has(asset):
+			system_light_spawned[asset] = true
+			var used_lights: int = int(ctx.get("light_count", 0)) + int(ctx.get("niagara_light_count", 0))
+			# Mobile falls back to its own cap when no planner ran for this map.
+			var budget_total: int = int(ctx.get("light_budget_applied", MobileProfile.max_lights()))
+			if not bool(system_initial_on.get(system_key, false)):
+				# A system the cook left off must not light the map before its
+				# device turns it on. Counted, not silently dropped.
+				ctx["niagara_light_inactive_skipped"] = int(ctx.get("niagara_light_inactive_skipped", 0)) + 1
+			elif used_lights < budget_total:
+				var light := OmniLight3D.new()
+				light.name = "NiagaraLight_%d" % int(ctx.get("niagara_light_count", 0))
+				light.light_color = tint
+				light.light_energy = NIAGARA_LIGHT_ENERGY
+				light.omni_range = NIAGARA_LIGHT_RANGE_M
+				light.shadow_enabled = false
+				light.position = p
+				parent.add_child(light)
+				ctx["niagara_light_count"] = int(ctx.get("niagara_light_count", 0)) + 1
+			else:
+				ctx["niagara_light_budget_skipped"] = int(ctx.get("niagara_light_budget_skipped", 0)) + 1
 		var cell := Vector2i(int(floor(p.x / CHUNK_SIZE)), int(floor(p.z / CHUNK_SIZE)))
 		var inst_scale := Vector3(pl_scale.x * user_scale.x, pl_scale.y * user_scale.y, 1.0)
 		if not groups.has(asset):
@@ -8396,6 +8434,12 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 ## The additive HDR band every level-Niagara billboard sits in. Global on purpose:
 ## the authored colours stay authored, only the overall lift is a port constant.
 const NIAGARA_ADDITIVE_ALPHA: float = 0.85
+## #279: the `light` renderer kind is honoured as one budgeted OmniLight3D per
+## system. The cooked renderer serialises `color_add` (e.g. 40000,40000,40000)
+## in an HDR unit with no Godot equivalent, so energy and range are
+## PORT_DECISION stand-ins and the authored hue is the only authored value.
+const NIAGARA_LIGHT_ENERGY: float = 1.6
+const NIAGARA_LIGHT_RANGE_M: float = 6.0
 
 ## First authored colour carried by the decoded user parameters, or transparent
 ## black when the component overrides no colour. The priority order is the

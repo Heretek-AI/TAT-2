@@ -36,15 +36,15 @@ const BASE_SIZE_BY_CLASS: Dictionary = {
 ##   * mesh: the static mesh shape is not instanced (3,695 placements stay one
 ##     quad each); the override-material tint is carried by the billboard.
 ##   * ribbon: the trail path needs a trail sim; the single quad carries the tint.
-##   * light: no node spawned — transient VFX flashes need an emitter sim and
-##     must not bypass the level light budget with budget-exempt nodes.
+##   * light: budgeted_light — one OmniLight3D per SYSTEM carved out of the
+##     remaining level-light budget, so a VFX flash never bypasses the cap.
 ##   * decal: no placed system carries one; projection would need the decal path.
 ##   * component: the child-actor component needs its parent sim context.
 const RENDERER_FALLBACK: Dictionary = {
 	"sprite": {"handling": "full", "reason": "instanced billboard with the authored sprite and tint"},
 	"mesh": {"handling": "billboard", "reason": "Wave-3 slice: authored mesh+scale+override materials carried in info().mesh_renderers and mask-acceptable override texture binds; static mesh shape itself still billboarded (loader instancing out of scope)"},
 	"ribbon": {"handling": "billboard", "reason": "Wave-3 slice: authored material+uv_distribution carried in info().ribbon_renderers and mask-acceptable ribbon texture binds; trail path itself still needs a trail sim (loader-owned)"},
-	"light": {"handling": "none", "reason": "transient VFX flash needs an emitter sim; no budget-exempt light nodes spawned"},
+	"light": {"handling": "budgeted_light", "reason": "honoured as ONE OmniLight3D per system from the remaining level-light budget (never budget-exempt; energy/range are PORT_DECISION stand-ins because color_add is an HDR unit with no Godot equivalent)"},
 	"decal": {"handling": "billboard", "reason": "projection needs the decal path; no placed system carries one"},
 	"component": {"handling": "billboard", "reason": "child-actor component needs its parent sim context"},
 }

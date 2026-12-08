@@ -1,5 +1,35 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## Session 2026-12-08 — Sprint Wave-3 (branch `feat/sprint-wave-3`)
+
+- Base `origin/main` `00c1e58b` (PR #411 merged). Lanes: A `7ae18e39` (traversal), B `5f39a4d6`
+  (devices), C `ce951699` (HUD probe), D `e3c75b8` (VFX/abilities), serial `4e94b0ec`.
+  Full evidence: `docs/reports/sprint-wave3-20261208.md`.
+- **Fixed P1s:** H1-1 (loot bag blocked dash/dodge), H1-4 (grounded crank minted grapple
+  charges), H4-F1 (null power requirement invented as true across 4 device families),
+  H2-2 (invented per-shot cyan turret arc). **Recorded, not fixed:** H2-1 (foyer beams have
+  no power source in extracts — data gap), #254 stairs remainder (5 QueryOnly intrusions
+  pinned by the new `probe_stairs_headroom.gd`; dedicated layer needs the sight-mask audit).
+- **Bounded slices:** #279 (mesh+ribbon authored payloads reach `info()`; catalogue binds
+  17→20, probe 3695/3695), #276 (ability-gap probe dispositions the 4 invented tools).
+  **Not reproduced:** #225 crank gem (probe says pipeline faithful; GPU pixel adjudication
+  still pending — `not verified`).
+- **Serial:** H3-2 tagged `PORT_DECISION` at both 480 s fallback sites with the
+  KF13 > ladder > QG > fallback precedence pinned in `test_endgame_precedence.gd`;
+  H3-8 aligned settings window defaults to `windowed_fullscreen`. Suites 211–216 registered.
+- **Verify-close evidence:** `M2_SUMMARY: fails=0` (#81); `LOADER_HARDENING_258 checks=17
+  fails=0` (#258).
+- **Issues filed:** #413–#433 (bug-hunt NEW items, deduped), #434 (guard cap + deterministic
+  selection), #435 (turret head double-spawn hypothesis), #436 (door leaf silent bind /
+  two-sided coverage), #437 (landscape tiles emit a solid plane over NoData → courtyard
+  invisible walkable slab).
+- **T4-14 e2e was pre-existing red** (reproduced on unmodified `00c1e58b`): the positive
+  control staged a contract deploy with incomplete objectives (so no completion row can be
+  written post-#383/#401) and its `+625` ignored the authored contract reward. Test-side
+  fix only; no production change.
+- **Not verified at time of writing:** final `run_final_gates.sh` PASS, poststamp ratchet,
+  `make run`, GPU captures.
+
 ## Session 2026-12-07 — Wave 4 parser lane (`feat/wave4-parser`)
 
 - Worktree `TAT-2-wt/wave4-parser`, branch `feat/wave4-parser`. Suite `tools/test_wave4_parser_census.py` PASS (29 checks); `tools/test_wave4_producers.py` PASS (181 checks).

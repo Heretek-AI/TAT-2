@@ -159,7 +159,9 @@ func _test_turret() -> void:
 	var shots_before: int = int(turret.get("shots_fired"))
 	turret.call("_fire")
 	_check(int(turret.get("shots_fired")) == shots_before + 1 and turret.get("last_projectile") != null, "turret_fire", "projectile spawned")
-	_check(_find_named(thost, "ElectricArc") != null, "turret_fire_arc", "cyan arc on shot")
+	# H2-2: invented per-shot cyan arc removed; KF051 muzzle flash stays.
+	_check(_find_named(thost, "ElectricArc") == null, "turret_fire_arc", "cyan arc on shot (removed H2-2)")
+	_check(_find_named(thost, "MuzzleFlash") != null, "turret_fire_muzzle", "KF051 muzzle flash on shot")
 	var proj_scr: GDScript = load(PROJECTILE_SCRIPT) as GDScript
 	var proj: Node = proj_scr.new()
 	proj.call("configure", Vector3.ZERO, Vector3.RIGHT, 40.0, 10.0, 30.0, null)

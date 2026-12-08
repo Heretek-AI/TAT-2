@@ -39,7 +39,7 @@ const FALLBACK_HEALTH: float = 150.0
 ## 11 m range (AttenuationRadius 1100 cm), 0.523 m forward / 0.194 m up.
 ## bToggleLight=true: the lamp is dark when the trap is off, dead or
 ## unpowered (CDO LightColor 00000000).
-## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000 off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing); VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white, crimson alert shift and per-shot cyan arc are PORT_DECISION stand-ins around the authored lamp.
+## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000 off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing); VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white and crimson alert shift are PORT_DECISION stand-ins around the authored lamp; the invented per-shot cyan arc was removed in Wave-3 (H2-2).
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
@@ -798,12 +798,9 @@ func _fire() -> void:
 		var muzzle_pos: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
 		if VfxManagerRef.has_method("spawn_muzzle_flash"):
 			VfxManagerRef.call("spawn_muzzle_flash", self, muzzle_pos, fwd)
-		# Lane C1 (#337, KF052): cyan electric lightning on every shot.
-		if VfxManagerRef.has_method("spawn_electric_arc"):
-			var arc_end: Vector3 = muzzle_pos + fwd * sight_m
-			if _time - _last_seen_time <= TRACK_MEMORY_S:
-				arc_end = _last_seen_pos
-			VfxManagerRef.call("spawn_electric_arc", host, muzzle_pos, arc_end, 0.18)
+		# H2-2: NO per-shot cyan arc. It was invented (fire_vfx.binding=
+		# "unplaced"; KF053 cyan is the guard baton strike). The KF051
+		# muzzle flash above is the authored per-shot cue and stays.
 	if _spot != null:
 		var base_energy: float = _spot.light_energy
 		_spot.light_energy = SPOT_ENERGY + 8.0

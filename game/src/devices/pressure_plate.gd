@@ -51,7 +51,7 @@ var damage_applied: int = 0
 var awake: bool = true
 var alive: bool = true
 var power_source: Node = null
-var power_required: bool = true
+var power_required: bool = false
 var _powered: bool = true
 
 var _shape_node: CollisionShape3D = null
@@ -83,7 +83,12 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	power_required = true if req_v == null else bool(req_v)
+	# Wave-3 power policy (H4-F1): ONLY an explicit require=true gates;
+	# require=null is ungated. Alarm/noise CDOs author no require flag
+	# (census: 181 alarm + 136 noise null-require records), detector CDOs
+	# author true, turret/vault author false. See
+	# tests/test_devices_power_defaults.gd.
+	power_required = bool(req_v) if req_v is bool else false
 	if _built:
 		_apply_geometry()
 	else:

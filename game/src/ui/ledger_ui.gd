@@ -896,7 +896,10 @@ func _build_market_row(entry: Dictionary) -> Button:
 	btn.add_child(slot)
 	var market_id: String = CatalogScript.save_id_of(entry)
 	btn.pressed.connect(_on_item_pressed.bind(market_id))
-	btn.tooltip_text = CatalogScript.description_of(entry)
+	# M4 #79: the native Godot tooltip duplicated _preview_desc and ran off
+	# the right edge / over lower rows at bottom rows (A1 02:20). The
+	# preview card already shows the full description; no native tooltip.
+	btn.tooltip_text = ""
 	if state == CatalogScript.STATE_PURCHASED:
 		slot.add_child(_state_icon(CHECK_ICON_PATH, ThemeScript.GREEN_PURCHASED))
 	elif state == CatalogScript.STATE_LOCKED:

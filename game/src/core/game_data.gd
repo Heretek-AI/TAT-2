@@ -1052,6 +1052,26 @@ func get_contract_display(order: int) -> Dictionary:
 			break
 	var st: Dictionary = contract_strings.get(order, {})
 	base["clue_facts"] = [] as Array[String] # key contract: always present, even with no string table.
+	# M4 #86: contract #1 ("A Simple Job") ships no ST_Contract1_* file; its
+	# copy lives in ST_Tutorial (Tut_Contract1_Title / Tut_Quest_Item_Name =
+	# "Vistara Diamond"). Without a string table none of the display keys
+	# were set, so the Den contract table showed a blank "Target:".
+	# Seed the display keys from the already-parsed contracts.json row
+	# (title_text / description_text / intro_text / outro_text) which the
+	# producer resolved from DT_Contracts_1_to_16, and never surface the
+	# raw loot_tag ("Loot.…") as copy.
+	base["title"] = str(base.get("title_text", base.get("id", "Contract %d" % order)))
+	base["description"] = str(base.get("description_text", ""))
+	base["quest_item"] = ""
+	base["location"] = str(base.get("map_id", ""))
+	base["intro"] = str(base.get("intro_text", ""))
+	base["outro"] = str(base.get("outro_text", ""))
+	if st.is_empty():
+		var desc_seed: String = str(base.get("description", "")).strip_edges()
+		if desc_seed.to_lower().begins_with("steal the "):
+			base["quest_item"] = desc_seed.substr("Steal the ".length()).strip_edges()
+		elif desc_seed != "":
+			base["quest_item"] = desc_seed
 	if not st.is_empty():
 		var p: String = "Contract%d." % order
 		base["title"] = st.get(p + "Title", base.get("id", "Contract %d" % order))

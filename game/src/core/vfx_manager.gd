@@ -799,6 +799,24 @@ static func set_prop_highlight(target: Node, enabled: bool) -> void:
 		for child: Node in found:
 			if child is MeshInstance3D:
 				meshes.append(child as MeshInstance3D)
+		# M4 #11: Den interactable Areas carry only a CollisionShape3D; the
+		# authored wardrobe meshes are separate level-geo nodes. When the
+		# target declares authored mesh paths (highlight_meshes meta), resolve
+		# them via the ue_mesh node meta so the rim has geometry to outline.
+		if target.has_meta("highlight_meshes"):
+			var want_v: Variant = target.get_meta("highlight_meshes")
+			if want_v is Array:
+				var root_now: Node = target
+				while root_now.get_parent() != null:
+					root_now = root_now.get_parent()
+					for want_s: String in (want_v as Array):
+						var stack_now: Array[Node] = [root_now]
+						while not stack_now.is_empty():
+							var cur_now: Node = stack_now.pop_back()
+							if cur_now.has_meta("ue_mesh") and str(cur_now.get_meta("ue_mesh")) == want_s and cur_now is MeshInstance3D:
+								meshes.append(cur_now as MeshInstance3D)
+							for kid_now: Node in cur_now.get_children():
+								stack_now.append(kid_now)
 		# Cache the mesh list so toggling the same target never rescans the tree.
 		target.set_meta("_vfx_hl_meshes", meshes)
 	for mi_var: Variant in meshes:

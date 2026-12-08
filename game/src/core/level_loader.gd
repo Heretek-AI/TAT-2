@@ -3516,6 +3516,10 @@ func _new_accumulator() -> Dictionary:
 			"desk_positions": [] as Array[Vector3],
 			"ledger_positions": [] as Array[Vector3],
 			"window_positions": [] as Array[Vector3],
+			# M4 #8/#9/#19: authored ThievesDenTest deco/phonograph anchors
+			# (BP_TestDecoArea_Interactable_C + BP_Phonograph_C actors).
+			"deco_positions": [] as Array[Vector3],
+			"phonograph_positions": [] as Array[Vector3],
 			"mesh_instances": 0,
 			"light_count": 0,
 			"chunk_count": 0,
@@ -4804,6 +4808,25 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if "windowborder" in low_mp or "thievesden_window" in low_mp:
 			var win_arr: Array = result["window_positions"]
 			win_arr.append(prop_pos)
+		# M4 #8/#9/#19: authored deco/phonograph meshes (ThievesDenTest_P).
+		if ("phonographbase" in low_mp
+				or "phonographspeaker" in low_mp
+				or "phonographdisc" in low_mp):
+			var ph_arr: Array = result["phonograph_positions"]
+			if ph_arr.is_empty():
+				ph_arr.append(prop_pos)
+			else:
+				# Keep the base mesh origin as the anchor (first hit wins by
+				# base, not arrival order): prefer the base record.
+				if "phonographbase" in low_mp:
+					ph_arr[0] = prop_pos
+		if "testdeco" in low_mp or "decoarea" in low_mp:
+			var deco_arr: Array = result["deco_positions"]
+			deco_arr.append(prop_pos)
+		if "sm_luggage" in low_mp or "sm_crate" in low_mp:
+			# M4 #9: authored luggage/crate stack at the deco wall — no
+			# separate export; deco_positions stays the major-area anchor.
+			pass
 
 	for l in data_dict.get("lights", []):
 		if not (l is Dictionary):
@@ -9061,7 +9084,13 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		if not chunks.has(cell):
 			chunks[cell] = { "trs": [] as Array, "cols": [] as Array }
 		var bucket: Dictionary = chunks[cell] as Dictionary
-		var inst_tr := Transform3D(basis.scaled(inst_scale), p)
+		# M4 #17: Basis.scaled() is GLOBAL-space scale (Basis * diag(s)); with a
+		# rotated placement basis the Z=1.0 component mixes into columns x/y, so
+		# the shader's column-length read returned ~(1.0, authoredy) instead of
+		# (authoredx, authoredy) and every flame drew as a ~1 m wide ellipse.
+		# scaled_local multiplies on the local side (diag(s) * Basis), which is
+		# the convention the probe's s = inst_scale.x/y already assumed.
+		var inst_tr := Transform3D(basis.scaled_local(inst_scale), p)
 		(bucket["trs"] as Array).append(inst_tr)
 		(bucket["cols"] as Array).append(tint)
 		if bool(ctx.get("niagara_log", false)):

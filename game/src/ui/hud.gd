@@ -2466,7 +2466,12 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	prompt_row.add_child(_prompt_keycap)
 	_prompt_keycap_lbl = _prompt_keycap.get_child(0) as Label
 	interact_lbl = Label.new()
-	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# M4 #7: UE PromptHorzBox is shrink-wrapped (keycap slots padding 5px,
+	# text slot Fill); centered text inside a 380px EXPAND_FILL allocation
+	# put the label ~160-230px (1920-space) from the keycap (A1
+	# 00:47/00:52/00:55/02:05). Left-align in a shrink-wrapped label so the
+	# group measures compact and ALIGNMENT_CENTER centers the block.
+	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	interact_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	interact_lbl.add_theme_font_size_override("font_size", 15)
 	# Authored BPUI_Hud_InteractPromptLine `txt_actiondescription`: #636EEC
@@ -2497,7 +2502,17 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	# round: an expanded label consumes the row's free space, so the row's
 	# ALIGNMENT_CENTER can no longer center a short prompt — CENTER text
 	# alignment keeps compact prompts centered inside the allocated width.
-	interact_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# M4 #7 supersedes the EXPAND_FILL pin: UE PromptHorzBox shrink-wraps
+	# (NOTES M4). SHRINK_CENTER keeps the label at its minimum/not-expanded
+	# content size so keycap+text measure as one compact centered group;
+	# the wrap bound is the row width (max width via the row's own extent).
+	interact_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# M4 #7: give the shrink-wrapped label the row's wrap bound explicitly
+	# (380 px row minus keycap + separation). Without a minimum width the
+	# wrapping label collapses to its longest-word minimum and multi-word
+	# prompts wrap into a tall column; with it, authored prompts hold one
+	# line and long strings wrap inside the row.
+	interact_lbl.custom_minimum_size.x = 340.0
 	# H-M24: the row is a fixed 380 px; long invented strings must wrap
 	# instead of overflowing the row. Authored prompts stay single-line.
 	interact_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2524,7 +2539,8 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	_prompt_secondary_row.add_child(_prompt_secondary_keycap)
 	_prompt_secondary_keycap_lbl = _prompt_secondary_keycap.get_child(0) as Label
 	_prompt_secondary_lbl = Label.new()
-	_prompt_secondary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# M4 #7: same UE shrink-wrap as the primary row (see interact_lbl above).
+	_prompt_secondary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_prompt_secondary_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_prompt_secondary_lbl.add_theme_font_size_override("font_size", 14)
 	# Authored BPUI_Hud_InteractPromptLine `txt_fallback_key`: #636EEC alpha
@@ -2547,7 +2563,9 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	_prompt_secondary_lbl.visible = false
 	# PR #350: same row-derived bound as the primary prompt (EXPAND_FILL takes
 	# the 380 px row's leftover width so the 24 px secondary row never grows).
-	_prompt_secondary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# M4 #7 supersedes the EXPAND_FILL pin for the same UE reason as above.
+	_prompt_secondary_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_prompt_secondary_lbl.custom_minimum_size.x = 340.0
 	# H-M24: same fixed-row wrap insurance as the primary prompt row.
 	_prompt_secondary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt_secondary_lbl.clip_text = false
@@ -6696,6 +6714,7 @@ func _set_prompt(raw: String) -> void:
 	elif _prompt_keycap != null:
 		_prompt_keycap.visible = false
 	interact_lbl.text = rest.to_upper()
+	interact_lbl.visible = true
 	if MobileProfile.is_mobile():
 		if _prompt_keycap != null:
 			_prompt_keycap.visible = false

@@ -1741,7 +1741,7 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	_add_den_west_window_blocker(floor_y)
 
 	# Trunk Decoration Pedestal + Gramophone
-	_spawn_thieves_den_props(anchor)
+	_spawn_thieves_den_props(anchor, ue_level_data)
 	# P0.1: the wardrobe shelf gear (knockout grenade + stun truncheon) carries
 	# authored emissive maps (strength 1.5/2.0) that clip white under AGX 1.9.
 	# Tone only those Den display instances down; shared pickup materials are
@@ -1788,6 +1788,14 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	ward_area.add_child(wcol)
 	ward_area.set_script(DenWardrobeAreaScript)
 	ward_area.set("mission_ctrl", self)
+	# M4 #11: the Area holds only a CollisionShape3D, so the inverted-hull
+	# highlight found no MeshInstance3D descendants and the armoire never
+	# rimmed on approach (A1 00:47-00:55). Point the highlight at the
+	# authored wardrobe meshes (ue_mesh meta, ThievesDenTest_P) instead.
+	ward_area.set_meta("highlight_meshes", [
+		"/Game/Art/Environment/ThievesDen/Stations/SM_ThievesDen_Wardrobe",
+		"/Game/Art/Environment/ThievesDen/Stations/SM_ThievesDen_Wardrobe_Mirror",
+	])
 	add_child(ward_area)
 
 	# IS-2: the den spawn faces the hub. Authored PlayerStart yaw is kept when
@@ -1988,6 +1996,11 @@ func _spawn_map_table_miniatures(desk_pos: Vector3) -> void:
 				# Duplicate per token so warm golden emissive highlight toggles
 				# independently while keeping StandardMaterial3D + albedo_texture intact.
 				var inst_mat: Material = tok_mat.duplicate() as Material
+				# M4 #13/#14: kill the white specular splotch at the cursor
+				# (A1 03:12-03:18); the authored diffuse reads warm under the
+				# desk spot without a specular spike.
+				if inst_mat is StandardMaterial3D:
+					(inst_mat as StandardMaterial3D).metallic_specular = 0.0
 				for s: int in range(mesh.get_surface_count()):
 					mi.set_surface_override_material(s, inst_mat if inst_mat != null else tok_mat)
 		mi.position = desk_pos + (item["offset"] as Vector3)
@@ -2063,7 +2076,9 @@ func _update_map_token_highlights() -> void:
 				sm.emission_enabled = active
 				if active:
 					sm.emission = Color(1.0, 0.72, 0.24)
-					sm.emission_energy_multiplier = 1.4
+					# M4 #13/#14: documented 0.85 (KF008 warm rim); 1.4 blew the token
+					# to a white-hot blob under AGX (A1 03:10).
+					sm.emission_energy_multiplier = 0.85
 				else:
 					sm.emission = Color.BLACK
 					sm.emission_energy_multiplier = 0.0
@@ -2574,8 +2589,10 @@ func _spawn_ponder_vista() -> void:
 	root.name = "PonderVista"
 	_ponder_cam.add_child(root)
 	_ponder_vista = root
-	# Render only the diorama while pondering: the room/ceiling is layer 1 and
-	# would otherwise occlude the camera-space vista at close range.
+	# PORT_DECISION (M4 #10 fallback): camera-space diorama, only when no
+	# world-space DenWindowVista was staged. Render only the diorama while
+	# pondering: the room/ceiling is layer 1 and would otherwise occlude
+	# the camera-space vista at close range.
 	_ponder_cam.cull_mask = 2
 
 	# Sky card: baked teal gradient + clouds far behind every silhouette.
@@ -2832,7 +2849,20 @@ func toggle_telescope_ponder() -> void:
 				focus = focus_v
 		_ponder_cam.look_at(focus, Vector3.UP)
 		_ponder_cam.current = true
-		_spawn_ponder_vista()
+		# M4 #10: when the world-space DenWindowVista exists (parsed west
+		# window staging succeeded), the authored world stays visible —
+		# the KF017 view is real rooftops + the west-facing BP_CoolThing_C
+		# cheese, not a camera-space diorama. The diorama is now a
+		# fallback only (PORT_DECISION, labelled below).
+		var world_vista_ok: bool = get_node_or_null("DenWindowVista") != null
+		if world_vista_ok:
+			_ponder_cam.cull_mask = 0xFFFFF
+			if _ponder_vista != null and is_instance_valid(_ponder_vista):
+				_ponder_vista.queue_free()
+				_ponder_vista = null
+				_ponder_cheese = null
+		else:
+			_spawn_ponder_vista()
 		# S05 rooftop wind swell (KF 00:19.6-00:21.9, peaks -39.5 dBFS RMS
 		# = the wind bed trim): opt-in bed, off again on exit.
 		if AudioManager != null and AudioManager.has_method("start_bed"):
@@ -3038,11 +3068,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-func _spawn_thieves_den_props(anchor: Vector3) -> void:
+func _spawn_thieves_den_props(anchor: Vector3, ue_level_data: Dictionary = {}) -> void:
 	var floor_y: float = anchor.y
 	# Trunk Decoration Pedestal -> [F] CHANGE DECORATION
 	# Trunk pedestal is floor-standing: base snaps to floor_y (F1 rule).
+	# M4 #8/#9: the authored major deco areas are
+	# BP_TestDecoArea_Interactable_C_0..3 (ThievesDenTest_P actors); the
+	# loader now exports their mesh positions as deco_positions and the
+	# phonograph mesh as phonograph_positions. Prefer authored data so the
+	# prompt targets the visible trunk/decor stack (KF006/A1 00:47); the
+	# invented anchor offset stays only as a fail-closed fallback.
 	var deco_pos: Vector3 = Vector3(anchor.x - 1.8, floor_y, anchor.z + 1.4)
+	var deco_arr: Array = ue_level_data.get("deco_positions", []) as Array
+	if not deco_arr.is_empty():
+		var authored_deco: Vector3 = deco_arr[0] as Vector3
+		deco_pos = Vector3(authored_deco.x, floor_y, authored_deco.z)
+	var gram_offset: Vector3 = Vector3(-0.55, 0.0, 0.0)
+	var ph_arr: Array = ue_level_data.get("phonograph_positions", []) as Array
+	if not ph_arr.is_empty():
+		var authored_ph: Vector3 = ph_arr[0] as Vector3
+		gram_offset = Vector3(authored_ph.x - deco_pos.x, 0.0, authored_ph.z - deco_pos.z)
+		if gram_offset.length() < 0.05:
+			gram_offset = Vector3(-0.55, 0.0, 0.0)
 	var deco_area := Area3D.new()
 	deco_area.name = "DenDecorationPedestal"
 	deco_area.position = deco_pos
@@ -3064,9 +3111,9 @@ func _spawn_thieves_den_props(anchor: Vector3) -> void:
 	# Gramophone -> [F] TURN ON / [F] TURN OFF
 	var gram_area := Area3D.new()
 	gram_area.name = "DenGramophoneArea"
-	gram_area.position = deco_pos + Vector3(-0.55, 0.0, 0.0)
+	gram_area.position = deco_pos + gram_offset
 	gram_area.add_to_group("interactables")
-	gram_area.set_meta("interaction_point", deco_pos + Vector3(-0.55, 0.8, 0.0))
+	gram_area.set_meta("interaction_point", deco_pos + gram_offset + Vector3(0.0, 0.8, 0.0))
 	var gcol := CollisionShape3D.new()
 	var gsph := SphereShape3D.new()
 	gsph.radius = 1.3

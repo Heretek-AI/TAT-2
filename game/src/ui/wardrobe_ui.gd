@@ -903,7 +903,10 @@ func _build_outfit_card(on_pressed: Callable) -> Button:
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.add_theme_font_size_override("font_size", 12)
-	btn.clip_text = true
+	# M4 #84: "Gold Calling Card · Lv N" hard-clipped mid-glyph in the
+	# 292 px right panel (A1 NEW-1-7); ellipsize instead of clipping.
+	btn.clip_text = false
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	ThemeScript.style_teal_tab(btn, true)
 	btn.pressed.connect(on_pressed)
 	return btn

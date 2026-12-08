@@ -399,7 +399,13 @@ var _splash_tween: Tween = null
 func _update_splash(map_id: String) -> void:
 	if _splash_rect == null:
 		return
-	var tex: Texture2D = _splash_for(map_id)
+	# M4 #85: key the preview on the selected contract order first
+	# (ObjectiveDisplayImage rows are empty/glyph-only in the extract, and
+	# only one authored guildhall splash file exists); the map splash is
+	# the honest fallback. Selection still pulses per _animate_splash.
+	var tex: Texture2D = _splash_for_order(selected_order, map_id)
+	if tex == null:
+		tex = _splash_for(map_id)
 	if tex != null:
 		_splash_rect.texture = tex
 		_splash_rect.visible = true
@@ -428,6 +434,26 @@ func _animate_splash(map_id: String) -> void:
 		_splash_tween.tween_property(_splash_rect, "scale", Vector2.ONE, 0.25)
 	else:
 		_splash_rect.scale = Vector2.ONE
+
+
+## M4 #85: per-contract preview art lookup. CDT_Contracts
+## ObjectiveDisplayImage is empty for contract #1 and a glyph for #2, and
+## the extract ships exactly one guildhall splash file, so no invented
+## per-contract art exists to bind. Returns null (map fallback wins)
+## unless a future extract ships order-keyed art.
+func _splash_for_order(order: int, _map_id: String) -> Texture2D:
+	var stem: String = "MapSplash_Contract_%02d" % order
+	for base_dir: String in [
+		"res://assets/ue/Raw/Art/UI/Shell/",
+		"res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/",
+	]:
+		for ext: String in [".png"]:
+			var p: String = base_dir + stem + ext
+			if ResourceLoader.exists(p):
+				var t: Texture2D = ResourceLoader.load(p) as Texture2D
+				if t != null:
+					return t
+	return null
 
 
 func _splash_for(map_id: String) -> Texture2D:

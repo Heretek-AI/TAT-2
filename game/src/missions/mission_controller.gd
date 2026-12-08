@@ -71,7 +71,9 @@ const FOYER_ALARM_ID: String = "guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongR
 const FOYER_VINE_POS: Vector3 = Vector3(30.70, 28.0, -47.1)
 const FOYER_VINE_YAW: float = -PI * 0.5
 ## PORT_DECISION (HL-3): contact dwell for the unrecoverable Kismet shatter.
-const FOYER_IMPACT_DWELL_SECONDS: float = 0.35
+## #446: the number has ONE owner - VineLockScript.IMPACT_DWELL_SECONDS - so the
+## device and the foyer mission tick cannot drift apart.
+const FOYER_IMPACT_DWELL_SECONDS: float = VineLockScript.IMPACT_DWELL_SECONDS
 const FOYER_STATUS_ICON_SECONDS: float = 8.0
 
 var light_probe: Node

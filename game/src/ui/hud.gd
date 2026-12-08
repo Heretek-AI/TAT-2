@@ -1323,7 +1323,8 @@ func _ready() -> void:
 	safe_room_marker.name = "SafeRoomMarker"
 	# M3 #22/#23: luminance→alpha conversion (see SAFE_ROOM_GLYPH_TINT). Falls
 	# back to the raw texture if the image cannot be decoded.
-	safe_room_marker.texture = _safe_room_glyph_texture()
+	safe_room_marker.texture = load(SAFE_ROOM_ICON_PATH) as Texture2D
+	safe_room_marker.material = _safe_room_glyph_material()
 	safe_room_marker.visible = safe_room_linked
 	safe_room_marker.custom_minimum_size = Vector2(24.0, 24.0)
 	safe_room_marker.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -1364,42 +1365,39 @@ func _apply_safe_room_marker_visibility() -> void:
 		safe_room_marker.visible = safe_room_linked
 
 
-## M3 #22/#23: build the HUD marker texture from the authored sheet. The PNG
-## is opaque luminance-only (alpha 255 everywhere, measured), so the raw
-## TextureRect draws a solid black square. `MI_ThiefWriting_SafeRoom` shows
-## the authored compositing: Additive, InTexture=T_Glyph_SafeRoom,
-## OpacityMaskClipValue 0.3333, GlyphColor #8CFFBB. Reproduce it for the 24px
-## CanvasItem marker: alpha = smoothstep(clip, 1, luminance), RGB = tint
-## (kept in the image so the node's modulate stays free). Falls back to the
-## raw authored texture if the image cannot be decoded.
-func _safe_room_glyph_texture() -> Texture2D:
-	var raw_tex: Texture2D = load(SAFE_ROOM_ICON_PATH) as Texture2D
-	if raw_tex == null:
-		return null
-	var img: Image = raw_tex.get_image()
-	if img == null or img.is_empty():
-		return raw_tex
-	img = img.duplicate()
-	if img.get_format() != Image.FORMAT_RGBA8:
-		img.convert(Image.FORMAT_RGBA8)
-	var w: int = img.get_width()
-	var h: int = img.get_height()
-	for y: int in range(h):
-		for x: int in range(w):
-			var c: Color = img.get_pixel(x, y)
-			var lum: float = (c.r + c.g + c.b) / 3.0
-			var a: float = smoothstep(SAFE_ROOM_GLYPH_CLIP, 1.0, lum)
-			img.set_pixel(
-				x,
-				y,
-				Color(SAFE_ROOM_GLYPH_TINT.r, SAFE_ROOM_GLYPH_TINT.g, SAFE_ROOM_GLYPH_TINT.b, a),
-			)
-	var derived: ImageTexture = ImageTexture.create_from_image(img)
-	# M10: keep authored provenance readable (suites 133/W4.18 pin the
-	# marker texture path; the derived texture IS the authored glyph,
-	# alpha-keyed). Runtime assignment only; nothing saved to disk.
-	derived.resource_path = SAFE_ROOM_ICON_PATH
-	return derived
+## M3 #22/#23: the authored glyph PNG is opaque luminance-only (alpha 255
+## everywhere, measured), so the raw TextureRect draws a solid black square.
+## `MI_ThiefWriting_SafeRoom` shows the authored compositing: Additive,
+## InTexture=T_Glyph_SafeRoom, OpacityMaskClipValue 0.3333, GlyphColor
+## #8CFFBB. M10: reproduced as a CanvasItem shader on the raw texture
+## (alpha = smoothstep(clip, 1, luminance), RGB = tint) so the authored
+## resource_path provenance survives (suites 133/W4.18 pin it).
+const SAFE_ROOM_GLYPH_SHADER: String = """
+shader_type canvas_item;
+uniform float clip_value = 0.3333;
+uniform vec4 glyph_tint : source_color = vec4(0.260417, 1.0, 0.497258, 1.0);
+void fragment() {
+	vec4 tex = texture(TEXTURE, UV);
+	float lum = (tex.r + tex.g + tex.b) / 3.0;
+	float a = smoothstep(clip_value, 1.0, lum);
+	COLOR = vec4(glyph_tint.rgb, a) * tex.a;
+}
+"""
+
+
+## M10: the alpha-key treatment moved from pixel processing (which broke
+## the authored texture's resource_path provenance, pinned by suites
+## 133/W4.18) to a CanvasItem shader on the raw authored texture. Same
+## authored compositing: alpha = smoothstep(clip, 1, luminance), RGB =
+## tint; the node's modulate stays free.
+func _safe_room_glyph_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = SAFE_ROOM_GLYPH_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("clip_value", SAFE_ROOM_GLYPH_CLIP)
+	mat.set_shader_parameter("glyph_tint", SAFE_ROOM_GLYPH_TINT)
+	return mat
 
 
 ## M3 #82: total shaped height of the briefing body. `get_line_count()` needs

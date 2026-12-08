@@ -167,6 +167,10 @@ SHOT_MAP: dict[str, str] = {
     # prep card). The selected mission differs (port: Constables' Guildhall,
     # reference: Elway Manor), which is content, not scene lighting.
     "parity_thieves_den_map_table.png": "KF007_00m25s_map_table_guildhall.jpg",
+    # #284 clean room poses (S10b/c/d in capture_e2e_parity.gd).
+    "parity_guildhall_foyer.png": "KF074_15m45s_foyer_purple_lights.jpg",
+    "parity_guildhall_street_clean.png": "KF046_06m05s_macneish_street_night.jpg",
+    "parity_safe_room.png": "KF034_03m50s_saferoom_exit_alley.jpg",
 }
 
 

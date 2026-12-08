@@ -108,3 +108,39 @@ PARITY_BATCH_SUMMARY scored=3 unmapped=18 mean_score=0.585 shots=21
 This is a measurement, not a fix: the +9.1 % is now traceable to the named
 preset fields above, and the remaining scenes are explicitly unmeasured rather
 than assumed.
+
+## #284 clean scene poses (S10b/c/d), measured
+
+Added three HUD-free poses to the capture harness and mapped them to the closest
+reference frames. Capture is green:
+
+```
+PARITY_GD_DONE: shots_saved=24 image_failures=0 parity_passes=21 parity_fails=3
+EXIT=0 SHADER_ERRORS=0 SCRIPT_ERRORS=0 MISSING_OR_EMPTY=0
+PARITY_SUMMARY: shots=24 parity_passes=21 parity_fails=3
+```
+
+Scores (same method):
+
+| Scene | Pair | score | hist | corr | luma port/ref | delta |
+|---|---|---|---|---|---|---|
+| Foyer | S10b vs `KF074_15m45s_foyer_purple_lights` | 0.534 | 0.684 | 0.082 | 30.5 / 25.0 | **+22.0 %** |
+| Street | S10c vs `KF046_06m05s_macneish_street_night` | 0.574 | 0.829 | 0.024 | 23.7 / 28.7 | **−17.4 %** |
+| Safe room | S10d vs `KF034_03m50s_saferoom_exit_alley` | 0.607 | 0.925 | −0.043 | 17.2 / 18.2 | **−5.5 %** |
+
+Read honestly:
+
+- **Foyer +22 %**: same direction as the previously reported +28.4 % foyer delta, so the
+  foyer over-brightness reproduces with an independent pose/capture. The lever is not yet
+  ablated; candidates are the foyer's warm floor, the ward/door emissive and the gloomy
+  preset exposure (1.15)/ambient (0.16) stack.
+- **Street −17 %** and **safe room −5.5 %** do not reproduce the old table's signs
+  (street +25.4 %, safe room +87.3 %). The old numbers came from centre-50 % crops of
+  different poses; these poses are approximate (corr ≈ 0), so the *luma* delta is
+  indicative while the composition is not matched. The high histogram overlaps
+  (0.829 / 0.925) say the brightness distribution is close even where structure differs.
+- **Parlor remains unmeasured**: no clean pose yet (the parlor has no authored marker in
+  the Guildhall/OldManor extracts beyond `OldManor_Contract08`).
+
+Next measurement step is one-lever ablation on the foyer pose (exposure, ambient, fog) —
+one GPU capture per lever, scored with the same command.

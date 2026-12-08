@@ -58,6 +58,32 @@ Base `00c1e58b`; integration branch `feat/sprint-wave-3`; full per-lane evidence
   objectives and asserts the banked invariant (`money_taken == score + reward`,
   `best_score == 625`). No production change.
 
+### TimelineComponents: consumed vs recorded-only (2026-12-08)
+
+`tools/parse_tables.py` emits 85 authored Blueprint timelines / 96 float tracks /
+261 keys (`gameplay/timelines.json`, #439). Consumers now read their authored
+length instead of a hard-coded number:
+
+| Consumer | Authored record | Value |
+|---|---|---|
+| `goo_pipe.gd` crank | `BP_GooPipe_C` `CrankTimeline` | 1.0 s |
+| `vault_door.gd` slide | `BP_VaultDoor_SlidingDouble_C` `Timeline` | 8.0 s |
+| `ladder_truck.gd` extension | `BP_LadderTruckA_C` `LadderExtensionTimeline` | 5.0 s (LengthMode: length 0, span in key times) |
+
+**Recorded-only — the authored timeline exists but the port has no consumer to
+drive**, so these stay unported rather than approximated:
+
+- `BP_BookcaseB_C` / `BP_Manor_Bookcase_Cabinet_C` — 0.5 s `XRotation` door swing
+  (bookcases are handled by `loot_container.gd` state, not an animated timeline).
+- `BP_Manor_SecretBookcaseDoor_C` — 2.0 s `DoorRotationAlpha`; its bust switch
+  `BP_Manor_SecretBookcaseDoor_AttachedSwitch_C` — 3.0 s `BustRotationAlpha`.
+- `BP_SlidingGateDoubleBase_C` — 5.0 s `GatePositionAlpha` (no gate script exists).
+- `BP_SwingingDoor_C` — 0.75 s shake (no door-shake path).
+- `BP_DoorWard_Ward_C` — 0.5 s wiggle (no ward-wiggle path).
+
+Each is a small wiring job once a consumer exists; none of the values are
+invented, they are simply not yet driven.
+
 ## Wave 5 review-thread fixes — civilian cooldown, progression NaN guard, parse_settings authored_by_tier, stash device prompts, escape-name seam (2026-12-07)
 
 Branch `audit/wave2-integration-20261207` (this checkout); targeted checks only, no `make check-fast`/full gates per orchestration (long-form gates run pre-PR only). All fixes are parser-truth-preserving: extracted values flow verbatim, no new invented mechanisms.

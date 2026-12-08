@@ -208,6 +208,17 @@ around a real authored lamp colour; the "on" colour itself should match `D1E4FF`
 
 **Verdict:** authored base colour; alert tint remains a labelled stand-in.
 
+## 16. VO cue mapping — AUTHORED LINES, PORT MAPPING (already documented)
+
+`vo_director.gd` states the split itself: 645 authored `Play_VO_*` lines with
+`(speaker, verb, state, severity, variant)` are authored, while the mapping from a port cue
+(`NEUTRAL>SUSPICIOUS`, `SUSPICIOUS>ALERTED`, …) to one or more authored triples is the
+`PORT_DECISION`. A row whose triple the requested speaker never recorded is skipped, and
+the measured gaps (e.g. Hauntstable1 has no `ExertionCombat/KnockedOut`) are pinned by
+suite 122 rather than borrowed from another speaker.
+
+**Verdict:** authored lines and a labelled mapping; no change needed.
+
 ## Still to check (next batches)
 
 - Guard head visuals (needs reference frames).

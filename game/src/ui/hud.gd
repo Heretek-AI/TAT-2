@@ -6244,6 +6244,13 @@ func _set_paused(value: bool) -> void:
 	var touch_ui: Node = get_tree().get_first_node_in_group("mobile_touch_ui")
 	if touch_ui != null and touch_ui.has_method("clear_input"):
 		touch_ui.call("clear_input")
+	# Review U2: the stash confirm owns a deposit callback and keeps its own
+	# panel open above the HUD. Pausing hides the whole live HUD
+	# (_hide_live_hud_for_pause), but the callback stays armed underneath —
+	# Enter would fire the deposit through the paused overlay. Resolve it
+	# unconfirmed on Pause so it can neither intercept input nor fire later.
+	if value:
+		_resolve_stash_confirm(false)
 	if _pause_root != null:
 		_pause_root.visible = value
 	if pause_center != null and _pause_root == null:

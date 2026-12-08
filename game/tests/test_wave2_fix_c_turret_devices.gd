@@ -177,7 +177,12 @@ func _run() -> void:
 		and (turret.get("SPOT_COLOR") as Color).is_equal_approx(Color(0.82, 0.894, 1.0))
 	_check(d13_ok,
 		"D13.6 authored spot constants intact (36 deg / 11 m / 15 / D1E4FF)",
-		"D13.6 spot=%s range=%s energy=%s color=%s" % [str(turret.get("SPOT_ANGLE_DEG")), str(turret.get("SPOT_RANGE_M")), str(turret.get("SPOT_ENERGY")), str(turret.get("SPOT_COLOR"))])
+		"D13.6 spot=%s range=%s energy=%s color=%s" % [
+			str(turret.get("SPOT_ANGLE_DEG")),
+			str(turret.get("SPOT_RANGE_M")),
+			str(turret.get("SPOT_ENERGY")),
+			str(turret.get("SPOT_COLOR")),
+		])
 
 	# --- Beam: card-orientation prose + sourceless-dark -----------------------
 	var bsrc: String = FileAccess.get_file_as_string("res://src/devices/security_beam.gd")
@@ -192,7 +197,9 @@ func _run() -> void:
 	}, { "light_beam": { "metric": { "trigger_seconds": 0.5, "reset_seconds": 0.2, "radius_m": 0.1, "beam_length_default_m": 10.0 } } }, 2)
 	beam.set("alive", true)
 	beam.set("awake", true)
-	beam.set("_powered", false)
+	# Review U5: no _powered override — configure() itself must leave a
+	# sourceless require=true beam unpowered, or the BEAM.1 orientation prose
+	# ("render dark") is aspirational. _update_visual runs in _build().
 	beam.call("_update_visual")
 	var card_vis: bool = false
 	var stand_vis: bool = false
@@ -202,9 +209,14 @@ func _run() -> void:
 	var stand: MeshInstance3D = beam.get("_visual") as MeshInstance3D
 	if stand != null and is_instance_valid(stand):
 		stand_vis = stand.visible
-	_check(not card_vis and not stand_vis,
-		"BEAM.2 sourceless require=true beam renders dark (no lit visual)",
-		"BEAM.2 card=%s stand=%s (want both hidden)" % [str(card_vis), str(stand_vis)])
+	_check(not card_vis and not stand_vis and not bool(beam.get("_powered")) and not bool(beam.call("can_trigger")),
+		"BEAM.2 sourceless require=true beam renders dark and cannot trigger (unpowered by configure)",
+		"BEAM.2 card=%s stand=%s powered=%s can_trigger=%s (want hidden/hidden/false/false)" % [
+			str(card_vis),
+			str(stand_vis),
+			str(beam.get("_powered")),
+			str(beam.call("can_trigger")),
+		])
 
 	# --- Goo: authored prompts + dome honesty --------------------------------
 	var goo: Node3D = goo_scr.new() as Node3D

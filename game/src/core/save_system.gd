@@ -1460,7 +1460,10 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	# no contracts XP and no time XP ride along with the win/mission/loot.
 	var contracts_xp: int = 0 if no_contract else Progression.xp_award("contracts")
 	var time_xp: int = 0 if no_contract else Progression.xp_award("time", {"minutes": minutes})
-	var mission_xp: int = 0 if no_contract else Progression.xp_award("mission")
+	# Review U1: mission XP is an objectives reward, not a getaway reward — only
+	# credited when objectives_complete is true, so an incomplete escape matches
+	# the unsuccessful +0 mission row.
+	var mission_xp: int = Progression.xp_award("mission") if objectives_complete else 0
 	var base: int = contracts_xp \
 		+ mission_xp \
 		+ Progression.xp_award("win") \

@@ -271,9 +271,10 @@ func _save_breakdown_checks() -> void:
 		"B2.25 xp_before/after bracket the award")
 	_check(int(detail.get("level_after", 0)) >= int(detail.get("level_before", 0)),
 		"B2.26 level_before/after recorded")
-	# H-H09 / KF104-KF105 + #383 + review U6: the Steam "Contract Inactive"
-	# (No Contract) getaway still earns XP, but contracts/mission/time XP are
-	# zero without a completion row. This synthetic run is therefore the 80
+	# H-H09 / KF104-KF105 + #383 + review U1: the Steam "Contract Inactive"
+	# (No Contract) getaway still earns XP; contracts/time XP are zero without
+	# a completion row, while mission XP is credited when objectives_complete
+	# is true (free-play objectives are trivially complete on LootTheRoom). This synthetic run is therefore the 80
 	# getaway + 10 loot XP (1 major x 6 + 2 minor x 2) = 90, and writes no
 	# contract completion row.
 	var cc_before_free: Dictionary = (data.get("completed_contracts", {}) as Dictionary).duplicate(true)
@@ -282,9 +283,9 @@ func _save_breakdown_checks() -> void:
 	ss.call("record_contract_complete", 2, 625, true)
 	var free_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
 	var free_cc: Dictionary = data.get("completed_contracts", {}) as Dictionary
-	_check(int(free_detail.get("awarded", -1)) == 90 and str(free_detail.get("reason", "")) == "credited",
-		"B2.27 No Contract getaway credits the loot-inclusive award (KF104-KF105 + #383 + U6: 80 getaway + 10 loot = 90; mission 20 withheld")
-	_check(int(data.get("xp", 0)) - xp_before_free == 90 and str(free_cc) == str(cc_before_free),
+	_check(int(free_detail.get("awarded", -1)) == 110 and str(free_detail.get("reason", "")) == "credited",
+		"B2.27 No Contract getaway credits the loot-inclusive award (KF104-KF105 + #383 + U1: 100 base + 10 loot = 110)")
+	_check(int(data.get("xp", 0)) - xp_before_free == 110 and str(free_cc) == str(cc_before_free),
 		"B2.27b No Contract banks XP but writes no completion row")
 	_check(bool(free_detail.get("no_contract", false)) == true,
 		"B2.28 No Contract flags no_contract")

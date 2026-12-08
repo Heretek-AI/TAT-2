@@ -104,25 +104,30 @@ func _run() -> void:
 		"C1 calm WANDER still resets to Fresh (got %s)" % str(civ3.get("escalation")))
 	civ3.queue_free()
 	await process_frame
-	# 4. Detection path: an 18 m unobstructed thief is seen on the elevated
-	# Mindful row (20 m) while the calm cooldown is still armed. Fresh is
-	# 15 m, so a Fresh-only scan would miss; Mindful must catch it.
+	# 4. Behavioral detection (review U4): an unobstructed player at 18 m in
+	# front of a Mindful civilian (20 m row) triggers a real scan -> FLEE,
+	# while the calm cooldown is still armed. Fresh is 15 m, so a Fresh-only
+	# scan path would miss; only the elevated row + an ungated scan passes.
+	# Fails if a cooldown guard is reintroduced into _scan_for_thief.
 	var civ4: CharacterBody3D = _make_civ(Vector3.ZERO)
 	await physics_frame
 	await physics_frame
 	civ4.set("mode", 0) # Mode.WANDER
 	civ4.call("_set_escalation", "Mindful")
 	civ4.set("_calm_cooldown", 20.0)
-	var row4: Dictionary = civ4.call("sight_row") as Dictionary
-	var r4: float = float(row4.get("sight_radius_m", -1.0))
-	# Mindful row is 20 m (Fresh is 15 m): an 18 m thief is inside Mindful, outside Fresh.
-	var covers18: bool = r4 >= 18.0 and str(civ4.get("escalation")) == "Mindful"
-	# Scan path must not early-return on cooldown: cooldown only delays the
-	# escalation reset, never the scan itself (review U1).
-	var src: String = FileAccess.get_file_as_string(CIVILIAN_SCRIPT)
-	var scan_gated: bool = src.find("_calm_cooldown > 0.0") >= 0 and src.find("func _scan_for_thief") >= 0 and src.find("_scan_for_thief() -> void:\n\tif mode == Mode.DOWNED or _calm_cooldown") >= 0
-	_check(covers18 and not scan_gated,
-		"C1 Mindful row (%.1f m) covers 18 m with cooldown armed; scan not cooldown-gated" % r4,
-		"C1 row=%.1f escalation=%s scan_gated=%s" % [r4, str(civ4.get("escalation")), str(scan_gated)])
+	civ4.set("_sight_timer", 0.0)
+	var mock_p: CharacterBody3D = CharacterBody3D.new()
+	mock_p.name = "U4MockPlayer"
+	mock_p.add_to_group("player")
+	_host.add_child(mock_p)
+	# 18 m straight ahead of the civilian's -Z facing, eye-level.
+	mock_p.global_position = Vector3(0, 1.2, -18.0)
+	for i: int in range(12):
+		await physics_frame
+	var fled: bool = int(civ4.get("mode")) == 1 # Mode.FLEE
+	_check(fled,
+		"C1 Mindful scan flees an 18 m unobstructed player with cooldown armed",
+		"C1 mode=%s (want FLEE=1); scan missed or cooldown-gated" % str(civ4.get("mode")))
+	mock_p.queue_free()
 	civ4.queue_free()
 	_finish()

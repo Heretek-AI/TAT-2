@@ -361,7 +361,40 @@ text exists; the port's interaction convention is the mapping layer.
 
 **Verdict:** prompts authored; convention is port.
 
-## Still to check (next batches)
+## 32. Held prop dropped on KO — NO AUTHORED RULE
+
+The port drops a held prop when the KO presentation starts. The extracts contain no
+authored rule for held-prop behaviour during knockout (no ability/GE row, no montage
+notify that names the prop).
+
+**Verdict:** port decision; keep labelled.
+
+## 33. KO-point placement search (0.3 m steps to 1.5 m) — NO AUTHORED RULE
+
+The search exists to avoid placing a knocked-out body against a wall. No authored
+placement rule or radius was found in the dumps.
+
+**Verdict:** port bound; correctly labelled.
+
+## 34. Failure-path hold duration — NO AUTHORED MISSION-FAILURE HOLD
+
+The only authored `HoldDuration` rows are ability-specific: respawn rituals 2.0 s / 5.0 s,
+`BP_Bolas_Tool` 3.0 s, `GA_Daze_ApplyDazeToTarget` 0.2 s. None is a mission-failure hold,
+so the port's failure hold has no authored source.
+
+**Verdict:** port decision; keep labelled.
+
+## RE list status
+
+All 34 decisions in this report now carry an extracted-data verdict. Summary by outcome:
+**AUTHORED and consumed** (WireCrank 6→4 s, vault-door 8 s, surface loudness 22 rows,
+beam HDR profile, escape points, prompts, VO lines, input actions, vault/turret colours);
+**AUTHORED but not carried** (Niagara `color_add` relative intensity, `T_ButtonSheet`,
+lantern `LightRotationOffset`, turret alert colour, endgame QG 300/480 s — the last needs
+the KF098 timer re-adjudication); **NO AUTHORED SOURCE** (astral perception, guard key
+value, alarm hold, door angle band, warm skylight, spawn/KO/failure bounds, held-prop KO,
+safe-room composition, ConversationEvent trigger range, Niagara SpriteSize unit).
+
 
 - Guard head visuals (needs reference frames).
 - Niagara `SpriteSize` unit rule (needs a second authored system).

@@ -1,8 +1,8 @@
 {
   "schema": "tat2.st_port/1",
   "description": "Tracked TAT-2 expansion string table for PORT COPY: user-visible strings the shipped StringTables do not carry. Hand-authored expansion data, never generated. Keys are stable; translate the values per locale without touching game/src.",
-  "count": 62,
-  "sites": 69,
+  "count": 59,
+  "sites": 66,
   "strings": {
     "contract_table_ui.connecting_to": {
       "text": "Connecting to ",
@@ -282,16 +282,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 3350
-        }
-      ]
-    },
-    "mission_controller.jaspering_hall": {
-      "text": "JASPERING HALL",
-      "sites": [
-        {
-          "file": "game/src/missions/mission_controller.gd",
-          "line": 2963
+          "line": 3355
         }
       ]
     },
@@ -300,7 +291,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 2929
+          "line": 2935
         }
       ]
     },
@@ -309,16 +300,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 2987
-        }
-      ]
-    },
-    "mission_prep_ui.a_glittering_jewelry_house_and_private_gallery_in_kilcairn_s_merchant_quarter_heavy_with_private_security": {
-      "text": "A glittering jewelry house and private gallery in Kilcairn's merchant quarter, heavy with private security.",
-      "sites": [
-        {
-          "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1533
+          "line": 2992
         }
       ]
     },
@@ -327,7 +309,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1536
+          "line": 1531
         }
       ]
     },
@@ -336,16 +318,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1636
-        }
-      ]
-    },
-    "mission_prep_ui.jaspering_hall": {
-      "text": "JASPERING HALL",
-      "sites": [
-        {
-          "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1532
+          "line": 1631
         }
       ]
     },
@@ -354,7 +327,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 576
+          "line": 575
         }
       ]
     },
@@ -363,7 +336,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1653
+          "line": 1648
         }
       ]
     },
@@ -372,7 +345,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1575
+          "line": 1570
         }
       ]
     },

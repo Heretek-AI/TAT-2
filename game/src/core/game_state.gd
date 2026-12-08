@@ -619,6 +619,13 @@ func is_resolved_phase() -> bool:
 	return phase == PHASE_RESOLVED
 
 
+## #446: single owner for the sourceless 480 s door window. MissionController's
+## ENDGAME_FALLBACK_SEC referenced this value in a comment only; both sites now
+## read this constant, so the pair cannot drift. PORT_DECISION (H3-2): the value
+## itself remains sourceless (see the precedence cite at begin_endgame).
+const ENDGAME_FALLBACK_SEC: float = 480.0
+
+
 ## Start the endgame door window. Only a main-phase run can transition; a
 ## repeated call (two objective completions, extraction races) is a no-op and
 ## returns false so the caller can log an idempotent transition once.
@@ -635,7 +642,7 @@ func begin_endgame(seconds_override: float = -1.0) -> bool:
 		# this fallback. No authored row carries 480 as a mission-less default;
 		# the value mirrors mission_controller ENDGAME_FALLBACK_SEC and must
 		# not drift from it. Pinned in tests/test_endgame_precedence.gd.
-		endgame_time_limit = 480.0
+		endgame_time_limit = ENDGAME_FALLBACK_SEC
 	endgame_elapsed = 0.0
 	phase = PHASE_ENDGAME
 	phase_changed.emit(phase)

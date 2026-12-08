@@ -167,6 +167,9 @@ var _escape_gates: Array[Node] = []
 ## get_mission_endgame_seconds). Native precedence between ladder and QG is
 ## UNPROVEN (GOALS G6); the ladder-over-QG order is the W9-P1 port decision
 ## documented there. Pinned in tests/test_endgame_precedence.gd.
+## #446: one owner for the value — GameState.ENDGAME_FALLBACK_SEC. This alias
+## exists only so existing call sites keep their name; it is not a second
+## number.
 const ENDGAME_FALLBACK_SEC: float = 480.0
 const TIME_EXPIRED_REASON: String = "TIME EXPIRED"
 const DOOR_COLLAPSED_REASON: String = "MAGIC DOOR COLLAPSED"
@@ -1263,6 +1266,9 @@ func _apply_run_clock(map_id: String) -> Dictionary:
 			endgame_source = "quest_graph"
 	if endgame_limit <= 0.0:
 		endgame_limit = ENDGAME_FALLBACK_SEC
+		# #446: assert the alias still equals the single owner, so the two
+		# literals cannot drift apart silently.
+		assert(is_equal_approx(ENDGAME_FALLBACK_SEC, GameState.ENDGAME_FALLBACK_SEC), "ENDGAME_FALLBACK_SEC diverged from GameState.ENDGAME_FALLBACK_SEC")
 		endgame_source = "fallback"
 		push_warning("[mission_controller] endgame window: PORT_DECISION 480 s fallback (no KF13 override, ladder, or QG EndgameDuration resolved; map=", map_id, " mission=", mid, ")")
 	GameState.run_time_limit = main_limit
@@ -2015,7 +2021,7 @@ func _add_fallback_map_token(item: Dictionary, desk_pos: Vector3) -> void:
 	mi.set_meta("minis_base", sc)
 	mi.add_to_group("map_table_tokens")
 	add_child(mi)
-	_den_tokens[str(item.get("map_id", "jaspering_hall"))] = mi
+	_den_tokens[str(item.get("map_id", ""))] = mi
 
 
 func _update_map_token_highlights() -> void:
@@ -2960,8 +2966,7 @@ func _refresh_den_lookat_card(force_push: bool = false) -> void:
 				_den_selected_map_id = best_mid
 				_update_map_token_highlights()
 			var loc_title: String = UIStringsScript.st_upper("ST_ThievesDen", "CityMap.OldManor", "Elway Manor") if _den_selected_map_id == "old_manor" else (
-				UIStringsScript.loc("JASPERING HALL") if _den_selected_map_id == "jaspering_hall" ## PORT COPY (no authored row)
-				else UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall"))
+				UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall"))
 			card = {
 				"visible": true,
 				"target": "map_table",

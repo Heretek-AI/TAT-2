@@ -52,8 +52,11 @@ const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
 ## (alarm_eye.gd CrimsonAlarmSpot / vfx_manager.spawn_crimson_alarm).
 const LAMP_IDLE_COLOR := Color(0.82, 0.894, 1.0)
 ## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
-## (0 references in the tree) and duplicated the port's documented alarm
-## crimson, so the lamp, spot and cone now share the single ALERT_COLOR below.
+## (0 references in the tree). This file now has ONE crimson source, ALERT_COLOR
+## (with CONE_ALERT_COLOR as its alpha variant for the tinted cone) - #446: that
+## is a per-file single owner, NOT a port-wide shared colour. alarm_eye.gd and
+## vfx_manager.gd use their own documented (1.0, 0.07, 0.05) alarm crimson, and
+## the two hues are intentionally distinct stand-ins pending a frame measurement.
 const LAMP_OFF_COLOR := Color(0.02, 0.02, 0.02, 1.0)
 const LAMP_RADIUS_M := 0.035
 ## Lane C1 (#337, KF047/KF052): warm-white idle searchlight cone + crimson

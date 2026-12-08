@@ -31,7 +31,6 @@ const CONTRACT_INACTIVE: String = "Contract Inactive"
 const LOCATION_ART_MAP: Dictionary = {
 	"old_manor": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_OldManor.png",
 	"guildhall": "res://assets/ue/Raw/Art/UI/Shell/MapSplash_Guildhall.png",
-	"jaspering_hall": "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_1.png",
 	"thieves_den": "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_2.png",
 }
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
@@ -1528,10 +1527,6 @@ func _location_info() -> Array:
 		return [
 			UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall"),
 			UIStringsScript.st_text("ST_MapTool", "Guildhall.MapFlavorText", LOC_GUILDHALL_DESC)]
-	if map_id == "jaspering_hall":
-		return [UIStringsScript.loc("JASPERING HALL"), ## PORT COPY (no authored row)
-			UIStringsScript.loc("A glittering jewelry house and private gallery in Kilcairn's merchant quarter, heavy with private security.")] ## PORT COPY (no authored row)
-
 
 	return [map_id.to_upper(), UIStringsScript.loc("A shadowed mark in Kilcairn, ripe for the taking.")] ## PORT COPY (no authored row)
 

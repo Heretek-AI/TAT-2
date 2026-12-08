@@ -20,6 +20,7 @@ NetManager="*res://src/core/net_manager.gd"
 SaveSystem="*res://src/core/save_system.gd"
 Loc="*res://src/core/localization.gd"
 InputContext="*res://src/core/input_context.gd"
+FlightRecorder="*res://debug/flight_recorder.gd"
 
 [display]
 

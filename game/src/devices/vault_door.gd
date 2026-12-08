@@ -129,6 +129,14 @@ func _metric_seconds(
 	var metric2: Dictionary = (family_defaults.get("vault_door", {}) as Dictionary).get("metric", {}) as Dictionary
 	if float(metric2.get("slide_seconds", 0.0)) > 0.0:
 		return float(metric2["slide_seconds"])
+	# #278: authored TimelineComponent length (BP_VaultDoor_SlidingDouble_C
+	# Timeline = 8.0 s, Rotation 0 -> 90) beats the port fallback.
+	var gd: Node = get_node_or_null("/root/GameData")
+	if gd != null and gd.has_method("get_timelines"):
+		for cls_name: String in ["BP_VaultDoor_SlidingDouble_C", "BP_VaultDoor_Sliding_C", "BP_VaultDoor_Sliding_StartsOpen_C"]:
+			for rec_v: Variant in (gd.call("get_timelines", cls_name) as Array):
+				if rec_v is Dictionary and float((rec_v as Dictionary).get("length", 0.0)) > 0.0:
+					return float((rec_v as Dictionary)["length"])
 	return FALLBACK_SLIDE_SECONDS
 
 

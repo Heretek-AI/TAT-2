@@ -44,6 +44,11 @@ const BLOB_COLOR := Color(0.6035, 0.0943, 0.8177)
 var device_id: String = ""
 var family: String = "goo_pipe"
 var params: Dictionary = {}
+## #278: authored crank timeline length (`BP_GooPipe_C` CrankTimeline = 1.0 s,
+## 0 -> 1 NormalizedCrankAmount). Drives one full wheel turn per timeline
+## second; the constant below is only the fallback when the payload is absent.
+const FALLBACK_CRANK_SECONDS: float = 1.0
+var crank_seconds: float = FALLBACK_CRANK_SECONDS
 var auto_off_seconds: float = FALLBACK_AUTO_OFF_SECONDS
 var spawn_interval_seconds: float = FALLBACK_SPAWN_INTERVAL_SECONDS
 var particle_count: int = FALLBACK_PARTICLE_COUNT
@@ -79,6 +84,14 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var top: Dictionary = family_defaults.get("goo_pipe", {}) as Dictionary
 	var metric: Dictionary = top.get("metric", {}) as Dictionary
 	auto_off_seconds = _num(metric, top, "auto_off_seconds", FALLBACK_AUTO_OFF_SECONDS)
+	# #278: prefer the authored TimelineComponent length over the fallback.
+	crank_seconds = FALLBACK_CRANK_SECONDS
+	var gd: Node = get_node_or_null("/root/GameData")
+	if gd != null and gd.has_method("get_timelines"):
+		for rec_v: Variant in (gd.call("get_timelines", "BP_GooPipe_C") as Array):
+			if rec_v is Dictionary and float((rec_v as Dictionary).get("length", 0.0)) > 0.0:
+				crank_seconds = float((rec_v as Dictionary)["length"])
+				break
 	spawn_interval_seconds = _num(metric, top, "spawn_interval_seconds", FALLBACK_SPAWN_INTERVAL_SECONDS, ["puddle_spawn_interval_seconds"])
 	trace_cone_deg = _num(metric, top, "trace_cone_deg", FALLBACK_CONE_DEG, ["puddle_trace_cone_deg"])
 	puddle_radius_m = _num(metric, top, "puddle_radius_m", 2.0, ["puddle_radius_cm"], 0.01)
@@ -246,7 +259,12 @@ func tick(delta: float) -> void:
 	# #369: crank mesh turns while the valve erupts (valve GLB thin axis is
 	# local X, so rotation.x spins the wheel in its authored plane).
 	if _valve != null and is_instance_valid(_valve):
-		_valve.rotation.x += delta * CRANK_ROTATE_SPEED_RAD_S
+		# One authored turn per timeline second (#278); falls back to the
+		# documented constant when the payload carries no timeline.
+		var spin: float = CRANK_ROTATE_SPEED_RAD_S
+		if crank_seconds > 0.0:
+			spin = TAU / crank_seconds
+		_valve.rotation.x += delta * spin
 	burst_timer += delta
 	if burst_timer + 0.000001 >= maxf(spawn_interval_seconds, 0.01):
 		burst_timer = 0.0

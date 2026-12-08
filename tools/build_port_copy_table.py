@@ -89,6 +89,9 @@ def build_payload(rows: list[dict]) -> dict:
             continue
         by_key[key] = {
             "text": r["text"],
+            # #445: translation slot. `UIStrings.t()` consults this by locale, so
+            # a translator overrides port copy by editing this table only.
+            "translations": {},
             "sites": [{"file": r["file"], "line": r["line"]}],
         }
     return {

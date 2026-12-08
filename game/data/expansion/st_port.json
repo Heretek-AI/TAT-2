@@ -6,6 +6,7 @@
   "strings": {
     "contract_table_ui.connecting_to": {
       "text": "Connecting to ",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -15,6 +16,7 @@
     },
     "contract_table_ui.contract": {
       "text": "Contract",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -24,6 +26,7 @@
     },
     "contract_table_ui.host_failed_d": {
       "text": "Host failed: %d",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -33,6 +36,7 @@
     },
     "contract_table_ui.hosting_co_op": {
       "text": "Hosting co-op",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -42,6 +46,7 @@
     },
     "contract_table_ui.intel_n": {
       "text": "Intel:\\n",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -51,6 +56,7 @@
     },
     "contract_table_ui.join_co_op": {
       "text": "Join Co-op",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -60,6 +66,7 @@
     },
     "contract_table_ui.join_failed_d": {
       "text": "Join failed: %d",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -69,6 +76,7 @@
     },
     "contract_table_ui.solo_mode": {
       "text": "Solo Mode",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
@@ -78,6 +86,7 @@
     },
     "hud.clue_s_s": {
       "text": "CLUE — %s: %s",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
@@ -91,6 +100,7 @@
     },
     "hud.lockpicking": {
       "text": "Lockpicking",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
@@ -100,6 +110,7 @@
     },
     "hud.reach_escape_gate": {
       "text": "Reach Escape Gate",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
@@ -109,6 +120,7 @@
     },
     "hud.tactical_map": {
       "text": "Tactical Map",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
@@ -122,6 +134,7 @@
     },
     "hud.tumbler_d_d": {
       "text": "TUMBLER %d / %d",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
@@ -135,6 +148,7 @@
     },
     "hud.waypoint": {
       "text": "Waypoint",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
@@ -144,6 +158,7 @@
     },
     "ledger_ui.black_market_unavailable": {
       "text": "Black Market unavailable",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
@@ -153,6 +168,7 @@
     },
     "ledger_ui.insufficient_funds_have_s_need_s": {
       "text": "Insufficient funds (have (£) %s, need £ %s)",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
@@ -162,6 +178,7 @@
     },
     "ledger_ui.no_item_selected": {
       "text": "No item selected",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
@@ -171,6 +188,7 @@
     },
     "ledger_ui.select_an_item_from_a_table": {
       "text": "Select an item from a table.",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
@@ -180,6 +198,7 @@
     },
     "ledger_ui.the_authored_catalog_is_missing_nothing_can_be_purchased": {
       "text": "The authored catalog is missing. Nothing can be purchased.",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
@@ -189,6 +208,7 @@
     },
     "loot_container.display_safe": {
       "text": "Display Safe",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
@@ -198,6 +218,7 @@
     },
     "loot_container.locked_chest": {
       "text": "Locked Chest",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
@@ -207,6 +228,7 @@
     },
     "loot_container.noble_relic": {
       "text": "Noble Relic",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
@@ -216,6 +238,7 @@
     },
     "loot_container.noble_relic_d": {
       "text": "Noble Relic #%d",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
@@ -225,6 +248,7 @@
     },
     "loot_container.opened": {
       "text": "[Opened]",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
@@ -234,6 +258,7 @@
     },
     "loot_container.picking_lock": {
       "text": "[Picking Lock...]",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
@@ -243,6 +268,7 @@
     },
     "loot_container.safe_lock": {
       "text": "Safe Lock",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
@@ -252,6 +278,7 @@
     },
     "main_menu.godot_4_7_port_tat_2": {
       "text": "Godot 4.7 Port — TAT-2",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
@@ -261,6 +288,7 @@
     },
     "main_menu.paul_neurath_executive_producer": {
       "text": "Paul Neurath — Executive Producer",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
@@ -270,6 +298,7 @@
     },
     "main_menu.warren_spector_studio_director": {
       "text": "Warren Spector — Studio Director",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
@@ -279,6 +308,7 @@
     },
     "mission_controller.esteemed_colleague_infiltrate_the_target_site_secure_the_objective_and_slip_away_unseen": {
       "text": "Esteemed Colleague — Infiltrate the target site, secure the objective, and slip away unseen.",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
@@ -288,6 +318,7 @@
     },
     "mission_controller.kilcairn_skyline": {
       "text": "KILCAIRN SKYLINE",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
@@ -297,6 +328,7 @@
     },
     "mission_controller.telescope": {
       "text": "TELESCOPE",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
@@ -306,6 +338,7 @@
     },
     "mission_prep_ui.a_shadowed_mark_in_kilcairn_ripe_for_the_taking": {
       "text": "A shadowed mark in Kilcairn, ripe for the taking.",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
@@ -315,6 +348,7 @@
     },
     "mission_prep_ui.free_play_clean_out_the_location_for_a_score_no_contract_progress_is_recorded": {
       "text": "Free play: clean out the location for a score. No contract progress is recorded.",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
@@ -324,6 +358,7 @@
     },
     "mission_prep_ui.location": {
       "text": "Location",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
@@ -333,6 +368,7 @@
     },
     "mission_prep_ui.st_screens": {
       "text": "ST_Screens",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
@@ -342,6 +378,7 @@
     },
     "mission_prep_ui.time_limit_unlimited": {
       "text": "Time Limit: Unlimited",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
@@ -351,6 +388,7 @@
     },
     "mobile_touch_ui.astral": {
       "text": "Astral",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -360,6 +398,7 @@
     },
     "mobile_touch_ui.eye": {
       "text": "EYE",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -369,6 +408,7 @@
     },
     "mobile_touch_ui.fairy": {
       "text": "FAIRY",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -378,6 +418,7 @@
     },
     "mobile_touch_ui.hit": {
       "text": "HIT",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -387,6 +428,7 @@
     },
     "mobile_touch_ui.lean_l": {
       "text": "LEAN L",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -396,6 +438,7 @@
     },
     "mobile_touch_ui.lean_r": {
       "text": "LEAN R",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -405,6 +448,7 @@
     },
     "mobile_touch_ui.mask": {
       "text": "Mask",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -414,6 +458,7 @@
     },
     "mobile_touch_ui.sap": {
       "text": "SAP",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -423,6 +468,7 @@
     },
     "mobile_touch_ui.skill": {
       "text": "SKILL",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -436,6 +482,7 @@
     },
     "mobile_touch_ui.smoke": {
       "text": "SMOKE",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -445,6 +492,7 @@
     },
     "mobile_touch_ui.wire": {
       "text": "Wire",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
@@ -454,6 +502,7 @@
     },
     "settings_ui.bound": {
       "text": "BOUND: ",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
@@ -467,6 +516,7 @@
     },
     "settings_ui.mobile_quality": {
       "text": "MOBILE QUALITY: ",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
@@ -484,6 +534,7 @@
     },
     "settings_ui.press_any_key_esc_cancel": {
       "text": "PRESS ANY KEY  ·  [ESC] CANCEL",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
@@ -493,6 +544,7 @@
     },
     "settings_ui.reset_bindings": {
       "text": "Reset Bindings",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
@@ -502,6 +554,7 @@
     },
     "settings_ui.reset_this_binding": {
       "text": "Reset this binding",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
@@ -511,6 +564,7 @@
     },
     "settings_ui.touch_look": {
       "text": "Touch Look",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
@@ -520,6 +574,7 @@
     },
     "settings_ui.x_1f": {
       "text": "x%.1f",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
@@ -529,6 +584,7 @@
     },
     "wardrobe_ui.empty_slot": {
       "text": "Empty slot",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
@@ -538,6 +594,7 @@
     },
     "wardrobe_ui.loadout_slots": {
       "text": "Loadout Slots",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
@@ -547,6 +604,7 @@
     },
     "wardrobe_ui.no_outfits_found_for_this_thief": {
       "text": "No outfits found for this thief.",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
@@ -556,6 +614,7 @@
     },
     "wardrobe_ui.select_a_tool_below_to_fill_this_slot": {
       "text": "Select a tool below to fill this slot",
+      "translations": {},
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",

@@ -1,5 +1,26 @@
 # Handoff — Thick As Thieves Godot 4.7.2 Port
 
+## 2026-12-08 — Wave-3 end-of-port pass: 71/72 gates, blocked on stale string floors
+
+`build/qa/run_final_gates.sh` at `08f56f3` on `feat/sprint-wave-3`: **71 of 72 gates exit 0**,
+then `FINAL_GATES FAIL gate=gate_ratchet`. The only failing conditions are two string-audit
+floors (`routed 397`, `authored 292`) versus today's measurement (`373`, `271`).
+
+**This is not a Wave-3 regression.** The base commit `00c1e58b` measures **376 / 271** on the
+same generated data; Wave-3 contributes −3 routed from deleting three dead `JASPERING HALL`
+strings. Every `st_text`/`st_upper` call in the tree resolves (zero `authored=0` rows in the
+per-literal TSV), so `authored=271` is the number of authored call sites that exist — the 292
+floor was measured on an older tree (`measured_on=8c51c107`).
+
+Floors were **not** lowered: the objective and `AGENTS.md` rule 3 forbid it. Full evidence and
+three options: `docs/reports/final-pass-blocker-20261208.md`.
+
+Green and unaffected: `make check-fast` (358 scripts, 0 broken, fails=0, AUDIT PASS,
+GENERATED_SCHEMAS PASS, PORT_COPY OK), and 71/72 gates including e2e 311/311 and
+probe_niagara 3695/3695. `make run` (needs a human watcher) and the Linux export are
+**not verified**.
+
+
 ## Session 2026-12-08 — Sprint Wave-3 (branch `feat/sprint-wave-3`)
 
 - Base `origin/main` `00c1e58b` (PR #411 merged). Lanes: A `7ae18e39` (traversal), B `5f39a4d6`

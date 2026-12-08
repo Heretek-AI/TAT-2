@@ -2385,9 +2385,13 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 	_tp_crank_tick()
 	_tick_gear_crank()
 	if _crank_elapsed >= dur:
-		ability_cooldown = 0.0
-		charges["grapple"] = mini(GRAPPLE_MAX_CHARGES, int(charges.get("grapple", 0)) + 1)
-		tool_used.emit("zipwire_crank", int(charges["grapple"]))
+		# H1-4: the authored reward is the hanging cable-travel crank only.
+		# A grounded channel with no anchor must not mint a grapple charge or
+		# clear the zipwire cooldown.
+		if is_wire_hanging:
+			ability_cooldown = 0.0
+			charges["grapple"] = mini(GRAPPLE_MAX_CHARGES, int(charges.get("grapple", 0)) + 1)
+			tool_used.emit("zipwire_crank", int(charges["grapple"]))
 		_tp_crank_stop()
 		_is_cranking = false
 		_set_fp_tool_swing_suppressed(false)
@@ -3931,12 +3935,12 @@ func fairy_travel_time(dist: float) -> float:
 
 
 func _is_carrying() -> bool:
-	if carried_prop != null and is_instance_valid(carried_prop):
-		return true
-	var carried: Variant = GameState.carried_loot
-	if carried is Array:
-		return not (carried as Array).is_empty()
-	return false
+	# H1-1: only a physically carried world prop gates traversal. Loot-bag
+	# inventory (GameState.carried_loot) is NOT a carry gate: the authored
+	# large-carry model is slow-not-blocked (GE_CarryingLargeCarryLoot
+	# MovementMaxSpeedMultiplier 0.6 walk / 0.3 climb, Primary = Drop), and no
+	# UE source ties bag inventory to dash/dodge availability.
+	return carried_prop != null and is_instance_valid(carried_prop)
 
 # B1 authored abilities (issue #276).
 ## Wave 4 #348 overlap rule: a new dash/dodge CANCELS the older action, so at

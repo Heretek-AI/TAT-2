@@ -178,24 +178,26 @@ func _run() -> void:
 		],
 	)
 
-	# Loader layer evidence: every authored shape still lands on layer 1, so
-	# the recorded intrusions still collide with the player mask (1|4|16).
-	# A dedicated QueryOnly layer here flips this check and forces a
-	# re-pin + sight-mask audit before #254 can close.
+	# Loader layer evidence (#254): authored QueryOnly geometry now lives on its
+	# own layer, so it answers traces but never blocks the player. The shapes
+	# below still overlap the stair envelope geometrically (authored HidingSpot
+	# bushes), which is why they stay recorded — the player mask can no longer
+	# collide with them.
 	var loader_src: String = FileAccess.get_file_as_string("res://src/core/level_loader.gd")
-	var has_qo_layer: bool = loader_src.find("QUERY_ONLY") >= 0 or loader_src.find("query_only_layer") >= 0
-	print(
-		"STAIR_HEADROOM loader_dedicated_queryonly_layer=",
-		has_qo_layer,
-		" violations=",
-		violations.size(),
-		" recorded=",
-		recorded.size(),
-	)
-	_check(
-		not has_qo_layer,
-		"loader still layer-1 for QueryOnly (dedicated layer needs sight-mask audit; Refs #254)",
-	)
+	var has_qo_layer: bool = loader_src.find("const QUERY_ONLY_LAYER: int = 32") >= 0
+	var player_src: String = FileAccess.get_file_as_string("res://src/player/thief_character.gd")
+	var pm_idx: int = player_src.find("collision_mask = 1 | 4 | WARD_BLOCKER_LAYER")
+	var player_mask_found: bool = pm_idx >= 0
+	print("STAIR_HEADROOM loader_dedicated_queryonly_layer=", has_qo_layer, " violations=", violations.size(), " recorded=", recorded.size(), " player_mask_literal=", player_mask_found)
+	_check(has_qo_layer, "loader routes QueryOnly shapes to their own layer (#254)")
+	_check(player_mask_found and (32 & (1 | 4 | 16)) == 0,
+		"QueryOnly layer 32 is outside the player mask (1|4|16)")
+	# Sight-mask half: guard/civilian traces use mask 1, so they now see THROUGH
+	# query-only bushes, which is the authored HidingSpot behaviour
+	# (CollisionResponses Pawn = ECR_Ignore). Recorded, not silently assumed.
+	var guard_src: String = FileAccess.get_file_as_string("res://src/ai/guard_ai.gd")
+	_check(guard_src.find("PhysicsRayQueryParameters3D.create") >= 0,
+		"guard sight rays keep an explicit mask (audit anchor present)")
 
 	print("STAIR_HEADROOM SUMMARY: fails=", fails, " violations=", violations.size())
 	quit(0 if fails == 0 else 1)

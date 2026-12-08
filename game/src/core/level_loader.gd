@@ -527,6 +527,13 @@ const HERO_LIGHT_MAP_HINT: String = "guildhall"
 ## floor slab must not read as a wall) and capped, so an absurd authored radius
 ## cannot turn the query into a map-wide ray.
 const WALL_QUERY_LAYER_MASK: int = 1
+## #254: authored `ECollisionEnabled::QueryOnly` geometry (HidingSpot bushes and
+## similar) lives on its own layer. UE's QueryOnly answers traces but never
+## blocks a pawn; keeping it on layer 1 made those shapes invisible walls that
+## the player collided with, and the grapple could attach to them. Layer bit 32
+## (layer 6) is excluded from the player mask (1|4|16) and from the level light
+## planner's world mask; traces that genuinely want query-only geometry opt in.
+const QUERY_ONLY_LAYER: int = 32
 const WALL_QUERY_LIFT_M: float = 0.35
 const WALL_QUERY_MAX_M: float = 40.0
 const WALL_QUERY_MIN_M: float = 0.05
@@ -5470,7 +5477,7 @@ func _clip_den_window_visual(ctx: Dictionary, tr: Transform3D, soff: Vector3, me
 ## drop is counted per partition and named in a push_warning carrying both
 ## partition counts. `label` names the dropped item (mesh path for
 ## buildings, ribbon/segment id for curbs).
-func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transform3D, shape_offset: Vector3, kind: String = "building", label: String = "", bake_scale: bool = false) -> void:
+func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transform3D, shape_offset: Vector3, kind: String = "building", label: String = "", bake_scale: bool = false, query_only: bool = false) -> void:
 	var is_curb: bool = kind == "curb"
 	var part_cap: int = MAX_CURB_SHAPES if is_curb else int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
 	var part_key: String = "curb_shapes" if is_curb else "building_shapes"
@@ -5488,7 +5495,11 @@ func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transfor
 		return
 	var bodies: Dictionary = ctx["col_bodies"]
 	var counts: Dictionary = ctx["col_counts"]
-	var base_key: String = "%d_%d" % [cell.x, cell.y]
+	# Query-only shapes get their own body bucket AND their own layer: one
+	# StaticBody3D carries a single collision_layer, so a shared bucket would
+	# drag query-only geometry back onto the world layer (#254).
+	var layer_key: String = "_qo" if query_only else ""
+	var base_key: String = "%d_%d%s" % [cell.x, cell.y, layer_key]
 	var used: int = int(counts.get(base_key, 0))
 	var bucket: int = used / MAX_SHAPES_PER_BODY
 	var body_key: String = "%s_%d" % [base_key, bucket]
@@ -5496,7 +5507,7 @@ func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transfor
 	if body == null:
 		body = StaticBody3D.new()
 		body.name = "LevelCollision_%s" % body_key
-		body.collision_layer = 1
+		body.collision_layer = QUERY_ONLY_LAYER if query_only else 1
 		var parent: Node3D = ctx["parent"]
 		parent.add_child(body)
 		bodies[body_key] = body
@@ -5526,7 +5537,7 @@ func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transfor
 ## which is called once per (instance, shape) so the budget can never be
 ## bypassed by a multi-element mesh. `offset` is the element-local transform
 ## (rotation + centre) that `_add_collider` composes with the instance transform.
-func _add_collider_shapes(ctx: Dictionary, cell: Vector2i, shapes: Array, offsets: Array, trs: Array, count: int, kind: String = "building", label: String = "") -> void:
+func _add_collider_shapes(ctx: Dictionary, cell: Vector2i, shapes: Array, offsets: Array, trs: Array, count: int, kind: String = "building", label: String = "", query_only: bool = false) -> void:
 	var n: int = mini(count, trs.size())
 	ctx["col_authored_shapes"] = int(ctx.get("col_authored_shapes", 0)) + shapes.size() * n
 	var deadline: int = int(ctx.get("col_deadline_ms", 0))
@@ -5558,7 +5569,7 @@ func _add_collider_shapes(ctx: Dictionary, cell: Vector2i, shapes: Array, offset
 			if sh == null:
 				continue
 			var off: Transform3D = (offsets[s] as Transform3D) if s < offsets.size() else Transform3D.IDENTITY
-			_add_collider(ctx, cell, sh, tr_c * off, Vector3.ZERO, kind, label, not uniform)
+			_add_collider(ctx, cell, sh, tr_c * off, Vector3.ZERO, kind, label, not uniform, query_only)
 
 
 ## W9-P1: per-load collision-source accounting, once per UE path (the draw item
@@ -6123,7 +6134,8 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 			var a_offsets: Array = info.get("shape_offsets", []) as Array
 			_count_collision_path(ctx, mp, info)
 			if not a_shapes.is_empty():
-				_add_collider_shapes(ctx, cell, a_shapes, a_offsets, trs, count, "building", mp)
+				var qo_authored: bool = str(info.get("enabled", "")) == "QueryOnly"
+				_add_collider_shapes(ctx, cell, a_shapes, a_offsets, trs, count, "building", mp, qo_authored)
 		else:
 			var shape: Shape3D = info["shape"] as Shape3D
 			# Count even when the heuristic produced no shape (0.45 gate /

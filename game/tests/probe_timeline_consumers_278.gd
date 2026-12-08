@@ -89,6 +89,23 @@ func _run() -> void:
 		"vault slide_seconds=%.3f authored=%.3f" % [got_vault, vault_len])
 	vault.queue_free()
 
+	# Ladder truck: BP_LadderTruckA_C LadderExtensionTimeline is 5.0 s
+	# (Extension 0 -> 1). The node reads it on _ready.
+	var ladder_scr: GDScript = load("res://src/interact/ladder_truck.gd") as GDScript
+	var gd2: Node = root.get_node_or_null("/root/GameData")
+	var ladder_len: float = float(gd2.call("get_timeline_duration", "BP_LadderTruckA_C")) if gd2 != null else -1.0
+	_check(is_equal_approx(ladder_len, 5.0), "payload carries the authored ladder extension timeline (5.0 s)",
+		"ladder authored length=%.3f (want 5.0)" % ladder_len)
+	if ladder_scr != null:
+		var ladder: Node3D = ladder_scr.new() as Node3D
+		root.add_child(ladder)
+		await process_frame
+		var got_ladder: float = float(ladder.get("timeline_duration_s"))
+		_check(is_equal_approx(got_ladder, ladder_len),
+			"ladder_truck.timeline_duration_s comes from the authored timeline (%.3f)" % got_ladder,
+			"ladder duration=%.3f authored=%.3f" % [got_ladder, ladder_len])
+		ladder.queue_free()
+
 	# The fallback must still exist for a class with no authored timeline.
 	var none_len: float = _authored_length("BP_NotARealDevice_C")
 	_check(none_len < 0.0, "unknown class has no authored timeline (fallback path stays reachable)",

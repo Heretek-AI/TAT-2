@@ -67,6 +67,11 @@ var actor_name: String = ""
 var extension_m: float = EXTENSION_DEFAULT_M
 var extended: bool = false
 var timeline_alpha: float = 0.0
+## #278: authored extension duration. `BP_LadderTruckA_C`'s
+## LadderExtensionTimeline is 5.0 s (Extension 0 -> 1, WheelRot 0 -> 360 over
+## 1.666 s), which is what TIMELINE_DURATION_S already documents; the variable
+## lets the payload win if a future extract changes it.
+var timeline_duration_s: float = TIMELINE_DURATION_S
 var toggle_count: int = 0
 
 var _elapsed: float = 0.0
@@ -91,6 +96,14 @@ func setup(p_actor_name: String, p_extension_m: float) -> void:
 
 
 func _ready() -> void:
+	# #278: prefer the authored TimelineComponent length over the constant.
+	var gd: Node = get_node_or_null("/root/GameData")
+	if gd != null and gd.has_method("get_timeline_duration"):
+		# The authored record serialises length 0 and carries the 5.0 s span in
+		# its Extension key times, so the resolver uses max key time.
+		var authored: float = float(gd.call("get_timeline_duration", "BP_LadderTruckA_C"))
+		if authored > 0.0:
+			timeline_duration_s = authored
 	add_to_group("interactables")
 	add_to_group("ladder_truck")
 	collision_layer = 0
@@ -164,7 +177,7 @@ func get_toggle_count() -> int:
 
 
 func wheel_degrees_at(elapsed: float) -> float:
-	var t: float = clampf(elapsed, 0.0, TIMELINE_DURATION_S)
+	var t: float = clampf(elapsed, 0.0, timeline_duration_s)
 	if t <= WHEEL_KEYS[0].x:
 		return WHEEL_KEYS[0].y
 	for i: int in range(1, WHEEL_KEYS.size()):
@@ -203,15 +216,15 @@ func _process(delta: float) -> void:
 		return
 	_elapsed += delta * float(_dir)
 	var done: bool = false
-	if _elapsed >= TIMELINE_DURATION_S:
-		_elapsed = TIMELINE_DURATION_S
+	if _elapsed >= timeline_duration_s:
+		_elapsed = timeline_duration_s
 		done = true
 	elif _elapsed <= 0.0:
 		_elapsed = 0.0
 		done = true
 	timeline_alpha = lerpf(
 		EXTENSION_FROM, EXTENSION_TO,
-		smoothstep(0.0, 1.0, _elapsed / TIMELINE_DURATION_S)
+		smoothstep(0.0, 1.0, _elapsed / timeline_duration_s)
 	)
 	set_meta("timeline_alpha", timeline_alpha)
 	set_meta("wheel_degrees", wheel_degrees_at(_elapsed))

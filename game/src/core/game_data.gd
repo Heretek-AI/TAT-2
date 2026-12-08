@@ -190,6 +190,31 @@ func _load_timelines() -> void:
 		timelines_census = cen as Dictionary
 
 
+## Effective authored duration for one Blueprint class, in seconds, or 0.0 when
+## the class has no timeline. `length` is used when the author set it; a
+## LengthMode-driven timeline serialises length 0 and puts the real span in its
+## key times (BP_LadderTruckA_C: Extension 0 -> 1 at t=5.0), so the maximum key
+## time is the fallback.
+func get_timeline_duration(cls: String) -> float:
+	var best: float = 0.0
+	for rec_v: Variant in get_timelines(cls):
+		if not (rec_v is Dictionary):
+			continue
+		var rec: Dictionary = rec_v as Dictionary
+		var length: float = float(rec.get("length", 0.0))
+		if length > best:
+			best = length
+		for tr_v: Variant in (rec.get("tracks", []) as Array):
+			if not (tr_v is Dictionary):
+				continue
+			for k_v: Variant in ((tr_v as Dictionary).get("keys", []) as Array):
+				if k_v is Dictionary:
+					var t: float = float((k_v as Dictionary).get("t", 0.0))
+					if t > best:
+						best = t
+	return best
+
+
 ## Authored timelines for one Blueprint class (e.g. "BP_ChestTrunk_C").
 func get_timelines(bp_class: String) -> Array:
 	var v: Variant = timelines.get(bp_class, null)

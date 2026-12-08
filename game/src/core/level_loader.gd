@@ -8109,6 +8109,47 @@ func _store_level_extras(acc: Dictionary, ctx: Dictionary) -> void:
 ##      measured mask table says it is a soft mask (`sprite_masks.gd`).
 ##   5. Culling: one MultiMesh per (system, 32 m XZ chunk), each registered with
 ##      `level_niagara_culler.gd`, so instances beyond 60 m stop drawing.
+## #279/#446: the ONE place that decides a placement's per-instance size.
+##
+## Precedence, authored first:
+##   1. `User.Scale`  - UE centimetre pair (or vector) -> absolute size.
+##   2. `User.SpriteSize` - single float, UE centimetres (PORT_DECISION: the
+##      fairy fleet's 40 reads as 40 cm) -> absolute size. It MUST be consulted
+##      before the complexity-class band, or a placement carrying it would be
+##      sized by a guess.
+##   3. `User.SpriteScaleMultiply` - dimensionless multiplier on whatever step 1
+##      or 2 resolved; on its own it also marks the size absolute.
+##   4. no user size -> `abs = false`, and the caller uses the catalogue's
+##      guessed base-size band (PORT_DECISION guessed size).
+## Pure so the precedence is testable rather than pinned by reading source.
+static func niagara_instance_size(params: Dictionary) -> Dictionary:
+	var user_scale := Vector2.ONE
+	var abs_scale: bool = false
+	var us_v: Variant = params.get("Scale", null)
+	if us_v is Vector2:
+		var us: Vector2 = us_v as Vector2
+		user_scale = Vector2(maxf(us.x * 0.01, 0.01), maxf(us.y * 0.01, 0.01))
+		abs_scale = true
+	elif us_v is Vector3:
+		var us3: Vector3 = us_v as Vector3
+		user_scale = Vector2(maxf(us3.x * 0.01, 0.01), maxf(us3.y * 0.01, 0.01))
+		abs_scale = true
+	elif us_v is float:
+		user_scale = Vector2(maxf(float(us_v), 0.01), maxf(float(us_v), 0.01))
+	else:
+		var ss_v: Variant = params.get("SpriteSize", null)
+		if ss_v is float or ss_v is int:
+			var ss_f: float = maxf(float(ss_v) * 0.01, 0.01)
+			user_scale = Vector2(ss_f, ss_f)
+			abs_scale = true
+	var ssm_v: Variant = params.get("SpriteScaleMultiply", null)
+	if ssm_v is float or ssm_v is int:
+		var ssm_f: float = maxf(float(ssm_v), 0.01)
+		user_scale *= ssm_f
+		abs_scale = true
+	return {"scale": user_scale, "abs": abs_scale}
+
+
 func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	var parent: Node = ctx.get("parent") as Node
 	if parent == null:
@@ -8193,30 +8234,9 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# UE centimetres like Scale when Scale is absent (PORT_DECISION), and
 		# `User.SpriteScaleMultiply` (dimensionless, loot glint 1.1) multiplies
 		# whatever the size resolved to. Both are enumerated in PARAM_STATUS.
-		var user_scale := Vector2.ONE
-		var abs_scale: bool = false
-		var us_v: Variant = params.get("Scale", null)
-		if us_v is Vector2:
-			var us: Vector2 = us_v as Vector2
-			user_scale = Vector2(maxf(us.x * 0.01, 0.01), maxf(us.y * 0.01, 0.01))
-			abs_scale = true
-		elif us_v is Vector3:
-			var us3: Vector3 = us_v as Vector3
-			user_scale = Vector2(maxf(us3.x * 0.01, 0.01), maxf(us3.y * 0.01, 0.01))
-			abs_scale = true
-		elif us_v is float:
-			user_scale = Vector2(maxf(float(us_v), 0.01), maxf(float(us_v), 0.01))
-		else:
-			var ss_v: Variant = params.get("SpriteSize", null)
-			if ss_v is float or ss_v is int:
-				var ss_f: float = maxf(float(ss_v) * 0.01, 0.01)
-				user_scale = Vector2(ss_f, ss_f)
-				abs_scale = true
-		var ssm_v: Variant = params.get("SpriteScaleMultiply", null)
-		if ssm_v is float or ssm_v is int:
-			var ssm_f: float = maxf(float(ssm_v), 0.01)
-			user_scale *= ssm_f
-			abs_scale = true
+		var size_decision: Dictionary = niagara_instance_size(params)
+		var user_scale: Vector2 = size_decision["scale"] as Vector2
+		var abs_scale: bool = bool(size_decision["abs"])
 		var tint := Color(1.0, 1.0, 1.0, 1.0)
 		var pc: Color = _niagara_param_colour(params)
 		if pc.a > 0.0:

@@ -201,6 +201,22 @@ func _run() -> void:
 		"alarm raised=%s lamp spotted=%s" % [str(alarm_ok), str(lamp_spotted_ok)]
 	)
 
+	# #36/#38: aiming at a depressed close target pitches ONLY the head
+	# pivot; the device node rotation.z stays 0 (base stays vertical).
+	# Drive the aim seam directly: acquisition FOV would (correctly) reject a
+	# 55 deg-depressed first sighting, but tracked targets reach this pitch
+	# as they close in (the #36 video geometry).
+	turret.call("_aim_at", (turret as Node3D).global_position + Vector3(1.2, -1.7, 0.0))
+	var pivot: Node = turret.get_node_or_null("HeadPivot")
+	var pitch_ok: bool = pivot != null
+	if pitch_ok:
+		var pz: float = (pivot as Node3D).rotation.z
+		pitch_ok = absf((turret as Node3D).rotation.z) < 0.001 and pz < -0.05 and pz >= -0.80
+	_check(
+		pitch_ok,
+		"head-pivot pitch only node_z=%.3f pivot_z=%.3f" % [(turret as Node3D).rotation.z, (pivot as Node3D).rotation.z if pivot != null else 999.0]
+	)
+
 	# 8-9. Projectile: authored shaft mesh + override material on every
 	# surface (authored MI via the live loader).
 	var proj: Node = turret.get("last_projectile") as Node

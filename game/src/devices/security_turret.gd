@@ -162,6 +162,10 @@ var _cone_mat: ShaderMaterial = null
 ## crimson alert shift alongside _alarm_hold/alarm_raised).
 var _tracking: bool = false
 var _head: Node3D = null
+## #36/#38: pitch lives on this pivot (at the head swivel centre), never on
+## the device node. The node carries yaw only, so the base/skirt stay
+## vertical while the gun elevates about the head (reference KF050/KF051).
+var _head_pivot: Node3D = null
 ## Adopted authored head provenance (device_layer._adopt_turret_heads reparents
 ## the loader's per-instance SM_TurretHead under this device). Stored so
 ## release_turret_head() can hand it back on teardown (mirror of the beam-card
@@ -396,6 +400,34 @@ func _sync_cone_geometry() -> void:
 ## per-instance mesh is present: free-standing turrets and post-release
 ## devices). Shared by _build() and release_turret_head() so both paths
 ## resolve the same authored mesh. Null-safe when the media is absent.
+## #36/#38: parent the visible head under a pitch pivot placed at the head's
+## own origin, preserving its world transform. The pivot rotates about the
+## head centre (gun elevation), so the housing never swings through the base
+## about the ground origin the way node-level pitch did.
+func _parent_head_under_pivot(head: Node3D) -> void:
+	if head == null or not is_instance_valid(head):
+		return
+	if _head_pivot == null or not is_instance_valid(_head_pivot):
+		_head_pivot = Node3D.new()
+		_head_pivot.name = "HeadPivot"
+		add_child(_head_pivot)
+	if not is_inside_tree():
+		return
+	var head_global: Transform3D = head.global_transform
+	_head_pivot.global_transform = Transform3D(Basis.IDENTITY, head_global.origin)
+	# The lens lamp rides the head: keep it with the pitching gun.
+	if _lamp != null and is_instance_valid(_lamp) and _lamp.get_parent() == self:
+		var lamp_global: Transform3D = _lamp.global_transform
+		remove_child(_lamp)
+		_head_pivot.add_child(_lamp)
+		_lamp.global_transform = lamp_global
+	if head.get_parent() != _head_pivot:
+		if head.get_parent() != null:
+			head.get_parent().remove_child(head)
+		_head_pivot.add_child(head)
+		head.global_transform = head_global
+
+
 func _ensure_fallback_head() -> void:
 	if _head != null and is_instance_valid(_head):
 		return
@@ -408,6 +440,7 @@ func _ensure_fallback_head() -> void:
 		_head = head_inst as Node3D
 		_head.name = "TurretHead"
 		add_child(_head)
+		_parent_head_under_pivot(_head)
 
 
 func set_player(p: Node3D) -> void:
@@ -585,6 +618,7 @@ func adopt_turret_head(head: Node3D) -> void:
 	_head = head
 	_head.name = "TurretHead"
 	_head_adopted = true
+	_parent_head_under_pivot(_head)
 
 
 ## Hand the adopted authored head back to the level batch (mirror of the
@@ -596,6 +630,19 @@ func release_turret_head() -> void:
 	_head_adopted = false
 	var head: Node3D = _head
 	_head = null
+	# #36: the pitch pivot dies with the adoption; the fallback head rebuilds
+	# a fresh one. Detach the head FIRST (freeing the pivot would cascade to
+	# it), then free the pivot. The lamp returns to the node with the head out.
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		if head != null and is_instance_valid(head) and head.get_parent() == _head_pivot:
+			_head_pivot.remove_child(head)
+		if _lamp != null and is_instance_valid(_lamp) and _lamp.get_parent() == _head_pivot:
+			var lamp_global0: Transform3D = _lamp.global_transform
+			_head_pivot.remove_child(_lamp)
+			add_child(_lamp)
+			_lamp.global_transform = lamp_global0
+		_head_pivot.free()
+		_head_pivot = null
 	var home: Node = _head_original_parent
 	_head_original_parent = null
 	var base_xform: Transform3D = _head_base_xform
@@ -616,11 +663,14 @@ func has_turret_head() -> bool:
 
 
 func forward_direction() -> Vector3:
-	# The sweep/tracking angle lives on the node rotation (written by tick via
-	# _apply_sweep/_aim_at), so forward is the node +X. _swivel_offset_rad()
-	# is the sweep SOURCE _apply_sweep() writes; adding it here as well would
-	# double-apply once the node carries the angle.
-	var fwd: Vector3 = global_transform.basis.x
+	# Yaw lives on the node; gun elevation lives on the head pivot (#36/#38),
+	# so forward is the pivot +X when a head is parented, else the node +X.
+	# _swivel_offset_rad() is the sweep SOURCE _apply_sweep() writes; adding
+	# it here as well would double-apply.
+	var src: Transform3D = global_transform
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		src = _head_pivot.global_transform
+	var fwd: Vector3 = src.basis.x
 	return fwd.normalized() if fwd.length_squared() > 0.5 else Vector3.RIGHT
 
 
@@ -682,6 +732,13 @@ func _apply_sweep(delta: float) -> void:
 	else:
 		rotation.y = target_yaw
 		_resume_t = swivel_reset_seconds
+	# Patrol pose is level: ease any tracking elevation back out (#36).
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		if _resume_t < swivel_reset_seconds:
+			var eased: float = lerpf(_head_pivot.rotation.z, 0.0, clampf(delta * 3.0, 0.0, 1.0))
+			_head_pivot.rotation = Vector3(0.0, 0.0, eased)
+		else:
+			_head_pivot.rotation = Vector3.ZERO
 	_update_spot_aim()
 
 
@@ -689,25 +746,40 @@ func _apply_sweep(delta: float) -> void:
 ## clamped to the authored sweep arc (a 360 variant rotates freely). The 30
 ## deg off-axis re-acquisition in #94 works because the gun follows the
 ## player back inside the 15 deg half-FOV instead of staring dead-ahead.
+## #36/#38: gun elevation clamp. The reference turret never pitches its
+## body; the head gun elevates modestly about its swivel centre. 45 deg
+## covers point-blank depression without swinging the housing through the
+## base (the #370 node-pitch failure this replaces).
+const HEAD_PITCH_CLAMP_RAD: float = 0.7853981853071796
+
+
 func _aim_at(point: Vector3) -> void:
 	var to: Vector3 = point - global_position
 	if to.length_squared() < 0.000001:
 		return
-	# #370: preserve vertical pitch. The gun's forward is local +X; in the
-	# node Euler order (YXZ) rotation.z tilts +X toward +Y, so pitch =
-	# asin(dir.y) aims the gun/spot at elevated or depressed targets
-	# instead of flattening every engagement to the horizontal plane.
-	var pitch: float = asin(clampf(to.y / to.length(), -1.0, 1.0))
+	# Pitch = asin(dir.y) aims the gun at elevated/depressed targets, but it
+	# is applied to the HEAD PIVOT only (#36/#38): the device node carries
+	# yaw alone so base/skirt/legs stay vertical (KF050/KF051).
+	var pitch: float = clampf(
+		asin(clampf(to.y / to.length(), -1.0, 1.0)),
+		-HEAD_PITCH_CLAMP_RAD, HEAD_PITCH_CLAMP_RAD)
 	to.y = 0.0
 	if to.length_squared() < 0.000001:
 		# Target (near-)directly overhead/underfoot: keep the last yaw,
-		# apply the near-vertical pitch only.
-		rotation.z = pitch
+		# apply the gun pitch only.
+		_apply_head_pitch(pitch)
 		_update_spot_aim()
 		return
 	rotation.y = _clamp_sweep_yaw(atan2(-to.z, to.x))
-	rotation.z = pitch
+	_apply_head_pitch(pitch)
 	_update_spot_aim()
+
+
+func _apply_head_pitch(pitch: float) -> void:
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		# Full-vector set: the pivot's local Euler may carry a yaw-compensation
+		# residue from adoption; pitch must be the only local rotation.
+		_head_pivot.rotation = Vector3(0.0, 0.0, pitch)
 
 
 func _update_spot_aim() -> void:
@@ -718,7 +790,13 @@ func _update_spot_aim() -> void:
 		fwd = Vector3.RIGHT
 	fwd = fwd.normalized()
 	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
-	var muzzle: Vector3 = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
+	# #36/#39: the muzzle sits on the pitching head, not the node origin, so
+	# the spot/cone apex tracks the gun instead of stranding at the base.
+	var muzzle: Vector3
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		muzzle = _head_pivot.global_transform * SPOT_OFFSET_M
+	else:
+		muzzle = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
 	_spot.global_transform = Transform3D(Basis.looking_at(fwd, up), muzzle)
 	# Lane C1: lay the volumetric cone along the same aim (cylinder local +Y
 	# is fwd; the wide top radius sits at range, the narrow bottom tip at the

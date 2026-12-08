@@ -486,8 +486,11 @@ func _run() -> void:
 	var spawned: int = int(layer.call("spawn_for_map", "guildhall", null, 1))
 	var total_shards: int = int(layer.get("ward_shards_total"))
 	var adopted_shards: int = int(layer.get("ward_shards_adopted"))
-	_check(spawned == 900 and int(layer.call("family_count", "ward_blocker")) == 36,
-		"device census unchanged: 900 devices (#367 dedup), 36 ward blockers",
+	# #42: one exact-duplicate turret record (BP_SecurityTurret_C_186, 0.05 m
+	# from _184, identical basis/class) is now deduped in device_layer:
+	# 900 authored records -> 899 spawned.
+	_check(spawned == 899 and int(layer.call("family_count", "ward_blocker")) == 36,
+		"device census: 899 devices (#367 vault + #42 turret dedup), 36 ward blockers",
 		"spawned=%d ward_blocker=%d" % [spawned, int(layer.call("family_count", "ward_blocker"))])
 	_check(total_shards == expected_shards and adopted_shards == total_shards,
 		"device layer pairs every loaded shard: %d/%d" % [adopted_shards, expected_shards],

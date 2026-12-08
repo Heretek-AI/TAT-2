@@ -218,6 +218,11 @@ func tick(delta: float) -> void:
 		if _seen_seconds <= 0.0:
 			if _alarmed:
 				_stop_alarm_loop()
+				# #55: clear the alarm flash with the alarm state. Leaving it
+				# visible stranded a bare red sphere at the eye forever after
+				# the first alarm (only reset_alarm()/death hid it).
+				if _flash != null and is_instance_valid(_flash):
+					_flash.visible = false
 			_alarmed = false
 
 
@@ -329,6 +334,7 @@ func _exit_tree() -> void:
 
 func _flash_alarm() -> void:
 	if _flash != null and is_instance_valid(_flash):
+		_flash.visible = true
 		return
 	_flash = MeshInstance3D.new()
 	_flash.name = "AlarmFlash"

@@ -37,12 +37,19 @@ extends RefCounted
 ## the record that already reached the listener (`heard_tag`, `stim_tag`), not a
 ## bound StateTree parameter bag.
 
-## The one live emitter: `guard_ai._hear()` (NoiseBus `noise_record_emitted`).
+## Live emitters, each backed by a real state transition (never a test hook).
 const STIM_CHANGE: String = "StateTreeEvent.StimChange"
+## #442: pushed by `guard_ai._combat_role()` when the authored reaction-role
+## claim actually changes this guard's role (ReactionRoles.claim_combat).
+const REACTION_ROLE_CHANGE: String = "StateTreeEvent.ReactionRoleChange"
+## #442: pushed by `guard_ai._release_combat_role()` when a held role ends.
+const REACTION_EVENT_END: String = "StateTreeEvent.ReactionEventEnd"
 
 ## tag -> the live port path that pushes it. One entry per measured emitter.
 const EMITTERS: Dictionary = {
 	STIM_CHANGE: "guard_ai._hear (NoiseBus hearing record, after the heard-by/query/range/occlusion filters) -- PORT INFERENCE, see the header",
+	REACTION_ROLE_CHANGE: "guard_ai._combat_role (ReactionRoles.claim_combat returned a different role than the guard held)",
+	REACTION_EVENT_END: "guard_ai._release_combat_role (a held combat role is released)",
 }
 
 

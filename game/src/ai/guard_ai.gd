@@ -1843,13 +1843,36 @@ func _has_live_chaser_claim(player: CharacterBody3D) -> bool:
 ## with a 5 s registration grace, RangedAttack as the default role).
 func _combat_role(player: CharacterBody3D, wants_chaser: bool) -> String:
 	var key: String = "combat:%d" % player.get_instance_id()
+	var previous: String = combat_role
 	combat_role = ReactionRoles.claim_combat(key, get_instance_id(), Time.get_ticks_msec(), wants_chaser)
+	# #442: a claim that actually changed this guard's authored reaction role is
+	# the ReactionRoleChange event the trees gate on (6 gates in the payload).
+	if combat_role != previous:
+		_st_push(StateTreeEvents.REACTION_ROLE_CHANGE, {
+			"role": combat_role,
+			"previous": previous,
+			"target": key,
+		})
 	return combat_role
 
 
 func _release_combat_role() -> void:
+	var previous_role: String = combat_role
 	combat_role = ""
 	ReactionRoles.release_combat(get_instance_id())
+	# #442: the authored ReactionEventEnd fires when the reaction ends.
+	if previous_role != "":
+		_st_push(StateTreeEvents.REACTION_EVENT_END, {"role": previous_role})
+
+
+## #442: push one authored StateTree event from a real state transition.
+## Silent when the shadow runner is off (the shipped default) — the event bus is
+## a no-op, never a synthetic test hook. Registered emitters live in
+## `src/ai/statetree/events.gd` (EMITTERS) so the census stays honest.
+func _st_push(tag: String, payload: Dictionary = {}) -> void:
+	if _st_shadow == null or tag == "":
+		return
+	_st_shadow.push_event(tag, payload)
 
 
 ## Fire one authored ranged attack: damage from the distance curve, accuracy

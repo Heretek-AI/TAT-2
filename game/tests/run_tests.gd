@@ -8273,6 +8273,7 @@ func _initialize() -> void:
 		["218", "#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 122/170 records, 65 modifier rows) + GameData consumer", "res://tests/probe_abilities_440.gd", "ABILITIES_440_SUMMARY: fails=0"],
 		["219", "#441 UMG tree census + dispositions (225 layouts, 1,982 widgets) + 66 consumable layouts built by umg_layout_builder", "res://tests/probe_umg_441.gd", "UMG_441_SUMMARY: fails=0"],
 		["220", "#434 guard concurrency cap is a recorded PORT_DECISION (116 authored spawners, 113 eligible Novice, no authored cap)", "res://tests/probe_guard_cap_434.gd", "GUARD_CAP_434_SUMMARY: fails=0"],
+		["221", "#442 AI StateTree event bus: 3 of 17 authored tags emitted from real transitions (StimChange, ReactionRoleChange, ReactionEventEnd)", "res://tests/probe_ai_events_442.gd", "AI_EVENTS_442_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

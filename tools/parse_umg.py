@@ -548,7 +548,10 @@ def main() -> int:
         "reference_only": reference,
         "widget_types": len({t for d in dispositions.values() for t in d.get("widget_types", [])}),
     }
-    dispo_path = out / "layout_dispositions.json"
+    # Keep the census OUT of the layouts tree: producer tests count every
+    # JSON under ui/layouts/ as a layout (225), so a sibling file would read as
+    # a 226th layout.
+    dispo_path = out.parent / "layout_dispositions.json"
     dispo_path.write_text(
         json.dumps(
             {

@@ -14,7 +14,7 @@ extends SceneTree
 ## Run: tools/godot --headless --path game --script res://tests/probe_umg_441.gd
 
 const LAYOUTS_DIR := "res://data/generated/ui/layouts"
-const DISPOSITIONS := "res://data/generated/ui/layouts/layout_dispositions.json"
+const DISPOSITIONS := "res://data/generated/ui/layout_dispositions.json"
 const Builder := preload("res://src/ui/umg_layout_builder.gd")
 
 var fails: int = 0

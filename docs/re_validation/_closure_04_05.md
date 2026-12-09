@@ -5,9 +5,12 @@
   04-50/04-61 + PARTIAL 04-9/04-29/04-37/04-58; `docs/re_validation/05_player_gadgets.md`
   STILL_UNVERIFIED 05-14/05-18/05-33 + PARTIAL 05-15.
 - **Leaves:** 2 Depth-2 leaves dispatched (A: 04 legs, B: 05 legs) but lagged past the
-  Depth-0 deadline; lead self-completed every leg below via live grep/read this turn
-  (honest status: leaf attribution = lead-verified, not leaf-returned). 04-50 legacy
-  binary inspection re-run firsthand by lead (`/tmp/...` paths below are the RE workspace).
+  Depth-0 deadline; lead self-completed every leg below via live grep/read this turn.
+  Leaf B returned AFTER first write — its evidence is incorporated as the
+  `## Leaf-B addendum (late return, superseding)` section below (05-14 census and
+  05-18 native-struct legs superseded there). Leaf A had not returned at addendum time;
+  04 legs remain lead-verified only. 04-50 legacy binary inspection re-run firsthand by
+  lead (`/tmp/...` paths below are the RE workspace).
 - Format: `XX-<num>[leg]` — `path:start-end` | VERDICT | Godot 1 line | UE/proof | Action.
 
 ## 04-50 M_Sky (`M_Sky.uasset`/`M_Sky.uexp`, two dump routes)
@@ -280,3 +283,66 @@
   (05-14, needs raw CDO byte/native EffectSet code); native sliding settings
   (05-18); native player MaxStepHeight default (05-33).
 - Gates/tests run: **none** (read-only; no make/Godot/CI/GPU). Runtime behaviour not verified.
+
+## Leaf-B addendum (late return, superseding — 05 legs only)
+
+Leaf-B evidence below supersedes the lead self-completed 05-14/05-18/05-33/05-15 legs
+where they conflict; lead legs above remain as the contemporaneous record. Verdicts
+agree on all four tickets; corrections are census counts and the 05-18 native source.
+
+- `05-14[census-supersede]` — GE_*-named CDO census **n=59: both=8, policy-only=19,
+  magnitude-only=6, neither=26** (`grep -rIl DurationPolicy` = 27 files,
+  `DurationMagnitude` = 14 files over `Effects/`+`Abilities/GE_*.json`). Lead's
+  98-file/65-neither count above (all `*.json` incl. components/non-GE) and prior
+  report's n=22 are BOTH superseded by this GE_*-only census. Magnitude-only 6 =
+  `GE_Takedown_DealLethalDamage` (0.1, native parent), **GE_Nisha (30.0, native
+  parent)**, + 4 DoT children (`GE_DamageOverTime_Burn_{Heavy,Light}` →
+  Super `GE_DamageOverTime_BaseBurn_C` HasDuration @ `…/Burn/GE_DamageOverTime_BaseBurn.json:72`;
+  `GE_DamageOverTime_Poison{Heavy,Light}` → `…_BasePoison_C` HasDuration @ `:72`).
+  Inheritance escape hatch does NOT apply to Nisha (no BP parent). Mirror proof:
+  sibling `GE_Player_Traits.json:34` serializes `"DurationPolicy":
+  "EGameplayEffectDurationType::Infinite"` explicitly (same folder/parentage).
+  Tag fields (`OngoingTagRequirements|GrantTags|InheritableOwnedTagsContainer`) = 0
+  hits in all 3 key GEs; ubergraph = 0 hits in all 3 files. Referrers = exactly 6
+  files (3 GEs + 3 EffectSets); EffectSet entries carry only `[Effect,
+  UseCustomStackCount, StackCount, UseRequirements, Requirements]` — no duration
+  field. `BP_Player_Thief_Spider.json:200-207` `InitialEffectSets=[StartingStats_Player,
+  PlayerCharacterB, RegenHealth]`, Chameleon `:197-204` with PlayerCharacterA,
+  `BP_Player_Base.json:1900-1903` `[StartingStats_Player, null, RegenHealth]`.
+  **Exactly missing dump:** `Default__GameplayEffect` CDO / `UGameplayEffect` ctor
+  initialiser + `OSEGameplayEffectSet` native apply semantics (+ Steam probe t>30s).
+- `05-18[native-struct]` — `tools/ue4ss/output/CXXHeaderDump/OSECore.hpp:1024-1030`
+  `struct FOSESlidingSettings { float BrakingDeceleration; float FrictionFactor;
+  bool AllowTurnInPlace; }` (size 0xC — **no speed/duration fields exist in the
+  struct at all**); `:3055,3059-3061` `UOSECharacterMovement` (`SlidingEnabled
+  // 0x0FCB`, `SlidingSettings // 0x0FCC`, `bIsSliding // 0x0FD8`); `TAT.hpp:8799`
+  `UTATCharacterMovement` adds NO slide fields. Methods `CanSlide/IsSliding/
+  GetSlidingSpeedMin/Max/OnStartSliding/OnStopSliding` (`OSECore.hpp:1645,1653,2102,
+  2114,3159,3174-3175`, signatures only). Exhaustive zero: `grep SlidingEnabled|
+  FOSESlidingSettings extracted/json/` = 0 hits; `SlidingSettings|SlidingSpeed|
+  SlideDuration` = 0 files; `BP_Player_Base.json:10596` CharMoveComp = 28 properties,
+  `SlidingEnabled present: False`; generated `character_movement.json` slide grep = 0.
+  `Status.Sliding` tag in 11 files (gate-consumed, never produced by a serialized
+  slide verb; e.g. `GA_Hotwire_Crank.json:1453` blocked-tags). **Exactly missing:**
+  `Default__UOSECharacterMovement` CDO export (ctor values for `SlidingEnabled` +
+  `SlidingSettings`) or Steam slide measurement.
+- `05-33[confirm+counts]` — Leaf-B re-verification agrees with lead REFUTED/TERMINAL
+  verdict and adds verbatim per-tree counts: `extracted/json` 1 hit (NPC 60.0,
+  owner `entry[75] CharMoveComp Type=TATCharacterAIMovement`, 12 props),
+  CXXHeaderDump 4 (layout), `game` 13 (comments/tests incl.
+  `test_traversal_routes.gd:25` pin), `extracted/raw` 4 (navmesh ini) + map-JSON
+  `AgentStepHeight=45.0` (`Guildhall_P.json:16435`, `OldManor_P.json:260283`,
+  `FTUE_P.json:9407`). Player CharMoveComps: Base 28 props 0×, Spider 0 props,
+  Chameleon 0, `BP_TATPlayerCharacter` 0. TAT overrides per-class (NPC AI=60.0), so
+  vanilla-UE 45 cm ctor default cannot be inferred for the player class.
+- `05-15[confirm]` — Leaf-B legs agree (VERIFIED_EXACT defaults / MISMATCH_CONFIRMED
+  availability / INVENTED_IN_PORT forced slithersap / CONFIRMED-CLEAN MovementAbility
+  seat) with DA line refs: Chameleon `DefaultLoadout=[Glamour:119, SmokeBomb:126]`,
+  Spider `[Zipwire:687, SmokeBomb:694]`; `AvailableLoadout` Chameleon `:72,81,90,99,108`
+  vs Spider `:640,649,658,667,676`; `MagicSlime` never in any `DefaultLoadout`,
+  `slither` = 0 hits in DA, `moth` = 0, characters = 2. Godot `MovementAbility` code
+  hits = 0 (3 comments: `thief_character.gd:9,505,1604`).
+
+**Addendum counts:** Leaf-B legs do not change ticket verdicts; they correct the
+05-14 census (n=59 GE_*-only) and add the 05-18 native-struct source. No gate run;
+runtime behaviour not verified.

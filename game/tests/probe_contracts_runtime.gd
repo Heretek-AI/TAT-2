@@ -546,6 +546,10 @@ func _stage_run(stashed: int, carried_value: int, run_id: String, phase: String,
 	_gs.set("carried_loot", carried)
 	_gs.set("carried_tracking_active", true)
 	_gs.set("loot_value", stashed + carried_value)
+	# Sprint Wave-3 W2 (audit 07 #14): stage the gross Original counter the
+	# way live pickups do (add_loot advances it); post-match Original
+	# reads gross_ever_collected, never the carried counter.
+	_gs.set("gross_ever_collected", stashed + carried_value)
 	_gs.set("loot_goal", 0)
 	_gs.set("loot_needed", 0)
 	var empty_objectives: Array[Dictionary] = []

@@ -1587,7 +1587,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		_do_dodge()
 	elif event.is_action_pressed("secondary_action"):
 		if carried_prop != null:
-			drop_carried_prop()
+			# Sprint Wave-3 W2 (audit 07 P1 #19): a carried bottle prop is
+			# THROWN by secondary_action (the authored throwable verb), not
+			# merely dropped -- the old code dropped it, and _throw_bottle
+			# required charges["bottle"] > 0, so the only bottle on the map
+			# was unthrowable. Other carried props still drop.
+			if _is_carried_bottle():
+				_throw_carried_bottle()
+			else:
+				drop_carried_prop()
 		elif int(charges.get("bottle", 0)) > 0:
 			_throw_bottle()
 	elif event.is_action_released("primary_action"):
@@ -4220,6 +4228,46 @@ func pickup_prop(prop: Node) -> bool:
 ## space, so dropping the raw anchor position floats the prop mid-air
 ## (INF-L03); a downward world ray lands it on the first walkable surface.
 ## Bottle charges are untouched: throw resumes once nothing is carried.
+
+## True when the carried prop is a throwable bottle pickup (world_pickup
+## THROWABLE kind). Grants use the same authored +1 rate; carrying does
+## not consume a bottle charge (the prop IS the charge).
+func _is_carried_bottle() -> bool:
+	if carried_prop == null or not is_instance_valid(carried_prop):
+		return false
+	if carried_prop.has_meta("pickup_kind"):
+		return str(carried_prop.get_meta("pickup_kind")) == "throwable"
+	var kind_v: Variant = carried_prop.get("kind")
+	return kind_v is int and int(kind_v) == 0 # Kind.THROWABLE == 0
+
+
+## Throw the physically carried bottle prop (W2): detach, restore
+## collision, launch via ThrownBottle, grant nothing extra.
+func _throw_carried_bottle() -> void:
+	var prop3d: Node3D = carried_prop
+	carried_prop = null
+	if prop3d.get_parent() != null:
+		prop3d.get_parent().remove_child(prop3d)
+	if prop3d is CollisionObject3D:
+		(prop3d as CollisionObject3D).collision_layer = _carried_prev_layer
+		(prop3d as CollisionObject3D).collision_mask = _carried_prev_mask
+	if _carried_prev_parent != null and is_instance_valid(_carried_prev_parent):
+		_carried_prev_parent.add_child(prop3d)
+	elif get_parent() != null:
+		get_parent().add_child(prop3d)
+	else:
+		add_child(prop3d)
+	var origin: Vector3 = global_position + Vector3.UP * 1.3
+	var fwd: Vector3 = -global_transform.basis.z
+	if cam != null:
+		fwd = -cam.global_transform.basis.z
+		origin = cam.global_position + fwd * 0.6
+	ThrownBottleScript.throw_from(get_parent() if get_parent() != null else self, origin, fwd, self)
+	if is_instance_valid(prop3d):
+		prop3d.queue_free()
+	tool_used.emit("bottle", int(charges.get("bottle", 0)))
+
+
 func drop_carried_prop() -> void:
 	if carried_prop == null or not is_instance_valid(carried_prop):
 		carried_prop = null

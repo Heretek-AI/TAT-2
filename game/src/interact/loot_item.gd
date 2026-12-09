@@ -8,6 +8,8 @@ extends Area3D
 ## Sprint Wave-3 W2 (audit 07 #15): authored ETATLootType for quest rows
 ## (MajorLoot/MinorLoot; no Quest member). Drives slot cost.
 @export var authored_loot_type: String = ""
+## W2: authored-large props kept at authored scale (never downscaled).
+var prop_scale_kept_large: int = 0
 ## Real loot-actor GLB (res://assets/ue/...glb from loot_actors.json). Empty
 ## keeps the legacy calling-card/note mesh (quest fallback path).
 @export var mesh_path: String = ""
@@ -246,9 +248,9 @@ func _authored_label_visible() -> bool:
 
 
 ## Authored GLB units vary per asset: keep scale 1.0 when the assembled prop
-## already reads as a hand prop (max dimension 0.08-1.6 m); otherwise rescale
-## uniformly so the max dimension hits the tier target (minor 0.35 m, major
-## 0.55 m, quest 0.45 m). Deterministic; never a random scale.
+## already reads as a hand prop (max dimension >= 0.08 m); tiny props grow
+## to the tier target (minor 0.35 m, major 0.55 m, quest 0.45 m). Large
+## authored props are NEVER downscaled (W2 audit 07 #18).
 func _fit_prop_scale(inst: Node) -> void:
 	var boxes: Array = []
 	_collect_mesh_boxes(inst, Transform3D.IDENTITY, boxes)
@@ -258,7 +260,12 @@ func _fit_prop_scale(inst: Node) -> void:
 	for i in range(1, boxes.size()):
 		box = box.merge(boxes[i] as AABB)
 	var max_dim: float = maxf(box.size.x, maxf(box.size.y, box.size.z))
-	if max_dim < 0.08 or max_dim > 1.6:
+	# Sprint Wave-3 W2 (audit 07 P1 #18): NEVER shrink authored props.
+	# The old fit shrank any GLB outside 0.08-1.6 m to 0.35/0.45/0.55 m,
+	# so large authored relics (throne, painting) rendered at hand-prop
+	# size. Tiny props still grow to the tier target; large props keep
+	# their authored scale (compensated: no downscale, counted below).
+	if max_dim < 0.08:
 		var target := 0.45
 		if loot_tier == "minor":
 			target = 0.35
@@ -267,6 +274,8 @@ func _fit_prop_scale(inst: Node) -> void:
 		if max_dim > 0.0001:
 			var s: float = target / max_dim
 			inst.scale = Vector3(s, s, s)
+	elif max_dim > 1.6:
+		prop_scale_kept_large += 1
 
 
 func _collect_mesh_boxes(n: Node, parent_tr: Transform3D, boxes: Array) -> void:

@@ -185,10 +185,10 @@
    "fails": 0
   },
   "probe_den_ui": {
-   "checks": 11
+   "checks": 13
   },
   "probe_den_window": {
-   "checks": 44
+   "checks": 45
   },
   "probe_device_meshes": {
    "actors": 229,
@@ -286,7 +286,7 @@
    "fails": 0
   },
   "test_capture_p5_filter": {
-   "checks": 11
+   "checks": 12
   },
   "test_gc_break_trigger": {
    "checks": 21,

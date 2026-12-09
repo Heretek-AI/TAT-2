@@ -256,10 +256,36 @@ def read_lines(path: pathlib.Path, rev: str) -> list[str]:
     return path.read_text(encoding="utf-8", errors="replace").splitlines()
 
 
+def _logical_lines(text):
+    # M10: gdstyle wraps long calls across lines (one argument per line), so
+    # the per-line helper regexes undercount routed strings (336 vs the
+    # 373 floor after the M10 fmt pass, with zero strings actually lost).
+    # Join physical lines into logical lines while the string-stripped
+    # paren depth is open, so wrapped calls are measured once, at their
+    # first physical line. Same measurement intent as the single-line era.
+    out = []
+    buf = ""
+    start = 0
+    depth = 0
+    for idx, raw in enumerate(text, 1):
+        stripped_code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', raw)
+        if not buf:
+            start = idx
+        buf += raw + "\n"
+        depth += stripped_code.count("(") - stripped_code.count(")")
+        if depth <= 0:
+            out.append((start, buf))
+            buf = ""
+            depth = 0
+    if buf:
+        out.append((start, buf))
+    return out
+
+
 def scan(path: pathlib.Path, tables, keyed, sources, rev: str = ""):
     rows = []
     text = read_lines(path, rev)
-    for i, line in enumerate(text, 1):
+    for i, line in _logical_lines(text):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue

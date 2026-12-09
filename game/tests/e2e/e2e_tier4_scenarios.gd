@@ -150,7 +150,9 @@ func _t4_04_guildhall_rooftop_zipwire_traversal() -> void:
 	# Guildhall uses its authored map preset (`gloomy`, from the level's wet /
 	# hazy / overcast dressing), and every outdoor preset gets the calibrated
 	# horizon haze floor (fog_sky_affect 0.80); the indoor Den stays at 0.0.
-	var sky_ok: bool = env != null and env.background_mode == Environment.BG_SKY and env.fog_sky_affect >= 0.8 and env.fog_sky_affect <= 0.9 and sky_txt.find("fbm") >= 0 and sky_txt.find("halo") >= 0
+	# Swarm #67 calibration: gloomy (overcast) fog affect is 0.35 by KF057
+	# measurement; clear-sky rows keep 0.80 (probe_street_sky pins both).
+	var sky_ok: bool = env != null and env.background_mode == Environment.BG_SKY and env.fog_sky_affect >= 0.3 and env.fog_sky_affect <= 0.4 and sky_txt.find("fbm") >= 0 and sky_txt.find("halo") >= 0
 	var vm: Dictionary = h.viewmodel_contract(p)
 	var iso_ok: bool = p != null and h.is_true(vm.get("ok"))
 	var zip_ok: bool = p != null and h.has_m(p, "get_equipped_tool") and h.has_m(p, "get_active_reticle_state")

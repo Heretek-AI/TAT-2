@@ -1136,6 +1136,7 @@ func _enter_downed() -> void:
 	_exit_wire_states()
 	_bj_pending.clear() # a queued KO must not land after the player is down/captured
 	_tp_takedown_stop() # P2: the attacker montage kept playing over the KO loop; stop it on downed.
+	_start_downed_presentation()
 	downed_started.emit(_downed_duration)
 	# The authored `Player_Downed` state tracks the real downed flag (fail-closed
 	# when the control plane is absent, like the per-tick RTPC pushes).
@@ -1170,7 +1171,81 @@ func _tick_post_revive(delta: float) -> void:
 const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFromDowned coefficient.
 
 
+## Swarm #45: authored downed presentation — 3P body visible under a temp
+## elevated camera (KF054/KF055 detached framing), AN_Knockdown_Prone fall
+## then crawl-idle hold. PORT_DECISION: exact camera offset/orbit and the
+## prone-vs-crawl hold are ambiguous in the dump (frames prove the result,
+## not the driver); clip choice is the authored Base set.
+var _downed_presenting: bool = false
+var _downed_prev_visible: bool = false
+
+
+func _start_downed_presentation() -> void:
+	if _downed_presenting:
+		return
+	_downed_presenting = true
+	var skel := _tp_crank_body_skel()
+	if skel != null:
+		var host := skel.get_parent() as Node
+		if host != null:
+			var player := host.get_node_or_null("TPDownedPlayer") as AnimationPlayer
+			if player == null:
+				player = AnimationPlayer.new()
+				player.name = "TPDownedPlayer"
+				host.add_child(player)
+				player.root_node = player.get_path_to(host)
+			var lib = ThiefAnimLib.new()
+			if lib.setup("club", skel):
+				var clip_name: String = str(lib.ensure_tp_knockdown_clip(player, "knockdown_prone_3p"))
+				if clip_name != "" and player.has_animation(clip_name):
+					player.play(clip_name, 0.15)
+	if mesh_root != null and is_instance_valid(mesh_root):
+		_downed_prev_visible = mesh_root.visible
+		mesh_root.visible = true
+	if fp_rig != null and is_instance_valid(fp_rig):
+		fp_rig.visible = false
+	# Temp elevated camera behind/above the body (KF054 framing), reusing the
+	# takedown camera node shape.
+	if _tp_takedown_cam == null or not is_instance_valid(_tp_takedown_cam):
+		_tp_takedown_cam = Camera3D.new()
+		_tp_takedown_cam.name = "DownedCam"
+		_tp_takedown_cam.fov = 62.0
+		_tp_takedown_cam.top_level = true
+		add_child(_tp_takedown_cam)
+	var back: Vector3 = global_transform.basis.z
+	back.y = 0.0
+	if back.length() < 0.05:
+		back = Vector3.BACK
+	back = back.normalized()
+	_tp_takedown_cam.global_position = global_position + back * 3.2 + Vector3.UP * 1.9
+	_tp_takedown_cam.look_at(global_position + Vector3.UP * 0.4)
+	if cam != null and is_instance_valid(cam):
+		cam.current = false
+	_tp_takedown_cam.current = true
+	# NOTE: deliberately NOT _tp_takedown_presenting — its TTL tick would
+	# restore/free this camera on the first frame. _downed_presenting owns
+	# the lifecycle; revive() stops it.
+
+
+func _stop_downed_presentation() -> void:
+	if not _downed_presenting:
+		return
+	_downed_presenting = false
+	_tp_takedown_presenting = false
+	if _tp_takedown_cam != null and is_instance_valid(_tp_takedown_cam):
+		_tp_takedown_cam.current = false
+		_tp_takedown_cam.queue_free()
+		_tp_takedown_cam = null
+	if cam != null and is_instance_valid(cam):
+		cam.current = true
+	if mesh_root != null and is_instance_valid(mesh_root):
+		mesh_root.visible = _downed_prev_visible
+	if fp_rig != null and is_instance_valid(fp_rig):
+		fp_rig.visible = true
+
+
 func revive() -> void:
+	_stop_downed_presentation()
 	# #45: a revive/respawn starts level. The camera pitch lives on the head
 	# node and the KO teleport carried residual velocity; leaving either in
 	# place spawned the player pitched at the floor (A3/A4 respawn frames).

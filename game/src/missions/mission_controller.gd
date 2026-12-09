@@ -6810,7 +6810,7 @@ const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
 ## fails on timeout / door collapse; `_finish_run("capture")` stays available
 ## for those explicit failure paths. PORT_DECISION: hold duration.
 const RESPAWN_COUNTDOWN_S: float = 5.0 ## Steam `Time Until Respawn: 0:04..0:00` (S18/S22).
-const RESPAWN_HOLD_S: float = 0.8 ## Hold-to-respawn press duration (no authored value proven).
+const RESPAWN_HOLD_S: float = 2.0 ## Authored GA_RespawnRitual_SafeRoom.HoldDuration (swarm #45).
 const SAFE_ROOM_CLEAR_RADIUS_M: float = 8.0 ## Enemy-disperse check radius around the safe-room spawn.
 ## H-H20: the 8 m check must not reach through a wall or down a storey. Guards
 ## on a different floor are never an "enemy inside the safe room" (KF068).

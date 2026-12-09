@@ -40,6 +40,9 @@ const DEVICES_JSON := "res://data/generated/gameplay/devices_runtime.json"
 const TURRET_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1"
 const SWEEP_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1"
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
+# Swarm #37: idle bulb = authored MI_TurretBulb EmissiveTint 866F4A (amber),
+# not the spot's cool D1E4FF.
+const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
 const SPOTTED_COLOR := Color(0.95, 0.14, 0.14) # SecurityTurret.ALERT_COLOR (#337)
 
 var _fails: int = 0
@@ -153,10 +156,20 @@ func _run() -> void:
 		(
 			lamp is MeshInstance3D
 			and lamp_mat != null
-			and lamp_mat.albedo_color.is_equal_approx(SPOT_COLOR)
+			and lamp_mat.albedo_color.is_equal_approx(LAMP_IDLE_COLOR)
 		),
-		"lamp idle D1E4FF lamp=%s" % str(lamp != null)
+		"lamp idle authored amber 866F4A lamp=%s" % str(lamp != null)
 	)
+	# Swarm #41: authored TURN OFF interact (prompt follows is_on state).
+	var turnoff_ok: bool = turret.has_method("interact") and turret.has_method("get_interact_prompt")
+	if turnoff_ok:
+		var prompt_on: String = str(turret.call("get_interact_prompt"))
+		turret.call("interact", null)
+		var off_ok: bool = turret.get("is_on") == false
+		var prompt_off: String = str(turret.call("get_interact_prompt"))
+		turret.call("interact", null)
+		turnoff_ok = off_ok and prompt_on.find("TURN OFF") >= 0 and prompt_off.find("TURN ON") >= 0 and turret.get("is_on") == true
+	_check(turnoff_ok, "turret TURN OFF/ON interact toggles with authored prompts ok=%s" % str(turnoff_ok))
 
 	# 4. Dead-ahead acquisition fires and writes yaw ~0.
 	_at(player, Vector3(6.0, 0.0, 0.0))

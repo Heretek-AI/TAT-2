@@ -31,6 +31,7 @@ signal power_state_changed(on: bool)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const ProjectileScript := preload("res://src/devices/turret_projectile.gd")
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FALLBACK_HEALTH: float = 150.0
 ## Authored camera lamp (BP_SecurityTurret CameraViewLight_GEN_VARIABLE):
 ## 36 deg outer cone (30 inner), D1E4FF = (209, 228, 255), intensity 15,
@@ -53,7 +54,15 @@ const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
 ## the lamp keeps the authored camera hue on patrol and switches to the
 ## port's documented security-alarm crimson once this turret raises its alarm
 ## (alarm_eye.gd CrimsonAlarmSpot / vfx_manager.spawn_crimson_alarm).
-const LAMP_IDLE_COLOR := Color(0.82, 0.894, 1.0)
+## Swarm #37: idle bulb carries the authored MI_TurretBulb EmissiveTint
+## 866F4A (warm amber), not the spot's cool D1E4FF. Per-state RGB/interval
+## constants live in undumped bytecode, so alert/flicker values below are
+## documented PORT_DECISIONs pinned by capture, never quoted as authored.
+const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
+## PORT_DECISION flicker (mirrors authored FlickerLight/ToggleLight shape):
+## suspicious-grade bulb scalar toggles at this cadence; idle/triggered steady.
+const FLICKER_INTERVAL_S: float = 0.22
+const FLICKER_DIM: float = 0.35
 ## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
 ## (0 references in the tree). This file now has ONE crimson source, ALERT_COLOR
 ## (with CONE_ALERT_COLOR as its alpha variant for the tinted cone) - #446: that
@@ -316,6 +325,9 @@ func _difficulty_alarm_delay(defaults: Dictionary, difficulty_value: int) -> flo
 
 func _ready() -> void:
 	add_to_group("devices")
+	# Swarm #41: authored TATInteractableToggle — the turret is a player
+	# interactable (KF061 `[X] TURN OFF`).
+	add_to_group("interactables")
 	add_to_group("device_action")
 	_build()
 	_update_spot_aim()
@@ -355,6 +367,9 @@ func _build() -> void:
 	_lamp_mat = StandardMaterial3D.new()
 	_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_lamp_mat.albedo_color = LAMP_IDLE_COLOR
+	_lamp_mat.emission_enabled = true
+	_lamp_mat.emission = LAMP_IDLE_COLOR
+	_lamp_mat.emission_energy_multiplier = 1.0
 	_lamp = MeshInstance3D.new()
 	_lamp.name = "LensLamp"
 	var bulb := SphereMesh.new()
@@ -502,6 +517,50 @@ func activate_from(_source: Node = null) -> void:
 
 func activate() -> void:
 	activate_from(null)
+
+
+## Swarm #41: authored BP_SecurityTurret turn-off (CDO TurnOffPrompt =
+## ST_Interactables PromptTurnOff; IsInteractable = eligible ∧ powered).
+## Symmetric to activate_from with lever cue, alive-loop stop and the
+## NS_SecurityTurret_Desactivated VFX request at the switch.
+func deactivate_from(_source: Node = null) -> void:
+	if not alive or not is_on:
+		return
+	is_on = false
+	_tracking = false
+	_stop_alive_loop()
+	_update_light_state()
+	_play_one_shot(CUE_SWITCH, "_last_switch_cue")
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
+		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Desactivated")
+
+
+func is_interactable() -> bool:
+	return alive and (not power_required or _powered)
+
+
+func get_interact_prompt() -> String:
+	if not is_interactable():
+		return ""
+	if is_on:
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"))
+	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"))
+
+
+func interact(_actor: Node = null) -> void:
+	if not is_interactable():
+		return
+	if is_on:
+		deactivate_from(_actor)
+	else:
+		activate_from(_actor)
+
+
+func get_interact_point() -> Vector3:
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		return _head_pivot.global_transform * SPOT_OFFSET_M
+	return global_position + Vector3.UP * 0.6
 
 
 func set_awake(value: bool) -> void:
@@ -846,25 +905,39 @@ func _clamp_sweep_yaw(want: float) -> float:
 ## the lamp stays readable at distance.
 func _update_light_state() -> void:
 	var switched: bool = alive and is_on and (not power_required or _powered)
-	# Lane C1 (#337): crimson alert shift while the turret holds a detection
-	# (_alarm_hold > 0), has raised its alarm, or is tracking a target.
-	var alerted: bool = switched and (alarm_raised or _alarm_hold > 0.0 or _tracking)
+	# Swarm #37 (authored shape): graded device states drive colour select +
+	# flicker. Spot keeps authored D1E4FF and the cone keeps its warm-white
+	# authored look in every state (KF051 red is bulb-localized); only the
+	# lens lamp shifts crimson on triggered, and flickers in suspicious grade
+	# (alarm_delay pending, not yet raised).
+	var triggered: bool = switched and (alarm_raised or _tracking)
+	var suspicious: bool = switched and not triggered and _alarm_hold > 0.0
 	if _spot != null:
 		_spot.light_energy = SPOT_ENERGY if (switched and awake) else 0.0
-		_spot.light_color = ALERT_COLOR if alerted else SPOT_COLOR
+		_spot.light_color = SPOT_COLOR
 	if _cone != null:
 		_cone.visible = switched and awake
 	if _cone_mat != null:
-		_cone_mat.set_shader_parameter("beam_color",
-			CONE_ALERT_COLOR if alerted else CONE_IDLE_COLOR)
+		_cone_mat.set_shader_parameter("beam_color", CONE_IDLE_COLOR)
 	if _lamp_mat == null:
 		return
 	if not switched:
 		_lamp_mat.albedo_color = LAMP_OFF_COLOR
-	elif alerted:
+		_lamp_mat.emission = LAMP_OFF_COLOR
+		_lamp_mat.emission_energy_multiplier = 0.0
+	elif triggered:
 		_lamp_mat.albedo_color = ALERT_COLOR
+		_lamp_mat.emission = ALERT_COLOR
+		_lamp_mat.emission_energy_multiplier = 1.0
+	elif suspicious:
+		_lamp_mat.albedo_color = ALERT_COLOR
+		_lamp_mat.emission = ALERT_COLOR
+		var ph: float = fmod(_time, FLICKER_INTERVAL_S * 2.0)
+		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph < FLICKER_INTERVAL_S else 1.0
 	else:
 		_lamp_mat.albedo_color = LAMP_IDLE_COLOR
+		_lamp_mat.emission = LAMP_IDLE_COLOR
+		_lamp_mat.emission_energy_multiplier = 1.0
 
 
 func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:

@@ -236,6 +236,19 @@ const TP_TAKEDOWN_CLIPS := {
 	},
 	"takedown_atk_overhead_3p": { "clip": "AN_TakedownOverhead_Front_Montage", "loop": false },
 }
+## Swarm #45: authored player knockdown fall (Base clips, ABP_Combat
+## Prone or Supine). Consumed only by the thief 3P rig on _enter_downed via
+## ensure_tp_knockdown_clip; never the 1P viewmodel or guard tables above.
+const TP_KNOCKDOWN_CLIPS := {
+	"knockdown_prone_3p": {
+		"clip": "AN_Knockdown_Prone",
+		"loop": false,
+	},
+	"crawl_idle_3p": {
+		"clip": "AN_Crawl_Idle",
+		"loop": true,
+	},
+}
 const TP_COMBAT_CLIPS := {
 	"blackjack_light_r01_3p": {
 		"clip": "AN_BlackJack_Attack_Light__Slash_R_01_Montage",
@@ -846,6 +859,34 @@ func ensure_tp_combat_clip(
 	if clip_name == "" or not _manifest_by_name.has(clip_name):
 		return ""
 	var anim := _retarget_general(clip_name, true, false, true)
+	if anim == null:
+		return ""
+	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
+	if lib == null:
+		lib = AnimationLibrary.new()
+		player.add_animation_library("", lib)
+	if not lib.has_animation(clip_name):
+		lib.add_animation(clip_name, anim)
+	applied[role] = clip_name
+	anim_lengths[role] = anim.get_length()
+	return clip_name
+
+
+## Swarm #45: bind the authored Base knockdown/crawl clip onto a 3P
+## AnimationPlayer (same retarget contract as ensure_tp_takedown_atk_clip).
+## Returns the animation name or "" when the manifest lacks the clip.
+func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
+	if applied.has(role):
+		return str(applied[role])
+	if player == null or not load_manifest():
+		return ""
+	if not TP_KNOCKDOWN_CLIPS.has(role):
+		return ""
+	var spec: Dictionary = TP_KNOCKDOWN_CLIPS[role] as Dictionary
+	var clip_name := str(spec.get("clip", ""))
+	if clip_name == "" or not _manifest_by_name.has(clip_name):
+		return ""
+	var anim := _retarget_general(clip_name, true, bool(spec.get("loop", false)), true)
 	if anim == null:
 		return ""
 	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null

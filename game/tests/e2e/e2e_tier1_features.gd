@@ -1196,6 +1196,9 @@ func is_blocked_by_smoke(a: Vector3, b: Vector3) -> bool:
 	var has_arc: bool = false
 	if h.has_m(p, "get_equipped_tool"):
 		await h.tap_action("tool_2")
+		# Swarm #25: the arc is an aim preview — hold primary_action (direct
+		# Input state, no dispatched throw event) before refreshing.
+		Input.action_press("primary_action")
 		# _update_smoke_trajectory is throttled to PROP_SCAN_INTERVAL = 0.1 s
 		# (10 Hz) and headless frame deltas are tiny, so wait for the real
 		# production sweep instead of guessing a frame count.
@@ -1214,7 +1217,8 @@ func is_blocked_by_smoke(a: Vector3, b: Vector3) -> bool:
 			var pts: Variant = p.call("get_trajectory_points")
 			if pts is Array and (pts as Array).size() >= 3:
 				has_arc = true
-	h.require(has_arc, "T1-11-D", "Smoke Bomb trajectory arc preview active (%s)" % str(has_arc))
+	Input.action_release("primary_action")
+	h.require(has_arc, "T1-11-D", "Smoke Bomb trajectory arc preview active while aiming (%s)" % str(has_arc))
 
 	# T1-11-A: Smoke Bomb Ballistic Spawn (30 m/s RigidBody3D)
 	var proj_found: RigidBody3D = null

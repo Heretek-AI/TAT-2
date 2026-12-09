@@ -207,14 +207,27 @@ func _run() -> void:
 	hud.set("_lockpick_jam_timer", 0.0)
 	hud.set("_lockpick_cursor_t", 0.5)
 	hud.call("_attempt_lockpick_strike")
+	# Sprint Wave-3 W3 (audit 02 P1): PER-SECTION completion (authored
+	# AttemptLockPick/TryHandleTrackFinished over defined sections). One
+	# press cracks section 1 only; the track advances when ALL its sections
+	# are broken. The old D8 one-press-pass pin encoded the refuted shortcut.
+	_check(int(hud.get("_lockpick_track_idx")) == 0,
+		"D8(W3) one press cracks section 1 only, track stays (idx=%d)" % int(hud.get("_lockpick_track_idx")))
+	_check(bool(hud.call("is_lockpicking")), "D8(W3) still picking after section 1")
+	hud.set("_lockpick_jam_timer", 0.0)
+	hud.set("_lockpick_cursor_t", 1.3)
+	hud.call("_attempt_lockpick_strike")
 	_check(int(hud.get("_lockpick_track_idx")) == 1,
-		"D8 one press in first section passes track 1 (idx=%d)" % int(hud.get("_lockpick_track_idx")))
-	_check(bool(hud.call("is_lockpicking")), "D8 still picking on track 2 after one press")
+		"D8(W3) second section completes track 1 (idx=%d)" % int(hud.get("_lockpick_track_idx")))
+	_check(
+		bool(hud.call("is_lockpicking")),
+		"D8(W3) still picking on track 2 after completing track 1",
+	)
 	hud.set("_lockpick_jam_timer", 0.0)
 	hud.set("_lockpick_cursor_t", 0.5)
 	hud.call("_attempt_lockpick_strike")
-	_check(got == [true], "D8 one press on final track finishes success (got=%s)" % str(got))
-	_check(not bool(hud.call("is_lockpicking")), "D8 minigame closed after final track press")
+	_check(got == [true], "D8(W3) final section finishes success (got=%s)" % str(got))
+	_check(not bool(hud.call("is_lockpicking")), "D8(W3) minigame closed after final section")
 	if bool(hud.call("is_lockpicking")):
 		hud.call("_finish_lockpick", false)
 

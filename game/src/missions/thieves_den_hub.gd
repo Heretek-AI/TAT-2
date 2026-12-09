@@ -17,10 +17,18 @@ extends Node
 ## active_decoration cycle as a labelled EXPANSION stand-in (see
 ## den_decoration_pedestal.gd) -- the anchor/placement is authored.
 
-const DenDecorationPedestalScript := preload("res://src/missions/den_interactables/den_decoration_pedestal.gd")
-const DenGramophoneAreaScript := preload("res://src/missions/den_interactables/den_gramophone_area.gd")
-const DenCandelabraAreaScript := preload("res://src/missions/den_interactables/den_candelabra_area.gd")
-const DenWallLightAreaScript := preload("res://src/missions/den_interactables/den_wall_light_area.gd")
+const DenDecorationPedestalScript := preload(
+	"res://src/missions/den_interactables/den_decoration_pedestal.gd"
+)
+const DenGramophoneAreaScript := preload(
+	"res://src/missions/den_interactables/den_gramophone_area.gd"
+)
+const DenCandelabraAreaScript := preload(
+	"res://src/missions/den_interactables/den_candelabra_area.gd"
+)
+const DenWallLightAreaScript := preload(
+	"res://src/missions/den_interactables/den_wall_light_area.gd"
+)
 ## Authored candelabra fixtures (ThievesDen_Geo actors, verified):
 ## BP_CandelabraTableA_C_0 (-1.4223, 40.8873, 267.4396) and _C_1
 ## (6.0089, 40.7135, 275.3125). Authored spot at the fixture top; the
@@ -65,9 +73,11 @@ func _spawn_deco_pedestals(host: Node3D, anchor: Vector3, ue_level_data: Diction
 		# actors export must yield 4 major areas. The invented anchor
 		# offset stays ONLY as this counted fallback.
 		push_error(
-			"[thieves_den_hub] deco_positions EMPTY (expected 4 authored "
-			+ "BP_TestDecoArea_Interactable_C anchors); using counted "
-			+ "anchor-offset fallback",
+			(
+				"[thieves_den_hub] deco_positions EMPTY (expected 4 authored "
+				+ "BP_TestDecoArea_Interactable_C anchors); using counted "
+				+ "anchor-offset fallback"
+			),
 		)
 		_spawn_pedestal(host, Vector3(anchor.x - 1.8, floor_y, anchor.z + 1.4), 0)
 		stats["deco_pedestals"] = 1
@@ -139,9 +149,12 @@ func _spawn_candelabras(host: Node3D) -> void:
 		area.name = "DenCandelabraArea_%d" % i
 		area.position = rec.get("pos", Vector3.ZERO) as Vector3
 		area.add_to_group("interactables")
-		area.set_meta(
-			"interaction_point",
-			(rec.get("pos", Vector3.ZERO) as Vector3) + Vector3(0.0, 0.6, 0.0),
+		(
+			area
+			.set_meta(
+				"interaction_point",
+				(rec.get("pos", Vector3.ZERO) as Vector3) + Vector3(0.0, 0.6, 0.0),
+			)
 		)
 		area.set_meta("fixture_name", str(rec.get("name", "")))
 		var col := CollisionShape3D.new()

@@ -14,7 +14,7 @@ extends SceneTree
 
 const DOOR_SCRIPT := "res://src/interact/swinging_door.gd"
 const CONTAINER_SCRIPT := "res://src/interact/loot_container.gd"
-const LOCKABLE_SCRIPT := "res://src/interact/lockable_door.gd"
+const LOCKABLE_SCRIPT := "res://src/interact/lockpick_table.gd"
 const PICKUP_SCRIPT := "res://src/interact/world_pickup.gd"
 const THIEF_SCRIPT := "res://src/player/thief_character.gd"
 const PROJECTILE_SCRIPT := "res://src/devices/turret_projectile.gd"
@@ -152,18 +152,21 @@ func _run_key_locks() -> void:
 	# --- Live-data shape: locked pickable chest (FTUE markers carry locked +
 	# max_lock_level, NO key_tag, NO can_lockpick) still locks at its cap ----
 	var live := _container(CHEST_CLASS, {"locked": true, "max_lock_level": 2})
-	_check(bool(live.get("locked")) and int(live.get("lock_level")) == 2 and not bool(live.get("key_locked")),
-		"live marker shape (locked + cap, no key_tag) still locks pickable at 2",
+	# Sprint Wave-3 W2 (audit 07 P1 #5): cap is a CEILING, never the level
+	# (KF109 chest LOCK LEVEL 1 vs cap 3). Level = 1.
+	_check(bool(live.get("locked")) and int(live.get("lock_level")) == 1 and not bool(live.get("key_locked")),
+		"live marker shape (locked + cap, no key_tag) locks pickable at 1 (cap ceiling, W2)",
 		"live container shape regressed: locked=%s level=%s key_locked=%s" % [str(live.get("locked")), str(live.get("lock_level")), str(live.get("key_locked"))])
 
-	# --- Reported H-H14 data finding: unpickable with NO key_tag stays open,
-	# counted, and never invents a key ---------------------------------------
+	# --- Sprint Wave-3 W2 (audit 07 P1 #5): unpickable with NO key_tag FAILS
+	# CLOSED (shut + error naming the missing opener), still counted. The
+	# old stays-open pin encoded the silent-open defect. ------------------
 	var excl_before: Dictionary = (load(CONTAINER_SCRIPT) as GDScript).call("unpickable_exclusions")
 	var nokey := _container(CHEST_CLASS, {"locked": true, "can_lockpick": false})
 	var excl_after: Dictionary = (load(CONTAINER_SCRIPT) as GDScript).call("unpickable_exclusions")
-	_check(not bool(nokey.get("key_locked")) and not bool(nokey.get("locked")) and int(nokey.get("lock_level")) == 0,
-		"unpickable container with no KeyTag stays open (no invented key)",
-		"key-less unpickable container locked itself")
+	_check(bool(nokey.get("key_locked")) and bool(nokey.get("locked")) and int(nokey.get("lock_level")) == 1,
+		"unpickable container with no KeyTag fails closed shut (no invented key, W2)",
+		"key-less unpickable container shape wrong: key_locked=%s locked=%s level=%s" % [str(nokey.get("key_locked")), str(nokey.get("locked")), str(nokey.get("lock_level"))])
 	_check(int(excl_after.get(CHEST_CLASS, 0)) == int(excl_before.get(CHEST_CLASS, 0)) + 1,
 		"key-less unpickable container is still counted under `unpickable`",
 		"exclusion counter did not increment")
@@ -389,11 +392,12 @@ func _run_dash_dodge() -> void:
 		await physics_frame
 		if thief.is_on_floor():
 			break
+	thief.set("velocity", Vector3(0.0, 0.0, -0.4)) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
 	thief.call("_use_dash")
 	var v_dash: Vector3 = thief.get("velocity") as Vector3
 	_check(bool(thief.get("dash_active")) and not bool(thief.get("dodge_active"))
-			and absf(Vector2(v_dash.x, v_dash.z).length() - 8.0) < 0.05,
-		"dash fires the 8 m/s impulse under its own timer (dash ~= 8.0 m/s)",
+			and absf(Vector2(v_dash.x, v_dash.z).length() - 8.4) < 0.05, # W2: 0.4 fixture velocity + 8.0 authored boost
+		"dash fires the authored 8 m/s boost over fixture velocity (W2 gate)",
 		"dash misfired: active=%s dodge=%s speed=%.2f" % [str(thief.get("dash_active")), str(thief.get("dodge_active")), Vector2(v_dash.x, v_dash.z).length()])
 	thief.call("_do_dodge")
 	var v_dodge: Vector3 = thief.get("velocity") as Vector3

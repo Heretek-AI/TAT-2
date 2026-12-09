@@ -35,13 +35,19 @@ func _ready() -> void:
 
 func get_interact_prompt() -> String:
 	if lit:
-		return InputGlyphs.prompt(
-			"interact",
-			UIStrings.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"),
+		return (
+			InputGlyphs
+			.prompt(
+				"interact",
+				UIStrings.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"),
+			)
 		)
-	return InputGlyphs.prompt(
-		"interact",
-		UIStrings.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"),
+	return (
+		InputGlyphs
+		.prompt(
+			"interact",
+			UIStrings.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"),
+		)
 	)
 
 

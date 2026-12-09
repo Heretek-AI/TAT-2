@@ -122,6 +122,7 @@ func _test_dash_preserves_velocity() -> void:
 	await physics_frame
 	p.set("dash_cooldown", 0.0)
 	p.set("dash_active", false)
+	p.set("velocity", Vector3(0.0, 0.0, -0.4)) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
 	p.call("_use_dash")
 	var v_start: float = _horiz(p.velocity)
 	_check(_near(v_start, DASH_SPEED_EXPECTED, 0.5),
@@ -196,6 +197,7 @@ func _test_dash_wall_stops() -> void:
 	await physics_frame
 	p.set("dash_cooldown", 0.0)
 	p.set("dash_active", false)
+	p.set("velocity", Vector3(0.0, 0.0, -0.4)) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
 	p.call("_use_dash")
 	for i: int in range(14):
 		await physics_frame

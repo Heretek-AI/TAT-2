@@ -78,7 +78,8 @@ func _test_raw_authored_chain() -> void:
 	var base_dump: String = _repo_path(RAW_WEATHER + "BP_WeatherPreset_Base.json")
 	var sky_dump: String = _repo_path(RAW_WEATHER + "BP_WeatherPreset_Base_Skybox.json")
 	if not FileAccess.file_exists(base_dump) or not FileAccess.file_exists(sky_dump):
-		print("PENDING: raw weather dumps not present (private extract); chain values pinned by the generated-data test after make normalize")
+		# W4: missing gating data FAILS (was PENDING-pass).
+		_check(false, "raw weather dumps present (private extract required)")
 		return
 	var base: Dictionary = _postprocess_settings(base_dump)
 	var sky: Dictionary = _postprocess_settings(sky_dump)
@@ -133,7 +134,8 @@ func _test_generated_fields(preset: Dictionary) -> void:
 	var pp_v: Variant = preset.get("postprocess", {})
 	var pp: Dictionary = pp_v as Dictionary if pp_v is Dictionary else {}
 	if not pp.has("auto_exposure_method"):
-		print("PENDING: weather/gloomy.json predates the P4.1 producer fields; the integrator runs make normalize, then this block asserts -10/+1, 0.2/2.0, 0, V3 strictly")
+		# W4: stale producer output FAILS (was PENDING-pass).
+		_check(false, "generated gloomy.json carries P4.1 producer fields (make normalize required)")
 		return
 	_check(str(pp.get("auto_exposure_method", "")) == "AEM_Basic",
 		"generated method AEM_Basic", str(pp.get("auto_exposure_method", "")))
@@ -434,7 +436,8 @@ func _test_meter_reduction() -> void:
 		_check(spirv != null and spirv.compile_error_compute == "" and spirv.bytecode_compute.size() > 0,
 			"meter GLSL compiles to SPIR-V", "bytes=%d" % (spirv.bytecode_compute.size() if spirv != null else 0))
 	else:
-		print("PENDING: the meter .glsl is not imported yet (run tools/godot --headless --path game --import)")
+		# W4: unimported meter shader FAILS (was PENDING-pass).
+		_check(false, "meter GLSL imported (run tools/godot --headless --path game --import)")
 
 
 func _test_mode_env() -> void:

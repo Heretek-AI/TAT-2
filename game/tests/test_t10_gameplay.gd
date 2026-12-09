@@ -19,7 +19,7 @@ extends RefCounted
 
 const LootItemScript := preload("res://src/interact/loot_item.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
-const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
+const LockableDoorScript := preload("res://src/interact/lockpick_table.gd")
 const SwingingDoorScript := preload("res://src/interact/swinging_door.gd")
 const LootContainerScript := preload("res://src/interact/loot_container.gd")
 const MissionScript := preload("res://src/missions/mission_controller.gd")

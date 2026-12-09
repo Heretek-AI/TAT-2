@@ -21,7 +21,7 @@ extends SceneTree
 
 const CONTAINER_SCRIPT := "res://src/interact/loot_container.gd"
 const DOOR_SCRIPT := "res://src/interact/swinging_door.gd"
-const LOCKABLE_SCRIPT := "res://src/interact/lockable_door.gd"
+const LOCKABLE_SCRIPT := "res://src/interact/lockpick_table.gd"
 const LOADER_SCRIPT := "res://src/core/level_loader.gd"
 
 const CLS := "BP_ChestTrunk_MajorLoot_C"

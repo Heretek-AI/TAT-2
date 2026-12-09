@@ -1798,7 +1798,7 @@ func _feat_19_lockable_doors_safes() -> void:
 	if p != null: p.queue_free()
 
 	# T1-19-C: Successful Track Unlocks Safe & Spawns Loot
-	var ld_scr: GDScript = h.load_script("res://src/interact/lockable_door.gd")
+	var ld_scr: GDScript = h.load_script("res://src/interact/lockpick_table.gd")
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D
 	var lc2: Node = lc_scr.new() as Node

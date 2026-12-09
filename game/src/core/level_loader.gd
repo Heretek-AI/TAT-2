@@ -141,7 +141,8 @@ var _prof_shape_ms: int = 0 # ue_path -> { "mesh": Mesh, "shape": Shape3D }
 ## L1/L2 sentinels: corrupt imports (resolved path, failed load) are tracked
 ## separately from missing meshes so a broken GLB never hides in the missing
 ## list; unknown materials are tier-3 flat + counted (Sprint Wave-3 W1
-## deleted the substring-guess texture chain). Export
+## deleted the substring-guess texture chain; tier 2 = guessed texture bind
+## is RETIRED -- no texture guess is bound any more, tier 3 = flat only). Export
 ## gates read these via _finalize (meshes_ok).
 var corrupt_meshes: Array[String] = []
 var corrupt_mesh_count: int = 0
@@ -9030,6 +9031,13 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				var ckey: String = "niagara_fallback_" + kind_s
 				ctx[ckey] = int(ctx.get(ckey, 0)) + 1
 		var p := Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+		# Sprint Wave-3 W5: producer-emitted holder->wick lift for candelabra
+		# flames (authored components sit at holders; UE lifts particles to
+		# wick tips inside the compiled emitter graph). Applied to the
+		# billboard origin AND the light-kind position below so both agree.
+		var wick_lift_y: float = clampf(float(r.get("wick_lift_y", 0.0)), 0.0, 1.0)
+		if wick_lift_y > 0.0:
+			p.y += wick_lift_y
 		# #279: honour the `light` renderer kind as ONE budgeted OmniLight3D per
 		# system, carrying the placement's authored tint. CR T8: Niagara runs
 		# BEFORE generic planning on both paths, so admission reads the
@@ -9125,6 +9133,32 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				mat.set_shader_parameter("sprite_tex", tex)
 				mat.set_shader_parameter("use_sprite", true)
 				sprites += 1
+				# Sprint Wave-3 W5: luminance SubUV density atlas (candle
+				# flames). Grid/playback come from the library record the
+				# token resolver bound; absent grid keeps the plain sprite.
+				var subuv_grid: String = str(info.get("subuv", ""))
+				if subuv_grid != "":
+					var gp: Array = subuv_grid.split("x")
+					if gp.size() == 2:
+						var sp_p: Dictionary = info.get("subuv_params", {}) as Dictionary
+						mat.set_shader_parameter("use_subuv", true)
+						mat.set_shader_parameter("subuv_grid", Vector2(float(gp[0]), float(gp[1])))
+						mat.set_shader_parameter(
+							"subuv_luminance_mask",
+							bool(sp_p.get("luminance_mask", false)),
+						)
+						mat.set_shader_parameter(
+							"subuv_play_speed",
+							clampf(float(sp_p.get("play_speed", 3.0)), 0.0, 32.0),
+						)
+						mat.set_shader_parameter(
+							"subuv_time_offset",
+							float(sp_p.get("time_offset", 0.0)),
+						)
+						mat.set_shader_parameter(
+							"subuv_emissive_strength",
+							clampf(float(sp_p.get("emissive_strength", 0.5)), 0.0, 8.0),
+						)
 		var sys_name: String = str(asset).get_file().replace(".", "_")
 		# #279: honour the `mesh` renderer kind as the authored static mesh in
 		# the same MultiMesh path the billboard uses. The cooked renderer carries

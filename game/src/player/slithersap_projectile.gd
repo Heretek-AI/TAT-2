@@ -19,9 +19,9 @@ extends RigidBody3D
 ## (viewmodel throw arc) and this body detonates on first eligible impact.
 ## MinExplosionVelocity 500 cm/s: an impact slower than that does NOT
 ## explode (the slime settles unfused, counted, never silent).
-const MIN_EXPLOSION_VELOCITY_M_S: float = 5.0 # 500 cm/s authored
-const EXPLOSION_DELAY_S: float = 0.0 # authored
-const PUDDLE_RADIUS_M: float = 2.0 # authored 200 cm (slip_puddle owns it)
+const MIN_EXPLOSION_VELOCITY_M_S: float = 5.0  # 500 cm/s authored
+const EXPLOSION_DELAY_S: float = 0.0  # authored
+const PUDDLE_RADIUS_M: float = 2.0  # authored 200 cm (slip_puddle owns it)
 
 var thrower: Node = null
 var light_probe: Node = null
@@ -64,8 +64,8 @@ static func throw_from(
 	p_thrower: Node,
 	p_probe: Node = null,
 ) -> RigidBody3D:
-	var ScriptRes := load("res://src/player/slithersap_projectile.gd") as GDScript
-	var proj := ScriptRes.new() as RigidBody3D
+	var script_res := load("res://src/player/slithersap_projectile.gd") as GDScript
+	var proj := script_res.new() as RigidBody3D
 	proj.thrower = p_thrower
 	proj.light_probe = p_probe
 	if parent != null:
@@ -98,8 +98,8 @@ func _detonate() -> void:
 		host = self
 	# Puddle cluster at the impact point; inhibitor search runs inside
 	# setup() with the thrower's probe (1.5 m / 30 s authored).
-	var SlipPuddleScript: GDScript = load("res://src/interact/slip_puddle.gd") as GDScript
-	var puddle: Area3D = SlipPuddleScript.new() as Area3D
+	var slip_puddle_script: GDScript = load("res://src/interact/slip_puddle.gd") as GDScript
+	var puddle: Area3D = slip_puddle_script.new() as Area3D
 	host.add_child(puddle)
 	var gs: Node = get_node_or_null("/root/GameState")
 	var now_sec: float = float(gs.get("elapsed_sec")) if gs != null else 0.0

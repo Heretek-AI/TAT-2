@@ -1,5 +1,5 @@
-extends RefCounted
 class_name LockpickTable
+extends RefCounted
 ## Sprint Wave-4 W4: lockpick table statics extracted from the dormant
 ## lockable_door.gd door class (never spawned -- mission_controller spawns
 ## only SwingingDoorScript). The door INSTANCE behaviour (88deg/0.35s swing)
@@ -99,5 +99,3 @@ static func minigame_track_for_level(p_lock_level: int, variant_index: int = 0) 
 		if first is Dictionary:
 			return (first as Dictionary).duplicate(true)
 	return {}
-
-

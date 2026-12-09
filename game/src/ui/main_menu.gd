@@ -229,7 +229,11 @@ func _maybe_autostart_contract() -> void:
 		else:
 			GameState.active_mission_id = ""
 			GameState.pending_mission_id = ""
-	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	await _show_preload_overlay(
+		str(info.get("title", "")),
+		str(info.get("description", "")),
+		map_id,
+	)
 	_change_to_mission_deferred()
 
 
@@ -880,8 +884,16 @@ func _on_tutorial_pressed() -> void:
 ## the click frame never sits on a frozen menu while mission_controller
 ## _ready/start_contract runs its synchronous pre-overlay setup. The overlay
 ## is root-level PROCESS_MODE_ALWAYS; mission_controller creates a second one
-## for the real load and frees it, and this menu instance is freed with the
-## menu scene on switch.
+## for the real load and frees it. This menu instance is a tree-root child,
+## so `change_scene_to_file` does NOT free it with the menu scene (W5 live
+## playthrough: it sat as a permanent full-screen Loading... over the
+## running mission). It finishes itself instead: `_watch_for_mission_ready`
+## (deferred, in the overlay's own process mode) polls each frame for the
+## incoming mission scene and connects its `mission_ready` to the overlay's
+## finish — the same signal boundary mission_controller uses for its own
+## instance. The poll self-terminates on mission_ready or when the overlay
+## is freed; a mission that never becomes current_scene leaves the overlay
+## visible (correct: nothing to reveal yet).
 func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	var loading: Node = LoadingScreenScript.new()
 	# Deferred add: the autostart path calls this from _ready while the root
@@ -889,6 +901,8 @@ func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	# runtime-smoke scan rejects that engine error).
 	get_tree().root.add_child.call_deferred(loading)
 	await get_tree().process_frame
+	if loading.has_method("_watch_for_mission_ready"):
+		loading.call("_watch_for_mission_ready")
 	await get_tree().process_frame
 	if loading.has_method("start_loading"):
 		loading.call("start_loading", title, clue, map_id)
@@ -930,7 +944,11 @@ func _launch() -> void:
 	GameState.free_play_pending = false
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
-	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	await _show_preload_overlay(
+		str(info.get("title", "")),
+		str(info.get("description", "")),
+		map_id,
+	)
 	_change_to_mission_deferred()
 
 

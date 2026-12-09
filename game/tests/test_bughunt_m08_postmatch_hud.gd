@@ -440,12 +440,18 @@ func _test_keys_and_gramophone(gs: Node) -> void:
 	if am != null:
 		get_root().remove_child(am)
 	gram.call("interact", null)
-	var toggled_on: bool = bool(gram.get("playing"))
+	# Sprint Wave-3 W2 (audit 03 P2): with no AudioManager the interact is a
+	# truthful NO-OP (prompt never lies). The old pin required the dishonest
+	# local flip; pin no-op + prompt still TURN ON.
+	var noop_ok: bool = not bool(gram.get("playing")) and str(gram.call("get_interact_prompt")).find("TURN ON") >= 0
 	if am != null and am.get_parent() == null:
 		get_root().add_child(am)
-	_check(toggled_on,
-		"#390 gramophone toggles playing with AudioManager absent",
-		"#390 gramophone stuck off with AudioManager absent (playing=%s)" % str(gram.get("playing")))
+	_check(noop_ok,
+		"#390 gramophone interact is a truthful no-op with AudioManager absent (W2)",
+		"#390 gramophone playing=%s prompt='%s'" % [
+			str(gram.get("playing")),
+			str(gram.call("get_interact_prompt")),
+		])
 	gram.queue_free()
 	await _wait(2)
 

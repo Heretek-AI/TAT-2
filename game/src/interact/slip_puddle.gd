@@ -95,7 +95,8 @@ func _build() -> void:
 ##   AllCharacters: velocity 25-500 cm/s -> damage 5-25/s (linear), disable
 ##     below minimum; NPCsOnly: velocity 0-350 cm/s -> knockdown GE on
 ##     2.0 s interval (chance 1.0 on enter, 0.75-1.0/s), damage 5/s.
-## Player slippery GE (x1.6 speed) + angle/weather health decay stay
+## Player slippery GE_MagicSlime_Slippery_Player (x1.6 speed multiplier,
+## not friction) + angle/weather health decay stay
 ## documented skips (no port-consumable scalar; see NOTE below). The old
 ## once-per-body-ever flat KO+slip / flat 5 damage is replaced by
 ## continuous banded ticks while a body is inside (body_exited removes).

@@ -175,6 +175,35 @@ EXPECTED_METRIC_DECREASES: dict[tuple[str, str], tuple[int, str]] = {
     ),
 }
 
+# File-count decreases on a directory output token, accepted once with the
+# floor they may not go below (mirrors EXPECTED_METRIC_DECREASES). Sprint
+# Wave-3 (audit 01 P1): parse_tables/parse_gameplay stopped emitting the two
+# dead gameplay JSONs (devices.json: producer deleted, totals pin against
+# devices_runtime.json; state_speeds.json: folded into guard_ai.json), and
+# extract_audio stopped synthesizing 9 fallback WAVs that were shipped as if
+# real audio. Any other decrease still fails closed.
+EXPECTED_FILE_DECREASES: dict[tuple[str, str], tuple[int, str]] = {
+    ("tools/parse_tables.py", "gen:gameplay"): (
+        23,
+        "Sprint Wave-3 W1: devices.json (dead duplicate of devices_runtime.json "
+        "stats) and state_speeds.json (folded into guard_ai.json:state_speeds) "
+        "are no longer emitted (25 -> 23). No consumer read either file.",
+    ),
+    ("tools/parse_gameplay.py", "gen:gameplay"): (
+        23,
+        "Sprint Wave-3 W1: same two dead JSONs (devices.json, "
+        "state_speeds.json) no longer emitted by the shared gameplay stamp "
+        "(25 -> 23); totals pin against devices_runtime.json, speeds ride "
+        "guard_ai.json.",
+    ),
+    ("tools/extract_audio.py", "assets:ue/audio"): (
+        5019,
+        "Sprint Wave-3 W1: 9 synthesized fallback WAVs deleted (synth() "
+        "removed; stale WAVs pruned) so shipped audio is verified bank clips "
+        "only (5028 -> 5019).",
+    ),
+}
+
 PRODUCERS = (
     Producer(
         "tools/parse_tables.py",
@@ -1687,11 +1716,19 @@ def _compare_baseline(
                     )
                 continue
             if digest["files"] < int(old_digest.get("files", 0)):
-                failures.append(
-                    f"baseline: producer {producer.script} output {token} decreased "
-                    f"from {old_digest.get('files')} to {digest['files']} files; "
-                    "missing outputs are never accepted"
-                )
+                expected = EXPECTED_FILE_DECREASES.get((str(producer.script), token))
+                if expected is not None and digest["files"] >= expected[0]:
+                    print(
+                        f"baseline: producer {producer.script} output {token} decreased "
+                        f"{old_digest.get('files')} -> {digest['files']} files as recorded "
+                        f"({expected[1]})"
+                    )
+                else:
+                    failures.append(
+                        f"baseline: producer {producer.script} output {token} decreased "
+                        f"from {old_digest.get('files')} to {digest['files']} files; "
+                        "missing outputs are never accepted"
+                    )
             elif digest["sha256"] != old_digest.get("sha256"):
                 changed_outputs.append(token)
         for token in old_outputs:

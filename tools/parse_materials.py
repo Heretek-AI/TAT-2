@@ -1410,6 +1410,16 @@ def _run(GEN_DIR: Path) -> int:
             elif "opacity" in pname or stem.endswith(("_o", "_opacity")):
                 if tpath:
                     texs.setdefault("opacity", tpath)
+            elif "density" in pname:
+                # Sprint Wave-3 W5 (live playthrough): FluidNinja atlas-player
+                # materials (M_AtlasPlayAdvanced_v2 family) authors the flame
+                # shape in the DensityMap texture parameter — luminance-coded
+                # SubUV atlas, alpha opaque. Without this branch the param
+                # fell to the coverage record, the instance carried only a
+                # fallback-ranked albedo guess, and candle flames rendered
+                # as procedural radial blobs. Density is the mask channel.
+                if tpath:
+                    texs.setdefault("opacity", tpath)
             elif explicit_albedo or (
                 not is_mask
                 and (
@@ -1465,7 +1475,9 @@ def _run(GEN_DIR: Path) -> int:
                 texs.setdefault("orm", tp)
             elif "emissive" in norm_name:
                 texs.setdefault("emissive", tp)
-            elif "opacity" in norm_name:
+            elif "opacity" in norm_name or "density" in norm_name:
+                # W5: cached-expression DensityMap defaults are the same
+                # FluidNinja mask channel as the instance parameter above.
                 texs.setdefault("opacity", tp)
             else:
                 _record_coverage(cname, name, "cached_texture")

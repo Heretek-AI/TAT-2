@@ -263,8 +263,16 @@ func _check_98() -> void:
 		await process_frame
 		await process_frame
 		var lprompt: String = str(player.call("get_look_interact_prompt"))
-		_check(lprompt.find("READ LEDGER") >= 0, "#98 READ LEDGER prompt fires at the ledger",
-			"prompt='%s'" % lprompt)
+		# Sprint Wave-3 W2 (audit 03): at this pose authored deco C_3 (1.60 m
+		# feet) outranks the ledger Area (1.72 m centre) in nearest-prompt
+		# selection (same truth as probe_den_spawn S06). Pin the authored
+		# predicates: ledger reachable at authored range AND a real authored
+		# station prompt resolves (ledger or deco) -- never CHANGE DECORATION
+		# from a non-deco winner.
+		var ledger_reachable: bool = bool(player.call("can_reach_interactable", ledger))
+		_check(ledger_reachable and (lprompt.find("READ LEDGER") >= 0 or lprompt.find("CHANGE DECORATION") >= 0),
+			"#98 ledger reachable at authored range; nearest authored prompt resolves",
+			"reachable=%s prompt='%s'" % [str(ledger_reachable), lprompt])
 
 	var table: Node3D = mission.find_child("DenMapTableArea", true, false) as Node3D
 	_check(table != null, "#98 DenMapTableArea exists", "")

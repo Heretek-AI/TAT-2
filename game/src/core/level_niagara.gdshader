@@ -20,6 +20,17 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
 uniform sampler2D sprite_tex : source_color, filter_linear, repeat_disable;
 uniform bool use_sprite = false;
+// Sprint Wave-3 W5: FluidNinja SubUV density atlases (candle flames).
+// The billboard samples one animated cell of an HxV grid; luminance is
+// the mask (density is opaque, RGB carries no colour). Playback mirrors
+// the authored instance scalars (PlaySpeed, CustomTimeOffset); the
+// per-instance phase keeps sibling candles out of sync.
+uniform bool use_subuv = false;
+uniform vec2 subuv_grid = vec2(8.0, 8.0);
+uniform bool subuv_luminance_mask = true;
+uniform float subuv_play_speed = 3.0;
+uniform float subuv_time_offset = 0.0;
+uniform float subuv_emissive_strength = 0.5;
 // Per-system authored material tint (or the counted family fallback). The
 // per-instance custom data multiplies it.
 uniform vec4 tint = vec4(1.0, 1.0, 1.0, 1.0);
@@ -61,11 +72,38 @@ void fragment() {
 	float mask = core * core;
 	vec3 sprite_rgb = vec3(1.0);
 	if (use_sprite) {
-		vec4 s = texture(sprite_tex, UV);
-		mask = s.a;
-		sprite_rgb = s.rgb;
+		vec2 suv = UV;
+		if (use_subuv) {
+			// Animated cell: authored PlaySpeed over the padded phase so
+			// instances offset like the cooked playback. TIME-based index
+			// matches the FluidNinja free-run (no per-particle age).
+			float cells = subuv_grid.x * subuv_grid.y;
+			float t = TIME * subuv_play_speed + subuv_time_offset + phase * cells;
+			float idx = mod(floor(t), cells);
+			vec2 cell = vec2(mod(idx, subuv_grid.x), floor(idx / subuv_grid.x));
+			// Whole-cell sampling (W5 live A/B verdict): the authored
+			// FluidNinja playback already frames each flame inside its
+			// cell; crop/centroid remaps displaced flames below wicks.
+			// The producer wick-lift (level_loader) seats the origin;
+			// the cell content is sampled verbatim.
+			vec2 cell_uv = UV;
+			suv = (cell + cell_uv) / subuv_grid;
+		}
+		vec4 s = texture(sprite_tex, suv);
+		if (use_subuv && subuv_luminance_mask) {
+			// Density atlas: luminance is shape, authored tint is colour.
+			float lum = dot(s.rgb, vec3(0.2126, 0.7152, 0.0722));
+			mask = clamp(lum * 2.2, 0.0, 1.0);
+			sprite_rgb = vec3(1.0);
+		} else {
+			mask = s.a;
+			sprite_rgb = s.rgb;
+		}
 	}
 	float shimmer = 0.82 + 0.18 * sin(TIME * pulse_speed * 1.7 + phase * 6.28318);
 	ALBEDO = c.rgb * hdr_gain * sprite_rgb * shimmer;
+	if (use_subuv) {
+		ALBEDO *= max(subuv_emissive_strength, 0.05) * 2.0;
+	}
 	ALPHA = mask * c.a;
 }

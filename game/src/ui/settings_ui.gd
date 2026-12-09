@@ -537,7 +537,11 @@ func _build_ui() -> void:
 	var modal: Dictionary = ThemeScript.make_modal(
 		self,
 		Vector2(680, 0),
-		UIStringsScript.st_upper("ST_Settings", "Settings.Header", "Settings"),
+		UIStringsScript.st_upper(
+			"ST_Screens",
+			"Screen.MainMenu.Settings",
+			"Settings",
+		), # W3: authored title row (Settings.Header exists in no table)
 		"",
 	)
 	_modal_panel = modal["panel"] as PanelContainer

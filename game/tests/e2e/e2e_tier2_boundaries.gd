@@ -932,7 +932,7 @@ func _bVA_15_lockpick_overlays() -> void:
 	h.require(absf(early_s - 0.1) < 0.01 and absf(jam_s - 0.5) < 0.01 and hud_txt.find("T_Lockpicking_") >= 0, "T2-15-B", "Early unlock 0.1s & jam delay 0.5s wired in lockpick UI")
 
 	# T2-15-C: Lockpick Difficulty Clamping (0..5 / 1..4)
-	var ld: Node = h.new_script_node("res://src/interact/lockable_door.gd")
+	var ld: Node = h.new_script_node("res://src/interact/swinging_door.gd")
 	ld.set("lock_level", 0)
 	var tr0: Dictionary = ld.call("get_minigame_track") as Dictionary
 	ld.set("lock_level", 99)
@@ -1279,7 +1279,7 @@ func _bVA_19_locks_containers_doors() -> void:
 	h.require(has_doors_data, "T2-19-D", "Doorway swinging_doors extracted cleanly with 0 unresolved")
 
 	# T2-19-E: CT_LockpickDamage Level Clamp (Lv < 1 or > 4)
-	var ld: Node = h.new_script_node("res://src/interact/lockable_door.gd")
+	var ld: Node = h.new_script_node("res://src/interact/swinging_door.gd")
 	arena.add_child(ld)
 	ld.set("lock_level", 0)
 	var d_lo: float = float(ld.call("get_jam_damage"))

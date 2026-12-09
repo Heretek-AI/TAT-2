@@ -6,8 +6,12 @@ class_name WardrobeUI
 ## authored Thief.Chameleon / Contract 3 gate), a three-column KF03/KF04 layout
 ## (loadout + tool card | 3D thief | Head / Body / Calling Card), and loadout
 ## slots sourced from the authored Black Market catalog:
-##   slot 1 + slot 4 hold the thief's signature tools (grey padlock, KF03),
-##   slots 2-3 are swappable; selecting one reveals the KF04 candidate row of
+## Sprint Wave-3 W3 (audit 02 + appendix CharCust settlement): authored slots
+## are LoadoutToolButton_{primary,slot1,slot2,vistara} with pickers ONLY for
+## slot1/slot2 (BPUI_CharacterCustomization dump). Primary + Vistara are
+## fixed (grey padlock, KF03); slot1/slot2 swap via the KF04 candidate row.
+## The old model treated authored-fixed Vistara as a swappable pair member
+## and invented slot3 -- remapped onto the authored set.
 ##   the remaining authored tools with pink padlocks when not owned.
 ## Head / Body / Calling Card slot cards show the authored reward icon and
 ## cycle the DT_CharacterOutfitsMetadata rows. There is no APPLY button: BACK
@@ -79,9 +83,9 @@ const CARD_CHAMELEON_SHIP: String = "res://assets/ue/Content/Art/Gameplay/Callin
 ## ToolPreviewStage so the Wardrobe and the Ledger Black Market previews can
 ## never drift apart.
 const TOOL_MESHES: Dictionary = ToolPreviewScript.TOOL_MESHES
-## KF03: slot 1 and slot 4 are the thief's signature tools (grey padlock,
-## "Signature Tools cannot be swapped out"). The other two slots swap from the
-## KF04 candidate row. Spider's disguise counterpart is the Chameleon's Glamour.
+## KF03: primary + vistara are fixed (grey padlock, "Signature Tools cannot
+## be swapped out"); slot1/slot2 swap from the KF04 candidate row.
+## Authored fixed seats: [0]=primary signature, [3]=vistara (fixed overlay).
 const SIGNATURES_BY_THIEF: Dictionary = {
 	"spider": ["zipwire", "vistara_diamond"],
 	"chameleon": ["glamour", "vistara_diamond"],
@@ -241,6 +245,9 @@ func _signatures() -> Array[String]:
 
 
 func _default_slots() -> Array[String]:
+	# Authored defaults (DA_CharactersMetadata): Spider Zipwire + Smoke,
+	# Chameleon Glamour + Smoke; secondary_b defaults to the authored sap
+	# (MagicSlime is the second SecondaryTool seat's shipped default tool).
 	var sigs: Array[String] = _signatures()
 	var out: Array[String] = ["", "", "", ""]
 	if sigs.size() >= 1:
@@ -248,6 +255,7 @@ func _default_slots() -> Array[String]:
 	if sigs.size() >= 2:
 		out[3] = sigs[sigs.size() - 1]
 	out[1] = "smoke_bomb"
+	out[2] = "slither_sap" # authored save_id (TOOL_SAVE_IDS MagicSlime)
 	return out
 
 

@@ -77,19 +77,20 @@ public static class Program
             return e.ExitCode;
         }
         if (opt.ShowHelp) { PrintUsage(); return 0; }
-        OodleHelper.Initialize(EnsureOodle());
-        var provider = new DefaultFileProvider(Path.Combine(opt.Game, "TAT/Content/Paks"), SearchOption.TopDirectoryOnly,
-            new VersionContainer(EGame.GAME_UE5_5));
-        if (opt.Usmap != null && File.Exists(opt.Usmap)) provider.MappingsContainer = new FileUsmapTypeMappingsProvider(opt.Usmap);
-        else
+        // Sprint Wave-3 W1 (audit 01), refined by the post-rewrite audit
+        // (01 P1, issue #458): a missing usmap used to be a stderr warning
+        // followed by a silent partial extraction with exit 0. Every
+        // unversioned package then failed to decode and consumers
+        // downstream saw invented/default data. Fail closed BEFORE the
+        // Oodle/pak setup so the decision needs no game install and is
+        // unit-testable: commands that decode unversioned packages require
+        // the mapping; list/raw/census only enumerate paths and may run
+        // without it. `audio` decodes packages (Exporter.Audio ->
+        // LoadPackage) and therefore belongs in the fail-closed set.
+        var needsUsmap = new[] { "json", "tables", "textures", "meshes", "anims", "levels", "materials", "cubemaps", "nav", "audio", "probe", "all" };
+        var haveUsmap = opt.Usmap != null && File.Exists(opt.Usmap);
+        if (!haveUsmap)
         {
-            // Sprint Wave-3 W1 (audit 01): a missing usmap used to be a
-            // stderr warning followed by a silent partial extraction with
-            // exit 0. Every unversioned package then failed to decode and
-            // consumers downstream saw invented/default data. Fail closed:
-            // commands that decode unversioned packages require the mapping;
-            // list/raw/census only enumerate paths and may run without it.
-            var needsUsmap = new[] { "json", "tables", "textures", "meshes", "anims", "levels", "materials", "cubemaps", "nav", "probe", "all" };
             if (needsUsmap.Contains(args[0]))
             {
                 Console.Error.WriteLine("ERROR: no .usmap found; unversioned packages cannot decode (pass --usmap <file> or place tools/ue4ss/output/*.usmap in this checkout)");
@@ -97,6 +98,10 @@ public static class Program
             }
             Console.Error.WriteLine("WARNING: no usmap (command only enumerates paths; decoding commands require --usmap)");
         }
+        OodleHelper.Initialize(EnsureOodle());
+        var provider = new DefaultFileProvider(Path.Combine(opt.Game, "TAT/Content/Paks"), SearchOption.TopDirectoryOnly,
+            new VersionContainer(EGame.GAME_UE5_5));
+        if (haveUsmap) provider.MappingsContainer = new FileUsmapTypeMappingsProvider(opt.Usmap!);
         provider.ReadScriptData = opt.ReadScriptData;
         provider.Initialize();
         provider.Mount();

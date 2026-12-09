@@ -121,6 +121,7 @@ func _run_m12(player: CharacterBody3D) -> void:
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
 	player.set("dodge_cooldown", 0.0)
+	player.set("velocity", Vector3(0.0, 0.0, -0.4)) # W2 authored move-input gate fixture
 	player.call("_use_equipped_primary")
 	_check(bool(player.get("dash_active")) == true, "M12 equipped dash fires via primary")
 

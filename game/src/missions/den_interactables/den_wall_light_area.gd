@@ -30,13 +30,19 @@ func _ready() -> void:
 
 func get_interact_prompt() -> String:
 	if lit:
-		return InputGlyphs.prompt(
-			"interact",
-			UIStrings.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"),
+		return (
+			InputGlyphs
+			.prompt(
+				"interact",
+				UIStrings.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"),
+			)
 		)
-	return InputGlyphs.prompt(
-		"interact",
-		UIStrings.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"),
+	return (
+		InputGlyphs
+		.prompt(
+			"interact",
+			UIStrings.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"),
+		)
 	)
 
 
@@ -99,6 +105,10 @@ func _apply_lit_state() -> void:
 				smat.emission_energy_multiplier = _glass_was_energy
 		elif mat is ShaderMaterial:
 			var shmat: ShaderMaterial = mat as ShaderMaterial
-			if (shmat.shader != null
-					and shmat.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return str(u.get("name", "")) == "hdr_scale")):
+			if (
+				shmat.shader != null
+				and shmat.shader.get_shader_uniform_list().any(
+					func(u: Dictionary) -> bool: return str(u.get("name", "")) == "hdr_scale"
+				)
+			):
 				shmat.set_shader_parameter("hdr_scale", _glass_was_energy if lit else 0.0)

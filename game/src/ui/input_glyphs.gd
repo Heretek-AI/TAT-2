@@ -320,6 +320,104 @@ static func rebindable_by_category() -> Dictionary:
 ## Authored control sheets (game/assets/ue/Raw/Art/UI/Icons/Input/).
 const XBOX_SHEET_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/Input/T_Icon_Controls_XBox.png"
 const KBM_SHEET_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/Input/T_Icon_Controls_Sheet.png"
+## Sprint Wave-3 W3 (audit 02 P1): authored KBM sprite regions, transcribed
+## from extracted PaperSprites (BakedSourceUV + 128x128 dims). Letters/symbols
+## bake into T_Icon_Controls_More; mouse/nav keys into T_Icon_Controls_Sheet.
+## The old KBM path returned the WHOLE sheet texture (latent defect).
+const KBM_MORE_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/Input/T_Icon_Controls_More.png"
+const KBM_MORE_REGIONS: Dictionary = {
+	"S_Controller_PC_A": Rect2(0, 0, 128, 128),
+	"S_Controller_PC_AltL": Rect2(512, 896, 128, 128),
+	"S_Controller_PC_AltR": Rect2(640, 896, 128, 128),
+	"S_Controller_PC_Asterix": Rect2(256, 512, 128, 128),
+	"S_Controller_PC_B": Rect2(128, 0, 128, 128),
+	"S_Controller_PC_Backspace": Rect2(0, 896, 128, 128),
+	"S_Controller_PC_BracketLeft": Rect2(256, 384, 128, 128),
+	"S_Controller_PC_BracketRight": Rect2(384, 384, 128, 128),
+	"S_Controller_PC_C": Rect2(256, 0, 128, 128),
+	"S_Controller_PC_Comma": Rect2(896, 384, 128, 128),
+	"S_Controller_PC_D": Rect2(384, 0, 128, 128),
+	"S_Controller_PC_Delete": Rect2(896, 768, 128, 128),
+	"S_Controller_PC_E": Rect2(512, 0, 128, 128),
+	"S_Controller_PC_End": Rect2(768, 768, 128, 128),
+	"S_Controller_PC_Equals": Rect2(128, 896, 128, 128),
+	"S_Controller_PC_F": Rect2(640, 0, 128, 128),
+	"S_Controller_PC_F1": Rect2(640, 512, 128, 128),
+	"S_Controller_PC_F10": Rect2(768, 640, 128, 128),
+	"S_Controller_PC_F11": Rect2(896, 640, 128, 128),
+	"S_Controller_PC_F12": Rect2(0, 768, 128, 128),
+	"S_Controller_PC_F2": Rect2(768, 512, 128, 128),
+	"S_Controller_PC_F3": Rect2(896, 512, 128, 128),
+	"S_Controller_PC_F4": Rect2(0, 640, 128, 128),
+	"S_Controller_PC_F5": Rect2(128, 640, 128, 128),
+	"S_Controller_PC_F6": Rect2(256, 640, 128, 128),
+	"S_Controller_PC_F7": Rect2(384, 640, 128, 128),
+	"S_Controller_PC_F8": Rect2(512, 640, 128, 128),
+	"S_Controller_PC_F9": Rect2(640, 640, 128, 128),
+	"S_Controller_PC_G": Rect2(768, 0, 128, 128),
+	"S_Controller_PC_H": Rect2(896, 0, 128, 128),
+	"S_Controller_PC_Home": Rect2(384, 768, 128, 128),
+	"S_Controller_PC_I": Rect2(0, 128, 128, 128),
+	"S_Controller_PC_Insert": Rect2(256, 768, 128, 128),
+	"S_Controller_PC_J": Rect2(128, 128, 128, 128),
+	"S_Controller_PC_K": Rect2(256, 128, 128, 128),
+	"S_Controller_PC_L": Rect2(384, 128, 128, 128),
+	"S_Controller_PC_M": Rect2(512, 128, 128, 128),
+	"S_Controller_PC_Minus": Rect2(384, 512, 128, 128),
+	"S_Controller_PC_N": Rect2(640, 128, 128, 128),
+	"S_Controller_PC_NumLock": Rect2(128, 768, 128, 128),
+	"S_Controller_PC_O": Rect2(768, 128, 128, 128),
+	"S_Controller_PC_P": Rect2(896, 128, 128, 128),
+	"S_Controller_PC_Period": Rect2(0, 512, 128, 128),
+	"S_Controller_PC_PgDn": Rect2(640, 768, 128, 128),
+	"S_Controller_PC_PgUp": Rect2(512, 768, 128, 128),
+	"S_Controller_PC_Plus": Rect2(512, 512, 128, 128),
+	"S_Controller_PC_Q": Rect2(0, 256, 128, 128),
+	"S_Controller_PC_Quotation": Rect2(768, 384, 128, 128),
+	"S_Controller_PC_R": Rect2(128, 256, 128, 128),
+	"S_Controller_PC_S": Rect2(256, 256, 128, 128),
+	"S_Controller_PC_SemiColon": Rect2(640, 384, 128, 128),
+	"S_Controller_PC_ShiftL": Rect2(256, 896, 128, 128),
+	"S_Controller_PC_ShiftR": Rect2(384, 896, 128, 128),
+	"S_Controller_PC_SlashBack": Rect2(512, 384, 128, 128),
+	"S_Controller_PC_SlashForward": Rect2(128, 512, 128, 128),
+	"S_Controller_PC_T": Rect2(384, 256, 128, 128),
+	"S_Controller_PC_Tilde": Rect2(768, 896, 128, 128),
+	"S_Controller_PC_U": Rect2(512, 256, 128, 128),
+	"S_Controller_PC_V": Rect2(640, 256, 128, 128),
+	"S_Controller_PC_W": Rect2(768, 256, 128, 128),
+	"S_Controller_PC_X": Rect2(896, 256, 128, 128),
+	"S_Controller_PC_Y": Rect2(0, 384, 128, 128),
+	"S_Controller_PC_Z": Rect2(128, 384, 128, 128),
+}
+const KBM_SHEET_REGIONS: Dictionary = {
+	"S_Controller_PC_Cancel": Rect2(128, 384, 128, 128),
+	"S_Controller_PC_CapsLock": Rect2(768, 384, 128, 128),
+	"S_Controller_PC_Confirm": Rect2(0, 384, 128, 128),
+	"S_Controller_PC_Ctrl": Rect2(512, 512, 128, 128),
+	"S_Controller_PC_Enter": Rect2(512, 640, 128, 128),
+	"S_Controller_PC_Hotkey00": Rect2(768, 768, 128, 128),
+	"S_Controller_PC_Hotkey01": Rect2(0, 896, 128, 128),
+	"S_Controller_PC_Hotkey02": Rect2(128, 896, 128, 128),
+	"S_Controller_PC_Hotkey03": Rect2(256, 896, 128, 128),
+	"S_Controller_PC_Hotkey04": Rect2(384, 896, 128, 128),
+	"S_Controller_PC_Hotkey05": Rect2(512, 896, 128, 128),
+	"S_Controller_PC_Hotkey06": Rect2(640, 896, 128, 128),
+	"S_Controller_PC_Hotkey07": Rect2(768, 896, 128, 128),
+	"S_Controller_PC_Hotkey08": Rect2(896, 896, 128, 128),
+	"S_Controller_PC_Hotkey09": Rect2(896, 768, 128, 128),
+	"S_Controller_PC_Left": Rect2(256, 768, 128, 128),
+	"S_Controller_PC_Mouse_LMB": Rect2(640, 256, 128, 128),
+	"S_Controller_PC_Mouse_MMB": Rect2(768, 256, 128, 128),
+	"S_Controller_PC_Mouse_RMB": Rect2(896, 256, 128, 128),
+	"S_Controller_PC_Mouse_Thumb1": Rect2(128, 256, 128, 128),
+	"S_Controller_PC_Mouse_Thumb2": Rect2(256, 256, 128, 128),
+	"S_Controller_PC_Pause": Rect2(640, 640, 128, 128),
+	"S_Controller_PC_Right": Rect2(384, 768, 128, 128),
+	"S_Controller_PC_ScrollLock": Rect2(768, 640, 128, 128),
+	"S_Controller_PC_Space": Rect2(128, 640, 128, 128),
+	"S_Controller_PC_Tab": Rect2(128, 512, 128, 128),
+}
 
 static var _badge_cache: Dictionary = {}
 static var _sheet_cache: Dictionary = {}
@@ -369,6 +467,29 @@ static func _xbox_atlas_texture(icon: String) -> Texture2D:
 	return atlas
 
 
+## Authored cropped KBM glyph for a PC sprite, or null (callers use text).
+static func _kbm_atlas_texture(icon: String) -> Texture2D:
+	var regions: Dictionary = KBM_MORE_REGIONS
+	var path: String = KBM_MORE_PATH
+	if not regions.has(icon):
+		regions = KBM_SHEET_REGIONS
+		path = KBM_SHEET_PATH
+	if not regions.has(icon):
+		return null
+	var sheet: Texture2D = _sheet_cache.get(path) as Texture2D
+	if sheet == null:
+		if not ResourceLoader.exists(path):
+			return null
+		sheet = ResourceLoader.load(path) as Texture2D
+		if sheet == null:
+			return null
+		_sheet_cache[path] = sheet
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sheet
+	atlas.region = regions[icon] as Rect2
+	return atlas
+
+
 ## Sprite for an action's bound key. Pad keys resolve first to the authored
 ## cropped Xbox glyph (XBOX_SPRITE_REGIONS above); only when the sheet or
 ## region is missing do they fall back to color-coded procedural badges
@@ -389,13 +510,12 @@ static func icon_texture(id: String, device: String = "") -> Texture2D:
 			pad_tex = _make_pad_badge(icon)
 		_badge_cache[icon] = pad_tex
 		return pad_tex
-	if _sheet_cache.has(KBM_SHEET_PATH):
-		return _sheet_cache[KBM_SHEET_PATH] as Texture2D
-	if not ResourceLoader.exists(KBM_SHEET_PATH):
-		return null
-	var sheet: Texture2D = ResourceLoader.load(KBM_SHEET_PATH) as Texture2D
-	_sheet_cache[KBM_SHEET_PATH] = sheet
-	return sheet
+	# KBM: authored cropped region (More sheet letters, Sheet mouse/nav).
+	# Never return the whole sheet (W3 audit 02 P1 latent defect).
+	var kbm_tex: Texture2D = _kbm_atlas_texture(icon)
+	if kbm_tex != null:
+		return kbm_tex
+	return null
 
 
 ## Authored face-button color for a pad sprite name.

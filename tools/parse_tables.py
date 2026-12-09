@@ -10,6 +10,7 @@ import json
 import math
 import os
 import shutil
+import struct
 import tempfile
 from argparse import ArgumentParser
 from pathlib import Path
@@ -42,6 +43,72 @@ def _load_dump(jf: Path, scan: str):
     except Exception as e:
         SKIPPED_CORRUPT.append(f"{scan}: {jf}: {type(e).__name__}: {e}")
         return None
+
+
+# Sprint Wave-3 W5 (live playthrough): BP_CandelabraTableA flame components
+# sit at candle HOLDERS (template Z=3-4cm sides, 42cm center — verified
+# against extracted template locals); UE lifts particles to wick tips
+# inside the compiled emitter graph, which dumps cannot reproduce. The
+# port emits the lift from mesh geometry instead: cluster the candelabra
+# GLB's topmost vertices by XZ, tips = per-cluster max-Y points (local
+# space), matched to each flame record by nearest XZ in world space.
+_WICK_TIP_CACHE: dict = {}
+
+
+def _glb_wick_tips(glb_path: Path):
+    """Topmost-vertex clusters of a GLB (local space), cached per path.
+
+    Returns [Vector3-like (x,y,z), ...] tip points, or [] on any failure
+    (counted by caller via the empty result; never raises).
+    """
+    key = str(glb_path)
+    if key in _WICK_TIP_CACHE:
+        return _WICK_TIP_CACHE[key]
+    tips = []
+    try:
+        data = glb_path.read_bytes()
+        if len(data) < 20 or data[:4] != b"glTF":
+            raise ValueError("not a GLB")
+        clen = struct.unpack("<I", data[12:16])[0]
+        gltf = json.loads(data[20 : 20 + clen])
+        # BIN chunk starts after JSON chunk (8-byte header each).
+        bin_off = 20 + clen + 8
+        verts = []
+        for mesh in gltf.get("meshes", []):
+            for prim in mesh.get("primitives", []):
+                ai = prim.get("attributes", {}).get("POSITION")
+                if ai is None:
+                    continue
+                acc = gltf["accessors"][ai]
+                bv = gltf["bufferViews"][acc["bufferView"]]
+                start = bin_off + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+                count = acc["count"]
+                stride = int(bv.get("byteStride", 12))
+                stride = max(stride, 12)
+                for i in range(count):
+                    off = start + i * stride
+                    x, y, z = struct.unpack_from("<fff", data, off)
+                    if math.isfinite(x) and math.isfinite(y) and math.isfinite(z):
+                        verts.append((x, y, z))
+        if verts:
+            cents = []  # [cx, cz, tip]
+            for v in verts:
+                if v[1] < 0.25:
+                    continue
+                found = None
+                for c in cents:
+                    if math.hypot(v[0] - c[0], v[2] - c[1]) < 0.08:
+                        found = c
+                        break
+                if found is None:
+                    cents.append([v[0], v[2], v])
+                elif v[1] > found[2][1]:
+                    found[2] = v
+            tips = [c[2] for c in cents]
+    except Exception:
+        tips = []
+    _WICK_TIP_CACHE[key] = tips
+    return tips
 
 
 # ---------------------------------------------------------------------------
@@ -4184,6 +4251,78 @@ def extract_levels():
         # is recorded in the payload rather than silently dropping the file.
         emit_payload = True
         if emit_payload:
+            # Sprint Wave-3 W5: candelabra flame wick-lift post-pass. The
+            # authored Niagara components sit at candle HOLDERS (template
+            # Z=3-4cm sides / 42cm center, producer composition verified
+            # bit-exact); UE lifts particles to wick tips inside the
+            # compiled emitter graph. Emit the lift from mesh geometry:
+            # world tips of the fixture's candelabra mesh (GLB clusters),
+            # nearest tip to each flame record, lift = tip.y - pos.y.
+            for nrec in niagara:
+                _asset = str(nrec.get("asset", ""))
+                if "NS_Candelabras_Flame" not in _asset:
+                    continue
+                _cands = [
+                    m
+                    for m in meshes
+                    if str(m.get("mesh", "")).endswith("SM_CandelabraTableA")
+                ]
+                if not _cands:
+                    continue
+                _npos = nrec.get("pos") or [0.0, 0.0, 0.0]
+                _best = None
+                _best_d = 1e18
+                for _m in _cands:
+                    _mp = _m.get("pos") or [0.0, 0.0, 0.0]
+                    _d = math.dist(_mp, _npos)
+                    if _d < _best_d:
+                        _best_d = _d
+                        _best = _m
+                if _best is None or _best_d > 1.0:
+                    continue
+                _rel = str(_best["mesh"]).split("/", 2)[-1]
+                _glb = ROOT / "game" / "assets" / "ue" / "Content" / (_rel + ".glb")
+                _tips = _glb_wick_tips(_glb)
+                if not _tips:
+                    continue
+                _bb = _best.get("basis") or []
+                _bs = _best.get("scale") or [1.0, 1.0, 1.0]
+                if len(_bb) != 9:
+                    continue
+                # Godot-space basis columns (same convention as loader).
+                _cols = (
+                    (_bb[0] * _bs[0], _bb[3] * _bs[0], _bb[6] * _bs[0]),
+                    (_bb[1] * _bs[1], _bb[4] * _bs[1], _bb[7] * _bs[1]),
+                    (_bb[2] * _bs[2], _bb[5] * _bs[2], _bb[8] * _bs[2]),
+                )
+                _mp2 = _best.get("pos") or [0.0, 0.0, 0.0]
+                _lift = 0.0
+                _bd2 = 1e18
+                for _lx, _ly, _lz in _tips:
+                    _wx = (
+                        _mp2[0]
+                        + _cols[0][0] * _lx
+                        + _cols[1][0] * _ly
+                        + _cols[2][0] * _lz
+                    )
+                    _wy = (
+                        _mp2[1]
+                        + _cols[0][1] * _lx
+                        + _cols[1][1] * _ly
+                        + _cols[2][1] * _lz
+                    )
+                    _wz = (
+                        _mp2[2]
+                        + _cols[0][2] * _lx
+                        + _cols[1][2] * _ly
+                        + _cols[2][2] * _lz
+                    )
+                    _dd = math.hypot(_wx - _npos[0], _wz - _npos[2])
+                    if _dd < _bd2:
+                        _bd2 = _dd
+                        _lift = _wy - float(_npos[1])
+                if _bd2 <= 0.35:
+                    nrec["wick_lift_y"] = round(max(0.0, _lift), 4)
             # #262: spawner_require_meta only when a record carries the fields;
             # an empty meta on every payload would be pure diff noise.
             spawner_require_meta = None

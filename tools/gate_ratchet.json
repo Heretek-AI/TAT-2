@@ -114,9 +114,9 @@
   },
   "gate_manifest": {
    "orphans": 0,
-   "reachable": 167,
-   "retired": 38,
-   "tracked": 205
+   "reachable": 190,
+   "retired": 37,
+   "tracked": 227
   },
   "literal_greps": {
    "code_hits": 0,

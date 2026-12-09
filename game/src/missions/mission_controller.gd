@@ -21,7 +21,7 @@ const WorldPickupScript := preload("res://src/interact/world_pickup.gd")
 const StreetCarScript := preload("res://src/interact/street_car.gd")
 const LadderTruckScript := preload("res://src/interact/ladder_truck.gd")
 const CivilianScript := preload("res://src/ai/civilian_npc.gd")
-const DoorScript := preload("res://src/interact/lockable_door.gd")
+const DoorScript := preload("res://src/interact/lockpick_table.gd") # W4: statics extracted; door class deleted
 const EscapeScript := preload("res://src/interact/escape_gate.gd")
 const SafeRoomDressingScript := preload("res://src/missions/safe_room_dressing.gd")
 ## Issue #4 / Phase 17 task 17.1: the Den interactables used to compile inline

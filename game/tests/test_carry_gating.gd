@@ -62,6 +62,10 @@ func _run() -> void:
 		(gs.get("carried_loot") as Array).append({ "name": "test_loot", "value": 10, "tier": "minor" })
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
+	player.set(
+		"velocity",
+		Vector3(0.0, 0.0, -0.4),
+	) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
 	player.call("_use_dash")
 	_check(bool(player.get("dash_active")) == true,
 		"H1-1 bag-only carry: dash fires (dash_active=%s)" % str(player.get("dash_active")))
@@ -79,6 +83,10 @@ func _run() -> void:
 	player.set("carried_prop", prop)
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
+	player.set(
+		"velocity",
+		Vector3(0.0, 0.0, -0.4),
+	) # W2 gate fixture: >0.5cm threshold via planar 0.4, boost-dominated (~8.4)
 	player.call("_use_dash")
 	_check(bool(player.get("dash_active")) == false,
 		"H1-1 prop carry: dash stays blocked (dash_active=%s)" % str(player.get("dash_active")))

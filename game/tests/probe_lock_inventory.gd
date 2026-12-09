@@ -109,8 +109,11 @@ func _run() -> void:
 	var project_dir: String = ProjectSettings.globalize_path("res://").simplify_path()
 	var ext_root: String = project_dir.path_join("../extracted/json").simplify_path()
 	if not DirAccess.dir_exists_absolute(ext_root):
-		print("LOCK_INVENTORY SKIP: extracted dump not present at ", ext_root)
-		quit(0)
+		# Sprint Wave-3 W4 (audit 08 P2 family): missing gating data FAILS,
+		# never a SKIP-pass (old quit(0) certified an unexercised half).
+		fails += 1
+		printerr("LOCK_INVENTORY FAIL: extracted dump not present at ", ext_root)
+		quit(1)
 		return
 	print("LOCK_INVENTORY source=", ext_root)
 

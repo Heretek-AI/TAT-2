@@ -500,6 +500,7 @@ var fp_highlight_target: Node = null
 var ability_cooldown: float = 0.0
 var wire_cooldown: float = 0.0
 var disguise_cooldown: float = 0.0
+
 ## Authored loadout (DA_CharactersMetadata LoadoutSlotBlocks):
 ## 1x PrimaryTool + 2x SecondaryTool + 1x MovementAbility.
 ## Defaults: Spider Zipwire + Smoke; Chameleon Glamour(disguise) + Smoke.
@@ -511,9 +512,10 @@ var disguise_cooldown: float = 0.0
 ## Port-behaved tools only (others remain unimplemented authored tools).
 const LOADOUT_PRIMARY_TOOLS: Array[String] = ["zipwire", "blackjack", "disguise", "vistara_diamond"]
 const LOADOUT_SECONDARY_TOOLS: Array[String] = ["smoke_bomb", "slithersap", "fairy", "dash"]
+
 var _loadout_primary: String = "zipwire"
 var _loadout_secondary_a: String = "smoke_bomb"
-var _loadout_secondary_b: String = "slithersap" 
+var _loadout_secondary_b: String = "slithersap"
 var disguise_active: bool = false
 var disguise_integrity: float = 100.0
 var disguise_ttl: float = 0.0
@@ -657,6 +659,23 @@ const DASH_COOLDOWN: float = 10.0
 var dodge_cooldown: float = 0.0
 var dodge_active: bool = false
 var dodge_timer: float = 0.0
+
+## Sprint Wave-3 W5 (live playthrough 2026-12-09): Shift is bound to BOTH
+## `sprint` (IA_Movement_Run) and `dodge` (IA_Movement_Dodge) in the authored
+## IMC_Character — and faithfully in project.godot. UE resolves the
+## double-bind by Enhanced Input context; Godot fires both actions, so a
+## Shift press dodged instantly before sprint could engage. Port decision
+## (John 2026-12-09): tap the shared key = dodge (on release), hold past
+## this window = sprint (physics already polls `sprint`). Mouse side-button
+## dodge (authored ThumbMouseButton rows) has no sprint conflict and stays
+## instant. Gamepad L3 shares the double-bind: L3 tap = dodge, L3 hold =
+## sprint-toggle-run (RunToggle row), same rule via the sprint merge.
+const DODGE_SPRINT_HOLD_SEC: float = 0.25
+
+## -1 = no shared-key dodge press pending; otherwise seconds held so far.
+var _dodge_tap_elapsed: float = -1.0
+## True once a held shared-key press has crossed the window (sprint owns it).
+var _dodge_tap_expired: bool = false
 
 const DODGE_DURATION: float = 0.3
 const DODGE_DISTANCE: float = 3.0
@@ -1214,7 +1233,6 @@ func _tick_post_revive(delta: float) -> void:
 ## post-revive cooldown value.
 const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFromDowned coefficient.
 
-
 ## Swarm #45: authored downed presentation — 3P body visible under a temp
 ## elevated camera (KF054/KF055 detached framing), AN_Knockdown_Prone fall
 ## then crawl-idle hold. PORT_DECISION: exact camera offset/orbit and the
@@ -1282,7 +1300,11 @@ func _apply_downed_cam() -> void:
 	var yaw_r: float = deg_to_rad(_down_yaw_deg)
 	var pitch_r: float = deg_to_rad(_down_pitch_deg)
 	var dist: float = 3.8
-	var off: Vector3 = Vector3(sin(yaw_r) * cos(pitch_r), sin(pitch_r), cos(yaw_r) * cos(pitch_r)) * dist
+	var off: Vector3 = Vector3(
+		sin(yaw_r) * cos(pitch_r),
+		sin(pitch_r),
+		cos(yaw_r) * cos(pitch_r),
+	) * dist
 	_tp_takedown_cam.global_position = global_position + off + Vector3.UP * 0.4
 	_tp_takedown_cam.look_at(global_position + Vector3.UP * 0.4)
 
@@ -1464,8 +1486,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Sprint Wave-3 W2 (audit 05 P1): downed spectator free-look orbits
 		# the detached DownedCam (KF054/KF055 elevated 3P; look stays live).
 		if is_downed and _downed_presenting:
-			_down_yaw_deg = wrapf(_down_yaw_deg - rad_to_deg(event.relative.x * mouse_sens), -180.0, 180.0)
-			_down_pitch_deg = clampf(_down_pitch_deg - event.relative.y * mouse_sens * y_dir * 57.2958, -35.0, 65.0)
+			_down_yaw_deg = wrapf(
+				_down_yaw_deg - rad_to_deg(event.relative.x * mouse_sens),
+				-180.0,
+				180.0,
+			)
+			_down_pitch_deg = clampf(
+				_down_pitch_deg - event.relative.y * mouse_sens * y_dir * 57.2958,
+				-35.0,
+				65.0,
+			)
 			_apply_downed_cam()
 			return
 		rotate_y(-event.relative.x * mouse_sens)
@@ -1584,7 +1614,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_use_equipped_primary()
 	elif event.is_action_pressed("dodge"):
-		_do_dodge()
+		# W5 tap/hold disambiguation (see DODGE_SPRINT_HOLD_SEC): a press
+		# that also feeds `sprint` (Shift / L3) defers; the release handler
+		# below fires the dodge only if released inside the window. Mouse
+		# side-button presses never feed sprint, so they dodge instantly.
+		if _dodge_press_also_sprints(event):
+			_dodge_tap_elapsed = 0.0
+			_dodge_tap_expired = false
+		else:
+			_do_dodge()
+	elif event.is_action_released("dodge"):
+		# Tap release inside the window -> dodge. Past the window the press
+		# belonged to sprint; no late dodge.
+		if _dodge_tap_elapsed >= 0.0 and not _dodge_tap_expired:
+			_do_dodge()
+		_dodge_tap_elapsed = -1.0
+		_dodge_tap_expired = false
 	elif event.is_action_pressed("secondary_action"):
 		if carried_prop != null:
 			# Sprint Wave-3 W2 (audit 07 P1 #19): a carried bottle prop is
@@ -1840,7 +1885,9 @@ func equip_tool(tool_id: String) -> void:
 	# Equip does NOT rewrite roster seats (W2): seats are the authored
 	# loadout (wardrobe-assigned, set at tuning apply). Equipping any
 	# rostered tool just selects it; the hotbar highlights its seat.
-	if tool_id == _loadout_primary or tool_id == _loadout_secondary_a or tool_id == _loadout_secondary_b:
+	if (tool_id == _loadout_primary
+			or tool_id == _loadout_secondary_a
+			or tool_id == _loadout_secondary_b):
 		pass
 	_sync_thief_vision()
 	_fp_set_tool(tool_id)
@@ -2090,6 +2137,7 @@ func _physics_process(delta: float) -> void:
 	if GameState.state != "playing":
 		_update_zipwire_cable()
 		return
+	_tick_dodge_tap(delta) # W5: shared Shift/L3 dodge-tap window expiry
 	_tick_coop_broadcast(delta)
 	_tick_ward_slow(delta)
 	_tick_shock(delta)
@@ -4229,6 +4277,7 @@ func pickup_prop(prop: Node) -> bool:
 ## (INF-L03); a downward world ray lands it on the first walkable surface.
 ## Bottle charges are untouched: throw resumes once nothing is carried.
 
+
 ## True when the carried prop is a throwable bottle pickup (world_pickup
 ## THROWABLE kind). Grants use the same authored +1 rate; carrying does
 ## not consume a bottle charge (the prop IS the charge).
@@ -4429,9 +4478,17 @@ func _use_dash() -> void:
 	# an idle dash must not boost forward. No move input (and not airborne
 	# with velocity) refuses. ApplyFallImmunity is awarded for the dash
 	# window (meta consumed by the fall gate).
-	var _move_in: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	var _move_in: Vector2 = Input.get_vector(
+		"move_left",
+		"move_right",
+		"move_forward",
+		"move_backward",
+	)
 	var _planar_now: float = Vector2(velocity.x, velocity.z).length()
-	if _move_in.length() < 0.1 and _planar_now < 0.5:
+	# Authored ActivationRequiresMoveInput: live move input OR existing
+	# planar velocity above the idle epsilon (0.01 m/s -- the boost path's
+	# own threshold; a real moving dash starts from walk speed ~3.6 m/s).
+	if _move_in.length() < 0.1 and _planar_now < 0.01:
 		return
 	set_meta("fall_immunity", true)
 	_exit_wire_states()
@@ -4459,6 +4516,29 @@ func _use_dash() -> void:
 	_fp_play_action("dash")
 	tool_used.emit("dash", int(charges.get("dash", 0)))
 	NoiseBus.emit_noise(global_position, 3.0, self, "dash")
+
+
+## True when this dodge press event ALSO matches the `sprint` action (the
+## authored Shift/L3 double-bind). Mouse side buttons are dodge-only and
+## return false, so they keep the instant path.
+func _dodge_press_also_sprints(event: InputEvent) -> bool:
+	if event.is_action_pressed("sprint"):
+		return true
+	if event is InputEventKey:
+		var k: InputEventKey = event as InputEventKey
+		return k.physical_keycode == KEY_SHIFT or k.keycode == KEY_SHIFT
+	return false
+
+
+## Advance the deferred shared-key dodge (called every physics tick). Past
+## DODGE_SPRINT_HOLD_SEC the press belongs to sprint; the release must not
+## fire a late dodge.
+func _tick_dodge_tap(delta: float) -> void:
+	if _dodge_tap_elapsed < 0.0:
+		return
+	_dodge_tap_elapsed += delta
+	if _dodge_tap_elapsed > DODGE_SPRINT_HOLD_SEC:
+		_dodge_tap_expired = true
 
 
 func _do_dodge() -> void:
@@ -4756,7 +4836,12 @@ func _on_fairy_arrived(mark: Node, throw_pos: Vector3, seq: int) -> void:
 	if not is_instance_valid(mark) or not (mark is Node3D):
 		return
 	if pickpocket_is_blocked(mark as Node3D, throw_pos):
-		NoiseBus.emit_noise((mark as Node3D).global_position, FAIRY_FAIL_RADIUS_M, self, "pickpocket_spotted")
+		NoiseBus.emit_noise(
+			(mark as Node3D).global_position,
+			FAIRY_FAIL_RADIUS_M,
+			self,
+			"pickpocket_spotted",
+		)
 
 
 func _find_nearest_guard(max_dist: float) -> Node3D:

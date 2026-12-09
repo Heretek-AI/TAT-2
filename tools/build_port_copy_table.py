@@ -79,17 +79,33 @@ def scan() -> list[dict]:
     return rows
 
 
-def build_payload(rows: list[dict], existing_translations: dict | None = None) -> dict:
+def build_payload(
+    rows: list[dict],
+    existing_translations: dict | None = None,
+    existing_entries: dict | None = None,
+) -> dict:
     # CR T3: translations are translator-owned. Regeneration must preserve
     # existing locale overrides per key instead of resetting them to {}.
     # Overrides for keys no longer in source are dropped with their key.
     existing_translations = existing_translations or {}
+    # Sprint Wave-3: hand-registered entries (key prefix `w3.`) cover live
+    # `loc()` literals that carry no `## PORT COPY` marker, so the scanner
+    # cannot see them. They are preserved verbatim (text + translations +
+    # sites) instead of being silently dropped by regeneration — dropping
+    # them made `port-copy-check` pass while 33 routed strings vanished
+    # from the table their runtime consults. A hand entry whose exact text
+    # is ALSO produced by the scanner under a generated key is a duplicate:
+    # the generated key (which owns the marker site) wins and the hand copy
+    # is dropped. Use the `w3.` prefix only for unmarked literals.
+    existing_entries = existing_entries or {}
     by_key: dict[str, dict] = {}
+    site_count = 0
     for r in rows:
         key = r["key"]
         # Same literal in the same file collapses to one row with all sites.
         if key in by_key:
             by_key[key]["sites"].append({"file": r["file"], "line": r["line"]})
+            site_count += 1
             continue
         by_key[key] = {
             "text": r["text"],
@@ -98,6 +114,25 @@ def build_payload(rows: list[dict], existing_translations: dict | None = None) -
             "translations": dict(existing_translations.get(key, {})),
             "sites": [{"file": r["file"], "line": r["line"]}],
         }
+        site_count += 1
+    generated_texts = {str(e.get("text", "")) for e in by_key.values()}
+    for key in sorted(existing_entries):
+        if not key.startswith("w3."):
+            continue
+        entry = existing_entries[key]
+        if not isinstance(entry, dict):
+            continue
+        if key in by_key:
+            continue
+        if str(entry.get("text", "")) in generated_texts:
+            continue
+        preserved = {
+            "text": str(entry.get("text", "")),
+            "translations": dict(entry.get("translations") or {}),
+            "sites": list(entry.get("sites") or []),
+        }
+        by_key[key] = preserved
+        site_count += len(preserved["sites"])
     return {
         "schema": "tat2.st_port/1",
         "description": (
@@ -107,7 +142,7 @@ def build_payload(rows: list[dict], existing_translations: dict | None = None) -
             "values per locale without touching game/src."
         ),
         "count": len(by_key),
-        "sites": len(rows),
+        "sites": site_count,
         "strings": dict(sorted(by_key.items())),
     }
 
@@ -119,15 +154,22 @@ def main(argv: list[str] | None = None) -> int:
 
     rows = scan()
     existing_translations: dict[str, dict] = {}
+    existing_entries: dict = {}
     if OUT.exists():
         try:
             existing = json.loads(OUT.read_text(encoding="utf-8"))
-            for k, entry in (existing.get("strings") or {}).items():
-                if isinstance(entry, dict) and isinstance(entry.get("translations"), dict):
+            existing_entries = existing.get("strings") or {}
+            if not isinstance(existing_entries, dict):
+                existing_entries = {}
+            for k, entry in existing_entries.items():
+                if isinstance(entry, dict) and isinstance(
+                    entry.get("translations"), dict
+                ):
                     existing_translations[k] = entry["translations"]
         except (ValueError, AttributeError):
             existing_translations = {}
-    payload = build_payload(rows, existing_translations)
+            existing_entries = {}
+    payload = build_payload(rows, existing_translations, existing_entries)
     text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
     if args.check:

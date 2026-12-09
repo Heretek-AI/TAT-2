@@ -29,7 +29,6 @@ const NiagaraParams: GDScript = preload("res://src/core/vfx/niagara_params.gd")
 const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd")
 const SpriteMasks: GDScript = preload("res://src/core/vfx/sprite_masks.gd")
 const SpriteTokens: GDScript = preload("res://src/core/vfx/sprite_tokens.gd")
-
 ## Authored placements per system (measured 2026-12-04 on the current
 ## extraction). H-H02 retains every placement so 3,695 authored placements
 ## spawn across 37 systems; the authored `bAutoActivate` set (1,048 placements
@@ -93,6 +92,10 @@ const EXPECTED_SPRITE_SYSTEMS: Array[String] = [
 	"NS_SecurityEye_Alerted", "NS_SecurityEye_Neutral", "NS_SecurityEye_Spotted",
 	"NS_RainStorm_Debris_BC", "NS_Train_SparksEngine", "NS_TutorialFairy_Spawn",
 	"NS_WireSpline_Electrify_Idle",
+	# Sprint Wave-3 W5: candle flames bind the authored FluidNinja density
+	# atlas via SubUV slicing (measured luminance cells, sprite_masks
+	# LUMINANCE_SUBUV) instead of the procedural radial fallback.
+	"NS_Candelabras_Flame", "NS_Candelabras_Flame_Out",
 ]
 
 var _fails: Array[String] = []
@@ -147,8 +150,8 @@ func _run() -> void:
 	var ll_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
 	var ll: Node = ll_scr.new() as Node
 	root.add_child(ll)
-	var acc: Dictionary = {"niagara": records}
-	var ctx: Dictionary = {"parent": host, "niagara_log": true}
+	var acc: Dictionary = { "niagara": records }
+	var ctx: Dictionary = { "parent": host, "niagara_log": true }
 	ll.call("_spawn_level_niagara", acc, ctx)
 	var spawned: int = int(ctx.get("niagara_spawned", -1))
 	var systems: int = int(ctx.get("niagara_systems", -1))
@@ -175,10 +178,16 @@ func _run() -> void:
 	print("NIAGARA_ACTIVATION retained=", spawned, " active_instances=", active_instances,
 		" event_gated_instances=", event_gated_instances, " inactive_systems=", inactive_systems.size(),
 		" malformed_skipped=", skipped)
-	_check(records.size() == EXPECTED_AUTHORED, "authored placements %d != %d" % [records.size(), EXPECTED_AUTHORED])
+	_check(
+		records.size() == EXPECTED_AUTHORED,
+		"authored placements %d != %d" % [records.size(), EXPECTED_AUTHORED],
+	)
 	# H-H02: every authored placement is retained (spawned), not just the
 	# bAutoActivate subset; the old 1,048-active pin encoded the drop.
-	_check(spawned == EXPECTED_AUTHORED, "retained instances %d != %d" % [spawned, EXPECTED_AUTHORED])
+	_check(
+		spawned == EXPECTED_AUTHORED,
+		"retained instances %d != %d" % [spawned, EXPECTED_AUTHORED],
+	)
 	_check(active_instances == EXPECTED_ACTIVE_TOTAL,
 		"authored-active instances %d != %d" % [active_instances, EXPECTED_ACTIVE_TOTAL])
 	_check(event_gated_instances == EXPECTED_EVENT_GATED_TOTAL,
@@ -187,9 +196,15 @@ func _run() -> void:
 		"switched-off systems %d != %d" % [inactive_systems.size(), EXPECTED_INACTIVE_SYSTEMS])
 	_check(skipped == 0, "malformed placements skipped %d != 0" % skipped)
 	_check(mesh_instances > 0 and mesh_systems > 0,
-		"the authored mesh renderer kind spawns real mesh instances (inst=%d sys=%d)" % [mesh_instances, mesh_systems])
+		"the authored mesh renderer kind spawns real mesh instances (inst=%d sys=%d)" % [
+			mesh_instances,
+			mesh_systems,
+		])
 	_check(mesh_instances >= 0 and mesh_missing >= 0,
-		"mesh resolution is accounted (inst=%d missing_systems=%d)" % [mesh_instances, mesh_missing])
+		"mesh resolution is accounted (inst=%d missing_systems=%d)" % [
+			mesh_instances,
+			mesh_missing,
+		])
 	_check(systems == EXPECTED_SYSTEMS, "systems %d != %d" % [systems, EXPECTED_SYSTEMS])
 	_check(params_applied > 0, "no decoded parameter set reached a placement")
 
@@ -215,7 +230,10 @@ func _run() -> void:
 		custom[sys] = mmi.material_override
 	for sys: String in EXPECTED_PLACEMENTS.keys():
 		var got: int = int(per_system.get(sys, 0))
-		_check(got == int(EXPECTED_PLACEMENTS[sys]), "instance count %s=%d expected %d" % [sys, got, EXPECTED_PLACEMENTS[sys]])
+		_check(
+			got == int(EXPECTED_PLACEMENTS[sys]),
+			"instance count %s=%d expected %d" % [sys, got, EXPECTED_PLACEMENTS[sys]],
+		)
 	var extra: Array[String] = []
 	for sys: String in per_system.keys():
 		if not EXPECTED_PLACEMENTS.has(sys):
@@ -230,7 +248,10 @@ func _run() -> void:
 		if not EXPECTED_PLACEMENTS.has(sys):
 			continue
 		var pos: Array = r.get("pos", [0, 0, 0]) as Array
-		var cell: String = "%d_%d" % [int(floor(float(pos[0]) / EXPECTED_CHUNK_SIZE)), int(floor(float(pos[2]) / EXPECTED_CHUNK_SIZE))]
+		var cell: String = "%d_%d" % [
+			int(floor(float(pos[0]) / EXPECTED_CHUNK_SIZE)),
+			int(floor(float(pos[2]) / EXPECTED_CHUNK_SIZE)),
+		]
 		cells[sys + "/" + cell] = true
 	_check(nodes == cells.size(), "chunk nodes %d != independent %d" % [nodes, cells.size()])
 	var node_sum: int = 0
@@ -242,16 +263,19 @@ func _run() -> void:
 	var bound_sprite_systems: Array[String] = []
 	for sys_probe: String in custom.keys():
 		var m_probe: ShaderMaterial = custom[sys_probe] as ShaderMaterial
-		if m_probe != null and bool(m_probe.get_shader_parameter("use_sprite")):
+		if m_probe != null and m_probe.get_shader_parameter("use_sprite") == true:
 			bound_sprite_systems.append(sys_probe)
 	bound_sprite_systems.sort()
 	print("NIAGARA_SPRITE_SYSTEMS ", bound_sprite_systems)
-	_check(sprites == EXPECTED_SPRITE_SYSTEMS.size(), "sprite-masked systems %d != %d" % [sprites, EXPECTED_SPRITE_SYSTEMS.size()])
+	_check(
+		sprites == EXPECTED_SPRITE_SYSTEMS.size(),
+		"sprite-masked systems %d != %d" % [sprites, EXPECTED_SPRITE_SYSTEMS.size()],
+	)
 	for sys: String in EXPECTED_SPRITE_SYSTEMS:
 		var mat: ShaderMaterial = custom.get(sys, null) as ShaderMaterial
 		if not _check(mat != null, "sprite system %s has no material" % sys):
 			continue
-		var use: bool = bool(mat.get_shader_parameter("use_sprite"))
+		var use: bool = mat.get_shader_parameter("use_sprite") == true
 		var tex: Texture2D = mat.get_shader_parameter("sprite_tex") as Texture2D
 		_check(use, "%s does not bind its sprite" % sys)
 		_check(tex != null, "%s sprite_tex is null" % sys)
@@ -260,13 +284,25 @@ func _run() -> void:
 			_check(want != "", "%s has no catalogued sprite path" % sys)
 	# No system outside the measured mask set may bind a sampler: an opaque atlas
 	# sampled as a billboard renders as a box, so the fallback is deliberate.
+	# W5 exception: measured luminance SubUV density binds (use_subuv) are
+	# sliced per cell, never sampled whole — the box failure cannot occur.
 	for sys: String in custom.keys():
 		if EXPECTED_SPRITE_SYSTEMS.has(sys):
 			continue
 		var m: ShaderMaterial = custom[sys] as ShaderMaterial
 		if m == null:
 			continue
-		_check(not bool(m.get_shader_parameter("use_sprite")), "%s bound an unmeasured sprite" % sys)
+		if m.get_shader_parameter("use_subuv") == true:
+			var st: Texture2D = m.get_shader_parameter("sprite_tex") as Texture2D
+			_check(
+				st != null and SpriteMasks.acceptable_luminance_subuv(str(st.resource_path)),
+				"%s bound an unmeasured SubUV sprite" % sys,
+			)
+			continue
+		_check(
+			m.get_shader_parameter("use_sprite") != true,
+			"%s bound an unmeasured sprite" % sys,
+		)
 
 	# --- sprite token resolution (W9-P1 / A3b) --------------------------------
 	# Every placed sprite renderer, judged by the token the runtime finally bound
@@ -281,9 +317,15 @@ func _run() -> void:
 	# identity), so the loader publishes the computed instance inputs under
 	# `niagara_log` and the probe checks those plus the real node layout above.
 	var log: Array = ctx.get("niagara_instance_log", []) as Array
-	_check(log.size() == EXPECTED_AUTHORED, "instance log %d != %d" % [log.size(), EXPECTED_AUTHORED])
+	_check(
+		log.size() == EXPECTED_AUTHORED,
+		"instance log %d != %d" % [log.size(), EXPECTED_AUTHORED],
+	)
 	_check(_check_candle_instance(log), "authored candle instance values missing or wrong")
-	_check(_check_log_systems(log), "instance log contains a system outside the authored placement set")
+	_check(
+		_check_log_systems(log),
+		"instance log contains a system outside the authored placement set",
+	)
 
 	# --- decoded parameter values (the RE-E-04 schema) ------------------------
 	var handle: Dictionary = NiagaraParams.prepare(["Art/Environment/Lights/Floor/BP_CandelabraFloorA.json",
@@ -294,25 +336,56 @@ func _run() -> void:
 	var st: Dictionary = handle.get("stats", {}) as Dictionary
 	_check(int(st.get("files_loaded", 0)) == 5, "parameter decode loaded %d/5 Blueprints (root=%s)" % [
 		int(st.get("files_loaded", 0)), str(st.get("root", ""))])
-	var candle: Dictionary = _params_for(handle, "Art/Environment/Lights/Floor/BP_CandelabraFloorA.json", "NS_Candelabras_Flame")
+	var candle: Dictionary = _params_for(
+		handle,
+		"Art/Environment/Lights/Floor/BP_CandelabraFloorA.json",
+		"NS_Candelabras_Flame",
+	)
 	var c1: Color = candle.get("Color1", Color(0, 0, 0, 0)) as Color
 	_check(absf(c1.r - 1.0) < 0.002 and absf(c1.g - 0.30173) < 0.002 and absf(c1.b) < 0.002,
 		"decoded candle Color1 %s != (1.0, 0.30173, 0.0)" % str(c1))
 	var cscale: Vector2 = candle.get("Scale", Vector2.ZERO) as Vector2
 	_check(absf(cscale.x - 5.0) < 0.01 and absf(cscale.y - 10.0) < 0.01,
 		"decoded candle Scale %s != (5, 10)" % str(cscale))
-	var rain: Dictionary = _params_for(handle, "Art/Environment/Weather/BP_WeatherPreset_HeavyRain.json", "NS_Rain_WeatherSystem")
-	_check(absf(float(rain.get("CPU_RainSpawnRate", -1.0)) - 100.0) < 0.01, "decoded CPU_RainSpawnRate != 100")
-	_check(absf(float(rain.get("GPU_RainSpawnRateMultiplier", -1.0)) - 350.0) < 0.01, "decoded GPU_RainSpawnRateMultiplier != 350")
-	_check(absf(float(rain.get("RainParticlesSizeMin", -1.0)) - 0.6) < 0.01, "decoded RainParticlesSizeMin != 0.6")
-	_check(absf(float(rain.get("RainParticlesSizeMax", -1.0)) - 1.6) < 0.01, "decoded RainParticlesSizeMax != 1.6")
-	var turret: Dictionary = _params_for(handle, "Gameplay/Traps/Turrets/BP_SecurityTurret.json", "NS_SecurityTurret_Desactivated")
+	var rain: Dictionary = _params_for(
+		handle,
+		"Art/Environment/Weather/BP_WeatherPreset_HeavyRain.json",
+		"NS_Rain_WeatherSystem",
+	)
+	_check(
+		absf(float(rain.get("CPU_RainSpawnRate", -1.0)) - 100.0) < 0.01,
+		"decoded CPU_RainSpawnRate != 100",
+	)
+	_check(
+		absf(float(rain.get("GPU_RainSpawnRateMultiplier", -1.0)) - 350.0) < 0.01,
+		"decoded GPU_RainSpawnRateMultiplier != 350",
+	)
+	_check(
+		absf(float(rain.get("RainParticlesSizeMin", -1.0)) - 0.6) < 0.01,
+		"decoded RainParticlesSizeMin != 0.6",
+	)
+	_check(
+		absf(float(rain.get("RainParticlesSizeMax", -1.0)) - 1.6) < 0.01,
+		"decoded RainParticlesSizeMax != 1.6",
+	)
+	var turret: Dictionary = _params_for(
+		handle,
+		"Gameplay/Traps/Turrets/BP_SecurityTurret.json",
+		"NS_SecurityTurret_Desactivated",
+	)
 	var ec: Color = turret.get("EffectColor", Color(0, 0, 0, 0)) as Color
 	_check(absf(ec.r - 1.0) < 0.002 and absf(ec.g) < 0.002 and absf(ec.b - 0.66981) < 0.002,
 		"decoded turret EffectColor %s != (1, 0, 0.66981)" % str(ec))
-	var beam: Dictionary = _params_for(handle, "Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json", "NS_Detector_LightBeam")
+	var beam: Dictionary = _params_for(
+		handle,
+		"Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json",
+		"NS_Detector_LightBeam",
+	)
 	_check(absf(float(beam.get("Alpha", -1.0)) - 1.0) < 0.001, "decoded beam Alpha != 1")
-	_check(absf(float(beam.get("BeamLength", -1.0)) - 10.0) < 0.001, "decoded beam BeamLength != 10")
+	_check(
+		absf(float(beam.get("BeamLength", -1.0)) - 10.0) < 0.001,
+		"decoded beam BeamLength != 10",
+	)
 	var box: Vector3 = beam.get("BoxSize", Vector3.ZERO) as Vector3
 	_check(absf(box.x - 1.0) < 0.001 and absf(box.y - 1.0) < 0.001 and absf(box.z - 5.0) < 0.001,
 		"decoded beam BoxSize %s != (1,1,5)" % str(box))
@@ -348,13 +421,25 @@ func _run() -> void:
 		var centre: Vector3 = origins[origins.size() - 1] if not origins.is_empty() else Vector3.ZERO
 		ctx["niagara_probe_centre"] = centre
 		var near: Dictionary = culler.call("update_for_position", centre)
-		var far: Dictionary = culler.call("update_for_position", centre + Vector3(5000.0, 0.0, 5000.0))
+		var far: Dictionary = culler.call(
+			"update_for_position",
+			centre + Vector3(5000.0, 0.0, 5000.0),
+		)
 		print("NIAGARA_CULL near(visible/total)=", int(near.get("visible", -1)), "/", int(near.get("total", -1)),
 			" far=", int(far.get("visible", -1)), "/", int(far.get("total", -1)))
-		_check(int(near.get("total", 0)) == nodes, "culler total %d != nodes %d" % [int(near.get("total", 0)), nodes])
+		_check(
+			int(near.get("total", 0)) == nodes,
+			"culler total %d != nodes %d" % [int(near.get("total", 0)), nodes],
+		)
 		_check(int(near.get("visible", 0)) > 0 and int(near.get("visible", 0)) < nodes,
-			"cull at map centre did not reduce the visible node count (%d/%d)" % [int(near.get("visible", 0)), nodes])
-		_check(int(far.get("visible", -1)) == 0, "cull 5 km away still shows %d nodes" % int(far.get("visible", -1)))
+			"cull at map centre did not reduce the visible node count (%d/%d)" % [
+				int(near.get("visible", 0)),
+				nodes,
+			])
+		_check(
+			int(far.get("visible", -1)) == 0,
+			"cull 5 km away still shows %d nodes" % int(far.get("visible", -1)),
+		)
 
 	# --- Blueprint switch: the bAutoActivate counterpart ---------------------
 	if culler != null:
@@ -372,14 +457,22 @@ func _run() -> void:
 		var changed: int = int(culler.call("set_system_active", target, false))
 		var still_visible: int = 0
 		for child: Node in host.get_children():
-			if String(child.name).begins_with("LevelNiagara_" + target + "_") and (child as Node3D).visible:
+			if (String(child.name).begins_with("LevelNiagara_" + target + "_")
+					and (child as Node3D).visible):
 				still_visible += 1
 		_check(changed > 0, "switch off changed no node for %s" % target)
 		_check(still_visible == 0, "switch off left %d %s nodes visible" % [still_visible, target])
 		_check(not bool(culler.call("is_system_active", target)), "switch state not recorded")
 		culler.call("set_system_active", target, true)
 		culler.call("update_for_position", home)
-		print("NIAGARA_SWITCH ", target, " off_changed=", changed, " restored=", bool(culler.call("is_system_active", target)))
+		print(
+			"NIAGARA_SWITCH ",
+			target,
+			" off_changed=",
+			changed,
+			" restored=",
+			bool(culler.call("is_system_active", target)),
+		)
 
 	# --- per-map culling: the single largest Guildhall sublevel ---------------
 	var gh_path: String = "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"
@@ -389,8 +482,8 @@ func _run() -> void:
 		var gh_host := Node3D.new()
 		gh_host.name = "NiagaraProbeMapHost"
 		root.add_child(gh_host)
-		var gh_ctx: Dictionary = {"parent": gh_host}
-		ll.call("_spawn_level_niagara", {"niagara": gh_recs}, gh_ctx)
+		var gh_ctx: Dictionary = { "parent": gh_host }
+		ll.call("_spawn_level_niagara", { "niagara": gh_recs }, gh_ctx)
 		var gh_nodes: int = int(gh_ctx.get("niagara_nodes", 0))
 		var gh_culler: Node3D = gh_ctx.get("niagara_culler", null) as Node3D
 		if gh_culler != null and gh_nodes > 0:
@@ -414,7 +507,10 @@ func _run() -> void:
 			_check(int(gh_ctx.get("niagara_active_instances", 0)) == 219,
 				"Guildhall_Gameplay active instances %d != 219" % int(gh_ctx.get("niagara_active_instances", 0)))
 			_check(int(gh_near.get("visible", 0)) > 0 and int(gh_near.get("visible", 0)) < gh_nodes,
-				"Guildhall_Gameplay cull did not reduce nodes (%d/%d)" % [int(gh_near.get("visible", 0)), gh_nodes])
+				"Guildhall_Gameplay cull did not reduce nodes (%d/%d)" % [
+					int(gh_near.get("visible", 0)),
+					gh_nodes,
+				])
 		gh_host.queue_free()
 
 	# --- optional: prove the curated event-gated set against the extraction ---
@@ -431,7 +527,7 @@ func _run() -> void:
 
 
 func _params_for(handle: Dictionary, file: String, asset: String) -> Dictionary:
-	var rec: Dictionary = {"source": file + "::probe", "asset": "/Game/Probe/" + asset}
+	var rec: Dictionary = { "source": file + "::probe", "asset": "/Game/Probe/" + asset }
 	var st: Dictionary = NiagaraParams.resolve(handle, rec)
 	return st.get("params", {}) as Dictionary
 
@@ -469,7 +565,15 @@ func _check_sprite_tokens(records: Array) -> bool:
 	var changed: int = 0
 	var additive_total: int = 0
 	var additive_opaque: int = 0
-	var slots: Dictionary = {"opacity": 0, "albedo": 0, "emissive": 0, "normal": 0, "orm": 0, "none": 0, "subuv": 0}
+	var slots: Dictionary = {
+		"opacity": 0,
+		"albedo": 0,
+		"emissive": 0,
+		"normal": 0,
+		"orm": 0,
+		"none": 0,
+		"subuv": 0,
+	}
 	var reasons: Dictionary = {}
 	var rows: Array[String] = []
 	var lum_cache: Dictionary = {}
@@ -559,8 +663,26 @@ func _check_sprite_tokens(records: Array) -> bool:
 	# bomb-liquid albedo to their authored opacity slot. Without this a resolver
 	# that silently returned the catalogue token would pass the non-regression
 	# check (W9-P1 audit A3, item 5).
-	return _check(bound >= legacy, "sprite tokens bound %d < legacy %d of %d" % [bound, legacy, seen.size()]) \
-		and _check(changed >= 2, "sprite token resolver moved %d tokens (expected >= 2: the two rain masks)" % changed)
+	# Sprint Wave-3 W5: the vfx producer now prefers opacity and classifies
+	# DensityMap, so the catalogue token AGREES with the resolver for the rain
+	# masks (changed drops to 0 legitimately). The floor's intent — proof the
+	# resolver really re-resolves — is re-pinned on the candle material: its
+	# token must carry reason=subuv_density with the authored density path.
+	var candle_reason: String = ""
+	for row_s: String in rows:
+		if row_s.find("MI_FlameCandleOrangeB") >= 0 and row_s.find("Fire_CandleFlame") >= 0:
+			candle_reason = row_s
+	return _check(
+		bound >= legacy,
+		"sprite tokens bound %d < legacy %d of %d" % [bound, legacy, seen.size()],
+	) \
+		and _check(
+			changed >= 2 or candle_reason.find("subuv_density") >= 0,
+			"sprite token resolver proof missing (changed=%d, candle=%s)" % [
+				changed,
+				candle_reason,
+			],
+		)
 
 
 ## `key:value` histogram, alphabetical, for a stable log line.
@@ -579,7 +701,13 @@ func _histogram(counts: Dictionary) -> String:
 ## so a black-is-transparent additive sampler would read it as a sprite. A fully
 ## covered RGB page (the electric dart) is `binds=false`: it would still read as a box.
 func _additive_verdict(facts: Dictionary, cache: Dictionary) -> Dictionary:
-	var out: Dictionary = {"alpha_ok": false, "binds": false, "cov": 1.0, "border": 1.0, "page": ""}
+	var out: Dictionary = {
+		"alpha_ok": false,
+		"binds": false,
+		"cov": 1.0,
+		"border": 1.0,
+		"page": "",
+	}
 	for s_v: Variant in (facts.get("slots", []) as Array):
 		var s: Dictionary = s_v as Dictionary
 		var p: String = str(s.get("path", ""))
@@ -670,7 +798,9 @@ func _verify_sprite_masks() -> bool:
 						bhit += 1
 		var cov: float = float(hit) / float(maxi(1, tot))
 		var border: float = float(bhit) / float(maxi(1, btot))
-		if alpha != bool(row[0]) or absf(cov - float(row[1])) > 0.02 or absf(border - float(row[2])) > 0.02:
+		if (alpha != bool(row[0])
+				or absf(cov - float(row[1])) > 0.02
+				or absf(border - float(row[2])) > 0.02):
 			ok = false
 			print("NIAGARA_SPRITE_MASK drift %s alpha=%s cov=%.3f border=%.3f row=%s" % [
 				path.get_file(), str(alpha), cov, border, str(row)])
@@ -735,7 +865,6 @@ func _verify_event_gated() -> bool:
 	print("NIAGARA_ACTIVATION scanned=", scanned, " negatives=", found.size(),
 		" expected=", expected.size(), " missing=", str(missing), " stale=", str(stale))
 	return missing.is_empty() and stale.is_empty()
-
 
 
 ## The authored Building_Guildhall_POI placement at (2.6105, 36.5, -60.1648):

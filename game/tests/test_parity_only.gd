@@ -381,7 +381,10 @@ func check_runtime_filter_contract() -> void:
 ## marker/guard/GC/loot record is dropped from any rule level.
 func check_generated_levels() -> void:
 	if not DirAccess.dir_exists_absolute(LEVELS_ROOT):
-		print("SKIP: generated levels absent (private extract); table + runtime contract only")
+		# Sprint Wave-3 W4 (audit 08 P2 family): absent generated levels
+		# FAIL (was SKIP-pass with the data half unexercised).
+		fails += 1
+		printerr("FAIL: generated levels absent (private extract required)")
 		return
 	var levels: Dictionary = {}
 	var expected_tagged: int = 0

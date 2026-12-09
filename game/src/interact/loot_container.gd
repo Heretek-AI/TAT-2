@@ -23,7 +23,7 @@ signal broken_changed(is_broken: bool)
 const LootScript := preload("res://src/interact/loot_item.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
 const LootStashScript := preload("res://src/interact/loot_stash.gd")
-const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
+const LockableDoorScript := preload("res://src/interact/lockpick_table.gd") # W4: statics extracted; door class deleted
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 

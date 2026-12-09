@@ -33,7 +33,7 @@ func _run() -> void:
 	_check(pad_prefix == "[X] ", "InputGlyphs Pad interact bracket is [X] (got '%s')" % pad_prefix)
 
 	# 1. lockable_door.gd
-	var lockable_script: GDScript = load("res://src/interact/lockable_door.gd") as GDScript
+	var lockable_script: GDScript = load("res://src/interact/swinging_door.gd") as GDScript
 	var lockable: Node = lockable_script.new()
 	InputGlyphs.set_device(InputGlyphs.DEVICE_KB)
 	var ld_kbm: String = str(lockable.call("get_interact_prompt"))

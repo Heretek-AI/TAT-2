@@ -52,6 +52,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 	visible = false
+	# W5 race fix: if _watch_for_mission_ready() was called before tree
+	# entry (deferred add), _poll bailed without a tree to await on.
+	# _ready is the tree-entry boundary — restart the watch here.
+	if _watching_for_mission:
+		_poll_for_mission_ready()
 
 
 func _process(delta: float) -> void:
@@ -75,6 +80,57 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
 		AudioManager.end_loading_silence(true)
+
+
+## Sprint Wave-3 W5 (live playthrough 2026-12-09): the main-menu preload
+## overlay is parented to the scene-tree ROOT (see main_menu.gd
+## _show_preload_overlay), so `change_scene_to_file` does NOT free it with
+## the menu scene — it outlived the switch forever behind a permanent
+## full-screen "Loading..." while the mission ran underneath, and nothing
+## called finish_loading() on it (mission_controller finishes only its OWN
+## instance). Root-parented overlays therefore watch for the incoming
+## mission scene themselves and finish on its `mission_ready` — the same
+## signal boundary mission_controller uses for its own instance. The poll
+## is frame-bounded internally (get_tree() is null once freed) and stops
+## once connected; finish_loading() is idempotent-safe (queue_free deferred,
+## bar re-set is harmless).
+var _watching_for_mission: bool = false
+
+
+func _watch_for_mission_ready() -> void:
+	if _watching_for_mission:
+		return
+	_watching_for_mission = true
+	_poll_for_mission_ready()
+
+
+func _poll_for_mission_ready() -> void:
+	# W5 live-playthrough race (2026-12-09): the menu calls
+	# _watch_for_mission_ready() one frame after a DEFERRED add_child; the
+	# first poll can run before the node enters the tree. Bailing there
+	# permanently killed the watch (probe missed it: it awaited frames
+	# until inside-tree). Reschedule until inside-tree instead — but a
+	# node outside ANY tree has get_tree()==null, so awaiting its
+	# process_frame crashes (observed live: SCRIPT ERROR at this await).
+	# Fall back to the process callback via a bare timer-free retry:
+	# Godot has no frame signal without a tree, so _ready restarts the
+	# watch at tree entry (see _ready hook); return now.
+	if not is_inside_tree():
+		return
+	var mission: Node = get_tree().current_scene
+	if mission != null and mission.has_signal("mission_ready"):
+		var cb: Callable = Callable(self, "_on_mission_ready")
+		if not mission.is_connected("mission_ready", cb):
+			mission.connect("mission_ready", cb)
+		_watching_for_mission = false
+		return
+	await get_tree().process_frame
+	if is_instance_valid(self):
+		_poll_for_mission_ready()
+
+
+func _on_mission_ready(_map_id: String, _stats: Dictionary) -> void:
+	finish_loading()
 
 
 func _build_ui() -> void:

@@ -18,12 +18,12 @@ extends Node3D
 ## Hold-to-acquire: GA_Pickpocket_AcquireTarget ("[Hold] Acquire Target")
 ## arms the cast; the thief releases to deploy. The hold plumbing lives in
 ## thief_character (interact hold); this actor only owns flight + steal.
-const FAIRY_SPEED_M_S: float = 4.5 # 450 cm/s authored
-const FAIRY_LIFE_S: float = 20.0 # authored
-const BLOCK_ANGLE_DEG: float = 30.0 # authored MaximumFacingAngleToBlock
-const DELAYED_START_S: float = 0.2 # authored DelayedStartTime
-const MINOR_LOOT_CHANCE: float = 1.0 # authored roll threshold (%)
-const MAJOR_LOOT_CHANCE: float = 6.0 # authored roll threshold (%)
+const FAIRY_SPEED_M_S: float = 4.5  # 450 cm/s authored
+const FAIRY_LIFE_S: float = 20.0  # authored
+const BLOCK_ANGLE_DEG: float = 30.0  # authored MaximumFacingAngleToBlock
+const DELAYED_START_S: float = 0.2  # authored DelayedStartTime
+const MINOR_LOOT_CHANCE: float = 1.0  # authored roll threshold (%)
+const MAJOR_LOOT_CHANCE: float = 6.0  # authored roll threshold (%)
 
 var mark: Node3D = null
 var thief: Node = null
@@ -65,8 +65,8 @@ static func deploy(
 	p_mark: Node3D,
 	p_thief: Node,
 ) -> Node3D:
-	var ScriptRes := load("res://src/player/pickpocket_fairy.gd") as GDScript
-	var fairy: Node3D = ScriptRes.new() as Node3D
+	var script_res := load("res://src/player/pickpocket_fairy.gd") as GDScript
+	var fairy: Node3D = script_res.new() as Node3D
 	fairy.mark = p_mark
 	fairy.thief = p_thief
 	if parent != null:

@@ -31,7 +31,7 @@ extends SceneTree
 
 const DOOR_SCRIPT := "res://src/interact/swinging_door.gd"
 const CONTAINER_SCRIPT := "res://src/interact/loot_container.gd"
-const LOCKABLE_SCRIPT := "res://src/interact/lockable_door.gd"
+const LOCKABLE_SCRIPT := "res://src/interact/lockpick_table.gd"
 const POI_LEVEL := "res://data/generated/levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json"
 const INTERACTABLES := "res://data/generated/gameplay/interactables.json"
 

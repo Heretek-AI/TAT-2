@@ -77,7 +77,11 @@ static func run(ll: Node, db: Dictionary) -> Array[String]:
 	if producer_data_current(db):
 		_producer_output(ll, db, p)
 	else:
-		print("SKIP: T08 producer checks — materials.json predates the T08 producer (integrator: make regenerate / make normalize, re-stamp the audit baseline)")
+		# Sprint Wave-3 W4 (audit 08 P2 family): missing/stale producer data
+		# is a FAILURE, never a SKIP-pass. The old SKIP printed and returned
+		# empty problems, so suite 96 passed with its data half unexercised
+		# on a tree missing producer output.
+		p.append("T08 producer data stale/missing: materials.json predates the T08 producer (make normalize required)")
 	return p
 
 

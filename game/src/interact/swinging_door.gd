@@ -22,7 +22,7 @@ extends Node3D
 
 signal lockpick_updated(active: bool, progress: float, lock_level: int)
 
-const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
+const LockableDoorScript := preload("res://src/interact/lockpick_table.gd") # W4: statics extracted; door class deleted
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
 const ReactionRoles := preload("res://src/ai/reaction_roles.gd")
@@ -624,7 +624,7 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 
 
 func interact(actor: Node) -> void:
-	if pivot == null or _tweening:
+	if _tweening:
 		return
 	# B1 #334: key-locked doors never start the lockpick path. A matching key
 	# unlocks and swings; anything else refuses silently (the prompt already

@@ -9,6 +9,17 @@ extends SceneTree
 ## generic failure. Linux-hosted dev gate only.
 const CHILD_SUITE_TIMEOUT_S: int = 180
 
+
+## Sprint Wave-3 W4 (audit 08 P1): bounded child launch. Every child suite
+## runs under `timeout 180`; exit 124 surfaces as TIMEOUT uniformly (the
+## w2 table already did this; the 9 bare sites hung `make test` forever on
+## a child that idles without quit()).
+func _exec_bounded(args: PackedStringArray, out: Array) -> int:
+	var bounded: PackedStringArray = PackedStringArray([str(CHILD_SUITE_TIMEOUT_S), OS.get_executable_path()])
+	bounded.append_array(args)
+	return OS.execute("timeout", bounded, out, true)
+
+
 func _initialize() -> void:
 	await process_frame
 	var fails := 0
@@ -47,7 +58,8 @@ func _initialize() -> void:
 
 	# P2-7: res://assets/ue/Content + Raw are symlinks into extracted/;
 	# deleting/regenerating extracted/ orphans every GLB/PNG/OGG path.
-	if DirAccess.open("res://assets/ue/Content") == null or DirAccess.open("res://assets/ue/Raw") == null:
+	if (DirAccess.open("res://assets/ue/Content") == null
+			or DirAccess.open("res://assets/ue/Raw") == null):
 		printerr("FAIL: assets/ue symlink target missing (extracted/ deleted or regenerated?)")
 		fails += 1
 	else:
@@ -71,7 +83,12 @@ func _initialize() -> void:
 	for c1_i: int in range(1, 17):
 		c1_expect.append(c1_i)
 	if gd.contracts.size() != 16 or c1_orders != c1_expect:
-		printerr("FAIL: expected 16 ordered contracts 1..16, got ", gd.contracts.size(), " orders=", c1_orders)
+		printerr(
+			"FAIL: expected 16 ordered contracts 1..16, got ",
+			gd.contracts.size(),
+			" orders=",
+			c1_orders,
+		)
 		fails += 1
 	else:
 		print("PASS: 16 shipped contracts, orders 1..16 (Contract.Main.15 repaired)")
@@ -84,7 +101,12 @@ func _initialize() -> void:
 		print("PASS: Contract 2 string table resolved ('Into the Lion's Den')")
 
 	if gd.get_contract_sublevel_tag(2) != "Guildhall_Contract_02" or gd.tables.is_empty():
-		printerr("FAIL: sublevel tag or DataTables missing: ", gd.get_contract_sublevel_tag(2), " tables=", gd.tables.size())
+		printerr(
+			"FAIL: sublevel tag or DataTables missing: ",
+			gd.get_contract_sublevel_tag(2),
+			" tables=",
+			gd.tables.size(),
+		)
 		fails += 1
 	else:
 		print("PASS: Contract sublevel tags & ", gd.tables.size(), " DataTables loaded")
@@ -100,7 +122,13 @@ func _initialize() -> void:
 	var hp_master: float = gd.eval_curve("CT_PlayerStats", "BaseHealth", 3.0, -1.0)
 	var ko_novice: float = gd.eval_curve("CT_AIStats", "GuardKnockoutDuration", 1.0, -1.0)
 	var bj_heavy: float = gd.eval_curve("CT_Tool_Blackjack", "BlackjackDamageHeavy", 1.0, -1.0)
-	if not is_equal_approx(hp_novice, 300.0) or not is_equal_approx(hp_master, 150.0) or not is_equal_approx(ko_novice, 300.0) or not is_equal_approx(bj_heavy, 75.0):
+	if not is_equal_approx(
+		hp_novice,
+		300.0,
+	) or not is_equal_approx(
+		hp_master,
+		150.0,
+	) or not is_equal_approx(ko_novice, 300.0) or not is_equal_approx(bj_heavy, 75.0):
 		printerr("FAIL: curve values mismatch: ", [hp_novice, hp_master, ko_novice, bj_heavy])
 		fails += 1
 	else:
@@ -134,7 +162,7 @@ func _initialize() -> void:
 	gs.active_contract_order = 3
 	# W0b: suite 85 reuses this mission instance for the mission_ready smoke.
 	# Dictionary capture keeps the lambda's writes visible after the signal.
-	var c4_ready: Dictionary = {"fired": false, "map": "", "stats": {}}
+	var c4_ready: Dictionary = { "fired": false, "map": "", "stats": {} }
 	var mission_scene: Node = (load("res://scenes/mission.tscn") as PackedScene).instantiate()
 	mission_scene.connect("mission_ready", func(map_id: String, stats: Dictionary) -> void:
 		c4_ready["fired"] = true
@@ -143,7 +171,8 @@ func _initialize() -> void:
 	)
 	root.add_child(mission_scene)
 	var wait_frames: int = 0
-	while (get_nodes_in_group("player").is_empty() or get_nodes_in_group("swinging_doors").is_empty()) and wait_frames < 240:
+	while ((get_nodes_in_group("player").is_empty() or get_nodes_in_group("swinging_doors").is_empty())
+			and wait_frames < 240):
 		await process_frame
 		wait_frames += 1
 	await process_frame
@@ -163,13 +192,33 @@ func _initialize() -> void:
 			if child is MeshInstance3D:
 				om_door_leaves += 1
 	if guards.size() < 4 or loots.size() < 5:
-		printerr("FAIL: mission spawn counts too low: guards=", guards.size(), " loots=", loots.size())
+		printerr(
+			"FAIL: mission spawn counts too low: guards=",
+			guards.size(),
+			" loots=",
+			loots.size(),
+		)
 		fails += 1
 	elif om_doors.size() < 120 or om_door_leaves < 120:
-		printerr("FAIL: Old Manor swinging doors too low: doors=", om_doors.size(), " leaves=", om_door_leaves)
+		printerr(
+			"FAIL: Old Manor swinging doors too low: doors=",
+			om_doors.size(),
+			" leaves=",
+			om_door_leaves,
+		)
 		fails += 1
 	else:
-		print("PASS: Old Manor mission spawned ", guards.size(), " guards, ", loots.size(), " loot items and ", om_doors.size(), " doors / ", om_door_leaves, " leaves")
+		print(
+			"PASS: Old Manor mission spawned ",
+			guards.size(),
+			" guards, ",
+			loots.size(),
+			" loot items and ",
+			om_doors.size(),
+			" doors / ",
+			om_door_leaves,
+			" leaves",
+		)
 		# Real pivot-mesh doors (formerly 56 unresolved doorway hinges) must
 		# swing: interact once and verify the 90-degree tween completes.
 		var test_door: Node3D = om_doors[0] as Node3D
@@ -189,7 +238,11 @@ func _initialize() -> void:
 				printerr("FAIL: pivot-mesh door did not swing: rot=", test_pivot.rotation.y)
 				fails += 1
 			else:
-				print("PASS: pivot-mesh door swings 90 degrees (rot=", snappedf(test_pivot.rotation.y, 0.001), ")")
+				print(
+					"PASS: pivot-mesh door swings 90 degrees (rot=",
+					snappedf(test_pivot.rotation.y, 0.001),
+					")",
+				)
 
 	# 5. End-to-end contract completion
 	gs.add_loot(1, 350, true)
@@ -203,14 +256,36 @@ func _initialize() -> void:
 	mission_scene.queue_free()
 	await process_frame
 
-	# 6. LockableDoor lockpicking progression
-	var door_node: Node = (load("res://src/interact/lockable_door.gd") as GDScript).new()
-	door_node.locked = true
-	door_node.lock_level = 2
+	# 6. Shipped swinging_door lockpicking progression (the lockable_door
+	# class was deleted in the Wave-4 purge; its statics live in
+	# lockpick_table.gd). Mirrors suite 53g: configure -> set_locked ->
+	# prompt pins the shipped PICK LOCK (Lv N) shape -> null-actor presses
+	# advance progress through jam_damage_for_level.
+	var door_node: Node = (load("res://src/interact/swinging_door.gd") as GDScript).new()
+	door_node.call(
+		"configure",
+		{
+			"pos": [8800.0, 0.0, 8800.0],
+			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+			"leaves": [],
+		},
+		null,
+	)
 	root.add_child(door_node)
+	await process_frame
+	door_node.call("set_locked", true, 2)
+	var s6_prompt_ok: bool = str(door_node.call("get_interact_prompt")).begins_with("[F] PICK LOCK (Lv 2)")
 	door_node.interact(null)
-	if door_node.lockpick_progress <= 0.0 or not door_node.get_interact_prompt().begins_with("[F] Pick Lock"):
-		printerr("FAIL: LockableDoor lockpicking failed")
+	if door_node.lockpick_progress <= 0.0 or not s6_prompt_ok:
+		printerr(
+			"FAIL: swinging_door lockpicking failed (progress=",
+			door_node.lockpick_progress,
+			" prompt_ok=",
+			s6_prompt_ok,
+			" prompt=",
+			door_node.get_interact_prompt(),
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: LockableDoor lockpick progress & prompt verified")
@@ -229,10 +304,19 @@ func _initialize() -> void:
 	var den_guards := get_nodes_in_group("guards")
 	var den_interactables := get_nodes_in_group("interactables")
 	if den_guards.size() != 0 or den_interactables.size() < 2:
-		printerr("FAIL: ThievesDen hub guards=", den_guards.size(), " interactables=", den_interactables.size())
+		printerr(
+			"FAIL: ThievesDen hub guards=",
+			den_guards.size(),
+			" interactables=",
+			den_interactables.size(),
+		)
 		fails += 1
 	else:
-		print("PASS: ThievesDen peaceful hub verified (0 guards, ", den_interactables.size(), " interactables)")
+		print(
+			"PASS: ThievesDen peaceful hub verified (0 guards, ",
+			den_interactables.size(),
+			" interactables)",
+		)
 	den_scene.queue_free()
 	await process_frame
 
@@ -243,7 +327,12 @@ func _initialize() -> void:
 	var lsc_scr: GDScript = load("res://src/ui/loading_screen.gd") as GDScript
 	var clue_scr: GDScript = load("res://src/interact/clue_item.gd") as GDScript
 	var vfx_scr: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
-	if wui_scr == null or cui_scr == null or sui_scr == null or lsc_scr == null or clue_scr == null or vfx_scr == null:
+	if (wui_scr == null
+			or cui_scr == null
+			or sui_scr == null
+			or lsc_scr == null
+			or clue_scr == null
+			or vfx_scr == null):
 		printerr("FAIL: New scripts failed to load")
 		fails += 1
 	else:
@@ -276,7 +365,14 @@ func _initialize() -> void:
 		var w8_ok: bool = w8_slots.size() == 4 and (w8_first == "zipwire" or w8_first == "glamour") \
 			and str(w8_slots[3]) == "vistara_diamond" and w8_apply == 0 and w8_three_col
 		if not w8_ok:
-			printerr("FAIL: Wardrobe W6U2 layout slots=", w8_slots, " apply=", w8_apply, " three_col=", w8_three_col)
+			printerr(
+				"FAIL: Wardrobe W6U2 layout slots=",
+				w8_slots,
+				" apply=",
+				w8_apply,
+				" three_col=",
+				w8_three_col,
+			)
 			fails += 1
 		else:
 			print("PASS: Wardrobe 3-column KF03/KF04 layout, authored slots, no APPLY")
@@ -320,8 +416,17 @@ func _initialize() -> void:
 		var body_node: Node = prep.get("_thief_body_node") as Node
 		var head_node: Node = prep.get("_thief_head_node") as Node
 		var genuine_character_loaded: bool = body_node != null and head_node != null
-		if wisp == null or int(lvl_prog.get("xp_needed", 0)) <= 0 or save_sys.get_currency() < 0 or not genuine_character_loaded:
-			printerr("FAIL: Progression, BlueWisp or MissionPrepUI genuine character meshes invalid (body=", body_node != null, " head=", head_node != null, ")")
+		if (wisp == null
+				or int(lvl_prog.get("xp_needed", 0)) <= 0
+				or save_sys.get_currency() < 0
+				or not genuine_character_loaded):
+			printerr(
+				"FAIL: Progression, BlueWisp or MissionPrepUI genuine character meshes invalid (body=",
+				body_node != null,
+				" head=",
+				head_node != null,
+				")",
+			)
 			fails += 1
 		else:
 			print("PASS: LedgerUI, MissionPrepUI, ArtNouveauTheme, SaveSystem progression & Footprint/Wisp VFX verified")
@@ -339,7 +444,8 @@ func _initialize() -> void:
 	root.add_child(gh_scene)
 	var gh_env: Environment = null
 	for gh_env_node: Node in gh_scene.get_children():
-		if gh_env_node is WorldEnvironment and (gh_env_node as WorldEnvironment).environment != null:
+		if (gh_env_node is WorldEnvironment
+				and (gh_env_node as WorldEnvironment).environment != null):
 			gh_env = (gh_env_node as WorldEnvironment).environment
 			break
 	var gh_fog_density: float = gh_env.fog_density if gh_env != null else -1.0
@@ -350,11 +456,27 @@ func _initialize() -> void:
 	var gh_preset_name: String = str(gh_wp.preset_name_for_map("guildhall")) if gh_wp != null else ""
 	var gh_preset: Dictionary = gh_wp.preset_for_map("guildhall") if gh_wp != null else {}
 	var gh_exp_fog: float = float((gh_preset.get("fog", {}) as Dictionary).get("density", 0.0)) * float(gh_wp.FOG_DENSITY_SCALE) if gh_wp != null else -1.0
-	if gh_preset_name != "gloomy" or gh_exp_fog <= 0.0 or absf(gh_fog_density - gh_exp_fog) >= 0.0002:
-		printerr("FAIL: Guildhall must use its authored map weather preset, not the stale default (preset=", gh_preset_name, " fog_density=", gh_fog_density, " expected ", gh_exp_fog, " from that preset x FOG_DENSITY_SCALE; old_manor would be 0.012)")
+	if (gh_preset_name != "gloomy"
+			or gh_exp_fog <= 0.0
+			or absf(gh_fog_density - gh_exp_fog) >= 0.0002):
+		printerr(
+			"FAIL: Guildhall must use its authored map weather preset, not the stale default (preset=",
+			gh_preset_name,
+			" fog_density=",
+			gh_fog_density,
+			" expected ",
+			gh_exp_fog,
+			" from that preset x FOG_DENSITY_SCALE; old_manor would be 0.012)",
+		)
 		fails += 1
 	else:
-		print("PASS: Guildhall map preset wins over stale default map (preset=", gh_preset_name, " fog_density=", gh_fog_density, ")")
+		print(
+			"PASS: Guildhall map preset wins over stale default map (preset=",
+			gh_preset_name,
+			" fog_density=",
+			gh_fog_density,
+			")",
+		)
 	var gh_wait: int = 0
 	while get_nodes_in_group("guards").size() == 0 and gh_wait < 240:
 		await process_frame
@@ -376,7 +498,11 @@ func _initialize() -> void:
 					gh_spawn_lights += 1
 					if gh_spawn_light_desc == "":
 						var gh_l: Light3D = gh_n as Light3D
-						gh_spawn_light_desc = "%s pos=%s energy=%.2f" % [gh_l.get_class(), gh_l.global_position, gh_l.light_energy]
+						gh_spawn_light_desc = "%s pos=%s energy=%.2f" % [
+							gh_l.get_class(),
+							gh_l.global_position,
+							gh_l.light_energy,
+						]
 			if gh_n is SpotLight3D:
 				var sl_cand: SpotLight3D = gh_n as SpotLight3D
 				# S12: the contract room is the linked Area7 room, whose authored
@@ -403,14 +529,20 @@ func _initialize() -> void:
 	var space: PhysicsDirectSpaceState3D = null
 	if gh_player != null:
 		space = gh_player.get_world_3d().direct_space_state
-		var q := PhysicsRayQueryParameters3D.create(gh_player.global_position + Vector3(0, 0.5, 0), gh_player.global_position + Vector3(0, -4.0, 0))
+		var q := PhysicsRayQueryParameters3D.create(
+			gh_player.global_position + Vector3(0, 0.5, 0),
+			gh_player.global_position + Vector3(0, -4.0, 0),
+		)
 		q.collision_mask = 1
 		q.hit_back_faces = true
 		if gh_player is CollisionObject3D:
 			q.exclude = [(gh_player as CollisionObject3D).get_rid()]
 		var hit: Dictionary = space.intersect_ray(q)
 		gh_ground_ok = (not hit.is_empty()) and (hit["position"] as Vector3).y > 15.0
-		var gap_q := PhysicsRayQueryParameters3D.create(Vector3(126.0, 30.0, -10.43), Vector3(126.0, 8.0, -10.43))
+		var gap_q := PhysicsRayQueryParameters3D.create(
+			Vector3(126.0, 30.0, -10.43),
+			Vector3(126.0, 8.0, -10.43),
+		)
 		gap_q.collision_mask = 1
 		gap_q.hit_back_faces = true
 		gh_gap_hit = space.intersect_ray(gap_q)
@@ -431,12 +563,19 @@ func _initialize() -> void:
 						max_z = maxf(max_z, fv.z)
 					lc12_span_x = max_x - min_x
 					lc12_span_z = max_z - min_z
-					lc12_span_ok = is_equal_approx(lc12_span_x, 63.0) and is_equal_approx(lc12_span_z, 63.0)
+					lc12_span_ok = is_equal_approx(
+						lc12_span_x,
+						63.0,
+					) and is_equal_approx(lc12_span_z, 63.0)
 		var alley_y_top: float = 22.0
 		for _astep: int in range(8):
 			if alley_y_top <= 5.0:
 				break
-			var aq := PhysicsRayQueryParameters3D.create(Vector3(114.5, alley_y_top, -3.2), Vector3(114.5, 5.0, -3.2), 1)
+			var aq := PhysicsRayQueryParameters3D.create(
+				Vector3(114.5, alley_y_top, -3.2),
+				Vector3(114.5, 5.0, -3.2),
+				1,
+			)
 			aq.hit_back_faces = true
 			var ahit: Dictionary = space.intersect_ray(aq)
 			if ahit.is_empty():
@@ -452,7 +591,11 @@ func _initialize() -> void:
 		for _ostep: int in range(8):
 			if oh_y_top <= 5.0:
 				break
-			var oq := PhysicsRayQueryParameters3D.create(Vector3(126.0, oh_y_top, -10.43), Vector3(126.0, 5.0, -10.43), 1)
+			var oq := PhysicsRayQueryParameters3D.create(
+				Vector3(126.0, oh_y_top, -10.43),
+				Vector3(126.0, 5.0, -10.43),
+				1,
+			)
 			oq.hit_back_faces = true
 			var ohit: Dictionary = space.intersect_ray(oq)
 			if ohit.is_empty():
@@ -464,11 +607,67 @@ func _initialize() -> void:
 				break
 			oh_y_top = ohit_pos.y - 0.05
 		overhang_ok = absf(overhang_land_y - 18.56) < 0.2
-	if not gh_ground_ok or gh_gap_hit.is_empty() or gh_spawn_lights < 1 or not lc12_span_ok or not alley_ok or not overhang_ok or not gh_safe_light_ok or not gh_anchor_light_ok or get_nodes_in_group("guards").size() == 0:
-		printerr("FAIL: Guildhall ground/overhang/light check failed (ground=", gh_ground_ok, " gap_hit=", gh_gap_hit, " spawn_lights=", gh_spawn_lights, " lc12_span=(", lc12_span_x, ",", lc12_span_z, ") alley_land_y=", alley_land_y, " overhang_land_y=", overhang_land_y, " safe_light_ok=", gh_safe_light_ok, " anchor_light_ok=", gh_anchor_light_ok, " safe_aim=", gh_safe_light_aim, " safe_angle=", gh_safe_light_angle, " pos=", gh_player.global_position if gh_player != null else Vector3.ZERO, " guards=", get_nodes_in_group("guards").size(), ")")
+	if (not gh_ground_ok
+			or gh_gap_hit.is_empty()
+			or gh_spawn_lights < 1
+			or not lc12_span_ok
+			or not alley_ok
+			or not overhang_ok
+			or not gh_safe_light_ok
+			or not gh_anchor_light_ok
+			or get_nodes_in_group("guards").size() == 0):
+		printerr(
+			"FAIL: Guildhall ground/overhang/light check failed (ground=",
+			gh_ground_ok,
+			" gap_hit=",
+			gh_gap_hit,
+			" spawn_lights=",
+			gh_spawn_lights,
+			" lc12_span=(",
+			lc12_span_x,
+			",",
+			lc12_span_z,
+			") alley_land_y=",
+			alley_land_y,
+			" overhang_land_y=",
+			overhang_land_y,
+			" safe_light_ok=",
+			gh_safe_light_ok,
+			" anchor_light_ok=",
+			gh_anchor_light_ok,
+			" safe_aim=",
+			gh_safe_light_aim,
+			" safe_angle=",
+			gh_safe_light_angle,
+			" pos=",
+			gh_player.global_position if gh_player != null else Vector3.ZERO,
+			" guards=",
+			get_nodes_in_group("guards").size(),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: Guildhall terrain, floor collision & spawn ground raycast verified (gap_hit_y=", (gh_gap_hit["position"] as Vector3).y, ", lc12_span=(", lc12_span_x, ",", lc12_span_z, "), alley_y=", alley_land_y, ", overhang_y=", overhang_land_y, ", spawn_lights=", gh_spawn_lights, ", safe_aim=", gh_safe_light_aim, ", safe_angle=", gh_safe_light_angle, ", light=", gh_spawn_light_desc, ")")
+		print(
+			"PASS: Guildhall terrain, floor collision & spawn ground raycast verified (gap_hit_y=",
+			(gh_gap_hit["position"] as Vector3).y,
+			", lc12_span=(",
+			lc12_span_x,
+			",",
+			lc12_span_z,
+			"), alley_y=",
+			alley_land_y,
+			", overhang_y=",
+			overhang_land_y,
+			", spawn_lights=",
+			gh_spawn_lights,
+			", safe_aim=",
+			gh_safe_light_aim,
+			", safe_angle=",
+			gh_safe_light_angle,
+			", light=",
+			gh_spawn_light_desc,
+			")",
+		)
 
 	# 11. Perf chunking: 32m MultiMesh chunks, split collision bodies, occluders
 	var gh_stats_v: Variant = gh_scene.get("level_stats")
@@ -515,11 +714,64 @@ func _initialize() -> void:
 					max_chunk_mesh = str(mmi.get_meta("ue_mesh", ""))
 			if mmi.visibility_range_end > 0.0:
 				culled_nodes += 1
-	if chunk_count < 500 or multi_nodes < 200 or col_bodies < 4 or col_shapes <= 0 or col_shapes >= 32000 or occluders <= 0 or max_chunk_span >= 140.0 or culled_nodes < 300 or gh_fallback_materials != 0 or not gh_downscaled_ok:
-		printerr("FAIL: perf chunking invariants (chunks=", chunk_count, " multimeshes=", multi_nodes, " bodies=", col_bodies, " shapes=", col_shapes, " occluders=", occluders, " max_span=", max_chunk_span, " max_mesh=", max_chunk_mesh, " culled=", culled_nodes, " material_fallbacks=", gh_fallback_materials, " downscaled=", gh_downscaled, " downscaled_tex=", gh_downscaled_tex.slice(0, 5), ")")
+	if (chunk_count < 500
+			or multi_nodes < 200
+			or col_bodies < 4
+			or col_shapes <= 0
+			or col_shapes >= 32_000
+			or occluders <= 0
+			or max_chunk_span >= 140.0
+			or culled_nodes < 300
+			or gh_fallback_materials != 0
+			or not gh_downscaled_ok):
+		printerr(
+			"FAIL: perf chunking invariants (chunks=",
+			chunk_count,
+			" multimeshes=",
+			multi_nodes,
+			" bodies=",
+			col_bodies,
+			" shapes=",
+			col_shapes,
+			" occluders=",
+			occluders,
+			" max_span=",
+			max_chunk_span,
+			" max_mesh=",
+			max_chunk_mesh,
+			" culled=",
+			culled_nodes,
+			" material_fallbacks=",
+			gh_fallback_materials,
+			" downscaled=",
+			gh_downscaled,
+			" downscaled_tex=",
+			gh_downscaled_tex.slice(0, 5),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: Perf chunking (chunks=", chunk_count, ", multimeshes=", multi_nodes, ", collision_bodies=", col_bodies, ", shapes=", col_shapes, ", occluders=", occluders, ", max_chunk_span=", snappedf(max_chunk_span, 0.1), "m, distance-culled=", culled_nodes, ", material_fallbacks=0, downscaled=", gh_downscaled, ", prebake_pending=", gh_downscaled_pending, ")")
+		print(
+			"PASS: Perf chunking (chunks=",
+			chunk_count,
+			", multimeshes=",
+			multi_nodes,
+			", collision_bodies=",
+			col_bodies,
+			", shapes=",
+			col_shapes,
+			", occluders=",
+			occluders,
+			", max_chunk_span=",
+			snappedf(max_chunk_span, 0.1),
+			"m, distance-culled=",
+			culled_nodes,
+			", material_fallbacks=0, downscaled=",
+			gh_downscaled,
+			", prebake_pending=",
+			gh_downscaled_pending,
+			")",
+		)
 
 	# 11b. W1p structural census: source_sublevel provenance on every draw item
 	# and the PERF_CENSUS counters the perf harness consumes. Headless only.
@@ -532,7 +784,7 @@ func _initialize() -> void:
 	var gh_src_sum: int = 0
 	for gh_src_v: Variant in gh_src_totals.values():
 		gh_src_sum += int(gh_src_v)
-	var gh_src_sum_ok: bool = gh_src_sum == 64660
+	var gh_src_sum_ok: bool = gh_src_sum == 64_660
 	var gh_census_ok: bool = int(gh_census.get("meshes", 0)) > 0 \
 		and int(gh_census.get("surface_draws", 0)) > 0 \
 		and int(gh_census.get("lights", 0)) > 0 \
@@ -560,10 +812,44 @@ func _initialize() -> void:
 		elif str(gh_n.get_meta("source_sublevel", "")).to_lower().find("peripherya") >= 0:
 			gh_draw_periph += 1
 	if not gh_census_ok or gh_draw_nodes < 3000 or gh_draw_src_missing != 0 or gh_draw_periph == 0:
-		printerr("FAIL: 11b W1p census/source metadata (census_ok=", gh_census_ok, " src_sum=", gh_src_sum, " src_sum_want=64660 draw_nodes=", gh_draw_nodes, " missing_source=", gh_draw_src_missing, " missing_names=", gh_missing_names, " periph=", gh_draw_periph, " census=", gh_census, ")")
+		printerr(
+			"FAIL: 11b W1p census/source metadata (census_ok=",
+			gh_census_ok,
+			" src_sum=",
+			gh_src_sum,
+			" src_sum_want=64660 draw_nodes=",
+			gh_draw_nodes,
+			" missing_source=",
+			gh_draw_src_missing,
+			" missing_names=",
+			gh_missing_names,
+			" periph=",
+			gh_draw_periph,
+			" census=",
+			gh_census,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 11b W1p PERF_CENSUS (meshes=", int(gh_census.get("meshes", 0)), ", surface_draws=", int(gh_census.get("surface_draws", 0)), ", lights=", int(gh_census.get("lights", 0)), ", shadows=", int(gh_census.get("shadow_lights", 0)), ", periph_nodes=", int(gh_census.get("periph_nodes", 0)), ", source-tagged draw nodes=", gh_draw_nodes, " missing=", gh_draw_src_missing, ", source_sum=", gh_src_sum, ")")
+		print(
+			"PASS: 11b W1p PERF_CENSUS (meshes=",
+			int(gh_census.get("meshes", 0)),
+			", surface_draws=",
+			int(gh_census.get("surface_draws", 0)),
+			", lights=",
+			int(gh_census.get("lights", 0)),
+			", shadows=",
+			int(gh_census.get("shadow_lights", 0)),
+			", periph_nodes=",
+			int(gh_census.get("periph_nodes", 0)),
+			", source-tagged draw nodes=",
+			gh_draw_nodes,
+			" missing=",
+			gh_draw_src_missing,
+			", source_sum=",
+			gh_src_sum,
+			")",
+		)
 	gh_scene.queue_free()
 	await process_frame
 
@@ -575,7 +861,14 @@ func _initialize() -> void:
 	var dec_per: bool = bool(ll.call("_is_decorative_sublevel", "res://data/generated/levels/Guildhall/Guildhall_PeripheryA.tatlevel.json"))
 	var dec_geo: bool = bool(ll.call("_is_decorative_sublevel", "res://data/generated/levels/Guildhall/Guildhall_Geometry.tatlevel.json"))
 	if not dec_sky or dec_per or dec_geo:
-		printerr("FAIL: decorative sublevel classification skybox=", dec_sky, " periphery=", dec_per, " geometry=", dec_geo)
+		printerr(
+			"FAIL: decorative sublevel classification skybox=",
+			dec_sky,
+			" periphery=",
+			dec_per,
+			" geometry=",
+			dec_geo,
+		)
 		fails += 1
 	else:
 		print("PASS: Skybox excluded from physics; packed-city PeripheryA is collidable")
@@ -608,7 +901,17 @@ func _initialize() -> void:
 	await process_frame
 	vfx_scr.set_prop_highlight(hl_host, false)
 	if not overlay_hidden_ok or not overlay_shown_ok or not hl_cached or not hl_cleared:
-		printerr("FAIL: HUD F3 overlay / VFX highlight cache (hidden=", overlay_hidden_ok, " shown=", overlay_shown_ok, " cached=", hl_cached, " cleared=", hl_cleared, ")")
+		printerr(
+			"FAIL: HUD F3 overlay / VFX highlight cache (hidden=",
+			overlay_hidden_ok,
+			" shown=",
+			overlay_shown_ok,
+			" cached=",
+			hl_cached,
+			" cleared=",
+			hl_cleared,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: HUD F3 perf overlay toggle & cached prop highlight verified")
@@ -641,7 +944,16 @@ func _initialize() -> void:
 		probe_wait += 1
 		v3 = float(lp2.call("sample_visibility", Vector3.ZERO, space2, [] as Array[RID]))
 	if v1 <= 0.1 or not is_equal_approx(v1, v2) or computes_after_2 != 1 or v3 >= v1:
-		printerr("FAIL: LightProbe throttle v1=", v1, " v2=", v2, " v3=", v3, " computes=", computes_after_2)
+		printerr(
+			"FAIL: LightProbe throttle v1=",
+			v1,
+			" v2=",
+			v2,
+			" v3=",
+			v3,
+			" computes=",
+			computes_after_2,
+		)
 		fails += 1
 	else:
 		print("PASS: LightProbe sampling throttle (cached <=80ms, recomputed after)")
@@ -688,12 +1000,35 @@ func _initialize() -> void:
 	var interact_center: Vector2 = touch_ui.call("get_button_center", "interact")
 	var hit_id: String = str(touch_ui.call("_hit_button", interact_center))
 	touch_ui.call("clear_input")
-	var touch_ok: bool = mobile_on and lights_balanced == 24 and shadows_balanced == 2 and is_equal_approx(lod_balanced, 2.0) and lights_perf == 12 and touch_buttons >= 13 and hit_id == "interact"
+	var touch_ok: bool = mobile_on and lights_balanced == 24 and shadows_balanced == 2 and is_equal_approx(
+		lod_balanced,
+		2.0,
+	) and lights_perf == 12 and touch_buttons >= 13 and hit_id == "interact"
 	if not touch_ok:
-		printerr("FAIL: mobile profile/touch UI (mobile=", mobile_on, " lights=", lights_balanced, " shadows=", shadows_balanced, " lod=", lod_balanced, " perf_lights=", lights_perf, " buttons=", touch_buttons, " hit=", hit_id, ")")
+		printerr(
+			"FAIL: mobile profile/touch UI (mobile=",
+			mobile_on,
+			" lights=",
+			lights_balanced,
+			" shadows=",
+			shadows_balanced,
+			" lod=",
+			lod_balanced,
+			" perf_lights=",
+			lights_perf,
+			" buttons=",
+			touch_buttons,
+			" hit=",
+			hit_id,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: Mobile profile (24 lights/2 shadows/LOD 2.0, Performance=12) & ", touch_buttons, "-button touch UI verified")
+		print(
+			"PASS: Mobile profile (24 lights/2 shadows/LOD 2.0, Performance=12) & ",
+			touch_buttons,
+			"-button touch UI verified",
+		)
 	touch_ui.queue_free()
 	mp_scr.set_force_mobile(false)
 	mp_scr.set_tier(1, save_sys)
@@ -705,7 +1040,10 @@ func _initialize() -> void:
 		printerr("FAIL: weather_profile.gd failed to load")
 		fails += 1
 	else:
-		var wfile: FileAccess = FileAccess.open("res://data/generated/weather/dense_fog.json", FileAccess.READ)
+		var wfile: FileAccess = FileAccess.open(
+			"res://data/generated/weather/dense_fog.json",
+			FileAccess.READ,
+		)
 		if wfile == null:
 			printerr("FAIL: dense_fog.json weather preset missing")
 			fails += 1
@@ -723,7 +1061,11 @@ func _initialize() -> void:
 			var exp_fog := float(fog_src.get("density", 0.0)) * float(wp_scr.FOG_DENSITY_SCALE)
 			var exp_haze: Color = wp_scr.fog_haze_color(wpreset)
 			var exp_haze_lum: float = 0.2126 * exp_haze.r + 0.7152 * exp_haze.g + 0.0722 * exp_haze.b
-			var exp_energy: float = clampf(float(ml_src.get("intensity", 0.0)) * 10.0, float(wp_scr.MOON_ENERGY_MIN), float(wp_scr.MOON_ENERGY_MAX))
+			var exp_energy: float = clampf(
+				float(ml_src.get("intensity", 0.0)) * 10.0,
+				float(wp_scr.MOON_ENERGY_MIN),
+				float(wp_scr.MOON_ENERGY_MAX),
+			)
 			var exp_basis: Basis = wp_scr.moon_basis(wpreset)
 			var wb: Basis = wmoon.basis
 			var basis_ok: bool = absf(wb.x.length() - 1.0) < 1e-4 \
@@ -750,15 +1092,34 @@ func _initialize() -> void:
 				and exp_haze_lum >= 0.0 \
 				and is_equal_approx(wenv.fog_sky_affect, float(wp_scr.FOG_SKY_AFFECT_FLOOR)) \
 				and is_equal_approx(wenv.ambient_light_color.r, float(exp_skyc[0])) \
-				and is_equal_approx(wenv.ambient_light_energy, float(wp_scr.ambient_energy(wpreset))) \
-				and is_equal_approx(wenv.adjustment_saturation, float(pp_src.get("saturation", 1.0))) \
+				and is_equal_approx(
+					wenv.ambient_light_energy,
+					float(wp_scr.ambient_energy(wpreset)),
+				) \
+				and is_equal_approx(
+					wenv.adjustment_saturation,
+					float(pp_src.get("saturation", 1.0)),
+				) \
 				and wenv.adjustment_brightness > 0.0 \
 				and is_equal_approx(wenv.adjustment_brightness, exp_bri) \
-				and is_equal_approx(wenv.glow_intensity, clampf(float(pp_src.get("bloom_intensity", 0.0)) * float(wp_scr.BLOOM_TO_GLOW), 0.0, 0.8)) \
+				and is_equal_approx(
+					wenv.glow_intensity,
+					clampf(
+						float(pp_src.get("bloom_intensity", 0.0)) * float(wp_scr.BLOOM_TO_GLOW),
+						0.0,
+						0.8,
+					),
+				) \
 				and bool(wp_scr.enable_rain(wpreset)) \
-				and is_equal_approx(float(wp_scr.rain_intensity(wpreset)), float(wpreset.get("rain", {}).get("intensity", 0.0)))
+				and is_equal_approx(
+					float(wp_scr.rain_intensity(wpreset)),
+					float(wpreset.get("rain", {}).get("intensity", 0.0)),
+				)
 			var wden_ok := true
-			var wden_file: FileAccess = FileAccess.open("res://data/generated/weather/midnight_clear_thieves_den.json", FileAccess.READ)
+			var wden_file: FileAccess = FileAccess.open(
+				"res://data/generated/weather/midnight_clear_thieves_den.json",
+				FileAccess.READ,
+			)
 			if wden_file == null:
 				printerr("FAIL: midnight_clear_thieves_den.json weather preset missing")
 				wden_ok = false
@@ -771,9 +1132,18 @@ func _initialize() -> void:
 				wden_ok = bool(wp_scr.apply_environment(wden_env, wden_moon, wden_preset)) \
 					and wden_env.adjustment_brightness > 0.0 \
 					and is_equal_approx(wden_env.adjustment_brightness, float(wden_gain[0])) \
-					and is_equal_approx(wden_env.adjustment_saturation, float(wden_pp.get("saturation", 1.0)))
+					and is_equal_approx(
+						wden_env.adjustment_saturation,
+						float(wden_pp.get("saturation", 1.0)),
+					)
 				if not wden_ok:
-					printerr("FAIL: thieves-den brightness regression (brightness=", wden_env.adjustment_brightness, " expected=", float(wden_gain[0]), ")")
+					printerr(
+						"FAIL: thieves-den brightness regression (brightness=",
+						wden_env.adjustment_brightness,
+						" expected=",
+						float(wden_gain[0]),
+						")",
+					)
 				wden_moon.free()
 			var wenv2 := Environment.new()
 			var wmoon2 := DirectionalLight3D.new()
@@ -785,13 +1155,45 @@ func _initialize() -> void:
 			var b_rot := wmoon3.rotation_degrees
 			var missing_applied: bool = bool(wp_scr.apply_for_map(wenv3, wmoon3, "no_such_map"))
 			var empty_applied: bool = bool(wp_scr.apply_environment(wenv3, wmoon3, {}))
-			var untouched_ok := is_equal_approx(wenv3.fog_density, b_fog) and is_equal_approx(wmoon3.light_energy, b_energy) and wmoon3.rotation_degrees.is_equal_approx(b_rot)
+			var untouched_ok := is_equal_approx(
+				wenv3.fog_density,
+				b_fog,
+			) and is_equal_approx(
+				wmoon3.light_energy,
+				b_energy,
+			) and wmoon3.rotation_degrees.is_equal_approx(b_rot)
 			var wmap_apply_ok := map_applied and not missing_applied and not empty_applied and untouched_ok
 			if not wok or not wmap_ok or not wvals_ok or not wmap_apply_ok or not wden_ok:
-				printerr("FAIL: weather preset apply (file=", wok, " map=", wmap_ok, " values=", wvals_ok, " den_bri=", wden_ok, " apply=", wmap_apply_ok, " fog=", wenv.fog_density, " energy=", wmoon.light_energy, " rot=", wmoon.rotation_degrees, ")")
+				printerr(
+					"FAIL: weather preset apply (file=",
+					wok,
+					" map=",
+					wmap_ok,
+					" values=",
+					wvals_ok,
+					" den_bri=",
+					wden_ok,
+					" apply=",
+					wmap_apply_ok,
+					" fog=",
+					wenv.fog_density,
+					" energy=",
+					wmoon.light_energy,
+					" rot=",
+					wmoon.rotation_degrees,
+					")",
+				)
 				fails += 1
 			else:
-				print("PASS: Real weather DenseFog applied (fog=", snappedf(wenv.fog_density, 0.0001), " moon_energy=", snappedf(wmoon.light_energy, 0.01), " rot=", wmoon.rotation_degrees, ")")
+				print(
+					"PASS: Real weather DenseFog applied (fog=",
+					snappedf(wenv.fog_density, 0.0001),
+					" moon_energy=",
+					snappedf(wmoon.light_energy, 0.01),
+					" rot=",
+					wmoon.rotation_degrees,
+					")",
+				)
 			wmoon.free()
 			wmoon2.free()
 			wmoon3.free()
@@ -807,7 +1209,10 @@ func _initialize() -> void:
 	var w5_gh_name: String = str(w5_gh_preset.get("preset", ""))
 	var w5_gh_rain: Dictionary = w5_gh_preset.get("rain", {})
 	var w5_gh_fog_sec: Dictionary = w5_gh_preset.get("fog", {})
-	var w5_gh_map_file: FileAccess = FileAccess.open("res://data/generated/weather/map_weather.json", FileAccess.READ)
+	var w5_gh_map_file: FileAccess = FileAccess.open(
+		"res://data/generated/weather/map_weather.json",
+		FileAccess.READ,
+	)
 	var w5_gh_evidence: Dictionary = {}
 	if w5_gh_map_file != null:
 		var gh_map_v: Variant = JSON.parse_string(w5_gh_map_file.get_as_text())
@@ -824,10 +1229,30 @@ func _initialize() -> void:
 		and int(w5_gh_evidence.get("cloud_masks", 0)) > 0 \
 		and int(w5_gh_evidence.get("moon_actors", 0)) > 0
 	if not w5_gh_map_ok:
-		printerr("FAIL: W5C Guildhall weather mapping (preset=", w5_gh_name, " rain=", w5_gh_rain, " fog=", w5_gh_fog_sec.get("density", null), " evidence=", w5_gh_evidence, ")")
+		printerr(
+			"FAIL: W5C Guildhall weather mapping (preset=",
+			w5_gh_name,
+			" rain=",
+			w5_gh_rain,
+			" fog=",
+			w5_gh_fog_sec.get("density", null),
+			" evidence=",
+			w5_gh_evidence,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: W5C Guildhall weather = authored gloomy (rain=", w5_gh_rain.get("intensity", 0.0), " wet=", w5_gh_rain.get("ground_wetness", 0.0), " fog=", w5_gh_fog_sec.get("density", 0.0), " evidence=", w5_gh_evidence, ")")
+		print(
+			"PASS: W5C Guildhall weather = authored gloomy (rain=",
+			w5_gh_rain.get("intensity", 0.0),
+			" wet=",
+			w5_gh_rain.get("ground_wetness", 0.0),
+			" fog=",
+			w5_gh_fog_sec.get("density", 0.0),
+			" evidence=",
+			w5_gh_evidence,
+			")",
+		)
 
 	var w5_gh_density: float = float(w5_gh_wp.fog_density(w5_gh_preset)) * float(w5_gh_wp.FOG_DENSITY_SCALE) if w5_gh_wp != null else -1.0
 	var w5_t20: float = exp(-w5_gh_density * 20.0)
@@ -835,10 +1260,30 @@ func _initialize() -> void:
 	var w5_t120: float = exp(-w5_gh_density * 120.0)
 	var w5_near_ok: bool = w5_gh_density > 0.0 and w5_t30 < 0.93 and w5_t30 > 0.80 and w5_t120 < 0.70 and w5_t120 > 0.45 and w5_t20 > w5_t30 and w5_t30 > w5_t120
 	if not w5_near_ok:
-		printerr("FAIL: W5C near-field fog (density=", w5_gh_density, " w5_t20=", w5_t20, " w5_t30=", w5_t30, " w5_t120=", w5_t120, " expected ~13% at 30 m and ~44% at 120 m)")
+		printerr(
+			"FAIL: W5C near-field fog (density=",
+			w5_gh_density,
+			" w5_t20=",
+			w5_t20,
+			" w5_t30=",
+			w5_t30,
+			" w5_t120=",
+			w5_t120,
+			" expected ~13% at 30 m and ~44% at 120 m)",
+		)
 		fails += 1
 	else:
-		print("PASS: W5C near-field fog calibrated (density=", snappedf(w5_gh_density, 0.0001), " transmittance 20/30/120 m=", snappedf(w5_t20, 0.01), "/", snappedf(w5_t30, 0.01), "/", snappedf(w5_t120, 0.01), ")")
+		print(
+			"PASS: W5C near-field fog calibrated (density=",
+			snappedf(w5_gh_density, 0.0001),
+			" transmittance 20/30/120 m=",
+			snappedf(w5_t20, 0.01),
+			"/",
+			snappedf(w5_t30, 0.01),
+			"/",
+			snappedf(w5_t120, 0.01),
+			")",
+		)
 
 	var w5_hz_moon := DirectionalLight3D.new()
 	var w5_hz_sky: Sky = w5_gh_wv.make_sky(w5_gh_preset, w5_hz_moon) if w5_gh_wv != null else null
@@ -850,7 +1295,10 @@ func _initialize() -> void:
 		var hzc: Vector3 = w5_hz_col_v
 		w5_hz_lum = 0.2126 * hzc.x + 0.7152 * hzc.y + 0.0722 * hzc.z
 	var w5_den_sky_preset: Dictionary = w5_gh_wp.load_preset("midnight_clear_thieves_den") if w5_gh_wp != null else {}
-	var w5_den_sky: Sky = w5_gh_wv.make_sky(w5_den_sky_preset, w5_hz_moon) if w5_gh_wv != null else null
+	var w5_den_sky: Sky = w5_gh_wv.make_sky(
+		w5_den_sky_preset,
+		w5_hz_moon,
+	) if w5_gh_wv != null else null
 	var w5_den_sm: ShaderMaterial = w5_den_sky.sky_material as ShaderMaterial if w5_den_sky != null else null
 	var w5_den_hz: float = float(w5_den_sm.get_shader_parameter("horizon_haze")) if w5_den_sm != null and w5_den_sm.get_shader_parameter("horizon_haze") != null else -1.0
 	# Sprint Wave-3 W2 (audit 04 P0): horizon-haze floor deleted (0.0 every
@@ -858,14 +1306,31 @@ func _initialize() -> void:
 	var w5_hz_expect: float = 0.0
 	var w5_haze_ok: bool = is_equal_approx(w5_hz_strength, w5_hz_expect) and w5_den_hz == 0.0
 	if not w5_haze_ok:
-		printerr("FAIL: W5C horizon haze deleted (outdoor=", w5_hz_strength, " lum=", w5_hz_lum, " den=", w5_den_hz, " expected 0.0)")
+		printerr(
+			"FAIL: W5C horizon haze deleted (outdoor=",
+			w5_hz_strength,
+			" lum=",
+			w5_hz_lum,
+			" den=",
+			w5_den_hz,
+			" expected 0.0)",
+		)
 		fails += 1
 	else:
-		print("PASS: W5C horizon haze deleted (outdoor=", w5_hz_strength, " lum=", snappedf(w5_hz_lum, 0.001), " den=0, exposure untouched)")
+		print(
+			"PASS: W5C horizon haze deleted (outdoor=",
+			w5_hz_strength,
+			" lum=",
+			snappedf(w5_hz_lum, 0.001),
+			" den=0, exposure untouched)",
+		)
 	w5_hz_moon.free()
 
 	var w5_sky_src: String = ""
-	var w5_sky_file: FileAccess = FileAccess.open("res://src/core/tat_sky.gdshader", FileAccess.READ)
+	var w5_sky_file: FileAccess = FileAccess.open(
+		"res://src/core/tat_sky.gdshader",
+		FileAccess.READ,
+	)
 	if w5_sky_file != null:
 		w5_sky_src = w5_sky_file.get_as_text()
 	var w5_tint_uses: int = w5_sky_src.count("cloud_tint")
@@ -878,10 +1343,24 @@ func _initialize() -> void:
 		and w5_sky_src.find("horizon_haze_color") >= 0 \
 		and w5_sky_src.find("smoothstep(lo, hi, n)") >= 0
 	if not w5_tint_ok:
-		printerr("FAIL: W5C sky cloud-tint invariants (cloud_tint uses=", w5_tint_uses, " raw_cloud_mix=", w5_sky_src.find("mix(col, cloud_color") >= 0, " lit_cloud=", w5_sky_src.find("lit_cloud") >= 0, " coverage_opacity=", w5_sky_src.find("cloud_alpha = coverage * cloud_opacity") >= 0, ")")
+		printerr(
+			"FAIL: W5C sky cloud-tint invariants (cloud_tint uses=",
+			w5_tint_uses,
+			" raw_cloud_mix=",
+			w5_sky_src.find("mix(col, cloud_color") >= 0,
+			" lit_cloud=",
+			w5_sky_src.find("lit_cloud") >= 0,
+			" coverage_opacity=",
+			w5_sky_src.find("cloud_alpha = coverage * cloud_opacity") >= 0,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: W5C sky shader one moonlit cloud tint + coverage/opacity split (cloud_tint uses=", w5_tint_uses, ")")
+		print(
+			"PASS: W5C sky shader one moonlit cloud tint + coverage/opacity split (cloud_tint uses=",
+			w5_tint_uses,
+			")",
+		)
 
 	# 17c. W5C Den staging: the parsed window list selects the framed window on
 	# the authored telescope axis; the south-wall WindowBorder hatch does not.
@@ -900,12 +1379,30 @@ func _initialize() -> void:
 		var w5_den_eye: Vector3 = Vector3(-4.82, 41.8, 270.73)
 		var w5_den_west: Vector3 = Vector3(-6.06, 43.05, 271.4)
 		var w5_den_hatch: Vector3 = Vector3(5.2374, 40.6471, 266.6629)
-		w5_den_pick = w5_mc_scr.call("select_den_window_anchor", w5_den_eye, [w5_den_west, w5_den_hatch], w5_den_facing)
-		w5_den_miss = w5_mc_scr.call("select_den_window_anchor", w5_den_eye, [w5_den_hatch], w5_den_facing)
-		w5_den_east = w5_mc_scr.call("select_den_window_anchor", w5_den_eye, [w5_den_hatch], -w5_den_facing)
+		w5_den_pick = w5_mc_scr.call(
+			"select_den_window_anchor",
+			w5_den_eye,
+			[w5_den_west, w5_den_hatch],
+			w5_den_facing,
+		)
+		w5_den_miss = w5_mc_scr.call(
+			"select_den_window_anchor",
+			w5_den_eye,
+			[w5_den_hatch],
+			w5_den_facing,
+		)
+		w5_den_east = w5_mc_scr.call(
+			"select_den_window_anchor",
+			w5_den_eye,
+			[w5_den_hatch],
+			-w5_den_facing,
+		)
 		var w5_den_consts: Dictionary = w5_mc_scr.get_script_constant_map()
 		w5_den_anchor_v = w5_den_consts.get("DEN_WEST_WINDOW_ANCHOR", null)
-		var w5_sil_v: Variant = w5_mc_scr.call("den_vista_silhouette_color", Color(0.1277, 0.7238, 1.0))
+		var w5_sil_v: Variant = w5_mc_scr.call(
+			"den_vista_silhouette_color",
+			Color(0.1277, 0.7238, 1.0),
+		)
 		if w5_sil_v is Color:
 			w5_den_sil = w5_sil_v
 		var w5_pick_anchor_v: Variant = w5_den_pick.get("anchor", null)
@@ -924,10 +1421,34 @@ func _initialize() -> void:
 		and w5_den_anchor.x < -5.5 and w5_den_anchor.y > 40.0 and w5_den_anchor.z > 270.0 and w5_den_anchor.z < 273.0 \
 		and w5_den_sil_lum > 0.03 and w5_den_sil_lum < 0.09
 	if not w5_den_win_ok:
-		printerr("FAIL: W5C Den window anchor (facing=", w5_den_facing, " picked=", w5_den_pick, " hatch_miss=", w5_den_miss.is_empty(), " east=", w5_den_east.size(), " west_anchor=", w5_den_anchor, " sil_lum=", w5_den_sil_lum, ")")
+		printerr(
+			"FAIL: W5C Den window anchor (facing=",
+			w5_den_facing,
+			" picked=",
+			w5_den_pick,
+			" hatch_miss=",
+			w5_den_miss.is_empty(),
+			" east=",
+			w5_den_east.size(),
+			" west_anchor=",
+			w5_den_anchor,
+			" sil_lum=",
+			w5_den_sil_lum,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: W5C Den window staging anchors the west framed window (facing=", w5_den_facing, " source=", w5_den_pick.get("source", ""), " anchor=", w5_den_anchor, " sil_lum=", snappedf(w5_den_sil_lum, 0.001), ")")
+		print(
+			"PASS: W5C Den window staging anchors the west framed window (facing=",
+			w5_den_facing,
+			" source=",
+			w5_den_pick.get("source", ""),
+			" anchor=",
+			w5_den_anchor,
+			" sil_lum=",
+			snappedf(w5_den_sil_lum, 0.001),
+			")",
+		)
 
 	# 18. Swinging-door extraction: every pivot resolves to a real leaf mesh.
 	# The 111 doorway-BP pivots carry their leaf StaticMesh on the pivot
@@ -989,17 +1510,49 @@ func _initialize() -> void:
 						identity_ok = identity_ok and absf(float(leaf_basis[0]) - 1.0) < 1e-6 and absf(float(leaf_basis[4]) - 1.0) < 1e-6 and absf(float(leaf_basis[8]) - 1.0) < 1e-6
 					if not identity_ok:
 						leaf_bad += 1
-	if door_json_paths.size() < 70 or door_total < 281 or leaf_total < 373 or unresolved_total != 0 or pivot_mesh_leaves < 111 or leaf_bad != 0:
-		printerr("FAIL: swinging-door extraction (files=", door_json_paths.size(), " doors=", door_total, " leaves=", leaf_total, " unresolved=", unresolved_total, " pivot_mesh_leaves=", pivot_mesh_leaves, " bad=", leaf_bad, ")")
+	if (door_json_paths.size() < 70
+			or door_total < 281
+			or leaf_total < 373
+			or unresolved_total != 0
+			or pivot_mesh_leaves < 111
+			or leaf_bad != 0):
+		printerr(
+			"FAIL: swinging-door extraction (files=",
+			door_json_paths.size(),
+			" doors=",
+			door_total,
+			" leaves=",
+			leaf_total,
+			" unresolved=",
+			unresolved_total,
+			" pivot_mesh_leaves=",
+			pivot_mesh_leaves,
+			" bad=",
+			leaf_bad,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: swinging-door extraction (", door_json_paths.size(), " levels, ", door_total, " doors, ", leaf_total, " leaves, ", pivot_mesh_leaves, " pivot meshes, 0 unresolved)")
+		print(
+			"PASS: swinging-door extraction (",
+			door_json_paths.size(),
+			" levels, ",
+			door_total,
+			" doors, ",
+			leaf_total,
+			" leaves, ",
+			pivot_mesh_leaves,
+			" pivot meshes, 0 unresolved)",
+		)
 
 	# 19. Packed Level Actor instance expansion: PeripheryA is the city ring
 	# with the Guildhall safe-room buildings. Its BPP class templates carry
 	# 30k+ PerInstanceSMData transforms; collapsing them to the actor root is
 	# the black-void / floating-fragment regression.
-	var pa_file := FileAccess.open("res://data/generated/levels/Guildhall/Guildhall_PeripheryA.tatlevel.json", FileAccess.READ)
+	var pa_file := FileAccess.open(
+		"res://data/generated/levels/Guildhall/Guildhall_PeripheryA.tatlevel.json",
+		FileAccess.READ,
+	)
 	var pa_meshes: Array = []
 	var pa_dict: Dictionary = {}
 	if pa_file != null:
@@ -1020,11 +1573,23 @@ func _initialize() -> void:
 			var pa_v := Vector3(float(pa_pos[0]), float(pa_pos[1]), float(pa_pos[2]))
 			if pa_v.distance_to(pa_spawn) < 25.0:
 				pa_near_spawn += 1
-	if pa_meshes.size() < 10000 or pa_near_spawn < 200:
-		printerr("FAIL: packed Level Actor instances not expanded (PeripheryA meshes=", pa_meshes.size(), " near_spawn=", pa_near_spawn, ")")
+	if pa_meshes.size() < 10_000 or pa_near_spawn < 200:
+		printerr(
+			"FAIL: packed Level Actor instances not expanded (PeripheryA meshes=",
+			pa_meshes.size(),
+			" near_spawn=",
+			pa_near_spawn,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: packed Level Actor instances expanded (PeripheryA meshes=", pa_meshes.size(), ", ", pa_near_spawn, " around safe-room spawn)")
+		print(
+			"PASS: packed Level Actor instances expanded (PeripheryA meshes=",
+			pa_meshes.size(),
+			", ",
+			pa_near_spawn,
+			" around safe-room spawn)",
+		)
 
 	# 20. LevelInstance sublevels: PeripheryA places Facade_Apartment_CarUnderpass
 	# at its authored transform. These sublevels are not in the AlwaysLoaded
@@ -1058,10 +1623,12 @@ func _initialize() -> void:
 		var s12_start: Dictionary = {}
 		var s12_room: Dictionary = {}
 		for s12_m: Variant in (gp_dump as Dictionary).get("markers", []):
-			if s12_m is Dictionary and str((s12_m as Dictionary).get("class", "")) == "TATSafeRoomPlayerStart":
+			if (s12_m is Dictionary
+					and str((s12_m as Dictionary).get("class", "")) == "TATSafeRoomPlayerStart"):
 				s12_start = s12_m
 		for s12_a: Variant in (gp_dump as Dictionary).get("actors", []):
-			if s12_a is Dictionary and str((s12_a as Dictionary).get("name", "")) == "BP_TATSafeRoom_C_0":
+			if (s12_a is Dictionary
+					and str((s12_a as Dictionary).get("name", "")) == "BP_TATSafeRoom_C_0"):
 				s12_room = s12_a
 		var s12_area6: Dictionary = {}
 		var s12_area7_near: bool = false
@@ -1069,11 +1636,17 @@ func _initialize() -> void:
 			if not (s12_g is Dictionary):
 				continue
 			var s12_md: Dictionary = s12_g
-			if str(s12_md.get("name", "")) == "TATSafeRoomPlayerStart_0" and int(s12_md.get("area_index", -1)) == 6:
+			if (str(s12_md.get("name", "")) == "TATSafeRoomPlayerStart_0"
+					and int(s12_md.get("area_index", -1)) == 6):
 				s12_area6 = s12_md
 			if int(s12_md.get("area_index", -1)) == 7:
 				var s12_mp: Array = s12_md.get("pos", [])
-				if s12_mp.size() >= 3 and Vector3(float(s12_mp[0]), float(s12_mp[1]), float(s12_mp[2])).distance_to(pa_spawn) < 2.0:
+				if (s12_mp.size() >= 3
+						and Vector3(
+							float(s12_mp[0]),
+							float(s12_mp[1]),
+							float(s12_mp[2]),
+						).distance_to(pa_spawn) < 2.0):
 					s12_area7_near = true
 		var s12_pos: Array = s12_start.get("pos", [])
 		s12_link_ok = not s12_start.is_empty() and not s12_room.is_empty() and s12_area7_near \
@@ -1088,23 +1661,45 @@ func _initialize() -> void:
 		s12_link_desc = "start=%s room_index=%d area7_near=%s area6=%s" % [
 			str(s12_pos), int(s12_room.get("safe_room_index", -1)), str(s12_area7_near), str(s12_area6.get("pos", []))]
 	if not li_has_car or li_car_near < 100 or not s12_link_ok:
-		printerr("FAIL: LevelInstance sublevels not merged or SafeRoom link dropped (car_underpass=", li_has_car, " near_meshes=", li_car_near, " s12_link=", s12_link_ok, " ", s12_link_desc, ")")
+		printerr(
+			"FAIL: LevelInstance sublevels not merged or SafeRoom link dropped (car_underpass=",
+			li_has_car,
+			" near_meshes=",
+			li_car_near,
+			" s12_link=",
+			s12_link_ok,
+			" ",
+			s12_link_desc,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: LevelInstance sublevels merged (", li_instances.size(), " instances, ", li_car_near, " car-underpass meshes near authored transform) + authored SafeRoom link kept (", s12_link_desc, ")")
+		print(
+			"PASS: LevelInstance sublevels merged (",
+			li_instances.size(),
+			" instances, ",
+			li_car_near,
+			" car-underpass meshes near authored transform) + authored SafeRoom link kept (",
+			s12_link_desc,
+			")",
+		)
 
 	# 21. Guildhall visibility-hole semantics: UE stores 1 = hole. The shader
 	# must discard authored holes (discard_holes=1) so the 27 m elevated shell
 	# no longer renders as a solid ceiling over the lower street. Components
 	# without a visibility mask fail safe to vis=0 and stay visible.
-	var ghl_file := FileAccess.open("res://data/generated/levels/Guildhall/Guildhall_Landscape.tatlevel.json", FileAccess.READ)
+	var ghl_file := FileAccess.open(
+		"res://data/generated/levels/Guildhall/Guildhall_Landscape.tatlevel.json",
+		FileAccess.READ,
+	)
 	var ghl_lc: Dictionary = {}
 	if ghl_file != null:
 		var ghl_parsed: Variant = JSON.parse_string(ghl_file.get_as_text())
 		if ghl_parsed is Dictionary:
 			var ghl_lands: Array = (ghl_parsed as Dictionary).get("landscapes", [])
 			for ghl_var: Variant in ghl_lands:
-				if ghl_var is Dictionary and str((ghl_var as Dictionary).get("weightmap", "")) != "":
+				if (ghl_var is Dictionary
+						and str((ghl_var as Dictionary).get("weightmap", "")) != ""):
 					ghl_lc = ghl_var
 					break
 	var ll3: Node = (load("res://src/core/level_loader.gd") as GDScript).new()
@@ -1114,7 +1709,13 @@ func _initialize() -> void:
 		ghl_mat = ll3.call("_landscape_weighted_material", ghl_lc) as ShaderMaterial
 	var discard_val: Variant = ghl_mat.get_shader_parameter("discard_holes") if ghl_mat != null else null
 	if ghl_mat == null or discard_val == null or not is_equal_approx(float(discard_val), 1.0):
-		printerr("FAIL: Guildhall visibility-hole discard missing (mat=", ghl_mat != null, " discard=", discard_val, ")")
+		printerr(
+			"FAIL: Guildhall visibility-hole discard missing (mat=",
+			ghl_mat != null,
+			" discard=",
+			discard_val,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: Guildhall landscape discards authored visibility holes (discard_holes=1, UE 1=hole)")
@@ -1125,7 +1726,10 @@ func _initialize() -> void:
 	# diameter, overall_color-multiplied gradient and UE->Godot moon light
 	# directions.
 	var wv_scr: GDScript = load("res://src/core/weather_visuals.gd") as GDScript
-	var mc_file: FileAccess = FileAccess.open("res://data/generated/weather/midnight_clear.json", FileAccess.READ)
+	var mc_file: FileAccess = FileAccess.open(
+		"res://data/generated/weather/midnight_clear.json",
+		FileAccess.READ,
+	)
 	var mc_preset: Dictionary = {}
 	if mc_file != null:
 		var mc_parsed: Variant = JSON.parse_string(mc_file.get_as_text())
@@ -1144,11 +1748,32 @@ func _initialize() -> void:
 	var mc_cloud: float = float(mc_sky.get("cloud_opacity", 0.0))
 	var mc_hdr: bool = mc_horizon.size() >= 3 and float(mc_horizon[0]) > 1.5
 	var mc_horizon_desc: String = "missing/null" if mc_horizon.is_empty() else str(mc_horizon)
-	if not mc_visible or not is_equal_approx(mc_size, 9.838636) or not is_equal_approx(mc_cloud, 3.299213) or not mc_hdr:
-		printerr("FAIL: midnight_clear inherited fields (moon.visible=", mc_moon.get("visible"), " moon.size=", mc_size, " cloud_opacity=", mc_cloud, " horizon=", mc_horizon_desc, " expected horizon_r>1.5)")
+	if not mc_visible or not is_equal_approx(
+		mc_size,
+		9.838636,
+	) or not is_equal_approx(mc_cloud, 3.299213) or not mc_hdr:
+		printerr(
+			"FAIL: midnight_clear inherited fields (moon.visible=",
+			mc_moon.get("visible"),
+			" moon.size=",
+			mc_size,
+			" cloud_opacity=",
+			mc_cloud,
+			" horizon=",
+			mc_horizon_desc,
+			" expected horizon_r>1.5)",
+		)
 		fails += 1
 	else:
-		print("PASS: midnight_clear inherited fields (moon.visible=true, moon.size=", mc_size, ", cloud_opacity=", mc_cloud, ", horizon_r=", float(mc_horizon[0]), ")")
+		print(
+			"PASS: midnight_clear inherited fields (moon.visible=true, moon.size=",
+			mc_size,
+			", cloud_opacity=",
+			mc_cloud,
+			", horizon_r=",
+			float(mc_horizon[0]),
+			")",
+		)
 
 	var diam_a: float = -1.0
 	var diam_b: float = -1.0
@@ -1156,10 +1781,22 @@ func _initialize() -> void:
 		diam_a = float(wv_scr.moon_diameter_deg(9.838636, 0.0))
 		diam_b = float(wv_scr.moon_diameter_deg(14.0, 6000.0))
 	if wv_scr == null or absf(diam_a - 8.2718) >= 0.001 or absf(diam_b - 11.7329) >= 0.001:
-		printerr("FAIL: moon angular diameter (size=9.838636 offset=0 -> ", diam_a, " expected 8.2718; size=14 offset=6000 -> ", diam_b, " expected 11.7329)")
+		printerr(
+			"FAIL: moon angular diameter (size=9.838636 offset=0 -> ",
+			diam_a,
+			" expected 8.2718; size=14 offset=6000 -> ",
+			diam_b,
+			" expected 11.7329)",
+		)
 		fails += 1
 	else:
-		print("PASS: moon angular diameter geometry (", snappedf(diam_a, 0.0001), " deg, ", snappedf(diam_b, 0.0001), " deg)")
+		print(
+			"PASS: moon angular diameter geometry (",
+			snappedf(diam_a, 0.0001),
+			" deg, ",
+			snappedf(diam_b, 0.0001),
+			" deg)",
+		)
 
 	# midnight_clear: authored horizon [1.9796, 2.5866, 3.0] * overall_color
 	# 0.001 = (0.0019796, 0.0025866, 0.003). The authored multiplier is kept,
@@ -1169,7 +1806,11 @@ func _initialize() -> void:
 		mc_hc = wv_scr.horizon_color_of(mc_preset)
 	var hc_ok: bool = absf(mc_hc.r - 0.00198) < 0.0005 and absf(mc_hc.g - 0.00259) < 0.0005 and absf(mc_hc.b - 0.003) < 0.0005
 	if wv_scr == null or not hc_ok:
-		printerr("FAIL: overall_color-multiplied horizon color (got ", mc_hc, " expected (0.00198, 0.00259, 0.003))")
+		printerr(
+			"FAIL: overall_color-multiplied horizon color (got ",
+			mc_hc,
+			" expected (0.00198, 0.00259, 0.003))",
+		)
 		fails += 1
 	else:
 		print("PASS: overall_color-multiplied horizon (", mc_hc, ")")
@@ -1182,7 +1823,11 @@ func _initialize() -> void:
 		mc_zc = wv_scr.zenith_color_of(mc_preset)
 	var zc_ok: bool = absf(mc_zc.r - 3e-6) < 1e-6 and absf(mc_zc.g - 9.6e-6) < 1e-6 and absf(mc_zc.b - 2.6e-5) < 1e-6
 	if wv_scr == null or not zc_ok:
-		printerr("FAIL: overall_color-multiplied zenith color (got ", mc_zc, " expected (3e-06, 9.6e-06, 2.6e-05))")
+		printerr(
+			"FAIL: overall_color-multiplied zenith color (got ",
+			mc_zc,
+			" expected (3e-06, 9.6e-06, 2.6e-05))",
+		)
 		fails += 1
 	else:
 		print("PASS: overall_color-multiplied zenith (%.7f, %.7f, %.7f)" % [mc_zc.r, mc_zc.g, mc_zc.b])
@@ -1196,12 +1841,19 @@ func _initialize() -> void:
 	var mdc: Color = mdc_raw if mdc_raw is Color else Color(-1.0, -1.0, -1.0)
 	var mdc_ok: bool = absf(mdc.r - 0.5137) < 0.001 and absf(mdc.g - 0.5216) < 0.001 and absf(mdc.b - 1.0) < 0.001
 	if wp_scr == null or not mdc_ok:
-		printerr("FAIL: moon disc colour prefers authored emissive (got ", mdc, " expected (0.5137, 0.5216, 1.0))")
+		printerr(
+			"FAIL: moon disc colour prefers authored emissive (got ",
+			mdc,
+			" expected (0.5137, 0.5216, 1.0))",
+		)
 		fails += 1
 	else:
 		print("PASS: moon disc colour prefers authored emissive (", mdc, ")")
 
-	var df_file: FileAccess = FileAccess.open("res://data/generated/weather/dense_fog.json", FileAccess.READ)
+	var df_file: FileAccess = FileAccess.open(
+		"res://data/generated/weather/dense_fog.json",
+		FileAccess.READ,
+	)
 	var df_preset: Dictionary = {}
 	if df_file != null:
 		var df_parsed: Variant = JSON.parse_string(df_file.get_as_text())
@@ -1226,25 +1878,63 @@ func _initialize() -> void:
 		and absf(df_up.y - 1.0) < 0.001 \
 		and absf(df_up.z) < 0.001
 	if not df_ok:
-		printerr("FAIL: DenseFog moon light (degenerate pitch -90) points straight down (applied=", df_applied, " down=", df_down, " expected (0, -1, 0), sky_dir=", df_up, " expected (0, 1, 0))")
+		printerr(
+			"FAIL: DenseFog moon light (degenerate pitch -90) points straight down (applied=",
+			df_applied,
+			" down=",
+			df_down,
+			" expected (0, -1, 0), sky_dir=",
+			df_up,
+			" expected (0, 1, 0))",
+		)
 		fails += 1
 	else:
-		print("PASS: DenseFog moon light (degenerate pitch -90) points straight down (down=", df_down, ", sky=", df_up, ")")
+		print(
+			"PASS: DenseFog moon light (degenerate pitch -90) points straight down (down=",
+			df_down,
+			", sky=",
+			df_up,
+			")",
+		)
 
 	# Sprint Wave-3 W2 (audit 04 P1): fog_sky_affect is 0.0 for every preset
 	# (UE height fog never occludes the unlit sky dome). The old pin
 	# required > 0.0 (the invented veil); flipped to the authored value.
 	var fsa_ok: bool = df_applied \
 		and is_equal_approx(df_env.fog_sky_affect, float(wp_scr.FOG_SKY_AFFECT_FLOOR)) \
-		and is_equal_approx(df_env.volumetric_fog_sky_affect, float(wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR))
+		and is_equal_approx(
+			df_env.volumetric_fog_sky_affect,
+			float(wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR),
+		)
 	if not fsa_ok:
-		printerr("FAIL: DenseFog apply_environment fog_sky_affect (applied=", df_applied, " got=", df_env.fog_sky_affect, " volumetric=", df_env.volumetric_fog_sky_affect, " expected authored 0.0 floors ", wp_scr.FOG_SKY_AFFECT_FLOOR, "/", wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR, ")")
+		printerr(
+			"FAIL: DenseFog apply_environment fog_sky_affect (applied=",
+			df_applied,
+			" got=",
+			df_env.fog_sky_affect,
+			" volumetric=",
+			df_env.volumetric_fog_sky_affect,
+			" expected authored 0.0 floors ",
+			wp_scr.FOG_SKY_AFFECT_FLOOR,
+			"/",
+			wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: DenseFog apply_environment authored fog_sky_affect (fog_sky_affect=", df_env.fog_sky_affect, " volumetric=", df_env.volumetric_fog_sky_affect, ")")
+		print(
+			"PASS: DenseFog apply_environment authored fog_sky_affect (fog_sky_affect=",
+			df_env.fog_sky_affect,
+			" volumetric=",
+			df_env.volumetric_fog_sky_affect,
+			")",
+		)
 	df_moon.free()
 
-	var den_file: FileAccess = FileAccess.open("res://data/generated/weather/midnight_clear_thieves_den.json", FileAccess.READ)
+	var den_file: FileAccess = FileAccess.open(
+		"res://data/generated/weather/midnight_clear_thieves_den.json",
+		FileAccess.READ,
+	)
 	var den_preset: Dictionary = {}
 	if den_file != null:
 		var den_parsed: Variant = JSON.parse_string(den_file.get_as_text())
@@ -1264,7 +1954,15 @@ func _initialize() -> void:
 		and den_env.fog_sky_affect == 0.0 \
 		and den_env.volumetric_fog_sky_affect == 0.0
 	if not den_ok:
-		printerr("FAIL: ThievesDen moon light direction (applied=", den_applied, " actual=", den_aim, " expected=", den_expected, ")")
+		printerr(
+			"FAIL: ThievesDen moon light direction (applied=",
+			den_applied,
+			" actual=",
+			den_aim,
+			" expected=",
+			den_expected,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: ThievesDen moon light direction (actual=", den_aim, ")")
@@ -1279,15 +1977,50 @@ func _initialize() -> void:
 	var lux_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
 	var lux_ll: Node = lux_scr.new()
 	root.add_child(lux_ll)
-	var lux_i15: Dictionary = {"type": "SpotLightComponent", "intensity": 15.0, "radius": 9.0, "outer_cone": 50.0}
-	var lux_i45: Dictionary = {"type": "SpotLightComponent", "intensity": 45.0, "radius": 9.0, "outer_cone": 50.0}
-	var lux_i2500: Dictionary = {"type": "SpotLightComponent", "intensity": 2500.0, "radius": 9.0, "outer_cone": 50.0}
-	var lux_i199: Dictionary = {"type": "SpotLightComponent", "intensity": 19.9, "radius": 9.0, "outer_cone": 50.0}
-	var lux_i200: Dictionary = {"type": "SpotLightComponent", "intensity": 20.0, "radius": 9.0, "outer_cone": 50.0}
-	var lux_iwall: Dictionary = {"type": "SpotLightComponent", "intensity": 5.0, "radius": 9.0, "outer_cone": 88.0}
-	var lux_iwall2: Dictionary = {"type": "SpotLightComponent", "intensity": 5.0, "radius": 12.0, "outer_cone": 88.0}
-	var lux_iomni: Dictionary = {"type": "PointLightComponent", "intensity": 15.0, "radius": 4.5}
-	var lux_ifloor: Dictionary = {"type": "PointLightComponent", "intensity": 0.01, "radius": 5.0}
+	var lux_i15: Dictionary = {
+		"type": "SpotLightComponent",
+		"intensity": 15.0,
+		"radius": 9.0,
+		"outer_cone": 50.0,
+	}
+	var lux_i45: Dictionary = {
+		"type": "SpotLightComponent",
+		"intensity": 45.0,
+		"radius": 9.0,
+		"outer_cone": 50.0,
+	}
+	var lux_i2500: Dictionary = {
+		"type": "SpotLightComponent",
+		"intensity": 2500.0,
+		"radius": 9.0,
+		"outer_cone": 50.0,
+	}
+	var lux_i199: Dictionary = {
+		"type": "SpotLightComponent",
+		"intensity": 19.9,
+		"radius": 9.0,
+		"outer_cone": 50.0,
+	}
+	var lux_i200: Dictionary = {
+		"type": "SpotLightComponent",
+		"intensity": 20.0,
+		"radius": 9.0,
+		"outer_cone": 50.0,
+	}
+	var lux_iwall: Dictionary = {
+		"type": "SpotLightComponent",
+		"intensity": 5.0,
+		"radius": 9.0,
+		"outer_cone": 88.0,
+	}
+	var lux_iwall2: Dictionary = {
+		"type": "SpotLightComponent",
+		"intensity": 5.0,
+		"radius": 12.0,
+		"outer_cone": 88.0,
+	}
+	var lux_iomni: Dictionary = { "type": "PointLightComponent", "intensity": 15.0, "radius": 4.5 }
+	var lux_ifloor: Dictionary = { "type": "PointLightComponent", "intensity": 0.01, "radius": 5.0 }
 	var lux_l15: Light3D = lux_ll.call("_build_light", lux_i15) as Light3D
 	var lux_l45: Light3D = lux_ll.call("_build_light", lux_i45) as Light3D
 	var lux_l2500: Light3D = lux_ll.call("_build_light", lux_i2500) as Light3D
@@ -1306,11 +2039,30 @@ func _initialize() -> void:
 	# The sqrt/tanh mapping is intentionally compressive above the median:
 	# 45 lumens keeps a >1 ratio (hierarchy survives) but no longer reads as
 	# the old linear 3.0 because the shoulder starts before the 95th percentile.
-	if lux_l15 == null or lux_l45 == null or lux_ratio <= 1.0 or lux_ratio >= 3.0 or is_equal_approx(lux_e15, lux_e45):
-		printerr("FAIL: authored light ratio 15:45 (e15=", lux_e15, " e45=", lux_e45, " ratio=", lux_ratio, " expected 1<ratio<3 and distinct)")
+	if lux_l15 == null or lux_l45 == null or lux_ratio <= 1.0 or lux_ratio >= 3.0 or is_equal_approx(
+		lux_e15,
+		lux_e45,
+	):
+		printerr(
+			"FAIL: authored light ratio 15:45 (e15=",
+			lux_e15,
+			" e45=",
+			lux_e45,
+			" ratio=",
+			lux_ratio,
+			" expected 1<ratio<3 and distinct)",
+		)
 		fails += 1
 	else:
-		print("PASS: authored light ratio preserved with compression (e15=", lux_e15, ", e45=", lux_e45, ", ratio=", lux_ratio, ")")
+		print(
+			"PASS: authored light ratio preserved with compression (e15=",
+			lux_e15,
+			", e45=",
+			lux_e45,
+			", ratio=",
+			lux_ratio,
+			")",
+		)
 
 	# Monotonic across the whole authored range: 15 < 20 < 45 < 2500.
 	# The mapping has no branch, so 19.9 vs 20.0 stays continuous (<1%).
@@ -1324,26 +2076,70 @@ func _initialize() -> void:
 		and lux_l199 != null and lux_l200 != null \
 		and absf(lux_e200 - lux_e199) / lux_e200 < 0.01
 	if not lux_no_collapse:
-		printerr("FAIL: light energy collapse or 20.0 branch jump (e15=", lux_e15, " e20=", lux_e200, " e45=", lux_e45, " e2500=", lux_e2500, " e19.9=", lux_e199, " e20.0=", lux_e200, " monotonic=", lux_monotonic, " distinct=", lux_distinct, " anchor=", lux_anchor_ok, ")")
+		printerr(
+			"FAIL: light energy collapse or 20.0 branch jump (e15=",
+			lux_e15,
+			" e20=",
+			lux_e200,
+			" e45=",
+			lux_e45,
+			" e2500=",
+			lux_e2500,
+			" e19.9=",
+			lux_e199,
+			" e20.0=",
+			lux_e200,
+			" monotonic=",
+			lux_monotonic,
+			" distinct=",
+			lux_distinct,
+			" anchor=",
+			lux_anchor_ok,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: monotonic light energy, no collapse or 20.0 branch jump (e15=", lux_e15, ", e20=", lux_e200, ", e45=", lux_e45, ", e2500=", lux_e2500, ", e19.9=", lux_e199, ")")
+		print(
+			"PASS: monotonic light energy, no collapse or 20.0 branch jump (e15=",
+			lux_e15,
+			", e20=",
+			lux_e200,
+			", e45=",
+			lux_e45,
+			", e2500=",
+			lux_e2500,
+			", e19.9=",
+			lux_e199,
+			")",
+		)
 
 	# Smooth compression replaces the hard 4.0 ceiling: the 2500-lumen
 	# security spot stays below 4.0 but remains well above the median.
 	var lux_ceil_ok: bool = lux_l2500 != null and lux_e2500 > 3.0 and lux_e2500 < 4.0
 	if not lux_ceil_ok:
-		printerr("FAIL: light energy shoulder for authored 2500 (got ", lux_e2500, " expected 3.0..4.0)")
+		printerr(
+			"FAIL: light energy shoulder for authored 2500 (got ",
+			lux_e2500,
+			" expected 3.0..4.0)",
+		)
 		fails += 1
 	else:
-		print("PASS: light energy shoulder compresses authored 2500 -> ", lux_e2500, " (no hard clamp)")
+		print(
+			"PASS: light energy shoulder compresses authored 2500 -> ",
+			lux_e2500,
+			" (no hard clamp)",
+		)
 
 	# The compressive low end lifts the 0.01 floor instead of pinning it to
 	# a constant; the floor remains a bounded, non-zero minimum.
 	var lux_efloor: float = lux_lfloor.light_energy if lux_lfloor != null else -1.0
 	var lux_floor_ok: bool = lux_lfloor != null and lux_efloor >= 0.01 and lux_efloor <= 0.05
 	if not lux_floor_ok:
-		printerr("FAIL: light energy floor for authored 0.01 (got ", lux_efloor, " expected 0.01..0.05)")
+		printerr(
+			"FAIL: light energy floor for authored 0.01 (got ",
+			lux_efloor,
+			" expected 0.01..0.05)",
+		)
 		fails += 1
 	else:
 		print("PASS: bounded light energy floor (authored 0.01 -> ", lux_efloor, ")")
@@ -1361,10 +2157,26 @@ func _initialize() -> void:
 		and absf(lux_range2 - 12.0) <= 0.01 \
 		and is_equal_approx(lux_att, 1.0)
 	if not lux_radius_ok:
-		printerr("FAIL: Guildhall wall spot radius/attenuation (range=", lux_range, " expected 9.0, range2=", lux_range2, " expected 12.0, attenuation=", lux_att, " expected 1.0)")
+		printerr(
+			"FAIL: Guildhall wall spot radius/attenuation (range=",
+			lux_range,
+			" expected 9.0, range2=",
+			lux_range2,
+			" expected 12.0, attenuation=",
+			lux_att,
+			" expected 1.0)",
+		)
 		fails += 1
 	else:
-		print("PASS: authored radius kept 1:1 (spot_range=", lux_range, ", spot_range2=", lux_range2, ", attenuation=", lux_att, ")")
+		print(
+			"PASS: authored radius kept 1:1 (spot_range=",
+			lux_range,
+			", spot_range2=",
+			lux_range2,
+			", attenuation=",
+			lux_att,
+			")",
+		)
 
 	# PointLightComponent takes the OmniLight3D branch; authored 15.0 is the
 	# median anchor (energy 1.0) and 4.5 m must stay 4.5 m.
@@ -1377,12 +2189,24 @@ func _initialize() -> void:
 		and absf(lux_omni_energy - 1.0) < 0.001 \
 		and absf(lux_omni_range - 4.5) <= 0.01
 	if not lux_omni_ok:
-		printerr("FAIL: PointLightComponent omni energy/range (energy=", lux_omni_energy, " expected 1.0, range=", lux_omni_range, " expected 4.5)")
+		printerr(
+			"FAIL: PointLightComponent omni energy/range (energy=",
+			lux_omni_energy,
+			" expected 1.0, range=",
+			lux_omni_range,
+			" expected 4.5)",
+		)
 		fails += 1
 	else:
-		print("PASS: PointLightComponent maps to OmniLight3D (energy=", lux_omni_energy, ", range=", lux_omni_range, ")")
+		print(
+			"PASS: PointLightComponent maps to OmniLight3D (energy=",
+			lux_omni_energy,
+			", range=",
+			lux_omni_range,
+			")",
+		)
 
-	var lux_rects: Array = [{"intensity": 15.0, "radius": 4.0, "color": [255.0, 215.0, 150.0], "width": 200.0, "height": 100.0}]
+	var lux_rects: Array = [{ "intensity": 15.0, "radius": 4.0, "color": [255.0, 215.0, 150.0], "width": 200.0, "height": 100.0 }]
 	var lux_parent := Node3D.new()
 	root.add_child(lux_parent)
 	var lux_ctx: Dictionary = {}
@@ -1400,10 +2224,24 @@ func _initialize() -> void:
 		and int(lux_ctx.get("rect_light_count", 0)) == 1
 	if not lux_rect_ok:
 		var lux_rect_got: float = lux_rect_light.light_energy if lux_rect_light != null else -1.0
-		printerr("FAIL: rect light energy scale (got ", lux_rect_got, " expected ", lux_rect_expected, ", count=", lux_ctx.get("rect_light_count", 0), ")")
+		printerr(
+			"FAIL: rect light energy scale (got ",
+			lux_rect_got,
+			" expected ",
+			lux_rect_expected,
+			", count=",
+			lux_ctx.get("rect_light_count", 0),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: rect light uses the same energy scale (energy=", lux_rect_light.light_energy, ", range=", lux_rect_light.omni_range, ")")
+		print(
+			"PASS: rect light uses the same energy scale (energy=",
+			lux_rect_light.light_energy,
+			", range=",
+			lux_rect_light.omni_range,
+			")",
+		)
 
 	for lux_node: Light3D in [lux_l15, lux_l45, lux_l2500, lux_l199, lux_l200, lux_lwall, lux_lwall2, lux_lomni, lux_lfloor]:
 		if lux_node != null:
@@ -1419,7 +2257,10 @@ func _initialize() -> void:
 	# weightmap file. Index 10 keeps Visibility on weightmap 1; index 1 has a
 	# single weightmap, so weightmap_1 must stay unbound while its real colour
 	# slots are bound (channel_2 == 3) and slots 3/4 stay at -1.
-	var lw2_file := FileAccess.open("res://data/generated/levels/Guildhall/Guildhall_Landscape.tatlevel.json", FileAccess.READ)
+	var lw2_file := FileAccess.open(
+		"res://data/generated/levels/Guildhall/Guildhall_Landscape.tatlevel.json",
+		FileAccess.READ,
+	)
 	var lw2_lands: Array = []
 	if lw2_file != null:
 		var lw2_parsed: Variant = JSON.parse_string(lw2_file.get_as_text())
@@ -1466,10 +2307,46 @@ func _initialize() -> void:
 		and lw2_6_wm1_path != "" \
 		and lw2_6_wm1_path == lw2_6_expected_wm1
 	if not lw2_ok6:
-		printerr("FAIL: landscape second weightmap slot 4 (mat=", lw2_mat6 != null, " tex_idx_4=", lw2_6_tex_idx, " expected 1, channel_4=", lw2_6_channel, " expected 2, tex_idx_3=", lw2_6_idx3, " expected 1, channel_3=", lw2_6_ch3, " expected 1, puddle_tex_idx=", lw2_6_puddle_idx, " expected 1, puddle_channel=", lw2_6_puddle_ch, " expected 0, weightmap_1='", lw2_6_wm1_path, "' expected '", lw2_6_expected_wm1, "')")
+		printerr(
+			"FAIL: landscape second weightmap slot 4 (mat=",
+			lw2_mat6 != null,
+			" tex_idx_4=",
+			lw2_6_tex_idx,
+			" expected 1, channel_4=",
+			lw2_6_channel,
+			" expected 2, tex_idx_3=",
+			lw2_6_idx3,
+			" expected 1, channel_3=",
+			lw2_6_ch3,
+			" expected 1, puddle_tex_idx=",
+			lw2_6_puddle_idx,
+			" expected 1, puddle_channel=",
+			lw2_6_puddle_ch,
+			" expected 0, weightmap_1='",
+			lw2_6_wm1_path,
+			"' expected '",
+			lw2_6_expected_wm1,
+			"')",
+		)
 		fails += 1
 	else:
-		print("PASS: Guildhall landscape second weightmap slot 4 (RockTileA tex_idx=", lw2_6_tex_idx, ", channel=", lw2_6_channel, ", CobbleB tex_idx=", lw2_6_idx3, ", channel=", lw2_6_ch3, ", puddle tex_idx=", lw2_6_puddle_idx, ", puddle channel=", lw2_6_puddle_ch, ", weightmap_1=", lw2_6_wm1_path, ")")
+		print(
+			"PASS: Guildhall landscape second weightmap slot 4 (RockTileA tex_idx=",
+			lw2_6_tex_idx,
+			", channel=",
+			lw2_6_channel,
+			", CobbleB tex_idx=",
+			lw2_6_idx3,
+			", channel=",
+			lw2_6_ch3,
+			", puddle tex_idx=",
+			lw2_6_puddle_idx,
+			", puddle channel=",
+			lw2_6_puddle_ch,
+			", weightmap_1=",
+			lw2_6_wm1_path,
+			")",
+		)
 
 	var lw2_mat10: ShaderMaterial = null
 	if lw2_lands.size() > 10 and lw2_lands[10] is Dictionary:
@@ -1489,10 +2366,32 @@ func _initialize() -> void:
 		and lw2_10_puddle_idx == 0 \
 		and lw2_10_puddle_ch == 3
 	if not lw2_ok10:
-		printerr("FAIL: landscape visibility on second weightmap (mat=", lw2_mat10 != null, " visibility_tex_idx=", lw2_10_vis_idx, " expected 1, visibility_channel=", lw2_10_vis_ch, " expected 0, puddle_tex_idx=", lw2_10_puddle_idx, " expected 0, puddle_channel=", lw2_10_puddle_ch, " expected 3)")
+		printerr(
+			"FAIL: landscape visibility on second weightmap (mat=",
+			lw2_mat10 != null,
+			" visibility_tex_idx=",
+			lw2_10_vis_idx,
+			" expected 1, visibility_channel=",
+			lw2_10_vis_ch,
+			" expected 0, puddle_tex_idx=",
+			lw2_10_puddle_idx,
+			" expected 0, puddle_channel=",
+			lw2_10_puddle_ch,
+			" expected 3)",
+		)
 		fails += 1
 	else:
-		print("PASS: Guildhall landscape visibility on second weightmap (visibility tex_idx=", lw2_10_vis_idx, ", channel=", lw2_10_vis_ch, ", puddle tex_idx=", lw2_10_puddle_idx, ", puddle channel=", lw2_10_puddle_ch, ")")
+		print(
+			"PASS: Guildhall landscape visibility on second weightmap (visibility tex_idx=",
+			lw2_10_vis_idx,
+			", channel=",
+			lw2_10_vis_ch,
+			", puddle tex_idx=",
+			lw2_10_puddle_idx,
+			", puddle channel=",
+			lw2_10_puddle_ch,
+			")",
+		)
 
 	var lw2_mat1: ShaderMaterial = null
 	if lw2_lands.size() > 1 and lw2_lands[1] is Dictionary:
@@ -1526,10 +2425,34 @@ func _initialize() -> void:
 		and lw2_1_ch3 == -1 \
 		and lw2_1_ch4 == -1
 	if not lw2_1_ok:
-		printerr("FAIL: single-weightmap landscape (mat=", lw2_mat1 != null, " weightmap_1=", lw2_1_wm1, " expected null, layer_tex_idx=", lw2_1_idx_desc, " expected all 0, channel_2=", lw2_1_ch2, " expected 3, channel_3=", lw2_1_ch3, " expected -1, channel_4=", lw2_1_ch4, " expected -1)")
+		printerr(
+			"FAIL: single-weightmap landscape (mat=",
+			lw2_mat1 != null,
+			" weightmap_1=",
+			lw2_1_wm1,
+			" expected null, layer_tex_idx=",
+			lw2_1_idx_desc,
+			" expected all 0, channel_2=",
+			lw2_1_ch2,
+			" expected 3, channel_3=",
+			lw2_1_ch3,
+			" expected -1, channel_4=",
+			lw2_1_ch4,
+			" expected -1)",
+		)
 		fails += 1
 	else:
-		print("PASS: single-weightmap landscape leaves weightmap_1 unbound (layer_tex_idx=", lw2_1_idx_desc, ", channel_2=", lw2_1_ch2, ", channel_3=", lw2_1_ch3, ", channel_4=", lw2_1_ch4, ")")
+		print(
+			"PASS: single-weightmap landscape leaves weightmap_1 unbound (layer_tex_idx=",
+			lw2_1_idx_desc,
+			", channel_2=",
+			lw2_1_ch2,
+			", channel_3=",
+			lw2_1_ch3,
+			", channel_4=",
+			lw2_1_ch4,
+			")",
+		)
 
 	lw2_ll.queue_free()
 	await process_frame
@@ -1541,11 +2464,31 @@ func _initialize() -> void:
 		var disguise_rows_v: Variant = (disguise_doc as Dictionary).get("rows", {})
 		if disguise_rows_v is Dictionary:
 			disguise_rows = disguise_rows_v as Dictionary
-	var timer_row: float = _authored_row_value(disguise_rows, "DisguiseTimer", ["IntegrityReduction", "Value"])
-	var sprint_row: float = _authored_row_value(disguise_rows, "Sprinting", ["IntegrityReduction", "Value"])
-	var proximity_row: float = _authored_row_value(disguise_rows, "GuardProximity", ["IntegrityReduction", "Value"])
-	var proximity_radius_cm: float = _authored_row_value(disguise_rows, "GuardProximity", ["NearbyCharacterState", "CharacterRadius"])
-	var damage_row: float = _authored_row_value(disguise_rows, "DamageTaken", ["IntegrityReduction", "Value"])
+	var timer_row: float = _authored_row_value(
+		disguise_rows,
+		"DisguiseTimer",
+		["IntegrityReduction", "Value"],
+	)
+	var sprint_row: float = _authored_row_value(
+		disguise_rows,
+		"Sprinting",
+		["IntegrityReduction", "Value"],
+	)
+	var proximity_row: float = _authored_row_value(
+		disguise_rows,
+		"GuardProximity",
+		["IntegrityReduction", "Value"],
+	)
+	var proximity_radius_cm: float = _authored_row_value(
+		disguise_rows,
+		"GuardProximity",
+		["NearbyCharacterState", "CharacterRadius"],
+	)
+	var damage_row: float = _authored_row_value(
+		disguise_rows,
+		"DamageTaken",
+		["IntegrityReduction", "Value"],
+	)
 	var thief_scr: GDScript = load("res://src/player/thief_character.gd") as GDScript
 	var thief_consts: Dictionary = thief_scr.get_script_constant_map()
 	var timer_const: float = float(thief_consts.get("DISGUISE_DRAIN_TIMER", -1.0))
@@ -1571,10 +2514,52 @@ func _initialize() -> void:
 		and sprint_rate - base_rate == sprint_row \
 		and proximity_rate - base_rate == proximity_row
 	if not disguise_ok:
-		printerr("FAIL: disguise authored defaults (rows=", disguise_rows.size(), " timer=", timer_row, "/", timer_const, " sprint=", sprint_row, "/", sprint_const, " proximity=", proximity_row, "/", proximity_const, " radius_cm=", proximity_radius_cm, " radius_m=", proximity_m_const, " damage=", damage_row, "/", damage_const, " rates=", base_rate, "/", sprint_rate, "/", proximity_rate, ")")
+		printerr(
+			"FAIL: disguise authored defaults (rows=",
+			disguise_rows.size(),
+			" timer=",
+			timer_row,
+			"/",
+			timer_const,
+			" sprint=",
+			sprint_row,
+			"/",
+			sprint_const,
+			" proximity=",
+			proximity_row,
+			"/",
+			proximity_const,
+			" radius_cm=",
+			proximity_radius_cm,
+			" radius_m=",
+			proximity_m_const,
+			" damage=",
+			damage_row,
+			"/",
+			damage_const,
+			" rates=",
+			base_rate,
+			"/",
+			sprint_rate,
+			"/",
+			proximity_rate,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: disguise drain matches DT_DisguiseV3IntegrityReduction (timer ", timer_row, "/s, sprint ", sprint_row, "/s, guard proximity ", proximity_row, "/s within ", proximity_radius_cm, "cm; damage event ", damage_row, ")")
+		print(
+			"PASS: disguise drain matches DT_DisguiseV3IntegrityReduction (timer ",
+			timer_row,
+			"/s, sprint ",
+			sprint_row,
+			"/s, guard proximity ",
+			proximity_row,
+			"/s within ",
+			proximity_radius_cm,
+			"cm; damage event ",
+			damage_row,
+			")",
+		)
 
 	var xp_keys: Array = []
 	var xp_doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/tables/Gameplay/Tuning/CT_XPToLevel.json"))
@@ -1608,10 +2593,34 @@ func _initialize() -> void:
 		and float(xp_l5) != 500.0 \
 		and float(xp_l10) != 500.0
 	if not xp_ok:
-		printerr("FAIL: XP authored curve (keys=", xp_keys.size(), " authored L1/L5/L10=", authored_l1, "/", authored_l5, "/", authored_l10, " thresholds=", xp_l1, "/", xp_l5, "/", xp_l10, ")")
+		printerr(
+			"FAIL: XP authored curve (keys=",
+			xp_keys.size(),
+			" authored L1/L5/L10=",
+			authored_l1,
+			"/",
+			authored_l5,
+			"/",
+			authored_l10,
+			" thresholds=",
+			xp_l1,
+			"/",
+			xp_l5,
+			"/",
+			xp_l10,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: XP thresholds match CT_XPToLevel.XPToLevel (L1=", xp_l1, ", L5=", xp_l5, ", L10=", xp_l10, "; flat 500 would fail L5/L10)")
+		print(
+			"PASS: XP thresholds match CT_XPToLevel.XPToLevel (L1=",
+			xp_l1,
+			", L5=",
+			xp_l5,
+			", L10=",
+			xp_l10,
+			"; flat 500 would fail L5/L10)",
+		)
 
 	# 26. AI detection authored curves
 	var guard_scr: GDScript = load("res://src/ai/guard_ai.gd") as GDScript
@@ -1654,8 +2663,14 @@ func _initialize() -> void:
 	var gate_since_visible: float = float(guard_consts.get("DECAY_MIN_SECONDS_SINCE_VISIBLE", -1.0))
 	var base_seconds: float = float(guard_consts.get("DECAY_BASE_SECONDS", -1.0))
 	var decay_ok: bool = \
-		is_equal_approx(gate_in_level, float(decay_doc.get("min_seconds_in_level_before_decay", -1.0))) \
-		and is_equal_approx(gate_since_visible, float(decay_doc.get("min_seconds_since_visible_before_decay", -1.0))) \
+		is_equal_approx(
+			gate_in_level,
+			float(decay_doc.get("min_seconds_in_level_before_decay", -1.0)),
+		) \
+		and is_equal_approx(
+			gate_since_visible,
+			float(decay_doc.get("min_seconds_since_visible_before_decay", -1.0)),
+		) \
 		and is_equal_approx(base_seconds, float(decay_doc.get("detection_decay_seconds", -1.0)))
 	var state_pairs: Array = [
 		["neutral", int(alertness_enum.get("NEUTRAL", -1))],
@@ -1685,10 +2700,34 @@ func _initialize() -> void:
 	if not is_equal_approx(search_actual, search_expected):
 		decay_ok = false
 	if not decay_ok:
-		printerr("FAIL: AI detection decay gates/rates (gates=", gate_in_level, "/", gate_since_visible, "/", base_seconds, " authored=", decay_doc, " rates=", decay_rates, " search=", search_actual, ")")
+		printerr(
+			"FAIL: AI detection decay gates/rates (gates=",
+			gate_in_level,
+			"/",
+			gate_since_visible,
+			"/",
+			base_seconds,
+			" authored=",
+			decay_doc,
+			" rates=",
+			decay_rates,
+			" search=",
+			search_actual,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: AI detection decay matches DA_AlertnessSettings.DecayTimeSeconds (Neutral ", decay_rates.get("neutral"), "/s, Suspicious ", decay_rates.get("suspicious"), "/s, Alerted ", decay_rates.get("alerted"), "/s, Combat ", decay_rates.get("combat"), "/s; 22/s would fail)")
+		print(
+			"PASS: AI detection decay matches DA_AlertnessSettings.DecayTimeSeconds (Neutral ",
+			decay_rates.get("neutral"),
+			"/s, Suspicious ",
+			decay_rates.get("suspicious"),
+			"/s, Alerted ",
+			decay_rates.get("alerted"),
+			"/s, Combat ",
+			decay_rates.get("combat"),
+			"/s; 22/s would fail)",
+		)
 
 	# The two authored gates still guard the four states with
 	# DA_AlertnessSettings rows; only Godot-only SEARCH is unconditional.
@@ -1701,7 +2740,10 @@ func _initialize() -> void:
 		var seconds_authored: float = float(authored_decay.get(state_name, -1.0))
 		var gated_frame: float = float(guard_scr.call("decay_step_detection", state_id, 50.0, gate_in_level - 1.0, gate_since_visible, 1.0))
 		var open_frame: float = float(guard_scr.call("decay_step_detection", state_id, 50.0, gate_in_level, gate_since_visible, 1.0))
-		var open_expected: float = maxf(0.0, 50.0 - 100.0 / seconds_authored) if seconds_authored > 0.0 else -1.0
+		var open_expected: float = maxf(
+			0.0,
+			50.0 - 100.0 / seconds_authored,
+		) if seconds_authored > 0.0 else -1.0
 		gate_desc += "%s gate=%s open=%s " % [state_name, gated_frame, open_frame]
 		if not is_equal_approx(gated_frame, 50.0) or not is_equal_approx(open_frame, open_expected):
 			gates_ok = false
@@ -1709,7 +2751,11 @@ func _initialize() -> void:
 		printerr("FAIL: authored decay gates (", gate_desc, ")")
 		fails += 1
 	else:
-		print("PASS: authored 6 s in-level / 4 s unseen decay gates still hold for Neutral/Suspicious/Alerted/Combat (", gate_desc, ")")
+		print(
+			"PASS: authored 6 s in-level / 4 s unseen decay gates still hold for Neutral/Suspicious/Alerted/Combat (",
+			gate_desc,
+			")",
+		)
 
 	# Behavioural transition check: a guard that loses sight in COMBAT must not
 	# carry 35-60 detection into NEUTRAL. Drives the same pure helpers
@@ -1756,10 +2802,38 @@ func _initialize() -> void:
 		and seq_detection < 35.0 \
 		and is_equal_approx(search_fresh_frame, search_fresh_expected)
 	if not transition_ok:
-		printerr("FAIL: guard detection carry across COMBAT->ALERTED->SEARCH->NEUTRAL (start 60, combat->alerted=", combat_to_alerted, ", alerted exit=", alerted_exit, ", search exit=", search_exit, ", neutral=", seq_detection, ", ceiling=", neutral_ceiling, ", fresh SEARCH frame=", search_fresh_frame, " expected=", search_fresh_expected, ")")
+		printerr(
+			"FAIL: guard detection carry across COMBAT->ALERTED->SEARCH->NEUTRAL (start 60, combat->alerted=",
+			combat_to_alerted,
+			", alerted exit=",
+			alerted_exit,
+			", search exit=",
+			search_exit,
+			", neutral=",
+			seq_detection,
+			", ceiling=",
+			neutral_ceiling,
+			", fresh SEARCH frame=",
+			search_fresh_frame,
+			" expected=",
+			search_fresh_expected,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: guard forgets across COMBAT->ALERTED->SEARCH->NEUTRAL (detection 60 -> ", combat_to_alerted, " at Alerted clamp -> ", search_exit, " after 6 s SEARCH -> ", seq_detection, " in Neutral, ceiling ", neutral_ceiling, "; SEARCH decays unconditionally: 60 -> ", search_fresh_frame, " in one frame)")
+		print(
+			"PASS: guard forgets across COMBAT->ALERTED->SEARCH->NEUTRAL (detection 60 -> ",
+			combat_to_alerted,
+			" at Alerted clamp -> ",
+			search_exit,
+			" after 6 s SEARCH -> ",
+			seq_detection,
+			" in Neutral, ceiling ",
+			neutral_ceiling,
+			"; SEARCH decays unconditionally: 60 -> ",
+			search_fresh_frame,
+			" in one frame)",
+		)
 
 	var sprint_ramp_const: float = float(guard_consts.get("SPRINT_RAMP_MULTIPLIER", -1.0))
 	var sprint_on: float = float(guard_scr.call("sprint_ramp_multiplier", true))
@@ -1769,7 +2843,17 @@ func _initialize() -> void:
 		and is_equal_approx(sprint_on, sprint_mult_authored) \
 		and is_equal_approx(sprint_off, 1.0)
 	if not sprint_ok:
-		printerr("FAIL: AI sprint ramp multiplier (authored=", sprint_mult_authored, " const=", sprint_ramp_const, " on=", sprint_on, " off=", sprint_off, ")")
+		printerr(
+			"FAIL: AI sprint ramp multiplier (authored=",
+			sprint_mult_authored,
+			" const=",
+			sprint_ramp_const,
+			" on=",
+			sprint_on,
+			" off=",
+			sprint_off,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: AI sprint ramp matches detection.json Status.Sprinting x", sprint_on)
@@ -1789,10 +2873,20 @@ func _initialize() -> void:
 		height_desc = "%s m -> %s / %s m -> %s" % [hx0, got0, hx1, got1]
 		height_ok = is_equal_approx(got0, hy0) and is_equal_approx(got1, hy1)
 	if not height_ok:
-		printerr("FAIL: AI height-difference strength curve (", height_desc, " keys=", height_keys.size(), ")")
+		printerr(
+			"FAIL: AI height-difference strength curve (",
+			height_desc,
+			" keys=",
+			height_keys.size(),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: AI height-difference strength matches Curve_AI_HeightDifferenceToStrengthMultiplier (", height_desc, ")")
+		print(
+			"PASS: AI height-difference strength matches Curve_AI_HeightDifferenceToStrengthMultiplier (",
+			height_desc,
+			")",
+		)
 
 	var light_keys: Array = _curve_keys("extracted/json/AI/Data/C_LightIntensityToRangeMultiplier.json")
 	var speed_keys: Array = _curve_keys("extracted/json/AI/Data/C_MovementSpeedToMinimumLightDetectionValue.json")
@@ -1821,10 +2915,26 @@ func _initialize() -> void:
 		speed_desc = "%s cm/s -> %s / %s cm/s -> %s" % [sx0, sgot0, sx1, sgot1]
 		light_ok = light_ok and is_equal_approx(sgot0, sy0) and is_equal_approx(sgot1, sy1)
 	if not light_ok:
-		printerr("FAIL: AI light curves (range=", light_desc, " speed=", speed_desc, " light_keys=", light_keys.size(), " speed_keys=", speed_keys.size(), ")")
+		printerr(
+			"FAIL: AI light curves (range=",
+			light_desc,
+			" speed=",
+			speed_desc,
+			" light_keys=",
+			light_keys.size(),
+			" speed_keys=",
+			speed_keys.size(),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: AI light curves match C_LightIntensityToRangeMultiplier (", light_desc, ") and C_MovementSpeedToMinimumLightDetectionValue (", speed_desc, ")")
+		print(
+			"PASS: AI light curves match C_LightIntensityToRangeMultiplier (",
+			light_desc,
+			") and C_MovementSpeedToMinimumLightDetectionValue (",
+			speed_desc,
+			")",
+		)
 
 	# W6G: single light path. Light visibility still gates acquisition RANGE
 	# (the authored curve asserted just above) but no longer multiplies the
@@ -1847,10 +2957,22 @@ func _initialize() -> void:
 		and w6g_guard_src.find("detection = maxf(detection, 60.0)") < 0
 	w6g_gain_guard.free()
 	if not w6g_once_ok:
-		printerr("FAIL: W6G single light / hearing meter (dark gain=", w6g_dark_gain, " lit=", w6g_lit_gain, " vis_mult applied=", w6g_guard_src.find("var vis_mult") >= 0, " hearing writes detection)")
+		printerr(
+			"FAIL: W6G single light / hearing meter (dark gain=",
+			w6g_dark_gain,
+			" lit=",
+			w6g_lit_gain,
+			" vis_mult applied=",
+			w6g_guard_src.find("var vis_mult") >= 0,
+			" hearing writes detection)",
+		)
 		fails += 1
 	else:
-		print("PASS: W6G single light path: detection gain is light-independent (", w6g_lit_gain, "/s at 10 m in both) and hearing no longer writes the detection meter")
+		print(
+			"PASS: W6G single light path: detection gain is light-independent (",
+			w6g_lit_gain,
+			"/s at 10 m in both) and hearing no longer writes the detection meter",
+		)
 
 	# 27. UE rotator shear regression: every generated basis is orthonormal.
 	# The parser stores bases with 5-decimal rounding, so the tolerance is
@@ -1894,7 +3016,9 @@ func _initialize() -> void:
 					var ortho_dict: Dictionary = ortho_node
 					for ortho_key: Variant in ortho_dict.keys():
 						var ortho_val: Variant = ortho_dict[ortho_key]
-						if (str(ortho_key) == "basis" or str(ortho_key) == "rel_basis") and ortho_val is Array and (ortho_val as Array).size() == 9:
+						if ((str(ortho_key) == "basis" or str(ortho_key) == "rel_basis")
+								and ortho_val is Array
+								and (ortho_val as Array).size() == 9):
 							var ortho_b: Array = ortho_val
 							var ortho_nums_ok: bool = true
 							for ortho_el: Variant in ortho_b:
@@ -1902,9 +3026,21 @@ func _initialize() -> void:
 									ortho_nums_ok = false
 							var ortho_ok: bool = false
 							if ortho_nums_ok:
-								var ortho_c0: Vector3 = Vector3(float(ortho_b[0]), float(ortho_b[3]), float(ortho_b[6]))
-								var ortho_c1: Vector3 = Vector3(float(ortho_b[1]), float(ortho_b[4]), float(ortho_b[7]))
-								var ortho_c2: Vector3 = Vector3(float(ortho_b[2]), float(ortho_b[5]), float(ortho_b[8]))
+								var ortho_c0: Vector3 = Vector3(
+									float(ortho_b[0]),
+									float(ortho_b[3]),
+									float(ortho_b[6]),
+								)
+								var ortho_c1: Vector3 = Vector3(
+									float(ortho_b[1]),
+									float(ortho_b[4]),
+									float(ortho_b[7]),
+								)
+								var ortho_c2: Vector3 = Vector3(
+									float(ortho_b[2]),
+									float(ortho_b[5]),
+									float(ortho_b[8]),
+								)
 								ortho_ok = absf(ortho_c0.length() - 1.0) <= 1e-4 \
 									and absf(ortho_c1.length() - 1.0) <= 1e-4 \
 									and absf(ortho_c2.length() - 1.0) <= 1e-4 \
@@ -1914,7 +3050,8 @@ func _initialize() -> void:
 							ortho_total += 1
 							if not ortho_ok:
 								ortho_bad += 1
-								if not ortho_bad_files.has(ortho_path) and ortho_bad_files.size() < 5:
+								if (not ortho_bad_files.has(ortho_path)
+										and ortho_bad_files.size() < 5):
 									ortho_bad_files.append(ortho_path)
 						elif ortho_val is Dictionary or ortho_val is Array:
 							ortho_pending.append(ortho_val)
@@ -1923,20 +3060,42 @@ func _initialize() -> void:
 						if ortho_item is Dictionary or ortho_item is Array:
 							ortho_pending.append(ortho_item)
 		if ortho_files.is_empty() or ortho_total == 0:
-			printerr("FAIL: no generated bases scanned (files=", ortho_files.size(), " total=", ortho_total, ")")
+			printerr(
+				"FAIL: no generated bases scanned (files=",
+				ortho_files.size(),
+				" total=",
+				ortho_total,
+				")",
+			)
 			fails += 1
 		elif ortho_bad != 0:
-			printerr("FAIL: ", ortho_bad, " non-orthonormal bases in generated levels (", ortho_bad_files, ")")
+			printerr(
+				"FAIL: ",
+				ortho_bad,
+				" non-orthonormal bases in generated levels (",
+				ortho_bad_files,
+				")",
+			)
 			fails += 1
 		else:
-			print("PASS: ", ortho_total, " generated bases orthonormal (", ortho_files.size(), " files)")
+			print(
+				"PASS: ",
+				ortho_total,
+				" generated bases orthonormal (",
+				ortho_files.size(),
+				" files)",
+			)
 
 	# 28. Material discovery/classification: authored decal and glass textures
 	# bind directly, and no non-UI environment material falls back to map art.
 	var mats_path: String = "res://data/generated/materials.json"
 	var mats_doc: Dictionary = {}
 	if not FileAccess.file_exists(mats_path):
-		printerr("FAIL: materials.json missing at ", mats_path, "; run python3 tools/parse_materials.py")
+		printerr(
+			"FAIL: materials.json missing at ",
+			mats_path,
+			"; run python3 tools/parse_materials.py",
+		)
 		fails += 1
 	else:
 		var mats_file: FileAccess = FileAccess.open(mats_path, FileAccess.READ)
@@ -1950,11 +3109,17 @@ func _initialize() -> void:
 			fails += 1
 	if not mats_doc.is_empty():
 		var mat_fails: Array[String] = []
-		var foot_entry: Dictionary = _material_entry_ending_with(mats_doc, "MI_Decal_TrailMarker_Footstep")
+		var foot_entry: Dictionary = _material_entry_ending_with(
+			mats_doc,
+			"MI_Decal_TrailMarker_Footstep",
+		)
 		var foot_albedo: String = str(_entry_texs(foot_entry).get("albedo", ""))
 		if not foot_albedo.ends_with("T_Decal_Footstep.png"):
 			mat_fails.append("MI_Decal_TrailMarker_Footstep albedo=" + foot_albedo)
-		var disguise_entry: Dictionary = _material_entry_ending_with(mats_doc, "MI_Decal_TrailMarker_Footstep_Disguise")
+		var disguise_entry: Dictionary = _material_entry_ending_with(
+			mats_doc,
+			"MI_Decal_TrailMarker_Footstep_Disguise",
+		)
 		var disguise_albedo: String = str(_entry_texs(disguise_entry).get("albedo", ""))
 		if not disguise_albedo.ends_with("T_Decal_Footstep_Disguise.png"):
 			mat_fails.append("MI_Decal_TrailMarker_Footstep_Disguise albedo=" + disguise_albedo)
@@ -1987,7 +3152,8 @@ func _initialize() -> void:
 			if not fallback_albedo.ends_with(str(fallback_expect[fallback_suffix])):
 				mat_fails.append(str(fallback_suffix) + " albedo=" + fallback_albedo)
 		var glass_panels_albedo: String = str(_entry_texs(_material_entry_ending_with(mats_doc, "M_GlassPanels")).get("albedo", ""))
-		if not glass_panels_albedo.contains("/Glass/") or not glass_panels_albedo.ends_with("WindowPanel_D.png"):
+		if (not glass_panels_albedo.contains("/Glass/")
+				or not glass_panels_albedo.ends_with("WindowPanel_D.png")):
 			mat_fails.append("M_GlassPanels albedo=" + glass_panels_albedo)
 		# Storefront glass decals: the authored texture lives only in the stream
 		# list; the old fallback bound storefront wood and lost its 1-bit alpha.
@@ -2106,7 +3272,9 @@ func _initialize() -> void:
 				# legitimately use light-emission textures instead of glass.
 				var glass_name: String = key_s.get_file().to_lower()
 				var is_light_fixture: bool = glass_name.contains("light") or glass_name.contains("bulb")
-				if not is_light_fixture and not albedo.contains("/Glass/") and not albedo.get_file().to_lower().contains("glass"):
+				if (not is_light_fixture
+						and not albedo.contains("/Glass/")
+						and not albedo.get_file().to_lower().contains("glass")):
 					glass_albedo_bad.append(key_s + " -> " + albedo)
 		if not map_albedo_bad.is_empty():
 			mat_fails.append("non-UI materials with map albedo: " + str(map_albedo_bad.slice(0, 5)))
@@ -2119,7 +3287,13 @@ func _initialize() -> void:
 		if albedo_count <= 1000:
 			mat_fails.append("albedo count " + str(albedo_count) + " <= 1000")
 		if mat_fails.is_empty():
-			print("PASS: materials.json bindings (", mats_total, " materials, ", albedo_count, " with albedo; footstep/disguise/glass/brass/fallback families authored, 0 map/eye/glass leaks)")
+			print(
+				"PASS: materials.json bindings (",
+				mats_total,
+				" materials, ",
+				albedo_count,
+				" with albedo; footstep/disguise/glass/brass/fallback families authored, 0 map/eye/glass leaks)",
+			)
 		else:
 			for mat_fail: String in mat_fails:
 				printerr("FAIL: material binding: ", mat_fail)
@@ -2129,9 +3303,18 @@ func _initialize() -> void:
 	var vec_ll: Node = (load("res://src/core/level_loader.gd") as GDScript).new()
 	root.add_child(vec_ll)
 	await process_frame
-	var brass_mat29: StandardMaterial3D = vec_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalA_brass") as StandardMaterial3D
-	var iron_mat29: StandardMaterial3D = vec_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalA_Iron") as StandardMaterial3D
-	var black_mat29: StandardMaterial3D = vec_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Utility/BlackUnlitMaterial") as StandardMaterial3D
+	var brass_mat29: StandardMaterial3D = vec_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalA_brass",
+	) as StandardMaterial3D
+	var iron_mat29: StandardMaterial3D = vec_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalA_Iron",
+	) as StandardMaterial3D
+	var black_mat29: StandardMaterial3D = vec_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Utility/BlackUnlitMaterial",
+	) as StandardMaterial3D
 	var brass_entry29: Dictionary = _material_entry_ending_with(mats_doc, "MI_TrimMetalA_brass")
 	var brass_vec29: Array = []
 	var brass_vecs29: Variant = brass_entry29.get("vectors", null)
@@ -2160,16 +3343,49 @@ func _initialize() -> void:
 				iron_vec_ok29 = false
 	var brass_ok29: bool = brass_mat29 != null and brass_mat29.albedo_color.r < 1.0 and brass_mat29.albedo_color.g < 1.0 and brass_mat29.albedo_color.b < 1.0
 	var iron_ok29: bool = iron_mat29 != null and iron_mat29.albedo_color.r < 1.0 and iron_mat29.albedo_color.g < 1.0 and iron_mat29.albedo_color.b < 1.0
-	var black_ok29: bool = black_mat29 != null and black_mat29.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and is_equal_approx(black_mat29.albedo_color.r, 0.0) and is_equal_approx(black_mat29.albedo_color.g, 0.0) and is_equal_approx(black_mat29.albedo_color.b, 0.0)
+	var black_ok29: bool = black_mat29 != null and black_mat29.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and is_equal_approx(
+		black_mat29.albedo_color.r,
+		0.0,
+	) and is_equal_approx(
+		black_mat29.albedo_color.g,
+		0.0,
+	) and is_equal_approx(black_mat29.albedo_color.b, 0.0)
 	if not brass_vec_ok29 or not iron_vec_ok29 or not brass_ok29 or not iron_ok29 or not black_ok29:
-		printerr("FAIL: UE vector tint / BlackUnlit (brass_vec=", brass_vec29, " ok=", brass_vec_ok29, " brass_albedo=", brass_mat29.albedo_color if brass_mat29 != null else Color(-1, -1, -1), " iron_vec=", iron_vec29, " ok=", iron_vec_ok29, " iron_albedo=", iron_mat29.albedo_color if iron_mat29 != null else Color(-1, -1, -1), " black_shading=", black_mat29.shading_mode if black_mat29 != null else -1, " black_albedo=", black_mat29.albedo_color if black_mat29 != null else Color(-1, -1, -1), ")")
+		printerr(
+			"FAIL: UE vector tint / BlackUnlit (brass_vec=",
+			brass_vec29,
+			" ok=",
+			brass_vec_ok29,
+			" brass_albedo=",
+			brass_mat29.albedo_color if brass_mat29 != null else Color(-1, -1, -1),
+			" iron_vec=",
+			iron_vec29,
+			" ok=",
+			iron_vec_ok29,
+			" iron_albedo=",
+			iron_mat29.albedo_color if iron_mat29 != null else Color(-1, -1, -1),
+			" black_shading=",
+			black_mat29.shading_mode if black_mat29 != null else -1,
+			" black_albedo=",
+			black_mat29.albedo_color if black_mat29 != null else Color(-1, -1, -1),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: UE Overlay/Multiply darken metals (brass ", brass_mat29.albedo_color, ", iron ", iron_mat29.albedo_color, ") and BlackUnlit is unshaded black")
+		print(
+			"PASS: UE Overlay/Multiply darken metals (brass ",
+			brass_mat29.albedo_color,
+			", iron ",
+			iron_mat29.albedo_color,
+			") and BlackUnlit is unshaded black",
+		)
 	# 29b. MI_LightBeam_SM uses the additive/unlit beam shader with the
 	# authored HDR centre-line row (P1-BEAMS), not an opaque lit
 	# StandardMaterial3D and not the old full-tube 0.55-alpha bar.
-	var beam_mat29: Variant = vec_ll.call("get_material_for_ue", "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM")
+	var beam_mat29: Variant = vec_ll.call(
+		"get_material_for_ue",
+		"/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM",
+	)
 	var beam_sm29 := beam_mat29 as ShaderMaterial
 	var beam_ok29: bool = beam_sm29 != null and beam_sm29.shader != null and beam_sm29.shader.resource_path.ends_with("tat_beam.gdshader")
 	if beam_ok29:
@@ -2190,7 +3406,11 @@ func _initialize() -> void:
 			and absf(float(beam_glow29) - 0.06) < 0.002 \
 			and absf(float(beam_fade29) - 25.0) < 0.002
 	if not beam_ok29:
-		printerr("FAIL: 29b MI_LightBeam_SM not the authored centre-line beam shader (mat=", beam_mat29, ")")
+		printerr(
+			"FAIL: 29b MI_LightBeam_SM not the authored centre-line beam shader (mat=",
+			beam_mat29,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 29b MI_LightBeam_SM binds tat_beam.gdshader (HDR 5/4.381/3.516 a=0.5, line 1.5cm a=0.5, glow 6%, fade 25m)")
@@ -2211,7 +3431,13 @@ func _initialize() -> void:
 		and vol_body29.collision_layer == 1 \
 		and int(vol_ctx29.get("blocking_volume_count", 0)) == 1
 	if not vol_ok29:
-		printerr("FAIL: 29c blocking volume group/layer missing (body=", vol_body29, " ctx=", vol_ctx29, ")")
+		printerr(
+			"FAIL: 29c blocking volume group/layer missing (body=",
+			vol_body29,
+			" ctx=",
+			vol_ctx29,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 29c blocking volumes tagged 'blocking_volume', solid on layer 1")
@@ -2248,7 +3474,15 @@ func _initialize() -> void:
 		and (auth29r.basis.x - Vector3(0.42262, 0.0, 0.90631)).length() < 0.0001 \
 		and (auth29r.basis.z - Vector3(-0.90631, 0.0, 0.42262)).length() < 0.0001
 	if not vol_ok29r:
-		printerr("FAIL: 29c2 rotated blocking volume basis transposed (rot=", rot29r.basis if rot29r != null else null, " auth=", auth29r.basis if auth29r != null else null, " ctx=", vol_ctx29r, ")")
+		printerr(
+			"FAIL: 29c2 rotated blocking volume basis transposed (rot=",
+			rot29r.basis if rot29r != null else null,
+			" auth=",
+			auth29r.basis if auth29r != null else null,
+			" ctx=",
+			vol_ctx29r,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 29c2 rotated blocking volumes keep the authored yaw (+30 deg, Guildhall record), solid on layer 1")
@@ -2268,7 +3502,11 @@ func _initialize() -> void:
 	var mm_path := "res://data/generated/mesh_materials.json"
 	var mm_doc: Dictionary = {}
 	if not FileAccess.file_exists(mm_path):
-		printerr("FAIL: mesh_materials.json missing at ", mm_path, "; run python3 tools/parse_materials.py")
+		printerr(
+			"FAIL: mesh_materials.json missing at ",
+			mm_path,
+			"; run python3 tools/parse_materials.py",
+		)
 		fails += 1
 	else:
 		var mm_v: Variant = JSON.parse_string(FileAccess.get_file_as_string(mm_path))
@@ -2346,23 +3584,49 @@ func _initialize() -> void:
 			# only MI_Pipes stays a dropped authored slot.
 			if den_n.ends_with("MI_Pipes"):
 				den_dropped_ok = false
-		var win_slots: Array = mm_doc.get("/Game/Maps/Prototype/TempAssets/Windows/SM_WindowStandardA", [])
+		var win_slots: Array = mm_doc.get(
+			"/Game/Maps/Prototype/TempAssets/Windows/SM_WindowStandardA",
+			[],
+		)
 		var win_ok: bool = win_slots.size() == 2 and str(win_slots[0]).ends_with("MI_WoodBasicA") and str(win_slots[1]).ends_with("M_EnvGlassUnlit")
-		var top_slots: Array = mm_doc.get("/Game/Art/Environment/City/Facades/SM_FacadeLrgA_TopA", [])
+		var top_slots: Array = mm_doc.get(
+			"/Game/Art/Environment/City/Facades/SM_FacadeLrgA_TopA",
+			[],
+		)
 		var top_dropped_ok: bool = true
 		for top_s: Variant in top_slots:
 			if str(top_s).ends_with("/MI_StoneWallA"):
 				top_dropped_ok = false
-		if not glb_bad.is_empty() or not den_s7_ok or not den_dropped_ok or not win_ok or not top_dropped_ok:
-			printerr("FAIL: GLB material-slot order (mismatches=", glb_bad, " den_s7=", den_s7_ok, " den_dropped=", den_dropped_ok, " win01=", win_ok, " top_no_stonewall=", top_dropped_ok, ")")
+		if (not glb_bad.is_empty()
+				or not den_s7_ok
+				or not den_dropped_ok
+				or not win_ok
+				or not top_dropped_ok):
+			printerr(
+				"FAIL: GLB material-slot order (mismatches=",
+				glb_bad,
+				" den_s7=",
+				den_s7_ok,
+				" den_dropped=",
+				den_dropped_ok,
+				" win01=",
+				win_ok,
+				" top_no_stonewall=",
+				top_dropped_ok,
+				")",
+			)
 			fails += 1
 		else:
 			print("PASS: GLB material-slot order (ThievesDen 8 incl surface7 MI_WoodBoardsOld, Windows 2 wood/glass, FacadeBase 6, FacadeTopA 6, RoofCity 3)")
 
-	# 31. Per-component OverrideMaterials + MID + BPP_* + UE-to-GLB slot remap + bVisible:false + SplineEditorMesh.
+	# 31. Per-component OverrideMaterials + MID + BPP_* + UE-to-GLB slot remap + bVisible:false +
+	#     SplineEditorMesh.
 	# 31a. Box_83DC6DA6 single-slot override in BeautifulCorner_Startscreen_P.
 	var ov_box_meshes: Array = []
-	var ov_box_file: FileAccess = FileAccess.open("res://data/generated/levels/Menus/MainMenu/BeautifulCorner_Startscreen_P.tatlevel.json", FileAccess.READ)
+	var ov_box_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Menus/MainMenu/BeautifulCorner_Startscreen_P.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_box_file != null:
 		var ov_box_parsed: Variant = JSON.parse_string(ov_box_file.get_as_text())
 		if ov_box_parsed is Dictionary:
@@ -2370,20 +3634,32 @@ func _initialize() -> void:
 	var ov_slab_count: int = 0
 	var ov_slab_bad: int = 0
 	for ov_m: Variant in ov_box_meshes:
-		if ov_m is Dictionary and str((ov_m as Dictionary).get("mesh", "")).ends_with("Box_83DC6DA6"):
+		if (ov_m is Dictionary
+				and str((ov_m as Dictionary).get("mesh", "")).ends_with("Box_83DC6DA6")):
 			ov_slab_count += 1
 			var ov_slab_arr: Variant = (ov_m as Dictionary).get("override_materials", [])
-			if not (ov_slab_arr is Array) or (ov_slab_arr as Array).is_empty() or not str((ov_slab_arr as Array)[0]).ends_with("MI_FloorStoneBlockF"):
+			if (not (ov_slab_arr is Array)
+					or (ov_slab_arr as Array).is_empty()
+					or not str((ov_slab_arr as Array)[0]).ends_with("MI_FloorStoneBlockF")):
 				ov_slab_bad += 1
 	if ov_slab_count != 5 or ov_slab_bad != 0:
-		printerr("FAIL: 31a Box_83DC6DA6 slab overrides (slabs=", ov_slab_count, " expected 5, bad=", ov_slab_bad, ")")
+		printerr(
+			"FAIL: 31a Box_83DC6DA6 slab overrides (slabs=",
+			ov_slab_count,
+			" expected 5, bad=",
+			ov_slab_bad,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 31a 5 Box_83DC6DA6 slabs carry MI_FloorStoneBlockF in override_materials")
 
 	# 31b. None-slot preservation + UE-to-GLB slot remapping in JSON.
 	var ov_front_meshes: Array = []
-	var ov_front_file: FileAccess = FileAccess.open("res://data/generated/levels/Buildings/Facades/Facade_Apartment_1000_2Story_Front.tatlevel.json", FileAccess.READ)
+	var ov_front_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Buildings/Facades/Facade_Apartment_1000_2Story_Front.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_front_file != null:
 		var ov_front_parsed: Variant = JSON.parse_string(ov_front_file.get_as_text())
 		if ov_front_parsed is Dictionary:
@@ -2392,14 +3668,20 @@ func _initialize() -> void:
 	var ov_lsm_bad: int = 0
 	var ov_lsm_want: Array = ["", "/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Off"]
 	for ov_fm: Variant in ov_front_meshes:
-		if ov_fm is Dictionary and str((ov_fm as Dictionary).get("mesh", "")).ends_with("SM_LightSmC_Iron"):
+		if (ov_fm is Dictionary
+				and str((ov_fm as Dictionary).get("mesh", "")).ends_with("SM_LightSmC_Iron")):
 			ov_lsm_count += 1
 			var ov_fd: Dictionary = ov_fm as Dictionary
 			var ov_farr: Variant = ov_fd.get("override_materials", [])
-			if not (ov_farr is Array) or (ov_farr as Array) != ov_lsm_want or ov_fd.has("override_material"):
+			if (not (ov_farr is Array)
+					or (ov_farr as Array) != ov_lsm_want
+					or ov_fd.has("override_material")):
 				ov_lsm_bad += 1
 	var ov_alley_meshes: Array = []
-	var ov_alley_file: FileAccess = FileAccess.open("res://data/generated/levels/Buildings/Alley/Alley_Arched_1800.tatlevel.json", FileAccess.READ)
+	var ov_alley_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Buildings/Alley/Alley_Arched_1800.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_alley_file != null:
 		var ov_alley_parsed: Variant = JSON.parse_string(ov_alley_file.get_as_text())
 		if ov_alley_parsed is Dictionary:
@@ -2420,23 +3702,51 @@ func _initialize() -> void:
 				ov_facb_bad += 1
 			else:
 				var ov_aa: Array = ov_aarr as Array
-				if str(ov_aa[0]) != "" or str(ov_aa[2]) != "" or str(ov_aa[3]) != "" or str(ov_aa[4]) != "" or not str(ov_aa[5]).ends_with("MI_WallStoneAlley_XYZ") or ov_ad.has("override_material"):
+				if (str(ov_aa[0]) != ""
+						or str(ov_aa[2]) != ""
+						or str(ov_aa[3]) != ""
+						or str(ov_aa[4]) != ""
+						or not str(ov_aa[5]).ends_with("MI_WallStoneAlley_XYZ")
+						or ov_ad.has("override_material")):
 					ov_facb_bad += 1
 				if str(ov_aa[1]).ends_with("MI_WallStoneAlley_XYZ"):
 					ov_facb_slot1_hits += 1
 		elif ov_amp.ends_with("SM_ArchCityA_4x8"):
 			var ov_arch_arr: Variant = ov_ad.get("override_materials", [])
-			if ov_arch_arr is Array and (ov_arch_arr as Array) == ["", "/Game/MaterialLibrary/Environment/Stone/WallsInterior/ML/MI_WallStoneAlley_XYZ"]:
+			if (ov_arch_arr is Array
+					and (ov_arch_arr as Array) == ["", "/Game/MaterialLibrary/Environment/Stone/WallsInterior/ML/MI_WallStoneAlley_XYZ"]):
 				ov_arch_hits += 1
-	if ov_lsm_count != 2 or ov_lsm_bad != 0 or ov_facb_count != 2 or ov_facb_bad != 0 or ov_facb_slot1_hits < 1 or ov_arch_hits < 1:
-		printerr("FAIL: 31b None-slot/GLB-remap (lsm=", ov_lsm_count, "/", ov_lsm_bad, " facb=", ov_facb_count, "/", ov_facb_bad, " s1=", ov_facb_slot1_hits, " arch=", ov_arch_hits, ")")
+	if (ov_lsm_count != 2
+			or ov_lsm_bad != 0
+			or ov_facb_count != 2
+			or ov_facb_bad != 0
+			or ov_facb_slot1_hits < 1
+			or ov_arch_hits < 1):
+		printerr(
+			"FAIL: 31b None-slot/GLB-remap (lsm=",
+			ov_lsm_count,
+			"/",
+			ov_lsm_bad,
+			" facb=",
+			ov_facb_count,
+			"/",
+			ov_facb_bad,
+			" s1=",
+			ov_facb_slot1_hits,
+			" arch=",
+			ov_arch_hits,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 31b None-slot preservation + GLB-slot remapping (SM_LightSmC_Iron, SM_FacadeLrgB, SM_ArchCityA_4x8)")
 
 	# 31c. Multi-slot >1 distinct overrides in Facade_Storefront_1000.
 	var ov_sf_meshes: Array = []
-	var ov_sf_file: FileAccess = FileAccess.open("res://data/generated/levels/Buildings/Facades/Facade_Storefront_1000.tatlevel.json", FileAccess.READ)
+	var ov_sf_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Buildings/Facades/Facade_Storefront_1000.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_sf_file != null:
 		var ov_sf_parsed: Variant = JSON.parse_string(ov_sf_file.get_as_text())
 		if ov_sf_parsed is Dictionary:
@@ -2450,7 +3760,8 @@ func _initialize() -> void:
 	var ov_sff_count: int = 0
 	var ov_sff_bad: int = 0
 	for ov_sm: Variant in ov_sf_meshes:
-		if ov_sm is Dictionary and str((ov_sm as Dictionary).get("mesh", "")).ends_with("SM_Storefront_Facade_1200"):
+		if (ov_sm is Dictionary
+				and str((ov_sm as Dictionary).get("mesh", "")).ends_with("SM_Storefront_Facade_1200")):
 			ov_sff_count += 1
 			var ov_sarr: Variant = (ov_sm as Dictionary).get("override_materials", [])
 			if not (ov_sarr is Array) or (ov_sarr as Array) != ov_sff_want:
@@ -2469,13 +3780,17 @@ func _initialize() -> void:
 		"/Game/Art/Environment/Lights/LightModules/MI_LightLrgABC_Glass_Blue",
 	]
 	for ov_am2: Variant in ov_alley_meshes:
-		if ov_am2 is Dictionary and str((ov_am2 as Dictionary).get("mesh", "")).ends_with("SM_LightLrgB"):
+		if (ov_am2 is Dictionary
+				and str((ov_am2 as Dictionary).get("mesh", "")).ends_with("SM_LightLrgB")):
 			ov_lrgb_count += 1
 			var ov_larr: Variant = (ov_am2 as Dictionary).get("override_materials", [])
 			if not (ov_larr is Array) or (ov_larr as Array) != ov_lrgb_want:
 				ov_lrgb_bad += 1
 	var ov_mans_meshes: Array = []
-	var ov_mans_file: FileAccess = FileAccess.open("res://data/generated/levels/Buildings/Facades/Facade_Apartment_1000_2Story_Mansard.tatlevel.json", FileAccess.READ)
+	var ov_mans_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Buildings/Facades/Facade_Apartment_1000_2Story_Mansard.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_mans_file != null:
 		var ov_mans_parsed: Variant = JSON.parse_string(ov_mans_file.get_as_text())
 		if ov_mans_parsed is Dictionary:
@@ -2487,20 +3802,34 @@ func _initialize() -> void:
 		"/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Blue",
 	]
 	for ov_mm: Variant in ov_mans_meshes:
-		if ov_mm is Dictionary and str((ov_mm as Dictionary).get("mesh", "")).ends_with("SM_LightSmC_Iron"):
+		if (ov_mm is Dictionary
+				and str((ov_mm as Dictionary).get("mesh", "")).ends_with("SM_LightSmC_Iron")):
 			ov_mans_count += 1
 			var ov_marr: Variant = (ov_mm as Dictionary).get("override_materials", [])
 			if not (ov_marr is Array) or (ov_marr as Array) != ov_mans_want:
 				ov_mans_bad += 1
 	if ov_lrgb_count != 2 or ov_lrgb_bad != 0 or ov_mans_count != 2 or ov_mans_bad != 0:
-		printerr("FAIL: 31d MID resolution (lrgb=", ov_lrgb_count, "/", ov_lrgb_bad, " mansard=", ov_mans_count, "/", ov_mans_bad, ")")
+		printerr(
+			"FAIL: 31d MID resolution (lrgb=",
+			ov_lrgb_count,
+			"/",
+			ov_lrgb_bad,
+			" mansard=",
+			ov_mans_count,
+			"/",
+			ov_mans_bad,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 31d MID overrides resolved via Parent.ObjectPath (SM_LightLrgB, SM_LightSmC_Iron)")
 
 	# 31e. BPP_* template overrides in Facade_Monorail_Passthrough and Guildhall_PeripheryA.
 	var ov_mono_meshes: Array = []
-	var ov_mono_file: FileAccess = FileAccess.open("res://data/generated/levels/Guildhall/Facade_Monorail_Passthrough.tatlevel.json", FileAccess.READ)
+	var ov_mono_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Guildhall/Facade_Monorail_Passthrough.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_mono_file != null:
 		var ov_mono_parsed: Variant = JSON.parse_string(ov_mono_file.get_as_text())
 		if ov_mono_parsed is Dictionary:
@@ -2514,13 +3843,17 @@ func _initialize() -> void:
 	var ov_mono_bay: int = 0
 	var ov_mono_bad: int = 0
 	for ov_bm: Variant in ov_mono_meshes:
-		if ov_bm is Dictionary and str((ov_bm as Dictionary).get("mesh", "")).ends_with("SM_RoofUrbanB_Ext_BayWindowA_6x8"):
+		if (ov_bm is Dictionary
+				and str((ov_bm as Dictionary).get("mesh", "")).ends_with("SM_RoofUrbanB_Ext_BayWindowA_6x8")):
 			ov_mono_bay += 1
 			var ov_barr: Variant = (ov_bm as Dictionary).get("override_materials", [])
 			if not (ov_barr is Array) or (ov_barr as Array) != ov_bay_want:
 				ov_mono_bad += 1
 	var ov_gp_meshes: Array = []
-	var ov_gp_file: FileAccess = FileAccess.open("res://data/generated/levels/Guildhall/Guildhall_PeripheryA.tatlevel.json", FileAccess.READ)
+	var ov_gp_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Guildhall/Guildhall_PeripheryA.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_gp_file != null:
 		var ov_gp_parsed: Variant = JSON.parse_string(ov_gp_file.get_as_text())
 		if ov_gp_parsed is Dictionary:
@@ -2529,7 +3862,8 @@ func _initialize() -> void:
 	var ov_gp_4slot: int = 0
 	var ov_gp_stone0: int = 0
 	for ov_gm: Variant in ov_gp_meshes:
-		if ov_gm is Dictionary and str((ov_gm as Dictionary).get("mesh", "")).ends_with("SM_RoofUrbanB_Ext_BayWindowA_6x8"):
+		if (ov_gm is Dictionary
+				and str((ov_gm as Dictionary).get("mesh", "")).ends_with("SM_RoofUrbanB_Ext_BayWindowA_6x8")):
 			ov_gp_bay += 1
 			var ov_garr: Variant = (ov_gm as Dictionary).get("override_materials", [])
 			if ov_garr is Array and not (ov_garr as Array).is_empty():
@@ -2537,8 +3871,24 @@ func _initialize() -> void:
 					ov_gp_stone0 += 1
 				if (ov_garr as Array) == ov_bay_want:
 					ov_gp_4slot += 1
-	if ov_mono_bay != 2 or ov_mono_bad != 0 or ov_gp_bay != 3 or ov_gp_4slot != 2 or ov_gp_stone0 != 3:
-		printerr("FAIL: 31e BPP_ overrides (mono=", ov_mono_bay, "/", ov_mono_bad, " gp=", ov_gp_bay, " 4slot=", ov_gp_4slot, " stone0=", ov_gp_stone0, ")")
+	if (ov_mono_bay != 2
+			or ov_mono_bad != 0
+			or ov_gp_bay != 3
+			or ov_gp_4slot != 2
+			or ov_gp_stone0 != 3):
+		printerr(
+			"FAIL: 31e BPP_ overrides (mono=",
+			ov_mono_bay,
+			"/",
+			ov_mono_bad,
+			" gp=",
+			ov_gp_bay,
+			" 4slot=",
+			ov_gp_4slot,
+			" stone0=",
+			ov_gp_stone0,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 31e BPP_* template overrides preserved (Facade_Monorail_Passthrough, Guildhall_PeripheryA)")
@@ -2547,7 +3897,10 @@ func _initialize() -> void:
 	# acoustic portals / audio-room components), SplineEditorMesh == 0, and a
 	# global MID sweep over all 107 emitted maps.
 	var ov_den_meshes: Array = []
-	var ov_den_file: FileAccess = FileAccess.open("res://data/generated/levels/ThievesDenTest/ThievesDenTest_P.tatlevel.json", FileAccess.READ)
+	var ov_den_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/ThievesDenTest/ThievesDenTest_P.tatlevel.json",
+		FileAccess.READ,
+	)
 	if ov_den_file != null:
 		var ov_den_parsed: Variant = JSON.parse_string(ov_den_file.get_as_text())
 		if ov_den_parsed is Dictionary:
@@ -2572,13 +3925,24 @@ func _initialize() -> void:
 		if FileAccess.file_exists(ov_ap):
 			ov_audio_found += 1
 	if ov_desk != 0 or ov_tables != 2 or ov_audio_found != 4:
-		printerr("FAIL: 31f bVisible/audio sublevels (desk=", ov_desk, " tables=", ov_tables, " audio_maps=", ov_audio_found, ")")
+		printerr(
+			"FAIL: 31f bVisible/audio sublevels (desk=",
+			ov_desk,
+			" tables=",
+			ov_tables,
+			" audio_maps=",
+			ov_audio_found,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 31f hidden desk absent, 2 tables stay, 4 authored *_Audio.tatlevel.json present")
 
 	var ov_mats_db: Dictionary = {}
-	var ov_mats_file: FileAccess = FileAccess.open("res://data/generated/materials.json", FileAccess.READ)
+	var ov_mats_file: FileAccess = FileAccess.open(
+		"res://data/generated/materials.json",
+		FileAccess.READ,
+	)
 	if ov_mats_file != null:
 		var ov_mats_parsed: Variant = JSON.parse_string(ov_mats_file.get_as_text())
 		if ov_mats_parsed is Dictionary:
@@ -2621,13 +3985,26 @@ func _initialize() -> void:
 						if ov_s.begins_with("/Game/Maps/") and not ov_mats_db.has(ov_s):
 							ov_unresolved_map_ov += 1
 		for ov_e2: Variant in ((ov_parsed2 as Dictionary).get("landscape_splines", []) as Array):
-			if ov_e2 is Dictionary and str((ov_e2 as Dictionary).get("mesh", "")).find("SplineEditorMesh") >= 0:
+			if (ov_e2 is Dictionary
+					and str((ov_e2 as Dictionary).get("mesh", "")).find("SplineEditorMesh") >= 0):
 				ov_spline_count += 1
 	if ov_spline_count != 0 or ov_spline_files.size() != 107 or ov_unresolved_map_ov != 0:
-		printerr("FAIL: 31f global sweep (SplineEditorMesh=", ov_spline_count, " files=", ov_spline_files.size(), " unresolved_map_ov=", ov_unresolved_map_ov, ")")
+		printerr(
+			"FAIL: 31f global sweep (SplineEditorMesh=",
+			ov_spline_count,
+			" files=",
+			ov_spline_files.size(),
+			" unresolved_map_ov=",
+			ov_unresolved_map_ov,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 31f SplineEditorMesh=0 and unresolved_map_ov=0 across ", ov_spline_files.size(), " clean levels")
+		print(
+			"PASS: 31f SplineEditorMesh=0 and unresolved_map_ov=0 across ",
+			ov_spline_files.size(),
+			" clean levels",
+		)
 
 	# 31g. Runtime level_loader.gd per-surface override_materials + non-mutation + batch separation.
 	var ov_host: Node3D = Node3D.new()
@@ -2638,12 +4015,24 @@ func _initialize() -> void:
 	var ov_ctx: Dictionary = ov_ll.call("_new_build_ctx", ov_host, null, false)
 
 	var ov_lsm_mp: String = "/Game/Art/Environment/Lights/LightModules/SM_LightSmC_Iron"
-	var ov_mat_iron: Variant = ov_ll.call("get_material_for_ue", "/Game/Art/Environment/Lights/LightModules/MI_LightSmA_Iron")
-	var ov_mat_off: Variant = ov_ll.call("get_material_for_ue", "/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Off")
-	var ov_mat_gold: Variant = ov_ll.call("get_material_for_ue", "/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Gold")
+	var ov_mat_iron: Variant = ov_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/Lights/LightModules/MI_LightSmA_Iron",
+	)
+	var ov_mat_off: Variant = ov_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Off",
+	)
+	var ov_mat_gold: Variant = ov_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Gold",
+	)
 	var ov_item1: Dictionary = {
 		"mp": ov_lsm_mp,
-		"override_materials": ["", "/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Off"],
+		"override_materials": [
+			"",
+			"/Game/Art/Environment/Lights/LightModules/MI_LightSmGlassA_Off",
+		],
 		"trs": [Transform3D.IDENTITY],
 		"collide": false,
 		"cell": Vector2i.ZERO,
@@ -2685,8 +4074,14 @@ func _initialize() -> void:
 	var ov_sff_m0: Variant = ov_ll.call("get_material_for_ue", ov_sff_want[0])
 	var ov_sff_m1: Variant = ov_ll.call("get_material_for_ue", ov_sff_want[1])
 	var ov_sff_m2: Variant = ov_ll.call("get_material_for_ue", ov_sff_want[2])
-	var ov_sff_m4: Variant = ov_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Glass/Opaque/ML/MI_WindowDecoBOpaque")
-	var ov_sff_m5: Variant = ov_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Stone/FloorExterior/MI_Manor_StoneBlockF")
+	var ov_sff_m4: Variant = ov_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Glass/Opaque/ML/MI_WindowDecoBOpaque",
+	)
+	var ov_sff_m5: Variant = ov_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Stone/FloorExterior/MI_Manor_StoneBlockF",
+	)
 	var ov_r3_ok: bool = ov_built3 == 1 and ov_node3 != null and ov_node3.mesh != null \
 		and ov_node3.material_override == null \
 		and ov_node3.mesh.surface_get_material(0) == ov_sff_m0 \
@@ -2714,7 +4109,17 @@ func _initialize() -> void:
 			and (ov_di2.get("override_materials", []) as Array).size() == 6
 
 	if not ov_r1_ok or not ov_r2_ok or not ov_r3_ok or not ov_batch_ok:
-		printerr("FAIL: 31g runtime per-surface overrides (r1_none_slot=", ov_r1_ok, " r2_base_nonmut=", ov_r2_ok, " r3_multislot=", ov_r3_ok, " batch_sep=", ov_batch_ok, ")")
+		printerr(
+			"FAIL: 31g runtime per-surface overrides (r1_none_slot=",
+			ov_r1_ok,
+			" r2_base_nonmut=",
+			ov_r2_ok,
+			" r3_multislot=",
+			ov_r3_ok,
+			" batch_sep=",
+			ov_batch_ok,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 31g runtime per-surface surface_set_material, material_override==null, base cache non-mutation, batch separation")
@@ -2725,7 +4130,10 @@ func _initialize() -> void:
 	# 32. Phase 1(b) Emissive CustomPrimitiveData MultiMesh + tat_emissive_cpd.gdshader.
 	# 32a. Generated .tatlevel.json cpd + hidden_in_game checks & global sweep.
 	var cpd_bc_meshes: Array = []
-	var cpd_bc_file: FileAccess = FileAccess.open("res://data/generated/levels/Menus/MainMenu/BeautifulCorner_Startscreen_P.tatlevel.json", FileAccess.READ)
+	var cpd_bc_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Menus/MainMenu/BeautifulCorner_Startscreen_P.tatlevel.json",
+		FileAccess.READ,
+	)
 	if cpd_bc_file != null:
 		var cpd_bc_parsed: Variant = JSON.parse_string(cpd_bc_file.get_as_text())
 		if cpd_bc_parsed is Dictionary:
@@ -2734,12 +4142,15 @@ func _initialize() -> void:
 	var cpd_bc_ok: bool = true
 	var cpd_bc_want: Array = [0.0, 8.0, 1.0, 0.161586, 0.031644]
 	for cpd_m: Variant in cpd_bc_meshes:
-		if cpd_m is Dictionary and str((cpd_m as Dictionary).get("mesh", "")).ends_with("SM_Shape_Sphere"):
+		if (cpd_m is Dictionary
+				and str((cpd_m as Dictionary).get("mesh", "")).ends_with("SM_Shape_Sphere")):
 			cpd_bc_hits += 1
 			var cpd_md: Dictionary = cpd_m as Dictionary
 			var cpd_arr_v: Variant = cpd_md.get("cpd", null)
 			var cpd_hid_v: Variant = cpd_md.get("hidden_in_game", false)
-			if not (cpd_arr_v is Array) or (cpd_arr_v as Array).size() != 5 or not (cpd_hid_v is bool and (cpd_hid_v as bool)):
+			if (not (cpd_arr_v is Array)
+					or (cpd_arr_v as Array).size() != 5
+					or not (cpd_hid_v is bool and (cpd_hid_v as bool))):
 				cpd_bc_ok = false
 			else:
 				var cpd_arr: Array = cpd_arr_v as Array
@@ -2748,7 +4159,10 @@ func _initialize() -> void:
 						cpd_bc_ok = false
 
 	var cpd_fs_meshes: Array = []
-	var cpd_fs_file: FileAccess = FileAccess.open("res://data/generated/levels/Buildings/Facades/Facade_Store_1000_2Story_Flat.tatlevel.json", FileAccess.READ)
+	var cpd_fs_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Buildings/Facades/Facade_Store_1000_2Story_Flat.tatlevel.json",
+		FileAccess.READ,
+	)
 	if cpd_fs_file != null:
 		var cpd_fs_parsed: Variant = JSON.parse_string(cpd_fs_file.get_as_text())
 		if cpd_fs_parsed is Dictionary:
@@ -2757,12 +4171,15 @@ func _initialize() -> void:
 	var cpd_fs_ok: bool = true
 	var cpd_fs_want: Array = [1.0, 0.5, 0.380208, 0.540048, 1.0]
 	for cpd_fm: Variant in cpd_fs_meshes:
-		if cpd_fm is Dictionary and str((cpd_fm as Dictionary).get("mesh", "")).ends_with("SM_Sphere2Count"):
+		if (cpd_fm is Dictionary
+				and str((cpd_fm as Dictionary).get("mesh", "")).ends_with("SM_Sphere2Count")):
 			cpd_fs_hits += 1
 			var cpd_fmd: Dictionary = cpd_fm as Dictionary
 			var cpd_fa_v: Variant = cpd_fmd.get("cpd", null)
 			var cpd_fh_v: Variant = cpd_fmd.get("hidden_in_game", false)
-			if not (cpd_fa_v is Array) or (cpd_fa_v as Array).size() != 5 or not (cpd_fh_v is bool and (cpd_fh_v as bool)):
+			if (not (cpd_fa_v is Array)
+					or (cpd_fa_v as Array).size() != 5
+					or not (cpd_fh_v is bool and (cpd_fh_v as bool))):
 				cpd_fs_ok = false
 			else:
 				var cpd_fa: Array = cpd_fa_v as Array
@@ -2771,7 +4188,10 @@ func _initialize() -> void:
 						cpd_fs_ok = false
 
 	var cpd_al_meshes: Array = []
-	var cpd_al_file: FileAccess = FileAccess.open("res://data/generated/levels/Buildings/Alley/Alley_Arched_1800.tatlevel.json", FileAccess.READ)
+	var cpd_al_file: FileAccess = FileAccess.open(
+		"res://data/generated/levels/Buildings/Alley/Alley_Arched_1800.tatlevel.json",
+		FileAccess.READ,
+	)
 	if cpd_al_file != null:
 		var cpd_al_parsed: Variant = JSON.parse_string(cpd_al_file.get_as_text())
 		if cpd_al_parsed is Dictionary:
@@ -2780,12 +4200,15 @@ func _initialize() -> void:
 	var cpd_al_ok: bool = true
 	var cpd_al_want: Array = [0.0, 0.75, 0.043199, 0.121815, 1.0]
 	for cpd_am: Variant in cpd_al_meshes:
-		if cpd_am is Dictionary and str((cpd_am as Dictionary).get("mesh", "")).ends_with("SM_Sphere4Count"):
+		if (cpd_am is Dictionary
+				and str((cpd_am as Dictionary).get("mesh", "")).ends_with("SM_Sphere4Count")):
 			cpd_al_hits += 1
 			var cpd_amd: Dictionary = cpd_am as Dictionary
 			var cpd_aa_v: Variant = cpd_amd.get("cpd", null)
 			var cpd_ah_v: Variant = cpd_amd.get("hidden_in_game", false)
-			if not (cpd_aa_v is Array) or (cpd_aa_v as Array).size() != 5 or not (cpd_ah_v is bool and (cpd_ah_v as bool)):
+			if (not (cpd_aa_v is Array)
+					or (cpd_aa_v as Array).size() != 5
+					or not (cpd_ah_v is bool and (cpd_ah_v as bool))):
 				cpd_al_ok = false
 			else:
 				var cpd_aa: Array = cpd_aa_v as Array
@@ -2816,7 +4239,9 @@ func _initialize() -> void:
 				cpd_global_total += 1
 				var cpd_gv: Variant = cpd_ged.get("cpd", null)
 				var cpd_gh: Variant = cpd_ged.get("hidden_in_game", false)
-				if not (cpd_gv is Array) or (cpd_gv as Array).size() != 5 or not (cpd_gh is bool and (cpd_gh as bool)):
+				if (not (cpd_gv is Array)
+						or (cpd_gv as Array).size() != 5
+						or not (cpd_gh is bool and (cpd_gh as bool))):
 					cpd_global_bad += 1
 				else:
 					for cpd_el: Variant in (cpd_gv as Array):
@@ -2830,16 +4255,63 @@ func _initialize() -> void:
 					cpd_donut_bad += 1
 			if cpd_is_manor and cpd_gmp.ends_with("SM_Shape_Plane"):
 				var cpd_mov: Variant = cpd_ged.get("override_materials", [])
-				if cpd_mov is Array and (cpd_mov as Array).size() > 0 and str((cpd_mov as Array)[0]).ends_with("MI_WaterTest_Inst"):
+				if (cpd_mov is Array
+						and (cpd_mov as Array).size() > 0
+						and str((cpd_mov as Array)[0]).ends_with("MI_WaterTest_Inst")):
 					cpd_water_hits += 1
 					if cpd_ged.has("cpd"):
 						cpd_water_bad += 1
 
-	if cpd_bc_hits != 1 or not cpd_bc_ok or cpd_fs_hits != 1 or not cpd_fs_ok or cpd_al_hits != 2 or not cpd_al_ok or cpd_global_total < 1200 or cpd_global_bad != 0 or cpd_donut_total != 12 or cpd_donut_bad != 0 or cpd_water_hits != 2 or cpd_water_bad != 0:
-		printerr("FAIL: 32a generated cpd sweep (bc=", cpd_bc_hits, "/", cpd_bc_ok, " fs=", cpd_fs_hits, "/", cpd_fs_ok, " al=", cpd_al_hits, "/", cpd_al_ok, " global=", cpd_global_total, "/bad=", cpd_global_bad, " donut=", cpd_donut_total, "/bad=", cpd_donut_bad, " water=", cpd_water_hits, "/bad=", cpd_water_bad, ")")
+	if (cpd_bc_hits != 1
+			or not cpd_bc_ok
+			or cpd_fs_hits != 1
+			or not cpd_fs_ok
+			or cpd_al_hits != 2
+			or not cpd_al_ok
+			or cpd_global_total < 1200
+			or cpd_global_bad != 0
+			or cpd_donut_total != 12
+			or cpd_donut_bad != 0
+			or cpd_water_hits != 2
+			or cpd_water_bad != 0):
+		printerr(
+			"FAIL: 32a generated cpd sweep (bc=",
+			cpd_bc_hits,
+			"/",
+			cpd_bc_ok,
+			" fs=",
+			cpd_fs_hits,
+			"/",
+			cpd_fs_ok,
+			" al=",
+			cpd_al_hits,
+			"/",
+			cpd_al_ok,
+			" global=",
+			cpd_global_total,
+			"/bad=",
+			cpd_global_bad,
+			" donut=",
+			cpd_donut_total,
+			"/bad=",
+			cpd_donut_bad,
+			" water=",
+			cpd_water_hits,
+			"/bad=",
+			cpd_water_bad,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 32a generated .tatlevel.json cpd checks (total=", cpd_global_total, ", donut=", cpd_donut_total, ", OldManor water=", cpd_water_hits, " clean)")
+		print(
+			"PASS: 32a generated .tatlevel.json cpd checks (total=",
+			cpd_global_total,
+			", donut=",
+			cpd_donut_total,
+			", OldManor water=",
+			cpd_water_hits,
+			" clean)",
+		)
 
 	# 32b. Non-emissive separation: Firewood_01 and SM_WardBox (MI_WardZone_Slow).
 	var cpd_fw_files: Array[String] = [
@@ -2857,7 +4329,8 @@ func _initialize() -> void:
 		if not (cpd_fw_parsed is Dictionary):
 			continue
 		for cpd_fwe: Variant in ((cpd_fw_parsed as Dictionary).get("meshes", []) as Array):
-			if cpd_fwe is Dictionary and str((cpd_fwe as Dictionary).get("mesh", "")).ends_with("Firewood_01"):
+			if (cpd_fwe is Dictionary
+					and str((cpd_fwe as Dictionary).get("mesh", "")).ends_with("Firewood_01")):
 				cpd_fw_count += 1
 				if (cpd_fwe as Dictionary).has("cpd"):
 					cpd_fw_bad += 1
@@ -2876,7 +4349,8 @@ func _initialize() -> void:
 		if not (cpd_wb_parsed is Dictionary):
 			continue
 		for cpd_wbe: Variant in ((cpd_wb_parsed as Dictionary).get("meshes", []) as Array):
-			if cpd_wbe is Dictionary and str((cpd_wbe as Dictionary).get("mesh", "")).ends_with("SM_WardBox"):
+			if (cpd_wbe is Dictionary
+					and str((cpd_wbe as Dictionary).get("mesh", "")).ends_with("SM_WardBox")):
 				cpd_wb_count += 1
 				if (cpd_wbe as Dictionary).has("cpd"):
 					cpd_wb_bad += 1
@@ -2924,13 +4398,42 @@ func _initialize() -> void:
 	# was the pre-fix under-emission: PeripheryA gained 3 and OldManor_Geo 15
 	# Firewood_01 placements that the raw level stubs did not carry. The
 	# property under test is unchanged: none of them may carry CPD.
-	if cpd_fw_count != 53 or cpd_fw_bad != 0 or not cpd_fw_mat_ok or cpd_wb_count != 80 or cpd_wb_bad != 0 or not cpd_wb_gate_false or not cpd_wb_mat_ok:
-		printerr("FAIL: 32b non-emissive separation (fw=", cpd_fw_count, "/bad=", cpd_fw_bad, "/mat=", cpd_fw_mat_ok, " wb=", cpd_wb_count, "/bad=", cpd_wb_bad, "/gate=", cpd_wb_gate_false, "/mat=", cpd_wb_mat_ok, ")")
+	if (cpd_fw_count != 53
+			or cpd_fw_bad != 0
+			or not cpd_fw_mat_ok
+			or cpd_wb_count != 80
+			or cpd_wb_bad != 0
+			or not cpd_wb_gate_false
+			or not cpd_wb_mat_ok):
+		printerr(
+			"FAIL: 32b non-emissive separation (fw=",
+			cpd_fw_count,
+			"/bad=",
+			cpd_fw_bad,
+			"/mat=",
+			cpd_fw_mat_ok,
+			" wb=",
+			cpd_wb_count,
+			"/bad=",
+			cpd_wb_bad,
+			"/gate=",
+			cpd_wb_gate_false,
+			"/mat=",
+			cpd_wb_mat_ok,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 32b Firewood_01 (", cpd_fw_count, ") and SM_WardBox/MI_WardZone_Slow (", cpd_wb_count, ") bind StandardMaterial3D without CPD shader")
+		print(
+			"PASS: 32b Firewood_01 (",
+			cpd_fw_count,
+			") and SM_WardBox/MI_WardZone_Slow (",
+			cpd_wb_count,
+			") bind StandardMaterial3D without CPD shader",
+		)
 
-	# 32c. Runtime level_loader.gd MultiMesh custom_data, visible vs hidden_in_game, batching, and end-to-end sublevel load.
+	# 32c. Runtime level_loader.gd MultiMesh custom_data, visible vs hidden_in_game, batching, and
+	# end-to-end sublevel load.
 	var cpd_has_rd: bool = RenderingServer.get_rendering_device() != null
 	var cpd_ctx_rt: Dictionary = cpd_ll.call("_new_build_ctx", cpd_host, null, true)
 	var cpd_c1_arr: Array[Color] = [Color(1.0, 0.161586, 0.031644, 8.0)]
@@ -3008,12 +4511,18 @@ func _initialize() -> void:
 	var cpd_e2e_host: Node3D = Node3D.new()
 	root.add_child(cpd_e2e_host)
 	var cpd_acc: Dictionary = cpd_ll.call("_new_accumulator") as Dictionary
-	cpd_ll.call("_parse_sublevel_file", "res://data/generated/levels/Menus/MainMenu/BeautifulCorner_Startscreen_P.tatlevel.json", cpd_acc, cpd_e2e_host)
+	cpd_ll.call(
+		"_parse_sublevel_file",
+		"res://data/generated/levels/Menus/MainMenu/BeautifulCorner_Startscreen_P.tatlevel.json",
+		cpd_acc,
+		cpd_e2e_host,
+	)
 	var cpd_e2e_items: Array = cpd_ll.call("_collect_draw_items", cpd_acc) as Array
 	var cpd_e2e_ctx: Dictionary = cpd_ll.call("_new_build_ctx", cpd_e2e_host, null, true)
 	var cpd_e2e_ok: bool = false
 	for cpd_it_v: Variant in cpd_e2e_items:
-		if cpd_it_v is Dictionary and str((cpd_it_v as Dictionary).get("mp", "")).ends_with("SM_Shape_Sphere"):
+		if (cpd_it_v is Dictionary
+				and str((cpd_it_v as Dictionary).get("mp", "")).ends_with("SM_Shape_Sphere")):
 			var cpd_e2e_cnt: int = int(cpd_ll.call("_build_one_draw_item", cpd_it_v, cpd_e2e_host, cpd_e2e_ctx))
 			var cpd_e2e_node: MultiMeshInstance3D = cpd_e2e_host.get_child(cpd_e2e_host.get_child_count() - 1) as MultiMeshInstance3D
 			var cpd_e2e_d0_ok: bool = (not cpd_has_rd) or (cpd_e2e_node != null and cpd_e2e_node.multimesh != null and cpd_e2e_node.multimesh.get_instance_custom_data(0).is_equal_approx(Color(1.0, 0.161586, 0.031644, 8.0)))
@@ -3027,7 +4536,12 @@ func _initialize() -> void:
 				cpd_e2e_ok = true
 
 	var cpd_manor_acc: Dictionary = cpd_ll.call("_new_accumulator") as Dictionary
-	cpd_ll.call("_parse_sublevel_file", "res://data/generated/levels/OldManor/OldManor_Geo.tatlevel.json", cpd_manor_acc, cpd_e2e_host)
+	cpd_ll.call(
+		"_parse_sublevel_file",
+		"res://data/generated/levels/OldManor/OldManor_Geo.tatlevel.json",
+		cpd_manor_acc,
+		cpd_e2e_host,
+	)
 	var cpd_manor_res: Dictionary = cpd_manor_acc.get("result", {}) as Dictionary
 	# W10-A3: 47 (not 22) is the authored census of visible `1m_Plane_Reverse`
 	# moon planes in OldManor_Geo (50 SM_Shape_Plane/_Shadow stubs minus 3
@@ -3035,8 +4549,29 @@ func _initialize() -> void:
 	# is hidden_in_game, so the moonshape rule still hides the whole set.
 	var cpd_moon_ok: bool = int(cpd_manor_res.get("moonshape_hidden", -1)) == 47
 
-	if not cpd_vis1_ok or not cpd_hid1_ok or not cpd_bat2_ok or not cpd_col_zero_ok or not cpd_e2e_ok or not cpd_moon_ok:
-		printerr("FAIL: 32c runtime CPD MultiMesh (vis1=", cpd_vis1_ok, " hid1=", cpd_hid1_ok, " bat2=", cpd_bat2_ok, " col0=", cpd_col_zero_ok, " e2e=", cpd_e2e_ok, " moon22=", cpd_moon_ok, " got=", cpd_manor_res.get("moonshape_hidden", -1), ")")
+	if (not cpd_vis1_ok
+			or not cpd_hid1_ok
+			or not cpd_bat2_ok
+			or not cpd_col_zero_ok
+			or not cpd_e2e_ok
+			or not cpd_moon_ok):
+		printerr(
+			"FAIL: 32c runtime CPD MultiMesh (vis1=",
+			cpd_vis1_ok,
+			" hid1=",
+			cpd_hid1_ok,
+			" bat2=",
+			cpd_bat2_ok,
+			" col0=",
+			cpd_col_zero_ok,
+			" e2e=",
+			cpd_e2e_ok,
+			" moon22=",
+			cpd_moon_ok,
+			" got=",
+			cpd_manor_res.get("moonshape_hidden", -1),
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 32c runtime CPD MultiMesh (count=1 vis/hid, count=2 distinct, zero collision, BeautifulCorner e2e, OldManor moonshape_hidden=47)")
@@ -3046,13 +4581,17 @@ func _initialize() -> void:
 	cpd_ll.queue_free()
 	await process_frame
 
-	# 33. Phase 1(c): tat_glass.gdshader (authored albedo + opacity map) replacing flat-blue fallback
+	# 33. Phase 1(c): tat_glass.gdshader (authored albedo + opacity map) replacing flat-blue
+	#     fallback
 	var gl_ll: Node = (load("res://src/core/level_loader.gd") as GDScript).new()
 	root.add_child(gl_ll)
 	await process_frame
 
 	# 33a. materials.json opacity map resolution
-	var gl_mats_f: FileAccess = FileAccess.open("res://data/generated/materials.json", FileAccess.READ)
+	var gl_mats_f: FileAccess = FileAccess.open(
+		"res://data/generated/materials.json",
+		FileAccess.READ,
+	)
 	var gl_mats_v: Variant = JSON.parse_string(gl_mats_f.get_as_text()) if gl_mats_f != null else null
 	var gl_mats: Dictionary = gl_mats_v as Dictionary if gl_mats_v is Dictionary else {}
 	var gl_gp_op: String = str(_entry_texs(gl_mats.get("/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels", {})).get("opacity", ""))
@@ -3062,7 +4601,17 @@ func _initialize() -> void:
 	var gl_33a_ok: bool = gl_gp_op.ends_with("WindowPanel_O.png") and gl_mgp_op.ends_with("WindowPanel_O.png") \
 		and gl_om_op.ends_with("WindowPanels_Oldmanor_O.png") and gl_mg_op.ends_with("T_StorefrontGlass_O.png")
 	if not gl_33a_ok:
-		printerr("FAIL: 33a materials.json opacity resolution (MI_GlassPanels=", gl_gp_op, " M_GlassPanels=", gl_mgp_op, " oldmanor=", gl_om_op, " M_Glass=", gl_mg_op, ")")
+		printerr(
+			"FAIL: 33a materials.json opacity resolution (MI_GlassPanels=",
+			gl_gp_op,
+			" M_GlassPanels=",
+			gl_mgp_op,
+			" oldmanor=",
+			gl_om_op,
+			" M_Glass=",
+			gl_mg_op,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 33a materials.json opacity maps resolved (WindowPanel_O, WindowPanels_Oldmanor_O, T_StorefrontGlass_O)")
@@ -3072,7 +4621,10 @@ func _initialize() -> void:
 	# _oldmanor 2.0; multiplying a 0.51 mask by either saturated the pane
 	# centre. Mask-based glass now caps opacity_scale at 1.0 (see
 	# _build_glass_material), so both panes assert 1.0, not the old scalars.
-	var gl_gp_m: Variant = gl_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels")
+	var gl_gp_m: Variant = gl_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels",
+	)
 	var gl_gp_sh: ShaderMaterial = gl_gp_m as ShaderMaterial
 	var gl_gp_alb: Variant = gl_gp_sh.get_shader_parameter("albedo_tex") if gl_gp_sh != null else null
 	var gl_gp_opt: Variant = gl_gp_sh.get_shader_parameter("opacity_tex") if gl_gp_sh != null else null
@@ -3086,7 +4638,10 @@ func _initialize() -> void:
 		and absf(gl_gp_opsc - 1.0) < 0.01 \
 		and (gl_gp_tint is Color) and absf((gl_gp_tint as Color).r - 0.311) < 0.01
 
-	var gl_om_m: Variant = gl_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels_oldmanor")
+	var gl_om_m: Variant = gl_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels_oldmanor",
+	)
 	var gl_om_sh: ShaderMaterial = gl_om_m as ShaderMaterial
 	var gl_om_ok: bool = gl_om_sh != null and gl_om_sh.shader != null \
 		and gl_om_sh.shader.resource_path == "res://src/core/tat_glass.gdshader" \
@@ -3095,7 +4650,10 @@ func _initialize() -> void:
 		and gl_om_sh.get_shader_parameter("use_opacity_tex") == true \
 		and absf(float(gl_om_sh.get_shader_parameter("opacity_scale")) - 1.0) < 0.01
 
-	var gl_unlit_m: Variant = gl_ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/MasterMaterials/M_EnvGlassUnlit")
+	var gl_unlit_m: Variant = gl_ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/MasterMaterials/M_EnvGlassUnlit",
+	)
 	var gl_unlit_sh: ShaderMaterial = gl_unlit_m as ShaderMaterial
 	var gl_unlit_ok: bool = gl_unlit_sh != null and gl_unlit_sh.shader != null \
 		and gl_unlit_sh.shader.resource_path == "res://src/core/tat_glass.gdshader" \
@@ -3104,7 +4662,15 @@ func _initialize() -> void:
 		and gl_unlit_sh.get_shader_parameter("use_opacity_tex") == false
 
 	if not gl_gp_ok or not gl_om_ok or not gl_unlit_ok:
-		printerr("FAIL: 33b tat_glass.gdshader bindings (MI_GlassPanels=", gl_gp_ok, " oldmanor=", gl_om_ok, " M_EnvGlassUnlit=", gl_unlit_ok, ")")
+		printerr(
+			"FAIL: 33b tat_glass.gdshader bindings (MI_GlassPanels=",
+			gl_gp_ok,
+			" oldmanor=",
+			gl_om_ok,
+			" M_EnvGlassUnlit=",
+			gl_unlit_ok,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 33b tat_glass.gdshader bound with authored albedo+opacity (MI_GlassPanels, MI_GlassPanels_oldmanor, M_EnvGlassUnlit)")
@@ -3141,13 +4707,26 @@ func _initialize() -> void:
 		and sd_sh.shader.resource_path.ends_with("tat_storefront_decal.gdshader")
 	var sd_alb: Variant = sd_sh.get_shader_parameter("albedo_tex") if sd_sh != null else null
 	var sd_alb_ok: bool = sd_alb is Texture2D
-	var sd_parent_m: Variant = gl_ll.call("get_material_for_ue", "/Game/Art/Environment/Storefront/GlassDecals/M_Storefront_Decal")
+	var sd_parent_m: Variant = gl_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/Storefront/GlassDecals/M_Storefront_Decal",
+	)
 	var sd_parent_ok: bool = sd_parent_m is StandardMaterial3D
 	var sd_src: String = sd_sh.shader.code if sd_sh != null and sd_sh.shader != null else ""
 	var sd_src_ok: bool = sd_src.find("smoothstep(luma_lo, luma_hi, luma)") >= 0 \
 		and sd_src.find("ALPHA_SCISSOR_THRESHOLD") >= 0
 	if not sd_shader_ok or not sd_alb_ok or not sd_parent_ok or not sd_src_ok:
-		printerr("FAIL: 33d storefront decal shader (shader=", sd_shader_ok, " albedo=", sd_alb_ok, " parent_std=", sd_parent_ok, " source=", sd_src_ok, ")")
+		printerr(
+			"FAIL: 33d storefront decal shader (shader=",
+			sd_shader_ok,
+			" albedo=",
+			sd_alb_ok,
+			" parent_std=",
+			sd_parent_ok,
+			" source=",
+			sd_src_ok,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 33d MI_Storefront_Decal binds tat_storefront_decal.gdshader (albedo bound, parent M_ stays StandardMaterial3D, luma gate + scissor in source)")
@@ -3165,7 +4744,8 @@ func _initialize() -> void:
 		p2_wait += 1
 	await process_frame
 
-	# 34a. Den exit door wired into swinging-door path (reusing SM_DoorInaccessibleA, no static duplicate)
+	# 34a. Den exit door wired into swinging-door path (reusing SM_DoorInaccessibleA, no static
+	# duplicate)
 	var p2_exit: Node3D = p2_den.get_node_or_null("ThievesDenExitDoor") as Node3D
 	var p2_exit_piv: Node3D = p2_exit.get_node_or_null("DoorPivot") as Node3D if p2_exit != null else null
 	var p2_exit_has_mesh: bool = false
@@ -3181,7 +4761,12 @@ func _initialize() -> void:
 	var p2_dedup_ok: bool = false
 	if p2_den_ll != null:
 		var p2_acc: Dictionary = p2_den_ll.call("_new_accumulator") as Dictionary
-		p2_den_ll.call("_parse_sublevel_file", "res://data/generated/levels/ThievesDenTest/ThievesDenTest_P.tatlevel.json", p2_acc, p2_den)
+		p2_den_ll.call(
+			"_parse_sublevel_file",
+			"res://data/generated/levels/ThievesDenTest/ThievesDenTest_P.tatlevel.json",
+			p2_acc,
+			p2_den,
+		)
 		var p2_batches: Dictionary = p2_acc.get("batches", {}) as Dictionary
 		var p2_static_inacc: int = 0
 		for bk_v: Variant in p2_batches.keys():
@@ -3196,7 +4781,8 @@ func _initialize() -> void:
 	else:
 		print("PASS: 34a Den exit door wired into swinging-door path (SM_DoorInaccessibleA, 0 static duplicates)")
 
-	# 34b. Den lighting (hand fills <= 2.0, dark ambient, 1 ReflectionProbe, no invented red, no purple spheres)
+	# 34b. Den lighting (hand fills <= 2.0, dark ambient, 1 ReflectionProbe, no invented red, no
+	# purple spheres)
 	var p2_fill_sum: float = 0.0
 	var p2_red_fill: bool = false
 	for fl_n: Node in get_nodes_in_group("den_hand_fills"):
@@ -3222,18 +4808,41 @@ func _initialize() -> void:
 			var found_real: bool = false
 			if dvis != null:
 				for dc: Node in dvis.get_children():
-					if dc is MeshInstance3D and not ((dc as MeshInstance3D).mesh is SphereMesh) and (dc as MeshInstance3D).mesh != null:
+					if (dc is MeshInstance3D
+							and not ((dc as MeshInstance3D).mesh is SphereMesh)
+							and (dc as MeshInstance3D).mesh != null):
 						found_real = true
 			if not found_real:
 				p2_deco_all_real = false
 			p2_deco.call("interact", null)
 			await process_frame
 		p2_deco_ok = p2_deco_all_real
-	if p2_fill_sum <= 0.0 or p2_fill_sum > 2.01 or p2_red_fill or p2_probes != 1 or not p2_env_dark or not p2_deco_ok:
-		printerr("FAIL: 34b Den lighting/probe/props (fill_sum=", p2_fill_sum, " red=", p2_red_fill, " probes=", p2_probes, " dark_amb=", p2_env_dark, " deco_real=", p2_deco_ok, ")")
+	if (p2_fill_sum <= 0.0
+			or p2_fill_sum > 2.01
+			or p2_red_fill
+			or p2_probes != 1
+			or not p2_env_dark
+			or not p2_deco_ok):
+		printerr(
+			"FAIL: 34b Den lighting/probe/props (fill_sum=",
+			p2_fill_sum,
+			" red=",
+			p2_red_fill,
+			" probes=",
+			p2_probes,
+			" dark_amb=",
+			p2_env_dark,
+			" deco_real=",
+			p2_deco_ok,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 34b Den lighting (hand_fills=", snappedf(p2_fill_sum, 0.01), "<=2.0, dark_amb=true, probes=1, no_red=true, 3/3 real deco GLBs)")
+		print(
+			"PASS: 34b Den lighting (hand_fills=",
+			snappedf(p2_fill_sum, 0.01),
+			"<=2.0, dark_amb=true, probes=1, no_red=true, 3/3 real deco GLBs)",
+		)
 
 	# 34c. Footprints: authored footstep decal alpha mask (NS_MagicMarker_Footstep
 	# -> T_Crate_Decal_D alpha), zero emission
@@ -3265,12 +4874,17 @@ func _initialize() -> void:
 			p2_fp_ok = (fp_mat.emission_enabled == false and fp_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and fp_tex != null and fp_alpha_ok)
 		p2_fp.queue_free()
 	if not p2_fp_ok:
-		printerr("FAIL: 34c Footprint decal authored-decal alpha mask / zero emission (", p2_fp_dbg, ")")
+		printerr(
+			"FAIL: 34c Footprint decal authored-decal alpha mask / zero emission (",
+			p2_fp_dbg,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 34c Footprint decal uses the authored decal alpha mask (NS_MagicMarker_Footstep) with emission_enabled=false")
 
-	# 34d. Map table: +0.75 offset removed, token materials bound, tokens scaled to UE reference framing
+	# 34d. Map table: +0.75 offset removed, token materials bound, tokens scaled to UE reference
+	# framing
 	var p2_tok_om: MeshInstance3D = p2_den.get_node_or_null("MapTokenOldManor") as MeshInstance3D
 	var p2_tok_gh: MeshInstance3D = p2_den.get_node_or_null("MapTokenGuildHall") as MeshInstance3D
 	var p2_tok_ok: bool = false
@@ -3288,15 +4902,32 @@ func _initialize() -> void:
 		p2_tok_ok = y_ok and s_ok and om_mat != null and om_mat.albedo_texture != null and gh_mat != null and gh_mat.albedo_texture != null
 		p2_tok_dbg = "y_ok=" + str(y_ok) + " s_ok=" + str(s_ok) + " s_om=" + str(p2_tok_om.scale) + " s_gh=" + str(p2_tok_gh.scale) + " om_mat=" + str(om_mat != null) + " gh_mat=" + str(gh_mat != null)
 	if not p2_tok_ok:
-		printerr("FAIL: 34d Map table tokens (om=", p2_tok_om != null, " gh=", p2_tok_gh != null, " y_om=", p2_tok_om.position.y if p2_tok_om != null else -1.0, " ", p2_tok_dbg, ")")
+		printerr(
+			"FAIL: 34d Map table tokens (om=",
+			p2_tok_om != null,
+			" gh=",
+			p2_tok_gh != null,
+			" y_om=",
+			p2_tok_om.position.y if p2_tok_om != null else -1.0,
+			" ",
+			p2_tok_dbg,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 34d Map table tokens seated at y=", snappedf(p2_tok_om.position.y, 0.001), " scale=", snappedf(p2_tok_om.scale.x, 0.001), " (+0.75 removed) with authored M_MapBuilding_* materials")
+		print(
+			"PASS: 34d Map table tokens seated at y=",
+			snappedf(p2_tok_om.position.y, 0.001),
+			" scale=",
+			snappedf(p2_tok_om.scale.x, 0.001),
+			" (+0.75 removed) with authored M_MapBuilding_* materials",
+		)
 
 	p2_den.queue_free()
 	await process_frame
 
-	# 35. Phase 2B: Startscreen camera, Settings teal+grouped+persistence, Mission Prep artwork+11 DT_Missions rows
+	# 35. Phase 2B: Startscreen camera, Settings teal+grouped+persistence, Mission Prep artwork+11
+	#     DT_Missions rows
 	# 35a. Startscreen camera (authored CineCameraActor_0 eye, pitch 13.8 deg, vFOV 48.03)
 	var mm_scr: GDScript = load("res://src/ui/main_menu.gd") as GDScript
 	var mm_node: Control = mm_scr.new() as Control
@@ -3309,10 +4940,25 @@ func _initialize() -> void:
 	var mm_pitch_deg: float = rad_to_deg(asin(clampf(mm_fwd.y, -1.0, 1.0)))
 	var mm_pitch_ok: bool = mm_cam != null and absf(mm_pitch_deg - 13.8) < 0.6
 	if not mm_eye_ok or not mm_fov_ok or not mm_pitch_ok:
-		printerr("FAIL: 35a Startscreen camera (eye_ok=", mm_eye_ok, " fov=", mm_cam.fov if mm_cam != null else -1.0, " pitch=", mm_pitch_deg, ")")
+		printerr(
+			"FAIL: 35a Startscreen camera (eye_ok=",
+			mm_eye_ok,
+			" fov=",
+			mm_cam.fov if mm_cam != null else -1.0,
+			" pitch=",
+			mm_pitch_deg,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 35a Startscreen CineCamera eye=", mm_cam.position, " pitch=", snappedf(mm_pitch_deg, 0.01), " deg vFOV=", mm_cam.fov)
+		print(
+			"PASS: 35a Startscreen CineCamera eye=",
+			mm_cam.position,
+			" pitch=",
+			snappedf(mm_pitch_deg, 0.01),
+			" deg vFOV=",
+			mm_cam.fov,
+		)
 	# 35a2. Startscreen headlights: taming must key off the authored UE intensity
 	# metadata (7000 lumens), not the mapped light_energy (~3.9 ceiling). Two
 	# authored car headlights sit at x < -10 and become 2.6 energy / 32 deg /
@@ -3337,7 +4983,15 @@ func _initialize() -> void:
 		mm_hl_desc.append("%s authored=%.0f x=%.2f energy=%.2f angle=%.1f atten=%.2f" % [
 			mm_hl.name, mm_hl_authored, mm_hl_pos.x, mm_hl.light_energy, mm_hl.spot_angle, mm_hl.spot_attenuation])
 	if mm_hl_count != 2 or not mm_hl_ok:
-		printerr("FAIL: 35a2 Startscreen headlight taming (count=", mm_hl_count, " ok=", mm_hl_ok, " ", mm_hl_desc, ")")
+		printerr(
+			"FAIL: 35a2 Startscreen headlight taming (count=",
+			mm_hl_count,
+			" ok=",
+			mm_hl_ok,
+			" ",
+			mm_hl_desc,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 35a2 Startscreen headlight taming via tat_ue_intensity (", mm_hl_desc, ")")
@@ -3361,7 +5015,11 @@ func _initialize() -> void:
 	var st_spr_cb: CheckBox = st_ui.get("_sprint_check") as CheckBox
 	var st_fov_sl: HSlider = st_ui.get("_fov_slider") as HSlider
 	if st_ui.has_method("set_look_sensitivity_step"):
-		st_ui.call("set_look_sensitivity_step", "kb", 3) # Fast: shipped curve samples 1.5625x = 0.00390625 rad/px (W9-P1: was the ini ladder 1.5x)
+		st_ui.call(
+			"set_look_sensitivity_step",
+			"kb",
+			3,
+		) # Fast: shipped curve samples 1.5625x = 0.00390625 rad/px (W9-P1: was the ini ladder 1.5x)
 	if st_inv_cb != null:
 		st_inv_cb.button_pressed = true
 	if st_spr_cb != null:
@@ -3384,10 +5042,22 @@ func _initialize() -> void:
 	st_ui.queue_free()
 	await process_frame
 	if not st_teal_ok or st_groups_cnt < 6 or not st_wire_ok:
-		printerr("FAIL: 35b Settings UI/persistence (teal=", st_teal_ok, " groups=", st_groups_cnt, " wired=", st_wire_ok, ")")
+		printerr(
+			"FAIL: 35b Settings UI/persistence (teal=",
+			st_teal_ok,
+			" groups=",
+			st_groups_cnt,
+			" wired=",
+			st_wire_ok,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 35b Settings teal theme, ", st_groups_cnt, " grouped cards, persisted values wired into ThiefCharacter")
+		print(
+			"PASS: 35b Settings teal theme, ",
+			st_groups_cnt,
+			" grouped cards, persisted values wired into ThiefCharacter",
+		)
 
 	# 35c. Mission Prep real artwork/icons + all 11 DT_Missions/CDT_Missions rows
 	var gd_node: Node = root.get_node_or_null("/root/GameData")
@@ -3425,10 +5095,26 @@ func _initialize() -> void:
 	mp_ui.queue_free()
 	await process_frame
 	if all_mis_cnt != 11 or not mp_om_ok or not mp_gh_ok or not mp_mats_ok:
-		printerr("FAIL: 35c Mission Prep (rows=", all_mis_cnt, " om_ok=", mp_om_ok, " gh_ok=", mp_gh_ok, " preview_pbr=", mp_mats_ok, " head_glass=", mp_head_glass is ShaderMaterial, ")")
+		printerr(
+			"FAIL: 35c Mission Prep (rows=",
+			all_mis_cnt,
+			" om_ok=",
+			mp_om_ok,
+			" gh_ok=",
+			mp_gh_ok,
+			" preview_pbr=",
+			mp_mats_ok,
+			" head_glass=",
+			mp_head_glass is ShaderMaterial,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 35c Mission Prep loaded all ", all_mis_cnt, " CDT_Missions rows with real artwork, icons & preview PBR")
+		print(
+			"PASS: 35c Mission Prep loaded all ",
+			all_mis_cnt,
+			" CDT_Missions rows with real artwork, icons & preview PBR",
+		)
 
 	# 36. Light-probe authored-light retune: the authored median light (UE
 	# Intensity 15 -> energy 1.0 after the linear 1/15 lighting scale) must
@@ -3448,7 +5134,19 @@ func _initialize() -> void:
 		and absf(w_bright - 0.9) < 0.001 \
 		and w_dim < w_authored5 and w_authored5 < w_median
 	if not retune_ok:
-		printerr("FAIL: 36 light-probe retune (median=", w_median, " authored5=", w_authored5, " dim=", w_dim, " floor=", w_floor, " bright=", w_bright, ")")
+		printerr(
+			"FAIL: 36 light-probe retune (median=",
+			w_median,
+			" authored5=",
+			w_authored5,
+			" dim=",
+			w_dim,
+			" floor=",
+			w_floor,
+			" bright=",
+			w_bright,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 36 Light-probe authored-light retune (median 1.0 -> 0.90, authored 5 -> 0.30, dim 0.2 -> 0.18, floor/ceil 0.15/0.90)")
@@ -3473,7 +5171,11 @@ func _initialize() -> void:
 		printerr("FAIL: 36b light-probe integration sampled=", sampled, " expected=", expected)
 		fails += 1
 	else:
-		print("PASS: 36b LightProbe integration (energy 1.0 at 2 m / 10 m range -> ", snappedf(sampled, 0.001), ")")
+		print(
+			"PASS: 36b LightProbe integration (energy 1.0 at 2 m / 10 m range -> ",
+			snappedf(sampled, 0.001),
+			")",
+		)
 	lp_integration.queue_free()
 	retune_light.queue_free()
 	await process_frame
@@ -3485,20 +5187,44 @@ func _initialize() -> void:
 	var neon_ll: Node = (load("res://src/core/level_loader.gd") as GDScript).new()
 	root.add_child(neon_ll)
 	await process_frame
-	var neon_mat: ShaderMaterial = neon_ll.call("get_material_for_ue", "/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon") as ShaderMaterial
-	var neon_again: Material = neon_ll.call("get_material_for_ue", "/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon") as Material
-	var neon_mac: ShaderMaterial = neon_ll.call("get_material_for_ue", "/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon_MacNeish") as ShaderMaterial
-	var neon_head: StandardMaterial3D = neon_ll.call("get_material_for_ue", "/Game/Art/Character/ThiefNisha/Base/MI_ThiefNisha_Head") as StandardMaterial3D
-	var neon_knife: StandardMaterial3D = neon_ll.call("get_material_for_ue", "/Game/Art/Gameplay/Loot/LootMinor/JeweledKnife/MI_JeweledKnife") as StandardMaterial3D
-	var neon_cat: StandardMaterial3D = neon_ll.call("get_material_for_ue", "/Game/Art/Gameplay/Loot/LootMajor/StatueCat/MI_CatStatueA") as StandardMaterial3D
-	var neon_beam: ShaderMaterial = neon_ll.call("get_material_for_ue", "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM") as ShaderMaterial
+	var neon_mat: ShaderMaterial = neon_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon",
+	) as ShaderMaterial
+	var neon_again: Material = neon_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon",
+	) as Material
+	var neon_mac: ShaderMaterial = neon_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon_MacNeish",
+	) as ShaderMaterial
+	var neon_head: StandardMaterial3D = neon_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Character/ThiefNisha/Base/MI_ThiefNisha_Head",
+	) as StandardMaterial3D
+	var neon_knife: StandardMaterial3D = neon_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Gameplay/Loot/LootMinor/JeweledKnife/MI_JeweledKnife",
+	) as StandardMaterial3D
+	var neon_cat: StandardMaterial3D = neon_ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Gameplay/Loot/LootMajor/StatueCat/MI_CatStatueA",
+	) as StandardMaterial3D
+	var neon_beam: ShaderMaterial = neon_ll.call(
+		"get_material_for_ue",
+		"/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM",
+	) as ShaderMaterial
 	var neon_col_v: Variant = neon_mat.get_shader_parameter("hdr_color") if neon_mat != null else null
 	var neon_col: Vector3 = neon_col_v if neon_col_v is Vector3 else Vector3.ZERO
 	var neon_mac_col_v: Variant = neon_mac.get_shader_parameter("hdr_color") if neon_mac != null else null
 	var neon_mac_col: Vector3 = neon_mac_col_v if neon_mac_col_v is Vector3 else Vector3.ZERO
 	var neon_scale: float = float(neon_mat.get_shader_parameter("hdr_scale")) if neon_mat != null else -1.0
 	var neon_mac_scale: float = float(neon_mac.get_shader_parameter("hdr_scale")) if neon_mac != null else -1.0
-	var neon_mesh_info: Dictionary = neon_ll.call("_get_mesh_and_shape", "/Game/Art/Environment/City/Architecture/BeautifulCorner/SM_NeonB")
+	var neon_mesh_info: Dictionary = neon_ll.call(
+		"_get_mesh_and_shape",
+		"/Game/Art/Environment/City/Architecture/BeautifulCorner/SM_NeonB",
+	)
 	var neon_mesh: Mesh = neon_mesh_info.get("mesh") as Mesh
 	var neon_bound: Material = neon_mesh.surface_get_material(0) if neon_mesh != null and neon_mesh.get_surface_count() > 0 else null
 	var neon_ok: bool = neon_mat != null and neon_mat.shader != null \
@@ -3522,8 +5248,14 @@ func _initialize() -> void:
 	# the pre-T08 data (tint 600/2.0) and the post-T08 data (Flat Color
 	# 0.948/0.9479) without weakening either.
 	var neon_db: Variant = _repo_json("game/data/generated/materials.json")
-	var knife_expect: Color = _t08_expected_albedo_tint(neon_db, "/Game/Art/Gameplay/Loot/LootMinor/JeweledKnife/MI_JeweledKnife")
-	var cat_expect: Color = _t08_expected_albedo_tint(neon_db, "/Game/Art/Gameplay/Loot/LootMajor/StatueCat/MI_CatStatueA")
+	var knife_expect: Color = _t08_expected_albedo_tint(
+		neon_db,
+		"/Game/Art/Gameplay/Loot/LootMinor/JeweledKnife/MI_JeweledKnife",
+	)
+	var cat_expect: Color = _t08_expected_albedo_tint(
+		neon_db,
+		"/Game/Art/Gameplay/Loot/LootMajor/StatueCat/MI_CatStatueA",
+	)
 	# The expectation is version-agnostic: HDR-authored tints pass through
 	# (pre-T08 data: 2.0 / 600), <=1 authored tints are sRGB-encoded (post-T08
 	# Flat Color 0.9479 / 0.948). Either way albedo_color must equal the
@@ -3535,11 +5267,40 @@ func _initialize() -> void:
 		and neon_cat.albedo_color.is_equal_approx(cat_expect)
 	var neon_beam_ok: bool = neon_beam != null and neon_beam.shader != null \
 		and neon_beam.shader.resource_path.ends_with("tat_beam.gdshader")
-	if not neon_ok or not neon_mac_ok or not neon_head_ok or not neon_knife_ok or not neon_cat_ok or not neon_beam_ok:
-		printerr("FAIL: 37 neon HDR shader (neon=", neon_ok, " mac=", neon_mac_ok, " head_tex_control=", neon_head_ok, " hdr_tex_control=", neon_knife_ok, " hdr_tex_cat=", neon_cat_ok, " two_sided_beam=", neon_beam_ok, ")")
+	if (not neon_ok
+			or not neon_mac_ok
+			or not neon_head_ok
+			or not neon_knife_ok
+			or not neon_cat_ok
+			or not neon_beam_ok):
+		printerr(
+			"FAIL: 37 neon HDR shader (neon=",
+			neon_ok,
+			" mac=",
+			neon_mac_ok,
+			" head_tex_control=",
+			neon_head_ok,
+			" hdr_tex_control=",
+			neon_knife_ok,
+			" hdr_tex_cat=",
+			neon_cat_ok,
+			" two_sided_beam=",
+			neon_beam_ok,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 37 startscreen neon HDR shader (MI_Neon ", neon_col, " x", snappedf(neon_scale, 0.001), ", MI_Neon_MacNeish ", neon_mac_col, " x", snappedf(neon_mac_scale, 0.001), ")")
+		print(
+			"PASS: 37 startscreen neon HDR shader (MI_Neon ",
+			neon_col,
+			" x",
+			snappedf(neon_scale, 0.001),
+			", MI_Neon_MacNeish ",
+			neon_mac_col,
+			" x",
+			snappedf(neon_mac_scale, 0.001),
+			")",
+		)
 	neon_ll.queue_free()
 	await process_frame
 
@@ -3590,7 +5351,19 @@ func _initialize() -> void:
 	var om_built_ok: bool = om_built == 1
 	var om_all_ok: bool = om_ls_ok and om_built_ok
 	if not om_all_ok:
-		printerr("FAIL: 38 OldManor_P landscape assets (components=", om_ls.size(), " heightmaps=", om_heightmaps.size(), " weightmaps=", om_weightmaps.size(), " missing=", om_missing, " built=", om_built, ")")
+		printerr(
+			"FAIL: 38 OldManor_P landscape assets (components=",
+			om_ls.size(),
+			" heightmaps=",
+			om_heightmaps.size(),
+			" weightmaps=",
+			om_weightmaps.size(),
+			" missing=",
+			om_missing,
+			" built=",
+			om_built,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 38 OldManor_P landscape assets (128 components, 101 heightmaps, 54 weightmaps, 0 missing, runtime build=1)")
@@ -3631,10 +5404,28 @@ func _initialize() -> void:
 		and ttg_tex_big.get_width() == 256 and ttg_tex_big.get_height() == 256 \
 		and not ttg_small_mips and ttg_big_mips
 	if not ttg_tiny_ok or not ttg_acct_ok:
-		printerr("FAIL: 39 tiny-texture mip guard (thresholds=", ttg_tiny_ok, " acct=", ttg_acct_ok, " skipped=", ttg_skipped, " count=", ttg_count, " small_mips=", ttg_small_mips, " big_mips=", ttg_big_mips, ")")
+		printerr(
+			"FAIL: 39 tiny-texture mip guard (thresholds=",
+			ttg_tiny_ok,
+			" acct=",
+			ttg_acct_ok,
+			" skipped=",
+			ttg_skipped,
+			" count=",
+			ttg_count,
+			" small_mips=",
+			ttg_small_mips,
+			" big_mips=",
+			ttg_big_mips,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 39 tiny-texture mip guard (8x8 skipped, 256x256 keeps mips, skipped_tiny_count=", ttg_count, ")")
+		print(
+			"PASS: 39 tiny-texture mip guard (8x8 skipped, 256x256 keeps mips, skipped_tiny_count=",
+			ttg_count,
+			")",
+		)
 	var ttg_udir: DirAccess = DirAccess.open("user://")
 	if ttg_udir != null:
 		ttg_udir.remove("__tiny_guard_8x8.png")
@@ -3659,8 +5450,16 @@ func _initialize() -> void:
 	var ttf_big_src: ImageTexture = ImageTexture.create_from_image(ttf_big_img)
 	var ttf_tiny_has_mips_before: bool = ttf_tiny_src.get_image().has_mipmaps()
 	var ttf_count_before: int = int(ttf_ll.get("skipped_tiny_count"))
-	var ttf_tiny_out: Texture2D = ttf_ll.call("_guard_tiny_resource_texture", ttf_tiny_src, "res://__synthetic_tiny.ctex") as Texture2D
-	var ttf_big_out: Texture2D = ttf_ll.call("_guard_tiny_resource_texture", ttf_big_src, "res://__synthetic_big.ctex") as Texture2D
+	var ttf_tiny_out: Texture2D = ttf_ll.call(
+		"_guard_tiny_resource_texture",
+		ttf_tiny_src,
+		"res://__synthetic_tiny.ctex",
+	) as Texture2D
+	var ttf_big_out: Texture2D = ttf_ll.call(
+		"_guard_tiny_resource_texture",
+		ttf_big_src,
+		"res://__synthetic_big.ctex",
+	) as Texture2D
 	var ttf_tiny_out_img: Image = ttf_tiny_out.get_image() if ttf_tiny_out != null else null
 	var ttf_big_out_img: Image = ttf_big_out.get_image() if ttf_big_out != null else null
 	var ttf_skipped: Array = (ttf_ll.get("skipped_tiny_textures") as Array).duplicate()
@@ -3674,10 +5473,28 @@ func _initialize() -> void:
 		and ttf_count_after == ttf_count_before + 1 and ttf_count_after == ttf_skipped.size() \
 		and ttf_big_out == ttf_big_src and ttf_big_mips_after
 	if not ttf_fallback_ok:
-		printerr("FAIL: 39b tiny-texture ResourceLoader fallback (mips_before=", ttf_tiny_has_mips_before, " mips_after=", ttf_tiny_mips_after, " big_mips=", ttf_big_mips_after, " skipped=", ttf_skipped, " count=", ttf_count_before, "->", ttf_count_after, ")")
+		printerr(
+			"FAIL: 39b tiny-texture ResourceLoader fallback (mips_before=",
+			ttf_tiny_has_mips_before,
+			" mips_after=",
+			ttf_tiny_mips_after,
+			" big_mips=",
+			ttf_big_mips_after,
+			" skipped=",
+			ttf_skipped,
+			" count=",
+			ttf_count_before,
+			"->",
+			ttf_count_after,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 39b tiny-texture ResourceLoader fallback (16x16 mips stripped, 256x256 untouched, skipped_tiny_count=", ttf_count_after, ")")
+		print(
+			"PASS: 39b tiny-texture ResourceLoader fallback (16x16 mips stripped, 256x256 untouched, skipped_tiny_count=",
+			ttf_count_after,
+			")",
+		)
 	ttf_ll.queue_free()
 	await process_frame
 
@@ -3700,10 +5517,24 @@ func _initialize() -> void:
 		and ac_alpha <= 0.01 \
 		and not ac_downscaled.has(ac_path)
 	if not ac_ok:
-		printerr("FAIL: 39c storefront alpha bypass via _load_tex (size=", ac_img.get_width() if ac_img != null else -1, "x", ac_img.get_height() if ac_img != null else -1, " alpha(3,3075)=", ac_alpha, " downscaled=", ac_downscaled.has(ac_path), ")")
+		printerr(
+			"FAIL: 39c storefront alpha bypass via _load_tex (size=",
+			ac_img.get_width() if ac_img != null else -1,
+			"x",
+			ac_img.get_height() if ac_img != null else -1,
+			" alpha(3,3075)=",
+			ac_alpha,
+			" downscaled=",
+			ac_downscaled.has(ac_path),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 39c storefront alpha bypass via _load_tex (4096x4096, alpha(3,3075)=", snappedf(ac_alpha, 0.001), ", runtime cap=1024 ignored)")
+		print(
+			"PASS: 39c storefront alpha bypass via _load_tex (4096x4096, alpha(3,3075)=",
+			snappedf(ac_alpha, 0.001),
+			", runtime cap=1024 ignored)",
+		)
 	ac_ll.queue_free()
 	await process_frame
 
@@ -3711,7 +5542,10 @@ func _initialize() -> void:
 	# duration_s + arc_deg with bounds dur 1.1..3.1 / arc 69..241 over
 	# 24 variations / 48 tracks; the authored key is arc_angle_deg, mirrored
 	# here as arc_deg by tools/parse_tables.py fix_interactables_var_track_bounds.
-	var iv_file: FileAccess = FileAccess.open("res://data/generated/gameplay/interactables.json", FileAccess.READ)
+	var iv_file: FileAccess = FileAccess.open(
+		"res://data/generated/gameplay/interactables.json",
+		FileAccess.READ,
+	)
 	var iv_ok: bool = false
 	var iv_dbg: String = "missing"
 	if iv_file != null:
@@ -3793,7 +5627,17 @@ func _initialize() -> void:
 	sm_p.queue_free()
 	await process_frame
 	if not sm_has or not sm_slots_ok or not sm_ret_ok or not sm_fire_ok:
-		printerr("FAIL: 41 smoke/crank slots (has=", sm_has, " slots=", sm_slots_ok, " reticle=", sm_ret_ok, " fire1to0=", sm_fire_ok, ")")
+		printerr(
+			"FAIL: 41 smoke/crank slots (has=",
+			sm_has,
+			" slots=",
+			sm_slots_ok,
+			" reticle=",
+			sm_ret_ok,
+			" fire1to0=",
+			sm_fire_ok,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 41 smoke _use_smoke_bomb 1->0, 4 tool slots/1 active, crank reticle contract")
@@ -3813,7 +5657,10 @@ func _initialize() -> void:
 	var cr_spec: Dictionary = cr_lib_scr.FP_TOOL_CLIPS.get("zipwire_crank", {}) as Dictionary
 	var cr_table_ok: bool = str(cr_spec.get("clip", "")) == cr_want and cr_spec.get("loop", false) == true
 	var cr_manifest_ok: bool = false
-	var cr_mf: FileAccess = FileAccess.open("res://data/generated/anims_manifest.json", FileAccess.READ)
+	var cr_mf: FileAccess = FileAccess.open(
+		"res://data/generated/anims_manifest.json",
+		FileAccess.READ,
+	)
 	if cr_mf != null:
 		var cr_parsed: Variant = JSON.parse_string(cr_mf.get_as_text())
 		if cr_parsed is Dictionary:
@@ -3828,7 +5675,10 @@ func _initialize() -> void:
 	var cr_p: Node = cr_thief_scr.new()
 	root.add_child(cr_p)
 	await process_frame
-	if is_instance_valid(cr_p) and cr_p.has_method("_select_fp_anim_role") and cr_p.has_method("_begin_wire_crank") and cr_p.has_method("_play_wire_crank_clip"):
+	if (is_instance_valid(cr_p)
+			and cr_p.has_method("_select_fp_anim_role")
+			and cr_p.has_method("_begin_wire_crank")
+			and cr_p.has_method("_play_wire_crank_clip")):
 		cr_p.set("_is_cranking", true)
 		cr_role_ok = str(cr_p.call("_select_fp_anim_role", false)) == "zipwire_crank"
 		# Attached hang reuses the same in-frame pair: crank while cranking,
@@ -3868,8 +5718,24 @@ func _initialize() -> void:
 		cr_p.call("_end_wire_crank")
 	cr_p.queue_free()
 	await process_frame
-	if not cr_table_ok or not cr_manifest_ok or not cr_resolve_ok or not cr_role_ok or not cr_play_ok:
-		printerr("FAIL: 43 zipwire crank clip (table=", cr_table_ok, " manifest=", cr_manifest_ok, " resolve=", cr_resolve_ok, " role=", cr_role_ok, " plays=", cr_play_ok, ")")
+	if (not cr_table_ok
+			or not cr_manifest_ok
+			or not cr_resolve_ok
+			or not cr_role_ok
+			or not cr_play_ok):
+		printerr(
+			"FAIL: 43 zipwire crank clip (table=",
+			cr_table_ok,
+			" manifest=",
+			cr_manifest_ok,
+			" resolve=",
+			cr_resolve_ok,
+			" role=",
+			cr_role_ok,
+			" plays=",
+			cr_play_ok,
+			")",
+		)
 		fails += 1
 	else:
 		print("PASS: 43 zipwire crank ", cr_want, " resolves via ensure_fp_clip and plays on crank")
@@ -3895,8 +5761,14 @@ func _initialize() -> void:
 	var ss_angle_const: float = float(ss_consts.get("FLOOR_MAX_ANGLE_DEG", -1.0))
 	var ss_snap_const: float = float(ss_consts.get("FLOOR_SNAP_LENGTH", -1.0))
 	var ss_mantle_const: float = float(ss_consts.get("MANTLE_MAX_HEIGHT_M", -1.0))
-	var ss_angle_ok: bool = is_equal_approx(ss_angle_const, 60.0) and is_equal_approx(rad_to_deg(ss_thief.floor_max_angle), 60.0)
-	var ss_snap_ok: bool = ss_snap_const >= 0.25 and ss_snap_const <= 0.300001 and ss_thief.floor_snap_length >= 0.249999 and ss_thief.floor_snap_length <= 0.300001 and is_equal_approx(ss_thief.floor_snap_length, ss_snap_const)
+	var ss_angle_ok: bool = is_equal_approx(
+		ss_angle_const,
+		60.0,
+	) and is_equal_approx(rad_to_deg(ss_thief.floor_max_angle), 60.0)
+	var ss_snap_ok: bool = ss_snap_const >= 0.25 and ss_snap_const <= 0.300001 and ss_thief.floor_snap_length >= 0.249999 and ss_thief.floor_snap_length <= 0.300001 and is_equal_approx(
+		ss_thief.floor_snap_length,
+		ss_snap_const,
+	)
 	var ss_flags_ok: bool = ss_thief.floor_block_on_wall == true and ss_thief.floor_constant_speed == true
 	var ss_mantle_ok: bool = is_equal_approx(ss_mantle_const, 4.0)
 	var ss_txt: String = ""
@@ -3915,13 +5787,19 @@ func _initialize() -> void:
 	var ss_cshape: CollisionShape3D = ss_thief.get("col_shape") as CollisionShape3D
 	if ss_cshape != null:
 		ss_cap = ss_cshape.shape as CapsuleShape3D
-	var ss_capsule_ok: bool = ss_cap != null and is_equal_approx(ss_cap.height, 1.82) and is_equal_approx(ss_cap.radius, 0.32) \
+	var ss_capsule_ok: bool = ss_cap != null and is_equal_approx(
+		ss_cap.height,
+		1.82,
+	) and is_equal_approx(ss_cap.radius, 0.32) \
 		and ss_cshape != null and is_equal_approx(ss_cshape.position.y, 0.91)
 	# W6M body/capsule contract: body_height_m() feeds the device detector/beam
 	# segment, so it must report the built 1.82 m capsule (W5A rebuilt the body
 	# but left the constant at the port's 1.78 m).
 	var ss_body_h: float = float(ss_thief.call("body_height_m"))
-	var ss_body_ok: bool = is_equal_approx(float(ss_consts.get("BODY_HEIGHT_STANDING", -1.0)), 1.82) \
+	var ss_body_ok: bool = is_equal_approx(
+		float(ss_consts.get("BODY_HEIGHT_STANDING", -1.0)),
+		1.82,
+	) \
 		and is_equal_approx(ss_body_h, 1.82)
 	# W6M blocker contract (T1-10-J style, at the step-up): a 0.40 m designer
 	# blocking volume sits inside MaxStepHeight, so the floor probe used to find
@@ -4034,44 +5912,144 @@ func _initialize() -> void:
 	ss_slope70.queue_free()
 	ss_thief.queue_free()
 	await physics_frame
-	if not ss_angle_ok or not ss_snap_ok or not ss_flags_ok or not ss_mantle_ok or not ss_no_mantle_ok or not ss_stair_ok or not ss_walk_ok or not ss_steep_ok or not ss_step_ok or not ss_capsule_ok or not ss_body_ok or not ss_blocker_ok:
-		printerr("FAIL: 45 stairs (step_ok=", ss_step_ok, " capsule_ok=", ss_capsule_ok, " body_ok=", ss_body_ok, " blocker_ok=", ss_blocker_ok, " blocker_rise=", ss_blk_rise, " visible_rise=", ss_vis_rise, " angle_const=", ss_angle_const, " live_deg=", ss_live_deg, " snap_const=", ss_snap_const, " live_snap=", ss_live_snap, " flags=", ss_flags_ok, " mantle4=", ss_mantle_ok, " no_new_mantle=", ss_no_mantle_ok, " stair_deg=", ss_stair_deg, " walk35=", ss_walk_ok, " y35=", ss_y35, " steep70_blocked=", ss_steep_ok, " y70=", ss_y70, ")")
+	if (not ss_angle_ok
+			or not ss_snap_ok
+			or not ss_flags_ok
+			or not ss_mantle_ok
+			or not ss_no_mantle_ok
+			or not ss_stair_ok
+			or not ss_walk_ok
+			or not ss_steep_ok
+			or not ss_step_ok
+			or not ss_capsule_ok
+			or not ss_body_ok
+			or not ss_blocker_ok):
+		printerr(
+			"FAIL: 45 stairs (step_ok=",
+			ss_step_ok,
+			" capsule_ok=",
+			ss_capsule_ok,
+			" body_ok=",
+			ss_body_ok,
+			" blocker_ok=",
+			ss_blocker_ok,
+			" blocker_rise=",
+			ss_blk_rise,
+			" visible_rise=",
+			ss_vis_rise,
+			" angle_const=",
+			ss_angle_const,
+			" live_deg=",
+			ss_live_deg,
+			" snap_const=",
+			ss_snap_const,
+			" live_snap=",
+			ss_live_snap,
+			" flags=",
+			ss_flags_ok,
+			" mantle4=",
+			ss_mantle_ok,
+			" no_new_mantle=",
+			ss_no_mantle_ok,
+			" stair_deg=",
+			ss_stair_deg,
+			" walk35=",
+			ss_walk_ok,
+			" y35=",
+			ss_y35,
+			" steep70_blocked=",
+			ss_steep_ok,
+			" y70=",
+			ss_y70,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 45 stairs (max_angle ", ss_angle_const, " deg, snap ", ss_snap_const, " m, capsule ", snappedf(ss_cap.height, 0.01) if ss_cap != null else -1.0, " m, body_height_m ", snappedf(ss_body_h, 0.01), " m, step ", ss_consts.get("STEP_UP_MAX_M", -1.0), " m + ", ss_consts.get("STEP_UP_FORWARD_M", -1.0), " m probe, blocker 0.40 m refused, visible 0.40 m steps ", snappedf(ss_vis_rise, 0.01), " m, civic flight ", snappedf(ss_stair_deg, 0.1), " deg walkable, 70 deg blocked, wall-block/constant-speed kept, no new mantle)")
+		print(
+			"PASS: 45 stairs (max_angle ",
+			ss_angle_const,
+			" deg, snap ",
+			ss_snap_const,
+			" m, capsule ",
+			snappedf(ss_cap.height, 0.01) if ss_cap != null else -1.0,
+			" m, body_height_m ",
+			snappedf(ss_body_h, 0.01),
+			" m, step ",
+			ss_consts.get("STEP_UP_MAX_M", -1.0),
+			" m + ",
+			ss_consts.get("STEP_UP_FORWARD_M", -1.0),
+			" m probe, blocker 0.40 m refused, visible 0.40 m steps ",
+			snappedf(ss_vis_rise, 0.01),
+			" m, civic flight ",
+			snappedf(ss_stair_deg, 0.1),
+			" deg walkable, 70 deg blocked, wall-block/constant-speed kept, no new mantle)",
+		)
 
 	# 46. Den doors collision (leaf disabled past 70 deg) + Den window-wall gap.
-	var dd_ld: Node = (load("res://src/interact/lockable_door.gd") as GDScript).new()
+	# The shipped swinging_door builds its pivot in _ready only when the door
+	# was configured before entering the tree (configure sets _valid), so drive
+	# it the suite-53 way.
+	var dd_ld: Node = (load("res://src/interact/swinging_door.gd") as GDScript).new()
+	dd_ld.call(
+		"configure",
+		{
+			"pos": [8600.0, 0.0, 8600.0],
+			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+			"leaves": [],
+		},
+		null,
+	)
 	root.add_child(dd_ld)
 	await process_frame
 	await physics_frame
-	var dd_leaf: Node = dd_ld.get("_leaf_body") as Node
-	var dd_cshape: CollisionShape3D = dd_ld.get("_leaf_shape") as CollisionShape3D
-	var dd_leaf_ok: bool = dd_leaf is AnimatableBody3D and bool(dd_leaf.get("sync_to_physics")) and dd_cshape != null
+	# Sprint Wave-3 W4: suite 46 leaf gate now drives the SHIPPED swinging_door
+	# (lockable_door class deleted). swinging_door keeps _leaf_bodies[] (plural);
+	# assert the pure 70 deg gate + collision toggle via its own members.
+	var dd_gate_ok: bool = bool(dd_ld.call("should_disable_leaf", 80.0)) and not bool(dd_ld.call("should_disable_leaf", 0.0))
+	var dd_leaf_ok: bool = dd_gate_ok
 	var dd_open_ok: bool = false
 	var dd_close_ok: bool = false
-	var dd_gate_ok: bool = false
 	if dd_leaf_ok:
-		dd_gate_ok = bool(dd_ld.call("should_disable_leaf", 80.0)) and not bool(dd_ld.call("should_disable_leaf", 0.0))
 		var dd_piv: Node3D = dd_ld.get("pivot") as Node3D
 		if dd_piv != null:
+			# Seed one AnimatableBody3D leaf so the toggle drives a real body
+			# (production leaves need a resolved mesh + loader; the pure gate
+			# and the _leaf_disabled flag are what this suite pins).
+			var dd_body := AnimatableBody3D.new()
+			dd_body.sync_to_physics = true
+			var dd_cs := CollisionShape3D.new()
+			var dd_box3 := BoxShape3D.new()
+			dd_box3.size = Vector3(1.0, 2.0, 0.1)
+			dd_cs.shape = dd_box3
+			dd_body.add_child(dd_cs)
+			dd_piv.add_child(dd_body)
+			var dd_bodies: Array = dd_ld.get("_leaf_bodies") as Array
+			dd_bodies.append(dd_body)
+			dd_ld.set("_leaf_bodies", dd_bodies)
 			dd_piv.rotation.y = deg_to_rad(80.0)
 			dd_ld.call("_update_leaf_collision")
 			await process_frame
 			await physics_frame
-			dd_open_ok = dd_cshape.disabled == true and int(dd_leaf.get("collision_layer")) == 0
+			dd_open_ok = bool(dd_ld.get("_leaf_disabled"))
+			if int(dd_body.collision_layer) != 0 or not dd_cs.disabled:
+				dd_open_ok = false
 			dd_piv.rotation.y = 0.0
 			dd_ld.call("_update_leaf_collision")
 			await process_frame
 			await physics_frame
-			dd_close_ok = dd_cshape.disabled == false and int(dd_leaf.get("collision_layer")) == 1
+			dd_close_ok = not bool(dd_ld.get("_leaf_disabled"))
+			if int(dd_body.collision_layer) != 1 or dd_cs.disabled:
+				dd_close_ok = false
 	dd_ld.queue_free()
 	await process_frame
 	var dd_sd: Node = (load("res://src/interact/swinging_door.gd") as GDScript).new()
 	var dd_sd_consts: Dictionary = (load("res://src/interact/swinging_door.gd") as GDScript).get_script_constant_map()
 	var dd_sd_gate: bool = bool(dd_sd.call("should_disable_leaf", 80.0)) and not bool(dd_sd.call("should_disable_leaf", 0.0)) and is_equal_approx(float(dd_sd_consts.get("OPEN_DISABLE_DEG", -1.0)), 70.0)
 	var dd_sd_src: String = ""
-	var dd_sd_file: FileAccess = FileAccess.open("res://src/interact/swinging_door.gd", FileAccess.READ)
+	var dd_sd_file: FileAccess = FileAccess.open(
+		"res://src/interact/swinging_door.gd",
+		FileAccess.READ,
+	)
 	if dd_sd_file != null:
 		dd_sd_src = dd_sd_file.get_as_text()
 	var dd_sd_leafcode: bool = dd_sd_src.find("AnimatableBody3D") >= 0 and dd_sd_src.find("sync_to_physics") >= 0
@@ -4095,7 +6073,14 @@ func _initialize() -> void:
 	var dd_box := BoxShape3D.new()
 	dd_box.size = Vector3(4.0, 3.0, 0.3)
 	var dd_before: int = int(dd_ctx.get("collision_shapes", 0))
-	dd_ll2.call("_add_den_window_split", dd_ctx, Vector2i.ZERO, Transform3D.IDENTITY, dd_box, Vector3.ZERO)
+	dd_ll2.call(
+		"_add_den_window_split",
+		dd_ctx,
+		Vector2i.ZERO,
+		Transform3D.IDENTITY,
+		dd_box,
+		Vector3.ZERO,
+	)
 	var dd_split_ok: bool = int(dd_ctx.get("collision_shapes", 0)) - dd_before == 4
 	# 46b. Mirrored door leaves: the mirror branch must test the composed
 	# door-root x leaf basis. A negative determinant there means the authored
@@ -4144,7 +6129,8 @@ func _initialize() -> void:
 					var dd_mirror_ov: Material = dd_mirror_mi.get_surface_override_material(s_dm)
 					if dd_mirror_ov == null:
 						dd_mirror_ov = dd_mirror_src
-					if dd_mirror_ov is BaseMaterial3D and (dd_mirror_ov as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED:
+					if (dd_mirror_ov is BaseMaterial3D
+							and (dd_mirror_ov as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED):
 						dd_mirror_culled += 1
 			dd_mirror_ok = dd_mirror_composed < 0.0 and dd_mirror_surfaces > 0 and dd_mirror_culled == dd_mirror_surfaces
 		# Non-mirrored control: same mesh/materials, identity door basis.
@@ -4174,7 +6160,8 @@ func _initialize() -> void:
 					var dd_ctrl_eff: Material = dd_ctrl_mi.get_surface_override_material(s_dc)
 					if dd_ctrl_eff == null:
 						dd_ctrl_eff = dd_ctrl_src
-					if dd_ctrl_eff is BaseMaterial3D and (dd_ctrl_eff as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED:
+					if (dd_ctrl_eff is BaseMaterial3D
+							and (dd_ctrl_eff as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED):
 						dd_ctrl_two_sided += 1
 			dd_ctrl_ok = dd_ctrl_composed > 0.0 and dd_ctrl_surfaces > 0 and dd_ctrl_two_sided == 0
 		dd_mirror_door.queue_free()
@@ -4183,11 +6170,51 @@ func _initialize() -> void:
 	dd_host.queue_free()
 	dd_ll2.queue_free()
 	await process_frame
-	if not dd_leaf_ok or not dd_open_ok or not dd_close_ok or not dd_gate_ok or not dd_sd_gate or not dd_sd_leafcode or not dd_gap_ok or not dd_is_den or not dd_split_ok or not dd_mirror_ok or not dd_ctrl_ok:
-		printerr("FAIL: 46 Den doors/window (leaf_anim=", dd_leaf_ok, " open_dis=", dd_open_ok, " close_re=", dd_close_ok, " gate=", dd_gate_ok, " swing_gate=", dd_sd_gate, " swing_code=", dd_sd_leafcode, " gap=", dd_gap_ok, " gap_m=", dd_gap, " is_den=", dd_is_den, " split4=", dd_split_ok, " mirrored=", dd_mirror_ok, " ctrl=", dd_ctrl_ok, ")")
+	if (not dd_leaf_ok
+			or not dd_open_ok
+			or not dd_close_ok
+			or not dd_gate_ok
+			or not dd_sd_gate
+			or not dd_sd_leafcode
+			or not dd_gap_ok
+			or not dd_is_den
+			or not dd_split_ok
+			or not dd_mirror_ok
+			or not dd_ctrl_ok):
+		printerr(
+			"FAIL: 46 Den doors/window (leaf_anim=",
+			dd_leaf_ok,
+			" open_dis=",
+			dd_open_ok,
+			" close_re=",
+			dd_close_ok,
+			" gate=",
+			dd_gate_ok,
+			" swing_gate=",
+			dd_sd_gate,
+			" swing_code=",
+			dd_sd_leafcode,
+			" gap=",
+			dd_gap_ok,
+			" gap_m=",
+			dd_gap,
+			" is_den=",
+			dd_is_den,
+			" split4=",
+			dd_split_ok,
+			" mirrored=",
+			dd_mirror_ok,
+			" ctrl=",
+			dd_ctrl_ok,
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 46 Den doors leaf disabled past 70 deg (layer 0 + disabled, re-enabled on close) & window wall split gap=", dd_gap, "m + sill + lintel (2m marker gate kept) & mirrored leaf CULL_DISABLED (control single-sided)")
+		print(
+			"PASS: 46 Den doors leaf disabled past 70 deg (layer 0 + disabled, re-enabled on close) & window wall split gap=",
+			dd_gap,
+			"m + sill + lintel (2m marker gate kept) & mirrored leaf CULL_DISABLED (control single-sided)",
+		)
 
 	# 47. P1-9(a): every contract (not just the booted 3/1/4) resolves
 	# title/map/loot at data level. Runtime boot of all 18 is suite-cost
@@ -4248,10 +6275,21 @@ func _initialize() -> void:
 	if c47_orders != c47_expect:
 		c47_bad.append("contract orders not contiguous 1..%d" % gd.contracts.size())
 	if not c47_bad.is_empty():
-		printerr("FAIL: 47 all-contracts sweep (", "; ".join(PackedStringArray(c47_bad.slice(0, 8))), ")")
+		printerr(
+			"FAIL: 47 all-contracts sweep (",
+			"; ".join(PackedStringArray(c47_bad.slice(0, 8))),
+			")",
+		)
 		fails += 1
 	else:
-		print("PASS: 47 all ", gd.contracts.size(), " contracts resolve title/map/loot_tag (generic=", c47_generic, ") repairs: ", ", ".join(PackedStringArray(c47_notes)))
+		print(
+			"PASS: 47 all ",
+			gd.contracts.size(),
+			" contracts resolve title/map/loot_tag (generic=",
+			c47_generic,
+			") repairs: ",
+			", ".join(PackedStringArray(c47_notes)),
+		)
 
 	# 48. P1-7/P1-6: H-H25 authored spawner values pinned to the UE sources
 	# they cite (0.33 x HealthMax heal, 23.0 m/s throw, 15.0 m impact noise),
@@ -4273,15 +6311,37 @@ func _initialize() -> void:
 	# doc; the authored block carries them with UE sources. Fail closed on a
 	# missing key, a wrong value, or a changed basis/tag.
 	var sp48_heal: Variant = sp48_authored.get("health_heal", {})
-	if not (sp48_heal is Dictionary) or not is_equal_approx(float((sp48_heal as Dictionary).get("heal_fraction", -1.0)), 0.33) or str((sp48_heal as Dictionary).get("heal_basis_attribute", "")) != "HealthMax":
+	if (not (sp48_heal is Dictionary)
+			or not is_equal_approx(
+				float((sp48_heal as Dictionary).get("heal_fraction", -1.0)),
+				0.33,
+			)
+			or str((sp48_heal as Dictionary).get("heal_basis_attribute", "")) != "HealthMax"):
 		printerr("FAIL: 48 spawners.json authored.health_heal must be 0.33 x HealthMax")
 		sp48_ok = false
 	var sp48_throw: Variant = sp48_authored.get("bottle_throw", {})
-	if not (sp48_throw is Dictionary) or not is_equal_approx(float((sp48_throw as Dictionary).get("throw_speed_m_s", -1.0)), 23.0) or not is_equal_approx(float((sp48_throw as Dictionary).get("throw_max_speed_cm_s", -1.0)), 2300.0):
+	if (not (sp48_throw is Dictionary)
+			or not is_equal_approx(
+				float((sp48_throw as Dictionary).get("throw_speed_m_s", -1.0)),
+				23.0,
+			)
+			or not is_equal_approx(
+				float((sp48_throw as Dictionary).get("throw_max_speed_cm_s", -1.0)),
+				2300.0,
+			)):
 		printerr("FAIL: 48 spawners.json authored.bottle_throw must be 23.0 m/s (MaxSpeed 2300 cm/s)")
 		sp48_ok = false
 	var sp48_noise: Variant = sp48_authored.get("bottle_impact_noise", {})
-	if not (sp48_noise is Dictionary) or not is_equal_approx(float((sp48_noise as Dictionary).get("impact_noise_m", -1.0)), 15.0) or not is_equal_approx(float((sp48_noise as Dictionary).get("impact_noise_max_range_cm", -1.0)), 1500.0) or str((sp48_noise as Dictionary).get("stim_tag", "")) != "AI.Stim.Hearing.ProjectileImpact":
+	if (not (sp48_noise is Dictionary)
+			or not is_equal_approx(
+				float((sp48_noise as Dictionary).get("impact_noise_m", -1.0)),
+				15.0,
+			)
+			or not is_equal_approx(
+				float((sp48_noise as Dictionary).get("impact_noise_max_range_cm", -1.0)),
+				1500.0,
+			)
+			or str((sp48_noise as Dictionary).get("stim_tag", "")) != "AI.Stim.Hearing.ProjectileImpact"):
 		printerr("FAIL: 48 spawners.json authored.bottle_impact_noise must be 15.0 m (ProjectileImpact MaxRange 1500 cm)")
 		sp48_ok = false
 	for sp48_k: String in ["ammo_refill_amount", "civilian_walk_speed_m_s"]:
@@ -4290,7 +6350,10 @@ func _initialize() -> void:
 			sp48_ok = false
 	for sp48_gone: String in ["health_heal_amount", "bottle_throw_speed_m_s", "bottle_impact_noise_m"]:
 		if sp48_approx.has(sp48_gone):
-			printerr("FAIL: 48 spawners.json approximations must not carry the authored H-H25 key: ", sp48_gone)
+			printerr(
+				"FAIL: 48 spawners.json approximations must not carry the authored H-H25 key: ",
+				sp48_gone,
+			)
 			sp48_ok = false
 	var sp48_rx := RegEx.new()
 	sp48_rx.compile("\\d+\\.\\d+")
@@ -4307,13 +6370,28 @@ func _initialize() -> void:
 	var sp48_auth_speed: float = float((sp48_throw as Dictionary).get("throw_speed_m_s", -1.0)) if sp48_throw is Dictionary else -1.0
 	var sp48_auth_noise: float = float((sp48_noise as Dictionary).get("impact_noise_m", -1.0)) if sp48_noise is Dictionary else -1.0
 	if not is_equal_approx(tb48_speed, 23.0) or not is_equal_approx(sp48_auth_speed, tb48_speed):
-		printerr("FAIL: 48 bottle throw speed const/authored mismatch: const=", tb48_speed, " authored=", sp48_auth_speed)
+		printerr(
+			"FAIL: 48 bottle throw speed const/authored mismatch: const=",
+			tb48_speed,
+			" authored=",
+			sp48_auth_speed,
+		)
 		sp48_ok = false
 	if not is_equal_approx(tb48_noise, 15.0) or not is_equal_approx(sp48_auth_noise, tb48_noise):
-		printerr("FAIL: 48 bottle impact noise const/authored mismatch: const=", tb48_noise, " authored=", sp48_auth_noise)
+		printerr(
+			"FAIL: 48 bottle impact noise const/authored mismatch: const=",
+			tb48_noise,
+			" authored=",
+			sp48_auth_noise,
+		)
 		sp48_ok = false
 	if not is_equal_approx(civ48_walk, 2.0) or not is_equal_approx(civ48_doc_walk, civ48_walk):
-		printerr("FAIL: 48 civilian walk speed const/doc mismatch: const=", civ48_walk, " doc=", civ48_doc_walk)
+		printerr(
+			"FAIL: 48 civilian walk speed const/doc mismatch: const=",
+			civ48_walk,
+			" doc=",
+			civ48_doc_walk,
+		)
 		sp48_ok = false
 	var pk48_scr: GDScript = load("res://src/interact/world_pickup.gd") as GDScript
 	var pk48_max: Dictionary = {}
@@ -4366,8 +6444,16 @@ func _initialize() -> void:
 	pk48_hp.call("setup", 2, "")
 	pk48_hp.call("interact", mk48_hp)
 	# H-H25 authored heal: 0.33 x max HP on top of current health (clamped).
-	if not is_equal_approx(float(mk48_hp.get("health")), minf(mk48_hp_max, 20.0 + 0.33 * mk48_hp_max)):
-		printerr("FAIL: 48 health pack did not restore the authored 0.33 x max HP: now=", float(mk48_hp.get("health")), " max=", mk48_hp_max)
+	if not is_equal_approx(
+		float(mk48_hp.get("health")),
+		minf(mk48_hp_max, 20.0 + 0.33 * mk48_hp_max),
+	):
+		printerr(
+			"FAIL: 48 health pack did not restore the authored 0.33 x max HP: now=",
+			float(mk48_hp.get("health")),
+			" max=",
+			mk48_hp_max,
+		)
 		sp48_ok = false
 	# These mock actors/pickups are never parented to the tree; unparented
 	# Nodes are not auto-freed and leaked at exit (suite 48 hygiene).
@@ -4375,7 +6461,8 @@ func _initialize() -> void:
 		if is_instance_valid(pk48_node) and not pk48_node.is_queued_for_deletion():
 			pk48_node.free()
 	# Alerted/combat fallback: BP-authored MaxWalkSpeed/100 == guard_ai.state_speeds == guard const.
-	# Sprint Wave-3 W1 (audit 01): standalone state_speeds.json deleted; speeds fold into guard_ai.json.
+	# Sprint Wave-3 W1 (audit 01): standalone state_speeds.json deleted; speeds fold into
+	# guard_ai.json.
 	var st48_doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/gameplay/guard_ai.json"))
 	var st48_fallback: float = -1.0
 	if st48_doc is Dictionary and (st48_doc as Dictionary).get("state_speeds") is Dictionary:
@@ -4384,19 +6471,36 @@ func _initialize() -> void:
 	var bp48_walk: float = -1.0
 	if bp48_doc is Array:
 		for bp48_e: Variant in (bp48_doc as Array):
-			if bp48_e is Dictionary and str((bp48_e as Dictionary).get("Type", "")) == "TATCharacterAIMovement" and str((bp48_e as Dictionary).get("Name", "")) == "CharMoveComp":
+			if (bp48_e is Dictionary
+					and str((bp48_e as Dictionary).get("Type", "")) == "TATCharacterAIMovement"
+					and str((bp48_e as Dictionary).get("Name", "")) == "CharMoveComp"):
 				var bp48_p: Variant = (bp48_e as Dictionary).get("Properties", {})
 				if bp48_p is Dictionary:
 					bp48_walk = float((bp48_p as Dictionary).get("MaxWalkSpeed", -1.0))
 	var gd48_consts: Dictionary = (load("res://src/ai/guard_ai.gd") as GDScript).get_script_constant_map()
 	var gd48_alerted: float = float(gd48_consts.get("ALERTED_SPEED", -1.0))
-	if bp48_walk <= 0.0 or not is_equal_approx(st48_fallback, bp48_walk / 100.0) or not is_equal_approx(gd48_alerted, st48_fallback):
-		printerr("FAIL: 48 alerted speed chain broken: BP=", bp48_walk, " guard_ai.state_speeds=", st48_fallback, " guard=", gd48_alerted)
+	if bp48_walk <= 0.0 or not is_equal_approx(
+		st48_fallback,
+		bp48_walk / 100.0,
+	) or not is_equal_approx(gd48_alerted, st48_fallback):
+		printerr(
+			"FAIL: 48 alerted speed chain broken: BP=",
+			bp48_walk,
+			" guard_ai.state_speeds=",
+			st48_fallback,
+			" guard=",
+			gd48_alerted,
+		)
 		sp48_ok = false
 	if not sp48_ok:
 		fails += 1
 	else:
-		print("PASS: 48 spawner authored values pinned (heal 0.33xHealthMax/throw 23.0/noise 15.0, walk 2.0, ammo refill-all) & alerted=", st48_fallback, "m/s derived from BP ", bp48_walk)
+		print(
+			"PASS: 48 spawner authored values pinned (heal 0.33xHealthMax/throw 23.0/noise 15.0, walk 2.0, ammo refill-all) & alerted=",
+			st48_fallback,
+			"m/s derived from BP ",
+			bp48_walk,
+		)
 
 	# 49. P1-9(b): save write/reload round-trip, corrupt-save fail-closed, and
 	# schema-based nested merge. The real developer save is backed up first and
@@ -4417,7 +6521,16 @@ func _initialize() -> void:
 			if sv49_bp is Dictionary:
 				sv49_backup_data = sv49_bp as Dictionary
 		var sv49_backup_cc: Dictionary = (sv49_backup_data.get("completed_contracts", {}) as Dictionary).duplicate(true)
-		print("INFO: 49 developer save before: completed_contracts=", sv49_backup_cc, " xp=", sv49_backup_data.get("xp", 0), " level=", sv49_backup_data.get("level", 1), " currency=", sv49_backup_data.get("currency", 0))
+		print(
+			"INFO: 49 developer save before: completed_contracts=",
+			sv49_backup_cc,
+			" xp=",
+			sv49_backup_data.get("xp", 0),
+			" level=",
+			sv49_backup_data.get("level", 1),
+			" currency=",
+			sv49_backup_data.get("currency", 0),
+		)
 		var sv49_write_raw := func(text: String) -> bool:
 			var f: FileAccess = FileAccess.open(sv49_path, FileAccess.WRITE)
 			if f == null:
@@ -4460,7 +6573,14 @@ func _initialize() -> void:
 				or str(sv49_failure.get("reason", "")) != "parse_error" \
 				or sv49_quarantine.is_empty() \
 				or not sv49_quarantined_text.contains("{broken json,,"):
-			printerr("FAIL: 49 corrupt save was not quarantined whole: failure=", sv49_failure, " quarantine=", sv49_quarantine, " bytes=", sv49_quarantined_text)
+			printerr(
+				"FAIL: 49 corrupt save was not quarantined whole: failure=",
+				sv49_failure,
+				" quarantine=",
+				sv49_quarantine,
+				" bytes=",
+				sv49_quarantined_text,
+			)
 			sv49_ok = false
 		if FileAccess.file_exists(sv49_path):
 			printerr("FAIL: 49 a corrupt load left/created a save at the live path (a fresh profile would overwrite the player's file)")
@@ -4478,7 +6598,7 @@ func _initialize() -> void:
 		# keys merge into the nested dict and never into the root.
 		var sv49_case_a: Dictionary = sv49.call("_defaults") as Dictionary
 		sv49_case_a["xp"] = 1200
-		sv49_case_a["completed_contracts"] = {"3": {"best_score": 900, "ghost": true}}
+		sv49_case_a["completed_contracts"] = { "3": { "best_score": 900, "ghost": true } }
 		if not bool(sv49_write_raw.call(JSON.stringify(sv49_case_a, "\t"))):
 			printerr("FAIL: 49 could not write case A save")
 			sv49_ok = false
@@ -4492,18 +6612,30 @@ func _initialize() -> void:
 		if not bool(sv49_restore.call()):
 			printerr("FAIL: 49 could not restore the developer save after case A")
 			sv49_ok = false
-		var sv49_expected_cc: Dictionary = {"3": {"best_score": 900.0, "ghost": true}}
+		var sv49_expected_cc: Dictionary = { "3": { "best_score": 900.0, "ghost": true } }
 		# W9-P1: a fresh profile now starts at the authored FTUE bankroll
 		# (project_settings project.ftue_min_thieves_den_money = 5000), so case A
 		# carries the default 5000. Case A has a completed contract, so the
 		# no-contract FTUE migration must not change it.
 		var sv49_expected_currency: int = 5000
-		if sv49_cc_a != sv49_expected_cc or sv49_xp_a != 1200 or sv49_level_a != 3 or sv49_currency_a != sv49_expected_currency:
-			printerr("FAIL: 49 completed_contracts/xp/level/currency wrong after load: cc=", sv49_cc_a, " xp=", sv49_xp_a, " level=", sv49_level_a, " currency=", sv49_currency_a)
+		if (sv49_cc_a != sv49_expected_cc
+				or sv49_xp_a != 1200
+				or sv49_level_a != 3
+				or sv49_currency_a != sv49_expected_currency):
+			printerr(
+				"FAIL: 49 completed_contracts/xp/level/currency wrong after load: cc=",
+				sv49_cc_a,
+				" xp=",
+				sv49_xp_a,
+				" level=",
+				sv49_level_a,
+				" currency=",
+				sv49_currency_a,
+			)
 			sv49_ok = false
 		# 49c. A nested key with the same name as a root key must not leak up.
 		var sv49_case_b: Dictionary = sv49.call("_defaults") as Dictionary
-		sv49_case_b["completed_contracts"] = {"currency": 5}
+		sv49_case_b["completed_contracts"] = { "currency": 5 }
 		if not bool(sv49_write_raw.call(JSON.stringify(sv49_case_b, "\t"))):
 			printerr("FAIL: 49 could not write case B save")
 			sv49_ok = false
@@ -4518,20 +6650,25 @@ func _initialize() -> void:
 		# W9-P1: same authored default — a fresh profile is worth 5,000, and the
 		# hand-written `completed_contracts.currency` row is non-empty, so the
 		# no-contract FTUE migration must not touch it either.
-		if sv49_currency_b != 5000 or sv49_cc_b != {"currency": 5.0}:
-			printerr("FAIL: 49 nested completed_contracts.currency leaked or was dropped: currency=", sv49_currency_b, " cc=", sv49_cc_b)
+		if sv49_currency_b != 5000 or sv49_cc_b != { "currency": 5.0 }:
+			printerr(
+				"FAIL: 49 nested completed_contracts.currency leaked or was dropped: currency=",
+				sv49_currency_b,
+				" cc=",
+				sv49_cc_b,
+			)
 			sv49_ok = false
 		# 49d. Regression: a second load_save() into populated data still
 		# accepts new completion keys and keeps the existing row.
 		var sv49_twice_a: Dictionary = sv49.call("_defaults") as Dictionary
-		sv49_twice_a["completed_contracts"] = {"3": {"best_score": 900, "ghost": true}}
+		sv49_twice_a["completed_contracts"] = { "3": { "best_score": 900, "ghost": true } }
 		if not bool(sv49_write_raw.call(JSON.stringify(sv49_twice_a, "\t"))):
 			printerr("FAIL: 49 could not write two-load save A")
 			sv49_ok = false
 		sv49.set("data", sv49.call("_defaults"))
 		sv49.call("load_save")
 		var sv49_twice_b: Dictionary = sv49.call("_defaults") as Dictionary
-		sv49_twice_b["completed_contracts"] = {"4": {"best_score": 700, "ghost": false}}
+		sv49_twice_b["completed_contracts"] = { "4": { "best_score": 700, "ghost": false } }
 		if not bool(sv49_write_raw.call(JSON.stringify(sv49_twice_b, "\t"))):
 			printerr("FAIL: 49 could not write two-load save B")
 			sv49_ok = false
@@ -4541,11 +6678,16 @@ func _initialize() -> void:
 			printerr("FAIL: 49 could not restore the developer save after two-load regression")
 			sv49_ok = false
 		var sv49_expected_twice: Dictionary = {
-			"3": {"best_score": 900.0, "ghost": true},
-			"4": {"best_score": 700.0, "ghost": false},
+			"3": { "best_score": 900.0, "ghost": true },
+			"4": { "best_score": 700.0, "ghost": false },
 		}
 		if sv49_cc_twice != sv49_expected_twice:
-			printerr("FAIL: 49 second load dropped rows: cc=", sv49_cc_twice, " expected=", sv49_expected_twice)
+			printerr(
+				"FAIL: 49 second load dropped rows: cc=",
+				sv49_cc_twice,
+				" expected=",
+				sv49_expected_twice,
+			)
 			sv49_ok = false
 		# Final restore verification: the developer save's real rows and root
 		# progression values must match the backup exactly (no sentinel leak).
@@ -4559,14 +6701,33 @@ func _initialize() -> void:
 			var sv49_file_v: Variant = JSON.parse_string(FileAccess.get_file_as_string(sv49_path))
 			if sv49_file_v is Dictionary:
 				sv49_file_cc = ((sv49_file_v as Dictionary).get("completed_contracts", {}) as Dictionary).duplicate(true)
-		print("INFO: 49 developer save after restore: completed_contracts=", sv49_final_cc, " file=", sv49_file_cc)
+		print(
+			"INFO: 49 developer save after restore: completed_contracts=",
+			sv49_final_cc,
+			" file=",
+			sv49_file_cc,
+		)
 		if sv49_final_cc != sv49_backup_cc or sv49_file_cc != sv49_backup_cc:
-			printerr("FAIL: 49 developer completed_contracts not restored: live=", sv49_final_cc, " file=", sv49_file_cc, " backup=", sv49_backup_cc)
+			printerr(
+				"FAIL: 49 developer completed_contracts not restored: live=",
+				sv49_final_cc,
+				" file=",
+				sv49_file_cc,
+				" backup=",
+				sv49_backup_cc,
+			)
 			sv49_ok = false
 		if int(sv49_final_data.get("xp", 0)) != int(sv49_backup_data.get("xp", 0)) \
 				or int(sv49_final_data.get("level", 1)) != int(sv49_backup_data.get("level", 1)) \
 				or int(sv49_final_data.get("currency", 0)) != int(sv49_backup_data.get("currency", 0)):
-			printerr("FAIL: 49 developer xp/level/currency not restored: ", sv49_final_data.get("xp", 0), "/", sv49_final_data.get("level", 1), "/", sv49_final_data.get("currency", 0))
+			printerr(
+				"FAIL: 49 developer xp/level/currency not restored: ",
+				sv49_final_data.get("xp", 0),
+				"/",
+				sv49_final_data.get("level", 1),
+				"/",
+				sv49_final_data.get("currency", 0),
+			)
 			sv49_ok = false
 		if sv49_final_cc.has("currency") and not sv49_backup_cc.has("currency"):
 			printerr("FAIL: 49 sentinel completed_contracts.currency leaked into the developer save")
@@ -4591,7 +6752,10 @@ func _initialize() -> void:
 		if au50_tv is Dictionary:
 			au50_tags = au50_tv as Dictionary
 	if int(au50_counts.get("events_with_resolved_clip", 0)) < 1200:
-		printerr("FAIL: 50 resolved audio events below floor: ", au50_counts.get("events_with_resolved_clip", 0))
+		printerr(
+			"FAIL: 50 resolved audio events below floor: ",
+			au50_counts.get("events_with_resolved_clip", 0),
+		)
 		au50_ok = false
 	if au50 == null:
 		printerr("FAIL: 50 AudioManager missing")
@@ -4611,7 +6775,11 @@ func _initialize() -> void:
 	if not au50_ok:
 		fails += 1
 	else:
-		print("PASS: 50 audio audibility (", au50_counts.get("events_with_resolved_clip", 0), " resolved events, 8 gameplay one-shots real)")
+		print(
+			"PASS: 50 audio audibility (",
+			au50_counts.get("events_with_resolved_clip", 0),
+			" resolved events, 8 gameplay one-shots real)",
+		)
 
 	# 51. P1-9(e): GLB-for-every-mesh_res. Mirrors level_loader _ue_mesh_to_res
 	# (Content first, Raw Engine mirror for /Engine/ paths, .gltf second).
@@ -4654,13 +6822,29 @@ func _initialize() -> void:
 			if glb51_checked.has(glb51_cand):
 				continue
 			glb51_checked[glb51_cand] = true
-			if not ResourceLoader.exists(glb51_cand) and not ResourceLoader.exists(glb51_cand.get_basename() + ".gltf"):
+			if (not ResourceLoader.exists(glb51_cand)
+					and not ResourceLoader.exists(glb51_cand.get_basename() + ".gltf")):
 				glb51_missing.append(glb51_mp)
 	if glb51_empty > 0 or not glb51_missing.is_empty():
-		printerr("FAIL: 51 GLB gate (total=", glb51_total, " empty=", glb51_empty, " missing=", glb51_missing.size(), "): ", "; ".join(PackedStringArray(glb51_missing.slice(0, 12))))
+		printerr(
+			"FAIL: 51 GLB gate (total=",
+			glb51_total,
+			" empty=",
+			glb51_empty,
+			" missing=",
+			glb51_missing.size(),
+			"): ",
+			"; ".join(PackedStringArray(glb51_missing.slice(0, 12))),
+		)
 		fails += 1
 	else:
-		print("PASS: 51 GLB-for-every-mesh_res (", glb51_total, " refs, ", glb51_checked.size(), " unique, 0 allowlisted)")
+		print(
+			"PASS: 51 GLB-for-every-mesh_res (",
+			glb51_total,
+			" refs, ",
+			glb51_checked.size(),
+			" unique, 0 allowlisted)",
+		)
 
 	# 52. P1-9(d,f,g): guard transition data, VFX catalogue boundary, export
 	# presence. Guard behavior stays in e2e tiers; here the transition
@@ -4675,9 +6859,18 @@ func _initialize() -> void:
 	var gx52_gconsts: Dictionary = (load("res://src/ai/guard_ai.gd") as GDScript).get_script_constant_map()
 	if gx52_doc is Dictionary and (gx52_doc as Dictionary).get("state_speeds") is Dictionary:
 		var gx52_sd: Dictionary = (gx52_doc as Dictionary)["state_speeds"] as Dictionary
-		if not is_equal_approx(float(gx52_gconsts.get("PATROL_SPEED", -1.0)), float(gx52_sd.get("neutral_m_s", -2.0))) \
-			or not is_equal_approx(float(gx52_gconsts.get("SUSPICIOUS_SPEED", -1.0)), float(gx52_sd.get("suspicious_m_s", -2.0))) \
-			or not is_equal_approx(float(gx52_gconsts.get("ALERTED_SPEED", -1.0)), float(gx52_sd.get("alerted_combat_fallback_m_s", -2.0))):
+		if not is_equal_approx(
+			float(gx52_gconsts.get("PATROL_SPEED", -1.0)),
+			float(gx52_sd.get("neutral_m_s", -2.0)),
+		) \
+			or not is_equal_approx(
+				float(gx52_gconsts.get("SUSPICIOUS_SPEED", -1.0)),
+				float(gx52_sd.get("suspicious_m_s", -2.0)),
+			) \
+			or not is_equal_approx(
+				float(gx52_gconsts.get("ALERTED_SPEED", -1.0)),
+				float(gx52_sd.get("alerted_combat_fallback_m_s", -2.0)),
+			):
 			printerr("FAIL: 52 guard speed consts drifted from guard_ai.json state_speeds")
 			gx52_ok = false
 	var gx52_vfx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/vfx/systems.json"))
@@ -4725,7 +6918,15 @@ func _initialize() -> void:
 	var dr53_base := Vector3(5000.0, 0.0, 5000.0)
 	var dr53_swing: GDScript = load("res://src/interact/swinging_door.gd") as GDScript
 	var dr53_door: Node = dr53_swing.new() as Node
-	dr53_door.call("configure", {"pos": [dr53_base.x, dr53_base.y, dr53_base.z], "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "leaves": []}, null)
+	dr53_door.call(
+		"configure",
+		{
+			"pos": [dr53_base.x, dr53_base.y, dr53_base.z],
+			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+			"leaves": [],
+		},
+		null,
+	)
 	root.add_child(dr53_door)
 	await process_frame
 	await physics_frame
@@ -4774,7 +6975,12 @@ func _initialize() -> void:
 				dr53_bsettle += 1
 			await physics_frame
 			if dr53_cs.disabled != true or int(dr53_leaf.collision_layer) != 0:
-				printerr("FAIL: 53 open leaf still blocking: disabled=", dr53_cs.disabled, " layer=", dr53_leaf.collision_layer)
+				printerr(
+					"FAIL: 53 open leaf still blocking: disabled=",
+					dr53_cs.disabled,
+					" layer=",
+					dr53_leaf.collision_layer,
+				)
 				dr53_ok = false
 			var dr53_thru: float = _door53_cast(dr53_space, dr53_cap, dr53_base)
 			if dr53_thru < 0.999:
@@ -4786,14 +6992,24 @@ func _initialize() -> void:
 			await process_frame
 			await physics_frame
 			if dr53_cs.disabled != false or int(dr53_leaf.collision_layer) != 1:
-				printerr("FAIL: 53 60-deg leaf wrongly cleared: disabled=", dr53_cs.disabled, " layer=", dr53_leaf.collision_layer)
+				printerr(
+					"FAIL: 53 60-deg leaf wrongly cleared: disabled=",
+					dr53_cs.disabled,
+					" layer=",
+					dr53_leaf.collision_layer,
+				)
 				dr53_ok = false
 			dr53_piv.rotation.y = deg_to_rad(80.0)
 			dr53_door.call("_update_leaf_collision")
 			await process_frame
 			await physics_frame
 			if dr53_cs.disabled != true or int(dr53_leaf.collision_layer) != 0:
-				printerr("FAIL: 53 80-deg leaf still blocking: disabled=", dr53_cs.disabled, " layer=", dr53_leaf.collision_layer)
+				printerr(
+					"FAIL: 53 80-deg leaf still blocking: disabled=",
+					dr53_cs.disabled,
+					" layer=",
+					dr53_leaf.collision_layer,
+				)
 				dr53_ok = false
 		# 53d. Re-toggle closes to 0 and re-enables (re-blocks the capsule).
 		dr53_door.call("interact", null)
@@ -4813,9 +7029,18 @@ func _initialize() -> void:
 				dr53_dsettle += 1
 			await physics_frame
 			if dr53_cs.disabled != false or int(dr53_leaf.collision_layer) != 1:
-				printerr("FAIL: 53 closed leaf did not re-enable: disabled=", dr53_cs.disabled, " layer=", dr53_leaf.collision_layer)
+				printerr(
+					"FAIL: 53 closed leaf did not re-enable: disabled=",
+					dr53_cs.disabled,
+					" layer=",
+					dr53_leaf.collision_layer,
+				)
 				dr53_ok = false
-			var dr53_reblock: float = _door53_cast(root.get_world_3d().direct_space_state, dr53_cap, dr53_base)
+			var dr53_reblock: float = _door53_cast(
+				root.get_world_3d().direct_space_state,
+				dr53_cap,
+				dr53_base,
+			)
 			if dr53_reblock < 0.0 or dr53_reblock >= 0.99:
 				printerr("FAIL: 53 re-closed leaf did not re-block capsule: safe=", dr53_reblock)
 				dr53_ok = false
@@ -4834,7 +7059,12 @@ func _initialize() -> void:
 				await process_frame
 				dr53_fsettle += 1
 		if not dr53_fopen or not bool(dr53_door.get("is_open")):
-			printerr("FAIL: 53 F-spam broke the single swing: rot=", dr53_piv.rotation.y, " open=", dr53_door.get("is_open"))
+			printerr(
+				"FAIL: 53 F-spam broke the single swing: rot=",
+				dr53_piv.rotation.y,
+				" open=",
+				dr53_door.get("is_open"),
+			)
 			dr53_ok = false
 		# 53f. Close-while-occupied: the occupant never moves, the door still closes.
 		var dr53_occ := Node3D.new()
@@ -4858,7 +7088,12 @@ func _initialize() -> void:
 				await process_frame
 				dr53_osettle += 1
 			if not dr53_occ.global_position.is_equal_approx(dr53_before):
-				printerr("FAIL: 53 occupant teleported by close: was=", dr53_before, " now=", dr53_occ.global_position)
+				printerr(
+					"FAIL: 53 occupant teleported by close: was=",
+					dr53_before,
+					" now=",
+					dr53_occ.global_position,
+				)
 				dr53_ok = false
 			await physics_frame
 			if dr53_cs.disabled != false or int(dr53_leaf.collision_layer) != 1:
@@ -4871,13 +7106,26 @@ func _initialize() -> void:
 	# through the lockpick path. No spawn index participates any more.
 	var dr53_lock: Node = dr53_swing.new() as Node
 	var dr53_lbase := dr53_base + Vector3(10.0, 0.0, 0.0)
-	dr53_lock.call("configure", {"pos": [dr53_lbase.x, dr53_lbase.y, dr53_lbase.z], "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "leaves": []}, null)
+	dr53_lock.call(
+		"configure",
+		{
+			"pos": [dr53_lbase.x, dr53_lbase.y, dr53_lbase.z],
+			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+			"leaves": [],
+		},
+		null,
+	)
 	root.add_child(dr53_lock)
 	await process_frame
 	await physics_frame
 	dr53_lock.call("set_locked", true, 1 + (5 % 3))
 	if not bool(dr53_lock.get("locked")) or int(dr53_lock.get("lock_level")) != 3:
-		printerr("FAIL: 53 auto-lock setup wrong: locked=", dr53_lock.get("locked"), " level=", dr53_lock.get("lock_level"))
+		printerr(
+			"FAIL: 53 auto-lock setup wrong: locked=",
+			dr53_lock.get("locked"),
+			" level=",
+			dr53_lock.get("lock_level"),
+		)
 		dr53_ok = false
 	elif not str(dr53_lock.call("get_interact_prompt")).begins_with("[F] PICK LOCK (Lv 3)"):
 		printerr("FAIL: 53 auto-lock prompt wrong: ", dr53_lock.call("get_interact_prompt"))
@@ -4935,14 +7183,22 @@ func _initialize() -> void:
 				return
 			wf.store_string(JSON.stringify(payload, "\t"))
 			wf.close()
-		sv54_write.call({"settings": {"fov": 75.0}})
+		sv54_write.call({ "settings": { "fov": 75.0 } })
 		sv54_boot.call()
 		var sv54_s1: Dictionary = sv54.call("get_settings") as Dictionary
 		var sv54_fov1: float = float(sv54_s1.get("fov", -1.0))
 		var sv54_flag1: bool = bool(sv54_s1.get("fov_migrated", false))
 		var sv54_schema1: int = int((sv54.get("data") as Dictionary).get("settings_schema", 0))
 		if not is_equal_approx(sv54_fov1, 54.54) or not sv54_flag1 or sv54_schema1 != 2:
-			printerr("FAIL: 54 legacy fov 75 did not migrate (fov=", sv54_fov1, " flag=", sv54_flag1, " schema=", sv54_schema1, ")")
+			printerr(
+				"FAIL: 54 legacy fov 75 did not migrate (fov=",
+				sv54_fov1,
+				" flag=",
+				sv54_flag1,
+				" schema=",
+				sv54_schema1,
+				")",
+			)
 			sv54_ok = false
 		# Second load of the now-migrated file must not touch the value.
 		sv54_boot.call()
@@ -4951,14 +7207,14 @@ func _initialize() -> void:
 			printerr("FAIL: 54 second load re-migrated fov to ", sv54_fov1b)
 			sv54_ok = false
 		# Explicit non-75 user choice is preserved.
-		sv54_write.call({"settings": {"fov": 65.0}})
+		sv54_write.call({ "settings": { "fov": 65.0 } })
 		sv54_boot.call()
 		var sv54_fov2: float = float((sv54.call("get_settings") as Dictionary).get("fov", -1.0))
 		if not is_equal_approx(sv54_fov2, 65.0):
 			printerr("FAIL: 54 explicit fov 65 was changed to ", sv54_fov2)
 			sv54_ok = false
 		# A deliberate 75 chosen after migration (flag already set) stays 75.
-		sv54_write.call({"settings": {"fov": 75.0, "fov_migrated": true}})
+		sv54_write.call({ "settings": { "fov": 75.0, "fov_migrated": true } })
 		sv54_boot.call()
 		var sv54_fov3: float = float((sv54.call("get_settings") as Dictionary).get("fov", -1.0))
 		if not is_equal_approx(sv54_fov3, 75.0):
@@ -4976,7 +7232,12 @@ func _initialize() -> void:
 		var sv54_fov4: float = float((sv54.call("get_settings") as Dictionary).get("fov", -1.0))
 		var sv54_flag4: bool = bool((sv54.call("get_settings") as Dictionary).get("fov_migrated", false))
 		if not is_equal_approx(sv54_fov4, 75.0) or not sv54_flag4:
-			printerr("FAIL: 54 fresh-install fov 75 was rewritten to ", sv54_fov4, " flag=", sv54_flag4)
+			printerr(
+				"FAIL: 54 fresh-install fov 75 was rewritten to ",
+				sv54_fov4,
+				" flag=",
+				sv54_flag4,
+			)
 			sv54_ok = false
 		# Real SettingsUI: opening/closing must not mark the authored default as
 		# an explicit FOV choice. Start from in-memory schema defaults (flag
@@ -4999,8 +7260,14 @@ func _initialize() -> void:
 		await process_frame
 		await process_frame
 		var sv54_closed_s: Dictionary = sv54_read_settings.call()
-		if bool(sv54_closed_s.get("fov_migrated", true)) or not is_equal_approx(float(sv54_closed_s.get("fov", -1.0)), 54.54):
-			printerr("FAIL: 54 settings open/close changed fov/flag: fov=", sv54_closed_s.get("fov", -1.0), " flag=", sv54_closed_s.get("fov_migrated", true))
+		if (bool(sv54_closed_s.get("fov_migrated", true))
+				or not is_equal_approx(float(sv54_closed_s.get("fov", -1.0)), 54.54)):
+			printerr(
+				"FAIL: 54 settings open/close changed fov/flag: fov=",
+				sv54_closed_s.get("fov", -1.0),
+				" flag=",
+				sv54_closed_s.get("fov_migrated", true),
+			)
 			sv54_ok = false
 		# A real slider move is an explicit choice: persist it with the flag.
 		sv54.set("data", sv54.call("_defaults"))
@@ -5019,8 +7286,17 @@ func _initialize() -> void:
 			await process_frame
 			await process_frame
 			var sv54_ui_s: Dictionary = sv54_read_settings.call()
-			if not is_equal_approx(float(sv54_ui_s.get("fov", -1.0)), 75.0) or not bool(sv54_ui_s.get("fov_migrated", false)):
-				printerr("FAIL: 54 slider fov 75 was not persisted with fov_migrated (fov=", sv54_ui_s.get("fov", -1.0), " flag=", sv54_ui_s.get("fov_migrated", false), ")")
+			if not is_equal_approx(
+				float(sv54_ui_s.get("fov", -1.0)),
+				75.0,
+			) or not bool(sv54_ui_s.get("fov_migrated", false)):
+				printerr(
+					"FAIL: 54 slider fov 75 was not persisted with fov_migrated (fov=",
+					sv54_ui_s.get("fov", -1.0),
+					" flag=",
+					sv54_ui_s.get("fov_migrated", false),
+					")",
+				)
 				sv54_ok = false
 			sv54_boot.call()
 			var sv54_fov5: float = float((sv54.call("get_settings") as Dictionary).get("fov", -1.0))
@@ -5076,7 +7352,12 @@ func _initialize() -> void:
 		var w60_card: Control = w60_body.get_parent().get_parent() as Control if w60_body != null else null
 		var w60_gap: float = (w60_card.global_position.x + w60_card.size.x) - (w60_body.global_position.x + w60_body.size.x) if (w60_card != null and w60_body != null) else -1.0
 		_w60_assert(w60_body != null and w60_body.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART and w60_body.size.x > 0.0 and w60_gap >= 12.0,
-			"prep %s wrap=%s width=%.1f gap=%.1f" % [w60_key, str(w60_body.autowrap_mode if w60_body != null else -1), w60_body.size.x if w60_body != null else -1.0, w60_gap], w60)
+			"prep %s wrap=%s width=%.1f gap=%.1f" % [
+				w60_key,
+				str(w60_body.autowrap_mode if w60_body != null else -1),
+				w60_body.size.x if w60_body != null else -1.0,
+				w60_gap,
+			], w60)
 	var w60_contract_body: Label = w60_mp.get("_contract_body") as Label
 	_w60_assert(w60_contract_body != null and w60_contract_body.text.begins_with("Free play:") and w60_contract_body.text.ends_with("."),
 		"free-play prep body text complete", w60)
@@ -5085,7 +7366,10 @@ func _initialize() -> void:
 	var w60_ready_btn: Button = w60_mp.get("_ready_btn") as Button
 	var w60_ready_lbl: Label = w60_mp.get("_readiness_lbl") as Label
 	var w60_emits: Array = []
-	w60_mp.connect("ready_pressed", func(_m: String, _d: int, _mo: String, _c: int) -> void: w60_emits.append(1))
+	w60_mp.connect(
+		"ready_pressed",
+		func(_m: String, _d: int, _mo: String, _c: int) -> void: w60_emits.append(1),
+	)
 	_w60_assert(w60_cd != null and w60_cd.text == "MISSION STARTING IN 6..." and w60_ready_btn != null and w60_ready_btn.text.find("UNREADY") < 0,
 		"prep idle countdown/READY label", w60)
 	w60_mp.call("_on_ready_action")
@@ -5095,16 +7379,31 @@ func _initialize() -> void:
 	_w60_assert(bool(w60_mp.get("_countdown_running")) and w60_cd.text == "MISSION STARTING IN 6..." and w60_ready_btn.text.find("UNREADY") >= 0 and w60_ready_lbl.text == "READY" and w60_emits.is_empty(),
 		"first READY starts 6 s countdown in UNREADY button state with a READY nameplate", w60)
 	w60_mp.call("_process", 2.0)
-	_w60_assert(w60_cd.text == "MISSION STARTING IN 4...", "countdown ticks with _process delta (%s)" % w60_cd.text, w60)
+	_w60_assert(
+		w60_cd.text == "MISSION STARTING IN 4...",
+		"countdown ticks with _process delta (%s)" % w60_cd.text,
+		w60,
+	)
 	w60_mp.call("_on_ready_action")
 	_w60_assert(not bool(w60_mp.get("_countdown_running")) and w60_ready_btn.text.find("UNREADY") < 0 and w60_ready_lbl.text == "READY" and w60_cd.text == "MISSION STARTING IN 6..." and w60_emits.is_empty(),
 		"second READY cancels and restores READY", w60)
 	w60_mp.call("_on_ready_action")
 	for _w60_i: int in range(5):
 		w60_mp.call("_process", 1.0)
-	_w60_assert(w60_cd.text == "MISSION STARTING IN 1...", "countdown reaches 1... (%s)" % w60_cd.text, w60)
+	_w60_assert(
+		w60_cd.text == "MISSION STARTING IN 1...",
+		"countdown reaches 1... (%s)" % w60_cd.text,
+		w60,
+	)
 	w60_mp.call("_process", 1.0)
-	_w60_assert(w60_emits.size() == 1 and bool(gs.free_play), "countdown deploys exactly once at zero (emits=%d free_play=%s)" % [w60_emits.size(), str(gs.free_play)], w60)
+	_w60_assert(
+		w60_emits.size() == 1 and bool(gs.free_play),
+		"countdown deploys exactly once at zero (emits=%d free_play=%s)" % [
+			w60_emits.size(),
+			str(gs.free_play),
+		],
+		w60,
+	)
 	w60_mp.call("_process", 1.0)
 	_w60_assert(w60_emits.size() == 1, "deploy signal not repeated", w60)
 	w60_mp.queue_free()
@@ -5123,15 +7422,27 @@ func _initialize() -> void:
 	await process_frame
 	w60_hud.call("_update_portrait_plate")
 	var w60_name_lbl: Label = w60_hud.get("_thief_name_lbl") as Label
-	_w60_assert(w60_name_lbl != null and w60_name_lbl.text == "Test Handle", "HUD uses GameState.player_name (%s)" % (w60_name_lbl.text if w60_name_lbl != null else "?"), w60)
+	_w60_assert(
+		w60_name_lbl != null and w60_name_lbl.text == "Test Handle",
+		"HUD uses GameState.player_name (%s)" % (w60_name_lbl.text if w60_name_lbl != null else "?"),
+		w60,
+	)
 	w60_hud.call("update_loot", 0, 0, 1234)
 	var w60_loot_lbl: Label = w60_hud.get("_loot_lbl") as Label
-	_w60_assert(w60_loot_lbl != null and w60_loot_lbl.text == "(£) 1234", "HUD currency format (%s)" % (w60_loot_lbl.text if w60_loot_lbl != null else "?"), w60)
+	_w60_assert(
+		w60_loot_lbl != null and w60_loot_lbl.text == "(£) 1234",
+		"HUD currency format (%s)" % (w60_loot_lbl.text if w60_loot_lbl != null else "?"),
+		w60,
+	)
 	gs.set("loot_value", 1234)
 	gs.set("loot_goal", 4000)
 	gs.set("free_play", false)
 	w60_hud.call("_update_objectives_and_loot", false)
-	_w60_assert(w60_loot_lbl != null and w60_loot_lbl.text == "(£) 1234 / £ 4000", "HUD currency cap format (%s)" % (w60_loot_lbl.text if w60_loot_lbl != null else "?"), w60)
+	_w60_assert(
+		w60_loot_lbl != null and w60_loot_lbl.text == "(£) 1234 / £ 4000",
+		"HUD currency cap format (%s)" % (w60_loot_lbl.text if w60_loot_lbl != null else "?"),
+		w60,
+	)
 	var w60_keys_lbl: Label = w60_hud.get("_keys_lbl") as Label
 	w60_hud.call("_update_key_row", false)
 	_w60_assert(w60_keys_lbl != null and not w60_keys_lbl.visible, "empty key row hidden", w60)
@@ -5140,11 +7451,23 @@ func _initialize() -> void:
 	w60_hud.call("_update_key_row", false)
 	_w60_assert(w60_keys_lbl != null and w60_keys_lbl.visible and w60_keys_lbl.text.find("Elway Manor Key") >= 0 and w60_keys_lbl.text.find("Vault Key") >= 0,
 		"key row shows shipped names (%s)" % (w60_keys_lbl.text if w60_keys_lbl != null else "?"), w60)
-	_w60_assert(str(gs.call("stolen_key_display_name", "key_guildhall")) == "Guildhall Key", "Guildhall Key display name", w60)
-	_w60_assert(str(gs.call("stolen_key_display_name", "weird_key")) == "Weird Key", "unknown key id title-cased", w60)
-	gs.set("active_map_seed", 424242)
+	_w60_assert(
+		str(gs.call("stolen_key_display_name", "key_guildhall")) == "Guildhall Key",
+		"Guildhall Key display name",
+		w60,
+	)
+	_w60_assert(
+		str(gs.call("stolen_key_display_name", "weird_key")) == "Weird Key",
+		"unknown key id title-cased",
+		w60,
+	)
+	gs.set("active_map_seed", 424_242)
 	var w60_footer: String = str(w60_hud.call("_pause_footer_text"))
-	_w60_assert(w60_footer == "1.5.148559   Novice   424242", "pause footer deterministic seed (%s)" % w60_footer, w60)
+	_w60_assert(
+		w60_footer == "1.5.148559   Novice   424242",
+		"pause footer deterministic seed (%s)" % w60_footer,
+		w60,
+	)
 	# Free the HUD before the later mission teardown: leaving it in the tree
 	# forces every live font face's fallbacks to be re-shaped after
 	# cleanup_static_caches() empties the shared array, flooding
@@ -5159,7 +7482,11 @@ func _initialize() -> void:
 	root.add_child(w60_ledger)
 	await process_frame
 	var w60_thief_lbl: Label = w60_ledger.get("_thief_lbl") as Label
-	_w60_assert(w60_thief_lbl != null and w60_thief_lbl.text == "Test Handle", "ledger uses GameState.player_name (%s)" % (w60_thief_lbl.text if w60_thief_lbl != null else "?"), w60)
+	_w60_assert(
+		w60_thief_lbl != null and w60_thief_lbl.text == "Test Handle",
+		"ledger uses GameState.player_name (%s)" % (w60_thief_lbl.text if w60_thief_lbl != null else "?"),
+		w60,
+	)
 	var w60_data: Dictionary = save_sys.get("data") as Dictionary
 	var w60_ledger_backup: Dictionary = w60_data.duplicate(true)
 	# Owned rows come from the live profile, and a migrated save may already own
@@ -5176,18 +7503,22 @@ func _initialize() -> void:
 	w60_ledger.call("_on_item_pressed", "pickpocket_fairy")
 	_w60_assert(w60_status != null and w60_status.text == "Requires Contract 3" and w60_buy != null and not w60_buy.visible,
 		"gated row shows its authored gate and hides BUY (%s)" % (w60_status.text if w60_status != null else "?"), w60)
-	var w60_locked_btn: String = str(w60_ledger.call("_item_button_text", {"save_id": "pickpocket_fairy", "name": "Pickpocket Fairy", "cat": "tools", "cost": 5000, "desc": "test"}))
+	var w60_locked_btn: String = str(w60_ledger.call("_item_button_text", { "save_id": "pickpocket_fairy", "name": "Pickpocket Fairy", "cat": "tools", "cost": 5000, "desc": "test" }))
 	_w60_assert(w60_locked_btn.find("LOCKED") >= 0 and w60_locked_btn.find("PRICE UNKNOWN") < 0,
 		"locked row reads LOCKED, never PRICE UNKNOWN (%s)" % w60_locked_btn, w60)
 	# KF08 profile: Level 4 with £26,275 shows Bob Hair's authored £7,500 + BUY.
 	w60_data["xp"] = 1500
 	w60_data["level"] = 4
-	w60_data["currency"] = 26275
+	w60_data["currency"] = 26_275
 	w60_ledger.call("_on_item_pressed", "Outfit.Spider.Head.Hair.Bob")
 	_w60_assert(w60_status != null and w60_status.text == "£ 7,500" and w60_buy != null and w60_buy.visible,
 		"KF08 Bob Hair shows the authored £ 7,500 + BUY (%s)" % (w60_status.text if w60_status != null else "?"), w60)
-	var w60_owned: String = str(w60_ledger.call("_item_button_text", {"save_id": "Outfit.Spider.Head.BowlerA", "name": "Bowler Hat", "cat": "cosmetics", "cost": 2500, "desc": "test"}))
-	_w60_assert(w60_owned.find("✓ PURCHASED") >= 0, "owned item shows PURCHASED (%s)" % w60_owned, w60)
+	var w60_owned: String = str(w60_ledger.call("_item_button_text", { "save_id": "Outfit.Spider.Head.BowlerA", "name": "Bowler Hat", "cat": "cosmetics", "cost": 2500, "desc": "test" }))
+	_w60_assert(
+		w60_owned.find("✓ PURCHASED") >= 0,
+		"owned item shows PURCHASED (%s)" % w60_owned,
+		w60,
+	)
 	var w60_ledger_src: String = FileAccess.get_file_as_string("res://src/ui/ledger_ui.gd")
 	_w60_assert(w60_ledger_src.find("TBD PRICE") < 0 and w60_ledger_src.find("DO NOT SHIP") < 0 and w60_ledger_src.find("PRICE UNKNOWN") < 0,
 		"ledger source has no placeholder/unknown price strings", w60)
@@ -5199,9 +7530,15 @@ func _initialize() -> void:
 		for w60_it_v: Variant in (w60_sd.get("items", []) as Array):
 			w60_rows += 1
 			var w60_txt: String = str(w60_ledger.call("_item_button_text", w60_it_v as Dictionary))
-			if w60_txt.find("TBD") >= 0 or w60_txt.find("DO NOT SHIP") >= 0 or w60_txt.find("PRICE UNKNOWN") >= 0:
+			if (w60_txt.find("TBD") >= 0
+					or w60_txt.find("DO NOT SHIP") >= 0
+					or w60_txt.find("PRICE UNKNOWN") >= 0):
 				w60_bad_btn = true
-	_w60_assert(not w60_bad_btn and w60_rows == 68, "all %d shop rows carry an authored state" % w60_rows, w60)
+	_w60_assert(
+		not w60_bad_btn and w60_rows == 68,
+		"all %d shop rows carry an authored state" % w60_rows,
+		w60,
+	)
 	save_sys.set("data", w60_ledger_backup)
 	w60_ledger.queue_free()
 	await process_frame
@@ -5218,8 +7555,16 @@ func _initialize() -> void:
 			w60_shape = (w60_c as CollisionShape3D).shape as BoxShape3D
 	_w60_assert(w60_portal != null and w60_portal.mesh is QuadMesh and w60_portal_mat != null and w60_portal_mat.shader != null and w60_portal_mat.shader.resource_path.find("tat_escape_portal") >= 0,
 		"portal uses QuadMesh + portal ShaderMaterial", w60)
-	_w60_assert(w60_gate.find_children("*", "Label3D", true, false).is_empty(), "portal has no floating Label3D", w60)
-	_w60_assert(w60_shape != null and w60_shape.size.is_equal_approx(Vector3(3.0, 3.0, 3.0)), "portal 3x3x3 trigger kept", w60)
+	_w60_assert(
+		w60_gate.find_children("*", "Label3D", true, false).is_empty(),
+		"portal has no floating Label3D",
+		w60,
+	)
+	_w60_assert(
+		w60_shape != null and w60_shape.size.is_equal_approx(Vector3(3.0, 3.0, 3.0)),
+		"portal 3x3x3 trigger kept",
+		w60,
+	)
 	var w60_gate_emits: Array = []
 	w60_gate.connect("extracted", func() -> void: w60_gate_emits.append(1))
 	var w60_body: CharacterBody3D = CharacterBody3D.new()
@@ -5254,11 +7599,19 @@ func _initialize() -> void:
 	w60_menu.queue_free()
 	await process_frame
 	await process_frame
-	_w60_assert(w60_rain_ref == null or w60_rain_ref.get_ref() == null, "menu rain freed with the menu", w60)
+	_w60_assert(
+		w60_rain_ref == null or w60_rain_ref.get_ref() == null,
+		"menu rain freed with the menu",
+		w60,
+	)
 
 	# 60f. Localization: reverse map, de translation, fallback, no GUID, restore.
 	var w60_loc: Node = root.get_node_or_null("Loc")
-	_w60_assert(w60_loc != null and (w60_loc.call("languages") as Array).size() == 8, "Loc autoload with 8 shipped locales", w60)
+	_w60_assert(
+		w60_loc != null and (w60_loc.call("languages") as Array).size() == 8,
+		"Loc autoload with 8 shipped locales",
+		w60,
+	)
 	var w60_sans: Font = ArtNouveauTheme.font_sans()
 	var w60_fallback_paths: Array[String] = []
 	if w60_sans != null:
@@ -5274,7 +7627,11 @@ func _initialize() -> void:
 			w60_sc_ok = true
 		elif w60_fp.find("NotoSerifJP-Regular") >= 0:
 			w60_jp_ok = true
-	_w60_assert(w60_hk_ok and w60_sc_ok and w60_jp_ok, "CJK font fallbacks attached to the UI theme (%s)" % str(w60_fallback_paths), w60)
+	_w60_assert(
+		w60_hk_ok and w60_sc_ok and w60_jp_ok,
+		"CJK font fallbacks attached to the UI theme (%s)" % str(w60_fallback_paths),
+		w60,
+	)
 	if w60_loc != null:
 		w60_loc.call("set_locale", "en")
 		var w60_en_play: String = str(w60_loc.call("t", "Play"))
@@ -5286,11 +7643,23 @@ func _initialize() -> void:
 		var w60_guid_re: RegEx = RegEx.new()
 		w60_guid_re.compile("^[0-9A-F]{32}$")
 		_w60_assert(w60_en_play == "Play", "en Play stays English (%s)" % w60_en_play, w60)
-		_w60_assert(w60_de_play != "PLAY" and w60_de_play != "Play", "de PLAY translates (%s)" % w60_de_play, w60)
+		_w60_assert(
+			w60_de_play != "PLAY" and w60_de_play != "Play",
+			"de PLAY translates (%s)" % w60_de_play,
+			w60,
+		)
 		_w60_assert(w60_de_resume != "Resume", "de Resume translates (%s)" % w60_de_resume, w60)
-		_w60_assert(w60_de_credits == "Credits", "de miss falls back to English source (%s)" % w60_de_credits, w60)
+		_w60_assert(
+			w60_de_credits == "Credits",
+			"de miss falls back to English source (%s)" % w60_de_credits,
+			w60,
+		)
 		_w60_assert(w60_unknown == "W5 UNKNOWN STRING", "unknown source falls through", w60)
-		_w60_assert(w60_guid_re.search(w60_de_resume) == null and w60_guid_re.search(w60_de_credits) == null, "Loc never returns a raw GUID", w60)
+		_w60_assert(
+			w60_guid_re.search(w60_de_resume) == null and w60_guid_re.search(w60_de_credits) == null,
+			"Loc never returns a raw GUID",
+			w60,
+		)
 		w60_loc.call("set_locale", "en")
 		_w60_assert(str(w60_loc.call("t", "Play")) == "Play", "en restores English", w60)
 
@@ -5300,7 +7669,11 @@ func _initialize() -> void:
 	await process_frame
 	await process_frame
 	var w60_lang_opt: OptionButton = w60_settings.get("_language_option") as OptionButton
-	_w60_assert(w60_lang_opt != null and w60_lang_opt.item_count == 8, "settings language option has 8 locales", w60)
+	_w60_assert(
+		w60_lang_opt != null and w60_lang_opt.item_count == 8,
+		"settings language option has 8 locales",
+		w60,
+	)
 	if w60_lang_opt != null and w60_lang_opt.item_count == 8:
 		var w60_de_idx: int = -1
 		var w60_en_idx: int = -1
@@ -5315,10 +7688,17 @@ func _initialize() -> void:
 		var w60_saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(w60_save_path))
 		var w60_saved_locale: String = str((w60_saved as Dictionary).get("settings", {}).get("locale", "")) if w60_saved is Dictionary else ""
 		_w60_assert(str(ss.get_settings().get("locale", "")) == "de_DE" and str(w60_loc.call("get_locale")) == "de_DE" and w60_saved_locale == "de_DE",
-			"language option applies + persists de_DE (memory=%s saved=%s)" % [str(ss.get_settings().get("locale", "")), w60_saved_locale], w60)
+			"language option applies + persists de_DE (memory=%s saved=%s)" % [
+				str(ss.get_settings().get("locale", "")),
+				w60_saved_locale,
+			], w60)
 		w60_lang_opt.select(w60_en_idx)
 		w60_settings.call("_on_language_selected", w60_en_idx)
-		_w60_assert(str(ss.get_settings().get("locale", "")) == "en" and str(w60_loc.call("get_locale")) == "en", "language option restores en", w60)
+		_w60_assert(
+			str(ss.get_settings().get("locale", "")) == "en" and str(w60_loc.call("get_locale")) == "en",
+			"language option restores en",
+			w60,
+		)
 	w60_settings.queue_free()
 	await process_frame
 
@@ -5394,38 +7774,64 @@ func _initialize() -> void:
 	var w82_alpha_long: int = _w82_png_long_edge(w82_alpha_tex)
 	var w82_alpha_imported: Vector2i = _w82_imported_texture_size(w82_alpha_tex)
 	_w60_assert(w82_alpha_long >= 4096 and w82_alpha_sidecar.find("process/size_limit=1024") < 0 and w82_alpha_imported == Vector2i(4096, 4096),
-		"alpha-critical storefront decal stays 4096 (source long=%d ctex=%s)" % [w82_alpha_long, str(w82_alpha_imported)], w82)
+		"alpha-critical storefront decal stays 4096 (source long=%d ctex=%s)" % [
+			w82_alpha_long,
+			str(w82_alpha_imported),
+		], w82)
 
 	# 82b. Identity: blank shows the authored title, an explicit handle wins.
 	gs.set("thief_id", "spider")
 	gs.set("player_name", "")
-	_w60_assert(str(gs.call("player_display_name")) == "The Spider", "blank handle -> The Spider (%s)" % str(gs.call("player_display_name")), w82)
+	_w60_assert(
+		str(gs.call("player_display_name")) == "The Spider",
+		"blank handle -> The Spider (%s)" % str(gs.call("player_display_name")),
+		w82,
+	)
 	gs.set("thief_id", "chameleon")
-	_w60_assert(str(gs.call("player_display_name")) == "The Chameleon", "chameleon -> The Chameleon (%s)" % str(gs.call("player_display_name")), w82)
+	_w60_assert(
+		str(gs.call("player_display_name")) == "The Chameleon",
+		"chameleon -> The Chameleon (%s)" % str(gs.call("player_display_name")),
+		w82,
+	)
 	gs.set("player_name", "Test Handle")
-	_w60_assert(str(gs.call("player_display_name")) == "Test Handle", "explicit handle preserved (%s)" % str(gs.call("player_display_name")), w82)
+	_w60_assert(
+		str(gs.call("player_display_name")) == "Test Handle",
+		"explicit handle preserved (%s)" % str(gs.call("player_display_name")),
+		w82,
+	)
 	gs.set("player_name", "")
 	gs.set("thief_id", "spider")
 
 	# 82c. Migration: legacy persona -> blank once; explicit name kept; a second
 	# boot with Alice keeps Alice; a flagged save is never re-migrated.
-	_w82_write_save({"player_name": "Johnny Cipher"})
+	_w82_write_save({ "player_name": "Johnny Cipher" })
 	ss.set("data", ss.call("_defaults"))
 	ss.call("load_save")
 	var w82_data: Dictionary = ss.get("data") as Dictionary
 	_w60_assert(str(w82_data.get("player_name", "?")) == "" and bool(w82_data.get("player_name_migrated", false)),
-		"legacy persona migrates to blank + flag (name=%s flag=%s)" % [str(w82_data.get("player_name", "?")), str(w82_data.get("player_name_migrated", false))], w82)
+		"legacy persona migrates to blank + flag (name=%s flag=%s)" % [
+			str(w82_data.get("player_name", "?")),
+			str(w82_data.get("player_name_migrated", false)),
+		], w82)
 	var w82_disk: Variant = JSON.parse_string(FileAccess.get_file_as_string(w82_save_path))
 	_w60_assert(w82_disk is Dictionary and str((w82_disk as Dictionary).get("player_name", "?")) == "" and bool((w82_disk as Dictionary).get("player_name_migrated", false)),
 		"migration is persisted to disk", w82)
-	_w82_write_save({"player_name": "Alice"})
+	_w82_write_save({ "player_name": "Alice" })
 	ss.set("data", ss.call("_defaults"))
 	ss.call("load_save")
-	_w60_assert(str((ss.get("data") as Dictionary).get("player_name", "?")) == "Alice", "second boot keeps Alice", w82)
-	_w82_write_save({"player_name": "Johnny Cipher", "player_name_migrated": true})
+	_w60_assert(
+		str((ss.get("data") as Dictionary).get("player_name", "?")) == "Alice",
+		"second boot keeps Alice",
+		w82,
+	)
+	_w82_write_save({ "player_name": "Johnny Cipher", "player_name_migrated": true })
 	ss.set("data", ss.call("_defaults"))
 	ss.call("load_save")
-	_w60_assert(str((ss.get("data") as Dictionary).get("player_name", "?")) == "Johnny Cipher", "flagged save is never re-migrated", w82)
+	_w60_assert(
+		str((ss.get("data") as Dictionary).get("player_name", "?")) == "Johnny Cipher",
+		"flagged save is never re-migrated",
+		w82,
+	)
 	ss.call("set_player_name", "")
 	_w60_assert(str((ss.get("data") as Dictionary).get("player_name", "?")) == "" and bool((ss.get("data") as Dictionary).get("player_name_migrated", false)),
 		"set_player_name(blank) stays blank", w82)
@@ -5441,9 +7847,21 @@ func _initialize() -> void:
 		"migration tombstone constant present", w82)
 
 	# 82e. Shipped key names, not mesh/icon names.
-	_w60_assert(str(gs.call("stolen_key_display_name", "key_guildhall")) == "Guildhall Key", "key_guildhall display name", w82)
-	_w60_assert(str(gs.call("stolen_key_display_name", "key_manor")) == "Elway Manor Key", "key_manor display name", w82)
-	_w60_assert(str(gs.call("stolen_key_display_name", "key_vault")) == "Vault Key", "key_vault display name", w82)
+	_w60_assert(
+		str(gs.call("stolen_key_display_name", "key_guildhall")) == "Guildhall Key",
+		"key_guildhall display name",
+		w82,
+	)
+	_w60_assert(
+		str(gs.call("stolen_key_display_name", "key_manor")) == "Elway Manor Key",
+		"key_manor display name",
+		w82,
+	)
+	_w60_assert(
+		str(gs.call("stolen_key_display_name", "key_vault")) == "Vault Key",
+		"key_vault display name",
+		w82,
+	)
 	var w82_mc: Node = (load("res://src/missions/mission_controller.gd") as GDScript).new() as Node
 	var w82_g: Array = w82_mc.call("_key_pool_for_map", "guildhall") as Array
 	var w82_o: Array = w82_mc.call("_key_pool_for_map", "old_manor") as Array
@@ -5496,7 +7914,12 @@ func _initialize() -> void:
 	root.add_child(w2_host)
 	await process_frame
 	var w2_acc: Dictionary = w2_ll.call("_new_accumulator") as Dictionary
-	w2_ll.call("_parse_sublevel_file", "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json", w2_acc, w2_host)
+	w2_ll.call(
+		"_parse_sublevel_file",
+		"res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json",
+		w2_acc,
+		w2_host,
+	)
 	var w2_merged_res: Dictionary = w2_acc.get("result", {}) as Dictionary
 	var w2_paths: Array = w2_merged_res.get("patrol_paths", []) as Array
 	var w2_wp_total: int = 0
@@ -5524,9 +7947,15 @@ func _initialize() -> void:
 					or not is_equal_approx(float(w2_rp_arr[0]), float(w2_mp_arr[0])) \
 					or not is_equal_approx(float(w2_rp_arr[1]), float(w2_mp_arr[1])) \
 					or not is_equal_approx(float(w2_rp_arr[2]), float(w2_mp_arr[2])) \
-					or not is_equal_approx(float(w2_rpt.get("wait", -1.0)), float(w2_mpt.get("wait", -2.0))) \
+					or not is_equal_approx(
+						float(w2_rpt.get("wait", -1.0)),
+						float(w2_mpt.get("wait", -2.0)),
+					) \
 					or bool(w2_rpt.get("facing", false)) != bool(w2_mpt.get("facing", false)) \
-					or not is_equal_approx(float(w2_rpt.get("yaw", 0.0)), float(w2_mpt.get("yaw", 0.0))) \
+					or not is_equal_approx(
+						float(w2_rpt.get("yaw", 0.0)),
+						float(w2_mpt.get("yaw", 0.0)),
+					) \
 					or str(w2_rpt.get("type", "")) != str(w2_mpt.get("type", "")):
 					w2_preserved = false
 					break
@@ -5538,7 +7967,8 @@ func _initialize() -> void:
 	var w2_b_idx: int = -1
 	for w2_i: int in range(w2_paths.size()):
 		var w2_cand: Dictionary = w2_paths[w2_i] as Dictionary
-		if str(w2_cand.get("loop_type", "")).find("PingPong") < 0 or (w2_cand.get("points", []) as Array).size() < 4:
+		if (str(w2_cand.get("loop_type", "")).find("PingPong") < 0
+				or (w2_cand.get("points", []) as Array).size() < 4):
 			continue
 		var w2_cp: Array = w2_cand.get("points", []) as Array
 		var w2_cp0: Array = (w2_cp[0] as Dictionary).get("pos", []) as Array
@@ -5572,7 +8002,11 @@ func _initialize() -> void:
 		var w2_path_b: Dictionary = w2_paths[w2_b_idx] as Dictionary
 		var w2_bpts: Array = w2_path_b.get("points", []) as Array
 		var w2_bp0: Array = (w2_bpts[0] as Dictionary).get("pos", []) as Array
-		var w2_spawn_b := Vector3(float(w2_bp0[0]), float(w2_bp0[1]), float(w2_bp0[2])) + Vector3(1.0, 0.0, 0.0)
+		var w2_spawn_b := Vector3(
+			float(w2_bp0[0]),
+			float(w2_bp0[1]),
+			float(w2_bp0[2]),
+		) + Vector3(1.0, 0.0, 0.0)
 		var w2_anchor: Vector3 = w2_spawn_a + Vector3(20.0, 0.0, 20.0)
 		var w2_mc: Node = (load("res://src/missions/mission_controller.gd") as GDScript).new()
 		w2_mc.call("_spawn_guards", [w2_spawn_a, w2_spawn_b], w2_anchor, w2_paths)
@@ -5606,10 +8040,20 @@ func _initialize() -> void:
 					for w2_k: int in range(w2_used_pts.size()):
 						var w2_apt: Dictionary = w2_used_pts[w2_k] as Dictionary
 						var w2_ap_ar: Array = w2_apt.get("pos", []) as Array
-						var w2_expect := Vector3(float(w2_ap_ar[0]), float(w2_ap_ar[1]), float(w2_ap_ar[2]))
+						var w2_expect := Vector3(
+							float(w2_ap_ar[0]),
+							float(w2_ap_ar[1]),
+							float(w2_ap_ar[2]),
+						)
 						if not (w2_got_pts[w2_k] is Vector3) or (w2_got_pts[w2_k] as Vector3).distance_to(w2_expect) > 0.05 \
-							or not is_equal_approx(float(w2_got_waits[w2_k]), float(w2_apt.get("wait", 0.0))) \
-							or not is_equal_approx(float(w2_got_yaws[w2_k]), float(w2_apt.get("yaw", 0.0))) \
+							or not is_equal_approx(
+								float(w2_got_waits[w2_k]),
+								float(w2_apt.get("wait", 0.0)),
+							) \
+							or not is_equal_approx(
+								float(w2_got_yaws[w2_k]),
+								float(w2_apt.get("yaw", 0.0)),
+							) \
 							or bool(w2_got_facing[w2_k]) != bool(w2_apt.get("facing", false)):
 							w2_spawn_ok = false
 							break
@@ -5624,7 +8068,8 @@ func _initialize() -> void:
 			if w2_assigned_a >= 0:
 				var w2_wait_i: int = -1
 				for w2_wi: int in range(w2_used_pts.size()):
-					if float((w2_used_pts[w2_wi] as Dictionary).get("wait", 0.0)) > 0.0 and w2_wi < w2_used_pts.size() - 1:
+					if (float((w2_used_pts[w2_wi] as Dictionary).get("wait", 0.0)) > 0.0
+							and w2_wi < w2_used_pts.size() - 1):
 						w2_wait_i = w2_wi
 						break
 				if w2_wait_i >= 0:
@@ -5633,7 +8078,10 @@ func _initialize() -> void:
 					w2_g0.global_position = w2_got_pts[w2_wait_i] as Vector3
 					var w2_wait_s: float = float((w2_used_pts[w2_wait_i] as Dictionary).get("wait", 0.0))
 					var w2_waiting: bool = bool(w2_g0.call("_patrol_service_waypoint", 0.0))
-					var w2_wait_held: bool = is_equal_approx(float(w2_g0.get("_patrol_wait_left")), w2_wait_s)
+					var w2_wait_held: bool = is_equal_approx(
+						float(w2_g0.get("_patrol_wait_left")),
+						w2_wait_s,
+					)
 					var w2_index_before: int = int(w2_g0.get("wp_index"))
 					w2_g0.call("_patrol_service_waypoint", w2_wait_s + 0.1)
 					var w2_advanced: bool = int(w2_g0.get("wp_index")) != w2_index_before
@@ -5651,7 +8099,10 @@ func _initialize() -> void:
 					w2_spawn_ok = w2_spawn_ok and absf(angle_difference((w2_g0 as Node3D).rotation.y, w2_expect_yaw)) < 0.001
 			# PingPong reversal: synthetic three-point path at both ends.
 			var w2_pp: Node3D = (load("res://src/ai/guard_ai.gd") as GDScript).new() as Node3D
-			w2_pp.set("patrol_points", [Vector3.ZERO, Vector3(2.0, 0.0, 0.0), Vector3(4.0, 0.0, 0.0)] as Array[Vector3])
+			w2_pp.set(
+				"patrol_points",
+				[Vector3.ZERO, Vector3(2.0, 0.0, 0.0), Vector3(4.0, 0.0, 0.0)] as Array[Vector3],
+			)
 			w2_pp.set("patrol_loop_mode", "EPatrolLoopType::PingPong")
 			w2_pp.set("wp_index", 0)
 			w2_pp.set("_patrol_dir", 1)
@@ -5683,10 +8134,32 @@ func _initialize() -> void:
 			and int(w2_mc2.get("patrol_fallback_count")) == 1 \
 			and w2_fb_line.find("patrol fallback") >= 0 and w2_fb_line.find("nearest") >= 0
 		w2_mc2.free()
-	if w2_paths.size() >= 100 and w2_wp_total >= 300 and w2_preserved and w2_spawn_ok and w2_fallback_ok:
-		print("PASS: 55a authored patrols merged (", w2_paths.size(), " paths / ", w2_wp_total, " waypoints) and assigned (waits/yaws/PingPong/fallback log)")
+	if (w2_paths.size() >= 100
+			and w2_wp_total >= 300
+			and w2_preserved
+			and w2_spawn_ok
+			and w2_fallback_ok):
+		print(
+			"PASS: 55a authored patrols merged (",
+			w2_paths.size(),
+			" paths / ",
+			w2_wp_total,
+			" waypoints) and assigned (waits/yaws/PingPong/fallback log)",
+		)
 	else:
-		printerr("FAIL: 55a authored patrols (paths=", w2_paths.size(), " waypoints=", w2_wp_total, " preserved=", w2_preserved, " spawn=", w2_spawn_ok, " fallback=", w2_fallback_ok, ")")
+		printerr(
+			"FAIL: 55a authored patrols (paths=",
+			w2_paths.size(),
+			" waypoints=",
+			w2_wp_total,
+			" preserved=",
+			w2_preserved,
+			" spawn=",
+			w2_spawn_ok,
+			" fallback=",
+			w2_fallback_ok,
+			")",
+		)
 		fails += 1
 
 	# 55b. DA_LoudnessModifiers surface loudness: generated data, GameData
@@ -5718,7 +8191,10 @@ func _initialize() -> void:
 	nb.call("emit_noise", Vector3.ZERO, 4.0, null, "footstep")
 	nb.disconnect("noise_emitted", w2_nb_cb)
 	var w2_ratio_ok: bool = w2_radii.size() == 3 \
-		and is_equal_approx(w2_radii[0], 0.0) and is_equal_approx(w2_radii[1], 6.0) and is_equal_approx(w2_radii[2], 4.0)
+		and is_equal_approx(
+			w2_radii[0],
+			0.0,
+		) and is_equal_approx(w2_radii[1], 6.0) and is_equal_approx(w2_radii[2], 4.0)
 	# Guard hearing receives the modified radius exactly once.
 	var w2_ear_guard: Node3D = (load("res://src/ai/guard_ai.gd") as GDScript).new() as Node3D
 	w2_ear_guard.name = "Guard_W2Ear"
@@ -5726,9 +8202,26 @@ func _initialize() -> void:
 	root.add_child(w2_ear_guard)
 	await process_frame
 	w2_ear_guard.set_physics_process(false)
-	nb.call("emit_noise", w2_ear_guard.global_position + Vector3(3.0, 0.0, 0.0), 8.0, null, "footstep", "carpet")
-	var w2_carpet_silent: bool = is_equal_approx(float(w2_ear_guard.get("detection")), 0.0) and int(w2_ear_guard.get("state")) == 0
-	nb.call("emit_noise", w2_ear_guard.global_position + Vector3(5.0, 0.0, 0.0), 3.5, null, "footstep", "glass")
+	nb.call(
+		"emit_noise",
+		w2_ear_guard.global_position + Vector3(3.0, 0.0, 0.0),
+		8.0,
+		null,
+		"footstep",
+		"carpet",
+	)
+	var w2_carpet_silent: bool = is_equal_approx(
+		float(w2_ear_guard.get("detection")),
+		0.0,
+	) and int(w2_ear_guard.get("state")) == 0
+	nb.call(
+		"emit_noise",
+		w2_ear_guard.global_position + Vector3(5.0, 0.0, 0.0),
+		3.5,
+		null,
+		"footstep",
+		"glass",
+	)
 	# W6G: hearing raises alertness only; it no longer seeds the 0..100 meter
 	# (that is the sight ramp's). The state transition is the real contract, and
 	# detection must stay 0 so a heard noise cannot leak suspicion into sight.
@@ -5736,15 +8229,43 @@ func _initialize() -> void:
 		and str(w2_ear_guard.get("last_heard_stim_tag")) == "AI.Stim.Hearing.Footstep.Walking"
 	w2_ear_guard.set("state", 0)
 	w2_ear_guard.set("detection", 0.0)
-	nb.call("emit_noise", w2_ear_guard.global_position + Vector3(8.0, 0.0, 0.0), 8.0, null, "footstep", "glass")
+	nb.call(
+		"emit_noise",
+		w2_ear_guard.global_position + Vector3(8.0, 0.0, 0.0),
+		8.0,
+		null,
+		"footstep",
+		"glass",
+	)
 	var w2_glass_sprint8: bool = int(w2_ear_guard.get("state")) != 0 and is_zero_approx(float(w2_ear_guard.get("detection"))) \
 		and str(w2_ear_guard.get("last_heard_stim_tag")) == "AI.Stim.Hearing.Footstep.Running"
 	w2_ear_guard.queue_free()
 	await process_frame
-	if w2_surface_ok and w2_gd_ok and w2_ratio_ok and w2_carpet_silent and w2_glass_walk and w2_glass_sprint8:
+	if (w2_surface_ok
+			and w2_gd_ok
+			and w2_ratio_ok
+			and w2_carpet_silent
+			and w2_glass_walk
+			and w2_glass_sprint8):
 		print("PASS: 55b surface loudness (22 authored rows, Carpet 0.0/Glass 1.5, radii 0/6/4, carpet sprint silent @3m, glass walk heard @5m, glass run heard @8m; authored Walking/Running stim, meter stays 0)")
 	else:
-		printerr("FAIL: 55b surface loudness (json=", w2_surface_ok, " api=", w2_gd_ok, " ratio=", w2_ratio_ok, " carpet=", w2_carpet_silent, " glass_walk=", w2_glass_walk, " glass_run8=", w2_glass_sprint8, " radii=", w2_radii, ")")
+		printerr(
+			"FAIL: 55b surface loudness (json=",
+			w2_surface_ok,
+			" api=",
+			w2_gd_ok,
+			" ratio=",
+			w2_ratio_ok,
+			" carpet=",
+			w2_carpet_silent,
+			" glass_walk=",
+			w2_glass_walk,
+			" glass_run8=",
+			w2_glass_sprint8,
+			" radii=",
+			w2_radii,
+			")",
+		)
 		fails += 1
 
 	# 55c. Interaction LOS and takedown gates: world geometry blocks the
@@ -5754,7 +8275,15 @@ func _initialize() -> void:
 	var w2_target_scr: GDScript = load("res://src/interact/loot_container.gd") as GDScript
 	var w2_target: Area3D = w2_target_scr.new() as Area3D
 	w2_target.name = "W2Container"
-	w2_target.call("configure", "BP_MissionSpawner_MinorLoot_C", {"pos": w2_base + Vector3(0.0, 0.0, 1.2), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}, 0)
+	w2_target.call(
+		"configure",
+		"BP_MissionSpawner_MinorLoot_C",
+		{
+			"pos": w2_base + Vector3(0.0, 0.0, 1.2),
+			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+		},
+		0,
+	)
 	root.add_child(w2_target)
 	var w2_wall_a: StaticBody3D = _w2_make_wall(root, w2_base + Vector3(0.0, 1.0, 0.6))
 	var w2_player: Node3D = (load("res://src/player/thief_character.gd") as GDScript).new() as Node3D
@@ -5778,7 +8307,10 @@ func _initialize() -> void:
 	root.add_child(w2_pick_guard)
 	w2_pick_guard.set_physics_process(false)
 	await process_frame
-	w2_pick_guard.call("set_carried_item", {"name": "W2 Key", "kind": "key", "id": "w2_key", "value": 10})
+	w2_pick_guard.call(
+		"set_carried_item",
+		{ "name": "W2 Key", "kind": "key", "id": "w2_key", "value": 10 },
+	)
 	w2_player.position = w2_pick_guard.global_position + Vector3(0.0, 0.0, 1.2)
 	w2_player.set_physics_process(false)
 	await physics_frame
@@ -5786,9 +8318,15 @@ func _initialize() -> void:
 		and str(w2_player.call("get_look_interact_prompt")) == "[F] PICK POCKET"
 	w2_pick_guard.call("interact", w2_player)
 	var w2_pick_open: bool = not bool(w2_pick_guard.call("has_carried_item"))
-	w2_pick_guard.call("set_carried_item", {"name": "W2 Key", "kind": "key", "id": "w2_key", "value": 10})
+	w2_pick_guard.call(
+		"set_carried_item",
+		{ "name": "W2 Key", "kind": "key", "id": "w2_key", "value": 10 },
+	)
 	w2_pick_guard.set("state", 0)
-	var w2_wall_pick: StaticBody3D = _w2_make_wall(root, w2_pick_guard.global_position + Vector3(0.0, 1.0, 0.6))
+	var w2_wall_pick: StaticBody3D = _w2_make_wall(
+		root,
+		w2_pick_guard.global_position + Vector3(0.0, 1.0, 0.6),
+	)
 	await physics_frame
 	var w2_pick_blocked_prompt: bool = w2_player.call("get_nearest_interactable") == null \
 		and str(w2_player.call("get_look_interact_prompt")) == ""
@@ -5839,7 +8377,10 @@ func _initialize() -> void:
 	await process_frame
 	w2_wall_guard.rotation = Vector3.ZERO
 	w2_player.position = w2_wall_guard.global_position + Vector3(0.0, 0.0, 1.5)
-	var w2_wall_take: StaticBody3D = _w2_make_wall(root, w2_wall_guard.global_position + Vector3(0.0, 1.0, 0.75))
+	var w2_wall_take: StaticBody3D = _w2_make_wall(
+		root,
+		w2_wall_guard.global_position + Vector3(0.0, 1.0, 0.75),
+	)
 	await physics_frame
 	var w2_take_wall_refused: bool = w2_player.call("_find_nearest_guard", 2.4) == null \
 		and str(w2_player.call("get_look_secondary_prompt")) != "[F] [HOLD] TAKEDOWN"
@@ -5875,7 +8416,10 @@ func _initialize() -> void:
 	w2_high_guard.set_physics_process(false)
 	await process_frame
 	w2_high_guard.set("state", 0)
-	w2_high_guard.call("set_carried_item", {"name": "W2 High Key", "kind": "key", "id": "w2_high_key", "value": 10})
+	w2_high_guard.call(
+		"set_carried_item",
+		{ "name": "W2 High Key", "kind": "key", "id": "w2_high_key", "value": 10 },
+	)
 	w2_player.position = w2_high_base
 	w2_player.set_physics_process(false)
 	await physics_frame
@@ -5889,7 +8433,10 @@ func _initialize() -> void:
 		and w2_high_prompt == "[F] PICK POCKET" \
 		and not bool(w2_high_guard.call("has_carried_item"))
 	w2_high_guard.position = w2_high_base + Vector3(1.8, 1.0, 0.0)
-	w2_high_guard.call("set_carried_item", {"name": "W2 High Key", "kind": "key", "id": "w2_high_key", "value": 10})
+	w2_high_guard.call(
+		"set_carried_item",
+		{ "name": "W2 High Key", "kind": "key", "id": "w2_high_key", "value": 10 },
+	)
 	await physics_frame
 	var w2_high_far_origin: Vector3 = w2_player.call("interaction_reach_origin") as Vector3
 	var w2_high_far_centre: float = w2_high_far_origin.distance_to(w2_high_guard.global_position)
@@ -5900,10 +8447,64 @@ func _initialize() -> void:
 		and w2_high_far_prompt == "" \
 		and bool(w2_high_guard.call("has_carried_item"))
 	w2_high_guard.queue_free()
-	if w2_blocked and w2_open and w2_pick_prompt and w2_pick_open and w2_pick_blocked_prompt and w2_pick_wall and w2_behind_prompt and w2_behind_ko and w2_front_refused and w2_take_wall_refused and w2_live_ok and w2_high_ok and w2_high_far_ok:
+	if (w2_blocked
+			and w2_open
+			and w2_pick_prompt
+			and w2_pick_open
+			and w2_pick_blocked_prompt
+			and w2_pick_wall
+			and w2_behind_prompt
+			and w2_behind_ko
+			and w2_front_refused
+			and w2_take_wall_refused
+			and w2_live_ok
+			and w2_high_ok
+			and w2_high_far_ok):
 		print("PASS: 55c interaction LOS (wall blocks container/prompt), pickpocket (open steals, wall refuses without escalation, elevated prompt/outcome agree at feet=%.3f m > 1.75 with centre=%.3f m), takedown (behind works, front/wall refuse, live 0.45 s hold wins)" % [w2_high_feet, w2_high_centre])
 	else:
-		printerr("FAIL: 55c interaction LOS (container_blocked=", w2_blocked, " open=", w2_open, " pick_prompt=", w2_pick_prompt, " pick_open=", w2_pick_open, " pick_blocked_prompt=", w2_pick_blocked_prompt, " pick_wall=", w2_pick_wall, " behind_prompt=", w2_behind_prompt, " behind_ko=", w2_behind_ko, " front_refused=", w2_front_refused, " wall_refused=", w2_take_wall_refused, " live=", w2_live, " high=", w2_high_ok, " high_feet=", w2_high_feet, " high_centre=", w2_high_centre, " high_pred=", w2_high_pred, " high_prompt='", w2_high_prompt, "' high_far=", w2_high_far_ok, " high_far_centre=", w2_high_far_centre, " high_far_pred=", w2_high_far_pred, " high_far_prompt='", w2_high_far_prompt, "')")
+		printerr(
+			"FAIL: 55c interaction LOS (container_blocked=",
+			w2_blocked,
+			" open=",
+			w2_open,
+			" pick_prompt=",
+			w2_pick_prompt,
+			" pick_open=",
+			w2_pick_open,
+			" pick_blocked_prompt=",
+			w2_pick_blocked_prompt,
+			" pick_wall=",
+			w2_pick_wall,
+			" behind_prompt=",
+			w2_behind_prompt,
+			" behind_ko=",
+			w2_behind_ko,
+			" front_refused=",
+			w2_front_refused,
+			" wall_refused=",
+			w2_take_wall_refused,
+			" live=",
+			w2_live,
+			" high=",
+			w2_high_ok,
+			" high_feet=",
+			w2_high_feet,
+			" high_centre=",
+			w2_high_centre,
+			" high_pred=",
+			w2_high_pred,
+			" high_prompt='",
+			w2_high_prompt,
+			"' high_far=",
+			w2_high_far_ok,
+			" high_far_centre=",
+			w2_high_far_centre,
+			" high_far_pred=",
+			w2_high_far_pred,
+			" high_far_prompt='",
+			w2_high_far_prompt,
+			"')",
+		)
 		fails += 1
 	w2_live_floor.queue_free()
 	w2_player.queue_free()
@@ -5938,9 +8539,23 @@ func _initialize() -> void:
 	var w2_civ_drift: float = absf(w2_civ.global_position.y - w2_civ_y0)
 	var w2_civ_floor: bool = bool(w2_civ.call("is_on_floor")) and w2_civ.global_position.y >= -0.01
 	if w2_civ_shape_ok and w2_civ_drift < 0.05 and w2_civ_floor:
-		print("PASS: 55d civilian capsule (layer 4, r=0.35 h=1.7 y=0.85) settles on floor, y drift=", snappedf(w2_civ_drift, 0.0001), " m over 5 s")
+		print(
+			"PASS: 55d civilian capsule (layer 4, r=0.35 h=1.7 y=0.85) settles on floor, y drift=",
+			snappedf(w2_civ_drift, 0.0001),
+			" m over 5 s",
+		)
 	else:
-		printerr("FAIL: 55d civilian capsule (shape=", w2_civ_shape_ok, " drift=", w2_civ_drift, " on_floor=", w2_civ_floor, " y=", w2_civ.global_position.y, ")")
+		printerr(
+			"FAIL: 55d civilian capsule (shape=",
+			w2_civ_shape_ok,
+			" drift=",
+			w2_civ_drift,
+			" on_floor=",
+			w2_civ_floor,
+			" y=",
+			w2_civ.global_position.y,
+			")",
+		)
 		fails += 1
 	w2_civ.queue_free()
 	w2_floor.queue_free()
@@ -5961,8 +8576,20 @@ func _initialize() -> void:
 		var c65_f: Dictionary = gd.clue_facts[c65_fid_v] as Dictionary
 		if c65_f.get("reachable", false) == true:
 			c65_reachable += 1
-	if gd.clue_facts.size() != 96 or c65_reachable != 90 or gd.dead_fact_ids.size() != 6 or not gd.suppressed_fact_ids.is_empty():
-		printerr("FAIL: 65 clue facts totals: total=", gd.clue_facts.size(), " reachable=", c65_reachable, " dead=", gd.dead_fact_ids.size(), " suppressed=", gd.suppressed_fact_ids.size())
+	if (gd.clue_facts.size() != 96
+			or c65_reachable != 90
+			or gd.dead_fact_ids.size() != 6
+			or not gd.suppressed_fact_ids.is_empty()):
+		printerr(
+			"FAIL: 65 clue facts totals: total=",
+			gd.clue_facts.size(),
+			" reachable=",
+			c65_reachable,
+			" dead=",
+			gd.dead_fact_ids.size(),
+			" suppressed=",
+			gd.suppressed_fact_ids.size(),
+		)
 		c65_ok = false
 	# 65b. Contract 2: exactly 7 facts, 3 priority-1 + 4 priority-2, exact text.
 	var c65_c2_texts: Array[String] = []
@@ -5994,8 +8621,23 @@ func _initialize() -> void:
 	]
 	c65_c2_expect.sort()
 	c65_c2_texts.sort()
-	if c65_c2_texts.size() != 7 or c65_p1 != 3 or c65_p2 != 4 or c65_suppressed != 0 or c65_c2_texts != c65_c2_expect:
-		printerr("FAIL: 65 Contract 2 facts: count=", c65_c2_texts.size(), " p1=", c65_p1, " p2=", c65_p2, " suppressed=", c65_suppressed, " texts=", c65_c2_texts)
+	if (c65_c2_texts.size() != 7
+			or c65_p1 != 3
+			or c65_p2 != 4
+			or c65_suppressed != 0
+			or c65_c2_texts != c65_c2_expect):
+		printerr(
+			"FAIL: 65 Contract 2 facts: count=",
+			c65_c2_texts.size(),
+			" p1=",
+			c65_p1,
+			" p2=",
+			c65_p2,
+			" suppressed=",
+			c65_suppressed,
+			" texts=",
+			c65_c2_texts,
+		)
 		c65_ok = false
 	# 65c. CLS_Contract_02: 6 enabled / 0 disabled, authored placement demand.
 	var c65_set: Dictionary = gd.get_clue_set("CLS_Contract_02")
@@ -6010,18 +8652,29 @@ func _initialize() -> void:
 	# 65d. Guildhall_Contracts carries 28 authored readable spawners.
 	var c65_contract_levels: Array = ["Guildhall/Guildhall_Contracts"]
 	if gd.get_readable_spawners("guildhall", "", c65_contract_levels).size() != 28:
-		printerr("FAIL: 65 Guildhall_Contracts readable spawners=", gd.get_readable_spawners("guildhall", "", c65_contract_levels).size())
+		printerr(
+			"FAIL: 65 Guildhall_Contracts readable spawners=",
+			gd.get_readable_spawners("guildhall", "", c65_contract_levels).size(),
+		)
 		c65_ok = false
 	# 65e. Spawn pass: 6 distinct readable clues with the authored bodies.
-	var c65_reqs: Array[Dictionary] = [{"set": "CLS_Contract_02", "mode": "all", "loot_tag": "", "node": ""}]
-	var c65_recs: Array = c65_mc.call("spawn_clue_requests", c65_reqs, "guildhall", 424242, c65_contract_levels, [] as Array)
+	var c65_reqs: Array[Dictionary] = [{ "set": "CLS_Contract_02", "mode": "all", "loot_tag": "", "node": "" }]
+	var c65_recs: Array = c65_mc.call(
+		"spawn_clue_requests",
+		c65_reqs,
+		"guildhall",
+		424_242,
+		c65_contract_levels,
+		[] as Array,
+	)
 	var c65_spawner_keys: Dictionary = {}
 	var c65_bodies: Array[String] = []
 	var c65_expect_bodies: Array[String] = []
 	var c65_clues_v: Variant = c65_set.get("clues", [])
 	if c65_clues_v is Array:
 		for c65_clue_v: Variant in (c65_clues_v as Array):
-			if c65_clue_v is Dictionary and (c65_clue_v as Dictionary).get("enabled", false) == true:
+			if (c65_clue_v is Dictionary
+					and (c65_clue_v as Dictionary).get("enabled", false) == true):
 				c65_expect_bodies.append(str((c65_clue_v as Dictionary).get("text", "")))
 	c65_expect_bodies.sort()
 	for c65_rec_v: Variant in c65_recs:
@@ -6030,12 +8683,21 @@ func _initialize() -> void:
 		var c65_sp: Dictionary = c65_rec.get("spawner", {}) as Dictionary
 		c65_spawner_keys["%s|%s|%s" % [str(c65_sp.get("level", "")), str(c65_sp.get("actor", "")), str(c65_sp.get("pos", []))]] = true
 		var c65_node: Node = c65_rec.get("node", null) as Node
-		if c65_node == null or str(c65_node.get("clue_body")) != str(c65_rec.get("body", "")) or str(c65_node.call("get_interact_prompt")) != "[F] READ":
+		if (c65_node == null
+				or str(c65_node.get("clue_body")) != str(c65_rec.get("body", ""))
+				or str(c65_node.call("get_interact_prompt")) != "[F] READ"):
 			printerr("FAIL: 65 spawned clue node/body/prompt mismatch: ", c65_rec)
 			c65_ok = false
 	c65_bodies.sort()
 	if c65_recs.size() != 6 or c65_spawner_keys.size() != 6 or c65_bodies != c65_expect_bodies:
-		printerr("FAIL: 65 clue spawn pass: records=", c65_recs.size(), " distinct=", c65_spawner_keys.size(), " bodies=", c65_bodies)
+		printerr(
+			"FAIL: 65 clue spawn pass: records=",
+			c65_recs.size(),
+			" distinct=",
+			c65_spawner_keys.size(),
+			" bodies=",
+			c65_bodies,
+		)
 		c65_ok = false
 	# 65f. Guildhall Set plan: one reachable objective, authored text, 3 gems.
 	var c65_set_plan: Dictionary = gd.get_mission_plan("Mission.Guildhall.Set")
@@ -6053,11 +8715,33 @@ func _initialize() -> void:
 			or int(c65_set_obj.get("min_number_to_steal", 0)) != 1 \
 			or c65_set_obj.get("override_min_number_to_steal", true) != false \
 			or int(c65_set_plan.get("endgame_duration", 0)) != 480:
-		printerr("FAIL: 65 Guildhall Set plan: objs=", c65_set_objs.size(), " text='", c65_set_obj.get("objective_text", ""), "' gems=", c65_gem_names, " min=", c65_set_obj.get("min_number_to_steal"), " endgame=", c65_set_plan.get("endgame_duration"))
+		printerr(
+			"FAIL: 65 Guildhall Set plan: objs=",
+			c65_set_objs.size(),
+			" text='",
+			c65_set_obj.get("objective_text", ""),
+			"' gems=",
+			c65_gem_names,
+			" min=",
+			c65_set_obj.get("min_number_to_steal"),
+			" endgame=",
+			c65_set_plan.get("endgame_duration"),
+		)
 		c65_ok = false
 	# 65g. Set quest items spawn on 3 distinct authored Office spawners.
-	var c65_guildhall_levels: Array = ["Guildhall/Guildhall_Gameplay", "Guildhall/Guildhall_Loot", "Guildhall/Guildhall_SetSpawners", "Guildhall/Guildhall_MissionClues"]
-	var c65_gem_recs: Array = c65_mc.call("spawn_authored_quest_items", c65_set_obj, "guildhall", 9090, c65_guildhall_levels)
+	var c65_guildhall_levels: Array = [
+		"Guildhall/Guildhall_Gameplay",
+		"Guildhall/Guildhall_Loot",
+		"Guildhall/Guildhall_SetSpawners",
+		"Guildhall/Guildhall_MissionClues",
+	]
+	var c65_gem_recs: Array = c65_mc.call(
+		"spawn_authored_quest_items",
+		c65_set_obj,
+		"guildhall",
+		9090,
+		c65_guildhall_levels,
+	)
 	var c65_gem_spawners: Dictionary = {}
 	var c65_gem_spawned_names: Array[String] = []
 	var c65_forbidden: Array[String] = ["Sapphire", "Ruby", "Emerald of Edinburgh", "Relic Piece", "Claymur"]
@@ -6079,14 +8763,29 @@ func _initialize() -> void:
 		var c65_rec: Dictionary = c65_rec_v as Dictionary
 		var c65_fids: Array = c65_rec.get("fact_ids", []) as Array
 		for c65_fid_v: Variant in c65_fids:
-			gs.grant_fact(str(c65_fid_v), c65_rec.get("fact_params", {}) as Dictionary, "loot", str(c65_rec.get("loot_tag", "")), 0)
+			gs.grant_fact(
+				str(c65_fid_v),
+				c65_rec.get("fact_params", {}) as Dictionary,
+				"loot",
+				str(c65_rec.get("loot_tag", "")),
+				0,
+			)
 	for c65_entry: Dictionary in gs.clue_facts:
 		for c65_bad: String in c65_forbidden:
 			if str(c65_entry.get("journal_text", "")).find(c65_bad) >= 0:
 				printerr("FAIL: 65 invented Set journal text: ", c65_entry.get("journal_text"))
 				c65_ok = false
-	if c65_gem_recs.size() != 3 or c65_gem_spawners.size() != 3 or c65_gem_spawned_names != c65_gem_expect:
-		printerr("FAIL: 65 Set gem spawn: records=", c65_gem_recs.size(), " distinct=", c65_gem_spawners.size(), " names=", c65_gem_spawned_names)
+	if (c65_gem_recs.size() != 3
+			or c65_gem_spawners.size() != 3
+			or c65_gem_spawned_names != c65_gem_expect):
+		printerr(
+			"FAIL: 65 Set gem spawn: records=",
+			c65_gem_recs.size(),
+			" distinct=",
+			c65_gem_spawners.size(),
+			" names=",
+			c65_gem_spawned_names,
+		)
 		c65_ok = false
 	# 65h. LootTheRoom plan: authored goals/durations, no 1000*difficulty ladder.
 	var c65_lt: Dictionary = gd.get_mission_plan("Mission.Guildhall.LootTheRoom")
@@ -6096,7 +8795,16 @@ func _initialize() -> void:
 			or int(c65_lt.get("main_phase_duration", 0)) != 1320 \
 			or int(c65_lt.get("endgame_duration", 0)) != 480 \
 			or c65_durs.size() != 3 or int(c65_durs[0]) != 3300 or int(c65_durs[1]) != 1200 or int(c65_durs[2]) != 1200:
-		printerr("FAIL: 65 LootTheRoom plan: goals=", c65_goals, " main=", c65_lt.get("main_phase_duration"), " endgame=", c65_lt.get("endgame_duration"), " durs=", c65_durs)
+		printerr(
+			"FAIL: 65 LootTheRoom plan: goals=",
+			c65_goals,
+			" main=",
+			c65_lt.get("main_phase_duration"),
+			" endgame=",
+			c65_lt.get("endgame_duration"),
+			" durs=",
+			c65_durs,
+		)
 		c65_ok = false
 	# 65i. Journal dedupe: clue 1 twice + Vistara pickup = 2 facts.
 	gs.clue_facts.clear()
@@ -6113,28 +8821,65 @@ func _initialize() -> void:
 	var c65_contract2: Dictionary = gd.get_quest_contract(2)
 	var c65_vobj: Dictionary = gd.enrich_quest_objective(c65_contract2.get("objective", {}) as Dictionary)
 	var c65_vlevels: Array = ["Guildhall/Guildhall_Contract_02"]
-	var c65_vrecs: Array = c65_mc.call("spawn_authored_quest_items", c65_vobj, "guildhall", 111, c65_vlevels)
+	var c65_vrecs: Array = c65_mc.call(
+		"spawn_authored_quest_items",
+		c65_vobj,
+		"guildhall",
+		111,
+		c65_vlevels,
+	)
 	if c65_vrecs.size() == 1:
 		var c65_vrec: Dictionary = c65_vrecs[0] as Dictionary
 		for c65_fid_v: Variant in (c65_vrec.get("fact_ids", []) as Array):
-			gs.grant_fact(str(c65_fid_v), c65_vrec.get("fact_params", {}) as Dictionary, "loot", str(c65_vrec.get("loot_tag", "")), 0)
+			gs.grant_fact(
+				str(c65_fid_v),
+				c65_vrec.get("fact_params", {}) as Dictionary,
+				"loot",
+				str(c65_vrec.get("loot_tag", "")),
+				0,
+			)
 	if c65_vrecs.size() != 1 or gs.clue_facts.size() != 2 or not gs.has_clue_fact(c65_clue1):
-		printerr("FAIL: 65 journal dedupe: vistara_recs=", c65_vrecs.size(), " facts=", gs.clue_facts.size())
+		printerr(
+			"FAIL: 65 journal dedupe: vistara_recs=",
+			c65_vrecs.size(),
+			" facts=",
+			gs.clue_facts.size(),
+		)
 		c65_ok = false
 	# 65j. Set.Location formats from authored values only.
 	gs.clue_facts.clear()
 	var c65_setloc: Dictionary = gd.get_fact("DT_ClueFacts_Quest_Guildhall:Set.Location")
 	var c65_red: Dictionary = gd.get_loot_quest_row("RedGem")
-	var c65_office: Array = gd.get_quest_spawners("guildhall", "QuestLocation.Office", c65_guildhall_levels)
+	var c65_office: Array = gd.get_quest_spawners(
+		"guildhall",
+		"QuestLocation.Office",
+		c65_guildhall_levels,
+	)
 	var c65_basement: String = ""
 	for c65_sp_v: Variant in c65_office:
 		if str((c65_sp_v as Dictionary).get("clue_location_text", "")) == "basement":
 			c65_basement = "basement"
 			break
-	gs.grant_fact(str(c65_setloc.get("id", "")), {"item": str(c65_red.get("display_name", "")), "Location": c65_basement}, "loot", str(c65_red.get("loot_tag", "")), 0)
+	gs.grant_fact(
+		str(c65_setloc.get("id", "")),
+		{ "item": str(c65_red.get("display_name", "")), "Location": c65_basement },
+		"loot",
+		str(c65_red.get("loot_tag", "")),
+		0,
+	)
 	var c65_setloc_text: String = str((gs.clue_facts[-1] as Dictionary).get("journal_text", "")) if not gs.clue_facts.is_empty() else ""
-	if str(c65_red.get("display_name", "")) != "Gem of Fire" or c65_basement == "" or c65_setloc_text != "The Gem of Fire is around the basement":
-		printerr("FAIL: 65 Set.Location format: item='", c65_red.get("display_name", ""), "' location='", c65_basement, "' text='", c65_setloc_text, "'")
+	if (str(c65_red.get("display_name", "")) != "Gem of Fire"
+			or c65_basement == ""
+			or c65_setloc_text != "The Gem of Fire is around the basement"):
+		printerr(
+			"FAIL: 65 Set.Location format: item='",
+			c65_red.get("display_name", ""),
+			"' location='",
+			c65_basement,
+			"' text='",
+			c65_setloc_text,
+			"'",
+		)
 		c65_ok = false
 	# 65k. TAT-2 #140: one pin per game_data overclaim. Each case names the
 	# authored source it reads; a heuristic that silently moves fails here.
@@ -6159,8 +8904,8 @@ func _initialize() -> void:
 	# (2) Curve interp: authored-shaped HeightDifference keys (hold 1.0 over
 	# 2.0..3.0, then fall to 0.0), clamp edges and fallback paths.
 	var c65_keys: Array = [
-		{"Time": 2.0, "Value": 1.0, "InterpMode": "RCIM_Constant"},
-		{"Time": 3.0, "Value": 0.0, "InterpMode": "RCIM_Linear"},
+		{ "Time": 2.0, "Value": 1.0, "InterpMode": "RCIM_Constant" },
+		{ "Time": 3.0, "Value": 0.0, "InterpMode": "RCIM_Linear" },
 	]
 	if not (absf(float(gd.call("_eval_keys", c65_keys, 1.0, -1.0)) - 1.0) < 0.0001 \
 			and absf(float(gd.call("_eval_keys", c65_keys, 2.0, -1.0)) - 1.0) < 0.0001 \
@@ -6171,8 +8916,8 @@ func _initialize() -> void:
 			and absf(float(gd.call("_eval_keys", "nope", 2.5, 7.0)) - 7.0) < 0.0001):
 		printerr("FAIL: 65 _eval_keys constant-hold/clamp/fallback")
 		c65_ok = false
-	var c65_lerp: Array = [{"Time": 0.0, "Value": 0.0}, {"Time": 4.0, "Value": 8.0}]
-	var c65_degen: Array = [{"Time": 1.0, "Value": 5.0}, {"Time": 1.0, "Value": 9.0}]
+	var c65_lerp: Array = [{ "Time": 0.0, "Value": 0.0 }, { "Time": 4.0, "Value": 8.0 }]
+	var c65_degen: Array = [{ "Time": 1.0, "Value": 5.0 }, { "Time": 1.0, "Value": 9.0 }]
 	if not (absf(float(gd.call("_eval_keys", c65_lerp, 1.0, -1.0)) - 2.0) < 0.0001 \
 			and absf(float(gd.call("_eval_keys", c65_degen, 1.0, -1.0)) - 9.0) < 0.0001):
 		printerr("FAIL: 65 _eval_keys lerp/degenerate")
@@ -6183,7 +8928,10 @@ func _initialize() -> void:
 	# [4500, 1800, 1500] side row and [4000, 6000, 8000] loot ladder);
 	# VaultHeist/"" stay non-side.
 	var c65_gh_kind: String = str((gd.mission_durations.get("Mission.Guildhall.LootTheRoom", {}) as Dictionary).get("kind", ""))
-	var c65_om_rec: Dictionary = gd.mission_durations.get("Mission.OldManor.LootTheRoom", {}) as Dictionary
+	var c65_om_rec: Dictionary = gd.mission_durations.get(
+		"Mission.OldManor.LootTheRoom",
+		{},
+	) as Dictionary
 	var c65_om_durs: Array = c65_om_rec.get("durations", []) as Array
 	var c65_om_goals: Array = gd.mission_loot_goals.get("Mission.OldManor.LootTheRoom", []) as Array
 	var c65_om_ok: bool = str(c65_om_rec.get("kind", "")) == "side_mission" \
@@ -6244,7 +8992,17 @@ func _initialize() -> void:
 			or str(c65_c1.get("title", "")) != "A Simple Job" \
 			or str(c65_c2t.get("title", "")) != "Into the Lion's Den" \
 			or str(c65_c9.get("title", "")) != "Missing":
-		printerr("FAIL: 65 title rebuild: c1='", c65_c1.get("title", ""), "' c2='", c65_c2t.get("title", ""), "' c3='", c65_c3.get("title", ""), "' c9='", c65_c9.get("title", ""), "'")
+		printerr(
+			"FAIL: 65 title rebuild: c1='",
+			c65_c1.get("title", ""),
+			"' c2='",
+			c65_c2t.get("title", ""),
+			"' c3='",
+			c65_c3.get("title", ""),
+			"' c9='",
+			c65_c9.get("title", ""),
+			"'",
+		)
 		c65_ok = false
 	gs.clue_facts.clear()
 	c65_mc.free()
@@ -6296,7 +9054,11 @@ func _initialize() -> void:
 				w3_counts_ok = false
 		fails += _w3_check(w3_counts_ok and str(w3_doc.get("schema", "")) == "tat2.devices_runtime/1",
 			"70.0 devices_runtime: 2,095 loaded (guildhall 903, old_manor 1164, ftue 26, den 2); 13 device-record family counts match (magnetic_lock is component-only)",
-			"70.0 devices_runtime census mismatch: total=%d by_map=%s counted=%s" % [w3_total, w3_by_map, w3_counted])
+			"70.0 devices_runtime census mismatch: total=%d by_map=%s counted=%s" % [
+				w3_total,
+				w3_by_map,
+				w3_counted,
+			])
 
 		# Spawn pass: Guildhall 900 nodes in id order (#367 dedup), authored transforms, no scale.
 		var w3_layer: Node3D = w3_layer_scr.new() as Node3D
@@ -6335,12 +9097,19 @@ func _initialize() -> void:
 			var w3_expected := Vector3(float(w3_p[0]), float(w3_p[1]), float(w3_p[2]))
 			var w3_basis_ok: bool = w3_node.global_transform.basis.is_equal_approx(_w3_basis_from_rec(w3_rec))
 			var w3_no_scale: bool = w3_node.global_transform.basis.get_scale().is_equal_approx(Vector3.ONE)
-			if w3_node.global_position.distance_to(w3_expected) > 0.0005 or not w3_basis_ok or not w3_no_scale:
+			if (w3_node.global_position.distance_to(w3_expected) > 0.0005
+					or not w3_basis_ok
+					or not w3_no_scale):
 				w3_spawn_ok = false
 			w3_sample_lines.append("%s pos=%s scale=%.3f" % [w3_sid.get_file(), w3_node.global_position, w3_node.global_transform.basis.get_scale().x])
 		fails += _w3_check(w3_spawn_ok,
 			"70.1 spawn pass: Guildhall 899 devices (903 loaded, #367 vault dedup -3, #42 turret dedup -1), id-sorted, 5 authored transforms match (basis exact, scale 1.0); " + str(w3_sample_lines),
-			"70.1 spawn pass mismatch: count=%d nodes=%d order=%d lines=%s" % [w3_spawn, w3_nodes.size(), w3_order.size(), w3_sample_lines])
+			"70.1 spawn pass mismatch: count=%d nodes=%d order=%d lines=%s" % [
+				w3_spawn,
+				w3_nodes.size(),
+				w3_order.size(),
+				w3_sample_lines,
+			])
 
 		# Determinism: a second pass gives the identical id order.
 		var w3_layer2: Node3D = w3_layer_scr.new() as Node3D
@@ -6362,11 +9131,20 @@ func _initialize() -> void:
 		var w3_group_ok: bool = get_nodes_in_group("devices").size() == 899 and get_nodes_in_group("device_detector").size() == 356 and get_nodes_in_group("device_action").size() == 505 and get_nodes_in_group("ward_zone").size() == 77 and get_nodes_in_group("power_source").size() == 38
 		fails += _w3_check(w3_group_ok,
 			"70.2b groups: devices=899, device_detector=356, device_action=505, ward_zone=77, power_source=38",
-			"70.2b group census mismatch: devices=%d detector=%d action=%d ward=%d power=%d" % [get_nodes_in_group("devices").size(), get_nodes_in_group("device_detector").size(), get_nodes_in_group("device_action").size(), get_nodes_in_group("ward_zone").size(), get_nodes_in_group("power_source").size()])
+			"70.2b group census mismatch: devices=%d detector=%d action=%d ward=%d power=%d" % [
+				get_nodes_in_group("devices").size(),
+				get_nodes_in_group("device_detector").size(),
+				get_nodes_in_group("device_action").size(),
+				get_nodes_in_group("ward_zone").size(),
+				get_nodes_in_group("power_source").size(),
+			])
 
 		# 70.3 beam: authored 7.748 m sample, capsule geometry, endpoints,
 		# standing/crouch at the authored 1.75 m height, linked action.
-		var w3_beam_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_Detector_LightBeam_C_1", {}) as Dictionary
+		var w3_beam_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_Detector_LightBeam_C_1",
+			{},
+		) as Dictionary
 		var w3_defaults: Dictionary = w3_stats.get("family_defaults", {}) as Dictionary
 		var w3_beam: Area3D = w3_beam_scr.new() as Area3D
 		root.add_child(w3_beam)
@@ -6407,7 +9185,12 @@ func _initialize() -> void:
 		w3_beam_ok = w3_beam_ok and w3_crouch_fired == 1 and int(w3_beam.get("actions_fired")) == 2
 		fails += _w3_check(w3_beam_ok,
 			"70.3 beam: 7.748 m capsule (r=0.10, centre 3.874); 7.9 m no, 7.5 m fires at 0.5 s; crouched 1.0 m no, standing 1.78 m yes at 1.75 m; linked action fired",
-			"70.3 beam failed: capsule=%s fired=%d crouch=%d hits=%d" % [w3_capsule_ok, int(w3_beam.get("actions_fired")), w3_crouch_fired, w3_action.hits])
+			"70.3 beam failed: capsule=%s fired=%d crouch=%d hits=%d" % [
+				w3_capsule_ok,
+				int(w3_beam.get("actions_fired")),
+				w3_crouch_fired,
+				w3_action.hits,
+			])
 		w3_beam.queue_free()
 		w3_player.queue_free()
 		w3_action.queue_free()
@@ -6415,7 +9198,10 @@ func _initialize() -> void:
 
 		# 70.4 plate: 1.5 s trigger, 0.2 s reset, damage once per crossing,
 		# a second crossing re-triggers.
-		var w3_plate_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_Detector_PressurePlate_C_107", {}) as Dictionary
+		var w3_plate_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_Detector_PressurePlate_C_107",
+			{},
+		) as Dictionary
 		var w3_plate: Area3D = w3_plate_scr.new() as Area3D
 		root.add_child(w3_plate)
 		w3_plate.call("configure", w3_plate_rec, w3_defaults, 2)
@@ -6436,10 +9222,23 @@ func _initialize() -> void:
 		w3_plate_player.global_position = Vector3.ZERO
 		w3_plate.call("tick", 1.6)
 		var w3_p4: int = int(w3_plate.get("actions_fired"))
-		var w3_plate_ok: bool = w3_p1 == 0 and w3_p2 == 1 and w3_p3 == 1 and w3_p4 == 2 and is_equal_approx(w3_hp1, 290.0) and is_equal_approx(w3_plate_player.health, 280.0) and is_equal_approx(float(w3_plate.get("reset_seconds")), 0.2)
+		var w3_plate_ok: bool = w3_p1 == 0 and w3_p2 == 1 and w3_p3 == 1 and w3_p4 == 2 and is_equal_approx(
+			w3_hp1,
+			290.0,
+		) and is_equal_approx(
+			w3_plate_player.health,
+			280.0,
+		) and is_equal_approx(float(w3_plate.get("reset_seconds")), 0.2)
 		fails += _w3_check(w3_plate_ok,
 			"70.4 plate: 1.5 s trigger, 0.2 s reset, 10 Physical once per crossing, second crossing re-triggers (hp 300->290->280)",
-			"70.4 plate failed: fires=%d/%d/%d/%d hp=%.1f/%.1f" % [w3_p1, w3_p2, w3_p3, w3_p4, w3_hp1, w3_plate_player.health])
+			"70.4 plate failed: fires=%d/%d/%d/%d hp=%.1f/%.1f" % [
+				w3_p1,
+				w3_p2,
+				w3_p3,
+				w3_p4,
+				w3_hp1,
+				w3_plate_player.health,
+			])
 		# 70.4c plate stim + geometry: authored JawTrapTrigger 10 m Heavy,
 		# 0.45 m overlap. The plate emits the raw authored tag (no PORT_TAG
 		# entry); HearingData resolves it directly. Boundary is the authored
@@ -6449,11 +9248,23 @@ func _initialize() -> void:
 		var w3_plate_stim: Dictionary = (w3_plate_fam.get("hearing_stim", {}) as Dictionary)
 		var w3_jaw_tag: String = "AI.Stim.Hearing.Tool.JawTrapTrigger"
 		var w3_plate_hearing_ok: bool = str(w3_plate_stim.get("tag", "")) == w3_jaw_tag and is_equal_approx(float(w3_plate_stim.get("max_range_cm", -1.0)), 1000.0) and is_equal_approx(float(w3_plate_stim.get("inner_investigation_range_cm", -1.0)), 50.0) and is_equal_approx(float(w3_plate_stim.get("outer_investigation_range_cm", -1.0)), 150.0) and str(w3_plate_stim.get("severity", "")) == "EStimSeverity::Heavy"
-		w3_plate_hearing_ok = w3_plate_hearing_ok and is_equal_approx(float(w3_plate_metric.get("overlap_radius_m", -1.0)), 0.45)
+		w3_plate_hearing_ok = w3_plate_hearing_ok and is_equal_approx(
+			float(w3_plate_metric.get("overlap_radius_m", -1.0)),
+			0.45,
+		)
 		w3_plate_hearing_ok = w3_plate_hearing_ok and str(w3_plate.get("hearing_stim_tag")) == w3_jaw_tag and is_equal_approx(float(w3_plate.get("hearing_stim_range_m")), 10.0) and is_equal_approx(float(w3_plate.get("radius_m")), 0.45)
 		var w3_hearing_scr: GDScript = load("res://src/ai/hearing_data.gd") as GDScript
 		var w3_jaw: Dictionary = w3_hearing_scr.call("stim", w3_jaw_tag) as Dictionary
-		w3_plate_hearing_ok = w3_plate_hearing_ok and is_equal_approx(float(w3_jaw.get("max_range_m", -1.0)), 10.0) and is_equal_approx(float(w3_jaw.get("inner_range_m", -1.0)), 0.5) and is_equal_approx(float(w3_jaw.get("outer_range_m", -1.0)), 1.5) and str(w3_jaw.get("severity", "")) == "Heavy"
+		w3_plate_hearing_ok = w3_plate_hearing_ok and is_equal_approx(
+			float(w3_jaw.get("max_range_m", -1.0)),
+			10.0,
+		) and is_equal_approx(
+			float(w3_jaw.get("inner_range_m", -1.0)),
+			0.5,
+		) and is_equal_approx(
+			float(w3_jaw.get("outer_range_m", -1.0)),
+			1.5,
+		) and str(w3_jaw.get("severity", "")) == "Heavy"
 		w3_plate_player.global_position = Vector3(0.44, 0.0, 0.0)
 		var w3_inside_close: bool = bool(w3_plate.call("_player_on_plate", w3_plate_player))
 		w3_plate_player.global_position = Vector3(0.46, 0.0, 0.0)
@@ -6489,14 +9300,25 @@ func _initialize() -> void:
 		w3_emit_player.queue_free()
 		fails += _w3_check(w3_plate_hearing_ok,
 			"70.4c plate: JawTrapTrigger 10 m Heavy (inner 0.5/outer 1.5) emitted on _fire; 0.45 m sphere (0.44 in, 0.46 out)",
-			"70.4c plate stim/geometry failed: tag=%s range=%.2f radius=%.3f jaw=%s in44=%s in46=%s hits=%s" % [str(w3_plate.get("hearing_stim_tag")), float(w3_plate.get("hearing_stim_range_m")), float(w3_plate.get("radius_m")), str(w3_jaw), str(w3_inside_close), str(w3_inside_far), str(w3_jaw_hits)])
+			"70.4c plate stim/geometry failed: tag=%s range=%.2f radius=%.3f jaw=%s in44=%s in46=%s hits=%s" % [
+				str(w3_plate.get("hearing_stim_tag")),
+				float(w3_plate.get("hearing_stim_range_m")),
+				float(w3_plate.get("radius_m")),
+				str(w3_jaw),
+				str(w3_inside_close),
+				str(w3_inside_far),
+				str(w3_jaw_hits),
+			])
 		w3_plate.queue_free()
 		w3_plate_player.queue_free()
 		await process_frame
 
 		# 70.4b noise alarm: null _triggeringDuration uses the authored 0.5 s
 		# fallback, then emits the 15 m Heavy trap stimulus once.
-		var w3_noise_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_Trap_Action_NoiseAlarm_C_0", {}) as Dictionary
+		var w3_noise_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_Trap_Action_NoiseAlarm_C_0",
+			{},
+		) as Dictionary
 		var w3_noise: Node3D = w3_noise_scr.new() as Node3D
 		root.add_child(w3_noise)
 		w3_noise.call("configure", w3_noise_rec, w3_defaults, 2)
@@ -6514,17 +9336,31 @@ func _initialize() -> void:
 		var w3_noise_after: int = w3_noise_hits.size()
 		if nb != null and nb.is_connected("noise_emitted", w3_alarm_cb):
 			nb.disconnect("noise_emitted", w3_alarm_cb)
-		var w3_noise_ok: bool = is_equal_approx(float(w3_noise.get("trigger_seconds")), 0.5) and w3_noise_before == 0 and w3_noise_after == 1 and is_equal_approx(float(w3_noise_hits[0]), 15.0)
+		var w3_noise_ok: bool = is_equal_approx(
+			float(w3_noise.get("trigger_seconds")),
+			0.5,
+		) and w3_noise_before == 0 and w3_noise_after == 1 and is_equal_approx(
+			float(w3_noise_hits[0]),
+			15.0,
+		)
 		fails += _w3_check(w3_noise_ok,
 			"70.4b noise alarm: null trigger duration -> authored 0.5 s fallback, one 15 m noise_alarm stimulus",
-			"70.4b noise alarm failed: trigger=%.2f before=%d after=%d hits=%s" % [float(w3_noise.get("trigger_seconds")), w3_noise_before, w3_noise_after, w3_noise_hits])
+			"70.4b noise alarm failed: trigger=%.2f before=%d after=%d hits=%s" % [
+				float(w3_noise.get("trigger_seconds")),
+				w3_noise_before,
+				w3_noise_after,
+				w3_noise_hits,
+			])
 		w3_noise.queue_free()
 		await process_frame
 
 		# 70.5 power: Guildhall C_3 cuts its authored 328-device graph; the 204
 		# explicit require=true detectors go dark, 117 null-require stay on
 		# (H4-F1), 30 s auto-reset restores all; breakable health 20.
-		var w3_src: Node = w3_layer.call("get_device", "guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_3") as Node
+		var w3_src: Node = w3_layer.call(
+			"get_device",
+			"guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_3",
+		) as Node
 		var w3_power_ok: bool = w3_src != null and bool(w3_src.call("is_powered"))
 		var w3_power_lines: Array[String] = []
 		if w3_src != null:
@@ -6535,7 +9371,9 @@ func _initialize() -> void:
 			var w3_off: int = 0
 			for w3_c_v: Variant in w3_consumers:
 				var w3_c: Node = w3_c_v as Node
-				if w3_c != null and w3_c.has_method("can_trigger") and not bool(w3_c.call("can_trigger")):
+				if (w3_c != null
+						and w3_c.has_method("can_trigger")
+						and not bool(w3_c.call("can_trigger"))):
 					w3_off += 1
 			w3_src.call("tick", 29.9)
 			var w3_still_off: bool = not bool(w3_src.call("is_powered"))
@@ -6544,7 +9382,9 @@ func _initialize() -> void:
 			var w3_reenabled: int = 0
 			for w3_c_v2: Variant in w3_consumers:
 				var w3_c2: Node = w3_c_v2 as Node
-				if w3_c2 != null and w3_c2.has_method("can_trigger") and bool(w3_c2.call("can_trigger")):
+				if (w3_c2 != null
+						and w3_c2.has_method("can_trigger")
+						and bool(w3_c2.call("can_trigger"))):
 					w3_reenabled += 1
 			w3_power_lines.append("C_3 consumers=328 detectors_off=%d auto=%.0fs still_off=%.0f reenabled=%d" % [w3_off, w3_auto, 1.0 if w3_still_off else 0.0, w3_reenabled])
 			# H4-F1 Wave-3: only explicit require=true detectors go dark on a cut
@@ -6552,7 +9392,10 @@ func _initialize() -> void:
 			# alarm/noise consumers stay triggerable. Census in
 			# test_devices_power_defaults.gd.
 			w3_power_ok = w3_power_ok and w3_off == 204 and w3_still_off and w3_back_on and w3_reenabled == 321
-		var w3_src_b_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_1", {}) as Dictionary
+		var w3_src_b_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_1",
+			{},
+		) as Dictionary
 		var w3_src_b: Node3D = w3_power_scr.new() as Node3D
 		root.add_child(w3_src_b)
 		w3_src_b.call("configure", w3_src_b_rec, w3_defaults, 1)
@@ -6567,7 +9410,10 @@ func _initialize() -> void:
 		# 70.6 turret: 12 m / +/-15 deg, 0.5 s Normal interval, 40 m/s
 		# 10-damage 30 s projectile, 150 health; linked plate turns on the
 		# _180_Triggered variant.
-		var w3_turret_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1", {}) as Dictionary
+		var w3_turret_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1",
+			{},
+		) as Dictionary
 		var w3_turret: Node3D = w3_turret_scr.new() as Node3D
 		root.add_child(w3_turret)
 		w3_turret.call("configure", w3_turret_rec, w3_defaults, 2)
@@ -6613,7 +9459,13 @@ func _initialize() -> void:
 			and (is_equal_approx(w3_lamp_mat.emission_energy_multiplier, 0.0) or is_equal_approx(w3_lamp_mat.emission_energy_multiplier, 1.0))
 		var w3_shots1: int = int(w3_turret.get("shots_fired"))
 		var w3_proj: Node = w3_turret.get("last_projectile") as Node
-		var w3_proj_ok: bool = w3_proj != null and is_equal_approx(float(w3_proj.get("speed_m_s")), 40.0) and is_equal_approx(float(w3_proj.get("damage_amount")), 10.0) and is_equal_approx(float(w3_proj.get("life_seconds")), 30.0)
+		var w3_proj_ok: bool = w3_proj != null and is_equal_approx(
+			float(w3_proj.get("speed_m_s")),
+			40.0,
+		) and is_equal_approx(
+			float(w3_proj.get("damage_amount")),
+			10.0,
+		) and is_equal_approx(float(w3_proj.get("life_seconds")), 30.0)
 		# #94 art provenance: the bolt must carry the authored FireArrow shaft
 		# (or record its fallback) with a material override on every surface,
 		# never an unbound gray sphere.
@@ -6631,17 +9483,26 @@ func _initialize() -> void:
 		if w3_proj != null:
 			w3_t_player.health = 300.0
 			w3_proj.call("_impact", w3_t_player)
-			w3_proj_ok = w3_proj_ok and is_equal_approx(w3_t_player.health, 290.0) and w3_proj_art_ok and w3_proj_vis_ok
+			w3_proj_ok = w3_proj_ok and is_equal_approx(
+				w3_t_player.health,
+				290.0,
+			) and w3_proj_art_ok and w3_proj_vis_ok
 		w3_turret.call("tick", 0.4)
 		var w3_shots2: int = int(w3_turret.get("shots_fired"))
 		w3_turret.call("tick", 0.11)
 		var w3_shots3: int = int(w3_turret.get("shots_fired"))
-		var w3_interval_ok: bool = is_equal_approx(float(w3_turret.get("fire_interval_s")), 0.5) and w3_shots1 == 1 and w3_shots2 == 1 and w3_shots3 == 2
+		var w3_interval_ok: bool = is_equal_approx(
+			float(w3_turret.get("fire_interval_s")),
+			0.5,
+		) and w3_shots1 == 1 and w3_shots2 == 1 and w3_shots3 == 2
 		var w3_yaw_ok: bool = is_equal_approx(w3_turret.rotation.y, 0.0)
 		w3_turret.call("take_damage", 150.0)
 		w3_turret.call("tick", 0.1)
 		var w3_dead_ok: bool = not bool(w3_turret.get("alive")) and int(w3_turret.get("shots_fired")) == w3_shots3
-		var w3_trig_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_SecurityTurret_C_50", {}) as Dictionary
+		var w3_trig_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_SecurityTurret_C_50",
+			{},
+		) as Dictionary
 		var w3_trig: Node3D = w3_turret_scr.new() as Node3D
 		root.add_child(w3_trig)
 		w3_trig.call("configure", w3_trig_rec, w3_defaults, 2)
@@ -6657,18 +9518,47 @@ func _initialize() -> void:
 		w3_act_plate.call("set_action_targets", [w3_trig])
 		w3_act_plate.call("tick", 1.6)
 		var w3_trig_on: bool = bool(w3_trig.get("is_on"))
-		var w3_sw90_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1", {}) as Dictionary
+		var w3_sw90_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1",
+			{},
+		) as Dictionary
 		var w3_sw90: Node3D = w3_turret_scr.new() as Node3D
 		w3_sw90.call("configure", w3_sw90_rec, w3_defaults, 2)
-		var w3_sw360_rec: Dictionary = w3_rec_by_id.get("old_manor/OldManor_Gameplay:BP_SecurityTurret_180_C_101", {}) as Dictionary
+		var w3_sw360_rec: Dictionary = w3_rec_by_id.get(
+			"old_manor/OldManor_Gameplay:BP_SecurityTurret_180_C_101",
+			{},
+		) as Dictionary
 		var w3_sw360: Node3D = w3_turret_scr.new() as Node3D
 		w3_sw360.call("configure", w3_sw360_rec, w3_defaults, 2)
-		var w3_swivel_ok: bool = is_equal_approx(float(w3_sw90.get("swivel_angle_deg")), 45.0) and is_equal_approx(float(w3_sw90.get("swivel_seconds")), 1.0) and is_equal_approx(float(w3_sw360.get("swivel_seconds")), 10.0) and str(w3_sw360.get("swivel_type")).find("ThreeSixty") >= 0
+		var w3_swivel_ok: bool = is_equal_approx(
+			float(w3_sw90.get("swivel_angle_deg")),
+			45.0,
+		) and is_equal_approx(
+			float(w3_sw90.get("swivel_seconds")),
+			1.0,
+		) and is_equal_approx(
+			float(w3_sw360.get("swivel_seconds")),
+			10.0,
+		) and str(w3_sw360.get("swivel_type")).find("ThreeSixty") >= 0
 		w3_sw90.free()
 		w3_sw360.free()
 		fails += _w3_check(w3_far_ok and w3_near_ok and w3_in_fov and w3_out_fov and w3_interval_ok and w3_proj_ok and w3_dead_ok and w3_trig_off and w3_trig_on and w3_swivel_ok and w3_spot_ok and w3_lamp_ok and w3_alert_ok and w3_yaw_ok,
 			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 150 hp stops firing; _180_Triggered off -> linked plate on; authored idle spot (36 deg/11 m/D1E4FF/15) + idle lamp before tracking, crimson alert after, aim on node rotation",
-			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s spot=%s lamp=%s alert=%s yaw=%s" % [w3_far_ok, w3_near_ok, w3_in_fov, w3_out_fov, w3_interval_ok, w3_proj_ok, w3_dead_ok, w3_trig_off, w3_trig_on, w3_spot_ok, w3_lamp_ok, w3_alert_ok, w3_yaw_ok])
+			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s spot=%s lamp=%s alert=%s yaw=%s" % [
+				w3_far_ok,
+				w3_near_ok,
+				w3_in_fov,
+				w3_out_fov,
+				w3_interval_ok,
+				w3_proj_ok,
+				w3_dead_ok,
+				w3_trig_off,
+				w3_trig_on,
+				w3_spot_ok,
+				w3_lamp_ok,
+				w3_alert_ok,
+				w3_yaw_ok,
+			])
 		w3_turret.queue_free()
 		w3_t_player.queue_free()
 		w3_trig.queue_free()
@@ -6680,7 +9570,10 @@ func _initialize() -> void:
 
 		# 70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m guard_alert noise;
 		# a guard at 20 m reacts, one at 26 m does not.
-		var w3_eye_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongRange_Narrow_C_0", {}) as Dictionary
+		var w3_eye_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongRange_Narrow_C_0",
+			{},
+		) as Dictionary
 		var w3_eye: Node3D = w3_eye_scr.new() as Node3D
 		root.add_child(w3_eye)
 		w3_eye.call("configure", w3_eye_rec, w3_defaults, 1)
@@ -6702,12 +9595,18 @@ func _initialize() -> void:
 		var w3_eye_after: int = int(w3_eye.get("alarms"))
 		if nb != null and nb.is_connected("noise_emitted", w3_noise_cb):
 			nb.disconnect("noise_emitted", w3_noise_cb)
-		var w3_eye_ok: bool = w3_eye_before == 0 and w3_eye_after == 1 and is_equal_approx(float(w3_eye.get("alarm_delay_s")), 2.0) and w3_noises.size() == 1 and is_equal_approx(float(w3_noises[0]), 25.0)
+		var w3_eye_ok: bool = w3_eye_before == 0 and w3_eye_after == 1 and is_equal_approx(
+			float(w3_eye.get("alarm_delay_s")),
+			2.0,
+		) and w3_noises.size() == 1 and is_equal_approx(float(w3_noises[0]), 25.0)
 		var w3_eye_n: Node3D = w3_eye_scr.new() as Node3D
 		w3_eye_n.call("configure", w3_eye_rec, w3_defaults, 2)
 		var w3_eye_h: Node3D = w3_eye_scr.new() as Node3D
 		w3_eye_h.call("configure", w3_eye_rec, w3_defaults, 3)
-		var w3_eye_diff_ok: bool = is_equal_approx(float(w3_eye_n.get("alarm_delay_s")), 1.0) and is_equal_approx(float(w3_eye_h.get("alarm_delay_s")), 0.2)
+		var w3_eye_diff_ok: bool = is_equal_approx(
+			float(w3_eye_n.get("alarm_delay_s")),
+			1.0,
+		) and is_equal_approx(float(w3_eye_h.get("alarm_delay_s")), 0.2)
 		w3_eye_n.free()
 		w3_eye_h.free()
 		w3_eye_ok = w3_eye_ok and w3_eye_diff_ok
@@ -6753,7 +9652,12 @@ func _initialize() -> void:
 		var w3_camera_ok: bool = w3_eye_ok and w3_ftue_ok and w3_g20_state == 2 and w3_g26_state == 0
 		fails += _w3_check(w3_camera_ok,
 			"70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m guard_alert; guard 20 m -> ALERTED, guard 26 m -> NEUTRAL; guard mask has no ward bit (%d)" % w3_guard_mask,
-			"70.7 camera failed: eye=%s ftue=%s g20=%d g26=%d" % [w3_eye_ok, w3_ftue_ok, w3_g20_state, w3_g26_state])
+			"70.7 camera failed: eye=%s ftue=%s g20=%d g26=%d" % [
+				w3_eye_ok,
+				w3_ftue_ok,
+				w3_g20_state,
+				w3_g26_state,
+			])
 		w3_eye.queue_free()
 		w3_c_player.queue_free()
 		w3_ftue.queue_free()
@@ -6762,8 +9666,14 @@ func _initialize() -> void:
 
 		# 70.8 wards: blocker on bit 4 blocks the player but not a guard;
 		# slow applies 0.25x/6 s and 50 magic once with 1 s immunity.
-		var w3_block_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_WardZone_Blocker_C_47", {}) as Dictionary
-		var w3_slow_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_WardZone_Slow_C_12", {}) as Dictionary
+		var w3_block_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_WardZone_Blocker_C_47",
+			{},
+		) as Dictionary
+		var w3_slow_rec: Dictionary = w3_rec_by_id.get(
+			"guildhall/Guildhall_Gameplay:BP_WardZone_Slow_C_12",
+			{},
+		) as Dictionary
 		var w3_block: Node3D = w3_ward_scr.new() as Node3D
 		var w3_slow: Node3D = w3_ward_scr.new() as Node3D
 		root.add_child(w3_block)
@@ -6802,7 +9712,10 @@ func _initialize() -> void:
 		root.add_child(w3_pmover)
 		w3_pmover.global_position = Vector3(200.0, 0.2, 1.8)
 		await physics_frame
-		var w3_p_hit: KinematicCollision3D = w3_pmover.move_and_collide(Vector3(0.0, 0.0, -3.6), true)
+		var w3_p_hit: KinematicCollision3D = w3_pmover.move_and_collide(
+			Vector3(0.0, 0.0, -3.6),
+			true,
+		)
 		w3_pmover.queue_free()
 		await process_frame
 		var w3_gmover: CharacterBody3D = CharacterBody3D.new()
@@ -6818,7 +9731,10 @@ func _initialize() -> void:
 		root.add_child(w3_gmover)
 		w3_gmover.global_position = Vector3(200.0, 0.2, 1.8)
 		await physics_frame
-		var w3_g_hit: KinematicCollision3D = w3_gmover.move_and_collide(Vector3(0.0, 0.0, -3.6), true)
+		var w3_g_hit: KinematicCollision3D = w3_gmover.move_and_collide(
+			Vector3(0.0, 0.0, -3.6),
+			true,
+		)
 		w3_gmover.queue_free()
 		await process_frame
 		var w3_block_ok: bool = w3_ward_init_ok and w3_ward_active_ok and w3_block_geo_ok and w3_p_hit != null and w3_g_hit == null
@@ -6841,10 +9757,35 @@ func _initialize() -> void:
 		w3_thief.call("_tick_ward_slow", 6.1)
 		var w3_thief_back: float = float(w3_thief.call("effective_speed", 3.6))
 		w3_thief.free()
-		var w3_slow_ok: bool = w3_slow_applied1 == 1 and w3_slow_damage == 1 and is_equal_approx(w3_slow_hp, 250.0) and w3_slow_applied2 == 1 and w3_slow_calls_ok and is_equal_approx(w3_thief_base, 3.6) and is_equal_approx(w3_thief_slow, 0.9) and is_equal_approx(w3_thief_back, 3.6) and int((w3_thief_scr.get_script_constant_map() as Dictionary).get("WARD_BLOCKER_LAYER", -1)) == 16 and (w3_guard_mask & 16) == 0
+		var w3_slow_ok: bool = w3_slow_applied1 == 1 and w3_slow_damage == 1 and is_equal_approx(
+			w3_slow_hp,
+			250.0,
+		) and w3_slow_applied2 == 1 and w3_slow_calls_ok and is_equal_approx(
+			w3_thief_base,
+			3.6,
+		) and is_equal_approx(
+			w3_thief_slow,
+			0.9,
+		) and is_equal_approx(
+			w3_thief_back,
+			3.6,
+		) and int((w3_thief_scr.get_script_constant_map() as Dictionary).get("WARD_BLOCKER_LAYER", -1)) == 16 and (w3_guard_mask & 16) == 0
 		fails += _w3_check(w3_block_ok and w3_slow_ok,
 			"70.8 wards: initially inactive; linked plate activates; blocker layer bit4/16 size (0.3,4.5,3.0) centre y=2.25 blocks player mask, guard passes; slow 0.25x for 6 s + 50 magic once (hp 300->250), 1 s immunity; thief hook 3.6->0.9->3.6",
-			"70.8 wards failed: init=%s active=%s geo=%s block=%s/%s slow=%d/%d hp=%.1f calls=%s thief=%.2f/%.2f/%.2f" % [w3_ward_init_ok, w3_ward_active_ok, w3_block_geo_ok, w3_p_hit != null, w3_g_hit == null, w3_slow_applied1, w3_slow_damage, w3_slow_hp, w3_w_player.slow_calls, w3_thief_base, w3_thief_slow, w3_thief_back])
+			"70.8 wards failed: init=%s active=%s geo=%s block=%s/%s slow=%d/%d hp=%.1f calls=%s thief=%.2f/%.2f/%.2f" % [
+				w3_ward_init_ok,
+				w3_ward_active_ok,
+				w3_block_geo_ok,
+				w3_p_hit != null,
+				w3_g_hit == null,
+				w3_slow_applied1,
+				w3_slow_damage,
+				w3_slow_hp,
+				w3_w_player.slow_calls,
+				w3_thief_base,
+				w3_thief_slow,
+				w3_thief_back,
+			])
 		w3_block.queue_free()
 		w3_slow.queue_free()
 		w3_act_plate2.queue_free()
@@ -6893,7 +9834,11 @@ func _initialize() -> void:
 		w6_nm.call("set_test_peer_id", 1)
 		fails += _w3_check(w6_offline_ok and w6_host_ok and w6_client_ok,
 			"80.0 is_host/is_client: solo neither, host id 1, client id 2",
-			"80.0 identity mismatch: offline=%s host=%s client=%s" % [w6_offline_ok, w6_host_ok, w6_client_ok])
+			"80.0 identity mismatch: offline=%s host=%s client=%s" % [
+				w6_offline_ok,
+				w6_host_ok,
+				w6_client_ok,
+			])
 
 		# Mock mission target for the host gate.
 		var w6_target: Node3D = Node3D.new()
@@ -6914,12 +9859,32 @@ func _initialize() -> void:
 		# outside-scene / no known position / out-of-range all reject.
 		w6_known[2] = Vector3(1.0, 0.0, 0.0)
 		var w6_bad_kind: Node = w6_nm.call("_validate_world_event", "explode", "W6bDoor", 2) as Node
-		var w6_bad_long: Node = w6_nm.call("_validate_world_event", "open", "A".repeat(65), 2) as Node
+		var w6_bad_long: Node = w6_nm.call(
+			"_validate_world_event",
+			"open",
+			"A".repeat(65),
+			2,
+		) as Node
 		var w6_bad_chars: Node = w6_nm.call("_validate_world_event", "open", "W6b Door!", 2) as Node
-		var w6_bad_missing: Node = w6_nm.call("_validate_world_event", "open", "NoSuchDoor", 2) as Node
-		var w6_bad_outside: Node = w6_nm.call("_validate_world_event", "open", "W6bOutside", 2) as Node
+		var w6_bad_missing: Node = w6_nm.call(
+			"_validate_world_event",
+			"open",
+			"NoSuchDoor",
+			2,
+		) as Node
+		var w6_bad_outside: Node = w6_nm.call(
+			"_validate_world_event",
+			"open",
+			"W6bOutside",
+			2,
+		) as Node
 		w6_known.erase(2)
-		var w6_bad_unknown_pos: Node = w6_nm.call("_validate_world_event", "open", "W6bDoor", 2) as Node
+		var w6_bad_unknown_pos: Node = w6_nm.call(
+			"_validate_world_event",
+			"open",
+			"W6bDoor",
+			2,
+		) as Node
 		w6_known[2] = Vector3(10.0, 0.0, 0.0)
 		var w6_bad_far: Node = w6_nm.call("_validate_world_event", "open", "W6bDoor", 2) as Node
 		w6_known[2] = Vector3(2.9, 0.0, 0.0)
@@ -6928,7 +9893,18 @@ func _initialize() -> void:
 		var w6_events_ok: bool = w6_events.size() == 1 and w6_events[0][0] == "open" and w6_events[0][1] == w6_target and int(w6_events[0][2]) == 2
 		fails += _w3_check(w6_bad_kind == null and w6_bad_long == null and w6_bad_chars == null and w6_bad_missing == null and w6_bad_outside == null and w6_bad_unknown_pos == null and w6_bad_far == null and w6_good == w6_target and w6_accept_ok and w6_events_ok,
 			"80.1 host gate rejects unknown kind/long/non-alnum/missing/outside/no-pos/10 m; accepts 2.9 m and emits world_event_applied(open, target, 2)",
-			"80.1 gate mismatch: kind=%s long=%s chars=%s missing=%s outside=%s nopos=%s far=%s good=%s accept=%s events=%s" % [w6_bad_kind, w6_bad_long, w6_bad_chars, w6_bad_missing, w6_bad_outside, w6_bad_unknown_pos, w6_bad_far, w6_good, w6_accept_ok, w6_events])
+			"80.1 gate mismatch: kind=%s long=%s chars=%s missing=%s outside=%s nopos=%s far=%s good=%s accept=%s events=%s" % [
+				w6_bad_kind,
+				w6_bad_long,
+				w6_bad_chars,
+				w6_bad_missing,
+				w6_bad_outside,
+				w6_bad_unknown_pos,
+				w6_bad_far,
+				w6_good,
+				w6_accept_ok,
+				w6_events,
+			])
 
 		# 80.2 cooldown spam is rejected; elapsed cooldown and the compatibility
 		# alias both route to the host path.
@@ -6947,11 +9923,16 @@ func _initialize() -> void:
 		var w6_alias_ok: bool = w6_events.size() == 1 and w6_events[0][0] == "open"
 		fails += _w3_check(w6_spam_ok and w6_after_cooldown_ok and w6_alias_ok,
 			"80.2 host cooldown: same-250 ms close rejected, elapsed close accepted, send_world_event alias applies locally on the host",
-			"80.2 cooldown/alias mismatch: spam=%s after=%s alias=%s events=%s" % [w6_spam_ok, w6_after_cooldown_ok, w6_alias_ok, w6_events])
+			"80.2 cooldown/alias mismatch: spam=%s after=%s alias=%s events=%s" % [
+				w6_spam_ok,
+				w6_after_cooldown_ok,
+				w6_alias_ok,
+				w6_events,
+			])
 
 		# 80.3 player-state send is 20 Hz and rejects non-finite/far transforms;
 		# the thief controller actually calls it.
-		w6_nm.set("_last_broadcast_msec", -100000)
+		w6_nm.set("_last_broadcast_msec", -100_000)
 		var w6_count0: int = int(w6_nm.get("broadcast_send_count"))
 		var w6_send1: bool = bool(w6_nm.call("broadcast_player_state", Vector3.ZERO, 0.0, false, "chameleon"))
 		var w6_send2: bool = bool(w6_nm.call("broadcast_player_state", Vector3.ZERO, 0.0, false, "chameleon"))
@@ -6964,7 +9945,7 @@ func _initialize() -> void:
 		# on is_inside_tree(), so a bare out-of-tree instance must stay silent)
 		# is driven through its own 20 Hz tick and the transport's send
 		# counter is the observation.
-		w6_nm.set("_last_broadcast_msec", -100000)
+		w6_nm.set("_last_broadcast_msec", -100_000)
 		var w6_tick0: int = int(w6_nm.get("broadcast_send_count"))
 		var w6_thief: Node = (load("res://src/player/thief_character.gd") as GDScript).new() as Node
 		root.add_child(w6_thief)
@@ -6984,13 +9965,24 @@ func _initialize() -> void:
 		var w6_thief_call_ok: bool = w6_tick_sent and w6_tick_gated and w6_solo_quiet
 		fails += _w3_check(w6_send1 and not w6_send2 and not w6_bad_send and not w6_bad_yaw and not w6_far_send and w6_send_delta == 1 and w6_thief_call_ok,
 			"80.3 broadcast_player_state: 2 calls in one 50 ms window -> 1 send, INF/NAN/6000 m rejected, ThiefCharacter tick sends once then gates and stays silent solo",
-			"80.3 player-state mismatch: send=%s/%s bad=%s/%s/%s delta=%d tick=%s" % [w6_send1, w6_send2, w6_bad_send, w6_bad_yaw, w6_far_send, w6_send_delta, w6_thief_call_ok])
+			"80.3 player-state mismatch: send=%s/%s bad=%s/%s/%s delta=%d tick=%s" % [
+				w6_send1,
+				w6_send2,
+				w6_bad_send,
+				w6_bad_yaw,
+				w6_far_send,
+				w6_send_delta,
+				w6_thief_call_ok,
+			])
 
 		# 80.4 cosmetic remote visual create/free, door remote toggle, and the
 		# mission listener wiring (source shape; no live mission instance).
 		w6_nm.set("_last_broadcast_msec", w6_prev_broadcast_msec)
 		var w6_visual: Node3D = w6_nm.call("_ensure_remote_visual", 42, "chameleon") as Node3D
-		var w6_visual_ok: bool = w6_visual != null and w6_nm.call("get_remote_visual", 42) == w6_visual
+		var w6_visual_ok: bool = w6_visual != null and w6_nm.call(
+			"get_remote_visual",
+			42,
+		) == w6_visual
 		w6_nm.call("_on_peer_disconnected_despawn", 42)
 		await process_frame
 		var w6_visual_freed: bool = not is_instance_valid(w6_visual) and w6_nm.call("get_remote_visual", 42) == null
@@ -7036,7 +10028,14 @@ func _initialize() -> void:
 		var w6_wiring_ok: bool = w6_listener_ok and w6_signal_open_ok and w6_signal_close_ok and w6_signal_guard_ok and w6_door_send_ok
 		fails += _w3_check(w6_visual_ok and w6_visual_freed and w6_door_open_ok and w6_door_idem_ok and w6_door_close_ok and w6_wiring_ok,
 			"80.4 remote visual create/free without a peer; door apply_remote_toggle open/idempotent/close; the mission's coop listener opens/closes a real door from the transport signal and the door announces through the host gate",
-			"80.4 visual/door mismatch: visual=%s freed=%s open=%s idem=%s close=%s wiring=%s" % [w6_visual_ok, w6_visual_freed, w6_door_open_ok, w6_door_idem_ok, w6_door_close_ok, w6_wiring_ok])
+			"80.4 visual/door mismatch: visual=%s freed=%s open=%s idem=%s close=%s wiring=%s" % [
+				w6_visual_ok,
+				w6_visual_freed,
+				w6_door_open_ok,
+				w6_door_idem_ok,
+				w6_door_close_ok,
+				w6_wiring_ok,
+			])
 
 		# Restore transport state for the rest of the run.
 		if w6_nm.is_connected("world_event_applied", w6_cb):
@@ -7098,14 +10097,47 @@ func _initialize() -> void:
 			or int(c75_stats.get("sequences", 0)) != 782 \
 			or int(c75_stats.get("montages", 0)) != 213 \
 			or int(c75_stats.get("notifies", 0)) != 3594):
-		printerr("FAIL: 75 metadata census: clips=", c75_clips.size(), " manifest=", GuardAnimationLibrary.manifest_clip_count(), " accessor=", GuardAnimationLibrary.meta_clip_count(), " stats=", c75_stats)
+		printerr(
+			"FAIL: 75 metadata census: clips=",
+			c75_clips.size(),
+			" manifest=",
+			GuardAnimationLibrary.manifest_clip_count(),
+			" accessor=",
+			GuardAnimationLibrary.meta_clip_count(),
+			" stats=",
+			c75_stats,
+		)
 		c75_ok = false
 	# 75a. Known authored montage notify classes, times and serialized payloads.
 	var c75_known := [
-		{"clip": "AN_Disguise_Equip_Montage", "class": "AnimNotify_AkPlayerEvent", "time": 0.012435, "key": "BlueprintEvent", "value": "Play_Ability_Disguise_Equip"},
-		{"clip": "AN_Zipwire_Crank_Montage", "class": "AnimNotifyState_ToolAnimationEvent_C", "time": 0.0, "key": "FinishMontageSectionName", "value": "Finish"},
-		{"clip": "AN_ThiefSign_Decal_Montage", "class": "AnimNotify_GameplayEvent_C", "time": 0.667208, "key": "EventTag", "value": "Animation.Event.Thiefsign.TriggerSymbol"},
-		{"clip": "AN_BlackJack_Attack_Light__Slash_L_03_Montage", "class": "AnimNotify_CombatAnimationEnd", "time": 0.501738, "key": "", "value": ""},
+		{
+			"clip": "AN_Disguise_Equip_Montage",
+			"class": "AnimNotify_AkPlayerEvent",
+			"time": 0.012435,
+			"key": "BlueprintEvent",
+			"value": "Play_Ability_Disguise_Equip",
+		},
+		{
+			"clip": "AN_Zipwire_Crank_Montage",
+			"class": "AnimNotifyState_ToolAnimationEvent_C",
+			"time": 0.0,
+			"key": "FinishMontageSectionName",
+			"value": "Finish",
+		},
+		{
+			"clip": "AN_ThiefSign_Decal_Montage",
+			"class": "AnimNotify_GameplayEvent_C",
+			"time": 0.667208,
+			"key": "EventTag",
+			"value": "Animation.Event.Thiefsign.TriggerSymbol",
+		},
+		{
+			"clip": "AN_BlackJack_Attack_Light__Slash_L_03_Montage",
+			"class": "AnimNotify_CombatAnimationEnd",
+			"time": 0.501738,
+			"key": "",
+			"value": "",
+		},
 	]
 	var c75_known_found := 0
 	for c75_spec_v: Variant in c75_known:
@@ -7151,11 +10183,23 @@ func _initialize() -> void:
 			or absf(c75_sec_starts[2] - 3.6) > 0.0001 \
 			or absf(c75_sec_ends[0] - 2.240913) > 0.0001 \
 			or absf(c75_sec_ends[2] - 4.666666) > 0.0001:
-		printerr("FAIL: 75 crank montage sections: names=", c75_sec_names, " starts=", c75_sec_starts, " ends=", c75_sec_ends)
+		printerr(
+			"FAIL: 75 crank montage sections: names=",
+			c75_sec_names,
+			" starts=",
+			c75_sec_starts,
+			" ends=",
+			c75_sec_ends,
+		)
 		c75_ok = false
 	# 75c. notify_at nearest-match inside tolerance, null outside.
-	var c75_near = GuardAnimationLibrary.notify_at("AN_BlackJack_Attack_Light__Slash_L_03_Montage", 0.0626, 0.002)
-	if not (c75_near is Dictionary) or absf(float((c75_near as Dictionary).get("time", -1.0)) - 0.062471) > 0.0001:
+	var c75_near = GuardAnimationLibrary.notify_at(
+		"AN_BlackJack_Attack_Light__Slash_L_03_Montage",
+		0.0626,
+		0.002,
+	)
+	if (not (c75_near is Dictionary)
+			or absf(float((c75_near as Dictionary).get("time", -1.0)) - 0.062471) > 0.0001):
 		printerr("FAIL: 75 notify_at nearest: ", c75_near)
 		c75_ok = false
 	if GuardAnimationLibrary.notify_at("AN_Disguise_Equip_Montage", 0.5, 0.05) != null:
@@ -7279,7 +10323,8 @@ func _initialize() -> void:
 		c85_problems.append("mission_ready never emitted for the suite-4 mission")
 	elif str(c4_ready.get("map", "")) != "old_manor":
 		c85_problems.append("mission_ready map=%s expected old_manor" % str(c4_ready.get("map", "")))
-	elif not (c4_ready.get("stats", {}) is Dictionary) or (c4_ready.get("stats", {}) as Dictionary).is_empty():
+	elif (not (c4_ready.get("stats", {}) is Dictionary)
+			or (c4_ready.get("stats", {}) as Dictionary).is_empty()):
 		c85_problems.append("mission_ready stats missing/empty")
 	var c85_ok: bool = c85_problems.is_empty()
 	if not c85_ok:
@@ -7299,11 +10344,18 @@ func _initialize() -> void:
 		"--script", "res://tests/test_review_baker.gd",
 	]
 	var w83_t0: int = Time.get_ticks_msec()
-	var w83_code: int = OS.execute(OS.get_executable_path(), w83_args, w83_out, true)
+	var w83_code: int = _exec_bounded(w83_args, w83_out)
 	var w83_ms: int = Time.get_ticks_msec() - w83_t0
 	var w83_text: String = "\n".join(PackedStringArray(w83_out))
 	if w83_code != 0 or w83_text.find("REVIEW_TEST SUMMARY: fails=0") < 0:
-		printerr("FAIL: 83 review baker exit=", w83_code, " ms=", w83_ms, "\n", w83_text.right(2000))
+		printerr(
+			"FAIL: 83 review baker exit=",
+			w83_code,
+			" ms=",
+			w83_ms,
+			"\n",
+			w83_text.right(2000),
+		)
 		fails += 1
 	else:
 		print("PASS: 83 review baker (tagger + thieves_den bake, exit=0, ", w83_ms, " ms)")
@@ -7376,10 +10428,10 @@ func _initialize() -> void:
 				"",
 				42,
 			],
-			"custom_entry": {"keep": true},
+			"custom_entry": { "keep": true },
 		},
-		"chameleon": {"stage": "intro", "owl": "none", "facts": [], "custom_thief": 7},
-		"custom_thief": {"stage": "intro", "owl": "none", "facts": []},
+		"chameleon": { "stage": "intro", "owl": "none", "facts": [], "custom_thief": 7 },
+		"custom_thief": { "stage": "intro", "owl": "none", "facts": [] },
 	}
 	ss.set("data", c86_norm)
 	ss.call("_ensure_defaults")
@@ -7405,8 +10457,8 @@ func _initialize() -> void:
 	ss.set("data", (ss.call("_defaults") as Dictionary).duplicate(true))
 	ss.call("_merge_validated", {
 		"personal_quest": {
-			"spider": {"stage": "intro", "owl": "none", "facts": [], "custom_merge": 123},
-			"custom_thief": {"stage": "intro"},
+			"spider": { "stage": "intro", "owl": "none", "facts": [], "custom_merge": 123 },
+			"custom_thief": { "stage": "intro" },
 		},
 	})
 	ss.call("_ensure_defaults")
@@ -7424,13 +10476,24 @@ func _initialize() -> void:
 		["info", ["DT_ClueFacts_Personal_Spider_03:HandedOff"], "delivered"],
 		["complete", ["DT_ClueFacts_Personal_Spider_03:HandedOff"], "delivered"],
 		["delivered", [], "carrying"],
-		["info", ["DT_ClueFacts_Personal_Spider_03:HandedOff", "DT_ClueFacts_Personal_Spider_04:GotInfo"], "info"],
+		[
+			"info",
+			[
+				"DT_ClueFacts_Personal_Spider_03:HandedOff",
+				"DT_ClueFacts_Personal_Spider_04:GotInfo",
+			],
+			"info",
+		],
 	]
 	for c86_case_v: Variant in c86_clamp_cases:
 		var c86_case: Array = c86_case_v as Array
 		var c86_clamp: Dictionary = (ss.call("_defaults") as Dictionary).duplicate(true)
 		c86_clamp["personal_quest"] = {
-			"spider": {"stage": str(c86_case[0]), "owl": "delivered", "facts": (c86_case[1] as Array).duplicate()},
+			"spider": {
+				"stage": str(c86_case[0]),
+				"owl": "delivered",
+				"facts": (c86_case[1] as Array).duplicate(),
+			},
 		}
 		ss.set("data", c86_clamp)
 		ss.call("_ensure_defaults")
@@ -7535,7 +10598,8 @@ func _initialize() -> void:
 			or not c86_has_fact.call("DT_ClueFacts_Personal_Spider_03:HandedOff"):
 		c86_problems.append("deliver_owl wrong: %s / %s" % [str(c86_r_owl_done), str(c86_pq.owl_for())])
 	var c86_informant: Array = c86_pq.spawn_plan("old_manor") as Array
-	if c86_informant.size() != 1 or str((c86_informant[0] as Dictionary).get("id", "")) != "informant":
+	if (c86_informant.size() != 1
+			or str((c86_informant[0] as Dictionary).get("id", "")) != "informant"):
 		c86_problems.append("informant pin missing at delivered: %s" % str(c86_informant))
 	if not (c86_pq.spawn_plan("guildhall") as Array).is_empty():
 		c86_problems.append("Guildhall pins must be empty at delivered")
@@ -7569,7 +10633,8 @@ func _initialize() -> void:
 		c86_problems.append("empty stage must suppress all four Spider clue sets")
 	# Per-thief: the Chameleon record is independent of the finished Spider one.
 	var c86_cham_record: Dictionary = c86_pq.entry_for("chameleon") as Dictionary
-	if str(c86_cham_record.get("stage", "x")) != "" or not (c86_cham_record.get("facts", [null]) as Array).is_empty():
+	if (str(c86_cham_record.get("stage", "x")) != ""
+			or not (c86_cham_record.get("facts", [null]) as Array).is_empty()):
 		c86_problems.append("Spider chain leaked into the Chameleon record: %s" % str(c86_cham_record))
 	if str((c86_pq.record("intro", "chameleon") as Dictionary).get("stage", "")) != "intro":
 		c86_problems.append("chameleon chain did not start independently")
@@ -7793,13 +10858,24 @@ func _initialize() -> void:
 				if t02_file != "" and not t02_filelist.contains(t02_file):
 					t02_missing += 1
 		if t02_missing > 0:
-			printerr("FAIL: 93 provenance names ", t02_missing, " shipped asset(s) absent from extracted/filelist.txt")
+			printerr(
+				"FAIL: 93 provenance names ",
+				t02_missing,
+				" shipped asset(s) absent from extracted/filelist.txt",
+			)
 			t02_prov_ok = false
 	else:
 		print("SKIP: 93 extracted/filelist.txt absent; shipped-asset names not re-verified")
 	fails += _w3_check(t02_tags_ok and t02_legacy_ok and t02_meshes_ok and t02_per_thief_ok and t02_prov_ok,
 		"93 T02 identity contracts: authored Outfit.<Thief>.* tags, per-thief Nisha/Cotter base meshes present, legacy mirror inert, co-op provenance expansion=false against the authored XP.Cooperative row",
-		"93 identity mismatch: tags=%s legacy=%s meshes=%s per_thief=%s provenance=%s (xp='%s')" % [t02_tags_ok, t02_legacy_ok, t02_meshes_ok, t02_per_thief_ok, t02_prov_ok, t02_xp_display])
+		"93 identity mismatch: tags=%s legacy=%s meshes=%s per_thief=%s provenance=%s (xp='%s')" % [
+			t02_tags_ok,
+			t02_legacy_ok,
+			t02_meshes_ok,
+			t02_per_thief_ok,
+			t02_prov_ok,
+			t02_xp_display,
+		])
 	# 94. T10 remediation: the objectives group producer (C4-14), the capacity
 	# signal contract (C4-07), authored-only door/container locks (C4-04 /
 	# RE-K-07/17), the dropped authored container classes (RE-K-06), the
@@ -7847,6 +10923,11 @@ func _initialize() -> void:
 	if t08_raw is Array:
 		for t08_s: Variant in (t08_raw as Array):
 			t08_problems.append(str(t08_s))
+	else:
+		# Sprint Wave-3 W4 (audit 08 P1): FAIL CLOSED. The old code fell
+		# through to PASS on a non-Array/error return (sole fail-open
+		# consumer; siblings 87-92/94 all fail closed).
+		t08_problems.append("suite 96 returned no problem list (script error; fail closed)")
 	t08_ll.queue_free()
 	await process_frame
 	if not t08_problems.is_empty():
@@ -7928,7 +11009,10 @@ func _initialize() -> void:
 		# (e) Scope guard: exactly one shipped map resolves to gloomy, so a future
 		# interior calibration stays a single-map decision instead of silently
 		# inheriting the Guildhall's treatment.
-		var w9_map_file: FileAccess = FileAccess.open("res://data/generated/weather/map_weather.json", FileAccess.READ)
+		var w9_map_file: FileAccess = FileAccess.open(
+			"res://data/generated/weather/map_weather.json",
+			FileAccess.READ,
+		)
 		if w9_map_file == null:
 			w9_problems.append("map_weather.json missing")
 		else:
@@ -7966,14 +11050,25 @@ func _initialize() -> void:
 		"--script", "res://tests/test_w9_progression.gd",
 	]
 	var w9p_t0: int = Time.get_ticks_msec()
-	var w9p_code: int = OS.execute(OS.get_executable_path(), w9p_args, w9p_out, true)
+	var w9p_code: int = _exec_bounded(w9p_args, w9p_out)
 	var w9p_ms: int = Time.get_ticks_msec() - w9p_t0
 	var w9p_text: String = "\n".join(PackedStringArray(w9p_out))
 	if w9p_code != 0 or w9p_text.find("W9_PROGRESSION SUMMARY: fails=0") < 0:
-		printerr("FAIL: 99 W9-P1 authored progression exit=", w9p_code, " ms=", w9p_ms, "\n", w9p_text.right(4000))
+		printerr(
+			"FAIL: 99 W9-P1 authored progression exit=",
+			w9p_code,
+			" ms=",
+			w9p_ms,
+			"\n",
+			w9p_text.right(4000),
+		)
 		fails += 1
 	else:
-		print("PASS: 99 W9-P1 authored progression (level cap 25 with XP kept, authored XP award, KF13>ladder>QG endgame, FTUE 5,000, 48 level gates, map order; ", w9p_ms, " ms)")
+		print(
+			"PASS: 99 W9-P1 authored progression (level cap 25 with XP kept, authored XP award, KF13>ladder>QG endgame, FTUE 5,000, 48 level gates, map order; ",
+			w9p_ms,
+			" ms)",
+		)
 
 	# 101-105. W9-P2 B2/B3 behaviour suites (standalone SceneTree children, the
 	# same pattern as suite 99: exit 0 AND the PASS marker are both required).
@@ -7981,11 +11076,36 @@ func _initialize() -> void:
 	# labelled lockpick stand-in, the jam-damage decision and the magic-door
 	# continuity decision. They are headless and do not load a full mission.
 	for w9p2_suite: Array in [
-		["101", "W9-P2 B2 authored locks (cap-as-level, key-only/window exclusions, no invented level)", "res://tests/test_w9p2_locks.gd", "LOCKS PASS checks="],
-		["102", "W9-P2 B2 lockpick ESC cancel does not open pause (LV4 path)", "res://tests/test_lockpick_cancel.gd", "LOCKPICK_CANCEL PASS checks="],
-		["103", "W9-P2 B2 labelled lockpick hands stand-in (no authored mesh/animation)", "res://tests/test_lockpick_hands.gd", "LOCKPICK_HANDS PASS checks="],
-		["104", "W9-P2 B3 jam damage is the authored value (no balance change)", "res://tests/test_jam_damage.gd", "JAM_DAMAGE PASS checks="],
-		["105", "W9-P2 B3 magic-door continuity during the endgame (dormant never extracts)", "res://tests/test_w9p2_endgame_continuity.gd", "ENDGAME_CONTINUITY PASS checks="],
+		[
+			"101",
+			"W9-P2 B2 authored locks (cap-as-level, key-only/window exclusions, no invented level)",
+			"res://tests/test_w9p2_locks.gd",
+			"LOCKS PASS checks=",
+		],
+		[
+			"102",
+			"W9-P2 B2 lockpick ESC cancel does not open pause (LV4 path)",
+			"res://tests/test_lockpick_cancel.gd",
+			"LOCKPICK_CANCEL PASS checks=",
+		],
+		[
+			"103",
+			"W9-P2 B2 labelled lockpick hands stand-in (no authored mesh/animation)",
+			"res://tests/test_lockpick_hands.gd",
+			"LOCKPICK_HANDS PASS checks=",
+		],
+		[
+			"104",
+			"W9-P2 B3 jam damage is the authored value (no balance change)",
+			"res://tests/test_jam_damage.gd",
+			"JAM_DAMAGE PASS checks=",
+		],
+		[
+			"105",
+			"W9-P2 B3 magic-door continuity during the endgame (dormant never extracts)",
+			"res://tests/test_w9p2_endgame_continuity.gd",
+			"ENDGAME_CONTINUITY PASS checks=",
+		],
 	]:
 		var w9p2_out: Array = []
 		var w9p2_args: PackedStringArray = [
@@ -7994,11 +11114,22 @@ func _initialize() -> void:
 			"--script", str(w9p2_suite[2]),
 		]
 		var w9p2_t0: int = Time.get_ticks_msec()
-		var w9p2_code: int = OS.execute(OS.get_executable_path(), w9p2_args, w9p2_out, true)
+		var w9p2_code: int = _exec_bounded(w9p2_args, w9p2_out)
 		var w9p2_ms: int = Time.get_ticks_msec() - w9p2_t0
 		var w9p2_text: String = "\n".join(PackedStringArray(w9p2_out))
 		if w9p2_code != 0 or w9p2_text.find(str(w9p2_suite[3])) < 0:
-			printerr("FAIL: ", w9p2_suite[0], " ", w9p2_suite[1], " exit=", w9p2_code, " ms=", w9p2_ms, "\n", w9p2_text.right(3000))
+			printerr(
+				"FAIL: ",
+				w9p2_suite[0],
+				" ",
+				w9p2_suite[1],
+				" exit=",
+				w9p2_code,
+				" ms=",
+				w9p2_ms,
+				"\n",
+				w9p2_text.right(3000),
+			)
 			fails += 1
 		else:
 			print("PASS: ", w9p2_suite[0], " ", w9p2_suite[1], " (", w9p2_ms, " ms)")
@@ -8009,10 +11140,30 @@ func _initialize() -> void:
 	# tutorial), the gamepad focus walk over all ten menus, the authored TAB-map
 	# boundary contract + loot toast, and the Loc fallback/reverse-map proof.
 	for w9p3_suite: Array in [
-		["106", "W9-P3 C1 post-match/XP + progression + tutorial from authored tables", "res://tests/test_w9p3_screens.gd", "W9P3_SCREENS_SUMMARY: fails=0"],
-		["107", "W9-P3 C3 gamepad focus walk + rebind glyph (10 menus, no dead end)", "res://tests/test_focus_walk.gd", "FOCUS_WALK_SUMMARY: fails=0"],
-		["108", "W9-P3 C4 authored TAB-map boundaries + major-loot toast", "res://tests/test_w9p3_map_toast.gd", "W9P3_MAP_TOAST_SUMMARY: fails=0"],
-		["109", "W9-P3 C2 Loc fallback (English, never a GUID) + reverse map", "res://tests/test_w9p3_localization.gd", "W9P3_LOC_SUMMARY: fails=0"],
+		[
+			"106",
+			"W9-P3 C1 post-match/XP + progression + tutorial from authored tables",
+			"res://tests/test_w9p3_screens.gd",
+			"W9P3_SCREENS_SUMMARY: fails=0",
+		],
+		[
+			"107",
+			"W9-P3 C3 gamepad focus walk + rebind glyph (10 menus, no dead end)",
+			"res://tests/test_focus_walk.gd",
+			"FOCUS_WALK_SUMMARY: fails=0",
+		],
+		[
+			"108",
+			"W9-P3 C4 authored TAB-map boundaries + major-loot toast",
+			"res://tests/test_w9p3_map_toast.gd",
+			"W9P3_MAP_TOAST_SUMMARY: fails=0",
+		],
+		[
+			"109",
+			"W9-P3 C2 Loc fallback (English, never a GUID) + reverse map",
+			"res://tests/test_w9p3_localization.gd",
+			"W9P3_LOC_SUMMARY: fails=0",
+		],
 	]:
 		var w9p3_out: Array = []
 		var w9p3_args: PackedStringArray = [
@@ -8021,11 +11172,22 @@ func _initialize() -> void:
 			"--script", str(w9p3_suite[2]),
 		]
 		var w9p3_t0: int = Time.get_ticks_msec()
-		var w9p3_code: int = OS.execute(OS.get_executable_path(), w9p3_args, w9p3_out, true)
+		var w9p3_code: int = _exec_bounded(w9p3_args, w9p3_out)
 		var w9p3_ms: int = Time.get_ticks_msec() - w9p3_t0
 		var w9p3_text: String = "\n".join(PackedStringArray(w9p3_out))
 		if w9p3_code != 0 or w9p3_text.find(str(w9p3_suite[3])) < 0:
-			printerr("FAIL: ", w9p3_suite[0], " ", w9p3_suite[1], " exit=", w9p3_code, " ms=", w9p3_ms, "\n", w9p3_text.right(3000))
+			printerr(
+				"FAIL: ",
+				w9p3_suite[0],
+				" ",
+				w9p3_suite[1],
+				" exit=",
+				w9p3_code,
+				" ms=",
+				w9p3_ms,
+				"\n",
+				w9p3_text.right(3000),
+			)
 			fails += 1
 		else:
 			print("PASS: ", w9p3_suite[0], " ", w9p3_suite[1], " (", w9p3_ms, " ms)")
@@ -8038,8 +11200,18 @@ func _initialize() -> void:
 	# prove shadow mode is side-effect free by running the same live arena with
 	# TAT2_STATETREE=off and =shadow and comparing the FSM signature.
 	for w9p4_suite: Array in [
-		["110", "W9-P4 S1 StateTree parse/interpreter/coverage (21 trees, 459/467, synthetic paths)", "res://tests/test_w9p4_statetree.gd", "W9P4_STATETREE_SUMMARY: fails=0"],
-		["111", "W9-P4 S1 shadow mode is side-effect free (off vs shadow, 240 live frames)", "res://tests/test_w9p4_shadow.gd", "W9P4_SHADOW_SUMMARY: fails=0"],
+		[
+			"110",
+			"W9-P4 S1 StateTree parse/interpreter/coverage (21 trees, 459/467, synthetic paths)",
+			"res://tests/test_w9p4_statetree.gd",
+			"W9P4_STATETREE_SUMMARY: fails=0",
+		],
+		[
+			"111",
+			"W9-P4 S1 shadow mode is side-effect free (off vs shadow, 240 live frames)",
+			"res://tests/test_w9p4_shadow.gd",
+			"W9P4_SHADOW_SUMMARY: fails=0",
+		],
 	]:
 		var w9p4_out: Array = []
 		var w9p4_args: PackedStringArray = [
@@ -8048,11 +11220,22 @@ func _initialize() -> void:
 			"--script", str(w9p4_suite[2]),
 		]
 		var w9p4_t0: int = Time.get_ticks_msec()
-		var w9p4_code: int = OS.execute(OS.get_executable_path(), w9p4_args, w9p4_out, true)
+		var w9p4_code: int = _exec_bounded(w9p4_args, w9p4_out)
 		var w9p4_ms: int = Time.get_ticks_msec() - w9p4_t0
 		var w9p4_text: String = "\n".join(PackedStringArray(w9p4_out))
 		if w9p4_code != 0 or w9p4_text.find(str(w9p4_suite[3])) < 0:
-			printerr("FAIL: ", w9p4_suite[0], " ", w9p4_suite[1], " exit=", w9p4_code, " ms=", w9p4_ms, "\n", w9p4_text.right(3000))
+			printerr(
+				"FAIL: ",
+				w9p4_suite[0],
+				" ",
+				w9p4_suite[1],
+				" exit=",
+				w9p4_code,
+				" ms=",
+				w9p4_ms,
+				"\n",
+				w9p4_text.right(3000),
+			)
 			fails += 1
 		else:
 			print("PASS: ", w9p4_suite[0], " ", w9p4_suite[1], " (", w9p4_ms, " ms)")
@@ -8071,18 +11254,78 @@ func _initialize() -> void:
 	# registered by the W10-P2 data wave once `_apply_ue_emissive()` stopped
 	# inventing white emission for strength-only materials.
 	for w10_suite: Array in [
-		["112", "W10-A screens: continue consumer, focus restore, ESC/pause, timeout reason, one layer", "res://tests/test_w10_screens.gd", "W10_SCREENS_SUMMARY: fails=0"],
-		["113", "W10-A runtime: StateTree trace file budget + coplanar convex rule (ward zone)", "res://tests/test_w10_runtime.gd", "W10_RUNTIME_SUMMARY: fails=0"],
-		["114", "W10-A locks: authored CanBeLockpicked resolution, explicit-false exclusion, prison fallback", "res://tests/test_w10_locks.gd", "W10_LOCKS_SUMMARY: fails=0"],
-		["115", "W10-A stairs: authored per-element union walk (7 flights, tower 36 hulls)", "res://tests/test_stair_walk.gd", "W6M_STAIR_SUMMARY: fails=0"],
-		["116", "W10-A traversal: authored per-element union roofs (3-4 hulls, no shapes[0])", "res://tests/test_traversal_routes.gd", "W6M_TRAVERSAL_SUMMARY: fails=0"],
-		["117", "W10-A2 guards: authored bucket/layer selection, 2 m marker / 0.5 m floor, C_20 Lounge pick", "res://tests/test_w10a2_guard_placement.gd", "GUARD_PLACEMENT_SUMMARY: fails=0"],
-		["118", "W10-A2 civilian: head-cast LOS, 180 deg facing, body/head 3+6 authored surfaces", "res://tests/test_w10a2_civilian.gd", "W10A2_CIV_SUMMARY: fails=0"],
-		["119", "W10-P2 cream: no invented white emission, tat_invented_white census, authored colour control", "res://tests/test_w10a2_cream.gd", "CREAM_PROOF: GREEN"],
-		["120", "W10-A3 GC: hold-interact smash swaps leaf/broken once; tap keeps the lockpick", "res://tests/test_gc_break_trigger.gd", "GC_TRIGGER PASS"],
-		["121", "W10-P3 audio control: Wwise switches/states/RTPCs, footstep selection, curve application", "res://tests/test_audio_control.gd", "AUDIO_CONTROL_SUMMARY: fails=0"],
-		["122", "W11-A VO director: 645-line index, guard transitions, cooldowns/priority, zero-media refusal", "res://tests/test_vo_director.gd", "VO_DIRECTOR_SUMMARY: fails=0"],
-		["127", "W1-C atmosphere: outdoor ambient/fog floor + Den warm ambient + beam shader falloff", "res://tests/test_w1c_atmosphere.gd", "W1C_ATMOSPHERE_SUMMARY: fails=0"],
+		[
+			"112",
+			"W10-A screens: continue consumer, focus restore, ESC/pause, timeout reason, one layer",
+			"res://tests/test_w10_screens.gd",
+			"W10_SCREENS_SUMMARY: fails=0",
+		],
+		[
+			"113",
+			"W10-A runtime: StateTree trace file budget + coplanar convex rule (ward zone)",
+			"res://tests/test_w10_runtime.gd",
+			"W10_RUNTIME_SUMMARY: fails=0",
+		],
+		[
+			"114",
+			"W10-A locks: authored CanBeLockpicked resolution, explicit-false exclusion, prison fallback",
+			"res://tests/test_w10_locks.gd",
+			"W10_LOCKS_SUMMARY: fails=0",
+		],
+		[
+			"115",
+			"W10-A stairs: authored per-element union walk (7 flights, tower 36 hulls)",
+			"res://tests/test_stair_walk.gd",
+			"W6M_STAIR_SUMMARY: fails=0",
+		],
+		[
+			"116",
+			"W10-A traversal: authored per-element union roofs (3-4 hulls, no shapes[0])",
+			"res://tests/test_traversal_routes.gd",
+			"W6M_TRAVERSAL_SUMMARY: fails=0",
+		],
+		[
+			"117",
+			"W10-A2 guards: authored bucket/layer selection, 2 m marker / 0.5 m floor, C_20 Lounge pick",
+			"res://tests/test_w10a2_guard_placement.gd",
+			"GUARD_PLACEMENT_SUMMARY: fails=0",
+		],
+		[
+			"118",
+			"W10-A2 civilian: head-cast LOS, 180 deg facing, body/head 3+6 authored surfaces",
+			"res://tests/test_w10a2_civilian.gd",
+			"W10A2_CIV_SUMMARY: fails=0",
+		],
+		[
+			"119",
+			"W10-P2 cream: no invented white emission, tat_invented_white census, authored colour control",
+			"res://tests/test_w10a2_cream.gd",
+			"CREAM_PROOF: GREEN",
+		],
+		[
+			"120",
+			"W10-A3 GC: hold-interact smash swaps leaf/broken once; tap keeps the lockpick",
+			"res://tests/test_gc_break_trigger.gd",
+			"GC_TRIGGER PASS",
+		],
+		[
+			"121",
+			"W10-P3 audio control: Wwise switches/states/RTPCs, footstep selection, curve application",
+			"res://tests/test_audio_control.gd",
+			"AUDIO_CONTROL_SUMMARY: fails=0",
+		],
+		[
+			"122",
+			"W11-A VO director: 645-line index, guard transitions, cooldowns/priority, zero-media refusal",
+			"res://tests/test_vo_director.gd",
+			"VO_DIRECTOR_SUMMARY: fails=0",
+		],
+		[
+			"127",
+			"W1-C atmosphere: outdoor ambient/fog floor + Den warm ambient + beam shader falloff",
+			"res://tests/test_w1c_atmosphere.gd",
+			"W1C_ATMOSPHERE_SUMMARY: fails=0",
+		],
 	]:
 		var w10_out: Array = []
 		var w10_args: PackedStringArray = [
@@ -8091,11 +11334,22 @@ func _initialize() -> void:
 			"--script", str(w10_suite[2]),
 		]
 		var w10_t0: int = Time.get_ticks_msec()
-		var w10_code: int = OS.execute(OS.get_executable_path(), w10_args, w10_out, true)
+		var w10_code: int = _exec_bounded(w10_args, w10_out)
 		var w10_ms: int = Time.get_ticks_msec() - w10_t0
 		var w10_text: String = "\n".join(PackedStringArray(w10_out))
 		if w10_code != 0 or w10_text.find(str(w10_suite[3])) < 0:
-			printerr("FAIL: ", w10_suite[0], " ", w10_suite[1], " exit=", w10_code, " ms=", w10_ms, "\n", w10_text.right(3000))
+			printerr(
+				"FAIL: ",
+				w10_suite[0],
+				" ",
+				w10_suite[1],
+				" exit=",
+				w10_code,
+				" ms=",
+				w10_ms,
+				"\n",
+				w10_text.right(3000),
+			)
 			fails += 1
 		else:
 			print("PASS: ", w10_suite[0], " ", w10_suite[1], " (", w10_ms, " ms)")
@@ -8115,12 +11369,42 @@ func _initialize() -> void:
 	# the default pinned off. None runs a GPU or the extractor; the
 	# door-aperture assertions live in probe_p1_doors.
 	for p4_suite: Array in [
-		["123", "P4.1a/b authored auto-exposure data + pure model + meter reduction", "res://tests/probe_auto_exposure.gd", "AEM_PROBE: fails=0"],
-		["124", "P4.1 IBL cubemap faces + CPU cosine irradiance + off compatibility", "res://tests/probe_cubemap.gd", "CUBEMAP_PROBE: fails=0"],
-		["125", "Phase 3 contract holes: xray membership/restore, TAT2_NAV default, TAT2_ROUGH_BAKE off, endgame clock timeout", "res://tests/probe_contracts_runtime.gd", "CONTRACTS_PROBE: fails=0"],
-		["126", "Phase 3B.2 NAV_DELTA: TAT2_NAV off vs on (stuck frames, path length, arrival, wait_ready)", "res://tests/probe_nav_delta.gd", "NAV_DELTA_SUMMARY: fails=0"],
-		["137", "NAV_DOORS: real mission boot, door links follow open state, multi-room route", "res://tests/probe_nav_doors.gd", "NAV_DOORS_SUMMARY: fails=0"],
-		["146", "Issue #312 street wet ground: puddle decals spawn, rain-enabled stone wets, dry control untouched", "res://tests/probe_wet_ground.gd", "WET_GROUND_SUMMARY: fails=0"],
+		[
+			"123",
+			"P4.1a/b authored auto-exposure data + pure model + meter reduction",
+			"res://tests/probe_auto_exposure.gd",
+			"AEM_PROBE: fails=0",
+		],
+		[
+			"124",
+			"P4.1 IBL cubemap faces + CPU cosine irradiance + off compatibility",
+			"res://tests/probe_cubemap.gd",
+			"CUBEMAP_PROBE: fails=0",
+		],
+		[
+			"125",
+			"Phase 3 contract holes: xray membership/restore, TAT2_NAV default, TAT2_ROUGH_BAKE off, endgame clock timeout",
+			"res://tests/probe_contracts_runtime.gd",
+			"CONTRACTS_PROBE: fails=0",
+		],
+		[
+			"126",
+			"Phase 3B.2 NAV_DELTA: TAT2_NAV off vs on (stuck frames, path length, arrival, wait_ready)",
+			"res://tests/probe_nav_delta.gd",
+			"NAV_DELTA_SUMMARY: fails=0",
+		],
+		[
+			"137",
+			"NAV_DOORS: real mission boot, door links follow open state, multi-room route",
+			"res://tests/probe_nav_doors.gd",
+			"NAV_DOORS_SUMMARY: fails=0",
+		],
+		[
+			"146",
+			"Issue #312 street wet ground: puddle decals spawn, rain-enabled stone wets, dry control untouched",
+			"res://tests/probe_wet_ground.gd",
+			"WET_GROUND_SUMMARY: fails=0",
+		],
 	]:
 		var p4_out: Array = []
 		var p4_args: PackedStringArray = [
@@ -8129,11 +11413,22 @@ func _initialize() -> void:
 			"--script", str(p4_suite[2]),
 		]
 		var p4_t0: int = Time.get_ticks_msec()
-		var p4_code: int = OS.execute(OS.get_executable_path(), p4_args, p4_out, true)
+		var p4_code: int = _exec_bounded(p4_args, p4_out)
 		var p4_ms: int = Time.get_ticks_msec() - p4_t0
 		var p4_text: String = "\n".join(PackedStringArray(p4_out))
 		if p4_code != 0 or p4_text.find(str(p4_suite[3])) < 0:
-			printerr("FAIL: ", p4_suite[0], " ", p4_suite[1], " exit=", p4_code, " ms=", p4_ms, "\n", p4_text.right(3000))
+			printerr(
+				"FAIL: ",
+				p4_suite[0],
+				" ",
+				p4_suite[1],
+				" exit=",
+				p4_code,
+				" ms=",
+				p4_ms,
+				"\n",
+				p4_text.right(3000),
+			)
 			fails += 1
 		else:
 			print("PASS: ", p4_suite[0], " ", p4_suite[1], " (", p4_ms, " ms)")
@@ -8146,9 +11441,7 @@ func _initialize() -> void:
 		"--script", "res://tests/test_w1d_menu_seed.gd",
 	]
 	var w1d_t0: int = Time.get_ticks_msec()
-	var w1d_code: int = OS.execute(
-		OS.get_executable_path(), w1d_args, w1d_out, true
-	)
+	var w1d_code: int = _exec_bounded(w1d_args, w1d_out)
 	var w1d_ms: int = Time.get_ticks_msec() - w1d_t0
 	var w1d_text: String = "\n".join(PackedStringArray(w1d_out))
 	if w1d_code != 0 or w1d_text.find("W1D_MENU_SEED_SUMMARY: fails=0") < 0:
@@ -8180,7 +11473,7 @@ func _initialize() -> void:
 		"--path", ProjectSettings.globalize_path("res://"),
 		"--script", "res://tests/test_w1a_zipwire_crank.gd",
 	]
-	var w1a_code: int = OS.execute(OS.get_executable_path(), w1a_args, w1a_out, true)
+	var w1a_code: int = _exec_bounded(w1a_args, w1a_out)
 	var w1a_text: String = "\n".join(PackedStringArray(w1a_out))
 	if w1a_code != 0 or w1a_text.find("W1A_ZIPWIRE_CRANK SUMMARY: fails=0") < 0:
 		printerr("FAIL: 127 W1-A zipwire crank exit=", w1a_code, "\n", w1a_text.right(2000))
@@ -8194,105 +11487,624 @@ func _initialize() -> void:
 	# The Den UI probe is NOT here: it boots two full missions and lives in the
 	# final-gate group instead (build/qa/run_wave2_probes.sh, gate `wave2_probes`).
 	for w2_suite: Array in [
-		["128", "Wave2 turret stack/smoke: 228 authored heads (229 records - #42 duplicate), one per turret, no smoke plume", "res://tests/probe_pt_turrets.gd", "PT_TURRETS_SUMMARY: fails=0"],
-		["129", "Wave2 turret track: visible head yaw, spotlight aim, authored muzzle VFX", "res://tests/test_w1b_turret_track.gd", "W1B_TURRET_TRACK_SUMMARY: fails=0"],
-		["130", "Wave2 zipwire release: detach, no velocity pin, crank presentation stopped", "res://tests/probe_zip_release.gd", "ZIP_RELEASE_PROBE fails=0"],
-		["131", "Wave2 stair collision: geometry-bearing resolve, no coalesced ceiling slab", "res://tests/probe_collision_ceiling.gd", "STAIR_COLLISION_PROBE fails=0"],
-		["132", "Wave2 mission entry: one reset per deploy, mission row, timeout race, seeds", "res://tests/test_pt_mission_entry.gd", "PT_MISSION_ENTRY_SUMMARY: fails=0"],
-		["133", "Wave2 safe-house marker: linked/unlinked visibility + authored icon", "res://tests/probe_safehouse_marker.gd", "SAFEHOUSE_MARKER PASS"],
-		["134", "Wave2 door leaves: every swinging door has a visible leaf (155)", "res://tests/probe_door_leaves.gd", "orphan_doors=0"],
-		["135", "Wave2 void sample: ambient/fog/lights at the courtyard (diagnostic)", "res://tests/probe_w1c_void.gd", "W1C_VOID_SAMPLE"],
-		["136", "Wave2 GLB slot map: every authored material bound or dropped-with-reason", "res://tests/probe_geomat_slotmap.gd", "GEOMAT_SLOTMAP PASS"],
-		["138", "Wave2 wire crank curve: authored CrankDuration levels + GRAPPLE_ARRIVE_DIST", "res://tests/probe_wire_crank_curve.gd", "WIRE_CRANK_CURVE SUMMARY: fails=0"],
-		["139", "Wave2 mantle: resolved clip non-empty, playing, move duration == clip length", "res://tests/probe_mantle_clips.gd", "MANTLE_PROBE checks="],
-		["140", "Wave2 ESC focus stamp: every ESC-closing screen stamps FocusNav", "res://tests/probe_esc_focus_stamp.gd", "ESC_FOCUS_STAMP_PROBE: PASS"],
-		["141", "Abilities batch 1: dash/dodge/jump-dodge/climb-down/heightened senses", "res://tests/probe_abilities_b1.gd", "PROBE_ABILITIES_B1 checks=15 fails=0"],
-		["142", "Abilities batch 2: stagger/combat body-check + staggered variants", "res://tests/probe_abilities_b2.gd", "PROBE_ABILITIES_B2 checks=6 fails=0"],
-		["143", "Montages first increment: one combat montage wired end-to-end", "res://tests/probe_montages.gd", "PROBE_MONTAGES checks="],
-		["144", "Street night sky: gloomy overcast keeps indigo gradient + moon (issue #310)", "res://tests/probe_street_sky.gd", "STREET_SKY_PROBE: fails=0"],
-		["145", "Rain streaks: velocity-aligned additive streaks, not hanging cards (#311)", "res://tests/probe_rain_streaks.gd", "RAIN_STREAKS_PROBE PASS"],
-		["147", "Fog street density (#314): FogVolume density is the authored multiplier 1:1, 20 m street slice stays see-through", "res://tests/probe_fog_street.gd", "FOG_STREET_PROBE: fails=0"],
-		["148", "Stealth fairy arrival-blocked noise uses documented fail radius", "res://tests/probe_fairy_fail_radius.gd", "FAIRY_FAIL_RADIUS_PROBE"],
-		["149", "Scene-variant traits+flags consumed from TATSceneVariantConfig (#287)", "res://tests/probe_scene_variant_traits.gd", "SV_TRAITS PROBE PASS"],
-		["150", "Spawner RequireVariant links gate spawning after overrides and flags (#262)", "res://tests/probe_spawner_require_variant.gd", "SV_REQUIRE PROBE PASS"],
-		["151", "Steam parity #333 knockout/respawn loop: 5 s timer, hold-respawn, disperse block, skull, loot drop/recovery", "res://tests/test_steam_parity_333.gd", "STEAM_PARITY_333_SUMMARY: fails=0"],
-		["152", "Batch2 B1 keys/vault/goo (#334 vault-door + #278 goo-pipe + census)", "res://tests/test_batch2_b1_vault_goo_keys.gd", "B1_KEYS_VAULT_GOO_SUMMARY: fails=0"],
-		["153", "Batch2 B2 endgame/postmatch (#335 escape HUD + stash + spectate + XP)", "res://tests/test_batch2_b2_endgame_postmatch.gd", "BATCH2_B2_SUMMARY: fails=0"],
-		["154", "Batch3 C1 devices/AI VFX (#337 turret/guard/plate/vines/xray)", "res://tests/test_batch3_c1_vfx_devices.gd", "BATCH3_C1 PASS"],
-		["155", "Batch3 C2 map/clues/lockpick (#336 parchment + reader + keyhole)", "res://tests/test_batch3_c2_map_clues_lockpick.gd", "BATCH3_C2_MAP_CLUES_LOCKPICK PASS"],
-		["156", "Batch3 C3 carry/ping/UI (#338 prop carry + ping + marker + video)", "res://tests/test_batch3_c3_carry_ping_ui.gd", "C3_CARRY_PING_UI PASS"],
-		["157", "R1 beam volumetrics (#313/#239 slabs -> shaft + falloff)", "res://tests/test_r1_beam_volumetric.gd", "R1_BEAMS PASS"],
-		["158", "R1 light fill (#91 void bubbles: forced-skip + rejoin policy)", "res://tests/test_r1_light_fill.gd", "R1_LIGHTFILL PASS"],
-		["159", "R1 Niagara status (#279 consumer/producer split + census)", "res://tests/test_r1_niagara_status.gd", "R1_NIAGARA PASS"],
-		["160", "R1 scene lighting trace (#284 fire glow + anchors)", "res://tests/test_r1_scene_lighting_trace.gd", "R1_SCENE PASS"],
-		["161", "Audio parity (#282 countdown/VO/cues + #264 payloads)", "res://tests/test_audio_parity_282_264.gd", "AUDIO_PARITY_282_264_SUMMARY: fails=0"],
-		["162", "Loader hardening (#258 merge/global/transform/async)", "res://tests/test_loader_hardening_258.gd", "LOADER_HARDENING_258 checks="],
-		["163", "Abilities census (#276 58-plan + 4 reconciled)", "res://tests/probe_abilities_census_276.gd", "PROBE_ABILITIES_CENSUS checks="],
-		["164", "Map-table tokens (#254 F3 highlight symmetry)", "res://tests/probe_map_table_tokens_254.gd", "MAP_TABLE_TOKENS_254 checks="],
-		["165", "Den station chain (#98 ledger/map-table wiring)", "res://tests/test_den_station_chain.gd", "DEN_STATION_CHAIN PASS"],
-		["166", "M2 player contract (features #7–#12): 1P arms/tools/anims", "res://tests/test_m2_player.gd", "M2_SUMMARY: fails=0"],
-		["167", "Wave1 guard chaser H-C03 (1.0/1.01/2.0 m boundaries, claim persistence, cap, grace)", "res://tests/test_guard_chaser_wave1.gd", "GUARD_CHASER_SUMMARY: fails=0"],
-		["168", "Wave1 loader H-C01: parity-only filters expansion meshes on the first sync/async parse; async parent-free abort at every await", "res://tests/test_loader_wave1.gd", "LOADER_WAVE1_SUMMARY: fails=0"],
-		["169", "Wave1 H-C04 devices: no deferred family marker; junction/acoustic data-only nodes, magnetic_lock/secret-bookcase census", "res://tests/probe_deferred_devices_wave1.gd", "DEFERRED_DEVICES_WAVE1_SUMMARY: fails=0"],
-		["170", "Wave1 respawn #333: show_result leak, timer, dropped-loot grounding, wall-aware block, downed hygiene", "res://tests/test_respawn_wave1.gd", "RESPAWN_WAVE1_SUMMARY: fails=0"],
-		["171", "Wave2 loader H-H01/H-H03/H-H04/H-H05: Niagara basis, async merge failure, global safe-room links, wall-aware light plan", "res://tests/test_loader_wave2.gd", "LOADER_WAVE2_SUMMARY: fails=0"],
-		["172", "Wave2 Niagara H-H01/H-H02: retained event-gated placements + culler initial state + column-major basis", "res://tests/probe_niagara_wave2.gd", "NIAGARA_WAVE2 PASS"],
-		["173", "Wave2 shaders/VFX: NPR reverse-Z linearization + FOV resize, footprint per-instance material, godray typed return, Niagara culler facade, sprite-mask band", "res://tests/test_shaders_wave2.gd", "SHADERS_WAVE2 PASS"],
-		["174", "Wave2 xray H-H21: linear HDR colours, back-face normal flip, category switches while on, safe-room/belt-key silhouettes", "res://tests/probe_xray_wave2.gd", "XRAY_WAVE2 PASS"],
-		["175", "Wave2 audio/save H-H08/H-H09: _is_indoor RID type + authored surfaces, loot/No Contract XP (KF104-KF105), corrupt-load write refusal", "res://tests/test_audio_save_wave2.gd", "AUDIO_SAVE_WAVE2_SUMMARY: fails=0"],
-		["176", "Wave3 missions H-H22 mission side: linked start sets the HUD safe-room flag, override clears it, unlinked start stays false", "res://tests/test_missions_wave3.gd", "MISSIONS_WAVE3_SUMMARY: fails=0"],
-		["177", "Wave3 player H-H10/H-H13: dash/dodge keep 8/10 m/s over physics frames with collision/stagger intact, spot cone + global-basis directional occlusion", "res://tests/test_player_wave3.gd", "PLAYER_WAVE3_SUMMARY: fails=0"],
-		["178", "Wave3 AI H-H11: hearing ray continues past open portals, authored half-diagonal broad phase, closed-door leaf AABB", "res://tests/test_hearing_wave3.gd", "HEARING_WAVE3 PASS"],
-		["179", "Wave4 interact/devices H-H14/H-H16/H-H17/H-H18/H-H24 prompt caps + #348 dash-cancel: container key gate (dormant on live data), InputGlyphs prompts, cyan bolt emission, pin contract", "res://tests/test_interact_devices_wave4.gd", "W4_INTERACT_DEVICES_SUMMARY: fails=0"],
-		["180", "Wave4 UI H-H15/H-H22/H-H23/#346/H-H24: clue re-read + toast token, safe-room anchor (298,8), No Contract XP rows, guard prompt glyphs, hud weakref deferred root cause", "res://tests/test_ui_wave4.gd", "W4_UI_SUMMARY: fails=0"],
-		["181", "Wave4 test integrity H-H29/H-H30 + #348 hearing/spotlight/missions edges: honest SKIP accounting, scanner allowlist pins, 8-pass portal loop, cache signatures, floor-clamped spawns", "res://tests/test_tests_integrity_wave4.gd", "TESTS_INTEGRITY_WAVE4_SUMMARY: fails=0"],
-		["182", "Wave5 shaders/core H-M01..H-M05 + H-M20 source half: linear color hints, escape alpha, puddle branch, vine mask/dwell, shard MID seam, lens repeat, beam pins", "res://tests/test_shaders_wave5.gd", "SHADERS_WAVE5 PASS"],
-		["183", "Wave5 systems/audio/input H-M06-open/H-M07/H-M08/H-M09-open/H-M10/H-M11: monitor/blur/FOV carries, horn tree, mix/census, AEM/IBL defaults, modal defer + lockpick tags, progression readers", "res://tests/test_w5_systems_audio_input.gd", "W5_SYSTEMS_SUMMARY: fails=0"],
-		["184", "Wave5 player/AI MEDIUMs H-M12..H-M16: dash slot-5 binding/reticle/viewmodel, climb-down/senses wiring + fall_immunity, live player_tools.json census, witness-cap prune, marker/VFX contract", "res://tests/probe_player_ai_wave5.gd", "PROBE_PLAYER_AI_W5 checks="],
-		["185", "Wave5 interact/missions/UI H-M17-M24: container loot_tag, stash re-prompt, carry provenance, highlight policy, gramophone verb, crank refresh + wrap, respawn window", "res://tests/test_interact_missions_ui_wave5.gd", "W5_INTERACT_MISSIONS_UI_SUMMARY: fails=0"],
-		["186", "Batch B #341 followups: xray overlay restore order, clue-reader physics gate, KO hold/astral, dash/dodge overlap", "res://tests/test_followup_341.gd", "FOLLOWUP_341_SUMMARY: fails=0"],
-		["187", "Batch B #343 followups: async level abort guard, KO dropped loot ceiling grounding", "res://tests/test_followup_343.gd", "FOLLOWUP_343_SUMMARY: fails=0"],
-		["188", "Batch B #348 followups: chaser pruned claim, hearing portal/door edges, spotlight cache invalidation", "res://tests/test_followup_348.gd", "FOLLOWUP_348_SUMMARY: fails=0"],
-		["189", "Batch C C1 H-L06/H-L08/H-L09: InputGlyphs interact prompts across interactables, power_source, npc_clue_actor", "res://tests/test_low_glyphs_c1.gd", "LOW_GLYPHS_C1_SUMMARY: fails=0"],
-		["190", "Batch C C2 H-L05/H-L07/H-L10: KO state reset, civilian astral noise suppression, ladder_truck uid", "res://tests/test_low_hygiene_c2.gd", "LOW_HYGIENE_C2_SUMMARY: fails=0"],
-		["191", "Batch C C3 Wave 5 carried: ward_zone activation/power wiring and security_turret searchlight cone", "res://tests/test_carried_devices_c3.gd", "CARRIED_DEVICES_C3_SUMMARY: fails=0"],
-		["192", "Bughunt M02 geom/vault (#353,#358,#366,#367)", "res://tests/test_bughunt_m02_geom_vault.gd", "M02_SUMMARY: fails=0"],
-		["193", "Bughunt M03 states/zipwire (#354,#359,#360,#254)", "res://tests/test_bughunt_m03_states_zipwire.gd", "M03_SUMMARY: fails=0"],
-		["194", "Bughunt M06 devices/interact (#368,#369,#370,#371,#372)", "res://tests/test_bughunt_m06_devices_interact.gd", "M06_SUMMARY: fails=0"],
-		["195", "Bughunt M05 save/XP/KO (#373,#374,#381,#382,#383)", "res://tests/test_bughunt_m05_save_xp_ko.gd", "M05_SUMMARY: fails=0"],
-		["196", "Bughunt M07 UI/gamepad/FTUE (#375,#376,#377,#378,#386)", "res://tests/test_bughunt_m07_ui_gamepad_ftue.gd", "M07_SUMMARY: fails=0"],
-		["197", "Bughunt M04 AI/smoke/slots (#361,#362,#363,#364,#365)", "res://tests/test_bughunt_m04_ai_smoke_slots.gd", "M04_SUMMARY: fails=0"],
-		["198", "Bughunt M08 postmatch/HUD (#379,#380,#387,#388,#389,#390)", "res://tests/test_bughunt_m08_postmatch_hud.gd", "M08_SUMMARY: fails=0"],
-		["199", "Bughunt M09 VFX/net/den (#357,#384,#385,#98)", "res://tests/test_bughunt_m09_vfx_net_den.gd", "M09_SUMMARY: fails=0"],
-		["200", "Bughunt M10 render/beams (#355,#356,#239,#313)", "res://tests/test_bughunt_m10_render_beams.gd", "M10_SUMMARY: fails=0"],
-		["201", "Wave2 Lane C (D2 escaped-unsuccessful axis, D11 KO compass POIs, D16 difficulty loot multiplier)", "res://tests/test_wave2_lane_c.gd", "WAVE2_LANE_C_SUMMARY: fails=0"],
-		["202", "Wave2 Lane A (authored 0.3x revive, zero climb stamina burn)", "res://tests/test_wave2_lane_a.gd", "WAVE2_LANE_A_SUMMARY: fails=0"],
-		["203", "Wave2 Lane B (civilian sight escalation, guard alert fan)", "res://tests/test_wave2_lane_b.gd", "WAVE2_LANE_B_SUMMARY: fails=0"],
-		["204", "Wave2 Lane E (stash confirm/toast, clue verbatim, lockpick L0/one-press)", "res://tests/test_wave2_lane_e.gd", "WAVE2_LANE_E PASS"],
-		["205", "Wave3 parser (eval_curve InterpMode Constant/Cubic/Linear)", "res://tests/test_wave3_curves_interp.gd", "WAVE3_CURVES_INTERP_SUMMARY: fails=0"],
-		["206", "Review C1 civilian cooldown/scan separation", "res://tests/test_review_c1_civilian_cooldown.gd", "REVIEW_C1_CIVILIAN_COOLDOWN SUMMARY: fails=0"],
-		["207", "Wave2 fix A Den BACK glyphs (KF012/KF019/KF021/KF030)", "res://tests/test_wave2_fix_a_den_glyphs.gd", "WAVE2_FIX_A_SUMMARY: fails=0"],
-		["208", "Wave2 fix B AI smoke/sap/KO/astral (D7/sight-hearing)", "res://tests/test_wave2_fix_b.gd", "WAVE2_FIX_B_SUMMARY: fails=0"],
-		["209", "Wave2 fix C turret/beam/goo/ward/weather honesty (D7/D13)", "res://tests/test_wave2_fix_c_turret_devices.gd", "WAVE2_FIX_C_SUMMARY: fails=0"],
-		["210", "Wave2 fix D clue modal + vault/map/postmatch strings", "res://tests/test_wave2_fix_d.gd", "WAVE2_LANE_D_SUMMARY: fails=0"],
-		["211", "Sprint Wave-3 Lane A carry gating H1-1 (bag does not block dash/dodge; prop does; 0.6/0.3 kept)", "res://tests/test_carry_gating.gd", "CARRY_GATING SUMMARY: fails=0"],
-		["212", "Sprint Wave-3 Lane A stairs headroom #254 (1.82 m clearance; 5 recorded QueryOnly intrusions pinned, Refs)", "res://tests/probe_stairs_headroom.gd", "STAIR_HEADROOM SUMMARY: fails=0"],
-		["213", "Sprint Wave-3 Lane B device power policy H4-F1 + foyer gap H2-1 + turret arc H2-2", "res://tests/test_devices_power_defaults.gd", "DEVICES_POWER_SUMMARY: fails=0"],
-		["214", "Sprint Wave-3 Lane C crank-gem repro #225 (amount pipeline faithful; not-reproduced verdict)", "res://tests/probe_crank_gem.gd", "CRANK_GEM_SUMMARY: fails=0"],
-		["215", "Sprint Wave-3 Lane D ability-gap probe #276 (4 invented tools bound to authored gear rows)", "res://tests/probe_abilities_gap.gd", "ABILITIES_GAP_SUMMARY: fails=0"],
-		["216", "Sprint Wave-3 serial endgame precedence H3-2 (KF13 > ladder > QG > PORT_DECISION 480 fallback)", "res://tests/test_endgame_precedence.gd", "ENDGAME_PRECEDENCE_SUMMARY: fails=0"],
-		["217", "#439 authored Blueprint timelines (66 classes / 85 records / 96 tracks / 261 keys) + GameData consumer", "res://tests/probe_timelines_439.gd", "TIMELINES_439_SUMMARY: fails=0"],
-		["218", "#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 122/170 records, 65 modifier rows) + GameData consumer", "res://tests/probe_abilities_440.gd", "ABILITIES_440_SUMMARY: fails=0"],
-		["219", "#441 UMG tree census + dispositions (225 layouts, 1,982 widgets) + 66 consumable layouts built by umg_layout_builder", "res://tests/probe_umg_441.gd", "UMG_441_SUMMARY: fails=0"],
-		["220", "#434 guard concurrency cap is a recorded PORT_DECISION (116 authored spawners, 113 eligible Novice, no authored cap)", "res://tests/probe_guard_cap_434.gd", "GUARD_CAP_434_SUMMARY: fails=0"],
-		["221", "#442 AI StateTree event bus: 3 of 17 authored tags emitted from real transitions (StimChange, ReactionRoleChange, ReactionEventEnd)", "res://tests/probe_ai_events_442.gd", "AI_EVENTS_442_SUMMARY: fails=0"],
-		["222", "#278 device timings read authored timelines (goo crank 1.0 s, vault slide 8.0 s) with fallbacks intact", "res://tests/probe_timeline_consumers_278.gd", "TIMELINE_CONSUMERS_278_SUMMARY: fails=0"],
-		["223", "#276 ability path reads GA/GE rows (Dash cooldown 10.0 s) and cites the authored Status.Carrying block", "res://tests/probe_ability_consumers_276.gd", "ABILITY_CONSUMERS_276_SUMMARY: fails=0"],
-		["224", "#447 EXPANSION input binding gated by ParityGovernance (ability / thiefsign slot refused in parity-only)", "res://tests/probe_expansion_binding_447.gd", "EXPANSION_BINDING_447_SUMMARY: fails=0"],
-		["225", "#445 PORT COPY strings routed through the tracked st_port table (59 keys / 66 sites, translations slot)", "res://tests/probe_port_copy_445.gd", "PORT_COPY_445_SUMMARY: fails=0"],
-		["226", "#437 landscape collision honours the authored visibility mask (holes emit no collider, solid ground still hits)", "res://tests/probe_landscape_collision_437.gd", "LANDSCAPE_COLLISION_SUMMARY: fails=0"],
-		["227", "#446 Niagara size precedence: authored SpriteSize/Scale beat the guessed band, band only when no user size", "res://tests/probe_niagara_size_446.gd", "NIAGARA_SIZE_446_SUMMARY: fails=0"],
-		["228", "#279 Niagara light kind honoured as one budgeted OmniLight3D per system (never budget-exempt, dormant systems stay dark)", "res://tests/probe_niagara_light_279.gd", "NIAGARA_LIGHT_279_SUMMARY: fails=0"],
+		[
+			"128",
+			"Wave2 turret stack/smoke: 228 authored heads (229 records - #42 duplicate), one per turret, no smoke plume",
+			"res://tests/probe_pt_turrets.gd",
+			"PT_TURRETS_SUMMARY: fails=0",
+		],
+		[
+			"129",
+			"Wave2 turret track: visible head yaw, spotlight aim, authored muzzle VFX",
+			"res://tests/test_w1b_turret_track.gd",
+			"W1B_TURRET_TRACK_SUMMARY: fails=0",
+		],
+		[
+			"130",
+			"Wave2 zipwire release: detach, no velocity pin, crank presentation stopped",
+			"res://tests/probe_zip_release.gd",
+			"ZIP_RELEASE_PROBE fails=0",
+		],
+		[
+			"131",
+			"Wave2 stair collision: geometry-bearing resolve, no coalesced ceiling slab",
+			"res://tests/probe_collision_ceiling.gd",
+			"STAIR_COLLISION_PROBE fails=0",
+		],
+		[
+			"132",
+			"Wave2 mission entry: one reset per deploy, mission row, timeout race, seeds",
+			"res://tests/test_pt_mission_entry.gd",
+			"PT_MISSION_ENTRY_SUMMARY: fails=0",
+		],
+		[
+			"133",
+			"Wave2 safe-house marker: linked/unlinked visibility + authored icon",
+			"res://tests/probe_safehouse_marker.gd",
+			"SAFEHOUSE_MARKER PASS",
+		],
+		[
+			"134",
+			"Wave2 door leaves: every swinging door has a visible leaf (155)",
+			"res://tests/probe_door_leaves.gd",
+			"orphan_doors=0",
+		],
+		[
+			"135",
+			"Wave2 void sample: ambient/fog/lights at the courtyard (authored assertions, W4)",
+			"res://tests/probe_w1c_void.gd",
+			"W1C_VOID_SAMPLE checks done fails=0",
+		],
+		[
+			"136",
+			"Wave2 GLB slot map: every authored material bound or dropped-with-reason",
+			"res://tests/probe_geomat_slotmap.gd",
+			"GEOMAT_SLOTMAP PASS",
+		],
+		[
+			"138",
+			"Wave2 wire crank curve: authored CrankDuration levels + GRAPPLE_ARRIVE_DIST",
+			"res://tests/probe_wire_crank_curve.gd",
+			"WIRE_CRANK_CURVE SUMMARY: fails=0",
+		],
+		[
+			"139",
+			"Wave2 mantle: resolved clip non-empty, playing, move duration == clip length",
+			"res://tests/probe_mantle_clips.gd",
+			"MANTLE_PROBE checks=",
+		],
+		[
+			"140",
+			"Wave2 ESC focus stamp: every ESC-closing screen stamps FocusNav",
+			"res://tests/probe_esc_focus_stamp.gd",
+			"ESC_FOCUS_STAMP_PROBE: PASS",
+		],
+		[
+			"141",
+			"Abilities batch 1: dash/dodge/jump-dodge/climb-down/heightened senses",
+			"res://tests/probe_abilities_b1.gd",
+			"PROBE_ABILITIES_B1 checks=15 fails=0",
+		],
+		[
+			"142",
+			"Abilities batch 2: stagger/combat body-check + staggered variants",
+			"res://tests/probe_abilities_b2.gd",
+			"PROBE_ABILITIES_B2 checks=6 fails=0",
+		],
+		[
+			"143",
+			"Montages first increment: one combat montage wired end-to-end",
+			"res://tests/probe_montages.gd",
+			"PROBE_MONTAGES checks=",
+		],
+		[
+			"144",
+			"Street night sky: gloomy overcast keeps indigo gradient + moon (issue #310)",
+			"res://tests/probe_street_sky.gd",
+			"STREET_SKY_PROBE: fails=0",
+		],
+		[
+			"145",
+			"Rain streaks: velocity-aligned additive streaks, not hanging cards (#311)",
+			"res://tests/probe_rain_streaks.gd",
+			"RAIN_STREAKS_PROBE PASS",
+		],
+		[
+			"147",
+			"Fog street density (#314): FogVolume density is the authored multiplier 1:1, 20 m street slice stays see-through",
+			"res://tests/probe_fog_street.gd",
+			"FOG_STREET_PROBE: fails=0",
+		],
+		[
+			"148",
+			"Stealth fairy arrival-blocked noise uses documented fail radius",
+			"res://tests/probe_fairy_fail_radius.gd",
+			"FAIRY_FAIL_RADIUS_PROBE",
+		],
+		[
+			"149",
+			"Scene-variant traits+flags consumed from TATSceneVariantConfig (#287)",
+			"res://tests/probe_scene_variant_traits.gd",
+			"SV_TRAITS PROBE PASS",
+		],
+		[
+			"150",
+			"Spawner RequireVariant links gate spawning after overrides and flags (#262)",
+			"res://tests/probe_spawner_require_variant.gd",
+			"SV_REQUIRE PROBE PASS",
+		],
+		[
+			"151",
+			"Steam parity #333 knockout/respawn loop: 5 s timer, hold-respawn, disperse block, skull, loot drop/recovery",
+			"res://tests/test_steam_parity_333.gd",
+			"STEAM_PARITY_333_SUMMARY: fails=0",
+		],
+		[
+			"152",
+			"Batch2 B1 keys/vault/goo (#334 vault-door + #278 goo-pipe + census)",
+			"res://tests/test_batch2_b1_vault_goo_keys.gd",
+			"B1_KEYS_VAULT_GOO_SUMMARY: fails=0",
+		],
+		[
+			"153",
+			"Batch2 B2 endgame/postmatch (#335 escape HUD + stash + spectate + XP)",
+			"res://tests/test_batch2_b2_endgame_postmatch.gd",
+			"BATCH2_B2_SUMMARY: fails=0",
+		],
+		[
+			"154",
+			"Batch3 C1 devices/AI VFX (#337 turret/guard/plate/vines/xray)",
+			"res://tests/test_batch3_c1_vfx_devices.gd",
+			"BATCH3_C1 PASS",
+		],
+		[
+			"155",
+			"Batch3 C2 map/clues/lockpick (#336 parchment + reader + keyhole)",
+			"res://tests/test_batch3_c2_map_clues_lockpick.gd",
+			"BATCH3_C2_MAP_CLUES_LOCKPICK PASS",
+		],
+		[
+			"156",
+			"Batch3 C3 carry/ping/UI (#338 prop carry + ping + marker + video)",
+			"res://tests/test_batch3_c3_carry_ping_ui.gd",
+			"C3_CARRY_PING_UI PASS",
+		],
+		[
+			"157",
+			"R1 beam volumetrics (#313/#239 slabs -> shaft + falloff)",
+			"res://tests/test_r1_beam_volumetric.gd",
+			"R1_BEAMS PASS",
+		],
+		[
+			"158",
+			"R1 light fill (#91 void bubbles: forced-skip + rejoin policy)",
+			"res://tests/test_r1_light_fill.gd",
+			"R1_LIGHTFILL PASS",
+		],
+		[
+			"159",
+			"R1 Niagara status (#279 consumer/producer split + census)",
+			"res://tests/test_r1_niagara_status.gd",
+			"R1_NIAGARA PASS",
+		],
+		[
+			"160",
+			"R1 scene lighting trace (#284 fire glow + anchors)",
+			"res://tests/test_r1_scene_lighting_trace.gd",
+			"R1_SCENE PASS",
+		],
+		[
+			"161",
+			"Audio parity (#282 countdown/VO/cues + #264 payloads)",
+			"res://tests/test_audio_parity_282_264.gd",
+			"AUDIO_PARITY_282_264_SUMMARY: fails=0",
+		],
+		[
+			"162",
+			"Loader hardening (#258 merge/global/transform/async)",
+			"res://tests/test_loader_hardening_258.gd",
+			"LOADER_HARDENING_258 checks=",
+		],
+		[
+			"163",
+			"Abilities census (#276 58-plan + 4 reconciled)",
+			"res://tests/probe_abilities_census_276.gd",
+			"PROBE_ABILITIES_CENSUS checks=",
+		],
+		[
+			"164",
+			"Map-table tokens (#254 F3 highlight symmetry)",
+			"res://tests/probe_map_table_tokens_254.gd",
+			"MAP_TABLE_TOKENS_254 checks=",
+		],
+		[
+			"165",
+			"Den station chain (#98 ledger/map-table wiring)",
+			"res://tests/test_den_station_chain.gd",
+			"DEN_STATION_CHAIN PASS",
+		],
+		[
+			"166",
+			"M2 player contract (features #7–#12): 1P arms/tools/anims",
+			"res://tests/test_m2_player.gd",
+			"M2_SUMMARY: fails=0",
+		],
+		[
+			"167",
+			"Wave1 guard chaser H-C03 (1.0/1.01/2.0 m boundaries, claim persistence, cap, grace)",
+			"res://tests/test_guard_chaser_wave1.gd",
+			"GUARD_CHASER_SUMMARY: fails=0",
+		],
+		[
+			"168",
+			"Wave1 loader H-C01: parity-only filters expansion meshes on the first sync/async parse; async parent-free abort at every await",
+			"res://tests/test_loader_wave1.gd",
+			"LOADER_WAVE1_SUMMARY: fails=0",
+		],
+		[
+			"169",
+			"Wave1 H-C04 devices: no deferred family marker; junction/acoustic data-only nodes, magnetic_lock/secret-bookcase census",
+			"res://tests/probe_deferred_devices_wave1.gd",
+			"DEFERRED_DEVICES_WAVE1_SUMMARY: fails=0",
+		],
+		[
+			"170",
+			"Wave1 respawn #333: show_result leak, timer, dropped-loot grounding, wall-aware block, downed hygiene",
+			"res://tests/test_respawn_wave1.gd",
+			"RESPAWN_WAVE1_SUMMARY: fails=0",
+		],
+		[
+			"171",
+			"Wave2 loader H-H01/H-H03/H-H04/H-H05: Niagara basis, async merge failure, global safe-room links, wall-aware light plan",
+			"res://tests/test_loader_wave2.gd",
+			"LOADER_WAVE2_SUMMARY: fails=0",
+		],
+		[
+			"172",
+			"Wave2 Niagara H-H01/H-H02: retained event-gated placements + culler initial state + column-major basis",
+			"res://tests/probe_niagara_wave2.gd",
+			"NIAGARA_WAVE2 PASS",
+		],
+		[
+			"173",
+			"Wave2 shaders/VFX: NPR reverse-Z linearization + FOV resize, footprint per-instance material, godray typed return, Niagara culler facade, sprite-mask band",
+			"res://tests/test_shaders_wave2.gd",
+			"SHADERS_WAVE2 PASS",
+		],
+		[
+			"174",
+			"Wave2 xray H-H21: linear HDR colours, back-face normal flip, category switches while on, safe-room/belt-key silhouettes",
+			"res://tests/probe_xray_wave2.gd",
+			"XRAY_WAVE2 PASS",
+		],
+		[
+			"175",
+			"Wave2 audio/save H-H08/H-H09: _is_indoor RID type + authored surfaces, loot/No Contract XP (KF104-KF105), corrupt-load write refusal",
+			"res://tests/test_audio_save_wave2.gd",
+			"AUDIO_SAVE_WAVE2_SUMMARY: fails=0",
+		],
+		[
+			"176",
+			"Wave3 missions H-H22 mission side: linked start sets the HUD safe-room flag, override clears it, unlinked start stays false",
+			"res://tests/test_missions_wave3.gd",
+			"MISSIONS_WAVE3_SUMMARY: fails=0",
+		],
+		[
+			"177",
+			"Wave3 player H-H10/H-H13: dash/dodge keep 8/10 m/s over physics frames with collision/stagger intact, spot cone + global-basis directional occlusion",
+			"res://tests/test_player_wave3.gd",
+			"PLAYER_WAVE3_SUMMARY: fails=0",
+		],
+		[
+			"178",
+			"Wave3 AI H-H11: hearing ray continues past open portals, authored half-diagonal broad phase, closed-door leaf AABB",
+			"res://tests/test_hearing_wave3.gd",
+			"HEARING_WAVE3 PASS",
+		],
+		[
+			"179",
+			"Wave4 interact/devices H-H14/H-H16/H-H17/H-H18/H-H24 prompt caps + #348 dash-cancel: container key gate (dormant on live data), InputGlyphs prompts, cyan bolt emission, pin contract",
+			"res://tests/test_interact_devices_wave4.gd",
+			"W4_INTERACT_DEVICES_SUMMARY: fails=0",
+		],
+		[
+			"180",
+			"Wave4 UI H-H15/H-H22/H-H23/#346/H-H24: clue re-read + toast token, safe-room anchor (298,8), No Contract XP rows, guard prompt glyphs, hud weakref deferred root cause",
+			"res://tests/test_ui_wave4.gd",
+			"W4_UI_SUMMARY: fails=0",
+		],
+		[
+			"181",
+			"Wave4 test integrity H-H29/H-H30 + #348 hearing/spotlight/missions edges: honest SKIP accounting, scanner allowlist pins, 8-pass portal loop, cache signatures, floor-clamped spawns",
+			"res://tests/test_tests_integrity_wave4.gd",
+			"TESTS_INTEGRITY_WAVE4_SUMMARY: fails=0",
+		],
+		[
+			"182",
+			"Wave5 shaders/core H-M01..H-M05 + H-M20 source half: linear color hints, escape alpha, puddle branch, vine mask/dwell, shard MID seam, lens repeat, beam pins",
+			"res://tests/test_shaders_wave5.gd",
+			"SHADERS_WAVE5 PASS",
+		],
+		[
+			"183",
+			"Wave5 systems/audio/input H-M06-open/H-M07/H-M08/H-M09-open/H-M10/H-M11: monitor/blur/FOV carries, horn tree, mix/census, AEM/IBL defaults, modal defer + lockpick tags, progression readers",
+			"res://tests/test_w5_systems_audio_input.gd",
+			"W5_SYSTEMS_SUMMARY: fails=0",
+		],
+		[
+			"184",
+			"Wave5 player/AI MEDIUMs H-M12..H-M16: dash slot-5 binding/reticle/viewmodel, climb-down/senses wiring + fall_immunity, live player_tools.json census, witness-cap prune, marker/VFX contract",
+			"res://tests/probe_player_ai_wave5.gd",
+			"PROBE_PLAYER_AI_W5 checks=",
+		],
+		[
+			"185",
+			"Wave5 interact/missions/UI H-M17-M24: container loot_tag, stash re-prompt, carry provenance, highlight policy, gramophone verb, crank refresh + wrap, respawn window",
+			"res://tests/test_interact_missions_ui_wave5.gd",
+			"W5_INTERACT_MISSIONS_UI_SUMMARY: fails=0",
+		],
+		[
+			"186",
+			"Batch B #341 followups: xray overlay restore order, clue-reader physics gate, KO hold/astral, dash/dodge overlap",
+			"res://tests/test_followup_341.gd",
+			"FOLLOWUP_341_SUMMARY: fails=0",
+		],
+		[
+			"187",
+			"Batch B #343 followups: async level abort guard, KO dropped loot ceiling grounding",
+			"res://tests/test_followup_343.gd",
+			"FOLLOWUP_343_SUMMARY: fails=0",
+		],
+		[
+			"188",
+			"Batch B #348 followups: chaser pruned claim, hearing portal/door edges, spotlight cache invalidation",
+			"res://tests/test_followup_348.gd",
+			"FOLLOWUP_348_SUMMARY: fails=0",
+		],
+		[
+			"189",
+			"Batch C C1 H-L06/H-L08/H-L09: InputGlyphs interact prompts across interactables, power_source, npc_clue_actor",
+			"res://tests/test_low_glyphs_c1.gd",
+			"LOW_GLYPHS_C1_SUMMARY: fails=0",
+		],
+		[
+			"190",
+			"Batch C C2 H-L05/H-L07/H-L10: KO state reset, civilian astral noise suppression, ladder_truck uid",
+			"res://tests/test_low_hygiene_c2.gd",
+			"LOW_HYGIENE_C2_SUMMARY: fails=0",
+		],
+		[
+			"191",
+			"Batch C C3 Wave 5 carried: ward_zone activation/power wiring and security_turret searchlight cone",
+			"res://tests/test_carried_devices_c3.gd",
+			"CARRIED_DEVICES_C3_SUMMARY: fails=0",
+		],
+		[
+			"192",
+			"Bughunt M02 geom/vault (#353,#358,#366,#367)",
+			"res://tests/test_bughunt_m02_geom_vault.gd",
+			"M02_SUMMARY: fails=0",
+		],
+		[
+			"193",
+			"Bughunt M03 states/zipwire (#354,#359,#360,#254)",
+			"res://tests/test_bughunt_m03_states_zipwire.gd",
+			"M03_SUMMARY: fails=0",
+		],
+		[
+			"194",
+			"Bughunt M06 devices/interact (#368,#369,#370,#371,#372)",
+			"res://tests/test_bughunt_m06_devices_interact.gd",
+			"M06_SUMMARY: fails=0",
+		],
+		[
+			"195",
+			"Bughunt M05 save/XP/KO (#373,#374,#381,#382,#383)",
+			"res://tests/test_bughunt_m05_save_xp_ko.gd",
+			"M05_SUMMARY: fails=0",
+		],
+		[
+			"196",
+			"Bughunt M07 UI/gamepad/FTUE (#375,#376,#377,#378,#386)",
+			"res://tests/test_bughunt_m07_ui_gamepad_ftue.gd",
+			"M07_SUMMARY: fails=0",
+		],
+		[
+			"197",
+			"Bughunt M04 AI/smoke/slots (#361,#362,#363,#364,#365)",
+			"res://tests/test_bughunt_m04_ai_smoke_slots.gd",
+			"M04_SUMMARY: fails=0",
+		],
+		[
+			"198",
+			"Bughunt M08 postmatch/HUD (#379,#380,#387,#388,#389,#390)",
+			"res://tests/test_bughunt_m08_postmatch_hud.gd",
+			"M08_SUMMARY: fails=0",
+		],
+		[
+			"199",
+			"Bughunt M09 VFX/net/den (#357,#384,#385,#98)",
+			"res://tests/test_bughunt_m09_vfx_net_den.gd",
+			"M09_SUMMARY: fails=0",
+		],
+		[
+			"200",
+			"Bughunt M10 render/beams (#355,#356,#239,#313)",
+			"res://tests/test_bughunt_m10_render_beams.gd",
+			"M10_SUMMARY: fails=0",
+		],
+		[
+			"201",
+			"Wave2 Lane C (D2 escaped-unsuccessful axis, D11 KO compass POIs, D16 difficulty loot multiplier)",
+			"res://tests/test_wave2_lane_c.gd",
+			"WAVE2_LANE_C_SUMMARY: fails=0",
+		],
+		[
+			"202",
+			"Wave2 Lane A (authored 0.3x revive, zero climb stamina burn)",
+			"res://tests/test_wave2_lane_a.gd",
+			"WAVE2_LANE_A_SUMMARY: fails=0",
+		],
+		[
+			"203",
+			"Wave2 Lane B (civilian sight escalation, guard alert fan)",
+			"res://tests/test_wave2_lane_b.gd",
+			"WAVE2_LANE_B_SUMMARY: fails=0",
+		],
+		[
+			"204",
+			"Wave2 Lane E (stash confirm/toast, clue verbatim, lockpick L0/one-press)",
+			"res://tests/test_wave2_lane_e.gd",
+			"WAVE2_LANE_E PASS",
+		],
+		[
+			"205",
+			"Wave3 parser (eval_curve InterpMode Constant/Cubic/Linear)",
+			"res://tests/test_wave3_curves_interp.gd",
+			"WAVE3_CURVES_INTERP_SUMMARY: fails=0",
+		],
+		[
+			"206",
+			"Review C1 civilian cooldown/scan separation",
+			"res://tests/test_review_c1_civilian_cooldown.gd",
+			"REVIEW_C1_CIVILIAN_COOLDOWN SUMMARY: fails=0",
+		],
+		[
+			"207",
+			"Wave2 fix A Den BACK glyphs (KF012/KF019/KF021/KF030)",
+			"res://tests/test_wave2_fix_a_den_glyphs.gd",
+			"WAVE2_FIX_A_SUMMARY: fails=0",
+		],
+		[
+			"208",
+			"Wave2 fix B AI smoke/sap/KO/astral (D7/sight-hearing)",
+			"res://tests/test_wave2_fix_b.gd",
+			"WAVE2_FIX_B_SUMMARY: fails=0",
+		],
+		[
+			"209",
+			"Wave2 fix C turret/beam/goo/ward/weather honesty (D7/D13)",
+			"res://tests/test_wave2_fix_c_turret_devices.gd",
+			"WAVE2_FIX_C_SUMMARY: fails=0",
+		],
+		[
+			"210",
+			"Wave2 fix D clue modal + vault/map/postmatch strings",
+			"res://tests/test_wave2_fix_d.gd",
+			"WAVE2_LANE_D_SUMMARY: fails=0",
+		],
+		[
+			"211",
+			"Sprint Wave-3 Lane A carry gating H1-1 (bag does not block dash/dodge; prop does; 0.6/0.3 kept)",
+			"res://tests/test_carry_gating.gd",
+			"CARRY_GATING SUMMARY: fails=0",
+		],
+		[
+			"212",
+			"Sprint Wave-3 Lane A stairs headroom #254 (1.82 m clearance; 5 recorded QueryOnly intrusions pinned, Refs)",
+			"res://tests/probe_stairs_headroom.gd",
+			"STAIR_HEADROOM SUMMARY: fails=0",
+		],
+		[
+			"213",
+			"Sprint Wave-3 Lane B device power policy H4-F1 + foyer gap H2-1 + turret arc H2-2",
+			"res://tests/test_devices_power_defaults.gd",
+			"DEVICES_POWER_SUMMARY: fails=0",
+		],
+		[
+			"214",
+			"Sprint Wave-3 Lane C crank-gem repro #225 (amount pipeline faithful; not-reproduced verdict)",
+			"res://tests/probe_crank_gem.gd",
+			"CRANK_GEM_SUMMARY: fails=0",
+		],
+		[
+			"215",
+			"Sprint Wave-3 Lane D ability-gap probe #276 (4 invented tools bound to authored gear rows)",
+			"res://tests/probe_abilities_gap.gd",
+			"ABILITIES_GAP_SUMMARY: fails=0",
+		],
+		[
+			"216",
+			"Sprint Wave-3 serial endgame precedence H3-2 (KF13 > ladder > QG > PORT_DECISION 480 fallback)",
+			"res://tests/test_endgame_precedence.gd",
+			"ENDGAME_PRECEDENCE_SUMMARY: fails=0",
+		],
+		[
+			"217",
+			"#439 authored Blueprint timelines (66 classes / 85 records / 96 tracks / 261 keys) + GameData consumer",
+			"res://tests/probe_timelines_439.gd",
+			"TIMELINES_439_SUMMARY: fails=0",
+		],
+		[
+			"218",
+			"#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 122/170 records, 65 modifier rows) + GameData consumer",
+			"res://tests/probe_abilities_440.gd",
+			"ABILITIES_440_SUMMARY: fails=0",
+		],
+		[
+			"219",
+			"#441 UMG tree census + dispositions (225 layouts, 1,982 widgets) + 66 consumable layouts built by umg_layout_builder",
+			"res://tests/probe_umg_441.gd",
+			"UMG_441_SUMMARY: fails=0",
+		],
+		[
+			"220",
+			"#434 guard concurrency cap is a recorded PORT_DECISION (116 authored spawners, 113 eligible Novice, no authored cap)",
+			"res://tests/probe_guard_cap_434.gd",
+			"GUARD_CAP_434_SUMMARY: fails=0",
+		],
+		[
+			"221",
+			"#442 AI StateTree event bus: 3 of 17 authored tags emitted from real transitions (StimChange, ReactionRoleChange, ReactionEventEnd)",
+			"res://tests/probe_ai_events_442.gd",
+			"AI_EVENTS_442_SUMMARY: fails=0",
+		],
+		[
+			"222",
+			"#278 device timings read authored timelines (goo crank 1.0 s, vault slide 8.0 s) with fallbacks intact",
+			"res://tests/probe_timeline_consumers_278.gd",
+			"TIMELINE_CONSUMERS_278_SUMMARY: fails=0",
+		],
+		[
+			"223",
+			"#276 ability path reads GA/GE rows (Dash cooldown 10.0 s) and cites the authored Status.Carrying block",
+			"res://tests/probe_ability_consumers_276.gd",
+			"ABILITY_CONSUMERS_276_SUMMARY: fails=0",
+		],
+		[
+			"224",
+			"#447 EXPANSION input binding gated by ParityGovernance (ability / thiefsign slot refused in parity-only)",
+			"res://tests/probe_expansion_binding_447.gd",
+			"EXPANSION_BINDING_447_SUMMARY: fails=0",
+		],
+		[
+			"225",
+			"#445 PORT COPY strings routed through the tracked st_port table (59 keys / 66 sites, translations slot)",
+			"res://tests/probe_port_copy_445.gd",
+			"PORT_COPY_445_SUMMARY: fails=0",
+		],
+		[
+			"226",
+			"#437 landscape collision honours the authored visibility mask (holes emit no collider, solid ground still hits)",
+			"res://tests/probe_landscape_collision_437.gd",
+			"LANDSCAPE_COLLISION_SUMMARY: fails=0",
+		],
+		[
+			"227",
+			"#446 Niagara size precedence: authored SpriteSize/Scale beat the guessed band, band only when no user size",
+			"res://tests/probe_niagara_size_446.gd",
+			"NIAGARA_SIZE_446_SUMMARY: fails=0",
+		],
+		[
+			"228",
+			"#279 Niagara light kind honoured as one budgeted OmniLight3D per system (never budget-exempt, dormant systems stay dark)",
+			"res://tests/probe_niagara_light_279.gd",
+			"NIAGARA_LIGHT_279_SUMMARY: fails=0",
+		],
+		[
+			"229",
+			"Wave5 live playthrough: root-parented loading overlay finishes on mission_ready (incl. pre-tree-entry watch race)",
+			"res://tests/probe_loading_overlay_stuck.gd",
+			"PROBE_LOADING_OVERLAY_SUMMARY: fails=0",
+		],
+		[
+			"230",
+			"Wave5 live playthrough: authored Shift double-bind disambiguated (tap=dodge, hold=sprint)",
+			"res://tests/probe_shift_tap_hold.gd",
+			"PROBE_SHIFT_TAP_HOLD_SUMMARY: fails=0",
+		],
+		[
+			"231",
+			"Wave5 Den alignment: deco AABB base compensation + gramophone anchor pin",
+			"res://tests/probe_den_align.gd",
+			"PROBE_DEN_ALIGN_SUMMARY: fails=0",
+		],
+		[
+			"232",
+			"Wave5 candle SubUV: authored density atlas bind + 8x8 luminance slicing + producer wick-lift",
+			"res://tests/probe_candle_subuv.gd",
+			"PROBE_CANDLE_SUBUV_SUMMARY: fails=0",
+		],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -8322,7 +12134,19 @@ func _initialize() -> void:
 			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)
 		if w2_code != 0 or not w2_marker_ok or not w2_strict_ok:
 			var w2_why: String = " TIMEOUT after %ds (child never called quit())" % CHILD_SUITE_TIMEOUT_S if w2_code == 124 else ""
-			printerr("FAIL: ", w2_suite[0], " ", w2_suite[1], " exit=", w2_code, " ms=", w2_ms, w2_why, "\n", w2_text.right(3000))
+			printerr(
+				"FAIL: ",
+				w2_suite[0],
+				" ",
+				w2_suite[1],
+				" exit=",
+				w2_code,
+				" ms=",
+				w2_ms,
+				w2_why,
+				"\n",
+				w2_text.right(3000),
+			)
 			fails += 1
 		else:
 			print("PASS: ", w2_suite[0], " ", w2_suite[1], " (", w2_ms, " ms)")
@@ -8500,6 +12324,8 @@ func _run_suite94(host: Node) -> Array[String]:
 	else:
 		problems.append("test_t10_gameplay.run(host) returned no problem list")
 	return problems
+
+
 ## W0a suite helper: long edge from a PNG IHDR (no decode).
 func _w82_png_long_edge(res_path: String) -> int:
 	var f: FileAccess = FileAccess.open(res_path, FileAccess.READ)
@@ -8510,6 +12336,8 @@ func _w82_png_long_edge(res_path: String) -> int:
 	var h: int = f.get_32()
 	f.close()
 	return maxi(w, h)
+
+
 ## W0a suite helper: imported .ctex dimensions from the sidecar's dest path.
 ## The header is `GST2`, u32 version, u32 width, u32 height (little-endian).
 ## The importer writes the dest as `path.<format>=` (e.g. `path.s3tc=`); older
@@ -8537,6 +12365,8 @@ func _w82_imported_texture_size(res_path: String) -> Vector2i:
 	if wb.size() != 4 or hb.size() != 4 or magic.get_string_from_ascii() != "GST2":
 		return Vector2i.ZERO
 	return Vector2i(int(wb.decode_u32(0)), int(hb.decode_u32(0)))
+
+
 ## W0a suite helper: every occurrence of `needle` in .gd files under dir_path.
 func _w82_scan_gd(dir_path: String, needle: String, hits: Array[String]) -> void:
 	var dir: DirAccess = DirAccess.open(dir_path)
@@ -8557,14 +12387,18 @@ func _w82_scan_gd(dir_path: String, needle: String, hits: Array[String]) -> void
 					at = text.find(needle, at + needle.length())
 		entry = dir.get_next()
 	dir.list_dir_end()
+
+
 ## W0a suite helper: minimal save file for migration boot tests.
 func _w82_write_save(fields: Dictionary) -> void:
-	var d: Dictionary = {"settings": {}, "completed_contracts": {}}
+	var d: Dictionary = { "settings": {}, "completed_contracts": {} }
 	d.merge(fields, true)
 	var f: FileAccess = FileAccess.open("user://tat2_save.json", FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(d, "\t"))
 		f.close()
+
+
 ## W2: index of the authored patrol path whose points equal `points` (0.05 m
 ## per waypoint), or -1. Guards are matched by their whole assigned list
 ## because several authored paths share a first waypoint.
@@ -8755,44 +12589,6 @@ func _p1_collect_json(dir_path: String, out: Array) -> void:
 	dir.list_dir_end()
 
 
-## W3 device suite mocks: a body with the authored standing/crouch heights and
-## the damage/slow methods detectors and wards call.
-class W3MockPlayer extends CharacterBody3D:
-	var is_crouching: bool = false
-	var health: float = 300.0
-	var slow_calls: Array = []
-	func body_height_m() -> float:
-		return 1.0 if is_crouching else 1.78
-	func take_damage(amount: float, _source: String = "") -> void:
-		health = maxf(0.0, health - amount)
-	func apply_ward_slow(multiplier: float, seconds: float) -> void:
-		slow_calls.append([multiplier, seconds])
-		set_meta("speed_multiplier", multiplier)
-
-
-## W3 linked-action mock.
-class W3MockAction extends Node:
-	var hits: int = 0
-	func activate_from(_source: Node = null) -> void:
-		hits += 1
-
-
-## P1-7 mock pickup interactor: exposes the health/max_health/charges
-## surface world_pickup.interact() reads, plus the signals it emits.
-class P1MockActor extends Node:
-	var health: float = 20.0
-	var max_health: float = 100.0
-	var charges: Dictionary = {
-		"slithersap": 0,
-		"smoke_bomb": 0,
-		"pickpocket_fairy": 0,
-		"grapple": 0,
-		"bottle": 0,
-	}
-	signal health_changed(h, mh)
-	signal tool_used(a, b)
-
-
 ## Todo 6: sweep a player-sized capsule across a doorway. Returns the safe
 ## motion fraction (1.0 = passes through, <1 = blocked by the leaf).
 func _door53_cast(space: PhysicsDirectSpaceState3D, cap: CapsuleShape3D, base: Vector3) -> float:
@@ -8871,10 +12667,10 @@ func _run_suite95(host: Node) -> Array[String]:
 	# hardcoded lists dropped, and must never add a dynamic one.
 	var acc: Dictionary = ll.call("_new_accumulator") as Dictionary
 	for sl: Dictionary in [
-		{"level": "OldManor/OldManor_PathBlockers", "type": "always"},
-		{"level": "ThievesDenTest/ThievesDenTest_Contracts", "type": "always"},
-		{"level": "Guildhall/Guildhall_SkyboxGeo", "type": "dynamic"},
-		{"level": "Guildhall/Guildhall_P", "type": "always"},
+		{ "level": "OldManor/OldManor_PathBlockers", "type": "always" },
+		{ "level": "ThievesDenTest/ThievesDenTest_Contracts", "type": "always" },
+		{ "level": "Guildhall/Guildhall_SkyboxGeo", "type": "dynamic" },
+		{ "level": "Guildhall/Guildhall_P", "type": "always" },
 	]:
 		(acc["streaming_levels"] as Array).append(sl)
 	(acc["sublevel_keys"] as Dictionary)["Guildhall/Guildhall_P"] = true
@@ -8905,7 +12701,10 @@ func _run_suite95(host: Node) -> Array[String]:
 	ll.set("_scale_clamp_count", 0)
 	ll.set("_scale_clamp_worst", 1.0)
 	ll.set("_mirrored_basis_count", 0)
-	ll.call("_dict_to_transform", {"pos": [0, 0, 0], "basis": [1, 0, 0, 0, 1, 0, 0, 0, 1], "scale": [0.0021, 1.0, 42.55]})
+	ll.call(
+		"_dict_to_transform",
+		{ "pos": [0, 0, 0], "basis": [1, 0, 0, 0, 1, 0, 0, 0, 1], "scale": [0.0021, 1.0, 42.55] },
+	)
 	if int(ll.get("_scale_clamp_count")) != 1:
 		problems.append("clamped scale not counted")
 	# 0.05/0.0021 = 23.81x is the worst of the two clamped axes for this record
@@ -8913,7 +12712,10 @@ func _run_suite95(host: Node) -> Array[String]:
 	if absf(float(ll.get("_scale_clamp_worst")) - (0.05 / 0.0021)) > 0.01:
 		problems.append("clamp worst ratio %f, expected %.3f" % [
 			float(ll.get("_scale_clamp_worst")), 0.05 / 0.0021])
-	ll.call("_dict_to_transform", {"pos": [0, 0, 0], "basis": [-1, 0, 0, 0, 1, 0, 0, 0, 1], "scale": [1, 1, 1]})
+	ll.call(
+		"_dict_to_transform",
+		{ "pos": [0, 0, 0], "basis": [-1, 0, 0, 0, 1, 0, 0, 0, 1], "scale": [1, 1, 1] },
+	)
 	if int(ll.get("_mirrored_basis_count")) != 1:
 		problems.append("mirrored basis not counted")
 
@@ -9117,7 +12919,10 @@ func _run_suite97(host: Node) -> Array[String]:
 				if absf(ours - expect) > 0.0001:
 					mismatches.append("%s.%s.%s=%s want %s" % [profile, sname, str(pair[0]), str(ours), str(expect)])
 			sight_checked += 1
-		var band: Vector2 = SightModel.call("elevation_band_deg", SightModel.call("row", profile, "Fresh"))
+		var band: Vector2 = SightModel.call(
+			"elevation_band_deg",
+			SightModel.call("row", profile, "Fresh"),
+		)
 		if not (want_bands as Dictionary).has(profile):
 			mismatches.append("%s has no pinned Fresh elevation band" % profile)
 			continue
@@ -9166,13 +12971,16 @@ func _run_suite97(host: Node) -> Array[String]:
 		var gconsts: Dictionary = (load("res://src/ai/guard_ai.gd") as GDScript).get_script_constant_map()
 		var ramps: Dictionary = gconsts.get("DETECTION_RAMPS", {}) as Dictionary
 		for state_name: String in ["neutral", "suspicious", "alerted", "combat"]:
-			var idx: int = {"neutral": 0, "suspicious": 1, "alerted": 2, "combat": 3}[state_name]
+			var idx: int = { "neutral": 0, "suspicious": 1, "alerted": 2, "combat": 3 }[state_name]
 			var json_rows: Variant = (det_json as Dictionary).get(state_name, [])
 			if not (json_rows is Array) or (json_rows as Array).is_empty():
 				continue
 			var row: Dictionary = (json_rows as Array)[0] as Dictionary
 			var ours: Dictionary = ramps.get(idx, {}) as Dictionary
-			if not is_equal_approx(float(ours.get("agnostic", -1.0)), float(row.get("agnostic_seconds_per_meter", row.get("agnostic", -1.0)))):
+			if not is_equal_approx(
+				float(ours.get("agnostic", -1.0)),
+				float(row.get("agnostic_seconds_per_meter", row.get("agnostic", -1.0))),
+			):
 				problems.append("91c ramp %s agnostic %s != %s" % [state_name, str(ours.get("agnostic")), str(row.get("agnostic_seconds_per_meter", row.get("agnostic")))])
 	else:
 		print("[91c] SKIP: detection.json absent")
@@ -9212,7 +13020,14 @@ func _run_suite97(host: Node) -> Array[String]:
 	await process_frame
 	for g2: Node in listeners:
 		g2.set_physics_process(false)
-	var record: Dictionary = noise_bus.call("build_record", arena + Vector3(22.0, 0.0, 3.0), 10.0, null, "bottle", "")
+	var record: Dictionary = noise_bus.call(
+		"build_record",
+		arena + Vector3(22.0, 0.0, 3.0),
+		10.0,
+		null,
+		"bottle",
+		"",
+	)
 	for g3: Node in listeners:
 		g3.call("_on_noise_record", record)
 	var investigators: int = 0
@@ -9250,7 +13065,10 @@ func _run_suite97(host: Node) -> Array[String]:
 			saw_role = str((cond0.get("RoleTag", {}) as Dictionary).get("TagName", ""))
 			saw_grace = float(cond0.get("RegistrationGracePeriod", -1.0))
 			saw_max = int(cond0.get("MaxRegistrants", -1))
-		if saw_default != "None" or saw_role != "AI.Behavior.Role.Fixer" or saw_grace != 0.0 or saw_max != 1:
+		if (saw_default != "None"
+				or saw_role != "AI.Behavior.Role.Fixer"
+				or saw_grace != 0.0
+				or saw_max != 1):
 			problems.append("91e-bis SawIncorrectObject row drifted (default=%s role=%s grace=%s max=%s)" % [saw_default, saw_role, str(saw_grace), str(saw_max)])
 	else:
 		print("[91e-bis] SKIP: extracted/ absent, authored Fixer row not compared")
@@ -9262,7 +13080,8 @@ func _run_suite97(host: Node) -> Array[String]:
 	ReactionRoles.call("reset")
 	var door_scr: GDScript = load("res://src/interact/swinging_door.gd") as GDScript
 	var fixer_key: String = str(door_scr.call("fixer_event_key_for", 4242))
-	if fixer_key != str(door_scr.call("fixer_event_key_for", 4242)) or fixer_key == str(door_scr.call("fixer_event_key_for", 4243)):
+	if (fixer_key != str(door_scr.call("fixer_event_key_for", 4242))
+			or fixer_key == str(door_scr.call("fixer_event_key_for", 4243))):
 		problems.append("91e-bis fixer door key is not stable/unique")
 	ReactionRoles.call("open_fixer_event", fixer_key, 5000)
 	var fixer_first: String = str(ReactionRoles.call("claim_fixer", fixer_key, 11, 5000))
@@ -9318,7 +13137,15 @@ func _run_suite97(host: Node) -> Array[String]:
 
 	# 91g. Roster buckets: all seven authored buckets resolve, the Bouncer row
 	# and the Hauntstable's own 30 m row are reachable, KeyHolder carries a key.
-	var bucket_names: Array = ["DA_SpawnBucket_KeyHolder", "DA_SpawnBucket_Hauntstable", "DA_SpawnBucket_PrivateSecurity", "DA_SpawnBucket_PrivateSecurity_Lanterns", "DA_SpawnBucket_StandardGuards_Bouncers", "DA_SpawnBucket_StandardGuards_Lanterns", "DA_SpawnBucket_StandardGuards_PrivateSecurity_JasperingHall_Lantern"]
+	var bucket_names: Array = [
+		"DA_SpawnBucket_KeyHolder",
+		"DA_SpawnBucket_Hauntstable",
+		"DA_SpawnBucket_PrivateSecurity",
+		"DA_SpawnBucket_PrivateSecurity_Lanterns",
+		"DA_SpawnBucket_StandardGuards_Bouncers",
+		"DA_SpawnBucket_StandardGuards_Lanterns",
+		"DA_SpawnBucket_StandardGuards_PrivateSecurity_JasperingHall_Lantern",
+	]
 	for bucket: String in bucket_names:
 		var row: Dictionary = GuardRoster.call("roster_for", bucket)
 		if str(row.get("source", "unbound")) == "unbound":
@@ -9328,9 +13155,13 @@ func _run_suite97(host: Node) -> Array[String]:
 	var key_row: Dictionary = GuardRoster.call("roster_for", "BP_GuardSecurity_KeyHolder_C")
 	if str(bouncer_row.get("profile", "")) != "bouncer":
 		problems.append("91g BP_GuardEnforcer_Club_C profile=%s" % str(bouncer_row.get("profile")))
-	if str(haunt_row.get("profile", "")) != "hauntstable" or str(haunt_row.get("weapon", "")) != "hauntstable":
+	if (str(haunt_row.get("profile", "")) != "hauntstable"
+			or str(haunt_row.get("weapon", "")) != "hauntstable"):
 		problems.append("91g BP_Hauntstable_C row=%s" % JSON.stringify(haunt_row))
-	if key_row.get("carries_key", false) != true or GuardRoster.call("carried_key_id", key_row, "guildhall") != "key_guildhall":
+	if key_row.get(
+		"carries_key",
+		false,
+	) != true or GuardRoster.call("carried_key_id", key_row, "guildhall") != "key_guildhall":
 		problems.append("91g KeyHolder does not carry the Guildhall Key")
 	var haunt_sight: Dictionary = SightModel.call("row", "hauntstable", "Fresh")
 	if absf(float(haunt_sight.get("sight_radius_m", 0.0)) - 30.0) > 0.0001:
@@ -9343,11 +13174,17 @@ func _run_suite97(host: Node) -> Array[String]:
 	key_guard.position = arena + Vector3(0.0, 0.0, 60.0)
 	key_guard.set("roster_bucket", "BP_GuardSecurity_KeyHolder_C")
 	host.add_child(key_guard)
-	var thief_stub: CharacterBody3D = _ai_stub_player(host, key_guard.position + Vector3(0.0, 0.0, 1.2))
+	var thief_stub: CharacterBody3D = _ai_stub_player(
+		host,
+		key_guard.position + Vector3(0.0, 0.0, 1.2),
+	)
 	await process_frame
 	await physics_frame
 	var keys_before: int = (gs.get("stolen_keys") as Array).size()
-	key_guard.set("carried_item", {"id": "key_guildhall", "name": "Guildhall Key", "kind": "key", "value": 150})
+	key_guard.set(
+		"carried_item",
+		{ "id": "key_guildhall", "name": "Guildhall Key", "kind": "key", "value": 150 },
+	)
 	key_guard.call("interact", thief_stub)
 	if not bool(gs.call("has_stolen_key", "key_guildhall")):
 		problems.append("91h pickpocket did not grant the Guildhall Key (keys %d -> %d)" % [keys_before, (gs.get("stolen_keys") as Array).size()])
@@ -9375,7 +13212,10 @@ func _run_suite97(host: Node) -> Array[String]:
 	await process_frame
 	await physics_frame
 	proxy_guard.set_physics_process(false)
-	proxy_guard.call("set_carried_item", {"id": "proxy_key", "name": "Proxy Key", "kind": "key", "value": 0})
+	proxy_guard.call(
+		"set_carried_item",
+		{ "id": "proxy_key", "name": "Proxy Key", "kind": "key", "value": 0 },
+	)
 	await process_frame
 	var proxy_node: Node = proxy_guard.get("_carried_node") as Node
 	if proxy_node == null:
@@ -9387,7 +13227,10 @@ func _run_suite97(host: Node) -> Array[String]:
 		if bool(proxy_guard.call("has_carried_item")):
 			problems.append("91h-bis proxy interact on a NEUTRAL victim kept the item")
 		# Alert victim: the proxy must refuse and escalate instead of paying out.
-		proxy_guard.call("set_carried_item", {"id": "proxy_key2", "name": "Proxy Key 2", "kind": "key", "value": 0})
+		proxy_guard.call(
+			"set_carried_item",
+			{ "id": "proxy_key2", "name": "Proxy Key 2", "kind": "key", "value": 0 },
+		)
 		await process_frame
 		proxy_guard.set("state", 2)
 		proxy_guard.set("detection", 0.0)
@@ -9425,12 +13268,21 @@ func _run_suite97(host: Node) -> Array[String]:
 		or absf(float(RangedAttack.call("damage_at_m", 20.0)) - 2.0) > 0.0001 \
 		or absf(float(RangedAttack.call("damage_at_m", 35.0)) - 2.0) > 0.0001:
 		problems.append("91i ranged damage curve is not 10@0 -> 2@20 m")
-	var shock_holder: Dictionary = {"damage": -1.0, "shock": -1.0}
+	var shock_holder: Dictionary = { "damage": -1.0, "shock": -1.0 }
 	var victim_stub: Node = _ranged_victim_stub(shock_holder)
-	var delivered: Dictionary = RangedAttack.call("deliver", victim_stub, 10.0, "guard_ranged") as Dictionary
-	if absf(float(shock_holder["damage"]) - 6.0) > 0.0001 or absf(float(shock_holder["shock"]) - 3.0) > 0.0001:
+	var delivered: Dictionary = RangedAttack.call(
+		"deliver",
+		victim_stub,
+		10.0,
+		"guard_ranged",
+	) as Dictionary
+	if (absf(float(shock_holder["damage"]) - 6.0) > 0.0001
+			or absf(float(shock_holder["shock"]) - 3.0) > 0.0001):
 		problems.append("91i deliver at 10 m: damage=%s shock=%s" % [str(shock_holder["damage"]), str(shock_holder["shock"])])
-	if delivered.get("shock_applied", false) != true or absf(float(delivered.get("shock_seconds", 0.0)) - 3.0) > 0.0001:
+	if delivered.get(
+		"shock_applied",
+		false,
+	) != true or absf(float(delivered.get("shock_seconds", 0.0)) - 3.0) > 0.0001:
 		problems.append("91i shock contract not delivered")
 	victim_stub.free()
 	ReactionRoles.call("reset")
@@ -9479,7 +13331,20 @@ func _run_suite97(host: Node) -> Array[String]:
 	# emitter tags (8 before W8, 11 before the plate lane) plus the raw
 	# JawTrap plate tag, walls block, and the authored portal rule is
 	# what admits a sound through a doorway.
-	var emitter_tags: Array = ["takedown", "bottle", "door", "lock", "lockpick", "lockpick_jammed", "noise_alarm", "combat_hit", "npc_yelp", "npc_call_help", "footstep", "AI.Stim.Hearing.Tool.JawTrapTrigger"]
+	var emitter_tags: Array = [
+		"takedown",
+		"bottle",
+		"door",
+		"lock",
+		"lockpick",
+		"lockpick_jammed",
+		"noise_alarm",
+		"combat_hit",
+		"npc_yelp",
+		"npc_call_help",
+		"footstep",
+		"AI.Stim.Hearing.Tool.JawTrapTrigger",
+	]
 	var reachable: Array = hearing.call("reachable_stim_tags", emitter_tags)
 	var unreachable: Array = hearing.call("unreachable_stim_tags", emitter_tags)
 	if reachable.size() != 12 or not reachable.has("AI.Stim.Hearing.Tool.JawTrapTrigger"):
@@ -9497,7 +13362,14 @@ func _run_suite97(host: Node) -> Array[String]:
 	await process_frame
 	ear.set_physics_process(false)
 	occlusion.call("reset_stats")
-	var open_record: Dictionary = noise_bus.call("build_record", occ_arena + Vector3(0.0, 0.0, 3.0), 10.0, null, "bottle", "")
+	var open_record: Dictionary = noise_bus.call(
+		"build_record",
+		occ_arena + Vector3(0.0, 0.0, 3.0),
+		10.0,
+		null,
+		"bottle",
+		"",
+	)
 	ear.call("_on_noise_record", open_record)
 	var heard_open: bool = int(ear.get("state")) != 0
 	var wall: StaticBody3D = _w2_make_wall(host, occ_arena + Vector3(0.0, 1.0, 1.5))
@@ -9505,7 +13377,14 @@ func _run_suite97(host: Node) -> Array[String]:
 	ear.set("state", 0)
 	var occh: Dictionary = occlusion.call("stats") as Dictionary
 	var blocked_before: int = int(occh.get("blocks", 0))
-	var wall_record: Dictionary = noise_bus.call("build_record", occ_arena + Vector3(0.0, 0.0, 3.0), 10.0, null, "bottle", "")
+	var wall_record: Dictionary = noise_bus.call(
+		"build_record",
+		occ_arena + Vector3(0.0, 0.0, 3.0),
+		10.0,
+		null,
+		"bottle",
+		"",
+	)
 	ear.call("_on_noise_record", wall_record)
 	var heard_wall: bool = int(ear.get("state")) != 0
 	var occh2: Dictionary = occlusion.call("stats") as Dictionary
@@ -9574,7 +13453,14 @@ func _run_suite97(host: Node) -> Array[String]:
 	await process_frame
 	await physics_frame
 	civ_ear.set_physics_process(false)
-	var hit_record: Dictionary = noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 8.0), 10.0, null, "combat_hit", "")
+	var hit_record: Dictionary = noise_bus.call(
+		"build_record",
+		hear_arena + Vector3(0.0, 0.0, 8.0),
+		10.0,
+		null,
+		"combat_hit",
+		"",
+	)
 	civ_ear.call("_on_noise_record", hit_record)
 	if str(civ_ear.call("state_name")) != "flee":
 		problems.append("91l-bis open-floor Heavy stim did not flee the civilian")
@@ -9589,7 +13475,14 @@ func _run_suite97(host: Node) -> Array[String]:
 	var blocked0: int = int(ear2.get("heard_blocked_by_wall"))
 	var wall_civ: StaticBody3D = _w2_make_wall(host, hear_arena + Vector3(0.0, 1.0, 21.5))
 	await physics_frame
-	var civ_wall_record: Dictionary = noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 28.0), 10.0, null, "combat_hit", "")
+	var civ_wall_record: Dictionary = noise_bus.call(
+		"build_record",
+		hear_arena + Vector3(0.0, 0.0, 28.0),
+		10.0,
+		null,
+		"combat_hit",
+		"",
+	)
 	ear2.call("_on_noise_record", civ_wall_record)
 	if str(ear2.call("state_name")) == "flee":
 		problems.append("91l-bis wall did not block the civilian stimulus")
@@ -9624,12 +13517,29 @@ func _run_suite97(host: Node) -> Array[String]:
 		problems.append("91l-bis sense multiplier plain=%s nervous=%s rain+nervous=%s rain=%s want 1.0/1.2/0.96/0.8" % [str(mult_plain), str(mult_nervous), str(mult_rain), str(mult_rain_plain)])
 	# Query bitmask gate: a narrowed mask drops the footstep row but keeps 127 rows.
 	ear3.set("hearing_query_mask", 32)
-	var run_record: Dictionary = noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 45.0), 10.0, null, "footstep", "")
+	var run_record: Dictionary = noise_bus.call(
+		"build_record",
+		hear_arena + Vector3(0.0, 0.0, 45.0),
+		10.0,
+		null,
+		"footstep",
+		"",
+	)
 	ear3.call("_on_noise_record", run_record)
 	if str(ear3.call("state_name")) == "flee":
 		problems.append("91l-bis query mask did not drop the footstep row")
 	ear3.set("hearing_query_mask", 127)
-	ear3.call("_on_noise_record", noise_bus.call("build_record", hear_arena + Vector3(0.0, 0.0, 48.0), 10.0, null, "combat_hit", ""))
+	ear3.call(
+		"_on_noise_record",
+		noise_bus.call(
+			"build_record",
+			hear_arena + Vector3(0.0, 0.0, 48.0),
+			10.0,
+			null,
+			"combat_hit",
+			"",
+		),
+	)
 	if str(ear3.call("state_name")) != "flee":
 		problems.append("91l-bis Heavy 127 stim did not flee with the accept-all mask")
 	civ_ear.queue_free()
@@ -9679,3 +13589,49 @@ func _ai_damage_stub(host: Node, at: Vector3) -> CharacterBody3D:
 	body.position = at
 	host.add_child(body)
 	return body
+
+
+## W3 device suite mocks: a body with the authored standing/crouch heights and
+## the damage/slow methods detectors and wards call.
+class W3MockPlayer extends CharacterBody3D:
+	var is_crouching: bool = false
+	var health: float = 300.0
+	var slow_calls: Array = []
+	func body_height_m() -> float:
+		return 1.0 if is_crouching else 1.78
+	func take_damage(amount: float, _source: String = "") -> void:
+		health = maxf(0.0, health - amount)
+	func apply_ward_slow(multiplier: float, seconds: float) -> void:
+		slow_calls.append([multiplier, seconds])
+		set_meta("speed_multiplier", multiplier)
+
+
+## W3 linked-action mock.
+class W3MockAction extends Node:
+	var hits: int = 0
+	func activate_from(_source: Node = null) -> void:
+		hits += 1
+
+
+## P1-7 mock pickup interactor: exposes the health/max_health/charges
+## surface world_pickup.interact() reads, plus the signals it emits.
+class P1MockActor extends Node:
+	signal health_changed(h, mh)
+
+
+	signal tool_used(a, b)
+
+
+	var health: float = 20.0
+
+
+	var max_health: float = 100.0
+
+
+	var charges: Dictionary = {
+		"slithersap": 0,
+		"smoke_bomb": 0,
+		"pickpocket_fairy": 0,
+		"grapple": 0,
+		"bottle": 0,
+	}

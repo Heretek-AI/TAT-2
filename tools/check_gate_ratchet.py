@@ -949,7 +949,7 @@ PROBE_GATES = {
 # and the in-run gate is enforced by its exit code.
 # Raised 67 -> 70 for W2-A (#205/#206/#242): test_check_nav_census,
 # test_analyze_counts, test_e2e_errscan_min_tamper (marker-only gates).
-EXPECTED_RUNNER_GATE_COUNT = 72
+EXPECTED_RUNNER_GATE_COUNT = 73
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
@@ -968,6 +968,7 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_collision_authored_aabb": ("probe_collision_aabb",),
     "probe_lock_inventory": ("lock_inventory",),
     "probe_safe_dressing": (),
+    "probe_render_t07": (),
     "probe_turret_120_122": (),
     "probe_turret_tracking": (),
     "wave2_probes": ("wave2_probes",),

@@ -273,12 +273,12 @@ Status is a curated read of the port source, not a runtime measurement. `grep hi
 | Sight cone, light visibility and smoke occlusion | `React to Intruder (Almost Spotted) / (Spotted)` | **implemented** | `SIGHT_RANGE|LightProbeScript|smoke` → 34 in `game/src/ai/guard_ai.gd` | sight constants + light probe + smoke LOS in the perception pass |
 | Hearing via the project noise bus | `Try Find Intruder` | **implemented** | `NoiseBus|noise` → 17 in `game/src/ai/guard_ai.gd` | NoiseBus + HearingData (W6G: 54 authored stim rows gated by heard_by/query, MaxRange x surface x weather, Short/Long investigation; portals read-only) |
 | Patrolling (ST_Patrol) | `Patrolling` | **partial** | `patrol_speed|patrol_path` → 8 in `game/src/ai/guard_ai.gd` | patrol_speed + patrol path points; no smart-object patrol points |
-| Investigate a stim location (ST_Subtree_GeneralInvestigateStim) | `Move to intruder / Move To Last Known Position` | **partial** | `_search_goal` → 9 in `game/src/ai/guard_ai.gd` | one search goal + timer; no EQS defensive-spot query, no smart-object claim |
+| Investigate a stim location (ST_Subtree_GeneralInvestigateStim) | `Move to intruder / Move To Last Known Position` | **partial** | `_search_goal` → 11 in `game/src/ai/guard_ai.gd` | one search goal + timer; no EQS defensive-spot query, no smart-object claim |
 | Revive a downed guard (ST_Subtree_ReviveNPC) | `React to Downed NPC` | **implemented** | `revive_hold_s|_revive_target` → 15 in `game/src/ai/guard_ai.gd` | revive_hold_s + nearest-first ally revive |
 | Melee combat loop (ST_Subtree_Combat, 52 states) | `Combat` | **partial** | `MELEE_|_play_guard_attack` → 17 in `game/src/ai/guard_ai.gd` | one melee attack + cooldown; none of the combat subtree states |
-| First-time greeting (VO + focus) | `Greet Player for the first time` | **missing** | `focus|voice|vo_` → 6 in `game/src/ai/guard_ai.gd` | no focus/VO system in the port guard |
+| First-time greeting (VO + focus) | `Greet Player for the first time` | **missing** | `focus|voice|vo_` → 7 in `game/src/ai/guard_ai.gd` | no focus/VO system in the port guard |
 | Conversation + shared-target handoff | `React To Conversation Event / React To Shared Target` | **missing** | `conversation|share_target` → 0 in `game/src/ai/guard_ai.gd` | no conversation event or share-target plumbing |
-| Broken / incorrect object knowledge reactions | `React to Incorrect or Broken Object` | **missing** | `knowledge` → 0 in `game/src/ai/guard_ai.gd` | no individual-knowledge model, so no repeat-suppression branches |
+| Broken / incorrect object knowledge reactions | `React to Incorrect or Broken Object` | **missing** | `knowledge` → 1 in `game/src/ai/guard_ai.gd` | no individual-knowledge model, so no repeat-suppression branches |
 | Spotting and returning world loot | `React to Spotting Loot / Return Loot` | **missing** | `Return Loot|Spotting Loot` → 0 in `game/src/ai/guard_ai.gd` | the port's loot code is the pickpocket carry/drop path only; the civilian's two loot branches ship disabled |
 | Smart-object claims (defensive spots, patrol points) | `Move To Smart Object / Claim / Move to and Use Smart Object` | **missing** | `smart_object|SmartObject` → 1 in `game/src/ai/guard_ai.gd` | no smart-object claims anywhere in the guard |
 | Vigilant escalation loop (EQS search + reset) | `Vigilant Escalation` | **missing** | `Vigilant Escalation|Run Env Query` → 0 in `game/src/ai/guard_ai.gd` | no EQS search loop or escalation reset task |
@@ -292,10 +292,9 @@ Status is a curated read of the port source, not a runtime measurement. `grep hi
 
 ## Missing branches
 
-7 of the 20 authored branches have no port counterpart and no matching source line in the owning file:
+6 of the 20 authored branches have no port counterpart and no matching source line in the owning file:
 
 - **Conversation + shared-target handoff** — authored as `React To Conversation Event / React To Shared Target`.
-- **Broken / incorrect object knowledge reactions** — authored as `React to Incorrect or Broken Object`.
 - **Spotting and returning world loot** — authored as `React to Spotting Loot / Return Loot`.
 - **Vigilant escalation loop (EQS search + reset)** — authored as `Vigilant Escalation`.
 - **Lockdown (ST_Subtree_Lockdown)** — authored as `Locked Down`.

@@ -19,6 +19,17 @@ func _make_mc() -> Node:
 	mc.call("_setup_environment")
 	return mc
 
+var fails: int = 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		print("W1C_VOID_SAMPLE CHECK PASS ", msg)
+	else:
+		fails += 1
+		printerr("W1C_VOID_SAMPLE CHECK FAIL ", msg)
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -57,6 +68,23 @@ func _run() -> void:
 					near_count += 1
 					near_names.append(str((l as Light3D).name))
 		print("W1C_VOID_SAMPLE sample=", sample, " registered_lights_within_16m=", near_count, " names=", near_names)
+	# Sprint Wave-3 W4 (audit 08 P1): ASSERTIONS against authored bounds.
+	# The old probe printed samples with no fails var and bare quit() -- a
+	# broken atmosphere still printed the marker and suite 135 PASSed.
+	# Authored gloomy (parse_weather output): FogDensity 0.16 (x0.03 scale
+	# = 0.0048/m), SkyLight intensity 2.0 (x0.08 = 0.16 ambient), authored
+	# fog_sky_affect 0.0 (W2 single-owner; UE fog never occludes the dome).
+	if e != null:
+		_check(e.fog_enabled, "fog enabled on guildhall preset")
+		_check(is_equal_approx(e.fog_density, 0.16 * 0.03), "fog density authored 0.0048 (got %s)" % str(e.fog_density))
+		_check(is_equal_approx(e.fog_sky_affect, 0.0), "fog_sky_affect authored 0.0 (got %s)" % str(e.fog_sky_affect))
+		_check(e.ambient_light_energy > 0.05 and e.ambient_light_energy <= 1.0, "ambient energy in authored band (got %s)" % str(e.ambient_light_energy))
+		_check(e.sky != null, "real sky built")
+		var t30: float = exp(-e.fog_density * 30.0)
+		_check(t30 > 0.80 and t30 < 0.95, "30 m transmittance in authored band (got %.3f)" % t30)
+	else:
+		_check(false, "environment present")
+	print("W1C_VOID_SAMPLE checks done fails=", fails)
 	if mc != null:
 		mc.queue_free()
-	quit()
+	quit(1 if fails > 0 else 0)

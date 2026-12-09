@@ -46,11 +46,6 @@
       "suspicious",
       "tag_ramp_modifiers"
     ],
-    "gameplay/devices.json": [
-      "families",
-      "source",
-      "total"
-    ],
     "gameplay/downed.json": [
       "downed_duration_s",
       "post_revive_cooldown_s",
@@ -77,7 +72,8 @@
       "peripheral_half_angle_deg",
       "sight_radius_m",
       "sources",
-      "surface_loudness"
+      "surface_loudness",
+      "state_speeds"
     ],
     "gameplay/health_blocks.json": [
       "blocks",
@@ -151,12 +147,6 @@
       "civilian_meshes",
       "sources"
     ],
-    "gameplay/state_speeds.json": [
-      "alerted_combat_fallback_m_s",
-      "neutral_m_s",
-      "sources",
-      "suspicious_m_s"
-    ],
     "audio_events.json": [
       "counts",
       "events",
@@ -196,7 +186,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/base_skybox.json": [
       "fog",
@@ -207,7 +199,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/blood_moon.json": [
       "fog",
@@ -218,7 +212,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/dense_fog.json": [
       "fog",
@@ -229,7 +225,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/dense_fog_old_manor.json": [
       "fog",
@@ -240,7 +238,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/dusk_stormy.json": [
       "fog",
@@ -251,7 +251,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/example1.json": [
       "fog",
@@ -262,7 +264,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/example2.json": [
       "fog",
@@ -273,7 +277,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/example_rain_and_wind.json": [
       "fog",
@@ -284,7 +290,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/gloomy.json": [
       "fog",
@@ -295,7 +303,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/heavy_rain.json": [
       "fog",
@@ -306,7 +316,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/map_weather.json": [
       "maps"
@@ -320,7 +332,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/midnight_clear_mission_lobby.json": [
       "fog",
@@ -331,7 +345,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/midnight_clear_thieves_den.json": [
       "fog",
@@ -342,7 +358,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/stormy.json": [
       "fog",
@@ -353,7 +371,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ],
     "weather/sunrise_clear_skybox.json": [
       "fog",
@@ -364,7 +384,9 @@
       "rain",
       "sky",
       "source",
-      "weather_tag"
+      "weather_tag",
+      "camera_wetness",
+      "wind"
     ]
   }
 }

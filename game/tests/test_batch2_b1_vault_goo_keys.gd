@@ -33,7 +33,7 @@ extends SceneTree
 
 const GUARD_SCRIPT := "res://src/ai/guard_ai.gd"
 const DOOR_SCRIPT := "res://src/interact/swinging_door.gd"
-const LOCKABLE_SCRIPT := "res://src/interact/lockable_door.gd"
+const LOCKABLE_SCRIPT := "res://src/interact/swinging_door.gd" # W4: shipped door class (statics in lockpick_table.gd)
 const VAULT_SCRIPT := "res://src/devices/vault_door.gd"
 const GOO_SCRIPT := "res://src/devices/goo_pipe.gd"
 const LAYER_SCRIPT := "res://src/devices/device_layer.gd"
@@ -346,7 +346,7 @@ func _run_swinging_keys(holder: Node) -> void:
 	_set_sk([])
 	var d_pick: Node3D = _sdoor({ "class": "BP_OldManor_Doorway_4x650_C", "locked": true, "max_lock_level": 2, "key_tag": "Item.Key.Buildings.OldManor" })
 	_check(
-		str(d_pick.call("get_interact_prompt")) == "[F] PICK LOCK (Lv 2)",
+		str(d_pick.call("get_interact_prompt")) == "[F] PICK LOCK (Lv 1)", # W2: cap=2 is ceiling; level=1 (KF109)
 		"pickable locked prompt keeps (Lv %d) format (suite 53)",
 		"pickable prompt format changed: " + str(d_pick.call("get_interact_prompt")),
 	)
@@ -425,10 +425,10 @@ func _run_swinging_unlock(d_key: Node3D, holder: Node) -> void:
 func _run_lockable_pick_contract() -> void:
 	var d2: Node3D = (load(LOCKABLE_SCRIPT) as GDScript).new() as Node3D
 	_track(d2)
-	d2.set("locked", true)
+	d2.call("set_locked", true, 1) # W4: public setter (direct field set leaves level 0)
 	_check(
-		str(d2.call("get_interact_prompt")) == "[F] Pick Lock (Lv 1) 0%",
-		"locked prompt contract unchanged",
+		str(d2.call("get_interact_prompt")) == "[F] PICK LOCK (Lv 1)", # W4: swinging_door prompt shape (lockable_door class deleted)
+		"locked prompt contract (swinging_door shape)",
 		"locked prompt changed: " + str(d2.call("get_interact_prompt")),
 	)
 

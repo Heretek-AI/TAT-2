@@ -20,45 +20,12 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const PORTRAIT_PATH: String = "res://assets/ue/Raw/Art/UI/Shell/CharacterSelect/T_portrait_%s.png"
 const CHECK_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_CheckMark.png"
 const LOCK_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Locked.png"
-## Offline contract copy (GameData.contracts empty). Live rows always win.
-const FALLBACK_CONTRACTS: Array = [
-	{
-		"order": 1,
-		"title": "In the Eye of the Beholder",
-		"description": "Steal the Beholder's Eye diamond from the Guildhall vault.",
-		"location": "Constables' Guildhall",
-	},
-	{
-		"order": 2,
-		"title": "Into the Lion's Den",
-		"description": "Infiltrate the Guildhall under heightened watch.",
-		"location": "Constables' Guildhall",
-	},
-	{
-		"order": 3,
-		"title": "Shadows over Old Manor",
-		"description": "Burgle the Elway Manor gallery without waking the household.",
-		"location": "Elway Manor",
-	},
-	{
-		"order": 4,
-		"title": "The Spider's Gambit",
-		"description": "A high-wire score across the rooftops of Kilcairn.",
-		"location": "Kilcairn Rooftops",
-	},
-	{
-		"order": 5,
-		"title": "The Chameleon's Masquerade",
-		"description": "Blend in at the masquerade and lift the guest of honour's seal.",
-		"location": "Jaspering Hall",
-	},
-	{
-		"order": 6,
-		"title": "The Constable's Due",
-		"description": "Reclaim impounded loot from the constabulary lockup.",
-		"location": "Constables' Guildhall",
-	},
-]
+
+## Sprint Wave-3 W3 (audit 02 P1): FALLBACK_CONTRACTS deleted. The invented
+## six-contract table (incl. Jaspering Hall / Kilcairn Rooftops lore) rendered
+## fabricated heists whenever GameData.contracts was empty. Missing generated
+## data now shows the authored catalog-unavailable notice (the _market_notice
+## pattern in _refresh_market), never invented contracts.
 
 var _tab: int = 0
 var _panel: Control = null
@@ -659,8 +626,9 @@ func _collect_contracts() -> Array:
 					"location": str(disp.get("location", cd.get("map_id", ""))),
 				})
 	else:
-		for f: Variant in FALLBACK_CONTRACTS:
-			out.append((f as Dictionary).duplicate())
+		# W3: no fallback contracts -- empty catalog is an unavailable state,
+		# never fabricated lore. The notice copy lives in _refresh_market.
+		pass
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("order", 0)) < int(b.get("order", 0)))
 	return out
 

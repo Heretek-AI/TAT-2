@@ -1,4 +1,5 @@
 extends Area3D
+
 ## Thieves Den trunk decoration pedestal (Sprint Wave-3 W2, audit 03).
 ##
 ## Authored contract (BP_TestDecoArea_Interactable + BP_ThievesDenLootDecoMgr):
@@ -24,6 +25,7 @@ const DECO_UE_MESHES: Dictionary = {
 	"owl_statue": "/Game/Art/Gameplay/Loot/LootMajor/FigurineOwl/SM_StatueOwlA",
 	"emerald": "/Game/Art/Gameplay/Loot/LootMajor/HugeJewel/SM_HugeJewel",
 }
+
 var level_loader: Node = null
 var active_idx: int = 0
 var loader_miss_count: int = 0
@@ -72,6 +74,14 @@ func _rebuild_visual() -> void:
 	mi.name = "DecoMesh"
 	mi.mesh = mesh
 	mi.scale = Vector3(0.35, 0.35, 0.35)
+	# Sprint Wave-3 W5 (live playthrough, measured AABBs): the three display
+	# meshes have MIXED pivot conventions — faberge_egg is origin-centered
+	# (AABB min.y=-0.155), owl_statue/emerald are base-pivot (min.y~0).
+	# Sitting the bare mesh at the root floats the egg ~0.05 m at pedestal
+	# scale. Compensate generically: lift by -min.y*scale so the AABB base
+	# rests on the authored root (no-op for base-pivot meshes).
+	var aabb: AABB = mesh.get_aabb()
+	mi.position.y = -aabb.position.y * mi.scale.y
 	# Authored placement: at the authored actor root (DecorationVisual sits
 	# at the Area origin = authored root; the old floor-Y snap in the hub
 	# put the visual inside the trunk geometry -- fixed in the hub).

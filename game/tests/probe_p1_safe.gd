@@ -69,8 +69,11 @@ func _check(cond: bool, msg: String) -> void:
 
 
 func _skip(msg: String) -> void:
+	# Sprint Wave-3 W4 (audit 08 P2 family): missing gating data FAILS.
+	# (Was: counted skip, PASS still printed with fails==0.)
 	skips += 1
-	print("  skip: ", msg)
+	fails += 1
+	printerr("  FAIL (was skip): ", msg)
 
 
 func _json(path: String) -> Variant:

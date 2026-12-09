@@ -884,7 +884,12 @@ func _on_tutorial_pressed() -> void:
 ## menu scene on switch.
 func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	var loading: Node = LoadingScreenScript.new()
-	get_tree().root.add_child(loading)
+	# Deferred add: the autostart path calls this from _ready while the root
+	# is still setting up children (add_child would fail busy-parent; the
+	# runtime-smoke scan rejects that engine error).
+	get_tree().root.add_child.call_deferred(loading)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	if loading.has_method("start_loading"):
 		loading.call("start_loading", title, clue, map_id)
 	if loading.has_method("set_progress"):

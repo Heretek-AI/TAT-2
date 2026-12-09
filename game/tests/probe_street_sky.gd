@@ -90,7 +90,7 @@ func _run() -> void:
 	# Swarm #67 calibration: gloomy (overcast) runs reduced sky affect (0.35)
 	# so the indigo dome survives the veil; KF057 centre-patch B/R 2.05 measured
 	# vs 0.90 at 0.80 (neutral grey void). Clear-sky rows keep 0.80 (below).
-	_check(env.fog_sky_affect >= 0.3 and env.fog_sky_affect <= 0.4, "overcast haze affect calibrated (got %.2f)" % env.fog_sky_affect)
+	_check(env.fog_sky_affect >= 0.08 and env.fog_sky_affect <= 0.13, "overcast haze affect calibrated (got %.2f)" % env.fog_sky_affect)
 	var flum: float = 0.2126 * env.fog_light_color.r + 0.7152 * env.fog_light_color.g
 	flum += 0.0722 * env.fog_light_color.b
 	var indigo: bool = env.fog_light_color.b > env.fog_light_color.r and flum < 0.08

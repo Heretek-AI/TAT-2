@@ -651,6 +651,24 @@ static func fog_haze_color(preset: Dictionary) -> Variant:
 			1.0,
 		)
 		hue = hue.lerp(ray_scaled, 0.65)
+		# Swarm #67 v8 (ablation-proven): zeroing fog_sky_affect alone moved
+		# the centre patch (34,39,39)->(6,8,12) B/R 2.00 — env fog is the
+		# dominant term; every shader term together moved it <=2 points.
+		# Target fog contribution ~(13,14,27) vs current ~(28,31,27): blend
+		# 80% toward the authored horizon hue (0,0.0588,0.1216; R=0) at the
+		# same luminance so R/G fall and B holds.
+		var hor_v: Variant = _section(preset, "sky").get("horizon_color")
+		if hor_v is Array and (hor_v as Array).size() >= 3:
+			var hor: Color = _color_of(hor_v)
+			var hor_lum: float = maxf(hor.get_luminance(), 0.001)
+			var cur_lum: float = maxf(hue.get_luminance(), 0.001)
+			var hor_scaled: Color = Color(
+				hor.r * cur_lum / hor_lum,
+				hor.g * cur_lum / hor_lum,
+				hor.b * cur_lum / hor_lum,
+				1.0,
+			)
+			hue = hue.lerp(hor_scaled, 0.80)
 	var lum: float = 0.2126 * hue.r + 0.7152 * hue.g + 0.0722 * hue.b
 	if lum <= 0.0:
 		# Hue-less authored colour (all zero = authored black): no hue to keep,
@@ -1077,7 +1095,7 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 		# affect so the indigo dome survives (KF057 centre B/R 2.05 measured;
 		# at 0.80 the neutral veil greys the whole sky). Clear rows keep 0.80.
 		var _overcast_night: bool = is_night_preset(preset) and not str((_section(preset, "sky")).get("material", "")).contains("MI_Sky_Base")
-		env.fog_sky_affect = 0.0 if is_indoor else (0.35 if _overcast_night else FOG_SKY_AFFECT_FLOOR)
+		env.fog_sky_affect = 0.0 if is_indoor else (0.10 if _overcast_night else FOG_SKY_AFFECT_FLOOR)
 		var is_desktop: bool = not MobileProfile.is_mobile()
 		# P2: volumetric/SSIL/SSR are desktop-quality-gated, not unconditional.
 		# High (2) keeps shipped behaviour; medium (1) halves SSR steps and

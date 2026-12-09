@@ -366,8 +366,12 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 			# overcast night presets only, lift the ceiling so the authored
 			# hue ratios survive the veil; clear-sky rows keep 35.
 			var overcast: bool = sky_is_overcast_night(preset)
-			var cap: float = 300.0 if overcast else 35.0
-			var target: float = 0.07 if overcast else 0.025
+			# Swarm #67 v9 (ablation+sweep proven): fog affect is the dominant
+			# patch term; at affect 0.10 + radiance ~650 the KF057-equivalent
+			# pose measured (16,24,35) B/R 2.19 vs target (19,22,39) 2.05
+			# (sweep cells a10_r700/a13_r700 bracket it). Overcast only.
+			var cap: float = 700.0 if overcast else 35.0
+			var target: float = 0.325 if overcast else 0.025
 			sky_radiance_scale = clampf(target / max_overall, 1.0, cap)
 	mat.set_shader_parameter("sky_radiance_scale", sky_radiance_scale)
 
@@ -529,7 +533,7 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		# and lift the background so the gradient reaches the UE brightness.
 		# Swarm #67: overcast keeps the reduced affect from apply_environment
 		# (0.35) so the indigo dome survives; clear-sky rows keep 0.80.
-		env.fog_sky_affect = 0.35 if sky_is_overcast_night(preset) else MIDNIGHT_CLEAR_FOG_SKY_AFFECT
+		env.fog_sky_affect = 0.10 if sky_is_overcast_night(preset) else MIDNIGHT_CLEAR_FOG_SKY_AFFECT
 		# Swarm #67 v7: the clear-sky 2.0 background lift doubles every
 		# shader-side warm term on gloomy (measured centre (37,41,42)
 		# B/R 1.14 vs KF057 (19,22,39) B/R 2.05, after fog/halo/cloud/

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "godot": {
+      "command": "npx",
+      "args": ["-y", "breakpoint-mcp@1.95.0"],
+      "env": {
+        "GODOT_BIN": "${HOME}/.local/opt/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64",
+        "GODOT_PROJECT": "${CLAUDE_PROJECT_DIR:-.}/game"
+      }
+    }
+  }
+}

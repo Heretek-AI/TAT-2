@@ -179,12 +179,14 @@ func _check_free_play_bank(problems: Array[String]) -> void:
 	data["currency"] = 123
 	var result: Dictionary = sv.call("bank_payout", _payout("free-1", 1500, true))
 	_expect(problems, bool(result.get("applied", false)), "90.24 free-play payout not recorded")
-	_expect(problems, int(result.get("banked", -1)) == 0, "90.25 free play banked %d != 0" % int(result.get("banked", -1)))
-	_expect(problems, int(data.get("currency", -1)) == 123, "90.26 free play changed currency")
+	# Sprint Wave-3 W2 (audit 07 P0, KF104): free play banks the haul.
+	# The old £0 pin encoded the refuted deliberate-zero.
+	_expect(problems, int(result.get("banked", -1)) == 1500, "90.25 free play banked %d != 1500 (KF104)" % int(result.get("banked", -1)))
+	_expect(problems, int(data.get("currency", -1)) == 1623, "90.26 free play currency 123+1500 != 1623")
 	var last: Dictionary = sv.call("get_last_match")
 	_expect(problems, bool(last.get("free_play", false)) and int(last.get("money_taken", 0)) == 1500, "90.27 free-play record fields wrong")
 	sv.free()
-	print("PASS: 90 free play banks nothing (record only)")
+	print("PASS: 90 free play banks haul (KF104)")
 
 
 # --------------------------------- F-ALPHA-01 historical replay guard ---

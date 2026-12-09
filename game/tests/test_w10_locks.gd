@@ -183,8 +183,8 @@ func _run() -> void:
 	# claim it.
 	var d_true := _door({"class": "BP_Dumbwaiter_C", "locked": true,
 		"can_lockpick": true, "max_lock_level": 3})
-	_check(bool(d_true.get("locked")) and int(d_true.get("lock_level")) == 3,
-		"explicit can_lockpick=true locks at the authored cap 3 (%s)" % _state(d_true),
+	_check(bool(d_true.get("locked")) and int(d_true.get("lock_level")) == 1,
+		"explicit can_lockpick=true locks at 1 (cap is ceiling, W2) (%s)" % _state(d_true),
 		"explicit can_lockpick=true did not lock at its cap (%s)" % _state(d_true))
 
 	# --- Containers: the same rule on the other consumer --------------------

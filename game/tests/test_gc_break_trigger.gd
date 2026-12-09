@@ -161,7 +161,9 @@ func _run() -> void:
 	_check(int(signals["n"]) == 11, "break signals fired once", "n=" + str(int(signals["n"])))
 	_check(bool(chest.get("opened")), "break opened the container once", "opened=" + str(chest.get("opened")))
 	var loot_after_first: int = get_nodes_in_group("loot").size()
-	_check(loot_after_first == loot_before + 1, "break spawned exactly one loot item", "%d -> %d" % [loot_before, loot_after_first])
+	# Sprint Wave-3 W2 (audit 07): ChestTrunk authors 1 slot + 1 extra minor
+	# spawner, so a break spawns exactly 2 items (was: truncated to slots[0]).
+	_check(loot_after_first == loot_before + 2, "break spawned slot+extra loot items (authored 1+1)", "%d -> %d" % [loot_before, loot_after_first])
 
 	_check(str(chest.call("get_interact_secondary_prompt")) == "",
 		"broken chest no longer offers the smash prompt", "")

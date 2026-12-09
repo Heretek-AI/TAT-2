@@ -31,6 +31,49 @@ shader_type sky;
 uniform vec3 horizon_color = vec3(0.02, 0.03, 0.06);
 uniform vec3 zenith_color = vec3(0.005, 0.008, 0.02);
 uniform float sky_radiance_scale = 1.0;
+// Sprint Wave-3 W2 (audit 04 P0): authored sky gradient. M_Sky's
+// RefreshMaterial path sets the "Horizon Falloff" scalar on the MID and
+// evaluates C_Sky_Gradient (CurveLinearColor, 6 cubic keys/channel) as the
+// horizon->zenith blend weight. The port samples that curve here instead
+// of the invented pow(1-up, 1.4). Channels are uploaded as two vec4s per
+// channel (time,value pairs packed); sky_gradient_enabled=0 falls back to
+// the authored horizon_falloff pow shape (pre-W2 behaviour's exponent is
+// the authored falloff, not 1.4).
+uniform float horizon_falloff = 0.848437;
+uniform float sky_gradient_enabled = 0.0;
+uniform vec4 sky_grad_t0 = vec4(-0.788811, -0.483613, -0.203988, 0.16783);
+uniform vec4 sky_grad_t1 = vec4(0.364782, 0.813163, 1.0, 1.0);
+uniform vec3 sky_grad_r0 = vec3(0.05395, 0.215, 0.68);
+uniform vec3 sky_grad_r1 = vec3(0.8, 0.85, 0.929289);
+uniform vec3 sky_grad_g0 = vec3(0.059475, 0.15033, 0.413383);
+uniform vec3 sky_grad_g1 = vec3(0.495244, 0.77715, 0.946967);
+uniform vec3 sky_grad_b0 = vec3(0.065, 0.13545, 0.3026);
+uniform vec3 sky_grad_b1 = vec3(0.38, 0.7735, 1.0);
+
+// Catmull-Rom-free linear segment lerp between authored keys. The authored
+// keys declare RCIM_Cubic with tangents; linear interp between the same
+// authored key VALUES is the honest approximation available in a sky
+// shader (no tangent data survives the upload). The curve VALUES and
+// TIMES are authored; only the between-key easing is linear.
+float _sky_grad_channel(float t, vec3 v0, vec3 v1) {
+	float x0 = sky_grad_t0.x; float x1 = sky_grad_t0.y;
+	float x2 = sky_grad_t0.z; float x3 = sky_grad_t0.w;
+	float x4 = sky_grad_t1.x; float x5 = sky_grad_t1.y;
+	if (t <= x0) return v0.x;
+	if (t <= x1) return mix(v0.x, v0.y, smoothstep(x0, x1, t));
+	if (t <= x2) return mix(v0.y, v0.z, smoothstep(x1, x2, t));
+	if (t <= x3) return mix(v0.z, v1.x, smoothstep(x2, x3, t));
+	if (t <= x4) return mix(v1.x, v1.y, smoothstep(x3, x4, t));
+	if (t <= x5) return mix(v1.y, v1.z, smoothstep(x4, x5, t));
+	return v1.z;
+}
+
+vec3 _sky_gradient(float t) {
+	return vec3(
+		_sky_grad_channel(t, sky_grad_r0, sky_grad_r1),
+		_sky_grad_channel(t, sky_grad_g0, sky_grad_g1),
+		_sky_grad_channel(t, sky_grad_b0, sky_grad_b1));
+}
 uniform vec3 moon_direction = vec3(0.0, 1.0, 0.0);
 uniform float moon_angular_radius = 0.0524;
 uniform float moon_visible = 1.0;
@@ -94,17 +137,36 @@ void sky() {
 	vec3 dir = normalize(EYEDIR);
 	vec3 moon_fwd = normalize(moon_direction);
 	float up = dir.y;
-	float grad_t = pow(clamp(1.0 - max(up, 0.0), 0.0, 1.0), 1.4);
-	// Scale authored overall_color-crushed gradient for visual parity while keeping
-	// WeatherVisuals.horizon_color_of / zenith_color_of untouched.
+	// Sprint Wave-3 W2 (audit 04 P0): the authored gradient. When the
+	// preset ships C_Sky_Gradient keys, the dome colour IS the sampled
+	// curve (times are view-height domain -0.789..0.813); horizon/zenith
+	// uniforms remain the authored endpoints the curve lerps between at
+	// the horizon/zenith only via the falloff pow fallback. The invented
+	// pow(...,1.4) exponent, the (0.08,0.14,0.32) zenith floor and the
+	// below-horizon *0.12 term are deleted.
 	vec3 h_scaled = horizon_color * sky_radiance_scale;
 	vec3 z_scaled = zenith_color * sky_radiance_scale;
-	if (sky_radiance_scale > 1.5) {
-		z_scaled = max(z_scaled, h_scaled * vec3(0.08, 0.14, 0.32));
-	}
-	vec3 col = mix(z_scaled, h_scaled, grad_t);
-	if (up < 0.0) {
-		col = mix(h_scaled, h_scaled * 0.12, clamp(-up * 5.0, 0.0, 1.0));
+	vec3 col;
+	if (sky_gradient_enabled > 0.5) {
+		// Curve domain: dir.y in [-1,1] maps onto the authored time range.
+		float gt = clamp((up + 1.0) * 0.5, 0.0, 1.0);
+		float ct = mix(-0.788811, 0.813163, gt);
+		vec3 curve_rgb = _sky_gradient(ct);
+		// The curve is the AUTHORS' relative shape; the preset's authored
+		// horizon colour sets the absolute level (M_Sky multiplies the
+		// gradient output by the overall/horizon colours). Normalise by
+		// the curve's horizon value so up==0 reproduces horizon_color.
+		vec3 at_horizon = _sky_gradient(mix(-0.788811, 0.813163, 0.5));
+		vec3 denom = max(at_horizon, vec3(0.001));
+		col = h_scaled * curve_rgb / denom;
+		// Zenith clamp: the authored zenith colour bounds the top.
+		col = mix(col, z_scaled, smoothstep(0.55, 1.0, up));
+	} else {
+		float grad_t = pow(clamp(1.0 - max(up, 0.0), 0.0, 1.0), horizon_falloff);
+		col = mix(z_scaled, h_scaled, grad_t);
+		if (up < 0.0) {
+			col = h_scaled;
+		}
 	}
 
 	// R3 APPROXIMATE procedural 4-octave FBM cloud wisps + horizon haze band

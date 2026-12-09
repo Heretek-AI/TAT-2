@@ -5,6 +5,9 @@ extends Area3D
 @export var value: int = 75
 @export var is_quest_item: bool = false
 @export var loot_tier: String = "minor"
+## Sprint Wave-3 W2 (audit 07 #15): authored ETATLootType for quest rows
+## (MajorLoot/MinorLoot; no Quest member). Drives slot cost.
+@export var authored_loot_type: String = ""
 ## Real loot-actor GLB (res://assets/ue/...glb from loot_actors.json). Empty
 ## keeps the legacy calling-card/note mesh (quest fallback path).
 @export var mesh_path: String = ""

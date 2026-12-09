@@ -21,6 +21,28 @@ EX = ROOT / "extracted"
 OUT_DATA = ROOT / "game" / "data" / "generated"
 OUT_FONTS = ROOT / "game" / "assets" / "ue" / "fonts"
 
+# Sprint Wave-3 W1 (audit 01): every BP/table scan that used to swallow a
+# corrupt dump with a bare ``except Exception: continue`` now records the
+# skip here. Scans that are allowed to skip non-matching files (non-BP
+# dumps, non-table dumps) still continue, but a file that fails to PARSE
+# is counted and printed, and `_run()` raises SystemExit when the corrupt
+# count is non-zero so a truncated dump can never silently shrink output.
+SKIPPED_CORRUPT: list[str] = []
+
+
+def _load_dump(jf: Path, scan: str):
+    """Load one extracted JSON dump, recording corrupt parses.
+
+    Returns the parsed document, or None when the file is corrupt (already
+    recorded in SKIPPED_CORRUPT). Non-list documents are the caller's
+    business; only parse failures land here.
+    """
+    try:
+        return json.loads(jf.read_text())
+    except Exception as e:
+        SKIPPED_CORRUPT.append(f"{scan}: {jf}: {type(e).__name__}: {e}")
+        return None
+
 
 # ---------------------------------------------------------------------------
 # UE5 -> Godot 4x4 Transform Math (pure Python, zero dependencies)
@@ -97,7 +119,15 @@ def ue_trs_to_mat4(
     ]
 
 
+BASIS_REPAIRED_COUNT = 0
+
+
 def ue_mat4_to_godot_trs(m):
+    # Sprint Wave-3 W1 (audit 01): count every Gram-Schmidt repair so the
+    # lossy rebuild is auditable instead of silent. The returned dict
+    # carries basis_repaired=True only when a column was non-orthogonal
+    # beyond float noise (|dot| > 1e-3 with a unit neighbour).
+    global BASIS_REPAIRED_COUNT
     # Swap Y and Z in both rows and cols: P * M * P where P swaps index 1 and 2
     p = [m[0][3] * 0.01, m[2][3] * 0.01, m[1][3] * 0.01]
     # Basis columns in Godot space (before normalizing)
@@ -143,7 +173,13 @@ def ue_mat4_to_godot_trs(m):
             n2 = [0.0, 0.0, 1.0]
             n2_len = 1.0
     n2 = [v / n2_len for v in n2]
-    return {
+    dot01 = abs(sum(n0[i] * n1_raw[i] for i in range(3)))
+    dot02 = abs(sum(n0[i] * n2_raw[i] for i in range(3)))
+    dot12 = abs(sum(n1[i] * n2_raw[i] for i in range(3)))
+    repaired = dot01 > 1e-3 or dot02 > 1e-3 or dot12 > 1e-3
+    if repaired:
+        BASIS_REPAIRED_COUNT += 1
+    result = {
         "pos": [round(p[0], 4), round(p[1], 4), round(p[2], 4)],
         "basis": [
             round(n0[0], 5),
@@ -158,20 +194,38 @@ def ue_mat4_to_godot_trs(m):
         ],
         "scale": [round(sx, 4), round(sy, 4), round(sz, 4)],
     }
+    if repaired:
+        result["basis_repaired"] = True
+    return result
 
 
 def extract_datatables():
     tables_dir = OUT_DATA / "tables"
     tables_dir.mkdir(parents=True, exist_ok=True)
     count = 0
+    scanned = 0
     for jf in (EX / "json").rglob("*.json"):
-        try:
-            data = json.loads(jf.read_text())
-        except Exception:
+        data = _load_dump(jf, "datatables")
+        if data is None:
             continue
+        scanned += 1
         if not isinstance(data, list) or not data:
             continue
-        exp = data[0]
+        # Sprint Wave-3 W1 (audit 01): scan every export for the table
+        # type instead of assuming data[0]. A package whose table export
+        # is not first (multi-export dumps) must not vanish silently.
+        exp = next(
+            (
+                e
+                for e in data
+                if isinstance(e, dict)
+                and e.get("Type")
+                in ("DataTable", "CurveTable", "CompositeDataTable", "StringTable")
+            ),
+            None,
+        )
+        if exp is None:
+            continue
         t = exp.get("Type")
         if t in ("DataTable", "CurveTable", "CompositeDataTable", "StringTable"):
             rel = jf.relative_to(EX / "json")
@@ -189,7 +243,10 @@ def extract_datatables():
                 out["entries"] = st.get("KeysToEntries", {})
             dst.write_text(json.dumps(out, indent=2))
             count += 1
-    print(f"Normalized {count} DataTable/CurveTable/StringTable JSONs -> {tables_dir}")
+    print(
+        f"Normalized {count} DataTable/CurveTable/StringTable JSONs "
+        f"(scanned {scanned} dumps, corrupt-recorded in datatables scan) -> {tables_dir}"
+    )
 
 
 def build_bp_mesh_templates():
@@ -201,13 +258,17 @@ def build_bp_mesh_templates():
             continue
         scan_files.append(jf)
     for jf in scan_files:
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "bp-mesh-templates")
+        if exps is None or not isinstance(exps, list):
             continue
-        if not isinstance(exps, list):
-            continue
+        # Sprint Wave-3 W1 (audit 01): prove the stem+"_C" assumption
+        # against the dump's own BlueprintGeneratedClass export instead of
+        # trusting the filename. Verified live: 302/302 sampled BPs match.
         bp_name = jf.stem + "_C"
+        for e in exps:
+            if isinstance(e, dict) and e.get("Type") == "BlueprintGeneratedClass":
+                bp_name = str(e.get("Name") or bp_name)
+                break
         comp_meshes = templates.setdefault(bp_name, {})
         for e in exps:
             if e.get("Type") in (
@@ -247,11 +308,8 @@ def build_level_transforms():
     """Extract LevelStreamingAlwaysLoaded LevelTransform matrices keyed by normalized sublevel path."""
     lmap = {}
     for jf in (EX / "json" / "Maps").rglob("*_P.json"):
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
-            continue
-        if not isinstance(exps, list):
+        exps = _load_dump(jf, "level-transforms")
+        if exps is None or not isinstance(exps, list):
             continue
         for e in exps:
             if e.get("Type") != "LevelStreamingAlwaysLoaded":
@@ -336,9 +394,8 @@ def load_bp_exports(bp_class):
     if jf is None:
         _bp_exports_cache[stem] = None
         return None
-    try:
-        exps = json.loads(jf.read_text())
-    except Exception:
+    exps = _load_dump(jf, "bp-exports")
+    if exps is None:
         _bp_exports_cache[stem] = None
         return None
     if not isinstance(exps, list):
@@ -584,8 +641,7 @@ _bp_lookup_cache = {}
 def _bp_by_type_name(bp_class):
     """Cached (Type, Name) -> export lookup for one BP JSON class."""
     stem = bp_class.removesuffix("_C") if bp_class else ""
-    if stem.startswith("Default__"):
-        stem = stem[len("Default__") :]
+    stem = stem.removeprefix("Default__")
     if stem in _bp_lookup_cache:
         return _bp_lookup_cache[stem]
     loaded = load_bp_exports(stem + "_C" if stem else bp_class)
@@ -653,9 +709,8 @@ def build_ue_to_glb_slot_map():
     mm_path = MESH_MATERIALS_FILE
     if not mm_path.is_file():
         return ({}, {})
-    try:
-        mesh_mats = json.loads(mm_path.read_text())
-    except Exception:
+    mesh_mats = _load_dump(mm_path, "mesh-materials")
+    if mesh_mats is None:
         return ({}, {})
     if not isinstance(mesh_mats, dict):
         return ({}, {})
@@ -673,19 +728,15 @@ def build_ue_to_glb_slot_map():
             .replace(".materials.json", "")
             .replace("\\", "/")
         )
-        if rel.startswith("TAT/Content/"):
-            rel = rel[len("TAT/Content/") :]
+        rel = rel.removeprefix("TAT/Content/")
         ue_mesh = "/Game/" + rel
         glb_slots = mesh_mats.get(ue_mesh)
         if not isinstance(glb_slots, list):
             glb_slots = mm_lower.get(ue_mesh.lower())
         if not isinstance(glb_slots, list):
             continue
-        try:
-            raw_slots = json.loads(mf.read_text())
-        except Exception:
-            continue
-        if not isinstance(raw_slots, list):
+        raw_slots = _load_dump(mf, "sidecar-slots")
+        if raw_slots is None or not isinstance(raw_slots, list):
             continue
         sc_slots = [
             (s.get("material") or "").split(".")[0]
@@ -1013,8 +1064,7 @@ def _door_template_props(bp_class, stub_name, stub_type, template_ref):
         ttype, touter, tname = _parse_template_ref(template_ref)
         if touter and tname:
             norm = touter.removesuffix("_C")
-            if norm.startswith("Default__"):
-                norm = norm[len("Default__") :]
+            norm = norm.removeprefix("Default__")
             hit = _resolve_template_in_bp(
                 norm + "_C", tname, ttype or stub_type, stub_name
             )
@@ -1043,8 +1093,7 @@ def _door_scs_parent(bp_class, leaf_name):
 def _door_glb_exists(ue_path):
     """Existence check for a /Game/... mesh path as an extracted .glb."""
     clean = ue_path.split(".")[0]
-    if clean.startswith("/Game/"):
-        clean = clean[6:]
+    clean = clean.removeprefix("/Game/")
     return (ROOT / "game" / "assets" / "ue" / "Content" / (clean + ".glb")).exists()
 
 
@@ -1090,10 +1139,7 @@ def _gc_collection_props(rest_path):
     jf = build_bp_file_index().get(stem)
     props = None
     if jf is not None:
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
-            exps = None
+        exps = _load_dump(jf, "geometry-collection")
         if isinstance(exps, list):
             for e in exps:
                 if e.get("Type") == "GeometryCollection":
@@ -2589,7 +2635,7 @@ def extract_levels():
                     lscl = tp.get("RelativeScale3D")
                 lmat = ue_trs_to_mat4(lloc, lrot, lscl, is_quat=False)
                 lgt = ue_mat4_to_godot_trs(lmat)
-                game_rel = ue_mesh[6:] if ue_mesh.startswith("/Game/") else ue_mesh
+                game_rel = ue_mesh.removeprefix("/Game/")
                 leaves.append(
                     {
                         "mesh": ue_mesh,
@@ -2620,9 +2666,7 @@ def extract_levels():
                 )
                 psm_mesh = psm_path.split(".")[0]
                 if psm_mesh and _door_glb_exists(psm_mesh):
-                    game_rel = (
-                        psm_mesh[6:] if psm_mesh.startswith("/Game/") else psm_mesh
-                    )
+                    game_rel = psm_mesh.removeprefix("/Game/")
                     leaves.append(
                         {
                             "mesh": psm_mesh,
@@ -4423,7 +4467,7 @@ def extract_levels():
 
     print(
         f"Normalized {count} level JSONs -> {total_meshes} mesh instances, {total_lights} lights "
-        f"(stale_removed={stale_removed})"
+        f"(stale_removed={stale_removed}, basis_repaired={BASIS_REPAIRED_COUNT})"
     )
     print(
         f"Patrol paths: {total_patrol_paths} authored paths, "
@@ -4615,9 +4659,8 @@ def write_scene_variants():
     """
     variants = []
     for jf in sorted((EX / "json").rglob("SV_*.json")):
-        try:
-            doc = json.loads(jf.read_text())
-        except Exception:
+        doc = _load_dump(jf, "scene-variants")
+        if doc is None:
             continue
         if not isinstance(doc, list) or not doc:
             continue
@@ -4668,152 +4711,6 @@ def write_scene_variants():
     print(f"Scene variants: {len(variants)} configs -> {out}")
 
 
-DEVICE_FAMILIES = {
-    "turrets": (
-        lambda t: t.startswith("BP_SecurityTurret"),
-        "sum(classes with prefix BP_SecurityTurret)",
-    ),
-    "alarm_eyes": (
-        lambda t: t.startswith("BP_MagicAlarm"),
-        "sum(classes with prefix BP_MagicAlarm)",
-    ),
-    "light_beams": (lambda t: t == "BP_Detector_LightBeam_C", "exact class"),
-    "pressure_plates": (lambda t: t == "BP_Detector_PressurePlate_C", "exact class"),
-    "noise_alarms": (lambda t: t == "BP_Trap_Action_NoiseAlarm_C", "exact class"),
-    "ward_zones": (
-        lambda t: t.startswith("BP_WardZone"),
-        "sum(classes with prefix BP_WardZone)",
-    ),
-    "goo_pipes": (lambda t: t == "BP_GooPipe_C", "exact class"),
-    "acoustic_portals": (lambda t: t == "BP_TATAcousticPortal_C", "exact class"),
-    "breakables": (
-        lambda t: t == "TATBreakableComponent" or t.startswith("BP_BreakableComponent"),
-        "TATBreakableComponent + BP_BreakableComponent* (one component per breakable)",
-    ),
-    "vault_doors": (
-        lambda t: t.startswith("BP_VaultDoor"),
-        "sum(classes with prefix BP_VaultDoor)",
-    ),
-    "sliding_windows": (
-        lambda t: t.startswith("BP_") and "Window" in t and "WallExt" not in t,
-        "BP_*Window* actors excluding WallExt statics",
-    ),
-    "combination_locks": (
-        lambda t: "CombinationLock" in t,
-        "TATCombinationLockComponent + BP_*CombinationLock*",
-    ),
-    "teleporters": (lambda t: t == "BP_SecretRoom_Teleporter_C", "exact class"),
-    "secret_switches": (
-        lambda t: (
-            t
-            in (
-                "TATInteractableToggleSwitchComponent",
-                "OSEInteractableToggleSwitchComponent",
-            )
-            or ("Secret" in t and "Switch" in t)
-        ),
-        "toggle-switch components + secret-labelled switches",
-    ),
-    "stashes": (
-        lambda t: t.startswith("BP_LootStashInteractable"),
-        "sum(classes with prefix BP_LootStashInteractable)",
-    ),
-    "electrotype_booths": (
-        lambda t: "Electrotype" in t and "Booth" in t,
-        "classes containing Electrotype and Booth",
-    ),
-    "escape_gates": (lambda t: t == "BP_EscapePoint_C", "exact class"),
-    "power_switches": (lambda t: t == "BP_PowerSupply_LightSwitch_C", "exact class"),
-    "wall_supplies": (lambda t: t == "BP_PowerSupply_Wall_C", "exact class"),
-    "junctions": (
-        lambda t: t.startswith("BP_PowerJunction"),
-        "sum(classes with prefix BP_PowerJunction)",
-    ),
-    "mag_locks": (lambda t: t == "BP_MagneticLockComponent_C", "exact class"),
-}
-
-# Counts the read-only audit reported; deviations are surfaced, never silently
-# rounded to match.
-DEVICE_AUDIT_EXPECTED = {
-    "turrets": 478,
-    "alarm_eyes": 181,
-    "light_beams": 330,
-    "pressure_plates": 581,
-    "noise_alarms": 136,
-    "ward_zones": 143,
-    "goo_pipes": 135,
-    "acoustic_portals": 285,
-    "breakables": 1897,
-    "vault_doors": 12,
-    "sliding_windows": 70,
-    "combination_locks": 6,
-    "teleporters": 6,
-    "secret_switches": 9,
-    "stashes": 57,
-    "electrotype_booths": 3,
-    "escape_gates": 25,
-    "power_switches": 57,
-    "wall_supplies": 15,
-    "junctions": 11,
-    "mag_locks": 12,
-}
-
-
-def write_device_manifest():
-    """Aggregate placed gameplay devices from the cooked maps.
-
-    Every family is defined by an explicit class predicate and its aggregation
-    rule, so a count is reproducible from the source maps. The manifest also
-    records the audit's expected totals and the delta, instead of forcing the
-    numbers to agree.
-    """
-    counts: dict[str, dict[str, int]] = {}
-    for jf in map_dump_files():
-        try:
-            doc = json.loads(jf.read_text())
-        except Exception:
-            continue
-        if not isinstance(doc, list):
-            continue
-        for e in doc:
-            t = str(e.get("Type", ""))
-            if not t:
-                continue
-            for name, (pred, _rule) in DEVICE_FAMILIES.items():
-                if pred(t):
-                    bucket = counts.setdefault(name, {})
-                    bucket[t] = bucket.get(t, 0) + 1
-    families = {}
-    for name, (_pred, rule) in DEVICE_FAMILIES.items():
-        by_class = counts.get(name, {})
-        total = sum(by_class.values())
-        expected = DEVICE_AUDIT_EXPECTED.get(name)
-        families[name] = {
-            "count": total,
-            "rule": rule,
-            "by_class": dict(sorted(by_class.items())),
-            "audit_expected": expected,
-            "audit_delta": None if expected is None else total - expected,
-        }
-    payload = {
-        "source": "extracted/json/Maps (Steam 1.5.193.148559)",
-        "families": families,
-        "total": sum(f["count"] for f in families.values()),
-    }
-    out = OUT_DATA / "gameplay" / "devices.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(
-        f"Devices: {payload['total']} placements across {len(families)} families -> {out}"
-    )
-
-
-## #439: Blueprint TimelineTemplate records. Cooked Blueprints keep their
-## Timeline components (the EventGraph is stripped, the timeline data is not), so
-## the authored length, per-track property binding, curve keys and the
-## direction/update/finished function names are all recoverable. The consumer
-## side (#278) needs these to drive goo pipes, vault doors, secret bookcases,
-## gates, ladders and vents instead of approximate timings.
 def build_bp_timelines():
     """Return {bp_class: [timeline_records]} from every Blueprint dump."""
     scan_files = list((EX / "json" / "Maps").rglob("BPP_*.json"))
@@ -4823,9 +4720,8 @@ def build_bp_timelines():
         scan_files.append(jf)
     by_class = {}
     for jf in scan_files:
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "bp-timelines")
+        if exps is None:
             continue
         if not isinstance(exps, list):
             continue
@@ -4863,27 +4759,33 @@ def build_bp_timelines():
                 for k in raw_keys:
                     if not isinstance(k, dict):
                         continue
-                    keys.append({
-                        "t": float(k.get("Time", 0.0)),
-                        "v": float(k.get("Value", 0.0)),
-                        "interp": str(k.get("InterpMode", "")),
-                    })
-                tracks.append({
-                    "property": str(tr.get("PropertyName", "")),
-                    "track_name": str(tr.get("TrackName", "")),
-                    "external_curve": bool(tr.get("bIsExternalCurve", False)),
-                    "keys": keys,
-                })
-            out_list.append({
-                "name": str(t_e.get("Name", "")),
-                "length": float(props.get("TimelineLength", 0.0) or 0.0),
-                "length_mode": str(props.get("TimelineLengthMode", "")),
-                "variable_name": str(props.get("VariableName", "")),
-                "direction_property": str(props.get("DirectionPropertyName", "")),
-                "update_function": str(props.get("UpdateFunctionName", "")),
-                "finished_function": str(props.get("FinishedFunctionName", "")),
-                "tracks": tracks,
-            })
+                    keys.append(
+                        {
+                            "t": float(k.get("Time", 0.0)),
+                            "v": float(k.get("Value", 0.0)),
+                            "interp": str(k.get("InterpMode", "")),
+                        }
+                    )
+                tracks.append(
+                    {
+                        "property": str(tr.get("PropertyName", "")),
+                        "track_name": str(tr.get("TrackName", "")),
+                        "external_curve": bool(tr.get("bIsExternalCurve", False)),
+                        "keys": keys,
+                    }
+                )
+            out_list.append(
+                {
+                    "name": str(t_e.get("Name", "")),
+                    "length": float(props.get("TimelineLength", 0.0) or 0.0),
+                    "length_mode": str(props.get("TimelineLengthMode", "")),
+                    "variable_name": str(props.get("VariableName", "")),
+                    "direction_property": str(props.get("DirectionPropertyName", "")),
+                    "update_function": str(props.get("UpdateFunctionName", "")),
+                    "finished_function": str(props.get("FinishedFunctionName", "")),
+                    "tracks": tracks,
+                }
+            )
     return by_class
 
 
@@ -4903,6 +4805,7 @@ def write_timelines() -> None:
             "timelines": timelines,
             "tracks": tracks,
             "keys": keys,
+            "skipped_corrupt": len(SKIPPED_CORRUPT),
         },
         "by_class": dict(sorted(by_class.items())),
     }
@@ -5020,12 +4923,13 @@ def write_ability_payload() -> None:
     ge_with_modifiers = 0
     modifier_rows = 0
     for jf in (EX / "json").rglob("GA_*.json"):
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "ability-ga")
+        if exps is None:
             continue
         for e in exps:
-            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith("Default__"):
+            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith(
+                "Default__"
+            ):
                 continue
             ga_scanned += 1
             cls = str(e.get("Name", "")).replace("Default__", "", 1)
@@ -5069,21 +4973,26 @@ def write_ability_payload() -> None:
                 name = str(tt.get("TagName", "")) if isinstance(tt, dict) else ""
                 src = str(t.get("TriggerSource", ""))
                 if name or src:
-                    triggers.append({
-                        "tag": name,
-                        "source": src.replace("EGameplayAbilityTriggerSource::", ""),
-                    })
+                    triggers.append(
+                        {
+                            "tag": name,
+                            "source": src.replace(
+                                "EGameplayAbilityTriggerSource::", ""
+                            ),
+                        }
+                    )
             if triggers:
                 rec["triggers"] = triggers
             if rec:
                 ga_by_class[cls] = rec
     for jf in (EX / "json").rglob("GE_*.json"):
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "ability-ge")
+        if exps is None:
             continue
         for e in exps:
-            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith("Default__"):
+            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith(
+                "Default__"
+            ):
                 continue
             ge_scanned += 1
             cls = str(e.get("Name", "")).replace("Default__", "", 1)
@@ -5172,13 +5081,23 @@ def _set_roots(out_data: Path, out_fonts: Path) -> None:
 
 
 def _run() -> None:
+    SKIPPED_CORRUPT.clear()
     extract_datatables()
     extract_levels()
     write_scene_variants()
-    write_device_manifest()
     write_timelines()
     write_ability_payload()
     copy_fonts()
+    # Sprint Wave-3 W1 (audit 01): fail closed on any corrupt dump recorded
+    # by a scan. Output files were already written (per-file os.replace in
+    # extract_levels), so the raise happens before exit 0: the run cannot
+    # report success with a silently shrunk tree.
+    if SKIPPED_CORRUPT:
+        listing = "; ".join(SKIPPED_CORRUPT[:20])
+        raise SystemExit(
+            f"parse_tables: REFUSING to succeed with {len(SKIPPED_CORRUPT)} "
+            f"corrupt dump(s): {listing}"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:

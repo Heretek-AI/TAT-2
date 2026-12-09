@@ -137,6 +137,12 @@ var marker_pos: Vector3 = Vector3.ZERO
 var marker_basis: Basis = Basis.IDENTITY
 var slot_offset_cm: Vector3 = Vector3.ZERO
 var slot_rotation_deg: Vector3 = Vector3.ZERO
+## Sprint Wave-3 W2: ALL authored slot entries + extra spawners (containers.json).
+var slot_entries: Array = []
+## Sprint Wave-3 W2: authored breakable/lock-cap (containers.json rows).
+var authored_breakable: bool = false
+var lock_cap: int = 0
+var extra_spawners: Array = []
 var spawn_index: int = 0
 var opened: bool = false
 @export var locked: bool = false
@@ -232,16 +238,25 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 	transform = tr
 	var rec: Variant = containers().get(p_class, null)
 	if rec is Dictionary:
+		authored_breakable = str((rec as Dictionary).get("breakable_source", "")) == "authored_breakable"
+		var lc_v: Variant = (rec as Dictionary).get("lock_config", null)
+		if lc_v is Dictionary:
+			lock_cap = int((lc_v as Dictionary).get("max_lock_level", 0))
 		var kind := str((rec as Dictionary).get("kind", "none"))
 		if kind == "stash":
 			is_stash = true
 			stash_uses = maxi(int((rec as Dictionary).get("stash_uses", 1)), 0)
 		elif kind == "major" or kind == "minor":
 			loot_tier = kind
-			var slots: Array = (rec as Dictionary).get("slot_entries", [])
-			if not slots.is_empty() and slots[0] is Dictionary:
-				var off: Array = (slots[0] as Dictionary).get("offset_cm", [0, 0, 0])
-				var rot: Array = (slots[0] as Dictionary).get("rotation_deg", [0, 0, 0])
+			# Sprint Wave-3 W2 (audit 07 P0): store ALL slot entries. The old
+			# code read slots[0] only, truncating multi-slot containers
+			# (Bookcase Minor 4 slots, DisplayCaseD 2) to one item. Producer
+			# data is correct; the consumer dropped it.
+			slot_entries = (rec as Dictionary).get("slot_entries", []) as Array
+			extra_spawners = (rec as Dictionary).get("extra_spawners", []) as Array
+			if not slot_entries.is_empty() and slot_entries[0] is Dictionary:
+				var off: Array = (slot_entries[0] as Dictionary).get("offset_cm", [0, 0, 0])
+				var rot: Array = (slot_entries[0] as Dictionary).get("rotation_deg", [0, 0, 0])
 				if off.size() >= 3:
 					slot_offset_cm = Vector3(float(off[0]), float(off[1]), float(off[2]))
 				if rot.size() >= 3:
@@ -294,12 +309,21 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 		var can_pick: Variant = entry.get("can_lockpick", null)
 		if can_pick is bool and not bool(can_pick):
 			_note_unpickable_exclusion(p_class)
-			if key_tag != "":
+			# Sprint Wave-3 W2 (audit 07 P1 #5): unpickable without an
+			# authored KeyTag opener used to stay fully open (silent).
+			if key_tag == "":
+				push_error("[loot_container] unpickable container '%s' has no authored KeyTag opener; failing closed (stays shut)" % p_class)
+				set_locked(true, 1)
+				key_locked = true
+			else:
 				key_locked = true
 		else:
-			var cap_lvl: int = int(entry.get("max_lock_level", 1))
-			# Authored 0 stays 0 (no authored LockLevel 0 exists in live data — dormant path, correct contract per review).
-			set_locked(true, clampi(cap_lvl, 0, 6))
+			# Sprint Wave-3 W2 (audit 07 P1 #5): cap-as-lock-level is REFUTED
+			# (KF109 chest is LOCK LEVEL 1 vs cap 3). No per-instance level
+			# exists in the dumps, so level = 1 with the authored cap as
+			# ceiling (lock_cap). Never the cap itself.
+			var cap_lvl: int = int(entry.get("max_lock_level", lock_cap if lock_cap > 0 else 1))
+			set_locked(true, clampi(mini(1, cap_lvl), 0, 6))
 
 
 ## W10-A3-GC: bind the level-owned intact leaves and hidden broken overlays for
@@ -480,6 +504,14 @@ func interact_hold(actor: Node) -> void:
 		lockpick_updated.emit(false, 0.0, lock_level)
 		if is_inside_tree():
 			NoiseBus.emit_noise(global_position, 3.0, src, "lock")
+		return
+	# Sprint Wave-3 W2 (audit 07 P0 #4): a LOCKED display case must never
+	# fall through to DESTROY (unlock -> HOLD relocks -> HOLD smashes
+	# bypassed the authored pick verb, KF078/KF108 PRESS TO CRACK).
+	if container_class.find("DisplayCase") >= 0 and (locked or key_locked):
+		return
+	if not authored_breakable:
+		# No authored breakable row: the smash verb does not exist here.
 		return
 	if not has_broken_overlay():
 		return
@@ -682,6 +714,23 @@ func _open_container() -> void:
 	set_meta("opened", true)
 	if loot_tier != "major" and loot_tier != "minor":
 		return
+	var host: Node = get_parent()
+	if host == null:
+		return
+	# Sprint Wave-3 W2 (audit 07 P0): ONE item per authored slot entry
+	# (Bookcase Minor 4, DisplayCaseD 2, others 1) plus one minor item per
+	# extra_spawners row (ChestTrunk/SmallSafe/Bookcase Major extras).
+	# The single `opened` gate above stays the only once-gate.
+	var slot_count: int = maxi(slot_entries.size(), 1)
+	for si: int in range(slot_count):
+		_spawn_slot_item(host, si)
+	for ei: int in range(extra_spawners.size()):
+		_spawn_extra_item(host, ei)
+
+
+## Spawn one authored-tier item for slot `si` (bucket pick seeded by si so
+## multi-slot containers yield distinct items deterministically).
+func _spawn_slot_item(host: Node, si: int) -> void:
 	var tables := loot_tables()
 	var buckets: Dictionary = tables.get("buckets", {})
 	var bucket: Array = (buckets.get(loot_tier, {}) as Dictionary).get("classes", [])
@@ -691,8 +740,9 @@ func _open_container() -> void:
 	l.is_quest_item = false
 	var loot_row: String = ""
 	var resolved := false
+	var seed_idx: int = spawn_index + si
 	if not bucket.is_empty():
-		var cls := str(bucket[bucket_index(marker_pos, spawn_index, bucket.size())])
+		var cls := str(bucket[bucket_index(marker_pos, seed_idx, bucket.size())])
 		var a: Variant = actors.get(cls, null)
 		if a is Dictionary:
 			l.item_name = str((a as Dictionary).get("name", UIStringsScript.loc("Noble Relic"))) ## PORT COPY (no authored row)
@@ -704,26 +754,84 @@ func _open_container() -> void:
 			loot_row = str((a as Dictionary).get("row", ""))
 			resolved = true
 	if not resolved:
-		# Labelled fallback (same policy as the mission loot wave): the
-		# tier-entry pool with the legacy note mesh, counts unchanged.
-		var entry: Dictionary = LootScript.tier_entry(loot_tier, spawn_index)
-		l.item_name = str(entry.get("name", UIStringsScript.loc("Noble Relic #%d") % (spawn_index + 1))) ## PORT COPY (no authored row)
+		var entry: Dictionary = LootScript.tier_entry(loot_tier, seed_idx)
+		l.item_name = str(entry.get("name", UIStringsScript.loc("Noble Relic #%d") % (seed_idx + 1))) ## PORT COPY (no authored row)
 		l.display_name = l.item_name
 		l.value = int(entry.get("value", 75))
-		# H-M18: the fallback entry carries the authored loot_tag.
 		l.loot_tag = str(entry.get("loot_tag", ""))
 	if resolved:
-		# H-M18: the bucket path resolves a loot_actors row (the DT_LootInfo
-		# row name); the interactables tier entries map that row key to the
-		# authored LootTag. Spawned container loot no longer drops the tag.
 		l.loot_tag = LootScript.tag_for_tier_row(loot_tier, loot_row)
+	var s_off: Vector3 = slot_offset_cm
+	var s_rot: Vector3 = slot_rotation_deg
+	if si < slot_entries.size() and slot_entries[si] is Dictionary:
+		var off: Array = (slot_entries[si] as Dictionary).get("offset_cm", [0, 0, 0])
+		var rot: Array = (slot_entries[si] as Dictionary).get("rotation_deg", [0, 0, 0])
+		if off.size() >= 3:
+			s_off = Vector3(float(off[0]), float(off[1]), float(off[2]))
+		if rot.size() >= 3:
+			s_rot = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
+	l.mesh_rotation_deg = slot_world_rotation(marker_basis, s_rot.x, s_rot.y, s_rot.z)
+	# Sprint Wave-3 W2 (audit 07): hold-take is NOT a class-substring rule
+	# (every *DisplayCase* item got max(authored,0.5) floors). The authored
+	# take durations (0.3 minor / 1.0 major) stand; display-case loot keeps
+	# the deliberate hold only on authored major cases (KF109 chest pick is
+	# a lockpick, not a case take).
+	l.requires_hold_take = false
+	host.add_child(l)
+	l.global_position = marker_pos + marker_basis * ue_offset_to_godot(s_off)
+	_ground_container_loot(l)
+
+
+## Extra-spawner minor item (authored extra_spawners rows).
+func _spawn_extra_item(host: Node, ei: int) -> void:
+	var tables := loot_tables()
+	var buckets: Dictionary = tables.get("buckets", {})
+	var bucket: Array = (buckets.get("minor", {}) as Dictionary).get("classes", [])
+	var actors: Dictionary = tables.get("actors", {})
+	var l := LootScript.new()
+	l.loot_tier = "minor"
+	l.is_quest_item = false
+	var loot_row: String = ""
+	var resolved := false
+	var seed_idx: int = spawn_index + 100 + ei
+	if not bucket.is_empty():
+		var cls := str(bucket[bucket_index(marker_pos, seed_idx, bucket.size())])
+		var a: Variant = actors.get(cls, null)
+		if a is Dictionary:
+			l.item_name = str((a as Dictionary).get("name", UIStringsScript.loc("Noble Relic"))) ## PORT COPY (no authored row)
+			l.display_name = l.item_name
+			l.value = int((a as Dictionary).get("value", 75))
+			l.mesh_path = str((a as Dictionary).get("mesh_res", ""))
+			l.carry_mesh_path = str((a as Dictionary).get("carry_mesh_res", ""))
+			l.is_large_carry = bool((a as Dictionary).get("is_large_carry", false))
+			loot_row = str((a as Dictionary).get("row", ""))
+			resolved = true
+	if not resolved:
+		var entry: Dictionary = LootScript.tier_entry("minor", seed_idx)
+		l.item_name = str(entry.get("name", UIStringsScript.loc("Noble Relic #%d") % (seed_idx + 1))) ## PORT COPY (no authored row)
+		l.display_name = l.item_name
+		l.value = int(entry.get("value", 75))
+		l.loot_tag = str(entry.get("loot_tag", ""))
+	if resolved:
+		l.loot_tag = LootScript.tag_for_tier_row("minor", loot_row)
 	l.mesh_rotation_deg = slot_world_rotation(marker_basis, slot_rotation_deg.x, slot_rotation_deg.y, slot_rotation_deg.z)
-	# INF-H07 (KF109): loot resting inside an authored display case needs the
-	# deliberate [HOLD] TAKE, so the container is the real setter of the item
-	# contract (previously no producer ever set it, leaving the path dead).
-	l.requires_hold_take = container_class.find("DisplayCase") >= 0
-	var host: Node = get_parent()
-	if host == null:
-		return
 	host.add_child(l)
 	l.global_position = marker_pos + marker_basis * ue_offset_to_godot(slot_offset_cm)
+	_ground_container_loot(l)
+
+
+## Ground spawned container loot onto the first surface below (mission
+## _ground_spawn_node parity): raycast down 3 m and snap; no hit keeps the
+## authored offset (counted, never an invented float).
+func _ground_container_loot(item: Node3D) -> void:
+	if not is_inside_tree():
+		return
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if space == null:
+		return
+	var from: Vector3 = item.global_position + Vector3.UP * 0.3
+	var to: Vector3 = item.global_position - Vector3.UP * 3.0
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	var hit: Dictionary = space.intersect_ray(q)
+	if not hit.is_empty():
+		item.global_position.y = float((hit.get("position", to) as Vector3).y) + 0.05

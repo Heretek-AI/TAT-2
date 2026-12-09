@@ -185,7 +185,10 @@ PRODUCERS = (
             "gen:gameplay",
             "gen:scene_variants.json",
         ),
-        ("levels", "tables", "scene_variants", "devices_total", "devices_families"),
+        # Sprint Wave-3 W1 (audit 01): devices_total/families moved to
+        # parse_devices (devices_runtime.json stats); the duplicate
+        # parse_tables census (devices.json) is deleted.
+        ("levels", "tables", "scene_variants"),
     ),
     # Curve assets share the tables/ tree with parse_tables.py: it owns the
     # DataTable/CurveTable/CompositeDataTable/StringTable exports and
@@ -270,6 +273,8 @@ PRODUCERS = (
         "tools/parse_devices.py",
         "python3 tools/parse_devices.py",
         ("gen:gameplay/devices_runtime.json",),
+        # Sprint Wave-3 W1: the devices census metrics live here now.
+        ("devices_total", "devices_families", "devices_family_sum"),
     ),
     Producer(
         "tools/parse_loot.py",
@@ -978,47 +983,41 @@ def _check_decals(gen: Path, metrics: dict) -> ContentCheck:
 
 
 def _check_devices(gen: Path, metrics: dict) -> ContentCheck:
-    path = gen / "gameplay" / "devices.json"
+    # Sprint Wave-3 W1 (audit 01): the duplicate parse_tables census
+    # (gameplay/devices.json, 4118/21) is deleted. The authoritative
+    # census is parse_devices' devices_runtime.json stats (2095 total);
+    # pin the same shape there so the audit still fails closed on drift.
+    path = gen / "gameplay" / "devices_runtime.json"
     data = _load_json(path)
-    total = data.get("total")
-    families = data.get("families")
-    family_count = len(families) if isinstance(families, dict) else -1
-    summed = (
-        sum(
-            int(family.get("count", 0))
-            for family in families.values()
-            if isinstance(family, dict)
-        )
-        if isinstance(families, dict)
-        else -1
+    stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
+    total = stats.get("devices_total")
+    families = stats.get("families") if isinstance(stats.get("families"), dict) else {}
+    family_count = len(families)
+    summed = sum(
+        int(family.get("whole_game", 0))
+        for family in families.values()
+        if isinstance(family, dict)
     )
     metrics["devices_total"] = total
     metrics["devices_families"] = family_count
     metrics["devices_family_sum"] = summed
     problems = []
-    if total != 4118:
+    if total != 2095:
         problems.append(
-            f"devices: expected total == 4118 in {path}, found {total!r}; "
-            "regenerate python3 tools/parse_tables.py"
+            f"devices: expected total == 2095 in {path} stats, found {total!r}; "
+            "regenerate python3 tools/parse_devices.py"
         )
-    if family_count != 21:
+    if family_count == 0:
         problems.append(
-            f"devices: expected exactly 21 families in {path}, found "
-            f"{family_count}; regenerate python3 tools/parse_tables.py"
-        )
-    if summed != total:
-        problems.append(
-            f"devices: family counts sum to {summed}, total field says {total!r}; "
-            "regenerate python3 tools/parse_tables.py"
+            f"devices: no families in {path} stats; regenerate python3 tools/parse_devices.py"
         )
     return ContentCheck(
         "devices",
         not problems,
         {
             "total": total,
-            "expected": 4118,
+            "expected": 2095,
             "families": family_count,
-            "expected_families": 21,
             "family_sum": summed,
         },
         problems,

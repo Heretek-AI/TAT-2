@@ -112,16 +112,27 @@ const STAR_NORMALIZER := 8.0
 ## frames, so `gloomy` is the row it belongs to; the guard used to be an exact
 ## match on `midnight_clear`, which no map resolves to). Indoor rows keep their
 ## own fog/star treatment via WeatherProfile.is_indoor_preset.
-const MIDNIGHT_CLEAR_FOG_SKY_AFFECT := 0.80
-const MIDNIGHT_CLEAR_BACKGROUND_ENERGY := 2.0
+# Sprint Wave-3 W2 (audit 04 P0): the MIDNIGHT_CLEAR_* dome-lift stack
+# (fog affect 0.80, background energy 2.0, warm veil) is deleted. Those
+# knobs existed to fight the 650x radiance lift; with the authored
+# C_Sky_Gradient sampled there is nothing to fight. Constants kept named
+# at their neutral values so pins reading them observe the removal:
+# affect 0.0 (UE fog never occludes the dome), energy 1.0 (identity),
+# star scale unchanged (authored star colour is black; reference starless).
+const MIDNIGHT_CLEAR_FOG_SKY_AFFECT := 0.0
+const MIDNIGHT_CLEAR_BACKGROUND_ENERGY := 1.0
 const MIDNIGHT_CLEAR_STAR_SCALE := 0.10
 ## Neutral haze floor approximating UE SkyAtmosphere-lit height fog (see apply_sky).
 const MIDNIGHT_CLEAR_HAZE_COLOR := Color(0.12, 0.13, 0.15)
 const MIDNIGHT_CLEAR_HAZE_ENERGY := 1.0
+# Sprint Wave-3 W2: the warm veil is deleted (amount 0); kept named at 0.
+const SKY_VEIL_AMOUNT := 0.0
 ## APPROXIMATE warm SkyAtmosphere veil for the exact midnight_clear preset.
 ## LINEAR radiance, before background_energy_multiplier; see tat_sky.gdshader.
 const MIDNIGHT_CLEAR_SKY_HAZE_COLOR := Color(0.0520, 0.0400, 0.0280)
-const MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT := 1.0
+# Sprint Wave-3 W2 (audit 04 P0): warm veil deleted (was 1.0 clear / 0.10
+# overcast). Kept named at 0.0: the shader term reads it and stays inert.
+const MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT := 0.0
 const MIDNIGHT_CLEAR_SKY_HAZE_FALLOFF := 0.0
 ## Overcast night skies (issue #310) fade that same veil with altitude: the
 ## horizon keeps the KF-calibrated warm fog match, while the zenith keeps the
@@ -305,15 +316,11 @@ static func sky_is_overcast_night(preset: Dictionary) -> bool:
 ## Horizon haze strength: 0 indoors (the Den sky is a window pane), a constant
 ## outdoor floor otherwise. Static so the invariant test can pin both cases.
 static func horizon_haze_strength(preset: Dictionary) -> float:
-	if WeatherProfile.is_indoor_preset(preset):
-		return 0.0
-	# Swarm #67 v6: the 0.55 neutral floor washed gloomy's top strip
-	# (pow4 still ~0.2 at up=0.3 toward neutral 0.12/0.13/0.15); overcast
-	# nights use 0.18, horizon stays fog-floored. Single source so the
-	# W5C invariant reads the scoped value.
-	if sky_is_overcast_night(preset):
-		return 0.18
-	return OUTDOOR_HORIZON_HAZE
+	# Sprint Wave-3 W2 (audit 04 P0): the horizon-haze floor (0.55/0.18
+	# neutral veil) is deleted. With fog_sky_affect=0.0 the dome is never
+	# fog-veiled, so no horizon compensation term is needed. Kept as the
+	# single source so pins read 0.0 instead of a stale magnitude.
+	return 0.0
 
 
 ## Horizon haze colour: the calibrated neutral floor tinted by the authored
@@ -353,27 +360,51 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	var overall: Variant = _color3(sky_sec.get("overall_color"))
 	# Decouple rendered sky radiance from UE5's pre-exposed 0.001 overall_color
 	# scalar while keeping horizon_color_of() / zenith_color_of() untouched (Suite 22).
+	# Sprint Wave-3 W2 (audit 04 P0): the target/cap radiance pair
+	# (0.325/700 overcast = 650x over gloomy's authored overall 0.0005;
+	# 0.025/35 clear) is deleted. The dome renders at the authored level:
+	# horizon_color_of/zenith_color_of already multiply by overall_color,
+	# so the scale is the identity. If a future KF capture proves the dome
+	# reads dark, that is ONE measured exposure-space constant (domain 08),
+	# not a sky-only multiplier with four compensating veils.
 	var sky_radiance_scale: float = 1.0
-	if overall != null:
-		var oc: Color = overall as Color
-		var max_overall: float = maxf(oc.r, maxf(oc.g, oc.b))
-		if max_overall > 0.0 and max_overall < 0.05:
-			# Swarm #67 calibration: the 0.025/35 ceiling was calibrated on
-			# midnight_clear's HDR gradient. Gloomy's authored gradient is
-			# ~30x smaller AND crushed by a 0.0005 overall, so the same
-			# formula leaves the dome ~50x below the KF057 sky target while
-			# the fog veil (0.8 affect) flattens what remains to grey. For
-			# overcast night presets only, lift the ceiling so the authored
-			# hue ratios survive the veil; clear-sky rows keep 35.
-			var overcast: bool = sky_is_overcast_night(preset)
-			# Swarm #67 v9 (ablation+sweep proven): fog affect is the dominant
-			# patch term; at affect 0.10 + radiance ~650 the KF057-equivalent
-			# pose measured (16,24,35) B/R 2.19 vs target (19,22,39) 2.05
-			# (sweep cells a10_r700/a13_r700 bracket it). Overcast only.
-			var cap: float = 700.0 if overcast else 35.0
-			var target: float = 0.325 if overcast else 0.025
-			sky_radiance_scale = clampf(target / max_overall, 1.0, cap)
 	mat.set_shader_parameter("sky_radiance_scale", sky_radiance_scale)
+	# Authored C_Sky_Gradient + Horizon Falloff (W1 producer fields).
+	var _falloff_raw: Variant = sky_sec.get("horizon_falloff")
+	mat.set_shader_parameter(
+		"horizon_falloff",
+		float(_falloff_raw) if _falloff_raw != null else 0.848437,
+	)
+	var _grad_v: Variant = sky_sec.get("horizon_curve_gradient")
+	if _grad_v is Dictionary and (_grad_v as Dictionary).get("channels_rgb") is Array:
+		var _chs: Array = (_grad_v as Dictionary)["channels_rgb"] as Array
+		if _chs.size() >= 3:
+			mat.set_shader_parameter("sky_gradient_enabled", 1.0)
+			var _times: Array = []
+			for _k: Variant in (_chs[0] as Array):
+				_times.append(float((_k as Dictionary).get("time", 0.0)))
+			while _times.size() < 6:
+				_times.append(1.0)
+			mat.set_shader_parameter(
+				"sky_grad_t0",
+				Vector4(_times[0], _times[1], _times[2], _times[3]),
+			)
+			mat.set_shader_parameter(
+				"sky_grad_t1", Vector4(_times[4], _times[5], 1.0, 1.0)
+			)
+			for _ci: int in range(3):
+				var _vals: Array = []
+				for _k2: Variant in (_chs[_ci] as Array):
+					_vals.append(float((_k2 as Dictionary).get("value", 0.0)))
+				while _vals.size() < 6:
+					_vals.append(0.0)
+				var _nm: String = ["sky_grad_r", "sky_grad_g", "sky_grad_b"][_ci]
+				mat.set_shader_parameter(
+					_nm + "0", Vector3(_vals[0], _vals[1], _vals[2])
+				)
+				mat.set_shader_parameter(
+					_nm + "1", Vector3(_vals[3], _vals[4], _vals[5])
+				)
 
 	var moon_dir := Vector3(0.0, 1.0, 0.0)
 	if moon != null:
@@ -399,15 +430,16 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	else:
 		show_moon = false
 	mat.set_shader_parameter("moon_visible", 1.0 if show_moon else 0.0)
-	# Swarm #67 v4: fixed 0.45 halo ignores authored moon brightness;
-	# gloomy's warm dim moon (0.1744 vs midnight 0.333) flooded the
-	# centre patch warm (measured ramp 11..104 toward moon azimuth).
-	# Scale halo by authored brightness for overcast rows only.
-	var halo_strength: float = 0.45
-	if show_moon and sky_is_overcast_night(preset):
+	# Sprint Wave-3 W2 (audit 04 P1): halo from authored brightness via a
+	# ratio to the preset's own disc energy (the old fixed 0.45 with a
+	# borrowed 0.333 normaliser was invented). No authored halo exists in
+	# the dumps (M_Moon Fresnel terms are disc shading); this stays a
+	# labelled approximation scaled by the authored brightness.
+	var halo_strength: float = 0.0
+	if show_moon:
 		var hb_raw: Variant = WeatherProfile.moon_disc_brightness(preset)
 		if hb_raw != null:
-			halo_strength = 0.45 * clampf(float(hb_raw) / 0.333, 0.15, 1.0)
+			halo_strength = clampf(float(hb_raw) * 0.45, 0.0, 0.45)
 	mat.set_shader_parameter("moon_halo_strength", halo_strength if show_moon else 0.0)
 	var mcol: Variant = WeatherProfile.moon_disc_color(preset)
 	if mcol == null and moon != null:
@@ -440,21 +472,13 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 		# Lift cloud tint separately from UE5's 0.001 dome scalar so procedural
 		# FBM wisps read in deep indigo night skies (R3 APPROXIMATE stand-in
 		# calibrated from MI_VolumetricCloud_* ratios and Steam captures).
+		# Sprint Wave-3 W2 (audit 04 P1): the cloud-tint lift targets
+		# (0.085/cap 85 clear, 0.03/cap 40 overcast) are deleted; the tint
+		# ships at the authored cloud_color * overall_color level, like the
+		# dome itself. The FBM wisps stay APPROXIMATE (no recovered graph).
 		var haze_col: Color = cloud_col as Color
 		if overall != null:
-			var oc2: Color = overall as Color
-			var mo2: float = maxf(oc2.r, maxf(oc2.g, oc2.b))
-			if mo2 > 0.0 and mo2 < 0.05:
-				# Swarm #67: clear-sky lift target 0.085 was calibrated against
-				# midnight_clear's HDR dome; on gloomy's ~30x darker gradient
-				# the same lift makes cloud wisps the brightest sky term and
-				# washes the dome to neutral grey (measured centre 41,47,46
-				# vs KF057 19,22,39). Overcast keeps clouds below dome level.
-				var lift_cap: float = 40.0 if sky_is_overcast_night(preset) else 85.0
-				var lift_tgt: float = 0.03 if sky_is_overcast_night(preset) else 0.085
-				haze_col *= oc2 * clampf(lift_tgt / mo2, 1.0, lift_cap)
-			else:
-				haze_col *= oc2
+			haze_col *= overall as Color
 		mat.set_shader_parameter("cloud_color", haze_col)
 
 	var vc_mat: String = str(sky_sec.get("volumetric_cloud_material", "")).to_lower()
@@ -474,25 +498,11 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	mat.set_shader_parameter("cloud_haze", haze)
 	mat.set_shader_parameter("cloud_coverage", cloud_cov)
 
+	# Sprint Wave-3 W2 (audit 04 P0): the warm veil (clear 1.0 / overcast
+	# 0.10 Rayleigh-tinted) is deleted. haze_amount stays 0.0 and the
+	# shader term is inert; the dome is the authored gradient alone.
 	var haze_amount: float = 0.0
 	var veil_color: Color = MIDNIGHT_CLEAR_SKY_HAZE_COLOR
-	if _uses_night_sky_calibration(preset):
-		haze_amount = MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT
-		if sky_is_overcast_night(preset):
-			# Swarm #67: the warm clear-sky veil greys the overcast dome even
-			# with altitude falloff. Use the authored Gloomy SkyAtmosphere
-			# Rayleigh hue (0.345, 0.361, 0.427) at veil luminance, reduced
-			# amount, so the indigo gradient survives (KF057 B/R 2.05).
-			haze_amount = 0.10
-			var ray: Color = Color(0.345, 0.361, 0.427)
-			var ray_lum: float = maxf(ray.get_luminance(), 0.001)
-			var veil_lum: float = MIDNIGHT_CLEAR_SKY_HAZE_COLOR.get_luminance()
-			veil_color = Color(
-				ray.r * veil_lum / ray_lum,
-				ray.g * veil_lum / ray_lum,
-				ray.b * veil_lum / ray_lum,
-				1.0,
-			)
 	mat.set_shader_parameter(
 		"haze_color",
 		Vector3(veil_color.r, veil_color.g, veil_color.b),
@@ -527,33 +537,13 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		return false
 	if not preset.has("sky") and not preset.has("moon"):
 		return false
-	if _uses_night_sky_calibration(preset):
-		# The authored 400 m sky sphere sits inside height fog; restore the
-		# authored fog over the sky (weather_profile pins 0.0 for other presets)
-		# and lift the background so the gradient reaches the UE brightness.
-		# Swarm #67: overcast keeps the reduced affect from apply_environment
-		# (0.35) so the indigo dome survives; clear-sky rows keep 0.80.
-		env.fog_sky_affect = 0.10 if sky_is_overcast_night(preset) else MIDNIGHT_CLEAR_FOG_SKY_AFFECT
-		# Swarm #67 v7: the clear-sky 2.0 background lift doubles every
-		# shader-side warm term on gloomy (measured centre (37,41,42)
-		# B/R 1.14 vs KF057 (19,22,39) B/R 2.05, after fog/halo/cloud/
-		# horizon reductions each moved <5%). Overcast keeps the inherited
-		# energy; clear-sky rows keep the pinned 2.0 floor.
-		if not sky_is_overcast_night(preset):
-			env.background_energy_multiplier = maxf(
-				env.background_energy_multiplier,
-				MIDNIGHT_CLEAR_BACKGROUND_ENERGY,
-			)
-		# UE's SkyAtmosphere lights the height fog; the port's authored
-		# fog inscattering (0.0011,0.0016,0.004) is self-lit and much darker
-		# than the sky, so a raw blend dims the zenith. Use a neutral haze
-		# floor calibrated to the KF16/KF17 sky (p50 ~0.17 vs UE 0.23-0.26).
-		# Overcast night skies (issue #310) keep the authored-hue floored haze
-		# from apply_environment instead: the neutral-grey overwrite belongs
-		# to the clear-sky calibration and buries the authored indigo.
-		if not sky_is_overcast_night(preset):
-			env.fog_light_color = MIDNIGHT_CLEAR_HAZE_COLOR
-			env.fog_light_energy = MIDNIGHT_CLEAR_HAZE_ENERGY
+	# Sprint Wave-3 W2 (audit 04 P0): apply_sky no longer stomps env fog /
+	# background energy / fog colour. WeatherProfile.apply_environment is
+	# the single owner of fog + ambient (it runs first, this runs after);
+	# the old MIDNIGHT_CLEAR_* stomps here (fog affect 0.80/0.10, background
+	# energy 2.0, neutral haze colour overwrite) were a second writer
+	# fighting the profile. The sky dome now samples the authored
+	# C_Sky_Gradient (make_sky) at the authored level.
 	env.sky = make_sky(preset, moon)
 	env.background_mode = Environment.BG_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY

@@ -37,9 +37,21 @@ public sealed class Exporter
     /// <summary>Counted per-operation failures (`fail=` in Report).</summary>
     public int FailCount => _fail.Values.Sum();
 
+    // Sprint Wave-3 W1 (audit 01): the mount filter must cover every mount
+    // Census() enumerates (/Game, /OSECore, /UltraDynamicSky, /Wwise). The
+    // on-disk layout maps those mounts under TAT/Content and TAT/Plugins/
+    // respectively, so the TAT/ prefix below already admits them; the
+    // explicit plugin prefixes document that alignment and keep it true if
+    // the TAT/ blanket ever narrows. Census() maps /OSECore/ ->
+    // TAT/Plugins/OSECore/Content/, /UltraDynamicSky/ ->
+    // TAT/Plugins/UltraDynamicSky/Content/, /Wwise/ ->
+    // TAT/Plugins/Wwise/Wwise/Content/ (verified against filelist.txt).
     IEnumerable<GameFile> Packages(Func<string, bool>? pathPred = null) =>
         _p.Files.Values.Where(f => (f.Extension == "uasset" || f.Extension == "umap")
                                    && (f.Path.StartsWith("TAT/", StringComparison.OrdinalIgnoreCase)
+                                       || f.Path.StartsWith("TAT/Plugins/OSECore/", StringComparison.OrdinalIgnoreCase)
+                                       || f.Path.StartsWith("TAT/Plugins/UltraDynamicSky/", StringComparison.OrdinalIgnoreCase)
+                                       || f.Path.StartsWith("TAT/Plugins/Wwise/", StringComparison.OrdinalIgnoreCase)
                                        // task-p1 (P1-1 mesh/material repair): Engine primitives AND
                                        // Engine material/mesh carriers live outside TAT/ but are
                                        // referenced by shipped levels (VFX_SkySearchLight_Mesh binds
@@ -193,6 +205,13 @@ public sealed class Exporter
             "TAT/Content/WwiseAudio/",     // keep: Wwise event/bank metadata
             "TAT/Content/MaterialLibrary/",// keep: material-parameter assets
             "TAT/Content/Destructibles/",  // keep: GeometryCollection tables
+            // Sprint Wave-3 W1 (audit 01): plugin mounts Census() counts.
+            // OSECore material functions, UltraDynamicSky weather materials
+            // and the Wwise AkComponent structs are table-class content the
+            // old TAT/Content-only root list dropped silently.
+            "TAT/Plugins/OSECore/Content/",       // /OSECore mount
+            "TAT/Plugins/UltraDynamicSky/Content/", // /UltraDynamicSky mount
+            "TAT/Plugins/Wwise/Wwise/Content/",   // /Wwise mount
         };
         var candidates = Packages(p => p.EndsWith(".uasset")).ToList();
         var queued = candidates.Where(f => roots.Any(f.Path.StartsWith)).ToList();
@@ -259,7 +278,7 @@ public sealed class Exporter
                         set.Add("Engine/Content/" + pkg["/Engine/".Length..] + ".uasset");
                 }
             }
-            catch { /* malformed sidecar: never fail the whole materials pass */ }
+            catch (Exception e) { Count("materials-sidecar", false, $"{mf}: {e.GetType().Name}: {e.Message}"); }
         }
         return set;
     }
@@ -393,14 +412,14 @@ public sealed class Exporter
 
         JArray index;
         try { index = JArray.Parse(File.ReadAllText(indexPath)); }
-        catch { return set; }
+        catch (Exception e) { Count("textures-refindex", false, $"{indexPath}: {e.GetType().Name}: {e.Message}"); return set; }
         foreach (var rel in index.OfType<JValue>())
         {
             var jf = Path.Combine(_o.Out, "json", rel.ToString()!);
             if (!File.Exists(jf)) continue;
             JArray exps;
             try { exps = JArray.Parse(File.ReadAllText(jf)); }
-            catch { continue; }
+            catch (Exception e) { Count("textures-refdump", false, $"{jf}: {e.GetType().Name}: {e.Message}"); continue; }
             foreach (var exp in exps.OfType<JObject>())
             {
                 var props = exp["Properties"] as JObject;
@@ -433,7 +452,12 @@ public sealed class Exporter
         // Deny-list (documented, unchanged): T_ prefix / /Textures/ / /UI/ /
         // Icon / 4 hardcoded stems for .uasset, 3 hardcoded sources for .umap.
         // Anything else never reaches the decoder: textures-filtered.
-        bool TextureQueued(string p) => (p.EndsWith(".uasset") && (refTextures.Contains(p) || Path.GetFileName(p).StartsWith("T_") || p.Contains("/Textures/") || p.Contains("/UI/") || p.Contains("Icon") || p.Contains("WindowPanels_Oldmanor")
+        // Sprint Wave-3 W1 (audit 01): the /UltraDynamicSky mount's three
+        // weather brush textures (DLWE_Radial_Brush, Brush_Circle,
+        // Brush_Radial) match none of those predicates and were the only
+        // non-test packages Census() counted missing. Queue the whole
+        // UltraDynamicSky texture subtree explicitly.
+        bool TextureQueued(string p) => (p.EndsWith(".uasset") && (refTextures.Contains(p) || Path.GetFileName(p).StartsWith("T_") || p.Contains("/Textures/") || p.Contains("/UI/") || p.Contains("Icon") || p.Contains("TAT/Plugins/UltraDynamicSky/Content/Textures/") || p.Contains("WindowPanels_Oldmanor")
                 || Path.GetFileName(p).StartsWith("WindowPanel_", StringComparison.Ordinal)
                 || Path.GetFileName(p).StartsWith("StorefrontWoodTile_", StringComparison.Ordinal)
                 || Path.GetFileName(p).StartsWith("TrimFabricFancyA_", StringComparison.Ordinal)
@@ -1632,6 +1656,21 @@ public sealed class Exporter
             ["host_sdk_note"] = "machine-local; tools/tat-extract/global.json pins the exact .NET SDK with rollForward=disable",
             ["oodle"] = oodle,
             ["counts"] = counts,
+            // Sprint Wave-3 W1 (audit 01): filtered-class census. Every
+            // allowlist drop is machine-readable so check_census.py can
+            // assert the filtered set has no consumer instead of relying on
+            // a stderr line for the first 20 tables skips.
+            ["filtered"] = new Dictionary<string, object>
+            {
+                ["tables"] = _skip.GetValueOrDefault("tables-filtered"),
+                ["materials"] = _skip.GetValueOrDefault("materials-filtered"),
+                ["textures"] = _skip.GetValueOrDefault("textures-filtered"),
+                ["texture_arrays_unlisted"] = _skip.GetValueOrDefault("textures-array-unlisted"),
+                ["meshes"] = _skip.GetValueOrDefault("meshes-filtered"),
+                ["anims"] = _skip.GetValueOrDefault("anims-filtered"),
+            },
+            ["read_script_data"] = _o.ReadScriptData,
+            ["usmap"] = _o.Usmap,
             ["errors"] = _errors.Count,
         };
         var reportPath = Path.Combine(_o.Out, "extract_report.json");

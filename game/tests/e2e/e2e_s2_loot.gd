@@ -216,8 +216,8 @@ func run() -> void:
 			and int(free_last.get("score", -1)) == expected_score
 			and int(free_last.get("reward", -1)) == 0
 			and int(free_last.get("money_taken", -1)) == expected_score + stashed
-			and int(free_last.get("banked", -1)) == 0
-			and int((SaveSystem.data as Dictionary).get("currency", 0)) == currency_before_free
+			and int(free_last.get("banked", -1)) == int(free_last.get("money_taken", -1))
+			and int((SaveSystem.data as Dictionary).get("currency", 0)) == currency_before_free + int(free_last.get("banked", -1))
 			and free_loot_xp > 0
 			and free_xp_after - xp_before_free == int(free_detail.get("awarded", -1))
 			and int(free_detail.get("awarded", -1)) == free_composed

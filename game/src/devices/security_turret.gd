@@ -59,10 +59,25 @@ const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
 ## constants live in undumped bytecode, so alert/flicker values below are
 ## documented PORT_DECISIONs pinned by capture, never quoted as authored.
 const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
-## PORT_DECISION flicker (mirrors authored FlickerLight/ToggleLight shape):
-## suspicious-grade bulb scalar toggles at this cadence; idle/triggered steady.
-const FLICKER_INTERVAL_S: float = 0.22
-const FLICKER_DIM: float = 0.35
+## Sprint Wave-3 W2 (audit 06 + appendix RE): AUTHORED flicker/codes
+## (BP_SecurityTurret bytecode GetLightFlickerInterval / UpdateLightColor /
+## ToggleLight, verified constants):
+##   intervals: Normal 0.0 / Friendly 0.0 / Warning 0.2 / Triggered 0.1 /
+##     Suppressed-Destroyed-Paused 0.0 (looping timer);
+##   dim is a BINARY visibility toggle (EmissiveStrength 1.0 / 0.0), never
+##     a 0.35 scalar;
+##   colours: Normal (0.479,0.379,0.265,1), Friendly green (0,0.875,0,1),
+##     Warning amber (1.0,0.749,0.125,1), Triggered red
+##     (0.961,0.153,0.145,1), others (0,0,0,0).
+## The old port model (single 0.22 s interval, 0.35 dim, crimson for both
+## suspicious and triggered) is REFUTED by the bytecode.
+const FLICKER_INTERVAL_WARNING_S: float = 0.2
+const FLICKER_INTERVAL_TRIGGERED_S: float = 0.1
+const FLICKER_DIM: float = 0.0 # binary toggle off-state (authored 1.0/0.0)
+const LAMP_COLOR_NORMAL := Color(0.479167, 0.378829, 0.26454, 1.0)
+const LAMP_COLOR_FRIENDLY := Color(0.0, 0.875, 0.0, 1.0)
+const LAMP_COLOR_WARNING := Color(1.0, 0.74902, 0.12549, 1.0)
+const LAMP_COLOR_TRIGGERED := Color(0.960784, 0.152941, 0.145098, 1.0)
 ## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
 ## (0 references in the tree). This file now has ONE crimson source, ALERT_COLOR
 ## (with CONE_ALERT_COLOR as its alpha variant for the tinted cone) - #446: that
@@ -926,17 +941,21 @@ func _update_light_state() -> void:
 		_lamp_mat.emission = LAMP_OFF_COLOR
 		_lamp_mat.emission_energy_multiplier = 0.0
 	elif triggered:
-		_lamp_mat.albedo_color = ALERT_COLOR
-		_lamp_mat.emission = ALERT_COLOR
-		_lamp_mat.emission_energy_multiplier = 1.0
+		# Authored Triggered: red (0.961,0.153,0.145), flicker 0.1 s binary.
+		_lamp_mat.albedo_color = LAMP_COLOR_TRIGGERED
+		_lamp_mat.emission = LAMP_COLOR_TRIGGERED
+		var ph_t: float = fmod(_time, FLICKER_INTERVAL_TRIGGERED_S * 2.0)
+		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph_t < FLICKER_INTERVAL_TRIGGERED_S else 1.0
 	elif suspicious:
-		_lamp_mat.albedo_color = ALERT_COLOR
-		_lamp_mat.emission = ALERT_COLOR
-		var ph: float = fmod(_time, FLICKER_INTERVAL_S * 2.0)
-		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph < FLICKER_INTERVAL_S else 1.0
+		# Authored Warning: amber (1.0,0.749,0.125), flicker 0.2 s binary.
+		_lamp_mat.albedo_color = LAMP_COLOR_WARNING
+		_lamp_mat.emission = LAMP_COLOR_WARNING
+		var ph: float = fmod(_time, FLICKER_INTERVAL_WARNING_S * 2.0)
+		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph < FLICKER_INTERVAL_WARNING_S else 1.0
 	else:
-		_lamp_mat.albedo_color = LAMP_IDLE_COLOR
-		_lamp_mat.emission = LAMP_IDLE_COLOR
+		# Authored Normal steady (interval 0.0): warm normal colour.
+		_lamp_mat.albedo_color = LAMP_COLOR_NORMAL
+		_lamp_mat.emission = LAMP_COLOR_NORMAL
 		_lamp_mat.emission_energy_multiplier = 1.0
 
 

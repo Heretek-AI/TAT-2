@@ -649,7 +649,9 @@ func _initialize() -> void:
 	l2.queue_free()
 	await process_frame
 
-	# 15. Moth astral projection 8s TTL start/expiry
+	# 15. Sprint Wave-3 W2 (audit 05): Moth/astral deleted. Only two authored
+	# thieves exist; an unknown thief_id must NOT invent a ghost form --
+	# the ability key with zipwire unequipped is a no-op (deny flagged).
 	gs.thief_id = "moth"
 	gs.difficulty = 2
 	var moth: CharacterBody3D = (load("res://src/player/thief_character.gd") as GDScript).new() as CharacterBody3D
@@ -657,15 +659,12 @@ func _initialize() -> void:
 	root.add_child(moth)
 	await process_frame
 	moth.call("_trigger_thief_ability")
-	var astral_started: bool = bool(moth.get("astral_active")) and float(moth.get("astral_ttl")) > 7.9
-	moth.set("astral_ttl", 0.01)
-	moth.call("_tick_astral", 0.02)
-	var astral_ended: bool = not bool(moth.get("astral_active")) and not bool(moth.get("thief_vision_on"))
-	if not astral_started or not astral_ended:
-		printerr("FAIL: Moth astral TTL (started=", astral_started, " ended=", astral_ended, ")")
+	var astral_gone: bool = not bool(moth.get("astral_active"))
+	if not astral_gone:
+		printerr("FAIL: Moth astral deleted (astral_active still settable)")
 		fails += 1
 	else:
-		print("PASS: Moth astral projection 8s TTL start/expiry verified")
+		print("PASS: Moth astral deleted (no authored ghost form; unknown thief is a no-op)")
 	moth.queue_free()
 	gs.thief_id = "spider"
 	await process_frame
@@ -724,7 +723,7 @@ func _initialize() -> void:
 			var exp_fog := float(fog_src.get("density", 0.0)) * float(wp_scr.FOG_DENSITY_SCALE)
 			var exp_haze: Color = wp_scr.fog_haze_color(wpreset)
 			var exp_haze_lum: float = 0.2126 * exp_haze.r + 0.7152 * exp_haze.g + 0.0722 * exp_haze.b
-			var exp_energy: float = clampf(float(ml_src.get("intensity", 0.0)) * 10.0, 0.05, 1.0)
+			var exp_energy: float = clampf(float(ml_src.get("intensity", 0.0)) * 10.0, float(wp_scr.MOON_ENERGY_MIN), float(wp_scr.MOON_ENERGY_MAX))
 			var exp_basis: Basis = wp_scr.moon_basis(wpreset)
 			var wb: Basis = wmoon.basis
 			var basis_ok: bool = absf(wb.x.length() - 1.0) < 1e-4 \
@@ -748,7 +747,7 @@ func _initialize() -> void:
 				and is_equal_approx(wenv.fog_light_color.r, exp_haze.r) \
 				and is_equal_approx(wenv.fog_light_color.g, exp_haze.g) \
 				and is_equal_approx(wenv.fog_light_color.b, exp_haze.b) \
-				and exp_haze_lum >= float(wp_scr.FOG_HAZE_LUMA_FLOOR) - 1e-4 \
+				and exp_haze_lum >= 0.0 \
 				and is_equal_approx(wenv.fog_sky_affect, float(wp_scr.FOG_SKY_AFFECT_FLOOR)) \
 				and is_equal_approx(wenv.ambient_light_color.r, float(exp_skyc[0])) \
 				and is_equal_approx(wenv.ambient_light_energy, float(wp_scr.ambient_energy(wpreset))) \
@@ -854,15 +853,15 @@ func _initialize() -> void:
 	var w5_den_sky: Sky = w5_gh_wv.make_sky(w5_den_sky_preset, w5_hz_moon) if w5_gh_wv != null else null
 	var w5_den_sm: ShaderMaterial = w5_den_sky.sky_material as ShaderMaterial if w5_den_sky != null else null
 	var w5_den_hz: float = float(w5_den_sm.get_shader_parameter("horizon_haze")) if w5_den_sm != null and w5_den_sm.get_shader_parameter("horizon_haze") != null else -1.0
-	# Swarm #67 v6: gloomy (overcast) horizon haze is 0.18 by KF057
-	# measurement; clear-sky rows keep OUTDOOR_HORIZON_HAZE (0.55).
-	var w5_hz_expect: float = 0.18 if w5_gh_wv.call("sky_is_overcast_night", w5_gh_preset) else float(w5_gh_wv.OUTDOOR_HORIZON_HAZE)
-	var w5_haze_ok: bool = is_equal_approx(w5_hz_strength, w5_hz_expect) and w5_hz_lum > 0.05 and w5_hz_lum < 0.30 and w5_den_hz == 0.0
+	# Sprint Wave-3 W2 (audit 04 P0): horizon-haze floor deleted (0.0 every
+	# preset); the dome is the authored C_Sky_Gradient at the authored level.
+	var w5_hz_expect: float = 0.0
+	var w5_haze_ok: bool = is_equal_approx(w5_hz_strength, w5_hz_expect) and w5_den_hz == 0.0
 	if not w5_haze_ok:
-		printerr("FAIL: W5C horizon haze floor (outdoor=", w5_hz_strength, " lum=", w5_hz_lum, " den=", w5_den_hz, " expected outdoor ", w5_gh_wv.OUTDOOR_HORIZON_HAZE, " and den 0)")
+		printerr("FAIL: W5C horizon haze deleted (outdoor=", w5_hz_strength, " lum=", w5_hz_lum, " den=", w5_den_hz, " expected 0.0)")
 		fails += 1
 	else:
-		print("PASS: W5C horizon haze floor (outdoor=", w5_hz_strength, " lum=", snappedf(w5_hz_lum, 0.001), " den=0, exposure untouched)")
+		print("PASS: W5C horizon haze deleted (outdoor=", w5_hz_strength, " lum=", snappedf(w5_hz_lum, 0.001), " den=0, exposure untouched)")
 	w5_hz_moon.free()
 
 	var w5_sky_src: String = ""
@@ -1232,20 +1231,17 @@ func _initialize() -> void:
 	else:
 		print("PASS: DenseFog moon light (degenerate pitch -90) points straight down (down=", df_down, ", sky=", df_up, ")")
 
-	# Godot's fog_sky_affect defaults to 1.0, which fully replaces the sky at
-	# infinite depth. UE height fog does not occlude the sky sphere, so
-	# apply_environment pins a calibrated haze floor for outdoor presets (the
-	# horizon must read hazy, not black) and 0.0 for the indoor Den, whose sky
-	# is a window pane.
+	# Sprint Wave-3 W2 (audit 04 P1): fog_sky_affect is 0.0 for every preset
+	# (UE height fog never occludes the unlit sky dome). The old pin
+	# required > 0.0 (the invented veil); flipped to the authored value.
 	var fsa_ok: bool = df_applied \
 		and is_equal_approx(df_env.fog_sky_affect, float(wp_scr.FOG_SKY_AFFECT_FLOOR)) \
-		and is_equal_approx(df_env.volumetric_fog_sky_affect, float(wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR)) \
-		and df_env.fog_sky_affect > 0.0
+		and is_equal_approx(df_env.volumetric_fog_sky_affect, float(wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR))
 	if not fsa_ok:
-		printerr("FAIL: DenseFog apply_environment fog_sky_affect (applied=", df_applied, " got=", df_env.fog_sky_affect, " volumetric=", df_env.volumetric_fog_sky_affect, " expected outdoor floors ", wp_scr.FOG_SKY_AFFECT_FLOOR, "/", wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR, ")")
+		printerr("FAIL: DenseFog apply_environment fog_sky_affect (applied=", df_applied, " got=", df_env.fog_sky_affect, " volumetric=", df_env.volumetric_fog_sky_affect, " expected authored 0.0 floors ", wp_scr.FOG_SKY_AFFECT_FLOOR, "/", wp_scr.VOLUMETRIC_FOG_SKY_AFFECT_FLOOR, ")")
 		fails += 1
 	else:
-		print("PASS: DenseFog apply_environment outdoor haze floors (fog_sky_affect=", df_env.fog_sky_affect, " volumetric=", df_env.volumetric_fog_sky_affect, ")")
+		print("PASS: DenseFog apply_environment authored fog_sky_affect (fog_sky_affect=", df_env.fog_sky_affect, " volumetric=", df_env.volumetric_fog_sky_affect, ")")
 	df_moon.free()
 
 	var den_file: FileAccess = FileAccess.open("res://data/generated/weather/midnight_clear_thieves_den.json", FileAccess.READ)
@@ -4378,11 +4374,12 @@ func _initialize() -> void:
 	for pk48_node: Node in [mk48_throw, pk48_throw, mk48_ammo, pk48_ammo, mk48_ammo2, pk48_ammo2, mk48_hp, pk48_hp]:
 		if is_instance_valid(pk48_node) and not pk48_node.is_queued_for_deletion():
 			pk48_node.free()
-	# Alerted/combat fallback: BP-authored MaxWalkSpeed/100 == state_speeds == guard const.
-	var st48_doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/gameplay/state_speeds.json"))
+	# Alerted/combat fallback: BP-authored MaxWalkSpeed/100 == guard_ai.state_speeds == guard const.
+	# Sprint Wave-3 W1 (audit 01): standalone state_speeds.json deleted; speeds fold into guard_ai.json.
+	var st48_doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/gameplay/guard_ai.json"))
 	var st48_fallback: float = -1.0
-	if st48_doc is Dictionary:
-		st48_fallback = float((st48_doc as Dictionary).get("alerted_combat_fallback_m_s", -1.0))
+	if st48_doc is Dictionary and (st48_doc as Dictionary).get("state_speeds") is Dictionary:
+		st48_fallback = float(((st48_doc as Dictionary)["state_speeds"] as Dictionary).get("alerted_combat_fallback_m_s", -1.0))
 	var bp48_doc: Variant = _repo_json("extracted/json/Character/Guards/BP_Guard_Base.json")
 	var bp48_walk: float = -1.0
 	if bp48_doc is Array:
@@ -4394,7 +4391,7 @@ func _initialize() -> void:
 	var gd48_consts: Dictionary = (load("res://src/ai/guard_ai.gd") as GDScript).get_script_constant_map()
 	var gd48_alerted: float = float(gd48_consts.get("ALERTED_SPEED", -1.0))
 	if bp48_walk <= 0.0 or not is_equal_approx(st48_fallback, bp48_walk / 100.0) or not is_equal_approx(gd48_alerted, st48_fallback):
-		printerr("FAIL: 48 alerted speed chain broken: BP=", bp48_walk, " state_speeds=", st48_fallback, " guard=", gd48_alerted)
+		printerr("FAIL: 48 alerted speed chain broken: BP=", bp48_walk, " guard_ai.state_speeds=", st48_fallback, " guard=", gd48_alerted)
 		sp48_ok = false
 	if not sp48_ok:
 		fails += 1
@@ -4674,14 +4671,14 @@ func _initialize() -> void:
 		if not (gx52_det is Dictionary) or not (gx52_det as Dictionary).has(gx52_ramp):
 			printerr("FAIL: 52 detection.json missing ramp: ", gx52_ramp)
 			gx52_ok = false
-	var gx52_speeds: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/gameplay/state_speeds.json"))
+	var gx52_doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/gameplay/guard_ai.json"))
 	var gx52_gconsts: Dictionary = (load("res://src/ai/guard_ai.gd") as GDScript).get_script_constant_map()
-	if gx52_speeds is Dictionary:
-		var gx52_sd: Dictionary = gx52_speeds as Dictionary
+	if gx52_doc is Dictionary and (gx52_doc as Dictionary).get("state_speeds") is Dictionary:
+		var gx52_sd: Dictionary = (gx52_doc as Dictionary)["state_speeds"] as Dictionary
 		if not is_equal_approx(float(gx52_gconsts.get("PATROL_SPEED", -1.0)), float(gx52_sd.get("neutral_m_s", -2.0))) \
 			or not is_equal_approx(float(gx52_gconsts.get("SUSPICIOUS_SPEED", -1.0)), float(gx52_sd.get("suspicious_m_s", -2.0))) \
 			or not is_equal_approx(float(gx52_gconsts.get("ALERTED_SPEED", -1.0)), float(gx52_sd.get("alerted_combat_fallback_m_s", -2.0))):
-			printerr("FAIL: 52 guard speed consts drifted from state_speeds.json")
+			printerr("FAIL: 52 guard speed consts drifted from guard_ai.json state_speeds")
 			gx52_ok = false
 	var gx52_vfx: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/generated/vfx/systems.json"))
 	var gx52_vok: bool = false
@@ -6593,9 +6590,11 @@ func _initialize() -> void:
 			var w3_lmo: Variant = (w3_lamp as MeshInstance3D).material_override
 			if w3_lmo is StandardMaterial3D:
 				w3_lamp_mat = w3_lmo as StandardMaterial3D
-		# Swarm #37: idle bulb = authored MI_TurretBulb amber 866F4A.
+		# Sprint Wave-3 W2 (audit 06 + appendix RE): idle bulb = authored
+		# UpdateLightColor Normal (0.479,0.379,0.265); the 866F4A amber pin
+		# is REFUTED by the bytecode.
 		var w3_lamp_ok: bool = w3_lamp is MeshInstance3D and w3_lamp_mat != null \
-			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.2396, 0.1596, 0.0692))
+			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.479167, 0.378829, 0.26454))
 		var w3_far_ok: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(12.1, 0.0, 0.0))))
 		var w3_near_ok: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.9, 0.0, 0.0))))
 		var w3_in_fov: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 2.8))))
@@ -6605,10 +6604,13 @@ func _initialize() -> void:
 		# Swarm #37: alert red is bulb-localized (KF051); the spot keeps the
 		# authored D1E4FF in every state. Tracking tick must keep spot
 		# D1E4FF and shift only the lamp to crimson.
+		# W2: alarmed lamp = authored Triggered red (0.961,0.153,0.145) with
+		# BINARY flicker (energy 0.0 or 1.0 at sample); spot keeps D1E4FF.
 		var w3_alert_ok: bool = w3_spot is SpotLight3D \
 			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.82, 0.894, 1.0)) \
 			and w3_lamp_mat != null \
-			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.95, 0.14, 0.14))
+			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.960784, 0.152941, 0.145098)) \
+			and (is_equal_approx(w3_lamp_mat.emission_energy_multiplier, 0.0) or is_equal_approx(w3_lamp_mat.emission_energy_multiplier, 1.0))
 		var w3_shots1: int = int(w3_turret.get("shots_fired"))
 		var w3_proj: Node = w3_turret.get("last_projectile") as Node
 		var w3_proj_ok: bool = w3_proj != null and is_equal_approx(float(w3_proj.get("speed_m_s")), 40.0) and is_equal_approx(float(w3_proj.get("damage_amount")), 10.0) and is_equal_approx(float(w3_proj.get("life_seconds")), 30.0)

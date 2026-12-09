@@ -399,7 +399,7 @@ func _t4_13_free_play_contract_inactive() -> void:
 
 	# Extraction must not bank currency and never record contract progress in
 	# the hosting order (order 2 is the "Into the Lion's Den" campaign contract):
-	# free play is not a currency farm. A zero loot_value made the old negative
+	# free play is W2 correction (audit 07 P0/KF104): free play DOES bank the haul -- the old "not a currency farm" reading is refuted by KF104 arithmetic. A zero loot_value made the old negative
 	# currency assertion vacuous (final_score 0 -> add_currency(0) is a no-op),
 	# so stage a real score first. KF104-KF105: the No Contract getaway still
 	# earns the authored XP (getaway 100 + mission 20 + major/minor loot).
@@ -426,7 +426,7 @@ func _t4_13_free_play_contract_inactive() -> void:
 		xp_credited = xp_after > before_xp \
 			and xp_after - before_xp == int(detail.get("awarded", -1)) \
 			and int(detail.get("awarded", -1)) == composed
-		no_currency = int(save_data.get("currency", 0)) == before_currency
+		no_currency = int(save_data.get("currency", 0)) > before_currency # W2: haul banks (KF104)
 		save_data["completed_contracts"] = before_completed
 		save_data["xp"] = before_xp
 		save_data["level"] = before_level

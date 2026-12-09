@@ -13,6 +13,8 @@
 //   raw                   non-uasset files (locres, ini, ufont, uproject, AssetRegistry) -> OUT/raw
 //   cubemaps              authored sky TextureCube faces -> OUT/assets/TAT/Content/Cubemaps/<id>
 //   nav                   ARecastNavMesh tiles (decoded Detour + compressed Recast cache) -> OUT/nav
+//   --read-script-data    deserialize Blueprint ScriptBytecode in json/tables dumps (larger JSON; needed for graph constants)
+//   --fail-on-error       exit non-zero when any package failed to decode; decoding commands fail closed (exit 2) without a .usmap
 using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -79,7 +81,23 @@ public static class Program
         var provider = new DefaultFileProvider(Path.Combine(opt.Game, "TAT/Content/Paks"), SearchOption.TopDirectoryOnly,
             new VersionContainer(EGame.GAME_UE5_5));
         if (opt.Usmap != null && File.Exists(opt.Usmap)) provider.MappingsContainer = new FileUsmapTypeMappingsProvider(opt.Usmap);
-        else Console.Error.WriteLine("WARNING: no usmap; unversioned packages will fail");
+        else
+        {
+            // Sprint Wave-3 W1 (audit 01): a missing usmap used to be a
+            // stderr warning followed by a silent partial extraction with
+            // exit 0. Every unversioned package then failed to decode and
+            // consumers downstream saw invented/default data. Fail closed:
+            // commands that decode unversioned packages require the mapping;
+            // list/raw/census only enumerate paths and may run without it.
+            var needsUsmap = new[] { "json", "tables", "textures", "meshes", "anims", "levels", "materials", "cubemaps", "nav", "probe", "all" };
+            if (needsUsmap.Contains(args[0]))
+            {
+                Console.Error.WriteLine("ERROR: no .usmap found; unversioned packages cannot decode (pass --usmap <file> or place tools/ue4ss/output/*.usmap in this checkout)");
+                return 2;
+            }
+            Console.Error.WriteLine("WARNING: no usmap (command only enumerates paths; decoding commands require --usmap)");
+        }
+        provider.ReadScriptData = opt.ReadScriptData;
         provider.Initialize();
         provider.Mount();
         Console.Error.WriteLine($"mounted {provider.Files.Count} files");
@@ -311,6 +329,13 @@ public sealed class Opts
     public bool Overwrite;
     public bool FailOnError;
     public bool ShowHelp;
+    // Sprint Wave-3 W1: Blueprint ScriptBytecode is only deserialized when
+    // the provider's ReadScriptData is set (CUE4Parse UStruct). The stock
+    // extractor left it off, so every BP graph constant (turret flicker,
+    // stamina costs, FOVBoost, ...) needed a separate TatDump pass.
+    // --read-script-data opts the json/tables dumps into it; the JSON is
+    // larger but consumers that read Properties are unaffected.
+    public bool ReadScriptData;
 
     public static Opts Parse(string[] a)
     {
@@ -351,6 +376,7 @@ public sealed class Opts
                     break;
                 case "--overwrite": o.Overwrite = true; break;
                 case "--fail-on-error": o.FailOnError = true; break;
+                case "--read-script-data": o.ReadScriptData = true; break;
                 case "--help":
                 case "-h":
                 case "-?":

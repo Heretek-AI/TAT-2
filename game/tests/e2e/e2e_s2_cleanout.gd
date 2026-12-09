@@ -7,7 +7,7 @@ extends RefCounted
 ##     goal, safe-room spawn) instead of the 7200 s hosting-contract fallback;
 ##   * the escape banks the haul exactly once but records no Contract 2
 ##     completion, no XP and no contract reward;
-##   * a free-play (No Contract) run still banks no currency and writes no
+##   * a free-play (No Contract) run banks the haul and writes no
 ##     contract row, but earns the authored No Contract XP (KF104-KF105);
 ##   * the Den contract table exposes a separate Cleanout entry wired to the
 ##     first-class staging path (free_play stays false).
@@ -67,8 +67,8 @@ func run() -> void:
 	var bank_ok: bool = await _cleanout_banks_once(mission, mission != null)
 	h.require(bank_ok, "S2-15", "cleanout escape banks the haul once with no Contract 2 credit or reward")
 
-	var free_ok: bool = await _free_play_banks_nothing(mission, mission != null)
-	h.require(free_ok, "S2-16", "free-play run records the haul, banks no currency, writes no contract, and credits the No Contract XP (KF104-KF105)")
+	var free_ok: bool = await _free_play_banks_haul(mission, mission != null)
+	h.require(free_ok, "S2-16", "free-play run records the haul, banks it (KF104), writes no contract, and credits the No Contract XP (KF104-KF105)")
 
 	var ui_ok: bool = await _contract_table_exposes_cleanout()
 	h.require(ui_ok, "S2-17", "contract table exposes a CLEANOUT entry wired to the first-class staging path (free_play=false)")
@@ -166,10 +166,11 @@ func _cleanout_banks_once(mission: Node, have_mission: bool) -> bool:
 	return once
 
 
-## A free-play (No Contract) run on the same live mission records the same
-## arithmetic but banks 0 currency and touches no contract row. It DOES earn
-## the authored No Contract XP (KF104-KF105), which the pre-KF port dropped.
-func _free_play_banks_nothing(mission: Node, have_mission: bool) -> bool:
+## Sprint Wave-3 W2 (audit 07 P0, KF104): a free-play (No Contract) run banks
+## the HAUL (Total Assets rise by the full haul) but touches no contract
+## row and earns no contract reward. It DOES earn the authored No Contract
+## XP (KF104-KF105). The old banks-nothing pin encoded the refuted zero.
+func _free_play_banks_haul(mission: Node, have_mission: bool) -> bool:
 	if not have_mission:
 		return false
 	var ss: Node = h.save_system()
@@ -209,9 +210,9 @@ func _free_play_banks_nothing(mission: Node, have_mission: bool) -> bool:
 		bool(last.get("free_play", false))
 		and str(last.get("match_id", "")) == run_id
 		and int(last.get("reward", -1)) == 0
-		and int(last.get("banked", -1)) == 0
+		and int(last.get("banked", -1)) == expected_score + 100
 		and int(last.get("money_taken", -1)) == expected_score + 100
-		and int(save_data.get("currency", 0)) == before_currency
+		and int(save_data.get("currency", 0)) == before_currency + expected_score + 100
 		and xp_after > before_xp
 		and xp_after - before_xp == int(detail.get("awarded", -1))
 		and int(detail.get("awarded", -1)) == composed

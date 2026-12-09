@@ -1700,15 +1700,17 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	data["applied_matches"] = ledger
 	if match_id != "" and ledger.has(match_id):
 		return _bank_result(false, "duplicate", match_id, int(p.get("money_taken", 0)), 0, true, OK, OK)
-	var bank: int = 0
-	if not bool(p.get("free_play", false)):
-		bank = maxi(int(p.get("money_taken", 0)), 0)
-	else:
-		# #99 (#96): a free-play bank is a recorded zero, never a currency
-		# farm — and never silent. The record (applied=true, banked=0,
-		# free_play=true) is the queryable signal; this line is the log one.
-		print("TAT-2 payout: free-play run '%s' banks 0 (record only, money_taken=%d)" % [
-			match_id, int(p.get("money_taken", 0))])
+	# Sprint Wave-3 W2 (audit 07 P0, KF104): free play BANKS the haul.
+	# KF104 (Contract Inactive, +£1,000 reward): Total Haul £4,635 =
+	# Cash-in-Hand £2,845 + Stashed £790 + Reward £1,000; Total Assets
+	# 26,275 - 5,000 + 4,635 = 25,910 -- assets rise by the FULL haul.
+	# The old deliberate-zero ("never a currency farm") contradicted the
+	# authored evidence and is deleted. match_id dedupe above still
+	# prevents double-banking the same run.
+	var bank: int = maxi(int(p.get("money_taken", 0)), 0)
+	if bool(p.get("free_play", false)):
+		print("TAT-2 payout: free-play run '%s' banks haul %d (KF104 Contract Inactive evidence)" % [
+			match_id, bank])
 	# Write #1: stage the record (applied:false, banked:0). A crash between this
 	# write and the next one leaves a pending_payout the next load settles.
 	# The internal step skips the overflow note (bank already noted the raw

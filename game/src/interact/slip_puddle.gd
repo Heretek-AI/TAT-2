@@ -90,28 +90,87 @@ func _build() -> void:
 		body_entered.connect(_on_body_entered)
 
 
-func _process(delta: float) -> void:
-	ttl -= delta
-	if ttl <= 0.0:
-		queue_free()
+## Sprint Wave-3 W2 (audit 05 P2): velocity-banded overlap effects.
+## Authored BP_MagicSlime_PuddleCluster rows (verified CDO):
+##   AllCharacters: velocity 25-500 cm/s -> damage 5-25/s (linear), disable
+##     below minimum; NPCsOnly: velocity 0-350 cm/s -> knockdown GE on
+##     2.0 s interval (chance 1.0 on enter, 0.75-1.0/s), damage 5/s.
+## Player slippery GE (x1.6 speed) + angle/weather health decay stay
+## documented skips (no port-consumable scalar; see NOTE below). The old
+## once-per-body-ever flat KO+slip / flat 5 damage is replaced by
+## continuous banded ticks while a body is inside (body_exited removes).
+var _inside: Dictionary = {} # instance_id -> {body, kind}
+var _tick_s: float = 0.0
 
 
 func _on_body_entered(body: Node) -> void:
 	if body == null:
 		return
 	var iid: int = body.get_instance_id()
-	if _hit_ids.has(iid):
+	if _inside.has(iid):
 		return
-	_hit_ids[iid] = true
-	if body.is_in_group("guards") or body.has_method("play_slip"):
-		# knock_out first: play_slip() forces KO visuals but keeps the
-		# default (long) duration if the guard is not already KO, and
-		# knock_out() early-returns once KO. KO(10.0) then slip anim = the
-		# real 10 s GA_MagicSlime_GuardKnockdown behaviour.
-		if body.has_method("knock_out"):
-			body.call("knock_out", SLIP_KNOCKDOWN_DURATION)
-		if body.has_method("play_slip"):
-			body.call("play_slip")
-	elif body.has_method("take_damage"):
-		body.take_damage(PUDDLE_DAMAGE)
-	# NOTE (documented skip): no slippery locomotion effect is applied. GE_MagicSlime_Slippery_Player is a MovementMaxSpeedMultiplier x1.6, not friction; the PuddleCluster velocity bands carry no port-consumable scalar, so no slide is invented.
+	var kind: String = "npc" if (body.is_in_group("guards") or body.has_method("play_slip")) else "other"
+	_inside[iid] = {"body": body, "kind": kind, "knockdown_done": false}
+	if not body_exited.is_connected(_on_body_exited):
+		body_exited.connect(_on_body_exited)
+
+
+func _on_body_exited(body: Node) -> void:
+	if body == null:
+		return
+	_inside.erase(body.get_instance_id())
+
+
+func _process(delta: float) -> void:
+	ttl -= delta
+	if ttl <= 0.0:
+		queue_free()
+		return
+	_tick_s += delta
+	while _tick_s >= 0.5:
+		_tick_s -= 0.5
+		_tick_bands(0.5)
+
+
+## Banded ticks: AllCharacters damage 5-25/s across 25-500 cm/s (linear,
+## disabled below 25); NPC knockdown on the authored 2.0 s entry interval.
+func _tick_bands(dt: float) -> void:
+	for iid_v: Variant in _inside.keys():
+		var rec: Dictionary = _inside[iid_v] as Dictionary
+		var body: Node = rec.get("body") as Node
+		if body == null or not is_instance_valid(body):
+			_inside.erase(iid_v)
+			continue
+		var vel: float = 0.0
+		if body is CharacterBody3D:
+			vel = (body as CharacterBody3D).velocity.length()
+		elif body is RigidBody3D:
+			vel = (body as RigidBody3D).linear_velocity.length()
+		var vel_cm: float = vel * 100.0
+		var kind: String = str(rec.get("kind", "other"))
+		if kind == "npc":
+			# NPCsOnly band 0-350 cm/s: damage 5/s + knockdown GE (2 s interval,
+			# enter chance 1.0). Port: knock_out(10.0) once per 2 s entry window
+			# (guard KO early-returns while KO'd, so repeat calls are inert).
+			if vel_cm <= 350.0:
+				if body.has_method("take_damage"):
+					body.call("take_damage", 5.0 * dt)
+				if not bool(rec.get("knockdown_done", false)):
+					rec["knockdown_done"] = true
+					_inside[iid_v] = rec
+					if body.has_method("knock_out"):
+						body.call("knock_out", SLIP_KNOCKDOWN_DURATION)
+					if body.has_method("play_slip"):
+						body.call("play_slip")
+		else:
+			# AllCharacters band 25-500 cm/s: 5-25/s linear, disabled below 25.
+			if vel_cm < 25.0:
+				continue
+			var t: float = clampf((vel_cm - 25.0) / 475.0, 0.0, 1.0)
+			var dps: float = lerpf(5.0, 25.0, t)
+			if body.has_method("take_damage"):
+				body.call("take_damage", dps * dt)
+	# NOTE (documented skip retained): player slippery GE (x1.6) + puddle
+	# health decay from angle/weather are not applied -- no port-consumable
+	# scalar survives the dump for the port's movement model; inventoried
+	# here, never faked.

@@ -83,6 +83,7 @@ func _restore() -> void:
 
 func _reset_run_loot() -> void:
 	GameState.loot_value = 0
+	GameState.gross_ever_collected = 0
 	GameState.loot_collected = 0
 	GameState.loot_goal = 0
 	GameState.loot_needed = 0
@@ -122,6 +123,9 @@ func _make_item(tier: String, value: int, quest: bool = false, name: String = "S
 	var item: Node = LootItemScript.new() as Node
 	item.set("loot_tier", tier)
 	item.set("is_quest_item", quest)
+	# Sprint Wave-3 W2 (audit 07 #15): quest cost follows authored loot_type.
+	if quest:
+		item.set("authored_loot_type", "major")
 	item.set("value", value)
 	item.set("item_name", name)
 	item.set("display_name", name)
@@ -291,7 +295,7 @@ func _check_quest_items(host: Node, problems: Array[String]) -> void:
 	var quest: Node = _make_item("quest", 1000, true, "Vistara Files")
 	var qres: Dictionary = LootInventoryScript.carry(quest, host)
 	_expect(problems, bool(qres.get("ok", false)), "89.44 quest pickup refused")
-	_expect(problems, GameState.carried_slots_used() == 1, "89.45 quest used != 1 slot")
+	_expect(problems, GameState.carried_slots_used() == 3, "89.45 quest (MajorLoot authored type) used != 3 slots (W2)")
 	_expect(problems, LootInventoryScript.prompt_for(quest) == InputGlyphs.prompt("interact", "Take Vistara Files"), "89.46 quest prompt != Take")
 	var deposit: Dictionary = LootStashScript.deposit_all(host, 1)
 	_expect(problems, not bool(deposit.get("ok", false)), "89.47 quest-only stash deposit succeeded")
@@ -299,7 +303,7 @@ func _check_quest_items(host: Node, problems: Array[String]) -> void:
 	_expect(problems, GameState.carried_loot.size() == 1, "89.49 quest item was removed by the stash")
 	_expect(problems, GameState.stashed_loot_value == 0, "89.50 quest item value was stashed")
 	quest.free()
-	print("PASS: 89 quest items (1 slot, Take prompt, never depositable)")
+	print("PASS: 89 quest items (authored-type slot cost, Take prompt, never depositable)")
 
 
 # ------------------------------------------------------------------ stash ---

@@ -91,10 +91,11 @@ func _run() -> void:
 		"gloomy fog compensation clamps at 8x (cool interior wash anchor)")
 	_check(absf(WeatherProfile._clamped_fog_compensation(13.4, false, {"preset": "midnight_clear_thieves_den"}) - 2.0) < 0.0001,
 		"den fog compensation caps at 2x (no blue attic veil)")
+	# Sprint Wave-3 W2 (audit 04 P1): no luminance floor; authored hue verbatim.
 	var haze: Variant = WeatherProfile.fog_haze_color({"sky": {"cloud_color": [0.2549, 0.2627, 0.2784]}})
-	_check(haze is Color and absf((haze as Color).g - 0.05) < 0.006
+	_check(haze is Color and absf((haze as Color).g - 0.2627) < 0.006
 		and absf((haze as Color).r / maxf((haze as Color).g, 0.0001) - 0.2549 / 0.2627) < 0.05,
-		"fog haze keeps the authored hue at the 0.05 floor (got %s)" % str(haze))
+		"fog haze keeps the authored hue at the authored luminance (got %s)" % str(haze))
 
 	print("R1_SCENE %s checks=%d fails=%d" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	_ll.queue_free()

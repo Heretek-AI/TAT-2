@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Extract embedded audio chunks and synthesize fallback SFX.
+"""Extract embedded audio chunks (no synthesized fallback SFX).
 
 Inspects extracted/audio/ (including WwiseSharedAssetLibrary.ubulk, which
 stores Wwise Vorbis-in-WAVE RIFF chunks) and extracts every media chunk
 into extracted/audio/wwise_raw/ for tools/convert_wwise.py to decode.
 
 The embedded Wwise chunks use format tag 0xFFFF (Wwise Vorbis) which Godot
-cannot decode, so this script additionally synthesizes clean fallback
-.wav SFX (stdlib wave+struct+math only) guaranteeing every gameplay tag
-exists as a valid PCM .wav file:
-
-    footstep, blackjack, lockpick, grapple, smoke,
-    fairy, alert, loot, door
+cannot decode directly; tools/convert_wwise.py decodes them to OGG and
+wires the nine gameplay tags (footstep, blackjack, lockpick, grapple,
+smoke, fairy, alert, loot, door) to verified bank clips. Sprint Wave-3 W1
+(audit 01) deleted the synthesized sine/noise fallback WAVs this script
+used to write into the shipped asset tree: invented tones with no UE
+provenance, indistinguishable at runtime from real clips once copied.
 """
 
 import struct
@@ -293,166 +293,6 @@ def copy_loose_audio(out_dir: Path) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Fallback synthesis (stdlib only)
-# ---------------------------------------------------------------------------
-def _noise(i: int, seed: int = 0) -> float:
-    x = math.sin(float(i) * 12.9898 + float(seed) * 78.233) * 43758.5453
-    return (x - math.floor(x)) * 2.0 - 1.0
-
-
-def _write_wav(path: Path, samples: list, sr: int = SAMPLE_RATE) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    frames = b"".join(
-        struct.pack("<h", max(-32768, min(32767, int(round(s * 32767.0)))))
-        for s in samples
-    )
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(sr)
-        w.writeframes(frames)
-
-
-def _sine(phase: float) -> float:
-    return math.sin(phase * math.tau)
-
-
-def synth(tag: str, sr: int = SAMPLE_RATE) -> list:
-    out: list = []
-    if tag == "footstep":
-        n = int(0.18 * sr)
-        lp = 0.0
-        for i in range(n):
-            t = i / sr
-            thud = math.sin(math.tau * 78.0 * t) * math.exp(-t * 24.0) * 0.9
-            lp += 0.25 * (_noise(i, 1) - lp)
-            tap = lp * math.exp(-t * 32.0) * 0.5
-            out.append(thud + tap)
-    elif tag == "blackjack":
-        n = int(0.30 * sr)
-        for i in range(n):
-            t = i / sr
-            body = math.sin(math.tau * 62.0 * t) * math.exp(-t * 14.0)
-            knock = math.sin(math.tau * 185.0 * t) * math.exp(-t * 26.0) * 0.35
-            click = _noise(i, 2) * math.exp(-t * 220.0) * 0.5 if t < 0.02 else 0.0
-            out.append(body + knock + click)
-    elif tag == "lockpick":
-        n = int(0.50 * sr)
-        clicks = [(0.05, 2750.0), (0.22, 3350.0), (0.37, 2950.0)]
-        for i in range(n):
-            t = i / sr
-            s = math.sin(math.tau * 190.0 * t) * math.exp(-t * 8.0) * 0.08
-            for ct, cf in clicks:
-                dt = t - ct
-                if 0.0 <= dt < 0.09:
-                    s += math.sin(math.tau * cf * dt) * math.exp(-dt * 90.0) * 0.7
-                    s += _noise(i, 3) * math.exp(-dt * 260.0) * 0.35
-            out.append(s)
-    elif tag == "grapple":
-        n = int(0.60 * sr)
-        lp = 0.0
-        for i in range(n):
-            t = i / sr
-            swell = math.sin(math.pi * min(1.0, t / 0.42)) ** 1.5
-            lp += (0.05 + 0.25 * (t / 0.60)) * (_noise(i, 4) - lp)
-            s = lp * swell * 1.4
-            dt = t - 0.42
-            if dt >= 0.0:
-                for cf, a in ((820.0, 0.5), (1240.0, 0.35), (2080.0, 0.2)):
-                    s += math.sin(math.tau * cf * dt) * math.exp(-dt * 22.0) * a
-            out.append(s)
-    elif tag == "smoke":
-        n = int(0.70 * sr)
-        lp = 0.0
-        for i in range(n):
-            t = i / sr
-            env = min(1.0, t / 0.15) * math.exp(-max(0.0, t - 0.15) * 3.2)
-            lp += 0.08 * (_noise(i, 5) - lp)
-            puff = lp * env * 1.6
-            puff += math.sin(math.tau * 290.0 * t) * env * 0.05
-            out.append(puff)
-    elif tag == "fairy":
-        notes = (1318.5, 1568.0, 1975.5, 2637.0)
-        n = int(0.90 * sr)
-        for i in range(n):
-            t = i / sr
-            s = 0.0
-            for k, cf in enumerate(notes):
-                dt = t - k * 0.15
-                if dt >= 0.0:
-                    s += (
-                        (
-                            math.sin(math.tau * cf * dt)
-                            + 0.3 * math.sin(math.tau * cf * 2.0 * dt)
-                        )
-                        * math.exp(-dt * 6.0)
-                        * 0.35
-                    )
-            out.append(s)
-    elif tag == "alert":
-        n = int(0.70 * sr)
-        for i in range(n):
-            t = i / sr
-            if t < 0.30:
-                cf, lt = 660.0, t
-            elif t < 0.35:
-                cf, lt = 0.0, 0.0
-            else:
-                cf, lt = 520.0, t - 0.35
-            if cf == 0.0:
-                out.append(0.0)
-                continue
-            edge = min(1.0, lt / 0.008, (0.30 - lt) / 0.008 + 1.0)
-            edge = max(0.0, min(1.0, edge))
-            tone = math.sin(math.tau * cf * lt) * 0.7
-            tone += (1.0 if tone >= 0.0 else -1.0) * 0.12
-            out.append(tone * edge * 0.8)
-    elif tag == "loot":
-        n = int(0.55 * sr)
-        pings = [(0.00, (2950.0, 3690.0)), (0.18, (3300.0, 4150.0))]
-        for i in range(n):
-            t = i / sr
-            s = 0.0
-            for pt, (f1, f2) in pings:
-                dt = t - pt
-                if dt >= 0.0:
-                    s += math.sin(math.tau * f1 * dt) * math.exp(-dt * 10.0) * 0.45
-                    s += math.sin(math.tau * f2 * dt) * math.exp(-dt * 12.0) * 0.30
-                    s += _noise(i, 6) * math.exp(-dt * 60.0) * 0.06
-            out.append(s)
-    elif tag == "door":
-        n = int(0.80 * sr)
-        for i in range(n):
-            t = i / sr
-            sweep = 140.0 - 55.0 * (t / 0.80)
-            vib = 8.0 * math.sin(math.tau * 6.0 * t)
-            hump = math.sin(math.pi * min(1.0, t / 0.62)) ** 1.2
-            creak = math.sin(math.tau * (sweep + vib) * t) * hump * 0.35
-            rub = _noise(i, 7) * hump * 0.10
-            dt = t - 0.60
-            thud = (
-                math.sin(math.tau * 65.0 * dt) * math.exp(-dt * 12.0) * 0.8
-                if dt >= 0.0
-                else 0.0
-            )
-            out.append(creak + rub + thud)
-    else:
-        n = int(0.30 * sr)
-        out = [math.sin(math.tau * 440.0 * (i / sr)) * 0.3 for i in range(n)]
-    peak = max(1e-6, max(abs(s) for s in out))
-    g = 0.89 / peak
-    return [s * g for s in out]
-
-
-def synthesize_fallbacks(out_dir: Path) -> list:
-    made = []
-    for tag in FALLBACK_TAGS:
-        dest = out_dir / f"{tag}.wav"
-        _write_wav(dest, synth(tag))
-        made.append(dest)
-    return made
-
-
 def verify_wav(path: Path) -> bool:
     try:
         with wave.open(str(path), "rb") as w:
@@ -488,18 +328,20 @@ def main() -> int:
         return 2
     loose = copy_loose_audio(OUT_DIR)
     print(f"loose audio files copied: {loose}")
-    made = synthesize_fallbacks(OUT_DIR)
-    bad = [str(p) for p in made if not verify_wav(p)]
-    for p in made:
-        print(
-            f"synth {p.name}: {'OK' if p not in [Path(b) for b in bad] else 'INVALID'}"
-        )
-    if bad:
-        print(f"ERROR: invalid wav files: {bad}")
-        return 1
+    # Sprint Wave-3 W1 (audit 01): the nine synthesized fallback WAVs are
+    # deleted. Extraction only: every gameplay tag resolves through
+    # tools/convert_wwise.py's verified event->clip join or plays silence.
+    # Stale synth files from an older run are pruned so they cannot ship.
+    pruned = 0
+    for tag in FALLBACK_TAGS:
+        stale = OUT_DIR / f"{tag}.wav"
+        if stale.exists():
+            stale.unlink()
+            pruned += 1
     print(
         f"done: {riff_total} wwise chunks extracted ({plug_total} PLUG skipped), "
-        f"{ogg_total} ogg chains, {loose} loose, {len(made)} fallbacks -> {OUT_DIR}"
+        f"{ogg_total} ogg chains, {loose} loose, 0 synthesized fallbacks "
+        f"({pruned} stale pruned) -> {OUT_DIR}"
     )
     return 0
 

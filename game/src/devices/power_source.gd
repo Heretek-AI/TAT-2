@@ -84,13 +84,13 @@ func is_powered() -> bool:
 
 func set_power_state(on: bool, notify: bool = true) -> void:
 	if _is_on == on:
-		if not on and auto_reset_seconds > 0.0 and not broken:
+		if not on and auto_reset_seconds > 0.0:
 			_reset_timer = auto_reset_seconds
 		return
 	_is_on = on
 	if on:
 		_reset_timer = 0.0
-	elif auto_reset_seconds > 0.0 and not broken:
+	elif auto_reset_seconds > 0.0:
 		_reset_timer = auto_reset_seconds
 	if notify:
 		powered.emit(_is_on)
@@ -121,8 +121,13 @@ func take_damage(amount: float, _source: String = "") -> void:
 		return
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
+		# Sprint Wave-3 W2 (audit 06/07 P1 #10): arm the auto-reset BEFORE
+		# marking broken. The old order set broken=true first, and
+		# set_power_state's `if not broken` guard then never armed the
+		# timer -- a broken supply stayed broken forever.
+		if auto_reset_seconds > 0.0:
+			_reset_timer = auto_reset_seconds
 		broken = true
-		_reset_timer = 0.0
 		set_power_state(false)
 
 

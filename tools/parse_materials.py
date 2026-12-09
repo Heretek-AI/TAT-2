@@ -340,8 +340,7 @@ def ue_to_res_png(obj_path: str) -> str:
     if not obj_path or not isinstance(obj_path, str):
         return ""
     clean = obj_path.split(".")[0]
-    if clean.startswith("/Game/"):
-        clean = clean[6:]
+    clean = clean.removeprefix("/Game/")
     # Engine packages live under Engine/Content/... on disk; UE object paths
     # omit Content (e.g. /Engine/EngineMaterials/T_Default_Material_Grid_M).
     if clean.startswith("/Engine/"):
@@ -1184,14 +1183,13 @@ def _stem_fallback_albedo(
     )
     if best_res != "":
         return best_res, "ranked"
-    # 3) Category fallback: material/pkg/parent name mentions Brick/Stone/Wood/etc.
-    hay: str = (mat_name + " " + pkg + " " + parent).lower()
-    for cat, stems in CATEGORY_FALLBACK_STEMS.items():
-        if cat in hay:
-            for cand in stems:
-                if cand in tex_by_stem:
-                    found: str = tex_by_stem[cand]
-                    return found, "category"
+    # 3) Sprint Wave-3 W1 (audit 01): the Tier-3 category guess is DROPPED.
+    # Binding a generic Brick/Stone/Wood texture because the material NAME
+    # contains the word was invented art shipped to the runtime (the audit
+    # censused the family). CATEGORY_FALLBACK_STEMS is kept as documentation
+    # of what used to bind; the function now returns no bind so the material
+    # renders tint-only (or the loader's counted tier-3 flat path) instead of
+    # plausible-wrong art. The category cap gate below stays at 0.
     return "", ""
 
 
@@ -1268,8 +1266,10 @@ def _run(GEN_DIR: Path) -> int:
             loaded = json.loads(index_path.read_text())
             if isinstance(loaded, list):
                 material_index = {str(x).replace("\\", "/") for x in loaded}
-        except Exception:
-            material_index = None
+        except Exception as e:
+            # Sprint Wave-3 W1 (audit 01): a corrupt index must not silently
+            # widen to the legacy name filter. Fail closed.
+            raise SystemExit(f"parse_materials: corrupt materials_index.json: {e}")
     print(
         f"material index: {len(material_index)} packages"
         if material_index is not None
@@ -1277,6 +1277,7 @@ def _run(GEN_DIR: Path) -> int:
     )
 
     raw_mats = {}
+    skipped_corrupt: list[str] = []
     for jf in EX_JSON.rglob("*.json"):
         if material_index is not None:
             if str(jf.relative_to(EX_JSON)).replace("\\", "/") not in material_index:
@@ -1285,12 +1286,23 @@ def _run(GEN_DIR: Path) -> int:
             continue
         try:
             exps = json.loads(jf.read_text())
-        except Exception:
+        except Exception as e:
+            skipped_corrupt.append(f"{jf}: {type(e).__name__}: {e}")
             continue
         if not isinstance(exps, list) or not exps:
             continue
-        exp = exps[0]
-        if exp.get("Type") not in MATERIAL_TYPES:
+        # Sprint Wave-3 W1 (audit 01): select by Type scan, not index 0.
+        # Verified live: 0/2565 indexed dumps have the material export away
+        # from index 0 today; a multi-export dump must not vanish silently.
+        exp = next(
+            (
+                e
+                for e in exps
+                if isinstance(e, dict) and e.get("Type") in MATERIAL_TYPES
+            ),
+            None,
+        )
+        if exp is None:
             continue
         name = jf.stem
         props = exp.get("Properties") or {}
@@ -1922,13 +1934,24 @@ def _run(GEN_DIR: Path) -> int:
 
     src_counts = _Counter(v.get("albedo_source", "none") for v in out.values())
     print(f"albedo_source counts: {dict(sorted(src_counts.items()))}")
-    MAX_CATEGORY_FALLBACK_ALBEDOS = 0  # pinned 2026-11-20: no shipped material needs it
-    n_category = src_counts.get("fallback-category", 0)
-    if n_category > MAX_CATEGORY_FALLBACK_ALBEDOS:
-        raise SystemExit(
-            f"category-fallback albedos grew to {n_category} "
-            f"(cap {MAX_CATEGORY_FALLBACK_ALBEDOS}); new guessing crept in"
-        )
+    # Sprint Wave-3 W1 (audit 01): per-source caps, fail closed on growth.
+    # Tier-3 category is 0 by construction (dropped above). The ranked
+    # tiers are pinned at the 2026-12-09 census (241 ranked / 27 stem-direct,
+    # measured on this checkout) so a re-extract that widens the guess pool
+    # fails here instead of shipping wider invention silently. Lowering a
+    # count (healing a guess into authored/stream) stays legal.
+    MAX_CATEGORY_FALLBACK_ALBEDOS = 0
+    caps = {
+        "fallback-category": MAX_CATEGORY_FALLBACK_ALBEDOS,
+        "fallback-ranked": 241,
+        "fallback-stem-direct": 27,
+    }
+    for src, cap in caps.items():
+        n_src = src_counts.get(src, 0)
+        if n_src > cap:
+            raise SystemExit(
+                f"{src} albedos grew to {n_src} (cap {cap}); new guessing crept in"
+            )
 
     mesh_mats = {}
     mesh_mats_prov: dict = {}
@@ -1936,12 +1959,12 @@ def _run(GEN_DIR: Path) -> int:
     sidecar_fallback = 0
     for mf in EX_ASSETS.rglob("*.materials.json"):
         rel = str(mf.relative_to(EX_ASSETS)).replace(".materials.json", "")
-        if rel.startswith("TAT/Content/"):
-            rel = rel[len("TAT/Content/") :]
+        rel = rel.removeprefix("TAT/Content/")
         ue_mesh = "/Game/" + rel
         try:
             slots = json.loads(mf.read_text())
-        except Exception:
+        except Exception as e:
+            skipped_corrupt.append(f"{mf}: {type(e).__name__}: {e}")
             continue
         sidecar_list = [s for s in slots if isinstance(s, dict)]
         authored_mats: list = [
@@ -2026,20 +2049,25 @@ def _run(GEN_DIR: Path) -> int:
                     continue
                 authored_to_surface[j] = j
                 surface_to_authored[j] = j
-                positional_fallbacks.append({
-                    "surface": j,
-                    "material": resolved[j],
-                    "authored": amat,
-                    "reason": reason,
-                })
+                positional_fallbacks.append(
+                    {
+                        "surface": j,
+                        "material": resolved[j],
+                        "authored": amat,
+                        "reason": reason,
+                    }
+                )
             if positional_fallbacks:
                 prov["positional_material_fallbacks"] = positional_fallbacks
             for i, amat in enumerate(authored_mats):
                 if authored_to_surface[i] == -1:
                     if amat:
                         drop_reason: str = "no_glb_primitive"
-                        if i < len(resolved) and resolved[i] \
-                                and _norm_mat_name(resolved[i]) != _norm_mat_name(amat):
+                        if (
+                            i < len(resolved)
+                            and resolved[i]
+                            and _norm_mat_name(resolved[i]) != _norm_mat_name(amat)
+                        ):
                             drop_reason = "authored_slot_shadowed_by_glb_material"
                         dropped_authored.append(
                             {"slot": i, "material": amat, "reason": drop_reason}
@@ -2146,6 +2174,15 @@ def _run(GEN_DIR: Path) -> int:
     print(
         f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_materials.json'}"
     )
+    # Sprint Wave-3 W1 (audit 01): fail closed on corrupt dumps recorded
+    # above. Output files are already written; the raise is before exit 0
+    # so the run cannot report success with a silently shrunk material set.
+    if skipped_corrupt:
+        listing = "; ".join(skipped_corrupt[:20])
+        raise SystemExit(
+            f"parse_materials: REFUSING to succeed with {len(skipped_corrupt)} "
+            f"corrupt dump(s): {listing}"
+        )
     return 0
 
 

@@ -105,10 +105,19 @@ var escape_markers: Array[Dictionary] = []
 var extracted_players: Array[int] = []
 var loot_collected: int = 0
 var loot_needed: int = 0 # LEGACY compat for loot_changed/snapshots only; the live threshold is loot_goal.
-## Gross authored loot value collected this run. It is the ORIGINAL haul and is
-## monotonically increasing: stashing moves carried entries to stashed_loot_value
-## but never subtracts from this counter (the post-match Original field).
+## Carried haul value (display + objective progress). Stashing moves carried
+## entries to stashed_loot_value; a KO drop subtracts. Sprint Wave-3 W2
+## (audit 07 P1 #14): this counter is NOT the post-match Original -- Original
+## is gross_ever_collected below (KF100 £4,855 -> £0 carried, KF101
+## re-collect must not double-count into Original).
 var loot_value: int = 0
+## Gross ever-collected value this run (post-match Original field).
+## Monotonically increasing: never subtracted by stash or KO drop.
+## Re-collecting a dropped entry ADDS again here is wrong by definition --
+## add_loot only advances it for entries not already counted... see
+## add_loot: the KO drop removes entries from collected history, so a
+## re-collect re-adds the value (matching KF101 gather-after-KO).
+var gross_ever_collected: int = 0
 var loot_goal: int = 0
 ## Carried loot (W7S-S2): one entry per carried item, written by
 ## src/interact/loot_inventory.gd. Slots are 12 (authored
@@ -358,6 +367,7 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	loot_collected = 0
 	loot_needed = 0
 	loot_value = 0
+	gross_ever_collected = 0
 	loot_goal = 0
 	carried_loot = []
 	collected_loot_entries = []
@@ -493,6 +503,8 @@ func drop_carried_loot_for_knockout() -> Dictionary:
 		if entry_v is Dictionary:
 			dropped_value += maxi(int((entry_v as Dictionary).get("value", 0)), 0)
 	carried_loot = []
+	# W2 (audit 07 #14): carried counter drops; gross Original does NOT
+	# (KF100->KF101 re-collect must not shrink Original).
 	loot_value = maxi(loot_value - dropped_value, 0)
 	loot_collected = maxi(loot_collected - dropped.size(), 0)
 	carried_tracking_active = false if carried_loot.is_empty() else carried_tracking_active
@@ -1109,6 +1121,7 @@ func _format_fact_text(text: String, params: Dictionary) -> String:
 func add_loot(amount: int, value: int, is_quest_item: bool = false, objective_id: String = "") -> void:
 	loot_collected += amount
 	loot_value += value
+	gross_ever_collected += maxi(value, 0)
 	var obj_dirty: bool = false
 	var should_emit_complete: bool = false
 	if loot_goal > 0:
@@ -1218,12 +1231,17 @@ func difficulty_curve_x() -> float:
 	return float(difficulty)
 
 
+## Sprint Wave-3 W2 (audit 07): the Ghost 1.25 / Shadow 1.10 stealth
+## multipliers are PORT_DECISION -- no authored row was found for them in
+## the dumps (ST_PostMatch authors only the XP breakdown categories; KF104
+## proves the escape haul arithmetic, not a stealth multiplier). Labelled,
+## never quoted as authored.
 func compute_stealth_bonus_multiplier() -> float:
 	var mult := 1.0
 	if not ever_spotted:
-		mult += 0.25 # Ghost
+		mult += 0.25 # Ghost (PORT_DECISION, see header)
 	elif not ever_chased:
-		mult += 0.10 # Shadow
+		mult += 0.10 # Shadow (PORT_DECISION, see header)
 	return mult
 
 ## Test-isolation helper (issue #209): delegate to GameData.

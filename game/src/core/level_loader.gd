@@ -140,8 +140,8 @@ var _prof_mat_ms: int = 0
 var _prof_shape_ms: int = 0 # ue_path -> { "mesh": Mesh, "shape": Shape3D }
 ## L1/L2 sentinels: corrupt imports (resolved path, failed load) are tracked
 ## separately from missing meshes so a broken GLB never hides in the missing
-## list; substring-guess fallback materials are tiered + counted: tier 2 = guessed texture bind,
-## tier 3 = flat colour. Export
+## list; unknown materials are tier-3 flat + counted (Sprint Wave-3 W1
+## deleted the substring-guess texture chain). Export
 ## gates read these via _finalize (meshes_ok).
 var corrupt_meshes: Array[String] = []
 var corrupt_mesh_count: int = 0
@@ -2127,52 +2127,14 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 			mat.emission_energy_multiplier = 2.2
 	_apply_ue_emissive(mat, info)
 	if alb == null and tint == null:
-		var low: String = ue_mat_path.to_lower()
-		if "brick" in low:
-			var brick_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Brick/T_OldBricksA_D.png")
-			if brick_alb != null:
-				mat.albedo_texture = brick_alb
-			mat.albedo_color = Color(0.45, 0.36, 0.32)
-			mat.roughness = 0.85
-		elif "stone" in low or "cobble" in low:
-			var stone_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Legacy/T_CobbleStoneA_D.png")
-			if stone_alb != null:
-				mat.albedo_texture = stone_alb
-			mat.albedo_color = Color(0.42, 0.41, 0.40)
-			mat.roughness = 0.88
-		elif "dirt" in low or "ground" in low or "mud" in low:
-			var dirt_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtA_D.png")
-			if dirt_alb != null:
-				mat.albedo_texture = dirt_alb
-			mat.albedo_color = Color(0.38, 0.30, 0.22)
-			mat.roughness = 0.92
-		elif ("wood" in low
-				or "plank" in low
-				or "floor" in low
-				or "desk" in low
-				or "trim" in low
-				or "door" in low):
-			var manor_wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Manor/T_ManorWood_D.png")
-			if manor_wood_alb != null:
-				mat.albedo_texture = manor_wood_alb
-			else:
-				var floor_wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Floors/T_WoodFloorA_D.png")
-				if floor_wood_alb != null:
-					mat.albedo_texture = floor_wood_alb
-			mat.albedo_color = Color(0.52, 0.40, 0.30)
-			mat.roughness = 0.72
-		elif "brass" in low or "gold" in low:
-			mat.albedo_color = Color(0.72, 0.56, 0.24)
-			mat.metallic = 0.85
-			mat.roughness = 0.3
-		elif "metal" in low or "iron" in low or "steel" in low:
-			mat.albedo_color = Color(0.24, 0.26, 0.29)
-			mat.metallic = 0.8
-			mat.roughness = 0.42
-		elif "wall" in low:
-			mat.albedo_color = Color(0.26, 0.25, 0.27)
-		else:
-			mat.albedo_color = Color(0.32, 0.30, 0.28)
+		# Sprint Wave-3 W1 (audit 04): the substring-guess chain that bound
+		# brick/stone/wood textures by material-NAME token is deleted. It
+		# shipped invented art indistinguishable from authored binds. An
+		# unknown material now renders as a flat untinted surface, counted
+		# and warned below (tier 3) so the coverage hole is visible in the
+		# census instead of plausible-wrong. The path is still named in the
+		# warning so a capture can attribute it.
+		mat.albedo_color = Color(0.32, 0.30, 0.28)
 	# Emissive-only materials (MI_PowerLight_On, M_DefaultEmissive_*) carry
 	# their authored appearance in the emissive vector, not albedo/tint.
 	# Give them a near-black base so the authored emission reads, and never
@@ -2181,12 +2143,11 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	if alb == null and tint == null and authored_emissive:
 		mat.albedo_color = Color(0.02, 0.02, 0.02, 1.0)
 	if alb == null and tint == null and not authored_emissive:
-		# L2: the substring-guess chain above bound a plausible-but-wrong
-		# texture (tier 2) or a flat color (tier 3) instead of authored data.
-		# The tier rides on the material as metadata and the UE path is
-		# counted + warned, so coverage holes read as wrong-but-rendered
-		# walls no longer pass silently.
-		var fallback_tier: int = 2 if mat.albedo_texture != null else 3
+		# Sprint Wave-3 W1 (audit 04): no texture guess is bound any more, so
+		# every unknown material is tier 3 (flat). The count + warning stay:
+		# a coverage hole reads as a flat surface in the census, never as
+		# plausible-wrong walls.
+		var fallback_tier: int = 3
 		mat.set_meta("tat_fallback_tier", fallback_tier)
 		_note_fallback_material(ue_mat_path, fallback_tier)
 	# L2-03: a material with an authored colour but no albedo map binds that
@@ -4868,6 +4829,24 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if not (a_var is Dictionary):
 			continue
 		var a_rec: Dictionary = a_var as Dictionary
+		# Sprint Wave-3 W2 (audit 03 P1): the four major deco areas
+		# (BP_TestDecoArea_Interactable_C_0..3) live ONLY in actors (36
+		# records); the markers loop below never sees them, so
+		# deco_positions was always empty and the hub fell back to an
+		# invented anchor offset ~3.6 m off the authored C_1. Export the
+		# authored actor anchors (root + DecoPosition arrow share the CDO
+		# relative transform, which the dump authors empty -- the actor
+		# root IS the authored placement). MinorLootPlace records stay
+		# markers-only (their 13 anchors are already exported there).
+		if str(a_rec.get("class", "")) == "BP_TestDecoArea_Interactable_C":
+			var apos_v: Variant = a_rec.get("pos", null)
+			if apos_v is Array and (apos_v as Array).size() >= 3:
+				var ap: Array = apos_v as Array
+				(result["deco_positions"] as Array).append(
+					Vector3(float(ap[0]), float(ap[1]), float(ap[2]))
+				)
+			else:
+				_malformed_transform_count += 1
 		if str(a_rec.get("class", "")).find("TATSafeRoom") < 0:
 			continue
 		var linked_start: String = str(a_rec.get("safe_room_player_start", ""))
@@ -8757,7 +8736,11 @@ func _build_rect_lights(
 		qmat.albedo_color = omni.light_color
 		qmat.emission_enabled = true
 		qmat.emission = omni.light_color
-		qmat.emission_energy_multiplier = 2.0 # L6: keep authored energy; range sync is via visibility fade below
+		# Sprint Wave-3 W2 (audit 04 P1): quad emission energy IS the omni's
+		# mapped energy (single variable). The old literal 2.0 claimed
+		# "authored energy" in its comment but never read the record. L6:
+		# range sync is via visibility fade below.
+		qmat.emission_energy_multiplier = omni.light_energy
 		qmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		qm.material = qmat
 		quad.mesh = qm
@@ -9557,7 +9540,10 @@ func load_sublevels(
 		acc["lights"],
 		parent,
 		light_probe,
-		maxi(effective_budget - int(ctx.get("rect_light_count", 0)) - int(ctx.get("niagara_light_count", 0)), 0),
+		maxi(
+			effective_budget - int(ctx.get("rect_light_count", 0)) - int(ctx.get("niagara_light_count", 0)),
+			0,
+		),
 		ctx,
 		acc["result"]["player_spawns"],
 	)

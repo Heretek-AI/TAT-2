@@ -531,15 +531,17 @@ func _check_escape_banking(problems: Array[String]) -> void:
 ## The escape path is identical for every mode — `record_contract_complete()`
 ## owns the `run_credits_contract()` gate. A Cleanout escape banks the haul
 ## but writes no completion row and no XP (named `cleanout`). A No Contract
-## (free-play, "Contract Inactive") escape banks 0, writes no completion row,
-## but DOES earn the authored getaway/mission/loot XP (KF104-KF105). The run
-## still resolves victory/resolved; only the contract row is withheld.
+## (free-play, "Contract Inactive") escape BANKS the haul (Sprint Wave-3 W2,
+## audit 07 P0, KF104: Total Assets rise by the full haul), writes no
+## completion row, earns no contract reward, but DOES earn the authored
+## getaway/mission/loot XP (KF104-KF105). The run still resolves
+## victory/resolved; only the contract row is withheld.
 func _check_no_credit_escape(problems: Array[String]) -> void:
 	var before_count: int = problems.size()
 	# Staged: stashed 750 + carried 1000 (major), ghost (never spotted) for a
 	# 1.25 stealth multiplier: score 1250, money_taken 2000 either way.
 	_no_credit_case(problems, "cleanout", true, false, "cleanout", 2000, false)
-	_no_credit_case(problems, "free_play", false, true, "credited", 0, true)
+	_no_credit_case(problems, "free_play", false, true, "credited", 2000, true)
 	if problems.size() == before_count:
 		print("PASS: T02-B no-credit escapes bind the mode (haul/no-haul banked, no row, Cleanout zero XP, No Contract credited)")
 

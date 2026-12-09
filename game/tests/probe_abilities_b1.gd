@@ -59,6 +59,9 @@ func _run() -> void:
 	player.call("equip_tool", "dash")
 	await process_frame
 	_check(player.get("equipped_tool") == "dash", "dash tool equips")
+	# Sprint Wave-3 W2 (audit 05): GA_Dash ActivationRequiresMoveInput --
+	# an idle dash refuses. Give the fixture planar velocity (moving dash).
+	player.set("velocity", Vector3(0.0, 0.0, -3.0))
 	player.call("_use_dash")
 	_check(bool(player.get("dash_active")) == true, "dash activates")
 	_check(float(player.get("dash_cooldown")) > 0.0, "dash sets cooldown")
@@ -77,6 +80,7 @@ func _run() -> void:
 		gs2.carried_loot.append({"id": "dummy"})
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
+	player.set("velocity", Vector3(0.0, 0.0, -3.0))
 	player.call("_use_dash")
 	_check(bool(player.get("dash_active")) == true, "dash fires with loot in bag (H1-1)")
 	var b1_prop := Node3D.new()
@@ -84,6 +88,7 @@ func _run() -> void:
 	player.set("carried_prop", b1_prop)
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
+	player.set("velocity", Vector3(0.0, 0.0, -3.0))
 	player.call("_use_dash")
 	_check(bool(player.get("dash_active")) == false, "dash blocked while carrying prop")
 	player.set("carried_prop", null)

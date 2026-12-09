@@ -159,11 +159,12 @@ func _detonate() -> void:
 	if level_ctrl != null and is_instance_valid(level_ctrl) and level_ctrl.has_method("spawn_smoke"):
 		level_ctrl.call("spawn_smoke", global_position, SMOKE_TTL_S)
 	elif parent_node != null and parent_node.is_inside_tree():
-		VfxManager.spawn_smoke_cloud(parent_node, global_position, Vector3(2.5, 2.0, 2.5), SMOKE_TTL_S)
-	var nb: Node = get_node_or_null("/root/NoiseBus")
-	if nb != null and nb.has_method("emit_noise"):
-		var src: Node = thrower if (thrower != null and is_instance_valid(thrower)) else self
-		nb.call("emit_noise", global_position, 7.0, src, "smoke")
+		# Sprint Wave-3 W2 (audit 06/appendix): authored BoxExtent (250,250,200) cm
+		# = half (2.5, 2.5, 2.0) m. The old (2.5,2.0,2.5) was transposed.
+		VfxManager.spawn_smoke_cloud(parent_node, global_position, Vector3(2.5, 2.5, 2.0), SMOKE_TTL_S)
+	# Sprint Wave-3 W2 (audit 06/appendix 6b): authored smoke is SILENT --
+	# the invented 7 m detonation noise is deleted. Perception effect is
+	# the vision-blocking cloud + Status.InSmoke, not an acoustic stimulus.
 	# S18: sustained pressurized hiss layer over the detonation pop. W5D: the
 	# pin is an Alive_Loop; give it the cloud's TTL so the handle ends with the
 	# smoke instead of hissing forever.

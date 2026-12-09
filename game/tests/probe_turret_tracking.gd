@@ -40,10 +40,12 @@ const DEVICES_JSON := "res://data/generated/gameplay/devices_runtime.json"
 const TURRET_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1"
 const SWEEP_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1"
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
-# Swarm #37: idle bulb = authored MI_TurretBulb EmissiveTint 866F4A (amber),
-# not the spot's cool D1E4FF.
-const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
-const SPOTTED_COLOR := Color(0.95, 0.14, 0.14) # SecurityTurret.ALERT_COLOR (#337)
+# Sprint Wave-3 W2 (audit 06 + appendix RE): authored UpdateLightColor --
+# Normal idle (0.479,0.379,0.265) steady; Triggered red (0.961,0.153,0.145)
+# flickering BINARY at 0.1 s (EmissiveStrength 1.0/0.0). The old idle
+# 866F4A + steady crimson pins are REFUTED by the bytecode.
+const LAMP_IDLE_COLOR := Color(0.479167, 0.378829, 0.26454)
+const SPOTTED_COLOR := Color(0.960784, 0.152941, 0.145098)
 
 var _fails: int = 0
 var _checks: int = 0
@@ -158,7 +160,7 @@ func _run() -> void:
 			and lamp_mat != null
 			and lamp_mat.albedo_color.is_equal_approx(LAMP_IDLE_COLOR)
 		),
-		"lamp idle authored amber 866F4A lamp=%s" % str(lamp != null)
+		"lamp idle authored Normal colour lamp=%s" % str(lamp != null)
 	)
 	# Swarm #41: authored TURN OFF interact (prompt follows is_on state).
 	var turnoff_ok: bool = turret.has_method("interact") and turret.has_method("get_interact_prompt")
@@ -198,8 +200,12 @@ func _run() -> void:
 	# 7. Sustained detection raises the alarm: lamp goes crimson.
 	turret.call("tick", 1.5)
 	var alarm_ok: bool = bool(turret.get("alarm_raised"))
+	# W2: alarmed lamp is Triggered red; energy is the authored BINARY
+	# toggle (0.0 or 1.0 at the sample instant), never a steady scalar.
 	var lamp_spotted_ok: bool = (
 		lamp_mat != null and lamp_mat.albedo_color.is_equal_approx(SPOTTED_COLOR)
+		and (is_equal_approx(lamp_mat.emission_energy_multiplier, 0.0)
+			or is_equal_approx(lamp_mat.emission_energy_multiplier, 1.0))
 	)
 	_check(
 		alarm_ok and lamp_spotted_ok,

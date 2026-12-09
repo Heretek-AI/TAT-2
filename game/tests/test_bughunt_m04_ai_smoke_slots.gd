@@ -9,8 +9,9 @@ extends SceneTree
 ##      pocket dict carries a synthetic value.
 ##   3. #363: get_tool_slots includes slot 5 ("dash") active when equipped,
 ##      in sync with the tool_5 equip binding.
-##   4. #364: a smoke bomb throw emits the 7 m "smoke" noise exactly once
-##      (at detonation, not again at throw), and active smoke occludes
+##   4. #364 (W2 corrected): authored smoke is SILENT (appendix 6b: zero
+##      noise calls); the invented 7 m detonation noise is deleted, and
+##      active smoke occludes
 ##      SecurityTurret.can_see and CivilianNPC._can_see.
 ##   5. #365: drop_carried_prop never lands past a wall between the player
 ##      and the carry anchor; _use_dash boosts horizontal XZ only (velocity.y
@@ -271,9 +272,12 @@ func _test_364_smoke() -> void:
 		"#364 no smoke projectile under arena")
 	if projectile != null:
 		projectile.call("_detonate")
-	_check(_smoke_noise_count == 1,
-		"#364 exactly one 7 m smoke noise across throw+detonation",
-		"#364 smoke noises throw=%d total=%d (want total=1)" % [throw_count, _smoke_noise_count])
+	# Sprint Wave-3 W2 (audit 06/appendix 6b): authored smoke is SILENT
+	# (zero noise calls in the authored BPs). The invented 7 m detonation
+	# noise is deleted; pin silence across throw+detonation.
+	_check(_smoke_noise_count == 0,
+		"#364 authored smoke is silent (no detonation noise)",
+		"#364 smoke noises throw=%d total=%d (want total=0)" % [throw_count, _smoke_noise_count])
 	if listening:
 		noise_bus.disconnect("noise_record_emitted", _on_noise_record)
 	arena.free()

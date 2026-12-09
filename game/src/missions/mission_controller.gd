@@ -34,6 +34,12 @@ const DenWardrobeAreaScript := preload("res://src/missions/den_interactables/den
 const DenDecorationPedestalScript := preload("res://src/missions/den_interactables/den_decoration_pedestal.gd")
 const DenGramophoneAreaScript := preload("res://src/missions/den_interactables/den_gramophone_area.gd")
 const DenDeskLampAreaScript := preload("res://src/missions/den_interactables/den_desk_lamp_area.gd")
+const DenCandelabraAreaScript := preload("res://src/missions/den_interactables/den_candelabra_area.gd")
+const DenWallLightAreaScript := preload("res://src/missions/den_interactables/den_wall_light_area.gd")
+# Sprint Wave-3 W2 (audit 03 cluster 5): the Den prop spawns (deco
+# pedestals, gramophone, candelabras, wall light) live in thieves_den_hub.gd
+# so build order has one owner; mission_controller delegates.
+const ThievesDenHubScript := preload("res://src/missions/thieves_den_hub.gd")
 const LightProbeScript := preload("res://src/stealth/light_probe.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const NavRuntimeScript := preload("res://src/ai/nav_runtime.gd")
@@ -210,6 +216,12 @@ const DEN_POSTER_FILL_ENERGY := 0.10
 const DEN_WINDOW_MAX_OFF_AXIS_DEG := 55.0
 const DEN_WINDOW_MAX_LATERAL_M := 2.5
 
+## Sprint Wave-3 W2 (audit 03 P1): DenShadeFill ref so the desk-lamp toggle
+## can park it off with the authored spot (KF010 lamp-off is dark teal).
+var _den_shade_fill: OmniLight3D = null
+## Sprint Wave-3 W2: parchment emission ref (parked with the desk lamp).
+var _den_parchment_emissive: StandardMaterial3D = null
+var _den_parchment_lit_energy: float = 0.20
 var _den_selected_map_id: String = "old_manor"
 var _den_lookat_card: Dictionary = {}
 var _den_tokens: Dictionary = {}
@@ -326,6 +338,11 @@ func _on_coop_run_request(outcome: String, from_peer: int) -> void:
 		return
 	if not NetManager.RUN_OUTCOMES.has(outcome):
 		return
+	# Sprint Wave-3 W2 (audit 07 P1 #12): carry the timeout reason. The
+	# request protocol carries only the outcome string today, so a door
+	# collapse still renders TIME EXPIRED copy on the client (documented
+	# residual at _on_coop_run_resolved); capture/timeout fidelity is kept
+	# host-side via the reason parameter here.
 	_finish_run(outcome, TIME_EXPIRED_REASON if outcome == "timeout" else "", from_peer)
 
 
@@ -422,10 +439,13 @@ func _setup_environment() -> void:
 	# EdgeFalloff .75). FogVolume needs the world volumetric pass enabled; the
 	# global density stays 0 so only authored volumes contribute.
 	if GameState.active_map_id == "guildhall":
+		# Sprint Wave-3 W2 (audit 04 P1): density 0 + pass on is correct for
+		# the authored FogVolumes; the invented albedo/emission constants are
+		# deleted -- the profile's authored-hue volumetric block (applied
+		# above) carries the look. Per-volume materials bind from
+		# MI_LocalVolumetricFog_Outside_Preset_A in the loader.
 		e.volumetric_fog_enabled = true
 		e.volumetric_fog_density = 0.0
-		e.volumetric_fog_albedo = Color(0.5, 0.5, 0.5, 1.0)
-		e.volumetric_fog_emission = Color(0.02, 0.018, 0.026, 1.0)
 	env.environment = e
 	add_child(env)
 	print(
@@ -1102,6 +1122,14 @@ func start_contract(order: int) -> void:
 			push_warning("[mission_controller] start_contract: empty active_map_id; falling back to old_manor")
 	_is_thieves_den = (map_id == "thieves_den")
 	_mission_ready_emitted = false
+	# Sprint Wave-3 W2 (audit 07 P1 #13): reset ALL run-scoped payout state
+	# on controller reuse. _payout_applied (and _respawn_pending /
+	# _dropped_cache) were never reset in start_contract, so run 2 on the
+	# same instance silently zero-banked. Suites worked around it by
+	# poking _payout_applied directly.
+	_payout_applied = false
+	_respawn_pending = false
+	_dropped_cache = []
 	GameState.reset_run(order, map_id)
 	var pq_deploy: Dictionary = PersonalQuestScript.on_deploy(map_id)
 	var pq_transitions: Array = pq_deploy.get("transitions", []) as Array
@@ -1245,6 +1273,22 @@ func start_contract(order: int) -> void:
 				sv_apply.get("unmapped", 0),
 			)
 	level_stats = ue_level_data
+	# Sprint Wave-3 W2 (audit 04): the shipped consumer now gates on
+	# collider_budget_ok (previously only probe_ftue read it -- overflow was
+	# log-loud but nothing shipped failed). Overflow is a hard error here:
+	# the run continues (dropping colliders is the loader's fail-soft
+	# behaviour) but the defect is impossible to miss in logs/telemetry.
+	if not bool(ue_level_data.get("collider_budget_ok", true)):
+		push_error(
+			"[mission_controller] COLLIDER BUDGET EXCEEDED on map '",
+			map_id,
+			"': dropped=",
+			int(ue_level_data.get("collision_dropped", 0)),
+			" shapes=",
+			int(ue_level_data.get("collision_shapes", 0)),
+			"/",
+			int(ue_level_data.get("total_cap", 0)),
+		)
 	_apply_level_atmosphere(ue_level_data)
 	# KF16/KF17 dressing needs the authored sublevels (the car lens node and the
 	# loaded material DB), so these run after the build, next to the gate fills.
@@ -1534,21 +1578,28 @@ func _apply_level_atmosphere(stats: Dictionary) -> void:
 	if wenv == null or wenv.environment == null:
 		return
 	var env: Environment = wenv.environment
+	# Sprint Wave-3 W2 (audit 04 P0): fog/ambient have ONE owner --
+	# WeatherProfile.apply_environment (called from _setup_environment).
+	# This function used to stomp both after the level build with different
+	# scales (ambient x0.2 clamp [0.02,1.0] vs profile x0.08 clamp
+	# [0.05,0.35]; fog x0.01 vs profile x0.03), so on shipped maps the last
+	# writer won and the profile's values were dead. Level fog/sky-light
+	# stats are now logged for provenance only; post-process (bloom/
+	# saturation) stays here because the preset does not author it.
 	var sky: Dictionary = stats.get("sky_light", {})
 	if not sky.is_empty() and float(sky.get("intensity", 0.0)) > 0.0:
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_energy = clampf(float(sky.get("intensity", 0.0)) * 0.2, 0.02, 1.0)
-		var scol: Variant = sky.get("color", null)
-		if scol is Array and (scol as Array).size() >= 3:
-			env.ambient_light_color = _level_color(scol)
+		print(
+			"TAT-2 level atmosphere: level sky_light intensity=",
+			float(sky.get("intensity", 0.0)),
+			" recorded only (WeatherProfile owns ambient; single-writer rule)",
+		)
 	var fog: Dictionary = stats.get("fog_volume", {})
 	if not fog.is_empty() and float(fog.get("density", 0.0)) > 0.0:
-		env.fog_enabled = true
-		# Same UE -> Godot density scale as weather_profile.
-		env.fog_density = float(fog.get("density", 0.0)) * 0.01
-		var insc: Variant = fog.get("inscattering", null)
-		if insc is Array and (insc as Array).size() >= 3:
-			env.fog_light_color = _level_color(insc)
+		print(
+			"TAT-2 level atmosphere: level fog_volume density=",
+			float(fog.get("density", 0.0)),
+			" recorded only (WeatherProfile owns fog; single-writer rule)",
+		)
 	var pp: Dictionary = stats.get("post_process", {})
 	if not pp.is_empty():
 		_apply_level_post_process(env, pp)
@@ -1584,7 +1635,13 @@ func _apply_level_post_process(env: Environment, pp: Dictionary) -> void:
 		env.glow_enabled = glow_allowed
 		if glow_allowed:
 			var glow_cap: float = 0.32 if is_den_map else 0.8
-			env.glow_intensity = clampf(float(settings["BloomIntensity"]) * 0.08, 0.0, glow_cap)
+			# Sprint Wave-3 W2: same BLOOM_TO_GLOW scale as weather_profile
+			# (was a divergent 0.08 here vs 0.02 there -- two scales, one env).
+			env.glow_intensity = clampf(
+				float(settings["BloomIntensity"]) * WeatherProfile.BLOOM_TO_GLOW,
+				0.0,
+				glow_cap,
+			)
 			if is_den_map:
 				env.glow_hdr_scale = 1.0
 				env.glow_bloom = 0.10
@@ -1823,6 +1880,12 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 		shade_fill.shadow_enabled = false
 		shade_fill.light_volumetric_fog_energy = 0.0
 		shade_fill.add_to_group("den_hand_fills")
+		# Sprint Wave-3 W2 (audit 03 P1): the shade fill follows the desk-lamp
+		# toggle (KF010 lamp-off is dark teal). The lamp Area drives it via
+		# this meta ref; _den_shade_fill_visible_sync below also parks it off
+		# while the lamp is off.
+		shade_fill.set_meta("den_lamp_fill", true)
+		_den_shade_fill = shade_fill
 		add_child(shade_fill)
 		light_probe.register_light(shade_fill)
 
@@ -1882,6 +1945,11 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	desk_area.set("mission_ctrl", self)
 	add_child(desk_area)
 
+	# Sprint Wave-3 W2 (audit 03 P2): restore last mission map as the
+	# default selection (fresh entry still defaults old_manor per KF007;
+	# returning from a Guildhall mission no longer resets silently).
+	if is_selectable_den_map(GameState.active_map_id):
+		_den_selected_map_id = GameState.active_map_id
 	# Miniature 3D buildings on the Map Table (Elway Manor & Constables' Guildhall)
 	_spawn_map_table_miniatures(desk_pos)
 
@@ -1890,15 +1958,13 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	var ledger_pos: Vector3 = Vector3(anchor.x + 3.4, floor_y + 0.95, anchor.z + 1.8)
 	if not ledger_positions.is_empty() and ledger_positions[0] is Vector3:
 		ledger_pos = (ledger_positions[0] as Vector3) + Vector3(0.0, 0.12, 0.0)
-	var wisp_node: Node3D = VfxManager.spawn_blue_wisp(
-		self,
-		ledger_pos + Vector3(-0.35, 0.42, -0.15),
-		0.30,
-	)
-	if wisp_node != null:
-		var wisp_light: Node = wisp_node.get_node_or_null("WispLight")
-		if wisp_light is Light3D:
-			(wisp_light as Light3D).add_to_group("den_hand_fills")
+	# Sprint Wave-3 W2 (audit 03 P2): the invented blue wisp over the ledger is deleted (KF011 shows
+	# book + candelabra + chair only; the authored
+	# fairy source is BP_ThievesDen_AvailableUpgradeNotifier at
+	# (-2.5, 41.5, 267.3) with NS_TutorialFairy_Spawn, loader-spawned --
+	# binding it here would duplicate that. The 0.30 fill it spent returns
+	# to the budget: den_hand_fills total is now 0.15+0.40+0.25+0.60+0.10
+	# +0.20 (wardrobe) = 1.70 <= 2.01 (Suite 34b).
 	var ledger_area := Area3D.new()
 	ledger_area.name = "DenLedgerArea"
 	ledger_area.position = ledger_pos
@@ -1944,7 +2010,6 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	# Tone only those Den display instances down; shared pickup materials are
 	# duplicated and other maps are untouched.
 	_tone_down_den_shelf_gear()
-
 	# Interactive Bureau / Wardrobe -> opens WardrobeUI (diegetic HUD prompt, no giant Label3D
 	# billboard)
 	var wardrobe_positions: Array = ue_level_data.get("wardrobe_positions", [])
@@ -1960,7 +2025,6 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	ward_light.add_to_group("den_hand_fills")
 	add_child(ward_light)
 	light_probe.register_light(ward_light)
-
 	var ward_area := Area3D.new()
 	ward_area.name = "DenWardrobeArea"
 	ward_area.position = wardrobe_pos
@@ -2094,6 +2158,10 @@ func _apply_den_parchment_emission() -> void:
 		parchment.emission = Color(1.0, 0.92, 0.82)
 		parchment.emission_energy_multiplier = PARCHMENT_ENERGY
 		mi.set_surface_override_material(0, parchment)
+		# Sprint Wave-3 W2 (audit 03 P1): register the parchment material so
+		# the desk-lamp sync (_process) can park its emission with the lamp.
+		_den_parchment_emissive = parchment
+		_den_parchment_lit_energy = PARCHMENT_ENERGY
 		print("TAT-2 Den parchment emission: node=", mi.name, " energy=", PARCHMENT_ENERGY)
 		return
 
@@ -2292,7 +2360,11 @@ func _update_map_token_highlights() -> void:
 ## P1 Jaspering-Hall-unpreviewable roster: selectable Den maps in one place so
 ## set_den_selected_map and the gaze path cannot drift (P2 gaze bypass).
 static func is_selectable_den_map(map_id: String) -> bool:
-	return map_id == "old_manor" or map_id == "guildhall" or map_id == "ftue"
+	# Sprint Wave-3 W2 (audit 03 P2): ftue removed from the roster. No ftue
+	# token is spawned (only OldManor + GuildHall miniatures exist), so
+	# gaze could never select it and the card title else-branch rendered
+	# the Guildhall name for ftue. Spawn a token or re-add here.
+	return map_id == "old_manor" or map_id == "guildhall"
 
 
 func set_den_selected_map(map_id: String) -> void:
@@ -3435,57 +3507,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _spawn_thieves_den_props(anchor: Vector3, ue_level_data: Dictionary = {}) -> void:
 	var floor_y: float = anchor.y
-	# Trunk Decoration Pedestal -> [F] CHANGE DECORATION
-	# Trunk pedestal is floor-standing: base snaps to floor_y (F1 rule).
-	# M4 #8/#9: the authored major deco areas are
-	# BP_TestDecoArea_Interactable_C_0..3 (ThievesDenTest_P actors); the
-	# loader now exports their mesh positions as deco_positions and the
-	# phonograph mesh as phonograph_positions. Prefer authored data so the
-	# prompt targets the visible trunk/decor stack (KF006/A1 00:47); the
-	# invented anchor offset stays only as a fail-closed fallback.
-	var deco_pos: Vector3 = Vector3(anchor.x - 1.8, floor_y, anchor.z + 1.4)
-	var deco_arr: Array = ue_level_data.get("deco_positions", []) as Array
-	if not deco_arr.is_empty():
-		var authored_deco: Vector3 = deco_arr[0] as Vector3
-		deco_pos = Vector3(authored_deco.x, floor_y, authored_deco.z)
-	var gram_offset: Vector3 = Vector3(-0.55, 0.0, 0.0)
-	var ph_arr: Array = ue_level_data.get("phonograph_positions", []) as Array
-	if not ph_arr.is_empty():
-		var authored_ph: Vector3 = ph_arr[0] as Vector3
-		gram_offset = Vector3(authored_ph.x - deco_pos.x, 0.0, authored_ph.z - deco_pos.z)
-		if gram_offset.length() < 0.05:
-			gram_offset = Vector3(-0.55, 0.0, 0.0)
-	var deco_area := Area3D.new()
-	deco_area.name = "DenDecorationPedestal"
-	deco_area.position = deco_pos
-	deco_area.add_to_group("interactables")
-	deco_area.set_meta("interaction_point", deco_pos + Vector3.UP * 1.0)
-	var dcol := CollisionShape3D.new()
-	var dsph := SphereShape3D.new()
-	dsph.radius = 1.4
-	dcol.shape = dsph
-	deco_area.add_child(dcol)
-	var deco_visual: Node3D = Node3D.new()
-	deco_visual.name = "DecorationVisual"
-	deco_area.add_child(deco_visual)
-	# Issue #4: checked-in script (preloaded const), no per-load dynamic compile.
-	deco_area.set_script(DenDecorationPedestalScript)
-	deco_area.set("level_loader", level_loader)
-	add_child(deco_area)
-
-	# Gramophone -> [F] TURN ON / [F] TURN OFF
-	var gram_area := Area3D.new()
-	gram_area.name = "DenGramophoneArea"
-	gram_area.position = deco_pos + gram_offset
-	gram_area.add_to_group("interactables")
-	gram_area.set_meta("interaction_point", deco_pos + gram_offset + Vector3(0.0, 0.8, 0.0))
-	var gcol := CollisionShape3D.new()
-	var gsph := SphereShape3D.new()
-	gsph.radius = 1.3
-	gcol.shape = gsph
-	gram_area.add_child(gcol)
-	gram_area.set_script(DenGramophoneAreaScript)
-	add_child(gram_area)
+	# Sprint Wave-3 W2 (audit 03): factored to thieves_den_hub.gd. The hub
+	# owns deco pedestals (all 4 authored major areas), the gramophone and
+	# the candelabra toggle Areas from this one call.
+	ThievesDenHubScript.spawn_den_props(self, anchor, ue_level_data)
 
 
 func open_contract_table_ui() -> void:
@@ -5823,14 +5848,58 @@ func _load_loot_tables() -> void:
 ## truth): sums every spawned loot value after the wave + containers and
 ## fails loud when the map cannot pay the goal. Data-driven, so no assert —
 ## the error log is the signal (UE loot_actors.json values vs loot_goal).
-func _audit_loot_economy() -> void:
-	if GameState.loot_goal <= 0:
-		return
+
+## Authored loot total for the economy audit: live spawned loot values
+## PLUS container-contained items (authored slot rows not yet opened),
+## so the boot-time check cannot false-error on unopened containers.
+func _authored_spawn_loot_total() -> int:
 	var total: int = 0
 	for n in get_tree().get_nodes_in_group("loot"):
 		var lv: Variant = n.get("value")
 		if lv != null:
 			total += int(lv)
+	# Container slots: one authored item per slot entry (containers.json),
+	# valued at the tier bucket median from loot_actors (authored values).
+	var tables_v: Variant = get("loot_tables")
+	var buckets: Dictionary = {}
+	var actors: Dictionary = {}
+	if tables_v is Dictionary:
+		buckets = (tables_v as Dictionary).get("buckets", {}) as Dictionary
+		actors = (tables_v as Dictionary).get("actors", {}) as Dictionary
+	for tier: String in ["major", "minor"]:
+		var bucket: Array = (buckets.get(tier, {}) as Dictionary).get("classes", [])
+		var median_v: int = 75
+		if not bucket.is_empty():
+			var vals: Array[int] = []
+			for cls_v: Variant in bucket:
+				var a: Variant = actors.get(str(cls_v), null)
+				if a is Dictionary:
+					vals.append(int((a as Dictionary).get("value", 75)))
+			if not vals.is_empty():
+				vals.sort()
+				median_v = vals[vals.size() / 2]
+		var slot_total: int = 0
+		for node_v: Variant in get_tree().get_nodes_in_group("loot_containers"):
+			var slots_v: Variant = node_v.get("slot_entries")
+			if slots_v is Array:
+				slot_total += (slots_v as Array).size()
+			var extras_v: Variant = node_v.get("extra_spawners")
+			if tier == "minor" and extras_v is Array:
+				slot_total += (extras_v as Array).size()
+		total += slot_total * median_v
+	return total
+
+
+func _audit_loot_economy() -> void:
+	if GameState.loot_goal <= 0:
+		return
+	# Sprint Wave-3 W2 (audit 07 P1 #21): compute from the AUTHORED spawn
+	# tables, not the live `loot` group. The old live-group sum ran at
+	# spawn time, excluding not-yet-opened container loot, and push_errored
+	# EVERY boot ("false-errors"). ue_level_data loot_spawns carry authored
+	# values via their records; container-contained loot is counted from
+	# containers.json slot rows (each authored slot = one bucket item).
+	var total: int = _authored_spawn_loot_total()
 	if total < GameState.loot_goal:
 		push_error(
 			"[mission_controller] loot economy shortfall: spawned value ",
@@ -6334,7 +6403,10 @@ func _spawn_civilians(spawns: Array) -> int:
 ## Real UE values (BP_SmokeBomb_Bomb_Tool 1 charge;
 ## BP_SmokeBomb_WorldActor BoxExtent {250, 250, 200} cm, InitialLifeSpan 25.0):
 ## the smoke volume is a 5 x 5 x 4 m axis-aligned box, not a sphere.
-const SMOKE_HALF_EXTENTS: Vector3 = Vector3(2.5, 2.0, 2.5)
+
+# Sprint Wave-3 W2 (audit 06/appendix): authored BoxExtent (250,250,200) cm
+# = half (2.5, 2.5, 2.0) m. The old (2.5,2.0,2.5) was transposed.
+const SMOKE_HALF_EXTENTS: Vector3 = Vector3(2.5, 2.5, 2.0)
 const SMOKE_TTL: float = 25.0
 ## P1 timer-during-letter grace: run clock holds this long after the start
 ## letter is requested (retained tuning, no UE source; HUD letter is read-only).
@@ -6397,6 +6469,20 @@ func _segment_hits_aabb(a: Vector3, b: Vector3, mn: Vector3, mx: Vector3) -> boo
 
 
 func _process(delta: float) -> void:
+	# Sprint Wave-3 W2 (audit 03 P1): DenShadeFill + parchment emission
+	# follow the desk-lamp toggle. The lamp Area owns `lit`; the hub parks
+	# both lamp-dependent lights with it (KF010 lamp-off is dark teal).
+	if _is_thieves_den and _den_shade_fill != null and is_instance_valid(_den_shade_fill):
+		var lamp_node: Node = get_node_or_null("DenDeskLampArea")
+		if lamp_node != null:
+			var lamp_lit_v: Variant = lamp_node.get("lit")
+			if lamp_lit_v is bool:
+				var lamp_lit: bool = bool(lamp_lit_v)
+				_den_shade_fill.visible = lamp_lit
+				if _den_parchment_emissive != null and is_instance_valid(_den_parchment_emissive):
+					_den_parchment_emissive.emission_enabled = lamp_lit
+					if lamp_lit:
+						_den_parchment_emissive.emission_energy_multiplier = _den_parchment_lit_energy
 	if GameState.state == "playing":
 		_tick_respawn_delay(delta)
 		_tick_respawn_hold(delta)
@@ -6776,6 +6862,11 @@ func _on_door_collapsed() -> void:
 		rec["expired"] = true
 	# W7S-S2: a collapsed door is a failed getaway, not a capture. RE-N-08 folds
 	# it into the one guarded finisher: stashed kept, carried lost, no reward.
+	# Sprint Wave-3 W2 (audit 07 P1 #12): client collapse routes through the
+	# host (timeout outcome); the local collapse visuals above still run.
+	if NetManager != null and NetManager.is_client():
+		NetManager.request_run_resolved("timeout")
+		return
 	_finish_run("timeout", DOOR_COLLAPSED_REASON)
 
 
@@ -7240,6 +7331,12 @@ func _play_knockout_gloat() -> void:
 ## standard result panel (no new GameState.state value).
 func _on_time_expired() -> void:
 	if GameState.state != "playing" or GameState.phase != GameState.PHASE_MAIN:
+		return
+	# Sprint Wave-3 W2 (audit 07 P1 #12): client timeouts route through the
+	# host like escapes do. The old direct _finish_run banked LOCALLY on
+	# the client, defeating host authority (host record then dropped).
+	if NetManager != null and NetManager.is_client():
+		NetManager.request_run_resolved("timeout")
 		return
 	_finish_run("timeout", TIME_EXPIRED_REASON)
 

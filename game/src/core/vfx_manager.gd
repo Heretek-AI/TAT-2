@@ -71,7 +71,7 @@ static var vfx_requests: Array = []
 static func spawn_smoke_cloud(
 	parent: Node,
 	pos: Vector3,
-	half_extents: Vector3 = Vector3(2.5, 2.0, 2.5),
+	half_extents: Vector3 = Vector3(2.5, 2.5, 2.0), # authored (250,250,200)cm half; was transposed
 	ttl: float = 25.0,
 ) -> Node3D:
 	var plume: Node3D = spawn_smoke_plume(parent, pos, half_extents, ttl)
@@ -944,7 +944,7 @@ static func set_prop_highlight(target: Node, enabled: bool) -> void:
 static func spawn_smoke_plume(
 	parent: Node,
 	pos: Vector3,
-	half_extents: Vector3 = Vector3(2.5, 2.0, 2.5),
+	half_extents: Vector3 = Vector3(2.5, 2.5, 2.0), # authored (250,250,200)cm half; was transposed
 	ttl: float = 25.0,
 ) -> Node3D:
 	const IGNITION_FLASH_ENERGY_CAP := 0.65

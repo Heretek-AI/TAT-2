@@ -261,6 +261,9 @@ func _run() -> void:
 	player.connect("tool_equipped", func(tid: String, slot_idx: int) -> void:
 		equipped_events.append([tid, slot_idx])
 	)
+	# Sprint Wave-3 W2 (audit 05): Vistara is a toggle overlay (Ability_17),
+	# not an equipped slot. equip_tool("vistara_diamond") toggles vision and
+	# leaves equipped_tool on zipwire; the slot-4 seat reports active.
 	player.call("equip_tool", "vistara_diamond")
 	var tv_on_vistara: bool = player.call("is_thief_vision_active") == true
 	var eq_vistara: String = str(player.call("get_equipped_tool"))
@@ -275,9 +278,10 @@ func _run() -> void:
 	var reticle_ok: bool = str(reticle.get("mode", "")) == "vistara_diamond" \
 		and reticle.has("target_valid") and reticle.has("crank_progress") \
 		and reticle.has("crank_active") and reticle.get("hints") is Array
-	player.call("equip_tool", "zipwire")
+	player.call("equip_tool", "vistara_diamond")
 	var tv_off_after: bool = player.call("is_thief_vision_active") == false
-	_check(tv_on_vistara and eq_vistara == "vistara_diamond" and slots_ok and reticle_ok and tv_off_after and equipped_events.size() >= 2,
+	player.call("equip_tool", "zipwire")
+	_check(tv_on_vistara and eq_vistara == "smoke_bomb" and slots_ok and reticle_ok and tv_off_after and equipped_events.size() >= 2,
 		"M2.4 Equip state machine, Vistara Diamond ThiefVision & HUD Interface Contract verified",
 		"M2.4 Equip/contract failed: tv_on=" + str(tv_on_vistara) + " eq=" + eq_vistara + " slots=" + str(slots_ok) + " ret=" + str(reticle_ok) + " tv_off=" + str(tv_off_after))
 
@@ -301,6 +305,7 @@ func _run() -> void:
 	# Crank test: partial cranks grant nothing (GA_Hotwire_Crank full-crank
 	# reward only); a full 6.0s crank clears cooldown and restores +1 charge.
 	player.set("ability_cooldown", 5.0)
+	player.set("wire_cooldown", 5.0)
 	var ch_before: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	player.test_begin_wire_crank()
 	player.test_tick_wire_crank(1.0, true)
@@ -308,17 +313,18 @@ func _run() -> void:
 	var crank_ret: Dictionary = player.call("get_active_reticle_state") as Dictionary
 	var crank_active_ok: bool = crank_ret.get("crank_active", false) == true and crank_prog_mid > 0.1
 	player.test_end_wire_crank()
-	var cd_unchanged: bool = is_equal_approx(float(player.get("ability_cooldown")), 5.0)
+	var cd_unchanged: bool = is_equal_approx(float(player.get("wire_cooldown")), 5.0) and is_equal_approx(float(player.get("ability_cooldown")), 5.0)
 	player.test_begin_wire_crank()
 	player.test_tick_wire_crank(6.1, true)
 	var ch_after: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	# H1-4: grounded crank with no cable/anchor grants nothing; only the
 	# hanging crank (M2.5b below) rewards. Cooldown + charge unchanged.
-	var crank_full_ok: bool = is_equal_approx(float(player.get("ability_cooldown")), 5.0) and ch_after == ch_before
+	var crank_full_ok: bool = is_equal_approx(float(player.get("wire_cooldown")), 5.0) and ch_after == ch_before
 	# Attached-crank chain: launch -> RMB attach (hang) -> crank progress and
 	# height -> release holds/cable stays -> re-press resumes -> completion
 	# grants the charge, hides the cable and resets the gear/crank state.
 	player.set("ability_cooldown", 0.0)
+	player.set("wire_cooldown", 0.0)
 	(player.get("charges") as Dictionary)["grapple"] = 2
 	var hang_launched: bool = player.test_try_spider_grapple() == true
 	var travel_ok: bool = player.get("is_grappling") == true
@@ -351,10 +357,11 @@ func _run() -> void:
 		and is_equal_approx(float(player.get("crank_progress")), hold_prog)
 	var ch_hang_before: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	player.set("ability_cooldown", 5.0)
+	player.set("wire_cooldown", 5.0)
 	player.test_tick_wire_crank(6.1, true)
 	var ch_hang_after: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	var complete_ok: bool = player.get("is_wire_hanging") == false and player.is_test_cranking() == false \
-		and is_equal_approx(float(player.get("ability_cooldown")), 0.0) \
+		and is_equal_approx(float(player.get("wire_cooldown")), 0.0) \
 		and ch_hang_after == mini(4, ch_hang_before + 1) \
 		and cable_node != null and not cable_node.visible \
 		and str(player.get_test_gear_current_clip()) == "" \

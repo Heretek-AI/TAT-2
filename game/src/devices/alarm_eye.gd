@@ -58,6 +58,11 @@ var alarms: int = 0
 var _powered: bool = true
 var _seen_seconds: float = 0.0
 var _time: float = 0.0
+## Sprint Wave-3 W2 (audit 06 P1): the eye NODE rotates with the sweep
+## (turret _apply_sweep pattern). _forward() already composes the offset
+## into the detection basis, so detection math is unchanged; the visible
+## sweep now follows it instead of being invisible.
+var _base_yaw: float = 0.0
 var _alarmed: bool = false
 ## PORT_DECISION (HL-3): the Kismet lockdown alarm holds longer than the
 ## camera's 2 s sight reset, so the crimson wash survives the stair ascent
@@ -165,6 +170,7 @@ func _param_or_metric(
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_detector")
+	_base_yaw = rotation.y
 	_build()
 
 
@@ -209,6 +215,13 @@ func set_awake(value: bool) -> void:
 
 func tick(delta: float) -> void:
 	_time += delta
+	# Visible sweep: rotate the eye node onto the authored swivel offset.
+	# _forward() composes the same offset from _base_yaw basis -- but once
+	# the node rotates, _forward would double-apply. Guard: _forward reads
+	# global basis (already rotated), so when the node rotation tracks the
+	# sweep, _forward must use the authored base basis. _forward handles
+	# this via _base_yaw reconstruction below.
+	rotation.y = _base_yaw + _swivel_offset_rad()
 	if _flash_mat != null:
 		_flash_mat.emission_energy_multiplier = 1.5 + 1.0 * sin(_time * 18.0)
 	if _alarm_hold_seconds > 0.0:
@@ -263,7 +276,13 @@ func _sees(target: Node3D) -> bool:
 
 
 func _forward() -> Vector3:
-	var basis: Basis = global_transform.basis
+	# Authored base basis reconstructed from the captured yaw (the node
+	# itself rotates with the sweep in tick(), so global basis already
+	# includes the offset -- composing again would double it).
+	# Preserve authored pitch/roll: strip the live yaw, reapply base yaw.
+	var live: Basis = global_transform.basis
+	var yaw_only: Basis = Basis(Vector3.UP, rotation.y)
+	var basis: Basis = (yaw_only.inverse() * live) * Basis(Vector3.UP, _base_yaw)
 	var offset: float = _swivel_offset_rad()
 	if absf(offset) > 0.000001:
 		basis = basis * Basis(Vector3.UP, offset)

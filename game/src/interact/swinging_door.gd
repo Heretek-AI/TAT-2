@@ -27,6 +27,14 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
 const ReactionRoles := preload("res://src/ai/reaction_roles.gd")
 
+## Sprint Wave-3 W2 (audit 07 + appendix_native_door): AUTHORED-EXACT.
+## ATATSwingingDoor native defaults (constructor immediates, Tier-2 RE):
+## _closedAngle 0.0, _openFrontAngle -90.0, _openBackAngle +90.0,
+## _swingDuration 0.4 s (exact 0x3ecccccd), broken multiplier 2.0.
+## Fields are CPF_Edit only (not Blueprint-visible) -- which is why cooked
+## assets lack them. The port's 90 deg / 0.4 s is authored-exact; relabelled,
+## no numeric change. (Dormant lockable_door 88 deg/0.35 s is refuted --
+## deleted in Wave 4 purge.)
 ## Half-turn swing target in radians (90 degrees about pivot-local +Y).
 const OPEN_YAW_RAD: float = PI * 0.5
 ## Swing duration in seconds (matches the authored door feel).
@@ -216,8 +224,15 @@ func configure(entry: Dictionary, loader: Node) -> void:
 			if key_tag != "":
 				key_locked = true
 		else:
-			var cap_lvl: int = int(entry.get("max_lock_level", 1))
-			set_locked(true, clampi(cap_lvl, 1, LockableDoorScript.table_max_lock_level()))
+			# Sprint Wave-3 W2 (audit 07 P1 #5): cap is a CEILING, not the
+			# level. No per-instance level exists in the dumps; level = 1
+			# clamped into [authored_min, authored_max] when authored.
+			var cap_lvl: int = int(entry.get("max_lock_level", authored_max_lock_level if authored_max_lock_level > 0 else 1))
+			var lvl: int = 1
+			if authored_min_lock_level > 0:
+				lvl = maxi(lvl, authored_min_lock_level)
+			lvl = mini(lvl, cap_lvl if cap_lvl > 0 else lvl)
+			set_locked(true, clampi(lvl, 1, LockableDoorScript.table_max_lock_level()))
 	var pos_arr: Array = entry.get("pos", [])
 	var basis_arr: Array = entry.get("basis", [])
 	if pos_arr.size() < 3 or basis_arr.size() < 9:

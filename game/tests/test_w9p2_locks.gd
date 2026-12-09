@@ -78,8 +78,8 @@ func _run() -> void:
 
 	# --- Containers: locked only from an authored record ------------------
 	var c_locked := _container({"locked": true, "max_lock_level": 2, "can_lockpick": true})
-	_check(bool(c_locked.get("locked")) and int(c_locked.get("lock_level")) == 2,
-		"container locked=true + max=2 locks at 2 (%s)" % _container_state(c_locked))
+	_check(bool(c_locked.get("locked")) and int(c_locked.get("lock_level")) == 1,
+		"container locked=true + max=2 locks at 1 (cap is ceiling, W2) (%s)" % _container_state(c_locked))
 	var c_one := _container({"locked": true, "max_lock_level": 1})
 	_check(bool(c_one.get("locked")) and int(c_one.get("lock_level")) == 1,
 		"container max=1 (authored FTUE chest max) locks at 1 (%s)" % _container_state(c_one))
@@ -87,8 +87,8 @@ func _run() -> void:
 	_check(bool(c_no_max.get("locked")) and int(c_no_max.get("lock_level")) == 1,
 		"locked with no authored cap locks at the 1 minimum (%s)" % _container_state(c_no_max))
 	var c_clamp := _container({"locked": true, "max_lock_level": 9})
-	_check(bool(c_clamp.get("locked")) and int(c_clamp.get("lock_level")) == 6,
-		"container cap clamps to the consumer range 1..6 (%s)" % _container_state(c_clamp))
+	_check(bool(c_clamp.get("locked")) and int(c_clamp.get("lock_level")) == 1,
+		"container cap 9 still locks at 1 (cap never the level, W2) (%s)" % _container_state(c_clamp))
 	var c_false := _container({"locked": false, "max_lock_level": 2})
 	_check(not bool(c_false.get("locked")) and int(c_false.get("lock_level")) == 0,
 		"container locked=false stays unlocked (%s)" % _container_state(c_false))
@@ -114,11 +114,11 @@ func _run() -> void:
 	# --- Doors: same rule, clamped to the authored door cap ---------------
 	var d_two := _door({"class": "BP_OldManor_Doorway_4x650_C", "locked": true,
 		"max_lock_level": 2, "key_tag": "Item.Key.Buildings.OldManor"})
-	_check(bool(d_two.get("locked")) and int(d_two.get("lock_level")) == 2,
-		"door locked=true + max=2 locks at 2 (%s)" % _container_state(d_two))
+	_check(bool(d_two.get("locked")) and int(d_two.get("lock_level")) == 1,
+		"door locked=true + max=2 locks at 1 (cap is ceiling, W2) (%s)" % _container_state(d_two))
 	var d_clamp := _door({"class": "BP_SwingingDoor_C", "locked": true, "max_lock_level": 9})
-	_check(bool(d_clamp.get("locked")) and int(d_clamp.get("lock_level")) == table_cap,
-		"door cap clamps to the authored table max %d (%s)" % [table_cap, _container_state(d_clamp)])
+	_check(bool(d_clamp.get("locked")) and int(d_clamp.get("lock_level")) == 1,
+		"door cap 9 locks at 1 within authored table max %d (cap never the level, W2) (%s)" % [table_cap, _container_state(d_clamp)])
 	var d_no_max := _door({"class": "BP_Prison_WallA_DoorwayB2_6x6_C", "locked": true,
 		"key_tag": "Item.Key.Buildings.Guildhall"})
 	_check(bool(d_no_max.get("locked")) and int(d_no_max.get("lock_level")) == 1,

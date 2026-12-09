@@ -276,7 +276,7 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 		"max_lock_level": 2,
 	}, null)
 	host.add_child(locked_door)
-	_expect(problems, bool(locked_door.get("locked")) and int(locked_door.get("lock_level")) == 2,
+	_expect(problems, bool(locked_door.get("locked")) and int(locked_door.get("lock_level")) == 1, # W2: cap=max is ceiling, level=1
 		"91.3c an authored locked/max_lock_level record was not honoured (locked=%s level=%s)" % [str(locked_door.get("locked")), str(locked_door.get("lock_level"))])
 	# Lockpick panel title carries the level exactly once (hud appends it).
 	var cont: Node = LootContainerScript.new() as Node

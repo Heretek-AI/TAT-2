@@ -174,6 +174,49 @@ def _curve_ref_name(v):
     return None
 
 
+def _sky_gradient_keys() -> dict | None:
+    """C_Sky_Gradient CurveLinearColor keys as authored channel curves.
+
+    Sprint Wave-3 W1 (audit 04): the sky dome's authored gradient is this
+    curve (6 cubic keys per channel, FloatCurves / [1] / [2] = R/G/B),
+    sampled by M_Sky against view height. The port historically substituted
+    ``pow(1-up, 1.4)``; emitting the keys lets the consumer sample the
+    authored curve instead. Returns None (fail visible in the payload as
+    null) when the dump is absent.
+    """
+    path = EX_WEATHER / "Skybox" / "C_Sky_Gradient.json"
+    if not path.is_file():
+        return None
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(doc, list) or not doc:
+        return None
+    props = doc[0].get("Properties") or {}
+    channels = []
+    for idx, key in enumerate(("FloatCurves", "FloatCurves[1]", "FloatCurves[2]")):
+        curve = props.get(key) or {}
+        keys = []
+        for k in curve.get("Keys") or []:
+            keys.append(
+                {
+                    "time": _num(k.get("Time")),
+                    "value": _num(k.get("Value")),
+                    "arrive_tangent": _num(k.get("ArriveTangent")),
+                    "leave_tangent": _num(k.get("LeaveTangent")),
+                    "interp": str(k.get("InterpMode") or "").replace("RCIM_", ""),
+                }
+            )
+        channels.append(keys)
+    if not any(channels):
+        return None
+    return {
+        "source": "extracted/json/Art/Environment/Weather/Skybox/C_Sky_Gradient.json",
+        "channels_rgb": channels,
+    }
+
+
 def _find(exports: list, want_type: str, want_name: str = "", prefer_name: str = ""):
     """Properties of the best export of want_type.
 
@@ -391,6 +434,11 @@ def parse_preset(path: Path) -> dict:
             "stars_brightness": _num(cdo.get("Stars brightness")),
             "horizon_color": _cdo_color(cdo, structs, "Horizon color"),
             "zenith_color": _cdo_color(cdo, structs, "Zenith Color"),
+            # Sprint Wave-3 W1 (audit 04): Horizon Falloff is authored per
+            # preset (gloomy 0.848437) and feeds M_Sky's RefreshMaterial;
+            # it was dropped entirely, so the consumer invented exponents.
+            "horizon_falloff": _num(cdo.get("Horizon Falloff")),
+            "horizon_curve_gradient": _sky_gradient_keys(),
             "volumetric_cloud_material": cloud_material,
             "volumetric_cloud_visible": cdo.get("VolumetricCloudVisibility")
             if isinstance(cdo.get("VolumetricCloudVisibility"), bool)
@@ -407,10 +455,43 @@ def parse_preset(path: Path) -> dict:
             "directional_inscattering": _norm_color(
                 fog.get("DirectionalInscatteringLuminance")
             ),
+            # Sprint Wave-3 W1 (audit 04): SecondFogData is UE's second
+            # height-fog layer (gloomy density 0.12 under the primary 0.16).
+            # Godot has one layer; emitting it makes the omission data, not
+            # silence, so the consumer can record/fold it explicitly.
+            "second_fog": (
+                {
+                    "density": _num((fog.get("SecondFogData") or {}).get("FogDensity")),
+                    "height_falloff": _num(
+                        (fog.get("SecondFogData") or {}).get("FogHeightFalloff")
+                    ),
+                    "height_offset": _num(
+                        (fog.get("SecondFogData") or {}).get("FogHeightOffset")
+                    ),
+                }
+                if isinstance(fog.get("SecondFogData"), dict)
+                else None
+            ),
             "volumetric_extinction_scale": _num(
                 fog.get("VolumetricFogExtinctionScale")
             ),
             "volumetric_distance": _num(fog.get("VolumetricFogDistance")),
+            # Authored volumetric terms the consumer used to invent around.
+            "volumetric_scattering_distribution": _num(
+                fog.get("VolumetricFogScatteringDistribution")
+            ),
+            "volumetric_albedo": _norm_color(fog.get("VolumetricFogAlbedo")),
+            "volumetric_emissive": _norm_color(fog.get("VolumetricFogEmissive")),
+            "volumetric_start_distance": _num(fog.get("VolumetricFogStartDistance")),
+            "volumetric_near_fade_in_distance": _num(
+                fog.get("VolumetricFogNearFadeInDistance")
+            ),
+            "volumetric_enabled": fog.get("bEnableVolumetricFog")
+            if isinstance(fog.get("bEnableVolumetricFog"), bool)
+            else None,
+            "sky_atmosphere_ambient_color_scale": _num(
+                fog.get("SkyAtmosphereAmbientContributionColorScale")
+            ),
         },
         "moon_light": {
             "intensity": _num(dl.get("Intensity")),
@@ -419,7 +500,37 @@ def parse_preset(path: Path) -> dict:
             "yaw": _num(rot.get("Yaw")),
             "roll": _num(rot.get("Roll")),
             "source_angle": _num(dl.get("LightSourceAngle")),
+            # Sprint Wave-3 W1 (audit 04): soft penumbra + specular/indirect/
+            # volumetric terms were never emitted; record them so the gap
+            # is data. Godot has no soft-angle split; consumers log them.
+            "source_soft_angle": _num(dl.get("LightSourceSoftAngle")),
+            "specular_scale": _num(dl.get("SpecularScale")),
+            "indirect_lighting_intensity": _num(dl.get("IndirectLightingIntensity")),
+            "volumetric_scattering_intensity": _num(
+                dl.get("VolumetricScatteringIntensity")
+            ),
         },
+        "wind": {
+            # Sprint Wave-3 W1 (audit 01/04): wind was dropped wholesale.
+            "enabled": cdo.get("EnableWind")
+            if isinstance(cdo.get("EnableWind"), bool)
+            else None,
+            "strength": _num(cdo.get("windStrength")),
+            # windDirection is a UE Rotator {Pitch,Yaw,Roll}, not an XYZ
+            # vector; normalizing it as a vec dropped the component.
+            "direction_rotator": (
+                {
+                    "pitch": _num((cdo.get("windDirection") or {}).get("Pitch")),
+                    "yaw": _num((cdo.get("windDirection") or {}).get("Yaw")),
+                    "roll": _num((cdo.get("windDirection") or {}).get("Roll")),
+                }
+                if isinstance(cdo.get("windDirection"), dict)
+                else None
+            ),
+            "direction": _norm_vec(cdo.get("windDirection")),
+            "debris_amount": _num(cdo.get("WindDebrisAmount")),
+        },
+        "camera_wetness": _num(cdo.get("CameraWetness")),
         "postprocess": {
             "saturation": (_norm_vec(pps.get("ColorSaturation")) or [None])[0]
             if pps.get("ColorSaturation") is not None
@@ -533,13 +644,19 @@ def evidence_preset(map_id: str, evidence: dict) -> str | None:
 
 def choose_preset(
     map_id: str, overrides: dict, evidence: dict | None = None
-) -> tuple[str, str, str]:
-    """Return (preset_id, weather_tag, reason) for a playable map id."""
+) -> tuple[str, str, str, str]:
+    """Return (preset_id, weather_tag, reason, preset_source) for a map id.
+
+    preset_source is one of authored_override | evidence_inferred |
+    parser_default so consumers can tell authored presets from inferred
+    ones (Sprint Wave-3 W1, audit 01: zero preset_source shipped before).
+    """
     if map_id == "old_manor" and "Weather.Type.DenseFog" in overrides:
         return (
             overrides["Weather.Type.DenseFog"],
             "Weather.Type.DenseFog",
             "OldManor_P PresetOverrides Weather.Type.DenseFog; preset is named for OldManor",
+            "authored_override",
         )
     if overrides:
         uniq = set(overrides.values())
@@ -551,12 +668,14 @@ def choose_preset(
                 pid,
                 TAG_BY_PRESET.get(pid),
                 "map TATWeatherManager routes every weather type to this single preset",
+                "authored_override",
             )
         if "Weather.Type.MidnightClear" in overrides:
             return (
                 overrides["Weather.Type.MidnightClear"],
                 "Weather.Type.MidnightClear",
                 "map TATWeatherManager PresetOverrides entry for Weather.Type.MidnightClear",
+                "authored_override",
             )
     # No usable overrides: read the authored dressing before falling back.
     authored = evidence or {}
@@ -575,6 +694,7 @@ def choose_preset(
                     for key in rule["requires"]
                 ),
             ),
+            "evidence_inferred",
         )
     # No usable overrides and no authored dressing: fall back to the preset
     # that names the map.
@@ -585,6 +705,7 @@ def choose_preset(
             TAG_BY_PRESET.get(named[map_id]),
             "map manager defines no PresetOverrides and the level authors no "
             "weather dressing; MidnightClear is the canonical night-clear weather",
+            "parser_default",
         )
     raise ValueError("no preset choice for map %s" % map_id)
 
@@ -607,7 +728,9 @@ def _run(OUT_DIR: Path) -> int:
     for map_id, rel in MANAGER_BY_MAP.items():
         overrides = manager_overrides(EX_MAPS / rel)
         evidence = authored_evidence(map_id)
-        preset_id, tag, reason = choose_preset(map_id, overrides, evidence)
+        preset_id, tag, reason, preset_source = choose_preset(
+            map_id, overrides, evidence
+        )
         if preset_id not in known_ids:
             raise SystemExit(
                 "chosen preset '%s' for map '%s' has no parsed JSON"
@@ -616,6 +739,7 @@ def _run(OUT_DIR: Path) -> int:
         maps[map_id] = {
             "preset": preset_id,
             "weather_tag": tag,
+            "preset_source": preset_source,
             "source_map": "extracted/json/Maps/%s" % rel,
             "reason": reason,
             "manager_overrides": overrides,

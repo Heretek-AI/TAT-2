@@ -784,10 +784,24 @@ func _audit_presets() -> void:
 			]
 		)
 	)
+	# Sprint Wave-3 W2 (audit 04 P0): the warm veil is deleted (amount 0.0
+	# everywhere); the dome is the authored C_Sky_Gradient. The old pin
+	# required the invented veil > 0.
 	_check(
-		haze_amt > 0.0,
-		"Guildhall gets the documented warm sky haze (was dead code)",
+		haze_amt == 0.0,
+		"Guildhall warm sky veil deleted (authored gradient only)",
 		"haze_amount=%.2f" % haze_amt
+	)
+	_check(
+		float(sm.get_shader_parameter("sky_gradient_enabled")) == 1.0
+			and absf(float(sm.get_shader_parameter("horizon_falloff")) - 0.848437) < 0.0001
+			and absf(float(sm.get_shader_parameter("sky_radiance_scale")) - 1.0) < 0.0001,
+		"Guildhall sky samples authored C_Sky_Gradient + HorizonFalloff at identity scale",
+		"grad=%s falloff=%s scale=%s" % [
+			str(sm.get_shader_parameter("sky_gradient_enabled")),
+			str(sm.get_shader_parameter("horizon_falloff")),
+			str(sm.get_shader_parameter("sky_radiance_scale")),
+		]
 	)
 	_check(
 		float(den_sm.get_shader_parameter("haze_amount")) == 0.0,

@@ -9,8 +9,11 @@ extends Node3D
 ## and civilians keep walking through. Slow: Area3D on the player mask.
 ##
 ## Every authored ward has WardInitiallyActive=false, so nothing activates on
-## spawn. A linked plate/beam calls activate_from(); a ward with no authored
-## inbound link stays inactive by design.
+## spawn. A linked plate/beam calls activate_from(); Sprint Wave-3 W2
+## (audit 06 P1) adds the authored DIRECT player activation (BP_WardZone_Base
+## WardActivatePrompt/WardDeactivatePrompt, IsHold 1.5 s; Slow variant hold
+## 1.0 s): the ward joins the interactables group with hold-gated prompts,
+## so an unlinked ward can be raised by hand.
 ##
 ## Visual (P1-W, V6-04, KF28): a blocker ward draws the authored
 ## `SM_BlockerWard_4m_A/B` / `8m_A/B/C` shard cluster. Those meshes were
@@ -77,6 +80,10 @@ var power_required: bool = false
 var authored_shards: Array[Node3D] = []
 
 var _powered: bool = true
+## Sprint Wave-3 W2: direct player activation (authored prompts/holds).
+var _activate_prompt: String = "Activate Ward"
+var _deactivate_prompt: String = "Deactivate Ward"
+var activate_hold_s: float = 1.5
 var _visual: Node3D = null
 var _fallback_cluster: Node3D = null
 var _veil: MeshInstance3D = null
@@ -101,6 +108,11 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	initially_active = bool(metric.get("initially_active", false))
 	if params.has("WardInitiallyActive"):
 		initially_active = bool(params.get("WardInitiallyActive"))
+	# Authored direct-activation prompts/holds (BP_WardZone_Base/Slow CDOs):
+	# Base Activate/Deactivate Ward hold 1.5 s; Slow Activate hold 1.0 s.
+	_activate_prompt = "Activate Slow Ward" if mode == "slow" else "Activate Ward"
+	_deactivate_prompt = "Deactivate Ward"
+	activate_hold_s = 1.0 if mode == "slow" else 1.5
 	slow_multiplier = float(metric.get("slow_multiplier", 0.25))
 	slow_seconds = float(metric.get("slow_seconds", 6.0))
 	magic_damage = float(metric.get("magic_damage", 50.0))
@@ -162,6 +174,7 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 
 func _ready() -> void:
 	add_to_group("devices")
+	add_to_group("interactables")
 	add_to_group("ward_zone")
 	add_to_group("device_action")
 	_build()
@@ -403,6 +416,33 @@ func set_active(value: bool, source: Node = null) -> void:
 		activate_from(source)
 	else:
 		deactivate(source)
+
+
+## Direct player activation prompt (authored WardActivate/Deactivate rows).
+func get_interact_prompt() -> String:
+	if shattered:
+		return ""
+	var verb: String = _deactivate_prompt if active else _activate_prompt
+	return InputGlyphs.prompt("interact", verb.to_upper())
+
+
+func get_interact_hold_seconds() -> float:
+	return activate_hold_s
+
+
+func get_interact_point() -> Vector3:
+	return global_position + zone_center_m
+
+
+## Hold-gated direct toggle (player performs the authored hold; the hold
+## gate itself lives in thief_character's interact-hold path).
+func interact(_actor: Node = null) -> void:
+	if shattered:
+		return
+	if active:
+		deactivate(self)
+	else:
+		activate()
 
 
 ## Public shatter seam (KF29 G5-04). The barrier collapses: the collision goes

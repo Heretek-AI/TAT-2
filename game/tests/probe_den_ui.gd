@@ -71,8 +71,13 @@ func _run() -> void:
 		# uses the same bare PromptTurnOn/PromptTurnOff rows — exempt like the
 		# gramophone; its toggle is asserted below.
 		var is_desk_lamp: bool = script_path.ends_with("den_desk_lamp_area.gd")
+		# Sprint Wave-3 W2 (audit 03): the candelabra + wall-light toggles use
+		# the same authored bare PromptTurnOn/PromptTurnOff rows -- exempt
+		# like the gramophone/desk lamp; their toggles are asserted below.
+		var is_candelabra: bool = script_path.ends_with("den_candelabra_area.gd")
+		var is_wall_light: bool = script_path.ends_with("den_wall_light_area.gd")
 		var is_bare_verb: bool = up == "[F] TURN ON" or up == "[F] TURN OFF" or up == "TURN ON" or up == "TURN OFF"
-		if is_bare_verb and not is_gramophone and not is_desk_lamp:
+		if is_bare_verb and not is_gramophone and not is_desk_lamp and not is_candelabra and not is_wall_light:
 			bare.append(str(n.name) + ":" + p)
 	_check(bare.is_empty(),
 		"no Den prompt is a bare ON/OFF (gramophone + authored desk lamp exempt: bare verbs)",
@@ -91,6 +96,30 @@ func _run() -> void:
 			"desk lamp toggles lit state and prompt",
 			"lit0=%s prompt0=%s prompt1=%s" % [str(was_lit), prompt0, prompt1])
 		lamp.call("interact", null)
+
+	# Sprint Wave-3 W2 (audit 03 cluster 1): candelabra + wall-light toggles
+	# exist and flip authored light state (spot visible) + prompt.
+	for script_suffix: String in ["den_candelabra_area.gd", "den_wall_light_area.gd"]:
+		var styled: Node = _find_by_script("interactables", script_suffix)
+		_check(styled != null, "authored toggle interactable exists: " + script_suffix, "")
+		if styled != null:
+			var s_was: bool = bool(styled.get("lit"))
+			var s_p0: String = str(styled.call("get_interact_prompt"))
+			styled.call("interact", null)
+			var s_flipped: bool = bool(styled.get("lit")) != s_was
+			var s_p1: String = str(styled.call("get_interact_prompt"))
+			_check(s_flipped and s_p1 != s_p0,
+				script_suffix + " toggles lit state and prompt",
+				"lit0=%s prompt0=%s prompt1=%s" % [str(s_was), s_p0, s_p1])
+			styled.call("interact", null)
+	# Sprint Wave-3 W2 (audit 03 P1): deco pedestals at authored anchors
+	# (4 major areas), gramophone at the authored phonograph root.
+	var deco_count: int = 0
+	for dn: Node in get_nodes_in_group("interactables"):
+		var dn_path: String = "" if dn.get_script() == null else str(dn.get_script().resource_path)
+		if dn_path.ends_with("den_decoration_pedestal.gd"):
+			deco_count += 1
+	_check(deco_count == 4, "four authored deco pedestals spawned (actors export)", "count=%d" % deco_count)
 
 	# gramophone subject + cue request
 	var gram: Node = _find_by_script("interactables", "den_gramophone_area.gd")

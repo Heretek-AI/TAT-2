@@ -1,7 +1,23 @@
 extends Area3D
-## Thieves Den trunk decoration pedestal -> cycles the saved tableau and
-## persists it through SaveSystem. Checked in (issue #4 / Phase 17 task 17.1):
-## was a per-load dynamic GDScript source string.
+## Thieves Den trunk decoration pedestal (Sprint Wave-3 W2, audit 03).
+##
+## Authored contract (BP_TestDecoArea_Interactable + BP_ThievesDenLootDecoMgr):
+##   * 4 MajorLoot areas + 13 MinorLootPlace areas feed a saved-loot
+##     display wall (KF005/KF006 show hippo + crystal + gem + egg
+##     simultaneously on trunk tops); the manager picks via
+##     Get Next Available Loot Index / Request Next Major Loot Actor Class.
+##   * The authored DecoPosition ArrowComponent shares the actor-root
+##     relative transform (empty in the dump), so the visual sits at the
+##     authored actor root -- trunk top, NOT snapped to floor_y.
+##
+## EXPANSION stand-in (labelled, audit 03 P1 row 3): the port cycles a
+## fixed 3-item saved tableau (faberge_egg / owl_statue / emerald, all
+## authored meshes) instead of driving displays from the saved loot
+## inventory via the manager contract. That inventory-driven path needs
+## the full Major/MinorLootPlace spawn wiring; until then the cycle is
+## the documented stand-in, persisted as active_decoration. The visual
+## resolves ONLY through the loader (DB miss = counted miss + no visual,
+## never a silent GLB fallback bypassing the material join).
 const DECORATIONS: Array[String] = ["faberge_egg", "owl_statue", "emerald"]
 const DECO_UE_MESHES: Dictionary = {
 	"faberge_egg": "/Game/Art/Gameplay/Loot/LootMajor/FabergeEgg/SM_FabergeEggA",
@@ -10,6 +26,7 @@ const DECO_UE_MESHES: Dictionary = {
 }
 var level_loader: Node = null
 var active_idx: int = 0
+var loader_miss_count: int = 0
 
 
 func _ready() -> void:
@@ -39,21 +56,23 @@ func _rebuild_visual() -> void:
 		c.queue_free()
 	var key: String = DECORATIONS[active_idx]
 	var ue_mesh: String = str(DECO_UE_MESHES.get(key, ""))
-	if ue_mesh != "" and level_loader != null and level_loader.has_method("_get_mesh_and_shape"):
-		var info: Dictionary = level_loader.call("_get_mesh_and_shape", ue_mesh)
-		var mesh: Mesh = info.get("mesh") as Mesh
-		if mesh != null:
-			var mi := MeshInstance3D.new()
-			mi.name = "DecoMesh"
-			mi.mesh = mesh
-			mi.scale = Vector3(0.35, 0.35, 0.35)
-			vis.add_child(mi)
-			return
-	var glb_path: String = "res://assets/ue/Content/" + ue_mesh.trim_prefix("/Game/") + ".glb"
-	if ue_mesh != "" and ResourceLoader.exists(glb_path):
-		var p: PackedScene = load(glb_path) as PackedScene
-		if p != null:
-			var inst: Node3D = p.instantiate() as Node3D
-			if inst != null:
-				inst.scale = Vector3(0.35, 0.35, 0.35)
-				vis.add_child(inst)
+	if ue_mesh == "" or level_loader == null or not level_loader.has_method("_get_mesh_and_shape"):
+		loader_miss_count += 1
+		push_warning("[den_decoration_pedestal] no loader for %s (miss count=%d); visual skipped" % [key, loader_miss_count])
+		return
+	var info: Dictionary = level_loader.call("_get_mesh_and_shape", ue_mesh)
+	var mesh: Mesh = info.get("mesh") as Mesh
+	if mesh == null:
+		# Sprint Wave-3 W2 (audit 03 P3): DB miss is counted + loud, never a
+		# silent GLB fallback that loses authored materials.
+		loader_miss_count += 1
+		push_warning("[den_decoration_pedestal] loader DB miss for %s (miss count=%d); visual skipped" % [ue_mesh, loader_miss_count])
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "DecoMesh"
+	mi.mesh = mesh
+	mi.scale = Vector3(0.35, 0.35, 0.35)
+	# Authored placement: at the authored actor root (DecorationVisual sits
+	# at the Area origin = authored root; the old floor-Y snap in the hub
+	# put the visual inside the trunk geometry -- fixed in the hub).
+	vis.add_child(mi)

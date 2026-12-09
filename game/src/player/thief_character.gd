@@ -1,6 +1,15 @@
 extends CharacterBody3D
-## Playable Thief controller (Spider, Chameleon, Moth) with stamina, crouch, lean,
-## grapple/disguise/astral abilities, Slithersap, Smoke Bomb, Pickpocket Fairy, and Blackjack.
+## Playable Thief controller (Spider, Chameleon) with stamina, crouch, lean,
+## grapple/disguise abilities, Slithersap, Smoke Bomb, Pickpocket Fairy, and Blackjack.
+##
+## Sprint Wave-3 W2 (audit 05): the invented "Moth" thief + astral form are
+## deleted (DA_CharactersMetadata authors exactly two thieves; the
+## AstralProjection dumps are the RespawnRitual ally-revive suite, not a
+## flight ability). Loadout is the authored contract: 1x PrimaryTool +
+## 2x SecondaryTool + 1x MovementAbility (DA_CharactersMetadata
+## LoadoutSlotBlocks; DT_GearMetadata categories). Vistara is a PrimaryTool
+## toggle overlay, Dash is a SecondaryTool fired by the primary action --
+## neither occupies a hotbar slot.
 
 const VfxManager = preload("res://src/core/vfx_manager.gd")
 const MobileProfile := preload("res://src/core/mobile_profile.gd")
@@ -8,6 +17,8 @@ const ThiefAnimLib = preload("res://src/core/animation_library.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const OSERendererScript := preload("res://src/core/ose_renderer.gd")
 const SmokeProjectileScript := preload("res://src/player/smoke_projectile.gd")
+const SlithersapProjectileScript := preload("res://src/player/slithersap_projectile.gd")
+const PickpocketFairyScript := preload("res://src/player/pickpocket_fairy.gd")
 const SurfaceResolver := preload("res://src/stealth/surface_resolver.gd")
 const AnimNotify = preload("res://src/player/anim_notify.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
@@ -285,6 +296,7 @@ var health: float = 300.0
 var max_stamina: float = 260.0
 var stamina: float = 260.0
 var stamina_regen: float = 12.0
+var _stamina_regen_delay_s: float = 0.0 # authored 1.0s regen delay after spend
 ## Ward slow hook: every locomotion speed assignment is multiplied by this
 ## value. 1.0 is the untouched authored behaviour; BP_WardZone_Slow sets 0.25
 ## for 6 s through apply_ward_slow().
@@ -455,6 +467,7 @@ var _gear_current_clip: String = ""
 var mesh_3p_glb: String = ""
 var fp_tool_id: String = "zipwire"
 var equipped_tool: String = "zipwire"
+# Sprint Wave-3 W2: legacy slot-3 pair var retired (authored roster above).
 var _slot3_subtool: String = "slithersap"
 var _vistara_vision_active: bool = false
 var _manual_vision_active: bool = false
@@ -481,7 +494,26 @@ var fp_swing_t: float = 0.0
 var fp_base_rig_pos: Vector3 = Vector3.ZERO
 var fp_highlight_target: Node = null
 # Abilities & M2 traversal/tool states
+## Sprint Wave-3 W2 (audit 05 P1): per-ability cooldowns (authored GEs:
+## CT_Tool_Wire WireCooldownPrimary 10.0 / Secondary 5.0; GE_Disguise 15.0).
+## The old single ability_cooldown mutually gated zipwire/disguise/astral.
 var ability_cooldown: float = 0.0
+var wire_cooldown: float = 0.0
+var disguise_cooldown: float = 0.0
+## Authored loadout (DA_CharactersMetadata LoadoutSlotBlocks):
+## 1x PrimaryTool + 2x SecondaryTool + 1x MovementAbility.
+## Defaults: Spider Zipwire + Smoke; Chameleon Glamour(disguise) + Smoke.
+## Available (DT_GearMetadata): Primary = Blackjack/Zipwire/Glamour/
+## RecallingStone/VistaraDiamond; Secondary = KnockoutGas/SmokeBomb/JawTrap/
+## CuckooClock/MotionSensor/PoisonDart/Daze/Dash/BasicDart/Pickpocket/
+## AntiStealth/DoorWard/RespawnTotem/StaminaBomb/Bolas/Firefly/
+## RetributionCloak/ShockDart/AVAlarm/Firecracker/MagicSlime.
+## Port-behaved tools only (others remain unimplemented authored tools).
+const LOADOUT_PRIMARY_TOOLS: Array[String] = ["zipwire", "blackjack", "disguise", "vistara_diamond"]
+const LOADOUT_SECONDARY_TOOLS: Array[String] = ["smoke_bomb", "slithersap", "fairy", "dash"]
+var _loadout_primary: String = "zipwire"
+var _loadout_secondary_a: String = "smoke_bomb"
+var _loadout_secondary_b: String = "slithersap" 
 var disguise_active: bool = false
 var disguise_integrity: float = 100.0
 var disguise_ttl: float = 0.0
@@ -578,7 +610,8 @@ var astral_ttl: float = 0.0
 # See game/data/generated/gameplay/player_tools.json "sources" and
 # docs/reports/tool-mechanics.md.
 const SLITHERSAP_CHARGES: int = 4 # BP_MagicSlime_Tool MaxAmmo
-const SLITHERSAP_AIM_DISTANCE: float = 30.0 # aim-raycast affordance only; no UE throw-range source
+const SLITHERSAP_AIM_DISTANCE: float = 30.0 # RETIRED (W2): invented 30 m aim teleport; projectile flies now.
+const SLITHERSAP_THROW_SPEED_M_S: float = 18.0 # viewmodel throw arc; cooked dump authors NO InitialSpeed (no speed invented as authored)
 const SMOKE_CHARGES: int = 1 # BP_SmokeBomb_Bomb_Tool
 const PICKPOCKET_RANGE: float = 25.0 # BP_Pickpocket_Tool TargetMaxRange 2500 cm
 const PICKPOCKET_CONE_DEG: float = 9.0 # TargetMaxViewAngleDeg
@@ -734,6 +767,17 @@ func _exit_tree() -> void:
 
 
 func _apply_tuning() -> void:
+	# Sprint Wave-3 W2 (audit 05): authored per-character defaults
+	# (Spider Zipwire+Smoke, Chameleon Glamour+Smoke). Moth has no authored
+	# row and falls back to Spider (documented in health_block_percentages).
+	if str(GameState.thief_id) == "chameleon":
+		_loadout_primary = "disguise"
+	else:
+		_loadout_primary = "zipwire"
+	_loadout_secondary_a = "smoke_bomb"
+	_loadout_secondary_b = "slithersap"
+	if equipped_tool == "":
+		equipped_tool = _loadout_primary
 	var diff_x: float = GameState.difficulty_curve_x()
 	max_health = GameData.eval_curve("CT_PlayerStats", "BaseHealth", diff_x, 300.0)
 	health = max_health
@@ -1177,6 +1221,9 @@ const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFrom
 ## prone-vs-crawl hold are ambiguous in the dump (frames prove the result,
 ## not the driver); clip choice is the authored Base set.
 var _downed_presenting: bool = false
+var _down_yaw_deg: float = 0.0
+var _down_pitch_deg: float = 28.0
+var _downed_portal: MeshInstance3D = null
 var _downed_prev_visible: bool = false
 
 
@@ -1227,11 +1274,27 @@ func _start_downed_presentation() -> void:
 	# the lifecycle; revive() stops it.
 
 
+## DownedCam orbit placement (W2): elevated detached spectator over the
+## prone body; yaw/pitch from live look input (KF054/KF055).
+func _apply_downed_cam() -> void:
+	if _tp_takedown_cam == null or not is_instance_valid(_tp_takedown_cam):
+		return
+	var yaw_r: float = deg_to_rad(_down_yaw_deg)
+	var pitch_r: float = deg_to_rad(_down_pitch_deg)
+	var dist: float = 3.8
+	var off: Vector3 = Vector3(sin(yaw_r) * cos(pitch_r), sin(pitch_r), cos(yaw_r) * cos(pitch_r)) * dist
+	_tp_takedown_cam.global_position = global_position + off + Vector3.UP * 0.4
+	_tp_takedown_cam.look_at(global_position + Vector3.UP * 0.4)
+
+
 func _stop_downed_presentation() -> void:
 	if not _downed_presenting:
 		return
 	_downed_presenting = false
 	_tp_takedown_presenting = false
+	if _downed_portal != null and is_instance_valid(_downed_portal):
+		_downed_portal.queue_free()
+		_downed_portal = null
 	if _tp_takedown_cam != null and is_instance_valid(_tp_takedown_cam):
 		_tp_takedown_cam.current = false
 		_tp_takedown_cam.queue_free()
@@ -1398,6 +1461,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		apply_saved_settings()
 		var y_dir: float = 1.0 if invert_y else -1.0
+		# Sprint Wave-3 W2 (audit 05 P1): downed spectator free-look orbits
+		# the detached DownedCam (KF054/KF055 elevated 3P; look stays live).
+		if is_downed and _downed_presenting:
+			_down_yaw_deg = wrapf(_down_yaw_deg - rad_to_deg(event.relative.x * mouse_sens), -180.0, 180.0)
+			_down_pitch_deg = clampf(_down_pitch_deg - event.relative.y * mouse_sens * y_dir * 57.2958, -35.0, 65.0)
+			_apply_downed_cam()
+			return
 		rotate_y(-event.relative.x * mouse_sens)
 		head.rotation.x = clampf(
 			head.rotation.x + event.relative.y * mouse_sens * y_dir,
@@ -1484,23 +1554,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ability"):
 		_trigger_thief_ability()
 	elif event.is_action_pressed("tool_1"):
-		equip_tool("zipwire")
+		# Authored: ToolSelect index 1 = PrimaryTool (AbilitySet binds
+		# SelectToolByIndex_01/02/03; IA_AbilityLoadout_01..03).
+		equip_tool(_loadout_primary)
 	elif event.is_action_pressed("tool_2"):
-		equip_tool("smoke_bomb")
+		# Authored: Secondary slot 1.
+		equip_tool(_loadout_secondary_a)
 	elif event.is_action_pressed("tool_3"):
-		# Slot [3] pair: Slithersap <-> Pickpocket Fairy, never a dead key.
-		if equipped_tool == "slithersap":
-			_slot3_subtool = "fairy"
-			equip_tool("fairy")
-		elif equipped_tool == "fairy":
-			_slot3_subtool = "slithersap"
-			equip_tool("slithersap")
-		else:
-			equip_tool(_slot3_subtool)
+		# Authored: Secondary slot 2. (Was: invented slithersap<->fairy
+		# pair toggle; both are now SecondaryTools in the roster.)
+		equip_tool(_loadout_secondary_b)
 	elif event.is_action_pressed("tool_4"):
-		equip_tool("vistara_diamond")
+		# Vistara is a PrimaryTool toggle overlay (Ability_17), not a slot:
+		# tool_4 toggles the vision overlay without changing equipped_tool.
+		_toggle_vistara()
 	elif event.is_action_pressed("tool_5"):
-		# H-M12: authored slot 5 (IA_Ability07 = Five) equips the dash burst.
+		# W2: Dash is a SecondaryTool fired by the primary action (when
+		# equipped in a secondary slot it equips; the authored dash input
+		# is the MovementAbility, triggered via _use_dash below).
 		equip_tool("dash")
 	elif event.is_action_pressed("primary_action"):
 		if (equipped_tool == "zipwire"
@@ -1583,8 +1654,17 @@ static func _axi_deadzone(value: float) -> float:
 
 
 func _slot_for_tool(tool_id: String) -> int:
+	# Sprint Wave-3 W2 (audit 05): authored seats -- 1 PrimaryTool, 2/3 the
+	# two SecondaryTools, 4 Vistara toggle overlay, 5 Dash (SecondaryTool
+	# fired by primary action; seat kept for HUD highlight compat).
+	if tool_id == _loadout_primary:
+		return 1
+	if tool_id == _loadout_secondary_a:
+		return 2
+	if tool_id == _loadout_secondary_b:
+		return 3
 	match tool_id:
-		"zipwire":
+		"zipwire", "blackjack", "disguise":
 			return 1
 		"smoke_bomb":
 			return 2
@@ -1731,27 +1811,63 @@ func _refresh_light_sector() -> void:
 
 
 func equip_tool(tool_id: String) -> void:
-	if not (tool_id in ["zipwire", "smoke_bomb", "slithersap", "fairy", "vistara_diamond", "blackjack", "dash"]):
+	# Sprint Wave-3 W2 (audit 05 P1): authored loadout contract. equip is
+	# GATED on the per-character roster -- a tool outside the character's
+	# Primary/Secondary slots (or outside the port-behaved set) is refused
+	# loudly instead of silently accepted (the old code accepted any of 7
+	# tools on any thief). Vistara equip is the toggle-overlay path.
+	if tool_id == "vistara_diamond":
+		_toggle_vistara()
 		return
+	if not is_tool_available(tool_id):
+		push_warning("[thief] equip_tool refused: '%s' is not in this thief's authored loadout roster" % tool_id)
+		return
+	# Equipping a real tool clears the Vistara overlay (authored equip
+	# semantics: vision follows the equipped diamond only).
+	_vistara_vision_active = false
 	if tool_id != "zipwire":
 		_exit_wire_states()
 	equipped_tool = tool_id
 	_fp_action_ttl = 0.0
-	if tool_id == "slithersap" or tool_id == "fairy":
-		_slot3_subtool = tool_id
-	_vistara_vision_active = (tool_id == "vistara_diamond")
+	# Equip does NOT rewrite roster seats (W2): seats are the authored
+	# loadout (wardrobe-assigned, set at tuning apply). Equipping any
+	# rostered tool just selects it; the hotbar highlights its seat.
+	if tool_id == _loadout_primary or tool_id == _loadout_secondary_a or tool_id == _loadout_secondary_b:
+		pass
 	_sync_thief_vision()
 	_fp_set_tool(tool_id)
-	if tool_id == "vistara_diamond":
+	_update_fp_anim_state()
+	tool_equipped.emit(equipped_tool, _slot_for_tool(equipped_tool))
+
+
+## Authored roster gate: Spider defaults Zipwire+Smoke, Chameleon defaults
+## Glamour(disguise)+Smoke (DA_CharactersMetadata); both may equip any
+## authored-category port tool in its category seat. Returns false for
+## tools with no port behavior or wrong-category seats.
+func is_tool_available(tool_id: String) -> bool:
+	if LOADOUT_PRIMARY_TOOLS.has(tool_id):
+		return true
+	if LOADOUT_SECONDARY_TOOLS.has(tool_id):
+		return true
+	return false
+
+
+## Vistara toggle overlay (Ability_17 HideInUI toggle; PrimaryTool):
+## flips thief vision without changing equipped_tool.
+func _toggle_vistara() -> void:
+	_vistara_vision_active = not _vistara_vision_active
+	if _vistara_vision_active:
+		# Authored equip shows the diamond in hand (GA_ToggleVistaraDiamondTool
+		# equip path); toggling off restores the equipped tool's viewmodel.
+		_fp_set_tool("vistara_diamond")
+	else:
+		_fp_set_tool(fp_tool_id if fp_tool_id != "vistara_diamond" else equipped_tool)
+	_sync_thief_vision()
+	tool_equipped.emit("vistara_diamond", 4)
+	if _vistara_vision_active:
 		_fp_play_action("vistara_equip")
-		# #282 S01-S27 missing cue: the authored equip-ready shimmer
-		# (Play_VistaraDiamond_Equip_Ready, 3 resolved Extended clips). One
-		# play per equip at the player, same guarded pattern as the shock VO.
 		if AudioManager != null and AudioManager.has_method("play_cue"):
 			AudioManager.call("play_cue", "vistara_equip", global_position)
-	else:
-		_update_fp_anim_state()
-	tool_equipped.emit(equipped_tool, _slot_for_tool(equipped_tool))
 
 
 func _use_equipped_primary() -> void:
@@ -1800,35 +1916,39 @@ func get_equipped_tool() -> String:
 
 
 func get_tool_slots() -> Array[Dictionary]:
-	var s3_count: int = int(charges.get("slithersap", 0)) if _slot3_subtool == "slithersap" else -1
+	# Sprint Wave-3 W2 (audit 05 P1): authored 1 Primary + 2 Secondary +
+	# Vistara overlay + Dash seats. Slot ids follow the LIVE roster seats
+	# (wardrobe swaps mid-run appear without HUD rebuild, same contract as
+	# before). Counts: grapple charges for zipwire, smoke charges for smoke,
+	# slithersap charges for a slithersap-rostered seat, -1 = infinite/no-ammo.
 	var slots: Array[Dictionary] = [
 		{
 			"slot": 1,
-			"id": "zipwire",
-			"count": int(charges.get("grapple", 0)),
-			"active": equipped_tool == "zipwire",
+			"id": _loadout_primary,
+			"count": int(charges.get("grapple", 0)) if _loadout_primary == "zipwire" else -1,
+			"active": equipped_tool == _loadout_primary,
 		},
 		{
 			"slot": 2,
-			"id": "smoke_bomb",
-			"count": int(charges.get("smoke_bomb", 0)),
-			"active": equipped_tool == "smoke_bomb",
+			"id": _loadout_secondary_a,
+			"count": int(charges.get("smoke_bomb", 0)) if _loadout_secondary_a == "smoke_bomb" else -1,
+			"active": equipped_tool == _loadout_secondary_a,
 		},
 		{
 			"slot": 3,
-			"id": _slot3_subtool,
-			"count": s3_count,
-			"active": equipped_tool == "slithersap" or equipped_tool == "fairy",
+			"id": _loadout_secondary_b,
+			"count": int(charges.get("slithersap", 0)) if _loadout_secondary_b == "slithersap" else -1,
+			"active": equipped_tool == _loadout_secondary_b,
 		},
 		{
 			"slot": 4,
 			"id": "vistara_diamond",
 			"count": -1,
-			"active": equipped_tool == "vistara_diamond",
+			"active": _vistara_vision_active,
 		},
 		{
-			# #363: slot 5 (tool_5 / IA_Ability07) equips "dash"; the HUD
-			# hotbar reads get_tool_slots, so omitting it desyncs highlight.
+			# Dash seat (SecondaryTool): active only while dash is the equipped
+			# tool (tool_5 equip path for rostered dash; fired via primary).
 			"slot": 5,
 			"id": "dash",
 			"count": -1,
@@ -1845,12 +1965,24 @@ func _reticle_hints() -> Array:
 func get_active_reticle_state() -> Dictionary:
 	var target_valid: bool = false
 	var hints: Array[Dictionary] = []
+	# Sprint Wave-3 W2 (audit 05): Vistara is a toggle overlay (Ability_17),
+	# not an equipped slot. While the overlay is on, the reticle reports the
+	# vistara mode/hints without claiming equipped_tool changed.
+	if _vistara_vision_active:
+		hints.append({ "key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true })
+		return {
+			"mode": "vistara_diamond",
+			"target_valid": true,
+			"hints": hints,
+			"crank_progress": crank_progress,
+			"crank_active": _is_cranking,
+		}
 	match equipped_tool:
 		"zipwire":
 			var zw: Dictionary = validate_zipwire_target()
 			target_valid = zw.get("valid", false) == true
-			var can_launch: bool = target_valid and ability_cooldown <= 0.0 and int(charges.get("grapple", 0)) > 0
-			var can_crank: bool = is_wire_hanging or (not is_grappling and (ability_cooldown > 0.0 or int(charges.get("grapple", 0)) < GRAPPLE_MAX_CHARGES))
+			var can_launch: bool = target_valid and wire_cooldown <= 0.0 and int(charges.get("grapple", 0)) > 0
+			var can_crank: bool = is_wire_hanging or (not is_grappling and (wire_cooldown > 0.0 or int(charges.get("grapple", 0)) < GRAPPLE_MAX_CHARGES))
 			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "LAUNCH", "enabled": can_launch })
 			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "[HOLD] CRANK", "enabled": can_crank })
 		"smoke_bomb":
@@ -1954,6 +2086,9 @@ func _physics_process(delta: float) -> void:
 	_tick_ward_slow(delta)
 	_tick_shock(delta)
 	ability_cooldown = maxf(0.0, ability_cooldown - delta)
+	wire_cooldown = maxf(0.0, wire_cooldown - delta)
+	_stamina_regen_delay_s = maxf(0.0, _stamina_regen_delay_s - delta)
+	disguise_cooldown = maxf(0.0, disguise_cooldown - delta)
 	pickpocket_cooldown = maxf(0.0, pickpocket_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
@@ -1961,6 +2096,9 @@ func _physics_process(delta: float) -> void:
 		dash_timer = maxf(0.0, dash_timer - delta)
 		if dash_timer <= 0.0:
 			dash_active = false
+			# Dash fall immunity ends with the dash window (W2).
+			if has_meta("fall_immunity"):
+				remove_meta("fall_immunity")
 	if dodge_active:
 		dodge_timer = maxf(0.0, dodge_timer - delta)
 		if dodge_timer <= 0.0:
@@ -2175,13 +2313,21 @@ func _physics_process(delta: float) -> void:
 			assert(false, "sprint stamina curve sign flipped positive")
 		var drain: float = absf(raw_drain)
 		stamina = maxf(0.0, stamina - drain * delta)
-	elif not climbing_now:
+	elif not climbing_now and _stamina_regen_delay_s <= 0.0:
 		stamina = minf(max_stamina, stamina + stamina_regen * delta)
 	_emit_stamina_if_changed()
 
-	# Velocity FOV feedback (BP_CameraModifier_VelocityFOV) honoring persisted base_fov
-	var target_fov: float = (base_fov + (CAMERA_FOV_SPRINT - CAMERA_FOV)) if is_sprinting else base_fov
-	cam.fov = lerpf(cam.fov, target_fov, delta * 8.0)
+	# Sprint Wave-3 W2 (audit 05 + appendix FOVBoost settlement): authored
+	# UOSECameraModifier_VelocityFOV -- amount 5.0 degrees, VelocityMin=350
+	# (CDO override; native 200), VelocityMax=700, VelocityRamp=1.5,
+	# InterpolationSpeed=10.0. boost = 5 * clamp01((vel-350)/350) ^ 1.5
+	# degrees (~+2 deg at 540 cm/s sprint). The old binary +4 sprint gate
+	# at lerp 8.0 overstates steady sprint; replaced by the ramp.
+	var _vel_cm_s: float = Vector3(velocity.x, 0.0, velocity.z).length() * 100.0
+	var _fov_t: float = clampf((_vel_cm_s - 350.0) / 350.0, 0.0, 1.0)
+	var _fov_boost: float = 5.0 * pow(_fov_t, 1.5)
+	var target_fov: float = base_fov + _fov_boost
+	cam.fov = lerpf(cam.fov, target_fov, clampf(delta * 10.0, 0.0, 1.0))
 
 	if not climbing_now:
 		if not is_on_floor():
@@ -2619,6 +2765,8 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 		# clear the zipwire cooldown.
 		if is_wire_hanging:
 			ability_cooldown = 0.0
+			wire_cooldown = 0.0
+			disguise_cooldown = 0.0
 			charges["grapple"] = mini(GRAPPLE_MAX_CHARGES, int(charges.get("grapple", 0)) + 1)
 			tool_used.emit("zipwire_crank", int(charges["grapple"]))
 		_tp_crank_stop()
@@ -3787,12 +3935,19 @@ func _hold_target_reachable(target: Node) -> bool:
 func _trigger_thief_ability() -> void:
 	if not can_act():
 		return
-	if ability_cooldown > 0.0:
-		return
+	# Sprint Wave-3 W2 (audit 05 P1): per-ability cooldowns + equip gate.
+	# The ability key no longer fires the spider grapple regardless of the
+	# equipped tool (the old bypass), and one shared cooldown no longer
+	# mutually gates zipwire/disguise.
 	match GameState.thief_id:
 		"spider":
+			if equipped_tool != "zipwire":
+				_flag_zipwire_deny("not_equipped")
+				return
 			_try_spider_grapple()
 		"chameleon":
+			if disguise_cooldown > 0.0:
+				return
 			disguise_active = not disguise_active
 			if disguise_active:
 				disguise_ttl = DISGUISE_ACTIVE_TIME
@@ -3802,41 +3957,25 @@ func _trigger_thief_ability() -> void:
 			disguise_changed.emit(disguise_integrity, disguise_active)
 			_last_disguise_emitted = disguise_integrity
 			_last_disguise_active_emitted = disguise_active
-			tool_used.emit(
-				"disguise",
-				-1,
-			) # P1 tool_used gap: HUD/cooldown listeners keyed on tool_used missed the chameleon toggle.
-			ability_cooldown = DISGUISE_COOLDOWN
-		"moth":
-			# P1 no-astral-cleanup: the moth branch set astral_active without
-				# clearing grapple/mantle/climb/crank, so movement priority was
-				# ambiguous and fall immunity stacked (UE moth astral owns
-				# movement while active; winch/crank/climb must be down first).
-			if is_grappling:
-				is_grappling = false
-			is_mantling = false
-			is_wall_climbing = false
-			_exit_wire_states()
-			astral_active = true
-			_note_air_link_start()
-			astral_ttl = ASTRAL_DURATION
-			ability_cooldown = 12.0
-			tool_used.emit("astral", -1) # P1 tool_used gap.
-			_sync_thief_vision()
+			tool_used.emit("disguise", -1)
+			disguise_cooldown = DISGUISE_COOLDOWN
+		_:
+			# Sprint Wave-3 W2 (audit 05 P1): "moth"/astral deleted. Only two
+			# authored thieves exist (DA_CharactersMetadata Character0/1);
+			# an unknown thief_id falls back to the spider zipwire path only
+			# when zipwire is equipped (never an invented ghost form).
+			if equipped_tool == "zipwire":
+				_try_spider_grapple()
 
 
 func _tick_astral(delta: float) -> void:
-	if not astral_active:
-		return
-	astral_ttl = maxf(0.0, astral_ttl - delta)
-	if astral_ttl <= 0.0:
-		_end_astral()
+	# Sprint Wave-3 W2 (audit 05 P1): astral form deleted (no authored Moth).
+	# Kept as a no-op seam: _end_astral/_tick_astral callers remain valid and
+	# astral_active is never set true by any path.
+	pass
 
 
 func _end_astral() -> void:
-	# P2 inverted guard fixed: astral owns the timer; vision is synced, never
-	# gating. Old `not active and not vision` form could reset vision state on
-	# a path where astral was never on.
 	if not astral_active:
 		return
 	astral_active = false
@@ -3899,7 +4038,10 @@ func _flag_zipwire_deny(reason: String) -> void:
 func _try_spider_grapple() -> bool:
 	if not can_act():
 		return false
-	if ability_cooldown > 0.0:
+	# Legacy mirror: external writers still set ability_cooldown directly
+	# (suites); treat the max as the gate so neither writer can bypass.
+	if wire_cooldown > 0.0 or ability_cooldown > 0.0:
+		wire_cooldown = maxf(wire_cooldown, ability_cooldown)
 		_flag_zipwire_deny("cooldown")
 		return is_grappling
 	if cam == null:
@@ -3927,7 +4069,8 @@ func _try_spider_grapple() -> bool:
 		_fp_set_tool("zipwire")
 	_fp_play_action("zipwire_cast")
 	_fp_play_swing()
-	ability_cooldown = GameData.eval_curve("CT_Tool_Wire", "WireCooldownSecondary", 1.0, 5.0)
+	wire_cooldown = GameData.eval_curve("CT_Tool_Wire", "WireCooldownSecondary", 1.0, 5.0)
+	ability_cooldown = wire_cooldown # legacy mirror for external readers
 	_update_zipwire_cable()
 	NoiseBus.emit_noise(global_position, 5.0, self, "wire")
 	return true
@@ -3941,60 +4084,38 @@ func _use_slithersap() -> void:
 	_fp_set_tool("slithersap")
 	_fp_play_action("slithersap_throw")
 	_fp_play_swing()
-	charges["slithersap"] = int(charges.get("slithersap", 0)) - 1
-	# P1 sap instant-30 m: the throw anim no longer teleports the puddle to
-	# the 30 m aim point on the same tick (UE cook stores no InitialSpeed, so
-	# no speed is invented). Snapshot the aim now, arm after SAP_ARM_DELAY_SEC;
-	# _on_sap_armed re-validates before spawning (stale-timer discipline).
-	var aim: Vector3 = _slithersap_aim_point()
-	_sap_seq += 1
-	var seq: int = _sap_seq
-	get_tree().create_timer(SAP_ARM_DELAY_SEC).timeout.connect(_on_sap_armed.bind(seq, aim))
-
-
-## P1 sap arm delay: spawns the MagicSlime puddle (2.0 m radius, 30 s) at the
-## throw-time aim snapshot; the puddle runs the 1.5 m / 30 s light inhibitor.
-## Stale timers (level change, downed mid-arm, superseded throw) refund the
-## charge instead of spawning into a dead scene (UE path: no InitialSpeed
-## source; Godot-side SAP_ARM_DELAY_SEC pacing only).
-func _on_sap_armed(seq: int, aim: Vector3) -> void:
-	if seq != _sap_seq or not is_inside_tree() or GameState.state != "playing" or not can_act():
-		# Issue #113: refund at most the authored MaxAmmo (BP_MagicSlime_Tool
-		# MaxAmmo 4, SLITHERSAP_CHARGES); an uncapped +1 stacked to 5 charges
-		# against the authored 4 when the timer went stale at full ammo.
-		charges["slithersap"] = mini(int(charges.get("slithersap", 0)) + 1, SLITHERSAP_CHARGES)
-		push_warning("[thief] sap arm timer went stale (seq/state/down); charge refunded (UE MagicSlime throw path, no speed source)")
-		return
+	# Sprint Wave-3 W2 (audit 05 P1): authored exploding projectile. The old
+	# path raycast an invented 30 m aim point, waited 0.3 s, then teleported
+	# the puddle -- no arc/bounce/impact. Now a ballistic projectile flies
+	# and detonates on impact (ExplosionDelayTime 0, MinExplosionVelocity
+	# 500 cm/s gate inside slithersap_projectile.gd). No InitialSpeed is
+	# authored in the cooked dump, so the throw velocity comes from the
+	# viewmodel throw arc (cam forward + up bias), never a teleport.
+	var origin: Vector3 = global_position + Vector3.UP * 1.4
+	var vel: Vector3 = Vector3.ZERO
+	if cam != null:
+		var fwd: Vector3 = -cam.global_transform.basis.z
+		origin = cam.global_position + fwd * 0.5
+		vel = (fwd + Vector3.UP * 0.35).normalized() * SLITHERSAP_THROW_SPEED_M_S
+	else:
+		vel = (-global_transform.basis.z + Vector3.UP * 0.35).normalized() * SLITHERSAP_THROW_SPEED_M_S
 	var host: Node = get_parent()
 	if host == null:
-		host = self
-	var puddle: Area3D = SlipPuddleScript.new()
-	host.add_child(puddle)
-	puddle.call("setup", aim, light_probe, GameState.elapsed_sec)
-	VfxManager.spawn_sap_burst(host, aim + Vector3.UP * 0.2)
-	NoiseBus.emit_noise(aim, 4.0, self, "slithersap")
+		push_error("[thief] slithersap throw has no host node; charge kept (UE MagicSlime throw path)")
+		return
+	charges["slithersap"] = int(charges.get("slithersap", 0)) - 1
+	SlithersapProjectileScript.throw_from(host, origin, vel, self, light_probe)
 	tool_used.emit("slithersap", int(charges.get("slithersap", 0)))
 
 
-## Aim raycast for the Slithersap puddle. Falls back to flat ground ahead.
-func _slithersap_aim_point() -> Vector3:
-	var fallback: Vector3 = global_position + (-global_transform.basis.z) * 2.5
-	fallback.y = global_position.y
-	if cam == null:
-		return fallback
-	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var from: Vector3 = cam.global_position
-	var to: Vector3 = from + (-cam.global_transform.basis.z) * SLITHERSAP_AIM_DISTANCE
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		from,
-		to,
-		1,
-		[get_rid()],
-	)
-	var hit: Dictionary = space.intersect_ray(query)
-	if hit.is_empty():
-		return fallback
-	return hit["position"] as Vector3
+## Sprint Wave-3 W2: the arm-delay teleport path is retired (projectile
+## owns detonation). Kept as a counted no-op seam for the M2 stale-timer
+## contract: a stale seq still refunds at most MaxAmmo, never spawns.
+func _on_sap_armed(seq: int, aim: Vector3) -> void:
+	if seq == _sap_seq:
+		push_warning("[thief] sap arm callback is retired (W2 projectile path); no puddle spawned")
+		return
+	charges["slithersap"] = mini(int(charges.get("slithersap", 0)) + 1, SLITHERSAP_CHARGES)
 
 
 func _use_smoke_bomb() -> void:
@@ -4028,11 +4149,9 @@ func _use_smoke_bomb() -> void:
 		assert(false, "smoke spawn has no valid path")
 		return
 	charges["smoke_bomb"] = int(charges.get("smoke_bomb", 0)) - 1
-	# #364: the 7 m "smoke" noise fires once, at projectile detonation
-	# (smoke_projectile.gd). Only the direct-spawn fallback, which has no
-	# detonation emission, emits here.
-	if not used_projectile:
-		NoiseBus.emit_noise(global_position, 7.0, self, "smoke")
+	# Sprint Wave-3 W2 (audit 06/appendix 6b): authored smoke is SILENT
+	# (zero noise calls in BP_SmokeBomb_WorldActor / BP_Projectile_SmokeBomb).
+	# The invented 7 m "smoke" detonation noise is deleted at both sites.
 	tool_used.emit("smoke_bomb", int(charges.get("smoke_bomb", 0)))
 
 
@@ -4258,6 +4377,15 @@ func _use_dash() -> void:
 		return
 	if _is_carrying():
 		return
+	# Sprint Wave-3 W2 (audit 05 P1): GA_Dash ActivationRequiresMoveInput --
+	# an idle dash must not boost forward. No move input (and not airborne
+	# with velocity) refuses. ApplyFallImmunity is awarded for the dash
+	# window (meta consumed by the fall gate).
+	var _move_in: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	var _planar_now: float = Vector2(velocity.x, velocity.z).length()
+	if _move_in.length() < 0.1 and _planar_now < 0.5:
+		return
+	set_meta("fall_immunity", true)
 	_exit_wire_states()
 	is_grappling = false
 	is_wire_hanging = false
@@ -4308,6 +4436,11 @@ func _do_dodge() -> void:
 	if not is_on_floor():
 		_do_jump_dodge(dir)
 		return
+	# Sprint Wave-3 W2 (audit 05 P1): authored stamina costs (CT_StaminaSystem):
+	# Dodge -5/s (GE_ConsumeStamina_Dodge), Blackjack Light -10 (WeaponAttack
+	# .Light; Heavy -20 row exists but is not wired in the port), regen 1.0 s
+	# delay, Dash 0 (no CostGameplayEffectClass -- cooldown only).
+	_spend_stamina("StaminaPerSecond.Dodge", 5.0)
 	velocity = dir * (DODGE_DISTANCE / DODGE_DURATION)
 	dodge_active = true
 	dodge_timer = DODGE_DURATION
@@ -4320,6 +4453,7 @@ func _do_jump_dodge(dir: Vector3) -> void:
 	# #348: the air-dodge path cancels an in-flight dash like _do_dodge does.
 	dash_active = false
 	dash_timer = 0.0
+	_spend_stamina("StaminaPerSecond.Dodge", 5.0)
 	velocity = dir * (DODGE_DISTANCE / DODGE_DURATION) + Vector3.UP * 2.0
 	dodge_active = true
 	dodge_timer = DODGE_DURATION
@@ -4536,8 +4670,6 @@ func _use_pickpocket_fairy() -> void:
 	_fp_set_tool("fairy")
 	_fp_play_action("fairy_deploy")
 	_fp_play_swing()
-	# No ammo field on BP_Pickpocket_Tool: the charge display is infinite and
-	# nothing is consumed.
 	charges["pickpocket_fairy"] = PICKPOCKET_INFINITE_DISPLAY
 	var fwd: Vector3 = -global_transform.basis.z
 	if cam != null:
@@ -4552,55 +4684,31 @@ func _use_pickpocket_fairy() -> void:
 		return
 	var mark: Node3D = target as Node3D
 	if pickpocket_is_blocked(mark, global_position):
-		# P2 dynamic fail radius fixed: was distance_to+2.0 (farther = louder).
 		NoiseBus.emit_noise(mark.global_position, FAIRY_FAIL_RADIUS_M, self, "pickpocket_spotted")
 		tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
 		return
-	var throw_pos: Vector3 = global_position # P1 fairy recheck: arrival re-tested with the moved player pos, so walking into view mid-flight converted success into spotted. Snapshot throw-time geometry.
+	# Sprint Wave-3 W2 (audit 05 P1): persistent follow actor. The old tap-
+	# cast orb flew to a snapshot point and stole the nearest WORLD loot in
+	# an invented 10 m radius. The fairy now chases the mark and steals from
+	# the mark's inventory (pickpocket_fairy.gd). _on_fairy_arrived seq
+	# machinery is retired with the orb.
 	_fairy_seq += 1
-	var seq: int = _fairy_seq
-	var dist: float = global_position.distance_to(mark.global_position)
-	var travel: float = fairy_travel_time(dist)
-	VfxManager.spawn_fairy_orb(
-		get_parent(),
-		global_position + Vector3.UP * 1.3,
-		mark.global_position + Vector3.UP * 1.2,
-		travel,
-	)
 	NoiseBus.emit_noise(mark.global_position, 3.0, self, "fairy")
-	get_tree().create_timer(travel).timeout.connect(_on_fairy_arrived.bind(mark, throw_pos, seq))
+	PickpocketFairyScript.deploy(get_parent(), global_position, mark, self)
 	tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
 
 
-## The fairy steals the nearest uncollected loot around the mark on arrival.
-## P1 SceneTree-cancel: stale timers (level change, downed mid-flight,
-## superseded cast) return silently via the seq guard. P1 recheck: the
-## block test replays throw-time player geometry (UE BP_Pickpocket_Tool
-## MaximumFacingAngleToBlock), not the moved position.
+## Sprint Wave-3 W2: _on_fairy_arrived retired (the follow-actor in
+## pickpocket_fairy.gd owns chase/block/steal). Kept as a loud no-op seam
+## for direct-drive probes: a blocked mark still emits the documented
+## fail radius exactly once, no world-loot steal happens here.
 func _on_fairy_arrived(mark: Node, throw_pos: Vector3, seq: int) -> void:
-	if seq != _fairy_seq or not is_inside_tree() or GameState.state != "playing" or not can_act():
+	if seq != _fairy_seq:
 		return
 	if not is_instance_valid(mark) or not (mark is Node3D):
-		push_warning("[thief] fairy arrived at a freed mark; steal skipped (UE BP_PickpocketFairy_FollowActor path)")
 		return
-	var mark_pos: Vector3 = (mark as Node3D).global_position
 	if pickpocket_is_blocked(mark as Node3D, throw_pos):
-		# Same documented fail radius as the throw-time check: the mark turning
-		# mid-flight is the same blocked failure with the same stimulus tag, so
-		# the escalation radius must not depend on when the turn happened.
-		NoiseBus.emit_noise(mark_pos, FAIRY_FAIL_RADIUS_M, self, "pickpocket_spotted")
-		return
-	var best: Node3D = null
-	var best_d: float = FAIRY_STEAL_RADIUS
-	for n: Node in get_tree().get_nodes_in_group("loot"):
-		if n is Node3D and not n.get_meta("collected", false):
-			var loot_node: Node3D = n as Node3D
-			var d: float = mark_pos.distance_to(loot_node.global_position)
-			if d < best_d:
-				best_d = d
-				best = loot_node
-	if best != null and best.has_method("interact"):
-		best.interact(self)
+		NoiseBus.emit_noise((mark as Node3D).global_position, FAIRY_FAIL_RADIUS_M, self, "pickpocket_spotted")
 
 
 func _find_nearest_guard(max_dist: float) -> Node3D:
@@ -4648,12 +4756,26 @@ func _takedown_geometry_ok(guard_node: Node3D) -> bool:
 	)
 
 
+## Authored stamina spend (CT_StaminaSystem curve rows, generated
+## game/data/generated/gameplay/character_movement stamina block is NOT
+## the source -- the curve table is, via GameData.eval_curve like sprint).
+## Dodge -5, WeaponAttack.Light -10 (Heavy -20 exists but unwired).
+## Dash spends 0 (GA_Dash has no CostGameplayEffectClass; cooldown only).
+## Regen delay 1.0 s after any spend (GE_Stamina_Regen gate).
+func _spend_stamina(curve_key: String, fallback_cost: float) -> void:
+	var cost: float = absf(GameData.eval_curve("CT_StaminaSystem", curve_key, 1.0, -fallback_cost))
+	stamina = maxf(0.0, stamina - cost)
+	_stamina_regen_delay_s = 1.0
+	_emit_stamina_if_changed()
+
+
 func _try_blackjack(preferred: Node3D = null) -> void:
 	# P1 prompt/target mismatch: the hold action prompts off _find_nearest_guard
 	# but the old loop struck group-order first, so the struck guard could differ
 	# from the prompted one. The prompted guard leads; the loop is the fallback.
 	if not can_act():
 		return
+	_spend_stamina("StaminaPerSecond.WeaponAttack.Light", 10.0)
 	_fp_set_tool("blackjack")
 	_fp_play_action("blackjack_swing")
 	_fp_play_swing()

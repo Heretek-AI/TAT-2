@@ -14,9 +14,9 @@
     "contracts": 16,
     "contracts_loot_goals": 1,
     "decals": 675,
-    "devices_families": 21,
-    "devices_family_sum": 4118,
-    "devices_total": 4118,
+    "devices_families": 14,
+    "devices_family_sum": 2376,
+    "devices_total": 2095,
     "levels": 107,
     "levels_invalid": 0,
     "loc_csv": 8,
@@ -297,7 +297,11 @@
     },
     "tools/parse_devices.py": {
       "command": "python3 tools/parse_devices.py",
-      "metrics": {},
+      "metrics": {
+        "devices_total": 2095,
+        "devices_families": 14,
+        "devices_family_sum": 2376
+      },
       "outputs": {
         "gen:gameplay/devices_runtime.json": {
           "bytes": 2138775,
@@ -556,8 +560,6 @@
     "tools/parse_tables.py": {
       "command": "python3 tools/parse_tables.py",
       "metrics": {
-        "devices_families": 21,
-        "devices_total": 4118,
         "levels": 107,
         "scene_variants": 222,
         "tables": 160

@@ -95,7 +95,9 @@ func _run() -> void:
 	flum += 0.0722 * env.fog_light_color.b
 	var indigo: bool = env.fog_light_color.b > env.fog_light_color.r and flum < 0.08
 	_check(indigo, "fog keeps indigo haze (lum=%.4f)" % flum)
-	_check(env.background_energy_multiplier >= 2.0, "background lift holds")
+	# Swarm #67 v7: overcast keeps inherited energy (1.0); the 2.0 lift is
+	# clear-sky-only (pinned below on midnight_clear).
+	_check(env.background_energy_multiplier < 2.0, "overcast background energy kept (got %.2f)" % env.background_energy_multiplier)
 
 	# Regression lock: the clear-sky calibration is byte-for-byte unchanged.
 	var mc: Dictionary = WeatherProfile.load_preset("midnight_clear")

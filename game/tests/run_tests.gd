@@ -854,7 +854,10 @@ func _initialize() -> void:
 	var w5_den_sky: Sky = w5_gh_wv.make_sky(w5_den_sky_preset, w5_hz_moon) if w5_gh_wv != null else null
 	var w5_den_sm: ShaderMaterial = w5_den_sky.sky_material as ShaderMaterial if w5_den_sky != null else null
 	var w5_den_hz: float = float(w5_den_sm.get_shader_parameter("horizon_haze")) if w5_den_sm != null and w5_den_sm.get_shader_parameter("horizon_haze") != null else -1.0
-	var w5_haze_ok: bool = is_equal_approx(w5_hz_strength, float(w5_gh_wv.OUTDOOR_HORIZON_HAZE)) and w5_hz_lum > 0.05 and w5_hz_lum < 0.30 and w5_den_hz == 0.0
+	# Swarm #67 v6: gloomy (overcast) horizon haze is 0.18 by KF057
+	# measurement; clear-sky rows keep OUTDOOR_HORIZON_HAZE (0.55).
+	var w5_hz_expect: float = 0.18 if w5_gh_wv.call("sky_is_overcast_night", w5_gh_preset) else float(w5_gh_wv.OUTDOOR_HORIZON_HAZE)
+	var w5_haze_ok: bool = is_equal_approx(w5_hz_strength, w5_hz_expect) and w5_hz_lum > 0.05 and w5_hz_lum < 0.30 and w5_den_hz == 0.0
 	if not w5_haze_ok:
 		printerr("FAIL: W5C horizon haze floor (outdoor=", w5_hz_strength, " lum=", w5_hz_lum, " den=", w5_den_hz, " expected outdoor ", w5_gh_wv.OUTDOOR_HORIZON_HAZE, " and den 0)")
 		fails += 1

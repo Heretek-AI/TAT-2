@@ -656,7 +656,12 @@ static func fog_haze_color(preset: Dictionary) -> Variant:
 		# Hue-less authored colour (all zero = authored black): no hue to keep,
 		# so the neutral floor is the only honest value.
 		return Color(0.05, 0.054, 0.062, 1.0)
-	var scale: float = FOG_HAZE_LUMA_FLOOR / lum
+	# Swarm #67 v3: the shared 0.05 floor lifts gloomy's authored
+	# inscattering (lum ~0.0008) ~60x; measured centre patch vs KF057
+	# (19,22,39) showed the fog term dominating R (41 vs 19). Overcast
+	# nights use a 0.025 floor; clear-sky rows keep the pinned 0.05.
+	var floor_v: float = 0.025 if (is_night_preset(preset) and not sky_mat.contains("MI_Sky_Base")) else FOG_HAZE_LUMA_FLOOR
+	var scale: float = floor_v / lum
 	return Color(
 		clampf(hue.r * scale, 0.0, 1.0),
 		clampf(hue.g * scale, 0.0, 1.0),

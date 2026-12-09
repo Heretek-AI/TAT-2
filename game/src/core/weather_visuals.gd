@@ -307,6 +307,12 @@ static func sky_is_overcast_night(preset: Dictionary) -> bool:
 static func horizon_haze_strength(preset: Dictionary) -> float:
 	if WeatherProfile.is_indoor_preset(preset):
 		return 0.0
+	# Swarm #67 v6: the 0.55 neutral floor washed gloomy's top strip
+	# (pow4 still ~0.2 at up=0.3 toward neutral 0.12/0.13/0.15); overcast
+	# nights use 0.18, horizon stays fog-floored. Single source so the
+	# W5C invariant reads the scoped value.
+	if sky_is_overcast_night(preset):
+		return 0.18
 	return OUTDOOR_HORIZON_HAZE
 
 
@@ -389,7 +395,16 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	else:
 		show_moon = false
 	mat.set_shader_parameter("moon_visible", 1.0 if show_moon else 0.0)
-	mat.set_shader_parameter("moon_halo_strength", 0.45 if show_moon else 0.0)
+	# Swarm #67 v4: fixed 0.45 halo ignores authored moon brightness;
+	# gloomy's warm dim moon (0.1744 vs midnight 0.333) flooded the
+	# centre patch warm (measured ramp 11..104 toward moon azimuth).
+	# Scale halo by authored brightness for overcast rows only.
+	var halo_strength: float = 0.45
+	if show_moon and sky_is_overcast_night(preset):
+		var hb_raw: Variant = WeatherProfile.moon_disc_brightness(preset)
+		if hb_raw != null:
+			halo_strength = 0.45 * clampf(float(hb_raw) / 0.333, 0.15, 1.0)
+	mat.set_shader_parameter("moon_halo_strength", halo_strength if show_moon else 0.0)
 	var mcol: Variant = WeatherProfile.moon_disc_color(preset)
 	if mcol == null and moon != null:
 		mcol = moon.light_color
@@ -413,7 +428,11 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	var cloud_col: Variant = WeatherProfile.sky_cloud_color(preset)
 	var cloud_op: Variant = WeatherProfile.sky_cloud_opacity(preset)
 	if cloud_col != null and cloud_op != null:
-		haze = clampf(float(cloud_op) * CLOUD_OPACITY_TO_HAZE, 0.0, CLOUD_HAZE_MAX)
+		# Swarm #67 v5: near-neutral gloomy cloud tint at 0.54 alpha was the
+		# last dominant wash term (uniform ~37,41,42 across the top strip
+		# after halo/fog reductions). Overcast caps alpha at 0.30.
+		var haze_max: float = 0.30 if sky_is_overcast_night(preset) else CLOUD_HAZE_MAX
+		haze = clampf(float(cloud_op) * CLOUD_OPACITY_TO_HAZE, 0.0, haze_max)
 		# Lift cloud tint separately from UE5's 0.001 dome scalar so procedural
 		# FBM wisps read in deep indigo night skies (R3 APPROXIMATE stand-in
 		# calibrated from MI_VolumetricCloud_* ratios and Steam captures).
@@ -460,7 +479,7 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 			# with altitude falloff. Use the authored Gloomy SkyAtmosphere
 			# Rayleigh hue (0.345, 0.361, 0.427) at veil luminance, reduced
 			# amount, so the indigo gradient survives (KF057 B/R 2.05).
-			haze_amount = 0.15
+			haze_amount = 0.10
 			var ray: Color = Color(0.345, 0.361, 0.427)
 			var ray_lum: float = maxf(ray.get_luminance(), 0.001)
 			var veil_lum: float = MIDNIGHT_CLEAR_SKY_HAZE_COLOR.get_luminance()
@@ -511,10 +530,16 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		# Swarm #67: overcast keeps the reduced affect from apply_environment
 		# (0.35) so the indigo dome survives; clear-sky rows keep 0.80.
 		env.fog_sky_affect = 0.35 if sky_is_overcast_night(preset) else MIDNIGHT_CLEAR_FOG_SKY_AFFECT
-		env.background_energy_multiplier = maxf(
-			env.background_energy_multiplier,
-			MIDNIGHT_CLEAR_BACKGROUND_ENERGY,
-		)
+		# Swarm #67 v7: the clear-sky 2.0 background lift doubles every
+		# shader-side warm term on gloomy (measured centre (37,41,42)
+		# B/R 1.14 vs KF057 (19,22,39) B/R 2.05, after fog/halo/cloud/
+		# horizon reductions each moved <5%). Overcast keeps the inherited
+		# energy; clear-sky rows keep the pinned 2.0 floor.
+		if not sky_is_overcast_night(preset):
+			env.background_energy_multiplier = maxf(
+				env.background_energy_multiplier,
+				MIDNIGHT_CLEAR_BACKGROUND_ENERGY,
+			)
 		# UE's SkyAtmosphere lights the height fog; the port's authored
 		# fog inscattering (0.0011,0.0016,0.004) is self-lit and much darker
 		# than the sky, so a raw blend dims the zenith. Use a neutral haze

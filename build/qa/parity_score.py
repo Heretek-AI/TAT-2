@@ -98,7 +98,9 @@ def correlation(a: list[float], b: list[float]) -> float:
     num = sum((x - ma) * (y - mb) for x, y in zip(a, b))
     da = math.sqrt(sum((x - ma) ** 2 for x in a))
     db = math.sqrt(sum((y - mb) ** 2 for y in b))
-    if da == 0.0 or db == 0.0:
+    # Epsilon guard instead of float equality (python:S1244): a (near-)
+    # constant plane has ~zero variance and correlation is undefined there.
+    if da < 1e-12 or db < 1e-12:
         return 0.0
     return num / (da * db)
 

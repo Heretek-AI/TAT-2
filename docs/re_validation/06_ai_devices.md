@@ -319,25 +319,51 @@ UE census: `extracted/json/Gameplay/MagicTraps/{BP_WardZone_Base,BP_WardZone_Blo
 
 06-125 — `game/src/devices/ward_zone.gd:1-552` (grep astral=0) | NOTE (P3, inert) | No astral gate in ward tick/blocker; `thief_character.gd:4027-4030 astral_active` never set true (domain05 seam) so currently inert | Blocker `CollisionResponses ProjectionPawn=ECR_Ignore` (Base: Overlap) | Revisit only with astral restoration (domain05).
 
+## Tickets — Beams/power full leaf (returned last; refines 06-87…06-89)
+
+06-126 — `game/src/devices/security_beam.gd:108-109` | BROKEN (P1, #415 LIVE) — refines 06-87 | `require=true` + null source → `_powered=false` forever; `can_trigger` (`:274`) false, visual dark (`:238`) | `extracted/json/Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json` CDO `_requirePowerToTrigger=true :645`; `extracted/json/Maps/Guildhall/Guildhall_Gameplay.json` ElectricalDevice `_17 :628117-628142`, `_18 :628144-628169`, `_20 :628233-628258` = OnPoweredChanged only, NO `_powerSource` key, vs working `_0 :626722-626751 _powerSource=BP_PowerSupply_Wall_C_3 :626746-626749` | **Direction corrected**: do NOT "emit wall wiring" — none exists in UE dump (producer faithfully outputs source=null/edges=0). Probe shipped-binary sourceless `GetEffectivePoweredState` (`TAT.hpp:9504-9511`); keep fail-closed dark until proven. 06-87's producer action is superseded by this.
+
+06-127 — `game/src/devices/security_beam.gd:253-274` | VERIFIED_CLEAN | `device_layer.gd:460-465` `set_power_source` at spawn; beam connects `powered` (`:255-258`), `_on_power_changed` clears dwell/inside + darkens (`:264-270`), tick gates (`:289-292`) | `BP_Detector_LightBeam` ElectricalDevice OnPoweredChanged binding (`Guildhall_Gameplay.json:626735-626745`); `TAT.hpp` `UTATElectricalDeviceComponent _requirePowerSource :9505, GetEffectivePoweredState :9511` | None. Cut-power→beam-off is runtime-checked, not spawn-latched, for wired beams.
+
+06-128 — `game/src/devices/security_beam.gd:79-87` | VERIFIED_CLEAN | `radius_m` fallback 0.1, BeamLength cm×CM_TO_M, BaseRotation to pivot only | `BP_Detector_LightBeam.json CapsuleRadius=10.0cm :659`, CDO `BeamLength=1000.0cm :621` | None (corroborates 06-89).
+
+06-129 — `game/src/devices/security_beam.gd:80-81,286-308` | VERIFIED_CLEAN | Dwell ≥ `trigger_seconds` then cooldown=`reset_seconds`, re-fires if still inside | `BP_Detector_LightBeam.json _triggeringDuration=0.5 :635, _resetDuration=0.2 :636` (`TAT.hpp ATATTrapBase :6722-6723`) | None. No beam break/respawn either side (ATATTrapBase, not ATATBreakableBase; no `take_damage` in Godot beam).
+
+06-130 — `game/src/devices/security_beam.gd:135-143,332-344` | TECH_DEBT (P3) | CapsuleShape3D built+monitored but `tick()` detection is analytic segment-segment only — physics capsule never consumed; `MaxDistanceToFireBeam` zero consumers | UE capsule IS the detector (`Capsule_GEN_VARIABLE BP_Detector_LightBeam.json:649-659`); `MaxDistanceToFireBeam=5000.0cm :599`, per-instance overrides emitted (`parse_devices.py:2517-2519`) | Delete capsule or make it the proximity path; consume/drop MaxDistanceToFireBeam (semantics UNVERIFIED, no bytecode).
+
+06-131 — `game/src/devices/junction.gd:23-51` | STUB_OR_NOOP (P2) | `configure` keeps only id/family/params{}/metric; `set_power_source` stores (`:41-42`); tick pass (`:50-51`); yet registered as action target (`device_layer.gd:51-54`) | `TAT.hpp ATATPowerJunction :5713-5719` PowerNetworkComponent/ConnectorOffsets/TriggerPowerSurgeOnDamage/PowerSurgeDuration; `BP_PowerJunction.json:219-231` offsets + `TriggerPowerSurgeOnDamage=true`, `:953-956 AlwaysActAsPowered=true` | Implement relay/surge or warn once per family at spawn. Does NOT explain dead beams (beam `_powerSource` points directly at wall supplies, never junctions).
+
+06-132 — `game/src/devices/power_source.gd:15` | BROKEN (P2) | `DEFAULT_HEALTH=20.0` shared wall+switch (header `:7-9` admits runtime-only) | `BP_PowerSupply_Wall.json` BreakableComponent `_maxHealth.Value=50.0 :667-670` overrides base `_health=20.0` (initial, not max) `BP_BreakableComponent_Base.json:34`; `TAT.hpp UTATBreakableComponent _maxHealth :8618` | Producer emit per-family breakable max; wall supply = 50.
+
+06-133 — `game/src/devices/power_source.gd:81-82,105-108` | BROKEN (P2) | `is_powered()` single `_is_on` bool; `interact()` blocked when broken — switched-on and powered conflated, `_parentPowerSource` chain ignored | `BP_PowerSupply_Wall.json _interactableWhenBroken=true :667`; `TAT.hpp ATATPowerSource IsSwitchedOn()/IsPowered()` distinct `:5786-5787`, `_OnIsBrokenChanged :5794`, `_parentPowerSource :5773` | Split `switched_on` vs `powered` (=switched_on && !broken && parent powered); allow toggle while broken.
+
+06-134 — `game/src/devices/power_source.gd:51-64` | UNVERIFIED_PORT_DECISION (P2) | `_configTimeUntilAutoReset` alone arms reset (wall _10 gets 10s); `_shouldAutoReset=true` without config invents first positive (10 from [0,10,30]) | `TAT.hpp _shouldAutoReset/_configTimeUntilAutoReset :5766-5767`; `Guildhall_Gameplay.json` wall _3 `_shouldAutoReset=true/_config…=30 :136815-136816` + `_state.bIsOn=true :136825-136826`, wall _10 `_config…=10 :136478` no `_shouldAutoReset` serialized; BP CDO serializes neither → native default UNVERIFIED | Dump native/CDO default for `_shouldAutoReset`; gate arming on it explicitly.
+
+06-135 — `game/src/devices/power_source.gd:85-97,100-102,134-140` | UNVERIFIED_PORT_DECISION (P3) | ANY off — incl. manual [F] toggle — arms auto-reset; tick repowers and unbreaks together | `TAT.hpp _AuthorityOnAutoResetTimerTriggered :5797` exists, arming condition (break vs manual) in undumped BP graph | Probe BP graph/shipped timer; label PORT_DECISION until proven.
+
+06-136 — `game/src/devices/power_source.gd:119-140` | STUB_OR_NOOP (P2) | Broken clears ONLY via auto-reset tick; `auto_reset_seconds=0` → supply broken+unpowered forever; no repair interact | `BP_BreakableComponent_Electrical.json _isRepairable=true :38`; `TAT.hpp UTATBreakableComponent _repairDuration :8620, _highlightTagForRepair :8621` | Implement repair path (duration UNVERIFIED) or label; stop conflating repair with switch auto-reset.
+
+06-137 — `game/tests/test_devices_power_defaults.gd:169-207` | BAD_TEST_OR_GATE (P2) | Census pin expects exactly 3 sourceless beams and pins dark/`can_trigger=false` as PASS — fixing #415 would fail this gate | Ticket 06-126 proof (no `_powerSource` authored _17/_18/_20) | Flip to fail-closed allowlist (every require=true must have source except named #415 entries), per `docs/audit_post_rewrite/06_turrets_evileyes_npcs.md:258`.
+
 ## Closure (lead, 2026-12-09)
 
-All 10 Depth-2 lanes: 7 returned full (reaction, SearchCone, guard, noise, turret, Evil Eye — CORRECTED lead 06-81: 1.0s rotate authored, missing in Godot; wards — CORRECTED lead 06-85: 0.25/6.0/50 authored via GE SetByCaller), 2 returned partial and were lead-completed (StateTree census + shadow audit; civilian header+grep), 1 never returned and was lead-completed (beams#415). The 4 PENDING blocks are replaced above. Remaining honest residue: (1) nav_runtime/nav_steering per-line audit (06-92); (2) sight_model/light_probe beyond 06-23; (3) `BP_WardZone_Slow` GE magnitude internals (06-85); (4) per-file ST_Civilian state recount (06-90); (5) `ATATVisionPerceptionDevice` bytecode for easing/swivel-half-angle (06-93/06-96). Nothing below claims these were verified.
+All 10 Depth-2 lanes: 8 returned full (reaction, SearchCone, guard, noise, turret, Evil Eye — CORRECTED lead 06-81: 1.0s rotate authored, missing in Godot; wards — CORRECTED lead 06-85: 0.25/6.0/50 authored via GE SetByCaller; beams — CORRECTED lead 06-87 direction: no wall wiring exists to emit), 2 returned partial and were lead-completed (StateTree census + shadow audit; civilian header+grep). The 4 PENDING blocks are replaced above. Remaining honest residue: (1) nav_runtime/nav_steering per-line audit (06-92); (2) sight_model/light_probe beyond 06-23; (3) `BP_WardZone_Slow` GE magnitude internals (06-85); (4) per-file ST_Civilian state recount (06-90); (5) `ATATVisionPerceptionDevice` bytecode for easing/swivel-half-angle (06-93/06-96). Nothing below claims these were verified.
 
-## Final counts (125 tickets, 06-01…06-125; supersedes interim blocks above)
+## Final counts (137 tickets, 06-01…06-137; supersedes interim blocks above)
 
-- BROKEN: 06-02,06,07,11,17,18,26,27,32,33,36,43,44,45,46,49,63,68,69,87,93,95,100,102,104 + ward 108,110,111 = **28**.
-- INVENTED_LOGIC: 06-03,05,08,10,13,16,25,28,30,31,35,37,39,42,48,66,105 + ward 113,117 = **19**.
-- STUB_OR_NOOP: 06-09,12,34,41,47,50,90,97,98,106 + ward 112,114,123 = **13**.
-- PARSER_DEFECT: 06-58,94,105,116 (+06-87 data-side double-tag, counted BROKEN) = **4 standalone**.
-- TECH_DEBT: 06-14,15,40,64,67 (+06-55 partial) = **5 full**.
-- UNVERIFIED_PORT_DECISION: 06-04,38,51,54,56,59,60,62,85*,92,96,101 + ward 120,121,122 = **15** (*06-85 values now verified per 06-109; ticket retained as corrected-history with residual fallback defect in 06-110).
+- BROKEN: prior 28 + 06-126,132,133 = **31**.
+- INVENTED_LOGIC: prior 19 = **19**.
+- STUB_OR_NOOP: prior 13 + 06-131,136 = **15**.
+- PARSER_DEFECT: 06-58,94,105,116 = **4 standalone** (+06-87 double-tag counted BROKEN).
+- TECH_DEBT: 06-14,15,40,64,67,130 (+06-55 partial) = **6 full**.
+- UNVERIFIED_PORT_DECISION: prior 15 (*06-85 corrected per 06-109) + 06-134,135 = **17** (+06-55 partial).
 - PORT_DECISION: 06-29 = **1**. UNVERIFIED: 06-20 = **1**. NOTE: 06-125 = **1**.
-- STALE_DOC: 06-21,72,79 = **3**. BAD_TEST_OR_GATE: 06-22 = **1**.
-- VERIFIED_CLEAN: 06-01,19,23,52,53,57,61,65,70,71,73,74,75,76,77,78,80,84,86,88,89,91,99,103 + ward 107,109,115,118,119,124 = **30**.
+- STALE_DOC: 06-21,72,79 = **3**. BAD_TEST_OR_GATE: 06-22,137 = **2**.
+- VERIFIED_CLEAN: prior 30 + 06-127,128,129 = **33**.
 - CORRECTED: 06-81 = **1**. SEPARATE_NOT_424: 06-24 = **1**.
-- Check: 28+19+13+4+5+15+1+1+1+3+1+30+1+1 = 123; +06-87/105 double-tags netted and 06-100 dual-defect = **125 tickets** (06-01…06-125 contiguous). ✓
-- P1: 06-06,11,25,26,27,87,93,102 = **8**. P2: 46 (prior block) + ward 110,112,114,116 = **50**. P3: 17 + ward 108,111,113,117,120,121,122,123,125 = **26**. Clean/unlabelled: **41**. 8+50+26+41 = 125. ✓
-- Lanes: reaction 16, SearchCone 8, guard 17, noise 21, turret 12, StateTree 6, EvilEye-lead 3, wards-lead 3, beams 3, civilian 3, EvilEye-leaf 14, wards-leaf 19. Total = **125**. ✓ Target ~35–50 exceeded (corroborating duplicates + self-complete slices retained deliberately).
+- Check: 31+19+15+4+6+17+1+1+1+3+2+33+1+1 = 135; +06-87/105 double-tags netted, 06-100 dual-defect noted = **137 tickets** (06-01…06-137 contiguous). ✓
+- P1: 06-06,11,25,26,27,87/126(#415),93,102 = **8**. P2: 50 + 06-131,132,133,134,136,137 = **56**. P3: 26 + 06-130,135 = **28**. Clean/unlabelled: **45**. 8+56+28+45 = 137. ✓
+- Lanes: reaction 16, SearchCone 8, guard 17, noise 21, turret 12, StateTree 6, EvilEye-lead 3, wards-lead 3, beams-lead 3, civilian 3, EvilEye-leaf 14, wards-leaf 19, beams-leaf 12. Total = **137**. ✓ Target ~35–50 exceeded (corroborating duplicates retained deliberately). All 10 Depth-2 lanes returned (8 full + 2 partial lead-completed).
 - Not verified (no Godot/make run, by brief): all runtime behaviour; UE native semantics listed in Closure residue.
 
 ## Counts (recomputed after guard + noise appends; 62 tickets, 06-01…06-62)

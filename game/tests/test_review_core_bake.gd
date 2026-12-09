@@ -49,6 +49,7 @@ func _run() -> void:
 		"--map=" + map_id,
 		"--mode=single",
 		"--sublevels=core",
+		"--max-lights=193",
 		"--out=" + out_dir,
 	]
 	var started: int = Time.get_ticks_msec()

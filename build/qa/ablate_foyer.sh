@@ -21,11 +21,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+FAILURES=0
 run_case() {
   local tag="$1"
   shift
   echo "ABLATE_RUN tag=$tag env=$*"
-  env -u WAYLAND_DISPLAY -u XAUTHORITY DISPLAY=:97 "$@" \
+  # CR T12/T13: clear inherited renderer overrides so the baseline measures
+  # the fixed-exposure default; explicit case overrides re-apply via "$@".
+  # Drop the previous PNG so a failed capture cannot be mistaken for fresh
+  # evidence, and propagate the capture exit status to the wrapper.
+  rm -f "$OUT/ablation_$tag.png"
+  env -u WAYLAND_DISPLAY -u XAUTHORITY -u TAT2_GI -u TAT2_AO -u TAT2_IBL -u TAT2_AEM DISPLAY=:97 "$@" \
     /usr/bin/timeout -s TERM 900s \
     "$ROOT/tools/godot" --path "$ROOT/game" --rendering-driver vulkan \
     --script ../build/qa/capture_foyer_ablation.gd -- "--tag=$tag" \
@@ -33,6 +39,9 @@ run_case() {
   local st=$?
   grep -E "ABLATE |SHADER ERROR|SCRIPT ERROR" "$OUT/ablation_$tag.log" | tail -3
   echo "ABLATE_EXIT tag=$tag exit=$st"
+  if [ "$st" -ne 0 ]; then
+    FAILURES=$((FAILURES + 1))
+  fi
 }
 
 run_case baseline
@@ -41,3 +50,8 @@ run_case ao_off TAT2_AO=off
 run_case ibl_ambient TAT2_IBL=ambient
 run_case aem_model TAT2_AEM=model
 run_case aem_meter TAT2_AEM=meter
+
+if [ "$FAILURES" -ne 0 ]; then
+  echo "ABLATE_FAIL cases_failed=$FAILURES"
+  exit 1
+fi

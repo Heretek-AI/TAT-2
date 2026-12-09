@@ -302,10 +302,14 @@ def _compass(frame: Frame) -> dict:
 
 
 def _band_has_ink(frame: Frame, x0: int, y0: int, x1: int, y1: int, threshold: float) -> bool:
-    """True when any ink pixel sits in the given (unclamped) band."""
+    """True when any ink pixel sits in the given (unclamped) band.
+
+    CR T25: bands are 2 px wide, so step 1 here — SAMPLE=2 could read only
+    one row/column of the band and miss ink crossing the ROI edge.
+    """
     w, h = frame.size
-    for y in range(max(0, y0), min(h, y1), SAMPLE):
-        for x in range(max(0, x0), min(w, x1), SAMPLE):
+    for y in range(max(0, y0), min(h, y1)):
+        for x in range(max(0, x0), min(w, x1)):
             r, g, b, a = frame.pixel(x, y)
             if a < 16:
                 continue
@@ -507,7 +511,11 @@ def analyse(frames: list[Frame]) -> dict:
                     # the row-facing edges cannot hold padding and are not
                     # clipping measurements: only the stack's OUTER edges are
                     # (#225). Primary bottom / secondary top are ignored.
-                    ignore = ("bottom",) if roi == "prompt" else (("top",) if roi == "prompt_secondary" else ())
+                    # CR T26: the adjacent-pair exception applies only when
+                    # BOTH prompt rows were captured; single-row prompts
+                    # (prep/crank) keep every edge as a clipping check.
+                    _stacked = "prompt" in frame.rois and "prompt_secondary" in frame.rois
+                    ignore = (("bottom",) if roi == "prompt" else ("top",)) if _stacked and roi in ("prompt", "prompt_secondary") else ()
                     text[roi] = _ink_stats(frame, frame.rect(roi), ignore_edges=ignore)
             if text:
                 row["text"] = text

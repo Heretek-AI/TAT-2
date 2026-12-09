@@ -79,7 +79,11 @@ def scan() -> list[dict]:
     return rows
 
 
-def build_payload(rows: list[dict]) -> dict:
+def build_payload(rows: list[dict], existing_translations: dict | None = None) -> dict:
+    # CR T3: translations are translator-owned. Regeneration must preserve
+    # existing locale overrides per key instead of resetting them to {}.
+    # Overrides for keys no longer in source are dropped with their key.
+    existing_translations = existing_translations or {}
     by_key: dict[str, dict] = {}
     for r in rows:
         key = r["key"]
@@ -91,7 +95,7 @@ def build_payload(rows: list[dict]) -> dict:
             "text": r["text"],
             # #445: translation slot. `UIStrings.t()` consults this by locale, so
             # a translator overrides port copy by editing this table only.
-            "translations": {},
+            "translations": dict(existing_translations.get(key, {})),
             "sites": [{"file": r["file"], "line": r["line"]}],
         }
     return {
@@ -114,7 +118,16 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     rows = scan()
-    payload = build_payload(rows)
+    existing_translations: dict[str, dict] = {}
+    if OUT.exists():
+        try:
+            existing = json.loads(OUT.read_text(encoding="utf-8"))
+            for k, entry in (existing.get("strings") or {}).items():
+                if isinstance(entry, dict) and isinstance(entry.get("translations"), dict):
+                    existing_translations[k] = entry["translations"]
+        except (ValueError, AttributeError):
+            existing_translations = {}
+    payload = build_payload(rows, existing_translations)
     text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
     if args.check:

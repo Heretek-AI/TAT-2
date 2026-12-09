@@ -48,13 +48,19 @@ footage is reading the mission timer, or the shipped game does not use QG `Endga
 at runtime — the dump cannot distinguish those. Recommended mechanical check: identify
 which HUD widget owns the 19:57 countdown in the shipped build (mission clock vs alarm
 escape window) and whether it starts at alarm or at mission start. Until then, the port's
-1200/600/300 ladder stays labelled `PORT_DECISION` and the QG row stays unreachable by
-construction, exactly as #444 records. Do not flip precedence on the strength of the data
+1200/600/300 ladder stays labelled `PORT_DECISION` and the QG row is outranked only
+when a difficulty index is published (`game_data.gd` precedence: briefing override >
+ladder > QG); with no index published, or no authored ladder, the QG row still wins —
+it is reachable by construction in that path, exactly as #444 records. Do not flip precedence on the strength of the data
 alone, and do not close #444 as "ladder correct" without the widget identification.
 
 ## 2. Astral Projection perception — NOT IN DATA
 
-`extracted/json` contains `AstralProjection` only as VFX/audio assets:
+`extracted/json` contains `AstralProjection` as VFX/audio assets plus gameplay records:
+`parser_ignored_params.json` carries vault-door `_allowedInteractors` tags
+(`Ability.Interact.Interactor.AstralProjection.NearDeath` / `.Seer`), and the ledger lists
+abilities/effects under the AstralProjection directory. Those records restrict who may
+interact; they do not by themselves establish a perception rule:
 
 ```
 GC_Ability_AstralProjection_Loop / _Ready
@@ -113,11 +119,13 @@ remains unproven (no montage→interaction table found).
 - `Rotation`: keys `(0.0, 0.0)`, `(0.9961, 0.0400)`, `(2.0089, 5.9139)`, `(8.0, 90.0)`
 
 The timeline is one-way (open), so there is no authored *closing* animation. The port
-already uses `FALLBACK_SLIDE_SECONDS = 8.0` with cubic ease, so the duration is verbatim
-authored; only the `Play_Prop_Int_Door_Vault_Close` placement (leaf seating) remains the
-labelled port decision, and the comment says exactly that.
+already uses `FALLBACK_SLIDE_SECONDS = 8.0`, so the duration is verbatim authored — but the
+motion is not: `vault_door.gd` eases with a hardcoded smoothstep, which at 2.0187 s yields
+≈0.159 where the authored `Position` track reads 0.0756. The authored track values are
+recorded above but not consumed as motion; that gap, plus the
+`Play_Prop_Int_Door_Vault_Close` leaf seating, remains the labelled port decision.
 
-**Verdict:** authored 8 s open timeline consumed; no change needed.
+**Verdict:** authored 8 s duration consumed; authored motion track not consumed (gap kept).
 
 ## 7. Magic alarm hold timing — NOT IN DATA
 
@@ -140,10 +148,11 @@ parameter also being centimetres.
 ## 9. WireCrank duration — AUTHORED
 
 `CT_WireCrank.Rows.CrankDuration` is a float curve: `(0.0, 6.0)` → `(2.0, 4.0)` seconds
-with linear interpolation. The port already consumes this table for the crank timeline
-(#280), so the value flows verbatim.
+with linear interpolation. Both port callers evaluate it at `WIRE_CRANK_LEVEL = 0.0`
+(`thief_character.gd`), so only the rank-0 base duration (6.0 s) flows; authored ranks
+1–2 (5.0 s / 4.0 s) are unreachable until upgrade ranks exist.
 
-**Verdict:** authored; no change needed.
+**Verdict:** base duration authored and consumed; upgrade-rank rule remains open under #280.
 
 ## 10. Warm ambient / skylight — NOT IN DATA (in-level)
 
@@ -243,12 +252,15 @@ parked the capsule on the wall top. No authored search radius/step exists in the
 
 The light renderers serialise `color_add` values, e.g. `NS_AVAlarm` / `NS_KnockoutGas` /
 `NS_Stamina_Bomb` = (40000, 40000, 40000), `NS_StunTruncheon_Impact` = (0, 10, 10),
-`NS_Truncheon_Hit` = (0, 0, 5). The port honours the authored hue but uses one fixed
+`NS_Truncheon_Hit` = (0, 0, 5). The port does not read `color_add`: the light tint comes
+from the placement parameters / material tint / fallback chain in `level_loader.gd`, so the
+renderer’s authored hue is not necessarily carried either, and it uses one fixed
 `NIAGARA_LIGHT_ENERGY = 1.6` / `NIAGARA_LIGHT_RANGE_M = 6.0` for every system, so the
 authored *relative* intensity (40000 vs 5–10) is not carried.
 
-**Verdict:** hue authored; relative energy is a documented stand-in and could be improved
-by deriving energy from the `color_add` luminance with an explicit normalisation.
+**Verdict:** neither hue nor relative energy is verbatim from `color_add`; both are
+documented stand-ins, improvable by deriving tint/energy from it with an explicit
+normalisation.
 
 ## 20. Input actions — 65 authored IAs, no Pause/Pick/Split/Merge
 
@@ -272,16 +284,20 @@ The beam materials serialise the HDR profile the port's card shader approximates
   `Core Fresnel Emissive = 10.0`
 
 **Verdict:** the HDR card values and `FadeDistance` are authored and should flow verbatim;
-the 8 % axial end-fade term is the only port-only piece.
+the 8 % axial end-fade term is port-only, and `EdgeFadePower` is bound but not applied
+(`level_loader.gd` binds it; `tat_beam.gdshader` states it is exposed, not applied) — two
+approximations, not one.
 
 ## 22. `contracts.json` overlay on a fresh checkout — GENERATED, NOT TRACKED
 
 `tools/parse_contracts.py` writes `game/data/generated/gameplay/contracts.json`, and
-`game/data/generated/` is gitignored. A fresh checkout therefore has no overlay until
-`make normalize`; the loader then falls back to the authored DT/CDT mission tables. The
-overlay is an optional generated merge, not a required tracked input.
+`game/data/generated/` is gitignored — the DT/CDT source tables live there too. On a fresh
+checkout the contract table cannot load at all (`game_data.gd` returns no rows), and even
+with tables present but no overlay, `mission_durations` stays empty so durations read as
+unlimited. The overlay is a generated merge with a generated-data prerequisite, not a
+tracked input.
 
-**Verdict:** as designed; nothing to fix, and the fallback path is the authored one.
+**Verdict:** as designed for a normalized checkout; fresh-checkout limits recorded.
 
 ## 23. FTUE intro audio — AUTHORED LINE, PORT TIMING
 
@@ -332,10 +348,13 @@ documented port decision; the lamp's rotation offset is authored and can be appl
 ## 28. Escape/failure VO — AUTHORED EVENT
 
 `Play_VO_Player_EscapePhaseStarted` is an authored event, so the escape-phase voice line
-exists. Which guard voices an explicit failure ("nearest hunting guard" in the port) is a
-port mapping; no authored failure-speaker rule was found.
+exists. Separately, the port’s KO gloat (`knocked_out_thief`) is voiced by the nearest
+hunting guard after qualifying guard damage (`mission_controller.gd`
+`_play_knockout_gloat`); that guard is not selected for an explicit mission failure, and no
+authored failure-speaker rule was found.
 
-**Verdict:** authored event; speaker mapping is port.
+**Verdict:** authored escape event; KO-gloat speaker is a port mapping, distinct from
+failure VO.
 
 ## 29. Input glyphs — AUTHORED SHEET EXISTS
 
@@ -371,7 +390,8 @@ notify that names the prop).
 
 ## 33. KO-point placement search (0.3 m steps to 1.5 m) — NO AUTHORED RULE
 
-The search exists to avoid placing a knocked-out body against a wall. No authored
+The search places dropped KO loot (ring search in 0.3 m steps to 1.5 m with wall-side
+clearance) when grid slots are blocked; it does not move the knocked-out body. No authored
 placement rule or radius was found in the dumps.
 
 **Verdict:** port bound; correctly labelled.
@@ -387,8 +407,10 @@ so the port's failure hold has no authored source.
 ## RE list status
 
 All 34 decisions in this report now carry an extracted-data verdict. Summary by outcome:
-**AUTHORED and consumed** (WireCrank 6→4 s, vault-door 8 s, surface loudness 22 rows,
-beam HDR profile, escape points, prompts, VO lines, input actions, vault/turret colours);
+**AUTHORED and consumed** (WireCrank base 6 s (ranks 1–2 open, §9), vault-door 8 s duration
+(track motion not consumed, §6), surface loudness 22 rows,
+beam HDR profile (EdgeFadePower/axial fade approximated, §21), escape points, prompts, VO lines, input actions (except the thiefsign
+radial, replaced by the per-thief signature ability — see §20), vault/turret colours);
 **AUTHORED but not carried** (Niagara `color_add` relative intensity, `T_ButtonSheet`,
 lantern `LightRotationOffset`, turret alert colour, endgame QG 300/480 s — the last needs
 the KF098 timer re-adjudication); **NO AUTHORED SOURCE** (astral perception, guard key

@@ -138,7 +138,9 @@ static func ensure_loaded() -> bool:
 					var sc_v: Variant = m0.get("scale", null)
 					if sc_v is Dictionary:
 						var scd: Dictionary = sc_v as Dictionary
-						mesh_scale = Vector3(float(scd.get("X", 1.0)), float(scd.get("Y", 1.0)), float(scd.get("Z", 1.0)))
+						# CR T24: authored Scale is in UE axes; the Godot mesh
+						# geometry swaps Y/Z on import, so swap here too.
+						mesh_scale = Vector3(float(scd.get("X", 1.0)), float(scd.get("Z", 1.0)), float(scd.get("Y", 1.0)))
 				var overrides: Array = []
 				var ov_v: Variant = r.get("override_materials", null)
 				if ov_v is Array:

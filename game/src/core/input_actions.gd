@@ -1098,6 +1098,10 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 			var exp: Dictionary = Governance.expansion_binding(id)
 			(report["expansion_unbound"] as Array).append(id)
 			(report["unbound"] as Array).append(id)
+			# CR T1: project.godot may already bind this action (e.g. ability=X);
+			# parity-only must clear those events or the blocked action stays live.
+			if InputMap.has_action(id):
+				InputMap.action_erase_events(id)
 			continue
 		var authored_kb: Array = r.get("kb", []) as Array
 		var authored_pad: Array = r.get("pad", []) as Array

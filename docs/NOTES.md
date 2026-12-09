@@ -78,10 +78,10 @@ Commands and outputs:
 | `list` | mounted package index | `OUT/filelist.txt` |
 | `json` | every matching `.uasset`/`.umap` | `OUT/json/<path>.json` |
 | `tables` | DataTables / CurveTables / DataAssets | `OUT/json` |
-| `levels` | `.umap` | `OUT/levels/<path>.json` (not currently populated) |
+| `levels` | `.umap` + blueprint domains | `OUT/json/<path>.json` (`DumpJson` writes under `json` for every kind) |
 | `textures` | `Texture2D` / `Texture2DArray` | `OUT/assets/**/*.png` + manifests |
 | `meshes` | `StaticMesh` / `SkeletalMesh` | `OUT/assets/**/*.gltf` |
-| `anims` | `AnimSequence` | `OUT/assets/**/*.gltf` |
+| `anims` | `AnimSequence` | `OUT/anims/usd/**` (USD export session output) |
 | `audio` | Wwise `.wem` / raw sound | `OUT/audio` |
 | `raw` | locres, ini, ufont, uproject, AssetRegistry | `OUT/raw` |
 | `cubemaps` | sky `TextureCube` faces | `OUT/assets/TAT/Content/Cubemaps/<id>` |
@@ -310,6 +310,9 @@ These files appear in more than one cluster and must not be edited by two parall
 - `game/src/player/thief_character.gd` — D, F
 - `game/src/core/game_state.gd` — D, F
 - `game/src/core/input_actions.gd` / `input_context.gd` — D, E
+- `game/src/core/weather_visuals.gd` — A, C
+- `game/src/ui/wardrobe_ui.gd` — B, D
+- `game/src/devices/security_beam.gd` — C, E
 - `game/src/core/vfx_manager.gd` — A, B, C, E
 - `tools/parse_*.py` and `tools/tat-extract/**` — owned by Milestone 2 by default; later parser discoveries must be handed back to the M2 owner rather than edited inside a scene lane.
 

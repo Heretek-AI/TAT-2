@@ -31,17 +31,31 @@ func _wait_frames(n: int) -> void:
 		await process_frame
 
 
+func _aim_player_at(player: CharacterBody3D, target: Vector3) -> void:
+	var eye: Vector3 = player.global_position + Vector3(0.0, 1.67, 0.0)
+	var diff: Vector3 = target - eye
+	var flat_len: float = Vector2(diff.x, diff.z).length()
+	if flat_len > 0.001:
+		player.rotation = Vector3(0.0, atan2(-diff.x, -diff.z), 0.0)
+	var head_var: Variant = player.get("head")
+	if head_var is Node3D:
+		var pitch: float = atan2(diff.y, maxf(flat_len, 0.001))
+		(head_var as Node3D).rotation.x = clampf(pitch, deg_to_rad(-78.0), deg_to_rad(78.0))
+
+
 func _snap_to_floor(mission: Node3D, xz: Vector3) -> Vector3:
 	var w3d: World3D = mission.get_world_3d()
 	if w3d == null:
 		return xz
+	# CR T14: S10b snap bounds (+4/-16, +0.12 m lift) so the ablation pose is
+	# the pose whose delta it investigates.
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		xz + Vector3(0.0, 3.0, 0.0), xz + Vector3(0.0, -30.0, 0.0), 1)
+		xz + Vector3(0.0, 4.0, 0.0), xz + Vector3(0.0, -16.0, 0.0), 1)
 	var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return xz
 	var p: Variant = hit.get("position", null)
-	return p as Vector3 if p is Vector3 else xz
+	return (p as Vector3) + Vector3(0.0, 0.12, 0.0) if p is Vector3 else xz
 
 
 func _run() -> void:
@@ -72,9 +86,11 @@ func _run() -> void:
 		(hud as CanvasLayer).visible = false
 	var foyer: Vector3 = _snap_to_floor(mission, Vector3(30.70, 28.0, -47.1))
 	player.global_position = foyer
-	var eye: Vector3 = foyer + Vector3(0.0, 1.67, 0.0)
 	var target: Vector3 = Vector3(30.70, 29.2, -58.0)
-	player.look_at(Vector3(target.x, eye.y, target.z), Vector3.UP)
+	# CR T14: mirror the S10b pose (capture_e2e_parity.gd): body yaw on the
+	# flat direction, pitch on the head node — look_at() from the body origin
+	# pitched the whole body up by the 1.67 m eye offset instead.
+	_aim_player_at(player, target)
 	await _wait_frames(20)
 	await RenderingServer.frame_post_draw
 	var img: Image = root.get_texture().get_image()

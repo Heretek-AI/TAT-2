@@ -6674,7 +6674,7 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 			var a_offsets: Array = info.get("shape_offsets", []) as Array
 			_count_collision_path(ctx, mp, info)
 			if not a_shapes.is_empty():
-				var qo_authored: bool = str(info.get("enabled", "")) == "QueryOnly"
+				var qo_authored: bool = str((info.get("col", {}) as Dictionary).get("enabled", "")) == "QueryOnly"
 				_add_collider_shapes(
 					ctx,
 					cell,
@@ -9042,10 +9042,12 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				ctx[ckey] = int(ctx.get(ckey, 0)) + 1
 		var p := Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
 		# #279: honour the `light` renderer kind as ONE budgeted OmniLight3D per
-		# system, carrying the placement's authored tint. The level light planner
-		# already ran, so `light_budget_applied` is the exact cap and Niagara can
-		# never push a map over MobileProfile's budget; a system that does not fit
-		# is counted in `niagara_light_budget_skipped`, never silently dropped.
+		# system, carrying the placement's authored tint. CR T8: Niagara runs
+		# BEFORE generic planning on both paths, so admission reads the
+		# pre-stamped `light_budget_applied` cap minus lights already spent,
+		# and generic planning later subtracts `niagara_light_count` — the two
+		# stages share one cap. A system that does not fit is counted in
+		# `niagara_light_budget_skipped`, never silently dropped.
 		# Energy/range are PORT_DECISION stand-ins: the cooked renderer serialises
 		# `color_add` (e.g. 40000,40000,40000) in an HDR unit with no Godot
 		# equivalent, so only the authored hue is carried.
@@ -9199,7 +9201,14 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			mmi.name = "LevelNiagara_%s_%d_%d" % [sys_name, cell.x, cell.y]
 			mmi.position = chunk_origin
 			mmi.multimesh = mm
-			mmi.material_override = mat
+			# CR T23: authored mesh instances keep their full transform (no
+			# billboard basis); sprite fallbacks keep the billboard material.
+			if mesh_choice != null:
+				var mesh_mat := mat.duplicate() as ShaderMaterial
+				mesh_mat.set_shader_parameter("use_billboard", false)
+				mmi.material_override = mesh_mat
+			else:
+				mmi.material_override = mat
 			mmi.custom_aabb = aabb
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(mmi)
@@ -9516,6 +9525,10 @@ func load_sublevels(
 	_ground_wet = _ground_wet_for_map(str(ctx.get("map_hint", "")))
 	var effective_budget: int = _effective_light_budget(max_lights)
 	ctx["light_budget"] = effective_budget
+	# CR T8: stamp the applied cap before Niagara admission (which runs in
+	# _store_level_extras below, before generic planning) so both stages draw
+	# from the same remaining budget instead of each spending the full cap.
+	ctx["light_budget_applied"] = effective_budget
 	ctx["hero_shadows"] = MobileProfile.hero_shadows()
 	_apply_collider_budget(ctx, json_paths)
 	# Active RectLights are rare (one per mission map at most) and authored as
@@ -9538,7 +9551,7 @@ func load_sublevels(
 		acc["lights"],
 		parent,
 		light_probe,
-		maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0),
+		maxi(effective_budget - int(ctx.get("rect_light_count", 0)) - int(ctx.get("niagara_light_count", 0)), 0),
 		ctx,
 		acc["result"]["player_spawns"],
 	)
@@ -9644,6 +9657,8 @@ func load_sublevels_async(
 		ctx["perf_build_ms"] = 0
 	var effective_budget: int = _effective_light_budget(max_lights)
 	ctx["light_budget"] = effective_budget
+	# CR T8: see sync path — stamp the cap before Niagara admission.
+	ctx["light_budget_applied"] = effective_budget
 	ctx["hero_shadows"] = MobileProfile.hero_shadows()
 	_apply_collider_budget(ctx, json_paths)
 	var pending_lights: Array = _prioritize_lights(acc["lights"], acc["result"]["player_spawns"])
@@ -9736,6 +9751,9 @@ func load_sublevels_async(
 	# H-H05 ordering: the generic light plan runs only now, after `_build_volumes`
 	# and the draw loop created the authored layer-1 collision. Planning before
 	# them left the wall query valid but with nothing to hit.
+	# CR T8: Niagara lights spawned after `light_budget` was precomputed draw
+	# from the same cap, so the generic plan gets only the remainder.
+	light_budget = maxi(light_budget - int(ctx.get("niagara_light_count", 0)), 0)
 	var plan: Dictionary = _plan_lights(
 		pending_lights,
 		light_budget,
@@ -10611,6 +10629,13 @@ func _landscape_hole_grid(lc: Dictionary, quads: int, stride: int) -> PackedByte
 		return PackedByteArray()
 	var iw: int = img.get_width()
 	var ih: int = img.get_height()
+	# CR T9: compressed (VRAM) imports reject direct pixel reads; a zero
+	# sample would read as "not a hole" and keep authored holes collidable.
+	if img.is_compressed():
+		var dec: Image = img.duplicate() as Image
+		if dec == null or dec.decompress() != OK:
+			return PackedByteArray()
+		img = dec
 	if iw <= 0 or ih <= 0:
 		return PackedByteArray()
 	var grid := PackedByteArray()

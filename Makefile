@@ -157,6 +157,11 @@ audio-tools:
 audit: content-overrides texture-cap-check check-logic check-consumers check-schemas string-audit check-greps check-census check-parser-coverage
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-usmap
 
+# #445: the PORT COPY table must stay in sync with the inline literals, so a new
+# untranslated string cannot slip in unnoticed.
+port-copy-check:
+	python3 tools/build_port_copy_table.py --check
+
 # Fail-closed validator for the logic-data payloads (was wired to no target).
 check-logic:
 	python3 tools/check_logic_data.py
@@ -293,13 +298,20 @@ test-producers:
 audit-imports:
 	python3 tools/manifest_audit.py --min-coverage 0.99 --min-exact-coverage 0.99 --require-imports
 
+# #443: gate/test runs use an isolated Godot user directory so no suite can read
+# or write the developer's real save (~/.local/share/godot/app_userdata/...).
+# `make run` deliberately keeps the real profile.
+GODOT_TEST_PROFILE ?= $(CURDIR)/build/gate-profile
+
 test:
-	$(GODOT) --headless --path game --script res://tests/run_tests.gd
+	mkdir -p "$(GODOT_TEST_PROFILE)"
+	XDG_DATA_HOME="$(GODOT_TEST_PROFILE)" $(GODOT) --headless --path game --script res://tests/run_tests.gd
 
 check-fast:
 	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"
 	$(MAKE) test
 	$(MAKE) audit
+	$(MAKE) port-copy-check
 
 run:
 	$(GODOT) --path game

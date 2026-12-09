@@ -244,8 +244,10 @@ func _check_turret_cone() -> void:
 		tur.set("_alarm_hold", 2.0)
 		tur.call("_update_light_state")
 		var alert: Color = sm.get_shader_parameter("beam_color") as Color
-		_check(alert.is_equal_approx(Color(0.95, 0.14, 0.14, 0.28)),
-			"#313 SearchCone alert beam_color kept (alpha 0.28)")
+		# Swarm #37: cone beam_color no longer floods crimson in alert
+		# (KF051 red is bulb-localized); idle tint kept in every state.
+		_check(alert.is_equal_approx(Color(1.0, 0.96, 0.84, 0.20)),
+			"#313 SearchCone alert beam_color kept warm-white (alpha 0.20)")
 	var cone: MeshInstance3D = tur.get_node_or_null("SearchCone") as MeshInstance3D
 	_check(cone != null and cone.mesh is CylinderMesh
 		and (cone.mesh as CylinderMesh).material == cone_mat,

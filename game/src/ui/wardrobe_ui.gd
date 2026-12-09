@@ -470,7 +470,10 @@ func _refresh_thief_device_glyphs() -> void:
 func _on_input_device_changed(_device: String) -> void:
 	_refresh_thief_device_glyphs()
 	if _back_btn != null:
-		_back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), WardrobeUI._back_key()]
+		_back_btn.text = "%s [%s]" % [
+			UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"),
+			WardrobeUI._back_key(),
+		]
 
 
 ## KF03 cite: portrait card + name label per thief. Empty frame until portrait
@@ -557,7 +560,8 @@ func _on_portrait_pressed(thief: String) -> void:
 
 
 ## KF03/KF04 cite: BACK sits bottom-right (was top bar: task-6 row 22 MISMATCH).
-## Shipped BACK keycap (KF012/KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action renders [MENU] on pad, so BACK must not use it.
+## Shipped BACK keycap (KF012/KF019/KF021/KF030): [B] on pad, [ESC] on KBM. The pause action renders
+## [MENU] on pad, so BACK must not use it.
 static func _back_key() -> String:
 	return InputGlyphs.key_label("Gamepad_FaceButton_Right") if InputGlyphs.current_device() == InputGlyphs.DEVICE_PAD else InputGlyphs.text("ui_cancel")
 
@@ -567,7 +571,10 @@ func _build_bottom_bar() -> HBoxContainer:
 	hb.alignment = BoxContainer.ALIGNMENT_END
 	var back_btn: Button = Button.new()
 	_back_btn = back_btn
-	back_btn.text = "%s [%s]" % [UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"), WardrobeUI._back_key()]
+	back_btn.text = "%s [%s]" % [
+		UIStringsScript.st_upper("ST_Screens", "Screen.Back", "Back"),
+		WardrobeUI._back_key(),
+	]
 	back_btn.custom_minimum_size = Vector2(160, 34)
 	ThemeScript.style_teal_button(back_btn, false, 20)
 	back_btn.pressed.connect(func() -> void: _apply_and_close(true))
@@ -730,7 +737,11 @@ func _build_left_panel() -> VBoxContainer:
 	left.add_child(_cells_row)
 	# KF03 cite: hint below the loadout slots (verified on-screen text).
 	var load_hint: Label = Label.new()
-	load_hint.text = UIStringsScript.st_text("ST_ThievesDen","Wardrobe.SelectLoadout","Select a loadout slot to equip or swap out tools")
+	load_hint.text = UIStringsScript.st_text(
+		"ST_ThievesDen",
+		"Wardrobe.SelectLoadout",
+		"Select a loadout slot to equip or swap out tools",
+	)
 	load_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	load_hint.add_theme_font_size_override("font_size", 12)
 	load_hint.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
@@ -797,7 +808,11 @@ func _build_preview_panel() -> VBoxContainer:
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_constant_override("separation", 4)
 	var prev_hdr: Label = Label.new()
-	prev_hdr.text = UIStringsScript.st_upper("ST_ThievesDen","Wardrobe.Header","Wardrobe") + " — " + UIStringsScript.loc("Drag to Rotate").to_upper() ## PORT COPY ("Drag to Rotate" has no authored row)
+	prev_hdr.text = UIStringsScript.st_upper(
+		"ST_ThievesDen",
+		"Wardrobe.Header",
+		"Wardrobe",
+	) + " — " + UIStringsScript.loc("Drag to Rotate").to_upper() ## PORT COPY ("Drag to Rotate" has no authored row)
 	prev_hdr.add_theme_font_size_override("font_size", 13)
 	prev_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
 	var sans: Font = ThemeScript.font_sans()
@@ -837,7 +852,11 @@ func _build_right_panel() -> PanelContainer:
 	right.add_theme_constant_override("separation", 4)
 	right_card.add_child(right)
 	var cust_hdr: Label = Label.new()
-	cust_hdr.text = UIStringsScript.st_upper("ST_BlackMarket","Category.Customizations","Customizations")
+	cust_hdr.text = UIStringsScript.st_upper(
+		"ST_BlackMarket",
+		"Category.Customizations",
+		"Customizations",
+	)
 	cust_hdr.add_theme_font_size_override("font_size", 18)
 	cust_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if serif != null:
@@ -866,7 +885,11 @@ func _build_right_panel() -> PanelContainer:
 	_body_card = _build_outfit_card(_on_body_card_pressed)
 	right.add_child(_body_card)
 	var card_hdr: Label = Label.new()
-	card_hdr.text = UIStringsScript.st_text("ST_ThievesDen","Wardrobe.OutfitCallingCard","Calling Card")
+	card_hdr.text = UIStringsScript.st_text(
+		"ST_ThievesDen",
+		"Wardrobe.OutfitCallingCard",
+		"Calling Card",
+	)
 	card_hdr.add_theme_font_size_override("font_size", 17)
 	card_hdr.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
 	if serif != null:
@@ -903,7 +926,10 @@ func _build_outfit_card(on_pressed: Callable) -> Button:
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.add_theme_font_size_override("font_size", 12)
-	btn.clip_text = true
+	# M4 #84: "Gold Calling Card · Lv N" hard-clipped mid-glyph in the
+	# 292 px right panel (A1 NEW-1-7); ellipsize instead of clipping.
+	btn.clip_text = false
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	ThemeScript.style_teal_tab(btn, true)
 	btn.pressed.connect(on_pressed)
 	return btn

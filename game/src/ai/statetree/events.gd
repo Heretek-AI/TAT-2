@@ -37,12 +37,34 @@ extends RefCounted
 ## the record that already reached the listener (`heard_tag`, `stim_tag`), not a
 ## bound StateTree parameter bag.
 
-## The one live emitter: `guard_ai._hear()` (NoiseBus `noise_record_emitted`).
+## Live emitters, each backed by a real state transition (never a test hook).
 const STIM_CHANGE: String = "StateTreeEvent.StimChange"
+## #442: pushed by `guard_ai._combat_role()` when the authored reaction-role
+## claim actually changes this guard's role (ReactionRoles.claim_combat).
+const REACTION_ROLE_CHANGE: String = "StateTreeEvent.ReactionRoleChange"
+## #442: pushed by `guard_ai._release_combat_role()` when a held role ends.
+const REACTION_EVENT_END: String = "StateTreeEvent.ReactionEventEnd"
+## #442: pushed by `guard_ai._service_combat()` on a real acquisition/switch and
+## by `_set_alertness()` when combat ends (target 0). Gates 96 authored
+## transitions - the highest-value event in the payload.
+const TARGET_CHANGE: String = "StateTreeEvent.TargetChange"
+## #442: pushed by `guard_ai._set_alertness()` on a real alertness transition,
+## carrying `Alertness.<NAME>` (and the previous one). PORT INFERENCE: the
+## payload serialises the tag name only, and the guard's alertness is the port's
+## gameplay-tag surface, so a state change is what these 20 gates observe.
+const GAMEPLAY_TAG_CHANGE: String = "StateTreeEvent.GameplayTagChange"
+## #442: pushed by `guard_ai._hear()` when the accepted record carries the
+## authored distraction-bottle tag ("bottle", BP_Tool_Throwable_Distraction_Base).
+const DISTRACTION_EVENT: String = "StateTreeEvent.DistractionEvent"
 
 ## tag -> the live port path that pushes it. One entry per measured emitter.
 const EMITTERS: Dictionary = {
 	STIM_CHANGE: "guard_ai._hear (NoiseBus hearing record, after the heard-by/query/range/occlusion filters) -- PORT INFERENCE, see the header",
+	REACTION_ROLE_CHANGE: "guard_ai._combat_role (ReactionRoles.claim_combat returned a different role than the guard held)",
+	REACTION_EVENT_END: "guard_ai._release_combat_role (a held combat role is released)",
+	TARGET_CHANGE: "guard_ai._service_combat (target acquired/switched) + _set_alertness (combat exit drops the target)",
+	GAMEPLAY_TAG_CHANGE: "guard_ai._set_alertness (real alertness transition) -- PORT INFERENCE, see the constant",
+	DISTRACTION_EVENT: "guard_ai._hear (accepted hearing record tagged 'bottle' - the authored distraction tool)",
 }
 
 

@@ -18,7 +18,6 @@ signal alarm_triggered(source: Node)
 signal power_state_changed(on: bool)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
-
 const ALARM_LOUDNESS_M: float = 25.0
 const ALARM_TAG: String = "guard_alert"
 const FALLBACK_HEALTH: float = 50.0
@@ -49,15 +48,13 @@ var swivel_seconds: float = 10.0
 var swivel_pause_seconds: float = 2.0
 var health: float = FALLBACK_HEALTH
 var max_health: float = FALLBACK_HEALTH
-
 var player: Node3D = null
 var action_targets: Array = []
 var awake: bool = true
 var alive: bool = true
 var power_source: Node = null
-var power_required: bool = true
+var power_required: bool = false
 var alarms: int = 0
-
 var _powered: bool = true
 var _seen_seconds: float = 0.0
 var _time: float = 0.0
@@ -102,8 +99,18 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var range_cm_v: Variant = params.get("AttenuationRadius", params.get("LightRange", null))
 	if range_cm_v is float or range_cm_v is int:
 		light_range_m = maxf(float(range_cm_v) * 0.01, 0.5)
-	swivel_angle_deg = _param_or_metric("_swivelAngle", "swivel_angle_deg", variant_metric, float(metric.get("swivel_angle_deg", 45.0)))
-	swivel_seconds = _param_or_metric("_swivelSeconds", "swivel_seconds", variant_metric, float(metric.get("swivel_seconds", 10.0)))
+	swivel_angle_deg = _param_or_metric(
+		"_swivelAngle",
+		"swivel_angle_deg",
+		variant_metric,
+		float(metric.get("swivel_angle_deg", 45.0)),
+	)
+	swivel_seconds = _param_or_metric(
+		"_swivelSeconds",
+		"swivel_seconds",
+		variant_metric,
+		float(metric.get("swivel_seconds", 10.0)),
+	)
 	# Authored variant-root pause (#120): every alarm variant authors
 	# `_swivelPauseSeconds = 3.0` at the variant root (BP_MagicAlarm_C and the
 	# Long/ShortRange rows), but the variant metric carries no swivel rows, so
@@ -115,7 +122,10 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		if pv is float or pv is int:
 			pause_root = float(pv)
 	swivel_pause_seconds = pause_root
-	var delay_steps_v: Variant = metric.get("alarm_delay_multipliers_by_difficulty", [1.0, 0.5, 0.1])
+	var delay_steps_v: Variant = metric.get(
+		"alarm_delay_multipliers_by_difficulty",
+		[1.0, 0.5, 0.1],
+	)
 	var delay_steps: Array = delay_steps_v as Array if delay_steps_v is Array else [1.0, 0.5, 0.1]
 	var diff: int = difficulty_value if difficulty_value >= 0 else int(GameState.difficulty)
 	var multiplier: float = float(delay_steps[clampi(diff - 1, 0, delay_steps.size() - 1)]) if not delay_steps.is_empty() else 1.0
@@ -130,11 +140,21 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	power_required = true if req_v == null else bool(req_v)
+	# Wave-3 power policy (H4-F1): ONLY an explicit require=true gates;
+	# require=null is ungated. Alarm/noise CDOs author no require flag
+	# (census: 181 alarm + 136 noise null-require records), detector CDOs
+	# author true, turret/vault author false. See
+	# tests/test_devices_power_defaults.gd.
+	power_required = bool(req_v) if req_v is bool else false
 	_build()
 
 
-func _param_or_metric(param_key: String, metric_key: String, variant_metric: Dictionary, fallback: float) -> float:
+func _param_or_metric(
+	param_key: String,
+	metric_key: String,
+	variant_metric: Dictionary,
+	fallback: float,
+) -> float:
 	if params.has(param_key):
 		var v: Variant = params.get(param_key)
 		if v is float or v is int:
@@ -213,6 +233,12 @@ func tick(delta: float) -> void:
 		if _seen_seconds <= 0.0:
 			if _alarmed:
 				_stop_alarm_loop()
+				# #55: clear the alarm flash with the alarm state. Leaving it
+				# visible stranded a bare red sphere at the eye forever after
+				# the first alarm (only reset_alarm()/death hid it).
+				if _flash != null and is_instance_valid(_flash):
+					_flash.visible = false
+				_clear_crimson_spot()
 			_alarmed = false
 
 
@@ -324,6 +350,7 @@ func _exit_tree() -> void:
 
 func _flash_alarm() -> void:
 	if _flash != null and is_instance_valid(_flash):
+		_flash.visible = true
 		return
 	_flash = MeshInstance3D.new()
 	_flash.name = "AlarmFlash"
@@ -381,6 +408,14 @@ func _spawn_crimson_spot() -> void:
 	spot.global_transform = Transform3D(Basis.looking_at(fwd, up), global_position)
 
 
+## Swarm #55 residual: the crimson wash clears with the alarm state (sight
+## loss, reset, death) instead of stranding lit after the first alarm.
+func _clear_crimson_spot() -> void:
+	var spot: Node = get_node_or_null("CrimsonAlarmSpot")
+	if spot != null:
+		spot.queue_free()
+
+
 ## Public one-shot alarm entry for the foyer lockdown (KF29). Behaves exactly
 ## like a sight alarm except that it assumes the intruder was seen.
 func trigger_alarm() -> void:
@@ -400,9 +435,7 @@ func reset_alarm() -> void:
 		_stop_alarm_loop()
 	if _flash != null and is_instance_valid(_flash):
 		_flash.queue_free()
-	var spot: Node = get_node_or_null("CrimsonAlarmSpot")
-	if spot != null:
-		spot.queue_free()
+	_clear_crimson_spot()
 
 
 func take_damage(amount: float, _source: String = "") -> void:

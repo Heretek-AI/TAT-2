@@ -317,6 +317,10 @@ var _roster_row: Dictionary = {}
 var ranged_accuracy_stacks: int = 0
 var _accuracy_age_s: float = 0.0
 var combat_role: String = ""
+## #442: last target this guard reported to the StateTree event bus, so
+## TargetChange fires only on an actual acquisition/switch, and the loss event
+## fires once when combat ends.
+var _st_target_id: int = 0
 var _role_prune_timer: float = 0.0
 var last_ranged_damage: float = 0.0
 var _ranged_hits: int = 0
@@ -1390,11 +1394,27 @@ func _set_state(new_state: int) -> void:
 	var previous_state: int = state
 	state = new_state
 	_seconds_in_state = 0.0
+	# #442: the guard's authored alertness IS its gameplay-tag surface, so a real
+	# state transition is what the 20 GameplayTagChange gates react to. Mapping
+	# the numeric alertness to an `Alertness.<NAME>` tag is a PORT INFERENCE -
+	# the cook serialises the tag name only - and is registered in events.gd.
+	_st_push(StateTreeEvents.GAMEPLAY_TAG_CHANGE, {
+		"tag": "Alertness." + alertness_name(new_state),
+		"previous": "Alertness." + alertness_name(previous_state),
+	})
 	# P1 sticky de-escalation: state_timer was set manually at every call
 	# site, so one miss = stale-timer leak. Central reset (callers overwrite).
 	state_timer = 0.0
 	if previous_state == Alertness.COMBAT and new_state != Alertness.COMBAT:
 		_release_combat_role()
+		# #442: leaving combat drops the target, and the trees gate on that.
+		if _st_target_id != 0:
+			_st_push(StateTreeEvents.TARGET_CHANGE, {
+				"target": 0,
+				"previous": _st_target_id,
+				"acquired": false,
+			})
+			_st_target_id = 0
 	# P1 ally-revive strand: escalating mid-revive left _revive_target set with
 	# no reset path (the old early return skipped cleanup). Clear on leaving
 	# the calm set (UE GA_SyncedAbility_Revive channel breaks on alert).
@@ -1775,6 +1795,18 @@ func _move_ai(delta: float, player: CharacterBody3D) -> void:
 ## off when the player closes inside the band minimum.
 func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 	ReactionRoles.prune(Time.get_ticks_msec())
+	# #442: TargetChange gates 96 authored transitions - the single highest-value
+	# event in the payload. Emit only when the guard actually acquires or
+	# switches target, never once per frame.
+	if player != null:
+		var tid: int = player.get_instance_id()
+		if tid != _st_target_id:
+			_st_push(StateTreeEvents.TARGET_CHANGE, {
+				"target": tid,
+				"previous": _st_target_id,
+				"acquired": _st_target_id == 0,
+			})
+			_st_target_id = tid
 	var to_player: Vector3 = player.global_position - global_position
 	var dist: float = to_player.length()
 	# "Melee up close" (ST_Subtree_Combat Chaser branch) applies to every role:
@@ -1843,13 +1875,36 @@ func _has_live_chaser_claim(player: CharacterBody3D) -> bool:
 ## with a 5 s registration grace, RangedAttack as the default role).
 func _combat_role(player: CharacterBody3D, wants_chaser: bool) -> String:
 	var key: String = "combat:%d" % player.get_instance_id()
+	var previous: String = combat_role
 	combat_role = ReactionRoles.claim_combat(key, get_instance_id(), Time.get_ticks_msec(), wants_chaser)
+	# #442: a claim that actually changed this guard's authored reaction role is
+	# the ReactionRoleChange event the trees gate on (6 gates in the payload).
+	if combat_role != previous:
+		_st_push(StateTreeEvents.REACTION_ROLE_CHANGE, {
+			"role": combat_role,
+			"previous": previous,
+			"target": key,
+		})
 	return combat_role
 
 
 func _release_combat_role() -> void:
+	var previous_role: String = combat_role
 	combat_role = ""
 	ReactionRoles.release_combat(get_instance_id())
+	# #442: the authored ReactionEventEnd fires when the reaction ends.
+	if previous_role != "":
+		_st_push(StateTreeEvents.REACTION_EVENT_END, {"role": previous_role})
+
+
+## #442: push one authored StateTree event from a real state transition.
+## Silent when the shadow runner is off (the shipped default) — the event bus is
+## a no-op, never a synthetic test hook. Registered emitters live in
+## `src/ai/statetree/events.gd` (EMITTERS) so the census stays honest.
+func _st_push(tag: String, payload: Dictionary = {}) -> void:
+	if _st_shadow == null or tag == "":
+		return
+	_st_shadow.push_event(tag, payload)
 
 
 ## Fire one authored ranged attack: damage from the distance curve, accuracy
@@ -2218,6 +2273,17 @@ func _hear(record: Dictionary) -> void:
 		_st_shadow.push_event(StateTreeEvents.STIM_CHANGE, {
 			"heard_tag": tag,
 			"stim_tag": stim_tag,
+		})
+	# #442: the distraction bottle is an authored tool
+	# (BP_Tool_Throwable_Distraction_Base) and its impact record carries the
+	# "bottle" tag, so an accepted bottle record is exactly what the 3
+	# DistractionEvent gates listen for. Emitted on the same accepted-hearing
+	# path, after the authored range/occlusion filters.
+	if tag == "bottle":
+		_st_push(StateTreeEvents.DISTRACTION_EVENT, {
+			"heard_tag": tag,
+			"distance_m": dist_m,
+			"position": investigate_pos,
 		})
 	# guard_alert is the authored shout path (the only stim-shaped legacy tag):
 	# ST_InvestigateStims_Guard "React To Guard Calling For Help" raises

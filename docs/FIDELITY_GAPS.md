@@ -6,6 +6,116 @@ extracted through `tools/tat-extract` (CUE4Parse, `EGame.GAME_UE5_5`).
 Generated from `extracted/filelist.txt` (22,005 entries) and the current `extracted/` tree.
 Re-run the census with the commands at the bottom.
 
+## Sprint Wave-3 — bug-hunt P1 remediation + bounded parity lanes (2026-12-08)
+
+Base `00c1e58b`; integration branch `feat/sprint-wave-3`; full per-lane evidence in
+`docs/reports/sprint-wave3-20261208.md`.
+
+- **H1-1 (RESOLVED, P1):** `_is_carrying()` ORed `GameState.carried_loot` with the held
+  prop, so any pickup blocked dash/dodge for the rest of the heist
+  (`thief_character.gd:3933-3939`, gates at `:3952`/`:3985`). Authored large-carry is
+  slow-not-blocked (0.6 walk / 0.3 climb). Now gates on `carried_prop` only; penalties
+  untouched. `test_carry_gating.gd`: `fails=2` → `fails=0`; suite 141 re-pinned (15 checks).
+- **H1-4 (RESOLVED, P1):** grounded crank refunded `+1` grapple and cleared the cooldown on
+  any completed hold. Now refunds only while `is_wire_hanging`. `test_w1a_zipwire_crank.gd`
+  fail-pre `got 2, want 1` → `fails=0`; `M2_SUMMARY: fails=0`.
+- **H4-F1 (RESOLVED, P1):** four consumers coerced `power.require == null` to `true`
+  (alarm 181 / noise 136 null-require placements), disabling detection on any outage with
+  no authored basis. One policy now: only explicit `require=true` gates; null is ungated.
+  `DEVICES_POWER_SUMMARY: fails=9` → `fails=0`; `run_tests` 70.5 re-pinned to the 204
+  explicit-true detectors.
+- **H2-2 (RESOLVED, P1):** the invented per-shot cyan arc is gone
+  (`fire_vfx.binding="unplaced"`; KF053 cyan is the guard baton); the KF051 muzzle flash
+  stays. `BATCH3_C1 checks=41 fails=0`.
+- **H2-1 (OPEN — data gap, recorded):** guildhall foyer beams `BP_Detector_LightBeam_C_17`
+  `/_18` `/_20` author `require=true` with **no** `_powerSource` in extracted
+  `Guildhall_Gameplay.json` (working beams serialize one). No source id invented; authored
+  semantics keep them dark; pinned in `test_devices_power_defaults.gd`. Needs level-graph
+  evidence or a frame-proven fail-open.
+- **#254 stairs remainder (OPEN — Refs):** new `probe_stairs_headroom.gd` measures 1.82 m
+  capsule clearance and pins **5** QueryOnly bush intrusions over stair runs
+  (`violations=5 recorded=5`, `loader_dedicated_queryonly_layer=false`). The real fix is a
+  dedicated QueryOnly layer plus a guard/civilian sight-mask audit, outside the lane's
+  owned files.
+- **#279 slice (PARTIAL — Refs):** mesh + ribbon authored payloads (85/35 renderers) now
+  reach `info()`, and mask-acceptable mesh/ribbon textures bind through the same gate as
+  sprites (catalogue binds 17 → 20). `NIAGARA_PROBE PASS` at `3695/3695`, 37 systems.
+  Shape/trail instancing and light/decal/component remain recorded fallbacks.
+- **#91 light voids (RESOLVED — desktop cap raised 160 → 193 by owner decision):** the
+  Guildhall authors 914 accepted lights across 189 sixteen-metre bubbles. At the old
+  160-light cap only 151 generic fair slots existed, so 35 bubbles had no light of their
+  own. The owner chose option (b) from #91: raise the desktop cap. `DESKTOP_MAX_LIGHTS` is
+  now **193** (187 non-protected bubbles − 3 already covered by forced gate lights +
+  8 forced + 1 rect = 193); hero shadows stay 6, so the extra 32 lights are shadowless.
+  Measured live after the raise (`probe_render_t07.gd`):
+  `budget_total=193 generic_budget=192`, `authored_records=914`, `instanced=192 (21.0 %)`,
+  `rooms 16 m: authored=189 | fair covered=187 (98.9 %)`,
+  `void_16m_summary: uncovered=2 spill_covered=2 true_dark=0`,
+  `void_16m_anypoint: bubbles=2 any_point_dark=0`, `T07_SUMMARY: fails=0`. The 2 remaining
+  "uncovered" bubbles are the protected-only cells whose forced gate lights are never
+  evicted, so every authored 16 m bubble is now lit.
+  **Performance proof (same binary, A/B with `TAT2_LIGHT_BUDGET`):** `build/qa/perf_probe.sh
+  1920x1080` under Xvfb, Guildhall (the only scene where the cap binds) measured
+  `fps=12.4 mean_ms=80.90` at 160 lights and `fps=12.4 mean_ms=80.71` at 193 (+32
+  shadowless lights) — no measurable cost. The Thieves' Den control loads 13 lights, so the
+  cap never binds there and its run-to-run variance (29.2 vs 25.0 FPS) is host noise, not
+  the raise. **Thermal caveat (owner-reported 2026-12-08):** this measurement host had a
+  clogged fan and a 23 W CPU power cap, i.e. severe thermal throttling, so every absolute
+  FPS figure above is a throttled lower bound, not a healthy-host result; the 160↔193
+  comparison is still valid because both arms ran throttled on the same binary. The
+  original 160-cap rationale ("~37 FPS") was measured under the same throttling, which is
+  why the cap was unnecessarily tight; re-measure on a healthy host before using any of
+  these numbers to tighten a budget again. No FPS floor exists in
+  `tools/gate_ratchet.json` (only the wrapper contract `perf_guard_contract`), so no gate
+  floor depends on the throttled figures.
+  The void census also records the sampling artifact that made `true_dark=2` look like a
+  defect at 160: the probe's single representative point is the first *authored* fixture
+  while the planner judges at the first *prioritised* one, and a 16 m bubble is a volume;
+  the additive `void_16m_anypoint` line measures the physical claim (no bubble is black at
+  any authored fixture point).
+- **#276 (probe added — Refs):** `probe_abilities_gap.gd` enumerates extracted GA/gear rows
+  and dispositions the four historically invented tools as authored-backed; no removals.
+- **#225 (NOT REPRODUCED — no change):** headless repro shows the gem amount and slice
+  selection track visibility exactly (0.002 → authored slice 18) and the crank prompt fits
+  its box; `CRANK_GEM_VERDICT not-reproduced`. Pixel adjudication still needs the P5 GPU
+  capture (**not verified**).
+- **H3-2 / H3-8 (RESOLVED, tagged):** both 480 s endgame fallback sites carry
+  `PORT_DECISION` with the KF13 > ladder > QG > fallback precedence cite and warn once;
+  `test_endgame_precedence.gd` `fails=0 checks=11`. Settings window-mode defaults aligned to
+  the save factory default `windowed_fullscreen`.
+- **T4-14 (PRE-EXISTING defect, fixed test-side):** the e2e positive control could never
+  pass after the #383/#401 objectives gate (contract row deploys with objectives incomplete,
+  so no completion row is written) and its hardcoded `+625` ignored the authored per-map
+  contract reward. Reproduced identically on unmodified `00c1e58b`. Now completes the live
+  objectives and asserts the banked invariant (`money_taken == score + reward`,
+  `best_score == 625`). No production change.
+
+### TimelineComponents: consumed vs recorded-only (2026-12-08)
+
+`tools/parse_tables.py` emits 85 authored Blueprint timelines / 96 float tracks /
+261 keys (`gameplay/timelines.json`, #439). Consumers now read their authored
+length instead of a hard-coded number:
+
+| Consumer | Authored record | Value |
+|---|---|---|
+| `goo_pipe.gd` crank | `BP_GooPipe_C` `CrankTimeline` | 1.0 s |
+| `vault_door.gd` slide | `BP_VaultDoor_SlidingDouble_C` `Timeline` | 8.0 s |
+| `ladder_truck.gd` extension | `BP_LadderTruckA_C` `LadderExtensionTimeline` | 5.0 s (LengthMode: length 0, span in key times) |
+
+**Recorded-only — the authored timeline exists but the port has no consumer to
+drive**, so these stay unported rather than approximated:
+
+- `BP_BookcaseB_C` / `BP_Manor_Bookcase_Cabinet_C` — 0.5 s `XRotation` door swing
+  (bookcases are handled by `loot_container.gd` state, not an animated timeline).
+- `BP_Manor_SecretBookcaseDoor_C` — 2.0 s `DoorRotationAlpha`; its bust switch
+  `BP_Manor_SecretBookcaseDoor_AttachedSwitch_C` — 3.0 s `BustRotationAlpha`.
+- `BP_SlidingGateDoubleBase_C` — 5.0 s `GatePositionAlpha` (no gate script exists).
+- `BP_SwingingDoor_C` — 0.75 s shake (no door-shake path).
+- `BP_DoorWard_Ward_C` — 0.5 s wiggle (no ward-wiggle path).
+
+Each is a small wiring job once a consumer exists; none of the values are
+invented, they are simply not yet driven.
+
 ## Wave 5 review-thread fixes — civilian cooldown, progression NaN guard, parse_settings authored_by_tier, stash device prompts, escape-name seam (2026-12-07)
 
 Branch `audit/wave2-integration-20261207` (this checkout); targeted checks only, no `make check-fast`/full gates per orchestration (long-form gates run pre-PR only). All fixes are parser-truth-preserving: extracted values flow verbatim, no new invented mechanisms.
@@ -110,10 +220,17 @@ three areas.
   Placed census (37 systems, 3,695 placements; one count per placement per
   distinct kind, as the loader counts): `sprite` 3,439 placements / 31 systems
   (full: authored sprite when mask-acceptable, else procedural falloff);
-  `mesh` 789 / 14 (billboard tint only, mesh shape not instanced);
-  `ribbon` 521 / 7 (single tinted quad, no trail sim); `light` 156 / 4
-  (none spawned — no budget-exempt VFX lights); `component` 15 / 1 (billboard,
-  needs parent sim context); `decal` 0 placed (2 catalogue systems).
+  `mesh` 789 / 14 (**authored mesh instanced through the level MultiMesh path**:
+  748 placements / 11 systems resolve to real geometry, 3 systems counted as
+  `niagara_mesh_missing` billboards; surface keeps the system tint material by
+  PORT_DECISION because the authored material graph is not reproducible);
+  `ribbon` 521 / 7 (single tinted quad: the dump carries only material +
+  `uv_distribution`, no point/trajectory data, so a trail cannot be authored;
+  several use the unresolvable `/Niagara/DefaultAssets/DefaultRIbbonMaterial`);
+  `light` 156 / 4 (honoured as one budgeted OmniLight3D per system);
+  `component` 15 / 1 (`NiagaraComponentRendererProperties` carries no child
+  actor/material in the dump, so there is nothing to spawn); `decal` 0 placed
+  (2 catalogue systems).
   `NS_WardZone_Shards` (80 placements) has `renderer_kinds=[]` and zero
   catalogue renderers, so it censuses nothing and keeps the tint/size fallback.
   No authored-sprite fallback improvement was made for mesh/ribbon: their

@@ -824,8 +824,9 @@ PROBE_GATES = {
     # Den UI (#301): bound after the d70d368 72/72 run regenerated the log at a
     # head containing the free-play `clue_facts` fix (66966e5); Wave 5
     # `16caf838` added the 11th check so the probe prints DEN_UI PASS checks=11 fails=0.
+    # M10: M4 ponder-branch checks raised the probe to 13 (see NOTES M10).
     "probe_den_ui": (
-        "DEN_UI PASS checks=11",
+        "DEN_UI PASS checks=15",
         "tools/godot --headless --path game --script res://tests/probe_den_ui.gd",
     ),
     "probe_door_walk": (
@@ -876,7 +877,7 @@ PROBE_GATES = {
         "make test-producers && python3 build/qa/test_parse_nav.py && echo PRODUCER_TESTS PASS",
     ),
     "test_capture_p5_filter": (
-        "CAPTURE_P5_FILTER_TEST PASS checks=11",
+        "CAPTURE_P5_FILTER_TEST PASS checks=12",
         "build/qa/test_capture_p5_ui_filter.sh",
     ),
     # P0a: guard bucket/layer selection, beam axis/length and the W10-A2/A3/B1

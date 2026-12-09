@@ -29,6 +29,10 @@ var fails: int = 0
 var checks: int = 0
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, msg: String) -> void:
 	checks += 1
 	if cond:
@@ -38,14 +42,10 @@ func _check(cond: bool, msg: String) -> void:
 		printerr("FAIL: ", msg)
 
 
-func _init() -> void:
-	call_deferred("_run")
-
-
 func _run() -> void:
 	var host := Node3D.new()
 	root.add_child(host)
-	var rain_preset: Dictionary = {"rain": {"enabled": true, "intensity": 1.0}}
+	var rain_preset: Dictionary = { "rain": { "enabled": true, "intensity": 1.0 } }
 	var rain: Node3D = WeatherVisuals.make_rain(host, rain_preset) as Node3D
 	_check(rain != null, "rain volume built for full-intensity preset")
 	if rain == null:
@@ -53,7 +53,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var columns: int = rain.get_child_count()
-	_check(columns == 16, "rain split into 4x4 occlusion columns (got %d)" % columns)
+	# #61: grid refined 4x4 -> 8x8 (7.5 m cells) with centre+corner probes.
+	_check(columns == 64, "rain split into 8x8 occlusion columns (got %d)" % columns)
 
 	var drops: GPUParticles3D = null
 	for c: Node in rain.get_children():
@@ -67,14 +68,23 @@ func _run() -> void:
 		if pm != null:
 			var no_align_flag: bool = not pm.particle_flag_align_y
 			_check(no_align_flag, "no process-side align flag (copy-shader owns it)")
-			_check(pm.gravity.length() > 20.0, "gravity drives a falling streak (got %s)" % str(pm.gravity))
+			_check(
+				pm.gravity.length() > 20.0,
+				"gravity drives a falling streak (got %s)" % str(pm.gravity),
+			)
 			var want_align: int = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 			var aligned: bool = drops.transform_align == want_align
-			_check(aligned, "emitter Z-billboard + Y-to-velocity (got %d)" % int(drops.transform_align))
+			_check(
+				aligned,
+				"emitter Z-billboard + Y-to-velocity (got %d)" % int(drops.transform_align),
+			)
 		var quad: QuadMesh = drops.draw_pass_1 as QuadMesh
 		_check(quad != null, "draw pass is a streak quad")
 		if quad != null:
-			_check(quad.size.y > quad.size.x * 8.0, "quad is a streak, not a blob (%s)" % str(quad.size))
+			_check(
+				quad.size.y > quad.size.x * 8.0,
+				"quad is a streak, not a blob (%s)" % str(quad.size),
+			)
 		var qmat: StandardMaterial3D = null
 		if quad != null:
 			qmat = quad.material as StandardMaterial3D
@@ -85,10 +95,13 @@ func _run() -> void:
 			var no_bb: bool = qmat.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED
 			_check(no_bb, "no material billboard (got %d)" % int(qmat.billboard_mode))
 			var additive: bool = qmat.blend_mode == BaseMaterial3D.BLEND_MODE_ADD
-			_check(additive, "additive blend (authored BLEND_Additive, got %d)" % int(qmat.blend_mode))
+			_check(
+				additive,
+				"additive blend (authored BLEND_Additive, got %d)" % int(qmat.blend_mode),
+			)
 
 	# Off presets still build nothing.
-	var clear_preset: Dictionary = {"rain": {"enabled": false, "intensity": 0.0}}
+	var clear_preset: Dictionary = { "rain": { "enabled": false, "intensity": 0.0 } }
 	var clear: Node3D = WeatherVisuals.make_rain(host, clear_preset) as Node3D
 	_check(clear == null, "clear preset builds no rain volume")
 

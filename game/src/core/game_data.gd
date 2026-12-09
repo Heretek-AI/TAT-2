@@ -9,6 +9,56 @@ const Progression := preload("res://src/core/progression.gd")
 ## only reads it. That layer keeps no GameData state, so the preload cannot
 ## cycle back into this autoload.
 const HearingData := preload("res://src/ai/hearing_data.gd")
+const CURVES_INDEX_PATH: String = "res://data/generated/curves.json"
+## #439: authored Blueprint TimelineTemplate records (length, float-track
+## property bindings, curve keys, direction/update/finished function names),
+## keyed by Blueprint class. Emitted by tools/parse_tables.py write_timelines().
+const TIMELINES_PATH: String = "res://data/generated/gameplay/timelines.json"
+## #440: authored GA/GE CDO payload (tags, cooldown/cost links, net policies,
+## and per-effect duration/period/stacking/modifier rows), keyed by class.
+## Emitted by tools/parse_tables.py write_ability_payload(); absent fields stay
+## absent (fail-closed), so a missing key means "not authored", never zero.
+const ABILITIES_RUNTIME_PATH: String = "res://data/generated/gameplay/abilities_runtime.json"
+const FALLBACK_MISSION_LOOT_GOALS: Dictionary = {
+	# QG_Guildhall_LootTheRoom TATQuestGraphObjectiveNode_21/22/23
+	# Properties.objective.amount (extracted UE capture).
+	"Mission.Guildhall.LootTheRoom": [4000, 6000, 8000],
+}
+const BRIEFING_OVERRIDES_PATH: String = "res://data/expansion/briefing_overrides.json"
+## G1/G2 sentinels: every fallback routing decision is counted and named so
+## a misspelled row or map can never route silently. Export gates on these.
+## The 64-row list caps below are named constants so the bound is provable
+## (warning lines print cap=<CONST>); counts stay exact past the cap.
+const MAP_FALLBACK_MAX_ROWS := 64
+const ICON_UNIMPORTED_MAX_ROWS := 64
+## Authored footstep-surface loudness multipliers
+## (tools/parse_gameplay.py -> gameplay/guard_ai.json surface_loudness). Raw
+## keys are the DA_LoudnessModifiers surface names (Carpet 0.0, Glass 1.5,
+## Stone 1.5, ...); matching is case-insensitive. The AudioManager surface
+## tokens the game emits that are not authored rows themselves (wood / metal /
+## wet / earth) resolve through HearingData.SURFACE_TOKEN_ALIASES — the single
+## authored-alias source in game/src/ai/hearing_data.gd (PORT_DECISION,
+## TAT-2 #140: GameData keeps no second copy of this table). Both sides
+## lowercase before lookup, so the lowercase alias values hit the same
+## lowercased authored rows the old TitleCase literals
+## (WoodFloor/MetalThick/Puddle/Dirt) did. Unknown surfaces default
+## to 1.0 (unmodified), never a guessed multiplier.
+const SURFACE_LOUDNESS_PATH := "res://data/generated/gameplay/guard_ai.json"
+## Authored civilian body/head variants (spawners.json civilian_meshes) for
+## runtime NPC actors that are not mission spawners (e.g. the Spider courier /
+## 04 informant). The hardcoded pair is the same extracted values and applies
+## only when the generated file is absent; it is existence-checked at parse
+## time, never invented here.
+const CIVILIAN_MESH_FALLBACK := [
+	{
+		"body": "res://assets/ue/Content/Art/Animation/CivMale/Skin/Common/SK_CivMale_Common_01.glb",
+		"head": "res://assets/ue/Content/Art/Animation/CivMale/Skin/Heads/SK_CivMale_Head_Adam_Fade01.glb",
+	},
+	{
+		"body": "res://assets/ue/Content/Art/Animation/CivFemale/Skin/Common/SK_CivFemale_Common_01C.glb",
+		"head": "res://assets/ue/Content/Art/Animation/CivFemale/Skin/Heads/SK_CivFemale_Head_Abby_Short01.glb",
+	},
+]
 
 var contracts: Array[Dictionary] = []
 var curves: Dictionary = {} # table_name -> { row_name -> Array[{time, value}] }
@@ -24,7 +74,10 @@ var standalone_curves: Dictionary = {}
 ## 1 when curves.json is absent or unreadable (export gate diagnostic; never fatal).
 var curves_index_missing: int = 0
 var _curves_index_loaded: bool = false
-const CURVES_INDEX_PATH: String = "res://data/generated/curves.json"
+var abilities_runtime: Dictionary = { "ga": {}, "ge": {} }
+var abilities_runtime_census: Dictionary = {}
+var timelines: Dictionary = {}
+var timelines_census: Dictionary = {}
 var contract_strings: Dictionary = {} # contract_order -> Dictionary[key -> text]
 var mission_durations: Dictionary = {} # map_id -> { durations, quest_graph_ue_path, title/description, source_* }
 var missions: Array[Dictionary] = [] # all CDT_Missions / DT_Missions_* rows (11 authored rows)
@@ -34,11 +87,6 @@ var missions_by_id: Dictionary = {}
 ## the QG objective node amounts); the documented fallback below keeps the
 ## accessor honest when generated data predates that parser key.
 var mission_loot_goals: Dictionary = {}
-const FALLBACK_MISSION_LOOT_GOALS: Dictionary = {
-	# QG_Guildhall_LootTheRoom TATQuestGraphObjectiveNode_21/22/23
-	# Properties.objective.amount (extracted UE capture).
-	"Mission.Guildhall.LootTheRoom": [4000, 6000, 8000],
-}
 ## Provenance for the contracts.json overlay (which DT_/CDT_ table it was
 ## generated from). Written by _load_contracts_json; read via
 ## contracts_source() (P2-D5: the var was write-only).
@@ -84,25 +132,20 @@ var briefing_overrides: Dictionary = {}
 ## clampi(difficulty - 1, 0, 2) at deploy: the run snapshots its difficulty and
 ## the controller needs no edit. It is NOT re-read mid-run.
 var current_difficulty_index: int = -1
-
-## Test-isolation helper (issue #209): reset published difficulty index.
-func clear_difficulty_index() -> void:
-	current_difficulty_index = -1
-const BRIEFING_OVERRIDES_PATH: String = "res://data/expansion/briefing_overrides.json"
-## G1/G2 sentinels: every fallback routing decision is counted and named so
-## a misspelled row or map can never route silently. Export gates on these.
-## The 64-row list caps below are named constants so the bound is provable
-## (warning lines print cap=<CONST>); counts stay exact past the cap.
-const MAP_FALLBACK_MAX_ROWS := 64
-const ICON_UNIMPORTED_MAX_ROWS := 64
 var map_fallback_count: int = 0
 var map_fallback_rows: Array[String] = []
 var icon_unimported_count: int = 0
 var icon_unimported_rows: Array[String] = []
+var _surface_loudness: Dictionary = {}
+var _surface_loudness_loaded: bool = false
+var _civilian_meshes: Array[Dictionary] = []
+
 
 func _ready() -> void:
 	_load_curves()
 	_load_curves_index()
+	_load_timelines()
+	_load_abilities_runtime()
 	_load_contracts()
 	_load_contracts_json()
 	_load_contract_strings()
@@ -110,6 +153,11 @@ func _ready() -> void:
 	_load_clues()
 	_load_quests()
 	_load_briefing_overrides()
+
+
+## Test-isolation helper (issue #209): reset published difficulty index.
+func clear_difficulty_index() -> void:
+	current_difficulty_index = -1
 
 
 func _load_json(path: String) -> Variant:
@@ -120,6 +168,90 @@ func _load_json(path: String) -> Variant:
 		return null
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	return parsed
+
+
+## #440: load the authored GA/GE CDO payload. Missing or malformed data leaves
+## empty maps; callers must keep their documented fallback rather than invent a
+## cost, cooldown or duration the extract never carried.
+func _load_abilities_runtime() -> void:
+	abilities_runtime = { "ga": {}, "ge": {} }
+	abilities_runtime_census = {}
+	if not FileAccess.file_exists(ABILITIES_RUNTIME_PATH):
+		return
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(ABILITIES_RUNTIME_PATH))
+	if not (doc is Dictionary):
+		return
+	var ga_v: Variant = (doc as Dictionary).get("ga", null)
+	var ge_v: Variant = (doc as Dictionary).get("ge", null)
+	abilities_runtime = {
+		"ga": ga_v if ga_v is Dictionary else {},
+		"ge": ge_v if ge_v is Dictionary else {},
+	}
+	var cen: Variant = (doc as Dictionary).get("census", null)
+	if cen is Dictionary:
+		abilities_runtime_census = cen as Dictionary
+
+
+## Authored CDO record for one ability class (e.g. "GA_Drowsy_Asleep_C").
+func get_ability_record(cls: String) -> Dictionary:
+	var v: Variant = (abilities_runtime.get("ga", {}) as Dictionary).get(cls, null)
+	return v as Dictionary if v is Dictionary else {}
+
+
+## Authored CDO record for one gameplay-effect class (e.g. "GE_X_C").
+func get_effect_record(cls: String) -> Dictionary:
+	var v: Variant = (abilities_runtime.get("ge", {}) as Dictionary).get(cls, null)
+	return v as Dictionary if v is Dictionary else {}
+
+
+## #439: load the authored TimelineTemplate payload. Missing or malformed data
+## leaves `timelines` empty rather than inventing timings; callers must treat an
+## empty record as "no authored timeline" and keep their documented fallback.
+func _load_timelines() -> void:
+	timelines = {}
+	timelines_census = {}
+	if not FileAccess.file_exists(TIMELINES_PATH):
+		return
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(TIMELINES_PATH))
+	if not (doc is Dictionary):
+		return
+	var by: Variant = (doc as Dictionary).get("by_class", null)
+	if by is Dictionary:
+		timelines = by as Dictionary
+	var cen: Variant = (doc as Dictionary).get("census", null)
+	if cen is Dictionary:
+		timelines_census = cen as Dictionary
+
+
+## Effective authored duration for one Blueprint class, in seconds, or 0.0 when
+## the class has no timeline. `length` is used when the author set it; a
+## LengthMode-driven timeline serialises length 0 and puts the real span in its
+## key times (BP_LadderTruckA_C: Extension 0 -> 1 at t=5.0), so the maximum key
+## time is the fallback.
+func get_timeline_duration(cls: String) -> float:
+	var best: float = 0.0
+	for rec_v: Variant in get_timelines(cls):
+		if not (rec_v is Dictionary):
+			continue
+		var rec: Dictionary = rec_v as Dictionary
+		var length: float = float(rec.get("length", 0.0))
+		if length > best:
+			best = length
+		for tr_v: Variant in (rec.get("tracks", []) as Array):
+			if not (tr_v is Dictionary):
+				continue
+			for k_v: Variant in ((tr_v as Dictionary).get("keys", []) as Array):
+				if k_v is Dictionary:
+					var t: float = float((k_v as Dictionary).get("t", 0.0))
+					if t > best:
+						best = t
+	return best
+
+
+## Authored timelines for one Blueprint class (e.g. "BP_ChestTrunk_C").
+func get_timelines(bp_class: String) -> Array:
+	var v: Variant = timelines.get(bp_class, null)
+	return v as Array if v is Array else []
 
 
 func _load_curves() -> void:
@@ -231,7 +363,12 @@ func eval_curve(table_name: String, row_name: String, x: float, fallback: float 
 	var row: Variant = (tbl as Dictionary).get(row_name)
 	if row == null or not (row is Dictionary):
 		return fallback
-	return _eval_keys((row as Dictionary).get("Keys", []), x, fallback, str((row as Dictionary).get("InterpMode", "")))
+	return _eval_keys(
+		(row as Dictionary).get("Keys", []),
+		x,
+		fallback,
+		str((row as Dictionary).get("InterpMode", "")),
+	)
 
 
 ## Normalises an authored InterpMode token: standalone-curve keys carry the
@@ -294,7 +431,15 @@ func _eval_keys(keys_v: Variant, x: float, fallback: float, row_mode: String = "
 ## UE RichCurve cubic segment: Hermite spline through (t0, v0) with the
 ## starting key's LeaveTangent and (t1, v1) with the ending key's
 ## ArriveTangent, tangents in value-per-time units.
-func _eval_cubic_segment(ka: Dictionary, kb: Dictionary, t0: float, v0: float, t1: float, v1: float, x: float) -> float:
+func _eval_cubic_segment(
+	ka: Dictionary,
+	kb: Dictionary,
+	t0: float,
+	v0: float,
+	t1: float,
+	v1: float,
+	x: float,
+) -> float:
 	var dt: float = t1 - t0
 	if is_equal_approx(dt, 0.0):
 		return v1
@@ -317,6 +462,7 @@ func _eval_cubic_segment(ka: Dictionary, kb: Dictionary, t0: float, v0: float, t
 # ---------------------------------------------------------------------------
 # Standalone curve index (curves.json -> tables the 13 roots do not scan)
 # ---------------------------------------------------------------------------
+
 
 ## Every standalone curve the producer emitted, sorted (16 on the 2026-11-25 tree).
 func standalone_curve_names() -> Array[String]:
@@ -343,13 +489,21 @@ func standalone_curve_range(curve_name: String) -> Vector2:
 	var keys: Array = _standalone_keys(rec, "Value")
 	if keys.size() < 2:
 		return Vector2.ZERO
-	return Vector2(float((keys[0] as Dictionary).get("Time", 0.0)), float((keys[-1] as Dictionary).get("Time", 0.0)))
+	return Vector2(
+		float((keys[0] as Dictionary).get("Time", 0.0)),
+		float((keys[-1] as Dictionary).get("Time", 0.0)),
+	)
 
 
 ## Samples one channel of a standalone curve by name. The table file the index
 ## names is preferred (`curves`), then the index's own `rows`; an unknown name or
 ## an unreadable curve returns `fallback` — never a crash.
-func eval_standalone_curve(curve_name: String, x: float, channel: String = "Value", fallback: float = 0.0) -> float:
+func eval_standalone_curve(
+	curve_name: String,
+	x: float,
+	channel: String = "Value",
+	fallback: float = 0.0,
+) -> float:
 	_load_curves_index()
 	var rec_v: Variant = standalone_curves.get(curve_name)
 	if not (rec_v is Dictionary):
@@ -381,23 +535,6 @@ func _standalone_keys(rec: Dictionary, channel: String) -> Array:
 			if index_keys_v is Array:
 				return index_keys_v as Array
 	return []
-
-
-## Authored footstep-surface loudness multipliers
-## (tools/parse_gameplay.py -> gameplay/guard_ai.json surface_loudness). Raw
-## keys are the DA_LoudnessModifiers surface names (Carpet 0.0, Glass 1.5,
-## Stone 1.5, ...); matching is case-insensitive. The AudioManager surface
-## tokens the game emits that are not authored rows themselves (wood / metal /
-## wet / earth) resolve through HearingData.SURFACE_TOKEN_ALIASES — the single
-## authored-alias source in game/src/ai/hearing_data.gd (PORT_DECISION,
-## TAT-2 #140: GameData keeps no second copy of this table). Both sides
-## lowercase before lookup, so the lowercase alias values hit the same
-## lowercased authored rows the old TitleCase literals
-## (WoodFloor/MetalThick/Puddle/Dirt) did. Unknown surfaces default
-## to 1.0 (unmodified), never a guessed multiplier.
-const SURFACE_LOUDNESS_PATH := "res://data/generated/gameplay/guard_ai.json"
-var _surface_loudness: Dictionary = {}
-var _surface_loudness_loaded: bool = false
 
 
 func _load_surface_loudness() -> void:
@@ -671,6 +808,15 @@ func _load_contracts_json() -> void:
 			c["clues_ue_path"] = str(j.get("clues_ue_path", ""))
 		if str(j.get("outro_flow", "")) != "":
 			c["outro_flow"] = str(j.get("outro_flow", ""))
+		# M10 (#65 regression from M4 seeding): the producer emits
+		# title_text/description_text (resolved from ST_Tutorial for
+		# contract 1: "A Simple Job" / "Steal the Vistara Diamond") but
+		# this merge never copied them, so get_contract_display seeded
+		# from the raw id and rebuilt "Contract 1 — thieves_den".
+		if str(j.get("title_text", "")) != "":
+			c["title_text"] = str(j.get("title_text", ""))
+		if str(j.get("description_text", "")) != "":
+			c["description_text"] = str(j.get("description_text", ""))
 		if str(j.get("intro_text", "")) != "":
 			c["intro"] = str(j.get("intro_text", ""))
 		if str(j.get("outro_text", "")) != "":
@@ -845,7 +991,11 @@ func get_mission_endgame_source(mission_id: String, difficulty_index: int = -1) 
 ## Format an authored briefing letter for the HUD. Only the two authored
 ## placeholders are substituted, from seconds (never a hand-typed minute count
 ## in UI code). CRLF is normalised so Label renders the authored line breaks.
-static func format_mission_briefing(raw: String, match_seconds: float, endgame_seconds: float) -> String:
+static func format_mission_briefing(
+	raw: String,
+	match_seconds: float,
+	endgame_seconds: float,
+) -> String:
 	var text: String = raw.replace("\r\n", "\n").replace("\r", "\n")
 	var match_min: int = int(round(match_seconds / 60.0)) if match_seconds > 0.0 else 0
 	var endgame_min: int = int(round(endgame_seconds / 60.0)) if endgame_seconds > 0.0 else 0
@@ -854,13 +1004,22 @@ static func format_mission_briefing(raw: String, match_seconds: float, endgame_s
 	if endgame_min > 0:
 		text = text.replace("{EndgameDurationInMinutes}", str(endgame_min))
 	if text.find("{MatchDurationInMinutes}") >= 0 or text.find("{EndgameDurationInMinutes}") >= 0:
-		push_warning("[game_data] briefing placeholders left unsubstituted: match=", match_seconds, " endgame=", endgame_seconds)
+		push_warning(
+			"[game_data] briefing placeholders left unsubstituted: match=",
+			match_seconds,
+			" endgame=",
+			endgame_seconds,
+		)
 	return text.strip_edges()
 
 
 ## Convenience: formatted letter for a mission, defaulting the match window to
 ## the mission row's Novice limit and the endgame window to the override/plan.
-func get_mission_briefing_text(mission_id: String, match_seconds: float = -1.0, endgame_seconds: float = -1.0) -> String:
+func get_mission_briefing_text(
+	mission_id: String,
+	match_seconds: float = -1.0,
+	endgame_seconds: float = -1.0,
+) -> String:
 	var rec: Dictionary = get_mission_briefing_record(mission_id)
 	if rec.is_empty():
 		return ""
@@ -899,12 +1058,24 @@ func _load_briefing_overrides() -> void:
 		var rec: Dictionary = (rec_v as Dictionary).duplicate(true)
 		var secs: Variant = rec.get("endgame_seconds", null)
 		if not (secs is int or secs is float) or float(secs) <= 0.0:
-			push_warning("[game_data] briefing override '", mid, "' has no positive endgame_seconds; skipped")
+			push_warning(
+				"[game_data] briefing override '",
+				mid,
+				"' has no positive endgame_seconds; skipped",
+			)
 			continue
 		if str(rec.get("source", "")).strip_edges() == "":
-			push_warning("[game_data] briefing override '", mid, "' has no source; provenance is required")
+			push_warning(
+				"[game_data] briefing override '",
+				mid,
+				"' has no source; provenance is required",
+			)
 		if not quest_missions.has(mid) and not mission_briefings.has(mid):
-			push_warning("[game_data] briefing override '", mid, "' matches no authored mission row/letter")
+			push_warning(
+				"[game_data] briefing override '",
+				mid,
+				"' matches no authored mission row/letter",
+			)
 		briefing_overrides[mid] = rec
 
 
@@ -942,7 +1113,17 @@ func _note_map_fallback(row_key: String, why: String) -> void:
 	map_fallback_count += 1
 	if map_fallback_rows.size() < MAP_FALLBACK_MAX_ROWS and not map_fallback_rows.has(row_key):
 		map_fallback_rows.append(row_key)
-	push_warning("[game_data] map fallback (", why, ") for row '", row_key, "' (fallbacks=", map_fallback_count, ", cap=", MAP_FALLBACK_MAX_ROWS, ")")
+	push_warning(
+		"[game_data] map fallback (",
+		why,
+		") for row '",
+		row_key,
+		"' (fallbacks=",
+		map_fallback_count,
+		", cap=",
+		MAP_FALLBACK_MAX_ROWS,
+		")",
+	)
 
 
 func get_contract_display(order: int) -> Dictionary:
@@ -953,6 +1134,28 @@ func get_contract_display(order: int) -> Dictionary:
 			break
 	var st: Dictionary = contract_strings.get(order, {})
 	base["clue_facts"] = [] as Array[String] # key contract: always present, even with no string table.
+	# M4 #86: contract #1 ("A Simple Job") ships no ST_Contract1_* file; its
+	# copy lives in ST_Tutorial (Tut_Contract1_Title / Tut_Quest_Item_Name =
+	# "Vistara Diamond"). Without a string table none of the display keys
+	# were set, so the Den contract table showed a blank "Target:".
+	# Seed the display keys from the already-parsed contracts.json row
+	# (title_text / description_text / intro_text / outro_text) which the
+	# producer resolved from DT_Contracts_1_to_16, and never surface the
+	# raw loot_tag ("Loot.…") as copy.
+	base["title"] = str(base.get("title_text", base.get("id", "Contract %d" % order)))
+	base["description"] = str(base.get("description_text", ""))
+	base["quest_item"] = ""
+	# Location seed only from a real location text row, never the raw
+	# map_id (that fed the title rebuild "Contract 1 — thieves_den").
+	base["location"] = str(base.get("location_text", ""))
+	base["intro"] = str(base.get("intro_text", ""))
+	base["outro"] = str(base.get("outro_text", ""))
+	if st.is_empty():
+		var desc_seed: String = str(base.get("description", "")).strip_edges()
+		if desc_seed.to_lower().begins_with("steal the "):
+			base["quest_item"] = desc_seed.substr("Steal the ".length()).strip_edges()
+		elif desc_seed != "":
+			base["quest_item"] = desc_seed
 	if not st.is_empty():
 		var p: String = "Contract%d." % order
 		base["title"] = st.get(p + "Title", base.get("id", "Contract %d" % order))
@@ -1020,9 +1223,20 @@ func _ue_texture_to_res(asset_path: String) -> String:
 	if FileAccess.file_exists(raw_path) or FileAccess.file_exists(content_path):
 		icon_unimported_count += 1
 		var hit: String = raw_path if FileAccess.file_exists(raw_path) else content_path
-		if icon_unimported_rows.size() < ICON_UNIMPORTED_MAX_ROWS and not icon_unimported_rows.has(asset_path):
+		if (icon_unimported_rows.size() < ICON_UNIMPORTED_MAX_ROWS
+				and not icon_unimported_rows.has(asset_path)):
 			icon_unimported_rows.append(asset_path)
-		push_warning("[game_data] icon path not imported (raw file only, runtime load() may fail): ", hit, " from UE '", asset_path, "' (unimported=", icon_unimported_count, ", cap=", ICON_UNIMPORTED_MAX_ROWS, ")")
+		push_warning(
+			"[game_data] icon path not imported (raw file only, runtime load() may fail): ",
+			hit,
+			" from UE '",
+			asset_path,
+			"' (unimported=",
+			icon_unimported_count,
+			", cap=",
+			ICON_UNIMPORTED_MAX_ROWS,
+			")",
+		)
 		return hit
 	return ""
 
@@ -1129,6 +1343,7 @@ func get_missions_for_map(p_map_id: String) -> Array[Dictionary]:
 
 
 # --- Authored clues (gameplay/clues.json) ---------------------------------
+
 
 func _load_clues() -> void:
 	var data: Variant = _load_json("res://data/generated/gameplay/clues.json")
@@ -1246,7 +1461,11 @@ func _clue_set_key(name_or_asset: String) -> String:
 
 ## Authored readable-clue spawner records for a map (and optional exact
 ## placement tag / loaded level filter). Never synthesises a position.
-func get_readable_spawners(map_id: String, placement_tag: String = "", levels: Array = []) -> Array[Dictionary]:
+func get_readable_spawners(
+	map_id: String,
+	placement_tag: String = "",
+	levels: Array = [],
+) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for rec: Dictionary in readable_spawners:
 		if str(rec.get("map_id", "")) != map_id:
@@ -1261,29 +1480,22 @@ func get_readable_spawners(map_id: String, placement_tag: String = "", levels: A
 
 ## Authored quest-item spawner records for a map + QuestLocation.* tag with
 ## the full pos/basis transform (readable by mission_controller).
-func get_quest_spawners(map_id: String, quest_location_tag: String = "", levels: Array = []) -> Array[Dictionary]:
+func get_quest_spawners(
+	map_id: String,
+	quest_location_tag: String = "",
+	levels: Array = [],
+) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for rec: Dictionary in quest_spawners:
 		if str(rec.get("map_id", "")) != map_id:
 			continue
-		if quest_location_tag != "" and str(rec.get("quest_location_tag", "")) != quest_location_tag:
+		if (quest_location_tag != ""
+				and str(rec.get("quest_location_tag", "")) != quest_location_tag):
 			continue
 		if not levels.is_empty() and not levels.has(str(rec.get("level", ""))):
 			continue
 		out.append(rec.duplicate(true))
 	return out
-
-
-## Authored civilian body/head variants (spawners.json civilian_meshes) for
-## runtime NPC actors that are not mission spawners (e.g. the Spider courier /
-## 04 informant). The hardcoded pair is the same extracted values and applies
-## only when the generated file is absent; it is existence-checked at parse
-## time, never invented here.
-const CIVILIAN_MESH_FALLBACK := [
-	{"body": "res://assets/ue/Content/Art/Animation/CivMale/Skin/Common/SK_CivMale_Common_01.glb", "head": "res://assets/ue/Content/Art/Animation/CivMale/Skin/Heads/SK_CivMale_Head_Adam_Fade01.glb"},
-	{"body": "res://assets/ue/Content/Art/Animation/CivFemale/Skin/Common/SK_CivFemale_Common_01C.glb", "head": "res://assets/ue/Content/Art/Animation/CivFemale/Skin/Heads/SK_CivFemale_Head_Abby_Short01.glb"},
-]
-var _civilian_meshes: Array[Dictionary] = []
 
 
 func get_civilian_meshes() -> Array[Dictionary]:
@@ -1301,7 +1513,7 @@ func get_civilian_meshes() -> Array[Dictionary]:
 				var body: String = str(c.get("body_res_path", ""))
 				var head: String = str(c.get("head_res_path", ""))
 				if body != "" and head != "":
-					_civilian_meshes.append({"body": body, "head": head})
+					_civilian_meshes.append({ "body": body, "head": head })
 	if _civilian_meshes.is_empty():
 		for rec: Dictionary in CIVILIAN_MESH_FALLBACK:
 			_civilian_meshes.append(rec.duplicate(true))
@@ -1320,6 +1532,7 @@ func get_pickup_clue(loot_row: String) -> Dictionary:
 
 
 # --- Authored quests (gameplay/quests.json) --------------------------------
+
 
 func _load_quests() -> void:
 	var data: Variant = _load_json("res://data/generated/gameplay/quests.json")
@@ -1364,7 +1577,8 @@ func get_quest_contract(order_or_id: Variant) -> Dictionary:
 		if not (row_v is Dictionary):
 			continue
 		var row: Dictionary = row_v as Dictionary
-		if (order_or_id is int or order_or_id is float) and int(row.get("order", -1)) == int(order_or_id):
+		if ((order_or_id is int or order_or_id is float)
+				and int(row.get("order", -1)) == int(order_or_id)):
 			return row.duplicate(true)
 		if str(key_v) == str(order_or_id):
 			return row.duplicate(true)
@@ -1430,7 +1644,13 @@ func get_mission_plan(mission_id: String) -> Dictionary:
 	if graph_v is Dictionary:
 		graph = graph_v as Dictionary
 	else:
-		push_warning("[game_data] get_mission_plan: mission '", mission_id, "' references missing quest graph '", graph_name, "'")
+		push_warning(
+			"[game_data] get_mission_plan: mission '",
+			mission_id,
+			"' references missing quest graph '",
+			graph_name,
+			"'",
+		)
 	var objectives: Array[Dictionary] = []
 	var clue_refs: Array[Dictionary] = []
 	var main_phase: float = 0.0
@@ -1450,7 +1670,8 @@ func get_mission_plan(mission_id: String) -> Dictionary:
 				var ntype: String = str(node.get("type", ""))
 				if ntype == "TATQuestGraphObjectiveNode":
 					objectives.append(_enrich_plan_objective(node, graph))
-				elif ntype == "TATQuestGraphClueSetNode" or ntype == "TATQuestGraphClueSetForSpawnNode":
+				elif (ntype == "TATQuestGraphClueSetNode"
+						or ntype == "TATQuestGraphClueSetForSpawnNode"):
 					var set_name: String = str(node.get("clue_set", ""))
 					if set_name != "":
 						clue_refs.append({

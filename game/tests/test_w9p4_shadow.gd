@@ -152,6 +152,12 @@ func _check_env_flag() -> void:
 	ShadowRunner.set_mode_for_test("")
 
 
+## #442: the tags the HEARING path can emit. Other emitters (TargetChange,
+## GameplayTagChange) fire from combat/alertness, so assertions about hearing
+## must count only these.
+const HEARING_TAGS: Array[String] = ["StateTreeEvent.StimChange", "StateTreeEvent.DistractionEvent"]
+
+
 func _ok(condition: bool, label: String) -> void:
 	checks += 1
 	if not condition:
@@ -267,12 +273,22 @@ func _check_live_event() -> void:
 	noise_bus.call("emit_noise", (guard as Node3D).global_position + Vector3(1.0, 0, 0), 3.0, null, "footstep")
 	await physics_frame
 	await physics_frame
+	# #442 added non-hearing emitters (TargetChange on a real acquisition,
+	# GameplayTagChange on an alertness transition), so a live arena can push
+	# more than one tag. The contract this test owns is the HEARING path: exactly
+	# one stimulation event for the accepted record, and none for a rejected one.
 	var emitted: Array = runner.events_emitted
-	_ok(emitted.size() == 1, "one live StateTreeEvent was pushed (got %d)" % emitted.size())
-	if not emitted.is_empty():
-		_ok(str((emitted[0] as Dictionary).get("tag", "")) == "StateTreeEvent.StimChange",
-			"the live tag is StateTreeEvent.StimChange (got %s)"
-				% str((emitted[0] as Dictionary).get("tag", "")))
+	var hearing_events: Array = []
+	for ev_v: Variant in emitted:
+		if ev_v is Dictionary and HEARING_TAGS.has(str((ev_v as Dictionary).get("tag", ""))):
+			hearing_events.append(ev_v)
+	print("W9P4_LIVE all_events=%d hearing_events=%d" % [emitted.size(), hearing_events.size()])
+	_ok(hearing_events.size() == 1,
+		"exactly one hearing StateTreeEvent was pushed (got %d of %d)" % [hearing_events.size(), emitted.size()])
+	if not hearing_events.is_empty():
+		_ok(str((hearing_events[0] as Dictionary).get("tag", "")) == "StateTreeEvent.StimChange",
+			"the live hearing tag is StateTreeEvent.StimChange (got %s)"
+				% str((hearing_events[0] as Dictionary).get("tag", "")))
 	_ok(int(runner.interpreter.stats.get("events", 0)) >= 1,
 		"the interpreter received the live event (stats.events=%d)"
 			% int(runner.interpreter.stats.get("events", 0)))
@@ -341,12 +357,16 @@ func _check_event_negative_control() -> void:
 	noise_bus.call("emit_noise", (guard as Node3D).global_position + Vector3(1.0, 0, 0), 3.0, null, "footstep")
 	await physics_frame
 	await physics_frame
-	_ok((runner.events_emitted as Array).is_empty(),
-		"a record heard while KNOCKED_OUT emits no StateTreeEvent (got %d)"
-			% (runner.events_emitted as Array).size())
-	_ok(int(runner.interpreter.stats.get("events", 0)) == 0,
-		"the interpreter saw no event in the negative control (stats.events=%d)"
-			% int(runner.interpreter.stats.get("events", 0)))
+	# Same scoping: the negative control is about hearing. A KO transition may
+	# legitimately push its own GameplayTagChange, so only hearing events must
+	# be absent here.
+	var ko_hearing: Array = []
+	for ev_v2: Variant in (runner.events_emitted as Array):
+		if ev_v2 is Dictionary and HEARING_TAGS.has(str((ev_v2 as Dictionary).get("tag", ""))):
+			ko_hearing.append(ev_v2)
+	_ok(ko_hearing.is_empty(),
+		"a record heard while KNOCKED_OUT emits no hearing StateTreeEvent (got %d)"
+			% ko_hearing.size())
 	print("W9P4_EVENT_NEG out_of_range_events=%d ko_events=%d stats_events=%d"
 		% [(runner.events_emitted as Array).size(), (runner.events_emitted as Array).size(),
 			int(runner.interpreter.stats.get("events", 0))])

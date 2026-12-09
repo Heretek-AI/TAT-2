@@ -133,7 +133,8 @@ func _test_turret() -> void:
 	var spot: SpotLight3D = turret.get_node_or_null("CameraViewLight") as SpotLight3D
 	_check(spot != null and is_equal_approx(spot.spot_angle, 36.0) and is_equal_approx(spot.spot_range, 11.0) and is_equal_approx(spot.light_energy, 15.0) and spot.light_color.is_equal_approx(IDLE_SPOT), "turret_idle_spot", "suite 70.6 pins intact")
 	var lamp: MeshInstance3D = turret.get_node_or_null("LensLamp") as MeshInstance3D
-	var lamp_ok: bool = lamp != null and (lamp.material_override as StandardMaterial3D).albedo_color.is_equal_approx(IDLE_SPOT)
+	# Swarm #37: idle bulb = authored MI_TurretBulb amber 866F4A, not spot D1E4FF.
+	var lamp_ok: bool = lamp != null and (lamp.material_override as StandardMaterial3D).albedo_color.is_equal_approx(Color(0.2396, 0.1596, 0.0692))
 	_check(lamp_ok, "turret_idle_lamp", "suite 70.6 lamp pin intact")
 	var cone: MeshInstance3D = turret.get_node_or_null("SearchCone") as MeshInstance3D
 	var expect_r: float = tan(deg_to_rad(15.0)) * 12.0
@@ -147,19 +148,23 @@ func _test_turret() -> void:
 	_check(cone_ok, "turret_cone_idle", "wide r~3.216 at range, tip at emitter, pale cone")
 	turret.set("_alarm_hold", 2.0)
 	turret.call("_update_light_state")
-	var spot_red: bool = spot != null and spot.light_color.is_equal_approx(ALERT_RED)
+	# Swarm #37/KF051: alert red is bulb-localized; spot keeps D1E4FF and the
+	# cone keeps warm-white in every state.
+	var spot_red: bool = spot != null and spot.light_color.is_equal_approx(IDLE_SPOT)
 	var lamp_red: bool = lamp != null and (lamp.material_override as StandardMaterial3D).albedo_color.is_equal_approx(ALERT_RED)
-	var cone_red: bool = cone != null and (cone.mesh as CylinderMesh).material is ShaderMaterial and (((cone.mesh as CylinderMesh).material as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(Color(0.95, 0.14, 0.14, 0.28))
-	_check(spot_red and lamp_red and cone_red, "turret_alert_shift", "spot+lamp+cone crimson")
+	var cone_red: bool = cone != null and (cone.mesh as CylinderMesh).material is ShaderMaterial and (((cone.mesh as CylinderMesh).material as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(Color(1.0, 0.96, 0.84, 0.20))
+	_check(spot_red and lamp_red and cone_red, "turret_alert_shift", "lamp crimson only; spot+cone authored idle")
 	turret.set("_alarm_hold", 0.0)
 	turret.set("alarm_raised", false)
 	turret.set("_tracking", false)
 	turret.call("_update_light_state")
-	_check(spot.light_color.is_equal_approx(IDLE_SPOT) and (lamp.material_override as StandardMaterial3D).albedo_color.is_equal_approx(IDLE_SPOT), "turret_idle_restore")
+	_check(spot.light_color.is_equal_approx(IDLE_SPOT) and (lamp.material_override as StandardMaterial3D).albedo_color.is_equal_approx(Color(0.2396, 0.1596, 0.0692)), "turret_idle_restore")
 	var shots_before: int = int(turret.get("shots_fired"))
 	turret.call("_fire")
 	_check(int(turret.get("shots_fired")) == shots_before + 1 and turret.get("last_projectile") != null, "turret_fire", "projectile spawned")
-	_check(_find_named(thost, "ElectricArc") != null, "turret_fire_arc", "cyan arc on shot")
+	# H2-2: invented per-shot cyan arc removed; KF051 muzzle flash stays.
+	_check(_find_named(thost, "ElectricArc") == null, "turret_fire_arc", "cyan arc on shot (removed H2-2)")
+	_check(_find_named(thost, "MuzzleFlash") != null, "turret_fire_muzzle", "KF051 muzzle flash on shot")
 	var proj_scr: GDScript = load(PROJECTILE_SCRIPT) as GDScript
 	var proj: Node = proj_scr.new()
 	proj.call("configure", Vector3.ZERO, Vector3.RIGHT, 40.0, 10.0, 30.0, null)

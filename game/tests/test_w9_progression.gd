@@ -452,8 +452,13 @@ func _check_award() -> void:
 	# incomplete escapes. The save still owns the run_credits_contract() gate.
 	var flagged: Array[int] = []
 	for ln: int in call_lines:
-		var src: String = mc_lines[ln - 1]
-		if src.find("objectives_done") < 0 and src.find("client_objectives_done") < 0:
+		# M10: gdstyle wraps long calls, so the completeness argument may sit
+		# on following lines. Scan the call line plus a 4-line window (same
+		# intent: the call itself passes objectives completeness).
+		var window: String = ""
+		for w: int in range(ln - 1, mini(ln + 6, mc_lines.size())):
+			window += mc_lines[w] + "\n"
+		if window.find("objectives_done") < 0 and window.find("client_objectives_done") < 0:
 			flagged.append(ln)
 	_check(call_lines.size() == 2 and guarded.is_empty() and flagged.is_empty(),
 		"W9.3l both escape paths call record_contract_complete() with no run_credits_contract() caller gate and pass objectives completeness",

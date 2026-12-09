@@ -22,8 +22,8 @@ extends SceneTree
 const LAYER_SCRIPT := "res://src/devices/device_layer.gd"
 const RUNTIME_DOC := "res://data/generated/gameplay/devices_runtime.json"
 const MAP_EXPECTED: Dictionary = {
-	"guildhall": 900,
-	"old_manor": 1161,
+	"guildhall": 899,  # M10 #42: -1 exact-duplicate turret deduped
+	"old_manor": 1160,  # M10 #42: -1 exact-duplicate turret deduped
 	"ftue": 26,
 	"thieves_den": 2,
 }

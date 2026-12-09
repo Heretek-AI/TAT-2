@@ -317,15 +317,36 @@ def _resolve(index: dict, ref) -> dict | None:
     return index.get(suffix)
 
 
+def _resolve_keyed(index: dict, ref):
+    """Resolve a ref to (entry, identity key).
+
+    The dumps do not populate each export's top-level `ObjectPath` (it is null
+    for every entry), so keying the cycle guard on it made every node after the
+    first look like a cycle and collapsed every widget tree to depth 1 (225
+    layouts held only 602 widgets). The export index from the ref's own
+    `.<n>` suffix is the stable identity; fall back to the ObjectName.
+    """
+    op = _obj_path(ref)
+    if op is None:
+        return None, None
+    try:
+        suffix = int(str(op).rsplit(".", 1)[-1])
+    except (ValueError, IndexError):
+        return None, None
+    entry = index.get(suffix)
+    if entry is None:
+        return None, None
+    return entry, ("export", suffix)
+
+
 def _build_tree(root_ref, index: dict, visited: set) -> dict | None:
-    entry = _resolve(index, root_ref)
+    entry, key = _resolve_keyed(index, root_ref)
     if entry is None:
         return None
-    op = entry.get("ObjectPath")
-    if op in visited:
+    if key in visited:
         return {"type": entry.get("Type"), "name": entry.get("Name"),
-                "object_path": op, "cycle": True, "children": []}
-    visited = visited | {op}
+                "cycle": True, "children": []}
+    visited = visited | {key}
     node = _extract_widget(entry)
     # slot info for this node comes from its parent; here attach slots children
     props = entry.get("Properties", {}) or {}
@@ -346,6 +367,56 @@ def _build_tree(root_ref, index: dict, visited: set) -> dict | None:
                 node.setdefault("slots_unresolved", []).append(slot_info)
     # Also handle single Slot property (some widgets have Slot referencing parent slot; skip)
     return node
+
+
+## #441: per-layout disposition. A layout is `consumable` when every widget type
+## in its tree is one a Godot Control can be built from directly; otherwise it
+## is `reference_only` with the exact unsupported types recorded, so the gap is
+## named rather than silently unread.
+UMG_BUILDABLE_TYPES: set[str] = {
+    "CanvasPanel", "Overlay", "VerticalBox", "HorizontalBox", "SizeBox",
+    "Border", "Image", "TextBlock", "CommonTextBlock", "ScaleBox", "Spacer",
+    "WidgetSwitcher", "GridPanel", "UniformGridPanel", "RichTextBlock",
+}
+
+
+def widget_types(tree: dict) -> list[str]:
+    out: list[str] = []
+
+    def walk(n):
+        if not isinstance(n, dict):
+            return
+        t = str(n.get("type", ""))
+        if t and t not in out:
+            out.append(t)
+        for c in n.get("children") or []:
+            walk(c)
+
+    walk(tree)
+    return out
+
+
+def disposition(tree: dict) -> dict:
+    types = widget_types(tree)
+    if not types:
+        # Base/template widgets whose cooked package carries no WidgetTree root
+        # (e.g. BPUI_Reticle_Base, BPUI_Setting_Discrete). There is nothing to
+        # build from, and that is a documented absence, not a parse miss.
+        return {
+            "disposition": "reference_only",
+            "reason": "no WidgetTree root in the cook",
+            "unsupported_types": [],
+            "widget_types": [],
+        }
+    unsupported = [t for t in types if t not in UMG_BUILDABLE_TYPES]
+    if not unsupported:
+        return {"disposition": "consumable", "widget_types": types}
+    return {
+        "disposition": "reference_only",
+        "reason": "unsupported widget types: " + ", ".join(sorted(unsupported)),
+        "unsupported_types": sorted(unsupported),
+        "widget_types": types,
+    }
 
 
 def parse_widget(path: Path, extracted_root: Path) -> dict:
@@ -446,6 +517,7 @@ def main() -> int:
         return 1
 
     written = 0
+    dispositions: dict[str, dict] = {}
     for t in targets:
         try:
             doc = parse_widget(t, extracted)
@@ -464,8 +536,39 @@ def main() -> int:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         written += 1
+        _dispo = disposition(doc.get("tree") or {})
+        _dispo["file"] = str(rel).replace("\\", "/")
+        dispositions[str(doc.get("widget", rel.stem))] = _dispo
 
-    print(f"parse_umg: widgets={written} out={out}")
+    consumable = sum(1 for d in dispositions.values() if d["disposition"] == "consumable")
+    reference = written - consumable
+    census = {
+        "layouts": written,
+        "consumable": consumable,
+        "reference_only": reference,
+        "widget_types": len({t for d in dispositions.values() for t in d.get("widget_types", [])}),
+    }
+    # Keep the census OUT of the layouts tree: producer tests count every
+    # JSON under ui/layouts/ as a layout (225), so a sibling file would read as
+    # a 226th layout.
+    dispo_path = out.parent / "layout_dispositions.json"
+    dispo_path.write_text(
+        json.dumps(
+            {
+                "schema": "tat2.umg_dispositions/1",
+                "generated_by": "tools/parse_umg.py",
+                "census": census,
+                "buildable_types": sorted(UMG_BUILDABLE_TYPES),
+                "by_widget": dict(sorted(dispositions.items())),
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    print(f"parse_umg: widgets={written} out={out} consumable={consumable} reference_only={reference}")
     return 0
 
 

@@ -24,6 +24,7 @@
     "vfx/niagara_overrides.json": "tat2.niagara_overrides/1"
   },
   "allowed": [
+    "tat2.abilities_runtime/1",
     "tat2.anims_meta/1",
     "tat2.audio_control/1",
     "tat2.audio_wwise/1",
@@ -42,7 +43,9 @@
     "tat2.perception/1",
     "tat2.project_settings/1",
     "tat2.stealthball_array/1",
+    "tat2.timelines/1",
     "tat2.umg/1",
+    "tat2.umg_dispositions/1",
     "tat2.unlocks/1"
   ]
 }

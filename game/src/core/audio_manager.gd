@@ -126,6 +126,10 @@ const BED_TRIM_DB: Dictionary = {
 const GRAMOPHONE_TRIM_DB: float = -5.2
 const UI_DB: float = -8.0
 const COUNTDOWN_DB: float = -10.0
+## REF4 S09: the authored prep countdown is exactly 6 ticks at a 1.00 s cadence.
+## Named so the test pins the contract instead of a 6-second wall-clock wait.
+const COUNTDOWN_TICK_COUNT: int = 6
+const COUNTDOWN_TICK_INTERVAL_S: float = 1.0
 const VO_DB: float = -6.0
 ## S27: opening the pause menu ducks gameplay ambience by 19 dB (doc:
 ## -53 -> -72.4 dBFS by 03:42.6); resuming restores the saved bus level.
@@ -2269,11 +2273,11 @@ func _countdown_async() -> void:
 	var token: int = _countdown_token
 	var tree: SceneTree = get_tree()
 	var scene: Node = tree.current_scene if tree != null else null
-	for i: int in range(6):
+	for i: int in range(COUNTDOWN_TICK_COUNT):
 		play_countdown_tick(i)
 		if tree == null:
 			break
-		await tree.create_timer(1.0).timeout
+		await tree.create_timer(COUNTDOWN_TICK_INTERVAL_S).timeout
 		if _countdown_token != token or get_tree() == null or get_tree().current_scene != scene:
 			break
 	if _countdown_token == token:

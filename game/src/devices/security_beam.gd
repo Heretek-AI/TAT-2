@@ -54,7 +54,7 @@ var actions_fired: int = 0
 var awake: bool = true
 var alive: bool = true
 var power_source: Node = null
-var power_required: bool = true
+var power_required: bool = false
 var _powered: bool = true
 
 var _pivot: Node3D = null
@@ -92,8 +92,19 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var pv: Variant = rec.get("power", {})
 	var power: Dictionary = pv as Dictionary if pv is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	power_required = true if req_v == null else bool(req_v)
+	# Wave-3 power policy (H4-F1): ONLY an explicit require=true gates;
+	# require=null is ungated. Alarm/noise CDOs author no require flag
+	# (census: 181 alarm + 136 noise null-require records), detector CDOs
+	# author true, turret/vault author false. See
+	# tests/test_devices_power_defaults.gd.
+	power_required = bool(req_v) if req_v is bool else false
 	var src_v: Variant = power.get("source", null)
+	# H2-1 data gap: guildhall foyer beams _17/_18/_20 author require=true
+	# with NO _powerSource in extracted Guildhall_Gameplay (working beams
+	# serialize _powerSource -> BP_PowerSupply_Wall_C_*). No source id is
+	# invented here; authored require=true semantics keep them dark until
+	# the tracking issue resolves the wiring. Pinned in
+	# tests/test_devices_power_defaults.gd.
 	if power_required and (src_v == null or str(src_v) == ""):
 		_powered = false
 	if _built:

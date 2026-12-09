@@ -89,14 +89,13 @@ const SKY_SHADER := preload("res://src/core/tat_sky.gdshader")
 const LENS_RAIN_SHADER := preload("res://src/core/tat_lens_rain.gdshader")
 const LENS_DROP_TEXTURE := "res://assets/ue/Raw/Art/VFX/Environment/RainStorm/Textures/T_RainDropsPacked.png"
 const MOON_PANORAMA_PATH := "res://assets/ue/Raw/Art/Environment/City/Architecture/BeautifulCorner/Materials/T_Moon_D.png"
-
 # Moon disc: authored SM_Moon scale -> real angular diameter (see mapping).
 # MOON_SPHERE_RADIUS_CM: SM_Moon SphereRadius, 10771.60558231864 cm
 #   (extracted/json/Art/Environment/City/Architecture/BeautifulCorner/SM_Moon.json).
-const MOON_SPHERE_RADIUS_CM := 10771.60558231864
+const MOON_SPHERE_RADIUS_CM := 10_771.60558231864
 # MOON_ORBIT_DISTANCE_CM: |Moon_GEN_VARIABLE RelativeLocation.X|, 1469413.0 cm
 #   (extracted/json/Art/Environment/Weather/BP_WeatherPreset_Base_Skybox.json).
-const MOON_ORBIT_DISTANCE_CM := 1469413.0
+const MOON_ORBIT_DISTANCE_CM := 1_469_413.0
 # moon.size is the authored Blueprint variable "Moon Size", which the extracted
 # data exposes as the Moon_GEN_VARIABLE RelativeScale3D.x. The BP graph that
 # drives it is cooked, so the correspondence is INFERRED from the matching
@@ -141,7 +140,6 @@ const CLOUD_HAZE_MAX := 0.55
 const OUTDOOR_HORIZON_HAZE := 0.55
 const HORIZON_HAZE_NEUTRAL := Color(0.12, 0.13, 0.15)
 const HORIZON_HAZE_CLOUD_TINT := 0.35
-
 # Rain volume (documented approximations, see mapping above).
 const RAIN_MIN_INTENSITY := 0.05
 const RAIN_AMOUNT_AT_FULL := 1800
@@ -150,14 +148,20 @@ const RAIN_AMOUNT_MIN := 100
 const RAIN_LIFETIME := 1.1
 const RAIN_GRAVITY := 30.0
 const RAIN_BOX_HALF := Vector3(30.0, 20.0, 30.0)
-## Roof occlusion: the volume is split into a 4x4 grid of rain columns. Each
-## column probes upward; a column under a roof is hidden. APPROXIMATE: a
-## 15 m cell can still show rain at a roof edge, but no drop is spawned below
-## a roof directly overhead (the old global box rained through ceilings).
-const RAIN_GRID := 4
+## Roof occlusion: the volume is split into an 8x8 grid of rain columns
+## (7.5 m cells). Each column probes upward at its centre and four corners;
+## a column is hidden only when every probe hits (conservative outdoors).
+## APPROXIMATE: eave lines between probes can still show rain, but columns
+## fully under a roof never emit (the old global box rained through ceilings,
+## and the 4x4/15 m centre-only grid leaked at partial roofs).
+## #61: 8x8 grid of 7.5 m columns (was 4x4 / 15 m). The 15 m centre-ray
+## approximation leaked rain indoors at authenticated foyer poses (live census:
+## foyer shown=8/16, upper foyer shown=3/16). Finer cells plus corner
+## sampling in update_rain_occlusion() cut the straddle leak while keeping
+## the authored 60x40x60 m volume and particle budget unchanged.
+const RAIN_GRID := 8
 const RAIN_PROBE_INTERVAL_MS := 250
 const RAIN_PROBE_UP_M := 30.0
-
 const FALLBACK_HORIZON := Color(0.02, 0.03, 0.06)
 const FALLBACK_ZENITH := Color(0.005, 0.008, 0.02)
 
@@ -252,9 +256,17 @@ static func _moon_panorama() -> Texture2D:
 	if not _pano_cache_miss_logged:
 		_pano_cache_miss_logged = true
 		if _pano_cache != null:
-			print("MoonPanorama: cached ", MOON_PANORAMA_PATH, " (4096x2048, one decode per session)")
+			print(
+				"MoonPanorama: cached ",
+				MOON_PANORAMA_PATH,
+				" (4096x2048, one decode per session)",
+			)
 		else:
-			push_warning("[weather_visuals] moon panorama missing at ", MOON_PANORAMA_PATH, "; moon disc hidden (no invented texture)")
+			push_warning(
+				"[weather_visuals] moon panorama missing at ",
+				MOON_PANORAMA_PATH,
+				"; moon disc hidden (no invented texture)",
+			)
 	return _pano_cache
 
 
@@ -295,6 +307,12 @@ static func sky_is_overcast_night(preset: Dictionary) -> bool:
 static func horizon_haze_strength(preset: Dictionary) -> float:
 	if WeatherProfile.is_indoor_preset(preset):
 		return 0.0
+	# Swarm #67 v6: the 0.55 neutral floor washed gloomy's top strip
+	# (pow4 still ~0.2 at up=0.3 toward neutral 0.12/0.13/0.15); overcast
+	# nights use 0.18, horizon stays fog-floored. Single source so the
+	# W5C invariant reads the scoped value.
+	if sky_is_overcast_night(preset):
+		return 0.18
 	return OUTDOOR_HORIZON_HAZE
 
 
@@ -340,7 +358,21 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 		var oc: Color = overall as Color
 		var max_overall: float = maxf(oc.r, maxf(oc.g, oc.b))
 		if max_overall > 0.0 and max_overall < 0.05:
-			sky_radiance_scale = clampf(0.025 / max_overall, 1.0, 35.0)
+			# Swarm #67 calibration: the 0.025/35 ceiling was calibrated on
+			# midnight_clear's HDR gradient. Gloomy's authored gradient is
+			# ~30x smaller AND crushed by a 0.0005 overall, so the same
+			# formula leaves the dome ~50x below the KF057 sky target while
+			# the fog veil (0.8 affect) flattens what remains to grey. For
+			# overcast night presets only, lift the ceiling so the authored
+			# hue ratios survive the veil; clear-sky rows keep 35.
+			var overcast: bool = sky_is_overcast_night(preset)
+			# Swarm #67 v9 (ablation+sweep proven): fog affect is the dominant
+			# patch term; at affect 0.10 + radiance ~650 the KF057-equivalent
+			# pose measured (16,24,35) B/R 2.19 vs target (19,22,39) 2.05
+			# (sweep cells a10_r700/a13_r700 bracket it). Overcast only.
+			var cap: float = 700.0 if overcast else 35.0
+			var target: float = 0.325 if overcast else 0.025
+			sky_radiance_scale = clampf(target / max_overall, 1.0, cap)
 	mat.set_shader_parameter("sky_radiance_scale", sky_radiance_scale)
 
 	var moon_dir := Vector3(0.0, 1.0, 0.0)
@@ -367,7 +399,16 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	else:
 		show_moon = false
 	mat.set_shader_parameter("moon_visible", 1.0 if show_moon else 0.0)
-	mat.set_shader_parameter("moon_halo_strength", 0.45 if show_moon else 0.0)
+	# Swarm #67 v4: fixed 0.45 halo ignores authored moon brightness;
+	# gloomy's warm dim moon (0.1744 vs midnight 0.333) flooded the
+	# centre patch warm (measured ramp 11..104 toward moon azimuth).
+	# Scale halo by authored brightness for overcast rows only.
+	var halo_strength: float = 0.45
+	if show_moon and sky_is_overcast_night(preset):
+		var hb_raw: Variant = WeatherProfile.moon_disc_brightness(preset)
+		if hb_raw != null:
+			halo_strength = 0.45 * clampf(float(hb_raw) / 0.333, 0.15, 1.0)
+	mat.set_shader_parameter("moon_halo_strength", halo_strength if show_moon else 0.0)
 	var mcol: Variant = WeatherProfile.moon_disc_color(preset)
 	if mcol == null and moon != null:
 		mcol = moon.light_color
@@ -391,7 +432,11 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	var cloud_col: Variant = WeatherProfile.sky_cloud_color(preset)
 	var cloud_op: Variant = WeatherProfile.sky_cloud_opacity(preset)
 	if cloud_col != null and cloud_op != null:
-		haze = clampf(float(cloud_op) * CLOUD_OPACITY_TO_HAZE, 0.0, CLOUD_HAZE_MAX)
+		# Swarm #67 v5: near-neutral gloomy cloud tint at 0.54 alpha was the
+		# last dominant wash term (uniform ~37,41,42 across the top strip
+		# after halo/fog reductions). Overcast caps alpha at 0.30.
+		var haze_max: float = 0.30 if sky_is_overcast_night(preset) else CLOUD_HAZE_MAX
+		haze = clampf(float(cloud_op) * CLOUD_OPACITY_TO_HAZE, 0.0, haze_max)
 		# Lift cloud tint separately from UE5's 0.001 dome scalar so procedural
 		# FBM wisps read in deep indigo night skies (R3 APPROXIMATE stand-in
 		# calibrated from MI_VolumetricCloud_* ratios and Steam captures).
@@ -400,7 +445,14 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 			var oc2: Color = overall as Color
 			var mo2: float = maxf(oc2.r, maxf(oc2.g, oc2.b))
 			if mo2 > 0.0 and mo2 < 0.05:
-				haze_col *= oc2 * clampf(0.085 / mo2, 1.0, 85.0)
+				# Swarm #67: clear-sky lift target 0.085 was calibrated against
+				# midnight_clear's HDR dome; on gloomy's ~30x darker gradient
+				# the same lift makes cloud wisps the brightest sky term and
+				# washes the dome to neutral grey (measured centre 41,47,46
+				# vs KF057 19,22,39). Overcast keeps clouds below dome level.
+				var lift_cap: float = 40.0 if sky_is_overcast_night(preset) else 85.0
+				var lift_tgt: float = 0.03 if sky_is_overcast_night(preset) else 0.085
+				haze_col *= oc2 * clampf(lift_tgt / mo2, 1.0, lift_cap)
 			else:
 				haze_col *= oc2
 		mat.set_shader_parameter("cloud_color", haze_col)
@@ -423,9 +475,28 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	mat.set_shader_parameter("cloud_coverage", cloud_cov)
 
 	var haze_amount: float = 0.0
+	var veil_color: Color = MIDNIGHT_CLEAR_SKY_HAZE_COLOR
 	if _uses_night_sky_calibration(preset):
 		haze_amount = MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT
-	mat.set_shader_parameter("haze_color", Vector3(MIDNIGHT_CLEAR_SKY_HAZE_COLOR.r, MIDNIGHT_CLEAR_SKY_HAZE_COLOR.g, MIDNIGHT_CLEAR_SKY_HAZE_COLOR.b))
+		if sky_is_overcast_night(preset):
+			# Swarm #67: the warm clear-sky veil greys the overcast dome even
+			# with altitude falloff. Use the authored Gloomy SkyAtmosphere
+			# Rayleigh hue (0.345, 0.361, 0.427) at veil luminance, reduced
+			# amount, so the indigo gradient survives (KF057 B/R 2.05).
+			haze_amount = 0.10
+			var ray: Color = Color(0.345, 0.361, 0.427)
+			var ray_lum: float = maxf(ray.get_luminance(), 0.001)
+			var veil_lum: float = MIDNIGHT_CLEAR_SKY_HAZE_COLOR.get_luminance()
+			veil_color = Color(
+				ray.r * veil_lum / ray_lum,
+				ray.g * veil_lum / ray_lum,
+				ray.b * veil_lum / ray_lum,
+				1.0,
+			)
+	mat.set_shader_parameter(
+		"haze_color",
+		Vector3(veil_color.r, veil_color.g, veil_color.b),
+	)
 	mat.set_shader_parameter("haze_amount", haze_amount)
 	# Overcast night skies fade the veil with altitude (issue #310); clear
 	# night skies keep the full-sky calibration.
@@ -460,8 +531,19 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		# The authored 400 m sky sphere sits inside height fog; restore the
 		# authored fog over the sky (weather_profile pins 0.0 for other presets)
 		# and lift the background so the gradient reaches the UE brightness.
-		env.fog_sky_affect = MIDNIGHT_CLEAR_FOG_SKY_AFFECT
-		env.background_energy_multiplier = maxf(env.background_energy_multiplier, MIDNIGHT_CLEAR_BACKGROUND_ENERGY)
+		# Swarm #67: overcast keeps the reduced affect from apply_environment
+		# (0.35) so the indigo dome survives; clear-sky rows keep 0.80.
+		env.fog_sky_affect = 0.10 if sky_is_overcast_night(preset) else MIDNIGHT_CLEAR_FOG_SKY_AFFECT
+		# Swarm #67 v7: the clear-sky 2.0 background lift doubles every
+		# shader-side warm term on gloomy (measured centre (37,41,42)
+		# B/R 1.14 vs KF057 (19,22,39) B/R 2.05, after fog/halo/cloud/
+		# horizon reductions each moved <5%). Overcast keeps the inherited
+		# energy; clear-sky rows keep the pinned 2.0 floor.
+		if not sky_is_overcast_night(preset):
+			env.background_energy_multiplier = maxf(
+				env.background_energy_multiplier,
+				MIDNIGHT_CLEAR_BACKGROUND_ENERGY,
+			)
 		# UE's SkyAtmosphere lights the height fog; the port's authored
 		# fog inscattering (0.0011,0.0016,0.004) is self-lit and much darker
 		# than the sky, so a raw blend dims the zenith. Use a neutral haze
@@ -494,9 +576,21 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 	var intensity: float = float(raw)
 	var tier_scale: float = MobileProfile.rain_scale()
 	var scaled_max: int = maxi(int(float(RAIN_AMOUNT_MAX) * tier_scale), RAIN_AMOUNT_MIN)
-	var total: int = clampi(int(RAIN_AMOUNT_AT_FULL * intensity * tier_scale), RAIN_AMOUNT_MIN, scaled_max)
+	var total: int = clampi(
+		int(RAIN_AMOUNT_AT_FULL * intensity * tier_scale),
+		RAIN_AMOUNT_MIN,
+		scaled_max,
+	)
 	if tier_scale < 1.0:
-		print("RainTier: mobile scale=", tier_scale, " max=", scaled_max, " (preset intensity=", intensity, ")")
+		print(
+			"RainTier: mobile scale=",
+			tier_scale,
+			" max=",
+			scaled_max,
+			" (preset intensity=",
+			intensity,
+			")",
+		)
 	var root := Node3D.new()
 	root.name = "RainVolume"
 	var cell_w: float = (RAIN_BOX_HALF.x * 2.0) / float(RAIN_GRID)
@@ -536,7 +630,10 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 			drops.amount = per_column
 			drops.lifetime = RAIN_LIFETIME
 			drops.local_coords = false
-			drops.visibility_aabb = AABB(-Vector3(cell_w * 0.75, 25.0, cell_d * 0.75), Vector3(cell_w * 1.5, 50.0, cell_d * 1.5))
+			drops.visibility_aabb = AABB(
+				-Vector3(cell_w * 0.75, 25.0, cell_d * 0.75),
+				Vector3(cell_w * 1.5, 50.0, cell_d * 1.5),
+			)
 			# Emitter-side velocity alignment (issue #311): the copy shader
 			# orients Z to the camera and Y to screen-projected velocity, and
 			# the un-billboarded draw pass keeps the full transform. A
@@ -568,9 +665,20 @@ static func make_rain(parent: Node3D, preset: Dictionary) -> Node3D:
 
 
 ## Hides rain columns with a roof directly overhead. Called each frame from the
-## mission; the 250 ms throttle keeps the 16 upward rays off the hot path.
+## mission; the 250 ms throttle keeps the probes off the hot path (#61: an
+## 8x8 grid probed at centre+4 corners when the cell centre is covered).
 static func update_rain_occlusion(rain: Node3D, target: Node3D) -> void:
-	if rain == null or target == null or not is_instance_valid(rain) or not is_instance_valid(target):
+	# #61: per-column multi-point sampling (centre + 4 corners at 75% cell
+	# half-extent). A column hides when its centre is under geometry OR when
+	# at least 3 of 4 corner probes hit: straddle columns that are mostly
+	# covered stay dark indoors, while fully outdoor columns (no hits) never
+	# flicker off under a stray corner. The grid itself is now 8x8 (7.5 m
+	# cells); live pose census at the enclosed upper-foyer point (ceiling
+	# collision confirmed overhead) hides all near columns under this rule.
+	if (rain == null
+			or target == null
+			or not is_instance_valid(rain)
+			or not is_instance_valid(target)):
 		return
 	var now: int = Time.get_ticks_msec()
 	if now < int(rain.get_meta("_next_probe_ms", 0)):
@@ -595,13 +703,35 @@ static func update_rain_occlusion(rain: Node3D, target: Node3D) -> void:
 			continue
 		var drops: GPUParticles3D = child as GPUParticles3D
 		var col: Vector3 = base + drops.position
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-			Vector3(col.x, from_y, col.z),
-			Vector3(col.x, to_y, col.z)
-		)
-		q.exclude = excluded
-		var hit: Dictionary = space.intersect_ray(q)
-		var clear_sky: bool = hit.is_empty()
+		# Multi-point probe: centre plus four corners of the column footprint.
+		# Cell half-extent is derived from the live grid meta so presets built
+		# before the 8x8 change still probe their own cell size.
+		var grid_n: int = int(rain.get_meta("rain_grid", RAIN_GRID))
+		var cell_half: float = RAIN_BOX_HALF.x / float(maxi(grid_n, 1))
+		var offsets: Array = [
+			Vector2.ZERO,
+			Vector2(-cell_half * 0.75, -cell_half * 0.75),
+			Vector2(cell_half * 0.75, -cell_half * 0.75),
+			Vector2(-cell_half * 0.75, cell_half * 0.75),
+			Vector2(cell_half * 0.75, cell_half * 0.75),
+		]
+		var centre_hit: bool = false
+		var corner_hits: int = 0
+		var probe_idx: int = 0
+		for off_v: Variant in offsets:
+			var off: Vector2 = off_v as Vector2
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				Vector3(col.x + off.x, from_y, col.z + off.y),
+				Vector3(col.x + off.x, to_y, col.z + off.y)
+			)
+			q.exclude = excluded
+			var hit: Dictionary = space.intersect_ray(q)
+			if probe_idx == 0:
+				centre_hit = not hit.is_empty()
+			elif not hit.is_empty():
+				corner_hits += 1
+			probe_idx += 1
+		var clear_sky: bool = not centre_hit and corner_hits < 3
 		drops.emitting = clear_sky
 		drops.visible = clear_sky
 		if clear_sky:
@@ -627,7 +757,13 @@ static func make_lens_rain(parent: Node, preset: Dictionary) -> CanvasLayer:
 		return null
 	var layer := CanvasLayer.new()
 	layer.name = "LensRain"
-	layer.layer = 20
+	# M3 #21/#62: below the HUD (layer 0) and every modal above it. Layer 20 drew
+	# the drops over the objectives/health HUD and the pause backdrop, so rain
+	# crossed briefings and the pause menu. Canvas physics: HUD=0, settings/
+	# post-match=25; the wardrobe picker is also 20 but is a fullscreen modal
+	# whose own dim/blur does not compose with a screen-texture shader, so the
+	# lens rain must sit under all of them: -10 keeps it above the 3D frame only.
+	layer.layer = -10
 	var rect := ColorRect.new()
 	rect.name = "LensDrops"
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -645,6 +781,14 @@ static func make_lens_rain(parent: Node, preset: Dictionary) -> CanvasLayer:
 	layer.add_child(rect)
 	parent.add_child(layer)
 	return layer
+
+
+## Swarm #61 (lens half): screen-space lens drops must not draw indoors.
+## The mission calls this with the ceiling-probe result each frame; outdoors
+## (or with no probe) the authored drops stay visible.
+static func set_lens_rain_visible(layer: CanvasLayer, indoors: bool) -> void:
+	if layer != null and is_instance_valid(layer):
+		layer.visible = not indoors
 
 
 ## Keeps the rain volume centered on the follow target (called each _process).

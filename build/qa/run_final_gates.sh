@@ -88,6 +88,12 @@ OUT="$ROOT/docs/reports/logs/final"
 MASTER="$OUT/final-run.log"
 SUMMARY="$OUT/final-summary.txt"
 LOCK="/tmp/opencode/tat2-godot.lock"
+# #443: isolate the Godot user directory for the whole run so no gate reads or
+# writes the developer's real save. Repo-local (gitignored via build/*) to avoid
+# /tmp quota, and overridable when the caller already set XDG_DATA_HOME.
+: "${XDG_DATA_HOME:=$ROOT/build/gate-profile}"
+export XDG_DATA_HOME
+mkdir -p "$XDG_DATA_HOME" || exit 2
 
 # Refuse an unsafe output root before any truncation: a symlinked or
 # non-directory $OUT would redirect MASTER, SUMMARY and every gate log.
@@ -411,7 +417,7 @@ gate_marker probe_turret_120_122 "$OUT/probe_turret_120_122.log" \
   --script res://tests/probe_turret_120_122.gd
 
 gate_marker probe_turret_tracking "$OUT/probe_turret_tracking.log" \
-  "TURRET_TRACKING_SUMMARY: fails=0 passed=14" \
+  "TURRET_TRACKING_SUMMARY: fails=0 passed=16" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_turret_tracking.gd
 
@@ -434,7 +440,7 @@ gate_marker wave2_probes "$OUT/wave2_probes.log" \
 # `_initialize()`, so the wrapper's 600 s timeout was the only thing that
 # ended it (fixed 2026-12-02; Wave 5 `16caf838` added the 11th check — `DEN_UI PASS checks=11`).
 gate_marker probe_den_ui "$OUT/probe_den_ui.log" \
-  "DEN_UI PASS checks=11" \
+  "DEN_UI PASS checks=15" \
   timeout 300 flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_ui.gd
 
@@ -644,7 +650,7 @@ gate_marker probe_p5_ui "$OUT/probe_p5_ui.log" "P5_UI PASS checks=54" \
 # mission load); headless only, no render. The script starts Godot itself, so
 # the outer lock is held for its duration.
 gate_marker test_capture_p5_filter "$OUT/test_capture_p5_filter.log" \
-  "CAPTURE_P5_FILTER_TEST PASS checks=11" \
+  "CAPTURE_P5_FILTER_TEST PASS checks=12" \
   flock "$LOCK" "$ROOT/build/qa/test_capture_p5_ui_filter.sh"
 
 gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=12 fails=0" \
@@ -656,7 +662,7 @@ gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=12
 # contained, with the blocker as defense in depth. Phase 3C added the real-key
 # [F] PONDER/[F] EXIT block, so the probe count grew 34 -> 44.
 gate_marker_re probe_den_window "$OUT/probe_den_window.log" \
-  '^DEN_WINDOW PASS checks=44$' \
+  '^DEN_WINDOW PASS checks=45$' \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_window.gd
 

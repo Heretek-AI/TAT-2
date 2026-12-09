@@ -292,7 +292,9 @@ func _ensure_settings() -> void:
 	if not s.has("fullscreen"):
 		s["fullscreen"] = false
 	if not s.has("window_mode"):
-		s["window_mode"] = "windowed"
+		# H3-8: aligned to the save-system factory default
+		# (save_system.gd default "windowed_fullscreen").
+		s["window_mode"] = "windowed_fullscreen"
 	if not s.has("resolution"):
 		s["resolution"] = DEFAULT_RESOLUTION
 	if not s.has("fps_limit"):
@@ -328,7 +330,7 @@ func reset_defaults() -> void:
 	s["ui_volume"] = 0.8
 	s["dialogue_volume"] = 0.8
 	s["fullscreen"] = false
-	s["window_mode"] = "windowed"
+	s["window_mode"] = "windowed_fullscreen"  # H3-8: save-system factory default
 	s["resolution"] = DEFAULT_RESOLUTION
 	s["fps_limit"] = "unlimited"
 	s["render_scale"] = 1.0
@@ -579,11 +581,20 @@ func _build_ui() -> void:
 
 	_pages.clear()
 	_group_cards.clear()
+	# M3 #3: each tab page scrolls. The panel is now viewport-capped in
+	# make_modal, and a tall tab (Controls binds / Video sliders) that cannot
+	# compress used to push the REVERT/APPLY row off the bottom edge with no
+	# way to reach it — the reference scrolls (KF026/KF027).
+	var pages_scroll: ScrollContainer = ScrollContainer.new()
+	pages_scroll.name = "SettingsPagesScroll"
+	pages_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pages_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(pages_scroll)
 	for _t: int in range(TABS.size()):
 		var page: VBoxContainer = VBoxContainer.new()
 		page.add_theme_constant_override("separation", 10)
-		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		vbox.add_child(page)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pages_scroll.add_child(page)
 		_pages.append(page)
 
 	# GENERAL tab: grouped into Mouse + Gameplay cards.
@@ -1057,7 +1068,7 @@ func _option_key(opt: OptionButton, fallback: String) -> String:
 
 
 func _window_mode_key() -> String:
-	return _option_key(_window_mode_option, "windowed")
+	return _option_key(_window_mode_option, "windowed_fullscreen")  # H3-8
 
 
 func _resolution_key() -> String:
@@ -1088,8 +1099,8 @@ func _select_option_key(opt: OptionButton, key: String, fallback_idx: int) -> vo
 func _saved_window_mode(s: Dictionary) -> String:
 	if bool(s.get("fullscreen", false)):
 		return "fullscreen"
-	var wm: String = str(s.get("window_mode", "windowed"))
-	return wm if WINDOW_MODES.has(wm) else "windowed"
+	var wm: String = str(s.get("window_mode", "windowed_fullscreen"))
+	return wm if WINDOW_MODES.has(wm) else "windowed_fullscreen"  # H3-8
 
 
 ## Applies the authored Video rows live. Headless-guarded: a gate run has no
@@ -1137,14 +1148,22 @@ func _toggle_controls_device() -> void:
 func _refresh_rebind_buttons() -> void:
 	if _device_btn != null:
 		var dev_label: String = str(InputGlyphs.DEVICE_LABELS.get(_controls_device, _controls_device))
-		_device_btn.text = UIStringsScript.st_upper("ST_Settings","Settings.Display","Display") + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
+		_device_btn.text = UIStringsScript.st_upper(
+			"ST_Settings",
+			"Settings.Display",
+			"Display",
+		) + ": " + dev_label.to_upper() + "  ·  [BACKSLASH] TO SWAP"
 	for action_v: Variant in _rebind_buttons.keys():
 		var action: String = str(action_v)
 		var btn: Button = _rebind_buttons[action_v] as Button
 		if btn == null:
 			continue
 		if _rebind_token == action + "|" + _controls_device:
-			btn.text = "[ " + UIStringsScript.st_text("ST_Settings_Input","InputSetting.PressAnyKey","Press Any Key").to_upper() + " ]"
+			btn.text = "[ " + UIStringsScript.st_text(
+				"ST_Settings_Input",
+				"InputSetting.PressAnyKey",
+				"Press Any Key",
+			).to_upper() + " ]"
 			continue
 		var text: String = InputGlyphs.text(action, _controls_device)
 		var overridden: bool = InputRebinder.is_overridden(

@@ -42,6 +42,23 @@ const MAP_LEGEND_ACTIONS: Dictionary = {
 ## Issue #257: authored safe-room ("safe house") glyph used by the Guildhall
 ## contract HUD marker. No invented glyph; path cited in probe output.
 const SAFE_ROOM_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_SafeRoom.png"
+## M3 #22/#23 (PSF-extracted `T_Glyph_SafeRoom.png`, measured with ffmpeg):
+## the exported PNG is luminance-only and fully opaque — black matte
+## background (alpha 255 everywhere), grey centre (128,128,128), bright
+## house glyph ink. Drawn raw into a 24x24 TextureRect it renders as the
+## playthrough's solid black square instead of the reference's transparent
+## neon glyph. UE renders this class of icon through a UI material whose
+## luminance becomes alpha; reproduce that in code: build an ImageTexture
+## from the loaded image keeping luminance as alpha and tinting to the
+## reference neon green (KF035 small green glyph). The matte is discarded.
+## Ink bbox measured (lum>180): x 37..217, y 13..239 of 256 — the house fills
+## most of the sheet, so the 24px draw needs no atlas crop.
+## Luminance in [0,1] at/below which the glyph alpha is forced to 0. Authored
+## `MI_ThiefWriting_SafeRoom` (extracted) sets OpacityMaskClipValue 0.3333 with
+## Additive blending and GlyphColor #8CFFBB (0.260417, 1.0, 0.497258) — so the
+## conversion threshold/clip is that authored value, not an invented one.
+const SAFE_ROOM_GLYPH_CLIP: float = 0.3333
+const SAFE_ROOM_GLYPH_TINT: Color = Color(0.260417, 1.0, 0.497258, 1.0)
 ## Lane B2 (#335, KF083): red endgame exit readout (2ND FLOOR EXIT MM:SS).
 const ENDGAME_EXIT_RED: Color = Color(0.878431, 0.227451, 0.227451)
 const VERSION_STRING: String = "v1.5.148559"
@@ -251,6 +268,43 @@ uniform vec4 paper_color : source_color = vec4(0.93, 0.88, 0.80, 1.0);
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
 	COLOR = vec4(mix(t.rgb, paper_color.rgb, lift), t.a);
+}
+"""
+## M3 #51 (authored `M_AttributeBar`/`MI_AttributeBar_Health`, extracted):
+## FillColor (0.198,0.012,0.012) and DamageColor (0.631,0.033,0.032) are
+## material parameters and `T_healthBar_straight_RGB` is the FillbarTexture.
+## The exported RGB PNG is fully opaque with the fill encoded in channels:
+## measured with ffmpeg, the red channel is the shaped trapezoid fill
+## (x 56..1016, y 52..160 of 1024x256), the green channel is the ornaments
+## plus the same trapezoid, and blue is near-black ornament wireframe. UE
+## composes `texture * FillColor` blended translucent so the ornament
+## channels never paint a solid rectangle. Reproduce that: alpha = red
+## channel (the fill mask), colour = the authored FillColor. A plain
+## TextureRect drew the black background as a solid box hiding the frame.
+const HEALTH_FILL_SHADER: String = """
+shader_type canvas_item;
+uniform vec4 fill_color : source_color = vec4(0.198, 0.012, 0.012, 1.0);
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	float mask = t.r;
+	COLOR = vec4(fill_color.rgb, mask * fill_color.a);
+}
+"""
+## M3 #51 (authored `T_healthBar_splatter_red`): the exported PNG is also
+## fully opaque — white (1,1,1) background with red ink strokes. In
+## `M_AttributeBar` the splatter is composited as a damage overlay, so its
+## ink amount is the darkness (1 - luminance): white areas contribute no
+## overlay, red ink adds DamageColor. Drawing it raw painted a white
+## rectangle over the whole fill at <50% HP (the playthrough's featureless
+## box). Compose it the same way, in DamageColor.
+const HEALTH_SPLATTER_SHADER: String = """
+shader_type canvas_item;
+uniform vec4 damage_color : source_color = vec4(0.631, 0.033, 0.032, 1.0);
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	float lum = (t.r + t.g + t.b) / 3.0;
+	float ink = clamp(1.0 - lum, 0.0, 1.0);
+	COLOR = vec4(damage_color.rgb, ink * damage_color.a);
 }
 """
 const BRIEFING_PAPER_SIZE: Vector2 = Vector2(549.0, 444.0)
@@ -561,6 +615,9 @@ var _letter_blur_backdrop: ColorRect
 var _letter_paper: TextureRect
 var _letter_scrollbar: Panel
 var _letter_continue_btn: Button
+var _letter_paper_box: Control
+var _letter_body_scroll: float = 0.0
+var _letter_body_base_top: float = 0.0
 var _letter_hud_visibility: Dictionary = {}
 # Thieves' Den Look-At Card
 var _den_card_panel: PanelContainer
@@ -1099,6 +1156,8 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	if not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
+		get_viewport().size_changed.connect(_on_viewport_size_changed)
 
 	# Disguise vignette (full-screen overlay, hidden unless disguised).
 	disguise_vignette = _tex_rect_full("res://assets/ue/Raw/Art/UI/HUD/T_Disguise_Vignette02.png")
@@ -1262,7 +1321,10 @@ func _ready() -> void:
 	# still follows set_safe_room_linked via the property setter.
 	safe_room_marker = TextureRect.new()
 	safe_room_marker.name = "SafeRoomMarker"
-	safe_room_marker.texture = load(SAFE_ROOM_ICON_PATH)
+	# M3 #22/#23: luminance→alpha conversion (see SAFE_ROOM_GLYPH_TINT). Falls
+	# back to the raw texture if the image cannot be decoded.
+	safe_room_marker.texture = load(SAFE_ROOM_ICON_PATH) as Texture2D
+	safe_room_marker.material = _safe_room_glyph_material()
 	safe_room_marker.visible = safe_room_linked
 	safe_room_marker.custom_minimum_size = Vector2(24.0, 24.0)
 	safe_room_marker.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -1301,6 +1363,82 @@ func _ready() -> void:
 func _apply_safe_room_marker_visibility() -> void:
 	if safe_room_marker != null:
 		safe_room_marker.visible = safe_room_linked
+
+
+## M3 #22/#23: the authored glyph PNG is opaque luminance-only (alpha 255
+## everywhere, measured), so the raw TextureRect draws a solid black square.
+## `MI_ThiefWriting_SafeRoom` shows the authored compositing: Additive,
+## InTexture=T_Glyph_SafeRoom, OpacityMaskClipValue 0.3333, GlyphColor
+## #8CFFBB. M10: reproduced as a CanvasItem shader on the raw texture
+## (alpha = smoothstep(clip, 1, luminance), RGB = tint) so the authored
+## resource_path provenance survives (suites 133/W4.18 pin it).
+const SAFE_ROOM_GLYPH_SHADER: String = """
+shader_type canvas_item;
+uniform float clip_value = 0.3333;
+uniform vec4 glyph_tint : source_color = vec4(0.260417, 1.0, 0.497258, 1.0);
+void fragment() {
+	vec4 tex = texture(TEXTURE, UV);
+	float lum = (tex.r + tex.g + tex.b) / 3.0;
+	float a = smoothstep(clip_value, 1.0, lum);
+	COLOR = vec4(glyph_tint.rgb, a) * tex.a;
+}
+"""
+
+
+## M10: the alpha-key treatment moved from pixel processing (which broke
+## the authored texture's resource_path provenance, pinned by suites
+## 133/W4.18) to a CanvasItem shader on the raw authored texture. Same
+## authored compositing: alpha = smoothstep(clip, 1, luminance), RGB =
+## tint; the node's modulate stays free.
+func _safe_room_glyph_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = SAFE_ROOM_GLYPH_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("clip_value", SAFE_ROOM_GLYPH_CLIP)
+	mat.set_shader_parameter("glyph_tint", SAFE_ROOM_GLYPH_TINT)
+	return mat
+
+
+## M3 #82: total shaped height of the briefing body. `get_line_count()` needs
+## a draw pass and reads 0/1 headless before first paint (the probe's P5.36
+## measures via TextServer for the same reason), so shape the text here the
+## same way `format_briefing_layout` does. Returns 0 when there is no body.
+func _letter_body_total_height() -> float:
+	if _letter_body_lbl == null or _typewriter == null:
+		return 0.0
+	var text: String = _letter_body_lbl.text
+	if text.strip_edges() == "":
+		return 0.0
+	var ts: TextServer = TextServerManager.get_primary_interface()
+	var rid: RID = ts.create_shaped_text()
+	ts.shaped_text_add_string(
+		rid,
+		text.replace("\r\n", "\n"),
+		_typewriter.get_rids(),
+		BRIEFING_FONT_SIZE,
+	)
+	var size: Vector2 = ts.shaped_text_get_size(rid)
+	ts.free_rid(rid)
+	return size.y
+
+
+func _letter_scroll_by(lines_delta: float) -> void:
+	if _letter_body_lbl == null:
+		return
+	var view_h: float = _letter_body_visible_height(_letter_body_base_top)
+	var line_h: float = 24.0
+	var font: Font = _letter_body_lbl.get_theme_font("font")
+	if font != null:
+		line_h = font.get_height(BRIEFING_FONT_SIZE)
+	var total_h: float = _letter_body_total_height()
+	_letter_body_scroll = clampf(
+		_letter_body_scroll + lines_delta * line_h,
+		0.0,
+		maxf(total_h - view_h, 0.0),
+	)
+	_letter_body_lbl.position.y = _letter_body_base_top - _letter_body_scroll
+	_update_letter_scrollbar()
 
 
 func set_safe_room_linked(linked: bool) -> void:
@@ -2036,6 +2174,9 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	# The authored shaped red fill (never loaded before T05). Sized to the frame
 	# rect; size.x shrinks with health (the shaped left end stays put, the right
 	# end retracts instead of a rectangle cutting the frame).
+	# M3 #51: the RGB sheet is fully opaque with the fill in the red channel;
+	# HEALTH_FILL_SHADER turns red into alpha over the authored FillColor so
+	# the ornament wireframe shows through instead of a solid box.
 	hp_fill = TextureRect.new()
 	hp_fill.name = "HpFill"
 	hp_fill.position = Vector2.ZERO
@@ -2045,6 +2186,11 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 	var hp_fill_tex: Texture2D = ResourceLoader.load("res://assets/ue/Raw/Art/UI/HUD/HealthBar/hpBar_straight/T_healthBar_straight_RGB.png") as Texture2D
 	if hp_fill_tex != null:
 		hp_fill.texture = hp_fill_tex
+		var fill_mat := ShaderMaterial.new()
+		var fill_shader := Shader.new()
+		fill_shader.code = HEALTH_FILL_SHADER
+		fill_mat.shader = fill_shader
+		hp_fill.material = fill_mat
 	hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hp_clip.add_child(hp_fill)
 
@@ -2056,7 +2202,13 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 		_hp_splatter.name = "HpSplatter"
 		_hp_splatter.stretch_mode = TextureRect.STRETCH_SCALE
 		_hp_splatter.position = Vector2.ZERO
-		_hp_splatter.modulate = Color(0.62, 0.06, 0.08, 0.92)
+		# M3 #51: splatter sheet is white-bg/red-ink; compose as a DamageColor
+		# overlay (ink = darkness) instead of an opaque white rectangle.
+		var spl_mat := ShaderMaterial.new()
+		var spl_shader := Shader.new()
+		spl_shader.code = HEALTH_SPLATTER_SHADER
+		spl_mat.shader = spl_shader
+		_hp_splatter.material = spl_mat
 		_hp_splatter.visible = false
 		_hp_clip.add_child(_hp_splatter)
 
@@ -2075,7 +2227,12 @@ func _build_top_left_health_and_objectives(root: Control) -> void:
 		hp_frame.name = "HpFrame"
 		# The frame is authored 1024x256 and drawn at the same 4:1 aspect, so
 		# STRETCH_SCALE is aspect-exact (no ornament distortion).
+		# M3 #51: `_tex_rect` uses EXPAND_KEEP_SIZE, under which the rect stays
+		# at the texture's minimum size — the playthrough framed the fill in a
+		# ~372px box at 1920. EXPAND_IGNORE_SIZE pins it to the 256x64 rect.
+		hp_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		hp_frame.stretch_mode = TextureRect.STRETCH_SCALE
+		hp_frame.size = Vector2(HP_BAR_MAX_W, HP_BAR_H)
 		hp_frame.position = Vector2.ZERO
 		_hp_container.add_child(hp_frame)
 		_hp_frame_builds += 1
@@ -2312,7 +2469,12 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	prompt_row.add_child(_prompt_keycap)
 	_prompt_keycap_lbl = _prompt_keycap.get_child(0) as Label
 	interact_lbl = Label.new()
-	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# M4 #7: UE PromptHorzBox is shrink-wrapped (keycap slots padding 5px,
+	# text slot Fill); centered text inside a 380px EXPAND_FILL allocation
+	# put the label ~160-230px (1920-space) from the keycap (A1
+	# 00:47/00:52/00:55/02:05). Left-align in a shrink-wrapped label so the
+	# group measures compact and ALIGNMENT_CENTER centers the block.
+	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	interact_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	interact_lbl.add_theme_font_size_override("font_size", 15)
 	# Authored BPUI_Hud_InteractPromptLine `txt_actiondescription`: #636EEC
@@ -2343,7 +2505,17 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	# round: an expanded label consumes the row's free space, so the row's
 	# ALIGNMENT_CENTER can no longer center a short prompt — CENTER text
 	# alignment keeps compact prompts centered inside the allocated width.
-	interact_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# M4 #7 supersedes the EXPAND_FILL pin: UE PromptHorzBox shrink-wraps
+	# (NOTES M4). SHRINK_CENTER keeps the label at its minimum/not-expanded
+	# content size so keycap+text measure as one compact centered group;
+	# the wrap bound is the row width (max width via the row's own extent).
+	interact_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# M4 #7: give the shrink-wrapped label the row's wrap bound explicitly
+	# (380 px row minus keycap + separation). Without a minimum width the
+	# wrapping label collapses to its longest-word minimum and multi-word
+	# prompts wrap into a tall column; with it, authored prompts hold one
+	# line and long strings wrap inside the row.
+	interact_lbl.custom_minimum_size.x = 340.0
 	# H-M24: the row is a fixed 380 px; long invented strings must wrap
 	# instead of overflowing the row. Authored prompts stay single-line.
 	interact_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2370,7 +2542,8 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	_prompt_secondary_row.add_child(_prompt_secondary_keycap)
 	_prompt_secondary_keycap_lbl = _prompt_secondary_keycap.get_child(0) as Label
 	_prompt_secondary_lbl = Label.new()
-	_prompt_secondary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# M4 #7: same UE shrink-wrap as the primary row (see interact_lbl above).
+	_prompt_secondary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_prompt_secondary_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_prompt_secondary_lbl.add_theme_font_size_override("font_size", 14)
 	# Authored BPUI_Hud_InteractPromptLine `txt_fallback_key`: #636EEC alpha
@@ -2393,7 +2566,9 @@ func _build_reticle_and_prompt(root: Control) -> void:
 	_prompt_secondary_lbl.visible = false
 	# PR #350: same row-derived bound as the primary prompt (EXPAND_FILL takes
 	# the 380 px row's leftover width so the 24 px secondary row never grows).
-	_prompt_secondary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# M4 #7 supersedes the EXPAND_FILL pin for the same UE reason as above.
+	_prompt_secondary_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_prompt_secondary_lbl.custom_minimum_size.x = 340.0
 	# H-M24: same fixed-row wrap insurance as the primary prompt row.
 	_prompt_secondary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt_secondary_lbl.clip_text = false
@@ -2562,12 +2737,21 @@ func _build_tool_hotbar(root: Control) -> void:
 	_hint_ping_key_lbl = ping_key.get_child(0) as Label
 	hint_row.add_child(ping_key)
 	var ping_lbl: Label = Label.new()
+	# M3 #80: the authored ST_HUD row already carries the press verb
+	# ("[HOLD] PING MENU"); the port prepended a second "[HOLD] " literal, and
+	# with the keycap badge drawn in the same row the MMB pill printed over
+	# the label text in the playthrough. Use the authored row verbatim.
 	ping_lbl.text = UIStringsScript.st_upper("ST_HUD", "PingButtonLabel", "[HOLD] PING MENU")
 	ping_lbl.add_theme_font_size_override("font_size", 12)
 	ping_lbl.add_theme_color_override("font_color", Color(0.62, 0.72, 0.94, 0.84))
 	if _sans != null:
 		ping_lbl.add_theme_font_override("font", _sans)
 	hint_row.add_child(ping_lbl)
+	# M3 #80: ping label must never sit under the next slot's pixel; give the
+	# row explicit right padding so the legend clears the hotbar tiles.
+	var hint_pad := Control.new()
+	hint_pad.custom_minimum_size = Vector2(24, 1)
+	hint_row.add_child(hint_pad)
 
 
 ## Bottom-left stolen-key row, sitting just above the tool hotbar. Hidden when
@@ -2974,6 +3158,11 @@ func _build_mission_letter(root: Control) -> void:
 	_letter_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_letter_root.visible = false
 	root.add_child(_letter_root)
+	# M3 #82: the parchment box is a fixed 549x444 minimum inside a
+	# CenterContainer; at 720p the container centres it but a viewport shorter
+	# than the box still clips the last briefing lines. Cap the box to the
+	# live viewport (minus the CONTINUE row) so the whole letter stays
+	# reachable — the body label below scrolls within the box.
 
 	# KF13: the safe-room view stays visible, blurred and darkened, instead of
 	# a flat dim over a legible HUD. The gameplay HUD is hidden while the letter
@@ -3001,6 +3190,8 @@ func _build_mission_letter(root: Control) -> void:
 
 	var paper_box: Control = Control.new()
 	paper_box.name = "MissionLetterPaperBox"
+	_letter_paper_box = paper_box
+	paper_box.clip_contents = true
 	paper_box.custom_minimum_size = BRIEFING_PAPER_SIZE
 	paper_box.size = BRIEFING_PAPER_SIZE
 	vb.add_child(paper_box)
@@ -3059,6 +3250,10 @@ func _build_mission_letter(root: Control) -> void:
 	)
 	text_box.custom_minimum_size = text_box.size
 	text_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# M3 #82: clip the scrolling body to the text column inside the parchment;
+	# without this, shifted lines paint over the CONTINUE row (closing the
+	# exact 04:40-04:55 defect by a second route).
+	text_box.clip_contents = true
 	paper_box.add_child(text_box)
 
 	_letter_title_lbl = Label.new()
@@ -3078,6 +3273,7 @@ func _build_mission_letter(root: Control) -> void:
 	_letter_body_lbl.size = Vector2(BRIEFING_TEXT_WIDTH, text_box.size.y - 30.0)
 	_letter_body_lbl.custom_minimum_size = _letter_body_lbl.size
 	_letter_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_letter_body_lbl.clip_text = true
 	_letter_body_lbl.add_theme_font_size_override("font_size", BRIEFING_FONT_SIZE)
 	_letter_body_lbl.add_theme_color_override("font_color", Color(0.12, 0.10, 0.08, 0.95))
 	if _typewriter != null:
@@ -3779,6 +3975,9 @@ func set_downed_display(active: bool, seconds: float) -> void:
 	var show: bool = active and seconds <= RESPAWN_DISPLAY_MAX_S + 0.001
 	downed_lbl.visible = show
 	if show:
+		# #45: the KO toasts stack above this readout when built later; the
+		# countdown must stay readable (A2: clipped behind toast).
+		downed_lbl.move_to_front()
 		# 5.0/4.0 -> 0:04, 3.0 -> 0:03, 0.0 -> 0:00 (the exact Steam window).
 		var shown: int = mini(maxi(int(ceil(seconds)), 0), 4)
 		downed_lbl.text = UIStringsScript.st_template(
@@ -4015,6 +4214,9 @@ func show_mission_letter(title: String, intro_text: String) -> void:
 		_letter_title_lbl.visible = not own_salutation
 		_letter_title_lbl.text = header if not own_salutation else ""
 	if _letter_body_lbl != null:
+		_letter_body_scroll = 0.0
+		var base_top: float = 30.0 if header != "" else 0.0
+		_letter_body_base_top = base_top
 		if own_salutation:
 			var lines: PackedStringArray = format_briefing_layout(body_text)
 			if lines.size() > 0:
@@ -4022,20 +4224,83 @@ func show_mission_letter(title: String, intro_text: String) -> void:
 			_letter_body_lbl.position = Vector2.ZERO
 			_letter_body_lbl.size = Vector2(
 				BRIEFING_TEXT_WIDTH,
-				BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 26.0,
+				_letter_body_visible_height(0.0),
 			)
 			_letter_body_lbl.custom_minimum_size = _letter_body_lbl.size
 		else:
 			_letter_body_lbl.position = Vector2(0.0, 30.0)
 			_letter_body_lbl.size = Vector2(
 				BRIEFING_TEXT_WIDTH,
-				BRIEFING_PAPER_SIZE.y - BRIEFING_TEXT_ORIGIN.y - 56.0,
+				_letter_body_visible_height(30.0),
 			)
 			_letter_body_lbl.custom_minimum_size = _letter_body_lbl.size
 		_letter_body_lbl.text = body_text
+		_fit_letter_to_viewport()
 	if not was_open:
 		_set_letter_hud_hidden(true)
 	_letter_root.visible = true
+
+
+## M3 #82: height available to the body label (before scrolling) inside the
+## currently fitted paper box.
+func _letter_body_visible_height(body_top: float) -> float:
+	var paper_h: float = BRIEFING_PAPER_SIZE.y
+	if _letter_paper_box != null and _letter_paper_box.size.y > 1.0:
+		paper_h = _letter_paper_box.size.y
+	return maxf(paper_h - BRIEFING_TEXT_ORIGIN.y - body_top - 26.0, 20.0)
+
+
+## M3 #82: cap the paper box to the live viewport (leaving room for the
+## CONTINUE row), then grow/shift the body label so every authored line is
+## reachable by scrolling instead of being cut mid-sentence at the paper's
+## bottom edge (04:40-04:55). Re-run on every open; the box never exceeds
+## the window.
+func _fit_letter_to_viewport() -> void:
+	if _letter_root == null or not is_inside_tree():
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var max_h: float = maxf(vp.y - 96.0, 120.0)
+	var fitted_h: float = minf(BRIEFING_PAPER_SIZE.y, max_h)
+	if _letter_paper_box != null:
+		_letter_paper_box.custom_minimum_size = Vector2(BRIEFING_PAPER_SIZE.x, fitted_h)
+		_letter_paper_box.size = Vector2(BRIEFING_PAPER_SIZE.x, fitted_h)
+	if _letter_body_lbl != null:
+		var view_h: float = _letter_body_visible_height(_letter_body_base_top)
+		var total_h: float = _letter_body_total_height()
+		_letter_body_lbl.size = Vector2(BRIEFING_TEXT_WIDTH, maxf(total_h, view_h))
+		_letter_body_lbl.custom_minimum_size = _letter_body_lbl.size
+		_letter_body_scroll = clampf(
+			_letter_body_scroll, 0.0, maxf(total_h - view_h, 0.0)
+		)
+		_letter_body_lbl.position.y = _letter_body_base_top - _letter_body_scroll
+		# Hide body text beyond the paper's bottom edge (clip at paper box).
+		_letter_body_lbl.clip_text = true
+	_update_letter_scrollbar()
+
+
+func _update_letter_scrollbar() -> void:
+	if _letter_scrollbar == null or _letter_body_lbl == null:
+		return
+	var view_h: float = _letter_body_visible_height(_letter_body_base_top)
+	var total_h: float = _letter_body_total_height()
+	var track_h: float = BRIEFING_SCROLLBAR_HEIGHT - 46.0
+	# KF13 always draws the scrollbar chrome; when all content fits the thumb
+	# spans the full track and nothing can scroll (P5.37 pins this).
+	_letter_scrollbar.visible = true
+	if total_h <= view_h + 0.5 or total_h <= 0.0:
+		_letter_scrollbar.size.y = track_h
+		_letter_scrollbar.position.y = BRIEFING_SCROLLBAR_TOP + 18.0
+		return
+	var frac: float = clampf(view_h / total_h, 0.1, 1.0)
+	var thumb_h: float = maxf(track_h * frac, 12.0)
+	_letter_scrollbar.size.y = thumb_h
+	var max_scroll: float = maxf(total_h - view_h, 0.0)
+	var scroll_frac: float = 0.0 if max_scroll <= 0.0 else clampf(
+		_letter_body_scroll / max_scroll,
+		0.0,
+		1.0,
+	)
+	_letter_scrollbar.position.y = BRIEFING_SCROLLBAR_TOP + 18.0 + (track_h - thumb_h) * scroll_frac
 
 
 ## KF13 layout: wrap the authored letter at the measured parchment text width
@@ -4369,6 +4634,15 @@ func get_active_pings() -> Array[Dictionary]:
 
 
 func _input(event: InputEvent) -> void:
+	# M3 #82: mouse-wheel scrolls the open briefing letter (the key branch
+	# below handles arrows/PageUp/PageDown).
+	if _letter_open and event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if (mb.pressed
+				and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN)):
+			_letter_scroll_by(-1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0)
+			_mark_input_handled()
+			return
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo:
@@ -4395,6 +4669,23 @@ func _input(event: InputEvent) -> void:
 					return
 			# Mission Start Letter input
 			if _letter_open:
+				# M3 #82: scroll the briefing to the next/previous authored line
+				# before SPACE/ENTER closes it; the final line must be
+				# reachable at 720p without it being clipped at the paper edge.
+				var scrolled: bool = false
+				if (kev.keycode == KEY_DOWN
+						or kev.keycode == KEY_KP_ADD
+						or kev.keycode == KEY_PAGEDOWN):
+					_letter_scroll_by(1.0)
+					scrolled = true
+				elif (kev.keycode == KEY_UP
+						or kev.keycode == KEY_KP_SUBTRACT
+						or kev.keycode == KEY_PAGEUP):
+					_letter_scroll_by(-1.0)
+					scrolled = true
+				if scrolled:
+					_mark_input_handled()
+					return
 				if (kev.keycode == KEY_SPACE
 						or kev.keycode == KEY_ENTER
 						or kev.keycode == KEY_ESCAPE
@@ -4805,7 +5096,9 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 				var mark: String = "✓" if done else "❧"
 				sub_lines.append("   %s %s" % [mark, str(od.get("label", UIStringsScript.loc("Objective")))]) ## PORT COPY fallback
 		var hdr_title: String = str(contract_data.get("title", UIStringsScript.loc("Heist"))) ## PORT COPY fallback
-		obj_lbl.text = UIStringsScript.loc("%s: %s[%d/%d]%s\n%s") % [
+		# M3 #81: keep a visible gap before the [done/total] counter and the
+		# timing suffix even when one is empty (DEFECT: "Den[0/1] (119:22)").
+		obj_lbl.text = UIStringsScript.loc("%s: %s [%d/%d]%s\n%s") % [
 			UIStringsScript.st_text("ST_PostMatch", "PostMatch.Mission", "Mission"),
 			hdr_title, done_cnt, objs.size(), timing, "\n".join(sub_lines)]
 		return
@@ -5265,8 +5558,12 @@ func _update_health_and_stamina(p: Node3D, is_hub: bool) -> void:
 		_hp_clip.size.x = HP_BAR_MAX_W
 	# Damage overlay, never a permanent decoration: appears below half health
 	# (KF19 shows the bar clean at full; the authored splatter is a hurt state).
+	# M3 #51/#52b: the splatter stays inside the fill clip and never opaque-
+	# paints over the fill, so the remaining fraction stays readable — the
+	# playthrough's full-red edge-to-edge bar hid how much HP remained.
 	if _hp_splatter != null:
 		_hp_splatter.visible = hp_frac < HP_SPLATTER_THRESHOLD and hp_frac > 0.001
+		_hp_splatter.size.x = HP_BAR_MAX_W * hp_frac
 	if p.has_method("health_block_percentages"):
 		var blocks_v: Variant = p.call("health_block_percentages")
 		if blocks_v is Array and (blocks_v as Array) != _hp_block_cache:
@@ -5304,7 +5601,10 @@ func _update_tool_hotbar_and_reticle(p: Node3D, is_hub: bool) -> void:
 				var tid: String = str(sd.get("id", ""))
 				var cnt: int = int(sd.get("count", 0))
 				var is_active: bool = sd.get("active", false) == true
-				var owned: bool = i < _slot_owned.size() and _slot_owned[i] and tid != ""
+				# Swarm #24: ownership follows the LIVE slot id (wardrobe assign
+				# mid-run must appear without HUD rebuild). The build-time
+				# snapshot only sizes the initial tiles; never gate on it again.
+				var owned: bool = tid != ""
 				if i < _slot_containers.size():
 					_slot_containers[i].visible = owned
 				if i < _slot_key_lbls.size() and _slot_key_lbls[i] != null:
@@ -6085,6 +6385,14 @@ func _close_mission_letter() -> void:
 	Input.mouse_mode = _letter_prev_mouse
 
 
+## M3 #82: keep the open parchment inside a resized window (the fit caps the
+## box to the live viewport; without this a shrink after open re-clips the
+## final briefing line exactly as at 04:40–04:55).
+func _on_viewport_size_changed() -> void:
+	if _letter_open:
+		_fit_letter_to_viewport()
+
+
 func _on_mission_letter_requested(title: String, intro_text: String) -> void:
 	show_mission_letter(title, intro_text)
 
@@ -6415,6 +6723,7 @@ func _set_prompt(raw: String) -> void:
 	elif _prompt_keycap != null:
 		_prompt_keycap.visible = false
 	interact_lbl.text = rest.to_upper()
+	interact_lbl.visible = true
 	if MobileProfile.is_mobile():
 		if _prompt_keycap != null:
 			_prompt_keycap.visible = false

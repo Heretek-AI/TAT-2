@@ -188,6 +188,15 @@ func _test_loading_silence(am: Node) -> void:
 ## or being dropped by it. Queued once, played once, expired never stacked.
 func _test_deferred_briefing(am: Node) -> void:
 	am.call("begin_loading_silence")
+	# REF4 S09 cadence contract: 6 ticks at 1.00 s, named in the manager so the
+	# test does not have to wait six seconds to observe it.
+	var consts: Dictionary = (am.get_script() as Script).get_script_constant_map() if am.get_script() != null else {}
+	_check(int(consts.get("COUNTDOWN_TICK_COUNT", -1)) == COUNTDOWN_TICKS,
+		"S09 countdown is exactly %d ticks" % COUNTDOWN_TICKS,
+		"S09 COUNTDOWN_TICK_COUNT=%s" % str(consts.get("COUNTDOWN_TICK_COUNT")))
+	_check(is_equal_approx(float(consts.get("COUNTDOWN_TICK_INTERVAL_S", -1.0)), 1.0),
+		"S09 countdown cadence is 1.00 s",
+		"S09 COUNTDOWN_TICK_INTERVAL_S=%s" % str(consts.get("COUNTDOWN_TICK_INTERVAL_S")))
 	_check(bool(am.call("play_vo_after_loading", "fairy_intro")), "S09 briefing line accepted (queued) during silence", "S09 play_vo_after_loading refused during silence")
 	_check(int(am.call("deferred_vo_count")) == 1, "S09 one pending briefing line", "S09 deferred count=%d (want 1)" % int(am.call("deferred_vo_count")))
 	_check(bool(am.call("play_vo_after_loading", "fairy_intro")), "S09 repeat queue is a no-op, not a second line", "S09 repeat queue failed")

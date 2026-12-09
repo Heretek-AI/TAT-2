@@ -621,18 +621,65 @@ static func stage_grade_values(preset: Dictionary) -> Dictionary:
 ## the authored overcast colour the sky is actually painted with. Returns null
 ## when the preset authors no colour (caller leaves fog untouched).
 static func fog_haze_color(preset: Dictionary) -> Variant:
-	var hue_v: Variant = sky_cloud_color(preset)
+	# Swarm #67: for overcast night presets the authored FogInscattering hue
+	# (gloomy 0.0003/0.001/0.0008, blue-dominant) is the UE fog colour driver;
+	# the grey cloud tint neutralized the sky to a flat void at 0.8 fog affect
+	# (measured centre B/R 0.90 vs KF057 2.05). Clear-sky rows keep cloud hue.
+	var hue_v: Variant = null
+	var sky_mat: String = str((_section(preset, "sky")).get("material", ""))
+	if is_night_preset(preset) and not sky_mat.contains("MI_Sky_Base"):
+		hue_v = fog_light_color(preset)
+	if hue_v == null:
+		hue_v = sky_cloud_color(preset)
 	if hue_v == null:
 		hue_v = fog_light_color(preset)
 	if hue_v == null:
 		return null
 	var hue: Color = hue_v as Color
+	if is_night_preset(preset) and not sky_mat.contains("MI_Sky_Base"):
+		# Swarm #67 v2: pure inscattering hue is green-dominant on gloomy
+		# (0.0003/0.001/0.0008); the UE sky blue comes from SkyAtmosphere
+		# Rayleigh (0.345/0.361/0.427). Blend toward Rayleigh hue so the
+		# fogged sky reads indigo (KF057 B/R 2.05), luminance unchanged.
+		var ray: Color = Color(0.345, 0.361, 0.427)
+		var ray_lum: float = maxf(ray.get_luminance(), 0.001)
+		var hue_lum: float = maxf(hue.get_luminance(), 0.001)
+		var ray_scaled: Color = Color(
+			ray.r * hue_lum / ray_lum,
+			ray.g * hue_lum / ray_lum,
+			ray.b * hue_lum / ray_lum,
+			1.0,
+		)
+		hue = hue.lerp(ray_scaled, 0.65)
+		# Swarm #67 v8 (ablation-proven): zeroing fog_sky_affect alone moved
+		# the centre patch (34,39,39)->(6,8,12) B/R 2.00 — env fog is the
+		# dominant term; every shader term together moved it <=2 points.
+		# Target fog contribution ~(13,14,27) vs current ~(28,31,27): blend
+		# 80% toward the authored horizon hue (0,0.0588,0.1216; R=0) at the
+		# same luminance so R/G fall and B holds.
+		var hor_v: Variant = _section(preset, "sky").get("horizon_color")
+		if hor_v is Array and (hor_v as Array).size() >= 3:
+			var hor: Color = _color_of(hor_v)
+			var hor_lum: float = maxf(hor.get_luminance(), 0.001)
+			var cur_lum: float = maxf(hue.get_luminance(), 0.001)
+			var hor_scaled: Color = Color(
+				hor.r * cur_lum / hor_lum,
+				hor.g * cur_lum / hor_lum,
+				hor.b * cur_lum / hor_lum,
+				1.0,
+			)
+			hue = hue.lerp(hor_scaled, 0.80)
 	var lum: float = 0.2126 * hue.r + 0.7152 * hue.g + 0.0722 * hue.b
 	if lum <= 0.0:
 		# Hue-less authored colour (all zero = authored black): no hue to keep,
 		# so the neutral floor is the only honest value.
 		return Color(0.05, 0.054, 0.062, 1.0)
-	var scale: float = FOG_HAZE_LUMA_FLOOR / lum
+	# Swarm #67 v3: the shared 0.05 floor lifts gloomy's authored
+	# inscattering (lum ~0.0008) ~60x; measured centre patch vs KF057
+	# (19,22,39) showed the fog term dominating R (41 vs 19). Overcast
+	# nights use a 0.025 floor; clear-sky rows keep the pinned 0.05.
+	var floor_v: float = 0.025 if (is_night_preset(preset) and not sky_mat.contains("MI_Sky_Base")) else FOG_HAZE_LUMA_FLOOR
+	var scale: float = floor_v / lum
 	return Color(
 		clampf(hue.r * scale, 0.0, 1.0),
 		clampf(hue.g * scale, 0.0, 1.0),
@@ -1044,7 +1091,11 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 		# depth, so the authored gradient, stars and moon would render black.
 		# Outdoor presets get the calibrated haze floor over the horizon (0.80,
 		# see FOG_SKY_AFFECT_FLOOR); the Den keeps 0.0 because its sky is a pane.
-		env.fog_sky_affect = 0.0 if is_indoor else FOG_SKY_AFFECT_FLOOR
+		# Swarm #67: overcast night keeps authored-hue fog but at reduced sky
+		# affect so the indigo dome survives (KF057 centre B/R 2.05 measured;
+		# at 0.80 the neutral veil greys the whole sky). Clear rows keep 0.80.
+		var _overcast_night: bool = is_night_preset(preset) and not str((_section(preset, "sky")).get("material", "")).contains("MI_Sky_Base")
+		env.fog_sky_affect = 0.0 if is_indoor else (0.10 if _overcast_night else FOG_SKY_AFFECT_FLOOR)
 		var is_desktop: bool = not MobileProfile.is_mobile()
 		# P2: volumetric/SSIL/SSR are desktop-quality-gated, not unconditional.
 		# High (2) keeps shipped behaviour; medium (1) halves SSR steps and

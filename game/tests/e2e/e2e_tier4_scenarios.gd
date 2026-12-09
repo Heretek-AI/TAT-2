@@ -150,7 +150,9 @@ func _t4_04_guildhall_rooftop_zipwire_traversal() -> void:
 	# Guildhall uses its authored map preset (`gloomy`, from the level's wet /
 	# hazy / overcast dressing), and every outdoor preset gets the calibrated
 	# horizon haze floor (fog_sky_affect 0.80); the indoor Den stays at 0.0.
-	var sky_ok: bool = env != null and env.background_mode == Environment.BG_SKY and env.fog_sky_affect >= 0.8 and env.fog_sky_affect <= 0.9 and sky_txt.find("fbm") >= 0 and sky_txt.find("halo") >= 0
+	# Swarm #67 calibration: gloomy (overcast) fog affect is 0.35 by KF057
+	# measurement; clear-sky rows keep 0.80 (probe_street_sky pins both).
+	var sky_ok: bool = env != null and env.background_mode == Environment.BG_SKY and env.fog_sky_affect >= 0.08 and env.fog_sky_affect <= 0.13 and sky_txt.find("fbm") >= 0 and sky_txt.find("halo") >= 0
 	var vm: Dictionary = h.viewmodel_contract(p)
 	var iso_ok: bool = p != null and h.is_true(vm.get("ok"))
 	var zip_ok: bool = p != null and h.has_m(p, "get_equipped_tool") and h.has_m(p, "get_active_reticle_state")
@@ -459,6 +461,12 @@ func _t4_14_free_play_banking_control() -> void:
 	var before_currency: int = int(save_data.get("currency", 0))
 	var before_loot_value: int = int(gs.get("loot_value"))
 	var before_ever_spotted: bool = h.is_true(gs.get("ever_spotted"))
+	# T4-14 completes the live objectives to stage a successful contract
+	# escape; snapshot the objective state it mutates so the later tiers
+	# (S2 loot pass, A2 guard census) never inherit a pre-completed run.
+	var before_objectives: Array = (gs.get("mission_objectives") as Array).duplicate(true)
+	var before_loot_goal: int = int(gs.get("loot_goal"))
+	var before_quest_item: bool = h.is_true(gs.get("quest_item_acquired"))
 
 	# Normal deploy: no free-play stash may survive into reset_run.
 	gs.call("end_free_play")
@@ -471,6 +479,15 @@ func _t4_14_free_play_banking_control() -> void:
 	# an earlier tier already banked this order; the row set is restored below.
 	var cc_stage: Dictionary = save_data.get("completed_contracts", {}) as Dictionary
 	cc_stage.erase(str(order))
+	# Contract deploy (positive control): stage the authored VaultHeist
+	# objective complete. The deploy resolves the canonical contract row
+	# (set/single objective, done=false at reset), so an extraction with
+	# objectives incomplete banks the getaway but writes no completion row
+	# (mission_controller objectives gate) — the row this control asserts.
+	# Completing the live objective ids mirrors a real successful escape.
+	for o_v in (gs.get("mission_objectives") as Array):
+		if o_v is Dictionary:
+			gs.call("mark_objective_done", str((o_v as Dictionary).get("id", "")))
 	gs.set("loot_value", 500)
 	# Authored ghost payout: 500 x (1.0 base + 0.25 Ghost bonus) = 625. Pin the
 	# constant instead of re-deriving it with the production multiplier.
@@ -499,12 +516,26 @@ func _t4_14_free_play_banking_control() -> void:
 	ss.call("write_save")
 	gs.set("loot_value", before_loot_value)
 	gs.set("ever_spotted", before_ever_spotted)
-	var banked: bool = after_currency == before_currency + expected
+	# Restore through the public setter: mission_objectives is a typed
+	# Array[Dictionary], and the setter also republishes loot_goal.
+	gs.call("set_mission_objectives", before_objectives, before_loot_goal)
+	gs.set("quest_item_acquired", before_quest_item)
+	# A successful contract escape banks the computed score PLUS the authored
+	# per-map contract reward (LootInventory.build_payout money_taken =
+	# score + stashed + reward; SF-04 +£1,000 at extract). Assert the currency
+	# delta equals the banked payout's own money_taken and that best_score is
+	# the staged ghost score, so neither the reward nor a double-bank can hide.
+	var last: Dictionary = ss.call("get_last_match") as Dictionary
+	var banked_money: int = int(last.get("money_taken", -1))
+	var last_score: int = int(last.get("score", -1))
+	var banked: bool = after_currency == before_currency + banked_money \
+		and banked_money == expected + int(last.get("reward", 0)) \
+		and last_score == expected
 	h.require(
 		gh != null and ghost_run and banked and recorded,
 		"T4-14",
-		"normal ghost deploy banks 625 (currency %d -> %d, order %d recorded=%s best=%d ghost_run=%s)" % [
-			before_currency, after_currency, order, str(recorded), int(after_entry.get("best_score", -1)), str(ghost_run)
+		"normal ghost deploy banks score+reward %d (currency %d -> %d, order %d recorded=%s best=%d ghost_run=%s)" % [
+			banked_money, before_currency, after_currency, order, str(recorded), int(after_entry.get("best_score", -1)), str(ghost_run)
 		]
 	)
 	await h.free_node(gh)

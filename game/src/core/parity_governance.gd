@@ -64,6 +64,34 @@ const EXPANSION_RECORDS := [
 ## candle meshes carry no wick socket, so the quad is port content.
 const EXPANSION_NODE_KINDS: Array[String] = ["candle_flame"]
 
+## TAT-2 expansion INPUT bindings: port action ids that occupy an authored
+## action slot with port content. A parity-only build must not rebind the
+## authored slot — `input_actions.apply_to_input_map()` consults
+## `binding_allowed()` and reports the action as unbound instead (#447).
+## The authored source is IA_Ability_OpenThiefsignRadial (the shipped thiefsign
+## radial), which the port replaces with the per-thief signature ability.
+const EXPANSION_BINDINGS: Dictionary = {
+	"ability": {
+		"authored_action": "IA_Ability_OpenThiefsignRadial",
+		"content": "per-thief signature ability",
+		"reason": "the shipped X slot opens the thiefsign radial, which the port does not implement",
+	},
+}
+
+
+## True when [param port_action] may be bound under the current build class.
+## Expansion bindings are refused in parity-only mode.
+static func binding_allowed(port_action: String, parity_only: bool) -> bool:
+	if not parity_only:
+		return true
+	return not EXPANSION_BINDINGS.has(port_action)
+
+
+## The recorded expansion binding for a port action, or {} when it is 1:1.
+static func expansion_binding(port_action: String) -> Dictionary:
+	var v: Variant = EXPANSION_BINDINGS.get(port_action, null)
+	return v as Dictionary if v is Dictionary else {}
+
 
 ## True only for the documented on-values. Empty / "0" / anything else is off.
 static func env_truthy(value: String) -> bool:

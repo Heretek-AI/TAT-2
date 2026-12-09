@@ -154,6 +154,14 @@ else
 	fail "repo-root P5_OUT exit=$CODE (want guard pass + filter 2)"
 fi
 
+# 4. #225 clip-rule regression: a tight box is not clipped, ink continuing
+#    outside the box is. CPU-only, so it runs in the non-GPU gate too.
+if python3 "$ROOT/build/qa/ui_pixel_stats.py" --self-test > "$TMP/ui-pixel-selftest.log" 2>&1; then
+	pass "ui_pixel_stats clip-rule self-test (#225)"
+else
+	fail "ui_pixel_stats clip-rule self-test (#225): $(tail -2 "$TMP/ui-pixel-selftest.log" | tr '\n' ' ')"
+fi
+
 if [ "$FAILS" -eq 0 ]; then
 	printf 'CAPTURE_P5_FILTER_TEST PASS checks=%d\n' "$CHECKS"
 	exit 0

@@ -150,6 +150,7 @@ func spawn_for_map(
 		return ai < bi
 	)
 	records = _deduplicate_vault_doors(records)
+	records = _deduplicate_turrets(records)
 	var defaults_v: Variant = (doc.get("stats", {}) as Dictionary).get("family_defaults", {})
 	var family_defaults: Dictionary = defaults_v as Dictionary if defaults_v is Dictionary else {}
 	var index: int = 0
@@ -246,6 +247,72 @@ func _deduplicate_vault_doors(records: Array) -> Array:
 		else:
 			out.append(rec)
 	return out
+
+
+## #42: authored Guildhall turret records include exact duplicates (same
+## class, <0.3 m apart, identical basis — census: _184/_186 at 0.05 m,
+## _104/_78 at 0.24 m). Two coincident turrets z-fight and double-fire.
+## Keep the first record per exact-duplicate cluster (records arrive
+## id-sorted, so the survivor is deterministic); genuinely distinct tight
+## pairs (>=0.3 m or different basis/class) are untouched.
+const TURRET_DUP_RADIUS_M: float = 0.3
+
+
+func _deduplicate_turrets(records: Array) -> Array:
+	var kept: Array[Dictionary] = []
+	for rec_v: Variant in records:
+		if not (rec_v is Dictionary):
+			continue
+		var rec: Dictionary = rec_v as Dictionary
+		if str(rec.get("family", "")) != "turret":
+			continue
+		var dup: bool = false
+		for prev: Dictionary in kept:
+			if str(prev.get("class", "")) != str(rec.get("class", "")):
+				continue
+			if _record_pos(prev).distance_to(_record_pos(rec)) >= TURRET_DUP_RADIUS_M:
+				continue
+			if _record_basis_equal(prev, rec):
+				dup = true
+				break
+		if dup:
+			push_warning(
+				"[device_layer] #42 duplicate turret record dropped: ",
+				str(rec.get("id", "")),
+			)
+			continue
+		kept.append(rec)
+	if kept.size() == records.size():
+		return records
+	var kept_ids: Dictionary = {}
+	for rec: Dictionary in kept:
+		kept_ids[str(rec.get("id", ""))] = true
+	var out: Array = []
+	for rec_v: Variant in records:
+		if not (rec_v is Dictionary):
+			continue
+		var rec: Dictionary = rec_v as Dictionary
+		if str(rec.get("family", "")) == "turret":
+			if kept_ids.has(str(rec.get("id", ""))):
+				out.append(rec)
+		else:
+			out.append(rec)
+	return out
+
+
+static func _record_basis_equal(a: Dictionary, b: Dictionary) -> bool:
+	var av: Variant = a.get("basis", null)
+	var bv: Variant = b.get("basis", null)
+	if not (av is Array) or not (bv is Array):
+		return true
+	var aa: Array = av as Array
+	var bb: Array = bv as Array
+	if aa.size() != bb.size():
+		return false
+	for i: int in range(aa.size()):
+		if absf(float(aa[i]) - float(bb[i])) > 0.001:
+			return false
+	return true
 
 
 static func _record_pos(rec: Dictionary) -> Vector3:
@@ -480,6 +547,23 @@ func _adopt_turret_heads() -> void:
 			node.call("adopt_turret_head", best)
 			used[best] = true
 			turret_heads_adopted += 1
+	# M10 #42: hide orphan heads left by deduped duplicate turret records
+	# (unused head within TURRET_DUP_RADIUS_M of a device that adopted one).
+	# Without this the duplicate's head mesh z-fights the survivor's.
+	for h_var2: Variant in heads:
+		if not (h_var2 is Node3D):
+			continue
+		var orphan: Node3D = h_var2 as Node3D
+		if used.has(orphan):
+			continue
+		for id2: String in device_order:
+			var dev2: Node = devices.get(id2) as Node
+			if dev2 == null or not (dev2 is Node3D):
+				continue
+			if (dev2 as Node3D).global_position.distance_to(orphan.global_position) <= TURRET_DUP_RADIUS_M:
+				orphan.visible = false
+				orphan.remove_from_group("turret_heads")
+				break
 
 
 ## Pair each authored `SM_BlockerWard_*` shard cluster with its nearest ward

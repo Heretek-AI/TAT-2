@@ -88,6 +88,15 @@ var vault_cues: Array[String] = []
 var last_vault_cue: String = ""
 
 
+## #278: `configure()` runs before the device is added to the tree, so a
+## Node.get_node() on an absolute path errors ("outside the active scene tree").
+## Resolve the GameData autoload through the scene tree instead.
+static func _autoload(name: String) -> Node:
+	var loop: MainLoop = Engine.get_main_loop()
+	if loop is SceneTree:
+		return (loop as SceneTree).root.get_node_or_null(name)
+	return null
+
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "vault_door"))
@@ -129,6 +138,14 @@ func _metric_seconds(
 	var metric2: Dictionary = (family_defaults.get("vault_door", {}) as Dictionary).get("metric", {}) as Dictionary
 	if float(metric2.get("slide_seconds", 0.0)) > 0.0:
 		return float(metric2["slide_seconds"])
+	# #278: authored TimelineComponent length (BP_VaultDoor_SlidingDouble_C
+	# Timeline = 8.0 s, Rotation 0 -> 90) beats the port fallback.
+	var gd: Node = _autoload("GameData")
+	if gd != null and gd.has_method("get_timelines"):
+		for cls_name: String in ["BP_VaultDoor_SlidingDouble_C", "BP_VaultDoor_Sliding_C", "BP_VaultDoor_Sliding_StartsOpen_C"]:
+			for rec_v: Variant in (gd.call("get_timelines", cls_name) as Array):
+				if rec_v is Dictionary and float((rec_v as Dictionary).get("length", 0.0)) > 0.0:
+					return float((rec_v as Dictionary)["length"])
 	return FALLBACK_SLIDE_SECONDS
 
 

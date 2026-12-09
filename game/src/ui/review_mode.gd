@@ -35,6 +35,7 @@ extends Node3D
 ## split. Documented in docs/reports/review-map-baker.md.
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
+const MobileProfile: GDScript = preload("res://src/core/mobile_profile.gd")
 const MapData: GDScript = preload("res://addons/tat2_review/review_map_data.gd")
 const Tagger: GDScript = preload("res://addons/tat2_review/review_tagger.gd")
 const Filters: GDScript = preload("res://addons/tat2_review/review_filters.gd")
@@ -43,7 +44,8 @@ const ReviewEnvironment: GDScript = preload("res://addons/tat2_review/review_env
 const MOVE_SPEED: float = 12.0
 const FAST_MULT: float = 4.0
 const LOOK_SENSITIVITY: float = 0.0022
-const MAX_LIGHTS_TOTAL: int = 160
+# CR T10: resolve through MobileProfile at the call site (desktop 193);
+	# the old hardcoded 160 starved review captures of the shared budget.
 const CAPTURE_DIR: String = "user://review_captures"
 const HIDDEN_TOGGLE: String = Filters.AUTHORED_HIDDEN_TOGGLE
 const NUMBER_TOGGLES: Array[String] = [
@@ -158,7 +160,7 @@ func _load_world() -> void:
 	_world_root.add_child(container)
 	_status("Loading %d sublevels in one LevelLoader call..." % existing.size())
 	_update_hud()
-	var load_res: Variant = await loader.call("load_sublevels_async", existing, container, null, MAX_LIGHTS_TOTAL, true)
+	var load_res: Variant = await loader.call("load_sublevels_async", existing, container, null, MobileProfile.max_lights(), true)
 	if load_res is Dictionary and (bool((load_res as Dictionary).get("aborted", false)) or not bool((load_res as Dictionary).get("valid", true))):
 		push_warning("REVIEW load aborted/invalid for map=%s" % map_id)
 		_loading = false

@@ -33,6 +33,7 @@ const DenTelescopeAreaScript := preload("res://src/missions/den_interactables/de
 const DenWardrobeAreaScript := preload("res://src/missions/den_interactables/den_wardrobe_area.gd")
 const DenDecorationPedestalScript := preload("res://src/missions/den_interactables/den_decoration_pedestal.gd")
 const DenGramophoneAreaScript := preload("res://src/missions/den_interactables/den_gramophone_area.gd")
+const DenDeskLampAreaScript := preload("res://src/missions/den_interactables/den_desk_lamp_area.gd")
 const LightProbeScript := preload("res://src/stealth/light_probe.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const NavRuntimeScript := preload("res://src/ai/nav_runtime.gd")
@@ -56,7 +57,6 @@ const MobileTouchUIScript := preload("res://src/ui/mobile_touch_ui.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const UIToastScript := preload("res://src/ui/ui_toast.gd")
 const VineLockScript := preload("res://src/devices/vine_lock.gd")
-
 ## P1-W (KF28/KF29): authored Guildhall foyer lockdown actors, by cooked id.
 const FOYER_WARD_ID: String = "guildhall/Guildhall_Gameplay:BP_WardZone_Blocker_C_31"
 const FOYER_BEAM_ID: String = "guildhall/Guildhall_Gameplay:BP_Detector_LightBeam_C_117"
@@ -71,7 +71,9 @@ const FOYER_ALARM_ID: String = "guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongR
 const FOYER_VINE_POS: Vector3 = Vector3(30.70, 28.0, -47.1)
 const FOYER_VINE_YAW: float = -PI * 0.5
 ## PORT_DECISION (HL-3): contact dwell for the unrecoverable Kismet shatter.
-const FOYER_IMPACT_DWELL_SECONDS: float = 0.35
+## #446: the number has ONE owner - VineLockScript.IMPACT_DWELL_SECONDS - so the
+## device and the foyer mission tick cannot drift apart.
+const FOYER_IMPACT_DWELL_SECONDS: float = VineLockScript.IMPACT_DWELL_SECONDS
 const FOYER_STATUS_ICON_SECONDS: float = 8.0
 
 var light_probe: Node
@@ -141,6 +143,7 @@ var spawn_anchor_valid: bool = false
 var patrol_fallback_count: int = 0
 var patrol_fallback_log: Array[String] = []
 var patrol_paths_assigned: int = 0
+
 const PATROL_MATCH_RADIUS_M: float = 30.0
 ## A2 guard placement. A marker is usable only when its own downward cast lands
 ## within GUARD_GROUND_SKIP_M of it (a ceiling one storey up is not a floor).
@@ -159,13 +162,25 @@ var _payout_applied: bool = false
 ## W7E endgame: every authored escape marker spawned this run (gate nodes are
 ## also mirrored in GameState.escape_markers for HUD/QA state).
 var _escape_gates: Array[Node] = []
-## Authored QG/override value is preferred; this bounded fallback only applies
-## when the mission authors no EndgameDuration node at all.
+
+## PORT_DECISION (H3-2, Wave-3): sourceless bounded fallback, applied only
+## when the mission resolves no authored endgame window at all. Precedence:
+## KF13 briefing override (1200) > authored difficulty ladder
+## [1200/600/300] > QG EndgameDuration node (480 LootTheRoom/OldManor,
+## 300 VaultHeist) > this fallback (game_data.gd
+## get_mission_endgame_seconds). Native precedence between ladder and QG is
+## UNPROVEN (GOALS G6); the ladder-over-QG order is the W9-P1 port decision
+## documented there. Pinned in tests/test_endgame_precedence.gd.
+## #446: one owner for the value — GameState.ENDGAME_FALLBACK_SEC. This alias
+## exists only so existing call sites keep their name; it is not a second
+## number.
 const ENDGAME_FALLBACK_SEC: float = 480.0
 const TIME_EXPIRED_REASON: String = "TIME EXPIRED"
 const DOOR_COLLAPSED_REASON: String = "MAGIC DOOR COLLAPSED"
+
 var _den_map_table_pos: Vector3 = Vector3.ZERO
 var _den_telescope_pos: Vector3 = Vector3(-4.9202, 41.0, 270.7337)
+
 ## W5C Den backdrop staging. The authored telescope rig is
 ## BP_HidingSpot_Telescope_C_1 in ThievesDenTest_P: its CameraComponent sits at
 ## the tripod root + (0.1, 1.7, 0) m with yaw 148 deg / pitch 0, i.e. it looks
@@ -194,9 +209,11 @@ const DEN_POSTER_FILL_ENERGY := 0.10
 ## of lateral offset from it (the window opening is ~2 m wide).
 const DEN_WINDOW_MAX_OFF_AXIS_DEG := 55.0
 const DEN_WINDOW_MAX_LATERAL_M := 2.5
+
 var _den_selected_map_id: String = "old_manor"
 var _den_lookat_card: Dictionary = {}
 var _den_tokens: Dictionary = {}
+
 ## L4-13: while the telescope scope is up the player must not keep walking.
 ## Before this gate, `[F] PONDER` only swapped the camera; a held forward key
 ## kept driving the character into the west opening, so `[F] EXIT` returned the
@@ -213,14 +230,17 @@ const TELESCOPE_PONDER_DISABLED: Array[String] = [
 	"primary_action", "secondary_action", "ability",
 	"tool_1", "tool_2", "tool_3", "tool_4",
 ]
+
 var _ponder_active: bool = false
 var _ponder_cam: Camera3D = null
 var _ponder_cheese: Node3D = null
+
 ## Issue #255: the vista cheese wedge rotates while pondering. Authored data
 ## carries no rotation speed (the vista is port-authored, not extracted), so
 ## this uses the loot-item idle-spin convention (delta * 1.4) as the
 ## documented interaction convention. PORT_DECISION.
 const PONDER_CHEESE_SPIN_RAD_S: float = 1.4
+
 var _ponder_vista: Node3D = null
 ## Den P1 shadow-toe: `_den_lut_p1` is the capture LUT (`black_lift` 0.014,
 ## toe 0.03); `_den_lut_legacy` keeps the level-load LUT so the KF05 telescope
@@ -265,7 +285,8 @@ func _ready() -> void:
 	# W7E: objective completion is the phase boundary (main -> endgame). The
 	# _process poll is a second safety net for completions that happen before
 	# this connection exists (the start letter loads after gameplay spawn).
-	if GameState.has_signal("objective_completed") and not GameState.objective_completed.is_connected(_on_objective_completed):
+	if (GameState.has_signal("objective_completed")
+			and not GameState.objective_completed.is_connected(_on_objective_completed)):
 		GameState.objective_completed.connect(_on_objective_completed)
 	start_contract(GameState.active_contract_order)
 
@@ -280,9 +301,11 @@ func _connect_coop_listener() -> void:
 		return
 	if not NetManager.world_event_applied.is_connected(_on_world_event_applied):
 		NetManager.world_event_applied.connect(_on_world_event_applied)
-	if NetManager.has_signal("run_requested") and not NetManager.run_requested.is_connected(_on_coop_run_request):
+	if (NetManager.has_signal("run_requested")
+			and not NetManager.run_requested.is_connected(_on_coop_run_request)):
 		NetManager.run_requested.connect(_on_coop_run_request)
-	if NetManager.has_signal("run_resolved") and not NetManager.run_resolved.is_connected(_on_coop_run_resolved):
+	if (NetManager.has_signal("run_resolved")
+			and not NetManager.run_resolved.is_connected(_on_coop_run_resolved)):
 		NetManager.run_resolved.connect(_on_coop_run_resolved)
 
 
@@ -321,7 +344,12 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 	_payout_applied = true
 	var bank_result: Dictionary = SaveSystem.bank_payout(payout)
 	if not bool(bank_result.get("persisted", true)):
-		push_error("[mission_controller] co-op payout not persisted for match ", str(payout.get("match_id", "")), ": ", str(bank_result.get("write_error", "")))
+		push_error(
+			"[mission_controller] co-op payout not persisted for match ",
+			str(payout.get("match_id", "")),
+			": ",
+			str(bank_result.get("write_error", "")),
+		)
 	var banked_record: Dictionary = SaveSystem.get_last_match()
 	GameState.last_payout = banked_record if not banked_record.is_empty() else payout.duplicate(true)
 	var final_score: int = int((GameState.last_payout as Dictionary).get("score", payout.get("score", 0)))
@@ -340,7 +368,13 @@ func _on_coop_run_resolved(outcome: String, payout: Dictionary) -> void:
 		# no-XP outcome instead of vanishing silently.
 		# Same U4 gate on the co-op client path: the host's banked objectives_complete
 		# rides the payout record (client_objectives_done above).
-		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted, -1.0, client_objectives_done)
+		SaveSystem.record_contract_complete(
+			GameState.active_contract_order,
+			final_score,
+			not GameState.ever_spotted,
+			-1.0,
+			client_objectives_done,
+		)
 		GameState.state = "victory" if client_objectives_done else "escaped"
 	else:
 		GameState.state = "failed"
@@ -394,7 +428,22 @@ func _setup_environment() -> void:
 		e.volumetric_fog_emission = Color(0.02, 0.018, 0.026, 1.0)
 	env.environment = e
 	add_child(env)
-	print("TAT-2 environment: bg=", e.background_mode, " ambient_src=", e.ambient_light_source, " ambient_energy=", e.ambient_light_energy, " ambient_color=", e.ambient_light_color, " sky=", e.sky != null, " fog=", e.fog_enabled, " fog_density=", e.fog_density)
+	print(
+		"TAT-2 environment: bg=",
+		e.background_mode,
+		" ambient_src=",
+		e.ambient_light_source,
+		" ambient_energy=",
+		e.ambient_light_energy,
+		" ambient_color=",
+		e.ambient_light_color,
+		" sky=",
+		e.sky != null,
+		" fog=",
+		e.fog_enabled,
+		" fog_density=",
+		e.fog_density,
+	)
 
 	add_child(moon)
 	# P4.1b/c: `TAT2_AEM=meter` attaches the live CompositorEffect meter. The
@@ -561,14 +610,22 @@ func _override_guildhall_car_lenses() -> MeshInstance3D:
 			best_d = d
 			best = mi
 	if best == null:
-		print("TAT-2 KF16 car lenses: SM_Automobile_Lights_B node not found within 4 m of ", LENS_TARGET, "; lens emission skipped")
+		print(
+			"TAT-2 KF16 car lenses: SM_Automobile_Lights_B node not found within 4 m of ",
+			LENS_TARGET,
+			"; lens emission skipped",
+		)
 		return null
 	for s in range(best.mesh.get_surface_count()):
 		if not best.mesh.surface_get_name(s).to_lower().contains("glass"):
 			continue
 		var mat: Material = best.get_active_material(s)
 		if mat == null:
-			print("TAT-2 KF16 car lenses: glass surface ", s, " has no material; lens emission skipped")
+			print(
+				"TAT-2 KF16 car lenses: glass surface ",
+				s,
+				" has no material; lens emission skipped",
+			)
 			return null
 		var dup: Material = mat.duplicate()
 		if dup is StandardMaterial3D:
@@ -581,7 +638,15 @@ func _override_guildhall_car_lenses() -> MeshInstance3D:
 			shmat.set_shader_parameter("emission_color", Vector3(1.0, 0.6186, 0.2552))
 			shmat.set_shader_parameter("emission_energy", 2.0)
 		best.set_surface_override_material(s, dup)
-		print("TAT-2 KF16 car lenses: node=", best.name, " dist=", snappedf(best_d, 0.01), " glass_surface=", s, " emission=1.0,0.6186,0.2552 energy=2.0")
+		print(
+			"TAT-2 KF16 car lenses: node=",
+			best.name,
+			" dist=",
+			snappedf(best_d, 0.01),
+			" glass_surface=",
+			s,
+			" emission=1.0,0.6186,0.2552 energy=2.0",
+		)
 		return best
 	print("TAT-2 KF16 car lenses: no glass surface on ", best.name, "; lens emission skipped")
 	return null
@@ -605,7 +670,15 @@ func _add_guildhall_street_car(lens: MeshInstance3D) -> void:
 	area.position = CAR_ROOT
 	area.call("setup", lens, _guildhall_car_headlights)
 	add_child(area)
-	print("TAT-2 KF16 street car: root=", CAR_ROOT, " headlights=", _guildhall_car_headlights.size(), " lens=", lens != null, " prompt=INTERACT")
+	print(
+		"TAT-2 KF16 street car: root=",
+		CAR_ROOT,
+		" headlights=",
+		_guildhall_car_headlights.size(),
+		" lens=",
+		lens != null,
+		" prompt=INTERACT",
+	)
 
 
 ## KF15/KF16 ladder trucks: PeripheryA authors two BP_LadderTruckA toggle
@@ -624,8 +697,12 @@ func _add_guildhall_ladder_trucks() -> void:
 	if GameState.active_map_id != "guildhall":
 		return
 	const TRUCKS: Array = [
-		{"actor": "BP_LadderTruckA_C_1", "pos": Vector3(68.5646, 18.583, -22.2639), "extension_m": 5.8},
-		{"actor": "BP_LadderTruckA_C_3", "pos": Vector3(-1.0, 18.7, 69.2077), "extension_m": 4.0},
+		{
+			"actor": "BP_LadderTruckA_C_1",
+			"pos": Vector3(68.5646, 18.583, -22.2639),
+			"extension_m": 5.8,
+		},
+		{ "actor": "BP_LadderTruckA_C_3", "pos": Vector3(-1.0, 18.7, 69.2077), "extension_m": 4.0 },
 	]
 	for t: int in range(TRUCKS.size()):
 		var spec: Dictionary = TRUCKS[t] as Dictionary
@@ -660,7 +737,7 @@ func _adopt_ladder_truck_top(area: Area3D, root: Vector3) -> int:
 		for i: int in range(mmi.multimesh.instance_count):
 			var wp: Vector3 = mmi.global_transform * mmi.multimesh.get_instance_transform(i).origin
 			if wp.distance_to(anchor) <= ANCHOR_RADIUS_M:
-				hits.append({"mmi": mmi, "index": i, "pos": wp})
+				hits.append({ "mmi": mmi, "index": i, "pos": wp })
 	for node: Node in find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi == null:
@@ -668,7 +745,7 @@ func _adopt_ladder_truck_top(area: Area3D, root: Vector3) -> int:
 		if str(mi.get_meta("ue_mesh", "")).find("SM_Automobile_Truck_Ladder") < 0:
 			continue
 		if mi.global_position.distance_to(anchor) <= ANCHOR_RADIUS_M:
-			hits.append({"mi": mi, "pos": mi.global_position})
+			hits.append({ "mi": mi, "pos": mi.global_position })
 	hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return (a.get("pos", Vector3.ZERO) as Vector3).y < (b.get("pos", Vector3.ZERO) as Vector3).y
 	)
@@ -682,7 +759,14 @@ func _adopt_ladder_truck_top(area: Area3D, root: Vector3) -> int:
 	if top_hit.has("mmi"):
 		var mmi: MultiMeshInstance3D = top_hit["mmi"] as MultiMeshInstance3D
 		var idx: int = int(top_hit.get("index", -1))
-		area.call("adopt_top_mmi", mmi, idx, mmi.multimesh.get_instance_transform(idx), axis, extension_m)
+		area.call(
+			"adopt_top_mmi",
+			mmi,
+			idx,
+			mmi.multimesh.get_instance_transform(idx),
+			axis,
+			extension_m,
+		)
 	elif top_hit.has("mi"):
 		var mi: MeshInstance3D = top_hit["mi"] as MeshInstance3D
 		area.call("adopt_top_node", mi, mi.position, axis, extension_m)
@@ -704,7 +788,11 @@ func _add_guildhall_macleod_emission() -> void:
 	const MACLEOD_EMISSION_ENERGY: float = 4.0
 	var base: Material = level_loader.call("get_material_for_ue", MACLEOD_UE_MAT) as Material
 	if base == null:
-		print("TAT-2 KF23 Macleod sign: material missing for ", MACLEOD_UE_MAT, "; emission skipped")
+		print(
+			"TAT-2 KF23 Macleod sign: material missing for ",
+			MACLEOD_UE_MAT,
+			"; emission skipped",
+		)
 		return
 	var count: int = 0
 	var geo_nodes: Array = []
@@ -731,9 +819,22 @@ func _add_guildhall_macleod_emission() -> void:
 					mi.set_surface_override_material(s, dup)
 		count += 1
 	if count == 0:
-		print("TAT-2 KF23 Macleod sign: ", MACLEOD_UE_MESH, " not found in the loaded staging; emission skipped")
+		print(
+			"TAT-2 KF23 Macleod sign: ",
+			MACLEOD_UE_MESH,
+			" not found in the loaded staging; emission skipped",
+		)
 	else:
-		print("TAT-2 KF23 Macleod sign: nodes=", count, " emission=", MACLEOD_TINT, " energy=", MACLEOD_EMISSION_ENERGY, " source=", MACLEOD_UE_MAT)
+		print(
+			"TAT-2 KF23 Macleod sign: nodes=",
+			count,
+			" emission=",
+			MACLEOD_TINT,
+			" energy=",
+			MACLEOD_EMISSION_ENERGY,
+			" source=",
+			MACLEOD_UE_MAT,
+		)
 
 
 ## KF16 sign letters: the split SM_Guildhall_Sign mesh keeps the 268-tri
@@ -781,7 +882,16 @@ func _add_guildhall_sign_letter_emission() -> void:
 	dup.emission_energy_multiplier = 0.10
 	dup.cull_mode = BaseMaterial3D.CULL_DISABLED
 	found.set_surface_override_material(1, dup)
-	print("TAT-2 KF16 sign letters: node=", found.name, " surface=1 emission=", dup.emission, " energy=", dup.emission_energy_multiplier, " albedo=", dup.albedo_color)
+	print(
+		"TAT-2 KF16 sign letters: node=",
+		found.name,
+		" surface=1 emission=",
+		dup.emission,
+		" energy=",
+		dup.emission_energy_multiplier,
+		" albedo=",
+		dup.albedo_color,
+	)
 
 
 ## KF17: the reference rooftop-aim frame holds a damped clocktower silhouette in
@@ -985,7 +1095,7 @@ func start_contract(order: int) -> void:
 		# `_contract_clue_text`'s "neither clue nor clue_facts" assert, which is
 		# meant to catch a malformed *contract*, not the contract-less path
 		# (surfaced by probe_den_ui: SCRIPT ERROR at game_data.gd:389).
-		contract_info = {"clue_facts": [] as Array[String]}
+		contract_info = { "clue_facts": [] as Array[String] }
 		map_id = GameState.active_map_id
 		if map_id == "":
 			map_id = "old_manor"
@@ -1049,7 +1159,12 @@ func start_contract(order: int) -> void:
 	# anchored inside a stale SubViewport, producing the 967x640 top-left tile.
 	get_tree().root.add_child(loading)
 	if loading.has_method("start_loading"):
-		loading.call("start_loading", str(contract_info.get("title", UIStringsScript.st_text("ST_MapTool", "Legend.Contract", "Contract"))), _contract_clue_text(contract_info, ""), map_id)
+		loading.call(
+			"start_loading",
+			str(contract_info.get("title", UIStringsScript.st_text("ST_MapTool", "Legend.Contract", "Contract"))),
+			_contract_clue_text(contract_info, ""),
+			map_id,
+		)
 
 	var sublevels: Array[String] = _map_id_to_sublevels(map_id, order)
 	_loaded_level_names = _levels_from_sublevel_paths(sublevels)
@@ -1061,9 +1176,18 @@ func start_contract(order: int) -> void:
 			var prog_cb: Callable = Callable(loading, "set_progress")
 			if not loader_ref.is_connected("load_progress", prog_cb):
 				loader_ref.connect("load_progress", prog_cb)
-		var async_res: Variant = await loader_ref.call("load_sublevels_async", sublevels, self, light_probe, light_budget)
+		var async_res: Variant = await loader_ref.call(
+			"load_sublevels_async",
+			sublevels,
+			self,
+			light_probe,
+			light_budget,
+		)
 		if not is_instance_valid(self):
-			if is_instance_valid(loader_ref) and is_instance_valid(loading) and loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
+			if (is_instance_valid(loader_ref)
+					and is_instance_valid(loading)
+					and loader_ref.has_signal("load_progress")
+					and loading.has_method("set_progress")):
 				var prog_cb_freed: Callable = Callable(loading, "set_progress")
 				if loader_ref.is_connected("load_progress", prog_cb_freed):
 					loader_ref.disconnect("load_progress", prog_cb_freed)
@@ -1072,11 +1196,15 @@ func start_contract(order: int) -> void:
 			return
 		if async_res is Dictionary:
 			ue_level_data = async_res
-		if is_instance_valid(loader_ref) and loader_ref.has_signal("load_progress") and loading.has_method("set_progress"):
+		if (is_instance_valid(loader_ref)
+				and loader_ref.has_signal("load_progress")
+				and loading.has_method("set_progress")):
 			var prog_cb2: Callable = Callable(loading, "set_progress")
 			if loader_ref.is_connected("load_progress", prog_cb2):
 				loader_ref.disconnect("load_progress", prog_cb2)
-		if bool(ue_level_data.get("aborted", false)) or not bool(ue_level_data.get("valid", true)) or not is_inside_tree():
+		if (bool(ue_level_data.get("aborted", false))
+				or not bool(ue_level_data.get("valid", true))
+				or not is_inside_tree()):
 			if is_instance_valid(loading):
 				if loading.has_method("finish_loading"):
 					loading.call("finish_loading")
@@ -1088,7 +1216,14 @@ func start_contract(order: int) -> void:
 			# The status text arg is unused: the loading screen prints real progress.
 			loading.call("set_progress", 0.4, "")
 		ue_level_data = level_loader.load_sublevels(sublevels, self, light_probe, light_budget)
-	print("TAT-2 Loaded ", map_id, ": meshes=", ue_level_data.get("mesh_instances", 0), " lights=", ue_level_data.get("light_count", 0))
+	print(
+		"TAT-2 Loaded ",
+		map_id,
+		": meshes=",
+		ue_level_data.get("mesh_instances", 0),
+		" lights=",
+		ue_level_data.get("light_count", 0),
+	)
 	# #11: apply only exact authored SceneElement tags. Untagged spawners stay
 	# untouched and are reported as unmapped; no category guessing.
 	if level_loader.has_method("apply_scene_variant_overrides"):
@@ -1097,7 +1232,18 @@ func start_contract(order: int) -> void:
 			GameState.active_scene_variants, ue_level_data, [] as Array, sv_context
 		) as Dictionary
 		if int(sv_apply.get("applied", 0)) > 0 or int(sv_apply.get("unmapped", 0)) > 0:
-			print("TAT-2 scene variants: active=", sv_apply.get("active", 0), " applied=", sv_apply.get("applied", 0), " suppressed=", sv_apply.get("suppressed", 0), " locked=", sv_apply.get("locked", 0), " unmapped=", sv_apply.get("unmapped", 0))
+			print(
+				"TAT-2 scene variants: active=",
+				sv_apply.get("active", 0),
+				" applied=",
+				sv_apply.get("applied", 0),
+				" suppressed=",
+				sv_apply.get("suppressed", 0),
+				" locked=",
+				sv_apply.get("locked", 0),
+				" unmapped=",
+				sv_apply.get("unmapped", 0),
+			)
 	level_stats = ue_level_data
 	_apply_level_atmosphere(ue_level_data)
 	# KF16/KF17 dressing needs the authored sublevels (the car lens node and the
@@ -1114,14 +1260,27 @@ func start_contract(order: int) -> void:
 		_build_foyer_dressing()
 		_add_guildhall_macleod_emission()
 	if int(ue_level_data.get("chunk_count", 0)) > 0:
-		print("TAT-2 Perf: chunks=", ue_level_data.get("chunk_count", 0), " collision_bodies=", ue_level_data.get("collision_bodies", 0), " collision_shapes=", ue_level_data.get("collision_shapes", 0), " occluders=", ue_level_data.get("occluder_count", 0))
+		print(
+			"TAT-2 Perf: chunks=",
+			ue_level_data.get("chunk_count", 0),
+			" collision_bodies=",
+			ue_level_data.get("collision_bodies", 0),
+			" collision_shapes=",
+			ue_level_data.get("collision_shapes", 0),
+			" occluders=",
+			ue_level_data.get("occluder_count", 0),
+		)
 
 	# Safety floor plane far below map so player never falls into void if stepping outside bounds
 	_add_safety_floor()
 
 	_setup_thieves_den_env(map_id)
 
-	_spawn_player(ue_level_data.get("player_spawns", []), ue_level_data.get("player_spawn_transforms", []), ue_level_data)
+	_spawn_player(
+		ue_level_data.get("player_spawns", []),
+		ue_level_data.get("player_spawn_transforms", []),
+		ue_level_data,
+	)
 	var weather_preset: Dictionary = WeatherProfile.preset_for_map(map_id)
 	rain_node = WeatherVisuals.make_rain(self, weather_preset)
 	lens_rain_node = WeatherVisuals.make_lens_rain(self, weather_preset)
@@ -1154,7 +1313,11 @@ func start_contract(order: int) -> void:
 	if map_id == "thieves_den":
 		_setup_thieves_den_hub(anchor, ue_level_data)
 	else:
-		_spawn_guards(ue_level_data.get("guard_spawns", []), anchor, ue_level_data.get("patrol_paths", []))
+		_spawn_guards(
+			ue_level_data.get("guard_spawns", []),
+			anchor,
+			ue_level_data.get("patrol_paths", []),
+		)
 		_spawn_loot_and_quest(ue_level_data, anchor)
 		_spawn_loot_containers(ue_level_data)
 		_audit_loot_economy()
@@ -1193,16 +1356,35 @@ func start_contract(order: int) -> void:
 	# player, AI, loot/clues/doors/devices, loading-screen finish) is done.
 	if not _mission_ready_emitted:
 		_mission_ready_emitted = true
-		print("TAT-2 mission_ready map=", map_id, " meshes=", int(level_stats.get("mesh_instances", 0)), " lights=", int(level_stats.get("light_count", 0)), " chunks=", int(level_stats.get("chunk_count", 0)))
+		print(
+			"TAT-2 mission_ready map=",
+			map_id,
+			" meshes=",
+			int(level_stats.get("mesh_instances", 0)),
+			" lights=",
+			int(level_stats.get("light_count", 0)),
+			" chunks=",
+			int(level_stats.get("chunk_count", 0)),
+		)
 		mission_ready.emit(map_id, level_stats)
 
 
 ## W7E: resolve and publish the two-phase run clock. The main window prefers
 ## the resolved mission row's authored MatchDurationsByDifficulty (validated
 ## against the map) and falls back to the map row for legacy paths that never
-## set a mission id. The endgame window is the tracked briefing override first
-## (KF13 1200 s) and the authored QG EndgameDuration node second (480 s for
-## LootTheRoom/OldManor, 300 s for the Guildhall vault heist).
+## set a mission id.
+##
+## Endgame window, decided from shipped footage on 2026-12-08 (#444): the
+## player-facing door window is the tracked briefing override (KF13, 1200 s)
+## and otherwise the authored per-difficulty ladder
+## (project.endgame_durations_by_difficulty = 1200/600/300). The mission's own
+## QG EndgameDuration node (480 LootTheRoom/OldManor, 300 Guildhall VaultHeist)
+## is authored data but NOT what the player sees: the reference full-mission
+## capture (Vault Heist) shows `2ND FLOOR EXIT 19:57` on the Warburg Effigy
+## grab, i.e. a 1200 s window at the default difficulty — the ladder value, not
+## the 300 s QG row. Evidence: docs/reference/clip_20261203_steam_full/
+## BREAKDOWN.md:206-208 (KF098). The QG value stays recorded and asserted as
+## authored-plan data; it just does not drive the run clock.
 ##
 ## RE-N-15: the Thieves' Den is the hub, not a mission. Its authored durations
 ## ([5400, 3600, 2700] on Mission.Tutorial.ThievesDen) describe the tutorial
@@ -1247,7 +1429,20 @@ func _apply_run_clock(map_id: String) -> Dictionary:
 			endgame_source = "quest_graph"
 	if endgame_limit <= 0.0:
 		endgame_limit = ENDGAME_FALLBACK_SEC
+		# #446: assert the alias still equals the single owner, so the two
+		# literals cannot drift apart silently.
+		assert(
+			is_equal_approx(ENDGAME_FALLBACK_SEC, GameState.ENDGAME_FALLBACK_SEC),
+			"ENDGAME_FALLBACK_SEC diverged from GameState.ENDGAME_FALLBACK_SEC",
+		)
 		endgame_source = "fallback"
+		push_warning(
+			"[mission_controller] endgame window: PORT_DECISION 480 s fallback (no KF13 override, ladder, or QG EndgameDuration resolved; map=",
+			map_id,
+			" mission=",
+			mid,
+			")",
+		)
 	GameState.run_time_limit = main_limit
 	GameState.endgame_time_limit = endgame_limit
 	GameState.phase = GameState.PHASE_MAIN
@@ -1408,7 +1603,13 @@ func _apply_level_post_process(env: Environment, pp: Dictionary) -> void:
 		if ks != "BloomIntensity" and ks != "Saturation" and ks != "unbound":
 			unmapped.append(ks)
 	if mapped == 0:
-		print("TAT-2 post_process '", str(pp.get("source_actor", "?")), "' carries only Lumen/UE-only settings (", ", ".join(unmapped), "); nothing Godot-mappable, environment unchanged")
+		print(
+			"TAT-2 post_process '",
+			str(pp.get("source_actor", "?")),
+			"' carries only Lumen/UE-only settings (",
+			", ".join(unmapped),
+			"); nothing Godot-mappable, environment unchanged",
+		)
 
 
 func _map_id_to_sublevels(map_id: String, order: int = 2) -> Array[String]:
@@ -1646,7 +1847,8 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 
 	_apply_den_parchment_emission()
 
-	# Interactive Map Table -> opens ContractTableUI (diegetic HUD prompt, no giant Label3D billboard)
+	# Interactive Map Table -> opens ContractTableUI (diegetic HUD prompt, no giant Label3D
+	# billboard)
 	var desk_area := Area3D.new()
 	desk_area.name = "DenMapTableArea"
 	desk_area.position = desk_pos
@@ -1661,6 +1863,22 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	desk_area.add_child(dcol)
 	# Issue #4: checked-in script (preloaded const), no per-load dynamic compile.
 	desk_area.set_script(DenMapTableAreaScript)
+	# Swarm #16: the authored BP_ToggleableDeskLightA3 fixture at the map
+	# table gets its own toggle Area3D (the map-table Area above is Enter
+	# Match only). Position = authored fixture origin from generated data.
+	var lamp_area := Area3D.new()
+	lamp_area.name = "DenDeskLampArea"
+	lamp_area.position = Vector3(4.1309, 41.1128, 267.502)
+	lamp_area.add_to_group("interactables")
+	lamp_area.set_meta("interaction_point", Vector3(4.011, 41.7004, 267.5435))
+	var lamp_col := CollisionShape3D.new()
+	var lamp_sph := SphereShape3D.new()
+	lamp_sph.radius = 0.9
+	lamp_col.shape = lamp_sph
+	lamp_area.add_child(lamp_col)
+	lamp_area.set_script(DenDeskLampAreaScript)
+	lamp_area.set("mission_ctrl", self)
+	add_child(lamp_area)
 	desk_area.set("mission_ctrl", self)
 	add_child(desk_area)
 
@@ -1672,7 +1890,11 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	var ledger_pos: Vector3 = Vector3(anchor.x + 3.4, floor_y + 0.95, anchor.z + 1.8)
 	if not ledger_positions.is_empty() and ledger_positions[0] is Vector3:
 		ledger_pos = (ledger_positions[0] as Vector3) + Vector3(0.0, 0.12, 0.0)
-	var wisp_node: Node3D = VfxManager.spawn_blue_wisp(self, ledger_pos + Vector3(-0.35, 0.42, -0.15), 0.30)
+	var wisp_node: Node3D = VfxManager.spawn_blue_wisp(
+		self,
+		ledger_pos + Vector3(-0.35, 0.42, -0.15),
+		0.30,
+	)
 	if wisp_node != null:
 		var wisp_light: Node = wisp_node.get_node_or_null("WispLight")
 		if wisp_light is Light3D:
@@ -1716,14 +1938,15 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	_add_den_west_window_blocker(floor_y)
 
 	# Trunk Decoration Pedestal + Gramophone
-	_spawn_thieves_den_props(anchor)
+	_spawn_thieves_den_props(anchor, ue_level_data)
 	# P0.1: the wardrobe shelf gear (knockout grenade + stun truncheon) carries
 	# authored emissive maps (strength 1.5/2.0) that clip white under AGX 1.9.
 	# Tone only those Den display instances down; shared pickup materials are
 	# duplicated and other maps are untouched.
 	_tone_down_den_shelf_gear()
 
-	# Interactive Bureau / Wardrobe -> opens WardrobeUI (diegetic HUD prompt, no giant Label3D billboard)
+	# Interactive Bureau / Wardrobe -> opens WardrobeUI (diegetic HUD prompt, no giant Label3D
+	# billboard)
 	var wardrobe_positions: Array = ue_level_data.get("wardrobe_positions", [])
 	var wardrobe_pos: Vector3 = Vector3(anchor.x - 2.6, floor_y, anchor.z - 2.0)
 	if not wardrobe_positions.is_empty() and wardrobe_positions[0] is Vector3:
@@ -1763,6 +1986,14 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	ward_area.add_child(wcol)
 	ward_area.set_script(DenWardrobeAreaScript)
 	ward_area.set("mission_ctrl", self)
+	# M4 #11: the Area holds only a CollisionShape3D, so the inverted-hull
+	# highlight found no MeshInstance3D descendants and the armoire never
+	# rimmed on approach (A1 00:47-00:55). Point the highlight at the
+	# authored wardrobe meshes (ue_mesh meta, ThievesDenTest_P) instead.
+	ward_area.set_meta("highlight_meshes", [
+		"/Game/Art/Environment/ThievesDen/Stations/SM_ThievesDen_Wardrobe",
+		"/Game/Art/Environment/ThievesDen/Stations/SM_ThievesDen_Wardrobe_Mirror",
+	])
 	add_child(ward_area)
 
 	# IS-2: the den spawn faces the hub. Authored PlayerStart yaw is kept when
@@ -1782,7 +2013,14 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 			var rotated: bool = misalign_deg > 30.0
 			if rotated:
 				player.rotation = Vector3(0.0, atan2(-hub_dir.x, -hub_dir.z), 0.0)
-			print("TAT-2 den spawn hub-facing: misalign_before_deg=", snappedf(misalign_deg, 0.1), " rotated_to_face=", rotated, " table=", _den_map_table_pos)
+			print(
+				"TAT-2 den spawn hub-facing: misalign_before_deg=",
+				snappedf(misalign_deg, 0.1),
+				" rotated_to_face=",
+				rotated,
+				" table=",
+				_den_map_table_pos,
+			)
 
 
 ## L4-13 / W9-P2 B3: the framed west opening is a legacy escape route. The
@@ -1963,6 +2201,11 @@ func _spawn_map_table_miniatures(desk_pos: Vector3) -> void:
 				# Duplicate per token so warm golden emissive highlight toggles
 				# independently while keeping StandardMaterial3D + albedo_texture intact.
 				var inst_mat: Material = tok_mat.duplicate() as Material
+				# M4 #13/#14: kill the white specular splotch at the cursor
+				# (A1 03:12-03:18); the authored diffuse reads warm under the
+				# desk spot without a specular spike.
+				if inst_mat is StandardMaterial3D:
+					(inst_mat as StandardMaterial3D).metallic_specular = 0.0
 				for s: int in range(mesh.get_surface_count()):
 					mi.set_surface_override_material(s, inst_mat if inst_mat != null else tok_mat)
 		mi.position = desk_pos + (item["offset"] as Vector3)
@@ -1998,7 +2241,7 @@ func _add_fallback_map_token(item: Dictionary, desk_pos: Vector3) -> void:
 	mi.set_meta("minis_base", sc)
 	mi.add_to_group("map_table_tokens")
 	add_child(mi)
-	_den_tokens[str(item.get("map_id", "jaspering_hall"))] = mi
+	_den_tokens[str(item.get("map_id", ""))] = mi
 
 
 func _update_map_token_highlights() -> void:
@@ -2038,7 +2281,9 @@ func _update_map_token_highlights() -> void:
 				sm.emission_enabled = active
 				if active:
 					sm.emission = Color(1.0, 0.72, 0.24)
-					sm.emission_energy_multiplier = 1.4
+					# M4 #13/#14: documented 0.85 (KF008 warm rim); 1.4 blew the token
+					# to a white-hot blob under AGX (A1 03:10).
+					sm.emission_energy_multiplier = 0.85
 				else:
 					sm.emission = Color.BLACK
 					sm.emission_energy_multiplier = 0.0
@@ -2052,7 +2297,10 @@ static func is_selectable_den_map(map_id: String) -> bool:
 
 func set_den_selected_map(map_id: String) -> void:
 	if not is_selectable_den_map(map_id):
-		push_warning("[mission_controller] rejecting non-selectable Den map (UE Den map table): ", map_id)
+		push_warning(
+			"[mission_controller] rejecting non-selectable Den map (UE Den map table): ",
+			map_id,
+		)
 		return
 	if _den_selected_map_id == map_id:
 		return
@@ -2090,7 +2338,11 @@ static func den_telescope_facing() -> Vector3:
 ## wins. Returns {} when nothing qualifies (the numbered WindowBorder hatch is
 ## on the south wall, so the Den normally falls through to the measured west
 ## opening).
-static func select_den_window_anchor(telescope_pos: Vector3, windows: Array, facing: Vector3) -> Dictionary:
+static func select_den_window_anchor(
+	telescope_pos: Vector3,
+	windows: Array,
+	facing: Vector3,
+) -> Dictionary:
 	var axis: Vector3 = Vector3(facing.x, 0.0, facing.z)
 	if axis.length() < 0.001:
 		return {}
@@ -2138,7 +2390,16 @@ func _den_window_staging(ue_level_data: Dictionary) -> Dictionary:
 			"outward": facing,
 			"source": "authored-west-opening",
 		}
-	print("TAT-2 Den window staging: source=", picked.get("source", "?"), " anchor=", picked.get("anchor", Vector3.ZERO), " parsed_windows=", parsed.size(), " facing=", facing)
+	print(
+		"TAT-2 Den window staging: source=",
+		picked.get("source", "?"),
+		" anchor=",
+		picked.get("anchor", Vector3.ZERO),
+		" parsed_windows=",
+		parsed.size(),
+		" facing=",
+		facing,
+	)
 	return picked
 
 
@@ -2267,7 +2528,11 @@ func _spawn_den_window_vista(win_pos: Vector3, outward: Vector3) -> void:
 		chunk_mesh.size = Vector3(0.7, 0.7, 0.7)
 		chunk.mesh = chunk_mesh
 		chunk.set_surface_override_material(0, cheese_mat)
-		chunk.position = wedge.position + Vector3(cos(float(c) * TAU / 3.0) * 3.2, 0.8 + 0.5 * float(c), sin(float(c) * TAU / 3.0) * 3.2)
+		chunk.position = wedge.position + Vector3(
+			cos(float(c) * TAU / 3.0) * 3.2,
+			0.8 + 0.5 * float(c),
+			sin(float(c) * TAU / 3.0) * 3.2,
+		)
 		chunk.rotation = Vector3(0.3 * float(c), 0.5 * float(c), 0.2 * float(c))
 		root.add_child(chunk)
 	# On-axis focus: the ray from the scope eye through the window opening
@@ -2317,10 +2582,10 @@ func _ponder_wh(w_frac: float, h_frac: float, depth: float) -> Vector2:
 
 
 func _ponder_hash(ix: int, iy: int) -> float:
-	var n: int = ix * 374761393 + iy * 668265263
-	n = (n ^ (n >> 13)) * 1274126177
+	var n: int = ix * 374_761_393 + iy * 668_265_263
+	n = (n ^ (n >> 13)) * 1_274_126_177
 	n = n ^ (n >> 16)
-	return float(n & 0x7FFFFFFF) / 2147483647.0
+	return float(n & 0x7fffffff) / 2_147_483_647.0
 
 
 func _ponder_vnoise(x: float, y: float) -> float:
@@ -2390,14 +2655,26 @@ func _ponder_glow_texture() -> ImageTexture:
 	var img: Image = Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in range(n):
 		for x in range(n):
-			var d: float = Vector2(float(x), float(y)).distance_to(Vector2(n - 1, n - 1) * 0.5) / (float(n) * 0.5)
+			var d: float = Vector2(
+				float(x),
+				float(y),
+			).distance_to(Vector2(n - 1, n - 1) * 0.5) / (float(n) * 0.5)
 			var a: float = pow(clampf(1.0 - d, 0.0, 1.0), 2.6) * 0.55
 			img.set_pixel(x, y, Color(0.74, 0.87, 0.93, a))
 	_ponder_glow_tex = ImageTexture.create_from_image(img)
 	return _ponder_glow_tex
 
 
-func _ponder_surface_tri(st: SurfaceTool, a: Vector3, ca: Color, b: Vector3, cb: Color, c: Vector3, cc: Color, n: Vector3) -> void:
+func _ponder_surface_tri(
+	st: SurfaceTool,
+	a: Vector3,
+	ca: Color,
+	b: Vector3,
+	cb: Color,
+	c: Vector3,
+	cc: Color,
+	n: Vector3,
+) -> void:
 	st.set_normal(n)
 	st.set_color(ca)
 	st.add_vertex(a)
@@ -2412,7 +2689,16 @@ func _ponder_surface_tri(st: SurfaceTool, a: Vector3, ca: Color, b: Vector3, cb:
 
 ## Godot treats clockwise winding as front-facing; the wheel fan is authored
 ## CCW for readable maths, so emit it reversed.
-func _ponder_surface_tri_cw(st: SurfaceTool, a: Vector3, ca: Color, b: Vector3, cb: Color, c: Vector3, cc: Color, n: Vector3) -> void:
+func _ponder_surface_tri_cw(
+	st: SurfaceTool,
+	a: Vector3,
+	ca: Color,
+	b: Vector3,
+	cb: Color,
+	c: Vector3,
+	cc: Color,
+	n: Vector3,
+) -> void:
 	_ponder_surface_tri(st, a, ca, c, cc, b, cb, n)
 
 
@@ -2471,7 +2757,14 @@ func _ponder_cheese_wheel_mesh(radius: float, thickness: float, mouth_deg: float
 	return st.commit()
 
 
-func _ponder_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+func _ponder_quad(
+	st: SurfaceTool,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	d: Vector3,
+	col: Color,
+) -> void:
 	var n: Vector3 = (b - a).cross(c - a).normalized()
 	var centroid: Vector3 = (a + b + c + d) * 0.25
 	if n.dot(centroid) < 0.0:
@@ -2513,7 +2806,16 @@ func _ponder_cheese_chunk_mesh(size: Vector3) -> ArrayMesh:
 	return st.commit()
 
 
-func _ponder_roof_block(root: Node3D, name: String, mat: Material, nx: float, ny_top: float, w_frac: float, depth: float, ny_base: float = 1.16) -> void:
+func _ponder_roof_block(
+	root: Node3D,
+	name: String,
+	mat: Material,
+	nx: float,
+	ny_top: float,
+	w_frac: float,
+	depth: float,
+	ny_base: float = 1.16,
+) -> void:
 	var wh: Vector2 = _ponder_wh(w_frac, ny_base - ny_top, depth)
 	var box := BoxMesh.new()
 	box.size = Vector3(wh.x, wh.y, 0.35 + depth * 0.03)
@@ -2526,7 +2828,16 @@ func _ponder_roof_block(root: Node3D, name: String, mat: Material, nx: float, ny
 	root.add_child(mi)
 
 
-func _ponder_chimney(root: Node3D, name: String, mat: Material, nx: float, ny_top: float, w_frac: float, ny_bottom: float, depth: float) -> void:
+func _ponder_chimney(
+	root: Node3D,
+	name: String,
+	mat: Material,
+	nx: float,
+	ny_top: float,
+	w_frac: float,
+	ny_bottom: float,
+	depth: float,
+) -> void:
 	var wh: Vector2 = _ponder_wh(w_frac, ny_bottom - ny_top, depth)
 	var box := BoxMesh.new()
 	box.size = Vector3(wh.x, wh.y, 0.30)
@@ -2549,8 +2860,10 @@ func _spawn_ponder_vista() -> void:
 	root.name = "PonderVista"
 	_ponder_cam.add_child(root)
 	_ponder_vista = root
-	# Render only the diorama while pondering: the room/ceiling is layer 1 and
-	# would otherwise occlude the camera-space vista at close range.
+	# PORT_DECISION (M4 #10 fallback): camera-space diorama, only when no
+	# world-space DenWindowVista was staged. Render only the diorama while
+	# pondering: the room/ceiling is layer 1 and would otherwise occlude
+	# the camera-space vista at close range.
 	_ponder_cam.cull_mask = 2
 
 	# Sky card: baked teal gradient + clouds far behind every silhouette.
@@ -2641,14 +2954,32 @@ func _spawn_ponder_vista() -> void:
 	]
 	for i in range(far_row.size()):
 		var fr: Array = far_row[i]
-		_ponder_roof_block(root, "VistaFarRoof%d" % i, sil_far, float(fr[0]), float(fr[1]), float(fr[2]), 22.0, 1.20)
+		_ponder_roof_block(
+			root,
+			"VistaFarRoof%d" % i,
+			sil_far,
+			float(fr[0]),
+			float(fr[1]),
+			float(fr[2]),
+			22.0,
+			1.20,
+		)
 	var far_pots: Array[Array] = [
 		[0.330, 0.666, 0.009], [0.462, 0.658, 0.010], [0.588, 0.650, 0.009],
 		[0.670, 0.648, 0.009], [0.792, 0.662, 0.010], [0.876, 0.652, 0.009],
 	]
 	for i in range(far_pots.size()):
 		var fp: Array = far_pots[i]
-		_ponder_chimney(root, "VistaFarPot%d" % i, sil_far, float(fp[0]), float(fp[1]), float(fp[2]), float(fp[1]) + 0.045, 22.0)
+		_ponder_chimney(
+			root,
+			"VistaFarPot%d" % i,
+			sil_far,
+			float(fp[0]),
+			float(fp[1]),
+			float(fp[2]),
+			float(fp[1]) + 0.045,
+			22.0,
+		)
 
 	# Mid roofline: the long centre roof behind the cheese + its chimneys.
 	_ponder_roof_block(root, "VistaMidRoof0", sil_mid, 0.465, 0.635, 0.260, 15.0, 1.16)
@@ -2721,7 +3052,11 @@ func _spawn_ponder_vista() -> void:
 		chunk.mesh = _ponder_cheese_chunk_mesh(Vector3(wh.x, wh.y, wh.y * 0.9))
 		chunk.set_surface_override_material(0, cheese_mat)
 		chunk.position = _ponder_at(float(cs[0]), float(cs[1]), chunk_depth)
-		chunk.rotation = Vector3(deg_to_rad(-12.0), deg_to_rad(float(cs[4])), deg_to_rad(float(cs[5])))
+		chunk.rotation = Vector3(
+			deg_to_rad(-12.0),
+			deg_to_rad(float(cs[4])),
+			deg_to_rad(float(cs[5])),
+		)
 		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(chunk)
 	for child: Node in root.get_children():
@@ -2759,7 +3094,11 @@ func toggle_telescope_ponder() -> void:
 	var input_ctx: Node = get_node_or_null("/root/InputContext")
 	if _ponder_active:
 		if input_ctx != null and input_ctx.has_method("push_modal"):
-			input_ctx.call("push_modal", TELESCOPE_PONDER_MODAL_ID, telescope_ponder_disabled_actions())
+			input_ctx.call(
+				"push_modal",
+				TELESCOPE_PONDER_MODAL_ID,
+				telescope_ponder_disabled_actions(),
+			)
 		# Kill any walk/sprint momentum still in the body on the same frame the
 		# scope opens. The modal stops new input; this stops the residual slide
 		# so a player who pressed [F] while running cannot carry 0.1-0.5 m into
@@ -2807,14 +3146,36 @@ func toggle_telescope_ponder() -> void:
 				focus = focus_v
 		_ponder_cam.look_at(focus, Vector3.UP)
 		_ponder_cam.current = true
-		_spawn_ponder_vista()
+		# M4 #10: when the world-space DenWindowVista exists (parsed west
+		# window staging succeeded), the authored world stays visible —
+		# the KF017 view is real rooftops + the west-facing BP_CoolThing_C
+		# cheese, not a camera-space diorama. The diorama is now a
+		# fallback only (PORT_DECISION, labelled below).
+		var world_vista_ok: bool = get_node_or_null("DenWindowVista") != null
+		if world_vista_ok:
+			_ponder_cam.cull_mask = 0xfffff
+			if _ponder_vista != null and is_instance_valid(_ponder_vista):
+				_ponder_vista.queue_free()
+				_ponder_vista = null
+				_ponder_cheese = null
+		else:
+			_spawn_ponder_vista()
 		# S05 rooftop wind swell (KF 00:19.6-00:21.9, peaks -39.5 dBFS RMS
 		# = the wind bed trim): opt-in bed, off again on exit.
 		if AudioManager != null and AudioManager.has_method("start_bed"):
 			AudioManager.start_bed("wind")
 		# Log-count proof: exactly one ponder-enter line per F press (the
 		# frame guard above collapses the Area + lookat double dispatch).
-		print("TAT-2 telescope ponder-enter: cam=", _ponder_cam.name, " current=", _ponder_cam.current, " fov=", _ponder_cam.fov, " eye=", _ponder_cam.global_position)
+		print(
+			"TAT-2 telescope ponder-enter: cam=",
+			_ponder_cam.name,
+			" current=",
+			_ponder_cam.current,
+			" fov=",
+			_ponder_cam.fov,
+			" eye=",
+			_ponder_cam.global_position,
+		)
 	else:
 		if _ponder_vista != null and is_instance_valid(_ponder_vista):
 			_ponder_vista.queue_free()
@@ -2822,7 +3183,7 @@ func toggle_telescope_ponder() -> void:
 			_ponder_cheese = null
 		if _ponder_cam != null and is_instance_valid(_ponder_cam):
 			_ponder_cam.current = false
-			_ponder_cam.cull_mask = 0xFFFFF
+			_ponder_cam.cull_mask = 0xfffff
 		if player != null and is_instance_valid(player):
 			var pcam_v: Variant = player.get("cam")
 			if pcam_v is Camera3D and is_instance_valid(pcam_v as Node):
@@ -2845,6 +3206,7 @@ func toggle_telescope_ponder() -> void:
 const DEN_KF10_DESK_SPOT_POS: Vector3 = Vector3(3.6446, 41.803, 267.8289)
 const DEN_KF10_DESK_SPOT_TOL: float = 0.05
 
+
 func _aim_den_desk_spot(table_pos: Vector3) -> void:
 	var best: SpotLight3D = null
 	var best_d: float = DEN_KF10_DESK_SPOT_TOL
@@ -2860,7 +3222,18 @@ func _aim_den_desk_spot(table_pos: Vector3) -> void:
 	best.light_energy = 2.0
 	var aim: Vector3 = table_pos + Vector3(0.0, 0.06, 0.0)
 	best.look_at(aim, Vector3.UP)
-	print("TAT-2 Den KF10 desk spot: energy=", best.light_energy, " pos=", best.global_position, " range=", best.spot_range, " cone=", best.spot_angle, " aimed_at=", aim)
+	print(
+		"TAT-2 Den KF10 desk spot: energy=",
+		best.light_energy,
+		" pos=",
+		best.global_position,
+		" range=",
+		best.spot_range,
+		" cone=",
+		best.spot_angle,
+		" aimed_at=",
+		aim,
+	)
 
 
 ## KF05 safeguard: ColorCorrection runs on the final sRGB frame, so the P1
@@ -2904,14 +3277,20 @@ func _refresh_den_lookat_card(force_push: bool = false) -> void:
 	else:
 		fwd = Vector3.FORWARD
 
-	var card: Dictionary = {"visible": false, "target": "", "title": "", "prompt": "", "bottom_hints": []}
+	var card: Dictionary = {
+		"visible": false,
+		"target": "",
+		"title": "",
+		"prompt": "",
+		"bottom_hints": [],
+	}
 	if _ponder_active:
 		card = {
 			"visible": true,
 			"target": "telescope",
 			"title": UIStringsScript.loc("KILCAIRN SKYLINE"), ## PORT COPY (no authored row)
 			"prompt": UIStringsScript.st_upper("ST_Interactables", "PromptHidingSpotExit", "Exit"),
-			"bottom_hints": [{"key": "F", "label": UIStringsScript.st_upper("ST_Interactables", "PromptHidingSpotExit", "Exit")}],
+			"bottom_hints": [{ "key": "F", "label": UIStringsScript.st_upper("ST_Interactables", "PromptHidingSpotExit", "Exit") }],
 		}
 	else:
 		var to_table: Vector3 = _den_map_table_pos - eye
@@ -2936,15 +3315,24 @@ func _refresh_den_lookat_card(force_push: bool = false) -> void:
 				if perp < best_perp:
 					best_perp = perp
 					best_mid = mid
-			if best_mid != "" and best_mid != _den_selected_map_id and is_selectable_den_map(best_mid):
+			if (best_mid != ""
+					and best_mid != _den_selected_map_id
+					and is_selectable_den_map(best_mid)):
 				# P2 gaze bypass: intentional direct write, not set_den_selected_map
 				# (that setter re-enters _refresh_den_lookat_card; we are inside
 				# it). Highlights converge on _update_map_token_highlights, one path.
 				_den_selected_map_id = best_mid
 				_update_map_token_highlights()
-			var loc_title: String = UIStringsScript.st_upper("ST_ThievesDen", "CityMap.OldManor", "Elway Manor") if _den_selected_map_id == "old_manor" else (
-				UIStringsScript.loc("JASPERING HALL") if _den_selected_map_id == "jaspering_hall" ## PORT COPY (no authored row)
-				else UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall"))
+			var loc_title: String = UIStringsScript.st_upper(
+				"ST_ThievesDen",
+				"CityMap.OldManor",
+				"Elway Manor",
+			) if _den_selected_map_id == "old_manor" else (
+				UIStringsScript.st_upper(
+					"ST_MapTool",
+					"Guildhall.MapName",
+					"Constables' Guildhall",
+				))
 			card = {
 				"visible": true,
 				"target": "map_table",
@@ -2952,11 +3340,38 @@ func _refresh_den_lookat_card(force_push: bool = false) -> void:
 				"title": loc_title,
 				"difficulty": GameState.difficulty_label(),
 				"mode": GameState.active_mission_mode,
-				"prompt": UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission"),
+				"prompt": UIStringsScript.st_text(
+					"ST_ThievesDen",
+					"CityMap.JoinLobby",
+					"Prepare for Mission",
+				),
 				"bottom_hints": [
-					{"key": "H", "label": UIStringsScript.st_template("ST_Screens", "Screen.MissionLobby.Difficulty", "Difficulty: {difficulty}", {"difficulty": GameState.difficulty_label()})},
-					{"key": "R", "label": UIStringsScript.st_template("ST_Screens", "Screen.MissionLobby.Mode", "Mode: {mode}", {"mode": GameState.active_mission_mode})},
-					{"key": "F", "label": UIStringsScript.st_text("ST_ThievesDen", "CityMap.JoinLobby", "Prepare for Mission")},
+					{
+						"key": "H",
+						"label": UIStringsScript.st_template(
+							"ST_Screens",
+							"Screen.MissionLobby.Difficulty",
+							"Difficulty: {difficulty}",
+							{ "difficulty": GameState.difficulty_label() },
+						),
+					},
+					{
+						"key": "R",
+						"label": UIStringsScript.st_template(
+							"ST_Screens",
+							"Screen.MissionLobby.Mode",
+							"Mode: {mode}",
+							{ "mode": GameState.active_mission_mode },
+						),
+					},
+					{
+						"key": "F",
+						"label": UIStringsScript.st_text(
+							"ST_ThievesDen",
+							"CityMap.JoinLobby",
+							"Prepare for Mission",
+						),
+					},
 				],
 			}
 		else:
@@ -2968,8 +3383,12 @@ func _refresh_den_lookat_card(force_push: bool = false) -> void:
 					"visible": true,
 					"target": "telescope",
 					"title": UIStringsScript.loc("TELESCOPE"), ## PORT COPY (no authored row)
-					"prompt": UIStringsScript.st_upper("ST_Interactables", "PromptLookAtHubSecret", "Ponder"),
-					"bottom_hints": [{"key": "F", "label": UIStringsScript.st_upper("ST_Interactables", "PromptLookAtHubSecret", "Ponder")}],
+					"prompt": UIStringsScript.st_upper(
+						"ST_Interactables",
+						"PromptLookAtHubSecret",
+						"Ponder",
+					),
+					"bottom_hints": [{ "key": "F", "label": UIStringsScript.st_upper("ST_Interactables", "PromptLookAtHubSecret", "Ponder") }],
 				}
 
 	var changed: bool = force_push \
@@ -3014,11 +3433,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-func _spawn_thieves_den_props(anchor: Vector3) -> void:
+func _spawn_thieves_den_props(anchor: Vector3, ue_level_data: Dictionary = {}) -> void:
 	var floor_y: float = anchor.y
 	# Trunk Decoration Pedestal -> [F] CHANGE DECORATION
 	# Trunk pedestal is floor-standing: base snaps to floor_y (F1 rule).
+	# M4 #8/#9: the authored major deco areas are
+	# BP_TestDecoArea_Interactable_C_0..3 (ThievesDenTest_P actors); the
+	# loader now exports their mesh positions as deco_positions and the
+	# phonograph mesh as phonograph_positions. Prefer authored data so the
+	# prompt targets the visible trunk/decor stack (KF006/A1 00:47); the
+	# invented anchor offset stays only as a fail-closed fallback.
 	var deco_pos: Vector3 = Vector3(anchor.x - 1.8, floor_y, anchor.z + 1.4)
+	var deco_arr: Array = ue_level_data.get("deco_positions", []) as Array
+	if not deco_arr.is_empty():
+		var authored_deco: Vector3 = deco_arr[0] as Vector3
+		deco_pos = Vector3(authored_deco.x, floor_y, authored_deco.z)
+	var gram_offset: Vector3 = Vector3(-0.55, 0.0, 0.0)
+	var ph_arr: Array = ue_level_data.get("phonograph_positions", []) as Array
+	if not ph_arr.is_empty():
+		var authored_ph: Vector3 = ph_arr[0] as Vector3
+		gram_offset = Vector3(authored_ph.x - deco_pos.x, 0.0, authored_ph.z - deco_pos.z)
+		if gram_offset.length() < 0.05:
+			gram_offset = Vector3(-0.55, 0.0, 0.0)
 	var deco_area := Area3D.new()
 	deco_area.name = "DenDecorationPedestal"
 	deco_area.position = deco_pos
@@ -3040,9 +3476,9 @@ func _spawn_thieves_den_props(anchor: Vector3) -> void:
 	# Gramophone -> [F] TURN ON / [F] TURN OFF
 	var gram_area := Area3D.new()
 	gram_area.name = "DenGramophoneArea"
-	gram_area.position = deco_pos + Vector3(-0.55, 0.0, 0.0)
+	gram_area.position = deco_pos + gram_offset
 	gram_area.add_to_group("interactables")
-	gram_area.set_meta("interaction_point", deco_pos + Vector3(-0.55, 0.8, 0.0))
+	gram_area.set_meta("interaction_point", deco_pos + gram_offset + Vector3(0.0, 0.8, 0.0))
 	var gcol := CollisionShape3D.new()
 	var gsph := SphereShape3D.new()
 	gsph.radius = 1.3
@@ -3128,7 +3564,8 @@ func _is_side_mission_row(mission_id: String) -> bool:
 	var objs_v: Variant = plan.get("objectives", [])
 	if objs_v is Array:
 		for node_v: Variant in (objs_v as Array):
-			if node_v is Dictionary and str((node_v as Dictionary).get("kind", "")) == "loot_amount":
+			if (node_v is Dictionary
+					and str((node_v as Dictionary).get("kind", "")) == "loot_amount"):
 				return true
 	return false
 
@@ -3155,7 +3592,10 @@ func _resolve_deploy_mission_row(map_id: String, row: Dictionary) -> Dictionary:
 
 ## Id-only twin of _resolve_deploy_mission_row for the run clock.
 func _resolve_deploy_mission_id(map_id: String, mission_id: String) -> String:
-	if GameState.free_play or GameState.cleanout_run or mission_id == "" or not _is_side_mission_row(mission_id):
+	if (GameState.free_play
+			or GameState.cleanout_run
+			or mission_id == ""
+			or not _is_side_mission_row(mission_id)):
 		return mission_id
 	var canon: Dictionary = _authored_contract_mission_row(map_id)
 	if canon.is_empty():
@@ -3169,7 +3609,8 @@ func _setup_mission_objectives(map_id: String, _order: int) -> void:
 		GameState.set_mission_objectives([], 0)
 		return
 	var chosen: Dictionary = {}
-	if GameState.active_mission_id != "" and GameData.missions_by_id.has(GameState.active_mission_id):
+	if (GameState.active_mission_id != ""
+			and GameData.missions_by_id.has(GameState.active_mission_id)):
 		var cand: Variant = GameData.missions_by_id.get(GameState.active_mission_id)
 		if cand is Dictionary and str((cand as Dictionary).get("map_id", "")) == map_id:
 			chosen = (cand as Dictionary).duplicate(true)
@@ -3213,13 +3654,26 @@ func _setup_mission_objectives(map_id: String, _order: int) -> void:
 		if kind == "loot_amount" and objective.get("amount", null) != null:
 			goal_val = int(objective.get("amount"))
 		if goal_val <= 0:
-			push_error("[mission_controller] loot_amount objective for mission '", mid, "' has no authored amount; no goal invented")
+			push_error(
+				"[mission_controller] loot_amount objective for mission '",
+				mid,
+				"' has no authored amount; no goal invented",
+			)
 		# The HUD string "Steal 4,000 in loot value" is the shipped reference
 		# text (docs/REFERENCE_BASELINE.md UI3-02); the amount is authored.
-		var label: String = UIStringsScript.loc_template("Steal {Amount} in loot value", {"Amount": GameState.format_thousands(goal_val)}) if goal_val > 0 else str(objective.get("objective_text", ""))
+		var label: String = UIStringsScript.loc_template(
+			"Steal {Amount} in loot value",
+			{ "Amount": GameState.format_thousands(goal_val) },
+		) if goal_val > 0 else str(objective.get("objective_text", ""))
 		if label != "":
 			objs = [
-				{"id": "cleanout_loot", "label": label, "done": false, "current": 0, "target": goal_val},
+				{
+					"id": "cleanout_loot",
+					"label": label,
+					"done": false,
+					"current": 0,
+					"target": goal_val,
+				},
 			]
 	elif kind == "set":
 		var items: Array = objective.get("items", []) as Array
@@ -3227,9 +3681,12 @@ func _setup_mission_objectives(map_id: String, _order: int) -> void:
 		if label == "":
 			label = str(chosen.get("title", ""))
 		var set_target: int = items.size()
-		if objective.get("override_min_number_to_steal", false) == true and objective.get("min_number_to_steal", null) != null:
+		if objective.get(
+			"override_min_number_to_steal",
+			false,
+		) == true and objective.get("min_number_to_steal", null) != null:
 			set_target = maxi(int(objective.get("min_number_to_steal")), 1)
-		objs.append({"id": "set_main", "label": label, "done": false, "current": 0, "target": maxi(set_target, 1)})
+		objs.append({ "id": "set_main", "label": label, "done": false, "current": 0, "target": maxi(set_target, 1) })
 		for i: int in range(items.size()):
 			var item: Dictionary = items[i] as Dictionary
 			objs.append({
@@ -3251,17 +3708,32 @@ func _setup_mission_objectives(map_id: String, _order: int) -> void:
 			target_name = str(chosen.get("title", "Contract Objective"))
 		var target_count: int = 1
 		if kind == "multiple":
-			target_count = maxi(int(objective.get("min_number_to_steal", 0)), (objective.get("items", []) as Array).size())
+			target_count = maxi(
+				int(objective.get("min_number_to_steal", 0)),
+				(objective.get("items", []) as Array).size(),
+			)
 		objs = [
 			# PORT COPY (no authored row): the port's vault objective line.
-			{"id": "vault_main", "label": UIStringsScript.loc("Steal the %s") % target_name, "done": false, "current": 0, "target": maxi(target_count, 1)},
+			{
+				"id": "vault_main",
+				"label": UIStringsScript.loc("Steal the %s") % target_name,
+				"done": false,
+				"current": 0,
+				"target": maxi(target_count, 1),
+			},
 		]
 	else:
 		var target_name: String = str(contract_info.get("quest_item", "")).strip_edges()
 		if target_name == "" or target_name == "Objective" or target_name.begins_with("Loot."):
 			target_name = str(chosen.get("title", "Contract Objective"))
 		objs = [
-			{"id": "vault_main", "label": UIStringsScript.loc("Steal the %s") % target_name, "done": false, "current": 0, "target": 1},
+			{
+				"id": "vault_main",
+				"label": UIStringsScript.loc("Steal the %s") % target_name,
+				"done": false,
+				"current": 0,
+				"target": 1,
+			},
 		]
 	GameState.set_mission_objectives(objs, goal_val)
 
@@ -3274,11 +3746,11 @@ func _active_quest_objective() -> Dictionary:
 		var plan: Dictionary = GameData.get_mission_plan(GameState.active_mission_id)
 		var plan_obj: Dictionary = _plan_objective_for_difficulty(plan)
 		if not plan_obj.is_empty():
-			return {"objective": plan_obj, "plan": plan}
+			return { "objective": plan_obj, "plan": plan }
 	var contract: Dictionary = GameData.get_quest_contract(GameState.active_contract_order)
 	var obj_v: Variant = contract.get("objective", {})
 	if obj_v is Dictionary and not (obj_v as Dictionary).is_empty():
-		return {"objective": GameData.enrich_quest_objective(obj_v as Dictionary), "plan": {}}
+		return { "objective": GameData.enrich_quest_objective(obj_v as Dictionary), "plan": {} }
 	return {}
 
 
@@ -3291,7 +3763,8 @@ func _plan_objective_for_difficulty(plan: Dictionary) -> Dictionary:
 		return {}
 	var objs: Array = objs_v as Array
 	for node_v: Variant in objs:
-		if node_v is Dictionary and int((node_v as Dictionary).get("difficulty", 0)) == GameState.difficulty:
+		if (node_v is Dictionary
+				and int((node_v as Dictionary).get("difficulty", 0)) == GameState.difficulty):
 			return node_v as Dictionary
 	for node_v: Variant in objs:
 		if node_v is Dictionary and int((node_v as Dictionary).get("difficulty", 0)) == 0:
@@ -3373,15 +3846,32 @@ func _spawn_clues(_ue_spawns: Array, _anchor: Vector3) -> void:
 	var requests: Array[Dictionary] = _active_clue_requests()
 	if requests.is_empty():
 		_clue_spawn_records = []
-		print("TAT-2 clues: no active authored clue set for map=", map_id, " mission=", GameState.active_mission_id, " free_play=", GameState.free_play)
+		print(
+			"TAT-2 clues: no active authored clue set for map=",
+			map_id,
+			" mission=",
+			GameState.active_mission_id,
+			" free_play=",
+			GameState.free_play,
+		)
 		return
 	var records: Array[Dictionary] = spawn_clue_requests(requests, map_id, GameState.active_map_seed, _loaded_level_names, _quest_item_spawns)
 	_clue_spawn_records = records
 	for rec: Dictionary in records:
 		var node: Node = rec.get("node", null) as Node
-		if node != null and node.has_signal("clue_collected") and hud != null and hud.has_method("show_clue_toast"):
+		if (node != null
+				and node.has_signal("clue_collected")
+				and hud != null
+				and hud.has_method("show_clue_toast")):
 			node.connect("clue_collected", hud.show_clue_toast)
-	print("TAT-2 clues: spawned=", records.size(), " set(s)=", _request_set_names(requests), " map=", map_id)
+	print(
+		"TAT-2 clues: spawned=",
+		records.size(),
+		" set(s)=",
+		_request_set_names(requests),
+		" map=",
+		map_id,
+	)
 
 
 func _active_clue_requests() -> Array[Dictionary]:
@@ -3400,10 +3890,10 @@ func _active_clue_requests() -> Array[Dictionary]:
 					continue
 				var ntype: String = str(ref.get("node_type", ""))
 				if ntype.ends_with("ClueSetForSpawnNode"):
-					out.append({"set": set_name, "mode": "one", "loot_tag": str(ref.get("loot_tag", "")), "node": str(ref.get("node", ""))})
+					out.append({ "set": set_name, "mode": "one", "loot_tag": str(ref.get("loot_tag", "")), "node": str(ref.get("node", "")) })
 				elif not seen_all.has(set_name):
 					seen_all[set_name] = true
-					out.append({"set": set_name, "mode": "all", "loot_tag": "", "node": str(ref.get("node", ""))})
+					out.append({ "set": set_name, "mode": "all", "loot_tag": "", "node": str(ref.get("node", "")) })
 		return out
 	# Contract deploy: the authored CLS_Contract_NN from the contract row.
 	var set_name: String = ""
@@ -3415,7 +3905,7 @@ func _active_clue_requests() -> Array[Dictionary]:
 		set_name = str(contract.get("clues_name", ""))
 	if set_name == "":
 		return out
-	out.append({"set": set_name, "mode": "all", "loot_tag": "", "node": ""})
+	out.append({ "set": set_name, "mode": "all", "loot_tag": "", "node": "" })
 	return out
 
 
@@ -3439,6 +3929,7 @@ func _request_set_names(requests: Array[Dictionary]) -> String:
 # there. This controller only supplies the mission host/HUD, the live
 # `GameState.thief_id` binding (a Chameleon deploy spawns nothing) and republishes
 # the records as `personal_quest_actors` for QA.
+
 
 var _personal_quest_spawner: Node = null
 
@@ -3477,14 +3968,26 @@ func _sync_personal_actors(spawner: Node) -> void:
 
 ## Spawn a list of clue requests. Public so the headless suite can exercise the
 ## same pass the mission uses without loading a whole level.
-func spawn_clue_requests(requests: Array[Dictionary], map_id: String, seed_value: int, levels: Array = [], quest_items: Array = []) -> Array[Dictionary]:
+func spawn_clue_requests(
+	requests: Array[Dictionary],
+	map_id: String,
+	seed_value: int,
+	levels: Array = [],
+	quest_items: Array = [],
+) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var used_spawners: Dictionary = {}
 	for req: Dictionary in requests:
 		var set_name: String = str(req.get("set", ""))
 		var set_data: Dictionary = GameData.get_clue_set(set_name)
 		if set_data.is_empty():
-			push_error("[mission_controller] clue spawn: unknown clue set '", set_name, "' (map=", map_id, ")")
+			push_error(
+				"[mission_controller] clue spawn: unknown clue set '",
+				set_name,
+				"' (map=",
+				map_id,
+				")",
+			)
 			continue
 		var clues_v: Variant = set_data.get("clues", [])
 		if not (clues_v is Array):
@@ -3498,11 +4001,34 @@ func spawn_clue_requests(requests: Array[Dictionary], map_id: String, seed_value
 		var loot_tag: String = str(req.get("loot_tag", ""))
 		var params: Dictionary = _clue_params_for_loot(loot_tag, quest_items)
 		if str(req.get("mode", "all")) == "one":
-			var picked: Dictionary = _pick_spawnable_clue(set_name, enabled, map_id, levels, seed_value, loot_tag, used_spawners)
+			var picked: Dictionary = _pick_spawnable_clue(
+				set_name,
+				enabled,
+				map_id,
+				levels,
+				seed_value,
+				loot_tag,
+				used_spawners,
+			)
 			if picked.is_empty():
-				push_error("[mission_controller] clue spawn: no readable spawner for set '", set_name, "' node '", str(req.get("node", "")), "' loot_tag '", loot_tag, "' map '", map_id, "'")
+				push_error(
+					"[mission_controller] clue spawn: no readable spawner for set '",
+					set_name,
+					"' node '",
+					str(req.get("node", "")),
+					"' loot_tag '",
+					loot_tag,
+					"' map '",
+					map_id,
+					"'",
+				)
 				continue
-			var rec: Dictionary = _spawn_clue_entry(picked.get("clue", {}) as Dictionary, set_name, picked.get("spawner", {}) as Dictionary, params)
+			var rec: Dictionary = _spawn_clue_entry(
+				picked.get("clue", {}) as Dictionary,
+				set_name,
+				picked.get("spawner", {}) as Dictionary,
+				params,
+			)
 			if not rec.is_empty():
 				out.append(rec)
 			continue
@@ -3512,9 +4038,25 @@ func spawn_clue_requests(requests: Array[Dictionary], map_id: String, seed_value
 				# Authored briefing facts (ObjectiveText/Intro) carry no
 				# placement tag: they are not world readables.
 				continue
-			var spawner: Dictionary = _find_distinct_spawner(map_id, placement, levels, used_spawners, seed_value, set_name, int(clue.get("index", 0)))
+			var spawner: Dictionary = _find_distinct_spawner(
+				map_id,
+				placement,
+				levels,
+				used_spawners,
+				seed_value,
+				set_name,
+				int(clue.get("index", 0)),
+			)
 			if spawner.is_empty():
-				push_error("[mission_controller] clue spawn: no readable spawner for placement tag '", placement, "' set '", set_name, "' map '", map_id, "'")
+				push_error(
+					"[mission_controller] clue spawn: no readable spawner for placement tag '",
+					placement,
+					"' set '",
+					set_name,
+					"' map '",
+					map_id,
+					"'",
+				)
 				continue
 			var rec2: Dictionary = _spawn_clue_entry(clue, set_name, spawner, params)
 			if not rec2.is_empty():
@@ -3524,22 +4066,46 @@ func spawn_clue_requests(requests: Array[Dictionary], map_id: String, seed_value
 
 ## One enabled clue for a ClueSetForSpawnNode, choosing the first authored
 ## entry (seeded order) whose placement tag still has an unused spawner.
-func _pick_spawnable_clue(set_name: String, enabled: Array[Dictionary], map_id: String, levels: Array, seed_value: int, loot_tag: String, used_spawners: Dictionary) -> Dictionary:
+func _pick_spawnable_clue(
+	set_name: String,
+	enabled: Array[Dictionary],
+	map_id: String,
+	levels: Array,
+	seed_value: int,
+	loot_tag: String,
+	used_spawners: Dictionary,
+) -> Dictionary:
 	if enabled.is_empty():
 		return {}
-	var start: int = posmod(LevelLoaderScript._sv_fnv1a("%d|%s|%s" % [seed_value, set_name, loot_tag]), enabled.size())
+	var start: int = posmod(
+		LevelLoaderScript._sv_fnv1a("%d|%s|%s" % [seed_value, set_name, loot_tag]),
+		enabled.size(),
+	)
 	for offset: int in range(enabled.size()):
 		var clue: Dictionary = enabled[(start + offset) % enabled.size()]
 		var placement: String = str(clue.get("placement_tag", ""))
 		if placement == "":
 			continue
-		var spawner: Dictionary = _find_distinct_spawner(map_id, placement, levels, used_spawners, seed_value, set_name, int(clue.get("index", offset)))
+		var spawner: Dictionary = _find_distinct_spawner(
+			map_id,
+			placement,
+			levels,
+			used_spawners,
+			seed_value,
+			set_name,
+			int(clue.get("index", offset)),
+		)
 		if not spawner.is_empty():
-			return {"clue": clue, "spawner": spawner, "key": str(clue.get("index", offset))}
+			return { "clue": clue, "spawner": spawner, "key": str(clue.get("index", offset)) }
 	return {}
 
 
-func _spawn_clue_entry(clue: Dictionary, set_name: String, spawner: Dictionary, params: Dictionary) -> Dictionary:
+func _spawn_clue_entry(
+	clue: Dictionary,
+	set_name: String,
+	spawner: Dictionary,
+	params: Dictionary,
+) -> Dictionary:
 	if spawner.is_empty():
 		return {}
 	var placement: String = str(clue.get("placement_tag", ""))
@@ -3587,7 +4153,11 @@ func _spawn_clue_entry(clue: Dictionary, set_name: String, spawner: Dictionary, 
 ## tools/parse_quests.py resolve_demand: exact, normalised (Common/Locations
 ## removed), namespace alias, then parent prefix. The generated validation
 ## uses the same rules, so a tag accepted there is accepted here.
-func _placement_candidate_tags(map_id: String, placement_tag: String, levels: Array) -> Array[String]:
+func _placement_candidate_tags(
+	map_id: String,
+	placement_tag: String,
+	levels: Array,
+) -> Array[String]:
 	var available: Dictionary = {}
 	for rec: Dictionary in GameData.readable_spawners:
 		if str(rec.get("map_id", "")) != map_id:
@@ -3609,9 +4179,14 @@ func _placement_candidate_tags(map_id: String, placement_tag: String, levels: Ar
 		var tag_norm: Array[String] = _normalise_placement_tag(tag)
 		if tag_norm == demand_norm:
 			same.append(tag)
-		elif tag_norm.size() == demand_norm.size() and tag_norm.size() >= 2 and tag_norm[0] == demand_norm[0] and tag_norm[1] != demand_norm[1] and tag_norm.slice(2) == demand_norm.slice(2):
+		elif (tag_norm.size() == demand_norm.size()
+				and tag_norm.size() >= 2
+				and tag_norm[0] == demand_norm[0]
+				and tag_norm[1] != demand_norm[1]
+				and tag_norm.slice(2) == demand_norm.slice(2)):
 			alias.append(tag)
-		elif demand_norm.size() < tag_norm.size() and tag_norm.slice(0, demand_norm.size()) == demand_norm:
+		elif (demand_norm.size() < tag_norm.size()
+				and tag_norm.slice(0, demand_norm.size()) == demand_norm):
 			prefix.append(tag)
 	for group: Variant in [same, alias, prefix]:
 		var group_tags: Array = group as Array
@@ -3635,7 +4210,15 @@ func _normalise_placement_tag(tag: String) -> Array[String]:
 
 ## Deterministic distinct spawner pick (seed + set/node + clue index). Returns
 ## {} when every candidate is already used.
-func _find_distinct_spawner(map_id: String, placement_tag: String, levels: Array, used: Dictionary, seed_value: int, key: String, index: int) -> Dictionary:
+func _find_distinct_spawner(
+	map_id: String,
+	placement_tag: String,
+	levels: Array,
+	used: Dictionary,
+	seed_value: int,
+	key: String,
+	index: int,
+) -> Dictionary:
 	var tags: Array[String] = _placement_candidate_tags(map_id, placement_tag, levels)
 	if tags.is_empty():
 		return {}
@@ -3645,7 +4228,10 @@ func _find_distinct_spawner(map_id: String, placement_tag: String, levels: Array
 	if pool.is_empty():
 		return {}
 	pool.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _spawner_key(a) < _spawner_key(b))
-	var start: int = posmod(LevelLoaderScript._sv_fnv1a("%d|%s|%d" % [seed_value, key, index]), pool.size())
+	var start: int = posmod(
+		LevelLoaderScript._sv_fnv1a("%d|%s|%d" % [seed_value, key, index]),
+		pool.size(),
+	)
 	for offset: int in range(pool.size()):
 		var rec: Dictionary = pool[(start + offset) % pool.size()]
 		var skey: String = _spawner_key(rec)
@@ -3754,7 +4340,7 @@ func _spawn_yaw_from_basis(basis_arr: Variant) -> Dictionary:
 	var b: Array = basis_arr if (basis_arr is Array) else []
 	if b.size() < 9:
 		push_warning("[mission_controller] spawn yaw: basis array has %d entries (need 9); yaw 0.0 is a fallback, not authored" % b.size())
-		return {"yaw": 0.0, "valid": false}
+		return { "yaw": 0.0, "valid": false }
 	var basis := Basis(
 		Vector3(float(b[0]), float(b[3]), float(b[6])),
 		Vector3(float(b[1]), float(b[4]), float(b[7])),
@@ -3762,18 +4348,19 @@ func _spawn_yaw_from_basis(basis_arr: Variant) -> Dictionary:
 	).orthonormalized()
 	if absf(basis.determinant()) < 0.0001:
 		push_warning("[mission_controller] spawn yaw: degenerate basis (determinant ~0); yaw 0.0 is a fallback, not authored")
-		return {"yaw": 0.0, "valid": false}
+		return { "yaw": 0.0, "valid": false }
 	var fwd: Vector3 = -basis.z
 	if absf(fwd.x) < 0.000001 and absf(fwd.z) < 0.000001:
 		push_warning("[mission_controller] spawn yaw: degenerate forward (straight up/down); yaw 0.0 is a fallback, not authored")
-		return {"yaw": 0.0, "valid": false}
-	return {"yaw": atan2(-fwd.x, -fwd.z), "valid": true}
+		return { "yaw": 0.0, "valid": false }
+	return { "yaw": atan2(-fwd.x, -fwd.z), "valid": true }
 
 
 ## Sane per-axis metre bound for the test-only spawn override. The authored
 ## Guildhall envelope spans < 250 m on every axis, so +/-1000 m rejects a
 ## typo'd magnitude (e.g. 1e6) without constraining any real authored pose.
 const SPAWN_OVERRIDE_ABS_LIMIT_M: float = 1000.0
+
 
 ## Test-only spawn override (`TAT2_SPAWN_OVERRIDE="x,y,z"`, metres).
 ## Returns a Vector3 for a well-formed value, null otherwise (default path).
@@ -3812,7 +4399,11 @@ func _spawn_override_position() -> Variant:
 	return pos
 
 
-func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dictionary = {}) -> void:
+func _spawn_player(
+	ue_spawns: Array,
+	ue_spawn_transforms: Array = [],
+	stats: Dictionary = {},
+) -> void:
 	player = ThiefScript.new()
 	player.light_probe = light_probe
 	player.level_ctrl = self
@@ -3829,7 +4420,13 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 		# is never a played-route claim and the default path is unchanged.
 		spawn = (override_pos as Vector3) + Vector3(0, 1.0, 0)
 		fallback_spawn_source = "override"
-		print("TAT-2 spawn override: raw=", override_pos, " pos=", spawn, " source=TAT2_SPAWN_OVERRIDE")
+		print(
+			"TAT-2 spawn override: raw=",
+			override_pos,
+			" pos=",
+			spawn,
+			" source=TAT2_SPAWN_OVERRIDE",
+		)
 	elif not ue_spawn_transforms.is_empty():
 		if w3d != null:
 			var phys_t: PhysicsDirectSpaceState3D = w3d.direct_space_state
@@ -3847,10 +4444,15 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 			var linked_with_floor: int = 0
 			var first_linked_name: String = ""
 			for t_var: Variant in ue_spawn_transforms:
-				if not (t_var is Dictionary) or not bool((t_var as Dictionary).get("safe_room_linked", false)):
+				if (not (t_var is Dictionary)
+						or not bool((t_var as Dictionary).get("safe_room_linked", false))):
 					continue
 				var ltp: Vector3 = (t_var as Dictionary).get("pos", Vector3.ZERO)
-				var lqt: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ltp + Vector3(0, 1.0, 0), ltp + Vector3(0, -6.0, 0), 1)
+				var lqt: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+					ltp + Vector3(0, 1.0, 0),
+					ltp + Vector3(0, -6.0, 0),
+					1,
+				)
 				if not phys_t.intersect_ray(lqt).is_empty():
 					linked_with_floor += 1
 					if chosen_transform == null:
@@ -3866,7 +4468,8 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 				if not (t_var is Dictionary):
 					continue
 				var named_room: String = str((t_var as Dictionary).get("safe_room", ""))
-				if named_room != "" and not bool((t_var as Dictionary).get("safe_room_linked", false)):
+				if (named_room != ""
+						and not bool((t_var as Dictionary).get("safe_room_linked", false))):
 					push_warning("[mission_controller] SafeRoom link is one-way (start->room): spawn '%s' names '%s' but no safe-room actor names it; not linked" % [
 						str((t_var as Dictionary).get("name", "")), named_room])
 			# The legacy first-with-floor start is still the mission's contract
@@ -3876,7 +4479,11 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 			for t_var: Variant in ue_spawn_transforms:
 				if t_var is Dictionary:
 					var tp: Vector3 = (t_var as Dictionary).get("pos", Vector3.ZERO)
-					var qt: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(tp + Vector3(0, 1.0, 0), tp + Vector3(0, -6.0, 0), 1)
+					var qt: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+						tp + Vector3(0, 1.0, 0),
+						tp + Vector3(0, -6.0, 0),
+						1,
+					)
 					var hitt: Dictionary = phys_t.intersect_ray(qt)
 					if not hitt.is_empty():
 						legacy_transform = t_var
@@ -3912,7 +4519,11 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 				for cand: Variant in ue_spawns:
 					if cand is Vector3:
 						var cp: Vector3 = cand as Vector3
-						var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(cp + Vector3(0, 1.0, 0), cp + Vector3(0, -6.0, 0), 1)
+						var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+							cp + Vector3(0, 1.0, 0),
+							cp + Vector3(0, -6.0, 0),
+							1,
+						)
 						var hit: Dictionary = phys.intersect_ray(q)
 						if not hit.is_empty():
 							grounded = cand
@@ -3975,10 +4586,24 @@ func _spawn_player(ue_spawns: Array, ue_spawn_transforms: Array = [], stats: Dic
 	# Lane C3 (suite 133): the HUD safe-room marker follows the authored
 	# safe-room link and nothing else; unlinked spawns explicitly clear it.
 	if hud != null and hud.has_method("set_safe_room_linked"):
-		hud.call("set_safe_room_linked", not (override_pos is Vector3) and chosen_transform is Dictionary and bool((chosen_transform as Dictionary).get("safe_room_linked", false)))
+		hud.call(
+			"set_safe_room_linked",
+			not (override_pos is Vector3) and chosen_transform is Dictionary and bool((chosen_transform as Dictionary).get("safe_room_linked", false)),
+		)
 	if have_yaw:
 		player.rotation = Vector3(0.0, spawn_yaw, 0.0)
-	print("TAT-2 player spawn: source=", fallback_spawn_source, " pos=", spawn, " yaw=", (spawn_yaw if have_yaw else "legacy"), " headroom_clear=", fallback_spawn_headroom_clear, " forward_clear=", fallback_spawn_forward_clear)
+	print(
+		"TAT-2 player spawn: source=",
+		fallback_spawn_source,
+		" pos=",
+		spawn,
+		" yaw=",
+		(spawn_yaw if have_yaw else "legacy"),
+		" headroom_clear=",
+		fallback_spawn_headroom_clear,
+		" forward_clear=",
+		fallback_spawn_forward_clear,
+	)
 	player.downed_started.connect(_on_player_downed_started)
 	player.downed.connect(_on_player_downed)
 	add_child(player)
@@ -4017,29 +4642,29 @@ func _marker_fallback_spawn(stats: Dictionary, w3d: World3D) -> Dictionary:
 	var candidates: Array = []
 	for m_var in majors:
 		if m_var is Dictionary and (m_var as Dictionary).get("pos", null) is Vector3:
-			candidates.append({"pos": (m_var as Dictionary).get("pos", null), "source": "major_loot"})
+			candidates.append({ "pos": (m_var as Dictionary).get("pos", null), "source": "major_loot" })
 	if candidates.is_empty():
 		for l_var in loots:
 			if l_var is Vector3:
-				candidates.append({"pos": l_var, "source": "major_loot"})
+				candidates.append({ "pos": l_var, "source": "major_loot" })
 	var macc := Vector3.ZERO
 	var mn := 0
 	for e_var in minors:
 		if e_var is Dictionary and (e_var as Dictionary).get("pos", null) is Vector3:
 			var mp: Vector3 = (e_var as Dictionary).get("pos", null)
-			candidates.append({"pos": mp, "source": "minor_loot"})
+			candidates.append({ "pos": mp, "source": "minor_loot" })
 			macc += mp
 			mn += 1
 	if mn > 0:
-		candidates.append({"pos": macc / float(mn), "source": "minor_centroid"})
+		candidates.append({ "pos": macc / float(mn), "source": "minor_centroid" })
 	for g_var in guards:
 		if g_var is Dictionary and (g_var as Dictionary).get("pos", null) is Vector3:
-			candidates.append({"pos": (g_var as Dictionary).get("pos", null), "source": "guard"})
+			candidates.append({ "pos": (g_var as Dictionary).get("pos", null), "source": "guard" })
 		elif g_var is Vector3:
-			candidates.append({"pos": g_var, "source": "guard"})
+			candidates.append({ "pos": g_var, "source": "guard" })
 	for x_var in escapes:
 		if x_var is Vector3:
-			candidates.append({"pos": x_var, "source": "escape"})
+			candidates.append({ "pos": x_var, "source": "escape" })
 	if candidates.is_empty() or w3d == null:
 		return {}
 	var face: Variant = _loot_centroid(stats)
@@ -4049,24 +4674,56 @@ func _marker_fallback_spawn(stats: Dictionary, w3d: World3D) -> Dictionary:
 	for c_var in candidates:
 		var c: Dictionary = c_var as Dictionary
 		var cp: Vector3 = c["pos"] as Vector3
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(cp + Vector3(0, 30, 0), cp + Vector3(0, -120, 0), 1)
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			cp + Vector3(0, 30, 0),
+			cp + Vector3(0, -120, 0),
+			1,
+		)
 		var hit: Dictionary = phys.intersect_ray(q)
 		if hit.is_empty() or not (hit.get("position", null) is Vector3):
 			continue
 		var ground: Vector3 = (hit.get("position", null) as Vector3) + Vector3(0, 0.2, 0)
 		if floor_only.is_empty():
-			floor_only = {"pos": ground, "source": str(c["source"]), "face": face, "headroom": false, "forward": false}
+			floor_only = {
+				"pos": ground,
+				"source": str(c["source"]),
+				"face": face,
+				"headroom": false,
+				"forward": false,
+			}
 		if not _fallback_spawn_has_headroom(phys, ground):
 			continue
 		if headroom_only.is_empty():
-			headroom_only = {"pos": ground, "source": str(c["source"]), "face": face, "headroom": true, "forward": false}
+			headroom_only = {
+				"pos": ground,
+				"source": str(c["source"]),
+				"face": face,
+				"headroom": true,
+				"forward": false,
+			}
 		if _fallback_spawn_has_forward_clearance(phys, ground, face):
-			return {"pos": ground, "source": str(c["source"]), "face": face, "headroom": true, "forward": true}
+			return {
+				"pos": ground,
+				"source": str(c["source"]),
+				"face": face,
+				"headroom": true,
+				"forward": true,
+			}
 	if not headroom_only.is_empty():
-		print("TAT-2 fallback_no_forward_clearance: no headroom-clear candidate had 1.5 m forward clearance; using headroom-only ", str(headroom_only["source"]), " pos=", headroom_only["pos"])
+		print(
+			"TAT-2 fallback_no_forward_clearance: no headroom-clear candidate had 1.5 m forward clearance; using headroom-only ",
+			str(headroom_only["source"]),
+			" pos=",
+			headroom_only["pos"],
+		)
 		return headroom_only
 	if not floor_only.is_empty():
-		print("TAT-2 fallback_no_headroom: no candidate passed the headroom check; using floor-only ", str(floor_only["source"]), " pos=", floor_only["pos"])
+		print(
+			"TAT-2 fallback_no_headroom: no candidate passed the headroom check; using floor-only ",
+			str(floor_only["source"]),
+			" pos=",
+			floor_only["pos"],
+		)
 		return floor_only
 	return {}
 
@@ -4077,7 +4734,11 @@ func _marker_fallback_spawn(stats: Dictionary, w3d: World3D) -> Dictionary:
 ## must not overlap geometry. Fail-closed: any hit or overlap rejects.
 func _fallback_spawn_has_headroom(phys: PhysicsDirectSpaceState3D, ground: Vector3) -> bool:
 	var up_from: Vector3 = ground + Vector3(0, 0.3, 0)
-	var uq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(up_from, up_from + Vector3(0, 2.2, 0), 1)
+	var uq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		up_from,
+		up_from + Vector3(0, 2.2, 0),
+		1,
+	)
 	uq.hit_back_faces = true
 	if not phys.intersect_ray(uq).is_empty():
 		return false
@@ -4098,7 +4759,11 @@ func _fallback_spawn_has_headroom(phys: PhysicsDirectSpaceState3D, ground: Vecto
 ## roof desktop rays hit 10-13 m ahead of Old Manor's major-loot point —
 ## passes. No centroid or a degenerate (straight-down) direction passes since
 ## there is nothing to face. Fail-closed on a hit that carries no position.
-func _fallback_spawn_has_forward_clearance(phys: PhysicsDirectSpaceState3D, ground: Vector3, target: Variant) -> bool:
+func _fallback_spawn_has_forward_clearance(
+	phys: PhysicsDirectSpaceState3D,
+	ground: Vector3,
+	target: Variant,
+) -> bool:
 	if not (target is Vector3):
 		return true
 	var dir: Vector3 = (target as Vector3) - ground
@@ -4106,7 +4771,11 @@ func _fallback_spawn_has_forward_clearance(phys: PhysicsDirectSpaceState3D, grou
 	if dir.length() < 0.05:
 		return true
 	var from: Vector3 = ground + Vector3(0, 1.0, 0)
-	var fq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * 3.0, 1)
+	var fq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from,
+		from + dir.normalized() * 3.0,
+		1,
+	)
 	var hit: Dictionary = phys.intersect_ray(fq)
 	if hit.is_empty():
 		return true
@@ -4233,10 +4902,10 @@ func _standable_ground_pose(phys: PhysicsDirectSpaceState3D, pos: Vector3) -> Ve
 ## ok=true and the +0.15 clearance: suite 55a's synthetic square relies on it.
 func _ground_position(pos: Vector3, offset_y: float = 0.15) -> Dictionary:
 	if not is_inside_tree():
-		return {"ok": true, "pos": pos + Vector3(0.0, offset_y, 0.0), "hit_y": pos.y}
+		return { "ok": true, "pos": pos + Vector3(0.0, offset_y, 0.0), "hit_y": pos.y }
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
-		return {"ok": true, "pos": pos + Vector3(0.0, offset_y, 0.0), "hit_y": pos.y}
+		return { "ok": true, "pos": pos + Vector3(0.0, offset_y, 0.0), "hit_y": pos.y }
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		pos + Vector3(0.0, GUARD_GROUND_UP_M, 0.0),
 		pos - Vector3(0.0, GUARD_GROUND_DOWN_M, 0.0), 1)
@@ -4245,8 +4914,12 @@ func _ground_position(pos: Vector3, offset_y: float = 0.15) -> Dictionary:
 		var hp: Variant = hit.get("position", null)
 		if hp is Vector3:
 			var floor_pos: Vector3 = hp as Vector3
-			return {"ok": true, "pos": floor_pos + Vector3(0.0, offset_y, 0.0), "hit_y": floor_pos.y}
-	return {"ok": false, "pos": pos + Vector3(0.0, 0.5, 0.0), "hit_y": NAN}
+			return {
+				"ok": true,
+				"pos": floor_pos + Vector3(0.0, offset_y, 0.0),
+				"hit_y": floor_pos.y,
+			}
+	return { "ok": false, "pos": pos + Vector3(0.0, 0.5, 0.0), "hit_y": NAN }
 
 
 ## P2 ground loot/civilians: marker positions are authored points on the floor
@@ -4268,11 +4941,20 @@ const DROPPED_LOOT_CLEARANCE_M: float = 0.35
 const DROPPED_LOOT_GROUND_RAY_UP_M: float = 0.8
 
 
-func _ground_spawn_node(node: Node3D, marker: Vector3, clearance: float = SPAWN_GROUND_CLEARANCE, ray_up: float = 2.0) -> void:
+func _ground_spawn_node(
+	node: Node3D,
+	marker: Vector3,
+	clearance: float = SPAWN_GROUND_CLEARANCE,
+	ray_up: float = 2.0,
+) -> void:
 	var bottom: float = _spawned_mesh_bottom(node)
 	var w3d: World3D = get_world_3d()
 	if w3d != null:
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(marker + Vector3(0.0, ray_up, 0.0), marker + Vector3(0.0, -6.0, 0.0), 1)
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			marker + Vector3(0.0, ray_up, 0.0),
+			marker + Vector3(0.0, -6.0, 0.0),
+			1,
+		)
 		var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
 			var hp: Variant = hit.get("position", null)
@@ -4306,24 +4988,60 @@ func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 			primary_id = "key_manor"
 			primary_name = UIStringsScript.loc("Elway Manor Key")
 	return [
-		{"id": primary_id, "name": primary_name, "kind": "key", "value": 150, "mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_ManorKey.glb"},
-		{"id": "key_vault", "name": UIStringsScript.loc("Vault Key"), "kind": "key", "value": 120, "mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_LockedRoomKey.glb"},
-		{"id": "key_vault", "name": UIStringsScript.loc("Vault Key"), "kind": "key", "value": 180, "mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_SecretChestKey.glb"},
-		{"id": "key_vault", "name": UIStringsScript.loc("Vault Key"), "kind": "key", "value": 90, "mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_SmallChestKey.glb"},
+		{
+			"id": primary_id,
+			"name": primary_name,
+			"kind": "key",
+			"value": 150,
+			"mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_ManorKey.glb",
+		},
+		{
+			"id": "key_vault",
+			"name": UIStringsScript.loc("Vault Key"),
+			"kind": "key",
+			"value": 120,
+			"mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_LockedRoomKey.glb",
+		},
+		{
+			"id": "key_vault",
+			"name": UIStringsScript.loc("Vault Key"),
+			"kind": "key",
+			"value": 180,
+			"mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_SecretChestKey.glb",
+		},
+		{
+			"id": "key_vault",
+			"name": UIStringsScript.loc("Vault Key"),
+			"kind": "key",
+			"value": 90,
+			"mesh_path": "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_SmallChestKey.glb",
+		},
 	]
 
 
+## PORT_DECISION (#434, measured 2026-12-08): 4 Novice / 6 Thief / 8 Master
+## Thief concurrent guards. There is **no authored concurrency cap** in the
+## shipped data: Guildhall carries 116 BP_MissionSpawner_Character_C markers,
+## every one with SpawnCollisionHandlingMethod=AlwaysSpawn, difficulty encoded
+## in their Layers (e.g. "Security_Basement_Kitchen_A" vs
+## "Security_Basement_Kitchen_A_Easy"), and neither TATSpawnerComponent nor the
+## spawner CDO carries a count/limit/active field. So this number is port
+## tuning, retained until a live Contract 02 capture settles the real count;
+## do not describe it as authored. Eligibility below IS authored (10-120 m
+## anchor band + guard SpawnBucket), and the Novice pool is 113 of the 116
+## markers (3 are gated by SV_Security_SecondFloorC / Difficulty.MasterThief).
+const GUARD_LIMIT_NOVICE: int = 4
+const GUARD_LIMIT_THIEF: int = 6
+const GUARD_LIMIT_MASTER_THIEF: int = 8
+
+
 func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) -> void:
-	# PORT_DECISION: 4 Novice / 6 Thief / 8 Master Thief. The shipped game has
-	# no authored per-difficulty guard count in the extracted tables; this is
-	# retained tuning until the live Contract 02 capture (PARITY_APPROX) and
-	# must not be described as authored.
-	var limit: int = 6
+	var limit: int = GUARD_LIMIT_THIEF
 	match GameState.difficulty:
 		GameState.Difficulty.NOVICE:
-			limit = 4
+			limit = GUARD_LIMIT_NOVICE
 		GameState.Difficulty.MASTER_THIEF:
-			limit = 8
+			limit = GUARD_LIMIT_MASTER_THIEF
 	# P0a authored eligibility: 10-120 m from the anchor and a guard SpawnBucket
 	# (StandardGuards_*, PrivateSecurity_*, KeyHolder). Hauntstable, civilians and
 	# SmartObject posts never enter the pool. The loader hands us full records;
@@ -4369,7 +5087,8 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			continue
 		if legacy_position:
 			var legacy_dist: float = marker.distance_to(anchor)
-			if legacy_dist <= GuardPlacementScript.SPAWN_MIN_M or legacy_dist >= GuardPlacementScript.SPAWN_MAX_M:
+			if (legacy_dist <= GuardPlacementScript.SPAWN_MIN_M
+					or legacy_dist >= GuardPlacementScript.SPAWN_MAX_M):
 				continue
 		elif not GuardPlacementScript.eligible_spawn(marker, bucket, anchor):
 			continue
@@ -4405,7 +5124,11 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			"spawn_bucket": str(elig.get("spawn_bucket", "")),
 			"spawn_layers": (elig.get("spawn_layers", []) as Array).duplicate(),
 		}
-		if not ok or not GuardPlacementScript.ground_delta_ok(marker.y, grounded.y, GUARD_GROUND_SKIP_M):
+		if not ok or not GuardPlacementScript.ground_delta_ok(
+			marker.y,
+			grounded.y,
+			GUARD_GROUND_SKIP_M,
+		):
 			var reason: String = "no floor hit" if not ok else ("floor %.2f m from marker" % delta_y)
 			push_warning("[mission_controller] guard spawn skipped marker (%.2f, %.2f, %.2f): %s" % [
 				marker.x, marker.y, marker.z, reason,
@@ -4428,10 +5151,42 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 		backfilled = fill
 	if plan.is_empty():
 		plan = [
-			{"marker": anchor + Vector3(12, 0, 0), "grounded": null, "hit_y": NAN, "order": 0, "name": "", "spawn_bucket": "", "spawn_layers": []},
-			{"marker": anchor + Vector3(-12, 0, -10), "grounded": null, "hit_y": NAN, "order": 1, "name": "", "spawn_bucket": "", "spawn_layers": []},
-			{"marker": anchor + Vector3(0, 0, -18), "grounded": null, "hit_y": NAN, "order": 2, "name": "", "spawn_bucket": "", "spawn_layers": []},
-			{"marker": anchor + Vector3(16, 0, -16), "grounded": null, "hit_y": NAN, "order": 3, "name": "", "spawn_bucket": "", "spawn_layers": []},
+			{
+				"marker": anchor + Vector3(12, 0, 0),
+				"grounded": null,
+				"hit_y": NAN,
+				"order": 0,
+				"name": "",
+				"spawn_bucket": "",
+				"spawn_layers": [],
+			},
+			{
+				"marker": anchor + Vector3(-12, 0, -10),
+				"grounded": null,
+				"hit_y": NAN,
+				"order": 1,
+				"name": "",
+				"spawn_bucket": "",
+				"spawn_layers": [],
+			},
+			{
+				"marker": anchor + Vector3(0, 0, -18),
+				"grounded": null,
+				"hit_y": NAN,
+				"order": 2,
+				"name": "",
+				"spawn_bucket": "",
+				"spawn_layers": [],
+			},
+			{
+				"marker": anchor + Vector3(16, 0, -16),
+				"grounded": null,
+				"hit_y": NAN,
+				"order": 3,
+				"name": "",
+				"spawn_bucket": "",
+				"spawn_layers": [],
+			},
 		]
 	print("TAT-2 guard spawn: selection=parity_approx_layer_bucket eligible=%d prepared=%d skipped=%d selected=%d from_prepared=%d backfilled=%d" % [
 		eligible.size(), prepared.size(), skipped.size(), plan.size(),
@@ -4547,8 +5302,16 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 					union.end.x, union.end.y, union.end.z,
 				]
 			var ray_from: Vector3 = g.global_position + Vector3(0.0, 0.10, 0.0)
-			var down: Dictionary = _diag_ray(ray_from, ray_from + Vector3(0.0, -6.0, 0.0), grounded_pos.y)
-			var up: Dictionary = _diag_ray(ray_from, ray_from + Vector3(0.0, 6.0, 0.0), grounded_pos.y)
+			var down: Dictionary = _diag_ray(
+				ray_from,
+				ray_from + Vector3(0.0, -6.0, 0.0),
+				grounded_pos.y,
+			)
+			var up: Dictionary = _diag_ray(
+				ray_from,
+				ray_from + Vector3(0.0, 6.0, 0.0),
+				grounded_pos.y,
+			)
 			var floor_from: Vector3 = pos + Vector3(0.0, 0.05, 0.0)
 			var flr: Dictionary = _diag_ray(floor_from, floor_from + Vector3(0.0, -4.0, 0.0), pos.y)
 			var floor_text: String = "floor=(-,-,-)"
@@ -4567,7 +5330,9 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 				var sp: Array = sp_v as Array
 				if sp.size() < 3:
 					continue
-				if absf(float(sp[0]) - pos.x) <= 0.01 and absf(float(sp[1]) - pos.y) <= 0.01 and absf(float(sp[2]) - pos.z) <= 0.01:
+				if (absf(float(sp[0]) - pos.x) <= 0.01
+						and absf(float(sp[1]) - pos.y) <= 0.01
+						and absf(float(sp[2]) - pos.z) <= 0.01):
 					src_name = str(se.get("name", ""))
 					src_class = str(se.get("class", ""))
 					break
@@ -4589,17 +5354,17 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 ## caller is inside the env-gated block in _spawn_guards().
 func _diag_ray(origin: Vector3, target: Vector3, ref_y: float) -> Dictionary:
 	if not is_inside_tree():
-		return {"hit": 0, "text": "hit=0"}
+		return { "hit": 0, "text": "hit=0" }
 	var w3d: World3D = get_world_3d()
 	if w3d == null:
-		return {"hit": 0, "text": "hit=0"}
+		return { "hit": 0, "text": "hit=0" }
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, target, 1)
 	var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 	if hit.is_empty():
-		return {"hit": 0, "text": "hit=0"}
+		return { "hit": 0, "text": "hit=0" }
 	var hp_v: Variant = hit.get("position", null)
 	if not (hp_v is Vector3):
-		return {"hit": 0, "text": "hit=0"}
+		return { "hit": 0, "text": "hit=0" }
 	var hp: Vector3 = hp_v as Vector3
 	var col_name: String = "-"
 	var parent_name: String = "-"
@@ -4629,7 +5394,7 @@ func _diag_ray(origin: Vector3, target: Vector3, ref_y: float) -> Dictionary:
 	var text: String = "hit=1 pos=(%.3f,%.3f,%.3f) collider=%s parent=%s meta_ue_mesh=%s meta_key=%s dy=%.2f" % [
 		hp.x, hp.y, hp.z, col_name, parent_name, meta_val, meta_key, hp.y - ref_y,
 	]
-	return {"hit": 1, "pos": hp, "text": text}
+	return { "hit": 1, "pos": hp, "text": text }
 
 
 ## Index of the authored APatrolPath to give a guard spawned at `pos`, or -1.
@@ -4687,7 +5452,11 @@ func _patrol_point_position(point: Dictionary) -> Vector3:
 	var pos_v: Variant = point.get("pos", null)
 	if not (pos_v is Array) or (pos_v as Array).size() < 3:
 		return Vector3(INF, INF, INF)
-	return Vector3(float((pos_v as Array)[0]), float((pos_v as Array)[1]), float((pos_v as Array)[2]))
+	return Vector3(
+		float((pos_v as Array)[0]),
+		float((pos_v as Array)[1]),
+		float((pos_v as Array)[2]),
+	)
 
 
 ## Copies APatrolPath points onto the guard: positions (authored y kept; the
@@ -4744,17 +5513,24 @@ func _spawn_loot_and_quest(stats: Dictionary, anchor: Vector3) -> void:
 		# loot_spawns as minor entries (keeps old counts on such maps).
 		for p in stats.get("loot_spawns", []):
 			if p is Vector3:
-				minor.append({"pos": p, "rotation": Vector3.ZERO, "class": "BP_MissionSpawner_MinorLoot_C", "source_file": ""})
+				minor.append({ "pos": p, "rotation": Vector3.ZERO, "class": "BP_MissionSpawner_MinorLoot_C", "source_file": "" })
 	if minor.is_empty() and major.is_empty():
 		# Maps with no markers at all keep six hand-placed fallback positions.
 		for off in [Vector3(4, 0.8, -6), Vector3(-6, 0.8, -8), Vector3(10, 0.8, -14), Vector3(-10, 0.8, -16), Vector3(0, 0.8, -22), Vector3(8, 0.8, 4)]:
-			minor.append({"pos": anchor + (off as Vector3), "rotation": Vector3.ZERO, "class": "BP_MissionSpawner_MinorLoot_C", "source_file": ""})
+			minor.append({ "pos": anchor + (off as Vector3), "rotation": Vector3.ZERO, "class": "BP_MissionSpawner_MinorLoot_C", "source_file": "" })
 	var mid: String = str(_active_mission_row.get("id", ""))
 	_spawn_loot_entries(minor, "minor")
 	_spawn_loot_entries(major, "major")
 	var quest_count: int = _spawn_quest_items()
 	if quest_count > 0:
-		print("TAT-2 quest items: spawned=", quest_count, " mission=", mid, " free_play=", GameState.free_play)
+		print(
+			"TAT-2 quest items: spawned=",
+			quest_count,
+			" mission=",
+			mid,
+			" free_play=",
+			GameState.free_play,
+		)
 
 
 ## Authored quest-item pass: the mission plan (free play) or contract row
@@ -4777,7 +5553,12 @@ func _spawn_quest_items() -> int:
 
 ## Public quest-item spawn pass used by the mission and the headless suite.
 ## Returns one record per spawned actor (node, authored item, spawner, facts).
-func spawn_authored_quest_items(objective: Dictionary, map_id: String, seed_value: int, levels: Array = []) -> Array[Dictionary]:
+func spawn_authored_quest_items(
+	objective: Dictionary,
+	map_id: String,
+	seed_value: int,
+	levels: Array = [],
+) -> Array[Dictionary]:
 	_load_loot_tables()
 	var out: Array[Dictionary] = []
 	var items_v: Variant = objective.get("items", [])
@@ -4799,16 +5580,54 @@ func spawn_authored_quest_items(objective: Dictionary, map_id: String, seed_valu
 		if item.get("number_to_spawn", null) != null:
 			count = maxi(int(item.get("number_to_spawn")), 1)
 		if location_tag == "" or location_tag == "None":
-			push_error("[mission_controller] quest item spawn: no authored QuestLocation for loot tag '", loot_tag, "' mission '", GameState.active_mission_id, "' map '", map_id, "'")
+			push_error(
+				"[mission_controller] quest item spawn: no authored QuestLocation for loot tag '",
+				loot_tag,
+				"' mission '",
+				GameState.active_mission_id,
+				"' map '",
+				map_id,
+				"'",
+			)
 			continue
 		var candidates: Array[Dictionary] = GameData.get_quest_spawners(map_id, location_tag, levels)
 		if candidates.is_empty():
-			push_error("[mission_controller] quest item spawn: no BP_QuestSpawner_Item_C for tag '", location_tag, "' loot '", loot_tag, "' mission '", GameState.active_mission_id, "' map '", map_id, "'")
+			push_error(
+				"[mission_controller] quest item spawn: no BP_QuestSpawner_Item_C for tag '",
+				location_tag,
+				"' loot '",
+				loot_tag,
+				"' mission '",
+				GameState.active_mission_id,
+				"' map '",
+				map_id,
+				"'",
+			)
 			continue
 		for n: int in range(count):
-			var spawner: Dictionary = _find_distinct_quest_spawner(candidates, used_spawners, seed_value, loot_tag, item_index * 8 + n)
+			var spawner: Dictionary = _find_distinct_quest_spawner(
+				candidates,
+				used_spawners,
+				seed_value,
+				loot_tag,
+				item_index * 8 + n,
+			)
 			if spawner.is_empty():
-				push_error("[mission_controller] quest item spawn: only ", n, " distinct spawner(s) for tag '", location_tag, "' loot '", loot_tag, "' mission '", GameState.active_mission_id, "' map '", map_id, "' (requested ", count, ")")
+				push_error(
+					"[mission_controller] quest item spawn: only ",
+					n,
+					" distinct spawner(s) for tag '",
+					location_tag,
+					"' loot '",
+					loot_tag,
+					"' mission '",
+					GameState.active_mission_id,
+					"' map '",
+					map_id,
+					"' (requested ",
+					count,
+					")",
+				)
 				break
 			var objective_id: String = "set_item_%d" % item_index if kind == "set" else "vault_main"
 			var rec: Dictionary = _spawn_quest_loot_at(spawner, item, objective_id, item_index)
@@ -4817,10 +5636,19 @@ func spawn_authored_quest_items(objective: Dictionary, map_id: String, seed_valu
 	return out
 
 
-func _find_distinct_quest_spawner(candidates: Array[Dictionary], used: Dictionary, seed_value: int, loot_tag: String, index: int) -> Dictionary:
+func _find_distinct_quest_spawner(
+	candidates: Array[Dictionary],
+	used: Dictionary,
+	seed_value: int,
+	loot_tag: String,
+	index: int,
+) -> Dictionary:
 	var pool: Array[Dictionary] = candidates.duplicate()
 	pool.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _spawner_key(a) < _spawner_key(b))
-	var start: int = posmod(LevelLoaderScript._sv_fnv1a("%d|%s|%d" % [seed_value, loot_tag, index]), pool.size())
+	var start: int = posmod(
+		LevelLoaderScript._sv_fnv1a("%d|%s|%d" % [seed_value, loot_tag, index]),
+		pool.size(),
+	)
 	for offset: int in range(pool.size()):
 		var rec: Dictionary = pool[(start + offset) % pool.size()]
 		var key: String = _spawner_key(rec)
@@ -4831,7 +5659,12 @@ func _find_distinct_quest_spawner(candidates: Array[Dictionary], used: Dictionar
 	return {}
 
 
-func _spawn_quest_loot_at(spawner: Dictionary, item: Dictionary, objective_id: String, item_index: int) -> Dictionary:
+func _spawn_quest_loot_at(
+	spawner: Dictionary,
+	item: Dictionary,
+	objective_id: String,
+	item_index: int,
+) -> Dictionary:
 	var display_name: String = str(item.get("display_name", ""))
 	var loot_tag: String = str(item.get("loot_tag", ""))
 	var actor_class: String = str(item.get("actor_class", ""))
@@ -4846,7 +5679,13 @@ func _spawn_quest_loot_at(spawner: Dictionary, item: Dictionary, objective_id: S
 	if qactor_v is Dictionary:
 		q.mesh_path = str((qactor_v as Dictionary).get("mesh_res", ""))
 	elif actor_class != "":
-		push_error("[mission_controller] quest item spawn: authored actor class '", actor_class, "' has no mesh row in loot_actors.json (item '", display_name, "')")
+		push_error(
+			"[mission_controller] quest item spawn: authored actor class '",
+			actor_class,
+			"' has no mesh row in loot_actors.json (item '",
+			display_name,
+			"')",
+		)
 	q.set("authored_actor_class", actor_class)
 	q.set("clue_location_text", str(spawner.get("clue_location_text", "")))
 	q.set("objective_id", objective_id)
@@ -4957,7 +5796,7 @@ func _load_loot_tables() -> void:
 	if not loot_tables.is_empty():
 		return
 	loot_tables = {
-		"buckets": {"minor": {"classes": []}, "major": {"classes": []}},
+		"buckets": { "minor": { "classes": [] }, "major": { "classes": [] } },
 		"actors": {},
 		"quest_actors": {},
 		"tag_to_actor": {},
@@ -4993,7 +5832,13 @@ func _audit_loot_economy() -> void:
 		if lv != null:
 			total += int(lv)
 	if total < GameState.loot_goal:
-		push_error("[mission_controller] loot economy shortfall: spawned value ", total, " < loot_goal ", GameState.loot_goal, " (UE loot_actors.json vs unified goal)")
+		push_error(
+			"[mission_controller] loot economy shortfall: spawned value ",
+			total,
+			" < loot_goal ",
+			GameState.loot_goal,
+			" (UE loot_actors.json vs unified goal)",
+		)
 	else:
 		print("TAT-2 loot economy: ", total, " >= loot_goal ", GameState.loot_goal)
 
@@ -5017,7 +5862,10 @@ func _spawn_loot_containers(stats: Dictionary) -> void:
 		# without a GC overlay return empty arrays and the container stays a
 		# trigger-only node exactly as before.
 		if level_loader != null and level_loader.has_method("gc_visuals_for"):
-			var gcv: Dictionary = level_loader.call("gc_visuals_for", str(e.get("owner", ""))) as Dictionary
+			var gcv: Dictionary = level_loader.call(
+				"gc_visuals_for",
+				str(e.get("owner", "")),
+			) as Dictionary
 			var leaves: Array = gcv.get("leaves", []) as Array
 			var broken_layers: Array = gcv.get("broken", []) as Array
 			if not leaves.is_empty() or not broken_layers.is_empty():
@@ -5122,7 +5970,10 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 			"leaves": [{
 				"mesh": leaf_mesh,
 				"rel_pos": rec.get("leaf_rel_pos", [-1.22, 0.0, 0.0]),
-				"rel_basis": rec.get("leaf_rel_basis", [-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0]),
+				"rel_basis": rec.get(
+					"leaf_rel_basis",
+					[-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0],
+				),
 				"rel_scale": rec.get("leaf_rel_scale", [1.0, 0.8925, 1.0]),
 			}],
 		}
@@ -5175,7 +6026,13 @@ func _spawn_foyer_lockdown(layer: Node) -> void:
 	var beam: Node = layer.call("get_device", FOYER_BEAM_ID) as Node
 	foyer_alarm_eye = layer.call("get_device", FOYER_ALARM_ID) as Node
 	if foyer_ward == null or beam == null:
-		push_warning("[mission_controller] foyer lockdown: authored ward/beam missing (ward=", foyer_ward != null, " beam=", beam != null, ")")
+		push_warning(
+			"[mission_controller] foyer lockdown: authored ward/beam missing (ward=",
+			foyer_ward != null,
+			" beam=",
+			beam != null,
+			")",
+		)
 		return
 	var count_v: Variant = layer.get("ward_shards_adopted")
 	foyer_lockdown_shards = int(count_v) if count_v != null else 0
@@ -5196,7 +6053,18 @@ func _spawn_foyer_lockdown(layer: Node) -> void:
 		beam.connect("beam_triggered", Callable(self, "_on_foyer_beam_triggered"))
 	if vine.has_signal("shattered"):
 		vine.connect("shattered", Callable(self, "_on_foyer_vine_shattered"), CONNECT_DEFERRED)
-	print("P1_WARD_LOCKDOWN wired ward=", FOYER_WARD_ID.get_file(), " beam=", FOYER_BEAM_ID.get_file(), " alarm=", FOYER_ALARM_ID.get_file(), " shards=", foyer_lockdown_shards, " vine=", FOYER_VINE_POS)
+	print(
+		"P1_WARD_LOCKDOWN wired ward=",
+		FOYER_WARD_ID.get_file(),
+		" beam=",
+		FOYER_BEAM_ID.get_file(),
+		" alarm=",
+		FOYER_ALARM_ID.get_file(),
+		" shards=",
+		foyer_lockdown_shards,
+		" vine=",
+		FOYER_VINE_POS,
+	)
 
 
 func _on_foyer_beam_triggered(_source: Node) -> void:
@@ -5208,7 +6076,13 @@ func _on_foyer_beam_triggered(_source: Node) -> void:
 		foyer_ward.call("activate_from", self)
 	if hud != null and hud.has_method("set_status_icon"):
 		hud.call("set_status_icon", "jaw_trap", FOYER_STATUS_ICON_SECONDS)
-	print("P1_WARD_SEALED ward=", foyer_ward != null, " vine=", foyer_vine_lock != null and bool(foyer_vine_lock.get("active")), " status_icon=jaw_trap")
+	print(
+		"P1_WARD_SEALED ward=",
+		foyer_ward != null,
+		" vine=",
+		foyer_vine_lock != null and bool(foyer_vine_lock.get("active")),
+		" status_icon=jaw_trap",
+	)
 
 
 ## One-shot completion: the alarm first (its authored action graph re-activates
@@ -5228,7 +6102,13 @@ func _complete_foyer_lockdown_break() -> void:
 		AudioManager.call("start_music", "guard_alerted")
 	if hud != null and hud.has_method("set_status_icon"):
 		hud.call("set_status_icon", "jaw_trap", FOYER_STATUS_ICON_SECONDS)
-	print("P1_WARD_SHATTER alarm=", foyer_alarm_eye != null, " crimson_spot=", foyer_alarm_eye != null and foyer_alarm_eye.has_node("CrimsonAlarmSpot"), " sting=guard_alerted")
+	print(
+		"P1_WARD_SHATTER alarm=",
+		foyer_alarm_eye != null,
+		" crimson_spot=",
+		foyer_alarm_eye != null and foyer_alarm_eye.has_node("CrimsonAlarmSpot"),
+		" sting=guard_alerted",
+	)
 
 
 func _on_foyer_vine_shattered(_source: Node) -> void:
@@ -5269,17 +6149,20 @@ func _ground_escape_position(raw: Vector3, world_override: World3D = null) -> Di
 		w3d = get_world_3d()
 	if w3d == null:
 		push_warning("[mission_controller] escape grounding without a world; keeping authored marker (UE escape path)")
-		return {"position": raw, "grounded": false}
+		return { "position": raw, "grounded": false }
 	var phys: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	var hit: Dictionary = phys.intersect_ray(PhysicsRayQueryParameters3D.create(raw + Vector3(0.0, 8.0, 0.0), raw + Vector3(0.0, -30.0, 0.0), 1))
 	if hit.is_empty():
-		push_warning("[mission_controller] escape marker has no floor below; keeping authored pos (UE escape marker): ", raw)
-		return {"position": raw, "grounded": false}
+		push_warning(
+			"[mission_controller] escape marker has no floor below; keeping authored pos (UE escape marker): ",
+			raw,
+		)
+		return { "position": raw, "grounded": false }
 	var hp: Variant = hit.get("position", null)
 	if hp is Vector3:
-		return {"position": (hp as Vector3) + Vector3(0.0, 0.15, 0.0), "grounded": true}
+		return { "position": (hp as Vector3) + Vector3(0.0, 0.15, 0.0), "grounded": true }
 	push_warning("[mission_controller] escape raycast hit without a position; keeping authored marker (UE escape path)")
-	return {"position": raw, "grounded": false}
+	return { "position": raw, "grounded": false }
 
 
 ## W7E: spawn ALL authored BP_EscapePoint markers for the map, not just the
@@ -5372,7 +6255,7 @@ func _load_spawner_tables() -> void:
 	var data: Variant = JSON.parse_string(f.get_as_text())
 	if not (data is Dictionary):
 		return
-	var by_kind: Dictionary = {"throwable": [], "ammo": [], "health": []}
+	var by_kind: Dictionary = { "throwable": [], "ammo": [], "health": [] }
 	for e_var in (data as Dictionary).get("buckets", []):
 		if not (e_var is Dictionary):
 			continue
@@ -5387,11 +6270,32 @@ func _load_spawner_tables() -> void:
 
 func _spawn_spawner_content(stats: Dictionary) -> void:
 	_load_spawner_tables()
-	var n_throw := _spawn_pickups(stats.get("throwable_spawns", []), WorldPickupScript.Kind.THROWABLE, spawner_meshes.get("throwable", []))
-	var n_ammo := _spawn_pickups(stats.get("ammo_spawns", []), WorldPickupScript.Kind.AMMO, spawner_meshes.get("ammo", []))
-	var n_hp := _spawn_pickups(stats.get("health_spawns", []), WorldPickupScript.Kind.HEALTH, spawner_meshes.get("health", []))
+	var n_throw := _spawn_pickups(
+		stats.get("throwable_spawns", []),
+		WorldPickupScript.Kind.THROWABLE,
+		spawner_meshes.get("throwable", []),
+	)
+	var n_ammo := _spawn_pickups(
+		stats.get("ammo_spawns", []),
+		WorldPickupScript.Kind.AMMO,
+		spawner_meshes.get("ammo", []),
+	)
+	var n_hp := _spawn_pickups(
+		stats.get("health_spawns", []),
+		WorldPickupScript.Kind.HEALTH,
+		spawner_meshes.get("health", []),
+	)
 	var n_civ := _spawn_civilians(stats.get("civilian_spawns", []))
-	print("TAT-2 spawners: throwable=", n_throw, " ammo=", n_ammo, " health=", n_hp, " civilian=", n_civ)
+	print(
+		"TAT-2 spawners: throwable=",
+		n_throw,
+		" ammo=",
+		n_ammo,
+		" health=",
+		n_hp,
+		" civilian=",
+		n_civ,
+	)
 
 
 func _spawn_pickups(spawns: Array, kind: int, meshes: Array) -> int:
@@ -5403,8 +6307,11 @@ func _spawn_pickups(spawns: Array, kind: int, meshes: Array) -> int:
 			continue
 		var p := WorldPickupScript.new()
 		p.setup(kind, str(meshes[count % meshes.size()]))
-		p.position = (pos_var as Vector3) + Vector3(0.0, 0.35, 0.0)
+		p.position = pos_var as Vector3
 		add_child(p)
+		# Swarm #33: pickups ground like civilians/loot (mesh-bottom aware)
+		# instead of a fixed +0.35 m hover that floats small bottles.
+		_ground_spawn_node(p, pos_var as Vector3)
 		count += 1
 	return count
 
@@ -5442,11 +6349,17 @@ func spawn_smoke(pos: Vector3, ttl: float = SMOKE_TTL) -> void:
 	# the same 25.0 (thrown_bottle IMPACT path, thief fallback path); any other
 	# TTL fails loud so the two can never drift silently.
 	if absf(ttl - SMOKE_TTL) > 0.001:
-		push_error("[mission_controller] non-standard smoke TTL ", ttl, "; expected SMOKE_TTL ", SMOKE_TTL, " (gameplay/visual parity)")
+		push_error(
+			"[mission_controller] non-standard smoke TTL ",
+			ttl,
+			"; expected SMOKE_TTL ",
+			SMOKE_TTL,
+			" (gameplay/visual parity)",
+		)
 		assert(false, "smoke TTL drift vs SMOKE_TTL")
 	VfxManager.spawn_smoke_cloud(self, pos, SMOKE_HALF_EXTENTS, SMOKE_TTL)
 	var half: Vector3 = SMOKE_HALF_EXTENTS
-	smokes.append({"min": pos - half, "max": pos + half, "ttl": SMOKE_TTL})
+	smokes.append({ "min": pos - half, "max": pos + half, "ttl": SMOKE_TTL })
 
 
 func is_blocked_by_smoke(a: Vector3, b: Vector3) -> bool:
@@ -5495,7 +6408,8 @@ func _process(delta: float) -> void:
 				_letter_grace_sec = maxf(0.0, _letter_grace_sec - delta)
 			else:
 				GameState.elapsed_sec += delta
-				if GameState.run_time_limit > 0.0 and GameState.elapsed_sec >= GameState.run_time_limit:
+				if (GameState.run_time_limit > 0.0
+						and GameState.elapsed_sec >= GameState.run_time_limit):
 					_on_time_expired()
 					return
 			# Safety net for completions that fired before _ready connected the
@@ -5507,7 +6421,8 @@ func _process(delta: float) -> void:
 		elif GameState.phase == GameState.PHASE_ENDGAME:
 			_letter_grace_sec = 0.0
 			GameState.endgame_elapsed += delta
-			if GameState.endgame_time_limit > 0.0 and GameState.endgame_elapsed >= GameState.endgame_time_limit:
+			if (GameState.endgame_time_limit > 0.0
+					and GameState.endgame_elapsed >= GameState.endgame_time_limit):
 				_on_door_collapsed()
 				return
 			# R10: the authored 240 s BP_EscapePoint open cycle is not the
@@ -5531,6 +6446,14 @@ func _process(delta: float) -> void:
 		if rain_node != null:
 			WeatherVisuals.snap_rain_to(rain_node, player)
 			WeatherVisuals.update_rain_occlusion(rain_node, player)
+		if lens_rain_node != null and player != null and is_instance_valid(player):
+			# Swarm #61 (lens half): no screen drops under a ceiling. The
+			# room probe already exists for sound carry; reuse it here.
+			var _indoors_now: bool = WeatherProfile.map_is_indoor(GameState.active_map_id)
+			if not _indoors_now and player is Node3D and is_inside_tree():
+				var _sp: PhysicsDirectSpaceState3D = (player as Node3D).get_world_3d().direct_space_state
+				_indoors_now = WeatherProfile.is_indoors_at(_sp, (player as Node3D).global_position)
+			WeatherVisuals.set_lens_rain_visible(lens_rain_node, _indoors_now)
 
 
 ## Steam 5 s arming (SF-01, KF053-KF055): the `[X] [HOLD] RESPAWN` window opens
@@ -5645,7 +6568,14 @@ func _start_endgame(reason: String = "") -> bool:
 	# Lane B2 (#335): endgame objective-complete toast alongside portal
 	# activation. Batch 1's revert toast (QuestObjectiveUncomplete) is untouched.
 	if hud != null and hud.has_method("show_stacked_toast"):
-		hud.call("show_stacked_toast", UIStringsScript.st_text("ST_Toasts", "QuestObjectiveComplete", "Quest objective is complete! (for now)"))
+		hud.call(
+			"show_stacked_toast",
+			UIStringsScript.st_text(
+				"ST_Toasts",
+				"QuestObjectiveComplete",
+				"Quest objective is complete! (for now)",
+			),
+		)
 	return true
 
 
@@ -5732,7 +6662,12 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 		_payout_applied = true
 		var bank_result: Dictionary = SaveSystem.bank_payout(payout)
 		if not bool(bank_result.get("persisted", true)):
-			push_error("[mission_controller] payout not persisted for match ", str(payout.get("match_id", "")), ": ", str(bank_result.get("write_error", "")))
+			push_error(
+				"[mission_controller] payout not persisted for match ",
+				str(payout.get("match_id", "")),
+				": ",
+				str(bank_result.get("write_error", "")),
+			)
 		# Mirror the BANKED record (bank_payout stamps applied/banked), not the
 		# pre-bank dict: a reader must never see applied=false on a banked run.
 		var banked_record: Dictionary = SaveSystem.get_last_match()
@@ -5755,7 +6690,13 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 		# Campaign credit requires mission success (review U4): objectives_done gates the
 		# contract row + mission/contract XP inside record_contract_complete; the D2
 		# escaped-but-unsuccessful axis below is unchanged.
-		SaveSystem.record_contract_complete(GameState.active_contract_order, final_score, not GameState.ever_spotted, -1.0, objectives_done)
+		SaveSystem.record_contract_complete(
+			GameState.active_contract_order,
+			final_score,
+			not GameState.ever_spotted,
+			-1.0,
+			objectives_done,
+		)
 		GameState.state = "victory" if objectives_done else "escaped"
 		_begin_escape_spectate()
 	else:
@@ -5781,7 +6722,9 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 	# Host/solo-coop broadcast. Solo is not a host (is_host() requires is_coop),
 	# and a client can never broadcast because broadcast_run_resolved rejects a
 	# non-host caller.
-	if NetManager != null and NetManager.has_method("broadcast_run_resolved") and NetManager.is_host():
+	if (NetManager != null
+			and NetManager.has_method("broadcast_run_resolved")
+			and NetManager.is_host()):
 		NetManager.broadcast_run_resolved(outcome, GameState.last_payout)
 
 
@@ -5808,7 +6751,10 @@ func spectate_active() -> bool:
 func cycle_spectate(dir: int) -> int:
 	for g_v: Node in _escape_gates:
 		var g: Node = g_v as Node
-		if g != null and is_instance_valid(g) and bool(g.get("spectate_active")) and g.has_method("cycle_spectate"):
+		if (g != null
+				and is_instance_valid(g)
+				and bool(g.get("spectate_active"))
+				and g.has_method("cycle_spectate")):
 			return int(g.call("cycle_spectate", dir))
 	return -1
 
@@ -5853,8 +6799,6 @@ func _on_player_downed_started(seconds: float) -> void:
 ## silent, as does a guard-caused downing with nobody hunting (no invented
 ## attribution). PORT_DECISION: the nearest hunting guard voices it.
 const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
-
-
 ## RE-N-08 thin wrapper: capture keeps only the stashed value, no reward, and
 ## is now guarded exactly like every other failure path.
 ##
@@ -5866,13 +6810,14 @@ const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
 ## fails on timeout / door collapse; `_finish_run("capture")` stays available
 ## for those explicit failure paths. PORT_DECISION: hold duration.
 const RESPAWN_COUNTDOWN_S: float = 5.0 ## Steam `Time Until Respawn: 0:04..0:00` (S18/S22).
-const RESPAWN_HOLD_S: float = 0.8 ## Hold-to-respawn press duration (no authored value proven).
+const RESPAWN_HOLD_S: float = 2.0 ## Authored GA_RespawnRitual_SafeRoom.HoldDuration (swarm #45).
 const SAFE_ROOM_CLEAR_RADIUS_M: float = 8.0 ## Enemy-disperse check radius around the safe-room spawn.
 ## H-H20: the 8 m check must not reach through a wall or down a storey. Guards
 ## on a different floor are never an "enemy inside the safe room" (KF068).
 const SAFE_ROOM_SAME_FLOOR_M: float = 2.0
 const GUARD_SAFE_ROOM_EYE_M: float = 1.4
 const RESPAWN_SPAWN_CHEST_M: float = 1.0
+
 var _respawn_pending: bool = false
 var _respawn_hold_t: float = 0.0
 var _safe_room_silhouette_guards: Array[Node] = []
@@ -5891,6 +6836,8 @@ var _last_ko_toasts: Array[String] = []
 var knockout_gloat_attempts: int = 0
 ## Test seam: -1 = live guard scan, 0 = force clear, 1 = force blocked.
 var respawn_block_override: int = -1
+
+
 func _on_player_downed() -> void:
 	# The gloat is voiced by `_enter_respawn_loop` when the 5 s window arms
 	# (H-M21); this 0 s fallback only opens the loop if the 5 s arming never
@@ -5920,7 +6867,11 @@ func _enter_respawn_loop() -> void:
 	_spawn_dropped_loot(dropped, ko_pos)
 	_respawn_pending = true
 	_respawn_hold_t = 0.0
-	_last_ko_toasts = _knockout_toast_lines(player_name, dropped, bool(result.get("reverted", false)))
+	_last_ko_toasts = _knockout_toast_lines(
+		player_name,
+		dropped,
+		bool(result.get("reverted", false)),
+	)
 	if hud != null:
 		# The 0:04..0:00 readout is owned by hud._process / set_downed_display;
 		# arming the prompt must not hide it (H-M21).
@@ -5947,7 +6898,11 @@ func debug_knockout_for_test() -> Dictionary:
 
 ## Steam KO toast lines (SF-01, KF053/KF100), recorded for the headless seam.
 ## The objective line is appended only when the drop actually re-opened one.
-func _knockout_toast_lines(player_name: String, dropped: Array, quest_reverted: bool) -> Array[String]:
+func _knockout_toast_lines(
+	player_name: String,
+	dropped: Array,
+	quest_reverted: bool,
+) -> Array[String]:
 	var lines: Array[String] = [UIToastScript.knocked_out_text(player_name)]
 	for entry_v: Variant in dropped:
 		if entry_v is Dictionary:
@@ -5995,7 +6950,12 @@ func _is_guard_blocking_safe_room(gn: Node, center: Vector3, w3d: World3D) -> bo
 				exclude.append((gn as CollisionObject3D).get_rid())
 			if player is CollisionObject3D:
 				exclude.append((player as CollisionObject3D).get_rid())
-			var sight: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1, exclude)
+			var sight: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				from_pos,
+				to_pos,
+				1,
+				exclude,
+			)
 			if not w3d.direct_space_state.intersect_ray(sight).is_empty():
 				return false
 	return true
@@ -6090,7 +7050,10 @@ func try_respawn() -> bool:
 		if hud.has_method("set_respawn_prompt"):
 			hud.call("set_respawn_prompt", false, false)
 		if hud.has_method("show_stacked_toast"):
-			hud.call("show_stacked_toast", UIToastScript.respawned_text(GameState.player_display_name()))
+			hud.call(
+				"show_stacked_toast",
+				UIToastScript.respawned_text(GameState.player_display_name()),
+			)
 		elif hud.has_method("show_toast"):
 			hud.call("show_toast", UIToastScript.respawned_text(GameState.player_display_name()))
 	return true
@@ -6141,7 +7104,11 @@ func _nearest_clear_dropped_loot_slot(ko_pos: Vector3, base: Vector3) -> Vector3
 	var radius: float = DROPPED_LOOT_SEARCH_STEP_M
 	while radius <= DROPPED_LOOT_SEARCH_RADIUS_M + 0.001:
 		for d2: Vector2 in dirs:
-			var candidate: Vector3 = Vector3(ko_pos.x + d2.x * radius, ko_pos.y, ko_pos.z + d2.y * radius)
+			var candidate: Vector3 = Vector3(
+				ko_pos.x + d2.x * radius,
+				ko_pos.y,
+				ko_pos.z + d2.y * radius,
+			)
 			if _dropped_loot_xz_clear(candidate):
 				return candidate
 		radius += DROPPED_LOOT_SEARCH_STEP_M
@@ -6186,7 +7153,10 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 		item.set("requires_hold_take", bool(entry.get("requires_hold_take", false)))
 		item.set("fact_source", str(entry.get("fact_source", "loot")))
 		var fact_params_v: Variant = entry.get("fact_params", {})
-		item.set("fact_params", (fact_params_v as Dictionary).duplicate(true) if fact_params_v is Dictionary else {})
+		item.set(
+			"fact_params",
+			(fact_params_v as Dictionary).duplicate(true) if fact_params_v is Dictionary else {},
+		)
 		var spawn_fact_ids: Array[String] = []
 		var fact_ids_v: Variant = entry.get("fact_ids", [])
 		if fact_ids_v is Array:
@@ -6204,7 +7174,11 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 		var found: bool = false
 		for scale_v: Variant in [1.0, 0.66, 0.33, 0.0]:
 			var scale: float = float(scale_v)
-			var candidate: Vector3 = Vector3(ko_pos.x + base.x * scale, ko_pos.y, ko_pos.z + base.z * scale)
+			var candidate: Vector3 = Vector3(
+				ko_pos.x + base.x * scale,
+				ko_pos.y,
+				ko_pos.z + base.z * scale,
+			)
 			if _dropped_loot_xz_clear(candidate):
 				slot = candidate
 				found = true
@@ -6291,7 +7265,10 @@ func _exit_tree() -> void:
 	# stop is "hide so no capture can start"; free() is what releases the atlas.
 	if _den_reflection_probe != null and is_instance_valid(_den_reflection_probe):
 		if ClassDB.class_has_integer_constant("ReflectionProbe", "UPDATE_NEVER"):
-			_den_reflection_probe.set("update_mode", ClassDB.class_get_integer_constant("ReflectionProbe", "UPDATE_NEVER"))
+			_den_reflection_probe.set(
+				"update_mode",
+				ClassDB.class_get_integer_constant("ReflectionProbe", "UPDATE_NEVER"),
+			)
 		else:
 			_den_reflection_probe.visible = false
 		if _den_reflection_probe.get_parent() != null:

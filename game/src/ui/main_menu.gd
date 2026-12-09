@@ -12,31 +12,55 @@ const PerfProfile := preload("res://src/core/perf_profile.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const TutorialUIScript := preload("res://src/ui/tutorial_ui.gd")
-
+const LoadingScreenScript := preload("res://src/ui/loading_screen.gd")
 const STARTSCREEN_GUARD_GLB: String = "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview.glb"
 const STARTSCREEN_GUARD_UE_MESH: String = "/Game/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview"
-
 ## The startscreen authors its own rain layer (NiagaraActor_8 / NS_Rain_BC in
 ## BeautifulCorner_Startscreen_P) independent of the lobby weather preset, so
 ## the shared mission rain builder runs at full intensity. The Niagara spawn
 ## scalar itself is not recoverable from the cooked actor; APPROXIMATE.
 const MENU_RAIN_INTENSITY: float = 1.0
-
 ## Title wordmark crop inside T_TaT_Logo_Primary_White.png (2048x2048).
 ## The authored glyphs occupy x 19..2030, y 389..1657; the rest is transparent
 ## padding. Keep the crop here so a re-exported texture can be re-fitted
 ## without hunting for the bbox again.
 const STARTSCREEN_LOGO_REGION: Rect2 = Rect2(19, 389, 2012, 1269)
+## M3 #1 (KF001 @1920x1080, bright-ink measure): the authored wordmark spans
+## x 1330..1789 (459px = 23.9% of width) rows y 304..586, and the menu button
+## text column sits x 1331..1455. The ink width is 459/2012 = 22.8% of a
+## viewport-filling Logo rect, so at 1920 the Logo rect must be ~2012px wide
+## (brush 960x960 centred in the authored box upstream, then scaled) for the
+## glyphs to read at reference size. The old fixed 317x200 minimum rendered
+## the wordmark at ~1/6 reference width, squashing the two headline rows into
+## the "THICKAS" overlap. Size the Logo off the viewport instead.
 const STARTSCREEN_LOGO_MIN_SIZE: Vector2 = Vector2(317, 200)
-
+## KF001 menu column (16:9 reference): right edge inset 131px (6.8% of width),
+## column left edge at the wordmark left 1330 (69.3%). At 4:3/720p the same
+## fractions keep the column on-screen.
+const STARTSCREEN_MENU_RIGHT_INSET_FRAC: float = 0.068
+const STARTSCREEN_MENU_LEFT_FRAC: float = 0.693
+## Wordmark ink height as a fraction of the Logo rect height (1269/2048 of the
+## source sheet after the crop is removed = full rect), so logo_h below is the
+## rect height that yields the KF001 ink band (283px @1080 = 26.2% of height).
+const STARTSCREEN_LOGO_H_FRAC: float = 0.262
 ## Authored CineCameraActor_0 from MainMenu.json:
 ## RelativeLocation (-1271.964, 1460.8873, 45.659775) cm -> Godot metres
-## RelativeRotation Pitch +13.8 deg, Yaw -46.335075 deg; FieldOfView 76.758446 (16:9) -> vFOV 48.03 deg.
+## RelativeRotation Pitch +13.8 deg, Yaw -46.335075 deg; FieldOfView 76.758446 (16:9) -> vFOV 48.03
+## deg.
 const STARTSCREEN_CAM_EYE: Vector3 = Vector3(-12.7196, 0.4566, 14.6089)
 const STARTSCREEN_CAM_FWD: Vector3 = Vector3(0.67051, 0.238533, -0.702509)
 const STARTSCREEN_CAM_FOCUS_M: float = 17.03233
 const STARTSCREEN_CAM_VFOV: float = 48.03
 const STARTSCREEN_CAM_PITCH_DEG: float = 13.8
+## T1-03-E: Left-corner trim specular fix (KF01 shopfront scrollwork).
+## The authored trim metals (SM_Trim_SmB_*/MI_Trim*) resolve through the shared
+## PBR path with Godot's default specular reflectance (0.5), which blows out
+## the pale-gold scrollwork in the left corner under the neon wash. This
+## post-pass clamps trim-batch materials to specular <= 0.35 /
+## roughness >= 0.45 with per-node overrides only: shared meshes and cached
+## materials are never mutated, and no texture is invented (T2-03-E gate).
+const STARTSCREEN_TRIM_SPECULAR_MAX := 0.30
+const STARTSCREEN_TRIM_ROUGHNESS_MIN := 0.55
 
 var _menu_cam: Camera3D
 var _menu_pp_settings: Dictionary
@@ -52,6 +76,9 @@ var selected_order: int = 1
 ## `_build_ui`, so the handlers had nothing to hand back to.
 var _menu_v: VBoxContainer = null
 var _menu_logo: Control = null
+## M3 #1: the right-wide column anchor; offsets are re-derived from the
+## viewport fractions in apply_menu_responsive_for on every resize.
+var _menu_right_anchor: Control = null
 var _menu_spacer: Control = null
 
 
@@ -88,6 +115,34 @@ func _ready() -> void:
 		_build_3d_backdrop()
 	_build_ui()
 	_maybe_autostart_contract()
+
+
+func _exit_tree() -> void:
+	# Defensive: scene changes free the whole menu, but stop the emitter first
+	# so no particle system can outlive the Den transition.
+	if _menu_rain != null and is_instance_valid(_menu_rain):
+		for child: Node in _menu_rain.get_children():
+			if child is GPUParticles3D:
+				(child as GPUParticles3D).emitting = false
+		_menu_rain.queue_free()
+	_menu_rain = null
+
+
+func _process(delta: float) -> void:
+	_sway_t += delta
+	if _menu_cam != null:
+		var sway_eye: Vector3 = STARTSCREEN_CAM_EYE + Vector3(
+			sin(_sway_t * 0.35) * 0.08,
+			cos(_sway_t * 0.25) * 0.04,
+			0.0,
+		)
+		_menu_cam.position = sway_eye
+		_menu_cam.look_at(
+			STARTSCREEN_CAM_EYE + STARTSCREEN_CAM_FWD * STARTSCREEN_CAM_FOCUS_M,
+			Vector3.UP,
+		)
+	if _shop_glow != null:
+		_shop_glow.light_energy = 1.55 + sin(_sway_t * 7.5) * 0.10 + cos(_sway_t * 17.0) * 0.05
 
 
 ## True when `want` appears verbatim in user args (after `--`) or engine args.
@@ -136,14 +191,24 @@ func _maybe_autostart_contract() -> void:
 				var co: int = int((c_v as Dictionary).get("order", 0))
 				if co <= 0:
 					continue
-				if str(GameData.get_contract_display(co).get("map_id", "")) == want_map and (best == 0 or co < best):
+				if (str(GameData.get_contract_display(co).get("map_id", "")) == want_map
+						and (best == 0 or co < best)):
 					best = co
 			order = best
 	if order <= 0:
 		return
 	var info: Dictionary = GameData.get_contract_display(order)
 	var map_id: String = str(info.get("map_id", "old_manor"))
-	print("TAT-2 QA autostart contract=", order, " map=", map_id, " mission=", mission_id, " free_play=", free_play)
+	print(
+		"TAT-2 QA autostart contract=",
+		order,
+		" map=",
+		map_id,
+		" mission=",
+		mission_id,
+		" free_play=",
+		free_play,
+	)
 	GameState.active_contract_order = order
 	GameState.active_map_id = map_id
 	# reset_run() clears active_mission_id on a map change and clears the live
@@ -164,7 +229,8 @@ func _maybe_autostart_contract() -> void:
 		else:
 			GameState.active_mission_id = ""
 			GameState.pending_mission_id = ""
-	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
+	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	_change_to_mission_deferred()
 
 
 func _build_3d_backdrop() -> void:
@@ -243,7 +309,10 @@ func _build_3d_backdrop() -> void:
 	# with own_world_3d registers on the parent world (Viewport.find_world_3d
 	# does not see the SubViewport's own world). Assign after add_child so the
 	# authored sky/fog/exposure/ambient actually render.
-	_menu_cam.look_at(STARTSCREEN_CAM_EYE + STARTSCREEN_CAM_FWD * STARTSCREEN_CAM_FOCUS_M, Vector3.UP)
+	_menu_cam.look_at(
+		STARTSCREEN_CAM_EYE + STARTSCREEN_CAM_FWD * STARTSCREEN_CAM_FOCUS_M,
+		Vector3.UP,
+	)
 
 	# Tune extracted car headlights (#8/#9, BP_CarBC Temperature 3500K) for warm volumetric mist.
 	for child: Node in scene_root.get_children():
@@ -262,7 +331,8 @@ func _build_3d_backdrop() -> void:
 				sl.light_energy = 2.6
 				sl.light_volumetric_fog_energy = 2.5
 
-	# Restore missing SM_LightStreetA glowing cream-gold bulb aligned with BP_StreetlightA_C_2 & Spot10.
+	# Restore missing SM_LightStreetA glowing cream-gold bulb aligned with BP_StreetlightA_C_2 &
+	# Spot10.
 	var bulb := MeshInstance3D.new()
 	bulb.name = "StartscreenStreetlampBulb"
 	var bulb_mesh := SphereMesh.new()
@@ -300,9 +370,9 @@ func _build_3d_backdrop() -> void:
 	# (z +0.30): two lower fills, one fascia fill, plus a deep interior fill
 	# that carries the warm shop through the glass.
 	var gold_fill_specs: Array[Dictionary] = [
-		{"name": "StorefrontGoldFillL", "pos": Vector3(-3.5, 2.05, 0.30), "energy": 1.8},
-		{"name": "StorefrontGoldFillR", "pos": Vector3(2.2, 2.05, 0.30), "energy": 1.8},
-		{"name": "StorefrontGoldFillMid", "pos": Vector3(-0.7, 4.45, 0.30), "energy": 1.4},
+		{ "name": "StorefrontGoldFillL", "pos": Vector3(-3.5, 2.05, 0.30), "energy": 1.8 },
+		{ "name": "StorefrontGoldFillR", "pos": Vector3(2.2, 2.05, 0.30), "energy": 1.8 },
+		{ "name": "StorefrontGoldFillMid", "pos": Vector3(-0.7, 4.45, 0.30), "energy": 1.4 },
 	]
 	for spec: Dictionary in gold_fill_specs:
 		var gold_fill := OmniLight3D.new()
@@ -359,28 +429,6 @@ func _spawn_menu_rain(scene_root: Node3D) -> void:
 	rain["intensity"] = MENU_RAIN_INTENSITY
 	rain_preset["rain"] = rain
 	_menu_rain = WeatherVisuals.make_rain(scene_root, rain_preset)
-
-
-func _exit_tree() -> void:
-	# Defensive: scene changes free the whole menu, but stop the emitter first
-	# so no particle system can outlive the Den transition.
-	if _menu_rain != null and is_instance_valid(_menu_rain):
-		for child: Node in _menu_rain.get_children():
-			if child is GPUParticles3D:
-				(child as GPUParticles3D).emitting = false
-		_menu_rain.queue_free()
-	_menu_rain = null
-
-
-## T1-03-E: Left-corner trim specular fix (KF01 shopfront scrollwork).
-## The authored trim metals (SM_Trim_SmB_*/MI_Trim*) resolve through the shared
-## PBR path with Godot's default specular reflectance (0.5), which blows out
-## the pale-gold scrollwork in the left corner under the neon wash. This
-## post-pass clamps trim-batch materials to specular <= 0.35 /
-## roughness >= 0.45 with per-node overrides only: shared meshes and cached
-## materials are never mutated, and no texture is invented (T2-03-E gate).
-const STARTSCREEN_TRIM_SPECULAR_MAX := 0.30
-const STARTSCREEN_TRIM_ROUGHNESS_MIN := 0.55
 
 
 func _bind_menu_env() -> void:
@@ -576,7 +624,12 @@ func _spawn_startscreen_guard(scene_root: Node3D, loader: Node) -> void:
 		if skel != null and skel.get_parent() != null:
 			var alib: GuardAnimationLibrary = GuardAnimLibScript.new()
 			if alib.setup("club", skel):
-				var anim: Animation = alib._retarget_general("AN_GuardEnforcer_NeutralFresh_Idle", false, true, true)
+				var anim: Animation = alib._retarget_general(
+					"AN_GuardEnforcer_NeutralFresh_Idle",
+					false,
+					true,
+					true,
+				)
 				if anim != null:
 					var ap := AnimationPlayer.new()
 					ap.name = "StartscreenGuardAnim"
@@ -586,16 +639,6 @@ func _spawn_startscreen_guard(scene_root: Node3D, loader: Node) -> void:
 					lib.add_animation("neutral_idle", anim)
 					ap.add_animation_library("", lib)
 					ap.play("neutral_idle")
-
-
-func _process(delta: float) -> void:
-	_sway_t += delta
-	if _menu_cam != null:
-		var sway_eye: Vector3 = STARTSCREEN_CAM_EYE + Vector3(sin(_sway_t * 0.35) * 0.08, cos(_sway_t * 0.25) * 0.04, 0.0)
-		_menu_cam.position = sway_eye
-		_menu_cam.look_at(STARTSCREEN_CAM_EYE + STARTSCREEN_CAM_FWD * STARTSCREEN_CAM_FOCUS_M, Vector3.UP)
-	if _shop_glow != null:
-		_shop_glow.light_energy = 1.55 + sin(_sway_t * 7.5) * 0.10 + cos(_sway_t * 17.0) * 0.05
 
 
 func _loc_upper(source: String) -> String:
@@ -634,6 +677,7 @@ func _build_ui() -> void:
 
 	# Right-aligned title & clean vertical menu matching shipped startscreen
 	var right_anchor := Control.new()
+	_menu_right_anchor = right_anchor
 	right_anchor.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	right_anchor.offset_left = -406
 	right_anchor.offset_right = -64
@@ -657,9 +701,18 @@ func _build_ui() -> void:
 		# the transparent padding would shrink the glyphs (see
 		# STARTSCREEN_LOGO_REGION). EXPAND_IGNORE_SIZE + shrink-begin keeps
 		# the rect at its minimum size instead of stretching to the column.
+		# M3 #1: the authored region is in 2048-space, but the tracked import
+		# sidecars cap this texture at 1024 on load (same class as the spinner
+		# #5), so scale the region by loaded/authored or the crop reads the
+		# wrong half of the sheet at half size.
 		var logo_atlas := AtlasTexture.new()
 		logo_atlas.atlas = logo_tex
-		logo_atlas.region = STARTSCREEN_LOGO_REGION
+		var tex_w: float = float(logo_tex.get_width())
+		var region_scale: float = tex_w / 2048.0 if tex_w > 0.0 else 1.0
+		logo_atlas.region = Rect2(
+			STARTSCREEN_LOGO_REGION.position * region_scale,
+			STARTSCREEN_LOGO_REGION.size * region_scale,
+		)
 		var logo := TextureRect.new()
 		logo.texture = logo_atlas
 		logo.custom_minimum_size = STARTSCREEN_LOGO_MIN_SIZE
@@ -684,7 +737,10 @@ func _build_ui() -> void:
 	_menu_spacer = spacer
 	menu_v.add_child(spacer)
 
-	var play_btn := _make_menu_btn(UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Play", "PLAY"), menu_font)
+	var play_btn := _make_menu_btn(
+		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Play", "PLAY"),
+		menu_font,
+	)
 	play_btn.pressed.connect(func():
 		selected_order = 1
 		if AudioManager != null and AudioManager.has_method("play_ui"):
@@ -693,15 +749,24 @@ func _build_ui() -> void:
 	)
 	menu_v.add_child(play_btn)
 
-	var settings_btn := _make_menu_btn(UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Settings", "SETTINGS"), menu_font)
+	var settings_btn := _make_menu_btn(
+		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Settings", "SETTINGS"),
+		menu_font,
+	)
 	settings_btn.pressed.connect(_on_settings_pressed)
 	menu_v.add_child(settings_btn)
 
-	var credits_btn := _make_menu_btn(UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Credits", "CREDITS"), menu_font)
+	var credits_btn := _make_menu_btn(
+		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Credits", "CREDITS"),
+		menu_font,
+	)
 	credits_btn.pressed.connect(_on_credits_pressed)
 	menu_v.add_child(credits_btn)
 
-	var quit_btn := _make_menu_btn(UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT"), menu_font)
+	var quit_btn := _make_menu_btn(
+		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT"),
+		menu_font,
+	)
 	quit_btn.pressed.connect(func(): get_tree().quit())
 	menu_v.add_child(quit_btn)
 
@@ -709,7 +774,11 @@ func _build_ui() -> void:
 	# (ST_Screens.Screen.MainMenu.PlayTutorial) that the port dropped. It opens
 	# the authored FTUE browser; START TUTORIAL boots the FTUE map set.
 	var tutorial_btn := _make_menu_btn(
-		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.PlayTutorial", "Play Tutorial"), menu_font)
+		UIStringsScript.st_upper(
+			"ST_Screens",
+			"Screen.MainMenu.PlayTutorial",
+			"Play Tutorial",
+		), menu_font)
 	tutorial_btn.pressed.connect(_on_tutorial_pressed)
 	menu_v.add_child(tutorial_btn)
 
@@ -741,17 +810,28 @@ func _apply_menu_responsive() -> void:
 
 
 func apply_menu_responsive_for(size: Vector2) -> void:
+	var w: float = size.x
 	var h: float = size.y
+	if w <= 0:
+		w = 1920.0
 	if h <= 0:
 		h = 1080.0
-	var logo_h: float = clampf(h * 0.18, 100.0, 220.0)
+	# M3 #1: KF001 column fractions. The old fixed -406/-64 offsets squeezed a
+	# 317px logo at every resolution; derive the column and the wordmark rect
+	# from the viewport so 1920x1080 reads reference-sized and 1280x720 keeps
+	# the same proportions on-screen. Logo rect width = ink width / ink-share
+	# of the crop (459px ink @1920 from a 2012px crop => rect is ~full column
+	# width), height from the KF001 ink band fraction.
+	var right_inset: float = w * STARTSCREEN_MENU_RIGHT_INSET_FRAC
+	var col_left_frac: float = STARTSCREEN_MENU_LEFT_FRAC
+	if _menu_right_anchor != null:
+		_menu_right_anchor.offset_left = -w * (1.0 - col_left_frac)
+		_menu_right_anchor.offset_right = -right_inset
+	var logo_h: float = clampf(h * STARTSCREEN_LOGO_H_FRAC, 100.0, 340.0)
+	var logo_w: float = logo_h * (STARTSCREEN_LOGO_REGION.size.x / STARTSCREEN_LOGO_REGION.size.y)
 	var spacer_h: float = clampf(h * 0.03, 6.0, 53.0)
 	if _menu_logo != null:
-		var base_w: float = STARTSCREEN_LOGO_MIN_SIZE.x
-		var base_h: float = STARTSCREEN_LOGO_MIN_SIZE.y
-		_menu_logo.custom_minimum_size = Vector2(
-			base_w * (logo_h / base_h), logo_h
-		)
+		_menu_logo.custom_minimum_size = Vector2(logo_w, logo_h)
 	if _menu_spacer != null:
 		_menu_spacer.custom_minimum_size = Vector2(0, spacer_h)
 	if _menu_v != null:
@@ -796,6 +876,31 @@ func _on_tutorial_pressed() -> void:
 	ui.call("open_tutorial")
 
 
+## Swarm #4: show the authored loading overlay BEFORE the scene switch so
+## the click frame never sits on a frozen menu while mission_controller
+## _ready/start_contract runs its synchronous pre-overlay setup. The overlay
+## is root-level PROCESS_MODE_ALWAYS; mission_controller creates a second one
+## for the real load and frees it, and this menu instance is freed with the
+## menu scene on switch.
+func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
+	var loading: Node = LoadingScreenScript.new()
+	# Deferred add: the autostart path calls this from _ready while the root
+	# is still setting up children (add_child would fail busy-parent; the
+	# runtime-smoke scan rejects that engine error).
+	get_tree().root.add_child.call_deferred(loading)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if loading.has_method("start_loading"):
+		loading.call("start_loading", title, clue, map_id)
+	if loading.has_method("set_progress"):
+		loading.call("set_progress", 0.05, "")
+	await get_tree().process_frame
+
+
+func _change_to_mission_deferred() -> void:
+	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
+
+
 func _start_tutorial_mission() -> void:
 	GameState.active_contract_order = 0
 	GameState.end_free_play()
@@ -806,7 +911,8 @@ func _start_tutorial_mission() -> void:
 	GameState.free_play_pending = false
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
-	get_tree().change_scene_to_file("res://scenes/mission.tscn")
+	await _show_preload_overlay("", "", "ftue")
+	_change_to_mission_deferred()
 
 
 ## T9: PLAY is a quick boot into the default contract. Full contract selection,
@@ -824,7 +930,8 @@ func _launch() -> void:
 	GameState.free_play_pending = false
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
-	get_tree().change_scene_to_file("res://scenes/mission.tscn")
+	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	_change_to_mission_deferred()
 
 
 func _on_credits_pressed() -> void:
@@ -833,7 +940,11 @@ func _on_credits_pressed() -> void:
 	add_child(layer)
 	var modal: Dictionary = ArtNouveauTheme.make_modal(layer, Vector2(640, 480),
 		UIStringsScript.st_upper("ST_Credits", "Section.Credits", "Credits"),
-		UIStringsScript.st_text("ST_Credits", "Game.Title", "Thick As Thieves") + UIStringsScript.loc(" — OtherSide Entertainment / Megabit")) ## PORT COPY tail
+		UIStringsScript.st_text(
+			"ST_Credits",
+			"Game.Title",
+			"Thick As Thieves",
+		) + UIStringsScript.loc(" — OtherSide Entertainment / Megabit")) ## PORT COPY tail
 	var vb: VBoxContainer = modal["vbox"] as VBoxContainer
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -844,7 +955,10 @@ func _on_credits_pressed() -> void:
 	scroll.add_child(list_vb)
 	var entries: Array[String] = []
 	if FileAccess.file_exists("res://data/generated/tables/UI/Credits/DT_Credits.json"):
-		var f: FileAccess = FileAccess.open("res://data/generated/tables/UI/Credits/DT_Credits.json", FileAccess.READ)
+		var f: FileAccess = FileAccess.open(
+			"res://data/generated/tables/UI/Credits/DT_Credits.json",
+			FileAccess.READ,
+		)
 		if f != null:
 			var parsed: Variant = JSON.parse_string(f.get_as_text())
 			if parsed is Dictionary:
@@ -854,10 +968,22 @@ func _on_credits_pressed() -> void:
 						var r: Variant = (rows as Dictionary)[k]
 						if r is Dictionary:
 							var rd: Dictionary = r as Dictionary
-							var n_dict: Variant = rd.get("Name", {})
-							var r_dict: Variant = rd.get("Role", {})
+							# M3 #2: DT_Credits stores the display strings in
+							# PrimaryText/SecondaryText (46/78 non-empty rows);
+							# Name is populated on exactly one row and Role on
+							# 132, so reading Name/Role rendered one person.
+							# Fall back to Name/Role when the primary/second
+							# fields are empty so no authored text is lost.
+							var n_dict: Variant = rd.get("PrimaryText", {})
+							var r_dict: Variant = rd.get("SecondaryText", {})
 							var nm: String = str((n_dict as Dictionary).get("SourceString", "")) if n_dict is Dictionary else ""
 							var rl: String = str((r_dict as Dictionary).get("SourceString", "")) if r_dict is Dictionary else ""
+							if nm == "" or nm == "None":
+								var nm_alt: Variant = rd.get("Name", {})
+								nm = str((nm_alt as Dictionary).get("SourceString", "")) if nm_alt is Dictionary else ""
+							if rl == "" or rl == "None":
+								var rl_alt: Variant = rd.get("Role", {})
+								rl = str((rl_alt as Dictionary).get("SourceString", "")) if rl_alt is Dictionary else ""
 							if nm != "" and nm != "None":
 								entries.append("%s  —  %s" % [nm, rl] if rl != "" and rl != "None" else nm)
 							if entries.size() >= 80:

@@ -6,7 +6,6 @@ extends CanvasLayer
 
 const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-
 # T_loadingScreen_2 is the authored 16:9 KF12 splash (6400x3600, bright
 # purple, bottom logo). T_loadingScreen_1 is a 2:1 dark variant whose centred
 # logo collided with the loading spinner.
@@ -14,7 +13,16 @@ const LOADING_ART_PRIMARY: String = "res://assets/ue/Raw/Art/UI/Shell/SplashScre
 const LOADING_ART_ALT: String = "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_1.png"
 const SPINNER_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Spinner_Full.png"
 const LOGO_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/Branding/T_TaT_Logo_Primary_White.png"
-
+## M3 #5: T_Spinner_Full is an 8x8 sheet of identical 256px ring cells in the
+## authored 2048px texture, but the tracked `.import` sidecars in the extracted
+## tree are gitignored and a fresh import caps it via `process/size_limit`
+## (Godot's default 1024 for oversized textures), loading it at 1024px. A
+## fixed 256px region on a 1024px texture then spans a 2x2 block of authored
+## rings — the playthrough's four hollow circles that vanish as the frame
+## index steps. Derive the cell from the loaded texture size instead:
+## authored cell px * (loaded / 2048). At full res this is exactly 256.
+const SPINNER_AUTHORED_SIZE: float = 2048.0
+const SPINNER_CELL_AUTHORED_PX: float = 256.0
 const SPINNER_SHADER_CODE: String = """
 shader_type canvas_item;
 uniform vec4 tint_color : source_color = vec4(0.70, 0.92, 0.96, 1.0);
@@ -34,6 +42,8 @@ var _status_lbl: Label
 var _root: Control
 var _spinner_rect: TextureRect
 var _spinner_atlas: AtlasTexture
+## Loaded-texture cell pitch (M3 #5); see SPINNER_CELL_AUTHORED_PX.
+var _spinner_cell_px: float = SPINNER_CELL_AUTHORED_PX
 var _spinner_frame: float = 0.0
 
 
@@ -52,9 +62,19 @@ func _process(delta: float) -> void:
 		var idx: int = int(_spinner_frame)
 		var col: int = idx % 8
 		var row: int = idx / 8
-		_spinner_atlas.region = Rect2(col * 256.0, row * 256.0, 256.0, 256.0)
+		_spinner_atlas.region = Rect2(
+			col * _spinner_cell_px,
+			row * _spinner_cell_px,
+			_spinner_cell_px,
+			_spinner_cell_px,
+		)
 	elif _spinner_rect != null:
 		_spinner_rect.rotation = fposmod(_spinner_rect.rotation + delta * 3.2, TAU)
+
+
+func _exit_tree() -> void:
+	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
+		AudioManager.end_loading_silence(true)
 
 
 func _build_ui() -> void:
@@ -75,6 +95,7 @@ func _build_ui() -> void:
 	_splash_rect.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	_splash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var art: Texture2D = _load_art(LOADING_ART_PRIMARY)
+	var art_has_baked_logo := art != null
 	if art == null:
 		art = _load_art(LOADING_ART_ALT)
 	if art != null:
@@ -114,9 +135,14 @@ func _build_ui() -> void:
 	_spinner_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var spin_tex: Texture2D = _load_art(SPINNER_TEX_PATH)
 	if spin_tex != null:
+		# M3 #5: scale the authored 256px cell to whatever the import loader
+		# actually delivered (2048 full-res, 1024 when size-capped).
+		var tex_w: float = float(spin_tex.get_width())
+		if tex_w > 0.0:
+			_spinner_cell_px = SPINNER_CELL_AUTHORED_PX * tex_w / SPINNER_AUTHORED_SIZE
 		_spinner_atlas = AtlasTexture.new()
 		_spinner_atlas.atlas = spin_tex
-		_spinner_atlas.region = Rect2(0.0, 0.0, 256.0, 256.0)
+		_spinner_atlas.region = Rect2(0.0, 0.0, _spinner_cell_px, _spinner_cell_px)
 		_spinner_rect.texture = _spinner_atlas
 		var sh: Shader = Shader.new()
 		sh.code = SPINNER_SHADER_CODE
@@ -189,6 +215,12 @@ func _build_ui() -> void:
 
 	# #388 (KF032): bottom-center gold THICK AS THIEVES logo. Offsets (not
 	# .position after a CENTER preset) so placement is parent-size proof.
+	# M3 #6: T_loadingScreen_2 (the primary art) already has the gold logo
+	# baked into its bottom-center (measured gold bbox x 3007-3447,
+	# y 3133-3417 of 6400x3600), so drawing this rect on top rendered the
+	# wordmark twice (bright + darker offset copy in the playthrough).
+	# Only draw the code logo when the fallback art (no baked logo) or no
+	# art is in use.
 	var logo := TextureRect.new()
 	logo.name = "LoadingLogo"
 	logo.texture = _load_art(LOGO_TEX_PATH)
@@ -201,10 +233,8 @@ func _build_ui() -> void:
 	logo.offset_top = -120.0
 	logo.offset_right = 170.0
 	logo.offset_bottom = -36.0
-	logo.visible = logo.texture != null
+	logo.visible = logo.texture != null and not art_has_baked_logo
 	_root.add_child(logo)
-
-
 
 
 ## Show the overlay, reset progress to 5%, keep full-brightness T_loadingScreen_1 art.
@@ -214,7 +244,9 @@ func start_loading(title: String, clue: String, map_id: String) -> void:
 	# narration) — engage loading silence immediately when the overlay shows.
 	if AudioManager != null and AudioManager.has_method("begin_loading_silence"):
 		AudioManager.begin_loading_silence(true)
-	if AudioManager != null and AudioManager.has_method("stop_all_beds") and (not AudioManager.has_method("is_loading_silence") or not AudioManager.is_loading_silence()):
+	if (AudioManager != null
+			and AudioManager.has_method("stop_all_beds")
+			and (not AudioManager.has_method("is_loading_silence") or not AudioManager.is_loading_silence())):
 		AudioManager.stop_all_beds(0.35)
 	if _bar != null:
 		_bar.value = 5.0
@@ -257,11 +289,6 @@ func finish_loading() -> void:
 	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
 		AudioManager.end_loading_silence(true)
 	queue_free()
-
-
-func _exit_tree() -> void:
-	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
-		AudioManager.end_loading_silence(true)
 
 
 func _update_splash(_map_id: String) -> void:

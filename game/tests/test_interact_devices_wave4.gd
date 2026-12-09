@@ -519,9 +519,11 @@ func _run_cone_alert() -> void:
 		"spot missing")
 	tur.set("_tracking", true)
 	tur.call("_update_light_state")
-	_check(cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(consts.get("CONE_ALERT_COLOR", Color.MAGENTA))
-			and (spot as SpotLight3D).light_color.is_equal_approx(consts.get("ALERT_COLOR", Color.MAGENTA)),
-		"tracking shifts cone + spot to the authored crimson alert",
+	# Swarm #37: authored alert is bulb-localized (KF051); cone stays
+	# warm-white and the spot keeps D1E4FF while tracking.
+	_check(cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(consts.get("CONE_IDLE_COLOR", Color.MAGENTA))
+			and (spot as SpotLight3D).light_color.is_equal_approx(consts.get("SPOT_COLOR", Color.MAGENTA)),
+		"tracking keeps cone warm-white + spot D1E4FF (alert is bulb-localized)",
 		"alert shift wrong (cone=%s spot=%s)" % [str(cone_mat), str((spot as SpotLight3D).light_color)])
 
 

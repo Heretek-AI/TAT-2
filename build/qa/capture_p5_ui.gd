@@ -538,7 +538,9 @@ func _shot_crank(mission: Node3D) -> void:
 	await _save("crank", {
 		"gem": Rect2(0.455, 0.855, 0.09, 0.14),
 		"ring": Rect2(0.42, 0.40, 0.16, 0.22),
-		"prompt": Rect2(0.30, 0.515, 0.40, 0.075),
+		# #225: text row only. The old 0.515 box also covered the ring's lower
+		# arc, so the scorer read the ring as clipped prompt ink.
+		"prompt": Rect2(0.30, 0.55, 0.40, 0.055),
 	}, [_cam_sidecar(cam), "pose=safe_room (HUD staging only)", "staged=hud.set_process(false); reticle crank 0.62 + CRANK label; gem concealed (amount 0, lit~0 expected)"] + _hud_sidecar(hud))
 
 
@@ -567,9 +569,11 @@ func _shot_doors(mission: Node3D) -> void:
 	# cut the row bottoms, so the scorer flagged clip=top,bottom at both sizes.
 	# The boxes below cover the union of both sizes with >= 8 px padding, so
 	# --strict no longer fails on ROI geometry instead of rendered text.
+	# #225: disjoint row boxes. The old boxes overlapped, so the secondary box
+	# caught the primary row's descenders and reported clip=top.
 	await _save("doors", {
-		"prompt": Rect2(0.30, 0.515, 0.40, 0.075),
-		"prompt_secondary": Rect2(0.30, 0.545, 0.40, 0.08),
+		"prompt": Rect2(0.30, 0.528, 0.40, 0.064),
+		"prompt_secondary": Rect2(0.30, 0.593, 0.40, 0.042),
 	}, [_cam_sidecar(cam), "pose=safe_room (HUD staging only)", "staged=hud.set_steal_prompt('[F] Open Door') + _set_secondary_prompt('[F] [HOLD] LOCK')"] + _hud_sidecar(hud))
 
 

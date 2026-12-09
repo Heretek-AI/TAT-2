@@ -24,18 +24,10 @@ const LOBBY_LEVELS: Array[String] = [
 	"res://data/generated/levels/MissionLobby/MissionLobby_Geo3.tatlevel.json",
 	"res://data/generated/levels/MissionLobby/MissionLobby_Periphery.tatlevel.json",
 ]
-
 const UIStringsScript: GDScript = preload("res://src/ui/ui_strings.gd")
 
 var fails: int = 0
 var checks: int = 0
-
-
-class DummyBody extends Node3D:
-	var max_health: float = 100.0
-	var health: float = 100.0
-	var max_stamina: float = 100.0
-	var stamina: float = 100.0
 
 
 func _init() -> void:
@@ -80,6 +72,7 @@ func _project_box(cam: Camera3D, box: AABB) -> Array:
 
 # --- P0: authored prep camera ------------------------------------------------
 
+
 func _prep_checks() -> void:
 	var prep_script: GDScript = load("res://src/ui/mission_prep_ui.gd") as GDScript
 	_check(prep_script != null, "T05.P1 mission_prep_ui.gd loads")
@@ -95,8 +88,14 @@ func _prep_checks() -> void:
 		"got %s want %s" % [str(cam_pos), str(want_pos)])
 	_check(cam_fwd.normalized().is_equal_approx(want_fwd.normalized()), "T05.P3 LOBBY_CAM_FWD equals the authored forward (pitch 6.685 / yaw 173.186)",
 		"got %s want %s" % [str(cam_fwd), str(want_fwd)])
-	_check(absf(float(prep_script.LOBBY_CAM_FOV) - 20.0) < 0.001, "T05.P4 authored FOV is 20.0 horizontal (KEEP_WIDTH)")
-	_check(absf(float(prep_script.LOBBY_CAM_ROLL_DEG) - want_roll) < 0.001, "T05.P5 authored roll is -14.780165")
+	_check(
+		absf(float(prep_script.LOBBY_CAM_FOV) - 20.0) < 0.001,
+		"T05.P4 authored FOV is 20.0 horizontal (KEEP_WIDTH)",
+	)
+	_check(
+		absf(float(prep_script.LOBBY_CAM_ROLL_DEG) - want_roll) < 0.001,
+		"T05.P5 authored roll is -14.780165",
+	)
 	var thief_pos: Vector3 = prep_script.LOBBY_THIEF_POS as Vector3
 	_check(absf(thief_pos.x - -1.5871) < 0.001 and absf(thief_pos.z - -0.7868) < 0.001,
 		"T05.P6 the thief stands on the authored BP_MatchLobbyDummyPlayer_C_1 slot",
@@ -122,7 +121,10 @@ func _prep_checks() -> void:
 	_check(cam.global_position.is_equal_approx(want_pos), "T05.P8 live camera position is authored",
 		"got %s" % str(cam.global_position))
 	_check(absf(cam.fov - 20.0) < 0.01 and cam.keep_aspect == Camera3D.KEEP_WIDTH,
-		"T05.P9 live camera keeps FOV 20 / KEEP_WIDTH", "fov=%.3f keep=%d" % [cam.fov, cam.keep_aspect])
+		"T05.P9 live camera keeps FOV 20 / KEEP_WIDTH", "fov=%.3f keep=%d" % [
+			cam.fov,
+			cam.keep_aspect,
+		])
 	# Expected authored basis: look_at(fwd) then roll about local +Z.
 	var probe: Node3D = Node3D.new()
 	root.add_child(probe)
@@ -162,7 +164,10 @@ func _prep_checks() -> void:
 				continue
 			if rad_to_deg(fwd.angle_to(v)) < 10.0:
 				inside += 1
-	_check(total >= 2100, "T05.P11 both lobby sublevels are loaded in the generated set (%d meshes)" % total)
+	_check(
+		total >= 2100,
+		"T05.P11 both lobby sublevels are loaded in the generated set (%d meshes)" % total,
+	)
 	_check(inside >= 380, "T05.P12 the authored 10 deg cone contains the authored city (>= 380 of %d)" % total,
 		"inside=%d (the pre-fix reframe saw 13)" % inside)
 
@@ -178,7 +183,10 @@ func _prep_checks() -> void:
 	var top_min: float = float(prep_script.PREP_SKYLINE_TOP_MIN)
 	var top_max: float = float(prep_script.PREP_SKYLINE_TOP_MAX)
 	var sky_nodes: Array[Node] = mp.find_children("PrepSkyline_*", "MeshInstance3D", true, false)
-	_check(sky_nodes.size() == 8, "T05.P13 every tracked expansion skyline piece spawns (%d/8)" % sky_nodes.size())
+	_check(
+		sky_nodes.size() == 8,
+		"T05.P13 every tracked expansion skyline piece spawns (%d/8)" % sky_nodes.size(),
+	)
 	var bad: Array[String] = []
 	for n: Node in sky_nodes:
 		var mi: MeshInstance3D = n as MeshInstance3D
@@ -201,13 +209,25 @@ func _prep_checks() -> void:
 	# Authored 9-slice frame on the prep cards (never zero margins: the
 	# "corrupted ribbon" mechanism is stretching the painterly frame unscaled).
 	var frames: Array[Node] = mp.find_children("AuthoredFrame", "NinePatchRect", true, false)
-	_check(frames.size() == 3, "T05.P14b the three prep cards carry the authored 9-slice frame (%d)" % frames.size())
+	_check(
+		frames.size() == 3,
+		"T05.P14b the three prep cards carry the authored 9-slice frame (%d)" % frames.size(),
+	)
 	if not frames.is_empty():
 		var np: NinePatchRect = frames[0] as NinePatchRect
 		var tex_path: String = np.texture.resource_path if np.texture != null else ""
-		_check(tex_path.find("T_boxFrame_ornate_2.png") >= 0, "T05.P14c prep card frame is T_boxFrame_ornate_2", tex_path)
+		_check(
+			tex_path.find("T_boxFrame_ornate_2.png") >= 0,
+			"T05.P14c prep card frame is T_boxFrame_ornate_2",
+			tex_path,
+		)
 		_check(np.patch_margin_left > 0 and np.patch_margin_top > 0 and np.patch_margin_right > 0 and np.patch_margin_bottom > 0,
-			"T05.P14d authored frame margins are non-zero (%d/%d/%d/%d)" % [np.patch_margin_left, np.patch_margin_top, np.patch_margin_right, np.patch_margin_bottom])
+			"T05.P14d authored frame margins are non-zero (%d/%d/%d/%d)" % [
+				np.patch_margin_left,
+				np.patch_margin_top,
+				np.patch_margin_right,
+				np.patch_margin_bottom,
+			])
 
 	# Subject framing from the authored camera (KF11 0.70-0.84 chest band).
 	var anchor: Node3D = mp.find_child("MissionLobbyThiefAnchor", true, false) as Node3D
@@ -217,7 +237,10 @@ func _prep_checks() -> void:
 		var feet: Vector2 = _frac(cam, anchor.global_position)
 		_check(chest.x >= 0.70 and chest.x <= 0.84, "T05.P16 thief chest x stays in KF11's 0.70-0.84 (%.3f)" % chest.x,
 			"chest=(%.3f,%.3f) feet=(%.3f,%.3f)" % [chest.x, chest.y, feet.x, feet.y])
-		_check(feet.y >= 0.70 and feet.y <= 0.98, "T05.P17 thief soles sit in the lower band (%.3f)" % feet.y)
+		_check(
+			feet.y >= 0.70 and feet.y <= 0.98,
+			"T05.P17 thief soles sit in the lower band (%.3f)" % feet.y,
+		)
 
 	# LOCATION thumbnail keeps the authored splash aspect (no 3.54:1 row crop).
 	var art: TextureRect = mp.find_child("LocationArt", true, false) as TextureRect
@@ -227,8 +250,11 @@ func _prep_checks() -> void:
 		_check(aspect >= 1.70 and aspect <= 1.90, "T05.P19 LOCATION art is 16:9 (%.3f:1), not a 3.54:1 crop" % aspect,
 			"size=%s" % str(art.size))
 	var left: VBoxContainer = null
-	for n2: Node in mp.get_children():
-		if n2 is VBoxContainer and (n2 as VBoxContainer).position.x < 100.0:
+	# M3 #20: the cards now live in PrepLeftCardsScroll (a ScrollContainer) so
+	# they stay reachable when taller than the window; find the stack by
+	# position anywhere under the prep screen, not only as a direct child.
+	for n2: Node in mp.find_children("*", "VBoxContainer", true, false):
+		if (n2 as VBoxContainer).position.x < 100.0:
 			left = n2 as VBoxContainer
 	_check(left != null and left.get_global_rect().end.y <= 710.0,
 		"T05.P20 the three prep cards fit the 720p canvas (bottom %.1f)" % (left.get_global_rect().end.y if left != null else -1.0))
@@ -242,13 +268,21 @@ func _prep_checks() -> void:
 		and ready_btn != null and ready_btn.text.find("UNREADY") >= 0 \
 		and controls != null and controls.text.find("UNREADY") >= 0,
 		"T05.P21 counting state keeps the READY nameplate, flips button + hint",
-		"label=%s btn=%s hint=%s" % [readiness.text if readiness != null else "?", ready_btn.text if ready_btn != null else "?", controls.text if controls != null else "?"])
+		"label=%s btn=%s hint=%s" % [
+			readiness.text if readiness != null else "?",
+			ready_btn.text if ready_btn != null else "?",
+			controls.text if controls != null else "?",
+		])
 	mp.call("_on_ready_action")
 
 	# T05 l10n: prep labels now carry the authored StringTable rows.
 	_check(UIStringsScript.row_count("ST_Screens") == 109 and UIStringsScript.row_count("ST_HUD") == 15,
 		"T05.P22 the UI string-table reader sees ST_Screens (109) and ST_HUD (15)",
-		"screens=%d hud=%d postmatch=%d" % [UIStringsScript.row_count("ST_Screens"), UIStringsScript.row_count("ST_HUD"), UIStringsScript.row_count("ST_PostMatch")])
+		"screens=%d hud=%d postmatch=%d" % [
+			UIStringsScript.row_count("ST_Screens"),
+			UIStringsScript.row_count("ST_HUD"),
+			UIStringsScript.row_count("ST_PostMatch"),
+		])
 	var countdown: Label = mp.get("_countdown_lbl") as Label
 	var mode_lbl: Label = mp.get("_mode_sub_lbl") as Label
 	var diff_lbl: Label = mp.get("_diff_sub_lbl") as Label
@@ -256,13 +290,17 @@ func _prep_checks() -> void:
 		"T05.P23 countdown renders the authored Screen.MissionLobby.Countdown row (%s)" % (countdown.text if countdown != null else "?"))
 	_check(mode_lbl != null and mode_lbl.text == "Mode: Solo" and diff_lbl != null and diff_lbl.text == "Difficulty: Novice",
 		"T05.P24 mode/difficulty render the authored MissionLobby rows",
-		"mode=%s diff=%s" % [mode_lbl.text if mode_lbl != null else "?", diff_lbl.text if diff_lbl != null else "?"])
+		"mode=%s diff=%s" % [
+			mode_lbl.text if mode_lbl != null else "?",
+			diff_lbl.text if diff_lbl != null else "?",
+		])
 
 	mp.queue_free()
 	await _wait(3)
 
 
 # --- P1: HUD health bar + C-4 instrumentation --------------------------------
+
 
 func _hud_checks() -> void:
 	var hud_scr: GDScript = load("res://src/ui/hud.gd") as GDScript
@@ -296,7 +334,10 @@ func _hud_checks() -> void:
 		and hint_labels.has(UIStringsScript.st_upper("ST_HUD", "PingButtonLabel", "[HOLD] PING MENU")),
 		"T05.H5b the hint row renders the authored ST_HUD Map/Ping rows",
 		"%s" % str(hint_labels))
-	_check(int(counts.get("hp_frame_builds", 0)) == 1, "T05.H6 the hp-frame build path ran once (%d)" % int(counts.get("hp_frame_builds", 0)))
+	_check(
+		int(counts.get("hp_frame_builds", 0)) == 1,
+		"T05.H6 the hp-frame build path ran once (%d)" % int(counts.get("hp_frame_builds", 0)),
+	)
 
 	# RE-L-18/19/20: authored type roles and the 1280x720 scale rule.
 	var theme_scr: GDScript = load("res://src/ui/art_nouveau_theme.gd") as GDScript
@@ -305,7 +346,10 @@ func _hud_checks() -> void:
 		var fonts_ok: bool = theme_scr.call("font_display") != null and theme_scr.call("font_numbers") != null \
 			and theme_scr.call("font_handwritten") != null and theme_scr.call("font_map_hand") != null \
 			and theme_scr.call("font_session") != null
-		_check(fonts_ok, "T05.H6b the five authored-role faces load (Balthazar/FacultyGlyphic/PermanentMarker/Caveat/Abel)")
+		_check(
+			fonts_ok,
+			"T05.H6b the five authored-role faces load (Balthazar/FacultyGlyphic/PermanentMarker/Caveat/Abel)",
+		)
 		_check(int(theme_scr.call("font_size_px", 48.0)) == 32 and int(theme_scr.call("font_size_px", 54.0)) == 36 \
 			and int(theme_scr.call("font_size_px", 42.0)) == 28 and int(theme_scr.call("font_size_px", 32.0)) == 21 \
 			and int(theme_scr.call("font_size_px", 55.0)) == 37 and int(theme_scr.call("font_size_px", 24.0)) == 16,
@@ -327,7 +371,10 @@ func _hud_checks() -> void:
 	var frame: TextureRect = hud.find_child("HpFrame", true, false) as TextureRect
 	_check(frame != null and absf(frame.size.x / maxf(frame.size.y, 1.0) - 4.0) <= 0.05,
 		"T05.H8 frame and fill share the authored 4:1 rect",
-		"frame=%s fill=%s" % [str(frame.size) if frame != null else "?", str(hp_fill.size) if hp_fill != null else "?"])
+		"frame=%s fill=%s" % [
+			str(frame.size) if frame != null else "?",
+			str(hp_fill.size) if hp_fill != null else "?",
+		])
 
 	var body: DummyBody = DummyBody.new()
 	body.health = 80.0
@@ -340,7 +387,10 @@ func _hud_checks() -> void:
 	hud.call("_update_health_and_stamina", body, false)
 	_check(splatter != null and splatter.visible, "T05.H10 splatter appears below half health")
 	_check(hp_fill != null and absf(hp_fill.size.x - (width_80 * 0.5)) <= 1.0,
-		"T05.H11 the fill width tracks health (%.1f -> %.1f)" % [width_80, hp_fill.size.x if hp_fill != null else -1.0])
+		"T05.H11 the fill width tracks health (%.1f -> %.1f)" % [
+			width_80,
+			hp_fill.size.x if hp_fill != null else -1.0,
+		])
 	body.queue_free()
 
 	# Pause: authored dim, live HUD hidden, no footer/hint-row overprint.
@@ -359,7 +409,10 @@ func _hud_checks() -> void:
 		"T05.H13 the live hint row is hidden while paused (KF30 shows no HUD)")
 	_check(footer != null and footer.is_visible_in_tree(), "T05.H14 the pause footer stays visible")
 	hud.call("_set_paused", false)
-	_check(hint_row != null and hint_row.is_visible_in_tree(), "T05.H15 resuming restores the live HUD")
+	_check(
+		hint_row != null and hint_row.is_visible_in_tree(),
+		"T05.H15 resuming restores the live HUD",
+	)
 
 	_check(str(hud.call("pause_return_scene_path")) == "res://scenes/mission.tscn",
 		"T05.H16 RETURN TO THIEF'S DEN targets the Den (mission scene, contract 1), not the start screen")
@@ -378,14 +431,20 @@ func _hud_checks() -> void:
 		var l3: Label = n3 as Label
 		if l3.is_visible_in_tree():
 			panel_text += l3.text + "\n"
-			if l3.text.find("GHOST") >= 0 or l3.text.find("BRAWLER") >= 0 or l3.text.find("CONSTABULARY") >= 0:
+			if (l3.text.find("GHOST") >= 0
+					or l3.text.find("BRAWLER") >= 0
+					or l3.text.find("CONSTABULARY") >= 0):
 				ghost_words += 1
 	_check(status_lbl != null and status_lbl.text == UIStringsScript.raw("ST_PostMatch", "PostMatch.Status.Escaped", "Escaped").to_upper(),
 		"T05.H20 post-match status uses the authored PostMatch.Status.Escaped row (%s)" % (status_lbl.text if status_lbl != null else "?"))
 	_check(panel_text.find(UIStringsScript.raw("ST_PostMatch", "PostMatch.Haul", "Ill-Gotten Gains").to_upper()) >= 0 \
 		and panel_text.find(UIStringsScript.raw("ST_PostMatch", "PostMatch.Mission.GuildHall.LootTheRoom.Success", "")) >= 0,
 		"T05.H21 post-match haul + mission outcome are the authored ST_PostMatch rows")
-	_check(ghost_words == 0, "T05.H22 no invented GHOST/SHADOW/BRAWLER/CONSTABULARY rating strings remain", "%d" % ghost_words)
+	_check(
+		ghost_words == 0,
+		"T05.H22 no invented GHOST/SHADOW/BRAWLER/CONSTABULARY rating strings remain",
+		"%d" % ghost_words,
+	)
 	var continue_btn: Button = hud.get("_result_continue_btn") as Button
 	_check(continue_btn != null and continue_btn.text == UIStringsScript.raw("ST_Screens", "Screen.Continue", "Continue").to_upper(),
 		"T05.H23 post-match Continue uses the authored Screen.Continue row (%s)" % (continue_btn.text if continue_btn != null else "?"))
@@ -397,13 +456,24 @@ func _hud_checks() -> void:
 	if save != null:
 		backup = (save.get("data") as Dictionary).duplicate(true)
 	var r1: Dictionary = hud.call("_settle_run_for_exit") as Dictionary
-	_check(bool(r1.get("applied", false)), "T05.H17 abandoning a live run applies a payout", "%s" % str(r1))
+	_check(
+		bool(r1.get("applied", false)),
+		"T05.H17 abandoning a live run applies a payout",
+		"%s" % str(r1),
+	)
 	var r2: Dictionary = hud.call("_settle_run_for_exit") as Dictionary
-	_check(not bool(r2.get("applied", true)), "T05.H18 the abandonment payout is idempotent", "%s" % str(r2))
-	_check(gs != null and str(gs.get("phase")) == "resolved", "T05.H19 the abandoned run resolves its phase")
+	_check(
+		not bool(r2.get("applied", true)),
+		"T05.H18 the abandonment payout is idempotent",
+		"%s" % str(r2),
+	)
+	_check(
+		gs != null and str(gs.get("phase")) == "resolved",
+		"T05.H19 the abandoned run resolves its phase",
+	)
 
 	# Prompt contrast (L3-14): the disabled LAUNCH row must stay legible.
-	hud.call("_refresh_action_hints", [{"key": "LMB", "label": "LAUNCH", "enabled": false}])
+	hud.call("_refresh_action_hints", [{ "key": "LMB", "label": "LAUNCH", "enabled": false }])
 	var hint_col: Color = Color(0, 0, 0, 0)
 	var hint_size: int = 0
 	var hints_box: VBoxContainer = hud.get("_action_hints_box") as VBoxContainer
@@ -415,7 +485,11 @@ func _hud_checks() -> void:
 				hint_col = lbl.get_theme_color("font_color")
 				hint_size = lbl.get_theme_font_size("font_size")
 	_check(hint_col.a >= 0.75 and hint_col.get_luminance() >= 0.55 and hint_size == 14,
-		"T05.H24 disabled LAUNCH keeps contrast (a=%.2f luma=%.2f size=%d)" % [hint_col.a, hint_col.get_luminance(), hint_size])
+		"T05.H24 disabled LAUNCH keeps contrast (a=%.2f luma=%.2f size=%d)" % [
+			hint_col.a,
+			hint_col.get_luminance(),
+			hint_size,
+		])
 	if save != null and not backup.is_empty():
 		save.set("data", backup)
 		if save.has_method("write_save"):
@@ -431,3 +505,10 @@ func _run() -> void:
 	await _hud_checks()
 	print("T05_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails > 0 else 0)
+
+
+class DummyBody extends Node3D:
+	var max_health: float = 100.0
+	var health: float = 100.0
+	var max_stamina: float = 100.0
+	var stamina: float = 100.0

@@ -12,13 +12,68 @@ const SMOKE_SHADER: Shader = preload("res://src/core/tat_smoke.gdshader")
 const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
 const WARD_SHADER: Shader = preload("res://src/core/tat_ward.gdshader")
 const ALARM_SHADER: Shader = preload("res://src/core/tat_alarm.gdshader")
+## Authored footstep decal: `NS_MagicMarker_Footstep`
+## (Art/Effects/Thiefvision_Footprints) is a mesh renderer whose material
+## `MI_FootSteps_ThievesTrail` binds this diffuse (game/data/generated/vfx/
+## systems.json + materials.json). The port keeps its luminance->alpha bake:
+## _get_footstep_mask_tex() turns the authored diffuse's luminance into the
+## decal alpha (128 px, cached once per session).
+##
+## Known remaining gap (RE-E-11; gameplay-owned by T10, not implemented here):
+## the authored carrier is a thief-vision footprint trail, so whether the port
+## should show it only under xray is a gameplay decision. This constant fixes
+## the texture source only.
+const FOOTSTEP_DECAL_PATH: String = "res://assets/ue/Raw/Art/Environment/Props/Containers/Crates/T_Crate_Decal_D.png"
+const MAX_FOOTPRINTS: int = 24
+const MAX_PERSISTENT_VFX: int = 512
+
+static var _candle_quad: QuadMesh = null
+static var _godray_shader: Shader = null
+static var _prop_outline_mat: ShaderMaterial = null
+## H-H02 VFX: level-Niagara activation facade.
+##
+## `level_loader.gd` owns one LevelNiagaraCuller per map (`ctx["niagara_culler"]`)
+## and registers it here after building the chunked systems. Authored
+## `bAutoActivate=False` systems are spawned hidden and the owning device opens
+## the gate through this facade (or directly through the culler). The culler also
+## self-registers from `_ready()`, so a consumer that only has the facade can
+## drive the switch without threading the ctx dictionary through gameplay code.
+## `set_system_active`/`update_for_position` keep their existing signatures; this
+## is only the wiring seam. Device callers are Wave 3/4 scope.
+static var _niagara_culler_ref: WeakRef = null
+static var _footstep_mask_tex: Texture2D = null
+## Shared PlaneMesh for every footprint decal; its material is the immutable
+## fallback (`_get_footprint_base_material()`), never a per-decal instance.
+static var _footprint_base_mat: StandardMaterial3D = null
+## V4: every footstep allocated a PlaneMesh + StandardMaterial3D + Tween +
+## 6.1 s timer (sprinting = dozens of live transparent quads). The mesh is
+## now one shared static; live decals are capped with oldest-first eviction
+## (counted, never silent). Per-decal materials stay unique — the fade tween
+## drives each decal's own albedo alpha, so sharing them would fade all.
+static var _footprint_quad: PlaneMesh = null
+static var _footprints_live: Array = []
+static var _footprints_evicted: int = 0
+## V5: ttl <= 0 spawns (godray, foyer beams) are caller-owned decor that used
+## to vanish from all accounting. They register here (weakrefs, pruned on
+## register, capped) with a log + count; freed-with-parent still frees them,
+## and persistent_vfx_count() exposes the live set for the ledger.
+static var _persistent_vfx: Array = []
+static var _persistent_vfx_total: int = 0
+static var _material_loader: Node = null
+static var last_vfx_request: String = ""
+static var vfx_requests: Array = []
 
 
 ## Real UE extents (BP_SmokeBomb_WorldActor BoxExtent {250, 250, 200} cm):
 ## a 5 x 5 x 4 m box. `half_extents` defaults to the real volume; `ttl`
 ## defaults to the real InitialLifeSpan (25.0 s). Gameplay callers
 ## (smoke_projectile, mission_controller) share the layered KF20 plume look.
-static func spawn_smoke_cloud(parent: Node, pos: Vector3, half_extents: Vector3 = Vector3(2.5, 2.0, 2.5), ttl: float = 25.0) -> Node3D:
+static func spawn_smoke_cloud(
+	parent: Node,
+	pos: Vector3,
+	half_extents: Vector3 = Vector3(2.5, 2.0, 2.5),
+	ttl: float = 25.0,
+) -> Node3D:
 	var plume: Node3D = spawn_smoke_plume(parent, pos, half_extents, ttl)
 	if plume != null:
 		plume.name = "SmokeCloud"
@@ -27,7 +82,12 @@ static func spawn_smoke_cloud(parent: Node, pos: Vector3, half_extents: Vector3 
 
 ## `duration` is the visible flight time; the Pickpocket Fairy caller passes
 ## dist / FAIRY_SPEED (4.5 m/s). Kept 0.45 s by default for older callers.
-static func spawn_fairy_orb(parent: Node, from_pos: Vector3, to_pos: Vector3, duration: float = 0.45) -> void:
+static func spawn_fairy_orb(
+	parent: Node,
+	from_pos: Vector3,
+	to_pos: Vector3,
+	duration: float = 0.45,
+) -> void:
 	const FAIRY_ORB_ENERGY_CAP := 0.65
 	const ORBLIGHT_ENERGY_CAP := 0.65
 	if parent == null:
@@ -49,8 +109,17 @@ static func spawn_fairy_orb(parent: Node, from_pos: Vector3, to_pos: Vector3, du
 	orb_mat.emission_enabled = true
 	orb_mat.emission = Color(0.4, 0.9, 1.0, 1.0)
 	orb_mat.emission_energy_multiplier = FAIRY_ORB_ENERGY_CAP
-	assert(orb_mat.emission_energy_multiplier <= FAIRY_ORB_ENERGY_CAP + 0.001, "FairyOrbCap: fairy orb energy exceeds cap")
-	print("FairyOrbCap: fairy orb emission_energy=", orb_mat.emission_energy_multiplier, " cap=", FAIRY_ORB_ENERGY_CAP, " (no UE orb authoring; mission glow 0.65)")
+	assert(
+		orb_mat.emission_energy_multiplier <= FAIRY_ORB_ENERGY_CAP + 0.001,
+		"FairyOrbCap: fairy orb energy exceeds cap",
+	)
+	print(
+		"FairyOrbCap: fairy orb emission_energy=",
+		orb_mat.emission_energy_multiplier,
+		" cap=",
+		FAIRY_ORB_ENERGY_CAP,
+		" (no UE orb authoring; mission glow 0.65)",
+	)
 	orb_mesh.material = orb_mat
 
 	var orb: MeshInstance3D = MeshInstance3D.new()
@@ -63,8 +132,17 @@ static func spawn_fairy_orb(parent: Node, from_pos: Vector3, to_pos: Vector3, du
 	glow.light_color = Color(0.4, 0.95, 1.0)
 	glow.omni_range = 4.0
 	glow.light_energy = ORBLIGHT_ENERGY_CAP
-	assert(glow.light_energy <= ORBLIGHT_ENERGY_CAP + 0.001, "OrbLightCap: orb light energy exceeds cap")
-	print("OrbLightCap: orb light energy=", glow.light_energy, " cap=", ORBLIGHT_ENERGY_CAP, " (no UE orb light; mission glow 0.65)")
+	assert(
+		glow.light_energy <= ORBLIGHT_ENERGY_CAP + 0.001,
+		"OrbLightCap: orb light energy exceeds cap",
+	)
+	print(
+		"OrbLightCap: orb light energy=",
+		glow.light_energy,
+		" cap=",
+		ORBLIGHT_ENERGY_CAP,
+		" (no UE orb light; mission glow 0.65)",
+	)
 	root.add_child(glow)
 
 	var tree: SceneTree = parent.get_tree()
@@ -76,7 +154,12 @@ static func spawn_fairy_orb(parent: Node, from_pos: Vector3, to_pos: Vector3, du
 	tween.tween_callback(root.queue_free)
 
 
-static func spawn_grapple_beam(parent: Node, from_pos: Vector3, to_pos: Vector3, ttl: float = 0.35) -> void:
+static func spawn_grapple_beam(
+	parent: Node,
+	from_pos: Vector3,
+	to_pos: Vector3,
+	ttl: float = 0.35,
+) -> void:
 	if parent == null:
 		return
 	var dist: float = (to_pos - from_pos).length()
@@ -138,8 +221,17 @@ static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	spark_mat.emission_enabled = true
 	spark_mat.emission = Color(0.3, 1.0, 0.7, 1.0)
 	spark_mat.emission_energy_multiplier = SAP_SPARK_ENERGY_CAP
-	assert(spark_mat.emission_energy_multiplier <= SAP_SPARK_ENERGY_CAP + 0.001, "SapSparkCap: sap spark energy exceeds cap")
-	print("SapSparkCap: sap spark emission_energy=", spark_mat.emission_energy_multiplier, " cap=", SAP_SPARK_ENERGY_CAP, " (UE MI_SlimeBomb EmissiveStrength unrecovered; mission glow 0.65)")
+	assert(
+		spark_mat.emission_energy_multiplier <= SAP_SPARK_ENERGY_CAP + 0.001,
+		"SapSparkCap: sap spark energy exceeds cap",
+	)
+	print(
+		"SapSparkCap: sap spark emission_energy=",
+		spark_mat.emission_energy_multiplier,
+		" cap=",
+		SAP_SPARK_ENERGY_CAP,
+		" (UE MI_SlimeBomb EmissiveStrength unrecovered; mission glow 0.65)",
+	)
 	spark_mesh.material = spark_mat
 
 	var sparks: CPUParticles3D = CPUParticles3D.new()
@@ -164,8 +256,17 @@ static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	flash.light_color = Color(0.4, 1.0, 0.75)
 	flash.omni_range = 5.0
 	flash.light_energy = SAP_FLASH_ENERGY_CAP
-	assert(flash.light_energy <= SAP_FLASH_ENERGY_CAP + 0.001, "SapFlashCap: sap flash energy exceeds cap")
-	print("SapFlashCap: sap flash energy=", flash.light_energy, " cap=", SAP_FLASH_ENERGY_CAP, " (no UE flash light; mission glow 0.65)")
+	assert(
+		flash.light_energy <= SAP_FLASH_ENERGY_CAP + 0.001,
+		"SapFlashCap: sap flash energy exceeds cap",
+	)
+	print(
+		"SapFlashCap: sap flash energy=",
+		flash.light_energy,
+		" cap=",
+		SAP_FLASH_ENERGY_CAP,
+		" (no UE flash light; mission glow 0.65)",
+	)
 	root.add_child(flash)
 
 	var tree: SceneTree = parent.get_tree()
@@ -176,11 +277,6 @@ static func spawn_sap_burst(parent: Node, pos: Vector3) -> void:
 	var fade_tween: Tween = flash.create_tween()
 	fade_tween.tween_property(flash, "light_energy", 0.0, 0.9)
 	tree.create_timer(0.9).timeout.connect(root.queue_free)
-
-
-static var _candle_quad: QuadMesh = null
-static var _godray_shader: Shader = null
-static var _prop_outline_mat: ShaderMaterial = null
 
 
 static func _get_candle_quad() -> QuadMesh:
@@ -339,7 +435,12 @@ static func spawn_blackjack_swing(parent: Node, pos: Vector3, dir: Vector3) -> v
 	tree.create_timer(0.18).timeout.connect(root.queue_free)
 
 
-static func spawn_window_godray(parent: Node, pos: Vector3, target_pos: Vector3, ttl: float = 0.0) -> Node3D:
+static func spawn_window_godray(
+	parent: Node,
+	pos: Vector3,
+	target_pos: Vector3,
+	ttl: float = 0.0,
+) -> Node3D:
 	# V5: ttl <= 0 godrays used to vanish from all accounting (a missed
 	# manual free = a permanent cone + lights). The node is now returned AND
 	# registered in the persistent set; freed-with-parent still frees it.
@@ -411,7 +512,15 @@ static func _register_persistent_vfx(node: Node3D, label: String) -> void:
 	if _persistent_vfx.size() < MAX_PERSISTENT_VFX:
 		_persistent_vfx.append(weakref(node))
 	if _persistent_vfx_total == 1 or _persistent_vfx_total % 25 == 0:
-		print("PersistentVfx: '", label, "' caller-owned (ttl<=0); live=", _persistent_vfx.size(), " total=", _persistent_vfx_total, " (freed with parent; live count via persistent_vfx_count())")
+		print(
+			"PersistentVfx: '",
+			label,
+			"' caller-owned (ttl<=0); live=",
+			_persistent_vfx.size(),
+			" total=",
+			_persistent_vfx_total,
+			" (freed with parent; live count via persistent_vfx_count())",
+		)
 
 
 ## Live caller-owned VFX for the ledger (prunes dead weakrefs first).
@@ -421,19 +530,6 @@ static func persistent_vfx_count() -> int:
 		if not (wr is WeakRef) or (wr as WeakRef).get_ref() == null:
 			_persistent_vfx.remove_at(i)
 	return _persistent_vfx.size()
-
-
-## H-H02 VFX: level-Niagara activation facade.
-##
-## `level_loader.gd` owns one LevelNiagaraCuller per map (`ctx["niagara_culler"]`)
-## and registers it here after building the chunked systems. Authored
-## `bAutoActivate=False` systems are spawned hidden and the owning device opens
-## the gate through this facade (or directly through the culler). The culler also
-## self-registers from `_ready()`, so a consumer that only has the facade can
-## drive the switch without threading the ctx dictionary through gameplay code.
-## `set_system_active`/`update_for_position` keep their existing signatures; this
-## is only the wiring seam. Device callers are Wave 3/4 scope.
-static var _niagara_culler_ref: WeakRef = null
 
 
 static func register_niagara_culler(culler: Node) -> void:
@@ -479,43 +575,6 @@ static func clear_niagara_culler(culler: Node = null) -> void:
 		_niagara_culler_ref = null
 
 
-## Authored footstep decal: `NS_MagicMarker_Footstep`
-## (Art/Effects/Thiefvision_Footprints) is a mesh renderer whose material
-## `MI_FootSteps_ThievesTrail` binds this diffuse (game/data/generated/vfx/
-## systems.json + materials.json). The port keeps its luminance->alpha bake:
-## _get_footstep_mask_tex() turns the authored diffuse's luminance into the
-## decal alpha (128 px, cached once per session).
-##
-## Known remaining gap (RE-E-11; gameplay-owned by T10, not implemented here):
-## the authored carrier is a thief-vision footprint trail, so whether the port
-## should show it only under xray is a gameplay decision. This constant fixes
-## the texture source only.
-const FOOTSTEP_DECAL_PATH: String = "res://assets/ue/Raw/Art/Environment/Props/Containers/Crates/T_Crate_Decal_D.png"
-static var _footstep_mask_tex: Texture2D = null
-## Shared PlaneMesh for every footprint decal; its material is the immutable
-## fallback (`_get_footprint_base_material()`), never a per-decal instance.
-static var _footprint_base_mat: StandardMaterial3D = null
-## V4: every footstep allocated a PlaneMesh + StandardMaterial3D + Tween +
-## 6.1 s timer (sprinting = dozens of live transparent quads). The mesh is
-## now one shared static; live decals are capped with oldest-first eviction
-## (counted, never silent). Per-decal materials stay unique — the fade tween
-## drives each decal's own albedo alpha, so sharing them would fade all.
-static var _footprint_quad: PlaneMesh = null
-static var _footprints_live: Array = []
-static var _footprints_evicted: int = 0
-const MAX_FOOTPRINTS: int = 24
-## V5: ttl <= 0 spawns (godray, foyer beams) are caller-owned decor that used
-## to vanish from all accounting. They register here (weakrefs, pruned on
-## register, capped) with a log + count; freed-with-parent still frees them,
-## and persistent_vfx_count() exposes the live set for the ledger.
-static var _persistent_vfx: Array = []
-static var _persistent_vfx_total: int = 0
-static var _material_loader: Node = null
-static var last_vfx_request: String = ""
-static var vfx_requests: Array = []
-const MAX_PERSISTENT_VFX: int = 512
-
-
 static func _prune_footprints() -> void:
 	for i: int in range(_footprints_live.size() - 1, -1, -1):
 		var wr: Variant = _footprints_live[i]
@@ -554,7 +613,13 @@ static func _get_footstep_mask_tex() -> Texture2D:
 	# screen.
 	if img.get_width() > 128 or img.get_height() > 128:
 		img.resize(128, 128, Image.INTERPOLATE_BILINEAR)
-		print("FootstepMask: downscaled ", src_img.get_width(), "x", src_img.get_height(), " -> 128x128 for one-time alpha mask")
+		print(
+			"FootstepMask: downscaled ",
+			src_img.get_width(),
+			"x",
+			src_img.get_height(),
+			" -> 128x128 for one-time alpha mask",
+		)
 	if has_alpha:
 		var w0: int = img.get_width()
 		var h0: int = img.get_height()
@@ -619,7 +684,13 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 			(old_node as Node).queue_free()
 		_footprints_evicted += 1
 		if _footprints_evicted == 1 or _footprints_evicted % 50 == 0:
-			push_warning("[vfx_manager] footprint cap (", MAX_FOOTPRINTS, ") evicted oldest live decal (evicted=", _footprints_evicted, ")")
+			push_warning(
+				"[vfx_manager] footprint cap (",
+				MAX_FOOTPRINTS,
+				") evicted oldest live decal (evicted=",
+				_footprints_evicted,
+				")",
+			)
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
 	if tree == null:
 		return
@@ -667,7 +738,11 @@ static func spawn_footprint_decal(pos: Vector3, forward: Vector3, is_left: bool)
 	_footprints_live.append(weakref(root))
 
 
-static func spawn_blue_wisp(parent: Node3D, local_pos: Vector3, light_energy: float = 0.30) -> Node3D:
+static func spawn_blue_wisp(
+	parent: Node3D,
+	local_pos: Vector3,
+	light_energy: float = 0.30,
+) -> Node3D:
 	if parent == null:
 		return null
 	# V3: caller-controlled energy is clamped to the shared 0.65 mission-glow
@@ -677,7 +752,15 @@ static func spawn_blue_wisp(parent: Node3D, local_pos: Vector3, light_energy: fl
 	const WISP_LIGHT_ENERGY_CAP := 0.65
 	var wisp_energy: float = clampf(light_energy, 0.0, WISP_LIGHT_ENERGY_CAP)
 	if light_energy != wisp_energy:
-		push_warning("[vfx_manager] blue wisp energy clamped ", light_energy, " -> ", wisp_energy, " (cap ", WISP_LIGHT_ENERGY_CAP, ")")
+		push_warning(
+			"[vfx_manager] blue wisp energy clamped ",
+			light_energy,
+			" -> ",
+			wisp_energy,
+			" (cap ",
+			WISP_LIGHT_ENERGY_CAP,
+			")",
+		)
 	assert(wisp_energy <= WISP_LIGHT_ENERGY_CAP + 0.001, "WispCap: wisp light energy exceeds cap")
 	print("WispCap: wisp light energy=", wisp_energy, " cap=", WISP_LIGHT_ENERGY_CAP)
 	var root: Node3D = Node3D.new()
@@ -799,6 +882,26 @@ static func set_prop_highlight(target: Node, enabled: bool) -> void:
 		for child: Node in found:
 			if child is MeshInstance3D:
 				meshes.append(child as MeshInstance3D)
+		# M4 #11: Den interactable Areas carry only a CollisionShape3D; the
+		# authored wardrobe meshes are separate level-geo nodes. When the
+		# target declares authored mesh paths (highlight_meshes meta), resolve
+		# them via the ue_mesh node meta so the rim has geometry to outline.
+		if target.has_meta("highlight_meshes"):
+			var want_v: Variant = target.get_meta("highlight_meshes")
+			if want_v is Array:
+				var root_now: Node = target
+				while root_now.get_parent() != null:
+					root_now = root_now.get_parent()
+					for want_s: String in (want_v as Array):
+						var stack_now: Array[Node] = [root_now]
+						while not stack_now.is_empty():
+							var cur_now: Node = stack_now.pop_back()
+							if (cur_now.has_meta("ue_mesh")
+									and str(cur_now.get_meta("ue_mesh")) == want_s
+									and cur_now is MeshInstance3D):
+								meshes.append(cur_now as MeshInstance3D)
+							for kid_now: Node in cur_now.get_children():
+								stack_now.append(kid_now)
 		# Cache the mesh list so toggling the same target never rescans the tree.
 		target.set_meta("_vfx_hl_meshes", meshes)
 	for mi_var: Variant in meshes:
@@ -838,7 +941,12 @@ static func set_prop_highlight(target: Node, enabled: bool) -> void:
 ##   PlumeCore   - fast dense core thrown out at the ignition instant
 ##   PlumeBillow - slower, larger puffs that expand horizontally over ~5 s
 ##   PlumeHaze   - long-lived low drift layer that fades across the 25 s ttl
-static func spawn_smoke_plume(parent: Node, pos: Vector3, half_extents: Vector3 = Vector3(2.5, 2.0, 2.5), ttl: float = 25.0) -> Node3D:
+static func spawn_smoke_plume(
+	parent: Node,
+	pos: Vector3,
+	half_extents: Vector3 = Vector3(2.5, 2.0, 2.5),
+	ttl: float = 25.0,
+) -> Node3D:
 	const IGNITION_FLASH_ENERGY_CAP := 0.65
 	if parent == null or not parent.is_inside_tree():
 		return null
@@ -852,19 +960,36 @@ static func spawn_smoke_plume(parent: Node, pos: Vector3, half_extents: Vector3 
 	flash.light_color = Color(1.0, 0.75, 0.45)
 	flash.omni_range = 9.0
 	flash.light_energy = IGNITION_FLASH_ENERGY_CAP
-	assert(flash.light_energy <= IGNITION_FLASH_ENERGY_CAP + 0.001, "SmokeFlashCap: ignition flash energy exceeds cap")
-	print("SmokeFlashCap: ignition flash energy=", flash.light_energy, " cap=", IGNITION_FLASH_ENERGY_CAP, " (no UE flash light; mission glow 0.65)")
+	assert(
+		flash.light_energy <= IGNITION_FLASH_ENERGY_CAP + 0.001,
+		"SmokeFlashCap: ignition flash energy exceeds cap",
+	)
+	print(
+		"SmokeFlashCap: ignition flash energy=",
+		flash.light_energy,
+		" cap=",
+		IGNITION_FLASH_ENERGY_CAP,
+		" (no UE flash light; mission glow 0.65)",
+	)
 	root.add_child(flash)
 
 	var tint: Color = Color(0.86, 0.88, 0.91, 1.0)
-	var ext: Vector3 = Vector3(maxf(half_extents.x, 0.2), maxf(half_extents.y, 0.2), maxf(half_extents.z, 0.2))
+	var ext: Vector3 = Vector3(
+		maxf(half_extents.x, 0.2),
+		maxf(half_extents.y, 0.2),
+		maxf(half_extents.z, 0.2),
+	)
 
 	_add_smoke_layer(root, "PlumeCore", 14, 3.2, 0.9, true, 0.75,
 		ext * 0.7, 1.6, 3.2, 1.0, tint, 1.0, 0.06, 0.60, 0.0)
 	_add_smoke_layer(root, "PlumeBillow", 22, 5.5, 0.7, true, 1.0,
 		ext, 0.8, 2.2, 1.35, tint, 0.92, 0.07, 0.58, 0.0)
 	var haze_mat: ShaderMaterial = _add_smoke_layer(root, "PlumeHaze", 8, 6.5, 0.15, false, 1.35,
-		Vector3(ext.x * 1.1, 0.35, ext.z * 1.1), 0.15, 0.55, 1.6, tint, 0.55, 0.04, 0.42, -ext.y * 0.55)
+		Vector3(
+			ext.x * 1.1,
+			0.35,
+			ext.z * 1.1,
+		), 0.15, 0.55, 1.6, tint, 0.55, 0.04, 0.42, -ext.y * 0.55)
 
 	var tree: SceneTree = parent.get_tree()
 	if tree != null:
@@ -967,7 +1092,13 @@ static func _add_smoke_layer(root: Node3D, layer_name: String, amount: int, life
 ## game/src/devices/security_beam.gd, whose fallback cylinder uses
 ## tat_beam.gdshader. Sweep/trip logic lives in HL-3 territory; this only
 ## dresses the S24 look. Never an extraction.
-static func spawn_foyer_security_beam(parent: Node, emitter_pos: Vector3, far_pos: Vector3, beam_gap: float = 0.7, ttl: float = 0.0) -> Node3D:
+static func spawn_foyer_security_beam(
+	parent: Node,
+	emitter_pos: Vector3,
+	far_pos: Vector3,
+	beam_gap: float = 0.7,
+	ttl: float = 0.0,
+) -> Node3D:
 	if parent == null:
 		return null
 	var root: Node3D = Node3D.new()
@@ -1040,7 +1171,14 @@ static func spawn_foyer_security_beam(parent: Node, emitter_pos: Vector3, far_po
 
 
 ## Shared unshaded beam quad-strip used by the foyer/grapple-style beams.
-static func _add_beam_mesh(root: Node3D, a: Vector3, b: Vector3, radius: float, color: Color, energy: float) -> void:
+static func _add_beam_mesh(
+	root: Node3D,
+	a: Vector3,
+	b: Vector3,
+	radius: float,
+	color: Color,
+	energy: float,
+) -> void:
 	var offset: Vector3 = b - a
 	var dist: float = offset.length()
 	if dist < 0.001:
@@ -1097,14 +1235,30 @@ static func _aim_node(node: Node3D, a: Vector3, b: Vector3) -> void:
 ## build/qa/probe_vfx.gd and build/qa/capture_w1_trim_neon.gd call it. In game
 ## the ward is game/src/devices/ward_zone.gd, one BoxMesh at the authored zone
 ## size with tat_ward.gdshader. Never an extraction.
-static func spawn_arcane_ward(parent: Node, pos: Vector3, facing_yaw: float = 0.0, width: float = 3.2, height: float = 2.6, ttl: float = 0.0) -> Node3D:
+static func spawn_arcane_ward(
+	parent: Node,
+	pos: Vector3,
+	facing_yaw: float = 0.0,
+	width: float = 3.2,
+	height: float = 2.6,
+	ttl: float = 0.0,
+) -> Node3D:
 	# V2: ward energies (wash 1.6, veil 2.4, shards 2.8) sat above every other
 	# cap with no shared budget. Capped + asserted here; stacked wards stay
 	# inside the Forward+ budget instead of busting it silently.
 	const WARD_WASH_ENERGY := 1.2
 	const WARD_SHADER_ENERGY := 2.0
-	assert(WARD_WASH_ENERGY <= 1.2 and WARD_SHADER_ENERGY <= 2.0, "WardCap: ward energies exceed budget")
-	print("WardCap: wash=", WARD_WASH_ENERGY, " shader=", WARD_SHADER_ENERGY, " (KF28 ward; shared VFX budget, was 1.6/2.4/2.8)")
+	assert(
+		WARD_WASH_ENERGY <= 1.2 and WARD_SHADER_ENERGY <= 2.0,
+		"WardCap: ward energies exceed budget",
+	)
+	print(
+		"WardCap: wash=",
+		WARD_WASH_ENERGY,
+		" shader=",
+		WARD_SHADER_ENERGY,
+		" (KF28 ward; shared VFX budget, was 1.6/2.4/2.8)",
+	)
 	if parent == null:
 		return null
 	var root: Node3D = Node3D.new()
@@ -1146,14 +1300,21 @@ static func spawn_arcane_ward(parent: Node, pos: Vector3, facing_yaw: float = 0.
 		shard.mesh = shard_mesh
 		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(shard)
-		shard.position = Vector3(lerpf(-width * 0.45, width * 0.45, t), height * 0.5, 0.05 * float(i % 2))
+		shard.position = Vector3(
+			lerpf(-width * 0.45, width * 0.45, t),
+			height * 0.5,
+			0.05 * float(i % 2),
+		)
 		shard.rotation = Vector3(0.0, 0.12 * float(i - 2), 0.10 * float((i % 3) - 1))
 	var wash: OmniLight3D = OmniLight3D.new()
 	wash.name = "WardWash"
 	wash.light_color = Color(0.55, 0.25, 1.0)
 	wash.omni_range = 7.0
 	wash.light_energy = WARD_WASH_ENERGY
-	assert(wash.light_energy <= WARD_WASH_ENERGY + 0.001, "WardWashCap: ward wash energy exceeds cap")
+	assert(
+		wash.light_energy <= WARD_WASH_ENERGY + 0.001,
+		"WardWashCap: ward wash energy exceeds cap",
+	)
 	root.add_child(wash)
 	wash.position = Vector3(0.0, height * 0.6, 1.0)
 	var mote_mesh: SphereMesh = SphereMesh.new()
@@ -1197,7 +1358,14 @@ static func spawn_arcane_ward(parent: Node, pos: Vector3, facing_yaw: float = 0.
 ## carrier exists at all: the port has no vine-lock device or interactable, so
 ## this look is unreachable in play. Placement/trigger is HL-3 gameplay logic.
 ## Never an extraction.
-static func spawn_vine_lock(parent: Node, pos: Vector3, facing_yaw: float = 0.0, width: float = 2.0, height: float = 2.4, ttl: float = 0.0) -> Node3D:
+static func spawn_vine_lock(
+	parent: Node,
+	pos: Vector3,
+	facing_yaw: float = 0.0,
+	width: float = 2.0,
+	height: float = 2.4,
+	ttl: float = 0.0,
+) -> Node3D:
 	if parent == null:
 		return null
 	var root: Node3D = Node3D.new()
@@ -1257,7 +1425,12 @@ static func _register_or_free(root: Node3D, parent: Node, ttl: float, label: Str
 ## is game/src/devices/alarm_eye.gd's unshaded red emissive flash, and
 ## tat_alarm.gdshader has no game-side consumer today (this builder is its only
 ## user). Never an extraction.
-static func spawn_crimson_alarm(parent: Node, fixture_pos: Vector3, target_pos: Vector3, ttl: float = 6.0) -> Node3D:
+static func spawn_crimson_alarm(
+	parent: Node,
+	fixture_pos: Vector3,
+	target_pos: Vector3,
+	ttl: float = 6.0,
+) -> Node3D:
 	# V1: the old strobe peaked at 5.4 (base 4.5 + overshoot) while a second
 	# fade tween drove the same light_energy — last-writer-wins flicker/pop.
 	# Now the strobe dips 4.5 -> 2.2 -> 4.5 (no overshoot), the strobe is
@@ -1266,7 +1439,15 @@ static func spawn_crimson_alarm(parent: Node, fixture_pos: Vector3, target_pos: 
 	const ALARM_DIP_ENERGY := 2.2
 	const ALARM_BULB_ENERGY := 3.0
 	assert(ALARM_BASE_ENERGY <= 4.5 and ALARM_DIP_ENERGY >= 2.0, "AlarmCap: strobe bounds changed")
-	print("AlarmCap: spot base=", ALARM_BASE_ENERGY, " dip=", ALARM_DIP_ENERGY, " bulb=", ALARM_BULB_ENERGY, " (KF29 alarm wash; strobe never exceeds base)")
+	print(
+		"AlarmCap: spot base=",
+		ALARM_BASE_ENERGY,
+		" dip=",
+		ALARM_DIP_ENERGY,
+		" bulb=",
+		ALARM_BULB_ENERGY,
+		" (KF29 alarm wash; strobe never exceeds base)",
+	)
 	if parent == null:
 		return null
 	var root: Node3D = Node3D.new()
@@ -1315,7 +1496,10 @@ static func spawn_crimson_alarm(parent: Node, fixture_pos: Vector3, target_pos: 
 	bulb_mat.emission_enabled = true
 	bulb_mat.emission = Color(1.0, 0.08, 0.06)
 	bulb_mat.emission_energy_multiplier = ALARM_BULB_ENERGY
-	assert(bulb_mat.emission_energy_multiplier <= ALARM_BULB_ENERGY + 0.001, "AlarmBulbCap: alarm bulb energy exceeds cap")
+	assert(
+		bulb_mat.emission_energy_multiplier <= ALARM_BULB_ENERGY + 0.001,
+		"AlarmBulbCap: alarm bulb energy exceeds cap",
+	)
 	bulb_mesh.material = bulb_mat
 	var bulb: MeshInstance3D = MeshInstance3D.new()
 	bulb.name = "AlarmBulb"
@@ -1356,7 +1540,6 @@ static func _aim_spot(spot: SpotLight3D, offset: Vector3) -> void:
 	spot.basis = Basis(x_axis, y_axis, z_axis)
 
 
-
 static func record_vfx_request(system: String) -> void:
 	last_vfx_request = system
 	if vfx_requests.size() >= 64:
@@ -1368,7 +1551,11 @@ static func last_vfx() -> String:
 	return last_vfx_request
 
 
-static func spawn_muzzle_flash(parent: Node, pos: Vector3, forward: Vector3 = Vector3.FORWARD) -> Node3D:
+static func spawn_muzzle_flash(
+	parent: Node,
+	pos: Vector3,
+	forward: Vector3 = Vector3.FORWARD,
+) -> Node3D:
 	if parent == null:
 		return null
 	var root: Node3D = Node3D.new()
@@ -1422,7 +1609,12 @@ static func _resolve_ue_material(ue_path: String) -> Material:
 	return m as Material if m is Material else null
 
 
-static func spawn_lightning_beam(parent: Node, from_pos: Vector3, to_pos: Vector3, ttl: float = 0.35) -> Node3D:
+static func spawn_lightning_beam(
+	parent: Node,
+	from_pos: Vector3,
+	to_pos: Vector3,
+	ttl: float = 0.35,
+) -> Node3D:
 	if parent == null:
 		return null
 	var dist: float = (to_pos - from_pos).length()
@@ -1487,7 +1679,12 @@ static func spawn_lightning_beam(parent: Node, from_pos: Vector3, to_pos: Vector
 ## Color(0.28, 0.90, 1.0); the arc flight defaults to 0.18 s. Gameplay
 ## callers: security_turret._fire (arc) and turret_projectile._impact
 ## (impact flash). Additive only; existing helpers are untouched.
-static func spawn_electric_arc(parent: Node, from_pos: Vector3, to_pos: Vector3, ttl: float = 0.18) -> Node3D:
+static func spawn_electric_arc(
+	parent: Node,
+	from_pos: Vector3,
+	to_pos: Vector3,
+	ttl: float = 0.18,
+) -> Node3D:
 	if parent == null:
 		return null
 	var span: Vector3 = to_pos - from_pos
@@ -1540,7 +1737,13 @@ static func spawn_electric_arc(parent: Node, from_pos: Vector3, to_pos: Vector3,
 
 
 ## One zigzag leg of spawn_electric_arc (shared additive material).
-static func _add_arc_segment(root: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> void:
+static func _add_arc_segment(
+	root: Node3D,
+	a: Vector3,
+	b: Vector3,
+	radius: float,
+	mat: Material,
+) -> void:
 	var offset: Vector3 = b - a
 	var dist: float = offset.length()
 	if dist < 0.0001:

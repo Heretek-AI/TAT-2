@@ -11,7 +11,16 @@ enum Tier { PERFORMANCE, BALANCED, QUALITY }
 
 const TIER_KEYS: Array[String] = ["performance", "balanced", "quality"]
 const TIER_LABELS: Array[String] = ["Performance", "Balanced", "Quality"]
-const DESKTOP_MAX_LIGHTS: int = 160
+## #91 owner decision (2026-12-08): raised 160 -> 193 so every authored
+## Guildhall bubble can hold its own light. Arithmetic from the live T07 census:
+## 187 non-protected 16 m bubbles, 3 of them already lit by a forced gate light,
+## 8 forced lights, 1 rect light -> 187 - 3 + 8 = 192 generic slots needed, plus
+## the rect light = 193. Shadows stay at DESKTOP_HERO_SHADOWS (6), so the extra
+## lights are shadowless. Measured before the raise at 1920x1080 under Xvfb:
+## Guildhall 12.6 FPS / den 28.8 FPS (this host does not reach 60 at either
+## budget); the after-raise delta is recorded in docs/FIDELITY_GAPS.md.
+## `TAT2_LIGHT_BUDGET` still overrides it for perf experiments.
+const DESKTOP_MAX_LIGHTS: int = 193
 const DESKTOP_HERO_SHADOWS: int = 6
 ## W1p perf-prototype overrides. Unset in normal play, so every default above
 ## still governs. Both values are QA-only levers for the future Performance

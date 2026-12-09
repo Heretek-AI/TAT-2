@@ -22,7 +22,6 @@ const MANIFEST_PATH := "res://data/generated/anims_manifest.json"
 const META_PATH := "res://data/generated/anims_meta.json"
 const META_SCHEMA := "tat2.anims_meta/1"
 const ANIM_BASE := "res://assets/ue/Anims/"
-
 # Explicit clip names per weapon set, in priority order. Regex patterns in
 # ROLE_PATTERNS are the fallback when an explicit name is absent.
 const CLUB_CLIPS := {
@@ -36,7 +35,14 @@ const CLUB_CLIPS := {
 	"search": ["AN_GuardEnforcer_Club_VigilantSuspicious_Search"],
 	"knockdown": ["AN_GuardEnforcer_Club_Knockdown_Prone__Idle"],
 	"slip": ["AN_GuardEnforcer_Slip_MagicSlime_Montage"],
-	"takedown_vic": ["AN_StealthTakedown_GuardEnforcer__Vic_Montage", "AN_StealthTakedown_GuardEnforcer__Vic", "AN_TakedownOverhead_Behind_Montage", "AN_TakedownOverhead_Behind", "AN_TakedownOverhead_Front_Montage", "AN_TakedownOverhead_Front"],
+	"takedown_vic": [
+		"AN_StealthTakedown_GuardEnforcer__Vic_Montage",
+		"AN_StealthTakedown_GuardEnforcer__Vic",
+		"AN_TakedownOverhead_Behind_Montage",
+		"AN_TakedownOverhead_Behind",
+		"AN_TakedownOverhead_Front_Montage",
+		"AN_TakedownOverhead_Front",
+	],
 }
 const HA_CLIPS := {
 	"neutral_idle": ["AN_GE_HA_NeutralFresh_Idle"],
@@ -49,7 +55,14 @@ const HA_CLIPS := {
 	"search": ["AN_Hauntstable_VigilantSuspicious_Search_Montage"],
 	"knockdown": ["AN_GuardEnforcer_Club_Knockdown_Prone__Idle"],
 	"slip": ["AN_GuardEnforcer_Slip_MagicSlime_Montage"],
-	"takedown_vic": ["AN_StealthTakedown_GuardEnforcer__Vic_Montage", "AN_StealthTakedown_GuardEnforcer__Vic", "AN_TakedownOverhead_Behind_Montage", "AN_TakedownOverhead_Behind", "AN_TakedownOverhead_Front_Montage", "AN_TakedownOverhead_Front"],
+	"takedown_vic": [
+		"AN_StealthTakedown_GuardEnforcer__Vic_Montage",
+		"AN_StealthTakedown_GuardEnforcer__Vic",
+		"AN_TakedownOverhead_Behind_Montage",
+		"AN_TakedownOverhead_Behind",
+		"AN_TakedownOverhead_Front_Montage",
+		"AN_TakedownOverhead_Front",
+	],
 }
 const LANTERN_CLIPS := {
 	"neutral_idle": ["AN_GuardEnforcer_Lantern_NeutralFresh_Idle"],
@@ -59,10 +72,21 @@ const LANTERN_CLIPS := {
 	"alert_idle": ["AN_GuardEnforcer_Lantern_Alert_Idle"],
 	"alert_run": ["AN_GuardEnforcer_Lantern_Alert_Run__F", "AN_GuardEnforcer_Lantern_Alert_Run_F"],
 	"attack": ["AN_GuardEnforcer_Club_Attack_Light_A_Montage"],
-	"search": ["AN_GuardEnforcer_Lantern_VigilantAlert_Search", "AN_GuardEnforcer_Lantern_MindfulSuspicious_Search", "AN_GuardEnforcer_Lantern_VigilantSuspicious_Search"],
+	"search": [
+		"AN_GuardEnforcer_Lantern_VigilantAlert_Search",
+		"AN_GuardEnforcer_Lantern_MindfulSuspicious_Search",
+		"AN_GuardEnforcer_Lantern_VigilantSuspicious_Search",
+	],
 	"knockdown": ["AN_GuardEnforcer_Club_Knockdown_Prone__Idle"],
 	"slip": ["AN_GuardEnforcer_Slip_MagicSlime_Montage"],
-	"takedown_vic": ["AN_StealthTakedown_GuardEnforcer__Vic_Montage", "AN_StealthTakedown_GuardEnforcer__Vic", "AN_TakedownOverhead_Behind_Montage", "AN_TakedownOverhead_Behind", "AN_TakedownOverhead_Front_Montage", "AN_TakedownOverhead_Front"],
+	"takedown_vic": [
+		"AN_StealthTakedown_GuardEnforcer__Vic_Montage",
+		"AN_StealthTakedown_GuardEnforcer__Vic",
+		"AN_TakedownOverhead_Behind_Montage",
+		"AN_TakedownOverhead_Behind",
+		"AN_TakedownOverhead_Front_Montage",
+		"AN_TakedownOverhead_Front",
+	],
 }
 const ROLE_ORDER: Array[String] = [
 	"neutral_idle", "neutral_walk", "suspicious_idle", "suspicious_walk",
@@ -96,58 +120,66 @@ const FP_ORDER: Array[String] = ["walk", "sprint", "crouch"]
 # Verified 1P tool, idle, crank, action, and disguise clips (all 70/70 `_1p`
 # bones in SK_ThiefNisha__BodyUpper.glb; loaded lazily via ensure_fp_clip).
 const FP_TOOL_CLIPS := {
-	"zipwire_idle": {"clip": "AN_ThiefNisha_Zipwire_StandIdle", "loop": true},
-	"zipwire_crouch_idle": {"clip": "AN_ThiefNisha_Zipwire_Crouch_Idle", "loop": true},
+	"zipwire_idle": { "clip": "AN_ThiefNisha_Zipwire_StandIdle", "loop": true },
+	"zipwire_crouch_idle": { "clip": "AN_ThiefNisha_Zipwire_Crouch_Idle", "loop": true },
 	# Cast/aim/anchored pose (UE zipwire CastIdle); the relaxed idle above is
 	# only for standing with the tool equipped and no cast/aim in flight.
-	"zipwire_cast_idle": {"clip": "AN_ThiefNisha_Zipwire__CastIdle", "loop": true},
-	"zipwire_walk": {"clip": "AN_Zipwire_Walk_F_1P", "loop": true},
-	"zipwire_sprint": {"clip": "AN_Zipwire_Run_F_1P", "loop": true},
-	"zipwire_crank": {"clip": "AN_ThiefNisha_Zipwire__Reload_Loop", "loop": true},
-	"zipwire_cast": {"clip": "AN_ThiefNisha_Zipwire__Cast", "loop": false},
-	"zipwire_travel": {"clip": "AN_Zipwire_Travel_1P", "loop": true},
-	"blackjack_idle": {"clip": "AN_BlackJack__StandIdle", "loop": true},
-	"blackjack_crouch_idle": {"clip": "AN_BlackJack_CrouchIdle", "loop": true},
-	"blackjack_walk": {"clip": "AN_BlackJack_Walk_F", "loop": true},
-	"blackjack_swing": {"clip": "AN_BlackJack_Attack_Light__Slash_R_01", "loop": false},
-	"smoke_idle": {"clip": "AN_SmokeBomb__Idle", "loop": true},
-	"smoke_crouch_idle": {"clip": "AN_SmokeBomb_Loco_CrouchIdle", "loop": true},
-	"smoke_walk": {"clip": "AN_SmokeBomb_Loco_Walk_F", "loop": true},
-	"smoke_throw": {"clip": "AN_SmokeBomb__Throw", "loop": false},
-	"slithersap_idle": {"clip": "AN_Gear_Generic_InHand_R_Idle", "loop": true},
-	"slithersap_crouch_idle": {"clip": "AN_Gear_Generic_InHand_R_CrouchIdle", "loop": true},
-	"slithersap_throw": {"clip": "AN_Slime_Throw", "loop": false},
-	"fairy_idle": {"clip": "AN_Pickpocket_StandIdle", "loop": true},
-	"fairy_crouch_idle": {"clip": "AN_Pickpocket_CrouchIdle", "loop": true},
-	"fairy_deploy": {"clip": "AN_Pickpocket_Deploy", "loop": false},
-	"vistara_idle": {"clip": "AN_VistaraDiamond_StandIdle", "loop": true},
-	"vistara_crouch_idle": {"clip": "AN_VistaraDiamond_CrouchIdle", "loop": true},
-	"vistara_equip": {"clip": "AN_VistaraDiamond_Equip", "loop": false},
-	"disguise_walk": {"clip": "AN_Disguise_Walk_F_1P", "loop": true},
-	"disguise_sprint": {"clip": "AN_Disguise_Sprint_1P", "loop": true},
-	"disguise_crouch": {"clip": "AN_Disguise_Crouch_F_1P", "loop": true},
-	"disguise_crouch_idle": {"clip": "AN_Disguise_Crouch_Idle_1P", "loop": true},
-	"disguise_idle": {"clip": "AN_ThiefCotter_Disguise_StandIdle", "loop": true},
-	"disguise_apply": {"clip": "AN_Disguise_ApplySelf", "loop": false},
-	"unarmed_idle": {"clip": "AN_ThiefNisha_Unarmed_StandIdle", "loop": true},
+	"zipwire_cast_idle": { "clip": "AN_ThiefNisha_Zipwire__CastIdle", "loop": true },
+	"zipwire_walk": { "clip": "AN_Zipwire_Walk_F_1P", "loop": true },
+	"zipwire_sprint": { "clip": "AN_Zipwire_Run_F_1P", "loop": true },
+	"zipwire_crank": { "clip": "AN_ThiefNisha_Zipwire__Reload_Loop", "loop": true },
+	"zipwire_cast": { "clip": "AN_ThiefNisha_Zipwire__Cast", "loop": false },
+	"zipwire_travel": { "clip": "AN_Zipwire_Travel_1P", "loop": true },
+	"blackjack_idle": { "clip": "AN_BlackJack__StandIdle", "loop": true },
+	"blackjack_crouch_idle": { "clip": "AN_BlackJack_CrouchIdle", "loop": true },
+	"blackjack_walk": { "clip": "AN_BlackJack_Walk_F", "loop": true },
+	"blackjack_swing": { "clip": "AN_BlackJack_Attack_Light__Slash_R_01", "loop": false },
+	"smoke_idle": { "clip": "AN_SmokeBomb__Idle", "loop": true },
+	"smoke_crouch_idle": { "clip": "AN_SmokeBomb_Loco_CrouchIdle", "loop": true },
+	"smoke_walk": { "clip": "AN_SmokeBomb_Loco_Walk_F", "loop": true },
+	"smoke_throw": { "clip": "AN_SmokeBomb__Throw", "loop": false },
+	"slithersap_idle": { "clip": "AN_Gear_Generic_InHand_R_Idle", "loop": true },
+	"slithersap_crouch_idle": { "clip": "AN_Gear_Generic_InHand_R_CrouchIdle", "loop": true },
+	"slithersap_throw": { "clip": "AN_Slime_Throw", "loop": false },
+	"fairy_idle": { "clip": "AN_Pickpocket_StandIdle", "loop": true },
+	"fairy_crouch_idle": { "clip": "AN_Pickpocket_CrouchIdle", "loop": true },
+	"fairy_deploy": { "clip": "AN_Pickpocket_Deploy", "loop": false },
+	"vistara_idle": { "clip": "AN_VistaraDiamond_StandIdle", "loop": true },
+	"vistara_crouch_idle": { "clip": "AN_VistaraDiamond_CrouchIdle", "loop": true },
+	"vistara_equip": { "clip": "AN_VistaraDiamond_Equip", "loop": false },
+	"disguise_walk": { "clip": "AN_Disguise_Walk_F_1P", "loop": true },
+	"disguise_sprint": { "clip": "AN_Disguise_Sprint_1P", "loop": true },
+	"disguise_crouch": { "clip": "AN_Disguise_Crouch_F_1P", "loop": true },
+	"disguise_crouch_idle": { "clip": "AN_Disguise_Crouch_Idle_1P", "loop": true },
+	"disguise_idle": { "clip": "AN_ThiefCotter_Disguise_StandIdle", "loop": true },
+	"disguise_apply": { "clip": "AN_Disguise_ApplySelf", "loop": false },
+	"unarmed_idle": { "clip": "AN_ThiefNisha_Unarmed_StandIdle", "loop": true },
 	# Traversal clips exist in the 995-clip manifest and retarget onto the same
 	# 1P arm skeleton. They were never wired, so the arms stayed in zipwire_idle
 	# through mantles/wall climbs (S15/S26 reference expects visible traversal).
-	"mantle_050": {"clip": "AN_Mantle_050CM", "loop": false},
-	"mantle_100": {"clip": "AN_Mantle_100CM", "loop": false},
-	"mantle_150": {"clip": "AN_Mantle_150CM", "loop": false},
-	"mantle_200": {"clip": "AN_Mantle_200CM", "loop": false},
-	"mantle_250": {"clip": "AN_Mantle_250CM", "loop": false},
-	"mantle_300": {"clip": "AN_Mantle_300CM", "loop": false},
-	"climb_wall": {"clip": "AN_Climb_WallToMantle_200CM", "loop": true},
-	"climb_idle": {"clip": "AN_Climb_Ledge_Idle", "loop": true},
-	"climb_to_mantle": {"clip": "AN_Climb_Ledge_ToMantle", "loop": false},
-	"jump_inair": {"clip": "AN_Jump_100CM__InAir", "loop": true},
-	"jump_land": {"clip": "AN_Jump_100CM__Land", "loop": false},
-	"zipwire_travel_up": {"clip": "AN_Zipwire_Travel_Up", "loop": true},
-	"zipwire_travel_up_start": {"clip": "AN_Zipwire_Travel_Up_Start", "loop": false},
-	"zipwire_travel_start": {"clip": "AN_Zipwire_Travel_Start_1P", "loop": false},
-	"vault": {"clip": "AN_CrouchMantle_100", "loop": false},
+	"mantle_050": { "clip": "AN_Mantle_050CM", "loop": false },
+	"mantle_100": { "clip": "AN_Mantle_100CM", "loop": false },
+	"mantle_150": { "clip": "AN_Mantle_150CM", "loop": false },
+	"mantle_200": { "clip": "AN_Mantle_200CM", "loop": false },
+	"mantle_250": { "clip": "AN_Mantle_250CM", "loop": false },
+	"mantle_300": { "clip": "AN_Mantle_300CM", "loop": false },
+	"climb_wall": { "clip": "AN_Climb_WallToMantle_200CM", "loop": true },
+	"climb_idle": { "clip": "AN_Climb_Ledge_Idle", "loop": true },
+	"climb_to_mantle": { "clip": "AN_Climb_Ledge_ToMantle", "loop": false },
+	"jump_inair": { "clip": "AN_Jump_100CM__InAir", "loop": true },
+	"jump_land": { "clip": "AN_Jump_100CM__Land", "loop": false },
+	# M2 (#52a family): GA_Traversal_Dodge targets the BlackJack dodge
+	# montages by direction; the FP caller passes a bare "dodge" role
+	# (thief_character._do_dodge), so map it to the forward montage.
+	# GA_Traversal_JumpDodge's CDO names no animation (native
+	# OSEGameplayAbility_CharacterJumpDodge), so jump_dodge reuses the
+	# forward montage — authored clip, no invented motion.
+	"dodge": { "clip": "AN_BlackJack_Dodge_F_Montage", "loop": false },
+	"jump_dodge": { "clip": "AN_BlackJack_Dodge_F_Montage", "loop": false },
+	"zipwire_travel_up": { "clip": "AN_Zipwire_Travel_Up", "loop": true },
+	"zipwire_travel_up_start": { "clip": "AN_Zipwire_Travel_Up_Start", "loop": false },
+	"zipwire_travel_start": { "clip": "AN_Zipwire_Travel_Start_1P", "loop": false },
+	"vault": { "clip": "AN_CrouchMantle_100", "loop": false },
 }
 # All three FP clips are in-place locomotion (scripted velocity drives
 # displacement), so `root` translation is always stripped; all loop.
@@ -155,6 +187,127 @@ const LOOP_ROLES: Array[String] = [
 	"neutral_idle", "neutral_walk", "suspicious_idle", "suspicious_walk",
 	"alert_idle", "alert_run", "search", "knockdown",
 ]
+## Third-person crank entry (F13 3P form): AN_Zipwire_Crank_Montage, the 4.65 s
+## full-body montage (Slot UpperBody, linked sequence AN_Zipwire__Reload).
+## Distinct from FP_TOOL_CLIPS["zipwire_crank"] (the 1P reload loop
+## AN_ThiefNisha_Zipwire__Reload_Loop): that entry stays untouched, and this
+## table is consumed only by the thief 3P rig, never by the 1P viewmodel.
+const TP_CRANK_CLIPS := {
+	"zipwire_crank_3p": { "clip": "AN_Zipwire_Crank_Montage", "loop": true },
+}
+## Zipwire gear (tool skeletal mesh) reload clips. The gear mesh is a separate
+## skeleton from the thief character: SK_Zipwire.glb carries 18 joints
+## (root/base/barrel/crank/crank_arm/crank_handle/gear/arrow/spring01-03/
+## blade_*/hinge_*/battery/trigger), and the UE gear montage animates exactly
+## those joints (AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage 4.35 s,
+## 507 keys on crank_arm/gear; _Loop 1.32 s, 81 keys). The character 1P reload
+## loop (FP_TOOL_CLIPS["zipwire_crank"]) and 3P body montage (TP_CRANK_CLIPS)
+## stay separate; this table is consumed only by the tool's own AnimationPlayer
+## so the crank/arrow/spring/blade mechanism moves with the hand.
+## `start` is the full one-shot reload (4.35 s), `loop` the sustained crank
+## cycle (1.32 s at ~1.5 rev/s). Both are authored for the same Zipwire rest
+## skeleton as SK_Zipwire.glb, so local rotation tracks map 1:1.
+const GEAR_CLIPS := {
+	"zipwire_gear_reload_start": {
+		"clip": "AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage",
+		"loop": false,
+	},
+	"zipwire_gear_reload_loop": {
+		"clip": "AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Loop",
+		"loop": true,
+	},
+}
+## Synced takedown attacker entries (thief 3P form). Primary is the thief-side
+## BlackJack stealth pair vs GuardEnforcer (AN_BlackJack_StealthTakedown__
+## GuardEnforcer_FromBehind_Montage); alternates are the base Synced stealth
+## Atk and the overhead front. Consumed only by the thief 3P rig via
+## ensure_tp_takedown_atk_clip, never by the 1P viewmodel or the guard
+## tables above. Manifest + GLB cites in task-9 evidence; Attack/unused
+## quarantine clips (AN_Takedown_Fall*_Vic, AN_Takedown_Guard_Heavy_Front_Atk,
+## AN_BlackJack_Takedown_In/Loop) are NOT listed here.
+const TP_TAKEDOWN_CLIPS := {
+	"takedown_atk_3p": {
+		"clip": "AN_BlackJack_StealthTakedown__GuardEnforcer_FromBehind_Montage",
+		"loop": false,
+	},
+	"takedown_atk_stealth_3p": {
+		"clip": "AN_StealthTakedown_GuardEnforcer__Atk_Montage",
+		"loop": false,
+	},
+	"takedown_atk_overhead_3p": { "clip": "AN_TakedownOverhead_Front_Montage", "loop": false },
+}
+## Swarm #45: authored player knockdown fall (Base clips, ABP_Combat
+## Prone or Supine). Consumed only by the thief 3P rig on _enter_downed via
+## ensure_tp_knockdown_clip; never the 1P viewmodel or guard tables above.
+const TP_KNOCKDOWN_CLIPS := {
+	"knockdown_prone_3p": {
+		"clip": "AN_Knockdown_Prone",
+		"loop": false,
+	},
+	"crawl_idle_3p": {
+		"clip": "AN_Crawl_Idle",
+		"loop": true,
+	},
+}
+const TP_COMBAT_CLIPS := {
+	"blackjack_light_r01_3p": {
+		"clip": "AN_BlackJack_Attack_Light__Slash_R_01_Montage",
+		"loop": false,
+	},
+	"blackjack_light_l01_3p": {
+		"clip": "AN_BlackJack_Attack_Light__Slash_L_01_Montage",
+		"loop": false,
+	},
+}
+## #277 played-montage census: every authored AnimMontage the port provably
+## plays (code references verified in thief_character/guard_ai/tables above),
+## with authored lengths from anims_meta.json. The probe asserts each resolves
+## with length > 0 and fails when a bound montage disappears from the manifest.
+const PLAYED_MONTAGE_LENGTHS := {
+	"AN_BlackJack_Attack_Light__Slash_R_01_Montage": 0.66667,
+	"AN_BlackJack_Attack_Light__Slash_L_01_Montage": 0.66667,
+	"AN_BlackJack_StealthTakedown__GuardEnforcer_FromBehind_Montage": 4.233583,
+	"AN_StealthTakedown_GuardEnforcer__Atk_Montage": 3.5,
+	"AN_StealthTakedown_GuardEnforcer__Vic_Montage": 3.5,
+	"AN_GuardEnforcer_Slip_MagicSlime_Montage": 5.833334,
+	"AN_Damage_Electric_Montage": 1.2,
+	"AN_Zipwire_Crank_Montage": 4.666666,
+	"AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage": 4.353333,
+	"AN_Zipwire__Gear_Zipwire_Reload_Montage": 4.666666,
+	"AN_GuardEnforcer_Club_Attack_Light_A_Montage": 2.133333,
+	"AN_GuardEnforcer_Club_Attack_Ranged_Montage": 2.0,
+	"AN_ThiefNisha_Zipwire__Reload_Montage": 4.353333,
+	"AN_TakedownOverhead_Front_Montage": 1.66667,
+}
+## #277 explicitly-unplayed montage families (reason recorded, not silent).
+## Montage wrappers add slots/sections the port rigs don't need; where the
+## wrapped sequence already plays, that is recorded as PORT_DECISION.
+const UNUSED_MONTAGE_FAMILIES := {
+	"CivMale/CivFemale": "no civilian ambient-AI consumer (B2 dep)",
+	"GuardEnforcer search/investigate/react": "guard AI uses sequences/patterns (B2 dep)",
+	"Hauntstable": "astral enemy unimplemented",
+	"Disguise equip/steal": "PORT_DECISION: AN_Disguise_ApplySelf sequence plays",
+	"Pickpocket": "PORT_DECISION: AN_Pickpocket_Deploy sequence plays",
+	"Mantle/Climb": "PORT_DECISION: AN_Mantle_*CM / climb sequences play",
+	"SmokeBomb throw": "PORT_DECISION: AN_SmokeBomb__Throw sequence plays",
+	"Gear_* (non-zipwire)": "tool VFX procedural; Dart/Daze/Bolas/Firecracker abilities unported",
+	"Lean/Shove/Kick": "no port caller (lean unported)",
+	"Sleep/Cower/Revive/Interact loops": "civilian/guard states unported",
+	"TPOSE/PLACEHOLDER/Cotter_Shocked": "deprecated / do-not-use per code comments",
+}
+# Verified GLB-internal take names (the importer keeps the take name, which
+# can differ from the manifest stem derived from the filename). Consulted by
+# _pick_named_animation's exact pass only, so the firing crank path resolves
+# exact with no warning while genuinely unknown clips keep the
+# exact -> contains -> first chain with its warnings. Probe-verified:
+# AN_ThiefNisha_Zipwire__Reload_Loop.glb carries exactly one take named
+# AN_ThiefNisha_Zipwire__Reload (400 tracks, 162/162 BodyUpper bones shared).
+# The 3P AN_Zipwire_Crank_Montage needs no entry: its internal name already
+# matches the manifest stem exactly.
+const CLIP_INTERNAL_EXACT := {
+	"AN_ThiefNisha_Zipwire__Reload_Loop": "AN_ThiefNisha_Zipwire__Reload",
+	"AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Loop": "AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload",
+}
 
 static var _manifest_loaded: bool = false
 static var _manifest_ok: bool = false
@@ -358,7 +511,12 @@ static func _read_parents(skeleton: Skeleton3D) -> Dictionary:
 	return parents
 
 
-static func _global_rest_fk(bone: String, local: Dictionary, parents: Dictionary, memo: Dictionary) -> Transform3D:
+static func _global_rest_fk(
+	bone: String,
+	local: Dictionary,
+	parents: Dictionary,
+	memo: Dictionary,
+) -> Transform3D:
 	if memo.has(bone):
 		return memo[bone] as Transform3D
 	var g: Transform3D = local.get(bone, Transform3D.IDENTITY) as Transform3D
@@ -432,10 +590,11 @@ func clip_length(key: String) -> float:
 	return float(anim_lengths.get(key, 0.0))
 
 
-
-
-
-func build_player(skeleton: Skeleton3D, skeleton_parent: Node, player_host: Node) -> AnimationPlayer:
+func build_player(
+	skeleton: Skeleton3D,
+	skeleton_parent: Node,
+	player_host: Node,
+) -> AnimationPlayer:
 	applied.clear()
 	anim_lengths.clear()
 	missing_roles.clear()
@@ -501,7 +660,11 @@ func _resolve_clip(role: String, table: Dictionary) -> String:
 ## differences between mesh and anim GLBs are properly rotated.
 ## Returns null when nothing retargeted so the caller keeps its procedural
 ## fallback.
-func build_fp_player(skeleton: Skeleton3D, skeleton_parent: Node, player_host: Node) -> AnimationPlayer:
+func build_fp_player(
+	skeleton: Skeleton3D,
+	skeleton_parent: Node,
+	player_host: Node,
+) -> AnimationPlayer:
 	applied.clear()
 	anim_lengths.clear()
 	missing_roles.clear()
@@ -583,34 +746,6 @@ func fp_clip_for_role(role: String) -> String:
 	return ""
 
 
-## Third-person crank entry (F13 3P form): AN_Zipwire_Crank_Montage, the 4.65 s
-## full-body montage (Slot UpperBody, linked sequence AN_Zipwire__Reload).
-## Distinct from FP_TOOL_CLIPS["zipwire_crank"] (the 1P reload loop
-## AN_ThiefNisha_Zipwire__Reload_Loop): that entry stays untouched, and this
-## table is consumed only by the thief 3P rig, never by the 1P viewmodel.
-const TP_CRANK_CLIPS := {
-	"zipwire_crank_3p": {"clip": "AN_Zipwire_Crank_Montage", "loop": true},
-}
-
-
-## Zipwire gear (tool skeletal mesh) reload clips. The gear mesh is a separate
-## skeleton from the thief character: SK_Zipwire.glb carries 18 joints
-## (root/base/barrel/crank/crank_arm/crank_handle/gear/arrow/spring01-03/
-## blade_*/hinge_*/battery/trigger), and the UE gear montage animates exactly
-## those joints (AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage 4.35 s,
-## 507 keys on crank_arm/gear; _Loop 1.32 s, 81 keys). The character 1P reload
-## loop (FP_TOOL_CLIPS["zipwire_crank"]) and 3P body montage (TP_CRANK_CLIPS)
-## stay separate; this table is consumed only by the tool's own AnimationPlayer
-## so the crank/arrow/spring/blade mechanism moves with the hand.
-## `start` is the full one-shot reload (4.35 s), `loop` the sustained crank
-## cycle (1.32 s at ~1.5 rev/s). Both are authored for the same Zipwire rest
-## skeleton as SK_Zipwire.glb, so local rotation tracks map 1:1.
-const GEAR_CLIPS := {
-	"zipwire_gear_reload_start": {"clip": "AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage", "loop": false},
-	"zipwire_gear_reload_loop": {"clip": "AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Loop", "loop": true},
-}
-
-
 ## Lazily retargets a zipwire gear clip onto the tool skeleton this instance
 ## was setup() with (mirrors ensure_fp_clip / ensure_tp_crank_clip). Source and
 ## target are the same SKEL_Zipwire skeleton exported at different unit/root
@@ -642,66 +777,6 @@ func ensure_gear_clip(player: AnimationPlayer, role: String) -> String:
 	applied[role] = clip_name
 	anim_lengths[role] = anim.get_length()
 	return clip_name
-
-
-## Synced takedown attacker entries (thief 3P form). Primary is the thief-side
-## BlackJack stealth pair vs GuardEnforcer (AN_BlackJack_StealthTakedown__
-## GuardEnforcer_FromBehind_Montage); alternates are the base Synced stealth
-## Atk and the overhead front. Consumed only by the thief 3P rig via
-## ensure_tp_takedown_atk_clip, never by the 1P viewmodel or the guard
-## tables above. Manifest + GLB cites in task-9 evidence; Attack/unused
-## quarantine clips (AN_Takedown_Fall*_Vic, AN_Takedown_Guard_Heavy_Front_Atk,
-## AN_BlackJack_Takedown_In/Loop) are NOT listed here.
-const TP_TAKEDOWN_CLIPS := {
-	"takedown_atk_3p": {"clip": "AN_BlackJack_StealthTakedown__GuardEnforcer_FromBehind_Montage", "loop": false},
-	"takedown_atk_stealth_3p": {"clip": "AN_StealthTakedown_GuardEnforcer__Atk_Montage", "loop": false},
-	"takedown_atk_overhead_3p": {"clip": "AN_TakedownOverhead_Front_Montage", "loop": false},
-}
-
-const TP_COMBAT_CLIPS := {
-	"blackjack_light_r01_3p": {"clip": "AN_BlackJack_Attack_Light__Slash_R_01_Montage", "loop": false},
-	"blackjack_light_l01_3p": {"clip": "AN_BlackJack_Attack_Light__Slash_L_01_Montage", "loop": false},
-}
-
-
-## #277 played-montage census: every authored AnimMontage the port provably
-## plays (code references verified in thief_character/guard_ai/tables above),
-## with authored lengths from anims_meta.json. The probe asserts each resolves
-## with length > 0 and fails when a bound montage disappears from the manifest.
-const PLAYED_MONTAGE_LENGTHS := {
-	"AN_BlackJack_Attack_Light__Slash_R_01_Montage": 0.66667,
-	"AN_BlackJack_Attack_Light__Slash_L_01_Montage": 0.66667,
-	"AN_BlackJack_StealthTakedown__GuardEnforcer_FromBehind_Montage": 4.233583,
-	"AN_StealthTakedown_GuardEnforcer__Atk_Montage": 3.5,
-	"AN_StealthTakedown_GuardEnforcer__Vic_Montage": 3.5,
-	"AN_GuardEnforcer_Slip_MagicSlime_Montage": 5.833334,
-	"AN_Damage_Electric_Montage": 1.2,
-	"AN_Zipwire_Crank_Montage": 4.666666,
-	"AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Montage": 4.353333,
-	"AN_Zipwire__Gear_Zipwire_Reload_Montage": 4.666666,
-	"AN_GuardEnforcer_Club_Attack_Light_A_Montage": 2.133333,
-	"AN_GuardEnforcer_Club_Attack_Ranged_Montage": 2.0,
-	"AN_ThiefNisha_Zipwire__Reload_Montage": 4.353333,
-	"AN_TakedownOverhead_Front_Montage": 1.66667,
-}
-
-
-## #277 explicitly-unplayed montage families (reason recorded, not silent).
-## Montage wrappers add slots/sections the port rigs don't need; where the
-## wrapped sequence already plays, that is recorded as PORT_DECISION.
-const UNUSED_MONTAGE_FAMILIES := {
-	"CivMale/CivFemale": "no civilian ambient-AI consumer (B2 dep)",
-	"GuardEnforcer search/investigate/react": "guard AI uses sequences/patterns (B2 dep)",
-	"Hauntstable": "astral enemy unimplemented",
-	"Disguise equip/steal": "PORT_DECISION: AN_Disguise_ApplySelf sequence plays",
-	"Pickpocket": "PORT_DECISION: AN_Pickpocket_Deploy sequence plays",
-	"Mantle/Climb": "PORT_DECISION: AN_Mantle_*CM / climb sequences play",
-	"SmokeBomb throw": "PORT_DECISION: AN_SmokeBomb__Throw sequence plays",
-	"Gear_* (non-zipwire)": "tool VFX procedural; Dart/Daze/Bolas/Firecracker abilities unported",
-	"Lean/Shove/Kick": "no port caller (lean unported)",
-	"Sleep/Cower/Revive/Interact loops": "civilian/guard states unported",
-	"TPOSE/PLACEHOLDER/Cotter_Shocked": "deprecated / do-not-use per code comments",
-}
 
 
 ## Lazily retargets the 3P crank montage onto the 3P skeleton this instance
@@ -741,7 +816,10 @@ func ensure_tp_crank_clip(player: AnimationPlayer) -> String:
 ## are TP_TAKEDOWN_CLIPS keys. Returns the animation name, or "" when the
 ## manifest lacks the clip or the skeletons share no bones. Dedicated library
 ## instance bound to the 3P skeleton only (never the 1P instance).
-func ensure_tp_takedown_atk_clip(player: AnimationPlayer, role: String = "takedown_atk_3p") -> String:
+func ensure_tp_takedown_atk_clip(
+	player: AnimationPlayer,
+	role: String = "takedown_atk_3p",
+) -> String:
 	if applied.has(role):
 		return str(applied[role])
 	if player == null or not load_manifest():
@@ -766,7 +844,10 @@ func ensure_tp_takedown_atk_clip(player: AnimationPlayer, role: String = "takedo
 	return clip_name
 
 
-func ensure_tp_combat_clip(player: AnimationPlayer, role: String = "blackjack_light_r01_3p") -> String:
+func ensure_tp_combat_clip(
+	player: AnimationPlayer,
+	role: String = "blackjack_light_r01_3p",
+) -> String:
 	if applied.has(role):
 		return str(applied[role])
 	if player == null or not load_manifest():
@@ -791,8 +872,41 @@ func ensure_tp_combat_clip(player: AnimationPlayer, role: String = "blackjack_li
 	return clip_name
 
 
+## Swarm #45: bind the authored Base knockdown/crawl clip onto a 3P
+## AnimationPlayer (same retarget contract as ensure_tp_takedown_atk_clip).
+## Returns the animation name or "" when the manifest lacks the clip.
+func ensure_tp_knockdown_clip(player: AnimationPlayer, role: String) -> String:
+	if applied.has(role):
+		return str(applied[role])
+	if player == null or not load_manifest():
+		return ""
+	if not TP_KNOCKDOWN_CLIPS.has(role):
+		return ""
+	var spec: Dictionary = TP_KNOCKDOWN_CLIPS[role] as Dictionary
+	var clip_name := str(spec.get("clip", ""))
+	if clip_name == "" or not _manifest_by_name.has(clip_name):
+		return ""
+	var anim := _retarget_general(clip_name, true, bool(spec.get("loop", false)), true)
+	if anim == null:
+		return ""
+	var lib: AnimationLibrary = player.get_animation_library("") if player.has_animation_library("") else null
+	if lib == null:
+		lib = AnimationLibrary.new()
+		player.add_animation_library("", lib)
+	if not lib.has_animation(clip_name):
+		lib.add_animation(clip_name, anim)
+	applied[role] = clip_name
+	anim_lengths[role] = anim.get_length()
+	return clip_name
+
+
 func _retargeted(clip_name: String, role: String) -> Animation:
-	return _retarget_general(clip_name, STRIP_ROOT_TRANSLATION.has(role), LOOP_ROLES.has(role), true)
+	return _retarget_general(
+		clip_name,
+		STRIP_ROOT_TRANSLATION.has(role),
+		LOOP_ROLES.has(role),
+		true,
+	)
 
 
 ## Same-skeleton retarget for the zipwire gear (SK_Zipwire -> SK_Zipwire).
@@ -861,7 +975,12 @@ func _retarget_gear_clip(clip_name: String, loop: bool) -> Animation:
 	return out
 
 
-func _retarget_general(clip_name: String, strip_root: bool, loop: bool, use_similarity: bool = true) -> Animation:
+func _retarget_general(
+	clip_name: String,
+	strip_root: bool,
+	loop: bool,
+	use_similarity: bool = true,
+) -> Animation:
 	var key := clip_name + "|" + skeleton_name + ("|sim" if use_similarity else "")
 	if _retarget_cache.has(key):
 		return _retarget_cache[key] as Animation
@@ -965,21 +1084,6 @@ func _retarget_general(clip_name: String, strip_root: bool, loop: bool, use_simi
 	return out
 
 
-# Verified GLB-internal take names (the importer keeps the take name, which
-# can differ from the manifest stem derived from the filename). Consulted by
-# _pick_named_animation's exact pass only, so the firing crank path resolves
-# exact with no warning while genuinely unknown clips keep the
-# exact -> contains -> first chain with its warnings. Probe-verified:
-# AN_ThiefNisha_Zipwire__Reload_Loop.glb carries exactly one take named
-# AN_ThiefNisha_Zipwire__Reload (400 tracks, 162/162 BodyUpper bones shared).
-# The 3P AN_Zipwire_Crank_Montage needs no entry: its internal name already
-# matches the manifest stem exactly.
-const CLIP_INTERNAL_EXACT := {
-	"AN_ThiefNisha_Zipwire__Reload_Loop": "AN_ThiefNisha_Zipwire__Reload",
-	"AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload_Loop": "AN_ThiefNisha_Zipwire__Gear_Zipwire_Reload",
-}
-
-
 ## Name-matched clip pick (P0-2 fix). Manifest clip names equal the GLB stem
 ## (e.g. AN_StealthTakedown_GuardEnforcer__Vic_Montage); a takedown GLB packing
 ## Atk+Vic takes must resolve the requested side, never the first animation.
@@ -1079,7 +1183,13 @@ static func _load_source(clip_name: String) -> Dictionary:
 		if not seen.has(bone):
 			seen[bone] = true
 			bones.append(bone)
-	result = {"anim": anim, "bones": bones, "src_local": src_local, "src_parents": src_parents, "src_global": src_global}
+	result = {
+		"anim": anim,
+		"bones": bones,
+		"src_local": src_local,
+		"src_parents": src_parents,
+		"src_global": src_global,
+	}
 	_source_cache[clip_name] = result
 	return result
 

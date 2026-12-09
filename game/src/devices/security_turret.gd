@@ -31,15 +31,19 @@ signal power_state_changed(on: bool)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const ProjectileScript := preload("res://src/devices/turret_projectile.gd")
-
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FALLBACK_HEALTH: float = 150.0
-
 ## Authored camera lamp (BP_SecurityTurret CameraViewLight_GEN_VARIABLE):
 ## 36 deg outer cone (30 inner), D1E4FF = (209, 228, 255), intensity 15,
 ## 11 m range (AttenuationRadius 1100 cm), 0.523 m forward / 0.194 m up.
 ## bToggleLight=true: the lamp is dark when the trap is off, dead or
 ## unpowered (CDO LightColor 00000000).
-## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000 off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing); VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white, crimson alert shift and per-shot cyan arc are PORT_DECISION stand-ins around the authored lamp.
+## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000
+## off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing);
+## VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike
+## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white and crimson alert
+## shift are PORT_DECISION stand-ins around the authored lamp; the invented per-shot cyan arc was
+## removed in Wave-3 (H2-2).
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
@@ -50,10 +54,21 @@ const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
 ## the lamp keeps the authored camera hue on patrol and switches to the
 ## port's documented security-alarm crimson once this turret raises its alarm
 ## (alarm_eye.gd CrimsonAlarmSpot / vfx_manager.spawn_crimson_alarm).
-const LAMP_IDLE_COLOR := Color(0.82, 0.894, 1.0)
+## Swarm #37: idle bulb carries the authored MI_TurretBulb EmissiveTint
+## 866F4A (warm amber), not the spot's cool D1E4FF. Per-state RGB/interval
+## constants live in undumped bytecode, so alert/flicker values below are
+## documented PORT_DECISIONs pinned by capture, never quoted as authored.
+const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
+## PORT_DECISION flicker (mirrors authored FlickerLight/ToggleLight shape):
+## suspicious-grade bulb scalar toggles at this cadence; idle/triggered steady.
+const FLICKER_INTERVAL_S: float = 0.22
+const FLICKER_DIM: float = 0.35
 ## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
-## (0 references in the tree) and duplicated the port's documented alarm
-## crimson, so the lamp, spot and cone now share the single ALERT_COLOR below.
+## (0 references in the tree). This file now has ONE crimson source, ALERT_COLOR
+## (with CONE_ALERT_COLOR as its alpha variant for the tinted cone) - #446: that
+## is a per-file single owner, NOT a port-wide shared colour. alarm_eye.gd and
+## vfx_manager.gd use their own documented (1.0, 0.07, 0.05) alarm crimson, and
+## the two hues are intentionally distinct stand-ins pending a frame measurement.
 const LAMP_OFF_COLOR := Color(0.02, 0.02, 0.02, 1.0)
 const LAMP_RADIUS_M := 0.035
 ## Lane C1 (#337, KF047/KF052): warm-white idle searchlight cone + crimson
@@ -115,6 +130,7 @@ var alarm_raised: bool = false
 var alarm_count: int = 0
 var _alarm_hold: float = 0.0
 var _no_target_sec: float = 0.0
+
 ## The authored security-device alarm stim (hearing.json
 ## SecurityDevice.Alarm.Triggered, 25 m Heavy). No turret-specific hearing row
 ## is authored, so the security alarm row is the honest stimulus.
@@ -130,7 +146,6 @@ var shots_fired: int = 0
 var last_projectile: Node = null
 var power_source: Node = null
 var power_required: bool = false
-
 var _powered: bool = true
 var _fire_cooldown: float = 0.0
 var _time: float = 0.0
@@ -149,7 +164,7 @@ var _last_seen_time: float = -1000.0
 ## _resume_from/_resume_t drive the linear blend.
 var _was_tracking: bool = false
 var _resume_from_yaw: float = 0.0
-var _resume_t: float = 1000000.0
+var _resume_t: float = 1_000_000.0
 var _spot: SpotLight3D = null
 var _lamp: MeshInstance3D = null
 var _lamp_mat: StandardMaterial3D = null
@@ -159,6 +174,10 @@ var _cone_mat: ShaderMaterial = null
 ## crimson alert shift alongside _alarm_hold/alarm_raised).
 var _tracking: bool = false
 var _head: Node3D = null
+## #36/#38: pitch lives on this pivot (at the head swivel centre), never on
+## the device node. The node carries yaw only, so the base/skirt stay
+## vertical while the gun elevates about the head (reference KF050/KF051).
+var _head_pivot: Node3D = null
 ## Adopted authored head provenance (device_layer._adopt_turret_heads reparents
 ## the loader's per-instance SM_TurretHead under this device). Stored so
 ## release_turret_head() can hand it back on teardown (mirror of the beam-card
@@ -222,7 +241,11 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		var swivel_rows_v: Variant = defaults.get("_difficultyToSwivelSettingsMap", [])
 		if swivel_rows_v is Array and not (swivel_rows_v as Array).is_empty():
 			var rows: Array = swivel_rows_v as Array
-			var diff_idx: int = clampi((difficulty_value if difficulty_value >= 0 else int(GameState.difficulty)) - 1, 0, rows.size() - 1)
+			var diff_idx: int = clampi(
+				(difficulty_value if difficulty_value >= 0 else int(GameState.difficulty)) - 1,
+				0,
+				rows.size() - 1,
+			)
 			var row_v: Variant = rows[diff_idx]
 			if row_v is Dictionary:
 				var value_v: Variant = (row_v as Dictionary).get("Value", {})
@@ -231,10 +254,13 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# Resolution order: per-instance starts_on, authored State.bIsOn, variant
 	# metric, then the base-class runtime fallback (on). This keeps the
 	# explicitly-off _180_Triggered variant off and the silent base variant on.
-	if params.has("starts_on") and (params.get("starts_on") is bool or params.get("starts_on") == null):
+	if (params.has("starts_on")
+			and (params.get("starts_on") is bool or params.get("starts_on") == null)):
 		var so_v: Variant = params.get("starts_on")
 		starts_on = true if so_v == null else bool(so_v)
-	elif params.has("State") and params.get("State") is Dictionary and (params.get("State") as Dictionary).has("bIsOn"):
+	elif (params.has("State")
+			and params.get("State") is Dictionary
+			and (params.get("State") as Dictionary).has("bIsOn")):
 		starts_on = bool((params.get("State") as Dictionary).get("bIsOn"))
 	elif variant_metric.has("starts_on") and variant_metric.get("starts_on") != null:
 		starts_on = bool(variant_metric.get("starts_on"))
@@ -250,7 +276,9 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
-	# D7 (audit-20261207): authored require is class-CDO (_requirePowerSource: false); runtime census 478/478 require=false, 223 sourced. Explicit false fires regardless of supply; only explicit true gates, null (unset) reads ungated.
+	# D7 (audit-20261207): authored require is class-CDO (_requirePowerSource: false); runtime
+	# census 478/478 require=false, 223 sourced. Explicit false fires regardless of supply; only
+	# explicit true gates, null (unset) reads ungated.
 	power_required = bool(req_v) if req_v is bool else false
 	_build()
 	_sync_cone_geometry()
@@ -269,7 +297,12 @@ func _difficulty_interval(metric: Dictionary, difficulty_value: int) -> float:
 	return float(steps[clampi(diff - 1, 0, steps.size() - 1)])
 
 
-func _param_or_metric(param_key: String, metric_key: String, variant_metric: Dictionary, fallback: float) -> float:
+func _param_or_metric(
+	param_key: String,
+	metric_key: String,
+	variant_metric: Dictionary,
+	fallback: float,
+) -> float:
 	if params.has(param_key):
 		var v: Variant = params.get(param_key)
 		if v is float or v is int:
@@ -292,6 +325,9 @@ func _difficulty_alarm_delay(defaults: Dictionary, difficulty_value: int) -> flo
 
 func _ready() -> void:
 	add_to_group("devices")
+	# Swarm #41: authored TATInteractableToggle — the turret is a player
+	# interactable (KF061 `[X] TURN OFF`).
+	add_to_group("interactables")
 	add_to_group("device_action")
 	_build()
 	_update_spot_aim()
@@ -301,8 +337,13 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	# Authored CameraViewLight: unshadowed (perf; alarm_eye precedent), range
-	# 11 m, 36 deg outer cone, D1E4FF, energy 15. The visual gun/base/bulb
+	# Authored CameraViewLight: shadowed. The extracted BP_SecurityTurret
+	# CameraViewLight_GEN_VARIABLE carries no CastShadows=false (UE default
+	# true) and sets bCastVolumetricShadow=true, so the port's former
+	# unshadowed spot let cones flood through rooflines/balustrades (#49).
+	# Cost stays bounded: the spot is energised only while switched+awake
+	# (60 m device cull, 11 m range). Range 11 m, 36 deg outer cone, D1E4FF,
+	# energy 15. The visual gun/base/bulb
 	# meshes are NOT duplicated here: the static level batch already carries
 	# SM_TurretHead/Base/Bulb/Switch at this exact authored transform, so a
 	# co-located copy would z-fight.
@@ -312,7 +353,7 @@ func _build() -> void:
 	_spot.light_energy = SPOT_ENERGY
 	_spot.spot_angle = SPOT_ANGLE_DEG
 	_spot.spot_range = SPOT_RANGE_M
-	_spot.shadow_enabled = false
+	_spot.shadow_enabled = true
 	_spot.position = SPOT_OFFSET_M
 	add_child(_spot)
 	# Authored head pivot (#94): prefer the loader-adopted per-instance mesh;
@@ -326,6 +367,9 @@ func _build() -> void:
 	_lamp_mat = StandardMaterial3D.new()
 	_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_lamp_mat.albedo_color = LAMP_IDLE_COLOR
+	_lamp_mat.emission_enabled = true
+	_lamp_mat.emission = LAMP_IDLE_COLOR
+	_lamp_mat.emission_energy_multiplier = 1.0
 	_lamp = MeshInstance3D.new()
 	_lamp.name = "LensLamp"
 	var bulb := SphereMesh.new()
@@ -388,6 +432,34 @@ func _sync_cone_geometry() -> void:
 ## per-instance mesh is present: free-standing turrets and post-release
 ## devices). Shared by _build() and release_turret_head() so both paths
 ## resolve the same authored mesh. Null-safe when the media is absent.
+## #36/#38: parent the visible head under a pitch pivot placed at the head's
+## own origin, preserving its world transform. The pivot rotates about the
+## head centre (gun elevation), so the housing never swings through the base
+## about the ground origin the way node-level pitch did.
+func _parent_head_under_pivot(head: Node3D) -> void:
+	if head == null or not is_instance_valid(head):
+		return
+	if _head_pivot == null or not is_instance_valid(_head_pivot):
+		_head_pivot = Node3D.new()
+		_head_pivot.name = "HeadPivot"
+		add_child(_head_pivot)
+	if not is_inside_tree():
+		return
+	var head_global: Transform3D = head.global_transform
+	_head_pivot.global_transform = Transform3D(Basis.IDENTITY, head_global.origin)
+	# The lens lamp rides the head: keep it with the pitching gun.
+	if _lamp != null and is_instance_valid(_lamp) and _lamp.get_parent() == self:
+		var lamp_global: Transform3D = _lamp.global_transform
+		remove_child(_lamp)
+		_head_pivot.add_child(_lamp)
+		_lamp.global_transform = lamp_global
+	if head.get_parent() != _head_pivot:
+		if head.get_parent() != null:
+			head.get_parent().remove_child(head)
+		_head_pivot.add_child(head)
+		head.global_transform = head_global
+
+
 func _ensure_fallback_head() -> void:
 	if _head != null and is_instance_valid(_head):
 		return
@@ -400,6 +472,7 @@ func _ensure_fallback_head() -> void:
 		_head = head_inst as Node3D
 		_head.name = "TurretHead"
 		add_child(_head)
+		_parent_head_under_pivot(_head)
 
 
 func set_player(p: Node3D) -> void:
@@ -444,6 +517,50 @@ func activate_from(_source: Node = null) -> void:
 
 func activate() -> void:
 	activate_from(null)
+
+
+## Swarm #41: authored BP_SecurityTurret turn-off (CDO TurnOffPrompt =
+## ST_Interactables PromptTurnOff; IsInteractable = eligible ∧ powered).
+## Symmetric to activate_from with lever cue, alive-loop stop and the
+## NS_SecurityTurret_Desactivated VFX request at the switch.
+func deactivate_from(_source: Node = null) -> void:
+	if not alive or not is_on:
+		return
+	is_on = false
+	_tracking = false
+	_stop_alive_loop()
+	_update_light_state()
+	_play_one_shot(CUE_SWITCH, "_last_switch_cue")
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
+		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Desactivated")
+
+
+func is_interactable() -> bool:
+	return alive and (not power_required or _powered)
+
+
+func get_interact_prompt() -> String:
+	if not is_interactable():
+		return ""
+	if is_on:
+		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"))
+	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"))
+
+
+func interact(_actor: Node = null) -> void:
+	if not is_interactable():
+		return
+	if is_on:
+		deactivate_from(_actor)
+	else:
+		activate_from(_actor)
+
+
+func get_interact_point() -> Vector3:
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		return _head_pivot.global_transform * SPOT_OFFSET_M
+	return global_position + Vector3.UP * 0.6
 
 
 func set_awake(value: bool) -> void:
@@ -577,6 +694,7 @@ func adopt_turret_head(head: Node3D) -> void:
 	_head = head
 	_head.name = "TurretHead"
 	_head_adopted = true
+	_parent_head_under_pivot(_head)
 
 
 ## Hand the adopted authored head back to the level batch (mirror of the
@@ -588,6 +706,19 @@ func release_turret_head() -> void:
 	_head_adopted = false
 	var head: Node3D = _head
 	_head = null
+	# #36: the pitch pivot dies with the adoption; the fallback head rebuilds
+	# a fresh one. Detach the head FIRST (freeing the pivot would cascade to
+	# it), then free the pivot. The lamp returns to the node with the head out.
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		if head != null and is_instance_valid(head) and head.get_parent() == _head_pivot:
+			_head_pivot.remove_child(head)
+		if _lamp != null and is_instance_valid(_lamp) and _lamp.get_parent() == _head_pivot:
+			var lamp_global0: Transform3D = _lamp.global_transform
+			_head_pivot.remove_child(_lamp)
+			add_child(_lamp)
+			_lamp.global_transform = lamp_global0
+		_head_pivot.free()
+		_head_pivot = null
 	var home: Node = _head_original_parent
 	_head_original_parent = null
 	var base_xform: Transform3D = _head_base_xform
@@ -608,11 +739,14 @@ func has_turret_head() -> bool:
 
 
 func forward_direction() -> Vector3:
-	# The sweep/tracking angle lives on the node rotation (written by tick via
-	# _apply_sweep/_aim_at), so forward is the node +X. _swivel_offset_rad()
-	# is the sweep SOURCE _apply_sweep() writes; adding it here as well would
-	# double-apply once the node carries the angle.
-	var fwd: Vector3 = global_transform.basis.x
+	# Yaw lives on the node; gun elevation lives on the head pivot (#36/#38),
+	# so forward is the pivot +X when a head is parented, else the node +X.
+	# _swivel_offset_rad() is the sweep SOURCE _apply_sweep() writes; adding
+	# it here as well would double-apply.
+	var src: Transform3D = global_transform
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		src = _head_pivot.global_transform
+	var fwd: Vector3 = src.basis.x
 	return fwd.normalized() if fwd.length_squared() > 0.5 else Vector3.RIGHT
 
 
@@ -674,6 +808,13 @@ func _apply_sweep(delta: float) -> void:
 	else:
 		rotation.y = target_yaw
 		_resume_t = swivel_reset_seconds
+	# Patrol pose is level: ease any tracking elevation back out (#36).
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		if _resume_t < swivel_reset_seconds:
+			var eased: float = lerpf(_head_pivot.rotation.z, 0.0, clampf(delta * 3.0, 0.0, 1.0))
+			_head_pivot.rotation = Vector3(0.0, 0.0, eased)
+		else:
+			_head_pivot.rotation = Vector3.ZERO
 	_update_spot_aim()
 
 
@@ -681,25 +822,40 @@ func _apply_sweep(delta: float) -> void:
 ## clamped to the authored sweep arc (a 360 variant rotates freely). The 30
 ## deg off-axis re-acquisition in #94 works because the gun follows the
 ## player back inside the 15 deg half-FOV instead of staring dead-ahead.
+## #36/#38: gun elevation clamp. The reference turret never pitches its
+## body; the head gun elevates modestly about its swivel centre. 45 deg
+## covers point-blank depression without swinging the housing through the
+## base (the #370 node-pitch failure this replaces).
+const HEAD_PITCH_CLAMP_RAD: float = 0.7853981853071796
+
+
 func _aim_at(point: Vector3) -> void:
 	var to: Vector3 = point - global_position
 	if to.length_squared() < 0.000001:
 		return
-	# #370: preserve vertical pitch. The gun's forward is local +X; in the
-	# node Euler order (YXZ) rotation.z tilts +X toward +Y, so pitch =
-	# asin(dir.y) aims the gun/spot at elevated or depressed targets
-	# instead of flattening every engagement to the horizontal plane.
-	var pitch: float = asin(clampf(to.y / to.length(), -1.0, 1.0))
+	# Pitch = asin(dir.y) aims the gun at elevated/depressed targets, but it
+	# is applied to the HEAD PIVOT only (#36/#38): the device node carries
+	# yaw alone so base/skirt/legs stay vertical (KF050/KF051).
+	var pitch: float = clampf(
+		asin(clampf(to.y / to.length(), -1.0, 1.0)),
+		-HEAD_PITCH_CLAMP_RAD, HEAD_PITCH_CLAMP_RAD)
 	to.y = 0.0
 	if to.length_squared() < 0.000001:
 		# Target (near-)directly overhead/underfoot: keep the last yaw,
-		# apply the near-vertical pitch only.
-		rotation.z = pitch
+		# apply the gun pitch only.
+		_apply_head_pitch(pitch)
 		_update_spot_aim()
 		return
 	rotation.y = _clamp_sweep_yaw(atan2(-to.z, to.x))
-	rotation.z = pitch
+	_apply_head_pitch(pitch)
 	_update_spot_aim()
+
+
+func _apply_head_pitch(pitch: float) -> void:
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		# Full-vector set: the pivot's local Euler may carry a yaw-compensation
+		# residue from adoption; pitch must be the only local rotation.
+		_head_pivot.rotation = Vector3(0.0, 0.0, pitch)
 
 
 func _update_spot_aim() -> void:
@@ -710,7 +866,13 @@ func _update_spot_aim() -> void:
 		fwd = Vector3.RIGHT
 	fwd = fwd.normalized()
 	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
-	var muzzle: Vector3 = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
+	# #36/#39: the muzzle sits on the pitching head, not the node origin, so
+	# the spot/cone apex tracks the gun instead of stranding at the base.
+	var muzzle: Vector3
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		muzzle = _head_pivot.global_transform * SPOT_OFFSET_M
+	else:
+		muzzle = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
 	_spot.global_transform = Transform3D(Basis.looking_at(fwd, up), muzzle)
 	# Lane C1: lay the volumetric cone along the same aim (cylinder local +Y
 	# is fwd; the wide top radius sits at range, the narrow bottom tip at the
@@ -721,7 +883,10 @@ func _update_spot_aim() -> void:
 		if x_axis.length() < 0.5 or z_axis.length() < 0.5:
 			x_axis = Vector3.RIGHT
 			z_axis = Vector3.FORWARD
-		_cone.global_transform = Transform3D(Basis(x_axis, fwd, z_axis), muzzle + fwd * (sight_m * 0.5))
+		_cone.global_transform = Transform3D(
+			Basis(x_axis, fwd, z_axis),
+			muzzle + fwd * (sight_m * 0.5),
+		)
 
 
 func _clamp_sweep_yaw(want: float) -> float:
@@ -740,25 +905,39 @@ func _clamp_sweep_yaw(want: float) -> float:
 ## the lamp stays readable at distance.
 func _update_light_state() -> void:
 	var switched: bool = alive and is_on and (not power_required or _powered)
-	# Lane C1 (#337): crimson alert shift while the turret holds a detection
-	# (_alarm_hold > 0), has raised its alarm, or is tracking a target.
-	var alerted: bool = switched and (alarm_raised or _alarm_hold > 0.0 or _tracking)
+	# Swarm #37 (authored shape): graded device states drive colour select +
+	# flicker. Spot keeps authored D1E4FF and the cone keeps its warm-white
+	# authored look in every state (KF051 red is bulb-localized); only the
+	# lens lamp shifts crimson on triggered, and flickers in suspicious grade
+	# (alarm_delay pending, not yet raised).
+	var triggered: bool = switched and (alarm_raised or _tracking)
+	var suspicious: bool = switched and not triggered and _alarm_hold > 0.0
 	if _spot != null:
 		_spot.light_energy = SPOT_ENERGY if (switched and awake) else 0.0
-		_spot.light_color = ALERT_COLOR if alerted else SPOT_COLOR
+		_spot.light_color = SPOT_COLOR
 	if _cone != null:
 		_cone.visible = switched and awake
 	if _cone_mat != null:
-		_cone_mat.set_shader_parameter("beam_color",
-			CONE_ALERT_COLOR if alerted else CONE_IDLE_COLOR)
+		_cone_mat.set_shader_parameter("beam_color", CONE_IDLE_COLOR)
 	if _lamp_mat == null:
 		return
 	if not switched:
 		_lamp_mat.albedo_color = LAMP_OFF_COLOR
-	elif alerted:
+		_lamp_mat.emission = LAMP_OFF_COLOR
+		_lamp_mat.emission_energy_multiplier = 0.0
+	elif triggered:
 		_lamp_mat.albedo_color = ALERT_COLOR
+		_lamp_mat.emission = ALERT_COLOR
+		_lamp_mat.emission_energy_multiplier = 1.0
+	elif suspicious:
+		_lamp_mat.albedo_color = ALERT_COLOR
+		_lamp_mat.emission = ALERT_COLOR
+		var ph: float = fmod(_time, FLICKER_INTERVAL_S * 2.0)
+		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph < FLICKER_INTERVAL_S else 1.0
 	else:
 		_lamp_mat.albedo_color = LAMP_IDLE_COLOR
+		_lamp_mat.emission = LAMP_IDLE_COLOR
+		_lamp_mat.emission_energy_multiplier = 1.0
 
 
 func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
@@ -777,9 +956,23 @@ func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 
 func _fire() -> void:
 	var fwd: Vector3 = forward_direction()
-	var origin: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
+	# Swarm #36/#39 residual: projectiles/flash leave from the same HeadPivot
+	# muzzle the spot/cone use, not the node origin.
+	var origin: Vector3
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		origin = _head_pivot.global_transform * SPOT_OFFSET_M + fwd * 0.4
+	else:
+		origin = global_position + fwd * 0.4 + Vector3.UP * 0.2
 	var projectile: Node = ProjectileScript.new()
-	projectile.call("configure", origin, fwd, projectile_speed_m_s, projectile_damage, projectile_life_s, self)
+	projectile.call(
+		"configure",
+		origin,
+		fwd,
+		projectile_speed_m_s,
+		projectile_damage,
+		projectile_life_s,
+		self,
+	)
 	var host: Node = get_parent()
 	if host == null:
 		host = self
@@ -795,15 +988,12 @@ func _fire() -> void:
 	if VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
 		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Shooting")
 	if VfxManagerRef != null:
-		var muzzle_pos: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
+		var muzzle_pos: Vector3 = origin
 		if VfxManagerRef.has_method("spawn_muzzle_flash"):
 			VfxManagerRef.call("spawn_muzzle_flash", self, muzzle_pos, fwd)
-		# Lane C1 (#337, KF052): cyan electric lightning on every shot.
-		if VfxManagerRef.has_method("spawn_electric_arc"):
-			var arc_end: Vector3 = muzzle_pos + fwd * sight_m
-			if _time - _last_seen_time <= TRACK_MEMORY_S:
-				arc_end = _last_seen_pos
-			VfxManagerRef.call("spawn_electric_arc", host, muzzle_pos, arc_end, 0.18)
+		# H2-2: NO per-shot cyan arc. It was invented (fire_vfx.binding=
+		# "unplaced"; KF053 cyan is the guard baton strike). The KF051
+		# muzzle flash above is the authored per-shot cue and stays.
 	if _spot != null:
 		var base_energy: float = _spot.light_energy
 		_spot.light_energy = SPOT_ENERGY + 8.0

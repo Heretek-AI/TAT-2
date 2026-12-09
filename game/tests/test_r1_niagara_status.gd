@@ -163,8 +163,11 @@ func _run() -> void:
 				or str((rec2 as Dictionary).get("reason", "")) == "":
 			kinds_ok = false
 	_check(kinds_ok, "every renderer kind has a handling + reason")
-	_check(str(NiagaraLibrary.renderer_fallback("light").get("handling", "")) == "none",
-		"VFX light renderers spawn no budget-exempt nodes")
+	_check(str(NiagaraLibrary.renderer_fallback("light").get("handling", "")) == "budgeted_light",
+		"VFX light renderers are budgeted, never budget-exempt")
+	var light_reason: String = str(NiagaraLibrary.renderer_fallback("light").get("reason", ""))
+	_check(light_reason.find("PORT_DECISION") >= 0 or light_reason.find("budget") >= 0,
+		"the light handling records why energy/range are stand-ins")
 	_check(NiagaraLibrary.renderer_fallback("bogus_kind").is_empty(),
 		"unknown renderer kind fails closed (no silent billboard)")
 	_check(loader_txt.find("niagara_fallback_") >= 0,
@@ -237,6 +240,53 @@ func _run() -> void:
 		"NiagaraLibrary.info carries renderer_kinds for every placed system (dropped=%s)" % str(kinds_dropped))
 	_check(kinds_mismatch.is_empty(),
 		"NiagaraLibrary renderer_kinds match systems.json for placed systems (mismatch=%s)" % str(kinds_mismatch))
+
+	# --- Wave-3 slice (#279): mesh + ribbon authored payload end-to-end -----
+	# The library must carry each mesh renderer's authored mesh/scale and
+	# each ribbon renderer's authored material/uv_distribution into the
+	# runtime record (catalogue -> info()), so the loader billboard path
+	# starts from authored payload, not a dropped field. Shape/trail
+	# instancing stays loader-owned (recorded billboard fallback); the
+	# per-kind fallback census keys are unchanged.
+	var want_mesh: int = 0
+	var want_ribbon: int = 0
+	var got_mesh: int = 0
+	var got_ribbon: int = 0
+	var payload_bad: Array = []
+	if sys_doc is Dictionary:
+		for s_v2: Variant in ((sys_doc as Dictionary).get("systems", []) as Array):
+			if not (s_v2 is Dictionary):
+				continue
+			var srec: Dictionary = s_v2 as Dictionary
+			var lib2: Dictionary = NiagaraLibrary.info(str(srec.get("name", "")))
+			for r_v2: Variant in (srec.get("renderers", []) as Array):
+				if not (r_v2 is Dictionary):
+					continue
+				var rtype: String = str((r_v2 as Dictionary).get("type", ""))
+				if rtype == "mesh":
+					want_mesh += 1
+				elif rtype == "ribbon":
+					want_ribbon += 1
+			var mr: Array = lib2.get("mesh_renderers", []) as Array
+			var rr: Array = lib2.get("ribbon_renderers", []) as Array
+			got_mesh += mr.size()
+			got_ribbon += rr.size()
+			for e_v2: Variant in mr:
+				var me: Dictionary = e_v2 as Dictionary
+				if str(me.get("mesh", "")) == "" or not (me.get("scale") is Vector3):
+					payload_bad.append(str(srec.get("name", "")) + ":mesh")
+			for e_v3: Variant in rr:
+				var re2: Dictionary = e_v3 as Dictionary
+				if str(re2.get("material", "<null>")) == "":
+					payload_bad.append(str(srec.get("name", "")) + ":ribbon")
+	_check(want_mesh == 85 and got_mesh == want_mesh,
+		"Wave-3 slice: all %d authored mesh renderers carried with mesh+scale (got %d)" % [want_mesh, got_mesh])
+	_check(want_ribbon == 35 and got_ribbon == want_ribbon,
+		"Wave-3 slice: all %d authored ribbon renderers carried with material (got %d)" % [want_ribbon, got_ribbon])
+	_check(payload_bad.is_empty(), "Wave-3 slice: carried mesh/ribbon payload well-formed (bad=%s)" % str(payload_bad))
+	_check(str(NiagaraLibrary.renderer_fallback("mesh").get("handling", "")) == "authored_mesh" \
+		and str(NiagaraLibrary.renderer_fallback("ribbon").get("handling", "")) == "billboard",
+		"mesh is honoured as the authored mesh; ribbon trail remains a recorded billboard fallback")
 
 	print("R1_NIAGARA %s checks=%d fails=%d" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	quit(0 if fails == 0 else 1)

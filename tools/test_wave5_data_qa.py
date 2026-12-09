@@ -211,7 +211,8 @@ def main() -> int:
         "escape_gate.gd" in audit.EXTRA_FILE_NAMES,
         "escape_gate.gd covered by the dict/call-literal scan",
     )
-    check(len(audit.DEN_INTERACTABLE_FILES) == 6, "six den scripts scanned")
+    # Swarm #16: seventh Den script (authored desk-lamp toggle) joins the scan.
+    check(len(audit.DEN_INTERACTABLE_FILES) == 7, "seven den scripts scanned")
     for p in audit.DEN_INTERACTABLE_FILES:
         check(p.is_file(), f"den script exists: {p.name}")
         check(
@@ -419,6 +420,7 @@ def main() -> int:
         "build/qa/probe_escape.gd": "B runtime escape-point probe; data census pinned above",
         "build/qa/perf_gh.gd": "B guildhall perf probe (manual)",
         "build/qa/pixel_stats_landscape_patches.sh": "B patch-stats variant (manual)",
+        "build/qa/ablate_foyer.sh": "B one-lever foyer ablation (#284), cited in docs/reports/visual-parity-loop-20261208.md",
     }
     check(
         set(unref) <= set(triaged),

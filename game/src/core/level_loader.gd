@@ -18,7 +18,6 @@ const GLASS_SHADER: Shader = preload("res://src/core/tat_glass.gdshader")
 const HDR_EMISSIVE_SHADER: Shader = preload("res://src/core/tat_hdr_emissive.gdshader")
 const STOREFRONT_DECAL_SHADER: Shader = preload("res://src/core/tat_storefront_decal.gdshader")
 const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
-
 ## Authored security beam cards (Guildhall 134 + Old Manor 196 in the *_Gameplay
 ## sublevels). The UE StaticMesh bounds are X -0.1..10.1 cm (a 10.2 cm long axis
 ## on the mesh's local X) and Y/Z +-50.04 cm (the 1 m additive cross width).
@@ -58,12 +57,13 @@ const GOO_VALVE_MESHES: Array[String] = [
 ## exact authored paths without loading level data.
 static func is_movable_runtime_mesh(mp: String) -> bool:
 	return VAULT_LEAF_MESHES.has(mp) or GOO_VALVE_MESHES.has(mp)
+
+
 const BEAM_CARD_LEN_M: float = 0.102
 ## Exact authored beam material path. The shading decision compares the full
 ## normalized path, never a suffix, so /Game/Audit/NotMI_LightBeam_SM cannot
 ## match.
 const BEAM_MI_PATH: String = "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM"
-
 ## Landscape layer name -> extracted albedo texture. Missing layers are skipped
 ## (the shader normalizes the remaining weights) instead of binding a guessed
 ## texture. Puddle/GroundWet have no recovered ground albedo yet.
@@ -74,7 +74,6 @@ const LANDSCAPE_LAYER_TEX: Dictionary = {
 	"GrassA": "res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Grass/T_GrassA_DA.png",
 	"RockTileA": "res://assets/ue/Raw/MaterialLibrary/Environment/Stone/RockTile/T_RockTile_D.png",
 }
-
 ## Issue #312: authored street-wet path. UE M_EnvBasic authors
 ## "Enable Rain Effect ?" on street stone (FloorExterior, SidewalkStones) and
 ## the gloomy Guildhall preset authors ground_wetness=1.0, but the port
@@ -141,7 +140,8 @@ var _prof_mat_ms: int = 0
 var _prof_shape_ms: int = 0 # ue_path -> { "mesh": Mesh, "shape": Shape3D }
 ## L1/L2 sentinels: corrupt imports (resolved path, failed load) are tracked
 ## separately from missing meshes so a broken GLB never hides in the missing
-## list; substring-guess fallback materials are tiered + counted: tier 2 = guessed texture bind, tier 3 = flat colour. Export
+## list; substring-guess fallback materials are tiered + counted: tier 2 = guessed texture bind,
+## tier 3 = flat colour. Export
 ## gates read these via _finalize (meshes_ok).
 var corrupt_meshes: Array[String] = []
 var corrupt_mesh_count: int = 0
@@ -168,6 +168,7 @@ var _emissive_cpd_mat: ShaderMaterial = null
 ## roof_collision_kind() one-arg form needs the measured geometry, and a mesh
 ## cannot be measured twice per load for free.
 var _roof_geom_cache: Dictionary = {}
+
 ## W7G: roughness remap textures are cached process-wide, keyed by
 ## "orm_path|low|high". W6L keyed the same way per loader instance, so a second
 ## live loader (or a mission reload while another loader still exists) re-baked
@@ -181,6 +182,7 @@ static var _roughness_live_loaders: int = 0
 ## One-time TAT2_ROUGH_BAKE resolution, so an invalid value is reported once per
 ## process instead of once per material.
 static var _roughness_mode: String = ""
+
 ## W6L/W7G bake accounting (one ROUGHNESS_BAKE line per map load): the exact
 ## low + g*(high-low) bake is a one-time cost, measured instead of guessed.
 ## `bytes` counts the L8 texture + its mip chain, `hits` are process-cache
@@ -223,6 +225,7 @@ var _mirrored_basis_count: int = 0
 # identity, never an indexing error. Fully-absent keys keep the historical
 # identity defaults and are not counted.
 var _malformed_transform_count: int = 0
+
 ## P4.2 mirror split. A UE placement with a reflected basis (determinant < 0)
 ## is authored art, not a defect. Godot compensates a negative-determinant
 ## `MeshInstance3D` by flipping its cull face, but a `MultiMesh` has no
@@ -243,6 +246,7 @@ var _malformed_transform_count: int = 0
 ## compensate. `TAT2_MIRROR_FAST=off` disables the cull-front fast path.
 const MIRROR_LOCAL_FLIP: Basis = Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
 const MIRROR_LOG_LIMIT: int = 64
+
 var _mirror_variant_cache: Dictionary = {}
 var _mirror_cull_front_cache: Dictionary = {}
 var _mirror_draw_bases: int = 0
@@ -268,6 +272,7 @@ var _mirror_warned: Dictionary = {}
 ## accounted in skipped_tiny_textures (no silent hide); skipped_tiny_count
 ## mirrors the array size.
 const TINY_TEX_MIN_SIZE: int = 32
+
 var skipped_tiny_textures: Array[String] = []
 var skipped_tiny_count: int = 0
 
@@ -301,6 +306,7 @@ const ALPHA_CRITICAL_TEXTURES: Array[String] = [
 const NIAGARA_INACTIVE_ASSETS: Array[String] = [
 	"ns_candelabras_flame_out",
 ]
+
 var texture_budget_max_dim: int = TEX_BUDGET_MAX_DIM
 var downscaled_textures: Array[String] = []
 var downscaled_count: int = 0
@@ -329,7 +335,7 @@ const OCCLUDER_MAX_LEN: float = 48.0
 const OCCLUDER_MIN_THICK_M: float = 0.25
 const MAX_OCCLUDERS: int = 768
 const MAX_SHAPES_PER_BODY: int = 384
-const MAX_TOTAL_SHAPES: int = 32000
+const MAX_TOTAL_SHAPES: int = 32_000
 ## T6 collider-budget partition (AUDIT.md T6 + core P1-L4): the single 32k
 ## shape budget is split so curb ribbons can never starve building colliders
 ## (or vice versa). Buildings carry world integrity (walls/floors), so they
@@ -345,17 +351,16 @@ const MAX_TOTAL_SHAPES: int = 32000
 ## shapes of headroom over the measurement (>= 512) and 22x the measured curb
 ## peak. MAX_TOTAL_SHAPES stays 32,000 and the `run_tests` invariant
 ## (`col_shapes < 32000`) is unchanged. The FTUE map keeps its own pair below.
-const MAX_BUILDING_SHAPES: int = 31400
+const MAX_BUILDING_SHAPES: int = 31_400
 # FTUE is a whole-city tutorial map: 34,201 authored meshes against the 31,400
 # default. Raising the budget for this map (logged, never silent) keeps every
 # gameplay collider and the safe-room start instead of dropping 6,201 shapes.
-const MAX_BUILDING_SHAPES_FTUE: int = 40000
-const MAX_TOTAL_SHAPES_FTUE: int = 44000
+const MAX_BUILDING_SHAPES_FTUE: int = 40_000
+const MAX_TOTAL_SHAPES_FTUE: int = 44_000
 const MAX_CURB_SHAPES: int = 600
 const LIGHT_DISTANCE_FADE_BEGIN: float = 28.0
 const LIGHT_DISTANCE_FADE_LENGTH: float = 12.0
 const PROGRESS_YIELD_EVERY: int = 64
-
 ## W1p structural perf prototypes. Every lever is off unless the named
 ## environment variable asks for it, so the shipped look/behaviour is unchanged.
 ## The QA harness owns the A/B runs; these are not quality presets.
@@ -411,8 +416,6 @@ const LIGHT_ENERGY_FLOOR: float = 0.01
 ## the 2500-lumen train/security spots from stacking into a white blob while
 ## leaving the 15-lumen median at 1.0.
 const LIGHT_ENERGY_SOFT_CEIL: float = 3.5
-
-
 ## Den-only authored practical pass-through (FIX_SPEC P0 #1). The five
 ## ThievesDen_Geo spots keep their authored 0.75x intensity response,
 ## inverse-square attenuation and true cones (including the 5 deg moon).
@@ -463,14 +466,15 @@ static func light_energy_for_intensity(raw: float) -> float:
 	var shaped: float = LIGHT_ENERGY_SOFT_CEIL * tanh(sqrt(x) / LIGHT_ENERGY_SOFT_CEIL)
 	var median: float = LIGHT_ENERGY_SOFT_CEIL * tanh(1.0 / LIGHT_ENERGY_SOFT_CEIL)
 	return maxf(shaped / median, LIGHT_ENERGY_FLOOR)
+
+
 ## Defensive guard only: authored AttenuationRadius values are 0.35-30 m, and
 ## the old 26 m clamp was clipping 24 legitimate 20-30 m lights. This ceiling
 ## exists so a corrupt authored radius cannot create an unbounded light.
 const LIGHT_RANGE_CEIL: float = 200.0
-
 ## --- T07 P0: fair per-room light allocation --------------------------------
 ##
-## The desktop budget is a hard node cap (MobileProfile.DESKTOP_MAX_LIGHTS = 160;
+## The desktop budget is a hard node cap (MobileProfile.DESKTOP_MAX_LIGHTS = 193;
 ## the Guildhall already runs ~37 FPS at 1080p/high per
 ## docs/reports/w1p-structural-perf-prototype.md, so the cap is NOT raised here).
 ## What changes is *how* the cap is spent.
@@ -489,7 +493,6 @@ const LIGHT_RANGE_CEIL: float = 200.0
 ## the map is over-subscribed (189 bubbles > 153 generic slots), and a map with
 ## fewer bubbles than slots (the Den, unit fixtures) simply takes more per cell.
 const LIGHT_ROOM_CELL_M: float = 16.0
-
 ## Authored lights the budget must never evict, because a runtime contract (or
 ## the suite that pins it) requires the light node to exist.
 ##
@@ -527,10 +530,16 @@ const HERO_LIGHT_MAP_HINT: String = "guildhall"
 ## floor slab must not read as a wall) and capped, so an absurd authored radius
 ## cannot turn the query into a map-wide ray.
 const WALL_QUERY_LAYER_MASK: int = 1
+## #254: authored `ECollisionEnabled::QueryOnly` geometry (HidingSpot bushes and
+## similar) lives on its own layer. UE's QueryOnly answers traces but never
+## blocks a pawn; keeping it on layer 1 made those shapes invisible walls that
+## the player collided with, and the grapple could attach to them. Layer bit 32
+## (layer 6) is excluded from the player mask (1|4|16) and from the level light
+## planner's world mask; traces that genuinely want query-only geometry opt in.
+const QUERY_ONLY_LAYER: int = 32
 const WALL_QUERY_LIFT_M: float = 0.35
 const WALL_QUERY_MAX_M: float = 40.0
 const WALL_QUERY_MIN_M: float = 0.05
-
 ## Level-component runtime (decals / rect lights / volumes / splines) ---------
 ## UE decals project along their local +X (DecalActor arrow axis); Godot
 ## Decal nodes project along local -Y, so every decal basis is post-rotated
@@ -548,7 +557,6 @@ const RECT_LIGHT_OFF_THRESHOLD: float = 0.01
 const UU_CM_TO_M: float = 0.01
 ## Tokens too generic to prove a decal texture belongs to its material.
 const DECAL_GENERIC_TOKENS: Array[String] = ["m", "mi", "t", "d", "da", "a", "inst", "decal", "decals"]
-
 ## Placed loot containers (chests / display cases / bookcases / wall safes /
 ## secret stashes): meshes are level geometry, so only the marker transform is
 ## kept for the openable wave. Phase 2 G-1 added the three K-06 classes the old
@@ -563,7 +571,6 @@ const LOOT_CONTAINER_CLASSES: Array[String] = [
 	"BP_Manor_Bookcase_Cabinet_MajorLoot_C",
 	"BP_SmallSafe_MajorLoot_C",
 ]
-
 ## W10-A3-GC: destructible broken-state overlays (chests, display cases, glass).
 ## The producer emits one hidden `gc` layer per authored GeometryCollection and,
 ## for chests/display cases, one visible `gc_leaves` record for the intact lid /
@@ -593,6 +600,7 @@ static func gc_layers_enabled() -> bool:
 	var v: String = OS.get_environment(ENV_GC_LAYERS).to_lower()
 	return v == "" or (v != "off" and v != "0" and v != "false")
 
+
 ## W9-P2 B2: authored lock keys carried 1:1 from a marker record into the
 ## `loot_containers`/`swinging_doors` record. The producer emits them only when
 ## the source actor authors them (`_locked`, `_lockConfig.MaxLockLevel` /
@@ -611,6 +619,7 @@ static func marker_lock_fields(mk: Dictionary) -> Dictionary:
 		if mk.has(k):
 			out[k] = mk[k]
 	return out
+
 
 ## Foliage/debris/clutter: aggressively culled, never casts shadows or collides.
 const CLUTTER_TOKENS: Array[String] = [
@@ -885,7 +894,10 @@ func _load_material_dbs() -> void:
 	# Authored-slot -> GLB-surface map (issue #260). Loaded from the
 	# provenance sidecar so binding can key off authored identity.
 	if FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
-		var f3 := FileAccess.open("res://data/generated/mesh_materials_provenance.json", FileAccess.READ)
+		var f3 := FileAccess.open(
+			"res://data/generated/mesh_materials_provenance.json",
+			FileAccess.READ,
+		)
 		var p3: Variant = JSON.parse_string(f3.get_as_text())
 		if p3 is Dictionary:
 			_mesh_slotmap_db = p3
@@ -921,7 +933,16 @@ func _guard_tiny_resource_texture(tex: Texture2D, res_path: String) -> Texture2D
 			if not skipped_tiny_textures.has(res_path):
 				skipped_tiny_textures.append(res_path)
 			skipped_tiny_count = skipped_tiny_textures.size()
-			push_warning("[level_loader] _load_tex stripped mip chain for tiny ResourceLoader texture ", res_path, " size=", tex.get_width(), "x", tex.get_height(), " skipped_tiny_count=", skipped_tiny_count)
+			push_warning(
+				"[level_loader] _load_tex stripped mip chain for tiny ResourceLoader texture ",
+				res_path,
+				" size=",
+				tex.get_width(),
+				"x",
+				tex.get_height(),
+				" skipped_tiny_count=",
+				skipped_tiny_count,
+			)
 			var clean: Image = src.duplicate() as Image
 			if clean != null:
 				clean.clear_mipmaps()
@@ -932,7 +953,16 @@ func _guard_tiny_resource_texture(tex: Texture2D, res_path: String) -> Texture2D
 	if not skipped_tiny_textures.has(res_path):
 		skipped_tiny_textures.append(res_path)
 	skipped_tiny_count = skipped_tiny_textures.size()
-	push_warning("[level_loader] _load_tex tiny ResourceLoader texture kept linear (no strippable mip chain) ", res_path, " size=", tex.get_width(), "x", tex.get_height(), " skipped_tiny_count=", skipped_tiny_count)
+	push_warning(
+		"[level_loader] _load_tex tiny ResourceLoader texture kept linear (no strippable mip chain) ",
+		res_path,
+		" size=",
+		tex.get_width(),
+		"x",
+		tex.get_height(),
+		" skipped_tiny_count=",
+		skipped_tiny_count,
+	)
 	return tex
 
 
@@ -949,7 +979,10 @@ func _load_tex(res_path: String) -> Texture2D:
 				var guarded: Texture2D = _guard_tiny_resource_texture(res_tex, res_path)
 				_tex_cache[res_path] = guarded
 				return guarded
-			if texture_budget_max_dim > 0 and maxi(res_tex.get_width(), res_tex.get_height()) > texture_budget_max_dim:
+			if texture_budget_max_dim > 0 and maxi(
+				res_tex.get_width(),
+				res_tex.get_height(),
+			) > texture_budget_max_dim:
 				var capped_res: Texture2D = _cap_texture(res_tex, res_path)
 				_tex_cache[res_path] = capped_res
 				return capped_res
@@ -965,7 +998,18 @@ func _load_tex(res_path: String) -> Texture2D:
 				if not skipped_tiny_textures.has(res_path):
 					skipped_tiny_textures.append(res_path)
 				skipped_tiny_count = skipped_tiny_textures.size()
-				push_warning("[level_loader] _load_tex skipped mip chain for tiny texture ", res_path, " size=", tex_w, "x", tex_h, " has_mipmaps=", tex_has_mips, " skipped_tiny_count=", skipped_tiny_count)
+				push_warning(
+					"[level_loader] _load_tex skipped mip chain for tiny texture ",
+					res_path,
+					" size=",
+					tex_w,
+					"x",
+					tex_h,
+					" has_mipmaps=",
+					tex_has_mips,
+					" skipped_tiny_count=",
+					skipped_tiny_count,
+				)
 				var itex_tiny: ImageTexture = ImageTexture.create_from_image(img)
 				if itex_tiny != null:
 					_tex_cache[res_path] = itex_tiny
@@ -1173,10 +1217,19 @@ func _apply_street_wet(mat: StandardMaterial3D) -> void:
 ## a readback render). A null result means "no texture"; the caller falls back
 ## to the high end so roughness is never left at the old average. Full authored
 ## resolution is always kept (there is deliberately no half-res path).
-func _roughness_remap_texture(orm: Texture2D, low: float, high: float, orm_path: String) -> Texture2D:
+func _roughness_remap_texture(
+	orm: Texture2D,
+	low: float,
+	high: float,
+	orm_path: String,
+) -> Texture2D:
 	if orm == null:
 		return null
-	var key: String = "%s|%.4f|%.4f" % [orm_path if orm_path != "" else orm.resource_path, low, high]
+	var key: String = "%s|%.4f|%.4f" % [
+		orm_path if orm_path != "" else orm.resource_path,
+		low,
+		high,
+	]
 	if _roughness_global_cache.has(key):
 		_roughness_cache_hits += 1
 		return _roughness_global_cache[key] as Texture2D
@@ -1294,7 +1347,11 @@ func _apply_ue_render_flags(mat: StandardMaterial3D, info: Dictionary) -> void:
 		# Foliage instances (e.g. MI_BirchLeaves*) inherit masked blend from M_FoliageBase
 		# while emitting opacity_mask_clip + foliage shading_model in materials.json.
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		mat.alpha_scissor_threshold = clampf(float(render.get("opacity_mask_clip", 0.3333)), 0.0, 1.0)
+		mat.alpha_scissor_threshold = clampf(
+			float(render.get("opacity_mask_clip", 0.3333)),
+			0.0,
+			1.0,
+		)
 	if is_foliage_shading:
 		# R3 APPROXIMATE backlight stand-in for UE MSM_TwoSidedFoliage / foliage MSM_Subsurface.
 		mat.backlight_enabled = true
@@ -1302,7 +1359,11 @@ func _apply_ue_render_flags(mat: StandardMaterial3D, info: Dictionary) -> void:
 		var ssc: Variant = _ue_lookup(rf_vecs, ["subsurfacecolor", "sscolor"])
 		if ssc is Array and (ssc as Array).size() >= 3:
 			var sa: Array = ssc as Array
-			mat.backlight = Color(float(sa[0]), float(sa[1]), float(sa[2])).clamp(Color(0.18, 0.14, 0.08), Color(0.75, 0.75, 0.75))
+			mat.backlight = Color(
+				float(sa[0]),
+				float(sa[1]),
+				float(sa[2]),
+			).clamp(Color(0.18, 0.14, 0.08), Color(0.75, 0.75, 0.75))
 		else:
 			mat.backlight = Color(0.35, 0.28, 0.16)
 	elif shading.ends_with("MSM_Unlit") and str(texs_rf.get("albedo", "")) != "":
@@ -1373,7 +1434,10 @@ func _has_authored_emissive(info: Dictionary) -> bool:
 	if _ue_lookup(switches, ["disableemissivecontribution"]) == true:
 		return false
 	var vectors: Dictionary = _ue_norm_map(info.get("vectors", {}))
-	var ecol: Variant = _ue_lookup(vectors, ["emissivecolor", "emissive", "emissivetint", "emiscolor"])
+	var ecol: Variant = _ue_lookup(
+		vectors,
+		["emissivecolor", "emissive", "emissivetint", "emiscolor"],
+	)
 	if ecol == null:
 		ecol = _two_tone_emissive_tint(vectors)
 	if not (ecol is Array) or (ecol as Array).size() < 3:
@@ -1383,7 +1447,20 @@ func _has_authored_emissive(info: Dictionary) -> bool:
 	if peak <= 0.005:
 		return false
 	var params: Dictionary = _ue_norm_map(info.get("params", {}))
-	var estr: Variant = _ue_lookup(params, ["emissivestrength", "emissiveintensity", "emissivemultiplier", "emissivemultiply", "emismultiply", "emissivemult", "emissivepower", "emissivebrightness", "emissivebrillance"])
+	var estr: Variant = _ue_lookup(
+		params,
+		[
+			"emissivestrength",
+			"emissiveintensity",
+			"emissivemultiplier",
+			"emissivemultiply",
+			"emismultiply",
+			"emissivemult",
+			"emissivepower",
+			"emissivebrightness",
+			"emissivebrillance",
+		],
+	)
 	return estr == null or peak * float(estr) > 0.005
 
 
@@ -1419,7 +1496,8 @@ func _two_tone_emissive_tint(vectors: Dictionary) -> Variant:
 ## lantern at 1.6, large lamps at 2.5; everything else is bounded by the global
 ## 4.0 so no material emits pure white above 4.
 func _emissive_energy_cap(low_path: String) -> float:
-	if low_path.find("lanternguard") >= 0 or (low_path.find("lantern") >= 0 and low_path.find("guard") >= 0):
+	if (low_path.find("lanternguard") >= 0
+			or (low_path.find("lantern") >= 0 and low_path.find("guard") >= 0)):
 		return GUARD_LANTERN_EMISSION_CAP
 	if low_path.find("lightlrg") >= 0 or low_path.find("chandelier") >= 0 \
 		or low_path.find("industrialceiling") >= 0 or low_path.find("/lights/ceiling/") >= 0:
@@ -1469,11 +1547,27 @@ func _apply_ue_emissive(mat: StandardMaterial3D, info: Dictionary) -> void:
 			mat.emission = Color(float(ga[0]), float(ga[1]), float(ga[2]))
 			mat.emission_energy_multiplier = DEN_GOLD_LAMP_EMISSION
 			return
-	var ecol: Variant = _ue_lookup(vectors, ["emissivecolor", "emissive", "emissivetint", "emiscolor"])
+	var ecol: Variant = _ue_lookup(
+		vectors,
+		["emissivecolor", "emissive", "emissivetint", "emiscolor"],
+	)
 	if ecol == null:
 		# W6L two-tone gradient: see _two_tone_emissive_tint().
 		ecol = _two_tone_emissive_tint(vectors)
-	var estr: Variant = _ue_lookup(params, ["emissivestrength", "emissiveintensity", "emissivemultiplier", "emissivemultiply", "emismultiply", "emissivemult", "emissivepower", "emissivebrightness", "emissivebrillance"])
+	var estr: Variant = _ue_lookup(
+		params,
+		[
+			"emissivestrength",
+			"emissiveintensity",
+			"emissivemultiplier",
+			"emissivemultiply",
+			"emismultiply",
+			"emissivemult",
+			"emissivepower",
+			"emissivebrightness",
+			"emissivebrillance",
+		],
+	)
 	# Issue #255: candle flame (MI_FlameCandleOrangeB and the FluidNinja atlas
 	# family) authors its flame colour as "Color 1" with an EmissiveStrength
 	# scalar and an unlit shading model, but no EmissiveColor vector, so the
@@ -1512,7 +1606,11 @@ func _apply_ue_emissive(mat: StandardMaterial3D, info: Dictionary) -> void:
 	if mat.emission_enabled:
 		mat.emission = col
 		if estr != null:
-			var e_tex: float = clampf(float(mat.emission_energy_multiplier) * float(estr), 0.0, 16.0)
+			var e_tex: float = clampf(
+				float(mat.emission_energy_multiplier) * float(estr),
+				0.0,
+				16.0,
+			)
 			mat.emission_energy_multiplier = minf(e_tex, energy_cap)
 	else:
 		mat.emission_enabled = true
@@ -1566,7 +1664,10 @@ func _build_glass_material(info: Dictionary, alb: Texture2D, op: Texture2D) -> S
 	var trans_c: Variant = _ue_lookup(vectors_norm, ["translucentcolor"])
 	if trans_c is Array and (trans_c as Array).size() >= 3:
 		var tca: Array = trans_c as Array
-		smat.set_shader_parameter("translucent_color", Vector3(float(tca[0]), float(tca[1]), float(tca[2])))
+		smat.set_shader_parameter(
+			"translucent_color",
+			Vector3(float(tca[0]), float(tca[1]), float(tca[2])),
+		)
 	var op_val: Variant = _ue_lookup(params, ["opacity", "glassopacity", "opacitymultiply"])
 	# W6L Den pane: MI_GlassPanels_oldmanor (ThievesDen glass) authors Opacity 2.0
 	# and MI_GlassPanels authors 1.5. With the _O mask at 0.51 those multiplied
@@ -1583,7 +1684,10 @@ func _build_glass_material(info: Dictionary, alb: Texture2D, op: Texture2D) -> S
 	smat.set_shader_parameter("opacity_scale", op_scale)
 	var rough_val: Variant = _ue_lookup(params, ["roughness", "glassroughness", "flatroughness"])
 	if rough_val != null:
-		smat.set_shader_parameter("roughness_val", clampf(float(rough_val), 0.04, 4.0 if orm != null else 1.0))
+		smat.set_shader_parameter(
+			"roughness_val",
+			clampf(float(rough_val), 0.04, 4.0 if orm != null else 1.0),
+		)
 	else:
 		smat.set_shader_parameter("roughness_val", 1.0 if orm != null else 0.25)
 	var metal_val: Variant = _ue_lookup(params, ["metallic", "metalness", "flatmetallic"])
@@ -1597,10 +1701,30 @@ func _build_glass_material(info: Dictionary, alb: Texture2D, op: Texture2D) -> S
 	var tile_val: Variant = _ue_lookup(params, ["texturesize", "uvtiling", "uvtilinga"])
 	if tile_val != null and float(tile_val) > 0.01:
 		smat.set_shader_parameter("uv_scale", float(tile_val))
-	var em_allowed: bool = _ue_lookup(switches, ["emissiveon?"]) != false and _ue_lookup(switches, ["disableemissivecontribution"]) != true
+	var em_allowed: bool = _ue_lookup(
+		switches,
+		["emissiveon?"],
+	) != false and _ue_lookup(switches, ["disableemissivecontribution"]) != true
 	if em_allowed:
-		var ecol: Variant = _ue_lookup(vectors_norm, ["emissivecolor", "emissive", "emissivetint", "emiscolor"])
-		var estr: Variant = _ue_lookup(params, ["emissivestrength", "emissiveintensity", "emissivemultiplier", "emissivemultiply", "emismultiply", "emissivemult", "emissivepower", "emissivebrightness", "emissivebrillance", "emissive"])
+		var ecol: Variant = _ue_lookup(
+			vectors_norm,
+			["emissivecolor", "emissive", "emissivetint", "emiscolor"],
+		)
+		var estr: Variant = _ue_lookup(
+			params,
+			[
+				"emissivestrength",
+				"emissiveintensity",
+				"emissivemultiplier",
+				"emissivemultiply",
+				"emismultiply",
+				"emissivemult",
+				"emissivepower",
+				"emissivebrightness",
+				"emissivebrillance",
+				"emissive",
+			],
+		)
 		if ecol is Array and (ecol as Array).size() >= 3 and estr != null:
 			var ea: Array = ecol as Array
 			var e_col: Color = Color(float(ea[0]), float(ea[1]), float(ea[2]))
@@ -1621,7 +1745,11 @@ func _build_glass_material(info: Dictionary, alb: Texture2D, op: Texture2D) -> S
 ##   * grayscale "_O"/"_OPACITY": the mask lives in the red channel, so it is
 ##     copied into the albedo alpha at the mask's own resolution.
 ## Null leaves the previous albedo bound (never silently drops authored colour).
-func _masked_opacity_albedo(albedo: Texture2D, opacity: Texture2D, op_res_path: String) -> Texture2D:
+func _masked_opacity_albedo(
+	albedo: Texture2D,
+	opacity: Texture2D,
+	op_res_path: String,
+) -> Texture2D:
 	if opacity == null:
 		return null
 	var key: String = "masked:" + op_res_path + "|" + (albedo.resource_path if albedo != null else "")
@@ -1649,7 +1777,11 @@ func _masked_opacity_albedo(albedo: Texture2D, opacity: Texture2D, op_res_path: 
 			# The mask defines the cut-out, so it keeps its own resolution and
 			# aspect; only the colour is resampled into it.
 			if alb_img.get_size() != mask_img.get_size():
-				alb_img.resize(mask_img.get_width(), mask_img.get_height(), Image.INTERPOLATE_BILINEAR)
+				alb_img.resize(
+					mask_img.get_width(),
+					mask_img.get_height(),
+					Image.INTERPOLATE_BILINEAR,
+				)
 			out_img = alb_img
 		else:
 			# No albedo to keep: the mask map's own RGB is the authored base
@@ -1704,19 +1836,34 @@ static func _copy_mask_to_alpha(out_img: Image, mask_img: Image, from_alpha: boo
 func _build_beam_material(info: Dictionary) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = BEAM_SHADER
-	var vecs: Dictionary = info.get("vectors", {}) as Dictionary if info.get("vectors", {}) is Dictionary else {}
-	var base: Array = vecs.get("BaseColor", []) as Array if vecs.get("BaseColor", []) is Array else []
+	var vecs: Dictionary = info.get(
+		"vectors",
+		{},
+	) as Dictionary if info.get("vectors", {}) is Dictionary else {}
+	var base: Array = vecs.get(
+		"BaseColor",
+		[],
+	) as Array if vecs.get("BaseColor", []) is Array else []
 	var beam_col := Color(5.0, 4.3813, 3.5156, 0.5)
 	if base.size() >= 4:
 		beam_col = Color(float(base[0]), float(base[1]), float(base[2]), float(base[3]))
-	var params: Dictionary = info.get("params", {}) as Dictionary if info.get("params", {}) is Dictionary else {}
+	var params: Dictionary = info.get(
+		"params",
+		{},
+	) as Dictionary if info.get("params", {}) is Dictionary else {}
 	mat.set_shader_parameter("beam_color", beam_col)
 	mat.set_shader_parameter("emissive_multiplier", float(params.get("EmissiveMultiplier", 3.0)))
-	mat.set_shader_parameter("center_line_thickness", float(params.get("Center Line Thickness", 0.015)))
+	mat.set_shader_parameter(
+		"center_line_thickness",
+		float(params.get("Center Line Thickness", 0.015)),
+	)
 	mat.set_shader_parameter("center_line_opacity", float(params.get("Center Line Opacity", 0.5)))
 	mat.set_shader_parameter("center_line_falloff", float(params.get("Center Line Falloff", 0.25)))
 	mat.set_shader_parameter("fake_glow_opacity", float(params.get("Fake Glow Opacity", 0.06)))
-	mat.set_shader_parameter("fake_glow_center_width", float(params.get("Fake Glow Center Width", 0.085)))
+	mat.set_shader_parameter(
+		"fake_glow_center_width",
+		float(params.get("Fake Glow Center Width", 0.085)),
+	)
 	mat.set_shader_parameter("fake_glow_power", float(params.get("Fake Glow Power", 1.1)))
 	# P4.5: the remaining authored beam terms. `Fake Glow Thickness` and
 	# `Fake Glow Center Power` drive the tight core; `Fake Glow Side Width`,
@@ -1726,9 +1873,15 @@ func _build_beam_material(info: Dictionary) -> ShaderMaterial:
 	# noise mask; see tat_beam.gdshader). The fallbacks are the authored values
 	# from materials.json / MI_LightBeam_SM.json.
 	mat.set_shader_parameter("fake_glow_thickness", float(params.get("Fake Glow Thickness", 0.02)))
-	mat.set_shader_parameter("fake_glow_center_power", float(params.get("Fake Glow Center Power", 2.0)))
+	mat.set_shader_parameter(
+		"fake_glow_center_power",
+		float(params.get("Fake Glow Center Power", 2.0)),
+	)
 	mat.set_shader_parameter("fake_glow_side_width", float(params.get("Fake Glow Side Width", 1.0)))
-	mat.set_shader_parameter("center_line_sphere_mask_radius", float(params.get("Center Line Sphere Mask Radius", 1.0)))
+	mat.set_shader_parameter(
+		"center_line_sphere_mask_radius",
+		float(params.get("Center Line Sphere Mask Radius", 1.0)),
+	)
 	mat.set_shader_parameter("sphere_mask_opacity", float(params.get("Sphere Mask Opacity", 0.25)))
 	mat.set_shader_parameter("sphere_mask_power", float(params.get("Sphere Mask Power", 2.0)))
 	mat.set_shader_parameter("edge_fade_power", float(params.get("EdgeFadePower", 0.5)))
@@ -1751,7 +1904,8 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	var render_early: Dictionary = info.get("render", {})
 	var texs_early: Dictionary = info.get("texs", {})
 	var shading_early: String = str(render_early.get("shading_model", ""))
-	if low_mat.ends_with("blackunlitmaterial") or (shading_early.ends_with("MSM_Unlit") and texs_early.is_empty()):
+	if (low_mat.ends_with("blackunlitmaterial")
+			or (shading_early.ends_with("MSM_Unlit") and texs_early.is_empty())):
 		var black := StandardMaterial3D.new()
 		black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		black.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
@@ -1812,7 +1966,8 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	var alb: Texture2D = _load_tex(str(texs.get("albedo", "")))
 	# Hard rule: the UI map textures (T_MapBuilding_*) must never dress non-map 3D geometry,
 	# while M_MapBuilding_* token materials themselves bind their authored textures.
-	if str(texs.get("albedo", "")).to_lower().find("mapbuilding") >= 0 and low_mat.find("mapbuilding") < 0:
+	if (str(texs.get("albedo", "")).to_lower().find("mapbuilding") >= 0
+			and low_mat.find("mapbuilding") < 0):
 		alb = null
 	if "oldmanorpanels" in low_mat:
 		var wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Manor/T_ManorWood_D.png")
@@ -1848,7 +2003,12 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		# has_meta: get_meta(key, null) is "no default" and logs an engine ERROR.
 		if mat.has_meta("ue_roughness_remap"):
 			var remap: Vector2 = mat.get_meta("ue_roughness_remap") as Vector2
-			var rough_tex: Texture2D = _roughness_remap_texture(orm, remap.x, remap.y, str(texs.get("orm", "")))
+			var rough_tex: Texture2D = _roughness_remap_texture(
+				orm,
+				remap.x,
+				remap.y,
+				str(texs.get("orm", "")),
+			)
 			if rough_tex != null:
 				mat.roughness_texture = rough_tex
 				mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
@@ -1918,7 +2078,8 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	var vectors_raw: Dictionary = info.get("vectors", {})
 	var parent_low: String = str(info.get("parent", "")).to_lower()
 	var skip_albedo_vectors: bool = parent_low.ends_with("m_envprop") or parent_low.ends_with("m_assetmaster") or parent_low.ends_with("m_basicchar_tintable")
-	if not skip_albedo_vectors and (vectors_raw.has("Overlay") or vectors_raw.has("Multiply") or vectors_raw.has("Desaturation")):
+	if (not skip_albedo_vectors
+			and (vectors_raw.has("Overlay") or vectors_raw.has("Multiply") or vectors_raw.has("Desaturation"))):
 		var vc: Color = mat.albedo_color
 		if vectors_raw.has("Overlay"):
 			var ov: Variant = vectors_raw["Overlay"]
@@ -1985,7 +2146,12 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 				mat.albedo_texture = dirt_alb
 			mat.albedo_color = Color(0.38, 0.30, 0.22)
 			mat.roughness = 0.92
-		elif "wood" in low or "plank" in low or "floor" in low or "desk" in low or "trim" in low or "door" in low:
+		elif ("wood" in low
+				or "plank" in low
+				or "floor" in low
+				or "desk" in low
+				or "trim" in low
+				or "door" in low):
 			var manor_wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Manor/T_ManorWood_D.png")
 			if manor_wood_alb != null:
 				mat.albedo_texture = manor_wood_alb
@@ -2047,7 +2213,9 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 			mat.roughness = 0.72
 	# Thieves' Den neon fix: T_Wallpaper_Floral and T_WallpaperC_D are channel-packed RGB masks.
 	var albedo_path_lower: String = str(texs.get("albedo", "")).to_lower()
-	if "wallpaper" in low_mat or "t_wallpaper_floral" in albedo_path_lower or "t_wallpaperc_d" in albedo_path_lower:
+	if ("wallpaper" in low_mat
+			or "t_wallpaper_floral" in albedo_path_lower
+			or "t_wallpaperc_d" in albedo_path_lower):
 		var manor_wall_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wallpaper/ManorWallpaper/T_ManorWallpaper_C_Diffuse.png")
 		if manor_wall_alb != null:
 			mat.albedo_texture = manor_wall_alb
@@ -2147,12 +2315,24 @@ func _split_guildhall_sign_mesh(ue_path: String, m: Mesh) -> Mesh:
 	var fmt0: int = m.surface_get_format(0)
 	var split := ArrayMesh.new()
 	split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, body_arrays, [], {}, fmt0)
-	split.surface_set_material(0, m.surface_get_material(0))
+	# M2: never copy a null source material into the split mesh — a null
+	# surface material trips RenderingServer's material storage checks
+	# (24x `Parameter "material" is null` in the playthrough error.log).
+	# Fall back to the letter-band gold so every surface stays bound.
+	var mat0: Material = m.surface_get_material(0)
+	split.surface_set_material(0, mat0 if mat0 != null else gold)
 	split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, letter_arrays, [], {}, fmt0)
 	split.surface_set_material(1, gold)
 	for s: int in range(1, m.get_surface_count()):
-		split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(s), [], {}, m.surface_get_format(s))
-		split.surface_set_material(split.get_surface_count() - 1, m.surface_get_material(s))
+		split.add_surface_from_arrays(
+			Mesh.PRIMITIVE_TRIANGLES,
+			m.surface_get_arrays(s),
+			[],
+			{},
+			m.surface_get_format(s),
+		)
+		var mat_s: Material = m.surface_get_material(s)
+		split.surface_set_material(split.get_surface_count() - 1, mat_s if mat_s != null else gold)
 	_guildhall_sign_split_cache[ue_path] = split
 	return split
 
@@ -2175,7 +2355,7 @@ func _is_additive_light_shaft(low_path: String) -> bool:
 func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 	if _mesh_res_cache.has(ue_path):
 		return _mesh_res_cache[ue_path]
-	var out: Dictionary = {"mesh": null, "shape": null}
+	var out: Dictionary = { "mesh": null, "shape": null }
 	var res_path: String = _mesh_res_any_case(ue_path)
 	if res_path == "":
 		_mesh_res_cache[ue_path] = out
@@ -2226,7 +2406,10 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 				# mesh_materials.json in GLB primitive order, the same order
 				# Godot imports); a name match fills an empty slot only.
 				var mesh_key: String = ue_path.split(".")[0]
-				var mat_slots: Array = _mesh_mats_db.get(mesh_key, _mesh_mats_db_lower.get(mesh_key.to_lower(), []))
+				var mat_slots: Array = _mesh_mats_db.get(
+					mesh_key,
+					_mesh_mats_db_lower.get(mesh_key.to_lower(), []),
+				)
 				var _m0: int = Time.get_ticks_msec()
 				_bind_glb_materials(m, mat_slots, ue_path)
 				_fix_worldgrid_door_surfaces(ue_path, m)
@@ -2284,7 +2467,7 @@ static func _collision_mode() -> String:
 ## `TAT2_COLLISION=aabb` and for the meshes that have no authored collision at
 ## all (10 of the 79 collidable Guildhall paths, all `/Game/Test/` graybox).
 func _heuristic_shape(m: Mesh, low_u: String) -> Dictionary:
-	var out: Dictionary = {"shape": null, "shape_offset": Vector3.ZERO}
+	var out: Dictionary = { "shape": null, "shape_offset": Vector3.ZERO }
 	var is_nonblocking: bool = ("rug" in low_u or "carpet" in low_u or "placemat" in low_u or "paper" in low_u or "poster" in low_u or "scroll" in low_u or "curtain" in low_u or "cloth" in low_u or "drape" in low_u or "sheet" in low_u or "cable" in low_u or "wire" in low_u or "rope" in low_u or "ivy" in low_u or "vine" in low_u or "foliage" in low_u)
 	# Fast BoxShape3D for props; trimesh for walkable surfaces and large structural geometry.
 	# Stair runs must present tread faces instead of a full-AABB wall (an
@@ -2390,7 +2573,15 @@ func _note_corrupt_mesh(ue_path: String, res_path: String) -> void:
 	corrupt_mesh_count += 1
 	if corrupt_meshes.size() < 128 and not corrupt_meshes.has(ue_path):
 		corrupt_meshes.append(ue_path)
-	push_error("[level_loader] corrupt mesh import for UE path '", ue_path, "' (resolved ", res_path, "); cached as missing (corrupt=", corrupt_mesh_count, ")")
+	push_error(
+		"[level_loader] corrupt mesh import for UE path '",
+		ue_path,
+		"' (resolved ",
+		res_path,
+		"); cached as missing (corrupt=",
+		corrupt_mesh_count,
+		")",
+	)
 
 
 ## W10-P2 cream census: number of materials where `_apply_ue_emissive()` would
@@ -2406,7 +2597,15 @@ func _note_fallback_material(ue_mat_path: String, tier: int) -> void:
 	fallback_material_count += 1
 	if fallback_materials.size() < 128 and not fallback_materials.has(ue_mat_path):
 		fallback_materials.append(ue_mat_path)
-	push_warning("[level_loader] material fallback tier ", tier, " for '", ue_mat_path, "' (guessed, not authored; fallbacks=", fallback_material_count, ")")
+	push_warning(
+		"[level_loader] material fallback tier ",
+		tier,
+		" for '",
+		ue_mat_path,
+		"' (guessed, not authored; fallbacks=",
+		fallback_material_count,
+		")",
+	)
 
 
 ## Binds GLB-ordered material slots to the imported ArrayMesh surfaces.
@@ -2439,7 +2638,10 @@ func _bind_glb_materials(m: Mesh, mat_slots: Array, ue_path: String = "") -> voi
 	var slot_map: Array = []
 	var map_key: String = ue_path.split(".")[0] if ue_path != "" else ""
 	if map_key != "":
-		var prov: Variant = _mesh_slotmap_db.get(map_key, _mesh_slotmap_db_lower.get(map_key.to_lower(), null))
+		var prov: Variant = _mesh_slotmap_db.get(
+			map_key,
+			_mesh_slotmap_db_lower.get(map_key.to_lower(), null),
+		)
 		if prov is Dictionary and (prov as Dictionary).has("surface_to_authored"):
 			slot_map = (prov as Dictionary)["surface_to_authored"]
 	var has_map: bool = (slot_map is Array) and slot_map.size() == m.get_surface_count()
@@ -2460,6 +2662,15 @@ func _bind_glb_materials(m: Mesh, mat_slots: Array, ue_path: String = "") -> voi
 			var slot_mat: Material = get_material_for_ue(mp)
 			if slot_mat != null:
 				m.surface_set_material(s, slot_mat)
+			elif m.surface_get_material(s) == null:
+				# M2: an unresolvable slot must not leave a null surface
+				# material (RD storage null-material errors). Bind a
+				# brass-trim fallback — visible-wrong beats error-spam,
+				# and the slotmap/fallback counters already flag it.
+				m.surface_set_material(
+					s,
+					get_material_for_ue("/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalSurfaceA_Brass"),
+				)
 
 
 ## Rescues an empty authored slot by surface name. Returns "" when the surface
@@ -2687,7 +2898,12 @@ func _extract_override_materials(entry: Dictionary) -> Array[String]:
 	return out
 
 
-func _get_overridden_mesh(ue_path: String, base_mesh: Mesh, ov_arr: Array[String], ov_key: String) -> Mesh:
+func _get_overridden_mesh(
+	ue_path: String,
+	base_mesh: Mesh,
+	ov_arr: Array[String],
+	ov_key: String,
+) -> Mesh:
 	if base_mesh == null or ov_arr.is_empty():
 		return base_mesh
 	var cache_key: String = ue_path + "||" + ov_key
@@ -2812,7 +3028,10 @@ func _get_mirror_variant(source: Mesh, ov_key: String, allow_material_clone: boo
 		warn_key = "mesh_%d" % source.get_instance_id()
 	if not _mirror_warned.has(warn_key) and _mirror_warned.size() < 8:
 		_mirror_warned[warn_key] = true
-		push_warning("[level_loader] mirrored mesh has no bake/fast path; negative instances keep the authored basis: ", warn_key)
+		push_warning(
+			"[level_loader] mirrored mesh has no bake/fast path; negative instances keep the authored basis: ",
+			warn_key,
+		)
 	_mirror_variant_cache[key] = out
 	return out
 
@@ -2934,7 +3153,14 @@ static func _mirror_arrays_bytes(arrays: Array) -> int:
 	return total
 
 
-func _mirror_log_split(mp: String, mode: String, pos_n: int, neg_n: int, bytes: int, surfaces: int) -> void:
+func _mirror_log_split(
+	mp: String,
+	mode: String,
+	pos_n: int,
+	neg_n: int,
+	bytes: int,
+	surfaces: int,
+) -> void:
 	if _mirror_log_count >= MIRROR_LOG_LIMIT:
 		_mirror_log_suppressed += 1
 		return
@@ -3151,7 +3377,12 @@ func spline_deform_mesh(base: Mesh, sp_in: Dictionary) -> ArrayMesh:
 
 
 ## Deformed spline mesh for one authored record, cached per UE path + params.
-func _get_spline_mesh(ue_path: String, base_mesh: Mesh, spline_rec: Dictionary, variant_key: String = "") -> Mesh:
+func _get_spline_mesh(
+	ue_path: String,
+	base_mesh: Mesh,
+	spline_rec: Dictionary,
+	variant_key: String = "",
+) -> Mesh:
 	if base_mesh == null:
 		return base_mesh
 	var key: String = ue_path + "||" + variant_key + "||spline||" + str(normalize_spline(spline_rec))
@@ -3168,7 +3399,7 @@ func _get_spline_mesh(ue_path: String, base_mesh: Mesh, spline_rec: Dictionary, 
 ## hull, so a trimesh of the deformed surface is the closest authored answer;
 ## the static-mesh box heuristic would seal the arc the loft describes.
 func spline_shape_for(mesh: Mesh) -> Dictionary:
-	var out: Dictionary = {"shape": null, "shape_offset": Vector3.ZERO}
+	var out: Dictionary = { "shape": null, "shape_offset": Vector3.ZERO }
 	if mesh == null:
 		return out
 	var aabb: AABB = mesh.get_aabb()
@@ -3192,7 +3423,10 @@ func _is_emissive_cpd_override(ov_arr: Array[String]) -> bool:
 		if ov_path == "":
 			continue
 		var stem: String = ov_path.get_file().split(".")[0].to_lower()
-		if stem == "m_emissivebase" or stem == "mi_emissiveshape" or stem == "mi_emissiveshapeexterior" or stem == "mi_moonshapeemissive":
+		if (stem == "m_emissivebase"
+				or stem == "mi_emissiveshape"
+				or stem == "mi_emissiveshapeexterior"
+				or stem == "mi_moonshapeemissive"):
 			return true
 	return false
 
@@ -3282,6 +3516,10 @@ func _new_accumulator() -> Dictionary:
 			"desk_positions": [] as Array[Vector3],
 			"ledger_positions": [] as Array[Vector3],
 			"window_positions": [] as Array[Vector3],
+			# M4 #8/#9/#19: authored ThievesDenTest deco/phonograph anchors
+			# (BP_TestDecoArea_Interactable_C + BP_Phonograph_C actors).
+			"deco_positions": [] as Array[Vector3],
+			"phonograph_positions": [] as Array[Vector3],
 			"mesh_instances": 0,
 			"light_count": 0,
 			"chunk_count": 0,
@@ -3430,10 +3668,10 @@ static func _sv_trait_allows(traits: Array, context: Dictionary) -> bool:
 
 
 static func _sv_fnv1a(text: String) -> int:
-	var h: int = 0x811C9DC5
+	var h: int = 0x811c9dc5
 	for i: int in text.length():
-		h = (h ^ text.unicode_at(i)) & 0xFFFFFFFF
-		h = (h * 0x01000193) & 0xFFFFFFFF
+		h = (h ^ text.unicode_at(i)) & 0xffffffff
+		h = (h * 0x01000193) & 0xffffffff
 	return h
 
 
@@ -3523,7 +3761,13 @@ static func _sv_source_map(source: String) -> String:
 	return base
 
 
-static func _sv_override_applies(typ: String, chance: float, seed_value: int, actor_name: String, tag: String) -> bool:
+static func _sv_override_applies(
+	typ: String,
+	chance: float,
+	seed_value: int,
+	actor_name: String,
+	tag: String,
+) -> bool:
 	var low: String = typ.to_lower()
 	# `Force` is the spec's name for the authored Always enum; accept both so a
 	# future payload that emits ETATSceneSpawnerOverrideType::Force keeps
@@ -3533,7 +3777,7 @@ static func _sv_override_applies(typ: String, chance: float, seed_value: int, ac
 	if low.ends_with("never"):
 		return false
 	if low.ends_with("overridechance"):
-		var roll: int = _sv_fnv1a("%d|%s|%s" % [seed_value, actor_name, tag]) % 10000
+		var roll: int = _sv_fnv1a("%d|%s|%s" % [seed_value, actor_name, tag]) % 10_000
 		return roll < int(clampf(chance, 0.0, 100.0) * 100.0)
 	return false
 
@@ -3548,7 +3792,12 @@ static func load_scene_variants() -> Array:
 	return _scene_variants
 
 
-static func select_scene_variants(map_id: String, seed_value: int, requested: Array[String] = [], context: Dictionary = {}) -> Array[Dictionary]:
+static func select_scene_variants(
+	map_id: String,
+	seed_value: int,
+	requested: Array[String] = [],
+	context: Dictionary = {},
+) -> Array[Dictionary]:
 	return select_scene_variants_from(load_scene_variants(), map_id, seed_value, requested, context)
 
 
@@ -3564,7 +3813,13 @@ static func select_scene_variants(map_id: String, seed_value: int, requested: Ar
 ## `context["difficulty"]` names the same difficulty ("" means unknown and
 ## filters nothing). A non-empty `requested` list bypasses both the map
 ## filter and the trait gate: an explicit id always wins.
-static func select_scene_variants_from(records: Array, map_id: String, seed_value: int, requested: Array[String] = [], context: Dictionary = {}) -> Array[Dictionary]:
+static func select_scene_variants_from(
+	records: Array,
+	map_id: String,
+	seed_value: int,
+	requested: Array[String] = [],
+	context: Dictionary = {},
+) -> Array[Dictionary]:
 	var map_key: String = map_id.strip_edges().to_lower().replace("_", "").replace("-", "")
 	var groups: Dictionary = {}
 	for v: Variant in records:
@@ -3649,7 +3904,14 @@ static func select_scene_variants_from(records: Array, map_id: String, seed_valu
 ## payload) or that matches no actor is counted `unmapped`, exactly like an
 ## override. Flag matches share the `applied`/`categories` counters and report
 ## `flags_applied`/`flags_lifted` separately.
-func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids: Array[String], stats: Dictionary, variant_records: Array = [], context: Dictionary = {}) -> Dictionary:
+func apply_scene_variant_overrides(
+	_map_id: String,
+	seed_value: int,
+	variant_ids: Array[String],
+	stats: Dictionary,
+	variant_records: Array = [],
+	context: Dictionary = {},
+) -> Dictionary:
 	var out: Dictionary = {
 		"active": 0,
 		"source_variants": 0,
@@ -3683,7 +3945,7 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 	var applied_ids: Dictionary = {}
 	var selected_ids: Dictionary = {}
 	if not active.is_empty():
-		override_sets.append({"variants": active, "source": ""})
+		override_sets.append({ "variants": active, "source": "" })
 		for v: Variant in active:
 			var avid: String = str((v as Dictionary).get("id", ""))
 			applied_ids[avid] = true
@@ -3701,7 +3963,13 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 				sources[sm2] = true
 	for smv: Variant in sources.keys():
 		var src_map: String = str(smv)
-		var svs: Array = select_scene_variants_from(all_variants, src_map, seed_value, [] as Array[String], context)
+		var svs: Array = select_scene_variants_from(
+			all_variants,
+			src_map,
+			seed_value,
+			[] as Array[String],
+			context,
+		)
 		var with_ov: Array = []
 		for s_var: Variant in svs:
 			if not (s_var is Dictionary):
@@ -3718,7 +3986,7 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 			if not ((s_var as Dictionary).get("overrides", []) as Array).is_empty():
 				with_ov.append(s_var)
 		if not with_ov.is_empty():
-			override_sets.append({"variants": with_ov, "source": src_map})
+			override_sets.append({ "variants": with_ov, "source": src_map })
 			out["source_variants"] = int(out["source_variants"]) + with_ov.size()
 			for s_var2: Variant in with_ov:
 				applied_ids[str((s_var2 as Dictionary).get("id", ""))] = true
@@ -3744,7 +4012,10 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 				if category == "":
 					out["unmapped"] = int(out["unmapped"]) + 1
 					continue
-				var cat_stat: Dictionary = categories.get(category, {"matched": 0, "suppressed": 0}) as Dictionary
+				var cat_stat: Dictionary = categories.get(
+					category,
+					{ "matched": 0, "suppressed": 0 },
+				) as Dictionary
 				var typ: String = str(ov.get("type", ""))
 				var chance: float = float(ov.get("chance", 100.0))
 				var matched: bool = false
@@ -3754,13 +4025,23 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 					var rec: Dictionary = rec_var2 as Dictionary
 					if scene_record_category(rec) != category or category == "door":
 						continue
-					if source_filter != "" and _sv_source_map(str(rec.get("source", ""))) != source_filter:
+					if (source_filter != ""
+							and _sv_source_map(str(rec.get("source", ""))) != source_filter):
 						continue
 					var rec_tag: String = str(rec.get("element_tag", ""))
-					if rec_tag != "" and rec_tag != tag and not rec_tag.begins_with(tag + ".") and not tag.begins_with(rec_tag + "."):
+					if (rec_tag != ""
+							and rec_tag != tag
+							and not rec_tag.begins_with(tag + ".")
+							and not tag.begins_with(rec_tag + ".")):
 						continue
 					matched = true
-					var applies: bool = _sv_override_applies(typ, chance, seed_value, str(rec.get("name", "")), tag)
+					var applies: bool = _sv_override_applies(
+						typ,
+						chance,
+						seed_value,
+						str(rec.get("name", "")),
+						tag,
+					)
 					if not applies:
 						suppress[category + "|" + _sv_pos_key(rec.get("pos", [0.0, 0.0, 0.0]))] = true
 						out["suppressed"] = int(out["suppressed"]) + 1
@@ -3777,15 +4058,25 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 						if not (dv2 is Dictionary):
 							continue
 						var dd: Dictionary = dv2 as Dictionary
-						if source_filter != "" and _sv_source_map(str(dd.get("source", ""))) != source_filter:
+						if (source_filter != ""
+								and _sv_source_map(str(dd.get("source", ""))) != source_filter):
 							continue
 						var dtag: String = str(dd.get("element_tag", ""))
-						if dtag != "" and dtag != tag and not dtag.begins_with(tag + ".") and not tag.begins_with(dtag + "."):
+						if (dtag != ""
+								and dtag != tag
+								and not dtag.begins_with(tag + ".")
+								and not tag.begins_with(dtag + ".")):
 							continue
 						if dd.has("scene_locked"):
 							continue
 						var door_key: String = str(dd.get("actor", dd.get("name", "")))
-						var door_applies: bool = _sv_override_applies(typ, chance, seed_value, door_key, tag)
+						var door_applies: bool = _sv_override_applies(
+							typ,
+							chance,
+							seed_value,
+							door_key,
+							tag,
+						)
 						dd["scene_locked"] = door_applies
 						if door_applies:
 							out["locked"] = int(out["locked"]) + 1
@@ -3820,7 +4111,10 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 				# The only Never-semantics flag in the corpus; every other
 				# flag asserts its element is present in this state.
 				var flag_always: bool = flag_tag.to_lower().find("nomajorloot") < 0
-				var flag_stat: Dictionary = categories.get(flag_cat, {"matched": 0, "suppressed": 0}) as Dictionary
+				var flag_stat: Dictionary = categories.get(
+					flag_cat,
+					{ "matched": 0, "suppressed": 0 },
+				) as Dictionary
 				var flag_matched: bool = false
 				for rec_var3: Variant in records:
 					if not (rec_var3 is Dictionary):
@@ -3828,10 +4122,14 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 					var frec: Dictionary = rec_var3 as Dictionary
 					if scene_record_category(frec) != flag_cat or flag_cat == "door":
 						continue
-					if flag_source != "" and _sv_source_map(str(frec.get("source", ""))) != flag_source:
+					if (flag_source != ""
+							and _sv_source_map(str(frec.get("source", ""))) != flag_source):
 						continue
 					var frec_tag: String = str(frec.get("element_tag", ""))
-					if frec_tag != "" and frec_tag != flag_tag and not frec_tag.begins_with(flag_tag + ".") and not flag_tag.begins_with(frec_tag + "."):
+					if (frec_tag != ""
+							and frec_tag != flag_tag
+							and not frec_tag.begins_with(flag_tag + ".")
+							and not flag_tag.begins_with(frec_tag + ".")):
 						continue
 					flag_matched = true
 					var fkey: String = flag_cat + "|" + _sv_pos_key(frec.get("pos", [0.0, 0.0, 0.0]))
@@ -3851,10 +4149,14 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 						if not (dv3 is Dictionary):
 							continue
 						var fdd: Dictionary = dv3 as Dictionary
-						if flag_source != "" and _sv_source_map(str(fdd.get("source", ""))) != flag_source:
+						if (flag_source != ""
+								and _sv_source_map(str(fdd.get("source", ""))) != flag_source):
 							continue
 						var fdtag: String = str(fdd.get("element_tag", ""))
-						if fdtag != "" and fdtag != flag_tag and not fdtag.begins_with(flag_tag + ".") and not flag_tag.begins_with(fdtag + "."):
+						if (fdtag != ""
+								and fdtag != flag_tag
+								and not fdtag.begins_with(flag_tag + ".")
+								and not flag_tag.begins_with(fdtag + ".")):
 							continue
 						if fdd.has("scene_locked"):
 							continue
@@ -3925,7 +4227,11 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 	var loot_in: Array = stats.get("loot_spawns", []) as Array
 	var loot_out: Array[Vector3] = []
 	for av: Variant in loot_in:
-		if av is Vector3 and not _sv_pos_suppressed_any(suppress, ["major_loot", "minor_loot", "quest"], av):
+		if av is Vector3 and not _sv_pos_suppressed_any(
+			suppress,
+			["major_loot", "minor_loot", "quest"],
+			av,
+		):
 			loot_out.append(av as Vector3)
 	stats["loot_spawns"] = loot_out
 	var civilian_in: Array = stats.get("civilian_spawns", []) as Array
@@ -3945,7 +4251,8 @@ func apply_scene_variant_overrides(_map_id: String, seed_value: int, variant_ids
 		var rec_in: Array = stats.get(rec_key, []) as Array
 		var rec_out: Array = []
 		for rv: Variant in rec_in:
-			if rv is Dictionary and suppress.has(rec_cat + "|" + _sv_pos_key((rv as Dictionary).get("pos", [0.0, 0.0, 0.0]))):
+			if (rv is Dictionary
+					and suppress.has(rec_cat + "|" + _sv_pos_key((rv as Dictionary).get("pos", [0.0, 0.0, 0.0])))):
 				continue
 			rec_out.append(rv)
 		stats[rec_key] = rec_out
@@ -3967,7 +4274,12 @@ func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 			ctx["total_cap"] = MAX_TOTAL_SHAPES_FTUE
 			push_warning(
 				"[level_loader] FTUE collider budget raised to %d building / %d total (authored city demand exceeds %d/%d; no gameplay colliders dropped)"
-				% [MAX_BUILDING_SHAPES_FTUE, MAX_TOTAL_SHAPES_FTUE, MAX_BUILDING_SHAPES, MAX_TOTAL_SHAPES]
+				% [
+					MAX_BUILDING_SHAPES_FTUE,
+					MAX_TOTAL_SHAPES_FTUE,
+					MAX_BUILDING_SHAPES,
+					MAX_TOTAL_SHAPES,
+				]
 			)
 			return
 	ctx["building_cap"] = MAX_BUILDING_SHAPES
@@ -4322,7 +4634,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		# `ward_shards` group, hidden and collision-free, and the device layer
 		# hands each ward its own cluster. Fog/sky blockers stay dropped.
 		var is_ward_shard: bool = low_mp.contains("/sm_blockerward_")
-		if not is_ward_shard and ("fogsheet" in low_mp or "fogsphere" in low_mp or "volumetric" in low_mp or "skysphere" in low_mp):
+		if (not is_ward_shard
+				and ("fogsheet" in low_mp or "fogsphere" in low_mp or "volumetric" in low_mp or "skysphere" in low_mp)):
 			# RE-B-14: 16 authored instances (15 SM_FogSphere, 1 SM_SkySphere)
 			# are intentionally invisible, but the drop used to be uncounted.
 			result["name_skipped"] = int(result.get("name_skipped", 0)) + 1
@@ -4356,7 +4669,9 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		var cpd_raw: Variant = m_dict.get("cpd", null)
 		var has_cpd: bool = false
 		var cpd_color: Color = Color(1.0, 1.0, 1.0, 0.0)
-		if cpd_raw is Array and (cpd_raw as Array).size() == 5 and _is_emissive_cpd_override(ov_arr):
+		if (cpd_raw is Array
+				and (cpd_raw as Array).size() == 5
+				and _is_emissive_cpd_override(ov_arr)):
 			var cpd_arr: Array = cpd_raw as Array
 			var cpd_num_ok: bool = true
 			for ci: int in range(5):
@@ -4365,7 +4680,12 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 					cpd_num_ok = false
 					break
 			if cpd_num_ok:
-				cpd_color = Color(float(cpd_arr[2]), float(cpd_arr[3]), float(cpd_arr[4]), float(cpd_arr[1]))
+				cpd_color = Color(
+					float(cpd_arr[2]),
+					float(cpd_arr[3]),
+					float(cpd_arr[4]),
+					float(cpd_arr[1]),
+				)
 				has_cpd = true
 		var hidden_raw: Variant = m_dict.get("hidden_in_game", false)
 		var hidden_in_game: bool = hidden_raw is bool and (hidden_raw as bool)
@@ -4428,7 +4748,11 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			if spline_key != "":
 				(batches[bkey] as Dictionary)["spline"] = spline_rec
 		var batch_rec: Dictionary = batches[bkey] as Dictionary
-		if mp == BEAM_CARD_MESH or is_ward_shard or mp == GC_BOOKCASE_GLASS_MESH or mp == TURRET_HEAD_MESH or is_movable_runtime_mesh(mp):
+		if (mp == BEAM_CARD_MESH
+				or is_ward_shard
+				or mp == GC_BOOKCASE_GLASS_MESH
+				or mp == TURRET_HEAD_MESH
+				or is_movable_runtime_mesh(mp)):
 			# One MeshInstance3D per authored card/shard so the device layer can
 			# drive its powered/active state (a MultiMesh hides instances
 			# together). Phase 2 G-2: the bookcase glass pane is also split so
@@ -4484,6 +4808,25 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if "windowborder" in low_mp or "thievesden_window" in low_mp:
 			var win_arr: Array = result["window_positions"]
 			win_arr.append(prop_pos)
+		# M4 #8/#9/#19: authored deco/phonograph meshes (ThievesDenTest_P).
+		if ("phonographbase" in low_mp
+				or "phonographspeaker" in low_mp
+				or "phonographdisc" in low_mp):
+			var ph_arr: Array = result["phonograph_positions"]
+			if ph_arr.is_empty():
+				ph_arr.append(prop_pos)
+			else:
+				# Keep the base mesh origin as the anchor (first hit wins by
+				# base, not arrival order): prefer the base record.
+				if "phonographbase" in low_mp:
+					ph_arr[0] = prop_pos
+		if "testdeco" in low_mp or "decoarea" in low_mp:
+			var deco_arr: Array = result["deco_positions"]
+			deco_arr.append(prop_pos)
+		if "sm_luggage" in low_mp or "sm_crate" in low_mp:
+			# M4 #9: authored luggage/crate stack at the deco wall — no
+			# separate export; deco_positions stays the major-area anchor.
+			pass
 
 	for l in data_dict.get("lights", []):
 		if not (l is Dictionary):
@@ -4590,6 +4933,12 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		elif "MissionSpawner_Health" in cls:
 			var hs: Array = result["health_spawns"]
 			hs.append(p)
+		elif cls == "BP_TestDecoArea_Interactable_C":
+			# Swarm #8/#9: the major deco areas exist ONLY as actor/marker
+			# records (no mesh records), so the mesh-name scan below could
+			# never populate deco_positions. Export their authored anchors.
+			var deco_arr: Array = result["deco_positions"]
+			deco_arr.append(p)
 		elif "MissionSpawner_Civilian" in cls:
 			var cs: Array = result["civilian_spawns"]
 			cs.append(p)
@@ -4606,7 +4955,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				"name": str(mk.get("name", "")),
 				"source_file": json_path,
 			})
-		elif ("MissionSpawner_Character" in cls or "Guard" in cls) and not cls.begins_with("BP_AirshipGuard_"):
+		elif (("MissionSpawner_Character" in cls or "Guard" in cls)
+				and not cls.begins_with("BP_AirshipGuard_")):
 			# A2: the SkyboxGeo airship actors are set dressing, not mission
 			# guards: BP_AirshipGuard_Patrol/Swarm sit at x -1164..341,
 			# y 122..394, z -807..679 (≈1 km outside the play space). Catching
@@ -4629,7 +4979,9 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				"source_file": json_path,
 			})
 			_note_scene_element(result, "guard", mk, p)
-		elif "MissionSpawner_MajorLoot" in cls or "MissionSpawner_MinorLoot" in cls or "QuestSpawner" in cls:
+		elif ("MissionSpawner_MajorLoot" in cls
+				or "MissionSpawner_MinorLoot" in cls
+				or "QuestSpawner" in cls):
 			var ls: Array = result["loot_spawns"]
 			ls.append(p)
 			var loot_kind: String = "quest" if "QuestSpawner" in cls else ("major_loot" if "MajorLoot" in cls else "minor_loot")
@@ -4789,22 +5141,34 @@ func _is_den_window_backlight(mp: String, m_dict: Dictionary) -> bool:
 ## to carry no recoverable albedo texture, so nothing else can match it.
 func _is_moonshape_mesh(mp: String) -> bool:
 	var mesh_key: String = mp.split(".")[0]
-	var slots: Variant = _mesh_mats_db.get(mesh_key, _mesh_mats_db_lower.get(mesh_key.to_lower(), []))
+	var slots: Variant = _mesh_mats_db.get(
+		mesh_key,
+		_mesh_mats_db_lower.get(mesh_key.to_lower(), []),
+	)
 	if slots is Array:
 		for slot_var: Variant in slots:
 			var slot := str(slot_var)
 			if slot.to_lower().find("moonshape") >= 0:
 				return true
-			var info: Dictionary = _materials_db.get(slot, _materials_db_lower.get(slot.to_lower(), {}))
+			var info: Dictionary = _materials_db.get(
+				slot,
+				_materials_db_lower.get(slot.to_lower(), {}),
+			)
 			var switches: Variant = info.get("switches", {})
 			if switches is Dictionary:
 				for sk: Variant in (switches as Dictionary).keys():
-					if str(sk).to_lower().replace(" ", "").replace("_", "") == "ismoonshape" and bool((switches as Dictionary)[sk]):
+					if (str(sk).to_lower().replace(" ", "").replace("_", "") == "ismoonshape"
+							and bool((switches as Dictionary)[sk])):
 						return true
-	if mp.split("/")[-1].to_lower() == "1m_plane_reverse" and slots is Array and not (slots as Array).is_empty():
+	if (mp.split("/")[-1].to_lower() == "1m_plane_reverse"
+			and slots is Array
+			and not (slots as Array).is_empty()):
 		var textured := false
 		for slot_var2: Variant in slots:
-			var info2: Dictionary = _materials_db.get(str(slot_var2), _materials_db_lower.get(str(slot_var2).to_lower(), {}))
+			var info2: Dictionary = _materials_db.get(
+				str(slot_var2),
+				_materials_db_lower.get(str(slot_var2).to_lower(), {}),
+			)
 			if str((info2.get("texs", {}) as Dictionary).get("albedo", "")) != "":
 				textured = true
 		if not textured:
@@ -4850,7 +5214,11 @@ static func _source_summary(sources: Array) -> Dictionary:
 ## is the item's source-count total (which equals the item count on real data).
 ## This keeps PERF_CENSUS.source_sublevels summing to the pre-split baseline:
 ## the two nodes together contribute exactly the item's original counts.
-static func split_source_counts(source_counts: Dictionary, total_instances: int, neg_instances: int) -> Dictionary:
+static func split_source_counts(
+	source_counts: Dictionary,
+	total_instances: int,
+	neg_instances: int,
+) -> Dictionary:
 	var pos: Dictionary = {}
 	var neg: Dictionary = {}
 	var csum: int = 0
@@ -4859,11 +5227,11 @@ static func split_source_counts(source_counts: Dictionary, total_instances: int,
 	if csum <= 0 or total_instances <= 0 or neg_instances <= 0:
 		for k0: Variant in source_counts.keys():
 			pos[str(k0)] = maxi(int(source_counts[k0]), 0)
-		return {"pos": pos, "neg": neg}
+		return { "pos": pos, "neg": neg }
 	if neg_instances >= total_instances:
 		for k1: Variant in source_counts.keys():
 			neg[str(k1)] = maxi(int(source_counts[k1]), 0)
-		return {"pos": pos, "neg": neg}
+		return { "pos": pos, "neg": neg }
 	var neg_target: int = mini(neg_instances, csum)
 	var keys: Array = source_counts.keys()
 	keys.sort()
@@ -4876,7 +5244,7 @@ static func split_source_counts(source_counts: Dictionary, total_instances: int,
 		var base: int = numer / csum
 		neg[key] = base
 		assigned += base
-		remainders.append({"key": key, "rem": numer % csum, "cap": c})
+		remainders.append({ "key": key, "rem": numer % csum, "cap": c })
 	var need: int = neg_target - assigned
 	remainders.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ra: int = int(a["rem"])
@@ -4913,7 +5281,7 @@ static func split_source_counts(source_counts: Dictionary, total_instances: int,
 		var pos_k: int = total_k - neg_k
 		if pos_k > 0:
 			pos[k4s] = pos_k
-	return {"pos": pos, "neg": neg}
+	return { "pos": pos, "neg": neg }
 
 
 ## Splits one mesh-path batch into per-cell draw items. Single instances (or
@@ -5054,7 +5422,10 @@ func _make_draw_items(batches: Dictionary, collide: bool, global_batch: bool = f
 		var cell_sources_map: Dictionary = {}
 		for idx: int in range(trs.size()):
 			var tr: Transform3D = trs[idx]
-			var ck: String = "%d_%d" % [floori(tr.origin.x / CHUNK_SIZE), floori(tr.origin.z / CHUNK_SIZE)]
+			var ck: String = "%d_%d" % [
+				floori(tr.origin.x / CHUNK_SIZE),
+				floori(tr.origin.z / CHUNK_SIZE),
+			]
 			if not cells.has(ck):
 				cells[ck] = [] as Array
 				cell_sources_map[ck] = [] as Array
@@ -5265,7 +5636,11 @@ func _add_occluder(ctx: Dictionary, mesh: Mesh, tr: Transform3D) -> void:
 	# coplanar with the wall faces that spawned them (coplanar occluder/geometry
 	# pairs pop as the camera moves). The old 2 cm inset was still coplanar with
 	# the 4 cm wall trim; a smaller occluder under-occludes, which is safe.
-	box.size = Vector3(maxf(aabb.size.x - 0.20, 0.1), maxf(aabb.size.y - 0.20, 0.1), maxf(aabb.size.z - 0.20, 0.1))
+	box.size = Vector3(
+		maxf(aabb.size.x - 0.20, 0.1),
+		maxf(aabb.size.y - 0.20, 0.1),
+		maxf(aabb.size.z - 0.20, 0.1),
+	)
 	var occ: OccluderInstance3D = OccluderInstance3D.new()
 	occ.occluder = box
 	occ.transform = Transform3D(tr.basis, tr * aabb.get_center())
@@ -5309,7 +5684,12 @@ func den_window_gap_spec() -> Dictionary:
 ## thievesden meshes with box height < 2.5 m floating within (0.02, 1.0] m;
 ## architecture and table-top items (base at/near the instance origin) pass
 ## through untouched, and shared shapes are duplicated, never mutated.
-func _ground_den_prop_shape(low_mp: String, shape: BoxShape3D, tr: Transform3D, soff: Vector3) -> Array:
+func _ground_den_prop_shape(
+	low_mp: String,
+	shape: BoxShape3D,
+	tr: Transform3D,
+	soff: Vector3,
+) -> Array:
 	if low_mp.find("thievesden") < 0:
 		return [shape, soff]
 	var sy: float = maxf(absf(tr.basis.get_scale().y), 0.05)
@@ -5329,7 +5709,15 @@ func _ground_den_prop_shape(low_mp: String, shape: BoxShape3D, tr: Transform3D, 
 ## Splits one Den wall/window box into two side boxes (full height) with a
 ## DEN_WINDOW_GAP_M opening, a low sill under the opening and a lintel above
 ## it. Falls back to a single collider when the wall is too narrow to split.
-func _add_den_window_split(ctx: Dictionary, cell: Vector2i, tr: Transform3D, box_shape: BoxShape3D, soff: Vector3, kind: String = "building", label: String = "") -> void:
+func _add_den_window_split(
+	ctx: Dictionary,
+	cell: Vector2i,
+	tr: Transform3D,
+	box_shape: BoxShape3D,
+	soff: Vector3,
+	kind: String = "building",
+	label: String = "",
+) -> void:
 	var sc: Vector3 = tr.basis.get_scale()
 	var sx: float = maxf(absf(sc.x), 0.05)
 	var sy: float = maxf(absf(sc.y), 0.05)
@@ -5354,16 +5742,48 @@ func _add_den_window_split(ctx: Dictionary, cell: Vector2i, tr: Transform3D, box
 	var lintel_h_mesh: float = maxf(h - lintel_bottom_mesh, 0.1)
 	var left := BoxShape3D.new()
 	left.size = Vector3(pillar_w, h, d)
-	_add_collider(ctx, cell, left, tr, soff + Vector3(-(mesh_gap * 0.5 + pillar_w * 0.5), 0.0, 0.0), kind, label + "/pillar_L")
+	_add_collider(
+		ctx,
+		cell,
+		left,
+		tr,
+		soff + Vector3(-(mesh_gap * 0.5 + pillar_w * 0.5), 0.0, 0.0),
+		kind,
+		label + "/pillar_L",
+	)
 	var right := BoxShape3D.new()
 	right.size = Vector3(pillar_w, h, d)
-	_add_collider(ctx, cell, right, tr, soff + Vector3(mesh_gap * 0.5 + pillar_w * 0.5, 0.0, 0.0), kind, label + "/pillar_R")
+	_add_collider(
+		ctx,
+		cell,
+		right,
+		tr,
+		soff + Vector3(mesh_gap * 0.5 + pillar_w * 0.5, 0.0, 0.0),
+		kind,
+		label + "/pillar_R",
+	)
 	var sill := BoxShape3D.new()
 	sill.size = Vector3(mesh_gap, sill_h_mesh, d)
-	_add_collider(ctx, cell, sill, tr, Vector3(soff.x, floor_y + sill_h_mesh * 0.5, soff.z), kind, label + "/sill")
+	_add_collider(
+		ctx,
+		cell,
+		sill,
+		tr,
+		Vector3(soff.x, floor_y + sill_h_mesh * 0.5, soff.z),
+		kind,
+		label + "/sill",
+	)
 	var lintel := BoxShape3D.new()
 	lintel.size = Vector3(mesh_gap, lintel_h_mesh, d)
-	_add_collider(ctx, cell, lintel, tr, Vector3(soff.x, floor_y + lintel_bottom_mesh + lintel_h_mesh * 0.5, soff.z), kind, label + "/lintel")
+	_add_collider(
+		ctx,
+		cell,
+		lintel,
+		tr,
+		Vector3(soff.x, floor_y + lintel_bottom_mesh + lintel_h_mesh * 0.5, soff.z),
+		kind,
+		label + "/lintel",
+	)
 	ctx["den_window_splits"] = int(ctx.get("den_window_splits", 0)) + 1
 	_clip_den_window_visual(ctx, tr, soff, mesh_gap, sill_h_mesh, lintel_bottom_mesh, floor_y, d)
 
@@ -5380,7 +5800,16 @@ func _add_den_window_split(ctx: Dictionary, cell: Vector2i, tr: Transform3D, box
 ## tools/tat-extract/Exporter.cs:200): sizes reuse the DEN_WINDOW_* split
 ## constants, so no measurement here is a hand value. No-ops when the
 ## sibling visual is absent (bare-host test path) and never emits collision.
-func _clip_den_window_visual(ctx: Dictionary, tr: Transform3D, soff: Vector3, mesh_gap: float, sill_h_mesh: float, lintel_bottom_mesh: float, floor_y: float, wall_d_mesh: float) -> void:
+func _clip_den_window_visual(
+	ctx: Dictionary,
+	tr: Transform3D,
+	soff: Vector3,
+	mesh_gap: float,
+	sill_h_mesh: float,
+	lintel_bottom_mesh: float,
+	floor_y: float,
+	wall_d_mesh: float,
+) -> void:
 	var parent: Node = ctx.get("parent") as Node
 	if parent == null:
 		return
@@ -5393,7 +5822,8 @@ func _clip_den_window_visual(ctx: Dictionary, tr: Transform3D, soff: Vector3, me
 			if mi.transform.origin.distance_to(tr.origin) < 0.01:
 				visual = mi
 				break
-		elif cand is MultiMeshInstance3D and not (cand as MultiMeshInstance3D).has_meta("den_window_clipped"):
+		elif (cand is MultiMeshInstance3D
+				and not (cand as MultiMeshInstance3D).has_meta("den_window_clipped")):
 			# Batched window visuals were invisible to this lookup. Only a
 			# single-instance batch can be hidden safely (a many-instance batch
 			# may contain other windows); the ambiguous case stays counted.
@@ -5411,7 +5841,13 @@ func _clip_den_window_visual(ctx: Dictionary, tr: Transform3D, soff: Vector3, me
 		var clip_miss: Array = ctx.get("den_window_clip_miss_list", [] as Array) as Array
 		if clip_miss.size() < 16:
 			clip_miss.append(tr.origin)
-			push_warning("[level_loader] Den window visual clip missed: no sibling visual within 1 cm of ", tr.origin, " (misses=", ctx["den_window_clip_miss"], ")")
+			push_warning(
+				"[level_loader] Den window visual clip missed: no sibling visual within 1 cm of ",
+				tr.origin,
+				" (misses=",
+				ctx["den_window_clip_miss"],
+				")",
+			)
 		ctx["den_window_clip_miss_list"] = clip_miss
 		return
 	if visual != null:
@@ -5444,10 +5880,26 @@ func _clip_den_window_visual(ctx: Dictionary, tr: Transform3D, soff: Vector3, me
 	var head_h: float = 0.12 / sy
 	var trim_d: float = maxf(wall_d_mesh, 0.1)
 	var trim_defs: Array = [
-		["DenWindowTrimL", Vector3(jamb_w, opening_h, trim_d), Vector3(soff.x - mesh_gap * 0.5 - jamb_w * 0.5, mid_y, soff.z)],
-		["DenWindowTrimR", Vector3(jamb_w, opening_h, trim_d), Vector3(soff.x + mesh_gap * 0.5 + jamb_w * 0.5, mid_y, soff.z)],
-		["DenWindowTrimHead", Vector3(mesh_gap + jamb_w * 2.0, head_h, trim_d), Vector3(soff.x, floor_y + lintel_bottom_mesh + head_h * 0.5, soff.z)],
-		["DenWindowTrimSill", Vector3(mesh_gap + jamb_w * 2.0, head_h, trim_d), Vector3(soff.x, floor_y + sill_h_mesh - head_h * 0.5, soff.z)],
+		[
+			"DenWindowTrimL",
+			Vector3(jamb_w, opening_h, trim_d),
+			Vector3(soff.x - mesh_gap * 0.5 - jamb_w * 0.5, mid_y, soff.z),
+		],
+		[
+			"DenWindowTrimR",
+			Vector3(jamb_w, opening_h, trim_d),
+			Vector3(soff.x + mesh_gap * 0.5 + jamb_w * 0.5, mid_y, soff.z),
+		],
+		[
+			"DenWindowTrimHead",
+			Vector3(mesh_gap + jamb_w * 2.0, head_h, trim_d),
+			Vector3(soff.x, floor_y + lintel_bottom_mesh + head_h * 0.5, soff.z),
+		],
+		[
+			"DenWindowTrimSill",
+			Vector3(mesh_gap + jamb_w * 2.0, head_h, trim_d),
+			Vector3(soff.x, floor_y + sill_h_mesh - head_h * 0.5, soff.z),
+		],
 	]
 	for tdef in trim_defs:
 		var trim := MeshInstance3D.new()
@@ -5470,12 +5922,23 @@ func _clip_den_window_visual(ctx: Dictionary, tr: Transform3D, soff: Vector3, me
 ## drop is counted per partition and named in a push_warning carrying both
 ## partition counts. `label` names the dropped item (mesh path for
 ## buildings, ribbon/segment id for curbs).
-func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transform3D, shape_offset: Vector3, kind: String = "building", label: String = "", bake_scale: bool = false) -> void:
+func _add_collider(
+	ctx: Dictionary,
+	cell: Vector2i,
+	shape: Shape3D,
+	tr: Transform3D,
+	shape_offset: Vector3,
+	kind: String = "building",
+	label: String = "",
+	bake_scale: bool = false,
+	query_only: bool = false,
+) -> void:
 	var is_curb: bool = kind == "curb"
 	var part_cap: int = MAX_CURB_SHAPES if is_curb else int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
 	var part_key: String = "curb_shapes" if is_curb else "building_shapes"
 	var part_count: int = int(ctx.get(part_key, 0))
-	if int(ctx.get("collision_shapes", 0)) >= int(ctx.get("total_cap", MAX_TOTAL_SHAPES)) or part_count >= part_cap:
+	if (int(ctx.get("collision_shapes", 0)) >= int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
+			or part_count >= part_cap):
 		ctx["collision_dropped"] = int(ctx.get("collision_dropped", 0)) + 1
 		var drop_key: String = "curb_dropped" if is_curb else "building_dropped"
 		ctx[drop_key] = int(ctx.get(drop_key, 0)) + 1
@@ -5484,11 +5947,31 @@ func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transfor
 		if drop_log.size() < 128 and not drop_log.has(item_name):
 			drop_log.append(item_name)
 		var part_name: String = "curb" if is_curb else "building"
-		push_warning("[level_loader] collider budget overflow: dropped ", part_name, " item '", item_name, "' (", part_name, " ", part_count, "/", part_cap, "; total ", int(ctx.get("collision_shapes", 0)), "/", int(ctx.get("total_cap", MAX_TOTAL_SHAPES)), ")")
+		push_warning(
+			"[level_loader] collider budget overflow: dropped ",
+			part_name,
+			" item '",
+			item_name,
+			"' (",
+			part_name,
+			" ",
+			part_count,
+			"/",
+			part_cap,
+			"; total ",
+			int(ctx.get("collision_shapes", 0)),
+			"/",
+			int(ctx.get("total_cap", MAX_TOTAL_SHAPES)),
+			")",
+		)
 		return
 	var bodies: Dictionary = ctx["col_bodies"]
 	var counts: Dictionary = ctx["col_counts"]
-	var base_key: String = "%d_%d" % [cell.x, cell.y]
+	# Query-only shapes get their own body bucket AND their own layer: one
+	# StaticBody3D carries a single collision_layer, so a shared bucket would
+	# drag query-only geometry back onto the world layer (#254).
+	var layer_key: String = "_qo" if query_only else ""
+	var base_key: String = "%d_%d%s" % [cell.x, cell.y, layer_key]
 	var used: int = int(counts.get(base_key, 0))
 	var bucket: int = used / MAX_SHAPES_PER_BODY
 	var body_key: String = "%s_%d" % [base_key, bucket]
@@ -5496,7 +5979,7 @@ func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transfor
 	if body == null:
 		body = StaticBody3D.new()
 		body.name = "LevelCollision_%s" % body_key
-		body.collision_layer = 1
+		body.collision_layer = QUERY_ONLY_LAYER if query_only else 1
 		var parent: Node3D = ctx["parent"]
 		parent.add_child(body)
 		bodies[body_key] = body
@@ -5526,7 +6009,17 @@ func _add_collider(ctx: Dictionary, cell: Vector2i, shape: Shape3D, tr: Transfor
 ## which is called once per (instance, shape) so the budget can never be
 ## bypassed by a multi-element mesh. `offset` is the element-local transform
 ## (rotation + centre) that `_add_collider` composes with the instance transform.
-func _add_collider_shapes(ctx: Dictionary, cell: Vector2i, shapes: Array, offsets: Array, trs: Array, count: int, kind: String = "building", label: String = "") -> void:
+func _add_collider_shapes(
+	ctx: Dictionary,
+	cell: Vector2i,
+	shapes: Array,
+	offsets: Array,
+	trs: Array,
+	count: int,
+	kind: String = "building",
+	label: String = "",
+	query_only: bool = false,
+) -> void:
 	var n: int = mini(count, trs.size())
 	ctx["col_authored_shapes"] = int(ctx.get("col_authored_shapes", 0)) + shapes.size() * n
 	var deadline: int = int(ctx.get("col_deadline_ms", 0))
@@ -5552,13 +6045,23 @@ func _add_collider_shapes(ctx: Dictionary, cell: Vector2i, shapes: Array, offset
 		var uniform: bool = absf(ax - ay) <= 0.0001 * ay and absf(ay - az) <= 0.0001 * az
 		var use_shapes: Array = shapes
 		if not uniform:
-			use_shapes = (AuthoredCollision.scaled_variant(label, {"shapes": shapes}, Vector3(ax, ay, az))["shapes"]) as Array
+			use_shapes = (AuthoredCollision.scaled_variant(label, { "shapes": shapes }, Vector3(ax, ay, az))["shapes"]) as Array
 		for s: int in range(use_shapes.size()):
 			var sh: Shape3D = use_shapes[s] as Shape3D
 			if sh == null:
 				continue
 			var off: Transform3D = (offsets[s] as Transform3D) if s < offsets.size() else Transform3D.IDENTITY
-			_add_collider(ctx, cell, sh, tr_c * off, Vector3.ZERO, kind, label, not uniform)
+			_add_collider(
+				ctx,
+				cell,
+				sh,
+				tr_c * off,
+				Vector3.ZERO,
+				kind,
+				label,
+				not uniform,
+				query_only,
+			)
 
 
 ## W9-P1: per-load collision-source accounting, once per UE path (the draw item
@@ -5652,7 +6155,27 @@ static func check_collider_budget(stats: Dictionary) -> bool:
 	var building_cap: int = int(stats.get("building_cap", MAX_BUILDING_SHAPES))
 	if dropped <= 0 and total <= total_cap:
 		return true
-	push_error("[level_loader] COLLIDER BUDGET EXCEEDED: dropped ", dropped, " colliders (building ", int(stats.get("building_dropped", 0)), " dropped, ", int(stats.get("building_shapes", 0)), "/", building_cap, "; curb ", int(stats.get("curb_dropped", 0)), " dropped, ", int(stats.get("curb_shapes", 0)), "/", MAX_CURB_SHAPES, "; total ", total, "/", total_cap, "). World geometry is missing collision — resize the partition, do not raise the cap silently.")
+	push_error(
+		"[level_loader] COLLIDER BUDGET EXCEEDED: dropped ",
+		dropped,
+		" colliders (building ",
+		int(stats.get("building_dropped", 0)),
+		" dropped, ",
+		int(stats.get("building_shapes", 0)),
+		"/",
+		building_cap,
+		"; curb ",
+		int(stats.get("curb_dropped", 0)),
+		" dropped, ",
+		int(stats.get("curb_shapes", 0)),
+		"/",
+		MAX_CURB_SHAPES,
+		"; total ",
+		total,
+		"/",
+		total_cap,
+		"). World geometry is missing collision — resize the partition, do not raise the cap silently.",
+	)
 	return false
 
 
@@ -5682,7 +6205,10 @@ func _build_fog_volumes(trs: Array, ov_arr: Array, parent: Node3D, ctx: Dictiona
 		if ov.find("LocalVolumetricFog") >= 0:
 			ov_path = ov
 			break
-	var info: Dictionary = _materials_db.get(ov_path, _materials_db_lower.get(ov_path.to_lower(), {}))
+	var info: Dictionary = _materials_db.get(
+		ov_path,
+		_materials_db_lower.get(ov_path.to_lower(), {}),
+	)
 	var params: Dictionary = _ue_norm_map(info.get("params", {}))
 	var vectors: Dictionary = _ue_norm_map(info.get("vectors", {}))
 	var density_v: Variant = _ue_lookup(params, ["globalmultiplier"])
@@ -5764,7 +6290,12 @@ func _apply_periph_range(node: GeometryInstance3D, item: Dictionary, ctx: Dictio
 ## unchanged for a batch without negative determinants; a split item calls
 ## this twice (positive batch with the authored mesh, negative batch with the
 ## mirror variant) so all culling/metadata policy stays in one place.
-func _make_draw_batch_node(mesh_b: Mesh, trs_b: Array, cpds_b: Array[Color], use_cpd_b: bool) -> GeometryInstance3D:
+func _make_draw_batch_node(
+	mesh_b: Mesh,
+	trs_b: Array,
+	cpds_b: Array[Color],
+	use_cpd_b: bool,
+) -> GeometryInstance3D:
 	var bcount: int = trs_b.size()
 	if bcount >= 2 or use_cpd_b:
 		var mm: MultiMesh = MultiMesh.new()
@@ -5912,7 +6443,7 @@ static func partition_mirror_indices(trs: Array) -> Dictionary:
 			neg.append(i)
 		else:
 			pos.append(i)
-	return {"pos": pos, "neg": neg}
+	return { "pos": pos, "neg": neg }
 
 
 func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> int:
@@ -5930,7 +6461,11 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 		# fix todos cross-reference against ThievesDen_Geo/Guildhall actors),
 		# emit nothing, and never touch null. A missing vista mesh degrades
 		# to the procedural replica instead of crashing.
-		push_warning("[level_loader] missing mesh for UE path ", mp, "; skipping draw item (no collider/occluder emitted)")
+		push_warning(
+			"[level_loader] missing mesh for UE path ",
+			mp,
+			"; skipping draw item (no collider/occluder emitted)",
+		)
 		# F8 evidence: keep the UE path (cross-reference against the T1
 		# cooked actors: Guildhall_Geometry 981 actors / ThievesDen_Geo 348
 		# exports) plus a headless-safe count, and never touch null. Stored
@@ -5986,8 +6521,11 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 			source_sublevels.append(str(sv))
 	var source_counts_raw: Variant = item.get("source_counts", {})
 	var source_counts: Dictionary = source_counts_raw as Dictionary if source_counts_raw is Dictionary else {}
-	if source_counts.is_empty() and source_sublevel != "" and source_sublevel != "unknown" and source_sublevel != "mixed":
-		source_counts = {source_sublevel: count}
+	if (source_counts.is_empty()
+			and source_sublevel != ""
+			and source_sublevel != "unknown"
+			and source_sublevel != "mixed"):
+		source_counts = { source_sublevel: count }
 	var skip_visual: bool = bool(item.get("_merge_skip_visual", false))
 	if not skip_visual:
 		var split: Dictionary = partition_mirror_indices(trs)
@@ -6007,7 +6545,11 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 			# The sublevel tag list stays the item's authored set (the split is
 			# a draw-batch split, not a provenance rewrite); only the counts are
 			# apportioned, so PERF_CENSUS.source_sublevels is unchanged.
-			var source_split: Dictionary = split_source_counts(source_counts, count, neg_indices.size())
+			var source_split: Dictionary = split_source_counts(
+				source_counts,
+				count,
+				neg_indices.size(),
+			)
 			var pos_source_counts: Dictionary = source_split["pos"] as Dictionary
 			var neg_source_counts: Dictionary = source_split["neg"] as Dictionary
 			# Split, preserving authored order inside each batch. `cpds` only
@@ -6067,11 +6609,21 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 				_mirror_single_instances += 1
 			var neg_mesh: Mesh = variant.get("mesh", mesh) as Mesh
 			if not pos_trs.is_empty():
-				var pos_node: GeometryInstance3D = _make_draw_batch_node(mesh, pos_trs, pos_cpds, use_cpd)
+				var pos_node: GeometryInstance3D = _make_draw_batch_node(
+					mesh,
+					pos_trs,
+					pos_cpds,
+					use_cpd,
+				)
 				_finish_draw_node(pos_node, item, mp, low_mp, ov_arr, mesh,
 					source_sublevel, source_sublevels, pos_source_counts, far_item,
 					use_cpd, hidden_in_game, no_collide, ctx, parent)
-			var neg_node: GeometryInstance3D = _make_draw_batch_node(neg_mesh, neg_trs, neg_cpds, use_cpd)
+			var neg_node: GeometryInstance3D = _make_draw_batch_node(
+				neg_mesh,
+				neg_trs,
+				neg_cpds,
+				use_cpd,
+			)
 			neg_node.set_meta("mirror_neg", true)
 			neg_node.set_meta("mirror_mode", str(variant.get("mode", "native")))
 			neg_node.set_meta("mirror_instances", neg_trs.size())
@@ -6100,7 +6652,12 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 		ctx["perf_build_ms"] = int(ctx["perf_build_ms"]) + (Time.get_ticks_msec() - _pm0)
 
 	var is_clutter: bool = _has_token(low_mp, CLUTTER_TOKENS)
-	if not use_cpd and not hidden_in_game and not no_collide and bool(item.get("collide", false)) and bool(ctx.get("generate_collision", false)) and not is_clutter:
+	if (not use_cpd
+			and not hidden_in_game
+			and not no_collide
+			and bool(item.get("collide", false))
+			and bool(ctx.get("generate_collision", false))
+			and not is_clutter):
 		var cell: Vector2i = item.get("cell", Vector2i.ZERO)
 		if not spline_item.is_empty():
 			# A lofted spline piece cannot share the rigid authored hull, so the
@@ -6123,7 +6680,18 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 			var a_offsets: Array = info.get("shape_offsets", []) as Array
 			_count_collision_path(ctx, mp, info)
 			if not a_shapes.is_empty():
-				_add_collider_shapes(ctx, cell, a_shapes, a_offsets, trs, count, "building", mp)
+				var qo_authored: bool = str((info.get("col", {}) as Dictionary).get("enabled", "")) == "QueryOnly"
+				_add_collider_shapes(
+					ctx,
+					cell,
+					a_shapes,
+					a_offsets,
+					trs,
+					count,
+					"building",
+					mp,
+					qo_authored,
+				)
 		else:
 			var shape: Shape3D = info["shape"] as Shape3D
 			# Count even when the heuristic produced no shape (0.45 gate /
@@ -6139,14 +6707,38 @@ func _build_one_draw_item(item: Dictionary, parent: Node3D, ctx: Dictionary) -> 
 					if absf(tr_c.basis.determinant()) < 0.0001:
 						continue
 					if den_split:
-						_add_den_window_split(ctx, cell, tr_c, shape as BoxShape3D, soff, "building", mp)
+						_add_den_window_split(
+							ctx,
+							cell,
+							tr_c,
+							shape as BoxShape3D,
+							soff,
+							"building",
+							mp,
+						)
 					elif low_mp.find("thievesden") >= 0 and shape is BoxShape3D:
-						var grounded: Array = _ground_den_prop_shape(low_mp, shape as BoxShape3D, tr_c, soff)
-						_add_collider(ctx, cell, grounded[0] as Shape3D, tr_c, grounded[1] as Vector3, "building", mp)
+						var grounded: Array = _ground_den_prop_shape(
+							low_mp,
+							shape as BoxShape3D,
+							tr_c,
+							soff,
+						)
+						_add_collider(
+							ctx,
+							cell,
+							grounded[0] as Shape3D,
+							tr_c,
+							grounded[1] as Vector3,
+							"building",
+							mp,
+						)
 					else:
 						_add_collider(ctx, cell, shape, tr_c, soff, "building", mp)
 
-	if not use_cpd and not hidden_in_game and not no_collide and not is_clutter and not far_item and _qualifies_as_occluder(low_mp, mesh):
+	if not use_cpd and not hidden_in_game and not no_collide and not is_clutter and not far_item and _qualifies_as_occluder(
+		low_mp,
+		mesh,
+	):
 		for i3 in range(count):
 			if int(ctx.get("occluders", 0)) >= MAX_OCCLUDERS:
 				break
@@ -6225,7 +6817,10 @@ func _merge_candidate(item: Dictionary, ctx: Dictionary) -> Dictionary:
 		return {}
 	# #258 belt-and-braces: the four per-instance families by mesh path, so a
 	# future batch path that forgets the flag still cannot merge them.
-	if mp == BEAM_CARD_MESH or mp == TURRET_HEAD_MESH or mp == GC_BOOKCASE_GLASS_MESH or low_mp.contains("/sm_blockerward_"):
+	if (mp == BEAM_CARD_MESH
+			or mp == TURRET_HEAD_MESH
+			or mp == GC_BOOKCASE_GLASS_MESH
+			or low_mp.contains("/sm_blockerward_")):
 		_merge_skip_reason(ctx, "per_instance_mesh")
 		return {}
 	var info: Dictionary = _get_mesh_and_shape(mp)
@@ -6251,7 +6846,8 @@ func _merge_candidate(item: Dictionary, ctx: Dictionary) -> Dictionary:
 		_merge_skip_reason(ctx, "no_surfaces")
 		return {}
 	for s: int in range(surface_count):
-		if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+		if (mesh is ArrayMesh
+				and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES):
 			_merge_skip_reason(ctx, "non_triangles")
 			return {}
 		var mat: Material = mesh.surface_get_material(s)
@@ -6284,13 +6880,15 @@ func _merge_arrays_supported(arrays: Array) -> bool:
 		return false
 	if arrays[Mesh.ARRAY_NORMAL] != null and not (arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array):
 		return false
-	if arrays[Mesh.ARRAY_TANGENT] != null and not (arrays[Mesh.ARRAY_TANGENT] is PackedFloat32Array):
+	if (arrays[Mesh.ARRAY_TANGENT] != null
+			and not (arrays[Mesh.ARRAY_TANGENT] is PackedFloat32Array)):
 		return false
 	if arrays[Mesh.ARRAY_COLOR] != null and not (arrays[Mesh.ARRAY_COLOR] is PackedColorArray):
 		return false
 	if arrays[Mesh.ARRAY_TEX_UV] != null and not (arrays[Mesh.ARRAY_TEX_UV] is PackedVector2Array):
 		return false
-	if arrays[Mesh.ARRAY_TEX_UV2] != null and not (arrays[Mesh.ARRAY_TEX_UV2] is PackedVector2Array):
+	if (arrays[Mesh.ARRAY_TEX_UV2] != null
+			and not (arrays[Mesh.ARRAY_TEX_UV2] is PackedVector2Array)):
 		return false
 	if arrays[Mesh.ARRAY_INDEX] != null and not (arrays[Mesh.ARRAY_INDEX] is PackedInt32Array):
 		return false
@@ -6386,7 +6984,7 @@ func _build_merge_cell_mesh(candidates: Array, ctx: Dictionary) -> Dictionary:
 		for s: int in range(mesh.get_surface_count()):
 			var mat: Material = mesh.surface_get_material(s)
 			if mat == null:
-				return {"ok": false, "reason": "null_material"}
+				return { "ok": false, "reason": "null_material" }
 			var mat_id: int = mat.get_instance_id()
 			var group_index: int = int(group_by_mat.get(mat_id, -1))
 			var surface_format: int = 0
@@ -6406,11 +7004,11 @@ func _build_merge_cell_mesh(candidates: Array, ctx: Dictionary) -> Dictionary:
 				group_by_mat[mat_id] = group_index
 			var group: Dictionary = groups[group_index]
 			if int(group["format"]) != surface_format:
-				return {"ok": false, "reason": "format_mismatch"}
+				return { "ok": false, "reason": "format_mismatch" }
 			var group_arrays: Array = group["arrays"] as Array
 			var surface_arrays: Array = mesh.surface_get_arrays(s)
 			if not _merge_arrays_supported(surface_arrays):
-				return {"ok": false, "reason": "unsupported_arrays"}
+				return { "ok": false, "reason": "unsupported_arrays" }
 			var verts: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
 			var vcount: int = verts.size()
 			var offset: int = int(group["vertex_count"])
@@ -6422,7 +7020,7 @@ func _build_merge_cell_mesh(candidates: Array, ctx: Dictionary) -> Dictionary:
 					var has_attr: bool = surface_arrays[attr] != null
 					var group_has_attr: bool = group_arrays[attr] != null
 					if has_attr != group_has_attr:
-						return {"ok": false, "reason": "attribute_mismatch"}
+						return { "ok": false, "reason": "attribute_mismatch" }
 			for i: int in range(vcount):
 				verts[i] = tr * verts[i]
 			group_arrays[Mesh.ARRAY_VERTEX] = _merge_append_packed(group_arrays[Mesh.ARRAY_VERTEX], verts)
@@ -6437,9 +7035,13 @@ func _build_merge_cell_mesh(candidates: Array, ctx: Dictionary) -> Dictionary:
 			if tangents_v is PackedFloat32Array:
 				var tangents: PackedFloat32Array = (tangents_v as PackedFloat32Array).duplicate()
 				if tangents.size() % 4 != 0:
-					return {"ok": false, "reason": "bad_tangents"}
+					return { "ok": false, "reason": "bad_tangents" }
 				for i3: int in range(0, tangents.size(), 4):
-					var t: Vector3 = normal_basis * Vector3(tangents[i3], tangents[i3 + 1], tangents[i3 + 2])
+					var t: Vector3 = normal_basis * Vector3(
+						tangents[i3],
+						tangents[i3 + 1],
+						tangents[i3 + 2],
+					)
 					if t.length_squared() > 0.0000001:
 						t = t.normalized()
 					tangents[i3] = t.x
@@ -6471,17 +7073,23 @@ func _build_merge_cell_mesh(candidates: Array, ctx: Dictionary) -> Dictionary:
 			group["index"] = indices
 			group["vertex_count"] = offset + vcount
 	if groups.is_empty():
-		return {"ok": false, "reason": "no_surfaces"}
+		return { "ok": false, "reason": "no_surfaces" }
 	var merged := ArrayMesh.new()
 	for group_var: Variant in groups:
 		var group: Dictionary = group_var as Dictionary
 		var arrays: Array = group["arrays"] as Array
 		arrays[Mesh.ARRAY_INDEX] = group["index"]
 		var material: Material = group["material"] as Material
-		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, int(group["format"]))
+		merged.add_surface_from_arrays(
+			Mesh.PRIMITIVE_TRIANGLES,
+			arrays,
+			[],
+			{},
+			int(group["format"]),
+		)
 		merged.surface_set_material(merged.get_surface_count() - 1, material)
 	if merged.get_surface_count() == 0:
-		return {"ok": false, "reason": "array_mesh_empty"}
+		return { "ok": false, "reason": "array_mesh_empty" }
 	var src_summary: Dictionary = _source_summary(sources)
 	var first_item: Dictionary = ((candidates[0] as Dictionary)["item"] as Dictionary)
 	return {
@@ -6608,13 +7216,17 @@ func _fill_col_path_counts(items: Array, ctx: Dictionary) -> void:
 		if not (pc_var is Dictionary):
 			continue
 		var pc_item: Dictionary = pc_var as Dictionary
-		if not bool(pc_item.get("collide", false)) or bool(pc_item.get("hidden_in_game", false)) or bool(pc_item.get("no_collide", false)):
+		if (not bool(pc_item.get("collide", false))
+				or bool(pc_item.get("hidden_in_game", false))
+				or bool(pc_item.get("no_collide", false))):
 			continue
 		var pc_trs: Variant = pc_item.get("trs", [])
 		if not (pc_trs is Array):
 			continue
 		var pc_cpds: Variant = pc_item.get("cpds", [])
-		if pc_cpds is Array and not (pc_cpds as Array).is_empty() and (pc_cpds as Array).size() == (pc_trs as Array).size():
+		if (pc_cpds is Array
+				and not (pc_cpds as Array).is_empty()
+				and (pc_cpds as Array).size() == (pc_trs as Array).size()):
 			continue
 		var pc_mp: String = str(pc_item.get("mp", ""))
 		if _has_token(pc_mp.to_lower(), CLUTTER_TOKENS):
@@ -6689,7 +7301,16 @@ const CURB_MAX_SPLINES: int = 64
 ## Emits one triangle with an explicit flat normal, flipping the winding
 ## when the authored vertex order faces away from `want`, so procedural
 ## ribbon faces can never come out inside-out regardless of path direction.
-func _curb_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, want: Vector3, uva: Vector2, uvb: Vector2, uvc: Vector2) -> void:
+func _curb_tri(
+	st: SurfaceTool,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	want: Vector3,
+	uva: Vector2,
+	uvb: Vector2,
+	uvc: Vector2,
+) -> void:
 	var n: Vector3 = (b - a).cross(c - a)
 	if n.length() < 0.0000001:
 		return
@@ -6715,7 +7336,15 @@ func _curb_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, want: Vector
 ## The cross-section profile, swept from outer-left-bottom around to
 ## outer-right-bottom, is clockwise in (offset, height), so each profile
 ## segment's outward normal is the left of its travel direction.
-func _build_one_curb_ribbon(pts: Array[Vector3], width: float, sp_mesh: String, sp_mat: String, parent: Node3D, ctx: Dictionary, source_sublevel: String = "unknown") -> void:
+func _build_one_curb_ribbon(
+	pts: Array[Vector3],
+	width: float,
+	sp_mesh: String,
+	sp_mat: String,
+	parent: Node3D,
+	ctx: Dictionary,
+	source_sublevel: String = "unknown",
+) -> void:
 	var count: int = pts.size()
 	var half: float = width * 0.5
 	var lip: float = minf(CURB_LIP_W_M, half * 0.5)
@@ -6793,7 +7422,10 @@ func _build_one_curb_ribbon(pts: Array[Vector3], width: float, sp_mesh: String, 
 	var cmat_path: String = sp_mat
 	if cmat_path == "" and sp_mesh != "":
 		var curb_key: String = sp_mesh.split(".")[0]
-		var curb_slots: Variant = _mesh_mats_db.get(curb_key, _mesh_mats_db_lower.get(curb_key.to_lower(), []))
+		var curb_slots: Variant = _mesh_mats_db.get(
+			curb_key,
+			_mesh_mats_db_lower.get(curb_key.to_lower(), []),
+		)
 		if curb_slots is Array and not (curb_slots as Array).is_empty():
 			cmat_path = str((curb_slots as Array)[0])
 	if cmat_path == "":
@@ -6808,7 +7440,7 @@ func _build_one_curb_ribbon(pts: Array[Vector3], width: float, sp_mesh: String, 
 	mi.set_meta("decorative", false)
 	mi.set_meta("source_sublevel", source_sublevel)
 	mi.set_meta("source_sublevels", [source_sublevel])
-	mi.set_meta("source_counts", {source_sublevel: 1} if source_sublevel != "unknown" else {})
+	mi.set_meta("source_counts", { source_sublevel: 1 } if source_sublevel != "unknown" else {})
 	parent.add_child(mi)
 	if not bool(ctx.get("generate_collision", false)):
 		return
@@ -6835,11 +7467,27 @@ func _build_one_curb_ribbon(pts: Array[Vector3], width: float, sp_mesh: String, 
 		var ext: float = seg_len + CURB_LIP_W_M
 		var walk := BoxShape3D.new()
 		walk.size = Vector3(maxf(width - lip * 2.0, 0.1), CURB_SKIRT_M + 0.02, ext)
-		_add_collider(ctx, cell, walk, tr, Vector3(0, -CURB_SKIRT_M * 0.5 + 0.01, 0), "curb", "curb walk seg %d (%s)" % [seg2, sp_mesh])
+		_add_collider(
+			ctx,
+			cell,
+			walk,
+			tr,
+			Vector3(0, -CURB_SKIRT_M * 0.5 + 0.01, 0),
+			"curb",
+			"curb walk seg %d (%s)" % [seg2, sp_mesh],
+		)
 		for side_sign in [-1.0, 1.0]:
 			var lip_box := BoxShape3D.new()
 			lip_box.size = Vector3(lip, CURB_LIP_H_M + CURB_SKIRT_M, ext)
-			_add_collider(ctx, cell, lip_box, tr, Vector3(side_sign * (half - lip * 0.5), (CURB_LIP_H_M - CURB_SKIRT_M) * 0.5, 0), "curb", "curb lip seg %d side %s (%s)" % [seg2, str(int(side_sign)), sp_mesh])
+			_add_collider(
+				ctx,
+				cell,
+				lip_box,
+				tr,
+				Vector3(side_sign * (half - lip * 0.5), (CURB_LIP_H_M - CURB_SKIRT_M) * 0.5, 0),
+				"curb",
+				"curb lip seg %d side %s (%s)" % [seg2, str(int(side_sign)), sp_mesh],
+			)
 
 
 ## Builds one procedural curb ribbon per authored landscape spline (F7).
@@ -6852,7 +7500,11 @@ func _build_curbs_from_splines(splines: Array, parent: Node3D, ctx: Dictionary) 
 	var done: int = 0
 	for sp_var: Variant in splines:
 		if done >= CURB_MAX_SPLINES:
-			push_warning("[level_loader] curb build hit CURB_MAX_SPLINES=", CURB_MAX_SPLINES, "; remaining splines skipped")
+			push_warning(
+				"[level_loader] curb build hit CURB_MAX_SPLINES=",
+				CURB_MAX_SPLINES,
+				"; remaining splines skipped",
+			)
 			break
 		if not (sp_var is Dictionary):
 			continue
@@ -6870,12 +7522,26 @@ func _build_curbs_from_splines(splines: Array, parent: Node3D, ctx: Dictionary) 
 				gpts.append(Vector3(float(parr[0]), float(parr[1]), float(parr[2])))
 		if gpts.size() < 2:
 			continue
-		_build_one_curb_ribbon(gpts, width, str(sp.get("mesh", "")), str(sp.get("material", "")), parent, ctx, str(sp.get("_source_sublevel", "unknown")))
+		_build_one_curb_ribbon(
+			gpts,
+			width,
+			str(sp.get("mesh", "")),
+			str(sp.get("material", "")),
+			parent,
+			ctx,
+			str(sp.get("_source_sublevel", "unknown")),
+		)
 		done += 1
 	ctx["curb_built"] = int(ctx.get("curb_built", 0)) + done
 
 
-func _add_one_light(linfo: Dictionary, parent: Node3D, light_probe: Node, hero_shadow: bool, map_hint: String = "") -> bool:
+func _add_one_light(
+	linfo: Dictionary,
+	parent: Node3D,
+	light_probe: Node,
+	hero_shadow: bool,
+	map_hint: String = "",
+) -> bool:
 	var cast_shadow: bool = hero_shadow
 	if map_hint == "thieves_den" and bool(linfo.get("_den_spot", false)):
 		cast_shadow = bool(linfo.get("_den_shadow", true))
@@ -6970,7 +7636,14 @@ func _plan_lights(ordered: Array, max_lights: int, map_hint: String, parent: Nod
 	return plan
 
 
-func _add_lights(pending_lights: Array, parent: Node3D, light_probe: Node, max_lights: int, ctx: Dictionary, focus_points: Array = []) -> void:
+func _add_lights(
+	pending_lights: Array,
+	parent: Node3D,
+	light_probe: Node,
+	max_lights: int,
+	ctx: Dictionary,
+	focus_points: Array = [],
+) -> void:
 	var ordered: Array = _prioritize_lights(pending_lights, focus_points)
 	var map_hint: String = str(ctx.get("map_hint", ""))
 	var plan: Dictionary = _plan_lights(ordered, max_lights, map_hint, parent)
@@ -6987,11 +7660,20 @@ func _add_lights(pending_lights: Array, parent: Node3D, light_probe: Node, max_l
 			if bool(sel.get("forced", false)):
 				forced_added += 1
 	ctx["light_count"] = added
+	# #279: the applied cap (env override already resolved) so the VFX stage can
+	# spend only the remaining headroom instead of guessing a budget.
+	ctx["light_budget_applied"] = _effective_light_budget(max_lights)
 	ctx["gate_light_count"] = forced_added
 	ctx["hero_shadows"] = MobileProfile.hero_shadows()
 	ctx["light_allocation"] = stats
 	_report_light_allocation(stats, map_hint)
-	_report_gate_lights(added, max_lights, forced_added, map_hint, int(ctx.get("rect_light_count", 0)))
+	_report_gate_lights(
+		added,
+		max_lights,
+		forced_added,
+		map_hint,
+		int(ctx.get("rect_light_count", 0)),
+	)
 
 
 ## True when a candidate is one of the authored lights the budget must never
@@ -7057,7 +7739,12 @@ static func light_room_cell(info: Dictionary, cell: float = LIGHT_ROOM_CELL_M) -
 ## old wall-blind Euclidean spill; a caller with world geometry can pass the
 ## real query and a light that would only reach a bubble through a wall no
 ## longer counts as covering it.
-func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wall_query: Callable = Callable()) -> Dictionary:
+func plan_light_selection(
+	ordered: Array,
+	max_lights: int,
+	map_hint: String,
+	wall_query: Callable = Callable(),
+) -> Dictionary:
 	var budget: int = mini(ordered.size(), max_lights)
 	var forced: Array[int] = []
 	var cell_ranks: Dictionary = {}
@@ -7191,7 +7878,13 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wal
 				# Preserve POI interior lamps. H-H05: those coordinate bounds are
 				# authored for the Guildhall only; applying them on every map
 				# pinned unrelated lamps and left other bubbles dark.
-				if map_hint == "guildhall" and c_rep.x >= -35.0 and c_rep.x <= 54.0 and c_rep.y >= 6.0 and c_rep.y <= 88.0 and c_rep.z >= -75.0 and c_rep.z <= 4.0:
+				if (map_hint == "guildhall"
+						and c_rep.x >= -35.0
+						and c_rep.x <= 54.0
+						and c_rep.y >= 6.0
+						and c_rep.y <= 88.0
+						and c_rep.z >= -75.0
+						and c_rep.z <= 4.0):
 					continue
 				if not _spill.call(c_rep, donor_idx):
 					continue
@@ -7211,11 +7904,11 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wal
 	var selection: Array = []
 	var hero_shadows: int = mini(MobileProfile.hero_shadows(), budget)
 	for i: int in range(picked.size()):
-		selection.append({"info": ordered[picked[i]] as Dictionary, "shadow": i < hero_shadows, "forced": false})
+		selection.append({ "info": ordered[picked[i]] as Dictionary, "shadow": i < hero_shadows, "forced": false })
 	for fi: int in forced:
 		if selection.size() >= budget:
 			break
-		selection.append({"info": ordered[fi] as Dictionary, "shadow": false, "forced": true})
+		selection.append({ "info": ordered[fi] as Dictionary, "shadow": false, "forced": true })
 	# H-H05: the selected authored positions, so a probe can compare the live
 	# (world-aware) plan with the wall-blind control on the same input.
 	var selected_positions: Array = []
@@ -7235,12 +7928,17 @@ func plan_light_selection(ordered: Array, max_lights: int, map_hint: String, wal
 		"hero_shadows": hero_shadows,
 		"selected_positions": selected_positions,
 	}
-	return {"selection": selection, "stats": stats}
+	return { "selection": selection, "stats": stats }
 
 
 ## Budget cut used by _add_lights and the perf tests. Thin wrapper over
 ## plan_light_selection so the policy has exactly one implementation.
-func _select_lights(ordered: Array, max_lights: int, map_hint: String, wall_query: Callable = Callable()) -> Array:
+func _select_lights(
+	ordered: Array,
+	max_lights: int,
+	map_hint: String,
+	wall_query: Callable = Callable(),
+) -> Array:
 	return plan_light_selection(ordered, max_lights, map_hint, wall_query)["selection"] as Array
 
 
@@ -7250,18 +7948,48 @@ func _select_lights(ordered: Array, max_lights: int, map_hint: String, wall_quer
 static func _report_light_allocation(stats: Dictionary, map_hint: String) -> void:
 	if int(stats.get("authored", 0)) <= int(stats.get("budget", 0)):
 		return
-	print("TAT-2 light allocation: map=", map_hint, " authored=", stats.get("authored"), " kept=", stats.get("kept"), " budget=", stats.get("budget"), " forced=", stats.get("forced"), " rooms=", stats.get("covered"), "/", stats.get("cells"), " cell_m=", stats.get("cell_m"))
+	print(
+		"TAT-2 light allocation: map=",
+		map_hint,
+		" authored=",
+		stats.get("authored"),
+		" kept=",
+		stats.get("kept"),
+		" budget=",
+		stats.get("budget"),
+		" forced=",
+		stats.get("forced"),
+		" rooms=",
+		stats.get("covered"),
+		"/",
+		stats.get("cells"),
+		" cell_m=",
+		stats.get("cell_m"),
+	)
 	# R1 (#91): the HARD_LIMIT remainder in the same line family. Fair-covered
 	# bubbles plus forced-covered bubbles are the lit set; anything else is a
 	# void by construction (budget < bubbles), never a wasted slot. Additive
 	# line: the allocation line above keeps its exact format for log greps.
-	print("TAT-2 light voids: map=", map_hint, " forced_cells=", stats.get("forced_cells", 0), " uncovered=", maxi(int(stats.get("cells", 0)) - int(stats.get("covered", 0)), 0))
+	print(
+		"TAT-2 light voids: map=",
+		map_hint,
+		" forced_cells=",
+		stats.get("forced_cells", 0),
+		" uncovered=",
+		maxi(int(stats.get("cells", 0)) - int(stats.get("covered", 0)), 0),
+	)
 
 
 ## Verification line for the KF16 gate pass: final selected count (generic +
 ## rect lights) plus how many lights the allowlist forced in. Printed for
 ## Guildhall only (the sole allowlisted map) so other loads stay quiet.
-static func _report_gate_lights(added: int, budget: int, forced: int, map_hint: String, rect_lights: int = 0) -> void:
+static func _report_gate_lights(
+	added: int,
+	budget: int,
+	forced: int,
+	map_hint: String,
+	rect_lights: int = 0,
+) -> void:
 	if map_hint != HERO_LIGHT_MAP_HINT:
 		return
 	print("TAT-2 gate lights: total=%d (generic=%d rect=%d) budget=%d forced=%d hero_shadows=%d" % [added + rect_lights, added, rect_lights, budget, forced, mini(MobileProfile.hero_shadows(), budget)])
@@ -7366,7 +8094,8 @@ func _perf_census(parent: Node3D, ctx: Dictionary, result: Dictionary) -> Dictio
 
 
 func _node_is_periphery_a(node: Node) -> bool:
-	if node.has_meta("source_sublevel") and _is_periphery_a_source(str(node.get_meta("source_sublevel"))):
+	if (node.has_meta("source_sublevel")
+			and _is_periphery_a_source(str(node.get_meta("source_sublevel")))):
 		return true
 	if not node.has_meta("source_sublevels"):
 		return false
@@ -7380,7 +8109,12 @@ func _node_is_periphery_a(node: Node) -> bool:
 
 ## Emits PERF_CENSUS once per Guildhall load (or any load when TAT2_PERF_CENSUS
 ## is set). Headless-safe: no rendering/GPU work is performed.
-func _log_perf_census(parent: Node3D, ctx: Dictionary, result: Dictionary, json_paths: Array) -> void:
+func _log_perf_census(
+	parent: Node3D,
+	ctx: Dictionary,
+	result: Dictionary,
+	json_paths: Array,
+) -> void:
 	var map_hint: String = _map_hint_from_paths(json_paths)
 	if map_hint != "guildhall" and not OS.has_environment(ENV_PERF_CENSUS):
 		return
@@ -7509,6 +8243,12 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["health_spawn_count"] = (result.get("health_spawns", []) as Array).size()
 	result["civilian_spawn_count"] = (result.get("civilian_spawns", []) as Array).size()
 	result["light_count"] = int(ctx.get("light_count", 0))
+	result["niagara_light_count"] = int(ctx.get("niagara_light_count", 0))
+	result["niagara_light_budget_skipped"] = int(ctx.get("niagara_light_budget_skipped", 0))
+	result["niagara_light_inactive_skipped"] = int(ctx.get("niagara_light_inactive_skipped", 0))
+	result["niagara_mesh_systems"] = int(ctx.get("niagara_mesh_systems", 0))
+	result["niagara_mesh_instances"] = int(ctx.get("niagara_mesh_instances", 0))
+	result["niagara_mesh_missing"] = int(ctx.get("niagara_mesh_missing", 0))
 	result["light_allocation"] = (ctx.get("light_allocation", {}) as Dictionary).duplicate()
 	# H-H05: prove the live light plan was handed the world wall query.
 	result["light_wall_aware"] = bool(ctx.get("light_wall_aware", false))
@@ -7584,7 +8324,10 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["expansion_placements"] = int(result.get("expansion_placements", 0))
 	result["parity_only"] = _parity_only
 	if _parity_only:
-		var parity_rules: Dictionary = result.get("parity_skipped_expansion_rules", {}) as Dictionary
+		var parity_rules: Dictionary = result.get(
+			"parity_skipped_expansion_rules",
+			{},
+		) as Dictionary
 		var names: Array = parity_rules.keys()
 		names.sort()
 		var parts := PackedStringArray()
@@ -7673,7 +8416,13 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	# export gates on meshes_ok, mirroring the collider-budget pattern.
 	result["meshes_ok"] = int(ctx.get("missing_mesh_count", 0)) == 0 and corrupt_mesh_count == 0
 	if not result["meshes_ok"]:
-		push_error("[level_loader] MESH HOLES: missing=", int(ctx.get("missing_mesh_count", 0)), " corrupt=", corrupt_mesh_count, " (see missing_meshes/corrupt_meshes). Geometry, colliders and occluders are absent for these UE paths.")
+		push_error(
+			"[level_loader] MESH HOLES: missing=",
+			int(ctx.get("missing_mesh_count", 0)),
+			" corrupt=",
+			corrupt_mesh_count,
+			" (see missing_meshes/corrupt_meshes). Geometry, colliders and occluders are absent for these UE paths.",
+		)
 	result["swinging_doors"] = result.get("swinging_doors", [])
 	result["swinging_door_count"] = (result["swinging_doors"] as Array).size()
 	result["patrol_paths"] = result.get("patrol_paths", [])
@@ -7742,17 +8491,23 @@ func _decal_tokens(s: String) -> Array[String]:
 ## M_Decal_Puddle (Issue #312), whose parsed albedo is fallback-ranked crate
 ## art: it is handled by _puddle_decal_verdict and must never take this path.
 func _is_decal_material_usable(ue_mat_path: String) -> Dictionary:
-	var out := {"usable": false, "texture": null, "normal": null, "color": null, "reason": ""}
+	var out := { "usable": false, "texture": null, "normal": null, "color": null, "reason": "" }
 	if ue_mat_path == "":
 		out["reason"] = "empty material path"
 		return out
 	if ue_mat_path.to_lower() == PUDDLE_DECAL_MATERIAL.to_lower():
-		var info_p: Dictionary = _materials_db.get(PUDDLE_DECAL_MATERIAL, _materials_db_lower.get(PUDDLE_DECAL_MATERIAL.to_lower(), {}))
+		var info_p: Dictionary = _materials_db.get(
+			PUDDLE_DECAL_MATERIAL,
+			_materials_db_lower.get(PUDDLE_DECAL_MATERIAL.to_lower(), {}),
+		)
 		if info_p.is_empty():
 			out["reason"] = "puddle material not in materials.json"
 			return out
 		return _puddle_decal_verdict(info_p)
-	var info: Dictionary = _materials_db.get(ue_mat_path, _materials_db_lower.get(ue_mat_path.to_lower(), {}))
+	var info: Dictionary = _materials_db.get(
+		ue_mat_path,
+		_materials_db_lower.get(ue_mat_path.to_lower(), {}),
+	)
 	if info.is_empty():
 		out["reason"] = "material not in materials.json"
 		return out
@@ -7815,9 +8570,22 @@ func _is_decal_material_usable(ue_mat_path: String) -> Dictionary:
 ## from PuddleColor. Fails closed (unusable) when either authored map is
 ## missing. The bake is cached per loader; one 256 px RGBA texture per load.
 func _puddle_decal_verdict(info: Dictionary) -> Dictionary:
-	var bad := {"usable": false, "texture": null, "normal": null, "color": null, "reason": "authored puddle maps missing"}
+	var bad := {
+		"usable": false,
+		"texture": null,
+		"normal": null,
+		"color": null,
+		"reason": "authored puddle maps missing",
+	}
 	if _puddle_decal_tex != null and _puddle_decal_normal != null:
-		return {"usable": true, "texture": _puddle_decal_tex, "normal": _puddle_decal_normal, "color": Color.WHITE, "reason": "authored puddle decal (exact path)", "puddle": true}
+		return {
+			"usable": true,
+			"texture": _puddle_decal_tex,
+			"normal": _puddle_decal_normal,
+			"color": Color.WHITE,
+			"reason": "authored puddle decal (exact path)",
+			"puddle": true,
+		}
 	var op := _load_tex(PUDDLE_OPACITY_TEX)
 	var nm := _load_tex(PUDDLE_NORMAL_TEX)
 	if op == null or nm == null:
@@ -7844,7 +8612,14 @@ func _puddle_decal_verdict(info: Dictionary) -> Dictionary:
 	baked.generate_mipmaps()
 	_puddle_decal_tex = ImageTexture.create_from_image(baked)
 	_puddle_decal_normal = nm
-	return {"usable": true, "texture": _puddle_decal_tex, "normal": _puddle_decal_normal, "color": Color.WHITE, "reason": "authored puddle decal (exact path)", "puddle": true}
+	return {
+		"usable": true,
+		"texture": _puddle_decal_tex,
+		"normal": _puddle_decal_normal,
+		"color": Color.WHITE,
+		"reason": "authored puddle decal (exact path)",
+		"puddle": true,
+	}
 
 
 ## Spawns Godot Decal nodes for validated materials only. Unresolvable
@@ -7883,7 +8658,11 @@ func _build_decals(decals: Array, parent: Node3D, ctx: Dictionary) -> void:
 		else:
 			var sc := tr.basis.get_scale()
 			size_v = Vector3(absf(sc.y), absf(sc.x), absf(sc.z)) * UE_DEFAULT_DECAL_M
-		decal.size = Vector3(clampf(size_v.x, 0.1, 10.0), clampf(size_v.y, 0.1, 10.0), clampf(size_v.z, 0.1, 10.0))
+		decal.size = Vector3(
+			clampf(size_v.x, 0.1, 10.0),
+			clampf(size_v.y, 0.1, 10.0),
+			clampf(size_v.z, 0.1, 10.0),
+		)
 		var alb: Variant = verdict.get("texture")
 		if alb is Texture2D:
 			decal.texture_albedo = alb
@@ -7917,7 +8696,13 @@ func _build_decals(decals: Array, parent: Node3D, ctx: Dictionary) -> void:
 ## itself is omnidirectional so gameplay lighting does not depend on it.
 ## Shadows stay off: an omni shadow would shade the wrong hemisphere for an
 ## area light; the emissive quad carries the visual instead.
-func _build_rect_lights(rects: Array, parent: Node3D, light_probe: Node, ctx: Dictionary, budget: int) -> void:
+func _build_rect_lights(
+	rects: Array,
+	parent: Node3D,
+	light_probe: Node,
+	ctx: Dictionary,
+	budget: int,
+) -> void:
 	var spawned: int = 0
 	var skipped: int = 0
 	for r_var in rects:
@@ -7945,7 +8730,11 @@ func _build_rect_lights(rects: Array, parent: Node3D, light_probe: Node, ctx: Di
 		var col_raw: Variant = r.get("color", [])
 		if col_raw is Array and (col_raw as Array).size() >= 3:
 			col_arr = col_raw
-		omni.light_color = Color(float(col_arr[0]) / 255.0, float(col_arr[1]) / 255.0, float(col_arr[2]) / 255.0)
+		omni.light_color = Color(
+			float(col_arr[0]) / 255.0,
+			float(col_arr[1]) / 255.0,
+			float(col_arr[2]) / 255.0,
+		)
 		omni.shadow_enabled = false
 		omni.distance_fade_enabled = true
 		omni.distance_fade_begin = LIGHT_DISTANCE_FADE_BEGIN
@@ -7959,7 +8748,10 @@ func _build_rect_lights(rects: Array, parent: Node3D, light_probe: Node, ctx: Di
 			light_probe.register_light(omni)
 		var quad := MeshInstance3D.new()
 		var qm := QuadMesh.new()
-		qm.size = Vector2(clampf(float(r.get("width", 1.0)) * UU_CM_TO_M, 0.1, 30.0), clampf(float(r.get("height", 1.0)) * UU_CM_TO_M, 0.1, 30.0))
+		qm.size = Vector2(
+			clampf(float(r.get("width", 1.0)) * UU_CM_TO_M, 0.1, 30.0),
+			clampf(float(r.get("height", 1.0)) * UU_CM_TO_M, 0.1, 30.0),
+		)
 		var qmat := StandardMaterial3D.new()
 		qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		qmat.albedo_color = omni.light_color
@@ -8097,6 +8889,47 @@ func _store_level_extras(acc: Dictionary, ctx: Dictionary) -> void:
 ##      measured mask table says it is a soft mask (`sprite_masks.gd`).
 ##   5. Culling: one MultiMesh per (system, 32 m XZ chunk), each registered with
 ##      `level_niagara_culler.gd`, so instances beyond 60 m stop drawing.
+## #279/#446: the ONE place that decides a placement's per-instance size.
+##
+## Precedence, authored first:
+##   1. `User.Scale`  - UE centimetre pair (or vector) -> absolute size.
+##   2. `User.SpriteSize` - single float, UE centimetres (PORT_DECISION: the
+##      fairy fleet's 40 reads as 40 cm) -> absolute size. It MUST be consulted
+##      before the complexity-class band, or a placement carrying it would be
+##      sized by a guess.
+##   3. `User.SpriteScaleMultiply` - dimensionless multiplier on whatever step 1
+##      or 2 resolved; on its own it also marks the size absolute.
+##   4. no user size -> `abs = false`, and the caller uses the catalogue's
+##      guessed base-size band (PORT_DECISION guessed size).
+## Pure so the precedence is testable rather than pinned by reading source.
+static func niagara_instance_size(params: Dictionary) -> Dictionary:
+	var user_scale := Vector2.ONE
+	var abs_scale: bool = false
+	var us_v: Variant = params.get("Scale", null)
+	if us_v is Vector2:
+		var us: Vector2 = us_v as Vector2
+		user_scale = Vector2(maxf(us.x * 0.01, 0.01), maxf(us.y * 0.01, 0.01))
+		abs_scale = true
+	elif us_v is Vector3:
+		var us3: Vector3 = us_v as Vector3
+		user_scale = Vector2(maxf(us3.x * 0.01, 0.01), maxf(us3.y * 0.01, 0.01))
+		abs_scale = true
+	elif us_v is float:
+		user_scale = Vector2(maxf(float(us_v), 0.01), maxf(float(us_v), 0.01))
+	else:
+		var ss_v: Variant = params.get("SpriteSize", null)
+		if ss_v is float or ss_v is int:
+			var ss_f: float = maxf(float(ss_v) * 0.01, 0.01)
+			user_scale = Vector2(ss_f, ss_f)
+			abs_scale = true
+	var ssm_v: Variant = params.get("SpriteScaleMultiply", null)
+	if ssm_v is float or ssm_v is int:
+		var ssm_f: float = maxf(float(ssm_v), 0.01)
+		user_scale *= ssm_f
+		abs_scale = true
+	return { "scale": user_scale, "abs": abs_scale }
+
+
 func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	var parent: Node = ctx.get("parent") as Node
 	if parent == null:
@@ -8130,6 +8963,9 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 	# chunks exist. A placement whose own component states `bAutoActivate` wins;
 	# systems with at least one authored-active placement start on.
 	var system_initial_on: Dictionary = {}
+	# #279: the `light` renderer kind is honoured once per SYSTEM, not once per
+	# placement (a system with 40 placements must not add 40 lights).
+	var system_light_spawned: Dictionary = {}
 	for r_v: Variant in records:
 		if not (r_v is Dictionary):
 			continue
@@ -8181,30 +9017,9 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		# UE centimetres like Scale when Scale is absent (PORT_DECISION), and
 		# `User.SpriteScaleMultiply` (dimensionless, loot glint 1.1) multiplies
 		# whatever the size resolved to. Both are enumerated in PARAM_STATUS.
-		var user_scale := Vector2.ONE
-		var abs_scale: bool = false
-		var us_v: Variant = params.get("Scale", null)
-		if us_v is Vector2:
-			var us: Vector2 = us_v as Vector2
-			user_scale = Vector2(maxf(us.x * 0.01, 0.01), maxf(us.y * 0.01, 0.01))
-			abs_scale = true
-		elif us_v is Vector3:
-			var us3: Vector3 = us_v as Vector3
-			user_scale = Vector2(maxf(us3.x * 0.01, 0.01), maxf(us3.y * 0.01, 0.01))
-			abs_scale = true
-		elif us_v is float:
-			user_scale = Vector2(maxf(float(us_v), 0.01), maxf(float(us_v), 0.01))
-		else:
-			var ss_v: Variant = params.get("SpriteSize", null)
-			if ss_v is float or ss_v is int:
-				var ss_f: float = maxf(float(ss_v) * 0.01, 0.01)
-				user_scale = Vector2(ss_f, ss_f)
-				abs_scale = true
-		var ssm_v: Variant = params.get("SpriteScaleMultiply", null)
-		if ssm_v is float or ssm_v is int:
-			var ssm_f: float = maxf(float(ssm_v), 0.01)
-			user_scale *= ssm_f
-			abs_scale = true
+		var size_decision: Dictionary = niagara_instance_size(params)
+		var user_scale: Vector2 = size_decision["scale"] as Vector2
+		var abs_scale: bool = bool(size_decision["abs"])
 		var tint := Color(1.0, 1.0, 1.0, 1.0)
 		var pc: Color = _niagara_param_colour(params)
 		if pc.a > 0.0:
@@ -8232,19 +9047,58 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				var ckey: String = "niagara_fallback_" + kind_s
 				ctx[ckey] = int(ctx.get(ckey, 0)) + 1
 		var p := Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+		# #279: honour the `light` renderer kind as ONE budgeted OmniLight3D per
+		# system, carrying the placement's authored tint. CR T8: Niagara runs
+		# BEFORE generic planning on both paths, so admission reads the
+		# pre-stamped `light_budget_applied` cap minus lights already spent,
+		# and generic planning later subtracts `niagara_light_count` — the two
+		# stages share one cap. A system that does not fit is counted in
+		# `niagara_light_budget_skipped`, never silently dropped.
+		# Energy/range are PORT_DECISION stand-ins: the cooked renderer serialises
+		# `color_add` (e.g. 40000,40000,40000) in an HDR unit with no Godot
+		# equivalent, so only the authored hue is carried.
+		if (kinds_v is Array
+				and (kinds_v as Array).has("light")
+				and not system_light_spawned.has(asset)):
+			system_light_spawned[asset] = true
+			var used_lights: int = int(ctx.get("light_count", 0)) + int(ctx.get("niagara_light_count", 0))
+			# Mobile falls back to its own cap when no planner ran for this map.
+			var budget_total: int = int(ctx.get("light_budget_applied", MobileProfile.max_lights()))
+			if not bool(system_initial_on.get(system_key, false)):
+				# A system the cook left off must not light the map before its
+				# device turns it on. Counted, not silently dropped.
+				ctx["niagara_light_inactive_skipped"] = int(ctx.get("niagara_light_inactive_skipped", 0)) + 1
+			elif used_lights < budget_total:
+				var light := OmniLight3D.new()
+				light.name = "NiagaraLight_%d" % int(ctx.get("niagara_light_count", 0))
+				light.light_color = tint
+				light.light_energy = NIAGARA_LIGHT_ENERGY
+				light.omni_range = NIAGARA_LIGHT_RANGE_M
+				light.shadow_enabled = false
+				light.position = p
+				parent.add_child(light)
+				ctx["niagara_light_count"] = int(ctx.get("niagara_light_count", 0)) + 1
+			else:
+				ctx["niagara_light_budget_skipped"] = int(ctx.get("niagara_light_budget_skipped", 0)) + 1
 		var cell := Vector2i(int(floor(p.x / CHUNK_SIZE)), int(floor(p.z / CHUNK_SIZE)))
 		var inst_scale := Vector3(pl_scale.x * user_scale.x, pl_scale.y * user_scale.y, 1.0)
 		if not groups.has(asset):
-			groups[asset] = {"chunks": {}, "abs": abs_scale, "count": 0}
+			groups[asset] = { "chunks": {}, "abs": abs_scale, "count": 0 }
 		var grp: Dictionary = groups[asset] as Dictionary
 		if abs_scale:
 			grp["abs"] = true
 		grp["count"] = int(grp.get("count", 0)) + 1
 		var chunks: Dictionary = grp["chunks"] as Dictionary
 		if not chunks.has(cell):
-			chunks[cell] = {"trs": [] as Array, "cols": [] as Array}
+			chunks[cell] = { "trs": [] as Array, "cols": [] as Array }
 		var bucket: Dictionary = chunks[cell] as Dictionary
-		var inst_tr := Transform3D(basis.scaled(inst_scale), p)
+		# M4 #17: Basis.scaled() is GLOBAL-space scale (Basis * diag(s)); with a
+		# rotated placement basis the Z=1.0 component mixes into columns x/y, so
+		# the shader's column-length read returned ~(1.0, authoredy) instead of
+		# (authoredx, authoredy) and every flame drew as a ~1 m wide ellipse.
+		# scaled_local multiplies on the local side (diag(s) * Basis), which is
+		# the convention the probe's s = inst_scale.x/y already assumed.
+		var inst_tr := Transform3D(basis.scaled_local(inst_scale), p)
 		(bucket["trs"] as Array).append(inst_tr)
 		(bucket["cols"] as Array).append(tint)
 		if bool(ctx.get("niagara_log", false)):
@@ -8276,7 +9130,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		var grp2: Dictionary = groups[asset] as Dictionary
 		var info: Dictionary = NiagaraLibrary.info(str(asset))
 		var sprite_path: String = str(info.get("sprite_path", ""))
-		var base_size: float = 1.0 if bool(grp2.get("abs", false)) 			else float(info.get("base_size", 0.12))
+		var base_size: float = 1.0 if bool(grp2.get("abs", false)) else float(info.get("base_size", 0.12))
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
 		mat.set_shader_parameter("tint", Color(1.0, 1.0, 1.0, 1.0))
@@ -8289,6 +9143,33 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				mat.set_shader_parameter("use_sprite", true)
 				sprites += 1
 		var sys_name: String = str(asset).get_file().replace(".", "_")
+		# #279: honour the `mesh` renderer kind as the authored static mesh in
+		# the same MultiMesh path the billboard uses. The cooked renderer carries
+		# the mesh asset and its scale; the first mesh renderer is the shape.
+		# Unresolvable authored meshes stay a counted billboard fallback, never
+		# silent. PORT_DECISION: the mesh keeps the system tint material (the
+		# authored VFX material graph is not reproducible), so the shape is
+		# authored while the surface treatment stays the documented tint chain.
+		var mesh_choice: Mesh = null
+		var mesh_scale := Vector3.ONE
+		var mesh_recs: Array = info.get("mesh_renderers", []) as Array
+		if not mesh_recs.is_empty():
+			var mr_v: Variant = mesh_recs[0]
+			if mr_v is Dictionary:
+				var ue_mesh: String = str((mr_v as Dictionary).get("mesh", ""))
+				var ms_v: Variant = (mr_v as Dictionary).get("scale", null)
+				if ms_v is Vector3:
+					mesh_scale = ms_v as Vector3
+				if ue_mesh != "":
+					var resolved: Dictionary = _get_mesh_and_shape(ue_mesh)
+					var mv: Variant = resolved.get("mesh", null)
+					if mv is Mesh:
+						mesh_choice = mv as Mesh
+		if not mesh_recs.is_empty():
+			if mesh_choice != null:
+				ctx["niagara_mesh_systems"] = int(ctx.get("niagara_mesh_systems", 0)) + 1
+			else:
+				ctx["niagara_mesh_missing"] = int(ctx.get("niagara_mesh_missing", 0)) + 1
 		var chunks2: Dictionary = grp2["chunks"] as Dictionary
 		for cell_v: Variant in chunks2.keys():
 			var cell: Vector2i = cell_v as Vector2i
@@ -8297,7 +9178,7 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			var cols: Array = bucket2["cols"] as Array
 			if trs.is_empty():
 				continue
-			var quad := QuadMesh.new()
+			var quad: Mesh = mesh_choice if mesh_choice != null else QuadMesh.new()
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
@@ -8313,6 +9194,10 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			for i: int in range(trs.size()):
 				var tr: Transform3D = trs[i] as Transform3D
 				var local := Transform3D(tr.basis, tr.origin - chunk_origin)
+				if mesh_choice != null:
+					# Authored mesh-local scale (e.g. 100 cm cube) applies before
+					# the placement rotation, like the cooked component.
+					local.basis = local.basis * Basis.from_scale(mesh_scale)
 				mm.set_instance_transform(i, local)
 				mm.set_instance_custom_data(i, cols[i] as Color)
 				lo = lo.min(local.origin)
@@ -8322,7 +9207,14 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			mmi.name = "LevelNiagara_%s_%d_%d" % [sys_name, cell.x, cell.y]
 			mmi.position = chunk_origin
 			mmi.multimesh = mm
-			mmi.material_override = mat
+			# CR T23: authored mesh instances keep their full transform (no
+			# billboard basis); sprite fallbacks keep the billboard material.
+			if mesh_choice != null:
+				var mesh_mat := mat.duplicate() as ShaderMaterial
+				mesh_mat.set_shader_parameter("use_billboard", false)
+				mmi.material_override = mesh_mat
+			else:
+				mmi.material_override = mat
 			mmi.custom_aabb = aabb
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(mmi)
@@ -8330,6 +9222,8 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			culler.call("add_chunk", mmi, radius, str(asset).get_file())
 			nodes += 1
 			total += trs.size()
+			if mesh_choice != null:
+				ctx["niagara_mesh_instances"] = int(ctx.get("niagara_mesh_instances", 0)) + trs.size()
 	# H-H02: hand the authored initial activation state to the culler, the one
 	# owner of chunk visibility. Event-gated systems were retained above and are
 	# switched off here, so the owning device can switch them on later; the
@@ -8364,6 +9258,13 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 ## The additive HDR band every level-Niagara billboard sits in. Global on purpose:
 ## the authored colours stay authored, only the overall lift is a port constant.
 const NIAGARA_ADDITIVE_ALPHA: float = 0.85
+## #279: the `light` renderer kind is honoured as one budgeted OmniLight3D per
+## system. The cooked renderer serialises `color_add` (e.g. 40000,40000,40000)
+## in an HDR unit with no Godot equivalent, so energy and range are
+## PORT_DECISION stand-ins and the authored hue is the only authored value.
+const NIAGARA_LIGHT_ENERGY: float = 1.6
+const NIAGARA_LIGHT_RANGE_M: float = 6.0
+
 
 ## First authored colour carried by the decoded user parameters, or transparent
 ## black when the component overrides no colour. The priority order is the
@@ -8444,11 +9345,17 @@ func _build_post_process_gi_fills(post_processes: Array, parent: Node3D, ctx: Di
 				fill.omni_range = clampf(maxf(sx, sz) * 1.5, 8.0, 30.0)
 				fill.omni_attenuation = 0.4
 			parent.add_child(fill)
-		if (settings.has("LocalExposureShadowContrastScale") or settings.has("LocalExposureMiddleGreyBias")) and wenv != null and wenv.environment != null:
+		if ((settings.has("LocalExposureShadowContrastScale") or settings.has("LocalExposureMiddleGreyBias"))
+				and wenv != null
+				and wenv.environment != null):
 			var sc: float = float(settings.get("LocalExposureShadowContrastScale", 0.6))
 			var mb: float = float(settings.get("LocalExposureMiddleGreyBias", 0.25))
 			wenv.environment.adjustment_enabled = true
-			wenv.environment.adjustment_color_correction = WeatherProfile.build_shadow_toe_lut(1.2, sc, mb)
+			wenv.environment.adjustment_color_correction = WeatherProfile.build_shadow_toe_lut(
+				1.2,
+				sc,
+				mb,
+			)
 
 
 ## Derives the map hint for L5 from the level JSON paths (directory token).
@@ -8549,7 +9456,12 @@ func _resolve_authored_streaming(acc: Dictionary) -> Array[String]:
 ## Parses the supplied sublevels plus the authored always-loaded graph, minus
 ## sublevels that another supplied payload already merged. Both load paths use
 ## this so sync and async stay identical.
-func _parse_sublevels_with_graph(json_paths: Array, acc: Dictionary, parent: Node3D, on_file: Callable = Callable()) -> void:
+func _parse_sublevels_with_graph(
+	json_paths: Array,
+	acc: Dictionary,
+	parent: Node3D,
+	on_file: Callable = Callable(),
+) -> void:
 	var merged: Dictionary = _prescan_merged_sublevels(json_paths)
 	for jp_var: Variant in json_paths:
 		var jp: String = str(jp_var)
@@ -8569,7 +9481,13 @@ func _parse_sublevels_with_graph(json_paths: Array, acc: Dictionary, parent: Nod
 			on_file.call(extra, false)
 
 
-func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node, max_lights: int = 96, generate_collision: bool = true) -> Dictionary:
+func load_sublevels(
+	json_paths: Array[String],
+	parent: Node3D,
+	light_probe: Node,
+	max_lights: int = 96,
+	generate_collision: bool = true,
+) -> Dictionary:
 	var _timing: bool = OS.has_environment("TAT_LOAD_TIMING")
 	var _t0: int = Time.get_ticks_msec()
 	if _materials_db.is_empty():
@@ -8599,7 +9517,10 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	_init_parity_flags()
 	_parse_sublevels_with_graph(json_paths, acc, parent)
 	# H-H04: link SafeRoom <-> PlayerStart pairs that live in different sublevels.
-	var safe_room_resolved: int = _resolve_safe_room_links(acc["result"], acc.get("safe_room_links", {}) as Dictionary)
+	var safe_room_resolved: int = _resolve_safe_room_links(
+		acc["result"],
+		acc.get("safe_room_links", {}) as Dictionary,
+	)
 	if safe_room_resolved > 0:
 		acc["result"]["safe_room_links_resolved"] = safe_room_resolved
 
@@ -8610,6 +9531,10 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	_ground_wet = _ground_wet_for_map(str(ctx.get("map_hint", "")))
 	var effective_budget: int = _effective_light_budget(max_lights)
 	ctx["light_budget"] = effective_budget
+	# CR T8: stamp the applied cap before Niagara admission (which runs in
+	# _store_level_extras below, before generic planning) so both stages draw
+	# from the same remaining budget instead of each spending the full cap.
+	ctx["light_budget_applied"] = effective_budget
 	ctx["hero_shadows"] = MobileProfile.hero_shadows()
 	_apply_collider_budget(ctx, json_paths)
 	# Active RectLights are rare (one per mission map at most) and authored as
@@ -8628,7 +9553,14 @@ func load_sublevels(json_paths: Array[String], parent: Node3D, light_probe: Node
 	# H-H05 ordering: plan the lights only after the authored layer-1 collision
 	# exists (`_build_volumes` + `_build_draw_items`). Planning first made the
 	# wall query valid but empty, so every live load stayed wall-blind.
-	_add_lights(acc["lights"], parent, light_probe, maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0), ctx, acc["result"]["player_spawns"])
+	_add_lights(
+		acc["lights"],
+		parent,
+		light_probe,
+		maxi(effective_budget - int(ctx.get("rect_light_count", 0)) - int(ctx.get("niagara_light_count", 0)), 0),
+		ctx,
+		acc["result"]["player_spawns"],
+	)
 	ctx["light_count"] = int(ctx.get("light_count", 0)) + int(ctx.get("rect_light_count", 0))
 	_build_gc_layers(acc["gc"], acc["gc_leaves"], parent, ctx)
 	_finalize(acc["result"], ctx, total_inst)
@@ -8660,7 +9592,13 @@ func _async_abort_result(acc: Dictionary) -> Dictionary:
 	return res
 
 
-func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node = null, max_lights: int = 96, generate_collision: bool = true) -> Dictionary:
+func load_sublevels_async(
+	json_paths: Array,
+	parent: Node3D,
+	light_probe: Node = null,
+	max_lights: int = 96,
+	generate_collision: bool = true,
+) -> Dictionary:
 	var _timing: bool = OS.has_environment("TAT_LOAD_TIMING")
 	var _t0: int = Time.get_ticks_msec()
 	_async_abort_stage = ""
@@ -8697,11 +9635,14 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	# denominator is the supplied count and the extra files land in the tail
 	# of the parse budget instead of overrunning 0.3. The counter lives in a
 	# Dictionary because GDScript lambdas capture scalars by value.
-	var progress_state: Dictionary = {"idx": 0}
+	var progress_state: Dictionary = { "idx": 0 }
 	var parse_tick: Callable = func(_jp: String, _skipped: bool) -> void:
 		progress_state["idx"] = int(progress_state["idx"]) + 1
 		var frac: float = minf(0.29, 0.3 * float(int(progress_state["idx"])) / float(total_files))
-		load_progress.emit(frac, "Parsing JSON %d/%d..." % [int(progress_state["idx"]), json_paths.size()])
+		load_progress.emit(
+			frac,
+			"Parsing JSON %d/%d..." % [int(progress_state["idx"]), json_paths.size()],
+		)
 	_parse_sublevels_with_graph(json_paths, acc, parent, parse_tick)
 	if not _async_parent_alive(parent, "parse"):
 		return _async_abort_result(acc)
@@ -8722,13 +9663,18 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		ctx["perf_build_ms"] = 0
 	var effective_budget: int = _effective_light_budget(max_lights)
 	ctx["light_budget"] = effective_budget
+	# CR T8: see sync path — stamp the cap before Niagara admission.
+	ctx["light_budget_applied"] = effective_budget
 	ctx["hero_shadows"] = MobileProfile.hero_shadows()
 	_apply_collider_budget(ctx, json_paths)
 	var pending_lights: Array = _prioritize_lights(acc["lights"], acc["result"]["player_spawns"])
 	load_progress.emit(0.3, "Sorting lights...")
 	# Active RectLights claim budget slots before the generic point lights.
 	_build_rect_lights(acc["rect_lights"], parent, light_probe, ctx, effective_budget)
-	var light_budget: int = mini(pending_lights.size(), maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0))
+	var light_budget: int = mini(
+		pending_lights.size(),
+		maxi(effective_budget - int(ctx.get("rect_light_count", 0)), 0),
+	)
 	# H-H05 ordering: the generic light plan is deferred until after the draw
 	# loop, when the authored layer-1 collision exists (see below); planning here
 	# made the wall query valid but empty.
@@ -8740,7 +9686,10 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	var landscapes: Array = acc["landscapes"]
 	for lc_i in range(landscapes.size()):
 		_build_one_landscape(landscapes[lc_i], parent, ctx)
-		load_progress.emit(0.5 + 0.02 * float(lc_i + 1) / float(landscapes.size()), "Building terrain %d/%d..." % [lc_i + 1, landscapes.size()])
+		load_progress.emit(
+			0.5 + 0.02 * float(lc_i + 1) / float(landscapes.size()),
+			"Building terrain %d/%d..." % [lc_i + 1, landscapes.size()],
+		)
 		if not _async_parent_alive(parent, "terrain"):
 			return _async_abort_result(acc)
 		if parent.get_tree() != null:
@@ -8772,7 +9721,10 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 		total_inst += _build_one_draw_item(item, parent, ctx)
 		built += 1
 		if built % PROGRESS_YIELD_EVERY == 0 or built == items.size():
-			load_progress.emit(0.52 + 0.46 * float(built) / float(maxi(items.size(), 1)), "Batching meshes %d/%d..." % [built, items.size()])
+			load_progress.emit(
+				0.52 + 0.46 * float(built) / float(maxi(items.size(), 1)),
+				"Batching meshes %d/%d..." % [built, items.size()],
+			)
 			if not _async_parent_alive(parent, "draw"):
 				return _async_abort_result(acc)
 			if parent.get_tree() != null:
@@ -8782,11 +9734,38 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 				if not _async_parent_alive(parent, "draw"):
 					return _async_abort_result(acc)
 	if _timing:
-		print("LoadTiming draw_ms=", Time.get_ticks_msec() - _t0, " items=", items.size(), " instances=", total_inst, " mesh_ms=", int(ctx.get("perf_mesh_ms", 0)), " build_ms=", int(ctx.get("perf_build_ms", 0)), " glb_ms=", _prof_glb_ms, " mat_ms=", _prof_mat_ms, " shape_ms=", _prof_shape_ms, " downscaled=", downscaled_count)
+		print(
+			"LoadTiming draw_ms=",
+			Time.get_ticks_msec() - _t0,
+			" items=",
+			items.size(),
+			" instances=",
+			total_inst,
+			" mesh_ms=",
+			int(ctx.get("perf_mesh_ms", 0)),
+			" build_ms=",
+			int(ctx.get("perf_build_ms", 0)),
+			" glb_ms=",
+			_prof_glb_ms,
+			" mat_ms=",
+			_prof_mat_ms,
+			" shape_ms=",
+			_prof_shape_ms,
+			" downscaled=",
+			downscaled_count,
+		)
 	# H-H05 ordering: the generic light plan runs only now, after `_build_volumes`
 	# and the draw loop created the authored layer-1 collision. Planning before
 	# them left the wall query valid but with nothing to hit.
-	var plan: Dictionary = _plan_lights(pending_lights, light_budget, str(ctx.get("map_hint", "")), parent)
+	# CR T8: Niagara lights spawned after `light_budget` was precomputed draw
+	# from the same cap, so the generic plan gets only the remainder.
+	light_budget = maxi(light_budget - int(ctx.get("niagara_light_count", 0)), 0)
+	var plan: Dictionary = _plan_lights(
+		pending_lights,
+		light_budget,
+		str(ctx.get("map_hint", "")),
+		parent,
+	)
 	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
 	var selection: Array = plan["selection"] as Array
 	var lights_added: int = 0
@@ -8794,7 +9773,13 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	for li in range(selection.size()):
 		var sel: Dictionary = selection[li] as Dictionary
 		var linfo: Dictionary = sel["info"] as Dictionary
-		if _add_one_light(linfo, parent, light_probe, bool(sel.get("shadow", false)), str(ctx.get("map_hint", ""))):
+		if _add_one_light(
+			linfo,
+			parent,
+			light_probe,
+			bool(sel.get("shadow", false)),
+			str(ctx.get("map_hint", "")),
+		):
 			lights_added += 1
 			if bool(sel.get("forced", false)):
 				forced_lights += 1
@@ -8812,14 +9797,23 @@ func load_sublevels_async(json_paths: Array, parent: Node3D, light_probe: Node =
 	ctx["gate_light_count"] = forced_lights
 	ctx["light_allocation"] = plan["stats"] as Dictionary
 	_report_light_allocation(plan["stats"] as Dictionary, str(ctx.get("map_hint", "")))
-	_report_gate_lights(lights_added, light_budget, forced_lights, str(ctx.get("map_hint", "")), int(ctx.get("rect_light_count", 0)))
+	_report_gate_lights(
+		lights_added,
+		light_budget,
+		forced_lights,
+		str(ctx.get("map_hint", "")),
+		int(ctx.get("rect_light_count", 0)),
+	)
 	if _timing:
 		print("LoadTiming lights_ms=", Time.get_ticks_msec() - _t0)
 	load_progress.emit(1.0, "Done")
 	_build_gc_layers(acc["gc"], acc["gc_leaves"], parent, ctx)
 	# H-H04: same cross-sublevel link pass as the sync path; the result is
 	# consumed by `player_spawn_transforms` and must be final before `_finalize`.
-	var async_safe_room_resolved: int = _resolve_safe_room_links(acc["result"], acc.get("safe_room_links", {}) as Dictionary)
+	var async_safe_room_resolved: int = _resolve_safe_room_links(
+		acc["result"],
+		acc.get("safe_room_links", {}) as Dictionary,
+	)
 	if async_safe_room_resolved > 0:
 		acc["result"]["safe_room_links_resolved"] = async_safe_room_resolved
 	_finalize(acc["result"], ctx, total_inst)
@@ -8877,7 +9871,7 @@ func gc_visuals_for(owner: String) -> Dictionary:
 	var rec: Variant = _gc_owner_index.get(owner, null)
 	if rec is Dictionary:
 		return rec as Dictionary
-	return {"leaves": [] as Array, "broken": [] as Array}
+	return { "leaves": [] as Array, "broken": [] as Array }
 
 
 ## Spawns the destructible layers emitted by tools/parse_tables.py:
@@ -8887,7 +9881,12 @@ func gc_visuals_for(owner: String) -> Dictionary:
 ##  * one hidden MeshInstance3D for each authored broken-state overlay.
 ## No StaticBody3D, CollisionShape3D or occluder is created here, so the layers
 ## add no collision by construction (the GC probe also measures the delta).
-func _build_gc_layers(gc_entries: Array, leaf_entries: Array, parent: Node3D, ctx: Dictionary) -> void:
+func _build_gc_layers(
+	gc_entries: Array,
+	leaf_entries: Array,
+	parent: Node3D,
+	ctx: Dictionary,
+) -> void:
 	_gc_owner_index.clear()
 	var built_broken: int = 0
 	var built_leaves: int = 0
@@ -9008,7 +10007,7 @@ func _gc_owner_slot(owner: String) -> Dictionary:
 	var rec: Variant = _gc_owner_index.get(owner, null)
 	if rec is Dictionary:
 		return rec as Dictionary
-	return {"leaves": [] as Array, "broken": [] as Array}
+	return { "leaves": [] as Array, "broken": [] as Array }
 
 
 func _make_gc_mesh_node(rec: Dictionary, role: String, make_visible: bool) -> MeshInstance3D:
@@ -9279,6 +10278,8 @@ func _build_light(info: Dictionary, cast_shadow: bool = false, map_hint: String 
 ## landscape 0.01 below before the slab exit 0.05 below).
 const GUILDHALL_SAFEROOM_FLOOR_POS: Vector3 = Vector3(126.0, 18.52, -10.43)
 const GUILDHALL_SAFEROOM_FLOOR_SIZE: Vector3 = Vector3(8.0, 0.2, 8.0)
+
+
 ## Builds the single authored safe-room slab for guildhall loads only (the
 ## map_hint derives from the level JSON paths, so a renamed source still
 ## builds it and the source-vs-map mismatch push_error below still fires).
@@ -9340,10 +10341,10 @@ static func landscape_mask_mode(raw: String = "") -> String:
 static func landscape_mask_params(mode: String = "") -> Dictionary:
 	var m: String = landscape_mask_mode(mode)
 	if m == "raw":
-		return {"mode": m, "sample_mask": 1.0, "discard_holes": 0.0, "mask_raw_view": 1.0}
+		return { "mode": m, "sample_mask": 1.0, "discard_holes": 0.0, "mask_raw_view": 1.0 }
 	if m == "off":
-		return {"mode": m, "sample_mask": 0.0, "discard_holes": 0.0, "mask_raw_view": 0.0}
-	return {"mode": m, "sample_mask": 1.0, "discard_holes": 1.0, "mask_raw_view": 0.0}
+		return { "mode": m, "sample_mask": 0.0, "discard_holes": 0.0, "mask_raw_view": 0.0 }
+	return { "mode": m, "sample_mask": 1.0, "discard_holes": 1.0, "mask_raw_view": 0.0 }
 
 
 ## The authored visibility convention: raw weight 1 = hole. Kept in one place
@@ -9358,12 +10359,19 @@ static func landscape_mask_hole(vis: float) -> bool:
 ## a per-texel scan.
 static func landscape_mask_stats(img: Image, channel: int, stride: int = 8) -> Dictionary:
 	if img == null or img.is_empty() or channel < 0 or channel > 3:
-		return {"samples": 0, "holes": 0, "hole_frac": 0.0, "min": 0.0, "max": 0.0, "mean": 0.0}
+		return { "samples": 0, "holes": 0, "hole_frac": 0.0, "min": 0.0, "max": 0.0, "mean": 0.0 }
 	var work: Image = img
 	if work.is_compressed():
 		var dec: Image = work.duplicate() as Image
 		if dec == null or dec.decompress() != OK:
-			return {"samples": 0, "holes": 0, "hole_frac": 0.0, "min": 0.0, "max": 0.0, "mean": 0.0}
+			return {
+				"samples": 0,
+				"holes": 0,
+				"hole_frac": 0.0,
+				"min": 0.0,
+				"max": 0.0,
+				"mean": 0.0,
+			}
 		work = dec
 	var w: int = work.get_width()
 	var h: int = work.get_height()
@@ -9582,6 +10590,72 @@ func _landscape_material(ctx: Dictionary, source: String = "") -> StandardMateri
 
 ## Builds one LandscapeComponent heightfield mesh. Each component gets its own
 ## StaticBody3D so a single landscape never becomes a massive compound body.
+## #437: the authored `LandscapeVisibilityLayerInfo` allocation for one
+## component (weightmap texture index + channel), or {-1,-1} when the component
+## carries no visibility layer. This is the SAME layer the landscape shader
+## samples for `discard`; the collision build must use it too, or a hole renders
+## invisible while remaining a solid walkable plane (the courtyard slab).
+static func landscape_visibility_layer(lc: Dictionary) -> Dictionary:
+	for l_var: Variant in (lc.get("layers", []) as Array):
+		if not (l_var is Dictionary):
+			continue
+		var l: Dictionary = l_var as Dictionary
+		if str(l.get("layer", "")).to_lower().contains("visibility"):
+			return { "tex": int(l.get("tex", -1)), "channel": int(l.get("channel", -1)) }
+	return { "tex": -1, "channel": -1 }
+
+
+## #437: per-vertex hole grid for one component, sampled with the same UV
+## convention the shader uses (UV = quad / quads over the weightmap texture).
+## Returns an empty array when the component has no mask, when the mask mode is
+## not `discard`, or when the weightmap cannot be read (fail open: no holes).
+func _landscape_hole_grid(lc: Dictionary, quads: int, stride: int) -> PackedByteArray:
+	var vis: Dictionary = landscape_visibility_layer(lc)
+	var tex_idx: int = int(vis.get("tex", -1))
+	var ch: int = int(vis.get("channel", -1))
+	if tex_idx < 0 or ch < 0 or ch > 3:
+		return PackedByteArray()
+	if landscape_mask_mode() != "discard":
+		return PackedByteArray()
+	var wm_paths: Array = lc.get("weightmaps", []) as Array
+	var path: String = ""
+	if tex_idx < wm_paths.size():
+		path = str(wm_paths[tex_idx])
+	elif tex_idx == 0:
+		path = str(lc.get("weightmap", ""))
+	if path == "":
+		return PackedByteArray()
+	var img: Image = null
+	var tex: Texture2D = _load_tex(path)
+	if tex != null:
+		img = tex.get_image()
+	if img == null and FileAccess.file_exists(path):
+		img = Image.load_from_file(path)
+	if img == null:
+		return PackedByteArray()
+	var iw: int = img.get_width()
+	var ih: int = img.get_height()
+	# CR T9: compressed (VRAM) imports reject direct pixel reads; a zero
+	# sample would read as "not a hole" and keep authored holes collidable.
+	if img.is_compressed():
+		var dec: Image = img.duplicate() as Image
+		if dec == null or dec.decompress() != OK:
+			return PackedByteArray()
+		img = dec
+	if iw <= 0 or ih <= 0:
+		return PackedByteArray()
+	var grid := PackedByteArray()
+	grid.resize(stride * stride)
+	for vy: int in range(stride):
+		for vx: int in range(stride):
+			var px: int = clampi(int(round((float(vx) / float(quads)) * float(iw - 1))), 0, iw - 1)
+			var py: int = clampi(int(round((float(vy) / float(quads)) * float(ih - 1))), 0, ih - 1)
+			var c: Color = img.get_pixel(px, py)
+			var v: float = [c.r, c.g, c.b, c.a][ch]
+			grid[vy * stride + vx] = 1 if v > 0.5 else 0
+	return grid
+
+
 func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> void:
 	if not (lc_var is Dictionary):
 		return
@@ -9665,18 +10739,42 @@ func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> v
 			else:
 				var c: Color = img.get_pixel(px, py)
 				h16 = (c.r8 << 8) | c.g8
-			var h_val: float = ((float(h16) - 32768.0) / 128.0) * step_y
+			var h_val: float = ((float(h16) - 32_768.0) / 128.0) * step_y
 			heights[vy * stride + vx] = h_val
 
 	var faces: PackedVector3Array = PackedVector3Array()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# #437: the authored visibility mask gates BOTH the visual triangles and the
+	# collision faces. Before this, the shader discarded holes visually while
+	# `faces` still carried every quad into the ConcavePolygonShape3D, so an
+	# authored hole stayed a solid, walkable, grapple-attachable plane (the
+	# Guildhall courtyard slab at stair-top height).
+	var holes: PackedByteArray = _landscape_hole_grid(lc, quads, stride)
 	for qy: int in range(quads):
 		for qx: int in range(quads):
+			if not holes.is_empty():
+				# Any hole corner drops the quad: a triangle spanning a hole edge
+				# would otherwise still present a solid face over it.
+				if holes[qy * stride + qx] != 0 or holes[qy * stride + (qx + 1)] != 0 \
+						or holes[(qy + 1) * stride + qx] != 0 or holes[(qy + 1) * stride + (qx + 1)] != 0:
+					continue
 			var p00 := Vector3(float(qx) * step_x, heights[qy * stride + qx], float(qy) * step_z)
-			var p10 := Vector3(float(qx + 1) * step_x, heights[qy * stride + (qx + 1)], float(qy) * step_z)
-			var p01 := Vector3(float(qx) * step_x, heights[(qy + 1) * stride + qx], float(qy + 1) * step_z)
-			var p11 := Vector3(float(qx + 1) * step_x, heights[(qy + 1) * stride + (qx + 1)], float(qy + 1) * step_z)
+			var p10 := Vector3(
+				float(qx + 1) * step_x,
+				heights[qy * stride + (qx + 1)],
+				float(qy) * step_z,
+			)
+			var p01 := Vector3(
+				float(qx) * step_x,
+				heights[(qy + 1) * stride + qx],
+				float(qy + 1) * step_z,
+			)
+			var p11 := Vector3(
+				float(qx + 1) * step_x,
+				heights[(qy + 1) * stride + (qx + 1)],
+				float(qy + 1) * step_z,
+			)
 			var u00 := Vector2(float(qx) / float(quads), float(qy) / float(quads))
 			var u10 := Vector2(float(qx + 1) / float(quads), float(qy) / float(quads))
 			var u01 := Vector2(float(qx) / float(quads), float(qy + 1) / float(quads))
@@ -9686,14 +10784,24 @@ func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> v
 			# terrain (the startscreen street showed sky/fog through it).
 			# Emit the opposite winding so the top faces +Y and generate_normals
 			# produces up-facing normals.
-			st.set_uv(u00); st.add_vertex(p00)
-			st.set_uv(u10); st.add_vertex(p10)
-			st.set_uv(u11); st.add_vertex(p11)
-			st.set_uv(u00); st.add_vertex(p00)
-			st.set_uv(u11); st.add_vertex(p11)
-			st.set_uv(u01); st.add_vertex(p01)
-			faces.append(p00); faces.append(p10); faces.append(p11)
-			faces.append(p00); faces.append(p11); faces.append(p01)
+			st.set_uv(u00)
+			st.add_vertex(p00)
+			st.set_uv(u10)
+			st.add_vertex(p10)
+			st.set_uv(u11)
+			st.add_vertex(p11)
+			st.set_uv(u00)
+			st.add_vertex(p00)
+			st.set_uv(u11)
+			st.add_vertex(p11)
+			st.set_uv(u01)
+			st.add_vertex(p01)
+			faces.append(p00)
+			faces.append(p10)
+			faces.append(p11)
+			faces.append(p00)
+			faces.append(p11)
+			faces.append(p01)
 	st.generate_normals()
 	var arrays: Array = st.commit_to_arrays()
 	var arr_mesh := ArrayMesh.new()

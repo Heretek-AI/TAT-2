@@ -47,12 +47,10 @@ const MATERIALS_PATH := "res://data/generated/materials.json"
 const LEVEL_PATH := "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"
 const VINE_SHADER_PATH := "res://src/core/tat_vine_lock.gdshader"
 const VINE_MI_PATH := "/Game/Art/Effects/DoorWard/MI_DoorWard_OneSided_Green"
-
 const WARD_ID := "guildhall/Guildhall_Gameplay:BP_WardZone_Blocker_C_31"
 const SLOW_WARD_ID := "guildhall/Guildhall_Gameplay:BP_WardZone_Slow_C_1"
 const BEAM_ID := "guildhall/Guildhall_Gameplay:BP_Detector_LightBeam_C_117"
 const ALARM_ID := "guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongRange_Narrow_C_38"
-
 ## Authored values (from devices_runtime.json / materials.json).
 const AUTHORED_WARD_POS := Vector3(31.1979, 28.0, -41.9796)
 const AUTHORED_WARD_ZONE_M := Vector3(0.3, 3.93638, 1.6526434)
@@ -130,7 +128,11 @@ func _run() -> void:
 	var zone_ok: bool = absf(zone.x - AUTHORED_WARD_ZONE_M.x) < 0.001 \
 		and absf(zone.y - AUTHORED_WARD_ZONE_M.y) < 0.001 \
 		and absf(zone.z - AUTHORED_WARD_ZONE_M.z) < 0.001
-	_check(zone_ok, "ward zone is the authored (X, Z, Y) box 0.30 x 3.936 x 1.653 m", "ward zone=%s" % zone)
+	_check(
+		zone_ok,
+		"ward zone is the authored (X, Z, Y) box 0.30 x 3.936 x 1.653 m",
+		"ward zone=%s" % zone,
+	)
 	_check(str(ward.get("mode")) == "blocker" and not bool(ward.get("active")),
 		"ward is a blocker and starts inactive (WardInitiallyActive=false)",
 		"ward mode/active wrong")
@@ -150,7 +152,9 @@ func _run() -> void:
 				facet_ok = false
 				break
 			var mat: ShaderMaterial = mi.material_override as ShaderMaterial
-			if mat == null or mat.shader == null or mat.shader.resource_path != "res://src/core/tat_ward_shard.gdshader":
+			if (mat == null
+					or mat.shader == null
+					or mat.shader.resource_path != "res://src/core/tat_ward_shard.gdshader"):
 				facet_ok = false
 				break
 	_check(facet_ok, "every fallback shard is a tall faceted crystal with the shard material (no flat pane)",
@@ -164,7 +168,10 @@ func _run() -> void:
 	_check(absf(shard_emissive - 1.0) < 0.001, "ward emissive energy = authored MI_BlockerWard 1.0",
 		"ward emissive=%s" % shard_emissive)
 	var mats_doc: Dictionary = _load_json(MATERIALS_PATH)
-	var blocker_mat: Dictionary = mats_doc.get("/Game/Art/Gameplay/Wards/MI_BlockerWard", {}) as Dictionary
+	var blocker_mat: Dictionary = mats_doc.get(
+		"/Game/Art/Gameplay/Wards/MI_BlockerWard",
+		{},
+	) as Dictionary
 	var blocker_vecs: Dictionary = blocker_mat.get("vectors", {}) as Dictionary
 	var blocker_emissive: Array = blocker_vecs.get("EmissiveColor", []) as Array
 	var authored_emissive_ok: bool = blocker_emissive.size() >= 3 \
@@ -201,10 +208,18 @@ func _run() -> void:
 	blocked_layer = body.collision_layer if body != null else -1
 	_check(not bool(ward.get("active")) and bool(ward.get("shattered")) and blocked_layer == 0,
 		"shatter: ward inactive, blocker layer cleared",
-		"active=%s shattered=%s layer=%d" % [bool(ward.get("active")), bool(ward.get("shattered")), blocked_layer])
+		"active=%s shattered=%s layer=%d" % [
+			bool(ward.get("active")),
+			bool(ward.get("shattered")),
+			blocked_layer,
+		])
 	_check(not adopted_a.visible and not adopted_b.visible, "shatter: authored shards hidden",
 		"adopted shards visible after shatter")
-	_check(shattered_count[0] == 1, "shatter emits ward_shattered exactly once", "ward_shattered count=%d" % shattered_count[0])
+	_check(
+		shattered_count[0] == 1,
+		"shatter emits ward_shattered exactly once",
+		"ward_shattered count=%d" % shattered_count[0],
+	)
 
 	# ---- 3. Beam trip -> ward + vine (existing beam_triggered contract) ----
 	var vine: Node3D = vine_scr.new() as Node3D
@@ -248,7 +263,11 @@ func _run() -> void:
 		if cs != null and cs.shape is BoxShape3D:
 			var b: BoxShape3D = cs.shape as BoxShape3D
 			vine_box_ok = absf(b.size.x - 0.08) < 0.005 and absf(b.size.y - 3.36) < 0.01 and absf(b.size.z - 2.56) < 0.01
-	_check(vine_box_ok, "vine BlockerBox is the authored (4, 128, 168) cm half-extents, thin on local X (Godot Y/Z swap)", "vine blocker box wrong")
+	_check(
+		vine_box_ok,
+		"vine BlockerBox is the authored (4, 128, 168) cm half-extents, thin on local X (Godot Y/Z swap)",
+		"vine blocker box wrong",
+	)
 	_check(not bool(vine.get("active")) and vine_blocker != null and vine_blocker.collision_layer == 0,
 		"vine starts hidden and non-solid", "vine initial state wrong")
 
@@ -274,7 +293,11 @@ func _run() -> void:
 	beam.call("set_action_targets", [ward2, vine2])
 	beam.call("_fire")
 	await process_frame
-	_check(trip_count[0] == 1, "beam_triggered contract still fires once per trip", "beam_triggered count=%d" % trip_count[0])
+	_check(
+		trip_count[0] == 1,
+		"beam_triggered contract still fires once per trip",
+		"beam_triggered count=%d" % trip_count[0],
+	)
 	_check(bool(ward2.get("active")) and bool(vine2.get("active")),
 		"beam trip activates the ward and seals the green door ward (G5-03)",
 		"ward active=%s vine active=%s" % [bool(ward2.get("active")), bool(vine2.get("active"))])
@@ -328,7 +351,11 @@ func _run() -> void:
 			"offset=%.2f deg envelope=%.2f deg" % [rad_to_deg(offset), rad_to_deg(half_swivel)])
 		_check(spot_dir.distance_to(expected_dir) < 0.001,
 			"spot aims along the authored alarm-eye forward rotated by the swivel offset",
-			"spot dir=%s expected=%s offset=%.2f deg" % [spot_dir, expected_dir, rad_to_deg(offset)])
+			"spot dir=%s expected=%s offset=%.2f deg" % [
+				spot_dir,
+				expected_dir,
+				rad_to_deg(offset),
+			])
 		_check(absf(col.r - KF29_ALARM_COLOR.r) < 0.001 and absf(col.g - KF29_ALARM_COLOR.g) < 0.001 and absf(col.b - KF29_ALARM_COLOR.b) < 0.001,
 			"crimson colour = (1.0, 0.07, 0.05) [KF29 approximation]", "alarm colour=%s" % col)
 		_check(absf(spot.light_energy - KF29_ALARM_ENERGY) < 0.001,
@@ -384,7 +411,12 @@ func _run() -> void:
 		and un_ring == Color(0.96, 0.55, 0.20, 1.0) \
 		and jaw_ring == Color(0.92, 0.93, 0.98, 1.0),
 		"status icon raises jaw-trap (8 s ring) and the orange unconscious KF28 kind with no mesh viewport",
-		"status icon state=%s unconscious=%s rings=%s/%s" % [str(icon_state), str(un_state), str(jaw_ring), str(un_ring)])
+		"status icon state=%s unconscious=%s rings=%s/%s" % [
+			str(icon_state),
+			str(un_state),
+			str(jaw_ring),
+			str(un_ring),
+		])
 	icon.call("clear_icon")
 	_check(not bool((icon.call("state") as Dictionary).get("active", true)), "status icon clears",
 		"status icon did not clear")
@@ -415,7 +447,10 @@ func _run() -> void:
 		var eye_vm: Dictionary = ((eye_variants[eye_cls_v] as Dictionary).get("metric", {})) as Dictionary
 		if not is_equal_approx(float(eye_vm.get("pov_backward_m", -1.0)), AUTHORED_ALARM_POV_M):
 			eye_pov_all_ok = false
-			eye_pov_detail = "%s pov_backward_m=%s" % [str(eye_cls_v), str(eye_vm.get("pov_backward_m"))]
+			eye_pov_detail = "%s pov_backward_m=%s" % [
+				str(eye_cls_v),
+				str(eye_vm.get("pov_backward_m")),
+			]
 			break
 	_check(eye_pov_all_ok,
 		"all %d alarm_eye variants author pov_backward_m = 1.0 m (#123)" % eye_variants.size(),
@@ -468,7 +503,14 @@ func _run() -> void:
 	var level_root: Node3D = Node3D.new()
 	get_root().add_child(level_root)
 	var expected_shards: int = _count_ward_shards_in_level(LEVEL_PATH)
-	var load_res: Dictionary = await ll.call("load_sublevels_async", [LEVEL_PATH], level_root, null, 96, true)
+	var load_res: Dictionary = await ll.call(
+		"load_sublevels_async",
+		[LEVEL_PATH],
+		level_root,
+		null,
+		96,
+		true,
+	)
 	var ward_shards: Array = get_nodes_in_group("ward_shards")
 	var hidden_count: int = 0
 	for s_v: Variant in ward_shards:
@@ -476,7 +518,11 @@ func _run() -> void:
 			hidden_count += 1
 	_check(expected_shards > 0 and ward_shards.size() == expected_shards,
 		"Guildhall_Gameplay loads all %d authored SM_BlockerWard shard instances" % expected_shards,
-		"ward_shards group=%d expected=%d (load spawned=%d)" % [ward_shards.size(), expected_shards, int(load_res.get("ward_shard_spawned", -1))])
+		"ward_shards group=%d expected=%d (load spawned=%d)" % [
+			ward_shards.size(),
+			expected_shards,
+			int(load_res.get("ward_shard_spawned", -1)),
+		])
 	_check(hidden_count == ward_shards.size(),
 		"every authored ward shard starts hidden (no always-on ward)",
 		"hidden=%d/%d" % [hidden_count, ward_shards.size()])
@@ -486,8 +532,11 @@ func _run() -> void:
 	var spawned: int = int(layer.call("spawn_for_map", "guildhall", null, 1))
 	var total_shards: int = int(layer.get("ward_shards_total"))
 	var adopted_shards: int = int(layer.get("ward_shards_adopted"))
-	_check(spawned == 900 and int(layer.call("family_count", "ward_blocker")) == 36,
-		"device census unchanged: 900 devices (#367 dedup), 36 ward blockers",
+	# #42: one exact-duplicate turret record (BP_SecurityTurret_C_186, 0.05 m
+	# from _184, identical basis/class) is now deduped in device_layer:
+	# 900 authored records -> 899 spawned.
+	_check(spawned == 899 and int(layer.call("family_count", "ward_blocker")) == 36,
+		"device census: 899 devices (#367 vault + #42 turret dedup), 36 ward blockers",
 		"spawned=%d ward_blocker=%d" % [spawned, int(layer.call("family_count", "ward_blocker"))])
 	_check(total_shards == expected_shards and adopted_shards == total_shards,
 		"device layer pairs every loaded shard: %d/%d" % [adopted_shards, expected_shards],
@@ -568,7 +617,10 @@ func _run() -> void:
 			and absf(veil_color.a - AUTHORED_SLOW_VEIL.a) < 0.001,
 			"slow veil tint is authored MI_WardZone_Slow (1.0, 0.0746, 0.9817, 0.2), not the invented mauve",
 			"slow veil tint=%s" % veil_color)
-		var slow_mat: Dictionary = mats_doc.get("/Game/Art/Effects/WardZones/MI_WardZone_Slow", {}) as Dictionary
+		var slow_mat: Dictionary = mats_doc.get(
+			"/Game/Art/Effects/WardZones/MI_WardZone_Slow",
+			{},
+		) as Dictionary
 		var slow_vecs: Dictionary = slow_mat.get("vectors", {}) as Dictionary
 		var slow_authored: Array = slow_vecs.get("Color", []) as Array
 		var slow_row_ok: bool = slow_authored.size() >= 4 \
@@ -646,7 +698,15 @@ func _run() -> void:
 	var arcane_parent: Node3D = Node3D.new()
 	get_root().add_child(arcane_parent)
 	await process_frame
-	var arcane: Node3D = vfx.call("spawn_arcane_ward", arcane_parent, Vector3.ZERO, 0.0, 2.2, 2.6, 0.0) as Node3D
+	var arcane: Node3D = vfx.call(
+		"spawn_arcane_ward",
+		arcane_parent,
+		Vector3.ZERO,
+		0.0,
+		2.2,
+		2.6,
+		0.0,
+	) as Node3D
 	await process_frame
 	var arcane_veil: MeshInstance3D = null
 	if arcane != null:

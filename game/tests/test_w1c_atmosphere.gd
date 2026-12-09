@@ -56,7 +56,7 @@ func _run() -> void:
 	if LevelLoaderScript != null:
 		var ll: Node = LevelLoaderScript.new() as Node
 		root.add_child(ll)
-		ll.call("plan_light_selection", [], 160, "guildhall")
+		ll.call("plan_light_selection", [], 193, "guildhall")
 		ll.queue_free()
 	if env_ok:
 		var e2: Environment = we_gh.environment

@@ -31,7 +31,6 @@ const CONTRACT_INACTIVE: String = "Contract Inactive"
 const LOCATION_ART_MAP: Dictionary = {
 	"old_manor": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Maps/T_Map_OldManor.png",
 	"guildhall": "res://assets/ue/Raw/Art/UI/Shell/MapSplash_Guildhall.png",
-	"jaspering_hall": "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_1.png",
 	"thieves_den": "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_2.png",
 }
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
@@ -543,7 +542,12 @@ func _build_all() -> void:
 	top_hdr.add_child(underline)
 
 	_mode_sub_lbl = Label.new()
-	_mode_sub_lbl.text = UIStringsScript.st_template("ST_Screens","Screen.MissionLobby.Mode","Mode: {mode}",{ "mode": _loc("Solo") })
+	_mode_sub_lbl.text = UIStringsScript.st_template(
+		"ST_Screens",
+		"Screen.MissionLobby.Mode",
+		"Mode: {mode}",
+		{ "mode": _loc("Solo") },
+	)
 	_mode_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mode_sub_lbl.add_theme_font_size_override("font_size", 14)
 	_mode_sub_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
@@ -553,7 +557,12 @@ func _build_all() -> void:
 	top_hdr.add_child(_mode_sub_lbl)
 
 	_diff_sub_lbl = Label.new()
-	_diff_sub_lbl.text = UIStringsScript.st_template("ST_Screens","Screen.MissionLobby.Difficulty","Difficulty: {difficulty}",{ "difficulty": _loc("Novice") })
+	_diff_sub_lbl.text = UIStringsScript.st_template(
+		"ST_Screens",
+		"Screen.MissionLobby.Difficulty",
+		"Difficulty: {difficulty}",
+		{ "difficulty": _loc("Novice") },
+	)
 	_diff_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_diff_sub_lbl.add_theme_font_size_override("font_size", 14)
 	_diff_sub_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
@@ -568,7 +577,21 @@ func _build_all() -> void:
 	left.custom_minimum_size = Vector2(416, 0)
 	left.add_theme_constant_override("separation", 10)
 	left.mouse_filter = Control.MOUSE_FILTER_PASS
-	add_child(left)
+	# M3 #20: the three-card stack is taller than 720p (152px art + mission
+	# selector + contract body), so the CONTRACT card ran off the bottom edge
+	# and the heading hid behind the stack. Bound the stack to the viewport
+	# and scroll the cards instead of clipping them.
+	var left_scroll: ScrollContainer = ScrollContainer.new()
+	left_scroll.name = "PrepLeftCardsScroll"
+	left_scroll.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	left_scroll.position = Vector2(28, 34)
+	left_scroll.custom_minimum_size = Vector2(492, 0)
+	left_scroll.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(left_scroll)
+	left_scroll.add_child(left)
 	var loc_card: PanelContainer = _make_card(
 		UIStringsScript.loc("Location").to_upper(),
 		"",
@@ -734,6 +757,11 @@ func _ensure_stage_size() -> void:
 	offset_top = 0.0
 	offset_right = 0.0
 	offset_bottom = 0.0
+	# M3 #20: keep the left card stack's scroll viewport inside the window.
+	var left_scroll: Node = get_node_or_null("PrepLeftCardsScroll")
+	if left_scroll is Control:
+		var lc: Control = left_scroll as Control
+		lc.offset_bottom = -maxf(size.y - 34.0 - 12.0, 0.0)
 	if size.x < 32.0 or size.y < 32.0:
 		var want: Vector2 = get_viewport_rect().size
 		if want.x >= 32.0 and want.y >= 32.0:
@@ -1523,14 +1551,15 @@ func _location_info() -> Array:
 	if map_id == "old_manor":
 		return [
 			UIStringsScript.st_upper("ST_OldManor_map", "OldManor.MapName", "Elway Manor"),
-			UIStringsScript.st_text("ST_OldManor_map","OldManor.MapFlavorText",LOC_OLD_MANOR_DESC)]
+			UIStringsScript.st_text(
+				"ST_OldManor_map",
+				"OldManor.MapFlavorText",
+				LOC_OLD_MANOR_DESC,
+			)]
 	if map_id == "guildhall":
 		return [
 			UIStringsScript.st_upper("ST_MapTool", "Guildhall.MapName", "Constables' Guildhall"),
 			UIStringsScript.st_text("ST_MapTool", "Guildhall.MapFlavorText", LOC_GUILDHALL_DESC)]
-	if map_id == "jaspering_hall":
-		return [UIStringsScript.loc("JASPERING HALL"), ## PORT COPY (no authored row)
-			UIStringsScript.loc("A glittering jewelry house and private gallery in Kilcairn's merchant quarter, heavy with private security.")] ## PORT COPY (no authored row)
 
 
 	return [map_id.to_upper(), UIStringsScript.loc("A shadowed mark in Kilcairn, ripe for the taking.")] ## PORT COPY (no authored row)
@@ -1546,13 +1575,26 @@ func _refresh_mission_card() -> void:
 	# Authored heist titles (ST_Screens MissionLobby quest titles).
 	var titles: Array[String] = [
 		UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.VaultQuestTitle", "Vault Heist"),
-		UIStringsScript.st_text("ST_Screens","Screen.MissionLobby.SetQuestTitle","Item Collection Heist"),
-		UIStringsScript.st_text("ST_Screens","Screen.MissionLobby.GuildHall.LootTheRoomTitle","Cleanout Heist"),
+		UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.SetQuestTitle",
+			"Item Collection Heist",
+		),
+		UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.GuildHall.LootTheRoomTitle",
+			"Cleanout Heist",
+		),
 	]
 	_mission_title_lbl.text = titles[idx]
 	var minutes: int = _mission_minutes(idx, difficulty)
 	var desc: String = _mission_description(idx, minutes)
-	_mission_body.text = desc + "\n" + UIStringsScript.st_template("ST_Screens","Screen.MissionLobby.TimeLimit","Time Limit: {matchDurationInMinutes} minutes",{ "matchDurationInMinutes": minutes })
+	_mission_body.text = desc + "\n" + UIStringsScript.st_template(
+		"ST_Screens",
+		"Screen.MissionLobby.TimeLimit",
+		"Time Limit: {matchDurationInMinutes} minutes",
+		{ "matchDurationInMinutes": minutes },
+	)
 	if _mission_icon != null:
 		_mission_icon.texture = null
 		_mission_icon.visible = false
@@ -1570,7 +1612,12 @@ func _apply_selected_mission_row() -> void:
 	if desc.find("{MatchDurationInMinutes}") >= 0:
 		desc = desc.replace("{MatchDurationInMinutes}", str(minutes))
 	if minutes > 0:
-		_mission_body.text = desc + "\n" + UIStringsScript.st_template("ST_Screens","Screen.MissionLobby.TimeLimit","Time Limit: {matchDurationInMinutes} minutes",{ "matchDurationInMinutes": minutes })
+		_mission_body.text = desc + "\n" + UIStringsScript.st_template(
+			"ST_Screens",
+			"Screen.MissionLobby.TimeLimit",
+			"Time Limit: {matchDurationInMinutes} minutes",
+			{ "matchDurationInMinutes": minutes },
+		)
 	else:
 		_mission_body.text = desc + "\n" + UIStringsScript.loc("Time Limit: Unlimited") ## PORT COPY (no authored row)
 	if _mission_icon != null:
@@ -1620,7 +1667,11 @@ func _mission_description(mission_idx: int, minutes: int) -> String:
 	else:
 		key = "Screen.MissionLobby.GuildHall.LootTheRoomDescription"
 		fallback = "The Constables' Guildhall is full of confiscated treasures. Infiltrate the building and reacquire some of the riches they have just left lying around, then slip away before anyone notices."
-	return UIStringsScript.st_text("ST_Screens",key,fallback).replace("{MatchDurationInMinutes}", mins)
+	return UIStringsScript.st_text(
+		"ST_Screens",
+		key,
+		fallback,
+	).replace("{MatchDurationInMinutes}", mins)
 
 
 func _refresh_contract_card() -> void:
@@ -1643,11 +1694,11 @@ func _contract_info() -> Array:
 			side_body = str((side_v as Dictionary).get("description", ""))
 		return [_loc(CONTRACT_INACTIVE), side_body]
 	if contract_order <= 0:
-		return [_loc(CONTRACT_INACTIVE), UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.ContractWrongMap","Your active contract is not available for the currently selected map.")]
+		return [_loc(CONTRACT_INACTIVE), UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.ContractWrongMap", "Your active contract is not available for the currently selected map.")]
 	var disp: Dictionary = GameData.get_contract_display(contract_order)
 	var title_text: String = str(disp.get("title", ""))
 	if title_text == "":
-		return [_loc(CONTRACT_INACTIVE), UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.ContractWrongMap","Your active contract is not available for the currently selected map.")]
+		return [_loc(CONTRACT_INACTIVE), UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.ContractWrongMap", "Your active contract is not available for the currently selected map.")]
 	var quest_text: String = str(disp.get("quest_item", ""))
 	var loc_text: String = str(disp.get("location", ""))
 	# PORT COPY (no authored row): the port's own contract summary sentence.
@@ -1661,10 +1712,18 @@ func _contract_info() -> Array:
 
 func _refresh_controls() -> void:
 	if _mode_sub_lbl != null:
-		var mode_tmpl: String = UIStringsScript.st_text("ST_Screens","Screen.MissionLobby.Mode","Mode: {mode}")
+		var mode_tmpl: String = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.Mode",
+			"Mode: {mode}",
+		)
 		_mode_sub_lbl.text = mode_tmpl.replace("{mode}", mode)
 	if _diff_sub_lbl != null:
-		var diff_tmpl: String = UIStringsScript.st_text("ST_Screens","Screen.MissionLobby.Difficulty","Difficulty: {difficulty}")
+		var diff_tmpl: String = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.Difficulty",
+			"Difficulty: {difficulty}",
+		)
 		_diff_sub_lbl.text = diff_tmpl.replace("{difficulty}", _difficulty_label())
 	_refresh_countdown()
 	if _thief_name_lbl != null:
@@ -1685,7 +1744,11 @@ static func _back_key() -> String:
 func _refresh_ready_controls() -> void:
 	if _readiness_lbl != null:
 		_readiness_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.Lobby.Ready", "Ready")
-	var action: String = UIStringsScript.st_text("ST_Screens","Screen.Lobby.Unready","Unready") if _countdown_running \
+	var action: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.Lobby.Unready",
+		"Unready",
+	) if _countdown_running \
 		else UIStringsScript.st_text("ST_Screens", "Screen.Lobby.Ready", "Ready")
 	var upper: String = action.to_upper()
 	if _ready_btn != null:
@@ -1709,7 +1772,11 @@ func _refresh_countdown() -> void:
 ## One countdown render shared by the build-time initial label and the ticker, so
 ## the header never shows a hardcoded digit that differs from COUNTDOWN_SECONDS.
 func _countdown_text(seconds: int) -> String:
-	var tmpl: String = UIStringsScript.st_text("ST_Screens","Screen.MissionLobby.Countdown","Mission Starting in <Num>{number}</>...")
+	var tmpl: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.MissionLobby.Countdown",
+		"Mission Starting in <Num>{number}</>...",
+	)
 	tmpl = tmpl.replace("<Num>", "").replace("</>", "")
 	return tmpl.replace("{number}", str(seconds)).to_upper()
 

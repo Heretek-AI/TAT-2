@@ -539,7 +539,7 @@ func _initialize() -> void:
 		and int(gh_census.get("collision_shapes", 0)) > 0 \
 		and int(gh_census.get("periph_nodes", 0)) > 0 \
 		and int(gh_census.get("hero_shadows", -1)) == 6 \
-		and int(gh_census.get("light_budget", -1)) == 160 \
+		and int(gh_census.get("light_budget", -1)) == 193 \
 		and int(gh_src_totals.get("Guildhall_PeripheryA", 0)) > 0 \
 		and gh_src_sum_ok
 	var gh_draw_nodes: int = 0
@@ -854,7 +854,10 @@ func _initialize() -> void:
 	var w5_den_sky: Sky = w5_gh_wv.make_sky(w5_den_sky_preset, w5_hz_moon) if w5_gh_wv != null else null
 	var w5_den_sm: ShaderMaterial = w5_den_sky.sky_material as ShaderMaterial if w5_den_sky != null else null
 	var w5_den_hz: float = float(w5_den_sm.get_shader_parameter("horizon_haze")) if w5_den_sm != null and w5_den_sm.get_shader_parameter("horizon_haze") != null else -1.0
-	var w5_haze_ok: bool = is_equal_approx(w5_hz_strength, float(w5_gh_wv.OUTDOOR_HORIZON_HAZE)) and w5_hz_lum > 0.05 and w5_hz_lum < 0.30 and w5_den_hz == 0.0
+	# Swarm #67 v6: gloomy (overcast) horizon haze is 0.18 by KF057
+	# measurement; clear-sky rows keep OUTDOOR_HORIZON_HAZE (0.55).
+	var w5_hz_expect: float = 0.18 if w5_gh_wv.call("sky_is_overcast_night", w5_gh_preset) else float(w5_gh_wv.OUTDOOR_HORIZON_HAZE)
+	var w5_haze_ok: bool = is_equal_approx(w5_hz_strength, w5_hz_expect) and w5_hz_lum > 0.05 and w5_hz_lum < 0.30 and w5_den_hz == 0.0
 	if not w5_haze_ok:
 		printerr("FAIL: W5C horizon haze floor (outdoor=", w5_hz_strength, " lum=", w5_hz_lum, " den=", w5_den_hz, " expected outdoor ", w5_gh_wv.OUTDOOR_HORIZON_HAZE, " and den 0)")
 		fails += 1
@@ -6231,14 +6234,17 @@ func _initialize() -> void:
 		c65_ok = false
 	# (5) Contract title rebuild: Contract 3's table ships the typo key
 	# "Contract3.TItle", so the exact lookup misses and the port rebuilds from
-	# the authored QuestItem_Name; a table-less contract falls back to bare
-	# "Contract 1"; real authored titles are untouched.
+	# the authored QuestItem_Name; real authored titles are untouched.
+	# M10: contract 1's authored title is "A Simple Job" (ST_Tutorial
+	# Tut_Contract1_Title = producer title_text); the old bare-"Contract 1"
+	# fallback pin encoded the pre-#86 broken path and is superseded by the
+	# authored value (AGENTS rule 3; see NOTES M10).
 	var c65_c1: Dictionary = gd.call("get_contract_display", 1) as Dictionary
 	var c65_c2t: Dictionary = gd.call("get_contract_display", 2) as Dictionary
 	var c65_c3: Dictionary = gd.call("get_contract_display", 3) as Dictionary
 	var c65_c9: Dictionary = gd.call("get_contract_display", 9) as Dictionary
 	if str(c65_c3.get("title", "")) != "Contract 3 — Mary Elway's Papers" \
-			or str(c65_c1.get("title", "")) != "Contract 1" \
+			or str(c65_c1.get("title", "")) != "A Simple Job" \
 			or str(c65_c2t.get("title", "")) != "Into the Lion's Den" \
 			or str(c65_c9.get("title", "")) != "Missing":
 		printerr("FAIL: 65 title rebuild: c1='", c65_c1.get("title", ""), "' c2='", c65_c2t.get("title", ""), "' c3='", c65_c3.get("title", ""), "' c9='", c65_c9.get("title", ""), "'")
@@ -6316,8 +6322,10 @@ func _initialize() -> void:
 					var w3_rid: String = str((w3_rec_v2 as Dictionary).get("id", ""))
 					if not w3_rid.is_empty():
 						w3_rec_by_id[w3_rid] = w3_rec_v2
-		var w3_spawn_ok: bool = w3_spawn == 900 and w3_nodes.size() == 900 and w3_order.size() == 900
-		w3_spawn_ok = w3_spawn_ok and int(w3_layer.call("family_count", "turret")) == 229 and int(w3_layer.call("family_count", "pressure_plate")) == 162 and int(w3_layer.call("family_count", "light_beam")) == 134 and int(w3_layer.call("family_count", "ward_blocker")) == 36 and int(w3_layer.call("family_count", "ward_slow")) == 41
+		# M10 #42: one exact-duplicate Guildhall turret record is deduped
+		# (BP_SecurityTurret_C_186): 903 loaded -> 899 spawned (turret 228).
+		var w3_spawn_ok: bool = w3_spawn == 899 and w3_nodes.size() == 899 and w3_order.size() == 899
+		w3_spawn_ok = w3_spawn_ok and int(w3_layer.call("family_count", "turret")) == 228 and int(w3_layer.call("family_count", "pressure_plate")) == 162 and int(w3_layer.call("family_count", "light_beam")) == 134 and int(w3_layer.call("family_count", "ward_blocker")) == 36 and int(w3_layer.call("family_count", "ward_slow")) == 41
 		var w3_sample_lines: Array[String] = []
 		for w3_sid: String in w3_sample_ids:
 			var w3_rec: Dictionary = w3_rec_by_id.get(w3_sid, {}) as Dictionary
@@ -6334,7 +6342,7 @@ func _initialize() -> void:
 				w3_spawn_ok = false
 			w3_sample_lines.append("%s pos=%s scale=%.3f" % [w3_sid.get_file(), w3_node.global_position, w3_node.global_transform.basis.get_scale().x])
 		fails += _w3_check(w3_spawn_ok,
-			"70.1 spawn pass: Guildhall 900 devices (903 loaded #367 dedup -3 vault pairs), id-sorted, 5 authored transforms match (basis exact, scale 1.0); " + str(w3_sample_lines),
+			"70.1 spawn pass: Guildhall 899 devices (903 loaded, #367 vault dedup -3, #42 turret dedup -1), id-sorted, 5 authored transforms match (basis exact, scale 1.0); " + str(w3_sample_lines),
 			"70.1 spawn pass mismatch: count=%d nodes=%d order=%d lines=%s" % [w3_spawn, w3_nodes.size(), w3_order.size(), w3_sample_lines])
 
 		# Determinism: a second pass gives the identical id order.
@@ -6350,13 +6358,13 @@ func _initialize() -> void:
 					w3_det_ok = false
 					break
 		fails += _w3_check(w3_det_ok,
-			"70.2 determinism: two Guildhall spawn passes produce the identical 900-id order",
+			"70.2 determinism: two Guildhall spawn passes produce the identical 899-id order",
 			"70.2 determinism failed: n1=%d n2=%d" % [w3_order.size(), w3_order2.size()])
 		w3_layer2.queue_free()
 		await process_frame
-		var w3_group_ok: bool = get_nodes_in_group("devices").size() == 900 and get_nodes_in_group("device_detector").size() == 356 and get_nodes_in_group("device_action").size() == 506 and get_nodes_in_group("ward_zone").size() == 77 and get_nodes_in_group("power_source").size() == 38
+		var w3_group_ok: bool = get_nodes_in_group("devices").size() == 899 and get_nodes_in_group("device_detector").size() == 356 and get_nodes_in_group("device_action").size() == 505 and get_nodes_in_group("ward_zone").size() == 77 and get_nodes_in_group("power_source").size() == 38
 		fails += _w3_check(w3_group_ok,
-			"70.2b groups: devices=900, device_detector=356, device_action=506, ward_zone=77, power_source=38",
+			"70.2b groups: devices=899, device_detector=356, device_action=505, ward_zone=77, power_source=38",
 			"70.2b group census mismatch: devices=%d detector=%d action=%d ward=%d power=%d" % [get_nodes_in_group("devices").size(), get_nodes_in_group("device_detector").size(), get_nodes_in_group("device_action").size(), get_nodes_in_group("ward_zone").size(), get_nodes_in_group("power_source").size()])
 
 		# 70.3 beam: authored 7.748 m sample, capsule geometry, endpoints,
@@ -6516,8 +6524,9 @@ func _initialize() -> void:
 		w3_noise.queue_free()
 		await process_frame
 
-		# 70.5 power: Guildhall C_3 cuts its authored 328-device graph (321
-		# detectors), 30 s auto-reset restores it; breakable health 20.
+		# 70.5 power: Guildhall C_3 cuts its authored 328-device graph; the 204
+		# explicit require=true detectors go dark, 117 null-require stay on
+		# (H4-F1), 30 s auto-reset restores all; breakable health 20.
 		var w3_src: Node = w3_layer.call("get_device", "guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_3") as Node
 		var w3_power_ok: bool = w3_src != null and bool(w3_src.call("is_powered"))
 		var w3_power_lines: Array[String] = []
@@ -6541,7 +6550,11 @@ func _initialize() -> void:
 				if w3_c2 != null and w3_c2.has_method("can_trigger") and bool(w3_c2.call("can_trigger")):
 					w3_reenabled += 1
 			w3_power_lines.append("C_3 consumers=328 detectors_off=%d auto=%.0fs still_off=%.0f reenabled=%d" % [w3_off, w3_auto, 1.0 if w3_still_off else 0.0, w3_reenabled])
-			w3_power_ok = w3_power_ok and w3_off == 321 and w3_still_off and w3_back_on and w3_reenabled == 321
+			# H4-F1 Wave-3: only explicit require=true detectors go dark on a cut
+			# (90 light_beam + 114 pressure_plate = 204); the 117 null-require
+			# alarm/noise consumers stay triggerable. Census in
+			# test_devices_power_defaults.gd.
+			w3_power_ok = w3_power_ok and w3_off == 204 and w3_still_off and w3_back_on and w3_reenabled == 321
 		var w3_src_b_rec: Dictionary = w3_rec_by_id.get("guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_1", {}) as Dictionary
 		var w3_src_b: Node3D = w3_power_scr.new() as Node3D
 		root.add_child(w3_src_b)
@@ -6551,7 +6564,7 @@ func _initialize() -> void:
 		w3_break_ok = w3_break_ok and not bool(w3_src_b.call("is_powered")) and bool(w3_src_b.get("broken"))
 		w3_src_b.queue_free()
 		fails += _w3_check(w3_power_ok and w3_break_ok,
-			"70.5 power: C_3 disables its 321 authored detectors (328 linked devices; brief said 339, data has 328), 30 s auto-reset re-enables, breakable 20 toggles off; " + str(w3_power_lines),
+			"70.5 power: C_3 disables its 204 explicit-require detectors, 117 null-require stay on (H4-F1), 30 s auto-reset re-enables all 321, breakable 20 toggles off; " + str(w3_power_lines),
 			"70.5 power failed: %s break=%s" % [w3_power_lines, w3_break_ok])
 
 		# 70.6 turret: 12 m / +/-15 deg, 0.5 s Normal interval, 40 m/s
@@ -6580,18 +6593,20 @@ func _initialize() -> void:
 			var w3_lmo: Variant = (w3_lamp as MeshInstance3D).material_override
 			if w3_lmo is StandardMaterial3D:
 				w3_lamp_mat = w3_lmo as StandardMaterial3D
+		# Swarm #37: idle bulb = authored MI_TurretBulb amber 866F4A.
 		var w3_lamp_ok: bool = w3_lamp is MeshInstance3D and w3_lamp_mat != null \
-			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.82, 0.894, 1.0))
+			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.2396, 0.1596, 0.0692))
 		var w3_far_ok: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(12.1, 0.0, 0.0))))
 		var w3_near_ok: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.9, 0.0, 0.0))))
 		var w3_in_fov: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 2.8))))
 		var w3_out_fov: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 3.0))))
 		_w3_at(w3_t_player, Vector3(11.0, 0.0, 0.0))
 		w3_turret.call("tick", 0.01)
-		# The tracking tick must shift spot+lamp to the C1 ALERT_COLOR
-		# (0.95,0.14,0.14); this is the intentional alert shift, not a revert.
+		# Swarm #37: alert red is bulb-localized (KF051); the spot keeps the
+		# authored D1E4FF in every state. Tracking tick must keep spot
+		# D1E4FF and shift only the lamp to crimson.
 		var w3_alert_ok: bool = w3_spot is SpotLight3D \
-			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.95, 0.14, 0.14)) \
+			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.82, 0.894, 1.0)) \
 			and w3_lamp_mat != null \
 			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.95, 0.14, 0.14))
 		var w3_shots1: int = int(w3_turret.get("shots_fired"))
@@ -8177,7 +8192,7 @@ func _initialize() -> void:
 	# The Den UI probe is NOT here: it boots two full missions and lives in the
 	# final-gate group instead (build/qa/run_wave2_probes.sh, gate `wave2_probes`).
 	for w2_suite: Array in [
-		["128", "Wave2 turret stack/smoke: 229 authored heads, one per turret, no smoke plume", "res://tests/probe_pt_turrets.gd", "PT_TURRETS_SUMMARY: fails=0"],
+		["128", "Wave2 turret stack/smoke: 228 authored heads (229 records - #42 duplicate), one per turret, no smoke plume", "res://tests/probe_pt_turrets.gd", "PT_TURRETS_SUMMARY: fails=0"],
 		["129", "Wave2 turret track: visible head yaw, spotlight aim, authored muzzle VFX", "res://tests/test_w1b_turret_track.gd", "W1B_TURRET_TRACK_SUMMARY: fails=0"],
 		["130", "Wave2 zipwire release: detach, no velocity pin, crank presentation stopped", "res://tests/probe_zip_release.gd", "ZIP_RELEASE_PROBE fails=0"],
 		["131", "Wave2 stair collision: geometry-bearing resolve, no coalesced ceiling slab", "res://tests/probe_collision_ceiling.gd", "STAIR_COLLISION_PROBE fails=0"],
@@ -8189,7 +8204,7 @@ func _initialize() -> void:
 		["138", "Wave2 wire crank curve: authored CrankDuration levels + GRAPPLE_ARRIVE_DIST", "res://tests/probe_wire_crank_curve.gd", "WIRE_CRANK_CURVE SUMMARY: fails=0"],
 		["139", "Wave2 mantle: resolved clip non-empty, playing, move duration == clip length", "res://tests/probe_mantle_clips.gd", "MANTLE_PROBE checks="],
 		["140", "Wave2 ESC focus stamp: every ESC-closing screen stamps FocusNav", "res://tests/probe_esc_focus_stamp.gd", "ESC_FOCUS_STAMP_PROBE: PASS"],
-		["141", "Abilities batch 1: dash/dodge/jump-dodge/climb-down/heightened senses", "res://tests/probe_abilities_b1.gd", "PROBE_ABILITIES_B1 checks=13 fails=0"],
+		["141", "Abilities batch 1: dash/dodge/jump-dodge/climb-down/heightened senses", "res://tests/probe_abilities_b1.gd", "PROBE_ABILITIES_B1 checks=15 fails=0"],
 		["142", "Abilities batch 2: stagger/combat body-check + staggered variants", "res://tests/probe_abilities_b2.gd", "PROBE_ABILITIES_B2 checks=6 fails=0"],
 		["143", "Montages first increment: one combat montage wired end-to-end", "res://tests/probe_montages.gd", "PROBE_MONTAGES checks="],
 		["144", "Street night sky: gloomy overcast keeps indigo gradient + moon (issue #310)", "res://tests/probe_street_sky.gd", "STREET_SKY_PROBE: fails=0"],
@@ -8258,6 +8273,24 @@ func _initialize() -> void:
 		["208", "Wave2 fix B AI smoke/sap/KO/astral (D7/sight-hearing)", "res://tests/test_wave2_fix_b.gd", "WAVE2_FIX_B_SUMMARY: fails=0"],
 		["209", "Wave2 fix C turret/beam/goo/ward/weather honesty (D7/D13)", "res://tests/test_wave2_fix_c_turret_devices.gd", "WAVE2_FIX_C_SUMMARY: fails=0"],
 		["210", "Wave2 fix D clue modal + vault/map/postmatch strings", "res://tests/test_wave2_fix_d.gd", "WAVE2_LANE_D_SUMMARY: fails=0"],
+		["211", "Sprint Wave-3 Lane A carry gating H1-1 (bag does not block dash/dodge; prop does; 0.6/0.3 kept)", "res://tests/test_carry_gating.gd", "CARRY_GATING SUMMARY: fails=0"],
+		["212", "Sprint Wave-3 Lane A stairs headroom #254 (1.82 m clearance; 5 recorded QueryOnly intrusions pinned, Refs)", "res://tests/probe_stairs_headroom.gd", "STAIR_HEADROOM SUMMARY: fails=0"],
+		["213", "Sprint Wave-3 Lane B device power policy H4-F1 + foyer gap H2-1 + turret arc H2-2", "res://tests/test_devices_power_defaults.gd", "DEVICES_POWER_SUMMARY: fails=0"],
+		["214", "Sprint Wave-3 Lane C crank-gem repro #225 (amount pipeline faithful; not-reproduced verdict)", "res://tests/probe_crank_gem.gd", "CRANK_GEM_SUMMARY: fails=0"],
+		["215", "Sprint Wave-3 Lane D ability-gap probe #276 (4 invented tools bound to authored gear rows)", "res://tests/probe_abilities_gap.gd", "ABILITIES_GAP_SUMMARY: fails=0"],
+		["216", "Sprint Wave-3 serial endgame precedence H3-2 (KF13 > ladder > QG > PORT_DECISION 480 fallback)", "res://tests/test_endgame_precedence.gd", "ENDGAME_PRECEDENCE_SUMMARY: fails=0"],
+		["217", "#439 authored Blueprint timelines (66 classes / 85 records / 96 tracks / 261 keys) + GameData consumer", "res://tests/probe_timelines_439.gd", "TIMELINES_439_SUMMARY: fails=0"],
+		["218", "#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 122/170 records, 65 modifier rows) + GameData consumer", "res://tests/probe_abilities_440.gd", "ABILITIES_440_SUMMARY: fails=0"],
+		["219", "#441 UMG tree census + dispositions (225 layouts, 1,982 widgets) + 66 consumable layouts built by umg_layout_builder", "res://tests/probe_umg_441.gd", "UMG_441_SUMMARY: fails=0"],
+		["220", "#434 guard concurrency cap is a recorded PORT_DECISION (116 authored spawners, 113 eligible Novice, no authored cap)", "res://tests/probe_guard_cap_434.gd", "GUARD_CAP_434_SUMMARY: fails=0"],
+		["221", "#442 AI StateTree event bus: 3 of 17 authored tags emitted from real transitions (StimChange, ReactionRoleChange, ReactionEventEnd)", "res://tests/probe_ai_events_442.gd", "AI_EVENTS_442_SUMMARY: fails=0"],
+		["222", "#278 device timings read authored timelines (goo crank 1.0 s, vault slide 8.0 s) with fallbacks intact", "res://tests/probe_timeline_consumers_278.gd", "TIMELINE_CONSUMERS_278_SUMMARY: fails=0"],
+		["223", "#276 ability path reads GA/GE rows (Dash cooldown 10.0 s) and cites the authored Status.Carrying block", "res://tests/probe_ability_consumers_276.gd", "ABILITY_CONSUMERS_276_SUMMARY: fails=0"],
+		["224", "#447 EXPANSION input binding gated by ParityGovernance (ability / thiefsign slot refused in parity-only)", "res://tests/probe_expansion_binding_447.gd", "EXPANSION_BINDING_447_SUMMARY: fails=0"],
+		["225", "#445 PORT COPY strings routed through the tracked st_port table (59 keys / 66 sites, translations slot)", "res://tests/probe_port_copy_445.gd", "PORT_COPY_445_SUMMARY: fails=0"],
+		["226", "#437 landscape collision honours the authored visibility mask (holes emit no collider, solid ground still hits)", "res://tests/probe_landscape_collision_437.gd", "LANDSCAPE_COLLISION_SUMMARY: fails=0"],
+		["227", "#446 Niagara size precedence: authored SpriteSize/Scale beat the guessed band, band only when no user size", "res://tests/probe_niagara_size_446.gd", "NIAGARA_SIZE_446_SUMMARY: fails=0"],
+		["228", "#279 Niagara light kind honoured as one budgeted OmniLight3D per system (never budget-exempt, dormant systems stay dark)", "res://tests/probe_niagara_light_279.gd", "NIAGARA_LIGHT_279_SUMMARY: fails=0"],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

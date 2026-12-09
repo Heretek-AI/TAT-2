@@ -31,7 +31,6 @@ const RED_INSUFFICIENT: Color = Color(0.9, 0.4, 0.35)
 # cooked UE source in scope (was HARD_LIMIT 5.7). P2-1 pass adds the named
 # tokens above (PINK_*/GREEN_*/RED_INSUFFICIENT) and routes call sites;
 # never inline hex at call sites.
-
 const GOLD: Color = Color(0.95, 0.80, 0.45, 1.0)
 const GOLD_DIM: Color = Color(0.72, 0.55, 0.25, 1.0)
 const GOLD_DARK: Color = Color(0.38, 0.28, 0.12, 1.0)
@@ -62,7 +61,6 @@ const TOUCH_GLOW_IDLE: Color = Color(0.90, 0.78, 0.45, 0.35)
 const TOUCH_ICON_MODULATE: Color = Color(1.0, 1.0, 1.0, 0.85)
 const TOUCH_BADGE_FULL: Color = Color(1.0, 1.0, 1.0, 1.0)
 const TOUCH_BADGE_EMPTY: Color = Color(1.0, 1.0, 1.0, 0.35)
-
 const FONT_SANS_PATH: String = "res://assets/ue/fonts/Raleway-Regular.ttf"
 const FONT_ITALIC_PATH: String = "res://assets/ue/fonts/Raleway-Italic.ttf"
 const FONT_SERIF_PATH: String = "res://assets/ue/fonts/SourceSerifPro-Bold.ttf"
@@ -90,7 +88,6 @@ const FRAME_ORNATE_PATH: String = "res://assets/ue/Raw/Art/UI/Shell/Background/T
 const FRAME_PRIMARY_MARGINS: Vector4 = Vector4(0.2, 0.4, 0.2, 0.3)
 ## BP_BorderStyle_Frame_Ornate: 0.22 / 0.32 / 0.22 / 0.22.
 const FRAME_ORNATE_MARGINS: Vector4 = Vector4(0.22, 0.32, 0.22, 0.22)
-
 ## The port renders on a 1280x720 design canvas; the shipped UMG text styles are
 ## authored against 1920x1080. A faithful design-space size is therefore
 ## authored_px * 720/1080 = 2/3 (RE-L-19 measured the port at ~47 % because no
@@ -106,7 +103,6 @@ const PX_TYPEWRITER: int = 28    # authored 42
 const PX_MAP_HAND: int = 19      # authored 28
 const PX_SESSION: int = 16       # authored 24
 const PX_TINY: int = 9           # authored 14
-
 ## Shipped CJK faces used as fallbacks for the Latin display fonts so the
 ## ja/zh-Hans/zh-Hant locales render rather than showing tofu. Korean is not
 ## shipped in the extract (no folder), so it is deliberately absent.
@@ -196,7 +192,11 @@ static func font_size_px(authored_px: float) -> int:
 ## margins come from the authored fractional Box margins; they are clamped per
 ## axis so a small widget never gets margins larger than its own rect (that is
 ## the other half of the "corrupted ribbon" failure), but they are never zero.
-static func add_authored_frame(panel: PanelContainer, ornate: bool = true, anchor: int = 0) -> NinePatchRect:
+static func add_authored_frame(
+	panel: PanelContainer,
+	ornate: bool = true,
+	anchor: int = 0,
+) -> NinePatchRect:
 	if panel == null:
 		return null
 	var path: String = FRAME_ORNATE_PATH if ornate else FRAME_PRIMARY_PATH
@@ -254,7 +254,11 @@ static func authored_frame_margins(ornate: bool = true) -> Vector4:
 	return FRAME_ORNATE_MARGINS if ornate else FRAME_PRIMARY_MARGINS
 
 
-static func panel_style(border_width: int = 2, radius: int = 8, bg: Color = PANEL_BG) -> StyleBoxFlat:
+static func panel_style(
+	border_width: int = 2,
+	radius: int = 8,
+	bg: Color = PANEL_BG,
+) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = bg
 	style.border_color = TEAL_BORDER
@@ -266,7 +270,12 @@ static func panel_style(border_width: int = 2, radius: int = 8, bg: Color = PANE
 	return style
 
 
-static func teal_panel_style(border_width: int = 2, radius: int = 6, bg: Color = TEAL_PANEL_BG, margin: int = 18) -> StyleBoxFlat:
+static func teal_panel_style(
+	border_width: int = 2,
+	radius: int = 6,
+	bg: Color = TEAL_PANEL_BG,
+	margin: int = 18,
+) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = bg
 	style.border_color = TEAL_BORDER
@@ -278,7 +287,12 @@ static func teal_panel_style(border_width: int = 2, radius: int = 6, bg: Color =
 	return style
 
 
-static func teal_card_style(border_width: int = 1, radius: int = 4, bg: Color = TEAL_CARD_BG, margin: int = 14) -> StyleBoxFlat:
+static func teal_card_style(
+	border_width: int = 1,
+	radius: int = 4,
+	bg: Color = TEAL_CARD_BG,
+	margin: int = 14,
+) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = bg
 	style.border_color = TEAL_BORDER
@@ -326,7 +340,7 @@ static func group_card(title_text: String) -> Dictionary:
 	hdr.add_theme_color_override("font_color", TEAL_ACCENT)
 	vb.add_child(hdr)
 	vb.add_child(teal_divider(0.45))
-	return {"card": card, "vbox": vb}
+	return { "card": card, "vbox": vb }
 
 
 static func style_button(btn: Button, primary: bool = false) -> void:
@@ -364,7 +378,11 @@ static func _apply_focus_style(control: Control, radius: int = 4, margin: int = 
 	control.add_theme_color_override("font_focus_color", GOLD)
 
 
-static func style_teal_button(btn: Button, primary: bool = false, font_size: int = PX_MENU_BUTTON) -> void:
+static func style_teal_button(
+	btn: Button,
+	primary: bool = false,
+	font_size: int = PX_MENU_BUTTON,
+) -> void:
 	if btn == null:
 		return
 	btn.focus_mode = Control.FOCUS_ALL
@@ -505,7 +523,12 @@ static func teal_divider(alpha: float = 0.45) -> Control:
 			tr.stretch_mode = TextureRect.STRETCH_SCALE
 			tr.custom_minimum_size = Vector2(0, 6)
 			tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tr.modulate = Color(TEAL_ACCENT.r, TEAL_ACCENT.g, TEAL_ACCENT.b, clampf(alpha * 1.4, 0.0, 0.85))
+			tr.modulate = Color(
+				TEAL_ACCENT.r,
+				TEAL_ACCENT.g,
+				TEAL_ACCENT.b,
+				clampf(alpha * 1.4, 0.0, 0.85),
+			)
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			return tr
 	var line: ColorRect = ColorRect.new()
@@ -579,7 +602,11 @@ static func add_filigree(panel: PanelContainer, inset: float = 5.0, arm: float =
 	return add_teal_filigree(panel, inset, arm)
 
 
-static func add_teal_filigree(panel: PanelContainer, inset: float = 4.0, arm: float = 22.0) -> Control:
+static func add_teal_filigree(
+	panel: PanelContainer,
+	inset: float = 4.0,
+	arm: float = 22.0,
+) -> Control:
 	var overlay: Control = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -616,13 +643,19 @@ static func add_teal_filigree(panel: PanelContainer, inset: float = 4.0, arm: fl
 		h_arm.color = Color(TEAL_ACCENT.r, TEAL_ACCENT.g, TEAL_ACCENT.b, 0.88)
 		h_arm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h_arm.size = Vector2(arm, 2.0)
-		h_arm.position = Vector2(-arm if (i == 1 or i == 3) else 0.0, -2.0 if (i == 2 or i == 3) else 0.0)
+		h_arm.position = Vector2(
+			-arm if (i == 1 or i == 3) else 0.0,
+			-2.0 if (i == 2 or i == 3) else 0.0,
+		)
 		corner.add_child(h_arm)
 		var v_arm: ColorRect = ColorRect.new()
 		v_arm.color = Color(TEAL_ACCENT.r, TEAL_ACCENT.g, TEAL_ACCENT.b, 0.88)
 		v_arm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v_arm.size = Vector2(2.0, arm)
-		v_arm.position = Vector2(-2.0 if (i == 1 or i == 3) else 0.0, -arm if (i == 2 or i == 3) else 0.0)
+		v_arm.position = Vector2(
+			-2.0 if (i == 1 or i == 3) else 0.0,
+			-arm if (i == 2 or i == 3) else 0.0,
+		)
 		corner.add_child(v_arm)
 		overlay.add_child(corner)
 	# Small center-top diamond flourish.
@@ -641,7 +674,12 @@ static func add_teal_filigree(panel: PanelContainer, inset: float = 4.0, arm: fl
 	return overlay
 
 
-static func make_modal(parent: CanvasLayer, min_size: Vector2, title_text: String, subtitle: String = "") -> Dictionary:
+static func make_modal(
+	parent: CanvasLayer,
+	min_size: Vector2,
+	title_text: String,
+	subtitle: String = "",
+) -> Dictionary:
 	var root: Control = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(root)
@@ -653,7 +691,24 @@ static func make_modal(parent: CanvasLayer, min_size: Vector2, title_text: Strin
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = min_size
+	# M3 #3/#18: CenterContainer sizes the panel to its minimum, so a min_size
+	# taller than the viewport pushed the panel past both edges (the settings
+	# REVERT/APPLY row cut off at 720p, credits modal off-screen). Cap the
+	# minimum to the live viewport minus a margin and make the panel itself
+	# shrink/expand to fit; callers scroll their interior. The cap is
+	# re-applied when the window resizes while the modal is open.
+	var vp_size: Vector2 = Vector2(1280, 720)
+	if parent.get_viewport() != null:
+		var live: Vector2 = parent.get_viewport().get_visible_rect().size
+		if live.x > 0 and live.y > 0:
+			vp_size = live
+	var capped_min: Vector2 = Vector2(
+		minf(maxf(min_size.x, 0.0), maxf(vp_size.x - 48.0, 0.0)),
+		minf(maxf(min_size.y, 0.0), maxf(vp_size.y - 48.0, 0.0)),
+	)
+	panel.custom_minimum_size = capped_min
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	panel.add_theme_stylebox_override("panel", teal_panel_style())
 	center.add_child(panel)
 	add_authored_frame(panel, true, 0)
@@ -684,6 +739,24 @@ static func make_modal(parent: CanvasLayer, min_size: Vector2, title_text: Strin
 		sub.add_theme_color_override("font_color", TEAL_MUTED)
 		vbox.add_child(sub)
 	vbox.add_child(teal_divider())
+	# M3 #3/#18: keep the modal inside the viewport on resize. The original
+	# min_size is closed over; the live cap only ever shrinks it.
+	var orig_min: Vector2 = min_size
+	var apply_cap := func() -> void:
+		if not is_instance_valid(panel):
+			return
+		var pv: Vector2 = vp_size
+		if parent.get_viewport() != null:
+			var live2: Vector2 = parent.get_viewport().get_visible_rect().size
+			if live2.x > 0 and live2.y > 0:
+				pv = live2
+		panel.custom_minimum_size = Vector2(
+			minf(maxf(orig_min.x, 0.0), maxf(pv.x - 48.0, 0.0)),
+			minf(maxf(orig_min.y, 0.0), maxf(pv.y - 48.0, 0.0)),
+		)
+	if (parent.get_viewport() != null
+			and not parent.get_viewport().size_changed.is_connected(apply_cap)):
+		parent.get_viewport().size_changed.connect(apply_cap)
 	var out: Dictionary = {
 		"root": root,
 		"dim": dim,

@@ -32,13 +32,6 @@ var fails: int = 0
 var checks: int = 0
 
 
-class ToastMock extends Node:
-	var toasts: Array[String] = []
-
-	func show_toast(text: String) -> void:
-		toasts.append(text)
-
-
 func _check(cond: bool, msg: String) -> void:
 	checks += 1
 	if cond:
@@ -213,7 +206,10 @@ func _run() -> void:
 		_check(gp.to_upper().find("MUSIC") < 0, "gramophone prompt has no MUSIC noun (got=%s)" % gp)
 		gramo.set("playing", true)
 		var gp_off: String = str(gramo.call("get_interact_prompt"))
-		_check(gp_off.to_upper().find("TURN OFF") >= 0, "gramophone prompt flips to TURN OFF (got=%s)" % gp_off)
+		_check(
+			gp_off.to_upper().find("TURN OFF") >= 0,
+			"gramophone prompt flips to TURN OFF (got=%s)" % gp_off,
+		)
 		gramo.free()
 	if map_table != null:
 		var mp: String = str(map_table.call("get_interact_prompt"))
@@ -252,20 +248,22 @@ func _run() -> void:
 		_check(pad_text != kb_text,
 			"crank glyph follows the device (kb=%s pad=%s)" % [kb_text, pad_text])
 		InputGlyphs.set_device("kb")
-		# --- 7b. PR #350: prompt labels take the row's leftover width. -------
-		# A wrapping label with no size flags keeps only its minimum width, so
-		# a short prompt can wrap mid-word into a narrow column and grow the
-		# row. EXPAND_FILL hands each label the 380 px row's leftover width:
-		# authored prompts hold one line, long invented strings wrap inside
-		# the row. This pins allocated size, not just wrap flags.
-		_check(primary.size_flags_horizontal == Control.SIZE_EXPAND_FILL,
-			"primary prompt takes the row leftover width")
-		_check(secondary.size_flags_horizontal == Control.SIZE_EXPAND_FILL,
-			"secondary prompt takes the row leftover width")
-		_check(primary.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER,
-			"primary prompt text stays centered in the allocated width")
-		_check(secondary.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER,
-			"secondary prompt text stays centered in the allocated width")
+		# --- 7b. PR #350 / M4 #7: prompt labels shrink-wrap (UE PromptHorzBox).
+		# UE BPUI_Hud_InteractPromptLine PromptHorzBox: keycap slots padding
+		# 5 px/side, text slot Fill — the group shrink-wraps, no fixed 380 px
+		# row allocation. The old EXPAND_FILL + centered-text pin put a short
+		# prompt's text ~160-230 px from the keycap (A1 00:47/00:52/00:55/
+		# 02:05; NOTES M4). SHRINK_CENTER + LEFT keeps the same no-wrap/no-clip
+		# intent: authored prompts hold one line, long invented strings wrap
+		# inside the row (row extent unchanged). This pins allocated size.
+		_check(primary.size_flags_horizontal == Control.SIZE_SHRINK_CENTER,
+			"primary prompt shrink-wraps with the keycap (UE PromptHorzBox)")
+		_check(secondary.size_flags_horizontal == Control.SIZE_SHRINK_CENTER,
+			"secondary prompt shrink-wraps with the keycap (UE PromptHorzBox)")
+		_check(primary.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT,
+			"primary prompt text hugs the keycap (UE PromptHorzBox)")
+		_check(secondary.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT,
+			"secondary prompt text hugs the keycap (UE PromptHorzBox)")
 		hud.call("_set_prompt", "[F] OPEN")
 		hud.call("_set_secondary_prompt", "[F] [HOLD] TAKEDOWN")
 		await process_frame
@@ -293,7 +291,10 @@ func _run() -> void:
 		hud.call("_set_secondary_prompt", "")
 		var downed: Label = hud.get("downed_lbl") as Label
 		hud.call("set_downed_display", true, 7.0)
-		_check(downed != null and not downed.visible, "respawn readout hidden above 5 s (M21 KF053-055)")
+		_check(
+			downed != null and not downed.visible,
+			"respawn readout hidden above 5 s (M21 KF053-055)",
+		)
 		hud.call("set_downed_display", true, 2.5)
 		_check(downed.visible and downed.text.find("0:03") >= 0,
 			"respawn readout shows 0:03 in-window (got=%s)" % downed.text)
@@ -337,3 +338,10 @@ func _run() -> void:
 	else:
 		print("W5_INTERACT_MISSIONS_UI_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(0 if fails == 0 else 1)
+
+
+class ToastMock extends Node:
+	var toasts: Array[String] = []
+
+	func show_toast(text: String) -> void:
+		toasts.append(text)

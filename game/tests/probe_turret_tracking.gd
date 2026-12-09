@@ -40,21 +40,16 @@ const DEVICES_JSON := "res://data/generated/gameplay/devices_runtime.json"
 const TURRET_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1"
 const SWEEP_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1"
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
+# Swarm #37: idle bulb = authored MI_TurretBulb EmissiveTint 866F4A (amber),
+# not the spot's cool D1E4FF.
+const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
 const SPOTTED_COLOR := Color(0.95, 0.14, 0.14) # SecurityTurret.ALERT_COLOR (#337)
 
 var _fails: int = 0
 var _checks: int = 0
 var _last: String = ""
-
 var _turret_script: GDScript = null
 var _level_loader_script: GDScript = null
-
-
-class TrackMockPlayer:
-	extends CharacterBody3D
-
-	func body_height_m() -> float:
-		return 1.78
 
 
 func _init() -> void:
@@ -143,11 +138,11 @@ func _run() -> void:
 			and is_equal_approx(s.spot_range, 11.0)
 			and is_equal_approx(s.light_energy, 15.0)
 			and s.light_color.is_equal_approx(SPOT_COLOR)
-			and not s.shadow_enabled
+			and s.shadow_enabled
 		)
 	_check(
 		spot_params_ok,
-		"spot authored 36deg/11m/D1E4FF/energy15 unshadowed params=%s" % str(spot_params_ok)
+		"spot authored 36deg/11m/D1E4FF/energy15 shadowed params=%s" % str(spot_params_ok)
 	)
 
 	# 3. Idle lamp = authored camera hue.
@@ -161,10 +156,20 @@ func _run() -> void:
 		(
 			lamp is MeshInstance3D
 			and lamp_mat != null
-			and lamp_mat.albedo_color.is_equal_approx(SPOT_COLOR)
+			and lamp_mat.albedo_color.is_equal_approx(LAMP_IDLE_COLOR)
 		),
-		"lamp idle D1E4FF lamp=%s" % str(lamp != null)
+		"lamp idle authored amber 866F4A lamp=%s" % str(lamp != null)
 	)
+	# Swarm #41: authored TURN OFF interact (prompt follows is_on state).
+	var turnoff_ok: bool = turret.has_method("interact") and turret.has_method("get_interact_prompt")
+	if turnoff_ok:
+		var prompt_on: String = str(turret.call("get_interact_prompt"))
+		turret.call("interact", null)
+		var off_ok: bool = turret.get("is_on") == false
+		var prompt_off: String = str(turret.call("get_interact_prompt"))
+		turret.call("interact", null)
+		turnoff_ok = off_ok and prompt_on.find("TURN OFF") >= 0 and prompt_off.find("TURN ON") >= 0 and turret.get("is_on") == true
+	_check(turnoff_ok, "turret TURN OFF/ON interact toggles with authored prompts ok=%s" % str(turnoff_ok))
 
 	# 4. Dead-ahead acquisition fires and writes yaw ~0.
 	_at(player, Vector3(6.0, 0.0, 0.0))
@@ -199,6 +204,25 @@ func _run() -> void:
 	_check(
 		alarm_ok and lamp_spotted_ok,
 		"alarm raised=%s lamp spotted=%s" % [str(alarm_ok), str(lamp_spotted_ok)]
+	)
+
+	# #36/#38: aiming at a depressed close target pitches ONLY the head
+	# pivot; the device node rotation.z stays 0 (base stays vertical).
+	# Drive the aim seam directly: acquisition FOV would (correctly) reject a
+	# 55 deg-depressed first sighting, but tracked targets reach this pitch
+	# as they close in (the #36 video geometry).
+	turret.call("_aim_at", (turret as Node3D).global_position + Vector3(1.2, -1.7, 0.0))
+	var pivot: Node = turret.get_node_or_null("HeadPivot")
+	var pitch_ok: bool = pivot != null
+	if pitch_ok:
+		var pz: float = (pivot as Node3D).rotation.z
+		pitch_ok = absf((turret as Node3D).rotation.z) < 0.001 and pz < -0.05 and pz >= -0.80
+	_check(
+		pitch_ok,
+		"head-pivot pitch only node_z=%.3f pivot_z=%.3f" % [
+			(turret as Node3D).rotation.z,
+			(pivot as Node3D).rotation.z if pivot != null else 999.0,
+		]
 	)
 
 	# 8-9. Projectile: authored shaft mesh + override material on every
@@ -295,3 +319,10 @@ func _run() -> void:
 	print("TURRET_TRACKING_SUMMARY: fails=%d passed=%d" % [_fails, _checks - _fails])
 	await process_frame
 	quit(0 if _fails == 0 else 1)
+
+
+class TrackMockPlayer:
+	extends CharacterBody3D
+
+	func body_height_m() -> float:
+		return 1.78

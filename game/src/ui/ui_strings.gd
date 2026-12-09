@@ -48,9 +48,72 @@ static func raw(table_name: String, key: String, fallback: String = "") -> Strin
 
 ## Locale translation of an authored source string (English when no locale is
 ## active or the locale lacks the row). Never returns a GUID (localization.gd).
+## #445: PORT COPY routing. Every user-visible literal the shipped StringTables
+## do not carry is listed in this tracked expansion table (key -> text +
+## optional per-locale translations). `t()` consults it first, so those strings
+## become translatable without touching game/src, and a translator can override
+## any of them by editing one JSON file.
+const PORT_TABLE_PATH: String = "res://data/expansion/st_port.json"
+static var _port_by_text: Dictionary = {}
+static var _port_loaded: bool = false
+
+
+static func _port_ensure() -> void:
+	if _port_loaded:
+		return
+	_port_loaded = true
+	if not FileAccess.file_exists(PORT_TABLE_PATH):
+		return
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(PORT_TABLE_PATH))
+	if not (doc is Dictionary):
+		return
+	var strings_v: Variant = (doc as Dictionary).get("strings", null)
+	if not (strings_v is Dictionary):
+		return
+	for key_v: Variant in (strings_v as Dictionary).keys():
+		var entry_v: Variant = (strings_v as Dictionary)[key_v]
+		if not (entry_v is Dictionary):
+			continue
+		var entry: Dictionary = entry_v as Dictionary
+		var text: String = str(entry.get("text", ""))
+		if text != "" and not _port_by_text.has(text):
+			_port_by_text[text] = entry
+
+
+## Locale-specific override for a routed PORT COPY literal, or "" when the table
+## has no translation for the active language.
+static func _port_translation(source: String) -> String:
+	_port_ensure()
+	var entry_v: Variant = _port_by_text.get(source, null)
+	if not (entry_v is Dictionary):
+		return ""
+	var tr_v: Variant = (entry_v as Dictionary).get("translations", null)
+	if not (tr_v is Dictionary):
+		return ""
+	var lang: String = ""
+	var loop0: MainLoop = Engine.get_main_loop()
+	if loop0 is SceneTree:
+		var loc0: Node = (loop0 as SceneTree).root.get_node_or_null("Loc")
+		if loc0 != null and loc0.has_method("current_locale"):
+			lang = str(loc0.call("current_locale"))
+	if lang == "":
+		lang = OS.get_locale()
+	return str((tr_v as Dictionary).get(lang, ""))
+
+
+## True when this literal is tracked as PORT COPY (probe/audit surface).
+static func is_port_copy(source: String) -> bool:
+	_port_ensure()
+	return _port_by_text.has(source)
+
+
 static func t(source: String) -> String:
 	if source.is_empty():
 		return source
+	# #445: routed PORT COPY strings resolve through the tracked table first.
+	var override: String = _port_translation(source)
+	if override != "":
+		return override
 	var loop: MainLoop = Engine.get_main_loop()
 	if not (loop is SceneTree):
 		return source

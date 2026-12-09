@@ -28,24 +28,30 @@ uniform float pulse_speed : hint_range(0.0, 8.0) = 2.4;
 uniform float pulse_amount : hint_range(0.0, 1.0) = 0.35;
 // Single global additive HDR lift so authored linear colours survive the tonemap.
 uniform float hdr_gain : hint_range(0.5, 4.0) = 2.0;
+// CR T23: authored mesh renderers keep their full instance transform; only
+// QuadMesh sprite fallbacks take the camera-facing billboard path.
+uniform bool use_billboard = true;
 
 varying float phase;
 varying vec4 inst_tint;
 
 void vertex() {
-	// Authored per-instance XY scale is carried by the instance basis; read it
-	// before the camera-facing basis replaces it.
-	vec2 inst_scale = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
-	// Godot 4 has no `billboard` render mode: build the camera-facing basis
-	// while keeping the instance translation from MODEL_MATRIX.
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
-		INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]
-	);
-	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
 	phase = float(INSTANCE_ID) * 0.6180339;
 	inst_tint = INSTANCE_CUSTOM;
 	float pulse = 1.0 + pulse_amount * sin(TIME * pulse_speed + phase * 6.28318);
-	VERTEX.xy *= base_size * inst_scale * pulse;
+	if (use_billboard) {
+		// Authored per-instance XY scale is carried by the instance basis; read
+		// it before the camera-facing basis replaces it.
+		vec2 inst_scale = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
+		// Godot 4 has no `billboard` render mode: build the camera-facing basis
+		// while keeping the instance translation from MODEL_MATRIX.
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+			INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]
+		);
+		MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+		VERTEX.xy *= base_size * inst_scale * pulse;
+	}
+	// else: authored mesh path — keep MODEL_MATRIX (rotation + full XYZ scale).
 }
 
 void fragment() {

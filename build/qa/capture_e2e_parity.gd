@@ -589,6 +589,43 @@ func _run() -> void:
 		s10_missing.append("stealth_ball_not_centered")
 	await _capture_shot("S10", "parity_guildhall_macneish_ssr.png", s10_missing, "MacNeish Jeweller neon + wet cobblestone SSR")
 
+	# S10b/c/d (#284): clean, HUD-free room shots so the reference score is
+	# scene lighting rather than UI. Each poses the player at an authored anchor
+	# and hides the HUD for the frame; the HUD visibility is restored after.
+	var hud_was_visible: bool = false
+	if gh_hud is CanvasLayer:
+		hud_was_visible = (gh_hud as CanvasLayer).visible
+		(gh_hud as CanvasLayer).visible = false
+	# S10b: Guildhall foyer at the authored ward anchor (KF074).
+	if gh_player != null:
+		var foyer_pos: Vector3 = _snap_pos_to_floor(gh, Vector3(30.70, 28.0, -47.1))
+		gh_player.global_position = foyer_pos
+		_aim_player_at(gh_player, Vector3(30.70, 29.2, -58.0))
+	await _wait_frames(12)
+	await _capture_shot("S10b", "parity_guildhall_foyer.png", [] as Array[String], "Guildhall foyer ward door (KF074 pose)")
+	# S10c: clean street shot at the S10 anchor without HUD (KF046).
+	if gh_player != null:
+		gh_player.global_position = _snap_pos_to_floor(gh, Vector3(-76.5, 19.2, 24.5))
+		_aim_player_at(gh_player, Vector3(-92.0, 22.8, 12.0))
+	await _wait_frames(12)
+	await _capture_shot("S10c", "parity_guildhall_street_clean.png", [] as Array[String], "MacNeish street clean (KF046 pose)")
+	# S10d: safe-room centre from the mission controller's own anchor (KF034).
+	var safe_missing: Array[String] = []
+	if gh != null and gh.has_method("_safe_room_center"):
+		var safe_pos_v: Variant = gh.call("_safe_room_center")
+		if safe_pos_v is Vector3 and gh_player != null:
+			var safe_pos: Vector3 = _snap_pos_to_floor(gh, safe_pos_v as Vector3)
+			gh_player.global_position = safe_pos + Vector3(0.0, 0.0, 3.0)
+			_aim_player_at(gh_player, safe_pos + Vector3(0.0, 1.4, -6.0))
+		else:
+			safe_missing.append("safe_room_center_unavailable")
+	else:
+		safe_missing.append("mission_safe_room_center_missing")
+	await _wait_frames(12)
+	await _capture_shot("S10d", "parity_safe_room.png", safe_missing, "safe room (KF034 pose)")
+	if gh_hud is CanvasLayer:
+		(gh_hud as CanvasLayer).visible = hud_was_visible
+
 	# S11: 1P Zipwire + Crank + Damaged HealthBar + Bilateral SoundWaves
 	if gh_player != null:
 		if gh_player.has_method("take_damage"):
@@ -632,6 +669,12 @@ func _run() -> void:
 		gh_player.global_position = _snap_pos_to_floor(gh, Vector3(-76.5, 19.2, 24.5))
 		_aim_player_at(gh_player, Vector3(-86.0, 20.5, 14.0))
 		await _tap_action("tool_2")
+		# Swarm #25: the arc is an aim preview — hold primary so the captured
+		# shot shows the aiming state the reference (KF041) depicts. Use direct
+		# Input state (not a dispatched event) so the press does not also throw.
+		Input.action_press("primary_action")
+		if gh_player != null and gh_player.has_method("test_update_smoke_trajectory"):
+			gh_player.call("test_update_smoke_trajectory")
 		await _wait_frames(8)
 	var s12_missing: Array[String] = []
 	if gh_player == null or not gh_player.has_method("get_equipped_tool"):
@@ -645,6 +688,7 @@ func _run() -> void:
 	if gh_player != null and _find_named_node(gh_player, "Trajectory") == null and _find_named_node(gh, "Trajectory") == null:
 		s12_missing.append("smoke_trajectory_arc")
 	await _capture_shot("S12", "parity_1p_smokebomb_arc.png", s12_missing, "1P Smoke Bomb + trajectory arc")
+	Input.action_release("primary_action")
 
 	# S13: 1P Vistara Diamond + Clean Thief Vision (no flat cyan screenwash)
 	for gh_child: Node in gh.get_children():
@@ -828,7 +872,9 @@ func _run() -> void:
 	await _free_node_clean(om)
 
 	print("PARITY_GD_DONE: shots_saved=", _shots_saved, " image_failures=", _image_failures, " parity_passes=", _parity_passes, " parity_fails=", _parity_fails)
-	if _image_failures > 0 or _shots_saved != 21:
+	# #284 added S10b/c/d (foyer, clean street, safe room), so the expected
+	# capture count moved 21 -> 24.
+	if _image_failures > 0 or _shots_saved != 24:
 		quit(1)
 		return
 	quit(0)

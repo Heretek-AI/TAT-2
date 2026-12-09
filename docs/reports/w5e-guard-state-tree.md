@@ -270,7 +270,7 @@ Status is a curated read of the port source, not a runtime measurement. `grep hi
 | branch | authored anchor | status | evidence (grep) | note |
 |---|---|---|---|---|
 | Alertness ladder (Set Alertness / escalation) | `React To Stims, Intruder, Broken Object and Conversation Event` | **implemented** | `enum Alertness` → 1 in `game/src/ai/guard_ai.gd` | enum Alertness { NEUTRAL, SUSPICIOUS, ALERTED, COMBAT, SEARCH, KNOCKED_OUT } |
-| Sight cone, light visibility and smoke occlusion | `React to Intruder (Almost Spotted) / (Spotted)` | **implemented** | `SIGHT_RANGE|LightProbeScript|smoke` → 30 in `game/src/ai/guard_ai.gd` | sight constants + light probe + smoke LOS in the perception pass |
+| Sight cone, light visibility and smoke occlusion | `React to Intruder (Almost Spotted) / (Spotted)` | **implemented** | `SIGHT_RANGE|LightProbeScript|smoke` → 34 in `game/src/ai/guard_ai.gd` | sight constants + light probe + smoke LOS in the perception pass |
 | Hearing via the project noise bus | `Try Find Intruder` | **implemented** | `NoiseBus|noise` → 17 in `game/src/ai/guard_ai.gd` | NoiseBus + HearingData (W6G: 54 authored stim rows gated by heard_by/query, MaxRange x surface x weather, Short/Long investigation; portals read-only) |
 | Patrolling (ST_Patrol) | `Patrolling` | **partial** | `patrol_speed|patrol_path` → 8 in `game/src/ai/guard_ai.gd` | patrol_speed + patrol path points; no smart-object patrol points |
 | Investigate a stim location (ST_Subtree_GeneralInvestigateStim) | `Move to intruder / Move To Last Known Position` | **partial** | `_search_goal` → 9 in `game/src/ai/guard_ai.gd` | one search goal + timer; no EQS defensive-spot query, no smart-object claim |

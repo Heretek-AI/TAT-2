@@ -23,15 +23,19 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
 ## 02 — UI / HUD (21 tickets)
 
 - `02-06` — `game/src/ui/ledger_ui.gd:5` | RESOLVED-MISMATCH_CONFIRMED |
-  Lead greps: `glob tools/ue4ss/output/CXXHeaderDump/BPUI_*Ledger* +
-  BPUI_*Journal* + BPUI_*Contract*` = `[]` (0 files);
-  `FALLBACK_CONTRACTS` in all CXX headers = 0 files. WT header comment
-  (`ledger_ui.gd:5`) still claims carousel `from GameData (fallback
-  titles offline)`, but WT code at `:24` documents `FALLBACK_CONTRACTS
-  deleted` — header wording is stale, and no CXX BPUI counterpart exists
-  (JSON dumps under `extracted/json/UI/Progression/` +
-  `extracted/json/UI/Quests/` are the sole struct proof). | Fix header
-  comment; cite JSON dumps only.
+  (02 leaf concurs; leaf-verified cites folded in.) Stale header comment
+  `ledger_ui.gd:5` `## contract carousel from GameData (fallback titles
+  offline)`; `grep FALLBACK_CONTRACTS game/src/ui/ledger_ui.gd` hits
+  only the `:23-29` deletion note (`FALLBACK_CONTRACTS deleted`), never
+  a `const`; `ls tools/ue4ss/output/CXXHeaderDump/BPUI_*Ledger*
+  BPUI_*Journal* BPUI_*Contract*` = no such files (0);
+  `rg -F FALLBACK_CONTRACTS tools/ue4ss/output/CXXHeaderDump` = 0 hits.
+  JSON-only proof: `extracted/json/UI/Progression/BPUI_Ledger.json:592-626`
+  (`Screen.Ledger.BlackMarket`/`Screen.Ledger.Journal`) +
+  `extracted/json/UI/Quests/BPUI_ContractJournalScreen.json`. | Correct
+  the `:5` comment to cite GameData + explicit catalog-unavailable
+  empty state; cite JSON dumps only; do not claim a CXX BPUI counterpart
+  (absence in CXX alone does not prove invention — cf. 02-01/02-02).
 
 - `02-18` — `docs/reference/clip_20261203_steam_full/clean/KF008_00m30s_map_table_find_coop.jpg` |
   RESOLVED-MISMATCH_CONFIRMED | Lead viewed all four frames via read
@@ -51,14 +55,24 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
   (feed `03-34`/`03-35`). | Relabel KF007/KF008 index entries; cite
   content, not filenames.
 
-- `02-21` — `tools/parse_umg.py:1-576` | RESOLVED-MISMATCH_CONFIRMED |
-  Lead grep: `SessionSelect|MissionLobby|Host` in `tools/parse_umg.py`
-  = 0 hits (576 lines); source dumps exist at
-  `extracted/json/UI/SessionSelect/BPUI_ServerListPanel.json` (4,759
-  lines per 02-14) + `extracted/json/UI/MissionLobby/BPUI_MissionLobby.json`
-  (8,165 lines per 02-16); no SessionSelect consumer in `game/src/ui/*`
-  (02-14 grep). Producer gap confirmed. | Extend producer/builder or
-  document both dumps as unparsed; never hand-invent sizes.
+- `02-21` — `tools/parse_umg.py:1-576` | RESOLVED-MISSING_IN_PORT |
+  **Lead correction after leaf return (leaf refutes lead's first read):**
+  `grep SessionSelect|MissionLobby|Online|Host tools/parse_umg.py` = 0
+  hits is true but stale — lead verified live that generated layouts
+  ALREADY exist: `game/data/generated/ui/layouts/SessionSelect/`
+  (`BPUI_ServerListPanel.json`, `BPUI_SessionQuery.json`,
+  `BPUI_ServerRow.json`, `BPUI_SessionSearch.json`,
+  `BPUI_SessionButton.json`) + `.../MissionLobby/`
+  (`BPUI_MissionLobby.json`, `BPUI_LobbyPlayerInfo.json`).
+  `tools/parse_umg.py` is generic (`parse_widget :422`, `_build_tree
+  :342`, `_extract_widget :207`, `_extract_slot :141`) and needs no
+  special-casing; layouts are `reference_only` (CommonUI types absent
+  from `TYPE_MAP`/`UMG_BUILDABLE_TYPES`). The gap is consumer-side: no
+  SessionSelect consumer in `game/src/ui/*` (02-14 grep; only
+  `game/tests/probe_umg_441.gd` consumes layouts). Ticket premise
+  "extend producer" is refuted. | Build the consumer / extend the
+  builder's TYPE_MAP, or document `reference_only`; never hand-invent
+  sizes.
 
 - `02-35` — `game/src/ui/main_menu.gd:240-250,481-503` | PARTIAL-SPLIT |
   Leg A (authored fog) RESOLVED-MISMATCH_CONFIRMED: authored level
@@ -79,91 +93,125 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
   (SkyLight/DirectionalLight component objects carry no intensity
   properties in the dump) and
   `BeautifulCorner_Startscreen_P.json` (6,147 objects, 0
-  ExponentialHeightFog/SkyLight hits). | Enable volumetric fog to match
-  authored or label PORT_DECISION; cap 1.8/0.75 overrides as
+  ExponentialHeightFog/SkyLight hits). Leaf adds: `rg -i
+  FogSkyAffect|VolumetricFogSkyAffect|BackgroundEnergyMultiplier`
+  over extracted/CXX = 0 hits; authored SkyLight `Intensity=2.0`;
+  PostProcess `BloomIntensity=6.336`, `ColorGainShadows=1.8` (the 1.8
+  value coincides with the Godot multiplier but is unproven as its
+  source). Legs per leaf: fog_affect 0.5 / volumetric 0.0 are
+  RESOLVED-INVENTED_IN_PORT (no authored keys); 1.8 stays
+  UNVERIFIED_PORT_DECISION. | Enable volumetric fog to match authored
+  or label PORT_DECISION; cap 1.8/0.75 overrides as
   UNVERIFIED_PORT_DECISION.
 
-- `02-36` — `game/src/ui/main_menu.gd:85-117` | RESOLVED-MISMATCH_CONFIRMED |
-  Authored TitleScreen exists and is skipped unlabeled: `extracted/json/UI/Frontend/BPUI_TitleScreen.json`
-  (66 objects; `StatusThrobber` `:72`, `T_loadingScreen_1` brush
-  `:139-140`, `SourceString "Logging in..."` `:260-261`, queue
-  ETA/position blocks) and `tools/ue4ss/output/CXXHeaderDump/BPUI_TitleScreen.hpp`
+- `02-36` — `game/src/ui/main_menu.gd:85-117` | PARTIAL-SPLIT |
+  Leg A (authored TitleScreen) RESOLVED-VERIFIED_EXACT:
+  `extracted/json/UI/Frontend/BPUI_TitleScreen.json` (66 objects;
+  `StatusThrobber` `:72`, `T_loadingScreen_1` `:139-140`,
+  `SourceString "Logging in..."` `:260-261`, collapsed queue
+  ETA/position) + `tools/ue4ss/output/CXXHeaderDump/BPUI_TitleScreen.hpp`
   (`loginQueueEta`, `LoginQueuePosition`, `StatusThrobber`,
-  `OnLoginQueueUpdate`, `QuitConfirmationWindow`, `BP_OnActivated` —
-  full header read by lead). Godot `_ready` boots the menu directly and
-  `glob game/src/ui/*title*` is empty (02-36). KF001–KF003 show the menu
-  directly (login may be cut from the clip — lead viewed
-  `docs/reference/clip_20261203_steam_full/clean/KF001_00m01s_main_menu_neon.jpg`:
-  PLAY/SETTINGS/CREDITS/QUIT only, no login). | Label the skip
-  PORT_DECISION or build the TitleScreen flow.
+  `StartTitleScreenLoginFlow`, `OnLoginQueueUpdate`,
+  `QuitConfirmationWindow` — leaf + lead reads concur). Leaf correction
+  to the ticket: CXX `BPUI_TitleScreen.hpp`/`BPUI_MainMenu.hpp`/
+  `BPUI_LoadingScreen.hpp` all EXIST (ticket's "CXX absent" was wrong);
+  JSON proof path is `extracted/json/UI/Frontend/BPUI_TitleScreen.json`.
+  Leg B (Godot skip) RESOLVED-MISMATCH_CONFIRMED: `_ready` boots the
+  menu directly (`:85-117`), `glob game/src/ui/*title*` empty; KF001–KF003
+  (`docs/reference/clip_20261203_steam_full/clean/KF001_00m01s_main_menu_neon.jpg`
+  viewed: PLAY/SETTINGS/CREDITS/QUIT) show menu-direct — login may be
+  cut from this capture, so KF absence proves nothing about the build. |
+  Label the skip PORT_DECISION or build the TitleScreen flow.
 
-- `02-49` — `game/src/ui/input_glyphs.gd:374` | RESOLVED-VERIFIED_EXACT |
-  Dead entry proven: lead census of
-  `game/data/generated/tables/Art/UI/Icons/DT_InputKeysToGlyphs.json` =
-  132 rows / 106 distinct sprites, `Plus` references = `[]`;
+- `02-49` — `game/src/ui/input_glyphs.gd:374` | RESOLVED-INVENTED_IN_PORT |
+  Dead entry proven (lead census + leaf concurs): `game/data/generated/tables/Art/UI/Icons/DT_InputKeysToGlyphs.json`
+  = 132 rows / 106 distinct sprites, `Plus` references = `[]`;
   `rg S_Controller_PC_Plus game/src` = only the definition
-  `input_glyphs.gd:374 Rect2(512,512,128,128)`. Reachability is nil via
-  both DT paths. | Drop the entry or confirm a non-DT caller; cell
-  itself is exact per `extracted/json/Art/UI/Icons/Input/S_Controller_PC_Plus.json`.
+  `input_glyphs.gd:374 Rect2(512,512,128,128)` — 0 callers. Cell is
+  exact vs UE (`extracted/json/Art/UI/Icons/Input/S_Controller_PC_Plus.json`
+  BakedSourceUV{512,512} on `T_Icon_Controls_More` — leaf corrects the
+  ticket's Sheet attribution) but unreachable: no DT row, not in
+  `KBM_MORE_REGIONS`/`KBM_SHEET_REGIONS`. Godot-added dead entry. |
+  Drop it, register it in `KBM_MORE_REGIONS`, or add a DT row.
 
-- `02-50` — `tools/parse_umg.py:55` | RESOLVED-MISMATCH_CONFIRMED |
-  Lead greps: `PaperSprite`/`BakedSourceUV` in `tools/parse_umg.py` =
-  False/False; extracted sprites carry the data unconsumed (lead census:
-  115 `extracted/json/Art/UI/Icons/Input/S_Controller*.json` sprites
-  with `BakedSourceDimension`, 0 with X≠128). Regions are hand-transcribed
-  and currently cell-exact but unguarded. | Extend producer to emit
-  PaperSprite cells or add a dict-vs-dump census test.
+- `02-50` — `tools/parse_umg.py:55` | PARTIAL-SPLIT | Leg A (producer
+  gap) RESOLVED-MISMATCH_CONFIRMED: `BRUSH_KEYS :55` =
+  `(ImageSize,ResourceObject,ImageType,TintColor,Margin,DrawAs,Tiling,
+  Mirroring)`; `_extract_brush :73-103` never reads
+  `BakedSourceUV`/`BakedSourceDimension`/`BakedSourceTexture` (lead +
+  leaf greps False). Leg B (current data) RESOLVED-VERIFIED_EXACT:
+  hand-transcribed rects are cell-exact today (02-41/02-42 censuses
+  rechecked by leaf: 0 mismatches, 0 duplicate cells; 115 extracted
+  sprites with 128 cells, 0 non-128) but unguarded. | Extend
+  `_extract_brush` with a PaperSprite branch or add a dict-vs-dump
+  census test pinning all three region dicts.
 
 - `02-51` — `docs/reference/clip_20261203_steam_full/clean/KF011_01m00s_den_ledger_prompt.jpg` |
-  PARTIAL-SPLIT | Lead viewed all three frames. Leg A
-  RESOLVED-MISMATCH_CONFIRMED (filenames): `docs/reference/clip_20261203_steam_full/clean/KF011_01m00s_den_ledger_prompt.jpg`
+  PARTIAL-SPLIT | Leaf caveat adopted: read-tool frames arrive as
+  relayed descriptions, not bits — glyph-level identity cannot be
+  certified from them. Leg A (filenames) RESOLVED-MISMATCH_CONFIRMED:
+  `docs/reference/clip_20261203_steam_full/clean/KF011_01m00s_den_ledger_prompt.jpg`
   = rolltop desk, open lit ledger, lit candelabra, telescope far-left,
   WANTED posters — no prompt legible (centre dot only), no blue wisp;
   `docs/reference/clip_20261203_steam_full/clean/KF016_01m40s_den_telescope_prompt.jpg`
   = Black Market Mustache `✓PURCHASED`, `YOUR TOTAL ASSETS: £21,275` —
-  no telescope/prompt/3D Den. Leg B RESOLVED-VERIFIED_EXACT (glyph
-  shape): `docs/reference/clip_20261203_steam_full/clean/KF043_05m20s_guard_takedown_prompt.jpg`
-  = first-person guard takedown with `Ⓧ [HOLD] TAKEDOWN` — a circled-pad
-  glyph element plus separate verb text, matching the structured UE
-  model (`extracted/json/UI/HUD/BPUI_Hud_InteractPrompt.json`
-  Press/Hold/Extra lines; `extracted/json/UI/HUD/BPUI_Hud_InteractPromptLine.json:1151,1288`).
-  | Relabel KF011/KF016 index entries; cite KF043 for prompt-glyph shape.
+  no telescope/prompt/3D Den. Leg B (prompt visibility)
+  RESOLVED-VERIFIED_EXACT qualitatively:
+  `docs/reference/clip_20261203_steam_full/clean/KF043_05m20s_guard_takedown_prompt.jpg`
+  shows a visible hold-takedown prompt (`[HOLD] TAKEDOWN` + circled-X
+  glyph element) matching the structured UE model
+  (`extracted/json/UI/HUD/BPUI_Hud_InteractPrompt.json`
+  Press/Hold/Extra lines; `BPUI_Hud_InteractPromptLine.json:1151,1288`).
+  Pixel-exact keycap identity TERMINAL-STILL_UNVERIFIED (relayed
+  descriptions only). | Relabel KF011/KF016; cite KF043 qualitatively;
+  re-dispatch an image-capable pass for bit-exact glyph claims.
 
 - `02-67` — `docs/reference/clip_20261203_steam_full/clean/KF024_02m45s_wardrobe_calling_card.jpg` |
-  RESOLVED-VERIFIED_EXACT | Lead viewed the frame: WARDROBE screen,
-  Spider/Chameleon portraits with `LB`/`RB` badges, `BACK B` bottom-right,
-  Magic Calling Card locked detail — no centre interact prompt. The
-  ticket's negative claim holds. Prompt ground truth now has a pixel
-  anchor in the sibling frame
-  `docs/reference/clip_20261203_steam_full/clean/KF043_05m20s_guard_takedown_prompt.jpg`
-  (02-51 Leg B), so "no KF frame with a visible interact prompt" is
-  superseded. | Do not cite KF024 for prompt claims; cite KF043 + UMG.
+  PARTIAL-SPLIT | KF024 leg RESOLVED-VERIFIED_EXACT: frame viewed
+  (lead + leaf) — WARDROBE screen, Spider/Chameleon portraits with
+  `LB`/`RB` badges, `BACK B`, Magic Calling Card detail, no centre
+  interact prompt; the ticket's negative claim holds and KF024 cannot
+  prove prompt behaviour. Any-frame leg RESOLVED-VERIFIED_EXACT
+  (qualitative): leaf `ls`-verified
+  `docs/reference/clip_20261203_steam_full/clean/KF045_05m40s_vintage_truck_interact.jpg`
+  shows `X INTERACT`, plus KF043 hold-takedown (02-51) — "no KF frame
+  with a visible interact prompt" is superseded, but no exhaustive
+  110-frame pixel scan was run. | Do not cite KF024 for prompt claims;
+  cite KF043/KF045 qualitatively + UMG/StringTables for ground truth.
 
-- `02-74` — `game/src/ui/hud.gd:64` | PARTIAL-SPLIT | Leg A (footer
-  exists in shipped build) RESOLVED-VERIFIED_EXACT: lead viewed
-  `docs/reference/clip_20261203_steam_full/clean/KF025_02m55s_settings_general.jpg`
-  = true pause menu (`RESUME` / `SETTINGS` / `RETURN TO MAIN MENU` /
-  `QUIT TO DESKTOP`) with version string `1.5.148559` bottom-left —
-  the Godot `VERSION_STRING="v1.5.148559"` footer is pixel-authored.
-  Leg B (UMG source widget) TERMINAL-STILL_UNVERIFIED: searched
-  `extracted/json/UI/Management/BPUI_StartMenuOptions.json` for
-  `Version|v1.5|148559|Build|TextBlock` = 0 hits (02-74); the footer
-  widget lives outside StartMenuOptions and was not located in
-  `extracted/json/UI/` sweeps. `148559` in `tools/audit_baseline.json:707`
-  is a usmap filename, not UI proof. | Keep footer text; source the
-  build string from export/ProjectSettings or label PORT_DECISION;
-  locate the footer widget outside StartMenuOptions before claiming
-  authored binding.
+- `02-74` — `game/src/ui/hud.gd:64` | PARTIAL-SPLIT | **Lead correction
+  after leaf return:** the true pause frame is
+  `docs/reference/clip_20261203_steam_full/clean/KF107_37m34s_pause_menu_148559.jpg`
+  (leaf `ls`-verified; lead `ls` confirmed) = `RESUME` / `SETTINGS` /
+  `RETURN TO MAIN MENU` / `QUIT TO DESKTOP` with footer `1.5.148559`.
+  Leg A (footer in shipped build) RESOLVED-VERIFIED_EXACT on KF107 —
+  the Godot `VERSION_STRING="v1.5.148559"` (`hud.gd:64`, stripped in
+  `_pause_footer_text :3449-3472`) footer is pixel-authored. Leg B
+  (UMG source widget) RESOLVED-MISMATCH_CONFIRMED that
+  `extracted/json/UI/Management/BPUI_StartMenuOptions.json`
+  `Version|v1.5|148559|Build|TextBlock` = 0 hits (leaf rc=1, 72,983
+  bytes; CXX `BPUI_StartMenuOptions.hpp` absent) — the footer widget
+  lives outside StartMenuOptions; its authored source string remains
+  TERMINAL-STILL_UNVERIFIED (`rg 148559` hits only `hud.gd` + the
+  `tools/audit_baseline.json:707` usmap filename). | Keep footer text;
+  source the build string from export/ProjectSettings or label
+  PORT_DECISION; locate the footer widget outside StartMenuOptions
+  before claiming authored binding.
 
 - `02-75` — `docs/reference/clip_20261203_steam_full/clean/KF028_03m18s_den_pause_menu.jpg` |
-  RESOLVED-MISMATCH_CONFIRMED | Lead viewed both files:
-  `docs/reference/clip_20261203_steam_full/clean/KF028_03m18s_den_pause_menu.jpg`
-  = Settings/Display (`LB GENERAL VIDEO AUDIO CONTROLS RB`, `B BACK`),
-  no pause buttons, no version footer — filename↔content mismatch;
+  RESOLVED-MISMATCH_CONFIRMED | **Lead correction after leaf return:**
   `docs/reference/clip_20261203_steam_full/clean/KF025_02m55s_settings_general.jpg`
-  = the true pause menu (see 02-74 Leg A). | Relabel KF028 index to
-  duplicate-of-settings; cite KF025 file for pause buttons/footer;
-  do not claim KF028 verifies Den-vs-MainMenu or button labels.
+  is Settings (`GENERAL/VIDEO/AUDIO/CONTROLS`), NOT pause — lead's
+  first read misattributed the KF025 image block (tool blocks arrive
+  unlabeled; leaf cross-check + `ls` prevails).
+  `docs/reference/clip_20261203_steam_full/clean/KF028_03m18s_den_pause_menu.jpg`
+  = Settings/Display (`LB GENERAL VIDEO AUDIO CONTROLS RB`, `B BACK`,
+  version `1.5.148559` on the settings overlay), no pause buttons.
+  True pause = `docs/reference/clip_20261203_steam_full/clean/KF107_37m34s_pause_menu_148559.jpg`
+  (see 02-74): `RETURN TO MAIN MENU`, no Den entry, no Block Player.
+  | Relabel KF025/KF028 index entries to their settings content; cite
+  KF107 file for pause buttons/footer; do not claim KF028 verifies
+  Den-vs-MainMenu or button labels.
 
 - `02-83` — `tools/ue4ss/output/CXXHeaderDump/TAT_enums.hpp:978-982` |
   PARTIAL-SPLIT | Leg A (all rows NoCooldown) RESOLVED-VERIFIED_EXACT:
@@ -177,11 +225,15 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
   `tools/ue4ss/output/CXXHeaderDump/TAT.hpp` — `FTATToastConfig`
   `:3916-3924` declares `CooldownType`/`ToastCooldownTimer` fields and
   `UTATToastSubsystem.IsToastOnCooldown` `:13238` is a declaration only;
-  `BPUI_ToastContainerWidget.hpp` `HandleOnToastReceived` carries no
-  timer logic. Whether 60 s/1200 s timers on NoCooldown rows are inert
-  cannot be decided statically. | Do not port timers blindly (02-84
-  wires icon+stinger only); decode the toast-container graph/native
-  body before implementing cooldowns.
+  leaf adds: `BPUI_ToastWidget` graph (`ShowToastMessage` + `K2_SetTimer`
+  → `OnToastTimedOut`) implements display duration only — no
+  `CooldownType`/`ToastCooldownTimer`/`SingletonToast` strings in any
+  toast BP graph; native owner is `UTATToastSubsystem` (`_toastStatus`/
+  `_toastQueue` `:13231`). Whether 60 s/1200 s timers on NoCooldown rows
+  are inert cannot be decided statically; singleton replace-vs-suppress
+  semantics likewise. | Do not port timers blindly (02-84 wires
+  icon+stinger only); decode `UTATToastSubsystem` body before
+  implementing cooldowns/singletons.
 
 - `02-88` — `game/src/ui/ui_toast.gd:150-152` | PARTIAL-SPLIT | Leg A
   (no DT row) RESOLVED-VERIFIED_EXACT: all 23 `ToastId` tags in
@@ -215,22 +267,23 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
   body not decoded; equivalence cannot be proven statically. | Decode
   the graph before mapping banner lines; otherwise record PORT_DECISION.
 
-- `02-90` — `game/src/ui/ui_toast.gd:43` | RESOLVED-VERIFIED_EXACT |
-  Lead viewed all four frames via read tool:
+- `02-90` — `game/src/ui/ui_toast.gd:43` | PARTIAL-SPLIT | **Lead
+  downgrade after leaf return** (leaf: relayed descriptions cannot claim
+  in-frame toast-icon parity; lead concurs and narrows its first read):
   `docs/reference/clip_20261203_steam_full/clean/KF053_08m45s_death1_ko_lightning.jpg`
-  = guard confrontation, red alert vignette, no toast/banner visible;
-  `docs/reference/clip_20261203_steam_full/clean/KF056_08m55s_death1_respawned.jpg`
-  = top-centre banner `Johnny Cipher has respawned` with a small left
-  glyph (text-led notification shape, cf. 02-89 Leg A);
-  `docs/reference/clip_20261203_steam_full/clean/KF083_21m10s_stash_deposit_790.jpg`
-  = stash prompt `Cash-in-Hand: 790` / `Stashed Cash: 0` /
-  `X TO DEPOSIT ALL LOOT` / `B TO CANCEL`, no toast icon;
-  `docs/reference/clip_20261203_steam_full/clean/KF100_35m20s_death5_loot_dropped.jpg`
-  = death scene with three stacked toasts carrying icons (goblet ×2
-  `Johnny Cipher dropp…`, diamond `Quest objective is no…`) — confirms
-  per-row icon differentiation (02-77…02-80) in shipped pixels. |
-  Cite KF100 for icon-bearing toasts; KF053/KF083 show no toast (do not
-  over-claim from their filenames).
+  — relayed content is a crank/guard scene, no KO toast claimable
+  (TERMINAL). `docs/reference/clip_20261203_steam_full/clean/KF056_08m55s_death1_respawned.jpg`
+  — `Johnny Cipher has respawned` banner with an unidentifiable small
+  left glyph (text leg RESOLVED-VERIFIED_EXACT; icon sprite e.g.
+  `S_Gear_RecallStone` TERMINAL). `docs/reference/clip_20261203_steam_full/clean/KF083_21m10s_stash_deposit_790.jpg`
+  — stash-deposit prompt (`Cash-in-Hand: 790` / `X TO DEPOSIT ALL LOOT`),
+  not a `StashValueChanged` toast (MISMATCH_CONFIRMED for filename
+  claim; toast icon TERMINAL). `docs/reference/clip_20261203_steam_full/clean/KF100_35m20s_death5_loot_dropped.jpg`
+  — loot-dropped/objective lines legible (text leg
+  RESOLVED-VERIFIED_EXACT; per-row icon identity TERMINAL — lead's
+  earlier "goblet icons" read is withdrawn as unverifiable). | Cite
+  KF056/KF100 for toast text only; in-frame icon/fingerprint parity
+  requires an image-capable re-check — do not claim pixel parity.
 
 - `02-92` — `tools/parse_umg.py:1-576` | RESOLVED-VERIFIED_EXACT |
   Producer traced: `tools/parse_tables.py:290,297,314-316` normalizes
@@ -257,14 +310,24 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
   (`ParchmentMapCanvas` fallback `ColorRect` 0.84,0.78,0.65),
   `:866-873` (fallback-canvas waypoint emit, 64.0 span #387) — a
   procedural approximation, not the authored texture/UMG chain. Leg C
-  (authored parchment texture asset) TERMINAL-STILL_UNVERIFIED:
-  searched `extracted/json/UI/HUD/BPUI_Map*.json` — only
-  `BPUI_MapInputBar.json` (40 objects; binds `MapButtonLabel` from
-  `ST_HUD`, functions `UpdateVisibility`/`StartNotification`); no
-  parchment/map-texture asset located under `extracted/json/Art/UI` or
-  `extracted/json/Gameplay/WorldMap` (`BP_MapActor_*`, `DA_MapActorSprites.json`
-  are world-map sprites, not the overlay texture). | Keep fallback
-  labelled; locate the overlay texture/UMG before claiming parity.
+  (authored map textures) RESOLVED-VERIFIED_EXACT (existence) /
+  TERMINAL-STILL_UNVERIFIED (fallback binding): lead verified live —
+  `extracted/json/Art/Gameplay/Gear/Map/Guildhall_map_textures/v3/` holds
+  `T_mapTool_guildhall_exterior.json`, `_firstFloor`, `_secondFloor`,
+  `_basement`, `_thirdFloor`, `_blank`; authored `BPUI_MapToolDisplay`
+  uses `T_mapTool_guildhall_exterior` for its banner, and
+  `extracted/json/UI/HUD/BPUI_MapInputBar.json` (40 objects) binds
+  `MapButtonLabel` from `ST_HUD`. But the Godot `_fallback_canvas` (flat
+  `ColorRect`, not the exterior texture) shows only when no hosted map
+  exists — which fallback the shipped KF037 uses is unproven. Leaf
+  sub-legs folded: (c) shipped flip is `RT` (KF037 footer) vs Godot
+  shoulders/Q/E — RESOLVED-MISMATCH_CONFIRMED; `waypoint_requested` emit
+  (`:873`) has 0 consumers (leaf grep = `:18,:873` only) —
+  RESOLVED-MISSING_IN_PORT; floor-less `???` markers (`fl==""` passes
+  the `:89` filter on every tab) — RESOLVED-INVENTED_IN_PORT for the
+  pinning behaviour. | Keep fallback labelled; bind the authored
+  `T_mapTool_guildhall_*` textures or prove the hosted path before
+  claiming parity; wire `waypoint_requested` consumers.
 
 - `02-95` — `extracted/json/UI/HUD/BPUI_InputActionIcon.json:390-410` |
   PARTIAL-SPLIT | Leg A (CXX path + members)
@@ -283,20 +346,21 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
   as listed; drop/qualify the `GetKeyTextForInputAction` name claim.
 
 - `02-101` — `docs/audit_post_rewrite/02_ui_menus_hud.md:36` |
-  TERMINAL-STILL_UNVERIFIED | Lead reproduction (read-only,
-  `git show HEAD:game/src/ui/*.gd`, 27 files): strict `loc()` =
-  106 sites / 90 distinct (matches 02-100 WT method); `loc_any`
-  (incl. `_loc/_loc_upper/loc_template`) = 119 sites / 100 distinct;
-  full-54 StringTable distinct values = 1,555. The ticket's 40-vs-41
-  HEAD absent-count did NOT reproduce under a values ruler (lead
-  values-ruler absent = 85 strict distinct, inflated by decoding
-  artefacts and by comparing against `st_port` KEYS rather than texts —
-  method mismatch, not applied). 02's stated ruler (top-36 tables,
-  exact regex) remains unstated, so 40 (strict/full-54) vs 41 (loc_any)
-  is unresolved. Searches run: HEAD-blob strict/loc_any census above;
-  `extracted/json/StringTables/**/*.json` value census (1,555);
-  HEAD `st_port.json` key census. | Republish HEAD census with regex +
-  table set + decoded-literal ruler; do not cite 40/41 until then.
+  PARTIAL-SPLIT | **Leaf reproduction upgrades lead's terminal:**
+  at pinned `18d721b8` (the ticket's HEAD), with decoded-literal ruler
+  `\bloc\(\s*"((?:\\.|[^"\\])*)"\)` over 27 `game/src/ui/*.gd` files and
+  full-54 ST corpus (1,687 entries / 1,555 distinct — lead census
+  concurs): strict = 109 sites / 91 distinct → **40 absent / 50 sites**
+  vs `HEADport∪ST`; `loc_any` = 122 / 101 → **41 absent / 52 sites**
+  (ticket said 41/51 — off by one site). At current HEAD both collapse
+  to the 02-100 numbers (strict 106/90 → 9/12; loc_any 119/100 → 10
+  absent) because the WT 31-key port commit landed. Legs: pinned-commit
+  reproduction RESOLVED-VERIFIED_EXACT; current-HEAD restatement
+  RESOLVED-MISMATCH_CONFIRMED (02's numbers stale); top-36-table variant
+  and 02's exact original regex TERMINAL-STILL_UNVERIFIED (unstated).
+  Lead's first-pass values-ruler attempt (85 absent) is withdrawn as a
+  keys-vs-texts method mismatch. | Republish with regex + table set +
+  revision pinned; cite 40 (strict) / 41 (loc_any) only at `18d721b8`.
 
 - `02-105` — `game/src/ui/ui_strings.gd:110-139` | PARTIAL-SPLIT |
   Leg A (Loc bridge) RESOLVED-VERIFIED_EXACT: lead read
@@ -305,13 +369,16 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
   `:17-19`), normalizes all-caps UI labels (`PLAY`→`Play`), returns
   `TranslationServer.translate(key)` with source fallback on
   miss/GUID-echo, never a raw GUID; 8 shipped locales registered.
-  Leg B (non-EN runtime resolution of the 9 strict-unrouted) —
-  statically bounded only: `sources.json` = 3,404 keys; `CANCEL`/
-  `Crank`/`Respawn` ∈ sources (GUIDs `2571C234…`, `16AC29E4…`/
-  `D5CE424B…`, `1B3A2AD1…`); non-EN CSV value counts are inconclusive
-  (translations are GUID-keyed; `CANCEL` value count 0 in de-DE/es-ES/
-  fr-FR/ja-JP/pt-BR/zh-Hans/zh-Hant, `Crank` ×2 each) and no Godot run
-  was permitted. | Static claim capped at Leg A; live-locale probe
+  Leg B (non-EN resolution of the 9 strict-unrouted) PARTIAL:
+  leaf verified statically — `Crank` GUIDs `16AC29E4…`/`D5CE424B…` carry
+  non-EN translations in shipped CSVs (de-DE `Kurbeln`, fr-FR
+  `Manivelle`, ja-JP `巻き上げる`) → RESOLVED-VERIFIED_EXACT (shipped
+  static); `CANCEL` GUID `2571C234…` is ABSENT from de-DE/fr-FR/ja-JP
+  rows (lead concurs: value-count 0 in all 7 non-EN CSVs) → would
+  return authored `CANCEL` unchanged unless the compiled `.translation`
+  carries the key → RESOLVED-MISSING_IN_PORT (shipped data) /
+  TERMINAL-STILL_UNVERIFIED (resource-level). No Godot run permitted. |
+  Register/route `CANCEL` via an ST key; live-locale probe still
   required before claiming translated-at-runtime.
 
 - `02-109` — `game/data/expansion/st_port.json:2-5` |
@@ -326,11 +393,12 @@ Outcome vocabulary: `RESOLVED-<prescribed verdict>` (evidence line) |
 
 Sub-claims inside otherwise-closed 02 tickets (lead attempts):
 
-- `SUB-02-26` (02-26 cell uniformity) | RESOLVED-VERIFIED_EXACT |
-  Lead census: 115 extracted Input sprites with `BakedSourceDimension`,
-  0 with X≠128 (all cells 128×128); `.import` sidecars exist for
-  `T_Icon_Controls_More/Sheet` + `T_ControllerXbox` under
-  `game/assets/ue/Raw/Art/UI/Icons/Input/`. Uniform-cell claim holds.
+- `SUB-02-26` (02-26 cell uniformity) | PARTIAL-SPLIT | Declared cells
+  RESOLVED-VERIFIED_EXACT: 115 extracted Input sprites with
+  `BakedSourceDimension`, 0 with X≠128 (lead census; leaf concurs);
+  `.import` hygiene (mipmaps off etc.) read by leaf. Actual atlas pixel
+  uniformity TERMINAL-STILL_UNVERIFIED: `.import` carries no per-cell
+  metadata; needs pixel comparison or a render test.
 - `SUB-02-29` (02-29 GetFtueState predicate) | PARTIAL-SPLIT |
   Existence RESOLVED-VERIFIED_EXACT: `BPUI_MainMenu.json:774`
   `UpdatePlayButtonVisibility`, `:918 CallFunc_GetFtueState_ReturnValue`

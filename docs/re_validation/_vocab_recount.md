@@ -11,9 +11,9 @@ Method: header-position verdict tokens only (ticket-start lines in `01_parsers.m
 | 03_den.md | 56 (56) | 25 | 19 | 0 | 0 | 12 |
 | 04_world_lighting.md | 79 (79) | 58 | 13 | 4 | 0 | 4 |
 | 05_player_gadgets.md | 63 (63) | 9 | 26 | 14 | 10 | 4 |
-| 06_ai_devices.md | 137 (137) | 35 | 41 | 23 | 17 | 21 |
+| 06_ai_devices.md | 137 (137) | 35 | 40 | 24 | 17 | 21 |
 | 07_interactables_loot.md | 83 (83) | 29 | 40 | 1 | 1 | 12 |
 | 08_native_cpp_ghidra.md | 30 (30) | 16 | 1 | 0 | 0 | 12 |
-| **Total** | **596** | **210** | **204** | **58** | **38** | **86** |
+| **Total** | **596** | **210** | **203** | **59** | **38** | **86** |
 
-Check: 210+204+58+38+86 = 596 ✓ (PARTIAL 0, retained 0 in headers). Per-ticket terminal records for the 86 STILL_UNVERIFIED are in `_terminal_annex.md` + `_closure_*.md` (M_Sky terminal dual-route, native bodies anchorless, runtime/GPU legs). GAP tickets (125) and WEAK/UNMAPPED new tickets (24+27) are additional (see INDEX totals).
+Check: 210+203+59+38+86 = 596 ✓ (PARTIAL 0, retained 0 in headers). Per-ticket terminal records for the 86 STILL_UNVERIFIED are in `_terminal_annex.md` + `_closure_*.md` (M_Sky terminal dual-route, native bodies anchorless, runtime/GPU legs). GAP tickets (125) and WEAK/UNMAPPED new tickets (24+27) are additional (see INDEX totals).

@@ -826,7 +826,7 @@ PROBE_GATES = {
     # `16caf838` added the 11th check so the probe prints DEN_UI PASS checks=11 fails=0.
     # M10: M4 ponder-branch checks raised the probe to 13 (see NOTES M10).
     "probe_den_ui": (
-        "DEN_UI PASS checks=13",
+        "DEN_UI PASS checks=15",
         "tools/godot --headless --path game --script res://tests/probe_den_ui.gd",
     ),
     "probe_door_walk": (

@@ -440,7 +440,7 @@ gate_marker wave2_probes "$OUT/wave2_probes.log" \
 # `_initialize()`, so the wrapper's 600 s timeout was the only thing that
 # ended it (fixed 2026-12-02; Wave 5 `16caf838` added the 11th check — `DEN_UI PASS checks=11`).
 gate_marker probe_den_ui "$OUT/probe_den_ui.log" \
-  "DEN_UI PASS checks=13" \
+  "DEN_UI PASS checks=15" \
   timeout 300 flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_ui.gd
 

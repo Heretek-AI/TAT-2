@@ -670,8 +670,11 @@ func _run() -> void:
 		_aim_player_at(gh_player, Vector3(-86.0, 20.5, 14.0))
 		await _tap_action("tool_2")
 		# Swarm #25: the arc is an aim preview — hold primary so the captured
-		# shot shows the aiming state the reference (KF041) depicts.
-		_press_action("primary_action")
+		# shot shows the aiming state the reference (KF041) depicts. Use direct
+		# Input state (not a dispatched event) so the press does not also throw.
+		Input.action_press("primary_action")
+		if gh_player != null and gh_player.has_method("test_update_smoke_trajectory"):
+			gh_player.call("test_update_smoke_trajectory")
 		await _wait_frames(8)
 	var s12_missing: Array[String] = []
 	if gh_player == null or not gh_player.has_method("get_equipped_tool"):
@@ -685,7 +688,7 @@ func _run() -> void:
 	if gh_player != null and _find_named_node(gh_player, "Trajectory") == null and _find_named_node(gh, "Trajectory") == null:
 		s12_missing.append("smoke_trajectory_arc")
 	await _capture_shot("S12", "parity_1p_smokebomb_arc.png", s12_missing, "1P Smoke Bomb + trajectory arc")
-	_release_action("primary_action")
+	Input.action_release("primary_action")
 
 	# S13: 1P Vistara Diamond + Clean Thief Vision (no flat cyan screenwash)
 	for gh_child: Node in gh.get_children():

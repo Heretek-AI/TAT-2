@@ -6590,18 +6590,20 @@ func _initialize() -> void:
 			var w3_lmo: Variant = (w3_lamp as MeshInstance3D).material_override
 			if w3_lmo is StandardMaterial3D:
 				w3_lamp_mat = w3_lmo as StandardMaterial3D
+		# Swarm #37: idle bulb = authored MI_TurretBulb amber 866F4A.
 		var w3_lamp_ok: bool = w3_lamp is MeshInstance3D and w3_lamp_mat != null \
-			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.82, 0.894, 1.0))
+			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.2396, 0.1596, 0.0692))
 		var w3_far_ok: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(12.1, 0.0, 0.0))))
 		var w3_near_ok: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.9, 0.0, 0.0))))
 		var w3_in_fov: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 2.8))))
 		var w3_out_fov: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 3.0))))
 		_w3_at(w3_t_player, Vector3(11.0, 0.0, 0.0))
 		w3_turret.call("tick", 0.01)
-		# The tracking tick must shift spot+lamp to the C1 ALERT_COLOR
-		# (0.95,0.14,0.14); this is the intentional alert shift, not a revert.
+		# Swarm #37: alert red is bulb-localized (KF051); the spot keeps the
+		# authored D1E4FF in every state. Tracking tick must keep spot
+		# D1E4FF and shift only the lamp to crimson.
 		var w3_alert_ok: bool = w3_spot is SpotLight3D \
-			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.95, 0.14, 0.14)) \
+			and (w3_spot as SpotLight3D).light_color.is_equal_approx(Color(0.82, 0.894, 1.0)) \
 			and w3_lamp_mat != null \
 			and w3_lamp_mat.albedo_color.is_equal_approx(Color(0.95, 0.14, 0.14))
 		var w3_shots1: int = int(w3_turret.get("shots_fired"))

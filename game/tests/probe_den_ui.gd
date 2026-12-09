@@ -67,12 +67,30 @@ func _run() -> void:
 		var up: String = p.to_upper()
 		var script_path: String = "" if n.get_script() == null else str(n.get_script().resource_path)
 		var is_gramophone: bool = script_path.ends_with("den_gramophone_area.gd")
+		# Swarm #16: the authored BP_ToggleableDeskLightA3 (TATInteractableToggle)
+		# uses the same bare PromptTurnOn/PromptTurnOff rows — exempt like the
+		# gramophone; its toggle is asserted below.
+		var is_desk_lamp: bool = script_path.ends_with("den_desk_lamp_area.gd")
 		var is_bare_verb: bool = up == "[F] TURN ON" or up == "[F] TURN OFF" or up == "TURN ON" or up == "TURN OFF"
-		if is_bare_verb and not is_gramophone:
+		if is_bare_verb and not is_gramophone and not is_desk_lamp:
 			bare.append(str(n.name) + ":" + p)
 	_check(bare.is_empty(),
-		"no Den prompt is a bare ON/OFF (gramophone exempt: authored bare verb)",
+		"no Den prompt is a bare ON/OFF (gramophone + authored desk lamp exempt: bare verbs)",
 		"bare=%s" % str(bare))
+
+	# Swarm #16: authored desk-lamp toggle exists, flips prompt + lit state.
+	var lamp: Node = _find_by_script("interactables", "den_desk_lamp_area.gd")
+	_check(lamp != null, "authored desk-lamp interactable exists", "")
+	if lamp != null:
+		var was_lit: bool = bool(lamp.get("lit"))
+		var prompt0: String = str(lamp.call("get_interact_prompt"))
+		lamp.call("interact", null)
+		var flipped: bool = bool(lamp.get("lit")) != was_lit
+		var prompt1: String = str(lamp.call("get_interact_prompt"))
+		_check(flipped and prompt1 != prompt0,
+			"desk lamp toggles lit state and prompt",
+			"lit0=%s prompt0=%s prompt1=%s" % [str(was_lit), prompt0, prompt1])
+		lamp.call("interact", null)
 
 	# gramophone subject + cue request
 	var gram: Node = _find_by_script("interactables", "den_gramophone_area.gd")

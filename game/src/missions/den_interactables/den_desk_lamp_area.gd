@@ -1,0 +1,100 @@
+extends Area3D
+
+## Thieves Den map-table desk lamp -> authored BP_ToggleableDeskLightA3 toggle.
+##
+## Ground truth (extracted CDO + generated ThievesDen_Geo):
+##   * Actor BP_ToggleableDeskLightA3_C_0 at (4.1309, 41.1128, 267.502),
+##     superclass BP_ToggleableLight_Base -> TATInteractableToggle.
+##   * Fixture SM_FixtureDeskA + lamp SM_LightSmD (slot 2 =
+##     MI_LightSmGlassA_Gold) + hidden SM_Sphere2Count emissive shape.
+##   * Prompts: authored ST_Interactables PromptTurnOn/PromptTurnOff.
+## The level already spawns the fixture, lamp mesh and spot; this Area3D only
+## owns the toggle state and drives those existing nodes (no duplicates).
+var mission_ctrl: Node = null
+var lit: bool = true
+var _spot: SpotLight3D = null
+var _spot_energy: float = 2.0
+var _lamp_mi: MeshInstance3D = null
+var _glass_was_emission: bool = false
+var _glass_was_energy: float = 1.0
+var _bound: bool = false
+
+
+func _ready() -> void:
+	_bind_authored_nodes()
+	_apply_lit_state()
+
+
+func get_interact_prompt() -> String:
+	if lit:
+		return InputGlyphs.prompt(
+			"interact",
+			UIStrings.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"),
+		)
+	return InputGlyphs.prompt(
+		"interact",
+		UIStrings.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"),
+	)
+
+
+func interact(_actor: Node) -> void:
+	lit = not lit
+	_apply_lit_state()
+
+
+func _bind_authored_nodes() -> void:
+	if _bound or mission_ctrl == null:
+		return
+	_bound = true
+	# Desk spot: same authored position the KF10 aim pass uses.
+	var spot_pos: Vector3 = Vector3(3.6446, 41.803, 267.8289)
+	var best_d: float = 0.35
+	for node: Node in mission_ctrl.find_children("*", "SpotLight3D", true, false):
+		var cand: SpotLight3D = node as SpotLight3D
+		var d: float = cand.global_position.distance_to(spot_pos)
+		if d <= best_d:
+			best_d = d
+			_spot = cand
+	if _spot != null:
+		_spot_energy = _spot.light_energy
+	# Lamp glass: the SM_LightSmD instance at the fixture, slot 2 (gold glass).
+	var lamp_pos: Vector3 = Vector3(4.011, 41.7004, 267.5435)
+	var lamp_d: float = 1.2
+	for node2: Node in mission_ctrl.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = node2 as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		if not str(mi.get_meta("ue_mesh", "")).contains("SM_LightSmD"):
+			continue
+		var d2: float = mi.global_position.distance_to(lamp_pos)
+		if d2 <= lamp_d:
+			lamp_d = d2
+			_lamp_mi = mi
+	if _lamp_mi != null and _lamp_mi.mesh.get_surface_count() > 2:
+		var src: Material = _lamp_mi.get_surface_override_material(2)
+		if src == null:
+			src = _lamp_mi.mesh.surface_get_material(2)
+		if src is StandardMaterial3D:
+			var dup: StandardMaterial3D = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+			_glass_was_emission = dup.emission_enabled
+			_glass_was_energy = dup.emission_energy_multiplier
+			_lamp_mi.set_surface_override_material(2, dup)
+
+
+func _apply_lit_state() -> void:
+	if _spot != null and is_instance_valid(_spot):
+		_spot.visible = lit
+		if lit:
+			_spot.light_energy = _spot_energy
+	if _lamp_mi != null and is_instance_valid(_lamp_mi):
+		var mat: Material = _lamp_mi.get_surface_override_material(2)
+		if mat is StandardMaterial3D:
+			var smat: StandardMaterial3D = mat as StandardMaterial3D
+			smat.emission_enabled = lit and _glass_was_emission
+			if lit:
+				smat.emission_energy_multiplier = _glass_was_energy
+		elif mat is ShaderMaterial:
+			var shmat: ShaderMaterial = mat as ShaderMaterial
+			if (shmat.shader != null
+					and shmat.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return str(u.get("name", "")) == "hdr_scale")):
+				shmat.set_shader_parameter("hdr_scale", _glass_was_energy if lit else 0.0)

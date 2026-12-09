@@ -4933,6 +4933,12 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		elif "MissionSpawner_Health" in cls:
 			var hs: Array = result["health_spawns"]
 			hs.append(p)
+		elif cls == "BP_TestDecoArea_Interactable_C":
+			# Swarm #8/#9: the major deco areas exist ONLY as actor/marker
+			# records (no mesh records), so the mesh-name scan below could
+			# never populate deco_positions. Export their authored anchors.
+			var deco_arr: Array = result["deco_positions"]
+			deco_arr.append(p)
 		elif "MissionSpawner_Civilian" in cls:
 			var cs: Array = result["civilian_spawns"]
 			cs.append(p)

@@ -723,6 +723,14 @@ static func make_lens_rain(parent: Node, preset: Dictionary) -> CanvasLayer:
 	return layer
 
 
+## Swarm #61 (lens half): screen-space lens drops must not draw indoors.
+## The mission calls this with the ceiling-probe result each frame; outdoors
+## (or with no probe) the authored drops stay visible.
+static func set_lens_rain_visible(layer: CanvasLayer, indoors: bool) -> void:
+	if layer != null and is_instance_valid(layer):
+		layer.visible = not indoors
+
+
 ## Keeps the rain volume centered on the follow target (called each _process).
 static func snap_rain_to(rain: Node3D, target: Node3D) -> void:
 	if rain == null or target == null:

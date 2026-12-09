@@ -5601,7 +5601,10 @@ func _update_tool_hotbar_and_reticle(p: Node3D, is_hub: bool) -> void:
 				var tid: String = str(sd.get("id", ""))
 				var cnt: int = int(sd.get("count", 0))
 				var is_active: bool = sd.get("active", false) == true
-				var owned: bool = i < _slot_owned.size() and _slot_owned[i] and tid != ""
+				# Swarm #24: ownership follows the LIVE slot id (wardrobe assign
+				# mid-run must appear without HUD rebuild). The build-time
+				# snapshot only sizes the initial tiles; never gate on it again.
+				var owned: bool = tid != ""
 				if i < _slot_containers.size():
 					_slot_containers[i].visible = owned
 				if i < _slot_key_lbls.size() and _slot_key_lbls[i] != null:

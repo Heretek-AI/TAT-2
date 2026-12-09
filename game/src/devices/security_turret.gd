@@ -883,7 +883,13 @@ func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 
 func _fire() -> void:
 	var fwd: Vector3 = forward_direction()
-	var origin: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
+	# Swarm #36/#39 residual: projectiles/flash leave from the same HeadPivot
+	# muzzle the spot/cone use, not the node origin.
+	var origin: Vector3
+	if _head_pivot != null and is_instance_valid(_head_pivot):
+		origin = _head_pivot.global_transform * SPOT_OFFSET_M + fwd * 0.4
+	else:
+		origin = global_position + fwd * 0.4 + Vector3.UP * 0.2
 	var projectile: Node = ProjectileScript.new()
 	projectile.call(
 		"configure",
@@ -909,7 +915,7 @@ func _fire() -> void:
 	if VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
 		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Shooting")
 	if VfxManagerRef != null:
-		var muzzle_pos: Vector3 = global_position + fwd * 0.4 + Vector3.UP * 0.2
+		var muzzle_pos: Vector3 = origin
 		if VfxManagerRef.has_method("spawn_muzzle_flash"):
 			VfxManagerRef.call("spawn_muzzle_flash", self, muzzle_pos, fwd)
 		# H2-2: NO per-shot cyan arc. It was invented (fire_vfx.binding=

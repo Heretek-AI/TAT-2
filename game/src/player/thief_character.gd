@@ -6160,8 +6160,11 @@ func _fp_play_swing() -> void:
 
 func _update_smoke_trajectory() -> void:
 	const SMOKE_TRAJ_ENERGY_CAP := 0.65
+	# Swarm #25: the arc is an aim/throw preview — visible only while the
+	# throw input is held, never on equip alone.
 	var show_traj: bool = (
-		equipped_tool == "smoke_bomb"
+		Input.is_action_pressed("primary_action")
+		and equipped_tool == "smoke_bomb"
 		and int(charges.get("smoke_bomb", 0)) > 0
 		and GameState.state == "playing"
 		and can_act()

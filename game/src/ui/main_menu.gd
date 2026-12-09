@@ -12,6 +12,7 @@ const PerfProfile := preload("res://src/core/perf_profile.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const TutorialUIScript := preload("res://src/ui/tutorial_ui.gd")
+const LoadingScreenScript := preload("res://src/ui/loading_screen.gd")
 const STARTSCREEN_GUARD_GLB: String = "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview.glb"
 const STARTSCREEN_GUARD_UE_MESH: String = "/Game/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview"
 ## The startscreen authors its own rain layer (NiagaraActor_8 / NS_Rain_BC in
@@ -228,7 +229,8 @@ func _maybe_autostart_contract() -> void:
 		else:
 			GameState.active_mission_id = ""
 			GameState.pending_mission_id = ""
-	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
+	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	_change_to_mission_deferred()
 
 
 func _build_3d_backdrop() -> void:
@@ -874,6 +876,26 @@ func _on_tutorial_pressed() -> void:
 	ui.call("open_tutorial")
 
 
+## Swarm #4: show the authored loading overlay BEFORE the scene switch so
+## the click frame never sits on a frozen menu while mission_controller
+## _ready/start_contract runs its synchronous pre-overlay setup. The overlay
+## is root-level PROCESS_MODE_ALWAYS; mission_controller creates a second one
+## for the real load and frees it, and this menu instance is freed with the
+## menu scene on switch.
+func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
+	var loading: Node = LoadingScreenScript.new()
+	get_tree().root.add_child(loading)
+	if loading.has_method("start_loading"):
+		loading.call("start_loading", title, clue, map_id)
+	if loading.has_method("set_progress"):
+		loading.call("set_progress", 0.05, "")
+	await get_tree().process_frame
+
+
+func _change_to_mission_deferred() -> void:
+	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
+
+
 func _start_tutorial_mission() -> void:
 	GameState.active_contract_order = 0
 	GameState.end_free_play()
@@ -884,7 +906,8 @@ func _start_tutorial_mission() -> void:
 	GameState.free_play_pending = false
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
-	get_tree().change_scene_to_file("res://scenes/mission.tscn")
+	await _show_preload_overlay("", "", "ftue")
+	_change_to_mission_deferred()
 
 
 ## T9: PLAY is a quick boot into the default contract. Full contract selection,
@@ -902,7 +925,8 @@ func _launch() -> void:
 	GameState.free_play_pending = false
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
-	get_tree().change_scene_to_file("res://scenes/mission.tscn")
+	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	_change_to_mission_deferred()
 
 
 func _on_credits_pressed() -> void:

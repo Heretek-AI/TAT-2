@@ -33,6 +33,7 @@ const DenTelescopeAreaScript := preload("res://src/missions/den_interactables/de
 const DenWardrobeAreaScript := preload("res://src/missions/den_interactables/den_wardrobe_area.gd")
 const DenDecorationPedestalScript := preload("res://src/missions/den_interactables/den_decoration_pedestal.gd")
 const DenGramophoneAreaScript := preload("res://src/missions/den_interactables/den_gramophone_area.gd")
+const DenDeskLampAreaScript := preload("res://src/missions/den_interactables/den_desk_lamp_area.gd")
 const LightProbeScript := preload("res://src/stealth/light_probe.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const NavRuntimeScript := preload("res://src/ai/nav_runtime.gd")
@@ -1862,6 +1863,22 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	desk_area.add_child(dcol)
 	# Issue #4: checked-in script (preloaded const), no per-load dynamic compile.
 	desk_area.set_script(DenMapTableAreaScript)
+	# Swarm #16: the authored BP_ToggleableDeskLightA3 fixture at the map
+	# table gets its own toggle Area3D (the map-table Area above is Enter
+	# Match only). Position = authored fixture origin from generated data.
+	var lamp_area := Area3D.new()
+	lamp_area.name = "DenDeskLampArea"
+	lamp_area.position = Vector3(4.1309, 41.1128, 267.502)
+	lamp_area.add_to_group("interactables")
+	lamp_area.set_meta("interaction_point", Vector3(4.011, 41.7004, 267.5435))
+	var lamp_col := CollisionShape3D.new()
+	var lamp_sph := SphereShape3D.new()
+	lamp_sph.radius = 0.9
+	lamp_col.shape = lamp_sph
+	lamp_area.add_child(lamp_col)
+	lamp_area.set_script(DenDeskLampAreaScript)
+	lamp_area.set("mission_ctrl", self)
+	add_child(lamp_area)
 	desk_area.set("mission_ctrl", self)
 	add_child(desk_area)
 
@@ -6290,8 +6307,11 @@ func _spawn_pickups(spawns: Array, kind: int, meshes: Array) -> int:
 			continue
 		var p := WorldPickupScript.new()
 		p.setup(kind, str(meshes[count % meshes.size()]))
-		p.position = (pos_var as Vector3) + Vector3(0.0, 0.35, 0.0)
+		p.position = pos_var as Vector3
 		add_child(p)
+		# Swarm #33: pickups ground like civilians/loot (mesh-bottom aware)
+		# instead of a fixed +0.35 m hover that floats small bottles.
+		_ground_spawn_node(p, pos_var as Vector3)
 		count += 1
 	return count
 
@@ -6426,6 +6446,14 @@ func _process(delta: float) -> void:
 		if rain_node != null:
 			WeatherVisuals.snap_rain_to(rain_node, player)
 			WeatherVisuals.update_rain_occlusion(rain_node, player)
+		if lens_rain_node != null and player != null and is_instance_valid(player):
+			# Swarm #61 (lens half): no screen drops under a ceiling. The
+			# room probe already exists for sound carry; reuse it here.
+			var _indoors_now: bool = WeatherProfile.map_is_indoor(GameState.active_map_id)
+			if not _indoors_now and player is Node3D and is_inside_tree():
+				var _sp: PhysicsDirectSpaceState3D = (player as Node3D).get_world_3d().direct_space_state
+				_indoors_now = WeatherProfile.is_indoors_at(_sp, (player as Node3D).global_position)
+			WeatherVisuals.set_lens_rain_visible(lens_rain_node, _indoors_now)
 
 
 ## Steam 5 s arming (SF-01, KF053-KF055): the `[X] [HOLD] RESPAWN` window opens

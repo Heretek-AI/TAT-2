@@ -238,6 +238,7 @@ func tick(delta: float) -> void:
 				# the first alarm (only reset_alarm()/death hid it).
 				if _flash != null and is_instance_valid(_flash):
 					_flash.visible = false
+				_clear_crimson_spot()
 			_alarmed = false
 
 
@@ -407,6 +408,14 @@ func _spawn_crimson_spot() -> void:
 	spot.global_transform = Transform3D(Basis.looking_at(fwd, up), global_position)
 
 
+## Swarm #55 residual: the crimson wash clears with the alarm state (sight
+## loss, reset, death) instead of stranding lit after the first alarm.
+func _clear_crimson_spot() -> void:
+	var spot: Node = get_node_or_null("CrimsonAlarmSpot")
+	if spot != null:
+		spot.queue_free()
+
+
 ## Public one-shot alarm entry for the foyer lockdown (KF29). Behaves exactly
 ## like a sight alarm except that it assumes the intruder was seen.
 func trigger_alarm() -> void:
@@ -426,9 +435,7 @@ func reset_alarm() -> void:
 		_stop_alarm_loop()
 	if _flash != null and is_instance_valid(_flash):
 		_flash.queue_free()
-	var spot: Node = get_node_or_null("CrimsonAlarmSpot")
-	if spot != null:
-		spot.queue_free()
+	_clear_crimson_spot()
 
 
 func take_damage(amount: float, _source: String = "") -> void:

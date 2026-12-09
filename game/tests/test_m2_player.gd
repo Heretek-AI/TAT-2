@@ -503,11 +503,23 @@ func _run() -> void:
 		and is_equal_approx(float(proj_consts.get("BOUNCINESS", 0.0)), 0.064) \
 		and is_equal_approx(float(proj_consts.get("DETONATE_DELAY_S", 0.0)), 0.5) \
 		and is_equal_approx(float(proj_consts.get("FAILSAFE_LIFETIME_S", 0.0)), 25.0)
+	if gs != null:
+		gs.set("state", "playing")
 	player.call("equip_tool", "smoke_bomb")
 	(player.get("charges") as Dictionary)["smoke_bomb"] = 1
+	# Swarm #25: arc is an aim preview — hidden on equip alone, visible only
+	# while primary_action is held.
 	player.test_update_smoke_trajectory()
 	var traj_node: MeshInstance3D = player.get_test_smoke_traj_mesh() as MeshInstance3D
+	var traj_hidden_on_equip: bool = traj_node == null or not traj_node.visible
+	Input.action_press("primary_action")
+	# No frame await: the player's own input handling would consume the press
+	# as a throw and zero the charge before the refresh reads it.
+	player.test_update_smoke_trajectory()
+	# Re-fetch: the equip-only refresh above returns before creating the mesh.
+	traj_node = player.get_test_smoke_traj_mesh() as MeshInstance3D
 	var traj_vis: bool = traj_node != null and traj_node.visible
+	Input.action_release("primary_action")
 	var before_children: int = arena.get_child_count()
 	player.test_use_smoke_bomb()
 	await process_frame
@@ -522,9 +534,9 @@ func _run() -> void:
 	var traj_hid_empty: bool = traj_node != null and not traj_node.visible
 	if spawned_proj != null and is_instance_valid(spawned_proj):
 		spawned_proj.queue_free()
-	_check(proj_consts_ok and traj_vis and proj_speed_ok and traj_hid_empty,
-		"M2.7 Smoke Bomb ballistic throw (30 m/s, bounce 0.064, 0.5s, 25 s lifespan) & trajectory arc verified",
-		"M2.7 Smoke Bomb failed: consts=" + str(proj_consts_ok) + " traj=" + str(traj_vis) + "/" + str(traj_hid_empty) + " proj=" + str(proj_speed_ok))
+	_check(proj_consts_ok and traj_hidden_on_equip and traj_vis and proj_speed_ok and traj_hid_empty,
+		"M2.7 Smoke Bomb ballistic throw (30 m/s, bounce 0.064, 0.5s, 25 s lifespan) & trajectory arc aim-gated verified",
+		"M2.7 Smoke Bomb failed: consts=" + str(proj_consts_ok) + " traj_hidden=" + str(traj_hidden_on_equip) + " traj=" + str(traj_vis) + "/" + str(traj_hid_empty) + " proj=" + str(proj_speed_ok))
 
 	# 7b. Issue #112: authored 25 s InitialLifeSpan; the failsafe must never
 	# detonate a cloud + noise mid-air (thrown_bottle silent-despawn precedent).

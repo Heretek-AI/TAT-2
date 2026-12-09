@@ -352,7 +352,17 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 		var oc: Color = overall as Color
 		var max_overall: float = maxf(oc.r, maxf(oc.g, oc.b))
 		if max_overall > 0.0 and max_overall < 0.05:
-			sky_radiance_scale = clampf(0.025 / max_overall, 1.0, 35.0)
+			# Swarm #67 calibration: the 0.025/35 ceiling was calibrated on
+			# midnight_clear's HDR gradient. Gloomy's authored gradient is
+			# ~30x smaller AND crushed by a 0.0005 overall, so the same
+			# formula leaves the dome ~50x below the KF057 sky target while
+			# the fog veil (0.8 affect) flattens what remains to grey. For
+			# overcast night presets only, lift the ceiling so the authored
+			# hue ratios survive the veil; clear-sky rows keep 35.
+			var overcast: bool = sky_is_overcast_night(preset)
+			var cap: float = 300.0 if overcast else 35.0
+			var target: float = 0.07 if overcast else 0.025
+			sky_radiance_scale = clampf(target / max_overall, 1.0, cap)
 	mat.set_shader_parameter("sky_radiance_scale", sky_radiance_scale)
 
 	var moon_dir := Vector3(0.0, 1.0, 0.0)
@@ -412,7 +422,14 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 			var oc2: Color = overall as Color
 			var mo2: float = maxf(oc2.r, maxf(oc2.g, oc2.b))
 			if mo2 > 0.0 and mo2 < 0.05:
-				haze_col *= oc2 * clampf(0.085 / mo2, 1.0, 85.0)
+				# Swarm #67: clear-sky lift target 0.085 was calibrated against
+				# midnight_clear's HDR dome; on gloomy's ~30x darker gradient
+				# the same lift makes cloud wisps the brightest sky term and
+				# washes the dome to neutral grey (measured centre 41,47,46
+				# vs KF057 19,22,39). Overcast keeps clouds below dome level.
+				var lift_cap: float = 40.0 if sky_is_overcast_night(preset) else 85.0
+				var lift_tgt: float = 0.03 if sky_is_overcast_night(preset) else 0.085
+				haze_col *= oc2 * clampf(lift_tgt / mo2, 1.0, lift_cap)
 			else:
 				haze_col *= oc2
 		mat.set_shader_parameter("cloud_color", haze_col)
@@ -435,15 +452,27 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	mat.set_shader_parameter("cloud_coverage", cloud_cov)
 
 	var haze_amount: float = 0.0
+	var veil_color: Color = MIDNIGHT_CLEAR_SKY_HAZE_COLOR
 	if _uses_night_sky_calibration(preset):
 		haze_amount = MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT
+		if sky_is_overcast_night(preset):
+			# Swarm #67: the warm clear-sky veil greys the overcast dome even
+			# with altitude falloff. Use the authored Gloomy SkyAtmosphere
+			# Rayleigh hue (0.345, 0.361, 0.427) at veil luminance, reduced
+			# amount, so the indigo gradient survives (KF057 B/R 2.05).
+			haze_amount = 0.15
+			var ray: Color = Color(0.345, 0.361, 0.427)
+			var ray_lum: float = maxf(ray.get_luminance(), 0.001)
+			var veil_lum: float = MIDNIGHT_CLEAR_SKY_HAZE_COLOR.get_luminance()
+			veil_color = Color(
+				ray.r * veil_lum / ray_lum,
+				ray.g * veil_lum / ray_lum,
+				ray.b * veil_lum / ray_lum,
+				1.0,
+			)
 	mat.set_shader_parameter(
 		"haze_color",
-		Vector3(
-			MIDNIGHT_CLEAR_SKY_HAZE_COLOR.r,
-			MIDNIGHT_CLEAR_SKY_HAZE_COLOR.g,
-			MIDNIGHT_CLEAR_SKY_HAZE_COLOR.b,
-		),
+		Vector3(veil_color.r, veil_color.g, veil_color.b),
 	)
 	mat.set_shader_parameter("haze_amount", haze_amount)
 	# Overcast night skies fade the veil with altitude (issue #310); clear
@@ -479,7 +508,9 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		# The authored 400 m sky sphere sits inside height fog; restore the
 		# authored fog over the sky (weather_profile pins 0.0 for other presets)
 		# and lift the background so the gradient reaches the UE brightness.
-		env.fog_sky_affect = MIDNIGHT_CLEAR_FOG_SKY_AFFECT
+		# Swarm #67: overcast keeps the reduced affect from apply_environment
+		# (0.35) so the indigo dome survives; clear-sky rows keep 0.80.
+		env.fog_sky_affect = 0.35 if sky_is_overcast_night(preset) else MIDNIGHT_CLEAR_FOG_SKY_AFFECT
 		env.background_energy_multiplier = maxf(
 			env.background_energy_multiplier,
 			MIDNIGHT_CLEAR_BACKGROUND_ENERGY,

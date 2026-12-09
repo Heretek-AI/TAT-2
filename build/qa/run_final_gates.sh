@@ -662,7 +662,7 @@ gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=12
 # contained, with the blocker as defense in depth. Phase 3C added the real-key
 # [F] PONDER/[F] EXIT block, so the probe count grew 34 -> 44.
 gate_marker_re probe_den_window "$OUT/probe_den_window.log" \
-  '^DEN_WINDOW PASS checks=44$' \
+  '^DEN_WINDOW PASS checks=45$' \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_window.gd
 

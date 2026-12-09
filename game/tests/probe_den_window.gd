@@ -150,8 +150,16 @@ func _run() -> void:
 	_check(ponder_cam != null and is_instance_valid(ponder_cam) and ponder_cam.current,
 		"ponder enter makes DenTelescopeCam current",
 		"cam=%s current=%s" % [str(ponder_cam), str(ponder_cam.current) if ponder_cam != null else "null"])
-	_check(vista != null and is_instance_valid(vista),
-		"ponder enter builds the DenWindowVista diorama", "_ponder_vista missing")
+	# M4 #10: with the world-space DenWindowVista staged, ponder keeps the
+	# authored world visible (full cull mask, no camera-space diorama);
+	# the diorama is a fallback only. Same intent as the old check: a vista
+	# is present and correct on enter.
+	var world_vista: Node = mission.get_node_or_null("DenWindowVista")
+	_check(world_vista != null and is_instance_valid(world_vista),
+		"ponder enter: world DenWindowVista present", "DenWindowVista missing")
+	_check(ponder_cam != null and ponder_cam.cull_mask == 0xfffff,
+		"ponder enter shows authored world (full cull mask)",
+		"cull_mask=%s" % str(ponder_cam.cull_mask) if ponder_cam != null else "cam null")
 	if ponder_cam != null and is_instance_valid(ponder_cam):
 		var want_eye: Vector3 = tele.global_position + Vector3(0.1, 1.7, 0.0)
 		_check(ponder_cam.global_position.distance_to(want_eye) < 0.001,
@@ -170,7 +178,7 @@ func _run() -> void:
 	_check(not bool(mission.get("_ponder_active")), "ponder exit clears _ponder_active")
 	_check(ponder_cam != null and not ponder_cam.current, "ponder exit clears DenTelescopeCam.current")
 	_check(player_cam != null and player_cam.current, "ponder exit restores the player camera")
-	_check(mission.get("_ponder_vista") == null, "ponder exit frees the vista node")
+	_check(mission.get("_ponder_vista") == null, "ponder exit leaves no diorama node")
 	_check(player.global_position.distance_to(pos_before) < 0.005,
 		"telescope toggle never writes the player transform",
 		"pos before=%s after=%s" % [str(pos_before), str(player.global_position)])

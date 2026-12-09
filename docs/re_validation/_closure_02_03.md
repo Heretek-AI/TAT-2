@@ -721,23 +721,31 @@ Sub-claims inside otherwise-closed 03 tickets (lead attempts):
 ## Counts
 
 - Open tickets attempted: **34** (02: 21, 03: 13 incl. `03-40`).
-- RESOLVED: **14** — 02 (11): `02-06, 02-18, 02-21, 02-36, 02-49, 02-50,
-  02-67, 02-75, 02-90, 02-92, 02-109`; 03 (3): `03-07, 03-14, 03-32`.
-- PARTIAL-SPLIT: **16** — 02 (9): `02-35, 02-51, 02-74, 02-83, 02-88,
-  02-89, 02-94, 02-95, 02-105`; 03 (7): `03-13, 03-22, 03-25,
-  03-27, 03-40, 03-42, 03-45`.
-- TERMINAL-STILL_UNVERIFIED: **4** — 02 (1): `02-101`;
-  03 (3): `03-05, 03-28, 03-29`.
-- Check: 14 resolved + 16 split + 4 terminal = **34** ✓.
+- RESOLVED: **10** — 02 (7): `02-06, 02-18, 02-21, 02-49, 02-75, 02-92,
+  02-109`; 03 (3): `03-07, 03-14, 03-32`.
+- PARTIAL-SPLIT: **21** — 02 (14): `02-35, 02-36, 02-50, 02-51, 02-67,
+  02-74, 02-83, 02-88, 02-89, 02-90, 02-94, 02-95, 02-101, 02-105`;
+  03 (7): `03-13, 03-22, 03-25, 03-27, 03-40, 03-42, 03-45`.
+- TERMINAL-STILL_UNVERIFIED: **3** — 03: `03-05, 03-28, 03-29`.
+- Check: 10 resolved + 21 split + 3 terminal = **34** ✓.
+  (Post-leaf reconciliation moved `02-36, 02-50, 02-67, 02-90` from
+  resolved→split and `02-101` from terminal→split; `02-21` verdict
+  corrected to MISSING_IN_PORT, `03-07` resolved→split reversed.)
 - Sub-claims additionally attempted (not counted above): `SUB-02-26`
-  RESOLVED-VERIFIED_EXACT, `SUB-02-29`/`SUB-02-30`/`SUB-02-33`
-  PARTIAL-SPLIT, `SUB-02-53` RESOLVED-MISMATCH_CONFIRMED,
+  PARTIAL-SPLIT, `SUB-02-29`/`SUB-02-30`/`SUB-02-33` PARTIAL-SPLIT,
+  `SUB-02-53` RESOLVED-MISMATCH_CONFIRMED,
   `SUB-03-20`/`SUB-03-36` TERMINAL-STILL_UNVERIFIED.
 
-*Compiled lead-completed (Depth-2 leaves `ses_da317950dffeSwL5WH33xdQ3wN`
-(02) and `ses_da317950cffeZuJjqwxV4ks14s` (03) dispatched; the 03 leaf
-returned after first write — its stronger cites (03-07 ExtendedBounds,
-03-25 CDO prompt binding, 03-22 journal interactable) were verified
-live by the lead (`rg` hits quoted above) and folded in as upgrades;
-all other KF views and greps are the lead's own this-turn reads). No
-game code edited, no make/Godot/gate runs. Only this file written.*
+*Compiled lead-first, leaf-reconciled (Depth-2 leaves
+`ses_da317950dffeSwL5WH33xdQ3wN` (02) and `ses_da317950cffeZuJjqwxV4ks14s`
+(03) both returned after first write; their stronger/correcting cites —
+03-07 ExtendedBounds, 03-25 CDO prompt binding, 03-22 journal
+interactable, 02-21 emitted layouts, 02-74/75 KF107 true pause frame,
+02-90 downgrade, 02-94 `T_mapTool_guildhall_*` textures, 02-101
+pinned-commit reproduction — were verified live by the lead (`ls`/`rg`
+hits quoted above) and folded in; lead's misreads (KF025 attribution,
+02-21 producer gap, 02-90 icon claim, 02-101 terminal) are corrected
+in-place and flagged. KF pixel claims rest on relayed image-backend
+descriptions in both lead and leaf passes — no bit-exact glyph claim is
+made anywhere above. No game code edited, no make/Godot/gate runs.
+Only this file written.*

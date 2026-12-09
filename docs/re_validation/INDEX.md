@@ -3,7 +3,7 @@
 - **Mode:** read-only UE5.5 validation. No game/tools code edited; no `make`/CI/Godot run (sole executed check: Lane-B producer `--check` in 04, quoted in-file; Ghidra H2 readOnly query in 08, recorded).
 - **Ground truth:** Steam `TAT-Win64-Shipping.exe` sha256 `a774ee8f…5164` (matches Ghidra project); `extracted/json` 12,545 files; `tools/ue4ss/output/CXXHeaderDump` 1050 headers; `.usmap`; `/tmp/tat2_re_tools/extracted/cue4*` bytecode. See `_cache_inventory.md`.
 - **Ghidra discipline:** ONE reused full analysis (`ghidra_door/DoorProject`, H1 3619 s, not re-run) + ONE batched `-noanalysis -readOnly` query (H2, 42 targets, heap 4G, 0 decompilations — stripped binary). No parallel-full runs. Details in `08_native_cpp_ghidra.md` appendix.
-- **Wave-2 status:** COMPLETE (exhaustive) — `_wave2_verify_01_03.md` + `_wave2_verify_05_08.md` (spot passes) superseded by `_wave2_exhaustive_01_04.md` (313L, 01–04 every clean+unverified ticket; prescribed recount 120/96/21/10/36=283; fabricated 3 scoped) + `_wave2_exhaustive_05_08.md` (199L FINAL incl. Leaf-05 addendum; 06/07/08 complete, 05 PARTIAL legs graded; fabricated values 0, false proofs 2 adjudicated). GAP closure FINAL (`_gap_closure.md`: 47/48 ticketed, 1 proven waiver, pending 0). Coverage matrix FINAL (`_coverage_matrix.md`).
+- **Wave-2 status:** COMPLETE (exhaustive) — `_wave2_verify_01_03.md` + `_wave2_verify_05_08.md` (spot passes) superseded by `_wave2_exhaustive_01_04.md` (322L FINAL, 158 verifier rows; fabricated FINAL=3 scoped) + `_wave2_exhaustive_05_08.md` (199L FINAL incl. Leaf-05 addendum; fabricated values 0, false proofs 2 adjudicated). GAP closure FINAL (`_gap_closure.md`: 47/48 ticketed=125 tickets, 1 proven waiver). Coverage matrix FINAL (`_coverage_matrix.md`). Closure round FINAL: `_closure_02_03.md` (Depth-0 KF views KF008/011/016/024/028 + greps; 02: 9 resolved/11 terminal/1 split, 03: 4/7/2) + `_closure_04_05.md` (418L incl. Leaf-A/B; M_Sky dual-route terminal) + `_closure_06_07.md` (100L; retained-tag conversions + PARTIAL splits) + `_closure_08.md` (18 decompilations/17 functions: door+FOV+slot-64+plate/toggle ctors in C; 08-27 CLOSED) + `_terminal_annex.md` (per-class impossibility records for all 80 STILL_UNVERIFIED).
 
 ## Headline verdict
 
@@ -34,12 +34,12 @@ Prescribed: `VERIFIED_EXACT | MISMATCH_CONFIRMED | INVENTED_IN_PORT | MISSING_IN
 - **08 flicker:** native-origin REFUTED (0 corpus hits) — Blueprint bytecode owns it; do not Ghidra-dig further.
 - **05 Dash seat:** WRONG-VALUE proven (DT Dash=Secondary; MovementAbility seat empty) — closes Wave-2 §3c UNVERIFIED.
 
-## STILL_UNVERIFIED residue (explicit, with routes)
-- `M_Sky` expression graph (04-50): TERMINAL STILL_UNVERIFIED — executed TatDump retry this round (8628B, `MaterialExpression`=0, CachedExpressionData-only); cooked shader-map disassembly out of scope.
-- Runtime behaviour everywhere (no Godot executed): numeric verdicts are static CDO/DT equality, not playtest proof.
-- KF pixels not individually viewed: 03 KF leaves viewed 14+16 frames; remaining frames' claims stay UNVERIFIED in-file.
-- Native runtime bodies (08-24…30): stripped binary yields registration DATA xrefs only (`func=<none>`); decompilation route exhausted without symbols — further progress needs function-ID signature work, out of scope.
-- 07-44 goo valve→puddle chain: CLOSED by 07 tickets 07-62…67 (valve verdicts filed; 4 items terminal STILL_UNVERIFIED with exhausted searches listed in-file).
+## STILL_UNVERIFIED residue — terminal records (see `_terminal_annex.md` for per-class impossibility proofs)
+- `M_Sky` expression graph (04-50): TERMINAL — both dump routes executed (TatDump JSON 8628B + retoc legacy 1473B/8074B; `MaterialExpression`=0; ShaderMap = type-name strings only). Parameter defaults VERIFIED_EXACT via JSON.
+- Native runtime bodies (08): 18 function-anchored decompilations this round (door/FOV/slot-64/plate/toggle ctors in C); remaining bodies (turret ctor, StateTree tick, FOV exec math) have no string anchor (0-hit xrefs proven) — TERMINAL per ticket in `_closure_08.md`.
+- Runtime behaviour everywhere (no Godot/GPU executed by brief): static CDO/DT equality only.
+- KF pixels: Depth-0 viewed KF008/011/016/024/028 this round (2 filename mismatches confirmed); remaining frame claims stay as ticketed in `_closure_02_03.md`.
+- 07 goo valve chain: closed via tickets 07-62…67 + `_closure_06_07.md` splits (terminal legs enumerated).
 
 ## Prioritized fix order (from ticket Actions)
 1. **Stamina economy (05-06…05-10,05-12/13/16,05-27…29):** apply 0.65 sprint coefficient, arm 1.0 s regen-delay on consume-end (incl. mantle gate), delete 3.0/2.0 hysteresis + climb 2.0 floor, apply Spider/Chameleon GE mods.

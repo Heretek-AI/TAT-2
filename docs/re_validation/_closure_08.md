@@ -20,3 +20,10 @@
 
 ## Counts
 Open before: 15 (8 STILL_UNVERIFIED + 7 PARTIAL). After: RESOLVED 4 (08-23 mechanism, 08-09, 08-10, 08-27-class) + PARTIAL-resolved legs 3 (08-20 ctor, 08-29 field, 08-26 unchanged PARTIAL) + TERMINAL 8 (08-14/15/16/17/18/22/25 + 08-20-math/08-23-values/08-27-default/08-29-semantics legs). Decompilations this pass: 18 distinct functions (inv1 14 + inv2 4, door ctor counted once). No new full analysis; two sequential readOnly invocations only.
+
+## Appendix — invocation record (lead-reported, this pass)
+- Inv 0: exit 1, 5 s — script compile error (`AddressFormatException`), no code executed.
+- Inv 1 (`Closure08.java`): exit 0, 17 s — 14 decompilations OK, 0 fail (door ctor `0x14502e060`, pos2angle reader `0x1450414e0`, FOV ctor `0x14478d060`, FOV reg/exec stubs, slot-64 chains `0x1447a2230`/`0x144f99660`/`0x1450b3f40`, helpers `0x143e213c0`/`0x143e212b0`, NavLink stub, PressurePlate stub, OSESyncedToggle stub).
+- Inv 2 (`Closure08b.java`, one-line fix): exit 0, 7 s — 4 OK, 0 fail (OSESyncedToggle ctor `0x1448f85b0`, PressurePlate_Old ctor `0x14514f6a0`, FOV ptr-table stub `0x144781de0`, door ctor re-read).
+- Total: 18 decompilation calls / 17 distinct functions / 0 failures; 3 invocations (≤ cap), sequential `-noanalysis -readOnly`, heap ≤8G, shared DoorProject only. No full analysis re-run.
+- Lead adjudications carried: 08-22 upgraded TERMINAL→PARTIAL (slot-64 bodies decompiled; qword semantics per field group proven in C, COND_* naming via header table secondary); 08-23 → TERMINAL for the two named fields (absent from all slot-64 bodies; descriptor Net-bit asymmetry dumped); 08-27 CLOSED (ctor stores nothing — no native base default exists); 08-29 PARTIAL (empty ctor, predicate body open); 08-01…08-08 upgraded (door ctor+reader in C; hex-float immediates still rest on prior radare2 appendix, flagged); 08-19/08-21/08-24 upgraded (constants/sets verbatim in C).

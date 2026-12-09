@@ -6,11 +6,11 @@
   STILL_UNVERIFIED 05-14/05-18/05-33 + PARTIAL 05-15.
 - **Leaves:** 2 Depth-2 leaves dispatched (A: 04 legs, B: 05 legs) but lagged past the
   Depth-0 deadline; lead self-completed every leg below via live grep/read this turn.
-  Leaf B returned AFTER first write — its evidence is incorporated as the
-  `## Leaf-B addendum (late return, superseding)` section below (05-14 census and
-  05-18 native-struct legs superseded there). Leaf A had not returned at addendum time;
-  04 legs remain lead-verified only. 04-50 legacy binary inspection re-run firsthand by
-  lead (`/tmp/...` paths below are the RE workspace).
+  Leaf B returned AFTER first write (incorporated as `## Leaf-B addendum` below);
+  Leaf A returned after that (incorporated as `## Leaf-A addendum` below, superseding
+  lead 04-14/04-61/PARTIAL splits where they conflict — notably 04-37[b] below).
+  04-50 legacy binary inspection re-run firsthand by lead (`/tmp/...` paths below are
+  the RE workspace).
 - Format: `XX-<num>[leg]` — `path:start-end` | VERDICT | Godot 1 line | UE/proof | Action.
 
 ## 04-50 M_Sky (`M_Sky.uasset`/`M_Sky.uexp`, two dump routes)
@@ -346,3 +346,73 @@ agree on all four tickets; corrections are census counts and the 05-18 native so
 **Addendum counts:** Leaf-B legs do not change ticket verdicts; they correct the
 05-14 census (n=59 GE_*-only) and add the 05-18 native-struct source. No gate run;
 runtime behaviour not verified.
+
+## Leaf-A addendum (late return, superseding — 04 legs except 04-28/04-50)
+
+Leaf-A graded 33 legs (VERIFIED_EXACT ×20, REFUTED ×3, INVENTED_IN_PORT ×3,
+MISMATCH_CONFIRMED ×3, TERMINAL-STILL_UNVERIFIED ×2, STILL_UNVERIFIED-carry ×2;
+20+3+3+3+2+2=33 ✓). It supersedes lead splits for 04-14/04-61/04-9/04-29/04-37/04-58
+below; 04-28 and 04-50 stand as written above (Leaf-A scope excluded them).
+
+- `04-14[a-f]` — REFUTED plain cm→m (only factor anywhere is port `UU_CM_TO_M := 0.01`,
+  `level_loader.gd:558`; 0.03/0.01=3.0 exactly; header "~1.8 %@30m" matches midnight
+  0.06 at 0.01, not gloomy); VERIFIED_EXACT absences/census/table-arithmetic/reuse
+  (header 14620-14682 offsets-only, repo-wide no fog `.cpp/.usf/.ush`; census 26
+  extracted hits, 15 distinct `[0.01…3.0]`, generated 30 incl. second-fog; table
+  recomputed gloomy 9.2/13.4/25.0/43.8 ✓ + dense_fog 21.3/30.2/51.3/76.3 ✓ but
+  **midnight @60m = 10.2%, header claims 12% — hand-table drift, fix table**;
+  `fog_height_density` reuse at `:605` is a second independent calibration);
+  TERMINAL `[f]`: exact factor needs UE5.5 `ExponentialHeightFogComponent.cpp` +
+  height-fog shader or paired captures — neither in repo.
+- `04-61[header/records/census/loader/spot/height]` — TERMINAL axis (absence
+  VERIFIED_EXACT: full `URectLightComponent` 22517-22531 + `ULocalLightComponent`
+  17375ff + `ARectLight` 10534-10536 carry no axis field/prose; dump-wide `RectLight`
+  = `BP_SignKelvin.hpp:7` pointer only). Records VERIFIED_EXACT: SignKelvin template
+  `SourceWidth 900.0, SourceHeight 10.188993, BarnDoorLength 45.50148, Intensity 5.0,
+  RelativeRotation Pitch 0/Yaw −90/Roll 0` (`BP_SignKelvin.json:87-123`); RectLight_5
+  `SourceWidth 220.35184, BarnDoorAngle 36.72, BarnDoorLength 25.351444, Intensity 2.0,
+  RelativeRotation Pitch 80/Yaw 25, SourceHeight` absent→0.0
+  (`BeautifulCorner_Startscreen_P.json:89514-89610`) — rotations authored against UE
+  convention fit BOTH candidate axes (normal=+X/width=Y/height=Z vs +Z/width=X/height=Y).
+  Census re-verified over 107 generated files: 31 total, 3 active, 28 off. Loader
+  VERIFIED_EXACT incl. producer-side fact lead missed: basis is already Godot-frame
+  (`parse_tables.py:192` Y/Z swap, emit `:3826-3841`), Godot QuadMesh normal +Z →
+  raw basis puts quad normal on record col2; actual light is OmniLight3D so impact
+  bounds to quad-plane orientation only (plus `CULL_DISABLED` :8745). Zero-height
+  clamp uncounted in ctx (only `rect_light_count`/`skipped` :8756-8757).
+- `04-9[a,b1,b2,c,d,d2,e,f]` (8 legs) — INVENTED fallback (12/16 presets author
+  colours; base/example1/example2/example_rain_and_wind all-None → FALLBACK reached;
+  shipped map presets all author colours → unreachable today); multiply mechanics
+  VERIFIED_EXACT (overall-as-fallback unmultiplied `:237-238,:254-255`); comment
+  claim MISMATCH_CONFIRMED (overclaims UE multiply by fiat); cloud stack INVENTED
+  (adds overcast cap **0.30** drift beyond row `CLOUD_HAZE_MAX 0.55`); volumetric-off
+  original sub-claim **REFUTED** + zeroing VERIFIED_EXACT (False×5/True×7/None×4
+  census); null→true default VERIFIED_EXACT (`weather_profile.gd:612`);
+  unconditional Overall MISMATCH_CONFIRMED; graph Overall STILL_UNVERIFIED-carry.
+- `04-29[a,b,c,d]` (4 legs, all VERIFIED_EXACT) — double-run (WP-internal `:1334-1335`
+  gated `is_mobile()` + explicit `:431`; stale "still runs last" `:427` false);
+  level-PP latent (107-file census: `BloomIntensity` in exactly 1 menu file, menu
+  never reaches mission-only caller); `BloomThreshold` grep `game/src` = **0**
+  (dropped as logged-unmapped, not silently); Saturation writer latent (no
+  `Saturation` key in any of 107 files; WP preset saturation `:1227-1235` is live owner).
+- `04-37[a,b,c,d]` — **correction to lead leg: "unenforced" REFUTED as overbroad.**
+  `build/qa/run_final_gates.sh:424-430` DOES enforce t07 today
+  (`gate_marker_re probe_render_t07 … "T07_SUMMARY: fails=0"`, Wave-4 re-registration).
+  Residual defect narrower: no ratchet numeric floor, so
+  `check_gate_ratchet.py --require-logs` (ratchet-gates loop only) cannot verify the
+  t07 log. Ratchet absence VERIFIED_EXACT (gates/evidence dicts lack t07; only
+  `probe_auto_exposure` lighting-adjacent). Pins VERIFIED_EXACT (`probe_render_t07.gd:771-813`,
+  summary `:827`); uniform-only weakness VERIFIED_EXACT (headless, no GPU, asserts
+  uploads not pixels). **Amend lead 04-37[ratchet-gap] to "runner-enforced,
+  ratchet-unfloored".**
+- `04-58[a,b,c,d,e]` (5 legs) — single scale VERIFIED_EXACT (0.08 grep hits only
+  comments, no multiplier); two Den owners MISMATCH_CONFIRMED (run order WP `:429`
+  → level-PP → Den hand last `:1321`; WP-Den arithmetic dead on Den boots);
+  Den fog-energy INVENTED_IN_PORT (clamp helper `:263ff`, caps `:169-174`);
+  non-Den GLOW consts VERIFIED_EXACT single-owner shape (`:177-183`);
+  ×0.02 UE semantics STILL_UNVERIFIED-carry (04-27/28).
+
+**Addendum counts:** Leaf-A 33 legs (20/3/3/3/2/2) graded on 04-14/04-61/04-9/04-29/
+04-37/04-58 only; combined with lead 04-28 (2 legs) + 04-50 (2) + 05 rows (12) the
+closure file now carries lead+leaf rows — ticket-level verdicts unchanged except
+04-37 phrasing amended above. No gate run; runtime behaviour not verified.

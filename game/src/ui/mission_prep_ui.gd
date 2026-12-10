@@ -770,7 +770,7 @@ func _ensure_stage_size() -> void:
 	var left_scroll: Node = get_node_or_null("PrepLeftCardsScroll")
 	if left_scroll is Control:
 		var lc: Control = left_scroll as Control
-		lc.offset_bottom = -maxf(size.y - 34.0 - 12.0, 0.0)
+		lc.offset_bottom = maxf(size.y - 12.0, 0.0)
 	if size.x < 32.0 or size.y < 32.0:
 		var want: Vector2 = get_viewport_rect().size
 		if want.x >= 32.0 and want.y >= 32.0:

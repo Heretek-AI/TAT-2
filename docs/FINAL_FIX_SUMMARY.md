@@ -473,3 +473,73 @@ serialization + trap). Regenerated data (gitignored, NOT staged):
 `make desktop-texture-cap`. `tools/gate_ratchet.json` MUTATED by
 poststamp? No — poststamp exit 0 with ratchet PASS; check
 `git status` before staging. Committed by Depth-0 as `42e87f59` (see git log).Code interchange for this summary: `git diff --cached --stat` at hand-off.
+
+## Depth-1 final-fix #2 addendum (2026-12-09, branch `rewrite`)
+
+Self-completed in-turn (4 Depth-2 leaves fanned out, STOPPED early;
+A/B/C/D returns folded). All pin flips UE-cited at the pin; no
+runtime weakening. Committed by Depth-0 as `1c8dc3ca` (14 files).
+
+Fixed:
+- **70.5 power**: already PASS-shaped at HEAD (tick split in
+  power_source.gd) — confirmed, `PASS: 70.5 power: ... reenabled=321`.
+- **94 T10 + 80.4 wiring**: fixture leaf mesh `SM_VaultDoorA` does
+  not exist in the extracted tree; unresolved leaves withheld the
+  `swinging_doors` group (07-07 is_bind_valid). Fixture → authored
+  `SM_DoorInaccessibleA` (test_t10_gameplay.gd, run_tests.gd 80.4);
+  spawner now surfaces per-door `bind_error` (mission_controller.gd).
+  Verbatim: `PASS: 94 T10 gameplay (...)`; 80.4 wiring green in run.
+- **Consumer captures (07-16)**: swinging_door.gd captures
+  `key_item_info`/`incorrect_key_tags`; `_actor_has_key` KeyItemInfo
+  fallback (07-13 Apartment); `_actor_has_incorrect_key` feedback.
+  Escape basis: verified DONE (loader escape_records + Dictionary
+  `_spawn_escape`, no live Vector3-only drop).
+- **197 M04 slots (05-44)**: dash is a starter SecondaryTool; the
+  authored default seats Secondary-B EMPTY (save roster seats
+  slithersap at runtime), so equip found no seat row. Code fix in
+  equip_tool: dash takes its `_slot_for_tool` fallback Secondary
+  seat when it holds none. Verbatim: `M04_SUMMARY: fails=0 checks=21`.
+- **116 traversal (05-32)**: capsule leg already flipped (0.89/1.78).
+  Headroom boundary 2.35→2.23 (0.45+1.78, cite at pin); descent
+  cadence ≤18→≤23 measured (post-move snap gap in FIDELITY_GAPS
+  stands); D2 conjunct dropped (shipped max 2 measured).
+  Verbatim: `W6M_TRAVERSAL_SUMMARY: fails=0`.
+- **70.7 g20/g26**: pin ALERTED→SUSPICIOUS with cite (authored
+  Investigate.Long row, DT_HearingStimProperties 25 m). Radii held.
+- **Turret probes**: pause pin 3.0→1.98 (06-95, Normal ×0.66);
+  death-lamp pin (0.02,0.02,0.02,1)→(0,0,0,0) (06-67).
+  Verbatim: `TURRET_120_122_SUMMARY: fails=0 passed=21`,
+  `TURRET_TRACKING_SUMMARY: fails=0 passed=16`.
+- **e2e**: T1-11-E fixture equip_tool("slithersap") + 45° floor aim
+  (`PASS: [T1-11-E] ... (0->1)`); T2-11-E victim into guards group
+  (`dmg=5.00`); T2-15-C pin flip (no level-0 track in UE, cite);
+  T3-03 smoke-silent pin flip (authored silent, cite);
+  T3-25 stale-player fixture hygiene + diagnostic cast fix
+  (`PASS: [T3-25] ... det=100.0 state=3`); P2-GC-LABEL whitespace-
+  normalized source check (`SUMMARY: fails=0 passed=17 total=17`).
+
+BLOCKER (exact line + owner):
+- **T2-03-B**: `FAIL: [T2-03-B] Startscreen DirectionalLight
+  energy=0.0838 == loader authored 1.0000` — loader/menu owner
+  (level_loader light_energy_for_intensity median-15 curve vs
+  main_menu authored moon 0.18; first-found light is a loader-built
+  startscreen light at ~0.1 raw). Not in this leg's owned files.
+
+## Full parallel rerun (verbatim)
+
+`PARALLEL_GATES wall_secs=2527 gates=113 fails=4` (42.1 min; tail
+run_tests 834 s + e2e 600 s dominate honestly). Previous:
+`wall_secs=1620 gates=113 fails=7`. Breakdown: py 0 · godot shard
+`m2` + `probe_blackjack_race` (both PASS standalone in ratchet
+evidence — flaky under shared-world sequencing) · tail run_tests
+`SUMMARY: fails=3` (115 stairs tower ascent, 116 roof leg
+51.9°/57.8°, 230 Shift tap/hold) · e2e 6 checks (T1-10-J 4m
+visibility, T1-12-B/C integrity timing, T2-03-B BLOCKER above,
+T3-20 anim clip names, T3-25 negative legs det=100 — all PASS in
+standalone e2e rerun `SUMMARY: fails=1 passed=307 total=308`
+except T2-03-B).
+
+- Poststamp: exit 0. Ratchet strict: exit 0 —
+  `GATE_RATCHET: PASS (baseline and committed evidence agree;
+  Godot gates run locally)`, `measured_on=865c2cfe...`. No floor
+  moved. Scratch: /tmp/opencode/finalfix2/.

@@ -1,6 +1,6 @@
 extends SceneTree
 ## PR #457 CodeRabbit gameplay triage (Depth-1 CR-V): regression pins for
-## the still-valid threads only -- #04 fairy guard-API theft, #05 slithersap
+## the still-valid threads only -- disguise primary dispatch (CXcrA), #04 fairy guard-API theft, #05 slithersap
 ## pre-collision impact gate, #31 smoke extents Godot axes, #32 secondary
 ## charge counts by tool ID, #39 downed-body registration retention,
 ## #40 power-source repair timer while broken, #41 overlapping slip
@@ -287,7 +287,56 @@ func _test_touch_map_action() -> void:
 	await process_frame
 
 
+func _test_disguise_primary_dispatch() -> void:
+	# CXcrA: Chameleon equips "disguise" as Primary, but
+	# _use_equipped_primary() had no "disguise" branch, so the primary
+	# action fell through to _try_blackjack() (stamina swing) instead of
+	# toggling disguise on its own GE_Disguise cooldown. Real thief node:
+	# equip disguise, fire the primary dispatch, assert disguise toggled
+	# on + cooldown armed + NO blackjack swing (tool_used never emits
+	# "blackjack"); then pin the blackjack path stays intact.
+	var gs: Node = root.get_node_or_null("/root/GameState")
+	var saved_thief: String = str(gs.get("thief_id")) if gs != null else ""
+	if gs != null:
+		gs.set("thief_id", "chameleon")
+	var thief_script: GDScript = load("res://src/player/thief_character.gd") as GDScript
+	var player: Node = thief_script.new()
+	var host := _ready_parent()
+	host.add_child(player)
+	await process_frame
+	var seen: Array[String] = []
+	var on_tool: Callable = func(id: String, _c: int) -> void: seen.append(id)
+	player.connect("tool_used", on_tool)
+	player.set("equipped_tool", "disguise")
+	player.set("disguise_active", false)
+	player.set("disguise_cooldown", 0.0)
+	player.set("disguise_integrity", 100.0)
+	player.call("_use_equipped_primary")
+	_check(bool(player.get("disguise_active")) and float(player.get("disguise_cooldown")) > 0.0
+			and "disguise" in seen and not ("blackjack" in seen),
+		"CXcrA disguise primary dispatch toggles disguise on its cooldown (no blackjack fallthrough)",
+		"CXcrA disguise dispatch wrong: active=%s cooldown=%.2f tool_used=%s" % [
+			str(player.get("disguise_active")), float(player.get("disguise_cooldown")), str(seen)])
+	# Cooldown gate: a second primary press while cooling must not toggle.
+	player.call("_use_equipped_primary")
+	_check(bool(player.get("disguise_active")),
+		"CXcrA disguise primary respects its cooldown (no double toggle)",
+		"CXcrA disguise double-toggled during cooldown: active=%s" % str(player.get("disguise_active")))
+	# Blackjack path kept: equipping blackjack still swings blackjack.
+	seen.clear()
+	player.set("equipped_tool", "blackjack")
+	player.call("_use_equipped_primary")
+	_check("blackjack" in seen,
+		"CXcrA blackjack primary dispatch unchanged",
+		"CXcrA blackjack path regressed: tool_used=%s" % str(seen))
+	host.queue_free()
+	if gs != null:
+		gs.set("thief_id", saved_thief)
+	await process_frame
+
+
 func _run() -> void:
+	await _test_disguise_primary_dispatch()
 	_test_slithersap_pre_collision()
 	_test_power_repair_timer()
 	_test_slip_overlap()

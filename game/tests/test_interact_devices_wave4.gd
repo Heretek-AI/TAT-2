@@ -216,7 +216,10 @@ func _run_key_locks() -> void:
 func _run_prompts() -> void:
 	# --- H-H24: every owned prompt is action-keyed on one source line --------
 	var door_script: GDScript = load(DOOR_SCRIPT) as GDScript
-	var lockable_script: GDScript = load(LOCKABLE_SCRIPT) as GDScript
+	# CR457: LOCKABLE_SCRIPT (lockpick_table.gd, RefCounted statics) is not
+	# loaded here any more -- its statics are exercised by T1-19-E/T2-15-C,
+	# and the deleted door class it replaces offered no prompt instance.
+	var _lockable_script_unused: GDScript = load(LOCKABLE_SCRIPT) as GDScript
 	var unlocked := _door({ "class": "BP_OldManor_Doorway_4x650_C" })
 	_check(str(unlocked.call("get_interact_prompt")) == "[F] OPEN",
 		"swinging closed prompt is device-aware ([F] OPEN)",
@@ -238,27 +241,31 @@ func _run_prompts() -> void:
 	# the Upper-case authored value must agree.
 	_check(door_script != null, "door script loads", "door script failed to load")
 
-	var lockable: Node = (lockable_script.new() as Node)
-	_track(lockable)
-	lockable.set("locked", true)
-	lockable.set("lock_level", 2)
-	_check(str(lockable.call("get_interact_prompt")) == "[F] Pick Lock (Lv 2) 0%",
-		"frame-door lock prompt follows the bound interact action ([F] Pick Lock (Lv 2) 0%)",
-		"frame-door lock prompt wrong (got '%s')" % str(lockable.call("get_interact_prompt")))
-	lockable.set("locked", false)
-	lockable.set("is_open", false)
-	_check(str(lockable.call("get_interact_prompt")) == "[F] Open Door",
-		"frame-door closed prompt follows the bound action ([F] Open Door)",
-		"frame-door closed prompt wrong (got '%s')" % str(lockable.call("get_interact_prompt")))
-	lockable.set("is_open", true)
-	_check(str(lockable.call("get_interact_prompt")) == "[F] Close Door",
-		"frame-door open prompt follows the bound action ([F] Close Door)",
-		"frame-door open prompt wrong (got '%s')" % str(lockable.call("get_interact_prompt")))
-	lockable.set("locked", false)
-	lockable.set("is_open", false)
-	_check(str(lockable.call("get_interact_secondary_prompt")) == "[F] [HOLD] LOCK",
+	# CR457 door-instance fixture: lockpick_table.gd is a RefCounted static
+	# helper (no door state/prompts); the prompt shapes live on
+	# SwingingDoor. Its prompts are the authored UPPER-case forms
+	# (ST_Interactables PromptOpen/Close, device-aware PICK LOCK (Lv N),
+	# secondary [HOLD] LOCK) -- the deleted frame-door's sentence-case
+	# variants ("Pick Lock (Lv 2) 0%", "Open Door") were never authored.
+	var frame_door := _door({ "class": "BP_OldManor_Doorway_4x650_C" })
+	frame_door.call("set_locked", true, 2)
+	_check(str(frame_door.call("get_interact_prompt")) == "[F] PICK LOCK (Lv 2)",
+		"frame-door lock prompt follows the bound interact action ([F] PICK LOCK (Lv 2))",
+		"frame-door lock prompt wrong (got '%s')" % str(frame_door.call("get_interact_prompt")))
+	frame_door.call("set_locked", false, 0)
+	frame_door.set("is_open", false)
+	_check(str(frame_door.call("get_interact_prompt")) == "[F] OPEN",
+		"frame-door closed prompt follows the bound action ([F] OPEN)",
+		"frame-door closed prompt wrong (got '%s')" % str(frame_door.call("get_interact_prompt")))
+	frame_door.set("is_open", true)
+	_check(str(frame_door.call("get_interact_prompt")) == "[F] CLOSE",
+		"frame-door open prompt follows the bound action ([F] CLOSE)",
+		"frame-door open prompt wrong (got '%s')" % str(frame_door.call("get_interact_prompt")))
+	frame_door.call("set_locked", false, 0)
+	frame_door.set("is_open", false)
+	_check(str(frame_door.call("get_interact_secondary_prompt")) == "[F] [HOLD] LOCK",
 		"frame-door secondary uses the authored NoKeyLock row ([F] [HOLD] LOCK)",
-		"frame-door secondary wrong (got '%s')" % str(lockable.call("get_interact_secondary_prompt")))
+		"frame-door secondary wrong (got '%s')" % str(frame_door.call("get_interact_secondary_prompt")))
 
 	var pickup_script: GDScript = load(PICKUP_SCRIPT) as GDScript
 	var kinds: Array = [0, 1, 2, 99]

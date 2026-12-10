@@ -161,23 +161,28 @@ def main() -> None:
         errors = quote_errors(proc.stderr)
         check(not errors, "make extract has no shell quote/syntax error", str(errors))
         rows = parse_log(log)
+        # CR457 USMAP pass-through: Program.cs fail-closes decoding
+        # commands without --usmap and Opts.Parse ignores Make's USMAP,
+        # so every decoding stage must receive the resolved mapping.
         expected = [
             ["cubemaps", "--overwrite", "--usmap", str(usmap), "--fail-on-error"],
             ["list"],
             ["raw"],
-            ["tables"],
-            ["levels"],
+            ["tables", "--usmap", str(usmap)],
+            ["levels", "--usmap", str(usmap)],
             [
                 "nav",
                 "--overwrite",
+                "--usmap",
+                str(usmap),
                 "--filter",
                 "Maps/(Guildhall|OldManor|FTUE)/.*\\.umap$",
             ],
-            ["meshes"],
-            ["materials", "--overwrite"],
+            ["meshes", "--usmap", str(usmap)],
+            ["materials", "--overwrite", "--usmap", str(usmap)],
             ["audio", "--overwrite", "--usmap", str(usmap), "--fail-on-error"],
-            ["textures"],
-            ["anims"],
+            ["textures", "--usmap", str(usmap)],
+            ["anims", "--usmap", str(usmap)],
         ]
         check(rows == expected, "make extract runs the exact command order", f"{rows}")
         check(

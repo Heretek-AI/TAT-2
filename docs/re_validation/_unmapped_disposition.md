@@ -33,7 +33,7 @@ Row-level (leaf A verbatim paths): PR-08:20 `game/tests/test_review_baker.gd:150
 |---|---|---|
 | PR-01:81 | (1) STRUCTURAL-WAIVER | `tools/test_wave3_parser.py`,`tools/test_parse_tables_lockdown_ambient_262.py` test-tree; no UE5 asset for a Python unit test |
 | PR-01:131 | (1) STRUCTURAL-WAIVER | `docs/REWRITE_SUMMARY.md:206,285` doc claim, empty Paths |
-| PR-01:173 | (2) GAP-CLOSED:GAP-usd_to_gltf-1 | `tools/usd_to_gltf.py:96,103,166,175,216,224`; ticket `docs/re_validation/_gap_closure.md:131` header parse `:21-39` + duration `:238,368` |
+| PR-01:173 | (2) GAP-CLOSED:GAP-usd_to_gltf-2 | `tools/usd_to_gltf.py:96,103,166,175,216,224`; ticket `docs/re_validation/_gap_closure.md` GAP-usd_to_gltf-2 (header fallback `:21-39` + duration `:238,368`) -- CR457: defect is the silent header fallback, ticketed as -2 (MISMATCH_CONFIRMED), not the -1 authored-length preference (VERIFIED_EXACT) |
 | PR-01:199 | (2) GAP-CLOSED:GAP-check_consumers-1 | `tools/check_consumers.py:179-186,391-425`; ticket `:126` names both soft spots |
 | PR-01:203 | (2) GAP-CLOSED:GAP-check_anim_meta-1 | `tools/check_anim_meta.py:51-76`; ticket `:124` gate asserts `:127-386` |
 | PR-01:205 | (2) GAP-CLOSED:GAP-check_content_overrides-1 | `tools/check_content_overrides.py:411-436`; ticket `:127` `--table-only` guard `:433` |
@@ -48,7 +48,7 @@ Row-level (leaf A verbatim paths): PR-08:20 `game/tests/test_review_baker.gd:150
 | LBL-01:49 | (2) GAP-CLOSED:GAP-parse_stealthball_array-1 | `tools/parse_stealthball_array.py:265-279,186`; ticket slice-index + except sites |
 | LBL-01:51 | (2) GAP-CLOSED:GAP-parse_anim_meta-1,GAP-check_anim_meta-1 | `tools/parse_anim_meta.py:114-131`; tickets `:123-124` |
 | LBL-01:54 | (2) GAP-CLOSED:GAP-check_parser_coverage-1 | `tools/check_parser_coverage.py:59-80`; ticket `:130` gate body `:46-191` |
-| LBL-01:57 | (2) GAP-CLOSED:GAP-usd_to_gltf-1 | `tools/usd_to_gltf.py:21-39,143-200`; ticket `:131` |
+| LBL-01:57 | (2) GAP-CLOSED:GAP-usd_to_gltf-2 | `tools/usd_to_gltf.py:21-39,143-200`; ticket GAP-usd_to_gltf-2 (CR457: same header-fallback row as PR-01:173) |
 | LBL-01:59 | (3) NEW:UNMAPPED-png_rgba-1 | `tools/png_rgba.py:86-175`; no GAP ticket (grep)=0; spot-read fail-closed branches `:87-105,139-148` — ticket §NEW below |
 | LBL-01:62 | (2) GAP-CLOSED:GAP-parse_state_tree-1..4 | `tools/parse_state_tree.py:421-560,81-93`; tickets `:51-54` all VERIFIED_EXACT |
 | LBL-01:66 | (2) GAP-CLOSED:GAP-check_consumers-1 | `tools/check_consumers.py`+`tools/consumer_allowlist.json`; ticket `:126` |
@@ -159,7 +159,7 @@ Counts C (leaf C): waiver 8 (PR-02:37; PR-03:20; PR-04:77; LBL-03:77,78,79; LBL-
 | PR-06:316 | (3) NEW:UNMAPPED-junction-1 | `junction.gd:1-15,49-51`+companions (same ticket) |
 | PR-07:190 | (3) NEW:UNMAPPED-lockable_door-1 | HEAD suites preload deleted `lockable_door.gd` (`run_tests.gd:207,4044`; `test_t10_gameplay.gd:22`) — BROKEN hypothesis, proof is HEAD-tree absence |
 | PR-07:230 | (3) NEW:UNMAPPED-junction-1 | `magnetic_lock.gd:51-52`,`junction.gd:50-51` (same ticket) |
-| PR-07:234 | (2) GAP-CLOSED:GAP-parse_loot-1 | `tools/parse_loot.py:200-210,342`; ticket carries PR-07:234 open (recount pending) |
+| PR-07:234 | (2) GAP-CLOSED:GAP-parse_loot-2 | `tools/parse_loot.py:200-210,342`; ticket GAP-parse_loot-2 (CR457: quest-side invented defaults, cf. PR-07:234) -- not the bucket-side -1 (VERIFIED_EXACT) |
 | PR-07:235 | (1) STRUCTURAL-WAIVER:W-DOCS | REWRITE_SUMMARY claims prose |
 | PR-09:77 | (1) STRUCTURAL-WAIVER:W-DIFF | `18d721b8` whole commit (+103/−3320) git provenance |
 | PR-09:79 | (1) STRUCTURAL-WAIVER:W-DIFF | `eb4d2b0f`→`18d721b8` doc churn |

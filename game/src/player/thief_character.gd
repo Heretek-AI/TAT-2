@@ -2099,8 +2099,34 @@ func _use_equipped_primary() -> void:
 			_fp_play_action("vistara_equip")
 		"dash":
 			_use_dash()
+		"disguise":
+			_use_disguise()
 		_:
 			_try_blackjack()
+
+
+## CR457 CXcrA: Chameleon Glamour(disguise) is a PrimaryTool, so the
+## primary action must toggle disguise on the GE_Disguise cooldown --
+## previously _use_equipped_primary had no "disguise" branch and fell
+## through to _try_blackjack(). Extracted verbatim from
+## _trigger_thief_ability's chameleon branch so the ability key and the
+## primary-tool action share one activation path.
+func _use_disguise() -> void:
+	if not can_act():
+		return
+	if disguise_cooldown > 0.0:
+		return
+	disguise_active = not disguise_active
+	if disguise_active:
+		disguise_ttl = DISGUISE_ACTIVE_TIME
+		if disguise_integrity <= 1.0:
+			disguise_integrity = 100.0
+		_fp_play_action("disguise_apply")
+	disguise_changed.emit(disguise_integrity, disguise_active)
+	_last_disguise_emitted = disguise_integrity
+	_last_disguise_active_emitted = disguise_active
+	tool_used.emit("disguise", -1)
+	disguise_cooldown = DISGUISE_COOLDOWN
 
 
 ## 05-49: launch no longer arms a hold — tap fires _try_spider_grapple()
@@ -4258,19 +4284,7 @@ func _trigger_thief_ability() -> void:
 				return
 			_try_spider_grapple()
 		"chameleon":
-			if disguise_cooldown > 0.0:
-				return
-			disguise_active = not disguise_active
-			if disguise_active:
-				disguise_ttl = DISGUISE_ACTIVE_TIME
-				if disguise_integrity <= 1.0:
-					disguise_integrity = 100.0
-				_fp_play_action("disguise_apply")
-			disguise_changed.emit(disguise_integrity, disguise_active)
-			_last_disguise_emitted = disguise_integrity
-			_last_disguise_active_emitted = disguise_active
-			tool_used.emit("disguise", -1)
-			disguise_cooldown = DISGUISE_COOLDOWN
+			_use_disguise()
 		_:
 			# Sprint Wave-3 W2 (audit 05 P1): "moth"/astral deleted. Only two
 			# authored thieves exist (DA_CharactersMetadata Character0/1);

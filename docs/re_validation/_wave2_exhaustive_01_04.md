@@ -277,12 +277,12 @@ Domain files are NOT rewritten; this recount is this compilation's mapping only.
 | 01 parsers (native prescribed) | 17 | 16 | 5 | 1 | 0 top-level (+3 subs) | 39 |
 | 02 UI/HUD (W2 recount, native prescribed) | 20 | 48 | 11 | 9 | 21 | 109 |
 | 03 Den (legacy 25/19/1/11 mapped) | 25 | 19 | 1 | 0 | 11 | 56 |
-| 04 world (legacy mapped per table) | 58 (VERIFIED 4 + CONFIRMED 52 + CONFIRMED-LATENT 1 + CENSUS 1) | 13 (REFUTED 2 + DEFECT 4 + BROKEN 1 + STALE_COUNT 1 + STALE-DOC 1 + PARTIAL 4) | 4 (INVENTED 1 + NO_SUCH_FIELD 1 + HAND-PORT 2) | 0 | 4 (UNVERIFIED 3 + STILL_UNVERIFIED 1) | 79 |
-| **01–04 total** | **120** | **96** | **21** | **10** | **36** | **283** |
+| 04 world (legacy mapped per table) | 56 (VERIFIED 4 + CONFIRMED 50 + CONFIRMED-LATENT 1 + CENSUS 1) | 15 (REFUTED 2 + DEFECT 4 + BROKEN 1 + STALE_COUNT 1 + STALE-DOC 1 + PARTIAL 4 + VE-misclassified 2: 04-3 curve tangents dropped, 04-15 second fog layer unused — CR457 recount note) | 4 (INVENTED 1 + NO_SUCH_FIELD 1 + HAND-PORT 2) | 0 | 4 (UNVERIFIED 3 + STILL_UNVERIFIED 1) | 79 |
+| **01–04 total** | **118** | **98** | **21** | **10** | **36** | **283** |
 
-Arithmetic checks: 01: 17+16+5+1+0=39 ✓. 02: 20+48+11+9+21=109 ✓. 03: 25+19+1+0+11=56 ✓. 04: 58+13+4+0+4=79 ✓ (legacy: 52+4+4+4+3+2+2+1+1+1+1+1+1+1+1=79 ✓). Grand: 120+96+21+10+36=283 = 39+109+56+79 ✓.
+Arithmetic checks: 01: 17+16+5+1+0=39 ✓. 02: 20+48+11+9+21=109 ✓. 03: 25+19+1+0+11=56 ✓. 04: 56+15+4+0+4=79 ✓ (legacy: 52+4+4+4+3+2+2+1+1+1+1+1+1+1+1=79 ✓). Grand: 118+98+21+10+36=283 = 39+109+56+79 ✓.
 
-Verifier overlay (all four domains, leaf-checked): 01 — 16/17 VERIFIED_EXACT CONFIRMED, PAR-23 PARTIAL (derived 35/27 pair transposed; core defect + all named examples verify — domain verdict retained); subs: PAR-01 RESOLVED-CLEAN, PAR-07 PARTIAL (365 not 400), PAR-14 CONFIRMED-STILL_UNVERIFIED. 02 — 20/20 VERIFIED_EXACT CONFIRMED; STILL_UNVERIFIED 16 honest + 5 PARTIAL. 03 — 25/25 CONFIRMED; 5 upgraded, 6 PARTIAL honest-scoped. 04 — 57 exact + 04-55 CONFIRMED-LATENT, 4 PARTIAL (04-16/50/75/78), REFUTED 0.
+Verifier overlay (all four domains, leaf-checked): 01 — 16/17 VERIFIED_EXACT CONFIRMED, PAR-23 PARTIAL (derived 35/27 pair transposed; core defect + all named examples verify — domain verdict retained); subs: PAR-01 RESOLVED-CLEAN, PAR-07 PARTIAL (365 not 400), PAR-14 CONFIRMED-STILL_UNVERIFIED. 02 — 20/20 VERIFIED_EXACT CONFIRMED; STILL_UNVERIFIED 16 honest + 5 PARTIAL. 03 — 25/25 CONFIRMED; 5 upgraded, 6 PARTIAL honest-scoped. 04 — 55 exact + 04-55 CONFIRMED-LATENT, 4 PARTIAL (04-16/50/75/78), REFUTED 0. (CR457 recount: 04-3/04-15 moved VERIFIED_EXACT→MISMATCH_CONFIRMED in `04_world_lighting.md` ticket headers; this compilation's mapping table above is the recount note -- domain headers in the source file now agree.)
 
 ---
 

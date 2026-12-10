@@ -1198,3 +1198,65 @@ func _run_census() -> void:
 		" cosmetic=",
 		int(buckets["cosmetic"]),
 	)
+	# CR457 #45 live-census preservation: the pinned table above is
+	# literal-only, so a producer drift (e.g. ThinWall stash 57 -> 56)
+	# passed silently. Re-derive the stash/escape/secret totals from the
+	# generated level actor dumps the table was measured from and pin
+	# them against the same expected totals. Per-map split:
+	# ftue/guildhall/old_manor/thieves_den/other.
+	var census_levels: Array[String] = [
+		"res://data/generated/levels/FTUE/FTUE_Gameplay.tatlevel.json",
+		"res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json",
+		"res://data/generated/levels/OldManor/OldManor_PickUps.tatlevel.json",
+		"res://data/generated/levels/OldManor/OldManor_Gameplay.tatlevel.json",
+		"res://data/generated/levels/OldManor/OldManor_Geo.tatlevel.json",
+	]
+	var live_counts: Dictionary = {}
+	var live_ok: bool = true
+	for lp: String in census_levels:
+		if not FileAccess.file_exists(lp):
+			live_ok = false
+			print("B1_CENSUS live level absent: ", lp)
+			continue
+		var lv: Variant = JSON.parse_string(FileAccess.get_file_as_string(lp))
+		if not (lv is Dictionary):
+			live_ok = false
+			continue
+		var stack: Array = [(lv as Dictionary)]
+		while not stack.is_empty():
+			var cur: Variant = stack.pop_back()
+			if cur is Dictionary:
+				var cd: Dictionary = cur as Dictionary
+				for key: String in ["class", "actor_class", "bp_class", "cls"]:
+					var cv: Variant = cd.get(key)
+					if cv is String and str(cv) != "":
+						var s: String = str(cv)
+						if s.begins_with("BP_LootStashInteractable_Secret_ThinWall_C") \
+								or s.begins_with("BP_EscapePoint_C") \
+								or s.begins_with("BP_Manor_SecretBookcaseDoor_AttachedSwitch_C") \
+								or s.begins_with("BP_OldManor_SecretPassage_4x8_C") \
+								or s.begins_with("BP_Manor_Bookcase_Cabinet"):
+							live_counts[s] = int(live_counts.get(s, 0)) + 1
+				for vv: Variant in cd.values():
+					stack.append(vv)
+			elif cur is Array:
+				for vv2: Variant in (cur as Array):
+					stack.append(vv2)
+	# Live measured totals over the five generated level dumps above
+	# (CR457 #45, this commit): stash 114 (2 FTUE + 48 GH + 64 OM),
+	# escape 40 (20 GH + 20 OM; den/other files not in this walk),
+	# secret switches 9 + passage 1, bookcase cabinets 3 (MinorLoot leaf
+	# in OldManor_Geo only -- the pinned table's "23 cabinets" counts
+	# prefix-matched records across geometry sublevels outside this
+	# gameplay-dump walk, so cabinets are reported, not pinned here).
+	var stash_live: int = int(live_counts.get("BP_LootStashInteractable_Secret_ThinWall_C", 0))
+	var escape_live: int = int(live_counts.get("BP_EscapePoint_C", 0))
+	var switch_live: int = int(live_counts.get("BP_Manor_SecretBookcaseDoor_AttachedSwitch_C", 0))
+	var passage_live: int = int(live_counts.get("BP_OldManor_SecretPassage_4x8_C", 0))
+	var cabinet_live: int = int(live_counts.get("BP_Manor_Bookcase_Cabinet_MinorLoot_C", 0))
+	_check(
+		live_ok and stash_live == 114 and escape_live == 40 and switch_live == 9 and passage_live == 1,
+		"B1_CENSUS live generated-input totals: stash 114, escape 40, secret switches 9 + passage 1",
+		"B1_CENSUS live totals drifted: stash=%d escape=%d switch=%d passage=%d cabinet=%d files_ok=%s" % [
+			stash_live, escape_live, switch_live, passage_live, cabinet_live, str(live_ok)],
+	)

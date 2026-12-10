@@ -577,16 +577,51 @@ func _test_3d_and_negative_controls() -> void:
 	roof_rig.add_child(roof_body)
 	await physics_frame
 	# Guard 15 m below the player, tile sprint (1.0) -> radius 20 m, 3D 15.8 m.
+	# CR457 fixture rescoping (W7H.20/22b): the roof plane above is a real
+	# StaticBody3D on layer 1, and the shipped binary occlusion model
+	# (hearing_occlusion.gd, RE-I-05: a segment crossing world geometry
+	# hears only through an authored portal) correctly blocks this
+	# below-roof sprint at HEAD -- measured FAIL at base `8d7ee66b` as well
+	# as with the sprint-source fix. The old "no floor occlusion" pin
+	# predated occlusion shipping. The distance pins move to the
+	# unobstructed geometry below (guard/player clear of the roof disc);
+	# the roof-block verdict is pinned explicitly instead.
 	# The mock player needs a script: a bare Node3D cannot carry `astral_active`,
 	# and the guard reads it with a typed property probe.
+	# CR457 sprint-source: gait resolves from emitter flags only
+	# (NoiseBus.resolve_gait, 06-16) -- source=null defaults to walk (4.0 m
+	# Tile row), so the 20 m sprint pins below need a sprint-flagged
+	# source. The mock carries is_sprinting so astral/non-astral controls
+	# share the same sprint source.
 	var mock_script := GDScript.new()
-	mock_script.source_code = "extends Node3D\nvar astral_active: bool = false\n"
+	mock_script.source_code = "extends Node3D\nvar astral_active: bool = false\nvar is_sprinting: bool = true\nvar is_crouching: bool = false\n"
 	mock_script.reload()
 	var player := Node3D.new()
 	player.set_script(mock_script)
 	player.add_to_group("player")
 	root.add_child(player)
 	player.global_position = guard.global_position + Vector3(5.0, 15.0, 0.0)
+	await process_frame
+	_reset_guard(guard)
+	# Binary occlusion (RE-I-05): the roof plane crosses the segment and
+	# no authored portal admits it, so the guard must NOT hear this
+	# below-roof sprint even though 15.8 m <= 20 m radius.
+	_emit_and_radius(
+		nb,
+		guard,
+		player.global_position,
+		8.0,
+		"footstep",
+		"Tile",
+		player,
+	)
+	_check(str(guard.get("last_heard_stim_tag")) == "",
+		"W7H.20 a sprint below the roof plane is blocked by binary occlusion (RE-I-05, no portal)",
+		"W7H.20 below-roof sprint heard through the roof (radius %.2f)" % float(guard.get("last_heard_radius_m")))
+	# Same 15.8 m 3D geometry with no crossing geometry: heard at the
+	# authored 20 m sprint radius (3D distance, sprint gait from flags).
+	# Below the guard the segment never crosses the roof plane above.
+	player.global_position = guard.global_position + Vector3(5.0, -15.0, 0.0)
 	await process_frame
 	_reset_guard(guard)
 	var r_below: float = _emit_and_radius(
@@ -596,11 +631,12 @@ func _test_3d_and_negative_controls() -> void:
 		8.0,
 		"footstep",
 		"Tile",
+		player,
 	)
 	var heard_below: bool = str(guard.get("last_heard_stim_tag")) != ""
 	_check(heard_below and _approx(r_below, 20.0),
-		"W7H.20 a sprint 15 m below through a roof is heard by 3D distance (15.8 m <= 20 m radius, no floor occlusion)",
-		"W7H.20 heard=%s radius=%.2f" % [str(heard_below), r_below])
+		"W7H.20b an unobstructed sprint at 15.8 m 3D is heard (15.8 m <= 20 m radius)",
+		"W7H.20b heard=%s radius=%.2f" % [str(heard_below), r_below])
 	# Same height offset, 15 m across: 3D 21.2 m > 20 m, planar 15 m -> must miss.
 	_reset_guard(guard)
 	_emit_and_radius(
@@ -639,6 +675,7 @@ func _test_3d_and_negative_controls() -> void:
 		8.0,
 		"footstep",
 		"Tile",
+		player,
 	)
 	_check(str(guard.get("last_heard_stim_tag")) == "",
 		"W7H.23 a knocked-out guard hears nothing",

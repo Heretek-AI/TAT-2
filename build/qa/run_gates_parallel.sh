@@ -265,7 +265,18 @@ fi
 
 # --- execution ---------------------------------------------------------------
 RESULTS="$OUT/.results"
-: >"$RESULTS"
+# CR457 results-file fail-closed: the script runs `set -uo pipefail` (no -e),
+# so an unwritable $OUT/.results (e.g. a directory) silently dropped every
+# task-result write and the summary counted zero failures -> exit 0.
+# Initialise with an explicit check, and verify each append in run_one.
+if [ -e "$RESULTS" ] && [ ! -f "$RESULTS" ]; then
+  printf 'PARALLEL_GATES FATAL: results path %s exists and is not a regular file\n' "$RESULTS" >&2
+  exit 2
+fi
+if ! : >"$RESULTS" 2>/dev/null; then
+  printf 'PARALLEL_GATES FATAL: cannot initialise results file %s\n' "$RESULTS" >&2
+  exit 2
+fi
 PHASE_START=$(date +%s)
 
 run_one() { # <shard> <name> <timeout> <marker> <command>
@@ -330,7 +341,12 @@ run_one() { # <shard> <name> <timeout> <marker> <command>
   fi
   t1=$(date +%s)
   printf '%s\n' "$((t1 - t0))" >"$tlog"
-  printf '%s\t%s\t%s\t%s\n' "$name" "$shard" "$rc" "$((t1 - t0))" >>"$RESULTS"
+  # CR457: a failed append must never read as a pass -- record rc=99 (a
+  # failure the summary counts) when the results write itself fails.
+  if ! printf '%s\t%s\t%s\t%s\n' "$name" "$shard" "$rc" "$((t1 - t0))" >>"$RESULTS"; then
+    printf 'PARALLEL_GATE FAIL name=%s shard=%s exit=99 secs=%s log=%s (results write failed)\n' "$name" "$shard" "$((t1 - t0))" "$log" >&2
+    return 0
+  fi
   if [ "$rc" -eq 0 ]; then
     printf 'PARALLEL_GATE PASS name=%s shard=%s secs=%s\n' "$name" "$shard" "$((t1 - t0))"
   else
@@ -409,8 +425,22 @@ run_shard_serial gpu
 run_shard_serial smoke
 run_shard_serial tail
 
-fails=$(awk -F'\t' '$3 != 0 {c++} END {print c+0}' "$RESULTS")
-total=$(wc -l <"$RESULTS" | tr -d ' ')
+# CR457: the summary read must be fail-closed too -- an unreadable/short
+# results file (fewer rows than selected tasks) is a failure, never a pass.
+if ! fails=$(awk -F'\t' '$3 != 0 {c++} END {print c+0}' "$RESULTS" 2>/dev/null); then
+  printf 'PARALLEL_GATES FATAL: cannot read results file %s\n' "$RESULTS" >&2
+  exit 2
+fi
+total=$(wc -l <"$RESULTS" 2>/dev/null | tr -d ' ')
+expected_gates=0
+for row in "${TASKS[@]}"; do
+  IFS=$'\t' read -r _sh _n _to _mk _cmd <<<"$row"
+  selected "$_n" && expected_gates=$((expected_gates + 1))
+done
+if [ "$total" -ne "$expected_gates" ]; then
+  printf 'PARALLEL_GATES FATAL: results rows %s != selected gates %s (writes lost)\n' "$total" "$expected_gates" >&2
+  exit 2
+fi
 printf 'PARALLEL_GATES wall_secs=%s gates=%s fails=%s\n' "$(($(date +%s) - PHASE_START))" "$total" "$fails"
 if [ "$fails" -ne 0 ]; then
   printf 'PARALLEL_GATES FAILURES:\n' >&2

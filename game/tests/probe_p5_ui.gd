@@ -51,6 +51,9 @@ const PREP_READY_TEXT: String = "READY"
 
 var fails: int = 0
 var checks: int = 0
+## CR457 probe seed-loadout restore state (see _initialize).
+var _saved_loadout: Dictionary = {}
+var _seeded_thief_id: String = "spider"
 
 
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
@@ -78,6 +81,10 @@ func _gem_payload_line(info: Dictionary, state: Dictionary, missing: Array) -> S
 
 
 func _finish() -> void:
+	# CR457: restore the caller's loadout seeded in _initialize.
+	var _save: Node = root.get_node_or_null("/root/SaveSystem")
+	if _save != null and _save.has_method("set_loadout") and not _saved_loadout.is_empty():
+		_save.call("set_loadout", _seeded_thief_id, _saved_loadout)
 	if fails == 0:
 		print("P5_UI PASS checks=", checks)
 	else:
@@ -100,6 +107,21 @@ func _visible_texts(node: Node, needle: String) -> Array[Control]:
 
 func _initialize() -> void:
 	await process_frame
+	# CR457 probe seed-loadout: a fresh save's default tools are
+	# [zipwire, smoke_bomb, "", vistara_diamond] (save_system.gd
+	# _default_loadout), so a HUD built on it hides slot 3. The P5.23/24
+	# pins below require all four authored slots visible, so seed a known
+	# four-tool loadout through the real SaveSystem API before building
+	# the HUD, and restore the caller's loadout at the end of the probe.
+	var _save: Node = root.get_node_or_null("/root/SaveSystem")
+	var _gs0: Node = root.get_node_or_null("/root/GameState")
+	_seeded_thief_id = str(_gs0.get("thief_id")) if _gs0 != null else "spider"
+	if _save != null and _save.has_method("get_loadout"):
+		_saved_loadout = _save.call("get_loadout", _seeded_thief_id) as Dictionary
+		if _save.has_method("set_loadout"):
+			_save.call("set_loadout", _seeded_thief_id, {
+				"tools": ["zipwire", "smoke_bomb", "slithersap", "vistara_diamond"],
+			})
 	var hud_scr: GDScript = load(HUD_PATH) as GDScript
 	var hud: CanvasLayer = hud_scr.new() as CanvasLayer
 	root.add_child(hud)

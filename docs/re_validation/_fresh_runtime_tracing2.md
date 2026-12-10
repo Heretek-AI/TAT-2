@@ -54,3 +54,14 @@ User triggered a car-alarm interaction near guards with breakpoints armed:
 harvest across both sessions: **211 hits**, Loudness values only
 {0.0 (gated), 1.0, 1.5}. No new explicit-loudness tier observed from the
 alarm in this window. GDB detached clean afterwards (attach-probe verified).
+
+## Alert/kill addendum (StateTree exec breakpoints)
+
+Breakpoints on the evidence12-anchored execs `SendStateTreeEvent`
+(0x144c44d80) and `GetStateTreeRunStatus` (0x144c44d30) plus hearing impl,
+armed through full-alert → guard-kill → respawn: **0 hits on all three**.
+Native StateTree transitions in this build do not route through those BP
+exec wrappers during combat; stack-sampling likewise caught 0 ST-range
+frames in 2466 total samples. F08-18/25 tick legs remain permanent —
+the tick/eval path is internal native dispatch with no observable
+exec-level or sampled-frame signature at this instrumentation depth.

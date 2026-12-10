@@ -110,20 +110,20 @@ HUD code was changed; pixel adjudication needs the GPU P5 capture (**not verifie
 
 ## Final gate measurement (end-of-port pass)
 
-Measured on `865c2cfe96677bb949b89824ba392990e88b1f07` with `build/qa/run_final_gates.sh` (71/72 gates exit 0; the 72nd is the
+Measured on `21fba3a0bd99314ca6fb8a8301bb700f1bc79957` with `build/qa/run_final_gates.sh` (71/72 gates exit 0; the 72nd is the
 in-run ratchet, which is green after the poststamp below).
 
 | gate | value |
 |---|---|
-| compile | 361 / 0 |
-| run_tests | 444 |
+| compile | 386 / 0 |
+| run_tests | 461 |
 | M2 | 22 |
 | E2E | 311 / 311 |
 | audit coverage | 12664 / 12703 |
-| string_audit | routed 373 / authored 271 / invented 104 |
+| string_audit | routed 347 / authored 273 / invented 76 |
 | probe_niagara | 3695 / 3695 |
 
-`measured_on` = `865c2cfe96677bb949b89824ba392990e88b1f07`.
+`measured_on` = `21fba3a0bd99314ca6fb8a8301bb700f1bc79957`.
 
 **String floors re-baselined by owner decision.** The previous floors (routed 397, authored
 292) were measured on `8c51c107` and no longer match the tree: the base commit `00c1e58b`

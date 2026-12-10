@@ -172,3 +172,101 @@ vacuous GHA green alone — wait for the SonarCloud-side check to go green.
 - First-failure bracket: success through `73fceb0f` (2026-12-09T22:45Z),
   failure from `54f1e527` (2026-12-10T02:08Z) inheriting `42e87f59`.
 - Ruleset 28039471 required checks: only `hygiene / No machine-local paths`.
+
+## Appendix — fix-now execution 2026-12-10 @ `9d109db1` (deferred window)
+
+Executed per coordinator dispatch on clean tree @ `9d109db1`. Edited only:
+`tools/re/shader_archive/dxbc_oracle.py`, the four lane scripts below, and
+this appendix. `build/qa/*` untouched (Phase D gates live).
+
+### python:S4790 disposition — false positive, protocol-mandated MD5 (justified, not silent)
+
+- Deciding code (pre-fix @ `9d109db1`): `md5hash16()` (`dxbc_oracle.py:79-80`)
+  has exactly one caller — trial N11 at `:173-179`
+  (`build_container(..., md5hash16(c6))` → `N11_minDXIL_ctrlhdr_md5`).
+  `build_container` (`:46-65`) places that digest in the DXBC header's
+  fixed 16-byte hash field at offset 4 (`hdr = b"DXBC" + hash16 + ...`;
+  zero placeholder default at `:60`), the same field spliced from real
+  containers as `blobhash = blob[65+4:65+20]` (`:136`). The DXBC/DXIL
+  container format defines this field as the MD5 of the zero-hash
+  container and `dxv` validates it (positive control in `main()` must
+  pass before any trial counts). A SHA-256 digest (32 B) cannot fit the
+  16-byte field; switching would corrupt every container the oracle
+  builds. Post-edit live check: `md5hash16(data) == hashlib.md5(data).digest()`
+  PASS, length 16.
+- Action: in-code justification comment citing the format requirement +
+  `hashlib.md5(..., usedforsecurity=False)` (Python ≥3.9 non-security
+  marker; digest unchanged) + trailing `# NOSONAR` on the flagged line.
+  No `sonar.exclusions` change — `.sonar-project.properties:38` carries
+  tree exclusions only, and a line-scoped, reviewable suppression with
+  recorded reasoning is the narrower disposition.
+
+### shell:S7688 — lane scripts converted (`[` → `[[`, semantics preserved)
+
+All four scripts are `#!/usr/bin/env bash`. Every converted test is a
+string/file/integer comparison with quoted operands; the operators in
+use (`=`, `!=`, `-eq`, `-gt`, `-le`, `! -d`, `-n/-z/-x/-r/-f`) are valid
+unchanged inside `[[`, so the conversion is bracket-only.
+
+| file | converted lines (@ `9d109db1`) |
+|---|---|
+| `tools/re/offline_dump/laneA/launch_snapshot.sh` | 37, 42, 44, 46, 62 (×2 tests), 67 (×2), 77 |
+| `tools/re/offline_dump/laneA/batch_export.sh` | 15 (`[[ ${#ASSETS[@]} -eq 0 ]]`) |
+| `tools/re/offline_dump/laneB/launch_headless.sh` | 26, 46, 82, 112, 121, 126, 133, 143 (×2) |
+| `tools/re/offline_dump/laneC/laneC_snapshot.sh` | 38, 56, 60, 65, 74, 95, 96, 99, 102, 121, 123, 139 (×2), 174, 182, 202, 247 |
+
+Verification (verbatim): `bash -n` OK on all four files;
+`shellcheck` on the four files exit 0 with no findings; post-edit
+rescan finds 0 single-`[` test lines remaining in the four files.
+Semantics probes replicating the non-obvious lines behaved identically
+to the `[` forms: empty/non-empty `${#ASSETS[@]}` length test, quoted
+`-gt`/`-le` operands, literal `=` comparison with glob characters in
+the values (`a*b` vs `axb` → false), the `$#` while-loop, and the
+`!= "1"` shared-host guard.
+
+### DEFERRED (next window; gates-live constraint) — `build/qa/run_gates_parallel.sh` shell:S7688
+
+Not edited: the Phase D gate suite is running from this file. Exact
+single-`[` test lines @ `9d109db1` (20 lines, 21 tests — line 272 holds
+two tests):
+
+`98, 198, 252, 256, 272, 291, 306, 307, 309, 327, 334, 350, 375, 378, 384, 387, 392, 410, 440, 445`
+
+Lines 387/392 (`${#pids[@]}` under `[ ]`) convert safely to `[[ ]]` —
+same pattern verified live at `batch_export.sh:15` above. Re-verify
+line numbers at conversion time (file is under active gate work).
+
+### DEFERRED — `csharpsquid:S6966` async-await sites
+
+Live-verified @ `9d109db1` (`GetAwaiter().GetResult()` in
+`tools/tat-extract`; broader `.Result`/`.Wait()` grep also run):
+
+- `tools/tat-extract/Exporter.cs:650` — `session.RunAsync(outDir, opts).GetAwaiter().GetResult()` in `Meshes()`
+- `tools/tat-extract/Exporter.cs:699` — same call in `Anims()`
+- `tools/tat-extract/Program.cs:266` — `http.GetByteArrayAsync(OodleZipUrl).GetAwaiter().GetResult()` in `FetchOodleVerified(...)`
+- `tools/re/tat_dump/Program.cs`, `tools/re/shader_archive/cue4parse_probe/Program.cs`,
+  `tools/re/shader_archive/oodle_decompress/Program.cs`: **zero** hits at
+  HEAD — §3's repo-wide count (21 @ `67d74d26`) is not reproduced live;
+  recount on the next SonarCloud analysis before scheduling work.
+
+Why deferred rather than fixed here: baseline
+`/usr/lib64/dotnet/dotnet build tools/tat-extract/tat-extract.csproj`
+@ `9d109db1` PASSes (0 errors, 21 pre-existing warnings), so the tree
+builds — but propagating `async` through `Main` / `Meshes` / `Anims` /
+`EnsureOodle` / `FetchOodleVerified` breaks the security-pin text
+assertions at `tools/test_toolchain_pins.py:128-131`
+(`"static string EnsureOodle()"`,
+`"OodleHelper.Initialize(EnsureOodle())"`). Retargeting those pins is a
+test change, not a mechanical fix, and the `Meshes`/`Anims` runtime
+paths cannot be exercised without a game install in this environment.
+(Note: `dotnet` on `$PATH` is SDK 8.0.134 → NETSDK1045 against
+`net10.0`; use `/usr/lib64/dotnet/dotnet`, SDK 10.0.115.)
+
+### Expected gate effect of this commit
+
+python:S4790 resolved (justified suppression) → Security rating should
+return to A on the next SonarCloud analysis of PR 457. Reliability
+improves (34 lane tests converted) but stays below A until the deferred
+`run_gates_parallel.sh` S7688 lines and the three S6966 sites above are
+converted — that sequencing is intentional while gates are live.
+

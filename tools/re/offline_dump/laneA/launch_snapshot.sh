@@ -34,16 +34,16 @@ other_lane_active() { # any tat2-*-prefix game NOT ours (shared-host hygiene)
     grep -v "launch_snapshot" || true
 }
 cleanup() { # group kill -> wineserver -k (our prefix only) -> confirm loop
-  [ -n "${PGID:-}" ] && kill -TERM -- "-$PGID" 2>/dev/null
+  [[ -n "${PGID:-}" ]] && kill -TERM -- "-$PGID" 2>/dev/null
   WINEPREFIX="$PFX/pfx" WINELOADERNOEXEC=1 wineserver -k 2>/dev/null || true
   pkill -TERM -f "$PFX" 2>/dev/null || true
   for i in 1 2 3 4 5 6 7 8 9 10; do
     sleep 2
-    [ -n "${PGID:-}" ] && kill -KILL -- "-$PGID" 2>/dev/null
+    [[ -n "${PGID:-}" ]] && kill -KILL -- "-$PGID" 2>/dev/null
     W="$PFX/pfx"
-    [ -d "$W" ] && WINEPREFIX="$W" wineserver -k 2>/dev/null || true
+    [[ -d "$W" ]] && WINEPREFIX="$W" wineserver -k 2>/dev/null || true
     S="$(survivors)"
-    [ -z "$S" ] && {
+    [[ -z "$S" ]] && {
       echo "CONFIRMED: no LaneA-prefix survivors after ${i} check(s)"
       return 0
     }
@@ -59,12 +59,12 @@ pgrep -f "steam" >/dev/null 2>&1 || {
   echo "BLOCKER: Steam client not running (no interactive login permitted)"
   exit 3
 }
-[ -x "$EXE" ] && [ -x "$PROTON" ] || {
+[[ -x "$EXE" ]] && [[ -x "$PROTON" ]] || {
   echo "BLOCKER: exe/proton missing: $EXE | $PROTON"
   exit 3
 }
 OTHER="$(other_lane_active)"
-if [ -n "$OTHER" ] && [ "${ALLOW_SHARED_HOST:-0}" != "1" ]; then
+if [[ -n "$OTHER" ]] && [[ "${ALLOW_SHARED_HOST:-0}" != "1" ]]; then
   echo "REFUSED (shared-host hygiene): another lane prefix is active, wait or set ALLOW_SHARED_HOST=1:"
   echo "$OTHER"
   exit 4
@@ -74,7 +74,7 @@ echo "== launch $(date -Is) timeout=${SECS}s exe=$EXE prefix=$PFX"
 # Clean ONLY our own leftovers first, then verify zero before launch.
 PGID=""
 cleanup || true
-[ -n "$(survivors)" ] && {
+[[ -n "$(survivors)" ]] && {
   echo "REFUSED: own-prefix survivors before launch:"
   survivors
   exit 4

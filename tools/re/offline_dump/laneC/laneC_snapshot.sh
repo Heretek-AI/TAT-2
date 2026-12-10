@@ -35,7 +35,7 @@ PROTON="$HOME/.steam/steam/steamapps/common/Proton - Experimental/proton"
 ORIG_PREFIX="$HOME/.steam/steam/steamapps/compatdata/3341000"
 APPACF="$HOME/.steam/steam/steamapps/appmanifest_3341000.acf"
 
-[ "$SECONDS_BUDGET" -le 300 ] || {
+[[ "$SECONDS_BUDGET" -le 300 ]] || {
   echo "FAIL: TAT_SECONDS=$SECONDS_BUDGET > 300 cap"
   exit 2
 }
@@ -53,16 +53,16 @@ say "game_args: $GAME_ARGS"
 
 # --- preconditions (fail closed, no partial run) ---------------------------
 fail=0
-[ -x "$EXE" ] || {
+[[ -x "$EXE" ]] || {
   say "FAIL: exe missing: $EXE"
   fail=1
 }
-[ -x "$PROTON" ] || {
+[[ -x "$PROTON" ]] || {
   say "FAIL: proton missing: $PROTON"
   fail=1
 }
 printf '3341000' >"$REF_BUILD/TAT/Binaries/Win64/steam_appid.txt" 2>/dev/null || true
-if [ ! -d "$PREFIX/pfx" ]; then
+if [[ ! -d "$PREFIX/pfx" ]]; then
   say "copying prefix $ORIG_PREFIX -> $PREFIX ..."
   cp -a "$ORIG_PREFIX" "$PREFIX" || {
     say "FAIL: prefix copy failed"
@@ -71,7 +71,7 @@ if [ ! -d "$PREFIX/pfx" ]; then
 fi
 grep -q '"buildid"[[:space:]]*"25076818"' "$APPACF" || say "WARN: appmanifest buildid != 25076818 (reference build changed?)"
 pgrep -f 'TAT-Win64-Shipping\.exe' >/dev/null && say "WARN: a TAT exe is already running; refusing double-launch" && fail=1
-[ "$fail" = 0 ] || {
+[[ "$fail" = 0 ]] || {
   say "PRECONDITION FAIL — aborting"
   exit 1
 }
@@ -92,14 +92,14 @@ EXE_PID=""
 cleanup() {
   local rc=$?
   say "== cleanup =="
-  [ -n "${LAUNCHER_PID:-}" ] && kill -TERM -- "-$LAUNCHER_PID" 2>/dev/null
-  if [ -n "$EXE_PID" ] && kill -0 "$EXE_PID" 2>/dev/null; then
+  [[ -n "${LAUNCHER_PID:-}" ]] && kill -TERM -- "-$LAUNCHER_PID" 2>/dev/null
+  if [[ -n "$EXE_PID" ]] && kill -0 "$EXE_PID" 2>/dev/null; then
     local exe_pgid
     exe_pgid="$(ps -o pgid= -p "$EXE_PID" 2>/dev/null | tr -d ' ')"
-    [ -n "$exe_pgid" ] && kill -TERM -- "-$exe_pgid" 2>/dev/null
+    [[ -n "$exe_pgid" ]] && kill -TERM -- "-$exe_pgid" 2>/dev/null
     kill -TERM "$EXE_PID" 2>/dev/null
     sleep 3
-    [ -n "$exe_pgid" ] && kill -KILL -- "-$exe_pgid" 2>/dev/null
+    [[ -n "$exe_pgid" ]] && kill -KILL -- "-$exe_pgid" 2>/dev/null
     kill -KILL "$EXE_PID" 2>/dev/null
     say "killed game pid $EXE_PID (group ${exe_pgid:-?})"
   fi
@@ -118,9 +118,9 @@ cleanup() {
   # concurrent lane's process.
   local mine=""
   for p in $(pgrep -f 'TAT-Win64-Shipping\.exe' 2>/dev/null); do
-    [ -r "/proc/$p/maps" ] && grep -aqF "$EXE" "/proc/$p/maps" 2>/dev/null && mine="$mine $p"
+    [[ -r "/proc/$p/maps" ]] && grep -aqF "$EXE" "/proc/$p/maps" 2>/dev/null && mine="$mine $p"
   done
-  if [ -n "$mine" ]; then
+  if [[ -n "$mine" ]]; then
     say "FAIL: own-launch exe(s) still alive after kill:$mine"
   else
     say "clean: no own-launch TAT-Win64-Shipping.exe process"
@@ -136,7 +136,7 @@ cleanup() {
   local id_b id_a
   id_b="$(grep -E '"(buildid|StateFlags|TargetBuildID|SizeOnDisk)"' "$OUT/hashes_before_$TS.txt.id" 2>/dev/null)"
   id_a="$(grep -E '"(buildid|StateFlags|TargetBuildID|SizeOnDisk)"' "$APPACF")"
-  if [ -n "$id_b" ] && [ "$id_b" = "$id_a" ]; then
+  if [[ -n "$id_b" ]] && [[ "$id_b" = "$id_a" ]]; then
     say "owner identity fields unchanged (buildid/StateFlags/TargetBuildID/SizeOnDisk)"
   else
     say "FAIL: owner identity fields CHANGED — see hashes_before/after (+ $OUT/hashes_before_$TS.txt.id)"
@@ -171,7 +171,7 @@ for _ in $(seq 1 90); do
   # wine64-preloader children carry the exe path in cmdline; the newest
   # matching pid whose /proc/<pid>/exe resolves under the ref build wins.
   for p in $(pgrep -f 'TAT-Win64-Shipping\.exe' 2>/dev/null); do
-    if [ -r "/proc/$p/maps" ] && grep -aqF "$EXE" "/proc/$p/maps" 2>/dev/null; then
+    if [[ -r "/proc/$p/maps" ]] && grep -aqF "$EXE" "/proc/$p/maps" 2>/dev/null; then
       EXE_PID="$p"
       break 2
     fi
@@ -179,7 +179,7 @@ for _ in $(seq 1 90); do
   kill -0 "$LAUNCHER_PID" 2>/dev/null || break
   sleep 1
 done
-[ -n "$EXE_PID" ] || {
+[[ -n "$EXE_PID" ]] || {
   say "FAIL: game pid not discovered within 90s (see proton_$TS.log)"
   exit 1
 }
@@ -199,7 +199,7 @@ for i in $(seq 1 12); do
   say "try $i: not settled yet"
   sleep 5
 done
-[ "$SETTLED" = 1 ] || {
+[[ "$SETTLED" = 1 ]] || {
   say "FAIL: st_dumper never validated GUObjectArray"
   exit 1
 }
@@ -244,4 +244,4 @@ say "== done: outputs in $OUT =="
 say "  series_$TS.jsonl  (st_dumper JSONL; jq/python to read)"
 say "  gdb_desc_$TS.txt  (GDB text walk)"
 say "  enumerate_settled.txt, hashes_before/after_$TS.txt, proton_$TS.log"
-[ "${TAT_KEEP_ALIVE:-0}" = 1 ] && trap - EXIT && say "TAT_KEEP_ALIVE=1: leaving game pid $EXE_PID running" || true
+[[ "${TAT_KEEP_ALIVE:-0}" = 1 ]] && trap - EXIT && say "TAT_KEEP_ALIVE=1: leaving game pid $EXE_PID running" || true

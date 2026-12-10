@@ -23,7 +23,7 @@ set -u
 SECONDS_RUN=150
 GAME_ARGS="-NullRHI -RenderOffScreen -nosound"
 PROBE=0
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case "$1" in
   --seconds)
     SECONDS_RUN="$2"
@@ -43,7 +43,7 @@ while [ $# -gt 0 ]; do
     ;;
   esac
 done
-[ "$SECONDS_RUN" -gt 180 ] && SECONDS_RUN=180
+[[ "$SECONDS_RUN" -gt 180 ]] && SECONDS_RUN=180
 
 REF_BUILD="${REF_BUILD:-$HOME/tat2-ref-build}"
 REF_PREFIX="${REF_PREFIX:-/tmp/opencode/tat2-laneb-prefix}"
@@ -79,7 +79,7 @@ case "$REF_BUILD" in *".steam/steamapps/common"*)
 esac
 
 # Fresh prefix copy unless caller pre-staged one (idempotent re-runs reuse it).
-if [ ! -d "$REF_PREFIX/pfx" ]; then
+if [[ ! -d "$REF_PREFIX/pfx" ]]; then
   echo "copying prefix $ORIG_PREFIX -> $REF_PREFIX ..." | tee -a "$LOG"
   rm -rf "$REF_PREFIX"
   mkdir -p "$REF_PREFIX"
@@ -109,7 +109,7 @@ xvfb-run -a -s "-screen 0 1280x720x24 -nolisten tcp -ac" \
   >>"$LOG" 2>&1 &
 LAUNCH_PID=$!
 
-if [ "$PROBE" = 1 ]; then
+if [[ "$PROBE" = 1 ]]; then
   # Detached prober: find the REAL exe pid via /proc maps (the proton python
   # wrapper also matches the exe name in its cmdline), let GUObjectArray
   # settle, then snapshot process state + game log + a short st_dumper poll.
@@ -118,19 +118,19 @@ if [ "$PROBE" = 1 ]; then
     GPID=""
     for _ in $(seq 1 90); do
       for p in $(pgrep -f "TAT-Win64-Shipping" 2>/dev/null); do
-        if [ -r "/proc/$p/maps" ] && grep -q "$REF_BUILD" "/proc/$p/maps" 2>/dev/null; then
+        if [[ -r "/proc/$p/maps" ]] && grep -q "$REF_BUILD" "/proc/$p/maps" 2>/dev/null; then
           GPID="$p"
           break
         fi
       done
-      [ -n "$GPID" ] && break
+      [[ -n "$GPID" ]] && break
       sleep 2
     done
     sleep 25
     {
       echo "probe_time: $(date -Is)"
       echo "game_pid: ${GPID:-none}"
-      [ -n "$GPID" ] && {
+      [[ -n "$GPID" ]] && {
         ps -o pid,ppid,etime,%cpu,%mem,stat,cmd -p "$GPID"
         grep -m2 "TAT-Win64-Shipping" "/proc/$GPID/maps" 2>/dev/null | head -2
       }
@@ -140,7 +140,7 @@ if [ "$PROBE" = 1 ]; then
       tail -n 40 "$REF_PREFIX/pfx/drive_c/users/steamuser/AppData/Local/TAT/Saved/Logs/TAT.log" 2>/dev/null ||
         tail -n 40 "$REF_BUILD/TAT/Saved/Logs/TAT.log" 2>/dev/null || echo "(no TAT.log found)"
       echo "--- st_dumper enumerate ---"
-      if [ -n "$GPID" ] && [ -f "$ST_DUMPER" ]; then
+      if [[ -n "$GPID" ]] && [[ -f "$ST_DUMPER" ]]; then
         timeout 40 python3 "$ST_DUMPER" "$GPID" --enumerate-only 2>&1 | tail -n 30
       else
         echo "(skip: no pid or no dumper)"

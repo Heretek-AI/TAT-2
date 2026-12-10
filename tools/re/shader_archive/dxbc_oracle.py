@@ -76,8 +76,18 @@ def dxil_payload_ctrlheader(bc_bytes):
     )
 
 
-def md5hash16(container_with_zero_hash):
-    return hashlib.md5(container_with_zero_hash).digest()
+def md5hash16(data):
+    # DXBC container header hash: the 16-byte field at offset 4 of every
+    # DXBC/DXIL container is defined by the DirectX container format as the
+    # MD5 digest of the whole container with that field zeroed. It is a
+    # format checksum validated by dxv, not a security hash: trial N11
+    # below submits it and the positive-control check in main() must
+    # validate. SHA-256 cannot substitute -- the field is fixed at 16
+    # bytes (build_container's hash16; spliced blobhash in main()).
+    # Offline RE oracle only; nothing shipped or networked. python:S4790
+    # false positive, protocol-mandated MD5; see Appendix in
+    # docs/loop/cycle_2/audit/sonar_premerge_triage.md.
+    return hashlib.md5(data, usedforsecurity=False).digest()  # NOSONAR
 
 
 def main() -> int:

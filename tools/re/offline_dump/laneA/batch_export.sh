@@ -12,7 +12,7 @@ PAKS="$HOME/.steam/steam/steamapps/common/Thick As Thieves/TAT/Content/Paks"
 USMAP="$REPO/tools/ue4ss/output/TAT-5.5.4-148559+++TAT+tat_release_nosrc-30afe5ff.usmap"
 TATDUMP="$REPO/tools/re/tat_dump/bin/Debug/net10.0/TatDump"
 ASSETS=("$@")
-if [ ${#ASSETS[@]} -eq 0 ]; then ASSETS=(
+if [[ ${#ASSETS[@]} -eq 0 ]]; then ASSETS=(
   "TAT/Content/AI/Data/DT_HearingStimProperties"
   "TAT/Content/AI/StateTrees/ST_Guard"
   "TAT/Content/AI/StateTrees/ST_Civilian"

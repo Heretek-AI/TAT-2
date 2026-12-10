@@ -2210,7 +2210,7 @@ func _feat_17_thieves_den_hub() -> void:
 	# MapTokenOldManor is scaled from the UE bounds ratio 45.56192/27.39531
 	# (mission_controller _setup_thieves_den_hub); GuildHall uses the 0.24 base.
 	var om_scale: float = 0.24 * (45.56192 / 27.39531)
-	# _update_map_token_highlights grows the selected token 1.15x on top of
+	# _update_map_token_highlights grows the selected token up to 1.5x on top of
 	# the authored minis_base; assert the authored base from the meta and the
 	# live grow ratio instead of the raw node scale.
 	var om_base: float = float(tok_om.get_meta("minis_base", -1.0)) if tok_om != null else -1.0
@@ -2219,7 +2219,7 @@ func _feat_17_thieves_den_hub() -> void:
 	var gh_ratio: float = (tok_gh.scale.x / gh_base) if tok_gh != null and gh_base > 0.0 else -1.0
 	var tokens_seated: bool = tok_om != null and tok_gh != null \
 		and absf(om_base - om_scale) < 0.001 and absf(gh_base - 0.24) < 0.001 \
-		and om_ratio >= 0.99 and om_ratio <= 1.16 and gh_ratio >= 0.99 and gh_ratio <= 1.16 \
+		and om_ratio >= 0.99 and om_ratio <= 1.51 and gh_ratio >= 0.99 and gh_ratio <= 1.51 \
 		and absf(tok_om.position.y - 41.1337) < 0.1
 	var token_hl_ok: bool = tokens_seated and (tok_om.material_overlay != null or tok_gh.material_overlay != null or mc_src.find("token_highlight") >= 0 or mc_src.find("highlight_map_token") >= 0)
 	h.require(

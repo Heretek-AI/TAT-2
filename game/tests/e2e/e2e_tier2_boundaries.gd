@@ -1349,7 +1349,7 @@ func _bVA_16_shell_ui() -> void:
 	var c1_t: String = str(c1_d.get("title", ""))
 	var c3_t: String = str(c3_d.get("title", ""))
 	h.require(
-		c1_t != "" and c1_t.find("ST_") < 0 and c3_t.find("Elway") >= 0,
+		c1_t != "" and c1_t.find("ST_") < 0 and c3_t == "In the Eye of the Beholder",
 		"T2-16-C",
 		"Contract titles clean: c1='%s' c3='%s'" % [c1_t, c3_t],
 	)
@@ -1417,14 +1417,15 @@ func _bVA_17_den_hub() -> void:
 
 	# T2-17-A: Map token bases: GuildHall 0.24, OldManor the authored UE
 	# SphereRadius ratio (45.56192 / 27.39531). Selection may grow the live
-	# node 1.15x, so the contract is asserted on the minis_base meta.
+	# node up to the authored 1.5x Timeline peak (4886b3ce), so the contract
+	# is asserted on the minis_base meta with live scale in [base, base*1.5].
 	var om: MeshInstance3D = den.get_node_or_null("MapTokenOldManor") as MeshInstance3D if den != null else null
 	var gh: MeshInstance3D = den.get_node_or_null("MapTokenGuildHall") as MeshInstance3D if den != null else null
 	var ue_ratio: float = 45.56192 / 27.39531
 	var om_base: float = float(om.get_meta("minis_base", -1.0)) if om != null else -1.0
 	var gh_base: float = float(gh.get_meta("minis_base", -1.0)) if gh != null else -1.0
-	var om_live_ok: bool = om != null and om.scale.x >= om_base - 1e-4 and om.scale.x <= om_base * 1.15 + 1e-3
-	var gh_live_ok: bool = gh != null and gh.scale.x >= gh_base - 1e-4 and gh.scale.x <= gh_base * 1.15 + 1e-3
+	var om_live_ok: bool = om != null and om.scale.x >= om_base - 1e-4 and om.scale.x <= om_base * 1.5 + 1e-3
+	var gh_live_ok: bool = gh != null and gh.scale.x >= gh_base - 1e-4 and gh.scale.x <= gh_base * 1.5 + 1e-3
 	var tok_ok: bool = om != null and gh != null and absf(gh_base - 0.24) < 1e-4 \
 		and absf(om_base - 0.24 * ue_ratio) < 1e-4 and om_live_ok and gh_live_ok \
 		and absf(om.position.y - 41.1337) < 0.1 and absf(gh.position.y - 41.1337) < 0.1

@@ -256,8 +256,8 @@ LOG_GATES = {
         # NOT lowered (owner-machine logs are 311/311). e2e ONLY — no other
         # spec carries this key.
         "skip_marker_exception": {
-            "passed": 309,
-            "total": 310,
+            "passed": 310,
+            "total": 311,
             "marker": "SKIP: [T1-22-E]",
         },
     },

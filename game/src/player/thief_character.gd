@@ -614,6 +614,13 @@ var step_down_query_shrink_m: float = STEP_DOWN_QUERY_SHRINK_M
 ## back down and stall a climb after one step. Measured on the authored civic
 ## flight: without this guard the shrink stops the ascent at 0.32 m.
 var _step_up_guard: float = 0.0
+## M2 (PORT_DECISION): coyote + jump-buffer timers. No Coyote/JumpBuffer
+## fields exist in the UE dumps (CharMoveComp[133] has neither); 0.10 s
+## windows match the traversal feel of the authored jump. See _fresh_05 M2.
+const COYOTE_SEC: float = 0.10
+const JUMP_BUFFER_SEC: float = 0.10
+var _coyote_t: float = 0.0
+var _jump_buffer_t: float = 0.0
 ## W7H D5 telemetry: real landings (drop above LANDING_COALESCE_M) since spawn,
 ## with the drop that caused the last one. Step-down re-seats are silent and are
 ## never counted, so a debug overlay or a test can tell a hop from a walk.
@@ -1613,7 +1620,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if is_wall_climbing and not climb_down_active:
 			_try_climb_down()
 		else:
-			is_crouching = not is_crouching
+			# M1 (05-32leg): standing up must fit the standing capsule (1.78 m
+			# vs 1.0 m crouched); headroom-ray like the step-up destination
+			# check. Blocked -> stay crouched.
+			var _stand_blocked: bool = false
+			if is_crouching and get_world_3d() != null:
+				var _from: Vector3 = global_position + Vector3.UP * 0.02
+				var _to: Vector3 = global_position + Vector3.UP * (CAPSULE_HALF_HEIGHT_M * 2.0)
+				var _hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(
+					PhysicsRayQueryParameters3D.create(_from, _to, 1, [get_rid()]))
+				_stand_blocked = not _hit.is_empty()
+			if not _stand_blocked:
+				is_crouching = not is_crouching
 		var cap: CapsuleShape3D = col_shape.shape as CapsuleShape3D
 		if cap != null:
 			cap.height = BODY_HEIGHT_CROUCH if is_crouching else CAPSULE_HALF_HEIGHT_M * 2.0
@@ -2530,11 +2548,23 @@ func _physics_process(delta: float) -> void:
 	cam.fov = lerpf(cam.fov, target_fov, clampf(delta * 10.0, 0.0, 1.0))
 
 	if not climbing_now:
-		if not is_on_floor():
-			velocity.y -= gravity * delta
-		elif Input.is_action_just_pressed("jump"):
+		# M2: refill coyote while grounded, decay both windows per tick,
+		# then fire the shared jump path for grounded/coyote+buffered input.
+		if is_on_floor():
+			_coyote_t = COYOTE_SEC
+		else:
+			_coyote_t = maxf(_coyote_t - delta, 0.0)
+		if Input.is_action_just_pressed("jump"):
+			_jump_buffer_t = JUMP_BUFFER_SEC
+		else:
+			_jump_buffer_t = maxf(_jump_buffer_t - delta, 0.0)
+		if (is_on_floor() or _coyote_t > 0.0) and _jump_buffer_t > 0.0:
 			velocity.y = jump_velocity
 			_fp_play_action("jump_inair")
+			_jump_buffer_t = 0.0
+			_coyote_t = 0.0
+		elif not is_on_floor():
+			velocity.y -= gravity * delta
 
 		var steer: float = 14.0 if is_on_floor() else 14.0 * AIR_CONTROL
 		if staggered or stagger_active:

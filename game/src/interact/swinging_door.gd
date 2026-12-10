@@ -282,6 +282,9 @@ func configure(entry: Dictionary, loader: Node) -> void:
 	var cls_name: String = str(entry.get("class", ""))
 	_window_class = cls_name.to_lower().find("window") >= 0
 	if _window_class:
+		# CR457 Minor: collision-only windows never enter interaction
+		# selection (covers fixtures bound after _ready already joined).
+		remove_from_group("interactables")
 		_note_lock_exclusion("window-swing", cls_name)
 	key_tag = str(entry.get("key_tag", ""))
 	# 07-16 consumer capture (Depth-1 final-fix #2): producer now emits
@@ -408,7 +411,10 @@ func _ready() -> void:
 	if not _valid:
 		_ready_done = true
 		return
-	add_to_group("interactables")
+	# CR457 Minor: window-class pivots are collision-only here (104/287
+	# generated records) and must stay out of interaction selection.
+	if not _window_class:
+		add_to_group("interactables")
 	pivot = Node3D.new()
 	pivot.name = "DoorPivot"
 	add_child(pivot)

@@ -1641,13 +1641,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		# press. INF-H10: the carried-prop DROP prompt is bound to secondary_action
 		# (RMB/LT) and must not enter this hold branch, or it delays taps and
 		# breaks hold-to-steal while carrying a prop.
-		if get_hold_secondary_prompt() != "":
+		# CR457 Minor: a health pickup's authored 1.0 s hold must be enforced
+		# even when a takedown secondary prompt is also available — otherwise
+		# the secondary deferral below let a short tap interact instantly
+		# (bypassing the hold) and a long hold always resolved as takedown.
+		var health_hold_target: Node = _health_hold_interactable()
+		if get_hold_secondary_prompt() != "" and health_hold_target == null:
 			_interact_hold_ms = Time.get_ticks_msec()
 			_interact_hold_sec = 0.0 # P2 two-clock hold: physics accumulates from here.
 		else:
 			# R10: a loot actor that authors TimeTakenToSteal (up to 4 s) charges
 			# on the same two-clock hold; everything else interacts on press.
-			var steal_target: Node = get_hold_interactable()
+			var steal_target: Node = health_hold_target if health_hold_target != null else get_hold_interactable()
 			if steal_target != null:
 				_hold_target = steal_target
 				_hold_required_sec = maxf(
@@ -4191,6 +4196,17 @@ func get_hold_interactable() -> Node:
 		return null
 	var sec: float = float(n.call("get_interact_hold_seconds"))
 	return n if sec > 0.05 else null
+
+
+## Nearest interactable when it is a health pickup carrying an authored
+## hold (world_pickup HEALTH, duck-typed via is_health_pickup). The press
+## dispatch consults this before the hold-secondary deferral so the health
+## hold cannot be bypassed by an incidental takedown prompt.
+func _health_hold_interactable() -> Node:
+	var n: Node = get_hold_interactable()
+	if n == null or not n.has_method("is_health_pickup"):
+		return null
+	return n if bool(n.call("is_health_pickup")) else null
 
 
 ## The authored steal hold needs the player to stay on the prop: the same

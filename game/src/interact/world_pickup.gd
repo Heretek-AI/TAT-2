@@ -163,6 +163,13 @@ func get_interact_hold_seconds() -> float:
 	return 1.0 if kind == Kind.HEALTH else 0.0
 
 
+## CR457 Minor: the thief's hold dispatch reads this duck-typed predicate so
+## the authored 1.0 s health hold is enforced even when a takedown secondary
+## prompt is also offered (the secondary deferral must not bypass it).
+func is_health_pickup() -> bool:
+	return kind == Kind.HEALTH
+
+
 ## Interaction LOS point (W2): grounded pickups can have their origin inside
 ## the prop; +0.4 m is the readable top of a bottle/toolbox/health pack.
 func get_interact_point() -> Vector3:

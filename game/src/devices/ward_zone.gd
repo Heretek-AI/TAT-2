@@ -179,6 +179,9 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# ungated; only explicit true gates.
 	power_required = bool(req_v) if req_v is bool else false
 	shattered = false
+	# Rejoin selection when a shattered ward is reconfigured live (shatter()
+	# removes it; configure() is the only path that un-shatters).
+	add_to_group("interactables")
 	_inside = false
 	_immunity = 0.0
 	_impact_cooldown = 0.0
@@ -455,6 +458,9 @@ func get_interact_prompt() -> String:
 
 
 func get_interact_hold_seconds() -> float:
+	# CR457 Minor: a shattered ward offers no hold either (prompt already "").
+	if shattered:
+		return 0.0
 	# 06-111: the verb being performed prices the hold (activate vs deactivate).
 	return deactivate_hold_s if active else activate_hold_s
 
@@ -482,6 +488,9 @@ func shatter(source: Node = null) -> void:
 	shattered = true
 	active = false
 	_inside = false
+	# CR457 Minor: shattered wards leave interaction selection entirely, so a
+	# collapsed ward cannot suppress a real station behind it by proximity.
+	remove_from_group("interactables")
 	_sync_state()
 	if AudioManager != null and AudioManager.has_method("play_cue"):
 		AudioManager.call("play_cue", "ward_end", global_position)

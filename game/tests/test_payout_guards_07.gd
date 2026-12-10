@@ -247,5 +247,5 @@ func _run() -> void:
 
 	_reset_dir()
 	var ok: bool = fails == 0
-	print("PAYOUT_GUARDS_07 ", "PASS" if ok else "FAIL", " checks=%d" % checks)
+	print("PAYOUT_GUARDS_07 ", "PASS" if ok else "FAIL", " fails=%d checks=%d" % [fails, checks])
 	quit(0 if ok else 1)

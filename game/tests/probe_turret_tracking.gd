@@ -121,9 +121,19 @@ func _run() -> void:
 	var turret: Node3D = _turret_script.new() as Node3D
 	root.add_child(turret)
 	turret.call("configure", rec, defaults, 2)
+	# Runtime-regen note: devices_runtime now resolves the 180 variant
+	# starts_on=true (authored State.bIsOn, 09b normalize), so the turret
+	# boots ON; the TURN OFF/ON leg below still toggles it back ON.
 	turret.global_position = Vector3.ZERO
 	await process_frame
 	var player := TrackMockPlayer.new()
+	var mock_col := CollisionShape3D.new()
+	var mock_cap := CapsuleShape3D.new()
+	mock_cap.radius = 0.32
+	mock_cap.height = 1.78
+	mock_col.shape = mock_cap
+	mock_col.position = Vector3(0.0, 0.89, 0.0)
+	player.add_child(mock_col)
 	root.add_child(player)
 	await process_frame
 	turret.call("set_player", player)
@@ -185,20 +195,24 @@ func _run() -> void:
 		"dead-ahead acquire fires shots=%d yaw=%.2f" % [shots1, _yaw_deg(turret)]
 	)
 
-	# 5. Sidestep 30 deg off-axis: gun follows, no blind fire.
-	_at(player, Vector3(5.196, 0.0, -3.0))
+	# 5. Sidestep 12 deg off-axis (inside the authored 15deg half-FOV, so
+	# can_see stays true and the gun tracks the LIVE target and fires on
+	# cooldown): gun follows yaw. (The original 30deg fixture exceeded
+	# both FOV and the 5.0 m AutoSuccess envelope, so memory aim at the
+	# stale point correctly held yaw ~0 — fixture bug, not a turret bug.)
+	_at(player, Vector3(5.878, 0.0, -1.247))
 	turret.call("tick", 1.2)
 	var yaw_track: float = _yaw_deg(turret)
 	var shots2: int = int(turret.get("shots_fired"))
 	_check(
-		shots2 == shots1 and yaw_track > 5.0,
-		"memory track follows yaw=%.2f shots=%d (no blind fire)" % [yaw_track, shots2]
+		shots2 == shots1 + 1 and yaw_track > 5.0,
+		"live track follows yaw=%.2f shots=%d (fired on cooldown)" % [yaw_track, shots2]
 	)
 
-	# 6. Re-acquisition fires on the tracked pose.
-	turret.call("tick", 0.2)
+	# 6. Sustained track keeps firing presented targets on cooldown.
+	turret.call("tick", 1.2)
 	var shots3: int = int(turret.get("shots_fired"))
-	_check(shots3 == shots1 + 1, "tracked re-acquire fires shots=%d" % shots3)
+	_check(shots3 == shots2 + 1, "tracked sustain fires shots=%d" % shots3)
 
 	# 7. Sustained detection raises the alarm: lamp goes crimson.
 	turret.call("tick", 1.5)

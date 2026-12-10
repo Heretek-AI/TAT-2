@@ -12235,6 +12235,12 @@ func _initialize() -> void:
 			"res://tests/test_cr457_gameplay_triage.gd",
 			"CR457_GAMEPLAY_TRIAGE SUMMARY: fails=0",
 		],
+		[
+			"243",
+			"Cycle1 proven PORT_DECISION binds batch 1 (02-03/04-63/FRESH-04-20/F06-98/GAP-foyer/D13.4)",
+			"res://tests/test_port_decision_binds_09b.gd",
+			"PORT_DECISION_BINDS_SUMMARY: fails=0",
+		],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

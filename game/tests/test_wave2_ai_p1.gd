@@ -34,7 +34,7 @@ func _init() -> void:
 func _check(ok: bool, line: String) -> void:
 	_checks += 1
 	if ok:
-		print("WAVE2_AI_P1 OK ", line)
+		print("WAVE2_AI_P1 PASS ", line)
 	else:
 		_fails += 1
 		printerr("WAVE2_AI_P1 FAIL ", line)

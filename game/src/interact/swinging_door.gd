@@ -415,6 +415,10 @@ func _ready() -> void:
 	# generated records) and must stay out of interaction selection.
 	if not _window_class:
 		add_to_group("interactables")
+	# SD-02 (C2-07-02) DEFERRED Cycle2 Phase C: 141 SecondPivot records
+	# pair with Pivot records by actor, but the secondary swing sign
+	# (angle+/-offset) is unresolved pending Ghidra G-A1; coupling the
+	# pivots now would guess. Pairing belongs in the spawner + swing path.
 	pivot = Node3D.new()
 	pivot.name = "DoorPivot"
 	add_child(pivot)
@@ -491,14 +495,22 @@ func _build_leaf(leaf: Dictionary) -> void:
 		_note_leaf_unresolved(ue_mesh)
 		return
 	var ltr := _leaf_transform(leaf)
-	var sc_arr: Variant = leaf.get("rel_scale", null)
+	# C2-07-01 (SD-01, Cycle2 Phase C): consume the producer's Godot-space
+	# `rel_scale_v` (parse_tables.py:2811 ue_mat4_to_godot_trs column
+	# magnitudes [|X_UE|,|Z_UE|,|Y_UE|]; sign/rotation live in rel_basis).
+	# The raw UE `rel_scale` is never consumed: it is UE-ordered (and dict
+	# form on the 4 shipped 1.25x leaves), so the old Array+absf() path
+	# dropped those leaves to identity and Y<->Z-permuted arrays. No absf():
+	# rel_scale_v is magnitudes by construction; junk negatives floor at
+	# 0.01. Absent rel_scale_v -> identity (fail-closed).
 	var leaf_scale: Vector3 = Vector3.ONE
-	if sc_arr is Array and (sc_arr as Array).size() >= 3:
-		var sa: Array = sc_arr as Array
+	var sc_v: Variant = leaf.get("rel_scale_v", null)
+	if sc_v is Array and (sc_v as Array).size() >= 3:
+		var sa: Array = sc_v as Array
 		leaf_scale = Vector3(
-			maxf(absf(float(sa[0])), 0.01),
-			maxf(absf(float(sa[1])), 0.01),
-			maxf(absf(float(sa[2])), 0.01),
+			maxf(float(sa[0]), 0.01),
+			maxf(float(sa[1]), 0.01),
+			maxf(float(sa[2]), 0.01),
 		)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh

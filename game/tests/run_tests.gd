@@ -12247,6 +12247,36 @@ func _initialize() -> void:
 			"res://tests/test_cr457_sky_weather_minors.gd",
 			"CR457_SKY_WEATHER_SUMMARY: fails=0",
 		],
+		[
+			"245",
+			"Cycle2 Phase C payout load-path (saved pending applied once on load, never re-banked)",
+			"res://tests/test_payout_loadpath.gd",
+			"PAYOUT_LOADPATH PASS",
+		],
+		[
+			"246",
+			"Cycle2 Phase C post-match no-fabrication (UIH-06 banked XP renders real totals)",
+			"res://tests/test_postmatch_no_fabrication.gd",
+			"POSTMATCH_NOFAB PASS",
+		],
+		[
+			"247",
+			"Cycle2 Phase C fairy pickpocket roll order (authored unmodified-vs-modified RNG)",
+			"res://tests/probe_fairy_roll_order.gd",
+			"PROBE_FAIRY_ROLL_ORDER_SUMMARY: fails=0",
+		],
+		[
+			"248",
+			"Cycle2 Phase C world lighting single-owner sky/weather (C2-04)",
+			"res://tests/test_cycle2_04_world_lighting.gd",
+			"CYCLE2_04_SUMMARY: fails=0",
+		],
+		[
+			"249",
+			"Cycle2 Phase C SD-01 swinging-door / L51 level_loader contracts (C2-07)",
+			"res://tests/probe_cycle2_07_sd01_l51.gd",
+			"C2_07_SUMMARY: fails=0",
+		],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

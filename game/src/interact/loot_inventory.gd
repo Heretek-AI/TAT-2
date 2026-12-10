@@ -16,7 +16,10 @@ const ProgressionScript := preload("res://src/core/progression.gd")
 ##     `slot_cost_port` by tools/parse_settings.py. The DT row
 ##     `SlotSizeOverride = 1` is the unused override
 ##     (`UseSlotSizeOverride=false` everywhere), not the cost. Quest has no
-##     ETATLootType member, so the port quest tier keeps cost 1.
+##     ETATLootType member: DT_LootInfo_Quest rows (Major x30 / Minor x15)
+##     resolve by their authored per-row lootType, and a bare `quest` tier
+##     falls back to the majority Major cost (C2-07-19/20; see
+##     `normalize_tier`/`tier_slot_cost`).
 ##   * the cap (12, BP_TATPlayerState.InventorySlotMaxCapacity) IS authored.
 ##   * a picked-up actor stays visible for the authored 1.0 s loot-bag pickup
 ##     beat (BP_LootBagActor._minInteractDuration) instead of vanishing in the
@@ -29,7 +32,9 @@ const ProgressionScript := preload("res://src/core/progression.gd")
 ## generated values match these constants.
 
 const SLOTS := 12
-const SLOT_COST: Dictionary = { "minor": 1, "major": 3, "quest": 1 }
+## "quest" is deliberately absent (C2-07-19): not an ETATLootType member,
+## it carries no cost; quest items resolve via their authored type.
+const SLOT_COST: Dictionary = { "minor": 1, "major": 3 }
 const CAP_ENFORCED := true
 const ACTOR_LINGER_S := 1.0
 const KEPT_ON_ESCAPE := 1.0
@@ -93,12 +98,40 @@ static func capacity_enforced() -> bool:
 	return bool(v) if v is bool else CAP_ENFORCED
 
 
+## Canonical loot-tier key for cost lookup (C2-07-18): producer rows carry
+## the raw enum string `ETATLootType::MajorLoot`/`::MinorLoot`
+## (quests.json loot_quest[].loot_type; interactables.json
+## loot.quest.entries[].loot_type); spawners/tests may also pass lowercase
+## `majorloot` or bare `MajorLoot`. Strip the enum prefix, lowercase, and
+## fold the `*Loot` suffix onto the port tier keys (minor/major) so every
+## authored spelling resolves to the same DefaultLootSlotSize cost.
+static func normalize_tier(tier: String) -> String:
+	var k: String = tier.strip_edges().to_lower()
+	if k.begins_with("etatloottype::"):
+		k = k.trim_prefix("etatloottype::")
+	if k == "majorloot":
+		k = "major"
+	elif k == "minorloot":
+		k = "minor"
+	return k
+
+
 static func tier_slot_cost(tier: String) -> int:
+	var key: String = normalize_tier(tier)
+	if key == "quest":
+		# C2-07-19/20: bare quest has no ETATLootType member and no cost of
+		# its own (the generated slot_cost_port quest=1 was the dead flat
+		# tier). DT_LootInfo_Quest rows cost by authored type (Major x30 /
+		# Minor x15, slot sizes 3/1); the bare fallback is majority Major.
+		key = "major"
+	elif key == "none" or key == "":
+		# DefaultLootSlotSize[None=0] = 1 (DefaultGame.ini).
+		return 1
 	var costs: Variant = settings().get("slot_cost_port", {})
-	if costs is Dictionary and (costs as Dictionary).has(tier):
-		var n: int = int((costs as Dictionary)[tier])
+	if costs is Dictionary and (costs as Dictionary).has(key):
+		var n: int = int((costs as Dictionary)[key])
 		return maxi(n, 0)
-	return maxi(int(SLOT_COST.get(tier, 1)), 0)
+	return maxi(int(SLOT_COST.get(key, 1)), 0)
 
 
 static func actor_linger_s() -> float:
@@ -252,13 +285,15 @@ static func can_carry(
 	# Sprint Wave-3 W2 (audit 07 P1 #15): quest cost follows the AUTHORED
 	# loot_type (DT_LootInfo_Quest rows are MajorLoot/MinorLoot -- ETATLootType
 	# has no Quest member). The old flat quest=1 let the bag hold 12 majors
-	# instead of 4. authored_loot_type wins when supplied.
+	# instead of 4. authored_loot_type wins when supplied; production
+	# spawners wire it (C2-07-17: mission quest spawner + KO-drop restore).
 	var cost: int = tier_slot_cost(tier)
 	if is_quest_item and authored_loot_type != "":
 		cost = tier_slot_cost(authored_loot_type)
 	elif is_quest_item and tier == "quest":
-		# No authored type supplied: quest rows default to MajorLoot cost
-		# (the quest-tier rows in DT_LootInfo_Quest are majority Major).
+		# No authored type supplied: majority-Major default (DT_LootInfo_Quest
+		# Major x30 / Minor x15; C2-07-20). Minor quest rows must carry
+		# their authored type to cost 1 -- the spawner wires it.
 		cost = tier_slot_cost("major")
 	var used: int = used_slots()
 	var slots: int = max_slots()
@@ -324,6 +359,9 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 		"display_name": str(item.get("display_name")),
 		"value": value,
 		"tier": tier,
+		# C2-07-17: persist the authored type so a KO-drop restore recovers
+		# the correct Major/Minor slot cost on re-pickup.
+		"authored_loot_type": authored_type,
 		"slot_cost": int(check.get("cost", tier_slot_cost(tier))),
 		"is_quest_item": is_quest_item,
 		"is_large_carry": bool(item.get("is_large_carry")),

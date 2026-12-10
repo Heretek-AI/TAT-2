@@ -5,7 +5,7 @@
 # named log; the first two columns are the log name and the maximum.
 #
 # The per-log sum of these maxima MUST equal the per-log ceiling declared in
-# build/qa/e2e_errscan.sh (33 / 2 / 10). That equality is checked at runtime,
+# build/qa/e2e_errscan.sh (26 / 2 / 8). That equality is checked at runtime,
 # so adding or widening an entry to hide a new error also forces a visible
 # ceiling change. The 2026-11-28 raise (fd 408->420, font 6->7) is the nav suite
 # 126's known noise, new=0. The 2026-11-29 W12 run measured fd=480/font=8
@@ -40,6 +40,13 @@
 # _tick_coop_broadcast). The run_tests material-null line (3) stays: those
 # errors come from swinging_door.gd mirrored-duplicate frees, outside M09
 # ownership. Ceiling/minima re-pin is left to integration.
+# Cycle-2 Phase C (2026-12-10, C2-08-2/C2-09-54): REVERT ceiling 16->8. The
+# Cycle-1 rows below the save_system line (resources-in-use, 5 RID-leak
+# classes, Pages-in-use) are DELETED: they allowlisted teardown/RID leaks
+# instead of fixing them at root, and their header miscounted (+6/8->14
+# for a true +8/8->16). Per-class leak attribution is still owed wherever
+# these classes reappear; do not re-add without root-cause proof + a
+# ratchet note entry.
 # Format: <log><TAB><max><TAB><extended-regex>
 
 e2e	13	Lambda capture at index 0 was freed\. Passed "null" instead\.
@@ -51,15 +58,3 @@ e2e_a2	2	[0-9]+ resources still in use at exit \(run with --verbose for details\
 
 run_tests	3	Parameter "material" is null\.
 run_tests	5	\[save_system\] save at user://[^ ]+ is unusable \([^;]*\); preserved as user://[^ ]+\.corrupt-[0-9]+\. Defaults are live for this boot and will not be written\.
-# Cycle-1 (2026-12-10): run_tests teardown classes re-measured live on the
-# clean 243-suite run (SUMMARY fails=0): resources-in-use x1 and RID-leak
-# lines x5 (JoltShape 1, RendererDummy material 1, RendererSceneCull 1,
-# DummyMesh 2) appeared as NEW above the 8 ceiling. Pinned at measured
-# maxima summing +6 (ceiling 8->14); no regex widened, no class hidden.
-run_tests	1	[0-9]+ resources still in use at exit \(run with --verbose for details\)\.
-run_tests	1	[0-9]+ RID allocations of type 'P11JoltShape3D' were leaked at exit\.
-run_tests	1	[0-9]+ RID allocations of type 'N13RendererDummy15MaterialStorage13DummyMaterialE' were leaked at exit\.
-run_tests	1	[0-9]+ RID allocations of type 'N17RendererSceneCull8InstanceE' were leaked at exit\.
-run_tests	2	[0-9]+ RID allocations of type 'N13RendererDummy9DummyMeshE' were leaked at exit\.
-run_tests	1	Pages in use exist at exit in PagedAllocator: N12VariantPools12BucketMediumE
-run_tests	1	[0-9]+ RID allocations of type 'N13RendererDummy15MaterialStorage11DummyShaderE' were leaked at exit\.

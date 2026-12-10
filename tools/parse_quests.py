@@ -27,7 +27,8 @@ Validation is fail-closed:
     mission's loaded levels (parent/namespace tag canonicalisation is used
     where the shipped tag hierarchy is inconsistent; each use is reported);
   * every referenced CLS, QG module and mission QG exists.
-A hard validation failure writes the JSON for inspection and exits 1.
+A hard validation failure exits 1 BEFORE writing: no quests.json is
+persisted for a run whose validation failed (C2-01-011).
 """
 
 from __future__ import annotations
@@ -218,13 +219,29 @@ def map_id_for_ue(ue_path: str) -> str:
 class LocTable:
     def __init__(self) -> None:
         self.rows: dict[str, str] = {}
-        if LOC_CSV.is_file():
-            with open(LOC_CSV, "r", encoding="utf-8", newline="") as f:
-                reader = csv.reader(f)
-                next(reader, None)
-                for row in reader:
-                    if len(row) >= 2 and row[0]:
-                        self.rows[row[0]] = row[1]
+        # C2-01-009 (Cycle-2 Phase C): fail closed when the localization CSV
+        # is missing or empty. An absent en.csv used to yield an empty table,
+        # text records resolved present=False, and validate() still reported
+        # ok=true — objective text silently missing from the shipped payload.
+        # NOTE for 09/merge: `make normalize` runs parse_quests BEFORE
+        # parse_locres; at merged-HEAD regen, run parse_locres first (or
+        # reorder NORMALIZERS) so en.csv exists when this fails closed.
+        if not LOC_CSV.is_file():
+            raise SystemExit(
+                f"parse_quests: REFUSING to run without localization CSV "
+                f"{LOC_CSV} (missing en.csv); run tools/parse_locres.py first"
+            )
+        with open(LOC_CSV, "r", encoding="utf-8", newline="") as f:
+            reader = csv.reader(f)
+            next(reader, None)
+            for row in reader:
+                if len(row) >= 2 and row[0]:
+                    self.rows[row[0]] = row[1]
+        if not self.rows:
+            raise SystemExit(
+                f"parse_quests: REFUSING to run with empty localization CSV "
+                f"{LOC_CSV} (en.csv has no rows)"
+            )
 
     def lookup(self, table: str, namespace: str, key: str) -> tuple[str, str]:
         if not key:
@@ -1696,11 +1713,6 @@ def _run(OUT: Path) -> int:
         "warnings": sorted(set(warnings)),
     }
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(output, f, indent=2, ensure_ascii=False, sort_keys=False)
-        f.write("\n")
-
     print(
         "quests: "
         + ", ".join(f"{k}={v}" for k, v in stats.items())
@@ -1716,8 +1728,17 @@ def _run(OUT: Path) -> int:
         print(f"WARN: {warning}")
     for failure in validation["failures"]:
         print(f"FAIL: {failure}")
+    # C2-01-011 (Cycle-2 Phase C): validate BEFORE write. A failed run must
+    # not persist quests.json — the consumer (game_data.gd) serves the file
+    # on disk, so writing first and exiting 1 afterwards would ship the bad
+    # payload it just rejected.
     if not validation["ok"]:
         raise SystemExit(1)
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(output, f, indent=2, ensure_ascii=False, sort_keys=False)
+        f.write("\n")
     return 0
 
 

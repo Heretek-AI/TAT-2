@@ -136,18 +136,27 @@ func _arrive() -> void:
 	# carried_item: {kind:"key"|...}) behind the explicit
 	# has_carried_item()/steal_carried_item() API, and the CarriedItemNode
 	# proxy lives under visual_root (never a direct child). Steal through
-	# the API when the mark exposes it; the API itself awards the key/cash
-	# and frees the proxy, so chance rolls apply only to proxy-path loot.
+	# the API when the mark exposes it.
+	# C2-05-01 (CR457 #51): ROLL BEFORE ANY TRANSFER. UE proof
+	# (tat_dump BP_PickpocketFairy_FollowActor.TryPickpocketLoot):
+	# GetRandomLootItem(chances) -> JumpIfNot -> AuthorityMoveLootToOther
+	# Inventory ONLY on success; the key leg (FindRandomItemOfCategory
+	# .Item.Key -> add -> remove) is deterministic transfer, no chance
+	# gate. The old order called steal_carried_item() FIRST -- awarding
+	# cash/key, freeing the proxy, alerting the guard and emitting
+	# carried_item_stolen -- and only then rolled; the fail branch merely
+	# re-merged the pocket dict, so the player kept the goods on a
+	# "failed" steal AND the restored pocket could be lifted a second
+	# time (duplication). Peek the pocket to derive the chance, roll,
+	# and call the awarding API exactly once on success; a failed roll
+	# leaves the mark's pocket (and belt icon) untouched.
 	if mark != null and mark.has_method("has_carried_item") and mark.has_method("steal_carried_item"):
 		if bool(mark.call("has_carried_item")):
-			var pocket: Dictionary = mark.call("steal_carried_item") as Dictionary
-			var is_major_pocket: bool = str(pocket.get("kind", "")) != "key" and int(pocket.get("value", 0)) > 0
+			var peek: Dictionary = mark.get("carried_item") as Dictionary
+			var is_major_pocket: bool = str(peek.get("kind", "")) != "key" and int(peek.get("value", 0)) > 0
 			var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
-			# A failed roll drops the item by source (authored failure
-			# mode): re-seat it in the pocket dict; the guard's belt icon
-			# refreshes on its next rebuild.
-			if randf() * 100.0 > pocket_chance and pocket_chance < 100.0 and mark.get("carried_item") != null:
-				(mark.get("carried_item") as Dictionary).merge(pocket, true)
+			if randf() * 100.0 <= pocket_chance or pocket_chance >= 100.0:
+				mark.call("steal_carried_item")
 		queue_free()
 		return
 	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.

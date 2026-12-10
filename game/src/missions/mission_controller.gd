@@ -5741,6 +5741,25 @@ func _spawn_quest_loot_at(
 	q.set("clue_location_text", str(spawner.get("clue_location_text", "")))
 	q.set("objective_id", objective_id)
 	q.set("loot_tag", loot_tag)
+	# C2-07-17 (L51): wire the authored per-row lootType (DT_LootInfo_Quest
+	# via GameData.get_loot_quest_row; raw "ETATLootType::MajorLoot" form --
+	# LootInventory.tier_slot_cost normalizes it). Quest slot cost follows
+	# this type (Major 3 / Minor 1), never the flat quest tier.
+	var authored_type: String = str(item.get("loot_type", ""))
+	if authored_type == "":
+		var qrow: Dictionary = GameData.get_loot_quest_row(loot_tag)
+		if qrow.is_empty() and str(item.get("loot_row", "")) != "":
+			qrow = GameData.get_loot_quest_row(str(item.get("loot_row", "")))
+		authored_type = str(qrow.get("loot_type", ""))
+	q.set("authored_loot_type", authored_type)
+	if authored_type == "":
+		push_error(
+			"[mission_controller] quest item spawn: no authored loot_type for loot tag '",
+			loot_tag,
+			"' item '",
+			display_name,
+			"'",
+		)
 	var fact_ids: Array[String] = []
 	var actions_v: Variant = spawner.get("spawn_actions", [])
 	if actions_v is Array:
@@ -6081,6 +6100,14 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 			continue
 		var rec: Dictionary = rec_var as Dictionary
 		var leaf_mesh: String = str(rec.get("leaf_mesh", "/Game/Art/Environment/Props/Doors/SM_DoorInaccessibleA"))
+		# C2-07-01 (SD-01): swinging_door consumes Godot-space rel_scale_v
+		# only; permute the UE-ordered leaf_rel_scale [X,Y,Z] -> [X,Z,Y]
+		# for this synthesized leaf (same contract as parse_tables.py).
+		var ex_scale_v: Array = [1.0, 1.0, 1.0]
+		var ex_scale: Variant = rec.get("leaf_rel_scale", [1.0, 0.8925, 1.0])
+		if ex_scale is Array and (ex_scale as Array).size() >= 3:
+			var esa: Array = ex_scale as Array
+			ex_scale_v = [float(esa[0]), float(esa[2]), float(esa[1])]
 		var entry: Dictionary = {
 			"pos": rec.get("pos", [0.0, 0.0, 0.0]),
 			"basis": rec.get("basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
@@ -6092,6 +6119,7 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 					[-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0],
 				),
 				"rel_scale": rec.get("leaf_rel_scale", [1.0, 0.8925, 1.0]),
+				"rel_scale_v": ex_scale_v,
 			}],
 		}
 		var exit_door := SwingingDoorScript.new()
@@ -7342,6 +7370,9 @@ func _spawn_dropped_loot(dropped: Array, ko_pos: Vector3) -> void:
 		# fact grants on re-pickup, the authored class, and the display-case
 		# hold-to-take gate must not be lost by a KO drop.
 		item.set("authored_actor_class", str(entry.get("authored_actor_class", "")))
+		# C2-07-17: restore the authored loot type so a re-picked quest
+		# drop keeps its Major/Minor slot cost.
+		item.set("authored_loot_type", str(entry.get("authored_loot_type", "")))
 		item.set("requires_hold_take", bool(entry.get("requires_hold_take", false)))
 		item.set("fact_source", str(entry.get("fact_source", "loot")))
 		var fact_params_v: Variant = entry.get("fact_params", {})

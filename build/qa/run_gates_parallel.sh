@@ -60,6 +60,13 @@
 # the serial runner writes, plus <task>.time seconds). Exit 0 iff every
 # selected gate passed; first failure does not abort siblings (unlike the
 # serial runner) but the summary names every failure and exits nonzero.
+#
+# Evidence-dir trap (C2-08-8): tools/gate_ratchet.json evidence.dir still
+# points at the SERIAL dir docs/reports/logs/final/; this runner writes
+# final-parallel/ and binds only via --evidence-dir $OUT (tail gate_ratchet
+# task). After a parallel-only run, `make gate-ratchet` (no override) checks
+# stale/absent final/ logs — pass --evidence-dir docs/reports/logs/final-parallel
+# (or TAT2_GATE_RATCHET_EVIDENCE_DIR=) explicitly before citing PASS.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -213,8 +220,12 @@ add_task smoke runtime_smoke 240 "none" "env TAT2_TELEMETRY_LOG=$OUT/runtime_smo
 #    re-runs serially WITHOUT the serial runner's usmap hide: the manifest
 #    fixture owns its usmap root now (same adaptation as the py shard).) --
 add_task tail run_tests 900 "L:SUMMARY: fails=0" "flock $LOCK $GODOT --script res://tests/run_tests.gd"
-add_task tail e2e 900 "R:SUMMARY: fails=0 passed=[0-9]+ total=[0-9]+" "flock $LOCK $GODOT --script res://tests/e2e/run_e2e_tests.gd"
-add_task tail e2e_a2 900 "R:SUMMARY: fails=0 passed=[0-9]+ total=[0-9]+" "flock $LOCK $GODOT --script res://tests/e2e/run_e2e_tests.gd -- --tier=a2"
+# Completion pins identical to serial run_final_gates.sh + e2e_errscan.sh
+# (C2-08-3/C2-09-55): e2e (310|311)/311, e2e_a2 22/22. The 310 arm is
+# marker-gated downstream by the tail e2e_errscan task (e2e_310_unproven);
+# alone this regex accepts an unmarked 310, so never drop the errscan tail.
+add_task tail e2e 900 "R:SUMMARY: fails=0 passed=(310|311) total=311" "flock $LOCK $GODOT --script res://tests/e2e/run_e2e_tests.gd"
+add_task tail e2e_a2 900 "R:SUMMARY: fails=0 passed=22 total=22" "flock $LOCK $GODOT --script res://tests/e2e/run_e2e_tests.gd -- --tier=a2"
 add_task tail e2e_errscan 180 "L:E2E_ERRSCAN PASS" "bash build/qa/e2e_errscan.sh --logdir $OUT"
 add_task tail producer_tests 900 "L:PRODUCER_TESTS PASS" "make test-producers && python3 build/qa/test_parse_nav.py && build/qa/test_fetch_vgmstream.sh && echo PRODUCER_TESTS PASS"
 add_task tail audit 600 "R:Disk-backed content coverage: [0-9]+/[0-9]+.*unexpected 0" "make audit"

@@ -1948,14 +1948,21 @@ def _run(GEN_DIR: Path) -> int:
     # failing run cannot persist an over-cap materials.json. The caps are
     # pinned at the 2026-12-09 census measured on this checkout (241 ranked /
     # 27 stem-direct / 289 stream-ranked / 26 stream-single / 10
-    # instance-diffuse / 5 companion-diffuse); a re-extract that widens any
-    # guess pool fails here instead of shipping wider invention silently.
+    # instance-diffuse / 5 companion-diffuse / 0 reference-ranked of 1629
+    # materials); a re-extract that widens any guess pool fails here instead
+    # of shipping wider invention silently.
     # Lowering a count (healing a guess into authored/stream) stays legal.
+    # C2-01-001 (Cycle-2 Phase C): `reference-ranked` joins the counted guess
+    # pool at cap 0. It was assigned at the rank site but omitted from this
+    # gate, so a re-extract that started ranking from ReferencedTextures
+    # would have shipped uncapped guess art. Pinned to the census value 0;
+    # raising it needs a census re-measure, not a guess.
     from collections import Counter as _Counter
 
     src_counts = _Counter(v.get("albedo_source", "none") for v in out.values())
     print(f"albedo_source counts: {dict(sorted(src_counts.items()))}")
     MAX_CATEGORY_FALLBACK_ALBEDOS = 0
+    MAX_REFERENCE_RANKED_ALBEDOS = 0
     caps = {
         "fallback-category": MAX_CATEGORY_FALLBACK_ALBEDOS,
         "fallback-ranked": 241,
@@ -1964,6 +1971,7 @@ def _run(GEN_DIR: Path) -> int:
         "stream-single": 26,
         "instance-diffuse": 10,
         "companion-diffuse": 5,
+        "reference-ranked": MAX_REFERENCE_RANKED_ALBEDOS,
     }
     for src, cap in caps.items():
         n_src = src_counts.get(src, 0)

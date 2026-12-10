@@ -303,19 +303,39 @@ static func _tone_safe(c: Color) -> Color:
 	return c
 
 
-## Overall-multiply honesty (04-9[overall]/04-49): BP's curve branch never
-## sets Overall (the MID keeps the MI value (1,1,1,1)); its SETs overwrite
-## Horizon/Zenith/Cloud outright. The flat branch sets Overall from the
-## instance vars (stmts 72-75). What the M_Sky graph does with Overall
-## inside the material is TERMINAL STILL_UNVERIFIED (04-50: cooked graph
-## absent from both dump routes). Godot applies the multiplier
-## unconditionally when authored, as a labelled PORT_DECISION
-## approximation -- not an authored-equivalence claim. Only the
-## no-overall_color fallback uses the approximate tone-map.
+## Overall-multiply honesty (04-9[overall]/04-49; C2-04-5 INVENTED_IN_PORT):
+## BP's CURVE branch never sets Overall (the MID keeps MI (1,1,1,1)); its
+## SETs (stmts 31/34/37) overwrite Horizon/Zenith/Cloud with ABSOLUTE curve
+## colours. Only the FLAT branch sets Overall from the instance vars
+## (stmts 72-75). DXIL evidence11 confirms no Overall x Horizon/Zenith
+## multiply exists in the funnel (base additive). So: a preset carrying
+## horizon_curve_gradient must NOT be Overall-multiplied -- the authored
+## absolute colours ship verbatim (_tone_safe only when >1.0). Flat-branch
+## presets keep the multiply (stmts 72-75). What the M_Sky graph does with
+## Overall inside the material remains TERMINAL STILL_UNVERIFIED (04-50).
+static func _has_sky_gradient(preset: Dictionary) -> bool:
+	var sky_v: Variant = preset.get("sky", {})
+	if not (sky_v is Dictionary):
+		return false
+	var g: Variant = (sky_v as Dictionary).get("horizon_curve_gradient")
+	if not (g is Dictionary):
+		return false
+	var ch: Variant = (g as Dictionary).get("channels_rgb")
+	return ch is Array and (ch as Array).size() >= 3
+
+
 static func _authored_sky_color(c: Color, overall: Variant) -> Color:
 	if overall != null:
 		return c * (overall as Color)
 	return _tone_safe(c)
+
+
+## Branch-aware authored colour: curve presets keep absolute colours
+## (C2-04-5); flat presets take the Overall multiply (stmts 72-75).
+static func _branch_sky_color(c: Color, preset: Dictionary, overall: Variant) -> Color:
+	if _has_sky_gradient(preset):
+		return _tone_safe(c)
+	return _authored_sky_color(c, overall)
 
 
 ## Horizon gradient color with the documented fallback chain. The x0.55
@@ -330,10 +350,10 @@ static func horizon_color_of(preset: Dictionary) -> Color:
 	for key: String in ["horizon_color", "background_color"]:
 		var c: Variant = _color3(sky.get(key))
 		if c != null:
-			return _authored_sky_color(c as Color, overall)
+			return _branch_sky_color(c as Color, preset, overall)
 	var z: Variant = _color3(sky.get("zenith_color", sky.get("zenith", null)))
 	if z != null:
-		return _authored_sky_color((z as Color) * Color(0.55, 0.55, 0.55, 1.0), overall)
+		return _branch_sky_color((z as Color) * Color(0.55, 0.55, 0.55, 1.0), preset, overall)
 	# An authored overall_color is already the multiplier: return it as-is so it
 	# is never multiplied by itself (which would square it).
 	if overall != null:
@@ -354,10 +374,10 @@ static func zenith_color_of(preset: Dictionary) -> Color:
 	for key: String in ["zenith_color", "zenith"]:
 		var c: Variant = _color3(sky.get(key))
 		if c != null:
-			return _authored_sky_color(c as Color, overall)
+			return _branch_sky_color(c as Color, preset, overall)
 	var h: Variant = _color3(sky.get("horizon_color", sky.get("background_color", null)))
 	if h != null:
-		return _authored_sky_color((h as Color) * Color(0.6, 0.6, 0.6, 1.0), overall)
+		return _branch_sky_color((h as Color) * Color(0.6, 0.6, 0.6, 1.0), preset, overall)
 	# An authored overall_color is already the multiplier: return it as-is so it
 	# is never multiplied by itself (which would square it).
 	if overall != null:
@@ -471,11 +491,12 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	# scalar while keeping horizon_color_of() / zenith_color_of() untouched (Suite 22).
 	# Sprint Wave-3 W2 (audit 04 P0): the target/cap radiance pair
 	# (0.325/700 overcast = 650x over gloomy's authored overall 0.0005;
-	# 0.025/35 clear) is deleted. The dome renders at the authored level:
-	# horizon_color_of/zenith_color_of already multiply by overall_color,
-	# so the scale is the identity. If a future KF capture proves the dome
-	# reads dark, that is ONE measured exposure-space constant (domain 08),
-	# not a sky-only multiplier with four compensating veils.
+	# 0.025/35 clear) is deleted. The dome renders at the authored level at
+	# scale 1.0 (identity; C2-04-5: flat presets fold Overall into
+	# horizon/zenith_color_of, curve presets ship absolute colours with no
+	# Overall multiply -- DXIL evidence11, no Overall x Horizon/Zenith funnel).
+	# If a future KF capture proves the dome reads dark, that is ONE measured
+	# exposure-space constant (domain 08), not a sky-only multiplier.
 	var sky_radiance_scale: float = 1.0
 	mat.set_shader_parameter("sky_radiance_scale", sky_radiance_scale)
 	# Authored C_Sky_Gradient + Horizon Falloff (W1 producer fields).
@@ -625,12 +646,11 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 		# FBM wisps read in deep indigo night skies (R3 APPROXIMATE stand-in
 		# calibrated from MI_VolumetricCloud_* ratios and Steam captures).
 		# Sprint Wave-3 W2 (audit 04 P1): the cloud-tint lift targets
-		# (0.085/cap 85 clear, 0.03/cap 40 overcast) are deleted; the tint
-		# ships at the authored cloud_color * overall_color level, like the
-		# dome itself. The FBM wisps stay APPROXIMATE (no recovered graph).
-		var haze_col: Color = cloud_col as Color
-		if overall != null:
-			haze_col *= overall as Color
+		# (0.085/cap 85 clear, 0.03/cap 40 overcast) are deleted.
+		# C2-04-5: BP curve SETs set Cloud ABSOLUTE too (stmts 31/34/37), so
+		# curve presets ship cloud_color verbatim; flat presets keep
+		# cloud_color * overall_color (stmts 72-75). FBM wisps stay APPROXIMATE.
+		var haze_col: Color = _branch_sky_color(cloud_col as Color, preset, overall)
 		mat.set_shader_parameter("cloud_color", haze_col)
 
 	var vc_mat: String = str(sky_sec.get("volumetric_cloud_material", "")).to_lower()

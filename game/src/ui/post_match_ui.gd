@@ -98,9 +98,11 @@ static func xp_earned_label() -> String:
 	return UIStringsScript.loc(PORT_XP_EARNED)
 
 
-## Public API: `won` is the run outcome, `score` is the payout fallback when
-## no payout record exists, `info` is the contract/mission record the caller
-## already has, and `xp_awarded` is the measured XP gain (-1 = unmeasured).
+## Public API: `won` is the run outcome, `score` is the caller's run score
+## (display only — never a payout source; the haul renders exclusively from
+## the banked last_match record, C2-02-01), `info` is the contract/mission
+## record the caller already has, and `xp_awarded` is the measured XP gain
+## (-1 = unmeasured).
 func open_result(won: bool, score: int, info: Dictionary, xp_awarded: int = -1) -> void:
 	_won = won
 	# D2: getaway (escaped) and mission-success are separate axes. Legacy
@@ -512,21 +514,22 @@ func _refresh_xp() -> void:
 			ThemeScript.GOLD if row.get("multiplier", false) else ThemeScript.TEAL_TEXT)
 
 	_clear(_total_box)
-	# Authored FTUE credit: save_system.record_contract_complete() adds
-	# Progression.ftue_level_up_xp() (3 authored tags x contracts_xp = 60) ON TOP
-	# of the difficulty-multiplied base, so the remainder over the multiplied
-	# weights is exactly the authored FinishedTutorial row -- never a guess.
+	# C2-02-02 (UIH-06): the Finished Tutorial row renders ONLY from the banked
+	# award detail (detail.ftue_xp, written by record_contract_complete from
+	# Progression.ftue_level_up_xp()). UE banks FTUE as an XPGainedArray entry
+	# (TAT.hpp:105-110, FTATFinishedMatchXPGained) — never infer it as the
+	# remainder over a hand-mirrored expected-XP computation, which invented
+	# the row whenever the measured award and the mirror drifted apart.
 	if _xp_awarded >= 0:
-		var expected: int = _expected_xp()
-		var remainder: int = _xp_awarded - expected
-		if _won and _mission_success and _credits_contract() and remainder > 0:
+		var ftue_xp: int = int(_last_award().get("ftue_xp", 0))
+		if ftue_xp > 0:
 			var ftue_label: String = UIStringsScript.st_text(
 				"ST_PostMatch",
 				"XP.Breakdown.FinishedTutorial",
 				"",
 			)
 			if ftue_label != "":
-				_add_row(_total_box, ftue_label, "+" + _money(remainder), ThemeScript.TEAL_MUTED)
+				_add_row(_total_box, ftue_label, "+" + _money(ftue_xp), ThemeScript.TEAL_MUTED)
 		_add_row(_total_box, xp_earned_label(), "+" + _money(_xp_awarded), ThemeScript.GOLD)
 
 
@@ -828,7 +831,8 @@ func _mission_outcome_line() -> String:
 
 ## Difficulty-multiplied base the save actually awards (record_contract_complete).
 ## A cleanout/free-play run earns 0: the save refuses the credit, so the screen
-## must not project an award.
+## must not project an award. C2-02-02: retained only as a test seam for the
+## #380 loot-inclusive pricing pin — the FTUE row no longer derives from it.
 func _expected_xp() -> int:
 	if not _won or not _credits_contract():
 		return 0
@@ -888,8 +892,10 @@ func _payout() -> Dictionary:
 			var payout: Dictionary = value as Dictionary
 			if str(payout.get("match_id", "")) != "":
 				return payout
-	if _score > 0:
-		return { "kept": _score, "original": _score, "money_taken": _score, "stashed": 0 }
+	# C2-02-01 (UIH-05): no banked record, no payout dict. UE
+	# FMatchPersistentData (TAT.hpp:85-94) carries Original/Kept/MoneyTaken as
+	# three distinct persisted fields; fabricating all three from the caller's
+	# _score displayed a never-banked haul as if it had been banked.
 	return {}
 
 

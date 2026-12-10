@@ -545,7 +545,7 @@ LOG_GATES = {
             r"routed_authored=(\d+) invented=(\d+)"
         ),
         "minimums": [(2, "routed"), (3, "authored")],
-        # `invented` is a documented ceiling (112), not a floor: it may shrink
+        # `invented` is a documented ceiling (76), not a floor: it may shrink
         # but a new invented string must be reviewed, not silently accepted.
         "maximums": [(5, "invented")],
         "passes_key": None,
@@ -739,11 +739,11 @@ LOG_GATES = {
         "zero_groups": ((4, "orphans"),),
         "passes_key": None,
     },
-    # Phase 3 engine-error ceiling scan. The allowlist and the 33/2/10
+    # Phase 3 engine-error ceiling scan. The allowlist and the 26/2/8
     # ceilings/minimum totals live in build/qa/e2e_errscan.sh + its allowlist;
     # the ceilings are pinned in gate_ratchet.json too, `new` (an unlisted
     # ERROR: message) is an exact zero, and the actual counts must stay at or
-    # above the tamper minima (e2e 31, e2e_a2 0, run_tests 5).
+    # above the tamper minima (e2e 24, e2e_a2 0, run_tests 5).
     "e2e_errscan": {
         "command": "bash build/qa/e2e_errscan.sh --logdir docs/reports/logs/final",
         "pattern": lambda g: (

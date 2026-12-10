@@ -159,6 +159,21 @@ var _invented_white_count: int = 0
 ## and warned separately (L2-03: debug primitives rendered as flat white).
 var flat_colour_materials: Array[String] = []
 var flat_colour_material_count: int = 0
+## C2-01-002 (Cycle-2 Phase C): non-authored albedo binds. materials.json
+## records HOW each albedo was bound (`albedo_source`); anything other than
+## "authored" is a producer-side guess (stream/fallback/instance/companion)
+## or no bind at all ("none"). The loader binds the texture identically either
+## way, so the guess is counted + warned here: the census (2026-12-09,
+## 1629 materials) is 850 non-authored vs 779 authored. Authored binds are
+## never counted. Mirrors the sprite_tokens.gd warn+record pattern.
+var non_authored_albedo_materials: Array[String] = []
+var non_authored_albedo_count: int = 0
+## C2-01-005 (Cycle-2 Phase C): material DB load failures. A missing or
+## non-Dictionary materials/mesh_materials/provenance payload used to leave
+## the DBs silently empty, degrading every material to the tier-3 flat path
+## with no warning. Each failure is now counted + push_error'd.
+var material_db_failure_count: int = 0
+var material_db_failures: Array[String] = []
 ## Empty-authoring slots rescued by a unique surface-name match (see
 ## _slot_name_fallback). Zero on the shipped data set; any growth is a warning.
 var slot_name_fallback_count: int = 0
@@ -880,36 +895,75 @@ func _exit_tree() -> void:
 		_roughness_global_cache.clear()
 
 
+## C2-01-005 (Cycle-2 Phase C): count + loudly report a material DB that is
+## missing, unreadable, or not a Dictionary. Previously every failure mode
+## left the DB silently empty and all materials degraded to tier-3 flat.
+func _note_material_db_failure(path: String, reason: String) -> void:
+	material_db_failure_count += 1
+	if material_db_failures.size() < 128 and not material_db_failures.has(path):
+		material_db_failures.append(path)
+	push_error(
+		"[level_loader] material DB load failed for '",
+		path,
+		"': ",
+		reason,
+		" (failures=",
+		material_db_failure_count,
+		"); affected materials will render tier-3 flat instead of authored",
+	)
+
+
 func _load_material_dbs() -> void:
-	if FileAccess.file_exists("res://data/generated/materials.json"):
+	if not FileAccess.file_exists("res://data/generated/materials.json"):
+		_note_material_db_failure("res://data/generated/materials.json", "missing")
+	else:
 		var f := FileAccess.open("res://data/generated/materials.json", FileAccess.READ)
-		var p: Variant = JSON.parse_string(f.get_as_text())
-		if p is Dictionary:
-			_materials_db = p
-			_materials_db_lower.clear()
-			for k: Variant in _materials_db.keys():
-				_materials_db_lower[str(k).to_lower()] = _materials_db[k]
-	if FileAccess.file_exists("res://data/generated/mesh_materials.json"):
+		if f == null:
+			_note_material_db_failure("res://data/generated/materials.json", "unreadable")
+		else:
+			var p: Variant = JSON.parse_string(f.get_as_text())
+			if p is Dictionary:
+				_materials_db = p
+				_materials_db_lower.clear()
+				for k: Variant in _materials_db.keys():
+					_materials_db_lower[str(k).to_lower()] = _materials_db[k]
+			else:
+				_note_material_db_failure("res://data/generated/materials.json", "not a Dictionary")
+	if not FileAccess.file_exists("res://data/generated/mesh_materials.json"):
+		_note_material_db_failure("res://data/generated/mesh_materials.json", "missing")
+	else:
 		var f2 := FileAccess.open("res://data/generated/mesh_materials.json", FileAccess.READ)
-		var p2: Variant = JSON.parse_string(f2.get_as_text())
-		if p2 is Dictionary:
-			_mesh_mats_db = p2
-			_mesh_mats_db_lower.clear()
-			for k2: Variant in _mesh_mats_db.keys():
-				_mesh_mats_db_lower[str(k2).to_lower()] = _mesh_mats_db[k2]
+		if f2 == null:
+			_note_material_db_failure("res://data/generated/mesh_materials.json", "unreadable")
+		else:
+			var p2: Variant = JSON.parse_string(f2.get_as_text())
+			if p2 is Dictionary:
+				_mesh_mats_db = p2
+				_mesh_mats_db_lower.clear()
+				for k2: Variant in _mesh_mats_db.keys():
+					_mesh_mats_db_lower[str(k2).to_lower()] = _mesh_mats_db[k2]
+			else:
+				_note_material_db_failure("res://data/generated/mesh_materials.json", "not a Dictionary")
 	# Authored-slot -> GLB-surface map (issue #260). Loaded from the
 	# provenance sidecar so binding can key off authored identity.
-	if FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
+	if not FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
+		_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "missing")
+	else:
 		var f3 := FileAccess.open(
 			"res://data/generated/mesh_materials_provenance.json",
 			FileAccess.READ,
 		)
-		var p3: Variant = JSON.parse_string(f3.get_as_text())
-		if p3 is Dictionary:
-			_mesh_slotmap_db = p3
-			_mesh_slotmap_db_lower.clear()
-			for k3: Variant in _mesh_slotmap_db.keys():
-				_mesh_slotmap_db_lower[str(k3).to_lower()] = _mesh_slotmap_db[k3]
+		if f3 == null:
+			_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "unreadable")
+		else:
+			var p3: Variant = JSON.parse_string(f3.get_as_text())
+			if p3 is Dictionary:
+				_mesh_slotmap_db = p3
+				_mesh_slotmap_db_lower.clear()
+				for k3: Variant in _mesh_slotmap_db.keys():
+					_mesh_slotmap_db_lower[str(k3).to_lower()] = _mesh_slotmap_db[k3]
+			else:
+				_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "not a Dictionary")
 
 
 ## TASK 4.2 helper: true when the mip chain must be skipped for an icon-size
@@ -1935,6 +1989,10 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		return beam_m
 	if is_translucent_early and ("glass" in low_mat or "window" in low_mat):
 		var glass_alb_path: String = str(texs_early.get("albedo", ""))
+		# C2-01-002: gate the glass albedo provenance like the main bind below.
+		var glass_albedo_source: String = str(info.get("albedo_source", "none"))
+		if glass_albedo_source != "authored":
+			_note_non_authored_albedo(ue_mat_path, glass_albedo_source)
 		var glass_alb: Texture2D = null if (glass_alb_path.to_lower().find("mapbuilding") >= 0 and low_mat.find("mapbuilding") < 0) else _load_tex(glass_alb_path)
 		var glass_op: Texture2D = _load_tex(str(texs_early.get("opacity", "")))
 		if glass_alb != null or glass_op != null:
@@ -1970,16 +2028,28 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	_apply_ue_render_flags(mat, info)
 	var texs: Dictionary = info.get("texs", {})
 	var alb: Texture2D = _load_tex(str(texs.get("albedo", "")))
+	# C2-01-002: gate the albedo provenance before binding. materials.json
+	# records HOW the albedo was bound; anything but "authored" is a
+	# producer guess (or no bind). The bind still happens — discarding
+	# guessed art wholesale would change shipped visuals — but it is
+	# counted + warned so guess art is never indistinguishable from truth.
+	# The albedo_source gate runs before the mapbuilding hard rule below so
+	# a suppressed UI-map bind is still accounted.
+	var albedo_source: String = str(info.get("albedo_source", "none"))
+	if albedo_source != "authored":
+		_note_non_authored_albedo(ue_mat_path, albedo_source)
 	# Hard rule: the UI map textures (T_MapBuilding_*) must never dress non-map 3D geometry,
 	# while M_MapBuilding_* token materials themselves bind their authored textures.
 	if (str(texs.get("albedo", "")).to_lower().find("mapbuilding") >= 0
 			and low_mat.find("mapbuilding") < 0):
 		alb = null
-	if "oldmanorpanels" in low_mat:
-		var wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Manor/T_ManorWood_D.png")
-		if wood_alb != null:
-			alb = wood_alb
-		mat.albedo_color = Color(0.65, 0.55, 0.48)
+	# C2-01-003 (Cycle-2 Phase C): the `oldmanorpanels` substring swap is
+	# DELETED. It rebound every OldManorPanels material to one hardcoded
+	# T_ManorWood_D.png + tint, uncountered. The DB bind above is the
+	# per-material truth: MI_OldManorPanels binds its authored-stream
+	# T_ManorPanels_D.png (albedo_source=stream-ranked, counted by the gate
+	# above). A material with no DB albedo now falls through to the counted
+	# tier-3 flat path below — visible in the census, never silent grey.
 	if alb != null:
 		mat.albedo_texture = alb
 	# W5B: a masked material keeps its silhouette in `texs.opacity` when the
@@ -2178,21 +2248,14 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 			mat.albedo_color = mat.albedo_color * Color(0.42, 0.35, 0.35, 1.0)
 		if mat.roughness < 0.72:
 			mat.roughness = 0.72
-	# Thieves' Den neon fix: T_Wallpaper_Floral and T_WallpaperC_D are channel-packed RGB masks.
-	var albedo_path_lower: String = str(texs.get("albedo", "")).to_lower()
-	if ("wallpaper" in low_mat
-			or "t_wallpaper_floral" in albedo_path_lower
-			or "t_wallpaperc_d" in albedo_path_lower):
-		var manor_wall_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wallpaper/ManorWallpaper/T_ManorWallpaper_C_Diffuse.png")
-		if manor_wall_alb != null:
-			mat.albedo_texture = manor_wall_alb
-			alb = manor_wall_alb
-		var manor_wall_norm: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wallpaper/ManorWallpaper/T_ManorWallpaper_Normal.png")
-		if manor_wall_norm != null:
-			mat.normal_enabled = true
-			mat.normal_texture = manor_wall_norm
-		mat.albedo_color = Color(0.28, 0.24, 0.21, 1.0)
-		mat.roughness = 0.82
+	# C2-01-004 (Cycle-2 Phase C): the wallpaper substring swap is DELETED.
+	# It rebound every wallpaper material to the one MI_ManorWallpaper_C
+	# pair (albedo+normal, tint, roughness), erasing per-material authored
+	# art: MI_WallpaperFloralA authors T_WallPaper_FloralC_D, FloralC_5
+	# authors T_Wallpaper_Floral. The DB binds above (`texs.albedo`/
+	# `texs.normal`) are the per-material truth; a wallpaper material with
+	# no DB albedo falls through to the counted tier-3 flat path, never a
+	# silent one-size-fits-all swap.
 	if wet_active:
 		_apply_street_wet(mat)
 	_std_mat_cache[cache_key] = mat
@@ -2560,6 +2623,27 @@ func invented_white_count() -> int:
 
 ## L2 accounting: substring-guess fallbacks bind plausible-but-wrong
 ## textures (tier 2) or flat colors (tier 3). Named + counted per new path.
+## C2-01-002 (Cycle-2 Phase C): gate the `albedo_source` provenance at bind
+## sites. A non-authored source means the producer guessed (or failed to
+## bind) this albedo; the texture still binds (authored fallback art is the
+## shipped look for 850/1629 census materials), but the bind is counted and
+## warned so a capture/gate can tell guess from truth instead of reading
+## them identically. "authored" binds are not counted.
+func _note_non_authored_albedo(ue_mat_path: String, albedo_source: String) -> void:
+	non_authored_albedo_count += 1
+	if non_authored_albedo_materials.size() < 128 and not non_authored_albedo_materials.has(ue_mat_path):
+		non_authored_albedo_materials.append(ue_mat_path)
+	push_warning(
+		"[level_loader] non-authored albedo for '",
+		ue_mat_path,
+		"' (albedo_source=",
+		albedo_source,
+		"; guess/not-bound bind, non_authored=",
+		non_authored_albedo_count,
+		")",
+	)
+
+
 func _note_fallback_material(ue_mat_path: String, tier: int) -> void:
 	fallback_material_count += 1
 	if fallback_materials.size() < 128 and not fallback_materials.has(ue_mat_path):

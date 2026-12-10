@@ -5,6 +5,17 @@
 # FINAL evidence runner — the P2/P3/P5 + data wave gate set at the merged HEAD
 # (`5135f53`), replacing `build/qa/run_p0b_gates.sh` as the current full set.
 #
+# Evidence-dir contract (C2-08-8): this runner writes docs/reports/logs/final/,
+# which is also tools/gate_ratchet.json evidence.dir — `make gate-ratchet`
+# reads it directly. The PARALLEL runner writes final-parallel/ instead and
+# binds via --evidence-dir/TAT2_GATE_RATCHET_EVIDENCE_DIR; after a
+# parallel-only run, `make gate-ratchet` validates this dir's stale logs
+# (or fails absent). Align by running the serial runner, or pass the
+# evidence-dir override explicitly; never cite final/ logs as parallel-run
+# evidence (or vice versa). Completion pins at all three sites (this runner,
+# e2e_errscan.sh, run_gates_parallel.sh) stay identical: e2e (310|311)/311
+# marker-gated, e2e_a2 22/22 (C2-08-3/C2-09-55).
+#
 # History
 # -------
 # `run_p0a_gates.sh` (28 gates) and `run_p0b_gates.sh` (35 P0b gates + 5 P1
@@ -592,7 +603,7 @@ if e2e_310_unproven "$OUT/e2e.log"; then
   _fail_gate e2e "$OUT/e2e.log" "passed=310 total=311 without the $E2E_SKIP_MARKER marker; an unmarked skip cannot prove the gate" 4
 fi
 
-gate_marker_re e2e_a2 "$OUT/e2e_a2.log" "SUMMARY: fails=0 passed=[0-9]+ total=[0-9]+" \
+gate_marker_re e2e_a2 "$OUT/e2e_a2.log" "SUMMARY: fails=0 passed=22 total=22" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/e2e/run_e2e_tests.gd -- --tier=a2
 

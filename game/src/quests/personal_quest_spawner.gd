@@ -398,6 +398,15 @@ func _make_owl(rec: Dictionary, pos: Vector3) -> Node3D:
 	owl.set("mesh_path", str(owl_data.get("mesh_res", "")))
 	owl.set("personal_quest_id", str(chain.get("id", "personal_spider")))
 	owl.set("authored_actor_class", str(rec.get("actor_class", "")))
+	# C2-07-17 (L51): production setters wire the authored loot type; the
+	# Owl's DT_LootInfo_Quest row (ThebanOwl) is MajorLoot. The personal
+	# pickup branch never enters carry(), but prompt/capacity reads resolve
+	# the same authored type as every other quest item.
+	var owl_type: String = ""
+	if GameData != null and GameData.has_method("get_loot_quest_row"):
+		var owl_row: Dictionary = GameData.call("get_loot_quest_row", "ThebanOwl") as Dictionary
+		owl_type = str(owl_row.get("loot_type", ""))
+	owl.set("authored_loot_type", owl_type)
 	(owl as Node3D).position = pos
 	return owl as Node3D
 

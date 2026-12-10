@@ -242,13 +242,20 @@ void sky() {
 	float w = (t <= 2.98023223876953125e-08) ? 0.0 : exp(log(t) * horizon_falloff);
 	w = clamp(w, 0.0, 1.0);
 	if (sky_gradient_enabled > 0.5) {
-		// PORT_DECISION approximation (04-1/04-2): UE evaluates the curve
-		// at SUN-HEIGHT t and sets absolute Horizon/Zenith/Cloud colours;
-		// Godot instead remaps view up onto the authored time range and
-		// blends the sampled curve toward the zenith uniform by the same
-		// proven funnel weight (1-w at zenith, curve at horizon).
+		// PORT_DECISION (C2-04-4 MISMATCH_CONFIRMED, downgraded claim):
+		// UE does NOT branch curve-vs-flat in the graph (DXIL PS entries
+		// 3297/3299/3300, evidence11:154-159 -- single funnel, BP writes
+		// ABSOLUTE Horizon/Zenith/Cloud colours at sun-height, stmts
+		// 31/34/37; no unauthored magnitude claim `aba091e`). This Godot
+		// split has no UE counterpart: it remaps VIEW-UP onto the authored
+		// C_Sky_Gradient time range and blends curve_rgb toward the zenith
+		// uniform by the proven funnel weight. Both endpoints are now
+		// ABSOLUTE authored colours (C2-04-5: curve branch never multiplies
+		// by Overall; z_scaled == zenith_color at sky_radiance_scale 1.0),
+		// so there is no branch magnitude split. The view-up remap itself
+		// remains an RE ticket (sun-height evaluation unproven here).
 		float gt = clamp((up + 1.0) * 0.5, 0.0, 1.0);
-		float ct = mix(-0.788811, 0.813163, gt);
+		float ct = mix(-0.788811, 0.813163, gt); // PORT_DECISION_LITERAL: authored C_Sky_Gradient times -0.788811..0.813163
 		vec3 curve_rgb = _sky_gradient(ct);
 		col = mix(z_scaled, curve_rgb, w);
 	} else {

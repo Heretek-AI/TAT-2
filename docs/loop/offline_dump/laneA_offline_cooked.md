@@ -66,3 +66,53 @@ tools/re/offline_dump/laneA/batch_export.sh /tmp/opencode/laneA_fresh   # 8 STIL
 # Full corpus: tools/tat-extract/bin/Release/net10.0/tat-extract json --game <steam> --usmap <usmap> --read-script-data
 ```
 Prototype script committed at `tools/re/offline_dump/laneA/batch_export.sh` (chmod +x on use). Caveat: prebuilt TatDump binary is gitignored build output — rebuild needs .NET SDK 10 (`/usr/lib64/dotnet`, 10.0.115 present; brew dotnet 8.0.134 fails tfm net10.0) + NuGet restore of CUE4Parse 1.2.2.202611.
+
+## Track 2 — Launched snapshot (appended 2026-12-10, restart order)
+
+Verdict: **PARTIAL / launch reached Wine, never produced a UE log.** Two unattended
+runs, both scripted (Proton Experimental, own prefix `/tmp/opencode/tat2-laneA-prefix`,
+`-NullRHI -RenderOffScreen -nosound`, Steam client already running, no install mods
+— prefix stayed in /tmp; Steam `TAT/Saved/Logs/` was never created):
+
+- **Run 1** (`TAT_20261210T141413.log`, 1.9K, `xvfb-run` wrapper): prefix created
+  ("Upgrading prefix from None to 11.0-100", "ntsync: up and running") then died on
+  `XIO: fatal IO error 110 (Connection timed out) on X server ":100"` repeated 9×;
+  wrapper `proton-exit:124` at the 180 s timeout. **Phase reached: Wine/Proton init
+  only — no menu, no ticking, no `TAT.log` anywhere under the prefix.**
+- **Run 2** (`TAT_20261210T141732.log`, 24 B, direct `DISPLAY=:0`): log contains only
+  `ntsync: up and running.` — Proton started, game exe never got far enough to write
+  a UE log within budget; process tree was left alive (see cleanup incident below).
+  Post-hoc probe `find $PFX -name "*.log"` = empty; `TAT/Saved/Logs/` in the Steam
+  install does not exist → **no dump evidence, no map travel, nothing interactive
+  was ever reached.** The `-RenderOffScreen`/`-NullRHI` args alone did not get UE
+  past early init unattended on this host in ≤300 s.
+
+Repeatable command (hardened, see below): `tools/re/offline_dump/laneA/launch_snapshot.sh 180`
+
+### Cleanup incident + root cause
+An earlier run's survivor **pid 661322** (`timeout -k 10s 180s … proton run …/TAT-Win64-Shipping.exe`,
+prefix `tat2-laneA-prefix`) outlived its `timeout` wrapper and was found+killed by
+Depth-0, which confirmed zero game/wine processes remain (re-verified here:
+`pgrep -a -f "TAT-Win64-Shipping|wineserver|proton run"` = clean). Root cause: the old
+script killed by cmdline pattern (`pkill -f tat2-laneA-prefix`) and confirmed by
+name-grep once. That misses the real tree because (a) `timeout` killing the Proton
+python wrapper does **not** propagate to the Wine-spawned game exe — Wine reparents
+`TAT-Win64-Shipping.exe` (GameThread comm) under init/wineserver, so it is no longer
+in the launcher's process group and survives; (b) the game exe's cmdline carries the
+exe path, not the prefix string, so the prefix-pattern pkill never matched it;
+(c) a single name-grep check raced the still-dying tree and reported clean falsely
+(`CONFIRMED: no LaneA TAT-Win64-Shipping remains` emitted while 661322 was alive).
+
+### Hardening applied to `launch_snapshot.sh`
+- **Process-group kill:** launch under `setsid` in its own session/group; cleanup
+  sends `TERM` then `KILL` to `-PGID` (whole tree, incl. reparented children that
+  stayed in-group).
+- **wineserver -k scoped to our prefix only** (`WINEPREFIX=$PFX/pfx wineserver -k`),
+  never a host-global kill — safe on the shared host.
+- **pgrep-confirm loop:** up to 10×2 s checks of exe-name + `proton run` + prefix
+  cmdline; only prints CONFIRMED on an actually-empty scan, else FAIL + survivor list.
+- **Pre-flight shared-host refusal:** exits 4 if any other lane's `tat2-*-prefix`
+  `TAT-Win64-Shipping` is active (override only via `ALLOW_SHARED_HOST=1`), and
+  refuses to launch if own-prefix survivors exist; exits 3 if the Steam client is
+  not already running (no interactive login ever attempted).
+- Dropped the `xvfb-run` wrapper (run-1 XIO failure mode); uses host `DISPLAY=:0`.

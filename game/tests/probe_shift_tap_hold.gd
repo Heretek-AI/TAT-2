@@ -8,8 +8,21 @@ extends SceneTree
 ## Mouse side-button dodge (authored ThumbMouseButton rows) stays instant.
 ##
 ## Contract pinned here (drives the REAL _unhandled_input path):
-##  * short tap of the shared key -> dodge fires on release, no sprint
+##  * short tap of the shared key -> dodge fires on release (deferred while held)
 ##  * hold past DODGE_SPRINT_HOLD_SEC -> no dodge; sprint engages (physics polls)
+##  * toggle-mode tap -> dodge on release AND the sprint toggle latches
+##    (Case 3; hold-mode release clears sprint, toggle-mode does not)
+##
+## UNDECIDED LEG (C2-05-30): whether UE suppresses IA_Movement_Run during
+## a dodge-tap on the shared key is STILL_UNVERIFIED -- IMC_Character
+## binds both actions to LeftShift with Triggers=[] (no context-priority
+## evidence), InputTriggerHold 0.2 exists only on
+## IA_Ability_Action_Primary_Hold, and no GA_*Sprint*/GA_*Run* asset
+## exists in the dumps. This probe therefore pins the PORT's poll
+## behaviour honestly (the hold-mode sprint poll engages immediately
+## while the shared key is held, Case 1) and does NOT claim UE
+## tap==dodge-only. Gating want_sprint on tap-window expiry in
+## production awaits that RE.
 ## Assertions run against a bare player in an empty arena; movement input is
 ## fed via Input.action_press so _do_dodge's impulse is observable.
 
@@ -98,7 +111,9 @@ func _run() -> void:
 	# immediately in hold-mode (is_sprinting follows the poll); the tap
 	# contract that matters is (a) dodge deferred above, and (b) sprint
 	# does NOT latch after a short release (asserted below). Asserting
-	# is_sprinting==false mid-tap contradicted the authored hold poll.
+	# is_sprinting==false mid-tap would pin a discrimination the port
+	# does not implement; UE-side suppression is STILL_UNVERIFIED
+	# (header UNDECIDED leg), so this asserts the live poll.
 	_check(
 		bool(player.get("is_sprinting")),
 		"tap: sprint poll engages while Shift held (hold-mode, both actions pressed)",
@@ -115,9 +130,11 @@ func _run() -> void:
 	)
 
 	# --- Case 2: hold past window -> sprint, no dodge ---
-	# Both shared actions are fed from the initial press (the tap case
-	# asserted sprint OFF before the threshold; past it sprint must engage
-	# through the same physics poll with no dodge).
+	# Both shared actions are fed from the initial press. Case 1 pinned
+	# the poll engaging sprint immediately on the shared key held; past
+	# the window the same poll must keep sprint engaged while the dodge
+	# window expires with no dodge (tap-vs-hold discrimination rests on
+	# dodge defer-vs-expire + release behaviour, not on mid-tap sprint).
 	player.set("dodge_cooldown", 0.0)
 	player.set("dodge_active", false)
 	player.set("is_sprinting", false)
@@ -142,6 +159,57 @@ func _run() -> void:
 	await physics_frame
 	_check(not bool(player.get("dodge_active")), "hold: release after window does not dodge")
 	_check(not bool(player.get("is_sprinting")), "hold: sprint stops on release")
+
+	# --- Case 3: toggle-mode tap -> dodge on release, sprint latches ---
+	# Toggle mode flips _sprint_toggled on the press event instead of
+	# polling the held key: a shared-key tap fires the dodge on release
+	# AND leaves sprint latched while moving (contrast Case 1 hold-mode
+	# release -> sprint off). Pins live poll behaviour only; UE toggle
+	# arbitration is part of the header UNDECIDED leg.
+	# apply_saved_settings() re-reads sprint_toggle from
+	# SaveSystem.data.settings every physics tick and overwrites a
+	# direct sprint_toggle_mode set, so flip the source setting
+	# (restored below) instead of only the player var.
+	var save_sys: Node = root.get_node_or_null("/root/SaveSystem")
+	var saved_toggle: Variant = null
+	if save_sys != null:
+		var data_v: Variant = save_sys.get("data")
+		if data_v is Dictionary:
+			var settings_v: Variant = (data_v as Dictionary).get("settings", {})
+			if settings_v is Dictionary:
+				saved_toggle = (settings_v as Dictionary).get("sprint_toggle", false)
+				(settings_v as Dictionary)["sprint_toggle"] = true
+	player.set("sprint_toggle_mode", true)
+	player.set("_sprint_toggled", false)
+	player.set("dodge_cooldown", 0.0)
+	player.set("dodge_active", false)
+	player.set("is_sprinting", false)
+	player.set("is_crouching", false)
+	player.set("stamina", 260.0)
+	Input.action_press("dodge")
+	Input.action_press("sprint")
+	player.call("_unhandled_input", _key_event(true))
+	await process_frame
+	await physics_frame
+	await physics_frame
+	_check(not bool(player.get("dodge_active")), "toggle tap: dodge deferred while key held")
+	_check(bool(player.get("is_sprinting")), "toggle tap: sprint latched by press while held")
+	Input.action_release("dodge")
+	Input.action_release("sprint")
+	player.call("_unhandled_input", _key_event(false))
+	await process_frame
+	await physics_frame
+	_check(bool(player.get("dodge_active")), "toggle tap: dodge fires on quick release")
+	_check(bool(player.get("is_sprinting")), "toggle tap: sprint stays latched after release (toggle, not poll)")
+	player.set("sprint_toggle_mode", false)
+	player.set("_sprint_toggled", false)
+	player.set("is_sprinting", false)
+	if save_sys != null and saved_toggle != null:
+		var data_v2: Variant = save_sys.get("data")
+		if data_v2 is Dictionary:
+			var settings_v2: Variant = (data_v2 as Dictionary).get("settings", {})
+			if settings_v2 is Dictionary:
+				(settings_v2 as Dictionary)["sprint_toggle"] = saved_toggle
 
 	player.queue_free()
 	floor_body.queue_free()

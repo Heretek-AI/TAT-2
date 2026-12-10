@@ -77,6 +77,7 @@ func _run() -> void:
 	_run_m13(player)
 	_run_m14(consts)
 	_run_m15()
+	await _run_c2_06_h49(arena)
 	await _run_m16(arena)
 
 	print("PROBE_PLAYER_AI_W5 checks=%d fails=%d" % [checks, fails])
@@ -366,10 +367,11 @@ func _run_m15() -> void:
 	# grace + 1000 = t0+1500). A prune at t0+1501 erases the event but keeps
 	# the seen marker, so the BODY stays closed to late witnesses (06-07).
 	Roles.call("prune", t0 + 1501)
-	# CR457#39 adjudicated (owner decision): downed-body events are RETAINED
-	# by prune (per-body synthetic id must not reopen its cap for a late
-	# witness while the body is down); release_body_event() frees both the
-	# event and its seen marker. Supersedes the 06-08 expiry pin.
+	# PORT_DECISION (CR457#39 adjudication, C2-06-4): downed-body events are
+	# RETAINED by prune (per-body synthetic id must not reopen its cap for a
+	# late witness while the body is down); release_body_event() frees both
+	# the event and its seen marker. No UE lifecycle dump found (retention is
+	# an owner decision, not authored expiry). Supersedes the 06-08 pin.
 	_check(
 		int(Roles.call("claim_count", body_event)) >= 1,
 		"M15 prune RETAINS downed-body event until release (CR457#39)",
@@ -394,6 +396,132 @@ func _run_m15() -> void:
 	)
 	Roles.call("prune", t0 + 5000)
 	_check(int(Roles.call("claim_count", snd_event)) == 0, "M15 transient event prunes")
+	Roles.call("reset")
+
+
+# C2-06-1/2 (#49): authored break/gramophone stims must reach the guard
+# investigator path; dash/dodge stay fail-closed (no authored DT row).
+# PORT_DECISION (C2-06-19): dash/dodge are invented port tags with 0 rows in
+# DT_HearingStimProperties/DT_ReactionEvents; never authored audibility.
+func _run_c2_06_h49(arena: Node3D) -> void:
+	var GuardScript: GDScript = load("res://src/ai/guard_ai.gd") as GDScript
+	var HearingDataScript: GDScript = load("res://src/ai/hearing_data.gd") as GDScript
+	var Roles: GDScript = load("res://src/ai/reaction_roles.gd") as GDScript
+	Roles.call("reset")
+	var g: CharacterBody3D = GuardScript.new() as CharacterBody3D
+	g.name = "W5C206Guard"
+	# Inside the arena box volume so hearing occlusion has clean space.
+	g.position = arena.global_position + Vector3(0.0, 0.05, 0.0)
+	arena.add_child(g)
+	await process_frame
+	await process_frame
+	g.set_physics_process(false)
+	var gp: Vector3 = g.global_position
+	# Directly drive the production listener with empty-stim authored records
+	# (the exact shape build_record produces for break/gramophone/dash today).
+	var break_rec: Dictionary = {
+		"origin": gp + Vector3(15.0, 0.0, 0.0), "source": null,
+		"tag": "break", "loudness_m": 6.0, "surface_multiplier": 1.0,
+		"stim_tag": "", "stim": {}, "event_id": Roles.call("next_event_id"),
+	}
+	g.call("_on_noise_record", break_rec)
+	await process_frame
+	# _enter_alerted via the shout cascade may promote NEUTRAL->ALERTED before
+	# the hearing promotion settles; assert the heard stim + non-neutral
+	# investigation rather than a single intermediate state.
+	_check(
+		str(g.get("last_heard_stim_tag")) == "AI.Stim.Hearing.BreakObject.Default"
+		and int(g.get("state")) != 0
+		and str(g.get("last_investigation_kind")) == "long",
+		"C2-06-1 authored break stim reaches investigator (stim=%s state=%d kind=%s)"
+		% [str(g.get("last_heard_stim_tag")), int(g.get("state")), str(g.get("last_investigation_kind"))],
+	)
+	g.call("_set_state", 0)
+	g.set("last_heard_tag", "")
+	g.set("last_heard_stim_tag", "")
+	var gram_rec: Dictionary = {
+		"origin": gp + Vector3(2.0, 0.0, 0.0), "source": null,
+		"tag": "gramophone", "loudness_m": 10.0, "surface_multiplier": 1.0,
+		"stim_tag": "", "stim": {}, "event_id": Roles.call("next_event_id"),
+	}
+	g.call("_on_noise_record", gram_rec)
+	await process_frame
+	_check(
+		str(g.get("last_heard_stim_tag")) == "AI.Stim.Hearing.Device.Phonograph"
+		and int(g.get("state")) == 0,
+		"C2-06-20 authored phonograph resolves, cap-0 holds post (stim=%s state=%d)"
+		% [str(g.get("last_heard_stim_tag")), int(g.get("state"))],
+	)
+	for dead_tag: String in ["dash", "dodge"]:
+		var dead_rec: Dictionary = {
+			"origin": gp + Vector3(1.0, 0.0, 0.0), "source": null,
+			"tag": dead_tag, "loudness_m": 3.0, "surface_multiplier": 1.0,
+			"stim_tag": "", "stim": {}, "event_id": Roles.call("next_event_id"),
+		}
+		g.call("_set_state", 0)
+		g.set("last_heard_tag", "")
+		g.set("last_heard_stim_tag", "")
+		g.call("_on_noise_record", dead_rec)
+		await process_frame
+		_check(
+			str(g.get("last_heard_tag")) != dead_tag
+			and str(g.get("last_heard_stim_tag")) == "",
+			"C2-06-19 %s stays fail-closed (no DT row): last_heard=%s stim=%s"
+			% [dead_tag, str(g.get("last_heard_tag")), str(g.get("last_heard_stim_tag"))],
+		)
+	var legacy_rec: Dictionary = {
+		"origin": gp + Vector3(2.0, 0.0, 0.0), "source": null,
+		"tag": "generic", "loudness_m": 10.0, "surface_multiplier": 1.0,
+		"stim_tag": "", "stim": {}, "event_id": Roles.call("next_event_id"),
+	}
+	g.call("_on_noise_record", legacy_rec)
+	await process_frame
+	_check(
+		str(g.get("last_heard_tag")) == "generic",
+		"C2-06-1 legacy tag behaviour unchanged (last_heard=%s)"
+		% str(g.get("last_heard_tag")),
+	)
+	# KO->recover->re-witness production path (C2-06-3): _recover_from_ko must
+	# release the retained per-body event or the cap stays closed forever.
+	var victim: CharacterBody3D = GuardScript.new() as CharacterBody3D
+	victim.name = "W5C206Victim"
+	victim.position = gp + Vector3(5.0, 0.0, 0.0)
+	arena.add_child(victim)
+	await process_frame
+	victim.set_physics_process(false)
+	victim.call("knock_out", 30.0)
+	var body_id: int = 0x40000000 + (victim.get_instance_id() % 0x3fffffff)
+	Roles.call("claim_hearing", body_id, "vision.guard_downed", "Heavy",
+		g.get_instance_id(), Time.get_ticks_msec())
+	_check(
+		int(Roles.call("claim_count", body_id)) == 1,
+		"C2-06-3 witness claim registered on downed body",
+	)
+	victim.call("wake_up_from_ko")
+	_check(
+		int(Roles.call("claim_count", body_id)) == 0,
+		"C2-06-3 wake_up_from_ko releases downed-body event (prod caller)",
+	)
+	_check(
+		str(Roles.call("claim_hearing", body_id, "vision.guard_downed", "Heavy",
+			g.get_instance_id() + 999, Time.get_ticks_msec())) == "investigator",
+		"C2-06-3 re-KO re-witness reopens per-body cap correctly",
+	)
+	# _exit_tree twin: freeing a still-KO victim releases its retained event.
+	victim.call("knock_out", 30.0)
+	var guard_src: String = FileAccess.get_file_as_string("res://src/ai/guard_ai.gd")
+	_check(
+		guard_src.find("release_body_event") >= 0,
+		"C2-06-3 guard_ai wires release_body_event (prod callers present)",
+	)
+	victim.free()
+	await process_frame
+	_check(
+		int(Roles.call("claim_count", body_id)) == 0,
+		"C2-06-3 _exit_tree frees retained downed-body event",
+	)
+	g.queue_free()
+	await process_frame
 	Roles.call("reset")
 
 

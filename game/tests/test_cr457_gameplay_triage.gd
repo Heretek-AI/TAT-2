@@ -177,6 +177,8 @@ func _test_secondary_charges() -> void:
 	player.free()
 
 
+# PORT_DECISION (CR457#39 adjudication, C2-06-4): prune retains downed-body
+# events until release_body_event; no UE lifecycle dump authorises expiry.
 func _test_reaction_body_retention() -> void:
 	var rr: Object = RR.new()
 	rr.call("reset")

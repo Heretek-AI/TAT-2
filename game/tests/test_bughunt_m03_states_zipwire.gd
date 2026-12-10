@@ -621,10 +621,10 @@ func _test_360_chaser_release_prune() -> void:
 	var ev_before: int = int((reaction.call("stats") as Dictionary).get("events", -1))
 	reaction.call("prune", 2000)
 	var ev_after: int = int((reaction.call("stats") as Dictionary).get("events", -1))
-	# CR457#39 adjudicated (owner decision): the downed event is RETAINED
-	# by prune (2->1: footstep expires, downed retained until release);
-	# release_body_event then frees it (1->0). Supersedes the 06-08
-	# both-expire pin.
+	# PORT_DECISION (CR457#39 adjudication, C2-06-4): the downed event is
+	# RETAINED by prune (2->1: footstep expires, downed retained until
+	# release); release_body_event then frees it (1->0). No UE lifecycle
+	# dump found (owner decision, not authored expiry). Supersedes 06-08.
 	reaction.call("release_body_event", 42)
 	var ev_released: int = int((reaction.call("stats") as Dictionary).get("events", -1))
 	_check(ev_before == 2 and ev_after == 1 and int(reaction.call("claim_count", 42)) == 0 and int(reaction.call("claim_count", 43)) == 0 and ev_released == 0,

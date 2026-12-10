@@ -139,7 +139,19 @@ func _check_provenance(host: Node, problems: Array[String]) -> void:
 	_expect(problems, LootInventoryScript.max_slots() == 12, "89.2 settings slots != 12")
 	_expect(problems, LootInventoryScript.tier_slot_cost("minor") == 1, "89.3 minor slot cost != 1")
 	_expect(problems, LootInventoryScript.tier_slot_cost("major") == 3, "89.4 major slot cost != 3")
-	_expect(problems, LootInventoryScript.tier_slot_cost("quest") == 1, "89.5 quest slot cost != 1")
+	# C2-07-19/20 (Cycle2 Phase C): bare "quest" is not an ETATLootType
+	# member (TAT_enums.hpp:600-605 None/MinorLoot/MajorLoot) and carries no
+	# cost of its own; DT_LootInfo_Quest rows resolve by their authored
+	# lootType (Major x30 / Minor x15, DefaultLootSlotSize 1/1/3). The bare
+	# fallback is the majority Major cost (3); the old quest=1 pin asserted
+	# the dead flat tier the audit flagged. Normalization pins: the raw
+	# producer strings (quests.json loot_type) must resolve centrally.
+	_expect(problems, LootInventoryScript.tier_slot_cost("quest") == 3, "89.5 bare quest fallback != majority-Major 3")
+	_expect(problems, LootInventoryScript.tier_slot_cost("ETATLootType::MajorLoot") == 3, "89.5b raw MajorLoot != 3")
+	_expect(problems, LootInventoryScript.tier_slot_cost("majorloot") == 3, "89.5c lowercase majorloot != 3")
+	_expect(problems, LootInventoryScript.tier_slot_cost("MajorLoot") == 3, "89.5d bare MajorLoot != 3")
+	_expect(problems, LootInventoryScript.tier_slot_cost("ETATLootType::MinorLoot") == 1, "89.5e raw MinorLoot != 1")
+	_expect(problems, LootInventoryScript.tier_slot_cost("minorloot") == 1, "89.5f lowercase minorloot != 1")
 	_expect(problems, LootInventoryScript.capacity_enforced(), "89.6 cap not enforced")
 	_expect(
 		problems,
@@ -408,6 +420,44 @@ func _check_quest_items(host: Node, problems: Array[String]) -> void:
 	)
 	_expect(problems, GameState.stashed_loot_value == 0, "89.50 quest item value was stashed")
 	quest.free()
+	# C2-07-17/18 (Cycle2 Phase C): production quest spawners wire the raw
+	# authored producer string; carry must resolve it (Major 3 / Minor 1)
+	# and persist it on the carried entry so a KO-drop restore recovers it.
+	var q_major_raw: Node = _make_item("quest", 1000, true, "Raw Major Relic")
+	q_major_raw.set("authored_loot_type", "ETATLootType::MajorLoot")
+	var qmr: Dictionary = LootInventoryScript.carry(q_major_raw, host)
+	_expect(problems, bool(qmr.get("ok", false)), "89.50b quest Major(raw) pickup refused")
+	_expect(
+		problems,
+		GameState.carried_slots_used() == 6,
+		"89.50c quest Major(raw) used != 6 slots (3+3)",
+	)
+	_expect(
+		problems,
+		str((GameState.carried_loot[1] as Dictionary).get("authored_loot_type", "")) == "ETATLootType::MajorLoot",
+		"89.50d carried entry dropped authored_loot_type",
+	)
+	q_major_raw.free()
+	var q_minor_raw: Node = _make_item("quest", 100, true, "Raw Minor Relic")
+	q_minor_raw.set("authored_loot_type", "ETATLootType::MinorLoot")
+	var qnr: Dictionary = LootInventoryScript.carry(q_minor_raw, host)
+	_expect(problems, bool(qnr.get("ok", false)), "89.50e quest Minor(raw) pickup refused")
+	_expect(
+		problems,
+		GameState.carried_slots_used() == 7,
+		"89.50f quest Minor(raw) used != 7 slots (6+1)",
+	)
+	q_minor_raw.free()
+	var q_lower: Node = _make_item("quest", 500, true, "Lowercase Relic")
+	q_lower.set("authored_loot_type", "majorloot")
+	var qlr: Dictionary = LootInventoryScript.carry(q_lower, host)
+	_expect(problems, bool(qlr.get("ok", false)), "89.50g quest majorloot pickup refused")
+	_expect(
+		problems,
+		GameState.carried_slots_used() == 10,
+		"89.50h quest majorloot used != 10 slots (7+3)",
+	)
+	q_lower.free()
 	print("PASS: 89 quest items (authored-type slot cost, Take prompt, never depositable)")
 
 

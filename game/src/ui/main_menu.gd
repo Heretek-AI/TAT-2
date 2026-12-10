@@ -477,22 +477,15 @@ func _bind_menu_env() -> void:
 	for gl_i: int in range(5):
 		e.set_glow_level(gl_i, true)
 	if _menu_moon != null and not _menu_preset.is_empty():
+		# C2-04-2 (MISMATCH_CONFIRMED): single owner. WeatherProfile
+		# .apply_environment applies the authored lobby preset fog/ambient/
+		# exposure (FogDensity 0.02, fog_sky_affect floor 0.0, background
+		# energy untouched at 1.0); apply_sky then swaps only the sky dome.
+		# Engine.hpp:14622-14652 has no fog_sky_affect / background_energy
+		# UE field, so the old menu stamps (1.8 energy, magenta fog, 0.5
+		# sky affect, 0.4 aerial) were unauthored second-writer values.
+		WeatherProfile.apply_environment(e, _menu_moon, _menu_preset)
 		WeatherVisuals.apply_sky(e, _menu_preset, _menu_moon)
-		e.ambient_light_sky_contribution = 0.35
-		# TAT's M_Sky multiplies the authored HDR gradient by OverallColor
-		# 0.001, which the shader's 25x night lift still leaves near-black.
-		# The reference KF01 sky/haze sits around 0.07-0.15, so lift the
-		# rendered sky radiance once here (authored colours stay untouched).
-		e.background_energy_multiplier = 1.8
-		# Authored night fog hue, tinted toward the reference's magenta
-		# storefront haze rather than a neutral blue. fog_sky_affect also
-		# tints the low sky band; the street remains readable at 0.0015.
-		e.fog_enabled = true
-		e.fog_light_color = Color(0.25, 0.08, 0.32)
-		e.fog_light_energy = 1.0
-		e.fog_density = 0.0015
-		e.fog_sky_affect = 0.5
-		e.fog_aerial_perspective = 0.4
 	if not MobileProfile.is_mobile():
 		# The startscreen lighting explicitly authors desktop volumetric mist,
 		# SSR and SSIL; these were lost in the 529b153 env refactor (E2E

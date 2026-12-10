@@ -126,6 +126,23 @@ const COMBAT_ROLE_RANGED: String = ReactionRoles.ROLE_RANGED
 ## guards do not scan eight bodies every physics frame.
 const BODY_SCAN_INTERVAL_S: float = 0.5
 const GUARD_BODY_GROUP: String = "guard_bodies"
+## C2-06-1/2 (#49): port emitter tags with authored DT rows that
+## HearingData.PORT_TAG_TO_STIM does not carry yet. The guard resolves the
+## empty-stim record against these before the legacy gate, so authored
+## break/gramophone reach the same heard-by/bitmask/range path as every
+## other authored stim instead of failing closed at the legacy gate.
+## dash/dodge have no authored row (0 DT rows, C2-06-19) and stay
+## fail-closed: PORT_DECISION (invented port tags, never authored audibility).
+const AUTHORED_EMITTER_TAGS: Dictionary = {
+	"break": "AI.Stim.Hearing.BreakObject.Default",
+	"gramophone": "AI.Stim.Hearing.Device.Phonograph",
+}
+
+
+## C2-06-3: the per-body synthetic stimulus id shared by every witness of a
+## downed guard. One owner so the mint site and both release sites agree.
+static func _downed_body_event_id(body: Object) -> int:
+	return 0x40000000 + (body.get_instance_id() % 0x3fffffff)
 ## Direct pickpocket reach is the player's single interaction predicate
 ## (TATInteractionTargeterComponent.MaxInteractionRange 175 cm, capsule-centre
 ## origin). The fallback applies only to a scripted/QA actor that is not the
@@ -2170,7 +2187,7 @@ func _scan_downed_guards(delta: float) -> void:
 func _on_downed_guard_noticed(body: Node3D) -> void:
 	if state == Alertness.KNOCKED_OUT or state == Alertness.COMBAT:
 		return
-	var event_id: int = 0x40000000 + (body.get_instance_id() % 0x3fffffff)
+	var event_id: int = _downed_body_event_id(body)
 	var role: String = ReactionRoles.claim_hearing(
 		event_id,
 		"vision.guard_downed",
@@ -2404,6 +2421,15 @@ func _hear(record: Dictionary) -> void:
 	_update_weather_scope()
 	var sense_mult: float = hearing_sense_multiplier()
 	var stim: Dictionary = record.get("stim", {}) as Dictionary
+	# C2-06-1/2 (#49): an empty-stim record for an emitter tag with an authored
+	# DT row (break -> BreakObject.Default Heavy 25 m, gramophone ->
+	# Device.Phonograph Light 20 m) resolves HERE, through the same
+	# heard-by/bitmask/range path below. The legacy-loudness gate must not
+	# swallow authored tags; unknown tags still fail closed (F06-38).
+	if stim.is_empty():
+		var authored_tag: String = str(AUTHORED_EMITTER_TAGS.get(tag.strip_edges().to_lower(), ""))
+		if authored_tag != "":
+			stim = HearingData.stim(authored_tag)
 	var radius_m: float = 0.0
 	var kind: String = HearingData.BEHAVIOUR_SHORT
 	var stim_tag: String = ""
@@ -2693,6 +2719,9 @@ func _recover_from_ko() -> void:
 		var eye_node: Node3D = eye_var as Node3D
 		if eye_node != null and is_instance_valid(eye_node):
 			eye_node.visible = true
+	# C2-06-3: freed per-body stimulus — witness claims on this body must not
+	# outlive the recovery (retained by prune until release_body_event).
+	ReactionRoles.release_body_event(_downed_body_event_id(self))
 	remove_from_group(GUARD_BODY_GROUP)
 	if lantern_light != null and is_instance_valid(lantern_light):
 		lantern_light.visible = true
@@ -3461,4 +3490,8 @@ static func cleanup_static_caches() -> void:
 
 ## 06-33: a freed guard releases its reaction claims so permits do not strand.
 func _exit_tree() -> void:
+	# C2-06-3: a still-downed body leaving the tree frees its retained
+	# per-body event (witness claims) instead of leaking it until teardown.
+	if is_in_group(GUARD_BODY_GROUP):
+		ReactionRoles.release_body_event(_downed_body_event_id(self))
 	ReactionRoles.release_listener(get_instance_id())

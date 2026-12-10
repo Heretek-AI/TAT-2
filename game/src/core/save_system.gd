@@ -1184,14 +1184,13 @@ func _migrate_save_schema() -> bool:
 ## A pending payout left by a crash between staging and banking is settled once
 ## on load. bank_payout is idempotent (applied ledger keyed by match_id), so a
 ## clean save is a no-op. The public settle API is used (no duplicated logic).
+## C2-03-01: every non-default pending record must reach settle_pending_payout
+## — its blank-id clear (07F-36), zero-value apply-and-clear (1ba53ff) and
+## ledgered-duplicate clear are what keep a staged record from poisoning every
+## future load. The untouched default record still no-ops as "none" inside
+## settle, and applied:true records clear through that same ledger-dup path,
+## so idempotency is preserved without load-side pre-filtering.
 func _settle_pending_on_load() -> void:
-	var pending: Dictionary = _normalise_payout(data.get("pending_payout"))
-	if str(pending.get("match_id", "")) == "":
-		return
-	if int(pending.get("money_taken", 0)) <= 0:
-		return
-	if bool(pending.get("applied", false)):
-		return
 	settle_pending_payout()
 
 

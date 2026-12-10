@@ -38,6 +38,11 @@
 # measured 0 occurrences of both the RPC-on-yourself and !is_inside_tree()
 # classes (was 1 + 1); both allowlist lines are deleted, run_tests ceiling
 # falls 10->8 (3 + 5). No regex was widened; no ceiling was raised.
+# Cycle-2 Phase C (2026-12-10, C2-08-2/C2-09-54): REVERT run_tests ceiling
+# 16->8. The Cycle-1 8->16 raise (41433ed1) allowlisted 7 teardown/RID leak
+# classes instead of fixing them at root; their rows are deleted from the
+# allowlist (per-class attribution still owed — see allowlist header). Do not
+# re-raise without a root-cause fix + comment here + ratchet note entry.
 # M12 bughunt final (2026-12-07): the merged-HEAD final-gates e2e log
 # measured 0 material-null occurrences (was 7; #385 guards in thief/
 # loader/swinging-door landed via M09), so the e2e material allowlist line
@@ -61,7 +66,7 @@
 #     footer (`FINISHED:` and `EXIT: 0` in the last lines). A missing marker,
 #     missing footer, or an empty file fails as truncated. Zero ERROR: lines in
 #     a complete log pass only where the per-log minimum total is 0.
-#   * A log may not fall below its tamper minimum (e2e 31, e2e_a2 0,
+#   * A log may not fall below its tamper minimum (e2e 24, e2e_a2 0,
 #     run_tests 5) or exceed its ceiling. A legitimate class disappearance is
 #     a reviewed change to the minimum, never a silent pass.
 #   * A pattern may not exceed its pinned maximum and a log may not exceed its
@@ -104,21 +109,23 @@ LOGS=(e2e e2e_a2 run_tests)
 # deferred-call line after the root-cause fix measured 0 occurrences;
 # Batch D (2026-12-06, `d05103b1+`) lowers ceiling 580->10 and minimum 482->5
 # after Wave 0 `INF-C01` (`ce6c7d50`) measured 0 occurrences of both font
-# classes (560 + 10).
+# classes (560 + 10). Cycle-2 Phase C (2026-12-10): ceiling 16->8 reverts
+# the unrooted Cycle-1 teardown/RID allowlist (+8); e2e/e2e_a2 stay 26/2.
 # The minima keep a log from passing after its stable known errors were deleted.
 # Lowering a ceiling or a minimum is a deliberate, reviewed change: add a
 # comment here and a note in the wave report.
-declare -A CEILING=([e2e]=26 [e2e_a2]=2 [run_tests]=16)
+declare -A CEILING=([e2e]=26 [e2e_a2]=2 [run_tests]=8)
 
 # A complete log must carry its tier's own summary. This is the truncation
 # check: absence of `ERROR:` lines is not truncation, a missing completion
 # marker is.
 declare -A COMPLETION=(
-  # ERE (matched with grep -E below): any fails=0 summary. Exact counts are
-  # owned by the gate ratchet floors (tools/gate_ratchet.json e2e 308/308
-  # floor after the T2-03-B fixture correction, cbcc05ba); the truncation
-  # check only needs a completion marker, not a pinned total.
-  [e2e]='SUMMARY: fails=0 passed=[0-9]+ total=[0-9]+'
+  # ERE (matched with grep -E below): pinned 311/311 full pass, or the
+  # marker-gated 310/311 arm (T1-22-E, enforced by e2e_310_unproven below).
+  # Exact-count owner stays the gate ratchet floor (tools/gate_ratchet.json
+  # e2e 311/311, a18907f3); the truncation check must not accept an arbitrary
+  # fails=0 pair (C2-08-3/C2-09-55). Serial + parallel runners pin identically.
+  [e2e]='SUMMARY: fails=0 passed=(310|311) total=311'
   [e2e_a2]='SUMMARY: fails=0 passed=22 total=22'
   [run_tests]='SUMMARY: fails=0'
 )

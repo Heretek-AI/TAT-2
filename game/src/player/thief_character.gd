@@ -621,6 +621,17 @@ const COYOTE_SEC: float = 0.10
 const JUMP_BUFFER_SEC: float = 0.10
 var _coyote_t: float = 0.0
 var _jump_buffer_t: float = 0.0
+
+
+## C2-05-14: jump windows must not survive traversal/modal states. The
+## decay/arm/fire block runs only on the main movement path, so a buffer
+## armed while falling, a coyote window held at a ledge, or timers frozen
+## by an early return used to fire a stale jump on landing after a
+## mantle/grapple/wire/climb. Clear both on every such entry (bounded:
+## one helper, called at each early-return head + climb tick).
+func _clear_jump_windows() -> void:
+	_coyote_t = 0.0
+	_jump_buffer_t = 0.0
 ## W7H D5 telemetry: real landings (drop above LANDING_COALESCE_M) since spawn,
 ## with the drop that caused the last one. Step-down re-seats are silent and are
 ## never counted, so a debug overlay or a test can tell a hop from a walk.
@@ -1988,6 +1999,16 @@ func equip_tool(tool_id: String) -> void:
 	# DA DefaultLoadout/AvailableLoadout. An unseated dash may take ONLY an
 	# EMPTY secondary seat (prefer B, the authored-empty seat); a non-empty
 	# authored seat is NEVER overwritten. Both occupied -> refused.
+	# PORT_DECISION (C2-05-15): the prefer-B / refuse-when-both-occupied
+	# seating ORDER below is invented in port. UE proof covers category
+	# ONLY (DT_GearMetadata: Dash SlotCategory=Loadout.Slot.SecondaryTool;
+	# DA Available/Default Loadout contain Dash in NEITHER, MovementAbility
+	# seat ships empty). No dump proves seat-fill order: BPUI_LoadoutEditor
+	# _Grid FindFreeSlotForCategory locals show a first-free-in-category
+	# search exists but its direction (ascending vs descending) is absent,
+	# and TAT.hpp carries signatures only. Behaviour kept as-is pending
+	# RE (G2 candidate: UTATLoadoutWidget::AssignLoadoutEntryByLoadoutTag
+	# / FindFreeSlotForCategory search direction + refusal branch).
 	if tool_id == "dash" and tool_id != _loadout_primary and tool_id != _loadout_secondary_a and tool_id != _loadout_secondary_b:
 		if _loadout_secondary_b == "":
 			_loadout_secondary_b = "dash"
@@ -2347,6 +2368,7 @@ func _physics_process(delta: float) -> void:
 	# mirror the shipped effect (nothing runs under the overlay). Look is
 	# handled above so a modal that keeps look still turns the camera.
 	if _is_gameplay_modal_open():
+		_clear_jump_windows() # C2-05-14: no stale jump out of a modal
 		if (is_wire_hanging
 				and not Input.is_action_pressed("primary_action")
 				and not _test_keep_wire_hang):
@@ -2362,6 +2384,7 @@ func _physics_process(delta: float) -> void:
 	# Downed: no input movement, sprint, abilities or tools; gravity still
 	# settles the body and the downed timer (above) runs to mission failure.
 	if is_downed:
+		_clear_jump_windows() # C2-05-14: no stale jump after revive
 		_exit_wire_states()
 		is_mantling = false
 		is_wall_climbing = false
@@ -2415,6 +2438,7 @@ func _physics_process(delta: float) -> void:
 	# tick above already performed any collision-safe along-cable movement and
 	# completion may have dropped the hang, so re-check the live state.
 	if is_wire_hanging:
+		_clear_jump_windows() # C2-05-14: hang entry kills stale coyote/buffer
 		if not _is_cranking:
 			velocity = Vector3.ZERO
 			_fall_peak_y = global_position.y
@@ -2427,6 +2451,7 @@ func _physics_process(delta: float) -> void:
 	# hold progress tick here too (via _tick_sustained_systems) so the 0.3 s
 	# traversal no longer freezes them (disguise-TTL pause exploit + hold freeze).
 	if is_mantling:
+		_clear_jump_windows() # C2-05-14: presses before a mantle must not jump on landing
 		_mantle_t = minf(1.0, _mantle_t + delta / maxf(_mantle_move_sec, 0.05))
 		var smooth_t: float = _mantle_t * _mantle_t * (3.0 - 2.0 * _mantle_t)
 		global_position = _mantle_start.lerp(_mantle_end, smooth_t)
@@ -2448,6 +2473,7 @@ func _physics_process(delta: float) -> void:
 	# Spider grapple pull override (smooth winch ramp toward the anchor, then
 	# preserve momentum and vault upward on arrival/release).
 	if is_grappling:
+		_clear_jump_windows() # C2-05-14: winch entry kills stale coyote/buffer
 		var wire_speed: float = WIRE_PULL_SPEED
 		grapple_time += delta
 		var to_anchor: Vector3 = grapple_target - global_position
@@ -2513,6 +2539,8 @@ func _physics_process(delta: float) -> void:
 		_stamina_regen_delay_s = 1.0
 
 	var climbing_now: bool = _tick_wall_climb(delta, wish)
+	if climbing_now:
+		_clear_jump_windows() # C2-05-14: wall-climb ticks freeze the decay block below
 	# RE-F-14: remember that the climb ended airborne (a crest, not a landing)
 	# so try_auto_mantle below can pick the authored ledge->mantle clip.
 	if _was_wall_climbing and not climbing_now and not is_on_floor():

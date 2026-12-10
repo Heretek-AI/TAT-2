@@ -47,6 +47,9 @@ GitHub threads. Game edits only after `pgrep -f run_gates_parallel` clears
 |---|---|---|---|---|
 _(filled live as items are verified; numbered in `/tmp/cr_nested.tsv` order)_
 
+| CR-M6 | game/src/ui/settings_ui.gd:361 | Restore overrides from the snapshot, not from InputContext (duplicate title: "Restore bindings from the snapshot, not from the live InputContext") | FIXED | Verified live: `_current_overrides()` (settings_ui.gd:1258) returns live `InputContext.overrides()`, so revert re-applied the rebound state. Fix: `ctx.call("set_overrides", InputRebinder.overrides_from_settings(_open_snapshot), false)` (settings_ui.gd:~363). Evidence: `check_scripts_compile.gd` exit 0; nearest suite `test_input.gd` → `INPUT_SUMMARY: fails=0 checks=174` (no pre-existing revert pin found by grep). |
+| CR-M6 | game/src/ui/settings_ui.gd:363 | Restore the effective mobile quality tier during Revert (duplicate title: "Restore the MobileProfile tier when reverting mobile quality") | FIXED | Verified live: `_cycle_quality` mutates MobileProfile tier + cache + runtime; `_revert_changes` only restored the dict, leaving effective tier/cache stale. Fix: on mobile, `MobileProfile.set_tier(tier_from_key(s.mobile_quality), SaveSystem)` + `apply_runtime(get_tree())` in `_revert_changes`. Evidence: same compile exit 0 + `INPUT_SUMMARY: fails=0 checks=174`; no pre-existing mobile-revert pin found by grep. |
+
 ## DESIGN-CALL (list only, no edits)
 
 _(filled live; incl. alarm-eye tilted tracking, slip civilian knockdown interface, test-strengthening philosophy)_

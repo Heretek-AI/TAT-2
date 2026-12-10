@@ -355,10 +355,17 @@ func _revert_changes() -> void:
 	for key_v: Variant in _open_snapshot.keys():
 		s[key_v] = (_open_snapshot[key_v] as Variant).duplicate(true) if _open_snapshot[key_v] is Dictionary or _open_snapshot[key_v] is Array else _open_snapshot[key_v]
 	# Rebinds changed this session live in the InputContext, not only in
-	# the settings dict; restore them too so Revert means revert.
+	# the settings dict; restore the overrides as opened, derived from
+	# the snapshot — _current_overrides() would return the live (rebound)
+	# InputContext state and revert nothing.
 	var ctx: Node = _input_context()
 	if ctx != null and ctx.has_method("set_overrides"):
-		ctx.call("set_overrides", _current_overrides(), false)
+		ctx.call("set_overrides", InputRebinder.overrides_from_settings(_open_snapshot), false)
+	# _cycle_quality() changed the effective MobileProfile tier live; the
+	# dict restore above does not refresh its tier cache or runtime scaling.
+	if MobileProfile.is_mobile():
+		MobileProfile.set_tier(MobileProfile.tier_from_key(str(s.get("mobile_quality", "balanced"))), SaveSystem)
+		MobileProfile.apply_runtime(get_tree())
 	_fov_touched = false
 	_load_from_save()
 	_apply_live(true)

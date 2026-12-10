@@ -7,12 +7,13 @@
 #   * PYTHON shard: the tools/test_*.py producer set + build/qa python tests,
 #     fanned across JOBS workers (each file is its own task).
 #   * GODOT shards: independent headless probe/test scripts, serialized
-#     (jobs=1, see run_shard_parallel). EVERY launch is `timeout 180`
-#     (overridable per gate where the serial runner already allowed more,
-#     e.g. probe_den_ui 300) wrapped as `timeout N flock $LOCK <cmd>` so the
-#     timeout bounds EXECUTION (flock exec's the command; timeout's SIGTERM
-#     reaches it and the lock frees) — queue-wait is excluded by serializing
-#     the shard, never charged to a task.
+#     (jobs=1, see run_shard_parallel). EVERY launch runs in its own
+#     session/process group (`setsid`, see run_one) under a watchdog that
+#     TERM/KILLs the WHOLE GROUP at the per-task deadline (`timeout 180`,
+#     more where the serial runner allowed it, e.g. probe_den_ui 300) —
+#     no descendant (flock/godot/make/python tree) is orphaned and the
+#     shared lock frees when the group dies (CR #35). Queue-wait is
+#     excluded by serializing the shard, never charged to a task.
 #   * GPU shard: capture scripts ONLY, serialized one at a time under the
 #     canonical flock (the one resource that must never parallelize).
 #     The 73-gate serial set contains zero GPU gates today; this shard is
@@ -22,9 +23,10 @@
 #     (game/debug/flight_recorder.gd) and no gate set it before this runner.
 #
 # Serial dependencies the parallel runner RESPECTS (not races):
-#   * `run_tests` must finish before `e2e_errscan` scans its log, and
-#     `run_tests`/`e2e` before `gate_ratchet --require-logs`. These form the
-#     TAIL phase, run after the fan-out, in serial order.
+#   * `run_tests`/`e2e`/`e2e_a2` must finish before `e2e_errscan` scans their
+#     logs, and every ratchet-bound log (incl. `producer_tests`/`audit`)
+#     before `gate_ratchet --require-logs --evidence-dir $OUT`. These form
+#     the TAIL phase, run after the fan-out, in serial order (CR #34).
 #   * `qa_producer_tests` hides tools/ue4ss/output (make test-producers
 #     expects no .usmap); the parallel runner instead runs each tools/test_*.py
 #     directly with that expectation — the usmap-hide is preserved by running
@@ -39,15 +41,13 @@
 #     — an outer lock deadlocks them (same contract as run_final_gates.sh).
 #     All other Godot launches here take `flock $LOCK` themselves INLINE
 #     (flock + tools/godot), so no launch here ever overlaps a foreign Godot
-#     on the shared lock. Timeout placement: `timeout N flock $LOCK <cmd>`,
-#     NOT `flock $LOCK timeout N <cmd>` — the latter charges LOCK WAIT to the
-#     task's own timeout (the 23 queue-wait exit-124s of the first full run).
-#     With the godot shard serialized (jobs=1, below) there is no runner-side
-#     queue at all; a foreign lock holder still blocks only until it frees,
-#     and a task that genuinely overruns its budget still dies on time.
-#     The timeout also covers the lock-wait tail so a wedged foreign holder
-#     cannot hang the runner forever — execution and wait are both bounded,
-#     but wait is only ever spent on a FOREIGN holder, never our own queue.
+#     on the shared lock. The per-task deadline (watchdog in run_one) starts
+#     at launch, covering any foreign lock-wait tail so a wedged holder
+#     cannot hang the runner forever; with the godot shard serialized
+#     (jobs=1, below) there is no runner-side queue, so wait is only ever
+#     spent on a FOREIGN holder, never our own queue (the reversed
+#     `flock $LOCK timeout N` nesting charged wait to the task and caused
+#     the first full run's 23 spurious exit-124s).
 #
 # Usage:
 #   build/qa/run_gates_parallel.sh            # full set, JOBS=$(nproc)
@@ -102,6 +102,10 @@ cd "$ROOT" || exit 2
 : "${XDG_DATA_HOME:=$ROOT/build/gate-profile}"
 export XDG_DATA_HOME
 mkdir -p "$XDG_DATA_HOME" "$OUT" "$(dirname "$LOCK")" || exit 2
+command -v setsid >/dev/null 2>&1 || {
+  echo "run_gates_parallel: setsid (util-linux) required for process-group task bounds" >&2
+  exit 2
+}
 
 # --- task table -------------------------------------------------------------
 # Each row: <shard>\t<name>\t<timeout-s>\t<command...>
@@ -147,6 +151,7 @@ for spec in \
   "probe_gc_destruction|GC_PROBE PASS|res://tests/probe_gc_destruction.gd" \
   "test_gc_break_trigger|GC_TRIGGER PASS|res://tests/test_gc_break_trigger.gd" \
   "test_w10a2_civilian|W10A2_CIV_SUMMARY: fails=0|res://tests/test_w10a2_civilian.gd" \
+  "test_w10a2_guard_placement|GUARD_PLACEMENT_SUMMARY: fails=0|res://tests/test_w10a2_guard_placement.gd" \
   "test_beam_geometry|BEAM_GEOMETRY_SUMMARY: fails=0|res://tests/test_beam_geometry.gd" \
   "probe_leak|PROBE start|res://probe_leak.gd" \
   "test_w10a2_cream|CREAM_PROOF: GREEN passes=5 expected_fail=0|res://tests/test_w10a2_cream.gd" \
@@ -201,16 +206,29 @@ add_task godot test_roof_collision 300 "L:ROOF_COLLISION_MODES PASS authored=0 a
 # -- smoke shard: self-locking wrapper, telemetry on --
 add_task smoke runtime_smoke 240 "none" "env TAT2_TELEMETRY_LOG=$OUT/runtime_smoke_telemetry.jsonl $ROOT/build/qa/runtime_smoke.sh 90"
 
-# -- tail shard: dependency-ordered, serial --
+# -- tail shard: dependency-ordered, serial (CR #34: the serial verdict gates
+#    run_final_gates.sh runs last — e2e_errscan after run_tests/e2e/e2e_a2,
+#    producer_tests + audit, then gate_ratchet bound to THIS run's logs via
+#    --evidence-dir $OUT + env, mirroring qa_gate_ratchet there. producer_tests
+#    re-runs serially WITHOUT the serial runner's usmap hide: the manifest
+#    fixture owns its usmap root now (same adaptation as the py shard).) --
 add_task tail run_tests 900 "L:SUMMARY: fails=0" "flock $LOCK $GODOT --script res://tests/run_tests.gd"
 add_task tail e2e 900 "R:SUMMARY: fails=0 passed=[0-9]+ total=[0-9]+" "flock $LOCK $GODOT --script res://tests/e2e/run_e2e_tests.gd"
 add_task tail e2e_a2 900 "R:SUMMARY: fails=0 passed=[0-9]+ total=[0-9]+" "flock $LOCK $GODOT --script res://tests/e2e/run_e2e_tests.gd -- --tier=a2"
+add_task tail e2e_errscan 180 "L:E2E_ERRSCAN PASS" "bash build/qa/e2e_errscan.sh --logdir $OUT"
+add_task tail producer_tests 900 "L:PRODUCER_TESTS PASS" "make test-producers && python3 build/qa/test_parse_nav.py && build/qa/test_fetch_vgmstream.sh && echo PRODUCER_TESTS PASS"
+add_task tail audit 600 "R:Disk-backed content coverage: [0-9]+/[0-9]+.*unexpected 0" "make audit"
+add_task tail gate_ratchet 300 "L:GATE_RATCHET: PASS" "env TAT2_GATE_RATCHET_EVIDENCE_DIR=$OUT bash -c 'bash build/qa/poststamp_gate_ratchet.sh $OUT/gate_ratchet_poststamp.log && python3 -m py_compile tools/*.py && python3 tools/check_content_overrides.py --table-only && python3 tools/check_gate_ratchet.py --require-logs --evidence-dir $OUT'"
 
 # python/bash gates with no Godot (parallel-safe, in the py shard by shape)
 add_task py p0b_manifest_validate 180 "L:P0B_MANIFEST_OK" "env P0B_EVIDENCE_DIR=$OUT $ROOT/build/qa/p0b_capture.sh --dry-run && python3 build/qa/p0b_roi_stats.py --validate-manifest $OUT/dry-run/manifest.json"
 add_task py p0b_kf27_reference 180 "L:P0B_KF27_REF pose=upper_foyer met=9/9" "python3 build/qa/p0b_roi_stats.py --port docs/reference/clip_1795033698901/clean/KF27_03m27s_foyer_security_beam.jpg --pose upper_foyer --reference-only"
 add_task py runtime_smoke_scan 180 "L:RUNTIME_SMOKE_SCAN_TEST PASS" "$ROOT/build/qa/test_runtime_smoke_scan.sh"
 add_task py test_e2e_errscan_min_tamper 180 "L:E2E_ERRSCAN_MIN_TAMPER_TEST PASS" "$ROOT/build/qa/test_e2e_errscan_min_tamper.sh"
+# p0b_route_self_test: ratchet-command shape (LOG_GATES p0b_route_self_test);
+# the serial wrapper additionally stub-controls route_driver --tag and the
+# p0b_live_capture prefix refusals (qa_route_self_test in run_final_gates.sh).
+add_task py p0b_route_self_test 180 "R:P0B_ROUTE_SELFTEST PASS checks=[0-9]+ fails=0" "bash -n build/qa/p0b_route.sh && bash -n build/qa/p0b_live_capture.sh && env P0B_ROUTE_EVIDENCE_DIR=$OUT build/qa/p0b_route.sh --self-test"
 add_task py test_fetch_vgmstream 180 "none" "$ROOT/build/qa/test_fetch_vgmstream.sh"
 add_task py perf_guard_contract 180 "none" "build/qa/test_perf_guard.sh"
 add_task py string_audit 180 "none" "make string-audit"
@@ -251,16 +269,45 @@ run_one() { # <shard> <name> <timeout> <marker> <command>
   if [ "$DRY_RUN" -eq 1 ]; then
     printf 'DRY-RUN (not executed)\n' >>"$log"
   else
-    # `timeout "$to" bash -c "$cmd"`: the timeout wraps the whole launch.
-    # Godot tasks embed `flock $LOCK` FIRST in their command string, so the
-    # shape is `timeout N flock $LOCK <cmd>` — flock exec's <cmd>, timeout's
-    # SIGTERM reaches it directly, and the lock frees on kill. (Verified:
-    # `timeout 2 flock L sleep 31` -> exit 124, lock free immediately after;
-    # the reversed `flock L timeout N` shape charges lock-wait to the task
-    # and was the first full run's 23 spurious exit-124s.) Godot-shard tasks
-    # run serialized (jobs=1), so no task ever waits behind a sibling here;
-    # the timeout then bounds true execution, plus only foreign-holder wait.
-    timeout "$to" bash -c "$cmd" >>"$log" 2>&1 || rc=$?
+    # Process-group-bounded execution (CR #35): `setsid` puts the whole task
+    # tree (bash -c leader + flock/godot/make/python descendants) in its own
+    # session with pgid == leader pid, and a watchdog subshell TERM/KILLs the
+    # GROUP at the deadline — GNU `timeout` alone signals only its direct
+    # child, orphaning compound-command descendants (and their flock). The
+    # deadline starts at launch (foreign lock-wait included; the godot shard
+    # is serialized jobs=1 so no sibling queue is ever charged). On INT/TERM
+    # the trap kills the group the same way and exits 130; a timed-out task
+    # records rc=124 (GNU timeout convention).
+    local cpid="" watchdog="" flagfile="$OUT/.timeout-$name.flag"
+    # shellcheck disable=SC2329 # invoked via trap below
+    _run_one_kill_group() {
+      [ -n "$cpid" ] && kill -TERM -- -"$cpid" 2>/dev/null
+      [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
+      sleep 2
+      [ -n "$cpid" ] && kill -KILL -- -"$cpid" 2>/dev/null
+    }
+    trap '_run_one_kill_group; exit 130' INT TERM
+    rm -f "$flagfile"
+    setsid bash -c "$cmd" >>"$log" 2>&1 &
+    cpid=$!
+    (
+      sleep "$to"
+      : >"$flagfile"
+      kill -TERM -- -"$cpid" 2>/dev/null
+      sleep 5
+      kill -KILL -- -"$cpid" 2>/dev/null
+    ) &
+    watchdog=$!
+    wait "$cpid" 2>/dev/null || rc=$?
+    trap - INT TERM
+    kill "$watchdog" 2>/dev/null
+    wait "$watchdog" 2>/dev/null
+    if [ -e "$flagfile" ]; then
+      # Deadline fired: no TERM-resistant descendant of the group survives.
+      kill -KILL -- -"$cpid" 2>/dev/null
+      rc=124
+      rm -f "$flagfile"
+    fi
     printf '\nEXIT: %d\nFINISHED: %s\n' "$rc" "$(date -Is)" >>"$log"
     if [ "$rc" -eq 0 ]; then
       case "$marker" in
@@ -295,8 +342,13 @@ run_shard_parallel() { # <shard> [jobs]
   # shellcheck disable=SC2329 # invoked indirectly via trap below
   _par_orphan_guard() {
     local _pids="${_PAR_TRACKED_PIDS[*]:-}"
+    # TERM each run_one subshell (its own trap TERM/KILLs its task process
+    # group, CR #35), grace for that cleanup, then force-kill stragglers.
     # shellcheck disable=SC2086 # intentional word-splitting: pid list expands to args
     [ -n "$_pids" ] && kill -TERM $_pids 2>/dev/null
+    sleep 3
+    # shellcheck disable=SC2086 # intentional word-splitting: pid list expands to args
+    [ -n "$_pids" ] && kill -KILL $_pids 2>/dev/null
     exit 130
   }
   trap '_par_orphan_guard' INT TERM

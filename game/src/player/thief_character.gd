@@ -1978,6 +1978,19 @@ func equip_tool(tool_id: String) -> void:
 	if not is_tool_available(tool_id):
 		push_warning("[thief] equip_tool refused: '%s' is not in this thief's authored loadout roster" % tool_id)
 		return
+	# 05-44: Dash is a seat-competing SecondaryTool (DT_GearMetadata
+	# Dash.ToolLoadoutSlotCategory=Loadout.Slot.SecondaryTool) in neither
+	# DA DefaultLoadout/AvailableLoadout. An unseated dash may take ONLY an
+	# EMPTY secondary seat (prefer B, the authored-empty seat); a non-empty
+	# authored seat is NEVER overwritten. Both occupied -> refused.
+	if tool_id == "dash" and tool_id != _loadout_primary and tool_id != _loadout_secondary_a and tool_id != _loadout_secondary_b:
+		if _loadout_secondary_b == "":
+			_loadout_secondary_b = "dash"
+		elif _loadout_secondary_a == "":
+			_loadout_secondary_a = "dash"
+		else:
+			push_warning("[thief] equip_tool refused: 'dash' has no empty Secondary seat (A='%s' B='%s')" % [_loadout_secondary_a, _loadout_secondary_b])
+			return
 	# Equipping a real tool clears the Vistara overlay (authored equip
 	# semantics: vision follows the equipped diamond only).
 	_vistara_vision_active = false
@@ -1985,23 +1998,12 @@ func equip_tool(tool_id: String) -> void:
 		_exit_wire_states()
 	equipped_tool = tool_id
 	_fp_action_ttl = 0.0
-	# Equip does NOT rewrite roster seats (W2): seats are the authored
-	# loadout (wardrobe-assigned, set at tuning apply). Equipping any
-	# rostered tool just selects it; the hotbar highlights its seat.
-	# Depth-1 final-fix #2 (suite 197 / 05-44): dash is a starter
-	# SecondaryTool (DT_GearMetadata Dash row; STARTER_TOOLS) but the
-	# authored DefaultLoadout ships Secondary-B EMPTY, so equipping
-	# dash selected it with NO seat row to highlight (all
-	# active=false). 05-44: Dash occupies a Secondary seat when
-	# equipped -- seat it in the empty Secondary-B slot (no permanent
-	# slot 5); authored non-empty seats are never rewritten.
-	if tool_id == "dash" and tool_id != _loadout_primary and tool_id != _loadout_secondary_a and tool_id != _loadout_secondary_b:
-		# Dash held no seat: it takes its _slot_for_tool fallback seat
-		# (2, authored Secondary) -- replace that seat's occupant.
-		if _slot_for_tool("dash") == 2:
-			_loadout_secondary_a = "dash"
-		else:
-			_loadout_secondary_b = "dash"
+	# Equip does NOT rewrite roster seats, with ONE exception: the
+	# seat-competing unseated dash above, which takes an EMPTY secondary
+	# (prefer B) or is refused. Every other rostered tool just selects
+	# its existing seat; the hotbar highlights that seat. (Previous
+	# 05-44 hack overwrote Secondary-A via the _slot_for_tool fallback
+	# because the fallback always returns 2 for unseated dash.)
 	if (tool_id == _loadout_primary
 			or tool_id == _loadout_secondary_a
 			or tool_id == _loadout_secondary_b):
@@ -2503,7 +2505,9 @@ func _physics_process(delta: float) -> void:
 		speed = sprint_speed
 	# R10 authored large-carry penalty: GE_CarryingLargeCarryLoot multiplies
 	# MovementMaxSpeedMultiplier by 0.6 while any IsLargeCarry relic is carried.
-	speed *= clampf(speed_multiplier, 0.0, 4.0) * LootInventoryScript.carry_speed_multiplier()
+	# 05-35: the same GE carries Status.SprintingDisabled, so a carrying
+	# sprint caps at the walk cap first (3.6 x 0.6 = 2.16, not 5.4 x 0.6).
+	speed = effective_speed(speed, is_sprinting)
 	if is_sprinting:
 		# P2 absf sign check: CT_StaminaSystem.Sprint stores a drain (<= 0).
 		# absf would silently turn a future positive regen row into a drain.
@@ -2782,12 +2786,19 @@ func body_height_m() -> float:
 
 
 ## Test/QA seam: effective locomotion speed after the ward and carry multipliers.
-func effective_speed(base_speed: float) -> float:
-	return base_speed * clampf(
+## 05-35: GE_CarryingLargeCarryLoot's Status.SprintingDisabled caps a carrying
+## sprint at the authored walk cap BEFORE the 0.6 multiplier (2.16, not 3.24).
+## Default (sprinting=false) preserves the generic multiplier contract.
+func effective_speed(base_speed: float, sprinting: bool = false) -> float:
+	var capped: float = base_speed
+	var carry_mult: float = LootInventoryScript.carry_speed_multiplier()
+	if sprinting and carry_mult < 1.0:
+		capped = minf(base_speed, walk_speed)
+	return capped * clampf(
 		speed_multiplier,
 		0.0,
 		4.0,
-	) * LootInventoryScript.carry_speed_multiplier()
+	) * carry_mult
 
 
 func ward_slow_remaining() -> float:

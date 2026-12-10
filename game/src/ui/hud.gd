@@ -118,6 +118,9 @@ const TOOL_ICON_MAP: Dictionary = {
 	# 05-47: Glamour/disguise id bridge (catalog vs gameplay spelling).
 	"glamour": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_DisguiseMask_Wide.png",
 	"disguise": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_DisguiseMask_Wide.png",
+	# 05-44: DT_GearMetadata Dash MetaData.IconSprite=S_Ability_Dash, a
+	# PaperSprite baked from T_Icon_AbilitySheet at UV (880,1100) 220x220.
+	"dash": "res://assets/ue/Raw/Art/UI/Icons/T_Icon_AbilitySheet.png",
 }
 const ABILITY_BG_MASK_SHADER: String = """
 shader_type canvas_item;

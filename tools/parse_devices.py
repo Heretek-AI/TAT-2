@@ -250,16 +250,24 @@ EXPECTED_BY_MAP = {"guildhall": 903, "old_manor": 1164, "ftue": 26, "thieves_den
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
-# PAR-14/#428: absent bIsOn must surface as null + a counted warning, never as
-# an invented OFF (bool(state.get("bIsOn", False))). Mirrors the turret-variant
-# path (~family_defaults), which already preserves None and warns downstream.
+# PAR-14/#428 + ticket 01-61: a PRESENT State without a bool bIsOn is malformed
+# and must surface as null + a counted warning, never an invented OFF
+# (bool(state.get("bIsOn", False))). But an absent State is authored data, not
+# damage: the base BP_SecurityTurret CDO serializes NO State key (55 props,
+# package-faithful extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+# variants 90/180/360 serialize State.bIsOn=true, 180_Triggered=false), so the
+# authored base default is the UE zero-init false and emits False uncounted.
 _BIS_ON_ABSENT: Counter[str] = Counter()
 
 
 def _starts_on_from_state(state, label: str):
-    """bool(bIsOn) when present; None (counted) when the key is absent."""
-    if isinstance(state, dict) and "bIsOn" in state:
-        return bool(state["bIsOn"])
+    """bool(bIsOn) for a present State; False (uncounted) when State itself is
+    absent (base BP_SecurityTurret CDO carries no State key — authored
+    zero-init, ticket 01-61); None (counted) for a malformed present State."""
+    if state is None:
+        return False
+    if isinstance(state, dict) and type(state.get("bIsOn")) is bool:
+        return state["bIsOn"]
     _BIS_ON_ABSENT[str(label)] += 1
     return None
 

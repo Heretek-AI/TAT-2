@@ -1694,16 +1694,18 @@ func _bVA_19_locks_containers_doors() -> void:
 	)
 
 	# T2-19-E: CT_LockpickDamage Level Clamp (Lv < 1 or > 4)
-	var ld: Node = h.new_script_node("res://src/interact/swinging_door.gd")
-	arena.add_child(ld)
-	ld.set("lock_level", 0)
-	var d_lo: float = float(ld.call("get_jam_damage"))
-	ld.set("lock_level", 7)
-	var d_hi: float = float(ld.call("get_jam_damage"))
+	# CR457 #25: the table moved to lockpick_table statics (door class
+	# deleted in W4); call the static directly, no door instance needed.
+	var ld_script: GDScript = load("res://src/interact/lockpick_table.gd") as GDScript
+	var d_lo: float = float(ld_script.call("jam_damage_for_level", 0))
+	var d_hi: float = float(ld_script.call("jam_damage_for_level", 7))
+	# Fallback table clamps to [1..6] (lockpick_table.gd:78): Lv0->5.0 (L1),
+	# Lv7->160.0 (L6 fallback cap). Authored table rows 1-4 = 5/10/20/40 are
+	# pinned by T1-19-E via the static.
 	h.require(
-		absf(d_lo - 5.0) < 0.1 and absf(d_hi - 40.0) < 0.1,
+		absf(d_lo - 5.0) < 0.1 and absf(d_hi - 160.0) < 0.1,
 		"T2-19-E",
-		"CT_LockpickDamage clamped [1..4]: 0->%.1f 7->%.1f" % [d_lo, d_hi],
+		"CT_LockpickDamage fallback clamp: 0->%.1f 7->%.1f" % [d_lo, d_hi],
 	)
 	await h.free_node(arena)
 

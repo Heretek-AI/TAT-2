@@ -443,10 +443,8 @@ func _t3_13_lockpick_jam_shock_disguise_damage() -> void:
 	var arena: Node3D = arena_d["arena"] as Node3D
 	h.game_state().set("thief_id", "chameleon")
 	var p: Node = await h.spawn_test_player(arena, Vector3.ZERO, arena_d["light_probe"] as Node)
-	var ld: Node = h.new_script_node("res://src/interact/swinging_door.gd")
-	arena.add_child(ld)
-	ld.set("lock_level", 4)
-	var jam_dmg: float = float(ld.call("get_jam_damage"))
+	var ld_scr: GDScript = load("res://src/interact/lockpick_table.gd") as GDScript
+	var jam_dmg: float = float(ld_scr.call("jam_damage_for_level", 4))
 	# Resolve the authored curve directly (lockable_door preloads the table);
 	# loot_container.gd only routes through LockableDoorScript, it does not
 	# keep a second literal damage copy.

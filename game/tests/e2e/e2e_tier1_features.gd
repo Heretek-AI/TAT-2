@@ -2397,13 +2397,11 @@ func _feat_19_lockable_doors_safes() -> void:
 	if sd2 != null: sd2.queue_free()
 
 	# T1-19-E: Failed Attempt Applies CT_LockpickDamage (5/10/20/40)
-	var ld: Node = ld_scr.new() as Node
-	arena.add_child(ld)
+	# CR457 #25: table lives on lockpick_table statics now (door class gone).
 	var dmg_ok: bool = true
 	var expected_dmgs: Array[float] = [5.0, 10.0, 20.0, 40.0]
 	for lvl: int in range(1, 5):
-		ld.set("lock_level", lvl)
-		var d: float = float(ld.call("get_jam_damage"))
+		var d: float = float(ld_scr.call("jam_damage_for_level", lvl))
 		if absf(d - expected_dmgs[lvl - 1]) > 0.1:
 			dmg_ok = false
 	h.require(

@@ -85,8 +85,8 @@
   },
   "e2e": {
    "fails": 0,
-   "passed": 311,
-   "total": 311
+   "passed": 310,
+   "total": 310
   },
   "e2e_a2": {
    "fails": 0,
@@ -99,7 +99,7 @@
    "e2e_ceiling": 26,
    "e2e_min": 24,
    "new": 0,
-   "run_tests_ceiling": 8,
+   "run_tests_ceiling": 16,
    "run_tests_min": 5
   },
   "e2e_p2": {

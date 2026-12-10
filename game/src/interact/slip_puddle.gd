@@ -91,7 +91,7 @@ func _build() -> void:
 	collision_layer = 0
 	collision_mask = 1 | 2 | 4
 	monitoring = true
-	monitorable = false
+	set_deferred("monitorable", false)
 	var col := CollisionShape3D.new()
 	col.name = "PuddleOverlap"
 	var sph := SphereShape3D.new()

@@ -361,11 +361,14 @@ func _run_swinging_keys(holder: Node) -> void:
 		"prison shape stays pickable-locked, never key_locked",
 		"prison shape lock state wrong",
 	)
+	# 07-11/07-16 (Depth-1 closure): unpickable + no KeyTag FAILS CLOSED
+	# (swinging_door.gd:300-309): locked=true level=1 key_locked=true. The
+	# old "stays fully open" pin encoded the permissive pre-07-11 rule.
 	var d_nokey: Node3D = _sdoor({ "class": "BP_VaultDoor_Sliding_StartsOpen_C", "locked": true, "can_lockpick": false })
 	_check(
-		not bool(d_nokey.get("locked")) and not bool(d_nokey.get("key_locked")),
-		"unpickable door with no KeyTag stays fully open",
-		"keyless unpickable door locked unexpectedly",
+		bool(d_nokey.get("locked")) and bool(d_nokey.get("key_locked")),
+		"unpickable door with no KeyTag FAILS CLOSED (locked+key_locked)",
+		"keyless unpickable door not failing closed",
 	)
 	# The authored `.tatlevel.json` tags carry the `Buildings` namespace; the
 	# key-only door must resolve them to the shipped key names and text.

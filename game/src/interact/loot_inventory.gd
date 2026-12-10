@@ -55,6 +55,10 @@ const LARGE_CARRY_CLIMB_MULTIPLIER := 0.3
 
 static var _settings: Dictionary = {}
 static var _settings_loaded: bool = false
+## Serial for the build_payout match_id fallback when no loot_run_id exists
+## (staged runs): mission|map|elapsed_sec alone collides across runs in the
+## same second (07-44), so each mint appends the next serial.
+static var _match_id_fallback_serial: int = 0
 
 
 ## Generated loot_settings.json ({} when unreadable/absent).
@@ -304,7 +308,8 @@ static func show_inventory_full(actor: Node = null) -> String:
 static func carry(item: Node, actor: Node = null) -> Dictionary:
 	var tier: String = str(item.get("loot_tier"))
 	var is_quest_item: bool = bool(item.get("is_quest_item"))
-	var check: Dictionary = can_carry(tier, is_quest_item)
+	var authored_type: String = str(item.get("authored_loot_type")) if item.get("authored_loot_type") != null else ""
+	var check: Dictionary = can_carry(tier, is_quest_item, authored_type)
 	if not bool(check.get("ok", false)):
 		check["text"] = show_inventory_full(actor)
 		check["entry"] = {}
@@ -438,8 +443,9 @@ static func begin_linger(item: Node, seconds: float = -1.0) -> float:
 ##   score       = Kept x stealth multiplier (the shipped contract score)
 ##   money_taken = score + Stashed + Reward
 ## so an escape banks the full stealth-adjusted haul plus the stashed value,
-## a capture keeps only Stashed, and free play records the same numbers but
-## SaveSystem.bank_payout banks 0.
+## a capture keeps only Stashed, and free play banks the full haul per KF104
+## (Contract Inactive Total Haul £4,635 incl. the flat £1,000 reward), once
+## per match via the SaveSystem applied ledger.
 static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# D16: authored DifficultyToLootMultiplier (Easy 1 / Normal 2 / Hard 3).
 	# Verified absent at pickup time: carry() banks the raw face value and
@@ -472,8 +478,10 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	var complete: bool = bool(opts.get("objectives_complete", false))
 	var reward: int = 0
 	# A first-class Cleanout banks the haul but earns no contract reward: the
-	# hosting contract was never played (GameState.run_credits_contract).
-	if outcome == "escape" and complete and GameState.run_credits_contract():
+	# hosting contract was never played. Free play pays the reward too (KF104,
+	# Contract Inactive, +£1,000) even though it never credits the contract, so
+	# the payout gate is run_pays_contract_reward(), not run_credits_contract().
+	if outcome == "escape" and complete and GameState.run_pays_contract_reward():
 		reward = contract_reward(GameState.active_map_id)
 	var money_taken: int = score + stashed + reward
 	var entries: Array = []
@@ -486,13 +494,33 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# haul only, stashed value already rides in money_taken via `stashed`.
 	for entry_v: Variant in GameState.stashed_loot_entries():
 		entries.append((entry_v as Dictionary).duplicate(true))
-	var match_id: String = str(opts.get("match_id", GameState.loot_run_id))
+	# Match-id priority (07-44 + co-op same-peer hardening): an explicit
+	# opts id wins; else the id already claimed for this run on GameState;
+	# else this run's loot_run_id; else a mission|map|elapsed fallback made
+	# unique by the serial. The resolved id is then claimed on GameState, so
+	# a second same-peer settler (HUD abandon settle passes no match_id;
+	# mission_controller _finish_run passes loot_run_id) reuses ONE id and
+	# SaveSystem's applied ledger dedupes the second bank. Guarded get/set:
+	# a staged/headless GameState without the field reads null and skips the
+	# store instead of erroring.
+	var has_claim_field: bool = "claimed_payout_match_id" in GameState
+	var claimed_v: Variant = GameState.get("claimed_payout_match_id") if has_claim_field else null
+	var claimed_id: String = str(claimed_v) if claimed_v is String else ""
+	var match_id: String = str(opts.get("match_id", ""))
 	if match_id == "":
-		match_id = "%s|%s|%d" % [
+		match_id = claimed_id
+	if match_id == "":
+		match_id = GameState.loot_run_id
+	if match_id == "":
+		_match_id_fallback_serial += 1
+		match_id = "%s|%s|%d|%d" % [
 			GameState.active_mission_id,
 			GameState.active_map_id,
 			int(GameState.elapsed_sec),
+			_match_id_fallback_serial,
 		]
+	if has_claim_field:
+		GameState.set("claimed_payout_match_id", match_id)
 	return {
 		"match_id": match_id,
 		"mission_id": GameState.active_mission_id,

@@ -96,7 +96,7 @@ func _run() -> void:
 	player.set("is_wire_hanging", false)
 	player.set("is_grappling", false)
 	(player.get("charges") as Dictionary)["grapple"] = 1
-	player.set("ability_cooldown", 3.0)
+	player.set("wire_cooldown", 3.0)
 	player.call("test_begin_wire_crank")
 	player.call("test_tick_wire_crank", 6.5, true)
 	var grounded_charges: int = int((player.get("charges") as Dictionary).get("grapple", 0))

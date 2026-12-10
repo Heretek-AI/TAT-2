@@ -80,7 +80,13 @@ func _nm_counter(name: String) -> int:
 ## One consistent run staging: 750 stashed + `carried_value` carried, gross
 ## `loot_value` = both. `carried_tracking_active` makes `build_payout` read the
 ## carried entries rather than the legacy gross fallback.
-func _stage_run(map_id: String, order: int, stashed: int, carried_value: int, run_id: String) -> void:
+func _stage_run(
+	map_id: String,
+	order: int,
+	stashed: int,
+	carried_value: int,
+	run_id: String,
+) -> void:
 	GameState.reset_run(order, map_id)
 	GameState.state = "playing"
 	GameState.difficulty = 1
@@ -233,18 +239,37 @@ func _check_remote_visual_paths(problems: Array[String]) -> void:
 	_expect(problems, not candidates.is_empty(), "RE-N-11 visual: REMOTE_GLB_CANDIDATES missing")
 	for path_v: Variant in candidates:
 		var path: String = str(path_v)
-		_expect(problems, not path.contains("ThiefCotter/Skin/Base/Dyn/"), "RE-N-11 visual: bogus Cotter Dyn/ candidate %s" % path)
+		_expect(
+			problems,
+			not path.contains("ThiefCotter/Skin/Base/Dyn/"),
+			"RE-N-11 visual: bogus Cotter Dyn/ candidate %s" % path,
+		)
 		if ResourceLoader.exists(path):
-			_expect(problems, ResourceLoader.load(path) is PackedScene, "RE-N-11 visual: existing candidate is not an imported scene: %s" % path)
+			_expect(
+				problems,
+				ResourceLoader.load(path) is PackedScene,
+				"RE-N-11 visual: existing candidate is not an imported scene: %s" % path,
+			)
 	var chameleon: PackedScene = NetManager.call("_find_remote_packed", "chameleon") as PackedScene
 	var spider: PackedScene = NetManager.call("_find_remote_packed", "spider") as PackedScene
 	_expect(problems, chameleon != null, "RE-N-11 visual: Chameleon remote body did not resolve")
 	if chameleon != null:
 		var canonical: String = str((GameState.THIEF_BASE_MESHES.get("chameleon", {}) as Dictionary).get("body", ""))
-		_expect(problems, chameleon.resource_path == canonical, "RE-N-11 visual: Chameleon resolved %s (want %s)" % [chameleon.resource_path, canonical])
+		_expect(
+			problems,
+			chameleon.resource_path == canonical,
+			"RE-N-11 visual: Chameleon resolved %s (want %s)" % [
+				chameleon.resource_path,
+				canonical,
+			],
+		)
 	_expect(problems, spider != null, "RE-N-11 visual: Spider remote body did not resolve")
 	if spider != null:
-		_expect(problems, spider.resource_path.find("ThiefNisha") >= 0, "RE-N-11 visual: Spider resolved %s" % spider.resource_path)
+		_expect(
+			problems,
+			spider.resource_path.find("ThiefNisha") >= 0,
+			"RE-N-11 visual: Spider resolved %s" % spider.resource_path,
+		)
 	if problems.size() == before_count:
 		print("PASS: T02-B remote visuals resolve the authored per-thief bodies")
 
@@ -254,45 +279,100 @@ func _check_remote_visual_paths(problems: Array[String]) -> void:
 ## cannot desync at mission start.
 func _check_reset_clears(problems: Array[String]) -> void:
 	var before_count: int = problems.size()
-	GameState.active_map_seed = 123456
+	GameState.active_map_seed = 123_456
 	GameState.active_scene_variants = ["SV_Test"] as Array[String]
-	GameState.escape_markers = [{"index": 0, "gate": null}] as Array[Dictionary]
+	GameState.escape_markers = [{ "index": 0, "gate": null }] as Array[Dictionary]
 	GameState.extracted_players = [1] as Array[int]
-	GameState.carried_loot = [{"name": "Purse", "value": 45}] as Array[Dictionary]
-	GameState.last_payout = {"match_id": "stale"} as Dictionary
+	GameState.carried_loot = [{ "name": "Purse", "value": 45 }] as Array[Dictionary]
+	GameState.last_payout = { "match_id": "stale" } as Dictionary
 	GameState.phase = GameState.PHASE_RESOLVED
-	var seed_a: int = LEVEL_LOADER._sv_fnv1a("guildhall|2") & 0x7FFFFFFF
-	var seed_b: int = LEVEL_LOADER._sv_fnv1a("old_manor|3") & 0x7FFFFFFF
+	var seed_a: int = LEVEL_LOADER._sv_fnv1a("guildhall|2") & 0x7fffffff
+	var seed_b: int = LEVEL_LOADER._sv_fnv1a("old_manor|3") & 0x7fffffff
 	var emits: Array[int] = [0]
 	var on_phase: Callable = func(_p: String) -> void: emits[0] += 1
 	GameState.phase_changed.connect(on_phase)
 	GameState.reset_run(2, "guildhall")
 	GameState.phase_changed.disconnect(on_phase)
 	var first_run_id: String = GameState.loot_run_id
-	_expect(problems, GameState.active_map_seed == seed_a, "reset_run active_map_seed=%d (want %d)" % [GameState.active_map_seed, seed_a])
-	_expect(problems, GameState.active_scene_variants.is_empty(), "reset_run left %d scene variants" % GameState.active_scene_variants.size())
-	_expect(problems, GameState.escape_markers.is_empty(), "reset_run left %d escape markers" % GameState.escape_markers.size())
-	_expect(problems, GameState.extracted_players.is_empty(), "reset_run left %d extracted players" % GameState.extracted_players.size())
-	_expect(problems, GameState.carried_loot.is_empty(), "reset_run left %d carried entries" % GameState.carried_loot.size())
+	_expect(
+		problems,
+		GameState.active_map_seed == seed_a,
+		"reset_run active_map_seed=%d (want %d)" % [GameState.active_map_seed, seed_a],
+	)
+	_expect(
+		problems,
+		GameState.active_scene_variants.is_empty(),
+		"reset_run left %d scene variants" % GameState.active_scene_variants.size(),
+	)
+	_expect(
+		problems,
+		GameState.escape_markers.is_empty(),
+		"reset_run left %d escape markers" % GameState.escape_markers.size(),
+	)
+	_expect(
+		problems,
+		GameState.extracted_players.is_empty(),
+		"reset_run left %d extracted players" % GameState.extracted_players.size(),
+	)
+	_expect(
+		problems,
+		GameState.carried_loot.is_empty(),
+		"reset_run left %d carried entries" % GameState.carried_loot.size(),
+	)
 	_expect(problems, GameState.last_payout.is_empty(), "reset_run kept the stale last_payout")
-	_expect(problems, GameState.phase == GameState.PHASE_MAIN, "reset_run phase=%s (want main)" % GameState.phase)
-	_expect(problems, emits[0] == 1, "reset_run emitted phase_changed %d time(s) (want 1)" % emits[0])
+	_expect(
+		problems,
+		GameState.phase == GameState.PHASE_MAIN,
+		"reset_run phase=%s (want main)" % GameState.phase,
+	)
+	_expect(
+		problems,
+		emits[0] == 1,
+		"reset_run emitted phase_changed %d time(s) (want 1)" % emits[0],
+	)
 	# start_contract loads a map, so the derivation is asserted through its
 	# contract: the reset leaves 0 so the next deploy derives from map|order,
 	# and the two deploy strings hash to different seeds.
 	GameState.reset_run(3, "old_manor")
 	var second_run_id: String = GameState.loot_run_id
-	_expect(problems, GameState.active_map_seed == seed_b, "second reset_run active_map_seed=%d (want %d)" % [GameState.active_map_seed, seed_b])
-	_expect(problems, first_run_id != second_run_id, "two runs shared loot_run_id %s" % first_run_id)
+	_expect(
+		problems,
+		GameState.active_map_seed == seed_b,
+		"second reset_run active_map_seed=%d (want %d)" % [GameState.active_map_seed, seed_b],
+	)
+	_expect(
+		problems,
+		first_run_id != second_run_id,
+		"two runs shared loot_run_id %s" % first_run_id,
+	)
 	# F-ALPHA-01/A17: the id carries a per-process token so a same-second
 	# restart (serial reset) cannot re-mint it; within a process the token
 	# is stable and only the serial advances.
 	var first_parts: PackedStringArray = first_run_id.split("-")
 	var second_parts: PackedStringArray = second_run_id.split("-")
-	_expect(problems, first_parts.size() == 4 and second_parts.size() == 4, "loot_run_id lost its map-seconds-serial-token shape: %s / %s" % [first_run_id, second_run_id])
-	_expect(problems, first_parts[3] == second_parts[3] and first_parts[3].length() == 8, "run token unstable within a process: %s vs %s" % [first_run_id, second_run_id])
-	_expect(problems, first_parts[2] != second_parts[2], "run serial did not advance: %s vs %s" % [first_run_id, second_run_id])
-	_expect(problems, seed_a != seed_b, "map|order seed derivation is not map-specific (%d/%d)" % [seed_a, seed_b])
+	_expect(
+		problems,
+		first_parts.size() == 4 and second_parts.size() == 4,
+		"loot_run_id lost its map-seconds-serial-token shape: %s / %s" % [
+			first_run_id,
+			second_run_id,
+		],
+	)
+	_expect(
+		problems,
+		first_parts[3] == second_parts[3] and first_parts[3].length() == 8,
+		"run token unstable within a process: %s vs %s" % [first_run_id, second_run_id],
+	)
+	_expect(
+		problems,
+		first_parts[2] != second_parts[2],
+		"run serial did not advance: %s vs %s" % [first_run_id, second_run_id],
+	)
+	_expect(
+		problems,
+		seed_a != seed_b,
+		"map|order seed derivation is not map-specific (%d/%d)" % [seed_a, seed_b],
+	)
 	if problems.size() == before_count:
 		print("PASS: T02-B reset clears the run and republishes the phase")
 
@@ -343,9 +423,9 @@ func _check_same_second_barrier(problems: Array[String]) -> void:
 			parts_a[2], parts_b[2]])
 	# The second banks: both same-second ids are payable, exactly once each.
 	var before: int = _currency()
-	var payout_a: Dictionary = {"match_id": id_a, "money_taken": 100}
+	var payout_a: Dictionary = { "match_id": id_a, "money_taken": 100 }
 	payout_a["free_play"] = false
-	var payout_b: Dictionary = {"match_id": id_b, "money_taken": 100}
+	var payout_b: Dictionary = { "match_id": id_b, "money_taken": 100 }
 	payout_b["free_play"] = false
 	var r1: Dictionary = SaveSystem.bank_payout(payout_a)
 	var r2: Dictionary = SaveSystem.bank_payout(payout_b)
@@ -402,9 +482,9 @@ func _check_restart_barrier(problems: Array[String]) -> void:
 		_expect(problems, parts_a[3] != parts_b[3],
 			"restart token did not re-mint: %s vs %s" % [parts_a[3], parts_b[3]])
 	var before: int = _currency()
-	var payout_a: Dictionary = {"match_id": id_a, "money_taken": 100}
+	var payout_a: Dictionary = { "match_id": id_a, "money_taken": 100 }
 	payout_a["free_play"] = false
-	var payout_b: Dictionary = {"match_id": id_b, "money_taken": 100}
+	var payout_b: Dictionary = { "match_id": id_b, "money_taken": 100 }
 	payout_b["free_play"] = false
 	var r1: Dictionary = SaveSystem.bank_payout(payout_a)
 	var r2: Dictionary = SaveSystem.bank_payout(payout_b)
@@ -428,16 +508,40 @@ func _check_hub_clock(problems: Array[String]) -> void:
 	GameState.difficulty = 1
 	var mc: Node = _new_mission()
 	var clock: Dictionary = mc.call("_apply_run_clock", "thieves_den") as Dictionary
-	_expect(problems, float(GameState.run_time_limit) == 0.0, "hub run_time_limit=%s (want 0)" % str(GameState.run_time_limit))
-	_expect(problems, float(GameState.endgame_time_limit) == 0.0, "hub endgame_time_limit=%s (want 0)" % str(GameState.endgame_time_limit))
-	_expect(problems, str(clock.get("main_source", "")) == "hub", "hub main_source=%s (want hub)" % str(clock.get("main_source", "")))
-	_expect(problems, str(clock.get("endgame_source", "")) == "hub", "hub endgame_source=%s (want hub)" % str(clock.get("endgame_source", "")))
+	_expect(
+		problems,
+		float(GameState.run_time_limit) == 0.0,
+		"hub run_time_limit=%s (want 0)" % str(GameState.run_time_limit),
+	)
+	_expect(
+		problems,
+		float(GameState.endgame_time_limit) == 0.0,
+		"hub endgame_time_limit=%s (want 0)" % str(GameState.endgame_time_limit),
+	)
+	_expect(
+		problems,
+		str(clock.get("main_source", "")) == "hub",
+		"hub main_source=%s (want hub)" % str(clock.get("main_source", "")),
+	)
+	_expect(
+		problems,
+		str(clock.get("endgame_source", "")) == "hub",
+		"hub endgame_source=%s (want hub)" % str(clock.get("endgame_source", "")),
+	)
 	_expect(problems, clock.get("mission_row", true) == false, "hub reported a mission_row")
 	mc.set("_is_thieves_den", true)
 	mc.call("_process", 6000.0)
-	_expect(problems, GameState.state == "playing", "hub idled into state=%s (want playing)" % GameState.state)
+	_expect(
+		problems,
+		GameState.state == "playing",
+		"hub idled into state=%s (want playing)" % GameState.state,
+	)
 	var info: Dictionary = mc.get("contract_info") as Dictionary
-	_expect(problems, not bool(info.get("timed_out", false)), "hub timeout_reason=%s (want none)" % str(info.get("timeout_reason", "")))
+	_expect(
+		problems,
+		not bool(info.get("timed_out", false)),
+		"hub timeout_reason=%s (want none)" % str(info.get("timeout_reason", "")),
+	)
 	mc.free()
 	# Control: the next map still gets its authored map row (7200 s Novice).
 	var control: Node = _new_mission()
@@ -447,7 +551,10 @@ func _check_hub_clock(problems: Array[String]) -> void:
 	_expect(
 		problems,
 		absf(float(GameState.run_time_limit) - 7200.0) < 0.5 and str(map_clock.get("main_source", "")) == "map_row",
-		"map row after the hub: main=%s source=%s (want 7200 map_row)" % [str(GameState.run_time_limit), str(map_clock.get("main_source", ""))]
+		"map row after the hub: main=%s source=%s (want 7200 map_row)" % [
+			str(GameState.run_time_limit),
+			str(map_clock.get("main_source", "")),
+		]
 	)
 	control.free()
 	if problems.size() == before_count:
@@ -461,14 +568,38 @@ func _check_failure_banking(problems: Array[String]) -> void:
 	var before_count: int = problems.size()
 	# Steam KO loop (SF-01, #333): _on_player_downed() now enters the safe-room
 	# respawn loop instead of ending the run; drive the guarded capture path directly.
-	_failure_case(problems, "capture", "capture", "", func(mc: Node) -> void: mc.call("_finish_run", "capture"))
-	_failure_case(problems, "main timeout", "timeout", TIME_EXPIRED_REASON, func(mc: Node) -> void: mc.call("_on_time_expired"))
-	_failure_case(problems, "door collapse", "timeout", DOOR_COLLAPSED_REASON, func(mc: Node) -> void: mc.call("_on_door_collapsed"))
+	_failure_case(
+		problems,
+		"capture",
+		"capture",
+		"",
+		func(mc: Node) -> void: mc.call("_finish_run", "capture"),
+	)
+	_failure_case(
+		problems,
+		"main timeout",
+		"timeout",
+		TIME_EXPIRED_REASON,
+		func(mc: Node) -> void: mc.call("_on_time_expired"),
+	)
+	_failure_case(
+		problems,
+		"door collapse",
+		"timeout",
+		DOOR_COLLAPSED_REASON,
+		func(mc: Node) -> void: mc.call("_on_door_collapsed"),
+	)
 	if problems.size() == before_count:
 		print("PASS: T02-B capture/timeout/collapse bank the stash once and resolve")
 
 
-func _failure_case(problems: Array[String], label: String, outcome: String, reason: String, call: Callable) -> void:
+func _failure_case(
+	problems: Array[String],
+	label: String,
+	outcome: String,
+	reason: String,
+	call: Callable,
+) -> void:
 	var run_id: String = "t02-b-%s-%d" % [outcome, Time.get_ticks_usec()]
 	_stage_run("guildhall", 2, 750, 1000, run_id)
 	var mc: Node = _new_mission()
@@ -476,24 +607,60 @@ func _failure_case(problems: Array[String], label: String, outcome: String, reas
 	call.call(mc)
 	var after: int = _currency()
 	var last: Dictionary = SaveSystem.get_last_match()
-	_expect(problems, after - before == 750, "%s banked %d (want the stashed 750)" % [label, after - before])
-	_expect(problems, str(last.get("match_id", "")) == run_id, "%s recorded match_id=%s (want %s)" % [label, str(last.get("match_id", "")), run_id])
-	_expect(problems, int(last.get("kept", -1)) == 0 and int(last.get("reward", -1)) == 0, "%s kept=%s reward=%s (want 0/0)" % [label, str(last.get("kept", "")), str(last.get("reward", ""))])
-	_expect(problems, GameState.state == "failed", "%s state=%s (want failed)" % [label, GameState.state])
-	_expect(problems, GameState.phase == GameState.PHASE_RESOLVED, "%s phase=%s (want resolved)" % [label, GameState.phase])
+	_expect(
+		problems,
+		after - before == 750,
+		"%s banked %d (want the stashed 750)" % [label, after - before],
+	)
+	_expect(
+		problems,
+		str(last.get("match_id", "")) == run_id,
+		"%s recorded match_id=%s (want %s)" % [label, str(last.get("match_id", "")), run_id],
+	)
+	_expect(
+		problems,
+		int(last.get("kept", -1)) == 0 and int(last.get("reward", -1)) == 0,
+		"%s kept=%s reward=%s (want 0/0)" % [
+			label,
+			str(last.get("kept", "")),
+			str(last.get("reward", "")),
+		],
+	)
+	_expect(
+		problems,
+		GameState.state == "failed",
+		"%s state=%s (want failed)" % [label, GameState.state],
+	)
+	_expect(
+		problems,
+		GameState.phase == GameState.PHASE_RESOLVED,
+		"%s phase=%s (want resolved)" % [label, GameState.phase],
+	)
 	var mirrored: Dictionary = GameState.last_payout
 	_expect(
 		problems,
 		bool(mirrored.get("applied", false)) and int(mirrored.get("banked", -1)) == 750,
-		"%s last_payout applied=%s banked=%s (want true/750, the banked record)" % [label, str(mirrored.get("applied", null)), str(mirrored.get("banked", null))]
+		"%s last_payout applied=%s banked=%s (want true/750, the banked record)" % [
+			label,
+			str(mirrored.get("applied", null)),
+			str(mirrored.get("banked", null)),
+		]
 	)
 	var info: Dictionary = mc.get("contract_info") as Dictionary
 	if reason != "":
-		_expect(problems, bool(info.get("timed_out", false)) and str(info.get("timeout_reason", "")) == reason, "%s timeout reason=%s (want %s)" % [label, str(info.get("timeout_reason", "")), reason])
+		_expect(
+			problems,
+			bool(info.get("timed_out", false)) and str(info.get("timeout_reason", "")) == reason,
+			"%s timeout reason=%s (want %s)" % [label, str(info.get("timeout_reason", "")), reason],
+		)
 	# A repeat signal cannot bank again or rewrite the recorded match.
 	call.call(mc)
 	_expect(problems, _currency() == after, "%s repeat call changed currency" % label)
-	_expect(problems, str(SaveSystem.get_last_match().get("match_id", "")) == run_id, "%s repeat call rewrote last_match" % label)
+	_expect(
+		problems,
+		str(SaveSystem.get_last_match().get("match_id", "")) == run_id,
+		"%s repeat call rewrote last_match" % label,
+	)
 	mc.free()
 
 
@@ -509,17 +676,54 @@ func _check_escape_banking(problems: Array[String]) -> void:
 	var after: int = _currency()
 	var last: Dictionary = SaveSystem.get_last_match()
 	var banked: int = int(last.get("banked", -1))
-	_expect(problems, str(last.get("match_id", "")) == run_id, "escape recorded match_id=%s (want %s)" % [str(last.get("match_id", "")), run_id])
-	_expect(problems, int(last.get("kept", -1)) == 1000 and int(last.get("stashed", -1)) == 750 and int(last.get("reward", -1)) == 1000, "escape Original/Kept/Stashed/Reward wrong (%s/%s/%s/%s)" % [str(last.get("original", "")), str(last.get("kept", "")), str(last.get("stashed", "")), str(last.get("reward", ""))])
-	_expect(problems, after - before == banked and banked > 0, "escape banked %d (want %d)" % [after - before, banked])
-	_expect(problems, GameState.state == "victory", "escape state=%s (want victory)" % GameState.state)
-	_expect(problems, GameState.phase == GameState.PHASE_RESOLVED, "escape phase=%s (want resolved)" % GameState.phase)
+	_expect(
+		problems,
+		str(last.get("match_id", "")) == run_id,
+		"escape recorded match_id=%s (want %s)" % [str(last.get("match_id", "")), run_id],
+	)
+	_expect(
+		problems,
+		int(last.get("kept", -1)) == 1000 and int(last.get("stashed", -1)) == 750 and int(last.get("reward", -1)) == 1000,
+		"escape Original/Kept/Stashed/Reward wrong (%s/%s/%s/%s)" % [
+			str(last.get("original", "")),
+			str(last.get("kept", "")),
+			str(last.get("stashed", "")),
+			str(last.get("reward", "")),
+		],
+	)
+	_expect(
+		problems,
+		after - before == banked and banked > 0,
+		"escape banked %d (want %d)" % [after - before, banked],
+	)
+	_expect(
+		problems,
+		GameState.state == "victory",
+		"escape state=%s (want victory)" % GameState.state,
+	)
+	_expect(
+		problems,
+		GameState.phase == GameState.PHASE_RESOLVED,
+		"escape phase=%s (want resolved)" % GameState.phase,
+	)
 	var mirrored: Dictionary = GameState.last_payout
-	_expect(problems, bool(mirrored.get("applied", false)) and int(mirrored.get("banked", -1)) == banked, "escape last_payout applied=%s banked=%s (want true/%d)" % [str(mirrored.get("applied", null)), str(mirrored.get("banked", null)), banked])
+	_expect(
+		problems,
+		bool(mirrored.get("applied", false)) and int(mirrored.get("banked", -1)) == banked,
+		"escape last_payout applied=%s banked=%s (want true/%d)" % [
+			str(mirrored.get("applied", null)),
+			str(mirrored.get("banked", null)),
+			banked,
+		],
+	)
 	# Replay through the public API: the match_id key is what makes this a
 	# duplicate, so the assertion does not ride the handler's own guard.
 	var replay: Dictionary = SaveSystem.bank_payout(SaveSystem.get_last_match())
-	_expect(problems, str(replay.get("reason", "")) == "duplicate", "bank_payout replay reason=%s (want duplicate)" % str(replay.get("reason", "")))
+	_expect(
+		problems,
+		str(replay.get("reason", "")) == "duplicate",
+		"bank_payout replay reason=%s (want duplicate)" % str(replay.get("reason", "")),
+	)
 	_expect(problems, not bool(replay.get("applied", true)), "bank_payout replay marked applied")
 	_expect(problems, _currency() == after, "bank_payout replay changed currency")
 	mc.free()
@@ -539,14 +743,25 @@ func _check_escape_banking(problems: Array[String]) -> void:
 func _check_no_credit_escape(problems: Array[String]) -> void:
 	var before_count: int = problems.size()
 	# Staged: stashed 750 + carried 1000 (major), ghost (never spotted) for a
-	# 1.25 stealth multiplier: score 1250, money_taken 2000 either way.
+	# 1.25 stealth multiplier: score 1250; Cleanout money_taken 2000.
+	# 07-37/07-39/KF104 (Depth-1 closure): free play banks the haul WITH the
+	# flat £1,000 reward -> banked/money_taken 3000, reward 1000 (but still
+	# no completion row, no-contract XP only).
 	_no_credit_case(problems, "cleanout", true, false, "cleanout", 2000, false)
-	_no_credit_case(problems, "free_play", false, true, "credited", 2000, true)
+	_no_credit_case(problems, "free_play", false, true, "credited", 3000, true)
 	if problems.size() == before_count:
 		print("PASS: T02-B no-credit escapes bind the mode (haul/no-haul banked, no row, Cleanout zero XP, No Contract credited)")
 
 
-func _no_credit_case(problems: Array[String], label: String, cleanout: bool, free_play: bool, reason: String, want_banked: int, credits_xp: bool) -> void:
+func _no_credit_case(
+	problems: Array[String],
+	label: String,
+	cleanout: bool,
+	free_play: bool,
+	reason: String,
+	want_banked: int,
+	credits_xp: bool,
+) -> void:
 	var run_id: String = "t02-b-nocredit-%s-%d" % [label, Time.get_ticks_usec()]
 	_stage_run("guildhall", 2, 750, 1000, run_id)
 	if cleanout:
@@ -560,11 +775,36 @@ func _no_credit_case(problems: Array[String], label: String, cleanout: bool, fre
 	mc.call("_on_extracted")
 	var after: int = _currency()
 	var last: Dictionary = SaveSystem.get_last_match()
-	_expect(problems, after - before == want_banked, "%s escape banked %d (want %d)" % [label, after - before, want_banked])
-	_expect(problems, str(last.get("match_id", "")) == run_id, "%s recorded match_id=%s (want %s)" % [label, str(last.get("match_id", "")), run_id])
-	_expect(problems, int(last.get("banked", -1)) == want_banked and int(last.get("money_taken", -1)) == 2000,
-		"%s banked=%s money_taken=%s (want %d/2000)" % [label, str(last.get("banked", "")), str(last.get("money_taken", "")), want_banked])
-	_expect(problems, int(last.get("reward", -1)) == 0, "%s escape earned reward=%s (want 0, hosting contract not credited)" % [label, str(last.get("reward", ""))])
+	_expect(
+		problems,
+		after - before == want_banked,
+		"%s escape banked %d (want %d)" % [label, after - before, want_banked],
+	)
+	_expect(
+		problems,
+		str(last.get("match_id", "")) == run_id,
+		"%s recorded match_id=%s (want %s)" % [label, str(last.get("match_id", "")), run_id],
+	)
+	# money_taken == banked for both modes (free play includes the KF104
+	# £1,000 reward; cleanout banks score+stashed only).
+	_expect(problems, int(last.get("banked", -1)) == want_banked and int(last.get("money_taken", -1)) == want_banked,
+		"%s banked=%s money_taken=%s (want %d/%d)" % [
+			label,
+			str(last.get("banked", "")),
+			str(last.get("money_taken", "")),
+			want_banked,
+			want_banked,
+		])
+	var want_reward: int = 0 if cleanout else 1000
+	_expect(
+		problems,
+		int(last.get("reward", -1)) == want_reward,
+		"%s escape earned reward=%s (want %d)" % [
+			label,
+			str(last.get("reward", "")),
+			want_reward,
+		],
+	)
 	var cc_after: Dictionary = (SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary
 	_expect(problems, str(cc_after) == str(cc_before),
 		"%s escape wrote a completion row: %s (want %s)" % [label, str(cc_after), str(cc_before)])
@@ -580,8 +820,16 @@ func _no_credit_case(problems: Array[String], label: String, cleanout: bool, fre
 			"%s escape changed xp" % label)
 		_expect(problems, int(detail.get("awarded", -1)) == 0 and str(detail.get("reason", "")) == reason,
 			"%s escape xp detail=%s (want awarded=0 reason=%s)" % [label, str(detail), reason])
-	_expect(problems, GameState.state == "victory", "%s escape state=%s (want victory)" % [label, GameState.state])
-	_expect(problems, GameState.phase == GameState.PHASE_RESOLVED, "%s escape phase=%s (want resolved)" % [label, GameState.phase])
+	_expect(
+		problems,
+		GameState.state == "victory",
+		"%s escape state=%s (want victory)" % [label, GameState.state],
+	)
+	_expect(
+		problems,
+		GameState.phase == GameState.PHASE_RESOLVED,
+		"%s escape phase=%s (want resolved)" % [label, GameState.phase],
+	)
 	mc.free()
 	GameState.end_cleanout()
 	GameState.end_free_play()
@@ -593,14 +841,22 @@ func _no_credit_case(problems: Array[String], label: String, cleanout: bool, fre
 func _check_coop_host_once(problems: Array[String]) -> void:
 	var before_count: int = problems.size()
 	if not NetManager.has_signal("run_requested") or not NetManager.has_signal("run_resolved"):
-		_expect(problems, false, "RE-N-11 host: run_requested/run_resolved transport signals missing")
+		_expect(
+			problems,
+			false,
+			"RE-N-11 host: run_requested/run_resolved transport signals missing",
+		)
 		return
 	NetManager.is_coop = true
 	NetManager.set_test_peer_id(1)
 	var run_id: String = "t02-b-host-%d" % Time.get_ticks_usec()
 	_stage_run("guildhall", 2, 250, 1000, run_id)
 	var mc: Node = _new_mission()
-	_expect(problems, mc.has_method("_finish_run"), "RE-N-11 host: mission_controller has no _finish_run")
+	_expect(
+		problems,
+		mc.has_method("_finish_run"),
+		"RE-N-11 host: mission_controller has no _finish_run",
+	)
 	if not mc.has_method("_finish_run"):
 		mc.free()
 		return
@@ -610,18 +866,38 @@ func _check_coop_host_once(problems: Array[String]) -> void:
 	mc.call("_finish_run", "escape", "", -1)
 	var after: int = _currency()
 	var last: Dictionary = SaveSystem.get_last_match()
-	_expect(problems, GameState.state == "victory", "host finish state=%s (want victory)" % GameState.state)
-	_expect(problems, after - before == int(last.get("money_taken", -1)), "host finish banked %d (want %d)" % [after - before, int(last.get("money_taken", -1))])
-	_expect(problems, _nm_counter("run_resolved_send_count") == sends0 + 1, "host broadcast count=%d (want %d)" % [_nm_counter("run_resolved_send_count"), sends0 + 1])
+	_expect(
+		problems,
+		GameState.state == "victory",
+		"host finish state=%s (want victory)" % GameState.state,
+	)
+	_expect(
+		problems,
+		after - before == int(last.get("money_taken", -1)),
+		"host finish banked %d (want %d)" % [after - before, int(last.get("money_taken", -1))],
+	)
+	_expect(
+		problems,
+		_nm_counter("run_resolved_send_count") == sends0 + 1,
+		"host broadcast count=%d (want %d)" % [_nm_counter("run_resolved_send_count"), sends0 + 1],
+	)
 	if NetManager.has_signal("run_requested"):
 		NetManager.emit_signal("run_requested", "escape", 2)
 	_expect(problems, _currency() == after, "client request after the host banked changed currency")
-	_expect(problems, _nm_counter("run_resolved_send_count") == sends0 + 1, "client request after the host banked re-broadcast")
+	_expect(
+		problems,
+		_nm_counter("run_resolved_send_count") == sends0 + 1,
+		"client request after the host banked re-broadcast",
+	)
 	# Re-open the phase gate so the call reaches the payout guard itself.
 	GameState.phase = GameState.PHASE_ENDGAME
 	mc.call("_on_escape_gate_extracted", null)
 	_expect(problems, _currency() == after, "host re-extraction changed currency")
-	_expect(problems, GameState.state == "victory", "host re-extraction changed state to %s" % GameState.state)
+	_expect(
+		problems,
+		GameState.state == "victory",
+		"host re-extraction changed state to %s" % GameState.state,
+	)
 	mc.free()
 	NetManager.set_test_peer_id(0)
 	NetManager.is_coop = false
@@ -666,14 +942,45 @@ func _check_coop_client_resolves(problems: Array[String]) -> void:
 	var sends0: int = _nm_counter("run_resolved_send_count")
 	NetManager.emit_signal("run_resolved", "escape", host_record)
 	var client_after: int = _currency()
-	_expect(problems, GameState.state == "victory", "client resolve state=%s (want victory)" % GameState.state)
-	_expect(problems, GameState.phase == GameState.PHASE_RESOLVED, "client resolve phase=%s (want resolved)" % GameState.phase)
-	_expect(problems, str(GameState.last_payout.get("match_id", "")) == str(host_record.get("match_id", "")), "client last_payout match_id=%s (want %s)" % [str(GameState.last_payout.get("match_id", "")), str(host_record.get("match_id", ""))])
-	_expect(problems, client_after - client_before == host_banked, "client banked %d (want the host's %d)" % [client_after - client_before, host_banked])
-	_expect(problems, host_delta == host_banked, "host banked %d but recorded %d" % [host_delta, host_banked])
-	_expect(problems, _nm_counter("run_resolved_send_count") == sends0, "client broadcast the run outcome")
-	client_mc.call("_process", 999999.0)
-	_expect(problems, GameState.state == "victory", "client clock expired the resolved run into %s" % GameState.state)
+	_expect(
+		problems,
+		GameState.state == "victory",
+		"client resolve state=%s (want victory)" % GameState.state,
+	)
+	_expect(
+		problems,
+		GameState.phase == GameState.PHASE_RESOLVED,
+		"client resolve phase=%s (want resolved)" % GameState.phase,
+	)
+	_expect(
+		problems,
+		str(GameState.last_payout.get("match_id", "")) == str(host_record.get("match_id", "")),
+		"client last_payout match_id=%s (want %s)" % [
+			str(GameState.last_payout.get("match_id", "")),
+			str(host_record.get("match_id", "")),
+		],
+	)
+	_expect(
+		problems,
+		client_after - client_before == host_banked,
+		"client banked %d (want the host's %d)" % [client_after - client_before, host_banked],
+	)
+	_expect(
+		problems,
+		host_delta == host_banked,
+		"host banked %d but recorded %d" % [host_delta, host_banked],
+	)
+	_expect(
+		problems,
+		_nm_counter("run_resolved_send_count") == sends0,
+		"client broadcast the run outcome",
+	)
+	client_mc.call("_process", 999_999.0)
+	_expect(
+		problems,
+		GameState.state == "victory",
+		"client clock expired the resolved run into %s" % GameState.state,
+	)
 	_expect(problems, _currency() == client_after, "client clock changed currency after resolution")
 	client_mc.free()
 	NetManager.set_test_peer_id(0)
@@ -698,11 +1005,27 @@ func _check_client_extraction_routes(problems: Array[String]) -> void:
 	var requests0: int = _nm_counter("run_request_count")
 	var before: int = _currency()
 	mc.call("_on_escape_gate_extracted", null)
-	_expect(problems, GameState.state == "playing", "client extraction resolved locally (state=%s)" % GameState.state)
-	_expect(problems, GameState.phase == GameState.PHASE_ENDGAME, "client extraction moved phase to %s" % GameState.phase)
-	_expect(problems, GameState.extracted_players.is_empty(), "client extraction registered a local peer")
+	_expect(
+		problems,
+		GameState.state == "playing",
+		"client extraction resolved locally (state=%s)" % GameState.state,
+	)
+	_expect(
+		problems,
+		GameState.phase == GameState.PHASE_ENDGAME,
+		"client extraction moved phase to %s" % GameState.phase,
+	)
+	_expect(
+		problems,
+		GameState.extracted_players.is_empty(),
+		"client extraction registered a local peer",
+	)
 	_expect(problems, _currency() == before, "client extraction banked locally")
-	_expect(problems, _nm_counter("run_request_count") == requests0 + 1, "client extraction reported %d request(s) (want 1)" % (_nm_counter("run_request_count") - requests0))
+	_expect(
+		problems,
+		_nm_counter("run_request_count") == requests0 + 1,
+		"client extraction reported %d request(s) (want 1)" % (_nm_counter("run_request_count") - requests0),
+	)
 	mc.free()
 	NetManager.set_test_peer_id(0)
 	NetManager.is_coop = false

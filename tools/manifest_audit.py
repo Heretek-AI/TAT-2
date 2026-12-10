@@ -1030,6 +1030,44 @@ def _check_devices(gen: Path, metrics: dict) -> ContentCheck:
     metrics["devices_total"] = total
     metrics["devices_families"] = family_count
     metrics["devices_family_sum"] = summed
+    # Wave-3 integration (task 4): census asserts against the live producer
+    # shape (parse_devices stats: loaded/whole_game per family, power graph).
+    # Σloaded excl. magnetic_lock (component-only, devices:0) == 2095;
+    # Σwhole_game == 2376 (acoustic_portal whole-game 285 vs loaded 14).
+    loaded_sum = sum(
+        int(family.get("loaded", 0))
+        for name, family in families.items()
+        if isinstance(family, dict) and name != "magnetic_lock"
+    )
+    metrics["devices_loaded_sum"] = loaded_sum
+    metrics["devices_whole_sum"] = summed
+    power = stats.get("power") if isinstance(stats.get("power"), dict) else {}
+    sources_feeding = power.get("sources_feeding_devices")
+    unresolved = power.get("unresolved")
+    # require=true ⇒ source, except the #415 sourceless-beam allowlist
+    # (4 live devices: light_beam records with require=true, no source —
+    # 06-126/#415; consumer fails closed OFF, security_beam.gd:111-120).
+    require_no_source = 0
+    starts_on_null = 0
+    starts_on_seen = 0
+    maps = data.get("maps") if isinstance(data.get("maps"), dict) else {}
+    for map_data in maps.values():
+        if not isinstance(map_data, dict):
+            continue
+        for dev in map_data.get("devices", []) or []:
+            if not isinstance(dev, dict):
+                continue
+            pwr = dev.get("power") if isinstance(dev.get("power"), dict) else {}
+            if pwr.get("require") is True and not pwr.get("source"):
+                require_no_source += 1
+            params = dev.get("params") if isinstance(dev.get("params"), dict) else {}
+            if "starts_on" in params:
+                starts_on_seen += 1
+                if params.get("starts_on") is None:
+                    starts_on_null += 1
+    metrics["devices_require_no_source"] = require_no_source
+    metrics["devices_starts_on_seen"] = starts_on_seen
+    metrics["devices_starts_on_null"] = starts_on_null
     problems = []
     if total != 2095:
         problems.append(
@@ -1039,6 +1077,26 @@ def _check_devices(gen: Path, metrics: dict) -> ContentCheck:
     if family_count == 0:
         problems.append(
             f"devices: no families in {path} stats; regenerate python3 tools/parse_devices.py"
+        )
+    if loaded_sum != 2095:
+        problems.append(
+            f"devices: expected Σloaded (excl. magnetic_lock) == 2095, found {loaded_sum}; "
+            "regenerate python3 tools/parse_devices.py"
+        )
+    if summed != 2376:
+        problems.append(
+            f"devices: expected Σwhole_game == 2376, found {summed}; "
+            "regenerate python3 tools/parse_devices.py"
+        )
+    if require_no_source != 4:
+        problems.append(
+            f"devices: require=true without source count {require_no_source} != 4 "
+            "(#415 sourceless-beam allowlist, 06-126); regenerate python3 tools/parse_devices.py"
+        )
+    if not isinstance(sources_feeding, int) or sources_feeding <= 0 or unresolved != 0:
+        problems.append(
+            f"devices: power graph broken (sources_feeding={sources_feeding!r}, "
+            f"unresolved={unresolved!r}); regenerate python3 tools/parse_devices.py"
         )
     return ContentCheck(
         "devices",

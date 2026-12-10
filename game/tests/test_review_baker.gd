@@ -12,6 +12,16 @@ extends SceneTree
 var fails: int = 0
 
 
+## Lead-08 (gate rewrite): every nested child launch runs under coreutils
+## `timeout`; exit 124 surfaces as TIMEOUT. The bake legitimately exceeds
+## the 180 s child-suite bound on a loaded host, so it gets 600 s — bounded,
+## never unbounded. Same helper shape as run_tests.gd `_exec_bounded`.
+func _exec_bounded(args: PackedStringArray, out: Array, timeout_s: int = 600) -> int:
+	var bounded: PackedStringArray = PackedStringArray([str(timeout_s), OS.get_executable_path()])
+	bounded.append_array(args)
+	return OS.execute("timeout", bounded, out, true)
+
+
 func _check(cond: bool, ok: String, fail: String) -> void:
 	if cond:
 		print("PASS: ", ok)
@@ -58,7 +68,11 @@ func _run() -> void:
 	beam_b.set_surface_override_material(0, beam_mat)
 	tag_root.add_child(beam_b)
 	var tb: Dictionary = tagger.classify_node(beam_b, "Unit")
-	_check(tb["review_issue"] == "beam_lines", "83.1 tat_beam material -> beam_lines", "beam material tag failed: " + str(tb))
+	_check(
+		tb["review_issue"] == "beam_lines",
+		"83.1 tat_beam material -> beam_lines",
+		"beam material tag failed: " + str(tb),
+	)
 
 	# 83.2 world_label (Label3D / billboard Sprite3D).
 	var label: Label3D = Label3D.new()
@@ -66,7 +80,11 @@ func _run() -> void:
 	label.text = "PICK LOCK"
 	tag_root.add_child(label)
 	var tl: Dictionary = tagger.classify_node(label, "Unit")
-	_check(tl["review_issue"] == "world_label", "83.2 Label3D -> world_label", "label tag failed: " + str(tl))
+	_check(
+		tl["review_issue"] == "world_label",
+		"83.2 Label3D -> world_label",
+		"label tag failed: " + str(tl),
+	)
 
 	# 83.3 emissive_plate (StandardMaterial3D energy > 0.5).
 	var plate: MeshInstance3D = MeshInstance3D.new()
@@ -79,13 +97,21 @@ func _run() -> void:
 	plate.set_surface_override_material(0, emat)
 	tag_root.add_child(plate)
 	var te: Dictionary = tagger.classify_node(plate, "Unit")
-	_check(te["review_issue"] == "emissive_plate", "83.3 emissive StandardMaterial3D -> emissive_plate", "emissive tag failed: " + str(te))
+	_check(
+		te["review_issue"] == "emissive_plate",
+		"83.3 emissive StandardMaterial3D -> emissive_plate",
+		"emissive tag failed: " + str(te),
+	)
 
 	# 83.4 light / collision / multimesh / occluder / fog kinds.
 	var light: OmniLight3D = OmniLight3D.new()
 	light.name = "UnitLight"
 	tag_root.add_child(light)
-	_check(tagger.classify_node(light, "Unit")["review_kind"] == "light", "83.4 OmniLight3D -> light", "light kind failed")
+	_check(
+		tagger.classify_node(light, "Unit")["review_kind"] == "light",
+		"83.4 OmniLight3D -> light",
+		"light kind failed",
+	)
 	var body: StaticBody3D = StaticBody3D.new()
 	body.name = "UnitCollision"
 	tag_root.add_child(body)
@@ -100,15 +126,27 @@ func _run() -> void:
 	mm.instance_count = 3
 	mmi.multimesh = mm
 	tag_root.add_child(mmi)
-	_check(tagger.classify_node(mmi, "Unit")["review_kind"] == "multimesh", "83.6 MultiMeshInstance3D -> multimesh", "multimesh kind failed")
+	_check(
+		tagger.classify_node(mmi, "Unit")["review_kind"] == "multimesh",
+		"83.6 MultiMeshInstance3D -> multimesh",
+		"multimesh kind failed",
+	)
 	var occ: OccluderInstance3D = OccluderInstance3D.new()
 	occ.name = "UnitOccluder"
 	tag_root.add_child(occ)
-	_check(tagger.classify_node(occ, "Unit")["review_kind"] == "occluder", "83.7 OccluderInstance3D -> occluder", "occluder kind failed")
+	_check(
+		tagger.classify_node(occ, "Unit")["review_kind"] == "occluder",
+		"83.7 OccluderInstance3D -> occluder",
+		"occluder kind failed",
+	)
 	var fog: FogVolume = FogVolume.new()
 	fog.name = "UnitFog"
 	tag_root.add_child(fog)
-	_check(tagger.classify_node(fog, "Unit")["review_kind"] == "fog", "83.8 FogVolume -> fog", "fog kind failed")
+	_check(
+		tagger.classify_node(fog, "Unit")["review_kind"] == "fog",
+		"83.8 FogVolume -> fog",
+		"fog kind failed",
+	)
 
 	# 83.9 apply_tags writes on every node; collect_stats counts; filters match.
 	tagger.apply_tags(tag_root, "Unit")
@@ -120,21 +158,33 @@ func _run() -> void:
 			tagged_everywhere = false
 		for c: Node in n.get_children():
 			stack.push_back(c)
-	_check(tagged_everywhere, "83.9 every node carries review_sublevel + review_kind", "apply_tags missed a node")
+	_check(
+		tagged_everywhere,
+		"83.9 every node carries review_sublevel + review_kind",
+		"apply_tags missed a node",
+	)
 	var stats: Dictionary = tagger.collect_stats(tag_root)
 	_check(int(stats["lights"]) == 1 and int(stats["collision_bodies"]) == 1 and int((stats["issues"] as Dictionary).get("beam_lines", 0)) == 2,
 		"83.10 collect_stats: 1 light, 1 collision body, 2 beams",
 		"collect_stats mismatch: " + str(stats))
 	_check(filters.matches(beam_a, "Beams") and filters.matches(light, "Lighting") and filters.matches(body, "Collision"),
 		"83.11 review_filters honour issue/kind metadata", "filters mismatch")
-	_check(not filters.matches(beam_a, "Decals"), "83.12 filters do not over-match", "filter over-matched")
+	_check(
+		not filters.matches(beam_a, "Decals"),
+		"83.12 filters do not over-match",
+		"filter over-matched",
+	)
 	tag_root.free()
 
 	# --- Part 2: real bake on the Den -------------------------------------
 	var project_dir: String = ProjectSettings.globalize_path("res://")
 	var repo_dir: String = project_dir.path_join("..").simplify_path()
 	var baker_script: String = repo_dir.path_join("tools/bake_review_map.gd")
-	_check(FileAccess.file_exists(baker_script), "83.13 baker CLI exists at tools/bake_review_map.gd", "missing " + baker_script)
+	_check(
+		FileAccess.file_exists(baker_script),
+		"83.13 baker CLI exists at tools/bake_review_map.gd",
+		"missing " + baker_script,
+	)
 	var out_dir: String = "user://review_test"
 	_clear_dir(out_dir)
 	var args: PackedStringArray = [
@@ -147,16 +197,26 @@ func _run() -> void:
 	]
 	var started: int = Time.get_ticks_msec()
 	var output: Array = []
-	var code: int = OS.execute(OS.get_executable_path(), args, output, true)
+	var code: int = _exec_bounded(args, output, 600)
 	var elapsed: int = Time.get_ticks_msec() - started
 	var text: String = "\n".join(PackedStringArray(output))
-	_check(code == 0, "83.14 thieves_den bake exit=0 (%d ms)" % elapsed, "bake exit=%d\n%s" % [code, text.right(2000)])
+	# exit 124 = timeout(1) killed the bake; name it so a hang reads TIMEOUT.
+	var bake_why: String = "bake TIMEOUT after 600 s (child never exited)\n" if code == 124 else "bake exit=%d\n" % code
+	_check(
+		code == 0,
+		"83.14 thieves_den bake exit=0 (%d ms)" % elapsed,
+		bake_why + text.right(2000),
+	)
 	_check(text.find("REVIEW_BAKE summary") >= 0 and text.find("status=ok") >= 0,
 		"83.15 REVIEW_BAKE summary status=ok", "summary missing\n" + text.right(2000))
 
 	var manifest_path: String = out_dir.path_join("review_manifest.json")
 	var manifest_v: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
-	_check(manifest_v is Dictionary, "83.16 manifest parses as JSON", "manifest missing/invalid: " + manifest_path)
+	_check(
+		manifest_v is Dictionary,
+		"83.16 manifest parses as JSON",
+		"manifest missing/invalid: " + manifest_path,
+	)
 	if manifest_v is Dictionary:
 		var m: Dictionary = manifest_v as Dictionary
 		var required: Array[String] = ["git_sha", "map", "seed", "resolution", "sublevels", "totals", "issues", "bookmarks", "scenes", "checks", "ok"]
@@ -164,32 +224,59 @@ func _run() -> void:
 		for k: String in required:
 			if not m.has(k):
 				missing.append(k)
-		_check(missing.is_empty(), "83.17 manifest schema keys present", "missing keys: " + str(missing))
-		_check(str(m.get("map", "")) == "thieves_den" and bool(m.get("ok", false)), "83.18 manifest map/status", "map/ok wrong: " + str(m.get("map")) + " " + str(m.get("ok")))
+		_check(
+			missing.is_empty(),
+			"83.17 manifest schema keys present",
+			"missing keys: " + str(missing),
+		)
+		_check(
+			str(m.get("map", "")) == "thieves_den" and bool(m.get("ok", false)),
+			"83.18 manifest map/status",
+			"map/ok wrong: " + str(m.get("map")) + " " + str(m.get("ok")),
+		)
 		var totals: Dictionary = m.get("totals", {})
 		_check(int(totals.get("mesh_instances", 0)) > 0 and int(totals.get("nodes", 0)) > 0,
-			"83.19 manifest counts non-zero (mesh_instances=%d nodes=%d)" % [int(totals.get("mesh_instances", 0)), int(totals.get("nodes", 0))],
+			"83.19 manifest counts non-zero (mesh_instances=%d nodes=%d)" % [
+				int(totals.get("mesh_instances", 0)),
+				int(totals.get("nodes", 0)),
+			],
 			"counts zero: " + str(totals))
 		var subs: Array = m.get("sublevels", [])
-		_check(subs.size() >= 3, "83.20 all Den sublevels baked (%d)" % subs.size(), "sublevels=%d" % subs.size())
+		_check(
+			subs.size() >= 3,
+			"83.20 all Den sublevels baked (%d)" % subs.size(),
+			"sublevels=%d" % subs.size(),
+		)
 		var checks_ok: bool = true
 		for stem: String in (m.get("checks", {}) as Dictionary).keys():
 			for name: String in ((m.get("checks", {}) as Dictionary)[stem] as Dictionary).keys():
 				if not bool((((m.get("checks", {}) as Dictionary)[stem] as Dictionary)[name] as Dictionary).get("ok", false)):
 					checks_ok = false
-		_check(checks_ok, "83.21 loader/tag consistency checks all pass", "consistency check failed: " + str(m.get("checks", {})))
+		_check(
+			checks_ok,
+			"83.21 loader/tag consistency checks all pass",
+			"consistency check failed: " + str(m.get("checks", {})),
+		)
 		var scene_path: String = ""
 		for s: Dictionary in m.get("scenes", []):
 			if str(s.get("kind", "")) == "sublevel":
 				scene_path = str(s.get("path", ""))
 				break
-		_check(scene_path != "" and ResourceLoader.exists(scene_path), "83.22 baked sublevel scene exists (%s)" % scene_path.get_file(), "no sublevel scene in manifest")
+		_check(
+			scene_path != "" and ResourceLoader.exists(scene_path),
+			"83.22 baked sublevel scene exists (%s)" % scene_path.get_file(),
+			"no sublevel scene in manifest",
+		)
 		if scene_path != "" and ResourceLoader.exists(scene_path):
 			var ps: PackedScene = load(scene_path) as PackedScene
 			var inst: Node = ps.instantiate() if ps != null else null
 			var ncount: int = _count_nodes(inst) if inst != null else 0
 			var tagged: bool = _has_tagged_node(inst) if inst != null else false
-			_check(ncount > 0 and tagged, "83.23 baked scene loads with tagged nodes (nodes=%d)" % ncount, "scene node count/tag failed: %d %s" % [ncount, str(tagged)])
+			_check(
+				ncount > 0 and tagged,
+				"83.23 baked scene loads with tagged nodes (nodes=%d)" % ncount,
+				"scene node count/tag failed: %d %s" % [ncount, str(tagged)],
+			)
 			if inst != null:
 				inst.free()
 

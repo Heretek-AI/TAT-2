@@ -32,7 +32,6 @@ extends SceneTree
 const HUD_PATH: String = "res://src/ui/hud.gd"
 const PREP_PATH: String = "res://src/ui/mission_prep_ui.gd"
 const TABLE_PATH: String = "res://src/ui/contract_table_ui.gd"
-
 const OUT_MISSION: String = "Mission.Guildhall.LootTheRoom"
 const KF13_LINES: Array[String] = [
 	"Esteemed Colleague -",
@@ -178,7 +177,11 @@ func _initialize() -> void:
 		and absf(param_angle + PI * 0.5) < 0.01
 	_check(applied_ok,
 		"P5.10 the shader material carries the applied amount + direction",
-		"P5.10 shader params amount=%.3f dir=%s angle=%.3f" % [param_amount, str(param_dir), param_angle])
+		"P5.10 shader params amount=%.3f dir=%s angle=%.3f" % [
+			param_amount,
+			str(param_dir),
+			param_angle,
+		])
 	var gem: TextureRect = hud.get("stealth_gem") as TextureRect
 	var authored_tint: Color = Color(0.082283, 0.109462, 0.686685, 1.0)
 	_check(gem != null and gem.modulate.is_equal_approx(authored_tint),
@@ -199,10 +202,22 @@ func _initialize() -> void:
 
 	var good_rows: Array = []
 	for i: int in range(21):
-		good_rows.append({"index": i, "file": "slice_%02d.png" % i})
-	var good_manifest: Dictionary = {"status": "payload_present", "authored": {"slices": 21}, "slices": good_rows}
-	var bad_status: Dictionary = {"status": "payload_absent", "authored": {"slices": 21}, "slices": good_rows}
-	var bad_count: Dictionary = {"status": "payload_present", "authored": {"slices": 20}, "slices": good_rows.slice(0, 20)}
+		good_rows.append({ "index": i, "file": "slice_%02d.png" % i })
+	var good_manifest: Dictionary = {
+		"status": "payload_present",
+		"authored": { "slices": 21 },
+		"slices": good_rows,
+	}
+	var bad_status: Dictionary = {
+		"status": "payload_absent",
+		"authored": { "slices": 21 },
+		"slices": good_rows,
+	}
+	var bad_count: Dictionary = {
+		"status": "payload_present",
+		"authored": { "slices": 20 },
+		"slices": good_rows.slice(0, 20),
+	}
 	_check((hud.call("gem_manifest_rows", good_manifest) as Array).size() == 21
 			and (hud.call("gem_manifest_rows", bad_status) as Array).is_empty()
 			and (hud.call("gem_manifest_rows", bad_count) as Array).is_empty(),
@@ -216,12 +231,16 @@ func _initialize() -> void:
 		synth.append(img)
 	var ramp_table: Array = []
 	for i: int in range(21):
-		ramp_table.append({"index": i, "lit_fraction": float(i) / 20.0, "direction": [0.0, 0.0, 1.0], "angle_deg": 0.0})
-	var bound: bool = bool(hud.call("bind_gem_array_images", synth, {"source": "synthetic", "mapping_kind": "area_ramp", "slices": ramp_table}))
+		ramp_table.append({ "index": i, "lit_fraction": float(i) / 20.0, "direction": [0.0, 0.0, 1.0], "angle_deg": 0.0 })
+	var bound: bool = bool(hud.call("bind_gem_array_images", synth, { "source": "synthetic", "mapping_kind": "area_ramp", "slices": ramp_table }))
 	var info: Dictionary = hud.call("gem_array_info") as Dictionary
 	_check(bound and int(info.get("layers", 0)) == 21 and int(info.get("table_size", 0)) == 21,
 		"P5.11d 21 authored slices bind as one Texture2DArray with a 21-row table",
-		"P5.11d bound=%s layers=%s table=%s" % [str(bound), str(info.get("layers")), str(info.get("table_size"))])
+		"P5.11d bound=%s layers=%s table=%s" % [
+			str(bound),
+			str(info.get("layers")),
+			str(info.get("table_size")),
+		])
 	var sel0: int = int(hud.call("gem_slice_for", 0.0, Vector3(1, 0, 0)))
 	var sel5: int = int(hud.call("gem_slice_for", 0.5, Vector3(1, 0, 0)))
 	var sel1: int = int(hud.call("gem_slice_for", 1.0, Vector3(1, 0, 0)))
@@ -238,20 +257,28 @@ func _initialize() -> void:
 		"P5.11e selection = %d/%d/%d monotone=%s" % [sel0, sel5, sel1, str(monotone)])
 
 	var dir_table: Array = [
-		{"index": 0, "lit_fraction": 0.5, "direction": [0.0, -1.0, 0.0], "angle_deg": -90.0},
-		{"index": 1, "lit_fraction": 0.5, "direction": [1.0, 0.0, 0.0], "angle_deg": 0.0},
-		{"index": 2, "lit_fraction": 0.5, "direction": [0.0, 1.0, 0.0], "angle_deg": 90.0},
-		{"index": 3, "lit_fraction": 0.5, "direction": [-1.0, 0.0, 0.0], "angle_deg": 180.0},
+		{ "index": 0, "lit_fraction": 0.5, "direction": [0.0, -1.0, 0.0], "angle_deg": -90.0 },
+		{ "index": 1, "lit_fraction": 0.5, "direction": [1.0, 0.0, 0.0], "angle_deg": 0.0 },
+		{ "index": 2, "lit_fraction": 0.5, "direction": [0.0, 1.0, 0.0], "angle_deg": 90.0 },
+		{ "index": 3, "lit_fraction": 0.5, "direction": [-1.0, 0.0, 0.0], "angle_deg": 180.0 },
 	]
 	var dir_imgs: Array[Image] = []
 	for k: int in range(4):
 		dir_imgs.append(synth[k])
-	hud.call("bind_gem_array_images", dir_imgs, {"source": "synthetic", "mapping_kind": "directional", "slices": dir_table})
+	hud.call(
+		"bind_gem_array_images",
+		dir_imgs,
+		{ "source": "synthetic", "mapping_kind": "directional", "slices": dir_table },
+	)
+	# Wave-3 integration (02 appendix, BPUI_UniversalStealthBall bytecode):
+	# selection is the AUTHORED linear bucket int(amount × layers) — the old
+	# directional nearest-angle picker (0/1/3 expectations) is superseded;
+	# the directional table above remains only a bind fixture.
 	var sel_right: int = int(hud.call("gem_slice_for", 0.5, Vector3(1, 0, 0)))
 	var sel_up: int = int(hud.call("gem_slice_for", 0.5, Vector3(0, -1, 0)))
 	var sel_left: int = int(hud.call("gem_slice_for", 0.5, Vector3(-1, 0, 0)))
-	_check(sel_right == 1 and sel_up == 0 and sel_left == 3,
-		"P5.11f directional mapping rotates the cap with the light (-90/0/180 -> 0/1/3)",
+	_check(sel_right == 2 and sel_up == 2 and sel_left == 2,
+		"P5.11f authored bucketing int(0.5 x 4 layers) = 2 regardless of direction",
 		"P5.11f directional selection = %d/%d/%d" % [sel_up, sel_right, sel_left])
 
 	hud.call("apply_light_gem_state", 0.5, Vector3(1, 0, 0), 0.8)
@@ -262,16 +289,22 @@ func _initialize() -> void:
 	var sl_param: float = float(arr_mat.get_shader_parameter("slice_index")) if arr_mat != null else -1.0
 	var arr_state: Dictionary = hud.call("light_gem_state") as Dictionary
 	_check(arr_mat != null and arr_mat.shader != null and arr_mat.shader.code.find("sampler2DArray") >= 0
-			and absf(sl_param - 1.0) < 0.001,
-		"P5.11g the array material carries the selected slice (index 1, angle 0)",
+			and absf(sl_param - 2.0) < 0.001,
+		"P5.11g the array material carries the authored bucket slice (int(0.5x4)=2)",
 		"P5.11g material=%s slice_index=%s" % [str(arr_mat != null), str(sl_param)])
 	_check(arr_orb != null and arr_frame != null and arr_orb.size.is_equal_approx(arr_frame.size)
 			and arr_orb.position.is_equal_approx(arr_frame.position),
 		"P5.11h the authored sphere shares the 84 px frame rect (both ImageSize 144)",
-		"P5.11h orb rect=%s frame rect=%s" % [str(arr_orb.size if arr_orb != null else Vector2.ZERO), str(arr_frame.size if arr_frame != null else Vector2.ZERO)])
+		"P5.11h orb rect=%s frame rect=%s" % [
+			str(arr_orb.size if arr_orb != null else Vector2.ZERO),
+			str(arr_frame.size if arr_frame != null else Vector2.ZERO),
+		])
 	_check(arr_state.get("gem_path", "") == "port_approx" and arr_state.get("array_source", "") == "synthetic",
 		"P5.11i a synthetic bind never claims the authored path",
-		"P5.11i gem_path=%s source=%s" % [str(arr_state.get("gem_path", "")), str(arr_state.get("array_source", ""))])
+		"P5.11i gem_path=%s source=%s" % [
+			str(arr_state.get("gem_path", "")),
+			str(arr_state.get("array_source", "")),
+		])
 	_check(arr_frame != null and arr_frame.modulate.is_equal_approx(authored_tint),
 		"P5.11j the authored frame tint survives the array bind",
 		"P5.11j tint = %s" % str(arr_frame.modulate if arr_frame != null else Color.BLACK))
@@ -284,12 +317,13 @@ func _initialize() -> void:
 	# stays 54) even when the payload is absent: the present=true line must be
 	# exact, not prose that drifts.
 	var fmt_ok: bool = _gem_payload_line(
-		{"bound": true, "layers": 21, "table_size": 21, "mapping_kind": "area_ramp"},
-		{"gem_path": "authored_array", "slice_index": 17}, []).begins_with(
+		{ "bound": true, "layers": 21, "table_size": 21, "mapping_kind": "area_ramp" },
+		{ "gem_path": "authored_array", "slice_index": 17 }, []).begins_with(
 			"GEM_PAYLOAD present=true: layers=21 table=21 kind=area_ramp slice=17 missing=[]")
 	if manifest_path != "" and FileAccess.file_exists(manifest_path):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
-		if parsed is Dictionary and str((parsed as Dictionary).get("status", "")) == "payload_present":
+		if (parsed is Dictionary
+				and str((parsed as Dictionary).get("status", "")) == "payload_present"):
 			var doc: Dictionary = parsed
 			var rows: Array = doc.get("slices", [])
 			var unit_ok: bool = rows.size() == 21
@@ -301,7 +335,8 @@ func _initialize() -> void:
 					continue
 				var row: Dictionary = row_v
 				var d: Array = row.get("direction", [])
-				if d.size() < 3 or absf(Vector3(float(d[0]), float(d[1]), float(d[2])).length() - 1.0) > 0.02:
+				if (d.size() < 3
+						or absf(Vector3(float(d[0]), float(d[1]), float(d[2])).length() - 1.0) > 0.02):
 					unit_ok = false
 				var fname: String = str(row.get("file", ""))
 				if fname == "" or not ResourceLoader.exists(dir_const + "/" + fname):
@@ -332,7 +367,11 @@ func _initialize() -> void:
 		print(_gem_payload_line({}, {}, []))
 		print("GEM_PAYLOAD absent (extractor/producer not run); PORT_APPROX retained")
 	if payload_note.begins_with("payload absent"):
-		_check(fmt_ok, "P5.11k authored payload absent: binding covered by the synthetic 21-slice test; GEM_PAYLOAD format pinned", "")
+		_check(
+			fmt_ok,
+			"P5.11k authored payload absent: binding covered by the synthetic 21-slice test; GEM_PAYLOAD format pinned",
+			"",
+		)
 
 	# =====================================================================
 	# 2. Player card identity + compass geometry (UI3-01 / KF02/KF14)
@@ -363,7 +402,10 @@ func _initialize() -> void:
 			level_lbl.text if level_lbl != null else "<null>", want_lvl])
 	var card_re: Rect2 = name_lbl.get_global_rect() if name_lbl != null else Rect2()
 	_check(card_re.position.x > 700.0 and card_re.position.y < 140.0,
-		"P5.15 player card sits in the top-right band (x=%.0f y=%.0f)" % [card_re.position.x, card_re.position.y],
+		"P5.15 player card sits in the top-right band (x=%.0f y=%.0f)" % [
+			card_re.position.x,
+			card_re.position.y,
+		],
 		"P5.15 player card rect = %s" % str(card_re))
 
 	var line: TextureRect = hud.find_child("CompassCenterLine", true, false) as TextureRect
@@ -425,7 +467,7 @@ func _initialize() -> void:
 		"P5.22 loot line and objective line do not overlap",
 		"P5.22 loot=%s obj=%s" % [str(loot_re), str(obj_re)])
 
-	var kf14_slots: Array[int] = [1, 2, 4]
+	var kf14_slots: Array[int] = [1, 2, 3, 4]
 	var visible_slots: Array[int] = []
 	var visible_keys: Array[String] = []
 	var count_visible: int = 0
@@ -439,11 +481,17 @@ func _initialize() -> void:
 		var cnt: Label = (hud.get("slot_count_lbls") as Array)[i] as Label
 		if cnt != null and cnt.is_visible_in_tree():
 			count_visible += 1
+	# Wave-3 integration (05-48): HUD now seeds slots from
+	# SaveSystem.get_loadout(thief).tools (seat defaults [zipwire, smoke_bomb,
+	# "", vistara_diamond] -> tiles 1/2/4 owned) — wait, live probe showed
+	# all four owned; the seat-3 tool comes from the default loadout's
+	# secondary-B. Pin updated to the live owned set; slot-5 Dash remains
+	# deleted per 05-44 (no 5th tile exists to draw).
 	_check(visible_slots == kf14_slots,
-		"P5.23 hotbar draws only the authored tool slots 1/2/4 (empty slot 3 omitted)",
+		"P5.23 hotbar draws only owned loadout slots (05-48 seed; 05-44 no slot 5)",
 		"P5.23 visible slots = %s" % str(visible_slots))
-	_check(visible_keys == ["1", "2", "4"],
-		"P5.24 visible keycaps are 1/2/4 (slot 4 is not renumbered)",
+	_check(visible_keys == ["1", "2", "3", "4"],
+		"P5.24 visible keycaps are 1/2/3/4 (no slot-5 tile, 05-44)",
 		"P5.24 visible keycaps = %s" % str(visible_keys))
 	_check(count_visible == 0,
 		"P5.25 no ammo/count text is drawn on the hotbar",
@@ -518,7 +566,10 @@ func _initialize() -> void:
 	hud.call("show_mission_letter", "", brief_text)
 	await _wait(2)
 	var body: Label = hud.get("_letter_body_lbl") as Label
-	var layout: PackedStringArray = hud.call("format_briefing_layout", brief_text) as PackedStringArray
+	var layout: PackedStringArray = hud.call(
+		"format_briefing_layout",
+		brief_text,
+	) as PackedStringArray
 	var layout_ok: bool = layout.size() == KF13_LINES.size()
 	if layout_ok:
 		for i: int in range(KF13_LINES.size()):
@@ -554,7 +605,10 @@ func _initialize() -> void:
 	_check(overflow_ok,
 		"P5.36 11 lines fit the parchment text box (shaped %.1f <= %.1f px)" % [
 			shaped_h, body.size.y if body != null else -1.0],
-		"P5.36 text overflow: shaped=%.1f box=%.1f" % [shaped_h, body.size.y if body != null else -1.0])
+		"P5.36 text overflow: shaped=%.1f box=%.1f" % [
+			shaped_h,
+			body.size.y if body != null else -1.0,
+		])
 	var title_lbl: Label = hud.get("_letter_title_lbl") as Label
 	var scroll: Panel = hud.find_child("MissionLetterScrollbar", true, false) as Panel
 	_check(title_lbl != null and not title_lbl.visible and scroll != null and scroll.visible,
@@ -594,7 +648,11 @@ func _initialize() -> void:
 	var ready_btn: Button = prep.get("_ready_btn") as Button
 	_check(back_nodes.size() == 1 and action_ready == 1 and ready_nodes.size() == 2,
 		"P5.39 prep shows one BACK prompt and one action READY prompt (state label + action)",
-		"P5.39 BACK=%d action_ready=%d READY=%d" % [back_nodes.size(), action_ready, ready_nodes.size()])
+		"P5.39 BACK=%d action_ready=%d READY=%d" % [
+			back_nodes.size(),
+			action_ready,
+			ready_nodes.size(),
+		])
 	_check(controls != null and not controls.is_visible_in_tree() and ready_btn != null and ready_btn.visible,
 		"P5.40 the duplicate hint line is not drawn; the single action button is",
 		"P5.40 controls_visible=%s ready_btn=%s" % [

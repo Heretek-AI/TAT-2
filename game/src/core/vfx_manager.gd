@@ -554,6 +554,21 @@ static func set_niagara_system_active(system: String, on: bool) -> int:
 	return int(culler.call("set_system_active", system, on))
 
 
+## 03-08: per-instance switch — only chunks authored under [param source_actor]
+## flip; other instances sharing the system name are untouched.
+static func set_niagara_system_active_for_actor(
+	system: String,
+	source_actor: String,
+	on: bool,
+) -> int:
+	var culler: Node3D = niagara_culler()
+	if culler == null or system.strip_edges() == "" or source_actor.strip_edges() == "":
+		return 0
+	if not culler.has_method("set_system_active_for_actor"):
+		return set_niagara_system_active(system, on)
+	return int(culler.call("set_system_active_for_actor", system, source_actor, on))
+
+
 ## Whether [param system] is switched on (true when no culler is registered:
 ## authored-on is the fail-open default, matching the culler itself).
 static func niagara_system_active(system: String) -> bool:

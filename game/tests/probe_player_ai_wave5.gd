@@ -83,9 +83,15 @@ func _run() -> void:
 	quit(0 if fails == 0 else 1)
 
 
-# H-M12: dash slot 5 is IA_Ability07 = key Five (authored keyboard-only).
+# H-M12 (Wave-3 integration, 05-44): authored Dash is a SecondaryTool seat
+# (DT_GearMetadata Dash.ToolLoadoutSlotCategory=SecondaryTool) — the port's
+# permanent slot-5 equip is deleted. tool_5 (IA_Ability07) stays registered
+# as an input action but must NOT equip dash; dash equips via its seat.
 func _run_m12(player: CharacterBody3D) -> void:
-	_check(InputMap.has_action("tool_5"), "M12 tool_5 binding registered")
+	_check(
+		InputMap.has_action("tool_5"),
+		"M12 tool_5 binding registered (action retained, equip path deleted per 05-44)",
+	)
 	var bound_five: bool = false
 	if InputMap.has_action("tool_5"):
 		for ev: InputEvent in InputMap.action_get_events("tool_5"):
@@ -94,10 +100,14 @@ func _run_m12(player: CharacterBody3D) -> void:
 	_check(bound_five, "M12 tool_5 bound to Five (authored IA_Ability07)")
 	var Glyphs: GDScript = load("res://src/ui/input_glyphs.gd") as GDScript
 	_check(str(Glyphs.call("bracket", "tool_5")) == "[5]", "M12 tool_5 glyph is [5]")
-	# Slot-5 key equips dash through the real input path.
+	# Slot-5 key must NOT equip dash anymore (05-44 seat contract).
 	player.call("equip_tool", "smoke_bomb")
 	player._unhandled_input(_press("tool_5"))
-	_check(str(player.get("equipped_tool")) == "dash", "M12 slot-5 key equips dash")
+	_check(str(player.get("equipped_tool")) != "dash", "M12 slot-5 key does NOT equip dash (05-44)")
+	# Dash occupies a Secondary seat when rostered: equip directly, reticle
+	# and viewmodel follow the seat, primary fires the burst.
+	player.call("equip_tool", "dash")
+	_check(str(player.get("equipped_tool")) == "dash", "M12 dash equips via secondary seat (05-44)")
 	# Dash has its own reticle, never the TAKEDOWN fallback.
 	var rs: Dictionary = player.call("get_active_reticle_state") as Dictionary
 	var hints: Array = rs.get("hints", []) as Array
@@ -117,7 +127,7 @@ func _run_m12(player: CharacterBody3D) -> void:
 		_check(tool_root.get_child_count() == 0, "M12 dash builds no fallback mesh")
 	else:
 		_check(true, "M12 dash builds no fallback mesh (no tool root headless)")
-	# Dash is reachable end to end: slot 5 -> LMB primary -> burst.
+	# Dash is reachable end to end: secondary seat -> LMB primary -> burst.
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
 	player.set("dodge_cooldown", 0.0)
@@ -332,12 +342,20 @@ func _run_m15() -> void:
 		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 103, t0 + 20)) == "standby",
 		"M15 third downed witness stands by",
 	)
-	# A prune long after the 0.5 s grace must NOT reopen the body.
-	Roles.call("prune", t0 + 5000)
-	_check(int(Roles.call("claim_count", body_event)) == 2, "M15 prune keeps downed-body claims")
+	# 06-08 (Depth-1 closure): the downed-body prune exemption was invented
+	# (no authored source); reaction_roles.gd prunes expired claims AND
+	# remembers the event in _seen_events (stamp = last claim + grace +
+	# 1000 = t0+20+500+1000 = t0+1520; event expiry is strict > opened +
+	# grace + 1000 = t0+1500). A prune at t0+1501 erases the event but keeps
+	# the seen marker, so the BODY stays closed to late witnesses (06-07).
+	Roles.call("prune", t0 + 1501)
 	_check(
-		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 104, t0 + 5000)) == "standby",
-		"M15 late guard still stands by after prune",
+		int(Roles.call("claim_count", body_event)) == 0,
+		"M15 prune expires downed-body claims (06-08: exemption invented)",
+	)
+	_check(
+		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 104, t0 + 1501)) == "standby",
+		"M15 late guard still stands by after prune (seen-set, 06-07)",
 	)
 	# Transient sounds still expire: a fresh event reopens after prune.
 	var snd_event: int = int(Roles.call("next_event_id"))

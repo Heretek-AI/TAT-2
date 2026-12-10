@@ -710,6 +710,7 @@ def build_guard_ai() -> dict:
     # now lives where the other guard data ships and the duplicate file is
     # deleted. build_state_speeds() stays as the single derivation.
     _ss = build_state_speeds()
+    _surface_loudness: dict = build_surface_loudness()
     return {
         "state_speeds": _ss,
         "sight_radius_m": fresh["sight_radius_m"],
@@ -727,7 +728,16 @@ def build_guard_ai() -> dict:
         "capsule_half_height_m": cm(
             float(req(guard_caps, "CapsuleHalfHeight", "Guard capsule"))
         ),
-        "surface_loudness": build_surface_loudness(),
+        "surface_loudness": _surface_loudness,
+        # Wave-3 integration: walkable-surface census emit (Lead07 flag).
+        # Counts derive from the same fail-closed builder (22 rows asserted);
+        # silent = multiplier 0.0, hard = 1.5, medium = 1.0.
+        "surface_loudness_census": {
+            "rows": len(_surface_loudness),
+            "silent": sum(1 for v in _surface_loudness.values() if v == 0.0),
+            "hard": sum(1 for v in _surface_loudness.values() if v == 1.5),
+            "medium": sum(1 for v in _surface_loudness.values() if v == 1.0),
+        },
         "escalation_tables": {"guardbase": guard_tbl, "bouncer": bouncer_tbl},
         "sources": {
             "sight": "extracted/json/AI/Controllers/AIC_GuardBase.json (TATAISenseConfig_Sight Fresh: 2000/40deg)",

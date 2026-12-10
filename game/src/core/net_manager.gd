@@ -27,6 +27,11 @@ signal world_event_received(kind: String, target_name: String, from_peer: int)
 ## Validated world event for local gameplay listeners. `target` is resolved in
 ## this peer's own scene tree; `from_peer` is the originating player.
 signal world_event_applied(kind: String, target: Node, from_peer: int)
+## 07-02 swing-side carriage: host-derived approach side of the most recent
+## world_event_applied (true = sender on the target's front side, -basis.z).
+## Read synchronously by listeners inside the signal handler (single-threaded
+## dispatch makes the pairing exact); kept off the signal itself so existing
+## 3-arg listeners/fixtures stay valid.
 ## RE-N-11: a validated client run-outcome request, emitted on the host only.
 signal run_requested(outcome: String, from_peer: int)
 ## RE-N-11: the host's banked payout record, emitted on every client. Clients
@@ -45,7 +50,6 @@ const REMOTE_GLB_CANDIDATES: Array[String] = [
 	"res://assets/models/SK_ThiefNisha_Dyn__Body_NoPostProcABP.glb",
 	"res://assets/models/SK_ThiefCotter__Body.glb",
 ]
-
 ## Closed allowlist: the transport never resolves a gameplay method from an
 ## arbitrary string. Listeners decide what each validated kind means.
 const ALLOWED_WORLD_EVENT_KINDS: Array[String] = ["interact", "collect", "open", "close", "trigger"]
@@ -70,9 +74,11 @@ var remote_visuals: Dictionary = {} # peer_id -> Node3D
 ## Peer position from its last validated player-state packet, and the source of
 ## truth for the host's world-event range check. Never used for gameplay.
 var _last_known_pos: Dictionary = {} # peer_id -> Vector3
-var _last_broadcast_msec: int = -100000
+var _last_broadcast_msec: int = -100_000
 var _last_remote_state_msec: Dictionary = {} # peer_id -> int msec
 var _last_world_event_msec: Dictionary = {} # peer_id -> int msec
+## 07-02: approach side of the last applied world event (see signal note).
+var last_world_event_front_side: bool = false
 ## RE-N-11: per-sender run-request gate (one request per second per peer).
 var _last_run_request_msec: Dictionary = {} # peer_id -> int msec
 ## Test/embedding seam: 0 uses the live MultiplayerAPI. A positive id lets a
@@ -150,7 +156,7 @@ func disconnect_net() -> void:
 	_last_known_pos.clear()
 	_last_world_event_msec.clear()
 	_last_run_request_msec.clear()
-	_last_broadcast_msec = -100000
+	_last_broadcast_msec = -100_000
 	if peer != null:
 		peer.close()
 		peer = null
@@ -238,9 +244,15 @@ func request_world_event(kind: String, target_name: String) -> void:
 
 
 ## Server→all validated broadcast. Clients resolve the same target locally and
-## emit world_event_applied exactly once; the RPC carries strings only.
+## emit world_event_applied exactly once; the RPC carries strings + the
+## host-derived approach side (07-02: front_side, swung doors only).
 @rpc("authority", "reliable")
-func apply_world_event(kind: String, target_name: String, from_peer: int) -> void:
+func apply_world_event(
+	kind: String,
+	target_name: String,
+	from_peer: int,
+	front_side: bool = false,
+) -> void:
 	# A local direct call has no remote sender; only peer 1's RPC is authority.
 	if multiplayer.get_remote_sender_id() <= 0:
 		return
@@ -249,7 +261,7 @@ func apply_world_event(kind: String, target_name: String, from_peer: int) -> voi
 	var target: Node = _resolve_world_event_target(target_name)
 	if target == null:
 		return
-	_emit_world_event_applied(kind, target, from_peer)
+	_emit_world_event_applied(kind, target, from_peer, front_side)
 
 
 ## RE-N-11: client→server run-outcome request. Mirrors request_world_event: a
@@ -293,7 +305,7 @@ func _host_accept_run_request(outcome: String, sender: int) -> bool:
 		run_resolved_reject_count += 1
 		return false
 	var now: int = Time.get_ticks_msec()
-	if now - int(_last_run_request_msec.get(sender, -100000)) < RUN_OUTCOME_COOLDOWN_MSEC:
+	if now - int(_last_run_request_msec.get(sender, -100_000)) < RUN_OUTCOME_COOLDOWN_MSEC:
 		run_resolved_reject_count += 1
 		return false
 	_last_run_request_msec[sender] = now
@@ -345,7 +357,7 @@ func sync_player_state(pos: Vector3, yaw: float, crouching: bool, thief_id: Stri
 	if sender <= 0:
 		return
 	var now: int = Time.get_ticks_msec()
-	var last: int = int(_last_remote_state_msec.get(sender, -100000))
+	var last: int = int(_last_remote_state_msec.get(sender, -100_000))
 	if now - last < PLAYER_STATE_MIN_INTERVAL_MSEC:
 		return
 	_last_remote_state_msec[sender] = now
@@ -377,7 +389,9 @@ func _get_mission_root() -> Node:
 func _valid_player_state(pos: Vector3, yaw: float) -> bool:
 	if not pos.is_finite() or not is_finite(yaw):
 		return false
-	if absf(pos.x) > MAX_SYNC_POS_ABS or absf(pos.y) > MAX_SYNC_POS_ABS or absf(pos.z) > MAX_SYNC_POS_ABS:
+	if (absf(pos.x) > MAX_SYNC_POS_ABS
+			or absf(pos.y) > MAX_SYNC_POS_ABS
+			or absf(pos.z) > MAX_SYNC_POS_ABS):
 		return false
 	return true
 
@@ -445,7 +459,7 @@ func _validate_world_event(kind: String, target_name: String, sender: int) -> No
 	if not _is_safe_token(target_name, MAX_TARGET_NAME_LEN, true):
 		return null
 	var now: int = Time.get_ticks_msec()
-	if now - int(_last_world_event_msec.get(sender, -100000)) < WORLD_EVENT_COOLDOWN_MSEC:
+	if now - int(_last_world_event_msec.get(sender, -100_000)) < WORLD_EVENT_COOLDOWN_MSEC:
 		return null
 	var sender_pos_v: Variant = _sender_position(sender)
 	if not (sender_pos_v is Vector3):
@@ -467,14 +481,39 @@ func _host_accept_world_event(kind: String, target_name: String, sender: int) ->
 		return false
 	_last_world_event_msec[sender] = Time.get_ticks_msec()
 	world_event_accept_count += 1
-	_emit_world_event_applied(kind, target, sender)
-	apply_world_event.rpc(kind, target_name, sender)
+	# 07-02: the host derives the approach side from the validated sender
+	# position (front = -basis.z, TAT.hpp _frontDirection) — the one place
+	# with both positions; clients never compute it from stale local state.
+	var front_side: bool = _sender_front_side(target, sender)
+	_emit_world_event_applied(kind, target, sender, front_side)
+	apply_world_event.rpc(kind, target_name, sender, front_side)
 	return true
 
 
-func _emit_world_event_applied(kind: String, target: Node, from_peer: int) -> void:
+## 07-02: true when the sender stands on the target's front side. Unknown
+## sender position / degenerate basis -> false (legacy +90 back pin).
+func _sender_front_side(target: Node, sender: int) -> bool:
+	if not (target is Node3D):
+		return false
+	var sender_pos_v: Variant = _sender_position(sender)
+	if not (sender_pos_v is Vector3):
+		return false
+	var front: Vector3 = -(target as Node3D).global_transform.basis.z
+	if front.length_squared() < 1e-8:
+		return false
+	var offset: Vector3 = (sender_pos_v as Vector3) - (target as Node3D).global_position
+	return offset.dot(front) >= 0.0
+
+
+func _emit_world_event_applied(
+	kind: String,
+	target: Node,
+	from_peer: int,
+	front_side: bool = false,
+) -> void:
 	if target == null or not is_instance_valid(target):
 		return
+	last_world_event_front_side = front_side
 	world_event_received.emit(kind, String(target.name), from_peer)
 	world_event_applied.emit(kind, target, from_peer)
 
@@ -506,7 +545,13 @@ func _ensure_remote_visual(peer_id: int, thief_id: String) -> Node3D:
 	# More than two live entries means unexpected third peers — loud, not
 	# silent, but still served so gameplay never nulls on a stray connect.
 	if remote_visuals.size() >= 2:
-		push_warning("[net_manager] unexpected remote visual count=", remote_visuals.size() + 1, " for peer ", peer_id, " (2-player session; check for stray connects)")
+		push_warning(
+			"[net_manager] unexpected remote visual count=",
+			remote_visuals.size() + 1,
+			" for peer ",
+			peer_id,
+			" (2-player session; check for stray connects)",
+		)
 	var root: Node = _get_mission_root()
 	var visual: Node3D = Node3D.new()
 	visual.name = "RemotePeer_%d" % peer_id

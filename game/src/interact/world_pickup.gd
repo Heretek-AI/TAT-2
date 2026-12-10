@@ -9,31 +9,41 @@ extends Area3D
 ##   ammo      -> refill every tool charge key to its documented max, plus
 ##                +1 bottle (the authored per-pickup rate; #116)
 ##   health    -> restore 0.33 x max HP (authored GE_HealthPickup 0.33 x
-##                HealthMax; InteractDuration 1.0 s is the real extracted
-##                BP_Health_Pickup value; the hold-to-use timing itself is
-##                instant here like the other pickups)
+##                HealthMax; 1.0 s hold via get_interact_hold_seconds(),
+##                authored BP_Health_Pickup InteractDuration 1.0, 07-73)
 
-enum Kind { THROWABLE, AMMO, HEALTH }
+enum Kind {
+	THROWABLE,
+	AMMO,
+	HEALTH,
+}
 
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-
+const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 ## Distance at which pickup meshes are culled (matches TINY_PROP policy).
 const VISIBILITY_RANGE_END_M: float = 45.0
-
-## Documented approximation: cooked graphs carry no refill amounts, so ammo
-## restores every tool charge key to its extracted/initial max (see
-## thief_character.gd SLITHERSAP_CHARGES/SMOKE_CHARGES and the infinite
-## fairy display value). Bottles are excluded: bottles are map pickups
-## granting +1 each (THROWABLE path), and the authored throwable slot
-## carries MaxAmmo 1 (BP_Tool_Throwable_Distraction_Base.json) while the
-## cooked ammo-refill graph serializes no bottle amount — so the cache
-## grants one bottle per interact (#116), never an invented stockpile.
+## PORT_DECISION (07-74): cooked graphs carry no refill amounts
+## (BP_AmmoRefill_Pickup amounts unserialized), so ammo restores every tool
+## charge key to its authored maximum (thief_character.gd SLITHERSAP_CHARGES
+## :614 = 4, SMOKE_CHARGES :617 = 1, GRAPPLE_MAX_CHARGES :183 = 4).
+## "pickpocket_fairy" is NOT a charge: thief PICKPOCKET_INFINITE_DISPLAY
+## (:621) = 999 is a display sentinel that is never consumed, so the refill
+## loop skips it (it was previously written as a real 999 charge).
+## Bottles are excluded: bottles are map pickups granting +1 each
+## (THROWABLE path), and the authored throwable slot carries MaxAmmo 1
+## (BP_Tool_Throwable_Distraction_Base.json) while the cooked ammo-refill
+## graph serializes no bottle amount — so the cache grants one bottle per
+## interact (#116), never an invented stockpile. The bottle has no authored
+## charge maximum in the thief (init 0), so no bottle cap is invented here.
 const AMMO_REFILL_MAX: Dictionary = {
 	"slithersap": 4,
 	"smoke_bomb": 1,
-	"pickpocket_fairy": 999,
 	"grapple": 4,
 }
+## Authored tool maxima for the full-refusal check (thief consts above).
+const AMMO_FULL_SLITHERSAP: int = 4
+const AMMO_FULL_SMOKE: int = 1
+const AMMO_FULL_GRAPPLE: int = 4
 ## Authored per-pickup bottle rate applied by the ammo cache (#116): one
 ## bottle per interact, matching the THROWABLE +1 grant.
 const AMMO_BOTTLE_GRANT: int = 1
@@ -47,24 +57,6 @@ var collected: bool = false
 ## case (not carryable, or an actor without the method, e.g. suite 48's
 ## P1MockActor) keeps the +1 bottle fallback below byte-identical.
 var carryable: bool = false
-
-
-static func kind_name(k: int) -> String:
-	match k:
-		Kind.THROWABLE:
-			return "throwable"
-		Kind.AMMO:
-			return "ammo"
-		Kind.HEALTH:
-			return "health"
-	return "unknown"
-
-
-## Must be called before add_child (visuals are built in _ready).
-func setup(p_kind: int, p_mesh_path: String) -> void:
-	kind = p_kind
-	mesh_res_path = p_mesh_path
-	carryable = (p_kind == Kind.THROWABLE)
 
 
 func _ready() -> void:
@@ -88,6 +80,24 @@ func _ready() -> void:
 	visual.name = "Visual"
 	add_child(visual)
 	_attach_mesh(visual)
+
+
+static func kind_name(k: int) -> String:
+	match k:
+		Kind.THROWABLE:
+			return "throwable"
+		Kind.AMMO:
+			return "ammo"
+		Kind.HEALTH:
+			return "health"
+	return "unknown"
+
+
+## Must be called before add_child (visuals are built in _ready).
+func setup(p_kind: int, p_mesh_path: String) -> void:
+	kind = p_kind
+	mesh_res_path = p_mesh_path
+	carryable = (p_kind == Kind.THROWABLE)
 
 
 func _attach_mesh(visual: Node3D) -> void:
@@ -142,6 +152,17 @@ func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", "Take")
 
 
+## 07-73: authored BP_Health_Pickup InteractDuration = 1.0 s hold. The
+## thief's generic hold dispatch (thief_character.gd get_hold_interactable
+## :3974-3981) qualifies any nearest interactable with this method returning
+## > 0.05 s, and the press path (:1548-1556) then fires interact() on release
+## after the held seconds (:1561-1573). 0.0 keeps AMMO/THROWABLE tap-instant:
+## get_hold_interactable returns null and the press falls through to the
+## instant _try_interact() (:1557-1559).
+func get_interact_hold_seconds() -> float:
+	return 1.0 if kind == Kind.HEALTH else 0.0
+
+
 ## Interaction LOS point (W2): grounded pickups can have their origin inside
 ## the prop; +0.4 m is the readable top of a bottle/toolbox/health pack.
 func get_interact_point() -> Vector3:
@@ -169,7 +190,21 @@ func interact(actor: Node) -> void:
 			var ch2: Variant = actor.get("charges")
 			if not (ch2 is Dictionary):
 				return
+			# 07-74 full-refusal: every authored tool charge already at its
+			# maximum -> refuse WITHOUT consuming/freeing the pickup and
+			# toast the authored ST_Interactables.ErrorAmmoFull row
+			# ("Ammo Full"; template sibling ErrorToolAmmoFull "{Tool} Ammo
+			# Full" exists but the all-tools-full case is the generic row).
+			var ch2d: Dictionary = ch2 as Dictionary
+			if int(ch2d.get("slithersap", 0)) >= AMMO_FULL_SLITHERSAP \
+					and int(ch2d.get("smoke_bomb", 0)) >= AMMO_FULL_SMOKE \
+					and int(ch2d.get("grapple", 0)) >= AMMO_FULL_GRAPPLE:
+				_show_ammo_full_toast(actor)
+				return
 			for key in AMMO_REFILL_MAX.keys():
+				# Defense in depth: the fairy sentinel is never a refill.
+				if str(key) == "pickpocket_fairy":
+					continue
 				(ch2 as Dictionary)[key] = int(AMMO_REFILL_MAX[key])
 			# #116: bottles grant the authored +1 per-pickup rate (same as
 			# the THROWABLE path), never an invented stockpile refill.
@@ -188,6 +223,35 @@ func interact(actor: Node) -> void:
 	collected = true
 	set_meta("collected", true)
 	queue_free()
+
+
+## Minimal HUD finder copied from loot_inventory._find_hud: the mission
+## node's `hud` var first, else the "hud" group.
+func _find_hud(actor: Node) -> Node:
+	var tree: SceneTree = null
+	if actor != null and actor.is_inside_tree():
+		tree = actor.get_tree()
+	elif is_inside_tree():
+		tree = get_tree()
+	elif Engine.get_main_loop() is SceneTree:
+		tree = Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return null
+	var mission: Node = tree.get_first_node_in_group("mission")
+	if mission != null:
+		var h_v: Variant = mission.get("hud")
+		if h_v is Node and is_instance_valid(h_v as Node):
+			return h_v as Node
+	return tree.get_first_node_in_group("hud")
+
+
+func _show_ammo_full_toast(actor: Node) -> void:
+	var hud: Node = _find_hud(actor)
+	if hud == null or not hud.has_method("show_toast"):
+		return
+	var text: String = UIStringsScript.st_template(
+		"ST_Interactables", "ErrorAmmoFull", "Ammo Full", {})
+	hud.call("show_toast", text)
 
 
 func set_highlighted(on: bool) -> void:

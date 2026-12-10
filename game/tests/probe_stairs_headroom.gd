@@ -3,9 +3,10 @@ extends SceneTree
 ##
 ## Data-only measurement over the generated Guildhall payloads
 ## (`mesh_collision.json` via authored_collision.gd + tatlevel placements):
-##   * every stair run keeps >= 1.82 m of capsule clearance (authored UE
-##     capsule: CAPSULE_HALF_HEIGHT_M 0.91 -> 1.82 m standing body,
-##     thief_character.gd:42-47) over its walk volume, XZ-inflated by the
+##   * every stair run keeps >= 1.78 m of capsule clearance (authored UE
+##     capsule: CAPSULE_HALF_HEIGHT_M 0.89 -> 1.78 m standing body,
+##     thief_character.gd; Wave-3 integration superseded the 0.91/1.82 pin
+##     per 05-32),
 ##     0.32 m capsule radius;
 ##   * no QueryOnly-authored shape (UE `ECollisionEnabled::QueryOnly`,
 ##     HidingSpot profile) intrudes into that clearance volume on layer 1.
@@ -26,7 +27,7 @@ extends SceneTree
 
 const PERIPHERY := "res://data/generated/levels/Guildhall/Guildhall_PeripheryA.tatlevel.json"
 const POI := "res://data/generated/levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json"
-const CAPSULE_HEIGHT_M := 1.82
+const CAPSULE_HEIGHT_M := 1.78
 const CAPSULE_RADIUS_M := 0.32
 
 var fails: int = 0
@@ -188,7 +189,16 @@ func _run() -> void:
 	var player_src: String = FileAccess.get_file_as_string("res://src/player/thief_character.gd")
 	var pm_idx: int = player_src.find("collision_mask = 1 | 4 | WARD_BLOCKER_LAYER")
 	var player_mask_found: bool = pm_idx >= 0
-	print("STAIR_HEADROOM loader_dedicated_queryonly_layer=", has_qo_layer, " violations=", violations.size(), " recorded=", recorded.size(), " player_mask_literal=", player_mask_found)
+	print(
+		"STAIR_HEADROOM loader_dedicated_queryonly_layer=",
+		has_qo_layer,
+		" violations=",
+		violations.size(),
+		" recorded=",
+		recorded.size(),
+		" player_mask_literal=",
+		player_mask_found,
+	)
 	_check(has_qo_layer, "loader routes QueryOnly shapes to their own layer (#254)")
 	_check(player_mask_found and (32 & (1 | 4 | 16)) == 0,
 		"QueryOnly layer 32 is outside the player mask (1|4|16)")

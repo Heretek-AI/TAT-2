@@ -23,28 +23,21 @@ var thrower: Node = null
 var _impacted: bool = false
 
 
-## Throws a bottle from origin along direction. Returns the bottle node.
-static func throw_from(parent: Node, origin: Vector3, direction: Vector3, p_thrower: Node) -> Node:
-	var Script := load("res://src/interact/thrown_bottle.gd") as GDScript
-	var bottle: RigidBody3D = Script.new()
-	bottle.thrower = p_thrower
-	parent.add_child(bottle)
-	bottle.global_position = origin
-	var dir: Vector3 = direction.normalized() if direction.length() > 0.01 else Vector3.FORWARD
-	bottle.linear_velocity = dir * THROW_SPEED_M_S
-	bottle.angular_velocity = Vector3(6.0, 2.0, 4.0)
-	return bottle
-
-
 func _ready() -> void:
 	collision_layer = 0
-	collision_mask = 1
+	# 1|4|8: world + guard + civilian layers, so body_entered (and the
+	# 05-29 damage seam) actually fires on characters, not only geometry.
+	collision_mask = 1 | 4 | 8
 	contact_monitor = true
 	continuous_cd = true
 	max_contacts_reported = 1
 	mass = 0.4
 	physics_material_override = PhysicsMaterial.new()
-	physics_material_override.bounce = 0.25
+	# 05-28: BP_Throwable_Bottle1 Bounciness=0.0 overrides base 0.1.
+	physics_material_override.bounce = 0.0
+	# 05-28: authored Friction=100.0 (UE Friction=100; Godot clamps
+	# internally as needed).
+	physics_material_override.friction = 100.0
 	var col := CollisionShape3D.new()
 	var sph := SphereShape3D.new()
 	sph.radius = 0.07
@@ -67,8 +60,22 @@ func _ready() -> void:
 	get_tree().create_timer(6.0).timeout.connect(_on_expire)
 
 
-func _on_body_entered(_body: Node) -> void:
-	_impact()
+## Throws a bottle from origin along direction. Returns the bottle node.
+static func throw_from(parent: Node, origin: Vector3, direction: Vector3, p_thrower: Node) -> Node:
+	var Script := load("res://src/interact/thrown_bottle.gd") as GDScript
+	var bottle: RigidBody3D = Script.new()
+	bottle.thrower = p_thrower
+	parent.add_child(bottle)
+	bottle.global_position = origin
+	var dir: Vector3 = direction.normalized() if direction.length() > 0.01 else Vector3.FORWARD
+	bottle.linear_velocity = dir * THROW_SPEED_M_S
+	# 05-28: invented spin Vector3(6,2,4) dropped -- no UE source for it.
+	bottle.angular_velocity = Vector3.ZERO
+	return bottle
+
+
+func _on_body_entered(body: Node) -> void:
+	_impact(body)
 
 
 func _on_expire() -> void:
@@ -80,10 +87,25 @@ func _on_expire() -> void:
 		queue_free()
 
 
-func _impact() -> void:
+func _impact(body: Node = null) -> void:
 	if _impacted:
 		return
 	_impacted = true
+	# 05-29 damage: CT_Prop_Throwables Light row effective 5.0
+	# (BP_Throwable_Bottle1 Damage/DamageAmount curve). Guards/civilians
+	# expose different damage APIs, so probe both, each guarded by
+	# has_method (compile-safe headless):
+	#   - civilian_npc.gd:279  take_damage(amount, _source: String)
+	#   - guard_ai.gd:2547     apply_damage(dmg) (-> take_knockout)
+	# Guards have NO take_damage, so a take_damage-only probe would
+	# silently miss them. Shards/wine decal (Chaos RestCollection
+	# GC_BottleWineB, ImpactDecal M_Puddle_Wine) NOT implemented --
+	# out of scope for this leaf.
+	if body != null and is_instance_valid(body):
+		if body.has_method("take_damage"):
+			body.call("take_damage", 5.0, "thrown_bottle")
+		elif body.has_method("apply_damage"):
+			body.call("apply_damage", 5.0)
 	if thrower != null and is_instance_valid(thrower):
 		NoiseBus.emit_noise(global_position, IMPACT_NOISE_M, thrower, "bottle")
 	else:

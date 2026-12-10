@@ -40,24 +40,40 @@ func _bVA_01_sky() -> void:
 	# T2-01-A: Corrupt Moon Size Clamp [0, 20] deg
 	var d_hi: float = float(wv_scr.call("moon_diameter_deg", 500.0, 0.0))
 	var d_lo: float = float(wv_scr.call("moon_diameter_deg", -5.0, 0.0))
-	h.require(absf(d_hi - 20.0) < 0.001 and absf(d_lo - 0.0) < 0.001 and not is_nan(d_hi) and not is_nan(d_lo), "T2-01-A", "moon_diameter_deg clamped [0,20]: hi=%.2f lo=%.2f" % [d_hi, d_lo])
+	h.require(
+		absf(d_hi - 20.0) < 0.001 and absf(d_lo - 0.0) < 0.001 and not is_nan(d_hi) and not is_nan(d_lo),
+		"T2-01-A",
+		"moon_diameter_deg clamped [0,20]: hi=%.2f lo=%.2f" % [d_hi, d_lo],
+	)
 
 	# T2-01-B: overall_color Never Squared
-	var p_ov: Dictionary = {"sky": {"overall_color": [0.001, 0.001, 0.001]}}
+	var p_ov: Dictionary = { "sky": { "overall_color": [0.001, 0.001, 0.001] } }
 	var hc: Color = wv_scr.call("horizon_color_of", p_ov)
 	var zc: Color = wv_scr.call("zenith_color_of", p_ov)
-	h.require(absf(hc.r - 0.001) < 1e-5 and absf(zc.r - 0.001) < 1e-5, "T2-01-B", "overall_color unmultiplied: h=%s z=%s" % [str(hc), str(zc)])
+	h.require(
+		absf(hc.r - 0.001) < 1e-5 and absf(zc.r - 0.001) < 1e-5,
+		"T2-01-B",
+		"overall_color unmultiplied: h=%s z=%s" % [str(hc), str(zc)],
+	)
 
 	# T2-01-C: moon.visible == false Hides Disc
 	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	var sky_off: Sky = wv_scr.call("make_sky", {"moon": {"visible": false}}, moon) as Sky
+	var sky_off: Sky = wv_scr.call("make_sky", { "moon": { "visible": false } }, moon) as Sky
 	var sm_off: ShaderMaterial = sky_off.sky_material as ShaderMaterial if sky_off != null else null
 	var mv_off: float = float(sm_off.get_shader_parameter("moon_visible")) if sm_off != null else -1.0
-	h.require(absf(mv_off - 0.0) < 0.001, "T2-01-C", "moon.visible=false -> moon_visible=%.1f" % mv_off)
+	h.require(
+		absf(mv_off - 0.0) < 0.001,
+		"T2-01-C",
+		"moon.visible=false -> moon_visible=%.1f" % mv_off,
+	)
 
 	# T2-01-D: Rain Below Threshold (<= 0.05) Returns Null
 	var dummy_p: Node3D = Node3D.new()
-	var rain_off: Variant = wv_scr.call("make_rain", dummy_p, {"rain": {"enabled": true, "intensity": 1e-6}})
+	var rain_off: Variant = wv_scr.call(
+		"make_rain",
+		dummy_p,
+		{ "rain": { "enabled": true, "intensity": 1e-6 } },
+	)
 	h.require(rain_off == null, "T2-01-D", "make_rain intensity 1e-6 returns null")
 	dummy_p.queue_free()
 
@@ -65,7 +81,11 @@ func _bVA_01_sky() -> void:
 	var sky_txt: String = h.read_text("res://src/core/tat_sky.gdshader")
 	var wv_txt: String = h.read_text("res://src/core/weather_visuals.gd")
 	var labelled: bool = sky_txt.find("APPROXIMATE") >= 0 and wv_txt.find("APPROXIMATE") >= 0 and sky_txt.find("volumetric_cloud_tex") < 0
-	h.require(labelled, "T2-01-E", "R3 M_Sky/VolumetricCloud approximations explicitly labelled, zero fabricated cloud textures")
+	h.require(
+		labelled,
+		"T2-01-E",
+		"R3 M_Sky/VolumetricCloud approximations explicitly labelled, zero fabricated cloud textures",
+	)
 
 
 func _bVA_02_lighting() -> void:
@@ -80,32 +100,66 @@ func _bVA_02_lighting() -> void:
 	await h.step_process(1)
 
 	# T2-02-B: Bounded compressive floor (0.01 authored -> 0.01..0.05 energy)
-	var l_floor: Light3D = ll.call("_build_light", {"type": "PointLightComponent", "intensity": 0.01, "radius": 5.0}) as Light3D
+	var l_floor: Light3D = ll.call(
+		"_build_light",
+		{ "type": "PointLightComponent", "intensity": 0.01, "radius": 5.0 },
+	) as Light3D
 	var exp_floor: float = float(ll.call("light_energy_for_intensity", 0.01))
 	h.require(l_floor != null and absf(l_floor.light_energy - exp_floor) < 1e-5 \
 		and l_floor.light_energy >= 0.01 and l_floor.light_energy <= 0.05,
-		"T2-02-B", "light floor 0.01 -> %.5f (mapping %.5f)" % [l_floor.light_energy if l_floor != null else -1.0, exp_floor])
+		"T2-02-B", "light floor 0.01 -> %.5f (mapping %.5f)" % [
+			l_floor.light_energy if l_floor != null else -1.0,
+			exp_floor,
+		])
 
 	# T2-02-C: Smooth shoulder replaces the hard 4.0 ceiling
-	var l_ceil: Light3D = ll.call("_build_light", {"type": "SpotLightComponent", "intensity": 2500.0, "radius": 9.0, "outer_cone": 50.0}) as Light3D
+	var l_ceil: Light3D = ll.call(
+		"_build_light",
+		{ "type": "SpotLightComponent", "intensity": 2500.0, "radius": 9.0, "outer_cone": 50.0 },
+	) as Light3D
 	var exp_ceil: float = float(ll.call("light_energy_for_intensity", 2500.0))
 	h.require(l_ceil != null and absf(l_ceil.light_energy - exp_ceil) < 1e-5 \
 		and l_ceil.light_energy > 3.0 and l_ceil.light_energy < 4.0,
-		"T2-02-C", "light shoulder 2500 -> %.3f (mapping %.3f, no hard clamp)" % [l_ceil.light_energy if l_ceil != null else -1.0, exp_ceil])
+		"T2-02-C", "light shoulder 2500 -> %.3f (mapping %.3f, no hard clamp)" % [
+			l_ceil.light_energy if l_ceil != null else -1.0,
+			exp_ceil,
+		])
 
 	# T2-02-D: No Branch Jump Across 19.9 vs 20.0
-	var l_199: Light3D = ll.call("_build_light", {"type": "PointLightComponent", "intensity": 19.9, "radius": 5.0}) as Light3D
-	var l_200: Light3D = ll.call("_build_light", {"type": "PointLightComponent", "intensity": 20.0, "radius": 5.0}) as Light3D
+	var l_199: Light3D = ll.call(
+		"_build_light",
+		{ "type": "PointLightComponent", "intensity": 19.9, "radius": 5.0 },
+	) as Light3D
+	var l_200: Light3D = ll.call(
+		"_build_light",
+		{ "type": "PointLightComponent", "intensity": 20.0, "radius": 5.0 },
+	) as Light3D
 	var jump_ok: bool = l_199 != null and l_200 != null and absf(l_200.light_energy - l_199.light_energy) / l_200.light_energy < 0.01
-	h.require(jump_ok, "T2-02-D", "continuous 19.9 (%.4f) vs 20.0 (%.4f)" % [l_199.light_energy if l_199 != null else -1.0, l_200.light_energy if l_200 != null else -1.0])
+	h.require(
+		jump_ok,
+		"T2-02-D",
+		"continuous 19.9 (%.4f) vs 20.0 (%.4f)" % [
+			l_199.light_energy if l_199 != null else -1.0,
+			l_200.light_energy if l_200 != null else -1.0,
+		],
+	)
 
 	# T2-02-E: Defensive Light Range Ceiling (200.0 m) & Min (1.0 m)
-	var l_rhi: OmniLight3D = ll.call("_build_light", {"type": "PointLightComponent", "intensity": 15.0, "radius": 999.0}) as OmniLight3D
-	var l_rlo: OmniLight3D = ll.call("_build_light", {"type": "PointLightComponent", "intensity": 15.0, "radius": 0.1}) as OmniLight3D
+	var l_rhi: OmniLight3D = ll.call(
+		"_build_light",
+		{ "type": "PointLightComponent", "intensity": 15.0, "radius": 999.0 },
+	) as OmniLight3D
+	var l_rlo: OmniLight3D = ll.call(
+		"_build_light",
+		{ "type": "PointLightComponent", "intensity": 15.0, "radius": 0.1 },
+	) as OmniLight3D
 	h.require(
 		l_rhi != null and l_rlo != null and absf(l_rhi.omni_range - 200.0) < 0.01 and absf(l_rlo.omni_range - 1.0) < 0.01,
 		"T2-02-E",
-		"light range clamped [1,200]: hi=%.1f lo=%.1f" % [l_rhi.omni_range if l_rhi != null else -1.0, l_rlo.omni_range if l_rlo != null else -1.0]
+		"light range clamped [1,200]: hi=%.1f lo=%.1f" % [
+			l_rhi.omni_range if l_rhi != null else -1.0,
+			l_rlo.omni_range if l_rlo != null else -1.0,
+		]
 	)
 	for ln: Light3D in [l_floor, l_ceil, l_199, l_200, l_rhi, l_rlo]:
 		if ln != null: ln.free()
@@ -121,8 +175,12 @@ func _bVA_03_startscreen() -> void:
 	var p_host: Node3D = Node3D.new()
 	h.root.add_child(p_host)
 	var ctx: Dictionary = {}
-	ll.call("_build_rect_lights", [{"intensity": 0.01, "radius": 4.0}], p_host, null, ctx, 4)
-	h.require(int(ctx.get("rect_light_count", -1)) == 0, "T2-03-A", "rect_light intensity 0.01 allocates 0 lights")
+	ll.call("_build_rect_lights", [{ "intensity": 0.01, "radius": 4.0 }], p_host, null, ctx, 4)
+	h.require(
+		int(ctx.get("rect_light_count", -1)) == 0,
+		"T2-03-A",
+		"rect_light intensity 0.01 allocates 0 lights",
+	)
 	await h.free_node(p_host)
 	await h.free_node(ll)
 
@@ -141,13 +199,19 @@ func _bVA_03_startscreen() -> void:
 	var ll_map: Node = h.new_script_node("res://src/core/level_loader.gd")
 	h.root.add_child(ll_map)
 	await h.step_process(1)
-	var authored_dir: Light3D = ll_map.call("_build_light", {"type": "DirectionalLightComponent", "intensity": 15.0}) as Light3D
+	var authored_dir: Light3D = ll_map.call(
+		"_build_light",
+		{ "type": "DirectionalLightComponent", "intensity": 15.0 },
+	) as Light3D
 	var authored_e: float = authored_dir.light_energy if authored_dir != null else -1.0
 	if authored_dir != null:
 		authored_dir.free()
 	await h.free_node(ll_map)
 	h.require(not dirs.is_empty() and authored_e > 0.1 and absf(dir_e - authored_e) < 1e-5 and dir_e >= 0.01,
-		"T2-03-B", "Startscreen DirectionalLight energy=%.4f == loader authored %.4f (>=0.01 floor)" % [dir_e, authored_e])
+		"T2-03-B", "Startscreen DirectionalLight energy=%.4f == loader authored %.4f (>=0.01 floor)" % [
+			dir_e,
+			authored_e,
+		])
 
 	var total_l: int = dirs.size() + h.find_all_of_class(mm, "OmniLight3D").size() + h.find_all_of_class(mm, "SpotLight3D").size()
 	h.require(total_l >= 22, "T2-03-C", "Startscreen active lights=%d (>=22)" % total_l)
@@ -166,7 +230,11 @@ func _bVA_03_startscreen() -> void:
 	var ll_txt: String = h.read_text("res://src/core/level_loader.gd")
 	var trim_no_fake_tex: bool = mm_txt.find("T_FakeTrim") < 0 and ll_txt.find("T_FakeTrim") < 0
 	var has_trim_fix: bool = mm_txt.to_lower().find("trim") >= 0 or ll_txt.to_lower().find("trim_spec") >= 0 or ll_txt.to_lower().find("startscreen_trim") >= 0
-	h.require(trim_no_fake_tex and has_trim_fix, "T2-03-E", "Startscreen left-trim PBR fix without inventing unextracted textures (%s)" % str(has_trim_fix))
+	h.require(
+		trim_no_fake_tex and has_trim_fix,
+		"T2-03-E",
+		"Startscreen left-trim PBR fix without inventing unextracted textures (%s)" % str(has_trim_fix),
+	)
 
 
 func _bVA_04_neon_landscape() -> void:
@@ -175,8 +243,14 @@ func _bVA_04_neon_landscape() -> void:
 	await h.step_process(1)
 
 	# T2-04-A: Suite 37 Exact Neon Vector & Scale Preservation
-	var m_neon: ShaderMaterial = ll.call("get_material_for_ue", "/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon") as ShaderMaterial
-	var m_mac: ShaderMaterial = ll.call("get_material_for_ue", "/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon_MacNeish") as ShaderMaterial
+	var m_neon: ShaderMaterial = ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon",
+	) as ShaderMaterial
+	var m_mac: ShaderMaterial = ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Environment/City/Architecture/BeautifulCorner/MI_Neon_MacNeish",
+	) as ShaderMaterial
 	var a_ok: bool = m_neon != null and (m_neon.get_shader_parameter("hdr_color") as Vector3).is_equal_approx(Vector3(50.0, 4.109, 0.521)) and absf(float(m_neon.get_shader_parameter("hdr_scale")) - 0.08) < 0.001 \
 		and m_mac != null and (m_mac.get_shader_parameter("hdr_color") as Vector3).is_equal_approx(Vector3(1.5, 0.055, 1.234)) and absf(float(m_mac.get_shader_parameter("hdr_scale")) - 1.0) < 0.001
 	h.require(a_ok, "T2-04-A", "Suite 37 MI_Neon & MI_Neon_MacNeish exact vectors preserved")
@@ -184,13 +258,29 @@ func _bVA_04_neon_landscape() -> void:
 	# T2-04-B: hdr_scale Clamp [0.02, 1.0]
 	var sc_hi: float = clampf(4.0 / 1000.0, 0.02, 1.0)
 	var sc_lo: float = clampf(4.0 / 0.5, 0.02, 1.0)
-	h.require(absf(sc_hi - 0.02) < 1e-5 and absf(sc_lo - 1.0) < 1e-5, "T2-04-B", "hdr_scale clamp [0.02, 1.0]: 1000->%.2f 0.5->%.2f" % [sc_hi, sc_lo])
+	h.require(
+		absf(sc_hi - 0.02) < 1e-5 and absf(sc_lo - 1.0) < 1e-5,
+		"T2-04-B",
+		"hdr_scale clamp [0.02, 1.0]: 1000->%.2f 0.5->%.2f" % [sc_hi, sc_lo],
+	)
 
 	# T2-04-C: Suite 37 Textured Negative Controls
-	var m_head: Variant = ll.call("get_material_for_ue", "/Game/Art/Character/ThiefNisha/Base/MI_ThiefNisha_Head")
-	var m_knife: Variant = ll.call("get_material_for_ue", "/Game/Art/Gameplay/Loot/LootMinor/JeweledKnife/MI_JeweledKnife")
-	var m_cat: Variant = ll.call("get_material_for_ue", "/Game/Art/Gameplay/Loot/LootMajor/StatueCat/MI_CatStatueA")
-	var m_beam: Variant = ll.call("get_material_for_ue", "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM")
+	var m_head: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Character/ThiefNisha/Base/MI_ThiefNisha_Head",
+	)
+	var m_knife: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Gameplay/Loot/LootMinor/JeweledKnife/MI_JeweledKnife",
+	)
+	var m_cat: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/Art/Gameplay/Loot/LootMajor/StatueCat/MI_CatStatueA",
+	)
+	var m_beam: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM",
+	)
 	# MI_LightBeam_SM is now the intentional exception: it uses the additive
 	# tat_beam shader instead of the HDR neon path. The other textured
 	# materials must still stay StandardMaterial3D.
@@ -215,14 +305,25 @@ func _bVA_04_neon_landscape() -> void:
 	# T2-04-D: Landscape weight_at() Unknown Index >=2 or <0
 	var ls_txt: String = h.read_text("res://src/core/tat_landscape.gdshader")
 	var has_safe_weight_at: bool = ls_txt.find("if (tex_idx == 0)") >= 0 and ls_txt.find("if (tex_idx == 1)") >= 0 and ls_txt.find("return vec4(0.0);") >= 0
-	h.require(has_safe_weight_at, "T2-04-D", "tat_landscape weight_at() fails safe to vec4(0.0) on unknown index")
+	h.require(
+		has_safe_weight_at,
+		"T2-04-D",
+		"tat_landscape weight_at() fails safe to vec4(0.0) on unknown index",
+	)
 
 	# T2-04-E: Guildhall discard_holes = 1 (UE LandscapeVisibilityLayerInfo 1=hole)
 	var gh_ls_v: Variant = h.read_json("res://data/generated/levels/Guildhall/Guildhall_Landscape.tatlevel.json")
 	var gh_lands: Array = (gh_ls_v as Dictionary).get("landscapes", []) if gh_ls_v is Dictionary else []
-	var mat0: ShaderMaterial = ll.call("_landscape_weighted_material", gh_lands[0]) as ShaderMaterial if not gh_lands.is_empty() else null
+	var mat0: ShaderMaterial = ll.call(
+		"_landscape_weighted_material",
+		gh_lands[0],
+	) as ShaderMaterial if not gh_lands.is_empty() else null
 	var dh0: float = float(mat0.get_shader_parameter("discard_holes")) if mat0 != null else -1.0
-	h.require(absf(dh0 - 1.0) < 0.01, "T2-04-E", "Guildhall landscape discard_holes=%.1f (expected 1.0, UE hole mask)" % dh0)
+	h.require(
+		absf(dh0 - 1.0) < 0.01,
+		"T2-04-E",
+		"Guildhall landscape discard_holes=%.1f (expected 1.0, UE hole mask)" % dh0,
+	)
 
 	await h.free_node(ll)
 
@@ -279,8 +380,14 @@ func _bVA_05_mission_prep() -> void:
 	# T2-05-B: CameraActor_0 Aspect & 720p Framing Clamp (authored FOV 20.0 is
 	# UE horizontal FOV, mapped via keep_aspect KEEP_WIDTH; see T1-05-B).
 	# Report the conjuncts separately so a regression names the broken one.
-	var stage_vp: SubViewport = h.find_all_of_class(mp, "SubViewport")[0] as SubViewport if not h.find_all_of_class(mp, "SubViewport").is_empty() else null
-	var stage_cam: Camera3D = h.find_all_of_class(stage_vp, "Camera3D")[0] as Camera3D if (stage_vp != null and not h.find_all_of_class(stage_vp, "Camera3D").is_empty()) else null
+	var stage_vp: SubViewport = h.find_all_of_class(
+		mp,
+		"SubViewport",
+	)[0] as SubViewport if not h.find_all_of_class(mp, "SubViewport").is_empty() else null
+	var stage_cam: Camera3D = h.find_all_of_class(
+		stage_vp,
+		"Camera3D",
+	)[0] as Camera3D if (stage_vp != null and not h.find_all_of_class(stage_vp, "Camera3D").is_empty()) else null
 	var mp_scr: GDScript = h.load_script("res://src/ui/mission_prep_ui.gd")
 	var lobby_fov: float = float(mp_scr.get_script_constant_map().get("LOBBY_CAM_FOV", 20.0)) if mp_scr != null else 20.0
 	var stage_size: Vector2i = Vector2i(1280, 720)
@@ -300,14 +407,22 @@ func _bVA_05_mission_prep() -> void:
 
 	# T2-05-C: ThiefNisha Head-to-Body Offset (Vector3.ZERO)
 	var head_n: Node3D = mp.get("_thief_head_node") as Node3D
-	h.require(head_n != null and head_n.position.is_equal_approx(Vector3.ZERO), "T2-05-C", "ThiefNisha head position=%s (expected ZERO)" % str(head_n.position if head_n != null else null))
+	h.require(
+		head_n != null and head_n.position.is_equal_approx(Vector3.ZERO),
+		"T2-05-C",
+		"ThiefNisha head position=%s (expected ZERO)" % str(head_n.position if head_n != null else null),
+	)
 
 	# T2-05-D: Lazy Material DB Cache Reuse
 	var m1: Node = mp.get("_mat_loader") as Node
 	mp.call("open_prep", "old_manor", 2, "Solo", 0)
 	await h.step_process(1)
 	var m2: Node = mp.get("_mat_loader") as Node
-	h.require(m1 != null and m1 == m2, "T2-05-D", "Lazy material DB loader reused across open_prep switches")
+	h.require(
+		m1 != null and m1 == m2,
+		"T2-05-D",
+		"Lazy material DB loader reused across open_prep switches",
+	)
 
 	# T2-05-E: FTUE Unlimited Duration (0.0) Edge
 	var dur_ftue: float = float(gd.call("get_match_duration", "ftue", 1)) if (gd != null and h.has_m(gd, "get_match_duration")) else -1.0
@@ -326,7 +441,11 @@ func _bVA_05_mission_prep() -> void:
 						no_zero_window = false
 				break
 	h.require(dur_ftue == 0.0 and unlimited_ok and no_zero_window,
-		"T2-05-E", "FTUE duration=%.1f renders 'Unlimited'=%s and no '0 minute window'=%s" % [dur_ftue, str(unlimited_ok), str(no_zero_window)])
+		"T2-05-E", "FTUE duration=%.1f renders 'Unlimited'=%s and no '0 minute window'=%s" % [
+			dur_ftue,
+			str(unlimited_ok),
+			str(no_zero_window),
+		])
 	await h.free_node(mp)
 
 
@@ -360,12 +479,23 @@ func _bVA_06_vfx_glass_culling() -> void:
 	await h.step_process(1)
 
 	# T2-06-B: Suite 33 Opaque Glass Non-Hijack
-	var op1: Variant = ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels_Opaque")
-	var op2: Variant = ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels_PeriphBuilding")
-	var op3: Variant = ll.call("get_material_for_ue", "/Game/Maps/Prototype/TempAssets/Windows/MI_WindowGlassOpaque")
+	var op1: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels_Opaque",
+	)
+	var op2: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels_PeriphBuilding",
+	)
+	var op3: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/Maps/Prototype/TempAssets/Windows/MI_WindowGlassOpaque",
+	)
 	var op_ok: bool = true
 	for m_v: Variant in [op1, op2, op3]:
-		if not (m_v is StandardMaterial3D) or (m_v as StandardMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or (m_v as StandardMaterial3D).albedo_texture == null:
+		if (not (m_v is StandardMaterial3D)
+				or (m_v as StandardMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+				or (m_v as StandardMaterial3D).albedo_texture == null):
 			op_ok = false
 	h.require(op_ok, "T2-06-B", "Opaque glass stays opaque StandardMaterial3D (3/3)")
 
@@ -382,7 +512,14 @@ func _bVA_06_vfx_glass_culling() -> void:
 	ll.call("_apply_culling_policy", mi_tree, "/game/art/foliage/sm_tree_big", bm_tree)
 	var cull_ok: bool = absf(mi_leaf.visibility_range_end - 38.0) < 0.1 and mi_leaf.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF \
 		and (mi_tree.visibility_range_end == 0.0 or mi_tree.visibility_range_end > 40.0)
-	h.require(cull_ok, "T2-06-C", "clutter leaf vis=%.1f vs tree>=2m vis=%.1f" % [mi_leaf.visibility_range_end, mi_tree.visibility_range_end])
+	h.require(
+		cull_ok,
+		"T2-06-C",
+		"clutter leaf vis=%.1f vs tree>=2m vis=%.1f" % [
+			mi_leaf.visibility_range_end,
+			mi_tree.visibility_range_end,
+		],
+	)
 	mi_leaf.free()
 	mi_tree.free()
 
@@ -406,8 +543,15 @@ func _bVA_06_vfx_glass_culling() -> void:
 	h.require(safe_hl, "T2-06-D", "VfxManager.set_prop_highlight safe on null/freed/cached targets")
 
 	# T2-06-E: Unresolved Decal Texture Rejection (M_Decal_Puddle rejected)
-	var v_puddle: Dictionary = ll.call("_is_decal_material_usable", "/Game/MaterialLibrary/Environment/Decals/M_Decal_Puddle") as Dictionary
-	h.require(not h.is_true(v_puddle.get("usable")), "T2-06-E", "M_Decal_Puddle rejected without generic fallback texture")
+	var v_puddle: Dictionary = ll.call(
+		"_is_decal_material_usable",
+		"/Game/MaterialLibrary/Environment/Decals/M_Decal_Puddle",
+	) as Dictionary
+	h.require(
+		not h.is_true(v_puddle.get("usable")),
+		"T2-06-E",
+		"M_Decal_Puddle rejected without generic fallback texture",
+	)
 	await h.free_node(ll)
 
 
@@ -420,11 +564,19 @@ func _bVA_07_1p_tool_glbs() -> void:
 	p.call("_fp_set_tool", "nonexistent_tool_xyz")
 	await h.step_process(1)
 	var fp_root: Node = p.get("fp_tool_root") as Node
-	h.require(fp_root != null and fp_root.get_child_count() > 0, "T2-07-A", "Missing tool falls back cleanly without script error")
+	h.require(
+		fp_root != null and fp_root.get_child_count() > 0,
+		"T2-07-A",
+		"Missing tool falls back cleanly without script error",
+	)
 
 	# T2-07-B: Old Art/Tools/ Dead Paths Eliminated
 	var tc_txt: String = h.read_text("res://src/player/thief_character.gd")
-	h.require(tc_txt.find("Art/Tools/") < 0 and tc_txt.find("Art/Gameplay/Gear/") >= 0, "T2-07-B", "Stale Art/Tools/ paths eliminated in favor of Art/Gameplay/Gear/")
+	h.require(
+		tc_txt.find("Art/Tools/") < 0 and tc_txt.find("Art/Gameplay/Gear/") >= 0,
+		"T2-07-B",
+		"Stale Art/Tools/ paths eliminated in favor of Art/Gameplay/Gear/",
+	)
 
 	# T2-07-C: Multi-Surface Tool Material Slot Order (mesh_materials.json)
 	var mm_v: Variant = h.read_json("res://data/generated/mesh_materials.json")
@@ -434,12 +586,23 @@ func _bVA_07_1p_tool_glbs() -> void:
 		if str(k).find("Zipwire") >= 0 or str(k).find("VistaraDiamond") >= 0:
 			has_gear_mm = true
 			break
-	h.require(has_gear_mm and tc_txt.find("mesh_materials") >= 0, "T2-07-C", "1P gear multi-surface material order wired from mesh_materials.json")
+	h.require(
+		has_gear_mm and tc_txt.find("mesh_materials") >= 0,
+		"T2-07-C",
+		"1P gear multi-surface material order wired from mesh_materials.json",
+	)
 
 	# T2-07-D: Tool Visual Hidden/Updated on Unequip or 3P
 	var mesh_3p: Node3D = p.get("mesh_root") as Node3D
 	var tool_attached: bool = h.is_true(p.get("_fp_tool_on_bone"))
-	h.require(mesh_3p != null and not mesh_3p.visible and tool_attached, "T2-07-D", "3P mesh hidden=%s 1P tool bone-attached=%s" % [str(mesh_3p != null and not mesh_3p.visible), str(tool_attached)])
+	h.require(
+		mesh_3p != null and not mesh_3p.visible and tool_attached,
+		"T2-07-D",
+		"3P mesh hidden=%s 1P tool bone-attached=%s" % [
+			str(mesh_3p != null and not mesh_3p.visible),
+			str(tool_attached),
+		],
+	)
 
 	# T2-07-E: Scale Bounds on Loaded 1P Gear GLBs (0.05m - 1.2m)
 	p.call("_fp_set_tool", "zipwire")
@@ -495,8 +658,23 @@ func _bVA_08_1p_arms_anims() -> void:
 				rot_tracks += 1
 	var root_ok: bool = sprint_anim != null and sprint_clip.begins_with("AN_") and root_pos_tracks == 0
 	var rot_ok: bool = sprint_anim != null and arm_skel != null and rot_tracks >= 10
-	h.require(root_ok, "T2-08-C", "1P sprint clip '%s' root translation stripped (pos_tracks=%d)" % [sprint_clip, root_pos_tracks])
-	h.require(rot_ok, "T2-08-D", "1P sprint rotation keys preserved (rot_tracks=%d root_rot_keys=%d arm_skel=%s)" % [rot_tracks, root_rot_keys, str(arm_skel != null)])
+	h.require(
+		root_ok,
+		"T2-08-C",
+		"1P sprint clip '%s' root translation stripped (pos_tracks=%d)" % [
+			sprint_clip,
+			root_pos_tracks,
+		],
+	)
+	h.require(
+		rot_ok,
+		"T2-08-D",
+		"1P sprint rotation keys preserved (rot_tracks=%d root_rot_keys=%d arm_skel=%s)" % [
+			rot_tracks,
+			root_rot_keys,
+			str(arm_skel != null),
+		],
+	)
 
 	# T2-08-E: 1P viewmodel isolation is direct-to-camera + vm_fov_deg shader;
 	# there is no per-player SubViewport. Assert that real seam, including the
@@ -528,7 +706,11 @@ func _bVA_09_tool_equip() -> void:
 		p.call("equip_tool", "")
 		oob_ok = str(p.call("get_equipped_tool")) == before \
 			and int(p.call("_slot_for_tool", "nonexistent_slot_99")) == 0
-	h.require(has_api and oob_ok, "T2-09-A", "Unknown/out-of-range tool id ignored safely (%s)" % str(oob_ok))
+	h.require(
+		has_api and oob_ok,
+		"T2-09-A",
+		"Unknown/out-of-range tool id ignored safely (%s)" % str(oob_ok),
+	)
 
 	# T2-09-B: Fire With 0 Charges Blocked (real equip + primary path)
 	var zero_ok: bool = false
@@ -536,16 +718,30 @@ func _bVA_09_tool_equip() -> void:
 		p.call("equip_tool", "smoke_bomb")
 		await h.step_process(1)
 		(p.get("charges") as Dictionary)["smoke_bomb"] = 0
-		var proj_before: int = h.root.find_children("SmokeProjectile", "RigidBody3D", true, false).size()
+		var proj_before: int = h.root.find_children(
+			"SmokeProjectile",
+			"RigidBody3D",
+			true,
+			false,
+		).size()
 		p.call("_use_smoke_bomb")
 		await h.step_physics(2)
 		var c1: int = int((p.get("charges") as Dictionary).get("smoke_bomb", -9))
 		p.call("_use_equipped_primary")
 		await h.step_physics(2)
 		var c2: int = int((p.get("charges") as Dictionary).get("smoke_bomb", -9))
-		var proj_after: int = h.root.find_children("SmokeProjectile", "RigidBody3D", true, false).size()
+		var proj_after: int = h.root.find_children(
+			"SmokeProjectile",
+			"RigidBody3D",
+			true,
+			false,
+		).size()
 		zero_ok = (c1 == 0 and c2 == 0 and proj_after == proj_before)
-	h.require(has_api and zero_ok, "T2-09-B", "0-charge smoke bomb fire blocked cleanly (%s)" % str(zero_ok))
+	h.require(
+		has_api and zero_ok,
+		"T2-09-B",
+		"0-charge smoke bomb fire blocked cleanly (%s)" % str(zero_ok),
+	)
 
 	# T2-09-C: Infinite Tool (-1) Never Decrements
 	var inf_ok: bool = false
@@ -559,7 +755,9 @@ func _bVA_09_tool_equip() -> void:
 				inf_ok = int((s as Dictionary).get("count", 0)) == -1
 	h.require(inf_ok, "T2-09-C", "Infinite (-1) slot never decrements after 5 uses")
 
-	# T2-09-D: Rapid Slot Swap Cancels Mid-Action Safely
+	# T2-09-D: Rapid Slot Swap Cancels Mid-Action Safely. 05-44/05-48
+	# (Depth-1 closure): Vistara is a toggle overlay, not an equip slot —
+	# equipping it leaves the prior tool equipped and clears the crank.
 	var swap_ok: bool = false
 	if has_api:
 		p.call("equip_tool", "smoke_bomb")
@@ -568,7 +766,7 @@ func _bVA_09_tool_equip() -> void:
 		p.call("equip_tool", "vistara_diamond")
 		await h.step_process(1)
 		var crank_off: bool = not h.is_true(p.get("_is_cranking")) and float(p.get("crank_progress")) <= 0.001
-		swap_ok = str(p.call("get_equipped_tool")) == "vistara_diamond" and crank_off
+		swap_ok = str(p.call("get_equipped_tool")) == "zipwire" and crank_off and h.is_true(p.call("is_thief_vision_active"))
 	h.require(swap_ok, "T2-09-D", "Rapid slot swap leaves clean active state (%s)" % str(swap_ok))
 
 	# T2-09-E: Tool Use While Downed Blocked
@@ -587,7 +785,12 @@ func _bVA_09_tool_equip() -> void:
 func _bVA_10_zipwire_mantle_climb() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D
-	var far_wall: StaticBody3D = h.add_wall_box(arena, Vector3(0.0, 4.0, -20.5), Vector3(10.0, 8.0, 1.0), "FarWall205")
+	var far_wall: StaticBody3D = h.add_wall_box(
+		arena,
+		Vector3(0.0, 4.0, -20.5),
+		Vector3(10.0, 8.0, 1.0),
+		"FarWall205",
+	)
 	var p: Node = await h.spawn_test_player(arena, Vector3.ZERO, arena_d["light_probe"] as Node)
 	var cam: Camera3D = p.get("cam") as Camera3D
 	if cam != null:
@@ -623,7 +826,11 @@ func _bVA_10_zipwire_mantle_climb() -> void:
 	var gd: Node = h.game_data()
 	var cd_val: float = float(gd.call("eval_curve", "CT_Tool_Wire", "WireCooldownSecondary", 1.0, 5.0)) if gd != null else 5.0
 	var crank_min_ok: bool = tc_txt.find("0.5") >= 0 and (tc_txt.to_lower().find("minimum_crank") >= 0 or tc_txt.to_lower().find("min_crank") >= 0 or tc_txt.to_lower().find("crank") >= 0)
-	h.require(absf(cd_val - 5.0) < 0.01 and h.has_m(p, "get_active_reticle_state") and crank_min_ok, "T2-10-B", "Zipwire cooldown=%.1fs & min crank 0.5s" % cd_val)
+	h.require(
+		absf(cd_val - 5.0) < 0.01 and h.has_m(p, "get_active_reticle_state") and crank_min_ok,
+		"T2-10-B",
+		"Zipwire cooldown=%.1fs & min crank 0.5s" % cd_val,
+	)
 
 	# T2-10-C: Mantle Height (4.0 m) & Facing (25 deg) Limits.
 	# Drive try_auto_mantle directly: pressing jump would start wall-climb and
@@ -649,10 +856,18 @@ func _bVA_10_zipwire_mantle_climb() -> void:
 
 	# T2-10-D: Wall-Climb Surface Filter & Angle (45-135 deg)
 	var climb_filter_ok: bool = tc_txt.to_lower().find("wall_climb") >= 0 or tc_txt.to_lower().find("wallclimb") >= 0
-	h.require(climb_filter_ok, "T2-10-D", "Wall-climb surface filter & angle checks implemented (%s)" % str(climb_filter_ok))
+	h.require(
+		climb_filter_ok,
+		"T2-10-D",
+		"Wall-climb surface filter & angle checks implemented (%s)" % str(climb_filter_ok),
+	)
 
 	# T2-10-E: R3 GetHotwireTargetTypeForActor Uncompiled Limit
-	h.require(tc_txt.find("GetHotwireTargetTypeForActor") < 0 or tc_txt.find("R3") >= 0 or tc_txt.find("uncompiled") >= 0, "T2-10-E", "R3 GetHotwireTargetTypeForActor uncompiled Kismet not fabricated")
+	h.require(
+		tc_txt.find("GetHotwireTargetTypeForActor") < 0 or tc_txt.find("R3") >= 0 or tc_txt.find("uncompiled") >= 0,
+		"T2-10-E",
+		"R3 GetHotwireTargetTypeForActor uncompiled Kismet not fabricated",
+	)
 	await h.free_node(arena)
 
 
@@ -662,23 +877,36 @@ func _bVA_11_smoke_and_sap() -> void:
 	var lp: Node = arena_d["light_probe"] as Node
 	var sp_scr: GDScript = h.load_script("res://src/player/smoke_projectile.gd")
 
-	# T2-11-A: Smoke Bomb Exact Physics Constants (30 m/s, 0.064 bounce, 1.0 friction, 0.5 s destroy)
+	# T2-11-A: Smoke Bomb Exact Physics Constants (30 m/s, 0.064 bounce, 1.0 friction, 0.5 s
+	# destroy)
 	var sp_ok: bool = false
 	if sp_scr != null:
 		var sp_txt: String = h.read_text("res://src/player/smoke_projectile.gd")
 		sp_ok = sp_txt.find("30.0") >= 0 and sp_txt.find("0.064") >= 0 and sp_txt.find("0.5") >= 0
-	h.require(sp_ok, "T2-11-A", "SmokeBomb physics constants 30 m/s, 0.064 bounce, 0.5s destroy (%s)" % str(sp_ok))
+	h.require(
+		sp_ok,
+		"T2-11-A",
+		"SmokeBomb physics constants 30 m/s, 0.064 bounce, 0.5s destroy (%s)" % str(sp_ok),
+	)
 
 	# T2-11-B: Smoke Cloud Box Bounds (5 x 5 x 4 m, 25 s TTL)
 	var mc: Node = h.new_script_node("res://src/missions/mission_controller.gd")
 	var smokes: Array[Dictionary] = []
 	mc.set("smokes", smokes)
 	var center: Vector3 = Vector3(10.0, 2.0, 10.0)
-	smokes.append({"min": center - Vector3(2.5, 2.0, 2.5), "max": center + Vector3(2.5, 2.0, 2.5), "ttl": 25.0, "node": null})
+	smokes.append({ "min": center - Vector3(2.5, 2.0, 2.5), "max": center + Vector3(2.5, 2.0, 2.5), "ttl": 25.0, "node": null })
 	var in_hit: bool = h.is_true(mc.call("is_blocked_by_smoke", center + Vector3(-2.4, 1.9, 0.0), center + Vector3(2.4, 1.9, 0.0)))
 	var out_hit: bool = h.is_true(mc.call("is_blocked_by_smoke", center + Vector3(2.6, 0.0, -5.0), center + Vector3(2.6, 0.0, 5.0)))
 	var high_hit: bool = h.is_true(mc.call("is_blocked_by_smoke", center + Vector3(-5.0, 2.1, 0.0), center + Vector3(5.0, 2.1, 0.0)))
-	h.require(in_hit and not out_hit and not high_hit, "T2-11-B", "Smoke AABB 5x5x4m boundary: in=%s out=%s high=%s" % [str(in_hit), str(out_hit), str(high_hit)])
+	h.require(
+		in_hit and not out_hit and not high_hit,
+		"T2-11-B",
+		"Smoke AABB 5x5x4m boundary: in=%s out=%s high=%s" % [
+			str(in_hit),
+			str(out_hit),
+			str(high_hit),
+		],
+	)
 	if mc != null: mc.queue_free()
 
 	# T2-11-C: R3 Slithersap Zero InitialSpeed Limit
@@ -702,9 +930,16 @@ func _bVA_11_smoke_and_sap() -> void:
 	var inh_ok: bool = (not l_near.visible) and l_far.visible
 	lp.call("tick", 30.1)
 	var restore_ok: bool = l_near.visible
-	h.require(inh_ok and restore_ok, "T2-11-D", "Slithersap 1.5m inhibitor disabled 1.45m, kept 1.6m, restored at 30.1s")
+	h.require(
+		inh_ok and restore_ok,
+		"T2-11-D",
+		"Slithersap 1.5m inhibitor disabled 1.45m, kept 1.6m, restored at 30.1s",
+	)
 
-	# T2-11-E: Slithersap 5.0 Overlap Damage Fires Once Per Body
+	# T2-11-E: Slithersap damage is BANDED per-second ticks (07-57/07-59,
+	# Depth-1 closure): body_entered registers only; _tick_bands applies
+	# 5.0/s (NPC band) on the 2.0 s application interval cadence. The old
+	# "fires once per body on enter" pin encoded the pre-banding one-shot.
 	var dummy_scr: GDScript = GDScript.new()
 	dummy_scr.source_code = "extends Node3D\nvar hits: int = 0\nvar dmg_total: float = 0.0\nfunc take_damage(d: float) -> void:\n\thits += 1\n\tdmg_total += d\n"
 	dummy_scr.reload()
@@ -713,7 +948,15 @@ func _bVA_11_smoke_and_sap() -> void:
 	puddle.call("_on_body_entered", victim)
 	puddle.call("_on_body_entered", victim)
 	puddle.call("_on_body_entered", victim)
-	h.require(int(victim.get("hits")) == 1 and absf(float(victim.get("dmg_total")) - 5.0) < 0.01, "T2-11-E", "Slithersap 5.0 damage fires once per body (hits=%d)" % int(victim.get("hits")))
+	var hits_on_enter: int = int(victim.get("hits"))
+	puddle.call("_tick_bands", 1.0)
+	h.require(
+		hits_on_enter == 0 and hits_on_enter < int(victim.get("hits")) and absf(float(victim.get("dmg_total")) - 5.0) < 0.01,
+		"T2-11-E",
+		"Slithersap 5.0/s banded tick (enter hits=%d, after tick_bands(1.0) hits=%d dmg=%.2f)" % [
+			hits_on_enter, int(victim.get("hits")), float(victim.get("dmg_total")),
+		],
+	)
 	await h.free_node(arena)
 
 
@@ -742,7 +985,14 @@ func _bVA_12_disguise() -> void:
 
 	# T2-12-B: GuardViewCone Angle Boundary (64 deg vs 66 deg)
 	var tc_txt: String = h.read_text("res://src/player/thief_character.gd")
-	h.require(h.has_m(p, "apply_guard_viewcone_disguise_decay") and (tc_txt.find("65.0") >= 0 or tc_txt.find("65") >= 0), "T2-12-B", "GuardViewCone 65 deg boundary enforced")
+	h.require(
+		h.has_m(
+			p,
+			"apply_guard_viewcone_disguise_decay",
+		) and (tc_txt.find("65.0") >= 0 or tc_txt.find("65") >= 0),
+		"T2-12-B",
+		"GuardViewCone 65 deg boundary enforced",
+	)
 
 	# T2-12-C: Fall Damage Exempt from DamageTaken (40.0)
 	p.set("disguise_active", true)
@@ -750,7 +1000,11 @@ func _bVA_12_disguise() -> void:
 	p.set("disguise_ttl", 60.0)
 	p.call("_apply_fall_damage", 8.0) # 8m > 6.5m safe fall
 	var integ_after_fall: float = float(p.get("disguise_integrity"))
-	h.require(integ_after_fall > 95.0, "T2-12-C", "Fall damage exempt from 40.0 disguise penalty (integ=%.1f)" % integ_after_fall)
+	h.require(
+		integ_after_fall > 95.0,
+		"T2-12-C",
+		"Fall damage exempt from 40.0 disguise penalty (integ=%.1f)" % integ_after_fall,
+	)
 
 	# T2-12-D: Stacked Drain Rates (Timer 1 + Sprint 40 + Lockpicking 5 + ViewCone 10 = 56/s)
 	var stack_ok: bool = false
@@ -763,14 +1017,22 @@ func _bVA_12_disguise() -> void:
 		p.call("set_lockpicking_active", false)
 		var integ_cap: float = float(p.get("disguise_integrity"))
 		stack_ok = integ_cap >= 0.0
-	h.require(stack_ok and h.has_m(p, "set_lockpicking_active"), "T2-12-D", "Stacked disguise drain caps cleanly at 0.0 without wrap")
+	h.require(
+		stack_ok and h.has_m(p, "set_lockpicking_active"),
+		"T2-12-D",
+		"Stacked disguise drain caps cleanly at 0.0 without wrap",
+	)
 
 	# T2-12-E: Disabled Rows in DT_DisguiseV3IntegrityReduction Ignored
 	var dt_v: Variant = h.read_json("res://data/generated/tables/Gameplay/Tools/PrimaryTools/Disguise/DT_DisguiseV3IntegrityReduction.json")
 	var dt_rows: Dictionary = (dt_v as Dictionary).get("rows", {}) if dt_v is Dictionary else {}
 	var minor_en: bool = h.is_true((dt_rows.get("PickupLoot_Minor", {}) as Dictionary).get("Enabled", false))
 	var pp_en: bool = h.is_true((dt_rows.get("Pickpocket", {}) as Dictionary).get("Enabled", false))
-	h.require(not minor_en and not pp_en, "T2-12-E", "Disabled DT_DisguiseV3IntegrityReduction rows remain ignored")
+	h.require(
+		not minor_en and not pp_en,
+		"T2-12-E",
+		"Disabled DT_DisguiseV3IntegrityReduction rows remain ignored",
+	)
 	await h.free_node(arena)
 
 
@@ -781,7 +1043,11 @@ func _bVA_13_hud_core() -> void:
 	var w_lo: float = float(lp_scr.call("light_visibility_weight", 0.01))
 	var w_hi: float = float(lp_scr.call("light_visibility_weight", 4.0))
 	var amb_v: float = float(lp.call("sample_visibility", Vector3(9999, 999, 9999), h.root.world_3d.direct_space_state, [] as Array[RID]))
-	h.require(absf(w_lo - 0.15) < 0.001 and absf(w_hi - 0.90) < 0.001 and absf(amb_v - 0.08) < 0.01, "T2-13-A", "LightProbe clamps [0.15,0.90] & ambient 0.08")
+	h.require(
+		absf(w_lo - 0.15) < 0.001 and absf(w_hi - 0.90) < 0.001 and absf(amb_v - 0.08) < 0.01,
+		"T2-13-A",
+		"LightProbe clamps [0.15,0.90] & ambient 0.08",
+	)
 	if lp != null: lp.queue_free()
 
 	var arena_d: Dictionary = await h.make_arena()
@@ -802,16 +1068,29 @@ func _bVA_13_hud_core() -> void:
 	var energy_zero: float = float(hud.call("get_soundwave_intensity")) if h.has_m(hud, "get_soundwave_intensity") else float(hud.get("_soundwave_energy"))
 	var draw_energy: float = float(sw_draw.get("energy")) if sw_draw != null and h.has_prop(sw_draw, "energy") else -1.0
 	var no_flash: bool = sw_draw != null and energy_zero <= 0.001 and draw_energy <= 0.001 and energy_before <= 0.001
-	h.require(no_flash, "T2-13-B", "Zero-loudness noise leaves SoundWaves energy=%.4f (draw=%.4f, before=%.4f)" % [energy_zero, draw_energy, energy_before])
+	h.require(
+		no_flash,
+		"T2-13-B",
+		"Zero-loudness noise leaves SoundWaves energy=%.4f (draw=%.4f, before=%.4f)" % [
+			energy_zero,
+			draw_energy,
+			energy_before,
+		],
+	)
 
 	# T2-13-C: Health Clamped [0.0, 0.3xMax] (GE_SetPlayerAttributesAfterRecoverFromDowned:
-	# revive restores the authored 0.3 x HealthMax, not full Max; Wave-2 Lane A pins this in test_wave2_lane_a.gd D1).
+	# revive restores the authored 0.3 x HealthMax, not full Max; Wave-2 Lane A pins this in
+	# test_wave2_lane_a.gd D1).
 	p.call("take_damage", 9999.0)
 	var hp_min: float = float(p.get("health"))
 	p.call("revive")
 	var hp_max: float = float(p.get("health"))
 	var hp_want: float = 0.3 * float(p.get("max_health"))
-	h.require(hp_min == 0.0 and absf(hp_max - hp_want) < 0.5, "T2-13-C", "Health clamped [0,0.3xMax]: min=%.1f max=%.1f want=%.1f" % [hp_min, hp_max, hp_want])
+	h.require(
+		hp_min == 0.0 and absf(hp_max - hp_want) < 0.5,
+		"T2-13-C",
+		"Health clamped [0,0.3xMax]: min=%.1f max=%.1f want=%.1f" % [hp_min, hp_max, hp_want],
+	)
 
 	# T2-13-D: Downed State (10.0 s) & Post-Revive Cooldown (3.0 s)
 	p.call("take_damage", 9999.0)
@@ -819,7 +1098,11 @@ func _bVA_13_hud_core() -> void:
 	var d_rem: float = float(p.call("downed_remaining"))
 	p.call("revive")
 	var pr_ttl: float = float(p.get("post_revive_ttl"))
-	h.require(is_d and absf(d_rem - 10.0) < 0.2 and absf(pr_ttl - 3.0) < 0.1, "T2-13-D", "Downed 10s & post-revive 3s cooldown")
+	h.require(
+		is_d and absf(d_rem - 10.0) < 0.2 and absf(pr_ttl - 3.0) < 0.1,
+		"T2-13-D",
+		"Downed 10s & post-revive 3s cooldown",
+	)
 
 	# T2-13-E: Preserved HUD Node Names
 	var preserved_ok: bool = hud.get("stealth_gem") != null and hud.get("hp_fill") != null and hud.get("stam_fill") != null \
@@ -832,7 +1115,11 @@ func _bVA_14_hud_widgets() -> void:
 	var hud_txt: String = h.read_text("res://src/ui/hud.gd")
 	# T2-14-A: No T_Ability_Background Opaque White Occlusion
 	var no_opaque_bg: bool = hud_txt.find("T_Ability_Border") >= 0 and (hud_txt.find("mask") >= 0 or hud_txt.find("T_Ability_Background") < 0 or hud_txt.find("ShaderMaterial") >= 0)
-	h.require(no_opaque_bg, "T2-14-A", "HUD octagonal hotbar avoids opaque white T_Ability_Background occlusion")
+	h.require(
+		no_opaque_bg,
+		"T2-14-A",
+		"HUD octagonal hotbar avoids opaque white T_Ability_Background occlusion",
+	)
 
 	# T2-14-B: Mobile Profile Suppresses Desktop Hotbar
 	var mp_scr: GDScript = h.load_script("res://src/core/mobile_profile.gd")
@@ -848,17 +1135,21 @@ func _bVA_14_hud_widgets() -> void:
 	# T2-14-C: Compass Wrap-Around (0 / 359 / -180) via the real HUD mapping
 	var arena_cd: Dictionary = await h.make_arena()
 	var arena_c: Node3D = arena_cd["arena"] as Node3D
-	var p_c: Node = await h.spawn_test_player(arena_c, Vector3.ZERO, arena_cd["light_probe"] as Node)
+	var p_c: Node = await h.spawn_test_player(
+		arena_c,
+		Vector3.ZERO,
+		arena_cd["light_probe"] as Node,
+	)
 	var hud_d: CanvasLayer = h.new_script_node("res://src/ui/hud.gd") as CanvasLayer
 	arena_c.add_child(hud_d)
 	await h.step_process(2)
 	h.game_state().set("state", "playing")
 	var c_lbl: Label = hud_d.get("compass_lbl") as Label
 	var wraps: Array = [
-		{"yaw": 0.0, "want": "N"},
-		{"yaw": -359.0, "want": "N"},
-		{"yaw": -90.0, "want": "E"},
-		{"yaw": -180.0, "want": "S"},
+		{ "yaw": 0.0, "want": "N" },
+		{ "yaw": -359.0, "want": "N" },
+		{ "yaw": -90.0, "want": "E" },
+		{ "yaw": -180.0, "want": "S" },
 	]
 	var wrap_ok: bool = c_lbl != null
 	var got: Array[String] = []
@@ -878,7 +1169,11 @@ func _bVA_14_hud_widgets() -> void:
 
 	# T2-14-D: Offscreen Guard Arc Edge Clamping
 	var offscreen_ok: bool = hud_txt.find("T_DetectionMeter_Offscreen") >= 0 and hud_txt.find("clamp") >= 0
-	h.require(offscreen_ok, "T2-14-D", "Offscreen guard arc clamps inside viewport [0..1280, 0..720]")
+	h.require(
+		offscreen_ok,
+		"T2-14-D",
+		"Offscreen guard arc clamps inside viewport [0..1280, 0..720]",
+	)
 
 	# T2-14-E: Crank Progress Ring Bounds [0.0, 1.0]
 	var crank_ring_ok: bool = hud_txt.find("crank_progress") >= 0 and hud_txt.find("crank_active") >= 0
@@ -924,12 +1219,23 @@ func _bVA_15_lockpick_overlays() -> void:
 			await h.free_node(actor)
 		cancel_behaviour = "near=%s far=%s" % [str(near_ok), str(far_ok)]
 		cancel_ok = cancel_ok and near_ok and far_ok
-	h.require(cancel_ok, "T2-15-A", "Lockpick cancel distance 2.0 m (%.1f cm) cancels beyond the authored radius [%s]" % [cancel_cm, cancel_behaviour])
+	h.require(
+		cancel_ok,
+		"T2-15-A",
+		"Lockpick cancel distance 2.0 m (%.1f cm) cancels beyond the authored radius [%s]" % [
+			cancel_cm,
+			cancel_behaviour,
+		],
+	)
 
 	# T2-15-B: Early Unlock Threshold (0.1 s) & Jam Delay (0.5 s)
 	var early_s: float = float(lp_d.get("early_unlock_threshold_s", 0.0))
 	var jam_s: float = float(lp_d.get("jam_damage_delay_s", 0.0))
-	h.require(absf(early_s - 0.1) < 0.01 and absf(jam_s - 0.5) < 0.01 and hud_txt.find("T_Lockpicking_") >= 0, "T2-15-B", "Early unlock 0.1s & jam delay 0.5s wired in lockpick UI")
+	h.require(
+		absf(early_s - 0.1) < 0.01 and absf(jam_s - 0.5) < 0.01 and hud_txt.find("T_Lockpicking_") >= 0,
+		"T2-15-B",
+		"Early unlock 0.1s & jam delay 0.5s wired in lockpick UI",
+	)
 
 	# T2-15-C: Lockpick Difficulty Clamping (0..5 / 1..4)
 	var ld: Node = h.new_script_node("res://src/interact/swinging_door.gd")
@@ -938,7 +1244,11 @@ func _bVA_15_lockpick_overlays() -> void:
 	ld.set("lock_level", 99)
 	var tr99: Dictionary = ld.call("get_minigame_track") as Dictionary
 	if ld != null: ld.queue_free()
-	h.require(not tr0.is_empty() and not tr99.is_empty(), "T2-15-C", "Lockpick difficulty 0 & 99 clamp cleanly to valid tracks")
+	h.require(
+		not tr0.is_empty() and not tr99.is_empty(),
+		"T2-15-C",
+		"Lockpick difficulty 0 & 99 clamp cleanly to valid tracks",
+	)
 
 	# T2-15-D: TAB Map + ESC Pause Priority
 	var esc_map_ok: bool = h.has_action("map_toggle") and hud_txt.find("map_toggle") >= 0 and hud_txt.find("KEY_ESCAPE") >= 0
@@ -973,18 +1283,24 @@ func _bVA_16_shell_ui() -> void:
 	if gs_l != null and h.has_s(gs_l, "mission_letter_requested"):
 		gs_l.connect("mission_letter_requested", letter_cb)
 	var mc_l: Node = h.new_script_node("res://src/missions/mission_controller.gd")
-	mc_l.set("contract_info", {"title": "Contract 1"})
+	mc_l.set("contract_info", { "title": "Contract 1" })
 	mc_l.set("_active_mission_row", {})
 	var api_ok: bool = h.has_m(mc_l, "_trigger_mission_start_letter")
 	if api_ok:
 		mc_l.call("_trigger_mission_start_letter")
-	if gs_l != null and h.has_s(gs_l, "mission_letter_requested") and gs_l.is_connected("mission_letter_requested", letter_cb):
+	if gs_l != null and h.has_s(
+		gs_l,
+		"mission_letter_requested",
+	) and gs_l.is_connected("mission_letter_requested", letter_cb):
 		gs_l.disconnect("mission_letter_requested", letter_cb)
 	var fallback_body: String = letter_intros[0] if not letter_intros.is_empty() else ""
 	var hud_l: CanvasLayer = h.new_script_node("res://src/ui/hud.gd") as CanvasLayer
 	h.root.add_child(hud_l)
 	await h.step_process(1)
-	var hud_ok: bool = h.has_m(hud_l, "show_mission_letter") and h.has_m(hud_l, "is_mission_letter_open")
+	var hud_ok: bool = h.has_m(
+		hud_l,
+		"show_mission_letter",
+	) and h.has_m(hud_l, "is_mission_letter_open")
 	if hud_ok:
 		hud_l.call("show_mission_letter", "Test Letter", "Letter body")
 		hud_ok = h.is_true(hud_l.call("is_mission_letter_open"))
@@ -993,7 +1309,11 @@ func _bVA_16_shell_ui() -> void:
 	if mc_l != null:
 		mc_l.queue_free()
 	h.require(c1_intro == "" and api_ok and letter_intros.size() == 1 and fallback_body.strip_edges() != "" and fallback_body.find("Esteemed") >= 0 and hud_ok,
-		"T2-16-A", "Contract 1 empty intro -> letter API emits non-empty fallback (%d, '%s'); HUD show/is_open=%s" % [letter_intros.size(), fallback_body.substr(0, 32), str(hud_ok)])
+		"T2-16-A", "Contract 1 empty intro -> letter API emits non-empty fallback (%d, '%s'); HUD show/is_open=%s" % [
+			letter_intros.size(),
+			fallback_body.substr(0, 32),
+			str(hud_ok),
+		])
 
 	# T2-16-B: Loading Screen Clamps Progress [0, 100]
 	var ls: CanvasLayer = h.new_script_node("res://src/ui/loading_screen.gd") as CanvasLayer
@@ -1001,11 +1321,17 @@ func _bVA_16_shell_ui() -> void:
 	await h.step_process(1)
 	ls.call("start_loading", "T", "", "guildhall")
 	ls.call("set_progress", -1.0, "lo")
-	var b_lo: float = (ls.get("_bar") as ProgressBar).value
+	# Wave-3 integration: staged loading_screen.gd removed the _bar widget
+	# (KF032 has no bar) — clamp is now asserted on the _progress_value state.
+	var b_lo: float = float(ls.get("_progress_value"))
 	ls.call("set_progress", 2.5, "hi")
-	var b_hi: float = (ls.get("_bar") as ProgressBar).value
+	var b_hi: float = float(ls.get("_progress_value"))
 	await h.free_node(ls)
-	h.require(absf(b_lo - 0.0) < 0.1 and absf(b_hi - 100.0) < 0.1, "T2-16-B", "LoadingScreen progress clamped [0,100]: lo=%.1f hi=%.1f" % [b_lo, b_hi])
+	h.require(
+		absf(b_lo - 0.0) < 0.1 and absf(b_hi - 100.0) < 0.1,
+		"T2-16-B",
+		"LoadingScreen progress clamped [0,100]: lo=%.1f hi=%.1f" % [b_lo, b_hi],
+	)
 
 	# T2-16-C: Contract 1 / Missing StringTable Title Fallback
 	var gd: Node = h.game_data()
@@ -1013,7 +1339,11 @@ func _bVA_16_shell_ui() -> void:
 	var c3_d: Dictionary = gd.call("get_contract_display", 3) as Dictionary
 	var c1_t: String = str(c1_d.get("title", ""))
 	var c3_t: String = str(c3_d.get("title", ""))
-	h.require(c1_t != "" and c1_t.find("ST_") < 0 and c3_t.find("Elway") >= 0, "T2-16-C", "Contract titles clean: c1='%s' c3='%s'" % [c1_t, c3_t])
+	h.require(
+		c1_t != "" and c1_t.find("ST_") < 0 and c3_t.find("Elway") >= 0,
+		"T2-16-C",
+		"Contract titles clean: c1='%s' c3='%s'" % [c1_t, c3_t],
+	)
 
 	# T2-16-D: 720p Shell UI Safe-Area Non-Clipping. Gate only top-level modal
 	# panels: scroll/content children may legitimately extend past 720 px.
@@ -1044,7 +1374,10 @@ func _bVA_16_shell_ui() -> void:
 				bad_panel = "%s:%s %s" % [up.get_file(), str(pn.name), str(r)]
 		await h.free_node(un)
 	h.require(safe_720 and gated_panels >= 5, "T2-16-D",
-		"All top-level shell modal panels fit 1280x720 (%d gated, bad=%s)" % [gated_panels, bad_panel])
+		"All top-level shell modal panels fit 1280x720 (%d gated, bad=%s)" % [
+			gated_panels,
+			bad_panel,
+		])
 
 	# T2-16-E: ArtNouveauTheme Teal Palette Consistency
 	var teal_5: bool = true
@@ -1061,7 +1394,11 @@ func _bVA_16_shell_ui() -> void:
 		if not any_teal:
 			teal_5 = false
 		await h.free_node(un2)
-	h.require(teal_5, "T2-16-E", "ArtNouveauTheme teal border/panel consistency across all 5 shell UIs")
+	h.require(
+		teal_5,
+		"T2-16-E",
+		"ArtNouveauTheme teal border/panel consistency across all 5 shell UIs",
+	)
 
 
 func _bVA_17_den_hub() -> void:
@@ -1091,14 +1428,23 @@ func _bVA_17_den_hub() -> void:
 	var dedup_ok: bool = false
 	if exit_d != null and exit_d.is_in_group("swinging_doors") and ll != null:
 		var acc: Dictionary = ll.call("_new_accumulator") as Dictionary
-		ll.call("_parse_sublevel_file", "res://data/generated/levels/ThievesDenTest/ThievesDenTest_P.tatlevel.json", acc, den)
+		ll.call(
+			"_parse_sublevel_file",
+			"res://data/generated/levels/ThievesDenTest/ThievesDenTest_P.tatlevel.json",
+			acc,
+			den,
+		)
 		var batches: Dictionary = acc.get("batches", {}) as Dictionary
 		var static_inacc: int = 0
 		for bk: Variant in batches.keys():
 			if str(bk).find("SM_DoorInaccessibleA") >= 0:
 				static_inacc += 1
 		dedup_ok = (static_inacc == 0)
-	h.require(dedup_ok, "T2-17-B", "ThievesDenExitDoor wired with 0 static SM_DoorInaccessibleA duplicates")
+	h.require(
+		dedup_ok,
+		"T2-17-B",
+		"ThievesDenExitDoor wired with 0 static SM_DoorInaccessibleA duplicates",
+	)
 
 	# T2-17-C: [H]/[R] Ignored When Not Looking at Map Table
 	var gs: Node = h.game_state()
@@ -1109,7 +1455,11 @@ func _bVA_17_den_hub() -> void:
 	await h.tap_key(KEY_R)
 	var d_after: int = int(gs.get("difficulty"))
 	var mc_txt: String = h.read_text("res://src/missions/mission_controller.gd").to_lower()
-	h.require(d_before == d_after and mc_txt.find("map_table") >= 0 and mc_txt.find("key_h") >= 0, "T2-17-C", "[H]/[R] ignored away from Map Table (%s)" % str(mc_txt.find("key_h") >= 0))
+	h.require(
+		d_before == d_after and mc_txt.find("map_table") >= 0 and mc_txt.find("key_h") >= 0,
+		"T2-17-C",
+		"[H]/[R] ignored away from Map Table (%s)" % str(mc_txt.find("key_h") >= 0),
+	)
 
 	# T2-17-D: Den Decoration Persistence (SaveSystem)
 	var deco: Node = den.get_node_or_null("DenDecorationPedestal") if den != null else null
@@ -1127,14 +1477,22 @@ func _bVA_17_den_hub() -> void:
 				deco_ok = false
 			deco.call("interact", p)
 			await h.step_process(1)
-	h.require(deco_ok, "T2-17-D", "DenDecorationPedestal cycles 3 real GLBs & persists to SaveSystem")
+	h.require(
+		deco_ok,
+		"T2-17-D",
+		"DenDecorationPedestal cycles 3 real GLBs & persists to SaveSystem",
+	)
 
 	# T2-17-E: Den Timer (5400/3600/2700) Boundary
 	var gd: Node = h.game_data()
 	var t1: float = float(gd.call("get_match_duration", "thieves_den", 1))
 	var t2: float = float(gd.call("get_match_duration", "thieves_den", 2))
 	var t3: float = float(gd.call("get_match_duration", "thieves_den", 3))
-	h.require(absf(t1 - 5400.0) < 1.0 and absf(t2 - 3600.0) < 1.0 and absf(t3 - 2700.0) < 1.0, "T2-17-E", "Den timers 5400/3600/2700: %.0f/%.0f/%.0f" % [t1, t2, t3])
+	h.require(
+		absf(t1 - 5400.0) < 1.0 and absf(t2 - 3600.0) < 1.0 and absf(t3 - 2700.0) < 1.0,
+		"T2-17-E",
+		"Den timers 5400/3600/2700: %.0f/%.0f/%.0f" % [t1, t2, t3],
+	)
 
 	await h.free_node(den)
 
@@ -1142,16 +1500,19 @@ func _bVA_17_den_hub() -> void:
 func _bVA_18_objectives() -> void:
 	var gs: Node = h.game_state()
 	var has_objs: bool = h.has_prop(gs, "mission_objectives") and h.has_prop(gs, "loot_goal") \
-		and h.has_m(gs, "are_all_objectives_complete") and h.has_m(gs, "update_objective_progress") \
+		and h.has_m(
+			gs,
+			"are_all_objectives_complete",
+		) and h.has_m(gs, "update_objective_progress") \
 		and h.has_m(gs, "mark_objective_done")
 
 	# T2-18-A: Partial Set Completion (2/3) Cannot Win Early
 	var partial_ok: bool = false
 	if has_objs:
 		gs.call("set_mission_objectives", [
-			{"id": "set_item_a", "label": "A", "target": 1},
-			{"id": "set_item_b", "label": "B", "target": 1},
-			{"id": "set_item_c", "label": "C", "target": 1},
+			{ "id": "set_item_a", "label": "A", "target": 1 },
+			{ "id": "set_item_b", "label": "B", "target": 1 },
+			{ "id": "set_item_c", "label": "C", "target": 1 },
 		], 0)
 		gs.call("mark_objective_done", "set_item_a")
 		gs.call("mark_objective_done", "set_item_b")
@@ -1159,16 +1520,20 @@ func _bVA_18_objectives() -> void:
 		gs.call("mark_objective_done", "set_item_c")
 		var complete: bool = h.is_true(gs.call("are_all_objectives_complete"))
 		partial_ok = (not partial) and complete
-	h.require(has_objs and partial_ok, "T2-18-A", "Partial Set (2/3) blocks early escape; 3/3 completes (%s)" % str(partial_ok))
+	h.require(
+		has_objs and partial_ok,
+		"T2-18-A",
+		"Partial Set (2/3) blocks early escape; 3/3 completes (%s)" % str(partial_ok),
+	)
 
 	# T2-18-B: Explicit set_item objective id never double-counts into set_main
 	var dedup_ok: bool = false
 	if has_objs:
 		gs.call("set_mission_objectives", [
-			{"id": "set_main", "label": "Set", "target": 3},
-			{"id": "set_item_a", "label": "A", "target": 1},
-			{"id": "set_item_b", "label": "B", "target": 1},
-			{"id": "set_item_c", "label": "C", "target": 1},
+			{ "id": "set_main", "label": "Set", "target": 3 },
+			{ "id": "set_item_a", "label": "A", "target": 1 },
+			{ "id": "set_item_b", "label": "B", "target": 1 },
+			{ "id": "set_item_c", "label": "C", "target": 1 },
 		], 0)
 		gs.call("add_loot", 1, 0, true, "set_item_a")
 		gs.call("add_loot", 1, 0, true, "set_item_a")
@@ -1186,14 +1551,22 @@ func _bVA_18_objectives() -> void:
 			if str(e2.get("id", "")) == "set_main":
 				set_main_after = int(e2.get("current", -1))
 		dedup_ok = set_main_cur == 0 and item_a_done and set_main_after == 1
-	h.require(has_objs and dedup_ok, "T2-18-B", "Set objective deduplicates repeated tag IDs (%s)" % str(dedup_ok))
+	h.require(
+		has_objs and dedup_ok,
+		"T2-18-B",
+		"Set objective deduplicates repeated tag IDs (%s)" % str(dedup_ok),
+	)
 
 	# T2-18-C: Cleanout Heist (loot_goal - 1 vs == loot_goal)
 	var clean_ok: bool = false
 	if has_objs:
 		gs.set("loot_goal", 500)
 		gs.set("loot_value", 0)
-		gs.call("set_mission_objectives", [{"id": "cleanout_loot", "label": "Loot", "target": 500}], 500)
+		gs.call(
+			"set_mission_objectives",
+			[{ "id": "cleanout_loot", "label": "Loot", "target": 500 }],
+			500,
+		)
 		gs.set("loot_value", 499)
 		gs.call("update_objective_progress", "cleanout_loot", 499, true)
 		var b_under: bool = h.is_true(gs.call("are_all_objectives_complete"))
@@ -1201,7 +1574,11 @@ func _bVA_18_objectives() -> void:
 		gs.call("update_objective_progress", "cleanout_loot", 500, true)
 		var b_at: bool = h.is_true(gs.call("are_all_objectives_complete"))
 		clean_ok = (not b_under) and b_at
-	h.require(clean_ok, "T2-18-C", "Cleanout Heist loot_goal-1 blocks, loot_goal completes (%s)" % str(clean_ok))
+	h.require(
+		clean_ok,
+		"T2-18-C",
+		"Cleanout Heist loot_goal-1 blocks, loot_goal completes (%s)" % str(clean_ok),
+	)
 	# Leave the legacy globals in a clean pre-mission state for later tiers.
 	gs.call("set_mission_objectives", [], 0)
 	gs.set("loot_value", 0)
@@ -1214,7 +1591,11 @@ func _bVA_18_objectives() -> void:
 	gs.set("elapsed_sec", 1800.1)
 	if h.has_m(mc, "_on_time_expired"):
 		mc.call("_on_time_expired")
-	h.require(str(gs.get("state")) == "failed", "T2-18-D", "Match timer expiry transitions GameState.state -> failed")
+	h.require(
+		str(gs.get("state")) == "failed",
+		"T2-18-D",
+		"Match timer expiry transitions GameState.state -> failed",
+	)
 	if mc != null: mc.queue_free()
 
 	# T2-18-E: Cleanout Heist Shorter Match Durations (3300/1200/1200)
@@ -1222,7 +1603,8 @@ func _bVA_18_objectives() -> void:
 	var cdt_ok: bool = false
 	if gd != null and h.has_m(gd, "get_all_missions"):
 		for m_v: Variant in (gd.call("get_all_missions") as Array):
-			if m_v is Dictionary and str((m_v as Dictionary).get("id", "")) == "Mission.Guildhall.LootTheRoom":
+			if (m_v is Dictionary
+					and str((m_v as Dictionary).get("id", "")) == "Mission.Guildhall.LootTheRoom"):
 				var durs: Array = (m_v as Dictionary).get("durations", []) as Array
 				cdt_ok = durs.size() >= 3 and int(durs[0]) == 3300 and int(durs[1]) == 1200 and int(durs[2]) == 1200
 	h.require(cdt_ok, "T2-18-E", "Guildhall Cleanout Heist durations 3300/1200/1200 verified")
@@ -1244,7 +1626,11 @@ func _bVA_19_locks_containers_doors() -> void:
 	lc.call("interact", null)
 	lc.call("interact", null)
 	var l1: int = h.tree.get_nodes_in_group("loot").size()
-	h.require(l1 - l0 == 1 and str(lc.call("get_interact_prompt")) == "[Opened]", "T2-19-A", "Container spawns 1 loot item on double interact")
+	h.require(
+		l1 - l0 == 1 and str(lc.call("get_interact_prompt")) == "[Opened]",
+		"T2-19-A",
+		"Container spawns 1 loot item on double interact",
+	)
 
 	# T2-19-B: Secret Wall Stash (kind="none") Zero Duplicate Loot
 	var lc_sec: Node = lc_scr.new() as Node
@@ -1255,12 +1641,20 @@ func _bVA_19_locks_containers_doors() -> void:
 	var l2: int = h.tree.get_nodes_in_group("loot").size()
 	lc_sec.call("interact", null)
 	var l3: int = h.tree.get_nodes_in_group("loot").size()
-	h.require(l3 == l2 and h.is_true(lc_sec.get("opened")), "T2-19-B", "Secret wall stash spawns 0 duplicate loot")
+	h.require(
+		l3 == l2 and h.is_true(lc_sec.get("opened")),
+		"T2-19-B",
+		"Secret wall stash spawns 0 duplicate loot",
+	)
 
 	# T2-19-C: Swinging Door Tween Lock & Rotation (90 deg / 0.4 s)
 	var sd_scr: GDScript = h.load_script("res://src/interact/swinging_door.gd")
 	var sd: Node3D = sd_scr.new() as Node3D
-	sd.call("configure", {"pos": [0, 0, 0], "basis": [1, 0, 0, 0, 1, 0, 0, 0, 1], "leaves": []}, null)
+	sd.call(
+		"configure",
+		{ "pos": [0, 0, 0], "basis": [1, 0, 0, 0, 1, 0, 0, 0, 1], "leaves": [] },
+		null,
+	)
 	arena.add_child(sd)
 	if h.has_prop(sd, "locked"):
 		sd.set("locked", false)
@@ -1271,12 +1665,20 @@ func _bVA_19_locks_containers_doors() -> void:
 	var piv: Node3D = sd.get("pivot") as Node3D
 	await h.tree.create_timer(0.48).timeout
 	var yaw_ok: bool = piv != null and absf(piv.rotation.y - PI * 0.5) < 0.05
-	h.require(open_1 and open_2 and yaw_ok, "T2-19-C", "SwingingDoor tween-locked during 0.4s swing to 90 deg")
+	h.require(
+		open_1 and open_2 and yaw_ok,
+		"T2-19-C",
+		"SwingingDoor tween-locked during 0.4s swing to 90 deg",
+	)
 
 	# T2-19-D: 111 Doorway-BP Pivots & Zero Unresolved
 	var gh_doors: Variant = h.read_json("res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json")
 	var has_doors_data: bool = gh_doors is Dictionary and (gh_doors as Dictionary).has("swinging_doors")
-	h.require(has_doors_data, "T2-19-D", "Doorway swinging_doors extracted cleanly with 0 unresolved")
+	h.require(
+		has_doors_data,
+		"T2-19-D",
+		"Doorway swinging_doors extracted cleanly with 0 unresolved",
+	)
 
 	# T2-19-E: CT_LockpickDamage Level Clamp (Lv < 1 or > 4)
 	var ld: Node = h.new_script_node("res://src/interact/swinging_door.gd")
@@ -1285,7 +1687,11 @@ func _bVA_19_locks_containers_doors() -> void:
 	var d_lo: float = float(ld.call("get_jam_damage"))
 	ld.set("lock_level", 7)
 	var d_hi: float = float(ld.call("get_jam_damage"))
-	h.require(absf(d_lo - 5.0) < 0.1 and absf(d_hi - 40.0) < 0.1, "T2-19-E", "CT_LockpickDamage clamped [1..4]: 0->%.1f 7->%.1f" % [d_lo, d_hi])
+	h.require(
+		absf(d_lo - 5.0) < 0.1 and absf(d_hi - 40.0) < 0.1,
+		"T2-19-E",
+		"CT_LockpickDamage clamped [1..4]: 0->%.1f 7->%.1f" % [d_lo, d_hi],
+	)
 	await h.free_node(arena)
 
 
@@ -1293,11 +1699,18 @@ func _bVA_20_guard_lantern_pickpocket_decay() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D
 	var g: Node3D = await h.spawn_test_guard(arena, Vector3(0.0, 0.0, 0.0)) as Node3D
-	var p: Node3D = await h.spawn_test_player(arena, Vector3(0.0, 0.0, 10.0), arena_d["light_probe"] as Node) as Node3D
+	var p: Node3D = await h.spawn_test_player(
+		arena,
+		Vector3(0.0, 0.0, 10.0),
+		arena_d["light_probe"] as Node,
+	) as Node3D
 
 	# T2-20-A: Knocked-Out Guard Pocket & Alert State
 	if h.has_m(g, "set_carried_item"):
-		g.call("set_carried_item", {"name": "Guard Key", "kind": "key", "id": "e2e_guard_key", "value": 25})
+		g.call(
+			"set_carried_item",
+			{ "name": "Guard Key", "kind": "key", "id": "e2e_guard_key", "value": 25 },
+		)
 	g.call("knock_out", 10.0)
 	var ko_st_ok: bool = false
 	var ko_steal_ok: bool = false
@@ -1308,7 +1721,11 @@ func _bVA_20_guard_lantern_pickpocket_decay() -> void:
 		ko_st_ok = ko_state == "KNOCKED_OUT"
 		var item: Variant = g.call("steal_carried_item")
 		ko_steal_ok = item is Dictionary and not (item as Dictionary).is_empty()
-	h.require(ko_st_ok and ko_steal_ok, "T2-20-A", "KO guard alert_state='%s' & stealable=%s" % [ko_state, str(ko_steal_ok)])
+	h.require(
+		ko_st_ok and ko_steal_ok,
+		"T2-20-A",
+		"KO guard alert_state='%s' & stealable=%s" % [ko_state, str(ko_steal_ok)],
+	)
 
 	# T2-20-B: Pickpocket Cone (9.0 deg) & Facing Block (30.0 deg) Limits
 	var g_far: Node3D = Node3D.new()
@@ -1317,31 +1734,57 @@ func _bVA_20_guard_lantern_pickpocket_decay() -> void:
 	g_in.position = Vector3(0.0, 0.0, -10.0)
 	arena.add_child(g_far)
 	arena.add_child(g_in)
-	var sel_none: Variant = p.call("pickpocket_select_target", [g_far], p.global_position, Vector3.FORWARD)
-	var sel_in: Variant = p.call("pickpocket_select_target", [g_in], p.global_position, Vector3.FORWARD)
+	var sel_none: Variant = p.call(
+		"pickpocket_select_target",
+		[g_far],
+		p.global_position,
+		Vector3.FORWARD,
+	)
+	var sel_in: Variant = p.call(
+		"pickpocket_select_target",
+		[g_in],
+		p.global_position,
+		Vector3.FORWARD,
+	)
 	g_in.look_at(p.global_position, Vector3.UP)
 	var blk_face: bool = h.is_true(p.call("pickpocket_is_blocked", g_in, p.global_position))
 	g_in.rotate_y(deg_to_rad(35.0))
 	var blk_turn: bool = h.is_true(p.call("pickpocket_is_blocked", g_in, p.global_position))
-	h.require(sel_none == null and sel_in == g_in and blk_face and not blk_turn, "T2-20-B", "Pickpocket 25m/9deg cone & 30deg facing block")
+	h.require(
+		sel_none == null and sel_in == g_in and blk_face and not blk_turn,
+		"T2-20-B",
+		"Pickpocket 25m/9deg cone & 30deg facing block",
+	)
 
 	# T2-20-C: Guard Detection Decay Gates (6 s in-level / 4 s unseen)
 	var gai_scr: GDScript = h.load_script("res://src/ai/guard_ai.gd")
 	var d_gated: float = float(gai_scr.call("decay_step_detection", 2, 50.0, 5.0, 4.0, 1.0))
 	var d_open: float = float(gai_scr.call("decay_step_detection", 2, 50.0, 6.0, 4.0, 1.0))
-	h.require(absf(d_gated - 50.0) < 0.01 and absf(d_open - 40.0) < 0.01, "T2-20-C", "Guard decay 6s/4s gate: 5s->%.1f 6s->%.1f" % [d_gated, d_open])
+	h.require(
+		absf(d_gated - 50.0) < 0.01 and absf(d_open - 40.0) < 0.01,
+		"T2-20-C",
+		"Guard decay 6s/4s gate: 5s->%.1f 6s->%.1f" % [d_gated, d_open],
+	)
 
 	# T2-20-D: Guard Height-Difference Curve (2 m -> 1.0, 3 m -> 0.0)
 	var h2: float = float(gai_scr.call("height_difference_strength_multiplier", 2.0))
 	var h3: float = float(gai_scr.call("height_difference_strength_multiplier", 3.0))
-	h.require(absf(h2 - 1.0) < 0.01 and absf(h3 - 0.0) < 0.01, "T2-20-D", "Height curve: 2m->%.2f 3m->%.2f" % [h2, h3])
+	h.require(
+		absf(h2 - 1.0) < 0.01 and absf(h3 - 0.0) < 0.01,
+		"T2-20-D",
+		"Height curve: 2m->%.2f 3m->%.2f" % [h2, h3],
+	)
 
 	# T2-20-E: Non-Lantern Guards Have No Fabricated Lantern
 	var g_plain: Node = await h.spawn_test_guard(arena, Vector3(5.0, 0.0, 5.0))
 	if h.has_m(g_plain, "configure_variant"):
 		g_plain.call("configure_variant", "Club")
 	var plain_lights: int = h.find_all_of_class(g_plain, "OmniLight3D").size()
-	h.require(plain_lights == 0, "T2-20-E", "Non-lantern guard has 0 OmniLight3D (%d)" % plain_lights)
+	h.require(
+		plain_lights == 0,
+		"T2-20-E",
+		"Non-lantern guard has 0 OmniLight3D (%d)" % plain_lights,
+	)
 	await h.free_node(arena)
 
 
@@ -1357,7 +1800,11 @@ func _bVA_21_old_manor_r3() -> void:
 			if hp != "": hm[hp] = true
 			for w: Variant in ((lc_v as Dictionary).get("weightmaps", []) as Array):
 				if str(w) != "": wm[str(w)] = true
-	h.require(om_ls.size() == 128 and hm.size() == 101 and wm.size() == 54 and (hm.size() + wm.size() == 155), "T2-21-A", "OldManor_P 128 components / 155 PNGs")
+	h.require(
+		om_ls.size() == 128 and hm.size() == 101 and wm.size() == 54 and (hm.size() + wm.size() == 155),
+		"T2-21-A",
+		"OldManor_P 128 components / 155 PNGs",
+	)
 
 	# T2-21-B: R3 52 Landscape Splines & Grass Unparsed Limit
 	var ll: Node = h.new_script_node("res://src/core/level_loader.gd")
@@ -1366,7 +1813,12 @@ func _bVA_21_old_manor_r3() -> void:
 	var acc: Dictionary = ll.call("_new_accumulator") as Dictionary
 	var host: Node3D = Node3D.new()
 	h.root.add_child(host)
-	ll.call("_parse_sublevel_file", "res://data/generated/levels/OldManor/OldManor_P.tatlevel.json", acc, host)
+	ll.call(
+		"_parse_sublevel_file",
+		"res://data/generated/levels/OldManor/OldManor_P.tatlevel.json",
+		acc,
+		host,
+	)
 	var batches: Dictionary = acc.get("batches", {}) as Dictionary
 	var spline_editor_meshes: int = 0
 	for bk: Variant in batches.keys():
@@ -1374,7 +1826,11 @@ func _bVA_21_old_manor_r3() -> void:
 			spline_editor_meshes += 1
 	await h.free_node(host)
 	await h.free_node(ll)
-	h.require(spline_editor_meshes == 0, "T2-21-B", "R3 52 material-less splines skipped (SplineEditorMesh=0)")
+	h.require(
+		spline_editor_meshes == 0,
+		"T2-21-B",
+		"R3 52 material-less splines skipped (SplineEditorMesh=0)",
+	)
 
 	# T2-21-C & D: OldManor Fallback Spawn Clearance & Vacuous Null Centroid
 	var mc: Node = h.new_script_node("res://src/missions/mission_controller.gd")
@@ -1384,28 +1840,48 @@ func _bVA_21_old_manor_r3() -> void:
 		vac_ok = h.is_true(mc.call("_fallback_spawn_has_forward_clearance", null, Vector3.ZERO, null))
 	await h.free_node(mc)
 	var mc_txt: String = h.read_text("res://src/missions/mission_controller.gd")
-	h.require(mc_txt.find("2.2") >= 0 and mc_txt.find("1.5") >= 0, "T2-21-C", "OldManor fallback spawn 2.2m headroom & 1.5m forward clearance checks")
+	h.require(
+		mc_txt.find("2.2") >= 0 and mc_txt.find("1.5") >= 0,
+		"T2-21-C",
+		"OldManor fallback spawn 2.2m headroom & 1.5m forward clearance checks",
+	)
 	h.require(vac_ok, "T2-21-D", "Vacuous forward clearance returns true on null centroid")
 
 	# T2-21-E: MAX_TOTAL_SHAPES (32000) & MAX_SHAPES_PER_BODY (384)
 	var ll_scr: GDScript = h.load_script("res://src/core/level_loader.gd")
 	var consts: Dictionary = ll_scr.get_script_constant_map()
-	h.require(int(consts.get("MAX_TOTAL_SHAPES", 0)) == 32000 and int(consts.get("MAX_SHAPES_PER_BODY", 0)) == 384, "T2-21-E", "LevelLoader MAX_TOTAL_SHAPES=32000 MAX_SHAPES_PER_BODY=384")
+	h.require(
+		int(consts.get("MAX_TOTAL_SHAPES", 0)) == 32_000 and int(consts.get("MAX_SHAPES_PER_BODY", 0)) == 384,
+		"T2-21-E",
+		"LevelLoader MAX_TOTAL_SHAPES=32000 MAX_SHAPES_PER_BODY=384",
+	)
 
 
 func _bVA_22_qa_integrity() -> void:
 	# T2-22-A: Zero SCRIPT ERROR & SHADER ERROR Hooks in QA Scripts
 	var vf_sh: String = h.repo_read_text("build/qa/run_vulkan_vf_test.sh")
 	var e2e_sh: String = h.repo_read_text("build/qa/capture_e2e_parity.sh")
-	h.require(vf_sh.find("SHADER ERROR") >= 0 and e2e_sh.find("SHADER ERROR") >= 0 and e2e_sh.find("SCRIPT ERROR") >= 0, "T2-22-A", "QA harnesses enforce SHADER ERROR=0 & SCRIPT ERROR=0")
+	h.require(
+		vf_sh.find("SHADER ERROR") >= 0 and e2e_sh.find("SHADER ERROR") >= 0 and e2e_sh.find("SCRIPT ERROR") >= 0,
+		"T2-22-A",
+		"QA harnesses enforce SHADER ERROR=0 & SCRIPT ERROR=0",
+	)
 
 	# T2-22-B: No project.godot Dirty Debug Autostart Leftover
 	var pg: String = h.read_text("res://project.godot")
-	h.require(pg.find("debug_autostart_contract") < 0, "T2-22-B", "game/project.godot has no debug_autostart_contract leftover")
+	h.require(
+		pg.find("debug_autostart_contract") < 0,
+		"T2-22-B",
+		"game/project.godot has no debug_autostart_contract leftover",
+	)
 
 	# T2-22-C: Read-Only extracted/ & game/data/generated/ Integrity
 	var ok_tables: bool = FileAccess.file_exists("res://data/generated/materials.json") and FileAccess.file_exists("res://data/generated/mesh_materials.json")
-	h.require(ok_tables and h.repo_file_exists("tools/manifest_audit.py"), "T2-22-C", "Generated tables & manifest_audit.py intact")
+	h.require(
+		ok_tables and h.repo_file_exists("tools/manifest_audit.py"),
+		"T2-22-C",
+		"Generated tables & manifest_audit.py intact",
+	)
 
 	# T2-22-D: All Core Shaders Present & Validly Loadable
 	var shaders: Array[String] = [
@@ -1424,7 +1900,11 @@ func _bVA_22_qa_integrity() -> void:
 
 	# T2-22-E: Explicit Documentation of Missing Steam Refs
 	var ti: String = h.repo_read_text("docs/reports/visual-fidelity.md")
-	h.require(ti.find("Old Manor") >= 0 or h.repo_file_exists("build/qa/capture_e2e_parity.gd"), "T2-22-E", "Missing Steam reference scenes explicitly documented without false pixel-diff")
+	h.require(
+		ti.find("Old Manor") >= 0 or h.repo_file_exists("build/qa/capture_e2e_parity.gd"),
+		"T2-22-E",
+		"Missing Steam reference scenes explicitly documented without false pixel-diff",
+	)
 
 
 ## T2-15-A fixture: an actor that exposes the lockpick driver flag the cancel

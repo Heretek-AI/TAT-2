@@ -28,11 +28,19 @@ func _init(p_helpers: RefCounted) -> void:
 func run() -> void:
 	_snapshot()
 	var data_ok: bool = _check_generated_data()
-	h.require(data_ok, "S2-01", "loot settings/producers resolve 12 slots, major 3, INVENTORY FULL, £1,000, stash kind")
+	h.require(
+		data_ok,
+		"S2-01",
+		"loot settings/producers resolve 12 slots, major 3, INVENTORY FULL, £1,000, stash kind",
+	)
 
 	var res: Dictionary = await h.instantiate_mission(2, 400, 1)
 	var mission: Node = res["mission"] as Node
-	h.require(mission != null and not bool(res.get("timed_out", true)), "S2-02", "Guildhall contract mission loaded for the loot pass")
+	h.require(
+		mission != null and not bool(res.get("timed_out", true)),
+		"S2-02",
+		"Guildhall contract mission loaded for the loot pass",
+	)
 	if mission == null:
 		_restore()
 		return
@@ -44,7 +52,11 @@ func run() -> void:
 		if not loot_nodes.is_empty():
 			break
 		await h.step_process(1)
-	h.require(not loot_nodes.is_empty(), "S2-03", "real Guildhall loot wave spawned (%d items)" % loot_nodes.size())
+	h.require(
+		not loot_nodes.is_empty(),
+		"S2-03",
+		"real Guildhall loot wave spawned (%d items)" % loot_nodes.size(),
+	)
 
 	var major: Node = _pick_tier(loot_nodes, "major")
 	h.require(major != null, "S2-04", "real major loot actor present")
@@ -57,7 +69,10 @@ func run() -> void:
 		h.require(
 			root != null and root.get_child_count() == 1 and meshes[0] >= 1 and lights[0] == 0,
 			"S2-05",
-			"major loot mesh: one visual root, %d mesh node(s), %d authored-off light(s)" % [meshes[0], lights[0]]
+			"major loot mesh: one visual root, %d mesh node(s), %d authored-off light(s)" % [
+				meshes[0],
+				lights[0],
+			]
 		)
 
 	# Carry the real major actor: 3 slots, gross value monotonic, actor lingers.
@@ -71,7 +86,10 @@ func run() -> void:
 	h.require(
 		carried_ok and linger_ok and GameState.loot_value == value_before + major_value,
 		"S2-06",
-		"real major pickup: 3 slots, value %d -> %d, actor lingers out of the loot group" % [value_before, GameState.loot_value]
+		"real major pickup: 3 slots, value %d -> %d, actor lingers out of the loot group" % [
+			value_before,
+			GameState.loot_value,
+		]
 	)
 
 	# Real secret-stash marker: one-use deposit-all through the mission HUD
@@ -94,14 +112,16 @@ func run() -> void:
 		stash_ok,
 		"S2-07",
 		"real secret stash deposit-all: %d stashed, uses=%s, gross value unchanged (%d)" % [
-			deposited, str(stash.get("stash_uses")) if stash != null else "n/a", GameState.loot_value
+			deposited, str(stash.get("stash_uses")) if stash != null else "n/a", GameState.loot_value,
 		]
 	)
 
 	# Authored capacity refusal on a real pickup (fill the 12 slots first).
 	var minors: Array[Node] = []
 	for n_v: Variant in h.tree.get_nodes_in_group("loot"):
-		if n_v is Node and str((n_v as Node).get("loot_tier")) == "minor" and not bool((n_v as Node).get_meta("collected", false)):
+		if (n_v is Node
+				and str((n_v as Node).get("loot_tier")) == "minor"
+				and not bool((n_v as Node).get_meta("collected", false))):
 			minors.append(n_v as Node)
 	for minor: Node in minors:
 		if GameState.carried_slots_used() >= 12:
@@ -152,7 +172,7 @@ func run() -> void:
 			and after_currency - before_currency == expected_money,
 		"S2-09",
 		"escape payout Original=%d Kept=%d Stashed=%d Reward=1000 MoneyTaken=%d banked=%d" % [
-			original, carried_value, stashed, expected_money, after_currency - before_currency
+			original, carried_value, stashed, expected_money, after_currency - before_currency,
 		]
 	)
 
@@ -167,12 +187,18 @@ func run() -> void:
 			and not bool(replay.get("applied", true))
 			and int((SaveSystem.data as Dictionary).get("currency", 0)) == before_replay,
 		"S2-10",
-		"repeat bank is idempotent through the API (reason=%s, currency stays %d)" % [str(replay.get("reason", "")), before_replay]
+		"repeat bank is idempotent through the API (reason=%s, currency stays %d)" % [
+			str(replay.get("reason", "")),
+			before_replay,
+		]
 	)
 
 	# Capture model keeps only the stashed value (unit-covered; asserted here
 	# against the same live run so the binary keep rule is end-to-end).
-	var capture: Dictionary = LootInventoryScript.build_payout("capture", {"objectives_complete": true, "match_id": "s2-capture"})
+	var capture: Dictionary = LootInventoryScript.build_payout(
+		"capture",
+		{ "objectives_complete": true, "match_id": "s2-capture" },
+	)
 	h.require(
 		int(capture.get("kept", -1)) == 0 and int(capture.get("reward", -1)) == 0 and int(capture.get("money_taken", -1)) == stashed,
 		"S2-11",
@@ -180,11 +206,11 @@ func run() -> void:
 	)
 
 	# RE-N-18 / S2-12: a second run staged as free play with its own loot_run_id
-	# must record the same haul arithmetic but bank 0 and write no contract. It
-	# DOES earn the authored No Contract XP (KF104-KF105: getaway 100 + mission
-	# 20 + major/minor loot), unlike the pre-KF port that dropped the award. The
-	# old case compared `last_payout.free_play` with `GameState.free_play` — the
-	# flag with itself.
+	# must record the same haul arithmetic WITH the £1,000 reward banked
+	# (07-37/KF104: Contract Inactive, Total Haul £4,635 = £2,845 + £790 +
+	# £1,000), write no contract row, and earn the authored No Contract XP
+	# (KF104-KF105: getaway 100 + mission 20 + major/minor loot). The old pin
+	# expected reward==0 (pre-KF104 cleanout rule).
 	var currency_before_free: int = int((SaveSystem.data as Dictionary).get("currency", 0))
 	var contracts_before_free: Dictionary = ((SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary).duplicate(true)
 	var xp_before_free: int = int((SaveSystem.data as Dictionary).get("xp", 0))
@@ -214,8 +240,8 @@ func run() -> void:
 			and int(free_last.get("kept", -1)) == carried_value
 			and int(free_last.get("stashed", -1)) == stashed
 			and int(free_last.get("score", -1)) == expected_score
-			and int(free_last.get("reward", -1)) == 0
-			and int(free_last.get("money_taken", -1)) == expected_score + stashed
+			and int(free_last.get("reward", -1)) == 1000
+			and int(free_last.get("money_taken", -1)) == expected_score + stashed + 1000
 			and int(free_last.get("banked", -1)) == int(free_last.get("money_taken", -1))
 			and int((SaveSystem.data as Dictionary).get("currency", 0)) == currency_before_free + int(free_last.get("banked", -1))
 			and free_loot_xp > 0
@@ -225,8 +251,8 @@ func run() -> void:
 			and str(free_detail.get("reason", "")) == "credited"
 			and ((SaveSystem.data as Dictionary).get("completed_contracts", {}) as Dictionary) == contracts_before_free,
 		"S2-12",
-		"free-play escape records the same haul (Kept=%d Stashed=%d Score=%d), banks 0, writes no contract, keeps currency and earns KF104-KF105 loot-inclusive XP (+%d, loot=%d no_contract=true)" % [
-			carried_value, stashed, expected_score, free_xp_after - xp_before_free, free_loot_xp
+		"free-play escape records the same haul (Kept=%d Stashed=%d Score=%d) + £1,000 KF104 reward, banks it in full, writes no contract, keeps currency and earns KF104-KF105 loot-inclusive XP (+%d, loot=%d no_contract=true)" % [
+			carried_value, stashed, expected_score, free_xp_after - xp_before_free, free_loot_xp,
 		]
 	)
 
@@ -310,7 +336,9 @@ func _pick_tier(nodes: Array[Node], tier: String) -> Node:
 
 func _find_stash() -> Node:
 	for n_v: Variant in h.tree.get_nodes_in_group("loot_containers"):
-		if n_v is Node and bool((n_v as Node).get("is_stash")) and int((n_v as Node).get("stash_uses")) > 0:
+		if (n_v is Node
+				and bool((n_v as Node).get("is_stash"))
+				and int((n_v as Node).get("stash_uses")) > 0):
 			return n_v as Node
 	return null
 

@@ -362,6 +362,15 @@ var combat_role: String = ""
 ## fires once when combat ends.
 var _st_target_id: int = 0
 var _role_prune_timer: float = 0.0
+## 06-26 shout storm-breaker: guard_alert event_ids this guard already acted
+## on (recipients never re-shout a shout), plus the last emission time so the
+## sight path's ALERTED(14 m) -> COMBAT(12 m) pair cannot burst twice inside
+## the breaker window. PORT_DECISION shape; radii themselves are unchanged.
+var _shout_seen: Dictionary = {}
+var _last_shout_emit_ms: int = -1_000_000
+
+const SHOUT_REEMIT_BREAKER_MS := 2000
+
 var last_ranged_damage: float = 0.0
 var _ranged_hits: int = 0
 var _body_scan_timer: float = 0.0
@@ -1540,7 +1549,31 @@ static func _bool_property(obj: Object, prop: String) -> bool:
 	return value is bool and value == true
 
 
-func _enter_alerted() -> void:
+## 06-26: shout-caused entries pass their originating event_id and never
+## re-emit (recipients of a shout must not hop it 14 m further); sight-driven
+## entries emit once per breaker window. Default (0) keeps legacy callers.
+func _emit_shout(radius_m: float, shout_event_id: int) -> void:
+	if shout_event_id != 0:
+		# Shout-caused transition: record acted-on event, never re-emit.
+		_shout_seen[shout_event_id] = Time.get_ticks_msec()
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _last_shout_emit_ms < SHOUT_REEMIT_BREAKER_MS:
+		return
+	_last_shout_emit_ms = now_ms
+	# Bounded prune (06-26): stale acted-on shout ids must not accumulate;
+	# shout event_ids are monotonic, pruning old ids cannot re-open them
+	# (NoiseBus never re-issues an id for the same record).
+	var expired: Array[int] = []
+	for id: Variant in _shout_seen.keys():
+		if now_ms - int(_shout_seen[id]) > SHOUT_REEMIT_BREAKER_MS:
+			expired.append(int(id))
+	for id: int in expired:
+		_shout_seen.erase(id)
+	NoiseBus.emit_noise(global_position, radius_m, self, "guard_alert")
+
+
+func _enter_alerted(shout_event_id: int = 0) -> void:
 	if state == Alertness.ALERTED or state == Alertness.COMBAT:
 		return
 	_set_state(Alertness.ALERTED)
@@ -1549,14 +1582,14 @@ func _enter_alerted() -> void:
 	# calling this, so the transition clobbered it and ALERTED collapsed to
 	# SEARCH next frame. Set here, after the transition, never before.
 	state_timer = 6.0
-	NoiseBus.emit_noise(global_position, 14.0, self, "guard_alert")
+	_emit_shout(14.0, shout_event_id)
 
 
-func _enter_combat() -> void:
+func _enter_combat(shout_event_id: int = 0) -> void:
 	if state == Alertness.COMBAT:
 		return
 	_set_state(Alertness.COMBAT)
-	NoiseBus.emit_noise(global_position, 12.0, self, "guard_alert")
+	_emit_shout(12.0, shout_event_id)
 
 
 func _ramp_for_state() -> Dictionary:
@@ -1993,18 +2026,17 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 func _has_live_chaser_claim(player: CharacterBody3D) -> bool:
 	if player == null:
 		return false
-	var key: String = "combat:%d" % player.get_instance_id()
-	var ev: Variant = ReactionRoles._combat.get(key, null)
-	if not (ev is Dictionary):
-		return false
-	var claims: Variant = (ev as Dictionary).get("claims", null)
-	return claims is Dictionary and (claims as Dictionary).has(get_instance_id())
+	# 06-14: public probe only — never reach into ReactionRoles' private registry.
+	return ReactionRoles.has_combat_claim(
+		ReactionRoles.combat_key(player.get_instance_id()),
+		get_instance_id(),
+	)
 
 
 ## The authored combat role for this guard (DT_ReactionEvents.Combat: one Chaser
 ## with a 5 s registration grace, RangedAttack as the default role).
 func _combat_role(player: CharacterBody3D, wants_chaser: bool) -> String:
-	var key: String = "combat:%d" % player.get_instance_id()
+	var key: String = ReactionRoles.combat_key(player.get_instance_id())
 	var previous: String = combat_role
 	combat_role = ReactionRoles.claim_combat(
 		key,
@@ -2458,15 +2490,36 @@ func _hear(record: Dictionary) -> void:
 		})
 	# guard_alert is the authored shout path (the only stim-shaped legacy tag):
 	# ST_InvestigateStims_Guard "React To Guard Calling For Help" raises
-	# alertness and investigates. Keep the existing ALERTED transition.
+	# alertness and investigates. 06-11/06-25: a shout goes through the SAME
+	# DT registration as every other hearing stim (HeavyStim cap 2 / grace
+	# 0.5 s) — the state tree has no bypass row, so uncapped ALERTED entry on
+	# every shout was a cap bypass. Only a granted Investigator enters
+	# ALERTED (and only then may the shout mark the intruder spotted); other
+	# listeners hold post with the investigation memory already recorded.
+	# 06-26: the entry passes the shout's event_id, so the recipient never
+	# re-emits the shout onward into a 14 m hop cascade.
 	if tag == "guard_alert":
 		# A shout is a long investigation even on the legacy loudness path (the
 		# state tree routes "React To Guard Calling For Help" through the same
 		# investigate subtree with the extra nearby-location loop).
 		last_investigation_kind = HearingData.BEHAVIOUR_LONG
 		investigation_search_seconds = 8.0
+		var shout_id: int = int(record.get("event_id", 0))
+		if shout_id == 0:
+			shout_id = NoiseBus.next_event_id()
+		ReactionRoles.prune(Time.get_ticks_msec())
+		var shout_role: String = ReactionRoles.claim_hearing(
+			shout_id,
+			"guard_alert",
+			"Heavy",
+			get_instance_id(),
+			Time.get_ticks_msec(),
+		)
+		if shout_role != ReactionRoles.ROLE_INVESTIGATOR:
+			heard_as_standby += 1
+			return
 		if state != Alertness.ALERTED and state != Alertness.COMBAT:
-			_enter_alerted()
+			_enter_alerted(shout_id)
 		if hearing_marks_spotted(source):
 			GameState.ever_spotted = true
 		return
@@ -2478,7 +2531,9 @@ func _hear(record: Dictionary) -> void:
 	# Before this, one footstep pulled every guard in radius to the same spot.
 	var event_id: int = int(record.get("event_id", 0))
 	if event_id == 0:
-		event_id = ReactionRoles.next_event_id()
+		# 06-10: NoiseBus is the single id owner; ReactionRoles' own counter
+		# minted ids that could collide with live NoiseBus event_ids.
+		event_id = NoiseBus.next_event_id()
 	ReactionRoles.prune(Time.get_ticks_msec())
 	var severity: String = str(stim.get("severity", "")) if not stim.is_empty() else "Light"
 	var role: String = ReactionRoles.claim_hearing(
@@ -3393,4 +3448,11 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 ## Drops per-guard shared caches held for the process lifetime.
 static func cleanup_static_caches() -> void:
 	_downed_data.clear()
+	# 06-09/06-33: reaction registries must not leak across missions.
+	ReactionRoles.reset()
 	StateTreeShadow.cleanup_static_caches()
+
+
+## 06-33: a freed guard releases its reaction claims so permits do not strand.
+func _exit_tree() -> void:
+	ReactionRoles.release_listener(get_instance_id())

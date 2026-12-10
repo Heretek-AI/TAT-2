@@ -8,8 +8,16 @@ extends Node3D
 ## perception half-angle, so detection uses the variant metric instead. The
 ## alarm delay is the authored per-variant base (2.0 s, or 0.25 s on the FTUE
 ## eye) times the authored difficulty multiplier 1.0 / 0.5 / 0.1. On expiry it
-## emits the authored 25 m Heavy guard_alert stimulus through NoiseBus — the
-## guard hearing path already consumes it.
+## emits the authored AI.Stim.Hearing.SecurityDevice.Alarm.Triggered stimulus
+## (Heavy, 2500 cm — DT_HearingStimProperties Rows.SecurityDeviceTriggeredCamera)
+## through NoiseBus (06-43/06-102, replacing the legacy guard_alert shout, so
+## guards take the HeavyStim claim_hearing cap and civilians hear it), and
+## repeats it every AlarmStimRepeatDelay (10.0 s authored) while sight holds.
+## On suspicion/alarm the eye tracks: the node yaws toward the target
+## completing in _timeToFullyRotateCameraToLookAtTarget (1.0 s authored,
+## 06-93) within the ±110 deg tracking yaw restriction, then blends back
+## to patrol over SwivelResetTime (06-97). Difficulty swivel seconds/pause
+## scale by _difficultyToSwivelSettingsMap multipliers (06-95).
 ##
 ## Runtime-only breakable health is 50. A cheap emissive flash marks the alarm;
 ## the authored camera mesh itself is level geometry and is never duplicated.
@@ -19,8 +27,28 @@ signal power_state_changed(on: bool)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const ALARM_LOUDNESS_M: float = 25.0
-const ALARM_TAG: String = "guard_alert"
+## Authored stim tag (DT_HearingStimProperties Rows.SecurityDeviceTriggeredCamera,
+## Heavy, MaxRange 2500 cm; the same tag security_turret.gd emits). 06-43/06-102:
+## replaces the legacy "guard_alert" shout path — guards now route through
+## claim_hearing Heavy policy (cap 2) and civilians hear it as neutrals.
+## ALARM_LOUDNESS_M is kept for the NoiseBus call shape; the stim MaxRange governs.
+const ALARM_TAG: String = "AI.Stim.Hearing.SecurityDevice.Alarm.Triggered"
 const FALLBACK_HEALTH: float = 50.0
+## Authored consumer defaults (BP_MagicAlarm [2] Properties). The producer does
+## not emit these rows yet (06-94, Wave3/Lead01), so configure() reads them from
+## params/metric when present and falls back to these authored values:
+## _timeToFullyRotateCameraToLookAtTarget=1.0 s (06-93),
+## _trackingAngleRestrictionYaw=110.0 deg (_trackingRestrictions=22, bitmask
+## semantics not in the dumps — only the yaw angle is honoured),
+## AlarmStimRepeatDelay=10.0 s (06-102), NearClippingRadius=150 cm (06-100).
+const DEFAULT_ROTATE_TO_TARGET_SECONDS: float = 1.0
+const DEFAULT_TRACKING_YAW_RESTRICTION_DEG: float = 110.0
+const DEFAULT_ALARM_REPEAT_DELAY_SECONDS: float = 10.0
+const DEFAULT_NEAR_CLIP_M: float = 1.5
+## 06-101 UNVERIFIED: the authored viewpoint height (_eyesViewpointComponent,
+## TAT.hpp:6817) is not in the dumps; 1.0 m is retained from the prior
+## pov_backward_m read, which was a backward offset (TAT.hpp:2026), not a height.
+const DEFAULT_SIGHT_ORIGIN_HEIGHT_M: float = 1.0
 
 var device_id: String = ""
 var family: String = "alarm_eye"
@@ -30,19 +58,27 @@ var variant: String = "base"
 var sight_m: float = 25.0
 var lose_sight_m: float = 30.0
 var half_fov_deg: float = 10.0
-## Authored sight origin height: perception.PointOfViewBackwardOffset in
-## metres (1.0 m on every alarm_eye variant; issue #123). Read from the
-## variant metric the way the turret reads its own 0.5 m row, instead of the
-## old hardcoded 0.6 m that matched no authored row. The backward offset is
-## still repurposed as a height, exactly like the turret — near_clip_m (1.5 m)
-## semantics are explicitly untouched (see issue).
-var sight_origin_height_m: float = 1.0
+## Sight origin height above the node (06-101). The variant metric's
+## pov_backward_m row (1.0 m) is PointOfViewBackwardOffset — a BACKWARD offset
+## (TAT.hpp:2026), not a height — and is no longer read as one. A metric
+## sight_origin_height_m row wins when produced; until then the height is the
+## UNVERIFIED DEFAULT_SIGHT_ORIGIN_HEIGHT_M (the coincident prior value).
+var sight_origin_height_m: float = DEFAULT_SIGHT_ORIGIN_HEIGHT_M
 var alarm_base_seconds: float = 2.0
 var alarm_delay_s: float = 2.0
 ## Authored visual cone/range for the alarm-eye spotlight (OuterConeAngle,
 ## AttenuationRadius in UE cm). Used by the KF29 crimson alarm wash.
 var cone_deg: float = 15.0
 var light_range_m: float = 15.33
+## 06-93/06-97/06-100/06-102 authored scalars (BP_MagicAlarm [2] /
+## TATAISenseConfig_Sight NearClippingRadius=150cm / AlarmStimRepeatDelay).
+## Declarations restored by Lead 06 finalize (formatter drop ate the block;
+## configure()/tick() already read these names).
+var near_clip_m: float = 1.5
+var rotate_to_target_seconds: float = 1.0
+var tracking_yaw_restriction_deg: float = 110.0
+var alarm_repeat_delay_s: float = 10.0
+var swivel_reset_seconds: float = 1.0
 var swivel_angle_deg: float = 45.0
 var swivel_seconds: float = 10.0
 var swivel_pause_seconds: float = 2.0
@@ -57,6 +93,8 @@ var power_required: bool = false
 var alarms: int = 0
 var _powered: bool = true
 var _seen_seconds: float = 0.0
+## 06-102: seconds since the last authored alarm stim emission while alarmed.
+var _alarm_repeat_timer: float = 0.0
 var _time: float = 0.0
 ## Sprint Wave-3 W2 (audit 06 P1): the eye NODE rotates with the sweep
 ## (turret _apply_sweep pattern). _forward() already composes the offset
@@ -64,6 +102,22 @@ var _time: float = 0.0
 ## sweep now follows it instead of being invisible.
 var _base_yaw: float = 0.0
 var _alarmed: bool = false
+## 06-93 tracking state (turret _aim_at/_apply_sweep shape): while _tracking,
+## _forward() composes _track_offset_rad instead of the sweep offset, so the
+## detection basis and the node yaw stay the same vector. _track_from is the
+## offset at track start; the blend completes in rotate_to_target_seconds
+## (linear, shortest arc, easing curve UNVERIFIED — no bytecode in the dump).
+var _tracking: bool = false
+var _track_offset_rad: float = 0.0
+var _track_from: float = 0.0
+var _track_to: float = 0.0
+var _track_t: float = 0.0
+## 06-97 return-to-patrol blend (turret _resume_from/_resume_t pattern):
+## after sight loss the tracked offset eases back to the live sweep offset
+## over swivel_reset_seconds instead of snapping.
+var _resuming: bool = false
+var _resume_from: float = 0.0
+var _resume_t: float = 0.0
 ## PORT_DECISION (HL-3): the Kismet lockdown alarm holds longer than the
 ## camera's 2 s sight reset, so the crimson wash survives the stair ascent
 ## (KF29 shows it 03:38.20-03:39.60). Cleared by reset_alarm().
@@ -92,11 +146,32 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	sight_m = float(variant_metric.get("sight_m", 25.0))
 	lose_sight_m = float(variant_metric.get("lose_sight_m", 30.0))
 	half_fov_deg = float(variant_metric.get("half_fov_deg", 10.0))
-	# Authored POV offset (variant table; the family metric carries no pov row
-	# for this family). Mirrors the turret's metric.get("pov_backward_m")
-	# read; the 1.0 default is the authored value on all six variants.
-	sight_origin_height_m = float(
-		variant_metric.get("pov_backward_m", metric.get("pov_backward_m", 1.0)))
+	# 06-101: sight_origin_height_m only — pov_backward_m is a backward POV
+	# offset (TAT.hpp:2026), NOT a height, and is no longer read as one. The
+	# UNVERIFIED 1.0 m default stands until the viewpoint height is dumped.
+	sight_origin_height_m = _float_from_sources(
+		[variant_metric, metric], ["sight_origin_height_m"], DEFAULT_SIGHT_ORIGIN_HEIGHT_M)
+	# 06-100(i) authored NearClippingRadius (150 cm; emitted as near_clip_m in
+	# every variant metric today) and the 06-93/06-102 rows the producer does
+	# not emit yet (06-94) — params/metric win, authored consts otherwise.
+	near_clip_m = _float_from_sources(
+		[variant_metric, metric], ["near_clip_m"], DEFAULT_NEAR_CLIP_M)
+	rotate_to_target_seconds = _float_from_sources(
+		[params, variant_metric, metric],
+		[
+			"_timeToFullyRotateCameraToLookAtTarget",
+			"rotate_to_target_seconds",
+			"tracking_rotate_seconds",
+		],
+		DEFAULT_ROTATE_TO_TARGET_SECONDS)
+	tracking_yaw_restriction_deg = _float_from_sources(
+		[params, variant_metric, metric],
+		["_trackingAngleRestrictionYaw", "tracking_angle_restriction_yaw_deg"],
+		DEFAULT_TRACKING_YAW_RESTRICTION_DEG)
+	alarm_repeat_delay_s = _float_from_sources(
+		[params, variant_metric, metric],
+		["AlarmStimRepeatDelay", "alarm_repeat_delay_seconds"],
+		DEFAULT_ALARM_REPEAT_DELAY_SECONDS)
 	# Authored spotlight cone/range (visual, not the perception half-angle).
 	var cone_v: Variant = params.get("OuterConeAngle", null)
 	if cone_v is float or cone_v is int:
@@ -127,6 +202,60 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		if pv is float or pv is int:
 			pause_root = float(pv)
 	swivel_pause_seconds = pause_root
+	# 06-95 authored difficulty swivel scaling (BP_MagicAlarm [2]
+	# _difficultyToSwivelSettingsMap, UseMultiplierInsteadOfSeconds=true):
+	# swivel seconds 10.0 x 1.0/0.75/0.5, pause 3.0 x 1.0/0.66/0.33, reset row
+	# 2.0/1.0/1.0 s. The producer emits the full map (variant root and family
+	# level in devices_runtime.json); per-instance _swivelSeconds/
+	# _swivelPauseSeconds overrides keep absolute precedence (no scaling).
+	# _timeToFullyResetAfterTracking (TAT.hpp:6826) is not emitted today, so
+	# the reset falls back to the difficulty row, then 1.0 s.
+	var diff_for_swivel: int = difficulty_value if difficulty_value >= 0 else int(GameState.difficulty)
+	var swivel_rows_v: Variant = variant_def.get("_difficultyToSwivelSettingsMap", null)
+	if not (swivel_rows_v is Array):
+		swivel_rows_v = defaults.get("_difficultyToSwivelSettingsMap", null)
+	if not (swivel_rows_v is Array):
+		swivel_rows_v = metric.get("_difficultyToSwivelSettingsMap", null)
+	var swivel_row_value: Dictionary = {}
+	if swivel_rows_v is Array and not (swivel_rows_v as Array).is_empty():
+		var swivel_rows: Array = swivel_rows_v as Array
+		var swivel_row_v: Variant = swivel_rows[clampi(diff_for_swivel - 1, 0, swivel_rows.size() - 1)]
+		if swivel_row_v is Dictionary:
+			var swivel_value_v: Variant = (swivel_row_v as Dictionary).get("Value", {})
+			if swivel_value_v is Dictionary:
+				swivel_row_value = swivel_value_v as Dictionary
+	var reset_fallback: float = float(swivel_row_value.get("SwivelResetTime", 1.0))
+	swivel_reset_seconds = _float_from_sources(
+		[params, variant_metric, metric],
+		["_timeToFullyResetAfterTracking", "swivel_reset_seconds"],
+		reset_fallback)
+	if not swivel_row_value.is_empty():
+		var use_mult: bool = bool(swivel_row_value.get("UseMultiplierInsteadOfSeconds", true))
+		if not params.has("_swivelSeconds"):
+			if use_mult:
+				swivel_seconds *= float(swivel_row_value.get("SwivelSecondsMultiplier", 1.0))
+			elif swivel_row_value.has("SwivelSeconds"):
+				swivel_seconds = float(swivel_row_value.get("SwivelSeconds"))
+		if not params.has("_swivelPauseSeconds"):
+			if use_mult:
+				swivel_pause_seconds *= float(swivel_row_value.get("SwivelPauseSecondsMultiplier", 1.0))
+			elif swivel_row_value.has("SwivelPauseSeconds"):
+				swivel_pause_seconds = float(swivel_row_value.get("SwivelPauseSeconds"))
+	else:
+		# No map emitted: authored fallback multipliers (BP_MagicAlarm [2]).
+		var swivel_mults: Array = [1.0, 0.75, 0.5]
+		var pause_mults: Array = [1.0, 0.66, 0.33]
+		var swivel_idx: int = clampi(diff_for_swivel - 1, 0, 2)
+		if not params.has("_swivelSeconds"):
+			swivel_seconds *= float(swivel_mults[swivel_idx])
+		if not params.has("_swivelPauseSeconds"):
+			swivel_pause_seconds *= float(pause_mults[swivel_idx])
+	_tracking = false
+	_resuming = false
+	_track_offset_rad = 0.0
+	_track_t = 0.0
+	_resume_t = 0.0
+	_alarm_repeat_timer = 0.0
 	var delay_steps_v: Variant = metric.get(
 		"alarm_delay_multipliers_by_difficulty",
 		[1.0, 0.5, 0.1],
@@ -167,6 +296,23 @@ func _param_or_metric(
 	return float(variant_metric.get(metric_key, fallback))
 
 
+## First numeric value found across sources (in order) under any of keys;
+## fallback when no source carries a numeric row. Used for the 06-93/06-95/
+## 06-100/06-101/06-102 rows the producer emits only partially today.
+func _float_from_sources(sources: Array, keys: Array, fallback: float) -> float:
+	for src_v: Variant in sources:
+		if not (src_v is Dictionary):
+			continue
+		var src: Dictionary = src_v as Dictionary
+		for key_v: Variant in keys:
+			var key: String = str(key_v)
+			if src.has(key):
+				var v: Variant = src.get(key)
+				if v is float or v is int:
+					return float(v)
+	return fallback
+
+
 func _ready() -> void:
 	add_to_group("devices")
 	add_to_group("device_detector")
@@ -203,6 +349,8 @@ func _on_power_changed(on: bool) -> void:
 	power_state_changed.emit(on)
 	if power_required and not on:
 		_seen_seconds = 0.0
+		_alarm_repeat_timer = 0.0
+		_end_tracking()
 
 
 func can_trigger() -> bool:
@@ -215,19 +363,23 @@ func set_awake(value: bool) -> void:
 
 func tick(delta: float) -> void:
 	_time += delta
-	# Visible sweep: rotate the eye node onto the authored swivel offset.
-	# _forward() composes the same offset from _base_yaw basis -- but once
-	# the node rotates, _forward would double-apply. Guard: _forward reads
-	# global basis (already rotated), so when the node rotation tracks the
-	# sweep, _forward must use the authored base basis. _forward handles
-	# this via _base_yaw reconstruction below.
-	rotation.y = _base_yaw + _swivel_offset_rad()
+	# Advance the 06-97 return-to-patrol blend (turret _resume_t pattern).
+	if _resuming and not _tracking:
+		_resume_t += delta
+		if swivel_reset_seconds <= 0.0 or _resume_t >= swivel_reset_seconds:
+			_resuming = false
+	# Visible sweep/tracking: rotate the eye node onto the effective offset
+	# (sweep, tracked yaw, or the resume blend). _forward() composes the SAME
+	# effective offset from the _base_yaw basis, so detection and the visible
+	# node yaw stay one vector (see _effective_offset_rad).
+	_write_rotation()
 	if _flash_mat != null:
 		_flash_mat.emission_energy_multiplier = 1.5 + 1.0 * sin(_time * 18.0)
 	if _alarm_hold_seconds > 0.0:
 		_alarm_hold_seconds = maxf(0.0, _alarm_hold_seconds - delta)
 	if not can_trigger():
 		_seen_seconds = 0.0
+		_end_tracking()
 		return
 	if _alarm_hold_seconds > 0.0:
 		# Lockdown alarm hold: keep the crimson wash even when the camera's
@@ -236,13 +388,27 @@ func tick(delta: float) -> void:
 	var target: Node3D = _resolve_player()
 	if target == null:
 		_seen_seconds = 0.0
+		_end_tracking()
+		_write_rotation()
 		return
 	if _sees(target):
 		_seen_seconds += delta
+		# 06-93 Track mode: suspicion/alarm rotates the eye onto the target.
+		_update_tracking(target, delta)
 		if not _alarmed and _seen_seconds + 0.000001 >= alarm_delay_s:
 			_trigger_alarm()
+		elif _alarmed:
+			# 06-102 authored AlarmStimRepeatDelay: re-emit the stim every
+			# repeat delay while sight holds. Only the NoiseBus stim repeats —
+			# the alarm_triggered signal and alarms counter stay once per
+			# sight streak (existing seam/tests count one signal per streak).
+			_alarm_repeat_timer += delta
+			if _alarm_repeat_timer + 0.000001 >= alarm_repeat_delay_s:
+				_alarm_repeat_timer = 0.0
+				NoiseBus.emit_noise(global_position, ALARM_LOUDNESS_M, self, ALARM_TAG)
 	else:
 		_seen_seconds = maxf(0.0, _seen_seconds - delta)
+		_end_tracking()
 		if _seen_seconds <= 0.0:
 			if _alarmed:
 				_stop_alarm_loop()
@@ -253,11 +419,70 @@ func tick(delta: float) -> void:
 					_flash.visible = false
 				_clear_crimson_spot()
 			_alarmed = false
+			_alarm_repeat_timer = 0.0
+	_write_rotation()
 
 
-## Detection seam matching the turret: range + half-FOV + LOS on 1|2|4|8.
-## The origin height is the authored variant pov_backward_m (1.0 m), read in
-## configure() — never a hardcoded constant.
+## Write the node yaw from the effective offset (single writer, tick only).
+func _write_rotation() -> void:
+	rotation.y = _base_yaw + _effective_offset_rad()
+	_write_spot_aim()
+
+
+## The one offset _forward() and the node yaw compose: tracked yaw while
+## tracking (06-93), the 06-97 resume blend back to the live sweep offset
+## after sight loss, else the authored sweep offset.
+func _effective_offset_rad() -> float:
+	if _tracking:
+		return _track_offset_rad
+	if _resuming:
+		var k: float = 1.0 if swivel_reset_seconds <= 0.0 else clampf(
+			_resume_t / maxf(swivel_reset_seconds, 0.001), 0.0, 1.0)
+		return lerp_angle(_resume_from, _swivel_offset_rad(), k)
+	return _swivel_offset_rad()
+
+
+## 06-93 Track mode (turret _aim_at shape, bounded): yaw toward the target
+## completing in rotate_to_target_seconds (1.0 s authored) by linear
+## shortest-arc interpolation from the offset at track start. Beyond the
+## authored ±110 deg tracking yaw restriction the eye keeps sweeping
+## (trackingRestrictions=22 bitmask semantics are not in the dumps).
+func _update_tracking(target: Node3D, delta: float) -> void:
+	var to_target: Vector3 = Geometry.body_aim_point(target) - global_position
+	to_target.y = 0.0
+	if to_target.length_squared() < 0.000001:
+		return
+	var target_offset: float = wrapf(atan2(-to_target.z, to_target.x) - _base_yaw, -PI, PI)
+	if absf(rad_to_deg(target_offset)) > tracking_yaw_restriction_deg + 0.0001:
+		_end_tracking()
+		return
+	if not _tracking:
+		_track_from = _effective_offset_rad()
+		_track_t = 0.0
+		_tracking = true
+		_resuming = false
+	_track_to = target_offset
+	_track_t += delta
+	var k: float = 1.0 if rotate_to_target_seconds <= 0.0 else clampf(
+		_track_t / rotate_to_target_seconds, 0.0, 1.0)
+	_track_offset_rad = lerp_angle(_track_from, _track_to, k)
+
+
+## Sight lost / disabled: start the 06-97 resume blend from the tracked
+## offset back to the sweep offset (no snap). No-op when not tracking.
+func _end_tracking() -> void:
+	if not _tracking:
+		return
+	_tracking = false
+	_resume_from = _track_offset_rad
+	_resume_t = 0.0
+	_resuming = true
+
+
+## Detection seam matching the turret: range + half-FOV + LOS on 1|2|4|8,
+## plus the authored near clip (06-100i) and the turret smoke gate (06-100ii).
+## The origin height is sight_origin_height_m (06-101 UNVERIFIED default —
+## pov_backward_m is a backward offset, not a height; see configure()).
 func _sees(target: Node3D) -> bool:
 	var from: Vector3 = global_position + Vector3.UP * sight_origin_height_m
 	var aim: Vector3 = Geometry.body_aim_point(target)
@@ -268,10 +493,21 @@ func _sees(target: Node3D) -> bool:
 	var max_range: float = lose_sight_m if _seen_seconds > 0.0 else sight_m
 	if distance > max_range:
 		return false
+	# 06-100(i) authored NearClippingRadius (150 cm): inside the near clip the
+	# perception device is blind however centred the target is.
+	if distance < near_clip_m:
+		return false
 	var fwd: Vector3 = _forward()
 	var angle_deg: float = rad_to_deg(fwd.angle_to(to_target / distance))
 	if angle_deg > half_fov_deg + 0.0001:
 		return false
+	# 06-100(ii): mirror security_turret.gd can_see — an active smoke volume
+	# breaks the sightline (mission-group is_blocked_by_smoke gate).
+	if is_inside_tree():
+		var mission: Node = get_tree().get_first_node_in_group("mission")
+		if mission != null and mission.has_method("is_blocked_by_smoke"):
+			if bool(mission.call("is_blocked_by_smoke", from, aim)):
+				return false
 	return _has_los(target, from, aim)
 
 
@@ -283,7 +519,9 @@ func _forward() -> Vector3:
 	var live: Basis = global_transform.basis
 	var yaw_only: Basis = Basis(Vector3.UP, rotation.y)
 	var basis: Basis = (yaw_only.inverse() * live) * Basis(Vector3.UP, _base_yaw)
-	var offset: float = _swivel_offset_rad()
+	# 06-93: compose the SAME effective offset the node yaw carries (sweep,
+	# tracked yaw, or resume blend) so detection follows the visible eye.
+	var offset: float = _effective_offset_rad()
 	if absf(offset) > 0.000001:
 		basis = basis * Basis(Vector3.UP, offset)
 	var fwd: Vector3 = basis.x
@@ -332,6 +570,7 @@ func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 
 func _trigger_alarm() -> void:
 	_alarmed = true
+	_alarm_repeat_timer = 0.0
 	alarms += 1
 	alarm_triggered.emit(self)
 	_spawn_crimson_spot()
@@ -417,14 +656,25 @@ func _spawn_crimson_spot() -> void:
 	spot.spot_angle_attenuation = 1.0
 	spot.spot_attenuation = 1.0
 	spot.shadow_enabled = false
+	# Child of the eye; aim computed against _forward() in LOCAL space so
+	# the global aim equals _forward() exactly (06-93 single-vector contract):
+	# local = parent_global.inverse() * looking_at(_forward()). _write_rotation
+	# re-aims on every sweep tick so the wash tracks the eye. (Wave-4 closure:
+	# the old global_transform write stranded the wash outside the envelope.)
+	add_child(spot)
+	_write_spot_aim()
+
+
+func _write_spot_aim() -> void:
+	var spot: Node = get_node_or_null("CrimsonAlarmSpot") as Node
+	if spot == null or not (spot is Node3D):
+		return
 	var fwd: Vector3 = _forward()
 	if fwd.length_squared() < 0.5:
 		fwd = Vector3.DOWN
-	var up: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
-	# Add first, then write the GLOBAL transform: a global transform set before
-	# entering the tree becomes local and picks up the parent rotation again.
-	add_child(spot)
-	spot.global_transform = Transform3D(Basis.looking_at(fwd, up), global_position)
+	var up: Vector3 = Vector3.UP if absf(fwd.normalized().dot(Vector3.UP)) < 0.99 else Vector3.BACK
+	var aim_basis: Basis = Basis.looking_at(fwd.normalized(), up)
+	(spot as Node3D).transform = Transform3D(global_transform.basis.inverse() * aim_basis, Vector3.ZERO)
 
 
 ## Swarm #55 residual: the crimson wash clears with the alarm state (sight
@@ -449,6 +699,8 @@ func reset_alarm() -> void:
 	var was_alarmed: bool = _alarmed
 	_seen_seconds = 0.0
 	_alarm_hold_seconds = 0.0
+	_alarm_repeat_timer = 0.0
+	_end_tracking()
 	_alarmed = false
 	if was_alarmed:
 		_stop_alarm_loop()
@@ -464,6 +716,8 @@ func take_damage(amount: float, _source: String = "") -> void:
 	if health <= 0.0:
 		alive = false
 		_seen_seconds = 0.0
+		_alarm_repeat_timer = 0.0
+		_end_tracking()
 		_stop_alarm_loop()
 		if _flash != null and is_instance_valid(_flash):
 			_flash.visible = false

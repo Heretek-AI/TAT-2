@@ -1214,7 +1214,12 @@ func _on_slot_pressed(idx: int) -> void:
 		AudioManager.play_ui("click")
 	_slot_index = idx
 	if _is_signature_slot(idx):
-		_set_hint(UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.DeclinePrimarySwap", "Signature Tools cannot be swapped out"))
+		# 02-52: seat 3 is the authored Vistara fixed overlay (SIGNATURE_SLOTS
+		# [0,3]); only the primary seat (0) keeps DeclinePrimarySwap.
+		if idx == 3:
+			_set_hint(UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.DeclineVistaraSwap", "The Vistara Diamond cannot be swapped out"))
+		else:
+			_set_hint(UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.DeclinePrimarySwap", "Signature Tools cannot be swapped out"))
 	else:
 		_set_hint("")
 	_refresh_tool_ui()
@@ -1230,8 +1235,13 @@ func _on_candidate_pressed(save_id: String) -> void:
 	var target: int = _slot_index
 	if _is_signature_slot(target):
 		# A signature slot cannot be overwritten: the shipped frame keeps the
-		# candidate row closed for it, so a click is a hint only.
-		_set_hint(UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.DeclinePrimarySwap", "Signature Tools cannot be swapped out"))
+		# candidate row closed for it, so a click is a hint only. 02-52: the
+		# Vistara seat (3) names Wardrobe.DeclineVistaraSwap; primary (0)
+		# keeps Wardrobe.DeclinePrimarySwap.
+		if target == 3:
+			_set_hint(UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.DeclineVistaraSwap", "The Vistara Diamond cannot be swapped out"))
+		else:
+			_set_hint(UIStringsScript.st_text("ST_ThievesDen", "Wardrobe.DeclinePrimarySwap", "Signature Tools cannot be swapped out"))
 		_refresh_tool_ui()
 		return
 	if not _is_tool_owned(tool):

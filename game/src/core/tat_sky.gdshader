@@ -28,51 +28,133 @@ shader_type sky;
 // The phase vector may place the highlight low on the disc; confirm this in
 // the visual QA capture.
 
-uniform vec3 horizon_color = vec3(0.02, 0.03, 0.06);
-uniform vec3 zenith_color = vec3(0.005, 0.008, 0.02);
+uniform vec3 horizon_color = vec3(0.0);
+uniform vec3 zenith_color = vec3(0.0);
 uniform float sky_radiance_scale = 1.0;
-// Sprint Wave-3 W2 (audit 04 P0): authored sky gradient. M_Sky's
-// RefreshMaterial path sets the "Horizon Falloff" scalar on the MID and
-// evaluates C_Sky_Gradient (CurveLinearColor, 6 cubic keys/channel) as the
-// horizon->zenith blend weight. The port samples that curve here instead
-// of the invented pow(1-up, 1.4). Channels are uploaded as two vec4s per
-// channel (time,value pairs packed); sky_gradient_enabled=0 falls back to
-// the authored horizon_falloff pow shape (pre-W2 behaviour's exponent is
-// the authored falloff, not 1.4).
-uniform float horizon_falloff = 0.848437;
+// Sprint Wave-3 W2 (audit 04 P0): authored sky gradient.
+// UE truth (re_validation 04-2/04-45/04-46): in BP_WeatherPreset_Base_Skybox
+// RefreshMaterial, the curve path evaluates the per-slot curves at
+// SUN-HEIGHT t and sets ABSOLUTE colours on the MID -- "Horizon color"
+// (stmt 31), "Zenith color" (stmt 34) and "Cloud color" (stmt 37). There
+// is no blend weight, no multiply and no view-direction mapping in BP;
+// any view-dir.y mapping would live in the M_Sky graph, whose semantics
+// are TERMINAL STILL_UNVERIFIED (04-50: the cooked expression graph is
+// absent from both dump routes). Computed falloff in that curve path is
+// Lerp(3.0, 7.0, |sun height|) in RefreshMaterial vs Lerp(3.0, 8.0, ...)
+// in UpdateSunDirection -- the 7-vs-8 drift between the two authored
+// functions is flagged and unresolved. The AUTHORED "Horizon Falloff"
+// instance var is consumed only in the FLAT branch (stmts 72-75 set
+// Horizon/Zenith/Overall/Cloud from instance vars): Base 3.0,
+// Gloomy/HeavyRain 0.848437. The Godot enabled branch below is therefore
+// a labelled PORT_DECISION approximation, not authored equivalence.
+// Channels are uploaded as two vec4s of times plus two vec3s of values
+// per channel; sky_gradient_enabled=0 falls back to the flat-branch
+// horizon_falloff pow shape (the authored falloff as exponent here).
+// Defaults are neutral fail-closed zeros (04-4): a failed upload renders
+// black under the disabled branch, never stale gloomy-baked keys.
+// horizon_falloff defaults to 3.0 (BP_WeatherPreset_Base_Skybox CDO /
+// M_Sky parameter default), not Gloomy's 0.848437.
+uniform float horizon_falloff = 3.0;
 uniform float sky_gradient_enabled = 0.0;
-uniform vec4 sky_grad_t0 = vec4(-0.788811, -0.483613, -0.203988, 0.16783);
-uniform vec4 sky_grad_t1 = vec4(0.364782, 0.813163, 1.0, 1.0);
-uniform vec3 sky_grad_r0 = vec3(0.05395, 0.215, 0.68);
-uniform vec3 sky_grad_r1 = vec3(0.8, 0.85, 0.929289);
-uniform vec3 sky_grad_g0 = vec3(0.059475, 0.15033, 0.413383);
-uniform vec3 sky_grad_g1 = vec3(0.495244, 0.77715, 0.946967);
-uniform vec3 sky_grad_b0 = vec3(0.065, 0.13545, 0.3026);
-uniform vec3 sky_grad_b1 = vec3(0.38, 0.7735, 1.0);
+uniform vec4 sky_grad_t0 = vec4(0.0);
+uniform vec4 sky_grad_t1 = vec4(0.0);
+uniform vec3 sky_grad_r0 = vec3(0.0);
+uniform vec3 sky_grad_r1 = vec3(0.0);
+uniform vec3 sky_grad_g0 = vec3(0.0);
+uniform vec3 sky_grad_g1 = vec3(0.0);
+uniform vec3 sky_grad_b0 = vec3(0.0);
+uniform vec3 sky_grad_b1 = vec3(0.0);
+// RichCurve tangents per channel (04-3): arrive0/arrive1 carry keys 0-2 /
+// 3-5 arrive tangents, leave0/leave1 the matching leave tangents.
+// Linear flags pack END-key interp per segment (1.0 = plain lerp):
+// linear0 = segments ending at keys 1,2,3; linear1 = keys 4,5,pad.
+uniform vec3 sky_grad_r_arrive0 = vec3(0.0);
+uniform vec3 sky_grad_r_arrive1 = vec3(0.0);
+uniform vec3 sky_grad_r_leave0 = vec3(0.0);
+uniform vec3 sky_grad_r_leave1 = vec3(0.0);
+uniform vec3 sky_grad_r_linear0 = vec3(0.0);
+uniform vec3 sky_grad_r_linear1 = vec3(0.0);
+uniform vec3 sky_grad_g_arrive0 = vec3(0.0);
+uniform vec3 sky_grad_g_arrive1 = vec3(0.0);
+uniform vec3 sky_grad_g_leave0 = vec3(0.0);
+uniform vec3 sky_grad_g_leave1 = vec3(0.0);
+uniform vec3 sky_grad_g_linear0 = vec3(0.0);
+uniform vec3 sky_grad_g_linear1 = vec3(0.0);
+uniform vec3 sky_grad_b_arrive0 = vec3(0.0);
+uniform vec3 sky_grad_b_arrive1 = vec3(0.0);
+uniform vec3 sky_grad_b_leave0 = vec3(0.0);
+uniform vec3 sky_grad_b_leave1 = vec3(0.0);
+uniform vec3 sky_grad_b_linear0 = vec3(0.0);
+uniform vec3 sky_grad_b_linear1 = vec3(0.0);
 
-// Catmull-Rom-free linear segment lerp between authored keys. The authored
-// keys declare RCIM_Cubic with tangents; linear interp between the same
-// authored key VALUES is the honest approximation available in a sky
-// shader (no tangent data survives the upload). The curve VALUES and
-// TIMES are authored; only the between-key easing is linear.
-float _sky_grad_channel(float t, vec3 v0, vec3 v1) {
+// Cubic Bezier (RichCurve) segment evaluation (04-3): UE eval is the
+// Hermite-equivalent Bezier with p1 = p0 + leave_tangent_i * diff / 3 and
+// p2 = p3 - arrive_tangent_{i+1} * diff / 3 (non-weighted branch), where
+// diff is the segment TIME interval and p0/p3 are the key VALUES.
+// Segments whose END key interp is "Linear" use plain lerp instead.
+float _sky_grad_segment(
+		float t, float xa, float xb, float va, float vb,
+		float leave_a, float arrive_b, float end_linear) {
+	float diff = xb - xa;
+	if (abs(diff) < 0.000001) {
+		return vb;
+	}
+	float s = clamp((t - xa) / diff, 0.0, 1.0);
+	if (end_linear > 0.5) {
+		return mix(va, vb, s);
+	}
+	float p1 = va + leave_a * diff / 3.0;
+	float p2 = vb - arrive_b * diff / 3.0;
+	float u = 1.0 - s;
+	return u * u * u * va
+		+ 3.0 * u * u * s * p1
+		+ 3.0 * u * s * s * p2
+		+ s * s * s * vb;
+}
+
+float _sky_grad_channel(
+		float t, vec3 v0, vec3 v1,
+		vec3 a0, vec3 a1, vec3 l0, vec3 l1,
+		vec3 lin0, vec3 lin1) {
 	float x0 = sky_grad_t0.x; float x1 = sky_grad_t0.y;
 	float x2 = sky_grad_t0.z; float x3 = sky_grad_t0.w;
 	float x4 = sky_grad_t1.x; float x5 = sky_grad_t1.y;
 	if (t <= x0) return v0.x;
-	if (t <= x1) return mix(v0.x, v0.y, smoothstep(x0, x1, t));
-	if (t <= x2) return mix(v0.y, v0.z, smoothstep(x1, x2, t));
-	if (t <= x3) return mix(v0.z, v1.x, smoothstep(x2, x3, t));
-	if (t <= x4) return mix(v1.x, v1.y, smoothstep(x3, x4, t));
-	if (t <= x5) return mix(v1.y, v1.z, smoothstep(x4, x5, t));
+	if (t <= x1) {
+		return _sky_grad_segment(t, x0, x1, v0.x, v0.y, l0.x, a0.y, lin0.x);
+	}
+	if (t <= x2) {
+		return _sky_grad_segment(t, x1, x2, v0.y, v0.z, l0.y, a0.z, lin0.y);
+	}
+	if (t <= x3) {
+		return _sky_grad_segment(t, x2, x3, v0.z, v1.x, l0.z, a1.x, lin0.z);
+	}
+	if (t <= x4) {
+		return _sky_grad_segment(t, x3, x4, v1.x, v1.y, l1.x, a1.y, lin1.x);
+	}
+	if (t <= x5) {
+		return _sky_grad_segment(t, x4, x5, v1.y, v1.z, l1.y, a1.z, lin1.y);
+	}
 	return v1.z;
 }
 
 vec3 _sky_gradient(float t) {
 	return vec3(
-		_sky_grad_channel(t, sky_grad_r0, sky_grad_r1),
-		_sky_grad_channel(t, sky_grad_g0, sky_grad_g1),
-		_sky_grad_channel(t, sky_grad_b0, sky_grad_b1));
+		_sky_grad_channel(
+			t, sky_grad_r0, sky_grad_r1,
+			sky_grad_r_arrive0, sky_grad_r_arrive1,
+			sky_grad_r_leave0, sky_grad_r_leave1,
+			sky_grad_r_linear0, sky_grad_r_linear1),
+		_sky_grad_channel(
+			t, sky_grad_g0, sky_grad_g1,
+			sky_grad_g_arrive0, sky_grad_g_arrive1,
+			sky_grad_g_leave0, sky_grad_g_leave1,
+			sky_grad_g_linear0, sky_grad_g_linear1),
+		_sky_grad_channel(
+			t, sky_grad_b0, sky_grad_b1,
+			sky_grad_b_arrive0, sky_grad_b_arrive1,
+			sky_grad_b_leave0, sky_grad_b_leave1,
+			sky_grad_b_linear0, sky_grad_b_linear1));
 }
 uniform vec3 moon_direction = vec3(0.0, 1.0, 0.0);
 uniform float moon_angular_radius = 0.0524;
@@ -139,28 +221,37 @@ void sky() {
 	float up = dir.y;
 	// Sprint Wave-3 W2 (audit 04 P0): the authored gradient. When the
 	// preset ships C_Sky_Gradient keys, the dome colour IS the sampled
-	// curve (times are view-height domain -0.789..0.813); horizon/zenith
-	// uniforms remain the authored endpoints the curve lerps between at
-	// the horizon/zenith only via the falloff pow fallback. The invented
+	// curve (PORT_DECISION view-up remap, times -0.789..0.813); the
+	// horizon/zenith uniforms bound it via the horizon-normalisation
+	// divide and the falloff-shaped zenith weight (04-1). The invented
 	// pow(...,1.4) exponent, the (0.08,0.14,0.32) zenith floor and the
 	// below-horizon *0.12 term are deleted.
 	vec3 h_scaled = horizon_color * sky_radiance_scale;
 	vec3 z_scaled = zenith_color * sky_radiance_scale;
 	vec3 col;
 	if (sky_gradient_enabled > 0.5) {
+		// PORT_DECISION approximation (04-1/04-2): UE evaluates the curve
+		// at SUN-HEIGHT t and sets absolute Horizon/Zenith/Cloud colours;
+		// Godot instead remaps view up onto the authored time range.
 		// Curve domain: dir.y in [-1,1] maps onto the authored time range.
 		float gt = clamp((up + 1.0) * 0.5, 0.0, 1.0);
 		float ct = mix(-0.788811, 0.813163, gt);
 		vec3 curve_rgb = _sky_gradient(ct);
-		// The curve is the AUTHORS' relative shape; the preset's authored
-		// horizon colour sets the absolute level (M_Sky multiplies the
-		// gradient output by the overall/horizon colours). Normalise by
-		// the curve's horizon value so up==0 reproduces horizon_color.
+		// Approximation (04-49: no BP counterpart -- BP overwrites, never
+		// multiplies/normalises): the curve's relative shape is scaled so
+		// up==0 reproduces horizon_color, by dividing out the curve's
+		// horizon value. Kept as the labelled Godot stand-in pending the
+		// STILL_UNVERIFIED M_Sky graph (04-50).
 		vec3 at_horizon = _sky_gradient(mix(-0.788811, 0.813163, 0.5));
 		vec3 denom = max(at_horizon, vec3(0.001));
 		col = h_scaled * curve_rgb / denom;
-		// Zenith clamp: the authored zenith colour bounds the top.
-		col = mix(col, z_scaled, smoothstep(0.55, 1.0, up));
+		// Falloff-shaped zenith weight (04-1): horizon_falloff now reaches
+		// shipped pixels in the enabled branch (previously only the
+		// disabled pow fallback read it). Same pow shape the M_Sky
+		// "Horizon falloff" scalar is presumed to drive; graph use stays
+		// STILL_UNVERIFIED (04-50).
+		float zw = pow(clamp(up, 0.0, 1.0), max(horizon_falloff, 0.001));
+		col = mix(col, z_scaled, zw);
 	} else {
 		float grad_t = pow(clamp(1.0 - max(up, 0.0), 0.0, 1.0), horizon_falloff);
 		col = mix(z_scaled, h_scaled, grad_t);

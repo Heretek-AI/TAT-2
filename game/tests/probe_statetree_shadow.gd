@@ -1,5 +1,11 @@
 extends SceneTree
-## W9-P4 S1 — shadow trace evidence probe (not a gate).
+## W9-P4 S1 — shadow trace evidence probe + final gate
+## (`probe_statetree_shadow` in build/qa/run_final_gates.sh, anchored
+## `^PROBE PASS fails=0$` + exit 0). Lead-08: kept as a gate — NOT deleted —
+## because its hard failures (missing shadow mode, missing GameState, guard
+## without a shadow runner) are real fail-closed checks; the trace tables
+## stay print-only evidence by design (shadow mode is PORT_DECISION
+## shadow-only, #442 — the interpreter running is the claim, not parity).
 ##
 ## Boots a minimal headless arena (a live guard on a live floor, no player, no
 ## mission), runs the shadow interpreter for N frames and prints:
@@ -77,7 +83,11 @@ func _initialize() -> void:
 		var kind: String = str(row.get("kind", ""))
 		if kind == "transition_unmet":
 			print("TREE_UNMET tick=%d candidates=%s unavailable=%s"
-				% [int(row.get("tick", 0)), str(row.get("candidates", [])), str(row.get("unavailable", []))])
+				% [
+					int(row.get("tick", 0)),
+					str(row.get("candidates", [])),
+					str(row.get("unavailable", [])),
+				])
 			continue
 		if kind == "fallback":
 			print("TREE_FALLBACK tick=%d parent=%d status=%s advanced=%s cursor=%d"
@@ -88,7 +98,12 @@ func _initialize() -> void:
 			continue
 		if kind == "enter":
 			print("TREE_ENTER tick=%d tree=%s state=%s path=%s"
-				% [int(row.get("tick", 0)), str(row.get("tree", "")), str(row.get("name", "")), str(row.get("path", ""))])
+				% [
+					int(row.get("tick", 0)),
+					str(row.get("tree", "")),
+					str(row.get("name", "")),
+					str(row.get("path", "")),
+				])
 		elif kind == "transition":
 			var chosen: Dictionary = row.get("chosen", {})
 			print("TREE_TRANSITION tick=%d from=%s trigger=%s priority=%s to=%s kind=%s"
@@ -97,7 +112,12 @@ func _initialize() -> void:
 					str(chosen.get("to_kind", ""))])
 		elif kind == "stall":
 			print("TREE_STALL tick=%d state=%s seconds=%.1f path=%s"
-				% [int(row.get("tick", 0)), str(row.get("name", "")), float(row.get("seconds", 0.0)), str(row.get("path", ""))])
+				% [
+					int(row.get("tick", 0)),
+					str(row.get("name", "")),
+					float(row.get("seconds", 0.0)),
+					str(row.get("path", "")),
+				])
 		else:
 			print("TREE_TASK_BLOCK tick=%d task=%s state=%s"
 				% [int(row.get("tick", 0)), str(row.get("task", "")), str(row.get("name", ""))])

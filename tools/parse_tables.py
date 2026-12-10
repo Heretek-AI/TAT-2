@@ -11,6 +11,7 @@ import math
 import os
 import shutil
 import struct
+import sys
 import tempfile
 from argparse import ArgumentParser
 from pathlib import Path
@@ -53,6 +54,9 @@ def _load_dump(jf: Path, scan: str):
 # GLB's topmost vertices by XZ, tips = per-cluster max-Y points (local
 # space), matched to each flame record by nearest XZ in world space.
 _WICK_TIP_CACHE: dict = {}
+# PAR-04: invalid/out-of-bounds POSITION accessors dropped by
+# _glb_wick_tips (counted, printed by the wick post-pass; never silent).
+_GLB_SKIPPED_ACCESSORS = [0]
 
 
 def _glb_wick_tips(glb_path: Path):
@@ -69,7 +73,11 @@ def _glb_wick_tips(glb_path: Path):
         data = glb_path.read_bytes()
         if len(data) < 20 or data[:4] != b"glTF":
             raise ValueError("not a GLB")
+        # GLB header sanity (PAR-04): chunk-length field must not exceed
+        # the file, and the JSON chunk must carry the JSON chunk type.
         clen = struct.unpack("<I", data[12:16])[0]
+        if 20 + clen > len(data) or data[16:20] != b"JSON":
+            raise ValueError("bad JSON chunk header")
         gltf = json.loads(data[20 : 20 + clen])
         # BIN chunk starts after JSON chunk (8-byte header each).
         bin_off = 20 + clen + 8
@@ -80,11 +88,21 @@ def _glb_wick_tips(glb_path: Path):
                 if ai is None:
                     continue
                 acc = gltf["accessors"][ai]
+                # POSITION must be float32 VEC3 (5126/VEC3); anything else
+                # would unpack garbage as <fff — count and skip instead.
+                if acc.get("componentType") != 5126 or acc.get("type") != "VEC3":
+                    _GLB_SKIPPED_ACCESSORS[0] += 1
+                    continue
                 bv = gltf["bufferViews"][acc["bufferView"]]
                 start = bin_off + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
                 count = acc["count"]
                 stride = int(bv.get("byteStride", 12))
                 stride = max(stride, 12)
+                # A vertex range running past the BIN payload is a corrupt
+                # accessor, not a short read: count and skip the accessor.
+                if count and start + (count - 1) * stride + 12 > len(data):
+                    _GLB_SKIPPED_ACCESSORS[0] += 1
+                    continue
                 for i in range(count):
                     off = start + i * stride
                     x, y, z = struct.unpack_from("<fff", data, off)
@@ -105,7 +123,10 @@ def _glb_wick_tips(glb_path: Path):
                 elif v[1] > found[2][1]:
                     found[2] = v
             tips = [c[2] for c in cents]
-    except Exception:
+    except Exception as e:
+        # PAR-04: a bad GLB must not vanish silently — log the reason
+        # (wicks then simply don't lift for records using this mesh).
+        print(f"  WARN _glb_wick_tips({glb_path}): {type(e).__name__}: {e}")
         tips = []
     _WICK_TIP_CACHE[key] = tips
     return tips
@@ -206,7 +227,8 @@ def ue_mat4_to_godot_trs(m):
     sz = math.sqrt(sum(v * v for v in c2)) or 1.0
     # Composed non-uniform scale can leave non-orthogonal columns; this
     # rebuilds a rigid rotation with Gram-Schmidt while preserving the scale
-    # magnitudes. 44 baseline instances needed it.
+    # magnitudes. Port-only diagnostic: UE has no basis_repaired/shear
+    # property (the flag only records that this rebuild rewrote a column).
     n0 = [v / sx for v in c0]
     n1_raw = [v / sy for v in c1]
     n1_proj = sum(n1_raw[i] * n0[i] for i in range(3))
@@ -242,7 +264,9 @@ def ue_mat4_to_godot_trs(m):
     n2 = [v / n2_len for v in n2]
     dot01 = abs(sum(n0[i] * n1_raw[i] for i in range(3)))
     dot02 = abs(sum(n0[i] * n2_raw[i] for i in range(3)))
-    dot12 = abs(sum(n1[i] * n2_raw[i] for i in range(3)))
+    # PAR-02: symmetric with dot01/dot02 — raw-vs-raw (was post-GS n1, which
+    # is orthogonal to n0 by construction and masked real n1/n2 skew).
+    dot12 = abs(sum(n1_raw[i] * n2_raw[i] for i in range(3)))
     repaired = dot01 > 1e-3 or dot02 > 1e-3 or dot12 > 1e-3
     if repaired:
         BASIS_REPAIRED_COUNT += 1
@@ -1454,6 +1478,70 @@ def _authored_lock_fields(props: dict) -> dict:
             tag = key_tag.get("TagName") or ""
             if tag and tag != "None":
                 out["key_tag"] = tag
+    # 07-03/07-16 (Depth-1 closure, census-verified 2026-12-09): the prior
+    # comment claimed direction existed ONLY in the lockdown struct. A full
+    # Maps census over extracted/json proves otherwise:
+    #   * _normalAllowedDirections.AllowedOpenDirection on 19 placed actors
+    #     (12x EDoorOpenDirection::None, 7x ::Both) — the NORMAL (non-lockdown)
+    #     swing gate (TAT.hpp:6201 `_normalAllowedDirections`, struct
+    #     FTATSwingingDoorAllowedDirections :3728-3735). Emit that value as
+    #     `allowed_open_direction` (short verb; consumer
+    #     swinging_door.gd _resolve_allowed_open_dir maps both/none/
+    #     frontonly/backonly, default Both). The lockdown struct's direction
+    #     (OldManor_Geo x5 Both) is deliberately NOT emitted as the normal
+    #     gate — it only applies under lockdown, which the consumer models
+    #     separately; absence of a normal field means "no authored gate".
+    #   * KeyItemInfo (TSubclassOf<UTATItemInfo>, TAT.hpp:1528) on 81 placed
+    #     actors' _lockConfig (e.g. Building_Guildhall_POI.json:36517
+    #     BP_Key_POI_Guildhall_ItemInfo_C). Emit the short class name as
+    #     `key_item_info` so KeyTag-empty doors whose opener is a key-item
+    #     class are no longer opener-less (07-16). Consumer wiring (key
+    #     unlock via class) is door-owner work; producer emits verbatim.
+    #   * IncorrectKeyTags (6 actors) / IncorrectKeyMessage (6 actors) on
+    #     _lockConfig (TAT.hpp:1529-1530): emitted verbatim as
+    #     `incorrect_key_tags` (tag list) / `incorrect_key_message`
+    #     (SourceString) when authored.
+    normal_dirs = props.get("_normalAllowedDirections")
+    if isinstance(normal_dirs, dict) and "AllowedOpenDirection" in normal_dirs:
+        raw_dir = str(normal_dirs.get("AllowedOpenDirection") or "")
+        short_dir = raw_dir.split("::")[-1].strip()
+        verb = {
+            "None": "none",
+            "OpenBackOnly": "backonly",
+            "OpenFrontOnly": "frontonly",
+            "Both": "both",
+        }.get(short_dir)
+        if verb:
+            out["allowed_open_direction"] = verb
+    if isinstance(cfg, dict):
+        key_item = cfg.get("KeyItemInfo")
+        if isinstance(key_item, dict):
+            obj = str(key_item.get("ObjectName", ""))
+            # e.g. "BlueprintGeneratedClass'BP_Key_POI_Guildhall_ItemInfo_C'"
+            if "'" in obj:
+                cls = obj.split("'", 1)[1].split("'", 1)[0]
+                cls = cls.removesuffix("_C")
+                if cls:
+                    out["key_item_info"] = cls
+        incorrect_tags = cfg.get("IncorrectKeyTags")
+        if isinstance(incorrect_tags, list) and incorrect_tags:
+            tags = [str(t) for t in incorrect_tags if str(t) and str(t) != "None"]
+            if tags:
+                out["incorrect_key_tags"] = tags
+        incorrect_msg = cfg.get("IncorrectKeyMessage")
+        if isinstance(incorrect_msg, dict):
+            # {key, source} object (vault_door.gd precedent): the StringTable
+            # key routes through Loc.t(); the SourceString is the authored
+            # fallback. Never a bare string — the consumer needs both.
+            msg_key = str(incorrect_msg.get("Key", "") or "")
+            src = str(incorrect_msg.get("SourceString", "") or "")
+            msg: dict = {}
+            if msg_key:
+                msg["key"] = msg_key
+            if src:
+                msg["source"] = src
+            if msg:
+                out["incorrect_key_message"] = msg
     return out
 
 
@@ -2287,11 +2375,14 @@ def extract_levels():
     level_payloads = {}
     content_overrides = load_content_overrides()
     _validate_content_overrides(content_overrides)
-    mesh_mats = (
-        json.loads(MESH_MATERIALS_FILE.read_text())
-        if MESH_MATERIALS_FILE.exists()
-        else {}
-    )
+    # PAR-01: route through _load_dump so a corrupt materials index is
+    # counted in SKIPPED_CORRUPT (fail-closed at end of _run) instead of
+    # raising uncaught mid-scan or silently proceeding with {}.
+    mesh_mats = {}
+    if MESH_MATERIALS_FILE.exists():
+        loaded = _load_dump(MESH_MATERIALS_FILE, "mesh_mats")
+        if isinstance(loaded, dict):
+            mesh_mats = loaded
     if not isinstance(mesh_mats, dict):
         mesh_mats = {}
     content_applied: list = []
@@ -2313,11 +2404,16 @@ def extract_levels():
                 )
             )
             continue
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception as e:
+        # PAR-01: corrupt Maps dumps go through _load_dump AND the local
+        # fail-closed list, so they are counted in SKIPPED_CORRUPT as well
+        # as triggering the fatal_skips raise below.
+        exps = _load_dump(jf, "maps")
+        if exps is None:
             skipped_files.append(
-                (str(jf.relative_to(EX / "json")), f"corrupt JSON: {e}")
+                (
+                    str(jf.relative_to(EX / "json")),
+                    f"corrupt JSON: {SKIPPED_CORRUPT[-1] if SKIPPED_CORRUPT else 'parse failed'}",
+                )
             )
             continue
         if not isinstance(exps, list) or not exps:
@@ -4258,6 +4354,9 @@ def extract_levels():
             # compiled emitter graph. Emit the lift from mesh geometry:
             # world tips of the fixture's candelabra mesh (GLB clusters),
             # nearest tip to each flame record, lift = tip.y - pos.y.
+            # PAR-04: every silent-drop below is now counted and printed
+            # once per map instead of vanishing via bare `continue`.
+            _wick_drops: dict[str, int] = {}
             for nrec in niagara:
                 _asset = str(nrec.get("asset", ""))
                 if "NS_Candelabras_Flame" not in _asset:
@@ -4268,6 +4367,9 @@ def extract_levels():
                     if str(m.get("mesh", "")).endswith("SM_CandelabraTableA")
                 ]
                 if not _cands:
+                    _wick_drops["no_candidate_mesh"] = (
+                        _wick_drops.get("no_candidate_mesh", 0) + 1
+                    )
                     continue
                 _npos = nrec.get("pos") or [0.0, 0.0, 0.0]
                 _best = None
@@ -4279,15 +4381,20 @@ def extract_levels():
                         _best_d = _d
                         _best = _m
                 if _best is None or _best_d > 1.0:
+                    _wick_drops["nearest_mesh_gt_1m"] = (
+                        _wick_drops.get("nearest_mesh_gt_1m", 0) + 1
+                    )
                     continue
                 _rel = str(_best["mesh"]).split("/", 2)[-1]
                 _glb = ROOT / "game" / "assets" / "ue" / "Content" / (_rel + ".glb")
                 _tips = _glb_wick_tips(_glb)
                 if not _tips:
+                    _wick_drops["no_wick_tips"] = _wick_drops.get("no_wick_tips", 0) + 1
                     continue
                 _bb = _best.get("basis") or []
                 _bs = _best.get("scale") or [1.0, 1.0, 1.0]
                 if len(_bb) != 9:
+                    _wick_drops["bad_basis"] = _wick_drops.get("bad_basis", 0) + 1
                     continue
                 # Godot-space basis columns (same convention as loader).
                 _cols = (
@@ -4323,6 +4430,17 @@ def extract_levels():
                         _lift = _wy - float(_npos[1])
                 if _bd2 <= 0.35:
                     nrec["wick_lift_y"] = round(max(0.0, _lift), 4)
+                else:
+                    _wick_drops["no_tip_within_0.35m"] = (
+                        _wick_drops.get("no_tip_within_0.35m", 0) + 1
+                    )
+            if _wick_drops or _GLB_SKIPPED_ACCESSORS[0]:
+                print(
+                    f"  wick-lift drops ({rel_key}): "
+                    + ", ".join(f"{k}={v}" for k, v in sorted(_wick_drops.items()))
+                    + f", glb_bad_accessors={_GLB_SKIPPED_ACCESSORS[0]}"
+                )
+                _GLB_SKIPPED_ACCESSORS[0] = 0
             # #262: spawner_require_meta only when a record carries the fields;
             # an empty meta on every payload would be pure diff noise.
             spawner_require_meta = None
@@ -5220,17 +5338,27 @@ def _set_roots(out_data: Path, out_fonts: Path) -> None:
 
 
 def _run() -> None:
+    global BASIS_REPAIRED_COUNT
     SKIPPED_CORRUPT.clear()
+    # PAR-02: recount per run (was cumulative across in-process reuse).
+    BASIS_REPAIRED_COUNT = 0
+    _GLB_SKIPPED_ACCESSORS[0] = 0
     extract_datatables()
     extract_levels()
     write_scene_variants()
     write_timelines()
     write_ability_payload()
     copy_fonts()
-    # Sprint Wave-3 W1 (audit 01): fail closed on any corrupt dump recorded
-    # by a scan. Output files were already written (per-file os.replace in
-    # extract_levels), so the raise happens before exit 0: the run cannot
-    # report success with a silently shrunk tree.
+    # Sprint Wave-3 W1 (audit 01) / PAR-01: fail closed on any corrupt
+    # dump recorded by a scan. RESIDUAL: output files were already written
+    # (per-file os.replace in extract_levels, and the fatal_skips raise in
+    # extract_levels fires after payload writes too), so on the non-check
+    # path a corrupt dump still leaves partially-written output on disk —
+    # but the run exits non-zero and can never report success with a
+    # silently shrunk tree. Moving the raise before any write would need a
+    # pre-scan of every dump the extractors read; deliberately not done
+    # here (invasive/risky). --check no longer loses the drift compare to
+    # this raise (see main()).
     if SKIPPED_CORRUPT:
         listing = "; ".join(SKIPPED_CORRUPT[:20])
         raise SystemExit(
@@ -5278,15 +5406,27 @@ def main(argv: list[str] | None = None) -> int:
             ):
                 tmp_data, tmp_fonts = Path(t_data), Path(t_fonts)
                 _set_roots(tmp_data, tmp_fonts)
-                _run()
-                rc = producer_cli.check_tree(
+                # PAR-01: corrupt dumps must not block the drift compare —
+                # run check_tree first, then surface the corrupt error.
+                corrupt_exc = None
+                try:
+                    _run()
+                except SystemExit as exc:
+                    # Only the corrupt-dump fail-closed raise (string
+                    # message) is deferred; any other SystemExit propagates.
+                    if not isinstance(exc.code, str):
+                        raise
+                    corrupt_exc = exc
+                rc_data = producer_cli.check_tree(
                     tmp_data, args.out_dir, "parse_tables[data]"
                 )
-                if rc != 0:
-                    return rc
-                return producer_cli.check_tree(
+                rc_fonts = producer_cli.check_tree(
                     tmp_fonts, args.fonts_dir, "parse_tables[fonts]"
                 )
+                if corrupt_exc is not None:
+                    print(corrupt_exc, file=sys.stderr)
+                    return 1
+                return 1 if (rc_data or rc_fonts) else 0
         _set_roots(args.out_dir, args.fonts_dir)
         _run()
         return 0

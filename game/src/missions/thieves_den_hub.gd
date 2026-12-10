@@ -125,8 +125,19 @@ func _spawn_gramophone(host: Node3D, anchor: Vector3, ue_level_data: Dictionary)
 	# the deco error and moved when row 1 was fixed).
 	var gram_pos := Vector3(anchor.x - 2.35, anchor.y, anchor.z + 1.4)
 	var ph_arr: Array = ue_level_data.get("phonograph_positions", []) as Array
-	if not ph_arr.is_empty():
+	# 03-14/L1-F12: empty export must fail loudly (deco pattern), counted,
+	# never stats=1 on the invented fallback.
+	var authored: bool = not ph_arr.is_empty()
+	if authored:
 		gram_pos = ph_arr[0] as Vector3
+	else:
+		push_error(
+			(
+				"[thieves_den_hub] phonograph_positions EMPTY (expected authored "
+				+ "BP_Phonograph_C anchor); using counted anchor-offset fallback"
+			),
+		)
+		stats["gramophone_fallbacks"] = int(stats.get("gramophone_fallbacks", 0)) + 1
 	var gram_area := Area3D.new()
 	gram_area.name = "DenGramophoneArea"
 	gram_area.position = gram_pos
@@ -139,7 +150,7 @@ func _spawn_gramophone(host: Node3D, anchor: Vector3, ue_level_data: Dictionary)
 	gram_area.add_child(gcol)
 	gram_area.set_script(DenGramophoneAreaScript)
 	host.add_child(gram_area)
-	stats["gramophone"] = 1
+	stats["gramophone"] = 1 if authored else 0
 
 
 func _spawn_candelabras(host: Node3D) -> void:

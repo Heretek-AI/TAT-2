@@ -23,18 +23,50 @@ extends Control
 ## "The Chameleon", localised).
 
 const ST_TOASTS: String = "ST_Toasts"
-## Authored per-toast sound (DT_ToastConfig NewRow_12, Toast.Type.Gameplay.Loot.Taken).
-## NewRow_12's cue is Play_ToastSystem_LootDeposited_Message_FlyIn (Generic_Message_FlyIn
-## belongs to NewRow_13 Loot.Dropped). The port's AudioManager has no arbitrary
-## Wwise-event API, so playback is the labelled `play_ui("toast")` channel.
-const LOOT_SOUND: String = "Play_ToastSystem_LootDeposited_Message_FlyIn"
-## Authored major-loot indicator glyph (fallback when the exact PaperSprite
-## S_LootItem_Artifact_Chalice has no decoded PNG — counted, never silent).
+## Authored major-loot indicator glyph. Counted fallback for the Dropped row
+## (NewRow_13) and whenever a row's atlas sheet is missing on disk; never
+## silent. The Taken row's authored PaperSprite (S_LootItem_Artifact_Chalice)
+## is decoded below (CHALICE_REGION) and preferred when its sheet loads.
 const MAJOR_LOOT_ICON: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_MajorLoot.png"
 ## Authored stash glyph for the Deposited row (DT_ToastConfig NewRow_0,
 ## Toast.Type.Gameplay.Loot.Deposited, DefaultIcon S_Glyph_Stash — decoded on
 ## disk, so this is the authored icon, not a substitution).
 const STASH_ICON: String = "res://assets/ue/Raw/Art/UI/Icons/T_Glyph_Stash.png"
+## Authored atlas-cropped PaperSprites (02-77/78/79/84/87). Regions are
+## transcribed from the extracted sprites' BakedSourceUV (origin) +
+## BakedSourceDimension (size) on their BakedSourceTexture sheets under
+## extracted/json/Art/UI/Icons/; sheets live on disk under
+## game/assets/ue/Raw/Art/UI/Icons/. `_atlas_icon()` returns null when a
+## sheet is missing, and callers fall back to the glyphs above.
+const LULLABY_SHEET: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_AbilitySheet.png"
+## S_ToolAbility_Lullaby: BakedSourceUV (0,1540), dimension 220x220 (not the
+## usual 128 cell — read from extracted/json/Art/UI/Icons/S_ToolAbility_Lullaby.json).
+const LULLABY_REGION: Rect2 = Rect2(0, 1540, 220, 220)
+const VAULT_SHEET: String = "res://assets/ue/Raw/Art/UI/Icons/CompassIcons/T_MapAndCompassIcons_spriteSheet.png"
+## S_glyph_Vault: BakedSourceUV (1024,0), dimension 256x256 on
+## T_MapAndCompassIcons_spriteSheet (S_glyph_Vault.json). Shared by the
+## Objective row (NewRow_4) and the VaultOpened row (NewRow_19).
+const VAULT_REGION: Rect2 = Rect2(1024, 0, 256, 256)
+const RECALL_STONE_SHEET: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Abilities.png"
+## S_Gear_RecallStone: BakedSourceUV (1280,0), dimension 256x256 on
+## T_Icon_Abilities (S_Gear_RecallStone.json).
+const RECALL_STONE_REGION: Rect2 = Rect2(1280, 0, 256, 256)
+const LOOT_SHEET: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Loot.png"
+## S_LootItem_Artifact_Chalice: BakedSourceUV (1024,768), dimension 256x256
+## on T_Icon_Loot (S_LootItem_Artifact_Chalice.json).
+const CHALICE_REGION: Rect2 = Rect2(1024, 768, 256, 256)
+## Per-row authored cues (DT_ToastConfig SoundEffect, 02-81; the dead
+## LOOT_SOUND const is deleted). The port's AudioManager has no arbitrary
+## Wwise-event API: `play_ui()` lowercases the name and no-ops unknown cues
+## (audio_manager.gd play_ui), so these authored names are passed through
+## for a future Wwise/UI registration and are not claimed audible; rows
+## without a known cue keep the legacy `play_ui("toast")` channel.
+const CUE_LOOT_TAKEN: String = "Play_ToastSystem_LootDeposited_Message_FlyIn" ## NewRow_12 Loot.Taken
+const CUE_GENERIC: String = "Play_ToastSystem_Generic_Message_FlyIn" ## NewRow_0 Loot.Deposited, NewRow_13 Loot.Dropped
+const CUE_KNOCKOUT_GUARD: String = "Play_ToastSystem_Knockout_ByNPC_Message_FlyIn" ## NewRow_7 Knockout.ByGuard
+const CUE_OBJECTIVE: String = "Play_ToastSystem_LootDeposited_Message_FlyIn" ## NewRow_4 Quest.Objective
+const CUE_RESPAWNED: String = "Play_ToastSystem_RespawnTotem_Player_Message_FlyIn" ## NewRow_16 Respawn
+const CUE_VAULT_OPENED: String = "Play_Mus_Stinger_Treasure_Reveal_Generic" ## NewRow_19 Cooperation.VaultOpened (music stinger)
 const TOAST_WIDTH: float = 560.0
 const TOAST_MARGIN_TOP: float = 118.0
 const HOLD_SECONDS: float = 3.6
@@ -54,6 +86,7 @@ var _live: Array[Control] = []
 var _queue: Array[Dictionary] = []
 var _shown: int = 0
 var _icon_fallback: int = 0
+var _sheet_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -76,19 +109,24 @@ func _ready() -> void:
 static func major_loot_text(player_name: String, loot_name: String) -> String:
 	return UIStrings.st_template(ST_TOASTS, "MajorLootTaken",
 		"{PlayerName} took the {MajorLootName}!",
-		{"PlayerName": player_name, "MajorLootName": loot_name})
+		{ "PlayerName": player_name, "MajorLootName": loot_name })
 
 
 ## The authored stash line: `Toasts.DepositedMajorLoot_Local`.
 static func stashed_text(loot_name: String) -> String:
 	return UIStrings.st_template(ST_TOASTS, "DepositedMajorLoot_Local",
-		"You stashed the {MajorLootName}!", {"MajorLootName": loot_name})
+		"You stashed the {MajorLootName}!", { "MajorLootName": loot_name })
 
 
 ## Lane B2 (#335, KF083): the authored stash VALUE line: `ST_Toasts.StashValueChanged`.
 ## Wave2 Lane E D10: no pound prefixes (Steam prints bare values here).
 static func stash_value_changed_text(delta_value: int, total_value: int) -> String:
-	return UIStrings.st_template("ST_Toasts", "StashValueChanged", "{StashDelta} worth of loot added to the stash (now {StashTotal})", {"StashDelta": _thousands(delta_value), "StashTotal": _thousands(total_value)})
+	return UIStrings.st_template(
+		"ST_Toasts",
+		"StashValueChanged",
+		"{StashDelta} worth of loot added to the stash (now {StashTotal})",
+		{ "StashDelta": _thousands(delta_value), "StashTotal": _thousands(total_value) },
+	)
 
 
 ## Lane B2 (#335): thousands grouping for the stash value line. Local copy of
@@ -108,33 +146,64 @@ static func _thousands(value: int) -> String:
 
 ## Authored drop line: `ST_Toasts.MajorLootDropped` (`{PlayerName} dropped the {MajorLootName}!`).
 static func dropped_text(player_name: String, loot_name: String) -> String:
-	return UIStrings.st_template("ST_Toasts", "MajorLootDropped", "{PlayerName} dropped the {MajorLootName}!", {"PlayerName": player_name, "MajorLootName": loot_name})
+	return UIStrings.st_template(
+		"ST_Toasts",
+		"MajorLootDropped",
+		"{PlayerName} dropped the {MajorLootName}!",
+		{ "PlayerName": player_name, "MajorLootName": loot_name },
+	)
 
 
 ## Authored objective revert line: `ST_Toasts.QuestObjectiveUncomplete`.
 static func objective_reverted_text() -> String:
-	return UIStrings.st_text("ST_Toasts", "QuestObjectiveUncomplete", "Quest objective is no longer complete.")
+	return UIStrings.st_text(
+		"ST_Toasts",
+		"QuestObjectiveUncomplete",
+		"Quest objective is no longer complete.",
+	)
 
 
-## Authored KO line: `ST_Toasts.PlayerKnockedOutByGuard` (`{PlayerName} was knocked out by the guards`).
+## Authored KO line: `ST_Toasts.PlayerKnockedOutByGuard` (`{PlayerName} was knocked out by the
+## guards`).
 static func knocked_out_text(player_name: String) -> String:
-	return UIStrings.st_template("ST_Toasts", "PlayerKnockedOutByGuard", "{PlayerName} was knocked out by the guards", {"PlayerName": player_name})
+	return UIStrings.st_template(
+		"ST_Toasts",
+		"PlayerKnockedOutByGuard",
+		"{PlayerName} was knocked out by the guards",
+		{ "PlayerName": player_name },
+	)
 
 
 ## Authored respawned line: `ST_Toasts.PlayerRespawned` (`{PlayerName} has respawned`).
 static func respawned_text(player_name: String) -> String:
-	return UIStrings.st_template("ST_Toasts", "PlayerRespawned", "{PlayerName} has respawned", {"PlayerName": player_name})
+	return UIStrings.st_template(
+		"ST_Toasts",
+		"PlayerRespawned",
+		"{PlayerName} has respawned",
+		{ "PlayerName": player_name },
+	)
 
 
-## Show the authored major-loot toast for the local player. `icon_res` is the
-## authored per-item icon when a decoded PNG exists; empty uses the authored
-## major-loot glyph.
+## Show the authored major-loot toast for the local player (02-87, DT row
+## NewRow_12 Loot.Taken). `icon_res` is the authored per-item icon when a
+## decoded PNG exists; empty decodes the row's S_LootItem_Artifact_Chalice
+## atlas cell (CHALICE_REGION) and keeps the counted MAJOR_LOOT_ICON glyph
+## substitution only when that sheet is missing/unloaded.
 func show_major_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 	var player: String = "The Spider"
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null and gs.has_method("player_display_name"):
 		player = str(gs.call("player_display_name"))
-	return show_text(major_loot_text(player, loot_name), icon_res)
+	var atlas: Texture2D = _atlas_icon(LOOT_SHEET, CHALICE_REGION) if icon_res == "" else null
+	return show_text(
+		major_loot_text(player, loot_name),
+		icon_res,
+		false,
+		"MajorLootTaken",
+		HOLD_SECONDS,
+		atlas,
+		CUE_LOOT_TAKEN,
+	)
 
 
 ## Show the authored stash toast for a deposited major item (#137).
@@ -143,38 +212,164 @@ func show_major_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 ## S_Glyph_Stash (STASH_ICON), used unless the caller passes an exact icon.
 func show_stashed_loot(loot_name: String, icon_res: String = "") -> Dictionary:
 	var icon: String = icon_res if icon_res != "" else STASH_ICON
-	return show_text(stashed_text(loot_name), icon, false, "DepositedMajorLoot_Local")
+	return show_text(
+		stashed_text(loot_name),
+		icon,
+		false,
+		"DepositedMajorLoot_Local",
+		HOLD_SECONDS,
+		null,
+		CUE_GENERIC,
+	)
 
 
 ## Lane B2 (#335, KF083): show the authored stash VALUE toast (StashValueChanged).
-func show_stash_value_changed(delta_value: int, total_value: int, duration_s: float = 4.0) -> Dictionary:
+func show_stash_value_changed(
+	delta_value: int,
+	total_value: int,
+	duration_s: float = 4.0,
+) -> Dictionary:
 	# #389: duration_s is honored -- it rides the queue entry into _play_show.
-	return show_text(stash_value_changed_text(delta_value, total_value), STASH_ICON, false, "StashValueChanged", duration_s)
+	return show_text(
+		stash_value_changed_text(delta_value, total_value),
+		STASH_ICON,
+		false,
+		"StashValueChanged",
+		duration_s,
+	)
 
 
 ## Steam knockout loop (SF-01, #333): toast one dropped entry (KF100).
 func show_dropped_loot(player_name: String, loot_name: String) -> Dictionary:
-	return show_text(dropped_text(player_name, loot_name), MAJOR_LOOT_ICON, true, "MajorLootDropped")
+	# NewRow_13 Loot.Dropped icon stays the counted MAJOR_LOOT_ICON glyph
+	# (this helper's row icon is undecoded); the row cue is wired (02-81).
+	return show_text(
+		dropped_text(player_name, loot_name),
+		MAJOR_LOOT_ICON,
+		true,
+		"MajorLootDropped",
+		HOLD_SECONDS,
+		null,
+		CUE_GENERIC,
+	)
 
 
 ## Steam knockout loop (SF-01, #333): toast the objective revert (KF100).
+## 02-78: DT NewRow_4 DefaultIcon S_glyph_Vault (VAULT_REGION atlas).
 func show_objective_reverted() -> Dictionary:
-	return show_text(objective_reverted_text(), STASH_ICON, true, "QuestObjectiveUncomplete")
+	return show_text(
+		objective_reverted_text(),
+		"",
+		true,
+		"QuestObjectiveUncomplete",
+		HOLD_SECONDS,
+		_atlas_icon(VAULT_SHEET, VAULT_REGION),
+		CUE_OBJECTIVE,
+	)
 
 
 ## Steam knockout loop (SF-01, #333): KO + respawned toasts (KF053/KF056).
+## 02-77: DT NewRow_7 DefaultIcon S_ToolAbility_Lullaby (LULLABY_REGION atlas).
 func show_knocked_out(player_name: String) -> Dictionary:
-	return show_text(knocked_out_text(player_name), MAJOR_LOOT_ICON, true, "PlayerKnockedOutByGuard")
+	return show_text(
+		knocked_out_text(player_name),
+		"",
+		true,
+		"PlayerKnockedOutByGuard",
+		HOLD_SECONDS,
+		_atlas_icon(LULLABY_SHEET, LULLABY_REGION),
+		CUE_KNOCKOUT_GUARD,
+	)
 
 
+## 02-79: DT NewRow_16 DefaultIcon S_Gear_RecallStone (RECALL_STONE_REGION atlas).
 func show_respawned(player_name: String) -> Dictionary:
-	return show_text(respawned_text(player_name), STASH_ICON, false, "PlayerRespawned")
+	return show_text(
+		respawned_text(player_name),
+		"",
+		false,
+		"PlayerRespawned",
+		HOLD_SECONDS,
+		_atlas_icon(RECALL_STONE_SHEET, RECALL_STONE_REGION),
+		CUE_RESPAWNED,
+	)
+
+
+## 02-84: DT NewRow_19 Cooperation.VaultOpened — S_glyph_Vault icon plus
+## the authored music stinger (CUE_VAULT_OPENED). No cooldown timer is
+## implemented (02-83 terminal-unverified: every row is NoCooldown; decode
+## the toast-container graph before porting the 1200s timer). The hud.gd
+## vault row calls this helper when it lands; until then the text is the
+## caller's authored/loc line or the port's vault line.
+func show_vault_opened(text: String = "") -> Dictionary:
+	var line: String = text if text != "" else UIStrings.loc("You opened the vault!")
+	return show_text(
+		line,
+		"",
+		false,
+		"VaultOpened",
+		HOLD_SECONDS,
+		_atlas_icon(VAULT_SHEET, VAULT_REGION),
+		CUE_VAULT_OPENED,
+	)
+
+
+## Cropped authored PaperSprite cell from an on-disk sheet (02-77/78/79/87),
+## following the input_glyphs.gd atlas pattern: ResourceLoader.exists guard,
+## sheet cached, null when the sheet is missing (callers fall back to a glyph).
+func _atlas_icon(sheet_path: String, region: Rect2) -> Texture2D:
+	var sheet: Texture2D = _sheet_cache.get(sheet_path) as Texture2D
+	if sheet == null:
+		if not ResourceLoader.exists(sheet_path):
+			return null
+		sheet = ResourceLoader.load(sheet_path) as Texture2D
+		if sheet == null:
+			return null
+		_sheet_cache[sheet_path] = sheet
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sheet
+	atlas.region = region
+	return atlas
+
+
+## True when a live or queued panel already carries `key` (02-82 singleton).
+func _singleton_active(key: String) -> bool:
+	for c: Control in _live:
+		if is_instance_valid(c) and str(c.get_meta("singleton_key", "")) == key:
+			return true
+	for entry: Dictionary in _queue:
+		var p: Control = entry.get("panel") as Control
+		if is_instance_valid(p) and str(p.get_meta("singleton_key", "")) == key:
+			return true
+	return false
 
 
 ## Generic authored toast: text already localised by the caller.
-func show_text(text: String, icon_res: String = "", eye_catching: bool = false, authored_key: String = "MajorLootTaken", hold_s: float = HOLD_SECONDS) -> Dictionary:
+## `icon_tex` (authored atlas crop) wins over `icon_res`; when neither loads
+## the counted MAJOR_LOOT_ICON glyph is the fall-back. `cue` is the row's
+## authored DT SoundEffect name passed to play_ui ("" keeps the legacy
+## generic "toast" channel). `singleton_key` (02-82): when non-empty and a
+## live/queued panel with the same key exists, the new row is suppressed
+## (replace semantics are undecoded -- 02-83 is terminal-unverified; this
+## port suppresses conservatively). No current typed helper is a singleton
+## row (SingletonToast=true rows are FriendInvite / PartyInvite /
+## Contract.Started / Contract.Completed / Pickpocket.Failure), so the
+## mechanism is ready for the mission lane's Contract.Started wiring.
+## No cooldown timers are implemented (02-83).
+func show_text(
+	text: String,
+	icon_res: String = "",
+	eye_catching: bool = false,
+	authored_key: String = "MajorLootTaken",
+	hold_s: float = HOLD_SECONDS,
+	icon_tex: Texture2D = null,
+	cue: String = "",
+	singleton_key: String = "",
+) -> Dictionary:
 	if _stack == null:
-		return {"shown": false}
+		return { "shown": false }
+	if singleton_key != "" and _singleton_active(singleton_key):
+		return { "shown": false, "deduped": true }
 	var panel: PanelContainer = PanelContainer.new()
 	panel.name = "Toast_%d" % (_shown + 1)
 	panel.add_theme_stylebox_override("panel", _smoke_style())
@@ -184,19 +379,22 @@ func show_text(text: String, icon_res: String = "", eye_catching: bool = false, 
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(row)
 	var icon_path: String = icon_res if icon_res != "" else MAJOR_LOOT_ICON
-	var icon_tex: Texture2D = null
-	if ResourceLoader.exists(icon_path):
-		icon_tex = ResourceLoader.load(icon_path) as Texture2D
+	var tex: Texture2D = icon_tex
+	if tex == null and ResourceLoader.exists(icon_path):
+		tex = ResourceLoader.load(icon_path) as Texture2D
 	var icon_source: String = "none"
-	if icon_path == MAJOR_LOOT_ICON:
-		# The row's authored PaperSprite (S_LootItem_Artifact_Chalice) is not
-		# decoded, so the generic authored major-loot glyph is a substitution;
-		# count it instead of claiming the row icon.
-		icon_source = "major_loot_glyph"
-		if icon_tex != null:
-			_icon_fallback += 1
-	elif icon_tex != null:
+	if tex != null and icon_tex != null:
 		icon_source = "authored"
+	elif icon_path == MAJOR_LOOT_ICON:
+		# Counted substitution: the generic authored major-loot glyph stands
+		# in for a row PaperSprite that is not decoded / whose sheet is
+		# missing (02-87 keeps _icon_fallback counting for this path).
+		icon_source = "major_loot_glyph"
+		if tex != null:
+			_icon_fallback += 1
+	elif tex != null:
+		icon_source = "authored"
+	icon_tex = tex
 	if icon_tex != null:
 		var well: PanelContainer = PanelContainer.new()
 		var well_style: StyleBoxFlat = StyleBoxFlat.new()
@@ -225,7 +423,9 @@ func show_text(text: String, icon_res: String = "", eye_catching: bool = false, 
 	_stack.add_child(panel)
 	_shown += 1
 	panel.set_meta("hold_s", hold_s)
-	_queue.append({"panel": panel, "eye_catching": eye_catching, "hold_s": hold_s})
+	if singleton_key != "":
+		panel.set_meta("singleton_key", singleton_key)
+	_queue.append({ "panel": panel, "eye_catching": eye_catching, "hold_s": hold_s })
 	while _queue.size() > MAX_QUEUED:
 		# Overflow can only be a row queued after every live slot filled; drop
 		# the oldest queued row (never a live row, so KO/first drop stay).
@@ -238,9 +438,10 @@ func show_text(text: String, icon_res: String = "", eye_catching: bool = false, 
 	# a `--script` test (autoloads register after parse), so look the node up.
 	var am: Node = get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("play_ui"):
-		# Authored cue is a Wwise event; play_ui is the port's registered
-		# channel (audio_manager maps unknown cues to a no-op).
-		am.call("play_ui", "toast")
+		# Authored DT cue is a Wwise event name; play_ui is the port's
+		# registered channel (audio_manager maps unknown cues to a no-op).
+		# Empty cue keeps the legacy generic "toast" channel (02-81).
+		am.call("play_ui", cue if cue != "" else "toast")
 	return {
 		"shown": true,
 		"text": text,
@@ -261,7 +462,12 @@ func _play_show(panel: Control, eye_catching: bool, hold_s: float = HOLD_SECONDS
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(panel, "modulate:a", 1.0, SHOW_SECONDS)
-	tw.tween_property(panel, "position:x", start_x, SHOW_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(
+		panel,
+		"position:x",
+		start_x,
+		SHOW_SECONDS,
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_interval(maxf(hold_s, 0.0))
 	tw.chain().tween_property(panel, "modulate:a", 0.0, 0.35)
 	tw.chain().tween_callback(func() -> void: _retire(panel))
@@ -289,7 +495,11 @@ func _fill_live() -> void:
 			continue
 		panel.visible = true
 		_live.append(panel)
-		_play_show(panel, bool(entry.get("eye_catching", false)), float(entry.get("hold_s", HOLD_SECONDS)))
+		_play_show(
+			panel,
+			bool(entry.get("eye_catching", false)),
+			float(entry.get("hold_s", HOLD_SECONDS)),
+		)
 
 
 ## Port reconstruction of `M_UI_Smoke`: a rounded translucent near-black panel
@@ -348,4 +558,9 @@ func queued_count() -> int:
 ## Diagnostics: how many toasts were shown and how many icons used the authored
 ## major-loot glyph instead of the row's PaperSprite.
 func stats() -> Dictionary:
-	return {"shown": _shown, "live": _live.size(), "queued": _queue.size(), "icon_fallback": _icon_fallback}
+	return {
+		"shown": _shown,
+		"live": _live.size(),
+		"queued": _queue.size(),
+		"icon_fallback": _icon_fallback,
+	}

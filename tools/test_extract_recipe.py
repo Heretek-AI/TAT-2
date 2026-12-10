@@ -175,7 +175,7 @@ def main() -> None:
             ],
             ["meshes"],
             ["materials", "--overwrite"],
-            ["audio"],
+            ["audio", "--overwrite", "--usmap", str(usmap), "--fail-on-error"],
             ["textures"],
             ["anims"],
         ]

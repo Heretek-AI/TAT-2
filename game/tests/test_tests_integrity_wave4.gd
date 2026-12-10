@@ -42,6 +42,19 @@ var _saved_portals: Array = []
 var _saved_portals_loaded: bool = false
 
 
+## Lead-08: bounded external launches (coreutils `timeout`); scanner runs
+## get 60 s, exit 124 = TIMEOUT. No unbounded OS.execute anywhere here.
+func _exec_bounded_prog(
+	prog: String,
+	args: PackedStringArray,
+	out: Array,
+	timeout_s: int = 180,
+) -> int:
+	var bounded: PackedStringArray = PackedStringArray([str(timeout_s), prog])
+	bounded.append_array(args)
+	return OS.execute("timeout", bounded, out, true)
+
+
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
 	checks += 1
 	if cond:
@@ -82,7 +95,11 @@ func _test_skip_accounting() -> void:
 	if Helpers == null:
 		return
 	var h: RefCounted = Helpers.new(self) as RefCounted
-	_check(h != null, "H-H30 helpers instantiate on a SceneTree", "H-H30 helpers did not instantiate")
+	_check(
+		h != null,
+		"H-H30 helpers instantiate on a SceneTree",
+		"H-H30 helpers did not instantiate",
+	)
 	if h == null:
 		return
 	var p0: int = int(h.get("passed"))
@@ -91,7 +108,11 @@ func _test_skip_accounting() -> void:
 	# A skip: the branch prints SKIP and touches no counter.
 	_check(int(h.get("passed")) == p0 and int(h.get("total")) == t0 and int(h.get("fails")) == f0,
 		"H-H30 a skip earns no pass and no fail (counters untouched)",
-		"H-H30 skip changed counters: passed=%d total=%d fails=%d" % [int(h.get("passed")), int(h.get("total")), int(h.get("fails"))])
+		"H-H30 skip changed counters: passed=%d total=%d fails=%d" % [
+			int(h.get("passed")),
+			int(h.get("total")),
+			int(h.get("fails")),
+		])
 	h.call("require", true, "W4-SKIP-PROBE", "control pass")
 	_check(int(h.get("passed")) == p0 + 1 and int(h.get("total")) == t0 + 1 and int(h.get("fails")) == f0,
 		"H-H30 require(true) passes exactly one check",
@@ -130,8 +151,16 @@ func _test_t122_skip_branch() -> void:
 	# E branch must count as considered (total) but earn no pass: with zero
 	# new failures the gap total-passed is exactly the one skip.
 	_check(df == 0 and dt - dp == 1,
-		"H-H30 T1-22-E absent-refs run skips without earning a pass (total+=%d passed+=%d fails+=%d)" % [dt, dp, df],
-		"H-H30 T1-22-E skip accounting wrong (total+=%d passed+=%d fails+=%d, want fails+=0 and total-passed==1)" % [dt, dp, df])
+		"H-H30 T1-22-E absent-refs run skips without earning a pass (total+=%d passed+=%d fails+=%d)" % [
+			dt,
+			dp,
+			df,
+		],
+		"H-H30 T1-22-E skip accounting wrong (total+=%d passed+=%d fails+=%d, want fails+=0 and total-passed==1)" % [
+			dt,
+			dp,
+			df,
+		])
 
 
 # --- 2. Scanner fixtures (H-H29a) ------------------------------------------
@@ -155,12 +184,15 @@ func _copy_scanner(case_dir: String, allow_lines: PackedStringArray) -> String:
 	var f: FileAccess = FileAccess.open(dst, FileAccess.WRITE)
 	f.store_string(text)
 	f.close()
-	var rc: int = OS.execute("/bin/chmod", PackedStringArray(["+x", dst]), [])
+	var rc: int = _exec_bounded_prog("/bin/chmod", PackedStringArray(["+x", dst]), [], 180)
 	_check(rc == 0,
 		"H-H29a scanner copy is executable",
 		"H-H29a chmod failed on %s (rc=%d)" % [dst, rc])
 	if allow_lines.size() > 0:
-		var af: FileAccess = FileAccess.open(case_dir.path_join("runtime_smoke_allowlist.txt"), FileAccess.WRITE)
+		var af: FileAccess = FileAccess.open(
+			case_dir.path_join("runtime_smoke_allowlist.txt"),
+			FileAccess.WRITE,
+		)
 		af.store_string("\n".join(allow_lines) + "\n")
 		af.close()
 	return dst
@@ -180,8 +212,13 @@ func _run_scan(log_path: String, code: String) -> Dictionary:
 
 func _run_scan_with(scanner: String, log_path: String, code: String) -> Dictionary:
 	var out: Array = []
-	var exit_code: int = OS.execute("/bin/bash", PackedStringArray([scanner, log_path, code]), out, true)
-	return {"exit": exit_code, "text": "\n".join(PackedStringArray(out))}
+	var exit_code: int = _exec_bounded_prog(
+		"/bin/bash",
+		PackedStringArray([scanner, log_path, code]),
+		out,
+		60,
+	)
+	return { "exit": exit_code, "text": "\n".join(PackedStringArray(out)) }
 
 
 func _test_scanner_fixtures() -> void:
@@ -197,36 +234,100 @@ func _test_scanner_fixtures() -> void:
 	var clean: Dictionary = _run_scan_with(script_a, _write_log(dir, "clean.log", ready), "124")
 	_check(int(clean.get("exit", -1)) == 0 and str(clean.get("text", "")).find("reason=ok") >= 0,
 		"H-H29a clean log passes the scanner (exit 0, reason=ok)",
-		"H-H29a clean log failed: exit=%s text=%s" % [str(clean.get("exit")), str(clean.get("text"))])
-	var novel: Dictionary = _run_scan_with(script_a, _write_log(dir, "novel.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Quantum flux capacitor breached"])), "124")
+		"H-H29a clean log failed: exit=%s text=%s" % [
+			str(clean.get("exit")),
+			str(clean.get("text")),
+		])
+	var novel: Dictionary = _run_scan_with(
+		script_a,
+		_write_log(
+			dir,
+			"novel.log",
+			PackedStringArray(["TAT-2 mission_ready", "ERROR: Quantum flux capacitor breached"]),
+		),
+		"124",
+	)
 	_check(int(novel.get("exit", 0)) != 0 and str(novel.get("text", "")).find("reason=runtime_errors") >= 0,
 		"H-H29a a novel error class fails closed (exit!=0)",
-		"H-H29a novel error class did not fail: exit=%s text=%s" % [str(novel.get("exit")), str(novel.get("text"))])
-	var fdnull: Dictionary = _run_scan_with(script_a, _write_log(dir, "fdnull.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Parameter \"fd\" is null"])), "124")
+		"H-H29a novel error class did not fail: exit=%s text=%s" % [
+			str(novel.get("exit")),
+			str(novel.get("text")),
+		])
+	var fdnull: Dictionary = _run_scan_with(
+		script_a,
+		_write_log(
+			dir,
+			"fdnull.log",
+			PackedStringArray(["TAT-2 mission_ready", "ERROR: Parameter \"fd\" is null"]),
+		),
+		"124",
+	)
 	_check(int(fdnull.get("exit", 0)) != 0,
 		"H-H29a fd-null is counted, not blanket-allowed (exit!=0)",
-		"H-H29a fd-null was silently allowed: exit=%s text=%s" % [str(fdnull.get("exit")), str(fdnull.get("text"))])
-	var teardown: Dictionary = _run_scan_with(script_a, _write_log(dir, "teardown.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: 3 resources still in use at exit"])), "124")
+		"H-H29a fd-null was silently allowed: exit=%s text=%s" % [
+			str(fdnull.get("exit")),
+			str(fdnull.get("text")),
+		])
+	var teardown: Dictionary = _run_scan_with(
+		script_a,
+		_write_log(
+			dir,
+			"teardown.log",
+			PackedStringArray(["TAT-2 mission_ready", "ERROR: 3 resources still in use at exit"]),
+		),
+		"124",
+	)
 	_check(int(teardown.get("exit", -1)) == 0,
 		"H-H29a genuine teardown noise still allowlists (exit 0)",
-		"H-H29a teardown line failed: exit=%s text=%s" % [str(teardown.get("exit")), str(teardown.get("text"))])
+		"H-H29a teardown line failed: exit=%s text=%s" % [
+			str(teardown.get("exit")),
+			str(teardown.get("text")),
+		])
 	var early_exit: Dictionary = _run_scan_with(script_a, _write_log(dir, "clean2.log", ready), "0")
 	_check(int(early_exit.get("exit", 0)) != 0 and str(early_exit.get("text", "")).find("unexpected_exit") >= 0,
 		"H-H29a a non-124 exit still fails (unexpected_exit)",
-		"H-H29a exit 0 was accepted: exit=%s text=%s" % [str(early_exit.get("exit")), str(early_exit.get("text"))])
+		"H-H29a exit 0 was accepted: exit=%s text=%s" % [
+			str(early_exit.get("exit")),
+			str(early_exit.get("text")),
+		])
 	# Case B: controlled sibling config WITH the fd-null allowance — the same
 	# copy then passes fd-null, while a novel class still fails (the allowance
 	# is specific, not a blanket). The production/local allowlist file is never
 	# written by this suite: both cases live under /tmp.
-	var script_b: String = _copy_scanner(dir.path_join("case_fdallow"), PackedStringArray(["^ERROR: Parameter \"fd\" is null"]))
-	var fdnull_b: Dictionary = _run_scan_with(script_b, _write_log(dir, "fdnull_b.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Parameter \"fd\" is null"])), "124")
+	var script_b: String = _copy_scanner(
+		dir.path_join("case_fdallow"),
+		PackedStringArray(["^ERROR: Parameter \"fd\" is null"]),
+	)
+	var fdnull_b: Dictionary = _run_scan_with(
+		script_b,
+		_write_log(
+			dir,
+			"fdnull_b.log",
+			PackedStringArray(["TAT-2 mission_ready", "ERROR: Parameter \"fd\" is null"]),
+		),
+		"124",
+	)
 	_check(int(fdnull_b.get("exit", -1)) == 0,
 		"H-H29a sibling fd-null allowance passes fd-null (exit 0)",
-		"H-H29a sibling allowance did not apply: exit=%s text=%s" % [str(fdnull_b.get("exit")), str(fdnull_b.get("text"))])
-	var novel_b: Dictionary = _run_scan_with(script_b, _write_log(dir, "novel_b.log", PackedStringArray(["TAT-2 mission_ready", "ERROR: Quantum flux capacitor breached"])), "124")
+		"H-H29a sibling allowance did not apply: exit=%s text=%s" % [
+			str(fdnull_b.get("exit")),
+			str(fdnull_b.get("text")),
+		])
+	var novel_b: Dictionary = _run_scan_with(
+		script_b,
+		_write_log(
+			dir,
+			"novel_b.log",
+			PackedStringArray(["TAT-2 mission_ready", "ERROR: Quantum flux capacitor breached"]),
+		),
+		"124",
+	)
 	_check(int(novel_b.get("exit", 0)) != 0,
 		"H-H29a sibling allowance stays specific (novel class still fails)",
-		"H-H29a sibling allowance masked a novel class: exit=%s text=%s" % [str(novel_b.get("exit")), str(novel_b.get("text"))])
+		"H-H29a sibling allowance masked a novel class: exit=%s text=%s" % [
+			str(novel_b.get("exit")),
+			str(novel_b.get("text")),
+		])
 
 
 # --- 3. Errscan allowlist (H-H29b) -------------------------------------------
@@ -236,7 +337,7 @@ func _test_allowlist_novel_class() -> void:
 		"H-H29b allowlist missing at %s" % path)
 	if not FileAccess.file_exists(path):
 		return
-	var sums: Dictionary = {"e2e": 0, "e2e_a2": 0, "run_tests": 0}
+	var sums: Dictionary = { "e2e": 0, "e2e_a2": 0, "run_tests": 0 }
 	var regexes: Array[RegEx] = []
 	var hud_max: int = -1
 	var ok: bool = true
@@ -258,11 +359,18 @@ func _test_allowlist_novel_class() -> void:
 			hud_max = int(parts[1])
 	_check(ok, "H-H29b every allowlist entry parses with a compiling regex",
 		"H-H29b allowlist has a malformed entry")
-	# Batch D (2026-12-06): reviewed removal of the 570 eliminated INF-C01 font errors (580 -> 10: 3 + 5 + 1 + 1).
-	# M09 bughunt (2026-12-07, #384/#385): reviewed removal of the RPC-on-yourself and !is_inside_tree classes after a post-fix log measured 0 occurrences of both (10 -> 8: 3 + 5).
-	# M12 bughunt final (2026-12-07): e2e material-null class measured 0 after the #385 guards (M09); e2e ceiling 33 -> 26 (13 + 10 + 1 + 2), tamper min 31 -> 24.
+	# Batch D (2026-12-06): reviewed removal of the 570 eliminated INF-C01 font errors (580 -> 10: 3
+	# + 5 + 1 + 1).
+	# M09 bughunt (2026-12-07, #384/#385): reviewed removal of the RPC-on-yourself and
+	# !is_inside_tree classes after a post-fix log measured 0 occurrences of both (10 -> 8: 3 + 5).
+	# M12 bughunt final (2026-12-07): e2e material-null class measured 0 after the #385 guards
+	# (M09); e2e ceiling 33 -> 26 (13 + 10 + 1 + 2), tamper min 31 -> 24.
 	_check(int(sums.get("e2e", -1)) == 26 and int(sums.get("e2e_a2", -1)) == 2 and int(sums.get("run_tests", -1)) == 8,
-		"H-H29b ceilings unchanged (e2e=%s e2e_a2=%s run_tests=%s)" % [str(sums.get("e2e")), str(sums.get("e2e_a2")), str(sums.get("run_tests"))],
+		"H-H29b ceilings unchanged (e2e=%s e2e_a2=%s run_tests=%s)" % [
+			str(sums.get("e2e")),
+			str(sums.get("e2e_a2")),
+			str(sums.get("run_tests")),
+		],
 		"H-H29b ceiling sums moved: %s (want e2e=26 e2e_a2=2 run_tests=8)" % str(sums))
 	var novel: String = "ERROR: Quantum flux capacitor breached at 0x Novelty"
 	var masked: bool = false
@@ -330,7 +438,11 @@ func _test_hearing_exhaustion() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
 	HearingOcclusion.reset_stats()
-	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 2.0), base + Vector3(0.0, 0.0, -18.0))
+	var res: Dictionary = HearingOcclusion.path(
+		space,
+		base + Vector3(0.0, 0.0, 2.0),
+		base + Vector3(0.0, 0.0, -18.0),
+	)
 	var st: Dictionary = HearingOcclusion.stats()
 	_check(not bool(res.get("clear", true)),
 		"#348 exhaustion: 9 portal walls block (the 9th is found by tail inspection, not skipped)",
@@ -351,7 +463,11 @@ func _test_hearing_exhaustion() -> void:
 	var walls8: Array = _build_portal_row(base, 8)
 	await physics_frame
 	HearingOcclusion.reset_stats()
-	var res8: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 2.0), base + Vector3(0.0, 0.0, -18.0))
+	var res8: Dictionary = HearingOcclusion.path(
+		space,
+		base + Vector3(0.0, 0.0, 2.0),
+		base + Vector3(0.0, 0.0, -18.0),
+	)
 	var st8: Dictionary = HearingOcclusion.stats()
 	_check(bool(res8.get("clear", false)) and int(st8.get("pass_exhaustions", 0)) == 1,
 		"#348 exhaustion: 8 crossings + clear remainder stay clear with the budget counted",
@@ -381,7 +497,10 @@ func _test_hearing_multi_segment_exhaustion() -> void:
 	var st2: Dictionary = HearingOcclusion.stats()
 	_check(int(st2.get("portal_passes", -1)) == 16 and int(st2.get("pass_exhaustions", -1)) == 2,
 		"#348 multi-segment: two 8-crossing segments without reset count (passes=16, exhaustions=2)",
-		"#348 multi-segment: second segment did not count its own exhaustion: %s stats=%s" % [str(res2), str(st2)])
+		"#348 multi-segment: second segment did not count its own exhaustion: %s stats=%s" % [
+			str(res2),
+			str(st2),
+		])
 	_free_all(walls)
 
 
@@ -395,14 +514,21 @@ func _test_hearing_gap_wall() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
 	HearingOcclusion.reset_stats()
-	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -5.0))
+	var res: Dictionary = HearingOcclusion.path(
+		space,
+		base + Vector3(0.0, 0.0, 5.0),
+		base + Vector3(0.0, 0.0, -5.0),
+	)
 	_check(not bool(res.get("clear", true)),
 		"#348 advance: a wall 3 cm behind the portal blocks (not stepped over)",
 		"#348 advance: sub-5 cm wall behind the portal was skipped (clear=true)")
 	var blocked_at: Vector3 = res.get("blocked_at", Vector3.ZERO) as Vector3
 	_check(absf(blocked_at.z - (base.z - 0.025)) < 0.02,
 		"#348 advance: blocked_at is wall B (z=%.3f)" % blocked_at.z,
-		"#348 advance: blocked_at=%s is not wall B (want z~%.3f)" % [str(blocked_at), base.z - 0.025])
+		"#348 advance: blocked_at=%s is not wall B (want z~%.3f)" % [
+			str(blocked_at),
+			base.z - 0.025,
+		])
 	_free_all([wall_a, wall_b])
 
 
@@ -416,7 +542,11 @@ func _test_hearing_beyond_to() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
 	HearingOcclusion.reset_stats()
-	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -5.0))
+	var res: Dictionary = HearingOcclusion.path(
+		space,
+		base + Vector3(0.0, 0.0, 5.0),
+		base + Vector3(0.0, 0.0, -5.0),
+	)
 	_check(bool(res.get("clear", false)) and ((res.get("blocked_at", Vector3(1, 2, 3)) as Vector3) == Vector3.ZERO),
 		"#348 cursor: a wall beyond `to` leaves the segment clear",
 		"#348 cursor: wall beyond `to` flipped the verdict: %s" % str(res))
@@ -430,7 +560,10 @@ func _test_hearing_second_in_interval() -> void:
 	# past the second portal and find the plain wall in the same interval.
 	var wall_a: StaticBody3D = _make_wall(base, Vector3(4.0, 4.0, 0.01))
 	var wall_p2: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01))
-	var wall_plain: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.04), Vector3(4.0, 4.0, 0.01))
+	var wall_plain: StaticBody3D = _make_wall(
+		base + Vector3(0.0, 0.0, -0.04),
+		Vector3(4.0, 4.0, 0.01),
+	)
 	_inject_portals([
 		_make_synthetic_portal(base, Vector3(0.04, 0.04, 0.04)),
 		# Second portal is shrunk to 2 cm so its box (base-0.03..base-0.01)
@@ -440,14 +573,21 @@ func _test_hearing_second_in_interval() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
 	HearingOcclusion.reset_stats()
-	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -5.0))
+	var res: Dictionary = HearingOcclusion.path(
+		space,
+		base + Vector3(0.0, 0.0, 5.0),
+		base + Vector3(0.0, 0.0, -5.0),
+	)
 	_check(not bool(res.get("clear", true)),
 		"#348 interval: a plain wall after a second portal hit blocks (sweep continues)",
 		"#348 interval: wall after second portal was skipped (clear=true)")
 	var blocked_at: Vector3 = res.get("blocked_at", Vector3.ZERO) as Vector3
 	_check(absf(blocked_at.z - (base.z - 0.035)) < 0.02,
 		"#348 interval: blocked_at is the plain wall (z=%.3f)" % blocked_at.z,
-		"#348 interval: blocked_at=%s is not the plain wall (want z~%.3f)" % [str(blocked_at), base.z - 0.035])
+		"#348 interval: blocked_at=%s is not the plain wall (want z~%.3f)" % [
+			str(blocked_at),
+			base.z - 0.035,
+		])
 	_free_all([wall_a, wall_p2, wall_plain])
 
 
@@ -456,7 +596,10 @@ func _test_hearing_short_tails() -> void:
 	# 2 cm past the portal, between hit and source: must block.
 	var base_a := Vector3(9500.0, 0.0, 9500.0)
 	var wall_a: StaticBody3D = _make_wall(base_a, Vector3(4.0, 4.0, 0.01))
-	var wall_tail: StaticBody3D = _make_wall(base_a + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01))
+	var wall_tail: StaticBody3D = _make_wall(
+		base_a + Vector3(0.0, 0.0, -0.02),
+		Vector3(4.0, 4.0, 0.01),
+	)
 	# Shrunk portal box (±1 cm): the main hit (+0.005) classifies, the tail
 	# wall face (-0.015) stays outside it, so the tail hit is an ordinary
 	# wall and blocks.
@@ -464,7 +607,11 @@ func _test_hearing_short_tails() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
 	HearingOcclusion.reset_stats()
-	var res_a: Dictionary = HearingOcclusion.path(space, base_a + Vector3(0.0, 0.0, 5.0), base_a + Vector3(0.0, 0.0, -0.04))
+	var res_a: Dictionary = HearingOcclusion.path(
+		space,
+		base_a + Vector3(0.0, 0.0, 5.0),
+		base_a + Vector3(0.0, 0.0, -0.04),
+	)
 	_check(not bool(res_a.get("clear", true)),
 		"#348 short-tail: a wall in the <=5 cm remainder blocks",
 		"#348 short-tail: remainder wall ignored (clear=true)")
@@ -478,7 +625,10 @@ func _test_hearing_short_tails() -> void:
 	var base_b := Vector3(9550.0, 0.0, 9550.0)
 	var wall_b: StaticBody3D = _make_wall(base_b, Vector3(4.0, 4.0, 0.002))
 	var face_b: float = base_b.z + 0.001
-	var wall_subcm: StaticBody3D = _make_wall(Vector3(base_b.x, base_b.y, face_b - 0.007), Vector3(4.0, 4.0, 0.002))
+	var wall_subcm: StaticBody3D = _make_wall(
+		Vector3(base_b.x, base_b.y, face_b - 0.007),
+		Vector3(4.0, 4.0, 0.002),
+	)
 	# Portal box ±3 mm: the first-hit face (+1 mm) classifies with 2 mm
 	# margin while the blocker near face (-6 mm) stays 3 mm outside it, so
 	# the tail hit is an ordinary wall and blocks.
@@ -500,14 +650,21 @@ func _test_hearing_short_tails() -> void:
 	# passes, no exhaustion).
 	var base_c := Vector3(9570.0, 0.0, 9570.0)
 	var wall_c1: StaticBody3D = _make_wall(base_c, Vector3(4.0, 4.0, 0.01))
-	var wall_c2: StaticBody3D = _make_wall(base_c + Vector3(0.0, 0.0, -0.02), Vector3(4.0, 4.0, 0.01))
+	var wall_c2: StaticBody3D = _make_wall(
+		base_c + Vector3(0.0, 0.0, -0.02),
+		Vector3(4.0, 4.0, 0.01),
+	)
 	_inject_portals([
 		_make_synthetic_portal(base_c, Vector3(0.04, 0.04, 0.04)),
 		_make_synthetic_portal(base_c + Vector3(0.0, 0.0, -0.02), Vector3(0.04, 0.04, 0.04)),
 	])
 	await physics_frame
 	HearingOcclusion.reset_stats()
-	var res_c: Dictionary = HearingOcclusion.path(space, base_c + Vector3(0.0, 0.0, 5.0), base_c + Vector3(0.0, 0.0, -0.04))
+	var res_c: Dictionary = HearingOcclusion.path(
+		space,
+		base_c + Vector3(0.0, 0.0, 5.0),
+		base_c + Vector3(0.0, 0.0, -0.04),
+	)
 	var st_c: Dictionary = HearingOcclusion.stats()
 	_check(bool(res_c.get("clear", false)) and bool(res_c.get("crossed", false)),
 		"#348 short-tail: a 2nd open portal in the tail stays clear and crossed",
@@ -532,8 +689,14 @@ func _test_hearing_gap_start_clamp() -> void:
 	# wall mid-window here).
 	var base := Vector3(100.0, 0.0, 100.0)
 	var wall_a: StaticBody3D = _make_wall(base, Vector3(4.0, 4.0, 0.01))
-	var wall_p2: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.0446), Vector3(4.0, 4.0, 0.0002))
-	var wall_past: StaticBody3D = _make_wall(base + Vector3(0.0, 0.0, -0.04535), Vector3(4.0, 4.0, 0.0001))
+	var wall_p2: StaticBody3D = _make_wall(
+		base + Vector3(0.0, 0.0, -0.0446),
+		Vector3(4.0, 4.0, 0.0002),
+	)
+	var wall_past: StaticBody3D = _make_wall(
+		base + Vector3(0.0, 0.0, -0.04535),
+		Vector3(4.0, 4.0, 0.0001),
+	)
 	# Tight portal box (±0.3 mm) around the 2nd wall: the crossing face
 	# (-44.5 mm rel) classifies with 0.2 mm margin while the plain near face
 	# (-45.3 mm rel) stays 0.7 mm outside it — and outside the broad-phase
@@ -550,7 +713,11 @@ func _test_hearing_gap_start_clamp() -> void:
 	# old 1 mm overshoot window, outside every portal box). The old query
 	# starts 1 mm past the 2nd hit — on the far side of the thin plain
 	# wall — and meets its far face travelling back toward gap_end.
-	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -0.04515))
+	var res: Dictionary = HearingOcclusion.path(
+		space,
+		base + Vector3(0.0, 0.0, 5.0),
+		base + Vector3(0.0, 0.0, -0.04515),
+	)
 	_check(bool(res.get("clear", false)) and bool(res.get("crossed", false)),
 		"#348 gap clamp: a wall past `to` never blocks (start never exceeds gap_end)",
 		"#348 gap clamp: wall past `to` flipped the verdict (backward query): %s" % str(res))
@@ -577,7 +744,11 @@ func _test_hearing_paired_budget() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
 	HearingOcclusion.reset_stats()
-	var res: Dictionary = HearingOcclusion.path(space, base + Vector3(0.0, 0.0, 5.0), base + Vector3(0.0, 0.0, -5.0))
+	var res: Dictionary = HearingOcclusion.path(
+		space,
+		base + Vector3(0.0, 0.0, 5.0),
+		base + Vector3(0.0, 0.0, -5.0),
+	)
 	var st: Dictionary = HearingOcclusion.stats()
 	_check(not bool(res.get("clear", true)),
 		"#348 budget: paired portal crossings block at the plain wall",
@@ -598,7 +769,11 @@ func _test_hearing_paired_budget() -> void:
 	walls8b.append(plain8)
 	await physics_frame
 	HearingOcclusion.reset_stats()
-	var res8b: Dictionary = HearingOcclusion.path(space, base8 + Vector3(0.0, 0.0, 2.0), base8 + Vector3(0.0, 0.0, -18.0))
+	var res8b: Dictionary = HearingOcclusion.path(
+		space,
+		base8 + Vector3(0.0, 0.0, 2.0),
+		base8 + Vector3(0.0, 0.0, -18.0),
+	)
 	var st8b: Dictionary = HearingOcclusion.stats()
 	_check(not bool(res8b.get("clear", true)) and int(st8b.get("portal_passes", -1)) == 8 and int(st8b.get("pass_exhaustions", -1)) == 1,
 		"#348 budget: 8th crossing then wall blocks with (passes=8, exhaustions=1)",
@@ -610,7 +785,10 @@ func _test_hearing_paired_budget() -> void:
 	# swept with no budget left: the wall blocks, (8, 1), no fail-open.
 	var base9 := Vector3(9950.0, 0.0, 9950.0)
 	var walls9: Array = _build_portal_row(base9, 8)
-	var tail_wall: StaticBody3D = _make_wall(base9 + Vector3(0.0, 0.0, -14.0), Vector3(4.0, 4.0, 0.01))
+	var tail_wall: StaticBody3D = _make_wall(
+		base9 + Vector3(0.0, 0.0, -14.0),
+		Vector3(4.0, 4.0, 0.01),
+	)
 	walls9.append(tail_wall)
 	await physics_frame
 	HearingOcclusion.reset_stats()
@@ -651,7 +829,10 @@ func _test_spotlight_cache() -> void:
 	var v2: float = float(probe.call("sample_visibility", sample, space, [] as Array[RID]))
 	var c1: int = int(probe.call("sample_compute_count"))
 	_check(v2 > v1 + 0.1,
-		"#348 spot cache: rotating the spotlight toward the sample recomputes (%.3f -> %.3f)" % [v1, v2],
+		"#348 spot cache: rotating the spotlight toward the sample recomputes (%.3f -> %.3f)" % [
+			v1,
+			v2,
+		],
 		"#348 spot cache: stale value returned after rotation (%.3f -> %.3f)" % [v1, v2])
 	_check(c1 == c0 + 2,
 		"#348 spot cache: both samples computed (computes=%d, want %d)" % [c1, c0 + 2],
@@ -684,8 +865,14 @@ func _test_directional_cache() -> void:
 	var v2: float = float(probe.call("sample_visibility", sample, space, [] as Array[RID]))
 	var c1: int = int(probe.call("sample_compute_count"))
 	_check(v2 > v1 + 0.1,
-		"#348 directional cache: rotating the light off the occluder recomputes (%.3f -> %.3f)" % [v1, v2],
-		"#348 directional cache: stale occluded value returned after rotation (%.3f -> %.3f)" % [v1, v2])
+		"#348 directional cache: rotating the light off the occluder recomputes (%.3f -> %.3f)" % [
+			v1,
+			v2,
+		],
+		"#348 directional cache: stale occluded value returned after rotation (%.3f -> %.3f)" % [
+			v1,
+			v2,
+		])
 	_check(c1 == c0 + 2,
 		"#348 directional cache: both samples computed (computes=%d, want %d)" % [c1, c0 + 2],
 		"#348 directional cache: second sample was a cache hit (computes=%d)" % c1)

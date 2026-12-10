@@ -611,6 +611,11 @@ static func gc_layers_enabled() -> bool:
 ## cap-as-level as a port decision.
 const MARKER_LOCK_KEYS: Array[String] = [
 	"locked", "max_lock_level", "min_lock_level", "can_lockpick", "key_tag",
+	# 07-03/07-16 door emits (parse_tables.py `_authored_lock_fields`,
+	# census-verified 2026-12-09): normal swing gate + key-item opener +
+	# incorrect-key feedback. Same 1:1 carry rule — absent stays absent.
+	"allowed_open_direction", "key_item_info",
+	"incorrect_key_tags", "incorrect_key_message",
 ]
 
 
@@ -3464,6 +3469,10 @@ func _new_accumulator() -> Dictionary:
 			"minor_loot_spawns": [] as Array,
 			"major_loot_spawns": [] as Array,
 			"escape_points": [] as Array[Vector3],
+			# 07-48: full authored escape marker records (pos/basis/scale/
+			# name/class) parallel to escape_points; _spawn_escape applies
+			# the basis so the SummonBox offset direction is authored.
+			"escape_records": [] as Array,
 			"door_spawns": [] as Array[Vector3],
 			"door_spawn_records": [] as Array,
 			"loot_containers": [] as Array,
@@ -4234,6 +4243,10 @@ func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 		if str(jp).find("/FTUE/") >= 0:
 			ctx["building_cap"] = MAX_BUILDING_SHAPES_FTUE
 			ctx["total_cap"] = MAX_TOTAL_SHAPES_FTUE
+			# 04-44: curb cap is a ctx key now (was a bare const read). FTUE
+			# keeps 600 by design: partition maxima need not sum to the FTUE
+			# total (40,000 + 600 < 44,000) — the total stays a backstop.
+			ctx["curb_cap"] = MAX_CURB_SHAPES
 			push_warning(
 				"[level_loader] FTUE collider budget raised to %d building / %d total (authored city demand exceeds %d/%d; no gameplay colliders dropped)"
 				% [
@@ -4245,6 +4258,7 @@ func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 			)
 			return
 	ctx["building_cap"] = MAX_BUILDING_SHAPES
+	ctx["curb_cap"] = MAX_CURB_SHAPES
 	ctx["total_cap"] = MAX_TOTAL_SHAPES
 
 
@@ -4981,8 +4995,30 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				else:
 					(result["minor_loot_spawns"] as Array).append(loot_entry)
 		elif "Escape" in cls:
+			# 07-48: full marker record (loot pattern :4977-4987) so the
+			# SummonBox offset direction rides the authored basis in
+			# mission_controller._spawn_escape. escape_points stays the
+			# legacy Vector3 array for existing consumers; the parallel
+			# escape_records carries pos/basis/scale/name/class.
 			var es: Array = result["escape_points"]
 			es.append(p)
+			var esc_basis: Array = (mk.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1]) as Array).duplicate()
+			var esc_scale_raw: Array = mk.get("scale", [1, 1, 1]) as Array
+			var esc_scale := Vector3.ONE
+			if esc_scale_raw.size() >= 3:
+				esc_scale = Vector3(
+					float(esc_scale_raw[0]),
+					float(esc_scale_raw[1]),
+					float(esc_scale_raw[2]),
+				)
+			(result["escape_records"] as Array).append({
+				"pos": p,
+				"basis": esc_basis,
+				"scale": esc_scale,
+				"name": str(mk.get("name", "")),
+				"class": cls,
+				"source_file": json_path,
+			})
 		elif "Door" in cls:
 			# RE-P-05: 309 authored component markers carried no
 			# RelativeLocation, so they arrived at exactly (0, 0, 0). No
@@ -5914,7 +5950,7 @@ func _add_collider(
 	query_only: bool = false,
 ) -> void:
 	var is_curb: bool = kind == "curb"
-	var part_cap: int = MAX_CURB_SHAPES if is_curb else int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+	var part_cap: int = int(ctx.get("curb_cap", MAX_CURB_SHAPES)) if is_curb else int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
 	var part_key: String = "curb_shapes" if is_curb else "building_shapes"
 	var part_count: int = int(ctx.get(part_key, 0))
 	if (int(ctx.get("collision_shapes", 0)) >= int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
@@ -6124,16 +6160,23 @@ func _count_heuristic_shapes(ctx: Dictionary, mp: String, per_instance: int) -> 
 
 ## T6 fail-loud export-time accounting hook. Call after a level build (or
 ## from the export pipeline over the _finalize result dict) to fail closed on
-## collider overflow: returns true when nothing was dropped and the total is
-## within cap, else emits a push_error with the partition counts and returns
-## false. Accepts either the build ctx or the finalized result dict (both
-## carry the same keys).
+## collider overflow: returns true when nothing was dropped and every
+## partition (building/curb) and the total are within their caps, else emits
+## a push_error with the partition counts and returns false. Accepts either
+## the build ctx or the finalized result dict (both carry the same keys).
+## 04-42: building/curb caps are enforced here, not only printed — a
+## partition breach under the total cap (e.g. building 31,500 + curb 100)
+## must fail. Curb cap reads "curb_cap" (default MAX_CURB_SHAPES).
 static func check_collider_budget(stats: Dictionary) -> bool:
 	var dropped: int = int(stats.get("collision_dropped", 0))
 	var total: int = int(stats.get("collision_shapes", 0))
 	var total_cap: int = int(stats.get("total_cap", MAX_TOTAL_SHAPES))
 	var building_cap: int = int(stats.get("building_cap", MAX_BUILDING_SHAPES))
-	if dropped <= 0 and total <= total_cap:
+	var curb_cap: int = int(stats.get("curb_cap", MAX_CURB_SHAPES))
+	var building_ok: bool = int(stats.get("building_shapes", 0)) <= building_cap
+	var curb_ok: bool = int(stats.get("curb_shapes", 0)) <= curb_cap
+	var total_ok: bool = total <= total_cap
+	if dropped <= 0 and building_ok and curb_ok and total_ok:
 		return true
 	push_error(
 		"[level_loader] COLLIDER BUDGET EXCEEDED: dropped ",
@@ -6149,7 +6192,7 @@ static func check_collider_budget(stats: Dictionary) -> bool:
 		" dropped, ",
 		int(stats.get("curb_shapes", 0)),
 		"/",
-		MAX_CURB_SHAPES,
+		curb_cap,
 		"; total ",
 		total,
 		"/",
@@ -8241,10 +8284,15 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["building_dropped"] = int(ctx.get("building_dropped", 0))
 	result["curb_dropped"] = int(ctx.get("curb_dropped", 0))
 	result["building_cap"] = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+	result["curb_cap"] = int(ctx.get("curb_cap", MAX_CURB_SHAPES))
 	result["total_cap"] = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
 	result["dropped_colliders"] = (ctx.get("dropped_colliders", [] as Array) as Array).duplicate()
-	# T6 fail-loud: any dropped collider (or total over cap) push_errors here
-	# so overflow can never pass silently; export gates on this flag.
+	# 04-42: per-partition budget flags. collider_budget_ok is the AND of all
+	# three plus dropped<=0 (check_collider_budget encodes exactly that and
+	# push_errors on failure, so overflow can never pass silently).
+	result["building_budget_ok"] = int(ctx.get("building_shapes", 0)) <= int(result["building_cap"])
+	result["curb_budget_ok"] = int(ctx.get("curb_shapes", 0)) <= int(result["curb_cap"])
+	result["total_budget_ok"] = int(ctx.get("collision_shapes", 0)) <= int(result["total_cap"])
 	result["collider_budget_ok"] = check_collider_budget(result)
 	result["occluder_count"] = int(ctx.get("occluders", 0))
 	result["decal_count"] = int(ctx.get("decal_count", 0))
@@ -8254,6 +8302,11 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["rect_light_skipped"] = int(ctx.get("rect_light_skipped", 0))
 	result["blocking_volume_count"] = int(ctx.get("blocking_volume_count", 0))
 	result["volume_skipped"] = int(ctx.get("volume_skipped", 0))
+	result["volume_invalid"] = int(ctx.get("volume_invalid", 0))
+	result["rect_cast_shadow_count"] = int(ctx.get("rect_cast_shadow_count", 0))
+	result["rect_zero_height_clamped"] = int(ctx.get("rect_zero_height_clamped", 0))
+	result["gi_fill_count"] = int(ctx.get("gi_fill_count", 0))
+	result["gi_fill_lut_default_gain"] = int(ctx.get("gi_fill_lut_default_gain", 0))
 	result["niagara_placements"] = int(ctx.get("niagara_placements", 0))
 	result["fog_volumes_built"] = int(ctx.get("fog_volumes_built", 0))
 	result["niagara_spawned"] = int(ctx.get("niagara_spawned", 0))
@@ -8704,7 +8757,10 @@ func _build_rect_lights(
 		# falloff with lumen units, but 1.0 is kept as the art default. The
 		# previous 0.9 -> 1.0 raises the attenuation exponent, so falloff is
 		# FASTER, not slower.
-		omni.omni_attenuation = 1.0
+		# 04-60: authored UE lights use inverse-square falloff; the rect path
+		# takes exponent 2.0. Generic omni/spot paths keep the 1.0 art default
+		# (labelled split, PORT_DECISION).
+		omni.omni_attenuation = 2.0
 		omni.light_energy = light_energy_for_intensity(raw)
 		var col_arr: Array = [255.0, 215.0, 150.0]
 		var col_raw: Variant = r.get("color", [])
@@ -8715,7 +8771,11 @@ func _build_rect_lights(
 			float(col_arr[1]) / 255.0,
 			float(col_arr[2]) / 255.0,
 		)
-		omni.shadow_enabled = false
+		# 04-60: producer emits authored cast_shadows (all 3 active corpus
+		# records true); honour it instead of unconditional false.
+		omni.shadow_enabled = bool(r.get("cast_shadows", false))
+		if omni.shadow_enabled:
+			ctx["rect_cast_shadow_count"] = int(ctx.get("rect_cast_shadow_count", 0)) + 1
 		omni.distance_fade_enabled = true
 		omni.distance_fade_begin = LIGHT_DISTANCE_FADE_BEGIN
 		omni.distance_fade_length = LIGHT_DISTANCE_FADE_LENGTH
@@ -8726,6 +8786,11 @@ func _build_rect_lights(
 		parent.add_child(omni)
 		if light_probe != null and light_probe.has_method("register_light"):
 			light_probe.register_light(omni)
+		# 04-61 (counted leg only; quad facing axis is TERMINAL STILL_UNVERIFIED,
+		# needs GPU capture #284 — do not guess): zero/negative authored
+		# heights clamp to the 0.1 m floor; count them in ctx.
+		if float(r.get("height", 1.0)) <= 0.0:
+			ctx["rect_zero_height_clamped"] = int(ctx.get("rect_zero_height_clamped", 0)) + 1
 		var quad := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(
@@ -8769,21 +8834,63 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 			skipped += 1
 			continue
 		var v: Dictionary = v_var
+		# 04-40(a): exact authored blocking classes only (generated-data census:
+		# TATBlockingVolume, BP_PathBlocker_*_C, BP_BlockingSpike_*_C,
+		# BP_WardZone_Blocker_C). The old "block" substring gate also admitted
+		# any class merely containing "block".
 		var cls := str(v.get("class", "")).to_lower()
-		if cls.find("blocking") < 0 and cls.find("block") < 0:
+		var is_blocking_class: bool = cls == "tatblockingvolume" \
+			or cls.begins_with("bp_pathblocker") \
+			or cls.begins_with("bp_blockingspike") \
+			or cls == "bp_wardzone_blocker_c"
+		if not is_blocking_class:
 			skipped += 1
 			continue
-		var ext: Array = [1.0, 1.0, 1.0]
+		# 04-40(b): fail closed on malformed authored data. There is no
+		# origin/1 m^3 fallback spawn: a record without a finite positive
+		# extent and a finite position is counted and skipped.
 		var ext_raw: Variant = v.get("extent", [])
-		if ext_raw is Array and not (ext_raw as Array).is_empty():
-			ext = ext_raw
-		var ex := float(ext[0]) if ext.size() > 0 else 1.0
-		var ey := float(ext[1]) if ext.size() > 1 else 1.0
-		var ez := float(ext[2]) if ext.size() > 2 else 1.0
-		var p: Array = [0.0, 0.0, 0.0]
 		var p_raw: Variant = v.get("pos", [])
-		if p_raw is Array and (p_raw as Array).size() >= 3:
-			p = p_raw
+		var ext_ok: bool = ext_raw is Array and (ext_raw as Array).size() >= 3
+		var pos_ok: bool = p_raw is Array and (p_raw as Array).size() >= 3
+		var ex: float = 0.0
+		var ey: float = 0.0
+		var ez: float = 0.0
+		var p: Array = []
+		if ext_ok:
+			var ea: Array = ext_raw as Array
+			ex = float(ea[0])
+			ey = float(ea[1])
+			ez = float(ea[2])
+			ext_ok = is_finite(ex) and is_finite(ey) and is_finite(ez) and ex > 0.0 and ey > 0.0 and ez > 0.0
+		if pos_ok:
+			p = p_raw as Array
+			pos_ok = is_finite(float(p[0])) and is_finite(float(p[1])) and is_finite(float(p[2]))
+		if not ext_ok or not pos_ok:
+			ctx["volume_invalid"] = int(ctx.get("volume_invalid", 0)) + 1
+			push_warning(
+				"[level_loader] blocking volume '%s' dropped: invalid extent/pos (extent_ok=%s pos_ok=%s); no fallback spawn"
+				% [str(v.get("class", "?")), str(ext_ok), str(pos_ok)]
+			)
+			continue
+		# 04-40(c): cap pre-check before emit. `blocking` is this call's
+		# already-emitted count (post-emit aggregation below still adds it
+		# once), so the running totals are ctx base + blocking.
+		var building_cap_v: int = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+		var total_cap_v: int = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
+		if int(ctx.get("building_shapes", 0)) + blocking + 1 > building_cap_v \
+				or int(ctx.get("collision_shapes", 0)) + blocking + 1 > total_cap_v:
+			ctx["collision_dropped"] = int(ctx.get("collision_dropped", 0)) + 1
+			ctx["building_dropped"] = int(ctx.get("building_dropped", 0)) + 1
+			push_warning(
+				"[level_loader] blocking volume '%s' dropped: collider budget cap (building %d/%d, total %d/%d)"
+				% [
+					str(v.get("class", "?")),
+					int(ctx.get("building_shapes", 0)) + blocking + 1, building_cap_v,
+					int(ctx.get("collision_shapes", 0)) + blocking + 1, total_cap_v,
+				]
+			)
+			continue
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
@@ -8822,9 +8929,10 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 		blocking += 1
 	ctx["blocking_volume_count"] = blocking
 	ctx["volume_skipped"] = skipped
-	# T6 accounting: blocking volumes always emit (no cap check, no silent
-	# drop), but they consume world-integrity budget, so they count against
-	# the building partition.
+	# T6 accounting (04-40): the per-volume cap pre-check above is the emit
+	# gate; aggregation here still adds this call's emitted count once.
+	# Volumes consume world-integrity budget, so they count against the
+	# building partition.
 	ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + blocking
 	ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + blocking
 	ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + blocking
@@ -9081,8 +9189,15 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		grp["count"] = int(grp.get("count", 0)) + 1
 		var chunks: Dictionary = grp["chunks"] as Dictionary
 		if not chunks.has(cell):
-			chunks[cell] = { "trs": [] as Array, "cols": [] as Array }
+			chunks[cell] = { "trs": [] as Array, "cols": [] as Array, "actors": {} as Dictionary }
 		var bucket: Dictionary = chunks[cell] as Dictionary
+		# 03-08: track authored source_actor per bucket so the chunk can be
+		# scoped per-instance; mixed buckets fall back to legacy system key.
+		var bucket_actors: Dictionary = bucket.get("actors", {}) as Dictionary
+		var rec_actor: String = str(r.get("source_actor", ""))
+		if rec_actor != "":
+			bucket_actors[rec_actor] = int(bucket_actors.get(rec_actor, 0)) + 1
+			bucket["actors"] = bucket_actors
 		# M4 #17: Basis.scaled() is GLOBAL-space scale (Basis * diag(s)); with a
 		# rotated placement basis the Z=1.0 component mixes into columns x/y, so
 		# the shader's column-length read returned ~(1.0, authoredy) instead of
@@ -9236,7 +9351,16 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(mmi)
 			var radius: float = maxf(aabb.size.x, aabb.size.z) * 0.5
-			culler.call("add_chunk", mmi, radius, str(asset).get_file())
+			# 03-08: single-actor bucket scopes the chunk key; mixed/empty
+			# buckets keep the legacy system-wide key (counted census).
+			var bucket_actor: String = ""
+			var bucket_actors2: Dictionary = bucket2.get("actors", {}) as Dictionary
+			if bucket_actors2.size() == 1:
+				for ak: Variant in bucket_actors2.keys():
+					bucket_actor = str(ak)
+			elif bucket_actors2.size() > 1:
+				ctx["niagara_mixed_actor_buckets"] = int(ctx.get("niagara_mixed_actor_buckets", 0)) + 1
+			culler.call("add_chunk", mmi, radius, str(asset).get_file(), bucket_actor)
 			nodes += 1
 			total += trs.size()
 			if mesh_choice != null:
@@ -9362,14 +9486,29 @@ func _build_post_process_gi_fills(post_processes: Array, parent: Node3D, ctx: Di
 				fill.omni_range = clampf(maxf(sx, sz) * 1.5, 8.0, 30.0)
 				fill.omni_attenuation = 0.4
 			parent.add_child(fill)
+			# 04-66: fills are budget-exempt by design but counted (no
+			# light-budget ledger entry); gi_fill_count is always stamped.
+			ctx["gi_fill_count"] = int(ctx.get("gi_fill_count", 0)) + 1
 		if ((settings.has("LocalExposureShadowContrastScale") or settings.has("LocalExposureMiddleGreyBias"))
 				and wenv != null
 				and wenv.environment != null):
 			var sc: float = float(settings.get("LocalExposureShadowContrastScale", 0.6))
 			var mb: float = float(settings.get("LocalExposureMiddleGreyBias", 0.25))
+			# 04-66: authored preset/level gain_shadows wins when present +
+			# finite; the hard-coded 1.2 remains only as the counted default.
+			var lut_gain: float = 1.2
+			var gs_raw: Variant = settings.get("gain_shadows")
+			if gs_raw is int or gs_raw is float:
+				var gs_f: float = float(gs_raw)
+				if is_finite(gs_f):
+					lut_gain = gs_f
+				else:
+					ctx["gi_fill_lut_default_gain"] = int(ctx.get("gi_fill_lut_default_gain", 0)) + 1
+			else:
+				ctx["gi_fill_lut_default_gain"] = int(ctx.get("gi_fill_lut_default_gain", 0)) + 1
 			wenv.environment.adjustment_enabled = true
 			wenv.environment.adjustment_color_correction = WeatherProfile.build_shadow_toe_lut(
-				1.2,
+				lut_gain,
 				sc,
 				mb,
 			)
@@ -10229,7 +10368,11 @@ func _build_light(info: Dictionary, cast_shadow: bool = false, map_hint: String 
 	var light: Light3D
 	if "Directional" in ltype:
 		light = DirectionalLight3D.new()
-		light.light_energy = 0.45
+		# 04-63: was a hard 0.45 discarding the authored intensity
+		# (2 corpus directionals 6.0/0.1 both rendered 0.45). Use the
+		# shared curve-mapped energy; tat_ue_intensity meta below keeps
+		# the authored value.
+		light.light_energy = intensity
 	elif "Spot" in ltype:
 		var sl := SpotLight3D.new()
 		sl.spot_range = clampf(maxf(_to_float(info.get("radius"), 6.0), 1.0), 1.0, LIGHT_RANGE_CEIL)
@@ -10237,6 +10380,10 @@ func _build_light(info: Dictionary, cast_shadow: bool = false, map_hint: String 
 			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 0.5, 89.0)
 			sl.spot_attenuation = DEN_SPOT_ATTENUATION
 		else:
+			# 04-63: 18 deg floor is a PORT_DECISION art guard; mark floored
+			# lights so the rewrite census can count them (no signature change).
+			if _to_float(info.get("outer_cone"), 50.0) < 18.0:
+				sl.set_meta("tat_cone_floored", true)
 			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 18.0, 89.0)
 			# Godot's default attenuation. 2.0 would be the physically accurate
 			# inverse-square choice; the authored UE lights use inverse-squared
@@ -10310,6 +10457,8 @@ func _build_guildhall_saferoom_floor(parent: Node3D, ctx: Dictionary) -> void:
 	if bool(ctx.get("saferoom_floor_built", false)):
 		return
 	ctx["saferoom_floor_built"] = true
+	# EXPANSION (04-41): invented safe-room slab geometry — no authored mesh
+	# backs this node (issue #437 MISSING-UPSTREAM, header above).
 	var slab := BoxMesh.new()
 	slab.size = GUILDHALL_SAFEROOM_FLOOR_SIZE
 	slab.material = _landscape_material(ctx, "Guildhall")
@@ -10319,6 +10468,23 @@ func _build_guildhall_saferoom_floor(parent: Node3D, ctx: Dictionary) -> void:
 	mi.position = GUILDHALL_SAFEROOM_FLOOR_POS
 	parent.add_child(mi)
 	if not bool(ctx.get("generate_collision", false)):
+		return
+	# 04-41: cap pre-check before creating the collision body (EXPANSION slab
+	# above still emits). Over cap the drop is counted; under cap the slab
+	# also counts against the building partition (previously missing).
+	var building_cap_s: int = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+	var total_cap_s: int = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
+	if int(ctx.get("building_shapes", 0)) + 1 > building_cap_s \
+			or int(ctx.get("collision_shapes", 0)) + 1 > total_cap_s:
+		ctx["collision_dropped"] = int(ctx.get("collision_dropped", 0)) + 1
+		ctx["building_dropped"] = int(ctx.get("building_dropped", 0)) + 1
+		push_warning(
+			"[level_loader] Guildhall safe-room slab (EXPANSION) collision dropped: collider budget cap (building %d/%d, total %d/%d); mesh still emitted"
+			% [
+				int(ctx.get("building_shapes", 0)) + 1, building_cap_s,
+				int(ctx.get("collision_shapes", 0)) + 1, total_cap_s,
+			]
+		)
 		return
 	var shape := BoxShape3D.new()
 	shape.size = GUILDHALL_SAFEROOM_FLOOR_SIZE
@@ -10332,6 +10498,7 @@ func _build_guildhall_saferoom_floor(parent: Node3D, ctx: Dictionary) -> void:
 	parent.add_child(body)
 	ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + 1
 	ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + 1
+	ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + 1
 
 
 ## P4.4 landscape visibility-mask diagnostic. `discard` is the shipped rule
@@ -10836,20 +11003,37 @@ func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> v
 	parent.add_child(mi)
 
 	if bool(ctx.get("generate_collision", false)) and not faces.is_empty():
-		var cshape := ConcavePolygonShape3D.new()
-		cshape.backface_collision = true
-		cshape.set_faces(faces)
-		var cs := CollisionShape3D.new()
-		cs.shape = cshape
-		cs.transform = Transform3D(tr_raw.basis.orthonormalized(), tr_raw.origin)
-		var body: StaticBody3D = StaticBody3D.new()
-		body.name = "LandscapeCollision_%d" % int(ctx.get("landscapes_built", 0))
-		body.collision_layer = 1
-		body.add_child(cs)
-		parent.add_child(body)
-		ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + 1
-		ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + 1
-		# T6 accounting: landscape colliders always emit (no cap check, no
-		# silent drop); counted against the building partition like volumes.
-		ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + 1
+		# 04-41: cap pre-check before creating the collision body. Over cap
+		# the body is skipped (the mesh above is still emitted) and the drop
+		# is counted; under cap the behaviour is unchanged.
+		var building_cap_l: int = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+		var total_cap_l: int = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
+		if int(ctx.get("building_shapes", 0)) + 1 > building_cap_l \
+				or int(ctx.get("collision_shapes", 0)) + 1 > total_cap_l:
+			ctx["collision_dropped"] = int(ctx.get("collision_dropped", 0)) + 1
+			ctx["building_dropped"] = int(ctx.get("building_dropped", 0)) + 1
+			push_warning(
+				"[level_loader] landscape collision dropped: collider budget cap (building %d/%d, total %d/%d); mesh still emitted"
+				% [
+					int(ctx.get("building_shapes", 0)) + 1, building_cap_l,
+					int(ctx.get("collision_shapes", 0)) + 1, total_cap_l,
+				]
+			)
+		else:
+			var cshape := ConcavePolygonShape3D.new()
+			cshape.backface_collision = true
+			cshape.set_faces(faces)
+			var cs := CollisionShape3D.new()
+			cs.shape = cshape
+			cs.transform = Transform3D(tr_raw.basis.orthonormalized(), tr_raw.origin)
+			var body: StaticBody3D = StaticBody3D.new()
+			body.name = "LandscapeCollision_%d" % int(ctx.get("landscapes_built", 0))
+			body.collision_layer = 1
+			body.add_child(cs)
+			parent.add_child(body)
+			ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + 1
+			ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + 1
+			# T6 accounting: landscape colliders count against the building
+			# partition like volumes (04-41 pre-check above gates emit).
+			ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + 1
 	ctx["landscapes_built"] = int(ctx.get("landscapes_built", 0)) + 1

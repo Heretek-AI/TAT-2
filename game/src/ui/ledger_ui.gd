@@ -2,9 +2,13 @@ class_name LedgerUI
 extends Control
 ## Journal & Black Market Ledger modal for the Thieves' Den hub.
 ## Q | E switches tabs. JOURNAL shows the KF07 portrait/Level/XP header and the
-## contract carousel from GameData (fallback titles offline). BLACK MARKET is
-## the KF08 layout: assets banner, selected-item preview card, and the four
-## authored tables (TOOLS / GUILD PERKS / SPIDER COSMETICS / CHAMELEON
+## contract carousel from GameData.contracts (widget text bindings in the
+## extracted/json/UI/Progression/BPUI_Ledger.json JSON dump only; no CXX BPUI
+## dump is claimed). When GameData.contracts is empty the Journal fails closed
+## to an explicit catalog-unavailable notice (# PORT COPY (no authored row):
+## _journal_notice in _refresh_journal), never invented/fallback rows.
+## BLACK MARKET is the KF08 layout: assets banner, selected-item preview card,
+## and the four authored tables (TOOLS / GUILD PERKS / SPIDER COSMETICS / CHAMELEON
 ## COSMETICS) read from the emitted unlock catalog. Every price, gate and icon
 ## comes from unlocks.json through UnlockCatalog; there is no hard-coded row and
 ## no "unknown price" state. ESC / BACK closes.
@@ -21,11 +25,14 @@ const PORTRAIT_PATH: String = "res://assets/ue/Raw/Art/UI/Shell/CharacterSelect/
 const CHECK_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_CheckMark.png"
 const LOCK_ICON_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Locked.png"
 
-## Sprint Wave-3 W3 (audit 02 P1): FALLBACK_CONTRACTS deleted. The invented
-## six-contract table (incl. Jaspering Hall / Kilcairn Rooftops lore) rendered
-## fabricated heists whenever GameData.contracts was empty. Missing generated
-## data now shows the authored catalog-unavailable notice (the _market_notice
-## pattern in _refresh_market), never invented contracts.
+## Sprint Wave-3 W3 (audit 02 P1, tickets 02-06/02-09): FALLBACK_CONTRACTS
+## deleted (no such const in this file). The invented six-contract table
+## (incl. Jaspering Hall / Kilcairn Rooftops lore) rendered fabricated heists
+## whenever GameData.contracts was empty. Missing generated data now fails
+## closed in both tabs: the Journal shows _journal_notice and the Black
+## Market shows _market_notice (the _market_notice pattern in
+## _refresh_market), never invented contracts. Both notices are PORT COPY
+## (no authored row); neither is an authored empty-state row.
 
 var _tab: int = 0
 var _panel: Control = null
@@ -57,6 +64,7 @@ var _preview_condition: Label
 var _preview_status: Label
 var _buy_btn: Button
 var _market_notice: Label
+var _journal_notice: Label
 var _tables_row: HBoxContainer
 var _right_tables_row: HBoxContainer
 var _selected_id: String = ""
@@ -312,6 +320,14 @@ func _build_ui() -> void:
 	_contracts_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_contracts_box.add_theme_constant_override("separation", 16)
 	scroll.add_child(_contracts_box)
+	_journal_notice = Label.new()
+	_journal_notice.visible = false
+	_journal_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_journal_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_journal_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_notice.add_theme_font_size_override("font_size", 13)
+	_journal_notice.add_theme_color_override("font_color", ThemeScript.PINK_HINT)
+	_journal_page.add_child(_journal_notice)
 	# Clue journal: GameState.clue_facts in authored order (display_priority
 	# then learned order). The labels carry the exact journal_text.
 	var clue_scroll: ScrollContainer = ScrollContainer.new()
@@ -626,8 +642,10 @@ func _collect_contracts() -> Array:
 					"location": str(disp.get("location", cd.get("map_id", ""))),
 				})
 	else:
-		# W3: no fallback contracts -- empty catalog is an unavailable state,
-		# never fabricated lore. The notice copy lives in _refresh_market.
+		# W3 (02-09): no fallback contracts -- empty catalog is an unavailable
+		# state, never fabricated lore. The caller (_refresh_journal) shows
+		# _journal_notice; the market notice in _refresh_market is the Black
+		# Market tab only and does not cover the Journal.
 		pass
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("order", 0)) < int(b.get("order", 0)))
 	return out
@@ -673,6 +691,13 @@ func _refresh_journal() -> void:
 	for child: Node in _contracts_box.get_children():
 		child.queue_free()
 	var contracts: Array = _collect_contracts()
+	if _journal_notice != null:
+		_journal_notice.visible = contracts.is_empty()
+		if contracts.is_empty():
+			# PORT COPY (no authored row): no authored Journal empty-state row
+			# exists in the BPUI_Ledger JSON dump; this diagnostic names the
+			# port's own producer output (mirrors the _market_notice pattern).
+			_journal_notice.text = UIStringsScript.loc("The contract catalog could not be read. No contracts are shown. Run python3 tools/parse_contracts.py and reload.")
 	var italic: Font = ThemeScript.font_italic()
 	var serif: Font = ThemeScript.font_serif()
 	for c: Variant in contracts:

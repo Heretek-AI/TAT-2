@@ -20,13 +20,19 @@ extends RigidBody3D
 ## MinExplosionVelocity 500 cm/s: an impact slower than that does NOT
 ## explode (the slime settles unfused, counted, never silent).
 const MIN_EXPLOSION_VELOCITY_M_S: float = 5.0  # 500 cm/s authored
+# Authored ExplosionDelayTime 0.0: detonation is immediate on an
+# eligible impact, so this const is intentionally unused (05-24).
 const EXPLOSION_DELAY_S: float = 0.0  # authored
 const PUDDLE_RADIUS_M: float = 2.0  # authored 200 cm (slip_puddle owns it)
+# 05-24 PORT_DECISION: an unfused (below-threshold) settled projectile
+# silently despawns after this long instead of persisting forever.
+const SETTLE_DESPAWN_S: float = 2.0
 
 var thrower: Node = null
 var light_probe: Node = null
 var _detonated: bool = false
 var _settled: bool = false
+var _settle_age_s: float = 0.0
 
 
 func _ready() -> void:
@@ -57,6 +63,15 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 
+func _physics_process(delta: float) -> void:
+	# 05-24: a settled (unfused) projectile must not persist forever --
+	# silently despawn after SETTLE_DESPAWN_S (PORT_DECISION).
+	if _settled and not _detonated:
+		_settle_age_s += delta
+		if _settle_age_s >= SETTLE_DESPAWN_S:
+			queue_free()
+
+
 static func throw_from(
 	parent: Node,
 	origin: Vector3,
@@ -79,9 +94,11 @@ static func throw_from(
 
 
 func _on_body_entered(_body: Node) -> void:
-	if _detonated or _settled:
+	if _detonated:
 		return
 	# Authored MinExplosionVelocity gate: below-threshold impacts settle.
+	# 05-24 recheck: no early `_settled` bail -- a later impact above
+	# threshold (knocked/rolling) still detonates.
 	if linear_velocity.length() < MIN_EXPLOSION_VELOCITY_M_S:
 		_settled = true
 		return
@@ -107,8 +124,7 @@ func _detonate() -> void:
 	var vm: Node = get_node_or_null("/root/VfxManager")
 	if vm != null and vm.has_method("spawn_sap_burst"):
 		vm.call("spawn_sap_burst", host, impact_pos + Vector3.UP * 0.2)
-	var nb: Node = get_node_or_null("/root/NoiseBus")
-	if nb != null and nb.has_method("emit_noise"):
-		var src: Node = thrower if (thrower != null and is_instance_valid(thrower)) else self
-		nb.call("emit_noise", impact_pos, 4.0, src, "slithersap")
+	# 05-58/05-25: invented 4.0 m "slithersap" NoiseBus emit DELETED --
+	# no hearing row/source for sap (GC_MagicSlime_Hit is audio-only).
+	# Puddle spawn + sap burst above are kept.
 	queue_free()

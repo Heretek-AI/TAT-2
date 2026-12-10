@@ -56,7 +56,16 @@ func _t4_01_startscreen_settings_back() -> void:
 	(h.save_system().get("data") as Dictionary)["settings"] = orig_s
 	h.save_system().call("apply_saved_settings")
 	await h.free_node(mm)
-	h.require(cam_ok and vis_ok and teal_ok and persisted, "T4-01", "Startscreen->Settings->Back parity journey (cam=%s vis=%s teal=%s persist=%s)" % [str(cam_ok), str(vis_ok), str(teal_ok), str(persisted)])
+	h.require(
+		cam_ok and vis_ok and teal_ok and persisted,
+		"T4-01",
+		"Startscreen->Settings->Back parity journey (cam=%s vis=%s teal=%s persist=%s)" % [
+			str(cam_ok),
+			str(vis_ok),
+			str(teal_ok),
+			str(persisted),
+		],
+	)
 
 
 func _t4_02_thieves_den_hub_journey() -> void:
@@ -73,11 +82,18 @@ func _t4_02_thieves_den_hub_journey() -> void:
 	var tok_om: MeshInstance3D = den.get_node_or_null("MapTokenOldManor") as MeshInstance3D if den != null else null
 	var ponder_ok: bool = false
 	for inter: Node in h.tree.get_nodes_in_group("interactables"):
-		if h.has_m(inter, "get_interact_prompt") and str(inter.call("get_interact_prompt")).to_upper().find("PONDER") >= 0:
+		if h.has_m(
+			inter,
+			"get_interact_prompt",
+		) and str(inter.call("get_interact_prompt")).to_upper().find("PONDER") >= 0:
 			ponder_ok = true
 			break
 	var mc_txt: String = h.read_text("res://src/missions/mission_controller.gd").to_lower()
-	var card_ok: bool = den != null and den.find_child("DenMapTableArea", true, false) != null and mc_txt.find("key_h") >= 0 and mc_txt.find("key_r") >= 0
+	var card_ok: bool = den != null and den.find_child(
+		"DenMapTableArea",
+		true,
+		false,
+	) != null and mc_txt.find("key_h") >= 0 and mc_txt.find("key_r") >= 0
 	var teal_5: bool = true
 	for up: String in ["res://src/ui/wardrobe_ui.gd", "res://src/ui/ledger_ui.gd", "res://src/ui/contract_table_ui.gd"]:
 		var un: Node = h.new_script_node(up)
@@ -113,8 +129,14 @@ func _t4_03_mission_prep_loading_letter_guildhall() -> void:
 	await h.step_process(2)
 	mp.call("open_prep", "guildhall", 1, "Solo", 2)
 	await h.step_process(2)
-	var vp: SubViewport = h.find_all_of_class(mp, "SubViewport")[0] as SubViewport if not h.find_all_of_class(mp, "SubViewport").is_empty() else null
-	var cam: Camera3D = h.find_all_of_class(vp, "Camera3D")[0] as Camera3D if (vp != null and not h.find_all_of_class(vp, "Camera3D").is_empty()) else null
+	var vp: SubViewport = h.find_all_of_class(
+		mp,
+		"SubViewport",
+	)[0] as SubViewport if not h.find_all_of_class(mp, "SubViewport").is_empty() else null
+	var cam: Camera3D = h.find_all_of_class(
+		vp,
+		"Camera3D",
+	)[0] as Camera3D if (vp != null and not h.find_all_of_class(vp, "Camera3D").is_empty()) else null
 	var mp_src: String = h.read_text("res://src/ui/mission_prep_ui.gd")
 	var mp_scr: GDScript = h.load_script("res://src/ui/mission_prep_ui.gd")
 	var lobby_fov: float = float(mp_scr.get_script_constant_map().get("LOBBY_CAM_FOV", 20.0)) if mp_scr != null else 20.0
@@ -138,7 +160,16 @@ func _t4_03_mission_prep_loading_letter_guildhall() -> void:
 	var intro_ok: bool = str(h.get_prop(gs, "contract_intro", "")) != ""
 	var spawn_ok: bool = gh != null and h.is_true(gh.get("fallback_spawn_headroom_clear")) and h.is_true(gh.get("fallback_spawn_forward_clear"))
 	await h.free_node(gh)
-	h.require(lobby_ok and dur_ok and ls_ok and intro_ok and spawn_ok, "T4-03", "MissionPrep->Loading->Letter->Guildhall entry (lobby=%s ls=%s intro=%s spawn=%s)" % [str(lobby_ok), str(ls_ok), str(intro_ok), str(spawn_ok)])
+	h.require(
+		lobby_ok and dur_ok and ls_ok and intro_ok and spawn_ok,
+		"T4-03",
+		"MissionPrep->Loading->Letter->Guildhall entry (lobby=%s ls=%s intro=%s spawn=%s)" % [
+			str(lobby_ok),
+			str(ls_ok),
+			str(intro_ok),
+			str(spawn_ok),
+		],
+	)
 
 
 func _t4_04_guildhall_rooftop_zipwire_traversal() -> void:
@@ -147,19 +178,32 @@ func _t4_04_guildhall_rooftop_zipwire_traversal() -> void:
 	var p: Node = gh_res["player"] as Node
 	var env: Environment = h.find_env(gh) if gh != null else null
 	var sky_txt: String = h.read_text("res://src/core/tat_sky.gdshader").to_lower()
-	# Guildhall uses its authored map preset (`gloomy`, from the level's wet /
-	# hazy / overcast dressing), and every outdoor preset gets the calibrated
-	# horizon haze floor (fog_sky_affect 0.80); the indoor Den stays at 0.0.
-	# Swarm #67 calibration: gloomy (overcast) fog affect is 0.35 by KF057
-	# measurement; clear-sky rows keep 0.80 (probe_street_sky pins both).
-	var sky_ok: bool = env != null and env.background_mode == Environment.BG_SKY and env.fog_sky_affect >= 0.08 and env.fog_sky_affect <= 0.13 and sky_txt.find("fbm") >= 0 and sky_txt.find("halo") >= 0
+	# 04-36/04-13 (Depth-1 closure): the authored sky samples C_Sky_Gradient
+	# with fog_sky_affect == 0.0 on every preset (no fog-over-sky field in
+	# Engine.hpp). The stale .35/.80 calibration comments are deleted.
+	var sky_ok: bool = env != null and env.background_mode == Environment.BG_SKY and is_equal_approx(
+		env.fog_sky_affect,
+		0.0,
+	) and sky_txt.find("fbm") >= 0 and sky_txt.find("halo") >= 0
 	var vm: Dictionary = h.viewmodel_contract(p)
 	var iso_ok: bool = p != null and h.is_true(vm.get("ok"))
-	var zip_ok: bool = p != null and h.has_m(p, "get_equipped_tool") and h.has_m(p, "get_active_reticle_state")
+	var zip_ok: bool = p != null and h.has_m(
+		p,
+		"get_equipped_tool",
+	) and h.has_m(p, "get_active_reticle_state")
 	var tc_txt: String = h.read_text("res://src/player/thief_character.gd").to_lower()
 	var trav_ok: bool = tc_txt.find("mantle") >= 0 and (tc_txt.find("wall_climb") >= 0 or tc_txt.find("wallclimb") >= 0)
 	await h.free_node(gh)
-	h.require(sky_ok and iso_ok and zip_ok and trav_ok, "T4-04", "Guildhall Rooftop sky+1P+Zipwire+Mantle/Climb (sky=%s iso=%s zip=%s trav=%s)" % [str(sky_ok), str(iso_ok), str(zip_ok), str(trav_ok)])
+	h.require(
+		sky_ok and iso_ok and zip_ok and trav_ok,
+		"T4-04",
+		"Guildhall Rooftop sky+1P+Zipwire+Mantle/Climb (sky=%s iso=%s zip=%s trav=%s)" % [
+			str(sky_ok),
+			str(iso_ok),
+			str(zip_ok),
+			str(trav_ok),
+		],
+	)
 
 
 func _t4_05_stealth_smoke_slithersap_lantern_guards() -> void:
@@ -180,7 +224,10 @@ func _t4_05_stealth_smoke_slithersap_lantern_guards() -> void:
 	arena.add_child(hud)
 	await h.step_physics(2)
 
-	var lantern_ok: bool = not h.find_all_of_class(g1, "OmniLight3D").is_empty() and h.has_m(g1, "get_alert_state")
+	var lantern_ok: bool = not h.find_all_of_class(
+		g1,
+		"OmniLight3D",
+	).is_empty() and h.has_m(g1, "get_alert_state")
 	var smoke_ok: bool = false
 	if h.has_m(p, "equip_tool"):
 		p.call("equip_tool", "smoke_bomb")
@@ -196,10 +243,20 @@ func _t4_05_stealth_smoke_slithersap_lantern_guards() -> void:
 	arena.add_child(puddle)
 	puddle.call("setup", arena.global_position + Vector3(5.0, 0.0, -4.0), lp, 0.0)
 	var g2: Node = await h.spawn_test_guard(arena, Vector3(5.0, 0.0, -4.0))
+	# 07-58 (Depth-1 closure): tick bands before asserting the KO (see T3-11).
 	puddle.call("_on_body_entered", g2)
+	puddle.call("_tick_bands", 0.5)
 	var sap_ok: bool = (not lamp.visible) and int(g2.get("state")) == 5
 	await h.free_node(arena)
-	h.require(lantern_ok and smoke_ok and sap_ok, "T4-05", "Infiltration: ClubLantern=%s Smoke=%s Slithersap=%s" % [str(lantern_ok), str(smoke_ok), str(sap_ok)])
+	h.require(
+		lantern_ok and smoke_ok and sap_ok,
+		"T4-05",
+		"Infiltration: ClubLantern=%s Smoke=%s Slithersap=%s" % [
+			str(lantern_ok),
+			str(smoke_ok),
+			str(sap_ok),
+		],
+	)
 
 
 func _t4_06_disguised_lockpicking_extraction() -> void:
@@ -211,7 +268,10 @@ func _t4_06_disguised_lockpicking_extraction() -> void:
 	var lc: Node = h.new_script_node("res://src/interact/loot_container.gd")
 	arena.add_child(lc)
 	var ok: bool = false
-	if h.has_m(p, "apply_guard_viewcone_disguise_decay") and h.has_m(p, "set_lockpicking_active") and h.has_prop(lc, "locked"):
+	if h.has_m(
+		p,
+		"apply_guard_viewcone_disguise_decay",
+	) and h.has_m(p, "set_lockpicking_active") and h.has_prop(lc, "locked"):
 		p.set("disguise_active", true)
 		p.set("disguise_integrity", 100.0)
 		# Real TTL: without it the disguise expires on the first tick and the
@@ -236,11 +296,14 @@ func _t4_07_guildhall_set_multi_part_objectives() -> void:
 	var hud_txt: String = h.read_text("res://src/ui/hud.gd")
 	var gai: Node = h.new_script_node("res://src/ai/guard_ai.gd")
 	var set_ok: bool = false
-	if h.has_prop(gs, "mission_objectives") and h.has_m(gs, "mark_objective_done") and h.has_m(gs, "are_all_objectives_complete"):
+	if h.has_prop(
+		gs,
+		"mission_objectives",
+	) and h.has_m(gs, "mark_objective_done") and h.has_m(gs, "are_all_objectives_complete"):
 		gs.call("set_mission_objectives", [
-			{"id": "set_item_a", "label": "Set A", "target": 1},
-			{"id": "set_item_b", "label": "Set B", "target": 1},
-			{"id": "set_item_c", "label": "Set C", "target": 1},
+			{ "id": "set_item_a", "label": "Set A", "target": 1 },
+			{ "id": "set_item_b", "label": "Set B", "target": 1 },
+			{ "id": "set_item_c", "label": "Set C", "target": 1 },
 		], 0)
 		var zero_ok: bool = not h.is_true(gs.call("are_all_objectives_complete"))
 		gs.call("mark_objective_done", "set_item_a")
@@ -254,7 +317,11 @@ func _t4_07_guildhall_set_multi_part_objectives() -> void:
 		and h.has_action("map_toggle") and h.has_action("ping_menu") \
 		and h.has_m(gai, "steal_carried_item") and hud_txt.find("∞") >= 0
 	if gai != null: gai.queue_free()
-	h.require(ok, "T4-07", "Guildhall Set objectives [0/3]->[3/3] + Map + Ping + Fairy + Vistara (%s)" % str(ok))
+	h.require(
+		ok,
+		"T4-07",
+		"Guildhall Set objectives [0/3]->[3/3] + Map + Ping + Fairy + Vistara (%s)" % str(ok),
+	)
 
 
 func _t4_08_old_manor_cleanout_terrain_puddles() -> void:
@@ -274,7 +341,16 @@ func _t4_08_old_manor_cleanout_terrain_puddles() -> void:
 	var puddle_ssr: bool = ls_txt.find("0.04") >= 0 or ls_txt.find("0.05") >= 0
 	var cleanout_ok: bool = h.has_prop(gs, "loot_goal")
 	await h.free_node(om)
-	h.require(spawn_ok and walk_ok and puddle_ssr and cleanout_ok, "T4-08", "OldManor Cleanout terrain+puddles+SSR journey (spawn=%s walk=%s puddle=%s goal=%s)" % [str(spawn_ok), str(walk_ok), str(puddle_ssr), str(cleanout_ok)])
+	h.require(
+		spawn_ok and walk_ok and puddle_ssr and cleanout_ok,
+		"T4-08",
+		"OldManor Cleanout terrain+puddles+SSR journey (spawn=%s walk=%s puddle=%s goal=%s)" % [
+			str(spawn_ok),
+			str(walk_ok),
+			str(puddle_ssr),
+			str(cleanout_ok),
+		],
+	)
 
 
 func _t4_09_combat_fall_downed_disguise_shatter() -> void:
@@ -299,7 +375,11 @@ func _t4_09_combat_fall_downed_disguise_shatter() -> void:
 	var gai_scr: GDScript = h.load_script("res://src/ai/guard_ai.gd")
 	var decay_ok: bool = absf(float(gai_scr.call("decay_step_detection", 2, 50.0, 6.0, 4.0, 1.0)) - 40.0) < 0.1
 	await h.free_node(arena)
-	h.require(shattered and fall_exempt and downed_ok and rev_ok and decay_ok, "T4-09", "Combat/Fall/Downed/Disguise/GuardDecay journey passed")
+	h.require(
+		shattered and fall_exempt and downed_ok and rev_ok and decay_ok,
+		"T4-09",
+		"Combat/Fall/Downed/Disguise/GuardDecay journey passed",
+	)
 
 
 func _t4_10_visual_parity_preconditions() -> void:
@@ -312,7 +392,11 @@ func _t4_10_visual_parity_preconditions() -> void:
 			shaders_ok = false
 	var scenes_ok: bool = ResourceLoader.exists("res://scenes/main_menu.tscn") and ResourceLoader.exists("res://scenes/mission.tscn")
 	var harness_ok: bool = cap_sh.find("SHADER ERROR") >= 0 and cap_sh.find("SCRIPT ERROR") >= 0 and cap_gd != "" and vf_sh != ""
-	h.require(shaders_ok and scenes_ok and harness_ok, "T4-10", "Live Vulkan parity capture preconditions & error gates ready (%s)" % str(shaders_ok and scenes_ok and harness_ok))
+	h.require(
+		shaders_ok and scenes_ok and harness_ok,
+		"T4-10",
+		"Live Vulkan parity capture preconditions & error gates ready (%s)" % str(shaders_ok and scenes_ok and harness_ok),
+	)
 
 
 func _t4_11_clean_room_gate_verification() -> void:
@@ -324,7 +408,11 @@ func _t4_11_clean_room_gate_verification() -> void:
 		and ResourceLoader.exists("res://tests/e2e/e2e_tier3_pairwise.gd") \
 		and ResourceLoader.exists("res://tests/e2e/e2e_tier4_scenarios.gd")
 	var clean_ok: bool = pg.find("debug_autostart_contract") < 0 and rt.find("# 38.") >= 0 and h.repo_file_exists("tools/manifest_audit.py") and e2e_ok
-	h.require(clean_ok, "T4-11", "Clean-room verification: project.godot clean, 38 suites + manifest_audit + E2E intact")
+	h.require(
+		clean_ok,
+		"T4-11",
+		"Clean-room verification: project.godot clean, 38 suites + manifest_audit + E2E intact",
+	)
 
 
 func _t4_12_r3_cooked_data_adversarial_audit() -> void:
@@ -353,7 +441,11 @@ func _t4_12_r3_cooked_data_adversarial_audit() -> void:
 	var r3_6: bool = h.read_text("res://src/core/weather_profile.gd").find("LumenSkylightLeaking =") < 0
 	var r3_7: bool = h.read_text("res://src/core/audio_manager.gd").find("PLUG_IR_SYNTH") < 0
 	var r3_8: bool = h.read_text("res://src/core/level_loader.gd").find("SplineEditorMesh") >= 0
-	h.require(r3_1 and r3_2 and r3_3 and r3_4 and r3_5 and r3_6 and r3_7 and r3_8, "T4-12", "R3 limits: 7 fabrication limits hold and Niagara consumes authored renderer data (zero fabricated params)")
+	h.require(
+		r3_1 and r3_2 and r3_3 and r3_4 and r3_5 and r3_6 and r3_7 and r3_8,
+		"T4-12",
+		"R3 limits: 7 fabrication limits hold and Niagara consumes authored renderer data (zero fabricated params)",
+	)
 
 
 ## T4-13: Free play ("Contract Inactive") is the Guildhall Cleanout Heist run
@@ -399,7 +491,8 @@ func _t4_13_free_play_contract_inactive() -> void:
 
 	# Extraction must not bank currency and never record contract progress in
 	# the hosting order (order 2 is the "Into the Lion's Den" campaign contract):
-	# free play is W2 correction (audit 07 P0/KF104): free play DOES bank the haul -- the old "not a currency farm" reading is refuted by KF104 arithmetic. A zero loot_value made the old negative
+	# free play is W2 correction (audit 07 P0/KF104): free play DOES bank the haul -- the old "not a
+	# currency farm" reading is refuted by KF104 arithmetic. A zero loot_value made the old negative
 	# currency assertion vacuous (final_score 0 -> add_currency(0) is a no-op),
 	# so stage a real score first. KF104-KF105: the No Contract getaway still
 	# earns the authored XP (getaway 100 + mission 20 + major/minor loot).
@@ -441,7 +534,7 @@ func _t4_13_free_play_contract_inactive() -> void:
 		gh != null and ids_ok and timer_ok and hud_ok and no_write and no_currency and xp_credited,
 		"T4-13",
 		"free play id=%s goal=%d label='%s' timer=%.0f hud='%s' loot='%s' no_contract_write=%s no_currency_bank=%s no_contract_xp=%s" % [
-			mid, goal, label, timer, obj_text, loot_text, str(no_write), str(no_currency), str(xp_credited)
+			mid, goal, label, timer, obj_text, loot_text, str(no_write), str(no_currency), str(xp_credited),
 		]
 	)
 	await h.free_node(gh)
@@ -535,7 +628,7 @@ func _t4_14_free_play_banking_control() -> void:
 		gh != null and ghost_run and banked and recorded,
 		"T4-14",
 		"normal ghost deploy banks score+reward %d (currency %d -> %d, order %d recorded=%s best=%d ghost_run=%s)" % [
-			banked_money, before_currency, after_currency, order, str(recorded), int(after_entry.get("best_score", -1)), str(ghost_run)
+			banked_money, before_currency, after_currency, order, str(recorded), int(after_entry.get("best_score", -1)), str(ghost_run),
 		]
 	)
 	await h.free_node(gh)

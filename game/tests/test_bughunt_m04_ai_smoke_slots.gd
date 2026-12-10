@@ -222,28 +222,34 @@ func _test_363_tool_slot5() -> void:
 	var arena := _make_arena()
 	var player := await _make_player(arena, Vector3(0.0, 0.1, 0.0))
 	player.call("equip_tool", "dash")
+	# Wave-3 integration (05-44): slot 5 deleted — get_tool_slots() is
+	# 1P+2S+overlay (4 entries); dash active only in its Secondary seat slot.
 	var slots: Array = player.call("get_tool_slots") as Array
 	var has_dash_slot: bool = false
 	var dash_active: bool = false
+	var has_slot5: bool = false
 	for entry: Variant in slots:
 		var slot: Dictionary = entry as Dictionary
-		if int(slot.get("slot", 0)) == 5 and str(slot.get("id", "")) == "dash":
+		if int(slot.get("slot", 0)) == 5:
+			has_slot5 = true
+		if str(slot.get("id", "")) == "dash":
 			has_dash_slot = true
 			dash_active = slot.get("active", false) == true
-	_check(has_dash_slot and dash_active,
-		"#363 get_tool_slots includes active slot 5 (dash) when equipped",
+	_check(has_dash_slot and dash_active and not has_slot5,
+		"#363 dash active in secondary seat, no slot 5 (05-44)",
 		"#363 slots=%s" % str(slots))
 	player.call("equip_tool", "zipwire")
 	var slots2: Array = player.call("get_tool_slots") as Array
-	var slot5_inactive: bool = false
+	var dash_inactive_seat: bool = false
+	var slot5_absent2: bool = true
 	for entry: Variant in slots2:
 		var slot: Dictionary = entry as Dictionary
-		if (int(slot.get("slot", 0)) == 5
-				and str(slot.get("id", "")) == "dash"
-				and slot.get("active", true) == false):
-			slot5_inactive = true
-	_check(slot5_inactive,
-		"#363 slot 5 present but inactive when another tool is equipped",
+		if int(slot.get("slot", 0)) == 5:
+			slot5_absent2 = false
+		if str(slot.get("id", "")) == "dash" and slot.get("active", true) == false:
+			dash_inactive_seat = true
+	_check(dash_inactive_seat and slot5_absent2,
+		"#363 dash seat inactive when another tool equipped, no slot 5 (05-44)",
 		"#363 slots2=%s" % str(slots2))
 	arena.free()
 

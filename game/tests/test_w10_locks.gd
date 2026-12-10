@@ -34,7 +34,6 @@ const CONTAINER_SCRIPT := "res://src/interact/loot_container.gd"
 const LOCKABLE_SCRIPT := "res://src/interact/lockpick_table.gd"
 const POI_LEVEL := "res://data/generated/levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json"
 const INTERACTABLES := "res://data/generated/gameplay/interactables.json"
-
 const PRISON_ACTOR := "StaticMeshActor_528"
 const PRISON_CLASS := "BP_Prison_WallA_DoorwayB2_6x6_C"
 const PRISON_KEY := "Item.Key.Buildings.Guildhall"
@@ -131,13 +130,17 @@ func _run() -> void:
 		% [int(excl_before.get(CLS_FALSE_WITH_KEY, 0)), int(excl_after.get(CLS_FALSE_WITH_KEY, 0))],
 		"exclusion counter did not increment for %s (%s)" % [CLS_FALSE_WITH_KEY, str(excl_after)])
 
-	# --- 2. explicit can_lockpick=false with NO KeyTag: same rule -----------
+	# --- 2. explicit can_lockpick=false with NO KeyTag: fail closed --------
+	# 07-11/07-16 (Depth-1 closure): swinging_door.gd:300-309 now FAILS
+	# CLOSED for an unpickable (CanBeLockpicked=false) door with no authored
+	# KeyTag opener — locked=true level=1 key_locked=true. The old
+	# "stays unlocked" pin encoded the pre-07-11 permissive rule.
 	var excl2_before: Dictionary = door_script.call("unpickable_exclusions") as Dictionary
-	var d_false_no_key := _door({"class": CLS_FALSE_NO_KEY, "locked": true, "can_lockpick": false})
+	var d_false_no_key := _door({ "class": CLS_FALSE_NO_KEY, "locked": true, "can_lockpick": false })
 	var excl2_after: Dictionary = door_script.call("unpickable_exclusions") as Dictionary
-	_check(not bool(d_false_no_key.get("locked")) and int(d_false_no_key.get("lock_level")) == 0,
-		"explicit can_lockpick=false with no KeyTag stays unlocked (%s)" % _state(d_false_no_key),
-		"explicit can_lockpick=false with no KeyTag LOCKED (%s)" % _state(d_false_no_key))
+	_check(bool(d_false_no_key.get("locked")) and int(d_false_no_key.get("lock_level")) == 1,
+		"explicit can_lockpick=false with no KeyTag FAILS CLOSED locked (%s)" % _state(d_false_no_key),
+		"explicit can_lockpick=false with no KeyTag not failing closed (%s)" % _state(d_false_no_key))
 	_check(int(excl2_after.get(CLS_FALSE_NO_KEY, 0)) == int(excl2_before.get(CLS_FALSE_NO_KEY, 0)) + 1,
 		"an unpickable door with no KeyTag is counted like any other (%d -> %d)"
 		% [int(excl2_before.get(CLS_FALSE_NO_KEY, 0)), int(excl2_after.get(CLS_FALSE_NO_KEY, 0))],
@@ -161,7 +164,7 @@ func _run() -> void:
 
 	# --- 3. absent flag + KeyTag (the prison shape): locked, pickable, Lv1 ---
 	var excl3_before: Dictionary = door_script.call("unpickable_exclusions") as Dictionary
-	var d_prison := _door({"class": PRISON_CLASS, "locked": true, "key_tag": PRISON_KEY})
+	var d_prison := _door({ "class": PRISON_CLASS, "locked": true, "key_tag": PRISON_KEY })
 	var excl3_after: Dictionary = door_script.call("unpickable_exclusions") as Dictionary
 	_check(bool(d_prison.get("locked")) and int(d_prison.get("lock_level")) == 1,
 		"absent CanBeLockpicked + KeyTag (prison shape) locks as pickable at the 1 fallback (%s)"
@@ -172,7 +175,7 @@ func _run() -> void:
 		"the prison-shaped record was counted as an exclusion (%s)" % str(excl3_after))
 
 	# --- 4. absent flag, no KeyTag, locked:true: control --------------------
-	var d_control := _door({"class": CLS_CONTROL, "locked": true})
+	var d_control := _door({ "class": CLS_CONTROL, "locked": true })
 	_check(bool(d_control.get("locked")) and int(d_control.get("lock_level")) == 1,
 		"absent CanBeLockpicked with no KeyTag still locks as pickable at Lv1 (%s)" % _state(d_control),
 		"the no-flag control did NOT lock (%s)" % _state(d_control))
@@ -203,7 +206,7 @@ func _run() -> void:
 	_check(int(c_alias.get(CLS_CONTAINER_FALSE, 0)) == int(c_after.get(CLS_CONTAINER_FALSE, 0)),
 		"loot_container.key_only_exclusions() alias returns the same tally (test_w9p2_locks.gd reads it)",
 		"loot_container alias disagrees (alias=%s canonical=%s)" % [str(c_alias), str(c_after)])
-	var c_open := _container(CLS_CONTAINER_OPEN, {"locked": true})
+	var c_open := _container(CLS_CONTAINER_OPEN, { "locked": true })
 	_check(bool(c_open.get("locked")) and int(c_open.get("lock_level")) == 1,
 		"container with no lockpick flag still locks at the 1 minimum (%s)" % _state(c_open),
 		"container with no lockpick flag did NOT lock (%s)" % _state(c_open))
@@ -260,7 +263,10 @@ func _check_poi_record() -> void:
 		_check(ok,
 			"swinging_door node %s: locked=true, key_tag=%s, class=%s, no can_lockpick, no max_lock_level"
 			% [str(rec.get("name", "?")), PRISON_KEY, PRISON_CLASS],
-			"swinging_door node %s has unexpected lock fields: %s" % [str(rec.get("name", "?")), str(rec)])
+			"swinging_door node %s has unexpected lock fields: %s" % [
+				str(rec.get("name", "?")),
+				str(rec),
+			])
 		# Feed the REAL generated entry through the REAL consumer once.
 		if not fed_real_entry:
 			fed_real_entry = true

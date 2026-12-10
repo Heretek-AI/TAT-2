@@ -26,13 +26,12 @@ const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
 const CatalogScript := preload("res://src/ui/unlock_catalog.gd")
-
+# EXPANSION: standalone panel vs authored Ledger tab (02-54)
 const PANEL_MIN_SIZE: Vector2 = Vector2(1100, 660)
 const DIM_COLOR: Color = Color(0.008, 0.012, 0.025, 0.86)
 const SCROLL_MIN_HEIGHT: int = 470
 const UNLOCK_LADDER_COUNT: int = 5
 const AUTHORED_CONTRACT_ORDERS: int = 16
-
 
 ## Slanted KF07 XP bar, copied from `LedgerUI.XpBar`
 ## (game/src/ui/ledger_ui.gd:34-73) so the level card is identical everywhere.
@@ -192,16 +191,10 @@ func _ensure_built() -> void:
 	_thief_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
 	_apply_font(_thief_lbl, ThemeScript.font_sans())
 	header.add_child(_thief_lbl)
-	# Second focusable control: the C3 focus-walk gate requires every menu to
-	# expose at least two pad targets and a closed ring. A top-right Back mirrors
-	# the footer action (same authored label); no new API is introduced.
-	var header_back: Button = Button.new()
-	header_back.name = "HeaderBackButton"
-	header_back.text = UIStringsScript.st_upper("ST_Screens", "Screen.Back", "")
-	header_back.custom_minimum_size = Vector2(140, 36)
-	ThemeScript.style_teal_button(header_back, false, ThemeScript.PX_SESSION)
-	header_back.pressed.connect(close)
-	header.add_child(header_back)
+	# 02-54: the gate-only duplicate HeaderBackButton is deleted. The footer
+	# BackButton below (connected to close) is the single back control.
+	# FocusNav tolerates a single focusable control (link_ring skips the
+	# self-neighbour ring; ring_is_complete returns true at size <= 1).
 	vb.add_child(ThemeScript.teal_divider(0.55))
 
 	var scroll: ScrollContainer = ScrollContainer.new()

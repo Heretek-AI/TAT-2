@@ -16,7 +16,10 @@ extends Area3D
 ## authored meshes) instead of driving displays from the saved loot
 ## inventory via the manager contract. That inventory-driven path needs
 ## the full Major/MinorLootPlace spawn wiring; until then the cycle is
-## the documented stand-in, persisted as active_decoration. The visual
+## the documented stand-in, persisted per-pedestal as
+## active_decoration_<deco_index> (03-04/L1-F08: KF005/KF006 show
+## independent displays simultaneously; legacy active_decoration kept
+## as migration source + route_driver mirror). The visual
 ## resolves ONLY through the loader (DB miss = counted miss + no visual,
 ## never a silent GLB fallback bypassing the material join).
 const DECORATIONS: Array[String] = ["faberge_egg", "owl_statue", "emerald"]
@@ -28,15 +31,34 @@ const DECO_UE_MESHES: Dictionary = {
 
 var level_loader: Node = null
 var active_idx: int = 0
+var deco_index: int = 0
 var loader_miss_count: int = 0
 
 
 func _ready() -> void:
-	var saved: String = str(SaveSystem.data.get("active_decoration", "faberge_egg"))
+	# 03-04/L1-F08: independent per-pedestal key; hub stamps deco_index
+	# meta before add_child, so _ready can resolve it.
+	deco_index = int(get_meta("deco_index", 0))
+	var saved: String = str(SaveSystem.data.get(_save_key(), ""))
+	if saved == "":
+		# One-time migration: seed from legacy shared key (preserves the
+		# player's current display identically on all pedestals).
+		saved = str(SaveSystem.data.get("active_decoration", "faberge_egg"))
+		SaveSystem.data[_save_key()] = saved
 	var found: int = DECORATIONS.find(saved)
 	if found >= 0:
 		active_idx = found
+	else:
+		loader_miss_count += 1
+		push_warning(
+			"[den_decoration_pedestal] unknown saved decoration %s idx=%d (miss count=%d); defaulting"
+			% [saved, deco_index, loader_miss_count]
+		)
 	_rebuild_visual()
+
+
+func _save_key() -> String:
+	return "active_decoration_%d" % deco_index
 
 
 func get_interact_prompt() -> String:
@@ -45,8 +67,11 @@ func get_interact_prompt() -> String:
 
 func interact(_actor: Node) -> void:
 	active_idx = (active_idx + 1) % DECORATIONS.size()
+	SaveSystem.data[_save_key()] = DECORATIONS[active_idx]
+	# Legacy mirror: migration source + build/qa/route_driver.gd reader.
 	SaveSystem.data["active_decoration"] = DECORATIONS[active_idx]
 	SaveSystem.write_save()
+	# No sibling rebuild: siblings are keyed independently (03-04).
 	_rebuild_visual()
 
 

@@ -12,19 +12,31 @@ extends RefCounted
 ##   is sky.horizon_color / sky.zenith_color. The multiplier is applied
 ##   exactly once, and only to a colour that came from horizon_color,
 ##   zenith_color or background_color.
+##   Overall-multiply honesty (04-9[overall]/04-49): BP's CURVE branch
+##   never sets Overall (the MID keeps the MI value (1,1,1,1); stmts
+##   31/34/37 SET absolute Horizon/Zenith/Cloud colours from the curves);
+##   the FLAT branch sets Overall from the instance vars (stmts 72-75).
+##   What the M_Sky graph does with Overall inside the material is
+##   TERMINAL STILL_UNVERIFIED (04-50). Godot applies overall_color
+##   unconditionally below as a labelled PORT_DECISION approximation --
+##   it is NOT an authored-equivalence claim.
 ##   Missing horizon falls back to sky.background_color, then to the authored
-##   zenith darkened x0.55 (multiplied by overall_color when present), then to
-##   sky.overall_color returned UNMULTIPLIED (that colour already is the
-##   multiplier, so multiplying again would square it), then to
-##   FALLBACK_HORIZON. Missing zenith falls back to the authored horizon
-##   darkened x0.6 (multiplied by overall_color when present), then to
-##   sky.overall_color returned UNMULTIPLIED, then to FALLBACK_ZENITH.
+##   zenith darkened x0.55 (PORT_DECISION cross-fade, authored-derived;
+##   multiplied by overall_color when present), then to sky.overall_color
+##   returned UNMULTIPLIED (that colour already is the multiplier, so
+##   multiplying again would square it), then FAIL-CLOSED to black
+##   Color(0,0,0) + counted warning (04-9[fallback]). Missing zenith falls
+##   back to the authored horizon darkened x0.6 (PORT_DECISION cross-fade,
+##   authored-derived; multiplied by overall_color when present), then to
+##   sky.overall_color returned UNMULTIPLIED, then FAIL-CLOSED to black +
+##   counted warning. FALLBACK_HORIZON/FALLBACK_ZENITH are DEPRECATED-INERT
+##   (kept only so pins naming them still resolve; never returned).
 ##   (The JSON carries only horizon/zenith/overall colors;
 ##   background_color/zenith aliases are accepted defensively.)
-##   sky.overall_color is UE M_Sky's Overall Color multiplier (e.g.
+##   sky.overall_color is UE M_Sky's Overall Color parameter (e.g.
 ##   midnight_clear 0.001), so the authored HDR horizon [1.9796, 2.5866, 3.0]
 ##   becomes a legitimately very dark night gradient and is not re-brightened.
-##   APPROXIMATE fallback only when a preset has no authored overall_color:
+##   PORT_DECISION fallback only when a preset has no authored overall_color:
 ##   the HDR colour is normalised by its max channel (not divided by 255)
 ##   before upload, because the cooked M_Sky curve cannot be recovered.
 ##   In-range values pass through unchanged on that fallback path.
@@ -48,26 +60,26 @@ extends RefCounted
 ## - Stars: sky.stars_brightness drives a sparse procedural term only when it
 ##   is > 0 (star_amount = clamp(brightness / 8, 0, 1); thieves_den 3.0 reads
 ##   0.375, 0 disables). Guildhall's midnight_clear (10.0 -> 1.0) is scaled by
-##   MIDNIGHT_CLEAR_STAR_SCALE (0.12 -> 0.15) because the authored UE star
+##   MIDNIGHT_CLEAR_STAR_SCALE (0.10) because the authored UE star
 ##   colour is black and the reference is starless. APPROXIMATE: hash
 ##   sparkle, no recovered star catalogue.
 ## - Clouds: sky.cloud_color tints a horizon haze band with strength
 ##   clamp(cloud_opacity * 0.18, 0, 0.55). This is an APPROXIMATE term, not the
 ##   cooked volumetric cloud material, and its tint follows the authored
-##   `Overall Color` multiplier (cloud_color * sky.overall_color when present),
-##   matching UE M_Sky's whole-sky multiply. No cloud texture is invented.
+##   `Overall Color` multiplier (cloud_color * sky.overall_color when present)
+##   under the same labelled PORT_DECISION application as the gradient
+##   (04-9[overall]: BP never multiplies by Overall; graph use
+##   STILL_UNVERIFIED). No cloud texture is invented.
 ##   tat_sky.gdshader uses ONE moonlit cloud colour for both the FBM wisps and
 ##   the horizon band (no raw cloud_color mix), with coverage driving the FBM
 ##   threshold and cloud_haze driving alpha only.
-## - Horizon haze floor: the authored sky sphere sits inside height fog, so a
-##   fogged horizon that blends toward the pre-exposed inscattering turns
-##   black. Outdoor presets get `horizon_haze` (0.55, horizon-weighted) tinted
-##   by the authored cloud colour around the KF16/KF17-calibrated neutral
-##   (0.12/0.13/0.15); indoor presets (thieves_den) keep 0. ZERO exposure
-##   change: the term is a colour mix limited to the horizon band.
-## - Warm SkyAtmosphere veil: `haze_amount` 1.0 on night presets, full-sky on
-##   the clear sky (MI_Sky_Base) and altitude-faded on overcast night skies
-##   (issue #310) so the zenith keeps the authored indigo gradient + moon.
+## - Horizon haze floor: DELETED (Sprint Wave-3 W2, audit 04 P0).
+##   `horizon_haze_strength()` returns 0.0 for every preset, indoor and
+##   outdoor alike, and the shader horizon-haze term (gated > 0.001) is
+##   inert. OUTDOOR_HORIZON_HAZE is DEPRECATED-INERT (kept named only).
+## - Warm SkyAtmosphere veil: DELETED (Sprint Wave-3 W2, audit 04 P0).
+##   `haze_amount` is 0.0 on every preset and the shader veil term
+##   (gated > 0.001) is inert; the dome is the authored gradient alone.
 ## - Rain: GPUParticles3D box 60x40x60 m around the emitter, amount =
 ##   1800 * clamp(intensity, 0, 1.5) clamped to [100, 2700] (APPROXIMATE;
 ##   Niagara ratios were not recovered, only the on/off + intensity scalar),
@@ -105,6 +117,7 @@ const DEFAULT_MOON_DIAMETER_DEG := 6.0
 const MOON_ENERGY_MIN := 0.25
 const MOON_ENERGY_MAX := 2.0
 const STAR_NORMALIZER := 8.0
+
 ## The port renders the authored sky sphere only, so the upper sky reads
 ## 0.009-0.019 linear instead of UE's ~0.24 sRGB. These values restore the
 ## authored fog over that sky for every authored night preset (`gloomy` and the
@@ -112,6 +125,7 @@ const STAR_NORMALIZER := 8.0
 ## frames, so `gloomy` is the row it belongs to; the guard used to be an exact
 ## match on `midnight_clear`, which no map resolves to). Indoor rows keep their
 ## own fog/star treatment via WeatherProfile.is_indoor_preset.
+
 # Sprint Wave-3 W2 (audit 04 P0): the MIDNIGHT_CLEAR_* dome-lift stack
 # (fog affect 0.80, background energy 2.0, warm veil) is deleted. Those
 # knobs existed to fight the 650x radiance lift; with the authored
@@ -141,13 +155,10 @@ const MIDNIGHT_CLEAR_SKY_HAZE_FALLOFF := 0.0
 const OVERCAST_SKY_HAZE_FALLOFF := 1.0
 const CLOUD_OPACITY_TO_HAZE := 0.18
 const CLOUD_HAZE_MAX := 0.55
-## Outdoor horizon haze floor (tat_sky.gdshader `horizon_haze`). The authored
-## sky sphere sits inside the height fog, so the fogged horizon must be a haze
-## band rather than black; this is horizon-weighted and never touches exposure
-## or the zenith gradient. Strength 0 for indoor presets (the Den sky is a
-## window pane). The colour reuses the KF16/KF17-calibrated neutral floor
-## (0.12/0.13/0.15, luminance ~0.13) tinted by the preset's authored cloud
-## colour, so each overcast preset keeps its own hue.
+## DEPRECATED-INERT (04-10): the outdoor horizon-haze floor is deleted
+## (Sprint Wave-3 W2); `horizon_haze_strength()` returns 0.0 for every
+## preset and never reads this constant. Kept named at 0.55 only so pins
+## naming it still resolve; it drives no shader term.
 const OUTDOOR_HORIZON_HAZE := 0.55
 const HORIZON_HAZE_NEUTRAL := Color(0.12, 0.13, 0.15)
 const HORIZON_HAZE_CLOUD_TINT := 0.35
@@ -173,6 +184,10 @@ const RAIN_BOX_HALF := Vector3(30.0, 20.0, 30.0)
 const RAIN_GRID := 8
 const RAIN_PROBE_INTERVAL_MS := 250
 const RAIN_PROBE_UP_M := 30.0
+# DEPRECATED-INERT (04-9[fallback]): invented sky colours. Kept only so
+# pins naming them still resolve; horizon_color_of()/zenith_color_of() no
+# longer return them -- the no-authored-colour paths fail closed to black
+# with a counted warning (see sky_fallback_total()).
 const FALLBACK_HORIZON := Color(0.02, 0.03, 0.06)
 const FALLBACK_ZENITH := Color(0.005, 0.008, 0.02)
 
@@ -184,6 +199,14 @@ const FALLBACK_ZENITH := Color(0.005, 0.008, 0.02)
 ## accumulate; the 4K texture was the allocation that mattered.
 static var _pano_cache: Texture2D = null
 static var _pano_cache_miss_logged: bool = false
+# Counted fail-closed defaults (04-4/04-3/04-9[fallback]): every occurrence
+# increments the total; the warning itself fires once per preset id.
+static var _falloff_default_total: int = 0
+static var _falloff_default_warned: Dictionary = {}
+static var _sky_fallback_total: int = 0
+static var _sky_fallback_warned: Dictionary = {}
+static var _tangent_default_total: int = 0
+static var _tangent_default_warned: Dictionary = {}
 
 
 static func _color3(raw: Variant) -> Variant:
@@ -191,6 +214,74 @@ static func _color3(raw: Variant) -> Variant:
 		var a: Array = raw
 		return Color(float(a[0]), float(a[1]), float(a[2]))
 	return null
+
+
+static func _preset_id(preset: Dictionary) -> String:
+	return str(preset.get("preset", "?"))
+
+
+static func falloff_default_total() -> int:
+	return _falloff_default_total
+
+
+static func _note_falloff_default(preset: Dictionary) -> void:
+	_falloff_default_total += 1
+	var pid: String = _preset_id(preset)
+	if _falloff_default_warned.has(pid):
+		return
+	_falloff_default_warned[pid] = true
+	push_warning(
+		"[weather_visuals] horizon_falloff missing/invalid for preset '",
+		pid,
+		"'; using base value 3.0 (BP_WeatherPreset_Base_Skybox CDO)"
+	)
+
+
+static func sky_fallback_total() -> int:
+	return _sky_fallback_total
+
+
+static func _note_sky_fallback(preset: Dictionary, channel: String) -> void:
+	_sky_fallback_total += 1
+	var pid: String = _preset_id(preset)
+	if _sky_fallback_warned.has(pid):
+		return
+	_sky_fallback_warned[pid] = true
+	push_warning(
+		"[weather_visuals] no authored ",
+		channel,
+		" colour for preset '",
+		pid,
+		"'; failing closed to black (04-9[fallback])"
+	)
+
+
+static func tangent_default_total() -> int:
+	return _tangent_default_total
+
+
+static func _note_tangent_default(preset: Dictionary) -> void:
+	_tangent_default_total += 1
+	var pid: String = _preset_id(preset)
+	if _tangent_default_warned.has(pid):
+		return
+	_tangent_default_warned[pid] = true
+	push_warning(
+		"[weather_visuals] sky-gradient tangent missing/invalid for preset '",
+		pid,
+		"'; using 0.0"
+	)
+
+
+## One authored tangent field, or 0.0 + counted note when missing/invalid.
+static func _tangent_value(key_dict: Dictionary, field: String, preset: Dictionary) -> float:
+	var raw: Variant = key_dict.get(field, null)
+	if typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT:
+		var v: float = float(raw)
+		if is_finite(v):
+			return v
+	_note_tangent_default(preset)
+	return 0.0
 
 
 ## Real angular diameter of the moon disc for an authored SM_Moon scale and
@@ -212,16 +303,27 @@ static func _tone_safe(c: Color) -> Color:
 	return c
 
 
-## UE M_Sky multiplies the authored gradient by sky.overall_color. Apply that
-## authored multiplier when present; only the no-overall_color fallback uses
-## the approximate tone-map.
+## Overall-multiply honesty (04-9[overall]/04-49): BP's curve branch never
+## sets Overall (the MID keeps the MI value (1,1,1,1)); its SETs overwrite
+## Horizon/Zenith/Cloud outright. The flat branch sets Overall from the
+## instance vars (stmts 72-75). What the M_Sky graph does with Overall
+## inside the material is TERMINAL STILL_UNVERIFIED (04-50: cooked graph
+## absent from both dump routes). Godot applies the multiplier
+## unconditionally when authored, as a labelled PORT_DECISION
+## approximation -- not an authored-equivalence claim. Only the
+## no-overall_color fallback uses the approximate tone-map.
 static func _authored_sky_color(c: Color, overall: Variant) -> Color:
 	if overall != null:
 		return c * (overall as Color)
 	return _tone_safe(c)
 
 
-## Horizon gradient color with the documented fallback chain.
+## Horizon gradient color with the documented fallback chain. The x0.55
+## zenith cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## (it only ever reads the preset's own authored zenith). When the preset
+## authors no horizon/background/zenith/overall colour at all, this FAILS
+## CLOSED to black + counted warning (04-9[fallback]) instead of returning
+## the invented FALLBACK_HORIZON tint.
 static func horizon_color_of(preset: Dictionary) -> Color:
 	var sky: Dictionary = preset.get("sky", {})
 	var overall: Variant = _color3(sky.get("overall_color"))
@@ -236,10 +338,16 @@ static func horizon_color_of(preset: Dictionary) -> Color:
 	# is never multiplied by itself (which would square it).
 	if overall != null:
 		return overall as Color
-	return FALLBACK_HORIZON
+	_note_sky_fallback(preset, "horizon")
+	return Color(0, 0, 0)
 
 
-## Zenith gradient color with the documented fallback chain.
+## Zenith gradient color with the documented fallback chain. The x0.6
+## horizon cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## (it only ever reads the preset's own authored horizon). When the preset
+## authors no zenith/horizon/background/overall colour at all, this FAILS
+## CLOSED to black + counted warning (04-9[fallback]) instead of returning
+## the invented FALLBACK_ZENITH tint.
 static func zenith_color_of(preset: Dictionary) -> Color:
 	var sky: Dictionary = preset.get("sky", {})
 	var overall: Variant = _color3(sky.get("overall_color"))
@@ -254,7 +362,8 @@ static func zenith_color_of(preset: Dictionary) -> Color:
 	# is never multiplied by itself (which would square it).
 	if overall != null:
 		return overall as Color
-	return FALLBACK_ZENITH
+	_note_sky_fallback(preset, "zenith")
+	return Color(0, 0, 0)
 
 
 ## W1 cached fetch: logs the UE path once on first decode (hit or miss),
@@ -370,11 +479,20 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	var sky_radiance_scale: float = 1.0
 	mat.set_shader_parameter("sky_radiance_scale", sky_radiance_scale)
 	# Authored C_Sky_Gradient + Horizon Falloff (W1 producer fields).
+	# 04-4: null/invalid falloff takes the Base CDO value 3.0 (never
+	# Gloomy's 0.848437 by fiat) and is counted; the shader default is
+	# likewise 3.0.
 	var _falloff_raw: Variant = sky_sec.get("horizon_falloff")
-	mat.set_shader_parameter(
-		"horizon_falloff",
-		float(_falloff_raw) if _falloff_raw != null else 0.848437,
-	)
+	var _falloff_val: float = 3.0
+	if typeof(_falloff_raw) == TYPE_INT or typeof(_falloff_raw) == TYPE_FLOAT:
+		var _fv: float = float(_falloff_raw)
+		if is_finite(_fv) and _fv > 0.0:
+			_falloff_val = _fv
+		else:
+			_note_falloff_default(preset)
+	else:
+		_note_falloff_default(preset)
+	mat.set_shader_parameter("horizon_falloff", _falloff_val)
 	var _grad_v: Variant = sky_sec.get("horizon_curve_gradient")
 	if _grad_v is Dictionary and (_grad_v as Dictionary).get("channels_rgb") is Array:
 		var _chs: Array = (_grad_v as Dictionary)["channels_rgb"] as Array
@@ -394,16 +512,49 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 			)
 			for _ci: int in range(3):
 				var _vals: Array = []
+				var _arr: Array = []
+				var _lea: Array = []
+				var _lin: Array = []
 				for _k2: Variant in (_chs[_ci] as Array):
-					_vals.append(float((_k2 as Dictionary).get("value", 0.0)))
+					var _kd: Dictionary = _k2 as Dictionary if _k2 is Dictionary else {}
+					_vals.append(float(_kd.get("value", 0.0)))
+					# 04-3: tangents were silently dropped by the old upload;
+					# missing/invalid -> 0.0 + counted note.
+					_arr.append(_tangent_value(_kd, "arrive_tangent", preset))
+					_lea.append(_tangent_value(_kd, "leave_tangent", preset))
+					_lin.append(1.0 if str(_kd.get("interp", "")).to_lower() == "linear" else 0.0)
 				while _vals.size() < 6:
 					_vals.append(0.0)
+					_arr.append(0.0)
+					_lea.append(0.0)
+					_lin.append(0.0)
 				var _nm: String = ["sky_grad_r", "sky_grad_g", "sky_grad_b"][_ci]
 				mat.set_shader_parameter(
 					_nm + "0", Vector3(_vals[0], _vals[1], _vals[2])
 				)
 				mat.set_shader_parameter(
 					_nm + "1", Vector3(_vals[3], _vals[4], _vals[5])
+				)
+				mat.set_shader_parameter(
+					_nm + "_arrive0", Vector3(_arr[0], _arr[1], _arr[2])
+				)
+				mat.set_shader_parameter(
+					_nm + "_arrive1", Vector3(_arr[3], _arr[4], _arr[5])
+				)
+				mat.set_shader_parameter(
+					_nm + "_leave0", Vector3(_lea[0], _lea[1], _lea[2])
+				)
+				mat.set_shader_parameter(
+					_nm + "_leave1", Vector3(_lea[3], _lea[4], _lea[5])
+				)
+				# Linear flags pack END-key interp per segment (04-3):
+				# segment i ends at key i+1, so linear0 = keys 1,2,3 and
+				# linear1 = keys 4,5 (third component is pad).
+				mat.set_shader_parameter(
+					_nm + "_linear0", Vector3(_lin[1], _lin[2], _lin[3])
+				)
+				mat.set_shader_parameter(
+					_nm + "_linear1", Vector3(_lin[4], _lin[5], 0.0)
 				)
 
 	var moon_dir := Vector3(0.0, 1.0, 0.0)

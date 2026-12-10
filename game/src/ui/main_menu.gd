@@ -32,8 +32,9 @@ const STARTSCREEN_LOGO_REGION: Rect2 = Rect2(19, 389, 2012, 1269)
 ## (brush 960x960 centred in the authored box upstream, then scaled) for the
 ## glyphs to read at reference size. The old fixed 317x200 minimum rendered
 ## the wordmark at ~1/6 reference width, squashing the two headline rows into
-## the "THICKAS" overlap. Size the Logo off the viewport instead.
-const STARTSCREEN_LOGO_MIN_SIZE: Vector2 = Vector2(317, 200)
+## the "THICKAS" overlap. Size the Logo off the viewport instead: the rect
+## size is derived per-frame from the viewport fractions in
+## apply_menu_responsive_for (there is no fixed minimum-size constant).
 ## KF001 menu column (16:9 reference): right edge inset 131px (6.8% of width),
 ## column left edge at the wordmark left 1330 (69.3%). At 4:3/720p the same
 ## fractions keep the column on-screen.
@@ -80,6 +81,10 @@ var _menu_logo: Control = null
 ## viewport fractions in apply_menu_responsive_for on every resize.
 var _menu_right_anchor: Control = null
 var _menu_spacer: Control = null
+## 02-30 two-step quit arm: first press relabels QUIT to the authored
+## ST_Screens Screen.MainMenu.Quit.Confirmation row; second press quits.
+var _quit_armed: bool = false
+var _quit_btn: Button = null
 
 
 func _ready() -> void:
@@ -719,7 +724,8 @@ func _build_ui() -> void:
 		)
 		var logo := TextureRect.new()
 		logo.texture = logo_atlas
-		logo.custom_minimum_size = STARTSCREEN_LOGO_MIN_SIZE
+		# No fixed minimum size here: apply_menu_responsive_for derives the
+		# Logo rect from the viewport on build and every resize (02-32).
 		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -771,7 +777,12 @@ func _build_ui() -> void:
 		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT"),
 		menu_font,
 	)
-	quit_btn.pressed.connect(func(): get_tree().quit())
+	_quit_btn = quit_btn
+	quit_btn.pressed.connect(_on_quit_pressed)
+	# Arm lives only while the pointer/focus stays on QUIT; leaving either
+	# disarms back to the plain QUIT label (02-30).
+	quit_btn.mouse_exited.connect(_disarm_quit)
+	quit_btn.focus_exited.connect(_disarm_quit)
 	menu_v.add_child(quit_btn)
 
 	# RE-L-02/RE-L-27: the authored startscreen has a PlayTutorial entry
@@ -784,6 +795,15 @@ func _build_ui() -> void:
 			"Play Tutorial",
 		), menu_font)
 	tutorial_btn.pressed.connect(_on_tutorial_pressed)
+	# 02-29: authored visibility comes from BPUI_MainMenu
+	# UpdatePlayButtonVisibility reading GetFtueState (BPUI_MainMenu.json
+	# :774-1016; predicate body not decoded). No FTUE-complete flag exists in
+	# GameState/SaveSystem to gate on (grep Ftue|FTUE|tutorial_done in
+	# game/src: only map/progression constants, no completion predicate), so
+	# the sanctioned fallback hides the row by default — KF001/KF002/KF003
+	# show PLAY/SETTINGS/CREDITS/QUIT only. The button and its signal stay;
+	# FocusNav skips hidden subtrees, so the pad ring is unaffected.
+	tutorial_btn.visible = false
 	menu_v.add_child(tutorial_btn)
 
 	_apply_menu_responsive()
@@ -802,6 +822,33 @@ func _build_ui() -> void:
 
 func _on_menu_resized() -> void:
 	_apply_menu_responsive()
+
+
+## 02-30: authored quit asks first. BPUI_TitleScreen Quit pushes
+## BPUI_ConfirmationWindow; the row is ST_Screens
+## Screen.MainMenu.Quit.Confirmation ("Quit and close the game?", verified in
+## game/data/generated/tables/StringTables/ST_Screens.json). No
+## ConfirmationWindow helper exists in game/src/ui, so the QUIT row itself
+## carries the confirmation: first press arms (relabel to the authored
+## row), second press quits. PORT_DECISION (no window widget built).
+func _on_quit_pressed() -> void:
+	if _quit_btn == null:
+		return
+	if not _quit_armed:
+		_quit_armed = true
+		_quit_btn.text = UIStringsScript.st_upper(
+			"ST_Screens", "Screen.MainMenu.Quit.Confirmation", "Quit and close the game?"
+		)
+		return
+	get_tree().quit()
+
+
+func _disarm_quit() -> void:
+	if not _quit_armed:
+		return
+	_quit_armed = false
+	if _quit_btn != null:
+		_quit_btn.text = UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT")
 
 
 func _apply_menu_responsive() -> void:

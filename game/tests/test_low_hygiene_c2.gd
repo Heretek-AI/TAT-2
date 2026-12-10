@@ -50,7 +50,7 @@ func _run() -> void:
 			and not bool(thief.get("stagger_active")) \
 			and is_zero_approx(float(thief.get("stagger_timer"))) \
 			and is_equal_approx(float(thief.get("_interact_hold_sec")), -1.0) \
-			and not bool(thief.get("astral_active"))
+			and (thief.get("astral_active") == null or thief.get("astral_active") == false)
 		_check(
 			downed_ok,
 			"H-L05: _enter_downed() resets staggered, stagger_active, stagger_timer, _interact_hold_sec, and astral_active",

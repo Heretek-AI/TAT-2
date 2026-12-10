@@ -20,7 +20,7 @@ extends Area3D
 ##   Audio                         Play_TruckLadder_ExtendLoop (crank loop seq),
 ##                                 Play_TruckLadder_StopStart_OneOff (end clunk),
 ##                                 Stop_TruckLadder_ExtendLoop (stop marker, no
-##                                 media — kept as a name constant only)
+##                                 media — fired at timeline end, 07-79)
 ##
 ## Starts STOWED (alpha 0, is_on false): the port frame PCKF27 shows the static
 ## ladder with no prompt anywhere, and the steam ground truth KF15 shows the
@@ -38,6 +38,8 @@ extends Area3D
 ## re-based here (their authored spin axis is not recoverable from the static
 ## dump — see LANE5 report).
 
+## 07-79: zero production listeners in src+tests (grep-verified); kept as a
+## probe/QA seam alongside the meta mirrors (extended/toggle_count).
 signal ladder_toggled(extended: bool)
 
 const PROMPT_VERB: String = "PULL SWITCH"
@@ -73,7 +75,6 @@ var timeline_alpha: float = 0.0
 ## lets the payload win if a future extract changes it.
 var timeline_duration_s: float = TIMELINE_DURATION_S
 var toggle_count: int = 0
-
 var _elapsed: float = 0.0
 var _dir: int = 0
 ## Adopted Top visuals: {"kind": "mmi", "node": MultiMeshInstance3D,
@@ -198,8 +199,8 @@ func interact(_actor: Node) -> void:
 	toggle_count += 1
 	set_meta("extended", extended)
 	set_meta("toggle_count", toggle_count)
-	# Authored one-offs: start clunk + crank. The loop is single-fired (the
-	# port has no authored loop-stop wiring; Stop marker carries no media).
+	# Authored one-offs: start clunk + crank loop; the loop is stopped at
+	# timeline end in _process (STOP_LOOP_EVENT, 07-79).
 	var loop_played: bool = false
 	var clunk_played: bool = false
 	if AudioManager != null and AudioManager.has_method("fire_event"):
@@ -232,6 +233,13 @@ func _process(delta: float) -> void:
 	if done:
 		_dir = 0
 		set_process(false)
+		# 07-79: fire the authored Stop_TruckLadder_ExtendLoop marker at
+		# timeline end (guarded; the marker carries no media, so this is a
+		# name-level stop recorded for QA like the play metas above).
+		var stop_played: bool = false
+		if AudioManager != null and AudioManager.has_method("fire_event"):
+			stop_played = bool(AudioManager.fire_event(STOP_LOOP_EVENT, global_position))
+		set_meta("stop_loop_played", stop_played)
 
 
 func _apply_alpha() -> void:

@@ -4,8 +4,8 @@ extends RefCounted
 ## Shipped asset: `extracted/json/AI/Data/DT_ReactionEvents.json`, row struct
 ## `TATAIReactionEventConfig`, 8 rows. The rows that matter to the port:
 ##   HeavyStim              -> default Standby, Investigator max 2, grace 0.5 s
-##   FootstepStim/Landed/   -> Investigator max 2, grace 0.0, Standby unlimited
-##     Panting/FootstepStim_Running
+##   FootstepStim/Landed/   -> Investigator max 2, grace 0.0, Standby-0 paired
+##     Panting/FootstepStim_Running                         (DefaultRole=None)
 ##   Phonograph             -> Investigator max 0 (nobody investigates)
 ##   Combat                 -> default Combat.RangedAttack, Chaser max 1, grace 5.0
 ##   SawIncorrectObject     -> Fixer max 1, grace 0.0 (registry + door sender
@@ -19,8 +19,12 @@ extends RefCounted
 ## by `NoiseBus`'s monotonic `event_id`. The authored registration grace is the
 ## window during which the event stays open for more registrants; after it, a
 ## late listener gets the default role (Standby for hearing stimuli), which is
-## what stops the whole room converging. `MaxRegistrants == 0` on the Standby row
-## means "unlimited", matching UE's 0 = no cap convention used on that row.
+## what stops the whole room converging. 06-04 correction: `MaxRegistrants == 0`
+## is NOT "unlimited" — Phonograph's Investigator row enforces cap-0 in the same
+## table, and the light rows pair Standby-0 with `DefaultRole=None`. The port
+## maps every non-investigator to hold-post behaviour (its guard code treats all
+## non-Investigator roles alike), so the observable behaviour matches the DT
+## default while the role NAME diverges from the authored `None` on light rows.
 ##
 ## Deterministic, no RNG: ties are broken by registration order within a frame,
 ## which is the order the bus delivers. `EQS_ReactionEvaluator_Default` scored
@@ -33,7 +37,6 @@ const ROLE_CHASER := "chaser"
 const ROLE_RANGED := "ranged"
 const ROLE_FIXER := "fixer"
 const ROLE_NONE := "none"
-
 ## Authored caps (DT_ReactionEvents).
 const INVESTIGATOR_MAX := 2
 const INVESTIGATOR_GRACE_S := 0.5
@@ -48,15 +51,32 @@ const CHASER_GRACE_S := 5.0
 ## Fixer; everyone else reads the authored default (ROLE_NONE).
 const FIXER_MAX := 1
 const FIXER_GRACE_S := 0.0
-
-## Stimulus tags that route to their own row. Everything else uses the severity
-## row (Heavy -> HeavyStim, Light -> light rows).
+## Stimulus tags that route to their own authored row FIRST (06-02/06-39: the
+## DT rows are keyed by stim type, and FootstepStim_Running authors grace 0.0
+## despite the Running stim row being Heavy severity in hearing.json).
+## Everything else uses the severity row (Heavy -> HeavyStim, Light -> light).
 const STIM_PHONOGRAPH := "AI.Stim.Hearing.Device.Phonograph"
+## Light rows with grace 0.0 / Investigator cap 2 (DT_ReactionEvents verbatim).
+const LIGHT_ROW_STIM_TAGS: Array[String] = [
+	"AI.Stim.Hearing.Footstep.Walking",
+	"AI.Stim.Hearing.Footstep.Running",
+	"AI.Stim.Hearing.Landed",
+	"AI.Stim.Hearing.Player.SprintingPanting",
+	"footstep.walking",
+	"footstep.running",
+	"footstep",
+	"landed",
+	"sprinting_panting",
+]
 
+## 06-07: event_ids already claimed once. A late re-claim of the same id after
+## prune must not recreate a fresh cap for that stimulus.
+static var _seen_events: Dictionary = {}
 ## event_id -> { "key": String, "opened_ms": int, "grace_ms": int,
 ##               "cap": int, "claims": { listener_id: ms } }
 static var _events: Dictionary = {}
-## target key -> { "opened_ms": int, "claims": { listener_id: ms } } for Combat.
+## target key -> { "opened_ms": int, "empty_since_ms": int, "claims": { listener_id: ms } } for
+## Combat.
 static var _combat: Dictionary = {}
 ## door key -> { "opened_ms": int, "claims": { listener_id: ms } } for the
 ## SawIncorrectObject Fixer row (target actor type TATSwingingDoor).
@@ -78,6 +98,7 @@ static func next_event_id() -> int:
 
 static func reset() -> void:
 	_events.clear()
+	_seen_events.clear()
 	_combat.clear()
 	_fixer.clear()
 	_next_event_id = 0
@@ -91,22 +112,39 @@ static func reset() -> void:
 ## Investigator cap + grace for a stimulus. Heavy rows wait 0.5 s for
 ## registrants; the four light rows do not; Phonograph caps at 0.
 static func investigator_policy(stim_tag: String, severity: String) -> Dictionary:
-	if stim_tag == STIM_PHONOGRAPH:
-		return {"cap": PHONOGRAPH_INVESTIGATOR_MAX, "grace_s": LIGHT_INVESTIGATOR_GRACE_S}
+	# 06-02: stim tag first (own DT row), severity second. Footstep.Running is
+	# Heavy in hearing.json but its DT row authors grace 0.0 — severity-first
+	# routing wrongly gave it the HeavyStim 0.5 s window.
+	var tag_l: String = stim_tag.to_lower()
+	if stim_tag == STIM_PHONOGRAPH or tag_l == "phonograph":
+		return { "cap": PHONOGRAPH_INVESTIGATOR_MAX, "grace_s": LIGHT_INVESTIGATOR_GRACE_S }
+	if LIGHT_ROW_STIM_TAGS.has(stim_tag) or LIGHT_ROW_STIM_TAGS.has(tag_l):
+		return { "cap": LIGHT_INVESTIGATOR_MAX, "grace_s": LIGHT_INVESTIGATOR_GRACE_S }
 	if severity.to_lower() == "heavy":
-		return {"cap": INVESTIGATOR_MAX, "grace_s": INVESTIGATOR_GRACE_S}
-	return {"cap": LIGHT_INVESTIGATOR_MAX, "grace_s": LIGHT_INVESTIGATOR_GRACE_S}
+		return { "cap": INVESTIGATOR_MAX, "grace_s": INVESTIGATOR_GRACE_S }
+	return { "cap": LIGHT_INVESTIGATOR_MAX, "grace_s": LIGHT_INVESTIGATOR_GRACE_S }
 
 
 ## Register a listener for a hearing stimulus. Returns ROLE_INVESTIGATOR when a
 ## slot is free (and the event is still open) or ROLE_STANDBY otherwise.
 ## `now_ms` is a monotonic clock (Time.get_ticks_msec in game, any clock in tests).
-static func claim_hearing(event_id: int, stim_tag: String, severity: String, listener_id: int, now_ms: int) -> String:
+static func claim_hearing(
+	event_id: int,
+	stim_tag: String,
+	severity: String,
+	listener_id: int,
+	now_ms: int,
+) -> String:
 	var policy: Dictionary = investigator_policy(stim_tag, severity)
 	var cap: int = int(policy["cap"])
 	var grace_ms: int = int(round(float(policy["grace_s"]) * 1000.0))
 	var ev: Dictionary = _events.get(event_id, {}) as Dictionary
 	if ev.is_empty():
+		# 06-07: a pruned id that is claimed again must not recreate a fresh
+		# cap for the same stimulus — seen ids read Standby until expiry.
+		if _seen_events.has(event_id):
+			_granted_standby += 1
+			return ROLE_STANDBY
 		ev = {
 			"key": stim_tag,
 			"opened_ms": now_ms,
@@ -115,6 +153,13 @@ static func claim_hearing(event_id: int, stim_tag: String, severity: String, lis
 			"claims": {},
 		}
 		_events[event_id] = ev
+	# Seen-marker invariant (06-07): finite expiry stamp only. Every claim
+	# re-stamps, so the marker can outlive the event by ≤ grace — harmless,
+	# since a pruned id must read Standby anyway; it can never expire BEFORE
+	# the event prunes at opened+grace+1000 while claims are live, so the
+	# per-stimulus cap cannot reopen. Do NOT replace with an inert sentinel:
+	# prune's `now_ms > stamp` eviction must stay reachable (bounded seen set).
+	_seen_events[event_id] = now_ms + grace_ms + 1000
 	var claims: Dictionary = ev["claims"] as Dictionary
 	if claims.has(listener_id):
 		return ROLE_INVESTIGATOR if claims.size() <= int(ev["cap"]) else ROLE_STANDBY
@@ -134,14 +179,22 @@ static func claim_hearing(event_id: int, stim_tag: String, severity: String, lis
 ## ("Handle Ranged Attacks and Melee up close"), so the first guard to see you
 ## from 8 m stays ranged instead of charging. `target_key` identifies the fight
 ## (the target instance id).
-static func claim_combat(target_key: String, listener_id: int, now_ms: int, wants_chaser: bool = false) -> String:
+static func claim_combat(
+	target_key: String,
+	listener_id: int,
+	now_ms: int,
+	wants_chaser: bool = false,
+) -> String:
 	var ev: Dictionary = _combat.get(target_key, {}) as Dictionary
 	if ev.is_empty():
-		ev = {"opened_ms": now_ms, "claims": {}}
+		ev = { "opened_ms": now_ms, "empty_since_ms": now_ms, "claims": {} }
 		_combat[target_key] = ev
 	var claims: Dictionary = ev["claims"] as Dictionary
 	if not wants_chaser:
 		return ROLE_RANGED
+	# 06-06: a live Chaser claim keeps the event (and its opened_ms) alive for
+	# the whole fight; claim_combat is re-asked every combat frame, so
+	# pruning a claimed event would reopen the 1-chaser cap every ~6 s.
 	if claims.has(listener_id):
 		return ROLE_CHASER
 	var open: bool = now_ms - int(ev["opened_ms"]) <= int(round(CHASER_GRACE_S * 1000.0))
@@ -154,15 +207,60 @@ static func claim_combat(target_key: String, listener_id: int, now_ms: int, want
 
 
 ## Release any Chaser claim held by `listener_id` (on KO or COMBAT exit) so
-## CHASER_MAX opens up immediately for another close guard.
+## CHASER_MAX opens up immediately for another close guard. 06-32: the event
+## (and its opened_ms grace anchor) SURVIVES the last release —
+## `EndEventWhenNoConditionalRolesAssigned=false` on the Combat row — so
+## repeated deaggro/reaggro cannot refresh the 5 s registration window.
+## prune() expires empty combat events only.
 static func release_combat(listener_id: int) -> void:
+	release_combat_at(listener_id, Time.get_ticks_msec())
+
+
+## 06-32 testable form of release_combat with an injected monotonic clock;
+## `release_combat` uses Time.get_ticks_msec. Events whose claims become empty
+## stamp `empty_since_ms` (target-loss age); the event itself is NOT erased.
+static func release_combat_at(listener_id: int, now_ms: int) -> void:
 	for key: Variant in _combat.keys():
 		var ev: Dictionary = _combat[key] as Dictionary
 		var claims: Dictionary = ev.get("claims", {}) as Dictionary
 		if claims.has(listener_id):
 			claims.erase(listener_id)
 			if claims.is_empty():
-				_combat.erase(key)
+				ev["empty_since_ms"] = now_ms
+
+
+## 06-14/06-40: the one combat-key format and the public live-claim probe
+## (guard_ai must not reach into the private `_combat` registry).
+static func combat_key(target_id: int) -> String:
+	return "combat:%d" % target_id
+
+
+static func has_combat_claim(target_key: String, listener_id: int) -> bool:
+	var ev: Dictionary = _combat.get(target_key, {}) as Dictionary
+	if ev.is_empty():
+		return false
+	return (ev.get("claims", {}) as Dictionary).has(listener_id)
+
+
+## 06-33: drop every claim `listener_id` holds (hearing/combat/fixer) when its
+## guard leaves the tree, so a freed guard cannot strand a Chaser/Investigator
+## permit until prune. Events themselves survive per their end conditions.
+static func release_listener(listener_id: int) -> void:
+	for id: Variant in _events.keys():
+		var ev: Dictionary = _events[id] as Dictionary
+		var claims: Dictionary = ev.get("claims", {}) as Dictionary
+		claims.erase(listener_id)
+	for key: Variant in _combat.keys():
+		var cev: Dictionary = _combat[key] as Dictionary
+		var cclaims: Dictionary = cev.get("claims", {}) as Dictionary
+		if cclaims.has(listener_id):
+			cclaims.erase(listener_id)
+			if cclaims.is_empty():
+				cev["empty_since_ms"] = Time.get_ticks_msec()
+	for fkey: Variant in _fixer.keys():
+		var fev: Dictionary = _fixer[fkey] as Dictionary
+		var fclaims: Dictionary = fev.get("claims", {}) as Dictionary
+		fclaims.erase(listener_id)
 
 
 ## Authored SawIncorrectObject pair: `DefaultRole = None` for everyone, plus
@@ -179,7 +277,7 @@ static func release_combat(listener_id: int) -> void:
 static func open_fixer_event(door_key: String, now_ms: int) -> void:
 	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
 	if ev.is_empty():
-		_fixer[door_key] = {"opened_ms": now_ms, "claims": {}}
+		_fixer[door_key] = { "opened_ms": now_ms, "claims": {} }
 	else:
 		# A repeat announce is a new event: re-arm the window, keep the
 		# existing claimants (re-claim by the same listener stays Fixer).
@@ -189,7 +287,7 @@ static func open_fixer_event(door_key: String, now_ms: int) -> void:
 static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> String:
 	var ev: Dictionary = _fixer.get(door_key, {}) as Dictionary
 	if ev.is_empty():
-		ev = {"opened_ms": now_ms, "claims": {}}
+		ev = { "opened_ms": now_ms, "claims": {} }
 		_fixer[door_key] = ev
 	var claims: Dictionary = ev["claims"] as Dictionary
 	if claims.has(listener_id):
@@ -204,23 +302,29 @@ static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> Stri
 
 ## Drop expired events so a long session does not grow the registry. A hearing
 ## event lives for its grace window plus one second of slack (late listeners
-## must still read Standby from the same id), a combat event for the chaser
-## grace window, a fixer event for its (zero) grace window plus the same slack.
-## H-M15: downed-body events (key "vision.guard_downed") are NEVER pruned. The
-## body is a persistent stimulus, not a transient sound: the authored max-2
-## investigator cap applies per body for its lifetime. Pruning after
-## grace+1.0 s recreated a fresh event for the same body, so a third guard
-## arriving 1.5 s later became an investigator and bypassed the cap.
+## must still read Standby from the same id), a fixer event likewise. 06-06:
+## a COMBAT event is never pruned while its claims are non-empty (DT Combat
+## `EndEventWhenNoConditionalRolesAssigned=false`); empty combat events expire
+## at grace+1 s (target-loss age, since release keeps opened_ms — 06-32).
+## 06-08: downed-body events ("vision.guard_downed") no longer leak forever —
+## they prune like other hearing events; the 06-07 seen-set keeps the per-body
+## cap from reopening for late witnesses of the same synthetic id.
 static func prune(now_ms: int) -> void:
 	for id: Variant in _events.keys():
 		var ev: Dictionary = _events[id] as Dictionary
-		if str(ev.get("key", "")) == "vision.guard_downed":
-			continue
 		if now_ms - int(ev["opened_ms"]) > int(ev["grace_ms"]) + 1000:
 			_events.erase(id)
+	for sid: Variant in _seen_events.keys():
+		if now_ms > int(_seen_events[sid]):
+			_seen_events.erase(sid)
 	for key: Variant in _combat.keys():
 		var ev: Dictionary = _combat[key] as Dictionary
-		if now_ms - int(ev["opened_ms"]) > int(round(CHASER_GRACE_S * 1000.0)) + 1000:
+		if not (ev.get("claims", {}) as Dictionary).is_empty():
+			continue  # 06-06: never prune a combat event while claims are non-empty.
+		# Claims empty → expire only on target-loss age (empty_since_ms; events
+		# created already-empty stamp created-time) past grace + 1 s slack.
+		var empty_since: int = int(ev.get("empty_since_ms", ev.get("opened_ms", 0)))
+		if now_ms - empty_since > int(round(CHASER_GRACE_S * 1000.0)) + 1000:
 			_combat.erase(key)
 	for fkey: Variant in _fixer.keys():
 		var fev: Dictionary = _fixer[fkey] as Dictionary

@@ -91,8 +91,11 @@ make test                       # game/tests/run_tests.gd
 make runtime-smoke              # live free-play boot + error scan
 make audit                      # fail-closed content + producer/output baseline
 make gate-ratchet               # validate gate_ratchet.json, runner bindings, report (+ local final logs if present)
+make gates-parallel             # NEW fast parallel gate runner (Wave-3): shard-fanned gates, same verdicts
 build/qa/test_perf_guard.sh     # perf-wrapper contract (no GPU)
 build/qa/run_final_gates.sh     # full serial gate suite (writes gitignored docs/reports/logs/final/); NEVER wrap in an outer flock
+build/qa/run_gates_parallel.sh --list   # print the parallel task table (py/godot/gpu/smoke shards), exit 0
+build/qa/run_gates_parallel.sh --only=compile,m2,probe_p1_safe   # subset run; JOBS= for fan-out width
 
 tools/godot --headless --path game --script "$PWD/tools/check_scripts_compile.gd"
 tools/godot_locked.sh --headless --path game --script res://tests/test_m2_player.gd
@@ -105,6 +108,17 @@ imported textures or undeclared global `class_name` / autoloads, run
 `tools/godot --headless --path game --import` once (touches only gitignored
 `.godot/` and local `.uid` sidecars). Note `--check-only` does NOT register
 autoloads — use `check_scripts_compile.gd` for whole-tree validation.
+
+**Parallel gates (Wave-3, `make gates-parallel`):** `build/qa/run_gates_parallel.sh`
+fans PYTHON-shard producer tests and serialized-lock GODOT probes across JOBS
+workers (default `nproc`), GPU captures stay serial under the canonical flock,
+and the serial tail (`run_tests` → `e2e_errscan` → `gate_ratchet --require-logs`)
+is preserved. Evidence lands in gitignored `docs/reports/logs/final-parallel/`.
+**Gate moratorium note:** legacy serial gates (`make check-fast`,
+`run_final_gates.sh`) remain under moratorium for Wave-3 integration; the
+parallel runner subsets (`--only=`) plus the serialized
+`check_scripts_compile.gd` are the sanctioned verification path until the
+moratorium lifts at Wave 4. Never wrap self-locking scripts in an outer flock.
 
 ## Repo layout
 

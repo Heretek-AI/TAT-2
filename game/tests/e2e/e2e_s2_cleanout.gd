@@ -49,41 +49,72 @@ func run() -> void:
 		"S2-13",
 		"cleanout deploy runs the authored side-mission row (mission=%s free_play=%s cleanout=%s main_s=%.0f goal=%d label='%s')" % [
 			str(GameState.active_mission_id), str(GameState.free_play), str(GameState.cleanout_run),
-			float(GameState.run_time_limit), int(GameState.loot_goal), _objective_label()
+			float(GameState.run_time_limit), int(GameState.loot_goal), _objective_label(),
 		]
 	)
 	var spawn_ok: bool = player is Node3D and str(mission.get("fallback_spawn_source")) == "authored"
 	if player is Node3D:
-		spawn_ok = spawn_ok and Vector2((player as Node3D).position.x, (player as Node3D).position.z).distance_to(SAFE_ROOM_SPAWN_XZ) < 2.5
+		spawn_ok = spawn_ok and Vector2(
+			(player as Node3D).position.x,
+			(player as Node3D).position.z,
+		).distance_to(SAFE_ROOM_SPAWN_XZ) < 2.5
 	h.require(
 		spawn_ok,
 		"S2-14",
 		"cleanout starts at the safe-room spawn (source=%s pos=%s)" % [
 			str(mission.get("fallback_spawn_source")) if mission != null else "n/a",
-			str((player as Node3D).position) if player is Node3D else "n/a"
+			str((player as Node3D).position) if player is Node3D else "n/a",
 		]
 	)
 
 	var bank_ok: bool = await _cleanout_banks_once(mission, mission != null)
-	h.require(bank_ok, "S2-15", "cleanout escape banks the haul once with no Contract 2 credit or reward")
+	h.require(
+		bank_ok,
+		"S2-15",
+		"cleanout escape banks the haul once with no Contract 2 credit or reward",
+	)
 
 	var free_ok: bool = await _free_play_banks_haul(mission, mission != null)
-	h.require(free_ok, "S2-16", "free-play run records the haul, banks it (KF104), writes no contract, and credits the No Contract XP (KF104-KF105)")
+	h.require(
+		free_ok,
+		"S2-16",
+		"free-play run records the haul, banks it (KF104), writes no contract, and credits the No Contract XP (KF104-KF105)",
+	)
 
 	var ui_ok: bool = await _contract_table_exposes_cleanout()
-	h.require(ui_ok, "S2-17", "contract table exposes a CLEANOUT entry wired to the first-class staging path (free_play=false)")
+	h.require(
+		ui_ok,
+		"S2-17",
+		"contract table exposes a CLEANOUT entry wired to the first-class staging path (free_play=false)",
+	)
 
 	var fail_ok: bool = await _cleanout_failure_paths_bank_once(mission, mission != null)
-	h.require(fail_ok, "S2-18", "cleanout capture, timeout and door-collapse bank the stashed haul once with no contract credit")
+	h.require(
+		fail_ok,
+		"S2-18",
+		"cleanout capture, timeout and door-collapse bank the stashed haul once with no contract credit",
+	)
 
 	var display_ok: bool = await _cleanout_display_copy(mission, mission != null)
-	h.require(display_ok, "S2-19", "cleanout win shows no Contract 2 outcome row and a +0 XP breakdown (measured award 0)")
+	h.require(
+		display_ok,
+		"S2-19",
+		"cleanout win shows no Contract 2 outcome row and a +0 XP breakdown (measured award 0)",
+	)
 
 	var coop_ok: bool = await _coop_cleanout_skips_credit(mission, mission != null)
-	h.require(coop_ok, "S2-20", "co-op cleanout resolve banks once without recording the hosting contract")
+	h.require(
+		coop_ok,
+		"S2-20",
+		"co-op cleanout resolve banks once without recording the hosting contract",
+	)
 
 	var overlay_ok: bool = await _qa_side_mission_without_overlay()
-	h.require(overlay_ok, "S2-21", "QA cleanout detection works without the contracts.json overlay (authored id/LootTheRoom fallback)")
+	h.require(
+		overlay_ok,
+		"S2-21",
+		"QA cleanout detection works without the contracts.json overlay (authored id/LootTheRoom fallback)",
+	)
 
 	var hub_ok: bool = await _hub_return_clears_run_modes(mission, mission != null)
 	h.require(hub_ok, "S2-22", "pause/continue hub return clears free-play and cleanout modes")
@@ -167,9 +198,9 @@ func _cleanout_banks_once(mission: Node, have_mission: bool) -> bool:
 
 
 ## Sprint Wave-3 W2 (audit 07 P0, KF104): a free-play (No Contract) run banks
-## the HAUL (Total Assets rise by the full haul) but touches no contract
-## row and earns no contract reward. It DOES earn the authored No Contract
-## XP (KF104-KF105). The old banks-nothing pin encoded the refuted zero.
+## the HAUL + flat £1,000 reward (Total Assets rise by score+stashed+1000,
+## 07-37/KF104), touches no contract row, and earns the authored No Contract
+## XP (KF104-KF105). The old reward==0 pin encoded the pre-KF104 rule.
 func _free_play_banks_haul(mission: Node, have_mission: bool) -> bool:
 	if not have_mission:
 		return false
@@ -209,10 +240,10 @@ func _free_play_banks_haul(mission: Node, have_mission: bool) -> bool:
 	var ok: bool = (
 		bool(last.get("free_play", false))
 		and str(last.get("match_id", "")) == run_id
-		and int(last.get("reward", -1)) == 0
-		and int(last.get("banked", -1)) == expected_score + 100
-		and int(last.get("money_taken", -1)) == expected_score + 100
-		and int(save_data.get("currency", 0)) == before_currency + expected_score + 100
+		and int(last.get("reward", -1)) == 1000
+		and int(last.get("banked", -1)) == expected_score + 100 + 1000
+		and int(last.get("money_taken", -1)) == expected_score + 100 + 1000
+		and int(save_data.get("currency", 0)) == before_currency + expected_score + 100 + 1000
 		and xp_after > before_xp
 		and xp_after - before_xp == int(detail.get("awarded", -1))
 		and int(detail.get("awarded", -1)) == composed
@@ -395,7 +426,8 @@ func _cleanout_display_copy(mission: Node, have_mission: bool) -> bool:
 		var ui_text: String = ""
 		for n_v: Node in ui.find_children("*", "Label", true, false):
 			ui_text += (n_v as Label).text + "\n"
-		# UE 5.5 ground truth (docs/reference/clip_20261203_steam_full/clean/KF105_37m26s_mission_success_xp_244.jpg):
+		# UE 5.5 ground truth
+		# (docs/reference/clip_20261203_steam_full/clean/KF105_37m26s_mission_success_xp_244.jpg):
 		# absent Matchmaking Bonus and Co-op Bonus cells render blank (""), not "+0",
 		# while the non-blank Cleanout XP rows render "+0".
 		ui_ok = contract_text == "" and not contract_visible \
@@ -542,9 +574,17 @@ func _cleanout_xp_rows_ok(box: Node) -> bool:
 		if by_label.has(row_label):
 			return false
 		by_label[row_label] = row_value
-	var contract_lbl: String = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "")
+	var contract_lbl: String = UIStringsScript.st_text(
+		"ST_PostMatch",
+		"XP.Breakdown.Contract.NoContract",
+		"",
+	)
 	if contract_lbl == "":
-		contract_lbl = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Unsuccessful", "")
+		contract_lbl = UIStringsScript.st_text(
+			"ST_PostMatch",
+			"XP.Breakdown.Contract.Unsuccessful",
+			"",
+		)
 	var required_zero: Array[String] = [
 		contract_lbl,
 		UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""),

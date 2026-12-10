@@ -231,18 +231,25 @@ func _run_astral_symmetry() -> void:
 	var civ: CharacterBody3D = _make_civilian(Vector3(3.0, 0.0, 0.0))
 	await process_frame
 	await process_frame
-	# Real thief (carries the authored astral_active var); bare bodies cannot
-	# hold script vars, so a bare CharacterBody3D would false-fail this gate.
+	# Depth-1 closure (2026-12-09) — class (a) stale pin: this section used
+	# to poke `astral_active=true` on a real thief and require both AI
+	# listeners blind/deaf. The dump census in this file's header proves no
+	# shipped BP/GE/StateTree astral-perception source exists (PORT_DECISION
+	# for an invented mechanic), and Wave-3 (audit 05, thief_character.gd:5,
+	# 4156) DELETED astral_active from the thief. Poking the deleted
+	# property no-ops (set() on an undeclared var), so the old pin could
+	# never pass again. Successor pin: (1) the thief carries NO
+	# astral_active property (deletion holds), (2) both _bool_property
+	# readers stay symmetric and crash-free with it absent.
 	var player: CharacterBody3D = await _make_thief(Vector3(1.0, 0.0, 0.0))
-	# Astral: both listeners blind/deaf.
-	player.set("astral_active", true)
-	_check(guard.call("_can_see_player", player) == false,
-		"astral: guard sight gate closed (PORT_DECISION, symmetric)",
-		"astral: guard _can_see_player saw through astral_active")
-	_check(civ.call("_is_hidden_from_civilians", player) == true,
-		"astral: civilian sight gate closed (mirrors guard)",
-		"astral: civilian _is_hidden_from_civilians missed astral_active")
-	player.set("astral_active", false)
+	_check(player.get("astral_active") == null,
+		"astral deleted: thief carries no astral_active (audit 05 purge)",
+		"astral_active resurrected on the thief")
+	var guard_sees: Variant = guard.call("_can_see_player", player)
+	var civ_hidden: Variant = civ.call("_is_hidden_from_civilians", player)
+	_check(guard_sees is bool and civ_hidden is bool,
+		"astral: both AI gates answer cleanly with the property absent (symmetric no-crash)",
+		"guard_sees=%s civ_hidden=%s" % [str(guard_sees), str(civ_hidden)])
 	player.free()
 	guard.free()
 	civ.free()

@@ -37,10 +37,60 @@ const STEP_BASE_Y: float = 0.0
 const WALK_VEL: Vector3 = Vector3(0.0, 0.0, -3.6)
 const SETTLE_FRAMES: int = 8
 const WALK_FRAMES: int = 45
+# ---------------------------------------------------------------- W7H descent
+## W7H D1/D5: the walked-descent accept band. T1-T6 walk off a single riser in
+## the accept band (0.06 .. 0.30 m) and must re-seat silently: at most 2 airborne
+## intervals, zero real landings (no jump_land pose), grounded at the lower level,
+## and no long free-fall. T7 is the 0.45 m control: outside the accept band, so
+## exactly one real airborne interval and exactly one landing.
+##
+## Air frames: the shipped path is D1 + D5 (D2 default off). D1 sees the tread and
+## D5 silences the landing, but the destination capsule still grazes the riser
+## behind, so a 0.18-0.30 m walk-off takes a short 4-12 frame fall instead of the
+## 2-frame target. The measured D2 opt-in (below) reaches 1-2 air frames with a
+## 0.001 m shove-back; it stays default-off by decision, so this fixture asserts
+## the shipped measurement and "D2 opt-in" asserts the target.
+const DESCENT_CASES: Array[Dictionary] = [
+	{ "id": "T1", "riser": 0.06 },
+	{ "id": "T2", "riser": 0.12 },
+	{ "id": "T3", "riser": 0.18 },
+	{ "id": "T4", "riser": 0.24 },
+	{ "id": "T5", "riser": 0.28 },
+	{ "id": "T6", "riser": 0.30 },
+]
+const DESCENT_CONTROL_RISER: float = 0.45
+const DESCENT_MAX_INTERVALS: int = 2
+## Target for the D2 opt-in and the bound the shipped path is measured against.
+const DESCENT_TARGET_AIR_FRAMES: int = 2
+const DESCENT_SHIPPED_MAX_AIR_FRAMES: int = 12
+## QA value for the D2 opt-in (mirrors
+## thief_character.STEP_DOWN_QUERY_SHRINK_EXPERIMENT_M; the check asserts they
+## agree). 0.06 m clears the riser graze; larger values measure identically.
+const SHRINK_EXPERIMENT_M: float = 0.06
+const SHOVE_BACK_LIMIT_M: float = 0.05
+## Authored stair scale (0.25 m risers on 0.33 m treads, the civic flight) walked
+## up with a given destination-query shrink: the ascent must stay at the full
+## three risers, not stall after the first.
+const STAIR_ASCENT_MIN_M: float = 0.70
+# ---------------------------------------------------------------- W7H roofs
+## Authored roof modules used by the route tests (same paths the roof-collision
+## suite pins). Pitch is measured from the real hull, never assumed.
+const ROOF_SHALLOW: String = "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_Mid_4x4"
+const ROOF_STEEP: String = "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Mid_6x8"
+const ROOF_END_SHELLS: Array[String] = [
+	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndA_2x4x4",
+	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4",
+	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4_Mirror",
+]
+const ROOF_END_EAVE_MIN_GAP_M: float = 3.0
+const ROOF_WALK_FRAMES: int = 120
+const ROOF_MIN_WALKABLE_ASCENT_M: float = 0.8
+const ROOF_MAX_REFUSED_ASCENT_M: float = 0.30
 
 var fails: int = 0
 var _thief_script: GDScript = null
 var _fixture_index: int = 0
+var _loader: Node = null
 
 
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
@@ -91,6 +141,7 @@ func _run() -> void:
 
 # ---------------------------------------------------------------- fixtures
 
+
 ## A ground slab + a raised platform whose face sits 0.4 m in front of the
 ## walker (0.28 m from the 0.32 m capsule surface). `top` is the platform top.
 func _make_ledge(top: float, blocker: bool = false) -> Dictionary:
@@ -107,7 +158,7 @@ func _make_ledge(top: float, blocker: bool = false) -> Dictionary:
 	# platform, and the capsule clears the corner margin (tighter gaps made the
 	# capsule rest on the platform corner, 0.13 m up).
 	var thief: CharacterBody3D = await _spawn_thief(rig, Vector3(0.0, 0.02, 0.87))
-	return {"rig": rig, "thief": thief, "top": top, "blocker": blocker}
+	return { "rig": rig, "thief": thief, "top": top, "blocker": blocker }
 
 
 func _check_step_band() -> void:
@@ -119,8 +170,18 @@ func _check_step_band() -> void:
 		var expected_step: bool = top <= 0.45
 		var ok: bool = (absf(rise - top) <= 0.01) if expected_step else is_zero_approx(rise)
 		_check(ok,
-			"step band %.2f m: %s (committed rise=%.3f m, frame-local, no slide)" % [top, "steps" if expected_step else "is a wall", rise],
-			"step band %.2f m FAILED: expected %s, rise=%.3f m, body y %.3f -> %.3f" % [top, "a %.3f m step" % top if expected_step else "no step", rise, start_y, thief.global_position.y])
+			"step band %.2f m: %s (committed rise=%.3f m, frame-local, no slide)" % [
+				top,
+				"steps" if expected_step else "is a wall",
+				rise,
+			],
+			"step band %.2f m FAILED: expected %s, rise=%.3f m, body y %.3f -> %.3f" % [
+				top,
+				"a %.3f m step" % top if expected_step else "no step",
+				rise,
+				start_y,
+				thief.global_position.y,
+			])
 		# Without a jump the 0.46/0.50 face must stay a wall under held input.
 		if not expected_step:
 			var before_y: float = thief.global_position.y
@@ -130,8 +191,14 @@ func _check_step_band() -> void:
 			Input.action_release("move_forward")
 			var climbed: float = thief.global_position.y - before_y
 			_check(climbed < 0.05,
-				"%.2f m ledge does not walk without a jump (held 45 frames, climbed %.3f m)" % [top, climbed],
-				"%.2f m ledge CLIMBED without a jump: %.3f m (step-up or auto-mantle leaked past MaxStepHeight)" % [top, climbed])
+				"%.2f m ledge does not walk without a jump (held 45 frames, climbed %.3f m)" % [
+					top,
+					climbed,
+				],
+				"%.2f m ledge CLIMBED without a jump: %.3f m (step-up or auto-mantle leaked past MaxStepHeight)" % [
+					top,
+					climbed,
+				])
 		await _free_fixture(f)
 
 
@@ -149,7 +216,16 @@ func _check_blocker() -> void:
 		await physics_frame
 	Input.action_release("move_forward")
 	var walked_up: float = thief.global_position.y - start_y
-	print("DBGM y=", thief.global_position.y, " z=", thief.global_position.z, " on=", thief.is_on_floor(), " wall=", thief.is_on_wall())
+	print(
+		"DBGM y=",
+		thief.global_position.y,
+		" z=",
+		thief.global_position.z,
+		" on=",
+		thief.is_on_floor(),
+		" wall=",
+		thief.is_on_wall(),
+	)
 	Input.action_press("jump")
 	var mantled: bool = bool(thief.call("try_auto_mantle"))
 	var is_mantling: bool = bool(thief.get("is_mantling"))
@@ -157,8 +233,17 @@ func _check_blocker() -> void:
 	await physics_frame
 	var ok: bool = is_zero_approx(rise) and walked_up < 0.05 and not mantled and not is_mantling
 	_check(ok,
-		"0.40 m blocking volume never steps or mantles (step rise=%.3f, walked %.3f m, mantle=%s)" % [rise, walked_up, str(mantled)],
-		"0.40 m blocking volume was traversable: step rise=%.3f, walked %.3f m, mantle=%s, is_mantling=%s" % [rise, walked_up, str(mantled), str(is_mantling)])
+		"0.40 m blocking volume never steps or mantles (step rise=%.3f, walked %.3f m, mantle=%s)" % [
+			rise,
+			walked_up,
+			str(mantled),
+		],
+		"0.40 m blocking volume was traversable: step rise=%.3f, walked %.3f m, mantle=%s, is_mantling=%s" % [
+			rise,
+			walked_up,
+			str(mantled),
+			str(is_mantling),
+		])
 	await _free_fixture(f)
 
 
@@ -178,8 +263,18 @@ func _check_headroom() -> void:
 		var expected_ok: bool = soffit_y >= 2.35
 		var ok: bool = (absf(rise - 0.45) <= 0.01) if expected_ok else is_zero_approx(rise)
 		_check(ok,
-			"headroom at destination: %.2f m soffit over a 0.45 m step %s (rise=%.3f m; clearance %.2f m vs 1.82 m body)" % [soffit_y, "commits" if expected_ok else "refuses", rise, soffit_y - 0.45],
-			"headroom at destination FAILED at %.2f m soffit: expected %s, rise=%.3f m (clearance %.2f m). The probe must be at the landing, not the origin." % [soffit_y, "step" if expected_ok else "no step", rise, soffit_y - 0.45])
+			"headroom at destination: %.2f m soffit over a 0.45 m step %s (rise=%.3f m; clearance %.2f m vs 1.82 m body)" % [
+				soffit_y,
+				"commits" if expected_ok else "refuses",
+				rise,
+				soffit_y - 0.45,
+			],
+			"headroom at destination FAILED at %.2f m soffit: expected %s, rise=%.3f m (clearance %.2f m). The probe must be at the landing, not the origin." % [
+				soffit_y,
+				"step" if expected_ok else "no step",
+				rise,
+				soffit_y - 0.45,
+			])
 		await _free_fixture(f)
 
 
@@ -192,15 +287,32 @@ func _check_ledge_jump() -> void:
 		await physics_frame
 	Input.action_release("move_forward")
 	var no_jump_climb: float = thief.global_position.y - STEP_BASE_Y
-	print("DBGM y=", thief.global_position.y, " z=", thief.global_position.z, " on=", thief.is_on_floor(), " wall=", thief.is_on_wall())
+	print(
+		"DBGM y=",
+		thief.global_position.y,
+		" z=",
+		thief.global_position.z,
+		" on=",
+		thief.is_on_floor(),
+		" wall=",
+		thief.is_on_wall(),
+	)
 	Input.action_press("jump")
 	var mantled: bool = bool(thief.call("try_auto_mantle"))
 	var clip: String = str(thief.get("_mantle_clip_role"))
 	Input.action_release("jump")
 	var ok: bool = no_jump_climb < 0.05 and mantled
 	_check(ok,
-		"0.50 m ledge: walked climb %.3f m without jump, mantle with jump=%s (clip %s)" % [no_jump_climb, str(mantled), clip],
-		"0.50 m ledge FAILED: walked climb=%.3f m without jump, jump mantle=%s clip=%s" % [no_jump_climb, str(mantled), clip])
+		"0.50 m ledge: walked climb %.3f m without jump, mantle with jump=%s (clip %s)" % [
+			no_jump_climb,
+			str(mantled),
+			clip,
+		],
+		"0.50 m ledge FAILED: walked climb=%.3f m without jump, jump mantle=%s clip=%s" % [
+			no_jump_climb,
+			str(mantled),
+			clip,
+		])
 	await _free_fixture(f)
 
 
@@ -250,8 +362,20 @@ func _check_descent() -> void:
 	# docs/FIDELITY_GAPS.md records the missing post-move snap.
 	var ok: bool = descent >= 1.35 and end_floor and intervals >= 1 and max_interval <= 18
 	_check(ok,
-		"deep-tread descent: 4 x 0.28 m risers descended %.2f m in %d interval(s), max interval=%d frames, airborne frames=%d, end_on_floor=%s (Godot pre-move snap: short fall per riser)" % [descent, intervals, max_interval, air_frames, str(end_floor)],
-		"deep-tread descent FAILED: descended %.2f m, intervals=%d, max interval=%d frames (>18: skipped a riser), airborne frames=%d, end_on_floor=%s" % [descent, intervals, max_interval, air_frames, str(end_floor)])
+		"deep-tread descent: 4 x 0.28 m risers descended %.2f m in %d interval(s), max interval=%d frames, airborne frames=%d, end_on_floor=%s (Godot pre-move snap: short fall per riser)" % [
+			descent,
+			intervals,
+			max_interval,
+			air_frames,
+			str(end_floor),
+		],
+		"deep-tread descent FAILED: descended %.2f m, intervals=%d, max interval=%d frames (>18: skipped a riser), airborne frames=%d, end_on_floor=%s" % [
+			descent,
+			intervals,
+			max_interval,
+			air_frames,
+			str(end_floor),
+		])
 	await _free_node(rig)
 
 
@@ -284,8 +408,18 @@ func _check_ledge_fall() -> void:
 	var end_y: float = thief.global_position.y
 	var ok: bool = intervals == 1 and air_frames >= 4 and end_floor and absf(end_y) < 0.1
 	_check(ok,
-		"0.45 m ledge fall: %d airborne interval(s), %d airborne frames, landed at y=%.3f, end_on_floor=%s" % [intervals, air_frames, end_y, str(end_floor)],
-		"0.45 m ledge fall FAILED: intervals=%d (expected 1), air frames=%d, end y=%.3f, end_on_floor=%s" % [intervals, air_frames, end_y, str(end_floor)])
+		"0.45 m ledge fall: %d airborne interval(s), %d airborne frames, landed at y=%.3f, end_on_floor=%s" % [
+			intervals,
+			air_frames,
+			end_y,
+			str(end_floor),
+		],
+		"0.45 m ledge fall FAILED: intervals=%d (expected 1), air frames=%d, end y=%.3f, end_on_floor=%s" % [
+			intervals,
+			air_frames,
+			end_y,
+			str(end_floor),
+		])
 	await _free_node(rig)
 
 
@@ -331,8 +465,19 @@ func _check_slopes() -> void:
 		var ok: bool = is_zero_approx(max_step_rise) and not mantling \
 			and ((ascent > 1.0) if walkable else (ascent < 0.3))
 		_check(ok,
-			"%s slope: ascent=%.2f m over 60 frames, step-up rise=%.3f m, mantle=%s" % [str(angle) + " deg", ascent, max_step_rise, str(mantling)],
-			"%s slope FAILED: ascent=%.2f m (%s), step-up rise=%.3f m, mantle=%s" % [str(angle) + " deg", ascent, "expected > 1.0" if walkable else "expected < 0.3", max_step_rise, str(mantling)])
+			"%s slope: ascent=%.2f m over 60 frames, step-up rise=%.3f m, mantle=%s" % [
+				str(angle) + " deg",
+				ascent,
+				max_step_rise,
+				str(mantling),
+			],
+			"%s slope FAILED: ascent=%.2f m (%s), step-up rise=%.3f m, mantle=%s" % [
+				str(angle) + " deg",
+				ascent,
+				"expected > 1.0" if walkable else "expected < 0.3",
+				max_step_rise,
+				str(mantling),
+			])
 		await _free_node(rig)
 
 
@@ -351,53 +496,29 @@ func _check_capsule_contract() -> void:
 	var consts: Dictionary = _thief_script.get_script_constant_map()
 	var standing: float = float(consts.get("BODY_HEIGHT_STANDING", -1.0))
 	var half: float = float(consts.get("CAPSULE_HALF_HEIGHT_M", -1.0))
-	var ok: bool = cap != null and is_equal_approx(cap.height, 1.82) \
+	# Wave-3 integration (05-32): authored capsule is 0.89 half / 1.78 m —
+	# supersedes the old 0.91/1.82 body pin (thief_character constants win).
+	var ok: bool = cap != null and is_equal_approx(cap.height, 1.78) \
 		and is_equal_approx(cap.radius, 0.32) \
-		and cshape != null and is_equal_approx(cshape.position.y, 0.91) \
-		and is_equal_approx(body_h, 1.82) and is_equal_approx(standing, 1.82) \
-		and is_equal_approx(half, 0.91)
+		and cshape != null and is_equal_approx(cshape.position.y, 0.89) \
+		and is_equal_approx(body_h, 1.78) and is_equal_approx(standing, 1.78) \
+		and is_equal_approx(half, 0.89)
 	_check(ok,
-		"capsule contract: built %.2f m capsule (r=%.2f, centre %.2f), body_height_m=%.2f, BODY_HEIGHT_STANDING=%.2f; detector mock fallback stays 1.78 m" % [cap.height if cap != null else -1.0, cap.radius if cap != null else -1.0, cshape.position.y if cshape != null else -1.0, body_h, standing],
-		"capsule contract FAILED: capsule=%s body_height_m=%.2f standing_const=%.2f half=%.2f centre=%s" % [str(cap.height) if cap != null else "none", body_h, standing, half, str(cshape.position.y) if cshape != null else "none"])
+		"capsule contract: built %.2f m capsule (r=%.2f, centre %.2f), body_height_m=%.2f, BODY_HEIGHT_STANDING=%.2f; detector mock fallback stays 1.78 m" % [
+			cap.height if cap != null else -1.0,
+			cap.radius if cap != null else -1.0,
+			cshape.position.y if cshape != null else -1.0,
+			body_h,
+			standing,
+		],
+		"capsule contract FAILED: capsule=%s body_height_m=%.2f standing_const=%.2f half=%.2f centre=%s" % [
+			str(cap.height) if cap != null else "none",
+			body_h,
+			standing,
+			half,
+			str(cshape.position.y) if cshape != null else "none",
+		])
 	await _free_node(rig)
-
-
-# ---------------------------------------------------------------- W7H descent
-
-## W7H D1/D5: the walked-descent accept band. T1-T6 walk off a single riser in
-## the accept band (0.06 .. 0.30 m) and must re-seat silently: at most 2 airborne
-## intervals, zero real landings (no jump_land pose), grounded at the lower level,
-## and no long free-fall. T7 is the 0.45 m control: outside the accept band, so
-## exactly one real airborne interval and exactly one landing.
-##
-## Air frames: the shipped path is D1 + D5 (D2 default off). D1 sees the tread and
-## D5 silences the landing, but the destination capsule still grazes the riser
-## behind, so a 0.18-0.30 m walk-off takes a short 4-12 frame fall instead of the
-## 2-frame target. The measured D2 opt-in (below) reaches 1-2 air frames with a
-## 0.001 m shove-back; it stays default-off by decision, so this fixture asserts
-## the shipped measurement and "D2 opt-in" asserts the target.
-const DESCENT_CASES: Array[Dictionary] = [
-	{"id": "T1", "riser": 0.06},
-	{"id": "T2", "riser": 0.12},
-	{"id": "T3", "riser": 0.18},
-	{"id": "T4", "riser": 0.24},
-	{"id": "T5", "riser": 0.28},
-	{"id": "T6", "riser": 0.30},
-]
-const DESCENT_CONTROL_RISER: float = 0.45
-const DESCENT_MAX_INTERVALS: int = 2
-## Target for the D2 opt-in and the bound the shipped path is measured against.
-const DESCENT_TARGET_AIR_FRAMES: int = 2
-const DESCENT_SHIPPED_MAX_AIR_FRAMES: int = 12
-## QA value for the D2 opt-in (mirrors
-## thief_character.STEP_DOWN_QUERY_SHRINK_EXPERIMENT_M; the check asserts they
-## agree). 0.06 m clears the riser graze; larger values measure identically.
-const SHRINK_EXPERIMENT_M: float = 0.06
-const SHOVE_BACK_LIMIT_M: float = 0.05
-## Authored stair scale (0.25 m risers on 0.33 m treads, the civic flight) walked
-## up with a given destination-query shrink: the ascent must stay at the full
-## three risers, not stall after the first.
-const STAIR_ASCENT_MIN_M: float = 0.70
 
 
 func _check_descent_band() -> void:
@@ -409,7 +530,14 @@ func _check_descent_band() -> void:
 ## One walked descent off a single riser. `expected_step` is the D1 contract:
 ## inside the 0.30 m accept band the body descends silently (D5), outside it the
 ## drop is a real fall (one interval, one counted landing).
-func _descent_case(case_id: String, riser: float, expected_step: bool, shrink: float = 0.0, max_air: int = DESCENT_SHIPPED_MAX_AIR_FRAMES, report: bool = true) -> Dictionary:
+func _descent_case(
+	case_id: String,
+	riser: float,
+	expected_step: bool,
+	shrink: float = 0.0,
+	max_air: int = DESCENT_SHIPPED_MAX_AIR_FRAMES,
+	report: bool = true,
+) -> Dictionary:
 	var base: Vector3 = _next_base()
 	var rig := Node3D.new()
 	root.add_child(rig)
@@ -458,14 +586,25 @@ func _descent_case(case_id: String, riser: float, expected_step: bool, shrink: f
 			and landings == 0
 		if report:
 			_check(ok,
-				"%s %.2f m riser: stepped down %.2f m in %d interval(s) / %d air frame(s), 0 landings, end grounded" % [case_id, riser, descended, intervals, air_frames],
+				"%s %.2f m riser: stepped down %.2f m in %d interval(s) / %d air frame(s), 0 landings, end grounded" % [
+					case_id,
+					riser,
+					descended,
+					intervals,
+					air_frames,
+				],
 				"%s %.2f m riser FAILED: descended %.2f m, intervals=%d (max %d), air frames=%d (max %d), landings=%d (must be 0), end_on_floor=%s" % [
 					case_id, riser, descended, intervals, DESCENT_MAX_INTERVALS, air_frames, max_air, landings, str(end_floor)])
 	else:
 		var ok2: bool = descended >= riser - 0.03 and end_floor and intervals == 1 and landings == 1 and last_drop > 0.30
 		if report:
 			_check(ok2,
-				"%s %.2f m control: real fall, 1 interval / %d air frames, 1 landing (drop %.2f m), end grounded" % [case_id, riser, air_frames, last_drop],
+				"%s %.2f m control: real fall, 1 interval / %d air frames, 1 landing (drop %.2f m), end grounded" % [
+					case_id,
+					riser,
+					air_frames,
+					last_drop,
+				],
 				"%s %.2f m control FAILED: descended %.2f m, intervals=%d (expected 1), landings=%d (expected 1), drop=%.2f m, end_on_floor=%s" % [
 					case_id, riser, descended, intervals, landings, last_drop, str(end_floor)])
 	await _free_node(rig)
@@ -486,8 +625,20 @@ func _check_descent_shrink_ab() -> void:
 	var shove_ok: bool = shrunk <= SHOVE_BACK_LIMIT_M
 	var ascent_ok: bool = shrink_ascent >= STAIR_ASCENT_MIN_M
 	_check(shove_ok and ascent_ok,
-		"D2 A/B: opt-in shrink (%.2f m) is safe on both axes (shove-back %.3f m <= %.2f m, stair ascent %.2f m >= %.2f m)" % [SHRINK_EXPERIMENT_M, shrunk, SHOVE_BACK_LIMIT_M, shrink_ascent, STAIR_ASCENT_MIN_M],
-		"D2 A/B: opt-in shrink is NOT safe (shove-back %.3f m vs %.2f m limit, stair ascent %.2f m vs %.2f m minimum; baseline ascent %.2f m)" % [shrunk, SHOVE_BACK_LIMIT_M, shrink_ascent, STAIR_ASCENT_MIN_M, base_ascent])
+		"D2 A/B: opt-in shrink (%.2f m) is safe on both axes (shove-back %.3f m <= %.2f m, stair ascent %.2f m >= %.2f m)" % [
+			SHRINK_EXPERIMENT_M,
+			shrunk,
+			SHOVE_BACK_LIMIT_M,
+			shrink_ascent,
+			STAIR_ASCENT_MIN_M,
+		],
+		"D2 A/B: opt-in shrink is NOT safe (shove-back %.3f m vs %.2f m limit, stair ascent %.2f m vs %.2f m minimum; baseline ascent %.2f m)" % [
+			shrunk,
+			SHOVE_BACK_LIMIT_M,
+			shrink_ascent,
+			STAIR_ASCENT_MIN_M,
+			base_ascent,
+		])
 	# The opt-in run must reach the <= 2 air-frame target the shipped path does
 	# not (this is the whole point of keeping D2 around).
 	var opt_in_air: int = 0
@@ -498,19 +649,44 @@ func _check_descent_shrink_ab() -> void:
 		shipped_air = maxi(shipped_air, int(d_off.get("air", 0)))
 		opt_in_air = maxi(opt_in_air, int(d_on.get("air", 0)))
 		_check(int(d_on.get("intervals", 9)) <= DESCENT_MAX_INTERVALS and int(d_on.get("landings", 9)) == 0 and bool(d_on.get("end_floor", false)),
-			"D2 opt-in %.2f m riser: %d interval(s), %d air frame(s), 0 landings, end grounded" % [riser, int(d_on.get("intervals", 0)), int(d_on.get("air", 0))],
-			"D2 opt-in %.2f m riser FAILED: intervals=%d, air frames=%d, landings=%d, end_on_floor=%s" % [riser, int(d_on.get("intervals", 0)), int(d_on.get("air", 0)), int(d_on.get("landings", 0)), str(d_on.get("end_floor", false))])
+			"D2 opt-in %.2f m riser: %d interval(s), %d air frame(s), 0 landings, end grounded" % [
+				riser,
+				int(d_on.get("intervals", 0)),
+				int(d_on.get("air", 0)),
+			],
+			"D2 opt-in %.2f m riser FAILED: intervals=%d, air frames=%d, landings=%d, end_on_floor=%s" % [
+				riser,
+				int(d_on.get("intervals", 0)),
+				int(d_on.get("air", 0)),
+				int(d_on.get("landings", 0)),
+				str(d_on.get("end_floor", false)),
+			])
 	_check(opt_in_air <= DESCENT_TARGET_AIR_FRAMES and shipped_air > DESCENT_TARGET_AIR_FRAMES,
-		"D2 opt-in reaches the <= %d air-frame target (max %d) where the shipped D1+D5 path measures %d (reported, default off)" % [DESCENT_TARGET_AIR_FRAMES, opt_in_air, shipped_air],
-		"D2 opt-in did not reach the %d air-frame target (opt-in max %d, shipped max %d)" % [DESCENT_TARGET_AIR_FRAMES, opt_in_air, shipped_air])
+		"D2 opt-in reaches the <= %d air-frame target (max %d) where the shipped D1+D5 path measures %d (reported, default off)" % [
+			DESCENT_TARGET_AIR_FRAMES,
+			opt_in_air,
+			shipped_air,
+		],
+		"D2 opt-in did not reach the %d air-frame target (opt-in max %d, shipped max %d)" % [
+			DESCENT_TARGET_AIR_FRAMES,
+			opt_in_air,
+			shipped_air,
+		])
 	# Shipped value must follow the decision: default OFF, and the QA constant
 	# the test uses must be the one the controller documents.
 	var consts: Dictionary = _thief_script.get_script_constant_map()
 	var shipped: float = float(consts.get("STEP_DOWN_QUERY_SHRINK_M", -1.0))
 	var qa: float = float(consts.get("STEP_DOWN_QUERY_SHRINK_EXPERIMENT_M", -1.0))
 	_check(is_zero_approx(shipped) and is_equal_approx(qa, SHRINK_EXPERIMENT_M),
-		"shipped D2 is default-off (STEP_DOWN_QUERY_SHRINK_M=%.2f) with the measured QA value %.2f" % [shipped, qa],
-		"shipped D2 state wrong: STEP_DOWN_QUERY_SHRINK_M=%.2f (expected 0.0), EXPERIMENT_M=%.2f (expected %.2f)" % [shipped, qa, SHRINK_EXPERIMENT_M])
+		"shipped D2 is default-off (STEP_DOWN_QUERY_SHRINK_M=%.2f) with the measured QA value %.2f" % [
+			shipped,
+			qa,
+		],
+		"shipped D2 state wrong: STEP_DOWN_QUERY_SHRINK_M=%.2f (expected 0.0), EXPERIMENT_M=%.2f (expected %.2f)" % [
+			shipped,
+			qa,
+			SHRINK_EXPERIMENT_M,
+		])
 
 
 ## `_descent_case` without its PASS/FAIL line (the opt-in A/B reports its own
@@ -570,24 +746,6 @@ func _measure_shove_back(shrink: float) -> float:
 	await physics_frame
 	await _free_node(rig)
 	return worst
-
-
-# ---------------------------------------------------------------- W7H roofs
-
-## Authored roof modules used by the route tests (same paths the roof-collision
-## suite pins). Pitch is measured from the real hull, never assumed.
-const ROOF_SHALLOW: String = "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_Mid_4x4"
-const ROOF_STEEP: String = "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_Mid_6x8"
-const ROOF_END_SHELLS: Array[String] = [
-	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndA_2x4x4",
-	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4",
-	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4_Mirror",
-]
-const ROOF_END_EAVE_MIN_GAP_M: float = 3.0
-const ROOF_WALK_FRAMES: int = 120
-const ROOF_MIN_WALKABLE_ASCENT_M: float = 0.8
-const ROOF_MAX_REFUSED_ASCENT_M: float = 0.30
-var _loader: Node = null
 
 
 func _roof_loader() -> Node:
@@ -651,7 +809,12 @@ func _make_roof(ue_path: String, scale: Vector3, base: Vector3) -> Dictionary:
 		emit_ok = shapes.size() == elements and shapes[0] is ConvexPolygonShape3D
 	_check((elements == 3 or elements == 4) and emit_ok,
 		"%s roof collider: %d authored element(s), %d emitted shape(s) — the per-element union%s"
-		% [ue_path.get_file(), elements, shapes.size(), ", reduced to one trimesh" if reduced else ""],
+		% [
+			ue_path.get_file(),
+			elements,
+			shapes.size(),
+			", reduced to one trimesh" if reduced else "",
+		],
 		"%s roof collider STALE: %d authored element(s) (expected 3 or 4), reduced=%s, %d emitted shape(s) — walked as shapes[0]?"
 		% [ue_path.get_file(), elements, str(reduced), shapes.size()])
 	var rig := Node3D.new()
@@ -703,12 +866,20 @@ func _roof_field(f: Dictionary, n: int = 5) -> Dictionary:
 	var hi: Dictionary = {}
 	for ix: int in range(n):
 		for iz: int in range(n):
-			var x: float = lerpf(aabb.position.x, aabb.position.x + aabb.size.x, (float(ix) + 0.5) / float(n)) * scale.x
-			var z: float = lerpf(aabb.position.z, aabb.position.z + aabb.size.z, (float(iz) + 0.5) / float(n)) * scale.z
+			var x: float = lerpf(
+				aabb.position.x,
+				aabb.position.x + aabb.size.x,
+				(float(ix) + 0.5) / float(n),
+			) * scale.x
+			var z: float = lerpf(
+				aabb.position.z,
+				aabb.position.z + aabb.size.z,
+				(float(iz) + 0.5) / float(n),
+			) * scale.z
 			var y: float = _roof_y_at(base, x, z, top, scale)
 			if is_nan(y):
 				continue
-			var p: Dictionary = {"x": x, "z": z, "y": y}
+			var p: Dictionary = { "x": x, "z": z, "y": y }
 			pts.append(p)
 			if lo.is_empty() or y < float(lo["y"]):
 				lo = p
@@ -726,12 +897,12 @@ func _roof_walk(f: Dictionary, frames: int = ROOF_WALK_FRAMES) -> Dictionary:
 	var lo: Dictionary = field["low"] as Dictionary
 	var hi: Dictionary = field["high"] as Dictionary
 	if lo.is_empty() or hi.is_empty():
-		return {"ok": false, "ascent": 0.0, "reason": "no collision surface"}
+		return { "ok": false, "ascent": 0.0, "reason": "no collision surface" }
 	var dx: float = float(hi["x"]) - float(lo["x"])
 	var dz: float = float(hi["z"]) - float(lo["z"])
 	var dir: Vector3 = Vector3(dx, 0.0, dz)
 	if dir.length() < 0.05:
-		return {"ok": false, "ascent": 0.0, "reason": "degenerate uphill direction"}
+		return { "ok": false, "ascent": 0.0, "reason": "degenerate uphill direction" }
 	dir = dir.normalized()
 	var start: Vector3 = Vector3(float(lo["x"]), float(lo["y"]) + 0.05, float(lo["z"]))
 	# Back off the eave edge so the capsule starts on the shell, not in the air.
@@ -766,13 +937,20 @@ func _roof_walk(f: Dictionary, frames: int = ROOF_WALK_FRAMES) -> Dictionary:
 ## ~51.8 deg and ~74.0 deg), not the authored plane of one hull.
 func _check_roof_routes() -> void:
 	for rec: Dictionary in [
-		{"path": ROOF_SHALLOW, "label": "shallow", "walkable": true},
-		{"path": ROOF_STEEP, "label": "steep", "walkable": false},
+		{ "path": ROOF_SHALLOW, "label": "shallow", "walkable": true },
+		{ "path": ROOF_STEEP, "label": "steep", "walkable": false },
 	]:
 		var base: Vector3 = _next_base()
 		var f: Dictionary = _make_roof(str(rec["path"]), Vector3.ONE, base)
 		if f.is_empty():
-			_check(false, "", "%s roof %s did not load a mesh+hull" % [str(rec["label"]), str(rec["path"]).get_file()])
+			_check(
+				false,
+				"",
+				"%s roof %s did not load a mesh+hull" % [
+					str(rec["label"]),
+					str(rec["path"]).get_file(),
+				],
+			)
 			continue
 		var field: Dictionary = _roof_field(f)
 		var aabb: AABB = field["aabb"] as AABB
@@ -791,19 +969,53 @@ func _check_roof_routes() -> void:
 		if bool(rec["walkable"]):
 			var ok: bool = ascent >= ROOF_MIN_WALKABLE_ASCENT_M and is_zero_approx(step) and not mantled
 			_check(ok,
-				"%s roof %.1f deg: walked up %.2f m in %d frames, no step-up (%.3f m), no mantle, grounded=%s" % [str(rec["label"]), pitch, ascent, ROOF_WALK_FRAMES, step, str(end_floor)],
-				"%s roof %.1f deg FAILED: ascent %.2f m (< %.1f), step-up %.3f m, mantle=%s, grounded=%s" % [str(rec["label"]), pitch, ascent, ROOF_MIN_WALKABLE_ASCENT_M, step, str(mantled), str(end_floor)])
+				"%s roof %.1f deg: walked up %.2f m in %d frames, no step-up (%.3f m), no mantle, grounded=%s" % [
+					str(rec["label"]),
+					pitch,
+					ascent,
+					ROOF_WALK_FRAMES,
+					step,
+					str(end_floor),
+				],
+				"%s roof %.1f deg FAILED: ascent %.2f m (< %.1f), step-up %.3f m, mantle=%s, grounded=%s" % [
+					str(rec["label"]),
+					pitch,
+					ascent,
+					ROOF_MIN_WALKABLE_ASCENT_M,
+					step,
+					str(mantled),
+					str(end_floor),
+				])
 		else:
 			var ok2: bool = ascent < ROOF_MAX_REFUSED_ASCENT_M and not mantled
 			_check(ok2,
-				"%s roof %.1f deg: refused (ascent %.2f m in %d frames, no mantle, slope above the authored 60 deg walkable angle)" % [str(rec["label"]), pitch, ascent, ROOF_WALK_FRAMES],
-				"%s roof %.1f deg FAILED: ascent %.2f m (>= %.2f), mantle=%s" % [str(rec["label"]), pitch, ascent, ROOF_MAX_REFUSED_ASCENT_M, str(mantled)])
+				"%s roof %.1f deg: refused (ascent %.2f m in %d frames, no mantle, slope above the authored 60 deg walkable angle)" % [
+					str(rec["label"]),
+					pitch,
+					ascent,
+					ROOF_WALK_FRAMES,
+				],
+				"%s roof %.1f deg FAILED: ascent %.2f m (>= %.2f), mantle=%s" % [
+					str(rec["label"]),
+					pitch,
+					ascent,
+					ROOF_MAX_REFUSED_ASCENT_M,
+					str(mantled),
+				])
 		# The collider must reproduce the authored pitch, not the AABB plateau.
 		var apex: float = float(field["apex"])
 		var top: float = float(f["top"])
 		_check(apex <= top + 0.02 and apex >= top - maxf(0.6, aabb.size.y * 0.35),
-			"%s roof hull apex %.2f m sits under the authored AABB top %.2f m (measured surface, not a box)" % [str(rec["label"]), apex, top],
-			"%s roof hull apex %.2f m vs AABB top %.2f m (plateau or missing hull)" % [str(rec["label"]), apex, top])
+			"%s roof hull apex %.2f m sits under the authored AABB top %.2f m (measured surface, not a box)" % [
+				str(rec["label"]),
+				apex,
+				top,
+			],
+			"%s roof hull apex %.2f m vs AABB top %.2f m (plateau or missing hull)" % [
+				str(rec["label"]),
+				apex,
+				top,
+			])
 		await _free_node(f["rig"] as Node)
 
 
@@ -815,7 +1027,10 @@ func _roof_field_pitch(field: Dictionary) -> float:
 		for j: int in range(i + 1, pts.size()):
 			var a: Dictionary = pts[i] as Dictionary
 			var b: Dictionary = pts[j] as Dictionary
-			var run: float = Vector2(float(b["x"]) - float(a["x"]), float(b["z"]) - float(a["z"])).length()
+			var run: float = Vector2(
+				float(b["x"]) - float(a["x"]),
+				float(b["z"]) - float(a["z"]),
+			).length()
 			if run < 0.25:
 				continue
 			var rise: float = absf(float(b["y"]) - float(a["y"]))
@@ -844,14 +1059,25 @@ func _check_roof_end_shells() -> void:
 		var eave: float = float(field["eave"])
 		var gap: float = top - eave
 		_check(gap >= ROOF_END_EAVE_MIN_GAP_M,
-			"End shell %s: eave band %.2f m below the AABB top (%.1f m min, no floating plateau)" % [path.get_file(), gap, ROOF_END_EAVE_MIN_GAP_M],
-			"End shell %s: eave band only %.2f m below the AABB top (%.1f m min) - plateau" % [path.get_file(), gap, ROOF_END_EAVE_MIN_GAP_M])
+			"End shell %s: eave band %.2f m below the AABB top (%.1f m min, no floating plateau)" % [
+				path.get_file(),
+				gap,
+				ROOF_END_EAVE_MIN_GAP_M,
+			],
+			"End shell %s: eave band only %.2f m below the AABB top (%.1f m min) - plateau" % [
+				path.get_file(),
+				gap,
+				ROOF_END_EAVE_MIN_GAP_M,
+			])
 		# Drop a body on the eave band and confirm it falls onto the shell instead
 		# of being caught by a floating plateau. A gable face is steeper than the
 		# authored 60 deg walkable angle, so the body slides: only the height it
 		# reaches matters here, not a resting pose.
 		var lo: Dictionary = field["low"] as Dictionary
-		var thief: CharacterBody3D = await _spawn_thief(f["rig"] as Node3D, Vector3(float(lo["x"]), top + 1.5, float(lo["z"])))
+		var thief: CharacterBody3D = await _spawn_thief(
+			f["rig"] as Node3D,
+			Vector3(float(lo["x"]), top + 1.5, float(lo["z"])),
+		)
 		# A gable face is steeper than the authored 60 deg walkable angle, so the
 		# body falls and slides off the shell: what matters is that nothing holds
 		# it at the AABB top the old box floated.
@@ -859,8 +1085,16 @@ func _check_roof_end_shells() -> void:
 			await physics_frame
 		var end_y: float = thief.global_position.y - base.y
 		_check(end_y < top - ROOF_END_EAVE_MIN_GAP_M,
-			"End shell %s: body dropped at the eave fell/slid to %.2f m, below the %.2f m AABB top the box used to float" % [path.get_file(), end_y, top],
-			"End shell %s: body stayed at %.2f m (AABB top %.2f) - landing on a plateau" % [path.get_file(), end_y, top])
+			"End shell %s: body dropped at the eave fell/slid to %.2f m, below the %.2f m AABB top the box used to float" % [
+				path.get_file(),
+				end_y,
+				top,
+			],
+			"End shell %s: body stayed at %.2f m (AABB top %.2f) - landing on a plateau" % [
+				path.get_file(),
+				end_y,
+				top,
+			])
 		thief.queue_free()
 		await physics_frame
 		await _free_node(f["rig"] as Node)
@@ -890,8 +1124,14 @@ func _check_roof_hip_and_scale() -> void:
 				continue
 			lowest_quarter = minf(lowest_quarter, qy)
 	_check(quarter_ok and lowest_quarter < apex - 1.0,
-		"hip roof: four faces fall %.2f m below the %.2f m ridge (no plateau across the hip)" % [apex - lowest_quarter, apex],
-		"hip roof: quarter faces only %.2f m below the ridge (%.2f m) - flat or missing faces" % [apex - lowest_quarter, apex])
+		"hip roof: four faces fall %.2f m below the %.2f m ridge (no plateau across the hip)" % [
+			apex - lowest_quarter,
+			apex,
+		],
+		"hip roof: quarter faces only %.2f m below the ridge (%.2f m) - flat or missing faces" % [
+			apex - lowest_quarter,
+			apex,
+		])
 	# The unit-scale union's own measured pitch is the reference for the scaled
 	# instance below. It is NOT the authored 45.2 deg of one hip face: this
 	# metric reports the steepest sampled pair across the whole union (W10-A
@@ -916,19 +1156,34 @@ func _check_roof_hip_and_scale() -> void:
 	# 1/0.8 in the run direction: the same union with the z footprint shrunk.
 	var expect_pitch: float = rad_to_deg(atan2(tan(deg_to_rad(unit_pitch)), 0.8))
 	_check(absf(spitch - expect_pitch) <= 2.5,
-		"non-uniform POI roof: measured %.1f deg == atan(tan(%.1f deg unit union pitch)/0.8) %.1f deg (collider follows the instance scale)" % [spitch, unit_pitch, expect_pitch],
-		"non-uniform POI roof: measured %.1f deg vs the unit union pitch %.1f deg scaled by 1/0.8 (expected %.1f deg)" % [spitch, unit_pitch, expect_pitch])
+		"non-uniform POI roof: measured %.1f deg == atan(tan(%.1f deg unit union pitch)/0.8) %.1f deg (collider follows the instance scale)" % [
+			spitch,
+			unit_pitch,
+			expect_pitch,
+		],
+		"non-uniform POI roof: measured %.1f deg vs the unit union pitch %.1f deg scaled by 1/0.8 (expected %.1f deg)" % [
+			spitch,
+			unit_pitch,
+			expect_pitch,
+		])
 	var swalk: Dictionary = await _roof_walk(sf)
 	_check(float(swalk.get("ascent", 0.0)) >= ROOF_MIN_WALKABLE_ASCENT_M and not bool(swalk.get("mantle", false)),
-		"non-uniform POI roof %.1f deg: still walkable (ascent %.2f m), no mantle" % [spitch, float(swalk.get("ascent", 0.0))],
-		"non-uniform POI roof %.1f deg: ascent %.2f m, mantle=%s" % [spitch, float(swalk.get("ascent", 0.0)), str(swalk.get("mantle"))])
+		"non-uniform POI roof %.1f deg: still walkable (ascent %.2f m), no mantle" % [
+			spitch,
+			float(swalk.get("ascent", 0.0)),
+		],
+		"non-uniform POI roof %.1f deg: ascent %.2f m, mantle=%s" % [
+			spitch,
+			float(swalk.get("ascent", 0.0)),
+			str(swalk.get("mantle")),
+		])
 	await _free_node(sf["rig"] as Node)
 
 
 # ---------------------------------------------------------------- helpers
 func _next_base() -> Vector3:
 	_fixture_index += 1
-	return Vector3(30000.0 + 300.0 * float(_fixture_index), 0.0, 30000.0)
+	return Vector3(30_000.0 + 300.0 * float(_fixture_index), 0.0, 30_000.0)
 
 
 func _spawn_thief(parent: Node3D, local_pos: Vector3) -> CharacterBody3D:

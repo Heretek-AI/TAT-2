@@ -2,27 +2,60 @@ extends Node3D
 ## Authored wall power supply / light switch (BP_PowerSupply_Wall_C,
 ## BP_PowerSupply_LightSwitch_C).
 ##
-## _state.bIsOn and the family metric decide the initial state; the authored
-## _configTimeUntilAutoReset (10/30 s on the wall supplies) arms the reset only
-## while the supply is off. Interact is the [F] toggle; the scripted breakable
-## health is 20 (the cooked breakable component is not in the runtime export,
-## so this is a documented runtime-only value). Detectors linked to this supply
-## receive set_power_source() and gate themselves on the powered signal.
+## Initial state resolution (fail-closed, 06-63 flatten fix): per-instance
+## `_state.bIsOn` bool wins; a null/non-bool starts_on falls through; then
+## the family `metric` starts_on bool; then the authored family
+## `_state_default.bIsOn` (wall true / switch false, emitted by the
+## producer from the CDO states). Nothing authored => OFF + one fail-loud
+## warning. Null is never flattened to false silently via bool(null), and
+## no family==power_wall invention remains.
+##
+## 06-133: switched vs powered are distinct (TAT.hpp ATATPowerSource
+## IsSwitchedOn()/IsPowered()). `switched_on` is the toggle state;
+## `_is_on` remains the EFFECTIVE powered value (switched_on and not
+## broken) so existing `powered`-signal listeners and is_powered()
+## callers keep one semantics. Wall supplies are interactable while
+## broken (`_interactableWhenBroken=true`): interact() toggles the
+## switch even when broken; powered stays false while broken.
+## _parentPowerSource chain: no parent setter exists and device_layer
+## never wires a supply-to-supply parent (grep: no set_power_source call
+## targets a power family), so parent-powered is UNVERIFIED and not
+## invented; powered = switched_on and not broken.
+##
+## Breakable health (06-132): wall max 50.0 authored (BP_PowerSupply_Wall
+## BreakableComponent _maxHealth.Value=50.0); switch keeps the runtime-only
+## 20.0 (no switch _maxHealth in the producer output; base _health=20.0 is
+## initial, not max — BP_BreakableComponent_Base). A metric
+## max_health/breakable override wins when the producer emits one.
+##
+## The authored _configTimeUntilAutoReset (10/30 s on wall supplies) arms
+## the reset only while the supply is off. 06-134: native
+## _shouldAutoReset default is TERMINAL-UNVERIFIED (CDO serializes
+## neither field); the current arming logic is kept unchanged and labelled
+## below. 06-136: no repair duration source is authored in the dumps, so
+## no repair interact is invented; unbreak remains the auto-reset tick.
 
 signal powered(on: bool)
 signal power_state_changed(on: bool)
 
+## Runtime-only switch health (see header; wall family overrides to 50).
 const DEFAULT_HEALTH: float = 20.0
+## Authored wall-supply breakable max (BP_PowerSupply_Wall _maxHealth=50).
+const WALL_HEALTH: float = 50.0
 
 var device_id: String = ""
 var family: String = "power_wall"
 var params: Dictionary = {}
-var starts_on: bool = true
+## Fail-closed default; configure() raises it only from an authored bool.
+var starts_on: bool = false
 var auto_reset_seconds: float = 0.0
 var health: float = DEFAULT_HEALTH
 var max_health: float = DEFAULT_HEALTH
-
-var _is_on: bool = true
+## 06-133: the switch position. `_is_on` below is the EFFECTIVE powered
+## value (switched_on and not broken) and stays the field listeners read
+## through is_powered() / the `powered` signal.
+var switched_on: bool = false
+var _is_on: bool = false
 var _reset_timer: float = 0.0
 var broken: bool = false
 var toggles: int = 0
@@ -36,18 +69,51 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	params = params_v as Dictionary if params_v is Dictionary else {}
 	var defaults: Dictionary = family_defaults.get(family, {}) as Dictionary
 	var metric: Dictionary = defaults.get("metric", {}) as Dictionary
+	# Fail-closed starts_on resolution (see header): _state.bIsOn bool wins;
+	# a null/non-bool starts_on falls through (never bool(null)-flattened);
+	# then metric bool; then authored family _state_default.bIsOn.
 	var state_v: Variant = params.get("_state", null)
-	if state_v is Dictionary and (state_v as Dictionary).has("bIsOn"):
+	var state_default_v: Variant = defaults.get("_state_default", null)
+	var state_default_b: Variant = null
+	if state_default_v is Dictionary:
+		state_default_b = (state_default_v as Dictionary).get("bIsOn", null)
+	if state_v is Dictionary and (state_v as Dictionary).get("bIsOn") is bool:
 		starts_on = bool((state_v as Dictionary).get("bIsOn"))
-	elif params.has("starts_on"):
+	elif params.get("starts_on") is bool:
 		starts_on = bool(params.get("starts_on"))
+	elif metric.get("starts_on") is bool:
+		starts_on = bool(metric.get("starts_on"))
+	elif state_default_b is bool:
+		starts_on = bool(state_default_b)
 	else:
-		starts_on = bool(metric.get("starts_on", family == "power_wall"))
+		starts_on = false
+		push_warning(
+			"[power_source] %s (%s): no authored starts_on (_state.bIsOn/starts_on/metric/_state_default all null or absent); fail-closed OFF"
+			% [family, device_id])
+	switched_on = starts_on
 	_is_on = starts_on
+	# 06-132: per-family breakable max. Metric override wins when emitted;
+	# wall family reads the authored _maxHealth=50, others keep the
+	# runtime-only switch default (labelled in the header).
+	var health_v: Variant = metric.get("max_health", metric.get("breakable", null))
+	if health_v is Dictionary:
+		health_v = (health_v as Dictionary).get("max_health", null)
+	if health_v is float or health_v is int:
+		max_health = float(health_v)
+	elif family == "power_wall":
+		max_health = WALL_HEALTH
+	else:
+		max_health = DEFAULT_HEALTH
+	health = max_health
 	auto_reset_seconds = _resolve_auto_reset(metric)
 	_build()
 
 
+## 06-134 (TERMINAL UNVERIFIED): _shouldAutoReset native default is not in
+## the CDO dumps; `_configTimeUntilAutoReset` alone arms the reset today
+## (wall _10 gets 10 s). Behaviour kept unchanged until the native default
+## is dumped; `_shouldAutoReset=true` without a config time still picks
+## the first positive producer option.
 func _resolve_auto_reset(metric: Dictionary) -> float:
 	if params.has("_shouldAutoReset") and not bool(params.get("_shouldAutoReset")):
 		return 0.0
@@ -78,20 +144,26 @@ func _build() -> void:
 	_built = true
 
 
+## Effective powered state (06-133): switched on and not broken. The
+## _parentPowerSource chain is UNVERIFIED (no parent wiring exists); the
+## parent term is not invented.
 func is_powered() -> bool:
 	return _is_on
 
 
+## Set the switch position. Effective powered = on and not broken; the
+## `powered`/`power_state_changed` signals emit only when the EFFECTIVE
+## value changes, so broken-supply toggles stay silent until unbroken.
 func set_power_state(on: bool, notify: bool = true) -> void:
-	if _is_on == on:
-		if not on and auto_reset_seconds > 0.0:
-			_reset_timer = auto_reset_seconds
-		return
-	_is_on = on
-	if on:
-		_reset_timer = 0.0
-	elif auto_reset_seconds > 0.0:
+	switched_on = on
+	var effective: bool = on and not broken
+	if not on and auto_reset_seconds > 0.0:
 		_reset_timer = auto_reset_seconds
+	elif on:
+		_reset_timer = 0.0
+	if effective == _is_on:
+		return
+	_is_on = effective
 	if notify:
 		powered.emit(_is_on)
 		power_state_changed.emit(_is_on)
@@ -99,20 +171,27 @@ func set_power_state(on: bool, notify: bool = true) -> void:
 
 func toggle() -> void:
 	toggles += 1
-	set_power_state(not _is_on)
+	set_power_state(not switched_on)
 
 
+## 06-133: wall supplies are interactable while broken
+## (_interactableWhenBroken=true) — the toggle flips the switch even when
+## broken; powered stays false until the auto-reset unbreaks the supply.
 func interact(_actor: Node) -> void:
-	if broken:
-		return
 	toggle()
 	if AudioManager != null and AudioManager.has_method("play_cue"):
 		AudioManager.call("play_cue", "ui_click", global_position)
 
 
+## Broken prompts keep the BROKEN suffix but reflect the switch position
+## (06-133), so a broken-but-switched-on supply reads differently from a
+## broken-and-off one.
 func get_interact_prompt() -> String:
 	if broken:
-		return InputGlyphs.prompt("interact", "POWER SUPPLY BROKEN")
+		return InputGlyphs.prompt(
+			"interact",
+			"POWER SUPPLY BROKEN (ON)" if switched_on else "POWER SUPPLY BROKEN (OFF)",
+		)
 	return InputGlyphs.prompt("interact", "POWER OFF" if _is_on else "POWER ON")
 
 
@@ -128,16 +207,32 @@ func take_damage(amount: float, _source: String = "") -> void:
 		if auto_reset_seconds > 0.0:
 			_reset_timer = auto_reset_seconds
 		broken = true
-		set_power_state(false)
+		# Effective powered drops while broken; switched_on is untouched
+		# (06-133), so the auto-reset tick reapplies the switch position.
+		set_power_state(switched_on)
 
 
+## 06-136: no repair interact is invented (no duration source in the
+## dumps); the auto-reset tick is the only unbreak path. Two reset meanings
+## share the timer and must not be conflated (70.5 regression): a BROKEN
+## supply unbreaks onto its switch position (06-133), while a merely
+## switched-OFF supply auto-restores to its authored initial state
+## (`starts_on`). HEAD forced `set_power_state(true)` here; the 06-133
+## split made the off-restore reapply `switched_on=false`, so the
+## effective value never changed and `powered` never re-emitted —
+## explicit-require consumers stayed dark forever (reenabled=117, the
+## null-require set only). The restore target (`starts_on`) follows the
+## authored `_configTimeUntilAutoReset` placements (C_3: `_state.bIsOn=true`,
+## 30 s); the native timer target is TERMINAL-UNVERIFIED per 06-134.
 func tick(delta: float) -> void:
 	if _is_on or _reset_timer <= 0.0:
 		return
 	_reset_timer = maxf(0.0, _reset_timer - delta)
 	if _reset_timer <= 0.0:
+		var was_broken: bool = broken
 		broken = false
-		set_power_state(true)
+		health = max_health
+		set_power_state(switched_on if was_broken else starts_on)
 
 
 func auto_reset_remaining() -> float:

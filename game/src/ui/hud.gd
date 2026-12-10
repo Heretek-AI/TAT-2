@@ -115,6 +115,9 @@ const TOOL_ICON_MAP: Dictionary = {
 	"pickpocket_fairy": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_PickpocketFairy_Wide.png",
 	"vistara_diamond": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_VistaraDiamond_Wide.png",
 	"blackjack": "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Abilities.png",
+	# 05-47: Glamour/disguise id bridge (catalog vs gameplay spelling).
+	"glamour": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_DisguiseMask_Wide.png",
+	"disguise": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_DisguiseMask_Wide.png",
 }
 const ABILITY_BG_MASK_SHADER: String = """
 shader_type canvas_item;
@@ -6596,7 +6599,10 @@ func _settle_run_for_exit() -> Dictionary:
 		return { "applied": false, "banked": 0 }
 	var payout: Dictionary = LootInventoryScript.build_payout(
 		"capture",
-		{ "objectives_complete": false },
+		# Wave-3 integration (Lead07 flag): explicit run id so the HUD abandon
+		# settle and mission_controller _finish_run share ONE match_id — the
+		# fallback claimed_payout_match_id claim can't race a second settler.
+		{ "objectives_complete": false, "match_id": GameState.loot_run_id },
 	)
 	var res: Dictionary = SaveSystem.bank_payout(payout)
 	_payout_applied = true
@@ -6777,12 +6783,17 @@ func _tool_icon_for(tool_id: String) -> Texture2D:
 ## empty third octagon). Unknown ids are kept so a save cannot silently drop a
 ## tool; the icon resolves through TOOL_ICON_MAP.
 func _loadout_tool_ids() -> Array[String]:
+	# 05-48: seed from the per-thief equipped loadout (the wardrobe-written
+	# `equipped_loadout[thief].tools`), not the never-written top-level
+	# `data["tools"]` key that forced a hardcoded Spider seed on every thief.
+	var thief_id: String = str(GameState.thief_id) if GameState != null else "spider"
 	var out: Array[String] = ["zipwire", "smoke_bomb", "", "vistara_diamond"]
-	if SaveSystem != null:
-		var tools_v: Variant = SaveSystem.data.get("tools", null)
+	if SaveSystem != null and SaveSystem.has_method("get_loadout"):
+		var lo: Dictionary = SaveSystem.get_loadout(thief_id) as Dictionary
+		var tools_v: Variant = lo.get("tools", [])
 		if tools_v is Array:
 			var tools: Array = tools_v as Array
-			for i: int in range(4):
+			for i: int in range(out.size()):
 				out[i] = str(tools[i]).strip_edges() if i < tools.size() else ""
 	return out
 

@@ -73,6 +73,7 @@
       "sight_radius_m",
       "sources",
       "surface_loudness",
+      "surface_loudness_census",
       "state_speeds"
     ],
     "gameplay/health_blocks.json": [

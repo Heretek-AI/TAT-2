@@ -10,19 +10,28 @@ extends Node3D
 ##   PlayFairyChase loop while chasing.
 ## The fairy is a PERSISTENT follow actor: it chases the mark, steals
 ## key/loot from the mark's INVENTORY (not nearest world loot in an
-## invented 10 m radius), and can toggle interactables at distance.
+## invented 10 m radius). The 05-41 toggleable-by-fairy verb is wired
+## in _arrive() as a guarded seam (fires only when the mark or an
+## ancestor sets `toggleable_by_fairy` meta / `_toggleableByFairy`
+## property true; UE ATATPowerSource TAT.hpp:5776, DT_GearMetadata
+## Pickpocket "flip switches at a distance") -- scoped-out note: NO
+## port actor yet sets that flag, so the verb is inert until one does.
 ## Blocked-angle (30 deg: the mark facing the thief) and lifetime expiry
 ## are the authored failure modes. The old port tap-cast an orb to a
 ## snapshot point and looted world loot nearby -- replaced here.
 ##
-## Hold-to-acquire: GA_Pickpocket_AcquireTarget ("[Hold] Acquire Target")
-## arms the cast; the thief releases to deploy. The hold plumbing lives in
-## thief_character (interact hold); this actor only owns flight + steal.
+## Hold-to-acquire contract (05-40): the thief's primary-action path arms
+## the 0.5 s hold and calls deploy() only after the hold completes; this
+## actor owns flight + steal only (it never sees the hold itself).
 const FAIRY_SPEED_M_S: float = 4.5  # 450 cm/s authored
 const FAIRY_LIFE_S: float = 20.0  # authored
 const BLOCK_ANGLE_DEG: float = 30.0  # authored MaximumFacingAngleToBlock
 const DELAYED_START_S: float = 0.2  # authored DelayedStartTime
 const MINOR_LOOT_CHANCE: float = 1.0  # authored roll threshold (%)
+# 05-38: STATE UNVERIFIED / PORT_DECISION pending -- owner undecided
+# (fairy CDO Major 6.0 vs GA_Pickpocket_AcquireTarget Major 3.0 conflict;
+# percent-roll semantics stay as-is, unverified: neither JSON carries a
+# RandFloat/FRand node, only FindRandomItemOfCategory).
 const MAJOR_LOOT_CHANCE: float = 6.0  # authored roll threshold (%)
 
 var mark: Node3D = null
@@ -30,6 +39,10 @@ var thief: Node = null
 var _age_s: float = 0.0
 var _arrived: bool = false
 var _failed: bool = false
+
+# 05-42 PORT_DECISION presentation values (no UE CDO source; mesh-bounds
+# citation absent): target offset UP*1.2, arrive distance 0.35, spawn
+# offset UP*1.3, sphere r=0.09, omni 0.35 / range 3.0. Values kept as-is.
 
 
 func _physics_process(delta: float) -> void:
@@ -109,15 +122,23 @@ func _is_blocked() -> bool:
 
 func _arrive() -> void:
 	_arrived = true
+	# 05-41 toggleable-by-fairy verb (guarded; see header scoped-out note:
+	# no port actor sets the flag yet, so this stays inert for now).
+	var toggle_target: Node = _find_toggleable_by_fairy()
+	if toggle_target != null:
+		if toggle_target.has_method("toggle"):
+			toggle_target.call("toggle")
+		elif toggle_target.has_method("interact") and thief != null:
+			toggle_target.call("interact", thief)
+		queue_free()
+		return
 	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.
 	# Guard inventory shape: guards carry keys in GameState-style dicts or
 	# pickup nodes parented under them; loot items parented to the mark are
 	# the authored steal candidates. Chance rolls use the authored
 	# thresholds (Minor 1.0 / Major 6.0 percent); a failed roll drops the
 	# item on the ground by source (authored failure mode) instead of
-	# vanishing it. Toggleable interactables are NOT part of the arrival
-	# contract here (distance toggle is a separate authored verb on the
-	# tool, not the fairy follow actor).
+	# vanishing it.
 	var stolen: Node3D = _find_mark_inventory_item()
 	if stolen != null:
 		var is_major: bool = bool(stolen.get_meta("is_major_loot", false))
@@ -138,6 +159,18 @@ func _arrive() -> void:
 	queue_free()
 
 
+func _find_toggleable_by_fairy() -> Node:
+	# 05-41: walk mark -> parents; an actor opts in via `toggleable_by_fairy`
+	# meta or an `_toggleableByFairy` property set true (UE
+	# ATATPowerSource._toggleableByFairy:5776). Absent everywhere today.
+	var n: Node = mark
+	while n != null:
+		if bool(n.get_meta("toggleable_by_fairy", false)) or bool(n.get("_toggleableByFairy")):
+			return n
+		n = n.get_parent()
+	return null
+
+
 func _find_mark_inventory_item() -> Node3D:
 	if mark == null:
 		return null
@@ -153,17 +186,9 @@ func _find_mark_inventory_item() -> Node3D:
 
 func _fail(reason: String) -> void:
 	_failed = true
-	# Authored failure stimulus: spotted at the mark (same tag the port has
-	# always used for a blocked fairy; radius is the port's documented
-	# FAIRY_FAIL_RADIUS_M constant on the thief, resolved via the thief).
-	var nb: Node = get_node_or_null("/root/NoiseBus")
-	if nb != null and nb.has_method("emit_noise") and mark != null and is_instance_valid(mark):
-		var radius: float = 5.0
-		if thief != null and is_instance_valid(thief):
-			var fr: Variant = thief.get("FAIRY_FAIL_RADIUS_M")
-			if fr is float or fr is int:
-				radius = float(fr)
-		var src: Node = thief if (thief != null and is_instance_valid(thief)) else self
-		nb.call("emit_noise", mark.global_position, radius, src, "pickpocket_spotted")
+	# 05-39: the invented 5.0 m / FAIRY_FAIL_RADIUS_M NoiseBus emit is
+	# DELETED -- no FailRadius/Noise property exists on the
+	# BP_PickpocketFairy_FollowActor or GA_Pickpocket_AcquireTarget CDOs
+	# (0 hits across all six Pickpocket JSONs). Warning only.
 	push_warning("[pickpocket_fairy] failed (%s); mark alerted" % reason)
 	queue_free()

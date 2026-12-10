@@ -1,4 +1,31 @@
 extends SceneTree
+
+const NiagaraCuller: GDScript = preload("res://src/core/vfx/level_niagara_culler.gd")
+const SpriteMasks: GDScript = preload("res://src/core/vfx/sprite_masks.gd")
+const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd")
+const NPR_SHADER_PATH: String = "res://src/core/tat_npr.gdshader"
+const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
+## Measured live at the Wave 2 base (systems.json: 120 catalogued systems,
+## 17 with a bound soft-mask sprite). Not a tuned constant: the check below
+## re-derives the same count from systems.json + NiagaraLibrary.info().
+## Sprint Wave-3 W5: +2 bound systems (NS_Candelabras_Flame /
+## NS_Candelabras_Flame_Out) bind the measured luminance density atlas via
+## SubUV slicing (SpriteMasks.acceptable_luminance_subuv), NOT the alpha
+## soft-mask band — counted separately in the census check below.
+const EXPECTED_CATALOGUE_SYSTEMS: int = 120
+const EXPECTED_BOUND_SPRITES: int = 20
+const EXPECTED_BOUND_SUBUV: int = 2
+const EXPECTED_ACCEPTABLE_MASKS: int = 6
+const EXPECTED_OPAQUE_MASKS: int = 23
+
+var fails: int = 0
+var checks: int = 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
 ## Wave 2 shader/VFX regression suite (H-H02 VFX, H-H06, H-H07).
 ##
 ## Headless, no GPU and no frame capture: every check is shader-source,
@@ -25,30 +52,13 @@ extends SceneTree
 ## preferred) and stay out of scope here; the header of sprite_masks.gd records
 ## the Wave 4 producer hand-off.
 
-const NiagaraCuller: GDScript = preload("res://src/core/vfx/level_niagara_culler.gd")
-const SpriteMasks: GDScript = preload("res://src/core/vfx/sprite_masks.gd")
-const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd")
-const NPR_SHADER_PATH: String = "res://src/core/tat_npr.gdshader"
-const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
-## Measured live at the Wave 2 base (systems.json: 120 catalogued systems,
-## 17 with a bound soft-mask sprite). Not a tuned constant: the check below
-## re-derives the same count from systems.json + NiagaraLibrary.info().
-## Sprint Wave-3 W5: +2 bound systems (NS_Candelabras_Flame /
-## NS_Candelabras_Flame_Out) bind the measured luminance density atlas via
-## SubUV slicing (SpriteMasks.acceptable_luminance_subuv), NOT the alpha
-## soft-mask band — counted separately in the census check below.
-const EXPECTED_CATALOGUE_SYSTEMS: int = 120
-const EXPECTED_BOUND_SPRITES: int = 20
-const EXPECTED_BOUND_SUBUV: int = 2
-const EXPECTED_ACCEPTABLE_MASKS: int = 6
-const EXPECTED_OPAQUE_MASKS: int = 23
 
-var fails: int = 0
-var checks: int = 0
-
-
-func _init() -> void:
-	call_deferred("_run")
+## Lead-08: bounded nested launch (run_tests.gd `_exec_bounded` shape);
+## exit 124 = TIMEOUT, never an unbounded OS.execute.
+func _exec_bounded(args: PackedStringArray, out: Array, timeout_s: int = 180) -> int:
+	var bounded: PackedStringArray = PackedStringArray([str(timeout_s), OS.get_executable_path()])
+	bounded.append_array(args)
+	return OS.execute("timeout", bounded, out, true)
 
 
 func _check(cond: bool, label: String) -> bool:
@@ -179,7 +189,7 @@ func _test_npr_shader_compiles() -> void:
 		"--path", project_dir,
 		"--script", "res://tests/probe_npr.gd",
 	]
-	var code: int = OS.execute(OS.get_executable_path(), child_args, out, true)
+	var code: int = _exec_bounded(child_args, out, 180)
 	var text: String = "\n".join(PackedStringArray(out))
 	var compile_ok: bool = text.find("SHADER ERROR") < 0 \
 		and text.find("Shader compilation failed") < 0 \

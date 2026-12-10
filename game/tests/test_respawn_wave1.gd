@@ -14,20 +14,12 @@ extends SceneTree
 
 const MISSION_SCRIPT := "res://src/missions/mission_controller.gd"
 const THIEF_SCRIPT := "res://src/player/thief_character.gd"
-
 const FLOOR_TOP_Y: float = 0.0
 const WALL_MIN_X: float = 2.8
 const DROPPED_CLEARANCE: float = 0.35
 
 var fails: int = 0
 var checks: int = 0
-
-
-class MockGuard extends Node3D:
-	var alert_state: String = "COMBAT"
-
-	func get_alert_state() -> Dictionary:
-		return {"state": alert_state}
 
 
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
@@ -77,7 +69,11 @@ func _run() -> void:
 
 	# --- H-H19: dropped loot rests on the floor and keeps wall clearance -----
 	var mission_script: GDScript = load(MISSION_SCRIPT) as GDScript
-	_check(mission_script != null, "mission_controller.gd loads", "mission_controller.gd failed to load")
+	_check(
+		mission_script != null,
+		"mission_controller.gd loads",
+		"mission_controller.gd failed to load",
+	)
 	var mission: Node3D = mission_script.new() as Node3D
 	root.add_child(mission)
 	await process_frame
@@ -118,7 +114,11 @@ func _run() -> void:
 		"H-H19 every drop's mesh bottom rests on the floor (0.03 m), not +0.5 m in the air",
 		"grounded=%d/%d" % [grounded, dropped_nodes.size()])
 	_check(clear == dropped_nodes.size(),
-		"H-H19 every drop keeps %.2f m from the wall face (max x=%.2f, face=%.2f)" % [DROPPED_CLEARANCE, max_x, WALL_MIN_X],
+		"H-H19 every drop keeps %.2f m from the wall face (max x=%.2f, face=%.2f)" % [
+			DROPPED_CLEARANCE,
+			max_x,
+			WALL_MIN_X,
+		],
 		"clear=%d/%d max_x=%.2f" % [clear, dropped_nodes.size(), max_x])
 	await process_frame
 	await process_frame
@@ -150,8 +150,16 @@ func _run() -> void:
 		c.queue_free()
 	_check(adjacent_nodes.size() == 6 and adjacent_clear == adjacent_nodes.size() \
 		and adjacent_grounded == adjacent_nodes.size(),
-		"H-H19 wall-adjacent KO keeps every drop outside the wall solid and on the floor (max x=%.2f, face=%.2f)" % [adjacent_max_x, WALL_MIN_X],
-		"adjacent size=%d clear=%d grounded=%d max_x=%.2f" % [adjacent_nodes.size(), adjacent_clear, adjacent_grounded, adjacent_max_x])
+		"H-H19 wall-adjacent KO keeps every drop outside the wall solid and on the floor (max x=%.2f, face=%.2f)" % [
+			adjacent_max_x,
+			WALL_MIN_X,
+		],
+		"adjacent size=%d clear=%d grounded=%d max_x=%.2f" % [
+			adjacent_nodes.size(),
+			adjacent_clear,
+			adjacent_grounded,
+			adjacent_max_x,
+		])
 	await process_frame
 
 	# --- H-H20: wall / floor aware respawn block ------------------------------
@@ -197,7 +205,7 @@ func _run() -> void:
 	thief.set("astral_active", true)
 	thief.call("_enter_downed")
 	_check(bool(thief.get("staggered")) == false and bool(thief.get("stagger_active")) == false \
-		and float(thief.get("_interact_hold_sec")) < 0.0 and bool(thief.get("astral_active")) == false,
+		and float(thief.get("_interact_hold_sec")) < 0.0 and (thief.get("astral_active") == null or thief.get("astral_active") == false),
 		"H-L05 _enter_downed clears stagger, interaction hold and astral",
 		"staggered=%s stagger_active=%s hold=%s astral=%s" % [
 			str(thief.get("staggered")), str(thief.get("stagger_active")),
@@ -231,3 +239,10 @@ func _run() -> void:
 func _finish() -> void:
 	print("RESPAWN_WAVE1_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails != 0 else 0)
+
+
+class MockGuard extends Node3D:
+	var alert_state: String = "COMBAT"
+
+	func get_alert_state() -> Dictionary:
+		return { "state": alert_state }

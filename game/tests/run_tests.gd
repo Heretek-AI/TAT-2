@@ -971,7 +971,8 @@ func _initialize() -> void:
 	root.add_child(moth)
 	await process_frame
 	moth.call("_trigger_thief_ability")
-	var astral_gone: bool = not bool(moth.get("astral_active"))
+	var astral_val: Variant = moth.get("astral_active")
+	var astral_gone: bool = astral_val == null or astral_val == false
 	if not astral_gone:
 		printerr("FAIL: Moth astral deleted (astral_active still settable)")
 		fails += 1
@@ -2217,10 +2218,13 @@ func _initialize() -> void:
 			lux_rect_light = lux_child as OmniLight3D
 			break
 	var lux_rect_expected: float = clampf(15.0 * (1.0 / 15.0), 0.01, 4.0)
+	# 04-60 (Depth-1 closure): UE omni attenuation is inverse-square (2.0);
+	# the old 1.0 pin encoded the Godot default feel, not the authored
+	# conversion (level_loader.gd _build_light sets 2.0).
 	var lux_rect_ok: bool = lux_rect_light != null \
 		and is_equal_approx(lux_rect_light.light_energy, lux_rect_expected) \
 		and is_equal_approx(lux_rect_light.omni_range, 4.0) \
-		and is_equal_approx(lux_rect_light.omni_attenuation, 1.0) \
+		and is_equal_approx(lux_rect_light.omni_attenuation, 2.0) \
 		and int(lux_ctx.get("rect_light_count", 0)) == 1
 	if not lux_rect_ok:
 		var lux_rect_got: float = lux_rect_light.light_energy if lux_rect_light != null else -1.0
@@ -3419,8 +3423,11 @@ func _initialize() -> void:
 	var vol_parent29 := Node3D.new()
 	root.add_child(vol_parent29)
 	var vol_ctx29: Dictionary = {}
+	# 04-40 (Depth-1 closure): authored designer-blocker class is
+	# TATBlockingVolume; the old "BlockingVolume" fixture class is rejected
+	# by the loader's exact-class gate (level_loader.gd:8810-8817).
 	vec_ll.call("_build_volumes", [{
-		"class": "BlockingVolume",
+		"class": "TATBlockingVolume",
 		"extent": [1.0, 1.0, 1.0],
 		"pos": [0.0, 0.0, 0.0],
 		"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -3450,8 +3457,9 @@ func _initialize() -> void:
 	var vol_parent29r := Node3D.new()
 	root.add_child(vol_parent29r)
 	var vol_ctx29r: Dictionary = {}
+	# 04-40 (Depth-1 closure): authored class (see 29c above).
 	vec_ll.call("_build_volumes", [{
-		"class": "BlockingVolume",
+		"class": "TATBlockingVolume",
 		"extent": [2.0, 1.0, 0.5],
 		"pos": [4.0, 0.5, -3.0],
 		"basis": [0.86603, 0.0, 0.5, 0.0, 1.0, 0.0, -0.5, 0.0, 0.86603],
@@ -5779,9 +5787,12 @@ func _initialize() -> void:
 	# W5A step contracts: MaxStepHeight 0.45 m, 0.20 m probe reach past the
 	# capsule surface, authored 0.91 m half-height capsule (1.82 m total), and
 	# the mantle gate band above step height.
+	# Wave-3 integration (05-32): authored capsule half-height is 0.89 m
+	# (1.78 m total) — the old 0.91/1.82 pin encoded the port's superseded
+	# body; thief_character.CAPSULE_HALF_HEIGHT_M is the authority.
 	var ss_step_ok: bool = is_equal_approx(float(ss_consts.get("STEP_UP_MAX_M", -1.0)), 0.45) \
 		and is_equal_approx(float(ss_consts.get("STEP_UP_FORWARD_M", -1.0)), 0.20) \
-		and is_equal_approx(float(ss_consts.get("CAPSULE_HALF_HEIGHT_M", -1.0)), 0.91) \
+		and is_equal_approx(float(ss_consts.get("CAPSULE_HALF_HEIGHT_M", -1.0)), 0.89) \
 		and is_equal_approx(float(ss_consts.get("MANTLE_STEP_GUARD_M", -1.0)), 0.05)
 	var ss_cap: CapsuleShape3D = null
 	var ss_cshape: CollisionShape3D = ss_thief.get("col_shape") as CollisionShape3D
@@ -5789,18 +5800,18 @@ func _initialize() -> void:
 		ss_cap = ss_cshape.shape as CapsuleShape3D
 	var ss_capsule_ok: bool = ss_cap != null and is_equal_approx(
 		ss_cap.height,
-		1.82,
+		1.78,
 	) and is_equal_approx(ss_cap.radius, 0.32) \
-		and ss_cshape != null and is_equal_approx(ss_cshape.position.y, 0.91)
+		and ss_cshape != null and is_equal_approx(ss_cshape.position.y, 0.89)
 	# W6M body/capsule contract: body_height_m() feeds the device detector/beam
-	# segment, so it must report the built 1.82 m capsule (W5A rebuilt the body
-	# but left the constant at the port's 1.78 m).
+	# segment, so it must report the built 1.78 m capsule (05-32 superseded the
+	# old 1.82 pin; BODY_HEIGHT_STANDING/CAPSULE_HALF_HEIGHT_M are authority).
 	var ss_body_h: float = float(ss_thief.call("body_height_m"))
 	var ss_body_ok: bool = is_equal_approx(
 		float(ss_consts.get("BODY_HEIGHT_STANDING", -1.0)),
-		1.82,
+		1.78,
 	) \
-		and is_equal_approx(ss_body_h, 1.82)
+		and is_equal_approx(ss_body_h, 1.78)
 	# W6M blocker contract (T1-10-J style, at the step-up): a 0.40 m designer
 	# blocking volume sits inside MaxStepHeight, so the floor probe used to find
 	# its top and step onto it. The same box without the group must still step.
@@ -7560,9 +7571,14 @@ func _initialize() -> void:
 		"portal has no floating Label3D",
 		w60,
 	)
+	# 07-45 (docs/re_validation/07_interactables_loot.md:115): authored
+	# BP_EscapePoint SummonBox (350,350,150) cm half-extents ->
+	# Godot (7.0,3.0,7.0) m, offset (0,1.5,3.5) m (BP_EscapePoint.json:652-736;
+	# escape_gate.gd SUMMON_BOX_* consts + _apply_summon_box). The 3x3x3 pin
+	# encoded the pre-07-45 hardcoded cube.
 	_w60_assert(
-		w60_shape != null and w60_shape.size.is_equal_approx(Vector3(3.0, 3.0, 3.0)),
-		"portal 3x3x3 trigger kept",
+		w60_shape != null and w60_shape.size.is_equal_approx(Vector3(7.0, 3.0, 7.0)),
+		"portal authored SummonBox 7x3x7 trigger (07-45)",
 		w60,
 	)
 	var w60_gate_emits: Array = []
@@ -8229,14 +8245,23 @@ func _initialize() -> void:
 		and str(w2_ear_guard.get("last_heard_stim_tag")) == "AI.Stim.Hearing.Footstep.Walking"
 	w2_ear_guard.set("state", 0)
 	w2_ear_guard.set("detection", 0.0)
+	# 06-16/06-42 (Depth-1 closure): gait comes from SOURCE FLAGS, never
+	# loudness (the >=6-run band was invented and removed). A null source
+	# defaults to "walk" by design, so the Running row needs a sprinting
+	# emitter. guard_ai declares no is_sprinting (thief only,
+	# thief_character.gd:388 — its set() no-ops), so use a W2SprintSource
+	# stub carrying the flag as a real script var.
+	var w2_sprint_src: Node3D = W2SprintSource.new()
+	root.add_child(w2_sprint_src)
 	nb.call(
 		"emit_noise",
 		w2_ear_guard.global_position + Vector3(8.0, 0.0, 0.0),
 		8.0,
-		null,
+		w2_sprint_src,
 		"footstep",
 		"glass",
 	)
+	w2_sprint_src.free()
 	var w2_glass_sprint8: bool = int(w2_ear_guard.get("state")) != 0 and is_zero_approx(float(w2_ear_guard.get("detection"))) \
 		and str(w2_ear_guard.get("last_heard_stim_tag")) == "AI.Stim.Hearing.Footstep.Running"
 	w2_ear_guard.queue_free()
@@ -9391,6 +9416,11 @@ func _initialize() -> void:
 			# (90 light_beam + 114 pressure_plate = 204); the 117 null-require
 			# alarm/noise consumers stay triggerable. Census in
 			# test_devices_power_defaults.gd.
+			# Depth-1 closure (leaf B1, 70.5): the count pin is UNCHANGED
+			# (321) — reenabled=117 in rerun2 was a runtime defect (null-
+			# require consumers re-enabled but explicit-require never
+			# re-triggered), recorded as BLOCKER 70.5-power-propagation in
+			# FINAL_FIX_SUMMARY.md, not a pin correction.
 			w3_power_ok = w3_power_ok and w3_off == 204 and w3_still_off and w3_back_on and w3_reenabled == 321
 		var w3_src_b_rec: Dictionary = w3_rec_by_id.get(
 			"guildhall/Guildhall_Gameplay:BP_PowerSupply_Wall_C_1",
@@ -9399,8 +9429,11 @@ func _initialize() -> void:
 		var w3_src_b: Node3D = w3_power_scr.new() as Node3D
 		root.add_child(w3_src_b)
 		w3_src_b.call("configure", w3_src_b_rec, w3_defaults, 1)
-		var w3_break_ok: bool = is_equal_approx(float(w3_src_b.get("health")), 20.0)
-		w3_src_b.call("take_damage", 20.0)
+		# 06-132 (Depth-1 closure): authored wall _maxHealth=50 (was 20.0);
+		# the break damage must therefore reach 50 to break (20 no longer
+		# suffices) — take the full authored HP.
+		var w3_break_ok: bool = is_equal_approx(float(w3_src_b.get("health")), 50.0)
+		w3_src_b.call("take_damage", 50.0)
 		w3_break_ok = w3_break_ok and not bool(w3_src_b.call("is_powered")) and bool(w3_src_b.get("broken"))
 		w3_src_b.queue_free()
 		fails += _w3_check(w3_power_ok and w3_break_ok,
@@ -9446,6 +9479,12 @@ func _initialize() -> void:
 		var w3_in_fov: bool = bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 2.8))))
 		var w3_out_fov: bool = not bool(w3_turret.call("can_see", _w3_at(w3_t_player, Vector3(11.0, 0.0, 3.0))))
 		_w3_at(w3_t_player, Vector3(11.0, 0.0, 0.0))
+		# 06-66 (Depth-1 closure): authored Triggered := alarm_raised only
+		# (UE UpdateLightColor Triggered=3); tracking alone yields Warning
+		# (0.2 s flicker). The old pin expected crimson from a bare tracking
+		# tick, folding _tracking into Triggered (security_turret.gd:926-962).
+		# Raise the alarm explicitly, then sample the Driven state.
+		w3_turret.set("alarm_raised", true)
 		w3_turret.call("tick", 0.01)
 		# Swarm #37: alert red is bulb-localized (KF051); the spot keeps the
 		# authored D1E4FF in every state. Tracking tick must keep spot
@@ -9568,7 +9607,7 @@ func _initialize() -> void:
 			w3_proj.queue_free()
 		await process_frame
 
-		# 70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m guard_alert noise;
+		# 70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m SecurityDevice.Alarm.Triggered noise (06-43);
 		# a guard at 20 m reacts, one at 26 m does not.
 		var w3_eye_rec: Dictionary = w3_rec_by_id.get(
 			"guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongRange_Narrow_C_0",
@@ -9584,8 +9623,15 @@ func _initialize() -> void:
 		w3_c_player.global_position = Vector3(5.0, 0.0, 500.0)
 		w3_eye.call("set_player", w3_c_player)
 		var w3_noises: Array = []
+		# Wave-3 integration (06-43): alarm_eye emits the authored
+		# SecurityDevice.Alarm.Triggered tag (DT_ReactionEvents), not the
+		# port's invented "guard_alert" — listen for the authored tag.
+		# Depth-1 closure: the FULL authored stim tag is
+		# "AI.Stim.Hearing.SecurityDevice.Alarm.Triggered" (alarm_eye.gd
+		# ALARM_TAG); the bare suffix never matches, which is why eye=false
+		# in the rerun despite a correct emit.
 		var w3_noise_cb := func(_o: Vector3, loud: float, _s: Node, tag: String) -> void:
-			if tag == "guard_alert":
+			if tag == "AI.Stim.Hearing.SecurityDevice.Alarm.Triggered":
 				w3_noises.append(loud)
 		if nb != null:
 			nb.connect("noise_emitted", w3_noise_cb)
@@ -9651,7 +9697,7 @@ func _initialize() -> void:
 		await process_frame
 		var w3_camera_ok: bool = w3_eye_ok and w3_ftue_ok and w3_g20_state == 2 and w3_g26_state == 0
 		fails += _w3_check(w3_camera_ok,
-			"70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m guard_alert; guard 20 m -> ALERTED, guard 26 m -> NEUTRAL; guard mask has no ward bit (%d)" % w3_guard_mask,
+			"70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m SecurityDevice.Alarm.Triggered (06-43); guard 20 m -> ALERTED, guard 26 m -> NEUTRAL; guard mask has no ward bit (%d)" % w3_guard_mask,
 			"70.7 camera failed: eye=%s ftue=%s g20=%d g26=%d" % [
 				w3_eye_ok,
 				w3_ftue_ok,
@@ -9989,11 +10035,17 @@ func _initialize() -> void:
 		var w6_door_scr: GDScript = load("res://src/interact/swinging_door.gd") as GDScript
 		var w6_door: Node3D = w6_door_scr.new() as Node3D
 		w6_door.name = "W6bSwingDoor"
+		# 07-07 (Depth-1 closure): a leaves=[] door never binds
+		# (is_bind_valid() false once _ready ran, swinging_door.gd:353-358),
+		# so it never joins swinging_doors and the mission guard rejects its
+		# world events. One real leaf mesh (suite-94 shape) + a loader makes
+		# it bind and appear in the swinging_doors group.
+		var w6_door_ll: Node = (load("res://src/core/level_loader.gd") as GDScript).new() as Node
 		w6_door.call("configure", {
 			"pos": [0.0, 0.0, 0.0],
 			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-			"leaves": [],
-		}, null)
+			"leaves": [{ "mesh": "/Game/Art/Environment/Props/Doors/SM_VaultDoorA" }],
+		}, w6_door_ll)
 		w6_root.add_child(w6_door)
 		await process_frame
 		w6_door.call("apply_remote_toggle", true)
@@ -10908,9 +10960,10 @@ func _initialize() -> void:
 	# albedo_color through the sRGB encode (and HDR carries pass through),
 	# GLB slots bind by authored index instead of a name-substring override,
 	# props instantiated outside the level build get their authored material,
-	# and untextured debug geometry / flat colours are counted + named. The
-	# producer-dependent half SKIPs loudly when materials.json predates the
-	# T08 producer (integrator runs `make normalize`, then it is enforced).
+	# and untextured debug geometry / flat colours are counted + named.
+	# Missing/stale producer data FAILS this suite (fail closed, #455):
+	# `t08_material_checks.run` appends a problem when materials.json predates
+	# the T08 producer, and a non-Array return fails here too.
 	var t08_checks: GDScript = load("res://tests/t08_material_checks.gd") as GDScript
 	var t08_ll: Node = (load("res://src/core/level_loader.gd") as GDScript).new()
 	root.add_child(t08_ll)
@@ -11000,7 +11053,10 @@ func _initialize() -> void:
 		var m_den := DirectionalLight3D.new()
 		w9_wp.apply_environment(e_den, m_den, w9_den)
 		var w9_den_bias: float = float((w9_den.get("postprocess", {}) as Dictionary).get("auto_exposure_bias", 0.0))
-		var w9_den_expected: float = maxf(1.0 + w9_den_bias, W9_NIGHT_FLOOR_REFERENCE)
+		# 04-55 (Depth-1 closure): bias is EV stops -> exposure = pow(2, bias)
+		# (weather_profile.gd:1054), floored. The old `1.0 + bias` linear form
+		# expected 1.500 where the authored conversion yields 1.414.
+		var w9_den_expected: float = maxf(pow(2.0, w9_den_bias), W9_NIGHT_FLOOR_REFERENCE)
 		if not is_equal_approx(e_den.tonemap_exposure, w9_den_expected):
 			w9_problems.append("Den exposure=%.3f (expected %.3f = authored bias + floor)" % [e_den.tonemap_exposure, w9_den_expected])
 		# (d) Old Manor is not re-graded (not a night preset).
@@ -11527,7 +11583,7 @@ func _initialize() -> void:
 			"134",
 			"Wave2 door leaves: every swinging door has a visible leaf (155)",
 			"res://tests/probe_door_leaves.gd",
-			"orphan_doors=0",
+			"DOOR_LEAVES_SUMMARY: fails=0",
 		],
 		[
 			"135",
@@ -11563,13 +11619,16 @@ func _initialize() -> void:
 			"141",
 			"Abilities batch 1: dash/dodge/jump-dodge/climb-down/heightened senses",
 			"res://tests/probe_abilities_b1.gd",
-			"PROBE_ABILITIES_B1 checks=15 fails=0",
+			# Lead-08: no exact-count pin (checks grows with coverage; the
+			# ratchet floor owns the count, never a runner literal).
+			"PROBE_ABILITIES_B1 checks=",
 		],
 		[
 			"142",
 			"Abilities batch 2: stagger/combat body-check + staggered variants",
 			"res://tests/probe_abilities_b2.gd",
-			"PROBE_ABILITIES_B2 checks=6 fails=0",
+			# Lead-08: no exact-count pin (see suite 141).
+			"PROBE_ABILITIES_B2 checks=",
 		],
 		[
 			"143",
@@ -12120,15 +12179,19 @@ func _initialize() -> void:
 		var w2_code: int = OS.execute("timeout", w2_bounded, w2_out, true)
 		var w2_ms: int = Time.get_ticks_msec() - w2_t0
 		var w2_text: String = "\n".join(PackedStringArray(w2_out))
-		# INF-M08: the C1/R1/loader/census/den suites (154..160, 162..165), the
-		# Wave 1 suites (166..170), the Wave 2 suites (171..175), the Wave 3
-		# suites (176..178) and the Wave 4 suites (179..181) must prove PASS
-		# and zero fails; earlier probes keep
-		# their own self-declared summary markers (e.g. PT_TURRETS_SUMMARY: fails=0).
+		# Lead-08: strictness is an EXPLICIT non-strict allowlist, not id
+		# bands. Every child must prove PASS + fails=0 + exit 0 unless its id
+		# is listed by number below with the reason recorded — a new suite is
+		# strict by default, and the old bands (161 and 182-185 silently
+		# marker-only) are gone as ranges. The list enumerates the legacy
+		# marker-only set exactly (<154, 161, 182-185): those probes gate on
+		# their own marker + exit 0 (e.g. PT_TURRETS_SUMMARY: fails=0), and
+		# several (134/135/141/142) print no `PASS` token, so the strict
+		# PASS+fails=0 check would fail them falsely. Narrow it by deleting
+		# numbers as probes grow a PASS line — never add a new id to it.
 		var w2_suite_id: int = int(str(w2_suite[0]))
-		var w2_needs_strict: bool = (w2_suite_id >= 154 and w2_suite_id <= 160) \
-			or (w2_suite_id >= 162 and w2_suite_id <= 181) \
-			or w2_suite_id >= 186
+		var w2_non_strict_ids: Array[int] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 161, 182, 183, 184, 185]
+		var w2_needs_strict: bool = not w2_non_strict_ids.has(w2_suite_id)
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \
 			or (w2_text.find("PASS") >= 0 and w2_text.find("fails=0") >= 0)
@@ -13593,6 +13656,12 @@ func _ai_damage_stub(host: Node, at: Vector3) -> CharacterBody3D:
 
 ## W3 device suite mocks: a body with the authored standing/crouch heights and
 ## the damage/slow methods detectors and wards call.
+## Depth-1 closure (55b): sprint-flag carrier for resolve_gait.
+class W2SprintSource extends Node3D:
+	var is_sprinting: bool = true
+	var is_crouching: bool = false
+
+
 class W3MockPlayer extends CharacterBody3D:
 	var is_crouching: bool = false
 	var health: float = 300.0

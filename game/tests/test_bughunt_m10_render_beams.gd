@@ -214,7 +214,9 @@ func _turret_defaults() -> Dictionary:
 	return { "turret": { "metric": metric } }
 
 
-## #313: turret SearchCone uses the volumetric shader material, idle/alert.
+## #313 (Wave-3 integration, 06-17/06-21 #424): authored turret builds NO
+## volumetric SearchCone — cone mesh/material deleted, _cone/_cone_mat null.
+## The old profile-1/axial/beam_color pins encoded the port's invented shaft.
 func _check_turret_cone() -> void:
 	var scr: GDScript = load(TURRET_PATH) as GDScript
 	_check(scr != null, "#313 turret script loads")
@@ -230,27 +232,9 @@ func _check_turret_cone() -> void:
 		2,
 	)
 	host.add_child(tur)
-	var cone_mat: Variant = tur.get("_cone_mat")
-	_check(cone_mat is ShaderMaterial, "#313 SearchCone material is a ShaderMaterial")
-	if cone_mat is ShaderMaterial:
-		var sm := cone_mat as ShaderMaterial
-		_check(int(sm.get_shader_parameter("beam_profile")) == 1,
-			"#313 SearchCone uses volumetric profile 1")
-		_check(int(sm.get_shader_parameter("axial_axis")) == 1,
-			"#313 SearchCone axial axis is cylinder local Y")
-		var idle: Color = sm.get_shader_parameter("beam_color") as Color
-		_check(idle.is_equal_approx(Color(1.0, 0.96, 0.84, 0.20)),
-			"#313 SearchCone idle beam_color kept (alpha 0.20)")
-		tur.set("_alarm_hold", 2.0)
-		tur.call("_update_light_state")
-		var alert: Color = sm.get_shader_parameter("beam_color") as Color
-		# Swarm #37: cone beam_color no longer floods crimson in alert
-		# (KF051 red is bulb-localized); idle tint kept in every state.
-		_check(alert.is_equal_approx(Color(1.0, 0.96, 0.84, 0.20)),
-			"#313 SearchCone alert beam_color kept warm-white (alpha 0.20)")
-	var cone: MeshInstance3D = tur.get_node_or_null("SearchCone") as MeshInstance3D
-	_check(cone != null and cone.mesh is CylinderMesh
-		and (cone.mesh as CylinderMesh).material == cone_mat,
-		"#313 SearchCone mesh carries the volumetric material")
+	_check(tur.get("_cone_mat") == null and tur.get("_cone") == null,
+		"#313 SearchCone material absent (authored turret has no shaft, #424)")
+	_check(tur.get_node_or_null("SearchCone") == null,
+		"#313 SearchCone node absent (06-17)")
 	tur.queue_free()
 	host.queue_free()

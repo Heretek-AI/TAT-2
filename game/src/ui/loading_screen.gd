@@ -2,13 +2,16 @@ extends CanvasLayer
 ## Full-art Loading Screen overlay matching UE5 parity (T_loadingScreen_1.png):
 ## Full-brightness illustrated Kilcairn cityscape, centered animated teal-white
 ## ring spinner + LOADING..., and bottom-center gold THICK AS THIEVES logo.
-## Preserves start_loading / set_progress / finish_loading API and internal _bar.
+## Preserves start_loading / set_progress / finish_loading API; progress is a
+## plain value cache (the authored BPUI_LoadingScreen has no bar widget).
 
 const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-# T_loadingScreen_2 is the authored 16:9 KF12 splash (6400x3600, bright
-# purple, bottom logo). T_loadingScreen_1 is a 2:1 dark variant whose centred
-# logo collided with the loading spinner.
+# T_loadingScreen_2 is the authored 16:9 loading splash (bright purple,
+# bottom logo); loading proof frame:
+# docs/reference/clip_20261203_steam_full/clean/KF032_03m35s_loading2.jpg
+# (steam_full numbering; KF012 is the ledger journal). T_loadingScreen_1 is a
+# 2:1 dark variant whose centred logo collided with the loading spinner.
 const LOADING_ART_PRIMARY: String = "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_2.png"
 const LOADING_ART_ALT: String = "res://assets/ue/Raw/Art/UI/Shell/SplashScreen/T_loadingScreen_1.png"
 const SPINNER_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/Icons/T_Spinner_Full.png"
@@ -25,7 +28,7 @@ const SPINNER_AUTHORED_SIZE: float = 2048.0
 const SPINNER_CELL_AUTHORED_PX: float = 256.0
 const SPINNER_SHADER_CODE: String = """
 shader_type canvas_item;
-uniform vec4 tint_color : source_color = vec4(0.70, 0.92, 0.96, 1.0);
+uniform vec4 tint_color : source_color = vec4(0.672, 0.930, 0.991, 0.96);
 void fragment() {
 	vec4 src = texture(TEXTURE, UV);
 	float lum = max(max(src.r, src.g), src.b);
@@ -36,10 +39,13 @@ void fragment() {
 var _backdrop: ColorRect
 var _splash_rect: TextureRect
 var _title_lbl: Label
-var _subtitle_lbl: Label
-var _bar: ProgressBar
-var _status_lbl: Label
 var _root: Control
+## Value cache for the set_progress API (0..100). The authored
+## BPUI_LoadingScreen VerticalBox_0 (SizeBox spinner + TextBlock_88) has no
+## ProgressBar, subtitle, or status widget, so the dead widgets are gone and
+## only the numeric contract survives for callers/QA readers.
+var _progress_value: float = 5.0
+var _status_text: String = ""
 var _spinner_rect: TextureRect
 var _spinner_atlas: AtlasTexture
 ## Loaded-texture cell pitch (M3 #5); see SPINNER_CELL_AUTHORED_PX.
@@ -92,15 +98,31 @@ func _exit_tree() -> void:
 ## mission scene themselves and finish on its `mission_ready` — the same
 ## signal boundary mission_controller uses for its own instance. The poll
 ## is frame-bounded internally (get_tree() is null once freed) and stops
-## once connected; finish_loading() is idempotent-safe (queue_free deferred,
-## bar re-set is harmless).
+## once connected (bounded scene-name/cap finish as backstop, see below);
+## finish_loading() is idempotent-safe (queue_free deferred,
+## cache re-set is harmless).
 var _watching_for_mission: bool = false
+## Bounded-finish counters (02-28 / audit row 19,40). The signal path alone
+## leaks when mission_ready fired before we connected: the signal branch
+## therefore keeps polling as backstop (the 02-28 race is a signal emitted
+## between the scene swap and the next poll frame; no connect can ever
+## receive it, so the scene-name exit below is the only finish). Two escape hatches: (a) the
+## incoming
+## mission scene persists by path "res://scenes/mission.tscn" for >120 poll
+## frames — it already passed its ready boundary, so finish by scene name;
+## (b) a hard 3600-frame cap (~60s at 60fps) so a mission that never becomes
+## current_scene cannot strand the overlay. Both route through the same
+## finish_loading() (hide + queue_free), never a second hide path.
+var _poll_frames: int = 0
+var _mission_scene_frames: int = 0
 
 
 func _watch_for_mission_ready() -> void:
 	if _watching_for_mission:
 		return
 	_watching_for_mission = true
+	_poll_frames = 0
+	_mission_scene_frames = 0
 	_poll_for_mission_ready()
 
 
@@ -117,19 +139,37 @@ func _poll_for_mission_ready() -> void:
 	# watch at tree entry (see _ready hook); return now.
 	if not is_inside_tree():
 		return
+	if not _watching_for_mission:
+		return
+	_poll_frames += 1
 	var mission: Node = get_tree().current_scene
+	# Bounded finish first (02-28): counted whether or not the current scene
+	# carries mission_ready, so a signal emitted before we connected (which
+	# no connect can ever receive) is still covered by the scene-name exit.
+	# The probe stand-in has an empty scene_file_path plus a real signal, so
+	# its counter never moves and it finishes via the signal path below.
+	if mission != null and mission.scene_file_path == "res://scenes/mission.tscn":
+		_mission_scene_frames += 1
+	else:
+		_mission_scene_frames = 0
+	if _mission_scene_frames > 120 or _poll_frames > 3600:
+		_watching_for_mission = false
+		finish_loading()
+		return
 	if mission != null and mission.has_signal("mission_ready"):
 		var cb: Callable = Callable(self, "_on_mission_ready")
 		if not mission.is_connected("mission_ready", cb):
 			mission.connect("mission_ready", cb)
-		_watching_for_mission = false
-		return
+		# Keep polling as the backstop: if mission_ready already fired, the
+		# scene-name counter above finishes us; if it fires later, the
+		# signal finishes us immediately (_on_mission_ready clears the watch).
 	await get_tree().process_frame
-	if is_instance_valid(self):
+	if is_instance_valid(self) and _watching_for_mission:
 		_poll_for_mission_ready()
 
 
 func _on_mission_ready(_map_id: String, _stats: Dictionary) -> void:
+	_watching_for_mission = false
 	finish_loading()
 
 
@@ -161,8 +201,8 @@ func _build_ui() -> void:
 		_splash_rect.visible = false
 	_root.add_child(_splash_rect)
 
-	var serif: Font = ThemeScript.font_serif()
-	var sans: Font = ThemeScript.font_sans()
+	# Authored TextBlock_88 face: CF_Balthazar Regular (ThemeScript.font_display).
+	var display: Font = ThemeScript.font_display()
 
 	# Center spinner + LOADING... matching UE5 reference screenshot.
 	var center: CenterContainer = CenterContainer.new()
@@ -183,9 +223,11 @@ func _build_ui() -> void:
 
 	_spinner_rect = TextureRect.new()
 	_spinner_rect.name = "LoadingSpinner"
-	_spinner_rect.custom_minimum_size = Vector2(56, 56)
-	_spinner_rect.size = Vector2(56, 56)
-	_spinner_rect.pivot_offset = Vector2(28, 28)
+	# Authored SizeBox_0 is 240x240 (BPUI_LoadingScreen.json:343-355);
+	# canvas-scaled 240 * 720/1080 = 160 on the 1280x720 design canvas.
+	_spinner_rect.custom_minimum_size = Vector2(160, 160)
+	_spinner_rect.size = Vector2(160, 160)
+	_spinner_rect.pivot_offset = Vector2(80, 80)
 	_spinner_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_spinner_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_spinner_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -204,7 +246,7 @@ func _build_ui() -> void:
 		sh.code = SPINNER_SHADER_CODE
 		var sm: ShaderMaterial = ShaderMaterial.new()
 		sm.shader = sh
-		sm.set_shader_parameter("tint_color", Color(0.72, 0.92, 0.96, 0.96))
+		sm.set_shader_parameter("tint_color", Color(0.672, 0.930, 0.991, 0.96))
 		_spinner_rect.material = sm
 	spin_wrap.add_child(_spinner_rect)
 
@@ -212,62 +254,16 @@ func _build_ui() -> void:
 	_title_lbl.name = "LoadingTitle"
 	_title_lbl.text = UIStringsScript.st_upper("ST_GeneralUI", "Loading", "Loading...")
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_lbl.add_theme_font_size_override("font_size", 24)
-	_title_lbl.add_theme_color_override("font_color", Color(0.74, 0.88, 0.96, 0.98))
+	# TextBlock_88 authored: Balthazar 55px -> 37 at the 720p design canvas,
+	# colour 99D8E5, shadow offset (2,3) (BPUI_LoadingScreen.json:404-433).
+	_title_lbl.add_theme_font_size_override("font_size", 37)
+	_title_lbl.add_theme_color_override("font_color", Color(0.60, 0.85, 0.90, 0.98))
 	_title_lbl.add_theme_color_override("font_shadow_color", Color(0.01, 0.02, 0.05, 0.9))
-	_title_lbl.add_theme_constant_override("shadow_offset_x", 1)
-	_title_lbl.add_theme_constant_override("shadow_offset_y", 2)
-	if serif != null:
-		_title_lbl.add_theme_font_override("font", serif)
+	_title_lbl.add_theme_constant_override("shadow_offset_x", 2)
+	_title_lbl.add_theme_constant_override("shadow_offset_y", 3)
+	if display != null:
+		_title_lbl.add_theme_font_override("font", display)
 	vb.add_child(_title_lbl)
-
-	_subtitle_lbl = Label.new()
-	_subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle_lbl.custom_minimum_size = Vector2(460, 0)
-	_subtitle_lbl.add_theme_font_size_override("font_size", 14)
-	_subtitle_lbl.add_theme_color_override("font_color", Color(0.78, 0.86, 0.92, 0.85))
-	_subtitle_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
-	_subtitle_lbl.add_theme_constant_override("shadow_offset_x", 1)
-	_subtitle_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	if sans != null:
-		_subtitle_lbl.add_theme_font_override("font", sans)
-	_subtitle_lbl.visible = false
-	vb.add_child(_subtitle_lbl)
-
-	# #388 (KF032): the authored loading screen is skyline art + spinner +
-	# LOADING... + bottom gold logo -- no progress bar, no % text. The bar
-	# object stays for the set_progress API/value contract but never paints.
-	_bar = ProgressBar.new()
-	_bar.min_value = 0.0
-	_bar.max_value = 100.0
-	_bar.value = 5.0
-	_bar.custom_minimum_size = Vector2(280, 4)
-	_bar.show_percentage = false
-	_bar.visible = false
-	var bar_bg: StyleBoxFlat = StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.02, 0.05, 0.08, 0.85)
-	bar_bg.border_color = ThemeScript.TEAL_BORDER
-	bar_bg.set_border_width_all(1)
-	bar_bg.set_corner_radius_all(2)
-	var bar_fg: StyleBoxFlat = StyleBoxFlat.new()
-	bar_fg.bg_color = ThemeScript.TEAL_ACCENT
-	bar_fg.set_corner_radius_all(2)
-	_bar.add_theme_stylebox_override("background", bar_bg)
-	_bar.add_theme_stylebox_override("fill", bar_fg)
-	vb.add_child(_bar)
-
-	_status_lbl = Label.new()
-	_status_lbl.text = ""
-	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_lbl.add_theme_font_size_override("font_size", 13)
-	_status_lbl.add_theme_color_override("font_color", Color(0.70, 0.84, 0.90, 0.90))
-	_status_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
-	_status_lbl.add_theme_constant_override("shadow_offset_x", 1)
-	_status_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	if sans != null:
-		_status_lbl.add_theme_font_override("font", sans)
-	vb.add_child(_status_lbl)
 
 	# #388 (KF032): bottom-center gold THICK AS THIEVES logo. Offsets (not
 	# .position after a CENTER preset) so placement is parent-size proof.
@@ -293,7 +289,7 @@ func _build_ui() -> void:
 	_root.add_child(logo)
 
 
-## Show the overlay, reset progress to 5%, keep full-brightness T_loadingScreen_1 art.
+## Show the overlay, reset the progress cache to 5%, keep full-brightness art.
 func start_loading(title: String, clue: String, map_id: String) -> void:
 	visible = true
 	# S02/S10: loading screens are explicit digital silence (no music, no
@@ -304,43 +300,30 @@ func start_loading(title: String, clue: String, map_id: String) -> void:
 			and AudioManager.has_method("stop_all_beds")
 			and (not AudioManager.has_method("is_loading_silence") or not AudioManager.is_loading_silence())):
 		AudioManager.stop_all_beds(0.35)
-	if _bar != null:
-		_bar.value = 5.0
+	# API kept for callers; painting the title/clue has no authored widget
+	# (the one row is ST_GeneralUI.Loading on _title_lbl). title/clue are
+	# retained in _status_text for API compat. Progress resets to the 5%
+	# cache value, as before.
+	_status_text = title.strip_edges()
+	if clue.strip_edges() != "":
+		_status_text = (title.strip_edges() + " — " + clue.strip_edges()).strip_edges() if title.strip_edges() != "" else clue.strip_edges()
+	_progress_value = 5.0
 	if _title_lbl != null:
 		_title_lbl.text = UIStringsScript.st_upper("ST_GeneralUI", "Loading", "Loading...")
-	if _subtitle_lbl != null:
-		var sub_txt: String = title.strip_edges()
-		if clue.strip_edges() != "":
-			sub_txt = (sub_txt + " — " + clue.strip_edges()) if sub_txt != "" else clue.strip_edges()
-		# The splash art carries the branding; a five-line mission blurb over
-		# the title was the KF12 mismatch. Keep the loading overlay quiet.
-		_subtitle_lbl.text = ""
-		_subtitle_lbl.visible = false
-	if _status_lbl != null:
-		# W9-P3: the authored BPUI_LoadingScreen has one row (ST_GeneralUI.Loading,
-		# shown above the spinner) and no flavour lines. The status line carries
-		# real progress only; the invented "Preparing sublevels..." set is gone.
-		_status_lbl.text = ""
 	_update_splash(map_id)
 
 
-## Update progress: pct_0_to_1 in [0, 1] maps to bar 0..100.
-func set_progress(pct_0_to_1: float, _status_text: String) -> void:
-	var clamped: float = clampf(pct_0_to_1, 0.0, 1.0)
-	if _bar != null:
-		_bar.value = clamped * 100.0
-	if _status_lbl != null:
-		# #388 (KF032): no % readout on the authored loading screen; progress
-		# stays in the (hidden) bar value only.
-		_status_lbl.text = ""
+## Update progress: pct_0_to_1 in [0, 1] maps to the 0..100 value cache.
+## No widget paints progress (02-24); the status string is cached unused.
+func set_progress(pct_0_to_1: float, status_text: String) -> void:
+	_progress_value = clampf(pct_0_to_1, 0.0, 1.0) * 100.0
+	_status_text = status_text
 
 
 ## Set 100%, hide and free so the level is revealed.
 func finish_loading() -> void:
-	if _bar != null:
-		_bar.value = 100.0
-	if _status_lbl != null:
-		_status_lbl.text = ""
+	_progress_value = 100.0
+	_status_text = ""
 	visible = false
 	if AudioManager != null and AudioManager.has_method("end_loading_silence"):
 		AudioManager.end_loading_silence(true)

@@ -1,4 +1,9 @@
 extends Area3D
+
+## 07-82: zero production listeners in src+tests (grep-verified); kept as a
+## probe/QA seam alongside the honk_count meta.
+signal car_honked
+
 ## KF15/KF16 vintage-car interaction: `[F] INTERACT` fires the authored car
 ## alarm — the double-honk SFX and the flashing headlights on the wet cobbles.
 ##
@@ -13,6 +18,12 @@ extends Area3D
 ##   LightIntensity    50.0 (authored lumens); light colour FFD7A6
 ##   StimTag           AI.Stim.Hearing.CarAlarm (hearing.json MaxRange 50 m)
 ##
+## 07-81 REFUTED premise: no Chance/probability field exists in any
+## AlarmBase variant (recursive scan of 7 variants + native parents: 0
+## Chance/Probability/Random hits), so the alarm is deterministic p=1.0 on
+## interact — no roll is invented here. (The old "1/26" figure was a
+## census-slice label; the authored alarm-car census is 34.)
+##
 ## No timing or level is invented here: the 10 s window, the 2 s loop, the
 ## flash key times/values and the 50 lm flash are the authored values. The
 ## authored UE float curve is cubic; this port samples its authored keys
@@ -21,7 +32,6 @@ extends Area3D
 ## 50 lm on top of them, matching the alarm's LightIntensity component.
 
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-
 const CAR_HORN_EVENT: String = "Play_Obj_Vehicle_Car_Horn_OneOff"
 const ALARM_DURATION_S: float = 10.0
 const ALARM_LOOP_S: float = 2.0
@@ -39,8 +49,6 @@ const FLASH_KEYS: Array[Vector2] = [
 	Vector2(1.1, 0.0),
 ]
 
-signal car_honked
-
 var lens_mesh: MeshInstance3D = null
 var headlight_spots: Array[SpotLight3D] = []
 var _base_energies: Array[float] = []
@@ -51,6 +59,32 @@ var _alarm_elapsed: float = 0.0
 var _alarm_active: bool = false
 var _honk_count: int = 0
 var _last_flash: float = 0.0
+
+
+func _ready() -> void:
+	add_to_group("interactables")
+	add_to_group("street_car")
+	collision_layer = 0
+	collision_mask = 0
+	monitoring = false
+	monitorable = true
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 1.1
+	shape.shape = sphere
+	shape.position = Vector3(0.0, 0.9, 0.0)
+	add_child(shape)
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	if not _alarm_active:
+		return
+	_alarm_elapsed += delta
+	if _alarm_elapsed >= ALARM_DURATION_S:
+		stop_alarm()
+		return
+	_apply_flash(flash_value_at(_alarm_elapsed))
 
 
 ## Must be called before add_child. The mission controller passes the KF16 lens
@@ -81,22 +115,6 @@ func setup(p_lens: MeshInstance3D, p_spots: Array[SpotLight3D]) -> void:
 	set_meta("alarm_duration_s", ALARM_DURATION_S)
 
 
-func _ready() -> void:
-	add_to_group("interactables")
-	add_to_group("street_car")
-	collision_layer = 0
-	collision_mask = 0
-	monitoring = false
-	monitorable = true
-	var shape := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = 1.1
-	shape.shape = sphere
-	shape.position = Vector3(0.0, 0.9, 0.0)
-	add_child(shape)
-	set_process(false)
-
-
 func get_interact_prompt() -> String:
 	return InputGlyphs.prompt("interact", "INTERACT")
 
@@ -108,6 +126,13 @@ func get_interact_point() -> Vector3:
 
 
 func interact(_actor: Node) -> void:
+	trigger_alarm()
+
+
+## 07-82: the single alarm entry (guarded by _alarm_active; mid-alarm
+## re-interact is suppressed, matching native !IsOn()). Interact and the
+## damage hook below both route here.
+func trigger_alarm() -> void:
 	if _alarm_active:
 		return
 	_alarm_active = true
@@ -194,21 +219,23 @@ func get_lens_emission_energy() -> float:
 	return 0.0
 
 
+## 07-82 damage seam: BP_Automobile_AlarmBase is breakable (5000 HP) with
+## OnDamageTaken bound to the alarm (AlarmBase.json:76-82,510-519). This is
+## the port-side hook only — caller wiring belongs to the damage lane; no
+## phantom callers are invented here (grep: zero callers today).
+func on_damage_taken(amount: float) -> void:
+	if amount > 0.0:
+		trigger_alarm()
+
+
+## Manual off is UNVERIFIED: the CDO authors no TurnOffPrompt and
+## stop_alarm() had zero production callers (probe_p1_street.gd calls it).
+## Kept as the probe/internal seam behind the 10 s auto-stop in _process.
 func stop_alarm() -> void:
 	_alarm_active = false
 	_alarm_elapsed = 0.0
 	set_process(false)
 	_apply_flash(0.0)
-
-
-func _process(delta: float) -> void:
-	if not _alarm_active:
-		return
-	_alarm_elapsed += delta
-	if _alarm_elapsed >= ALARM_DURATION_S:
-		stop_alarm()
-		return
-	_apply_flash(flash_value_at(_alarm_elapsed))
 
 
 func _apply_flash(value: float) -> void:
@@ -228,5 +255,8 @@ func _set_lens_emission(energy: float) -> void:
 			smat.emission = LENS_EMISSION_COLOR
 			smat.emission_energy_multiplier = energy
 	for shmat: ShaderMaterial in _lens_shader_materials:
-		shmat.set_shader_parameter("emission_color", Vector3(LENS_EMISSION_COLOR.r, LENS_EMISSION_COLOR.g, LENS_EMISSION_COLOR.b))
+		shmat.set_shader_parameter(
+			"emission_color",
+			Vector3(LENS_EMISSION_COLOR.r, LENS_EMISSION_COLOR.g, LENS_EMISSION_COLOR.b),
+		)
 		shmat.set_shader_parameter("emission_energy", energy)

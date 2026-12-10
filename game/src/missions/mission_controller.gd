@@ -223,6 +223,9 @@ var _den_shade_fill: OmniLight3D = null
 var _den_parchment_emissive: StandardMaterial3D = null
 var _den_parchment_lit_energy: float = 0.20
 var _den_selected_map_id: String = "old_manor"
+## 03-36/L2-F02: last selectable mission map, captured before reset_run
+## clobbers active_map_id to thieves_den; seeds hub selection on return.
+var _den_last_mission_map_id: String = ""
 var _den_lookat_card: Dictionary = {}
 var _den_tokens: Dictionary = {}
 
@@ -283,6 +286,10 @@ func _ready() -> void:
 		add_child(touch_ui)
 
 	var order: int = GameState.active_contract_order
+	# 03-36: capture last mission map BEFORE the :active_map_id clobber below
+	# (fresh-boot default old_manor is selectable and harmless).
+	if is_selectable_den_map(GameState.active_map_id):
+		_den_last_mission_map_id = GameState.active_map_id
 	var map_id: String
 	if order > 0:
 		map_id = str(GameData.get_contract_display(order).get("map_id", "old_manor"))
@@ -327,7 +334,13 @@ func _on_world_event_applied(kind: String, target: Node, _from_peer: int) -> voi
 	if target == null or not is_instance_valid(target):
 		return
 	if target.is_in_group("swinging_doors") and target.has_method("apply_remote_toggle"):
-		target.call("apply_remote_toggle", kind == "open")
+		# 07-02: host-derived approach side rides NetManager
+		# (last_world_event_front_side, set before this emit) — remote doors
+		# now swing to the authored front/back angle instead of the +90 pin.
+		var front_side: bool = false
+		if NetManager != null and "last_world_event_front_side" in NetManager:
+			front_side = bool(NetManager.get("last_world_event_front_side"))
+		target.call("apply_remote_toggle", kind == "open", front_side)
 
 
 ## RE-N-11 host side: a client reported an outcome. Only the host resolves it,
@@ -1080,20 +1093,10 @@ func _build_foyer_dressing() -> void:
 
 ## Previous hand-tuned night look. Used as the base under real weather data
 ## and as the full fallback when a map has no weather preset.
+## Single owner (04-32 PORT_DECISION): delegates to
+## WeatherProfile.apply_fallback_environment — values byte-identical there.
 func _apply_fallback_environment(e: Environment) -> void:
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.02, 0.028, 0.055)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.16, 0.21, 0.30)
-	e.ambient_light_energy = 0.38
-	e.ambient_light_sky_contribution = 0.0
-	e.fog_enabled = true
-	e.fog_light_color = Color(0.05, 0.08, 0.14)
-	e.fog_density = 0.008
-	e.glow_enabled = true
-	e.glow_intensity = 0.65
-	e.glow_bloom = 0.22
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	WeatherProfile.apply_fallback_environment(e)
 
 
 func _apply_fallback_moon(moon: DirectionalLight3D) -> void:
@@ -1121,6 +1124,9 @@ func start_contract(order: int) -> void:
 			map_id = "old_manor"
 			push_warning("[mission_controller] start_contract: empty active_map_id; falling back to old_manor")
 	_is_thieves_den = (map_id == "thieves_den")
+	# 03-36: stash before reset_run clobbers active_map_id (same-instance reuse).
+	if map_id != "thieves_den" and is_selectable_den_map(map_id):
+		_den_last_mission_map_id = map_id
 	_mission_ready_emitted = false
 	# Sprint Wave-3 W2 (audit 07 P1 #13): reset ALL run-scoped payout state
 	# on controller reuse. _payout_applied (and _respawn_pending /
@@ -1370,7 +1376,12 @@ func start_contract(order: int) -> void:
 		# current beat pins (Library note, Vault Owl, Lounge courier, Old Manor
 		# informant). Never on the Den hub.
 		_spawn_personal_quest_actors()
-		_spawn_escape(ue_level_data.get("escape_points", []), anchor)
+		# 07-48: prefer full marker records (basis/scale/name) when present;
+		# legacy Vector3 escape_points remain the fallback shape.
+		var escape_src: Array = ue_level_data.get("escape_records", []) as Array
+		if escape_src.is_empty():
+			escape_src = ue_level_data.get("escape_points", []) as Array
+		_spawn_escape(escape_src, anchor)
 	_spawn_spawner_content(ue_level_data)
 	_spawn_devices()
 
@@ -1948,8 +1959,8 @@ func _setup_thieves_den_hub(anchor: Vector3, ue_level_data: Dictionary = {}) -> 
 	# Sprint Wave-3 W2 (audit 03 P2): restore last mission map as the
 	# default selection (fresh entry still defaults old_manor per KF007;
 	# returning from a Guildhall mission no longer resets silently).
-	if is_selectable_den_map(GameState.active_map_id):
-		_den_selected_map_id = GameState.active_map_id
+	# 03-36: read the pre-clobber stash, not reset_run's thieves_den value.
+	_apply_den_selection(_den_last_mission_map_id, false)
 	# Miniature 3D buildings on the Map Table (Elway Manor & Constables' Guildhall)
 	_spawn_map_table_miniatures(desk_pos)
 
@@ -2367,18 +2378,25 @@ static func is_selectable_den_map(map_id: String) -> bool:
 	return map_id == "old_manor" or map_id == "guildhall"
 
 
-func set_den_selected_map(map_id: String) -> void:
+## 03-37/03-40: single selection owner. Guard + highlight always; card
+## refresh only when asked (gaze runs inside the card refresh and must
+## not re-enter it). active_map_id is NOT synced here: in the Den it
+## stays thieves_den (load-bearing); deploy syncs it authoritatively.
+func _apply_den_selection(map_id: String, refresh_card: bool) -> bool:
 	if not is_selectable_den_map(map_id):
-		push_warning(
-			"[mission_controller] rejecting non-selectable Den map (UE Den map table): ",
-			map_id,
-		)
-		return
+		push_warning("[mission_controller] rejecting non-selectable Den map: ", map_id)
+		return false
 	if _den_selected_map_id == map_id:
-		return
+		return false
 	_den_selected_map_id = map_id
 	_update_map_token_highlights()
-	_refresh_den_lookat_card(true)
+	if refresh_card:
+		_refresh_den_lookat_card(true)
+	return true
+
+
+func set_den_selected_map(map_id: String) -> void:
+	_apply_den_selection(map_id, true)
 
 
 func cycle_den_difficulty() -> void:
@@ -3387,14 +3405,10 @@ func _refresh_den_lookat_card(force_push: bool = false) -> void:
 				if perp < best_perp:
 					best_perp = perp
 					best_mid = mid
-			if (best_mid != ""
-					and best_mid != _den_selected_map_id
-					and is_selectable_den_map(best_mid)):
-				# P2 gaze bypass: intentional direct write, not set_den_selected_map
-				# (that setter re-enters _refresh_den_lookat_card; we are inside
-				# it). Highlights converge on _update_map_token_highlights, one path.
-				_den_selected_map_id = best_mid
-				_update_map_token_highlights()
+			if best_mid != "":
+				# 03-37: shared apply-selection helper (guard inside), no
+				# card re-entry (refresh_card=false, already inside refresh).
+				_apply_den_selection(best_mid, false)
 			var loc_title: String = UIStringsScript.st_upper(
 				"ST_ThievesDen",
 				"CityMap.OldManor",
@@ -3519,7 +3533,18 @@ func open_contract_table_ui() -> void:
 	# P2 table highlights wrong row: the opener set the map but never the
 	# order, so the highlight sat on contract #1 regardless of the active
 	# contract (contract_table_ui default selected_order = 1).
-	ui.set("selected_order", GameState.active_contract_order)
+	# 03-38/L2-F01: _refresh_list overwrites selected_map_id from the
+	# selected order row; pre-seed order to first contract of the GAZED
+	# map so both refreshes converge on the gazed map (ui/ has no
+	# initial-map API). Active contract kept when its map matches gazed.
+	var want_order: int = GameState.active_contract_order
+	if (want_order <= 0
+			or str(GameData.get_contract_display(want_order).get("map_id", "")) != _den_selected_map_id):
+		for c: Dictionary in GameData.get_contracts():
+			if str(c.get("map_id", "")) == _den_selected_map_id:
+				want_order = int(c.get("order", want_order))
+				break
+	ui.set("selected_order", want_order)
 	ui.set("coop_mode", GameState.active_mission_mode)
 	add_child(ui)
 	if ui.has_signal("deploy_requested"):
@@ -5849,6 +5874,7 @@ func _load_loot_tables() -> void:
 ## fails loud when the map cannot pay the goal. Data-driven, so no assert —
 ## the error log is the signal (UE loot_actors.json values vs loot_goal).
 
+
 ## Authored loot total for the economy audit: live spawned loot values
 ## PLUS container-contained items (authored slot rows not yet opened),
 ## so the boot-time check cannot false-error on unopened containers.
@@ -6019,14 +6045,30 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 		# `count % 12 == 5` spawn-index and leaf-filename formulas stay deleted.
 		var sv_locked: Variant = dd.get("scene_locked", null)
 		if sv_locked is bool and bool(sv_locked):
-			door.set_locked(true, DoorScript.table_max_lock_level())
+			# 07-18 (Wave-3 integration): configure owns lock state — never
+			# overwrite its band/key outcome with cap-as-level. A scene-locked
+			# door configure left unlocked gets the band floor (level 1
+			# clamped into [min, table cap]) exactly like configure's own
+			# authored-lock path; key-locked/unpickable doors keep their
+			# fail-closed state untouched.
+			if not door.locked and not door.key_locked:
+				var scene_lvl: int = 1
+				if door.authored_min_lock_level > 0:
+					scene_lvl = maxi(scene_lvl, door.authored_min_lock_level)
+				scene_lvl = clampi(scene_lvl, 1, DoorScript.table_max_lock_level())
+				door.set_locked(true, scene_lvl)
 		if door.locked:
 			locked_count += 1
 		add_child(door)
 		# Ensure the nav runtime (TAT2_NAV=on) sees the door even if the node's
 		# `_ready()` (which normally adds the group) is deferred past
 		# `_start_nav_runtime`'s registration call. Idempotent with _ready().
-		door.add_to_group("swinging_doors")
+		# Wave-3 integration (Lead03 seam): only-bind-valid — a door whose
+		# authored leaves never resolved (is_bind_valid false) must not enter
+		# the nav group as a phantom blocker; _ready's own grouping keys off
+		# the same predicate (swinging_door.gd is_bind_valid, 07-07).
+		if door.is_bind_valid():
+			door.add_to_group("swinging_doors")
 		count += 1
 	for rec_var in door_records:
 		if not (rec_var is Dictionary):
@@ -6050,7 +6092,8 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 		exit_door.name = "ThievesDenExitDoor"
 		exit_door.configure(entry, level_loader)
 		add_child(exit_door)
-		exit_door.add_to_group("swinging_doors")
+		if exit_door.is_bind_valid():
+			exit_door.add_to_group("swinging_doors")
 		count += 1
 	if count > 0:
 		print("TAT-2 swinging doors: ", count, " locked=", locked_count)
@@ -6242,17 +6285,38 @@ func _ground_escape_position(raw: Vector3, world_override: World3D = null) -> Di
 func _spawn_escape(ue_escapes: Array, anchor: Vector3, world_override: World3D = null) -> int:
 	_escape_gates.clear()
 	GameState.escape_markers = []
+	# 07-48: entries may be legacy Vector3 positions OR full marker records
+	# (pos/basis/scale/name from level_loader escape_records, loot pattern).
+	# Vector3 entries keep the identity basis (no authored facing known);
+	# Dictionary entries apply their authored basis (orthonormalized, scale
+	# kept in the record only — the gate basis stays rotational so the
+	# SummonBox size math in escape_gate.gd stays metres-authoured).
 	var authored: Array = []
 	for raw_v: Variant in ue_escapes:
 		if raw_v is Vector3:
-			authored.append(raw_v)
+			authored.append({ "pos": raw_v, "basis": [], "scale": Vector3.ONE, "name": "" })
+		elif raw_v is Dictionary:
+			var rec_d: Dictionary = raw_v as Dictionary
+			var pos_v: Variant = rec_d.get("pos", null)
+			if pos_v is Vector3:
+				var b_v: Variant = rec_d.get("basis", [])
+				var basis_arr: Array = (b_v as Array).duplicate() if b_v is Array else []
+				var s_v: Variant = rec_d.get("scale", Vector3.ONE)
+				var sc_v: Vector3 = s_v if s_v is Vector3 else Vector3.ONE
+				authored.append({
+					"pos": pos_v,
+					"basis": basis_arr,
+					"scale": sc_v,
+					"name": str(rec_d.get("name", "")),
+				})
 	if authored.is_empty():
 		# Legacy maps without an authored marker keep the old anchor fallback.
-		authored.append(anchor + Vector3(0, 0.2, 6))
+		authored.append({ "pos": anchor + Vector3(0, 0.2, 6), "basis": [], "scale": Vector3.ONE, "name": "" })
 	var records: Array[Dictionary] = []
 	var grounded_count: int = 0
 	for i: int in range(authored.size()):
-		var raw: Vector3 = authored[i] as Vector3
+		var entry: Dictionary = authored[i] as Dictionary
+		var raw: Vector3 = entry.get("pos", Vector3.ZERO) as Vector3
 		var resolved: Dictionary = _ground_escape_position(raw, world_override)
 		var epos: Vector3 = resolved.get("position", raw) as Vector3
 		var grounded: bool = resolved.get("grounded", false) == true
@@ -6264,7 +6328,28 @@ func _spawn_escape(ue_escapes: Array, anchor: Vector3, world_override: World3D =
 		eg.set_meta("authored_marker", raw)
 		eg.set("marker_index", i)
 		eg.apply_escape_config(EscapeScript.escape_config())
+		# 07-48: authored basis rides the gate so the SummonBox offset
+		# (0, 1.5, 3.5) m lands in the authored forward direction. Short /
+		# degenerate bases fail closed to identity with a warning (GAP-2
+		# pattern in _spawn_yaw_from_basis); scale is record-only.
+		var basis_ok: bool = false
+		var basis_arr: Array = entry.get("basis", []) as Array
+		if basis_arr.size() >= 9:
+			var rec_basis := Basis(
+				Vector3(float(basis_arr[0]), float(basis_arr[3]), float(basis_arr[6])),
+				Vector3(float(basis_arr[1]), float(basis_arr[4]), float(basis_arr[7])),
+				Vector3(float(basis_arr[2]), float(basis_arr[5]), float(basis_arr[8]))
+			).orthonormalized()
+			if absf(rec_basis.determinant()) > 0.0001:
+				eg.transform = Transform3D(rec_basis, epos)
+				basis_ok = true
+			else:
+				push_warning("[mission_controller] escape marker %d: degenerate basis (determinant ~0); identity basis kept, SummonBox direction NOT authored" % i)
 		eg.position = epos
+		var marker_name: String = str(entry.get("name", ""))
+		if marker_name != "":
+			eg.set_meta("authored_marker_name", marker_name)
+		eg.set_meta("escape_basis_applied", basis_ok)
 		eg.extracted.connect(_on_escape_gate_extracted.bind(eg))
 		add_child(eg)
 		_escape_gates.append(eg)
@@ -6284,6 +6369,11 @@ func _spawn_escape(ue_escapes: Array, anchor: Vector3, world_override: World3D =
 			"activated": activated,
 			"expired": false,
 			"gate": eg,
+			# 07-48 provenance: authored marker name + basis application.
+			"marker_name": marker_name,
+			"basis_applied": basis_ok,
+			"basis": basis_arr.duplicate(),
+			"scale": entry.get("scale", Vector3.ONE),
 		})
 	GameState.set_escape_markers(records)
 	# set_escape_markers duplicating a Dictionary also duplicates the gate
@@ -6472,13 +6562,17 @@ func _process(delta: float) -> void:
 	# Sprint Wave-3 W2 (audit 03 P1): DenShadeFill + parchment emission
 	# follow the desk-lamp toggle. The lamp Area owns `lit`; the hub parks
 	# both lamp-dependent lights with it (KF010 lamp-off is dark teal).
-	if _is_thieves_den and _den_shade_fill != null and is_instance_valid(_den_shade_fill):
+	# 03-56: parchment parking hoisted OUT of the shade-fill guard (mobile
+	# never creates the fill, but parchment is unconditional); each surface
+	# parks independently iff valid. No-op when lamp/lit missing (preserved).
+	if _is_thieves_den:
 		var lamp_node: Node = get_node_or_null("DenDeskLampArea")
 		if lamp_node != null:
 			var lamp_lit_v: Variant = lamp_node.get("lit")
 			if lamp_lit_v is bool:
 				var lamp_lit: bool = bool(lamp_lit_v)
-				_den_shade_fill.visible = lamp_lit
+				if _den_shade_fill != null and is_instance_valid(_den_shade_fill):
+					_den_shade_fill.visible = lamp_lit
 				if _den_parchment_emissive != null and is_instance_valid(_den_parchment_emissive):
 					_den_parchment_emissive.emission_enabled = lamp_lit
 					if lamp_lit:

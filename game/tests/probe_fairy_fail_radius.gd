@@ -1,24 +1,18 @@
 extends SceneTree
 ## Pickpocket-fairy fail-radius parity probe (stealth bug-hunt).
 ##
-## Root cause: the P2 dynamic-fail-radius fix documented FAIRY_FAIL_RADIUS_M
-## (8.0 m) as THE blocked-pickpocket noise and applied it to the throw-time
-## check in _use_pickpocket_fairy, but missed the arrival-time check in
-## _on_fairy_arrived (dating to the original 50252b5 implementation), which
-## still emits a bare 6.0 m "pickpocket_spotted". Same tool, same cause (the
-## authored MaximumFacingAngleToBlock 30 deg), same stimulus tag -- but the
-## escalation/noise radius depends on WHEN the mark turned to face the player
-## (before the throw vs mid-flight), not on anything authored. There is no
-## authored fail radius (BP_PickpocketFairy_FollowActor authors only
-## MaximumFacingAngleToBlock 30.0, FairySpeed 450 cm/s, FairyLifeDuration
-## 20 s), so the port's own documented 8 m must hold on both paths.
+## Wave-3 integration (05-39): the invented FAIRY_FAIL_RADIUS_M (8.0 m) fail
+## emit is DELETED at both sites — BP_PickpocketFairy_FollowActor authors no
+## fail radius (MaximumFacingAngleToBlock 30 deg, FairySpeed 450, Life 20 s
+## only), so a blocked fairy is silent. The old probe pinned 8.0 m on both
+## paths; it now pins the authored absence: no pickpocket_spotted emission
+## and no FAIRY_FAIL_RADIUS_M constant on either failure path.
 ##
-## Phase S is static: every pickpocket_spotted emission in the fairy path must
-## name FAIRY_FAIL_RADIUS_M. Phase R is behavioural: both failure paths are
-## driven against a live guard and the NoiseBus loudness must read 8.0 m.
+## Phase S is static: no FAIRY_FAIL_RADIUS_M emission may exist in the fairy
+## path (05-39). Phase R is behavioural: both failure paths must stay silent.
 ##
 ## Run: tools/godot --headless --path game --script res://tests/probe_fairy_fail_radius.gd
-## Exits 0 when both paths agree on the documented radius, 1 otherwise.
+## Exits 0 when neither path emits the deleted radius, 1 otherwise.
 
 const THIEF_SCRIPT := "res://src/player/thief_character.gd"
 const GUARD_SCRIPT := "res://src/ai/guard_ai.gd"
@@ -63,8 +57,21 @@ func _phase_static() -> void:
 					"[static] FAIL: bare-loudness pickpocket_spotted emission: ", line.strip_edges()
 				)
 				bad += 1
+		# Depth-1 closure (2026-12-09): a DELETION MENTION (any case: the
+		# 05-39 remediation comments say "deleted" lowercase) is documentation,
+		# not a live emission — the old uppercase-only exemption tripped on
+		# the deletion comment itself. Live emissions are still caught above
+		# (pickpocket_spotted+emit_noise without the constant) and by the
+		# behavioural phase, which runs the real code paths.
+		if (line.find("FAIRY_FAIL_RADIUS_M") >= 0
+				and line.find("05-39") < 0
+				and line.to_lower().find("delet") < 0):
+			printerr(
+				"[static] FAIL: FAIRY_FAIL_RADIUS_M still live (non-deletion mention): ", line.strip_edges()
+			)
+			bad += 1
 	if bad == 0:
-		print("[static] PASS: all fairy pickpocket_spotted emissions use FAIRY_FAIL_RADIUS_M")
+		print("[static] PASS: no live FAIRY_FAIL_RADIUS_M emission on the fairy path (05-39)")
 	else:
 		fails += bad
 
@@ -105,20 +112,17 @@ func _phase_runtime(root: Window) -> void:
 		fails += 1
 		return
 
-	# Path 1: blocked at throw time.
+	# Path 1: blocked at throw time. 05-39: silent (no fail radius authored).
 	_heard.clear()
 	player.call("_use_pickpocket_fairy")
 	await process_frame
 	var throw_loud: float = _loudness_of("pickpocket_spotted")
 	print("[runtime] throw-time blocked loudness=", throw_loud)
-	if throw_loud < 0.0:
-		printerr("[runtime] FAIL: throw-time blocked fairy emitted no pickpocket_spotted")
-		fails += 1
-	elif not is_equal_approx(throw_loud, 8.0):
-		printerr("[runtime] FAIL: throw-time loudness ", throw_loud, " (want 8.0)")
+	if throw_loud >= 0.0:
+		printerr("[runtime] FAIL: throw-time blocked fairy emitted pickpocket_spotted (invented fail radius, 05-39)")
 		fails += 1
 	else:
-		print("[runtime] PASS: throw-time blocked fairy emits the documented 8.0 m")
+		print("[runtime] PASS: throw-time blocked fairy is silent (05-39)")
 
 	# Path 2: blocked at arrival time (mark turned mid-flight). Drive the
 	# handler directly with the live throw-time geometry and sequence.
@@ -128,14 +132,11 @@ func _phase_runtime(root: Window) -> void:
 	await process_frame
 	var arrival_loud: float = _loudness_of("pickpocket_spotted")
 	print("[runtime] arrival-time blocked loudness=", arrival_loud)
-	if arrival_loud < 0.0:
-		printerr("[runtime] FAIL: arrival-time blocked fairy emitted no pickpocket_spotted")
-		fails += 1
-	elif not is_equal_approx(arrival_loud, 8.0):
-		printerr("[runtime] FAIL: arrival-time loudness ", arrival_loud, " (want documented 8.0 m)")
+	if arrival_loud >= 0.0:
+		printerr("[runtime] FAIL: arrival-time blocked fairy emitted pickpocket_spotted (invented fail radius, 05-39)")
 		fails += 1
 	else:
-		print("[runtime] PASS: arrival-time blocked fairy emits the documented 8.0 m")
+		print("[runtime] PASS: arrival-time blocked fairy is silent (05-39)")
 
 	noise.disconnect("noise_emitted", _on_noise)
 	player.queue_free()

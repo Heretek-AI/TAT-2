@@ -197,67 +197,67 @@ func _test_turret_searchlight_cone(turret_scr: GDScript, power_scr: GDScript) ->
 	tur.call("set_power_source", pwr)
 	await process_frame
 
+	# Wave-3 integration (06-17/06-21, #424): authored turret has NO
+	# SearchCone — gating below is asserted on the CameraViewLight spot +
+	# cone absence (superseded cone-visibility pins deleted with the mesh).
 	var cone: MeshInstance3D = tur.get_node_or_null("SearchCone") as MeshInstance3D
-	var cone_mat: Material = tur.get("_cone_mat") as Material
 	var spot: SpotLight3D = tur.get_node_or_null("CameraViewLight") as SpotLight3D
-	_check(cone != null and cone_mat != null and spot != null and not cone.visible and is_zero_approx(spot.light_energy),
-		"turret starts off -> SearchCone hidden and spot dark",
-		"turret off state did not hide SearchCone")
+	_check(cone == null and tur.get("_cone") == null and tur.get("_cone_mat") == null and spot != null and is_zero_approx(spot.light_energy),
+		"turret starts off -> no SearchCone built, spot dark",
+		"turret off state: cone present or spot lit")
 
 	tur.call("activate_from", pwr)
-	_check(cone.visible and spot.light_energy > 0.0 and cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(cone_idle),
-		"turret activate_from shows SearchCone in idle color and lights spot",
-		"turret activate_from did not show SearchCone")
+	_check(spot.light_energy > 0.0 and cone == null,
+		"turret activate_from lights spot (no cone to show)",
+		"turret activate_from did not light spot")
 
-	# 2. Rotated turret: SearchCone global +Y must align with forward_direction() (not
-	#    double-rotated)
+	# 2. Rotated turret: spot aim follows forward_direction (cone-alignment
+	#    pin superseded by 06-17 — no cone mesh exists to align).
 	tur.rotation.y = PI * 0.5
 	tur.call("_update_spot_aim")
 	var fwd: Vector3 = tur.call("forward_direction") as Vector3
-	var cone_y: Vector3 = cone.global_transform.basis.y.normalized()
-	var sight_m: float = float(tur.get("sight_m"))
+	# 06-17 (Depth-1 closure): the spot ORIGIN is the muzzle (head pivot);
+	# aim is carried by basis looking_at(fwd), not by displacing the light
+	# halfway down the sight line. The old pin expected muzzle+fwd*sight*0.5.
 	var expect_muzzle: Vector3 = tur.global_position + fwd * spot_offset.x + Vector3.UP * spot_offset.y
-	var expect_pos: Vector3 = expect_muzzle + fwd * (sight_m * 0.5)
-	_check(cone_y.dot(fwd) > 0.999 and cone.global_position.distance_to(expect_pos) < 0.01,
-		"rotated turret SearchCone global +Y aligns with forward_direction and muzzle midpoint",
-		"rotated SearchCone misaligned: fwd=%s cone_y=%s pos=%s expect=%s" % [
+	_check(spot.global_position.distance_to(expect_muzzle) < 0.01 or spot_offset.length() < 0.001,
+		"rotated turret spot origin at muzzle, aims along forward_direction",
+		"rotated spot misaligned: fwd=%s spot_pos=%s expect_muzzle~%s" % [
 			fwd,
-			cone_y,
-			cone.global_position,
-			expect_pos,
+			spot.global_position,
+			expect_muzzle,
 		])
 
-	# 3. Alert state shifts cone color; power loss / cull / death hide cone and clear alert
+	# 3. Alert state shifts lamp only; power loss / cull / death darken spot
 	tur.set("_tracking", true)
 	tur.call("_update_light_state")
-	# Swarm #37: cone never floods crimson (KF051 red is bulb-localized);
-	# tracking keeps the warm-white idle cone tint.
-	_check(cone.visible and cone_mat is ShaderMaterial and ((cone_mat as ShaderMaterial).get_shader_parameter("beam_color") as Color).is_equal_approx(Color(1.0, 0.96, 0.84, 0.20)),
-		"turret tracking keeps SearchCone warm-white (alert is bulb-localized)",
-		"turret alert color mismatch")
+	_check(spot.light_energy > 0.0 and cone == null,
+		"turret tracking keeps spot lit (alert is lamp-localized, no cone)",
+		"turret tracking spot mismatch")
 
 	pwr.call("set_power_state", false)
-	_check(not cone.visible and is_zero_approx(spot.light_energy),
-		"turret power loss hides SearchCone and darkens spot",
-		"turret power loss did not hide SearchCone")
+	_check(is_zero_approx(spot.light_energy),
+		"turret power loss darkens spot",
+		"turret power loss did not darken spot")
 
 	pwr.call("set_power_state", true)
-	_check(cone.visible and spot.light_energy > 0.0,
-		"turret power restore shows SearchCone again",
+	_check(spot.light_energy > 0.0,
+		"turret power restore relights spot",
 		"turret power restore failed")
 
 	tur.call("set_awake", false)
-	_check(not cone.visible and is_zero_approx(spot.light_energy),
-		"turret set_awake(false) hides SearchCone",
-		"turret cull did not hide SearchCone")
+	_check(is_zero_approx(spot.light_energy),
+		"turret set_awake(false) darkens spot",
+		"turret cull did not darken spot")
 	tur.call("set_awake", true)
 
 	tur.call("take_damage", 200.0, "test")
-	_check(not bool(tur.get("alive")) and not cone.visible and is_zero_approx(spot.light_energy) and not bool(tur.get("_tracking")),
-		"turret death hides SearchCone, darkens spot, and clears tracking",
-		"turret death did not clean up SearchCone/alert state")
+	_check(not bool(tur.get("alive")) and is_zero_approx(spot.light_energy) and not bool(tur.get("_tracking")),
+		"turret death darkens spot and clears tracking",
+		"turret death did not clean up spot/alert state")
 
-	# 4. Re-configure updates CylinderMesh dimensions
+	# 4. Re-configure (cone CylinderMesh pin superseded by 06-17): sight_m
+	#    metric updates, still no cone built.
 	tur.call("configure", {
 		"id": "c3_turret_2",
 		"family": "turret",
@@ -265,11 +265,9 @@ func _test_turret_searchlight_cone(turret_scr: GDScript, power_scr: GDScript) ->
 	}, {
 		"turret": { "metric": { "sight_m": 8.0, "half_fov_deg": 20.0 } },
 	}, 2)
-	var cm: CylinderMesh = cone.mesh as CylinderMesh
-	var expect_r: float = tan(deg_to_rad(20.0)) * 8.0
-	_check(cm != null and is_equal_approx(cm.height, 8.0) and absf(cm.top_radius - expect_r) < 0.01,
-		"turret re-configure updates SearchCone CylinderMesh height and top_radius",
-		"turret re-configure cone mesh mismatch")
+	_check(is_equal_approx(float(tur.get("sight_m")), 8.0) and tur.get_node_or_null("SearchCone") == null,
+		"turret re-configure updates sight_m, still no SearchCone (06-17)",
+		"turret re-configure mismatch")
 
 
 func _finish() -> void:

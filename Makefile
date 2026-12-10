@@ -36,7 +36,7 @@ endif
 # fixture instead of the real extraction.
 CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 
-.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers check-fast run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
+.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers check-fast gates-parallel run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
 
 # Run from the extractor directory so tools/tat-extract/global.json is honoured:
 # dotnet resolves global.json from the current working directory upward, and the
@@ -90,7 +90,11 @@ extract: build-extractor cubemaps
 	# --overwrite keeps a changed material filter effective on an existing tree.
 	$(EX) meshes
 	$(EX) materials --overwrite
-	$(EX) audio
+	@if [ ! -f "$(USMAP)" ]; then \
+		echo "ERROR: no .usmap found at '$(USMAP)'; the audio pass cannot decode unversioned WwiseAudio packages. Set USMAP=/path/to/TAT-*.usmap (worktrees lack tools/ue4ss/output)" >&2; \
+		exit 2; \
+	fi
+	$(EX) audio --overwrite --usmap '$(USMAP)' --fail-on-error
 	$(EX) textures
 	$(EX) anims
 
@@ -160,6 +164,7 @@ audit: content-overrides texture-cap-check check-logic check-consumers check-sch
 # #445: the PORT COPY table must stay in sync with the inline literals, so a new
 # untranslated string cannot slip in unnoticed.
 port-copy-check:
+	python3 tools/test_build_port_copy_table.py
 	python3 tools/build_port_copy_table.py --check
 
 # Fail-closed validator for the logic-data payloads (was wired to no target).
@@ -223,7 +228,7 @@ check-parser-coverage:
 gate-ratchet:
 	python3 -m py_compile tools/*.py
 	python3 tools/check_content_overrides.py --table-only
-	python3 tools/check_gate_ratchet.py
+	python3 tools/check_gate_ratchet.py --require-logs
 
 # Explicit first run: writes tools/audit_baseline.json after every gate passes.
 # BETA-09: a bootstrap names its independent approver and appends a genesis
@@ -306,6 +311,16 @@ GODOT_TEST_PROFILE ?= $(CURDIR)/build/gate-profile
 test:
 	mkdir -p "$(GODOT_TEST_PROFILE)"
 	XDG_DATA_HOME="$(GODOT_TEST_PROFILE)" $(GODOT) --headless --path game --script res://tests/run_tests.gd
+
+# Lead-08 parallel gate harness: shard-parallel replacement for the serial
+# `build/qa/run_final_gates.sh` wall-clock (python + headless Godot fanned
+# across cores, GPU captures serialized under the flock, runtime smoke with
+# TAT2_TELEMETRY_LOG). Legacy `check-fast`/`gate-ratchet`/`run_final_gates.sh`
+# stay canonical for the milestone; this is the fast iteration loop.
+#   make gates-parallel                       # full set
+#   make gates-parallel JOBS=8 ONLY=m2,compile
+gates-parallel:
+	build/qa/run_gates_parallel.sh $(if $(JOBS),--jobs=$(JOBS),) $(if $(ONLY),--only=$(ONLY),)
 
 check-fast:
 	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"

@@ -49,22 +49,20 @@ const FP_VM_SCALE: float = 0.5
 const ZIPWIRE_CABLE_MAT: String = "/Game/Art/Environment/Props/WiringKit/MI_WiredCableSmall"
 const STAND_HEAD_HEIGHT: float = 1.66875
 const CROUCH_HEAD_HEIGHT: float = 0.88875
-## W5A: authored UE capsule (ACharacter default 91 cm half-height, 32 cm
-## radius = 1.82 m total). The port shipped 1.78 m; the geometry audit measured
-## the authored 91 cm half-height, so the built shape (and the crouch toggle
-## that rebuilds it) now match. The origin stays at the feet, so the authored
-## eye height above the floor is unchanged.
-const CAPSULE_HALF_HEIGHT_M: float = 0.91
+## Authored Spider capsule: BP_Player_Thief_Spider CollisionCylinder
+## CapsuleHalfHeight 89.0 cm (32 cm radius = 1.78 m total), corroborated by
+## generated character_movement.json (capsule_half_height_m 0.89 / height
+## 1.78). The Base BP 91 cm half-height is superseded for the shipped Spider
+## body (eye heights already use the 89 cm authority). The origin stays at
+## the feet, so the authored eye height above the floor is unchanged.
+const CAPSULE_HALF_HEIGHT_M: float = 0.89
 const CAPSULE_RADIUS_M: float = 0.32
 ## Authored capsule heights used by crouch and by the device body-segment
-## checks (security_beam.gd / ward_zone.gd). Standing is the built capsule
-## height; crouch is the authored 1.0 m crouched capsule.
-## W6M: standing was left at the port's 1.78 m after W5A rebuilt the capsule at
-## the authored 1.82 m (91 cm half-height), so body_height_m() disagreed with
-## the body the devices were really testing. It now reports the built capsule;
-## device_geometry's own fallback constant (1.78 m, for mocks without this
-## method) and the W3 beam fixture remain the only 1.78 m values.
-const BODY_HEIGHT_STANDING: float = 1.82
+## checks (security_beam.gd / ward_zone.gd). Standing is the built Spider
+## capsule height (1.78 m, 89 cm half-height per above); crouch is the
+## authored 1.0 m crouched capsule. body_height_m() reports the built
+## capsule, matching the body the devices are really testing.
+const BODY_HEIGHT_STANDING: float = 1.78
 const BODY_HEIGHT_CROUCH: float = 1.0
 ## Ward blocker collision bit (bit 4, value 16). Only the thief's mask gains
 ## it; guards (4) and civilians (8) keep their authored masks and walk through.
@@ -171,15 +169,24 @@ const WIRE_CRANK_DURATION_FALLBACK: float = 6.0 # CT_WireCrank.CrankDuration (lv
 ## extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json
 ## CrankDuration Keys [{Time 0.0, Value 6.0}, {Time 2.0, Value 4.0}].
 const WIRE_CRANK_LEVEL: float = 0.0
-## UE IA_Ability_Action_Primary_Hold is a 0.2 s hold trigger; the launch
-## ability (GA_Hotwire_Child_Launch travel) fires only after the hold
-## completes, not on the raw mouse-down event.
+## 05-49 inversion: IA_Ability_Action_Primary_Tap = Launch (fires on press);
+## IA_Ability_Action_Primary_Hold (0.2 s IMC hold threshold) = Crank. The old
+## port armed a 0.2 s hold before launching and cancelled taps — exactly
+## backwards. WIRE_LAUNCH_HOLD_SEC is retained only for crank text/tests.
 const WIRE_LAUNCH_HOLD_SEC: float = 0.2
+## GA_Pickpocket_AcquireTarget RequiredHoldDuration 0.5 s (05-40).
+const FAIRY_ACQUIRE_HOLD_SEC: float = 0.5
+## CT_Tool_Wire WireStunDuration (05-50): guard-anchor launch stun.
+const WIRE_STUN_DURATION: float = 1.0
 const GRAPPLE_MIN_HOLD_SEC: float = 0.12 # P1 tap-fire guard: releases shorter than this keep the winch engaged (no UE source; one physics-frame margin at 60 Hz physics + input jitter). Below this the tap becomes a hop, not a pull.
-const SPRINT_START_STAMINA: float = 3.0 # P2 no-hysteresis sprint: sprint (re)starts only above this; stops at 2.0. Kills the FOV flicker at the old single 2.0 threshold.
-const SPRINT_STOP_STAMINA: float = 2.0
+## GE_ConsumeStamina_Sprinting ScaleByPeriod Coefficient 0.65 applied to the
+## CT_StaminaSystem StaminaPerSecond.Sprint row (-5.0/period -> authored
+## -3.25/s). Sprint is drain-to-empty (05-09): no invented start/stop floors.
+const SPRINT_STAMINA_COEF: float = 0.65
 const SAP_ARM_DELAY_SEC: float = 0.3 # P1 sap instant-placement: fixed arm delay between throw anim and puddle setup (no UE InitialSpeed source; delay is Godot-side pacing, not an invented speed).
-const FAIRY_FAIL_RADIUS_M: float = 8.0 # P2 dynamic fail radius: blocked-pickpocket noise was distance_to(mark)+2.0 (farther mark = louder failure). Fixed 8 m FailRadius replaces it.
+# 05-39: FAIRY_FAIL_RADIUS_M DELETED — invented 8 m radius with no source in
+# any Pickpocket JSON (0 hits FailRadius/Noise/Radius). All emits removed.
+const FAIRY_ACQUIRE_HINT_LABEL: String = "[Hold] ACQUIRE TARGET"
 const GRAPPLE_MAX_CHARGES: int = 4 # BP_Hotwire_Tool.MaxAmmo
 const MANTLE_MAX_HEIGHT_M: float = 4.0 # BP_Player_Base._mantleSettings.MaxHeight 400cm
 const MANTLE_MAX_ANGLE_DEG: float = 25.0 # BP_Player_Base._mantleSettings.MaxAngleFacing
@@ -253,9 +260,9 @@ const WALL_CLIMB_CREST_GRACE_SEC: float = 0.12
 # table, Key Value 0.0 at Time 1.0), so wall-climb burns no stamina. The old
 # 5.0/s fallback (borrowed from Sprint) invented a drain the authored curve
 # does not have; keep the constant at the authored 0.0 so a missing/zero
-# curve drains nothing. Detach stays sane via the existing gates: entry is
-# refused at stamina <= 2.0, so a thief cannot start a climb on empty, and
-# the authored dash-window expiry still detaches non-sustained climbs.
+# curve drains nothing. Detach stays sane via the existing gates: the
+# authored dash-window expiry still detaches non-sustained climbs, and the
+# burn site keeps a stamina<=0.0 safety detach (05-10: no invented 2.0 floor).
 const CLIMB_STAMINA_BURN_FALLBACK: float = 0.0
 const DISGUISE_COOLDOWN: float = 15.0 # GE_Disguise_Cooldown magnitude
 const DISGUISE_ACTIVE_TIME: float = 60.0 # GE_Disguise_Active magnitude (max active time)
@@ -412,7 +419,6 @@ const WIRE_ARRIVAL_GRACE_SEC: float = 0.25
 ## this far short so the arrival vault has room (collision-safe, never a
 ## teleport). The full crank still takes CT_WireCrank.CrankDuration (6 s).
 const WIRE_HANG_STANDOFF: float = 0.6
-const ASTRAL_DURATION: float = 8.0
 const PROP_SCAN_INTERVAL: float = 0.1
 
 var _bj_punch_tween: Tween = null
@@ -496,8 +502,9 @@ var fp_highlight_target: Node = null
 # Abilities & M2 traversal/tool states
 ## Sprint Wave-3 W2 (audit 05 P1): per-ability cooldowns (authored GEs:
 ## CT_Tool_Wire WireCooldownPrimary 10.0 / Secondary 5.0; GE_Disguise 15.0).
-## The old single ability_cooldown mutually gated zipwire/disguise/astral.
-var ability_cooldown: float = 0.0
+## 05-52: legacy shared ability_cooldown DELETED — GE_Hotwire_Cooldown
+## (Ability.Hotwire.Cooldown) and the disguise GE are separate effects with
+## no shared property in any Hotwire JSON. Suites migrate to wire_cooldown.
 var wire_cooldown: float = 0.0
 var disguise_cooldown: float = 0.0
 
@@ -510,6 +517,15 @@ var disguise_cooldown: float = 0.0
 ## AntiStealth/DoorWard/RespawnTotem/StaminaBomb/Bolas/Firefly/
 ## RetributionCloak/ShockDart/AVAlarm/Firecracker/MagicSlime.
 ## Port-behaved tools only (others remain unimplemented authored tools).
+## 05-43: DA_CharactersMetadata AvailableLoadout per thief (translated to
+## gameplay ids). Spider excludes Glamour(disguise); Chameleon excludes Zipwire.
+## StartingGearMetadata adds Blackjack to both (caveat per 05-43: exact native
+## composition unresolved, but cross-primary exclusion holds in every source).
+const ROSTER_SPIDER_PRIMARY: Array[String] = ["zipwire", "blackjack"]
+const ROSTER_CHAMELEON_PRIMARY: Array[String] = ["disguise", "blackjack"]
+const ROSTER_SECONDARY: Array[String] = ["smoke_bomb", "fairy", "slithersap"]
+## Starter/default-seat tools stay equippable even before a wardrobe pick.
+const STARTER_TOOLS: Array[String] = ["smoke_bomb", "dash"]
 const LOADOUT_PRIMARY_TOOLS: Array[String] = ["zipwire", "blackjack", "disguise", "vistara_diamond"]
 const LOADOUT_SECONDARY_TOOLS: Array[String] = ["smoke_bomb", "slithersap", "fairy", "dash"]
 
@@ -541,6 +557,9 @@ var _wire_hang_travel_speed: float = 0.0
 ## accumulated in physics, cleared on release/cancel.
 var _wire_launch_arming: bool = false
 var _wire_launch_hold_sec: float = 0.0
+## 05-40 fairy acquire hold-arm (press -> 0.5 s hold -> deploy).
+var _fairy_hold_arming: bool = false
+var _fairy_hold_sec: float = 0.0
 ## #254 F2 hook-failure UX: seconds remaining on the transient deny flash shown
 ## when a zipwire launch is attempted with no valid anchor (or no charges, or
 ## on cooldown). Surfaced to the HUD through get_active_reticle_state
@@ -604,8 +623,6 @@ var last_landing_drop_m: float = 0.0
 var _head_base_y: float = STAND_HEAD_HEIGHT
 var _was_wall_climbing: bool = false
 var is_wall_climbing: bool = false
-var astral_active: bool = false
-var astral_ttl: float = 0.0
 
 # Gadgets (charges mirror BP MaxAmmo: Slithersap/MagicSlime 4, SmokeBomb 1;
 # PickpocketFairy has no ammo field (infinite), Zipwire/Hotwire 4).
@@ -652,6 +669,11 @@ var dash_cooldown: float = 0.0
 var dash_active: bool = false
 var dash_timer: float = 0.0
 
+## PORT_DECISION (05-02/03): DASH_DURATION 0.2 s and DASH_SPEED_BOOST
+## 8.0 m/s are INVENTED_IN_PORT / terminal-undecidable — no Duration,
+## Speed or MaxEndSpeed value in the GA_Dash / BP_Dash_Tool /
+## DT_GearMetadata dumps. Retained as explicit PORT_DECISION pending a GA
+## ubergraph dump or Steam footage measurement (values unchanged).
 const DASH_DURATION: float = 0.2
 const DASH_SPEED_BOOST: float = 8.0
 const DASH_COOLDOWN: float = 10.0
@@ -704,7 +726,7 @@ const STAGGER_DURATION_CHAIN: float = 0.3
 var noise_timer: float = 0.0
 var _fairy_seq: int = 0 # P1 fairy SceneTree-timer cancel: each cast bumps the seq; stale arrivals (level change, downed mid-flight, superseded cast) return silently.
 var _sap_seq: int = 0 # P1 sap arm-delay guard: same stale-timer discipline as the fairy.
-var _air_grapple_chains: int = 0 # P1 fall-immunity chains: consecutive airborne grapple/astral engagements without a grounded reset.
+var _air_grapple_chains: int = 0 # P1 fall-immunity chains: consecutive airborne grapple engagements without a grounded reset.
 var _fall_immunity_revoked: bool = false # set at the chain limit; cleared on grounded reset.
 var _interact_hold_sec: float = -1.0 # P2 two-clock hold: physics-delta accumulation replaces wall-clock diffs (pause/slow-mo safe).
 var _last_stamina_emitted: float = -1.0 # P2 per-tick signal spam: emit only on change.
@@ -785,6 +807,46 @@ func _exit_tree() -> void:
 		_fp_mat_loader = null
 
 
+## 05-43/45/46/47: gameplay-id seat table. Saved/catalog spellings bridge to
+## the gameplay ids the loadout seats use (GLAMOUR<->DISGUISE per 05-47).
+const _SAVE_TOOL_TO_GAMEPLAY: Dictionary = {
+	"glamour": "disguise", "disguise": "disguise",
+	"zipwire": "zipwire", "blackjack": "blackjack",
+	"smoke_bomb": "smoke_bomb", "smoke": "smoke_bomb",
+	"slithersap": "slithersap", "slither_sap": "slithersap",
+	"fairy": "fairy", "pickpocket_fairy": "fairy", "pickpocket": "fairy",
+	"dash": "dash",
+}
+
+
+static func _gameplay_tool_id(raw: String) -> String:
+	return str(_SAVE_TOOL_TO_GAMEPLAY.get(raw.strip_edges().to_lower(), ""))
+
+
+## 05-46: seats come from SaveSystem.get_loadout(thief_id).tools[0..2]
+## (empty secondary allowed, per DA DefaultLoadout length 2) instead of the
+## hardcoded trio; roster-validated so a stale save cannot seat an
+## off-roster tool. Vistara (tools[3]) is NOT a seat — it stays an overlay.
+func _apply_save_loadout_seats() -> void:
+	var ss: Node = get_node_or_null("/root/SaveSystem")
+	if ss == null or not ss.has_method("get_loadout"):
+		return
+	var lo: Dictionary = ss.call("get_loadout", str(GameState.thief_id)) as Dictionary
+	var tools_v: Variant = lo.get("tools", [])
+	if not (tools_v is Array) or (tools_v as Array).is_empty():
+		return
+	var tools: Array = tools_v as Array
+	var primary: String = _gameplay_tool_id(str(tools[0])) if tools.size() > 0 else ""
+	var seat_a: String = _gameplay_tool_id(str(tools[1])) if tools.size() > 1 else ""
+	var seat_b: String = _gameplay_tool_id(str(tools[2])) if tools.size() > 2 else ""
+	if primary != "" and is_tool_available(primary):
+		_loadout_primary = primary
+	if seat_a != "" and is_tool_available(seat_a):
+		_loadout_secondary_a = seat_a
+	if seat_b == "" or is_tool_available(seat_b):
+		_loadout_secondary_b = seat_b
+
+
 func _apply_tuning() -> void:
 	# Sprint Wave-3 W2 (audit 05): authored per-character defaults
 	# (Spider Zipwire+Smoke, Chameleon Glamour+Smoke). Moth has no authored
@@ -794,16 +856,41 @@ func _apply_tuning() -> void:
 	else:
 		_loadout_primary = "zipwire"
 	_loadout_secondary_a = "smoke_bomb"
-	_loadout_secondary_b = "slithersap"
+	# 05-15/46: DA DefaultLoadout is length 2 — second Secondary seat ships
+	# EMPTY (authored). The forced "slithersap" here was invented; seats are
+	# overridden from the saved loadout by _apply_save_loadout_seats() below.
+	_loadout_secondary_b = ""
+	_apply_save_loadout_seats()
 	if equipped_tool == "":
 		equipped_tool = _loadout_primary
 	var diff_x: float = GameState.difficulty_curve_x()
 	max_health = GameData.eval_curve("CT_PlayerStats", "BaseHealth", diff_x, 300.0)
 	health = max_health
-	max_stamina = GameData.eval_curve("CT_PlayerStats", "BaseStamina", diff_x, 260.0)
-	stamina = max_stamina
+	# Per-thief GE stat mods (05-12/13/16): GE_Nisha_StatMods (Spider) adds
+	# StaminaMax +20, Stamina +20, StaminaRegenRate +1.5; GE_Cotter_StatMods
+	# (Chameleon) adds StaminaRegenRate +1.0 only. PORT_DECISION (05-14):
+	# GE duration policy is terminal-unverified in the dumps, so permanence
+	# is retained and no 30s expiry is invented.
 	# GE_Stamina_Regen: 0.25 x StaminaRegenRate per 0.1s tick -> rate x 2.5/s.
-	stamina_regen = GameData.eval_curve("CT_PlayerStats", "BaseStaminaRegenRate", diff_x, 2.0) * 2.5
+	var _base_stamina: float = GameData.eval_curve("CT_PlayerStats", "BaseStamina", diff_x, 260.0)
+	var _base_regen_rate: float = GameData.eval_curve(
+		"CT_PlayerStats",
+		"BaseStaminaRegenRate",
+		diff_x,
+		2.0,
+	)
+	if str(GameState.thief_id) == "spider":
+		max_stamina = _base_stamina + 20.0
+		stamina = max_stamina
+		stamina_regen = (_base_regen_rate + 1.5) * 2.5
+	elif str(GameState.thief_id) == "chameleon":
+		max_stamina = _base_stamina
+		stamina = max_stamina
+		stamina_regen = (_base_regen_rate + 1.0) * 2.5
+	else:
+		max_stamina = _base_stamina
+		stamina = max_stamina
+		stamina_regen = _base_regen_rate * 2.5
 	_load_combat_tuning()
 	_load_traversal_tuning()
 
@@ -1014,9 +1101,9 @@ func fall_damage_for_drop(drop_m: float) -> float:
 
 
 ## Landing damage gate. Assumption (no UE source found for immunity): the
-## zipwire winch controls descent while grappling and the Moth astral form is
-## a spirit, so neither takes fall damage; the peak tracker is refreshed
-## instead so no drop accumulates across those states.
+## zipwire winch controls descent while grappling, so it takes no fall
+## damage; the peak tracker is refreshed instead so no drop accumulates
+## across those states.
 ## P1 fall-immunity chains: the immunity above is per-engagement. Consecutive
 ## airborne re-engagements without a grounded reset (release-at-apex +
 ## re-grapple) revoke it at the chain limit (UE path: none authored; retained
@@ -1025,7 +1112,7 @@ const AIR_GRAPPLE_CHAIN_LIMIT: int = 2
 
 
 ## P1 fall-immunity chains: counts consecutive airborne immune-engagement
-## starts (grapple fire, astral activation) without a grounded reset. Starting
+## starts (grapple fire) without a grounded reset. Starting
 ## link 3+ revokes the immunity so release-at-apex + re-grapple loops pay
 ## normal fall damage (UE path: none authored; retained tuning, fail-loud).
 func _note_air_link_start() -> void:
@@ -1049,7 +1136,7 @@ func _apply_fall_damage(drop_m: float) -> float:
 	# H-M13: honor the climb-down immunity metadata. _try_climb_down sets
 	# fall_immunity for the controlled descent; without this read the flag was
 	# write-only and descents paid full fall damage.
-	if ((is_grappling or is_wire_hanging or astral_active or has_meta("fall_immunity"))
+	if ((is_grappling or is_wire_hanging or has_meta("fall_immunity"))
 			and not _fall_immunity_revoked):
 		return 0.0
 	if _fall_immunity_revoked:
@@ -1088,12 +1175,12 @@ func _track_fall_state() -> void:
 			_fp_airborne = false
 	if on_floor_now:
 		_fall_peak_y = global_position.y
-		if not is_grappling and not is_wire_hanging and not astral_active:
+		if not is_grappling and not is_wire_hanging:
 			_air_grapple_chains = 0
 			_fall_immunity_revoked = false
 		_end_climb_down() # H-M13: a landing ends the controlled descent.
 	else:
-		if is_grappling or is_wire_hanging or astral_active:
+		if is_grappling or is_wire_hanging:
 			_fall_peak_y = global_position.y
 		else:
 			_fall_peak_y = maxf(_fall_peak_y, global_position.y)
@@ -1181,14 +1268,13 @@ func _enter_downed() -> void:
 	# hold. `can_act()` returns false while `staggered or stagger_active`, so a
 	# revived player could stay locked out; `_interact_hold_sec` could complete
 	# an interaction started before the KO. Clear the full stagger state (timer
-	# + variant flags), the hold clock, and the astral movement mode.
+	# + variant flags) and the hold clock.
 	end_stagger()
 	_interact_hold_ms = -1
 	_interact_hold_sec = -1.0
 	_hold_target = null
 	_hold_required_sec = 0.0
 	interact_hold_progress = 0.0
-	_end_astral()
 	# PORT_DECISION #338: a held prop cannot ride the KO presentation; drop it.
 	if carried_prop != null:
 		drop_carried_prop()
@@ -1354,8 +1440,8 @@ func revive() -> void:
 func _build_body() -> void:
 	col_shape = CollisionShape3D.new()
 	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	# Authored UE capsule: half-height 91 cm, radius 32 cm (centre y = 0.91,
-	# origin at the feet). W5A replaced the port's 1.78 m / 0.89 m shape.
+	# Authored Spider capsule: half-height 89 cm, radius 32 cm (centre y =
+	# 0.89, origin at the feet) per the CAPSULE_HALF_HEIGHT_M authority above.
 	cap.radius = CAPSULE_RADIUS_M
 	cap.height = CAPSULE_HALF_HEIGHT_M * 2.0
 	col_shape.shape = cap
@@ -1516,12 +1602,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not can_act():
 		return
 	if sprint_toggle_mode and event.is_action_pressed("sprint"):
-		# P2 hysteresis: a fresh keypress only engages above the start floor;
-		# disengaging is free. Recovery never auto-sprints (see physics).
-		if _sprint_toggled:
-			_sprint_toggled = false
-		elif stamina >= SPRINT_START_STAMINA:
-			_sprint_toggled = true
+		# Drain-to-empty (05-09): no stamina floor on a fresh press (physics
+		# gates engagement on stamina > 0.0); disengaging is free and
+		# recovery never auto-sprints (emptying clears the toggle in physics).
+		_sprint_toggled = not _sprint_toggled
 	if event.is_action_pressed("crouch"):
 		# H-M13: GA_ClimbDown. Crouch on a wall face starts a controlled
 		# descent instead of toggling crouch (the climb tick refuses crouched
@@ -1599,10 +1683,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		# tool_4 toggles the vision overlay without changing equipped_tool.
 		_toggle_vistara()
 	elif event.is_action_pressed("tool_5"):
-		# W2: Dash is a SecondaryTool fired by the primary action (when
-		# equipped in a secondary slot it equips; the authored dash input
-		# is the MovementAbility, triggered via _use_dash below).
-		equip_tool("dash")
+		# 05-44: slot 5 deleted. Dash is a SecondaryTool (DT_GearMetadata
+		# Dash row) competing for seats 2/3, not a permanent extra slot;
+		# the authored MovementAbility seat ships empty for both thieves
+		# (DA AbilityLoadoutConfig Available/Default = []). tool_5 no longer
+		# equips anything — it is kept registered so rebinder/tests that
+		# reference the action name do not break, but it has no seat.
+		pass
 	elif event.is_action_pressed("primary_action"):
 		if (equipped_tool == "zipwire"
 				and (is_grappling or is_wire_hanging or _wire_arrival_grace > 0.0)):
@@ -1707,32 +1794,30 @@ static func _axi_deadzone(value: float) -> float:
 
 
 func _slot_for_tool(tool_id: String) -> int:
-	# Sprint Wave-3 W2 (audit 05): authored seats -- 1 PrimaryTool, 2/3 the
-	# two SecondaryTools, 4 Vistara toggle overlay, 5 Dash (SecondaryTool
-	# fired by primary action; seat kept for HUD highlight compat).
+	# 05-44/45: seat = index within the current 3-seat loadout (1 Primary,
+	# 2/3 Secondary); 4 = Vistara toggle overlay. No slot 5 (Dash is a
+	# SecondaryTool competing for seats 2/3, never a permanent extra), and
+	# the slithersap/fairy seat-3 conflation is deleted — a tool equips to
+	# whichever seat currently holds it.
 	if tool_id == _loadout_primary:
 		return 1
 	if tool_id == _loadout_secondary_a:
 		return 2
-	if tool_id == _loadout_secondary_b:
+	if tool_id == _loadout_secondary_b and _loadout_secondary_b != "":
 		return 3
 	match tool_id:
 		"zipwire", "blackjack", "disguise":
 			return 1
-		"smoke_bomb":
+		"smoke_bomb", "slithersap", "fairy", "dash":
 			return 2
-		"slithersap", "fairy":
-			return 3
 		"vistara_diamond":
 			return 4
-		"dash":
-			return 5
 		_:
 			return 0
 
 
 func _sync_thief_vision() -> void:
-	var next_on: bool = _vistara_vision_active or _manual_vision_active or astral_active
+	var next_on: bool = _vistara_vision_active or _manual_vision_active
 	if next_on != thief_vision_on:
 		thief_vision_on = next_on
 		thief_vision = next_on
@@ -1895,16 +1980,27 @@ func equip_tool(tool_id: String) -> void:
 	tool_equipped.emit(equipped_tool, _slot_for_tool(equipped_tool))
 
 
-## Authored roster gate: Spider defaults Zipwire+Smoke, Chameleon defaults
-## Glamour(disguise)+Smoke (DA_CharactersMetadata); both may equip any
-## authored-category port tool in its category seat. Returns false for
-## tools with no port behavior or wrong-category seats.
+## 05-43/15: per-thief DA AvailableLoadout roster gate (Spider: Zipwire +
+## Smoke/Pickpocket/CuckooClock/MagicSlime; Chameleon: Glamour + same
+## secondaries). The port-behaved subset is gated here; starter tools
+## (smoke/dash) and the two signature primaries stay equippable so a fresh
+## save can always equip its defaults. Returns false for off-roster tools
+## (Spider+disguise and Chameleon+zipwire are refused).
 func is_tool_available(tool_id: String) -> bool:
-	if LOADOUT_PRIMARY_TOOLS.has(tool_id):
+	var tid: String = _gameplay_tool_id(tool_id)
+	if tid == "":
+		tid = tool_id
+	if STARTER_TOOLS.has(tid) or tid == "vistara_diamond":
 		return true
-	if LOADOUT_SECONDARY_TOOLS.has(tool_id):
+	if tid == _loadout_primary or tid == _loadout_secondary_a or tid == _loadout_secondary_b:
 		return true
-	return false
+	if str(GameState.thief_id) == "chameleon":
+		if ROSTER_CHAMELEON_PRIMARY.has(tid):
+			return true
+	else:
+		if ROSTER_SPIDER_PRIMARY.has(tid):
+			return true
+	return ROSTER_SECONDARY.has(tid)
 
 
 ## Vistara toggle overlay (Ability_17 HideInUI toggle; PrimaryTool):
@@ -1928,13 +2024,17 @@ func _toggle_vistara() -> void:
 func _use_equipped_primary() -> void:
 	match equipped_tool:
 		"zipwire":
-			_arm_wire_launch()
+			# 05-49: tap = launch (IA_Ability_Action_Primary_Tap). The hold
+			# verb is crank, handled while hanging (see primary_action press).
+			_try_spider_grapple()
 		"smoke_bomb":
 			_use_smoke_bomb()
 		"slithersap":
 			_use_slithersap()
 		"fairy":
-			_use_pickpocket_fairy()
+			# 05-40: "[Hold] Acquire Target" — arm the 0.5 s hold; deploy
+			# fires from _tick_fairy_hold on completion, never on tap.
+			_arm_fairy_acquire()
 		"vistara_diamond":
 			_fp_play_action("vistara_equip")
 		"dash":
@@ -1943,27 +2043,48 @@ func _use_equipped_primary() -> void:
 			_try_blackjack()
 
 
-## IA_Ability_Action_Primary_Hold: arm the 0.2 s hold. The launch itself is
-## fired by _tick_wire_launch once the hold completes; releasing early
-## cancels (GA_Hotwire_Child_Launch travel never starts).
+## 05-49: launch no longer arms a hold — tap fires _try_spider_grapple()
+## directly from _use_equipped_primary. These seams are retained as no-ops
+## so existing callers/tests referencing _arm_wire_launch/_tick_wire_launch
+## stay valid; the hold verb now belongs to crank while hanging. The 0.2 s
+## was the IMC hold threshold for IA_Ability_Action_Primary_Hold (crank).
 func _arm_wire_launch() -> void:
-	_wire_launch_arming = true
-	_wire_launch_hold_sec = 0.0
-
-
-func _tick_wire_launch(delta: float) -> void:
-	if not _wire_launch_arming:
-		return
-	if not can_act() or equipped_tool != "zipwire" or not Input.is_action_pressed("primary_action"):
-		_wire_launch_arming = false
-		_wire_launch_hold_sec = 0.0
-		return
-	_wire_launch_hold_sec += delta
-	if _wire_launch_hold_sec < WIRE_LAUNCH_HOLD_SEC:
-		return
 	_wire_launch_arming = false
 	_wire_launch_hold_sec = 0.0
-	_try_spider_grapple()
+
+
+func _tick_wire_launch(_delta: float) -> void:
+	_wire_launch_arming = false
+	_wire_launch_hold_sec = 0.0
+
+
+## 05-40: fairy acquire hold-arm. Press arms; _tick_fairy_hold completes the
+## 0.5 s GA_Pickpocket_AcquireTarget RequiredHoldDuration, then deploys.
+## Release/move/stagger before completion cancels (no deploy).
+func _arm_fairy_acquire() -> void:
+	_fairy_hold_arming = true
+	_fairy_hold_sec = 0.0
+
+
+func _tick_fairy_hold(delta: float) -> void:
+	if not _fairy_hold_arming:
+		return
+	var move_in: Vector2 = Input.get_vector(
+		"move_left", "move_right", "move_forward", "move_backward"
+	)
+	if (not can_act()
+			or equipped_tool != "fairy"
+			or not Input.is_action_pressed("primary_action")
+			or move_in.length() > 0.1):
+		_fairy_hold_arming = false
+		_fairy_hold_sec = 0.0
+		return
+	_fairy_hold_sec += delta
+	if _fairy_hold_sec < FAIRY_ACQUIRE_HOLD_SEC:
+		return
+	_fairy_hold_arming = false
+	_fairy_hold_sec = 0.0
+	_deploy_fairy_now()
 
 
 func get_equipped_tool() -> String:
@@ -2001,14 +2122,8 @@ func get_tool_slots() -> Array[Dictionary]:
 			"count": -1,
 			"active": _vistara_vision_active,
 		},
-		{
-			# Dash seat (SecondaryTool): active only while dash is the equipped
-			# tool (tool_5 equip path for rostered dash; fired via primary).
-			"slot": 5,
-			"id": "dash",
-			"count": -1,
-			"active": equipped_tool == "dash",
-		},
+		# 05-44: no permanent Dash slot 5 — Dash occupies a Secondary seat
+		# (2/3) when rostered there, so get_tool_slots() is 1P+2S+overlay.
 	]
 	return slots
 
@@ -2050,7 +2165,8 @@ func get_active_reticle_state() -> Dictionary:
 			var fwd: Vector3 = -cam.global_transform.basis.z if cam != null else -global_transform.basis.z
 			var guards: Array = get_tree().get_nodes_in_group("guards") if is_inside_tree() else []
 			target_valid = pickpocket_select_target(guards, global_position, fwd) != null
-			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "PICK POCKET", "enabled": pickpocket_cooldown <= 0.0 })
+			# 05-40: authored BP_Pickpocket_Tool text is "[Hold] Acquire Target".
+			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": FAIRY_ACQUIRE_HINT_LABEL, "enabled": pickpocket_cooldown <= 0.0 })
 		"vistara_diamond":
 			target_valid = true
 			# PORT_DECISION (#283): authored input is IA_ToolSelect_EquipVistaraDiamond
@@ -2068,11 +2184,9 @@ func get_active_reticle_state() -> Dictionary:
 			# missing assets: Vistara scan VFX + green guard xray material/ramp.
 			hints.append({ "key": InputGlyphs.bracket("tool_4"), "label": "THIEF VISION", "enabled": true })
 		"dash":
-			# H-M12: slot 5 has its own reticle (DASH [5]), never the TAKEDOWN fallback.
-			# PR #350: pressing tool_5 only EQUIPS the burst (line 1314); the
-			# burst itself fires on primary_action (_use_equipped_primary), so
-			# the hint names the activation binding while tool_5 stays the
-			# selection binding.
+			# 05-44: Dash is a SecondaryTool fired by primary_action when it
+			# occupies seat 2/3 (no slot 5, no tool_5 equip). Hint names the
+			# activation binding, never a slot-5 binding.
 			target_valid = dash_cooldown <= 0.0 and not _is_carrying()
 			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": "DASH", "enabled": target_valid })
 		_:
@@ -2141,7 +2255,6 @@ func _physics_process(delta: float) -> void:
 	_tick_coop_broadcast(delta)
 	_tick_ward_slow(delta)
 	_tick_shock(delta)
-	ability_cooldown = maxf(0.0, ability_cooldown - delta)
 	wire_cooldown = maxf(0.0, wire_cooldown - delta)
 	_stamina_regen_delay_s = maxf(0.0, _stamina_regen_delay_s - delta)
 	disguise_cooldown = maxf(0.0, disguise_cooldown - delta)
@@ -2163,11 +2276,11 @@ func _physics_process(delta: float) -> void:
 		stagger_timer = maxf(0.0, stagger_timer - delta)
 		if stagger_timer <= 0.0:
 			end_stagger()
+	_tick_fairy_hold(delta) # 05-40: 0.5 s acquire hold completes -> deploy
 	_wire_arrival_grace = maxf(0.0, _wire_arrival_grace - delta)
 	_zipwire_deny_ttl = maxf(0.0, _zipwire_deny_ttl - delta)
 	if _zipwire_deny_ttl <= 0.0:
 		_zipwire_deny_reason = ""
-	_tick_astral(delta)
 	_tick_downed(delta)
 	_tick_post_revive(delta)
 	_track_fall_state()
@@ -2264,7 +2377,11 @@ func _physics_process(delta: float) -> void:
 		global_position = _mantle_start.lerp(_mantle_end, smooth_t)
 		velocity = Vector3.ZERO
 		_fall_peak_y = global_position.y
-		stamina = minf(max_stamina, stamina + stamina_regen * delta)
+		# 05-08: mantle regen obeys the same GE_Stamina_RegenCooldown gate as
+		# the main path; the delay already ticks down at the top of physics
+		# (single decrement site, never double-decremented here).
+		if _stamina_regen_delay_s <= 0.0:
+			stamina = minf(max_stamina, stamina + stamina_regen * delta)
 		_emit_stamina_if_changed()
 		_tick_sustained_systems(delta)
 		if _mantle_t >= 1.0:
@@ -2323,18 +2440,22 @@ func _physics_process(delta: float) -> void:
 			and str(_input_ctx.call("device")) == InputActions.DEVICE_PAD):
 		inp = (inp * gamepad_move_scale).limit_length(1.0)
 	var wish: Vector3 = (transform.basis * Vector3(inp.x, 0.0, inp.y)).normalized()
+	var was_sprinting: bool = is_sprinting
 	if sprint_toggle_mode:
-		# P2 hysteresis: dropping the toggle needs the stop floor; re-enabling
-		# needs a fresh keypress (gated at the input site) so stamina recovery
-		# never auto-sprints.
-		if wish.length() <= 0.1 or is_crouching or stamina <= SPRINT_STOP_STAMINA:
+		# Drain-to-empty (05-09): no invented start/stop stamina floors.
+		# Toggle-off keeps wish/crouch; stamina reaching 0 clears the toggle
+		# in the drain block below, so recovery never auto-sprints (a fresh
+		# press is required, gated at the input site).
+		if wish.length() <= 0.1 or is_crouching:
 			_sprint_toggled = false
-		is_sprinting = _sprint_toggled and not is_crouching and wish.length() > 0.1 and stamina > SPRINT_STOP_STAMINA
+		is_sprinting = _sprint_toggled and not is_crouching and wish.length() > 0.1 and stamina > 0.0
 	else:
 		var want_sprint: bool = Input.is_action_pressed("sprint") and not is_crouching and wish.length() > 0.1
-		if want_sprint and not is_sprinting and stamina < SPRINT_START_STAMINA:
-			want_sprint = false
-		is_sprinting = want_sprint and stamina > SPRINT_STOP_STAMINA
+		is_sprinting = want_sprint and stamina > 0.0
+	if was_sprinting and not is_sprinting:
+		# Sprint consume ended (05-07): arm the 1.0 s GE_Stamina_RegenCooldown
+		# delay (it ticks down once per physics frame at the top of this func).
+		_stamina_regen_delay_s = 1.0
 
 	var climbing_now: bool = _tick_wall_climb(delta, wish)
 	# RE-F-14: remember that the climb ended airborne (a crest, not a landing)
@@ -2367,8 +2488,17 @@ func _physics_process(delta: float) -> void:
 				"; expected a drain (UE CT_StaminaSystem)",
 			)
 			assert(false, "sprint stamina curve sign flipped positive")
-		var drain: float = absf(raw_drain)
+		# 05-06: GE_ConsumeStamina_Sprinting ScaleByPeriod Coefficient 0.65.
+		var drain: float = absf(raw_drain) * SPRINT_STAMINA_COEF
 		stamina = maxf(0.0, stamina - drain * delta)
+		if stamina <= 0.0:
+			# Sprint consume ended at empty (05-07/05-09): arm the 1.0 s
+			# GE_Stamina_RegenCooldown delay, stop sprinting now (so the
+			# transition arm above cannot re-arm next frame), and clear
+			# toggle mode so recovery never auto-sprints.
+			_stamina_regen_delay_s = 1.0
+			is_sprinting = false
+			_sprint_toggled = false
 	elif not climbing_now and _stamina_regen_delay_s <= 0.0:
 		stamina = minf(max_stamina, stamina + stamina_regen * delta)
 	_emit_stamina_if_changed()
@@ -2439,9 +2569,9 @@ func _physics_process(delta: float) -> void:
 			and (Input.is_action_pressed("jump") or wish.length() > 0.1)):
 		try_auto_mantle()
 
-	# Footstep cadence timer while moving on floor. Astral form makes no noise.
+	# Footstep cadence timer while moving on floor.
 	var planar_speed: float = Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and planar_speed > 0.5 and not astral_active:
+	if is_on_floor() and planar_speed > 0.5:
 		fp_bob_phase += delta * (9.0 if is_sprinting else 6.5)
 		noise_timer -= delta
 		if noise_timer <= 0.0:
@@ -2740,6 +2870,10 @@ func _begin_wire_crank() -> void:
 		return
 	if not is_wire_hanging and (is_grappling or _wire_arrival_grace > 0.0):
 		_begin_wire_hang()
+	if wire_cooldown > 0.0 and not is_wire_hanging:
+		# 05-53: GA_Hotwire_Crank requires Ability.Hotwire.Cooldown active;
+		# a grounded crank cannot start inside the post-launch cooldown.
+		return
 	if not is_wire_hanging:
 		# Grounded crank channel: a fresh press restarts the 6 s reward.
 		_crank_elapsed = 0.0
@@ -2820,9 +2954,9 @@ func _tick_wire_crank(delta: float, force_holding: bool = false) -> void:
 		# A grounded channel with no anchor must not mint a grapple charge or
 		# clear the zipwire cooldown.
 		if is_wire_hanging:
-			ability_cooldown = 0.0
+			# 05-53: crank clears the wire cooldown only — no shared
+			# ability_cooldown, and never disguise_cooldown (separate GEs).
 			wire_cooldown = 0.0
-			disguise_cooldown = 0.0
 			charges["grapple"] = mini(GRAPPLE_MAX_CHARGES, int(charges.get("grapple", 0)) + 1)
 			tool_used.emit("zipwire_crank", int(charges["grapple"]))
 		_tp_crank_stop()
@@ -3066,7 +3200,7 @@ func _try_step_up(planar_velocity: Vector3) -> float:
 		return 0.0
 	# W6M destination headroom: the capsule will stand with its feet at
 	# floor_y and its centre over the probe point, so clearance must exist for
-	# the body the controller actually builds (1.82 m standing, 1.0 m crouched).
+	# the body the controller actually builds (1.78 m standing, 1.0 m crouched).
 	var body_h: float = BODY_HEIGHT_CROUCH if is_crouching else CAPSULE_HALF_HEIGHT_M * 2.0
 	var head_from: Vector3 = Vector3(probe_xy.x, floor_y + STEP_UP_SKIN_M, probe_xy.z)
 	var head_to: Vector3 = head_from + Vector3.UP * (body_h - STEP_UP_SKIN_M)
@@ -3362,6 +3496,10 @@ func _detach_wall_climb() -> void:
 		_end_climb_down()
 
 
+## PORT_DECISION (05-17, scoped out): the scramble system is NOT implemented
+## in the port (BP_Player_Base ScrambleSpeed 100, duration 0.25,
+## SurfaceType12/13 speeds, auto-mantle); this wall-climb tick substitutes
+## for the whole system, pending a scramble consumer.
 func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 	var was_climbing: bool = is_wall_climbing
 	if (is_on_floor()
@@ -3369,7 +3507,6 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 			or is_grappling
 			or is_wire_hanging
 			or is_mantling
-			or stamina <= 2.0
 			or not is_inside_tree()):
 		_detach_wall_climb()
 		return false
@@ -4024,21 +4161,6 @@ func _trigger_thief_ability() -> void:
 				_try_spider_grapple()
 
 
-func _tick_astral(delta: float) -> void:
-	# Sprint Wave-3 W2 (audit 05 P1): astral form deleted (no authored Moth).
-	# Kept as a no-op seam: _end_astral/_tick_astral callers remain valid and
-	# astral_active is never set true by any path.
-	pass
-
-
-func _end_astral() -> void:
-	if not astral_active:
-		return
-	astral_active = false
-	astral_ttl = 0.0
-	_sync_thief_vision()
-
-
 func validate_zipwire_target() -> Dictionary:
 	if cam == null or not is_inside_tree():
 		return { "valid": false, "pos": Vector3.ZERO, "reason": "no_camera" }
@@ -4075,7 +4197,15 @@ func validate_zipwire_target() -> Dictionary:
 		return { "valid": false, "pos": hit_pos, "reason": "floor" }
 	if hit_pos.y < global_position.y - 0.5:
 		return { "valid": false, "pos": hit_pos, "reason": "below" }
-	return { "valid": true, "pos": hit_pos, "normal": hit_normal, "reason": "ok" }
+	# 05-50: carry the collider so _try_spider_grapple can classify a
+	# guard/body anchor for the wire-stun application.
+	return {
+		"valid": true,
+		"pos": hit_pos,
+		"normal": hit_normal,
+		"reason": "ok",
+		"collider": hit.get("collider"),
+	}
 
 
 ## #254 F2: surface a failed zipwire launch. The fired-hook path used to fail
@@ -4092,12 +4222,14 @@ func _flag_zipwire_deny(reason: String) -> void:
 
 
 func _try_spider_grapple() -> bool:
+	# 05-54: ability-self equip gate (GA_Hotwire_Child_Launch blocked tags) —
+	# deny inside the ability, never auto-equip from a caller.
+	if equipped_tool != "zipwire":
+		_flag_zipwire_deny("not_equipped")
+		return false
 	if not can_act():
 		return false
-	# Legacy mirror: external writers still set ability_cooldown directly
-	# (suites); treat the max as the gate so neither writer can bypass.
-	if wire_cooldown > 0.0 or ability_cooldown > 0.0:
-		wire_cooldown = maxf(wire_cooldown, ability_cooldown)
+	if wire_cooldown > 0.0:
 		_flag_zipwire_deny("cooldown")
 		return is_grappling
 	if cam == null:
@@ -4109,6 +4241,8 @@ func _try_spider_grapple() -> bool:
 	if check.get("valid", false) != true:
 		_flag_zipwire_deny(str(check.get("reason", "no_anchor")))
 		return false
+	# 05-50: guard/body anchor classification BEFORE the hang teardown.
+	_apply_wire_stun_on_anchor(check.get("collider"))
 	# A new launch supersedes any cable hang/crank and its cable.
 	if is_wire_hanging or _is_cranking:
 		_exit_wire_states()
@@ -4121,15 +4255,31 @@ func _try_spider_grapple() -> bool:
 	grapple_time = 0.0
 	charges["grapple"] = int(charges.get("grapple", 0)) - 1
 	tool_used.emit("grapple", int(charges.get("grapple", 0)))
-	if equipped_tool != "zipwire":
-		_fp_set_tool("zipwire")
 	_fp_play_action("zipwire_cast")
 	_fp_play_swing()
 	wire_cooldown = GameData.eval_curve("CT_Tool_Wire", "WireCooldownSecondary", 1.0, 5.0)
-	ability_cooldown = wire_cooldown # legacy mirror for external readers
+	# 05-57: launch emit removed — authored Hotwire stims attach to crank/
+	# travel (Hotwire_Attached 500 cm / ActiveTravel 600 cm), never launch.
 	_update_zipwire_cable()
-	NoiseBus.emit_noise(global_position, 5.0, self, "wire")
 	return true
+
+
+## 05-50: wire-launch guard anchor applies CT_Tool_Wire WireStunDuration
+## (1.0 s, GE_Stunned_Shocked_Duration) unless the target carries immunity
+## (KnockedDown/Stunned/Condition.Negative). Guards/civilians expose no
+## stagger API today, so the apply is has_method-guarded (inert seam,
+## scoped-out pending a guard stun consumer — never an invented state).
+func _apply_wire_stun_on_anchor(collider: Variant) -> void:
+	if collider == null or not (collider is Node):
+		return
+	var target: Node = collider as Node
+	if not target.is_in_group("guards"):
+		return
+	for tag: String in ["knocked_down", "stunned", "condition_negative"]:
+		if bool(target.get_meta(tag, false)):
+			return
+	if target.has_method("apply_stagger"):
+		target.call("apply_stagger", WIRE_STUN_DURATION, "wire_stun", "shock")
 
 
 func _use_slithersap() -> void:
@@ -4515,6 +4665,9 @@ func _use_dash() -> void:
 	dash_cooldown = _authored_dash_cooldown()
 	_fp_play_action("dash")
 	tool_used.emit("dash", int(charges.get("dash", 0)))
+	# PORT_DECISION (05-02/03): 3.0 m "dash" noise is invented (no Noise
+	# property in GA_Dash/BP_Dash_Tool/DT_GearMetadata dumps); retained
+	# pending GA ubergraph dump or Steam footage measurement.
 	NoiseBus.emit_noise(global_position, 3.0, self, "dash")
 
 
@@ -4789,7 +4942,14 @@ func apply_stagger_to(
 	return false
 
 
+## 05-40 seam: tap entry-point retained for direct-drive probes/tests.
+## Normal play arms via _arm_fairy_acquire and reaches here only after the
+## 0.5 s hold completes (_tick_fairy_hold -> _deploy_fairy_now).
 func _use_pickpocket_fairy() -> void:
+	_deploy_fairy_now()
+
+
+func _deploy_fairy_now() -> void:
 	if not can_act():
 		return
 	if pickpocket_cooldown > 0.0:
@@ -4812,7 +4972,8 @@ func _use_pickpocket_fairy() -> void:
 		return
 	var mark: Node3D = target as Node3D
 	if pickpocket_is_blocked(mark, global_position):
-		NoiseBus.emit_noise(mark.global_position, FAIRY_FAIL_RADIUS_M, self, "pickpocket_spotted")
+		# 05-39: invented 8 m FAIRY_FAIL_RADIUS_M emit deleted (no FailRadius/
+		# Noise property in any Pickpocket CDO). Blocked = silent deny flash.
 		tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
 		return
 	# Sprint Wave-3 W2 (audit 05 P1): persistent follow actor. The old tap-
@@ -4821,27 +4982,23 @@ func _use_pickpocket_fairy() -> void:
 	# the mark's inventory (pickpocket_fairy.gd). _on_fairy_arrived seq
 	# machinery is retired with the orb.
 	_fairy_seq += 1
-	NoiseBus.emit_noise(mark.global_position, 3.0, self, "fairy")
+	# 05-39: invented 3.0 m "fairy" spawn emit deleted with the fail radius
+	# (no Noise source in the Pickpocket CDOs); deploy is silent.
 	PickpocketFairyScript.deploy(get_parent(), global_position, mark, self)
 	tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
 
 
-## Sprint Wave-3 W2: _on_fairy_arrived retired (the follow-actor in
-## pickpocket_fairy.gd owns chase/block/steal). Kept as a loud no-op seam
-## for direct-drive probes: a blocked mark still emits the documented
-## fail radius exactly once, no world-loot steal happens here.
+## 05-39: _on_fairy_arrived retired (the follow-actor in pickpocket_fairy.gd
+## owns chase/block/steal). Kept as a silent no-op seam for direct-drive
+## probes: the invented FAIRY_FAIL_RADIUS_M emit is deleted at every site
+## (no FailRadius/Noise property in any Pickpocket CDO), so a blocked mark
+## here produces no noise and no steal.
 func _on_fairy_arrived(mark: Node, throw_pos: Vector3, seq: int) -> void:
 	if seq != _fairy_seq:
 		return
 	if not is_instance_valid(mark) or not (mark is Node3D):
 		return
-	if pickpocket_is_blocked(mark as Node3D, throw_pos):
-		NoiseBus.emit_noise(
-			(mark as Node3D).global_position,
-			FAIRY_FAIL_RADIUS_M,
-			self,
-			"pickpocket_spotted",
-		)
+	pickpocket_is_blocked(mark as Node3D, throw_pos) # evaluated; emit deleted (05-39)
 
 
 func _find_nearest_guard(max_dist: float) -> Node3D:

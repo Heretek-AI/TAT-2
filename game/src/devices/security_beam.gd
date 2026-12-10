@@ -32,7 +32,6 @@ signal power_state_changed(on: bool)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
-
 const CUE_TRIP: String = "lightbeam_trip"
 ## Authored centre line is 0.015 m thick (MI_LightBeam_SM Center Line
 ## Thickness), so the fallback cylinder's radius is half of it. The authored
@@ -47,7 +46,6 @@ var beam_radius_m: float = 0.1
 var trigger_seconds: float = 0.5
 var reset_seconds: float = 0.2
 var base_rotation_deg: Vector2 = Vector2.ZERO
-
 var player: Node3D = null
 var action_targets: Array = []
 var actions_fired: int = 0
@@ -56,7 +54,6 @@ var alive: bool = true
 var power_source: Node = null
 var power_required: bool = false
 var _powered: bool = true
-
 var _pivot: Node3D = null
 var _shape_node: CollisionShape3D = null
 var _visual: MeshInstance3D = null
@@ -69,7 +66,16 @@ var _inside: bool = false
 var _built: bool = false
 
 
-## Beam orientation (audit-20261207): SM_LightBeam authors RelativeRotation.Yaw = 90, so record basis col2 is the beam direction and scale slot 2 the authored span; the card local X rotates onto col2. Sourceless require=true beams (GH _17/_18/_20) default unpowered and render dark until a live source powers them.
+func _ready() -> void:
+	add_to_group("devices")
+	add_to_group("device_detector")
+	_build()
+
+
+## Beam orientation (audit-20261207): SM_LightBeam authors RelativeRotation.Yaw = 90, so record
+## basis col2 is the beam direction and scale slot 2 the authored span; the card local X rotates
+## onto col2. Sourceless require=true beams (GH _17/_18/_20) default unpowered and render dark until
+## a live source powers them.
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
 	family = str(rec.get("family", "light_beam"))
@@ -81,7 +87,10 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	reset_seconds = float(metric.get("reset_seconds", 0.2))
 	if params.has("BeamLength"):
 		# Authored UE centimetres.
-		beam_length_m = maxf(float(params.get("BeamLength", 0.0)) * Geometry.CM_TO_M, beam_radius_m * 2.0)
+		beam_length_m = maxf(
+			float(params.get("BeamLength", 0.0)) * Geometry.CM_TO_M,
+			beam_radius_m * 2.0,
+		)
 	else:
 		# family_defaults.metric.beam_length_default_m is already metres.
 		beam_length_m = maxf(float(metric.get("beam_length_default_m", 10.0)), beam_radius_m * 2.0)
@@ -99,24 +108,20 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# tests/test_devices_power_defaults.gd.
 	power_required = bool(req_v) if req_v is bool else false
 	var src_v: Variant = power.get("source", null)
-	# H2-1 data gap: guildhall foyer beams _17/_18/_20 author require=true
-	# with NO _powerSource in extracted Guildhall_Gameplay (working beams
-	# serialize _powerSource -> BP_PowerSupply_Wall_C_*). No source id is
-	# invented here; authored require=true semantics keep them dark until
-	# the tracking issue resolves the wiring. Pinned in
-	# tests/test_devices_power_defaults.gd.
+	# H2-1 data gap (#415, re-validation 06-126): guildhall foyer beams
+	# _17/_18/_20 author require=true with NO _powerSource in extracted
+	# Guildhall_Gameplay (working beams serialize _powerSource ->
+	# BP_PowerSupply_Wall_C_*). No source id is invented here; authored
+	# require=true semantics keep them dark (fail-closed) until a live
+	# source powers them — the consumer side is authored-correct, the
+	# defect is the missing wiring data. Pinned in
+	# tests/test_devices_power_defaults.gd (06-137).
 	if power_required and (src_v == null or str(src_v) == ""):
 		_powered = false
 	if _built:
 		_apply_geometry()
 	else:
 		_build()
-
-
-func _ready() -> void:
-	add_to_group("devices")
-	add_to_group("device_detector")
-	_build()
 
 
 func _build() -> void:
@@ -129,11 +134,20 @@ func _build() -> void:
 	monitorable = false
 	_pivot = Node3D.new()
 	_pivot.name = "BeamPivot"
-	_pivot.basis = Basis(Vector3.UP, deg_to_rad(base_rotation_deg.y)) * Basis(Vector3.BACK, deg_to_rad(base_rotation_deg.x))
+	_pivot.basis = Basis(
+		Vector3.UP,
+		deg_to_rad(base_rotation_deg.y),
+	) * Basis(Vector3.BACK, deg_to_rad(base_rotation_deg.x))
 	add_child(_pivot)
 
+	# 06-130: the capsule mirrors the authored UE Capsule_GEN_VARIABLE
+	# (CapsuleRadius=10cm) but is scaffolding — tick() detection is the
+	# analytic segment test in _player_in_beam, never this shape. Kept
+	# built (monitoring=false, monitorable=false, mask player-only) for
+	# proximity parity; test_beam_geometry.gd pins its authored placement.
 	_shape_node = CollisionShape3D.new()
 	_shape_node.name = "BeamShape"
+	_shape_node.disabled = true
 	var cap := CapsuleShape3D.new()
 	cap.radius = beam_radius_m
 	cap.height = maxf(beam_length_m, beam_radius_m * 2.0)
@@ -176,7 +190,10 @@ func _build() -> void:
 func _apply_geometry() -> void:
 	if _pivot == null or _shape_node == null:
 		return
-	_pivot.basis = Basis(Vector3.UP, deg_to_rad(base_rotation_deg.y)) * Basis(Vector3.BACK, deg_to_rad(base_rotation_deg.x))
+	_pivot.basis = Basis(
+		Vector3.UP,
+		deg_to_rad(base_rotation_deg.y),
+	) * Basis(Vector3.BACK, deg_to_rad(base_rotation_deg.x))
 	var cap: CapsuleShape3D = _shape_node.shape as CapsuleShape3D
 	if cap != null:
 		cap.radius = beam_radius_m

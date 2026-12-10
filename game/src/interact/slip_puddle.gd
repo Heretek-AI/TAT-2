@@ -23,17 +23,24 @@ const PUDDLE_COLOR: Color = Color(0.6035, 0.0943, 0.8177)
 const PUDDLE_DAMAGE: float = 5.0 # BP_MagicSlime_PuddleCluster_CD0 "Puddle Damage Per Overlap" 5.0.
 const INHIBITOR_RADIUS: float = 1.5 # BP_MagicSlime_ExplodingProjectile_CD0 InhibitableActorSearchRadius 150 cm: the light short-circuit search, NOT the 2.0 m goo puddle; one const per authored field so they cannot be merged.
 const INHIBITOR_LIFESPAN: float = 30.0 # BP_MagicSlime_Inhibitor_CD0 InitialLifeSpan 30.0.
-const SLIP_KNOCKDOWN_DURATION: float = 10.0 # GA_MagicSlime_GuardKnockdown_CD0 SlipDuration 10.0 + GE_MagicSlime_Knockdown 10 s.
+## 07-58: authored sources conflict — GA_MagicSlime_GuardKnockdown SlipDuration
+## 10.0 + GE_MagicSlime_Knockdown DurationMagnitude 10.0 vs the cluster
+## static-list SetByCaller 5.0 (x2). Governing application path is TERMINAL
+## (native cluster body absent); the GA/GE 10.0 value is kept and pinned.
+const SLIP_KNOCKDOWN_DURATION: float = 10.0
+## Authored NPCsOnly ApplicationInterval (BP_MagicSlime_PuddleCluster row).
+const SLIP_KNOCKDOWN_INTERVAL_S: float = 2.0
+## GE_MagicSlime_Slippery_Player speed multiplier (07-54).
+const SLIPPERY_SPEED_MULT: float = 1.6
 
 var radius: float = PUDDLE_RADIUS
 var lifetime: float = PUDDLE_LIFETIME
 var ttl: float = PUDDLE_LIFETIME
 var light_probe: Node = null
 var inhibited_count: int = 0
-
 var _start_sec: float = 0.0
 var _built: bool = false
-var _hit_ids: Dictionary = {}
+var _age_s: float = 0.0
 
 
 func _ready() -> void:
@@ -45,10 +52,36 @@ func setup(pos: Vector3, probe: Node, now_sec: float) -> int:
 	light_probe = probe
 	_start_sec = now_sec
 	_build()
+	# 07-60: seed bodies already overlapping at spawn (no body_entered edge
+	# fires for them); deferred until the area is inside the tree/physics.
+	call_deferred("_seed_overlaps")
 	inhibited_count = 0
 	if light_probe != null and light_probe.has_method("short_circuit_lights"):
 		inhibited_count = int(light_probe.call("short_circuit_lights", pos, INHIBITOR_RADIUS, INHIBITOR_LIFESPAN, now_sec))
 	return inhibited_count
+
+
+func _seed_overlaps() -> void:
+	for b_v: Variant in get_overlapping_bodies():
+		var b: Node = b_v as Node
+		if b != null:
+			_on_body_entered(b)
+
+
+## 07-61: re-short-circuit lights on the 0.5 s tick so late entrants are
+## covered for the inhibitor lifespan, not only at spawn. light_probe
+## semantics (light_probe.gd:96-108): disabled_until = now + duration and
+## tick() restores at now >= disabled_until, so passing remaining ttl with
+## now = _start_sec + _age_s pins the deadline at _start + initial lifespan.
+## Class coverage beyond lights is TERMINAL (IsActorInhibitable decl-only);
+## the puddle itself is NOT removed (authored-correct — inhibitor != goo off).
+func _reapply_inhibitor() -> void:
+	if (light_probe != null
+			and is_instance_valid(light_probe)
+			and light_probe.has_method("short_circuit_lights")):
+		inhibited_count = int(light_probe.call(
+			"short_circuit_lights", global_position, INHIBITOR_RADIUS,
+			maxf(ttl, 0.0), _start_sec + _age_s))
 
 
 func _build() -> void:
@@ -95,12 +128,15 @@ func _build() -> void:
 ##   AllCharacters: velocity 25-500 cm/s -> damage 5-25/s (linear), disable
 ##     below minimum; NPCsOnly: velocity 0-350 cm/s -> knockdown GE on
 ##     2.0 s interval (chance 1.0 on enter, 0.75-1.0/s), damage 5/s.
-## Player slippery GE_MagicSlime_Slippery_Player (x1.6 speed multiplier,
-## not friction) + angle/weather health decay stay
-## documented skips (no port-consumable scalar; see NOTE below). The old
-## once-per-body-ever flat KO+slip / flat 5 damage is replaced by
-## continuous banded ticks while a body is inside (body_exited removes).
-var _inside: Dictionary = {} # instance_id -> {body, kind}
+## PlayerCharactersOnly: GE_MagicSlime_Slippery_Player (speed x1.6,
+## friction/braking x0, JumpDisabled, AutoRemoveOnLeave). Classification
+## (07-56): "npc" = guards OR civilians group OR has play_slip; "player" =
+## player group; else "other". Speed x1.6 + jump-disable wire through real
+## thief var seams (see _apply_player_slippery); friction/braking x0 have
+## no var seam (steer is a hardcoded lerp) and stay documented skips.
+## Angle/weather health decay (07-53) stays a documented skip. Continuous
+## banded ticks while inside; body_exited (and puddle free) removes all.
+var _inside: Dictionary = {} # instance_id -> {body, kind, next_kd, slip_*}
 var _tick_s: float = 0.0
 
 
@@ -110,20 +146,84 @@ func _on_body_entered(body: Node) -> void:
 	var iid: int = body.get_instance_id()
 	if _inside.has(iid):
 		return
-	var kind: String = "npc" if (body.is_in_group("guards") or body.has_method("play_slip")) else "other"
-	_inside[iid] = {"body": body, "kind": kind, "knockdown_done": false}
+	var kind: String = "other"
+	if body.is_in_group("guards") or body.is_in_group("civilians") or body.has_method("play_slip"):
+		kind = "npc"
+	elif body.is_in_group("player"):
+		kind = "player"
+	var rec: Dictionary = { "body": body, "kind": kind, "next_kd": 0.0 }
+	_inside[iid] = rec
+	if kind == "player":
+		_apply_player_slippery(body, rec)
 	if not body_exited.is_connected(_on_body_exited):
 		body_exited.connect(_on_body_exited)
+
+
+## 07-54 player slippery via real thief seams ONLY (verified read-only):
+## `speed_multiplier` var (thief_character.gd:303, consumed :2374 and the
+## ward-slow owner :2611-2623) and `jump_velocity` @export (:290, consumed
+## :2416 — a jump press assigns velocity.y = jump_velocity, so 0.0 disables
+## it). Applies GE speed x1.6 on top of the CURRENT multiplier (ward-slow
+## aware) and zeroes jump velocity; exit restores both (see
+## _restore_player_slippery). Friction/braking x0 legs have no var seam —
+## steer is a hardcoded 14.0 lerp (:2419) — and are NOT faked here.
+func _apply_player_slippery(body: Node, rec: Dictionary) -> void:
+	var prev_speed_v: Variant = body.get("speed_multiplier")
+	if prev_speed_v != null:
+		var prev_speed: float = float(prev_speed_v)
+		var applied: float = clampf(prev_speed * SLIPPERY_SPEED_MULT, 0.0, 4.0)
+		body.set("speed_multiplier", applied)
+		rec["slip_prev_speed"] = prev_speed
+		rec["slip_applied_speed"] = applied
+		if body.has_signal("speed_multiplier_changed"):
+			body.emit_signal("speed_multiplier_changed", applied)
+	var prev_jump_v: Variant = body.get("jump_velocity")
+	if prev_jump_v != null:
+		rec["slip_prev_jump"] = float(prev_jump_v)
+		body.set("jump_velocity", 0.0)
+
+
+func _restore_player_slippery(body: Node, rec: Dictionary) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	# Restore only while our applied value is still live; if the ward owner
+	# overwrote speed_multiplier meanwhile, leave it (its tick-reset to 1.0
+	# on expiry is the thief owner's contract — known single-var seam limit:
+	# a ward slow + slippery overlap cannot stack in the port today).
+	if rec.has("slip_applied_speed") and body.get("speed_multiplier") != null:
+		if is_equal_approx(float(body.get("speed_multiplier")), float(rec["slip_applied_speed"])):
+			var prev: float = float(rec.get("slip_prev_speed", 1.0))
+			body.set("speed_multiplier", prev)
+			if body.has_signal("speed_multiplier_changed"):
+				body.emit_signal("speed_multiplier_changed", prev)
+	if rec.has("slip_prev_jump") and body.get("jump_velocity") != null:
+		if is_equal_approx(float(body.get("jump_velocity")), 0.0):
+			body.set("jump_velocity", float(rec["slip_prev_jump"]))
 
 
 func _on_body_exited(body: Node) -> void:
 	if body == null:
 		return
-	_inside.erase(body.get_instance_id())
+	var iid: int = body.get_instance_id()
+	var rec_v: Variant = _inside.get(iid, null)
+	if rec_v is Dictionary and str((rec_v as Dictionary).get("kind", "")) == "player":
+		_restore_player_slippery(body, rec_v as Dictionary)
+	_inside.erase(iid)
+
+
+func _exit_tree() -> void:
+	# Puddle freed while the player stands in it: hand the vars back.
+	for iid_v: Variant in _inside.keys():
+		var rec_e: Dictionary = _inside[iid_v] as Dictionary
+		if str(rec_e.get("kind", "")) == "player":
+			var body_v: Variant = rec_e.get("body", null)
+			if is_instance_valid(body_v):
+				_restore_player_slippery(body_v as Node, rec_e)
 
 
 func _process(delta: float) -> void:
 	ttl -= delta
+	_age_s += delta
 	if ttl <= 0.0:
 		queue_free()
 		return
@@ -131,6 +231,7 @@ func _process(delta: float) -> void:
 	while _tick_s >= 0.5:
 		_tick_s -= 0.5
 		_tick_bands(0.5)
+		_reapply_inhibitor()
 
 
 ## Banded ticks: AllCharacters damage 5-25/s across 25-500 cm/s (linear,
@@ -150,14 +251,25 @@ func _tick_bands(dt: float) -> void:
 		var vel_cm: float = vel * 100.0
 		var kind: String = str(rec.get("kind", "other"))
 		if kind == "npc":
-			# NPCsOnly band 0-350 cm/s: damage 5/s + knockdown GE (2 s interval,
-			# enter chance 1.0). Port: knock_out(10.0) once per 2 s entry window
-			# (guard KO early-returns while KO'd, so repeat calls are inert).
+			# NPCsOnly band 0-350 cm/s: damage 5/s (PUDDLE_DAMAGE) + knockdown
+			# GE on the authored 2.0 s ApplicationInterval (enter chance 1.0).
 			if vel_cm <= 350.0:
+				# 07-57: guards have NO take_damage — guard_ai.apply_damage
+				# (:2547) -> take_knockout (:2522: health -= dmg; lethal ->
+				# knock_out, non-lethal -> alerted + combat_hit noise), so
+				# the authored 5/s lands via apply_damage. Civilians
+				# take_damage directly (civilian_npc.gd:279; lethal ->
+				# downed, their down equivalent).
 				if body.has_method("take_damage"):
-					body.call("take_damage", 5.0 * dt)
-				if not bool(rec.get("knockdown_done", false)):
-					rec["knockdown_done"] = true
+					body.call("take_damage", PUDDLE_DAMAGE * dt)
+				elif body.has_method("apply_damage"):
+					body.call("apply_damage", PUDDLE_DAMAGE * dt)
+				# 07-59 re-arm (replaces the one-shot knockdown_done latch):
+				# a guard who wakes inside the puddle re-slips every 2.0 s.
+				# knock_out(10.0) first so play_slip sees KNOCKED_OUT and
+				# skips its bare curve-duration knock_out (07-58 hazard).
+				if _age_s >= float(rec.get("next_kd", 0.0)):
+					rec["next_kd"] = _age_s + SLIP_KNOCKDOWN_INTERVAL_S
 					_inside[iid_v] = rec
 					if body.has_method("knock_out"):
 						body.call("knock_out", SLIP_KNOCKDOWN_DURATION)
@@ -165,13 +277,15 @@ func _tick_bands(dt: float) -> void:
 						body.call("play_slip")
 		else:
 			# AllCharacters band 25-500 cm/s: 5-25/s linear, disabled below 25.
+			# Kind "player" intentionally stays in this band (07-55 inclusion
+			# TERMINAL — the thief is NOT exempted); its slippery GE is
+			# applied separately on enter/exit above.
 			if vel_cm < 25.0:
 				continue
 			var t: float = clampf((vel_cm - 25.0) / 475.0, 0.0, 1.0)
 			var dps: float = lerpf(5.0, 25.0, t)
 			if body.has_method("take_damage"):
 				body.call("take_damage", dps * dt)
-	# NOTE (documented skip retained): player slippery GE (x1.6) + puddle
-	# health decay from angle/weather are not applied -- no port-consumable
-	# scalar survives the dump for the port's movement model; inventoried
-	# here, never faked.
+	# Documented skips retained: friction/braking x0 legs of
+	# GE_MagicSlime_Slippery_Player (no thief var seam; steer hardcode) and
+	# puddle health decay from angle/weather (07-53). Never faked.

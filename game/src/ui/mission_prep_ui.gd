@@ -159,6 +159,8 @@ const PREP_SKYLINE_TOP_MAX: float = 0.46
 ##
 ## TAT2_PREP_STAGE=legacy reproduces the pre-W9 full-lobby frame for A/B; any
 ## other value (default authored) applies the rule.
+## PORT_DECISION (02-55): legacy bypass is a QA A/B hook only; unset in
+## every shipped path (default authored composition applies).
 const LOBBY_STAGE_ENV: String = "TAT2_PREP_STAGE"
 const LOBBY_STAGE_KEEP_RADIUS_M: float = 9.0
 ## Named exclusions for nodes the radius keeps but that do not belong to the
@@ -175,6 +177,8 @@ const LOBBY_STAGE_EXCLUDE_TOKENS: Array[String] = []
 ## (2,2) engine-minimum floor) plus SSIL enabled reproduces the
 ## godotengine/godot#86631 RenderingDevice error cascade, so both _build_all
 ## and _ensure_stage_size treat this as a floor that is never shrunk.
+## PORT_DECISION: 1280x720 render floor (no such pin in BPUI_MissionLobby;
+## the SubViewport stretches to the window above this floor).
 const STAGE_VIEWPORT_SIZE: Vector2i = Vector2i(1280, 720)
 ## Authored 6-tick lobby countdown (AU4 plays exactly 6 one-second ticks).
 const COUNTDOWN_SECONDS: float = 6.0
@@ -319,7 +323,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo:
 			var vp: Viewport = get_viewport()
-			if kev.keycode == KEY_F or kev.keycode == KEY_SPACE:
+			# READY routes through the rebindable interact action (authored
+			# ReadyActionHandle/UIActionBindingHandle, BPUI_MissionLobby),
+			# never raw KEY_F/KEY_SPACE (02-56).
+			if event.is_action_pressed("interact"):
 				if vp != null:
 					vp.set_input_as_handled()
 				_on_ready_action()
@@ -472,6 +479,8 @@ func _build_all() -> void:
 	# QA hook (W9-P3): the focus-walk test builds the prep chrome without the
 	# 2,107-mesh MissionLobby stage. Unset in every shipped/run path; only the
 	# SubViewport stage is skipped, never a Control.
+	# PORT_DECISION (02-56): env-gated stage skip lives in ship code for the
+	# test harness; unset in every shipped path.
 	if not OS.has_environment("TAT2_UI_NO_STAGE"):
 		var stage_box: SubViewportContainer = SubViewportContainer.new()
 		stage_box.name = "PrepBackdropContainer"

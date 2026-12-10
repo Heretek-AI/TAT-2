@@ -97,4 +97,113 @@ payload2 = mod.build_payload(
 )
 check(payload2 == payload, "regeneration from own output is idempotent")
 
+# PAR-24: newline-escape duplicate collision — scanner escape (raw `\n`
+# two-char sequence in source) vs hand row with a real newline must collide.
+esc_rows = [
+    {
+        "key": "hud.intel",
+        "text": "Intel:\\n",  # scanner-captured raw escape
+        "file": "game/src/ui/hud.gd",
+        "line": 100,
+    }
+]
+esc_entries = {
+    "w3.hud.intel": {
+        "text": "Intel:\n",  # hand row, real newline
+        "translations": {},
+        "sites": [{"file": "game/src/ui/hud.gd", "line": 100}],
+    }
+}
+esc_payload = mod.build_payload(esc_rows, {}, esc_entries)
+# Depth-1 closure (2026-12-09): the Wave-4 "preserved verbatim" pin flips.
+# Census over st_port.json: exactly one norm-duplicate pair in 101 keys
+# (contract_table_ui.intel_n raw-escape vs w3.contract_table_ui.intel
+# real-LF, both translations {}); the generated key's text is now stored
+# unescaped so it is the runtime-matchable slot in ui_strings.gd's exact
+# _port_by_text lookup. The dead w3 row is dropped, not preserved.
+check(
+    "w3.hud.intel" not in esc_payload["strings"],
+    "PAR-24 newline-escape duplicate dropped in favour of generated key",
+)
+check(
+    esc_payload["strings"]["hud.intel"]["text"] == "Intel:\n",
+    "generated row text stored decoded (runtime-matchable)",
+)
+check(
+    mod.norm_text("Intel:\\n") == mod.norm_text("Intel:\n"),
+    "PAR-24 norm_text canonicalizes escape vs LF",
+)
+
+# PAR-23: census enumerates UNMARKED loc() literals (decoded) and fails
+# closed on any routed nowhere. Synthetic tree keeps the test hermetic.
+import tempfile
+
+with tempfile.TemporaryDirectory() as td:
+    td_root = pathlib.Path(td)
+    (td_root / "ui").mkdir()
+    (td_root / "ui" / "hud.gd").write_text(
+        'var a = loc("Covered")\n'
+        'var b = loc("Unmarked Secret")  # no PORT COPY marker\n'
+        'var c = loc("Line\\nBreak")\n',
+        encoding="utf-8",
+    )
+    unrouted = mod.census_unrouted({"Covered"}, {"Line\nBreak"}, root=td_root)
+    texts = {r["text"] for r in unrouted}
+    check(
+        texts == {"Unmarked Secret"},
+        "PAR-23 census finds unmarked loc() literal, credits port+authored",
+    )
+    check(
+        mod.gd_unescape("Line\\nBreak") == "Line\nBreak",
+        "PAR-23 GDScript unescape decodes \\n to LF before compare",
+    )
+
+# PAR-24: corrupt st_port input must raise SystemExit from the census
+# loader path (authored corpus missing/corrupt fails closed, no write).
+try:
+    saved_root = mod.AUTHORED_ST_ROOT
+    mod.AUTHORED_ST_ROOT = ROOT / "does-not-exist-stringtables"
+    mod.authored_values()
+    corrupt_raised = False
+except SystemExit:
+    corrupt_raised = True
+finally:
+    mod.AUTHORED_ST_ROOT = saved_root
+check(corrupt_raised, "PAR-24 missing authored corpus fails closed (SystemExit)")
+
+# PAR-24: corrupt st_port.json raises SystemExit via load_existing seam
+# (main returns 2 / no write; unit level checks the seam directly).
+with tempfile.TemporaryDirectory() as td:
+    bad = pathlib.Path(td) / "st_port.json"
+    bad.write_text("{not json", encoding="utf-8")
+    try:
+        mod.load_existing(bad)
+        corrupt_raised = False
+    except SystemExit:
+        corrupt_raised = True
+    check(corrupt_raised, "PAR-24 corrupt st_port.json raises SystemExit (no write)")
+
+# PAR-23: scan() stays marker-build (table = marked literals + w3 only);
+# census_unrouted() is the marker-independent fail-closed gate --check
+# runs separately (02-106/02-107). Absorbing unmarked literals into scan()
+# would let build_payload self-satisfy the census.
+with tempfile.TemporaryDirectory() as td:
+    td_root = pathlib.Path(td)
+    (td_root / "hud.gd").write_text(
+        'var a = loc("Marked") ## PORT COPY (no authored row)\n'
+        'var b = loc("Unmarked")\n',
+        encoding="utf-8",
+    )
+    scan_rows = mod.scan(root=td_root)
+    scan_texts = {r["text"] for r in scan_rows}
+    check(
+        scan_texts == {"Marked"},
+        "PAR-23 scan() enumerates marked literals only (census gates unmarked)",
+    )
+    unmarked = mod.census_unrouted(set(), set(), root=td_root)
+    check(
+        {r["text"] for r in unmarked} == {"Marked", "Unmarked"},
+        "PAR-23 census enumerates every loc() literal regardless of marker",
+    )
+
 sys.exit(1 if fails else 0)

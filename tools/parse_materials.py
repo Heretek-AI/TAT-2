@@ -1278,6 +1278,7 @@ def _run(GEN_DIR: Path) -> int:
 
     raw_mats = {}
     skipped_corrupt: list[str] = []
+    skipped_no_exp = 0
     for jf in EX_JSON.rglob("*.json"):
         if material_index is not None:
             if str(jf.relative_to(EX_JSON)).replace("\\", "/") not in material_index:
@@ -1303,6 +1304,7 @@ def _run(GEN_DIR: Path) -> int:
             None,
         )
         if exp is None:
+            skipped_no_exp += 1
             continue
         name = jf.stem
         props = exp.get("Properties") or {}
@@ -1755,6 +1757,16 @@ def _run(GEN_DIR: Path) -> int:
             "albedo_recovery_source": albedo_recovery_source,
         }
 
+    # PAR-09: fail closed on corrupt material dumps BEFORE any output write.
+    # The mesh-sidecar loop below appends to skipped_corrupt too and is still
+    # guarded by the late raise before `return 0`.
+    if skipped_corrupt:
+        listing = "; ".join(skipped_corrupt[:20])
+        raise SystemExit(
+            f"parse_materials: REFUSING to succeed with {len(skipped_corrupt)} "
+            f"corrupt dump(s): {listing}"
+        )
+
     # Resolve parent inheritance
     resolved = {}
 
@@ -1932,31 +1944,26 @@ def _run(GEN_DIR: Path) -> int:
             if v["phys_material"]:
                 entry["phys_material"] = v["phys_material"]
             out[k] = entry
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(out, indent=2))
-    n_params = sum(
-        1 for v in out.values() if v["params"] or v["vectors"] or v["switches"]
-    )
-    print(f"Resolved {len(out)} materials ({n_params} with real params) -> {out_path}")
-    # P1-3 sentinel: Tier-3 (generic category guess) binds are counted and
-    # fail loudly on growth. Baseline pinned 2026-11-20; a re-extract that
-    # heals guesses into authored/stream binds LOWERs this number (good),
-    # but a number above the cap means new guessing crept in (bad).
+    # PAR-05/PAR-06: per-source caps are checked BEFORE the write below so a
+    # failing run cannot persist an over-cap materials.json. The caps are
+    # pinned at the 2026-12-09 census measured on this checkout (241 ranked /
+    # 27 stem-direct / 289 stream-ranked / 26 stream-single / 10
+    # instance-diffuse / 5 companion-diffuse); a re-extract that widens any
+    # guess pool fails here instead of shipping wider invention silently.
+    # Lowering a count (healing a guess into authored/stream) stays legal.
     from collections import Counter as _Counter
 
     src_counts = _Counter(v.get("albedo_source", "none") for v in out.values())
     print(f"albedo_source counts: {dict(sorted(src_counts.items()))}")
-    # Sprint Wave-3 W1 (audit 01): per-source caps, fail closed on growth.
-    # Tier-3 category is 0 by construction (dropped above). The ranked
-    # tiers are pinned at the 2026-12-09 census (241 ranked / 27 stem-direct,
-    # measured on this checkout) so a re-extract that widens the guess pool
-    # fails here instead of shipping wider invention silently. Lowering a
-    # count (healing a guess into authored/stream) stays legal.
     MAX_CATEGORY_FALLBACK_ALBEDOS = 0
     caps = {
         "fallback-category": MAX_CATEGORY_FALLBACK_ALBEDOS,
         "fallback-ranked": 241,
         "fallback-stem-direct": 27,
+        "stream-ranked": 289,
+        "stream-single": 26,
+        "instance-diffuse": 10,
+        "companion-diffuse": 5,
     }
     for src, cap in caps.items():
         n_src = src_counts.get(src, 0)
@@ -1964,6 +1971,15 @@ def _run(GEN_DIR: Path) -> int:
             raise SystemExit(
                 f"{src} albedos grew to {n_src} (cap {cap}); new guessing crept in"
             )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(out, indent=2))
+    n_params = sum(
+        1 for v in out.values() if v["params"] or v["vectors"] or v["switches"]
+    )
+    print(
+        f"Resolved {len(out)} materials ({n_params} with real params) "
+        f"(skipped_no_exp={skipped_no_exp}) -> {out_path}"
+    )
 
     mesh_mats = {}
     mesh_mats_prov: dict = {}
@@ -2186,9 +2202,11 @@ def _run(GEN_DIR: Path) -> int:
     print(
         f"wrote parser coverage ({len(report)} unclassified) -> {coverage_dir / 'parse_materials.json'}"
     )
-    # Sprint Wave-3 W1 (audit 01): fail closed on corrupt dumps recorded
-    # above. Output files are already written; the raise is before exit 0
-    # so the run cannot report success with a silently shrunk material set.
+    # Sprint Wave-3 W1 (audit 01) + PAR-09 backstop: fail closed on corrupt
+    # dumps recorded above. Material-dump corruption raises earlier (before
+    # any output write); this guards the mesh-sidecar collection and stays
+    # before exit 0 so the run cannot report success with a silently shrunk
+    # material set.
     if skipped_corrupt:
         listing = "; ".join(skipped_corrupt[:20])
         raise SystemExit(

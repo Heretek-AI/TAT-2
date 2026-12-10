@@ -194,20 +194,23 @@ func _bVA_03_startscreen() -> void:
 	await h.step_process(20)
 	var dirs: Array[Node] = h.find_all_of_class(mm, "DirectionalLight3D")
 	var dir_e: float = (dirs[0] as DirectionalLight3D).light_energy if not dirs.is_empty() else -1.0
-	# The loader authors every DirectionalLight at 0.45 (level_loader
-	# _build_light); the old 0.1 ceiling was the pre-refactor raw value.
+	# The startscreen's authored DirectionalLightComponent intensity is
+	# 0.1 (BeautifulCorner_Startscreen_Lighting.json); the menu moon is a
+	# separate authored take (0.18) and must NOT be compared here. The
+	# loader-authored reference must use the authored 0.1 through the
+	# shared curve (T2-03-B root cause: fixture used 15.0 = the median).
 	var ll_map: Node = h.new_script_node("res://src/core/level_loader.gd")
 	h.root.add_child(ll_map)
 	await h.step_process(1)
 	var authored_dir: Light3D = ll_map.call(
 		"_build_light",
-		{ "type": "DirectionalLightComponent", "intensity": 15.0 },
+		{ "type": "DirectionalLightComponent", "intensity": 0.1 },
 	) as Light3D
 	var authored_e: float = authored_dir.light_energy if authored_dir != null else -1.0
 	if authored_dir != null:
 		authored_dir.free()
 	await h.free_node(ll_map)
-	h.require(not dirs.is_empty() and authored_e > 0.1 and absf(dir_e - authored_e) < 1e-5 and dir_e >= 0.01,
+	h.require(not dirs.is_empty() and authored_e >= 0.01 and absf(dir_e - authored_e) < 1e-5 and dir_e >= 0.01,
 		"T2-03-B", "Startscreen DirectionalLight energy=%.4f == loader authored %.4f (>=0.01 floor)" % [
 			dir_e,
 			authored_e,

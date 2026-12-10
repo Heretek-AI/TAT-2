@@ -584,7 +584,7 @@ func _build_all() -> void:
 	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	left.position = Vector2(28, 34)
 	left.custom_minimum_size = Vector2(416, 0)
-	left.add_theme_constant_override("separation", 10)
+	left.add_theme_constant_override("separation", 8)
 	left.mouse_filter = Control.MOUSE_FILTER_PASS
 	# M3 #20: the three-card stack is taller than 720p (152px art + mission
 	# selector + contract body), so the CONTRACT card ran off the bottom edge
@@ -601,14 +601,18 @@ func _build_all() -> void:
 	left_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(left_scroll)
 	left_scroll.add_child(left)
-	var loc_card: PanelContainer = _make_card(
-		UIStringsScript.loc("Location").to_upper(),
-		"",
-		"",
-	) ## PORT COPY (no authored row)
+	# 02-02 (Wave-2): no header kicker — the authored BriefingPanel title IS
+	# the map name (MapNameText, set on title_lbl by _refresh_location_card).
+	# The invented "LOCATION" line is dropped (and hidden below so it takes
+	# no layout height); the freed ~22px helps the 720p compact fit.
+	var loc_card: PanelContainer = _make_card("", "", "")
 	left.add_child(loc_card)
 	_location_title_lbl = loc_card.get_meta("title_lbl") as Label
 	_location_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 02-02: the "LOCATION" kicker is not authored (title carries the map name).
+	var loc_hdr: Label = loc_card.get_meta("hdr_lbl") as Label
+	if loc_hdr != null:
+		loc_hdr.visible = false
 	_location_body = loc_card.get_meta("body_lbl") as Label
 	_location_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_location_body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -620,11 +624,14 @@ func _build_all() -> void:
 	# of rows (C3-05 / L3-09: the "Gate Entrance" fence band instead of the gate
 	# arch). An AspectRatioContainer pins the thumbnail to the source aspect at a
 	# height the 720p card stack can afford, so COVERED becomes an exact fit.
+	# Wave-2 720p compact: 152 -> 132px so Location+Mission+Contract all fit
+	# inside the 674px scroll viewport at 1280x720 with no scrolling (measured
+	# pre-trim content 710px; see game/tests/test_prep_compact_720p.gd).
 	var art_box: AspectRatioContainer = AspectRatioContainer.new()
 	art_box.name = "LocationArtBox"
 	art_box.ratio = 1.7779773
 	art_box.stretch_mode = AspectRatioContainer.STRETCH_HEIGHT_CONTROLS_WIDTH
-	art_box.custom_minimum_size = Vector2(0, 152)
+	art_box.custom_minimum_size = Vector2(0, 132)
 	art_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	loc_vb.add_child(art_box)
@@ -666,7 +673,7 @@ func _build_all() -> void:
 	mis_vb.move_child(mis_row, 1)
 	_mission_selector = OptionButton.new()
 	_mission_selector.name = "MissionSelector"
-	_mission_selector.custom_minimum_size = Vector2(380, 28)
+	_mission_selector.custom_minimum_size = Vector2(380, 26)
 	ThemeScript.style_teal_option(_mission_selector)
 	_mission_selector.item_selected.connect(_on_mission_selected)
 	mis_vb.add_child(_mission_selector)
@@ -811,7 +818,7 @@ func _make_card(header: String, title_text: String, body_text: String) -> PanelC
 	var serif: Font = ThemeScript.font_display()
 	var sans: Font = ThemeScript.font_sans()
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
+	vb.add_theme_constant_override("separation", 4)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(vb)
 	var hdr: Label = Label.new()
@@ -843,6 +850,7 @@ func _make_card(header: String, title_text: String, body_text: String) -> PanelC
 		body_lbl.add_theme_font_override("font", sans)
 	body_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(body_lbl)
+	panel.set_meta("hdr_lbl", hdr)
 	panel.set_meta("title_lbl", title_lbl)
 	panel.set_meta("body_lbl", body_lbl)
 	panel.set_meta("vbox", vb)

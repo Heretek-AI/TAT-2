@@ -73,6 +73,16 @@ func _run() -> void:
 	root.add_child.call_deferred(race_overlay)
 	await process_frame
 	await process_frame
+	# CR457 Minor: _ready sets visible=false, so a race overlay that never
+	# starts loading would pass the completion check vacuously. Show it
+	# for real first; the finish assertion below is then only satisfiable
+	# by the restarted watch actually firing finish_loading().
+	race_overlay.call("start_loading", "Test Contract", "", "thieves_den")
+	await process_frame
+	_check(
+		is_instance_valid(race_overlay) and bool(race_overlay.get("visible")),
+		"W5 race: overlay visible after start_loading (pre-condition for completion check)"
+	)
 
 	# Simulate the scene switch + mission_ready boundary: the stand-in
 	# becomes current_scene (what change_scene_to_file does) and emits
@@ -91,9 +101,21 @@ func _run() -> void:
 		not is_instance_valid(overlay) or not bool(overlay.get("visible")),
 		"preload overlay hides/frees itself after mission_ready (no stuck loading screen)"
 	)
+	# Completion, not initial hidden state: start_loading() showed it above,
+	# so passing requires finish_loading() (hide+free) from the restarted
+	# watch. finish_loading() hides synchronously and queue_free()s at frame
+	# end, so poll briefly for the free instead of sampling the same frame.
 	_check(
 		not is_instance_valid(race_overlay) or not bool(race_overlay.get("visible")),
 		"W5 race: watch started before tree entry still finishes on mission_ready"
+	)
+	for w2: int in range(12):
+		if not is_instance_valid(race_overlay):
+			break
+		await process_frame
+	_check(
+		not is_instance_valid(race_overlay),
+		"W5 race: overlay freed after mission_ready (finish_loading, not a stale hidden node)"
 	)
 
 	if is_instance_valid(overlay):

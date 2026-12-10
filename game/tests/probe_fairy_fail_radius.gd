@@ -10,6 +10,10 @@ extends SceneTree
 ##
 ## Phase S is static: no FAIRY_FAIL_RADIUS_M emission may exist in the fairy
 ## path (05-39). Phase R is behavioural: both failure paths must stay silent.
+## CR457 Minor: path 2 drives the LIVE PickpocketFairy follow actor
+## (deploy -> turn the mark mid-flight -> _fail("blocked")) instead of the
+## retired _on_fairy_arrived no-op, and the static scan covers
+## pickpocket_fairy.gd as well as thief_character.gd.
 ##
 ## Run: tools/godot --headless --path game --script res://tests/probe_fairy_fail_radius.gd
 ## Exits 0 when neither path emits the deleted radius, 1 otherwise.
@@ -17,6 +21,7 @@ extends SceneTree
 const THIEF_SCRIPT := "res://src/player/thief_character.gd"
 const GUARD_SCRIPT := "res://src/ai/guard_ai.gd"
 const THIEF_SOURCE := "res://src/player/thief_character.gd"
+const FAIRY_SCRIPT := "res://src/player/pickpocket_fairy.gd"
 
 var fails: int = 0
 var _heard: Array = []  # Array of [tag: String, loudness: float]
@@ -44,11 +49,25 @@ func _initialize() -> void:
 
 ## Every blocked-fairy emission must use the documented constant.
 func _phase_static() -> void:
-	var src: String = FileAccess.get_file_as_string(THIEF_SOURCE)
-	if src.is_empty():
-		printerr("[static] FAIL: could not read ", THIEF_SOURCE)
-		fails += 1
-		return
+	# CR457 Minor: scan BOTH the throw-time site (thief_character.gd) and the
+	# live flight path (pickpocket_fairy.gd _fail) — scanning only the former
+	# left the arrival-time emission unguarded.
+	var bad: int = 0
+	for source_path: String in [THIEF_SOURCE, FAIRY_SCRIPT]:
+		var src: String = FileAccess.get_file_as_string(source_path)
+		if src.is_empty():
+			printerr("[static] FAIL: could not read ", source_path)
+			fails += 1
+			bad += 1
+			continue
+		bad += _static_scan_source(src, source_path)
+	if bad == 0:
+		print("[static] PASS: no live FAIRY_FAIL_RADIUS_M emission on the fairy path (05-39)")
+	else:
+		fails += bad
+
+
+func _static_scan_source(src: String, source_path: String) -> int:
 	var bad: int = 0
 	for line: String in src.split("\n"):
 		if line.find("pickpocket_spotted") >= 0 and line.find("emit_noise") >= 0:
@@ -70,10 +89,7 @@ func _phase_static() -> void:
 				"[static] FAIL: FAIRY_FAIL_RADIUS_M still live (non-deletion mention): ", line.strip_edges()
 			)
 			bad += 1
-	if bad == 0:
-		print("[static] PASS: no live FAIRY_FAIL_RADIUS_M emission on the fairy path (05-39)")
-	else:
-		fails += bad
+	return bad
 
 
 func _on_noise(_origin: Vector3, loudness: float, _source: Node, tag: String) -> void:
@@ -124,19 +140,70 @@ func _phase_runtime(root: Window) -> void:
 	else:
 		print("[runtime] PASS: throw-time blocked fairy is silent (05-39)")
 
-	# Path 2: blocked at arrival time (mark turned mid-flight). Drive the
-	# handler directly with the live throw-time geometry and sequence.
+	# Path 2: blocked at arrival time (mark turned mid-flight). CR457 Minor:
+	# drive the LIVE follow actor, not the retired _on_fairy_arrived no-op —
+	# deploy with an unblocked mark, confirm it is flying, turn the mark to
+	# face the thief mid-flight, and require the blocked failure to fire
+	# before asserting silence (a no-op arrival passed even if _fail emitted).
 	_heard.clear()
-	var seq: int = int(player.get("_fairy_seq"))
-	player.call("_on_fairy_arrived", guard, player.global_position, seq)
+	guard.rotation = Vector3(0, -PI * 0.5, 0) # face +X: away from the thief at origin
 	await process_frame
-	var arrival_loud: float = _loudness_of("pickpocket_spotted")
-	print("[runtime] arrival-time blocked loudness=", arrival_loud)
-	if arrival_loud >= 0.0:
-		printerr("[runtime] FAIL: arrival-time blocked fairy emitted pickpocket_spotted (invented fail radius, 05-39)")
+	if bool(player.call("pickpocket_is_blocked", guard, player.global_position)):
+		printerr("[runtime] FAIL: pre-flight pose unexpectedly blocked; probe setup wrong")
+		fails += 1
+		noise.disconnect("noise_emitted", _on_noise)
+		player.queue_free()
+		guard.queue_free()
+		await process_frame
+		return
+	var fairy_script: GDScript = load(FAIRY_SCRIPT) as GDScript
+	if fairy_script == null:
+		printerr("[runtime] FAIL: pickpocket_fairy.gd does not load")
 		fails += 1
 	else:
-		print("[runtime] PASS: arrival-time blocked fairy is silent (05-39)")
+		var fairy: Node3D = fairy_script.call("deploy", root, player.global_position, guard, player) as Node3D
+		if fairy == null:
+			printerr("[runtime] FAIL: fairy deploy returned null")
+			fails += 1
+		else:
+			fairy.set_meta("probe_fairy", true)
+			await physics_frame
+			await physics_frame
+			var flying: bool = is_instance_valid(fairy) and not bool(fairy.get("_failed")) and not bool(fairy.get("_arrived"))
+			print("[runtime] fairy flying pre-turn=", flying)
+			if not flying:
+				printerr("[runtime] FAIL: fairy not in flight before the turn; probe setup wrong")
+				fails += 1
+			else:
+				# Turn the mark mid-flight to face the thief (blocked test).
+				guard.rotation = Vector3(0, PI, 0)
+				await process_frame
+				if not bool(player.call("pickpocket_is_blocked", guard, player.global_position)):
+					printerr("[runtime] FAIL: mid-flight turn did not block the mark; probe setup wrong")
+					fails += 1
+				else:
+					var terminated: bool = false
+					for i: int in range(90):
+						await physics_frame
+						if not is_instance_valid(fairy):
+							terminated = true
+							break
+					print("[runtime] fairy terminated after block=", terminated)
+					if not terminated:
+						if is_instance_valid(fairy) and bool(fairy.get("_failed")):
+							terminated = true
+						else:
+							printerr("[runtime] FAIL: fairy did not reach blocked failure after the turn")
+							fails += 1
+					var arrival_loud: float = _loudness_of("pickpocket_spotted")
+					print("[runtime] arrival-time blocked loudness=", arrival_loud)
+					if arrival_loud >= 0.0:
+						printerr("[runtime] FAIL: arrival-time blocked fairy emitted pickpocket_spotted (invented fail radius, 05-39)")
+						fails += 1
+					else:
+						print("[runtime] PASS: arrival-time blocked fairy is silent (05-39)")
+			if is_instance_valid(fairy):
+				fairy.queue_free()
 
 	noise.disconnect("noise_emitted", _on_noise)
 	player.queue_free()

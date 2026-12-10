@@ -104,14 +104,25 @@ func _run() -> void:
 		as Dictionary
 	)
 	var lifts: Array = []
+	var invalid_lifts: int = 0
 	for r_v: Variant in gen.get("niagara", []) as Array:
 		var r: Dictionary = r_v as Dictionary
 		if (
 			str(r.get("asset", "")).find("NS_Candelabras_Flame") >= 0
 			and str(r.get("asset", "")).find("_Out") < 0
 		):
-			lifts.append(float(r.get("wick_lift_y", -1.0)))
+			# CR457 Minor: validate EVERY record — a missing wick_lift_y
+			# must fail here, not ride the -1.0 placeholder past the band
+			# checks (the loader would silently default it to zero lift).
+			var lv: float = float(r.get("wick_lift_y", -1.0))
+			lifts.append(lv)
+			if not r.has("wick_lift_y") or lv < 0.0 or lv > 0.55:
+				invalid_lifts += 1
 	_check(lifts.size() == 10, "candelabra flame records present (%d)" % lifts.size())
+	_check(
+		invalid_lifts == 0 and lifts.size() > 0,
+		"every flame record carries a valid wick_lift_y (invalid=%d/%d)" % [invalid_lifts, lifts.size()]
+	)
 	var side_ok: bool = false
 	var center_ok: bool = false
 	for lv: float in lifts:

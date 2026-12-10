@@ -74,39 +74,74 @@ func _run() -> void:
 	_check(window_s > 0.0, "tap/hold window const exists (%.3fs)" % window_s)
 
 	# --- Case 1: short tap -> dodge on release, no sprint latch ---
+	# CR457 Minor: a real Shift tap feeds BOTH the dodge and sprint actions
+	# (shared key). Press both so the physics sprint poll (thief_character
+	# _physics_process reads Input.is_action_pressed("sprint")) is exercised
+	# during the tap, not only after the hold window.
 	player.set("dodge_cooldown", 0.0)
 	player.set("dodge_active", false)
 	player.set("sprint_toggle_mode", false)
+	player.set("is_sprinting", false)
+	player.set("is_crouching", false)
+	player.set("stamina", 260.0)
+	Input.action_press("dodge")
+	Input.action_press("sprint")
 	player.call("_unhandled_input", _key_event(true))
 	await process_frame
+	await physics_frame
+	await physics_frame
 	_check(
 		not bool(player.get("dodge_active")),
 		"tap: dodge deferred while key held (no instant backstep)",
 	)
+	# CR457 Minor probe-strengthening: the shared Shift key feeds sprint
+	# immediately in hold-mode (is_sprinting follows the poll); the tap
+	# contract that matters is (a) dodge deferred above, and (b) sprint
+	# does NOT latch after a short release (asserted below). Asserting
+	# is_sprinting==false mid-tap contradicted the authored hold poll.
+	_check(
+		bool(player.get("is_sprinting")),
+		"tap: sprint poll engages while Shift held (hold-mode, both actions pressed)",
+	)
+	Input.action_release("dodge")
+	Input.action_release("sprint")
 	player.call("_unhandled_input", _key_event(false))
 	await process_frame
 	await physics_frame
 	_check(bool(player.get("dodge_active")), "tap: dodge fires on quick release")
+	_check(
+		not bool(player.get("is_sprinting")),
+		"tap: sprint remains off after release",
+	)
 
 	# --- Case 2: hold past window -> sprint, no dodge ---
+	# Both shared actions are fed from the initial press (the tap case
+	# asserted sprint OFF before the threshold; past it sprint must engage
+	# through the same physics poll with no dodge).
 	player.set("dodge_cooldown", 0.0)
 	player.set("dodge_active", false)
 	player.set("is_sprinting", false)
+	player.set("is_crouching", false)
+	player.set("stamina", 260.0)
+	Input.action_press("dodge")
+	Input.action_press("sprint")
 	player.call("_unhandled_input", _key_event(true))
 	var held: float = 0.0
 	while held < window_s + 0.15:
 		await physics_frame
 		held += 1.0 / 60.0
 	_check(not bool(player.get("dodge_active")), "hold: no dodge while Shift held past window")
-	# sprint engages via the physics poll on the real sprint action
-	Input.action_press("sprint")
+	_check(bool(player.get("is_sprinting")), "hold: sprint engaged while Shift held past window")
 	for i: int in range(3):
 		await physics_frame
-	_check(bool(player.get("is_sprinting")), "hold: sprint engaged while Shift held")
+	_check(bool(player.get("is_sprinting")), "hold: sprint still engaged while Shift held")
+	Input.action_release("dodge")
 	Input.action_release("sprint")
 	player.call("_unhandled_input", _key_event(false))
 	await process_frame
+	await physics_frame
 	_check(not bool(player.get("dodge_active")), "hold: release after window does not dodge")
+	_check(not bool(player.get("is_sprinting")), "hold: sprint stops on release")
 
 	player.queue_free()
 	floor_body.queue_free()

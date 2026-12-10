@@ -12241,6 +12241,12 @@ func _initialize() -> void:
 			"res://tests/test_port_decision_binds_09b.gd",
 			"PORT_DECISION_BINDS_SUMMARY: fails=0",
 		],
+		[
+			"244",
+			"CR457 sky/weather Minors (start-key interp + valid-false counting)",
+			"res://tests/test_cr457_sky_weather_minors.gd",
+			"CR457_SKY_WEATHER_SUMMARY: fails=0",
+		],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

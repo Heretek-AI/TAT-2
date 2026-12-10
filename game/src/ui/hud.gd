@@ -4726,6 +4726,24 @@ func _input(event: InputEvent) -> void:
 					_mark_input_handled()
 					return
 
+	# CR457 #43: the touch Map button dispatches InputEventAction("map_toggle")
+	# (mobile_touch_ui._dispatch_action), which never enters the InputEventKey
+	# branch above -- accept it here with the same gameplay guards and mark
+	# handled so the overlay cannot double-toggle on the same press.
+	if event is InputEventAction and event.is_action_pressed("map_toggle"):
+		if (GameState.state == "playing"
+				and not get_tree().paused
+				and not is_npc_dialogue_open()):
+			var _vp_touch_map: Viewport = get_viewport()
+			if _vp_touch_map != null and _vp_touch_map.is_input_handled():
+				return
+			if _map_overlay != null and bool(_map_overlay.call("is_open")):
+				_map_overlay.call("close_overlay")
+			else:
+				toggle_map_overlay()
+			_mark_input_handled()
+			return
+
 	# Sprint Wave-3 W3 (audit 02 P1): touch stash confirm. Mobile dispatches
 	# InputEventAction("interact") with no keycode/joypad button; the branch
 	# used to sit INSIDE the joypad block below (unreachable -- an

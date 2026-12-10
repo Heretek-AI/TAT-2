@@ -6500,9 +6500,10 @@ func _spawn_civilians(spawns: Array) -> int:
 ## BP_SmokeBomb_WorldActor BoxExtent {250, 250, 200} cm, InitialLifeSpan 25.0):
 ## the smoke volume is a 5 x 5 x 4 m axis-aligned box, not a sphere.
 
-# Sprint Wave-3 W2 (audit 06/appendix): authored BoxExtent (250,250,200) cm
-# = half (2.5, 2.5, 2.0) m. The old (2.5,2.0,2.5) was transposed.
-const SMOKE_HALF_EXTENTS: Vector3 = Vector3(2.5, 2.5, 2.0)
+# CR457 #31: authored UE BoxExtent (250,250,200) cm converts to Godot
+# (X,Z,Y) per tools/parse_tables.py _uu_vec_to_godot_m, so half extents
+# are (2.5, 2.0, 2.5) m in Godot axes (the prior (2.5,2.5,2.0) was raw UE).
+const SMOKE_HALF_EXTENTS: Vector3 = Vector3(2.5, 2.0, 2.5)
 const SMOKE_TTL: float = 25.0
 ## P1 timer-during-letter grace: run clock holds this long after the start
 ## letter is requested (retained tuning, no UE source; HUD letter is read-only).

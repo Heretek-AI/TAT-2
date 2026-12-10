@@ -33,6 +33,11 @@ var light_probe: Node = null
 var _detonated: bool = false
 var _settled: bool = false
 var _settle_age_s: float = 0.0
+## Speed captured in _physics_process BEFORE the integration step that
+## may collide this step. body_entered fires only after that step, when
+## linear_velocity already reflects the bounce (CR457 #05), so gating on
+## the live velocity would settle fast head-on throws unfused.
+var _pre_collision_speed: float = 0.0
 
 
 func _ready() -> void:
@@ -64,6 +69,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# CR457 #05: record pre-collision speed first; the physics step runs
+	# after this callback, so this is the speed preceding any body_entered
+	# emitted by that step.
+	if not _detonated:
+		_pre_collision_speed = linear_velocity.length()
 	# 05-24: a settled (unfused) projectile must not persist forever --
 	# silently despawn after SETTLE_DESPAWN_S (PORT_DECISION).
 	if _settled and not _detonated:
@@ -90,6 +100,7 @@ static func throw_from(
 	else:
 		proj.position = origin
 	proj.linear_velocity = velocity_vec
+	proj.set("_pre_collision_speed", velocity_vec.length())
 	return proj
 
 
@@ -99,7 +110,12 @@ func _on_body_entered(_body: Node) -> void:
 	# Authored MinExplosionVelocity gate: below-threshold impacts settle.
 	# 05-24 recheck: no early `_settled` bail -- a later impact above
 	# threshold (knocked/rolling) still detonates.
-	if linear_velocity.length() < MIN_EXPLOSION_VELOCITY_M_S:
+	# CR457 #05: gate on the PRE-collision speed -- body_entered arrives
+	# after the physics step resolved the contact, so the live velocity
+	# is already post-bounce. A zero record (no physics tick yet) falls
+	# back to the live velocity.
+	var gate_speed: float = _pre_collision_speed if _pre_collision_speed > 0.0 else linear_velocity.length()
+	if gate_speed < MIN_EXPLOSION_VELOCITY_M_S:
 		_settled = true
 		return
 	_detonate()

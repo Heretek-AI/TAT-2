@@ -159,7 +159,11 @@ func set_power_state(on: bool, notify: bool = true) -> void:
 	var effective: bool = on and not broken
 	if not on and auto_reset_seconds > 0.0:
 		_reset_timer = auto_reset_seconds
-	elif on:
+	elif on and not broken:
+		# CR457 #40: while broken the repair timer must survive -- lethal
+		# damage arms it, then reapplies the switch position through here;
+		# clearing on `on` would strand the supply broken forever. tick()
+		# clears it by unbreaking before reapplying the switch.
 		_reset_timer = 0.0
 	if effective == _is_on:
 		return

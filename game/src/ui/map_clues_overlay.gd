@@ -109,6 +109,15 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# CR457 #43: touch Map dispatches InputEventAction("map_toggle"), which
+	# never matches the InputEventKey branch below -- close on it here.
+	if event is InputEventAction and event.is_action_pressed("map_toggle"):
+		if not visible:
+			return
+		_stamp_escape()
+		close_overlay()
+		_mark_handled()
+		return
 	if not visible:
 		return
 	var vp: Viewport = get_viewport()

@@ -132,13 +132,29 @@ func _arrive() -> void:
 			toggle_target.call("interact", thief)
 		queue_free()
 		return
+	# CR457 #04: guards carry their item in an inventory dict (guard_ai
+	# carried_item: {kind:"key"|...}) behind the explicit
+	# has_carried_item()/steal_carried_item() API, and the CarriedItemNode
+	# proxy lives under visual_root (never a direct child). Steal through
+	# the API when the mark exposes it; the API itself awards the key/cash
+	# and frees the proxy, so chance rolls apply only to proxy-path loot.
+	if mark != null and mark.has_method("has_carried_item") and mark.has_method("steal_carried_item"):
+		if bool(mark.call("has_carried_item")):
+			var pocket: Dictionary = mark.call("steal_carried_item") as Dictionary
+			var is_major_pocket: bool = str(pocket.get("kind", "")) != "key" and int(pocket.get("value", 0)) > 0
+			var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
+			# A failed roll drops the item by source (authored failure
+			# mode): re-seat it in the pocket dict; the guard's belt icon
+			# refreshes on its next rebuild.
+			if randf() * 100.0 > pocket_chance and pocket_chance < 100.0 and mark.get("carried_item") != null:
+				(mark.get("carried_item") as Dictionary).merge(pocket, true)
+		queue_free()
+		return
 	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.
-	# Guard inventory shape: guards carry keys in GameState-style dicts or
-	# pickup nodes parented under them; loot items parented to the mark are
-	# the authored steal candidates. Chance rolls use the authored
-	# thresholds (Minor 1.0 / Major 6.0 percent); a failed roll drops the
-	# item on the ground by source (authored failure mode) instead of
-	# vanishing it.
+	# Non-guard marks keep the direct-child loot proxy path below. Chance
+	# rolls use the authored thresholds (Minor 1.0 / Major 6.0 percent);
+	# a failed roll drops the item on the ground by source (authored
+	# failure mode) instead of vanishing it.
 	var stolen: Node3D = _find_mark_inventory_item()
 	if stolen != null:
 		var is_major: bool = bool(stolen.get_meta("is_major_loot", false))
@@ -165,7 +181,9 @@ func _find_toggleable_by_fairy() -> Node:
 	# ATATPowerSource._toggleableByFairy:5776). Absent everywhere today.
 	var n: Node = mark
 	while n != null:
-		if bool(n.get_meta("toggleable_by_fairy", false)) or bool(n.get("_toggleableByFairy")):
+		# n.get() on a missing property returns null and bool(null) is a
+		# runtime error in GDScript, so test identity before bool().
+		if bool(n.get_meta("toggleable_by_fairy", false)) or n.get("_toggleableByFairy") == true:
 			return n
 		n = n.get_parent()
 	return null
@@ -174,13 +192,17 @@ func _find_toggleable_by_fairy() -> Node:
 func _find_mark_inventory_item() -> Node3D:
 	if mark == null:
 		return null
-	# Prefer an explicit carried-key/loot child (group "loot" under mark),
-	# else the first loot-group child of the mark.
-	for child: Node in mark.get_children():
-		if child is Node3D and child.has_method("interact"):
-			var c3: Node3D = child as Node3D
-			if c3.is_in_group("loot") and not c3.get_meta("collected", false):
-				return c3
+	# Non-guard marks (no inventory API): search the whole subtree, since
+	# carried proxies may nest under a visual root (CR457 #04 shape note).
+	var stack: Array[Node] = [mark]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for child: Node in cur.get_children():
+			stack.append(child)
+			if child is Node3D and child.has_method("interact"):
+				var c3: Node3D = child as Node3D
+				if c3.is_in_group("loot") and not c3.get_meta("collected", false):
+					return c3
 	return null
 
 

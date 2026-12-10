@@ -167,7 +167,24 @@ func _on_body_entered(body: Node) -> void:
 ## aware) and zeroes jump velocity; exit restores both (see
 ## _restore_player_slippery). Friction/braking x0 legs have no var seam —
 ## steer is a hardcoded 14.0 lerp (:2419) — and are NOT faked here.
+## CR457 #41: slippery ownership is shared across ALL puddle instances.
+## body instance_id -> {count, prev_speed, prev_jump, applied_speed,
+## has_speed, has_jump}. The first puddle captures the baseline and
+## applies x1.6/jump-off; later overlapping puddles only bump the count;
+## the baseline is restored when the count reaches zero (last exit/free),
+## so enter A->B, exit A, exit B can neither stack to x2.56 nor restore
+## early while B still covers the player.
+static var _slippery_owners: Dictionary = {}
+
+
 func _apply_player_slippery(body: Node, rec: Dictionary) -> void:
+	var owner_id: int = body.get_instance_id()
+	var owned: Dictionary = _slippery_owners.get(owner_id, {}) as Dictionary
+	if not owned.is_empty():
+		owned["count"] = int(owned.get("count", 1)) + 1
+		_slippery_owners[owner_id] = owned
+		rec["slip_owned"] = true
+		return
 	var prev_speed_v: Variant = body.get("speed_multiplier")
 	if prev_speed_v != null:
 		var prev_speed: float = float(prev_speed_v)
@@ -181,9 +198,38 @@ func _apply_player_slippery(body: Node, rec: Dictionary) -> void:
 	if prev_jump_v != null:
 		rec["slip_prev_jump"] = float(prev_jump_v)
 		body.set("jump_velocity", 0.0)
+	var new_owner: Dictionary = {"count": 1}
+	if rec.has("slip_prev_speed"):
+		new_owner["prev_speed"] = float(rec["slip_prev_speed"])
+		new_owner["applied_speed"] = float(rec["slip_applied_speed"])
+	if rec.has("slip_prev_jump"):
+		new_owner["prev_jump"] = float(rec["slip_prev_jump"])
+	_slippery_owners[owner_id] = new_owner
+	rec["slip_owned"] = true
 
 
 func _restore_player_slippery(body: Node, rec: Dictionary) -> void:
+	# CR457 #41: only the LAST owning puddle restores the baseline.
+	var owner_id: int = body.get_instance_id() if body != null else -1
+	var owned: Dictionary = _slippery_owners.get(owner_id, {}) as Dictionary
+	if not owned.is_empty():
+		var remaining: int = int(owned.get("count", 1)) - 1
+		if remaining > 0:
+			owned["count"] = remaining
+			_slippery_owners[owner_id] = owned
+			return
+		_slippery_owners.erase(owner_id)
+		# Baseline captured by the first owner governs the restore.
+		if owned.has("prev_speed"):
+			rec["slip_prev_speed"] = owned["prev_speed"]
+			rec["slip_applied_speed"] = owned["applied_speed"]
+		if owned.has("prev_jump"):
+			rec["slip_prev_jump"] = owned["prev_jump"]
+	elif not bool(rec.get("slip_owned", false)):
+		# No registry entry (e.g. legacy rec): fall through to per-rec restore.
+		pass
+	else:
+		return
 	if body == null or not is_instance_valid(body):
 		return
 	# Restore only while our applied value is still live; if the ward owner

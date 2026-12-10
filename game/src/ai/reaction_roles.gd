@@ -306,15 +306,31 @@ static func claim_fixer(door_key: String, listener_id: int, now_ms: int) -> Stri
 ## a COMBAT event is never pruned while its claims are non-empty (DT Combat
 ## `EndEventWhenNoConditionalRolesAssigned=false`); empty combat events expire
 ## at grace+1 s (target-loss age, since release keeps opened_ms — 06-32).
-## 06-08: downed-body events ("vision.guard_downed") no longer leak forever —
-## they prune like other hearing events; the 06-07 seen-set keeps the per-body
-## cap from reopening for late witnesses of the same synthetic id.
+## CR457 #39: downed-body events ("vision.guard_downed", synthetic id per
+## body in guard_ai) are RETAINED by prune until release_body_event() —
+## expiring them on the hearing grace would reopen the per-body cap for a
+## late witness reusing the same synthetic id while the body is still down.
+## The retained set is bounded by downed bodies per scene; reset() (scene
+## teardown) and release_body_event() (body recovery/scene exit) free them.
+const BODY_STIM_TAG := "vision.guard_downed"
+
+
+static func release_body_event(event_id: int) -> void:
+	_events.erase(event_id)
+	_seen_events.erase(event_id)
+
+
 static func prune(now_ms: int) -> void:
 	for id: Variant in _events.keys():
 		var ev: Dictionary = _events[id] as Dictionary
+		if str(ev.get("key", "")) == BODY_STIM_TAG:
+			continue
 		if now_ms - int(ev["opened_ms"]) > int(ev["grace_ms"]) + 1000:
 			_events.erase(id)
 	for sid: Variant in _seen_events.keys():
+		var bev: Dictionary = _events.get(sid, {}) as Dictionary
+		if not bev.is_empty() and str(bev.get("key", "")) == BODY_STIM_TAG:
+			continue
 		if now_ms > int(_seen_events[sid]):
 			_seen_events.erase(sid)
 	for key: Variant in _combat.keys():

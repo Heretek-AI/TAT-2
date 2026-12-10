@@ -159,9 +159,9 @@ func _detonate() -> void:
 	if level_ctrl != null and is_instance_valid(level_ctrl) and level_ctrl.has_method("spawn_smoke"):
 		level_ctrl.call("spawn_smoke", global_position, SMOKE_TTL_S)
 	elif parent_node != null and parent_node.is_inside_tree():
-		# Sprint Wave-3 W2 (audit 06/appendix): authored BoxExtent (250,250,200) cm
-		# = half (2.5, 2.5, 2.0) m. The old (2.5,2.0,2.5) was transposed.
-		VfxManager.spawn_smoke_cloud(parent_node, global_position, Vector3(2.5, 2.5, 2.0), SMOKE_TTL_S)
+		# CR457 #31: authored UE BoxExtent (250,250,200) cm -> Godot (X,Z,Y)
+		# half (2.5, 2.0, 2.5) m (parse_tables._uu_vec_to_godot_m swap).
+		VfxManager.spawn_smoke_cloud(parent_node, global_position, Vector3(2.5, 2.0, 2.5), SMOKE_TTL_S)
 	# Sprint Wave-3 W2 (audit 06/appendix 6b): authored smoke is SILENT --
 	# the invented 7 m detonation noise is deleted. Perception effect is
 	# the vision-blocking cloud + Status.InSmoke, not an acoustic stimulus.

@@ -2125,6 +2125,20 @@ func get_equipped_tool() -> String:
 	return equipped_tool
 
 
+## CR457 #32: charge count by tool ID (-1 = infinite/no-ammo), resolving
+## saved spellings through the same gameplay-id table as the seats.
+func _charge_count_for_tool(tool_id: String) -> int:
+	var tid: String = _gameplay_tool_id(tool_id)
+	if tid == "":
+		tid = tool_id
+	match tid:
+		"slithersap":
+			return int(charges.get("slithersap", 0))
+		"smoke_bomb":
+			return int(charges.get("smoke_bomb", 0))
+	return -1
+
+
 func get_tool_slots() -> Array[Dictionary]:
 	# Sprint Wave-3 W2 (audit 05 P1): authored 1 Primary + 2 Secondary +
 	# Vistara overlay + Dash seats. Slot ids follow the LIVE roster seats
@@ -2141,13 +2155,15 @@ func get_tool_slots() -> Array[Dictionary]:
 		{
 			"slot": 2,
 			"id": _loadout_secondary_a,
-			"count": int(charges.get("smoke_bomb", 0)) if _loadout_secondary_a == "smoke_bomb" else -1,
+			# CR457 #32: counts derive from the tool ID in the seat, not
+			# the seat position (wardrobe may swap sap/smoke between seats).
+			"count": _charge_count_for_tool(_loadout_secondary_a),
 			"active": equipped_tool == _loadout_secondary_a,
 		},
 		{
 			"slot": 3,
 			"id": _loadout_secondary_b,
-			"count": int(charges.get("slithersap", 0)) if _loadout_secondary_b == "slithersap" else -1,
+			"count": _charge_count_for_tool(_loadout_secondary_b),
 			"active": equipped_tool == _loadout_secondary_b,
 		},
 		{

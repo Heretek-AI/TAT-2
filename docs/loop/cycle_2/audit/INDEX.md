@@ -8,7 +8,7 @@ severity adjudication — Phase B tickets are the unit of truth.
 
 | Domain | File | P1 | P2 | P3 | Worst finding |
 |---|---|---|---|---|---|
-| 01_parsers | `01_parsers.md` | 49 | 131 | — | 01-01..01-13 parser fail-open cluster (`parse_materials.py`, `parse_quests.py`, `level_loader.gd` substring overrides) |
+| 01_parsers | `01_parsers.md` | 70 | 177 | — | 01-01..01-13 parser fail-open cluster (`parse_materials.py`, `parse_quests.py`, `level_loader.gd` substring overrides) |
 | 02_ui_hud | `02_ui_hud.md` | 5 | 33 | — | UIH-05 fabricated payout fallback `post_match_ui.gd:892` (Depth-0 verified) |
 | 03_den | `03_den.md` | 8 | 43 | — | 03-C2-01 payout settle unreachable in prod `save_system.gd:1187-1195` (Depth-0 verified) |
 | 04_world_lighting | `04_world_lighting.md` | 1 | 9 | 15 | 04-02 menu env re-override `main_menu.gd:486-494` (Depth-0 verified) |
@@ -18,7 +18,7 @@ severity adjudication — Phase B tickets are the unit of truth.
 | 08_gates_ci | `08_gates_ci.md` | 1 | 8 | 1 | P1#1 `measured_on=21fba3a0` ≠ HEAD (Depth-0 verified); CR457 live 54/32/23/**16 unresolved-not-outdated**; triage 74 FIX-NOW/15 DESIGN-CALL claimed, 0 enumerated |
 | 09_merge_validate | `09_merge_validate.md` | 5 | 8 | — | errscan `16` + generic completion regex live verbatim `e2e_errscan.sh:111,121` (Depth-0 verified); ratchet binds serial runner only (09-11) |
 
-Totals (row census): **P0 0 · P1 ≈88 · P2 ≈275 · P3 ≈64+**.
+Totals (row census): **P0 0 · P1 ≈109 · P2 ≈321 · P3 ≈75**.
 *06 header counts P2=13/P3=11 vs table-token 17/16 — Phase B recounts.
 
 ## Cross-cutting themes (Phase B/C entry points)

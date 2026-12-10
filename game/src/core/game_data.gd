@@ -1158,7 +1158,11 @@ func get_contract_display(order: int) -> Dictionary:
 			base["quest_item"] = desc_seed
 	if not st.is_empty():
 		var p: String = "Contract%d." % order
-		base["title"] = st.get(p + "Title", base.get("id", "Contract %d" % order))
+		# 02-03: ST_Contract3 ships the transposed key "Contract3.TItle"
+		# (ST_Contract3_ElwayPapers.json:11 "In the Eye of the Beholder");
+		# bind Title then TItle so the authored title survives instead of
+		# falling through to the raw-id rebuild below.
+		base["title"] = st.get(p + "Title", st.get(p + "TItle", base.get("id", "Contract %d" % order)))
 		base["description"] = st.get(p + "Description", "")
 		base["quest_item"] = st.get(p + "QuestItem_Name", base.get("loot_tag", "Objective"))
 		base["location"] = st.get(p + "QuestObjectLocation", base.get("map_id", ""))
@@ -1170,14 +1174,13 @@ func get_contract_display(order: int) -> Dictionary:
 			if st.has(ck):
 				clues.append(str(st[ck]))
 		base["clue_facts"] = clues
-	# Display-title fallback (PORT_DECISION, TAT-2 #140): a missing string-table
-	# entry leaves the raw row id (e.g. "Contract.Main.3" — the Contract 3 table
-	# ships the key as "Contract3.TItle" with a transposed "It", so the exact
-	# lookup "Contract3.Title" misses) or an empty title when the contract has
-	# no table at all. Rebuild a human-readable title from already-parsed quest
-	# data only — the authored QuestItem_Name row, else the authored location —
-	# never invent lore. Real titles are untouched. Pinned by suite 65 (exact
-	# Contract 3 rebuild) and T2-16-C (contains "Elway").
+	# Display-title fallback (PORT_DECISION, TAT-2 #140): when a contract has
+	# no string table at all (or the table lacks both Title spellings), the
+	# raw row id / empty title is rebuilt from already-parsed quest data only
+	# — the authored QuestItem_Name row, else the authored location — never
+	# invent lore. The shipped transposed key "Contract3.TItle" is bound
+	# above (02-03), so Contract 3 keeps its authored title. Pinned by suite
+	# 65 and test_port_decision_binds_09b.
 	var raw_title: String = str(base.get("title", ""))
 	if raw_title == "" or raw_title.begins_with("Contract."):
 		var qi: String = str(base.get("quest_item", "")).strip_edges()

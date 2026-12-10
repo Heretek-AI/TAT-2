@@ -8752,14 +8752,9 @@ func _build_rect_lights(
 			continue
 		var omni := OmniLight3D.new()
 		omni.omni_range = clampf(maxf(float(r.get("radius", 5.0)), 1.0), 1.0, LIGHT_RANGE_CEIL)
-		# Godot's default attenuation. 2.0 would be the physically accurate
-		# inverse-square choice; the authored UE lights use inverse-squared
-		# falloff with lumen units, but 1.0 is kept as the art default. The
-		# previous 0.9 -> 1.0 raises the attenuation exponent, so falloff is
-		# FASTER, not slower.
-		# 04-60: authored UE lights use inverse-square falloff; the rect path
-		# takes exponent 2.0. Generic omni/spot paths keep the 1.0 art default
-		# (labelled split, PORT_DECISION).
+		# FRESH-04-20: UE inverse-square renderer law — exponent 2.0 here and
+		# on every generic omni/spot path in _build_light; one authored rule,
+		# no labelled split.
 		omni.omni_attenuation = 2.0
 		omni.light_energy = light_energy_for_intensity(raw)
 		var col_arr: Array = [255.0, 215.0, 150.0]
@@ -10380,28 +10375,23 @@ func _build_light(info: Dictionary, cast_shadow: bool = false, map_hint: String 
 			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 0.5, 89.0)
 			sl.spot_attenuation = DEN_SPOT_ATTENUATION
 		else:
-			# 04-63: 18 deg floor is a PORT_DECISION art guard; mark floored
-			# lights so the rewrite census can count them (no signature change).
-			if _to_float(info.get("outer_cone"), 50.0) < 18.0:
-				sl.set_meta("tat_cone_floored", true)
-			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 18.0, 89.0)
-			# Godot's default attenuation. 2.0 would be the physically accurate
-			# inverse-square choice; the authored UE lights use inverse-squared
-			# falloff with lumen units, but 1.0 is kept as the art default. The
-			# previous 0.85 -> 1.0 raises the attenuation exponent, so falloff is
-			# FASTER, not slower.
-			sl.spot_attenuation = 1.0
+			# 04-63: authored outer_cone per record, no art floor (the Den
+			# path above already kept the true cone); the clamp only guards
+			# Godot's spot_angle range, matching the Den floor of 0.5 deg.
+			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 0.5, 89.0)
+			# FRESH-04-20: UE local lights use inverse-square renderer
+			# falloff (ULocalLightComponent authors no per-light exponent),
+			# so the generic spot takes exponent 2.0 like rect/Den paths.
+			sl.spot_attenuation = 2.0
 		sl.light_energy = intensity
 		light = sl
 	else:
 		var ol := OmniLight3D.new()
 		ol.omni_range = clampf(maxf(_to_float(info.get("radius"), 5.0), 1.0), 1.0, LIGHT_RANGE_CEIL)
-		# Godot's default attenuation. 2.0 would be the physically accurate
-		# inverse-square choice; the authored UE lights use inverse-squared
-		# falloff with lumen units, but 1.0 is kept as the art default. The
-		# previous 0.9 -> 1.0 raises the attenuation exponent, so falloff is
-		# FASTER, not slower.
-		ol.omni_attenuation = 1.0
+		# FRESH-04-20: inverse-square renderer law (exponent 2.0) — one rule
+		# for generic omni/spot, rect and Den paths; UE authors no
+		# per-light exponent to diverge from.
+		ol.omni_attenuation = 2.0
 		ol.light_energy = intensity
 		light = ol
 	light.light_color = col

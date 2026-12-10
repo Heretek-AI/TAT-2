@@ -32,6 +32,8 @@ const BULB_MAT_UE: String = "/Game/Art/Gameplay/LightBeam/MI_LightBeam"
 const NODE_MESH_SUFFIX: String = "SM_Sphere2Count"
 const BULB_UE: String = "/Game/Art/Gameplay/LightBeam/SM_LightBeam_Bulb"
 const NODE_UE: String = "/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count"
+## Authored node material (POI SM_Sphere2Count override_material; materials.json MSM_Unlit).
+const NODE_MAT_UE: String = "/Game/MaterialLibrary/Environment/Lights/MI_EmissiveShape"
 const FLOOR_PLATE_UE: String = "/Game/Art/Environment/Urban/Industrial/SM_FloorPlate"
 ## MI_LightBeam authored emissive colour (vectors.Emissive Color) x
 ## params.Brightness. The bulb is the white-warm disc at KF27#1.
@@ -44,7 +46,8 @@ const NODE_LIGHT_COLOR: Color = Color(130.0 / 255.0, 167.0 / 255.0, 1.0)
 const NODE_POS: Vector3 = Vector3(28.8973, 30.4025, -58.002)
 ## The exported shape is a hidden light-module proxy (2.5 m wide); KF27 shows
 ## a compact ~0.30 m tall vertical lozenge above the far doors. The visible
-## stand-in is that authored mesh at the KF27 size (PORT_APPROX geometry).
+## stand-in is that authored mesh at the KF27 size (PORT_APPROX geometry
+## only; the material binds MI_EmissiveShape via the loader DB).
 const NODE_VISUAL_POS: Vector3 = Vector3(28.8973, 30.1446, -58.4065)
 const NODE_VISUAL_SCALE: Vector3 = Vector3(0.03, 0.35, 0.10)
 ## PORT_APPROX: no authored SM_FloorPlate record exists in the POI export.
@@ -139,19 +142,35 @@ func _repair_emitter_bulbs(root: Node, loader: Node = null) -> void:
 
 
 func _repair_cyan_node(root: Node, loader: Node) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# GAP-foyer_dressing-2: bind the authored MI_EmissiveShape (POI
+	# SM_Sphere2Count override_material, materials.json MSM_Unlit) through
+	# the loader DB instead of a flattened invented material. The DB
+	# instance is cached and shared, so duplicate it before applying the
+	# authored 82A7FF emission tint (emission-energy form kept); the
+	# flattened material stays only as a DB-miss fallback (counted below).
 	# #68: x3.0 unshaded HDR clipped the small lozenge to a ragged white-cyan
 	# quad at foyer distances. Keep the authored hue at readable emissive
 	# level instead; the node is still unshaded (it is a glowing junction).
 	# Sprint Wave-3 W2 (audit 04 P1): emission energy carries the intent
 	# (albedo >1 is clamped by the renderer, so the old x1.2 did nothing in
 	# diffuse). Albedo stays the authored colour; 1.2x is emission energy.
-	mat.albedo_color = NODE_LIGHT_COLOR
-	mat.emission_enabled = true
-	mat.emission = NODE_LIGHT_COLOR
-	mat.emission_energy_multiplier = 1.2
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat: Material = null
+	var db_bound: bool = false
+	if loader != null:
+		var authored_v: Variant = loader.call("get_material_for_ue", NODE_MAT_UE)
+		if authored_v is StandardMaterial3D:
+			mat = (authored_v as StandardMaterial3D).duplicate() as StandardMaterial3D
+			db_bound = true
+	if mat == null:
+		mat = StandardMaterial3D.new()
+	var smat := mat as StandardMaterial3D
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.albedo_color = NODE_LIGHT_COLOR
+	smat.emission_enabled = true
+	smat.emission = NODE_LIGHT_COLOR
+	smat.emission_energy_multiplier = 1.2
+	smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	stats["node_db_bound"] = 1 if db_bound else 0
 	var item := _find_ue_item(root, NODE_MESH_SUFFIX, NODE_POS, 1.0)
 	# The POI record for this shape is hidden_in_game: the shipped node is a
 	# Blueprint/Niagara overlay on top of the authored emissive-shape proxy.

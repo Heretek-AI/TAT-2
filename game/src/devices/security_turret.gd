@@ -45,23 +45,26 @@ const FALLBACK_HEALTH: float = 150.0
 ## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000
 ## off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing);
 ## VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike
-## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white and crimson alert
-## shift are PORT_DECISION stand-ins around the authored lamp; the invented per-shot cyan arc was
-## removed in Wave-3 (H2-2).
+## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). No volumetric
+## SearchCone exists (06-17/06-21: VolumetricScatteringIntensity 0.0, no cone
+## mesh); the invented per-shot cyan arc was removed in Wave-3 (H2-2).
+## CONE_IDLE_COLOR / ALERT_COLOR below remain PORT_DECISION stand-in constants
+## (declared-but-null cone poke-safety, 06-17); the Friendly-grade trigger
+## mapping (friendly_detected: no production producer yet) is likewise a
+## PORT_DECISION over the authored grade tuples.
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
 const SPOT_RANGE_M := 11.0
 const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
-## Lens-lamp state colors. PORT_DECISION: BP_SecurityTurret.json carries no
-## spotted hue (the only authored colors are D1E4FF on and 00000000 off), so
-## the lamp keeps the authored camera hue on patrol and switches to the
-## port's documented security-alarm crimson once this turret raises its alarm
-## (alarm_eye.gd CrimsonAlarmSpot / vfx_manager.spawn_crimson_alarm).
-## Swarm #37: idle bulb carries the authored MI_TurretBulb EmissiveTint
-## 866F4A (warm amber), not the spot's cool D1E4FF. Per-state RGB/interval
-## constants live in undumped bytecode, so alert/flicker values below are
-## documented PORT_DECISIONs pinned by capture, never quoted as authored.
+## Lens-lamp state colors are AUTHORED by the UpdateLightColor bytecode
+## switch (appendix_re_extracts 1b; flicker constants 0.0/0.1/0.2 per 1a +
+## evidence12, colours verbatim per 06-65): Normal (0.479167,0.378829,
+## 0.26454,1), DetectedFriendly (0,0.875,0,1), Warning (1.0,0.74902,
+## 0.12549,1), Triggered (0.960784,0.152941,0.145098,1), others (0,0,0,0).
+## The spot keeps authored D1E4FF in every state; only the lens-lamp bulb
+## shifts. Swarm #37's MI_TurretBulb 866F4A idle-tint pin was REFUTED by the
+## bytecode switch (different surface) — see LAMP_COLOR_NORMAL below.
 const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
 ## Sprint Wave-3 W2 (audit 06 + appendix RE): AUTHORED flicker/codes
 ## (BP_SecurityTurret bytecode GetLightFlickerInterval / UpdateLightColor /
@@ -197,6 +200,11 @@ var _cone_mat: ShaderMaterial = null
 ## Lane C1: true while the gun holds a seen/recently-seen target (drives the
 ## crimson alert shift alongside _alarm_hold/alarm_raised).
 var _tracking: bool = false
+## UE DetectedFriendly grade input (UpdateLightColor state 1, F06-98). The
+## port's perception tracks the player thief only, so no production producer
+## sets this yet; the grade branch in _update_light_state is bound from
+## bytecode and a future friendly-pawn perception leg owns the trigger.
+var friendly_detected: bool = false
 var _head: Node3D = null
 ## #36/#38: pitch lives on this pivot (at the head swivel centre), never on
 ## the device node. The node carries yaw only, so the base/skirt stay
@@ -955,6 +963,11 @@ func _update_light_state() -> void:
 		_lamp_mat.emission = LAMP_COLOR_WARNING
 		var ph: float = fmod(_time, FLICKER_INTERVAL_WARNING_S * 2.0)
 		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph < FLICKER_INTERVAL_WARNING_S else 1.0
+	elif friendly_detected:
+		# Authored DetectedFriendly: green (0,0.875,0), steady (interval 0.0).
+		_lamp_mat.albedo_color = LAMP_COLOR_FRIENDLY
+		_lamp_mat.emission = LAMP_COLOR_FRIENDLY
+		_lamp_mat.emission_energy_multiplier = 1.0
 	else:
 		# Authored Normal steady (interval 0.0): warm normal colour.
 		_lamp_mat.albedo_color = LAMP_COLOR_NORMAL

@@ -222,6 +222,10 @@ var _last_ledger_evicted: String = ""
 ## _carried_truncated_last. Query with carried_overflow_detail().
 var _carried_truncated_total: int = 0
 var _carried_truncated_last: int = 0
+## 07F-34: blank match_id banks are rejected (counted). A blank id can
+## never dedupe, so banking it would double-pay on every call. Query with
+## blank_match_id_reject_detail().
+var _blank_match_id_rejects: int = 0
 
 
 ## Path this instance reads/writes. The only place SAVE_PATH is resolved.
@@ -775,6 +779,11 @@ func ledger_eviction_detail() -> Dictionary:
 ## the last call truncated nothing).
 func carried_overflow_detail() -> Dictionary:
 	return { "total": _carried_truncated_total, "last_dropped": _carried_truncated_last }
+
+
+## 07F-34: counted blank match_id rejects on this instance.
+func blank_match_id_reject_detail() -> Dictionary:
+	return { "total": _blank_match_id_rejects }
 
 
 ## #99: count the carried entries an incoming payout would lose to the record
@@ -1764,6 +1773,21 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	_note_carried_overflow(payout)
 	var p: Dictionary = _normalise_payout(payout)
 	var match_id: String = str(p.get("match_id", ""))
+	# 07F-34: a blank match_id can never dedupe against the ledger, so
+	# banking it would pay in full on every call. Reject loudly (counted).
+	if match_id == "":
+		_blank_match_id_rejects += 1
+		push_warning("[save_system] bank_payout rejected blank match_id (money_taken=%d)" % int(p.get("money_taken", 0)))
+		return _bank_result(
+			false,
+			"blank_match_id",
+			match_id,
+			int(p.get("money_taken", 0)),
+			0,
+			true,
+			OK,
+			OK,
+		)
 	# F-ALPHA-01: consult the applied ledger BEFORE staging anything. Every
 	# applied id is rejected here, not just the most recent one. The ledger
 	# self-heals from the trusted last_match record when it is missing or
@@ -1864,8 +1888,30 @@ func stage_pending_payout(payout: Dictionary, skip_overflow_note: bool = false) 
 
 func settle_pending_payout() -> Dictionary:
 	var pending: Dictionary = _normalise_payout(data.get("pending_payout"))
-	if str(pending.get("match_id", "")) == "" or int(pending.get("money_taken", 0)) <= 0:
-		return { "applied": false, "reason": "none", "banked": 0, "match_id": "" }
+	var pending_id0: String = str(pending.get("match_id", ""))
+	if pending_id0 == "":
+		# 07F-36: distinguish the untouched default record (none no-op) from
+		# a staged blank-id poison record (clear + reject, never retry).
+		var staged_blank: bool = int(pending.get("money_taken", 0)) > 0 \
+			or str(pending.get("mission_id", "")) != ""
+		if not staged_blank:
+			return { "applied": false, "reason": "none", "banked": 0, "match_id": "" }
+		_blank_match_id_rejects += 1
+		data["pending_payout"] = _default_payout_record()
+		var bc_err: Error = write_save()
+		return _bank_result(
+			false,
+			"blank_match_id",
+			"",
+			int(pending.get("money_taken", 0)),
+			0,
+			bc_err == OK,
+			bc_err,
+			OK,
+		)
+	# 07F-36: a legitimately staged zero-value payout (valid id, money_taken
+	# == 0) settles through the normal apply-and-clear path below instead
+	# of being returned as "none" and retried forever.
 	# F-ALPHA-01: a pending record whose id is already ledgered was banked
 	# (the ledger only holds applied ids) — e.g. a hand-crafted pending or a
 	# torn write. Clear it so every load does not retry it, and report

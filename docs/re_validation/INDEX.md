@@ -110,3 +110,8 @@ Every remaining STILL_UNVERIFIED header ticket therefore has exactly one of: (a)
 ## Steam-runtime tracing tranche (user-authorized)
 - UE4SS: loads with WINEDLLOVERRIDES=dwmapi=n,b but stalls at object-construction wait (log frozen 4028B/06:07:39 across live play) — mods never start. Exact blocker + game-dir restore recorded in `_fresh_runtime_tracing.md`. Mod persisted at `tools/ue4ss/mod/TATRETracing/`.
 - GDB route worked: descriptor walk anchored hearing impl FUN_144f38f20; threshold |Loudness|<=~1.01e-8; live harvest 113 hits (1.0 x43, 1.5 x67, 0.0 x3) — emission loudness caller-supplied, no distance attenuation at emission. F06-58/139 decay leg + F08 tick remain open/permanent; 02-14 deciding function identified (OSEInputFunctionLibrary:GetKeyTextForInputAction).
+
+## Steam-runtime tracing round 2
+- Offline descriptor walk: glyph exec = `0x144808040` (`GetKeyTextForInputAction`); live: 36 construction-time hits, Den re-clicks 0 (cached at construct). Enter winner text not captured.
+- Hearing cumulative 201 hits ({0.0,1.0,1.5} only); emission model final, decay leg still open.
+- StateTree stack-sampling inconclusive (0 frames in ST ranges over 1644 samples; guards idle). See `_fresh_runtime_tracing2.md`.

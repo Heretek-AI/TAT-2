@@ -101,3 +101,8 @@ Primary-token SU enumeration (`python3 tools/re/trace_su.py .`): 52 SU-primary h
 - Cooked-graph stripping (material expressions, StateTree BP graphs): proven absent from shipped packages (TatDump exports carry no such data).
 
 Every remaining STILL_UNVERIFIED header ticket therefore has exactly one of: (a) a cooked-grade searched record, (b) a prior-round static census/0-hit record, or (c) this permanent-undecidable entry — all in-domain or in this INDEX. None is left without a disposition line.
+
+## Runtime tranche (no-runtime constraint lifted by user)
+- Probe: `game/tests/probe_re_runtime_legs.gd` via `tools/godot_locked.sh` headless, exit 0, wall 10s (serialized, single run). Verbatim PROBE-RE lines recorded in-domain.
+- Resolved at runtime (port behaviour): `02-01` prep scroll collapse reproduced at 720p+1080p (scroll 500x0, offset_bottom -674 both; third card bottom 744>720); `03-28` port picks TATPlayerStart_0 (XZ-exact spawn match); desk-lamp captured energy 2.2 vs authored 100 (never applied); telescope area has 0 Camera3D descendants; guildhall token endpoint ratio 1.15 live.
+- Still permanent (port runtime cannot decide UE behaviour): `02-14` UE DT winner, `02-42` toast binding, `02-57` UMG visibility, `F06-58/139` native hearing law, `F08-18/25` StateTree tick — these need Steam-binary runtime instrumentation, not port runs; recorded permanently undecidable from available artifacts unless a debugger lane is authorized.

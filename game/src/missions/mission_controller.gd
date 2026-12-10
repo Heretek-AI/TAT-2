@@ -2326,11 +2326,12 @@ func _add_fallback_map_token(item: Dictionary, desk_pos: Vector3) -> void:
 func _update_map_token_highlights() -> void:
 	# Selection grow/shrink (KF10/S08 KILCAIRN tokens: the selected map token
 	# reads larger with a warm-gold emissive). Per-token bases are UE-derived
-	# (minis_base meta, see _spawn_map_table_miniatures); 1.15x/0.25s is port
-	# presentation — no UE scale timeline exists in cooked data (F4 backlog:
-	# material-param vs timeline undecided). Highlight energies kept
-	# (active 0.85 / inactive 0.0).
-	const MINIS_SELECT_GROW := 1.15
+	# (minis_base meta, see _spawn_map_table_miniatures). Authored grow is
+	# BP_MapNode Timeline_Template: 0.25s LINEAR Scale track 0->1 peaking at
+	# SelectedMeshScale x1.5 (CDO; runtime-proven in
+	# docs/re_validation/_fresh_03_den.md + _fresh_runtime_tracing3.md).
+	# Highlight energies kept (active 0.85 / inactive 0.0).
+	const MINIS_SELECT_GROW := 1.5
 	const MINIS_GROW_TIME := 0.25
 	for mid_v: Variant in _den_tokens.keys():
 		var mid: String = str(mid_v)
@@ -2347,7 +2348,7 @@ func _update_map_token_highlights() -> void:
 				var old_tw: Tween = mi.get_meta("minis_tween") as Tween
 				if old_tw != null and old_tw.is_valid():
 					old_tw.kill()
-			var tw: Tween = mi.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			var tw: Tween = mi.create_tween().set_trans(Tween.TRANS_LINEAR).set_ease(Tween.EASE_IN_OUT)
 			tw.tween_property(mi, "scale", target_scale, MINIS_GROW_TIME)
 			mi.set_meta("minis_tween", tw)
 		else:

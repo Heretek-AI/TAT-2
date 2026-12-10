@@ -492,12 +492,20 @@ func _host_accept_world_event(kind: String, target_name: String, sender: int) ->
 
 ## 07-02: true when the sender stands on the target's front side. Unknown
 ## sender position / degenerate basis -> false (legacy +90 back pin).
+## CR457 Minor (net_manager.gd:505): a swinging door resolves its own
+## side with a 0.001 m deadband — a lateral sender (dot == 0) keeps the
+## door's remembered sign, so broadcasting a raw `dot >= 0.0` here made
+## peers open to -90 deg while the host door swung to +90 deg. Delegate
+## to the door's rule when the target has one; the door's fallback
+## (non-door target / unknown position) stays the legacy back pin.
 func _sender_front_side(target: Node, sender: int) -> bool:
 	if not (target is Node3D):
 		return false
 	var sender_pos_v: Variant = _sender_position(sender)
 	if not (sender_pos_v is Vector3):
 		return false
+	if target.has_method("front_side_for_position"):
+		return bool(target.call("front_side_for_position", sender_pos_v as Vector3))
 	var front: Vector3 = -(target as Node3D).global_transform.basis.z
 	if front.length_squared() < 1e-8:
 		return false

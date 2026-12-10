@@ -827,10 +827,31 @@ func _side_dot(actor: Node) -> float:
 	var a3 := actor as Node3D
 	if not a3.is_inside_tree():
 		return 0.0
+	return _front_dot_at(a3.global_position)
+
+
+## Signed along-front offset of a world position from this pivot
+## (same convention as _side_dot; 0.0 when not in tree / degenerate).
+func _front_dot_at(p: Vector3) -> float:
+	if not is_inside_tree():
+		return 0.0
 	var front: Vector3 = -global_transform.basis.z
 	if front.length_squared() < 1e-8:
 		return 0.0
-	return (a3.global_position - global_position).dot(front)
+	return (p - global_position).dot(front)
+
+
+## CR457 Minor (net_manager.gd:505): the resolved front-side for a sender
+## at `p`, using this door's own rule — outside the 0.001 m deadband the
+## sender's side wins; inside it (lateral/unknown) the remembered
+## _open_sign wins, exactly as _update_open_sign resolves a local toggle.
+## The host broadcasts this so every peer opens to the swing angle the
+## host door itself swings to.
+func front_side_for_position(p: Vector3) -> bool:
+	var d: float = _front_dot_at(p)
+	if absf(d) > 0.001:
+		return d >= 0.0
+	return _open_sign < 0.0
 
 
 ## Sprint Wave-2 (07-02): remember the approach side for the next opening
@@ -926,10 +947,23 @@ func _announce_world_state() -> void:
 func apply_remote_toggle(p_open: bool, p_front_side: bool = false) -> void:
 	if pivot == null:
 		return
+	# CR457 Minor (swinging_door.gd:891/923): the open Boolean alone is not
+	# the idempotency key — the swing TARGET is. A side disagreement (this
+	# peer opened locally and is mid-tween or settled at the opposite
+	# angle, host derived the other side from its cached sender position)
+	# must retarget even when is_open already matches; only a matching
+	# state AND target is a no-op. _begin_swing kills any live tween.
+	var prev_sign: float = _open_sign
 	if p_open:
 		_open_sign = -1.0 if p_front_side else 1.0
 	if is_open == p_open:
-		return
+		var target: float = _open_sign * OPEN_YAW_RAD if p_open else 0.0
+		if not _tweening and absf(pivot.rotation.y - target) <= 0.001:
+			return
+		if _tweening:
+			var cur_target: float = prev_sign * OPEN_YAW_RAD if is_open else 0.0
+			if absf(cur_target - target) <= 0.001:
+				return
 	if _tweening:
 		if _tween != null and _tween.is_valid():
 			_tween.kill()

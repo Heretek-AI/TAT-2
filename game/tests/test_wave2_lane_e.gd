@@ -169,6 +169,49 @@ func _run() -> void:
 		"D8 door prompt shows (Lv 0) (got '%s')" % door_prompt)
 	door.queue_free()
 
+	# --- CR457 Minors: door/net swing-side reconciliation ---------------------
+	# Identity basis => front = -basis.z = (0,0,-1); door at origin.
+	# Lateral sender (dot == 0) keeps the remembered sign (+1 back pin);
+	# a settled door at the opposite angle retargets on a side-change
+	# remote event even though is_open already matches.
+	var ident_basis: Array = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	var mk_entry := func(nm: String) -> Dictionary:
+		return {"name": nm, "class": "BP_Door_C", "pos": [0.0, 0.0, 0.0], "basis": ident_basis}
+	var lat_door: Node3D = door_script.new() as Node3D
+	lat_door.name = "Wave2LaneECR457Lat"
+	lat_door.call("configure", mk_entry.call("Wave2LaneECR457Lat"), root)
+	root.add_child(lat_door)
+	await _wait(2)
+	_check(not bool(lat_door.call("front_side_for_position", Vector3(5.0, 0.0, 0.0))),
+		"CR457 lateral sender resolves to remembered back side (dot==0 deadband)")
+	_check(bool(lat_door.call("front_side_for_position", Vector3(0.0, 0.0, -5.0))),
+		"CR457 front sender resolves front (outside deadband)")
+	_check(not bool(lat_door.call("front_side_for_position", Vector3(0.0, 0.0, 5.0))),
+		"CR457 back sender resolves back (outside deadband)")
+	lat_door.queue_free()
+	var swing_door: Node3D = door_script.new() as Node3D
+	swing_door.name = "Wave2LaneECR457Swing"
+	swing_door.call("configure", mk_entry.call("Wave2LaneECR457Swing"), root)
+	root.add_child(swing_door)
+	await _wait(2)
+	var pivot_node: Node3D = swing_door.get("pivot") as Node3D
+	_check(pivot_node != null, "CR457 swing fixture pivot built")
+	if pivot_node != null:
+		swing_door.call("apply_remote_toggle", true, false)
+		await _wait(120)
+		_check(swing_door.get("is_open") == true and absf(pivot_node.rotation.y - PI * 0.5) < 0.05,
+			"CR457 first remote open settles at +90 (rot=%.3f)" % pivot_node.rotation.y)
+		swing_door.call("apply_remote_toggle", true, true)
+		await _wait(120)
+		_check(absf(pivot_node.rotation.y + PI * 0.5) < 0.05,
+			"CR457 side-change remote event retargets settled door to -90 (rot=%.3f)" % pivot_node.rotation.y)
+		swing_door.call("apply_remote_toggle", true, true)
+		await _wait(10)
+		_check(absf(pivot_node.rotation.y + PI * 0.5) < 0.01 and swing_door.get("is_open") == true,
+			"CR457 agreeing remote event stays a no-op at -90 (rot=%.3f)" % pivot_node.rotation.y)
+	swing_door.queue_free()
+	await _wait(2)
+
 	# --- D8b: HUD level-0 minigame starts with prompts -----------------------
 	var got0: Array = []
 	hud.call(

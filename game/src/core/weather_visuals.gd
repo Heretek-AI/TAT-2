@@ -547,14 +547,15 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 				mat.set_shader_parameter(
 					_nm + "_leave1", Vector3(_lea[3], _lea[4], _lea[5])
 				)
-				# Linear flags pack END-key interp per segment (04-3):
-				# segment i ends at key i+1, so linear0 = keys 1,2,3 and
-				# linear1 = keys 4,5 (third component is pad).
+				# Linear flags pack START-key interp per segment (04-3, CR457):
+				# UE stores InterpMode on the key that starts the segment
+				# (game_data.gd _eval_keys), so segment i reads key i's flag:
+				# linear0 = keys 0,1,2 and linear1 = keys 3,4 (third is pad).
 				mat.set_shader_parameter(
-					_nm + "_linear0", Vector3(_lin[1], _lin[2], _lin[3])
+					_nm + "_linear0", Vector3(_lin[0], _lin[1], _lin[2])
 				)
 				mat.set_shader_parameter(
-					_nm + "_linear1", Vector3(_lin[4], _lin[5], 0.0)
+					_nm + "_linear1", Vector3(_lin[3], _lin[4], 0.0)
 				)
 
 	var moon_dir := Vector3(0.0, 1.0, 0.0)

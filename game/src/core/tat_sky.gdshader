@@ -66,8 +66,11 @@ uniform vec3 sky_grad_b0 = vec3(0.0);
 uniform vec3 sky_grad_b1 = vec3(0.0);
 // RichCurve tangents per channel (04-3): arrive0/arrive1 carry keys 0-2 /
 // 3-5 arrive tangents, leave0/leave1 the matching leave tangents.
-// Linear flags pack END-key interp per segment (1.0 = plain lerp):
-// linear0 = segments ending at keys 1,2,3; linear1 = keys 4,5,pad.
+// Linear flags pack START-key interp per segment (1.0 = plain lerp;
+// CR457: UE stores InterpMode on the key that STARTS a segment, cf.
+// game_data.gd _eval_keys):
+// linear0 = segments starting at keys 0,1,2; linear1 = keys 3,4,pad.
+// The terminal key's flag is never read (no segment starts there).
 uniform vec3 sky_grad_r_arrive0 = vec3(0.0);
 uniform vec3 sky_grad_r_arrive1 = vec3(0.0);
 uniform vec3 sky_grad_r_leave0 = vec3(0.0);
@@ -91,16 +94,16 @@ uniform vec3 sky_grad_b_linear1 = vec3(0.0);
 // Hermite-equivalent Bezier with p1 = p0 + leave_tangent_i * diff / 3 and
 // p2 = p3 - arrive_tangent_{i+1} * diff / 3 (non-weighted branch), where
 // diff is the segment TIME interval and p0/p3 are the key VALUES.
-// Segments whose END key interp is "Linear" use plain lerp instead.
+// Segments whose STARTING key interp is "Linear" use plain lerp instead.
 float _sky_grad_segment(
 		float t, float xa, float xb, float va, float vb,
-		float leave_a, float arrive_b, float end_linear) {
+		float leave_a, float arrive_b, float start_linear) {
 	float diff = xb - xa;
 	if (abs(diff) < 0.000001) {
 		return vb;
 	}
 	float s = clamp((t - xa) / diff, 0.0, 1.0);
-	if (end_linear > 0.5) {
+	if (start_linear > 0.5) {
 		return mix(va, vb, s);
 	}
 	float p1 = va + leave_a * diff / 3.0;

@@ -710,11 +710,11 @@ static func fog_height_density(preset: Dictionary) -> Variant:
 ## procedural FBM stand-in used to draw clouds on every preset regardless.
 static func sky_clouds_visible(preset: Dictionary) -> bool:
 	var raw: Variant = _section(preset, "sky").get("volumetric_cloud_visible")
-	if raw == true:
-		return true
-	if raw == null or raw == false:
-		_invalid_note(preset, "sky.volumetric_cloud_visible", raw)
-		return false
+	# CR457: authored true/false are valid values (false = Den/midnight_clear
+	# etc.), never invalid data. Type-guard first: `==` against a wrong-typed
+	# authored value aborts instead of failing closed + counting.
+	if raw is bool:
+		return bool(raw)
 	_invalid_note(preset, "sky.volumetric_cloud_visible", raw)
 	return false
 
@@ -1171,11 +1171,9 @@ static func moon_disc_size(preset: Dictionary) -> Variant:
 
 static func moon_disc_visible(preset: Dictionary) -> bool:
 	var raw: Variant = _section(preset, "moon").get("visible")
-	if raw == true:
-		return true
-	if raw == null or raw == false:
-		_invalid_note(preset, "moon.visible", raw)
-		return false
+	# CR457: authored true/false are valid values, never invalid data.
+	if raw is bool:
+		return bool(raw)
 	_invalid_note(preset, "moon.visible", raw)
 	return false
 

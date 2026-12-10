@@ -170,12 +170,14 @@ static func reload_cache() -> void:
 static func ensure_loaded() -> void:
 	if _loaded:
 		return
-	_loaded = true
+	# F06-37: latch only AFTER the hearing table actually loaded. Latching
+	# first made a transiently missing/corrupt table unrecoverable for the
+	# process: every later call short-circuited with empty stimuli.
 	var hearing_v: Variant = _read_json(HEARING_PATH)
 	if hearing_v is Dictionary:
 		_hearing = hearing_v as Dictionary
 	else:
-		push_warning("[hearing_data] hearing.json missing/corrupt at " + HEARING_PATH + "; authored hearing is unavailable (legacy loudness fallback)")
+		push_warning("[hearing_data] hearing.json missing/corrupt at " + HEARING_PATH + "; authored hearing is unavailable (legacy loudness fallback; will retry)")
 	var perception_v: Variant = _read_json(PERCEPTION_PATH)
 	if perception_v is Dictionary:
 		_perception = perception_v as Dictionary
@@ -184,7 +186,10 @@ static func ensure_loaded() -> void:
 	var guard_v: Variant = _read_json(GUARD_AI_PATH)
 	if guard_v is Dictionary:
 		_guard_ai = guard_v as Dictionary
+	else:
+		push_warning("[hearing_data] guard_ai.json missing/corrupt at " + GUARD_AI_PATH + "; escalation rows unavailable")
 	_build_stimuli()
+	_loaded = hearing_v is Dictionary
 
 
 static func _metres(

@@ -2418,8 +2418,14 @@ func _hear(record: Dictionary) -> void:
 		kind = str(stim.get("behaviour", HearingData.BEHAVIOUR_SHORT))
 		stim_tag = str(stim.get("tag", ""))
 	else:
-		# Legacy tag (HearingData.LEGACY_TAGS / unknown). Preserves the existing
-		# contract: emitter loudness capped by the authored sense range.
+		# F06-38: the legacy loudness path serves ONLY HearingData.LEGACY_TAGS.
+		# An unmapped tag (no authored stim, not a declared legacy tag) fails
+		# closed, mirroring civilian_npc's empty-stim return -- unknown is not
+		# legacy, and heard_by/bitmask may not be bypassed by omitting a stim.
+		if not HearingData.LEGACY_TAGS.has(tag.strip_edges().to_lower()):
+			return
+		# Legacy tag. Preserves the existing contract: emitter loudness capped
+		# by the authored sense range.
 		var loudness: float = float(record.get("loudness_m", 0.0))
 		if loudness > hearing_range:
 			push_warning(

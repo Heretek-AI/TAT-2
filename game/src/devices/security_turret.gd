@@ -630,7 +630,7 @@ func tick(delta: float) -> void:
 			_tracking = true
 			_was_tracking = true
 			_resume_t = swivel_reset_seconds
-			_aim_at(Geometry.body_aim_point(target))
+			_aim_at(_last_seen_pos)
 		else:
 			_tracking = false
 			_apply_sweep(delta)

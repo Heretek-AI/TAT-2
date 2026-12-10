@@ -291,7 +291,7 @@ display_input_cycle={
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/tat2_review/plugin.cfg", "res://addons/breakpoint_mcp/plugin.cfg")
+enabled=PackedStringArray("res://addons/tat2_review/plugin.cfg")
 
 [tat2]
 

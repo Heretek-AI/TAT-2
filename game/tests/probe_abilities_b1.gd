@@ -56,6 +56,9 @@ func _run() -> void:
 	await process_frame
 
 	# Dash: cooldown gate, active flag, blocked while carrying.
+	# 05-44 (7577a557): fixture defaults seat A=smoke_bomb B=slithersap (both
+	# occupied) so dash is refused; clear B to the authored-empty seat first.
+	player.set("_loadout_secondary_b", "")
 	player.call("equip_tool", "dash")
 	await process_frame
 	_check(player.get("equipped_tool") == "dash", "dash tool equips")

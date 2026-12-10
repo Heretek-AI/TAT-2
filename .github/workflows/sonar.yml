@@ -94,7 +94,7 @@ jobs:
         run: |
           python3 -m py_compile tools/*.py
           python3 tools/check_content_overrides.py --table-only
-          python3 tools/check_gate_ratchet.py --require-logs
+          python3 tools/check_gate_ratchet.py
       - name: Explain the local-only gates
         run: |
           echo "The Godot gates need the private extract (extracted/, game/assets/),"

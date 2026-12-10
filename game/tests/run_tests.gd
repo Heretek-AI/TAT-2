@@ -1972,7 +1972,8 @@ func _initialize() -> void:
 	# 23. Light intensity and attenuation fidelity: authored intensities map
 	# through one linear scale (median 15.0 -> energy 1.0) so authored ratios
 	# survive, instead of the old two-branch clamp pinning most lights to 1.0
-	# or 4.2. Radii stay authored metres and attenuation is Godot's 1.0.
+	# or 4.2. Radii stay authored metres; attenuation is the UE inverse-square
+	# law 2.0 on every local-light path (FRESH-04-20).
 	# The loader helpers are private, so they are invoked through an instance
 	# with call(), as block 21 does for _landscape_weighted_material.
 	var lux_scr: GDScript = load("res://src/core/level_loader.gd") as GDScript
@@ -2156,7 +2157,7 @@ func _initialize() -> void:
 		lux_range2 = (lux_lwall2 as SpotLight3D).spot_range
 	var lux_radius_ok: bool = lux_lwall != null and absf(lux_range - 9.0) <= 0.01 \
 		and absf(lux_range2 - 12.0) <= 0.01 \
-		and is_equal_approx(lux_att, 1.0)
+		and is_equal_approx(lux_att, 2.0)
 	if not lux_radius_ok:
 		printerr(
 			"FAIL: Guildhall wall spot radius/attenuation (range=",
@@ -2165,7 +2166,7 @@ func _initialize() -> void:
 			lux_range2,
 			" expected 12.0, attenuation=",
 			lux_att,
-			" expected 1.0)",
+			" expected 2.0)",
 		)
 		fails += 1
 	else:
@@ -4900,11 +4901,12 @@ func _initialize() -> void:
 	if p2_tok_om != null and p2_tok_gh != null:
 		var y_ok: bool = absf(p2_tok_om.position.y - 41.1337) < 0.1 and absf(p2_tok_gh.position.y - 41.1337) < 0.1
 		# T10 UE-relative framing: GH 0.24 anchor, OM 0.24*45.56192/27.39531
-		# (SM_MapBuilding_* ExtendedBounds); selected token rests at base*1.15,
-		# so any scale in [base, base*1.15] is a legal animation state.
+		# (SM_MapBuilding_* ExtendedBounds); selected token rests at base*1.5
+		# (authored BP_MapNode Timeline peak, 4886b3ce), so any scale in
+		# [base, base*1.5] is a legal animation state.
 		var om_b: float = float(p2_tok_om.get_meta("minis_base", 0.24))
 		var gh_b: float = float(p2_tok_gh.get_meta("minis_base", 0.24))
-		var s_ok: bool = absf(gh_b - 0.24) < 0.001 and absf(om_b / maxf(gh_b, 0.0001) - 45.56192 / 27.39531) < 0.01 and p2_tok_om.scale.x >= om_b - 0.01 and p2_tok_om.scale.x <= om_b * 1.15 + 0.01 and p2_tok_gh.scale.x >= gh_b - 0.01 and p2_tok_gh.scale.x <= gh_b * 1.15 + 0.01
+		var s_ok: bool = absf(gh_b - 0.24) < 0.001 and absf(om_b / maxf(gh_b, 0.0001) - 45.56192 / 27.39531) < 0.01 and p2_tok_om.scale.x >= om_b - 0.01 and p2_tok_om.scale.x <= om_b * 1.5 + 0.01 and p2_tok_gh.scale.x >= gh_b - 0.01 and p2_tok_gh.scale.x <= gh_b * 1.5 + 0.01
 		var om_mat: StandardMaterial3D = p2_tok_om.get_surface_override_material(0) as StandardMaterial3D
 		var gh_mat: StandardMaterial3D = p2_tok_gh.get_surface_override_material(0) as StandardMaterial3D
 		p2_tok_ok = y_ok and s_ok and om_mat != null and om_mat.albedo_texture != null and gh_mat != null and gh_mat.albedo_texture != null
@@ -9002,9 +9004,10 @@ func _initialize() -> void:
 	if not c65_e_ok:
 		printerr("FAIL: 65 KF13>ladder>QG endgame precedence (1200/KF13, 1200/600/300, QG 300/480)")
 		c65_ok = false
-	# (5) Contract title rebuild: Contract 3's table ships the typo key
-	# "Contract3.TItle", so the exact lookup misses and the port rebuilds from
-	# the authored QuestItem_Name; real authored titles are untouched.
+	# (5) Contract titles: Contract 3's table ships the transposed key
+	# "Contract3.TItle" (ST_Contract3_ElwayPapers.json:11 = "In the Eye of
+	# the Beholder", RE 02-03); GameData binds Title then TItle, so the
+	# authored title surfaces verbatim (was the invented rebuild).
 	# M10: contract 1's authored title is "A Simple Job" (ST_Tutorial
 	# Tut_Contract1_Title = producer title_text); the old bare-"Contract 1"
 	# fallback pin encoded the pre-#86 broken path and is superseded by the
@@ -9013,7 +9016,7 @@ func _initialize() -> void:
 	var c65_c2t: Dictionary = gd.call("get_contract_display", 2) as Dictionary
 	var c65_c3: Dictionary = gd.call("get_contract_display", 3) as Dictionary
 	var c65_c9: Dictionary = gd.call("get_contract_display", 9) as Dictionary
-	if str(c65_c3.get("title", "")) != "Contract 3 — Mary Elway's Papers" \
+	if str(c65_c3.get("title", "")) != "In the Eye of the Beholder" \
 			or str(c65_c1.get("title", "")) != "A Simple Job" \
 			or str(c65_c2t.get("title", "")) != "Into the Lion's Den" \
 			or str(c65_c9.get("title", "")) != "Missing":
@@ -12171,6 +12174,66 @@ func _initialize() -> void:
 			"Wave5 candle SubUV: authored density atlas bind + 8x8 luminance slicing + producer wick-lift",
 			"res://tests/probe_candle_subuv.gd",
 			"PROBE_CANDLE_SUBUV_SUMMARY: fails=0",
+		],
+		[
+			"233",
+			"Wave1 02-01 prep scroll visibility (height positive, cards intersect viewport)",
+			"res://tests/test_prep_scroll_visibility.gd",
+			"PREP_SCROLL_SUMMARY: fails=0",
+		],
+		[
+			"234",
+			"Wave1 03 map-token grow x1.5 linear 0.25s (BP_MapNode Timeline_Template)",
+			"res://tests/test_map_token_grow.gd",
+			"MAP_TOKEN_GROW_SUMMARY: fails=0",
+		],
+		[
+			"235",
+			"Wave1 M1/M2 crouch headroom + coyote/buffer jump",
+			"res://tests/test_movement_m1_m2.gd",
+			"MOVEMENT_M1_M2_SUMMARY: fails=0",
+		],
+		[
+			"236",
+			"Wave2 prep compaction fits 720p (02-01/02-02)",
+			"res://tests/test_prep_compact_720p.gd",
+			"PREP_COMPACT_SUMMARY: fails=0",
+		],
+		[
+			"237",
+			"Wave2 Den gramophone AiStim + candelabra fade/cue (03-11/03-12)",
+			"res://tests/test_den_gramophone_candelabra.gd",
+			"DEN_GRAMO_CANDELABRA_SUMMARY: fails=0",
+		],
+		[
+			"238",
+			"Wave2 05-44 dash seat refusal + 05-35 carry-sprint 2.16",
+			"res://tests/test_dash_seat_0544.gd",
+			"DASH_SEAT_0544 SUMMARY: fails=0",
+		],
+		[
+			"239",
+			"Wave2 AI P1s F06-37/38/90",
+			"res://tests/test_wave2_ai_p1.gd",
+			"WAVE2_AI_P1_SUMMARY: fails=0",
+		],
+		[
+			"240",
+			"Wave2 payout guards 07F-34/36/38",
+			"res://tests/test_payout_guards_07.gd",
+			"PAYOUT_GUARDS_07 PASS",
+		],
+		[
+			"241",
+			"Wave2 sky DXIL funnel (FRESH-04-05)",
+			"res://tests/test_sky_falloff.gd",
+			"SKY_FALLOFF_SUMMARY: fails=0",
+		],
+		[
+			"242",
+			"CR457 gameplay triage (8 valid fixed, 4 invalid verified)",
+			"res://tests/test_cr457_gameplay_triage.gd",
+			"CR457_GAMEPLAY_TRIAGE SUMMARY: fails=0",
 		],
 	]:
 		var w2_out: Array = []

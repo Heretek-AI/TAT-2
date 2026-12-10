@@ -55,3 +55,4 @@ game/tests/test_w7e_endgame.gd	historical	W7E two-phase run-clock gate; the run 
 game/tests/test_w7h_surface_hearing.gd	historical	W7H surface-hearing/swing-door-noise gate; kept for manual diagnosis; not a gate
 game/tests/test_w7v_ui_acceptance.gd	historical	W7V UI acceptance gate; UI acceptance is gated by probe_p5_ui + E2E tier1
 game/tests/probe_candle_capture.gd	perf	Xvfb/Vulkan fixed-camera A/B capture harness (hangs headless dummy renderer; manual GPU runs only)
+game/tests/probe_re_runtime_legs.gd	historical	RE runtime-legs probe (02-01/Den measures); manual diagnosis only, superseded as a gate by test_prep_scroll_visibility + test_map_token_grow

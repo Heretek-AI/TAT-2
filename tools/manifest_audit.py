@@ -1774,8 +1774,12 @@ def _compare_baseline(
                     )
                 continue
             if digest["files"] < int(old_digest.get("files", 0)):
+                # The recorded migration decreases are accepted ONLY by an
+                # approved refresh; a normal audit must fail closed, and the
+                # output hash is checked independently below so a later file
+                # loss cannot hide behind a matching count (CR #28).
                 expected = EXPECTED_FILE_DECREASES.get((str(producer.script), token))
-                if expected is not None and digest["files"] >= expected[0]:
+                if refresh and expected is not None and digest["files"] >= expected[0]:
                     print(
                         f"baseline: producer {producer.script} output {token} decreased "
                         f"{old_digest.get('files')} -> {digest['files']} files as recorded "
@@ -1787,7 +1791,7 @@ def _compare_baseline(
                         f"from {old_digest.get('files')} to {digest['files']} files; "
                         "missing outputs are never accepted"
                     )
-            elif digest["sha256"] != old_digest.get("sha256"):
+            if digest["sha256"] != old_digest.get("sha256"):
                 changed_outputs.append(token)
         for token in old_outputs:
             if token not in outputs:

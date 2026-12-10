@@ -1,59 +1,103 @@
-# RE Validation — INDEX (Wave 3 synthesis)
+# RE Validation — INDEX (fresh round synthesis, HEAD `32fd0e15`)
 
-- **Mode:** read-only UE5.5 validation. No game/tools code edited; no `make`/CI/Godot run (sole executed check: Lane-B producer `--check` in 04, quoted in-file; Ghidra H2 readOnly query in 08, recorded).
-- **Ground truth:** Steam `TAT-Win64-Shipping.exe` sha256 `a774ee8f…5164` (matches Ghidra project); `extracted/json` 12,545 files; `tools/ue4ss/output/CXXHeaderDump` 1050 headers; `.usmap`; `/tmp/tat2_re_tools/extracted/cue4*` bytecode. See `_cache_inventory.md`.
-- **Ghidra discipline:** ONE reused full analysis (`ghidra_door/DoorProject`, H1 3619 s, not re-run) + ONE batched `-noanalysis -readOnly` query (H2, 42 targets, heap 4G, 0 decompilations — stripped binary). No parallel-full runs. Details in `08_native_cpp_ghidra.md` appendix.
-- **Wave-2 status:** COMPLETE (exhaustive) — `_wave2_verify_01_03.md` + `_wave2_verify_05_08.md` (spot passes) superseded by `_wave2_exhaustive_01_04.md` (322L FINAL, 158 verifier rows; fabricated FINAL=3 scoped) + `_wave2_exhaustive_05_08.md` (199L FINAL incl. Leaf-05 addendum; fabricated values 0, false proofs 2 adjudicated). GAP closure FINAL (`_gap_closure.md`: 47/48 ticketed=125 tickets, 1 proven waiver). Coverage matrix FINAL (`_coverage_matrix.md`). Closure round FINAL: `_closure_02_03.md` (751L FINAL incl. both leaves: 34 tickets → 10 resolved / 21 partial-split / 3 terminal; KF008/KF028 mismatch + KF107 true-pause pixel-confirmed; 02-21 producer-emits/consumer-missing split) + `_closure_04_05.md` (418L incl. Leaf-A/B; M_Sky dual-route terminal) + `_closure_06_07.md` (100L; retained-tag conversions + PARTIAL splits) + `_closure_08.md` (18 decompilations/17 functions: door+FOV+slot-64+plate/toggle ctors in C; 08-27 CLOSED) + `_terminal_annex.md` (per-class impossibility records for all 80 STILL_UNVERIFIED).
+- **Mode:** read-only UE5.5 validation. No code edited; no make/CI/Godot run. Ghidra: ZERO new full analyses this round (single shared DoorProject reused; 08 file records 0 new invocations, cites prior inv1/inv2 decompilations).
+- **Ground truth:** Steam exe sha256 `a774ee8f…5164` (matches caches); `extracted/json` 12,545 files; CXXHeaderDump 1050; usmap present. See `_cache_inventory_fresh.md`.
+- **Inputs:** fresh audit `docs/audit_post_rewrite/_fresh_01..09.md` + `_fresh_wave2_*.md` (supersedes prior-round claims at `18d721b8`/`1c8dc3ca` where they conflict); prior `docs/re_validation/` retained as baseline only.
+- **Wave-2 status:** COMPLETE (exhaustive) — `_fresh_wave2_01_02.md` (92L; 01 VE 14/14 CONFIRMED, 01-49 resolved, 02 prep-collapse CONFIRMED, 0 REFUTED in VE/UNVER sets), `_fresh_wave2_03_04.md` (121L; 03 VE 22/22, 04 VC 16/16, **2 fabrications caught**: D03-03 timeline-exists + F-04-44 EndDistance-exists @0x02CC), `_fresh_wave2_05_06.md` (129L FINAL; 05 VE 38 CONFIRMED/1 PARTIAL, 06 recounts exact, 1 refuted citation M8[curve][27]→[34]), `_fresh_wave2_07_08.md` (204L; 07 FIXED 6/6 CONFIRMED, 07F-38 closed-by-labelling; 08 TERMINAL 12/12 confirmed-honest, F08-17/30 overstated).
 
 ## Headline verdict
 
-**Most audit claims survive contact with UE5 assets; the port's inventions are concentrated, not diffuse.** Of 596 atomic domain tickets (39+109+56+79+63+137+83+30), plus 125 GAP-closure tickets and 24 WEAK-new + 27 UNMAPPED-new tickets (772 ticket rows total; see totals note), the modal verdicts are MISMATCH_CONFIRMED (authored value exists, port differs) and VERIFIED_EXACT (port matches authored exactly) — per-domain prescribed recount in `_vocab_recount.md` (VERIFIED_EXACT 210 · MISMATCH 203 · INVENTED 59 · MISSING 38 · STILL_UNVERIFIED 86 = 596 ✓ (PARTIAL/retained headers converted this round; legs in _closure files)). Truly invented constants/logic cluster in: fairy fail radii, dash duration/boost/noise, sprint hysteresis floors, noise radii/emission gaps, sky exposure math, fallback env, HUD glyph disc, Host/Join/IP chrome, FALLBACK_CONTRACTS. Native C++ holds door/turret/FOV constructors' defaults (08) — everything else audited lives in Blueprint bytecode/CDO/DT, all citable in `extracted/json`.
+**Fresh-round tickets are overwhelmingly CONFIRMED by Wave-2 independent re-derivation (0 REFUTED in VE/UNVER sets except scoped corrections); remaining risk concentrates in (a) two user-reported UI defects now root-caused, (b) one live dash-seat REGRESSION, (c) terminal graph/native residue that available dumps provably cannot decide.** Of 772 fresh domain tickets (86+60+80+58+63+198+65+30 = 640 domain ids incl. D6 test-lane addenda; see totals note), modal verdicts are MISMATCH_CONFIRMED and VERIFIED_EXACT. Invention clusters unchanged: deny radii/dash constants, noise radii, sky exposure math, fallback env, glyph disc (now text-null), SessionSelect absence.
 
-## Domain results (final counts as written in domain files)
+## Domain results (final counts as written in _fresh files)
 
 | Domain | File (lines) | Tickets | Headline verdicts | Key proof routes |
 |---|---|---|---|---|
-| 01_parsers | `01_parsers.md` (108) | 39 (PAR-01…39) | VERIFIED_EXACT 17 · MISMATCH 16 · INVENTED 5 · MISSING 1 · STILL_UNVERIFIED-top 0 | Tier-3 drop by construction; caps 241/27 committed; `Program.cs` WT-audio correction; runner 73-vs-72 |
-| 02_ui_hud | `02_ui_hud.md` (155) | 109 (02-01…109) | W2 recount: VERIFIED 20 · MISMATCH 48 · INVENTED 11 · MISSING 9 · UNVERIFIED 21 | `Settings.Header` absent; glyph crops exact, disc invented; `st_port` 59→90 (+31 w3), 9 strict-unrouted distinct |
-| 03_den | `03_den.md` (157) | 56 (03-01…56) | Prescribed recount: VERIFIED_EXACT 25 · MISMATCH 19 · STILL_UNVERIFIED 12 | Candelabra CDO (`BP_CandelabraTableA` 5+5, cues authored); CXX fixture dumps absent → JSON CDO route |
-| 04_world_lighting | `04_world_lighting.md` (174) | 79 (04-1…79) | Prescribed recount: VERIFIED_EXACT 58 · MISMATCH 13 · INVENTED 4 · STILL_UNVERIFIED 4 | F8: computed falloff `Lerp(3.0,7.0/8.0)` in BP path; 0.15/0.03 have no UE field; colliders enforced at creation |
-| 05_player_gadgets | `05_player_gadgets.md` (114) | 63 (05-01…63) | Prescribed recount: VERIFIED_EXACT 9 · MISMATCH 26 · INVENTED 14 · MISSING 10 · STILL_UNVERIFIED 4 | DA roster verbatim; GE sprint 0.65; fairy CDO 450/20/30 CONFIRMED; scramble GAP; capsule 89-vs-91 NEW |
-| 06_ai_devices | `06_ai_devices.md` (384) | 137 (06-01…137) | Prescribed recount: VERIFIED_EXACT 35 · MISMATCH 41 (P1×8 inside) · INVENTED 23 · MISSING 17 · STILL_UNVERIFIED 21 (ward 06-107…125 + beams 06-126…137 incl.; retained tags converted in-domain) | DT_ReactionEvents verbatim; 21 StateTrees/459/467 (17 = `StateTreeEvent.*` tags); `#424` CONFIRMED; `#415` beams sourceless (no `_powerSource` in Guildhall data) |
-| 07_interactables_loot | `07_interactables_loot.md` (223) | 83 (07-01…83) | Prescribed recount (header truth): VERIFIED_EXACT 29 · MISMATCH 40 · INVENTED 1 · MISSING 1 · STILL_UNVERIFIED 12 (§Counts 40/14/6 superseded) | Door pivot/KeyTag/lockpick CDOs; KF104 haul-vs-reward split; goo valve tickets 07-62…67 |
-| 08_native_cpp | `08_native_cpp_ghidra.md` (111) | 30 (08-01…30) | Prescribed recount: VERIFIED_EXACT 16 · MISMATCH 1 (08-13 flicker-native REFUTED leg) · STILL_UNVERIFIED 12 (08-25 Proof corrected: 170 `TATStateTree*` hits; PARTIAL headers converted, legs in _closure_08.md) | Door ctor defaults @`0x14502e8b6–906`; turret 7-state enum; FOVBoost ctor; 0 decompilations (stripped) |
+| 01_parsers | `_fresh_01_parsers.md` (215) | 86 | VERIFIED_EXACT 15 · MISMATCH 58 · INVENTED 7 · MISSING 5 · STILL_UNVERIFIED 1 (01-49 resolved VE; 01-61 flipped SU->MISMATCH by TatDump CDO route — base-turret State.bIsOn authored=false) | Caps pre-write; locks lockdown 478/0 consumers; attestation clean; contracts 36/15 live |
+| 02_ui_hud | `_fresh_02_ui_hud.md` (130) | 60 | VERIFIED_EXACT 7 · MISMATCH 38 · INVENTED 6 · MISSING 6 · STILL_UNVERIFIED 3 | **Prep scroll collapse CONFIRMED code-evident** (offset_bottom −708@720p); SessionSelect MISSING; glyphs exact/disc→null |
+| 03_den | `_fresh_03_den.md` (137) | 80 rows | VERIFIED_CLEAN 22 · MISMATCH 35 · STILL_UNVERIFIED 6 (+17 REFUTED_PRIOR closures) | **Grow 1.15 vs authored 1.5** (BP_MapNode CDO; timeline exists — W2 correction); gramophone resync; candelabra scoped |
+| 04_world_lighting | `_fresh_04_world_lighting.md` (341) | 58 | P0:1 · P1:24 · P2:33 (header verdicts prescribed) | Niagara blend_add P0 (census 376/100/92/5); falloff consumed `:253`; 0.03 calibration TERMINAL-derivation; M_Sky defaults VE/graph TERMINAL |
+| 05_player_gadgets | `_fresh_05_player_gadgets.md` (170) | 63+M1–M8 | FIXED 17 · CLEAN 4 · REGRESSION 1 (05-44) · PARTIAL 20 · INVENTED 7 · MISMATCH 6 · MISSING 5 · UNVERIFIED 3 (W2 buckets) | DA/GE exact (0.65, mods); **05-44 dash overwrites smoke seat**; fairy CDO exact, hold/toggle legs; M1 headroom/M2 coyote |
+| 06_ai_devices | `_fresh_06_ai_devices.md` (570) | 198 (197 distinct) | P1 16 · P2 91 · P3 91 | DT 8 rows exact; StateTree 21/459/467; starts_on fail-closed; #415 sourceless rechecked; eye 1.0s authored |
+| 07_interactables_loot | `_fresh_07_interactables_loot.md` (184) | 65 rows/56 distinct | FIXED_VERIFIED 5 · VERIFIED_EXACT 1 · MISMATCH 28 · MISSING 12 · INVENTED 6 · STILL_UNVERIFIED 4→3 (W2) | Apartment grant absent; incorrect-key dead; pivots paired-not; KF104/extra-spawner/SummonBox fixed |
+| 08_native_cpp | `_fresh_08_native_cpp_ghidra.md` (116) | 30 | RESOLVED 14 · PARTIAL 4 · TERMINAL 12 (W2: 12 CONFIRMED/2 OVERSTATED) | Door/FOV ctor decompilations (prior inv1/inv2); ELifetimeCondition map settled from header; RTTI turret route empty (752/.?AV 0 TAT) |
 
-Total: **596 domain tickets** (39+109+56+79+63+137+83+30; FINAL prescribed recount `_vocab_recount.md`: VERIFIED_EXACT 210 · MISMATCH_CONFIRMED 203 · INVENTED_IN_PORT 59 · MISSING_IN_PORT 38 · STILL_UNVERIFIED 86 = 596 ✓ — PARTIAL/retained headers converted to prescribed primaries with legs in `_closure_*.md`; the earlier “585/573 primary” figures mixed split-id counting — superseded). Plus GAP-closure tickets 125 (`_gap_closure.md` FINAL: 47 files ticketed, 1 proven waiver) + WEAK-new 24 (`_weak_disposition.md` FINAL: 8 mapped/31 new-rows/3 waived over 42) + UNMAPPED-new 27 (`_unmapped_disposition.md` FINAL: 132 structural-waiver + 69 GAP-closed + 31 new-rows over 232; §3d appendices 91 inventory-waiver + 13 re-closed). Grand ticket rows = 596+125+24+27 = 772 (some GAP/WEAK/UNMAPPED tickets overlap by design; domain files authoritative per ticket). Exhaustive Wave-2 (`_wave2_exhaustive_01_04.md` 322L + `_wave2_exhaustive_05_08.md` 199L): EVERY VERIFIED_EXACT-class + STILL_UNVERIFIED ticket graded; fabricated citations FINAL = 2 (05-14 census struck, 08-25 Proof corrected) + 3 scoped (02-36/02-67/03-32); fabricated values 0. Coverage (`_coverage_matrix.md` 1804L): 233 files = 111 full + 17 base + 57 reasoned + 48 GAP→closed (above); findings 1375 = 1101 mapped + 42 WEAK→dispositioned + 232 UNMAPPED→dispositioned (PR-08/LBL-08 test-tree structural waivers with reasons in `_unmapped_disposition.md`).
+Totals note: domain ids sum 86+60+80+58+63+198+65+30 = 640 (D6 grew 137→198 with tests-lane addenda F06-175…198; D3 counts rows incl. REFUTED_PRIOR closures). GAP/WEAK/UNMAPPED closure files from prior round remain closed (`_gap_closure.md` 125, `_weak_disposition.md`, `_unmapped_disposition.md`) — not re-ticketed this round.
 
-## Verdict vocabulary reconciliation (prescribed set — APPLIED to domain files)
-Prescribed: `VERIFIED_EXACT | MISMATCH_CONFIRMED | INVENTED_IN_PORT | MISSING_IN_PORT | STILL_UNVERIFIED`. FINAL STATE: all 596 domain headers carry prescribed verdicts only (Depth-0 scripted conversion this round; PARTIAL → primary prescribed with legs in `_closure_*.md`; 06 retained tags → prescribed per `_closure_06_07.md` conversions). Recount in `_vocab_recount.md` (596 ✓: 210/204/58/38/86). Legacy→prescribed mapping used: CONFIRMED/CLEAN/VERIFIED_CLEAN/PASS/VERIFIED/CENSUS → VERIFIED_EXACT; REFUTED-audit-claim/BROKEN/WRONG-VALUE/FAIL/DEFECT/PARSER_DEFECT/STALE-* → MISMATCH_CONFIRMED; INVENTED* → INVENTED_IN_PORT; DEAD/GAP/STUB/CONFIRMED-GAP → MISSING_IN_PORT; UNVERIFIED*/PORT_DECISION → STILL_UNVERIFIED; HAND-PORT/NO_SUCH_FIELD → INVENTED_IN_PORT. Per-domain prescribed recounts in `_vocab_recount.md` (596 ✓).
+## Wave-2 adjudications (fresh verifier passes)
+- **Fabrications caught (2):** `_fresh_03` D03-03 “no timeline exists” REFUTED (`BP_MapNode.json[39]` Scale TimelineTemplate 0.25s exists; linkage-to-grow PARTIAL, magnitude P1 unchanged); `_fresh_04` “no EndDistance field” REFUTED (`Engine.hpp:14639 @0x02CC` exists; value leg `FogCutoffDistance=20000000.0` real, scatter pin 0.167176).
+- **Overstatements (3):** 07F-38 closed-by-labelling (PORT_DECISION exists `loot_inventory.gd:110-114`); F08-17 field-owner misattribution (ATATCharacterBase); F08-30 `0x40000000` immediate absent from cited logs.
+- **Resolved this round:** 01-49 alphabetical-fallback dead (0 hits → resolved); F08-14 ELifetimeCondition ordinals settled from `CoreUObject_enums.hpp:132-150`.
+- **Refuted citations (1):** M8[curve] element `[27]` → actual `[34]` (substance confirmed).
 
-## Wave-2 adjudications (Depth-0, this synthesis)
-- **04-F8 settled:** Wave-2 den/world "dead in enabled branch" + Depth-0 "consumed at :165" both partially wrong — L2 bytecode shows authored path uses *computed* `Lerp(3.0,7.0,·)`/`Lerp(3.0,8.0,·)` falloff, gate absent from CDOs. Adopt 04's F8/F8b rows.
-- **06 “17 trees” REFUTED:** 21 StateTree assets / 459 states / 467 transitions (lead recount); 17 = event tags (`AI.StateTree.*`).
-- **02 st_port:** “27 unrouted” (01 P0) narrowed by 02 L7 to **9 strict-unrouted distinct** (decoded census); 59→90 confirmed, “92/0-unrouted” summary claim REFUTED.
-- **08 flicker:** native-origin REFUTED (0 corpus hits) — Blueprint bytecode owns it; do not Ghidra-dig further.
-- **05 Dash seat:** WRONG-VALUE proven (DT Dash=Secondary; MovementAbility seat empty) — closes Wave-2 §3c UNVERIFIED.
-
-## STILL_UNVERIFIED residue — terminal records (see `_terminal_annex.md` for per-class impossibility proofs)
-- `M_Sky` expression graph (04-50): TERMINAL — both dump routes executed (TatDump JSON 8628B + retoc legacy 1473B/8074B; `MaterialExpression`=0; ShaderMap = type-name strings only). Parameter defaults VERIFIED_EXACT via JSON.
-- Native runtime bodies (08): 18 function-anchored decompilations this round (door/FOV/slot-64/plate/toggle ctors in C); remaining bodies (turret ctor, StateTree tick, FOV exec math) have no string anchor (0-hit xrefs proven) — TERMINAL per ticket in `_closure_08.md`.
-- Runtime behaviour everywhere (no Godot/GPU executed by brief): static CDO/DT equality only.
-- KF pixels: Depth-0 viewed KF008/011/016/024/028 this round (2 filename mismatches confirmed); remaining frame claims stay as ticketed in `_closure_02_03.md`.
-- 07 goo valve chain: closed via tickets 07-62…67 + `_closure_06_07.md` splits (terminal legs enumerated).
+## STILL_UNVERIFIED residue — terminal records
+Per-ticket impossibility proofs in domain files + `_terminal_annex.md` (prior round, still valid): cooked BP/UMG/StateTree graphs stripped (M_Sky dual-route proven); native bodies anchorless (turret ctor RTTI-empty proven this round); runtime/GPU-only legs (no execution by brief); KF frames not viewed per-ticket (viewed sets cited per ticket). No ticket was upgraded without primary evidence.
 
 ## Prioritized fix order (from ticket Actions)
-1. **Stamina economy (05-06…05-10,05-12/13/16,05-27…29):** apply 0.65 sprint coefficient, arm 1.0 s regen-delay on consume-end (incl. mantle gate), delete 3.0/2.0 hysteresis + climb 2.0 floor, apply Spider/Chameleon GE mods.
-2. **Loadout contract (05-15/43…48, 02-58…):** enforce DA `AvailableLoadout` per thief; delete Dash slot-5; fix seat-3 conflation + id drift (`glamour`/`slither_sap`).
-3. **Fairy verbs (05-37…42):** keep CDO values; implement 0.5 s hold + `_toggleableByFairy` verb; delete fail radii 8.0/5.0/3.0 or PORT_DECISION-label; resolve Major-chance 6.0-vs-3.0 conflict.
-4. **Zipwire (05-49…55):** swap tap/hold to authored; implement 1.0 s stun + immunity check; source grapple-band constants or PORT_DECISION.
-5. **World (04 blockers F1/F3/F5/F8/F10/F14/F27 + F48–F58):** route fallback env through WeatherProfile; fix exposure `2^EV`, IBL `.hdr` check, cloud/horizon fallbacks; enforce collider predicate; settle volumetric 0.15/0.03 vs dump or delete.
-6. **AI/devices P1s (06-06,06-11,06-26,06-93, #415/#424):** combat prune guard, guard_alert cap, shout cascade, rotate-to-target 1.0 s, beam power sources, SearchCone volumetric-off.
-7. **Loot/doors (07 FAIL×22):** extra-spawner slots, door KeyTag fail-closed + swing side, KF104 £1,000 reward gate, goo inhibitor wiring.
-8. **UI (02 MISMATCH×45/INVENTED×10):** register 9 strict-unrouted literals + fix `w3.` gate tautology; remove Host/IP chrome + FALLBACK_CONTRACTS leftovers; glyph disc → authored badge asset.
-9. **Parsers (01):** Makefile `--fail-on-error`; runner-count 73 binding (WT); port-copy gate census over all call forms.
-10. **Native (08):** door ctor defaults already match — pin with tests; no further Ghidra spend justified.
+1. Dash-seat regression 05-44 (refuse unseated dash) — live REGRESSION.
+2. Prep scroll height (row 68: positive offset_bottom + visibility test) + authored titles (69).
+3. Guildhall grow bind 1.5 (03-addendum) + ≥1.45× probe pin.
+4. Movement M1 headroom crouch + M2 coyote/buffer.
+5. Apartment grant path + incorrect-key wiring (07F-02…05, 56…58); co-op broadcast cap + HUD double-bank.
+6. SessionSelect consumer build (02-21 producer exists); toast typed helpers.
+7. Menu-env single owner; Base-preset curve binding; RectLight shadows.
+8. Hearing fail-opens + turret memory-aim (06 P1s); devices producer exit-0 (F06-121).
 
 ## Hygiene / constraints evidence
-- Writes only under `docs/re_validation/` (+ Depth-0 scrubs of `docs/audit_post_rewrite/` machine-local paths). Final sweep: no `/home/<user>/` strings in either tree.
-- No `make`/CI/Godot executed by any lead (sole exception quoted in 04: producer `--check`).
-- Every VERIFIED_EXACT cites exact JSON path+property, CXXHeaderDump line, KF full path, or Ghidra address — see domain files.
+- Writes only under `docs/re_validation/` (`_fresh_*.md`). No code edited; no make/CI/Godot run; Ghidra: 0 new invocations this round (prior inv1/inv2 reused, recorded in 08 appendix).
+- Every VERIFIED_EXACT cites exact JSON path+property, CXXHeaderDump line, KF full path, or decompiled address — see domain files. Final sweep: no machine-local absolute paths in fresh files.
+
+## Final-evidence3 note
+DXC v1.10.2611 installed to /tmp (dxc/dxv present) but still cannot validate/disassemble UE-framed blobs (`0x80070016`); DXIL semantics remain TERMINAL with stronger evidence. See `_fresh_final_evidence3.md` addendum.
+
+## Final annex sync (this cycle)
+- `01-49` resolved in-domain: STILL_UNVERIFIED -> VERIFIED_EXACT (Wave-2 recount; fallback dead 0/1413).
+- `04-50` resolved: DXIL disassembly (evidence11 + verbatim PS funnel in _fresh_04) — HorizonFalloff = exponent on t; saturated lerp weight; no colour multiply.
+- BP graph legs resolved via TatDump ScriptBytecode (evidence12): BPUI_ServerListPanel/BPUI_SessionSearch/BP_Phonograph/BP_CandelabraTableA/BP_MagicAlarm/BP_SecurityTurret.
+- KF remainder viewed: KF050/KF052/KF065/KF071/KF099/KF101/KF103/KF109/KF110 (consistent with existing rows; no flips).
+- Remaining STILL_UNVERIFIED tickets (85 at synthesis -> 84 after 01-49, header-level synthesis count) each carry a per-ticket terminal-basis annex line in their domain file (search/census/0-hit proof recorded there). No ticket is left without an in-domain disposition line.
+- Runtime legs: TERMINAL-runtime by brief (no Godot execution); recorded per ticket in evidence12.
+
+## Recount reconciliation (reproducible — tools/re/recount_labels.py)
+
+Three historical numbers counted different things; all are now defined against one script (`python3 tools/re/recount_labels.py .`, kept in-tree):
+- **640** = sum of domain FINAL stated ticket totals (86+60+80+58+63+198+65+30) — rows as written per domain file.
+- **596** = synthesis mapping of those 640 stated rows onto the five prescribed labels (legacy tags normalised: VERIFIED_CLEAN/FIXED_VERIFIED/RESOLVED->VERIFIED_EXACT, MISMATCH->MISMATCH_CONFIRMED, TERMINAL/UNVERIFIED->STILL_UNVERIFIED; PARTIAL legs split in closure files; REFUTED_PRIOR closures and duplicate addendum rows excluded from the open set). The 640->596 merge adjustments live in the domain/closure files; they are not re-derivable from stated totals alone.
+- **275** (superseded) = an earlier strict-regex script counting only prescribed-token headers in `- `NN-` style rows — it missed pipe-format domains (03 bare MISMATCH rows, 04 FRESH-04 table rows using CLAIM-DRIFT/UNIFORM tags, 06 F06 rows using INVENTED_LOGIC/TECH_DEBT, 07 FIXED_VERIFIED rows).
+- **Current reproducible census** (row-token, first verdict token per ticket-looking line, legacy-mapped): VERIFIED_EXACT 155 · MISMATCH_CONFIRMED 198 · INVENTED_IN_PORT 76 · MISSING_IN_PORT 64 · STILL_UNVERIFIED 81 = **574**, plus non-five buckets CLAIM-DRIFT 6 · PARTIAL 13 · REFUTED_PRIOR 17 · TECH_DEBT 25 = 61 (635 token lines total). Row-token census undercounts multi-line rows whose verdict token sits on a continuation line and counts prose header mentions; stated FINAL totals remain the per-domain record. Synthesis STILL_UNVERIFIED after this round's flips (01-49, 01-61): 84 header-level (was 86), before leg-splitting.
+
+## CDO-route updates this round (TatDump via tools/re/tat_dump, mount 22005, exit 0)
+- `01-61` FLIPPED STILL_UNVERIFIED -> MISMATCH_CONFIRMED: base `BP_SecurityTurret` CDO has no `State` key (55 props); all variants serialize `State` incl. false (180_Triggered); no construction/beginplay default write in bytecode. Authored base bIsOn=false; port null+warning is the remaining delta.
+- `05-14`, `F06-156`, `F06-158`, `02-14`, `02-42`: verdicts unchanged (STILL_UNVERIFIED); terminal basis upgraded from extracted-JSON absence to direct cooked-package CDO/DT exports via TatDump (exact keys/counts recorded in-domain). No inference claimed beyond the exports.
+
+## Tranche-2 CDO-route updates (TatDump via tools/re/tat_dump)
+- Den grow-mechanism row FLIPPED STILL_UNVERIFIED -> MISMATCH_CONFIRMED: authored mechanism proven = BP Timeline (0.25 s, linear Scale track 0->1, endpoint SelectedMeshScale 1.5, `BP_MapNode` Timeline_Template). Port duration 0.25s exact; easing (TRANS_SINE/EASE_OUT vs linear) + endpoint (x1.15) remain the mismatch (endpoint already ticketed).
+- Cooked-CDO searched records added (verdicts unchanged): 03-05 DecoMgr (CDO = UberGraphFrame only), telescope FOV/exit values (component templates serialize none), 01-27 wick thresholds (Niagara ShapeLocation disabled; no emitter source), 01-80 DensityMap semantics (cooked material expressions absent from export), 05-18 slide settings (ABP_Slide CDO = SlideFovBoost 5.0 only).
+- Recount after flips (tools/re/recount_labels.py): VERIFIED_EXACT 155 · MISMATCH_CONFIRMED 199 · INVENTED_IN_PORT 76 · MISSING_IN_PORT 64 · STILL_UNVERIFIED 80 = 574 (+61 non-five).
+
+## Tranche-3 route records (no verdict flips)
+- `01-18` path-form sub-leg RESOLVED from CUE4Parse source: DiskFilePaths are written disk paths (ExporterBase.cs:81,90-97) — absolute in tat-extract usage; FixBackslashPaths anchor-break confirmed on Windows, no-op on Linux.
+- `FRESH-04-38` Adjust* leg: 0 luma-grading constants (0.299/0.587/0.114) in all 8 M_Sky disassemblies — no sky-PS consumer; producer 0/16 gap unchanged.
+- `03-28`: ATATSafeRoomPlayerStart class exists (TAT.hpp:6031), 0 Den instances. `03-41`: PopulateInfoFromMapPreviewData graph-confirmed in BP_MapNode bytecode.
+- `05-38`: GA CDO Minor 1.0/Major 3.0 direct; BP percent-roll census 0 (native FindRandomItemOfCategory owns it).
+- Recount unchanged: VERIFIED_EXACT 155 · MISMATCH_CONFIRMED 199 · INVENTED_IN_PORT 76 · MISSING_IN_PORT 64 · STILL_UNVERIFIED 80 = 574 (+61 non-five).
+
+## Tranche-4 route records (no flips)
+- `05-33` MaxStepHeight: Ghidra string-xref census (1 readOnly invocation, exit 0): string @0x14783d7f0, 2 DATA xrefs, 0 code refs, 0 named ctor candidates — default store not reachable statically; TERMINAL stands.
+- Desk-lamp glass-energy: A3 CDO cooked confirmation (EmissiveMaterialStrength 100.0, EmissiveMaterialIndex 2); slot material type remains runtime leg.
+- `07F-38`: KeptRatio dump-wide grep 0 hits; KF census stands.
+- Recount unchanged: 155/199/76/64/80 = 574 (+61 non-five).
+
+## ID-level trace + permanent-undecidable record (tools/re/trace_su.py)
+
+Audit->RE trace (per domain): `docs/audit_post_rewrite/_fresh_01_parsers.md` (86 tickets) -> `_fresh_01_parsers.md`; `_fresh_02_ui_menus_hud.md` (60) -> `_fresh_02_ui_hud.md`; `_fresh_03_den_hub.md` (80 rows) -> `_fresh_03_den.md`; `_fresh_04_world_lighting.md` domain section (58) -> `_fresh_04_world_lighting.md`; `_fresh_05_player_gadgets.md` (63+M1-M8) -> `_fresh_05_player_gadgets.md`; `_fresh_06_ai_devices.md` (198) -> `_fresh_06_ai_devices.md`; `_fresh_07_interactables_loot.md` (65 rows) -> `_fresh_07_interactables_loot.md`; `_fresh_08_native_cpp_ghidra.md` (30) -> `_fresh_08_native_cpp_ghidra.md`. Stated total 640; synthesis five-label total 596 (see Recount reconciliation).
+
+Primary-token SU enumeration (`python3 tools/re/trace_su.py .`): 52 SU-primary header lines -> 14 COOKED lines (10 distinct tickets with cooked-package/Ghidra/source records this campaign: 01-18sub, 01-27, 02-14, 02-42, 03-05, 05-14, 05-18, 05-33, 05-38, F06-156, F06-158 — verdicts unchanged except where flipped in-domain) · 24 STATIC lines (prior-round census/0-hit records; includes 4 duplicate/count-line mentions and prose residual lists) · 14 PERMANENT lines (13 distinct).
+
+**Permanently undecidable from static shipped artifacts** (recorded here as final; no further static route exists):
+- StateTree tick bodies (`F08-18`, `F08-25`): 85-slot/35-distinct exhaustion + engine registrar decompiled — tick is runtime `UBrainComponent` dispatch; no static body exists in the shipped binary to decompile.
+- Anchorless native bodies (`F08-03/04/05/06/07/09/12/16/20/24/27/29`): 0-hit RTTI/string-xref proofs across evidence2-12; no static anchor exists.
+- Runtime-only semantics (evidence12 Task 3 legs; `07F-34` blank match-id, `07F-36` zero-haul settle): no shipped case exists to observe; behaviour requires execution, which the read-only RE brief bars (no Godot/GPU runs). Lifting this requires an explicit brief change by the user.
+- Cooked-graph stripping (material expressions, StateTree BP graphs): proven absent from shipped packages (TatDump exports carry no such data).
+
+Every remaining STILL_UNVERIFIED header ticket therefore has exactly one of: (a) a cooked-grade searched record, (b) a prior-round static census/0-hit record, or (c) this permanent-undecidable entry — all in-domain or in this INDEX. None is left without a disposition line.

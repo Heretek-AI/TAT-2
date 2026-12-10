@@ -11,9 +11,11 @@ Treat nothing — rewrite, `AGENTS.md`, tests, gates, comments, `PORT_DECISION`/
 - Ghidra: reuse shared `DoorProject.gpr`; max ONE full analysis (`MAXMEM=16G`), ≤2–3 `-noanalysis -readOnly` queries, batch 20–50 decompilations per invocation. UE4SS stalls under Proton — for runtime evidence use GDB descriptor-walks/breakpoints or `st_dumper.py`, never strace/eBPF (wrong layer)
 - Reference footage/logs: `docs/reference/clip_20261203_steam_full/`, gameplay video in `~/Videos/`, `make.log`/`playest.log`/`error.log` if present
 
-## Swarm (`subagent_depth: 2`, anti-context-rot)
-- **Depth-0:** NEVER read large files/diffs/logs. Read ONLY the two INDEX files, `docs/loop/CYCLE_<N>_STATE.md`, ≤10-line handoffs. Seed/update to-dos live. **Verify every lead claim against live `file:line` + rerun its test before committing — summaries are untrusted.**
-- **Depth-1 leads** (disjoint files): `01_parsers 02_ui_hud 03_den 04_world_lighting 05_player_gadgets 06_ai_devices 07_interactables_loot 08_gates_ci 09_merge_validate`, each fanning out **Depth-2 leaves** (1–3 files/ticket). Depth-2: no subagents, no heavy gates.
+## Swarm coordination (`subagent_depth: 2` — mandatory, max parallelism)
+You (Depth-0) are a **coordinator, not an implementer**: your job is to decompose, dispatch, track, verify, and commit — never to read large files or write code yourself at scale.
+- **Depth-0 (coordinator):** NEVER read large files/diffs/logs. Read ONLY the two INDEX files, `docs/loop/CYCLE_<N>_STATE.md`, ≤10-line handoffs. Seed/update to-dos live. Dispatch Depth-1 leads on disjoint files, enforce wave order and phase discipline, collect ≤10-line summaries. **Verify every lead claim against live `file:line` + rerun its test before committing — summaries are untrusted.**
+- **Depth-1 domain leads** (disjoint files): `01_parsers 02_ui_hud 03_den 04_world_lighting 05_player_gadgets 06_ai_devices 07_interactables_loot 08_gates_ci 09_merge_validate`. Each lead **must fan out Depth-2 leaf workers in parallel** (1–3 files/ticket, asset/BP leaves 8–12 concurrent; native/Ghidra leaves routed through `08` domain, ≤2–3 concurrent readOnly queries) and merge/verify within its domain before reporting.
+- **Depth-2 leaves:** execute one narrow ticket each (audit read, RE proof, or fix+test); **never spawn subagents**, never run heavy gates. Depth-0 never assigns a leaf directly — all leaf work flows through its Depth-1 lead. If a lead returns progress-only text with no files/evidence (stall pattern), re-dispatch with explicit complete-in-session + edit-first instructions; two stalls on one ticket → deep-dive lane.
 - **Phase discipline — never mix modes in one wave:** Audit wave = read-only, writes only `docs/audit_post_rewrite/`; RE wave = read-only, writes only `docs/re_validation/`; Fix wave = code edits + regression tests only; Gate wave = parallel gates only.
 - Live to-do tracking: seed all waves/domains/RE checks; update status in real time.
 

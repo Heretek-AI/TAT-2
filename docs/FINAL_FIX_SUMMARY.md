@@ -1,7 +1,6 @@
 # Final Fix Summary — Wave 4 closure (Validate Lead, branch `rewrite`)
 
-HEAD `73fceb0f` + 94 staged files (+9857/−3036) + Wave-4 closure fix files
-below. Moratorium lifted for the NEW parallel gates only. Every number
+HEAD `73fceb0f` + Waves 1–4 staged files, COMMITTED as `42e87f59` (126 files, +12718/−3564; hooks: shellcheck/gitleaks/no-local-paths PASS). Moratorium lifted for the NEW parallel gates only. Every number
 quoted is verbatim output observed this session on the live tree; anything
 not run is marked **not verified**. Scratch logs:
 `/tmp/opencode/wave4-close/`.
@@ -473,4 +472,4 @@ serialization + trap). Regenerated data (gitignored, NOT staged):
 `interactables.json`, 7 `.tatlevel.json`, UI `.import` sidecars via
 `make desktop-texture-cap`. `tools/gate_ratchet.json` MUTATED by
 poststamp? No — poststamp exit 0 with ratchet PASS; check
-`git status` before staging. **DO NOT COMMIT — orchestrator commits.**Code interchange for this summary: `git diff --cached --stat` at hand-off.
+`git status` before staging. Committed by Depth-0 as `42e87f59` (see git log).Code interchange for this summary: `git diff --cached --stat` at hand-off.

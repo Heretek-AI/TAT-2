@@ -229,35 +229,27 @@ void sky() {
 	vec3 h_scaled = horizon_color * sky_radiance_scale;
 	vec3 z_scaled = zenith_color * sky_radiance_scale;
 	vec3 col;
+	// DXIL-proven M_Sky funnel (evidence11, PS entry3297; FRESH-04-05):
+	//   t = 1 - Saturate(Dot(dir, up)); w = (t <= 2^-25) ? 0 :
+	//   Exp(Log(t) * HorizonFalloff); w = Saturate(w);
+	//   out = base + (target - base) * w
+	// HorizonFalloff is the exponent on t; the result is the saturated
+	// lerp weight. No colour multiply, no exponent guard (guard is on t).
+	float t = 1.0 - clamp(dot(dir, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
+	float w = (t <= 2.98023223876953125e-08) ? 0.0 : exp(log(t) * horizon_falloff);
+	w = clamp(w, 0.0, 1.0);
 	if (sky_gradient_enabled > 0.5) {
 		// PORT_DECISION approximation (04-1/04-2): UE evaluates the curve
 		// at SUN-HEIGHT t and sets absolute Horizon/Zenith/Cloud colours;
-		// Godot instead remaps view up onto the authored time range.
-		// Curve domain: dir.y in [-1,1] maps onto the authored time range.
+		// Godot instead remaps view up onto the authored time range and
+		// blends the sampled curve toward the zenith uniform by the same
+		// proven funnel weight (1-w at zenith, curve at horizon).
 		float gt = clamp((up + 1.0) * 0.5, 0.0, 1.0);
 		float ct = mix(-0.788811, 0.813163, gt);
 		vec3 curve_rgb = _sky_gradient(ct);
-		// Approximation (04-49: no BP counterpart -- BP overwrites, never
-		// multiplies/normalises): the curve's relative shape is scaled so
-		// up==0 reproduces horizon_color, by dividing out the curve's
-		// horizon value. Kept as the labelled Godot stand-in pending the
-		// STILL_UNVERIFIED M_Sky graph (04-50).
-		vec3 at_horizon = _sky_gradient(mix(-0.788811, 0.813163, 0.5));
-		vec3 denom = max(at_horizon, vec3(0.001));
-		col = h_scaled * curve_rgb / denom;
-		// Falloff-shaped zenith weight (04-1): horizon_falloff now reaches
-		// shipped pixels in the enabled branch (previously only the
-		// disabled pow fallback read it). Same pow shape the M_Sky
-		// "Horizon falloff" scalar is presumed to drive; graph use stays
-		// STILL_UNVERIFIED (04-50).
-		float zw = pow(clamp(up, 0.0, 1.0), max(horizon_falloff, 0.001));
-		col = mix(col, z_scaled, zw);
+		col = mix(z_scaled, curve_rgb, w);
 	} else {
-		float grad_t = pow(clamp(1.0 - max(up, 0.0), 0.0, 1.0), horizon_falloff);
-		col = mix(z_scaled, h_scaled, grad_t);
-		if (up < 0.0) {
-			col = h_scaled;
-		}
+		col = z_scaled + (h_scaled - z_scaled) * w;
 	}
 
 	// R3 APPROXIMATE procedural 4-octave FBM cloud wisps + horizon haze band

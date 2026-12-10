@@ -63,11 +63,16 @@ func _feat_01_night_sky() -> void:
 		]
 	)
 
-	# T1-01-B: overall_color Sky Gradient Math (Suite 22 preserved)
+	# T1-01-B: curve-branch absolute Sky Gradient Math (Suite 22 preserved;
+	# C2-04-5 correction: DXIL PS 3297 funnel evidence11:142-144/177-178 has
+	# NO Overall x Horizon/Zenith multiply -- base additive Reg0.yzw +
+	# Reg0.x*cloudTex.R, lerp to Zenith reg; BP curve stmts31/34/37 set
+	# ABSOLUTE Horizon/Zenith/Cloud, Overall set only flat stmts72-75 -- so
+	# midnight_clear (curve preset) ships tone-safe absolute, not x0.001)
 	var hc: Color = wv_scr.call("horizon_color_of", mc) if wv_scr != null else Color(-1, -1, -1)
 	var zc: Color = wv_scr.call("zenith_color_of", mc) if wv_scr != null else Color(-1, -1, -1)
-	var hc_ok: bool = absf(hc.r - 0.00198) < 0.0005 and absf(hc.g - 0.00259) < 0.0005 and absf(hc.b - 0.003) < 0.0005
-	var zc_ok: bool = absf(zc.r - 3e-6) < 1e-6 and absf(zc.g - 9.6e-6) < 1e-6 and absf(zc.b - 2.6e-5) < 1e-6
+	var hc_ok: bool = absf(hc.r - 0.6598667) < 0.0005 and absf(hc.g - 0.8622) < 0.0005 and absf(hc.b - 1.0) < 0.0005
+	var zc_ok: bool = absf(zc.r - 0.003) < 1e-6 and absf(zc.g - 0.0096) < 1e-6 and absf(zc.b - 0.026) < 1e-6
 	h.require(hc_ok and zc_ok, "T1-01-B", "horizon=%s zenith=%s" % [str(hc), str(zc)])
 
 	# T1-01-C: Sky Shader Uniforms & fog_sky_affect. 04-10/04-11 (Depth-1

@@ -1724,8 +1724,8 @@ func _initialize() -> void:
 	await process_frame
 
 	# 22. Sky/moon fidelity: inherited preset fields, geometry-derived moon
-	# diameter, overall_color-multiplied gradient and UE->Godot moon light
-	# directions.
+	# diameter, curve-branch absolute gradient (C2-04-5 correction below)
+	# and UE->Godot moon light directions.
 	var wv_scr: GDScript = load("res://src/core/weather_visuals.gd") as GDScript
 	var mc_file: FileAccess = FileAccess.open(
 		"res://data/generated/weather/midnight_clear.json",
@@ -1799,39 +1799,46 @@ func _initialize() -> void:
 			" deg)",
 		)
 
-	# midnight_clear: authored horizon [1.9796, 2.5866, 3.0] * overall_color
-	# 0.001 = (0.0019796, 0.0025866, 0.003). The authored multiplier is kept,
-	# so the night gradient stays legitimately dark instead of tone-mapped up.
+	# C2-04-5 correction (INVENTED_IN_PORT, cycle2_04_world_lighting.md:32):
+	# midnight_clear carries horizon_curve_gradient, so UE BP curve stmts
+	# 31/34/37 set ABSOLUTE Horizon/Zenith/Cloud and never set Overall
+	# (MID keeps MI (1,1,1,1); flat stmts72-75 alone set Overall) -- DXIL PS
+	# 3297/3299/3300 funnel (_fresh_final_evidence11.md:131-147, esp.
+	# :142-144 "no OverallxHorizon/Zenith multiply ... base additive",
+	# :177-178, :190) confirms no Overall multiply in the graph. So the
+	# authored horizon [1.9796, 2.5866, 3.0] ships _tone_safe (max-norm):
+	# (0.6598667, 0.8622, 1.0) -- NOT x overall 0.001 = (0.00198,0.00259,0.003).
+	# The old multiplied pin encoded the invented unconditional multiply.
 	var mc_hc: Color = Color(-1.0, -1.0, -1.0)
 	if wv_scr != null:
 		mc_hc = wv_scr.horizon_color_of(mc_preset)
-	var hc_ok: bool = absf(mc_hc.r - 0.00198) < 0.0005 and absf(mc_hc.g - 0.00259) < 0.0005 and absf(mc_hc.b - 0.003) < 0.0005
+	var hc_ok: bool = absf(mc_hc.r - 0.6598667) < 0.0005 and absf(mc_hc.g - 0.8622) < 0.0005 and absf(mc_hc.b - 1.0) < 0.0005
 	if wv_scr == null or not hc_ok:
 		printerr(
-			"FAIL: overall_color-multiplied horizon color (got ",
+			"FAIL: curve-branch absolute horizon color (got ",
 			mc_hc,
-			" expected (0.00198, 0.00259, 0.003))",
+			" expected (0.6598667, 0.8622, 1.0))",
 		)
 		fails += 1
 	else:
-		print("PASS: overall_color-multiplied horizon (", mc_hc, ")")
+		print("PASS: curve-branch absolute horizon (", mc_hc, ")")
 
-	# midnight_clear: authored zenith [0.003, 0.0096, 0.026] * overall_color
-	# 0.001 = (3e-06, 9.6e-06, 2.6e-05). Pins the multiplier on the zenith path
-	# so a change that stops multiplying zenith fails.
+	# Zenith analog (C2-04-5): authored zenith [0.003, 0.0096, 0.026] is
+	# <=1.0 so _tone_safe is identity -- ships verbatim, NOT x 0.001 =
+	# (3e-06, 9.6e-06, 2.6e-05). Same DXIL/BP cites as horizon above.
 	var mc_zc: Color = Color(-1.0, -1.0, -1.0)
 	if wv_scr != null:
 		mc_zc = wv_scr.zenith_color_of(mc_preset)
-	var zc_ok: bool = absf(mc_zc.r - 3e-6) < 1e-6 and absf(mc_zc.g - 9.6e-6) < 1e-6 and absf(mc_zc.b - 2.6e-5) < 1e-6
+	var zc_ok: bool = absf(mc_zc.r - 0.003) < 1e-6 and absf(mc_zc.g - 0.0096) < 1e-6 and absf(mc_zc.b - 0.026) < 1e-6
 	if wv_scr == null or not zc_ok:
 		printerr(
-			"FAIL: overall_color-multiplied zenith color (got ",
+			"FAIL: curve-branch absolute zenith color (got ",
 			mc_zc,
-			" expected (3e-06, 9.6e-06, 2.6e-05))",
+			" expected (0.003, 0.0096, 0.026))",
 		)
 		fails += 1
 	else:
-		print("PASS: overall_color-multiplied zenith (%.7f, %.7f, %.7f)" % [mc_zc.r, mc_zc.g, mc_zc.b])
+		print("PASS: curve-branch absolute zenith (%.7f, %.7f, %.7f)" % [mc_zc.r, mc_zc.g, mc_zc.b])
 
 	# The moon disc's authored emissive tint must win over `moon.color` (the
 	# authored Sun / Moon Color sky term; the directional light colour is

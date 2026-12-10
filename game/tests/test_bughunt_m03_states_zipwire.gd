@@ -621,10 +621,16 @@ func _test_360_chaser_release_prune() -> void:
 	var ev_before: int = int((reaction.call("stats") as Dictionary).get("events", -1))
 	reaction.call("prune", 2000)
 	var ev_after: int = int((reaction.call("stats") as Dictionary).get("events", -1))
-	_check(ev_before == 2 and ev_after == 0 and int(reaction.call("claim_count", 42)) == 0 and int(reaction.call("claim_count", 43)) == 0,
-		"#360 prune expires hearing events incl. vision.guard_downed (06-08; seen-set guards reopen)",
-		"#360 hearing prune events=%d->%d downed=%d footstep=%d" % [
-			ev_before, ev_after, int(reaction.call("claim_count", 42)), int(reaction.call("claim_count", 43))])
+	# CR457#39 adjudicated (owner decision): the downed event is RETAINED
+	# by prune (2->1: footstep expires, downed retained until release);
+	# release_body_event then frees it (1->0). Supersedes the 06-08
+	# both-expire pin.
+	reaction.call("release_body_event", 42)
+	var ev_released: int = int((reaction.call("stats") as Dictionary).get("events", -1))
+	_check(ev_before == 2 and ev_after == 1 and int(reaction.call("claim_count", 42)) == 0 and int(reaction.call("claim_count", 43)) == 0 and ev_released == 0,
+		"#360 prune expires footstep, retains downed until release (CR457#39)",
+		"#360 hearing prune events=%d->%d released=%d downed=%d footstep=%d" % [
+			ev_before, ev_after, ev_released, int(reaction.call("claim_count", 42)), int(reaction.call("claim_count", 43))])
 	# _physics_process prune wiring: release the claim with an old stamp,
 	# tick one live guard frame, the empty event must vanish without any
 	# _hear call (06-06: live-claim events never prune, so release first).

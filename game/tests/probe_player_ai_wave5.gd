@@ -366,13 +366,25 @@ func _run_m15() -> void:
 	# grace + 1000 = t0+1500). A prune at t0+1501 erases the event but keeps
 	# the seen marker, so the BODY stays closed to late witnesses (06-07).
 	Roles.call("prune", t0 + 1501)
+	# CR457#39 adjudicated (owner decision): downed-body events are RETAINED
+	# by prune (per-body synthetic id must not reopen its cap for a late
+	# witness while the body is down); release_body_event() frees both the
+	# event and its seen marker. Supersedes the 06-08 expiry pin.
+	_check(
+		int(Roles.call("claim_count", body_event)) >= 1,
+		"M15 prune RETAINS downed-body event until release (CR457#39)",
+	)
+	Roles.call("release_body_event", body_event)
 	_check(
 		int(Roles.call("claim_count", body_event)) == 0,
-		"M15 prune expires downed-body claims (06-08: exemption invented)",
+		"M15 release_body_event expires downed-body claims (CR457#39)",
 	)
+	# After release the synthetic id is free: a late claim recreates the
+	# event (fresh cap) — this is the CR457#39 contract (release = body
+	# recovered/gone, so a new witness legitimately investigates).
 	_check(
-		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 104, t0 + 1501)) == "standby",
-		"M15 late guard still stands by after prune (seen-set, 06-07)",
+		str(Roles.call("claim_hearing", body_event, "vision.guard_downed", "Heavy", 104, t0 + 1501)) == "investigator",
+		"M15 late guard investigates after release (released id recreates, CR457#39)",
 	)
 	# Transient sounds still expire: a fresh event reopens after prune.
 	var snd_event: int = int(Roles.call("next_event_id"))

@@ -2574,18 +2574,22 @@ func _physics_process(delta: float) -> void:
 			_coyote_t = COYOTE_SEC
 		else:
 			_coyote_t = maxf(_coyote_t - delta, 0.0)
-		if Input.is_action_just_pressed("jump"):
+		if Input.is_action_just_pressed("jump") and (is_on_floor() or _coyote_t > 0.0 or velocity.y != 0.0):
 			_jump_buffer_t = JUMP_BUFFER_SEC
 		else:
 			_jump_buffer_t = maxf(_jump_buffer_t - delta, 0.0)
-		if (is_on_floor() or _coyote_t > 0.0) and _jump_buffer_t > 0.0:
+		if not is_on_floor():
+			velocity.y -= gravity * delta
+			if _coyote_t > 0.0 and Input.is_action_just_pressed("jump"):
+				velocity.y = jump_velocity
+				_fp_play_action("jump_inair")
+				_jump_buffer_t = 0.0
+				_coyote_t = 0.0
+		elif Input.is_action_just_pressed("jump") or _jump_buffer_t > 0.0:
 			velocity.y = jump_velocity
 			_fp_play_action("jump_inair")
 			_jump_buffer_t = 0.0
 			_coyote_t = 0.0
-		elif not is_on_floor():
-			velocity.y -= gravity * delta
-
 		var steer: float = 14.0 if is_on_floor() else 14.0 * AIR_CONTROL
 		if staggered or stagger_active:
 			# A stagger is an authored movement lock: the body cannot steer or

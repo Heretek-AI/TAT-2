@@ -656,8 +656,11 @@ func is_teal_style(box: StyleBoxFlat) -> bool:
 ## count. This helper reads three real sources instead:
 ##   * `run_tests.gd` source -> numbered suite markers (`# 117.` / `["117", ...]`);
 ##   * `tools/gate_ratchet.json` -> `gates.run_tests.passes` (the floor);
-##   * the committed evidence log named by `evidence.dir/run_tests` -> it must
-##     record `SUMMARY: fails=0` and at least the floor's PASS lines.
+##   * the evidence log named by `evidence.dir/run_tests` (or the same-named
+##     log under $TAT2_GATE_RATCHET_EVIDENCE_DIR when the parallel runner
+##     exports it) -> it must record `SUMMARY: fails=0` and at least the
+##     floor's PASS lines. The caller drops an in-progress log (no SUMMARY
+##     yet, e.g. suite 181 reading its own run's file) to `log_present=false`.
 ## Pure over the three texts (no engine/data dependency), returns
 ## {markers, max_marker, floor, log_passes, log_fails, problems:Array[String]}.
 func suite_ratchet_stats(

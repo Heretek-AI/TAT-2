@@ -115,8 +115,8 @@ in-run ratchet, which is green after the poststamp below).
 
 | gate | value |
 |---|---|
-| compile | 386 / 0 |
-| run_tests | 461 |
+| compile | 391 / 0 |
+| run_tests | 501 |
 | M2 | 22 |
 | E2E | 311 / 311 |
 | audit coverage | 12664 / 12703 |
@@ -124,6 +124,13 @@ in-run ratchet, which is green after the poststamp below).
 | probe_niagara | 3695 / 3695 |
 
 `measured_on` = `21fba3a0bd99314ca6fb8a8301bb700f1bc79957`.
+
+**Floor sync (Cycle-2 Phase D unblock, 2026-12-10).** The `compile` and
+`run_tests` rows above were re-synced by hand from `tools/gate_ratchet.json`
+(no generator exists): `compile.checked` 386 → 391 (`broken` 0) and
+`run_tests.passes` 461 → 501, the Phase-D floors re-based from final-parallel
+evidence logs. `measured_on` is intentionally unchanged — it restamps only
+from a full green rerun, not from this sync.
 
 **String floors re-baselined by owner decision.** The previous floors (routed 397, authored
 292) were measured on `8c51c107` and no longer match the tree: the base commit `00c1e58b`

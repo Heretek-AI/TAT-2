@@ -2599,10 +2599,40 @@ func _feat_22_verification_gates() -> void:	# T1-22-A: run_tests suite ratchet (
 		var evidence: Dictionary = (ratchet_v as Dictionary).get("evidence", {}) as Dictionary
 		var log_dir: String = str(evidence.get("dir", ""))
 		var log_name: String = str(evidence.get("run_tests", ""))
+		# Evidence-dir override (same env check_gate_ratchet.py honors): the
+		# parallel runner exports TAT2_GATE_RATCHET_EVIDENCE_DIR=$OUT
+		# (final-parallel/), so this check binds THIS run's fresh run_tests.log
+		# instead of the stale serial final/ log. An absolute override is
+		# accepted only under the repo root; a relative one must contain no
+		# ".." component. An escaping override is ignored (falls back to
+		# evidence.dir) rather than reading a forged tree.
+		var env_dir: String = OS.get_environment("TAT2_GATE_RATCHET_EVIDENCE_DIR")
+		if env_dir != "" and log_name != "":
+			var repo_root: String = ProjectSettings.globalize_path("res://../")
+			var env_rel: String = ""
+			if env_dir.begins_with(repo_root):
+				env_rel = env_dir.substr(repo_root.length())
+			elif not env_dir.begins_with("/"):
+				var escapes: bool = false
+				for part: String in env_dir.split("/"):
+					if part == "..":
+						escapes = true
+				if not escapes:
+					env_rel = env_dir
+			if env_rel != "":
+				log_dir = env_rel.trim_suffix("/")
 		if log_dir != "" and log_name != "":
 			log_rel = log_dir.path_join(log_name)
 	var log_present: bool = log_rel != "" and h.repo_file_exists(log_rel)
 	var log_text: String = h.repo_read_text(log_rel) if log_present else ""
+	# In-progress log: the parallel runner writes run_tests.log in place, so
+	# invoked from inside run_tests itself (suite 181) the file has no SUMMARY
+	# yet and cannot prove fails=0. Treat it as no evidence (markers+floor
+	# half still enforced here; the completed log is enforced by the e2e tail
+	# task after run_tests and by check_gate_ratchet.py --require-logs).
+	if log_present and not log_text.contains("SUMMARY: fails="):
+		log_present = false
+		log_text = ""
 	var stats: Dictionary = h.suite_ratchet_stats(rt_src, ratchet_v, log_text, log_present)
 	var problems: Array = stats.get("problems", []) as Array
 	h.require(

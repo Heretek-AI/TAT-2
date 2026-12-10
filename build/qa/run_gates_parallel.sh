@@ -72,6 +72,12 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOCK="${TAT2_GODOT_LOCK:-/tmp/opencode/tat2-godot.lock}"
 OUT="${TAT2_PARALLEL_OUT:-$ROOT/docs/reports/logs/final-parallel}"
+# Evidence-dir bind (C2-08-8): export this run's OUT so nested checks that
+# resolve evidence logs (T1-22-A in e2e/run_tests suite 181, analyze_counts
+# happy_path) read final-parallel/ instead of the stale serial final/ dir.
+# tools/check_gate_ratchet.py already honors the same env var; the tail
+# gate_ratchet task additionally passes --evidence-dir $OUT explicitly.
+export TAT2_GATE_RATCHET_EVIDENCE_DIR="$OUT"
 JOBS="$(nproc 2>/dev/null || echo 4)"
 ONLY=""
 DRY_RUN=0
@@ -95,7 +101,7 @@ case "$JOBS" in '' | *[!0-9]*)
   exit 2
   ;;
 esac
-[ "$JOBS" -ge 1 ] || {
+[[ "$JOBS" -ge 1 ]] || {
   echo "run_gates_parallel: --jobs must be >= 1" >&2
   exit 2
 }
@@ -135,7 +141,11 @@ for f in tools/test_*.py; do
 done
 add_task py test_parse_nav 180 "none" "python3 build/qa/test_parse_nav.py"
 add_task py test_check_nav_census 180 "L:CHECK_NAV_CENSUS_TEST PASS" "python3 build/qa/test_check_nav_census.py"
-add_task py test_analyze_counts 180 "L:ANALYZE_COUNTS_TEST PASS" "python3 build/qa/test_analyze_counts.py"
+# test_analyze_counts is NOT a py-shard task: its happy_path validates the
+# evidence logs (compile/run_tests/e2e/manifest) produced by this very run,
+# so it runs in the tail shard after producer_tests/audit, before
+# gate_ratchet (see tail shard below). Running it in the py fan-out would
+# bind it to the PREVIOUS run's logs.
 
 # -- godot shard: gate_manifest first (lock-free, cheap orphan check) stays a
 #    normal parallel task; every Godot launch is timeout-bounded + flocked. --
@@ -195,7 +205,7 @@ for spec in \
   "probe_route_npcs|ROUTE_NPC PASS checks=[0-9]+ fails=0|res://tests/probe_route_npcs.gd"; do
   IFS='|' read -r n m s <<<"$spec"
   to=180
-  [ "$n" = probe_den_ui ] && to=300 # serial allowance, preserved
+  [[ "$n" == "probe_den_ui" ]] && to=300 # serial allowance, preserved (quoted RHS: literal match)
   add_task godot "$n" "$to" "R:$m" "flock $LOCK $GODOT --script $s"
 done
 add_task godot test_capture_p5_filter 180 "R:CAPTURE_P5_FILTER_TEST PASS checks=[0-9]+" "flock $LOCK $ROOT/build/qa/test_capture_p5_ui_filter.sh"
@@ -229,6 +239,7 @@ add_task tail e2e_a2 900 "R:SUMMARY: fails=0 passed=22 total=22" "flock $LOCK $G
 add_task tail e2e_errscan 180 "L:E2E_ERRSCAN PASS" "bash build/qa/e2e_errscan.sh --logdir $OUT"
 add_task tail producer_tests 900 "L:PRODUCER_TESTS PASS" "make test-producers && python3 build/qa/test_parse_nav.py && build/qa/test_fetch_vgmstream.sh && echo PRODUCER_TESTS PASS"
 add_task tail audit 600 "R:Disk-backed content coverage: [0-9]+/[0-9]+.*unexpected 0" "make audit"
+add_task tail test_analyze_counts 180 "L:ANALYZE_COUNTS_TEST PASS" "python3 build/qa/test_analyze_counts.py"
 add_task tail gate_ratchet 300 "L:GATE_RATCHET: PASS" "env TAT2_GATE_RATCHET_EVIDENCE_DIR=$OUT bash -c 'bash build/qa/poststamp_gate_ratchet.sh $OUT/gate_ratchet_poststamp.log && python3 -m py_compile tools/*.py && python3 tools/check_content_overrides.py --table-only && python3 tools/check_gate_ratchet.py --require-logs --evidence-dir $OUT'"
 
 # python/bash gates with no Godot (parallel-safe, in the py shard by shape)
@@ -249,11 +260,11 @@ add_task godot p0b_capture_dry_run 180 "L:P0B_DRY_RUN" "env P0B_EVIDENCE_DIR=$OU
 add_task godot p0b_capture_self_test 300 "R:P0B_SELFTEST PASS checks=[0-9]+ fails=0" "env P0B_EVIDENCE_DIR=$OUT $ROOT/build/qa/p0b_capture.sh --self-test"
 
 selected() { # <name> -> 0 if in --only set (or no set)
-  [ -z "$ONLY" ] && return 0
+  [[ -z "$ONLY" ]] && return 0
   case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac
 }
 
-if [ "$LIST_ONLY" -eq 1 ]; then
+if [[ "$LIST_ONLY" -eq 1 ]]; then
   printf 'shard\tname\ttimeout\tmarker\tcommand\n'
   for row in "${TASKS[@]}"; do
     IFS=$'\t' read -r sh n to mk cmd <<<"$row"
@@ -269,7 +280,7 @@ RESULTS="$OUT/.results"
 # so an unwritable $OUT/.results (e.g. a directory) silently dropped every
 # task-result write and the summary counted zero failures -> exit 0.
 # Initialise with an explicit check, and verify each append in run_one.
-if [ -e "$RESULTS" ] && [ ! -f "$RESULTS" ]; then
+if [[ -e "$RESULTS" && ! -f "$RESULTS" ]]; then
   printf 'PARALLEL_GATES FATAL: results path %s exists and is not a regular file\n' "$RESULTS" >&2
   exit 2
 fi
@@ -288,7 +299,7 @@ run_one() { # <shard> <name> <timeout> <marker> <command>
     printf '== PARALLEL_GATE %s shard=%s timeout=%s\nCOMMAND:%s\nSTARTED: %s\n\n' \
       "$name" "$shard" "$to" "$cmd" "$(date -Is)"
   } >"$log"
-  if [ "$DRY_RUN" -eq 1 ]; then
+  if [[ "$DRY_RUN" -eq 1 ]]; then
     printf 'DRY-RUN (not executed)\n' >>"$log"
   else
     # Process-group-bounded execution (CR #35): `setsid` puts the whole task
@@ -303,10 +314,10 @@ run_one() { # <shard> <name> <timeout> <marker> <command>
     local cpid="" watchdog="" flagfile="$OUT/.timeout-$name.flag"
     # shellcheck disable=SC2329 # invoked via trap below
     _run_one_kill_group() {
-      [ -n "$cpid" ] && kill -TERM -- -"$cpid" 2>/dev/null
-      [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
+      [[ -n "$cpid" ]] && kill -TERM -- -"$cpid" 2>/dev/null
+      [[ -n "$watchdog" ]] && kill "$watchdog" 2>/dev/null
       sleep 2
-      [ -n "$cpid" ] && kill -KILL -- -"$cpid" 2>/dev/null
+      [[ -n "$cpid" ]] && kill -KILL -- -"$cpid" 2>/dev/null
     }
     trap '_run_one_kill_group; exit 130' INT TERM
     rm -f "$flagfile"
@@ -324,14 +335,14 @@ run_one() { # <shard> <name> <timeout> <marker> <command>
     trap - INT TERM
     kill "$watchdog" 2>/dev/null
     wait "$watchdog" 2>/dev/null
-    if [ -e "$flagfile" ]; then
+    if [[ -e "$flagfile" ]]; then
       # Deadline fired: no TERM-resistant descendant of the group survives.
       kill -KILL -- -"$cpid" 2>/dev/null
       rc=124
       rm -f "$flagfile"
     fi
     printf '\nEXIT: %d\nFINISHED: %s\n' "$rc" "$(date -Is)" >>"$log"
-    if [ "$rc" -eq 0 ]; then
+    if [[ "$rc" -eq 0 ]]; then
       case "$marker" in
       L:*) grep -Fq -- "${marker#L:}" "$log" || rc=4 ;;
       R:*) grep -Eq -- "${marker#R:}" "$log" || rc=4 ;;
@@ -347,7 +358,7 @@ run_one() { # <shard> <name> <timeout> <marker> <command>
     printf 'PARALLEL_GATE FAIL name=%s shard=%s exit=99 secs=%s log=%s (results write failed)\n' "$name" "$shard" "$((t1 - t0))" "$log" >&2
     return 0
   fi
-  if [ "$rc" -eq 0 ]; then
+  if [[ "$rc" -eq 0 ]]; then
     printf 'PARALLEL_GATE PASS name=%s shard=%s secs=%s\n' "$name" "$shard" "$((t1 - t0))"
   else
     printf 'PARALLEL_GATE FAIL name=%s shard=%s exit=%s secs=%s log=%s\n' "$name" "$shard" "$rc" "$((t1 - t0))" "$log" >&2
@@ -371,25 +382,25 @@ run_shard_parallel() { # <shard> [jobs]
     local _pids="${_PAR_TRACKED_PIDS[*]:-}"
     # TERM each run_one subshell (its own trap TERM/KILLs its task process
     # group, CR #35), grace for that cleanup, then force-kill stragglers.
-    # shellcheck disable=SC2086 # intentional word-splitting: pid list expands to args
-    [ -n "$_pids" ] && kill -TERM $_pids 2>/dev/null
+    # shellcheck disable=SC2086 # intentional word-splitting: pid list expands to args (kill stays unquoted; only the -n test converts)
+    [[ -n "$_pids" ]] && kill -TERM $_pids 2>/dev/null
     sleep 3
-    # shellcheck disable=SC2086 # intentional word-splitting: pid list expands to args
-    [ -n "$_pids" ] && kill -KILL $_pids 2>/dev/null
+    # shellcheck disable=SC2086 # intentional word-splitting: pid list expands to args (kill stays unquoted; only the -n test converts)
+    [[ -n "$_pids" ]] && kill -KILL $_pids 2>/dev/null
     exit 130
   }
   trap '_par_orphan_guard' INT TERM
   for row in "${TASKS[@]}"; do
     IFS=$'\t' read -r sh n to mk cmd <<<"$row"
-    [ "$sh" = "$shard" ] || continue
+    [[ "$sh" == "$shard" ]] || continue
     selected "$n" || continue
     # bound concurrency without external deps (xargs -P would need quoting)
-    while [ "${#pids[@]}" -ge "$jobs" ]; do
+    while [[ "${#pids[@]}" -ge "$jobs" ]]; do
       # reap finished
       local alive=()
       for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null && alive+=("$p"); done
       pids=("${alive[@]}")
-      [ "${#pids[@]}" -lt "$jobs" ] && break
+      [[ "${#pids[@]}" -lt "$jobs" ]] && break
       sleep 1
     done
     (run_one "$sh" "$n" "$to" "$mk" "$cmd") &
@@ -407,7 +418,7 @@ run_shard_serial() { # <shard>
   local row sh n to mk cmd
   for row in "${TASKS[@]}"; do
     IFS=$'\t' read -r sh n to mk cmd <<<"$row"
-    [ "$sh" = "$shard" ] || continue
+    [[ "$sh" == "$shard" ]] || continue
     selected "$n" || continue
     run_one "$sh" "$n" "$to" "$mk" "$cmd"
   done
@@ -437,12 +448,12 @@ for row in "${TASKS[@]}"; do
   IFS=$'\t' read -r _sh _n _to _mk _cmd <<<"$row"
   selected "$_n" && expected_gates=$((expected_gates + 1))
 done
-if [ "$total" -ne "$expected_gates" ]; then
+if [[ "$total" -ne "$expected_gates" ]]; then
   printf 'PARALLEL_GATES FATAL: results rows %s != selected gates %s (writes lost)\n' "$total" "$expected_gates" >&2
   exit 2
 fi
 printf 'PARALLEL_GATES wall_secs=%s gates=%s fails=%s\n' "$(($(date +%s) - PHASE_START))" "$total" "$fails"
-if [ "$fails" -ne 0 ]; then
+if [[ "$fails" -ne 0 ]]; then
   printf 'PARALLEL_GATES FAILURES:\n' >&2
   awk -F'\t' '$3 != 0 {printf "  %s shard=%s exit=%s secs=%s\n", $1, $2, $3, $4}' "$RESULTS" >&2
   exit 1

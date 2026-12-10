@@ -285,6 +285,11 @@ const CUE_PINS: Dictionary = {
 		"Obj_Turret_Mechanical_Alert_01.wav"],
 	"turret_beeps": ["Play_Obj_SecurityTurret_Suspicious_Beeps",
 		"Obj_SecurityCamera_Suspicious_Beeps_01.wav"],
+	# Audit 03-12 (BP_CandelabraTableA CDO OnSound/OffSound, spelled
+	# "Candleabra" in the authored events): 3 media each, all resolve in
+	# audio_events.json; the empty media sub plays the first resolvable clip.
+	"candelabra_on": ["Play_Prop_Interact_Candleabra_On", ""],
+	"candelabra_off": ["Play_Prop_Interact_Candleabra_Off", ""],
 }
 const COUNTDOWN_PIN := ["Play_UI_MainMenu_Countdown", "UI_MainMenu_Countdown_TP_01.wav"]
 const BED_PINS := {
@@ -419,6 +424,21 @@ var _loop_generation: int = 0
 var _gramophone_player: AudioStreamPlayer3D = null
 ## Authored 30.0 s auto-off countdown (0 = disarmed). Ticked in _process.
 var _gramophone_auto_off_s: float = 0.0
+## BP_Phonograph AiStim (ReportAiNoise graph-pinned in _fresh_final_evidence12
+## Task 2): the StimSource anchor emits
+## ReportNoiseEvent(self, AI.Stim.Hearing.Device.Phonograph, location, self,
+## false) every AiStimPeriod = 2.0 s (CDO) while playing. The DT_ReactionEvents
+## Phonograph magnitude row is 0.0/0 (fresh-06) and there is no Loudness field
+## on FTATHearingEventStimSettings, so the metres value below is a
+## PORT_DECISION magnitude (10.0 m, the combat_hit/guard_alert emit scale),
+## never cited as authored. Tag "gramophone" maps to no authored hearing row
+## yet, so guards take the legacy-loudness path.
+const GRAMOPHONE_AISTIM_PERIOD_S: float = 2.0
+const GRAMOPHONE_AISTIM_TAG: String = "gramophone"
+## PORT_DECISION: DT Phonograph row magnitude is 0.0/0 (see above).
+const GRAMOPHONE_AISTIM_LOUDNESS_M: float = 10.0
+## Countdown to the next AiStim emission (0 = disarmed). Ticked in _process.
+var _gramophone_aistim_s: float = 0.0
 ## U3: scene-safe countdown. The old fire-and-forget loop held
 ## _countdown_running = true across scene changes forever (blocking every
 ## later start_countdown) and ticked into dead scenes. Now the loop captures
@@ -1121,6 +1141,19 @@ func _process(_delta: float) -> void:
 		_gramophone_auto_off_s -= _delta
 		if _gramophone_auto_off_s <= 0.0:
 			stop_gramophone()
+	# BP_Phonograph AiStim: ReportAiNoise every AiStimPeriod = 2.0 s from the
+	# StimSource anchor while the record plays (graph-pinned; tag/period
+	# authored, magnitude PORT_DECISION -- see GRAMOPHONE_AISTIM_LOUDNESS_M).
+	if _gramophone_aistim_s > 0.0:
+		_gramophone_aistim_s -= _delta
+		if _gramophone_aistim_s <= 0.0:
+			if is_gramophone_playing():
+				NoiseBus.emit_noise(
+					_gramophone_anchor(), GRAMOPHONE_AISTIM_LOUDNESS_M, self, GRAMOPHONE_AISTIM_TAG
+				)
+				_gramophone_aistim_s = GRAMOPHONE_AISTIM_PERIOD_S
+			else:
+				_gramophone_aistim_s = 0.0
 
 
 ## Push volumes from SaveSystem settings (also called by SaveSystem so the
@@ -2745,6 +2778,8 @@ func start_gramophone() -> bool:
 	# = 30.0 s. The disc spins with the same 30 s window (see
 	# _gramophone_disc_spin in the Den hub); this timer stops playback.
 	_gramophone_auto_off_s = 30.0
+	# Arm the AiStim emission (ReportAiNoise, AiStimPeriod = 2.0 CDO).
+	_gramophone_aistim_s = GRAMOPHONE_AISTIM_PERIOD_S
 	return true
 
 
@@ -2757,6 +2792,7 @@ func stop_gramophone() -> void:
 	_gramophone_player.queue_free()
 	_gramophone_player = null
 	_gramophone_auto_off_s = 0.0
+	_gramophone_aistim_s = 0.0
 
 
 ## Authored phonograph anchor: the Den gramophone Area position when the
@@ -2964,6 +3000,10 @@ func _on_noise_emitted(origin: Vector3, loudness_meters: float, _source: Node, t
 	# controller; mirroring the tag here would double every step with the
 	# single fallback clip and defeat the variation requirement.
 	if tag == "footstep":
+		return
+	# The gramophone AiStim is the record itself playing on the Music bus;
+	# mirroring it would double the diegetic bed every AiStimPeriod.
+	if tag == GRAMOPHONE_AISTIM_TAG:
 		return
 	var key: String = _resolve_tag(tag)
 	if key.is_empty():

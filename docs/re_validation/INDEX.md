@@ -115,3 +115,8 @@ Every remaining STILL_UNVERIFIED header ticket therefore has exactly one of: (a)
 - Offline descriptor walk: glyph exec = `0x144808040` (`GetKeyTextForInputAction`); live: 36 construction-time hits, Den re-clicks 0 (cached at construct). Enter winner text not captured.
 - Hearing cumulative 201 hits ({0.0,1.0,1.5} only); emission model final, decay leg still open.
 - StateTree stack-sampling inconclusive (0 frames in ST ranges over 1644 samples; guards idle). See `_fresh_runtime_tracing2.md`.
+
+## Steam-runtime tracing round 3 (full capture)
+- `process_vm_readv` dumper (`tools/re/st_dumper.py`): GUObjectArray 0x1494a2da0 runtime-validated; 127 components polled (StateTree guards + turrets + hearing/sight senses), 14208 rows/609s + 4636 ST-only rows, video-synced. Game crashed on controller swap — capture files intact.
+- Turret state machine observed live (Normal->Warning->Triggered->Normal, PausedAfterTrigger entries; alarm timer 2.0 authored). Guard StateTrees tick continuously (change counters to ~2723 in-window). Hearing queue drains sub-poll (1 nonempty sample).
+- F08-18/25: tick semantics RESOLVED by capture; tick body stays TERMINAL (internal dispatch, exec breakpoints silent, 2466 samples 0 ST frames). See `_fresh_runtime_tracing3.md`.

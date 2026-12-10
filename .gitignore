@@ -61,3 +61,4 @@ game/data/generated.bak/*
 
 # Godot import sidecars (generated; tracked ones stay tracked)
 *.uid
+docs/reports/logs/*

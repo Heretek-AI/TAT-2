@@ -41,39 +41,6 @@ var _fails: int = 0
 var _checks: int = 0
 
 
-class ProbePlayer extends CharacterBody3D:
-	var hp: float = 100.0
-
-	func body_height_m() -> float:
-		return 1.78
-
-	func take_damage(amount: float, _source: String = "") -> void:
-		hp = maxf(0.0, hp - amount)
-
-
-class MockGuard extends Node3D:
-	var ko_damage: float = 0.0
-	var ko_calls: int = 0
-
-	func take_knockout(dmg: float) -> void:
-		ko_calls += 1
-		ko_damage += dmg
-
-
-class MockCivilian extends Node3D:
-	var hp: float = 40.0
-	var dmg_calls: int = 0
-
-	func take_damage(amount: float, _source: String = "") -> void:
-		dmg_calls += 1
-		hp = maxf(0.0, hp - amount)
-
-
-class MockWall extends Node3D:
-	## World-body stand-in: no damage hooks, so the bolt is only consumed.
-	var is_world_body: bool = true
-
-
 func _init() -> void:
 	call_deferred("_run")
 
@@ -101,7 +68,7 @@ func _load_devices() -> Dictionary:
 		for rec_v in ((map_v as Dictionary).get("devices", []) as Array):
 			if rec_v is Dictionary:
 				rec_by_id[str((rec_v as Dictionary).get("id", ""))] = rec_v
-	return {"defaults": defaults, "recs": rec_by_id}
+	return { "defaults": defaults, "recs": rec_by_id }
 
 
 func _yaw_deg(n: Node3D) -> float:
@@ -204,11 +171,18 @@ func _run() -> void:
 	stray.queue_free()
 
 	# #120e: alarm reads the variant-root 3.0 s pause, not the family 2.0 s.
+	# Difficulty 2 (Normal) pin corrected with cite (rule 3): authored
+	# BP_MagicAlarm _difficultyToSwivelSettingsMap Normal row has
+	# SwivelPauseSecondsMultiplier=0.66 (UseMultiplierInsteadOfSeconds=true),
+	# so 3.0 x 0.66 = 1.98 s is the AUTHORED Normal pause (06-95:
+	# docs/re_validation/06_ai_devices.md:256; devices_runtime.json
+	# alarm_eye variants BP_MagicAlarm_LongRange_Narrow_C map Normal row).
+	# The old flat-3.0 pin contradicted that dump; code is correct.
 	var eye: Node3D = alarm_script.new() as Node3D
 	root.add_child(eye)
 	eye.call("configure", alarm_rec, defaults, 2)
-	_check(is_equal_approx(float(eye.get("swivel_pause_seconds")), 3.0),
-		"alarm variant pause 3.0 s (%s)" % str(eye.get("swivel_pause_seconds")))
+	_check(is_equal_approx(float(eye.get("swivel_pause_seconds")), 1.98),
+		"alarm variant pause 1.98 s Normal 3.0x0.66 (%s)" % str(eye.get("swivel_pause_seconds")))
 	var off_a: float = float(eye.call("_swivel_offset_rad"))
 	eye.set("_time", 0.5)
 	var off_b: float = float(eye.call("_swivel_offset_rad"))
@@ -243,7 +217,10 @@ func _run() -> void:
 	var alert_ok: bool = bool(gun.get("alarm_raised")) \
 		and str(gun.get("_last_alert_cue")) == "turret_alert"
 	_check(alert_ok,
-		"alarm->alert raised=%s %s" % [str(gun.get("alarm_raised")), str(gun.get("_last_alert_cue"))])
+		"alarm->alert raised=%s %s" % [
+			str(gun.get("alarm_raised")),
+			str(gun.get("_last_alert_cue")),
+		])
 	# Activation edge plays the lever switch (triggered variant starts off).
 	var trig_rec: Dictionary = recs.get(
 		"guildhall/Guildhall_Gameplay:BP_SecurityTurret_C_50", {}) as Dictionary
@@ -316,3 +293,36 @@ func _run() -> void:
 	print("TURRET_120_122_SUMMARY: fails=%d passed=%d" % [_fails, _checks - _fails])
 	await process_frame
 	quit(0 if _fails == 0 else 1)
+
+
+class ProbePlayer extends CharacterBody3D:
+	var hp: float = 100.0
+
+	func body_height_m() -> float:
+		return 1.78
+
+	func take_damage(amount: float, _source: String = "") -> void:
+		hp = maxf(0.0, hp - amount)
+
+
+class MockGuard extends Node3D:
+	var ko_damage: float = 0.0
+	var ko_calls: int = 0
+
+	func take_knockout(dmg: float) -> void:
+		ko_calls += 1
+		ko_damage += dmg
+
+
+class MockCivilian extends Node3D:
+	var hp: float = 40.0
+	var dmg_calls: int = 0
+
+	func take_damage(amount: float, _source: String = "") -> void:
+		dmg_calls += 1
+		hp = maxf(0.0, hp - amount)
+
+
+class MockWall extends Node3D:
+	## World-body stand-in: no damage hooks, so the bolt is only consumed.
+	var is_world_body: bool = true

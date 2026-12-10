@@ -246,7 +246,7 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 		doors.append({
 			"pos": [100.0 + float(i) * 3.0, 0.0, 100.0],
 			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-			"leaves": [{"mesh": "/Game/Art/Environment/Props/Doors/SM_VaultDoorA"}],
+			"leaves": [{"mesh": "/Game/Art/Environment/Props/Doors/SM_DoorInaccessibleA"}],
 			"actor": "BP_SwingingDoor_%d" % i,
 			"class": "BP_SwingingDoor_C",
 			"name": "Door_%d" % i,

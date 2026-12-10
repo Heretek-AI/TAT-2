@@ -944,6 +944,7 @@ func _bVA_11_smoke_and_sap() -> void:
 	dummy_scr.source_code = "extends Node3D\nvar hits: int = 0\nvar dmg_total: float = 0.0\nfunc take_damage(d: float) -> void:\n\thits += 1\n\tdmg_total += d\n"
 	dummy_scr.reload()
 	var victim: Node3D = dummy_scr.new() as Node3D
+	victim.add_to_group("guards")
 	arena.add_child(victim)
 	puddle.call("_on_body_entered", victim)
 	puddle.call("_on_body_entered", victim)
@@ -1244,10 +1245,18 @@ func _bVA_15_lockpick_overlays() -> void:
 	ld.set("lock_level", 99)
 	var tr99: Dictionary = ld.call("get_minigame_track") as Dictionary
 	if ld != null: ld.queue_free()
+	# Pin corrected with cite (rule 3; Depth-1 final-fix #2, 2026-12-09):
+	# authored lockpick tracks span levels 1-4 (interactables.json
+	# variations_by_difficulty keys 0-5 each >=1 track, jam levels 1-4,
+	# doors.max_lock_level=4; lockpick_table.gd clamps 1..6) -- there is
+	# NO level-0 track in UE. swinging_door.get_minigame_track() returns
+	# {} for lock_level<=0 by design (unlocked door, no minigame);
+	# difficulty 99 clamps to a valid track. The old "0 clamps to a
+	# track" pin asserted an invented level-0 track (Leaf D verified).
 	h.require(
-		not tr0.is_empty() and not tr99.is_empty(),
+		tr0.is_empty() and not tr99.is_empty(),
 		"T2-15-C",
-		"Lockpick difficulty 0 & 99 clamp cleanly to valid tracks",
+		"Lockpick difficulty 0 has no track (authored levels 1-4, no level-0 in UE) & 99 clamps to a valid track",
 	)
 
 	# T2-15-D: TAB Map + ESC Pause Priority

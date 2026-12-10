@@ -1970,6 +1970,20 @@ func equip_tool(tool_id: String) -> void:
 	# Equip does NOT rewrite roster seats (W2): seats are the authored
 	# loadout (wardrobe-assigned, set at tuning apply). Equipping any
 	# rostered tool just selects it; the hotbar highlights its seat.
+	# Depth-1 final-fix #2 (suite 197 / 05-44): dash is a starter
+	# SecondaryTool (DT_GearMetadata Dash row; STARTER_TOOLS) but the
+	# authored DefaultLoadout ships Secondary-B EMPTY, so equipping
+	# dash selected it with NO seat row to highlight (all
+	# active=false). 05-44: Dash occupies a Secondary seat when
+	# equipped -- seat it in the empty Secondary-B slot (no permanent
+	# slot 5); authored non-empty seats are never rewritten.
+	if tool_id == "dash" and tool_id != _loadout_primary and tool_id != _loadout_secondary_a and tool_id != _loadout_secondary_b:
+		# Dash held no seat: it takes its _slot_for_tool fallback seat
+		# (2, authored Secondary) -- replace that seat's occupant.
+		if _slot_for_tool("dash") == 2:
+			_loadout_secondary_a = "dash"
+		else:
+			_loadout_secondary_b = "dash"
 	if (tool_id == _loadout_primary
 			or tool_id == _loadout_secondary_a
 			or tool_id == _loadout_secondary_b):

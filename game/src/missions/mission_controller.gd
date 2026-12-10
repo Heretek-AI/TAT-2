@@ -6069,6 +6069,11 @@ func _spawn_swinging_doors(stats: Dictionary) -> void:
 		# the same predicate (swinging_door.gd is_bind_valid, 07-07).
 		if door.is_bind_valid():
 			door.add_to_group("swinging_doors")
+		else:
+			# Depth-1 final-fix #2: surface the per-door bind reason (07-07
+			# _fail_bind already records bind_error) so a rejected fixture
+			# names its cause instead of silently vanishing from the group.
+			push_warning("[mission] swinging door '%s' withheld from swinging_doors group: %s" % [str(dd.get("actor", dd.get("name", "?"))), str(door.get("bind_error"))])
 		count += 1
 	for rec_var in door_records:
 		if not (rec_var is Dictionary):

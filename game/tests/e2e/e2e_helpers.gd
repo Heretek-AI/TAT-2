@@ -273,7 +273,17 @@ func step_physics(frames: int = 1) -> void:
 func free_node(n: Node) -> void:
 	if n != null and is_instance_valid(n):
 		n.queue_free()
-	await step_process(2)
+		await step_process(2)
+		# Depth-1 final-fix #2: queue_free is deferred -- the node (and its
+		# group memberships/physics bodies) stay LIVE until the frame
+		# flushes. Two process frames can elapse before a physics tick
+		# registers the free, so a freed arena's player body kept
+		# occluding the next leg's sight ray at the shared arena origin
+		# (T3-25: two "player"-group bodies at one position, the stale
+		# one blocking _can_see_player). Wait until actually gone.
+		while is_instance_valid(n) and not n.is_queued_for_deletion():
+			await tree.physics_frame
+		await tree.physics_frame
 
 
 func instantiate_mission(

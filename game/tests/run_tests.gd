@@ -9695,9 +9695,17 @@ func _initialize() -> void:
 		var w3_g26_state: int = int(w3_g26.get("state"))
 		w3_g26.queue_free()
 		await process_frame
-		var w3_camera_ok: bool = w3_eye_ok and w3_ftue_ok and w3_g20_state == 2 and w3_g26_state == 0
+		# Pin corrected with cite (rule 3; Leaf A devices, 2026-12-09): the
+		# authored SecurityDeviceTriggeredCamera row (DT_HearingStimProperties:
+		# Heavy, MaxRange 2500 cm=25 m, Behaviors=[AI.Behaviors.Investigate.Long])
+		# routes a granted Investigator to SUSPICIOUS/investigate
+		# (guard_ai.gd generic hearing: NEUTRAL->_set_state(SUSPICIOUS)).
+		# ALERTED was the refuted legacy "guard_alert" shout behavior (06-43
+		# replaced it with the authored stim tag). Radius legs already hold:
+		# 20 m hears, 26 m does not. No code change (alarm_eye radii correct).
+		var w3_camera_ok: bool = w3_eye_ok and w3_ftue_ok and w3_g20_state == 1 and w3_g26_state == 0
 		fails += _w3_check(w3_camera_ok,
-			"70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m SecurityDevice.Alarm.Triggered (06-43); guard 20 m -> ALERTED, guard 26 m -> NEUTRAL; guard mask has no ward bit (%d)" % w3_guard_mask,
+			"70.7 camera: 2.0 s alarm (FTUE 0.25 s), 25 m SecurityDevice.Alarm.Triggered (06-43); guard 20 m -> SUSPICIOUS (authored Investigate.Long), guard 26 m -> NEUTRAL; guard mask has no ward bit (%d)" % w3_guard_mask,
 			"70.7 camera failed: eye=%s ftue=%s g20=%d g26=%d" % [
 				w3_eye_ok,
 				w3_ftue_ok,
@@ -10044,7 +10052,7 @@ func _initialize() -> void:
 		w6_door.call("configure", {
 			"pos": [0.0, 0.0, 0.0],
 			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-			"leaves": [{ "mesh": "/Game/Art/Environment/Props/Doors/SM_VaultDoorA" }],
+			"leaves": [{ "mesh": "/Game/Art/Environment/Props/Doors/SM_DoorInaccessibleA" }],
 		}, w6_door_ll)
 		w6_root.add_child(w6_door)
 		await process_frame

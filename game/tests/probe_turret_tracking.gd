@@ -171,7 +171,10 @@ func _run() -> void:
 		var prompt_off: String = str(turret.call("get_interact_prompt"))
 		turret.call("interact", null)
 		turnoff_ok = off_ok and prompt_on.find("TURN OFF") >= 0 and prompt_off.find("TURN ON") >= 0 and turret.get("is_on") == true
-	_check(turnoff_ok, "turret TURN OFF/ON interact toggles with authored prompts ok=%s" % str(turnoff_ok))
+	_check(
+		turnoff_ok,
+		"turret TURN OFF/ON interact toggles with authored prompts ok=%s" % str(turnoff_ok),
+	)
 
 	# 4. Dead-ahead acquisition fires and writes yaw ~0.
 	_at(player, Vector3(6.0, 0.0, 0.0))
@@ -304,7 +307,12 @@ func _run() -> void:
 	if spot is SpotLight3D:
 		dark_ok = dark_ok and is_equal_approx((spot as SpotLight3D).light_energy, 0.0)
 	if lamp_mat != null:
-		dark_ok = dark_ok and lamp_mat.albedo_color.is_equal_approx(Color(0.02, 0.02, 0.02, 1.0))
+		# 06-67 cite (rule 3): authored UpdateLightColor Suppressed/Destroyed/
+		# Paused = (0,0,0,0); CDO CameraViewLight off 00000000
+		# (docs/re_validation/06_ai_devices.md:182; appendix_re_extracts.md:74).
+		# Code already emits LAMP_OFF_COLOR (0,0,0,0); old (0.02,0.02,0.02,1)
+		# pin was the refuted invented constant.
+		dark_ok = dark_ok and lamp_mat.albedo_color.is_equal_approx(Color(0.0, 0.0, 0.0, 0.0))
 	_check(dark_ok, "death dark lamp+spot energy0 shots=%d" % int(turret.get("shots_fired")))
 
 	# 13. can_see() stays pure range/FOV/LOS on a fresh node.

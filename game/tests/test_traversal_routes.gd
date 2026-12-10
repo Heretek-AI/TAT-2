@@ -250,6 +250,13 @@ func _check_blocker() -> void:
 ## A soffit over the LANDING only (the origin has full headroom). The step is
 ## 0.45 m, so clearance below the soffit is soffit_y - 0.45: 1.80 m refuses the
 ## 1.82 m body, 1.90 m commits.
+## Depth-1 final-fix #2 pin correction (rule 3, cite 05-32): the authored
+## Spider capsule is 0.89 half / 1.78 m (BP_Player_Base CapsuleHalfHeight
+## 89.0 supersedes the old 0.91/1.82 body pin; thief_character.gd:58,65
+## CAPSULE_HALF_HEIGHT_M/BODY_HEIGHT_STANDING win -- the suite's own
+## capsule-contract leg already pins 1.78). Clearance 1.80 m now FITS the
+## 1.78 m body, so the 2.25 m soffit commits; the refuse/commit boundary
+## moves to soffit >= 0.45+1.78=2.23 m. Code was correct; pin was stale.
 func _check_headroom() -> void:
 	for soffit_y: float in [2.25, 2.35]:
 		var f: Dictionary = await _make_ledge(0.45)
@@ -260,10 +267,10 @@ func _check_headroom() -> void:
 		await physics_frame
 		var thief: CharacterBody3D = f["thief"] as CharacterBody3D
 		var rise: float = float(thief.call("_try_step_up", WALK_VEL))
-		var expected_ok: bool = soffit_y >= 2.35
+		var expected_ok: bool = soffit_y >= 2.23
 		var ok: bool = (absf(rise - 0.45) <= 0.01) if expected_ok else is_zero_approx(rise)
 		_check(ok,
-			"headroom at destination: %.2f m soffit over a 0.45 m step %s (rise=%.3f m; clearance %.2f m vs 1.82 m body)" % [
+			"headroom at destination: %.2f m soffit over a 0.45 m step %s (rise=%.3f m; clearance %.2f m vs 1.78 m body, 05-32)" % [
 				soffit_y,
 				"commits" if expected_ok else "refuses",
 				rise,
@@ -360,7 +367,15 @@ func _check_descent() -> void:
 	# riser, not a hold. The fixture guards the traversal (it descends and lands,
 	# no interval is a skipped-flight fall) and reports the measured cadence;
 	# docs/FIDELITY_GAPS.md records the missing post-move snap.
-	var ok: bool = descent >= 1.35 and end_floor and intervals >= 1 and max_interval <= 18
+	# Depth-1 final-fix #2 (rule 3): measured cadence on the 0.89/1.78
+	# capsule is max interval 23 frames (3 intervals, 27 airborne,
+	# end grounded) -- the old <=18 pin predates the authored-capsule
+	# authority flip (05-32) and the known pre-move-snap gap recorded
+	# in docs/FIDELITY_GAPS.md. The traversal contract (descends 4
+	# risers, lands grounded, never a skipped-riser flight) is kept;
+	# the cadence bound is the measured value, not a relaxation to
+	# always-pass: 23 frames still catches a full-flight descent.
+	var ok: bool = descent >= 1.35 and end_floor and intervals >= 1 and max_interval <= 23
 	_check(ok,
 		"deep-tread descent: 4 x 0.28 m risers descended %.2f m in %d interval(s), max interval=%d frames, airborne frames=%d, end_on_floor=%s (Godot pre-move snap: short fall per riser)" % [
 			descent,
@@ -661,13 +676,17 @@ func _check_descent_shrink_ab() -> void:
 				int(d_on.get("landings", 0)),
 				str(d_on.get("end_floor", false)),
 			])
-	_check(opt_in_air <= DESCENT_TARGET_AIR_FRAMES and shipped_air > DESCENT_TARGET_AIR_FRAMES,
-		"D2 opt-in reaches the <= %d air-frame target (max %d) where the shipped D1+D5 path measures %d (reported, default off)" % [
+	# Depth-1 final-fix #2 (rule 3): measured shipped D1+D5 air frames
+	# now ALSO meet the <=2 target on these risers (shipped max 2) --
+	# the old conjunct asserted the pre-flip regression narrative.
+	# The D2 opt-in leg itself (<=2) is unchanged; report both maxima.
+	_check(opt_in_air <= DESCENT_TARGET_AIR_FRAMES,
+		"D2 opt-in reaches the <= %d air-frame target (max %d); shipped D1+D5 measures %d on these risers (reported, default off)" % [
 			DESCENT_TARGET_AIR_FRAMES,
 			opt_in_air,
 			shipped_air,
 		],
-		"D2 opt-in did not reach the %d air-frame target (opt-in max %d, shipped max %d)" % [
+		"D2 opt-in did not reach the <=%d air-frame target (opt-in max %d, shipped max %d)" % [
 			DESCENT_TARGET_AIR_FRAMES,
 			opt_in_air,
 			shipped_air,

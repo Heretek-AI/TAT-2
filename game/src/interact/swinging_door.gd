@@ -105,6 +105,13 @@ var is_broken: bool = false
 ## are unaffected.
 var key_locked: bool = false
 var key_tag: String = ""
+## 07-16 (Depth-1 final-fix #2): authored KeyItemInfo class captured in
+## configure (producer emits `key_item_info`, parse_tables.py
+## _authored_lock_fields; level_loader MARKER_LOCK_KEYS carries it).
+## Display-name fallback only -- match decisions stay on key_tag.
+var key_item_info: String = ""
+## 07-16: authored IncorrectKeyTags (vault doors; wrong-vault feedback).
+var incorrect_key_tags: Array[String] = []
 ## Authored `_lockConfig` band from the record (0 = the record authors none).
 ## S21's porch doors author `MinLockLevel 2 / MaxLockLevel 3`
 ## (`Building_Guildhall_POI` BP_Manor_Porch_Door_8x8_C_0/1 `_lockConfig`).
@@ -277,6 +284,19 @@ func configure(entry: Dictionary, loader: Node) -> void:
 	if _window_class:
 		_note_lock_exclusion("window-swing", cls_name)
 	key_tag = str(entry.get("key_tag", ""))
+	# 07-16 consumer capture (Depth-1 final-fix #2): producer now emits
+	# key_item_info + incorrect_key_tags/message (parse_tables.py
+	# _authored_lock_fields, census 81/6 actors); the loader merge
+	# (MARKER_LOCK_KEYS, level_loader.gd) and mission spawner pass the
+	# record verbatim. Previously KeyItemInfo-blind (07-13 Apartment
+	# door unopenable without the authored class).
+	key_item_info = str(entry.get("key_item_info", ""))
+	incorrect_key_tags.clear()
+	var _ikt_v: Variant = entry.get("incorrect_key_tags", null)
+	if _ikt_v is Array:
+		for _t: Variant in (_ikt_v as Array):
+			if str(_t) != "":
+				incorrect_key_tags.append(str(_t))
 	_authored_can_pick = AUTHORED_CAN_BE_LOCKPICKED_DEFAULT
 	var can_pick_v: Variant = entry.get("can_lockpick", null)
 	if can_pick_v is bool:
@@ -657,9 +677,22 @@ func get_interact_prompt() -> String:
 ## B1 #334: true when the player holds the key this door wants. Pure (no tree)
 ## so the prompt and the outcome agree.
 func _actor_has_key() -> bool:
-	if key_tag == "":
+	if GameState.has_matching_key(key_tag):
+		return true
+	# 07-16 (Depth-1 final-fix #2): KeyItemInfo fallback -- the authored
+	# key class (e.g. BP_Key_Apartment_ItemInfo, 07-13) may be held under
+	# its class name when the door authors no usable KeyTag match.
+	if key_item_info != "" and GameState.has_stolen_key(key_item_info):
+		return true
+	return false
+
+
+## 07-16: true when the actor holds a WRONG vault key for this door
+## (authored IncorrectKeyTags) -- feedback only, never an unlock.
+func _actor_has_incorrect_key() -> bool:
+	if incorrect_key_tags.is_empty():
 		return false
-	return GameState.has_matching_key(key_tag)
+	return GameState.has_incorrect_vault_key(incorrect_key_tags)
 
 
 ## Interaction LOS point (W2): the door root is the hinge at the jamb, which
@@ -954,7 +987,8 @@ func interact(actor: Node) -> void:
 	if locked:
 		# Sprint Wave-2 (07-14): a held matching key unlocks a pickable
 		# KeyTag door directly (prompt precedence in get_interact_prompt).
-		# KeyItemInfo-blind until the producer emits it (07-16, tools-owned).
+		# 07-16 (Depth-1 final-fix #2): KeyItemInfo now consumed (see
+		# _actor_has_key); the old tools-owned blind spot is closed.
 		if key_tag != "" and _actor_has_key():
 			set_locked(false, 0)
 			key_locked = false

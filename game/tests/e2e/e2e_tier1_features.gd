@@ -1589,11 +1589,23 @@ func is_blocked_by_smoke(a: Vector3, b: Vector3) -> bool:
 			sap_puddles_before += 1
 	var cam: Camera3D = p.get("cam") as Camera3D
 	if cam != null:
-		cam.look_at(arena.global_position + Vector3(0.0, 0.0, -6.0), Vector3.UP)
+		# Depth-1 final-fix #2 fixture aim: the old level aim flew the
+		# projectile past the arena with no floor contact -- it rolled
+		# out, settled below MinExplosionVelocity (500 cm/s authored),
+		# and lapsed unfused (RigidBody 0->1, puddles 0->0). Aim DOWN
+		# 45 deg at the floor 3 m ahead so the ballistic body impacts
+		# above threshold and detonates (05-24/25).
+		cam.look_at(cam.global_position + Vector3(0.0, -3.0, -3.0), Vector3.UP)
 	await h.step_physics(2)
 	var rbs_before: int = h.find_all_of_class(arena, "RigidBody3D").size()
-	if h.has_m(p, "get_equipped_tool"):
-		await h.tap_action("tool_3")
+	# Depth-1 final-fix #2 fixture fix (Leaf C root cause): tool_3 equips
+	# _loadout_secondary_b, which ships EMPTY in the authored default
+	# (thief :859-862), so the tap refused and primary_action fell
+	# through to the primary tool -- no projectile ever spawned
+	# (0->0 puddles). Equip slithersap directly (cf. T1-11-A), go
+	# through the real _use_slithersap ballistic path.
+	if h.has_m(p, "equip_tool"):
+		p.call("equip_tool", "slithersap")
 		await h.tap_action("primary_action")
 	else:
 		await h.tap_action("tool_1")

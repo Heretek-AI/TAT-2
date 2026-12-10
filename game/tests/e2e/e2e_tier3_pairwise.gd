@@ -186,14 +186,21 @@ func _t3_03_smoke_noise_soundwaves_guard() -> void:
 		var alert: Dictionary = g.call("get_alert_state") as Dictionary
 		var alert_state: String = str(alert.get("state", ""))
 		var not_alerted: bool = alert_state != "ALERTED" and alert_state != "COMBAT"
-		var smoke_noise: bool = noise_tags.has("smoke")
+		# Depth-1 final-fix #2 pin correction (rule 3): authored smoke is
+		# SILENT -- BP_SmokeBomb_WorldActor / BP_Projectile_SmokeBomb author
+		# zero noise (thief_character.gd:4372-4374, smoke_projectile.gd
+		# _detonate note: the invented 7 m "smoke" detonation emit was
+		# deleted in Wave-3, audit 06/appendix 6b). The old conjunct
+		# asserted that deleted invention; the authored contract is its
+		# ABSENCE. Lead-verified live: noise_tags=[] in the failing run.
+		var smoke_noise: bool = not noise_tags.has("smoke")
 		var sw_energy: float = float(hud.call("get_soundwave_intensity")) if h.has_m(hud, "get_soundwave_intensity") else -1.0
 		ok = (not sm.is_empty()) and blocked and smoke_noise and not_alerted
 		print("[T3-03] smoke_clouds=%d blocked=%s noise_tags=%s guard_state=%s hud_wave_energy=%.3f %s" % [
 			sm.size(), str(blocked), str(noise_tags), alert_state, sw_energy, cloud_dbg])
 	if nb != null and h.has_s(nb, "noise_emitted") and nb.is_connected("noise_emitted", noise_cb):
 		nb.disconnect("noise_emitted", noise_cb)
-	h.require(ok, "T3-03", "Smoke Bomb -> NoiseBus -> guard LOS block composition (%s)" % str(ok))
+	h.require(ok, "T3-03", "Smoke Bomb -> guard LOS block composition; authored smoke is silent (no NoiseBus stim) (%s)" % str(ok))
 	await h.free_node(arena)
 
 
@@ -761,6 +768,18 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 	# Keep the idle guard aimed at the player for the whole positive phase.
 	g.set("patrol_points", [(p as Node3D).global_position])
 	g.look_at((p as Node3D).global_position, Vector3.UP)
+	# Depth-1 final-fix #2 (T3-25): drop stale "player"-group bodies left
+	# alive by earlier legs in the shared headless world (T3-08 FP
+	# viewmodel / T3-09 menu own-world SubViewport fixtures). A stale
+	# body at the shared arena origin is a REAL layer-2 occluder for
+	# this guard's ray (not the target RID), so the positive phase read
+	# det=0.0 -- a fixture leak, not a sight-code defect (the guard's
+	# own diagnostic ray hit a CharacterBody3D in group "player" at the
+	# identical position). Production has exactly one player.
+	for _stale: Node in h.tree.get_nodes_in_group("player"):
+		if _stale != p and is_instance_valid(_stale):
+			_stale.remove_from_group("player")
+			_stale.queue_free()
 	await h.step_physics(2)
 	await h.step_physics(240)
 	var det_pos: float = float(g.get("detection"))
@@ -785,13 +804,43 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 		-1.0,
 		bool(g.get("sight_frustum_enabled")),
 	)
+	# Depth-1 final-fix #2: get_rid() needs CollisionObject3D casting --
+	# g/p are Node-typed here, so the uncast calls errored to null and
+	# the old diagnostic "exclude" list was [null, null] (ray hit the
+	# player itself). Cast so this query truly mirrors the guard's.
 	var ray_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		g.global_position + Vector3.UP * 1.5, (p as Node3D).global_position + Vector3.UP * 1.0,
-		1 | 2 | 4, [g.get_rid(), p.get_rid()])
+		1 | 2 | 4, [(g as CharacterBody3D).get_rid(), (p as CharacterBody3D).get_rid()])
 	var ray_hit: Dictionary = g.get_world_3d().direct_space_state.intersect_ray(ray_q)
+	# Depth-1 final-fix #2 diagnostic (T3-25): name the blocking collider
+	# (position/group) so a det=0.0 read identifies the occluder instead
+	# of only the symptom. The ray above mirrors _can_see_player's own
+	# query (same mask, same RID exclusions), so a hit here is the hit
+	# the guard itself takes.
+	var ray_dbg: String = "empty"
+	if not ray_hit.is_empty():
+		var rc: Node = ray_hit.get("collider") as Node
+		if rc is Node3D:
+			ray_dbg = "%s@%s groups=%s" % [rc.name, str((rc as Node3D).global_position), str(rc.get_groups())]
+		else:
+			ray_dbg = str(rc)
+	var _plrs: Array[Node] = h.tree.get_nodes_in_group("player")
+	var _plr_dbg: String = "players=%d" % _plrs.size()
+	for _pn: Node in _plrs:
+		if _pn is Node3D:
+			var _par: Node = _pn.get_parent()
+			var _anc: String = ""
+			var _cur: Node = _par
+			for _i: int in range(6):
+				if _cur == null:
+					break
+				_anc += "/" + str(_cur.name)
+				_cur = _cur.get_parent()
+			_plr_dbg += " %s@%s parent=%s path=%s" % [_pn.name, str((_pn as Node3D).global_position), str(_par.name) if _par != null else "null", _anc]
+	print("[T3-25] %s smoke_blocks=%s level_ctrl=%s" % [_plr_dbg, str(g.call("_smoke_blocks", g.global_position + Vector3.UP * 1.5, (p as Node3D).global_position + Vector3.UP * 1.0)), str(g.get("level_ctrl"))])
 	print("T3_25_GATES dist=%.2f range=%.2f(%.2f*%.3f light=%.3f) frustum=%s fwd_dot=%.3f ray=%s can_see=%s disguise=%s astral=%s det=%.1f state=%d" % [
 		to_t.length(), eff_d * mult_d, eff_d, mult_d, light_d, str(admits_d),
-		fwd_d.dot(to_t.normalized()), "empty" if ray_hit.is_empty() else str(ray_hit.get("collider")),
+		fwd_d.dot(to_t.normalized()), ray_dbg,
 		str(g.call("_can_see_player", p)), str(p.get("disguise_active")), str(p.get("astral_active")),
 		det_pos, state_pos,
 	])

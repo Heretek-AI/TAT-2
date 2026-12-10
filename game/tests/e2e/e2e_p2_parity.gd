@@ -539,7 +539,12 @@ func _check_gc_label() -> void:
 	var entries: Dictionary = strings.get("entries", {}) as Dictionary
 	var label: String = str(entries.get("PromptDestroyDeployable", ""))
 	var src: String = h.read_text("res://src/interact/loot_container.gd")
-	var uses_authored: bool = src.find('st_upper("ST_Interactables", "PromptDestroyDeployable", "Destroy")') >= 0
+	# Behaviour over source shape (Depth-1 final-fix #2): gdformat may
+	# split the call across lines, so the old single-line substring
+	# search false-failed on a correct multi-line call. Strip all
+	# whitespace and match the authored key pair instead.
+	var squashed: String = src.replace(" ", "").replace("\t", "").replace("\n", "")
+	var uses_authored: bool = squashed.find('st_upper("ST_Interactables","PromptDestroyDeployable"') >= 0
 	h.require(
 		label == "Destroy" and uses_authored,
 		"P2-GC-LABEL",

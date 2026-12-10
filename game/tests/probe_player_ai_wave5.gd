@@ -104,10 +104,27 @@ func _run_m12(player: CharacterBody3D) -> void:
 	player.call("equip_tool", "smoke_bomb")
 	player._unhandled_input(_press("tool_5"))
 	_check(str(player.get("equipped_tool")) != "dash", "M12 slot-5 key does NOT equip dash (05-44)")
-	# Dash occupies a Secondary seat when rostered: equip directly, reticle
-	# and viewmodel follow the seat, primary fires the burst.
+	# 05-44 (7577a557): authored seats DA_CharactersMetadata DefaultLoadout
+	# [Zipwire/Glamour, SmokeBomb] (Secondary-B ships EMPTY); Dash sits in
+	# neither DefaultLoadout nor AvailableLoadout. Beside TWO occupied
+	# secondaries (fixture A=smoke_bomb B=slithersap) dash equip is REFUSED
+	# -- equipped_tool and both seats unchanged, never overwrite a seat.
+	player.set("_loadout_secondary_a", "smoke_bomb")
+	player.set("_loadout_secondary_b", "slithersap")
 	player.call("equip_tool", "dash")
-	_check(str(player.get("equipped_tool")) == "dash", "M12 dash equips via secondary seat (05-44)")
+	_check(str(player.get("equipped_tool")) == "smoke_bomb"
+		and str(player.get("_loadout_secondary_a")) == "smoke_bomb"
+		and str(player.get("_loadout_secondary_b")) == "slithersap",
+		"M12 dash REFUSED beside two occupied secondaries, equipped+seats unchanged (05-44)")
+	# Dash occupies a Secondary seat only when an EMPTY one exists
+	# (authored B, prefer B): equip directly, smoke seat preserved, reticle
+	# and viewmodel follow the seat, primary fires the burst.
+	player.set("_loadout_secondary_b", "")
+	player.call("equip_tool", "dash")
+	_check(str(player.get("equipped_tool")) == "dash"
+		and str(player.get("_loadout_secondary_a")) == "smoke_bomb"
+		and str(player.get("_loadout_secondary_b")) == "dash",
+		"M12 dash equips into EMPTY secondary-B, smoke seat preserved (05-44)")
 	# Dash has its own reticle, never the TAKEDOWN fallback.
 	var rs: Dictionary = player.call("get_active_reticle_state") as Dictionary
 	var hints: Array = rs.get("hints", []) as Array

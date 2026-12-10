@@ -7,8 +7,9 @@ extends SceneTree
 ##   2. #362: stealing a guard-carried key (Guildhall/Vault, KF043/KF047)
 ##      adds the key but awards GBP 0 cash and no loot count, even when the
 ##      pocket dict carries a synthetic value.
-##   3. #363: get_tool_slots includes slot 5 ("dash") active when equipped,
-##      in sync with the tool_5 equip binding.
+##   3. #363: get_tool_slots has no slot 5 (05-44); dash is REFUSED beside
+##      two occupied secondaries and seats only into an EMPTY secondary
+##      (prefer B), active only in that seat.
 ##   4. #364 (W2 corrected): authored smoke is SILENT (appendix 6b: zero
 ##      noise calls); the invented 7 m detonation noise is deleted, and
 ##      active smoke occludes
@@ -221,6 +222,28 @@ func _test_362_key_steal_zero() -> void:
 func _test_363_tool_slot5() -> void:
 	var arena := _make_arena()
 	var player := await _make_player(arena, Vector3(0.0, 0.1, 0.0))
+	# 05-44 (7577a557): authored seats DA_CharactersMetadata DefaultLoadout
+	# [Zipwire/Glamour, SmokeBomb] (Secondary-B ships EMPTY); Dash sits in
+	# neither DefaultLoadout nor AvailableLoadout (DT_GearMetadata:
+	# SecondaryTool, seat-competing). With BOTH secondaries filled (fixture
+	# A=smoke_bomb B=slithersap) dash equip is REFUSED -- equipped_tool and
+	# seats unchanged; the old overwrite behaviour is deleted.
+	player.set("_loadout_secondary_a", "smoke_bomb")
+	player.set("_loadout_secondary_b", "slithersap")
+	player.call("equip_tool", "zipwire")
+	player.call("equip_tool", "dash")
+	_check(str(player.get("equipped_tool")) == "zipwire"
+		and str(player.get("_loadout_secondary_a")) == "smoke_bomb"
+		and str(player.get("_loadout_secondary_b")) == "slithersap",
+		"#363 dash REFUSED beside two occupied secondaries, equipped+seats unchanged (05-44)",
+		"#363 refused-leg equipped=%s A=%s B=%s" % [
+			str(player.get("equipped_tool")),
+			str(player.get("_loadout_secondary_a")),
+			str(player.get("_loadout_secondary_b")),
+		])
+	# With the authored EMPTY Secondary-B restored, dash seats into B
+	# (prefer B) and equips; the smoke seat is preserved.
+	player.set("_loadout_secondary_b", "")
 	player.call("equip_tool", "dash")
 	# Wave-3 integration (05-44): slot 5 deleted — get_tool_slots() is
 	# 1P+2S+overlay (4 entries); dash active only in its Secondary seat slot.

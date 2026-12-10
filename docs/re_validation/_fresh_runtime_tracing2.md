@@ -46,3 +46,11 @@ permanent; a conclusive sample needs active guard AI in frame.
 GDB detached cleanly at every stage (attach-probe verified free); game
 thread healthy throughout (`S`/`R`, CPU advancing). No UE4SS installed
 this round (game dir verified clean before launch).
+
+## Car-alarm addendum (same session)
+
+User triggered a car-alarm interaction near guards with breakpoints armed:
+10 further impl hits (1.5 x5, 0.0 x4, 1.0 x1), glyph 0. Cumulative hearing
+harvest across both sessions: **211 hits**, Loudness values only
+{0.0 (gated), 1.0, 1.5}. No new explicit-loudness tier observed from the
+alarm in this window. GDB detached clean afterwards (attach-probe verified).

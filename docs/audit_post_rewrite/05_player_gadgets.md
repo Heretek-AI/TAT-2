@@ -97,8 +97,8 @@
 
 ## Counts (final, after residue pass 4)
 
-- Findings: **16 + 32 residue = 48 rows** (05-01 downgraded to citation-format P2; 05-09 upgraded to P1; R05/R06-bullets upgraded P2→P1 via R31).
-- By severity: **P0: 0 | P1: 16 | P2: 28 | P3: 4** (pass 4 adds P1×4 net-new: R27/R28/R29/R30, upgrades R25+R22 P2→P1, R31 lean P2→P1; P2×4: R32/R33/R34 + R20-debt recount).
+- Findings: **50 rows** (05-01…05-16 + R01…R34-minus-gaps; CR457 recount of the tables below).
+- By severity: **P0: 0 | P1: 19 | P2: 23 | P3: 2**, plus **6 rows without a severity cell (`—`: 05-14, 05-15, 05-16, R18, R21, R26)** = 50 rows.
 - Tags: INVENTED ~6 clusters, UNVERIFIED 5, DEAD ~8, WRONG-VALUE 3, CLAIM-OVERSTATED 2, VERIFIED-CLEAN groups 3 + residue additions.
 
 ## Residual unverified items (all lanes returned; these need dumps/footage, not more code reads)

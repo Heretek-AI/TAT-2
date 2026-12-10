@@ -77,8 +77,9 @@ in-place by the producers above; full `make extract` is a Wave-5 gate).
   `MI_LightBeam` via the loader DB (flattened unshaded kept only as a
   counted miss fallback); cyan node never overrides a MultiMesh chunk
   and uses emission energy, not albedo >1. RectLight quad energy =
-  omni mapped energy (single variable). `collider_budget_ok` now gates
-  in `mission_controller` (was probe-only).
+  omni mapped energy (single variable). `collider_budget_ok` failure is now log-loud in `mission_controller`
+  (`push_error`, continues loading — was probe-only; log-only, not a
+  blocking gate).
 
 ### Den (`03`) — issue #456
 

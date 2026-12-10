@@ -251,7 +251,8 @@ Scope fact (leaf D, lead-consistent): committed `db3ee7f2..HEAD` over all D-owne
 - Issues #430, #431, #429, #428, #264, #262 are all OPEN with the titles quoted in `_scope.md:189-212` (live `gh issue view`).
 - Prior domain-01 audit `docs/audit_line_by_line/01_ue5_parsers_tools.md` = 193 lines (pass 1 + residue pass) — present as re-verification baseline, not trusted.
 
-All other REWRITE_SUMMARY Wave-1 claims (usmap exit codes, counters, caps 241/27, `basis_repaired=35`, Tier-3 drop, weather fields, synth deletion) are **not verified** in this compile — pending leaves A–F.
+All other REWRITE_SUMMARY Wave-1 claims (usmap exit codes, counters, caps 241/27, `basis_repaired=35`, Tier-3 drop, weather fields, synth deletion) all returned (leaves A–F; see the return ledger below and line 5) —
+claims below are verified against that final evidence, not pending.
 
 ## Leaf return ledger (final)
 

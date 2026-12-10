@@ -51,7 +51,9 @@
 - Turret consumer fail-closed OFF; SearchCone deleted (#424); combat prune dead; guard_alert cap; eye 1.0s rotate consumer; ward fallback removed.
 - 650× lift + veil deletions hold (gameplay/env); volumetric floor 0.0; colliders creation-capped.
 - Port-copy census 0 unrouted (100 keys/116 sites strict ruler); PAR-18/22/24/25/26/27/28/29/34 fixed.
-- KF104 haul banking; container multi-slot primary; payout single-finisher.
+- KF104 haul banking; container multi-slot primary (extra-spawner slots
+  still truncated — #451 only partially closed, `07_interactables_loot.md:110-117`);
+  payout single-finisher.
 
 ## STILL_UNVERIFIED / terminal residue
 Cooked BP/UMG/StateTree graphs (M_Sky terminal dual-route), native tick/trace bodies (anchorless), runtime/GPU behaviour (no execution by brief), KF frames not viewed per-ticket in closure files. Precise per-ticket records in `_fresh_wave2_*.md` + domain files.

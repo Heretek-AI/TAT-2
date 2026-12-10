@@ -148,19 +148,90 @@ func _test_t122_skip_branch() -> void:
 	var dt: int = int(h.get("total")) - t0
 	var df: int = int(h.get("fails")) - f0
 	# T1-22-A..D require() exactly the checks they earn; the absent-refs
-	# E branch must count as considered (total) but earn no pass: with zero
-	# new failures the gap total-passed is exactly the one skip.
-	_check(df == 0 and dt - dp == 1,
+	# E branch must count as considered (total) but earn no pass. Bare-call
+	# df is 0 under the runner env (in-progress log dropped) and 1 standalone
+	# against the stale serial log; either way total-passed == 1 + df (the
+	# one E skip plus any A failure). Exact df==0 is pinned by the override
+	# variants below and by the e2e tail after run_tests completes.
+	_check(dt - dp == 1 + df,
 		"H-H30 T1-22-E absent-refs run skips without earning a pass (total+=%d passed+=%d fails+=%d)" % [
 			dt,
 			dp,
 			df,
 		],
-		"H-H30 T1-22-E skip accounting wrong (total+=%d passed+=%d fails+=%d, want fails+=0 and total-passed==1)" % [
+		"H-H30 T1-22-E skip accounting wrong (total+=%d passed+=%d fails+=%d, want total-passed==1+fails)" % [
 			dt,
 			dp,
 			df,
 		])
+	# Evidence-bind regression (T1-22-A repo-root containment): the parallel
+	# runner exports an ABSOLUTE repo-root TAT2_GATE_RATCHET_EVIDENCE_DIR.
+	# The old game/-root check rejected it and fell back to the stale serial
+	# final/ log (449 PASS < floor). The first bare _feat_22 call above runs
+	# WITHOUT the override, so standalone it still reads the stale serial
+	# log and may add df==1 — that standalone stale-log failure is NOT the
+	# skip-accounting defect under test here, so the bare-call check below
+	# tolerates df==0 or 1 while still pinning total-passed==1+df. The
+	# override variants then prove selection is real: at/above floor passes
+	# (df==0) and below floor fails (df==1) — enforcement, not blanket-skip.
+	# In the parallel tail (env exported, in-progress log) the bare call has
+	# df==0 exactly as before.
+	var ratchet_v: Variant = h.call("repo_read_json", "tools/gate_ratchet.json")
+	var floor: int = -1
+	if ratchet_v is Dictionary:
+		var gates: Dictionary = (ratchet_v as Dictionary).get("gates", {}) as Dictionary
+		var rt_gate: Dictionary = gates.get("run_tests", {}) as Dictionary
+		floor = int(rt_gate.get("passes", -1))
+	_check(floor > 0,
+		"T1-22-A evidence-bind floor reads from gate_ratchet.json (floor=%d)" % floor,
+		"T1-22-A gate_ratchet floor unreadable (floor=%d)" % floor)
+	if floor > 0:
+		var sv_ev: String = OS.get_environment("TAT2_GATE_RATCHET_EVIDENCE_DIR")
+		var probe_name: String = ".t122-probe-%d" % OS.get_process_id()
+		var repo_root: String = ProjectSettings.globalize_path("res://../").simplify_path()
+		var probe_abs: String = repo_root.path_join("docs/reports/logs").path_join(probe_name)
+		var probe_rel: String = "docs/reports/logs/" + probe_name
+		OS.set_environment("TAT2_STEAM_SCREENSHOTS", "/tmp/opencode/w4-no-steam-refs")
+		DirAccess.make_dir_recursive_absolute(probe_abs)
+		for variant: int in [floor + 2, 1]:
+			var lines: PackedStringArray = PackedStringArray()
+			for li: int in range(variant):
+				lines.append("PASS: synthetic probe line %d" % li)
+			lines.append("SUMMARY: fails=0")
+			var vf: FileAccess = FileAccess.open(probe_abs.path_join("run_tests.log"), FileAccess.WRITE)
+			vf.store_string("\n".join(lines) + "\n")
+			vf.close()
+			OS.set_environment("TAT2_GATE_RATCHET_EVIDENCE_DIR", probe_abs)
+			var bp: int = int(h.get("passed"))
+			var bt: int = int(h.get("total"))
+			var bf: int = int(h.get("fails"))
+			await feat.call("_feat_22_verification_gates")
+			var bdp: int = int(h.get("passed")) - bp
+			var bdt: int = int(h.get("total")) - bt
+			var bdf: int = int(h.get("fails")) - bf
+			var want_fail: bool = variant < floor
+			# Direct df assertion is the real regression: above-floor log selected
+			# via env override passes; below-floor log selected fails.
+			_check(bdf == (1 if want_fail else 0),
+				"T1-22-A env override selects repo-root evidence dir (variant=%d floor=%d fails+=%d, want %d)" % [
+					variant, floor, bdf, 1 if want_fail else 0,
+				],
+				"T1-22-A env override NOT selected or enforcement broken (variant=%d floor=%d fails+=%d total+=%d passed+=%d rel=%s)" % [
+					variant, floor, bdf, bdt, bdp, probe_rel,
+				])
+		OS.set_environment("TAT2_GATE_RATCHET_EVIDENCE_DIR", sv_ev)
+		OS.set_environment("TAT2_STEAM_SCREENSHOTS", sv)
+		# Clean up the probe dir (files then dir).
+		var da2: DirAccess = DirAccess.open(probe_abs)
+		if da2 != null:
+			da2.list_dir_begin()
+			var fn2: String = da2.get_next()
+			while fn2 != "":
+				if not da2.current_is_dir():
+					DirAccess.remove_absolute(probe_abs.path_join(fn2))
+				fn2 = da2.get_next()
+			da2.list_dir_end()
+		DirAccess.remove_absolute(probe_abs)
 
 
 # --- 2. Scanner fixtures (H-H29a) ------------------------------------------

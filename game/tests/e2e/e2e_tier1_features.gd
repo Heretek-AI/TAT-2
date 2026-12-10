@@ -2603,22 +2603,25 @@ func _feat_22_verification_gates() -> void:	# T1-22-A: run_tests suite ratchet (
 		# parallel runner exports TAT2_GATE_RATCHET_EVIDENCE_DIR=$OUT
 		# (final-parallel/), so this check binds THIS run's fresh run_tests.log
 		# instead of the stale serial final/ log. An absolute override is
-		# accepted only under the repo root; a relative one must contain no
-		# ".." component. An escaping override is ignored (falls back to
+		# accepted only under the REPO root (res://../simplify_path() =
+		# .../game/../ -> repo root); the old game/-root check rejected the
+		# runner's repo-root export. A relative one must contain no ".."
+		# component. An escaping override is ignored (falls back to
 		# evidence.dir) rather than reading a forged tree.
 		var env_dir: String = OS.get_environment("TAT2_GATE_RATCHET_EVIDENCE_DIR")
 		if env_dir != "" and log_name != "":
-			var repo_root: String = ProjectSettings.globalize_path("res://../")
+			var repo_root: String = ProjectSettings.globalize_path("res://../").simplify_path()
+			var env_clean: String = env_dir.simplify_path().trim_suffix("/")
 			var env_rel: String = ""
-			if env_dir.begins_with(repo_root):
-				env_rel = env_dir.substr(repo_root.length())
-			elif not env_dir.begins_with("/"):
+			if env_clean == repo_root or env_clean.begins_with(repo_root + "/"):
+				env_rel = env_clean.substr(repo_root.length())
+			elif not env_clean.begins_with("/"):
 				var escapes: bool = false
-				for part: String in env_dir.split("/"):
+				for part: String in env_clean.split("/"):
 					if part == "..":
 						escapes = true
 				if not escapes:
-					env_rel = env_dir
+					env_rel = env_clean
 			if env_rel != "":
 				log_dir = env_rel.trim_suffix("/")
 		if log_dir != "" and log_name != "":

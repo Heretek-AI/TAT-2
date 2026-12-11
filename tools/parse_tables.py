@@ -10,6 +10,8 @@ import json
 import math
 import os
 import shutil
+import struct
+import sys
 import tempfile
 from argparse import ArgumentParser
 from pathlib import Path
@@ -20,6 +22,114 @@ ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "extracted"
 OUT_DATA = ROOT / "game" / "data" / "generated"
 OUT_FONTS = ROOT / "game" / "assets" / "ue" / "fonts"
+
+# Sprint Wave-3 W1 (audit 01): every BP/table scan that used to swallow a
+# corrupt dump with a bare ``except Exception: continue`` now records the
+# skip here. Scans that are allowed to skip non-matching files (non-BP
+# dumps, non-table dumps) still continue, but a file that fails to PARSE
+# is counted and printed, and `_run()` raises SystemExit when the corrupt
+# count is non-zero so a truncated dump can never silently shrink output.
+SKIPPED_CORRUPT: list[str] = []
+
+
+def _load_dump(jf: Path, scan: str):
+    """Load one extracted JSON dump, recording corrupt parses.
+
+    Returns the parsed document, or None when the file is corrupt (already
+    recorded in SKIPPED_CORRUPT). Non-list documents are the caller's
+    business; only parse failures land here.
+    """
+    try:
+        return json.loads(jf.read_text())
+    except Exception as e:
+        SKIPPED_CORRUPT.append(f"{scan}: {jf}: {type(e).__name__}: {e}")
+        return None
+
+
+# Sprint Wave-3 W5 (live playthrough): BP_CandelabraTableA flame components
+# sit at candle HOLDERS (template Z=3-4cm sides, 42cm center — verified
+# against extracted template locals); UE lifts particles to wick tips
+# inside the compiled emitter graph, which dumps cannot reproduce. The
+# port emits the lift from mesh geometry instead: cluster the candelabra
+# GLB's topmost vertices by XZ, tips = per-cluster max-Y points (local
+# space), matched to each flame record by nearest XZ in world space.
+_WICK_TIP_CACHE: dict = {}
+# PAR-04: invalid/out-of-bounds POSITION accessors dropped by
+# _glb_wick_tips (counted, printed by the wick post-pass; never silent).
+_GLB_SKIPPED_ACCESSORS = [0]
+
+
+def _glb_wick_tips(glb_path: Path):
+    """Topmost-vertex clusters of a GLB (local space), cached per path.
+
+    Returns [Vector3-like (x,y,z), ...] tip points, or [] on any failure
+    (counted by caller via the empty result; never raises).
+    """
+    key = str(glb_path)
+    if key in _WICK_TIP_CACHE:
+        return _WICK_TIP_CACHE[key]
+    tips = []
+    try:
+        data = glb_path.read_bytes()
+        if len(data) < 20 or data[:4] != b"glTF":
+            raise ValueError("not a GLB")
+        # GLB header sanity (PAR-04): chunk-length field must not exceed
+        # the file, and the JSON chunk must carry the JSON chunk type.
+        clen = struct.unpack("<I", data[12:16])[0]
+        if 20 + clen > len(data) or data[16:20] != b"JSON":
+            raise ValueError("bad JSON chunk header")
+        gltf = json.loads(data[20 : 20 + clen])
+        # BIN chunk starts after JSON chunk (8-byte header each).
+        bin_off = 20 + clen + 8
+        verts = []
+        for mesh in gltf.get("meshes", []):
+            for prim in mesh.get("primitives", []):
+                ai = prim.get("attributes", {}).get("POSITION")
+                if ai is None:
+                    continue
+                acc = gltf["accessors"][ai]
+                # POSITION must be float32 VEC3 (5126/VEC3); anything else
+                # would unpack garbage as <fff — count and skip instead.
+                if acc.get("componentType") != 5126 or acc.get("type") != "VEC3":
+                    _GLB_SKIPPED_ACCESSORS[0] += 1
+                    continue
+                bv = gltf["bufferViews"][acc["bufferView"]]
+                start = bin_off + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+                count = acc["count"]
+                stride = int(bv.get("byteStride", 12))
+                stride = max(stride, 12)
+                # A vertex range running past the BIN payload is a corrupt
+                # accessor, not a short read: count and skip the accessor.
+                if count and start + (count - 1) * stride + 12 > len(data):
+                    _GLB_SKIPPED_ACCESSORS[0] += 1
+                    continue
+                for i in range(count):
+                    off = start + i * stride
+                    x, y, z = struct.unpack_from("<fff", data, off)
+                    if math.isfinite(x) and math.isfinite(y) and math.isfinite(z):
+                        verts.append((x, y, z))
+        if verts:
+            cents = []  # [cx, cz, tip]
+            for v in verts:
+                if v[1] < 0.25:
+                    continue
+                found = None
+                for c in cents:
+                    if math.hypot(v[0] - c[0], v[2] - c[1]) < 0.08:
+                        found = c
+                        break
+                if found is None:
+                    cents.append([v[0], v[2], v])
+                elif v[1] > found[2][1]:
+                    found[2] = v
+            tips = [c[2] for c in cents]
+    except Exception as e:
+        # PAR-04: a bad GLB must not vanish silently — log the reason
+        # (wicks then simply don't lift for records using this mesh).
+        print(f"  WARN _glb_wick_tips({glb_path}): {type(e).__name__}: {e}")
+        tips = []
+    _WICK_TIP_CACHE[key] = tips
+    return tips
 
 
 # ---------------------------------------------------------------------------
@@ -97,7 +207,15 @@ def ue_trs_to_mat4(
     ]
 
 
+BASIS_REPAIRED_COUNT = 0
+
+
 def ue_mat4_to_godot_trs(m):
+    # Sprint Wave-3 W1 (audit 01): count every Gram-Schmidt repair so the
+    # lossy rebuild is auditable instead of silent. The returned dict
+    # carries basis_repaired=True only when a column was non-orthogonal
+    # beyond float noise (|dot| > 1e-3 with a unit neighbour).
+    global BASIS_REPAIRED_COUNT
     # Swap Y and Z in both rows and cols: P * M * P where P swaps index 1 and 2
     p = [m[0][3] * 0.01, m[2][3] * 0.01, m[1][3] * 0.01]
     # Basis columns in Godot space (before normalizing)
@@ -109,7 +227,8 @@ def ue_mat4_to_godot_trs(m):
     sz = math.sqrt(sum(v * v for v in c2)) or 1.0
     # Composed non-uniform scale can leave non-orthogonal columns; this
     # rebuilds a rigid rotation with Gram-Schmidt while preserving the scale
-    # magnitudes. 44 baseline instances needed it.
+    # magnitudes. Port-only diagnostic: UE has no basis_repaired/shear
+    # property (the flag only records that this rebuild rewrote a column).
     n0 = [v / sx for v in c0]
     n1_raw = [v / sy for v in c1]
     n1_proj = sum(n1_raw[i] * n0[i] for i in range(3))
@@ -143,7 +262,15 @@ def ue_mat4_to_godot_trs(m):
             n2 = [0.0, 0.0, 1.0]
             n2_len = 1.0
     n2 = [v / n2_len for v in n2]
-    return {
+    dot01 = abs(sum(n0[i] * n1_raw[i] for i in range(3)))
+    dot02 = abs(sum(n0[i] * n2_raw[i] for i in range(3)))
+    # PAR-02: symmetric with dot01/dot02 — raw-vs-raw (was post-GS n1, which
+    # is orthogonal to n0 by construction and masked real n1/n2 skew).
+    dot12 = abs(sum(n1_raw[i] * n2_raw[i] for i in range(3)))
+    repaired = dot01 > 1e-3 or dot02 > 1e-3 or dot12 > 1e-3
+    if repaired:
+        BASIS_REPAIRED_COUNT += 1
+    result = {
         "pos": [round(p[0], 4), round(p[1], 4), round(p[2], 4)],
         "basis": [
             round(n0[0], 5),
@@ -158,20 +285,38 @@ def ue_mat4_to_godot_trs(m):
         ],
         "scale": [round(sx, 4), round(sy, 4), round(sz, 4)],
     }
+    if repaired:
+        result["basis_repaired"] = True
+    return result
 
 
 def extract_datatables():
     tables_dir = OUT_DATA / "tables"
     tables_dir.mkdir(parents=True, exist_ok=True)
     count = 0
+    scanned = 0
     for jf in (EX / "json").rglob("*.json"):
-        try:
-            data = json.loads(jf.read_text())
-        except Exception:
+        data = _load_dump(jf, "datatables")
+        if data is None:
             continue
+        scanned += 1
         if not isinstance(data, list) or not data:
             continue
-        exp = data[0]
+        # Sprint Wave-3 W1 (audit 01): scan every export for the table
+        # type instead of assuming data[0]. A package whose table export
+        # is not first (multi-export dumps) must not vanish silently.
+        exp = next(
+            (
+                e
+                for e in data
+                if isinstance(e, dict)
+                and e.get("Type")
+                in ("DataTable", "CurveTable", "CompositeDataTable", "StringTable")
+            ),
+            None,
+        )
+        if exp is None:
+            continue
         t = exp.get("Type")
         if t in ("DataTable", "CurveTable", "CompositeDataTable", "StringTable"):
             rel = jf.relative_to(EX / "json")
@@ -189,7 +334,10 @@ def extract_datatables():
                 out["entries"] = st.get("KeysToEntries", {})
             dst.write_text(json.dumps(out, indent=2))
             count += 1
-    print(f"Normalized {count} DataTable/CurveTable/StringTable JSONs -> {tables_dir}")
+    print(
+        f"Normalized {count} DataTable/CurveTable/StringTable JSONs "
+        f"(scanned {scanned} dumps, corrupt-recorded in datatables scan) -> {tables_dir}"
+    )
 
 
 def build_bp_mesh_templates():
@@ -201,13 +349,17 @@ def build_bp_mesh_templates():
             continue
         scan_files.append(jf)
     for jf in scan_files:
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "bp-mesh-templates")
+        if exps is None or not isinstance(exps, list):
             continue
-        if not isinstance(exps, list):
-            continue
+        # Sprint Wave-3 W1 (audit 01): prove the stem+"_C" assumption
+        # against the dump's own BlueprintGeneratedClass export instead of
+        # trusting the filename. Verified live: 302/302 sampled BPs match.
         bp_name = jf.stem + "_C"
+        for e in exps:
+            if isinstance(e, dict) and e.get("Type") == "BlueprintGeneratedClass":
+                bp_name = str(e.get("Name") or bp_name)
+                break
         comp_meshes = templates.setdefault(bp_name, {})
         for e in exps:
             if e.get("Type") in (
@@ -247,11 +399,8 @@ def build_level_transforms():
     """Extract LevelStreamingAlwaysLoaded LevelTransform matrices keyed by normalized sublevel path."""
     lmap = {}
     for jf in (EX / "json" / "Maps").rglob("*_P.json"):
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
-            continue
-        if not isinstance(exps, list):
+        exps = _load_dump(jf, "level-transforms")
+        if exps is None or not isinstance(exps, list):
             continue
         for e in exps:
             if e.get("Type") != "LevelStreamingAlwaysLoaded":
@@ -336,9 +485,8 @@ def load_bp_exports(bp_class):
     if jf is None:
         _bp_exports_cache[stem] = None
         return None
-    try:
-        exps = json.loads(jf.read_text())
-    except Exception:
+    exps = _load_dump(jf, "bp-exports")
+    if exps is None:
         _bp_exports_cache[stem] = None
         return None
     if not isinstance(exps, list):
@@ -584,8 +732,7 @@ _bp_lookup_cache = {}
 def _bp_by_type_name(bp_class):
     """Cached (Type, Name) -> export lookup for one BP JSON class."""
     stem = bp_class.removesuffix("_C") if bp_class else ""
-    if stem.startswith("Default__"):
-        stem = stem[len("Default__") :]
+    stem = stem.removeprefix("Default__")
     if stem in _bp_lookup_cache:
         return _bp_lookup_cache[stem]
     loaded = load_bp_exports(stem + "_C" if stem else bp_class)
@@ -653,9 +800,8 @@ def build_ue_to_glb_slot_map():
     mm_path = MESH_MATERIALS_FILE
     if not mm_path.is_file():
         return ({}, {})
-    try:
-        mesh_mats = json.loads(mm_path.read_text())
-    except Exception:
+    mesh_mats = _load_dump(mm_path, "mesh-materials")
+    if mesh_mats is None:
         return ({}, {})
     if not isinstance(mesh_mats, dict):
         return ({}, {})
@@ -673,19 +819,15 @@ def build_ue_to_glb_slot_map():
             .replace(".materials.json", "")
             .replace("\\", "/")
         )
-        if rel.startswith("TAT/Content/"):
-            rel = rel[len("TAT/Content/") :]
+        rel = rel.removeprefix("TAT/Content/")
         ue_mesh = "/Game/" + rel
         glb_slots = mesh_mats.get(ue_mesh)
         if not isinstance(glb_slots, list):
             glb_slots = mm_lower.get(ue_mesh.lower())
         if not isinstance(glb_slots, list):
             continue
-        try:
-            raw_slots = json.loads(mf.read_text())
-        except Exception:
-            continue
-        if not isinstance(raw_slots, list):
+        raw_slots = _load_dump(mf, "sidecar-slots")
+        if raw_slots is None or not isinstance(raw_slots, list):
             continue
         sc_slots = [
             (s.get("material") or "").split(".")[0]
@@ -1013,8 +1155,7 @@ def _door_template_props(bp_class, stub_name, stub_type, template_ref):
         ttype, touter, tname = _parse_template_ref(template_ref)
         if touter and tname:
             norm = touter.removesuffix("_C")
-            if norm.startswith("Default__"):
-                norm = norm[len("Default__") :]
+            norm = norm.removeprefix("Default__")
             hit = _resolve_template_in_bp(
                 norm + "_C", tname, ttype or stub_type, stub_name
             )
@@ -1043,8 +1184,7 @@ def _door_scs_parent(bp_class, leaf_name):
 def _door_glb_exists(ue_path):
     """Existence check for a /Game/... mesh path as an extracted .glb."""
     clean = ue_path.split(".")[0]
-    if clean.startswith("/Game/"):
-        clean = clean[6:]
+    clean = clean.removeprefix("/Game/")
     return (ROOT / "game" / "assets" / "ue" / "Content" / (clean + ".glb")).exists()
 
 
@@ -1090,10 +1230,7 @@ def _gc_collection_props(rest_path):
     jf = build_bp_file_index().get(stem)
     props = None
     if jf is not None:
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
-            exps = None
+        exps = _load_dump(jf, "geometry-collection")
         if isinstance(exps, list):
             for e in exps:
                 if e.get("Type") == "GeometryCollection":
@@ -1341,6 +1478,70 @@ def _authored_lock_fields(props: dict) -> dict:
             tag = key_tag.get("TagName") or ""
             if tag and tag != "None":
                 out["key_tag"] = tag
+    # 07-03/07-16 (Depth-1 closure, census-verified 2026-12-09): the prior
+    # comment claimed direction existed ONLY in the lockdown struct. A full
+    # Maps census over extracted/json proves otherwise:
+    #   * _normalAllowedDirections.AllowedOpenDirection on 19 placed actors
+    #     (12x EDoorOpenDirection::None, 7x ::Both) — the NORMAL (non-lockdown)
+    #     swing gate (TAT.hpp:6201 `_normalAllowedDirections`, struct
+    #     FTATSwingingDoorAllowedDirections :3728-3735). Emit that value as
+    #     `allowed_open_direction` (short verb; consumer
+    #     swinging_door.gd _resolve_allowed_open_dir maps both/none/
+    #     frontonly/backonly, default Both). The lockdown struct's direction
+    #     (OldManor_Geo x5 Both) is deliberately NOT emitted as the normal
+    #     gate — it only applies under lockdown, which the consumer models
+    #     separately; absence of a normal field means "no authored gate".
+    #   * KeyItemInfo (TSubclassOf<UTATItemInfo>, TAT.hpp:1528) on 81 placed
+    #     actors' _lockConfig (e.g. Building_Guildhall_POI.json:36517
+    #     BP_Key_POI_Guildhall_ItemInfo_C). Emit the short class name as
+    #     `key_item_info` so KeyTag-empty doors whose opener is a key-item
+    #     class are no longer opener-less (07-16). Consumer wiring (key
+    #     unlock via class) is door-owner work; producer emits verbatim.
+    #   * IncorrectKeyTags (6 actors) / IncorrectKeyMessage (6 actors) on
+    #     _lockConfig (TAT.hpp:1529-1530): emitted verbatim as
+    #     `incorrect_key_tags` (tag list) / `incorrect_key_message`
+    #     (SourceString) when authored.
+    normal_dirs = props.get("_normalAllowedDirections")
+    if isinstance(normal_dirs, dict) and "AllowedOpenDirection" in normal_dirs:
+        raw_dir = str(normal_dirs.get("AllowedOpenDirection") or "")
+        short_dir = raw_dir.split("::")[-1].strip()
+        verb = {
+            "None": "none",
+            "OpenBackOnly": "backonly",
+            "OpenFrontOnly": "frontonly",
+            "Both": "both",
+        }.get(short_dir)
+        if verb:
+            out["allowed_open_direction"] = verb
+    if isinstance(cfg, dict):
+        key_item = cfg.get("KeyItemInfo")
+        if isinstance(key_item, dict):
+            obj = str(key_item.get("ObjectName", ""))
+            # e.g. "BlueprintGeneratedClass'BP_Key_POI_Guildhall_ItemInfo_C'"
+            if "'" in obj:
+                cls = obj.split("'", 1)[1].split("'", 1)[0]
+                cls = cls.removesuffix("_C")
+                if cls:
+                    out["key_item_info"] = cls
+        incorrect_tags = cfg.get("IncorrectKeyTags")
+        if isinstance(incorrect_tags, list) and incorrect_tags:
+            tags = [str(t) for t in incorrect_tags if str(t) and str(t) != "None"]
+            if tags:
+                out["incorrect_key_tags"] = tags
+        incorrect_msg = cfg.get("IncorrectKeyMessage")
+        if isinstance(incorrect_msg, dict):
+            # {key, source} object (vault_door.gd precedent): the StringTable
+            # key routes through Loc.t(); the SourceString is the authored
+            # fallback. Never a bare string — the consumer needs both.
+            msg_key = str(incorrect_msg.get("Key", "") or "")
+            src = str(incorrect_msg.get("SourceString", "") or "")
+            msg: dict = {}
+            if msg_key:
+                msg["key"] = msg_key
+            if src:
+                msg["source"] = src
+            if msg:
+                out["incorrect_key_message"] = msg
     return out
 
 
@@ -2174,11 +2375,14 @@ def extract_levels():
     level_payloads = {}
     content_overrides = load_content_overrides()
     _validate_content_overrides(content_overrides)
-    mesh_mats = (
-        json.loads(MESH_MATERIALS_FILE.read_text())
-        if MESH_MATERIALS_FILE.exists()
-        else {}
-    )
+    # PAR-01: route through _load_dump so a corrupt materials index is
+    # counted in SKIPPED_CORRUPT (fail-closed at end of _run) instead of
+    # raising uncaught mid-scan or silently proceeding with {}.
+    mesh_mats = {}
+    if MESH_MATERIALS_FILE.exists():
+        loaded = _load_dump(MESH_MATERIALS_FILE, "mesh_mats")
+        if isinstance(loaded, dict):
+            mesh_mats = loaded
     if not isinstance(mesh_mats, dict):
         mesh_mats = {}
     content_applied: list = []
@@ -2200,11 +2404,16 @@ def extract_levels():
                 )
             )
             continue
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception as e:
+        # PAR-01: corrupt Maps dumps go through _load_dump AND the local
+        # fail-closed list, so they are counted in SKIPPED_CORRUPT as well
+        # as triggering the fatal_skips raise below.
+        exps = _load_dump(jf, "maps")
+        if exps is None:
             skipped_files.append(
-                (str(jf.relative_to(EX / "json")), f"corrupt JSON: {e}")
+                (
+                    str(jf.relative_to(EX / "json")),
+                    f"corrupt JSON: {SKIPPED_CORRUPT[-1] if SKIPPED_CORRUPT else 'parse failed'}",
+                )
             )
             continue
         if not isinstance(exps, list) or not exps:
@@ -2589,7 +2798,7 @@ def extract_levels():
                     lscl = tp.get("RelativeScale3D")
                 lmat = ue_trs_to_mat4(lloc, lrot, lscl, is_quat=False)
                 lgt = ue_mat4_to_godot_trs(lmat)
-                game_rel = ue_mesh[6:] if ue_mesh.startswith("/Game/") else ue_mesh
+                game_rel = ue_mesh.removeprefix("/Game/")
                 leaves.append(
                     {
                         "mesh": ue_mesh,
@@ -2620,9 +2829,7 @@ def extract_levels():
                 )
                 psm_mesh = psm_path.split(".")[0]
                 if psm_mesh and _door_glb_exists(psm_mesh):
-                    game_rel = (
-                        psm_mesh[6:] if psm_mesh.startswith("/Game/") else psm_mesh
-                    )
+                    game_rel = psm_mesh.removeprefix("/Game/")
                     leaves.append(
                         {
                             "mesh": psm_mesh,
@@ -4140,6 +4347,100 @@ def extract_levels():
         # is recorded in the payload rather than silently dropping the file.
         emit_payload = True
         if emit_payload:
+            # Sprint Wave-3 W5: candelabra flame wick-lift post-pass. The
+            # authored Niagara components sit at candle HOLDERS (template
+            # Z=3-4cm sides / 42cm center, producer composition verified
+            # bit-exact); UE lifts particles to wick tips inside the
+            # compiled emitter graph. Emit the lift from mesh geometry:
+            # world tips of the fixture's candelabra mesh (GLB clusters),
+            # nearest tip to each flame record, lift = tip.y - pos.y.
+            # PAR-04: every silent-drop below is now counted and printed
+            # once per map instead of vanishing via bare `continue`.
+            _wick_drops: dict[str, int] = {}
+            for nrec in niagara:
+                _asset = str(nrec.get("asset", ""))
+                if "NS_Candelabras_Flame" not in _asset:
+                    continue
+                _cands = [
+                    m
+                    for m in meshes
+                    if str(m.get("mesh", "")).endswith("SM_CandelabraTableA")
+                ]
+                if not _cands:
+                    _wick_drops["no_candidate_mesh"] = (
+                        _wick_drops.get("no_candidate_mesh", 0) + 1
+                    )
+                    continue
+                _npos = nrec.get("pos") or [0.0, 0.0, 0.0]
+                _best = None
+                _best_d = 1e18
+                for _m in _cands:
+                    _mp = _m.get("pos") or [0.0, 0.0, 0.0]
+                    _d = math.dist(_mp, _npos)
+                    if _d < _best_d:
+                        _best_d = _d
+                        _best = _m
+                if _best is None or _best_d > 1.0:
+                    _wick_drops["nearest_mesh_gt_1m"] = (
+                        _wick_drops.get("nearest_mesh_gt_1m", 0) + 1
+                    )
+                    continue
+                _rel = str(_best["mesh"]).split("/", 2)[-1]
+                _glb = ROOT / "game" / "assets" / "ue" / "Content" / (_rel + ".glb")
+                _tips = _glb_wick_tips(_glb)
+                if not _tips:
+                    _wick_drops["no_wick_tips"] = _wick_drops.get("no_wick_tips", 0) + 1
+                    continue
+                _bb = _best.get("basis") or []
+                _bs = _best.get("scale") or [1.0, 1.0, 1.0]
+                if len(_bb) != 9:
+                    _wick_drops["bad_basis"] = _wick_drops.get("bad_basis", 0) + 1
+                    continue
+                # Godot-space basis columns (same convention as loader).
+                _cols = (
+                    (_bb[0] * _bs[0], _bb[3] * _bs[0], _bb[6] * _bs[0]),
+                    (_bb[1] * _bs[1], _bb[4] * _bs[1], _bb[7] * _bs[1]),
+                    (_bb[2] * _bs[2], _bb[5] * _bs[2], _bb[8] * _bs[2]),
+                )
+                _mp2 = _best.get("pos") or [0.0, 0.0, 0.0]
+                _lift = 0.0
+                _bd2 = 1e18
+                for _lx, _ly, _lz in _tips:
+                    _wx = (
+                        _mp2[0]
+                        + _cols[0][0] * _lx
+                        + _cols[1][0] * _ly
+                        + _cols[2][0] * _lz
+                    )
+                    _wy = (
+                        _mp2[1]
+                        + _cols[0][1] * _lx
+                        + _cols[1][1] * _ly
+                        + _cols[2][1] * _lz
+                    )
+                    _wz = (
+                        _mp2[2]
+                        + _cols[0][2] * _lx
+                        + _cols[1][2] * _ly
+                        + _cols[2][2] * _lz
+                    )
+                    _dd = math.hypot(_wx - _npos[0], _wz - _npos[2])
+                    if _dd < _bd2:
+                        _bd2 = _dd
+                        _lift = _wy - float(_npos[1])
+                if _bd2 <= 0.35:
+                    nrec["wick_lift_y"] = round(max(0.0, _lift), 4)
+                else:
+                    _wick_drops["no_tip_within_0.35m"] = (
+                        _wick_drops.get("no_tip_within_0.35m", 0) + 1
+                    )
+            if _wick_drops or _GLB_SKIPPED_ACCESSORS[0]:
+                print(
+                    f"  wick-lift drops ({rel_key}): "
+                    + ", ".join(f"{k}={v}" for k, v in sorted(_wick_drops.items()))
+                    + f", glb_bad_accessors={_GLB_SKIPPED_ACCESSORS[0]}"
+                )
+                _GLB_SKIPPED_ACCESSORS[0] = 0
             # #262: spawner_require_meta only when a record carries the fields;
             # an empty meta on every payload would be pure diff noise.
             spawner_require_meta = None
@@ -4423,7 +4724,7 @@ def extract_levels():
 
     print(
         f"Normalized {count} level JSONs -> {total_meshes} mesh instances, {total_lights} lights "
-        f"(stale_removed={stale_removed})"
+        f"(stale_removed={stale_removed}, basis_repaired={BASIS_REPAIRED_COUNT})"
     )
     print(
         f"Patrol paths: {total_patrol_paths} authored paths, "
@@ -4615,9 +4916,8 @@ def write_scene_variants():
     """
     variants = []
     for jf in sorted((EX / "json").rglob("SV_*.json")):
-        try:
-            doc = json.loads(jf.read_text())
-        except Exception:
+        doc = _load_dump(jf, "scene-variants")
+        if doc is None:
             continue
         if not isinstance(doc, list) or not doc:
             continue
@@ -4668,152 +4968,6 @@ def write_scene_variants():
     print(f"Scene variants: {len(variants)} configs -> {out}")
 
 
-DEVICE_FAMILIES = {
-    "turrets": (
-        lambda t: t.startswith("BP_SecurityTurret"),
-        "sum(classes with prefix BP_SecurityTurret)",
-    ),
-    "alarm_eyes": (
-        lambda t: t.startswith("BP_MagicAlarm"),
-        "sum(classes with prefix BP_MagicAlarm)",
-    ),
-    "light_beams": (lambda t: t == "BP_Detector_LightBeam_C", "exact class"),
-    "pressure_plates": (lambda t: t == "BP_Detector_PressurePlate_C", "exact class"),
-    "noise_alarms": (lambda t: t == "BP_Trap_Action_NoiseAlarm_C", "exact class"),
-    "ward_zones": (
-        lambda t: t.startswith("BP_WardZone"),
-        "sum(classes with prefix BP_WardZone)",
-    ),
-    "goo_pipes": (lambda t: t == "BP_GooPipe_C", "exact class"),
-    "acoustic_portals": (lambda t: t == "BP_TATAcousticPortal_C", "exact class"),
-    "breakables": (
-        lambda t: t == "TATBreakableComponent" or t.startswith("BP_BreakableComponent"),
-        "TATBreakableComponent + BP_BreakableComponent* (one component per breakable)",
-    ),
-    "vault_doors": (
-        lambda t: t.startswith("BP_VaultDoor"),
-        "sum(classes with prefix BP_VaultDoor)",
-    ),
-    "sliding_windows": (
-        lambda t: t.startswith("BP_") and "Window" in t and "WallExt" not in t,
-        "BP_*Window* actors excluding WallExt statics",
-    ),
-    "combination_locks": (
-        lambda t: "CombinationLock" in t,
-        "TATCombinationLockComponent + BP_*CombinationLock*",
-    ),
-    "teleporters": (lambda t: t == "BP_SecretRoom_Teleporter_C", "exact class"),
-    "secret_switches": (
-        lambda t: (
-            t
-            in (
-                "TATInteractableToggleSwitchComponent",
-                "OSEInteractableToggleSwitchComponent",
-            )
-            or ("Secret" in t and "Switch" in t)
-        ),
-        "toggle-switch components + secret-labelled switches",
-    ),
-    "stashes": (
-        lambda t: t.startswith("BP_LootStashInteractable"),
-        "sum(classes with prefix BP_LootStashInteractable)",
-    ),
-    "electrotype_booths": (
-        lambda t: "Electrotype" in t and "Booth" in t,
-        "classes containing Electrotype and Booth",
-    ),
-    "escape_gates": (lambda t: t == "BP_EscapePoint_C", "exact class"),
-    "power_switches": (lambda t: t == "BP_PowerSupply_LightSwitch_C", "exact class"),
-    "wall_supplies": (lambda t: t == "BP_PowerSupply_Wall_C", "exact class"),
-    "junctions": (
-        lambda t: t.startswith("BP_PowerJunction"),
-        "sum(classes with prefix BP_PowerJunction)",
-    ),
-    "mag_locks": (lambda t: t == "BP_MagneticLockComponent_C", "exact class"),
-}
-
-# Counts the read-only audit reported; deviations are surfaced, never silently
-# rounded to match.
-DEVICE_AUDIT_EXPECTED = {
-    "turrets": 478,
-    "alarm_eyes": 181,
-    "light_beams": 330,
-    "pressure_plates": 581,
-    "noise_alarms": 136,
-    "ward_zones": 143,
-    "goo_pipes": 135,
-    "acoustic_portals": 285,
-    "breakables": 1897,
-    "vault_doors": 12,
-    "sliding_windows": 70,
-    "combination_locks": 6,
-    "teleporters": 6,
-    "secret_switches": 9,
-    "stashes": 57,
-    "electrotype_booths": 3,
-    "escape_gates": 25,
-    "power_switches": 57,
-    "wall_supplies": 15,
-    "junctions": 11,
-    "mag_locks": 12,
-}
-
-
-def write_device_manifest():
-    """Aggregate placed gameplay devices from the cooked maps.
-
-    Every family is defined by an explicit class predicate and its aggregation
-    rule, so a count is reproducible from the source maps. The manifest also
-    records the audit's expected totals and the delta, instead of forcing the
-    numbers to agree.
-    """
-    counts: dict[str, dict[str, int]] = {}
-    for jf in map_dump_files():
-        try:
-            doc = json.loads(jf.read_text())
-        except Exception:
-            continue
-        if not isinstance(doc, list):
-            continue
-        for e in doc:
-            t = str(e.get("Type", ""))
-            if not t:
-                continue
-            for name, (pred, _rule) in DEVICE_FAMILIES.items():
-                if pred(t):
-                    bucket = counts.setdefault(name, {})
-                    bucket[t] = bucket.get(t, 0) + 1
-    families = {}
-    for name, (_pred, rule) in DEVICE_FAMILIES.items():
-        by_class = counts.get(name, {})
-        total = sum(by_class.values())
-        expected = DEVICE_AUDIT_EXPECTED.get(name)
-        families[name] = {
-            "count": total,
-            "rule": rule,
-            "by_class": dict(sorted(by_class.items())),
-            "audit_expected": expected,
-            "audit_delta": None if expected is None else total - expected,
-        }
-    payload = {
-        "source": "extracted/json/Maps (Steam 1.5.193.148559)",
-        "families": families,
-        "total": sum(f["count"] for f in families.values()),
-    }
-    out = OUT_DATA / "gameplay" / "devices.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(
-        f"Devices: {payload['total']} placements across {len(families)} families -> {out}"
-    )
-
-
-## #439: Blueprint TimelineTemplate records. Cooked Blueprints keep their
-## Timeline components (the EventGraph is stripped, the timeline data is not), so
-## the authored length, per-track property binding, curve keys and the
-## direction/update/finished function names are all recoverable. The consumer
-## side (#278) needs these to drive goo pipes, vault doors, secret bookcases,
-## gates, ladders and vents instead of approximate timings.
 def build_bp_timelines():
     """Return {bp_class: [timeline_records]} from every Blueprint dump."""
     scan_files = list((EX / "json" / "Maps").rglob("BPP_*.json"))
@@ -4823,9 +4977,8 @@ def build_bp_timelines():
         scan_files.append(jf)
     by_class = {}
     for jf in scan_files:
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "bp-timelines")
+        if exps is None:
             continue
         if not isinstance(exps, list):
             continue
@@ -4863,27 +5016,33 @@ def build_bp_timelines():
                 for k in raw_keys:
                     if not isinstance(k, dict):
                         continue
-                    keys.append({
-                        "t": float(k.get("Time", 0.0)),
-                        "v": float(k.get("Value", 0.0)),
-                        "interp": str(k.get("InterpMode", "")),
-                    })
-                tracks.append({
-                    "property": str(tr.get("PropertyName", "")),
-                    "track_name": str(tr.get("TrackName", "")),
-                    "external_curve": bool(tr.get("bIsExternalCurve", False)),
-                    "keys": keys,
-                })
-            out_list.append({
-                "name": str(t_e.get("Name", "")),
-                "length": float(props.get("TimelineLength", 0.0) or 0.0),
-                "length_mode": str(props.get("TimelineLengthMode", "")),
-                "variable_name": str(props.get("VariableName", "")),
-                "direction_property": str(props.get("DirectionPropertyName", "")),
-                "update_function": str(props.get("UpdateFunctionName", "")),
-                "finished_function": str(props.get("FinishedFunctionName", "")),
-                "tracks": tracks,
-            })
+                    keys.append(
+                        {
+                            "t": float(k.get("Time", 0.0)),
+                            "v": float(k.get("Value", 0.0)),
+                            "interp": str(k.get("InterpMode", "")),
+                        }
+                    )
+                tracks.append(
+                    {
+                        "property": str(tr.get("PropertyName", "")),
+                        "track_name": str(tr.get("TrackName", "")),
+                        "external_curve": bool(tr.get("bIsExternalCurve", False)),
+                        "keys": keys,
+                    }
+                )
+            out_list.append(
+                {
+                    "name": str(t_e.get("Name", "")),
+                    "length": float(props.get("TimelineLength", 0.0) or 0.0),
+                    "length_mode": str(props.get("TimelineLengthMode", "")),
+                    "variable_name": str(props.get("VariableName", "")),
+                    "direction_property": str(props.get("DirectionPropertyName", "")),
+                    "update_function": str(props.get("UpdateFunctionName", "")),
+                    "finished_function": str(props.get("FinishedFunctionName", "")),
+                    "tracks": tracks,
+                }
+            )
     return by_class
 
 
@@ -4903,6 +5062,7 @@ def write_timelines() -> None:
             "timelines": timelines,
             "tracks": tracks,
             "keys": keys,
+            "skipped_corrupt": len(SKIPPED_CORRUPT),
         },
         "by_class": dict(sorted(by_class.items())),
     }
@@ -5020,12 +5180,13 @@ def write_ability_payload() -> None:
     ge_with_modifiers = 0
     modifier_rows = 0
     for jf in (EX / "json").rglob("GA_*.json"):
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "ability-ga")
+        if exps is None:
             continue
         for e in exps:
-            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith("Default__"):
+            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith(
+                "Default__"
+            ):
                 continue
             ga_scanned += 1
             cls = str(e.get("Name", "")).replace("Default__", "", 1)
@@ -5069,21 +5230,26 @@ def write_ability_payload() -> None:
                 name = str(tt.get("TagName", "")) if isinstance(tt, dict) else ""
                 src = str(t.get("TriggerSource", ""))
                 if name or src:
-                    triggers.append({
-                        "tag": name,
-                        "source": src.replace("EGameplayAbilityTriggerSource::", ""),
-                    })
+                    triggers.append(
+                        {
+                            "tag": name,
+                            "source": src.replace(
+                                "EGameplayAbilityTriggerSource::", ""
+                            ),
+                        }
+                    )
             if triggers:
                 rec["triggers"] = triggers
             if rec:
                 ga_by_class[cls] = rec
     for jf in (EX / "json").rglob("GE_*.json"):
-        try:
-            exps = json.loads(jf.read_text())
-        except Exception:
+        exps = _load_dump(jf, "ability-ge")
+        if exps is None:
             continue
         for e in exps:
-            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith("Default__"):
+            if not isinstance(e, dict) or not str(e.get("Name", "")).startswith(
+                "Default__"
+            ):
                 continue
             ge_scanned += 1
             cls = str(e.get("Name", "")).replace("Default__", "", 1)
@@ -5172,13 +5338,33 @@ def _set_roots(out_data: Path, out_fonts: Path) -> None:
 
 
 def _run() -> None:
+    global BASIS_REPAIRED_COUNT
+    SKIPPED_CORRUPT.clear()
+    # PAR-02: recount per run (was cumulative across in-process reuse).
+    BASIS_REPAIRED_COUNT = 0
+    _GLB_SKIPPED_ACCESSORS[0] = 0
     extract_datatables()
     extract_levels()
     write_scene_variants()
-    write_device_manifest()
     write_timelines()
     write_ability_payload()
     copy_fonts()
+    # Sprint Wave-3 W1 (audit 01) / PAR-01: fail closed on any corrupt
+    # dump recorded by a scan. RESIDUAL: output files were already written
+    # (per-file os.replace in extract_levels, and the fatal_skips raise in
+    # extract_levels fires after payload writes too), so on the non-check
+    # path a corrupt dump still leaves partially-written output on disk —
+    # but the run exits non-zero and can never report success with a
+    # silently shrunk tree. Moving the raise before any write would need a
+    # pre-scan of every dump the extractors read; deliberately not done
+    # here (invasive/risky). --check no longer loses the drift compare to
+    # this raise (see main()).
+    if SKIPPED_CORRUPT:
+        listing = "; ".join(SKIPPED_CORRUPT[:20])
+        raise SystemExit(
+            f"parse_tables: REFUSING to succeed with {len(SKIPPED_CORRUPT)} "
+            f"corrupt dump(s): {listing}"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -5220,15 +5406,27 @@ def main(argv: list[str] | None = None) -> int:
             ):
                 tmp_data, tmp_fonts = Path(t_data), Path(t_fonts)
                 _set_roots(tmp_data, tmp_fonts)
-                _run()
-                rc = producer_cli.check_tree(
+                # PAR-01: corrupt dumps must not block the drift compare —
+                # run check_tree first, then surface the corrupt error.
+                corrupt_exc = None
+                try:
+                    _run()
+                except SystemExit as exc:
+                    # Only the corrupt-dump fail-closed raise (string
+                    # message) is deferred; any other SystemExit propagates.
+                    if not isinstance(exc.code, str):
+                        raise
+                    corrupt_exc = exc
+                rc_data = producer_cli.check_tree(
                     tmp_data, args.out_dir, "parse_tables[data]"
                 )
-                if rc != 0:
-                    return rc
-                return producer_cli.check_tree(
+                rc_fonts = producer_cli.check_tree(
                     tmp_fonts, args.fonts_dir, "parse_tables[fonts]"
                 )
+                if corrupt_exc is not None:
+                    print(corrupt_exc, file=sys.stderr)
+                    return 1
+                return 1 if (rc_data or rc_fonts) else 0
         _set_roots(args.out_dir, args.fonts_dir)
         _run()
         return 0

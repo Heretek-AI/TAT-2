@@ -8,6 +8,11 @@ Covers:
 * Phantom parent emissive: a child MIC that authors no emissive does not
   inherit the parent master's T_FloorLamp_Glow emissive texture.
 * Synthetic fixture: generic child-with-no-emissive case.
+* C2-01-001/002 (Cycle-2 Phase C): `reference-ranked` is in the counted
+  guess pool with cap 0 pinned to the 2026-12-09 census (1629 materials;
+  reference-ranked=0), enforced pre-write. A fixture whose only albedo
+  signal is a long-form-suffixed texture in ReferencedTextures ranks as
+  reference-ranked and must refuse to write.
 """
 
 from __future__ import annotations
@@ -15,7 +20,9 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +44,7 @@ def check(condition: bool, name: str, detail: str = "") -> None:
 
 
 def load_producer():
+    sys.path.insert(0, str(ROOT / "tools"))
     spec = importlib.util.spec_from_file_location("parse_materials_test", PRODUCER)
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -49,8 +57,40 @@ def main() -> int:
 
     # ---- real extracted data: RMA alias ----
     real_gen = ROOT / "game" / "data" / "generated"
+    # C2-01-045: missing generated data is a FAILURE, never a skip.
+    check(
+        (real_gen / "materials.json").is_file(),
+        "generated materials.json present (missing data is a failure)",
+        str(real_gen / "materials.json"),
+    )
     if (real_gen / "materials.json").is_file():
         data = json.loads((real_gen / "materials.json").read_text())
+        # C2-01-001/047: albedo_source census pinned to the 2026-12-09
+        # census measured on this checkout (1629 materials). reference-
+        # ranked is latent (0) today; any growth fails here at test time
+        # and in the producer cap gate at regen time.
+        counts = Counter(v.get("albedo_source", "none") for v in data.values())
+        expected_census = {
+            "authored": 779,
+            "fallback-ranked": 241,
+            "fallback-stem-direct": 27,
+            "stream-ranked": 289,
+            "stream-single": 26,
+            "instance-diffuse": 10,
+            "companion-diffuse": 5,
+            "reference-ranked": 0,
+            "none": 252,
+        }
+        check(
+            dict(counts) == {k: v for k, v in expected_census.items() if v},
+            "albedo_source census pinned (2026-12-09, 1629)",
+            str(dict(sorted(counts.items()))),
+        )
+        check(
+            counts.get("reference-ranked", 0) == 0,
+            "reference-ranked census is 0 (cap 0)",
+            str(counts.get("reference-ranked", 0)),
+        )
         for mat in ("MI_TeleScope_Inst", "MI_DresserTable_Inst"):
             key = None
             for k in data:
@@ -61,7 +101,9 @@ def main() -> int:
             texs = data[key].get("texs", {})
             orm = texs.get("orm", "")
             check(
-                orm.endswith("T_" + mat.replace("MI_", "").replace("_Inst", "") + "_RMA.png")
+                orm.endswith(
+                    "T_" + mat.replace("MI_", "").replace("_Inst", "") + "_RMA.png"
+                )
                 or orm.endswith("_RMA.png"),
                 f"{mat} orm binds RMA",
                 orm,
@@ -98,8 +140,15 @@ def main() -> int:
             "Properties": {
                 "TextureParameterValues": [
                     {
-                        "ParameterInfo": {"Name": "Emissive", "Association": "GlobalParameter", "Index": -1},
-                        "ParameterValue": {"ObjectName": "Texture2D'T_Parent_E'", "ObjectPath": "/Game/Test/T_Parent_E.0"},
+                        "ParameterInfo": {
+                            "Name": "Emissive",
+                            "Association": "GlobalParameter",
+                            "Index": -1,
+                        },
+                        "ParameterValue": {
+                            "ObjectName": "Texture2D'T_Parent_E'",
+                            "ObjectPath": "/Game/Test/T_Parent_E.0",
+                        },
                     }
                 ]
             },
@@ -110,15 +159,32 @@ def main() -> int:
             "Name": "MI_ChildNoEmissive",
             "Package": "/Game/Test/MI_ChildNoEmissive",
             "Properties": {
-                "Parent": {"ObjectName": "Material'M_ParentMaster'", "ObjectPath": "/Game/Test/M_ParentMaster.0"},
+                "Parent": {
+                    "ObjectName": "Material'M_ParentMaster'",
+                    "ObjectPath": "/Game/Test/M_ParentMaster.0",
+                },
                 "TextureParameterValues": [
                     {
-                        "ParameterInfo": {"Name": "Albedo", "Association": "GlobalParameter", "Index": -1},
-                        "ParameterValue": {"ObjectName": "Texture2D'T_Child_A'", "ObjectPath": "/Game/Test/T_Child_A.0"},
+                        "ParameterInfo": {
+                            "Name": "Albedo",
+                            "Association": "GlobalParameter",
+                            "Index": -1,
+                        },
+                        "ParameterValue": {
+                            "ObjectName": "Texture2D'T_Child_A'",
+                            "ObjectPath": "/Game/Test/T_Child_A.0",
+                        },
                     },
                     {
-                        "ParameterInfo": {"Name": "RMA", "Association": "GlobalParameter", "Index": -1},
-                        "ParameterValue": {"ObjectName": "Texture2D'T_Child_RMA'", "ObjectPath": "/Game/Test/T_Child_RMA.0"},
+                        "ParameterInfo": {
+                            "Name": "RMA",
+                            "Association": "GlobalParameter",
+                            "Index": -1,
+                        },
+                        "ParameterValue": {
+                            "ObjectName": "Texture2D'T_Child_RMA'",
+                            "ObjectPath": "/Game/Test/T_Child_RMA.0",
+                        },
                     },
                 ],
             },
@@ -138,10 +204,22 @@ def main() -> int:
         check(child_key in out, "synthetic child present")
         check(parent_key in out, "synthetic parent present")
         child_texs = out[child_key].get("texs", {})
-        check("emissive" not in child_texs, "synthetic child no inherited emissive", str(child_texs))
-        check(child_texs.get("orm", "").endswith("T_Child_RMA.png"), "synthetic child orm binds RMA", child_texs.get("orm", ""))
+        check(
+            "emissive" not in child_texs,
+            "synthetic child no inherited emissive",
+            str(child_texs),
+        )
+        check(
+            child_texs.get("orm", "").endswith("T_Child_RMA.png"),
+            "synthetic child orm binds RMA",
+            child_texs.get("orm", ""),
+        )
         parent_texs = out[parent_key].get("texs", {})
-        check("emissive" in parent_texs, "synthetic parent keeps emissive", str(parent_texs))
+        check(
+            "emissive" in parent_texs,
+            "synthetic parent keeps emissive",
+            str(parent_texs),
+        )
 
         # child that authors emissive keeps it
         child2 = {
@@ -149,15 +227,32 @@ def main() -> int:
             "Name": "MI_ChildWithEmissive",
             "Package": "/Game/Test/MI_ChildWithEmissive",
             "Properties": {
-                "Parent": {"ObjectName": "Material'M_ParentMaster'", "ObjectPath": "/Game/Test/M_ParentMaster.0"},
+                "Parent": {
+                    "ObjectName": "Material'M_ParentMaster'",
+                    "ObjectPath": "/Game/Test/M_ParentMaster.0",
+                },
                 "TextureParameterValues": [
                     {
-                        "ParameterInfo": {"Name": "Albedo", "Association": "GlobalParameter", "Index": -1},
-                        "ParameterValue": {"ObjectName": "Texture2D'T_Child_A'", "ObjectPath": "/Game/Test/T_Child_A.0"},
+                        "ParameterInfo": {
+                            "Name": "Albedo",
+                            "Association": "GlobalParameter",
+                            "Index": -1,
+                        },
+                        "ParameterValue": {
+                            "ObjectName": "Texture2D'T_Child_A'",
+                            "ObjectPath": "/Game/Test/T_Child_A.0",
+                        },
                     },
                     {
-                        "ParameterInfo": {"Name": "Emissive", "Association": "GlobalParameter", "Index": -1},
-                        "ParameterValue": {"ObjectName": "Texture2D'T_Parent_E'", "ObjectPath": "/Game/Test/T_Parent_E.0"},
+                        "ParameterInfo": {
+                            "Name": "Emissive",
+                            "Association": "GlobalParameter",
+                            "Index": -1,
+                        },
+                        "ParameterValue": {
+                            "ObjectName": "Texture2D'T_Parent_E'",
+                            "ObjectPath": "/Game/Test/T_Parent_E.0",
+                        },
                     },
                 ],
             },
@@ -168,7 +263,11 @@ def main() -> int:
         mod._run(gen_dir2)
         out2 = json.loads((gen_dir2 / "materials.json").read_text())
         c2_texs = out2["/Game/Test/MI_ChildWithEmissive"].get("texs", {})
-        check("emissive" in c2_texs, "synthetic child with emissive keeps emissive", str(c2_texs))
+        check(
+            "emissive" in c2_texs,
+            "synthetic child with emissive keeps emissive",
+            str(c2_texs),
+        )
 
         # Reviewer case: parent authors BOTH an emissive texture and a non-zero
         # emissive colour vector; child overrides neither. The inherited
@@ -181,13 +280,24 @@ def main() -> int:
             "Properties": {
                 "TextureParameterValues": [
                     {
-                        "ParameterInfo": {"Name": "Emissive", "Association": "GlobalParameter", "Index": -1},
-                        "ParameterValue": {"ObjectName": "Texture2D'T_Parent_E'", "ObjectPath": "/Game/Test/T_Parent_E.0"},
+                        "ParameterInfo": {
+                            "Name": "Emissive",
+                            "Association": "GlobalParameter",
+                            "Index": -1,
+                        },
+                        "ParameterValue": {
+                            "ObjectName": "Texture2D'T_Parent_E'",
+                            "ObjectPath": "/Game/Test/T_Parent_E.0",
+                        },
                     }
                 ],
                 "VectorParameterValues": [
                     {
-                        "ParameterInfo": {"Name": "Emissive_Color", "Association": "GlobalParameter", "Index": -1},
+                        "ParameterInfo": {
+                            "Name": "Emissive_Color",
+                            "Association": "GlobalParameter",
+                            "Index": -1,
+                        },
                         "ParameterValue": {"R": 1.0, "G": 0.5, "B": 0.2, "A": 1.0},
                     }
                 ],
@@ -198,7 +308,10 @@ def main() -> int:
             "Name": "MI_ChildInheritBoth",
             "Package": "/Game/Test/MI_ChildInheritBoth",
             "Properties": {
-                "Parent": {"ObjectName": "Material'M_ParentBoth'", "ObjectPath": "/Game/Test/M_ParentBoth.0"},
+                "Parent": {
+                    "ObjectName": "Material'M_ParentBoth'",
+                    "ObjectPath": "/Game/Test/M_ParentBoth.0",
+                },
             },
         }
         (ex_json / "M_ParentBoth.json").write_text(json.dumps([parent_both]))
@@ -208,12 +321,56 @@ def main() -> int:
         mod._run(gen_dir3)
         out3 = json.loads((gen_dir3 / "materials.json").read_text())
         cb_texs = out3["/Game/Test/MI_ChildInheritBoth"].get("texs", {})
-        check("emissive" in cb_texs, "inherited emissive texture survives when parent has colour", str(cb_texs))
+        check(
+            "emissive" in cb_texs,
+            "inherited emissive texture survives when parent has colour",
+            str(cb_texs),
+        )
         cb_vecs = out3["/Game/Test/MI_ChildInheritBoth"].get("vectors", {})
         check(
             any("emissive" in k.lower() for k in cb_vecs),
             "inherited emissive colour survives",
             str(cb_vecs),
+        )
+
+        # C2-01-001: a reference-ranked bind must fail BEFORE any write.
+        # The fixture's only albedo signal is a long-form-suffixed texture
+        # ("_color") named in ReferencedTextures: excluded from the stem-
+        # fallback pool (allow_long_form=False there) but rankable from the
+        # reference list, so it lands in the reference-ranked guess tier.
+        # Cap pinned to the 2026-12-09 census: reference-ranked=0.
+        rr_mat = {
+            "Type": "MaterialInstanceConstant",
+            "Name": "MI_RefRankedFixture",
+            "Package": "/Game/Test/MI_RefRankedFixture",
+            "Properties": {},
+            "CachedExpressionData": {
+                "ReferencedTextures": [
+                    {
+                        "ObjectName": "Texture2D'T_Fixture_Color'",
+                        "ObjectPath": "/Game/Test/T_Fixture_Color.T_Fixture_Color",
+                    }
+                ]
+            },
+        }
+        shutil.copyfile(src_png, assets / "Test" / "T_Fixture_Color.png")
+        (ex_json / "MI_RefRankedFixture.json").write_text(json.dumps([rr_mat]))
+        gen_rr = tmp / "gen_rr"
+        gen_rr.mkdir()
+        rr_exit: str | None = None
+        try:
+            mod._run(gen_rr)
+        except SystemExit as exc:  # noqa: BLE001 - asserting the fail-closed gate
+            rr_exit = str(exc)
+        check(
+            rr_exit is not None and "reference-ranked" in rr_exit,
+            "reference-ranked bind fails closed (cap 0)",
+            rr_exit or "run succeeded",
+        )
+        check(
+            not (gen_rr / "materials.json").exists(),
+            "reference-ranked failure writes no materials.json",
+            str(gen_rr / "materials.json"),
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -692,8 +692,13 @@ R5_DEVICE_TAG_COUNTS = {
     "carried-hearing": 1,
 }
 R5_MATERIAL_TAG_COUNTS = {
+    # Depth-1 closure (2026-12-09): DensityMap left `reviewed` for the
+    # documented `reclassified` section (producer classifies it into
+    # texs.opacity since W5, PAR-08 VERIFIED_EXACT; coverage regen excludes
+    # it). Reviewed set 1132 -> 1131; the exit is documented in the ledger,
+    # not silent. carried-renderer 446 -> 445.
     "parsed-instance": 651,
-    "carried-renderer": 446,
+    "carried-renderer": 445,
     "carried-gameplay": 23,
     "carried-ui": 12,
 }
@@ -751,10 +756,15 @@ def test_r5_ledger_complete() -> None:
             f"R5 {section} frozen H-H28 census is {census_count} names",
         )
         reviewed = entry["reviewed"]
-        missing = [n for n in census["names"] if n not in reviewed]
+        # Depth-1 closure: a census name may exit `reviewed` ONLY via the
+        # documented `reclassified` section (producer now classifies it).
+        reclassified = set(entry.get("reclassified", {}).keys()) - {"note"}
+        missing = [
+            n for n in census["names"] if n not in reviewed and n not in reclassified
+        ]
         check(
             not missing,
-            f"R5 {section} every census name is reviewed",
+            f"R5 {section} every census name is reviewed (or documented reclassified)",
             repr(missing[:5]),
         )
         bad_tags: list = []

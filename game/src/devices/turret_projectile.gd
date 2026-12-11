@@ -28,6 +28,13 @@ const AUTHORED_MATERIAL_UE := "/Game/Art/VFX/Materials/Objects/MI_MetalCleanA"
 ## Authored BaseColorTint of MI_MetalCleanA (materials.json), reused for the
 ## loader-less fallback so the bolt is never invented white.
 const FALLBACK_TINT := Color(0.698, 0.698, 0.698, 1.0)
+## Sprint Wave-3 W2 (audit 06 + appendix RE 7): authored lifetimes from
+## BP_Projectile_SecurityTurret CDO -- DestroySeconds 2.0 (in-flight despawn
+## timer), StuckToWallSeconds 2.0 (stuck bolt sticks, then destroys; parent
+## BP_TATProjectile PostHitNonPawn arms DoDestroy at StuckToWallSeconds).
+## The port previously freed instantly on any hit. Life span stays 30.0.
+const DESTROY_SECONDS: float = 2.0
+const STUCK_TO_WALL_SECONDS: float = 2.0
 
 var speed_m_s: float = 40.0
 var damage_amount: float = 10.0
@@ -40,6 +47,8 @@ var material_source: String = ""
 
 var _ttl: float = 30.0
 var _done: bool = false
+var _stuck: bool = false
+var _stuck_ttl: float = 0.0
 var _built: bool = false
 
 
@@ -246,6 +255,13 @@ func _apply_electric_upgrade() -> void:
 func _physics_process(delta: float) -> void:
 	if _done:
 		return
+	if _stuck:
+		# Authored stuck-bolt persistence (StuckToWallSeconds 2.0): the bolt
+		# stays in the wall, then destroys. No motion, no re-impact.
+		_stuck_ttl -= delta
+		if _stuck_ttl <= 0.0:
+			queue_free()
+		return
 	_ttl -= delta
 	if _ttl <= 0.0:
 		queue_free()
@@ -290,14 +306,24 @@ func _impact(body: Node) -> bool:
 		body.call("take_knockout", damage_amount)
 	elif body.has_method("apply_damage"):
 		body.call("apply_damage", damage_amount)
-	_done = true
+	# Sprint Wave-3 W2 (audit 06 + appendix RE 7): authored lifetimes.
+	# Pawn hit (consumed a hit above): DestroySeconds 2.0 in-flight despawn
+	# -- the bolt lingers briefly on the victim, then destroys. World/static
+	# hit (no pawn consumer): StuckToWallSeconds 2.0 stuck persistence.
+	var _is_pawn_hit: bool = body.has_method("take_damage") or body.has_method("take_knockout") or body.has_method("apply_damage")
+	if _is_pawn_hit:
+		_stuck = true
+		_stuck_ttl = DESTROY_SECONDS
+	else:
+		_stuck = true
+		_stuck_ttl = STUCK_TO_WALL_SECONDS
+	_done = false
 	# Lane C1 (#337, KF052): cyan electric impact flash on a projectile KO.
 	var impact_host: Node = get_parent()
 	if impact_host != null and is_inside_tree():
 		var VfxRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
 		if VfxRef != null and VfxRef.has_method("spawn_electric_impact"):
 			VfxRef.call("spawn_electric_impact", impact_host, global_position)
-	queue_free()
 	return true
 
 

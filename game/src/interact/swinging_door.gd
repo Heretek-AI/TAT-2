@@ -22,17 +22,35 @@ extends Node3D
 
 signal lockpick_updated(active: bool, progress: float, lock_level: int)
 
-const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
+const LockableDoorScript := preload("res://src/interact/lockpick_table.gd") # W4: statics extracted; door class deleted
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
 const ReactionRoles := preload("res://src/ai/reaction_roles.gd")
-
+## Sprint Wave-3 W2 (audit 07 + appendix_native_door): AUTHORED-EXACT.
+## ATATSwingingDoor native defaults (constructor immediates, Tier-2 RE):
+## _closedAngle 0.0, _openFrontAngle -90.0, _openBackAngle +90.0,
+## _swingDuration 0.4 s (exact 0x3ecccccd), broken multiplier 2.0.
+## Fields are CPF_Edit only (not Blueprint-visible) -- which is why cooked
+## assets lack them. The port's 90 deg / 0.4 s is authored-exact; relabelled,
+## no numeric change. (Dormant lockable_door 88 deg/0.35 s is refuted --
+## deleted in Wave 4 purge.)
 ## Half-turn swing target in radians (90 degrees about pivot-local +Y).
 const OPEN_YAW_RAD: float = PI * 0.5
 ## Swing duration in seconds (matches the authored door feel).
 const SWING_SEC: float = 0.4
 ## Past this pivot yaw the open leaf must not block the doorway.
-const OPEN_DISABLE_DEG: float = 70.0
+## Sprint Wave-2 (07-08 leg): single source is lockpick_table.gd:29; the
+## nav_runtime.gd duplicate is another lane's to single-source (flagged).
+const OPEN_DISABLE_DEG: float = LockableDoorScript.OPEN_DISABLE_DEG
+## Sprint Wave-2 (07-09): authored `_brokenSwingSpeedMultiplier` 2.0
+## (TAT.hpp:6217; header above) scales swing progress when broken.
+const BROKEN_SWING_MULTIPLIER: float = 2.0
+## Sprint Wave-2 (07-03): authored `EDoorOpenDirection` values
+## (TAT_enums.hpp:28-34), stored as int in `_allowed_open_dir`.
+const OPEN_DIR_NONE: int = 0
+const OPEN_DIR_BACK_ONLY: int = 1
+const OPEN_DIR_FRONT_ONLY: int = 2
+const OPEN_DIR_BOTH: int = 3
 ## W7H: authored AI.Stim.Hearing.OpeningCreak MaxRange (5 m, hearing.json). A
 ## swing is the noise; the base value is only the mirror for the legacy path,
 ## the authored row supplies the radius the guard actually gets.
@@ -51,7 +69,6 @@ const OPENING_CREAK_M: float = 5.0
 ## Named and branched on so an absent flag is DELIBERATELY the authored default
 ## rather than an `else` accident. Do not flip this to `false`: see §7.1.
 const AUTHORED_CAN_BE_LOCKPICKED_DEFAULT: bool = true
-
 ## Authored SawIncorrectObject sender identity (`DT_ReactionEvents` row
 ## `SawIncorrectObject`, verified against
 ## `extracted/json/AI/Data/DT_ReactionEvents.json`): the wrong-object event
@@ -70,29 +87,69 @@ var door_entry: Dictionary = {}
 var level_loader: Node = null
 var pivot: Node3D = null
 var is_open: bool = false
+## Sprint Wave-2 (07-09): broken state scales swing speed by
+## BROKEN_SWING_MULTIPLIER. Callerless until the breakable lane wires it
+## (set_broken below; flagged in the Wave-2 report).
+var is_broken: bool = false
+
 @export var locked: bool = false
 @export var lock_level: int = 0
+
 ## B1 #334: key lock state, tracked separately from `locked` (suite 101/114:
-## an unpickable `can_lockpick == false` record must leave `locked == false`).
-## `key_locked` is true only for the unpickable + KeyTag case (key-only doors
-## and vault doors); pickable `locked` doors are unaffected.
+## an unpickable `can_lockpick == false` record WITH a KeyTag must leave
+## `locked == false`). Sprint Wave-2 (07-11): the no-KeyTag unpickable case
+## now fails closed (`locked == true` AND `key_locked == true`, mirroring
+## loot_container) — 0 such records in the live census.
+## `key_locked` is true for the unpickable + KeyTag case (key-only doors and
+## vault doors) and the fail-closed no-opener case; pickable `locked` doors
+## are unaffected.
 var key_locked: bool = false
 var key_tag: String = ""
+## 07-16 (Depth-1 final-fix #2): authored KeyItemInfo class captured in
+## configure (producer emits `key_item_info`, parse_tables.py
+## _authored_lock_fields; level_loader MARKER_LOCK_KEYS carries it).
+## Display-name fallback only -- match decisions stay on key_tag.
+var key_item_info: String = ""
+## 07-16: authored IncorrectKeyTags (vault doors; wrong-vault feedback).
+var incorrect_key_tags: Array[String] = []
 ## Authored `_lockConfig` band from the record (0 = the record authors none).
 ## S21's porch doors author `MinLockLevel 2 / MaxLockLevel 3`
 ## (`Building_Guildhall_POI` BP_Manor_Porch_Door_8x8_C_0/1 `_lockConfig`).
 var authored_min_lock_level: int = 0
 var authored_max_lock_level: int = 0
+## Sprint Wave-2 (07-02): sign of the next opening swing (+1 = back angle
+## +90 deg, -1 = front angle -90 deg; TAT.hpp:6213-6214). Legacy default +1.
+var _open_sign: float = 1.0
+## Sprint Wave-2 (07-03): authored EDoorOpenDirection (OPEN_DIR_* above;
+## default Both until the producer emits the key — see
+## _resolve_allowed_open_dir).
+var _allowed_open_dir: int = OPEN_DIR_BOTH
+## Sprint Wave-2 (07-11/12/15/17): authored lock facts captured
+## unconditionally in configure (not only inside the locked branch).
+var _authored_can_pick: bool = true
+var _window_class: bool = false
 var lockpick_progress: float = 0.0
 var is_lockpicking: bool = false
-
 var _valid: bool = false
+## Sprint Wave-2 (07-07): last bind failure on this door ("" = none) and
+## the process-wide count of failed binds. Failures are loud (push_error),
+## never silent early returns; mission_controller consumes is_bind_valid().
+var bind_error: String = ""
+
+static var bind_failure_count: int = 0
+
+var _ready_done: bool = false
+var _leaves_built: int = 0
+var _leaves_authored: int = 0
+var _leaves_unresolved: int = 0
+var _bind_refuse_noted: bool = false
 var _tweening: bool = false
 var _tween: Tween = null
 var _lockpick_actor: Node = null
 ## Leaf movers toggled by open angle (frame/jamb stay static level bodies).
 var _leaf_bodies: Array = []
 var _leaf_disabled: bool = false
+
 ## W9-P2 B2: authored locks this port deliberately does not apply, counted per
 ## reason+class (printed once per class). Reasons: `unpickable` (explicit
 ## `CanBeLockpicked == false`; the port has no key inventory) and `window` (no
@@ -136,10 +193,25 @@ static func key_only_exclusions() -> Dictionary:
 
 func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 	locked = p_locked
+	if p_locked:
+		# Sprint Wave-2 (07-17): a pick-lock supersedes any key lock (the
+		# fail-closed path in configure re-asserts key_locked afterwards).
+		key_locked = false
 	# Wave2 Lane E D8: an authored level-0 lock stays level 0.
-	lock_level = clampi(p_lock_level, 0, LockableDoorScript.table_max_lock_level()) if p_locked else 0
+	lock_level = clampi(
+		p_lock_level,
+		0,
+		LockableDoorScript.table_max_lock_level(),
+	) if p_locked else 0
 	lockpick_progress = 0.0
 	is_lockpicking = false
+
+
+## Sprint Wave-2 (07-09): broken-state setter. Callerless until the
+## breakable lane wires damage -> broken (flagged in the Wave-2 report);
+## _begin_swing already scales duration by BROKEN_SWING_MULTIPLIER.
+func set_broken(v: bool) -> void:
+	is_broken = v
 
 
 func get_minigame_variation() -> Dictionary:
@@ -180,12 +252,16 @@ func configure(entry: Dictionary, loader: Node) -> void:
 	# locked doors that carry a key, and this actor binds no KeyItemInfo, so
 	# key-only would be unopenable (re-1-locks.md §4.1, §7.1).
 	# Unpickable doors (explicit `CanBeLockpicked == false`: the 3
-	# BP_VaultDoor_Sliding_C and the Res/FTUE apartment doorway) are excluded —
-	# the port has no key inventory and such a lock would soft-lock the route.
-	# Window actors are excluded too: the swinging-door prepass also resolves
-	# pivots on window Blueprints (8 of the 8 authored-locked windows are in
-	# OldManor_Geo swinging_doors records), and the port has no window
-	# interaction, so an authored window lock would be dead state.
+	# BP_VaultDoor_Sliding_C and the Res/FTUE apartment doorway) with a KeyTag
+	# are key-locked. Sprint Wave-2 (07-11): unpickable WITHOUT a KeyTag now
+	# fails closed (push_error + locked + key-locked, mirroring
+	# loot_container) instead of staying fully open; live census has 0 such
+	# records, so the path is dormant on shipped data.
+	# Window actors are non-swingable too (Sprint Wave-2, 07-15): the
+	# swinging-door prepass also resolves pivots on window Blueprints
+	# (104 of 287 generated records across Guildhall/OldManor/FTUE), and the
+	# port has no window interaction, so an authored window lock/swing would
+	# be dead state. Leaves still build for collision.
 	# `scene_locked` (SceneVariant Locks.Doors) is supplied by mission_controller
 	# and is a separate branch; it does not come through this dict.
 	# The authored lock band travels with every record, locked or not: a
@@ -198,29 +274,76 @@ func configure(entry: Dictionary, loader: Node) -> void:
 	var auth_min: int = int(auth_min_v) if (auth_min_v is int or auth_min_v is float) else 0
 	authored_max_lock_level = clampi(auth_max, 0, LockableDoorScript.table_max_lock_level())
 	authored_min_lock_level = clampi(auth_min, 0, authored_max_lock_level)
+	# Sprint Wave-2 (07-11/12/15/17): capture the authored lock facts
+	# UNCONDITIONALLY — key_tag used to be read only inside the locked
+	# branch, so an authored-unlocked KeyTag door relocked as a pick-lock.
+	# Resolved exactly like the old locked-branch logic: an explicit bool
+	# is literal, anything else is AUTHORED_CAN_BE_LOCKPICKED_DEFAULT.
+	var cls_name: String = str(entry.get("class", ""))
+	_window_class = cls_name.to_lower().find("window") >= 0
+	if _window_class:
+		# CR457 Minor: collision-only windows never enter interaction
+		# selection (covers fixtures bound after _ready already joined).
+		remove_from_group("interactables")
+		_note_lock_exclusion("window-swing", cls_name)
+	key_tag = str(entry.get("key_tag", ""))
+	# 07-16 consumer capture (Depth-1 final-fix #2): producer now emits
+	# key_item_info + incorrect_key_tags/message (parse_tables.py
+	# _authored_lock_fields, census 81/6 actors); the loader merge
+	# (MARKER_LOCK_KEYS, level_loader.gd) and mission spawner pass the
+	# record verbatim. Previously KeyItemInfo-blind (07-13 Apartment
+	# door unopenable without the authored class).
+	key_item_info = str(entry.get("key_item_info", ""))
+	incorrect_key_tags.clear()
+	var _ikt_v: Variant = entry.get("incorrect_key_tags", null)
+	if _ikt_v is Array:
+		for _t: Variant in (_ikt_v as Array):
+			if str(_t) != "":
+				incorrect_key_tags.append(str(_t))
+	_authored_can_pick = AUTHORED_CAN_BE_LOCKPICKED_DEFAULT
+	var can_pick_v: Variant = entry.get("can_lockpick", null)
+	if can_pick_v is bool:
+		_authored_can_pick = bool(can_pick_v)
+	_allowed_open_dir = _resolve_allowed_open_dir(entry)
 	if entry.get("locked") == true:
-		var cls_name: String = str(entry.get("class", ""))
-		var can_pick: bool = AUTHORED_CAN_BE_LOCKPICKED_DEFAULT
-		var can_pick_v: Variant = entry.get("can_lockpick", null)
-		if can_pick_v is bool:
-			can_pick = bool(can_pick_v)
-		# B1 #334: the key-only shape (explicit CanBeLockpicked == false with a
-		# KeyTag) is key-locked, not pick-locked: locked stays false (suite
-		# 101/114) and GameState.has_stolen_key() gates the swing.
-		key_tag = str(entry.get("key_tag", ""))
 		key_locked = false
-		if cls_name.to_lower().find("window") >= 0:
+		# Sprint Wave-3 W2 (audit 07 P1 #5): cap is a CEILING, not the
+		# level. No per-instance level exists in the dumps; level = 1
+		# clamped into [authored_min, authored_max] when authored.
+		var cap_lvl: int = int(entry.get("max_lock_level", authored_max_lock_level if authored_max_lock_level > 0 else 1))
+		var band_lvl: int = 1
+		if authored_min_lock_level > 0:
+			band_lvl = maxi(band_lvl, authored_min_lock_level)
+		band_lvl = mini(band_lvl, cap_lvl if cap_lvl > 0 else band_lvl)
+		var band_lvl_clamped: int = clampi(band_lvl, 1, LockableDoorScript.table_max_lock_level())
+		if _window_class:
+			# Locked windows stay unapplied (no window interaction in the
+			# port); counted under "window" here, "window-swing" above.
 			_note_lock_exclusion("window", cls_name)
-		elif not can_pick:
+		elif not _authored_can_pick:
 			_note_lock_exclusion("unpickable", cls_name)
-			if key_tag != "":
+			if key_tag == "":
+				# Sprint Wave-2 (07-11): fail closed, mirroring
+				# loot_container.gd unpickable handling. set_locked(true)
+				# clears key_locked (pick-lock supersedes), so re-assert
+				# key_locked after the call.
+				push_error("[swinging_door] unpickable door '%s' has no authored KeyTag opener; failing closed (locked, key-locked)" % cls_name)
+				set_locked(true, band_lvl_clamped)
+				key_locked = true
+			else:
+				# B1 #334: the key-only shape (explicit CanBeLockpicked ==
+				# false with a KeyTag) is key-locked, not pick-locked:
+				# locked stays false (suite 101/114) and
+				# GameState.has_matching_key() gates the swing.
 				key_locked = true
 		else:
-			var cap_lvl: int = int(entry.get("max_lock_level", 1))
-			set_locked(true, clampi(cap_lvl, 1, LockableDoorScript.table_max_lock_level()))
+			set_locked(true, band_lvl_clamped)
 	var pos_arr: Array = entry.get("pos", [])
 	var basis_arr: Array = entry.get("basis", [])
 	if pos_arr.size() < 3 or basis_arr.size() < 9:
+		# Sprint Wave-2 (07-07): was a silent return leaving a phantom
+		# interactable that mission_controller still grouped/counted.
+		_fail_bind("[swinging_door] bind failed for '%s' (%s): short pos/basis (pos=%d basis=%d)" % [cls_name, str(entry.get("name", entry.get("actor", "?"))), pos_arr.size(), basis_arr.size()])
 		return
 	var b := Basis(
 		Vector3(float(basis_arr[0]), float(basis_arr[3]), float(basis_arr[6])),
@@ -228,6 +351,7 @@ func configure(entry: Dictionary, loader: Node) -> void:
 		Vector3(float(basis_arr[2]), float(basis_arr[5]), float(basis_arr[8]))
 	).orthonormalized()
 	if absf(b.determinant()) < 0.0001:
+		_fail_bind("[swinging_door] bind failed for '%s' (%s): |det(basis)| < 1e-4" % [cls_name, str(entry.get("name", entry.get("actor", "?")))])
 		return
 	transform = Transform3D(
 		b, Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
@@ -235,22 +359,112 @@ func configure(entry: Dictionary, loader: Node) -> void:
 	_valid = true
 
 
+## Sprint Wave-2 (07-07): one loud bind failure — record, count, push_error.
+## Bind failures used to be silent early returns that left a phantom
+## interactable grouped/counted by mission_controller.
+func _fail_bind(msg: String) -> void:
+	bind_error = msg
+	bind_failure_count += 1
+	push_error(msg)
+
+
+## Sprint Wave-2 (07-07): true when this door actually bound (valid pivot
+## transform and, once _ready ran, at least one built leaf). Headless
+## fixtures that never enter the tree keep today's behaviour (validity =
+## _valid alone). Consumed by mission_controller grouping/counting
+## (Lead03's _spawn_swinging_doors seam); exposed here for that seam.
+func is_bind_valid() -> bool:
+	if not _valid:
+		return false
+	if _ready_done:
+		return _leaves_built > 0
+	return true
+
+
+## Sprint Wave-2 (07-03): authored `EDoorOpenDirection` (TAT_enums.hpp:28-34:
+## None=0, OpenBackOnly=1, OpenFrontOnly=2, Both=3), read from the record's
+## direction key if the producer emits one. No record carries such a key
+## today (0/287 in the Wave-2 census; producer emission is tools-owned,
+## parse_tables.py _authored_lock_fields) -> Both, i.e. ungated.
+func _resolve_allowed_open_dir(entry: Dictionary) -> int:
+	for dir_key: String in ["allowed_open_direction", "allowed_direction", "door_open_direction"]:
+		if not entry.has(dir_key):
+			continue
+		var v: Variant = entry[dir_key]
+		if v is int or v is float:
+			return clampi(int(v), OPEN_DIR_NONE, OPEN_DIR_BOTH)
+		var s: String = str(v).strip_edges().to_lower()
+		if s == "both":
+			return OPEN_DIR_BOTH
+		if s == "none":
+			return OPEN_DIR_NONE
+		if s == "frontonly" or s == "openfrontonly" or s == "front" or s == "openfront":
+			return OPEN_DIR_FRONT_ONLY
+		if s == "backonly" or s == "openbackonly" or s == "back" or s == "openback":
+			return OPEN_DIR_BACK_ONLY
+		# Unknown spelling: default Both (labelled) rather than guess a gate.
+		return OPEN_DIR_BOTH
+	return OPEN_DIR_BOTH
+
+
 func _ready() -> void:
 	if not _valid:
+		_ready_done = true
 		return
-	add_to_group("interactables")
-	add_to_group("swinging_doors")
+	# CR457 Minor: window-class pivots are collision-only here (104/287
+	# generated records) and must stay out of interaction selection.
+	if not _window_class:
+		add_to_group("interactables")
+	# SD-02 (C2-07-02) DEFERRED Cycle2 Phase C: 141 SecondPivot records
+	# pair with Pivot records by actor, but the secondary swing sign
+	# (angle+/-offset) is unresolved pending Ghidra G-A1; coupling the
+	# pivots now would guess. Pairing belongs in the spawner + swing path.
 	pivot = Node3D.new()
 	pivot.name = "DoorPivot"
 	add_child(pivot)
 	for leaf_var in door_entry.get("leaves", []):
 		if leaf_var is Dictionary:
+			_leaves_authored += 1
 			_build_leaf(leaf_var as Dictionary)
+	if _leaves_unresolved > 0:
+		# Sprint Wave-2 (07-07): one loud note per door (per-leaf detail is
+		# recorded in bind_error by _note_leaf_unresolved).
+		bind_failure_count += 1
+		if bind_error == "":
+			bind_error = "[swinging_door] %d of %d authored leaves unresolved for '%s'" % [
+				_leaves_unresolved,
+				_leaves_authored,
+				str(door_entry.get("class", "")),
+			]
+		push_error(bind_error)
+	_ready_done = true
+	# Wave-3 integration (Lead03 seam, 07-07): only-bind-valid nav grouping.
+	# A door with unresolved leaves must not register as a nav blocker /
+	# hearing occluder (nav_runtime.gd / hearing_occlusion.gd read this
+	# group); mission_controller's pre-ready add_to_group keys off the same
+	# is_bind_valid() predicate.
+	if is_bind_valid():
+		add_to_group("swinging_doors")
+
+
+## Sprint Wave-2 (07-07): count one mesh-unresolvable leaf and keep the
+## first cause in bind_error (_ready pushes one loud note per door).
+func _note_leaf_unresolved(ue_mesh: String) -> void:
+	_leaves_unresolved += 1
+	if bind_error == "":
+		bind_error = "[swinging_door] leaf mesh unresolved ('%s') for '%s'" % [
+			ue_mesh,
+			str(door_entry.get("class", "")),
+		]
 
 
 func _leaf_transform(leaf: Dictionary) -> Transform3D:
 	var p: Array = leaf.get("rel_pos", [0.0, 0.0, 0.0])
 	var b: Array = leaf.get("rel_basis", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+	if b.size() < 9 or p.size() < 3:
+		# Sprint Wave-2 (07-07): was unguarded b[0..8] indexing.
+		_fail_bind("[swinging_door] leaf transform too short for '%s' (basis=%d pos=%d); identity fallback" % [str(door_entry.get("class", "")), b.size(), p.size()])
+		return Transform3D(Basis.IDENTITY, Vector3.ZERO)
 	var basis := Basis(
 		Vector3(float(b[0]), float(b[3]), float(b[6])),
 		Vector3(float(b[1]), float(b[4]), float(b[7])),
@@ -260,7 +474,7 @@ func _leaf_transform(leaf: Dictionary) -> Transform3D:
 		basis = Basis.IDENTITY
 	return Transform3D(
 		basis,
-		Vector3(float(p[0]), float(p[1]), float(p[2])) if p.size() >= 3 else Vector3.ZERO
+		Vector3(float(p[0]), float(p[1]), float(p[2]))
 	)
 
 
@@ -269,20 +483,35 @@ func _leaf_transform(leaf: Dictionary) -> Transform3D:
 ## (fail closed, never a placeholder box).
 func _build_leaf(leaf: Dictionary) -> void:
 	if level_loader == null or pivot == null:
+		_note_leaf_unresolved("")
 		return
 	var ue_mesh := str(leaf.get("mesh", ""))
 	if ue_mesh == "" or not level_loader.has_method("_get_mesh_and_shape"):
+		_note_leaf_unresolved(ue_mesh)
 		return
 	var info: Dictionary = level_loader.call("_get_mesh_and_shape", ue_mesh)
 	var mesh: Mesh = info.get("mesh") as Mesh
 	if mesh == null:
+		_note_leaf_unresolved(ue_mesh)
 		return
 	var ltr := _leaf_transform(leaf)
-	var sc_arr: Variant = leaf.get("rel_scale", null)
+	# C2-07-01 (SD-01, Cycle2 Phase C): consume the producer's Godot-space
+	# `rel_scale_v` (parse_tables.py:2811 ue_mat4_to_godot_trs column
+	# magnitudes [|X_UE|,|Z_UE|,|Y_UE|]; sign/rotation live in rel_basis).
+	# The raw UE `rel_scale` is never consumed: it is UE-ordered (and dict
+	# form on the 4 shipped 1.25x leaves), so the old Array+absf() path
+	# dropped those leaves to identity and Y<->Z-permuted arrays. No absf():
+	# rel_scale_v is magnitudes by construction; junk negatives floor at
+	# 0.01. Absent rel_scale_v -> identity (fail-closed).
 	var leaf_scale: Vector3 = Vector3.ONE
-	if sc_arr is Array and (sc_arr as Array).size() >= 3:
-		var sa: Array = sc_arr as Array
-		leaf_scale = Vector3(maxf(absf(float(sa[0])), 0.01), maxf(absf(float(sa[1])), 0.01), maxf(absf(float(sa[2])), 0.01))
+	var sc_v: Variant = leaf.get("rel_scale_v", null)
+	if sc_v is Array and (sc_v as Array).size() >= 3:
+		var sa: Array = sc_v as Array
+		leaf_scale = Vector3(
+			maxf(float(sa[0]), 0.01),
+			maxf(float(sa[1]), 0.01),
+			maxf(float(sa[2]), 0.01),
+		)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.transform = Transform3D(ltr.basis.scaled(leaf_scale), ltr.origin)
@@ -332,6 +561,7 @@ func _build_leaf(leaf: Dictionary) -> void:
 	body.add_child(cs)
 	pivot.add_child(body)
 	_leaf_bodies.append(body)
+	_leaves_built += 1
 
 
 ## Current pivot yaw in degrees (0 = closed, 90 = fully open).
@@ -385,7 +615,9 @@ func _process(_delta: float) -> void:
 func check_lockpick_distance() -> bool:
 	if not is_lockpicking:
 		return false
-	if _lockpick_actor == null or not is_instance_valid(_lockpick_actor) or not (_lockpick_actor is Node3D):
+	if (_lockpick_actor == null
+			or not is_instance_valid(_lockpick_actor)
+			or not (_lockpick_actor is Node3D)):
 		return false
 	var d: float = global_position.distance_to((_lockpick_actor as Node3D).global_position)
 	if d <= LockableDoorScript.lockpick_cancel_distance_m():
@@ -411,25 +643,74 @@ func _cancel_lockpick() -> void:
 
 
 func get_interact_prompt() -> String:
+	# Sprint Wave-2 (07-15): window-class pivots never offer interaction.
+	if _window_class:
+		return ""
+	if key_locked and key_tag == "":
+		# Sprint Wave-2 (07-12): fail-closed unpickable lock with no authored
+		# KeyTag opener. Never interpolate an empty {Key} name.
+		# PORT COPY (labelled): no authored row names this state.
+		return InputGlyphs.prompt("interact", "Locked")
 	if key_locked and not _actor_has_key():
-		return UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.KeyRequired", "Requires {Key} to Unlock", {"Key": GameState.key_display_name_for_tag(key_tag)})
+		return UIStringsScript.st_template(
+			"ST_Lockpicking",
+			"LockPicking.Lock.KeyRequired",
+			"Requires {Key} to Unlock",
+			{ "Key": GameState.key_display_name_for_tag(key_tag) },
+		)
 	if key_locked:
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.KeyUnlock", "Unlock with Key"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.KeyUnlock",
+				"Unlock with Key",
+			),
+		)
+	if locked and key_tag != "" and _actor_has_key():
+		# Sprint Wave-2 (07-14): a held matching key beats PICK LOCK.
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.KeyUnlock",
+				"Unlock with Key",
+			),
+		)
 	if locked:
 		if is_lockpicking:
 			return "[Picking Lock...]"
 		return InputGlyphs.prompt("interact", "PICK LOCK (Lv %d)" % lock_level)
 	if is_open:
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptClose", "Close"))
-	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper("ST_Interactables", "PromptClose", "Close"),
+		)
+	return InputGlyphs.prompt(
+		"interact",
+		UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"),
+	)
 
 
 ## B1 #334: true when the player holds the key this door wants. Pure (no tree)
 ## so the prompt and the outcome agree.
 func _actor_has_key() -> bool:
-	if key_tag == "":
+	if GameState.has_matching_key(key_tag):
+		return true
+	# 07-16 (Depth-1 final-fix #2): KeyItemInfo fallback -- the authored
+	# key class (e.g. BP_Key_Apartment_ItemInfo, 07-13) may be held under
+	# its class name when the door authors no usable KeyTag match.
+	if key_item_info != "" and GameState.has_stolen_key(key_item_info):
+		return true
+	return false
+
+
+## 07-16: true when the actor holds a WRONG vault key for this door
+## (authored IncorrectKeyTags) -- feedback only, never an unlock.
+func _actor_has_incorrect_key() -> bool:
+	if incorrect_key_tags.is_empty():
 		return false
-	return GameState.has_matching_key(key_tag)
+	return GameState.has_incorrect_vault_key(incorrect_key_tags)
 
 
 ## Interaction LOS point (W2): the door root is the hinge at the jamb, which
@@ -453,13 +734,30 @@ func get_interact_point() -> Vector3:
 	return acc / float(n)
 
 
+## Sprint Wave-2 (07-17): single eligibility predicate for the [HOLD] LOCK
+## verb — an unpickable, key-locked or window door must never hold-lock into
+## a pick-lock or a contradictory locked&&key_locked state.
+func _can_hold_lock() -> bool:
+	return (
+		not locked and not is_open and not _tweening and not key_locked
+		and not _window_class and _authored_can_pick
+	)
+
+
 ## KF24: closed unlocked doors stack [HOLD] LOCK under the primary OPEN.
 ## Device-aware: the keycap follows the bound `interact` action (KBM [F],
 ## pad [X]); the verb stays the authored `NoKeyLock` row.
 func get_interact_secondary_prompt() -> String:
-	if locked or is_open or _tweening:
+	if not _can_hold_lock():
 		return ""
-	return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock"))
+	return InputGlyphs.prompt(
+		"interact",
+		"[HOLD] " + UIStringsScript.st_upper(
+			"ST_Lockpicking",
+			"LockPicking.Lock.NoKeyLock",
+			"Lock",
+		),
+	)
 
 
 ## KF24 secondary action: hold F to lock the closed door again.
@@ -477,7 +775,7 @@ func relock_level() -> int:
 
 
 func interact_hold(actor: Node) -> void:
-	if locked or is_open or _tweening:
+	if not _can_hold_lock():
 		return
 	# P2 relock downgrade fixed: the old set_locked(true, 1) reset any vault to
 	# Lv1; keep the authored level like lockable_door.interact_hold does.
@@ -508,7 +806,9 @@ func _exit_tree() -> void:
 
 func _clear_actor_lockpicking() -> void:
 	is_lockpicking = false
-	if _lockpick_actor != null and is_instance_valid(_lockpick_actor) and _lockpick_actor.has_method("set_lockpicking_active"):
+	if (_lockpick_actor != null
+			and is_instance_valid(_lockpick_actor)
+			and _lockpick_actor.has_method("set_lockpicking_active")):
 		_lockpick_actor.call("set_lockpicking_active", false)
 	_lockpick_actor = null
 
@@ -528,9 +828,87 @@ func _find_hud() -> Node:
 	return null
 
 
-func _start_swing_toggle() -> void:
+## Sprint Wave-2 (07-02): signed along-front offset of `actor` from this
+## pivot (>0 = actor on the front side, <0 = back side, 0 = unknown/lateral:
+## null/non-Node3D/not-in-tree actors and sub-millimetre offsets). Front is
+## -basis.z (TAT.hpp `_frontDirection`); authored angles: front -90 deg,
+## back +90 deg.
+func _side_dot(actor: Node) -> float:
+	if actor == null or not (actor is Node3D) or not is_inside_tree():
+		return 0.0
+	var a3 := actor as Node3D
+	if not a3.is_inside_tree():
+		return 0.0
+	return _front_dot_at(a3.global_position)
+
+
+## Signed along-front offset of a world position from this pivot
+## (same convention as _side_dot; 0.0 when not in tree / degenerate).
+func _front_dot_at(p: Vector3) -> float:
+	if not is_inside_tree():
+		return 0.0
+	var front: Vector3 = -global_transform.basis.z
+	if front.length_squared() < 1e-8:
+		return 0.0
+	return (p - global_position).dot(front)
+
+
+## CR457 Minor (net_manager.gd:505): the resolved front-side for a sender
+## at `p`, using this door's own rule — outside the 0.001 m deadband the
+## sender's side wins; inside it (lateral/unknown) the remembered
+## _open_sign wins, exactly as _update_open_sign resolves a local toggle.
+## The host broadcasts this so every peer opens to the swing angle the
+## host door itself swings to.
+func front_side_for_position(p: Vector3) -> bool:
+	var d: float = _front_dot_at(p)
+	if absf(d) > 0.001:
+		return d >= 0.0
+	return _open_sign < 0.0
+
+
+## Sprint Wave-2 (07-02): remember the approach side for the next opening
+## swing. Unknown/lateral approaches keep the last sign (legacy default
+## +1), so origin fixtures keep the historical +90 pin.
+func _update_open_sign(actor: Node) -> void:
+	var d: float = _side_dot(actor)
+	if absf(d) > 0.001:
+		_open_sign = -1.0 if d >= 0.0 else 1.0
+
+
+## Sprint Wave-2 (07-03): AllowedOpenDirection gate for OPENING only
+## (closing is always allowed). Unknown/lateral side -> legacy allow;
+## OPEN_DIR_NONE never opens. Default OPEN_DIR_BOTH (producer emits no
+## direction key yet) leaves every live door ungated.
+func _open_dir_allowed(actor: Node) -> bool:
+	if _allowed_open_dir == OPEN_DIR_BOTH:
+		return true
+	if _allowed_open_dir == OPEN_DIR_NONE:
+		return false
+	var d: float = _side_dot(actor)
+	if absf(d) <= 0.001:
+		return true
+	var front_side: bool = d >= 0.0
+	if _allowed_open_dir == OPEN_DIR_FRONT_ONLY:
+		return front_side
+	return not front_side
+
+
+func _start_swing_toggle(actor: Node = null) -> void:
 	if pivot == null or _tweening:
 		return
+	# Sprint Wave-2 (07-07): a door whose authored leaves all failed to
+	# build is a phantom — refuse loudly instead of creaking/toggling
+	# nothing. Deliberate leafless fixtures (no authored leaves) keep
+	# swinging exactly as before; production records always author leaves
+	# (the producer fails closed into swinging_unresolved otherwise).
+	if _ready_done and _leaves_authored > 0 and _leaves_built == 0:
+		if not _bind_refuse_noted:
+			_bind_refuse_noted = true
+			push_error("[swinging_door] swing refused: no leaves built for '%s' (bind_error: %s)" % [str(door_entry.get("class", "")), bind_error])
+		return
+	if not is_open and not _open_dir_allowed(actor):
+		return
+	_update_open_sign(actor)
 	is_open = not is_open
 	_begin_swing()
 	_announce_world_state()
@@ -552,13 +930,20 @@ func _begin_swing() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween()
-	var target: float = OPEN_YAW_RAD if is_open else 0.0
-	_tween.tween_property(pivot, "rotation:y", target, SWING_SEC).set_trans(Tween.TRANS_SINE)
+	# Sprint Wave-2 (07-02): opening target is the remembered side (+90 back /
+	# -90 front); closing always returns to 0. (07-09): a broken swing runs
+	# BROKEN_SWING_MULTIPLIER x faster.
+	var target: float = _open_sign * OPEN_YAW_RAD if is_open else 0.0
+	var dur: float = SWING_SEC / (BROKEN_SWING_MULTIPLIER if is_broken else 1.0)
+	_tween.tween_property(pivot, "rotation:y", target, dur).set_trans(Tween.TRANS_SINE)
 	_tween.tween_callback(_on_swing_finished)
 
 
 ## W6b: a successful local interaction announces the new swing state. Solo play
 ## is a no-op; the transport decides whether this peer requests or applies.
+## Sprint Wave-2 (07-02): the transport carries strings only ("open"/"close"),
+## so the swing SIDE cannot ride this event yet — carriage needs a
+## net_manager/mission_controller change (Lead02, flagged; not edited here).
 func _announce_world_state() -> void:
 	if NetManager == null or not NetManager.is_coop:
 		return
@@ -567,17 +952,42 @@ func _announce_world_state() -> void:
 
 ## W6b: apply the host-validated swing state on a peer. Idempotent, never
 ## announces, and retargets a local tween when the two peers disagree.
-func apply_remote_toggle(p_open: bool) -> void:
+## Sprint Wave-2 (07-02): `p_front_side` carries the host's approach side
+## (true = front angle -90 deg). The default keeps legacy 1-arg callers
+## (mission_controller.gd `_on_world_event_applied`, fixtures) on the +90
+## pin — the transport cannot carry the side yet (see _announce_world_state).
+func apply_remote_toggle(p_open: bool, p_front_side: bool = false) -> void:
 	if pivot == null:
 		return
+	# CR457 Minor (swinging_door.gd:891/923): the open Boolean alone is not
+	# the idempotency key — the swing TARGET is. A side disagreement (this
+	# peer opened locally and is mid-tween or settled at the opposite
+	# angle, host derived the other side from its cached sender position)
+	# must retarget even when is_open already matches; only a matching
+	# state AND target is a no-op. _begin_swing kills any live tween.
+	var prev_sign: float = _open_sign
+	if p_open:
+		_open_sign = -1.0 if p_front_side else 1.0
 	if is_open == p_open:
-		return
+		var target: float = _open_sign * OPEN_YAW_RAD if p_open else 0.0
+		if not _tweening and absf(pivot.rotation.y - target) <= 0.001:
+			return
+		if _tweening:
+			var cur_target: float = prev_sign * OPEN_YAW_RAD if is_open else 0.0
+			if absf(cur_target - target) <= 0.001:
+				return
 	if _tweening:
 		if _tween != null and _tween.is_valid():
 			_tween.kill()
 		_tweening = false
 	is_open = p_open
 	_begin_swing()
+
+
+## Sprint Wave-2 (07-02): explicit-side alias of apply_remote_toggle for
+## callers that know the host's approach side.
+func apply_remote_swing(p_open: bool, p_front_side: bool = false) -> void:
+	apply_remote_toggle(p_open, p_front_side)
 
 
 func _on_lockpick_finished(success: bool, actor: Node) -> void:
@@ -609,17 +1019,33 @@ func _on_lockpick_finished(success: bool, actor: Node) -> void:
 
 
 func interact(actor: Node) -> void:
-	if pivot == null or _tweening:
+	# Sprint Wave-2 (07-15): window-class pivots are collision-only here;
+	# the port has no window interaction (104/287 generated records).
+	if _window_class:
 		return
+	if _tweening:
+		return
+	# Sprint Wave-2 (07-02): remember the approach side now so every swing
+	# path (direct, key, lockpick-finish) opens to the correct side.
+	_update_open_sign(actor)
 	# B1 #334: key-locked doors never start the lockpick path. A matching key
 	# unlocks and swings; anything else refuses silently (the prompt already
 	# names the required key, so the outcome agrees with it).
 	if key_locked:
 		if _actor_has_key():
 			key_locked = false
-			_start_swing_toggle()
+			_start_swing_toggle(actor)
 		return
 	if locked:
+		# Sprint Wave-2 (07-14): a held matching key unlocks a pickable
+		# KeyTag door directly (prompt precedence in get_interact_prompt).
+		# 07-16 (Depth-1 final-fix #2): KeyItemInfo now consumed (see
+		# _actor_has_key); the old tools-owned blind spot is closed.
+		if key_tag != "" and _actor_has_key():
+			set_locked(false, 0)
+			key_locked = false
+			_start_swing_toggle(actor)
+			return
 		if is_lockpicking:
 			return
 		var lvl: int = clampi(lock_level, 0, LockableDoorScript.table_max_lock_level())
@@ -640,7 +1066,10 @@ func interact(actor: Node) -> void:
 			# Headless fallback: timed unlock so Status.Lockpicking (5.0/s) ticks.
 			is_lockpicking = true
 			lockpick_updated.emit(true, lockpick_progress, lvl)
-			_VfxManager.spawn_lockpick_sparks(get_parent(), global_position + Vector3(0.0, 1.1, 0.0))
+			_VfxManager.spawn_lockpick_sparks(
+				get_parent(),
+				global_position + Vector3(0.0, 1.1, 0.0),
+			)
 			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
 			var dur: float = clampf(get_track_duration(), 0.35, 1.2)
 			get_tree().create_timer(dur).timeout.connect(func() -> void:
@@ -655,7 +1084,7 @@ func interact(actor: Node) -> void:
 		if lockpick_progress >= 1.0:
 			_on_lockpick_finished(true, actor)
 		return
-	_start_swing_toggle()
+	_start_swing_toggle(actor)
 
 
 func _on_swing_finished() -> void:

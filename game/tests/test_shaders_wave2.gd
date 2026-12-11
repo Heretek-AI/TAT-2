@@ -1,4 +1,31 @@
 extends SceneTree
+
+const NiagaraCuller: GDScript = preload("res://src/core/vfx/level_niagara_culler.gd")
+const SpriteMasks: GDScript = preload("res://src/core/vfx/sprite_masks.gd")
+const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd")
+const NPR_SHADER_PATH: String = "res://src/core/tat_npr.gdshader"
+const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
+## Measured live at the Wave 2 base (systems.json: 120 catalogued systems,
+## 17 with a bound soft-mask sprite). Not a tuned constant: the check below
+## re-derives the same count from systems.json + NiagaraLibrary.info().
+## Sprint Wave-3 W5: +2 bound systems (NS_Candelabras_Flame /
+## NS_Candelabras_Flame_Out) bind the measured luminance density atlas via
+## SubUV slicing (SpriteMasks.acceptable_luminance_subuv), NOT the alpha
+## soft-mask band — counted separately in the census check below.
+const EXPECTED_CATALOGUE_SYSTEMS: int = 120
+const EXPECTED_BOUND_SPRITES: int = 20
+const EXPECTED_BOUND_SUBUV: int = 2
+const EXPECTED_ACCEPTABLE_MASKS: int = 6
+const EXPECTED_OPAQUE_MASKS: int = 23
+
+var fails: int = 0
+var checks: int = 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
 ## Wave 2 shader/VFX regression suite (H-H02 VFX, H-H06, H-H07).
 ##
 ## Headless, no GPU and no frame capture: every check is shader-source,
@@ -25,25 +52,13 @@ extends SceneTree
 ## preferred) and stay out of scope here; the header of sprite_masks.gd records
 ## the Wave 4 producer hand-off.
 
-const NiagaraCuller: GDScript = preload("res://src/core/vfx/level_niagara_culler.gd")
-const SpriteMasks: GDScript = preload("res://src/core/vfx/sprite_masks.gd")
-const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd")
-const NPR_SHADER_PATH: String = "res://src/core/tat_npr.gdshader"
-const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
-## Measured live at the Wave 2 base (systems.json: 120 catalogued systems,
-## 17 with a bound soft-mask sprite). Not a tuned constant: the check below
-## re-derives the same count from systems.json + NiagaraLibrary.info().
-const EXPECTED_CATALOGUE_SYSTEMS: int = 120
-const EXPECTED_BOUND_SPRITES: int = 20
-const EXPECTED_ACCEPTABLE_MASKS: int = 6
-const EXPECTED_OPAQUE_MASKS: int = 23
 
-var fails: int = 0
-var checks: int = 0
-
-
-func _init() -> void:
-	call_deferred("_run")
+## Lead-08: bounded nested launch (run_tests.gd `_exec_bounded` shape);
+## exit 124 = TIMEOUT, never an unbounded OS.execute.
+func _exec_bounded(args: PackedStringArray, out: Array, timeout_s: int = 180) -> int:
+	var bounded: PackedStringArray = PackedStringArray([str(timeout_s), OS.get_executable_path()])
+	bounded.append_array(args)
+	return OS.execute("timeout", bounded, out, true)
 
 
 func _check(cond: bool, label: String) -> bool:
@@ -70,7 +85,7 @@ func _reverse_z_samples(cam: Camera3D) -> Array:
 		var ndc_gl: float = clip.z / clip.w
 		var d_rev: float = (1.0 - ndc_gl) * 0.5
 		var z_lin: float = n * f / (d_rev * (f - n) + n)
-		out.append({"z": z, "ndc": ndc_gl, "d_rev": d_rev, "z_lin": z_lin})
+		out.append({ "z": z, "ndc": ndc_gl, "d_rev": d_rev, "z_lin": z_lin })
 	return out
 
 
@@ -105,7 +120,10 @@ func _test_npr_depth_linearization() -> void:
 		"NPR neighbour samples pass the matrix")
 	_check(not code.contains("smoothstep(snn_distance.x, snn_distance.y, center_d * 35.0)"),
 		"NPR no longer rescales raw reverse-Z depth by 35")
-	_check(code.contains("smoothstep(snn_distance.x, snn_distance.y, center_d)"), "SNN band compares linear metres directly")
+	_check(
+		code.contains("smoothstep(snn_distance.x, snn_distance.y, center_d)"),
+		"SNN band compares linear metres directly",
+	)
 
 	# Camera3D.get_camera_projection() is identity until the camera is in the
 	# tree, so the reverse-Z samples need one processed frame first.
@@ -135,7 +153,14 @@ func _test_npr_depth_linearization() -> void:
 			printerr("  reverse-Z round-trip z=", z, " z_lin=", z_lin)
 		last_z = z
 		last_z_lin = z_lin
-	print("NPR_DEPTH samples=", samples.size(), " first=", samples[0], " last=", samples[samples.size() - 1])
+	print(
+		"NPR_DEPTH samples=",
+		samples.size(),
+		" first=",
+		samples[0],
+		" last=",
+		samples[samples.size() - 1],
+	)
 	_check(direction_ok, "reverse-Z linearization is monotonic in distance")
 	_check(roundtrip_ok, "reverse-Z depth round-trips to metres at 5 cm - 35 m")
 
@@ -164,7 +189,7 @@ func _test_npr_shader_compiles() -> void:
 		"--path", project_dir,
 		"--script", "res://tests/probe_npr.gd",
 	]
-	var code: int = OS.execute(OS.get_executable_path(), child_args, out, true)
+	var code: int = _exec_bounded(child_args, out, 180)
 	var text: String = "\n".join(PackedStringArray(out))
 	var compile_ok: bool = text.find("SHADER ERROR") < 0 \
 		and text.find("Shader compilation failed") < 0 \
@@ -198,7 +223,10 @@ func _test_ose_renderer_fov() -> void:
 	var size_90: Vector2 = (quad.mesh as QuadMesh).size
 	var expected_90: float = 2.0 * tan(deg_to_rad(90.0) * 0.5) * 0.09 * 1.35
 	print("OSE_FOV h_75=", size_75.y, " h_90=", size_90.y, " expected_90=", expected_90)
-	_check(not is_equal_approx(size_75.y, size_90.y), "post quad resizes when camera FOV changes (was stale forever)")
+	_check(
+		not is_equal_approx(size_75.y, size_90.y),
+		"post quad resizes when camera FOV changes (was stale forever)",
+	)
 	_check(is_equal_approx(size_90.y, expected_90), "post quad height matches the 90 deg FOV")
 	cam.fov = 60.0
 	await process_frame
@@ -241,7 +269,10 @@ func _test_footprint_material_independence() -> void:
 		"per-decal material keeps the authored mask and zero emission (suite 34c contract)")
 	var alpha_r: float = mat_r.albedo_color.a
 	mat_l.albedo_color.a = 0.11
-	_check(is_equal_approx(mat_r.albedo_color.a, alpha_r), "changing one decal's alpha leaves the other untouched")
+	_check(
+		is_equal_approx(mat_r.albedo_color.a, alpha_r),
+		"changing one decal's alpha leaves the other untouched",
+	)
 	left.queue_free()
 	right.queue_free()
 
@@ -268,8 +299,14 @@ func _test_godray_degenerate_return() -> void:
 		# extra Node3D), so inspect the returned node itself.
 		_check(normal is MeshInstance3D and (normal as MeshInstance3D).mesh is CylinderMesh,
 			"normal godray builds the cylinder shaft")
-		_check(str(normal.name).contains("WindowGodray"), "normal godray keeps the WindowGodray name")
-	_check(VfxManager.persistent_vfx_count() >= 1, "caller-owned godrays stay in the persistent registry")
+		_check(
+			str(normal.name).contains("WindowGodray"),
+			"normal godray keeps the WindowGodray name",
+		)
+	_check(
+		VfxManager.persistent_vfx_count() >= 1,
+		"caller-owned godrays stay in the persistent registry",
+	)
 	host.queue_free()
 	host2.queue_free()
 
@@ -279,7 +316,10 @@ func _test_niagara_culler_facade() -> void:
 	culler.name = "TestNiagaraCuller"
 	root.add_child(culler)
 	await process_frame
-	_check(VfxManager.niagara_culler() == culler, "culler self-registers with the VfxManager facade on _ready")
+	_check(
+		VfxManager.niagara_culler() == culler,
+		"culler self-registers with the VfxManager facade on _ready",
+	)
 
 	var sys_gated: String = "NS_SecurityTurret_Destruction"
 	var a_near := Node3D.new()
@@ -303,7 +343,10 @@ func _test_niagara_culler_facade() -> void:
 	# VfxManager, never the ctx dictionary.
 	var changed: int = VfxManager.set_niagara_system_active(sys_gated, false)
 	_check(changed == 1, "facade switches the event-gated system off (%d chunk changed)" % changed)
-	_check(not a_near.visible and not a_far.visible, "off hides every registered chunk of the system")
+	_check(
+		not a_near.visible and not a_far.visible,
+		"off hides every registered chunk of the system",
+	)
 	_check(b_near.visible, "off leaves other systems alone")
 	_check(not VfxManager.niagara_system_active(sys_gated), "facade reports the recorded off state")
 
@@ -321,26 +364,47 @@ func _test_niagara_culler_facade() -> void:
 
 	# Signature compatibility: the loader/probe pair still works unchanged.
 	var after: Dictionary = culler.call("update_for_position", Vector3.ZERO) as Dictionary
-	_check(int(after.get("total", 0)) == 4, "update_for_position signature/return unchanged (4 chunks)")
+	_check(
+		int(after.get("total", 0)) == 4,
+		"update_for_position signature/return unchanged (4 chunks)",
+	)
 	var direct: int = int(culler.call("set_system_active", "NS_OtherSystem", false))
-	_check(direct == 1 and not b_near.visible, "direct culler set_system_active still returns changed count")
+	_check(
+		direct == 1 and not b_near.visible,
+		"direct culler set_system_active still returns changed count",
+	)
 
 	# With no registered culler the facade fails open and never crashes.
 	VfxManager.clear_niagara_culler(culler)
-	_check(VfxManager.set_niagara_system_active(sys_gated, false) == 0, "facade without a culler returns 0")
-	_check(VfxManager.niagara_system_active("anything") == true, "facade without a culler reports authored-on")
+	_check(
+		VfxManager.set_niagara_system_active(sys_gated, false) == 0,
+		"facade without a culler returns 0",
+	)
+	_check(
+		VfxManager.niagara_system_active("anything") == true,
+		"facade without a culler reports authored-on",
+	)
 	culler.queue_free()
 
 
 func _test_sprite_mask_band() -> void:
 	var acceptable: Array = SpriteMasks.call("acceptable_paths") as Array
-	print("SPRITE_MASKS acceptable=", acceptable.size(), " measured=", (SpriteMasks.MEASURED as Dictionary).size())
-	_check(acceptable.size() == EXPECTED_ACCEPTABLE_MASKS, "measured soft-mask bind set is 6 of 29 (was 6, not widened)")
+	print(
+		"SPRITE_MASKS acceptable=",
+		acceptable.size(),
+		" measured=",
+		(SpriteMasks.MEASURED as Dictionary).size(),
+	)
+	_check(
+		acceptable.size() == EXPECTED_ACCEPTABLE_MASKS,
+		"measured soft-mask bind set is 6 of 29 (was 6, not widened)",
+	)
 	_check((SpriteMasks.MEASURED as Dictionary).size() - acceptable.size() == EXPECTED_OPAQUE_MASKS,
 		"23 measured sprite textures remain opaque/atlas (producer/Wave 4)")
 	var all_ok: bool = true
 	for path_v: Variant in acceptable:
-		if not bool(SpriteMasks.call("acceptable", str(path_v))) or str(SpriteMasks.call("rejection", str(path_v))) != "ok":
+		if (not bool(SpriteMasks.call("acceptable", str(path_v)))
+				or str(SpriteMasks.call("rejection", str(path_v))) != "ok"):
 			all_ok = false
 	_check(all_ok, "every path in the bind set passes acceptable() and reports ok")
 	# Two representative rejections, one per deciding rule.
@@ -356,26 +420,71 @@ func _test_sprite_mask_band() -> void:
 		return
 	NiagaraLibrary.call("ensure_loaded")
 	var bound: int = 0
+	var bound_subuv: int = 0
 	var bound_ok: bool = true
 	var bound_paths: Dictionary = {}
 	for s_v: Variant in (systems_doc as Dictionary).get("systems", []):
 		if not (s_v is Dictionary):
 			continue
-		var info: Dictionary = NiagaraLibrary.call("info", str((s_v as Dictionary).get("name", ""))) as Dictionary
+		var info: Dictionary = NiagaraLibrary.call(
+			"info",
+			str((s_v as Dictionary).get("name", "")),
+		) as Dictionary
 		var sprite_path: String = str(info.get("sprite_path", ""))
 		if sprite_path == "":
+			continue
+		if str(info.get("subuv", "")) != "":
+			# W5: luminance SubUV density bind — measured by the luminance
+			# table, sliced per cell in-shader; never counted as a soft mask.
+			bound_subuv += 1
+			bound_paths[sprite_path] = true
+			if not bool(SpriteMasks.call("acceptable_luminance_subuv", sprite_path)):
+				bound_ok = false
+			print(
+				"SPRITE_BIND_SUBUV ",
+				str((s_v as Dictionary).get("name", "")),
+				" -> ",
+				sprite_path.get_file(),
+			)
 			continue
 		bound += 1
 		bound_paths[sprite_path] = true
 		if not bool(SpriteMasks.call("acceptable", sprite_path)):
 			bound_ok = false
-		print("SPRITE_BIND ", str((s_v as Dictionary).get("name", "")), " -> ", sprite_path.get_file())
+		print(
+			"SPRITE_BIND ",
+			str((s_v as Dictionary).get("name", "")),
+			" -> ",
+			sprite_path.get_file(),
+		)
 	var stats: Dictionary = NiagaraLibrary.call("stats") as Dictionary
-	print("SPRITE_CENSUS systems=", int(stats.get("systems", 0)), " sprites_usable=", int(stats.get("sprites_usable", 0)), " bound_renderers=", bound)
-	_check(int(stats.get("systems", 0)) == EXPECTED_CATALOGUE_SYSTEMS, "catalogue system count unchanged (120)")
-	_check(bound == EXPECTED_BOUND_SPRITES, "20 catalogue systems bind a measured soft mask (17 sprite + 3 Wave-3 mesh/ribbon slice)")
+	print(
+		"SPRITE_CENSUS systems=",
+		int(stats.get("systems", 0)),
+		" sprites_usable=",
+		int(stats.get("sprites_usable", 0)),
+		" bound_renderers=",
+		bound,
+		" bound_subuv=",
+		bound_subuv,
+	)
+	_check(
+		int(stats.get("systems", 0)) == EXPECTED_CATALOGUE_SYSTEMS,
+		"catalogue system count unchanged (120)",
+	)
+	_check(
+		bound == EXPECTED_BOUND_SPRITES,
+		"20 catalogue systems bind a measured soft mask (17 sprite + 3 Wave-3 mesh/ribbon slice)",
+	)
+	_check(
+		bound_subuv == EXPECTED_BOUND_SUBUV,
+		"2 catalogue systems bind a measured luminance SubUV density atlas (W5 candle flames)",
+	)
 	_check(bound_ok, "no system binds a sprite the measured band rejects")
-	_check(int(stats.get("sprites_usable", -1)) == bound, "library stats agree with the bind census")
+	_check(
+		int(stats.get("sprites_usable", -1)) == bound + bound_subuv,
+		"library stats agree with the bind census",
+	)
 	# Wave-3 slice (#279): the BushesLeaves texture is authored on MESH
 	# renderers (rain debris); it now binds through the same acceptable()
 	# gate as sprite textures (bound_ok above re-proves the band). The two

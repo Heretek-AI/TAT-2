@@ -463,8 +463,9 @@ func _check_wardrobe(catalog: RefCounted) -> void:
 
 	var slots: Array = wardrobe.get("_slots") as Array
 	var sig_ok: bool = slots.size() == 4 and str(slots[0]) == "zipwire" \
-		and str(slots[3]) == "vistara_diamond" and str(slots[2]) == ""
-	_check(sig_ok, "W6U2.36 KF03 slots: Zipwire (sig) / Smoke Bomb / empty / Vistara Diamond (sig) %s" % str(slots),
+		and str(slots[3]) == "vistara_diamond" and str(slots[2]) == "slither_sap"
+	# Sprint Wave-3 W3: authored slot2 default seated (was: invented empty).
+	_check(sig_ok, "W6U2.36 KF03 slots: Zipwire (sig) / Smoke Bomb / Slithersap / Vistara Diamond (sig) %s" % str(slots),
 		"W6U2.36 slot layout: %s" % str(slots))
 	var slot_icons: Array = wardrobe.get("_slot_icons") as Array
 	var icon_ok: bool = slot_icons.size() == 4
@@ -532,11 +533,11 @@ func _check_wardrobe(catalog: RefCounted) -> void:
 	await process_frame
 	wardrobe.call("_on_candidate_pressed", "pickpocket_fairy")
 	var after_locked: Array = wardrobe.get("_slots") as Array
-	_check(str(after_locked[2]) == "", "W6U2.44 a locked candidate is not equipped",
+	_check(str(after_locked[2]) == "slither_sap", "W6U2.44 a locked candidate is not equipped (default stays, W3)",
 		"W6U2.44 locked candidate replaced the slot: %s" % str(after_locked))
 	wardrobe.call("_on_candidate_pressed", "smoke_bomb")
 	var after_swap: Array = wardrobe.get("_slots") as Array
-	_check(str(after_swap[2]) == "smoke_bomb" and str(after_swap[1]) == "",
+	_check(str(after_swap[2]) == "smoke_bomb" and str(after_swap[1]) == "slither_sap",
 		"W6U2.45 equipping Smoke Bomb into slot 3 swaps it out of slot 2 (%s)" % str(after_swap),
 		"W6U2.45 swap result: %s" % str(after_swap))
 

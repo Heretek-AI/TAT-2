@@ -79,7 +79,7 @@ func _run() -> void:
 		mdir = sm.get_shader_parameter("moon_direction") as Vector3
 	_check(mdir.y > 0.5, "moon above horizon (dir=%s)" % str(mdir))
 	var haze_amt: float = float(sm.get_shader_parameter("haze_amount"))
-	_check(haze_amt > 0.0, "horizon haze kept (amount=%.2f)" % haze_amt)
+	_check(haze_amt == 0.0, "Sprint Wave-3 W2: warm veil deleted (amount=%.2f)" % haze_amt)
 	var haze_fall: float = float(sm.get_shader_parameter("haze_height_falloff"))
 	_check(is_equal_approx(haze_fall, 1.0), "veil fades aloft (falloff=%.2f)" % haze_fall)
 	var star_amt: float = float(sm.get_shader_parameter("star_amount"))
@@ -87,10 +87,9 @@ func _run() -> void:
 
 	_check(WeatherVisuals.apply_sky(env, gloomy, moon), "sky replaces flat fallback")
 	_check(env.background_mode == Environment.BG_SKY, "background is BG_SKY")
-	# Swarm #67 calibration: gloomy (overcast) runs reduced sky affect (0.35)
-	# so the indigo dome survives the veil; KF057 centre-patch B/R 2.05 measured
-	# vs 0.90 at 0.80 (neutral grey void). Clear-sky rows keep 0.80 (below).
-	_check(env.fog_sky_affect >= 0.08 and env.fog_sky_affect <= 0.13, "overcast haze affect calibrated (got %.2f)" % env.fog_sky_affect)
+	# Sprint Wave-3 W2 (audit 04 P0/P1): the swarm-#67 veil stack is deleted;
+	# fog_sky_affect is the authored 0.0 and fog colour ships authored.
+	_check(env.fog_sky_affect == 0.0, "W2: fog_sky_affect authored 0.0 (got %.2f)" % env.fog_sky_affect)
 	var flum: float = 0.2126 * env.fog_light_color.r + 0.7152 * env.fog_light_color.g
 	flum += 0.0722 * env.fog_light_color.b
 	var indigo: bool = env.fog_light_color.b > env.fog_light_color.r and flum < 0.08
@@ -109,13 +108,15 @@ func _run() -> void:
 	if mc_env.sky != null and mc_env.sky.sky_material is ShaderMaterial:
 		mc_sm = mc_env.sky.sky_material as ShaderMaterial
 	var mc_haze: float = float(mc_sm.get_shader_parameter("haze_amount")) if mc_sm != null else -1.0
-	_check(mc_haze >= 0.8 and mc_haze <= 1.0, "clear-sky haze unchanged")
+	_check(mc_haze == 0.0, "W2: clear-sky veil deleted (haze=%.2f)" % mc_haze)
 	var mc_fall: float = (
 		float(mc_sm.get_shader_parameter("haze_height_falloff")) if mc_sm != null else -1.0
 	)
 	_check(is_equal_approx(mc_fall, 0.0), "clear-sky veil stays full-sky")
-	var mc_grey := Color(0.12, 0.13, 0.15, 1.0)
-	_check(mc_env.fog_light_color.is_equal_approx(mc_grey), "clear-sky grey fog kept")
+	# W2: fog colour is the AUTHORED inscattering (no neutral-grey overwrite).
+	var mc_insc: Array = (mc.get("fog", {}) as Dictionary).get("inscattering", [])
+	var mc_authored := Color(float(mc_insc[0]), float(mc_insc[1]), float(mc_insc[2]), 1.0) if mc_insc.size() >= 3 else Color(0.12, 0.13, 0.15, 1.0)
+	_check(mc_env.fog_light_color.is_equal_approx(mc_authored), "clear-sky authored fog kept")
 	var den: Dictionary = WeatherProfile.load_preset("midnight_clear_thieves_den")
 	var den_sm: ShaderMaterial = (
 		WeatherVisuals.make_sky(den, mc_moon).sky_material as ShaderMaterial

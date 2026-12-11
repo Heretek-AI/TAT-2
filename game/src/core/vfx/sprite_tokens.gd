@@ -24,7 +24,6 @@ extends RefCounted
 
 const MATERIALS_PATH: String = "res://data/generated/materials.json"
 const SpriteMasks := preload("res://src/core/vfx/sprite_masks.gd")
-
 ## Colour/alpha slots, strongest first. The authored opacity mask is the correct
 ## sprite token and the producer never prefers it.
 const STRONG_SLOTS: Array[String] = ["opacity", "albedo", "emissive"]
@@ -39,7 +38,7 @@ static var _materials: Dictionary = {}
 ## material path -> decision without the per-renderer `current` token, so a shared
 ## material resolves once per process.
 static var _cache: Dictionary = {}
-static var _stats: Dictionary = {"records": 0, "load_ms": 0, "load_error": ""}
+static var _stats: Dictionary = { "records": 0, "load_ms": 0, "load_error": "" }
 
 
 static func ensure_loaded() -> bool:
@@ -94,7 +93,7 @@ static func stats() -> Dictionary:
 ## family, and `slots` is the resolution order (`[{slot, path}]`, strong slots first).
 ## It never decides a bind — `resolve_sprite_texture()` owns that.
 static func material_tokens(material_path: String) -> Dictionary:
-	var out: Dictionary = {"blend": "", "additive": false, "slots": []}
+	var out: Dictionary = { "blend": "", "additive": false, "slots": [] }
 	if material_path == "" or not ensure_loaded():
 		return out
 	var rec_v: Variant = _materials.get(material_path, null)
@@ -109,7 +108,7 @@ static func material_tokens(material_path: String) -> Dictionary:
 	var texs: Dictionary = texs_v as Dictionary if texs_v is Dictionary else {}
 	var rows: Array = []
 	for slot: String in _candidate_order(texs):
-		rows.append({"slot": slot, "path": str(texs.get(slot, ""))})
+		rows.append({ "slot": slot, "path": str(texs.get(slot, "")) })
 	out["slots"] = rows
 	return out
 
@@ -120,43 +119,68 @@ static func release() -> void:
 	_materials = {}
 	_cache = {}
 	_loaded = false
-	_stats = {"records": 0, "load_ms": 0, "load_error": ""}
+	_stats = { "records": 0, "load_ms": 0, "load_error": "" }
 
 
 static func _decide(material_path: String) -> Dictionary:
 	if material_path == "":
-		return {"path": "", "slot": "", "reason": "no_material"}
+		return { "path": "", "slot": "", "reason": "no_material" }
 	if not ensure_loaded():
-		return {"path": "", "slot": "", "reason": "materials_missing"}
+		return { "path": "", "slot": "", "reason": "materials_missing" }
 	var rec_v: Variant = _materials.get(material_path, null)
 	if not (rec_v is Dictionary):
-		return {"path": "", "slot": "", "reason": "no_material_record"}
+		return { "path": "", "slot": "", "reason": "no_material_record" }
 	var rec: Dictionary = rec_v as Dictionary
 	var texs_v: Variant = rec.get("texs", null)
 	var texs: Dictionary = texs_v as Dictionary if texs_v is Dictionary else {}
 	var candidates: Array[String] = _candidate_order(texs)
 	if candidates.is_empty():
-		return {"path": "", "slot": "", "reason": "no_texture"}
+		return { "path": "", "slot": "", "reason": "no_texture" }
 	for slot: String in candidates:
 		var path: String = str(texs.get(slot, ""))
 		if SpriteMasks.acceptable(path):
-			var hit: Dictionary = {"path": path, "slot": slot, "reason": "gate"}
+			var hit: Dictionary = { "path": path, "slot": slot, "reason": "gate" }
 			_add_subuv(hit, rec)
 			return hit
 	var subuv: String = _subuv_tag(rec)
+	if subuv != "":
+		# Sprint Wave-3 W5: luminance-coded density atlases (FluidNinja
+		# DensityMap) are bindable — the loader slices them in the shader
+		# (level_niagara use_subuv). Checked BEFORE the generic opacity
+		# fallback below, which would otherwise shadow this decision (the
+		# density texture lives in the opacity slot after W5 producer fix).
+		for slot2: String in candidates:
+			var p2: String = str(texs.get(slot2, ""))
+			if SpriteMasks.acceptable_luminance_subuv(p2):
+				var bind: Dictionary = {"path": p2, "slot": slot2, "reason": "subuv_density",
+					"subuv": subuv, "luminance_mask": true}
+				_add_playback(bind, rec)
+				# Measured content rect (sprite_masks LUMINANCE_SUBUV row):
+				# shader crops+flips cell UV into it so flame base seats
+				# on the wick instead of floating below it (W5 live).
+				var crow: Array = SpriteMasks.LUMINANCE_SUBUV.get(p2, []) as Array
+				if crow.size() >= 5:
+					bind["content_min"] = crow[3]
+					bind["content_max"] = crow[4]
+				return bind
 	var opacity: String = str(texs.get("opacity", ""))
 	if opacity != "":
 		# The authored mask is the right token even while the measured band rejects
 		# it (a packed or opaque page needs a channel/atlas reader first).
-		var fallback: Dictionary = {"path": opacity, "slot": "opacity", "reason": "opacity_fallback"}
+		var fallback: Dictionary = {
+			"path": opacity,
+			"slot": "opacity",
+			"reason": "opacity_fallback",
+		}
 		if subuv != "":
 			fallback["subuv"] = subuv
 		return fallback
 	if subuv != "":
-		# An atlas page without slicing reads as a box; record the grid, bind nothing.
+		# Remaining SubUV page keeps the counted refusal: binding an opaque
+		# non-density atlas as a billboard would read as a box.
 		return {"path": str(texs.get(candidates[0], "")), "slot": candidates[0],
 			"reason": "subuv_atlas", "subuv": subuv}
-	return {"path": "", "slot": candidates[0], "reason": "kept"}
+	return { "path": "", "slot": candidates[0], "reason": "kept" }
 
 
 ## Slot order for one record: the three colour/alpha slots, then normal/orm only
@@ -190,3 +214,14 @@ static func _add_subuv(hit: Dictionary, rec: Dictionary) -> void:
 	var tag: String = _subuv_tag(rec)
 	if tag != "":
 		hit["subuv"] = tag
+
+
+## Authored atlas playback params for a bindable SubUV decision (FluidNinja
+## instance scalars, all verified in the extract). Defaults mirror the
+## candle instance; unknown materials keep the same neutral defaults.
+static func _add_playback(decision: Dictionary, rec: Dictionary) -> void:
+	var params_v: Variant = rec.get("params", null)
+	var params: Dictionary = params_v as Dictionary if params_v is Dictionary else {}
+	decision["play_speed"] = float(params.get("PlaySpeed", 3.0))
+	decision["time_offset"] = float(params.get("CustomTimeOffset", 0.0))
+	decision["emissive_strength"] = float(params.get("EmissiveStrength", 0.5))

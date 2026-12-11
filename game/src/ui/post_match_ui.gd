@@ -25,61 +25,15 @@ const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
 const CatalogScript := preload("res://src/ui/unlock_catalog.gd")
-
 const PANEL_MIN_SIZE: Vector2 = Vector2(1100, 660)
 const DIM_COLOR: Color = Color(0.008, 0.012, 0.025, 0.86)
 const SCROLL_MIN_HEIGHT: int = 420
-
 ## PORT LABEL (1/1 on this screen): the authored ST_PostMatch carries every
 ## breakdown row and `XP.MaxLevel`, but no label for the measured total award.
-## Kept structural so the screen can state the number the caller measured.
+## Routed through UIStrings.loc() so the literal is census-visible and
+## st_port-registerable (audit 02 row 20: raw const bypassed localization).
+## Never claim authored.
 const PORT_XP_EARNED: String = "XP earned"
-
-
-## Slanted KF07 XP bar: teal fill in a parchment-boat frame, copied from
-## `LedgerUI.XpBar` (game/src/ui/ledger_ui.gd:34-73) so the Journal and the
-## post-match level block read as one widget. Canvas-only, no GPU cost.
-class XpBar extends Control:
-	const SKEW: float = 9.0
-	var ratio: float = 0.0
-	var fill_color: Color = Color(0.30, 0.75, 0.72)
-	var bg_color: Color = Color(0.045, 0.09, 0.11, 0.95)
-	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
-
-	func set_ratio(value: float) -> void:
-		var next: float = clampf(value, 0.0, 1.0)
-		if is_equal_approx(next, ratio):
-			return
-		ratio = next
-		queue_redraw()
-
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED:
-			queue_redraw()
-
-	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
-		if w <= 1.0 or h <= 1.0:
-			return
-		var skew: float = minf(SKEW, w * 0.08)
-		var outer: PackedVector2Array = PackedVector2Array([
-			Vector2(skew, 0.0), Vector2(w, 0.0),
-			Vector2(w - skew, h), Vector2(0.0, h),
-		])
-		draw_colored_polygon(outer, bg_color)
-		var span: float = w - skew
-		if ratio > 0.001:
-			var top: float = skew + ratio * span
-			var bottom: float = ratio * span
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(skew, 0.0), Vector2(top, 0.0),
-				Vector2(bottom, h), Vector2(0.0, h),
-			]), fill_color)
-		var closed_poly: PackedVector2Array = outer.duplicate()
-		closed_poly.append(outer[0])
-		draw_polyline(closed_poly, border_color, 1.5, true)
-
 
 var _built: bool = false
 var _root: Control = null
@@ -107,7 +61,6 @@ var _mission_lbl: Label = null
 var _inactive_lbl: Label = null
 var _xp_gain_lbl: Label = null
 var _catalog: RefCounted = null
-
 var _won: bool = false
 var _escaped: bool = false
 var _mission_success: bool = false
@@ -121,9 +74,35 @@ func _ready() -> void:
 	_ensure_built()
 
 
-## Public API: `won` is the run outcome, `score` is the payout fallback when
-## no payout record exists, `info` is the contract/mission record the caller
-## already has, and `xp_awarded` is the measured XP gain (-1 = unmeasured).
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var escaped: bool = event.is_action_pressed("ui_cancel")
+	if event is InputEventKey:
+		var key: InputEventKey = event as InputEventKey
+		if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
+			escaped = true
+	if escaped:
+		# W10-A INV-1c.2/INV-1c.3: the HUD polls the same Escape through the
+		# `pause` action in `_process`, and `set_input_as_handled()` does not
+		# clear that action state. Stamp the shared FocusNav frame hook (the
+		# lockpick `_pause_consumed_frame` protocol in hud.gd) so the
+		# pause menu cannot open behind this close. The stamp names the exact
+		# frame, so a later pause press still works (INV-1c.8).
+		FocusNavScript.mark_escape_consumed()
+		close()
+		get_viewport().set_input_as_handled()
+
+
+static func xp_earned_label() -> String:
+	return UIStringsScript.loc(PORT_XP_EARNED)
+
+
+## Public API: `won` is the run outcome, `score` is the caller's run score
+## (display only — never a payout source; the haul renders exclusively from
+## the banked last_match record, C2-02-01), `info` is the contract/mission
+## record the caller already has, and `xp_awarded` is the measured XP gain
+## (-1 = unmeasured).
 func open_result(won: bool, score: int, info: Dictionary, xp_awarded: int = -1) -> void:
 	_won = won
 	# D2: getaway (escaped) and mission-success are separate axes. Legacy
@@ -205,27 +184,8 @@ func debug_controls() -> Array[Control]:
 	return FocusNavScript.focusable_controls(_panel)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
-		return
-	var escaped: bool = event.is_action_pressed("ui_cancel")
-	if event is InputEventKey:
-		var key: InputEventKey = event as InputEventKey
-		if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
-			escaped = true
-	if escaped:
-		# W10-A INV-1c.2/INV-1c.3: the HUD polls the same Escape through the
-		# `pause` action in `_process`, and `set_input_as_handled()` does not
-		# clear that action state. Stamp the shared FocusNav frame hook (the
-		# lockpick `_pause_consumed_frame` protocol in hud.gd) so the
-		# pause menu cannot open behind this close. The stamp names the exact
-		# frame, so a later pause press still works (INV-1c.8).
-		FocusNavScript.mark_escape_consumed()
-		close()
-		get_viewport().set_input_as_handled()
-
-
 # --- construction ----------------------------------------------------------
+
 
 func _ensure_built() -> void:
 	if _built:
@@ -435,6 +395,7 @@ func _build_level_block() -> Control:
 
 # --- refresh ---------------------------------------------------------------
 
+
 func _refresh() -> void:
 	if _panel == null:
 		return
@@ -459,7 +420,11 @@ func _refresh() -> void:
 	_status_lbl.visible = not _mission_success
 	# Lane B2 (#335, KF104): success header + Page 1 mission/inactive rows.
 	if _mission_success:
-		_success_lbl.text = UIStringsScript.st_upper("ST_Screens", "Screen.PostMatch.Success", "Mission Success!")
+		_success_lbl.text = UIStringsScript.st_upper(
+			"ST_Screens",
+			"Screen.PostMatch.Success",
+			"Mission Success!",
+		)
 	else:
 		_success_lbl.text = ""
 	_success_lbl.visible = _mission_success
@@ -470,7 +435,11 @@ func _refresh() -> void:
 	_mission_lbl.visible = _mission_lbl.text != ""
 	var inactive_line: String = ""
 	if not _credits_contract():
-		inactive_line = UIStringsScript.st_text("ST_Screens", "Screen.MissionLobby.ContractInactive", "Contract Inactive")
+		inactive_line = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.MissionLobby.ContractInactive",
+			"Contract Inactive",
+		)
 	_inactive_lbl.text = inactive_line
 	_inactive_lbl.visible = inactive_line != ""
 	_refresh_haul()
@@ -495,18 +464,40 @@ func _refresh_haul() -> void:
 	var stashed_amt: int = int(payout.get("stashed", 0))
 	var reward_amt: int = int(payout.get("reward", 0))
 	var cash_hand: int = int(payout.get("score", maxi(cash - stashed_amt - reward_amt, 0)))
-	var cash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInHand", "")
+	var cash_label: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.PostMatch.CashInHand",
+		"",
+	)
 	if cash_label != "":
 		_add_row(_haul_box, cash_label, "£ " + _money(cash_hand), ThemeScript.TEAL_TITLE)
-	var stash_label: String = UIStringsScript.st_text("ST_Screens", "Screen.PostMatch.CashInStash", "")
+	var stash_label: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.PostMatch.CashInStash",
+		"",
+	)
 	if stash_label != "":
-		_add_row(_haul_box, stash_label, "£ " + _money(int(payout.get("stashed", 0))), ThemeScript.TEAL_TEXT)
+		_add_row(
+			_haul_box,
+			stash_label,
+			"£ " + _money(int(payout.get("stashed", 0))),
+			ThemeScript.TEAL_TEXT,
+		)
 	var assets_label: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.TotalAssets", "")
 	if assets_label != "":
 		_add_row(_haul_box, assets_label, "(£) " + _money(_currency()), ThemeScript.GOLD)
-	var total_haul_label: String = UIStringsScript.st_text("ST_Screens", "Screen.Label.TotalHaul", "")
+	var total_haul_label: String = UIStringsScript.st_text(
+		"ST_Screens",
+		"Screen.Label.TotalHaul",
+		"",
+	)
 	if total_haul_label != "":
-		_add_row(_haul_box, total_haul_label, "£ " + _money(cash_hand + stashed_amt + reward_amt), ThemeScript.TEAL_TITLE)
+		_add_row(
+			_haul_box,
+			total_haul_label,
+			"£ " + _money(cash_hand + stashed_amt + reward_amt),
+			ThemeScript.TEAL_TITLE,
+		)
 
 
 func _refresh_xp() -> void:
@@ -523,18 +514,23 @@ func _refresh_xp() -> void:
 			ThemeScript.GOLD if row.get("multiplier", false) else ThemeScript.TEAL_TEXT)
 
 	_clear(_total_box)
-	# Authored FTUE credit: save_system.record_contract_complete() adds
-	# Progression.ftue_level_up_xp() (3 authored tags x contracts_xp = 60) ON TOP
-	# of the difficulty-multiplied base, so the remainder over the multiplied
-	# weights is exactly the authored FinishedTutorial row -- never a guess.
+	# C2-02-02 (UIH-06): the Finished Tutorial row renders ONLY from the banked
+	# award detail (detail.ftue_xp, written by record_contract_complete from
+	# Progression.ftue_level_up_xp()). UE banks FTUE as an XPGainedArray entry
+	# (TAT.hpp:105-110, FTATFinishedMatchXPGained) — never infer it as the
+	# remainder over a hand-mirrored expected-XP computation, which invented
+	# the row whenever the measured award and the mirror drifted apart.
 	if _xp_awarded >= 0:
-		var expected: int = _expected_xp()
-		var remainder: int = _xp_awarded - expected
-		if _won and _mission_success and _credits_contract() and remainder > 0:
-			var ftue_label: String = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.FinishedTutorial", "")
+		var ftue_xp: int = int(_last_award().get("ftue_xp", 0))
+		if ftue_xp > 0:
+			var ftue_label: String = UIStringsScript.st_text(
+				"ST_PostMatch",
+				"XP.Breakdown.FinishedTutorial",
+				"",
+			)
 			if ftue_label != "":
-				_add_row(_total_box, ftue_label, "+" + _money(remainder), ThemeScript.TEAL_MUTED)
-		_add_row(_total_box, PORT_XP_EARNED, "+" + _money(_xp_awarded), ThemeScript.GOLD)
+				_add_row(_total_box, ftue_label, "+" + _money(ftue_xp), ThemeScript.TEAL_MUTED)
+		_add_row(_total_box, xp_earned_label(), "+" + _money(_xp_awarded), ThemeScript.GOLD)
 
 
 func _refresh_level() -> void:
@@ -569,7 +565,10 @@ func _play_level_tween() -> void:
 	if _xp_awarded < 0 or _xp_bar == null or not is_inside_tree():
 		return
 	var ss: Node = _autoload("SaveSystem")
-	if ss == null or not ss.has_method("level_for_xp") or not ss.has_method("xp_total_for_level") or not ss.has_method("xp_threshold_for_level"):
+	if (ss == null
+			or not ss.has_method("level_for_xp")
+			or not ss.has_method("xp_total_for_level")
+			or not ss.has_method("xp_threshold_for_level")):
 		return
 	var detail: Dictionary = _last_award()
 	var xp_after: int = int(detail.get("xp_after", -1))
@@ -598,7 +597,10 @@ func _apply_bar_flight(frac: float, from_t: int, to_t: int) -> void:
 	var lvl_now: int = 1
 	var base: int = 0
 	var need: int = ProgressionScript.level_up_xp()
-	if ss != null and ss.has_method("level_for_xp") and ss.has_method("xp_total_for_level") and ss.has_method("xp_threshold_for_level"):
+	if (ss != null
+			and ss.has_method("level_for_xp")
+			and ss.has_method("xp_total_for_level")
+			and ss.has_method("xp_threshold_for_level")):
 		lvl_now = int(ss.call("level_for_xp", total))
 		base = int(ss.call("xp_total_for_level", lvl_now))
 		need = int(ss.call("xp_threshold_for_level", lvl_now))
@@ -642,6 +644,7 @@ func _rebuild_unlocks(crossed: Dictionary) -> void:
 
 # --- authored values -------------------------------------------------------
 
+
 ## The five authored breakdown rows. A captured run records no contract and
 ## therefore earns no XP (mission_controller records only on escape), so it
 ## shows the three authored "Unsuccessful" rows at +0 and nothing else; the
@@ -663,16 +666,24 @@ func _xp_rows() -> Array[Dictionary]:
 	if (not _won or not _credits_contract()) and not credited_no_contract:
 		var contract_label: String = ""
 		if not _credits_contract() or bool(detail_nc.get("no_contract", false)):
-			contract_label = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "")
+			contract_label = UIStringsScript.st_text(
+				"ST_PostMatch",
+				"XP.Breakdown.Contract.NoContract",
+				"",
+			)
 		if contract_label == "":
-			contract_label = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Unsuccessful", "")
-		rows.append({"label": contract_label, "value": "+0"})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0"})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Unsuccessful", ""), "value": "+0"})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+0"})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+0"})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": ""})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": ""})
+			contract_label = UIStringsScript.st_text(
+				"ST_PostMatch",
+				"XP.Breakdown.Contract.Unsuccessful",
+				"",
+			)
+		rows.append({ "label": contract_label, "value": "+0" })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0" })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Unsuccessful", ""), "value": "+0" })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+0" })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+0" })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": "" })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": "" })
 		return rows
 	var gs: Node = _autoload("GameState")
 	var minutes: float = maxf(_node_float(gs, "elapsed_sec", 0.0), 0.0) / 60.0
@@ -685,21 +696,29 @@ func _xp_rows() -> Array[Dictionary]:
 		# #346: a credited No Contract getaway renders the earned rows with
 		# the No Contract label instead of the Successful contract label.
 		var no_contract_run: bool = not _credits_contract() or bool(detail.get("no_contract", false))
-		var contract_label_c: String = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "") if no_contract_run else ""
+		var contract_label_c: String = UIStringsScript.st_text(
+			"ST_PostMatch",
+			"XP.Breakdown.Contract.NoContract",
+			"",
+		) if no_contract_run else ""
 		if contract_label_c == "":
-			contract_label_c = UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", "")
-		rows.append({"label": contract_label_c, "value": "+" + _money(int(detail.get("contract_xp", ProgressionScript.xp_award("contracts"))))})
+			contract_label_c = UIStringsScript.st_text(
+				"ST_PostMatch",
+				"XP.Breakdown.Contract.Successful",
+				"",
+			)
+		rows.append({ "label": contract_label_c, "value": "+" + _money(int(detail.get("contract_xp", ProgressionScript.xp_award("contracts")))) })
 		if _mission_success:
-			rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""), "value": "+" + _money(int(detail.get("mission_xp", ProgressionScript.xp_award("mission"))))})
+			rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""), "value": "+" + _money(int(detail.get("mission_xp", ProgressionScript.xp_award("mission")))) })
 		else:
-			rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0"})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Successful", ""), "value": "+" + _money(int(detail.get("extraction_xp", ProgressionScript.xp_award("win"))))})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Time", ""), "value": "+" + _money(int(detail.get("time_xp", ProgressionScript.xp_award("time", {"minutes": minutes}))))})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""), "value": "×" + _mult_text(dmult), "multiplier": true})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot_d.get("major", 0)))})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot_d.get("minor", 0)))})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _bonus_text(int(detail.get("matchmaking_bonus", 0)))})
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": _bonus_text(int(detail.get("coop_bonus", 0)))})
+			rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0" })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Successful", ""), "value": "+" + _money(int(detail.get("extraction_xp", ProgressionScript.xp_award("win")))) })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Time", ""), "value": "+" + _money(int(detail.get("time_xp", ProgressionScript.xp_award("time", { "minutes": minutes })))) })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""), "value": "×" + _mult_text(dmult), "multiplier": true })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot_d.get("major", 0))) })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot_d.get("minor", 0))) })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": _bonus_text(int(detail.get("matchmaking_bonus", 0))) })
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": _bonus_text(int(detail.get("coop_bonus", 0))) })
 		return rows
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Contract.Successful", ""),
 		"value": "+" + _money(ProgressionScript.xp_award("contracts"))})
@@ -707,18 +726,18 @@ func _xp_rows() -> Array[Dictionary]:
 		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Successful", ""),
 			"value": "+" + _money(ProgressionScript.xp_award("mission"))})
 	else:
-		rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0"})
+		rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Mission.Unsuccessful", ""), "value": "+0" })
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Extraction.Successful", ""),
 		"value": "+" + _money(ProgressionScript.xp_award("win"))})
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Time", ""),
-		"value": "+" + _money(ProgressionScript.xp_award("time", {"minutes": minutes}))})
+		"value": "+" + _money(ProgressionScript.xp_award("time", { "minutes": minutes }))})
 	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Difficulty", ""),
 		"value": "×" + _mult_text(mult), "multiplier": true})
 	var loot: Dictionary = _loot_counts()
-	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot.get("major", 0)))})
-	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot.get("minor", 0)))})
-	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": ""})
-	rows.append({"label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": ""})
+	rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Major", ""), "value": "+" + _money(int(loot.get("major", 0))) })
+	rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Loot.Minor", ""), "value": "+" + _money(int(loot.get("minor", 0))) })
+	rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Matchmaking", ""), "value": "" })
+	rows.append({ "label": UIStringsScript.st_text("ST_PostMatch", "XP.Breakdown.Coop", ""), "value": "" })
 	return rows
 
 
@@ -743,7 +762,10 @@ func _detail_loot(detail: Dictionary) -> Dictionary:
 	var major_d: Variant = detail.get("major_loot", null)
 	var minor_d: Variant = detail.get("minor_loot", null)
 	if major_d is Dictionary and minor_d is Dictionary:
-		return {"major": int((major_d as Dictionary).get("xp", 0)), "minor": int((minor_d as Dictionary).get("xp", 0))}
+		return {
+			"major": int((major_d as Dictionary).get("xp", 0)),
+			"minor": int((minor_d as Dictionary).get("xp", 0)),
+		}
 	return _loot_counts()
 
 
@@ -760,7 +782,10 @@ func _loot_counts() -> Dictionary:
 			major += 1
 		elif str(entry.get("tier", "")) == "minor":
 			minor += 1
-	return {"major": ProgressionScript.xp_award("major_loot", {"count": major}), "minor": ProgressionScript.xp_award("minor_loot", {"count": minor})}
+	return {
+		"major": ProgressionScript.xp_award("major_loot", { "count": major }),
+		"minor": ProgressionScript.xp_award("minor_loot", { "count": minor }),
+	}
 
 
 func _carried_entries() -> Array:
@@ -796,13 +821,18 @@ func _mission_outcome_line() -> String:
 			break
 	if type_tag == "":
 		return ""
-	var key: String = "PostMatch.Mission.%s.%s.%s" % [map_tag, type_tag, "Success" if _mission_success else "Failure"]
+	var key: String = "PostMatch.Mission.%s.%s.%s" % [
+		map_tag,
+		type_tag,
+		"Success" if _mission_success else "Failure",
+	]
 	return UIStringsScript.st_text("ST_PostMatch", key, "")
 
 
 ## Difficulty-multiplied base the save actually awards (record_contract_complete).
 ## A cleanout/free-play run earns 0: the save refuses the credit, so the screen
-## must not project an award.
+## must not project an award. C2-02-02: retained only as a test seam for the
+## #380 loot-inclusive pricing pin — the FTUE row no longer derives from it.
 func _expected_xp() -> int:
 	if not _won or not _credits_contract():
 		return 0
@@ -817,7 +847,7 @@ func _expected_xp() -> int:
 	var base: int = ProgressionScript.xp_award("contracts") \
 		+ ProgressionScript.xp_award("mission") \
 		+ ProgressionScript.xp_award("win") \
-		+ ProgressionScript.xp_award("time", {"minutes": minutes}) \
+		+ ProgressionScript.xp_award("time", { "minutes": minutes }) \
 		+ loot_xp
 	var difficulty: int = _node_int(gs, "difficulty", 1)
 	var expected: int = int(roundf(float(base) * ProgressionScript.difficulty_xp_multiplier(difficulty)))
@@ -838,7 +868,10 @@ func _contract_outcome_line() -> String:
 	var order: int = _contract_order()
 	if order <= 0:
 		return ""
-	var key: String = "PostMatch.Contract.%d.%s" % [order, "Success" if _mission_success else "Failure"]
+	var key: String = "PostMatch.Contract.%d.%s" % [
+		order,
+		"Success" if _mission_success else "Failure",
+	]
 	var row: String = UIStringsScript.st_text("ST_PostMatch", key, "")
 	if row == "":
 		return ""
@@ -850,6 +883,7 @@ func _contract_outcome_line() -> String:
 
 # --- data access -----------------------------------------------------------
 
+
 func _payout() -> Dictionary:
 	var ss: Node = _autoload("SaveSystem")
 	if ss != null and ss.has_method("get_last_match"):
@@ -858,8 +892,10 @@ func _payout() -> Dictionary:
 			var payout: Dictionary = value as Dictionary
 			if str(payout.get("match_id", "")) != "":
 				return payout
-	if _score > 0:
-		return {"kept": _score, "original": _score, "money_taken": _score, "stashed": 0}
+	# C2-02-01 (UIH-05): no banked record, no payout dict. UE
+	# FMatchPersistentData (TAT.hpp:85-94) carries Original/Kept/MoneyTaken as
+	# three distinct persisted fields; fabricating all three from the caller's
+	# _score displayed a never-banked haul as if it had been banked.
 	return {}
 
 
@@ -869,7 +905,7 @@ func _level_progress() -> Dictionary:
 		var value: Variant = ss.call("get_level_progress")
 		if value is Dictionary:
 			return value as Dictionary
-	return {"level": 1, "xp_in_level": 0, "xp_needed": ProgressionScript.level_up_xp()}
+	return { "level": 1, "xp_in_level": 0, "xp_needed": ProgressionScript.level_up_xp() }
 
 
 ## Levels crossed by the measured award: the save already holds the post-match
@@ -885,7 +921,7 @@ func _crossed_levels() -> Dictionary:
 	var xp_after: int = int(ss.call("xp_total_for_level", level_after)) + in_level
 	var xp_before: int = maxi(xp_after - _xp_awarded, 0)
 	var level_before: int = int(ss.call("level_for_xp", xp_before))
-	return {"before": level_before, "after": level_after, "up": level_after > level_before}
+	return { "before": level_before, "after": level_after, "up": level_after > level_before }
 
 
 func _contract_order() -> int:
@@ -949,7 +985,13 @@ func _node_float(node: Node, property: String, fallback: float) -> float:
 
 # --- small UI helpers ------------------------------------------------------
 
-func _add_row(box: VBoxContainer, label_text: String, value_text: String, value_color: Color) -> void:
+
+func _add_row(
+	box: VBoxContainer,
+	label_text: String,
+	value_text: String,
+	value_color: Color,
+) -> void:
 	if box == null or label_text == "":
 		return
 	var row: HBoxContainer = HBoxContainer.new()
@@ -1024,3 +1066,59 @@ func _play_ui(cue: String) -> void:
 	var am: Node = _autoload("AudioManager")
 	if am != null and am.has_method("play_ui"):
 		am.call("play_ui", cue)
+
+
+## Slanted KF07 XP bar: teal fill in a parchment-boat frame, copied from
+## `LedgerUI.XpBar` (game/src/ui/ledger_ui.gd:34-73) so the Journal and the
+## post-match level block read as one widget. Canvas-only, no GPU cost.
+class XpBar extends Control:
+	const SKEW: float = 9.0
+
+
+	var ratio: float = 0.0
+
+
+	var fill_color: Color = Color(0.30, 0.75, 0.72)
+
+
+	var bg_color: Color = Color(0.045, 0.09, 0.11, 0.95)
+
+
+	var border_color: Color = Color(0.72, 0.86, 0.86, 0.92)
+
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			queue_redraw()
+
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w <= 1.0 or h <= 1.0:
+			return
+		var skew: float = minf(SKEW, w * 0.08)
+		var outer: PackedVector2Array = PackedVector2Array([
+			Vector2(skew, 0.0), Vector2(w, 0.0),
+			Vector2(w - skew, h), Vector2(0.0, h),
+		])
+		draw_colored_polygon(outer, bg_color)
+		var span: float = w - skew
+		if ratio > 0.001:
+			var top: float = skew + ratio * span
+			var bottom: float = ratio * span
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(skew, 0.0), Vector2(top, 0.0),
+				Vector2(bottom, h), Vector2(0.0, h),
+			]), fill_color)
+		var closed_poly: PackedVector2Array = outer.duplicate()
+		closed_poly.append(outer[0])
+		draw_polyline(closed_poly, border_color, 1.5, true)
+
+
+	func set_ratio(value: float) -> void:
+		var next: float = clampf(value, 0.0, 1.0)
+		if is_equal_approx(next, ratio):
+			return
+		ratio = next
+		queue_redraw()

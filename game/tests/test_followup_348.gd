@@ -89,8 +89,13 @@ func _test_pruned_chaser_at_8m() -> void:
 		"#343 #3: guard at 1.5 m claims Chaser",
 		"#343 #3: expected Chaser at 1.5 m, got '%s'" % role_close)
 
-	# Step 2: prune expired combat claims, then move guard to 8 m.
+	# Step 2: release the combat claim (the guard left combat range), let
+	# the empty event expire via prune, then move guard to 8 m.
+	# 06-06 (Depth-1 closure): a COMBAT event with non-empty claims is NEVER
+	# pruned (DT Combat EndEventWhenNoConditionalRolesAssigned=false);
+	# the old fixture called prune on a live claim and expected erasure.
 	var key: String = "combat:%d" % player.get_instance_id()
+	ReactionRoles.release_combat_at(guard.get_instance_id(), Time.get_ticks_msec())
 	ReactionRoles.prune(Time.get_ticks_msec() + 10_000)
 	_check(ReactionRoles.combat_claim_count(key) == 0,
 		"#343 #3: prune erased the Chaser claim",

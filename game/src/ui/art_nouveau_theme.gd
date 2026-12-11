@@ -721,16 +721,22 @@ static func make_modal(
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 12)
 	margin.add_child(vbox)
-	var title: Label = Label.new()
-	title.text = title_text.to_upper()
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Authored Header role (CF_Balthazar 54) scaled for the 1280x720 canvas.
-	title.add_theme_font_size_override("font_size", PX_HEADER)
-	title.add_theme_color_override("font_color", TEAL_TITLE)
-	var display: Font = font_display()
-	if display != null:
-		title.add_theme_font_override("font", display)
-	vbox.add_child(title)
+	# Title is optional: an empty title_text (e.g. Settings, whose authored
+	# BPUI_SettingsMenu has no title TextBlock) builds no title Label and no
+	# divider; the returned "title" entry is then null.
+	var title: Label = null
+	if title_text != "":
+		title = Label.new()
+		title.text = title_text.to_upper()
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# Authored Header role (CF_Balthazar 54) scaled for the 1280x720 canvas.
+		title.add_theme_font_size_override("font_size", PX_HEADER)
+		title.add_theme_color_override("font_color", TEAL_TITLE)
+		var display: Font = font_display()
+		if display != null:
+			title.add_theme_font_override("font", display)
+		vbox.add_child(title)
+		vbox.add_child(teal_divider())
 	if subtitle != "":
 		var sub: Label = Label.new()
 		sub.text = subtitle.to_upper()
@@ -738,7 +744,6 @@ static func make_modal(
 		sub.add_theme_font_size_override("font_size", 13)
 		sub.add_theme_color_override("font_color", TEAL_MUTED)
 		vbox.add_child(sub)
-	vbox.add_child(teal_divider())
 	# M3 #3/#18: keep the modal inside the viewport on resize. The original
 	# min_size is closed over; the live cap only ever shrinks it.
 	var orig_min: Vector2 = min_size

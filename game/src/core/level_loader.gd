@@ -140,8 +140,9 @@ var _prof_mat_ms: int = 0
 var _prof_shape_ms: int = 0 # ue_path -> { "mesh": Mesh, "shape": Shape3D }
 ## L1/L2 sentinels: corrupt imports (resolved path, failed load) are tracked
 ## separately from missing meshes so a broken GLB never hides in the missing
-## list; substring-guess fallback materials are tiered + counted: tier 2 = guessed texture bind,
-## tier 3 = flat colour. Export
+## list; unknown materials are tier-3 flat + counted (Sprint Wave-3 W1
+## deleted the substring-guess texture chain; tier 2 = guessed texture bind
+## is RETIRED -- no texture guess is bound any more, tier 3 = flat only). Export
 ## gates read these via _finalize (meshes_ok).
 var corrupt_meshes: Array[String] = []
 var corrupt_mesh_count: int = 0
@@ -158,6 +159,21 @@ var _invented_white_count: int = 0
 ## and warned separately (L2-03: debug primitives rendered as flat white).
 var flat_colour_materials: Array[String] = []
 var flat_colour_material_count: int = 0
+## C2-01-002 (Cycle-2 Phase C): non-authored albedo binds. materials.json
+## records HOW each albedo was bound (`albedo_source`); anything other than
+## "authored" is a producer-side guess (stream/fallback/instance/companion)
+## or no bind at all ("none"). The loader binds the texture identically either
+## way, so the guess is counted + warned here: the census (2026-12-09,
+## 1629 materials) is 850 non-authored vs 779 authored. Authored binds are
+## never counted. Mirrors the sprite_tokens.gd warn+record pattern.
+var non_authored_albedo_materials: Array[String] = []
+var non_authored_albedo_count: int = 0
+## C2-01-005 (Cycle-2 Phase C): material DB load failures. A missing or
+## non-Dictionary materials/mesh_materials/provenance payload used to leave
+## the DBs silently empty, degrading every material to the tier-3 flat path
+## with no warning. Each failure is now counted + push_error'd.
+var material_db_failure_count: int = 0
+var material_db_failures: Array[String] = []
 ## Empty-authoring slots rescued by a unique surface-name match (see
 ## _slot_name_fallback). Zero on the shipped data set; any growth is a warning.
 var slot_name_fallback_count: int = 0
@@ -610,6 +626,11 @@ static func gc_layers_enabled() -> bool:
 ## cap-as-level as a port decision.
 const MARKER_LOCK_KEYS: Array[String] = [
 	"locked", "max_lock_level", "min_lock_level", "can_lockpick", "key_tag",
+	# 07-03/07-16 door emits (parse_tables.py `_authored_lock_fields`,
+	# census-verified 2026-12-09): normal swing gate + key-item opener +
+	# incorrect-key feedback. Same 1:1 carry rule — absent stays absent.
+	"allowed_open_direction", "key_item_info",
+	"incorrect_key_tags", "incorrect_key_message",
 ]
 
 
@@ -874,36 +895,75 @@ func _exit_tree() -> void:
 		_roughness_global_cache.clear()
 
 
+## C2-01-005 (Cycle-2 Phase C): count + loudly report a material DB that is
+## missing, unreadable, or not a Dictionary. Previously every failure mode
+## left the DB silently empty and all materials degraded to tier-3 flat.
+func _note_material_db_failure(path: String, reason: String) -> void:
+	material_db_failure_count += 1
+	if material_db_failures.size() < 128 and not material_db_failures.has(path):
+		material_db_failures.append(path)
+	push_error(
+		"[level_loader] material DB load failed for '",
+		path,
+		"': ",
+		reason,
+		" (failures=",
+		material_db_failure_count,
+		"); affected materials will render tier-3 flat instead of authored",
+	)
+
+
 func _load_material_dbs() -> void:
-	if FileAccess.file_exists("res://data/generated/materials.json"):
+	if not FileAccess.file_exists("res://data/generated/materials.json"):
+		_note_material_db_failure("res://data/generated/materials.json", "missing")
+	else:
 		var f := FileAccess.open("res://data/generated/materials.json", FileAccess.READ)
-		var p: Variant = JSON.parse_string(f.get_as_text())
-		if p is Dictionary:
-			_materials_db = p
-			_materials_db_lower.clear()
-			for k: Variant in _materials_db.keys():
-				_materials_db_lower[str(k).to_lower()] = _materials_db[k]
-	if FileAccess.file_exists("res://data/generated/mesh_materials.json"):
+		if f == null:
+			_note_material_db_failure("res://data/generated/materials.json", "unreadable")
+		else:
+			var p: Variant = JSON.parse_string(f.get_as_text())
+			if p is Dictionary:
+				_materials_db = p
+				_materials_db_lower.clear()
+				for k: Variant in _materials_db.keys():
+					_materials_db_lower[str(k).to_lower()] = _materials_db[k]
+			else:
+				_note_material_db_failure("res://data/generated/materials.json", "not a Dictionary")
+	if not FileAccess.file_exists("res://data/generated/mesh_materials.json"):
+		_note_material_db_failure("res://data/generated/mesh_materials.json", "missing")
+	else:
 		var f2 := FileAccess.open("res://data/generated/mesh_materials.json", FileAccess.READ)
-		var p2: Variant = JSON.parse_string(f2.get_as_text())
-		if p2 is Dictionary:
-			_mesh_mats_db = p2
-			_mesh_mats_db_lower.clear()
-			for k2: Variant in _mesh_mats_db.keys():
-				_mesh_mats_db_lower[str(k2).to_lower()] = _mesh_mats_db[k2]
+		if f2 == null:
+			_note_material_db_failure("res://data/generated/mesh_materials.json", "unreadable")
+		else:
+			var p2: Variant = JSON.parse_string(f2.get_as_text())
+			if p2 is Dictionary:
+				_mesh_mats_db = p2
+				_mesh_mats_db_lower.clear()
+				for k2: Variant in _mesh_mats_db.keys():
+					_mesh_mats_db_lower[str(k2).to_lower()] = _mesh_mats_db[k2]
+			else:
+				_note_material_db_failure("res://data/generated/mesh_materials.json", "not a Dictionary")
 	# Authored-slot -> GLB-surface map (issue #260). Loaded from the
 	# provenance sidecar so binding can key off authored identity.
-	if FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
+	if not FileAccess.file_exists("res://data/generated/mesh_materials_provenance.json"):
+		_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "missing")
+	else:
 		var f3 := FileAccess.open(
 			"res://data/generated/mesh_materials_provenance.json",
 			FileAccess.READ,
 		)
-		var p3: Variant = JSON.parse_string(f3.get_as_text())
-		if p3 is Dictionary:
-			_mesh_slotmap_db = p3
-			_mesh_slotmap_db_lower.clear()
-			for k3: Variant in _mesh_slotmap_db.keys():
-				_mesh_slotmap_db_lower[str(k3).to_lower()] = _mesh_slotmap_db[k3]
+		if f3 == null:
+			_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "unreadable")
+		else:
+			var p3: Variant = JSON.parse_string(f3.get_as_text())
+			if p3 is Dictionary:
+				_mesh_slotmap_db = p3
+				_mesh_slotmap_db_lower.clear()
+				for k3: Variant in _mesh_slotmap_db.keys():
+					_mesh_slotmap_db_lower[str(k3).to_lower()] = _mesh_slotmap_db[k3]
+			else:
+				_note_material_db_failure("res://data/generated/mesh_materials_provenance.json", "not a Dictionary")
 
 
 ## TASK 4.2 helper: true when the mip chain must be skipped for an icon-size
@@ -1929,6 +1989,10 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		return beam_m
 	if is_translucent_early and ("glass" in low_mat or "window" in low_mat):
 		var glass_alb_path: String = str(texs_early.get("albedo", ""))
+		# C2-01-002: gate the glass albedo provenance like the main bind below.
+		var glass_albedo_source: String = str(info.get("albedo_source", "none"))
+		if glass_albedo_source != "authored":
+			_note_non_authored_albedo(ue_mat_path, glass_albedo_source)
 		var glass_alb: Texture2D = null if (glass_alb_path.to_lower().find("mapbuilding") >= 0 and low_mat.find("mapbuilding") < 0) else _load_tex(glass_alb_path)
 		var glass_op: Texture2D = _load_tex(str(texs_early.get("opacity", "")))
 		if glass_alb != null or glass_op != null:
@@ -1964,16 +2028,28 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	_apply_ue_render_flags(mat, info)
 	var texs: Dictionary = info.get("texs", {})
 	var alb: Texture2D = _load_tex(str(texs.get("albedo", "")))
+	# C2-01-002: gate the albedo provenance before binding. materials.json
+	# records HOW the albedo was bound; anything but "authored" is a
+	# producer guess (or no bind). The bind still happens — discarding
+	# guessed art wholesale would change shipped visuals — but it is
+	# counted + warned so guess art is never indistinguishable from truth.
+	# The albedo_source gate runs before the mapbuilding hard rule below so
+	# a suppressed UI-map bind is still accounted.
+	var albedo_source: String = str(info.get("albedo_source", "none"))
+	if albedo_source != "authored":
+		_note_non_authored_albedo(ue_mat_path, albedo_source)
 	# Hard rule: the UI map textures (T_MapBuilding_*) must never dress non-map 3D geometry,
 	# while M_MapBuilding_* token materials themselves bind their authored textures.
 	if (str(texs.get("albedo", "")).to_lower().find("mapbuilding") >= 0
 			and low_mat.find("mapbuilding") < 0):
 		alb = null
-	if "oldmanorpanels" in low_mat:
-		var wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Manor/T_ManorWood_D.png")
-		if wood_alb != null:
-			alb = wood_alb
-		mat.albedo_color = Color(0.65, 0.55, 0.48)
+	# C2-01-003 (Cycle-2 Phase C): the `oldmanorpanels` substring swap is
+	# DELETED. It rebound every OldManorPanels material to one hardcoded
+	# T_ManorWood_D.png + tint, uncountered. The DB bind above is the
+	# per-material truth: MI_OldManorPanels binds its authored-stream
+	# T_ManorPanels_D.png (albedo_source=stream-ranked, counted by the gate
+	# above). A material with no DB albedo now falls through to the counted
+	# tier-3 flat path below — visible in the census, never silent grey.
 	if alb != null:
 		mat.albedo_texture = alb
 	# W5B: a masked material keeps its silhouette in `texs.opacity` when the
@@ -2127,52 +2203,14 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 			mat.emission_energy_multiplier = 2.2
 	_apply_ue_emissive(mat, info)
 	if alb == null and tint == null:
-		var low: String = ue_mat_path.to_lower()
-		if "brick" in low:
-			var brick_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Brick/T_OldBricksA_D.png")
-			if brick_alb != null:
-				mat.albedo_texture = brick_alb
-			mat.albedo_color = Color(0.45, 0.36, 0.32)
-			mat.roughness = 0.85
-		elif "stone" in low or "cobble" in low:
-			var stone_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Legacy/T_CobbleStoneA_D.png")
-			if stone_alb != null:
-				mat.albedo_texture = stone_alb
-			mat.albedo_color = Color(0.42, 0.41, 0.40)
-			mat.roughness = 0.88
-		elif "dirt" in low or "ground" in low or "mud" in low:
-			var dirt_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Dirt/T_GroundDirtA_D.png")
-			if dirt_alb != null:
-				mat.albedo_texture = dirt_alb
-			mat.albedo_color = Color(0.38, 0.30, 0.22)
-			mat.roughness = 0.92
-		elif ("wood" in low
-				or "plank" in low
-				or "floor" in low
-				or "desk" in low
-				or "trim" in low
-				or "door" in low):
-			var manor_wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Manor/T_ManorWood_D.png")
-			if manor_wood_alb != null:
-				mat.albedo_texture = manor_wood_alb
-			else:
-				var floor_wood_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wood/Floors/T_WoodFloorA_D.png")
-				if floor_wood_alb != null:
-					mat.albedo_texture = floor_wood_alb
-			mat.albedo_color = Color(0.52, 0.40, 0.30)
-			mat.roughness = 0.72
-		elif "brass" in low or "gold" in low:
-			mat.albedo_color = Color(0.72, 0.56, 0.24)
-			mat.metallic = 0.85
-			mat.roughness = 0.3
-		elif "metal" in low or "iron" in low or "steel" in low:
-			mat.albedo_color = Color(0.24, 0.26, 0.29)
-			mat.metallic = 0.8
-			mat.roughness = 0.42
-		elif "wall" in low:
-			mat.albedo_color = Color(0.26, 0.25, 0.27)
-		else:
-			mat.albedo_color = Color(0.32, 0.30, 0.28)
+		# Sprint Wave-3 W1 (audit 04): the substring-guess chain that bound
+		# brick/stone/wood textures by material-NAME token is deleted. It
+		# shipped invented art indistinguishable from authored binds. An
+		# unknown material now renders as a flat untinted surface, counted
+		# and warned below (tier 3) so the coverage hole is visible in the
+		# census instead of plausible-wrong. The path is still named in the
+		# warning so a capture can attribute it.
+		mat.albedo_color = Color(0.32, 0.30, 0.28)
 	# Emissive-only materials (MI_PowerLight_On, M_DefaultEmissive_*) carry
 	# their authored appearance in the emissive vector, not albedo/tint.
 	# Give them a near-black base so the authored emission reads, and never
@@ -2181,12 +2219,11 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 	if alb == null and tint == null and authored_emissive:
 		mat.albedo_color = Color(0.02, 0.02, 0.02, 1.0)
 	if alb == null and tint == null and not authored_emissive:
-		# L2: the substring-guess chain above bound a plausible-but-wrong
-		# texture (tier 2) or a flat color (tier 3) instead of authored data.
-		# The tier rides on the material as metadata and the UE path is
-		# counted + warned, so coverage holes read as wrong-but-rendered
-		# walls no longer pass silently.
-		var fallback_tier: int = 2 if mat.albedo_texture != null else 3
+		# Sprint Wave-3 W1 (audit 04): no texture guess is bound any more, so
+		# every unknown material is tier 3 (flat). The count + warning stay:
+		# a coverage hole reads as a flat surface in the census, never as
+		# plausible-wrong walls.
+		var fallback_tier: int = 3
 		mat.set_meta("tat_fallback_tier", fallback_tier)
 		_note_fallback_material(ue_mat_path, fallback_tier)
 	# L2-03: a material with an authored colour but no albedo map binds that
@@ -2211,21 +2248,14 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 			mat.albedo_color = mat.albedo_color * Color(0.42, 0.35, 0.35, 1.0)
 		if mat.roughness < 0.72:
 			mat.roughness = 0.72
-	# Thieves' Den neon fix: T_Wallpaper_Floral and T_WallpaperC_D are channel-packed RGB masks.
-	var albedo_path_lower: String = str(texs.get("albedo", "")).to_lower()
-	if ("wallpaper" in low_mat
-			or "t_wallpaper_floral" in albedo_path_lower
-			or "t_wallpaperc_d" in albedo_path_lower):
-		var manor_wall_alb: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wallpaper/ManorWallpaper/T_ManorWallpaper_C_Diffuse.png")
-		if manor_wall_alb != null:
-			mat.albedo_texture = manor_wall_alb
-			alb = manor_wall_alb
-		var manor_wall_norm: Texture2D = _load_tex("res://assets/ue/Raw/MaterialLibrary/Environment/Wallpaper/ManorWallpaper/T_ManorWallpaper_Normal.png")
-		if manor_wall_norm != null:
-			mat.normal_enabled = true
-			mat.normal_texture = manor_wall_norm
-		mat.albedo_color = Color(0.28, 0.24, 0.21, 1.0)
-		mat.roughness = 0.82
+	# C2-01-004 (Cycle-2 Phase C): the wallpaper substring swap is DELETED.
+	# It rebound every wallpaper material to the one MI_ManorWallpaper_C
+	# pair (albedo+normal, tint, roughness), erasing per-material authored
+	# art: MI_WallpaperFloralA authors T_WallPaper_FloralC_D, FloralC_5
+	# authors T_Wallpaper_Floral. The DB binds above (`texs.albedo`/
+	# `texs.normal`) are the per-material truth; a wallpaper material with
+	# no DB albedo falls through to the counted tier-3 flat path, never a
+	# silent one-size-fits-all swap.
 	if wet_active:
 		_apply_street_wet(mat)
 	_std_mat_cache[cache_key] = mat
@@ -2593,6 +2623,27 @@ func invented_white_count() -> int:
 
 ## L2 accounting: substring-guess fallbacks bind plausible-but-wrong
 ## textures (tier 2) or flat colors (tier 3). Named + counted per new path.
+## C2-01-002 (Cycle-2 Phase C): gate the `albedo_source` provenance at bind
+## sites. A non-authored source means the producer guessed (or failed to
+## bind) this albedo; the texture still binds (authored fallback art is the
+## shipped look for 850/1629 census materials), but the bind is counted and
+## warned so a capture/gate can tell guess from truth instead of reading
+## them identically. "authored" binds are not counted.
+func _note_non_authored_albedo(ue_mat_path: String, albedo_source: String) -> void:
+	non_authored_albedo_count += 1
+	if non_authored_albedo_materials.size() < 128 and not non_authored_albedo_materials.has(ue_mat_path):
+		non_authored_albedo_materials.append(ue_mat_path)
+	push_warning(
+		"[level_loader] non-authored albedo for '",
+		ue_mat_path,
+		"' (albedo_source=",
+		albedo_source,
+		"; guess/not-bound bind, non_authored=",
+		non_authored_albedo_count,
+		")",
+	)
+
+
 func _note_fallback_material(ue_mat_path: String, tier: int) -> void:
 	fallback_material_count += 1
 	if fallback_materials.size() < 128 and not fallback_materials.has(ue_mat_path):
@@ -3502,6 +3553,10 @@ func _new_accumulator() -> Dictionary:
 			"minor_loot_spawns": [] as Array,
 			"major_loot_spawns": [] as Array,
 			"escape_points": [] as Array[Vector3],
+			# 07-48: full authored escape marker records (pos/basis/scale/
+			# name/class) parallel to escape_points; _spawn_escape applies
+			# the basis so the SummonBox offset direction is authored.
+			"escape_records": [] as Array,
 			"door_spawns": [] as Array[Vector3],
 			"door_spawn_records": [] as Array,
 			"loot_containers": [] as Array,
@@ -4272,6 +4327,10 @@ func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 		if str(jp).find("/FTUE/") >= 0:
 			ctx["building_cap"] = MAX_BUILDING_SHAPES_FTUE
 			ctx["total_cap"] = MAX_TOTAL_SHAPES_FTUE
+			# 04-44: curb cap is a ctx key now (was a bare const read). FTUE
+			# keeps 600 by design: partition maxima need not sum to the FTUE
+			# total (40,000 + 600 < 44,000) — the total stays a backstop.
+			ctx["curb_cap"] = MAX_CURB_SHAPES
 			push_warning(
 				"[level_loader] FTUE collider budget raised to %d building / %d total (authored city demand exceeds %d/%d; no gameplay colliders dropped)"
 				% [
@@ -4283,6 +4342,7 @@ func _apply_collider_budget(ctx: Dictionary, json_paths: Array) -> void:
 			)
 			return
 	ctx["building_cap"] = MAX_BUILDING_SHAPES
+	ctx["curb_cap"] = MAX_CURB_SHAPES
 	ctx["total_cap"] = MAX_TOTAL_SHAPES
 
 
@@ -4868,6 +4928,24 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if not (a_var is Dictionary):
 			continue
 		var a_rec: Dictionary = a_var as Dictionary
+		# Sprint Wave-3 W2 (audit 03 P1): the four major deco areas
+		# (BP_TestDecoArea_Interactable_C_0..3) live ONLY in actors (36
+		# records); the markers loop below never sees them, so
+		# deco_positions was always empty and the hub fell back to an
+		# invented anchor offset ~3.6 m off the authored C_1. Export the
+		# authored actor anchors (root + DecoPosition arrow share the CDO
+		# relative transform, which the dump authors empty -- the actor
+		# root IS the authored placement). MinorLootPlace records stay
+		# markers-only (their 13 anchors are already exported there).
+		if str(a_rec.get("class", "")) == "BP_TestDecoArea_Interactable_C":
+			var apos_v: Variant = a_rec.get("pos", null)
+			if apos_v is Array and (apos_v as Array).size() >= 3:
+				var ap: Array = apos_v as Array
+				(result["deco_positions"] as Array).append(
+					Vector3(float(ap[0]), float(ap[1]), float(ap[2]))
+				)
+			else:
+				_malformed_transform_count += 1
 		if str(a_rec.get("class", "")).find("TATSafeRoom") < 0:
 			continue
 		var linked_start: String = str(a_rec.get("safe_room_player_start", ""))
@@ -5001,8 +5079,30 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				else:
 					(result["minor_loot_spawns"] as Array).append(loot_entry)
 		elif "Escape" in cls:
+			# 07-48: full marker record (loot pattern :4977-4987) so the
+			# SummonBox offset direction rides the authored basis in
+			# mission_controller._spawn_escape. escape_points stays the
+			# legacy Vector3 array for existing consumers; the parallel
+			# escape_records carries pos/basis/scale/name/class.
 			var es: Array = result["escape_points"]
 			es.append(p)
+			var esc_basis: Array = (mk.get("basis", [1, 0, 0, 0, 1, 0, 0, 0, 1]) as Array).duplicate()
+			var esc_scale_raw: Array = mk.get("scale", [1, 1, 1]) as Array
+			var esc_scale := Vector3.ONE
+			if esc_scale_raw.size() >= 3:
+				esc_scale = Vector3(
+					float(esc_scale_raw[0]),
+					float(esc_scale_raw[1]),
+					float(esc_scale_raw[2]),
+				)
+			(result["escape_records"] as Array).append({
+				"pos": p,
+				"basis": esc_basis,
+				"scale": esc_scale,
+				"name": str(mk.get("name", "")),
+				"class": cls,
+				"source_file": json_path,
+			})
 		elif "Door" in cls:
 			# RE-P-05: 309 authored component markers carried no
 			# RelativeLocation, so they arrived at exactly (0, 0, 0). No
@@ -5934,7 +6034,7 @@ func _add_collider(
 	query_only: bool = false,
 ) -> void:
 	var is_curb: bool = kind == "curb"
-	var part_cap: int = MAX_CURB_SHAPES if is_curb else int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+	var part_cap: int = int(ctx.get("curb_cap", MAX_CURB_SHAPES)) if is_curb else int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
 	var part_key: String = "curb_shapes" if is_curb else "building_shapes"
 	var part_count: int = int(ctx.get(part_key, 0))
 	if (int(ctx.get("collision_shapes", 0)) >= int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
@@ -6144,16 +6244,23 @@ func _count_heuristic_shapes(ctx: Dictionary, mp: String, per_instance: int) -> 
 
 ## T6 fail-loud export-time accounting hook. Call after a level build (or
 ## from the export pipeline over the _finalize result dict) to fail closed on
-## collider overflow: returns true when nothing was dropped and the total is
-## within cap, else emits a push_error with the partition counts and returns
-## false. Accepts either the build ctx or the finalized result dict (both
-## carry the same keys).
+## collider overflow: returns true when nothing was dropped and every
+## partition (building/curb) and the total are within their caps, else emits
+## a push_error with the partition counts and returns false. Accepts either
+## the build ctx or the finalized result dict (both carry the same keys).
+## 04-42: building/curb caps are enforced here, not only printed — a
+## partition breach under the total cap (e.g. building 31,500 + curb 100)
+## must fail. Curb cap reads "curb_cap" (default MAX_CURB_SHAPES).
 static func check_collider_budget(stats: Dictionary) -> bool:
 	var dropped: int = int(stats.get("collision_dropped", 0))
 	var total: int = int(stats.get("collision_shapes", 0))
 	var total_cap: int = int(stats.get("total_cap", MAX_TOTAL_SHAPES))
 	var building_cap: int = int(stats.get("building_cap", MAX_BUILDING_SHAPES))
-	if dropped <= 0 and total <= total_cap:
+	var curb_cap: int = int(stats.get("curb_cap", MAX_CURB_SHAPES))
+	var building_ok: bool = int(stats.get("building_shapes", 0)) <= building_cap
+	var curb_ok: bool = int(stats.get("curb_shapes", 0)) <= curb_cap
+	var total_ok: bool = total <= total_cap
+	if dropped <= 0 and building_ok and curb_ok and total_ok:
 		return true
 	push_error(
 		"[level_loader] COLLIDER BUDGET EXCEEDED: dropped ",
@@ -6169,7 +6276,7 @@ static func check_collider_budget(stats: Dictionary) -> bool:
 		" dropped, ",
 		int(stats.get("curb_shapes", 0)),
 		"/",
-		MAX_CURB_SHAPES,
+		curb_cap,
 		"; total ",
 		total,
 		"/",
@@ -8261,10 +8368,15 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["building_dropped"] = int(ctx.get("building_dropped", 0))
 	result["curb_dropped"] = int(ctx.get("curb_dropped", 0))
 	result["building_cap"] = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+	result["curb_cap"] = int(ctx.get("curb_cap", MAX_CURB_SHAPES))
 	result["total_cap"] = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
 	result["dropped_colliders"] = (ctx.get("dropped_colliders", [] as Array) as Array).duplicate()
-	# T6 fail-loud: any dropped collider (or total over cap) push_errors here
-	# so overflow can never pass silently; export gates on this flag.
+	# 04-42: per-partition budget flags. collider_budget_ok is the AND of all
+	# three plus dropped<=0 (check_collider_budget encodes exactly that and
+	# push_errors on failure, so overflow can never pass silently).
+	result["building_budget_ok"] = int(ctx.get("building_shapes", 0)) <= int(result["building_cap"])
+	result["curb_budget_ok"] = int(ctx.get("curb_shapes", 0)) <= int(result["curb_cap"])
+	result["total_budget_ok"] = int(ctx.get("collision_shapes", 0)) <= int(result["total_cap"])
 	result["collider_budget_ok"] = check_collider_budget(result)
 	result["occluder_count"] = int(ctx.get("occluders", 0))
 	result["decal_count"] = int(ctx.get("decal_count", 0))
@@ -8274,6 +8386,11 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	result["rect_light_skipped"] = int(ctx.get("rect_light_skipped", 0))
 	result["blocking_volume_count"] = int(ctx.get("blocking_volume_count", 0))
 	result["volume_skipped"] = int(ctx.get("volume_skipped", 0))
+	result["volume_invalid"] = int(ctx.get("volume_invalid", 0))
+	result["rect_cast_shadow_count"] = int(ctx.get("rect_cast_shadow_count", 0))
+	result["rect_zero_height_clamped"] = int(ctx.get("rect_zero_height_clamped", 0))
+	result["gi_fill_count"] = int(ctx.get("gi_fill_count", 0))
+	result["gi_fill_lut_default_gain"] = int(ctx.get("gi_fill_lut_default_gain", 0))
 	result["niagara_placements"] = int(ctx.get("niagara_placements", 0))
 	result["fog_volumes_built"] = int(ctx.get("fog_volumes_built", 0))
 	result["niagara_spawned"] = int(ctx.get("niagara_spawned", 0))
@@ -8719,12 +8836,10 @@ func _build_rect_lights(
 			continue
 		var omni := OmniLight3D.new()
 		omni.omni_range = clampf(maxf(float(r.get("radius", 5.0)), 1.0), 1.0, LIGHT_RANGE_CEIL)
-		# Godot's default attenuation. 2.0 would be the physically accurate
-		# inverse-square choice; the authored UE lights use inverse-squared
-		# falloff with lumen units, but 1.0 is kept as the art default. The
-		# previous 0.9 -> 1.0 raises the attenuation exponent, so falloff is
-		# FASTER, not slower.
-		omni.omni_attenuation = 1.0
+		# FRESH-04-20: UE inverse-square renderer law — exponent 2.0 here and
+		# on every generic omni/spot path in _build_light; one authored rule,
+		# no labelled split.
+		omni.omni_attenuation = 2.0
 		omni.light_energy = light_energy_for_intensity(raw)
 		var col_arr: Array = [255.0, 215.0, 150.0]
 		var col_raw: Variant = r.get("color", [])
@@ -8735,7 +8850,11 @@ func _build_rect_lights(
 			float(col_arr[1]) / 255.0,
 			float(col_arr[2]) / 255.0,
 		)
-		omni.shadow_enabled = false
+		# 04-60: producer emits authored cast_shadows (all 3 active corpus
+		# records true); honour it instead of unconditional false.
+		omni.shadow_enabled = bool(r.get("cast_shadows", false))
+		if omni.shadow_enabled:
+			ctx["rect_cast_shadow_count"] = int(ctx.get("rect_cast_shadow_count", 0)) + 1
 		omni.distance_fade_enabled = true
 		omni.distance_fade_begin = LIGHT_DISTANCE_FADE_BEGIN
 		omni.distance_fade_length = LIGHT_DISTANCE_FADE_LENGTH
@@ -8746,6 +8865,11 @@ func _build_rect_lights(
 		parent.add_child(omni)
 		if light_probe != null and light_probe.has_method("register_light"):
 			light_probe.register_light(omni)
+		# 04-61 (counted leg only; quad facing axis is TERMINAL STILL_UNVERIFIED,
+		# needs GPU capture #284 — do not guess): zero/negative authored
+		# heights clamp to the 0.1 m floor; count them in ctx.
+		if float(r.get("height", 1.0)) <= 0.0:
+			ctx["rect_zero_height_clamped"] = int(ctx.get("rect_zero_height_clamped", 0)) + 1
 		var quad := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(
@@ -8757,7 +8881,11 @@ func _build_rect_lights(
 		qmat.albedo_color = omni.light_color
 		qmat.emission_enabled = true
 		qmat.emission = omni.light_color
-		qmat.emission_energy_multiplier = 2.0 # L6: keep authored energy; range sync is via visibility fade below
+		# Sprint Wave-3 W2 (audit 04 P1): quad emission energy IS the omni's
+		# mapped energy (single variable). The old literal 2.0 claimed
+		# "authored energy" in its comment but never read the record. L6:
+		# range sync is via visibility fade below.
+		qmat.emission_energy_multiplier = omni.light_energy
 		qmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		qm.material = qmat
 		quad.mesh = qm
@@ -8785,21 +8913,63 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 			skipped += 1
 			continue
 		var v: Dictionary = v_var
+		# 04-40(a): exact authored blocking classes only (generated-data census:
+		# TATBlockingVolume, BP_PathBlocker_*_C, BP_BlockingSpike_*_C,
+		# BP_WardZone_Blocker_C). The old "block" substring gate also admitted
+		# any class merely containing "block".
 		var cls := str(v.get("class", "")).to_lower()
-		if cls.find("blocking") < 0 and cls.find("block") < 0:
+		var is_blocking_class: bool = cls == "tatblockingvolume" \
+			or cls.begins_with("bp_pathblocker") \
+			or cls.begins_with("bp_blockingspike") \
+			or cls == "bp_wardzone_blocker_c"
+		if not is_blocking_class:
 			skipped += 1
 			continue
-		var ext: Array = [1.0, 1.0, 1.0]
+		# 04-40(b): fail closed on malformed authored data. There is no
+		# origin/1 m^3 fallback spawn: a record without a finite positive
+		# extent and a finite position is counted and skipped.
 		var ext_raw: Variant = v.get("extent", [])
-		if ext_raw is Array and not (ext_raw as Array).is_empty():
-			ext = ext_raw
-		var ex := float(ext[0]) if ext.size() > 0 else 1.0
-		var ey := float(ext[1]) if ext.size() > 1 else 1.0
-		var ez := float(ext[2]) if ext.size() > 2 else 1.0
-		var p: Array = [0.0, 0.0, 0.0]
 		var p_raw: Variant = v.get("pos", [])
-		if p_raw is Array and (p_raw as Array).size() >= 3:
-			p = p_raw
+		var ext_ok: bool = ext_raw is Array and (ext_raw as Array).size() >= 3
+		var pos_ok: bool = p_raw is Array and (p_raw as Array).size() >= 3
+		var ex: float = 0.0
+		var ey: float = 0.0
+		var ez: float = 0.0
+		var p: Array = []
+		if ext_ok:
+			var ea: Array = ext_raw as Array
+			ex = float(ea[0])
+			ey = float(ea[1])
+			ez = float(ea[2])
+			ext_ok = is_finite(ex) and is_finite(ey) and is_finite(ez) and ex > 0.0 and ey > 0.0 and ez > 0.0
+		if pos_ok:
+			p = p_raw as Array
+			pos_ok = is_finite(float(p[0])) and is_finite(float(p[1])) and is_finite(float(p[2]))
+		if not ext_ok or not pos_ok:
+			ctx["volume_invalid"] = int(ctx.get("volume_invalid", 0)) + 1
+			push_warning(
+				"[level_loader] blocking volume '%s' dropped: invalid extent/pos (extent_ok=%s pos_ok=%s); no fallback spawn"
+				% [str(v.get("class", "?")), str(ext_ok), str(pos_ok)]
+			)
+			continue
+		# 04-40(c): cap pre-check before emit. `blocking` is this call's
+		# already-emitted count (post-emit aggregation below still adds it
+		# once), so the running totals are ctx base + blocking.
+		var building_cap_v: int = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+		var total_cap_v: int = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
+		if int(ctx.get("building_shapes", 0)) + blocking + 1 > building_cap_v \
+				or int(ctx.get("collision_shapes", 0)) + blocking + 1 > total_cap_v:
+			ctx["collision_dropped"] = int(ctx.get("collision_dropped", 0)) + 1
+			ctx["building_dropped"] = int(ctx.get("building_dropped", 0)) + 1
+			push_warning(
+				"[level_loader] blocking volume '%s' dropped: collider budget cap (building %d/%d, total %d/%d)"
+				% [
+					str(v.get("class", "?")),
+					int(ctx.get("building_shapes", 0)) + blocking + 1, building_cap_v,
+					int(ctx.get("collision_shapes", 0)) + blocking + 1, total_cap_v,
+				]
+			)
+			continue
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
@@ -8838,9 +9008,10 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 		blocking += 1
 	ctx["blocking_volume_count"] = blocking
 	ctx["volume_skipped"] = skipped
-	# T6 accounting: blocking volumes always emit (no cap check, no silent
-	# drop), but they consume world-integrity budget, so they count against
-	# the building partition.
+	# T6 accounting (04-40): the per-volume cap pre-check above is the emit
+	# gate; aggregation here still adds this call's emitted count once.
+	# Volumes consume world-integrity budget, so they count against the
+	# building partition.
 	ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + blocking
 	ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + blocking
 	ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + blocking
@@ -9047,6 +9218,13 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				var ckey: String = "niagara_fallback_" + kind_s
 				ctx[ckey] = int(ctx.get(ckey, 0)) + 1
 		var p := Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+		# Sprint Wave-3 W5: producer-emitted holder->wick lift for candelabra
+		# flames (authored components sit at holders; UE lifts particles to
+		# wick tips inside the compiled emitter graph). Applied to the
+		# billboard origin AND the light-kind position below so both agree.
+		var wick_lift_y: float = clampf(float(r.get("wick_lift_y", 0.0)), 0.0, 1.0)
+		if wick_lift_y > 0.0:
+			p.y += wick_lift_y
 		# #279: honour the `light` renderer kind as ONE budgeted OmniLight3D per
 		# system, carrying the placement's authored tint. CR T8: Niagara runs
 		# BEFORE generic planning on both paths, so admission reads the
@@ -9090,8 +9268,15 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 		grp["count"] = int(grp.get("count", 0)) + 1
 		var chunks: Dictionary = grp["chunks"] as Dictionary
 		if not chunks.has(cell):
-			chunks[cell] = { "trs": [] as Array, "cols": [] as Array }
+			chunks[cell] = { "trs": [] as Array, "cols": [] as Array, "actors": {} as Dictionary }
 		var bucket: Dictionary = chunks[cell] as Dictionary
+		# 03-08: track authored source_actor per bucket so the chunk can be
+		# scoped per-instance; mixed buckets fall back to legacy system key.
+		var bucket_actors: Dictionary = bucket.get("actors", {}) as Dictionary
+		var rec_actor: String = str(r.get("source_actor", ""))
+		if rec_actor != "":
+			bucket_actors[rec_actor] = int(bucket_actors.get(rec_actor, 0)) + 1
+			bucket["actors"] = bucket_actors
 		# M4 #17: Basis.scaled() is GLOBAL-space scale (Basis * diag(s)); with a
 		# rotated placement basis the Z=1.0 component mixes into columns x/y, so
 		# the shader's column-length read returned ~(1.0, authoredy) instead of
@@ -9142,6 +9327,32 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 				mat.set_shader_parameter("sprite_tex", tex)
 				mat.set_shader_parameter("use_sprite", true)
 				sprites += 1
+				# Sprint Wave-3 W5: luminance SubUV density atlas (candle
+				# flames). Grid/playback come from the library record the
+				# token resolver bound; absent grid keeps the plain sprite.
+				var subuv_grid: String = str(info.get("subuv", ""))
+				if subuv_grid != "":
+					var gp: Array = subuv_grid.split("x")
+					if gp.size() == 2:
+						var sp_p: Dictionary = info.get("subuv_params", {}) as Dictionary
+						mat.set_shader_parameter("use_subuv", true)
+						mat.set_shader_parameter("subuv_grid", Vector2(float(gp[0]), float(gp[1])))
+						mat.set_shader_parameter(
+							"subuv_luminance_mask",
+							bool(sp_p.get("luminance_mask", false)),
+						)
+						mat.set_shader_parameter(
+							"subuv_play_speed",
+							clampf(float(sp_p.get("play_speed", 3.0)), 0.0, 32.0),
+						)
+						mat.set_shader_parameter(
+							"subuv_time_offset",
+							float(sp_p.get("time_offset", 0.0)),
+						)
+						mat.set_shader_parameter(
+							"subuv_emissive_strength",
+							clampf(float(sp_p.get("emissive_strength", 0.5)), 0.0, 8.0),
+						)
 		var sys_name: String = str(asset).get_file().replace(".", "_")
 		# #279: honour the `mesh` renderer kind as the authored static mesh in
 		# the same MultiMesh path the billboard uses. The cooked renderer carries
@@ -9219,7 +9430,16 @@ func _spawn_level_niagara(acc: Dictionary, ctx: Dictionary) -> void:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(mmi)
 			var radius: float = maxf(aabb.size.x, aabb.size.z) * 0.5
-			culler.call("add_chunk", mmi, radius, str(asset).get_file())
+			# 03-08: single-actor bucket scopes the chunk key; mixed/empty
+			# buckets keep the legacy system-wide key (counted census).
+			var bucket_actor: String = ""
+			var bucket_actors2: Dictionary = bucket2.get("actors", {}) as Dictionary
+			if bucket_actors2.size() == 1:
+				for ak: Variant in bucket_actors2.keys():
+					bucket_actor = str(ak)
+			elif bucket_actors2.size() > 1:
+				ctx["niagara_mixed_actor_buckets"] = int(ctx.get("niagara_mixed_actor_buckets", 0)) + 1
+			culler.call("add_chunk", mmi, radius, str(asset).get_file(), bucket_actor)
 			nodes += 1
 			total += trs.size()
 			if mesh_choice != null:
@@ -9345,14 +9565,29 @@ func _build_post_process_gi_fills(post_processes: Array, parent: Node3D, ctx: Di
 				fill.omni_range = clampf(maxf(sx, sz) * 1.5, 8.0, 30.0)
 				fill.omni_attenuation = 0.4
 			parent.add_child(fill)
+			# 04-66: fills are budget-exempt by design but counted (no
+			# light-budget ledger entry); gi_fill_count is always stamped.
+			ctx["gi_fill_count"] = int(ctx.get("gi_fill_count", 0)) + 1
 		if ((settings.has("LocalExposureShadowContrastScale") or settings.has("LocalExposureMiddleGreyBias"))
 				and wenv != null
 				and wenv.environment != null):
 			var sc: float = float(settings.get("LocalExposureShadowContrastScale", 0.6))
 			var mb: float = float(settings.get("LocalExposureMiddleGreyBias", 0.25))
+			# 04-66: authored preset/level gain_shadows wins when present +
+			# finite; the hard-coded 1.2 remains only as the counted default.
+			var lut_gain: float = 1.2
+			var gs_raw: Variant = settings.get("gain_shadows")
+			if gs_raw is int or gs_raw is float:
+				var gs_f: float = float(gs_raw)
+				if is_finite(gs_f):
+					lut_gain = gs_f
+				else:
+					ctx["gi_fill_lut_default_gain"] = int(ctx.get("gi_fill_lut_default_gain", 0)) + 1
+			else:
+				ctx["gi_fill_lut_default_gain"] = int(ctx.get("gi_fill_lut_default_gain", 0)) + 1
 			wenv.environment.adjustment_enabled = true
 			wenv.environment.adjustment_color_correction = WeatherProfile.build_shadow_toe_lut(
-				1.2,
+				lut_gain,
 				sc,
 				mb,
 			)
@@ -9557,7 +9792,10 @@ func load_sublevels(
 		acc["lights"],
 		parent,
 		light_probe,
-		maxi(effective_budget - int(ctx.get("rect_light_count", 0)) - int(ctx.get("niagara_light_count", 0)), 0),
+		maxi(
+			effective_budget - int(ctx.get("rect_light_count", 0)) - int(ctx.get("niagara_light_count", 0)),
+			0,
+		),
 		ctx,
 		acc["result"]["player_spawns"],
 	)
@@ -10209,7 +10447,11 @@ func _build_light(info: Dictionary, cast_shadow: bool = false, map_hint: String 
 	var light: Light3D
 	if "Directional" in ltype:
 		light = DirectionalLight3D.new()
-		light.light_energy = 0.45
+		# 04-63: was a hard 0.45 discarding the authored intensity
+		# (2 corpus directionals 6.0/0.1 both rendered 0.45). Use the
+		# shared curve-mapped energy; tat_ue_intensity meta below keeps
+		# the authored value.
+		light.light_energy = intensity
 	elif "Spot" in ltype:
 		var sl := SpotLight3D.new()
 		sl.spot_range = clampf(maxf(_to_float(info.get("radius"), 6.0), 1.0), 1.0, LIGHT_RANGE_CEIL)
@@ -10217,24 +10459,23 @@ func _build_light(info: Dictionary, cast_shadow: bool = false, map_hint: String 
 			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 0.5, 89.0)
 			sl.spot_attenuation = DEN_SPOT_ATTENUATION
 		else:
-			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 18.0, 89.0)
-			# Godot's default attenuation. 2.0 would be the physically accurate
-			# inverse-square choice; the authored UE lights use inverse-squared
-			# falloff with lumen units, but 1.0 is kept as the art default. The
-			# previous 0.85 -> 1.0 raises the attenuation exponent, so falloff is
-			# FASTER, not slower.
-			sl.spot_attenuation = 1.0
+			# 04-63: authored outer_cone per record, no art floor (the Den
+			# path above already kept the true cone); the clamp only guards
+			# Godot's spot_angle range, matching the Den floor of 0.5 deg.
+			sl.spot_angle = clampf(_to_float(info.get("outer_cone"), 50.0), 0.5, 89.0)
+			# FRESH-04-20: UE local lights use inverse-square renderer
+			# falloff (ULocalLightComponent authors no per-light exponent),
+			# so the generic spot takes exponent 2.0 like rect/Den paths.
+			sl.spot_attenuation = 2.0
 		sl.light_energy = intensity
 		light = sl
 	else:
 		var ol := OmniLight3D.new()
 		ol.omni_range = clampf(maxf(_to_float(info.get("radius"), 5.0), 1.0), 1.0, LIGHT_RANGE_CEIL)
-		# Godot's default attenuation. 2.0 would be the physically accurate
-		# inverse-square choice; the authored UE lights use inverse-squared
-		# falloff with lumen units, but 1.0 is kept as the art default. The
-		# previous 0.9 -> 1.0 raises the attenuation exponent, so falloff is
-		# FASTER, not slower.
-		ol.omni_attenuation = 1.0
+		# FRESH-04-20: inverse-square renderer law (exponent 2.0) — one rule
+		# for generic omni/spot, rect and Den paths; UE authors no
+		# per-light exponent to diverge from.
+		ol.omni_attenuation = 2.0
 		ol.light_energy = intensity
 		light = ol
 	light.light_color = col
@@ -10290,6 +10531,8 @@ func _build_guildhall_saferoom_floor(parent: Node3D, ctx: Dictionary) -> void:
 	if bool(ctx.get("saferoom_floor_built", false)):
 		return
 	ctx["saferoom_floor_built"] = true
+	# EXPANSION (04-41): invented safe-room slab geometry — no authored mesh
+	# backs this node (issue #437 MISSING-UPSTREAM, header above).
 	var slab := BoxMesh.new()
 	slab.size = GUILDHALL_SAFEROOM_FLOOR_SIZE
 	slab.material = _landscape_material(ctx, "Guildhall")
@@ -10299,6 +10542,23 @@ func _build_guildhall_saferoom_floor(parent: Node3D, ctx: Dictionary) -> void:
 	mi.position = GUILDHALL_SAFEROOM_FLOOR_POS
 	parent.add_child(mi)
 	if not bool(ctx.get("generate_collision", false)):
+		return
+	# 04-41: cap pre-check before creating the collision body (EXPANSION slab
+	# above still emits). Over cap the drop is counted; under cap the slab
+	# also counts against the building partition (previously missing).
+	var building_cap_s: int = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+	var total_cap_s: int = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
+	if int(ctx.get("building_shapes", 0)) + 1 > building_cap_s \
+			or int(ctx.get("collision_shapes", 0)) + 1 > total_cap_s:
+		ctx["collision_dropped"] = int(ctx.get("collision_dropped", 0)) + 1
+		ctx["building_dropped"] = int(ctx.get("building_dropped", 0)) + 1
+		push_warning(
+			"[level_loader] Guildhall safe-room slab (EXPANSION) collision dropped: collider budget cap (building %d/%d, total %d/%d); mesh still emitted"
+			% [
+				int(ctx.get("building_shapes", 0)) + 1, building_cap_s,
+				int(ctx.get("collision_shapes", 0)) + 1, total_cap_s,
+			]
+		)
 		return
 	var shape := BoxShape3D.new()
 	shape.size = GUILDHALL_SAFEROOM_FLOOR_SIZE
@@ -10312,6 +10572,7 @@ func _build_guildhall_saferoom_floor(parent: Node3D, ctx: Dictionary) -> void:
 	parent.add_child(body)
 	ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + 1
 	ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + 1
+	ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + 1
 
 
 ## P4.4 landscape visibility-mask diagnostic. `discard` is the shipped rule
@@ -10816,20 +11077,37 @@ func _build_one_landscape(lc_var: Variant, parent: Node3D, ctx: Dictionary) -> v
 	parent.add_child(mi)
 
 	if bool(ctx.get("generate_collision", false)) and not faces.is_empty():
-		var cshape := ConcavePolygonShape3D.new()
-		cshape.backface_collision = true
-		cshape.set_faces(faces)
-		var cs := CollisionShape3D.new()
-		cs.shape = cshape
-		cs.transform = Transform3D(tr_raw.basis.orthonormalized(), tr_raw.origin)
-		var body: StaticBody3D = StaticBody3D.new()
-		body.name = "LandscapeCollision_%d" % int(ctx.get("landscapes_built", 0))
-		body.collision_layer = 1
-		body.add_child(cs)
-		parent.add_child(body)
-		ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + 1
-		ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + 1
-		# T6 accounting: landscape colliders always emit (no cap check, no
-		# silent drop); counted against the building partition like volumes.
-		ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + 1
+		# 04-41: cap pre-check before creating the collision body. Over cap
+		# the body is skipped (the mesh above is still emitted) and the drop
+		# is counted; under cap the behaviour is unchanged.
+		var building_cap_l: int = int(ctx.get("building_cap", MAX_BUILDING_SHAPES))
+		var total_cap_l: int = int(ctx.get("total_cap", MAX_TOTAL_SHAPES))
+		if int(ctx.get("building_shapes", 0)) + 1 > building_cap_l \
+				or int(ctx.get("collision_shapes", 0)) + 1 > total_cap_l:
+			ctx["collision_dropped"] = int(ctx.get("collision_dropped", 0)) + 1
+			ctx["building_dropped"] = int(ctx.get("building_dropped", 0)) + 1
+			push_warning(
+				"[level_loader] landscape collision dropped: collider budget cap (building %d/%d, total %d/%d); mesh still emitted"
+				% [
+					int(ctx.get("building_shapes", 0)) + 1, building_cap_l,
+					int(ctx.get("collision_shapes", 0)) + 1, total_cap_l,
+				]
+			)
+		else:
+			var cshape := ConcavePolygonShape3D.new()
+			cshape.backface_collision = true
+			cshape.set_faces(faces)
+			var cs := CollisionShape3D.new()
+			cs.shape = cshape
+			cs.transform = Transform3D(tr_raw.basis.orthonormalized(), tr_raw.origin)
+			var body: StaticBody3D = StaticBody3D.new()
+			body.name = "LandscapeCollision_%d" % int(ctx.get("landscapes_built", 0))
+			body.collision_layer = 1
+			body.add_child(cs)
+			parent.add_child(body)
+			ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0)) + 1
+			ctx["collision_shapes"] = int(ctx.get("collision_shapes", 0)) + 1
+			# T6 accounting: landscape colliders count against the building
+			# partition like volumes (04-41 pre-check above gates emit).
+			ctx["building_shapes"] = int(ctx.get("building_shapes", 0)) + 1
 	ctx["landscapes_built"] = int(ctx.get("landscapes_built", 0)) + 1

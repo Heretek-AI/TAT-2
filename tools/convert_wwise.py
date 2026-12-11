@@ -27,7 +27,7 @@ conversion pass.
 """
 
 import concurrent.futures
-import datetime
+import hashlib
 import json
 import re
 import subprocess
@@ -139,6 +139,30 @@ TAG_EVENT_ASSIGNMENTS = {
 }
 
 CHUNK_RE = re.compile(r"^wwise_(\d+)_(\d+)\.wav$")
+
+
+def _run_stamp_payload(entries: list, failures: list, out_bytes: int) -> dict:
+    """Deterministic run-stamp payload for OUT_DIR/run_stamp.json.
+
+    Derived only from this producer's own SHA-256, the sorted
+    (clip id, output_bytes) pairs, and stable counts -- no timestamps and
+    no per-clip status (converted vs skipped is a rerun artifact, not
+    output content).  Identical outputs therefore digest identically on
+    every normalize, while a producer or clip-byte change still churns
+    the audit digest as it should.
+    """
+    producer_sha256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    clips = sorted([str(entry["id"]), int(entry["output_bytes"])] for entry in entries)
+    return {
+        "producer": "tools/convert_wwise.py",
+        "producer_sha256": producer_sha256,
+        "counts": {
+            "clips": len(entries),
+            "failed": len(failures),
+            "total_output_bytes": int(out_bytes),
+        },
+        "clips": clips,
+    }
 
 
 def run(cmd: list) -> subprocess.CompletedProcess:
@@ -1053,13 +1077,20 @@ def main() -> int:
     # Run stamp for the OGG output directory (assets/ue/audio/wwise). The
     # converter only encodes *new* chunks, so on a repeat run every .ogg keeps
     # its old mtime and the audit cannot tell that the directory was produced
-    # by this run. The stamp records the run time inside the directory the
-    # audit digests (dotfiles are excluded), so a producer change is provably
-    # regenerated. The audio library only globs *.ogg, so a JSON here is inert.
+    # by this run. The stamp is rewritten unconditionally every run inside
+    # the directory the audit digests (dotfiles are excluded), so its mtime
+    # still proves regeneration for freshness checks; but its content is
+    # deterministic (producer SHA-256 + sorted clip id/output_bytes pairs +
+    # stable counts, via _run_stamp_payload), so an unchanged producer and
+    # unchanged clips digest identically instead of churning both audio
+    # digests on every normalize via a fresh timestamp. The audio library
+    # only globs *.ogg, so a JSON here is inert.
     (OUT_DIR / "run_stamp.json").write_text(
-        __import__("datetime")
-        .datetime.now(__import__("datetime").timezone.utc)
-        .isoformat()
+        json.dumps(
+            _run_stamp_payload(entries, failures, out_bytes),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
         + "\n"
     )
     counts = audit["counts"]

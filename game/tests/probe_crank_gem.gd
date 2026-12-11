@@ -73,53 +73,43 @@ func _run() -> void:
 		faithful = faithful and amount_ok and frac_ok
 
 	# Slice/shader fidelity across the full ramp.
+	# Sprint Wave-3 W3 (audit 02 + appendix): AUTHORED selection is
+	# index = int(StealthValue x NumTexturesInArray) (21) --
+	# BPUI_UniversalStealthBall.SetStealthValue bytecode. The old probe
+	# replicated the port's nearest-lit-fraction picker, which the authored
+	# rule refutes (slice lit-fractions are not even monotone in index:
+	# slice 2 = 0.85 > slice 1 = 0.16). Pin the authored bucketing instead:
+	# gem_slice_for(a) == clampi(int(a*21), 0, 20), monotone in a.
 	var st0: Dictionary = hud.call("light_gem_state") as Dictionary
 	var bound: bool = bool(st0.get("array_bound", false))
-	var prev_lit: float = -1.0
 	var monotone: bool = true
 	var nearest_ok: bool = true
 	var table: Array = []
 	var mapping: Dictionary = hud.get("_gem_array_mapping") as Dictionary
 	if mapping.get("slices") is Array:
 		table = mapping.get("slices") as Array
+	var prev_idx: int = -1
 	for step: int in range(21):
 		var a: float = float(step) / 20.0
 		hud.call("apply_light_gem_state", a, Vector3(0.0, 0.0, 1.0), 0.0)
 		if bound and not table.is_empty():
-			# Replicate gem_slice_for scoring (hud.gd): lit gap plus, for a
-			# directional array, angle_weight * normalised angle distance.
 			var idx: int = int(hud.call("gem_slice_for", a, Vector3(0.0, 0.0, 1.0)))
-			var kind: String = str(mapping.get("kind", ""))
-			var weight: float = float(mapping.get("angle_weight", 0.35))
-			var want_angle: float = rad_to_deg(atan2(0.0, 0.0))
-			var lit: float = -1.0
-			var my_score: float = INF
-			var best_score: float = INF
-			for e_v: Variant in table:
-				var e: Dictionary = e_v as Dictionary
-				var sc: float = absf(float(e.get("lit_fraction", 0.0)) - a)
-				if kind == "directional":
-					var da: float = absf(fposmod(float(e.get("angle_deg", 0.0)) - want_angle + 180.0, 360.0) - 180.0) / 180.0
-					sc += weight * da
-				best_score = minf(best_score, sc)
-				if int(e.get("index", -99)) == idx:
-					lit = float(e.get("lit_fraction", -1.0))
-					my_score = sc
-			if lit < prev_lit - 0.0001:
-				monotone = false
-			if idx < 0 or my_score > best_score + 0.0001:
+			var want_idx: int = clampi(int(a * 21.0), 0, 20)
+			if idx != want_idx:
 				nearest_ok = false
-			prev_lit = lit
+			if idx < prev_idx:
+				monotone = false
+			prev_idx = idx
 		else:
 			var mat: ShaderMaterial = hud.get("_stealth_orb_mat") as ShaderMaterial
 			var param: float = float(mat.get_shader_parameter("lit_amount")) if mat != null else -1.0
 			if absf(param - a) > 0.0001:
 				nearest_ok = false
-			prev_lit = a
-	_check(monotone, "gem slice lit_fraction monotone over amount ramp 0..1 (bound=%s)" % str(bound),
-		"gem slice selection not monotone (bound=%s)" % str(bound))
-	_check(nearest_ok, "gem selection is nearest-lit (array) or exact lit_amount param (fallback)",
-		"gem selection diverges from amount ramp (bound=%s)" % str(bound))
+			prev_idx = step
+	_check(monotone, "gem slice index monotone over amount ramp 0..1 (bound=%s)" % str(bound),
+		"gem slice index not monotone (bound=%s)" % str(bound))
+	_check(nearest_ok, "gem selection is authored int(amount*21) bucketing (array) or exact lit_amount param (fallback)",
+		"gem selection diverges from authored bucketing (bound=%s)" % str(bound))
 	faithful = faithful and monotone and nearest_ok
 	print("CRANK_GEM path=%s array_bound=%s table=%d" % [str(st0.get("gem_path", "?")), str(bound), table.size()])
 

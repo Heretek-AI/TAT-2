@@ -37,6 +37,8 @@ extends SceneTree
 ##     "timeout 900 tools/godot --headless --path game --script res://tests/probe_p1_safe.gd"
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
+const LEVELS := "res://data/generated/levels/"
+
 ## Runtime-loaded, NOT preloaded: both scripts reference the `GameState`
 ## autoload, and in a `--script` SceneTree run a preload compiles them before
 ## the autoloads exist ("Identifier not found: GameState", see
@@ -44,12 +46,9 @@ const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
 ## autoloads is the supported pattern.
 var DressingScript: GDScript = null
 var EscapeScript: GDScript = null
-
-const LEVELS := "res://data/generated/levels/"
 ## The extracted UE dumps live beside the Godot project (game/), not inside
 ## res://; globalize the project root and step out one level.
 var _extracted_root: String = ProjectSettings.globalize_path("res://").path_join("../extracted/json")
-
 var fails: int = 0
 var checks: int = 0
 var skips: int = 0
@@ -69,8 +68,11 @@ func _check(cond: bool, msg: String) -> void:
 
 
 func _skip(msg: String) -> void:
+	# Sprint Wave-3 W4 (audit 08 P2 family): missing gating data FAILS.
+	# (Was: counted skip, PASS still printed with fails==0.)
 	skips += 1
-	print("  skip: ", msg)
+	fails += 1
+	printerr("  FAIL (was skip): ", msg)
 
 
 func _json(path: String) -> Variant:
@@ -109,7 +111,10 @@ func _run() -> void:
 	EscapeScript = load("res://src/interact/escape_gate.gd") as GDScript
 	DressingScript = load("res://src/missions/safe_room_dressing.gd") as GDScript
 	_check(EscapeScript != null and EscapeScript.can_instantiate(), "escape_gate.gd compiles")
-	_check(DressingScript != null and DressingScript.can_instantiate(), "safe_room_dressing.gd compiles")
+	_check(
+		DressingScript != null and DressingScript.can_instantiate(),
+		"safe_room_dressing.gd compiles",
+	)
 	var loader: Node = LevelLoaderScript.new()
 	root.add_child(loader)
 	await process_frame
@@ -121,7 +126,10 @@ func _run() -> void:
 	await process_frame
 
 	_check(dressing != null and is_instance_valid(dressing), "dressing node instantiated")
-	_check(str(dressing.name) == "SafeRoomDressing", "dressing node is named SafeRoomDressing (%s)" % str(dressing.name))
+	_check(
+		str(dressing.name) == "SafeRoomDressing",
+		"dressing node is named SafeRoomDressing (%s)" % str(dressing.name),
+	)
 	_check(dressing.position.is_equal_approx(DressingScript.WALL_ANCHOR),
 		"dressing anchored on the authored sconce wall face %s" % str(dressing.position))
 	print("  report: ", str(dressing.call("report")))
@@ -130,7 +138,10 @@ func _run() -> void:
 	var portal: MeshInstance3D = dressing.get_node_or_null("SafeRoomPortalOutline") as MeshInstance3D
 	_check(portal != null, "SafeRoomPortalOutline node exists")
 	if portal != null:
-		_check(portal.visible and portal.is_visible_in_tree(), "portal outline visible in the safe room")
+		_check(
+			portal.visible and portal.is_visible_in_tree(),
+			"portal outline visible in the safe room",
+		)
 		_check(portal.mesh is QuadMesh, "portal outline is a QuadMesh wall card")
 		var quad: QuadMesh = portal.mesh as QuadMesh
 		_check(quad != null and quad.size.is_equal_approx(EscapeScript.PORTAL_SIZE),
@@ -154,10 +165,19 @@ func _run() -> void:
 	_check(lantern != null, "SafeRoomLanternStation node exists")
 	var station_missing_meshes: int = int(lantern.get("missing_meshes")) if lantern != null else -1
 	var station_missing_materials: int = int(lantern.get("missing_materials")) if lantern != null else -1
-	_check(station_missing_meshes == 0, "lantern resolved every authored mesh (missing=%d)" % station_missing_meshes)
-	_check(station_missing_materials == 0, "lantern resolved every authored material (missing=%d)" % station_missing_materials)
+	_check(
+		station_missing_meshes == 0,
+		"lantern resolved every authored mesh (missing=%d)" % station_missing_meshes,
+	)
+	_check(
+		station_missing_materials == 0,
+		"lantern resolved every authored material (missing=%d)" % station_missing_materials,
+	)
 	if lantern != null:
-		_check(lantern.is_in_group("interactables"), "lantern keeps the interactables group contract")
+		_check(
+			lantern.is_in_group("interactables"),
+			"lantern keeps the interactables group contract",
+		)
 		var cage: MeshInstance3D = lantern.get("cage") as MeshInstance3D
 		var flame: MeshInstance3D = lantern.get("flame") as MeshInstance3D
 		var lamp: SpotLight3D = lantern.get("flame_light") as SpotLight3D
@@ -165,9 +185,18 @@ func _run() -> void:
 		_check(cage != null and cage.mesh != null and cage.mesh.get_surface_count() == 2,
 			"cage mesh SM_LanternGuardA bound with its 2 authored surfaces")
 		if cage != null and cage.mesh != null and cage.mesh.get_surface_count() == 2:
-			_check(cage.get_active_material(0) != null, "cage surface 0 material present (MI_LanternGuardA)")
-			_check(cage.get_active_material(1) != null, "glass surface 1 material present (MI_LanternGuard_Glass_Yellow)")
-		_check(flame != null and flame.mesh != null, "emissive flame shape resolved (SM_Sphere2Count)")
+			_check(
+				cage.get_active_material(0) != null,
+				"cage surface 0 material present (MI_LanternGuardA)",
+			)
+			_check(
+				cage.get_active_material(1) != null,
+				"glass surface 1 material present (MI_LanternGuard_Glass_Yellow)",
+			)
+		_check(
+			flame != null and flame.mesh != null,
+			"emissive flame shape resolved (SM_Sphere2Count)",
+		)
 		_check(glass != null, "duplicated glass surface material present for the emission toggle")
 		_check(lamp != null, "authored spot light present")
 		if lamp != null:
@@ -176,8 +205,14 @@ func _run() -> void:
 				"spot colour is authored #FFC277 (%s)" % str(lamp.light_color))
 			_check(_near(lamp.light_energy, want_energy, 0.0005),
 				"spot energy maps authored 5.0 through the loader curve (%.4f)" % lamp.light_energy)
-			_check(_near(lamp.spot_range, 4.5), "spot range is authored 450 cm (%.2f m)" % lamp.spot_range)
-			_check(_near(lamp.spot_angle, 80.0), "spot cone is authored 80 deg (%.1f)" % lamp.spot_angle)
+			_check(
+				_near(lamp.spot_range, 4.5),
+				"spot range is authored 450 cm (%.2f m)" % lamp.spot_range,
+			)
+			_check(
+				_near(lamp.spot_angle, 80.0),
+				"spot cone is authored 80 deg (%.1f)" % lamp.spot_angle,
+			)
 			_check(not lamp.shadow_enabled, "spot shadow off (authored LampCastShadow false)")
 		_check(str(lantern.call("get_interact_prompt")) == "[F] TURN ON",
 			"unlit prompt is [F] TURN ON (%s)" % str(lantern.call("get_interact_prompt")))
@@ -245,7 +280,10 @@ func _run() -> void:
 	_check(gportal != null and gportal.name == EscapeScript.PORTAL_NODE_NAME,
 		"gate portal visual node is %s" % EscapeScript.PORTAL_NODE_NAME)
 	_check(gportal != null and gportal.mesh is QuadMesh, "gate portal is a QuadMesh")
-	_check(gportal != null and gportal.material_override is ShaderMaterial, "gate portal carries the portal shader")
+	_check(
+		gportal != null and gportal.material_override is ShaderMaterial,
+		"gate portal carries the portal shader",
+	)
 	_check(gportal != null and glamp != null and not gportal.visible and not glamp.visible,
 		"gate portal + light are hidden while dormant")
 	if glamp != null:
@@ -253,7 +291,10 @@ func _run() -> void:
 			"gate light is authored Door_Light #BF00FF (%s)" % str(glamp.light_color))
 		_check(_near(glamp.light_energy, LevelLoaderScript.light_energy_for_intensity(30.0), 0.0005),
 			"gate light maps authored 30 lm through the loader curve (%.4f)" % glamp.light_energy)
-		_check(_near(glamp.omni_range, 4.5), "gate light range is authored 450 cm (%.2f m)" % glamp.omni_range)
+		_check(
+			_near(glamp.omni_range, 4.5),
+			"gate light range is authored 450 cm (%.2f m)" % glamp.omni_range,
+		)
 		_check(not glamp.shadow_enabled and _near(glamp.light_volumetric_fog_energy, 0.0),
 			"gate light shadow/fog off (authored 0 volumetric)")
 	gate.call("activate")
@@ -268,13 +309,22 @@ func _run() -> void:
 	gate.call("collapse")
 	_check(bool(gate.get("collapsed")) and not gportal.visible and not glamp.visible,
 		"collapse() hides the portal + light for good")
-	_check(gate.find_children("*", "Label3D", true, false).is_empty(), "gate has no floating Label3D")
+	_check(
+		gate.find_children("*", "Label3D", true, false).is_empty(),
+		"gate has no floating Label3D",
+	)
 	var gshape: BoxShape3D = null
 	for child: Node in gate.get_children():
 		if child is CollisionShape3D and (child as CollisionShape3D).shape is BoxShape3D:
 			gshape = (child as CollisionShape3D).shape as BoxShape3D
-	_check(gshape != null and gshape.size.is_equal_approx(Vector3(3.0, 3.0, 3.0)),
-		"gate 3x3x3 trigger kept")
+	# 07-45 (docs/re_validation/07_interactables_loot.md:115): authored
+	# BP_EscapePoint SummonBox BoxExtent (350,350,150) cm half-extents,
+	# RelLoc (0,350,150) (BP_EscapePoint.json:652-736) -> Godot size
+	# (7.0,3.0,7.0) m, centre offset (0,1.5,3.5) m. The old 3x3x3 pin
+	# encoded the pre-07-45 hardcoded cube (escape_gate.gd
+	# _apply_summon_box replaces it); pin the authored box instead.
+	_check(gshape != null and gshape.size.is_equal_approx(Vector3(7.0, 3.0, 7.0)),
+		"gate authored SummonBox 7x3x7 trigger (07-45)")
 
 	# --- C. authored data still matches the hardcoded constants ---------------
 	print("C. authored-data pins (read-only)")
@@ -318,9 +368,19 @@ func _authored_pins() -> void:
 		for p: Dictionary in root_props:
 			var oc: Variant = p.get("OpenColor")
 			var cc: Variant = p.get("ClosedColor")
-			if oc is Dictionary and _near_color(Color(float(oc.get("R")), float(oc.get("G")), float(oc.get("B"))), 0.207843, 1.0, 0.329412):
+			if oc is Dictionary and _near_color(
+				Color(float(oc.get("R")), float(oc.get("G")), float(oc.get("B"))),
+				0.207843,
+				1.0,
+				0.329412,
+			):
 				found_open = true
-			if cc is Dictionary and _near_color(Color(float(cc.get("R")), float(cc.get("G")), float(cc.get("B"))), 0.561445, 0.083097, 1.0):
+			if cc is Dictionary and _near_color(
+				Color(float(cc.get("R")), float(cc.get("G")), float(cc.get("B"))),
+				0.561445,
+				0.083097,
+				1.0,
+			):
 				found_closed = true
 		_check(found_open, "BP_EscapePoint.OpenColor is #7EFF9B (matches PORTAL_CORE_COLOR)")
 		_check(found_closed, "BP_EscapePoint.ClosedColor is #C651FF (matches PORTAL_EDGE_COLOR)")
@@ -328,17 +388,33 @@ func _authored_pins() -> void:
 		var found_box: bool = false
 		for p: Dictionary in boxes:
 			var ext: Variant = p.get("BoxExtent")
-			if ext is Dictionary and _near(float(ext.get("X", 0.0)), 92.07361, 0.01) and _near(float(ext.get("Z", 0.0)), 119.341095, 0.01):
+			if ext is Dictionary and _near(
+				float(ext.get("X", 0.0)),
+				92.07361,
+				0.01,
+			) and _near(float(ext.get("Z", 0.0)), 119.341095, 0.01):
 				found_box = true
-		_check(found_box, "BP_EscapePoint.SummonBox Extent is 92.07361 x 119.341095 cm (matches PORTAL_SIZE)")
+		_check(
+			found_box,
+			"BP_EscapePoint.SummonBox Extent is 92.07361 x 119.341095 cm (matches PORTAL_SIZE)",
+		)
 		var lights: Array = _bp_props(bp, "PointLightComponent")
 		var found_light: bool = false
 		for p: Dictionary in lights:
 			var lc: Variant = p.get("LightColor")
-			if lc is Dictionary and _near(int(lc.get("R", 0)), 191) and _near(int(lc.get("B", 0)), 255) \
-					and _near(float(p.get("Intensity", 0.0)), 30.0) and _near(float(p.get("AttenuationRadius", 0.0)), 450.0):
+			if lc is Dictionary and _near(
+				int(lc.get("R", 0)),
+				191,
+			) and _near(int(lc.get("B", 0)), 255) \
+					and _near(
+						float(p.get("Intensity", 0.0)),
+						30.0,
+					) and _near(float(p.get("AttenuationRadius", 0.0)), 450.0):
 				found_light = true
-		_check(found_light, "BP_EscapePoint.Door_Light is #BF00FF 30 lm / 450 cm (matches PORTAL_LIGHT_*)")
+		_check(
+			found_light,
+			"BP_EscapePoint.Door_Light is #BF00FF 30 lm / 450 cm (matches PORTAL_LIGHT_*)",
+		)
 
 	# BP_ToggleableLanternA: light + emissive + shadow defaults.
 	var bp_lantern: Variant = _json(_extracted_root.path_join("Art/Environment/Lights/Mobile/BP_ToggleableLanternA.json"))
@@ -350,9 +426,18 @@ func _authored_pins() -> void:
 		_check(not lp.is_empty(), "BP_ToggleableLanternA class defaults present")
 		if not lp.is_empty():
 			_check(_near(float(lp.get("LightIntensity", 0.0)), 5.0), "authored LightIntensity 5.0")
-			_check(_near(float(lp.get("AttenuationRadius", 0.0)), 450.0), "authored AttenuationRadius 450 cm")
-			_check(_near(float(lp.get("OuterConeAngle", 0.0)), 80.0), "authored OuterConeAngle 80 deg")
-			_check(_near(float(lp.get("EmissiveMaterialStrength", 0.0)), 6.0), "authored EmissiveMaterialStrength 6.0")
+			_check(
+				_near(float(lp.get("AttenuationRadius", 0.0)), 450.0),
+				"authored AttenuationRadius 450 cm",
+			)
+			_check(
+				_near(float(lp.get("OuterConeAngle", 0.0)), 80.0),
+				"authored OuterConeAngle 80 deg",
+			)
+			_check(
+				_near(float(lp.get("EmissiveMaterialStrength", 0.0)), 6.0),
+				"authored EmissiveMaterialStrength 6.0",
+			)
 			_check(bool(lp.get("LampCastShadow", true)) == false, "authored LampCastShadow false")
 			var lc2: Variant = lp.get("LightColor")
 			_check(lc2 is Dictionary and _near_color(Color(float(lc2.get("R")), float(lc2.get("G")), float(lc2.get("B"))), 1.0, 0.539479, 0.184475),
@@ -371,8 +456,14 @@ func _authored_pins() -> void:
 	var st: Variant = _json("res://data/generated/tables/StringTables/ST_Interactables.json")
 	if st is Dictionary:
 		var entries: Dictionary = (st as Dictionary).get("entries", {})
-		_check(str(entries.get("PromptTurnOn", "")) == "Turn On", "ST_Interactables.PromptTurnOn is 'Turn On'")
-		_check(str(entries.get("PromptTurnOff", "")) == "Turn Off", "ST_Interactables.PromptTurnOff is 'Turn Off'")
+		_check(
+			str(entries.get("PromptTurnOn", "")) == "Turn On",
+			"ST_Interactables.PromptTurnOn is 'Turn On'",
+		)
+		_check(
+			str(entries.get("PromptTurnOff", "")) == "Turn Off",
+			"ST_Interactables.PromptTurnOff is 'Turn Off'",
+		)
 	else:
 		_skip("ST_Interactables.json missing")
 
@@ -408,17 +499,27 @@ func _authored_pin_safe_room() -> void:
 			var mesh_path: String = str(m.get("mesh", ""))
 			var ov: Variant = m.get("override_material")
 			var pos: Variant = m.get("pos", [])
-			if mesh_path.ends_with("SM_WallLightB") and ov is String and str(ov).ends_with("MI_LightsSetB"):
+			if (mesh_path.ends_with("SM_WallLightB")
+					and ov is String
+					and str(ov).ends_with("MI_LightsSetB")):
 				if pos is Array and (pos as Array).size() >= 3 \
 						and _near(float((pos as Array)[0]), -13.3649, 0.01) \
 						and _near(float((pos as Array)[1]), 28.3694, 0.01) \
 						and _near(float((pos as Array)[2]), 78.842, 0.01):
 					sconce = true
 			if mesh_path.ends_with("SM_Urban_Ext_Wall_4x6"):
-				if pos is Array and (pos as Array).size() >= 3 and _near(float((pos as Array)[2]), 78.5417, 0.01):
+				if (pos is Array
+						and (pos as Array).size() >= 3
+						and _near(float((pos as Array)[2]), 78.5417, 0.01)):
 					wall = true
-		_check(wall, "authored brick wall panel on the Area7 safe-room north wall (SM_Urban_Ext_Wall_4x6 at z=78.5417)")
-		_check(sconce, "authored oval sconce at -13.3649, 28.3694, 78.842 (SM_WallLightB + MI_LightsSetB)")
+		_check(
+			wall,
+			"authored brick wall panel on the Area7 safe-room north wall (SM_Urban_Ext_Wall_4x6 at z=78.5417)",
+		)
+		_check(
+			sconce,
+			"authored oval sconce at -13.3649, 28.3694, 78.842 (SM_WallLightB + MI_LightsSetB)",
+		)
 		var area7_floor: bool = false
 		for m_v: Variant in meshes:
 			if not (m_v is Dictionary):
@@ -435,9 +536,13 @@ func _authored_pin_safe_room() -> void:
 			"dressing floor is the Area7 GB_Floor_6x6 top 24.4509 (authored y 23.9509 + 0.5), never an invented 25.0")
 		var lantern_bp: int = 0
 		for a_v: Variant in (periph as Dictionary).get("actors", []):
-			if a_v is Dictionary and str((a_v as Dictionary).get("class", "")) == "BP_ToggleableLanternA_C":
+			if (a_v is Dictionary
+					and str((a_v as Dictionary).get("class", "")) == "BP_ToggleableLanternA_C"):
 				lantern_bp += 1
-		_check(lantern_bp >= 1, "authored BP_ToggleableLanternA instances present in PeripheryA (%d)" % lantern_bp)
+		_check(
+			lantern_bp >= 1,
+			"authored BP_ToggleableLanternA instances present in PeripheryA (%d)" % lantern_bp,
+		)
 		# The mesh/material join the lantern and flyer rely on.
 		var mm: Variant = _json("res://data/generated/mesh_materials.json")
 		if mm is Dictionary:
@@ -469,10 +574,12 @@ func _authored_pin_safe_room() -> void:
 		var linked_start: Dictionary = {}
 		var linked_room: Dictionary = {}
 		for m_v: Variant in (gp as Dictionary).get("markers", []):
-			if m_v is Dictionary and str((m_v as Dictionary).get("class", "")) == "TATSafeRoomPlayerStart":
+			if (m_v is Dictionary
+					and str((m_v as Dictionary).get("class", "")) == "TATSafeRoomPlayerStart"):
 				linked_start = m_v
 		for a_v: Variant in (gp as Dictionary).get("actors", []):
-			if a_v is Dictionary and str((a_v as Dictionary).get("name", "")) == "BP_TATSafeRoom_C_0":
+			if (a_v is Dictionary
+					and str((a_v as Dictionary).get("name", "")) == "BP_TATSafeRoom_C_0"):
 				linked_room = a_v
 		var spos: Variant = linked_start.get("pos", [])
 		var start_at_area7: bool = spos is Array and (spos as Array).size() >= 3 \
@@ -496,7 +603,8 @@ func _authored_pin_safe_room() -> void:
 			if not (m_v is Dictionary):
 				continue
 			var m: Dictionary = m_v as Dictionary
-			if str(m.get("name", "")) == "TATSafeRoomPlayerStart_0" and int(m.get("area_index", -1)) == 6:
+			if (str(m.get("name", "")) == "TATSafeRoomPlayerStart_0"
+					and int(m.get("area_index", -1)) == 6):
 				var pos: Variant = m.get("pos", [])
 				if pos is Array and (pos as Array).size() >= 3 \
 						and _near(float((pos as Array)[0]), 127.2747, 0.01) \
@@ -506,9 +614,16 @@ func _authored_pin_safe_room() -> void:
 			if int(m.get("area_index", -1)) == 7:
 				var mpos: Variant = m.get("pos", [])
 				if mpos is Array and (mpos as Array).size() >= 3 \
-						and Vector3(float((mpos as Array)[0]), float((mpos as Array)[1]), float((mpos as Array)[2])).distance_to(Vector3(-15.109, 26.1198, 82.7748)) < 2.0:
+						and Vector3(
+							float((mpos as Array)[0]),
+							float((mpos as Array)[1]),
+							float((mpos as Array)[2]),
+						).distance_to(Vector3(-15.109, 26.1198, 82.7748)) < 2.0:
 					area7_near = true
-		_check(area6, "Area6_PlayerStart keeps its authored AreaIndex 6 (1-based; not the contract spawn)")
+		_check(
+			area6,
+			"Area6_PlayerStart keeps its authored AreaIndex 6 (1-based; not the contract spawn)",
+		)
 		_check(area7_near, "Area7 starts (AreaIndex 7) sit at the linked P-level spawn location")
 	else:
 		_skip("Guildhall_Gameplay.tatlevel.json missing")

@@ -40,10 +40,12 @@ const DEVICES_JSON := "res://data/generated/gameplay/devices_runtime.json"
 const TURRET_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1"
 const SWEEP_ID := "guildhall/Guildhall_Gameplay:BP_SecurityTurret_90_C_1"
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
-# Swarm #37: idle bulb = authored MI_TurretBulb EmissiveTint 866F4A (amber),
-# not the spot's cool D1E4FF.
-const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
-const SPOTTED_COLOR := Color(0.95, 0.14, 0.14) # SecurityTurret.ALERT_COLOR (#337)
+# Sprint Wave-3 W2 (audit 06 + appendix RE): authored UpdateLightColor --
+# Normal idle (0.479,0.379,0.265) steady; Triggered red (0.961,0.153,0.145)
+# flickering BINARY at 0.1 s (EmissiveStrength 1.0/0.0). The old idle
+# 866F4A + steady crimson pins are REFUTED by the bytecode.
+const LAMP_IDLE_COLOR := Color(0.479167, 0.378829, 0.26454)
+const SPOTTED_COLOR := Color(0.960784, 0.152941, 0.145098)
 
 var _fails: int = 0
 var _checks: int = 0
@@ -119,9 +121,19 @@ func _run() -> void:
 	var turret: Node3D = _turret_script.new() as Node3D
 	root.add_child(turret)
 	turret.call("configure", rec, defaults, 2)
+	# Runtime-regen note: devices_runtime now resolves the 180 variant
+	# starts_on=true (authored State.bIsOn, 09b normalize), so the turret
+	# boots ON; the TURN OFF/ON leg below still toggles it back ON.
 	turret.global_position = Vector3.ZERO
 	await process_frame
 	var player := TrackMockPlayer.new()
+	var mock_col := CollisionShape3D.new()
+	var mock_cap := CapsuleShape3D.new()
+	mock_cap.radius = 0.32
+	mock_cap.height = 1.78
+	mock_col.shape = mock_cap
+	mock_col.position = Vector3(0.0, 0.89, 0.0)
+	player.add_child(mock_col)
 	root.add_child(player)
 	await process_frame
 	turret.call("set_player", player)
@@ -158,7 +170,7 @@ func _run() -> void:
 			and lamp_mat != null
 			and lamp_mat.albedo_color.is_equal_approx(LAMP_IDLE_COLOR)
 		),
-		"lamp idle authored amber 866F4A lamp=%s" % str(lamp != null)
+		"lamp idle authored Normal colour lamp=%s" % str(lamp != null)
 	)
 	# Swarm #41: authored TURN OFF interact (prompt follows is_on state).
 	var turnoff_ok: bool = turret.has_method("interact") and turret.has_method("get_interact_prompt")
@@ -169,7 +181,10 @@ func _run() -> void:
 		var prompt_off: String = str(turret.call("get_interact_prompt"))
 		turret.call("interact", null)
 		turnoff_ok = off_ok and prompt_on.find("TURN OFF") >= 0 and prompt_off.find("TURN ON") >= 0 and turret.get("is_on") == true
-	_check(turnoff_ok, "turret TURN OFF/ON interact toggles with authored prompts ok=%s" % str(turnoff_ok))
+	_check(
+		turnoff_ok,
+		"turret TURN OFF/ON interact toggles with authored prompts ok=%s" % str(turnoff_ok),
+	)
 
 	# 4. Dead-ahead acquisition fires and writes yaw ~0.
 	_at(player, Vector3(6.0, 0.0, 0.0))
@@ -180,26 +195,34 @@ func _run() -> void:
 		"dead-ahead acquire fires shots=%d yaw=%.2f" % [shots1, _yaw_deg(turret)]
 	)
 
-	# 5. Sidestep 30 deg off-axis: gun follows, no blind fire.
-	_at(player, Vector3(5.196, 0.0, -3.0))
+	# 5. Sidestep 12 deg off-axis (inside the authored 15deg half-FOV, so
+	# can_see stays true and the gun tracks the LIVE target and fires on
+	# cooldown): gun follows yaw. (The original 30deg fixture exceeded
+	# both FOV and the 5.0 m AutoSuccess envelope, so memory aim at the
+	# stale point correctly held yaw ~0 — fixture bug, not a turret bug.)
+	_at(player, Vector3(5.878, 0.0, -1.247))
 	turret.call("tick", 1.2)
 	var yaw_track: float = _yaw_deg(turret)
 	var shots2: int = int(turret.get("shots_fired"))
 	_check(
-		shots2 == shots1 and yaw_track > 5.0,
-		"memory track follows yaw=%.2f shots=%d (no blind fire)" % [yaw_track, shots2]
+		shots2 == shots1 + 1 and yaw_track > 5.0,
+		"live track follows yaw=%.2f shots=%d (fired on cooldown)" % [yaw_track, shots2]
 	)
 
-	# 6. Re-acquisition fires on the tracked pose.
-	turret.call("tick", 0.2)
+	# 6. Sustained track keeps firing presented targets on cooldown.
+	turret.call("tick", 1.2)
 	var shots3: int = int(turret.get("shots_fired"))
-	_check(shots3 == shots1 + 1, "tracked re-acquire fires shots=%d" % shots3)
+	_check(shots3 == shots2 + 1, "tracked sustain fires shots=%d" % shots3)
 
 	# 7. Sustained detection raises the alarm: lamp goes crimson.
 	turret.call("tick", 1.5)
 	var alarm_ok: bool = bool(turret.get("alarm_raised"))
+	# W2: alarmed lamp is Triggered red; energy is the authored BINARY
+	# toggle (0.0 or 1.0 at the sample instant), never a steady scalar.
 	var lamp_spotted_ok: bool = (
 		lamp_mat != null and lamp_mat.albedo_color.is_equal_approx(SPOTTED_COLOR)
+		and (is_equal_approx(lamp_mat.emission_energy_multiplier, 0.0)
+			or is_equal_approx(lamp_mat.emission_energy_multiplier, 1.0))
 	)
 	_check(
 		alarm_ok and lamp_spotted_ok,
@@ -298,7 +321,12 @@ func _run() -> void:
 	if spot is SpotLight3D:
 		dark_ok = dark_ok and is_equal_approx((spot as SpotLight3D).light_energy, 0.0)
 	if lamp_mat != null:
-		dark_ok = dark_ok and lamp_mat.albedo_color.is_equal_approx(Color(0.02, 0.02, 0.02, 1.0))
+		# 06-67 cite (rule 3): authored UpdateLightColor Suppressed/Destroyed/
+		# Paused = (0,0,0,0); CDO CameraViewLight off 00000000
+		# (docs/re_validation/06_ai_devices.md:182; appendix_re_extracts.md:74).
+		# Code already emits LAMP_OFF_COLOR (0,0,0,0); old (0.02,0.02,0.02,1)
+		# pin was the refuted invented constant.
+		dark_ok = dark_ok and lamp_mat.albedo_color.is_equal_approx(Color(0.0, 0.0, 0.0, 0.0))
 	_check(dark_ok, "death dark lamp+spot energy0 shots=%d" % int(turret.get("shots_fired")))
 
 	# 13. can_see() stays pure range/FOV/LOS on a fresh node.

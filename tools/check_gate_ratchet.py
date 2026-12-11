@@ -30,6 +30,15 @@ summary pattern and that every captured count is at or above the floor; for
 `probe_leak` must contain `PROBE start` and no leak/script-error markers, and
 the named probe logs must contain their PASS marker.
 
+The parallel gate runner (`build/qa/run_gates_parallel.sh`) writes its logs to
+`docs/reports/logs/final-parallel/` instead of the serial evidence directory,
+so it points this checker at that directory for its own run with
+`--evidence-dir DIR` (or the `TAT2_GATE_RATCHET_EVIDENCE_DIR` env var). The
+flag/env override replaces `evidence.dir` for bare log names on this
+invocation only; with neither set, behaviour is exactly the historical
+`evidence.dir` (the serial `final/` directory) and every other invocation
+(serial, `make gate-ratchet`, poststamp wrapper, hosted CI) is unchanged.
+
 `report` names the report that must quote the floors, the coverage and the
 `measured_on` commit, so a stale report cannot claim a green gate. The default is
 the W10 FINAL report; older baselines name their own report in the JSON.
@@ -128,9 +137,7 @@ _MEASURED_ON_HEADER_PATTERNS = (
         re.MULTILINE,
     ),
 )
-_MEASURED_ON_FIELD_RE = re.compile(
-    r"`?measured_on`?\s*(?:=|:)\s*`?([0-9a-f]{7,40})`?"
-)
+_MEASURED_ON_FIELD_RE = re.compile(r"`?measured_on`?\s*(?:=|:)\s*`?([0-9a-f]{7,40})`?")
 
 
 def _extract_measured_on(report_text: str) -> str | None:
@@ -169,6 +176,13 @@ def safe_join_under(root: Path, base: Path, name: str) -> Path | None:
 # `--generating-poststamp` fail fast.
 POSTSTAMP_CANARY_ENV = "TAT2_GATE_RATCHET_CANARY"
 POSTSTAMP_NONCE_ENV = "TAT2_GATE_RATCHET_NONCE"
+# Parallel-runner evidence override (CR #34): `--evidence-dir DIR` wins, then
+# this env var, then the ratchet JSON's `evidence.dir`. The parallel runner
+# (`build/qa/run_gates_parallel.sh`) sets both for its tail `gate_ratchet`
+# task so the check binds THIS run's `final-parallel/` logs; every other
+# caller (serial runner, `make gate-ratchet`, poststamp wrapper, hosted CI)
+# sets neither and keeps the historical `final/` behaviour byte-for-byte.
+EVIDENCE_DIR_ENV = "TAT2_GATE_RATCHET_EVIDENCE_DIR"
 POSTSTAMP_CANARY_MAX_AGE_S = 600
 NONCE_RE = re.compile(r"^[0-9a-f]{16,128}$")
 
@@ -531,7 +545,7 @@ LOG_GATES = {
             r"routed_authored=(\d+) invented=(\d+)"
         ),
         "minimums": [(2, "routed"), (3, "authored")],
-        # `invented` is a documented ceiling (112), not a floor: it may shrink
+        # `invented` is a documented ceiling (76), not a floor: it may shrink
         # but a new invented string must be reviewed, not silently accepted.
         "maximums": [(5, "invented")],
         "passes_key": None,
@@ -725,11 +739,11 @@ LOG_GATES = {
         "zero_groups": ((4, "orphans"),),
         "passes_key": None,
     },
-    # Phase 3 engine-error ceiling scan. The allowlist and the 33/2/10
+    # Phase 3 engine-error ceiling scan. The allowlist and the 26/2/8
     # ceilings/minimum totals live in build/qa/e2e_errscan.sh + its allowlist;
     # the ceilings are pinned in gate_ratchet.json too, `new` (an unlisted
     # ERROR: message) is an exact zero, and the actual counts must stay at or
-    # above the tamper minima (e2e 31, e2e_a2 0, run_tests 5).
+    # above the tamper minima (e2e 24, e2e_a2 0, run_tests 5).
     "e2e_errscan": {
         "command": "bash build/qa/e2e_errscan.sh --logdir docs/reports/logs/final",
         "pattern": lambda g: (
@@ -826,7 +840,7 @@ PROBE_GATES = {
     # `16caf838` added the 11th check so the probe prints DEN_UI PASS checks=11 fails=0.
     # M10: M4 ponder-branch checks raised the probe to 13 (see NOTES M10).
     "probe_den_ui": (
-        "DEN_UI PASS checks=15",
+        "DEN_UI PASS checks=20",
         "tools/godot --headless --path game --script res://tests/probe_den_ui.gd",
     ),
     "probe_door_walk": (
@@ -949,7 +963,7 @@ PROBE_GATES = {
 # and the in-run gate is enforced by its exit code.
 # Raised 67 -> 70 for W2-A (#205/#206/#242): test_check_nav_census,
 # test_analyze_counts, test_e2e_errscan_min_tamper (marker-only gates).
-EXPECTED_RUNNER_GATE_COUNT = 72
+EXPECTED_RUNNER_GATE_COUNT = 73
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
@@ -968,6 +982,7 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_collision_authored_aabb": ("probe_collision_aabb",),
     "probe_lock_inventory": ("lock_inventory",),
     "probe_safe_dressing": (),
+    "probe_render_t07": (),
     "probe_turret_120_122": (),
     "probe_turret_tracking": (),
     "wave2_probes": ("wave2_probes",),
@@ -1266,14 +1281,27 @@ def verify_gate_summary(
 def main() -> int:
     generating_poststamp = False
     require_logs = False
+    evidence_dir_arg = ""
     unknown: list[str] = []
-    for arg in sys.argv[1:]:
+    argv = sys.argv[1:]
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
         if arg == "--generating-poststamp":
             generating_poststamp = True
         elif arg == "--require-logs":
             require_logs = True
+        elif arg == "--evidence-dir":
+            i += 1
+            if i >= len(argv):
+                unknown.append(arg)
+            else:
+                evidence_dir_arg = argv[i]
+        elif arg.startswith("--evidence-dir="):
+            evidence_dir_arg = arg.split("=", 1)[1]
         else:
             unknown.append(arg)
+        i += 1
     if unknown:
         print(f"FAIL: unknown argument(s) {unknown!r}")
         return 1
@@ -1365,6 +1393,27 @@ def main() -> int:
         if not _path_is_under(log_dir, ROOT):
             fail(f"evidence.dir {raw_dir!r} escapes the repo root")
             log_dir = ROOT / "docs/reports/logs"
+
+    # Parallel-runner override (CR #34): `--evidence-dir` beats the
+    # TAT2_GATE_RATCHET_EVIDENCE_DIR env var, which beats `evidence.dir`
+    # above. An absolute override is accepted (the parallel runner's $OUT
+    # is absolute) iff it resolves under the repo root; a relative one is
+    # taken relative to the repo root. An escaping override fails the run
+    # closed (the fail() above already dooms the exit) and falls back to
+    # the JSON dir so no other check reads a forged tree.
+    override_dir = evidence_dir_arg or os.environ.get(EVIDENCE_DIR_ENV, "")
+    if override_dir:
+        candidate = Path(override_dir)
+        if not candidate.is_absolute():
+            candidate = ROOT / candidate
+        if _path_is_under(candidate, ROOT):
+            log_dir = candidate.resolve()
+            print(
+                f"PASS: evidence dir override {override_dir!r} -> "
+                f"{log_dir.relative_to(ROOT)}"
+            )
+        else:
+            fail(f"evidence dir override {override_dir!r} escapes the repo root")
 
     def evidence_path(log_name: str) -> Path | None:
         return safe_join_under(ROOT, log_dir, str(log_name))

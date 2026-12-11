@@ -169,7 +169,7 @@ data under `game/data/generated/` (gitignored, produced by `make normalize`).
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md) — operating rules, gates and traps for coding agents.
-- [`docs/HANDOFF_NEXT_AGENT.md`](docs/HANDOFF_NEXT_AGENT.md) — current state,
+- [`docs/REWRITE_SUMMARY.md`](docs/REWRITE_SUMMARY.md) — current state,
   pipeline gotchas and open work.
 - [`docs/FIDELITY_GAPS.md`](docs/FIDELITY_GAPS.md) — live 1:1 coverage tracker and
   every documented residual.

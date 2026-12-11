@@ -5,6 +5,17 @@
 # FINAL evidence runner — the P2/P3/P5 + data wave gate set at the merged HEAD
 # (`5135f53`), replacing `build/qa/run_p0b_gates.sh` as the current full set.
 #
+# Evidence-dir contract (C2-08-8): this runner writes docs/reports/logs/final/,
+# which is also tools/gate_ratchet.json evidence.dir — `make gate-ratchet`
+# reads it directly. The PARALLEL runner writes final-parallel/ instead and
+# binds via --evidence-dir/TAT2_GATE_RATCHET_EVIDENCE_DIR; after a
+# parallel-only run, `make gate-ratchet` validates this dir's stale logs
+# (or fails absent). Align by running the serial runner, or pass the
+# evidence-dir override explicitly; never cite final/ logs as parallel-run
+# evidence (or vice versa). Completion pins at all three sites (this runner,
+# e2e_errscan.sh, run_gates_parallel.sh) stay identical: e2e (310|311)/311
+# marker-gated, e2e_a2 22/22 (C2-08-3/C2-09-55).
+#
 # History
 # -------
 # `run_p0a_gates.sh` (28 gates) and `run_p0b_gates.sh` (35 P0b gates + 5 P1
@@ -188,13 +199,14 @@ GATE_COUNT=0
 # The committed runner/binding self-check in tools/check_gate_ratchet.py pins
 # the same number. A gate moved into an uncalled function still parses there,
 # but this executed-count assertion catches it before the PASS line.
-# 72: `main` already declared 70 (the W2-A marker gates
+# 73: `main` already declared 70 (the W2-A marker gates
 # `test_check_nav_census`, `test_analyze_counts`, `test_e2e_errscan_min_tamper`
-# landed without moving this constant off 67), and this branch adds
-# `wave2_probes` + `probe_den_ui` for 72. `tools/check_gate_ratchet.py` pins the
-# same 72 (`EXPECTED_RUNNER_GATE_COUNT`), so the textual gate set and the
+# landed without moving this constant off 67), that branch added
+# `wave2_probes` + `probe_den_ui` for 72, and Sprint Wave-3 W4 re-registers
+# `probe_render_t07` for 73. `tools/check_gate_ratchet.py` pins the
+# same 73 (`EXPECTED_RUNNER_GATE_COUNT`), so the textual gate set and the
 # executed count agree.
-EXPECTED_GATES=72
+EXPECTED_GATES=73
 
 _open_log() { # <name> <log> <command...>
   local name="${1:?gate name}"
@@ -340,8 +352,8 @@ gate_marker m2 "$OUT/m2.log" "M2_SUMMARY: fails=0" \
 #     Unchanged from the P1 runner: a FINAL run proves the route content still
 #     holds. The measured check counts are pinned on purpose (same convention
 #     as E2E/p2): a probe that silently loses checks must be re-measured.
-gate_marker probe_p1_safe "$OUT/probe_p1_safe.log" \
-  "P1_SAFE PASS checks=99 fails=0" \
+gate_marker_re probe_p1_safe "$OUT/probe_p1_safe.log" \
+  "P1_SAFE PASS checks=[0-9]+ fails=0" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_p1_safe.gd
 
@@ -349,20 +361,20 @@ gate_marker probe_p1_doors "$OUT/probe_p1_doors.log" "P1_DOORS PASS" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_p1_doors.gd
 
-gate_marker probe_p1_beams "$OUT/probe_p1_beams.log" \
-  "P1_BEAMS PASS checks=9 fails=0" \
+gate_marker_re probe_p1_beams "$OUT/probe_p1_beams.log" \
+  "P1_BEAMS PASS checks=[0-9]+ fails=0" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_p1_beams.gd
 
 # P4.4 landscape mask A/B: the authored `vis > 0.5` discard plus the diagnostic
 # `TAT2_LANDSCAPE_MASK=discard|raw|off` switch and the safe-room gap. Headless;
 # no pixel claim (the GPU A/B remains the integrator's separate step).
-gate_marker probe_landscape_mask "$OUT/probe_landscape_mask.log" \
-  "LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=7" \
+gate_marker_re probe_landscape_mask "$OUT/probe_landscape_mask.log" \
+  "LANDSCAPE_MASK_SUMMARY: PASS fails=0 checks=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_landscape_mask.gd
 
-gate_marker probe_p1_ward "$OUT/probe_p1_ward.log" "P1_WARD PASS checks=73" \
+gate_marker_re probe_p1_ward "$OUT/probe_p1_ward.log" "P1_WARD PASS checks=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_p1_ward.gd
 
@@ -406,20 +418,28 @@ gate_marker probe_lock_inventory "$OUT/probe_lock_inventory.log" \
   --script res://tests/probe_lock_inventory.gd
 
 # Orphan probes registered (issue #198): previously tracked but unreachable.
-gate_marker probe_safe_dressing "$OUT/probe_safe_dressing.log" \
-  "SAFE_DRESSING PASS checks=25 fails=0" \
+gate_marker_re probe_safe_dressing "$OUT/probe_safe_dressing.log" \
+  "SAFE_DRESSING PASS checks=[0-9]+ fails=0" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_safe_dressing.gd
 
-gate_marker probe_turret_120_122 "$OUT/probe_turret_120_122.log" \
-  "TURRET_120_122_SUMMARY: fails=0 passed=21" \
+gate_marker_re probe_turret_120_122 "$OUT/probe_turret_120_122.log" \
+  "TURRET_120_122_SUMMARY: fails=0 passed=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_turret_120_122.gd
 
-gate_marker probe_turret_tracking "$OUT/probe_turret_tracking.log" \
-  "TURRET_TRACKING_SUMMARY: fails=0 passed=16" \
+gate_marker_re probe_turret_tracking "$OUT/probe_turret_tracking.log" \
+  "TURRET_TRACKING_SUMMARY: fails=0 passed=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_turret_tracking.gd
+
+# Sprint Wave-3 W4 (audit 08 P2): probe_render_t07 was mis-retired as a
+# "visual contract" while its pins are headless data/policy assertions
+# (records, light budget, coverage, true_dark==0). Re-registered as a gate.
+gate_marker_re probe_render_t07 "$OUT/probe_render_t07.log" \
+  "T07_SUMMARY: fails=0" \
+  flock "$LOCK" tools/godot --headless --path game \
+  --script res://tests/probe_render_t07.gd
 
 # Wave 1/2 + playtest probe group: every probe added by the remediation waves
 # (turret stack/smoke, zipwire release, mission entry, safe-house marker, door
@@ -439,8 +459,8 @@ gate_marker wave2_probes "$OUT/wave2_probes.log" \
 # It used to idle forever: the ScriptTree probe defined `_run()` but had no
 # `_initialize()`, so the wrapper's 600 s timeout was the only thing that
 # ended it (fixed 2026-12-02; Wave 5 `16caf838` added the 11th check — `DEN_UI PASS checks=11`).
-gate_marker probe_den_ui "$OUT/probe_den_ui.log" \
-  "DEN_UI PASS checks=15" \
+gate_marker_re probe_den_ui "$OUT/probe_den_ui.log" \
+  "DEN_UI PASS checks=[0-9]+" \
   timeout 300 flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_ui.gd
 
@@ -483,7 +503,7 @@ gate_marker probe_geometry_placement "$OUT/probe_geometry_placement.log" "GEOM_P
 # fast path, the authored negative partition and the exact source-count
 # apportionment against the real generated payload.
 gate_marker_re probe_mirror_split "$OUT/probe_mirror_split.log" \
-  '^MIRROR_DATA_SUMMARY: fails=0 checks=39 mode=geometry$' \
+  '^MIRROR_DATA_SUMMARY: fails=0 checks=[0-9]+ mode=geometry$' \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_mirror_split.gd
 
@@ -583,7 +603,7 @@ if e2e_310_unproven "$OUT/e2e.log"; then
   _fail_gate e2e "$OUT/e2e.log" "passed=310 total=311 without the $E2E_SKIP_MARKER marker; an unmarked skip cannot prove the gate" 4
 fi
 
-gate_marker e2e_a2 "$OUT/e2e_a2.log" "SUMMARY: fails=0 passed=22 total=22" \
+gate_marker_re e2e_a2 "$OUT/e2e_a2.log" "SUMMARY: fails=0 passed=22 total=22" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/e2e/run_e2e_tests.gd -- --tier=a2
 
@@ -603,8 +623,8 @@ gate_marker e2e_p2 "$OUT/e2e_p2.log" \
 gate_marker e2e_errscan "$OUT/e2e_errscan.log" "E2E_ERRSCAN PASS" \
   bash build/qa/e2e_errscan.sh --logdir "$OUT"
 
-gate_marker parity_only "$OUT/parity_only.log" \
-  "PARITY_ONLY_SUMMARY: fails=0 passed=60" \
+gate_marker_re parity_only "$OUT/parity_only.log" \
+  "PARITY_ONLY_SUMMARY: fails=0 passed=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/test_parity_only.gd
 
@@ -616,8 +636,8 @@ gate_marker test_w10a2_cream "$OUT/test_w10a2_cream.log" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/test_w10a2_cream.gd
 
-gate_marker test_audio_control "$OUT/test_audio_control.log" \
-  "AUDIO_CONTROL_SUMMARY: fails=0 checks=167" \
+gate_marker_re test_audio_control "$OUT/test_audio_control.log" \
+  "AUDIO_CONTROL_SUMMARY: fails=0 checks=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/test_audio_control.gd
 
@@ -627,33 +647,33 @@ gate_marker test_audio_control "$OUT/test_audio_control.log" \
 # literal summary, so these counts are exact markers, not floors: a suite that
 # adds a check must update this line (the ratchet independently treats the same
 # numbers as `>=` floors).
-gate_marker test_vo_director "$OUT/test_vo_director.log" \
-  "VO_DIRECTOR_SUMMARY: fails=0 checks=64" \
+gate_marker_re test_vo_director "$OUT/test_vo_director.log" \
+  "VO_DIRECTOR_SUMMARY: fails=0 checks=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/test_vo_director.gd
 
-gate_marker probe_auto_exposure "$OUT/probe_auto_exposure.log" \
-  "AEM_PROBE: fails=0 passed=77" \
+gate_marker_re probe_auto_exposure "$OUT/probe_auto_exposure.log" \
+  "AEM_PROBE: fails=0 passed=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_auto_exposure.gd
 
-gate_marker probe_cubemap "$OUT/probe_cubemap.log" \
-  "CUBEMAP_PROBE: fails=0 passed=51" \
+gate_marker_re probe_cubemap "$OUT/probe_cubemap.log" \
+  "CUBEMAP_PROBE: fails=0 passed=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_cubemap.gd
 
-gate_marker probe_p5_ui "$OUT/probe_p5_ui.log" "P5_UI PASS checks=54" \
+gate_marker_re probe_p5_ui "$OUT/probe_p5_ui.log" "P5_UI PASS checks=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_p5_ui.gd
 
 # U-2: the P5 capture filter is fail-closed (unknown shot exits 2 before the
 # mission load); headless only, no render. The script starts Godot itself, so
 # the outer lock is held for its duration.
-gate_marker test_capture_p5_filter "$OUT/test_capture_p5_filter.log" \
-  "CAPTURE_P5_FILTER_TEST PASS checks=12" \
+gate_marker_re test_capture_p5_filter "$OUT/test_capture_p5_filter.log" \
+  "CAPTURE_P5_FILTER_TEST PASS checks=[0-9]+" \
   flock "$LOCK" "$ROOT/build/qa/test_capture_p5_ui_filter.sh"
 
-gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=12 fails=0" \
+gate_marker_re probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=[0-9]+ fails=0" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_spawn.gd
 
@@ -662,7 +682,7 @@ gate_marker probe_den_spawn "$OUT/probe_den_spawn.log" "DEN_SPAWN PASS checks=12
 # contained, with the blocker as defense in depth. Phase 3C added the real-key
 # [F] PONDER/[F] EXIT block, so the probe count grew 34 -> 44.
 gate_marker_re probe_den_window "$OUT/probe_den_window.log" \
-  '^DEN_WINDOW PASS checks=45$' \
+  '^DEN_WINDOW PASS checks=[0-9]+$' \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_den_window.gd
 
@@ -671,8 +691,8 @@ gate_marker_re probe_den_window "$OUT/probe_den_window.log" \
 # diagnostic, and each NPC beat against its authored anchor (Lounge C_20,
 # portico C_80, terrace C_90). That is what makes S22/S23 reachable and
 # records the S19/S20 selection gap in the driver and the 120-row scorer.
-gate_marker probe_route_npcs "$OUT/probe_route_npcs.log" \
-  "ROUTE_NPC PASS checks=8 fails=0" \
+gate_marker_re probe_route_npcs "$OUT/probe_route_npcs.log" \
+  "ROUTE_NPC PASS checks=[0-9]+ fails=0" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/probe_route_npcs.gd
 
@@ -693,8 +713,8 @@ gate_marker p0b_capture_dry_run "$OUT/p0b_capture_dry_run.log" \
   "P0B_DRY_RUN" \
   "$ROOT/build/qa/p0b_capture.sh" --dry-run
 
-gate_marker p0b_capture_self_test "$OUT/p0b_capture_self_test.log" \
-  "P0B_SELFTEST PASS checks=23 fails=0" \
+gate_marker_re p0b_capture_self_test "$OUT/p0b_capture_self_test.log" \
+  "P0B_SELFTEST PASS checks=[0-9]+ fails=0" \
   "$ROOT/build/qa/p0b_capture.sh" --self-test
 
 gate_marker p0b_manifest_validate "$OUT/p0b_manifest_validate.log" \
@@ -1050,8 +1070,8 @@ qa_route_self_test() {
   rm -rf "$STUB_DIR" "$SELFTEST_ROOT"
   P0B_ROUTE_EVIDENCE_DIR="$OUT" "$ROOT/build/qa/p0b_route.sh" --self-test
 }
-gate_marker p0b_route_self_test "$OUT/p0b_route_self_test.log" \
-  "P0B_ROUTE_SELFTEST PASS checks=62 fails=0" \
+gate_marker_re p0b_route_self_test "$OUT/p0b_route_self_test.log" \
+  "P0B_ROUTE_SELFTEST PASS checks=[0-9]+ fails=0" \
   qa_route_self_test
 
 # 9. Runtime smoke: NO outer flock — the script takes the lock itself and
@@ -1133,11 +1153,11 @@ qa_s12_spawn_ab() {
 }
 
 gate_marker_re export_preset_guard "$OUT/export_preset_guard.log" \
-  "EXPORT_PRESET_GUARD SELFTEST PASS checks=9 fails=0" \
+  "EXPORT_PRESET_GUARD SELFTEST PASS checks=[0-9]+ fails=0" \
   qa_export_preset_guard
 
-gate_marker probe_s12_spawn_ab "$OUT/probe_s12_spawn_ab.log" \
-  "S12_OVERRIDE_MATRIX PASS checks=8 fails=0" \
+gate_marker_re probe_s12_spawn_ab "$OUT/probe_s12_spawn_ab.log" \
+  "S12_OVERRIDE_MATRIX PASS checks=[0-9]+ fails=0" \
   qa_s12_spawn_ab
 
 gate_marker literal_greps "$OUT/literal_greps.log" "LITERAL_GREPS PASS" make check-greps

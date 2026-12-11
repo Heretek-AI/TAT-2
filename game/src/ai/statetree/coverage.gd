@@ -253,7 +253,11 @@ static func _parity(covered: bool, param_source: String) -> String:
 		return PARITY_UNCOVERED
 	if param_source == "bound-authored-record":
 		return PARITY_RUNTIME_FED
-	if param_source == "bound-unknown" or param_source == "ref-access" or param_source == "inherited":
+	# Sprint Wave-3 W2 (audit 06 residue P3): bound-port-fallback values are
+	# INVENTED port supplies, not authored data. The old fallthrough counted
+	# them as PARITY_AUTHORED, inflating fully_parity_covered. They are
+	# UNKNOWN parity (blind), like bound-unknown/ref-access/inherited.
+	if param_source == "bound-unknown" or param_source == "ref-access" or param_source == "inherited" or param_source == "bound-port-fallback":
 		return PARITY_UNKNOWN
 	return PARITY_AUTHORED
 

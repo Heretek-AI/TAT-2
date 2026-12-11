@@ -123,9 +123,14 @@ func _run() -> void:
 	_check(bool(result.get("reverted", false)) == true,
 		"drop reports the objective revert",
 		"reverted=%s" % str(result.get("reverted", "missing")))
+	# Sprint Wave-3 W2 (audit 07 #14): carried counter gives back the drop;
+	# gross Original (gross_ever_collected) is NEVER shrunk by a KO.
 	_check((gs.get("carried_loot") as Array).is_empty() and int(gs.get("loot_value")) == value_before,
 		"bag empties and the haul value gives back the dropped £2600",
 		"carried=%d loot_value=%d (was %d)" % [(gs.get("carried_loot") as Array).size(), int(gs.get("loot_value")), value_before])
+	_check(int(gs.get("gross_ever_collected")) == 2600,
+		"W2 gross Original survives KO drop (KF100->KF101 no double-shrink)",
+		"gross=%d (want 2600)" % int(gs.get("gross_ever_collected")))
 	_check(bool(gs.get("quest_item_acquired")) == false,
 		"quest flag reverts so the Effigy can be re-collected",
 		"quest_item_acquired stayed true after the drop")

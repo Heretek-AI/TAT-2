@@ -75,7 +75,7 @@ func _run() -> void:
 	# #254 F2: a failed launch must surface a deny flash + reason instead of
 	# failing silently. Cooldown forces the first deterministic deny path
 	# (independent of camera/world state in this fixture).
-	player.set("ability_cooldown", 5.0)
+	player.set("wire_cooldown", 5.0)
 	var ok: bool = bool(player.call("_try_spider_grapple"))
 	var ttl: float = float(player.get("_zipwire_deny_ttl"))
 	var reason: String = str(player.get("_zipwire_deny_reason"))
@@ -89,7 +89,7 @@ func _run() -> void:
 		player.call("_physics_process", 0.016)
 	_check(float(player.get("_zipwire_deny_ttl")) <= 0.0, "F2: deny flash decays")
 	_check(str(player.get("_zipwire_deny_reason")) == "", "F2: deny reason clears")
-	player.set("ability_cooldown", 0.0)
+	player.set("wire_cooldown", 0.0)
 
 	arena.queue_free()
 	await process_frame

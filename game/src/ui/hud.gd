@@ -115,6 +115,12 @@ const TOOL_ICON_MAP: Dictionary = {
 	"pickpocket_fairy": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_PickpocketFairy_Wide.png",
 	"vistara_diamond": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_VistaraDiamond_Wide.png",
 	"blackjack": "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Abilities.png",
+	# 05-47: Glamour/disguise id bridge (catalog vs gameplay spelling).
+	"glamour": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_DisguiseMask_Wide.png",
+	"disguise": "res://assets/ue/Raw/Art/UI/Icons/Rewards/Gear/T_DisguiseMask_Wide.png",
+	# 05-44: DT_GearMetadata Dash MetaData.IconSprite=S_Ability_Dash, a
+	# PaperSprite baked from T_Icon_AbilitySheet at UV (880,1100) 220x220.
+	"dash": "res://assets/ue/Raw/Art/UI/Icons/T_Icon_AbilitySheet.png",
 }
 const ABILITY_BG_MASK_SHADER: String = """
 shader_type canvas_item;
@@ -3016,75 +3022,28 @@ func _build_map_overlay(root: Control) -> void:
 	dim.color = Color(0.008, 0.012, 0.026, 0.72)
 	_map_root.add_child(dim)
 
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_map_root.add_child(center)
-
-	var panel: PanelContainer = PanelContainer.new()
-	_map_panel = panel
-	panel.custom_minimum_size = Vector2(760, 540)
-	panel.add_theme_stylebox_override(
-		"panel",
-		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 18),
-	)
-	center.add_child(panel)
-	ThemeScript.add_teal_filigree(panel)
-
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	panel.add_child(vb)
-
-	_map_title_lbl = Label.new()
-	_map_title_lbl.text = UIStringsScript.loc("Tactical Map").to_upper() ## PORT COPY (no authored row)
-	_map_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Authored MapTool_Handwritten role (CF_Caveat 28 -> 19).
-	_map_title_lbl.add_theme_font_size_override("font_size", ThemeScript.PX_MAP_HAND + 7)
-	_map_title_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
-	var map_font: Font = ThemeScript.font_map_hand()
-	if map_font != null:
-		_map_title_lbl.add_theme_font_override("font", map_font)
-	elif _serif != null:
-		_map_title_lbl.add_theme_font_override("font", _serif)
-	vb.add_child(_map_title_lbl)
-
-	var legend: Label = Label.new()
-	# PORT COPY (no authored row): the shipped MapTool legend rows are a different
-	# set (Main Target / Loot Stash...). This is the port overlay's own legend and
-	# is not presented as an authored row.
-	legend.text = UIStringsScript.loc("● YOU    ◆ OBJECTIVE    • LOOT    ▲ GUARD    ◎ WAYPOINT PING")
-	legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	legend.add_theme_font_size_override("font_size", 12)
-	legend.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
-	vb.add_child(legend)
-
+	# Sprint Wave-3 W3 (audit 02 P1): the legacy teal panel (title/legend/
+	# footer + TacticalMapDraw in a VBox) is DELETED. The shipped HUD has
+	# exactly one BPUI_MapTool_HUDWidget (parchment). _map_draw/_map_panel/
+	# _map_title_lbl/_map_foot_lbl member names stay as aliases: _map_draw
+	# is the hosted canvas the parchment reparents (its draw code still
+	# renders plot data -- the canvas is shared, the teal chrome is not);
+	# the others alias the parchment sheet members where tests read them.
 	_map_draw = TacticalMapDraw.new()
 	_map_draw.name = "TacticalMapCanvas"
-	_map_draw.custom_minimum_size = Vector2(700, 410)
-	_map_draw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map_draw.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map_draw.mouse_filter = Control.MOUSE_FILTER_STOP
 	_map_draw.map_clicked.connect(_on_map_clicked)
-	vb.add_child(_map_draw)
-
-	var foot: Label = Label.new()
-	_map_foot_lbl = foot
-	# PORT COPY (no authored row): the overlay's footer legend, with live glyphs.
-	foot.text = InputGlyphs.format_legend(
-		UIStringsScript.loc("[LMB] PLACE WAYPOINT   ·   [TAB] / [ESC] CLOSE MAP"), MAP_LEGEND_ACTIONS)
-	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.add_theme_font_size_override("font_size", 13)
-	foot.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
-	vb.add_child(foot)
-
-	# Lane C2 (#336): parchment Map/Clues overlay hosted inside `_map_root`,
-	# covering the legacy teal panel. `_map_root` / `_map_draw` / `_map_foot_lbl`
-	# members and toggle contract stay intact (suites 108/112).
+	_map_panel = _map_draw
 	_map_overlay = MapCluesOverlayScript.new()
 	_map_overlay.name = "ParchmentMapCluesOverlay"
+	_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_map_root.add_child(_map_overlay)
 	_map_overlay.call("set_owner_hud", self)
 	_map_overlay.call("host_map_canvas", _map_draw)
 	_map_overlay.connect("closed", _on_map_overlay_closed)
+	# Footer/title aliases onto the parchment sheet (suites 108/112 read them).
+	_map_title_lbl = _map_overlay.get("_title_lbl") as Label
+	_map_foot_lbl = _map_overlay.get("_close_hint_lbl") as Label # parchment footer hint alias
 
 
 func _build_ping_radial(root: Control) -> void:
@@ -4767,6 +4726,33 @@ func _input(event: InputEvent) -> void:
 					_mark_input_handled()
 					return
 
+	# CR457 #43: the touch Map button dispatches InputEventAction("map_toggle")
+	# (mobile_touch_ui._dispatch_action), which never enters the InputEventKey
+	# branch above -- accept it here with the same gameplay guards and mark
+	# handled so the overlay cannot double-toggle on the same press.
+	if event is InputEventAction and event.is_action_pressed("map_toggle"):
+		if (GameState.state == "playing"
+				and not get_tree().paused
+				and not is_npc_dialogue_open()):
+			var _vp_touch_map: Viewport = get_viewport()
+			if _vp_touch_map != null and _vp_touch_map.is_input_handled():
+				return
+			if _map_overlay != null and bool(_map_overlay.call("is_open")):
+				_map_overlay.call("close_overlay")
+			else:
+				toggle_map_overlay()
+			_mark_input_handled()
+			return
+
+	# Sprint Wave-3 W3 (audit 02 P1): touch stash confirm. Mobile dispatches
+	# InputEventAction("interact") with no keycode/joypad button; the branch
+	# used to sit INSIDE the joypad block below (unreachable -- an
+	# InputEventAction is never a joypad button). Hoisted above it.
+	if _stash_confirm_active and event is InputEventAction and event.is_action_pressed("interact"):
+		_resolve_stash_confirm(true)
+		_mark_input_handled()
+		return
+
 	if event is InputEventJoypadButton:
 		var jv: InputEventJoypadButton = event as InputEventJoypadButton
 		# M07 (#378): pad [A] confirms / pad [B] cancels the Mission Start
@@ -4803,13 +4789,6 @@ func _input(event: InputEvent) -> void:
 				_resolve_stash_confirm(false)
 				_mark_input_handled()
 				return
-		# Review U5: mobile dispatches InputEventAction("interact") with no
-		# keycode/joypad button, so the handlers above never fire. Consume the
-		# action here while the confirm is open, before world interaction.
-		if _stash_confirm_active and event.is_action_pressed("interact"):
-			_resolve_stash_confirm(true)
-			_mark_input_handled()
-			return
 		# Lane C2 (#336): pad [X] strikes, pad [B] cancels (always stamping
 		# `_pause_consumed_frame` before `_finish_lockpick(false)`).
 		if jv.pressed and _lockpick_active:
@@ -5412,6 +5391,14 @@ func gem_slice_for(amount: float, view_dir: Vector3 = GEM_DEFAULT_DIR) -> int:
 		table = _gem_array_mapping.get("slices")
 	if table.is_empty():
 		return -1
+	# Sprint Wave-3 W3 (audit 02/appendix): AUTHORED selection rule
+	# (BPUI_UniversalStealthBall.SetStealthValue bytecode):
+	#   index = int(StealthValue x NumTexturesInArray)   (21 slices)
+	# clamped into the bound array. The old nearest-lit-fraction picker
+	# (with angle tie-break) is replaced by the authored linear bucketing.
+	var layers: int = _gem_array.get_layers()
+	if layers > 0:
+		return clampi(int(clampf(amount, 0.0, 1.0) * float(layers)), 0, layers - 1)
 	var kind: String = str(_gem_array_mapping.get("kind", ""))
 	var a: float = clampf(amount, 0.0, 1.0)
 	var v: Vector3 = view_dir
@@ -6085,12 +6072,22 @@ func _attempt_lockpick_strike() -> void:
 	if hit_idx >= 0:
 		if hit_idx < _lockpick_broken_flags.size():
 			_lockpick_broken_flags[hit_idx] = true
-		# Wave2 Lane E D8: one successful press passes the track -- the
-		# remaining sections of this track do not need individual cracks.
-		if _lockpick_track_idx + 1 < _lockpick_tracks.size():
-			_init_lockpick_track(_lockpick_track_idx + 1)
+		# Sprint Wave-3 W3 (audit 02 P1): PER-SECTION completion. The authored
+		# minigame cracks defined sections individually (AttemptLockPick /
+		# TryHandleTrackFinished over sections); the old one-press-pass
+		# (Wave2 D8) collapsed per-section broken_flags to per-track.
+		var all_broken: bool = true
+		for i: int in range(_lockpick_broken_flags.size()):
+			if not _lockpick_broken_flags[i]:
+				all_broken = false
+				break
+		if all_broken:
+			if _lockpick_track_idx + 1 < _lockpick_tracks.size():
+				_init_lockpick_track(_lockpick_track_idx + 1)
+			else:
+				_finish_lockpick(true)
 		else:
-			_finish_lockpick(true)
+			_sync_lockpick_dial(tr)
 	else:
 		# Jammed! Apply authored jam delay, emit noise, and apply jam damage if supported.
 		_lockpick_jam_timer = float(_lockpick_db.get("jam_damage_delay_s", 0.5))
@@ -6623,7 +6620,10 @@ func _settle_run_for_exit() -> Dictionary:
 		return { "applied": false, "banked": 0 }
 	var payout: Dictionary = LootInventoryScript.build_payout(
 		"capture",
-		{ "objectives_complete": false },
+		# Wave-3 integration (Lead07 flag): explicit run id so the HUD abandon
+		# settle and mission_controller _finish_run share ONE match_id — the
+		# fallback claimed_payout_match_id claim can't race a second settler.
+		{ "objectives_complete": false, "match_id": GameState.loot_run_id },
 	)
 	var res: Dictionary = SaveSystem.bank_payout(payout)
 	_payout_applied = true
@@ -6804,12 +6804,17 @@ func _tool_icon_for(tool_id: String) -> Texture2D:
 ## empty third octagon). Unknown ids are kept so a save cannot silently drop a
 ## tool; the icon resolves through TOOL_ICON_MAP.
 func _loadout_tool_ids() -> Array[String]:
+	# 05-48: seed from the per-thief equipped loadout (the wardrobe-written
+	# `equipped_loadout[thief].tools`), not the never-written top-level
+	# `data["tools"]` key that forced a hardcoded Spider seed on every thief.
+	var thief_id: String = str(GameState.thief_id) if GameState != null else "spider"
 	var out: Array[String] = ["zipwire", "smoke_bomb", "", "vistara_diamond"]
-	if SaveSystem != null:
-		var tools_v: Variant = SaveSystem.data.get("tools", null)
+	if SaveSystem != null and SaveSystem.has_method("get_loadout"):
+		var lo: Dictionary = SaveSystem.get_loadout(thief_id) as Dictionary
+		var tools_v: Variant = lo.get("tools", [])
 		if tools_v is Array:
 			var tools: Array = tools_v as Array
-			for i: int in range(4):
+			for i: int in range(out.size()):
 				out[i] = str(tools[i]).strip_edges() if i < tools.size() else ""
 	return out
 

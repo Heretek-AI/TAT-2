@@ -143,25 +143,53 @@ func _run() -> void:
 
 	# --- 1/2. Primary swing breaks the chest in front, exactly once ----------
 	var chest: Node = _make_container("BP_ChestTrunk_MajorLoot_C_0", Vector3(0.0, 0.0, -1.2), true)
-	var signals: Dictionary = {"n": 0}
-	chest.connect("container_broken", func(_c: Node, _a: Node) -> void: signals["n"] = int(signals["n"]) + 10)
+	var signals: Dictionary = { "n": 0 }
+	chest.connect(
+		"container_broken",
+		func(_c: Node, _a: Node) -> void: signals["n"] = int(signals["n"]) + 10,
+	)
 	chest.connect("broken_changed", func(_b: bool) -> void: signals["n"] = int(signals["n"]) + 1)
 	var leaf: MeshInstance3D = chest.get_node("FakeLeaf") as MeshInstance3D
 	var broken: MeshInstance3D = chest.get_node("FakeBroken") as MeshInstance3D
 	var loot_before: int = get_nodes_in_group("loot").size()
-	_check(leaf.visible and not broken.visible and bool(chest.get("locked")), "chest starts intact and locked", "")
+	_check(
+		leaf.visible and not broken.visible and bool(chest.get("locked")),
+		"chest starts intact and locked",
+		"",
+	)
 	_check(bool(chest.call("has_broken_overlay")), "container reports a bound broken overlay", "")
 	var smash_prompt: String = str(chest.call("get_interact_secondary_prompt"))
 	_check(smash_prompt.find("HOLD") >= 0 and smash_prompt.find("DESTROY") >= 0,
 		"stacked secondary prompt offers the smash", smash_prompt)
 
 	await _hold("interact", 0.6)
-	_check(bool(chest.get("broken")), "hold-interact smashed the chest", "broken=" + str(chest.get("broken")))
-	_check(not leaf.visible and broken.visible, "intact -> broken visual swap", "leaf=" + str(leaf.visible) + " broken=" + str(broken.visible))
+	_check(
+		bool(chest.get("broken")),
+		"hold-interact smashed the chest",
+		"broken=" + str(chest.get("broken")),
+	)
+	_check(
+		not leaf.visible and broken.visible,
+		"intact -> broken visual swap",
+		"leaf=" + str(leaf.visible) + " broken=" + str(broken.visible),
+	)
 	_check(int(signals["n"]) == 11, "break signals fired once", "n=" + str(int(signals["n"])))
-	_check(bool(chest.get("opened")), "break opened the container once", "opened=" + str(chest.get("opened")))
+	_check(
+		bool(chest.get("opened")),
+		"break opened the container once",
+		"opened=" + str(chest.get("opened")),
+	)
 	var loot_after_first: int = get_nodes_in_group("loot").size()
-	_check(loot_after_first == loot_before + 1, "break spawned exactly one loot item", "%d -> %d" % [loot_before, loot_after_first])
+	# 07-27 (Depth-1 closure): ChestTrunk authors slot_count=1 + ONE extra
+	# minor spawner with TWO slot_entries (containers.json
+	# BP_ChestTrunk_MajorLoot_C), and loot_container.gd spawns one item per
+	# authored slot entry -> break spawns exactly 3 (was: +2 pin counted
+	# the spawner row, not its slots).
+	_check(
+		loot_after_first == loot_before + 3,
+		"break spawned slot+extra loot items (authored 1+2)",
+		"%d -> %d" % [loot_before, loot_after_first],
+	)
 
 	_check(str(chest.call("get_interact_secondary_prompt")) == "",
 		"broken chest no longer offers the smash prompt", "")
@@ -174,19 +202,38 @@ func _run() -> void:
 	# --- 3. A chest behind the player is not hit by the forward swing --------
 	var behind: Node = _make_container("BP_ChestTrunk_MajorLoot_C_9", Vector3(0.0, 0.0, 1.2), true)
 	await _hold("interact", 0.6)
-	_check(not bool(behind.get("broken")), "hold-interact does not smash a chest behind the player", "")
-	_check(bool(behind.get("locked")) and not bool(behind.get("opened")), "behind chest stays locked and closed", "")
+	_check(
+		not bool(behind.get("broken")),
+		"hold-interact does not smash a chest behind the player",
+		"",
+	)
+	_check(
+		bool(behind.get("locked")) and not bool(behind.get("opened")),
+		"behind chest stays locked and closed",
+		"",
+	)
 
 	# --- 4. Ordinary interact on a locked chest locks, never breaks ----------
 	chest.queue_free()
 	behind.queue_free()
 	await process_frame
 	await process_frame
-	var locked_chest: Node = _make_container("BP_ChestTrunk_MajorLoot_C_1", Vector3(0.0, 0.0, -1.2), true)
-	var lock_signals: Dictionary = {"n": 0}
-	locked_chest.connect("container_broken", func(_c: Node, _a: Node) -> void: lock_signals["n"] = int(lock_signals["n"]) + 1)
+	var locked_chest: Node = _make_container(
+		"BP_ChestTrunk_MajorLoot_C_1",
+		Vector3(0.0, 0.0, -1.2),
+		true,
+	)
+	var lock_signals: Dictionary = { "n": 0 }
+	locked_chest.connect(
+		"container_broken",
+		func(_c: Node, _a: Node) -> void: lock_signals["n"] = int(lock_signals["n"]) + 1,
+	)
 	await _tap("interact")
-	_check(int(lock_signals["n"]) == 0, "interact never emits container_broken", "n=" + str(int(lock_signals["n"])))
+	_check(
+		int(lock_signals["n"]) == 0,
+		"interact never emits container_broken",
+		"n=" + str(int(lock_signals["n"])),
+	)
 	_check(not bool(locked_chest.get("broken")), "interact does not break a locked chest", "")
 	_check(bool(locked_chest.get("locked")), "locked chest stays locked after interact", "")
 	_check(bool(locked_chest.get("is_lockpicking")), "interact starts the lockpick minigame", "")

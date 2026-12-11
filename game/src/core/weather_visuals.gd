@@ -12,19 +12,31 @@ extends RefCounted
 ##   is sky.horizon_color / sky.zenith_color. The multiplier is applied
 ##   exactly once, and only to a colour that came from horizon_color,
 ##   zenith_color or background_color.
+##   Overall-multiply honesty (04-9[overall]/04-49): BP's CURVE branch
+##   never sets Overall (the MID keeps the MI value (1,1,1,1); stmts
+##   31/34/37 SET absolute Horizon/Zenith/Cloud colours from the curves);
+##   the FLAT branch sets Overall from the instance vars (stmts 72-75).
+##   What the M_Sky graph does with Overall inside the material is
+##   TERMINAL STILL_UNVERIFIED (04-50). Godot applies overall_color
+##   unconditionally below as a labelled PORT_DECISION approximation --
+##   it is NOT an authored-equivalence claim.
 ##   Missing horizon falls back to sky.background_color, then to the authored
-##   zenith darkened x0.55 (multiplied by overall_color when present), then to
-##   sky.overall_color returned UNMULTIPLIED (that colour already is the
-##   multiplier, so multiplying again would square it), then to
-##   FALLBACK_HORIZON. Missing zenith falls back to the authored horizon
-##   darkened x0.6 (multiplied by overall_color when present), then to
-##   sky.overall_color returned UNMULTIPLIED, then to FALLBACK_ZENITH.
+##   zenith darkened x0.55 (PORT_DECISION cross-fade, authored-derived;
+##   multiplied by overall_color when present), then to sky.overall_color
+##   returned UNMULTIPLIED (that colour already is the multiplier, so
+##   multiplying again would square it), then FAIL-CLOSED to black
+##   Color(0,0,0) + counted warning (04-9[fallback]). Missing zenith falls
+##   back to the authored horizon darkened x0.6 (PORT_DECISION cross-fade,
+##   authored-derived; multiplied by overall_color when present), then to
+##   sky.overall_color returned UNMULTIPLIED, then FAIL-CLOSED to black +
+##   counted warning. FALLBACK_HORIZON/FALLBACK_ZENITH are DEPRECATED-INERT
+##   (kept only so pins naming them still resolve; never returned).
 ##   (The JSON carries only horizon/zenith/overall colors;
 ##   background_color/zenith aliases are accepted defensively.)
-##   sky.overall_color is UE M_Sky's Overall Color multiplier (e.g.
+##   sky.overall_color is UE M_Sky's Overall Color parameter (e.g.
 ##   midnight_clear 0.001), so the authored HDR horizon [1.9796, 2.5866, 3.0]
 ##   becomes a legitimately very dark night gradient and is not re-brightened.
-##   APPROXIMATE fallback only when a preset has no authored overall_color:
+##   PORT_DECISION fallback only when a preset has no authored overall_color:
 ##   the HDR colour is normalised by its max channel (not divided by 255)
 ##   before upload, because the cooked M_Sky curve cannot be recovered.
 ##   In-range values pass through unchanged on that fallback path.
@@ -48,26 +60,26 @@ extends RefCounted
 ## - Stars: sky.stars_brightness drives a sparse procedural term only when it
 ##   is > 0 (star_amount = clamp(brightness / 8, 0, 1); thieves_den 3.0 reads
 ##   0.375, 0 disables). Guildhall's midnight_clear (10.0 -> 1.0) is scaled by
-##   MIDNIGHT_CLEAR_STAR_SCALE (0.12 -> 0.15) because the authored UE star
+##   MIDNIGHT_CLEAR_STAR_SCALE (0.10) because the authored UE star
 ##   colour is black and the reference is starless. APPROXIMATE: hash
 ##   sparkle, no recovered star catalogue.
 ## - Clouds: sky.cloud_color tints a horizon haze band with strength
 ##   clamp(cloud_opacity * 0.18, 0, 0.55). This is an APPROXIMATE term, not the
 ##   cooked volumetric cloud material, and its tint follows the authored
-##   `Overall Color` multiplier (cloud_color * sky.overall_color when present),
-##   matching UE M_Sky's whole-sky multiply. No cloud texture is invented.
+##   `Overall Color` multiplier (cloud_color * sky.overall_color when present)
+##   under the same labelled PORT_DECISION application as the gradient
+##   (04-9[overall]: BP never multiplies by Overall; graph use
+##   STILL_UNVERIFIED). No cloud texture is invented.
 ##   tat_sky.gdshader uses ONE moonlit cloud colour for both the FBM wisps and
 ##   the horizon band (no raw cloud_color mix), with coverage driving the FBM
 ##   threshold and cloud_haze driving alpha only.
-## - Horizon haze floor: the authored sky sphere sits inside height fog, so a
-##   fogged horizon that blends toward the pre-exposed inscattering turns
-##   black. Outdoor presets get `horizon_haze` (0.55, horizon-weighted) tinted
-##   by the authored cloud colour around the KF16/KF17-calibrated neutral
-##   (0.12/0.13/0.15); indoor presets (thieves_den) keep 0. ZERO exposure
-##   change: the term is a colour mix limited to the horizon band.
-## - Warm SkyAtmosphere veil: `haze_amount` 1.0 on night presets, full-sky on
-##   the clear sky (MI_Sky_Base) and altitude-faded on overcast night skies
-##   (issue #310) so the zenith keeps the authored indigo gradient + moon.
+## - Horizon haze floor: DELETED (Sprint Wave-3 W2, audit 04 P0).
+##   `horizon_haze_strength()` returns 0.0 for every preset, indoor and
+##   outdoor alike, and the shader horizon-haze term (gated > 0.001) is
+##   inert. OUTDOOR_HORIZON_HAZE is DEPRECATED-INERT (kept named only).
+## - Warm SkyAtmosphere veil: DELETED (Sprint Wave-3 W2, audit 04 P0).
+##   `haze_amount` is 0.0 on every preset and the shader veil term
+##   (gated > 0.001) is inert; the dome is the authored gradient alone.
 ## - Rain: GPUParticles3D box 60x40x60 m around the emitter, amount =
 ##   1800 * clamp(intensity, 0, 1.5) clamped to [100, 2700] (APPROXIMATE;
 ##   Niagara ratios were not recovered, only the on/off + intensity scalar),
@@ -105,6 +117,7 @@ const DEFAULT_MOON_DIAMETER_DEG := 6.0
 const MOON_ENERGY_MIN := 0.25
 const MOON_ENERGY_MAX := 2.0
 const STAR_NORMALIZER := 8.0
+
 ## The port renders the authored sky sphere only, so the upper sky reads
 ## 0.009-0.019 linear instead of UE's ~0.24 sRGB. These values restore the
 ## authored fog over that sky for every authored night preset (`gloomy` and the
@@ -112,16 +125,28 @@ const STAR_NORMALIZER := 8.0
 ## frames, so `gloomy` is the row it belongs to; the guard used to be an exact
 ## match on `midnight_clear`, which no map resolves to). Indoor rows keep their
 ## own fog/star treatment via WeatherProfile.is_indoor_preset.
-const MIDNIGHT_CLEAR_FOG_SKY_AFFECT := 0.80
-const MIDNIGHT_CLEAR_BACKGROUND_ENERGY := 2.0
+
+# Sprint Wave-3 W2 (audit 04 P0): the MIDNIGHT_CLEAR_* dome-lift stack
+# (fog affect 0.80, background energy 2.0, warm veil) is deleted. Those
+# knobs existed to fight the 650x radiance lift; with the authored
+# C_Sky_Gradient sampled there is nothing to fight. Constants kept named
+# at their neutral values so pins reading them observe the removal:
+# affect 0.0 (UE fog never occludes the dome), energy 1.0 (identity),
+# star scale unchanged (authored star colour is black; reference starless).
+const MIDNIGHT_CLEAR_FOG_SKY_AFFECT := 0.0
+const MIDNIGHT_CLEAR_BACKGROUND_ENERGY := 1.0
 const MIDNIGHT_CLEAR_STAR_SCALE := 0.10
 ## Neutral haze floor approximating UE SkyAtmosphere-lit height fog (see apply_sky).
 const MIDNIGHT_CLEAR_HAZE_COLOR := Color(0.12, 0.13, 0.15)
 const MIDNIGHT_CLEAR_HAZE_ENERGY := 1.0
+# Sprint Wave-3 W2: the warm veil is deleted (amount 0); kept named at 0.
+const SKY_VEIL_AMOUNT := 0.0
 ## APPROXIMATE warm SkyAtmosphere veil for the exact midnight_clear preset.
 ## LINEAR radiance, before background_energy_multiplier; see tat_sky.gdshader.
 const MIDNIGHT_CLEAR_SKY_HAZE_COLOR := Color(0.0520, 0.0400, 0.0280)
-const MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT := 1.0
+# Sprint Wave-3 W2 (audit 04 P0): warm veil deleted (was 1.0 clear / 0.10
+# overcast). Kept named at 0.0: the shader term reads it and stays inert.
+const MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT := 0.0
 const MIDNIGHT_CLEAR_SKY_HAZE_FALLOFF := 0.0
 ## Overcast night skies (issue #310) fade that same veil with altitude: the
 ## horizon keeps the KF-calibrated warm fog match, while the zenith keeps the
@@ -130,13 +155,10 @@ const MIDNIGHT_CLEAR_SKY_HAZE_FALLOFF := 0.0
 const OVERCAST_SKY_HAZE_FALLOFF := 1.0
 const CLOUD_OPACITY_TO_HAZE := 0.18
 const CLOUD_HAZE_MAX := 0.55
-## Outdoor horizon haze floor (tat_sky.gdshader `horizon_haze`). The authored
-## sky sphere sits inside the height fog, so the fogged horizon must be a haze
-## band rather than black; this is horizon-weighted and never touches exposure
-## or the zenith gradient. Strength 0 for indoor presets (the Den sky is a
-## window pane). The colour reuses the KF16/KF17-calibrated neutral floor
-## (0.12/0.13/0.15, luminance ~0.13) tinted by the preset's authored cloud
-## colour, so each overcast preset keeps its own hue.
+## DEPRECATED-INERT (04-10): the outdoor horizon-haze floor is deleted
+## (Sprint Wave-3 W2); `horizon_haze_strength()` returns 0.0 for every
+## preset and never reads this constant. Kept named at 0.55 only so pins
+## naming it still resolve; it drives no shader term.
 const OUTDOOR_HORIZON_HAZE := 0.55
 const HORIZON_HAZE_NEUTRAL := Color(0.12, 0.13, 0.15)
 const HORIZON_HAZE_CLOUD_TINT := 0.35
@@ -162,6 +184,10 @@ const RAIN_BOX_HALF := Vector3(30.0, 20.0, 30.0)
 const RAIN_GRID := 8
 const RAIN_PROBE_INTERVAL_MS := 250
 const RAIN_PROBE_UP_M := 30.0
+# DEPRECATED-INERT (04-9[fallback]): invented sky colours. Kept only so
+# pins naming them still resolve; horizon_color_of()/zenith_color_of() no
+# longer return them -- the no-authored-colour paths fail closed to black
+# with a counted warning (see sky_fallback_total()).
 const FALLBACK_HORIZON := Color(0.02, 0.03, 0.06)
 const FALLBACK_ZENITH := Color(0.005, 0.008, 0.02)
 
@@ -173,6 +199,14 @@ const FALLBACK_ZENITH := Color(0.005, 0.008, 0.02)
 ## accumulate; the 4K texture was the allocation that mattered.
 static var _pano_cache: Texture2D = null
 static var _pano_cache_miss_logged: bool = false
+# Counted fail-closed defaults (04-4/04-3/04-9[fallback]): every occurrence
+# increments the total; the warning itself fires once per preset id.
+static var _falloff_default_total: int = 0
+static var _falloff_default_warned: Dictionary = {}
+static var _sky_fallback_total: int = 0
+static var _sky_fallback_warned: Dictionary = {}
+static var _tangent_default_total: int = 0
+static var _tangent_default_warned: Dictionary = {}
 
 
 static func _color3(raw: Variant) -> Variant:
@@ -180,6 +214,74 @@ static func _color3(raw: Variant) -> Variant:
 		var a: Array = raw
 		return Color(float(a[0]), float(a[1]), float(a[2]))
 	return null
+
+
+static func _preset_id(preset: Dictionary) -> String:
+	return str(preset.get("preset", "?"))
+
+
+static func falloff_default_total() -> int:
+	return _falloff_default_total
+
+
+static func _note_falloff_default(preset: Dictionary) -> void:
+	_falloff_default_total += 1
+	var pid: String = _preset_id(preset)
+	if _falloff_default_warned.has(pid):
+		return
+	_falloff_default_warned[pid] = true
+	push_warning(
+		"[weather_visuals] horizon_falloff missing/invalid for preset '",
+		pid,
+		"'; using base value 3.0 (BP_WeatherPreset_Base_Skybox CDO)"
+	)
+
+
+static func sky_fallback_total() -> int:
+	return _sky_fallback_total
+
+
+static func _note_sky_fallback(preset: Dictionary, channel: String) -> void:
+	_sky_fallback_total += 1
+	var pid: String = _preset_id(preset)
+	if _sky_fallback_warned.has(pid):
+		return
+	_sky_fallback_warned[pid] = true
+	push_warning(
+		"[weather_visuals] no authored ",
+		channel,
+		" colour for preset '",
+		pid,
+		"'; failing closed to black (04-9[fallback])"
+	)
+
+
+static func tangent_default_total() -> int:
+	return _tangent_default_total
+
+
+static func _note_tangent_default(preset: Dictionary) -> void:
+	_tangent_default_total += 1
+	var pid: String = _preset_id(preset)
+	if _tangent_default_warned.has(pid):
+		return
+	_tangent_default_warned[pid] = true
+	push_warning(
+		"[weather_visuals] sky-gradient tangent missing/invalid for preset '",
+		pid,
+		"'; using 0.0"
+	)
+
+
+## One authored tangent field, or 0.0 + counted note when missing/invalid.
+static func _tangent_value(key_dict: Dictionary, field: String, preset: Dictionary) -> float:
+	var raw: Variant = key_dict.get(field, null)
+	if typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT:
+		var v: float = float(raw)
+		if is_finite(v):
+			return v
+	_note_tangent_default(preset)
+	return 0.0
 
 
 ## Real angular diameter of the moon disc for an authored SM_Moon scale and
@@ -201,49 +303,87 @@ static func _tone_safe(c: Color) -> Color:
 	return c
 
 
-## UE M_Sky multiplies the authored gradient by sky.overall_color. Apply that
-## authored multiplier when present; only the no-overall_color fallback uses
-## the approximate tone-map.
+## Overall-multiply honesty (04-9[overall]/04-49; C2-04-5 INVENTED_IN_PORT):
+## BP's CURVE branch never sets Overall (the MID keeps MI (1,1,1,1)); its
+## SETs (stmts 31/34/37) overwrite Horizon/Zenith/Cloud with ABSOLUTE curve
+## colours. Only the FLAT branch sets Overall from the instance vars
+## (stmts 72-75). DXIL evidence11 confirms no Overall x Horizon/Zenith
+## multiply exists in the funnel (base additive). So: a preset carrying
+## horizon_curve_gradient must NOT be Overall-multiplied -- the authored
+## absolute colours ship verbatim (_tone_safe only when >1.0). Flat-branch
+## presets keep the multiply (stmts 72-75). What the M_Sky graph does with
+## Overall inside the material remains TERMINAL STILL_UNVERIFIED (04-50).
+static func _has_sky_gradient(preset: Dictionary) -> bool:
+	var sky_v: Variant = preset.get("sky", {})
+	if not (sky_v is Dictionary):
+		return false
+	var g: Variant = (sky_v as Dictionary).get("horizon_curve_gradient")
+	if not (g is Dictionary):
+		return false
+	var ch: Variant = (g as Dictionary).get("channels_rgb")
+	return ch is Array and (ch as Array).size() >= 3
+
+
 static func _authored_sky_color(c: Color, overall: Variant) -> Color:
 	if overall != null:
 		return c * (overall as Color)
 	return _tone_safe(c)
 
 
-## Horizon gradient color with the documented fallback chain.
+## Branch-aware authored colour: curve presets keep absolute colours
+## (C2-04-5); flat presets take the Overall multiply (stmts 72-75).
+static func _branch_sky_color(c: Color, preset: Dictionary, overall: Variant) -> Color:
+	if _has_sky_gradient(preset):
+		return _tone_safe(c)
+	return _authored_sky_color(c, overall)
+
+
+## Horizon gradient color with the documented fallback chain. The x0.55
+## zenith cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## (it only ever reads the preset's own authored zenith). When the preset
+## authors no horizon/background/zenith/overall colour at all, this FAILS
+## CLOSED to black + counted warning (04-9[fallback]) instead of returning
+## the invented FALLBACK_HORIZON tint.
 static func horizon_color_of(preset: Dictionary) -> Color:
 	var sky: Dictionary = preset.get("sky", {})
 	var overall: Variant = _color3(sky.get("overall_color"))
 	for key: String in ["horizon_color", "background_color"]:
 		var c: Variant = _color3(sky.get(key))
 		if c != null:
-			return _authored_sky_color(c as Color, overall)
+			return _branch_sky_color(c as Color, preset, overall)
 	var z: Variant = _color3(sky.get("zenith_color", sky.get("zenith", null)))
 	if z != null:
-		return _authored_sky_color((z as Color) * Color(0.55, 0.55, 0.55, 1.0), overall)
+		return _branch_sky_color((z as Color) * Color(0.55, 0.55, 0.55, 1.0), preset, overall)
 	# An authored overall_color is already the multiplier: return it as-is so it
 	# is never multiplied by itself (which would square it).
 	if overall != null:
 		return overall as Color
-	return FALLBACK_HORIZON
+	_note_sky_fallback(preset, "horizon")
+	return Color(0, 0, 0)
 
 
-## Zenith gradient color with the documented fallback chain.
+## Zenith gradient color with the documented fallback chain. The x0.6
+## horizon cross-fade is a PORT_DECISION stand-in but stays authored-derived
+## (it only ever reads the preset's own authored horizon). When the preset
+## authors no zenith/horizon/background/overall colour at all, this FAILS
+## CLOSED to black + counted warning (04-9[fallback]) instead of returning
+## the invented FALLBACK_ZENITH tint.
 static func zenith_color_of(preset: Dictionary) -> Color:
 	var sky: Dictionary = preset.get("sky", {})
 	var overall: Variant = _color3(sky.get("overall_color"))
 	for key: String in ["zenith_color", "zenith"]:
 		var c: Variant = _color3(sky.get(key))
 		if c != null:
-			return _authored_sky_color(c as Color, overall)
+			return _branch_sky_color(c as Color, preset, overall)
 	var h: Variant = _color3(sky.get("horizon_color", sky.get("background_color", null)))
 	if h != null:
-		return _authored_sky_color((h as Color) * Color(0.6, 0.6, 0.6, 1.0), overall)
+		return _branch_sky_color((h as Color) * Color(0.6, 0.6, 0.6, 1.0), preset, overall)
 	# An authored overall_color is already the multiplier: return it as-is so it
 	# is never multiplied by itself (which would square it).
 	if overall != null:
 		return overall as Color
-	return FALLBACK_ZENITH
+	_note_sky_fallback(preset, "zenith")
+	return Color(0, 0, 0)
 
 
 ## W1 cached fetch: logs the UE path once on first decode (hit or miss),
@@ -305,15 +445,11 @@ static func sky_is_overcast_night(preset: Dictionary) -> bool:
 ## Horizon haze strength: 0 indoors (the Den sky is a window pane), a constant
 ## outdoor floor otherwise. Static so the invariant test can pin both cases.
 static func horizon_haze_strength(preset: Dictionary) -> float:
-	if WeatherProfile.is_indoor_preset(preset):
-		return 0.0
-	# Swarm #67 v6: the 0.55 neutral floor washed gloomy's top strip
-	# (pow4 still ~0.2 at up=0.3 toward neutral 0.12/0.13/0.15); overcast
-	# nights use 0.18, horizon stays fog-floored. Single source so the
-	# W5C invariant reads the scoped value.
-	if sky_is_overcast_night(preset):
-		return 0.18
-	return OUTDOOR_HORIZON_HAZE
+	# Sprint Wave-3 W2 (audit 04 P0): the horizon-haze floor (0.55/0.18
+	# neutral veil) is deleted. With fog_sky_affect=0.0 the dome is never
+	# fog-veiled, so no horizon compensation term is needed. Kept as the
+	# single source so pins read 0.0 instead of a stale magnitude.
+	return 0.0
 
 
 ## Horizon haze colour: the calibrated neutral floor tinted by the authored
@@ -353,27 +489,95 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	var overall: Variant = _color3(sky_sec.get("overall_color"))
 	# Decouple rendered sky radiance from UE5's pre-exposed 0.001 overall_color
 	# scalar while keeping horizon_color_of() / zenith_color_of() untouched (Suite 22).
+	# Sprint Wave-3 W2 (audit 04 P0): the target/cap radiance pair
+	# (0.325/700 overcast = 650x over gloomy's authored overall 0.0005;
+	# 0.025/35 clear) is deleted. The dome renders at the authored level at
+	# scale 1.0 (identity; C2-04-5: flat presets fold Overall into
+	# horizon/zenith_color_of, curve presets ship absolute colours with no
+	# Overall multiply -- DXIL evidence11, no Overall x Horizon/Zenith funnel).
+	# If a future KF capture proves the dome reads dark, that is ONE measured
+	# exposure-space constant (domain 08), not a sky-only multiplier.
 	var sky_radiance_scale: float = 1.0
-	if overall != null:
-		var oc: Color = overall as Color
-		var max_overall: float = maxf(oc.r, maxf(oc.g, oc.b))
-		if max_overall > 0.0 and max_overall < 0.05:
-			# Swarm #67 calibration: the 0.025/35 ceiling was calibrated on
-			# midnight_clear's HDR gradient. Gloomy's authored gradient is
-			# ~30x smaller AND crushed by a 0.0005 overall, so the same
-			# formula leaves the dome ~50x below the KF057 sky target while
-			# the fog veil (0.8 affect) flattens what remains to grey. For
-			# overcast night presets only, lift the ceiling so the authored
-			# hue ratios survive the veil; clear-sky rows keep 35.
-			var overcast: bool = sky_is_overcast_night(preset)
-			# Swarm #67 v9 (ablation+sweep proven): fog affect is the dominant
-			# patch term; at affect 0.10 + radiance ~650 the KF057-equivalent
-			# pose measured (16,24,35) B/R 2.19 vs target (19,22,39) 2.05
-			# (sweep cells a10_r700/a13_r700 bracket it). Overcast only.
-			var cap: float = 700.0 if overcast else 35.0
-			var target: float = 0.325 if overcast else 0.025
-			sky_radiance_scale = clampf(target / max_overall, 1.0, cap)
 	mat.set_shader_parameter("sky_radiance_scale", sky_radiance_scale)
+	# Authored C_Sky_Gradient + Horizon Falloff (W1 producer fields).
+	# 04-4: null/invalid falloff takes the Base CDO value 3.0 (never
+	# Gloomy's 0.848437 by fiat) and is counted; the shader default is
+	# likewise 3.0.
+	var _falloff_raw: Variant = sky_sec.get("horizon_falloff")
+	var _falloff_val: float = 3.0
+	if typeof(_falloff_raw) == TYPE_INT or typeof(_falloff_raw) == TYPE_FLOAT:
+		var _fv: float = float(_falloff_raw)
+		if is_finite(_fv) and _fv > 0.0:
+			_falloff_val = _fv
+		else:
+			_note_falloff_default(preset)
+	else:
+		_note_falloff_default(preset)
+	mat.set_shader_parameter("horizon_falloff", _falloff_val)
+	var _grad_v: Variant = sky_sec.get("horizon_curve_gradient")
+	if _grad_v is Dictionary and (_grad_v as Dictionary).get("channels_rgb") is Array:
+		var _chs: Array = (_grad_v as Dictionary)["channels_rgb"] as Array
+		if _chs.size() >= 3:
+			mat.set_shader_parameter("sky_gradient_enabled", 1.0)
+			var _times: Array = []
+			for _k: Variant in (_chs[0] as Array):
+				_times.append(float((_k as Dictionary).get("time", 0.0)))
+			while _times.size() < 6:
+				_times.append(1.0)
+			mat.set_shader_parameter(
+				"sky_grad_t0",
+				Vector4(_times[0], _times[1], _times[2], _times[3]),
+			)
+			mat.set_shader_parameter(
+				"sky_grad_t1", Vector4(_times[4], _times[5], 1.0, 1.0)
+			)
+			for _ci: int in range(3):
+				var _vals: Array = []
+				var _arr: Array = []
+				var _lea: Array = []
+				var _lin: Array = []
+				for _k2: Variant in (_chs[_ci] as Array):
+					var _kd: Dictionary = _k2 as Dictionary if _k2 is Dictionary else {}
+					_vals.append(float(_kd.get("value", 0.0)))
+					# 04-3: tangents were silently dropped by the old upload;
+					# missing/invalid -> 0.0 + counted note.
+					_arr.append(_tangent_value(_kd, "arrive_tangent", preset))
+					_lea.append(_tangent_value(_kd, "leave_tangent", preset))
+					_lin.append(1.0 if str(_kd.get("interp", "")).to_lower() == "linear" else 0.0)
+				while _vals.size() < 6:
+					_vals.append(0.0)
+					_arr.append(0.0)
+					_lea.append(0.0)
+					_lin.append(0.0)
+				var _nm: String = ["sky_grad_r", "sky_grad_g", "sky_grad_b"][_ci]
+				mat.set_shader_parameter(
+					_nm + "0", Vector3(_vals[0], _vals[1], _vals[2])
+				)
+				mat.set_shader_parameter(
+					_nm + "1", Vector3(_vals[3], _vals[4], _vals[5])
+				)
+				mat.set_shader_parameter(
+					_nm + "_arrive0", Vector3(_arr[0], _arr[1], _arr[2])
+				)
+				mat.set_shader_parameter(
+					_nm + "_arrive1", Vector3(_arr[3], _arr[4], _arr[5])
+				)
+				mat.set_shader_parameter(
+					_nm + "_leave0", Vector3(_lea[0], _lea[1], _lea[2])
+				)
+				mat.set_shader_parameter(
+					_nm + "_leave1", Vector3(_lea[3], _lea[4], _lea[5])
+				)
+				# Linear flags pack START-key interp per segment (04-3, CR457):
+				# UE stores InterpMode on the key that starts the segment
+				# (game_data.gd _eval_keys), so segment i reads key i's flag:
+				# linear0 = keys 0,1,2 and linear1 = keys 3,4 (third is pad).
+				mat.set_shader_parameter(
+					_nm + "_linear0", Vector3(_lin[0], _lin[1], _lin[2])
+				)
+				mat.set_shader_parameter(
+					_nm + "_linear1", Vector3(_lin[3], _lin[4], 0.0)
+				)
 
 	var moon_dir := Vector3(0.0, 1.0, 0.0)
 	if moon != null:
@@ -399,15 +603,16 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	else:
 		show_moon = false
 	mat.set_shader_parameter("moon_visible", 1.0 if show_moon else 0.0)
-	# Swarm #67 v4: fixed 0.45 halo ignores authored moon brightness;
-	# gloomy's warm dim moon (0.1744 vs midnight 0.333) flooded the
-	# centre patch warm (measured ramp 11..104 toward moon azimuth).
-	# Scale halo by authored brightness for overcast rows only.
-	var halo_strength: float = 0.45
-	if show_moon and sky_is_overcast_night(preset):
+	# Sprint Wave-3 W2 (audit 04 P1): halo from authored brightness via a
+	# ratio to the preset's own disc energy (the old fixed 0.45 with a
+	# borrowed 0.333 normaliser was invented). No authored halo exists in
+	# the dumps (M_Moon Fresnel terms are disc shading); this stays a
+	# labelled approximation scaled by the authored brightness.
+	var halo_strength: float = 0.0
+	if show_moon:
 		var hb_raw: Variant = WeatherProfile.moon_disc_brightness(preset)
 		if hb_raw != null:
-			halo_strength = 0.45 * clampf(float(hb_raw) / 0.333, 0.15, 1.0)
+			halo_strength = clampf(float(hb_raw) * 0.45, 0.0, 0.45)
 	mat.set_shader_parameter("moon_halo_strength", halo_strength if show_moon else 0.0)
 	var mcol: Variant = WeatherProfile.moon_disc_color(preset)
 	if mcol == null and moon != null:
@@ -440,21 +645,12 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 		# Lift cloud tint separately from UE5's 0.001 dome scalar so procedural
 		# FBM wisps read in deep indigo night skies (R3 APPROXIMATE stand-in
 		# calibrated from MI_VolumetricCloud_* ratios and Steam captures).
-		var haze_col: Color = cloud_col as Color
-		if overall != null:
-			var oc2: Color = overall as Color
-			var mo2: float = maxf(oc2.r, maxf(oc2.g, oc2.b))
-			if mo2 > 0.0 and mo2 < 0.05:
-				# Swarm #67: clear-sky lift target 0.085 was calibrated against
-				# midnight_clear's HDR dome; on gloomy's ~30x darker gradient
-				# the same lift makes cloud wisps the brightest sky term and
-				# washes the dome to neutral grey (measured centre 41,47,46
-				# vs KF057 19,22,39). Overcast keeps clouds below dome level.
-				var lift_cap: float = 40.0 if sky_is_overcast_night(preset) else 85.0
-				var lift_tgt: float = 0.03 if sky_is_overcast_night(preset) else 0.085
-				haze_col *= oc2 * clampf(lift_tgt / mo2, 1.0, lift_cap)
-			else:
-				haze_col *= oc2
+		# Sprint Wave-3 W2 (audit 04 P1): the cloud-tint lift targets
+		# (0.085/cap 85 clear, 0.03/cap 40 overcast) are deleted.
+		# C2-04-5: BP curve SETs set Cloud ABSOLUTE too (stmts 31/34/37), so
+		# curve presets ship cloud_color verbatim; flat presets keep
+		# cloud_color * overall_color (stmts 72-75). FBM wisps stay APPROXIMATE.
+		var haze_col: Color = _branch_sky_color(cloud_col as Color, preset, overall)
 		mat.set_shader_parameter("cloud_color", haze_col)
 
 	var vc_mat: String = str(sky_sec.get("volumetric_cloud_material", "")).to_lower()
@@ -474,25 +670,11 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	mat.set_shader_parameter("cloud_haze", haze)
 	mat.set_shader_parameter("cloud_coverage", cloud_cov)
 
+	# Sprint Wave-3 W2 (audit 04 P0): the warm veil (clear 1.0 / overcast
+	# 0.10 Rayleigh-tinted) is deleted. haze_amount stays 0.0 and the
+	# shader term is inert; the dome is the authored gradient alone.
 	var haze_amount: float = 0.0
 	var veil_color: Color = MIDNIGHT_CLEAR_SKY_HAZE_COLOR
-	if _uses_night_sky_calibration(preset):
-		haze_amount = MIDNIGHT_CLEAR_SKY_HAZE_AMOUNT
-		if sky_is_overcast_night(preset):
-			# Swarm #67: the warm clear-sky veil greys the overcast dome even
-			# with altitude falloff. Use the authored Gloomy SkyAtmosphere
-			# Rayleigh hue (0.345, 0.361, 0.427) at veil luminance, reduced
-			# amount, so the indigo gradient survives (KF057 B/R 2.05).
-			haze_amount = 0.10
-			var ray: Color = Color(0.345, 0.361, 0.427)
-			var ray_lum: float = maxf(ray.get_luminance(), 0.001)
-			var veil_lum: float = MIDNIGHT_CLEAR_SKY_HAZE_COLOR.get_luminance()
-			veil_color = Color(
-				ray.r * veil_lum / ray_lum,
-				ray.g * veil_lum / ray_lum,
-				ray.b * veil_lum / ray_lum,
-				1.0,
-			)
 	mat.set_shader_parameter(
 		"haze_color",
 		Vector3(veil_color.r, veil_color.g, veil_color.b),
@@ -527,33 +709,13 @@ static func apply_sky(env: Environment, preset: Dictionary, moon: DirectionalLig
 		return false
 	if not preset.has("sky") and not preset.has("moon"):
 		return false
-	if _uses_night_sky_calibration(preset):
-		# The authored 400 m sky sphere sits inside height fog; restore the
-		# authored fog over the sky (weather_profile pins 0.0 for other presets)
-		# and lift the background so the gradient reaches the UE brightness.
-		# Swarm #67: overcast keeps the reduced affect from apply_environment
-		# (0.35) so the indigo dome survives; clear-sky rows keep 0.80.
-		env.fog_sky_affect = 0.10 if sky_is_overcast_night(preset) else MIDNIGHT_CLEAR_FOG_SKY_AFFECT
-		# Swarm #67 v7: the clear-sky 2.0 background lift doubles every
-		# shader-side warm term on gloomy (measured centre (37,41,42)
-		# B/R 1.14 vs KF057 (19,22,39) B/R 2.05, after fog/halo/cloud/
-		# horizon reductions each moved <5%). Overcast keeps the inherited
-		# energy; clear-sky rows keep the pinned 2.0 floor.
-		if not sky_is_overcast_night(preset):
-			env.background_energy_multiplier = maxf(
-				env.background_energy_multiplier,
-				MIDNIGHT_CLEAR_BACKGROUND_ENERGY,
-			)
-		# UE's SkyAtmosphere lights the height fog; the port's authored
-		# fog inscattering (0.0011,0.0016,0.004) is self-lit and much darker
-		# than the sky, so a raw blend dims the zenith. Use a neutral haze
-		# floor calibrated to the KF16/KF17 sky (p50 ~0.17 vs UE 0.23-0.26).
-		# Overcast night skies (issue #310) keep the authored-hue floored haze
-		# from apply_environment instead: the neutral-grey overwrite belongs
-		# to the clear-sky calibration and buries the authored indigo.
-		if not sky_is_overcast_night(preset):
-			env.fog_light_color = MIDNIGHT_CLEAR_HAZE_COLOR
-			env.fog_light_energy = MIDNIGHT_CLEAR_HAZE_ENERGY
+	# Sprint Wave-3 W2 (audit 04 P0): apply_sky no longer stomps env fog /
+	# background energy / fog colour. WeatherProfile.apply_environment is
+	# the single owner of fog + ambient (it runs first, this runs after);
+	# the old MIDNIGHT_CLEAR_* stomps here (fog affect 0.80/0.10, background
+	# energy 2.0, neutral haze colour overwrite) were a second writer
+	# fighting the profile. The sky dome now samples the authored
+	# C_Sky_Gradient (make_sky) at the authored level.
 	env.sky = make_sky(preset, moon)
 	env.background_mode = Environment.BG_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY

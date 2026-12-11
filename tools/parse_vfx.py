@@ -65,7 +65,7 @@ RENDERER_KIND = {
 }
 
 # Preferred materials.json texture slot for a sprite texture, in order.
-TEX_PREFERENCE = ("albedo", "emissive", "normal", "orm")
+TEX_PREFERENCE = ("opacity", "albedo", "emissive", "normal", "orm")
 
 # Plain exposed-parameter types whose ParameterData layout is a fixed-size
 # little-endian scalar/vector at the SortedParameterOffsets byte offset.

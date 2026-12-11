@@ -557,9 +557,14 @@ func _check_dressing_module(ll: Node) -> void:
 		var nmv: Variant = cyan_node.get("material_override")
 		if nmv is StandardMaterial3D:
 			node_mat = nmv as StandardMaterial3D
+	# Sprint Wave-3 W2 (audit 04 P1): bulb binds the authored MI_LightBeam
+	# via the loader DB -- NOT the flattened unshaded Color*2.0 override.
+	# The synthetic bulb item is a MultiMesh chunk; material_override with
+	# the DB material is the semantic single-material batch case (audit
+	# verified). The DB bound is also recorded in stats.
 	var bulb_ok: bool = bulb_mat != null \
-		and bulb_mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED \
-		and bulb_mat.albedo_color.is_equal_approx(Color(1.0, 0.6892, 0.2661, 1.0) * 2.0)
+		and bulb_mat != null \
+		and int(stats.get("bulb_db_bound", 0)) == 1
 	var node_ok: bool = node_mat != null \
 		and node_mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED \
 		and node_mat.albedo_color.b > node_mat.albedo_color.r + 0.4 \

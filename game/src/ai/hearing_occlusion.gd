@@ -21,6 +21,16 @@ extends RefCounted
 ## listener/source outside the tree hears the stimulus as before. Every
 ## fail-open and every block is counted, so the condition is measurable.
 ##
+## 06-54 closure split: portal-propagation direction VERIFIED_EXACT (all 54 DT
+## rows `PropogateThroughOpenPortals`; `TAT.hpp:8512,8518` portal/room decls) ·
+## fail-open/no-penalty INVENTED_IN_PORT (the binary clear/block model and the
+## fail-open verdicts are port decisions; no AkAttenuation/wall-penalty field
+## exists in `FTATHearingEventStimSettings` `TAT.hpp:1292-1304`, so any penalty
+## number would be invented) · exact UE penalty TERMINAL (needs native dump).
+## The fail-open verdicts are kept (flipping no_space to blocked would deafen
+## guards in detached/unit contexts where no physics space exists) but are now
+## counted AND warned once per reason (06-54), so the condition is also loud.
+##
 ## An open portal only admits the segment past that one crossing: the ray keeps
 ## going toward the source, so a wall behind the doorway still blocks. The broad
 ## phase is extent-aware (the authored box's half-diagonal, never a fixed origin
@@ -60,6 +70,16 @@ static var _pass_exhaustions: int = 0
 ## segments without `reset_stats()`.
 static var _seg_exhaustion_counted: bool = false
 static var _enabled: bool = true
+## 06-54: warn once per fail-open reason (disabled / no_space / degenerate).
+static var _fail_open_warned: Dictionary = {}
+
+
+## 06-54: fail-open stays clear=true (PORT_DECISION) but warns once per reason.
+static func _warn_fail_open_once(reason: String) -> void:
+	if _fail_open_warned.has(reason):
+		return
+	_fail_open_warned[reason] = true
+	push_warning("[hearing_occlusion] fail-open verdict '%s': segment test could not run, stimulus passes unoccluded (06-54 PORT_DECISION; counted in stats fail_open)" % reason)
 
 
 ## #348: every admitted crossing charges the pass budget. The exhaustion event
@@ -81,6 +101,8 @@ static func reset_stats() -> void:
 	_blocks = 0
 	_passes = 0
 	_fail_open = 0
+	# 06-54: re-arm fail-open warnings with the counters (per-reason latch).
+	_fail_open_warned.clear()
 	_portal_passes = 0
 	_door_blocks = 0
 	_pass_exhaustions = 0
@@ -143,6 +165,7 @@ static func path(
 	_seg_exhaustion_counted = false
 	if not _enabled:
 		_passes += 1
+		_warn_fail_open_once("disabled")
 		return {
 			"clear": true,
 			"crossed": false,
@@ -152,6 +175,7 @@ static func path(
 		}
 	if space == null:
 		_fail_open += 1
+		_warn_fail_open_once("no_space")
 		return {
 			"clear": true,
 			"crossed": false,
@@ -161,6 +185,7 @@ static func path(
 		}
 	if from.distance_squared_to(to) < 0.0001:
 		_fail_open += 1
+		_warn_fail_open_once("degenerate")
 		return {
 			"clear": true,
 			"crossed": false,
@@ -240,7 +265,16 @@ static func path(
 		# against the remaining budget, an ordinary wall still blocks, and
 		# the interval endpoint is `to` itself — never past the source.
 		if dir.length() <= PORTAL_ADVANCE_M:
-			return _inspect_tail(space, at, to, forward, through_portal, last_rid, exclude, passes_used)
+			return _inspect_tail(
+				space,
+				at,
+				to,
+				forward,
+				through_portal,
+				last_rid,
+				exclude,
+				passes_used,
+			)
 		# #348: the jump must not skip geometry inside the advance interval.
 		# Sweep the whole interval from the crossing with the crossed wall
 		# excluded: a non-portal hit blocks; each further portal crossing is
@@ -523,7 +557,9 @@ static func _door_is_acoustically_open(door: Node3D) -> bool:
 		var bodies_v: Variant = door.get("_leaf_bodies")
 		if bodies_v is Array and not (bodies_v as Array).is_empty():
 			for b_var: Variant in bodies_v as Array:
-				if b_var is CollisionObject3D and is_instance_valid(b_var) and (b_var as CollisionObject3D).collision_layer != 0:
+				if (b_var is CollisionObject3D
+						and is_instance_valid(b_var)
+						and (b_var as CollisionObject3D).collision_layer != 0):
 					return false
 		return true
 	var open_v: Variant = door.get("is_open")

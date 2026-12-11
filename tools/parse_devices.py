@@ -202,9 +202,13 @@ RUNTIME_FAMILIES = {
     "power_switch",
 }
 
-# Whole-game expected counts (audit table). Used only for the census printout
-# and by tools/check_devices_runtime.py; never used to filter devices.
-EXPECTED_FAMILY_COUNTS = {
+# Expected family census (PAR-15). ONE basis per dict: loaded = devices the
+# runtime actually emits; whole_game = every authored placement in every
+# cooked map dump. The bases differ only for acoustic_portal (285 authored,
+# 14 loaded) and power_switch (57 whole / 59 loaded: two FTUE_Geometry
+# level-instance duplicates). Used only for the census printout and stats;
+# never used to filter devices.
+EXPECTED_FAMILY_COUNTS_LOADED = {
     "turret": 478,
     "alarm_eye": 181,
     "light_beam": 330,
@@ -215,17 +219,59 @@ EXPECTED_FAMILY_COUNTS = {
     "goo_pipe": 135,
     "vault_door": 12,
     "power_wall": 15,
+    "power_switch": 59,
+    "junction": 11,
+    "acoustic_portal": 14,
+    "magnetic_lock": 12,
+}
+EXPECTED_FAMILY_COUNTS_WHOLE = {
+    "turret": 478,
+    "alarm_eye": 181,
+    "light_beam": 330,
+    "pressure_plate": 581,
+    "noise_alarm": 136,
+    "ward_slow": 80,
+    "ward_blocker": 63,
+    "goo_pipe": 135,
+    "vault_door": 12,
+    "power_wall": 15,
+    "power_switch": 57,
     "junction": 11,
     "acoustic_portal": 285,
     "magnetic_lock": 12,
 }
+# Back-compat alias: the loaded basis.
+EXPECTED_FAMILY_COUNTS = EXPECTED_FAMILY_COUNTS_LOADED
 EXPECTED_TOTAL = 2095
+EXPECTED_WHOLE_GAME_TOTAL = 2376
 EXPECTED_BY_MAP = {"guildhall": 903, "old_manor": 1164, "ftue": 26, "thieves_den": 2}
 
 
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
+# PAR-14/#428 + ticket 01-61: a PRESENT State without a bool bIsOn is malformed
+# and must surface as null + a counted warning, never an invented OFF
+# (bool(state.get("bIsOn", False))). But an absent State is authored data, not
+# damage: the base BP_SecurityTurret CDO serializes NO State key (55 props,
+# package-faithful extracted/json/Gameplay/Traps/Turrets/BP_SecurityTurret.json;
+# variants 90/180/360 serialize State.bIsOn=true, 180_Triggered=false), so the
+# authored base default is the UE zero-init false and emits False uncounted.
+_BIS_ON_ABSENT: Counter[str] = Counter()
+
+
+def _starts_on_from_state(state, label: str):
+    """bool(bIsOn) for a present State; False (uncounted) when State itself is
+    absent (base BP_SecurityTurret CDO carries no State key — authored
+    zero-init, ticket 01-61); None (counted) for a malformed present State."""
+    if state is None:
+        return False
+    if isinstance(state, dict) and type(state.get("bIsOn")) is bool:
+        return state["bIsOn"]
+    _BIS_ON_ABSENT[str(label)] += 1
+    return None
+
+
 def load_json(path: Path):
     with path.open(encoding="utf-8") as fh:
         return json.load(fh)
@@ -577,7 +623,13 @@ class BlueprintIndex:
                     continue
                 try:
                     doc = load_json(path)
-                except Exception:  # noqa: BLE001, S112
+                except Exception as exc:  # noqa: BLE001
+                    # PAR-38: counted print, same style as raw_map (:532) /
+                    # GeneratedLevels.actors (:675); the blueprint is skipped.
+                    print(
+                        f"[devices] WARNING cannot read {path}: {exc} "
+                        "(Blueprint CDO dump skipped, PAR-38)"
+                    )
                     continue
                 if not isinstance(doc, list):
                     continue
@@ -902,7 +954,9 @@ def hearing_stim_table() -> dict[str, dict]:
         return {}
     try:
         data = load_json(HEARING_STIM_JSON)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        # PAR-38: counted print, same style as raw_map (:532).
+        print(f"[devices] WARNING cannot read {HEARING_STIM_JSON}: {exc}")
         return {}
     rows = data.get("rows") if isinstance(data, dict) else None
     if not isinstance(rows, dict):
@@ -944,7 +998,7 @@ def turret_variant(cls: str) -> str:
     )
 
 
-def turret_fire_and_light(bp: "BlueprintIndex") -> dict:
+def turret_fire_and_light(bp: BlueprintIndex) -> dict:
     """Authored turret fire-VFX binding + lamp/spot parameters (#127).
 
     NS_SecurityTurret_Shooting exists as an asset but is placed on no turret
@@ -1142,7 +1196,7 @@ def device_params(rec: DeviceRecord, overrides: dict) -> dict:
         state = props.get("State")
         if isinstance(state, dict):
             out["State"] = state
-            out["starts_on"] = bool(state.get("bIsOn", False))
+            out["starts_on"] = _starts_on_from_state(state, f"turret:{rec.cls}")
         return out
 
     if family == "alarm_eye":
@@ -1169,7 +1223,7 @@ def device_params(rec: DeviceRecord, overrides: dict) -> dict:
         state = props.get("State")
         if isinstance(state, dict):
             out["State"] = state
-            out["starts_on"] = bool(state.get("bIsOn", False))
+            out["starts_on"] = _starts_on_from_state(state, f"alarm_eye:{rec.cls}")
         return out
 
     if family in ("ward_slow", "ward_blocker"):
@@ -1306,9 +1360,7 @@ def family_defaults(bp: BlueprintIndex, table: dict[str, dict]) -> dict:
         state = merged.get("State")
         turret_variants[cls] = {
             "variant": turret_variant(cls),
-            "starts_on": bool(state.get("bIsOn", False))
-            if isinstance(state, dict)
-            else None,
+            "starts_on": _starts_on_from_state(state, f"turret-variant:{cls}"),
             "_swivelAngle": _round(merged.get("_swivelAngle")),
             "_swivelSeconds": _round(merged.get("_swivelSeconds")),
             "_swivelPauseSeconds": _round(merged.get("_swivelPauseSeconds")),
@@ -1581,7 +1633,9 @@ def family_defaults(bp: BlueprintIndex, table: dict[str, dict]) -> dict:
     }
     switch_cdo = bp.merged_cdo_props("BP_PowerSupply_LightSwitch_C")
     defaults["power_switch"] = {
-        "starts_on": bool((switch_cdo.get("Struct Ref") or {}).get("bIsOn", False)),
+        "starts_on": _starts_on_from_state(
+            switch_cdo.get("Struct Ref"), "power_switch:BP_PowerSupply_LightSwitch_C"
+        ),
         "_state_default": switch_cdo.get("Struct Ref"),
         "source": "extracted/json/Gameplay/Interactables/ElectricPower/BP_PowerSupply_LightSwitch.json",
     }
@@ -1914,6 +1968,7 @@ def basis_check(basis) -> tuple[bool, bool]:
 # Main
 # ---------------------------------------------------------------------------
 def _run(OUT_PATH: Path) -> int:
+    _BIS_ON_ABSENT.clear()
     warnings: list[str] = []
     bp = bp_index()
     if not bp.by_class:
@@ -1952,7 +2007,11 @@ def _run(OUT_PATH: Path) -> int:
             continue
         try:
             doc = load_json(path)
-        except Exception:  # noqa: BLE001, S112
+        except Exception as exc:  # noqa: BLE001
+            # PAR-38: the whole-game census must not silently drop a map dump.
+            warnings.append(
+                f"whole-game census: cannot read {path}: {exc} (map skipped)"
+            )
             continue
         if not isinstance(doc, list):
             continue
@@ -2115,7 +2174,11 @@ def _run(OUT_PATH: Path) -> int:
                     seen_device_classes.add(rec.cls)
                     try:
                         merged = bp.merged_cdo_props(rec.cls)
-                    except Exception:
+                    except Exception as exc:  # noqa: BLE001
+                        # PAR-38: coverage-only path; counted, records unchanged.
+                        warnings.append(
+                            f"{device_id}: coverage merged_cdo_props failed: {exc}"
+                        )
                         merged = {}
                     if isinstance(merged, dict):
 
@@ -2142,7 +2205,11 @@ def _run(OUT_PATH: Path) -> int:
                         )()
                         try:
                             consumed = device_params(fake_rec, merged) or {}
-                        except Exception:
+                        except Exception as exc:  # noqa: BLE001
+                            # PAR-38: coverage-only path; counted, records unchanged.
+                            warnings.append(
+                                f"{device_id}: coverage device_params failed: {exc}"
+                            )
                             consumed = {}
                         for k in merged:
                             if k in consumed or k in IGNORED_DEVICE_PARAMS:
@@ -2428,7 +2495,15 @@ def _run(OUT_PATH: Path) -> int:
         "expected": {
             "devices_total": EXPECTED_TOTAL,
             "by_map": EXPECTED_BY_MAP,
-            "families": EXPECTED_FAMILY_COUNTS,
+            "families": EXPECTED_FAMILY_COUNTS_LOADED,
+            "families_loaded": EXPECTED_FAMILY_COUNTS_LOADED,
+            "families_whole_game": EXPECTED_FAMILY_COUNTS_WHOLE,
+            # PAR-15: separate bases, separately assertable. Loaded excludes
+            # the component-only magnetic_lock family (2107 - 12 = 2095);
+            # whole-game counts every authored placement (2376).
+            "loaded_excl_magnetic_lock": EXPECTED_TOTAL,
+            "whole_game_total": EXPECTED_WHOLE_GAME_TOTAL,
+            "families_count": len(EXPECTED_FAMILY_COUNTS_LOADED),
         },
     }
 
@@ -2488,6 +2563,15 @@ def _run(OUT_PATH: Path) -> int:
             "turret variant starts_on is not serialized for "
             + ", ".join(null_starts)
             + "; params.starts_on stays null and the runtime fallback applies"
+        )
+    # PAR-14/#428: counted absent-bIsOn census. Present values are emitted as
+    # bool unchanged; absent values stay null (never invented OFF).
+    if _BIS_ON_ABSENT:
+        warnings.append(
+            "starts_on is null where bIsOn is absent (invented OFF removed): "
+            + ", ".join(
+                f"{label}={count}" for label, count in sorted(_BIS_ON_ABSENT.items())
+            )
         )
     if transform_stats["non_unit_scale_any"]:
         warnings.append(
@@ -2624,19 +2708,33 @@ def print_census(payload: dict, out_path: Path) -> None:
     print("  families (loaded / whole game):")
     for family in FAMILY_ORDER:
         entry = stats["families"][family]
-        want = EXPECTED_FAMILY_COUNTS.get(family)
-        have = (
-            entry["whole_game"]
-            if family in ("acoustic_portal", "magnetic_lock")
-            else entry["loaded"]
-        )
+        want_loaded = EXPECTED_FAMILY_COUNTS_LOADED.get(family)
+        want_whole = EXPECTED_FAMILY_COUNTS_WHOLE.get(family)
         marker = ""
-        if want is not None:
-            marker = " [OK]" if have == want else f" [MISMATCH expected {want}]"
+        if want_loaded is not None and want_whole is not None:
+            if entry["loaded"] == want_loaded and entry["whole_game"] == want_whole:
+                marker = " [OK]"
+            else:
+                marker = (
+                    f" [MISMATCH expected loaded {want_loaded} / whole {want_whole}]"
+                )
         extra = " data-only" if not entry.get("runtime") else ""
         print(
             f"    {family:<16} {entry['loaded']:>5} / {entry['whole_game']:>5}{extra}{marker}"
         )
+    loaded_sum = sum(
+        int(stats["families"][f]["loaded"])
+        for f in stats["families"]
+        if f != "magnetic_lock"
+    )
+    whole_sum = sum(int(v["whole_game"]) for v in stats["families"].values())
+    print(
+        f"    loaded excl. magnetic_lock: {loaded_sum} "
+        f"(expected {EXPECTED_TOTAL}) "
+        f"[{'OK' if loaded_sum == EXPECTED_TOTAL else 'MISMATCH'}]; "
+        f"whole game: {whole_sum} (expected {EXPECTED_WHOLE_GAME_TOTAL}) "
+        f"[{'OK' if whole_sum == EXPECTED_WHOLE_GAME_TOTAL else 'MISMATCH'}]"
+    )
     if payload["warnings"]:
         print(f"  warnings: {len(payload['warnings'])}")
         for warning in payload["warnings"][:12]:

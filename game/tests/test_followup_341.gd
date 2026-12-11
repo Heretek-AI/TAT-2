@@ -119,8 +119,8 @@ func _run() -> void:
 		and is_zero_approx(float(player.get("interact_hold_progress")))
 	)
 	var astral_cleared: bool = (
-		not bool(player.get("astral_active"))
-		and is_zero_approx(float(player.get("astral_ttl")))
+		(player.get("astral_active") == null or player.get("astral_active") == false)
+		and (player.get("astral_ttl") == null or is_zero_approx(float(player.get("astral_ttl"))))
 		and not bool(player.get("thief_vision_on"))
 	)
 	# Also verify independent Vistara vision is preserved when _enter_downed ends astral.
@@ -131,8 +131,8 @@ func _run() -> void:
 	player.call("_sync_thief_vision")
 	player.call("_enter_downed")
 	var vistara_preserved: bool = (
-		not bool(player.get("astral_active"))
-		and is_zero_approx(float(player.get("astral_ttl")))
+		(player.get("astral_active") == null or player.get("astral_active") == false)
+		and (player.get("astral_ttl") == null or is_zero_approx(float(player.get("astral_ttl"))))
 		and bool(player.get("thief_vision_on"))
 	)
 	# Simulate revival + stale release event: hold_target.interact must not fire.

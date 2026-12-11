@@ -179,12 +179,19 @@ func _run() -> void:
 	var smash_box: Area3D = container_script.new() as Area3D
 	smash_box.name = "C2SmashChest"
 	smash_box.set("container_class", "BP_ChestTrunk_MajorLoot_C_0")
+	# Sprint Wave-3 W2: smash requires the authored breakable row; configure()
+	# reads it from containers.json (BP_ChestTrunk_MajorLoot_C is authored).
+	smash_box.call("configure", "BP_ChestTrunk_MajorLoot_C", {"pos": Vector3(200.0, 0.0, 200.0), "basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}, 0)
 	root.add_child(smash_box)
 	var leaf := Node3D.new()
 	var broken_layer := Node3D.new()
 	smash_box.call("bind_gc_visuals", [leaf] as Array, [broken_layer] as Array)
 	var smash_hint: String = str(smash_box.call("get_interact_secondary_prompt"))
 	_check(smash_hint.contains("DESTROY"), "destructible keeps [HOLD] DESTROY (got '%s')" % smash_hint)
+	# W2: smash requires facing the container (BREAK_HOLD_FACING_DOT gate);
+	# place the stub in front of the configured chest (marker at x=200, the
+	# stub's default +Z basis faces -Z toward it from z=202).
+	stub.global_position = Vector3(200.0, 0.0, 202.0)
 	smash_box.call("interact_hold", stub)
 	_check(bool(smash_box.get("broken")), "destructible hold still smashes via break_container")
 	leaf.queue_free()

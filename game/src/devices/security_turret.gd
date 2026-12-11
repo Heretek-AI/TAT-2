@@ -7,6 +7,10 @@ extends Node3D
 ## stats.family_defaults.turret.variants[class]; a per-instance starts_on or
 ## _state.bIsOn wins. BP_SecurityTurret_180_Triggered_C starts off and is
 ## switched on by a linked plate/beam through activate_from().
+## 06-63 fail-closed: a null/absent starts_on with no authored State.bIsOn
+## and no authored variant bool resolves OFF + one fail-loud warning (the
+## base BP_SecurityTurret_C CDO serializes no State; the 90/180/360 variants
+## author starts_on=true). Null is never coalesced to ON.
 ##
 ## Runtime-only breakable health is 150 (the cooked breakable component is not
 ## part of the runtime export); at zero the turret stops firing. Detection is
@@ -41,43 +45,64 @@ const FALLBACK_HEALTH: float = 150.0
 ## D13/SF-07 honesty (audit-20261207): the CDO serializes exactly two colors, D1E4FF on and 00000000
 ## off; fire_vfx.binding="unplaced" (NS_SecurityTurret_Shooting bound to nothing);
 ## VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike
-## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). Cone warm-white and crimson alert
-## shift are PORT_DECISION stand-ins around the authored lamp; the invented per-shot cyan arc was
-## removed in Wave-3 (H2-2).
+## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). No volumetric
+## SearchCone exists (06-17/06-21: VolumetricScatteringIntensity 0.0, no cone
+## mesh); the invented per-shot cyan arc was removed in Wave-3 (H2-2).
+## CONE_IDLE_COLOR / ALERT_COLOR below remain PORT_DECISION stand-in constants
+## (declared-but-null cone poke-safety, 06-17); the Friendly-grade trigger
+## mapping (friendly_detected: no production producer yet) is likewise a
+## PORT_DECISION over the authored grade tuples.
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
 const SPOT_RANGE_M := 11.0
 const SPOT_OFFSET_M := Vector3(0.523, 0.194, 0.0)
-## Lens-lamp state colors. PORT_DECISION: BP_SecurityTurret.json carries no
-## spotted hue (the only authored colors are D1E4FF on and 00000000 off), so
-## the lamp keeps the authored camera hue on patrol and switches to the
-## port's documented security-alarm crimson once this turret raises its alarm
-## (alarm_eye.gd CrimsonAlarmSpot / vfx_manager.spawn_crimson_alarm).
-## Swarm #37: idle bulb carries the authored MI_TurretBulb EmissiveTint
-## 866F4A (warm amber), not the spot's cool D1E4FF. Per-state RGB/interval
-## constants live in undumped bytecode, so alert/flicker values below are
-## documented PORT_DECISIONs pinned by capture, never quoted as authored.
+## Lens-lamp state colors are AUTHORED by the UpdateLightColor bytecode
+## switch (appendix_re_extracts 1b; flicker constants 0.0/0.1/0.2 per 1a +
+## evidence12, colours verbatim per 06-65): Normal (0.479167,0.378829,
+## 0.26454,1), DetectedFriendly (0,0.875,0,1), Warning (1.0,0.74902,
+## 0.12549,1), Triggered (0.960784,0.152941,0.145098,1), others (0,0,0,0).
+## The spot keeps authored D1E4FF in every state; only the lens-lamp bulb
+## shifts. Swarm #37's MI_TurretBulb 866F4A idle-tint pin was REFUTED by the
+## bytecode switch (different surface) — see LAMP_COLOR_NORMAL below.
 const LAMP_IDLE_COLOR := Color(0.2396, 0.1596, 0.0692)
-## PORT_DECISION flicker (mirrors authored FlickerLight/ToggleLight shape):
-## suspicious-grade bulb scalar toggles at this cadence; idle/triggered steady.
-const FLICKER_INTERVAL_S: float = 0.22
-const FLICKER_DIM: float = 0.35
+## Sprint Wave-3 W2 (audit 06 + appendix RE): AUTHORED flicker/codes
+## (BP_SecurityTurret bytecode GetLightFlickerInterval / UpdateLightColor /
+## ToggleLight, verified constants):
+##   intervals: Normal 0.0 / Friendly 0.0 / Warning 0.2 / Triggered 0.1 /
+##     Suppressed-Destroyed-Paused 0.0 (looping timer);
+##   dim is a BINARY visibility toggle (EmissiveStrength 1.0 / 0.0), never
+##     a 0.35 scalar;
+##   colours: Normal (0.479,0.379,0.265,1), Friendly green (0,0.875,0,1),
+##     Warning amber (1.0,0.749,0.125,1), Triggered red
+##     (0.961,0.153,0.145,1), others (0,0,0,0).
+## The old port model (single 0.22 s interval, 0.35 dim, crimson for both
+## suspicious and triggered) is REFUTED by the bytecode.
+const FLICKER_INTERVAL_WARNING_S: float = 0.2
+const FLICKER_INTERVAL_TRIGGERED_S: float = 0.1
+const FLICKER_DIM: float = 0.0 # binary toggle off-state (authored 1.0/0.0)
+const LAMP_COLOR_NORMAL := Color(0.479167, 0.378829, 0.26454, 1.0)
+const LAMP_COLOR_FRIENDLY := Color(0.0, 0.875, 0.0, 1.0)
+const LAMP_COLOR_WARNING := Color(1.0, 0.74902, 0.12549, 1.0)
+const LAMP_COLOR_TRIGGERED := Color(0.960784, 0.152941, 0.145098, 1.0)
 ## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
 ## (0 references in the tree). This file now has ONE crimson source, ALERT_COLOR
-## (with CONE_ALERT_COLOR as its alpha variant for the tinted cone) - #446: that
-## is a per-file single owner, NOT a port-wide shared colour. alarm_eye.gd and
-## vfx_manager.gd use their own documented (1.0, 0.07, 0.05) alarm crimson, and
-## the two hues are intentionally distinct stand-ins pending a frame measurement.
-const LAMP_OFF_COLOR := Color(0.02, 0.02, 0.02, 1.0)
+## (the former CONE_ALERT_COLOR alpha variant died with the SearchCone per
+## 06-21) - #446: that is a per-file single owner, NOT a port-wide shared
+## colour. alarm_eye.gd and vfx_manager.gd use their own documented
+## (1.0, 0.07, 0.05) alarm crimson, and the two hues are intentionally
+## distinct stand-ins pending a frame measurement.
+## 06-67: authored off (UpdateLightColor Suppressed/Destroyed/Paused
+## (0,0,0,0); CDO CameraViewLight off 00000000).
+const LAMP_OFF_COLOR := Color(0.0, 0.0, 0.0, 0.0)
 const LAMP_RADIUS_M := 0.035
-## Lane C1 (#337, KF047/KF052): warm-white idle searchlight cone + crimson
-## alert shift. The cone is a volumetric stand-in (CylinderMesh, bottom radius
-## tan(half_fov) * sight) tinted pale warm-white on patrol; CameraViewLight,
-## LensLamp and cone all shift to ALERT_COLOR while the turret holds a
-## detection (_alarm_hold > 0), has raised its alarm, or is tracking a target.
+## 06-17/06-21 (#424): NO volumetric SearchCone is built. The authored
+## BP_SecurityTurret CameraViewLight (SpotLightComponent, no cone mesh)
+## serializes VolumetricScatteringIntensity=0.0, so the former volumetric
+## shaft (and its idle/alert colours) are deleted; the spot + lens lamp
+## carry the state. _cone/_cone_mat below stay declared-but-null so any
+## external poke reads absent instead of crashing.
 const CONE_IDLE_COLOR := Color(1.0, 0.96, 0.84, 0.20)
-const CONE_ALERT_COLOR := Color(0.95, 0.14, 0.14, 0.28)
 const ALERT_COLOR := Color(0.95, 0.14, 0.14)
 ## Authored perception memory (TATAISenseConfig_Sight_0): MaxAge 5.0 s and
 ## AutoSuccessRangeFromLastSeenLocation 5.0 m. A recently seen player keeps
@@ -117,7 +142,9 @@ var swivel_seconds: float = 0.0
 var swivel_pause_seconds: float = 0.0
 var swivel_reset_seconds: float = 0.0
 var swivel_type: String = ""
-var starts_on: bool = true
+## 06-63: default OFF (fail-closed); configure() may raise it only from an
+## authored bool source, never from null.
+var starts_on: bool = false
 var health: float = FALLBACK_HEALTH
 var max_health: float = FALLBACK_HEALTH
 ## Authored alarm (BP_SecurityTurret `_difficultyToSwivelSettingsMap[*].Value
@@ -173,6 +200,11 @@ var _cone_mat: ShaderMaterial = null
 ## Lane C1: true while the gun holds a seen/recently-seen target (drives the
 ## crimson alert shift alongside _alarm_hold/alarm_raised).
 var _tracking: bool = false
+## UE DetectedFriendly grade input (UpdateLightColor state 1, F06-98). The
+## port's perception tracks the player thief only, so no production producer
+## sets this yet; the grade branch in _update_light_state is bound from
+## bytecode and a future friendly-pawn perception leg owns the trigger.
+var friendly_detected: bool = false
 var _head: Node3D = null
 ## #36/#38: pitch lives on this pivot (at the head swivel centre), never on
 ## the device node. The node carries yaw only, so the base/skirt stay
@@ -251,21 +283,24 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 				var value_v: Variant = (row_v as Dictionary).get("Value", {})
 				if value_v is Dictionary:
 					swivel_seconds = float((value_v as Dictionary).get("SwivelSeconds", 0.0))
-	# Resolution order: per-instance starts_on, authored State.bIsOn, variant
-	# metric, then the base-class runtime fallback (on). This keeps the
-	# explicitly-off _180_Triggered variant off and the silent base variant on.
-	if (params.has("starts_on")
-			and (params.get("starts_on") is bool or params.get("starts_on") == null)):
-		var so_v: Variant = params.get("starts_on")
-		starts_on = true if so_v == null else bool(so_v)
+	# 06-63 fail-closed resolution: per-instance bool starts_on wins; then
+	# per-instance State.bIsOn (06-64: a null bIsOn does NOT resolve and
+	# falls through); then the variant metric bool. Null/absent at every
+	# authored source resolves OFF (never coalesced ON) plus one fail-loud
+	# warning naming the device class/id.
+	if params.get("starts_on") is bool:
+		starts_on = bool(params.get("starts_on"))
 	elif (params.has("State")
 			and params.get("State") is Dictionary
-			and (params.get("State") as Dictionary).has("bIsOn")):
+			and (params.get("State") as Dictionary).get("bIsOn") is bool):
 		starts_on = bool((params.get("State") as Dictionary).get("bIsOn"))
-	elif variant_metric.has("starts_on") and variant_metric.get("starts_on") != null:
+	elif variant_metric.get("starts_on") is bool:
 		starts_on = bool(variant_metric.get("starts_on"))
 	else:
-		starts_on = true
+		starts_on = false
+		push_warning(
+			"[security_turret] %s (%s): no authored starts_on (per-instance/variant/State.bIsOn all null or absent); fail-closed OFF (06-63)"
+			% [class_name_hint, device_id])
 	is_on = starts_on
 	alive = true
 	_tracking = false
@@ -326,7 +361,9 @@ func _difficulty_alarm_delay(defaults: Dictionary, difficulty_value: int) -> flo
 func _ready() -> void:
 	add_to_group("devices")
 	# Swarm #41: authored TATInteractableToggle — the turret is a player
-	# interactable (KF061 `[X] TURN OFF`).
+	# interactable. 06-72: prompt evidence is the CDO TurnOffPrompt
+	# (BP_SecurityTurret.json:1348, ST_Interactables PromptTurnOff), not
+	# KF061 (turret close-up + Light Gem only, no prompt).
 	add_to_group("interactables")
 	add_to_group("device_action")
 	_build()
@@ -354,6 +391,9 @@ func _build() -> void:
 	_spot.spot_angle = SPOT_ANGLE_DEG
 	_spot.spot_range = SPOT_RANGE_M
 	_spot.shadow_enabled = true
+	# 06-20: authored VolumetricScatteringIntensity=0.0 (BP_SecurityTurret
+	# [104]) set explicitly instead of relying on the engine default.
+	_spot.light_volumetric_fog_energy = 0.0
 	_spot.position = SPOT_OFFSET_M
 	add_child(_spot)
 	# Authored head pivot (#94): prefer the loader-adopted per-instance mesh;
@@ -386,33 +426,10 @@ func _build() -> void:
 	_lamp.position = SPOT_OFFSET_M
 	_lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lamp)
-	# Lane C1 (#337): volumetric searchlight cone, narrow tip at the emitter
-	# and wide base at full sight range. The cylinder's local +Y is the range
-	# end (the aim basis maps Y to fwd in _update_spot_aim), so top_radius is
-	# the authored half-FOV spread and bottom_radius the 0.08 m emitter tip.
-	# #313: volumetric tat_beam profile (soft Fresnel edge + axial + distance
-	# fade) replaces the flat unshaded StandardMaterial3D that rendered as a
-	# hard white bar. CONE_*_COLOR alpha is now the shader peak alpha.
-	_cone_mat = ShaderMaterial.new()
-	_cone_mat.shader = load("res://src/core/tat_beam.gdshader") as Shader
-	_cone_mat.set_shader_parameter("beam_profile", 1)
-	_cone_mat.set_shader_parameter("beam_color", CONE_IDLE_COLOR)
-	_cone_mat.set_shader_parameter("emissive_multiplier", 1.0)
-	_cone_mat.set_shader_parameter("fade_distance", 30.0)
-	_cone_mat.set_shader_parameter("axial_axis", 1)
-	_cone = MeshInstance3D.new()
-	_cone.name = "SearchCone"
-	var cone_mesh := CylinderMesh.new()
-	cone_mesh.bottom_radius = 0.08
-	cone_mesh.radial_segments = 16
-	cone_mesh.rings = 1
-	cone_mesh.cap_top = false
-	cone_mesh.cap_bottom = false
-	cone_mesh.material = _cone_mat
-	_cone.mesh = cone_mesh
-	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_cone)
-	_sync_cone_geometry()
+	# 06-17 (#424): no volumetric SearchCone is built — authored
+	# VolumetricScatteringIntensity=0.0 and the UE BP has no cone mesh
+	# (spot + lens lamp only). _cone/_cone_mat stay null; _sync_cone_geometry
+	# and the _update_light_state/_update_spot_aim cone blocks null-guard.
 	_update_light_state()
 
 
@@ -544,8 +561,14 @@ func get_interact_prompt() -> String:
 	if not is_interactable():
 		return ""
 	if is_on:
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"))
-	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper("ST_Interactables", "PromptTurnOff", "Turn Off"),
+		)
+	return InputGlyphs.prompt(
+		"interact",
+		UIStringsScript.st_upper("ST_Interactables", "PromptTurnOn", "Turn On"),
+	)
 
 
 func interact(_actor: Node = null) -> void:
@@ -615,7 +638,7 @@ func tick(delta: float) -> void:
 			_tracking = true
 			_was_tracking = true
 			_resume_t = swivel_reset_seconds
-			_aim_at(Geometry.body_aim_point(target))
+			_aim_at(_last_seen_pos)
 		else:
 			_tracking = false
 			_apply_sweep(delta)
@@ -874,10 +897,9 @@ func _update_spot_aim() -> void:
 	else:
 		muzzle = global_position + fwd * SPOT_OFFSET_M.x + Vector3.UP * SPOT_OFFSET_M.y
 	_spot.global_transform = Transform3D(Basis.looking_at(fwd, up), muzzle)
-	# Lane C1: lay the volumetric cone along the same aim (cylinder local +Y
-	# is fwd; the wide top radius sits at range, the narrow bottom tip at the
-	# emitter).
-	if _cone != null:
+	# 06-17: no SearchCone is built (_cone stays null); this guard keeps the
+	# aim write inert for any cone poked in externally.
+	if _cone != null and is_instance_valid(_cone):
 		var x_axis: Vector3 = up.cross(fwd).normalized()
 		var z_axis: Vector3 = x_axis.cross(fwd).normalized()
 		if x_axis.length() < 0.5 or z_axis.length() < 0.5:
@@ -906,16 +928,20 @@ func _clamp_sweep_yaw(want: float) -> float:
 func _update_light_state() -> void:
 	var switched: bool = alive and is_on and (not power_required or _powered)
 	# Swarm #37 (authored shape): graded device states drive colour select +
-	# flicker. Spot keeps authored D1E4FF and the cone keeps its warm-white
-	# authored look in every state (KF051 red is bulb-localized); only the
-	# lens lamp shifts crimson on triggered, and flickers in suspicious grade
-	# (alarm_delay pending, not yet raised).
-	var triggered: bool = switched and (alarm_raised or _tracking)
-	var suspicious: bool = switched and not triggered and _alarm_hold > 0.0
+	# flicker. Spot keeps authored D1E4FF in every state (KF051 red is
+	# bulb-localized); only the lens lamp shifts crimson on triggered, and
+	# flickers in suspicious grade (alarm_delay pending, not yet raised).
+	# 06-66: Triggered := alarm_raised only (UE UpdateLightColor Triggered=3);
+	# Warning := alarm_delay pending while seen (_alarm_hold>0). Folding
+	# _tracking into triggered made Warning unreachable while seen.
+	var triggered: bool = switched and alarm_raised
+	var suspicious: bool = switched and not alarm_raised and _alarm_hold > 0.0
 	if _spot != null:
 		_spot.light_energy = SPOT_ENERGY if (switched and awake) else 0.0
 		_spot.light_color = SPOT_COLOR
-	if _cone != null:
+	# 06-17: no SearchCone is built; null-guarded so a poked-in cone still
+	# tracks switched/awake visibility.
+	if _cone != null and is_instance_valid(_cone):
 		_cone.visible = switched and awake
 	if _cone_mat != null:
 		_cone_mat.set_shader_parameter("beam_color", CONE_IDLE_COLOR)
@@ -926,17 +952,26 @@ func _update_light_state() -> void:
 		_lamp_mat.emission = LAMP_OFF_COLOR
 		_lamp_mat.emission_energy_multiplier = 0.0
 	elif triggered:
-		_lamp_mat.albedo_color = ALERT_COLOR
-		_lamp_mat.emission = ALERT_COLOR
-		_lamp_mat.emission_energy_multiplier = 1.0
+		# Authored Triggered: red (0.961,0.153,0.145), flicker 0.1 s binary.
+		_lamp_mat.albedo_color = LAMP_COLOR_TRIGGERED
+		_lamp_mat.emission = LAMP_COLOR_TRIGGERED
+		var ph_t: float = fmod(_time, FLICKER_INTERVAL_TRIGGERED_S * 2.0)
+		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph_t < FLICKER_INTERVAL_TRIGGERED_S else 1.0
 	elif suspicious:
-		_lamp_mat.albedo_color = ALERT_COLOR
-		_lamp_mat.emission = ALERT_COLOR
-		var ph: float = fmod(_time, FLICKER_INTERVAL_S * 2.0)
-		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph < FLICKER_INTERVAL_S else 1.0
+		# Authored Warning: amber (1.0,0.749,0.125), flicker 0.2 s binary.
+		_lamp_mat.albedo_color = LAMP_COLOR_WARNING
+		_lamp_mat.emission = LAMP_COLOR_WARNING
+		var ph: float = fmod(_time, FLICKER_INTERVAL_WARNING_S * 2.0)
+		_lamp_mat.emission_energy_multiplier = FLICKER_DIM if ph < FLICKER_INTERVAL_WARNING_S else 1.0
+	elif friendly_detected:
+		# Authored DetectedFriendly: green (0,0.875,0), steady (interval 0.0).
+		_lamp_mat.albedo_color = LAMP_COLOR_FRIENDLY
+		_lamp_mat.emission = LAMP_COLOR_FRIENDLY
+		_lamp_mat.emission_energy_multiplier = 1.0
 	else:
-		_lamp_mat.albedo_color = LAMP_IDLE_COLOR
-		_lamp_mat.emission = LAMP_IDLE_COLOR
+		# Authored Normal steady (interval 0.0): warm normal colour.
+		_lamp_mat.albedo_color = LAMP_COLOR_NORMAL
+		_lamp_mat.emission = LAMP_COLOR_NORMAL
 		_lamp_mat.emission_energy_multiplier = 1.0
 
 

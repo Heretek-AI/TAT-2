@@ -331,15 +331,16 @@ func _run() -> void:
 	if spot != null:
 		var col: Color = spot.light_color
 		var spot_dir: Vector3 = -spot.global_transform.basis.z
-		# The authored alarm swivels (#120): `_swivelAngle = 30` at the variant
-		# root, so the crimson spot legitimately leaves straight-down by up to
-		# 15 deg. Pin the authored sweep envelope and the aim relative to the
-		# register forward instead of a static down pose (pre-swivel assertion).
+		# Probe (Wave-4 closure): pin the authored envelope + aim relative to
+			# _forward() (the single detection vector), not a recomposed
+			# Basis(UP, offset) — Godot Basis(Vector3.UP, a) rotates opposite
+			# to the node's yaw composition, so the recomposed expectation
+			# mirrored the offset sign (15 deg the wrong way).
 		var alarm_xf: Transform3D = _record_transform(alarm_rec)
 		var authored_fwd: Vector3 = alarm_xf.basis.x.normalized()
 		var half_swivel: float = deg_to_rad(float(alarm.get("swivel_angle_deg")) * 0.5)
-		var offset: float = float(alarm.call("_swivel_offset_rad"))
-		var expected_dir: Vector3 = authored_fwd.rotated(alarm_xf.basis.y.normalized(), offset)
+		var offset: float = float(alarm.call("_effective_offset_rad"))
+		var expected_dir: Vector3 = alarm.call("_forward") as Vector3
 		_check(absf(authored_fwd.y + 1.0) < 0.001,
 			"authored alarm-eye forward is straight down (register record basis)",
 			"authored forward=%s" % authored_fwd)

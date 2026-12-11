@@ -19,7 +19,7 @@ extends RefCounted
 
 const LootItemScript := preload("res://src/interact/loot_item.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
-const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
+const LockableDoorScript := preload("res://src/interact/lockpick_table.gd")
 const SwingingDoorScript := preload("res://src/interact/swinging_door.gd")
 const LootContainerScript := preload("res://src/interact/loot_container.gd")
 const MissionScript := preload("res://src/missions/mission_controller.gd")
@@ -246,7 +246,7 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 		doors.append({
 			"pos": [100.0 + float(i) * 3.0, 0.0, 100.0],
 			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-			"leaves": [{"mesh": "/Game/Art/Environment/Props/Doors/SM_VaultDoorA"}],
+			"leaves": [{"mesh": "/Game/Art/Environment/Props/Doors/SM_DoorInaccessibleA"}],
 			"actor": "BP_SwingingDoor_%d" % i,
 			"class": "BP_SwingingDoor_C",
 			"name": "Door_%d" % i,
@@ -276,7 +276,7 @@ func _check_authored_locks(host: Node, problems: Array[String]) -> void:
 		"max_lock_level": 2,
 	}, null)
 	host.add_child(locked_door)
-	_expect(problems, bool(locked_door.get("locked")) and int(locked_door.get("lock_level")) == 2,
+	_expect(problems, bool(locked_door.get("locked")) and int(locked_door.get("lock_level")) == 1, # W2: cap=max is ceiling, level=1
 		"91.3c an authored locked/max_lock_level record was not honoured (locked=%s level=%s)" % [str(locked_door.get("locked")), str(locked_door.get("lock_level"))])
 	# Lockpick panel title carries the level exactly once (hud appends it).
 	var cont: Node = LootContainerScript.new() as Node

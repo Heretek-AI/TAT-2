@@ -19,7 +19,6 @@ signal waypoint_requested(world_pos: Vector3)
 
 const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
-
 const PAPER_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/InGameScreens/T_Paper01.png"
 const PARCHMENT_CREAM: Color = Color(0.90, 0.85, 0.74, 0.98)
 const INK_DARK: Color = Color(0.12, 0.10, 0.08, 0.96)
@@ -27,10 +26,8 @@ const INK_MUTED: Color = Color(0.32, 0.27, 0.22, 0.90)
 const INK_ACCENT: Color = Color(0.14, 0.36, 0.42, 0.98)
 const TAB_ACTIVE_BG: Color = Color(0.16, 0.24, 0.28, 0.92)
 const TAB_IDLE_BG: Color = Color(0.76, 0.70, 0.58, 0.72)
-
 const FLOOR_TABS: Array[String] = ["first_floor", "second_floor", "rooftop", "basement"]
 const ALL_TABS: Array[String] = ["first_floor", "second_floor", "rooftop", "basement", "clues"]
-
 const BLUR_SHADER: String = """
 shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
@@ -50,7 +47,6 @@ void fragment() {
 	COLOR = vec4(c * tint.rgb, 1.0);
 }
 """
-
 const PAPER_LIFT_SHADER: String = """
 shader_type canvas_item;
 uniform float lift : hint_range(0.0, 0.5) = 0.24;
@@ -61,49 +57,12 @@ void fragment() {
 }
 """
 
-
-class UnknownVaultLayer extends Control:
-	var markers: Array[Dictionary] = []
-	var active_floor: String = "basement"
-	var world_center: Vector2 = Vector2.ZERO
-	## INF-H08: mirrors the hosted TacticalMapDraw extent (64.0 default) instead
-	## of a hardcoded 120.0 that misaligned every ??? marker against the map.
-	var world_span: float = 64.0
-
-	func _world_to_screen(pos: Vector3) -> Vector2:
-		var pad: float = 28.0
-		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
-		var rel_x: float = (pos.x - world_center.x) / maxf(world_span, 1.0)
-		var rel_z: float = (pos.z - world_center.y) / maxf(world_span, 1.0)
-		return size * 0.5 + Vector2(rel_x, rel_z) * usable
-
-	func _draw() -> void:
-		var font: Font = ThemeDB.fallback_font
-		for mv: Variant in markers:
-			if not (mv is Dictionary):
-				continue
-			var md: Dictionary = mv as Dictionary
-			if bool(md.get("discovered", false)):
-				continue
-			var fl: String = str(md.get("floor", "basement")).to_lower()
-			if fl != "" and fl != active_floor:
-				continue
-			var wpos: Vector3 = md.get("pos", Vector3.ZERO) as Vector3
-			var pt: Vector2 = _world_to_screen(wpos)
-			if not md.has("pos"):
-				pt = Vector2(size.x * 0.44, size.y * 0.78)
-			draw_circle(pt, 26.0, Color(0.84, 0.78, 0.65, 0.78))
-			draw_arc(pt, 26.0, 0.0, TAU, 32, Color(0.14, 0.11, 0.08, 0.92), 2.4, true)
-			draw_arc(pt, 22.0, 0.0, TAU, 28, Color(0.14, 0.11, 0.08, 0.55), 1.2, true)
-			var txt: String = str(md.get("label", "???"))
-			draw_string(font, pt + Vector2(-18.0, 6.0), txt, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 18, Color(0.12, 0.09, 0.07, 0.96))
-
-
 var active_map_id: String = "guildhall"
 var active_tab: String = "first_floor"
 var auto_floor: bool = true
+## Previous RT axis value for the flip edge (02-94c: shipped flip is RT).
+var _rt_prev_axis: float = 0.0
 var unknown_vault_markers: Array[Dictionary] = []
-
 var _built: bool = false
 var _owner_hud: Node = null
 var _prev_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
@@ -139,6 +98,100 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	_ensure_built()
+
+
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	if _clock_lbl != null:
+		var clk: String = phase_countdown_text()
+		_clock_lbl.text = clk if clk != "" else "--:--"
+
+
+func _input(event: InputEvent) -> void:
+	# CR457 #43: touch Map dispatches InputEventAction("map_toggle"), which
+	# never matches the InputEventKey branch below -- close on it here.
+	if event is InputEventAction and event.is_action_pressed("map_toggle"):
+		if not visible:
+			return
+		_stamp_escape()
+		close_overlay()
+		_mark_handled()
+		return
+	if not visible:
+		return
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.is_input_handled():
+		return
+	if event is InputEventKey:
+		var kev: InputEventKey = event as InputEventKey
+		if kev.pressed and not kev.echo:
+			if (kev.keycode == KEY_TAB
+					or kev.keycode == KEY_ESCAPE
+					or (InputMap.has_action("map_toggle") and event.is_action_pressed("map_toggle"))):
+				_stamp_escape()
+				close_overlay()
+				_mark_handled()
+				return
+			if kev.keycode == KEY_Q or kev.keycode == KEY_E:
+				flip_map_clues()
+				_mark_handled()
+				return
+	# Shipped flip is RT (KF037 footer "FLIP BETWEEN MAP AND CLUES RT");
+	# shoulders remain accepted alongside it. Axis events carry no pressed
+	# flag, so edge on the rising crossing of the trigger threshold.
+	if event is InputEventJoypadMotion:
+		var jax: InputEventJoypadMotion = event as InputEventJoypadMotion
+		if jax.axis == JOY_AXIS_TRIGGER_RIGHT:
+			if jax.axis_value > 0.5 and _rt_prev_axis <= 0.5:
+				flip_map_clues()
+				_mark_handled()
+			_rt_prev_axis = jax.axis_value
+		return
+	if event is InputEventJoypadButton:
+		var jv: InputEventJoypadButton = event as InputEventJoypadButton
+		if jv.pressed:
+			if jv.button_index == JOY_BUTTON_B:
+				_stamp_escape()
+				close_overlay()
+				_mark_handled()
+				return
+			if (jv.button_index == JOY_BUTTON_LEFT_SHOULDER
+					or jv.button_index == JOY_BUTTON_RIGHT_SHOULDER):
+				flip_map_clues()
+				_mark_handled()
+				return
+			if jv.button_index == JOY_BUTTON_DPAD_UP:
+				if active_tab == "clues":
+					select_prev_clue()
+				else:
+					cycle_floor_tab(-1)
+				_mark_handled()
+				return
+			if jv.button_index == JOY_BUTTON_DPAD_DOWN:
+				if active_tab == "clues":
+					select_next_clue()
+				else:
+					cycle_floor_tab(1)
+				_mark_handled()
+				return
+			if jv.button_index == JOY_BUTTON_DPAD_LEFT:
+				cycle_floor_tab(-1)
+				_mark_handled()
+				return
+			if jv.button_index == JOY_BUTTON_DPAD_RIGHT:
+				cycle_floor_tab(1)
+				_mark_handled()
+				return
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+		_stamp_escape()
+		close_overlay()
+		_mark_handled()
 
 
 func set_owner_hud(owner_hud: Node) -> void:
@@ -198,24 +251,30 @@ func set_auto_floor(enabled: bool) -> void:
 	auto_floor_toggled.emit(auto_floor)
 
 
-## AUTO floor-follow from the authored map-boundary label ("First Floor",
-## "Second Floor", "Rooftop", "Basement" in sources.json). No-op unless AUTO
-## is on and a floor label matches.
+## AUTO floor-follow from the authored map-boundary label. State is keyed
+## on the RAW producer label_source ("First Floor" / "Second Floor" /
+## "Rooftop" / "Basement" locres source strings, plus Old Manor
+## Ground/2nd/3rd/Tower ids), NEVER on a localized string: comparing
+## against UIStrings.loc(...) only matched in English, which silently
+## disabled AUTO in every other locale (audit 02 row 23). Localize only
+## at paint time (MapBoundaries.label_for). No-op unless AUTO is on.
 func apply_auto_floor(label_source: String) -> void:
 	if not auto_floor:
 		return
-	var clean: String = label_source.strip_edges()
+	var clean: String = label_source.strip_edges().to_lower()
 	if clean == "":
 		return
 	var tab_id: String = ""
-	if clean == UIStrings.loc("First Floor"):
-		tab_id = "first_floor"
-	elif clean == UIStrings.loc("Second Floor"):
-		tab_id = "second_floor"
-	elif clean == UIStrings.loc("Rooftop"):
-		tab_id = "rooftop"
-	elif clean == UIStrings.loc("Basement"):
+	if clean.find("basement") >= 0:
 		tab_id = "basement"
+	elif clean.find("roof") >= 0:
+		tab_id = "rooftop"
+	elif clean.find("second") >= 0 or clean.find("2nd") >= 0 \
+			or clean.find("third") >= 0 or clean.find("3rd") >= 0 \
+			or clean.find("tower") >= 0:
+		tab_id = "second_floor"
+	elif clean.find("first") >= 0 or clean.find("1st") >= 0 or clean.find("ground") >= 0:
+		tab_id = "first_floor"
 	if tab_id != "" and tab_id != active_tab:
 		active_tab = tab_id
 		_apply_tab_state()
@@ -230,8 +289,12 @@ func set_unknown_vault_markers(markers: Array) -> void:
 	_sync_unknown_layer()
 
 
-func add_unknown_vault_marker(world_pos: Vector3, floor_id: String = "basement", discovered: bool = false) -> void:
-	unknown_vault_markers.append({"pos": world_pos, "floor": floor_id, "discovered": discovered, "label": "???"})
+func add_unknown_vault_marker(
+	world_pos: Vector3,
+	floor_id: String = "basement",
+	discovered: bool = false,
+) -> void:
+	unknown_vault_markers.append({ "pos": world_pos, "floor": floor_id, "discovered": discovered, "label": "???" })
 	_sync_unknown_layer()
 
 
@@ -354,77 +417,6 @@ func get_legend_items() -> Array[String]:
 
 func debug_controls() -> Array[Control]:
 	return FocusNavScript.focusable_controls(_sheet)
-
-
-func _process(_delta: float) -> void:
-	if not visible:
-		return
-	if _clock_lbl != null:
-		var clk: String = phase_countdown_text()
-		_clock_lbl.text = clk if clk != "" else "--:--"
-
-
-func _input(event: InputEvent) -> void:
-	if not visible:
-		return
-	var vp: Viewport = get_viewport()
-	if vp != null and vp.is_input_handled():
-		return
-	if event is InputEventKey:
-		var kev: InputEventKey = event as InputEventKey
-		if kev.pressed and not kev.echo:
-			if kev.keycode == KEY_TAB or kev.keycode == KEY_ESCAPE or (InputMap.has_action("map_toggle") and event.is_action_pressed("map_toggle")):
-				_stamp_escape()
-				close_overlay()
-				_mark_handled()
-				return
-			if kev.keycode == KEY_Q or kev.keycode == KEY_E:
-				flip_map_clues()
-				_mark_handled()
-				return
-	if event is InputEventJoypadButton:
-		var jv: InputEventJoypadButton = event as InputEventJoypadButton
-		if jv.pressed:
-			if jv.button_index == JOY_BUTTON_B:
-				_stamp_escape()
-				close_overlay()
-				_mark_handled()
-				return
-			if jv.button_index == JOY_BUTTON_LEFT_SHOULDER or jv.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-				flip_map_clues()
-				_mark_handled()
-				return
-			if jv.button_index == JOY_BUTTON_DPAD_UP:
-				if active_tab == "clues":
-					select_prev_clue()
-				else:
-					cycle_floor_tab(-1)
-				_mark_handled()
-				return
-			if jv.button_index == JOY_BUTTON_DPAD_DOWN:
-				if active_tab == "clues":
-					select_next_clue()
-				else:
-					cycle_floor_tab(1)
-				_mark_handled()
-				return
-			if jv.button_index == JOY_BUTTON_DPAD_LEFT:
-				cycle_floor_tab(-1)
-				_mark_handled()
-				return
-			if jv.button_index == JOY_BUTTON_DPAD_RIGHT:
-				cycle_floor_tab(1)
-				_mark_handled()
-				return
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
-		return
-	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
-		_stamp_escape()
-		close_overlay()
-		_mark_handled()
 
 
 func _stamp_escape() -> void:
@@ -646,7 +638,11 @@ func _ensure_built() -> void:
 
 	_clues_timer_lbl = Label.new()
 	_clues_timer_lbl.name = "CluesTimerInfo"
-	_clues_timer_lbl.text = UIStrings.st_text("ST_MapTool", "CluePage.TimerInfo", "Completing the mission objective summons a magic door and starts the exit countdown.")
+	_clues_timer_lbl.text = UIStrings.st_text(
+		"ST_MapTool",
+		"CluePage.TimerInfo",
+		"Completing the mission objective summons a magic door and starts the exit countdown.",
+	)
 	_clues_timer_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_clues_timer_lbl.add_theme_font_size_override("font_size", 14)
 	_clues_timer_lbl.add_theme_color_override("font_color", INK_MUTED)
@@ -676,7 +672,10 @@ func _ensure_built() -> void:
 
 	_close_hint_lbl = Label.new()
 	_close_hint_lbl.name = "CloseMapHint"
-	_close_hint_lbl.text = InputGlyphs.prompt("map_toggle", UIStrings.st_upper("ST_Screens", "Screen.Back", "Back"))
+	_close_hint_lbl.text = InputGlyphs.prompt(
+		"map_toggle",
+		UIStrings.st_upper("ST_Screens", "Screen.Back", "Back"),
+	)
 	_close_hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_close_hint_lbl.add_theme_font_size_override("font_size", 14)
 	_close_hint_lbl.add_theme_color_override("font_color", INK_DARK)
@@ -698,13 +697,28 @@ func _ensure_built() -> void:
 func _build_legend() -> void:
 	_legend_labels.clear()
 	var rows: Array[Array] = [
-		[Color(0.86, 0.66, 0.14), UIStrings.st_text("ST_MapTool", "Legend.MainTarget", "Main Target")],
+		[
+			Color(0.86, 0.66, 0.14),
+			UIStrings.st_text("ST_MapTool", "Legend.MainTarget", "Main Target"),
+		],
 		[Color(0.24, 0.64, 0.72), UIStrings.st_text("ST_MapTool", "Legend.Contract", "Contract")],
-		[Color(0.24, 0.42, 0.78), UIStrings.st_text("ST_MapTool", "Legend.EscapePoint", "Escape Point")],
+		[
+			Color(0.24, 0.42, 0.78),
+			UIStrings.st_text("ST_MapTool", "Legend.EscapePoint", "Escape Point"),
+		],
 		[Color(0.26, 0.62, 0.36), UIStrings.st_text("ST_MapTool", "Legend.Clues", "Clues")],
-		[Color(0.76, 0.44, 0.14), UIStrings.st_text("ST_MapTool", "Legend.LootStash", "Loot Stash")],
-		[Color(0.76, 0.18, 0.18), UIStrings.st_text("ST_MapTool", "Legend.HealthPickup", "Health Pickup")],
-		[Color(0.22, 0.46, 0.66), UIStrings.st_text("ST_MapTool", "Legend.AmmoCache", "Ammo Cache")],
+		[
+			Color(0.76, 0.44, 0.14),
+			UIStrings.st_text("ST_MapTool", "Legend.LootStash", "Loot Stash"),
+		],
+		[
+			Color(0.76, 0.18, 0.18),
+			UIStrings.st_text("ST_MapTool", "Legend.HealthPickup", "Health Pickup"),
+		],
+		[
+			Color(0.22, 0.46, 0.66),
+			UIStrings.st_text("ST_MapTool", "Legend.AmmoCache", "Ammo Cache"),
+		],
 	]
 	for r: Array in rows:
 		var hb: HBoxContainer = HBoxContainer.new()
@@ -768,7 +782,10 @@ func _apply_tab_state() -> void:
 		_style_parchment_btn(btn, tid == active_tab)
 	_sync_unknown_layer()
 	if _close_hint_lbl != null:
-		_close_hint_lbl.text = InputGlyphs.prompt("map_toggle", UIStrings.st_upper("ST_Screens", "Screen.Back", "Back"))
+		_close_hint_lbl.text = InputGlyphs.prompt(
+			"map_toggle",
+			UIStrings.st_upper("ST_Screens", "Screen.Back", "Back"),
+		)
 	if visible and _sheet != null:
 		FocusNavScript.install(_sheet)
 
@@ -829,7 +846,12 @@ func _rebuild_clues_list() -> void:
 			continue
 		var card: PanelContainer = PanelContainer.new()
 		var st: StyleBoxFlat = StyleBoxFlat.new()
-		st.bg_color = Color(0.84, 0.78, 0.65, 0.85) if i == _clue_index else Color(0.88, 0.82, 0.70, 0.50)
+		st.bg_color = Color(
+			0.84,
+			0.78,
+			0.65,
+			0.85,
+		) if i == _clue_index else Color(0.88, 0.82, 0.70, 0.50)
 		st.border_color = INK_ACCENT if i == _clue_index else Color(0.45, 0.38, 0.28, 0.45)
 		st.set_border_width_all(2 if i == _clue_index else 1)
 		st.set_corner_radius_all(4)
@@ -855,7 +877,9 @@ func _rebuild_clues_list() -> void:
 ## Scroll the CLUES sub-page to the card that represents `_clue_index` (the
 ## authored prev/next selection). No-op until the list has been built.
 func _apply_clue_scroll() -> void:
-	if _clues_scroll == null or _clues_selected_card == null or not is_instance_valid(_clues_selected_card):
+	if (_clues_scroll == null
+			or _clues_selected_card == null
+			or not is_instance_valid(_clues_selected_card)):
 		return
 	if not _clues_selected_card.is_inside_tree():
 		return
@@ -901,3 +925,56 @@ func _style_parchment_btn(btn: Button, active: bool) -> void:
 func _apply_font(ctl: Control, font: Font) -> void:
 	if ctl != null and font != null:
 		ctl.add_theme_font_override("font", font)
+
+
+class UnknownVaultLayer extends Control:
+	var markers: Array[Dictionary] = []
+
+
+	var active_floor: String = "basement"
+
+
+	var world_center: Vector2 = Vector2.ZERO
+
+
+	## INF-H08: mirrors the hosted TacticalMapDraw extent (64.0 default) instead
+	## of a hardcoded 120.0 that misaligned every ??? marker against the map.
+	var world_span: float = 64.0
+
+
+	func _draw() -> void:
+		var font: Font = ThemeDB.fallback_font
+		for mv: Variant in markers:
+			if not (mv is Dictionary):
+				continue
+			var md: Dictionary = mv as Dictionary
+			if bool(md.get("discovered", false)):
+				continue
+			var fl: String = str(md.get("floor", "basement")).to_lower()
+			if fl != "" and fl != active_floor:
+				continue
+			var wpos: Vector3 = md.get("pos", Vector3.ZERO) as Vector3
+			var pt: Vector2 = _world_to_screen(wpos)
+			if not md.has("pos"):
+				pt = Vector2(size.x * 0.44, size.y * 0.78)
+			draw_circle(pt, 26.0, Color(0.84, 0.78, 0.65, 0.78))
+			draw_arc(pt, 26.0, 0.0, TAU, 32, Color(0.14, 0.11, 0.08, 0.92), 2.4, true)
+			draw_arc(pt, 22.0, 0.0, TAU, 28, Color(0.14, 0.11, 0.08, 0.55), 1.2, true)
+			var txt: String = str(md.get("label", "???"))
+			draw_string(
+				font,
+				pt + Vector2(-18.0, 6.0),
+				txt,
+				HORIZONTAL_ALIGNMENT_CENTER,
+				36.0,
+				18,
+				Color(0.12, 0.09, 0.07, 0.96),
+			)
+
+
+	func _world_to_screen(pos: Vector3) -> Vector2:
+		var pad: float = 28.0
+		var usable: float = maxf(10.0, minf(size.x, size.y) - pad * 2.0)
+		var rel_x: float = (pos.x - world_center.x) / maxf(world_span, 1.0)
+		var rel_z: float = (pos.z - world_center.y) / maxf(world_span, 1.0)
+		return size * 0.5 + Vector2(rel_x, rel_z) * usable

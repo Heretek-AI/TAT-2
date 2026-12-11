@@ -16,7 +16,10 @@ const ProgressionScript := preload("res://src/core/progression.gd")
 ##     `slot_cost_port` by tools/parse_settings.py. The DT row
 ##     `SlotSizeOverride = 1` is the unused override
 ##     (`UseSlotSizeOverride=false` everywhere), not the cost. Quest has no
-##     ETATLootType member, so the port quest tier keeps cost 1.
+##     ETATLootType member: DT_LootInfo_Quest rows (Major x30 / Minor x15)
+##     resolve by their authored per-row lootType, and a bare `quest` tier
+##     falls back to the majority Major cost (C2-07-19/20; see
+##     `normalize_tier`/`tier_slot_cost`).
 ##   * the cap (12, BP_TATPlayerState.InventorySlotMaxCapacity) IS authored.
 ##   * a picked-up actor stays visible for the authored 1.0 s loot-bag pickup
 ##     beat (BP_LootBagActor._minInteractDuration) instead of vanishing in the
@@ -29,16 +32,16 @@ const ProgressionScript := preload("res://src/core/progression.gd")
 ## generated values match these constants.
 
 const SLOTS := 12
-const SLOT_COST: Dictionary = {"minor": 1, "major": 3, "quest": 1}
+## "quest" is deliberately absent (C2-07-19): not an ETATLootType member,
+## it carries no cost; quest items resolve via their authored type.
+const SLOT_COST: Dictionary = { "minor": 1, "major": 3 }
 const CAP_ENFORCED := true
 const ACTOR_LINGER_S := 1.0
 const KEPT_ON_ESCAPE := 1.0
 const KEPT_ON_CAPTURE := 0.0
 const CONTRACT_REWARD_FALLBACK := 1000
 const INVENTORY_FULL_FALLBACK := "INVENTORY FULL"
-
 const SETTINGS_PATH := "res://data/generated/gameplay/loot_settings.json"
-
 ## Groups a picked-up loot actor leaves immediately (economy audits, tactical
 ## map, thief vision and the interaction targeter must not see it again). A
 ## contract quest item also leaves the compass/TAB-map "objectives" group, so
@@ -46,7 +49,6 @@ const SETTINGS_PATH := "res://data/generated/gameplay/loot_settings.json"
 const PICKUP_GROUPS: Array[String] = [
 	"loot", "interactables", "xray_target", "thief_vision_highlight", "objectives",
 ]
-
 ## Authored large-carry movement penalties. `GE_CarryingLargeCarryLoot` sets
 ## MovementMaxSpeedMultiplier 0.6 (walk) and `GE_CarryingLargeCarryLoot_Climbing`
 ## 0.3 (wall climb) on the 8 DT_LootInfo rows with `IsLargeCarry`. They are not
@@ -58,6 +60,10 @@ const LARGE_CARRY_CLIMB_MULTIPLIER := 0.3
 
 static var _settings: Dictionary = {}
 static var _settings_loaded: bool = false
+## Serial for the build_payout match_id fallback when no loot_run_id exists
+## (staged runs): mission|map|elapsed_sec alone collides across runs in the
+## same second (07-44), so each mint appends the next serial.
+static var _match_id_fallback_serial: int = 0
 
 
 ## Generated loot_settings.json ({} when unreadable/absent).
@@ -92,12 +98,40 @@ static func capacity_enforced() -> bool:
 	return bool(v) if v is bool else CAP_ENFORCED
 
 
+## Canonical loot-tier key for cost lookup (C2-07-18): producer rows carry
+## the raw enum string `ETATLootType::MajorLoot`/`::MinorLoot`
+## (quests.json loot_quest[].loot_type; interactables.json
+## loot.quest.entries[].loot_type); spawners/tests may also pass lowercase
+## `majorloot` or bare `MajorLoot`. Strip the enum prefix, lowercase, and
+## fold the `*Loot` suffix onto the port tier keys (minor/major) so every
+## authored spelling resolves to the same DefaultLootSlotSize cost.
+static func normalize_tier(tier: String) -> String:
+	var k: String = tier.strip_edges().to_lower()
+	if k.begins_with("etatloottype::"):
+		k = k.trim_prefix("etatloottype::")
+	if k == "majorloot":
+		k = "major"
+	elif k == "minorloot":
+		k = "minor"
+	return k
+
+
 static func tier_slot_cost(tier: String) -> int:
+	var key: String = normalize_tier(tier)
+	if key == "quest":
+		# C2-07-19/20: bare quest has no ETATLootType member and no cost of
+		# its own (the generated slot_cost_port quest=1 was the dead flat
+		# tier). DT_LootInfo_Quest rows cost by authored type (Major x30 /
+		# Minor x15, slot sizes 3/1); the bare fallback is majority Major.
+		key = "major"
+	elif key == "none" or key == "":
+		# DefaultLootSlotSize[None=0] = 1 (DefaultGame.ini).
+		return 1
 	var costs: Variant = settings().get("slot_cost_port", {})
-	if costs is Dictionary and (costs as Dictionary).has(tier):
-		var n: int = int((costs as Dictionary)[tier])
+	if costs is Dictionary and (costs as Dictionary).has(key):
+		var n: int = int((costs as Dictionary)[key])
 		return maxi(n, 0)
-	return maxi(int(SLOT_COST.get(tier, 1)), 0)
+	return maxi(int(SLOT_COST.get(key, 1)), 0)
 
 
 static func actor_linger_s() -> float:
@@ -106,6 +140,11 @@ static func actor_linger_s() -> float:
 	return maxf(s, 0.0)
 
 
+## Sprint Wave-3 W2 (audit 07): kept ratios are PORT_DECISION (escape 1.0 /
+## capture 0.0). No authored row was found in the dumps or loot_settings
+## producer output (parse_settings hard-codes them); KF104 proves only the
+## escape branch (2,845 + 790 + 1,000 = 4,635). Labelled, never quoted as
+## authored.
 static func kept_ratio(outcome: String) -> float:
 	if outcome == "escape":
 		var v: Variant = settings().get("kept_on_escape", KEPT_ON_ESCAPE)
@@ -238,8 +277,24 @@ static func broadcast_capacity(actor: Node = null) -> Dictionary:
 
 ## Capacity check for one pickup. Returns
 ## {ok, reason, used, cost, slots, prompt} — never mutates state.
-static func can_carry(tier: String, is_quest_item: bool = false) -> Dictionary:
+static func can_carry(
+	tier: String,
+	is_quest_item: bool = false,
+	authored_loot_type: String = "",
+) -> Dictionary:
+	# Sprint Wave-3 W2 (audit 07 P1 #15): quest cost follows the AUTHORED
+	# loot_type (DT_LootInfo_Quest rows are MajorLoot/MinorLoot -- ETATLootType
+	# has no Quest member). The old flat quest=1 let the bag hold 12 majors
+	# instead of 4. authored_loot_type wins when supplied; production
+	# spawners wire it (C2-07-17: mission quest spawner + KO-drop restore).
 	var cost: int = tier_slot_cost(tier)
+	if is_quest_item and authored_loot_type != "":
+		cost = tier_slot_cost(authored_loot_type)
+	elif is_quest_item and tier == "quest":
+		# No authored type supplied: majority-Major default (DT_LootInfo_Quest
+		# Major x30 / Minor x15; C2-07-20). Minor quest rows must carry
+		# their authored type to cost 1 -- the spawner wires it.
+		cost = tier_slot_cost("major")
 	var used: int = used_slots()
 	var slots: int = max_slots()
 	var out: Dictionary = {
@@ -261,7 +316,8 @@ static func can_carry(tier: String, is_quest_item: bool = false) -> Dictionary:
 
 ## Capacity check for a real loot item node.
 static func can_carry_item(item: Node) -> Dictionary:
-	return can_carry(str(item.get("loot_tier")), bool(item.get("is_quest_item")))
+	var _authored_type: String = str(item.get("authored_loot_type")) if item.get("authored_loot_type") != null else ""
+	return can_carry(str(item.get("loot_tier")), bool(item.get("is_quest_item")), _authored_type)
 
 
 ## Authored refusal text shown when a pickup does not fit. The HUD owns the
@@ -287,7 +343,8 @@ static func show_inventory_full(actor: Node = null) -> String:
 static func carry(item: Node, actor: Node = null) -> Dictionary:
 	var tier: String = str(item.get("loot_tier"))
 	var is_quest_item: bool = bool(item.get("is_quest_item"))
-	var check: Dictionary = can_carry(tier, is_quest_item)
+	var authored_type: String = str(item.get("authored_loot_type")) if item.get("authored_loot_type") != null else ""
+	var check: Dictionary = can_carry(tier, is_quest_item, authored_type)
 	if not bool(check.get("ok", false)):
 		check["text"] = show_inventory_full(actor)
 		check["entry"] = {}
@@ -302,6 +359,9 @@ static func carry(item: Node, actor: Node = null) -> Dictionary:
 		"display_name": str(item.get("display_name")),
 		"value": value,
 		"tier": tier,
+		# C2-07-17: persist the authored type so a KO-drop restore recovers
+		# the correct Major/Minor slot cost on re-pickup.
+		"authored_loot_type": authored_type,
 		"slot_cost": int(check.get("cost", tier_slot_cost(tier))),
 		"is_quest_item": is_quest_item,
 		"is_large_carry": bool(item.get("is_large_carry")),
@@ -421,8 +481,9 @@ static func begin_linger(item: Node, seconds: float = -1.0) -> float:
 ##   score       = Kept x stealth multiplier (the shipped contract score)
 ##   money_taken = score + Stashed + Reward
 ## so an escape banks the full stealth-adjusted haul plus the stashed value,
-## a capture keeps only Stashed, and free play records the same numbers but
-## SaveSystem.bank_payout banks 0.
+## a capture keeps only Stashed, and free play banks the full haul per KF104
+## (Contract Inactive Total Haul £4,635 incl. the flat £1,000 reward), once
+## per match via the SaveSystem applied ledger.
 static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# D16: authored DifficultyToLootMultiplier (Easy 1 / Normal 2 / Hard 3).
 	# Verified absent at pickup time: carry() banks the raw face value and
@@ -431,7 +492,16 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# loot value and scale; the flat contract reward below does not.
 	var loot_mult: float = ProgressionScript.difficulty_loot_multiplier(int(GameState.difficulty))
 	var stashed: int = int(round(float(maxi(GameState.stashed_loot_value, 0)) * loot_mult))
-	var original: int = int(round(float(maxi(GameState.loot_value, 0)) * loot_mult))
+	# Sprint Wave-3 W2 (audit 07 #14): Original = gross ever-collected
+	# (never shrunk by KO drop); legacy staged runs without the counter
+	# fall back to loot_value.
+	var gross_v: Variant = GameState.get("gross_ever_collected")
+	var original_src: int = int(gross_v) if gross_v is int or gross_v is float else maxi(GameState.loot_value, 0)
+	# Legacy staged runs (suites set loot_value directly, no add_loot):
+	# gross stays 0 while loot_value carries the staged haul -- fall back.
+	if original_src <= 0 and not GameState.carried_tracking_active:
+		original_src = maxi(GameState.loot_value, 0)
+	var original: int = int(round(float(maxi(original_src, 0)) * loot_mult))
 	var carried_total: int = carried_value()
 	if not GameState.carried_tracking_active:
 		# Legacy/staged runs (and the headless suites) set loot_value directly:
@@ -446,8 +516,10 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	var complete: bool = bool(opts.get("objectives_complete", false))
 	var reward: int = 0
 	# A first-class Cleanout banks the haul but earns no contract reward: the
-	# hosting contract was never played (GameState.run_credits_contract).
-	if outcome == "escape" and complete and GameState.run_credits_contract():
+	# hosting contract was never played. Free play pays the reward too (KF104,
+	# Contract Inactive, +£1,000) even though it never credits the contract, so
+	# the payout gate is run_pays_contract_reward(), not run_credits_contract().
+	if outcome == "escape" and complete and GameState.run_pays_contract_reward():
 		reward = contract_reward(GameState.active_map_id)
 	var money_taken: int = score + stashed + reward
 	var entries: Array = []
@@ -460,9 +532,33 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	# haul only, stashed value already rides in money_taken via `stashed`.
 	for entry_v: Variant in GameState.stashed_loot_entries():
 		entries.append((entry_v as Dictionary).duplicate(true))
-	var match_id: String = str(opts.get("match_id", GameState.loot_run_id))
+	# Match-id priority (07-44 + co-op same-peer hardening): an explicit
+	# opts id wins; else the id already claimed for this run on GameState;
+	# else this run's loot_run_id; else a mission|map|elapsed fallback made
+	# unique by the serial. The resolved id is then claimed on GameState, so
+	# a second same-peer settler (HUD abandon settle passes no match_id;
+	# mission_controller _finish_run passes loot_run_id) reuses ONE id and
+	# SaveSystem's applied ledger dedupes the second bank. Guarded get/set:
+	# a staged/headless GameState without the field reads null and skips the
+	# store instead of erroring.
+	var has_claim_field: bool = "claimed_payout_match_id" in GameState
+	var claimed_v: Variant = GameState.get("claimed_payout_match_id") if has_claim_field else null
+	var claimed_id: String = str(claimed_v) if claimed_v is String else ""
+	var match_id: String = str(opts.get("match_id", ""))
 	if match_id == "":
-		match_id = "%s|%s|%d" % [GameState.active_mission_id, GameState.active_map_id, int(GameState.elapsed_sec)]
+		match_id = claimed_id
+	if match_id == "":
+		match_id = GameState.loot_run_id
+	if match_id == "":
+		_match_id_fallback_serial += 1
+		match_id = "%s|%s|%d|%d" % [
+			GameState.active_mission_id,
+			GameState.active_map_id,
+			int(GameState.elapsed_sec),
+			_match_id_fallback_serial,
+		]
+	if has_claim_field:
+		GameState.set("claimed_payout_match_id", match_id)
 	return {
 		"match_id": match_id,
 		"mission_id": GameState.active_mission_id,
@@ -478,7 +574,10 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		"stealth_mult": stealth,
 		"loot_mult": loot_mult,
 		"objectives_complete": complete,
-		"capture": outcome != "escape",
+		# Sprint Wave-3 W2 (audit 07): record the outcome faithfully. The old
+		# `outcome != "escape"` mislabelled every non-escape (timeout, door
+		# collapse) as "capture".
+		"capture": outcome == "capture",
 		"free_play": free_play,
 		"applied": false,
 		"banked": 0,

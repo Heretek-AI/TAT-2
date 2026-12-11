@@ -36,7 +36,7 @@ endif
 # fixture instead of the real extraction.
 CUBEMAP_ROOT ?= extracted/assets/TAT/Content/Cubemaps
 
-.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers check-fast run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
+.PHONY: build-extractor extract json extract-json cubemaps anims normalize audit audit-bootstrap audit-refresh-stamps audit-imports content-overrides check-logic check-consumers string-audit check-greps gate-ratchet test test-producers check-fast gates-parallel run editor review review-capture bake-review bake-review-core desktop-texture-cap texture-cap-check audio-tools linux-build linux-stamp-verify linux-run android-prepare android-debug android-debug-gl android-release
 
 # Run from the extractor directory so tools/tat-extract/global.json is honoured:
 # dotnet resolves global.json from the current working directory upward, and the
@@ -77,22 +77,31 @@ extract-json: json
 extract: build-extractor cubemaps
 	$(EX) list
 	$(EX) raw
-	$(EX) tables
-	$(EX) levels
+	# CR457 USMAP pass-through: every decoding stage receives the resolved
+	# --usmap explicitly. Program.cs fail-closes (exit 2) when a decoding
+	# command has no mapping, and Opts.Parse does not read Make's USMAP --
+	# so `make extract USMAP=/custom` previously handed the mapping only
+	# to cubemaps/audio and stopped at `tables`.
+	$(EX) tables --usmap '$(USMAP)'
+	$(EX) levels --usmap '$(USMAP)'
 	# N-P0: decoded ARecastNavMesh tiles for the three navmesh maps only. The
 	# generated runtime asset is produced by tools/parse_nav.py in `normalize`.
 	# `$$` before the closing quote keeps that quote out of make's variable
 	# expansion (a single dollar plus quote is a one-character variable
 	# reference and leaves the shell with an unmatched quote).
-	$(EX) nav --overwrite --filter 'Maps/(Guildhall|OldManor|FTUE)/.*\.umap$$'
+	$(EX) nav --overwrite --usmap '$(USMAP)' --filter 'Maps/(Guildhall|OldManor|FTUE)/.*\.umap$$'
 	# meshes writes *.materials.json sidecars; materials consumes them to queue
 	# authored materials whose names don't start MI_/M_ (CobwebFogy, T_*).
 	# --overwrite keeps a changed material filter effective on an existing tree.
-	$(EX) meshes
-	$(EX) materials --overwrite
-	$(EX) audio
-	$(EX) textures
-	$(EX) anims
+	$(EX) meshes --usmap '$(USMAP)'
+	$(EX) materials --overwrite --usmap '$(USMAP)'
+	@if [ ! -f "$(USMAP)" ]; then \
+		echo "ERROR: no .usmap found at '$(USMAP)'; the audio pass cannot decode unversioned WwiseAudio packages. Set USMAP=/path/to/TAT-*.usmap (worktrees lack tools/ue4ss/output)" >&2; \
+		exit 2; \
+	fi
+	$(EX) audio --overwrite --usmap '$(USMAP)' --fail-on-error
+	$(EX) textures --usmap '$(USMAP)'
+	$(EX) anims --usmap '$(USMAP)'
 
 # 3A.4/IBL: the three authored sky cubes are PF_FloatRGBA (~1.5e-3 linear
 # radiance). `--usmap` is REQUIRED and must be resolved here, not inherited from
@@ -113,7 +122,7 @@ cubemaps: build-extractor
 	python3 tools/check_cubemap_export.py --root '$(CUBEMAP_ROOT)'
 
 anims: build-extractor
-	$(EX) anims
+	$(EX) anims --usmap '$(USMAP)'
 	/usr/bin/blender --background --python tools/usd_to_gltf.py -- extracted/anims/usd game/assets/ue/Anims --manifest game/data/generated/anims_manifest.json
 
 # Every generated-data producer. `normalize` fails if any is missing or errors,
@@ -121,13 +130,13 @@ anims: build-extractor
 # the raw AnimSequence/AnimMontage dumps written by `make extract`/`make anims`;
 # it runs last so a failed earlier producer cannot leave stale metadata.
 NORMALIZERS := parse_tables parse_curves parse_materials parse_gameplay \
-               parse_contracts parse_settings parse_clues parse_quests \
+               parse_locres parse_quests parse_contracts parse_settings parse_clues \
                parse_devices parse_containers parse_interactables parse_loot \
                parse_spawners parse_vfx parse_niagara_overrides parse_unlocks parse_hearing \
                parse_state_tree parse_weather parse_cubemap parse_project_ini parse_input \
                parse_umg \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
-               parse_audio_control parse_locres convert_videos parse_anim_meta \
+               parse_audio_control convert_videos parse_anim_meta \
                parse_stealthball_array
 
 normalize:
@@ -160,6 +169,7 @@ audit: content-overrides texture-cap-check check-logic check-consumers check-sch
 # #445: the PORT COPY table must stay in sync with the inline literals, so a new
 # untranslated string cannot slip in unnoticed.
 port-copy-check:
+	python3 tools/test_build_port_copy_table.py
 	python3 tools/build_port_copy_table.py --check
 
 # Fail-closed validator for the logic-data payloads (was wired to no target).
@@ -223,7 +233,7 @@ check-parser-coverage:
 gate-ratchet:
 	python3 -m py_compile tools/*.py
 	python3 tools/check_content_overrides.py --table-only
-	python3 tools/check_gate_ratchet.py
+	python3 tools/check_gate_ratchet.py --require-logs
 
 # Explicit first run: writes tools/audit_baseline.json after every gate passes.
 # BETA-09: a bootstrap names its independent approver and appends a genesis
@@ -306,6 +316,16 @@ GODOT_TEST_PROFILE ?= $(CURDIR)/build/gate-profile
 test:
 	mkdir -p "$(GODOT_TEST_PROFILE)"
 	XDG_DATA_HOME="$(GODOT_TEST_PROFILE)" $(GODOT) --headless --path game --script res://tests/run_tests.gd
+
+# Lead-08 parallel gate harness: shard-parallel replacement for the serial
+# `build/qa/run_final_gates.sh` wall-clock (python + headless Godot fanned
+# across cores, GPU captures serialized under the flock, runtime smoke with
+# TAT2_TELEMETRY_LOG). Legacy `check-fast`/`gate-ratchet`/`run_final_gates.sh`
+# stay canonical for the milestone; this is the fast iteration loop.
+#   make gates-parallel                       # full set
+#   make gates-parallel JOBS=8 ONLY=m2,compile
+gates-parallel:
+	build/qa/run_gates_parallel.sh $(if $(JOBS),--jobs=$(JOBS),) $(if $(ONLY),--only=$(ONLY),)
 
 check-fast:
 	$(GODOT) --headless --path game --script "$(CURDIR)/tools/check_scripts_compile.gd"

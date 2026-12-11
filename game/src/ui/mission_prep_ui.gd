@@ -159,6 +159,8 @@ const PREP_SKYLINE_TOP_MAX: float = 0.46
 ##
 ## TAT2_PREP_STAGE=legacy reproduces the pre-W9 full-lobby frame for A/B; any
 ## other value (default authored) applies the rule.
+## PORT_DECISION (02-55): legacy bypass is a QA A/B hook only; unset in
+## every shipped path (default authored composition applies).
 const LOBBY_STAGE_ENV: String = "TAT2_PREP_STAGE"
 const LOBBY_STAGE_KEEP_RADIUS_M: float = 9.0
 ## Named exclusions for nodes the radius keeps but that do not belong to the
@@ -175,6 +177,8 @@ const LOBBY_STAGE_EXCLUDE_TOKENS: Array[String] = []
 ## (2,2) engine-minimum floor) plus SSIL enabled reproduces the
 ## godotengine/godot#86631 RenderingDevice error cascade, so both _build_all
 ## and _ensure_stage_size treat this as a floor that is never shrunk.
+## PORT_DECISION: 1280x720 render floor (no such pin in BPUI_MissionLobby;
+## the SubViewport stretches to the window above this floor).
 const STAGE_VIEWPORT_SIZE: Vector2i = Vector2i(1280, 720)
 ## Authored 6-tick lobby countdown (AU4 plays exactly 6 one-second ticks).
 const COUNTDOWN_SECONDS: float = 6.0
@@ -319,7 +323,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo:
 			var vp: Viewport = get_viewport()
-			if kev.keycode == KEY_F or kev.keycode == KEY_SPACE:
+			# READY routes through the rebindable interact action (authored
+			# ReadyActionHandle/UIActionBindingHandle, BPUI_MissionLobby),
+			# never raw KEY_F/KEY_SPACE (02-56).
+			if event.is_action_pressed("interact"):
 				if vp != null:
 					vp.set_input_as_handled()
 				_on_ready_action()
@@ -472,6 +479,8 @@ func _build_all() -> void:
 	# QA hook (W9-P3): the focus-walk test builds the prep chrome without the
 	# 2,107-mesh MissionLobby stage. Unset in every shipped/run path; only the
 	# SubViewport stage is skipped, never a Control.
+	# PORT_DECISION (02-56): env-gated stage skip lives in ship code for the
+	# test harness; unset in every shipped path.
 	if not OS.has_environment("TAT2_UI_NO_STAGE"):
 		var stage_box: SubViewportContainer = SubViewportContainer.new()
 		stage_box.name = "PrepBackdropContainer"
@@ -575,7 +584,7 @@ func _build_all() -> void:
 	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	left.position = Vector2(28, 34)
 	left.custom_minimum_size = Vector2(416, 0)
-	left.add_theme_constant_override("separation", 10)
+	left.add_theme_constant_override("separation", 8)
 	left.mouse_filter = Control.MOUSE_FILTER_PASS
 	# M3 #20: the three-card stack is taller than 720p (152px art + mission
 	# selector + contract body), so the CONTRACT card ran off the bottom edge
@@ -592,14 +601,18 @@ func _build_all() -> void:
 	left_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(left_scroll)
 	left_scroll.add_child(left)
-	var loc_card: PanelContainer = _make_card(
-		UIStringsScript.loc("Location").to_upper(),
-		"",
-		"",
-	) ## PORT COPY (no authored row)
+	# 02-02 (Wave-2): no header kicker — the authored BriefingPanel title IS
+	# the map name (MapNameText, set on title_lbl by _refresh_location_card).
+	# The invented "LOCATION" line is dropped (and hidden below so it takes
+	# no layout height); the freed ~22px helps the 720p compact fit.
+	var loc_card: PanelContainer = _make_card("", "", "")
 	left.add_child(loc_card)
 	_location_title_lbl = loc_card.get_meta("title_lbl") as Label
 	_location_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 02-02: the "LOCATION" kicker is not authored (title carries the map name).
+	var loc_hdr: Label = loc_card.get_meta("hdr_lbl") as Label
+	if loc_hdr != null:
+		loc_hdr.visible = false
 	_location_body = loc_card.get_meta("body_lbl") as Label
 	_location_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_location_body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -611,11 +624,14 @@ func _build_all() -> void:
 	# of rows (C3-05 / L3-09: the "Gate Entrance" fence band instead of the gate
 	# arch). An AspectRatioContainer pins the thumbnail to the source aspect at a
 	# height the 720p card stack can afford, so COVERED becomes an exact fit.
+	# Wave-2 720p compact: 152 -> 132px so Location+Mission+Contract all fit
+	# inside the 674px scroll viewport at 1280x720 with no scrolling (measured
+	# pre-trim content 710px; see game/tests/test_prep_compact_720p.gd).
 	var art_box: AspectRatioContainer = AspectRatioContainer.new()
 	art_box.name = "LocationArtBox"
 	art_box.ratio = 1.7779773
 	art_box.stretch_mode = AspectRatioContainer.STRETCH_HEIGHT_CONTROLS_WIDTH
-	art_box.custom_minimum_size = Vector2(0, 152)
+	art_box.custom_minimum_size = Vector2(0, 132)
 	art_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	loc_vb.add_child(art_box)
@@ -657,7 +673,7 @@ func _build_all() -> void:
 	mis_vb.move_child(mis_row, 1)
 	_mission_selector = OptionButton.new()
 	_mission_selector.name = "MissionSelector"
-	_mission_selector.custom_minimum_size = Vector2(380, 28)
+	_mission_selector.custom_minimum_size = Vector2(380, 26)
 	ThemeScript.style_teal_option(_mission_selector)
 	_mission_selector.item_selected.connect(_on_mission_selected)
 	mis_vb.add_child(_mission_selector)
@@ -761,7 +777,7 @@ func _ensure_stage_size() -> void:
 	var left_scroll: Node = get_node_or_null("PrepLeftCardsScroll")
 	if left_scroll is Control:
 		var lc: Control = left_scroll as Control
-		lc.offset_bottom = -maxf(size.y - 34.0 - 12.0, 0.0)
+		lc.offset_bottom = maxf(size.y - 12.0, 0.0)
 	if size.x < 32.0 or size.y < 32.0:
 		var want: Vector2 = get_viewport_rect().size
 		if want.x >= 32.0 and want.y >= 32.0:
@@ -802,7 +818,7 @@ func _make_card(header: String, title_text: String, body_text: String) -> PanelC
 	var serif: Font = ThemeScript.font_display()
 	var sans: Font = ThemeScript.font_sans()
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
+	vb.add_theme_constant_override("separation", 4)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(vb)
 	var hdr: Label = Label.new()
@@ -834,6 +850,7 @@ func _make_card(header: String, title_text: String, body_text: String) -> PanelC
 		body_lbl.add_theme_font_override("font", sans)
 	body_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(body_lbl)
+	panel.set_meta("hdr_lbl", hdr)
 	panel.set_meta("title_lbl", title_lbl)
 	panel.set_meta("body_lbl", body_lbl)
 	panel.set_meta("vbox", vb)

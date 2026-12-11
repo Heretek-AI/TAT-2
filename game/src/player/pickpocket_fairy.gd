@@ -1,0 +1,225 @@
+extends Node3D
+
+## Pickpocket fairy follow-actor (Sprint Wave-3 W2, audit 05 P1).
+##
+## Authored (BP_PickpocketFairy_FollowActor CDO, verified):
+##   FairySpeed 450 cm/s, FairyLifeDuration 20.0 s,
+##   MaximumFacingAngleToBlock 30 deg, DelayedStartTime 0.2 s,
+##   Minor Loot Chance 1.0 / Major Loot Chance 6.0 (roll thresholds),
+##   DefaultPickpocketFailureMode DropOnGroundBySource,
+##   PlayFairyChase loop while chasing.
+## The fairy is a PERSISTENT follow actor: it chases the mark, steals
+## key/loot from the mark's INVENTORY (not nearest world loot in an
+## invented 10 m radius). The 05-41 toggleable-by-fairy verb is wired
+## in _arrive() as a guarded seam (fires only when the mark or an
+## ancestor sets `toggleable_by_fairy` meta / `_toggleableByFairy`
+## property true; UE ATATPowerSource TAT.hpp:5776, DT_GearMetadata
+## Pickpocket "flip switches at a distance") -- scoped-out note: NO
+## port actor yet sets that flag, so the verb is inert until one does.
+## Blocked-angle (30 deg: the mark facing the thief) and lifetime expiry
+## are the authored failure modes. The old port tap-cast an orb to a
+## snapshot point and looted world loot nearby -- replaced here.
+##
+## Hold-to-acquire contract (05-40): the thief's primary-action path arms
+## the 0.5 s hold and calls deploy() only after the hold completes; this
+## actor owns flight + steal only (it never sees the hold itself).
+const FAIRY_SPEED_M_S: float = 4.5  # 450 cm/s authored
+const FAIRY_LIFE_S: float = 20.0  # authored
+const BLOCK_ANGLE_DEG: float = 30.0  # authored MaximumFacingAngleToBlock
+const DELAYED_START_S: float = 0.2  # authored DelayedStartTime
+const MINOR_LOOT_CHANCE: float = 1.0  # authored roll threshold (%)
+# 05-38: STATE UNVERIFIED / PORT_DECISION pending -- owner undecided
+# (fairy CDO Major 6.0 vs GA_Pickpocket_AcquireTarget Major 3.0 conflict;
+# percent-roll semantics stay as-is, unverified: neither JSON carries a
+# RandFloat/FRand node, only FindRandomItemOfCategory).
+const MAJOR_LOOT_CHANCE: float = 6.0  # authored roll threshold (%)
+
+var mark: Node3D = null
+var thief: Node = null
+var _age_s: float = 0.0
+var _arrived: bool = false
+var _failed: bool = false
+
+# 05-42 PORT_DECISION presentation values (no UE CDO source; mesh-bounds
+# citation absent): target offset UP*1.2, arrive distance 0.35, spawn
+# offset UP*1.3, sphere r=0.09, omni 0.35 / range 3.0. Values kept as-is.
+
+
+func _physics_process(delta: float) -> void:
+	if _arrived or _failed:
+		return
+	_age_s += delta
+	if _age_s < DELAYED_START_S:
+		return
+	if _age_s >= FAIRY_LIFE_S:
+		_fail("lifetime")
+		return
+	if mark == null or not is_instance_valid(mark):
+		_fail("mark_freed")
+		return
+	# Authored blocked test: mark facing the thief within 30 deg.
+	if _is_blocked():
+		_fail("blocked")
+		return
+	var target_pos: Vector3 = mark.global_position + Vector3.UP * 1.2
+	var to: Vector3 = target_pos - global_position
+	var dist: float = to.length()
+	if dist <= 0.35:
+		_arrive()
+		return
+	# Chase at authored FairySpeed; never tunnel past the mark.
+	var step: float = minf(FAIRY_SPEED_M_S * delta, dist)
+	global_position += to.normalized() * step
+
+
+static func deploy(
+	parent: Node,
+	from_pos: Vector3,
+	p_mark: Node3D,
+	p_thief: Node,
+) -> Node3D:
+	var script_res := load("res://src/player/pickpocket_fairy.gd") as GDScript
+	var fairy: Node3D = script_res.new() as Node3D
+	fairy.mark = p_mark
+	fairy.thief = p_thief
+	if parent != null:
+		parent.add_child(fairy)
+	fairy.global_position = from_pos + Vector3.UP * 1.3
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.09
+	sm.height = 0.18
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.85, 0.95, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(0.6, 0.85, 1.0)
+	mat.emission_energy_multiplier = 1.2
+	sm.material = mat
+	mi.mesh = sm
+	fairy.add_child(mi)
+	var omni := OmniLight3D.new()
+	omni.light_color = Color(0.65, 0.88, 1.0)
+	omni.light_energy = 0.35
+	omni.omni_range = 3.0
+	fairy.add_child(omni)
+	return fairy
+
+
+func _is_blocked() -> bool:
+	if thief == null or not is_instance_valid(thief) or not (thief is Node3D):
+		return false
+	var to_thief: Vector3 = (thief as Node3D).global_position - mark.global_position
+	to_thief.y = 0.0
+	if to_thief.length() < 0.05:
+		return false
+	var gf: Vector3 = -mark.global_transform.basis.z
+	gf.y = 0.0
+	if gf.length() < 0.05:
+		return false
+	return rad_to_deg(gf.normalized().angle_to(to_thief.normalized())) <= BLOCK_ANGLE_DEG
+
+
+func _arrive() -> void:
+	_arrived = true
+	# 05-41 toggleable-by-fairy verb (guarded; see header scoped-out note:
+	# no port actor sets the flag yet, so this stays inert for now).
+	var toggle_target: Node = _find_toggleable_by_fairy()
+	if toggle_target != null:
+		if toggle_target.has_method("toggle"):
+			toggle_target.call("toggle")
+		elif toggle_target.has_method("interact") and thief != null:
+			toggle_target.call("interact", thief)
+		queue_free()
+		return
+	# CR457 #04: guards carry their item in an inventory dict (guard_ai
+	# carried_item: {kind:"key"|...}) behind the explicit
+	# has_carried_item()/steal_carried_item() API, and the CarriedItemNode
+	# proxy lives under visual_root (never a direct child). Steal through
+	# the API when the mark exposes it.
+	# C2-05-01 (CR457 #51): ROLL BEFORE ANY TRANSFER. UE proof
+	# (tat_dump BP_PickpocketFairy_FollowActor.TryPickpocketLoot):
+	# GetRandomLootItem(chances) -> JumpIfNot -> AuthorityMoveLootToOther
+	# Inventory ONLY on success; the key leg (FindRandomItemOfCategory
+	# .Item.Key -> add -> remove) is deterministic transfer, no chance
+	# gate. The old order called steal_carried_item() FIRST -- awarding
+	# cash/key, freeing the proxy, alerting the guard and emitting
+	# carried_item_stolen -- and only then rolled; the fail branch merely
+	# re-merged the pocket dict, so the player kept the goods on a
+	# "failed" steal AND the restored pocket could be lifted a second
+	# time (duplication). Peek the pocket to derive the chance, roll,
+	# and call the awarding API exactly once on success; a failed roll
+	# leaves the mark's pocket (and belt icon) untouched.
+	if mark != null and mark.has_method("has_carried_item") and mark.has_method("steal_carried_item"):
+		if bool(mark.call("has_carried_item")):
+			var peek: Dictionary = mark.get("carried_item") as Dictionary
+			var is_major_pocket: bool = str(peek.get("kind", "")) != "key" and int(peek.get("value", 0)) > 0
+			var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
+			if randf() * 100.0 <= pocket_chance or pocket_chance >= 100.0:
+				mark.call("steal_carried_item")
+		queue_free()
+		return
+	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.
+	# Non-guard marks keep the direct-child loot proxy path below. Chance
+	# rolls use the authored thresholds (Minor 1.0 / Major 6.0 percent);
+	# a failed roll drops the item on the ground by source (authored
+	# failure mode) instead of vanishing it.
+	var stolen: Node3D = _find_mark_inventory_item()
+	if stolen != null:
+		var is_major: bool = bool(stolen.get_meta("is_major_loot", false))
+		var chance: float = MAJOR_LOOT_CHANCE if is_major else MINOR_LOOT_CHANCE
+		var roll: float = randf() * 100.0
+		if roll <= chance or chance >= 100.0:
+			if stolen.has_method("interact") and thief != null:
+				stolen.call("interact", thief)
+		else:
+			# DropOnGroundBySource: detach to the world at the mark's feet.
+			var p: Node = stolen.get_parent()
+			if p != null:
+				p.remove_child(stolen)
+				var host: Node = get_parent()
+				if host != null:
+					host.add_child(stolen)
+					stolen.global_position = mark.global_position + Vector3(0.0, 0.3, 0.0)
+	queue_free()
+
+
+func _find_toggleable_by_fairy() -> Node:
+	# 05-41: walk mark -> parents; an actor opts in via `toggleable_by_fairy`
+	# meta or an `_toggleableByFairy` property set true (UE
+	# ATATPowerSource._toggleableByFairy:5776). Absent everywhere today.
+	var n: Node = mark
+	while n != null:
+		# n.get() on a missing property returns null and bool(null) is a
+		# runtime error in GDScript, so test identity before bool().
+		if bool(n.get_meta("toggleable_by_fairy", false)) or n.get("_toggleableByFairy") == true:
+			return n
+		n = n.get_parent()
+	return null
+
+
+func _find_mark_inventory_item() -> Node3D:
+	if mark == null:
+		return null
+	# Non-guard marks (no inventory API): search the whole subtree, since
+	# carried proxies may nest under a visual root (CR457 #04 shape note).
+	var stack: Array[Node] = [mark]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for child: Node in cur.get_children():
+			stack.append(child)
+			if child is Node3D and child.has_method("interact"):
+				var c3: Node3D = child as Node3D
+				if c3.is_in_group("loot") and not c3.get_meta("collected", false):
+					return c3
+	return null
+
+
+func _fail(reason: String) -> void:
+	_failed = true
+	# 05-39: the invented 5.0 m / FAIRY_FAIL_RADIUS_M NoiseBus emit is
+	# DELETED -- no FailRadius/Noise property exists on the
+	# BP_PickpocketFairy_FollowActor or GA_Pickpocket_AcquireTarget CDOs
+	# (0 hits across all six Pickpocket JSONs). Warning only.
+	push_warning("[pickpocket_fairy] failed (%s); mark alerted" % reason)
+	queue_free()

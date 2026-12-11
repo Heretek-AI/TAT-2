@@ -39,7 +39,7 @@ const SightModel := preload("res://src/ai/sight_model.gd")
 
 const EXPECTED_GUARDS: int = 4
 const EXPECTED_CIVILIANS: int = 3
-## A2 acceptance thresholds (docs/HANDOFF_NEXT_AGENT.md §3).
+## A2 acceptance thresholds (docs/REWRITE_SUMMARY.md §3).
 const SPAWN_MARKER_MAX_M: float = 2.0
 const MARKER_FLOOR_MAX_M: float = 0.5
 const LOUNGE_RULE_ID: String = "poi-lounge-floor"

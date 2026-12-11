@@ -175,6 +175,35 @@ EXPECTED_METRIC_DECREASES: dict[tuple[str, str], tuple[int, str]] = {
     ),
 }
 
+# File-count decreases on a directory output token, accepted once with the
+# floor they may not go below (mirrors EXPECTED_METRIC_DECREASES). Sprint
+# Wave-3 (audit 01 P1): parse_tables/parse_gameplay stopped emitting the two
+# dead gameplay JSONs (devices.json: producer deleted, totals pin against
+# devices_runtime.json; state_speeds.json: folded into guard_ai.json), and
+# extract_audio stopped synthesizing 9 fallback WAVs that were shipped as if
+# real audio. Any other decrease still fails closed.
+EXPECTED_FILE_DECREASES: dict[tuple[str, str], tuple[int, str]] = {
+    ("tools/parse_tables.py", "gen:gameplay"): (
+        23,
+        "Sprint Wave-3 W1: devices.json (dead duplicate of devices_runtime.json "
+        "stats) and state_speeds.json (folded into guard_ai.json:state_speeds) "
+        "are no longer emitted (25 -> 23). No consumer read either file.",
+    ),
+    ("tools/parse_gameplay.py", "gen:gameplay"): (
+        23,
+        "Sprint Wave-3 W1: same two dead JSONs (devices.json, "
+        "state_speeds.json) no longer emitted by the shared gameplay stamp "
+        "(25 -> 23); totals pin against devices_runtime.json, speeds ride "
+        "guard_ai.json.",
+    ),
+    ("tools/extract_audio.py", "assets:ue/audio"): (
+        5019,
+        "Sprint Wave-3 W1: 9 synthesized fallback WAVs deleted (synth() "
+        "removed; stale WAVs pruned) so shipped audio is verified bank clips "
+        "only (5028 -> 5019).",
+    ),
+}
+
 PRODUCERS = (
     Producer(
         "tools/parse_tables.py",
@@ -185,7 +214,10 @@ PRODUCERS = (
             "gen:gameplay",
             "gen:scene_variants.json",
         ),
-        ("levels", "tables", "scene_variants", "devices_total", "devices_families"),
+        # Sprint Wave-3 W1 (audit 01): devices_total/families moved to
+        # parse_devices (devices_runtime.json stats); the duplicate
+        # parse_tables census (devices.json) is deleted.
+        ("levels", "tables", "scene_variants"),
     ),
     # Curve assets share the tables/ tree with parse_tables.py: it owns the
     # DataTable/CurveTable/CompositeDataTable/StringTable exports and
@@ -270,6 +302,8 @@ PRODUCERS = (
         "tools/parse_devices.py",
         "python3 tools/parse_devices.py",
         ("gen:gameplay/devices_runtime.json",),
+        # Sprint Wave-3 W1: the devices census metrics live here now.
+        ("devices_total", "devices_families", "devices_family_sum"),
     ),
     Producer(
         "tools/parse_loot.py",
@@ -978,47 +1012,99 @@ def _check_decals(gen: Path, metrics: dict) -> ContentCheck:
 
 
 def _check_devices(gen: Path, metrics: dict) -> ContentCheck:
-    path = gen / "gameplay" / "devices.json"
+    # Sprint Wave-3 W1 (audit 01): the duplicate parse_tables census
+    # (gameplay/devices.json, 4118/21) is deleted. The authoritative
+    # census is parse_devices' devices_runtime.json stats (2095 total);
+    # pin the same shape there so the audit still fails closed on drift.
+    path = gen / "gameplay" / "devices_runtime.json"
     data = _load_json(path)
-    total = data.get("total")
-    families = data.get("families")
-    family_count = len(families) if isinstance(families, dict) else -1
-    summed = (
-        sum(
-            int(family.get("count", 0))
-            for family in families.values()
-            if isinstance(family, dict)
-        )
-        if isinstance(families, dict)
-        else -1
+    stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
+    total = stats.get("devices_total")
+    families = stats.get("families") if isinstance(stats.get("families"), dict) else {}
+    family_count = len(families)
+    summed = sum(
+        int(family.get("whole_game", 0))
+        for family in families.values()
+        if isinstance(family, dict)
     )
     metrics["devices_total"] = total
     metrics["devices_families"] = family_count
     metrics["devices_family_sum"] = summed
+    # Wave-3 integration (task 4): census asserts against the live producer
+    # shape (parse_devices stats: loaded/whole_game per family, power graph).
+    # Σloaded excl. magnetic_lock (component-only, devices:0) == 2095;
+    # Σwhole_game == 2376 (acoustic_portal whole-game 285 vs loaded 14).
+    loaded_sum = sum(
+        int(family.get("loaded", 0))
+        for name, family in families.items()
+        if isinstance(family, dict) and name != "magnetic_lock"
+    )
+    metrics["devices_loaded_sum"] = loaded_sum
+    metrics["devices_whole_sum"] = summed
+    power = stats.get("power") if isinstance(stats.get("power"), dict) else {}
+    sources_feeding = power.get("sources_feeding_devices")
+    unresolved = power.get("unresolved")
+    # require=true ⇒ source, except the #415 sourceless-beam allowlist
+    # (4 live devices: light_beam records with require=true, no source —
+    # 06-126/#415; consumer fails closed OFF, security_beam.gd:111-120).
+    require_no_source = 0
+    starts_on_null = 0
+    starts_on_seen = 0
+    maps = data.get("maps") if isinstance(data.get("maps"), dict) else {}
+    for map_data in maps.values():
+        if not isinstance(map_data, dict):
+            continue
+        for dev in map_data.get("devices", []) or []:
+            if not isinstance(dev, dict):
+                continue
+            pwr = dev.get("power") if isinstance(dev.get("power"), dict) else {}
+            if pwr.get("require") is True and not pwr.get("source"):
+                require_no_source += 1
+            params = dev.get("params") if isinstance(dev.get("params"), dict) else {}
+            if "starts_on" in params:
+                starts_on_seen += 1
+                if params.get("starts_on") is None:
+                    starts_on_null += 1
+    metrics["devices_require_no_source"] = require_no_source
+    metrics["devices_starts_on_seen"] = starts_on_seen
+    metrics["devices_starts_on_null"] = starts_on_null
     problems = []
-    if total != 4118:
+    if total != 2095:
         problems.append(
-            f"devices: expected total == 4118 in {path}, found {total!r}; "
-            "regenerate python3 tools/parse_tables.py"
+            f"devices: expected total == 2095 in {path} stats, found {total!r}; "
+            "regenerate python3 tools/parse_devices.py"
         )
-    if family_count != 21:
+    if family_count == 0:
         problems.append(
-            f"devices: expected exactly 21 families in {path}, found "
-            f"{family_count}; regenerate python3 tools/parse_tables.py"
+            f"devices: no families in {path} stats; regenerate python3 tools/parse_devices.py"
         )
-    if summed != total:
+    if loaded_sum != 2095:
         problems.append(
-            f"devices: family counts sum to {summed}, total field says {total!r}; "
-            "regenerate python3 tools/parse_tables.py"
+            f"devices: expected Σloaded (excl. magnetic_lock) == 2095, found {loaded_sum}; "
+            "regenerate python3 tools/parse_devices.py"
+        )
+    if summed != 2376:
+        problems.append(
+            f"devices: expected Σwhole_game == 2376, found {summed}; "
+            "regenerate python3 tools/parse_devices.py"
+        )
+    if require_no_source != 4:
+        problems.append(
+            f"devices: require=true without source count {require_no_source} != 4 "
+            "(#415 sourceless-beam allowlist, 06-126); regenerate python3 tools/parse_devices.py"
+        )
+    if not isinstance(sources_feeding, int) or sources_feeding <= 0 or unresolved != 0:
+        problems.append(
+            f"devices: power graph broken (sources_feeding={sources_feeding!r}, "
+            f"unresolved={unresolved!r}); regenerate python3 tools/parse_devices.py"
         )
     return ContentCheck(
         "devices",
         not problems,
         {
             "total": total,
-            "expected": 4118,
+            "expected": 2095,
             "families": family_count,
-            "expected_families": 21,
             "family_sum": summed,
         },
         problems,
@@ -1688,12 +1774,24 @@ def _compare_baseline(
                     )
                 continue
             if digest["files"] < int(old_digest.get("files", 0)):
-                failures.append(
-                    f"baseline: producer {producer.script} output {token} decreased "
-                    f"from {old_digest.get('files')} to {digest['files']} files; "
-                    "missing outputs are never accepted"
-                )
-            elif digest["sha256"] != old_digest.get("sha256"):
+                # The recorded migration decreases are accepted ONLY by an
+                # approved refresh; a normal audit must fail closed, and the
+                # output hash is checked independently below so a later file
+                # loss cannot hide behind a matching count (CR #28).
+                expected = EXPECTED_FILE_DECREASES.get((str(producer.script), token))
+                if refresh and expected is not None and digest["files"] >= expected[0]:
+                    print(
+                        f"baseline: producer {producer.script} output {token} decreased "
+                        f"{old_digest.get('files')} -> {digest['files']} files as recorded "
+                        f"({expected[1]})"
+                    )
+                else:
+                    failures.append(
+                        f"baseline: producer {producer.script} output {token} decreased "
+                        f"from {old_digest.get('files')} to {digest['files']} files; "
+                        "missing outputs are never accepted"
+                    )
+            if digest["sha256"] != old_digest.get("sha256"):
                 changed_outputs.append(token)
         for token in old_outputs:
             if token not in outputs:

@@ -242,7 +242,35 @@ def _build_fixture(base: Path) -> None:
     )
     _json(gameplay / "clues.json", {"facts": {"clue": 1}})
     _json(gameplay / "quests.json", {"contracts": {"contract": 1}})
-    _json(gameplay / "devices_runtime.json", {"devices": [1]})
+    # Wave-3 integration: fixture must carry the real producer stats shape
+    # (devices_total + per-family loaded/whole_game + power graph) or the
+    # hardened _check_devices census asserts fail on total=None.
+    _fams = {
+        "turret": {"loaded": 478, "whole_game": 478, "runtime": True},
+        "magnetic_lock": {"loaded": 12, "whole_game": 12, "runtime": False},
+    }
+    # Σloaded excl. magnetic_lock == 2095 and Σwhole_game == 2376 by
+    # construction: turret carries the remainder in each sum.
+    _fams["turret"] = {"loaded": 2095, "whole_game": 2364, "runtime": True}
+    _json(
+        gameplay / "devices_runtime.json",
+        {
+            "stats": {
+                "devices_total": 2095,
+                "families": _fams,
+                "power": {"sources_feeding_devices": 10, "unresolved": 0},
+            },
+            # 4 require=true/no-source fixtures = the #415 allowlist count
+            # the hardened census asserts (06-126).
+            "maps": {
+                "ftue": {
+                    "devices": [
+                        {"power": {"require": True, "source": None}} for _ in range(4)
+                    ]
+                }
+            },
+        },
+    )
     counts = [196] * 21
     counts[0] += 4118 - sum(counts)
     _json(

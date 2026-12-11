@@ -5,10 +5,8 @@ extends Node
 ## Authored progression data (W9-P1): level cap, XP weights, FTUE bankroll and
 ## the endgame ladder all come from game/data/generated/project_settings.json.
 const Progression := preload("res://src/core/progression.gd")
-
 const SAVE_PATH := "user://tat2_save.json"
 const TMP_PATH := "user://tat2_save.json.tmp"
-
 ## Root save schema (W7S-S2 = v8): the loot/payout layer stamps its own
 ## loot_schema and writes last_match + pending_payout. Older saves migrate in
 ## one pass; unknown keys inside a payout record are dropped, never minted.
@@ -29,7 +27,6 @@ const PAYOUT_MAX_CARRIED := 64
 ## only the live loot_run_id behind _payout_applied); the ledger is the
 ## backstop for direct API replays.
 const APPLIED_MATCH_LEDGER_CAP := 128
-
 const XP_CURVE_TABLE := "CT_XPToLevel"
 const XP_CURVE_ROW := "XPToLevel"
 # Fallback only if the authored curve is unreadable (its level 1-4 value).
@@ -40,14 +37,12 @@ const XP_PER_LEVEL_FALLBACK := 500
 # (Progression.maximum_level()), applied by level_for_xp()/xp_total_for_level().
 const MAX_SAVE_LEVEL := 200
 const MAX_SAVE_XP := 1_000_000
-
 ## Authored-progression migration (W9-P1). Root keys `progression_schema` and
 ## `progression_migrated` follow the _migrate_* precedent: an old save is
 ## backfilled by _ensure_defaults(), migrated once, and stamped, so the 5,000
 ## FTUE bankroll can never be re-granted after the player spends it. The root
 ## save_schema stays 8: no existing key changed shape.
 const PROGRESSION_SCHEMA_VERSION := 1
-
 ## Settings schema (v2) and the one-time FOV migration. Saves written before
 ## the authored lens existed stored fov=75.0 (the old flat default), which
 ## overrode the authored 54.54 vertical / 85 horizontal at 16:9. v2 records
@@ -72,7 +67,6 @@ const MAX_PLAYER_NAME_CHARS := 48
 ## before the identity correction persisted it as the default, so one boot
 ## rewrites exactly that value to blank (guarded by player_name_migrated).
 const CAPTURE_PERSONA_NAME := "Johnny Cipher"
-
 ## Unlock-catalog migration (W6U2). The Black Market is data-driven from
 ## game/data/generated/gameplay/unlocks.json (see src/ui/unlock_catalog.gd),
 ## whose stable save ids are snake_case for tools/perks and the authored outfit
@@ -90,6 +84,8 @@ const UNLOCK_CATEGORY_KEYS: Dictionary = {
 const LEGACY_TOOL_IDS: Dictionary = {
 	"slithersap": "slither_sap",
 	"fairy": "pickpocket_fairy",
+	# 05-47: glamour<->disguise bridge (catalog vs gameplay spelling).
+	"disguise": "glamour",
 }
 ## Old ledger/Wardrobe cosmetic ids -> authored outfit tags. A short id shared
 ## by both thieves (bowler_hat, top_hat, ...) maps to both authored rows: a
@@ -131,7 +127,6 @@ const STARTER_PERKS: Array[String] = [
 ## completed contract used to unlock it, which let contract 1 hand over a
 ## 10,000-unit disguise; the authored gate is contract order 3.
 const CHAMELEON_CONTRACT_ORDER := 3
-
 ## Personal quest (Spider "The Theban Owl") save schema. The chain itself is
 ## authored in game/data/expansion/personal_spider.json; this module owns only
 ## the persisted per-thief record so it can normalize a hand-edited or corrupt
@@ -180,7 +175,6 @@ const PERSONAL_QUEST_FACT_STAGES: Dictionary = {
 
 ## Populated from _defaults() in _ready() so the schema has one source of truth.
 var data: Dictionary = {}
-
 ## RE-N-03 load-failure state. A save file that exists but cannot be read or
 ## parsed is quarantined, never overwritten, and this boot keeps defaults in
 ## memory without writing them back. `load_failure` is
@@ -190,6 +184,7 @@ var data: Dictionary = {}
 ## has_load_failure() / get_load_failure()).
 var _load_failed: bool = false
 var load_failure: Dictionary = {}
+
 signal load_failed(reason: String, backup_path: String)
 
 ## Test seam: when non-empty, every read/write/rename/quarantine path uses this
@@ -197,7 +192,6 @@ signal load_failed(reason: String, backup_path: String)
 ## outbox on a throwaway file without touching the developer save. Production
 ## leaves it "" (the consts apply, and tmp_path() == TMP_PATH).
 var path_override: String = ""
-
 ## Last XP award detail (#100 noisy no-XP signal). Every
 ## record_contract_complete() call — credited or skipped — replaces this with
 ## {awarded, reason, ...}; a no-credit run (Cleanout / side mission) records
@@ -228,6 +222,10 @@ var _last_ledger_evicted: String = ""
 ## _carried_truncated_last. Query with carried_overflow_detail().
 var _carried_truncated_total: int = 0
 var _carried_truncated_last: int = 0
+## 07F-34: blank match_id banks are rejected (counted). A blank id can
+## never dedupe, so banking it would double-pay on every call. Query with
+## blank_match_id_reject_detail().
+var _blank_match_id_rejects: int = 0
 
 
 ## Path this instance reads/writes. The only place SAVE_PATH is resolved.
@@ -393,7 +391,7 @@ func _default_loadout() -> Dictionary:
 
 
 func _default_personal_quest_entry() -> Dictionary:
-	return {"stage": "", "owl": "none", "facts": []}
+	return { "stage": "", "owl": "none", "facts": [] }
 
 
 ## Canonical payout record (last_match / pending_payout). Every field is
@@ -451,8 +449,17 @@ func _defaults() -> Dictionary:
 		"progression_migrated": false,
 		"player_name": DEFAULT_PLAYER_NAME,
 		"player_name_migrated": false,
-		"equipped_loadout": {"spider": _default_loadout(), "chameleon": _default_loadout()},
+		"equipped_loadout": { "spider": _default_loadout(), "chameleon": _default_loadout() },
 		"active_decoration": "faberge_egg",
+		# 03-04/L1-F08 per-pedestal sentinels (4 Major areas, KF005/KF006
+		# simultaneous displays): schema-known keys so _merge_into keeps
+		# them; "" seeds trigger the pedestal's legacy-key migration on
+		# _ready (existing profiles keep their current display), fresh
+		# profiles fall through to the "faberge_egg" default there.
+		"active_decoration_0": "",
+		"active_decoration_1": "",
+		"active_decoration_2": "",
+		"active_decoration_3": "",
 		"personal_quest_schema": PERSONAL_QUEST_SCHEMA_VERSION,
 		"personal_quest_migrated": false,
 		"personal_quest": {
@@ -763,7 +770,7 @@ func _ledger_append(match_id: String) -> void:
 ## this instance (append path + backfill path); `last_id` is the most recently
 ## evicted oldest id ("" when nothing has ever been evicted).
 func ledger_eviction_detail() -> Dictionary:
-	return {"total": _ledger_evicted_total, "last_id": _last_ledger_evicted}
+	return { "total": _ledger_evicted_total, "last_id": _last_ledger_evicted }
 
 
 ## #99 carried-overflow signal: {total, last_dropped}. `total` counts every
@@ -771,7 +778,12 @@ func ledger_eviction_detail() -> Dictionary:
 ## `last_dropped` is the drop count of the most recent bank/stage call (0 when
 ## the last call truncated nothing).
 func carried_overflow_detail() -> Dictionary:
-	return {"total": _carried_truncated_total, "last_dropped": _carried_truncated_last}
+	return { "total": _carried_truncated_total, "last_dropped": _carried_truncated_last }
+
+
+## 07F-34: counted blank match_id rejects on this instance.
+func blank_match_id_reject_detail() -> Dictionary:
+	return { "total": _blank_match_id_rejects }
 
 
 ## #99: count the carried entries an incoming payout would lose to the record
@@ -817,7 +829,9 @@ func _ensure_defaults() -> void:
 				s[bus_key] = fallback_vol
 		# Locale is a short shipped code; a missing/wrong-typed/blank value
 		# falls back to the authored English table (Loc still validates it).
-		if not s.has("locale") or not (s["locale"] is String) or str(s["locale"]).strip_edges() == "":
+		if (not s.has("locale")
+				or not (s["locale"] is String)
+				or str(s["locale"]).strip_edges() == ""):
 			s["locale"] = "en"
 		# Desktop quality ladder: a hand-edited or legacy save may carry an
 		# unknown value; WeatherProfile would silently fall back to high, but
@@ -871,7 +885,7 @@ func _ensure_defaults() -> void:
 		var legacy_tools: Array = eq_v as Array
 		var lo: Dictionary = _default_loadout()
 		lo["tools"] = legacy_tools.duplicate()
-		data["equipped_loadout"] = {"spider": lo, "chameleon": _default_loadout()}
+		data["equipped_loadout"] = { "spider": lo, "chameleon": _default_loadout() }
 	elif eq_v is Dictionary and (eq_v as Dictionary).has("thief_id"):
 		var flat: Dictionary = eq_v as Dictionary
 		var cur: Dictionary = _default_loadout()
@@ -879,7 +893,7 @@ func _ensure_defaults() -> void:
 			if flat.has(field):
 				cur[field] = str(flat[field])
 		cur["active_tool"] = int(flat.get("active_tool", 0))
-		data["equipped_loadout"] = {"spider": cur, "chameleon": _default_loadout()}
+		data["equipped_loadout"] = { "spider": cur, "chameleon": _default_loadout() }
 	var legacy_flat: Variant = data.get("loadout", null)
 	if legacy_flat is Dictionary:
 		var tid: String = str((legacy_flat as Dictionary).get("thief_id", "spider"))
@@ -1022,7 +1036,9 @@ func _migrate_settings_schema() -> bool:
 	var migrated: bool = bool(s.get("fov_migrated", false))
 	if schema >= SETTINGS_SCHEMA_VERSION and migrated:
 		return false
-	if not migrated and s.has("fov") and is_equal_approx(float(s.get("fov", 0.0)), LEGACY_FOV_DEFAULT):
+	if (not migrated
+			and s.has("fov")
+			and is_equal_approx(float(s.get("fov", 0.0)), LEGACY_FOV_DEFAULT)):
 		s["fov"] = AUTHORED_FOV_DEG
 	s["fov_migrated"] = true
 	data["settings_schema"] = SETTINGS_SCHEMA_VERSION
@@ -1168,14 +1184,13 @@ func _migrate_save_schema() -> bool:
 ## A pending payout left by a crash between staging and banking is settled once
 ## on load. bank_payout is idempotent (applied ledger keyed by match_id), so a
 ## clean save is a no-op. The public settle API is used (no duplicated logic).
+## C2-03-01: every non-default pending record must reach settle_pending_payout
+## — its blank-id clear (07F-36), zero-value apply-and-clear (1ba53ff) and
+## ledgered-duplicate clear are what keep a staged record from poisoning every
+## future load. The untouched default record still no-ops as "none" inside
+## settle, and applied:true records clear through that same ledger-dup path,
+## so idempotency is preserved without load-side pre-filtering.
 func _settle_pending_on_load() -> void:
-	var pending: Dictionary = _normalise_payout(data.get("pending_payout"))
-	if str(pending.get("match_id", "")) == "":
-		return
-	if int(pending.get("money_taken", 0)) <= 0:
-		return
-	if bool(pending.get("applied", false)):
-		return
 	settle_pending_payout()
 
 
@@ -1329,7 +1344,13 @@ func write_save() -> Error:
 		var open_err: Error = FileAccess.get_open_error()
 		if open_err == OK:
 			open_err = ERR_FILE_CANT_WRITE
-		push_warning("[save_system] cannot open tmp save for write: ", tmp, " (", error_string(open_err), ")")
+		push_warning(
+			"[save_system] cannot open tmp save for write: ",
+			tmp,
+			" (",
+			error_string(open_err),
+			")",
+		)
 		_remove_file(tmp)
 		return open_err
 	var payload: String = JSON.stringify(data, "\t")
@@ -1338,7 +1359,13 @@ func write_save() -> Error:
 	var write_err: Error = f.get_error()
 	f.close()
 	if write_err != OK:
-		push_warning("[save_system] tmp save write failed: ", tmp, " (", error_string(write_err), ")")
+		push_warning(
+			"[save_system] tmp save write failed: ",
+			tmp,
+			" (",
+			error_string(write_err),
+			")",
+		)
 		_remove_file(tmp)
 		return write_err
 	var readback: FileAccess = FileAccess.open(tmp, FileAccess.READ)
@@ -1346,13 +1373,27 @@ func write_save() -> Error:
 		var rb_err: Error = FileAccess.get_open_error()
 		if rb_err == OK:
 			rb_err = ERR_FILE_CANT_READ
-		push_warning("[save_system] tmp save is unreadable after write: ", tmp, " (", error_string(rb_err), ")")
+		push_warning(
+			"[save_system] tmp save is unreadable after write: ",
+			tmp,
+			" (",
+			error_string(rb_err),
+			")",
+		)
 		_remove_file(tmp)
 		return rb_err
 	var written: String = readback.get_as_text()
 	readback.close()
 	if written != payload:
-		push_warning("[save_system] tmp save read-back differs (short write?): ", tmp, " (", written.length(), " of ", payload.length(), " chars)")
+		push_warning(
+			"[save_system] tmp save read-back differs (short write?): ",
+			tmp,
+			" (",
+			written.length(),
+			" of ",
+			payload.length(),
+			" chars)",
+		)
 		_remove_file(tmp)
 		return ERR_FILE_CORRUPT
 	if not (JSON.parse_string(written) is Dictionary):
@@ -1375,7 +1416,13 @@ func _remove_file(path: String) -> void:
 		return
 	var err: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	if err != OK and FileAccess.file_exists(path):
-		push_warning("[save_system] could not remove scratch file: ", path, " (", error_string(err), ")")
+		push_warning(
+			"[save_system] could not remove scratch file: ",
+			path,
+			" (",
+			error_string(err),
+			")",
+		)
 
 
 ## Record one completed contract and award the authored XP.
@@ -1413,7 +1460,13 @@ func _remove_file(path: String) -> void:
 ## on a No Contract run: that run writes no completion row, so the one-time
 ## FTUE credit would repeat on every free-play escape (KF105 shows only
 ## 100/20/12/18 for the reference run).
-func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: float = 0.0, objectives_complete: bool = true) -> void:
+func record_contract_complete(
+	order: int,
+	score: int,
+	ghost: bool,
+	elapsed_sec: float = 0.0,
+	objectives_complete: bool = true,
+) -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
 	var no_contract: bool = false
 	if gs != null:
@@ -1459,7 +1512,7 @@ func record_contract_complete(order: int, score: int, ghost: bool, elapsed_sec: 
 	# #383: a No Contract (free-play) getaway is not a contract completion —
 	# no contracts XP and no time XP ride along with the win/mission/loot.
 	var contracts_xp: int = 0 if no_contract else Progression.xp_award("contracts")
-	var time_xp: int = 0 if no_contract else Progression.xp_award("time", {"minutes": minutes})
+	var time_xp: int = 0 if no_contract else Progression.xp_award("time", { "minutes": minutes })
 	# Review U1: mission XP is an objectives reward, not a getaway reward — only
 	# credited when objectives_complete is true, so an incomplete escape matches
 	# the unsuccessful +0 mission row.
@@ -1537,10 +1590,11 @@ func _loot_tier_award(tier: String) -> Dictionary:
 				if not (entry_v is Dictionary):
 					continue
 				var entry: Dictionary = entry_v as Dictionary
-				if str(entry.get("tier", "")) == tier and not bool(entry.get("is_quest_item", false)):
+				if (str(entry.get("tier", "")) == tier
+						and not bool(entry.get("is_quest_item", false))):
 					count += 1
 	var kind: String = "major_loot" if tier == "major" else "minor_loot"
-	return {"count": count, "xp": Progression.xp_award(kind, {"count": count})}
+	return { "count": count, "xp": Progression.xp_award(kind, { "count": count }) }
 
 
 ## Lane B2 (#335): tracked co-op bonus for the breakdown record. The authored
@@ -1581,7 +1635,28 @@ func _no_credit_reason(gs: Node) -> String:
 ## silent zero (#100).
 func _record_no_xp(reason: String) -> void:
 	var xp_now: int = int(data.get("xp", 0))
-	_last_xp_award = {"awarded": 0, "reason": reason, "difficulty": 1, "base": 0, "ftue": false, "extraction_xp": 0, "mission_xp": 0, "contract_xp": 0, "time_xp": 0, "difficulty_mult": 1.0, "ftue_xp": 0, "major_loot": {"count": 0, "xp": 0}, "minor_loot": {"count": 0, "xp": 0}, "matchmaking_bonus": 0, "coop_bonus": 0, "no_contract": true, "xp_before": xp_now, "xp_after": xp_now, "level_before": level_for_xp(xp_now), "level_after": level_for_xp(xp_now)}
+	_last_xp_award = {
+		"awarded": 0,
+		"reason": reason,
+		"difficulty": 1,
+		"base": 0,
+		"ftue": false,
+		"extraction_xp": 0,
+		"mission_xp": 0,
+		"contract_xp": 0,
+		"time_xp": 0,
+		"difficulty_mult": 1.0,
+		"ftue_xp": 0,
+		"major_loot": { "count": 0, "xp": 0 },
+		"minor_loot": { "count": 0, "xp": 0 },
+		"matchmaking_bonus": 0,
+		"coop_bonus": 0,
+		"no_contract": true,
+		"xp_before": xp_now,
+		"xp_after": xp_now,
+		"level_before": level_for_xp(xp_now),
+		"level_after": level_for_xp(xp_now),
+	}
 	if not bool(_no_xp_warned.get(reason, false)):
 		_no_xp_warned[reason] = true
 		var no_xp_msg: String = "[save_system] record_contract_complete: no XP awarded (%s)" % reason
@@ -1619,7 +1694,12 @@ func unlock_adoption_report() -> Dictionary:
 ## the authored keys: 1-4 = 500, 5-9 = 1000, 10-24 = 2500).
 func xp_threshold_for_level(level: int) -> int:
 	var lvl: int = maxi(1, level)
-	var value: float = GameData.eval_curve(XP_CURVE_TABLE, XP_CURVE_ROW, float(lvl), float(XP_PER_LEVEL_FALLBACK))
+	var value: float = GameData.eval_curve(
+		XP_CURVE_TABLE,
+		XP_CURVE_ROW,
+		float(lvl),
+		float(XP_PER_LEVEL_FALLBACK),
+	)
 	if value <= 0.0:
 		return XP_PER_LEVEL_FALLBACK
 	return int(roundf(value))
@@ -1692,6 +1772,21 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	_note_carried_overflow(payout)
 	var p: Dictionary = _normalise_payout(payout)
 	var match_id: String = str(p.get("match_id", ""))
+	# 07F-34: a blank match_id can never dedupe against the ledger, so
+	# banking it would pay in full on every call. Reject loudly (counted).
+	if match_id == "":
+		_blank_match_id_rejects += 1
+		push_warning("[save_system] bank_payout rejected blank match_id (money_taken=%d)" % int(p.get("money_taken", 0)))
+		return _bank_result(
+			false,
+			"blank_match_id",
+			match_id,
+			int(p.get("money_taken", 0)),
+			0,
+			true,
+			OK,
+			OK,
+		)
 	# F-ALPHA-01: consult the applied ledger BEFORE staging anything. Every
 	# applied id is rejected here, not just the most recent one. The ledger
 	# self-heals from the trusted last_match record when it is missing or
@@ -1699,16 +1794,27 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	var ledger: Array = _normalise_applied_ledger(data.get("applied_matches"), _applied_anchor_id())
 	data["applied_matches"] = ledger
 	if match_id != "" and ledger.has(match_id):
-		return _bank_result(false, "duplicate", match_id, int(p.get("money_taken", 0)), 0, true, OK, OK)
-	var bank: int = 0
-	if not bool(p.get("free_play", false)):
-		bank = maxi(int(p.get("money_taken", 0)), 0)
-	else:
-		# #99 (#96): a free-play bank is a recorded zero, never a currency
-		# farm — and never silent. The record (applied=true, banked=0,
-		# free_play=true) is the queryable signal; this line is the log one.
-		print("TAT-2 payout: free-play run '%s' banks 0 (record only, money_taken=%d)" % [
-			match_id, int(p.get("money_taken", 0))])
+		return _bank_result(
+			false,
+			"duplicate",
+			match_id,
+			int(p.get("money_taken", 0)),
+			0,
+			true,
+			OK,
+			OK,
+		)
+	# Sprint Wave-3 W2 (audit 07 P0, KF104): free play BANKS the haul.
+	# KF104 (Contract Inactive, +£1,000 reward): Total Haul £4,635 =
+	# Cash-in-Hand £2,845 + Stashed £790 + Reward £1,000; Total Assets
+	# 26,275 - 5,000 + 4,635 = 25,910 -- assets rise by the FULL haul.
+	# The old deliberate-zero ("never a currency farm") contradicted the
+	# authored evidence and is deleted. match_id dedupe above still
+	# prevents double-banking the same run.
+	var bank: int = maxi(int(p.get("money_taken", 0)), 0)
+	if bool(p.get("free_play", false)):
+		print("TAT-2 payout: free-play run '%s' banks haul %d (KF104 Contract Inactive evidence)" % [
+			match_id, bank])
 	# Write #1: stage the record (applied:false, banked:0). A crash between this
 	# write and the next one leaves a pending_payout the next load settles.
 	# The internal step skips the overflow note (bank already noted the raw
@@ -1724,11 +1830,29 @@ func bank_payout(payout: Dictionary) -> Dictionary:
 	# Write #2: the applied profile. If it fails, the staged record is still on
 	# disk and settles on the next load; the profile is already updated here.
 	var write_err: Error = write_save()
-	return _bank_result(true, "banked", match_id, int(p.get("money_taken", 0)), bank, write_err == OK, write_err, outbox_err)
+	return _bank_result(
+		true,
+		"banked",
+		match_id,
+		int(p.get("money_taken", 0)),
+		bank,
+		write_err == OK,
+		write_err,
+		outbox_err,
+	)
 
 
 ## Shared report shape so every bank_payout outcome carries the same keys.
-func _bank_result(applied: bool, reason: String, match_id: String, money_taken: int, banked: int, persisted: bool, write_err: int, outbox_err: int) -> Dictionary:
+func _bank_result(
+	applied: bool,
+	reason: String,
+	match_id: String,
+	money_taken: int,
+	banked: int,
+	persisted: bool,
+	write_err: int,
+	outbox_err: int,
+) -> Dictionary:
 	return {
 		"applied": applied,
 		"reason": reason,
@@ -1763,8 +1887,30 @@ func stage_pending_payout(payout: Dictionary, skip_overflow_note: bool = false) 
 
 func settle_pending_payout() -> Dictionary:
 	var pending: Dictionary = _normalise_payout(data.get("pending_payout"))
-	if str(pending.get("match_id", "")) == "" or int(pending.get("money_taken", 0)) <= 0:
-		return {"applied": false, "reason": "none", "banked": 0, "match_id": ""}
+	var pending_id0: String = str(pending.get("match_id", ""))
+	if pending_id0 == "":
+		# 07F-36: distinguish the untouched default record (none no-op) from
+		# a staged blank-id poison record (clear + reject, never retry).
+		var staged_blank: bool = int(pending.get("money_taken", 0)) > 0 \
+			or str(pending.get("mission_id", "")) != ""
+		if not staged_blank:
+			return { "applied": false, "reason": "none", "banked": 0, "match_id": "" }
+		_blank_match_id_rejects += 1
+		data["pending_payout"] = _default_payout_record()
+		var bc_err: Error = write_save()
+		return _bank_result(
+			false,
+			"blank_match_id",
+			"",
+			int(pending.get("money_taken", 0)),
+			0,
+			bc_err == OK,
+			bc_err,
+			OK,
+		)
+	# 07F-36: a legitimately staged zero-value payout (valid id, money_taken
+	# == 0) settles through the normal apply-and-clear path below instead
+	# of being returned as "none" and retried forever.
 	# F-ALPHA-01: a pending record whose id is already ledgered was banked
 	# (the ledger only holds applied ids) — e.g. a hand-crafted pending or a
 	# torn write. Clear it so every load does not retry it, and report
@@ -1774,7 +1920,16 @@ func settle_pending_payout() -> Dictionary:
 	if ledger.has(pending_id):
 		data["pending_payout"] = _default_payout_record()
 		var clear_err: Error = write_save()
-		return _bank_result(false, "duplicate", pending_id, int(pending.get("money_taken", 0)), 0, clear_err == OK, clear_err, OK)
+		return _bank_result(
+			false,
+			"duplicate",
+			pending_id,
+			int(pending.get("money_taken", 0)),
+			0,
+			clear_err == OK,
+			clear_err,
+			OK,
+		)
 	return bank_payout(pending)
 
 
@@ -1894,10 +2049,11 @@ func get_level_progress() -> Dictionary:
 	var needed: int = xp_threshold_for_level(level)
 	var spent: int = xp_total_for_level(level)
 	var in_level: int = clampi(xp - spent, 0, maxi(0, needed - 1))
-	return {"level": level, "xp_in_level": in_level, "xp_needed": needed}
+	return { "level": level, "xp_in_level": in_level, "xp_needed": needed }
 
 
 # --- Personal quest record (Spider personal chain) -------------------------
+
 
 ## Active thief resolution for the default-argument API: GameState is the live
 ## source during a run, with "spider" as the schema default outside a run.

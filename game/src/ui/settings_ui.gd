@@ -70,10 +70,6 @@ var _music_slider: HSlider
 var _music_val: Label
 var _sfx_slider: HSlider
 var _sfx_val: Label
-var _amb_slider: HSlider
-var _amb_val: Label
-var _ui_vol_slider: HSlider
-var _ui_vol_val: Label
 var _dlg_slider: HSlider
 var _dlg_val: Label
 var _fullscreen_check: CheckBox
@@ -102,6 +98,9 @@ var _fov_touched: bool = false
 ## Last applied Quality Preset; a fresh preset pick resets render_scale to the
 ## preset's authored 1.0 (only on change, never on unrelated applies).
 var _last_preset_applied: String = ""
+## Settings exactly as the modal opened; Revert restores this snapshot
+## instead of factory-resetting (audit 02 row 26).
+var _open_snapshot: Dictionary = {}
 
 
 func _ready() -> void:
@@ -118,6 +117,8 @@ func _ready() -> void:
 	_build_ui()
 	_load_from_save()
 	_apply_live(false)
+	# Fallback snapshot; open_settings() re-takes it on every open.
+	_open_snapshot = _settings().duplicate(true)
 	switch_tab(0)
 
 
@@ -202,6 +203,8 @@ func _label(key: String, fallback: String) -> String:
 
 
 func open_settings() -> void:
+	# Snapshot exactly as opened; Revert restores this (audit 02 row 26).
+	_open_snapshot = _settings().duplicate(true)
 	visible = true
 	_prev_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -283,10 +286,6 @@ func _ensure_settings() -> void:
 		s["music_volume"] = 0.8
 	if not s.has("sfx_volume"):
 		s["sfx_volume"] = 0.8
-	if not s.has("ambience_volume"):
-		s["ambience_volume"] = 0.8
-	if not s.has("ui_volume"):
-		s["ui_volume"] = 0.8
 	if not s.has("dialogue_volume"):
 		s["dialogue_volume"] = 0.8
 	if not s.has("fullscreen"):
@@ -326,8 +325,6 @@ func reset_defaults() -> void:
 	s["master_volume"] = 0.8
 	s["music_volume"] = 0.8
 	s["sfx_volume"] = 0.8
-	s["ambience_volume"] = 0.8
-	s["ui_volume"] = 0.8
 	s["dialogue_volume"] = 0.8
 	s["fullscreen"] = false
 	s["window_mode"] = "windowed_fullscreen"  # H3-8: save-system factory default
@@ -342,6 +339,34 @@ func reset_defaults() -> void:
 	var ctx: Node = _input_context()
 	if ctx != null and ctx.has_method("reset_bindings"):
 		ctx.call("reset_bindings")
+	_load_from_save()
+	_apply_live(true)
+
+
+## Audit 02 row 26: "Revert Changes" restores the settings exactly as the
+## modal opened (snapshotted in open_settings), never a factory reset.
+func _revert_changes() -> void:
+	var s: Dictionary = _settings()
+	if _open_snapshot.is_empty():
+		return
+	for key_v: Variant in s.keys():
+		if not _open_snapshot.has(key_v):
+			s.erase(key_v)
+	for key_v: Variant in _open_snapshot.keys():
+		s[key_v] = (_open_snapshot[key_v] as Variant).duplicate(true) if _open_snapshot[key_v] is Dictionary or _open_snapshot[key_v] is Array else _open_snapshot[key_v]
+	# Rebinds changed this session live in the InputContext, not only in
+	# the settings dict; restore the overrides as opened, derived from
+	# the snapshot — _current_overrides() would return the live (rebound)
+	# InputContext state and revert nothing.
+	var ctx: Node = _input_context()
+	if ctx != null and ctx.has_method("set_overrides"):
+		ctx.call("set_overrides", InputRebinder.overrides_from_settings(_open_snapshot), false)
+	# _cycle_quality() changed the effective MobileProfile tier live; the
+	# dict restore above does not refresh its tier cache or runtime scaling.
+	if MobileProfile.is_mobile():
+		MobileProfile.set_tier(MobileProfile.tier_from_key(str(s.get("mobile_quality", "balanced"))), SaveSystem)
+		MobileProfile.apply_runtime(get_tree())
+	_fov_touched = false
 	_load_from_save()
 	_apply_live(true)
 
@@ -370,18 +395,6 @@ func _load_from_save() -> void:
 		_music_slider.value = clampf(float(s.get("music_volume", 0.8)), VOL_MIN, VOL_MAX)
 	if _sfx_slider != null:
 		_sfx_slider.value = clampf(float(s.get("sfx_volume", 0.8)), VOL_MIN, VOL_MAX)
-	if _amb_slider != null:
-		_amb_slider.value = clampf(
-			float(s.get("ambience_volume", s.get("sfx_volume", 0.8))),
-			VOL_MIN,
-			VOL_MAX,
-		)
-	if _ui_vol_slider != null:
-		_ui_vol_slider.value = clampf(
-			float(s.get("ui_volume", s.get("sfx_volume", 0.8))),
-			VOL_MIN,
-			VOL_MAX,
-		)
 	if _dlg_slider != null:
 		_dlg_slider.value = clampf(float(s.get("dialogue_volume", 0.8)), VOL_MIN, VOL_MAX)
 	if _fullscreen_check != null:
@@ -458,10 +471,6 @@ func _apply_live(persist: bool) -> void:
 		s["music_volume"] = float(_music_slider.value)
 	if _sfx_slider != null:
 		s["sfx_volume"] = float(_sfx_slider.value)
-	if _amb_slider != null:
-		s["ambience_volume"] = float(_amb_slider.value)
-	if _ui_vol_slider != null:
-		s["ui_volume"] = float(_ui_vol_slider.value)
 	if _dlg_slider != null:
 		s["dialogue_volume"] = float(_dlg_slider.value)
 	if _touch_slider != null:
@@ -504,10 +513,6 @@ func _refresh_value_labels() -> void:
 		_music_val.text = "%d%%" % int(round(float(_music_slider.value) * 100.0))
 	if _sfx_val != null and _sfx_slider != null:
 		_sfx_val.text = "%d%%" % int(round(float(_sfx_slider.value) * 100.0))
-	if _amb_val != null and _amb_slider != null:
-		_amb_val.text = "%d%%" % int(round(float(_amb_slider.value) * 100.0))
-	if _ui_vol_val != null and _ui_vol_slider != null:
-		_ui_vol_val.text = "%d%%" % int(round(float(_ui_vol_slider.value) * 100.0))
 	if _dlg_val != null and _dlg_slider != null:
 		_dlg_val.text = "%d%%" % int(round(float(_dlg_slider.value) * 100.0))
 	if _scale_val != null and _scale_slider != null:
@@ -534,10 +539,12 @@ func _build_ui() -> void:
 	# KBM, [LB]/[RB] on pad; [ESC]/[B] back). The subtitle is owned here (not
 	# in make_modal) so a device swap can re-render it without touching the
 	# shared theme helper.
+	# No authored Settings title widget exists (BPUI_SettingsMenu is
+	# TabList/TabSwitcher only, KF026/KF027), so no modal title is built.
 	var modal: Dictionary = ThemeScript.make_modal(
 		self,
 		Vector2(680, 0),
-		UIStringsScript.st_upper("ST_Settings", "Settings.Header", "Settings"),
+		"",
 		"",
 	)
 	_modal_panel = modal["panel"] as PanelContainer
@@ -545,7 +552,8 @@ func _build_ui() -> void:
 		var teal_panel: StyleBoxFlat = ThemeScript.panel_style(2, 8, ThemeScript.TEAL_PANEL_BG)
 		teal_panel.border_color = ThemeScript.TEAL_BORDER
 		_modal_panel.add_theme_stylebox_override("panel", teal_panel)
-	var title_lbl: Label = modal["title"] as Label
+	# make_modal omits the title for "" (null entry); guard the recolor.
+	var title_lbl: Label = modal.get("title") as Label
 	if title_lbl != null:
 		title_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_ACCENT)
 	var vbox: VBoxContainer = modal["vbox"] as VBoxContainer
@@ -554,7 +562,6 @@ func _build_ui() -> void:
 	_tab_hint_lbl.add_theme_font_size_override("font_size", 13)
 	_tab_hint_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
 	vbox.add_child(_tab_hint_lbl)
-	vbox.move_child(_tab_hint_lbl, 1)
 	_refresh_tab_hint()
 
 	var tab_labels: Array[String] = [
@@ -644,8 +651,6 @@ func _build_ui() -> void:
 	vol_vb.add_child(_make_slider_row("master_volume", _label("Settings.Volume.MasterVolume", "Master Volume"), VOL_MIN, VOL_MAX, VOL_STEP))
 	vol_vb.add_child(_make_slider_row("music_volume", _label("Settings.Volume.MusicVolume", "Music Volume"), VOL_MIN, VOL_MAX, VOL_STEP))
 	vol_vb.add_child(_make_slider_row("sfx_volume", _label("Settings.Volume.SFXVolume", "SFX Volume"), VOL_MIN, VOL_MAX, VOL_STEP))
-	vol_vb.add_child(_make_slider_row("ambience_volume", _label("Settings.Volume.AmbienceVolume", "Ambience Volume"), VOL_MIN, VOL_MAX, VOL_STEP))
-	vol_vb.add_child(_make_slider_row("ui_volume", _label("Settings.Volume.UIVolume", "UI Volume"), VOL_MIN, VOL_MAX, VOL_STEP))
 	vol_vb.add_child(_make_slider_row("dialogue_volume", _label("Settings.Volume.DialogueVolume", "Dialogue Volume"), VOL_MIN, VOL_MAX, VOL_STEP))
 
 	# CONTROLS tab: authored 4 categories / 15 rebind cells (17 shipped rows,
@@ -687,10 +692,13 @@ func _build_ui() -> void:
 	btn_row.alignment = BoxContainer.ALIGNMENT_END
 	vbox.add_child(btn_row)
 	var reset_btn: Button = Button.new()
-	reset_btn.text = _label("Settings.Changes.Revert", "RESET DEFAULTS").to_upper()
+	# Audit 02 row 26: this button restores the settings as opened (authored
+	# "Revert Changes"), not a factory reset; reset_defaults() stays callable
+	# but is no longer wired to it.
+	reset_btn.text = _label("Settings.Changes.Revert", "Revert Changes").to_upper()
 	reset_btn.custom_minimum_size = Vector2(190, 42)
 	ThemeScript.style_button(reset_btn, false)
-	reset_btn.pressed.connect(reset_defaults)
+	reset_btn.pressed.connect(_revert_changes)
 	btn_row.add_child(reset_btn)
 	var back_row: HBoxContainer = HBoxContainer.new()
 	back_row.add_theme_constant_override("separation", 6)
@@ -1315,12 +1323,6 @@ func _make_slider_row(
 		"sfx_volume":
 			_sfx_slider = slider
 			_sfx_val = val
-		"ambience_volume":
-			_amb_slider = slider
-			_amb_val = val
-		"ui_volume":
-			_ui_vol_slider = slider
-			_ui_vol_val = val
 		"dialogue_volume":
 			_dlg_slider = slider
 			_dlg_val = val

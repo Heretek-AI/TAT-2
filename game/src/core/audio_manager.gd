@@ -14,8 +14,11 @@ extends Node
 ## res://data/generated/audio_events.json (parsed at runtime; pins below name
 ## an AkAudioEvent + media DebugName and resolve through that join, never to
 ## invented paths). Anything unresolvable is skipped, never synthesized here:
-## the only synthesized audio is the pre-existing ue/audio/*.wav fallback set
-## for the original nine gameplay tags.
+## Sprint Wave-3 W1 (audit 01) deleted the nine synthesized fallback WAVs
+## (tools/extract_audio.py synth()); all nine gameplay tags now resolve to
+## verified bank clips or silence. _sfx seats the tag keys empty and
+## _load_real_clips() fills them; _resolve_tag() therefore cannot return a
+## tag whose seat is empty (see _has_real_or_seated).
 ##
 ## AU coverage against docs/reference/clip_1795033698901 KEYFRAME_INDEX §4:
 ## - AU1 beds: authored placed ambience (90 emitters, 136 room beds in the
@@ -49,15 +52,10 @@ extends Node
 ## geometry is not in the extraction.
 
 
-const FOOTSTEP_SFX: AudioStream = preload("res://assets/ue/audio/footstep.wav")
-const BLACKJACK_SFX: AudioStream = preload("res://assets/ue/audio/blackjack.wav")
-const LOCKPICK_SFX: AudioStream = preload("res://assets/ue/audio/lockpick.wav")
-const GRAPPLE_SFX: AudioStream = preload("res://assets/ue/audio/grapple.wav")
-const SMOKE_SFX: AudioStream = preload("res://assets/ue/audio/smoke.wav")
-const FAIRY_SFX: AudioStream = preload("res://assets/ue/audio/fairy.wav")
-const ALERT_SFX: AudioStream = preload("res://assets/ue/audio/alert.wav")
-const LOOT_SFX: AudioStream = preload("res://assets/ue/audio/loot.wav")
-const DOOR_SFX: AudioStream = preload("res://assets/ue/audio/door.wav")
+# Sprint Wave-3 W1 (audit 01): the nine synthesized fallback WAVs are gone.
+# These seats are intentionally empty until _load_real_clips() resolves the
+# verified bank clip through audio_events.json; an unresolved tag plays
+# silence (the _sfx seat check in _play_at guards null), never a tone.
 
 const MAX_VOICES: int = 16
 const MAX_DISTANCE_M: float = 60.0
@@ -71,16 +69,14 @@ const CUE_DEDUPE_MS: int = 120
 ## shared Ogg so one-shot players of the same clip keep their finished signal.
 const LOOP_CUES: Array[String] = ["alarm_loop", "smoke_cloud", "lightbeam_hum", "turret_alive_loop"]
 ## Honest event->clip map produced by tools/convert_wwise.py. When the audit
-## recovers no confirmed mapping, every tag keeps its synthesized fallback
-## and has_real_clip() returns false.
+## recovers no confirmed mapping the tag seat stays empty (silence) and
+## has_real_clip() returns false. Sprint Wave-3 W1 removed the synth tones.
 const AUDIO_EVENTS_PATH: String = "res://data/generated/audio_events.json"
-
 const BUS_MUSIC: String = "Music"
 const BUS_SFX: String = "SFX"
 const BUS_AMBIENCE: String = "Ambience"
 const BUS_UI: String = "UI"
 const BUS_DIALOGUE: String = "Dialogue"
-
 # AU1 bed levels. `BED_CLIP_RMS_DB` is the whole-loop RMS of the resolved
 # decoded Ogg measured with ffmpeg astats (48 kHz stereo) on 2026-11-19; the
 # player trim is `BED_TARGET_DBFS - BED_CLIP_RMS_DB`, so the Ambience bus
@@ -228,10 +224,12 @@ const EMITTER_CAP: int = 24
 const OCCLUSION_MIN_HIT_M: float = 0.4
 const OCCLUSION_WALL_DB_FALLBACK: float = -12.0
 const OCCLUSION_MIN_CUTOFF_HZ: float = 400.0
-
 # (event, media DebugName) pins. Clips resolve through the events join only.
 const EXTRA_PINS := {
-	"bottle": ["Play_Glass_Window_Large_Smash_Shards_Break", "Glass_Window_Large_Shards_Tail_Seq_01.wav"],
+	"bottle": [
+		"Play_Glass_Window_Large_Smash_Shards_Break",
+		"Glass_Window_Large_Shards_Tail_Seq_01.wav",
+	],
 	"car_horn": ["Play_Obj_Vehicle_Car_Horn_OneOff", "Obj_Car_Vehicle_Horn_Honk_Single_Seq_01.wav"],
 	"ward_activate": ["Play_Obj_WardZone_Activate", "Obj_WardZone_Activate_01.wav"],
 	"ward_hit": ["Play_Obj_WardZone_Blocker_OnHit", "Obj_WardZone_Blocker_OnHit_01.wav"],
@@ -247,7 +245,10 @@ const EXTRA_PINS := {
 	"ui_tab": ["Play_UI_Radial_Tab", "UI_Radial_Tab_TP_01.wav"],
 	"ui_error": ["Play_UI_Invalid", "UI_Invalid_V1_01.wav"],
 	"ui_purchase": ["Play_UI_Upgrade_Button_Press", "UI_Purchase_Upgrade.wav"],
-	"wardrobe_open": ["Play_UI_Open_ChangeLoadout_CabinetWood_Open__01", "UI_ChangeEquipment_Cabinet_Open_01.wav"],
+	"wardrobe_open": [
+		"Play_UI_Open_ChangeLoadout_CabinetWood_Open__01",
+		"UI_ChangeEquipment_Cabinet_Open_01.wav",
+	],
 }
 # AU5 contextual one-shots that are not NoiseBus mirrors (cast/attach/crank/
 # impact families). Resolved through the events join exactly like EXTRA_PINS.
@@ -284,6 +285,11 @@ const CUE_PINS: Dictionary = {
 		"Obj_Turret_Mechanical_Alert_01.wav"],
 	"turret_beeps": ["Play_Obj_SecurityTurret_Suspicious_Beeps",
 		"Obj_SecurityCamera_Suspicious_Beeps_01.wav"],
+	# Audit 03-12 (BP_CandelabraTableA CDO OnSound/OffSound, spelled
+	# "Candleabra" in the authored events): 3 media each, all resolve in
+	# audio_events.json; the empty media sub plays the first resolvable clip.
+	"candelabra_on": ["Play_Prop_Interact_Candleabra_On", ""],
+	"candelabra_off": ["Play_Prop_Interact_Candleabra_Off", ""],
 }
 const COUNTDOWN_PIN := ["Play_UI_MainMenu_Countdown", "UI_MainMenu_Countdown_TP_01.wav"]
 const BED_PINS := {
@@ -312,10 +318,22 @@ const GRAMOPHONE_PIN := [
 	"Mus_Source_Phonograph_FX_BebopJazzNoSax_01.wav",
 ]
 const VO_PINS := {
-	"guard_alert": ["Play_VO_Enforcer1_169_ThiefSeen_VisionStim_Heavy_01", "VO_Enforcer1_169_NoiseHeard_HighSeverityNoiseSearching_18.wav"],
-	"guard_suspicious": ["Play_VO_Enforcer1_135_NoiseHeard_LowSeverityNoise_01", "VO_Enforcer1_135_NoiseHeard_LowSeverityNoise_01.wav"],
-	"guard_search": ["Play_VO_Enforcer1_10_ThiefObserved_LostTargetToPatrol_02", "VO_Enforcer1_10_ThiefObserved_LostTargetToPatrol_02.wav"],
-	"fairy_intro": ["Play_tristan_fairy_ftue_intro_01", "VO_FairyTristan_597_Tutorial_Intro_01.wav"],
+	"guard_alert": [
+		"Play_VO_Enforcer1_169_ThiefSeen_VisionStim_Heavy_01",
+		"VO_Enforcer1_169_NoiseHeard_HighSeverityNoiseSearching_18.wav",
+	],
+	"guard_suspicious": [
+		"Play_VO_Enforcer1_135_NoiseHeard_LowSeverityNoise_01",
+		"VO_Enforcer1_135_NoiseHeard_LowSeverityNoise_01.wav",
+	],
+	"guard_search": [
+		"Play_VO_Enforcer1_10_ThiefObserved_LostTargetToPatrol_02",
+		"VO_Enforcer1_10_ThiefObserved_LostTargetToPatrol_02.wav",
+	],
+	"fairy_intro": [
+		"Play_tristan_fairy_ftue_intro_01",
+		"VO_FairyTristan_597_Tutorial_Intro_01.wav",
+	],
 }
 ## T03 authored music events by kind. Literal authored names (extracted event
 ## assets), used when the generated control plane is absent; audio_wwise.json
@@ -345,7 +363,6 @@ const MUSIC_TRIM_DB: float = -10.0
 ## W11-B: fade used when the event is not bound to an authored
 ## MusicSwitchContainer (no authored transition to read).
 const MUSIC_FADE_FALLBACK_S: float = 0.6
-
 ## Gait event per movement gait; surfaces match substrings of media DebugNames.
 ## T03 (RE-M-09): every authored media family present in the player FS events is
 ## reached now. The previous seven keys missed Tile/Marble, the whole
@@ -378,7 +395,7 @@ var _active_voices: int = 0
 ## warnings fire (5 s throttle) so drops are visible, never silent.
 var _voice_players: Array[Node] = []
 var _voice_steals: int = 0
-var _last_steal_warn_msec: int = -100000
+var _last_steal_warn_msec: int = -100_000
 var _event_clips: Dictionary = {}
 var _foot_pools: Dictionary = {}
 ## W11-C: authored FS_Layers recordings per `gait|surface|layer`, and their
@@ -401,7 +418,27 @@ var _cue_last_msec: Dictionary = {}
 ## never stopped by the previous handle's timer.
 var _loop_players: Dictionary = {}
 var _loop_generation: int = 0
-var _gramophone_player: AudioStreamPlayer = null
+# Sprint Wave-3 W2 (audit 03 P2): the gramophone player is a 3D positional
+# AudioStreamPlayer3D at the authored phonograph horn (BP_Phonograph
+# AkComponent on PhonographSpeaker), not a 2D non-positional player.
+var _gramophone_player: AudioStreamPlayer3D = null
+## Authored 30.0 s auto-off countdown (0 = disarmed). Ticked in _process.
+var _gramophone_auto_off_s: float = 0.0
+## BP_Phonograph AiStim (ReportAiNoise graph-pinned in _fresh_final_evidence12
+## Task 2): the StimSource anchor emits
+## ReportNoiseEvent(self, AI.Stim.Hearing.Device.Phonograph, location, self,
+## false) every AiStimPeriod = 2.0 s (CDO) while playing. The DT_ReactionEvents
+## Phonograph magnitude row is 0.0/0 (fresh-06) and there is no Loudness field
+## on FTATHearingEventStimSettings, so the metres value below is a
+## PORT_DECISION magnitude (10.0 m, the combat_hit/guard_alert emit scale),
+## never cited as authored. Tag "gramophone" maps to no authored hearing row
+## yet, so guards take the legacy-loudness path.
+const GRAMOPHONE_AISTIM_PERIOD_S: float = 2.0
+const GRAMOPHONE_AISTIM_TAG: String = "gramophone"
+## PORT_DECISION: DT Phonograph row magnitude is 0.0/0 (see above).
+const GRAMOPHONE_AISTIM_LOUDNESS_M: float = 10.0
+## Countdown to the next AiStim emission (0 = disarmed). Ticked in _process.
+var _gramophone_aistim_s: float = 0.0
 ## U3: scene-safe countdown. The old fire-and-forget loop held
 ## _countdown_running = true across scene changes forever (blocking every
 ## later start_countdown) and ticked into dead scenes. Now the loop captures
@@ -424,7 +461,6 @@ var _bed_loop_cache: Dictionary = {}
 var _bus_linear: Dictionary = {}
 var _pause_duck_db: float = 0.0
 var _pause_was_active: bool = false
-
 ## T03 authored-control-plane state.
 ## `_wwise` is the AudioWwise helper (res://src/core/audio_wwise.gd) or null.
 var _wwise: RefCounted = null
@@ -451,7 +487,7 @@ var _music_base_db: float = 0.0
 var _music_fading: bool = false
 ## Last detection level pushed to the control plane (-1 = never pushed).
 var _detection_level: float = -1.0
-var _last_detection_msec: int = -100000
+var _last_detection_msec: int = -100_000
 ## game/data/expansion/audio_mix.json — TAT-2 mix keys (see that file).
 var _mix_cfg: Dictionary = {}
 var _bus_gain_db: Dictionary = {}
@@ -472,14 +508,16 @@ var _loading_silence: bool = false
 ## (not by an explicit begin_loading_silence call), so the sync owns the
 ## release and an explicit begin is never auto-ended under a test.
 var _loading_auto: bool = false
+
 ## Throttle for the loading-overlay visibility poll (same cadence as detection).
 const LOADING_SYNC_MS: int = 250
-var _last_loading_sync_msec: int = -100000
-var _last_scene_state_msec: int = -100000
+
+var _last_loading_sync_msec: int = -100_000
+var _last_scene_state_msec: int = -100_000
+
 ## Functional VO descriptor for the UI (no authored dialogue text exists in
 ## the extraction, so this is never presented as transcribed speech).
 signal subtitle_shown(text: String)
-
 
 
 func _ready() -> void:
@@ -492,15 +530,11 @@ func _ready() -> void:
 	_load_control()
 	_load_vo_director()
 	_ensure_buses()
-	_sfx["footstep"] = FOOTSTEP_SFX
-	_sfx["blackjack"] = BLACKJACK_SFX
-	_sfx["lockpick"] = LOCKPICK_SFX
-	_sfx["grapple"] = GRAPPLE_SFX
-	_sfx["smoke"] = SMOKE_SFX
-	_sfx["fairy"] = FAIRY_SFX
-	_sfx["alert"] = ALERT_SFX
-	_sfx["loot"] = LOOT_SFX
-	_sfx["door"] = DOOR_SFX
+	# Seat the nine gameplay tags empty; _load_real_clips() fills verified
+	# bank clips. _resolve_tag() checks membership, so the seats must exist
+	# before _load_events()/_load_real_clips() run.
+	for _tag: String in ["footstep", "blackjack", "lockpick", "grapple", "smoke", "fairy", "alert", "loot", "door"]:
+		_sfx[_tag] = null
 	_load_events()
 	_load_real_clips()
 	_load_extra_pins()
@@ -682,6 +716,7 @@ func has_authored_audio() -> bool:
 ## W11-A authored VO director.
 ## ---------------------------------------------------------------------------
 
+
 ## Instantiates the VO director and feeds it the authored index. Dynamic for the
 ## same reason as the other helpers: a fresh clone has no audio_wwise.json, so
 ## the director stays unloaded and every cue resolves to "no authored line".
@@ -768,7 +803,12 @@ func play_vo_line(event_name: String, pos: Variant = null) -> bool:
 
 ## Resolves a guard alertness transition to an authored line and plays it.
 ## [param speaker] is the authored speaker (`Enforcer1` / `Hauntstable1`).
-func play_vo_transition(previous: String, next: String, speaker: String = "Enforcer1", pos: Variant = null) -> bool:
+func play_vo_transition(
+	previous: String,
+	next: String,
+	speaker: String = "Enforcer1",
+	pos: Variant = null,
+) -> bool:
 	_vo_last_transition = {
 		"previous": previous,
 		"next": next,
@@ -907,6 +947,7 @@ func _on_disguise_changed(integrity: float, active: bool) -> void:
 ## the legacy mix stay exactly as they were.
 ## ---------------------------------------------------------------------------
 
+
 ## Instantiates the control-plane helper. Dynamic for the same reason as
 ## `_load_wwise`: the JSON is derived content a fresh clone does not have.
 func _load_control() -> void:
@@ -976,7 +1017,7 @@ func set_rtpc(name: Variant, value: float) -> bool:
 ## Switch/state/RTPC snapshot for QA (`mix_state().control`).
 func control_state() -> Dictionary:
 	var out: Variant = _c_call("state", [])
-	return (out as Dictionary) if out is Dictionary else {"loaded": false, "degraded_reason": "missing_helper"}
+	return (out as Dictionary) if out is Dictionary else { "loaded": false, "degraded_reason": "missing_helper" }
 
 
 ## B3a: pushes the authored detection RTPC. [param level] is the normalized
@@ -993,7 +1034,10 @@ func set_detection_level(level: float) -> bool:
 	_detection_level = v
 	# Never write `x or default` for a number: GDScript's `or` yields a bool, so
 	# a non-zero authored value would become 1.0 (the `_ww_string` trap).
-	var node_v: Variant = _c_call("curve_node_for_type", [CONTROL_DETECTION_RTPC, "volume_db", CONTROL_MUSIC_NODE_TYPE])
+	var node_v: Variant = _c_call(
+		"curve_node_for_type",
+		[CONTROL_DETECTION_RTPC, "volume_db", CONTROL_MUSIC_NODE_TYPE],
+	)
 	var node: String = str(node_v) if node_v != null else ""
 	var gain_v: Variant = _c_call("gain_db", [CONTROL_DETECTION_RTPC, node])
 	_rtpc_music_gain_db = float(gain_v) if gain_v != null else 0.0
@@ -1036,7 +1080,6 @@ func _sync_detection() -> void:
 	if is_equal_approx(worst, _detection_level):
 		return
 	set_detection_level(worst)
-
 
 
 func _set_bus_vol(bus_name: String, vol: float) -> void:
@@ -1092,11 +1135,37 @@ func _process(_delta: float) -> void:
 	_sync_vo_sources()
 	_sync_loading_silence()
 	_flush_deferred_vo()
+	# Sprint Wave-3 W2 (audit 03 P2): authored gramophone auto-off
+	# (BP_Phonograph TimeToWaitUntilAutomaticallyTurnedOff = 30.0 s).
+	if _gramophone_auto_off_s > 0.0:
+		_gramophone_auto_off_s -= _delta
+		if _gramophone_auto_off_s <= 0.0:
+			stop_gramophone()
+	# BP_Phonograph AiStim: ReportAiNoise every AiStimPeriod = 2.0 s from the
+	# StimSource anchor while the record plays (graph-pinned; tag/period
+	# authored, magnitude PORT_DECISION -- see GRAMOPHONE_AISTIM_LOUDNESS_M).
+	if _gramophone_aistim_s > 0.0:
+		_gramophone_aistim_s -= _delta
+		if _gramophone_aistim_s <= 0.0:
+			if is_gramophone_playing():
+				NoiseBus.emit_noise(
+					_gramophone_anchor(), GRAMOPHONE_AISTIM_LOUDNESS_M, self, GRAMOPHONE_AISTIM_TAG
+				)
+				_gramophone_aistim_s = GRAMOPHONE_AISTIM_PERIOD_S
+			else:
+				_gramophone_aistim_s = 0.0
 
 
 ## Push volumes from SaveSystem settings (also called by SaveSystem so the
 ## audio side never depends on load order).
-func apply_volumes(master_vol: float, music_vol: float, sfx_vol: float, ambience_vol: float, ui_vol: float, dialogue_vol: float) -> void:
+func apply_volumes(
+	master_vol: float,
+	music_vol: float,
+	sfx_vol: float,
+	ambience_vol: float,
+	ui_vol: float,
+	dialogue_vol: float,
+) -> void:
 	_ensure_buses()
 	_set_bus_vol("Master", master_vol)
 	_set_bus_vol(BUS_MUSIC, music_vol)
@@ -1111,6 +1180,7 @@ func apply_volumes(master_vol: float, music_vol: float, sfx_vol: float, ambience
 ## Every function here is additive: with no generated `audio_wwise.json` the
 ## pre-T03 behaviour is unchanged and mix_state() reports why.
 ## ---------------------------------------------------------------------------
+
 
 ## T03: environment = indoor/outdoor from the existing ceiling probe. It drives
 ## the authored reverb send (8.0 s exterior / 0.45 s interior decay, from
@@ -1222,7 +1292,7 @@ func occlusion_gain_db(pos: Vector3) -> float:
 ## Authored low-pass cutoff for an occluded source (Hz).
 func occlusion_cutoff_hz() -> float:
 	var cfg: Dictionary = _occlusion_cfg()
-	var max_hz: float = float(cfg.get("max_cutoff_hz", 20000.0))
+	var max_hz: float = float(cfg.get("max_cutoff_hz", 20_000.0))
 	var min_hz: float = float(cfg.get("min_cutoff_hz", OCCLUSION_MIN_CUTOFF_HZ))
 	var loss: float = clampf(float(cfg.get("authored_loss", 1.0)), 0.001, 1.0)
 	return clampf(max_hz * loss * loss, min_hz, max_hz)
@@ -1376,6 +1446,7 @@ func active_emitters() -> int:
 ## an authored kind, so no map can play un-authored music.
 ## ---------------------------------------------------------------------------
 
+
 ## Authored music event for [param kind]; [] when the build has none. Falls back
 ## to the literal authored names so this works before the JSON is regenerated.
 func music_event_for(kind: String) -> String:
@@ -1525,6 +1596,7 @@ func is_music_playing() -> bool:
 ## no honest caller stay unmapped (see VoDirector.EVENT_CUES).
 ## ---------------------------------------------------------------------------
 
+
 ## Plays one authored VO line. Back-compat alias of [method play_vo_line].
 func play_vo_event(event_name: String, pos: Variant = null) -> bool:
 	return play_vo_line(event_name, pos)
@@ -1609,7 +1681,7 @@ func authored_rtpc_state() -> Dictionary:
 	var out: Dictionary = {}
 	for name: String in AUTHORED_RTPCS:
 		if not has_control_plane():
-			out[name] = {"value": 0.0, "gain_db": 0.0, "pitch_scale": 1.0, "low_pass_hz": 0.0}
+			out[name] = { "value": 0.0, "gain_db": 0.0, "pitch_scale": 1.0, "low_pass_hz": 0.0 }
 			continue
 		var value_v: Variant = _c_call("rtpc_value", [name])
 		var gain_v: Variant = _c_call("gain_db", [name])
@@ -1674,6 +1746,7 @@ func is_loading_silence() -> bool:
 ## while the silence owns the mix and plays it once, when the silence ends; a
 ## cue still queued past DEFERRED_VO_MAX_WAIT_MS is dropped, never stacked.
 const DEFERRED_VO_MAX_WAIT_MS: int = 6000
+
 var _deferred_vo: Array[Dictionary] = []
 
 
@@ -1745,7 +1818,8 @@ func _pull_volumes_from_savesystem() -> void:
 
 
 ## Returns true when [param tag] currently resolves to a real extracted clip
-## instead of the synthesized fallback.
+## (Sprint Wave-3 W1: there is no synthesized fallback any more; an
+## unresolved tag is silence).
 func has_real_clip(tag: String) -> bool:
 	var normalized: String = tag.to_lower().strip_edges()
 	var key: String = _resolve_tag(normalized)
@@ -1812,7 +1886,9 @@ func _resolve_pin(pin: Array) -> String:
 		var dn := str(cd.get("debug_name", "")).to_lower().replace("\\", "/")
 		# The join preserves Wwise source paths (e.g. Objects\WardZone\...)
 		# while pins use bare filenames; accept either full or basename match.
-		if want.is_empty() or dn == want or dn.rsplit("/", true, 1)[-1] == want.rsplit("/", true, 1)[-1]:
+		if (want.is_empty()
+				or dn == want
+				or dn.rsplit("/", true, 1)[-1] == want.rsplit("/", true, 1)[-1]):
 			var clip := str(cd.get("clip", ""))
 			if not clip.is_empty() and ResourceLoader.exists(clip):
 				return clip
@@ -1954,7 +2030,10 @@ func _is_indoor() -> bool:
 	if world == null:
 		return false
 	var from: Vector3 = player.global_position + Vector3.UP * 1.2
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 10.0)
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from,
+		from + Vector3.UP * 10.0,
+	)
 	var excluded: Array[RID] = []
 	if player is CollisionObject3D:
 		var body: CollisionObject3D = player as CollisionObject3D
@@ -2014,7 +2093,12 @@ func _next_foot_clip(pool_key: String) -> String:
 ## through the resolver, which is exact for the wet/glass tokens and cannot
 ## recover Grass/Foliage from the collapsed "earth" token — a caller that knows
 ## the authored surface name should pass `SurfaceResolver.layer_for(name)`.
-func play_footstep(surface: String = "wood", gait: String = "walk", pos: Vector3 = Vector3.ZERO, layer: String = "") -> bool:
+func play_footstep(
+	surface: String = "wood",
+	gait: String = "walk",
+	pos: Vector3 = Vector3.ZERO,
+	layer: String = "",
+) -> bool:
 	var g: String = gait.to_lower().strip_edges()
 	var s: String = _scene_surface(surface)
 	var l: String = layer.strip_edges()
@@ -2365,7 +2449,7 @@ func _fade_out_bed(key: String, player: AudioStreamPlayer, fade_s: float) -> voi
 		player.queue_free()
 		return
 	var tw: Tween = _track_bed_tween(create_tween())
-	_fading_beds[key] = {"player": player, "tween": tw}
+	_fading_beds[key] = { "player": player, "tween": tw }
 	tw.tween_property(player, "volume_db", -60.0, fade_s)
 	tw.tween_callback(func() -> void:
 		_fading_beds.erase(key)
@@ -2497,7 +2581,10 @@ func _sync_loading_silence() -> void:
 	var overlay_visible: bool = false
 	for child: Node in tree.root.get_children():
 		var vis: Variant = child.get("visible")
-		if vis is bool and bool(vis) and child.has_method("set_progress") and child.has_method("finish_loading"):
+		if (vis is bool
+				and bool(vis)
+				and child.has_method("set_progress")
+				and child.has_method("finish_loading")):
 			overlay_visible = true
 			break
 	if overlay_visible:
@@ -2673,12 +2760,26 @@ func start_gramophone() -> bool:
 	var stream: AudioStream = _bed_stream(str(GRAMOPHONE_PIN[0]), str(GRAMOPHONE_PIN[1]))
 	if stream == null:
 		return false
-	_gramophone_player = AudioStreamPlayer.new()
+	# Authored spatialization: AkComponent attached to PhonographSpeaker.
+	# Position at the authored phonograph root (level_loader phonograph
+	# export; the Den hub anchors the Area there). In isolated tests with no
+	# phonograph node the player still exists at the origin (counted, never
+	# an error) so the toggle contract holds headlessly.
+	_gramophone_player = AudioStreamPlayer3D.new()
 	_gramophone_player.stream = stream
 	_gramophone_player.bus = BUS_MUSIC
 	_gramophone_player.volume_db = GRAMOPHONE_TRIM_DB
+	_gramophone_player.position = _gramophone_anchor()
+	_gramophone_player.max_distance = 30.0
+	_gramophone_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	add_child(_gramophone_player)
 	_gramophone_player.play()
+	# Authored auto-off: BP_Phonograph TimeToWaitUntilAutomaticallyTurnedOff
+	# = 30.0 s. The disc spins with the same 30 s window (see
+	# _gramophone_disc_spin in the Den hub); this timer stops playback.
+	_gramophone_auto_off_s = 30.0
+	# Arm the AiStim emission (ReportAiNoise, AiStimPeriod = 2.0 CDO).
+	_gramophone_aistim_s = GRAMOPHONE_AISTIM_PERIOD_S
 	return true
 
 
@@ -2690,10 +2791,30 @@ func stop_gramophone() -> void:
 	_gramophone_player.stream = null
 	_gramophone_player.queue_free()
 	_gramophone_player = null
+	_gramophone_auto_off_s = 0.0
+	_gramophone_aistim_s = 0.0
+
+
+## Authored phonograph anchor: the Den gramophone Area position when the
+## hub has spawned it, else the origin (isolated tests).
+func _gramophone_anchor() -> Vector3:
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return Vector3.ZERO
+	var stack: Array[Node] = [tree.root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n.name == "DenGramophoneArea" and n is Node3D:
+			return (n as Node3D).global_position
+		for c: Node in n.get_children():
+			stack.append(c)
+	return Vector3.ZERO
 
 
 func is_gramophone_playing() -> bool:
-	return is_instance_valid(_gramophone_player)
+	# Sprint Wave-3 W2 (audit 03 P2): the old body returned true for a
+	# stopped-but-valid player node; require actual playback.
+	return is_instance_valid(_gramophone_player) and _gramophone_player.playing
 
 
 ## Gramophone [F] toggle for the Den interactable.
@@ -2801,7 +2922,10 @@ func fire_event(event_name: String, pos: Vector3 = Vector3.ZERO, use_3d: bool = 
 		bus = BUS_UI
 	elif ev.begins_with("Play_Amb_"):
 		bus = BUS_AMBIENCE
-	elif ev.begins_with("Play_VO_") or ev.begins_with("VO_") or ev.find("tristan_fairy") >= 0 or ev.find("FairyTristan") >= 0:
+	elif (ev.begins_with("Play_VO_")
+			or ev.begins_with("VO_")
+			or ev.find("tristan_fairy") >= 0
+			or ev.find("FairyTristan") >= 0):
 		bus = BUS_DIALOGUE
 	elif ev.begins_with("Play_Mus_"):
 		bus = BUS_MUSIC
@@ -2876,6 +3000,10 @@ func _on_noise_emitted(origin: Vector3, loudness_meters: float, _source: Node, t
 	# controller; mirroring the tag here would double every step with the
 	# single fallback clip and defeat the variation requirement.
 	if tag == "footstep":
+		return
+	# The gramophone AiStim is the record itself playing on the Music bus;
+	# mirroring it would double the diegetic bed every AiStimPeriod.
+	if tag == GRAMOPHONE_AISTIM_TAG:
 		return
 	var key: String = _resolve_tag(tag)
 	if key.is_empty():
@@ -2960,7 +3088,12 @@ func _loop_variant(stream: AudioStream) -> AudioStream:
 ## W5D: start (or restart) the single sustained-cue player for cue|position.
 ## [param duration_s] > 0 auto-stops this handle after that many seconds (smoke
 ## cloud lifetime); 0 keeps it until stop_cue / the owner's teardown.
-func _replace_loop_cue(cue: String, stream: AudioStream, pos: Variant, duration_s: float = 0.0) -> void:
+func _replace_loop_cue(
+	cue: String,
+	stream: AudioStream,
+	pos: Variant,
+	duration_s: float = 0.0,
+) -> void:
 	if _shutdown:
 		return
 	var loop_stream: AudioStream = _loop_variant(stream)
@@ -2989,7 +3122,7 @@ func _replace_loop_cue(cue: String, stream: AudioStream, pos: Variant, duration_
 	player.call("play")
 	_loop_generation += 1
 	var token: int = _loop_generation
-	_loop_players[key] = {"player": player, "token": token}
+	_loop_players[key] = { "player": player, "token": token }
 	if duration_s > 0.0 and is_inside_tree():
 		var timer: SceneTreeTimer = get_tree().create_timer(duration_s)
 		timer.timeout.connect(func() -> void:
@@ -3053,7 +3186,13 @@ func _play_at(key: String, pos: Vector3, volume_db: float) -> void:
 ## T03: [param event_name] switches the player from the legacy 60 m
 ## inverse-distance model to the authored radius/curve (RE-M-02) and enables
 ## the occlusion probe (RE-M-03). Empty = legacy behaviour, unchanged.
-func _play_stream_3d(stream: AudioStream, pos: Vector3, volume_db: float, bus: String, event_name: String = "") -> void:
+func _play_stream_3d(
+	stream: AudioStream,
+	pos: Vector3,
+	volume_db: float,
+	bus: String,
+	event_name: String = "",
+) -> void:
 	# S10 backstop: direct one-shot producers (footsteps, NoiseBus mirror,
 	# deferred horn blast) stay silent while the loading screen owns the mix.
 	if stream == null or _shutdown or _loading_silence:
@@ -3119,7 +3258,15 @@ func _steal_voice_if_full(kind: String) -> void:
 	var now: int = Time.get_ticks_msec()
 	if now - _last_steal_warn_msec > 5000:
 		_last_steal_warn_msec = now
-		push_warning("[audio_manager] MAX_VOICES (", MAX_VOICES, ") reached on ", kind, " playback; stealing oldest voice (steals=", _voice_steals, ")")
+		push_warning(
+			"[audio_manager] MAX_VOICES (",
+			MAX_VOICES,
+			") reached on ",
+			kind,
+			" playback; stealing oldest voice (steals=",
+			_voice_steals,
+			")",
+		)
 	for old: Node in _voice_players:
 		if is_instance_valid(old):
 			_voice_players.erase(old)

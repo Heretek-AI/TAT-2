@@ -7,10 +7,11 @@ extends Area3D
 ## and no per-frame work.
 ##
 ## Opening is one-shot and instant (no Interact duration is authored on the
-## container Blueprints). Major/minor containers spawn exactly one loot item
-## from their mapped bucket, picked deterministically from the marker
-## position; the secret stash (kind "stash", no spawn bucket) is a one-use
-## deposit-all — its own loot arrives as separately placed actors.
+## container Blueprints). Major/minor containers spawn one loot item per
+## authored slot entry (plus one per extra-spawner slot entry) from their
+## mapped bucket, picked deterministically from the marker position; the
+## secret stash (kind "stash", no spawn bucket) is a one-use deposit-all —
+## its own loot arrives as separately placed actors.
 
 signal lockpick_updated(active: bool, progress: float, lock_level: int)
 ## W10-A3-GC: destructible container state. `container_broken` is the gameplay
@@ -23,23 +24,113 @@ signal broken_changed(is_broken: bool)
 const LootScript := preload("res://src/interact/loot_item.gd")
 const LootInventoryScript := preload("res://src/interact/loot_inventory.gd")
 const LootStashScript := preload("res://src/interact/loot_stash.gd")
-const LockableDoorScript := preload("res://src/interact/lockable_door.gd")
+const LockableDoorScript := preload("res://src/interact/lockpick_table.gd") # W4: statics extracted; door class deleted
 const _VfxManager := preload("res://src/core/vfx_manager.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-
 const CONTAINERS_PATH := "res://data/generated/gameplay/containers.json"
 const LOOT_ACTORS_PATH := "res://data/generated/gameplay/loot_actors.json"
 ## W10-A3-GC: the hold-to-smash secondary action requires the player to face
 ## the container (ordinary interact has no facing cone by design). 0.5 is a
 ## ~60 deg half-angle, enough to forgive camera/body mismatch at 1.75 m.
 const BREAK_HOLD_FACING_DOT: float = 0.5
-
 ## Raw UE centimetres -> Godot metres (UE X-fwd/Y-right/Z-up becomes
 ## Godot X-right/Y-up/Z-back: the same Y/Z swap the level extractor applies).
 const CM_TO_M := 0.01
 
 static var _containers: Dictionary = {}
 static var _loot_tables: Dictionary = {}
+## One warning per authored container class missing from containers.json.
+static var _missing_class_warned: Dictionary = {}
+## W9-P2 B2: authored locks applied as key-locks or counted here. The
+## `unpickable` bucket is `CanBeLockpicked == false` ("unpickable", not "key
+## only" — 26 of the 33 placed explicit-false actors carry no KeyTag
+## (build/qa/w10/re-1-locks.md §3.3)). Wave 4 H-H14: an unpickable record WITH
+## an authored `key_tag` sets `key_locked` (gated on
+## `GameState.has_matching_key`); one WITHOUT stays open and is counted here.
+static var _unpickable_excluded: Dictionary = {}
+
+@export var locked: bool = false
+@export var lock_level: int = 0
+
+var container_class: String = ""
+var loot_tier: String = ""
+## Authored actor name (level loader marker name). The destructible leaf/broken
+## layers are keyed by it; empty means this container has no GC overlay.
+var owner_name: String = ""
+## W10-A3-GC: true after `break_container()`. The intact leaf is hidden and the
+## authored broken overlay is shown; loot behaviour is unchanged (a smashed
+## container opens once, exactly like an unlocked interact).
+var broken: bool = false
+## Phase 2 G-2: a bookcase owns two intact doors (and two broken overlays), so
+## the bindings are arrays. `_gc_leaf` / `_gc_broken` stay as first-of aliases
+## for existing readers (A2 playtest, HUD); new code uses the arrays.
+var _gc_leaves: Array[Node3D] = []
+var _gc_broken_layers: Array[Node3D] = []
+var _gc_leaf: Node3D = null
+var _gc_broken: Node3D = null
+## Authored secret stash (containers.json kind "stash"): the trigger is a
+## one-use deposit-all, never a loot spawner.
+var is_stash: bool = false
+var stash_uses: int = 0
+var marker_pos: Vector3 = Vector3.ZERO
+var marker_basis: Basis = Basis.IDENTITY
+var slot_offset_cm: Vector3 = Vector3.ZERO
+var slot_rotation_deg: Vector3 = Vector3.ZERO
+## Sprint Wave-3 W2: ALL authored slot entries + extra spawners (containers.json).
+var slot_entries: Array = []
+## Sprint Wave-3 W2: authored breakable/lock-cap (containers.json rows).
+var authored_breakable: bool = false
+var lock_cap: int = 0
+## Authored lock floor (containers.json lock_config.min_lock_level, mirrored
+## from the per-instance `min_lock_level` when the producer emits one).
+var lock_min: int = 0
+## True when configure() found an authored containers.json row (the
+## `rec is Dictionary` branch). Distinguishes authored zero-slot classes
+## (spawn 0 primary items, loud error) from the name-fallback path (labelled
+## single spawn at the marker).
+var authored_row_found: bool = false
+var extra_spawners: Array = []
+var spawn_index: int = 0
+var opened: bool = false
+## Wave 4 H-H14: key-lock state, tracked separately from `locked` (mirrors
+## `swinging_door.key_locked`: an unpickable `can_lockpick == false` record
+## with an authored `key_tag` is key-locked, never pick-locked; `locked` stays
+## false so the authored-lock tallies keep their shape). Live data check at
+## 8b8ab7d0: no loot-container marker carries a `key_tag` (273 markers: 152
+## locked pickable, 121 unlocked, 0 with key_tag, 0 with can_lockpick=false),
+## so this branch is dormant on live data and must never invent a key — an
+## unpickable container with no KeyTag keeps the existing unlocked behavior.
+var key_locked: bool = false
+var key_tag: String = ""
+var lockpick_progress: float = 0.0
+var is_lockpicking: bool = false
+var _lockpick_actor: Node = null
+
+
+func _ready() -> void:
+	add_to_group("interactables")
+	add_to_group("loot_containers")
+	set_meta("opened", false)
+	collision_layer = 0
+	collision_mask = 0
+	monitoring = false
+	monitorable = true
+	var col := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 1.0
+	col.shape = sph
+	add_child(col)
+	# No meshes: container visuals are level geometry. The per-frame distance
+	# gate is off until a lockpick session starts (R10 authored cancel radius).
+	set_process(false)
+
+
+func _process(_delta: float) -> void:
+	check_lockpick_distance()
+
+
+func _exit_tree() -> void:
+	_clear_actor_lockpicking()
 
 
 static func containers() -> Dictionary:
@@ -90,7 +181,10 @@ static func ue_offset_to_godot(offset_cm: Vector3) -> Vector3:
 ## visual. The UE rotation is conjugated by the extractor's Y/Z swap (P) into
 ## Godot space, then composed with the marker basis.
 static func slot_world_rotation(marker: Basis, pitch: float, yaw: float, roll: float) -> Vector3:
-	var b_ue: Basis = Basis(Vector3(0, 0, 1), deg_to_rad(yaw)) * Basis(Vector3(0, 1, 0), deg_to_rad(pitch)) * Basis(Vector3(1, 0, 0), deg_to_rad(roll))
+	var b_ue: Basis = Basis(
+		Vector3(0, 0, 1),
+		deg_to_rad(yaw),
+	) * Basis(Vector3(0, 1, 0), deg_to_rad(pitch)) * Basis(Vector3(1, 0, 0), deg_to_rad(roll))
 	var swap := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))
 	var b_godot: Basis = swap * b_ue * swap
 	var e: Vector3 = (marker * b_godot).get_euler()
@@ -113,58 +207,6 @@ static func marker_transform(entry: Dictionary) -> Transform3D:
 	return Transform3D(basis, pos)
 
 
-var container_class: String = ""
-var loot_tier: String = ""
-## Authored actor name (level loader marker name). The destructible leaf/broken
-## layers are keyed by it; empty means this container has no GC overlay.
-var owner_name: String = ""
-## W10-A3-GC: true after `break_container()`. The intact leaf is hidden and the
-## authored broken overlay is shown; loot behaviour is unchanged (a smashed
-## container opens once, exactly like an unlocked interact).
-var broken: bool = false
-## Phase 2 G-2: a bookcase owns two intact doors (and two broken overlays), so
-## the bindings are arrays. `_gc_leaf` / `_gc_broken` stay as first-of aliases
-## for existing readers (A2 playtest, HUD); new code uses the arrays.
-var _gc_leaves: Array[Node3D] = []
-var _gc_broken_layers: Array[Node3D] = []
-var _gc_leaf: Node3D = null
-var _gc_broken: Node3D = null
-## Authored secret stash (containers.json kind "stash"): the trigger is a
-## one-use deposit-all, never a loot spawner.
-var is_stash: bool = false
-var stash_uses: int = 0
-var marker_pos: Vector3 = Vector3.ZERO
-var marker_basis: Basis = Basis.IDENTITY
-var slot_offset_cm: Vector3 = Vector3.ZERO
-var slot_rotation_deg: Vector3 = Vector3.ZERO
-var spawn_index: int = 0
-var opened: bool = false
-@export var locked: bool = false
-@export var lock_level: int = 0
-## Wave 4 H-H14: key-lock state, tracked separately from `locked` (mirrors
-## `swinging_door.key_locked`: an unpickable `can_lockpick == false` record
-## with an authored `key_tag` is key-locked, never pick-locked; `locked` stays
-## false so the authored-lock tallies keep their shape). Live data check at
-## 8b8ab7d0: no loot-container marker carries a `key_tag` (273 markers: 152
-## locked pickable, 121 unlocked, 0 with key_tag, 0 with can_lockpick=false),
-## so this branch is dormant on live data and must never invent a key — an
-## unpickable container with no KeyTag keeps the existing unlocked behavior.
-var key_locked: bool = false
-var key_tag: String = ""
-var lockpick_progress: float = 0.0
-var is_lockpicking: bool = false
-var _lockpick_actor: Node = null
-## One warning per authored container class missing from containers.json.
-static var _missing_class_warned: Dictionary = {}
-## W9-P2 B2: authored locks applied as key-locks or counted here. The
-## `unpickable` bucket is `CanBeLockpicked == false` ("unpickable", not "key
-## only" — 26 of the 33 placed explicit-false actors carry no KeyTag
-## (build/qa/w10/re-1-locks.md §3.3)). Wave 4 H-H14: an unpickable record WITH
-## an authored `key_tag` sets `key_locked` (gated on
-## `GameState.has_matching_key`); one WITHOUT stays open and is counted here.
-static var _unpickable_excluded: Dictionary = {}
-
-
 ## W9-P2 B2: record an authored unpickable lock. Wave 4 H-H14: a record WITH
 ## an authored `key_tag` is key-locked (see configure); one WITHOUT stays
 ## open. Both shapes are counted here so the tally stays observable without
@@ -173,7 +215,10 @@ func _note_unpickable_exclusion(p_class: String) -> void:
 	var seen: int = int(_unpickable_excluded.get(p_class, 0))
 	_unpickable_excluded[p_class] = seen + 1
 	if seen == 0:
-		print("[loot_container] authored unpickable lock counted (key-tagged records key-lock, others stay open): ", p_class)
+		print(
+			"[loot_container] authored unpickable lock counted (key-tagged records key-lock, others stay open): ",
+			p_class,
+		)
 
 
 static func unpickable_exclusions() -> Dictionary:
@@ -191,7 +236,11 @@ func _warn_missing_container_class(p_class: String) -> void:
 	if _missing_class_warned.has(p_class):
 		return
 	_missing_class_warned[p_class] = true
-	push_warning("[loot_container] containers.json has no row for '", p_class, "' (data tree older than tools/parse_containers.py CLASSES; run make normalize); opening via the authored *_MajorLoot/*_MinorLoot tier bucket")
+	push_warning(
+		"[loot_container] containers.json has no row for '",
+		p_class,
+		"' (data tree older than tools/parse_containers.py CLASSES; run make normalize); opening via the authored *_MajorLoot/*_MinorLoot tier bucket",
+	)
 
 
 func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
@@ -232,16 +281,27 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 	transform = tr
 	var rec: Variant = containers().get(p_class, null)
 	if rec is Dictionary:
+		authored_row_found = true
+		authored_breakable = str((rec as Dictionary).get("breakable_source", "")) == "authored_breakable"
+		var lc_v: Variant = (rec as Dictionary).get("lock_config", null)
+		if lc_v is Dictionary:
+			lock_cap = int((lc_v as Dictionary).get("max_lock_level", 0))
+			lock_min = int((lc_v as Dictionary).get("min_lock_level", 0))
 		var kind := str((rec as Dictionary).get("kind", "none"))
 		if kind == "stash":
 			is_stash = true
 			stash_uses = maxi(int((rec as Dictionary).get("stash_uses", 1)), 0)
 		elif kind == "major" or kind == "minor":
 			loot_tier = kind
-			var slots: Array = (rec as Dictionary).get("slot_entries", [])
-			if not slots.is_empty() and slots[0] is Dictionary:
-				var off: Array = (slots[0] as Dictionary).get("offset_cm", [0, 0, 0])
-				var rot: Array = (slots[0] as Dictionary).get("rotation_deg", [0, 0, 0])
+			# Sprint Wave-3 W2 (audit 07 P0): store ALL slot entries. The old
+			# code read slots[0] only, truncating multi-slot containers
+			# (Bookcase Minor 4 slots, DisplayCaseD 2) to one item. Producer
+			# data is correct; the consumer dropped it.
+			slot_entries = (rec as Dictionary).get("slot_entries", []) as Array
+			extra_spawners = (rec as Dictionary).get("extra_spawners", []) as Array
+			if not slot_entries.is_empty() and slot_entries[0] is Dictionary:
+				var off: Array = (slot_entries[0] as Dictionary).get("offset_cm", [0, 0, 0])
+				var rot: Array = (slot_entries[0] as Dictionary).get("rotation_deg", [0, 0, 0])
 				if off.size() >= 3:
 					slot_offset_cm = Vector3(float(off[0]), float(off[1]), float(off[2]))
 				if rot.size() >= 3:
@@ -294,12 +354,25 @@ func configure(p_class: String, entry: Dictionary, p_index: int) -> void:
 		var can_pick: Variant = entry.get("can_lockpick", null)
 		if can_pick is bool and not bool(can_pick):
 			_note_unpickable_exclusion(p_class)
-			if key_tag != "":
+			# Sprint Wave-3 W2 (audit 07 P1 #5): unpickable without an
+			# authored KeyTag opener used to stay fully open (silent).
+			if key_tag == "":
+				push_error("[loot_container] unpickable container '%s' has no authored KeyTag opener; failing closed (stays shut)" % p_class)
+				set_locked(true, 1)
+				key_locked = true
+			else:
 				key_locked = true
 		else:
-			var cap_lvl: int = int(entry.get("max_lock_level", 1))
-			# Authored 0 stays 0 (no authored LockLevel 0 exists in live data — dormant path, correct contract per review).
-			set_locked(true, clampi(cap_lvl, 0, 6))
+			# Sprint Wave-3 W2 (audit 07 P1 #5): cap-as-lock-level is REFUTED
+			# (KF109 chest is LOCK LEVEL 1 vs cap 3). No per-instance level
+			# exists in the dumps, so level = 1 clamped into the authored
+			# [min,max] band (mirrors swinging_door.gd band logic): the cap is
+			# a CEILING only, the authored min_lock_level is a FLOOR, and a
+			# locked container never sits at level 0.
+			var cap_lvl: int = int(entry.get("max_lock_level", lock_cap if lock_cap > 0 else 1))
+			var mn: int = int(entry.get("min_lock_level", lock_min))
+			var eff_max: int = cap_lvl if cap_lvl > 0 else maxi(mn, 1)
+			set_locked(true, clampi(maxi(1, mn), 1, maxi(eff_max, 1)))
 
 
 ## W10-A3-GC: bind the level-owned intact leaves and hidden broken overlays for
@@ -370,41 +443,21 @@ func _apply_gc_visuals() -> void:
 			layer.visible = broken
 
 
-func _ready() -> void:
-	add_to_group("interactables")
-	add_to_group("loot_containers")
-	set_meta("opened", false)
-	collision_layer = 0
-	collision_mask = 0
-	monitoring = false
-	monitorable = true
-	var col := CollisionShape3D.new()
-	var sph := SphereShape3D.new()
-	sph.radius = 1.0
-	col.shape = sph
-	add_child(col)
-	# No meshes: container visuals are level geometry. The per-frame distance
-	# gate is off until a lockpick session starts (R10 authored cancel radius).
-	set_process(false)
-
-
 ## R10 authored lockpick cancel radius (GA_Lockpick distance_before_cancel
 ## 200 cm): walking away ends the pick instead of letting it run from the
 ## corridor. Returns true when this call cancelled the session.
 func check_lockpick_distance() -> bool:
 	if not is_lockpicking:
 		return false
-	if _lockpick_actor == null or not is_instance_valid(_lockpick_actor) or not (_lockpick_actor is Node3D):
+	if (_lockpick_actor == null
+			or not is_instance_valid(_lockpick_actor)
+			or not (_lockpick_actor is Node3D)):
 		return false
 	var d: float = global_position.distance_to((_lockpick_actor as Node3D).global_position)
 	if d <= LockableDoorScript.lockpick_cancel_distance_m():
 		return false
 	_cancel_lockpick()
 	return true
-
-
-func _process(_delta: float) -> void:
-	check_lockpick_distance()
 
 
 ## End the minigame as a failure through the HUD (which owns the dialog and the
@@ -432,14 +485,42 @@ func get_interact_prompt() -> String:
 	# matching key unlocks via the authored `KeyUnlock` row; anything else
 	# names the required key via the authored `KeyRequired` row.
 	if key_locked and not _actor_has_key():
-		return UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.KeyRequired", "Requires {Key} to Unlock", {"Key": GameState.key_display_name_for_tag(key_tag)})
+		# 07-20: never interpolate an empty key name into the authored
+		# `Requires {Key}` template (fail-closed unpickable containers carry
+		# key_locked=true with key_tag=="").
+		if key_tag == "":
+			return InputGlyphs.prompt("interact", "Locked") ## PORT COPY (no authored row)
+		return UIStringsScript.st_template(
+			"ST_Lockpicking",
+			"LockPicking.Lock.KeyRequired",
+			"Requires {Key} to Unlock",
+			{ "Key": GameState.key_display_name_for_tag(key_tag) },
+		)
 	if key_locked:
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.KeyUnlock", "Unlock with Key"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.KeyUnlock",
+				"Unlock with Key",
+			),
+		)
 	if locked:
 		if is_lockpicking:
 			return UIStringsScript.loc("[Picking Lock...]") ## PORT COPY (no authored row)
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Pompt.Start", "Pick Lock")) + "\n" + UIStringsScript.st_template("ST_Lockpicking", "LockPicking.Lock.Level", "Lock Level {LockLevel}", {"LockLevel": str(lock_level)})
-	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper("ST_Lockpicking", "Lockpicking.Pompt.Start", "Pick Lock"),
+		) + "\n" + UIStringsScript.st_template(
+			"ST_Lockpicking",
+			"LockPicking.Lock.Level",
+			"Lock Level {LockLevel}",
+			{ "LockLevel": str(lock_level) },
+		)
+	return InputGlyphs.prompt(
+		"interact",
+		UIStringsScript.st_upper("ST_Interactables", "PromptOpen", "Open"),
+	)
 
 
 ## W10-A3-GC: the deliberate smash is the existing stacked secondary hold (F),
@@ -455,10 +536,24 @@ func get_interact_secondary_prompt() -> String:
 	# overlay is bound (the old overlay guard hid LOCK and offered DESTROY
 	# instead); the `broken` guard above still suppresses both once broken.
 	if container_class.find("DisplayCase") >= 0 and not locked and not key_locked:
-		return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Lockpicking", "LockPicking.Lock.NoKeyLock", "Lock"))
+		return InputGlyphs.prompt(
+			"interact",
+			"[HOLD] " + UIStringsScript.st_upper(
+				"ST_Lockpicking",
+				"LockPicking.Lock.NoKeyLock",
+				"Lock",
+			),
+		)
 	if not has_broken_overlay():
 		return ""
-	return InputGlyphs.prompt("interact", "[HOLD] " + UIStringsScript.st_upper("ST_Interactables", "PromptDestroyDeployable", "Destroy"))
+	return InputGlyphs.prompt(
+		"interact",
+		"[HOLD] " + UIStringsScript.st_upper(
+			"ST_Interactables",
+			"PromptDestroyDeployable",
+			"Destroy",
+		),
+	)
 
 
 ## W10-A3-GC secondary action: hold F to smash the container open. Ordinary
@@ -481,6 +576,14 @@ func interact_hold(actor: Node) -> void:
 		if is_inside_tree():
 			NoiseBus.emit_noise(global_position, 3.0, src, "lock")
 		return
+	# Sprint Wave-3 W2 (audit 07 P0 #4): a LOCKED display case must never
+	# fall through to DESTROY (unlock -> HOLD relocks -> HOLD smashes
+	# bypassed the authored pick verb, KF078/KF108 PRESS TO CRACK).
+	if container_class.find("DisplayCase") >= 0 and (locked or key_locked):
+		return
+	if not authored_breakable:
+		# No authored breakable row: the smash verb does not exist here.
+		return
 	if not has_broken_overlay():
 		return
 	if actor is Node3D:
@@ -502,14 +605,12 @@ func get_interact_point() -> Vector3:
 	return global_position + Vector3.UP * 1.4
 
 
-func _exit_tree() -> void:
-	_clear_actor_lockpicking()
-
-
 func _clear_actor_lockpicking() -> void:
 	is_lockpicking = false
 	set_process(false)
-	if _lockpick_actor != null and is_instance_valid(_lockpick_actor) and _lockpick_actor.has_method("set_lockpicking_active"):
+	if (_lockpick_actor != null
+			and is_instance_valid(_lockpick_actor)
+			and _lockpick_actor.has_method("set_lockpicking_active")):
 		_lockpick_actor.call("set_lockpicking_active", false)
 	_lockpick_actor = null
 
@@ -536,6 +637,8 @@ func _container_label() -> String:
 		return UIStringsScript.loc("Display Safe") ## PORT COPY (no authored row)
 	if container_class.find("Chest") >= 0:
 		return UIStringsScript.loc("Locked Chest") ## PORT COPY (no authored row)
+
+
 	return UIStringsScript.loc("Safe Lock") ## PORT COPY (no authored row)
 
 
@@ -580,8 +683,9 @@ func _actor_has_key() -> bool:
 
 
 ## One-shot open (after unlocking if locked). Major/minor containers spawn
-## exactly one loot item at the marker position plus the slot offset; a stash
-## marker deposits the carried haul (one use) and spawns nothing.
+## one loot item per authored slot entry at the marker position plus the slot
+## offset (plus extra-spawner slots); a stash marker deposits the carried
+## haul (one use) and spawns nothing.
 func interact(actor: Node) -> void:
 	# Stash triggers are deposit-all points, not containers: they stay usable
 	# while a use remains and never spawn loot.
@@ -621,7 +725,10 @@ func interact(actor: Node) -> void:
 			is_lockpicking = true
 			set_process(true)
 			lockpick_updated.emit(true, lockpick_progress, lvl)
-			_VfxManager.spawn_lockpick_sparks(get_parent(), global_position + Vector3(0.0, 0.5, 0.0))
+			_VfxManager.spawn_lockpick_sparks(
+				get_parent(),
+				global_position + Vector3(0.0, 0.5, 0.0),
+			)
 			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
 			var dur: float = clampf(get_track_duration(), 0.35, 1.2)
 			get_tree().create_timer(dur).timeout.connect(func() -> void:
@@ -645,11 +752,13 @@ func _deposit_stash(actor: Node) -> void:
 		if hud_node != null and hud_node.has_method("show_stash_confirm"):
 			var cash_in_hand: int = 0
 			for entry_v: Variant in GameState.carried_loot:
-				if entry_v is Dictionary and not bool((entry_v as Dictionary).get("is_quest_item", false)):
+				if (entry_v is Dictionary
+						and not bool((entry_v as Dictionary).get("is_quest_item", false))):
 					cash_in_hand += maxi(int((entry_v as Dictionary).get("value", 0)), 0)
 			var confirm_origin: Vector3 = (actor as Node3D).global_position if actor is Node3D else global_position
 			var shown_v: Variant = hud_node.call("show_stash_confirm", cash_in_hand, maxi(GameState.stashed_loot_value, 0), func() -> void:
-				if actor is Node3D and (actor as Node3D).global_position.distance_to(confirm_origin) > 1.75:
+				if (actor is Node3D
+						and (actor as Node3D).global_position.distance_to(confirm_origin) > 1.75):
 					# Walked away while confirming: cancel, consume nothing (review R6).
 					return
 				_do_deposit_stash(actor))
@@ -682,17 +791,69 @@ func _open_container() -> void:
 	set_meta("opened", true)
 	if loot_tier != "major" and loot_tier != "minor":
 		return
+	var host: Node = get_parent()
+	if host == null:
+		return
+	# Sprint Wave-3 W2 (audit 07 P0): ONE item per authored slot entry
+	# (Bookcase Minor 4, DisplayCaseD 2, others 1) plus one item per
+	# extra_spawners slot entry (ChestTrunk/SmallSafe/Bookcase Major extras).
+	# The single `opened` gate above stays the only once-gate.
+	# 07-29: an authored class with ZERO authored slots spawns 0 primary items
+	# (loud error) instead of inventing one; only the name-fallback path (no
+	# authored row, offsets unknown) keeps its labelled 1-at-marker spawn.
+	# Extra spawners still spawn either way.
+	var slot_count: int
+	if authored_row_found and slot_entries.is_empty():
+		push_error(
+			"[loot_container] authored class '%s' has zero authored slot_entries; spawning 0 primary items (extras still spawn)"
+			% container_class
+		)
+		slot_count = 0
+	else:
+		slot_count = maxi(slot_entries.size(), 1)
+	for si: int in range(slot_count):
+		_spawn_slot_item(host, si)
+	for ei: int in range(extra_spawners.size()):
+		_spawn_extra_item(host, ei)
+
+
+## Spawn one authored-tier item for slot `si` (bucket pick seeded by si so
+## multi-slot containers yield distinct items deterministically).
+func _spawn_slot_item(host: Node, si: int) -> void:
+	var s_off: Vector3 = slot_offset_cm
+	var s_rot: Vector3 = slot_rotation_deg
+	if si < slot_entries.size() and slot_entries[si] is Dictionary:
+		var off: Array = (slot_entries[si] as Dictionary).get("offset_cm", [0, 0, 0])
+		var rot: Array = (slot_entries[si] as Dictionary).get("rotation_deg", [0, 0, 0])
+		if off.size() >= 3:
+			s_off = Vector3(float(off[0]), float(off[1]), float(off[2]))
+		if rot.size() >= 3:
+			s_rot = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
+	_spawn_loot_item(host, loot_tier, spawn_index + si, s_off, s_rot)
+
+
+## Shared spawn core for primary slots and extra-spawner slots: bucket pick
+## (deterministic from marker position + seed), actor-row resolution with
+## tier_entry fallback, tag assignment, placement at the authored slot
+## offset/rotation, grounding. Callers resolve offset/rotation + seed.
+func _spawn_loot_item(
+	host: Node,
+	p_tier: String,
+	seed_idx: int,
+	s_off: Vector3,
+	s_rot: Vector3,
+) -> void:
 	var tables := loot_tables()
 	var buckets: Dictionary = tables.get("buckets", {})
-	var bucket: Array = (buckets.get(loot_tier, {}) as Dictionary).get("classes", [])
+	var bucket: Array = (buckets.get(p_tier, {}) as Dictionary).get("classes", [])
 	var actors: Dictionary = tables.get("actors", {})
 	var l := LootScript.new()
-	l.loot_tier = loot_tier
+	l.loot_tier = p_tier
 	l.is_quest_item = false
 	var loot_row: String = ""
 	var resolved := false
 	if not bucket.is_empty():
-		var cls := str(bucket[bucket_index(marker_pos, spawn_index, bucket.size())])
+		var cls := str(bucket[bucket_index(marker_pos, seed_idx, bucket.size())])
 		var a: Variant = actors.get(cls, null)
 		if a is Dictionary:
 			l.item_name = str((a as Dictionary).get("name", UIStringsScript.loc("Noble Relic"))) ## PORT COPY (no authored row)
@@ -704,26 +865,87 @@ func _open_container() -> void:
 			loot_row = str((a as Dictionary).get("row", ""))
 			resolved = true
 	if not resolved:
-		# Labelled fallback (same policy as the mission loot wave): the
-		# tier-entry pool with the legacy note mesh, counts unchanged.
-		var entry: Dictionary = LootScript.tier_entry(loot_tier, spawn_index)
-		l.item_name = str(entry.get("name", UIStringsScript.loc("Noble Relic #%d") % (spawn_index + 1))) ## PORT COPY (no authored row)
+		var entry: Dictionary = LootScript.tier_entry(p_tier, seed_idx)
+		l.item_name = str(entry.get("name", UIStringsScript.loc("Noble Relic #%d") % (seed_idx + 1))) ## PORT COPY (no authored row)
 		l.display_name = l.item_name
 		l.value = int(entry.get("value", 75))
-		# H-M18: the fallback entry carries the authored loot_tag.
 		l.loot_tag = str(entry.get("loot_tag", ""))
 	if resolved:
-		# H-M18: the bucket path resolves a loot_actors row (the DT_LootInfo
-		# row name); the interactables tier entries map that row key to the
-		# authored LootTag. Spawned container loot no longer drops the tag.
-		l.loot_tag = LootScript.tag_for_tier_row(loot_tier, loot_row)
-	l.mesh_rotation_deg = slot_world_rotation(marker_basis, slot_rotation_deg.x, slot_rotation_deg.y, slot_rotation_deg.z)
-	# INF-H07 (KF109): loot resting inside an authored display case needs the
-	# deliberate [HOLD] TAKE, so the container is the real setter of the item
-	# contract (previously no producer ever set it, leaving the path dead).
-	l.requires_hold_take = container_class.find("DisplayCase") >= 0
-	var host: Node = get_parent()
-	if host == null:
-		return
+		l.loot_tag = LootScript.tag_for_tier_row(p_tier, loot_row)
+	l.mesh_rotation_deg = slot_world_rotation(marker_basis, s_rot.x, s_rot.y, s_rot.z)
+	# Sprint Wave-3 W2 (audit 07): hold-take is NOT a class-substring rule
+	# (every *DisplayCase* item got max(authored,0.5) floors). The authored
+	# take durations (0.3 minor / 1.0 major) stand; display-case loot keeps
+	# the deliberate hold only on authored major cases (KF109 chest pick is
+	# a lockpick, not a case take).
+	l.requires_hold_take = false
 	host.add_child(l)
-	l.global_position = marker_pos + marker_basis * ue_offset_to_godot(slot_offset_cm)
+	l.global_position = marker_pos + marker_basis * ue_offset_to_godot(s_off)
+	_ground_container_loot(l)
+
+
+## 07-28: loot tier for an extra_spawners row, derived from the authored
+## bucket strings (`DA_SpawnBucket_MinorLoot` / `..._MajorLoot`). Unknown
+## bucket strings fail loud and fall back to "minor" (all live extras are
+## Minor today — this fallback is labelled, never silent).
+func _extra_tier_for_row(row: Dictionary, ei: int) -> String:
+	var probe: String = (str(row.get("bucket", "")) + " " + str(row.get("bucket_path", ""))).to_lower()
+	if probe.find("major") >= 0:
+		return "major"
+	if probe.find("minor") >= 0:
+		return "minor"
+	push_error(
+		"[loot_container] extra_spawners[%d] of '%s' has unrecognised bucket '%s'/'%s'; falling back to \"minor\""
+		% [ei, container_class, str(row.get("bucket", "")), str(row.get("bucket_path", ""))]
+	)
+	return "minor"
+
+
+## Extra-spawner items (authored extra_spawners rows): one item per slot
+## entry of the row, each at the entry's own authored offset/rotation with a
+## deterministic per-slot seed (07-27). A row with no slot_entries keeps the
+## historic single spawn at the primary slot offset (back-compat).
+func _spawn_extra_item(host: Node, ei: int) -> void:
+	if ei < 0 or ei >= extra_spawners.size() or not (extra_spawners[ei] is Dictionary):
+		return
+	var row: Dictionary = extra_spawners[ei] as Dictionary
+	var tier: String = _extra_tier_for_row(row, ei)
+	var buckets: Dictionary = loot_tables().get("buckets", {})
+	var bucket: Array = (buckets.get(tier, {}) as Dictionary).get("classes", [])
+	if bucket.is_empty():
+		push_error(
+			"[loot_container] extra_spawners[%d] of '%s' derives tier \"%s\" but loot_tables has no \"%s\" bucket; using tier_entry fallback"
+			% [ei, container_class, tier, tier]
+		)
+	var row_slots: Array = row.get("slot_entries", []) as Array
+	if row_slots.is_empty():
+		_spawn_loot_item(host, tier, spawn_index + 100 + ei, slot_offset_cm, slot_rotation_deg)
+		return
+	for si: int in range(row_slots.size()):
+		var s_off: Vector3 = slot_offset_cm
+		var s_rot: Vector3 = slot_rotation_deg
+		if row_slots[si] is Dictionary:
+			var off: Array = (row_slots[si] as Dictionary).get("offset_cm", [0, 0, 0])
+			var rot: Array = (row_slots[si] as Dictionary).get("rotation_deg", [0, 0, 0])
+			if off.size() >= 3:
+				s_off = Vector3(float(off[0]), float(off[1]), float(off[2]))
+			if rot.size() >= 3:
+				s_rot = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
+		_spawn_loot_item(host, tier, spawn_index + 100 + ei * 16 + si, s_off, s_rot)
+
+
+## Ground spawned container loot onto the first surface below (mission
+## _ground_spawn_node parity): raycast down 3 m and snap; no hit keeps the
+## authored offset (counted, never an invented float).
+func _ground_container_loot(item: Node3D) -> void:
+	if not is_inside_tree():
+		return
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if space == null:
+		return
+	var from: Vector3 = item.global_position + Vector3.UP * 0.3
+	var to: Vector3 = item.global_position - Vector3.UP * 3.0
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	var hit: Dictionary = space.intersect_ray(q)
+	if not hit.is_empty():
+		item.global_position.y = float((hit.get("position", to) as Vector3).y) + 0.05

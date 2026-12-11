@@ -23,24 +23,79 @@ extends RefCounted
 ## authored slot). That producer change is tracked with the Wave 4 producer work;
 ## this table only ever accepts textures whose measured alpha really is a mask.
 
+## Luminance-coded SubUV density atlases (FluidNinja family): alpha is
+## opaque; the flame shape is luminance on near-black. Accepted for SubUV
+## slicing only (never as plain soft masks). Measured headless
+## (probe_atlas_measure): Fire_CandleFlame_01_Density_0 is 1024x4096,
+## every 8x8 cell spans lum [0.00..0.9x] with 9-18% pixels > 0.3.
+## path -> [lum_min, lum_max, bright_fraction_min_over_cells, content_min, content_max]
+## Content rect: W5 live A/B verdict (2026-12-09) — whole-cell sampling
+## (full [0,1] rect) seats flames best; cropped/centroid-shifted sampling
+## displaced them below wicks. Measured bright union for reference:
+## x 0.281..0.844, y 0.047..0.969 of the 128x512 cell (probe_cell_centroid).
+const LUMINANCE_SUBUV: Dictionary = {
+	"res://assets/ue/Raw/Art/VFX/FluidNinja/WIP/Textures/FluidTextures/Fire_CandleFlame_01_Density_0.png": [
+		0.0,
+		0.9,
+		0.09,
+		Vector2(0.0, 0.0),
+		Vector2(1.0, 1.0),
+	],
+}
 ## path -> [has_alpha, coverage, border_coverage]
 const MEASURED: Dictionary = {
-	"res://assets/ue/Raw/Art/Character/ThiefNisha/Base/Textures/T_ThiefNisha_Eyes_D.png": [false, 1.000, 1.000],
+	"res://assets/ue/Raw/Art/Character/ThiefNisha/Base/Textures/T_ThiefNisha_Eyes_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
 	"res://assets/ue/Raw/Art/Effects/LootAttract/T_LootAttract_Shine.png": [true, 0.019, 0.000],
 	"res://assets/ue/Raw/Art/Effects/MagicWarp/T_MageHandGradientB.png": [false, 1.000, 1.000],
 	"res://assets/ue/Raw/Art/Effects/Moths/T_Moths_N.png": [false, 1.000, 1.000],
 	"res://assets/ue/Raw/Art/Effects/Puddles/T_Decal_Puddle_5_Opacity.png": [false, 1.000, 1.000],
 	"res://assets/ue/Raw/Art/Effects/Smoke/Smoke32.png": [true, 0.072, 0.006],
-	"res://assets/ue/Raw/Art/Environment/City/Architecture/BeautifulCorner/Materials/T_Pipes_D.png": [false, 1.000, 1.000],
-	"res://assets/ue/Raw/Art/Environment/Nature/Trees/Willow/Materials/T_LeafWillowGlow_D.png": [true, 0.218, 0.034],
-	"res://assets/ue/Raw/Art/Environment/Props/Debris/DebrisNanite/T_Newspaper_D.png": [false, 1.000, 1.000],
+	"res://assets/ue/Raw/Art/Environment/City/Architecture/BeautifulCorner/Materials/T_Pipes_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
+	"res://assets/ue/Raw/Art/Environment/Nature/Trees/Willow/Materials/T_LeafWillowGlow_D.png": [
+		true,
+		0.218,
+		0.034,
+	],
+	"res://assets/ue/Raw/Art/Environment/Props/Debris/DebrisNanite/T_Newspaper_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
 	"res://assets/ue/Raw/Art/Environment/Props/Debris/T_TrashDebris_DA.png": [true, 0.765, 0.752],
-	"res://assets/ue/Raw/Art/Environment/Props/Furniture/Desk/Scrolls/T_ScrollsABC_D.png": [false, 1.000, 1.000],
+	"res://assets/ue/Raw/Art/Environment/Props/Furniture/Desk/Scrolls/T_ScrollsABC_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
 	"res://assets/ue/Raw/Art/Environment/Props/Paintings/T_PaintingA_D.png": [false, 1.000, 1.000],
-	"res://assets/ue/Raw/Art/Environment/Skybox/SkyboxSmokestacks/T_SkyboxSmokestacks_D.png": [false, 1.000, 1.000],
-	"res://assets/ue/Raw/Art/Environment/Urban/Roofs/Chimneys/T_ChimneyPipesA_D.png": [false, 1.000, 1.000],
-	"res://assets/ue/Raw/Art/Gameplay/EscapeRoutes/T_EscapeRouteTunnelA_D.png": [false, 1.000, 1.000],
-	"res://assets/ue/Raw/Art/Gameplay/Gear/AntiStealthDevice/T_AntiStealthDevice_D.png": [false, 1.000, 1.000],
+	"res://assets/ue/Raw/Art/Environment/Skybox/SkyboxSmokestacks/T_SkyboxSmokestacks_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
+	"res://assets/ue/Raw/Art/Environment/Urban/Roofs/Chimneys/T_ChimneyPipesA_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
+	"res://assets/ue/Raw/Art/Gameplay/EscapeRoutes/T_EscapeRouteTunnelA_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
+	"res://assets/ue/Raw/Art/Gameplay/Gear/AntiStealthDevice/T_AntiStealthDevice_D.png": [
+		false,
+		1.000,
+		1.000,
+	],
 	"res://assets/ue/Raw/Art/Gameplay/Gear/Bomb/Liquid/T_Bomb_Liquid_DA.png": [true, 0.837, 0.861],
 	"res://assets/ue/Raw/Art/Gameplay/Gear/Dart/T_Dart_Electric_D.png": [false, 1.000, 1.000],
 	"res://assets/ue/Raw/Art/Gameplay/Gear/Faerie/Faerie_Body01.png": [false, 1.000, 1.000],
@@ -50,15 +105,35 @@ const MEASURED: Dictionary = {
 	"res://assets/ue/Raw/Art/Gameplay/Gear/Zipwire/T_Zipwire_D.png": [false, 1.000, 1.000],
 	"res://assets/ue/Raw/Art/Gameplay/Loot/Stash/LootStash_Line.png": [false, 1.000, 1.000],
 	"res://assets/ue/Raw/Art/VFX/Textures/Noise/_Noise_71.png": [false, 1.000, 1.000],
-	"res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Plants/T_BushesLeaves_DA.png": [true, 0.338, 0.016],
+	"res://assets/ue/Raw/MaterialLibrary/Environment/Nature/Plants/T_BushesLeaves_DA.png": [
+		true,
+		0.338,
+		0.016,
+	],
 	"res://assets/ue/Raw/MaterialLibrary/VFX/T_LightGlowsA_D.png": [true, 0.413, 0.105],
-	"res://assets/ue/Raw/ThirdParty/DEKO_VFX/VOL1_Water/Textures/TX_Splash_Big_01a_ALB.png": [true, 0.148, 0.000],
-	"res://assets/ue/Raw/ThirdParty/StylizedPirateTreasures/Textures/Treasures/T_Atlas_B_01_BC.png": [false, 1.000, 1.000],
+	"res://assets/ue/Raw/ThirdParty/DEKO_VFX/VOL1_Water/Textures/TX_Splash_Big_01a_ALB.png": [
+		true,
+		0.148,
+		0.000,
+	],
+	"res://assets/ue/Raw/ThirdParty/StylizedPirateTreasures/Textures/Treasures/T_Atlas_B_01_BC.png": [
+		false,
+		1.000,
+		1.000,
+	],
 }
-
 const BORDER_MAX: float = 0.20
 const COVERAGE_MIN: float = 0.005
 const COVERAGE_MAX: float = 0.85
+
+
+## True when [param path] is a measured luminance-coded SubUV density atlas.
+static func acceptable_luminance_subuv(path: String) -> bool:
+	var row_v: Variant = LUMINANCE_SUBUV.get(path, null)
+	if not (row_v is Array) or (row_v as Array).size() < 3:
+		return false
+	var a: Array = row_v as Array
+	return float(a[2]) >= 0.05 and float(a[1]) >= 0.5
 
 
 ## True when [param path] was measured and sits inside the soft-mask band.

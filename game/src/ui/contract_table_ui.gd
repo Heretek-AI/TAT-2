@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Diegetic Mission Selector (Thieves' Den Map Table) for the Thieves' Den hub.
 ## Left: scrollable contract list from GameData.contracts. Right: selected
 ## contract details (splash, description, clue intel), difficulty selector,
-## 2P co-op host/join controls, deploy + close actions.
+## deploy + close actions.
 
 signal deploy_requested(contract_order: int, map_id: String)
 signal mission_selected(contract_order: int, map_id: String, difficulty: int, mode: String)
@@ -43,8 +43,6 @@ var _title_lbl: Label
 var _detail_lbl: Label
 var _intel_lbl: Label
 var _diff_opt: OptionButton
-var _net_status: Label
-var _ip_edit: LineEdit
 ## #254.3: selection grow/shrink state for the splash, per map. Both maps
 ## run the identical pulse in _animate_splash (the playtest saw only the
 ## manor token move); the counters let suites assert per-map animation.
@@ -254,38 +252,13 @@ func _build_ui() -> void:
 	_diff_opt.item_selected.connect(_on_difficulty_selected)
 	diff_row.add_child(_diff_opt)
 
-	var coop_row: HBoxContainer = HBoxContainer.new()
-	coop_row.add_theme_constant_override("separation", 10)
-	right.add_child(coop_row)
-	var host_btn: Button = Button.new()
-	# PORT COPY (no authored row): the authored host rows are "Host Co-op (Friends
-	# Only)/(Public)"; the port's 2P listen host has neither restriction.
-	host_btn.text = UIStringsScript.loc("Host Co-op")
-	ThemeScript.style_teal_button(host_btn, false, 20)
-	host_btn.pressed.connect(_on_host_pressed)
-	coop_row.add_child(host_btn)
-	_ip_edit = LineEdit.new()
-	_ip_edit.text = "127.0.0.1"
-	_ip_edit.custom_minimum_size = Vector2(130, 0)
-	var ip_style: StyleBoxFlat = ThemeScript.teal_card_style(
-		1,
-		4,
-		Color(0.04, 0.09, 0.115, 0.94),
-		6,
-	)
-	_ip_edit.add_theme_stylebox_override("normal", ip_style)
-	_ip_edit.add_theme_color_override("font_color", ThemeScript.TEAL_TEXT)
-	coop_row.add_child(_ip_edit)
-	var join_btn: Button = Button.new()
-	join_btn.text = UIStringsScript.loc("Join Co-op") ## PORT COPY (no authored row)
-	ThemeScript.style_teal_button(join_btn, false, 20)
-	join_btn.pressed.connect(_on_join_pressed)
-	coop_row.add_child(join_btn)
-	_net_status = Label.new()
-	_net_status.text = UIStringsScript.loc("Solo Mode") ## PORT COPY (no authored row)
-	_net_status.add_theme_font_size_override("font_size", 14)
-	_net_status.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
-	coop_row.add_child(_net_status)
+	# 02-11/12/19/20: the invented Host/Join/IP co-op row is removed. The authored
+	# SessionSelect stack is BPUI_ServerListPanel/BPUI_SessionQuery/
+	# BPUI_MissionLobby (dumps + generated layouts, no consumer), framed by the
+	# ST_ListenServers rows (HostGamePrivate="Host Co-op (Friends Only)",
+	# HostGamePublic, FindGames). That browser is MISSING_IN_PORT (02-14/02-15)
+	# and must not be re-added here as IP chrome; the Solo/Co-op mode cycle in
+	# _toggle_mode stays Den-table local.
 
 	var bottom: HBoxContainer = HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_END
@@ -530,39 +503,6 @@ func _on_difficulty_selected(idx: int) -> void:
 	GameState.difficulty = clampi(idx + 1, 1, 3)
 
 
-func _on_host_pressed() -> void:
-	var err_code: int = FAILED
-	if NetManager.has_method("host_game"):
-		err_code = int(NetManager.call("host_game"))
-	elif NetManager.has_method("host"):
-		err_code = int(NetManager.call("host"))
-	if err_code == OK:
-		coop_mode = "Co-op"
-		_net_status.text = UIStringsScript.loc("Hosting co-op") ## PORT COPY (no authored row)
-		_ui_sfx("confirm")
-	else:
-		_net_status.text = UIStringsScript.loc("Host failed: %d") % err_code ## PORT COPY (no authored row)
-		_ui_sfx("error")
-
-
-func _on_join_pressed() -> void:
-	var addr: String = _ip_edit.text if _ip_edit != null else "127.0.0.1"
-	if addr.strip_edges() == "":
-		addr = "127.0.0.1"
-	var err_code: int = FAILED
-	if NetManager.has_method("join_game"):
-		err_code = int(NetManager.call("join_game", addr))
-	elif NetManager.has_method("join"):
-		err_code = int(NetManager.call("join", addr))
-	if err_code == OK:
-		coop_mode = "Co-op"
-		_net_status.text = UIStringsScript.loc("Connecting to ") + addr + "..." ## PORT COPY (no authored row)
-		_ui_sfx("confirm")
-	else:
-		_net_status.text = UIStringsScript.loc("Join failed: %d") % err_code ## PORT COPY (no authored row)
-		_ui_sfx("error")
-
-
 func _on_deploy_pressed() -> void:
 	_show_confirm()
 
@@ -702,10 +642,6 @@ func _toggle_mode() -> void:
 		coop_mode = "Co-op"
 	else:
 		coop_mode = "Solo"
-	if _net_status != null:
-		# PORT COPY (no authored row): the port's pending-host/join state line.
-		_net_status.text = UIStringsScript.loc("Solo Mode") if coop_mode == "Solo" \
-			else UIStringsScript.loc("Co-op Mode (pending host/join)")
 	_refresh_confirm_text()
 
 

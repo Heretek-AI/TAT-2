@@ -205,6 +205,38 @@ def main() -> None:
     check(proc.returncode == 1, "no args still exits 1", f"rc={proc.returncode}")
     check("usage: tat-extract" in proc.stdout, "no args still prints usage")
 
+    # 5. Post-rewrite audit 01 P1 (#458): `audio` decodes packages
+    # (Exporter.Audio -> LoadPackage) and must fail closed without a usmap,
+    # like the other decoding commands. The check now runs before the
+    # Oodle/pak setup, so an empty cwd + throwaway --game proves it offline.
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as scratch:
+        empty_game = Path(scratch) / "game"
+        empty_game.mkdir()
+        rc_audio = subprocess.run(
+            [str(BIN), "audio", "--game", str(empty_game)],
+            cwd=scratch,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=60,
+        )
+        check(
+            rc_audio.returncode == 2,
+            "audio without usmap exits 2 (fail closed)",
+            f"rc={rc_audio.returncode}",
+        )
+        check(
+            "no .usmap found" in rc_audio.stderr,
+            "audio without usmap names the missing mapping on stderr",
+            rc_audio.stderr[-300:],
+        )
+        # `list` with an empty --game aborts inside DefaultFileProvider
+        # (missing pak dir) long before the usmap decision, so the
+        # enumerate-without-mapping path is only meaningful with a real
+        # install; it is covered by the extract recipe test, not here.
+
     print(f"EXTRACTOR_CLI_TEST: PASS checks={PASSED}")
 
 

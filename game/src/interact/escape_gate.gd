@@ -27,14 +27,25 @@ const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
 ## Fallbacks mirror BP_EscapePoint (_escapeOpenDuration 240,
 ## _canBeUsedMultipleTimes true); the JSON above is authoritative.
 const FALLBACK_OPEN_DURATION_SEC := 240.0
-
 ## Visual portal slot (wall outline). Kept as a named child so QA/tests can
 ## identify the marker without a floating Label3D.
 const PORTAL_NODE_NAME := "EscapePortalVisual"
-## P1-SAFE: authored geometry. BP_EscapePoint `SummonBox` BoxExtent is
-## (92.07361, 12.25, 119.341095) cm - a 1.841 x 2.387 m doorway outline, not the
-## old 2.6 x 3.0 ring. X is the wall width, Z the height.
+## P1-SAFE: authored geometry. The (92.07361, 12.25, 119.341095) cm tuple is
+## the `NavCollision_GEN_VARIABLE` BoxExtent (the nav-blocking door slab,
+## 1.841 x 0.245 x 2.387 m, NavArea_Null) — NOT the SummonBox trigger (07-46).
+## The portal quad keeps this slab size as a doorway outline; it is NOT resized
+## to the 7 x 3 x 7 m SummonBox below. X is the wall width, Z the height.
 const PORTAL_SIZE: Vector2 = Vector2(1.8407362, 2.3868219)
+## Authored BP_EscapePoint `SummonBox_GEN_VARIABLE` (07-45), UE centimetres:
+## BoxExtent (350, 350, 150) HALF-extents, RelativeLocation (0, 350, 150),
+## OverlapOnlyPawn (BP_EscapePoint.json). UE->Godot axis map (same as
+## loot_container.gd ue_offset_to_godot): Godot = (UE.x, UE.z, UE.y), so the
+## Godot box size is (7.0, 3.0, 7.0) m and the centre offset is (0, 1.5, 3.5) m
+## in gate-local space — the offset rides the gate basis, so it is only as
+## correct as the marker basis the spawner sets (07-48: loader/spawner drop
+## basis today; see flags).
+const SUMMON_BOX_EXTENT_CM: Vector3 = Vector3(350.0, 350.0, 150.0)
+const SUMMON_BOX_OFFSET_CM: Vector3 = Vector3(0.0, 350.0, 150.0)
 ## P1-SAFE: authored colours. BP_EscapePoint.OpenColor #7EFF9B is the emerald
 ## core the reference outline glows with; ClosedColor #C651FF is the violet
 ## chromatic fringe riding just outside it (KF14 01:15.2-01:16.2).
@@ -50,13 +61,15 @@ const PORTAL_LIGHT_RADIUS_M: float = 4.5
 
 var portal_visual: MeshInstance3D = null
 var portal_light: OmniLight3D = null
-
 ## Seconds the escape stays usable once opened (BP_EscapePoint).
 var open_duration_sec: float = FALLBACK_OPEN_DURATION_SEC
+## Resolved SummonBox (UE cm; cfg may override the authored consts above).
+var summon_box_extent_cm: Vector3 = SUMMON_BOX_EXTENT_CM
+var summon_box_offset_cm: Vector3 = SUMMON_BOX_OFFSET_CM
+var _summon_shape: CollisionShape3D = null
 ## BP_EscapePoint._canBeUsedMultipleTimes: the gate keeps working after a use.
 var can_be_used_multiple_times: bool = true
 var use_count: int = 0
-
 ## W7E phase activation. `activated` is the one-way "summoned" latch; `active`
 ## is false again after `expired` (one 240 s open cycle closed) and is cleared
 ## for good by `collapsed` (the endgame window closed).
@@ -134,6 +147,49 @@ func apply_escape_config(cfg: Dictionary) -> void:
 		return
 	open_duration_sec = float(cfg.get("open_duration_s", open_duration_sec))
 	can_be_used_multiple_times = bool(cfg.get("can_be_used_multiple_times", can_be_used_multiple_times))
+	# 07-45 producer keys (tools/parse_interactables.py parse_escape owns emit):
+	# arrays [x, y, z] in UE cm overriding the authored consts.
+	summon_box_extent_cm = _cfg_vec3_cm(cfg, "summon_box_extent_cm", summon_box_extent_cm)
+	summon_box_offset_cm = _cfg_vec3_cm(cfg, "summon_box_offset_cm", summon_box_offset_cm)
+	if _summon_shape != null and is_instance_valid(_summon_shape):
+		_apply_summon_box()
+
+
+static func _cfg_vec3_cm(cfg: Dictionary, key: String, fallback: Vector3) -> Vector3:
+	var v: Variant = cfg.get(key, null)
+	if v is Array and (v as Array).size() >= 3:
+		var a: Array = v as Array
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	if v is Vector3:
+		return v as Vector3
+	return fallback
+
+
+## UE box (half-extents ex, ey, ez; offset ox, oy, oz) -> Godot metres under
+## the (UE.x, UE.z, UE.y) map: size (2ex, 2ez, 2ey) * 0.01, centre mapped the
+## same way. Gate-local space; rotates with the gate basis.
+func _summon_box_size_m() -> Vector3:
+	var e: Vector3 = summon_box_extent_cm
+	return Vector3(2.0 * e.x * 0.01, 2.0 * e.z * 0.01, 2.0 * e.y * 0.01)
+
+
+func _summon_box_position_m() -> Vector3:
+	var o: Vector3 = summon_box_offset_cm
+	return Vector3(o.x * 0.01, o.z * 0.01, o.y * 0.01)
+
+
+func _apply_summon_box() -> void:
+	if _summon_shape == null or not is_instance_valid(_summon_shape):
+		var col := CollisionShape3D.new()
+		col.name = "SummonBox"
+		add_child(col)
+		_summon_shape = col
+	var box := _summon_shape.shape as BoxShape3D
+	if box == null:
+		box = BoxShape3D.new()
+		_summon_shape.shape = box
+	box.size = _summon_box_size_m()
+	_summon_shape.position = _summon_box_position_m()
 
 
 func _ready() -> void:
@@ -142,12 +198,10 @@ func _ready() -> void:
 	apply_escape_config(escape_config())
 	body_entered.connect(_on_body_entered)
 
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(3.0, 3.0, 3.0)
-	col.shape = box
-	col.position = Vector3(0, 1.5, 0)
-	add_child(col)
+	# 07-45: authored SummonBox trigger (replaces the old hardcoded 3x3x3 cube
+	# at the marker origin, which extracted behind/beside the door). Built
+	# from the resolved consts/cfg above; gate-local, rides the gate basis.
+	_apply_summon_box()
 
 	# Wall-outline portal: a thin vertical doorway outline on a QuadMesh in the
 	# gate's local XY plane (emerald core + violet rim shader), so the marker
@@ -290,6 +344,10 @@ func _process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
+	# 07-47 (TERMINAL): UE has a distinct summon state machine
+	# (_summonDuration/_summonState, native trigger body not in dumps), but
+	# no dwell value is recoverable — extraction stays instant on first
+	# qualifying entry. No dwell is invented here.
 	if not body.is_in_group("player"):
 		return
 	if GameState.state != "playing":

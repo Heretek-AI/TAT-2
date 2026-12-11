@@ -308,8 +308,14 @@ def build_wall_climb_gate(move: dict) -> dict:
         val = entry["Value"]
         if not isinstance(val, dict):
             raise Fail(f"override for {key} is not a dict")
+        # Sprint Wave-3 W2 (audit 05 P1): emit sustained_speed_m_s
+        # explicitly. The consumer reads it first and only fell back to
+        # wall_climb_speed_m_s when absent; the producer/consumer key
+        # contract is now explicit (Ivy sustained 125 cm/s authored).
+        _sustained = cm(req(val, "WallClimbSpeed", f"override {key}"))
         rec = {
-            "wall_climb_speed_m_s": cm(req(val, "WallClimbSpeed", f"override {key}")),
+            "wall_climb_speed_m_s": _sustained,
+            "sustained_speed_m_s": _sustained,
             "dash_speed_m_s": cm(req(val, "WallClimbDashSpeed", f"override {key}")),
             "dash_duration_s": float(
                 req(val, "WallClimbDashDuration", f"override {key}")
@@ -323,6 +329,7 @@ def build_wall_climb_gate(move: dict) -> dict:
     ivy = by_key.get("SurfaceType13")
     if ivy != {
         "wall_climb_speed_m_s": 1.25,
+        "sustained_speed_m_s": 1.25,
         "dash_speed_m_s": 1.25,
         "dash_duration_s": 0.1,
     }:
@@ -697,7 +704,15 @@ def build_guard_ai() -> dict:
     # (118/45 cm -> 1.18/0.45 m), failing closed on drift.
     guard_base = load("Character/Guards/BP_Guard_Base.json")
     guard_caps = find(guard_base, {"Type": "CollisionOverlayCapsuleComponent"})
+    # Sprint Wave-3 W1 (audit 01): state speeds fold into guard_ai.json.
+    # The standalone state_speeds.json had no runtime consumer (tests only);
+    # guard_ai.gd already embeds the same numbers as constants, so the JSON
+    # now lives where the other guard data ships and the duplicate file is
+    # deleted. build_state_speeds() stays as the single derivation.
+    _ss = build_state_speeds()
+    _surface_loudness: dict = build_surface_loudness()
     return {
+        "state_speeds": _ss,
         "sight_radius_m": fresh["sight_radius_m"],
         "lose_sight_range_m": bouncer_fresh["lose_sight_radius_m"],
         "lose_sight_source_m": {
@@ -713,7 +728,16 @@ def build_guard_ai() -> dict:
         "capsule_half_height_m": cm(
             float(req(guard_caps, "CapsuleHalfHeight", "Guard capsule"))
         ),
-        "surface_loudness": build_surface_loudness(),
+        "surface_loudness": _surface_loudness,
+        # Wave-3 integration: walkable-surface census emit (Lead07 flag).
+        # Counts derive from the same fail-closed builder (22 rows asserted);
+        # silent = multiplier 0.0, hard = 1.5, medium = 1.0.
+        "surface_loudness_census": {
+            "rows": len(_surface_loudness),
+            "silent": sum(1 for v in _surface_loudness.values() if v == 0.0),
+            "hard": sum(1 for v in _surface_loudness.values() if v == 1.5),
+            "medium": sum(1 for v in _surface_loudness.values() if v == 1.0),
+        },
         "escalation_tables": {"guardbase": guard_tbl, "bouncer": bouncer_tbl},
         "sources": {
             "sight": "extracted/json/AI/Controllers/AIC_GuardBase.json (TATAISenseConfig_Sight Fresh: 2000/40deg)",
@@ -1068,7 +1092,6 @@ def _run(OUT: Path) -> int:
         payloads = {
             "character_movement.json": build_character_movement(),
             "guard_ai.json": build_guard_ai(),
-            "state_speeds.json": build_state_speeds(),
             "detection.json": build_detection(),
             "player_tools.json": build_player_tools(),
             "fall_damage.json": build_fall_damage(),

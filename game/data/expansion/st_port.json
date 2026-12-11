@@ -1,86 +1,26 @@
 {
   "schema": "tat2.st_port/1",
   "description": "Tracked TAT-2 expansion string table for PORT COPY: user-visible strings the shipped StringTables do not carry. Hand-authored expansion data, never generated. Keys are stable; translate the values per locale without touching game/src.",
-  "count": 59,
-  "sites": 66,
+  "count": 100,
+  "sites": 116,
   "strings": {
-    "contract_table_ui.connecting_to": {
-      "text": "Connecting to ",
-      "translations": {},
-      "sites": [
-        {
-          "file": "game/src/ui/contract_table_ui.gd",
-          "line": 559
-        }
-      ]
-    },
     "contract_table_ui.contract": {
       "text": "Contract",
       "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 424
-        }
-      ]
-    },
-    "contract_table_ui.host_failed_d": {
-      "text": "Host failed: %d",
-      "translations": {},
-      "sites": [
-        {
-          "file": "game/src/ui/contract_table_ui.gd",
-          "line": 544
-        }
-      ]
-    },
-    "contract_table_ui.hosting_co_op": {
-      "text": "Hosting co-op",
-      "translations": {},
-      "sites": [
-        {
-          "file": "game/src/ui/contract_table_ui.gd",
-          "line": 541
+          "line": 397
         }
       ]
     },
     "contract_table_ui.intel_n": {
-      "text": "Intel:\\n",
+      "text": "Intel:\n",
       "translations": {},
       "sites": [
         {
           "file": "game/src/ui/contract_table_ui.gd",
-          "line": 409
-        }
-      ]
-    },
-    "contract_table_ui.join_co_op": {
-      "text": "Join Co-op",
-      "translations": {},
-      "sites": [
-        {
-          "file": "game/src/ui/contract_table_ui.gd",
-          "line": 280
-        }
-      ]
-    },
-    "contract_table_ui.join_failed_d": {
-      "text": "Join failed: %d",
-      "translations": {},
-      "sites": [
-        {
-          "file": "game/src/ui/contract_table_ui.gd",
-          "line": 562
-        }
-      ]
-    },
-    "contract_table_ui.solo_mode": {
-      "text": "Solo Mode",
-      "translations": {},
-      "sites": [
-        {
-          "file": "game/src/ui/contract_table_ui.gd",
-          "line": 285
+          "line": 382
         }
       ]
     },
@@ -90,11 +30,11 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 3568
+          "line": 3524
         },
         {
           "file": "game/src/ui/hud.gd",
-          "line": 4108
+          "line": 4064
         }
       ]
     },
@@ -104,7 +44,7 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 2947
+          "line": 2950
         }
       ]
     },
@@ -114,7 +54,7 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 5114
+          "line": 5072
         }
       ]
     },
@@ -124,11 +64,7 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 3038
-        },
-        {
-          "file": "game/src/ui/hud.gd",
-          "line": 6148
+          "line": 6127
         }
       ]
     },
@@ -138,11 +74,11 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 2960
+          "line": 2963
         },
         {
           "file": "game/src/ui/hud.gd",
-          "line": 6028
+          "line": 5997
         }
       ]
     },
@@ -152,7 +88,7 @@
       "sites": [
         {
           "file": "game/src/ui/hud.gd",
-          "line": 6258
+          "line": 6237
         }
       ]
     },
@@ -162,7 +98,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 1018
+          "line": 1011
         }
       ]
     },
@@ -172,7 +108,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 1128
+          "line": 1121
         }
       ]
     },
@@ -182,7 +118,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 1029
+          "line": 1022
         }
       ]
     },
@@ -192,7 +128,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 1030
+          "line": 1023
         }
       ]
     },
@@ -202,7 +138,7 @@
       "sites": [
         {
           "file": "game/src/ui/ledger_ui.gd",
-          "line": 1019
+          "line": 1012
         }
       ]
     },
@@ -212,7 +148,7 @@
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
-          "line": 536
+          "line": 637
         }
       ]
     },
@@ -222,7 +158,7 @@
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
-          "line": 538
+          "line": 639
         }
       ]
     },
@@ -232,7 +168,7 @@
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
-          "line": 698
+          "line": 859
         }
       ]
     },
@@ -242,7 +178,7 @@
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
-          "line": 710
+          "line": 869
         }
       ]
     },
@@ -252,7 +188,7 @@
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
-          "line": 430
+          "line": 483
         }
       ]
     },
@@ -262,7 +198,7 @@
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
-          "line": 440
+          "line": 510
         }
       ]
     },
@@ -272,7 +208,7 @@
       "sites": [
         {
           "file": "game/src/interact/loot_container.gd",
-          "line": 539
+          "line": 642
         }
       ]
     },
@@ -282,7 +218,7 @@
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
-          "line": 969
+          "line": 1063
         }
       ]
     },
@@ -292,7 +228,7 @@
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
-          "line": 968
+          "line": 1062
         }
       ]
     },
@@ -302,7 +238,7 @@
       "sites": [
         {
           "file": "game/src/ui/main_menu.gd",
-          "line": 967
+          "line": 1061
         }
       ]
     },
@@ -312,7 +248,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 3789
+          "line": 3851
         }
       ]
     },
@@ -322,7 +258,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 3274
+          "line": 3376
         }
       ]
     },
@@ -332,7 +268,7 @@
       "sites": [
         {
           "file": "game/src/missions/mission_controller.gd",
-          "line": 3368
+          "line": 3466
         }
       ]
     },
@@ -342,7 +278,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1565
+          "line": 1574
         }
       ]
     },
@@ -352,7 +288,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1687
+          "line": 1696
         }
       ]
     },
@@ -362,7 +298,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 599
+          "line": 608
         }
       ]
     },
@@ -372,7 +308,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1704
+          "line": 1713
         }
       ]
     },
@@ -382,17 +318,7 @@
       "sites": [
         {
           "file": "game/src/ui/mission_prep_ui.gd",
-          "line": 1622
-        }
-      ]
-    },
-    "mobile_touch_ui.astral": {
-      "text": "Astral",
-      "translations": {},
-      "sites": [
-        {
-          "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 555
+          "line": 1631
         }
       ]
     },
@@ -402,7 +328,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 117
+          "line": 200
         }
       ]
     },
@@ -412,7 +338,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 116
+          "line": 192
         }
       ]
     },
@@ -422,7 +348,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 108
+          "line": 142
         }
       ]
     },
@@ -432,7 +358,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 121
+          "line": 234
         }
       ]
     },
@@ -442,7 +368,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 122
+          "line": 242
         }
       ]
     },
@@ -452,7 +378,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 553
+          "line": 667
         }
       ]
     },
@@ -462,7 +388,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 114
+          "line": 176
         }
       ]
     },
@@ -472,11 +398,11 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 112
+          "line": 167
         },
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 557
+          "line": 669
         }
       ]
     },
@@ -486,7 +412,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 115
+          "line": 184
         }
       ]
     },
@@ -496,7 +422,7 @@
       "sites": [
         {
           "file": "game/src/ui/mobile_touch_ui.gd",
-          "line": 551
+          "line": 665
         }
       ]
     },
@@ -506,11 +432,11 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 1210
+          "line": 1211
         },
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 1212
+          "line": 1213
         }
       ]
     },
@@ -520,15 +446,15 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 404
+          "line": 410
         },
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 675
+          "line": 673
         },
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 713
+          "line": 714
         }
       ]
     },
@@ -538,7 +464,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 1181
+          "line": 1182
         }
       ]
     },
@@ -548,7 +474,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 920
+          "line": 921
         }
       ]
     },
@@ -558,7 +484,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 946
+          "line": 947
         }
       ]
     },
@@ -568,7 +494,7 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 672
+          "line": 670
         }
       ]
     },
@@ -578,7 +504,527 @@
       "sites": [
         {
           "file": "game/src/ui/settings_ui.gd",
-          "line": 516
+          "line": 514
+        }
+      ]
+    },
+    "w3.contract_table_ui.cancel": {
+      "text": "CANCEL",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 620
+        }
+      ]
+    },
+    "w3.contract_table_ui.co_op_mode_pending_host_join": {
+      "text": "Co-op Mode (pending host/join)",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 708
+        }
+      ]
+    },
+    "w3.contract_table_ui.deploy_contract": {
+      "text": "DEPLOY CONTRACT",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 322
+        }
+      ]
+    },
+    "w3.contract_table_ui.free_play_guildhall_cleanout": {
+      "text": "FREE PLAY: GUILDHALL CLEANOUT",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 301
+        }
+      ]
+    },
+    "w3.contract_table_ui.h_difficulty_toggle_r_mode_toggle_sp": {
+      "text": "[H] Difficulty toggle   ·   [R] Mode toggle   ·   [SPACE/F] PREPARE",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 660
+        }
+      ]
+    },
+    "w3.contract_table_ui.host_co_op": {
+      "text": "Host Co-op",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 263
+        }
+      ]
+    },
+    "w3.contract_table_ui.target_s_location_s_s": {
+      "text": "Target: %s\nLocation: %s\n\n%s",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 401
+        }
+      ]
+    },
+    "w3.den_decoration_pedestal.change_decoration": {
+      "text": "Change Decoration",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/missions/den_interactables/den_decoration_pedestal.gd",
+          "line": 65
+        }
+      ]
+    },
+    "w3.den_map_table_area.enter_match": {
+      "text": "Enter Match",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/missions/den_interactables/den_map_table_area.gd",
+          "line": 11
+        }
+      ]
+    },
+    "w3.den_wardrobe_area.customize_loadout": {
+      "text": "Customize Loadout",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/missions/den_interactables/den_wardrobe_area.gd",
+          "line": 8
+        }
+      ]
+    },
+    "w3.hud.an_enemy_exists_within_the_safe_room_wait_for_th": {
+      "text": "An enemy exists within the safe room, wait for them to disperse",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 4040
+        }
+      ]
+    },
+    "w3.hud.crank": {
+      "text": "Crank",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 2586
+        }
+      ]
+    },
+    "w3.hud.deposit": {
+      "text": "Deposit",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 1626
+        },
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 1627
+        }
+      ]
+    },
+    "w3.hud.esteemed_colleague": {
+      "text": "Esteemed Colleague -",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 3214
+        }
+      ]
+    },
+    "w3.hud.heist": {
+      "text": "Heist",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5053
+        }
+      ]
+    },
+    "w3.hud.lmb_place_waypoint_tab_esc_close_map": {
+      "text": "[LMB] PLACE WAYPOINT   ·   [TAB] / [ESC] CLOSE MAP",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 1825
+        }
+      ]
+    },
+    "w3.hud.lv_d": {
+      "text": " — LV %d",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 4123
+        }
+      ]
+    },
+    "w3.hud.notice": {
+      "text": "NOTICE",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 3521
+        }
+      ]
+    },
+    "w3.hud.objective": {
+      "text": "Objective",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5052
+        },
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5062
+        }
+      ]
+    },
+    "w3.hud.respawn": {
+      "text": "Respawn",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 4022
+        }
+      ]
+    },
+    "w3.hud.s_s_d_d_d": {
+      "text": "%s: %s[%d/%d]\n  (£) %d",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 3506
+        }
+      ]
+    },
+    "w3.hud.s_s_d_d_s_s": {
+      "text": "%s: %s [%d/%d]%s\n%s",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5056
+        }
+      ]
+    },
+    "w3.hud.s_s_s_s": {
+      "text": "%s: %s%s\n   %s",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5070
+        }
+      ]
+    },
+    "w3.hud.s_s_s_s_5": {
+      "text": "%s: %s[%s/%s]",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 5027
+        }
+      ]
+    },
+    "w3.hud.stashed": {
+      "text": "Stashed",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 1608
+        }
+      ]
+    },
+    "w3.hud.you_opened_the_vault": {
+      "text": "You opened the vault!",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 1587
+        },
+        {
+          "file": "game/src/ui/ui_toast.gd",
+          "line": 305
+        }
+      ]
+    },
+    "w3.ledger_ui.level_currentlevel": {
+      "text": "Level {CurrentLevel}",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 281
+        }
+      ]
+    },
+    "w3.ledger_ui.the_black_market_catalog_could_not_b": {
+      "text": "The Black Market catalog could not be read (%s). Nothing can be purchased. Run python3 tools/parse_unlocks.py and reload.",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 869
+        }
+      ]
+    },
+    "w3.ledger_ui.the_contract_catalog_could_not_be_read_no_contra": {
+      "text": "The contract catalog could not be read. No contracts are shown. Run python3 tools/parse_contracts.py and reload.",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/ledger_ui.gd",
+          "line": 700
+        }
+      ]
+    },
+    "w3.main_menu.otherside_entertainment_megabit": {
+      "text": " — OtherSide Entertainment / Megabit",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/main_menu.gd",
+          "line": 947
+        }
+      ]
+    },
+    "w3.map_clues_overlay.first_floor": {
+      "text": "First Floor",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/map_clues_overlay.gd",
+          "line": 744
+        }
+      ]
+    },
+    "w3.map_clues_overlay.flip_between_map_and_clues": {
+      "text": "Flip Between Map and Clues",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/map_clues_overlay.gd",
+          "line": 678
+        }
+      ]
+    },
+    "w3.map_clues_overlay.rooftop": {
+      "text": "Rooftop",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/map_clues_overlay.gd",
+          "line": 748
+        }
+      ]
+    },
+    "w3.map_clues_overlay.second_floor": {
+      "text": "Second Floor",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/map_clues_overlay.gd",
+          "line": 746
+        }
+      ]
+    },
+    "w3.map_clues_overlay.thieves_den": {
+      "text": "Thieves' Den",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/map_clues_overlay.gd",
+          "line": 733
+        },
+        {
+          "file": "game/src/ui/contract_table_ui.gd",
+          "line": 422
+        },
+        {
+          "file": "game/src/ui/hud.gd",
+          "line": 6104
+        }
+      ]
+    },
+    "w3.mission_controller.elway_manor_key": {
+      "text": "Elway Manor Key",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 5028
+        }
+      ]
+    },
+    "w3.mission_controller.guildhall_key": {
+      "text": "Guildhall Key",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 5025
+        }
+      ]
+    },
+    "w3.mission_controller.steal_the_s": {
+      "text": "Steal the %s",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 3744
+        },
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 3757
+        }
+      ]
+    },
+    "w3.mission_prep_ui.active_contract_s": {
+      "text": "Active contract: %s",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1705
+        }
+      ]
+    },
+    "w3.mission_prep_ui.target_s": {
+      "text": "Target: %s",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/mission_prep_ui.gd",
+          "line": 1707
+        }
+      ]
+    },
+    "w3.mobile_touch_ui.skill": {
+      "text": "Skill",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/mobile_touch_ui.gd",
+          "line": 557
+        }
+      ]
+    },
+    "w3.thief_character.drop": {
+      "text": "Drop",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/player/thief_character.gd",
+          "line": 3979
+        }
+      ]
+    },
+    "w3.vault_door.vault_key": {
+      "text": "Vault Key",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/devices/vault_door.gd",
+          "line": 357
+        },
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 5021
+        },
+        {
+          "file": "game/src/missions/mission_controller.gd",
+          "line": 5039
+        }
+      ]
+    },
+    "w3.wardrobe_ui.drag_to_rotate": {
+      "text": "Drag to Rotate",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 815
+        }
+      ]
+    },
+    "w3.wardrobe_ui.locked": {
+      "text": "Locked - ",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1231
+        },
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1324
+        }
+      ]
+    },
+    "w3.wardrobe_ui.locked_not_owned": {
+      "text": "Locked - not owned",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1231
+        }
+      ]
+    },
+    "w3.wardrobe_ui.not_owned": {
+      "text": "not owned",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1325
+        }
+      ]
+    },
+    "w3.wardrobe_ui.the_chameleon_is_locked_unlock_it_in": {
+      "text": "The Chameleon is locked. Unlock it in the Black Market (£10,000, Contract 3).",
+      "translations": {},
+      "sites": [
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 554
+        },
+        {
+          "file": "game/src/ui/wardrobe_ui.gd",
+          "line": 1183
         }
       ]
     },
@@ -588,7 +1034,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 1315
+          "line": 1333
         }
       ]
     },
@@ -598,7 +1044,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 720
+          "line": 728
         }
       ]
     },
@@ -608,7 +1054,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 1720
+          "line": 1738
         }
       ]
     },
@@ -618,7 +1064,7 @@
       "sites": [
         {
           "file": "game/src/ui/wardrobe_ui.gd",
-          "line": 1319
+          "line": 1337
         }
       ]
     }

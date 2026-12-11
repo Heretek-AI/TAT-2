@@ -23,11 +23,10 @@ extends RefCounted
 ##     with no albedo map is counted (near-white named).
 ##  5. Producer-side fixes (BPO blend/shading, master texture slots, tint pick).
 ##     These depend on regenerated `game/data/generated/materials.json`; when
-##     the tree still carries the pre-T08 data the checks are SKIPped loudly so
-##     another lane is never red for a missing integrator step.
+##     the tree still carries pre-T08 data the suite FAILS (fail closed, #455) —
+##     a missing integrator step must never read as a pass.
 
 const LOADER_PATH := "res://src/core/level_loader.gd"
-
 const ENV_PROP_MI := "/Game/MaterialLibrary/Environment/MasterMaterials/Loot/M_EnvLoot"
 const HOTWIRE_MI := "/Game/Art/Effects/Hotwire/M_Hotwire_Glow"
 const HEAD_MI := "/Game/Art/Character/ThiefNisha/Base/MI_ThiefNisha_Head"
@@ -36,7 +35,6 @@ const CAT_MI := "/Game/Art/Gameplay/Loot/LootMajor/StatueCat/MI_CatStatueA"
 const CAT_MESH := "/Game/Art/Gameplay/Loot/LootMajor/StatueCat/SM_CatStatueA"
 const CAT_GLB := "res://assets/ue/Content/Art/Gameplay/Loot/LootMajor/StatueCat/SM_CatStatueA.glb"
 const CAT_ALBEDO := "T_CatStatueA_D.png"
-
 const BANK_MESH := "/Game/Art/Environment/Bank/SM_Bank_Cabins_1x4"
 const BANK_PLAIN := "/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalSurfaceA"
 const BANK_COPPER := "/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalSurfaceA_Copper"
@@ -45,7 +43,6 @@ const VAULT_DIRT := "/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalSurface
 const CASE_MESH := "/Game/Art/Environment/Props/Furniture/Displays/DisplayPlinth/SM_DisplayCaseA"
 const CASE_WOOD := "/Game/Art/Environment/Props/Furniture/Displays/DisplayPlinth/ML/MI_DisplayCaseA"
 const CASE_GLASS := "/Game/Art/Environment/Props/Furniture/Displays/DisplayPlinth/MI_DisplayCaseAGlass"
-
 const BIRCH_MI := "/Game/ThirdParty/Stylized_forest_2/Materials/Trees/M_sf2_birch_bark"
 const BIRCH_ALBEDO := "t_sf2_birch_bark_base_color2.png"
 const WARD_DOOR_MI := "/Game/Art/Effects/DoorWard/M_DoorWard_DoubleSided"
@@ -77,7 +74,11 @@ static func run(ll: Node, db: Dictionary) -> Array[String]:
 	if producer_data_current(db):
 		_producer_output(ll, db, p)
 	else:
-		print("SKIP: T08 producer checks — materials.json predates the T08 producer (integrator: make regenerate / make normalize, re-stamp the audit baseline)")
+		# Sprint Wave-3 W4 (audit 08 P2 family): missing/stale producer data
+		# is a FAILURE, never a SKIP-pass. The old SKIP printed and returned
+		# empty problems, so suite 96 passed with its data half unexercised
+		# on a tree missing producer output.
+		p.append("T08 producer data stale/missing: materials.json predates the T08 producer (make normalize required)")
 	return p
 
 
@@ -124,7 +125,14 @@ static func _slot_index(ll: Node, p: Array[String]) -> void:
 			rescued, str(ll.get("slot_name_fallback_names"))])
 
 
-static func _check_slot(ll: Node, p: Array[String], mesh: String, idx: int, expect: String, wrong: String) -> void:
+static func _check_slot(
+	ll: Node,
+	p: Array[String],
+	mesh: String,
+	idx: int,
+	expect: String,
+	wrong: String,
+) -> void:
 	var info: Dictionary = ll.call("_get_mesh_and_shape", mesh)
 	var m: Mesh = info.get("mesh") as Mesh
 	if m == null:
@@ -187,7 +195,7 @@ static func _prop_glb(ll: Node, p: Array[String]) -> void:
 
 ## --- 4. debug primitives + flat-colour visibility ---------------------------
 static func _debug_and_flat(ll: Node, p: Array[String]) -> void:
-	var sphere: Dictionary = {"mesh": "/Game/Test/Art/Primitives/SM_Shape_Sphere"}
+	var sphere: Dictionary = { "mesh": "/Game/Test/Art/Primitives/SM_Shape_Sphere" }
 	if ll.call("_is_debug_shape_mesh", "/game/test/art/primitives/sm_shape_sphere", sphere) != true:
 		p.append("SM_Shape_Sphere is not recognised as an untextured debug primitive")
 	var moon: Dictionary = {
@@ -196,7 +204,7 @@ static func _debug_and_flat(ll: Node, p: Array[String]) -> void:
 	}
 	if ll.call("_is_debug_shape_mesh", "/game/test/art/primitives/sm_shape_plane", moon) == true:
 		p.append("an overridden SM_Shape_Plane (Den window backlight) must never be hidden")
-	var cube: Dictionary = {"mesh": "/Engine/BasicShapes/Cube"}
+	var cube: Dictionary = { "mesh": "/Engine/BasicShapes/Cube" }
 	if ll.call("_is_debug_shape_mesh", "/engine/basicshapes/cube", cube) == true:
 		p.append("/Engine/BasicShapes volumes must never be hidden")
 	var wm: Material = ll.call("get_material_for_ue", WHITE_MI) as Material

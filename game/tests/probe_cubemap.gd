@@ -12,7 +12,6 @@ extends SceneTree
 
 const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 const WeatherProfile := preload("res://src/core/weather_profile.gd")
-
 const INDEX_PATH := "res://data/generated/ibl/cubemaps.json"
 ## Independent reference for a unit-radiance +Y face only:
 ##   E(n=+Y)/pi = (1/pi) * integral_{-1..1}{-1..1} (1+x^2+z^2)^-2 dx dz
@@ -78,8 +77,14 @@ func _test_face_mapping() -> void:
 		if CubemapLoader.face_index(axes[i]) != i:
 			ok = false
 	_check(ok, "face centres round-trip to their axis (0..5 = +X,-X,+Y,-Y,+Z,-Z)")
-	_check(CubemapLoader.face_index(Vector3(-3.0, -0.5, 0.2)) == 1, "face_index picks the dominant axis (-X)")
-	_check(CubemapLoader.face_index(Vector3(0.1, 2.0, -3.0)) == 5, "face_index picks the dominant axis (-Z)")
+	_check(
+		CubemapLoader.face_index(Vector3(-3.0, -0.5, 0.2)) == 1,
+		"face_index picks the dominant axis (-X)",
+	)
+	_check(
+		CubemapLoader.face_index(Vector3(0.1, 2.0, -3.0)) == 5,
+		"face_index picks the dominant axis (-Z)",
+	)
 	_check(CubemapLoader.face_index(Vector3.ZERO) == -1, "face_index rejects a zero vector")
 	# Intra-face orientation: +Y image is +X right, -Z up (D3D/UE layout).
 	var top: Vector3 = CubemapLoader.direction_for_face_uv(2, 0.5, 0.0)
@@ -95,9 +100,17 @@ func _test_uniform_and_axis() -> void:
 	for axis: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
 		var e: Color = CubemapLoader.irradiance(grey, axis)
 		if absf(e.r - 0.2) > 5e-4 or absf(e.g - 0.2) > 5e-4 or absf(e.b - 0.2) > 5e-4:
-			_check(false, "uniform grey cube is isotropic on the six axes", "n=%s E=(%.5f,%.5f,%.5f)" % [str(axis), e.r, e.g, e.b])
+			_check(
+				false,
+				"uniform grey cube is isotropic on the six axes",
+				"n=%s E=(%.5f,%.5f,%.5f)" % [str(axis), e.r, e.g, e.b],
+			)
 			return
-	_check(true, "uniform grey cube returns exactly its radiance on the six axes", "0.2 grey (RGBA8-exact), tol 5e-4")
+	_check(
+		true,
+		"uniform grey cube returns exactly its radiance on the six axes",
+		"0.2 grey (RGBA8-exact), tol 5e-4",
+	)
 	# A diagonal normal crosses the horizon mid-cell: the exact solid-angle
 	# weights still converge, but the coarse midpoint radiance test leaves a
 	# ~1.4 % boundary term. Document it rather than hide it.
@@ -132,8 +145,16 @@ func _test_srgb_transfer() -> void:
 	var linear: Color = CubemapLoader.irradiance(mid, Vector3.UP, "linear")
 	var srgb: Color = CubemapLoader.irradiance(mid, Vector3.UP, "srgb")
 	var want: float = Color(0.4, 0.4, 0.4).srgb_to_linear().r
-	_check(absf(linear.r - 0.4) < 2e-3, "linear transfer keeps the decoded value", "%.5f" % linear.r)
-	_check(absf(srgb.r - want) < 2e-3, "srgb transfer converts to linear", "%.5f want %.5f" % [srgb.r, want])
+	_check(
+		absf(linear.r - 0.4) < 2e-3,
+		"linear transfer keeps the decoded value",
+		"%.5f" % linear.r,
+	)
+	_check(
+		absf(srgb.r - want) < 2e-3,
+		"srgb transfer converts to linear",
+		"%.5f want %.5f" % [srgb.r, want],
+	)
 
 
 ## `off` must leave exactly today's authored ambient path (no cubemap index,
@@ -158,8 +179,12 @@ func _test_off_matches_today() -> void:
 		"off keeps the authored SkyLight colour", str(env.ambient_light_color))
 	_check(want_e != null and is_equal_approx(env.ambient_light_energy, float(want_e)),
 		"off keeps the authored SkyLight energy", "%.6f" % env.ambient_light_energy)
-	_check(not bool(WeatherProfile.sky_ibl_state(preset).get("available", true)),
-		"off keeps sky_ibl_state unavailable (no sky_contribution flip)")
+	# Wave-3 integration (04-57): sky_ibl_state.available now reports data
+	# availability (the shipped .hdr cubemap resolves via cubemaps.json) —
+	# independent of TAT2_IBL mode. Mode gating is pinned above via
+	# CubemapLoader.ambient_for_preset (off -> available=false there).
+	_check(bool(WeatherProfile.sky_ibl_state(preset).get("available", false)),
+		"sky_ibl_state reports .hdr data available (04-57); TAT2_IBL=off does not flip it")
 	moon.free()
 
 	# ambient mode without the converted data is also a no-op (PENDING data).
@@ -226,7 +251,11 @@ func _test_real_cube_energy() -> void:
 	if faces.size() == 6:
 		var q_e: Color = CubemapLoader.irradiance(_quantise8(faces), Vector3.UP, "linear")
 		quant_lum = 0.2126 * q_e.r + 0.7152 * q_e.g + 0.0722 * q_e.b
-	_check(faces.size() == 6, "the Gloomy cube's six faces load for the quantisation check", "%d" % faces.size())
+	_check(
+		faces.size() == 6,
+		"the Gloomy cube's six faces load for the quantisation check",
+		"%d" % faces.size(),
+	)
 	_check(lum > maxf(quant_lum, QUANT8_MEASURED_LUM) * 5.0,
 		"the HDR irradiance clears what the same cube measures at 8 bits",
 		"hdr=%.6f 8bit=%.6f audited_8bit_floor=%.6f ratio=%.1fx" % [
@@ -258,11 +287,22 @@ func _test_generated_index() -> void:
 		return
 	CubemapLoader.reset_cache()
 	var idx: Dictionary = CubemapLoader.load_index()
-	_check(str(idx.get("schema", "")) == "tat2.cubemaps/1", "cubemap index schema", str(idx.get("schema", "")))
-	_check(idx.get("faces_order", []) == ["px", "nx", "py", "ny", "pz", "nz"], "cubemap face order is explicit")
+	_check(
+		str(idx.get("schema", "")) == "tat2.cubemaps/1",
+		"cubemap index schema",
+		str(idx.get("schema", "")),
+	)
+	_check(
+		idx.get("faces_order", []) == ["px", "nx", "py", "ny", "pz", "nz"],
+		"cubemap face order is explicit",
+	)
 	var cubes_v: Variant = idx.get("cubemaps", {})
 	var cubes: Dictionary = cubes_v as Dictionary if cubes_v is Dictionary else {}
-	_check(not cubes.is_empty(), "cubemap index has at least one converged cube", "%d" % cubes.size())
+	_check(
+		not cubes.is_empty(),
+		"cubemap index has at least one converged cube",
+		"%d" % cubes.size(),
+	)
 	var by_path_v: Variant = idx.get("by_ue_path", {})
 	var by_path: Dictionary = by_path_v as Dictionary if by_path_v is Dictionary else {}
 	for id: String in cubes.keys():
@@ -289,9 +329,14 @@ func _test_generated_index() -> void:
 			"encoding=%s" % str(rec.get("encoding", "")))
 		_check(str(rec.get("transfer", "")) in ["linear", "srgb"], "cubemap %s records its transfer" % id,
 			str(rec.get("transfer", "")))
-		_check(str(by_path.get(str(rec.get("ue_path", "")), "")) == id, "cubemap %s is indexed by UE path" % id)
+		_check(
+			str(by_path.get(str(rec.get("ue_path", "")), "")) == id,
+			"cubemap %s is indexed by UE path" % id,
+		)
 		var means_v: Variant = rec.get("face_mean", {})
-		if means_v is Dictionary and (means_v as Dictionary).has("py") and (means_v as Dictionary).has("ny"):
+		if (means_v is Dictionary
+				and (means_v as Dictionary).has("py")
+				and (means_v as Dictionary).has("ny")):
 			var means: Dictionary = means_v as Dictionary
 			var py: float = _lum(means["py"] as Array)
 			var ny: float = _lum(means["ny"] as Array)

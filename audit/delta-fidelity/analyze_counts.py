@@ -8,7 +8,12 @@ Validates:
   * local gate logs under docs/reports/logs/final/ when present (compile.log,
     gate_manifest.log, run_tests.log, e2e.log, and final-run.log vs
     run_final_gates.sh EXPECTED_GATES). Skips log checks cleanly when logdir is
-    absent or contains no .log files (CI / fresh checkout mode).
+    absent or contains no .log files (CI / fresh checkout mode). The default
+    logdir honors TAT2_GATE_RATCHET_EVIDENCE_DIR (the same override
+    tools/check_gate_ratchet.py uses) so the parallel runner's
+    final-parallel/ logs bind instead of the stale serial final/ dir; an
+    explicit --logdir still wins, and with neither set the serial final/
+    default is unchanged.
 
 Exit 0 only when every check passes. Stdlib only, no Godot, read-only.
 """
@@ -17,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -70,12 +76,22 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--ratchet", type=Path, default=RATCHET)
     ap.add_argument("--template", type=Path, default=TEMPLATE)
-    ap.add_argument("--logdir", type=Path, default=FINAL)
+    # Default None distinguishes "not given" from an explicit --logdir so the
+    # env override only fills the gap (explicit > env > serial final/).
+    ap.add_argument("--logdir", type=Path, default=None)
     args = ap.parse_args(argv)
 
     ratchet_path: Path = args.ratchet
     template_path: Path = args.template
-    logdir: Path = args.logdir
+    if args.logdir is not None:
+        logdir = args.logdir
+    else:
+        env_dir = os.environ.get("TAT2_GATE_RATCHET_EVIDENCE_DIR", "")
+        if env_dir:
+            candidate = Path(env_dir)
+            logdir = candidate if candidate.is_absolute() else ROOT / candidate
+        else:
+            logdir = FINAL
 
     headline_diffs: list[str] = []
     official_observation_diffs: list[str] = []

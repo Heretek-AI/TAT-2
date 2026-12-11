@@ -921,7 +921,8 @@ authored Light Gem.
   capture 7 poses / self-test 23 / KF27 9/9 (`--reference-only`; the first port
   `foyer_beam` is 5/9), audit 12660/12703, texture cap
   1567/796/1/0. VO 53 / AEM 77 / cubemap 37 are **carried forward** from their
-  standalone logs, not printed by this runner (see `HANDOFF_NEXT_AGENT.md` §2 †).
+  standalone logs, not printed by this runner (see `REWRITE_SUMMARY.md`
+  §Verification evidence).
   Evidence:
   [`reports/integration-20261127.md`](reports/integration-20261127.md).
 
@@ -1447,7 +1448,8 @@ run by `build/qa/run_p0a_gates.sh` (28 gates). Evidence:
   (`reports/landscape-weightmaps.md`, `reports/visual-polish.md`, A5 below).
   P0a is headless: landscape splines/grass are still unparsed and the
   visibility-convention reference sample was open at this point
-  (`HANDOFF_NEXT_AGENT.md` §3.3); do not treat this wave as landscape
+  (`docs/reports/landscape-weightmaps.md`, `docs/reports/visual-polish.md`);
+  do not treat this wave as landscape
   verification. P4.4 later added the safe-room gap data assertion (component 12
   / `Weightmap_20` has no visibility layer, so mask 0.0 < 0.5 and the gap is
   visible) and the `TAT2_LANDSCAPE_MASK` A/B switch; the raw-mask pixel A/B is

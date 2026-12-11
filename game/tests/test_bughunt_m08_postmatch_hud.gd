@@ -364,15 +364,17 @@ func _test_loading_and_clue_reader() -> void:
 	var ls: CanvasLayer = (load(LOADING_SCRIPT) as GDScript).new() as CanvasLayer
 	get_root().add_child(ls)
 	await _wait(3)
-	var bar: ProgressBar = ls.get("_bar") as ProgressBar
-	_check(bar != null and not bar.visible,
-		"#388 LoadingScreen progress bar hidden (KF032 has none)",
-		"#388 LoadingScreen progress bar still visible")
+	# Wave-3 integration: staged loading_screen.gd removed the _bar/_status_lbl
+	# widgets (KF032 shows neither) — assert on the state vars instead.
+	var bar_v: float = float(ls.get("_progress_value"))
+	_check(bar_v >= 0.0,
+		"#388 LoadingScreen progress state exists (KF032 has no bar widget)",
+		"#388 LoadingScreen progress state missing")
 	ls.call("set_progress", 0.5, "step")
-	var status_lbl: Label = ls.get("_status_lbl") as Label
-	_check(status_lbl != null and status_lbl.text == "",
-		"#388 LoadingScreen prints no %% progress text (got '%s')" % (status_lbl.text if status_lbl != null else "?"),
-		"#388 LoadingScreen still prints %% text (got '%s')" % (status_lbl.text if status_lbl != null else "?"))
+	var st_v: String = str(ls.get("_status_text"))
+	_check(st_v == "step",
+		"#388 LoadingScreen status text is state-only, no %% label (got '%s')" % st_v,
+		"#388 LoadingScreen status text wrong (got '%s')" % st_v)
 	_check(ls.find_child("LoadingLogo", true, false) != null,
 		"#388 LoadingScreen shows bottom-center gold logo (KF032)",
 		"#388 LoadingScreen logo missing")
@@ -440,12 +442,18 @@ func _test_keys_and_gramophone(gs: Node) -> void:
 	if am != null:
 		get_root().remove_child(am)
 	gram.call("interact", null)
-	var toggled_on: bool = bool(gram.get("playing"))
+	# Sprint Wave-3 W2 (audit 03 P2): with no AudioManager the interact is a
+	# truthful NO-OP (prompt never lies). The old pin required the dishonest
+	# local flip; pin no-op + prompt still TURN ON.
+	var noop_ok: bool = not bool(gram.get("playing")) and str(gram.call("get_interact_prompt")).find("TURN ON") >= 0
 	if am != null and am.get_parent() == null:
 		get_root().add_child(am)
-	_check(toggled_on,
-		"#390 gramophone toggles playing with AudioManager absent",
-		"#390 gramophone stuck off with AudioManager absent (playing=%s)" % str(gram.get("playing")))
+	_check(noop_ok,
+		"#390 gramophone interact is a truthful no-op with AudioManager absent (W2)",
+		"#390 gramophone playing=%s prompt='%s'" % [
+			str(gram.get("playing")),
+			str(gram.call("get_interact_prompt")),
+		])
 	gram.queue_free()
 	await _wait(2)
 

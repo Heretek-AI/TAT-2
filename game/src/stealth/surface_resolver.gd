@@ -22,9 +22,15 @@ extends RefCounted
 ##      MeshInstance3D visual it carries (props, doors, merged cells);
 ##   4. `SURFACE_FALLBACK` ("stone", the authored 1.5 multiplier).
 ##
-## The authored physical-material asset itself was not extracted as a table, so
-## the mesh/material name is the best honest evidence available; an unknown
-## name resolves to stone and is counted, never to a silent 1.0.
+## 06-59 correction: the authored physical materials WERE extracted — 26
+## `MaterialLibrary/Surface/Physics/*.json` assets (incl. the base) each carry
+## an `EPhysicalSurface::SurfaceTypeN`. What is missing is the producer join
+## (UE mesh -> physmat -> SurfaceType -> DA_LoudnessModifiers row); until that
+## join exists the mesh/material NAME is the best honest evidence available
+## and these name rules are the documented fallback. The DA keys are physmat
+## asset paths, so once the physmat is known the row lookup needs no SurfaceType
+## at all. An unrecognised name resolves to stone with known=false (counted,
+## never a silent 1.0) — see `surface_detail_for_hit` / `resolve_ray`.
 ##
 ## The AudioManager variation pools only know seven tokens, so `audio_token()`
 ## maps the 22 authored names onto them. Both the loudness multiplier and the
@@ -56,7 +62,6 @@ const CANONICAL: Dictionary = {
 	"groundwet": "GroundWet",
 	"tile": "Tile",
 }
-
 ## The seven AudioManager footstep tokens -> the authored row they stand for
 ## (mirrors GameData.get_surface_loudness / HearingData.SURFACE_TOKEN_ALIASES,
 ## so "wood" is WoodFloor 1.5 in both places).
@@ -69,7 +74,6 @@ const TOKEN_ALIASES: Dictionary = {
 	"carpet": "carpet",
 	"glass": "glass",
 }
-
 ## Authored surface -> AudioManager pool token.
 const AUDIO_TOKEN: Dictionary = {
 	"WoodFloor": "wood",
@@ -95,9 +99,24 @@ const AUDIO_TOKEN: Dictionary = {
 	"GlassHorizontal": "glass",
 	"BrokenGlass": "glass",
 }
-
 const SURFACE_FALLBACK: String = "Stone"
-
+## 06-58: physmats that exist as `BP_TATPhysicalMaterial_C` assets
+## (Roofing SurfaceType15, ShallowWater SurfaceType20, Slime SurfaceType25,
+## ClimbablePipe SurfaceType24) but have NO DA_LoudnessModifiers row. Their
+## authored loudness multiplier is therefore neutral 1.0 (GameData /
+## HearingData return 1.0 for any name without a row) — NOT Stone x1.5. They
+## resolve to THEMSELVES by RULES entry below (never the Stone fallback) and
+## are reported known=false at the row level: `has_da_row()` is false, so
+## `surface_detail_for_hit` / `resolve_ray` callers can distinguish "recognised
+## physmat, no authored multiplier" from "recognised authored row". The audio
+## token for these names is the documented stone pool token (AUDIO_TOKEN has
+## no entry for them) — audio pool and loudness are independent fallbacks.
+const KNOWN_NO_ROW: Dictionary = {
+	"roofing": "Roofing",
+	"shallowwater": "ShallowWater",
+	"slime": "Slime",
+	"climbablepipe": "ClimbablePipe",
+}
 ## Ordered name rules (specific before generic). Tokens are matched against the
 ## lower-case, punctuation-free mesh/material text. Order matters: "woodbeam"
 ## before "wood", "metalgrate" before "metal", "glass" after "stone" so a
@@ -110,34 +129,92 @@ const SURFACE_FALLBACK: String = "Stone"
 ## DA_LoudnessModifiers table has no such row, so loudness falls back to 1.0
 ## and the audio token to stone (documented fallbacks, not invented rows). The
 ## wall-climb gate matches on this resolved name (issue #92).
+## 06-58: Roofing / ShallowWater / Slime likewise have NO DA row (see
+## KNOWN_NO_ROW) but DO have physmat assets. Their RULES entries sit BEFORE the
+## Stone rule so `resolve_text("Roofing")` returns "Roofing" (neutral 1.0 via
+## the loudness tables' unknown->1.0) instead of falling through to Stone x1.5,
+## the loudest multiplier. "slime" carries the bare token only — no "goo"/"ooze"
+## aliases, so slime-tool effect names are not claimed as world surfaces here.
 const RULES: Array[Dictionary] = [
-	{"surface": "ClimbablePipe", "tokens": ["climbablepipe", "climbpipe"]},
-	{"surface": "BrokenGlass", "tokens": ["brokenglass", "shatteredglass", "glassdebris", "glassshard"]},
-	{"surface": "GlassHorizontal", "tokens": ["glasshorizontal", "horizontalglass", "skylight", "glassroof"]},
-	{"surface": "ElectricalWire", "tokens": ["electricalwire", "electricwire", "cable", "wire"]},
-	{"surface": "Carpet", "tokens": ["carpet", "rug", "placemat", "doormat", "runner"]},
-	{"surface": "Ivy", "tokens": ["ivy", "vine", "creeper"]},
-	{"surface": "Foliage", "tokens": ["foliage", "bush", "hedge", "shrub", "leaf", "fern"]},
-	{"surface": "Grass", "tokens": ["grass", "lawn", "turf", "meadow"]},
-	{"surface": "Dirt", "tokens": ["dirt", "soil", "earth", "gravel", "mud"]},
-	{"surface": "Puddle", "tokens": ["puddle"]},
-	{"surface": "GroundWet", "tokens": ["groundwet", "wetground", "wet"]},
-	{"surface": "MetalGrate", "tokens": ["metalgrate", "grate", "grating", "manhole", "draincover"]},
-	{"surface": "MetalPipe", "tokens": ["metalpipe", "pipe"]},
-	{"surface": "MetalSheet", "tokens": ["metalsheet", "sheetmetal", "metalroof"]},
-	{"surface": "MetalVehicle", "tokens": ["metalvehicle", "vehicle", "automobile"]},
-	{"surface": "MetalThick", "tokens": ["metalthick", "metal"]},
-	{"surface": "Lattice", "tokens": ["lattice", "trellis"]},
-	{"surface": "Tile", "tokens": ["tile", "ceramic", "terracotta"]},
-	{"surface": "WoodBeam", "tokens": ["woodbeam", "beam", "rafter", "joist"]},
-	{"surface": "WoodFloor", "tokens": ["woodfloor", "floorboard", "parquet", "hardwood", "decking", "floorwood"]},
-	{"surface": "WoodObject", "tokens": ["woodobject", "wooden", "timber", "plank", "barrel", "crate", "table", "chair", "wood"]},
-	{"surface": "Stone", "tokens": ["stone", "marble", "granite", "cobble", "brick", "concrete", "rock", "slab", "masonry", "terrazzo", "paving", "sidewalk", "asphalt"]},
-	{"surface": "Glass", "tokens": ["glass", "window", "mirror"]},
+	{ "surface": "ClimbablePipe", "tokens": ["climbablepipe", "climbpipe"] },
+	{ "surface": "Roofing", "tokens": ["roofing"] },
+	{ "surface": "ShallowWater", "tokens": ["shallowwater", "shallow"] },
+	{ "surface": "Slime", "tokens": ["slime"] },
+	{
+		"surface": "BrokenGlass",
+		"tokens": ["brokenglass", "shatteredglass", "glassdebris", "glassshard"],
+	},
+	{
+		"surface": "GlassHorizontal",
+		"tokens": ["glasshorizontal", "horizontalglass", "skylight", "glassroof"],
+	},
+	{ "surface": "ElectricalWire", "tokens": ["electricalwire", "electricwire", "cable", "wire"] },
+	{ "surface": "Carpet", "tokens": ["carpet", "rug", "placemat", "doormat", "runner"] },
+	{ "surface": "Ivy", "tokens": ["ivy", "vine", "creeper"] },
+	{ "surface": "Foliage", "tokens": ["foliage", "bush", "hedge", "shrub", "leaf", "fern"] },
+	{ "surface": "Grass", "tokens": ["grass", "lawn", "turf", "meadow"] },
+	{ "surface": "Dirt", "tokens": ["dirt", "soil", "earth", "gravel", "mud"] },
+	{ "surface": "Puddle", "tokens": ["puddle"] },
+	{ "surface": "GroundWet", "tokens": ["groundwet", "wetground", "wet"] },
+	{
+		"surface": "MetalGrate",
+		"tokens": ["metalgrate", "grate", "grating", "manhole", "draincover"],
+	},
+	{ "surface": "MetalPipe", "tokens": ["metalpipe", "pipe"] },
+	{ "surface": "MetalSheet", "tokens": ["metalsheet", "sheetmetal", "metalroof"] },
+	{ "surface": "MetalVehicle", "tokens": ["metalvehicle", "vehicle", "automobile"] },
+	{ "surface": "MetalThick", "tokens": ["metalthick", "metal"] },
+	{ "surface": "Lattice", "tokens": ["lattice", "trellis"] },
+	{ "surface": "Tile", "tokens": ["tile", "ceramic", "terracotta"] },
+	{ "surface": "WoodBeam", "tokens": ["woodbeam", "beam", "rafter", "joist"] },
+	{
+		"surface": "WoodFloor",
+		"tokens": ["woodfloor", "floorboard", "parquet", "hardwood", "decking", "floorwood"],
+	},
+	{
+		"surface": "WoodObject",
+		"tokens": [
+			"woodobject",
+			"wooden",
+			"timber",
+			"plank",
+			"barrel",
+			"crate",
+			"table",
+			"chair",
+			"wood",
+		],
+	},
+	{
+		"surface": "Stone",
+		"tokens": [
+			"stone",
+			"marble",
+			"granite",
+			"cobble",
+			"brick",
+			"concrete",
+			"rock",
+			"slab",
+			"masonry",
+			"terrazzo",
+			"paving",
+			"sidewalk",
+			"asphalt",
+		],
+	},
+	{ "surface": "Glass", "tokens": ["glass", "window", "mirror"] },
 ]
-
 ## Meta keys an author/test may set on a collider or its shape owner.
 const OVERRIDE_META_KEYS: Array[String] = ["surface_type", "ue_surface", "surface", "surface_name"]
+
+
+## True iff `surface` (authored name, audio token, or name text) has an authored
+## DA_LoudnessModifiers row. Roofing/ShallowWater/Slime/ClimbablePipe (06-58)
+## resolve by name but correctly return false -> neutral 1.0 loudness.
+static func has_da_row(surface: String) -> bool:
+	# Canonical (22 DA rows) only; the KNOWN_NO_ROW physmats deliberately miss.
+	return canonical(surface) != ""
 
 
 ## Lower-case, punctuation-free form. "WoodFloor.WoodFloor" -> "woodfloor",
@@ -226,7 +303,10 @@ static func first_from_names(names: Array) -> String:
 
 
 ## AudioManager pool token for an authored surface (7 tokens). Unknown -> the
-## resolver fallback's token so audio and loudness never disagree.
+## resolver fallback's token so audio and loudness never disagree. The 06-58
+## no-DA-row physmats (Roofing/ShallowWater/Slime/ClimbablePipe) have no
+## AUDIO_TOKEN entry and likewise get the "stone" pool token (documented,
+## independent of their neutral 1.0 loudness).
 static func audio_token(surface: String) -> String:
 	var s: String = canonical(surface)
 	if s == "":
@@ -328,19 +408,21 @@ static func surface_for_hit(hit: Dictionary) -> String:
 
 
 ## surface + known flag: `known` is false when every evidence name was
-## unrecognised and the documented stone fallback answered.
+## unrecognised and the documented stone fallback answered, OR when the
+## recognised physmat has no DA_LoudnessModifiers row (06-58 KNOWN_NO_ROW:
+## Roofing/ShallowWater/Slime/ClimbablePipe — recognised, neutral 1.0).
 static func surface_detail_for_hit(hit: Dictionary) -> Dictionary:
 	if hit.is_empty():
-		return {"surface": SURFACE_FALLBACK, "known": false}
+		return { "surface": SURFACE_FALLBACK, "known": false }
 	var collider_v: Variant = hit.get("collider")
 	if not (collider_v is Node):
-		return {"surface": SURFACE_FALLBACK, "known": false}
+		return { "surface": SURFACE_FALLBACK, "known": false }
 	var collider: Node = collider_v as Node
 	if not is_instance_valid(collider):
-		return {"surface": SURFACE_FALLBACK, "known": false}
+		return { "surface": SURFACE_FALLBACK, "known": false }
 	var body_override: String = override_surface(collider)
 	if body_override != "":
-		return {"surface": body_override, "known": true}
+		return { "surface": body_override, "known": has_da_row(body_override) }
 	var co: CollisionObject3D = collider as CollisionObject3D
 	if co != null:
 		var idx: int = int(hit.get("shape", -1))
@@ -350,20 +432,31 @@ static func surface_detail_for_hit(hit: Dictionary) -> Dictionary:
 				var owner_obj: Object = co.shape_owner_get_owner(owner_id)
 				var owner_override: String = override_surface(owner_obj)
 				if owner_override != "":
-					return {"surface": owner_override, "known": true}
+					return { "surface": owner_override, "known": has_da_row(owner_override) }
 				var owner_surface: String = first_from_names(names_from_node(owner_obj))
 				if owner_surface != "":
-					return {"surface": owner_surface, "known": true}
+					return { "surface": owner_surface, "known": has_da_row(owner_surface) }
 	var node_surface: String = first_from_names(names_from_node(collider))
 	if node_surface != "":
-		return {"surface": node_surface, "known": true}
-	return {"surface": SURFACE_FALLBACK, "known": false}
+		return { "surface": node_surface, "known": has_da_row(node_surface) }
+	return { "surface": SURFACE_FALLBACK, "known": false }
 
 
 ## Full resolution for a ray: surface name, audio token and the raw hit.
-static func resolve_ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array[RID] = [], mask: int = 1) -> Dictionary:
+static func resolve_ray(
+	space: PhysicsDirectSpaceState3D,
+	from: Vector3,
+	to: Vector3,
+	exclude: Array[RID] = [],
+	mask: int = 1,
+) -> Dictionary:
 	if space == null:
-		return {"surface": SURFACE_FALLBACK, "audio_token": audio_token(SURFACE_FALLBACK), "hit": {}, "known": false}
+		return {
+			"surface": SURFACE_FALLBACK,
+			"audio_token": audio_token(SURFACE_FALLBACK),
+			"hit": {},
+			"known": false,
+		}
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, mask, exclude)
 	var hit: Dictionary = space.intersect_ray(q)
 	var detail: Dictionary = surface_detail_for_hit(hit)
@@ -379,12 +472,26 @@ static func resolve_ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vec
 ## Down-ray under a body: the surface it stands on. `down_m` starts slightly
 ## above the origin (which for the thief is the capsule foot point) so a
 ## coincident contact still registers.
-static func surface_under(node: Node3D, down_m: float = 0.45, exclude: Array[RID] = []) -> Dictionary:
+static func surface_under(
+	node: Node3D,
+	down_m: float = 0.45,
+	exclude: Array[RID] = [],
+) -> Dictionary:
 	if node == null or not node.is_inside_tree():
-		return {"surface": SURFACE_FALLBACK, "audio_token": audio_token(SURFACE_FALLBACK), "hit": {}, "known": false}
+		return {
+			"surface": SURFACE_FALLBACK,
+			"audio_token": audio_token(SURFACE_FALLBACK),
+			"hit": {},
+			"known": false,
+		}
 	var world: World3D = node.get_world_3d()
 	if world == null:
-		return {"surface": SURFACE_FALLBACK, "audio_token": audio_token(SURFACE_FALLBACK), "hit": {}, "known": false}
+		return {
+			"surface": SURFACE_FALLBACK,
+			"audio_token": audio_token(SURFACE_FALLBACK),
+			"hit": {},
+			"known": false,
+		}
 	return resolve_ray(
 		world.direct_space_state,
 		node.global_position + Vector3.UP * 0.15,

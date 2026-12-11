@@ -117,7 +117,7 @@ func _guildhall_payload() -> Dictionary:
 				"anchor_bottom_right": [1712.0, 1679.0],
 				"texture_height_offset": -350.0,
 			},
-		]
+		],
 	}
 
 
@@ -203,7 +203,10 @@ func _toast_checks() -> void:
 		"W9P3-C4.17 the toast text is the authored line with the live names (%s)" % want)
 	UIStringsScript.reset_loc_stats()
 	var stashed: String = str(UIToastScript.stashed_text("Cat Statue"))
-	_check(stashed == "You stashed the Cat Statue!", "W9P3-C4.18 authored stash line (%s)" % stashed)
+	_check(
+		stashed == "You stashed the Cat Statue!",
+		"W9P3-C4.18 authored stash line (%s)" % stashed,
+	)
 	var stats: Dictionary = UIStringsScript.loc_stats()
 	_check(int(stats.get("resolved", 0)) >= 1,
 		"W9P3-C4.19 the toast source resolves through Loc (resolved=%d)" % int(stats.get("resolved", 0)))
@@ -224,8 +227,12 @@ func _toast_checks() -> void:
 	_check(found, "W9P3-C4.21 the live toast carries the authored line (%s)" % str(texts))
 	var tstats: Dictionary = ctl.call("stats") as Dictionary
 	_check(int(tstats.get("shown", 0)) == 1, "W9P3-C4.22 one toast shown")
-	_check(int(tstats.get("icon_fallback", 0)) >= 1,
-		"W9P3-C4.23 the missing row PaperSprite is counted as an icon substitution (%d)" % int(tstats.get("icon_fallback", 0)))
+	# 02-87 (Depth-1 closure): the authored sheet T_Icon_Loot.png is PRESENT
+	# on disk, so ui_toast binds the authored glyph and counts NO fallback
+	# (ui_toast.gd:380-395 counts a substitution only when the sheet is
+	# missing). The old >=1 pin encoded the missing-sheet era.
+	_check(int(tstats.get("icon_fallback", 0)) == 0,
+		"W9P3-C4.23 authored loot sheet present -> no icon substitution counted (%d)" % int(tstats.get("icon_fallback", 0)))
 	holder.queue_free()
 	# The authored smoke material is a UE MD_UI material (CornerRadius/Power),
 	# not a texture: the port panel must not claim it imports one.
@@ -241,14 +248,21 @@ func _toast_checks() -> void:
 	await _wait(2)
 	var sres: Dictionary = ctl2.call("show_stashed_loot", "Cat Statue", "")
 	await _wait(2)
-	_check(bool(sres.get("shown", false)), "W9P3-C4.37 show_stashed_loot builds a stash toast", str(sres))
+	_check(
+		bool(sres.get("shown", false)),
+		"W9P3-C4.37 show_stashed_loot builds a stash toast",
+		str(sres),
+	)
 	var stexts: Array = ctl2.call("toast_texts") as Array
 	var sfound: bool = false
 	for s_v: Variant in stexts:
 		var st: String = str(s_v)
 		if st.find("Cat Statue") >= 0 and st.find("stashed the") >= 0:
 			sfound = true
-	_check(sfound, "W9P3-C4.37a the stash toast prints the authored DepositedMajorLoot line (%s)" % str(stexts))
+	_check(
+		sfound,
+		"W9P3-C4.37a the stash toast prints the authored DepositedMajorLoot line (%s)" % str(stexts),
+	)
 	_check(str(sres.get("authored_text", "")) == "You stashed the {MajorLootName}!",
 		"W9P3-C4.37b the stash toast cites the Deposited template (%s)" % str(sres.get("authored_text", "")))
 	_check(str(sres.get("icon", "")) == "authored",
@@ -284,13 +298,19 @@ func _hud_integration_checks() -> void:
 		gs.call("notify_carried_loot_changed")
 		await _wait(3)
 		var after: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
-		_check(after > before, "W9P3-C4.31 a major pickup raises a HUD toast (%d -> %d)" % [before, after])
+		_check(
+			after > before,
+			"W9P3-C4.31 a major pickup raises a HUD toast (%d -> %d)" % [before, after],
+		)
 		var toast_text: String = ""
 		for l: Node in hud.find_children("*", "Label", true, false):
 			var t: String = (l as Label).text
 			if t.find("Cat Statue") >= 0 and t.find("took the") >= 0:
 				toast_text = t
-		_check(toast_text != "", "W9P3-C4.32 the HUD toast prints the authored line (%s)" % toast_text)
+		_check(
+			toast_text != "",
+			"W9P3-C4.32 the HUD toast prints the authored line (%s)" % toast_text,
+		)
 		# Minor loot -> no authored toast row, so no new toast.
 		var before_minor: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
 		carried_arr.append({"name": "Bowl", "display_name": "Silver Bowl",
@@ -311,7 +331,10 @@ func _hud_integration_checks() -> void:
 		await _wait(3)
 		var after_after_stash: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
 		_check(after_after_stash > before_after_stash,
-			"W9P3-C4.33a a major pickup after a stash decrease still toasts (%d -> %d)" % [before_after_stash, after_after_stash])
+			"W9P3-C4.33a a major pickup after a stash decrease still toasts (%d -> %d)" % [
+				before_after_stash,
+				after_after_stash,
+			])
 		# #137 deposit: the stash grows while carried shrinks, so each removed
 		# major raises the authored Deposited toast (growth path above unchanged).
 		var saved_stash: int = int(gs.get("stashed_loot_value"))
@@ -322,13 +345,19 @@ func _hud_integration_checks() -> void:
 		await _wait(3)
 		var after_deposit: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
 		_check(after_deposit > before_deposit,
-			"W9P3-C4.38 a stash deposit raises a stash toast (%d -> %d)" % [before_deposit, after_deposit])
+			"W9P3-C4.38 a stash deposit raises a stash toast (%d -> %d)" % [
+				before_deposit,
+				after_deposit,
+			])
 		var stash_text: String = ""
 		for l2: Node in hud.find_children("*", "Label", true, false):
 			var t2: String = (l2 as Label).text
 			if t2.find("Cat Statue") >= 0 and t2.find("stashed the") >= 0:
 				stash_text = t2
-		_check(stash_text != "", "W9P3-C4.38a the deposit toast prints the authored stash line (%s)" % stash_text)
+		_check(
+			stash_text != "",
+			"W9P3-C4.38a the deposit toast prints the authored stash line (%s)" % stash_text,
+		)
 		# #137 reset: carried shrinks with no stash growth -> silent. Panel
 		# no-growth, not a label scan: the C4.38 deposit toast is still live
 		# (toast hold outlasts a few frames), so silence reads as "no NEW
@@ -343,7 +372,13 @@ func _hud_integration_checks() -> void:
 		gs.call("notify_carried_loot_changed")
 		await _wait(3)
 		var after_reset: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
-		_check(after_reset <= before_reset, "W9P3-C4.39 a reset shrink raises no stash toast (%d -> %d)" % [before_reset, after_reset])
+		_check(
+			after_reset <= before_reset,
+			"W9P3-C4.39 a reset shrink raises no stash toast (%d -> %d)" % [
+				before_reset,
+				after_reset,
+			],
+		)
 		# #137 minor-only deposit: the stash grows but no major was removed ->
 		# silent (minors have no authored toast row).
 		carried_arr.append({"name": "Bowl2", "display_name": "Silver Bowl",
@@ -356,7 +391,13 @@ func _hud_integration_checks() -> void:
 		gs.call("notify_carried_loot_changed")
 		await _wait(3)
 		var after_minor_deposit: int = int((hud.find_children("Toast_*", "PanelContainer", true, false)).size())
-		_check(after_minor_deposit <= before_minor_deposit, "W9P3-C4.40 a minor-only deposit raises no stash toast (%d -> %d)" % [before_minor_deposit, after_minor_deposit])
+		_check(
+			after_minor_deposit <= before_minor_deposit,
+			"W9P3-C4.40 a minor-only deposit raises no stash toast (%d -> %d)" % [
+				before_minor_deposit,
+				after_minor_deposit,
+			],
+		)
 		gs.set("stashed_loot_value", saved_stash)
 		carried_arr.clear()
 		for e: Variant in saved:
@@ -373,13 +414,22 @@ func _hud_integration_checks() -> void:
 		root.add_child(item)
 		await _wait(4)
 		var lbl: Label3D = item.get("label") as Label3D
-		_check(lbl != null and not lbl.visible, "W9P3-C4.34 the HUD hides the invented world loot label at spawn")
+		_check(
+			lbl != null and not lbl.visible,
+			"W9P3-C4.34 the HUD hides the invented world loot label at spawn",
+		)
 		item.call("set_xray_highlight", true, "")
 		await _wait(1)
-		_check(lbl != null and lbl.visible, "W9P3-C4.35 thief vision re-shows the label (the bug the HUD must undo)")
+		_check(
+			lbl != null and lbl.visible,
+			"W9P3-C4.35 thief vision re-shows the label (the bug the HUD must undo)",
+		)
 		hud.call("set_thief_vision", true)
 		await _wait(3)
-		_check(lbl != null and not lbl.visible, "W9P3-C4.36 the HUD re-hides the invented label after the vision toggle")
+		_check(
+			lbl != null and not lbl.visible,
+			"W9P3-C4.36 the HUD re-hides the invented label after the vision toggle",
+		)
 		item.queue_free()
 		await _wait(2)
 	hud.queue_free()

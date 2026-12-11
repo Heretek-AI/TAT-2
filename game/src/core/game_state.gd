@@ -21,7 +21,11 @@ signal vault_opened(door_id: String)
 ## for QA and future listeners.
 signal phase_changed(new_phase: String)
 
-enum Difficulty { NOVICE = 1, THIEF = 2, MASTER_THIEF = 3 }
+enum Difficulty {
+	NOVICE = 1,
+	THIEF = 2,
+	MASTER_THIEF = 3,
+}
 
 ## Two-phase run clock (W7E). The main window is the mission row's authored
 ## match duration (LootTheRoom 3300 s = 55:00); completing the objectives
@@ -30,10 +34,10 @@ enum Difficulty { NOVICE = 1, THIEF = 2, MASTER_THIEF = 3 }
 const PHASE_MAIN: String = "main"
 const PHASE_ENDGAME: String = "endgame"
 const PHASE_RESOLVED: String = "resolved"
-
 ## Authored endgame ladder rung count - 1 (see reset_run). Asserted by
 ## test_w9_progression.gd against Progression.ladder_size().
 const LADDER_INDEX_MAX: int = 2
+
 var thief_id: String = "spider" # spider (Nisha) | chameleon (Cotter)
 ## Optional player-chosen handle. Blank means "no explicit handle": the HUD
 ## portrait plate, ledger and prep screen then show the authored thief title
@@ -52,6 +56,7 @@ var active_contract_order: int = 2
 var active_map_id: String = "old_manor"
 var active_mission_id: String = ""
 var active_mission_mode: String = "Solo"
+
 ## Free-play ("Contract Inactive") mode: a Guildhall Cleanout run with no
 ## active contract. Hosted on the existing Guildhall contract order (2) so the
 ## shipped 16-contract tables and the Den hub's `order <= 1` semantics are
@@ -59,6 +64,7 @@ var active_mission_mode: String = "Solo"
 ## LootTheRoom row for the Guildhall map (matching[2 % 3]).
 const FREE_PLAY_CONTRACT_ORDER: int = 2
 const FREE_PLAY_MISSION_ID: String = "Mission.Guildhall.LootTheRoom"
+
 var free_play: bool = false
 ## reset_run() clears the live run fields (including free_play and
 ## active_mission_id on a map change), so the mode choice is staged here and
@@ -77,6 +83,7 @@ var pending_cleanout_mission_id: String = ""
 # Run-selection state used by SV_* scene variants.
 var active_map_seed: int = 0
 var active_scene_variants: Array[String] = []
+
 ## RE-N-16: `active_match_mode` (a never-written "solo|coop_host|coop_client"
 ## duplicate of active_mission_mode's "Solo|Co-op" UI label) was removed here.
 ## The live mode label is active_mission_mode, owned by the contract table.
@@ -105,10 +112,19 @@ var escape_markers: Array[Dictionary] = []
 var extracted_players: Array[int] = []
 var loot_collected: int = 0
 var loot_needed: int = 0 # LEGACY compat for loot_changed/snapshots only; the live threshold is loot_goal.
-## Gross authored loot value collected this run. It is the ORIGINAL haul and is
-## monotonically increasing: stashing moves carried entries to stashed_loot_value
-## but never subtracts from this counter (the post-match Original field).
+## Carried haul value (display + objective progress). Stashing moves carried
+## entries to stashed_loot_value; a KO drop subtracts. Sprint Wave-3 W2
+## (audit 07 P1 #14): this counter is NOT the post-match Original -- Original
+## is gross_ever_collected below (KF100 £4,855 -> £0 carried, KF101
+## re-collect must not double-count into Original).
 var loot_value: int = 0
+## Gross ever-collected value this run (post-match Original field).
+## Monotonically increasing: never subtracted by stash or KO drop.
+## Re-collecting a dropped entry ADDS again here is wrong by definition --
+## add_loot only advances it for entries not already counted... see
+## add_loot: the KO drop removes entries from collected history, so a
+## re-collect re-adds the value (matching KF101 gather-after-KO).
+var gross_ever_collected: int = 0
 var loot_goal: int = 0
 ## Carried loot (W7S-S2): one entry per carried item, written by
 ## src/interact/loot_inventory.gd. Slots are 12 (authored
@@ -126,8 +142,14 @@ var stashed_loot_value: int = 0
 var collected_loot_entries: Array[Dictionary] = []
 ## Payout id for this run (idempotent SaveSystem.bank_payout key).
 var loot_run_id: String = ""
+## First match_id claimed for this run by LootInventory.build_payout. Two
+## same-peer settlers on the same run (HUD abandon settle + mission
+## controller _finish_run) reuse this one id so SaveSystem's applied ledger
+## dedupes the second bank. Cleared with loot_run_id in reset_run.
+var claimed_payout_match_id: String = ""
 ## Last built payout record (UI/read-only mirror of SaveSystem.last_match).
 var last_payout: Dictionary = {}
+
 static var _loot_run_serial: int = 0
 ## Per-process discriminator for loot_run_id (F-ALPHA-01/A17): the serial
 ## resets on every process restart, so two runs in the same wall-clock
@@ -135,10 +157,12 @@ static var _loot_run_serial: int = 0
 ## payout would be rejected as a duplicate. The token is drawn once per
 ## process, keeping ids unique across restarts without a saved counter.
 static var _loot_run_token: int = -1
+
 var mission_objectives: Array[Dictionary] = []
 var contract_title: String = ""
 var contract_intro: String = ""
 var stolen_keys: Array[String] = []
+
 ## Shipped item names (authored text tables), not the extracted mesh/icon
 ## family: the pickpocketed constable key reads "Guildhall Key" (S22/KF25),
 ## the Old Manor key "Elway Manor Key", and the safe/lock keys "Vault Key".
@@ -148,6 +172,7 @@ const STOLEN_KEY_NAMES: Dictionary = {
 	"key_manor": "Elway Manor Key",
 	"key_vault": "Vault Key",
 }
+
 ## Journal of authored clue facts learned this run (see GameData.clue_facts).
 ## Ordinary facts dedupe by fact id; templated Set.Location facts dedupe by
 ## fact id + the quest item that supplied {item}/{Location}. This is run state
@@ -268,6 +293,7 @@ func thief_base_mesh(kind: String = "body") -> String:
 ## a shipped feature whose *transport* is the TAT-2-invented part. The record is
 ## a tracked expansion file so UI copy and reports read one label source.
 const COOP_PROVENANCE_PATH := "res://data/expansion/coop_provenance.json"
+
 var _coop_provenance: Dictionary = {}
 
 
@@ -293,7 +319,7 @@ func coop_provenance() -> Dictionary:
 				_coop_provenance = (parsed as Dictionary).duplicate(true)
 		if _coop_provenance.is_empty():
 			# Fail closed on the label: co-op is still not expansion content.
-			_coop_provenance = {"expansion": false, "transport_invented": true, "shipped": {}}
+			_coop_provenance = { "expansion": false, "transport_invented": true, "shipped": {} }
 	return _coop_provenance.duplicate(true)
 
 
@@ -358,6 +384,7 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	loot_collected = 0
 	loot_needed = 0
 	loot_value = 0
+	gross_ever_collected = 0
 	loot_goal = 0
 	carried_loot = []
 	collected_loot_entries = []
@@ -367,8 +394,14 @@ func reset_run(contract_order: int, map_id: String, run_seed: int = -1) -> void:
 	_loot_run_serial += 1
 	if _loot_run_token < 0:
 		randomize()
-		_loot_run_token = int(randi() & 0xFFFFFFFF)
-	loot_run_id = "%s-%d-%d-%08x" % [map_id, int(Time.get_unix_time_from_system()), _loot_run_serial, _loot_run_token]
+		_loot_run_token = int(randi() & 0xffffffff)
+	claimed_payout_match_id = ""
+	loot_run_id = "%s-%d-%d-%08x" % [
+		map_id,
+		int(Time.get_unix_time_from_system()),
+		_loot_run_serial,
+		_loot_run_token,
+	]
 	mission_objectives = []
 	contract_title = ""
 	contract_intro = ""
@@ -483,7 +516,7 @@ func record_knockout(position: Vector3 = Vector3.INF) -> int:
 ## `[current/target]` tracker follows the reduced haul. Stashed value is kept.
 ## Emits objectives_updated + carried/loot signals when anything moved.
 func drop_carried_loot_for_knockout() -> Dictionary:
-	var out: Dictionary = {"dropped": [], "reverted": false}
+	var out: Dictionary = { "dropped": [], "reverted": false }
 	var dropped: Array = carried_loot.duplicate(true)
 	if dropped.is_empty():
 		return out
@@ -493,6 +526,8 @@ func drop_carried_loot_for_knockout() -> Dictionary:
 		if entry_v is Dictionary:
 			dropped_value += maxi(int((entry_v as Dictionary).get("value", 0)), 0)
 	carried_loot = []
+	# W2 (audit 07 #14): carried counter drops; gross Original does NOT
+	# (KF100->KF101 re-collect must not shrink Original).
 	loot_value = maxi(loot_value - dropped_value, 0)
 	loot_collected = maxi(loot_collected - dropped.size(), 0)
 	carried_tracking_active = false if carried_loot.is_empty() else carried_tracking_active
@@ -561,7 +596,8 @@ func drop_carried_loot_for_knockout() -> Dictionary:
 				if was_done_item and not bool(entry["done"]):
 					quest_reverted = true
 		elif eid == "vault_main" or eid == "contract_main":
-			if (dropped_ids.has(eid) or generic_quest_drops > 0) and (entry.get("done") == true or int(entry.get("current", 0)) > 0):
+			if ((dropped_ids.has(eid) or generic_quest_drops > 0)
+					and (entry.get("done") == true or int(entry.get("current", 0)) > 0)):
 				entry["current"] = 0
 				entry["done"] = false
 				mission_objectives[i] = entry
@@ -723,12 +759,12 @@ static func _run_seed_for(map_id: String, contract_order: int) -> int:
 	var mid: String = map_id
 	if mid == "":
 		mid = "old_manor"
-	var h: int = 0x811C9DC5
+	var h: int = 0x811c9dc5
 	var text: String = "%s|%d" % [mid, contract_order]
 	for i: int in text.length():
-		h = (h ^ text.unicode_at(i)) & 0xFFFFFFFF
-		h = (h * 0x01000193) & 0xFFFFFFFF
-	return (h & 0x7FFFFFFF)
+		h = (h ^ text.unicode_at(i)) & 0xffffffff
+		h = (h * 0x01000193) & 0xffffffff
+	return (h & 0x7fffffff)
 
 
 ## Enter free play: stage the mode so reset_run republishes it, and publish it
@@ -784,14 +820,28 @@ func end_cleanout() -> void:
 
 
 ## True when this run earns campaign credit: a normal contract deploy. False
-## for free play (bank nothing) and for a first-class Cleanout / side-mission
-## row (bank the haul, but never record the hosting contract or pay its reward).
+## for free play (banks the haul in full, no contract credit) and for a
+## first-class Cleanout / side-mission row (bank the haul, but never record
+## the hosting contract or pay its reward).
 func run_credits_contract() -> bool:
 	if free_play or cleanout_run:
 		return false
 	if active_mission_id != "" and GameData.is_side_mission(active_mission_id):
 		return false
 	return true
+
+
+## True when a completed escape pays the flat contract reward: every run
+## that credits the contract, plus free play. KF104 is the free-play
+## ("Contract Inactive") escape whose haul banks in full WITH the flat
+## £1,000 reward (Total Haul £4,635 = £2,845 + £790 + £1,000; asserts rise by
+## the full haul). Completion-row crediting stays gated separately by
+## run_credits_contract() above: free play earns the reward but writes no
+## completion row and no contract XP (KF105 No-Contract XP only). Excludes
+## only Cleanout / side-mission non-credit runs, which bank the haul with no
+## reward.
+func run_pays_contract_reward() -> bool:
+	return free_play or run_credits_contract()
 
 
 ## Group digits with thousands separators (4000 -> "4,000") for HUD/objective
@@ -838,7 +888,11 @@ func set_mission_objectives(objs: Array, p_loot_goal: int = -1) -> void:
 	objectives_updated.emit()
 
 
-func update_objective_progress(obj_id: String, delta_or_current: int, is_absolute: bool = false) -> bool:
+func update_objective_progress(
+	obj_id: String,
+	delta_or_current: int,
+	is_absolute: bool = false,
+) -> bool:
 	var matched_done: bool = false
 	var found: bool = false
 	for i: int in range(mission_objectives.size()):
@@ -1015,10 +1069,22 @@ func stolen_key_display_names() -> Array[String]:
 ## by fact id + source_item_tag so each gem's location can be recorded once.
 ## Params only replace authored tokens such as {item}/{Location}; nothing is
 ## invented when a value is missing.
-func grant_fact(fact_id: String, params: Dictionary = {}, source: String = "", source_item_tag: String = "", source_index: int = -1) -> bool:
+func grant_fact(
+	fact_id: String,
+	params: Dictionary = {},
+	source: String = "",
+	source_item_tag: String = "",
+	source_index: int = -1,
+) -> bool:
 	var fact: Dictionary = GameData.get_fact(fact_id)
 	if fact.is_empty():
-		push_error("[game_state] grant_fact: unknown authored fact id '", fact_id, "' (source=", source, ")")
+		push_error(
+			"[game_state] grant_fact: unknown authored fact id '",
+			fact_id,
+			"' (source=",
+			source,
+			")",
+		)
 		return false
 	var templated: bool = fact_id.ends_with(":Set.Location") or fact_id.ends_with(".Set.Location")
 	var dedupe_key: String = fact_id
@@ -1029,10 +1095,22 @@ func grant_fact(fact_id: String, params: Dictionary = {}, source: String = "", s
 			return false
 	var journal_text: String = _format_fact_text(str(fact.get("journal_text", "")), params)
 	if journal_text.strip_edges() == "":
-		push_warning("[game_state] grant_fact: authored fact '", fact_id, "' has no journal text; not added")
+		push_warning(
+			"[game_state] grant_fact: authored fact '",
+			fact_id,
+			"' has no journal text; not added",
+		)
 		return false
 	if templated and (str(params.get("item", "")) == "" or str(params.get("Location", "")) == ""):
-		push_warning("[game_state] grant_fact: Set.Location fact '", fact_id, "' received incomplete params (item='", str(params.get("item", "")), "', Location='", str(params.get("Location", "")), "'); journal keeps the authored placeholders")
+		push_warning(
+			"[game_state] grant_fact: Set.Location fact '",
+			fact_id,
+			"' received incomplete params (item='",
+			str(params.get("item", "")),
+			"', Location='",
+			str(params.get("Location", "")),
+			"'); journal keeps the authored placeholders",
+		)
 	clue_facts.append({
 		"id": fact_id,
 		"dedupe_key": dedupe_key,
@@ -1106,9 +1184,15 @@ func _format_fact_text(text: String, params: Dictionary) -> String:
 	return out
 
 
-func add_loot(amount: int, value: int, is_quest_item: bool = false, objective_id: String = "") -> void:
+func add_loot(
+	amount: int,
+	value: int,
+	is_quest_item: bool = false,
+	objective_id: String = "",
+) -> void:
 	loot_collected += amount
 	loot_value += value
+	gross_ever_collected += maxi(value, 0)
 	var obj_dirty: bool = false
 	var should_emit_complete: bool = false
 	if loot_goal > 0:
@@ -1156,7 +1240,8 @@ func add_loot(amount: int, value: int, is_quest_item: bool = false, objective_id
 					# Also mark the next incomplete set sub-item done.
 					for j: int in range(mission_objectives.size()):
 						var sub: Dictionary = mission_objectives[j]
-						if str(sub.get("id", "")).begins_with("set_item_") and sub.get("done") != true:
+						if (str(sub.get("id", "")).begins_with("set_item_")
+								and sub.get("done") != true):
 							sub["current"] = maxi(int(sub.get("target", 1)), 1)
 							sub["done"] = true
 							mission_objectives[j] = sub
@@ -1218,13 +1303,19 @@ func difficulty_curve_x() -> float:
 	return float(difficulty)
 
 
+## Sprint Wave-3 W2 (audit 07): the Ghost 1.25 / Shadow 1.10 stealth
+## multipliers are PORT_DECISION -- no authored row was found for them in
+## the dumps (ST_PostMatch authors only the XP breakdown categories; KF104
+## proves the escape haul arithmetic, not a stealth multiplier). Labelled,
+## never quoted as authored.
 func compute_stealth_bonus_multiplier() -> float:
 	var mult := 1.0
 	if not ever_spotted:
-		mult += 0.25 # Ghost
+		mult += 0.25 # Ghost (PORT_DECISION, see header)
 	elif not ever_chased:
-		mult += 0.10 # Shadow
+		mult += 0.10 # Shadow (PORT_DECISION, see header)
 	return mult
+
 
 ## Test-isolation helper (issue #209): delegate to GameData.
 func clear_difficulty_index() -> void:

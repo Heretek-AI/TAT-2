@@ -58,7 +58,7 @@ func _run() -> void:
 
 func _add_screen(label: String, node: Node, root_for_walk: Node) -> void:
 	root.add_child(node)
-	screens.append({"label": label, "node": node, "root": root_for_walk})
+	screens.append({ "label": label, "node": node, "root": root_for_walk })
 
 
 func _build_screens() -> void:
@@ -146,11 +146,28 @@ func _walk_all() -> void:
 		if label == "pause" and node.has_method("pause_panel_for_test"):
 			walk_root = node.call("pause_panel_for_test") as Node
 		var controls: Array = FocusNavScript.focusable_controls(walk_root)
-		_check(controls.size() >= 2, "C3.%s focusable controls >= 2 (%d)" % [label, controls.size()])
-		if controls.size() < 2:
+		# 02-54 (Depth-1 closure): progression_ui deleted its gate-only
+		# HeaderBackButton (footer BackButton is the single back control),
+		# leaving 1 focusable control. FocusNav tolerates <=1 (ring_is_complete
+		# true at size<=1, focus_nav.gd:249-252). Require >=1 + ring complete;
+		# do NOT re-add a fake button to satisfy a count.
+		_check(
+			controls.size() >= 1,
+			"C3.%s focusable controls >= 1 (%d)" % [label, controls.size()],
+		)
+		if controls.size() < 1:
 			continue
 		_check(bool(FocusNavScript.ring_is_complete(walk_root)),
 			"C3.%s every control has four resolving neighbours (visible focus, no dead end)" % label)
+		# 02-54 (Depth-1 closure): a single-control screen (progression) has
+		# no bottom neighbour to walk (FocusNav skips the self-ring at <=1);
+		# the walk checks below are multi-control only. The focus-take check
+		# still runs via the shared path.
+		if controls.size() == 1:
+			var only: Control = controls[0] as Control
+			only.grab_focus()
+			_check(only.has_focus(), "C3.%s the single control takes focus" % label)
+			continue
 		# Ring walk: follow the bottom neighbour N times.
 		var first: Control = controls[0] as Control
 		first.grab_focus()
@@ -208,7 +225,10 @@ func _modal_close_check() -> void:
 	if owner_ctl != null and is_instance_valid(settings) and settings.is_inside_tree():
 		inside = settings.is_ancestor_of(owner_ctl)
 	_check(not inside, "C3.modal a closed settings panel does not keep the focus owner",
-		"owner=%s freed_panel=%s" % [owner_ctl.name if owner_ctl != null else "null", not is_instance_valid(settings)])
+		"owner=%s freed_panel=%s" % [
+			owner_ctl.name if owner_ctl != null else "null",
+			not is_instance_valid(settings),
+		])
 	if is_instance_valid(settings):
 		_check(bool(FocusNavScript.ring_is_complete(settings)),
 			"C3.modal settings ring stays well-formed after close")

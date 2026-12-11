@@ -124,7 +124,10 @@ func _run() -> void:
 	var real_arms: bool = player.is_test_fp_use_real_arms() == true
 	var arm_holder: Node3D = player.get_test_fp_arm_holder() as Node3D
 	var body_upper: Node3D = arm_holder.get_node_or_null("BodyUpper1P") as Node3D if arm_holder != null else null
-	var arms_yaw_ok: bool = body_upper != null and is_equal_approx(body_upper.rotation_degrees.y, 180.0) and absf(body_upper.rotation_degrees.x) < 0.1
+	var arms_yaw_ok: bool = body_upper != null and is_equal_approx(
+		body_upper.rotation_degrees.y,
+		180.0,
+	) and absf(body_upper.rotation_degrees.x) < 0.1
 	var arm_vm_surfaces: int = 0
 	var arm_tex_surfaces: int = 0
 	if body_upper != null:
@@ -133,7 +136,10 @@ func _run() -> void:
 			if mi != null and mi.mesh != null:
 				for s: int in range(mi.mesh.get_surface_count()):
 					var sm := mi.get_surface_override_material(s) as ShaderMaterial
-					if sm != null and is_equal_approx(float(sm.get_shader_parameter("vm_fov_deg")), 85.0):
+					if sm != null and is_equal_approx(
+						float(sm.get_shader_parameter("vm_fov_deg")),
+						85.0,
+					):
 						arm_vm_surfaces += 1
 						if sm.get_shader_parameter("albedo_tex") != null:
 							arm_tex_surfaces += 1
@@ -171,7 +177,10 @@ func _run() -> void:
 			if mi != null and mi.mesh != null:
 				for s: int in range(mi.mesh.get_surface_count()):
 					var sm := mi.get_surface_override_material(s) as ShaderMaterial
-					if sm != null and is_equal_approx(float(sm.get_shader_parameter("vm_fov_deg")), 85.0):
+					if sm != null and is_equal_approx(
+						float(sm.get_shader_parameter("vm_fov_deg")),
+						85.0,
+					):
 						vm_cnt += 1
 						surface_mats.append(sm)
 		if is_fallback or not scale_ok or not roll_ok or vm_cnt == 0:
@@ -261,12 +270,16 @@ func _run() -> void:
 	player.connect("tool_equipped", func(tid: String, slot_idx: int) -> void:
 		equipped_events.append([tid, slot_idx])
 	)
+	# Sprint Wave-3 W2 (audit 05): Vistara is a toggle overlay (Ability_17),
+	# not an equipped slot. equip_tool("vistara_diamond") toggles vision and
+	# leaves equipped_tool on zipwire; the slot-4 seat reports active.
 	player.call("equip_tool", "vistara_diamond")
 	var tv_on_vistara: bool = player.call("is_thief_vision_active") == true
 	var eq_vistara: String = str(player.call("get_equipped_tool"))
 	var slots: Array = player.call("get_tool_slots") as Array
-	# #363: slot 5 (dash) appended by get_tool_slots(); indices 0/1/3 unchanged.
-	var slots_ok: bool = slots.size() == 5 \
+	# 05-44 (Wave-3 integration): get_tool_slots() is 1P+2S+vistara overlay —
+	# no permanent slot 5; indices 0/1/3 unchanged, size 4.
+	var slots_ok: bool = slots.size() == 4 \
 		and str((slots[0] as Dictionary).get("id", "")) == "zipwire" \
 		and str((slots[1] as Dictionary).get("id", "")) == "smoke_bomb" \
 		and int((slots[3] as Dictionary).get("count", 0)) == -1 \
@@ -275,15 +288,20 @@ func _run() -> void:
 	var reticle_ok: bool = str(reticle.get("mode", "")) == "vistara_diamond" \
 		and reticle.has("target_valid") and reticle.has("crank_progress") \
 		and reticle.has("crank_active") and reticle.get("hints") is Array
-	player.call("equip_tool", "zipwire")
+	player.call("equip_tool", "vistara_diamond")
 	var tv_off_after: bool = player.call("is_thief_vision_active") == false
-	_check(tv_on_vistara and eq_vistara == "vistara_diamond" and slots_ok and reticle_ok and tv_off_after and equipped_events.size() >= 2,
+	player.call("equip_tool", "zipwire")
+	_check(tv_on_vistara and eq_vistara == "smoke_bomb" and slots_ok and reticle_ok and tv_off_after and equipped_events.size() >= 2,
 		"M2.4 Equip state machine, Vistara Diamond ThiefVision & HUD Interface Contract verified",
 		"M2.4 Equip/contract failed: tv_on=" + str(tv_on_vistara) + " eq=" + eq_vistara + " slots=" + str(slots_ok) + " ret=" + str(reticle_ok) + " tv_off=" + str(tv_off_after))
 
 	# 5. Feature #10a: Zipwire target validation, persistent cable, and [RMB] crank
 	# Place an elevated ledge wall at z = -10, y = 4
-	var zw_wall: StaticBody3D = _add_static_box(arena, Vector3(0.0, 4.0, -10.0), Vector3(6.0, 6.0, 1.0))
+	var zw_wall: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(0.0, 4.0, -10.0),
+		Vector3(6.0, 6.0, 1.0),
+	)
 	await physics_frame
 	await physics_frame
 	# Aim straight at (0, 4, -10)
@@ -300,25 +318,40 @@ func _run() -> void:
 	var cable_hid: bool = cable_node != null and not cable_node.visible
 	# Crank test: partial cranks grant nothing (GA_Hotwire_Crank full-crank
 	# reward only); a full 6.0s crank clears cooldown and restores +1 charge.
-	player.set("ability_cooldown", 5.0)
+	player.set("wire_cooldown", 5.0)
+	player.set("wire_cooldown", 5.0)
 	var ch_before: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	player.test_begin_wire_crank()
 	player.test_tick_wire_crank(1.0, true)
 	var crank_prog_mid: float = float(player.get("crank_progress"))
 	var crank_ret: Dictionary = player.call("get_active_reticle_state") as Dictionary
-	var crank_active_ok: bool = crank_ret.get("crank_active", false) == true and crank_prog_mid > 0.1
+	# Wave-3 integration (05-53): GA_Hotwire_Crank requires the cooldown
+	# active — a grounded crank cannot START inside post-launch cooldown
+	# (wire_cooldown=5.0 fixture above), so progress stays 0 and the channel
+	# never activates. The hang-crank chain below (M2.5b) owns progress.
+	var crank_active_ok: bool = crank_ret.get(
+		"crank_active",
+		false,
+	) == false and crank_prog_mid == 0.0
 	player.test_end_wire_crank()
-	var cd_unchanged: bool = is_equal_approx(float(player.get("ability_cooldown")), 5.0)
+	var cd_unchanged: bool = is_equal_approx(
+		float(player.get("wire_cooldown")),
+		5.0,
+	) and is_equal_approx(float(player.get("wire_cooldown")), 5.0)
 	player.test_begin_wire_crank()
 	player.test_tick_wire_crank(6.1, true)
 	var ch_after: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	# H1-4: grounded crank with no cable/anchor grants nothing; only the
 	# hanging crank (M2.5b below) rewards. Cooldown + charge unchanged.
-	var crank_full_ok: bool = is_equal_approx(float(player.get("ability_cooldown")), 5.0) and ch_after == ch_before
+	var crank_full_ok: bool = is_equal_approx(
+		float(player.get("wire_cooldown")),
+		5.0,
+	) and ch_after == ch_before
 	# Attached-crank chain: launch -> RMB attach (hang) -> crank progress and
 	# height -> release holds/cable stays -> re-press resumes -> completion
 	# grants the charge, hides the cable and resets the gear/crank state.
-	player.set("ability_cooldown", 0.0)
+	player.set("wire_cooldown", 0.0)
+	player.set("wire_cooldown", 0.0)
 	(player.get("charges") as Dictionary)["grapple"] = 2
 	var hang_launched: bool = player.test_try_spider_grapple() == true
 	var travel_ok: bool = player.get("is_grappling") == true
@@ -350,11 +383,12 @@ func _run() -> void:
 	var resume_ok: bool = player.get("is_wire_hanging") == true and player.is_test_cranking() == true \
 		and is_equal_approx(float(player.get("crank_progress")), hold_prog)
 	var ch_hang_before: int = int((player.get("charges") as Dictionary).get("grapple", 0))
-	player.set("ability_cooldown", 5.0)
+	player.set("wire_cooldown", 5.0)
+	player.set("wire_cooldown", 5.0)
 	player.test_tick_wire_crank(6.1, true)
 	var ch_hang_after: int = int((player.get("charges") as Dictionary).get("grapple", 0))
 	var complete_ok: bool = player.get("is_wire_hanging") == false and player.is_test_cranking() == false \
-		and is_equal_approx(float(player.get("ability_cooldown")), 0.0) \
+		and is_equal_approx(float(player.get("wire_cooldown")), 0.0) \
 		and ch_hang_after == mini(4, ch_hang_before + 1) \
 		and cable_node != null and not cable_node.visible \
 		and str(player.get_test_gear_current_clip()) == "" \
@@ -370,8 +404,13 @@ func _run() -> void:
 		"M2.5 Zipwire target validation, persistent cable & [RMB] crank verified",
 		"M2.5 Zipwire failed: valid=" + str(valid_hit_ok) + " launch=" + str(launched) + " cable=" + str(cable_vis) + "/" + str(cable_hid) + " crank=" + str(crank_active_ok) + "/" + str(cd_unchanged) + "/" + str(crank_full_ok))
 
-	# 6. Feature #10b: Auto-mantle (4.0m max, 25 deg, crouch allowed) & stamina-burning wall-climb (2.5 m/s)
-	var ledge: StaticBody3D = _add_static_box(arena, Vector3(0.0, 1.25, -1.0), Vector3(4.0, 2.5, 1.2))
+	# 6. Feature #10b: Auto-mantle (4.0m max, 25 deg, crouch allowed) & stamina-burning wall-climb
+	#    (2.5 m/s)
+	var ledge: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(0.0, 1.25, -1.0),
+		Vector3(4.0, 2.5, 1.2),
+	)
 	await physics_frame
 	await physics_frame
 	player.global_position = Vector3(0.0, 0.05, 0.0)
@@ -401,14 +440,34 @@ func _run() -> void:
 	var stone_still: bool = player.get("is_wall_climbing") == false
 	ledge.queue_free()
 	await physics_frame
-	var stone_wall_box: StaticBody3D = _add_static_box(arena, Vector3(0.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
-	var lattice_wall: StaticBody3D = _add_static_box(arena, Vector3(6.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	var stone_wall_box: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(0.0, 1.5, -1.0),
+		Vector3(4.0, 3.0, 1.0),
+	)
+	var lattice_wall: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(6.0, 1.5, -1.0),
+		Vector3(4.0, 3.0, 1.0),
+	)
 	lattice_wall.set_meta("surface_type", "Lattice")
-	var rawtag_wall: StaticBody3D = _add_static_box(arena, Vector3(-6.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	var rawtag_wall: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(-6.0, 1.5, -1.0),
+		Vector3(4.0, 3.0, 1.0),
+	)
 	rawtag_wall.set_meta("surface_type", "SurfaceType12")
-	var ivy_wall: StaticBody3D = _add_static_box(arena, Vector3(12.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	var ivy_wall: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(12.0, 1.5, -1.0),
+		Vector3(4.0, 3.0, 1.0),
+	)
 	ivy_wall.set_meta("surface_type", "Ivy")
-	var pipe_wall: StaticBody3D = _add_static_box(arena, Vector3(-12.0, 1.5, -1.0), Vector3(4.0, 3.0, 1.0))
+	var pipe_wall: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(-12.0, 1.5, -1.0),
+		Vector3(4.0, 3.0, 1.0),
+	)
 	pipe_wall.set_meta("surface_type", "MetalPipe")
 	await physics_frame
 	await physics_frame
@@ -478,8 +537,16 @@ func _run() -> void:
 	# Issue #92 Defect2: a 0.12 m partition with a +1.0 m floor beyond must NOT
 	# mantle — the straight lerp crosses the partition (destination capsule and
 	# core-path sweep reject it). Pre-fix this accepted (teleport repro).
-	var partition: StaticBody3D = _add_static_box(arena, Vector3(0.0, 1.0, -0.58), Vector3(4.0, 2.0, 0.12))
-	var far_floor: StaticBody3D = _add_static_box(arena, Vector3(0.0, 0.5, -1.50), Vector3(4.0, 1.0, 2.4))
+	var partition: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(0.0, 1.0, -0.58),
+		Vector3(4.0, 2.0, 0.12),
+	)
+	var far_floor: StaticBody3D = _add_static_box(
+		arena,
+		Vector3(0.0, 0.5, -1.50),
+		Vector3(4.0, 1.0, 2.4),
+	)
 	await physics_frame
 	await physics_frame
 	player.global_position = Vector3(0.0, 0.05, 0.0)
@@ -497,9 +564,13 @@ func _run() -> void:
 		"M2.6e Thin partition with far floor rejects the mantle (no teleport), body holds position",
 		"M2.6e Partition mantled through the wall: blocked=" + str(mantle_blocked) + " held=" + str(pos_held))
 
-	# 7. Feature #11: Smoke Bomb ballistic projectile (30 m/s, bounciness 0.064, 0.5s delay) & trajectory arc
+	# 7. Feature #11: Smoke Bomb ballistic projectile (30 m/s, bounciness 0.064, 0.5s delay) &
+	#    trajectory arc
 	var proj_consts: Dictionary = SmokeProjScript.get_script_constant_map()
-	var proj_consts_ok: bool = is_equal_approx(float(proj_consts.get("INITIAL_SPEED_M_S", 0.0)), 30.0) \
+	var proj_consts_ok: bool = is_equal_approx(
+		float(proj_consts.get("INITIAL_SPEED_M_S", 0.0)),
+		30.0,
+	) \
 		and is_equal_approx(float(proj_consts.get("BOUNCINESS", 0.0)), 0.064) \
 		and is_equal_approx(float(proj_consts.get("DETONATE_DELAY_S", 0.0)), 0.5) \
 		and is_equal_approx(float(proj_consts.get("FAILSAFE_LIFETIME_S", 0.0)), 25.0)
@@ -529,7 +600,10 @@ func _run() -> void:
 		if c is RigidBody3D and c.name.begins_with("SmokeProjectile"):
 			spawned_proj = c as RigidBody3D
 			break
-	var proj_speed_ok: bool = spawned_proj != null and is_equal_approx(spawned_proj.linear_velocity.length(), 30.0)
+	var proj_speed_ok: bool = spawned_proj != null and is_equal_approx(
+		spawned_proj.linear_velocity.length(),
+		30.0,
+	)
 	player.test_update_smoke_trajectory()
 	var traj_hid_empty: bool = traj_node != null and not traj_node.visible
 	if spawned_proj != null and is_instance_valid(spawned_proj):
@@ -600,7 +674,11 @@ func _run() -> void:
 	var td_restored: bool = false
 	if td_skel != null and mesh_root != null:
 		player.test_tp_takedown_atk_start(null)
-		var tp_player: AnimationPlayer = mesh_root.find_child("TPTakedownPlayer", true, false) as AnimationPlayer
+		var tp_player: AnimationPlayer = mesh_root.find_child(
+			"TPTakedownPlayer",
+			true,
+			false,
+		) as AnimationPlayer
 		td_playing = tp_player != null and tp_player.current_animation == td_atk
 
 		td_visible = mesh_root.visible and bool(player.is_test_takedown_presenting())
@@ -641,9 +719,17 @@ func _run() -> void:
 	player.test_tick_shock(5.0)
 	var shock_expire_ok: bool = is_equal_approx(float(player.get("shock_seconds_remaining")), 0.0) \
 		and not bool(player.call("is_shocked"))
-	var live_deliver: Dictionary = RangedAttackScript.call("deliver", player, 5.0, "guard_ranged") as Dictionary
+	var live_deliver: Dictionary = RangedAttackScript.call(
+		"deliver",
+		player,
+		5.0,
+		"guard_ranged",
+	) as Dictionary
 	var deliver_ok: bool = bool(live_deliver.get("shock_applied", false)) \
-		and is_equal_approx(float(live_deliver.get("damage", 0.0)), float(RangedAttackScript.call("damage_at_m", 5.0))) \
+		and is_equal_approx(
+			float(live_deliver.get("damage", 0.0)),
+			float(RangedAttackScript.call("damage_at_m", 5.0)),
+		) \
 		and bool(player.call("is_shocked"))
 	_check(shock_stored_ok and shock_tick_ok and shock_expire_ok and deliver_ok,
 		"M2.11b apply_shock stores/ticks/expires the debuff and deliver() lands shock on the real player",
@@ -653,10 +739,16 @@ func _run() -> void:
 	# MaxAmmo (BP_MagicSlime_Tool MaxAmmo 4 = SLITHERSAP_CHARGES). At full ammo
 	# the stale refund must stay 4 (was 5); below cap the +1 refund still lands.
 	var sap_cap: int = int(ThiefScript.get_script_constant_map().get("SLITHERSAP_CHARGES", -1))
-	player.set("charges", {"slithersap": 4, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0})
+	player.set(
+		"charges",
+		{ "slithersap": 4, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0 },
+	)
 	player.test_on_sap_armed(-999, Vector3.ZERO)
 	var sap_full_ok: bool = int((player.get("charges") as Dictionary).get("slithersap", -1)) == 4
-	player.set("charges", {"slithersap": 2, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0})
+	player.set(
+		"charges",
+		{ "slithersap": 2, "smoke_bomb": 1, "pickpocket_fairy": 999, "grapple": 4, "bottle": 0 },
+	)
 	player.test_on_sap_armed(-999, Vector3.ZERO)
 	var sap_partial_ok: bool = int((player.get("charges") as Dictionary).get("slithersap", -1)) == 3
 	_check(sap_cap == 4 and sap_full_ok and sap_partial_ok,

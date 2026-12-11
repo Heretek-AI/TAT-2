@@ -1,8 +1,24 @@
 extends CharacterBody3D
 ## Constabulary Guard AI: Neutral -> Suspicious -> Alerted -> Combat.
 ## Implements sight cone + light visibility scaling + smoke LOS blocking + NoiseBus hearing.
+##
+## PORT_DECISION (Sprint Wave-3 W2, audit 06 P1 cutover decision): the
+## shipped guard brain is this hand FSM, permanently. The authored
+## 21-tree StateTree (459 states) runs shadow-only beside it
+## (statetree/shadow_runner.gd, default off; writer spike is patrol-only
+## and diverges: dwell/facing/EQS/knowledge/focus absent). No parity
+## claim is made for the FSM beyond the authored numbers it consumes
+## (sight rows, reaction caps, speeds). Issue #442 tracks the event-bus
+## gap (16 of 17 trees cannot emit) that blocks any honest cutover.
 
-enum Alertness { NEUTRAL, SUSPICIOUS, ALERTED, COMBAT, SEARCH, KNOCKED_OUT }
+enum Alertness {
+	NEUTRAL,
+	SUSPICIOUS,
+	ALERTED,
+	COMBAT,
+	SEARCH,
+	KNOCKED_OUT,
+}
 
 signal alert_state_changed(state_info: Dictionary)
 signal carried_item_stolen(item: Dictionary)
@@ -35,7 +51,6 @@ const LANTERN_GLB_FALLBACK := "res://assets/ue/Content/Art/Gameplay/Gear/Lantern
 const DEFAULT_KEY_GLB := "res://assets/ue/Content/Art/Gameplay/KeyCabinets/SM_LootableKeys_LockedRoomKey.glb"
 const VIEWCONE_DISGUISE_RANGE_M: float = 10.0
 const VIEWCONE_DISGUISE_HALF_DEG: float = 65.0
-
 # Real UE values (tools/parse_gameplay.py; sources in
 # game/data/generated/gameplay/*.json "sources"). Curve-table overrides are kept
 # only for rows the real data defines (GuardBaseHealth, GuardKnockoutDuration).
@@ -111,6 +126,23 @@ const COMBAT_ROLE_RANGED: String = ReactionRoles.ROLE_RANGED
 ## guards do not scan eight bodies every physics frame.
 const BODY_SCAN_INTERVAL_S: float = 0.5
 const GUARD_BODY_GROUP: String = "guard_bodies"
+## C2-06-1/2 (#49): port emitter tags with authored DT rows that
+## HearingData.PORT_TAG_TO_STIM does not carry yet. The guard resolves the
+## empty-stim record against these before the legacy gate, so authored
+## break/gramophone reach the same heard-by/bitmask/range path as every
+## other authored stim instead of failing closed at the legacy gate.
+## dash/dodge have no authored row (0 DT rows, C2-06-19) and stay
+## fail-closed: PORT_DECISION (invented port tags, never authored audibility).
+const AUTHORED_EMITTER_TAGS: Dictionary = {
+	"break": "AI.Stim.Hearing.BreakObject.Default",
+	"gramophone": "AI.Stim.Hearing.Device.Phonograph",
+}
+
+
+## C2-06-3: the per-body synthetic stimulus id shared by every witness of a
+## downed guard. One owner so the mint site and both release sites agree.
+static func _downed_body_event_id(body: Object) -> int:
+	return 0x40000000 + (body.get_instance_id() % 0x3fffffff)
 ## Direct pickpocket reach is the player's single interaction predicate
 ## (TATInteractionTargeterComponent.MaxInteractionRange 175 cm, capsule-centre
 ## origin). The fallback applies only to a scripted/QA actor that is not the
@@ -125,16 +157,41 @@ const DOWNED_PATH := "res://data/generated/gameplay/downed.json"
 const REVIVE_HOLD_FALLBACK: float = 5.0 # GA_SyncedAbility_Revive InteractHoldDuration
 const GUARD_REGEN_FALLBACK: float = 15.0 # CT_AIStats GuardBaseHealthRegenRate
 const GUARD_MAX_HP_FALLBACK: float = 30.0 # CT_AIStats GuardBaseHealth
+
 static var _downed_data: Dictionary = {}
+
 # Detection ramps: time-to-detect(s) = agnostic * dist_m + critical_time;
 # rate = 100/time. Crouch x0.75 applies at/over crouch_min (DA_DetectionSettings).
 const DETECTION_RAMPS: Dictionary = {
-	0: {"agnostic": 0.4, "critical_time": 0.0, "critical_range": 2.0, "crouch_min": 2.75, "crouch_mult": 0.75},
-	1: {"agnostic": 0.4, "critical_time": 0.0, "critical_range": 2.0, "crouch_min": 2.75, "crouch_mult": 0.75},
-	2: {"agnostic": 0.2, "critical_time": 0.0, "critical_range": 2.0, "crouch_min": 2.75, "crouch_mult": 0.75},
-	3: {"agnostic": 0.2, "critical_time": 0.0, "critical_range": 2.0, "crouch_min": 2.0, "crouch_mult": 0.75},
+	0: {
+		"agnostic": 0.4,
+		"critical_time": 0.0,
+		"critical_range": 2.0,
+		"crouch_min": 2.75,
+		"crouch_mult": 0.75,
+	},
+	1: {
+		"agnostic": 0.4,
+		"critical_time": 0.0,
+		"critical_range": 2.0,
+		"crouch_min": 2.75,
+		"crouch_mult": 0.75,
+	},
+	2: {
+		"agnostic": 0.2,
+		"critical_time": 0.0,
+		"critical_range": 2.0,
+		"crouch_min": 2.75,
+		"crouch_mult": 0.75,
+	},
+	3: {
+		"agnostic": 0.2,
+		"critical_time": 0.0,
+		"critical_range": 2.0,
+		"crouch_min": 2.0,
+		"crouch_mult": 0.75,
+	},
 }
-
 # Authored detection decay timing. game/data/generated/gameplay/detection.json
 # `decay` rows 30-34 (fields rows 31-33) is parsed from
 # extracted/json/AI/Data/DA_DetectionSettings.json DetectionSettings.DecaySettings
@@ -322,6 +379,15 @@ var combat_role: String = ""
 ## fires once when combat ends.
 var _st_target_id: int = 0
 var _role_prune_timer: float = 0.0
+## 06-26 shout storm-breaker: guard_alert event_ids this guard already acted
+## on (recipients never re-shout a shout), plus the last emission time so the
+## sight path's ALERTED(14 m) -> COMBAT(12 m) pair cannot burst twice inside
+## the breaker window. PORT_DECISION shape; radii themselves are unchanged.
+var _shout_seen: Dictionary = {}
+var _last_shout_emit_ms: int = -1_000_000
+
+const SHOUT_REEMIT_BREAKER_MS := 2000
+
 var last_ranged_damage: float = 0.0
 var _ranged_hits: int = 0
 var _body_scan_timer: float = 0.0
@@ -351,7 +417,6 @@ var _attack_clock = null
 var _attack_clip: String = ""
 var _slip_anim: bool = false
 var _takedown_vic_anim: bool = false
-
 var visual_root: Node3D
 var body_mesh: MeshInstance3D
 var _highlight_mat: StandardMaterial3D
@@ -359,6 +424,7 @@ var alert_indicator: Label3D
 var level_ctrl: Node
 
 @export var carries_lantern: bool = false
+
 var carried_item: Dictionary = {}
 var lantern_root: Node3D = null
 var lantern_light: OmniLight3D = null
@@ -403,8 +469,10 @@ const GUARD_HEAD_GLB := {
 	"res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Hauntstable/SK_Hauntstable__Body.glb": "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Hauntstable/SK_Hauntstable__Head.glb",
 	"res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/Dyn/SK_GuardEnforcer_Dyn__Body.glb": "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/Heads/SK_Guard_Head01__Helm.glb",
 }
+
 var _guard_mats_db: Dictionary = {}
 var _guard_mats_lower: Dictionary = {}
+
 ## Lane C1 (#337, KF026/KF047/KF050/KF052): guard VFX. The eye glow is an
 ## additive emissive mesh pair (PORT_DECISION: authored MI_Eye_Base_Brown slot
 ## rescue above is never mutated — shared authored materials stay intact).
@@ -425,6 +493,7 @@ const GUARD_ALERT_FAN_SUSPICIOUS_COLOR := Color(0.9, 0.62, 0.15, 0.9)
 const GUARD_ALERT_FAN_ALERTED_COLOR := Color(1.0, 0.35, 0.08, 0.95)
 const GUARD_ALERT_FAN_COMBAT_COLOR := Color(1.0, 0.07, 0.1, 1.0)
 const GUARD_ALERT_FAN_SEARCH_COLOR := Color(1.0, 0.6, 0.1, 0.9)
+
 var _eye_glow_nodes: Array = []
 var _hip_light: SpotLight3D = null
 var _hip_cone: MeshInstance3D = null
@@ -493,7 +562,11 @@ func _ready() -> void:
 	_refresh_belt_key_icon()
 	NoiseBus.noise_record_emitted.connect(_on_noise_record)
 	if patrol_points.is_empty():
-		patrol_points = [global_position, global_position + Vector3(6, 0, 0), global_position + Vector3(6, 0, 6)]
+		patrol_points = [
+			global_position,
+			global_position + Vector3(6, 0, 0),
+			global_position + Vector3(6, 0, 6),
+		]
 	# W9-P4 S1 shadow mode is attached after the patrol data exists so the first
 	# observation is the real path, not the seeded fallback. `attach` returns null
 	# when the mode is off (or when `patrol` is refused without the experimental
@@ -647,7 +720,10 @@ func hearing_weather_multiplier() -> float:
 ## perception modifiers for the tags currently on this guard. Applied once, in
 ## _hear; the emitter never applies it.
 func hearing_sense_multiplier() -> float:
-	var perception: float = HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, perception_tags)
+	var perception: float = HearingData.perception_range_multiplier(
+		HearingData.SENSE_HEARING,
+		perception_tags,
+	)
 	return maxf(0.0, _weather_sound_carry * perception)
 
 
@@ -894,7 +970,13 @@ func _apply_guard_melee_hit() -> void:
 		var arc_host: Node = get_parent()
 		if arc_host == null:
 			arc_host = self
-		VfxRef.call("spawn_electric_arc", arc_host, global_position + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.0, 0.18)
+		VfxRef.call(
+			"spawn_electric_arc",
+			arc_host,
+			global_position + Vector3.UP * 1.2,
+			player.global_position + Vector3.UP * 1.0,
+			0.18,
+		)
 	if player.has_method("trigger_damage_flash"):
 		player.call("trigger_damage_flash", GUARD_BATON_FLASH_COLOR)
 	if player.has_method("take_damage"):
@@ -1066,7 +1148,11 @@ func _update_guard_loco_playback(role: String, moving: bool, delta: float) -> vo
 		return
 	var planar: float = Vector2(velocity.x, velocity.z).length()
 	var target_rate: float = clampf(planar / clip_speed, 0.35, 1.8)
-	anim_player.speed_scale = lerpf(anim_player.speed_scale, target_rate, clampf(delta * 8.0, 0.0, 1.0))
+	anim_player.speed_scale = lerpf(
+		anim_player.speed_scale,
+		target_rate,
+		clampf(delta * 8.0, 0.0, 1.0),
+	)
 
 
 func _resolve_guard_glb_path() -> String:
@@ -1102,7 +1188,8 @@ func _guard_ensure_material_dbs() -> void:
 				_guard_mats_db = p
 				for k: Variant in _guard_mats_db.keys():
 					_guard_mats_lower[str(k).to_lower()] = _guard_mats_db[k]
-	if _guard_mesh_mats.is_empty() and FileAccess.file_exists("res://data/generated/mesh_materials.json"):
+	if (_guard_mesh_mats.is_empty()
+			and FileAccess.file_exists("res://data/generated/mesh_materials.json")):
 		var f2 := FileAccess.open("res://data/generated/mesh_materials.json", FileAccess.READ)
 		if f2 != null:
 			var p2: Variant = JSON.parse_string(f2.get_as_text())
@@ -1169,10 +1256,25 @@ func get_guard_material_for_ue(ue_mat_path: String) -> Material:
 	if alb != null:
 		mat.albedo_texture = alb
 		if has_tint:
-			mat.albedo_color = Color(float((tint as Array)[0]), float((tint as Array)[1]), float((tint as Array)[2]), 1.0)
+			mat.albedo_color = Color(
+				float((tint as Array)[0]),
+				float((tint as Array)[1]),
+				float((tint as Array)[2]),
+				1.0,
+			)
 	else:
-		if has_tint and Color(float((tint as Array)[0]), float((tint as Array)[1]), float((tint as Array)[2]), 1.0) != Color(1, 1, 1, 1):
-			mat.albedo_color = Color(float((tint as Array)[0]), float((tint as Array)[1]), float((tint as Array)[2]), 1.0)
+		if has_tint and Color(
+			float((tint as Array)[0]),
+			float((tint as Array)[1]),
+			float((tint as Array)[2]),
+			1.0,
+		) != Color(1, 1, 1, 1):
+			mat.albedo_color = Color(
+				float((tint as Array)[0]),
+				float((tint as Array)[1]),
+				float((tint as Array)[2]),
+				1.0,
+			)
 		else:
 			mat.albedo_color = GUARD_NAVY
 			push_warning("[guard_ai] no recoverable albedo texture, navy fallback (never white): " + ue_mat_path)
@@ -1236,7 +1338,10 @@ func _bind_guard_mi_surfaces(mi: MeshInstance3D, slots: Array, ue_key: String) -
 	for s in range(mi.mesh.get_surface_count()):
 		var surf_name: String = str(mi.mesh.surface_get_name(s)).to_lower()
 		if GUARD_EYE_RESCUE.has(surf_name):
-			mi.set_surface_override_material(s, get_guard_material_for_ue(str(GUARD_EYE_RESCUE[surf_name])))
+			mi.set_surface_override_material(
+				s,
+				get_guard_material_for_ue(str(GUARD_EYE_RESCUE[surf_name])),
+			)
 			continue
 		var matched: int = -1
 		if surf_name != "" and surf_name.length() >= 3:
@@ -1258,9 +1363,15 @@ func _bind_guard_mi_surfaces(mi: MeshInstance3D, slots: Array, ue_key: String) -
 		var slot_path := str(slots[matched])
 		if slot_path == "":
 			if is_preview and matched >= 0 and matched < GUARD_PREVIEW_EYE_BY_SLOT.size():
-				mi.set_surface_override_material(s, get_guard_material_for_ue(str(GUARD_PREVIEW_EYE_BY_SLOT[matched])))
+				mi.set_surface_override_material(
+					s,
+					get_guard_material_for_ue(str(GUARD_PREVIEW_EYE_BY_SLOT[matched])),
+				)
 			else:
-				mi.set_surface_override_material(s, _guard_navy_fallback(ue_key + " slot " + str(matched)))
+				mi.set_surface_override_material(
+					s,
+					_guard_navy_fallback(ue_key + " slot " + str(matched)),
+				)
 		else:
 			mi.set_surface_override_material(s, get_guard_material_for_ue(slot_path))
 
@@ -1349,11 +1460,21 @@ func _attach_guard_head(inst: Node, body_glb_path: String) -> void:
 ## Real CT_AIStats values (GuardBaseHealth 30, GuardBaseHealthRegenRate 15/s);
 ## eval_curve fallbacks repeat the extracted numbers for missing tables.
 func _guard_max_hp() -> float:
-	return GameData.eval_curve("CT_AIStats", "GuardBaseHealth", GameState.difficulty_curve_x(), GUARD_MAX_HP_FALLBACK)
+	return GameData.eval_curve(
+		"CT_AIStats",
+		"GuardBaseHealth",
+		GameState.difficulty_curve_x(),
+		GUARD_MAX_HP_FALLBACK,
+	)
 
 
 func _guard_regen_rate() -> float:
-	return GameData.eval_curve("CT_AIStats", "GuardBaseHealthRegenRate", GameState.difficulty_curve_x(), GUARD_REGEN_FALLBACK)
+	return GameData.eval_curve(
+		"CT_AIStats",
+		"GuardBaseHealthRegenRate",
+		GameState.difficulty_curve_x(),
+		GUARD_REGEN_FALLBACK,
+	)
 
 
 ## Ally-revive hold (GA_SyncedAbility_Revive InteractHoldDuration 5.0 s);
@@ -1418,7 +1539,10 @@ func _set_state(new_state: int) -> void:
 	# P1 ally-revive strand: escalating mid-revive left _revive_target set with
 	# no reset path (the old early return skipped cleanup). Clear on leaving
 	# the calm set (UE GA_SyncedAbility_Revive channel breaks on alert).
-	if new_state != Alertness.NEUTRAL and new_state != Alertness.SUSPICIOUS and new_state != Alertness.SEARCH and new_state != Alertness.ALERTED:
+	if (new_state != Alertness.NEUTRAL
+			and new_state != Alertness.SUSPICIOUS
+			and new_state != Alertness.SEARCH
+			and new_state != Alertness.ALERTED):
 		_revive_target = null
 		_revive_progress = 0.0
 	detection = clamped_detection_for_transition(previous_state, new_state, detection)
@@ -1442,18 +1566,47 @@ static func _bool_property(obj: Object, prop: String) -> bool:
 	return value is bool and value == true
 
 
-func _enter_alerted() -> void:
+## 06-26: shout-caused entries pass their originating event_id and never
+## re-emit (recipients of a shout must not hop it 14 m further); sight-driven
+## entries emit once per breaker window. Default (0) keeps legacy callers.
+func _emit_shout(radius_m: float, shout_event_id: int) -> void:
+	if shout_event_id != 0:
+		# Shout-caused transition: record acted-on event, never re-emit.
+		_shout_seen[shout_event_id] = Time.get_ticks_msec()
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _last_shout_emit_ms < SHOUT_REEMIT_BREAKER_MS:
+		return
+	_last_shout_emit_ms = now_ms
+	# Bounded prune (06-26): stale acted-on shout ids must not accumulate;
+	# shout event_ids are monotonic, pruning old ids cannot re-open them
+	# (NoiseBus never re-issues an id for the same record).
+	var expired: Array[int] = []
+	for id: Variant in _shout_seen.keys():
+		if now_ms - int(_shout_seen[id]) > SHOUT_REEMIT_BREAKER_MS:
+			expired.append(int(id))
+	for id: int in expired:
+		_shout_seen.erase(id)
+	NoiseBus.emit_noise(global_position, radius_m, self, "guard_alert")
+
+
+func _enter_alerted(shout_event_id: int = 0) -> void:
 	if state == Alertness.ALERTED or state == Alertness.COMBAT:
 		return
 	_set_state(Alertness.ALERTED)
-	NoiseBus.emit_noise(global_position, 14.0, self, "guard_alert")
+	# Sprint Wave-3 W2 (audit 06 P1): single owner of the ALERTED hold.
+	# _set_state zeroes state_timer; three call sites used to set 6.0 BEFORE
+	# calling this, so the transition clobbered it and ALERTED collapsed to
+	# SEARCH next frame. Set here, after the transition, never before.
+	state_timer = 6.0
+	_emit_shout(14.0, shout_event_id)
 
 
-func _enter_combat() -> void:
+func _enter_combat(shout_event_id: int = 0) -> void:
 	if state == Alertness.COMBAT:
 		return
 	_set_state(Alertness.COMBAT)
-	NoiseBus.emit_noise(global_position, 12.0, self, "guard_alert")
+	_emit_shout(12.0, shout_event_id)
 
 
 func _ramp_for_state() -> Dictionary:
@@ -1489,7 +1642,12 @@ func get_detection_rate(dist_m: float, crouching: bool) -> float:
 ## acquisition range in _can_see_player, so light affects whether the guard can
 ## see the player, never a second multiplicative ramp once it can. Pure, so the
 ## single-light contract is directly testable.
-func detection_gain_per_second(dist_m: float, crouching: bool, sprinting: bool, height_diff_m: float) -> float:
+func detection_gain_per_second(
+	dist_m: float,
+	crouching: bool,
+	sprinting: bool,
+	height_diff_m: float,
+) -> float:
 	var rate: float = get_detection_rate(dist_m, crouching)
 	rate *= sprint_ramp_multiplier(sprinting)
 	if state == Alertness.NEUTRAL:
@@ -1524,7 +1682,13 @@ static func decayed_detection(current: float, delta: float, alertness: int) -> f
 ## duration DetectionDecaySeconds (7.0 s): an inference from the data (the
 ## Godot-only search level reuses the base decay duration), not decompiled
 ## behaviour. Its 6 s state_timer therefore cannot freeze the meter.
-static func decay_step_detection(alertness: int, current: float, seconds_in_state: float, seconds_since_visible: float, delta: float) -> float:
+static func decay_step_detection(
+	alertness: int,
+	current: float,
+	seconds_in_state: float,
+	seconds_since_visible: float,
+	delta: float,
+) -> float:
 	if alertness != Alertness.SEARCH \
 		and (seconds_in_state < DECAY_MIN_SECONDS_IN_LEVEL \
 			or seconds_since_visible < DECAY_MIN_SECONDS_SINCE_VISIBLE):
@@ -1537,7 +1701,11 @@ static func decay_step_detection(alertness: int, current: float, seconds_in_stat
 ## state's entry ceiling so stale detection cannot leak across. SEARCH has no
 ## authored/retained threshold, so it is never clamped: its unconditional
 ## fallback decay empties the meter instead.
-static func clamped_detection_for_transition(old_state: int, new_state: int, current: float) -> float:
+static func clamped_detection_for_transition(
+	old_state: int,
+	new_state: int,
+	current: float,
+) -> float:
 	var old_rank: int = int(ALERTNESS_RANK.get(old_state, -1))
 	var new_rank: int = int(ALERTNESS_RANK.get(new_state, -1))
 	if old_rank < 0 or new_rank < 0 or new_rank >= old_rank:
@@ -1651,11 +1819,12 @@ func _physics_process(delta: float) -> void:
 			_enter_combat()
 			GameState.ever_spotted = true
 			GameState.ever_chased = true
-		elif detection >= DETECTION_ALERTED_AT and sight_rank < int(ALERTNESS_RANK[Alertness.ALERTED]):
-			_enter_alerted()
-			state_timer = 6.0
+		elif (detection >= DETECTION_ALERTED_AT
+				and sight_rank < int(ALERTNESS_RANK[Alertness.ALERTED])):
+			_enter_alerted() # hold owned inside (W2 single-owner)
 			GameState.ever_spotted = true
-		elif detection >= DETECTION_SUSPICIOUS_AT and sight_rank < int(ALERTNESS_RANK[Alertness.SUSPICIOUS]):
+		elif (detection >= DETECTION_SUSPICIOUS_AT
+				and sight_rank < int(ALERTNESS_RANK[Alertness.SUSPICIOUS])):
 			_set_state(Alertness.SUSPICIOUS)
 			state_timer = 5.0
 	else:
@@ -1663,7 +1832,13 @@ func _physics_process(delta: float) -> void:
 		# Authored decay: NEUTRAL/SUSPICIOUS/ALERTED/COMBAT need 6 s in level
 		# and 4 s without sight. SEARCH has no authored row and decays
 		# unconditionally at the fallback rate (see decay_step_detection).
-		detection = decay_step_detection(state, detection, _seconds_in_state, _seconds_since_visible, delta)
+		detection = decay_step_detection(
+			state,
+			detection,
+			_seconds_in_state,
+			_seconds_since_visible,
+			delta,
+		)
 		if state == Alertness.COMBAT and detection <= 35.0:
 			_set_state(Alertness.ALERTED)
 			state_timer = 6.0
@@ -1737,7 +1912,9 @@ func _move_ai(delta: float, player: CharacterBody3D) -> void:
 		Alertness.SEARCH:
 			# Fan out around the last known position instead of freezing on it.
 			_search_goal_timer -= delta
-			if _search_goal_timer <= 0.0 or _search_goal == Vector3.ZERO or global_position.distance_to(_search_goal) < 1.2:
+			if (_search_goal_timer <= 0.0
+					or _search_goal == Vector3.ZERO
+					or global_position.distance_to(_search_goal) < 1.2):
 				var ang: float = fmod(search_scan_phase * 2.3 + float(get_instance_id() % 29), TAU)
 				_search_goal = investigate_pos + Vector3(cos(ang) * 4.0, 0.0, sin(ang) * 4.0)
 				_search_goal_timer = 2.5
@@ -1820,7 +1997,7 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 			_play_guard_attack()
 			attack_cooldown = MELEE_COOLDOWN
 		combat_role = _combat_role(player, true)
-		return {"target": player.global_position, "speed": get_state_speed()}
+		return { "target": player.global_position, "speed": get_state_speed() }
 	# H-C03: keep asking for the chaser role once this guard holds it, and ask
 	# for it whenever the player is inside the authored EQS band minimum (the
 	# "melee up close" window). Passing `false` here made claim_combat return
@@ -1834,7 +2011,7 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 	var wants_chaser: bool = combat_role == COMBAT_ROLE_CHASER or dist <= band_min
 	var role: String = _combat_role(player, wants_chaser)
 	if role == COMBAT_ROLE_CHASER:
-		return {"target": player.global_position, "speed": get_state_speed()}
+		return { "target": player.global_position, "speed": get_state_speed() }
 	var los: bool = _los_to_player(player)
 	var band: Vector2 = RangedAttack.ideal_band_m()
 	if RangedAttack.needs_reposition(dist):
@@ -1844,17 +2021,20 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 			away.y = 0.0
 			if away.length() < 0.001:
 				away = global_transform.basis.z
-			return {"target": global_position + away.normalized() * 2.0, "speed": suspicious_speed}
+			return {
+				"target": global_position + away.normalized() * 2.0,
+				"speed": suspicious_speed,
+			}
 		# Beyond the authored EQS band: close in (do not fire outside 2..10 m).
-		return {"target": player.global_position, "speed": get_state_speed()}
+		return { "target": player.global_position, "speed": get_state_speed() }
 	if RangedAttack.can_fire(dist, attack_cooldown, los):
 		_fire_ranged_at(player, dist)
-		return {"target": global_position, "speed": 0.0}
+		return { "target": global_position, "speed": 0.0 }
 	if not los or dist > band.y:
-		return {"target": player.global_position, "speed": get_state_speed()}
+		return { "target": player.global_position, "speed": get_state_speed() }
 	# Inside the band with LOS but on cooldown: hold position and keep facing.
 	_face_towards(player.global_position)
-	return {"target": global_position, "speed": 0.0}
+	return { "target": global_position, "speed": 0.0 }
 
 
 ## True when this guard still holds the live Chaser claim in ReactionRoles
@@ -1863,20 +2043,24 @@ func _service_combat(player: CharacterBody3D, _delta: float) -> Dictionary:
 func _has_live_chaser_claim(player: CharacterBody3D) -> bool:
 	if player == null:
 		return false
-	var key: String = "combat:%d" % player.get_instance_id()
-	var ev: Variant = ReactionRoles._combat.get(key, null)
-	if not (ev is Dictionary):
-		return false
-	var claims: Variant = (ev as Dictionary).get("claims", null)
-	return claims is Dictionary and (claims as Dictionary).has(get_instance_id())
+	# 06-14: public probe only — never reach into ReactionRoles' private registry.
+	return ReactionRoles.has_combat_claim(
+		ReactionRoles.combat_key(player.get_instance_id()),
+		get_instance_id(),
+	)
 
 
 ## The authored combat role for this guard (DT_ReactionEvents.Combat: one Chaser
 ## with a 5 s registration grace, RangedAttack as the default role).
 func _combat_role(player: CharacterBody3D, wants_chaser: bool) -> String:
-	var key: String = "combat:%d" % player.get_instance_id()
+	var key: String = ReactionRoles.combat_key(player.get_instance_id())
 	var previous: String = combat_role
-	combat_role = ReactionRoles.claim_combat(key, get_instance_id(), Time.get_ticks_msec(), wants_chaser)
+	combat_role = ReactionRoles.claim_combat(
+		key,
+		get_instance_id(),
+		Time.get_ticks_msec(),
+		wants_chaser,
+	)
 	# #442: a claim that actually changed this guard's authored reaction role is
 	# the ReactionRoleChange event the trees gate on (6 gates in the payload).
 	if combat_role != previous:
@@ -1894,7 +2078,7 @@ func _release_combat_role() -> void:
 	ReactionRoles.release_combat(get_instance_id())
 	# #442: the authored ReactionEventEnd fires when the reaction ends.
 	if previous_role != "":
-		_st_push(StateTreeEvents.REACTION_EVENT_END, {"role": previous_role})
+		_st_push(StateTreeEvents.REACTION_EVENT_END, { "role": previous_role })
 
 
 ## #442: push one authored StateTree event from a real state transition.
@@ -1984,7 +2168,12 @@ func _scan_downed_guards(delta: float) -> void:
 			# W10-A2: `eye` orients the frustum only (it sits behind the head by
 			# the authored POV offset); the occlusion ray leaves the model head,
 			# or a guard backed against a wall starts the ray inside it.
-			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(SightModel.head_position(self), SightModel.target_point(body), 1 | 2 | 4, [get_rid(), body.get_rid()])
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				SightModel.head_position(self),
+				SightModel.target_point(body),
+				1 | 2 | 4,
+				[get_rid(), body.get_rid()],
+			)
 			if not space.intersect_ray(q).is_empty():
 				continue
 		seen += 1
@@ -1998,12 +2187,17 @@ func _scan_downed_guards(delta: float) -> void:
 func _on_downed_guard_noticed(body: Node3D) -> void:
 	if state == Alertness.KNOCKED_OUT or state == Alertness.COMBAT:
 		return
-	var event_id: int = 0x40000000 + (body.get_instance_id() % 0x3FFFFFFF)
-	var role: String = ReactionRoles.claim_hearing(event_id, "vision.guard_downed", "Heavy", get_instance_id(), Time.get_ticks_msec())
+	var event_id: int = _downed_body_event_id(body)
+	var role: String = ReactionRoles.claim_hearing(
+		event_id,
+		"vision.guard_downed",
+		"Heavy",
+		get_instance_id(),
+		Time.get_ticks_msec(),
+	)
 	if role == ReactionRoles.ROLE_INVESTIGATOR:
 		investigate_pos = body.global_position
 		detection = maxf(detection, DETECTION_ALERTED_AT)
-		state_timer = 6.0
 		_enter_alerted()
 		last_investigation_kind = HearingData.BEHAVIOUR_LONG
 		investigation_search_seconds = 8.0
@@ -2096,7 +2290,9 @@ func _advance_patrol_index() -> void:
 		wp_index = (wp_index + 1) % count
 
 
-## Wave-2 Lane B smoke helper: true when the segment crosses an active smoke volume. Prefers the spawned level_ctrl; falls back to the mission group when level_ctrl == null (probes / external spawners); fail-open with no mission.
+## Wave-2 Lane B smoke helper: true when the segment crosses an active smoke volume. Prefers the
+## spawned level_ctrl; falls back to the mission group when level_ctrl == null (probes / external
+## spawners); fail-open with no mission.
 func _smoke_blocks(a: Vector3, b: Vector3) -> bool:
 	if level_ctrl != null and level_ctrl.has_method("is_blocked_by_smoke"):
 		return bool(level_ctrl.call("is_blocked_by_smoke", a, b))
@@ -2107,11 +2303,13 @@ func _smoke_blocks(a: Vector3, b: Vector3) -> bool:
 	return false
 
 
-## Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Symmetric gate kept on both AI listeners.
+## Wave-2 Lane B: astral invisibility is a PORT_DECISION (no BP/GE/StateTree astral-perception
+## source in the dumps; only GC_Ability_AstralProjection cue VFX reference Astral). Symmetric gate
+## kept on both AI listeners.
 func _can_see_player(player: CharacterBody3D) -> bool:
 	if player == null:
 		return false
-	# The Moth's astral form is a spirit: guards cannot see or hear it.
+	# (W2: astral gate inert -- form deleted; kept for save-compat.)
 	if _bool_property(player, "astral_active"):
 		return false
 	var dist_to_player: float = global_position.distance_to(player.global_position)
@@ -2160,7 +2358,8 @@ func _can_see_player(player: CharacterBody3D) -> bool:
 	# minimum radius.
 	if not SightModel.frustum_admits(row, to_target, fwd, -1.0, sight_frustum_enabled):
 		return false
-	# Smoke bomb LOS check with mission-group failover (probes / external spawners build guards directly with level_ctrl == null; same lookup the turret/civilian gates use).
+	# Smoke bomb LOS check with mission-group failover (probes / external spawners build guards
+	# directly with level_ctrl == null; same lookup the turret/civilian gates use).
 	if _smoke_blocks(global_position + Vector3.UP * 1.5, player.global_position + Vector3.UP * 1.0):
 		return false
 	# P1 body-transparent sight: the world-only mask let a line of guards
@@ -2173,7 +2372,12 @@ func _can_see_player(player: CharacterBody3D) -> bool:
 	# a corridor used to make a guard blind to the player, but the shipped AI
 	# treats civilians as detectable actors, not cover.
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.5, player.global_position + Vector3.UP * 1.0, 1 | 2 | 4, [get_rid(), player.get_rid()])
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * 1.5,
+		player.global_position + Vector3.UP * 1.0,
+		1 | 2 | 4,
+		[get_rid(), player.get_rid()],
+	)
 	var hit: Dictionary = space.intersect_ray(q)
 	return hit.is_empty()
 
@@ -2205,8 +2409,7 @@ func _hear(record: Dictionary) -> void:
 	var source: Node = record.get("source") as Node
 	if state == Alertness.KNOCKED_OUT or source == self:
 		return
-	# Only the player thief carries astral_active (guards have no such
-	# property, so the typed lookup returns false): the Moth's astral form
+	# (W2: astral gate inert -- form deleted.)
 	# makes no noise.
 	if source != null and source.is_in_group("player") and _bool_property(source, "astral_active"):
 		return
@@ -2218,6 +2421,15 @@ func _hear(record: Dictionary) -> void:
 	_update_weather_scope()
 	var sense_mult: float = hearing_sense_multiplier()
 	var stim: Dictionary = record.get("stim", {}) as Dictionary
+	# C2-06-1/2 (#49): an empty-stim record for an emitter tag with an authored
+	# DT row (break -> BreakObject.Default Heavy 25 m, gramophone ->
+	# Device.Phonograph Light 20 m) resolves HERE, through the same
+	# heard-by/bitmask/range path below. The legacy-loudness gate must not
+	# swallow authored tags; unknown tags still fail closed (F06-38).
+	if stim.is_empty():
+		var authored_tag: String = str(AUTHORED_EMITTER_TAGS.get(tag.strip_edges().to_lower(), ""))
+		if authored_tag != "":
+			stim = HearingData.stim(authored_tag)
 	var radius_m: float = 0.0
 	var kind: String = HearingData.BEHAVIOUR_SHORT
 	var stim_tag: String = ""
@@ -2232,11 +2444,25 @@ func _hear(record: Dictionary) -> void:
 		kind = str(stim.get("behaviour", HearingData.BEHAVIOUR_SHORT))
 		stim_tag = str(stim.get("tag", ""))
 	else:
-		# Legacy tag (HearingData.LEGACY_TAGS / unknown). Preserves the existing
-		# contract: emitter loudness capped by the authored sense range.
+		# F06-38: the legacy loudness path serves ONLY HearingData.LEGACY_TAGS.
+		# An unmapped tag (no authored stim, not a declared legacy tag) fails
+		# closed, mirroring civilian_npc's empty-stim return -- unknown is not
+		# legacy, and heard_by/bitmask may not be bypassed by omitting a stim.
+		if not HearingData.LEGACY_TAGS.has(tag.strip_edges().to_lower()):
+			return
+		# Legacy tag. Preserves the existing contract: emitter loudness capped
+		# by the authored sense range.
 		var loudness: float = float(record.get("loudness_m", 0.0))
 		if loudness > hearing_range:
-			push_warning("[guard_ai] noise '", tag, "' loudness ", loudness, " m exceeds HearingRange ", hearing_range, " m; clamped (UE TATAISenseConfig_Hearing)")
+			push_warning(
+				"[guard_ai] noise '",
+				tag,
+				"' loudness ",
+				loudness,
+				" m exceeds HearingRange ",
+				hearing_range,
+				" m; clamped (UE TATAISenseConfig_Hearing)",
+			)
 		radius_m = HearingData.unknown_fallback_range(loudness, hearing_range) * sense_mult
 	if dist_m > radius_m:
 		return
@@ -2247,7 +2473,12 @@ func _hear(record: Dictionary) -> void:
 	var space: PhysicsDirectSpaceState3D = null
 	if is_inside_tree() and get_world_3d() != null:
 		space = get_world_3d().direct_space_state
-	if not HearingOcclusion.clear(space, HearingOcclusion.listener_eye(self), HearingOcclusion.source_point(origin), [get_rid()]):
+	if not HearingOcclusion.clear(
+		space,
+		HearingOcclusion.listener_eye(self),
+		HearingOcclusion.source_point(origin),
+		[get_rid()],
+	):
 		heard_blocked_by_wall += 1
 		return
 	last_heard_tag = tag
@@ -2258,7 +2489,11 @@ func _hear(record: Dictionary) -> void:
 	# Authored investigation target: exact stim location inside the outer
 	# investigation range, otherwise the midpoint of the authored inner..outer
 	# band on the guard's side (see HearingData.investigation_point).
-	investigate_pos = HearingData.investigation_point(stim, origin, global_position) if not stim.is_empty() else origin
+	investigate_pos = HearingData.investigation_point(
+		stim,
+		origin,
+		global_position,
+	) if not stim.is_empty() else origin
 	investigation_search_seconds = 8.0 if kind == HearingData.BEHAVIOUR_LONG else 4.0
 	# Phase 3B.1: the one live `StateTreeEvent.*` emitter. PORT INFERENCE, not
 	# authored data: the cook serialises only the tag name, and nothing in the
@@ -2287,16 +2522,36 @@ func _hear(record: Dictionary) -> void:
 		})
 	# guard_alert is the authored shout path (the only stim-shaped legacy tag):
 	# ST_InvestigateStims_Guard "React To Guard Calling For Help" raises
-	# alertness and investigates. Keep the existing ALERTED transition.
+	# alertness and investigates. 06-11/06-25: a shout goes through the SAME
+	# DT registration as every other hearing stim (HeavyStim cap 2 / grace
+	# 0.5 s) — the state tree has no bypass row, so uncapped ALERTED entry on
+	# every shout was a cap bypass. Only a granted Investigator enters
+	# ALERTED (and only then may the shout mark the intruder spotted); other
+	# listeners hold post with the investigation memory already recorded.
+	# 06-26: the entry passes the shout's event_id, so the recipient never
+	# re-emits the shout onward into a 14 m hop cascade.
 	if tag == "guard_alert":
 		# A shout is a long investigation even on the legacy loudness path (the
 		# state tree routes "React To Guard Calling For Help" through the same
 		# investigate subtree with the extra nearby-location loop).
 		last_investigation_kind = HearingData.BEHAVIOUR_LONG
 		investigation_search_seconds = 8.0
+		var shout_id: int = int(record.get("event_id", 0))
+		if shout_id == 0:
+			shout_id = NoiseBus.next_event_id()
+		ReactionRoles.prune(Time.get_ticks_msec())
+		var shout_role: String = ReactionRoles.claim_hearing(
+			shout_id,
+			"guard_alert",
+			"Heavy",
+			get_instance_id(),
+			Time.get_ticks_msec(),
+		)
+		if shout_role != ReactionRoles.ROLE_INVESTIGATOR:
+			heard_as_standby += 1
+			return
 		if state != Alertness.ALERTED and state != Alertness.COMBAT:
-			state_timer = 6.0
-			_enter_alerted()
+			_enter_alerted(shout_id)
 		if hearing_marks_spotted(source):
 			GameState.ever_spotted = true
 		return
@@ -2308,10 +2563,18 @@ func _hear(record: Dictionary) -> void:
 	# Before this, one footstep pulled every guard in radius to the same spot.
 	var event_id: int = int(record.get("event_id", 0))
 	if event_id == 0:
-		event_id = ReactionRoles.next_event_id()
+		# 06-10: NoiseBus is the single id owner; ReactionRoles' own counter
+		# minted ids that could collide with live NoiseBus event_ids.
+		event_id = NoiseBus.next_event_id()
 	ReactionRoles.prune(Time.get_ticks_msec())
 	var severity: String = str(stim.get("severity", "")) if not stim.is_empty() else "Light"
-	var role: String = ReactionRoles.claim_hearing(event_id, stim_tag if stim_tag != "" else tag, severity, get_instance_id(), Time.get_ticks_msec())
+	var role: String = ReactionRoles.claim_hearing(
+		event_id,
+		stim_tag if stim_tag != "" else tag,
+		severity,
+		get_instance_id(),
+		Time.get_ticks_msec(),
+	)
 	if role != ReactionRoles.ROLE_INVESTIGATOR:
 		heard_as_standby += 1
 		return
@@ -2362,7 +2625,6 @@ func take_knockout(dmg: float) -> void:
 		investigate_pos = global_position
 		detection = maxf(detection, DETECTION_ALERTED_AT)
 		if state != Alertness.ALERTED and state != Alertness.COMBAT:
-			state_timer = 6.0
 			_enter_alerted()
 		NoiseBus.emit_noise(global_position, 10.0, self, "combat_hit")
 	if health <= 0.0:
@@ -2373,7 +2635,8 @@ func apply_damage(dmg: float) -> void:
 	take_knockout(dmg)
 
 
-## KO durations (CT_AIStats.GuardKnockoutDuration keys 1/2/3 -> 300/180/90 s; difficulty 1/2/3 NOVICE/THIEF/MASTER_THIEF): knock_out reads the live curve, 180.0 fallback is the Thief row.
+## KO durations (CT_AIStats.GuardKnockoutDuration keys 1/2/3 -> 300/180/90 s; difficulty 1/2/3
+## NOVICE/THIEF/MASTER_THIEF): knock_out reads the live curve, 180.0 fallback is the Thief row.
 func knock_out(duration_override: float = -1.0) -> void:
 	if state == Alertness.KNOCKED_OUT:
 		return
@@ -2385,7 +2648,12 @@ func knock_out(duration_override: float = -1.0) -> void:
 	if duration_override > 0.0:
 		ko_timer = duration_override
 	else:
-		ko_timer = GameData.eval_curve("CT_AIStats", "GuardKnockoutDuration", GameState.difficulty_curve_x(), 180.0)
+		ko_timer = GameData.eval_curve(
+			"CT_AIStats",
+			"GuardKnockoutDuration",
+			GameState.difficulty_curve_x(),
+			180.0,
+		)
 	alert_indicator.text = "ZZZ"
 	# #361 (KF052/KF053): KO early-returns _physics_process before
 	# _update_indicator, so clear the frozen combat presentation here:
@@ -2422,8 +2690,18 @@ func knock_out(duration_override: float = -1.0) -> void:
 		_ko_tween.kill()
 	_ko_tween = create_tween()
 	_ko_tween.set_parallel(true)
-	_ko_tween.tween_property(visual_root, "rotation_degrees:x", 90.0, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_ko_tween.tween_property(visual_root, "position:y", 0.25, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_ko_tween.tween_property(
+		visual_root,
+		"rotation_degrees:x",
+		90.0,
+		0.28,
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_ko_tween.tween_property(
+		visual_root,
+		"position:y",
+		0.25,
+		0.28,
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func wake_up_from_ko() -> void:
@@ -2441,6 +2719,9 @@ func _recover_from_ko() -> void:
 		var eye_node: Node3D = eye_var as Node3D
 		if eye_node != null and is_instance_valid(eye_node):
 			eye_node.visible = true
+	# C2-06-3: freed per-body stimulus — witness claims on this body must not
+	# outlive the recovery (retained by prune until release_body_event).
+	ReactionRoles.release_body_event(_downed_body_event_id(self))
 	remove_from_group(GUARD_BODY_GROUP)
 	if lantern_light != null and is_instance_valid(lantern_light):
 		lantern_light.visible = true
@@ -2467,8 +2748,18 @@ func _recover_from_ko() -> void:
 		_ko_tween.kill()
 	_ko_tween = create_tween()
 	_ko_tween.set_parallel(true)
-	_ko_tween.tween_property(visual_root, "rotation_degrees:x", 0.0, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_ko_tween.tween_property(visual_root, "position:y", 0.0, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_ko_tween.tween_property(
+		visual_root,
+		"rotation_degrees:x",
+		0.0,
+		0.4,
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_ko_tween.tween_property(
+		visual_root,
+		"position:y",
+		0.0,
+		0.4,
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _update_ally_wakeup(delta: float) -> void:
@@ -2478,7 +2769,10 @@ func _update_ally_wakeup(delta: float) -> void:
 	# _set_state clears the strand on escalation. ALERTED may revive (COMBAT
 	# may not: it is fighting for its life; UE GA_SyncedAbility_Revive
 	# InteractHoldDuration 5.0 s still gates the hold).
-	if state != Alertness.NEUTRAL and state != Alertness.SUSPICIOUS and state != Alertness.SEARCH and state != Alertness.ALERTED:
+	if (state != Alertness.NEUTRAL
+			and state != Alertness.SUSPICIOUS
+			and state != Alertness.SEARCH
+			and state != Alertness.ALERTED):
 		_revive_target = null
 		_revive_progress = 0.0
 		return
@@ -2551,7 +2845,10 @@ func _update_procedural_anim(delta: float) -> void:
 			pos.y = abs(sin(walk_phase)) * 0.05
 			visual_root.position = pos
 		return
-	if state == Alertness.NEUTRAL or state == Alertness.SUSPICIOUS or state == Alertness.ALERTED or state == Alertness.COMBAT:
+	if (state == Alertness.NEUTRAL
+			or state == Alertness.SUSPICIOUS
+			or state == Alertness.ALERTED
+			or state == Alertness.COMBAT):
 		var speed: float = Vector2(velocity.x, velocity.z).length()
 		if speed > 0.5:
 			walk_phase += delta * speed * 2.2
@@ -3097,8 +3394,7 @@ func interact(_actor: Node) -> void:
 		investigate_pos = actor_pos
 		detection = maxf(detection, DETECTION_ALERTED_AT)
 		if state != Alertness.ALERTED and state != Alertness.COMBAT:
-			_enter_alerted()
-			state_timer = 6.0
+			_enter_alerted() # hold owned inside (W2 single-owner)
 		NoiseBus.emit_noise(global_position, 6.0, self, "pickpocket_spotted")
 		return
 	# B1 #334: duplicate-key feedback on BOTH states (standing pickpocket and
@@ -3133,7 +3429,12 @@ func _pickpocket_reachable(actor: Node) -> bool:
 		return false
 	var from: Vector3 = actor3d.global_position + Vector3.UP * PICKPOCKET_PLAYER_EYE_M
 	var to: Vector3 = global_position + Vector3.UP * PICKPOCKET_GUARD_TORSO_M
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid(), actor3d.get_rid()])
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		from,
+		to,
+		1,
+		[get_rid(), actor3d.get_rid()],
+	)
 	return w3d.direct_space_state.intersect_ray(q).is_empty()
 
 
@@ -3168,7 +3469,12 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 		return
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	# P1 body-transparent sight (disguise ray): same layer fix as _can_see_player.
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(guard_eye, player_eye, 1 | 2 | 4, [get_rid(), player.get_rid()])
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		guard_eye,
+		player_eye,
+		1 | 2 | 4,
+		[get_rid(), player.get_rid()],
+	)
 	var hit: Dictionary = space.intersect_ray(q)
 	if hit.is_empty():
 		player.call("apply_guard_viewcone_disguise_decay", delta, true)
@@ -3177,4 +3483,15 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 ## Drops per-guard shared caches held for the process lifetime.
 static func cleanup_static_caches() -> void:
 	_downed_data.clear()
+	# 06-09/06-33: reaction registries must not leak across missions.
+	ReactionRoles.reset()
 	StateTreeShadow.cleanup_static_caches()
+
+
+## 06-33: a freed guard releases its reaction claims so permits do not strand.
+func _exit_tree() -> void:
+	# C2-06-3: a still-downed body leaving the tree frees its retained
+	# per-body event (witness claims) instead of leaking it until teardown.
+	if is_in_group(GUARD_BODY_GROUP):
+		ReactionRoles.release_body_event(_downed_body_event_id(self))
+	ReactionRoles.release_listener(get_instance_id())

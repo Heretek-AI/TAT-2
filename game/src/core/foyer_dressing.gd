@@ -27,9 +27,13 @@ extends Node3D
 ## sub-centimetre glow that is not visible at foyer distances).
 
 const BULB_SUFFIX: String = "SM_LightBeam_Bulb"
+## Authored bulb material (mesh_materials slot 0 for SM_LightBeam_Bulb).
+const BULB_MAT_UE: String = "/Game/Art/Gameplay/LightBeam/MI_LightBeam"
 const NODE_MESH_SUFFIX: String = "SM_Sphere2Count"
 const BULB_UE: String = "/Game/Art/Gameplay/LightBeam/SM_LightBeam_Bulb"
 const NODE_UE: String = "/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count"
+## Authored node material (POI SM_Sphere2Count override_material; materials.json MSM_Unlit).
+const NODE_MAT_UE: String = "/Game/MaterialLibrary/Environment/Lights/MI_EmissiveShape"
 const FLOOR_PLATE_UE: String = "/Game/Art/Environment/Urban/Industrial/SM_FloorPlate"
 ## MI_LightBeam authored emissive colour (vectors.Emissive Color) x
 ## params.Brightness. The bulb is the white-warm disc at KF27#1.
@@ -42,7 +46,8 @@ const NODE_LIGHT_COLOR: Color = Color(130.0 / 255.0, 167.0 / 255.0, 1.0)
 const NODE_POS: Vector3 = Vector3(28.8973, 30.4025, -58.002)
 ## The exported shape is a hidden light-module proxy (2.5 m wide); KF27 shows
 ## a compact ~0.30 m tall vertical lozenge above the far doors. The visible
-## stand-in is that authored mesh at the KF27 size (PORT_APPROX geometry).
+## stand-in is that authored mesh at the KF27 size (PORT_APPROX geometry
+## only; the material binds MI_EmissiveShape via the loader DB).
 const NODE_VISUAL_POS: Vector3 = Vector3(28.8973, 30.1446, -58.4065)
 const NODE_VISUAL_SCALE: Vector3 = Vector3(0.03, 0.35, 0.10)
 ## PORT_APPROX: no authored SM_FloorPlate record exists in the POI export.
@@ -97,7 +102,7 @@ static func build(parent: Node3D, loader: Node, parts: Array = []) -> Node3D:
 	dressing.name = "P1FoyerDressing"
 	parent.add_child(dressing)
 	if selected.has("bulbs"):
-		dressing.call("_repair_emitter_bulbs", parent)
+		dressing.call("_repair_emitter_bulbs", parent, loader)
 	if selected.has("node"):
 		dressing.call("_repair_cyan_node", parent, loader)
 	if selected.has("plaques"):
@@ -107,11 +112,24 @@ static func build(parent: Node3D, loader: Node, parts: Array = []) -> Node3D:
 	return dressing
 
 
-func _repair_emitter_bulbs(root: Node) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = BULB_EMISSIVE * BULB_BRIGHTNESS
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+func _repair_emitter_bulbs(root: Node, loader: Node = null) -> void:
+	# Sprint Wave-3 W2 (audit 04 P1): bind the authored MI_LightBeam through
+	# the loader DB (fresnel/core falloff, authored emissive) instead of the
+	# flattened unshaded Color*2.0 override. The flattened constant stays
+	# only as a DB-miss fallback (documented, counted in stats).
+	var mat: Material = null
+	var db_bound: bool = false
+	if loader != null:
+		var authored_v: Variant = loader.call("get_material_for_ue", BULB_MAT_UE)
+		if authored_v is Material:
+			mat = authored_v as Material
+			db_bound = true
+	if mat == null:
+		var fb := StandardMaterial3D.new()
+		fb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fb.albedo_color = BULB_EMISSIVE * BULB_BRIGHTNESS
+		fb.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat = fb
 	# Every emitter bulb in the loaded scene, not only the first 32 m chunk:
 	# the 134 Guildhall detectors are split over several MultiMesh items.
 	var items: Array[GeometryInstance3D] = []
@@ -120,23 +138,48 @@ func _repair_emitter_bulbs(root: Node) -> void:
 		item.material_override = mat
 		item.set_meta("p1_bulb_material", true)
 	stats["emitter_bulbs"] = items.size()
+	stats["bulb_db_bound"] = 1 if db_bound else 0
 
 
 func _repair_cyan_node(root: Node, loader: Node) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# GAP-foyer_dressing-2: bind the authored MI_EmissiveShape (POI
+	# SM_Sphere2Count override_material, materials.json MSM_Unlit) through
+	# the loader DB instead of a flattened invented material. The DB
+	# instance is cached and shared, so duplicate it before applying the
+	# authored 82A7FF emission tint (emission-energy form kept); the
+	# flattened material stays only as a DB-miss fallback (counted below).
 	# #68: x3.0 unshaded HDR clipped the small lozenge to a ragged white-cyan
 	# quad at foyer distances. Keep the authored hue at readable emissive
 	# level instead; the node is still unshaded (it is a glowing junction).
-	mat.albedo_color = NODE_LIGHT_COLOR * 1.2
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Sprint Wave-3 W2 (audit 04 P1): emission energy carries the intent
+	# (albedo >1 is clamped by the renderer, so the old x1.2 did nothing in
+	# diffuse). Albedo stays the authored colour; 1.2x is emission energy.
+	var mat: Material = null
+	var db_bound: bool = false
+	if loader != null:
+		var authored_v: Variant = loader.call("get_material_for_ue", NODE_MAT_UE)
+		if authored_v is StandardMaterial3D:
+			mat = (authored_v as StandardMaterial3D).duplicate() as StandardMaterial3D
+			db_bound = true
+	if mat == null:
+		mat = StandardMaterial3D.new()
+	var smat := mat as StandardMaterial3D
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.albedo_color = NODE_LIGHT_COLOR
+	smat.emission_enabled = true
+	smat.emission = NODE_LIGHT_COLOR
+	smat.emission_energy_multiplier = 1.2
+	smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	stats["node_db_bound"] = 1 if db_bound else 0
 	var item := _find_ue_item(root, NODE_MESH_SUFFIX, NODE_POS, 1.0)
 	# The POI record for this shape is hidden_in_game: the shipped node is a
 	# Blueprint/Niagara overlay on top of the authored emissive-shape proxy.
 	# Never treat the hidden proxy as the visual (that would leave KF27#3 with
-	# no visible node); override a visible item when one exists, otherwise
-	# create the visible stand-in below.
-	if item != null and item.visible:
+	# no visible node); override a visible SINGLE-instance item when one
+	# exists, otherwise create the visible stand-in below. Sprint Wave-3 W2
+	# (audit 04 P1): a MultiMesh chunk is NEVER overridden -- every other
+	# SM_Sphere2Count instance in the chunk would turn cyan too.
+	if item != null and item.visible and not (item is MultiMeshInstance3D):
 		item.material_override = mat
 		item.set_meta("p1_cyan_node", true)
 		stats["node_items"] = 1

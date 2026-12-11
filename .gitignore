@@ -59,17 +59,6 @@ game/data/generated.bak/*
 # Fleet-managed Agent Skills are tracked
 !.agents/
 
-# Fleet-managed Agent Skills are tracked
-!.agents/
-
-# Fleet-managed Agent Skills are tracked
-!.agents/
-
-# Fleet-managed Agent Skills are tracked
-!.agents/
-
-# Fleet-managed Agent Skills are tracked
-!.agents/
-
 # Godot import sidecars (generated; tracked ones stay tracked)
 *.uid
+docs/reports/logs/*

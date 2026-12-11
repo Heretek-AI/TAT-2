@@ -126,8 +126,8 @@ func _check_hh01_basis(ll: Node, host: Node3D) -> void:
 		"basis": b_arr,
 		"scale": [1.0, 1.0, 1.0],
 	}
-	var ctx: Dictionary = {"parent": host, "niagara_log": true}
-	ll.call("_spawn_level_niagara", {"niagara": [rec]}, ctx)
+	var ctx: Dictionary = { "parent": host, "niagara_log": true }
+	ll.call("_spawn_level_niagara", { "niagara": [rec] }, ctx)
 	var found: bool = false
 	for e_v: Variant in (ctx.get("niagara_instance_log", []) as Array):
 		var e: Dictionary = e_v as Dictionary
@@ -155,22 +155,32 @@ func _check_hh03_merge_failure(ll: Node, _host: Node3D) -> void:
 	_check(mode == "plain", "TAT2_MERGE_CELLS=plain resolves to the plain merge mode",
 		"merge mode resolved to '%s', expected plain" % mode)
 
-	var cand_item: Dictionary = {"mesh": "/Game/Test/SM_MergeCandidate", "_merge_skip_visual": true}
+	var cand_item: Dictionary = {
+		"mesh": "/Game/Test/SM_MergeCandidate",
+		"_merge_skip_visual": true,
+	}
 	var entry: Dictionary = {
 		"mesh": ArrayMesh.new(),
 		"cell": Vector2i(0, 0),
-		"items": [{"item": cand_item}],
+		"items": [{ "item": cand_item }],
 	}
-	var ctx: Dictionary = {"merge_nodes": 3, "merge_cells": 2, "merge_skipped": {}}
+	var ctx: Dictionary = { "merge_nodes": 3, "merge_cells": 2, "merge_skipped": {} }
 	var code: int = int(ll.call("_build_merged_cell_node", entry, null, ctx))
-	_check(code == -1, "failed merged-cell node reports -1", "merged-cell node returned %d, expected -1" % code)
+	_check(
+		code == -1,
+		"failed merged-cell node reports -1",
+		"merged-cell node returned %d, expected -1" % code,
+	)
 	ll.call("_record_merge_failure", entry, ctx)
 	_check(not bool(cand_item.get("_merge_skip_visual", false)),
 		"merge failure clears the visual skip so originals emit",
 		"merge failure left _merge_skip_visual set (geometry dropped)")
 	_check(int(ctx.get("merge_nodes", -1)) == 2 and int(ctx.get("merge_cells", -1)) == 1,
 		"merge failure unwinds the plan cell/node counters",
-		"merge counters not unwound: nodes=%s cells=%s" % [str(ctx.get("merge_nodes")), str(ctx.get("merge_cells"))])
+		"merge counters not unwound: nodes=%s cells=%s" % [
+			str(ctx.get("merge_nodes")),
+			str(ctx.get("merge_cells")),
+		])
 	_check(int((ctx.get("merge_skipped", {}) as Dictionary).get("merged_node_failed", 0)) == 1,
 		"merge failure records the reason",
 		"merged_node_failed reason missing: %s" % str(ctx.get("merge_skipped")))
@@ -197,7 +207,11 @@ func _check_hh04_safe_room(ll: Node, host: Node3D) -> void:
 		}],
 	})
 	if room_path == "" or spawn_path == "":
-		_check(false, "cross-sublevel safe-room fixtures written", "could not write safe-room fixtures")
+		_check(
+			false,
+			"cross-sublevel safe-room fixtures written",
+			"could not write safe-room fixtures",
+		)
 		return
 	var acc: Dictionary = ll.call("_new_accumulator") as Dictionary
 	ll.call("_parse_sublevel_file", room_path, acc, host)
@@ -209,7 +223,11 @@ func _check_hh04_safe_room(ll: Node, host: Node3D) -> void:
 		if str(t.get("name", "")) == "TATSafeRoomPlayerStart_0":
 			spawn = t
 			break
-	_check(not spawn.is_empty(), "synthetic PlayerStart parsed", "synthetic PlayerStart missing from the parse")
+	_check(
+		not spawn.is_empty(),
+		"synthetic PlayerStart parsed",
+		"synthetic PlayerStart missing from the parse",
+	)
 	_check(not bool(spawn.get("safe_room_linked", false)),
 		"per-file parse cannot link a cross-sublevel safe room",
 		"spawn was linked before the global resolver ran")
@@ -268,7 +286,13 @@ func _check_hh05_light_plan(ll: Node) -> void:
 	var wall_query: Callable = func(a: Vector3, b: Vector3) -> bool:
 		# One wall at x = 100: the segment is occluded when it crosses the plane.
 		return (a.x < 100.0 and b.x >= 100.0) or (b.x < 100.0 and a.x >= 100.0)
-	var aware: Dictionary = ll.call("plan_light_selection", wall_ordered, 2, "old_manor", wall_query)
+	var aware: Dictionary = ll.call(
+		"plan_light_selection",
+		wall_ordered,
+		2,
+		"old_manor",
+		wall_query,
+	)
 	_check(_selected(aware, wall_ordered[2]),
 		"wall-aware spill treats the wall-occluded bubble as dark",
 		"wall-aware plan kept the occluded bubble covered")
@@ -285,9 +309,13 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 	# `_build_volumes`) and three lights whose middle bubble sits behind it.
 	# The plan now runs after collision exists, so the live selection must move
 	# the occluded bubble's light away, unlike the wall-blind control.
+	# 04-40 (Depth-1 closure): authored designer-blocker class is
+	# TATBlockingVolume; the old "BlockingVolume" fixture was rejected by
+	# the loader's exact-class gate, so no wall existed and the selection
+	# never moved. The stale comment below is updated to match.
 	var fixture: Dictionary = {
 		"volumes": [{
-			"class": "BlockingVolume",
+			"class": "TATBlockingVolume",
 			"pos": [30.0, 4.0, 0.0],
 			"extent": [0.2, 4.0, 10.0],
 			"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -303,7 +331,12 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 	}
 	var raw_lights: Array = (fixture["lights"] as Array).duplicate(true)
 	var ordered_control: Array = ll.call("_prioritize_lights", raw_lights, []) as Array
-	var blind_plan: Dictionary = ll.call("plan_light_selection", ordered_control, 2, "") as Dictionary
+	var blind_plan: Dictionary = ll.call(
+		"plan_light_selection",
+		ordered_control,
+		2,
+		"",
+	) as Dictionary
 	var blind_positions: Array = (blind_plan.get("stats", {}) as Dictionary).get("selected_positions", []) as Array
 	_check(_has_pos(blind_positions, [20.0, 2.0, 0.0]) and not _has_pos(blind_positions, [40.0, 2.0, 0.0]),
 		"wall-blind control selects the middle bubble",
@@ -311,7 +344,11 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 
 	var level_path: String = _write_level("w2_wall_lights", fixture)
 	if level_path == "":
-		_check(false, "authored wall-level fixture written", "could not write the wall-level fixture")
+		_check(
+			false,
+			"authored wall-level fixture written",
+			"could not write the wall-level fixture",
+		)
 		return
 
 	# (1a) sync live loader.
@@ -319,14 +356,24 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 	sync_host.name = "W2SyncWallHost"
 	root.add_child(sync_host)
 	var sync_paths: Array[String] = [level_path]
-	var sync_res: Dictionary = ll.call("load_sublevels", sync_paths, sync_host, null, 2, false) as Dictionary
+	var sync_res: Dictionary = ll.call(
+		"load_sublevels",
+		sync_paths,
+		sync_host,
+		null,
+		2,
+		false,
+	) as Dictionary
 	var sync_positions: Array = (sync_res.get("light_allocation", {}) as Dictionary).get("selected_positions", []) as Array
 	_check(bool(sync_res.get("light_wall_aware", false)),
 		"live sync load builds collision before the wall-aware plan",
 		"sync load reported wall_aware=false")
 	_check(_has_pos(sync_positions, [40.0, 2.0, 0.0]) and sync_positions != blind_positions,
 		"live sync plan differs from the wall-blind control on the authored wall",
-		"sync live selection did not move the occluded bubble: %s (blind %s)" % [str(sync_positions), str(blind_positions)])
+		"sync live selection did not move the occluded bubble: %s (blind %s)" % [
+			str(sync_positions),
+			str(blind_positions),
+		])
 	sync_host.queue_free()
 	await process_frame
 
@@ -335,7 +382,14 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 	async_host.name = "W2AsyncWallHost"
 	root.add_child(async_host)
 	var async_paths: Array = [level_path]
-	var async_res_v: Variant = await ll.call("load_sublevels_async", async_paths, async_host, null, 2, false)
+	var async_res_v: Variant = await ll.call(
+		"load_sublevels_async",
+		async_paths,
+		async_host,
+		null,
+		2,
+		false,
+	)
 	var async_res: Dictionary = async_res_v as Dictionary
 	var async_positions: Array = (async_res.get("light_allocation", {}) as Dictionary).get("selected_positions", []) as Array
 	_check(bool(async_res.get("light_wall_aware", false)),
@@ -343,7 +397,10 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 		"async load reported wall_aware=false")
 	_check(_has_pos(async_positions, [40.0, 2.0, 0.0]) and async_positions != blind_positions,
 		"live async plan differs from the wall-blind control on the authored wall",
-		"async live selection did not move the occluded bubble: %s (blind %s)" % [str(async_positions), str(blind_positions)])
+		"async live selection did not move the occluded bubble: %s (blind %s)" % [
+			str(async_positions),
+			str(blind_positions),
+		])
 	_delete_level(level_path)
 	async_host.queue_free()
 	await process_frame
@@ -385,7 +442,7 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 		"live light plan carries the real wall query",
 		"live light plan carried an invalid wall query")
 
-	var add_ctx: Dictionary = {"map_hint": ""}
+	var add_ctx: Dictionary = { "map_hint": "" }
 	ll.call("_add_lights", [], host, null, 8, add_ctx)
 	_check(bool(add_ctx.get("light_wall_aware", false)),
 		"live _add_lights supplies the world wall query",

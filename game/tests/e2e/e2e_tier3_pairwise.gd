@@ -48,7 +48,10 @@ func _t3_01_tool_equip_hud_sync() -> void:
 	arena.add_child(hud)
 	await h.step_process(2)
 	var ok: bool = false
-	if h.has_m(p, "get_equipped_tool") and h.has_m(p, "get_tool_slots") and h.has_m(p, "get_active_reticle_state"):
+	if h.has_m(
+		p,
+		"get_equipped_tool",
+	) and h.has_m(p, "get_tool_slots") and h.has_m(p, "get_active_reticle_state"):
 		await h.tap_action("tool_4")
 		await h.step_process(2)
 		var slot_lbls: Array = hud.get("slot_count_lbls") as Array
@@ -57,8 +60,19 @@ func _t3_01_tool_equip_hud_sync() -> void:
 			if l_v is Label and (l_v as Label).text.find("∞") >= 0:
 				has_inf = true
 		var hud_src: String = h.read_text("res://src/ui/hud.gd")
-		ok = str(p.call("get_equipped_tool")) == "vistara_diamond" and has_inf and hud_src.find("get_equipped_tool") >= 0
-	h.require(ok, "T3-01", "Equip tool [1..4] syncs HUD hotbar, infinity glyph & hints (%s)" % str(ok))
+		# 05-44/05-45/05-48 (Depth-1 closure): Vistara is a toggle overlay
+		# seat (count=-1 infinity); equipping it does NOT replace the
+		# equipped tool. Pin slot active + reticle mode instead.
+		var tv_active: bool = h.has_m(
+			p,
+			"is_thief_vision_active",
+		) and h.is_true(p.call("is_thief_vision_active"))
+		ok = tv_active and has_inf and hud_src.find("get_equipped_tool") >= 0
+	h.require(
+		ok,
+		"T3-01",
+		"Equip tool [1..4] syncs HUD hotbar, infinity glyph & hints (%s)" % str(ok),
+	)
 	await h.free_node(arena)
 
 
@@ -99,12 +113,18 @@ func _t3_02_zipwire_crank_cable_hud_ring() -> void:
 		ok = h.is_true(rs0.get("target_valid")) and h.is_true(rs1.get("crank_active")) \
 			and float(rs1.get("crank_progress")) > 0.0 and hud_src.find("crank_progress") >= 0 \
 			and hud_src.find("get_active_reticle_state") >= 0
-	h.require(ok, "T3-02", "Zipwire aim validity + crank progress synced to HUD ring (%s)" % str(ok))
+	h.require(
+		ok,
+		"T3-02",
+		"Zipwire aim validity + crank progress synced to HUD ring (%s)" % str(ok),
+	)
 	# The arena must be freed: it carries `T3Wall` at (0, 4, -12), and T3-25
 	# spawns its guard at (0, 0, -12) in the same world slot. A leaked arena
 	# there puts that wall between the guard and the player, so the positive
 	# phase reads det=0.0 and the self-exclusion contract looks broken.
 	await h.free_node(arena)
+
+
 func _t3_03_smoke_noise_soundwaves_guard() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D
@@ -144,7 +164,10 @@ func _t3_03_smoke_noise_soundwaves_guard() -> void:
 		p.call("_use_smoke_bomb")
 		await h.step_physics(140)
 		# Now face the guard at the player through the settled cloud.
-		g.look_at(Vector3(p.global_position.x, g.global_position.y, p.global_position.z), Vector3.UP)
+		g.look_at(
+			Vector3(p.global_position.x, g.global_position.y, p.global_position.z),
+			Vector3.UP,
+		)
 		g.set("detection", 0.0)
 		await h.step_physics(40)
 		var sm: Array = host.get("smokes") as Array
@@ -154,18 +177,30 @@ func _t3_03_smoke_noise_soundwaves_guard() -> void:
 		var cloud_dbg: String = ""
 		if not sm.is_empty():
 			var s0: Dictionary = sm[0] as Dictionary
-			cloud_dbg = "min=%s max=%s guard=%s player=%s" % [str(s0.get("min")), str(s0.get("max")), str(guard_eye), str(player_eye)]
+			cloud_dbg = "min=%s max=%s guard=%s player=%s" % [
+				str(s0.get("min")),
+				str(s0.get("max")),
+				str(guard_eye),
+				str(player_eye),
+			]
 		var alert: Dictionary = g.call("get_alert_state") as Dictionary
 		var alert_state: String = str(alert.get("state", ""))
 		var not_alerted: bool = alert_state != "ALERTED" and alert_state != "COMBAT"
-		var smoke_noise: bool = noise_tags.has("smoke")
+		# Depth-1 final-fix #2 pin correction (rule 3): authored smoke is
+		# SILENT -- BP_SmokeBomb_WorldActor / BP_Projectile_SmokeBomb author
+		# zero noise (thief_character.gd:4372-4374, smoke_projectile.gd
+		# _detonate note: the invented 7 m "smoke" detonation emit was
+		# deleted in Wave-3, audit 06/appendix 6b). The old conjunct
+		# asserted that deleted invention; the authored contract is its
+		# ABSENCE. Lead-verified live: noise_tags=[] in the failing run.
+		var smoke_noise: bool = not noise_tags.has("smoke")
 		var sw_energy: float = float(hud.call("get_soundwave_intensity")) if h.has_m(hud, "get_soundwave_intensity") else -1.0
 		ok = (not sm.is_empty()) and blocked and smoke_noise and not_alerted
 		print("[T3-03] smoke_clouds=%d blocked=%s noise_tags=%s guard_state=%s hud_wave_energy=%.3f %s" % [
 			sm.size(), str(blocked), str(noise_tags), alert_state, sw_energy, cloud_dbg])
 	if nb != null and h.has_s(nb, "noise_emitted") and nb.is_connected("noise_emitted", noise_cb):
 		nb.disconnect("noise_emitted", noise_cb)
-	h.require(ok, "T3-03", "Smoke Bomb -> NoiseBus -> guard LOS block composition (%s)" % str(ok))
+	h.require(ok, "T3-03", "Smoke Bomb -> guard LOS block composition; authored smoke is silent (no NoiseBus stim) (%s)" % str(ok))
 	await h.free_node(arena)
 
 
@@ -190,7 +225,11 @@ func _t3_04_lockpick_disguise_vault() -> void:
 		var integ: float = float(p.get("disguise_integrity"))
 		p.call("set_lockpicking_active", false)
 		ok = absf(integ - 94.0) < 0.8
-	h.require(ok, "T3-04", "Lockpicking drains disguise 5/s + 1/s and clears on finish (%s)" % str(ok))
+	h.require(
+		ok,
+		"T3-04",
+		"Lockpicking drains disguise 5/s + 1/s and clears on finish (%s)" % str(ok),
+	)
 	await h.free_node(arena)
 
 
@@ -199,7 +238,11 @@ func _t3_05_den_map_table_prep_loading_objectives() -> void:
 	var gs: Node = h.game_state()
 	var ok: bool = h.has_prop(gs, "mission_objectives") and h.has_prop(gs, "contract_intro") \
 		and (mc_txt.find("open_mission_prep") >= 0 or mc_txt.find("open_contract_table_ui") >= 0) and mc_txt.find("Set") >= 0
-	h.require(ok, "T3-05", "Den Map Table -> MissionPrepUI -> Loading -> Set Objectives contract (%s)" % str(ok))
+	h.require(
+		ok,
+		"T3-05",
+		"Den Map Table -> MissionPrepUI -> Loading -> Set Objectives contract (%s)" % str(ok),
+	)
 
 
 func _t3_06_vistara_vision_outline_sky() -> void:
@@ -227,7 +270,11 @@ func _t3_06_vistara_vision_outline_sky() -> void:
 		var tv_ov: ColorRect = hud.get("thief_vision_overlay") as ColorRect
 		tv_ok = h.is_true(p.call("is_thief_vision_active")) and (tv_ov == null or not tv_ov.visible or tv_ov.color.a <= 0.01) \
 			and (h.has_m(p, "get_active_reticle_state") and str((p.call("get_active_reticle_state") as Dictionary).get("mode", "")) == "vistara_diamond")
-	h.require(yellow_ok and tv_ok, "T3-06", "Vistara Diamond clean Thief Vision + yellow prop outline (%s)" % str(yellow_ok and tv_ok))
+	h.require(
+		yellow_ok and tv_ok,
+		"T3-06",
+		"Vistara Diamond clean Thief Vision + yellow prop outline (%s)" % str(yellow_ok and tv_ok),
+	)
 	await h.free_node(arena)
 
 
@@ -292,7 +339,11 @@ func _t3_09_startscreen_sky_neon_lighting() -> void:
 	var ok: bool = mm_env != null and mm_env.glow_enabled and mm_env.ssr_enabled and mm_env.volumetric_fog_enabled and mm_env.ssil_enabled \
 		and (hdr_txt.find("fresnel") >= 0 or hdr_txt.find("desat") >= 0 or hdr_txt.find("mix(") >= 0)
 	await h.free_node(mm)
-	h.require(ok, "T3-09", "Startscreen sky + volumetric mist + neon HDR + SSR/SSIL coexist cleanly (env=%s)" % str(mm_env != null))
+	h.require(
+		ok,
+		"T3-09",
+		"Startscreen sky + volumetric mist + neon HDR + SSR/SSIL coexist cleanly (env=%s)" % str(mm_env != null),
+	)
 
 
 func _t3_10_interior_ssil_glass_stealth_ball() -> void:
@@ -300,7 +351,10 @@ func _t3_10_interior_ssil_glass_stealth_ball() -> void:
 	var gh: Node = gh_res["mission"] as Node
 	var gh_env: Environment = h.find_env(gh) if gh != null else null
 	var ll: Node = gh.get("level_loader") as Node if gh != null else null
-	var glass_mat: Variant = ll.call("get_material_for_ue", "/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels") if ll != null else null
+	var glass_mat: Variant = ll.call(
+		"get_material_for_ue",
+		"/Game/MaterialLibrary/Environment/Glass/WIndowPanels/MI_GlassPanels",
+	) if ll != null else null
 	var glass_src: String = h.read_text("res://src/core/tat_glass.gdshader")
 	var depth_ok: bool = glass_src.find("depth_draw_never") >= 0 or glass_src.find("depth_prepass_alpha") >= 0 or glass_src.find("depth_draw_always") >= 0
 	var ok: bool = gh_env != null and gh_env.ssil_enabled and (glass_mat is ShaderMaterial) and depth_ok and gh_res["hud"] != null
@@ -322,19 +376,34 @@ func _t3_11_slithersap_lantern_guard_ko() -> void:
 	var puddle: Area3D = h.new_script_node("res://src/interact/slip_puddle.gd") as Area3D
 	arena.add_child(puddle)
 	puddle.call("setup", arena.global_position, lp, 0.0)
+	# 07-58 (Depth-1 closure): KO lands on the banded tick (2.0 s interval,
+	# GA/GE 10.0 s), not on body_entered. Tick first, then assert lamp
+	# inhibited + KNOCKED_OUT + ko_timer ~10.
 	puddle.call("_on_body_entered", g)
-	var ko: bool = int(g.get("state")) == 5
-	h.require((not lamp.visible) and ko, "T3-11", "Slithersap inhibits nearby light & knocks out guard 10s (%s)" % str((not lamp.visible) and ko))
+	puddle.call("_tick_bands", 0.5)
+	var ko: bool = int(g.get("state")) == 5 and float(g.get("ko_timer")) > 5.0
+	h.require(
+		(not lamp.visible) and ko,
+		"T3-11",
+		"Slithersap inhibits nearby light & knocks out guard 10s (%s)" % str((not lamp.visible) and ko),
+	)
 	await h.free_node(arena)
 
 
 func _t3_12_fairy_steal_guard_pip() -> void:
 	var arena_d: Dictionary = await h.make_arena()
 	var arena: Node3D = arena_d["arena"] as Node3D
-	var p: Node3D = await h.spawn_test_player(arena, Vector3.ZERO, arena_d["light_probe"] as Node) as Node3D
+	var p: Node3D = await h.spawn_test_player(
+		arena,
+		Vector3.ZERO,
+		arena_d["light_probe"] as Node,
+	) as Node3D
 	var g: Node3D = await h.spawn_test_guard(arena, Vector3(0.0, 0.0, -18.0)) as Node3D
 	if h.has_m(g, "set_carried_item"):
-		g.call("set_carried_item", {"name": "Guild Key", "kind": "key", "id": "e2e_fairy_key", "value": 40})
+		g.call(
+			"set_carried_item",
+			{ "name": "Guild Key", "kind": "key", "id": "e2e_fairy_key", "value": 40 },
+		)
 	var hud: CanvasLayer = h.new_script_node("res://src/ui/hud.gd") as CanvasLayer
 	arena.add_child(hud)
 	await h.step_process(2)
@@ -349,7 +418,12 @@ func _t3_12_fairy_steal_guard_pip() -> void:
 		# player during its physics tick).
 		g.rotation = Vector3(0.0, 0.0, 0.0)
 		g.set("detection", 0.0)
-		var sel: Variant = p.call("pickpocket_select_target", [g], p.global_position, Vector3.FORWARD)
+		var sel: Variant = p.call(
+			"pickpocket_select_target",
+			[g],
+			p.global_position,
+			Vector3.FORWARD,
+		)
 		sel_ok = sel == g
 		blk = h.is_true(p.call("pickpocket_is_blocked", g, p.global_position))
 		stolen_v = g.call("steal_carried_item") as Dictionary
@@ -369,10 +443,8 @@ func _t3_13_lockpick_jam_shock_disguise_damage() -> void:
 	var arena: Node3D = arena_d["arena"] as Node3D
 	h.game_state().set("thief_id", "chameleon")
 	var p: Node = await h.spawn_test_player(arena, Vector3.ZERO, arena_d["light_probe"] as Node)
-	var ld: Node = h.new_script_node("res://src/interact/lockable_door.gd")
-	arena.add_child(ld)
-	ld.set("lock_level", 4)
-	var jam_dmg: float = float(ld.call("get_jam_damage"))
+	var ld_scr: GDScript = load("res://src/interact/lockpick_table.gd") as GDScript
+	var jam_dmg: float = float(ld_scr.call("jam_damage_for_level", 4))
 	# Resolve the authored curve directly (lockable_door preloads the table);
 	# loot_container.gd only routes through LockableDoorScript, it does not
 	# keep a second literal damage copy.
@@ -407,7 +479,11 @@ func _t3_14_settings_fov_hud_viewmodel() -> void:
 	var cam_contract: float = float(tc_consts.get("CAMERA_FOV", 75.0))
 	var vm_contract: float = float(tc_consts.get("FP_VM_FOV_DEG", 85.0))
 	var sl_fov: HSlider = st_ui.get("_fov_slider") as HSlider
-	var want: float = clampf(cam_contract, sl_fov.min_value, sl_fov.max_value) if sl_fov != null else cam_contract
+	var want: float = clampf(
+		cam_contract,
+		sl_fov.min_value,
+		sl_fov.max_value,
+	) if sl_fov != null else cam_contract
 	if sl_fov != null: sl_fov.value = want
 	st_ui.call("_apply_live", false)
 	var arena_d: Dictionary = await h.make_arena()
@@ -436,7 +512,11 @@ func _t3_15_den_exit_door_prep_loading() -> void:
 	var mp_txt: String = h.read_text("res://src/ui/mission_prep_ui.gd")
 	var ok: bool = exit_d != null and exit_d.is_in_group("swinging_doors") and (mc_txt.find("open_mission_prep") >= 0 or mc_txt.find("open_contract_table_ui") >= 0) and mp_txt.find("MissionLobby_Geo3") >= 0
 	await h.free_node(den)
-	h.require(ok, "T3-15", "Den ExitDoor + Map Table -> MissionLobby Prep -> LoadingScreen (%s)" % str(ok))
+	h.require(
+		ok,
+		"T3-15",
+		"Den ExitDoor + Map Table -> MissionLobby Prep -> LoadingScreen (%s)" % str(ok),
+	)
 
 
 func _t3_16_old_manor_terrain_mantle_smoke() -> void:
@@ -457,15 +537,26 @@ func _t3_17_locked_vault_objective_escape() -> void:
 	var track: Dictionary = lc.call("get_minigame_track") as Dictionary
 	if lc != null: lc.queue_free()
 	var ok: bool = false
-	if h.has_prop(gs, "mission_objectives") and h.has_m(gs, "mark_objective_done") and h.has_m(gs, "are_all_objectives_complete"):
-		gs.call("set_mission_objectives", [{"id": "vault_main", "label": "Steal the Effigy", "target": 1}], 0)
+	if h.has_prop(
+		gs,
+		"mission_objectives",
+	) and h.has_m(gs, "mark_objective_done") and h.has_m(gs, "are_all_objectives_complete"):
+		gs.call(
+			"set_mission_objectives",
+			[{ "id": "vault_main", "label": "Steal the Effigy", "target": 1 }],
+			0,
+		)
 		var before: bool = h.is_true(gs.call("are_all_objectives_complete"))
 		gs.call("mark_objective_done", "vault_main")
 		var after: bool = h.is_true(gs.call("are_all_objectives_complete"))
 		ok = (not before) and after and not track.is_empty()
 		gs.call("set_mission_objectives", [], 0)
 		gs.set("quest_item_acquired", false)
-	h.require(ok, "T3-17", "Locked vault minigame track -> objective -> are_all_objectives_complete escape (track=%s)" % str(not track.is_empty()))
+	h.require(
+		ok,
+		"T3-17",
+		"Locked vault minigame track -> objective -> are_all_objectives_complete escape (track=%s)" % str(not track.is_empty()),
+	)
 
 
 func _t3_18_ping_radial_compass_poi() -> void:
@@ -479,8 +570,18 @@ func _t3_18_ping_radial_compass_poi() -> void:
 	arena.add_child(hud)
 	await h.step_process(2)
 	h.game_state().set("state", "playing")
-	hud.call("_add_ping", (p as Node3D).global_position + Vector3(0.0, 5.0, -10.0), "UP", Color(0.45, 0.95, 0.92))
-	hud.call("_add_ping", (p as Node3D).global_position + Vector3(0.0, -5.0, -10.0), "DOWN", Color(0.45, 0.95, 0.92))
+	hud.call(
+		"_add_ping",
+		(p as Node3D).global_position + Vector3(0.0, 5.0, -10.0),
+		"UP",
+		Color(0.45, 0.95, 0.92),
+	)
+	hud.call(
+		"_add_ping",
+		(p as Node3D).global_position + Vector3(0.0, -5.0, -10.0),
+		"DOWN",
+		Color(0.45, 0.95, 0.92),
+	)
 	await h.step_process(3)
 	var arrows: Array = hud.get("_compass_verticality_pool") as Array
 	var visible_arrows: int = 0
@@ -518,7 +619,11 @@ func _t3_19_yellow_highlight_locked_safe_prompt() -> void:
 	var lc: Node = h.new_script_node("res://src/interact/loot_container.gd")
 	var has_lock: bool = h.has_prop(lc, "locked")
 	if lc != null: lc.queue_free()
-	h.require(yellow_ok and has_lock, "T3-19", "Yellow prop highlight + locked safe prompt (%s)" % str(yellow_ok and has_lock))
+	h.require(
+		yellow_ok and has_lock,
+		"T3-19",
+		"Yellow prop highlight + locked safe prompt (%s)" % str(yellow_ok and has_lock),
+	)
 
 
 func _t3_20_disguise_1p_anim_vignette_sprint() -> void:
@@ -541,7 +646,9 @@ func _t3_20_disguise_1p_anim_vignette_sprint() -> void:
 	# sampling the stationary idle state.
 	for _j: int in range(300):
 		await h.step_physics(1)
-		if p is CharacterBody3D and (p as CharacterBody3D).is_on_floor() and float(p.get("_fp_action_ttl")) <= 0.0:
+		if (p is CharacterBody3D
+				and (p as CharacterBody3D).is_on_floor()
+				and float(p.get("_fp_action_ttl")) <= 0.0):
 			break
 	await h.step_process(2)
 	var clip: String = str(p.get("_fp_current_clip")).to_lower()
@@ -580,7 +687,11 @@ func _t3_21_health_blocks_fall_victory_xp() -> void:
 	var ss: Node = h.save_system()
 	var xp10: int = int(ss.call("xp_threshold_for_level", 10))
 	await h.free_node(arena)
-	h.require(blocks == [30, 30, 20, 20] and fall_dmg > 0.0 and xp10 == 2500, "T3-21", "Chameleon [30,30,20,20] blocks, 8m fall dmg=%.1f, CT_XPToLevel L10=%d" % [fall_dmg, xp10])
+	h.require(
+		blocks == [30, 30, 20, 20] and fall_dmg > 0.0 and xp10 == 2500,
+		"T3-21",
+		"Chameleon [30,30,20,20] blocks, 8m fall dmg=%.1f, CT_XPToLevel L10=%d" % [fall_dmg, xp10],
+	)
 
 
 func _t3_22_old_manor_puddle_ssr_sky() -> void:
@@ -595,7 +706,14 @@ func _t3_22_old_manor_puddle_ssr_sky() -> void:
 	var mc_txt: String = h.read_text("res://src/missions/mission_controller.gd")
 	var ssr_wired: bool = wp_txt.find("ssr_enabled") >= 0 or mc_txt.find("ssr_enabled") >= 0
 	var puddle_rough_ok: bool = ls_txt.find("0.04") >= 0 or ls_txt.find("0.05") >= 0
-	h.require(dual_cnt >= 7 and ssr_wired and puddle_rough_ok, "T3-22", "OldManor dual-weightmap (%d) + wet puddle ~0.04 + SSR (%s)" % [dual_cnt, str(ssr_wired and puddle_rough_ok)])
+	h.require(
+		dual_cnt >= 7 and ssr_wired and puddle_rough_ok,
+		"T3-22",
+		"OldManor dual-weightmap (%d) + wet puddle ~0.04 + SSR (%s)" % [
+			dual_cnt,
+			str(ssr_wired and puddle_rough_ok),
+		],
+	)
 
 
 func _t3_23_wall_climb_height_curve_detection() -> void:
@@ -603,14 +721,22 @@ func _t3_23_wall_climb_height_curve_detection() -> void:
 	var tc_txt: String = h.read_text("res://src/player/thief_character.gd").to_lower()
 	var h_mult: float = float(gai_scr.call("height_difference_strength_multiplier", 3.2))
 	var has_climb: bool = tc_txt.find("wall_climb") >= 0 or tc_txt.find("wallclimb") >= 0
-	h.require(has_climb and absf(h_mult - 0.0) < 0.001, "T3-23", "Wall-climb +3.2m zeros Neutral height-difference detection multiplier (%.2f)" % h_mult)
+	h.require(
+		has_climb and absf(h_mult - 0.0) < 0.001,
+		"T3-23",
+		"Wall-climb +3.2m zeros Neutral height-difference detection multiplier (%.2f)" % h_mult,
+	)
 
 
 func _t3_24_full_preservation_gate() -> void:
 	var rt_ok: bool = h.read_text("res://tests/run_tests.gd").find("# 38.") >= 0
 	var audit_ok: bool = h.repo_file_exists("tools/manifest_audit.py")
 	var e2e_ok: bool = ResourceLoader.exists("res://tests/e2e/run_e2e_tests.gd")
-	h.require(rt_ok and audit_ok and e2e_ok, "T3-24", "run_tests.gd 38 suites + manifest_audit.py + standalone E2E suite preserved")
+	h.require(
+		rt_ok and audit_ok and e2e_ok,
+		"T3-24",
+		"run_tests.gd 38 suites + manifest_audit.py + standalone E2E suite preserved",
+	)
 
 
 ## T3-25: guard eye ray must exclude the player's own body. The endpoint sits
@@ -640,6 +766,18 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 	# Keep the idle guard aimed at the player for the whole positive phase.
 	g.set("patrol_points", [(p as Node3D).global_position])
 	g.look_at((p as Node3D).global_position, Vector3.UP)
+	# Depth-1 final-fix #2 (T3-25): drop stale "player"-group bodies left
+	# alive by earlier legs in the shared headless world (T3-08 FP
+	# viewmodel / T3-09 menu own-world SubViewport fixtures). A stale
+	# body at the shared arena origin is a REAL layer-2 occluder for
+	# this guard's ray (not the target RID), so the positive phase read
+	# det=0.0 -- a fixture leak, not a sight-code defect (the guard's
+	# own diagnostic ray hit a CharacterBody3D in group "player" at the
+	# identical position). Production has exactly one player.
+	for _stale: Node in h.tree.get_nodes_in_group("player"):
+		if _stale != p and is_instance_valid(_stale):
+			_stale.remove_from_group("player")
+			_stale.queue_free()
 	await h.step_physics(2)
 	await h.step_physics(240)
 	var det_pos: float = float(g.get("detection"))
@@ -657,14 +795,50 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 	var eff_d: float = float(g.call("effective_vision_range", sensed_d))
 	var light_d: float = float(g.call("_player_light_value", p))
 	var mult_d: float = LightProbeScript.light_intensity_range_multiplier(light_d)
-	var admits_d: bool = SightModel.frustum_admits(row_d, to_t, fwd_d, -1.0, bool(g.get("sight_frustum_enabled")))
+	var admits_d: bool = SightModel.frustum_admits(
+		row_d,
+		to_t,
+		fwd_d,
+		-1.0,
+		bool(g.get("sight_frustum_enabled")),
+	)
+	# Depth-1 final-fix #2: get_rid() needs CollisionObject3D casting --
+	# g/p are Node-typed here, so the uncast calls errored to null and
+	# the old diagnostic "exclude" list was [null, null] (ray hit the
+	# player itself). Cast so this query truly mirrors the guard's.
 	var ray_q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		g.global_position + Vector3.UP * 1.5, (p as Node3D).global_position + Vector3.UP * 1.0,
-		1 | 2 | 4, [g.get_rid(), p.get_rid()])
+		1 | 2 | 4, [(g as CharacterBody3D).get_rid(), (p as CharacterBody3D).get_rid()])
 	var ray_hit: Dictionary = g.get_world_3d().direct_space_state.intersect_ray(ray_q)
+	# Depth-1 final-fix #2 diagnostic (T3-25): name the blocking collider
+	# (position/group) so a det=0.0 read identifies the occluder instead
+	# of only the symptom. The ray above mirrors _can_see_player's own
+	# query (same mask, same RID exclusions), so a hit here is the hit
+	# the guard itself takes.
+	var ray_dbg: String = "empty"
+	if not ray_hit.is_empty():
+		var rc: Node = ray_hit.get("collider") as Node
+		if rc is Node3D:
+			ray_dbg = "%s@%s groups=%s" % [rc.name, str((rc as Node3D).global_position), str(rc.get_groups())]
+		else:
+			ray_dbg = str(rc)
+	var _plrs: Array[Node] = h.tree.get_nodes_in_group("player")
+	var _plr_dbg: String = "players=%d" % _plrs.size()
+	for _pn: Node in _plrs:
+		if _pn is Node3D:
+			var _par: Node = _pn.get_parent()
+			var _anc: String = ""
+			var _cur: Node = _par
+			for _i: int in range(6):
+				if _cur == null:
+					break
+				_anc += "/" + str(_cur.name)
+				_cur = _cur.get_parent()
+			_plr_dbg += " %s@%s parent=%s path=%s" % [_pn.name, str((_pn as Node3D).global_position), str(_par.name) if _par != null else "null", _anc]
+	print("[T3-25] %s smoke_blocks=%s level_ctrl=%s" % [_plr_dbg, str(g.call("_smoke_blocks", g.global_position + Vector3.UP * 1.5, (p as Node3D).global_position + Vector3.UP * 1.0)), str(g.get("level_ctrl"))])
 	print("T3_25_GATES dist=%.2f range=%.2f(%.2f*%.3f light=%.3f) frustum=%s fwd_dot=%.3f ray=%s can_see=%s disguise=%s astral=%s det=%.1f state=%d" % [
 		to_t.length(), eff_d * mult_d, eff_d, mult_d, light_d, str(admits_d),
-		fwd_d.dot(to_t.normalized()), "empty" if ray_hit.is_empty() else str(ray_hit.get("collider")),
+		fwd_d.dot(to_t.normalized()), ray_dbg,
 		str(g.call("_can_see_player", p)), str(p.get("disguise_active")), str(p.get("astral_active")),
 		det_pos, state_pos,
 	])
@@ -674,7 +848,12 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 	var acquired: bool = det_pos >= 15.0 and state_pos != 0
 
 	# Negative occlusion control 1: a real wall between them must hold 0.
-	var wall: StaticBody3D = h.add_wall_box(arena, Vector3(0.0, 1.5, -6.0), Vector3(8.0, 4.0, 0.5), "T3SightOccluder")
+	var wall: StaticBody3D = h.add_wall_box(
+		arena,
+		Vector3(0.0, 1.5, -6.0),
+		Vector3(8.0, 4.0, 0.5),
+		"T3SightOccluder",
+	)
 	g.set("detection", 0.0)
 	g.set("state", 0)
 	g.set("state_timer", 0.0)
@@ -712,7 +891,7 @@ func _t3_25_guard_sight_self_exclusion() -> void:
 		acquired and occluded and body_blocked,
 		"T3-25",
 		"guard sight excludes player RID (det=%.1f state=%d), wall blocks (det=%.1f state=%d), body blocks (det=%.1f state=%d)" % [
-			det_pos, state_pos, det_occ, state_occ, det_body, state_body
+			det_pos, state_pos, det_occ, state_occ, det_body, state_body,
 		]
 	)
 	await h.free_node(body_block)

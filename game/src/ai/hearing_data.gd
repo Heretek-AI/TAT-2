@@ -46,22 +46,17 @@ extends RefCounted
 const HEARING_PATH := "res://data/generated/gameplay/hearing.json"
 const PERCEPTION_PATH := "res://data/generated/gameplay/perception.json"
 const GUARD_AI_PATH := "res://data/generated/gameplay/guard_ai.json"
-
 ## AIC_GuardBase TATAISenseConfig_Hearing.HearingRange 2500 cm. Used as the
 ## sense ceiling (the authored stim MaxRange is capped by it) and as the legacy
 ## fallback radius when a tag has no authored stim.
 const DEFAULT_SENSE_RANGE_M := 25.0
-
 const FACTION_HOSTILES := "hostiles"
 const FACTION_NEUTRALS := "neutrals"
 const FACTION_FRIENDLIES := "friendlies"
-
 const BEHAVIOUR_SHORT := "short"
 const BEHAVIOUR_LONG := "long"
-
 const SENSE_HEARING := "hearing"
 const SENSE_VISION_GUARD := "vision_guard"
-
 ## Port emitter tag -> authored stim tag. Only entries the shipped rows support
 ## semantically are listed; the authored range replaces the emitter's hand
 ## tuned metre value for these tags.
@@ -94,16 +89,18 @@ const PORT_TAG_TO_STIM: Dictionary = {
 	# Car_Alarm: MaxRange 5000 cm (50 m), Heavy, Long investigation.
 	"car_alarm": "AI.Stim.Hearing.CarAlarm",
 }
-
 ## One port tag, two authored rows. Crouch has no authored row of its own, so it
 ## uses Walking (the quietest authored footstep) rather than silencing it here:
 ## the surface loudness multiplier still zeroes it on carpet/grass/dirt.
+## PORT_DECISION (06-42 leg): crouch -> Walking is a port decision — DT authors
+## no crouch row among the 54 (Footstep.Walking 400 cm / Footstep.Running
+## 2000 cm are the only footstep rows); gait comes from emitter flags only
+## (noise_bus resolve_gait, 06-16), never from loudness bands.
 const FOOTSTEP_STIM_BY_GAIT: Dictionary = {
 	"crouch": "AI.Stim.Hearing.Footstep.Walking",
 	"walk": "AI.Stim.Hearing.Footstep.Walking",
 	"run": "AI.Stim.Hearing.Footstep.Running",
 }
-
 ## Deliberately legacy (emitter loudness capped by the sense range). Each is a
 ## port-only event with no semantically honest authored row, or one whose
 ## authored range would change tuned behaviour far beyond the data's intent:
@@ -125,7 +122,6 @@ const LEGACY_TAGS: Array[String] = [
 	"clue",
 	"generic",
 ]
-
 ## GameData.get_surface_loudness aliases the seven AudioManager surface tokens
 ## to authored physical rows; mirrored here so this layer and GameData agree.
 const SURFACE_TOKEN_ALIASES: Dictionary = {
@@ -134,6 +130,10 @@ const SURFACE_TOKEN_ALIASES: Dictionary = {
 	"wet": "puddle",
 	"earth": "dirt",
 }
+## Authored Drowsy/Asleep vision range modifier (0.1). The port maps
+## Alertness.KNOCKED_OUT to the escalation Drowsy row, so this is the one place
+## that modifier applies.
+const DROWSY_VISION_TAG := "AI.Status.Escalation.Drowsy.Asleep"
 
 static var _hearing: Dictionary = {}
 static var _perception: Dictionary = {}
@@ -170,12 +170,14 @@ static func reload_cache() -> void:
 static func ensure_loaded() -> void:
 	if _loaded:
 		return
-	_loaded = true
+	# F06-37: latch only AFTER the hearing table actually loaded. Latching
+	# first made a transiently missing/corrupt table unrecoverable for the
+	# process: every later call short-circuited with empty stimuli.
 	var hearing_v: Variant = _read_json(HEARING_PATH)
 	if hearing_v is Dictionary:
 		_hearing = hearing_v as Dictionary
 	else:
-		push_warning("[hearing_data] hearing.json missing/corrupt at " + HEARING_PATH + "; authored hearing is unavailable (legacy loudness fallback)")
+		push_warning("[hearing_data] hearing.json missing/corrupt at " + HEARING_PATH + "; authored hearing is unavailable (legacy loudness fallback; will retry)")
 	var perception_v: Variant = _read_json(PERCEPTION_PATH)
 	if perception_v is Dictionary:
 		_perception = perception_v as Dictionary
@@ -184,10 +186,18 @@ static func ensure_loaded() -> void:
 	var guard_v: Variant = _read_json(GUARD_AI_PATH)
 	if guard_v is Dictionary:
 		_guard_ai = guard_v as Dictionary
+	else:
+		push_warning("[hearing_data] guard_ai.json missing/corrupt at " + GUARD_AI_PATH + "; escalation rows unavailable")
 	_build_stimuli()
+	_loaded = hearing_v is Dictionary
 
 
-static func _metres(metric: Dictionary, metric_key: String, row: Dictionary, cm_key: String) -> float:
+static func _metres(
+	metric: Dictionary,
+	metric_key: String,
+	row: Dictionary,
+	cm_key: String,
+) -> float:
 	if metric.get(metric_key) != null:
 		return float(metric[metric_key])
 	return float(row.get(cm_key, 0.0)) / 100.0
@@ -211,8 +221,14 @@ static func _build_stimuli() -> void:
 		var metric_v: Variant = row.get("metric", {})
 		var metric: Dictionary = metric_v as Dictionary if metric_v is Dictionary else {}
 		var max_m: float = maxf(0.0, _metres(metric, "max_range_m", row, "max_range_cm"))
-		var inner_m: float = maxf(0.0, _metres(metric, "inner_investigation_range_m", row, "inner_investigation_range_cm"))
-		var outer_m: float = maxf(0.0, _metres(metric, "outer_investigation_range_m", row, "outer_investigation_range_cm"))
+		var inner_m: float = maxf(
+			0.0,
+			_metres(metric, "inner_investigation_range_m", row, "inner_investigation_range_cm"),
+		)
+		var outer_m: float = maxf(
+			0.0,
+			_metres(metric, "outer_investigation_range_m", row, "outer_investigation_range_cm"),
+		)
 		var raw_inner: float = inner_m
 		var raw_outer: float = outer_m
 		if inner_m > max_m:
@@ -332,7 +348,9 @@ static func resolve_port_tag(tag: String) -> String:
 	var key: String = tag.strip_edges()
 	if key == "":
 		return ""
-	if _stimuli.has(key) or _stimuli_lower.has(key.to_lower()) or _stimuli.has("AI.Stim.Hearing." + key):
+	if (_stimuli.has(key)
+			or _stimuli_lower.has(key.to_lower())
+			or _stimuli.has("AI.Stim.Hearing." + key)):
 		return str(stim(key).get("tag", ""))
 	if PORT_TAG_TO_STIM.has(key.to_lower()):
 		return str(PORT_TAG_TO_STIM[key.to_lower()])
@@ -393,9 +411,15 @@ static func heard_by(stim_or_tag: Variant, faction: String) -> bool:
 	return (flags_v as Dictionary).get(faction, false) == true
 
 
-## Stimulus query bitmask gate. The authored bit meanings are not recovered, so
-## the listener supplies its accepted mask (guards accept 127 = all). A stim is
-## accepted when it shares at least one bit with the listener mask.
+## Stimulus query bitmask gate. Bit meanings RECOVERED (06-62 closure, leaf enum
+## recovery): `OSEAI_enums.hpp EStimDatabaseQueryBitmaskValues` {CheckLocation=1,
+## CheckInstigator=2, CheckStimType=4, CheckSeverity=8, CheckTag=16,
+## CheckStrength=32, CheckGlobalID=64, CheckEverythingButGlobalID=63,
+## CheckEverything=127}. The listener supplies its accepted mask (guards accept
+## 127 = CheckEverything); a stim is accepted when it shares at least one bit.
+## TERMINAL leg (06-62): the native per-bit predicate construction and the
+## authored listener-side masks are not in the dumps — the shared-bit predicate
+## below is the port's approximation, not a recovered native query.
 static func accepts_query(stim_or_row: Variant, listener_mask: int) -> bool:
 	var row: Dictionary = stim_or_row as Dictionary if stim_or_row is Dictionary else stim(str(stim_or_row))
 	if row.is_empty():
@@ -411,7 +435,11 @@ static func accepts_query(stim_or_row: Variant, listener_mask: int) -> bool:
 ## band. This is an inference from the property names: the shipped state tree
 ## moves to the stim location and then runs EQS for nearby locations, it does not
 ## expose the runtime pick.
-static func investigation_point(stim_or_row: Variant, origin: Vector3, listener: Vector3) -> Vector3:
+static func investigation_point(
+	stim_or_row: Variant,
+	origin: Vector3,
+	listener: Vector3,
+) -> Vector3:
 	var row: Dictionary = stim_or_row as Dictionary if stim_or_row is Dictionary else stim(str(stim_or_row))
 	var inner_m: float = float(row.get("inner_range_m", 0.0))
 	var outer_m: float = float(row.get("outer_range_m", inner_m))
@@ -460,12 +488,6 @@ static func perception_range_multiplier(sense: String, active_tags: Array) -> fl
 		if active_tags.has(str(row.get("tag", ""))):
 			mult *= float(row.get("range_multiplier", 1.0))
 	return maxf(0.0, mult)
-
-
-## Authored Drowsy/Asleep vision range modifier (0.1). The port maps
-## Alertness.KNOCKED_OUT to the escalation Drowsy row, so this is the one place
-## that modifier applies.
-const DROWSY_VISION_TAG := "AI.Status.Escalation.Drowsy.Asleep"
 
 
 static func drowsy_vision_multiplier() -> float:

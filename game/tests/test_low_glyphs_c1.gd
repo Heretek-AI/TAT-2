@@ -33,7 +33,7 @@ func _run() -> void:
 	_check(pad_prefix == "[X] ", "InputGlyphs Pad interact bracket is [X] (got '%s')" % pad_prefix)
 
 	# 1. lockable_door.gd
-	var lockable_script: GDScript = load("res://src/interact/lockable_door.gd") as GDScript
+	var lockable_script: GDScript = load("res://src/interact/swinging_door.gd") as GDScript
 	var lockable: Node = lockable_script.new()
 	InputGlyphs.set_device(InputGlyphs.DEVICE_KB)
 	var ld_kbm: String = str(lockable.call("get_interact_prompt"))
@@ -195,6 +195,10 @@ func _run() -> void:
 	pickup.free()
 
 	# 8. power_source.gd
+	# 06-133/06-63 (Depth-1 closure): the prompt reflects switched-vs-powered:
+	# initial state is OFF (06-63 base no starts_on) so the prompt reads
+	# "POWER ON" (the action offered); broken reads "BROKEN (ON/OFF)" by
+	# switched_on. The old pins expected the bare OFF/BROKEN forms.
 	var power_script: GDScript = load("res://src/devices/power_source.gd") as GDScript
 	var power: Node = power_script.new()
 	InputGlyphs.set_device(InputGlyphs.DEVICE_KB)
@@ -206,14 +210,14 @@ func _run() -> void:
 	var ps_brk_kbm: String = str(power.call("get_interact_prompt"))
 	InputGlyphs.set_device(InputGlyphs.DEVICE_PAD)
 	var ps_brk_pad: String = str(power.call("get_interact_prompt"))
-	_check(ps_on_kbm == "[F] POWER OFF", "power_source KBM uses InputGlyphs (got '%s')" % ps_on_kbm)
-	_check(ps_on_pad == "[X] POWER OFF", "power_source Pad uses InputGlyphs (got '%s')" % ps_on_pad)
+	_check(ps_on_kbm == "[F] POWER ON", "power_source KBM uses InputGlyphs (got '%s')" % ps_on_kbm)
+	_check(ps_on_pad == "[X] POWER ON", "power_source Pad uses InputGlyphs (got '%s')" % ps_on_pad)
 	_check(
-		ps_brk_kbm == "[F] POWER SUPPLY BROKEN",
+		ps_brk_kbm == "[F] POWER SUPPLY BROKEN (OFF)",
 		"power_source broken KBM uses InputGlyphs (got '%s')" % ps_brk_kbm,
 	)
 	_check(
-		ps_brk_pad == "[X] POWER SUPPLY BROKEN",
+		ps_brk_pad == "[X] POWER SUPPLY BROKEN (OFF)",
 		"power_source broken Pad uses InputGlyphs (got '%s')" % ps_brk_pad,
 	)
 	power.free()

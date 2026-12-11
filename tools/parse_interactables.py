@@ -177,12 +177,12 @@ def parse_ga_lockpick() -> dict:
         "jam_damage_curve_table": str(table.get("ObjectName", ""))
         .replace("CurveTable'", "")
         .rstrip("'"),
-        "jam_damage_row": str((curve.get("RowName") or "")),
+        "jam_damage_row": str(curve.get("RowName") or ""),
         "jam_damage_type": str(
             ((props.get("JamDamage") or {}).get("DamageType") or {}).get("TagName", "")
         ),
         "required_section_tag": str(
-            ((props.get("RequiredSectionTag") or {}).get("TagName", ""))
+            (props.get("RequiredSectionTag") or {}).get("TagName", "")
         ),
     }
 
@@ -240,15 +240,52 @@ def parse_variations() -> dict:
     return by_diff
 
 
+def _vec3_cm(props: dict) -> list | None:
+    """[x, y, z] floats from a UE Vector block, or None when absent/malformed."""
+    if not isinstance(props, dict):
+        return None
+    out = []
+    for axis in ("X", "Y", "Z"):
+        v = props.get(axis)
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            return None
+        out.append(float(v))
+    return out
+
+
 def parse_escape() -> dict:
     doc = load_json(
         EX / "Gameplay" / "Interactables" / "EscapePoints" / "BP_EscapePoint.json"
     )
     props = find_default_object(doc, "BP_EscapePoint_C", "Default__")
+    # 07-45/07-48 (Depth-1 closure): the authored SummonBox lives on the
+    # SummonBox_GEN_VARIABLE BoxComponent subobject (BP_EscapePoint.json:
+    # 654-736: BoxExtent (350,350,150) cm half-extents, RelativeLocation
+    # (0,350,150) cm, OverlapOnlyPawn), NOT on the CDO props. The consumer
+    # (escape_gate.gd apply_escape_config) already reads
+    # summon_box_extent_cm / summon_box_offset_cm arrays; emit them so the
+    # trigger is producer-owned, not a consumer-side hardcoded const.
+    summon_extent = None
+    summon_offset = None
+    items = doc if isinstance(doc, list) else [doc]
+    for el in items:
+        if not isinstance(el, dict):
+            continue
+        if el.get("Type") == "BoxComponent" and str(el.get("Name", "")) == (
+            "SummonBox_GEN_VARIABLE"
+        ):
+            comp_props = el.get("Properties") or {}
+            summon_extent = _vec3_cm(comp_props.get("BoxExtent"))
+            summon_offset = _vec3_cm(comp_props.get("RelativeLocation"))
+            break
     return {
         "escape_open_duration_s": props.get("_escapeOpenDuration"),
         "can_be_used_multiple_times": props.get("_canBeUsedMultipleTimes"),
         "door_travel_distance": props.get("DoorTravelDistance"),
+        # 07-45 producer keys, [x, y, z] UE cm (None when the subobject is
+        # absent; _run fails closed on None).
+        "summon_box_extent_cm": summon_extent,
+        "summon_box_offset_cm": summon_offset,
     }
 
 
@@ -314,6 +351,43 @@ def _run(OUT: Path) -> int:
     escape = parse_escape()
     door = parse_door()
 
+    # Wave-3 integration (fail-closed): empty tiers / missing authored
+    # fields must fail loud instead of emitting silent empty defaults
+    # (unwrap_rows/find_default_object return {} on miss — that shape is
+    # exactly how a corrupt or renamed dump would silently gut the loot
+    # economy). open/close_duration_s stay null: the dump authors none
+    # (documented at parse_door), so they are not gating fields.
+    fail_open: list[str] = []
+    for tier_name, tier_entries in (
+        ("minor", minor),
+        ("major", major),
+        ("quest", quest),
+    ):
+        if not tier_entries:
+            fail_open.append(f"loot tier '{tier_name}' parsed empty")
+    if not jam_damage:
+        fail_open.append("lockpick jam_damage parsed empty")
+    for field in (
+        "escape_open_duration_s",
+        "can_be_used_multiple_times",
+        "door_travel_distance",
+        # 07-45: authored SummonBox extent/offset (fail closed on a renamed
+        # or missing subobject; never emit a silent null trigger).
+        "summon_box_extent_cm",
+        "summon_box_offset_cm",
+    ):
+        if escape.get(field) is None:
+            fail_open.append(
+                f"escape field '{field}' is null (BP_EscapePoint CDO miss)"
+            )
+    for field in ("max_lock_level", "shake_timeline_s"):
+        if door.get(field) is None:
+            fail_open.append(f"door field '{field}' is null (BP_SwingingDoor CDO miss)")
+    if fail_open:
+        for problem in fail_open:
+            print(f"FAIL: {problem}")
+        return 1
+
     data = {
         "sources": {
             "loot_minor": SRC_MINOR,
@@ -375,6 +449,10 @@ def _run(OUT: Path) -> int:
             "open_duration_s": escape["escape_open_duration_s"],
             "can_be_used_multiple_times": escape["can_be_used_multiple_times"],
             "door_travel_distance": escape["door_travel_distance"],
+            # 07-45: consumer escape_gate.gd reads these verbatim (UE cm,
+            # [x, y, z]); absent -> consumer consts (350,350,150)/(0,350,150).
+            "summon_box_extent_cm": escape["summon_box_extent_cm"],
+            "summon_box_offset_cm": escape["summon_box_offset_cm"],
         },
         "doors": {
             "source": SRC_DOOR,

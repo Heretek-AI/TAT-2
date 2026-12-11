@@ -21,14 +21,15 @@ const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
 const MATERIALS_PATH: String = "res://data/generated/materials.json"
 const SpriteMasks := preload("res://src/core/vfx/sprite_masks.gd")
 const SpriteTokens := preload("res://src/core/vfx/sprite_tokens.gd")
-
-## Base billboard size (metres) per authored complexity class. PORT_DECISION guessed size stand-in: no authored billboard size is serialized, so placements taking this path are sized by convention, never by authored data. Keyed by the catalogue's own classification, never by a substring of the name.
+## Base billboard size (metres) per authored complexity class. PORT_DECISION guessed size stand-in:
+## no authored billboard size is serialized, so placements taking this path are sized by convention,
+## never by authored data. Keyed by the catalogue's own classification, never by a substring of the
+## name.
 const BASE_SIZE_BY_CLASS: Dictionary = {
 	"sprite_only": 0.12,
 	"graph_heavy": 0.18,
 	"mesh_or_ribbon": 0.25,
 }
-
 ## R1 (#279): what the single-quad billboard fallback does with each authored
 ## renderer kind. `full` = honoured; anything else is the recorded fallback
 ## with its reason (the issue acceptance allows either, never silence).
@@ -41,26 +42,31 @@ const BASE_SIZE_BY_CLASS: Dictionary = {
 ##   * decal: no placed system carries one; projection would need the decal path.
 ##   * component: the child-actor component needs its parent sim context.
 const RENDERER_FALLBACK: Dictionary = {
-	"sprite": {"handling": "full", "reason": "instanced billboard with the authored sprite and tint"},
-	"mesh": {"handling": "authored_mesh", "reason": "the authored static mesh (first mesh renderer) is instanced through the level MultiMesh path with its authored renderer scale; PORT_DECISION: the surface keeps the system tint material because the authored VFX material graph is not reproducible, and a system whose authored mesh cannot be resolved is counted (niagara_mesh_missing) and stays a billboard"},
-	"ribbon": {"handling": "billboard", "reason": "Wave-3 slice: authored material+uv_distribution carried in info().ribbon_renderers and mask-acceptable ribbon texture binds; trail path itself still needs a trail sim (loader-owned)"},
-	"light": {"handling": "budgeted_light", "reason": "honoured as ONE OmniLight3D per system from the remaining level-light budget (never budget-exempt; energy/range are PORT_DECISION stand-ins because color_add is an HDR unit with no Godot equivalent)"},
-	"decal": {"handling": "billboard", "reason": "projection needs the decal path; no placed system carries one"},
-	"component": {"handling": "billboard", "reason": "child-actor component needs its parent sim context"},
+	"sprite": {
+		"handling": "full",
+		"reason": "instanced billboard with the authored sprite and tint",
+	},
+	"mesh": {
+		"handling": "authored_mesh",
+		"reason": "the authored static mesh (first mesh renderer) is instanced through the level MultiMesh path with its authored renderer scale; PORT_DECISION: the surface keeps the system tint material because the authored VFX material graph is not reproducible, and a system whose authored mesh cannot be resolved is counted (niagara_mesh_missing) and stays a billboard",
+	},
+	"ribbon": {
+		"handling": "billboard",
+		"reason": "Wave-3 slice: authored material+uv_distribution carried in info().ribbon_renderers and mask-acceptable ribbon texture binds; trail path itself still needs a trail sim (loader-owned)",
+	},
+	"light": {
+		"handling": "budgeted_light",
+		"reason": "honoured as ONE OmniLight3D per system from the remaining level-light budget (never budget-exempt; energy/range are PORT_DECISION stand-ins because color_add is an HDR unit with no Godot equivalent)",
+	},
+	"decal": {
+		"handling": "billboard",
+		"reason": "projection needs the decal path; no placed system carries one",
+	},
+	"component": {
+		"handling": "billboard",
+		"reason": "child-actor component needs its parent sim context",
+	},
 }
-
-
-## Fallback record for one renderer kind, or {} when the kind is unknown
-## (fail closed: unknown kinds are reported, never silently billboarded).
-static func renderer_fallback(kind: String) -> Dictionary:
-	var rec: Variant = RENDERER_FALLBACK.get(str(kind).to_lower(), null)
-	return rec as Dictionary if rec is Dictionary else {}
-
-
-static func renderer_fallbacks() -> Dictionary:
-	return RENDERER_FALLBACK.duplicate()
-
-
 ## Last-resort tints for systems with no authored user colour and no material
 ## vector. Kept deliberately tiny and keyed by the catalogue folder family, but
 ## every use is counted by the loader and reported by the probe so the fallback
@@ -79,6 +85,17 @@ static var _by_key: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _materials_loaded: bool = false
 static var _stats: Dictionary = {}
+
+
+## Fallback record for one renderer kind, or {} when the kind is unknown
+## (fail closed: unknown kinds are reported, never silently billboarded).
+static func renderer_fallback(kind: String) -> Dictionary:
+	var rec: Variant = RENDERER_FALLBACK.get(str(kind).to_lower(), null)
+	return rec as Dictionary if rec is Dictionary else {}
+
+
+static func renderer_fallbacks() -> Dictionary:
+	return RENDERER_FALLBACK.duplicate()
 
 
 static func ensure_loaded() -> bool:
@@ -109,6 +126,8 @@ static func ensure_loaded() -> bool:
 		if key == "":
 			continue
 		var sprite_path: String = ""
+		var system_subuv: String = ""
+		var system_subuv_params: Dictionary = {}
 		var sprite_count: int = 0
 		var textured: int = 0
 		var materials: Array[String] = []
@@ -140,7 +159,11 @@ static func ensure_loaded() -> bool:
 						var scd: Dictionary = sc_v as Dictionary
 						# CR T24: authored Scale is in UE axes; the Godot mesh
 						# geometry swaps Y/Z on import, so swap here too.
-						mesh_scale = Vector3(float(scd.get("X", 1.0)), float(scd.get("Z", 1.0)), float(scd.get("Y", 1.0)))
+						mesh_scale = Vector3(
+							float(scd.get("X", 1.0)),
+							float(scd.get("Z", 1.0)),
+							float(scd.get("Y", 1.0)),
+						)
 				var overrides: Array = []
 				var ov_v: Variant = r.get("override_materials", null)
 				if ov_v is Array:
@@ -199,6 +222,21 @@ static func ensure_loaded() -> bool:
 			if sprite_path == "" and token_path != "" and token_reason != "subuv_atlas" \
 					and SpriteMasks.acceptable(token_path):
 				sprite_path = token_path
+			# Sprint Wave-3 W5: bindable luminance SubUV density atlases
+			# (candle flames) travel with grid + playback; the loader slices
+			# them in level_niagara (use_subuv). Refused subuv_atlas pages
+			# still bind nothing.
+			if sprite_path == "" and token_reason == "subuv_density":
+				sprite_path = token_path
+				system_subuv = str(token.get("subuv", ""))
+				system_subuv_params = {
+					"luminance_mask": bool(token.get("luminance_mask", false)),
+					"play_speed": float(token.get("play_speed", 3.0)),
+					"time_offset": float(token.get("time_offset", 0.0)),
+					"emissive_strength": float(token.get("emissive_strength", 0.5)),
+					"content_min": token.get("content_min", Vector2.ZERO),
+					"content_max": token.get("content_max", Vector2.ONE),
+				}
 		if sprite_path == "":
 			# Wave-3 slice: mesh-only / ribbon-only systems resolve their
 			# authored material texture through the same mask gate
@@ -211,15 +249,22 @@ static func ensure_loaded() -> bool:
 				for ov_s2: Variant in ((mr_v as Dictionary).get("override_materials", []) as Array):
 					var tok2: Dictionary = SpriteTokens.resolve_sprite_texture(str(ov_s2), "")
 					var tp2: String = str(tok2.get("path", ""))
-					if tp2 != "" and str(tok2.get("reason", "")) != "subuv_atlas" and SpriteMasks.acceptable(tp2):
+					if (tp2 != ""
+							and str(tok2.get("reason", "")) != "subuv_atlas"
+							and SpriteMasks.acceptable(tp2)):
 						sprite_path = tp2
 						break
 			for rr_v: Variant in ribbon_renderers:
 				if sprite_path != "":
 					break
-				var tok3: Dictionary = SpriteTokens.resolve_sprite_texture(str((rr_v as Dictionary).get("material", "")), "")
+				var tok3: Dictionary = SpriteTokens.resolve_sprite_texture(
+					str((rr_v as Dictionary).get("material", "")),
+					"",
+				)
 				var tp3: String = str(tok3.get("path", ""))
-				if tp3 != "" and str(tok3.get("reason", "")) != "subuv_atlas" and SpriteMasks.acceptable(tp3):
+				if (tp3 != ""
+						and str(tok3.get("reason", "")) != "subuv_atlas"
+						and SpriteMasks.acceptable(tp3)):
 					sprite_path = tp3
 		if sprite_path != "":
 			sprites_usable += 1
@@ -238,6 +283,8 @@ static func ensure_loaded() -> bool:
 			"name": str(s.get("name", "")),
 			"class": str(s.get("complexity", "")),
 			"sprite_path": sprite_path,
+			"subuv": system_subuv,
+			"subuv_params": system_subuv_params,
 			"sprite_count": sprite_count,
 			"sprites_textured": textured,
 			"base_size": float(BASE_SIZE_BY_CLASS.get(str(s.get("complexity", "")), 0.12)),
@@ -353,5 +400,10 @@ static func _pick_material_colour(m: Dictionary) -> Color:
 		var v: Variant = vectors.get(key, null)
 		if v is Array and (v as Array).size() >= 3:
 			var a: Array = v as Array
-			return Color(float(a[0]), float(a[1]), float(a[2]), float(a[3]) if a.size() > 3 else 1.0)
+			return Color(
+				float(a[0]),
+				float(a[1]),
+				float(a[2]),
+				float(a[3]) if a.size() > 3 else 1.0,
+			)
 	return Color(0.0, 0.0, 0.0, 0.0)

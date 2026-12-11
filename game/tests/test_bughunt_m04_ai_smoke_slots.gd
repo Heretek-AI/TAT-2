@@ -7,10 +7,12 @@ extends SceneTree
 ##   2. #362: stealing a guard-carried key (Guildhall/Vault, KF043/KF047)
 ##      adds the key but awards GBP 0 cash and no loot count, even when the
 ##      pocket dict carries a synthetic value.
-##   3. #363: get_tool_slots includes slot 5 ("dash") active when equipped,
-##      in sync with the tool_5 equip binding.
-##   4. #364: a smoke bomb throw emits the 7 m "smoke" noise exactly once
-##      (at detonation, not again at throw), and active smoke occludes
+##   3. #363: get_tool_slots has no slot 5 (05-44); dash is REFUSED beside
+##      two occupied secondaries and seats only into an EMPTY secondary
+##      (prefer B), active only in that seat.
+##   4. #364 (W2 corrected): authored smoke is SILENT (appendix 6b: zero
+##      noise calls); the invented 7 m detonation noise is deleted, and
+##      active smoke occludes
 ##      SecurityTurret.can_see and CivilianNPC._can_see.
 ##   5. #365: drop_carried_prop never lands past a wall between the player
 ##      and the carry anchor; _use_dash boosts horizontal XZ only (velocity.y
@@ -220,29 +222,57 @@ func _test_362_key_steal_zero() -> void:
 func _test_363_tool_slot5() -> void:
 	var arena := _make_arena()
 	var player := await _make_player(arena, Vector3(0.0, 0.1, 0.0))
+	# 05-44 (7577a557): authored seats DA_CharactersMetadata DefaultLoadout
+	# [Zipwire/Glamour, SmokeBomb] (Secondary-B ships EMPTY); Dash sits in
+	# neither DefaultLoadout nor AvailableLoadout (DT_GearMetadata:
+	# SecondaryTool, seat-competing). With BOTH secondaries filled (fixture
+	# A=smoke_bomb B=slithersap) dash equip is REFUSED -- equipped_tool and
+	# seats unchanged; the old overwrite behaviour is deleted.
+	player.set("_loadout_secondary_a", "smoke_bomb")
+	player.set("_loadout_secondary_b", "slithersap")
+	player.call("equip_tool", "zipwire")
 	player.call("equip_tool", "dash")
+	_check(str(player.get("equipped_tool")) == "zipwire"
+		and str(player.get("_loadout_secondary_a")) == "smoke_bomb"
+		and str(player.get("_loadout_secondary_b")) == "slithersap",
+		"#363 dash REFUSED beside two occupied secondaries, equipped+seats unchanged (05-44)",
+		"#363 refused-leg equipped=%s A=%s B=%s" % [
+			str(player.get("equipped_tool")),
+			str(player.get("_loadout_secondary_a")),
+			str(player.get("_loadout_secondary_b")),
+		])
+	# With the authored EMPTY Secondary-B restored, dash seats into B
+	# (prefer B) and equips; the smoke seat is preserved.
+	player.set("_loadout_secondary_b", "")
+	player.call("equip_tool", "dash")
+	# Wave-3 integration (05-44): slot 5 deleted — get_tool_slots() is
+	# 1P+2S+overlay (4 entries); dash active only in its Secondary seat slot.
 	var slots: Array = player.call("get_tool_slots") as Array
 	var has_dash_slot: bool = false
 	var dash_active: bool = false
+	var has_slot5: bool = false
 	for entry: Variant in slots:
 		var slot: Dictionary = entry as Dictionary
-		if int(slot.get("slot", 0)) == 5 and str(slot.get("id", "")) == "dash":
+		if int(slot.get("slot", 0)) == 5:
+			has_slot5 = true
+		if str(slot.get("id", "")) == "dash":
 			has_dash_slot = true
 			dash_active = slot.get("active", false) == true
-	_check(has_dash_slot and dash_active,
-		"#363 get_tool_slots includes active slot 5 (dash) when equipped",
+	_check(has_dash_slot and dash_active and not has_slot5,
+		"#363 dash active in secondary seat, no slot 5 (05-44)",
 		"#363 slots=%s" % str(slots))
 	player.call("equip_tool", "zipwire")
 	var slots2: Array = player.call("get_tool_slots") as Array
-	var slot5_inactive: bool = false
+	var dash_inactive_seat: bool = false
+	var slot5_absent2: bool = true
 	for entry: Variant in slots2:
 		var slot: Dictionary = entry as Dictionary
-		if (int(slot.get("slot", 0)) == 5
-				and str(slot.get("id", "")) == "dash"
-				and slot.get("active", true) == false):
-			slot5_inactive = true
-	_check(slot5_inactive,
-		"#363 slot 5 present but inactive when another tool is equipped",
+		if int(slot.get("slot", 0)) == 5:
+			slot5_absent2 = false
+		if str(slot.get("id", "")) == "dash" and slot.get("active", true) == false:
+			dash_inactive_seat = true
+	_check(dash_inactive_seat and slot5_absent2,
+		"#363 dash seat inactive when another tool equipped, no slot 5 (05-44)",
 		"#363 slots2=%s" % str(slots2))
 	arena.free()
 
@@ -271,9 +301,12 @@ func _test_364_smoke() -> void:
 		"#364 no smoke projectile under arena")
 	if projectile != null:
 		projectile.call("_detonate")
-	_check(_smoke_noise_count == 1,
-		"#364 exactly one 7 m smoke noise across throw+detonation",
-		"#364 smoke noises throw=%d total=%d (want total=1)" % [throw_count, _smoke_noise_count])
+	# Sprint Wave-3 W2 (audit 06/appendix 6b): authored smoke is SILENT
+	# (zero noise calls in the authored BPs). The invented 7 m detonation
+	# noise is deleted; pin silence across throw+detonation.
+	_check(_smoke_noise_count == 0,
+		"#364 authored smoke is silent (no detonation noise)",
+		"#364 smoke noises throw=%d total=%d (want total=0)" % [throw_count, _smoke_noise_count])
 	if listening:
 		noise_bus.disconnect("noise_record_emitted", _on_noise_record)
 	arena.free()

@@ -596,46 +596,60 @@ func _test_360_chaser_release_prune() -> void:
 	gc.free()
 	_host.remove_child(player_stub)
 	player_stub.free()
-	# Prune level (synthetic clock). Combat grace 5.0 s + 1.0 s slack.
+	# Prune level (synthetic clock). 06-06 (Depth-1 closure): a live-claim
+	# combat event never prunes; release first, then the empty event expires
+	# past the 5.0 s grace + 1.0 s slack.
 	reaction.call("reset")
 	reaction.call("claim_combat", "pk", 7, 0, true)
 	var before: int = int((reaction.call("stats") as Dictionary).get("combat_events", -1))
+	reaction.call("release_combat_at", 7, 0)
 	reaction.call("prune", 7000)
 	var after: int = int((reaction.call("stats") as Dictionary).get("combat_events", -1))
 	_check(before == 1 and after == 0 and int(reaction.call("combat_claim_count", "pk")) == 0,
-		"#360 prune(7000) expires combat event past 5 s grace + 1 s slack",
+		"#360 release+prune(7000) expires emptied combat event past 5 s grace + 1 s slack",
 		"#360 prune combat before=%d after=%d count=%d" % [
 			before,
 			after,
 			int(reaction.call("combat_claim_count", "pk")),
 		])
 	# Hearing: heavy grace 0.5 s + 1.0 s slack -> prune(2000) expires.
+	# 06-08 (Depth-1 closure): the downed-body prune exemption was invented;
+	# both events expire by claims (seen-set keeps the body closed, 06-07).
 	reaction.call("reset")
 	reaction.call("claim_hearing", 42, "vision.guard_downed", "heavy", 5, 0)
 	reaction.call("claim_hearing", 43, "AI.Stim.Hearing.Footstep", "heavy", 5, 0)
 	var ev_before: int = int((reaction.call("stats") as Dictionary).get("events", -1))
 	reaction.call("prune", 2000)
 	var ev_after: int = int((reaction.call("stats") as Dictionary).get("events", -1))
-	_check(ev_before == 2 and ev_after == 1 and int(reaction.call("claim_count", 42)) == 1 and int(reaction.call("claim_count", 43)) == 0,
-		"#360 prune expires hearing event but never vision.guard_downed (H-M15)",
-		"#360 hearing prune events=%d->%d downed=%d footstep=%d" % [
-			ev_before, ev_after, int(reaction.call("claim_count", 42)), int(reaction.call("claim_count", 43))])
-	# _physics_process prune wiring: stamp an already-expired claim with the
-	# real clock minus >6 s, tick one live guard frame, claim must vanish
-	# without any _hear call.
+	# PORT_DECISION (CR457#39 adjudication, C2-06-4): the downed event is
+	# RETAINED by prune (2->1: footstep expires, downed retained until
+	# release); release_body_event then frees it (1->0). No UE lifecycle
+	# dump found (owner decision, not authored expiry). Supersedes 06-08.
+	reaction.call("release_body_event", 42)
+	var ev_released: int = int((reaction.call("stats") as Dictionary).get("events", -1))
+	_check(ev_before == 2 and ev_after == 1 and int(reaction.call("claim_count", 42)) == 0 and int(reaction.call("claim_count", 43)) == 0 and ev_released == 0,
+		"#360 prune expires footstep, retains downed until release (CR457#39)",
+		"#360 hearing prune events=%d->%d released=%d downed=%d footstep=%d" % [
+			ev_before, ev_after, ev_released, int(reaction.call("claim_count", 42)), int(reaction.call("claim_count", 43))])
+	# _physics_process prune wiring: release the claim with an old stamp,
+	# tick one live guard frame, the empty event must vanish without any
+	# _hear call (06-06: live-claim events never prune, so release first).
+	# release clears the claim itself, so pre-tick evidence is the EVENT
+	# (combat_events==1), post-tick it is gone.
 	reaction.call("reset")
 	var now_ms: int = Time.get_ticks_msec()
 	reaction.call("claim_combat", "expiredk", 9, now_ms - 7000, true)
-	_check(int(reaction.call("combat_claim_count", "expiredk")) == 1,
-		"#360 expired-stamp fixture holds one claim before tick",
-		"#360 fixture count=%d" % int(reaction.call("combat_claim_count", "expiredk")))
+	reaction.call("release_combat_at", 9, now_ms - 7000)
+	_check(int((reaction.call("stats") as Dictionary).get("combat_events", -1)) == 1,
+		"#360 released-stamp fixture holds one (emptied) event before tick",
+		"#360 fixture events=%d" % int((reaction.call("stats") as Dictionary).get("combat_events", -1)))
 	var ticker: CharacterBody3D = _make_combat_guard()
 	ticker.set_physics_process(true)
 	ticker.set("_role_prune_timer", 0.0)
 	ticker.call("_physics_process", 0.016)
 	ticker.set_physics_process(false)
 	_check(int(reaction.call("combat_claim_count", "expiredk")) == 0,
-		"#360 guard _physics_process prunes expired claim (no _hear call)",
+		"#360 guard _physics_process prunes released+expired claim (no _hear call)",
 		"#360 after tick count=%d" % int(reaction.call("combat_claim_count", "expiredk")))
 	ticker.free()
 	reaction.call("reset")

@@ -1,8 +1,10 @@
 extends RefCounted
+
 ## Real weather data extracted from Thick As Thieves.
 ##
 const AutoExposure := preload("res://src/core/auto_exposure.gd")
 const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
+
 ##
 ## Loads the normalized presets written by `tools/parse_weather.py` from
 ## `res://data/generated/weather/` and applies them to a Godot Environment +
@@ -11,25 +13,29 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ## untouched on the live environment (never invented).
 ##
 ## Unit conversions (documented, applied in one place so they stay honest):
-## - FOG_DENSITY_SCALE = 0.03: UE works in centimetres, Godot in metres. The
-##   plain 0.01 cm->m convention made the near field far too clear: the authored
-##   Guildhall fog (0.06-0.16) reached only ~1.8 % obscuration at 30 m, so the
-##   rainy streets, the parade square and the skyline read like a clear night.
-##   0.03 keeps the authored preset ratios and puts the 20-120 m band where the
-##   reference reads it (transmittance exp(-density*S*d)):
+## - FOG_DENSITY_SCALE = 0.03: KF capture calibration (NOT a cm->m derivation).
+##   Engine.hpp 14622-14682 proves only unitless FogDensity / FogHeightFalloff
+##   floats exist (offsets only, no unit/formula/default), and factor 0.03
+##   appears nowhere in the extracted presets; a geometric derivation is
+##   TERMINAL STILL_UNVERIFIED (needs UE ExponentialHeightFog.cpp / shader or
+##   paired captures). The plain 0.01 convention made the near field too
+##   clear: authored Guildhall fog (0.06-0.16) reached only a few percent
+##   obscuration at 30 m, so streets and skyline read like a clear night.
+##   0.03 keeps authored ratios and puts the 20-120 m band where the
+##   reference reads it (transmittance exp(-density*S*d), 1-exp(-d*0.03*dist)):
 ##     gloomy      FogDensity 0.16 -> 0.0048/m:  9 % @20 m, 13 % @30 m,
 ##                                               25 % @60 m, 44 % @120 m
-##     midnight_clear       0.06  -> 0.0018/m: 12 % @60 m, 19 % @120 m
+##     midnight_clear       0.06  -> 0.0018/m: 10 % @60 m, 19 % @120 m
 ##     dense_fog            0.40  -> 0.012 /m: 21 % @20 m, 30 % @30 m,
 ##                                               51 % @60 m, 76 % @120 m
-##   The sky veil is NOT part of this factor: it is pinned by the
-##   FOG_SKY_AFFECT_FLOOR / haze colour below.
-## - FOG_HAZE_LUMA_FLOOR: the presets' authored FogInscatteringLuminance is
-##   pre-exposed (0.0003-0.001 per channel). Blending that colour into the sky
-##   at any weight darkens it to black (the "black horizon" defect). Outdoor
-##   presets therefore keep the authored HUE but floor its luminance; the Den
-##   keeps the exact authored inscattering (indoor, closed sky).
-## - MOON_ENERGY_SCALE = 10.0, clamped to [0.05, 1.0]: UE night directional
+##   (precise: gloomy 9.2/13.4/25.0/43.8; midnight 10.2 @60m / 19.4 @120m;
+##   dense 21.3/30.2/51.3/76.3). The sky veil is NOT part of this factor: it
+##   is pinned by the FOG_SKY_AFFECT_FLOOR / haze colour below.
+## - FOG_HAZE_LUMA_FLOOR: Sprint Wave-3 W2 (audit 04 P1) deleted the ~60x
+##   luminance floor; outdoor fog ships the authored
+##   FogInscatteringLuminance verbatim (see fog_haze_color). The constant is
+##   kept named at 0.0 so pins reading it observe the removal.
+## - MOON_ENERGY_SCALE = 10.0, clamped to [0.05, 2.5]: UE night directional
 ##   intensities sit at 0.01-0.05 lux, roughly two orders of magnitude below a
 ##   Godot light_energy unit. x10 preserves the inter-preset ratios (Gloomy
 ##   0.01 -> 0.1 dimmest, Stormy/HeavyRain 0.05 -> 0.5 brightest) while keeping
@@ -40,19 +46,21 @@ const CubemapLoader := preload("res://src/core/cubemap_loader.gd")
 ##   applies level_loader.gd's UE5 +X -> Godot -Z light aim fix-up. UE pitch
 ##   -90 (straight down) therefore lights straight down along -Z instead of
 ##   being misread as a Godot Euler.
-## - Skylight intensity maps directly to ambient_light_energy, clamped to
-##   [0.02, 1.0] (UE night values 0.04-5.0; only the lobby cubemap hits the cap).
+## - Skylight intensity * AMBIENT_UE_TO_GODOT (0.08) -> ambient_light_energy,
+##   clamped [0.0, 1.0] (never "maps directly").
 ## - PostProcess ColorSaturation.X -> adjustment_saturation,
 ##   ColorGainMidtones.X -> adjustment_brightness (Godot multiplier, default 1.0,
 ##   range 0..2; NOT an offset — assigning gain-1 renders the view black),
-##   AutoExposureBias + 1.0 -> tonemap_exposure (Godot default 1.0),
+##   AutoExposureBias (EV stops) -> tonemap_exposure = pow(2.0, bias) clamped
+##   [0.05, 16.0] (Godot default 1.0; bias -1 -> 0.5, never 0/black),
 ##   BloomIntensity * 0.02 -> glow_intensity (DenseFog 8.0 -> 0.16; the old
 ##   0.08 factor turned every ceiling practical into a white halo). Godot has no
 ##   vignette/white-temp/film-curve slots, so those parsed values are exposed via
 ##   getters only; `white_temp` / `vignette_intensity` / `film_*` need a
 ##   screen-space pass and a capture to settle their convention (T07 report).
-## - FogHeightFalloff -> fog_height_density with the same 0.03 cm->m calibration
-##   (outdoor presets only; a room has no height gradient).
+## - FogHeightFalloff -> fog_height_density with FOG_HEIGHT_DENSITY_SCALE
+##   (0.03, a SECOND independent KF calibration — not a derived cm->m reuse;
+##   outdoor presets only; a room has no height gradient).
 ## - moon_light.source_angle -> DirectionalLight3D.light_angular_distance (1:1
 ##   degrees). sky.volumetric_cloud_visible gates the procedural cloud stand-in.
 ## - Night presets (`gloomy`, `midnight_clear*`) take AGX + NIGHT_EXPOSURE.
@@ -82,50 +90,47 @@ const MobileProfile: GDScript = preload("res://src/core/mobile_profile.gd")
 ## W6G: SoundCarry accessor delegates the tag join to the hearing layer, so the
 ## authored weather rows have exactly one reader.
 const HearingData: GDScript = preload("res://src/ai/hearing_data.gd")
-
 const WEATHER_DIR := "res://data/generated/weather"
 const MAP_TABLE_PATH := "res://data/generated/weather/map_weather.json"
-
-## P1: disk + JSON re-parse per lookup. Static caches: the map table is
-## immutable at runtime and presets are content-addressed by name, so one
-## decode each per session. reload_weather_cache() invalidates (tests /
-## content reloads); every lookup still fails closed on missing data.
-static var _map_table_cache: Dictionary = {}
-static var _map_table_ready: bool = false
-static var _preset_cache: Dictionary = {}
-
-# Cache for desktop shadow-toe lift 1D LUTs (R3 APPROXIMATE Local Exposure / gain_shadows).
-static var _lut_cache: Dictionary = {}
-## One loud line per session for the IBL/GI state (authored cubemap reachable?
-## which approximation is active?). Repeated applies stay quiet.
-static var _ibl_state_logged: bool = false
-## P4.1: one loud line per session for the opted-in authored paths.
-static var _aem_logged: bool = false
-static var _aem_non_night_logged: bool = false
-static var _cubemap_ambient_logged: bool = false
-
-# UE centimetres -> Godot metres, calibrated for the 20-120 m readability band
-# (see the header table); NOT the plain 0.01 geometry convention.
+# KF capture calibration for the 20-120 m readability band (see the header
+# table); NOT a cm->m derivation (TERMINAL STILL_UNVERIFIED — Engine.hpp
+# 14622-14682 has offsets only) and NOT the plain 0.01 convention.
 const FOG_DENSITY_SCALE := 0.03
-# Outdoor horizon floor. Godot's fog_sky_affect blends fog_light_color into the
-# sky; at 0.0 the fogged horizon is the authored (pre-exposed, near-black) sky
-# sphere, which is the reported black horizon. 0.80 lets the floored haze colour
-# veil the horizon without replacing the authored gradient (the zenith term is
-# independent, tat_sky.gdshader). The Den keeps 0.0: its sky is a window.
-const FOG_SKY_AFFECT_FLOOR := 0.80
-# The volumetric pass got the same treatment: 0.0 cut the authored local fog
-# boxes off at the sky. A small floor keeps the aerial glow without flattening
-# the gradient (the albedo is already hue-lifted toward 0.65/0.78/1.0 below).
-const VOLUMETRIC_FOG_SKY_AFFECT_FLOOR := 0.15
-# Minimum outdoor fog-light luminance: authored hue, floored brightness.
-const FOG_HAZE_LUMA_FLOOR := 0.05
+# FogHeightFalloff is a different inverse-length unit space from FogDensity:
+# a SEPARATE named second calibration (independent choice, not a derived
+# reuse of FOG_DENSITY_SCALE).
+const FOG_HEIGHT_DENSITY_SCALE := 0.03
+# Outdoor horizon floor. Sprint Wave-3 W2 (audit 04 P1): UE's height fog
+# does not occlude the sky sphere at all (the M_Sky dome is unlit and fog is
+# height-integrated to the camera), so the faithful value is 0.0. The old
+# 0.80 invented an 80% fog-colour veil over the authored dome and the rest of
+# the stack existed to fight it. Godot's fog_sky_affect=0 keeps the authored
+# gradient; if a future capture shows a black horizon, fix fog_light_color
+# luminance (single measured constant), not this term. The Den keeps 0.0.
+const FOG_SKY_AFFECT_FLOOR := 0.0
+# No UE sky-affect field exists (Engine.hpp fog block 14622-14652 exhaustive;
+# nearest analogues are different semantics); 0.0 matches
+# FOG_SKY_AFFECT_FLOOR authored semantics.
+const VOLUMETRIC_FOG_SKY_AFFECT_FLOOR := 0.0
+# Minimum outdoor fog-light luminance. Sprint Wave-3 W2 (audit 04 P1):
+# the 0.05 floor (~60x the authored gloomy inscattering) is deleted; the
+# authored hue ships at the authored luminance. Kept named at 0.0 so pins
+# reading the constant observe the removal instead of a stale magnitude.
+const FOG_HAZE_LUMA_FLOOR := 0.0
 # UE night lux (~0.01-0.05) -> Godot light_energy unit.
 const MOON_ENERGY_SCALE := 10.0
+# Sprint Wave-3 W2 (audit 04 P1): the 1.0 ceiling silently equalised
+# sunrise_clear (0.25) and base (0.15), the two brightest authored moons.
+# Ceiling raised to 2.5 (0.25*10); floor kept as the authored-off guard.
 const MOON_ENERGY_MIN := 0.05
-const MOON_ENERGY_MAX := 1.0
+const MOON_ENERGY_MAX := 2.5
 # UE SkyLight intensity -> Godot ambient_light_energy.
-const AMBIENT_ENERGY_MIN := 0.05
-const AMBIENT_ENERGY_MAX := 0.35
+# Sprint Wave-3 W2 (audit 04 P1): the [0.05, 0.35] clamp destroyed authored
+# hierarchy (dense_fog_old_manor 0.04*0.08=0.0032 floored 15x to 0.05 -- the
+# map is supposed to sit near-black; lobby/base 5.0*0.08=0.40 ceiled to 0.35).
+# Floor drops to 0.0 (let authored darkness stand); ceiling rises to 1.0.
+const AMBIENT_ENERGY_MIN := 0.0
+const AMBIENT_ENERGY_MAX := 1.0
 ## UE SkyLight intensity is an irradiance scale, not a Godot
 ## ambient_light_energy. The old 1:1 clamp pinned MidnightClear at 1.0 (flat
 ## white wash, white-clipped statues) while the Den sat at 0.04. 0.08 keeps
@@ -151,7 +156,8 @@ const IBL_AMBIENT_PORT_SCALE := 1.0
 # old ACES 1.0 path left the gate at p50 0.04-0.06 against the reference
 # 0.10-0.11. W5C scoped this to the bare preset id "midnight_clear", which NO
 # map resolves to (`map_weather.json`: guildhall -> gloomy), so the Guildhall --
-# WX.1 port inference note: the manager authors no PresetOverrides for guildhall, so gloomy is an evidence-routed port inference, not an authored PresetOverrides row. --
+# WX.1 port inference note: the manager authors no PresetOverrides for guildhall, so gloomy is an
+# evidence-routed port inference, not an authored PresetOverrides row. --
 # the map this calibration was measured on (KF16/KF17/KF18 are Guildhall frames)
 # -- ran at 1.0, i.e. exactly the configuration the sentence above says crushes
 # the gate. T07 applies it to every authored night preset through
@@ -177,11 +183,11 @@ const FOG_ENERGY_COMP_MAX := 8.0
 ## divided up to 13.4x and hit the 8.0 ceiling, veiling the attic in flat blue.
 ## Keep the 0.003 density but cap the Den compensation at 2.0.
 const DEN_FOG_ENERGY_COMP_MAX := 2.0
-## P3 single-sample: the clamp fires once per preset per apply (9 loud lines
-## in the reference log for 4 presets). Only the first clamp is loud; the
-## rest are counted silently. fog_clamp_total() exposes the exact count.
-static var _fog_clamp_total: int = 0
-static var _fog_clamp_sample_logged: bool = false
+## Den fog-energy targets in `apply_environment` (PORT_DECISION pinned
+## tuning; no capture ref exists in repo). Low-density vs high-density Den
+## branches seek these fog-energy levels via `_clamped_fog_compensation`.
+const DEN_FOG_ENERGY_TARGET_LOW := 0.06
+const DEN_FOG_ENERGY_TARGET_HIGH := 0.025
 ## P4 companion: off-Den glow uses 3 mip levels (0-2), not 5, and a 0.9x
 ## HDR scale instead of 2.0x. Levels 3-4 are explicitly disabled so a preset
 ## that leaves them on cannot stack 5 mips + 2x HDR outside the Den.
@@ -192,14 +198,97 @@ const GLOW_HDR_SCALE_NON_DEN := 0.9
 ## full-frame bloom sheet while the warm sub-threshold practicals still read.
 const GLOW_HDR_THRESHOLD_NON_DEN := 1.6
 const GLOW_BLOOM_NON_DEN := 0.015
+## Desktop GI/AO lever (T07 P1). Authored = Lumen diffuse GI + hardware RT with
+## VSM (`r.DynamicGlobalIlluminationMethod=1`, `r.Lumen.HardwareRayTracing=True`)
+## and `r.AllowStaticLighting=False`, so there is no lightmass bake to import —
+## an "import the bake" fix is not available. Godot's approximations, cheapest
+## first:
+##   off   : no indirect pass (perf-ladder last resort)
+##   ssil  : screen-space indirect, the shipped desktop default
+##   sdfgi : voxel GI, the closest analogue to Lumen diffuse, but it re-voxelises
+##           the 63 k-instance Guildhall every frame and has NOT been measured on
+##           the 60 FPS desktop gate, so it is an opt-in capture lever, not a
+##           default. The authored `LumenDiffuseColorBoost 2.0` is the tuning
+##           target for its energy (T01 does not emit the field yet).
+## `TAT2_GI` overrides the mode; `TAT2_AO=off` removes SSAO for an A/B capture.
+const ENV_GI_MODE := "TAT2_GI"
+const ENV_AO_MODE := "TAT2_AO"
+# --- W7H indoor scope -------------------------------------------------------
+#
+# The authored SoundCarry row has two sides (indoors / outdoors). The map preset
+# only answers that question for the Den: Old Manor (DenseFog, outdoor 0.9) and
+# Jaspering Hall (HeavyRain, outdoor 0.8) are outdoor presets that also cover
+# interiors, so treating them as "outdoors everywhere" attenuated every indoor
+# footstep at the street multiplier. The room question is answered with a
+# straight-up ceiling probe instead: anything solid above the listener within
+# INDOOR_CEILING_PROBE_M is a roof/soffit, and that listener uses the authored
+# indoors row (1.0).
+#
+# This is a geometric heuristic, not a room volume list: an outdoor archway or a
+# bridge deck also reads as covered. It is the conservative direction (the
+# authored indoors row is the un-attenuated one), and every caller that already
+# knows it is indoors (the Den preset) short-circuits before the probe.
+## Straight-up probe reach. 15 m clears a three-storey interior, a tower stair
+## well and a guildhall hall; it is deliberately shorter than a cathedral nave so
+## a leaky roof does not silence the street outside it.
+const INDOOR_CEILING_PROBE_M: float = 15.0
+## Authored rain domain. The authored `Weather_Rain_Intensity` RTPC curve is
+## authored in 0..1 (`0 -> -1.0 dB`, `0.65 -> 0.0 dB`) and every shipped preset
+## that enables rain sits in that interval (`gloomy`/`heavy_rain`/`stormy` 1.0,
+## `dusk_stormy` 0.5, `example2` 0.1, the off rows 1e-06). One preset,
+## `blood_moon`, authors **10.0** — outside the domain by 10x.
+const RAIN_INTENSITY_MIN: float = 0.0
+const RAIN_INTENSITY_MAX: float = 1.0
+
+## P1: disk + JSON re-parse per lookup. Static caches: the map table is
+## immutable at runtime and presets are content-addressed by name, so one
+## decode each per session. reload_weather_cache() invalidates (tests /
+## content reloads); every lookup still fails closed on missing data.
+static var _map_table_cache: Dictionary = {}
+static var _map_table_ready: bool = false
+static var _preset_cache: Dictionary = {}
+# Cache for desktop shadow-toe lift 1D LUTs (R3 APPROXIMATE Local Exposure / gain_shadows).
+static var _lut_cache: Dictionary = {}
+## One loud line per session for the IBL/GI state (authored cubemap reachable?
+## which approximation is active?). Repeated applies stay quiet.
+static var _ibl_state_logged: bool = false
+## P4.1: one loud line per session for the opted-in authored paths.
+static var _aem_logged: bool = false
+static var _aem_non_night_logged: bool = false
+static var _cubemap_ambient_logged: bool = false
+## P3 single-sample: the clamp fires once per preset per apply (9 loud lines
+## in the reference log for 4 presets). Only the first clamp is loud; the
+## rest are counted silently. fog_clamp_total() exposes the exact count.
+static var _fog_clamp_total: int = 0
+static var _fog_clamp_sample_logged: bool = false
+## Desktop quality toggle (P2 companion). The old path enabled volumetric
+## fog + SSIL + 48-step SSR on every desktop GPU with no way down. Levels:
+## 2 = high (current desktop behaviour), 1 = medium (SSR steps halved, no
+## SSIL), 0 = low (no volumetric/SSIL/SSR). Defaults to high so shipped
+## behaviour is unchanged; SaveSystem "graphics_quality" (low/medium/high)
+## is honoured when present. Values are perf policy, logged at apply time.
+static var _quality_override: int = -1
+## Phase 3B.3 bookkeeping: every out-of-domain value seen, and the preset ids
+## already reported (one loud line per preset, the rest counted).
+static var _rain_domain_total: int = 0
+static var _rain_domain_warned: Dictionary = {}
+## Fail-closed counted validation (04-54): non-finite / non-numeric authored
+## values are counted + noted once per preset+field, mirroring rain_intensity_01.
+static var _invalid_value_total: int = 0
+static var _invalid_value_warned: Dictionary = {}
+## Fallback-environment dispatches this session (04-32 core half).
+static var _fallback_active_total: int = 0
 
 
 ## P3: the old compensation divided up to 24x on pre-exposed dark presets
 ## and whited out the fog. Capped at FOG_ENERGY_COMP_MAX; anything above
 ## logs the preset so the authored value stays visible, never silently cut.
-static func _clamped_fog_compensation(want_energy: float, is_low_density: bool, preset: Dictionary) -> float:
-	var preset_id: String = str(preset.get("preset", "")).to_lower()
-	if "thieves_den" in preset_id:
+static func _clamped_fog_compensation(
+	want_energy: float,
+	is_low_density: bool,
+	preset: Dictionary,
+) -> float:
+	if is_indoor_preset(preset):
 		return clampf(want_energy, 1.0, DEN_FOG_ENERGY_COMP_MAX)
 	if want_energy <= FOG_ENERGY_COMP_MAX:
 		return maxf(want_energy, 1.0)
@@ -212,7 +301,21 @@ static func _clamped_fog_compensation(want_energy: float, is_low_density: bool, 
 	if fog_c is Color:
 		var fc: Color = fog_c as Color
 		lum_dbg = str(snappedf(0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b, 0.0005))
-	push_warning("[weather_profile] fog energy compensation clamped ", snappedf(want_energy, 0.1), "x -> ", FOG_ENERGY_COMP_MAX, "x for preset '", str(preset.get("preset", "?")), "' (fog_lum=", lum_dbg, ", low_density=", is_low_density, ", clamp_total=", _fog_clamp_total, ")")
+	push_warning(
+		"[weather_profile] fog energy compensation clamped ",
+		snappedf(want_energy, 0.1),
+		"x -> ",
+		FOG_ENERGY_COMP_MAX,
+		"x for preset '",
+		str(preset.get("preset", "?")),
+		"' (fog_lum=",
+		lum_dbg,
+		", low_density=",
+		is_low_density,
+		", clamp_total=",
+		_fog_clamp_total,
+		")",
+	)
 	return FOG_ENERGY_COMP_MAX
 
 
@@ -221,13 +324,57 @@ static func fog_clamp_total() -> int:
 	return _fog_clamp_total
 
 
-## Desktop quality toggle (P2 companion). The old path enabled volumetric
-## fog + SSIL + 48-step SSR on every desktop GPU with no way down. Levels:
-## 2 = high (current desktop behaviour), 1 = medium (SSR steps halved, no
-## SSIL), 0 = low (no volumetric/SSIL/SSR). Defaults to high so shipped
-## behaviour is unchanged; SaveSystem "graphics_quality" (low/medium/high)
-## is honoured when present. Values are perf policy, logged at apply time.
-static var _quality_override: int = -1
+## Fail-closed numeric validation: returns `float(raw)` ONLY when `raw` is an
+## int/float AND finite; null otherwise (never float() unchecked Strings/NaN).
+static func _finite_number(raw: Variant) -> Variant:
+	if raw is int or raw is float:
+		var v: float = float(raw)
+		if is_finite(v):
+			return v
+	return null
+
+
+## Counted note for an invalid authored value (once per preset+field).
+static func _invalid_note(preset: Dictionary, field: String, value: Variant) -> void:
+	_invalid_value_total += 1
+	var pid: String = str(preset.get("preset", "?"))
+	var key: String = pid + "|" + field
+	if _invalid_value_warned.has(key):
+		return
+	_invalid_value_warned[key] = true
+	push_warning("[weather_profile] invalid authored value for preset '%s' field '%s': %s (%s); failing closed (null)" % [pid, field, str(value), typeof(value)])
+
+
+## Invalid authored values rejected this session (04-54).
+static func invalid_value_total() -> int:
+	return _invalid_value_total
+
+
+## Fallback-environment dispatches this session (04-32).
+static func fallback_active_total() -> int:
+	return _fallback_active_total
+
+
+## PORT_DECISION "single-owner fallback; mission_controller must delegate here
+## (integrator swap)" — replicates EXACTLY the values in
+## mission_controller.gd `_apply_fallback_environment` (kept byte-identical
+## until the integrator swaps the call site; do not edit mission_controller here).
+static func apply_fallback_environment(env: Environment) -> void:
+	if env == null:
+		return
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.02, 0.028, 0.055)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.16, 0.21, 0.30)
+	env.ambient_light_energy = 0.38
+	env.ambient_light_sky_contribution = 0.0
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.05, 0.08, 0.14)
+	env.fog_density = 0.008
+	env.glow_enabled = true
+	env.glow_intensity = 0.65
+	env.glow_bloom = 0.22
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 
 
 static func set_quality_level(level: int) -> void:
@@ -279,7 +426,11 @@ static func load_map_table() -> Dictionary:
 			_map_table_cache = maps
 			_map_table_ready = true
 			return _map_table_cache
-	push_warning("[weather_profile] map_weather.json missing or has no maps table at ", MAP_TABLE_PATH, "; preset lookups fail closed")
+	push_warning(
+		"[weather_profile] map_weather.json missing or has no maps table at ",
+		MAP_TABLE_PATH,
+		"; preset lookups fail closed",
+	)
 	_map_table_cache = {}
 	_map_table_ready = true
 	return _map_table_cache
@@ -302,7 +453,15 @@ static func load_preset(preset_name: String) -> Dictionary:
 	if parsed is Dictionary:
 		_preset_cache[preset_name] = parsed
 		return parsed
-	push_warning("[weather_profile] weather preset missing or corrupt: ", preset_name, " (expected ", WEATHER_DIR, "/", preset_name, ".json); failing closed")
+	push_warning(
+		"[weather_profile] weather preset missing or corrupt: ",
+		preset_name,
+		" (expected ",
+		WEATHER_DIR,
+		"/",
+		preset_name,
+		".json); failing closed",
+	)
 	_preset_cache[preset_name] = {}
 	return {}
 
@@ -339,23 +498,6 @@ static func sound_carry_multiplier_for_map(map_id: String, indoors: bool) -> flo
 	if tag == "":
 		return 1.0
 	return HearingData.weather_sound_carry_multiplier(tag, indoors)
-
-
-## Desktop GI/AO lever (T07 P1). Authored = Lumen diffuse GI + hardware RT with
-## VSM (`r.DynamicGlobalIlluminationMethod=1`, `r.Lumen.HardwareRayTracing=True`)
-## and `r.AllowStaticLighting=False`, so there is no lightmass bake to import —
-## an "import the bake" fix is not available. Godot's approximations, cheapest
-## first:
-##   off   : no indirect pass (perf-ladder last resort)
-##   ssil  : screen-space indirect, the shipped desktop default
-##   sdfgi : voxel GI, the closest analogue to Lumen diffuse, but it re-voxelises
-##           the 63 k-instance Guildhall every frame and has NOT been measured on
-##           the 60 FPS desktop gate, so it is an opt-in capture lever, not a
-##           default. The authored `LumenDiffuseColorBoost 2.0` is the tuning
-##           target for its energy (T01 does not emit the field yet).
-## `TAT2_GI` overrides the mode; `TAT2_AO=off` removes SSAO for an A/B capture.
-const ENV_GI_MODE := "TAT2_GI"
-const ENV_AO_MODE := "TAT2_AO"
 
 
 static func gi_mode() -> String:
@@ -415,31 +557,14 @@ static func map_is_indoor(map_id: String) -> bool:
 	return is_indoor_preset(preset_for_map(map_id))
 
 
-# --- W7H indoor scope -------------------------------------------------------
-#
-# The authored SoundCarry row has two sides (indoors / outdoors). The map preset
-# only answers that question for the Den: Old Manor (DenseFog, outdoor 0.9) and
-# Jaspering Hall (HeavyRain, outdoor 0.8) are outdoor presets that also cover
-# interiors, so treating them as "outdoors everywhere" attenuated every indoor
-# footstep at the street multiplier. The room question is answered with a
-# straight-up ceiling probe instead: anything solid above the listener within
-# INDOOR_CEILING_PROBE_M is a roof/soffit, and that listener uses the authored
-# indoors row (1.0).
-#
-# This is a geometric heuristic, not a room volume list: an outdoor archway or a
-# bridge deck also reads as covered. It is the conservative direction (the
-# authored indoors row is the un-attenuated one), and every caller that already
-# knows it is indoors (the Den preset) short-circuits before the probe.
-
-## Straight-up probe reach. 15 m clears a three-storey interior, a tower stair
-## well and a guildhall hall; it is deliberately shorter than a cathedral nave so
-## a leaky roof does not silence the street outside it.
-const INDOOR_CEILING_PROBE_M: float = 15.0
-
-
 ## True when a ceiling/soffit is above `world_pos`. A missing world fails closed
 ## to the map preset (handled by the callers).
-static func is_indoors_at(space: PhysicsDirectSpaceState3D, world_pos: Vector3, exclude: Array[RID] = [], mask: int = 1) -> bool:
+static func is_indoors_at(
+	space: PhysicsDirectSpaceState3D,
+	world_pos: Vector3,
+	exclude: Array[RID] = [],
+	mask: int = 1,
+) -> bool:
 	if space == null:
 		return false
 	var from: Vector3 = world_pos
@@ -452,7 +577,12 @@ static func is_indoors_at(space: PhysicsDirectSpaceState3D, world_pos: Vector3, 
 ## Sound-carry multiplier for a listener at `world_pos`: the preset indoor side
 ## wins when the map itself is indoor (the Den), otherwise the ceiling probe
 ## decides. 1.0 for unknown maps/weather (fail closed).
-static func sound_carry_multiplier_at(map_id: String, space: PhysicsDirectSpaceState3D, world_pos: Vector3, exclude: Array[RID] = []) -> float:
+static func sound_carry_multiplier_at(
+	map_id: String,
+	space: PhysicsDirectSpaceState3D,
+	world_pos: Vector3,
+	exclude: Array[RID] = [],
+) -> float:
 	if map_is_indoor(map_id):
 		return sound_carry_multiplier_for_map(map_id, true)
 	return sound_carry_multiplier_for_map(map_id, is_indoors_at(space, world_pos, exclude))
@@ -465,20 +595,34 @@ static func _section(preset: Dictionary, key: String) -> Dictionary:
 	return {}
 
 
-static func _color_of(arr: Variant) -> Color:
+static func _color_of(arr: Variant) -> Variant:
 	if arr is Array and (arr as Array).size() >= 3:
-		return Color(float(arr[0]), float(arr[1]), float(arr[2]))
-	return Color(1, 1, 1)
+		var r: Variant = _finite_number(arr[0])
+		var g: Variant = _finite_number(arr[1])
+		var b: Variant = _finite_number(arr[2])
+		if r != null and g != null and b != null:
+			return Color(float(r), float(g), float(b))
+	return null
 
 
 static func _has_color(arr: Variant) -> bool:
-	return arr is Array and (arr as Array).size() >= 3
+	if not (arr is Array) or (arr as Array).size() < 3:
+		return false
+	return _finite_number(arr[0]) != null and _finite_number(arr[1]) != null and _finite_number(arr[2]) != null
 
 
 # --- Typed getters (null / false when the source preset lacks the field). ---
 
+
 static func fog_density(preset: Dictionary) -> Variant:
-	return _section(preset, "fog").get("density")
+	var raw: Variant = _section(preset, "fog").get("density")
+	if raw == null:
+		return null
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "fog.density", raw)
+		return null
+	return v
 
 
 static func fog_light_color(preset: Dictionary) -> Variant:
@@ -490,6 +634,8 @@ static func fog_light_color(preset: Dictionary) -> Variant:
 
 static func fog_sun_scatter(preset: Dictionary) -> Variant:
 	var c: Variant = _section(preset, "fog").get("directional_inscattering")
+	if c != null and not _has_color(c):
+		_invalid_note(preset, "fog.directional_inscattering", c)
 	if _has_color(c):
 		var lum := 0.2126 * float(c[0]) + 0.7152 * float(c[1]) + 0.0722 * float(c[2])
 		return clampf(lum, 0.0, 1.0)
@@ -497,10 +643,11 @@ static func fog_sun_scatter(preset: Dictionary) -> Variant:
 
 
 ## Indoor presets keep the exact authored fog/inscattering: the Den sky is a
-## window pane, not a horizon. Substring match only on the preset id, matching
-## the two existing Den branches in apply_environment.
+## window pane, not a horizon. Exact-id single owner (04-56): lowercased preset
+## id == "midnight_clear_thieves_den" or == "thieves_den" — no substring checks.
 static func is_indoor_preset(preset: Dictionary) -> bool:
-	return "thieves_den" in str(preset.get("preset", "")).to_lower()
+	var pid: String = str(preset.get("preset", "")).to_lower()
+	return pid == "midnight_clear_thieves_den" or pid == "thieves_den"
 
 
 ## Authored night rows (see NIGHT_EXPOSURE). A preset is a night preset when it
@@ -530,11 +677,16 @@ static func moon_source_angle(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "moon_light").get("source_angle")
 	if raw == null:
 		return null
-	return clampf(float(raw), 0.0, 90.0)
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "moon_light.source_angle", raw)
+		return null
+	return clampf(float(v), 0.0, 90.0)
 
 
-## Authored FogHeightFalloff -> Godot `fog_height_density`, using the same
-## 0.03 cm->m calibration as FogDensity (see FOG_DENSITY_SCALE). Godot measures
+## Authored FogHeightFalloff -> Godot `fog_height_density`, using
+## FOG_HEIGHT_DENSITY_SCALE (0.03, a SEPARATE named second calibration —
+## independent choice, not a derived reuse of FOG_DENSITY_SCALE). Godot measures
 ## the height fog from world y=0 and attenuates by exp(-fog_height_density * y),
 ## so gloomy's 1.070813 becomes 0.0321 /m: ~55 % of the authored density at the
 ## Guildhall's y=18.5 street floor and ~6 % at its y=87 tower top, which is the
@@ -546,40 +698,62 @@ static func fog_height_density(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "fog").get("height_falloff")
 	if raw == null:
 		return null
-	return clampf(float(raw) * FOG_DENSITY_SCALE, 0.0, 1.0)
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "fog.height_falloff", raw)
+		return null
+	return clampf(float(v) * FOG_HEIGHT_DENSITY_SCALE, 0.0, 1.0)
 
 
 ## Authored volumetric-cloud visibility. False means the preset authors no
 ## volumetric cloud pass for that sky (the Den and midnight_clear); the port's
 ## procedural FBM stand-in used to draw clouds on every preset regardless.
 static func sky_clouds_visible(preset: Dictionary) -> bool:
-	return _section(preset, "sky").get("volumetric_cloud_visible", true) != false
+	var raw: Variant = _section(preset, "sky").get("volumetric_cloud_visible")
+	# CR457: authored true/false are valid values (false = Den/midnight_clear
+	# etc.), never invalid data. Type-guard first: `==` against a wrong-typed
+	# authored value aborts instead of failing closed + counting.
+	if raw is bool:
+		return bool(raw)
+	_invalid_note(preset, "sky.volumetric_cloud_visible", raw)
+	return false
 
 
-## Authored SkyLight specified cubemap (UE path). Every shipped night preset
-## points at `/Game/MaterialLibrary/Utility/Cubemap_GroundFloor_01`; the extractor
-## does not export TextureCube faces (no .hdr/.exr/.ktx2 in extracted/assets), so
-## the port cannot build the authored IBL yet. Resolved and reported here, with
-## the loader in sky_ibl_state() below, so the day the producer emits the faces
-## the consumer already exists. Returns "" when the preset authors none.
+## Authored SkyLight specified cubemap (UE path). Faces ARE exported: the
+## shipped cube is six .hdr faces under
+## `res://assets/ue/Content/Cubemaps/<id>/face_*.hdr`, indexed by
+## `cubemaps.json` (CubemapLoader.load_index()). Returns "" when the preset
+## authors none.
 static func sky_cubemap_path(preset: Dictionary) -> String:
 	return str(_section(preset, "sky").get("cubemap", ""))
 
 
-## Godot resource path the converted authored cubemap would live at: the UE path
-## with `/Game/` swapped for the extracted asset root and an HDR extension. Only
-## `/Game/` content is mirrored under `res://assets/ue/Raw` (an `/Engine/` or
-## plugin path has no converted equivalent), so anything else returns "".
+## Godot resource path of one shipped .hdr face, resolved via
+## CubemapLoader.load_index(): by_ue_path maps the authored UE path to a cube
+## id, and that record's `faces.px` is the shipped face path
+## (e.g. res://assets/ue/Content/Cubemaps/<id>/face_px.hdr). "" on any miss.
 static func sky_cubemap_res_path(preset: Dictionary) -> String:
 	var ue_path: String = sky_cubemap_path(preset)
-	if not ue_path.begins_with("/Game/"):
+	if ue_path == "":
 		return ""
-	var rel: String = ue_path.trim_prefix("/Game/")
-	return "res://assets/ue/Raw/%s.exr" % rel
+	var idx: Dictionary = CubemapLoader.load_index()
+	var by_path_v: Variant = idx.get("by_ue_path", {})
+	var by_path: Dictionary = by_path_v as Dictionary if by_path_v is Dictionary else {}
+	var id: String = str(by_path.get(ue_path, ""))
+	if id == "":
+		return ""
+	var cubes_v: Variant = idx.get("cubemaps", {})
+	var cubes: Dictionary = cubes_v as Dictionary if cubes_v is Dictionary else {}
+	var rec_v: Variant = cubes.get(id, {})
+	var rec: Dictionary = rec_v as Dictionary if rec_v is Dictionary else {}
+	var faces_v: Variant = rec.get("faces", {})
+	var faces: Dictionary = faces_v as Dictionary if faces_v is Dictionary else {}
+	return str(faces.get("px", ""))
 
 
 ## What the ambient/IBL path can do with the authored SkyLight right now.
-## `available=false` means the converted cubemap is not on disk; the caller keeps
+## `available=false` means no indexed .hdr face resolved on disk (see
+## sky_cubemap_res_path via CubemapLoader.load_index()); the caller keeps
 ## `ambient_light_sky_contribution = 0` (a flat authored colour) rather than
 ## mixing the display-space sky shader into ambient, which would darken it.
 static func sky_ibl_state(preset: Dictionary) -> Dictionary:
@@ -613,86 +787,32 @@ static func stage_grade_values(preset: Dictionary) -> Dictionary:
 	}
 
 
-## Outdoor fog/sky colour: the authored overcast-dome hue (sky.cloud_color,
-## falling back to the authored FogInscatteringLuminance hue) at exactly
-## FOG_HAZE_LUMA_FLOOR luminance. The authored fog channels are pre-exposed
-## (midnight_clear 0.0011/0.0016/0.004) and gloomy's are a near-zero mint, so
-## using them as-is turns the fogged horizon black or green; the cloud tint is
-## the authored overcast colour the sky is actually painted with. Returns null
-## when the preset authors no colour (caller leaves fog untouched).
+## Outdoor fog/sky colour: authored FogInscatteringLuminance verbatim
+## (cloud colour only when the preset authors no inscattering). Sprint
+## Wave-3 W2 deleted the luminance floor + blend stages -- see fog_haze_color.
 static func fog_haze_color(preset: Dictionary) -> Variant:
-	# Swarm #67: for overcast night presets the authored FogInscattering hue
-	# (gloomy 0.0003/0.001/0.0008, blue-dominant) is the UE fog colour driver;
-	# the grey cloud tint neutralized the sky to a flat void at 0.8 fog affect
-	# (measured centre B/R 0.90 vs KF057 2.05). Clear-sky rows keep cloud hue.
-	var hue_v: Variant = null
-	var sky_mat: String = str((_section(preset, "sky")).get("material", ""))
-	if is_night_preset(preset) and not sky_mat.contains("MI_Sky_Base"):
-		hue_v = fog_light_color(preset)
+	# Sprint Wave-3 W2 (audit 04 P1): authored FogInscatteringLuminance hue
+	# at the authored luminance -- NO floor, NO blend stages. The old
+	# 0.05/0.025 floor lifted gloomy's ~0.0008 inscattering ~60x and the
+	# swarm-#67 blends existed to undo that damage. Authored value verbatim;
+	# a future black-horizon capture is an exposure-space fix.
+	var hue_v: Variant = fog_light_color(preset)
 	if hue_v == null:
 		hue_v = sky_cloud_color(preset)
 	if hue_v == null:
-		hue_v = fog_light_color(preset)
-	if hue_v == null:
 		return null
-	var hue: Color = hue_v as Color
-	if is_night_preset(preset) and not sky_mat.contains("MI_Sky_Base"):
-		# Swarm #67 v2: pure inscattering hue is green-dominant on gloomy
-		# (0.0003/0.001/0.0008); the UE sky blue comes from SkyAtmosphere
-		# Rayleigh (0.345/0.361/0.427). Blend toward Rayleigh hue so the
-		# fogged sky reads indigo (KF057 B/R 2.05), luminance unchanged.
-		var ray: Color = Color(0.345, 0.361, 0.427)
-		var ray_lum: float = maxf(ray.get_luminance(), 0.001)
-		var hue_lum: float = maxf(hue.get_luminance(), 0.001)
-		var ray_scaled: Color = Color(
-			ray.r * hue_lum / ray_lum,
-			ray.g * hue_lum / ray_lum,
-			ray.b * hue_lum / ray_lum,
-			1.0,
-		)
-		hue = hue.lerp(ray_scaled, 0.65)
-		# Swarm #67 v8 (ablation-proven): zeroing fog_sky_affect alone moved
-		# the centre patch (34,39,39)->(6,8,12) B/R 2.00 — env fog is the
-		# dominant term; every shader term together moved it <=2 points.
-		# Target fog contribution ~(13,14,27) vs current ~(28,31,27): blend
-		# 80% toward the authored horizon hue (0,0.0588,0.1216; R=0) at the
-		# same luminance so R/G fall and B holds.
-		var hor_v: Variant = _section(preset, "sky").get("horizon_color")
-		if hor_v is Array and (hor_v as Array).size() >= 3:
-			var hor: Color = _color_of(hor_v)
-			var hor_lum: float = maxf(hor.get_luminance(), 0.001)
-			var cur_lum: float = maxf(hue.get_luminance(), 0.001)
-			var hor_scaled: Color = Color(
-				hor.r * cur_lum / hor_lum,
-				hor.g * cur_lum / hor_lum,
-				hor.b * cur_lum / hor_lum,
-				1.0,
-			)
-			hue = hue.lerp(hor_scaled, 0.80)
-	var lum: float = 0.2126 * hue.r + 0.7152 * hue.g + 0.0722 * hue.b
-	if lum <= 0.0:
-		# Hue-less authored colour (all zero = authored black): no hue to keep,
-		# so the neutral floor is the only honest value.
-		return Color(0.05, 0.054, 0.062, 1.0)
-	# Swarm #67 v3: the shared 0.05 floor lifts gloomy's authored
-	# inscattering (lum ~0.0008) ~60x; measured centre patch vs KF057
-	# (19,22,39) showed the fog term dominating R (41 vs 19). Overcast
-	# nights use a 0.025 floor; clear-sky rows keep the pinned 0.05.
-	var floor_v: float = 0.025 if (is_night_preset(preset) and not sky_mat.contains("MI_Sky_Base")) else FOG_HAZE_LUMA_FLOOR
-	var scale: float = floor_v / lum
-	return Color(
-		clampf(hue.r * scale, 0.0, 1.0),
-		clampf(hue.g * scale, 0.0, 1.0),
-		clampf(hue.b * scale, 0.0, 1.0),
-		hue.a
-	)
+	return hue_v as Color
 
 
 static func moon_energy(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "moon_light").get("intensity")
 	if raw == null:
 		return null
-	return clampf(float(raw) * MOON_ENERGY_SCALE, MOON_ENERGY_MIN, MOON_ENERGY_MAX)
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "moon_light.intensity", raw)
+		return null
+	return clampf(float(v) * MOON_ENERGY_SCALE, MOON_ENERGY_MIN, MOON_ENERGY_MAX)
 
 
 static func moon_color(preset: Dictionary) -> Variant:
@@ -756,7 +876,11 @@ static func ambient_energy(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "sky").get("intensity")
 	if raw == null:
 		return null
-	return clampf(float(raw) * AMBIENT_UE_TO_GODOT, AMBIENT_ENERGY_MIN, AMBIENT_ENERGY_MAX)
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "sky.intensity", raw)
+		return null
+	return clampf(float(v) * AMBIENT_UE_TO_GODOT, AMBIENT_ENERGY_MIN, AMBIENT_ENERGY_MAX)
 
 
 ## Authored SkyLight Intensity: a unitless radiance scale on the specified
@@ -769,7 +893,11 @@ static func sky_intensity(preset: Dictionary) -> float:
 	var raw: Variant = _section(preset, "sky").get("intensity")
 	if raw == null:
 		return 1.0
-	return maxf(float(raw), 0.0)
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "sky.intensity", raw)
+		return 1.0
+	return maxf(float(v), 0.0)
 
 
 ## Stage-1 IBL ambient energy from the CPU cosine irradiance of the authored
@@ -792,14 +920,25 @@ static func background_color(preset: Dictionary) -> Variant:
 static func saturation(preset: Dictionary) -> Variant:
 	var pp := _section(preset, "postprocess")
 	if pp.get("saturation") != null:
-		return float(pp["saturation"])
+		var v0: Variant = _finite_number(pp["saturation"])
+		if v0 == null:
+			_invalid_note(preset, "postprocess.saturation", pp["saturation"])
+			return null
+		return float(v0)
 	if pp.get("midtones_saturation") != null:
-		return float(pp["midtones_saturation"])
+		var v1: Variant = _finite_number(pp["midtones_saturation"])
+		if v1 == null:
+			_invalid_note(preset, "postprocess.midtones_saturation", pp["midtones_saturation"])
+			return null
+		return float(v1)
 	return null
 
 
 static func brightness(preset: Dictionary) -> Variant:
 	var g: Variant = _section(preset, "postprocess").get("gain_midtones")
+	if g != null and not _has_color(g):
+		_invalid_note(preset, "postprocess.gain_midtones", g)
+		return null
 	if _has_color(g):
 		return clampf(float(g[0]), 0.0, 2.0)
 	return null
@@ -807,6 +946,9 @@ static func brightness(preset: Dictionary) -> Variant:
 
 static func shadow_gain(preset: Dictionary) -> Variant:
 	var g: Variant = _section(preset, "postprocess").get("gain_shadows")
+	if g != null and not _has_color(g):
+		_invalid_note(preset, "postprocess.gain_shadows", g)
+		return null
 	if _has_color(g):
 		return float(g[0])
 	return null
@@ -822,7 +964,13 @@ static func shadow_gain(preset: Dictionary) -> Variant:
 ## never subtracts, so the P0.1 midtones/highlights remain the floor. Omitting
 ## them (<= 0, the defaults) returns the legacy ramp bit-for-bit, so every
 ## pre-P1 caller is unchanged. Den P1 uses black_lift=0.022 / toe_end=0.030.
-static func build_shadow_toe_lut(gain_shadow: float, shadow_contrast: float = 1.0, mid_bias: float = 0.0, black_lift: float = -1.0, toe_end: float = -1.0) -> GradientTexture1D:
+static func build_shadow_toe_lut(
+	gain_shadow: float,
+	shadow_contrast: float = 1.0,
+	mid_bias: float = 0.0,
+	black_lift: float = -1.0,
+	toe_end: float = -1.0,
+) -> GradientTexture1D:
 	var key: String = "%d_%d_%d_%d_%d" % [
 		int(round(gain_shadow * 100.0)),
 		int(round(shadow_contrast * 100.0)),
@@ -832,7 +980,11 @@ static func build_shadow_toe_lut(gain_shadow: float, shadow_contrast: float = 1.
 	]
 	if _lut_cache.has(key):
 		return _lut_cache[key] as GradientTexture1D
-	var lift: float = clampf((gain_shadow - 1.0) * 0.65 + (1.0 - shadow_contrast) * 0.35 + mid_bias * 0.25, 0.0, 0.42)
+	var lift: float = clampf(
+		(gain_shadow - 1.0) * 0.65 + (1.0 - shadow_contrast) * 0.35 + mid_bias * 0.25,
+		0.0,
+		0.42,
+	)
 	var black: float = 0.008 * clampf(lift * 3.0, 0.0, 1.0)
 	# Legacy curve, exactly as the pre-P1 17-knot ramp sampled it. The additive
 	# toe is layered on these piecewise-linear samples so the baseline keeps
@@ -893,14 +1045,24 @@ static func tonemap_exposure(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "postprocess").get("auto_exposure_bias")
 	if raw == null:
 		return null
-	return 1.0 + float(raw)
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "postprocess.auto_exposure_bias", raw)
+		return null
+	# EV stops (auto_exposure.gd EV-space: AEM_CALIBRATION * 2^-adapted_ev100):
+	# bias -1 -> 0.5, never 0/black. Clamped for safety.
+	return clampf(pow(2.0, float(v)), 0.05, 16.0)
 
 
 static func glow_intensity(preset: Dictionary) -> Variant:
 	var raw: Variant = _section(preset, "postprocess").get("bloom_intensity")
 	if raw == null:
 		return null
-	return clampf(float(raw) * BLOOM_TO_GLOW, 0.0, 0.8)
+	var v: Variant = _finite_number(raw)
+	if v == null:
+		_invalid_note(preset, "postprocess.bloom_intensity", raw)
+		return null
+	return clampf(float(v) * BLOOM_TO_GLOW, 0.0, 0.8)
 
 
 static func enable_rain(preset: Dictionary) -> bool:
@@ -913,19 +1075,6 @@ static func enable_rain(preset: Dictionary) -> bool:
 ## parameter must go through `rain_intensity_01()`.
 static func rain_intensity(preset: Dictionary) -> Variant:
 	return _section(preset, "rain").get("intensity")
-
-
-## Authored rain domain. The authored `Weather_Rain_Intensity` RTPC curve is
-## authored in 0..1 (`0 -> -1.0 dB`, `0.65 -> 0.0 dB`) and every shipped preset
-## that enables rain sits in that interval (`gloomy`/`heavy_rain`/`stormy` 1.0,
-## `dusk_stormy` 0.5, `example2` 0.1, the off rows 1e-06). One preset,
-## `blood_moon`, authors **10.0** — outside the domain by 10x.
-const RAIN_INTENSITY_MIN: float = 0.0
-const RAIN_INTENSITY_MAX: float = 1.0
-## Phase 3B.3 bookkeeping: every out-of-domain value seen, and the preset ids
-## already reported (one loud line per preset, the rest counted).
-static var _rain_domain_total: int = 0
-static var _rain_domain_warned: Dictionary = {}
 
 
 ## The ONE preset -> game-parameter converter for rain intensity (Phase 3B.3).
@@ -1000,6 +1149,7 @@ static func ground_wetness(preset: Dictionary) -> Variant:
 ## Raw sky/moon getters for weather_visuals (null when the source JSON lacks
 ## the field; no invention, fallbacks live in weather_visuals and are labelled).
 
+
 static func sky_stars_brightness(preset: Dictionary) -> Variant:
 	return _section(preset, "sky").get("stars_brightness")
 
@@ -1020,15 +1170,28 @@ static func moon_disc_size(preset: Dictionary) -> Variant:
 
 
 static func moon_disc_visible(preset: Dictionary) -> bool:
-	return _section(preset, "moon").get("visible", true) != false
+	var raw: Variant = _section(preset, "moon").get("visible")
+	# CR457: authored true/false are valid values, never invalid data.
+	if raw is bool:
+		return bool(raw)
+	_invalid_note(preset, "moon.visible", raw)
+	return false
 
 
 static func moon_disc_brightness(preset: Dictionary) -> Variant:
 	var m := _section(preset, "moon")
 	if m.get("brightness") != null:
-		return float(m["brightness"])
+		var v0: Variant = _finite_number(m["brightness"])
+		if v0 == null:
+			_invalid_note(preset, "moon.brightness", m["brightness"])
+			return null
+		return float(v0)
 	if m.get("sun_brightness") != null:
-		return float(m["sun_brightness"])
+		var v1: Variant = _finite_number(m["sun_brightness"])
+		if v1 == null:
+			_invalid_note(preset, "moon.sun_brightness", m["sun_brightness"])
+			return null
+		return float(v1)
 	return null
 
 
@@ -1050,13 +1213,19 @@ static func moon_disc_color(preset: Dictionary) -> Variant:
 ## Applies a parsed preset to env/moon. Fields missing from the preset are
 ## skipped so existing hand-tuned values survive. Returns false only when the
 ## preset itself is empty/missing; true otherwise (even if partially applied).
-static func apply_environment(env: Environment, moon: DirectionalLight3D, preset: Dictionary) -> bool:
+static func apply_environment(
+	env: Environment,
+	moon: DirectionalLight3D,
+	preset: Dictionary,
+) -> bool:
 	if preset.is_empty():
+		_fallback_active_total += 1
+		push_warning("[weather_profile] apply_environment called with empty preset; fallback environment active (fallback_active_total=%d)" % _fallback_active_total)
 		return false
 	if env != null:
 		var fog_d: Variant = fog_density(preset)
 		if fog_d != null:
-			env.fog_enabled = true
+			env.fog_enabled = float(fog_d) > 0.0
 			env.fog_density = float(fog_d) * FOG_DENSITY_SCALE
 		var fog_c: Variant = fog_light_color(preset)
 		var is_indoor: bool = is_indoor_preset(preset)
@@ -1075,7 +1244,15 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 			var fog_lum: float = 0.2126 * fc.r + 0.7152 * fc.g + 0.0722 * fc.b
 			var is_low_density: bool = float(fog_d) <= 0.1
 			if fog_lum > 0.0 and fog_lum < 0.02:
-				env.fog_light_energy = _clamped_fog_compensation(0.06 / fog_lum, is_low_density, preset) if is_low_density else _clamped_fog_compensation(0.025 / fog_lum, is_low_density, preset)
+				env.fog_light_energy = _clamped_fog_compensation(
+					DEN_FOG_ENERGY_TARGET_LOW / fog_lum,
+					is_low_density,
+					preset,
+				) if is_low_density else _clamped_fog_compensation(
+					DEN_FOG_ENERGY_TARGET_HIGH / fog_lum,
+					is_low_density,
+					preset,
+				)
 				env.fog_aerial_perspective = 0.65 if is_low_density else 0.25
 		var scatter: Variant = fog_sun_scatter(preset)
 		if scatter != null:
@@ -1086,16 +1263,13 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 		if hf != null and not is_indoor:
 			env.fog_height_density = float(hf)
 			env.fog_height = 0.0
-		# UE's ExponentialHeightFog does not occlude the sky sphere. Godot's
-		# default of 1.0 lets the height fog fully replace the sky at infinite
-		# depth, so the authored gradient, stars and moon would render black.
-		# Outdoor presets get the calibrated haze floor over the horizon (0.80,
-		# see FOG_SKY_AFFECT_FLOOR); the Den keeps 0.0 because its sky is a pane.
-		# Swarm #67: overcast night keeps authored-hue fog but at reduced sky
-		# affect so the indigo dome survives (KF057 centre B/R 2.05 measured;
-		# at 0.80 the neutral veil greys the whole sky). Clear rows keep 0.80.
-		var _overcast_night: bool = is_night_preset(preset) and not str((_section(preset, "sky")).get("material", "")).contains("MI_Sky_Base")
-		env.fog_sky_affect = 0.0 if is_indoor else (0.10 if _overcast_night else FOG_SKY_AFFECT_FLOOR)
+		# Sprint Wave-3 W2 (audit 04 P1): single owner, authored semantics.
+		# UE height fog never occludes the unlit sky dome, so fog_sky_affect
+		# is 0.0 for every preset (floor constant now 0.0; see its header).
+		# The old 0.80/0.10 split existed to veil a dome the 650x radiance
+		# lift had blown out; with the authored gradient sampled (W1/W2) the
+		# veil terms are deleted, not retuned.
+		env.fog_sky_affect = FOG_SKY_AFFECT_FLOOR
 		var is_desktop: bool = not MobileProfile.is_mobile()
 		# P2: volumetric/SSIL/SSR are desktop-quality-gated, not unconditional.
 		# High (2) keeps shipped behaviour; medium (1) halves SSR steps and
@@ -1103,30 +1277,75 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 		# "graphics_quality" or set_quality_level(); logged once per apply.
 		var desktop_quality: int = quality_level() if is_desktop else 2
 		if is_desktop:
-			print("WeatherQuality: desktop level=", desktop_quality, " (0=low 1=medium 2=high) for preset '", str(preset.get("preset", "?")), "'")
+			print(
+				"WeatherQuality: desktop level=",
+				desktop_quality,
+				" (0=low 1=medium 2=high) for preset '",
+				str(preset.get("preset", "?")),
+				"'",
+			)
 		if is_desktop and fog_d != null and desktop_quality >= 1:
-			# Desktop volumetric distance haze driven by authored fog extinction/distance/hue
-			# (R3 APPROXIMATE stand-in for UE5 ExponentialHeightFog volumetric scattering).
+			# Gate ALSO on authored fog.volumetric_enabled == true (null/false
+			# -> skip block + counted note). Albedo/anisotropy/emission are
+			# consumed 1:1 from authored fields; density/length formulas have
+			# no authored Godot mapping and stay PORT_DECISION.
 			var fog_sec: Dictionary = _section(preset, "fog")
-			var vol_ext: float = float(fog_sec.get("volumetric_extinction_scale", 0.6))
-			var vol_dist_m: float = clampf(float(fog_sec.get("volumetric_distance", 4000.0)) * 0.01, 25.0, 180.0)
-			var is_low_d: bool = float(fog_d) <= 0.1
-			var preset_id: String = str(preset.get("preset", "")).to_lower()
-			var is_indoor_den: bool = "thieves_den" in preset_id
-			env.volumetric_fog_enabled = true
-			# Same horizon rule as fog_sky_affect: outdoor presets keep a small
-			# volumetric term over the sky, the Den keeps its pane clear.
-			env.volumetric_fog_sky_affect = 0.0 if is_indoor_den else VOLUMETRIC_FOG_SKY_AFFECT_FLOOR
-			env.volumetric_fog_gi_inject = 0.0
-			env.volumetric_fog_anisotropy = 0.35
-			env.volumetric_fog_length = 60.0 if is_indoor_den else maxf(vol_dist_m * 2.5, 120.0)
-			env.volumetric_fog_density = clampf(0.0035 * vol_ext + (0.002 if is_low_d else 0.0), 0.001, 0.012)
-			var base_fc: Color = fog_c as Color if fog_c != null else Color(0.35, 0.5, 1.0)
-			var fc_max: float = maxf(base_fc.r, maxf(base_fc.g, maxf(base_fc.b, 0.001)))
-			var hue: Color = Color(base_fc.r / fc_max, base_fc.g / fc_max, base_fc.b / fc_max)
-			env.volumetric_fog_albedo = hue.lerp(Color(0.65, 0.78, 1.0), 0.5)
-			var em_scale: float = 0.002 if is_indoor_den else (0.032 if (is_low_d or "dense_fog" in preset_id) else 0.012)
-			env.volumetric_fog_emission = hue * em_scale
+			var vol_enabled_raw: Variant = fog_sec.get("volumetric_enabled")
+			if vol_enabled_raw == true:
+				var vol_ext_raw: Variant = fog_sec.get("volumetric_extinction_scale", 0.6)
+				var vol_ext_v: Variant = _finite_number(vol_ext_raw)
+				if vol_ext_v == null:
+					_invalid_note(preset, "fog.volumetric_extinction_scale", vol_ext_raw)
+				var vol_ext: float = float(vol_ext_v) if vol_ext_v != null else 0.6
+				var vol_dist_raw: Variant = fog_sec.get("volumetric_distance", 4000.0)
+				var vol_dist_v: Variant = _finite_number(vol_dist_raw)
+				if vol_dist_v == null:
+					_invalid_note(preset, "fog.volumetric_distance", vol_dist_raw)
+				var vol_dist_m: float = clampf(
+					(float(vol_dist_v) if vol_dist_v != null else 4000.0) * 0.01,
+					25.0,
+					180.0,
+				)
+				var is_low_d: bool = float(fog_d) <= 0.1
+				var is_indoor_den: bool = is_indoor_preset(preset)
+				env.volumetric_fog_enabled = true
+				# Same horizon rule as fog_sky_affect: outdoor presets keep a small
+				# volumetric term over the sky, the Den keeps its pane clear.
+				env.volumetric_fog_sky_affect = 0.0 if is_indoor_den else VOLUMETRIC_FOG_SKY_AFFECT_FLOOR
+				env.volumetric_fog_gi_inject = 0.0
+				var aniso_raw: Variant = fog_sec.get("volumetric_scattering_distribution")
+				var aniso_v: Variant = _finite_number(aniso_raw) if aniso_raw != null else null
+				if aniso_v != null:
+					env.volumetric_fog_anisotropy = clampf(float(aniso_v), -1.0, 1.0)
+				else:
+					_invalid_note(preset, "fog.volumetric_scattering_distribution", aniso_raw)
+					# PORT_DECISION fallback (authored value absent/invalid).
+					env.volumetric_fog_anisotropy = 0.35
+				# PORT_DECISION: length/density formulas (no authored Godot mapping).
+				env.volumetric_fog_length = 60.0 if is_indoor_den else maxf(vol_dist_m * 2.5, 120.0)
+				env.volumetric_fog_density = clampf(
+					0.0035 * vol_ext + (0.002 if is_low_d else 0.0),
+					0.001,
+					0.012,
+				)
+				var albedo_v: Variant = _color_of(fog_sec.get("volumetric_albedo"))
+				if albedo_v != null:
+					env.volumetric_fog_albedo = albedo_v as Color
+				else:
+					# Leave env.volumetric_fog_albedo untouched (no invention).
+					_invalid_note(preset, "fog.volumetric_albedo", fog_sec.get("volumetric_albedo"))
+				var emission_v: Variant = _color_of(fog_sec.get("volumetric_emissive"))
+				if emission_v != null:
+					env.volumetric_fog_emission = emission_v as Color
+				else:
+					_invalid_note(
+						preset,
+						"fog.volumetric_emissive",
+						fog_sec.get("volumetric_emissive"),
+					)
+					env.volumetric_fog_emission = Color(0, 0, 0)
+			else:
+				_invalid_note(preset, "fog.volumetric_enabled", vol_enabled_raw)
 		var amb_c: Variant = ambient_color(preset)
 		if amb_c != null:
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -1143,7 +1362,20 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 				env.ambient_light_sky_contribution = float(ibl.get("sky_contribution", 1.0))
 			if not _ibl_state_logged:
 				_ibl_state_logged = true
-				print("TAT-2 IBL: skylight_cubemap=", str(ibl.get("cubemap_ue_path", "")), " converted=", str(ibl.get("cubemap_res_path", "")), " available=", str(ibl.get("available", false)), " sky_contribution=", str(ibl.get("sky_contribution", 0.0)), " gi=", gi_mode(), " ao=", ao_enabled())
+				print(
+					"TAT-2 IBL: skylight_cubemap=",
+					str(ibl.get("cubemap_ue_path", "")),
+					" converted=",
+					str(ibl.get("cubemap_res_path", "")),
+					" available=",
+					str(ibl.get("available", false)),
+					" sky_contribution=",
+					str(ibl.get("sky_contribution", 0.0)),
+					" gi=",
+					gi_mode(),
+					" ao=",
+					ao_enabled(),
+				)
 		var amb_e: Variant = ambient_energy(preset)
 		if amb_e != null:
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -1234,7 +1466,10 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 		var aem_mode: String = AutoExposure.mode()
 		if aem_mode != AutoExposure.MODE_FIXED:
 			if is_night_preset(preset):
-				env.tonemap_exposure = AutoExposure.exposure_for_preset(preset, EV_CURVE_NIGHT_EV100)
+				env.tonemap_exposure = AutoExposure.exposure_for_preset(
+					preset,
+					EV_CURVE_NIGHT_EV100,
+				)
 			elif not _aem_non_night_logged:
 				_aem_non_night_logged = true
 				print("TAT-2 AEM: mode=%s preset=%s is not a night preset and has no measured scene EV100; keeping the fixed exposure (GPU meter run required)" % [
@@ -1264,9 +1499,11 @@ static func apply_environment(env: Environment, moon: DirectionalLight3D, preset
 			# Den RD cap: indoor Den preset keeps glow on for the warm look
 			# but uses fewer mip levels (0-1 = 2 textures vs 0-4 = 6) and a
 			# lower HDR scale so strip 1 (+glow) can't cascade texture_create.
-			var den_preset_id: String = str(preset.get("preset", "")).to_lower()
-			var is_den_glow: bool = "thieves_den" in den_preset_id
-			env.glow_enabled = true
+			var is_den_glow: bool = is_indoor_preset(preset)
+			# Sprint Wave-3 W2 (audit 04 P1): stormy authors BloomIntensity
+			# 0.005 (~off); running the full glow pass at 0.0001 wasted the
+			# pass. Below epsilon the glow pass is off.
+			env.glow_enabled = float(glow) > 0.001
 			env.glow_intensity = float(glow) * 0.6 if is_den_glow else float(glow)
 			if is_desktop:
 				env.glow_hdr_threshold = 1.0 if is_den_glow else GLOW_HDR_THRESHOLD_NON_DEN

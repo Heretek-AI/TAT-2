@@ -32,8 +32,9 @@ const STARTSCREEN_LOGO_REGION: Rect2 = Rect2(19, 389, 2012, 1269)
 ## (brush 960x960 centred in the authored box upstream, then scaled) for the
 ## glyphs to read at reference size. The old fixed 317x200 minimum rendered
 ## the wordmark at ~1/6 reference width, squashing the two headline rows into
-## the "THICKAS" overlap. Size the Logo off the viewport instead.
-const STARTSCREEN_LOGO_MIN_SIZE: Vector2 = Vector2(317, 200)
+## the "THICKAS" overlap. Size the Logo off the viewport instead: the rect
+## size is derived per-frame from the viewport fractions in
+## apply_menu_responsive_for (there is no fixed minimum-size constant).
 ## KF001 menu column (16:9 reference): right edge inset 131px (6.8% of width),
 ## column left edge at the wordmark left 1330 (69.3%). At 4:3/720p the same
 ## fractions keep the column on-screen.
@@ -80,6 +81,10 @@ var _menu_logo: Control = null
 ## viewport fractions in apply_menu_responsive_for on every resize.
 var _menu_right_anchor: Control = null
 var _menu_spacer: Control = null
+## 02-30 two-step quit arm: first press relabels QUIT to the authored
+## ST_Screens Screen.MainMenu.Quit.Confirmation row; second press quits.
+var _quit_armed: bool = false
+var _quit_btn: Button = null
 
 
 func _ready() -> void:
@@ -229,7 +234,11 @@ func _maybe_autostart_contract() -> void:
 		else:
 			GameState.active_mission_id = ""
 			GameState.pending_mission_id = ""
-	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	await _show_preload_overlay(
+		str(info.get("title", "")),
+		str(info.get("description", "")),
+		map_id,
+	)
 	_change_to_mission_deferred()
 
 
@@ -468,22 +477,15 @@ func _bind_menu_env() -> void:
 	for gl_i: int in range(5):
 		e.set_glow_level(gl_i, true)
 	if _menu_moon != null and not _menu_preset.is_empty():
+		# C2-04-2 (MISMATCH_CONFIRMED): single owner. WeatherProfile
+		# .apply_environment applies the authored lobby preset fog/ambient/
+		# exposure (FogDensity 0.02, fog_sky_affect floor 0.0, background
+		# energy untouched at 1.0); apply_sky then swaps only the sky dome.
+		# Engine.hpp:14622-14652 has no fog_sky_affect / background_energy
+		# UE field, so the old menu stamps (1.8 energy, magenta fog, 0.5
+		# sky affect, 0.4 aerial) were unauthored second-writer values.
+		WeatherProfile.apply_environment(e, _menu_moon, _menu_preset)
 		WeatherVisuals.apply_sky(e, _menu_preset, _menu_moon)
-		e.ambient_light_sky_contribution = 0.35
-		# TAT's M_Sky multiplies the authored HDR gradient by OverallColor
-		# 0.001, which the shader's 25x night lift still leaves near-black.
-		# The reference KF01 sky/haze sits around 0.07-0.15, so lift the
-		# rendered sky radiance once here (authored colours stay untouched).
-		e.background_energy_multiplier = 1.8
-		# Authored night fog hue, tinted toward the reference's magenta
-		# storefront haze rather than a neutral blue. fog_sky_affect also
-		# tints the low sky band; the street remains readable at 0.0015.
-		e.fog_enabled = true
-		e.fog_light_color = Color(0.25, 0.08, 0.32)
-		e.fog_light_energy = 1.0
-		e.fog_density = 0.0015
-		e.fog_sky_affect = 0.5
-		e.fog_aerial_perspective = 0.4
 	if not MobileProfile.is_mobile():
 		# The startscreen lighting explicitly authors desktop volumetric mist,
 		# SSR and SSIL; these were lost in the 529b153 env refactor (E2E
@@ -715,7 +717,8 @@ func _build_ui() -> void:
 		)
 		var logo := TextureRect.new()
 		logo.texture = logo_atlas
-		logo.custom_minimum_size = STARTSCREEN_LOGO_MIN_SIZE
+		# No fixed minimum size here: apply_menu_responsive_for derives the
+		# Logo rect from the viewport on build and every resize (02-32).
 		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -767,7 +770,12 @@ func _build_ui() -> void:
 		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT"),
 		menu_font,
 	)
-	quit_btn.pressed.connect(func(): get_tree().quit())
+	_quit_btn = quit_btn
+	quit_btn.pressed.connect(_on_quit_pressed)
+	# Arm lives only while the pointer/focus stays on QUIT; leaving either
+	# disarms back to the plain QUIT label (02-30).
+	quit_btn.mouse_exited.connect(_disarm_quit)
+	quit_btn.focus_exited.connect(_disarm_quit)
 	menu_v.add_child(quit_btn)
 
 	# RE-L-02/RE-L-27: the authored startscreen has a PlayTutorial entry
@@ -780,6 +788,15 @@ func _build_ui() -> void:
 			"Play Tutorial",
 		), menu_font)
 	tutorial_btn.pressed.connect(_on_tutorial_pressed)
+	# 02-29: authored visibility comes from BPUI_MainMenu
+	# UpdatePlayButtonVisibility reading GetFtueState (BPUI_MainMenu.json
+	# :774-1016; predicate body not decoded). No FTUE-complete flag exists in
+	# GameState/SaveSystem to gate on (grep Ftue|FTUE|tutorial_done in
+	# game/src: only map/progression constants, no completion predicate), so
+	# the sanctioned fallback hides the row by default — KF001/KF002/KF003
+	# show PLAY/SETTINGS/CREDITS/QUIT only. The button and its signal stay;
+	# FocusNav skips hidden subtrees, so the pad ring is unaffected.
+	tutorial_btn.visible = false
 	menu_v.add_child(tutorial_btn)
 
 	_apply_menu_responsive()
@@ -798,6 +815,33 @@ func _build_ui() -> void:
 
 func _on_menu_resized() -> void:
 	_apply_menu_responsive()
+
+
+## 02-30: authored quit asks first. BPUI_TitleScreen Quit pushes
+## BPUI_ConfirmationWindow; the row is ST_Screens
+## Screen.MainMenu.Quit.Confirmation ("Quit and close the game?", verified in
+## game/data/generated/tables/StringTables/ST_Screens.json). No
+## ConfirmationWindow helper exists in game/src/ui, so the QUIT row itself
+## carries the confirmation: first press arms (relabel to the authored
+## row), second press quits. PORT_DECISION (no window widget built).
+func _on_quit_pressed() -> void:
+	if _quit_btn == null:
+		return
+	if not _quit_armed:
+		_quit_armed = true
+		_quit_btn.text = UIStringsScript.st_upper(
+			"ST_Screens", "Screen.MainMenu.Quit.Confirmation", "Quit and close the game?"
+		)
+		return
+	get_tree().quit()
+
+
+func _disarm_quit() -> void:
+	if not _quit_armed:
+		return
+	_quit_armed = false
+	if _quit_btn != null:
+		_quit_btn.text = UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Quit", "QUIT")
 
 
 func _apply_menu_responsive() -> void:
@@ -880,8 +924,16 @@ func _on_tutorial_pressed() -> void:
 ## the click frame never sits on a frozen menu while mission_controller
 ## _ready/start_contract runs its synchronous pre-overlay setup. The overlay
 ## is root-level PROCESS_MODE_ALWAYS; mission_controller creates a second one
-## for the real load and frees it, and this menu instance is freed with the
-## menu scene on switch.
+## for the real load and frees it. This menu instance is a tree-root child,
+## so `change_scene_to_file` does NOT free it with the menu scene (W5 live
+## playthrough: it sat as a permanent full-screen Loading... over the
+## running mission). It finishes itself instead: `_watch_for_mission_ready`
+## (deferred, in the overlay's own process mode) polls each frame for the
+## incoming mission scene and connects its `mission_ready` to the overlay's
+## finish — the same signal boundary mission_controller uses for its own
+## instance. The poll self-terminates on mission_ready or when the overlay
+## is freed; a mission that never becomes current_scene leaves the overlay
+## visible (correct: nothing to reveal yet).
 func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	var loading: Node = LoadingScreenScript.new()
 	# Deferred add: the autostart path calls this from _ready while the root
@@ -889,6 +941,8 @@ func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	# runtime-smoke scan rejects that engine error).
 	get_tree().root.add_child.call_deferred(loading)
 	await get_tree().process_frame
+	if loading.has_method("_watch_for_mission_ready"):
+		loading.call("_watch_for_mission_ready")
 	await get_tree().process_frame
 	if loading.has_method("start_loading"):
 		loading.call("start_loading", title, clue, map_id)
@@ -930,7 +984,11 @@ func _launch() -> void:
 	GameState.free_play_pending = false
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
-	await _show_preload_overlay(str(info.get("title", "")), str(info.get("description", "")), map_id)
+	await _show_preload_overlay(
+		str(info.get("title", "")),
+		str(info.get("description", "")),
+		map_id,
+	)
 	_change_to_mission_deferred()
 
 

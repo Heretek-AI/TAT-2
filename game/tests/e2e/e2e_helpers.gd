@@ -10,7 +10,6 @@ var root: Window
 var fails: int = 0
 var passed: int = 0
 var total: int = 0
-
 var _script_cache: Dictionary = {}
 var _scene_cache: Dictionary = {}
 var _saved_gs: Dictionary = {}
@@ -30,9 +29,17 @@ func _init(p_tree: SceneTree) -> void:
 func boot_problems() -> Array[String]:
 	var missing: Array[String] = []
 	var checks: Array[Dictionary] = [
-		{"label": "generated data", "path": "res://data/generated", "need_file": "res://data/generated/materials.json"},
-		{"label": "UE raw/content assets", "path": "res://assets/ue", "need_file": ""},
-		{"label": "extracted capture", "path": repo_path("extracted"), "need_file": repo_path("extracted/json")},
+		{
+			"label": "generated data",
+			"path": "res://data/generated",
+			"need_file": "res://data/generated/materials.json",
+		},
+		{ "label": "UE raw/content assets", "path": "res://assets/ue", "need_file": "" },
+		{
+			"label": "extracted capture",
+			"path": repo_path("extracted"),
+			"need_file": repo_path("extracted/json"),
+		},
 	]
 	for c: Dictionary in checks:
 		var p: String = str(c.get("path", ""))
@@ -266,17 +273,31 @@ func step_physics(frames: int = 1) -> void:
 func free_node(n: Node) -> void:
 	if n != null and is_instance_valid(n):
 		n.queue_free()
-	await step_process(2)
+		await step_process(2)
+		# Depth-1 final-fix #2: queue_free is deferred -- the node (and its
+		# group memberships/physics bodies) stay LIVE until the frame
+		# flushes. Two process frames can elapse before a physics tick
+		# registers the free, so a freed arena's player body kept
+		# occluding the next leg's sight ray at the shared arena origin
+		# (T3-25: two "player"-group bodies at one position, the stale
+		# one blocking _can_see_player). Wait until actually gone.
+		while is_instance_valid(n) and not n.is_queued_for_deletion():
+			await tree.physics_frame
+		await tree.physics_frame
 
 
-func instantiate_mission(contract_order: int, max_frames: int = 240, difficulty: int = 1) -> Dictionary:
+func instantiate_mission(
+	contract_order: int,
+	max_frames: int = 240,
+	difficulty: int = 1,
+) -> Dictionary:
 	var gs: Node = game_state()
 	if gs != null:
 		gs.set("difficulty", difficulty)
 		gs.set("active_contract_order", contract_order)
 	var sc: PackedScene = load_scene("res://scenes/mission.tscn")
 	if sc == null or root == null:
-		return {"mission": null, "player": null, "hud": null, "timed_out": true}
+		return { "mission": null, "player": null, "hud": null, "timed_out": true }
 	var m: Node = sc.instantiate()
 	root.add_child(m)
 	var wait_f: int = 0
@@ -296,11 +317,13 @@ func instantiate_mission(contract_order: int, max_frames: int = 240, difficulty:
 	# The mission-start letter is an input modal (T06, RE-H-12): a player closes
 	# it before playing, so the harness does too. This is test setup, not an
 	# assertion change — the gameplay checks below assume gameplay input.
-	if h != null and h.has_method("is_mission_letter_open") and bool(h.call("is_mission_letter_open")):
+	if (h != null
+			and h.has_method("is_mission_letter_open")
+			and bool(h.call("is_mission_letter_open"))):
 		if h.has_method("_close_mission_letter"):
 			h.call("_close_mission_letter")
 			await step_process(2)
-	return {"mission": m, "player": p, "hud": h, "timed_out": timed_out}
+	return { "mission": m, "player": p, "hud": h, "timed_out": timed_out }
 
 
 func make_arena(origin: Vector3 = Vector3(9500.0, 500.0, 9500.0)) -> Dictionary:
@@ -325,10 +348,16 @@ func make_arena(origin: Vector3 = Vector3(9500.0, 500.0, 9500.0)) -> Dictionary:
 	if lp != null:
 		arena.add_child(lp)
 	await step_physics(2)
-	return {"arena": arena, "floor": floor_body, "light_probe": lp, "origin": origin}
+	return { "arena": arena, "floor": floor_body, "light_probe": lp, "origin": origin }
 
 
-func add_wall_box(parent: Node3D, local_pos: Vector3, size: Vector3, node_name: String = "ArenaWall", surface_type: String = "") -> StaticBody3D:
+func add_wall_box(
+	parent: Node3D,
+	local_pos: Vector3,
+	size: Vector3,
+	node_name: String = "ArenaWall",
+	surface_type: String = "",
+) -> StaticBody3D:
 	var sb: StaticBody3D = StaticBody3D.new()
 	sb.name = node_name
 	sb.collision_layer = 1
@@ -351,7 +380,12 @@ func add_wall_box(parent: Node3D, local_pos: Vector3, size: Vector3, node_name: 
 	return sb
 
 
-func spawn_test_player(arena: Node3D, local_pos: Vector3, light_probe: Node = null, level_ctrl: Node = null) -> Node:
+func spawn_test_player(
+	arena: Node3D,
+	local_pos: Vector3,
+	light_probe: Node = null,
+	level_ctrl: Node = null,
+) -> Node:
 	var gs: Node = game_state()
 	if gs != null:
 		gs.set("state", "playing")
@@ -622,20 +656,36 @@ func is_teal_style(box: StyleBoxFlat) -> bool:
 ## count. This helper reads three real sources instead:
 ##   * `run_tests.gd` source -> numbered suite markers (`# 117.` / `["117", ...]`);
 ##   * `tools/gate_ratchet.json` -> `gates.run_tests.passes` (the floor);
-##   * the committed evidence log named by `evidence.dir/run_tests` -> it must
-##     record `SUMMARY: fails=0` and at least the floor's PASS lines.
+##   * the evidence log named by `evidence.dir/run_tests` (or the same-named
+##     log under $TAT2_GATE_RATCHET_EVIDENCE_DIR when the parallel runner
+##     exports it) -> it must record `SUMMARY: fails=0` and at least the
+##     floor's PASS lines. The caller drops an in-progress log (no SUMMARY
+##     yet, e.g. suite 181 reading its own run's file) to `log_present=false`.
 ## Pure over the three texts (no engine/data dependency), returns
 ## {markers, max_marker, floor, log_passes, log_fails, problems:Array[String]}.
-func suite_ratchet_stats(rt_src: String, ratchet_v: Variant, log_text: String, log_present: bool = true) -> Dictionary:
+func suite_ratchet_stats(
+	rt_src: String,
+	ratchet_v: Variant,
+	log_text: String,
+	log_present: bool = true,
+) -> Dictionary:
 	var markers: Dictionary = {}
 	var re_comment := RegEx.new()
 	re_comment.compile("(?m)^[ \\t]*#[ \\t]*(\\d+)\\.")
 	for m: RegExMatch in re_comment.search_all(rt_src):
 		markers[int(m.get_string(1))] = true
+	# Numbered suites live in the runner array as multi-line literals:
+	#   [\n\t"181",\n\t...
+	# The old same-line `["NNN",` pattern matched nothing once the array was
+	# reformatted onto separate lines, leaving only the `# N.` comment
+	# markers (max 99) and a false "max marker < 120" failure.
 	var re_suite := RegEx.new()
-	re_suite.compile("\\[\"(\\d{2,3})\",")
+	re_suite.compile("\\[\"(\\d{2,3})\",|\"(\\d{2,3})\",")
 	for m2: RegExMatch in re_suite.search_all(rt_src):
-		markers[int(m2.get_string(1))] = true
+		var num_s: String = m2.get_string(1)
+		if num_s == "":
+			num_s = m2.get_string(2)
+		markers[int(num_s)] = true
 	var max_marker: int = 0
 	for k: Variant in markers.keys():
 		max_marker = maxi(max_marker, int(k))

@@ -10,11 +10,9 @@ extends CanvasLayer
 const MobileProfile := preload("res://src/core/mobile_profile.gd")
 const ThemeScript := preload("res://src/ui/art_nouveau_theme.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-
 # P1 theme routing (audit-ui P1-3): every fill/border/label below references a
 # ThemeScript.TOUCH_* token (the teal/gold/ivory aliases in
 # res://src/ui/art_nouveau_theme.gd). Zero inline Color( in screen code.
-
 const STICK_ZONE_WIDTH_FRACTION: float = 0.42
 const STICK_ZONE_TOP_FRACTION: float = 0.28
 const STICK_RADIUS_FRACTION: float = 0.15
@@ -25,7 +23,6 @@ const AUTO_SPRINT_DELAY: float = 0.35
 const DEFAULT_TOUCH_SENSITIVITY: float = 2.5
 
 var hud: Node = null
-
 var _root: Control
 var _stick_base: Panel
 var _stick_knob: Panel
@@ -40,6 +37,7 @@ var _buttons: Dictionary = {} # id -> { control, center, radius, action, hold, l
 var _button_order: Array[String] = []
 var _held_actions: Dictionary = {}
 var _auto_sprint_time: float = 0.0
+var _last_stick_msec: int = 0
 var _tool_badges: Dictionary = {}
 var _prompt_label: Label
 var _interact_btn_id: String = "interact"
@@ -63,9 +61,37 @@ func _exit_tree() -> void:
 	clear_input()
 
 
+func _input(event: InputEvent) -> void:
+	if GameState.state != "playing" or get_tree().paused:
+		return
+	if event is InputEventScreenTouch:
+		var touch: InputEventScreenTouch = event as InputEventScreenTouch
+		if touch.pressed:
+			_handle_touch_down(touch.index, touch.position)
+		else:
+			_handle_touch_up(touch.index)
+	elif event is InputEventScreenDrag:
+		var drag: InputEventScreenDrag = event as InputEventScreenDrag
+		_handle_drag(drag.index, drag.position)
+
+
+func _process(delta: float) -> void:
+	if GameState.state != "playing" or get_tree().paused:
+		return
+	_refresh_accum += delta
+	if _refresh_accum < 0.2:
+		return
+	_refresh_accum = 0.0
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player")
+	_refresh_prompt()
+	_refresh_charges()
+	_refresh_ability_label()
+
+
 func clear_input() -> void:
 	for action: Variant in _held_actions.keys():
-		Input.action_release(str(action))
+		_dispatch_action(str(action), false)
 	_held_actions.clear()
 	_set_move_actions(Vector2.ZERO)
 	_stick_touch = -1
@@ -73,6 +99,7 @@ func clear_input() -> void:
 	_stick_vector = Vector2.ZERO
 	_button_touches.clear()
 	_auto_sprint_time = 0.0
+	_last_stick_msec = 0
 	if _stick_base != null:
 		_stick_base.visible = false
 	if _stick_knob != null:
@@ -105,21 +132,114 @@ func _build_ui() -> void:
 
 	# Primary / jump (right edge). Authored ST_Settings_Input/Tools verbs where a
 	# row exists; the rest are the port's short touch captions.
-	_add_button("primary", "primary_action", false, 54.0, UIStringsScript.loc("HIT").to_upper(), "") ## PORT COPY (no authored row)
-	_add_button("jump", "jump", false, 34.0, UIStringsScript.st_upper("ST_Settings", "Settings.Controls.Jump", "Jump"), "")
+	_add_button(
+		"primary",
+		"primary_action",
+		false,
+		54.0,
+		UIStringsScript.loc("HIT").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
+	_add_button(
+		"jump",
+		"jump",
+		false,
+		34.0,
+		UIStringsScript.st_upper("ST_Settings", "Settings.Controls.Jump", "Jump"),
+		"",
+	)
 	# Interact / ability
-	_add_button(_interact_btn_id, "interact", false, 40.0, UIStringsScript.st_upper("ST_Tools", "Tools_Deploy_Generic_Use", "Use"), "")
-	_add_button("ability", "ability", false, 36.0, UIStringsScript.loc("SKILL").to_upper(), "") ## PORT COPY (no authored row)
+	_add_button(
+		_interact_btn_id,
+		"interact",
+		false,
+		40.0,
+		UIStringsScript.st_upper("ST_Tools", "Tools_Deploy_Generic_Use", "Use"),
+		"",
+	)
+	_add_button(
+		"ability",
+		"ability",
+		false,
+		36.0,
+		UIStringsScript.loc("SKILL").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
 	# Tools
-	_add_button("tool_1", "tool_1", false, 28.0, UIStringsScript.loc("SAP").to_upper(), "") ## PORT COPY (no authored row)
-	_add_button("tool_2", "tool_2", false, 28.0, UIStringsScript.loc("SMOKE").to_upper(), "") ## PORT COPY (no authored row)
-	_add_button("tool_3", "tool_3", false, 28.0, UIStringsScript.loc("FAIRY").to_upper(), "") ## PORT COPY (no authored row)
-	_add_button("vision", "thief_vision", false, 26.0, UIStringsScript.loc("EYE").to_upper(), "") ## PORT COPY (no authored row)
+	_add_button(
+		"tool_1",
+		"tool_1",
+		false,
+		28.0,
+		UIStringsScript.loc("SAP").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
+	_add_button(
+		"tool_2",
+		"tool_2",
+		false,
+		28.0,
+		UIStringsScript.loc("SMOKE").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
+	_add_button(
+		"tool_3",
+		"tool_3",
+		false,
+		28.0,
+		UIStringsScript.loc("FAIRY").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
+	_add_button(
+		"vision",
+		"thief_vision",
+		false,
+		26.0,
+		UIStringsScript.loc("EYE").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
 	# Utility row (bottom centre)
-	_add_button("crouch", "crouch", false, 28.0, UIStringsScript.st_upper("ST_Settings_Input", "InputSetting.Movement.Crouch", "Crouch"), "")
-	_add_button("sprint", "sprint", true, 28.0, UIStringsScript.st_upper("ST_Settings", "Settings.Controls.KBM.Sprint", "Sprint"), "")
-	_add_button("lean_left", "lean_left", true, 26.0, UIStringsScript.loc("LEAN L").to_upper(), "") ## PORT COPY (no authored row)
-	_add_button("lean_right", "lean_right", true, 26.0, UIStringsScript.loc("LEAN R").to_upper(), "") ## PORT COPY (no authored row)
+	_add_button(
+		"crouch",
+		"crouch",
+		false,
+		28.0,
+		UIStringsScript.st_upper("ST_Settings_Input", "InputSetting.Movement.Crouch", "Crouch"),
+		"",
+	)
+	# 02-64: authored ST_HUD MapButtonLabel ("Map"); hud consumes map_toggle.
+	_add_button(
+		"map",
+		"map_toggle",
+		false,
+		26.0,
+		UIStringsScript.st_upper("ST_HUD", "MapButtonLabel", "Map"),
+		"",
+	)
+	_add_button(
+		"sprint",
+		"sprint",
+		true,
+		28.0,
+		UIStringsScript.st_upper("ST_Settings", "Settings.Controls.KBM.Sprint", "Sprint"),
+		"",
+	)
+	_add_button(
+		"lean_left",
+		"lean_left",
+		true,
+		26.0,
+		UIStringsScript.loc("LEAN L").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
+	_add_button(
+		"lean_right",
+		"lean_right",
+		true,
+		26.0,
+		UIStringsScript.loc("LEAN R").to_upper(),
+		"",
+	) ## PORT COPY (no authored row)
 	# Pause
 	_add_button("pause", "", false, 24.0, "II", "")
 
@@ -150,7 +270,14 @@ func _make_circle(fill: Color, border: Color, border_px: float) -> Panel:
 	return panel
 
 
-func _add_button(id: String, action: String, hold: bool, radius: float, text: String, icon_path: String) -> void:
+func _add_button(
+	id: String,
+	action: String,
+	hold: bool,
+	radius: float,
+	text: String,
+	icon_path: String,
+) -> void:
 	var panel: Panel = _make_circle(ThemeScript.TOUCH_BTN_FILL, ThemeScript.TOUCH_BTN_BORDER, 2.0)
 	panel.name = "Touch_" + id
 	var label: Label = Label.new()
@@ -216,9 +343,10 @@ func _layout() -> void:
 	var util_y: float = size.y - _safe.size.y - margin - 30.0 * s
 	var util_x: float = size.x * 0.5 - 120.0 * s
 	_place("crouch", Vector2(util_x, util_y), 28.0 * s, s)
-	_place("sprint", Vector2(util_x + 76.0 * s, util_y), 28.0 * s, s)
-	_place("lean_left", Vector2(util_x + 152.0 * s, util_y), 26.0 * s, s)
-	_place("lean_right", Vector2(util_x + 224.0 * s, util_y), 26.0 * s, s)
+	_place("map", Vector2(util_x + 76.0 * s, util_y), 26.0 * s, s)
+	_place("sprint", Vector2(util_x + 152.0 * s, util_y), 28.0 * s, s)
+	_place("lean_left", Vector2(util_x + 224.0 * s, util_y), 26.0 * s, s)
+	_place("lean_right", Vector2(util_x + 296.0 * s, util_y), 26.0 * s, s)
 
 	var interact_center: Vector2 = get_button_center("interact")
 	_prompt_label.size = Vector2(320.0 * s, 40.0 * s)
@@ -261,24 +389,8 @@ func _place(id: String, center: Vector2, radius: float, s: float) -> void:
 	var icon: Node = panel.get_node_or_null("Icon")
 	if icon is TextureRect:
 		var tr: TextureRect = icon as TextureRect
-		tr.size = panel.size * 0.62
-		tr.position = panel.size * 0.19
 		tr.size = panel.size * 0.5
 		tr.position = Vector2(panel.size.x * 0.25, panel.size.y * 0.12)
-
-
-func _input(event: InputEvent) -> void:
-	if GameState.state != "playing" or get_tree().paused:
-		return
-	if event is InputEventScreenTouch:
-		var touch: InputEventScreenTouch = event as InputEventScreenTouch
-		if touch.pressed:
-			_handle_touch_down(touch.index, touch.position)
-		else:
-			_handle_touch_up(touch.index)
-	elif event is InputEventScreenDrag:
-		var drag: InputEventScreenDrag = event as InputEventScreenDrag
-		_handle_drag(drag.index, drag.position)
 
 
 func _handle_touch_down(index: int, pos: Vector2) -> void:
@@ -290,7 +402,9 @@ func _handle_touch_down(index: int, pos: Vector2) -> void:
 		_press_button(hit)
 		return
 	var size: Vector2 = _root.size
-	if pos.x <= size.x * STICK_ZONE_WIDTH_FRACTION and pos.y >= size.y * STICK_ZONE_TOP_FRACTION and _stick_touch < 0:
+	if (pos.x <= size.x * STICK_ZONE_WIDTH_FRACTION
+			and pos.y >= size.y * STICK_ZONE_TOP_FRACTION
+			and _stick_touch < 0):
 		_stick_touch = index
 		_stick_center = pos
 		_stick_base.position = pos - _stick_base.size * 0.5
@@ -298,6 +412,7 @@ func _handle_touch_down(index: int, pos: Vector2) -> void:
 		_stick_base.visible = true
 		_stick_knob.visible = true
 		_stick_vector = Vector2.ZERO
+		_last_stick_msec = Time.get_ticks_msec()
 		return
 	if pos.x >= size.x * LOOK_ZONE_START_FRACTION and _look_touch < 0:
 		_look_touch = index
@@ -310,6 +425,7 @@ func _handle_touch_up(index: int) -> void:
 		_stick_vector = Vector2.ZERO
 		_stick_base.visible = false
 		_stick_knob.visible = false
+		_last_stick_msec = 0
 		_set_move_actions(Vector2.ZERO)
 		_release_auto_sprint()
 		return
@@ -360,12 +476,11 @@ func _press_button(id: String) -> void:
 	if action == "":
 		return
 	var hold: bool = bool(entry["hold"])
-	if hold:
-		if not _held_actions.has(action):
-			Input.action_press(action)
-			_held_actions[action] = true
-	else:
-		_dispatch_action(action)
+	if not _held_actions.has(action):
+		_held_actions[action] = true
+		# 02-63: every touch button presses on down and releases on up
+		# (_release_button); hold buttons merely stay pressed longer.
+		_dispatch_action(action, true)
 	_flash(id, true)
 
 
@@ -374,21 +489,17 @@ func _release_button(id: String) -> void:
 	if entry.is_empty():
 		return
 	var action: String = str(entry["action"])
-	if bool(entry["hold"]) and _held_actions.has(action):
-		Input.action_release(action)
+	if action != "" and _held_actions.has(action):
 		_held_actions.erase(action)
+		_dispatch_action(action, false)
 	_flash(id, false)
 
 
-func _dispatch_action(action: String) -> void:
-	var press: InputEventAction = InputEventAction.new()
-	press.action = action
-	press.pressed = true
-	Input.parse_input_event(press)
-	var release: InputEventAction = InputEventAction.new()
-	release.action = action
-	release.pressed = false
-	Input.parse_input_event(release)
+func _dispatch_action(action: String, pressed: bool) -> void:
+	var ev: InputEventAction = InputEventAction.new()
+	ev.action = action
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
 
 
 func _flash(id: String, down: bool) -> void:
@@ -404,6 +515,14 @@ func _flash(id: String, down: bool) -> void:
 
 
 func _apply_stick() -> void:
+	# 02-66: real elapsed time since the previous stick event (drag cadence
+	# is device-rate dependent; a fixed 1/60 step per event was wrong).
+	# The drag handler carries no delta, so diff wall-clock ticks here.
+	var now_msec: int = Time.get_ticks_msec()
+	var dt: float = 0.0
+	if _last_stick_msec > 0:
+		dt = clampf(float(now_msec - _last_stick_msec) / 1000.0, 0.0, 0.25)
+	_last_stick_msec = now_msec
 	var vec: Vector2 = _stick_vector
 	var mag: float = vec.length()
 	if mag < STICK_DEADZONE:
@@ -414,7 +533,7 @@ func _apply_stick() -> void:
 		var scaled: float = (mag - STICK_DEADZONE) / (1.0 - STICK_DEADZONE)
 		vec = vec.normalized() * minf(scaled, 1.0)
 		if scaled >= AUTO_SPRINT_MAG:
-			_auto_sprint_time += 1.0 / 60.0
+			_auto_sprint_time += dt
 		else:
 			_auto_sprint_time = 0.0
 	if vec == Vector2.ZERO:
@@ -475,27 +594,22 @@ func _settings() -> Dictionary:
 	return settings if settings is Dictionary else {}
 
 
-func _process(delta: float) -> void:
-	if GameState.state != "playing" or get_tree().paused:
-		return
-	_refresh_accum += delta
-	if _refresh_accum < 0.2:
-		return
-	_refresh_accum = 0.0
-	if _player == null or not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group("player")
-	_refresh_prompt()
-	_refresh_charges()
-	_refresh_ability_label()
-
-
 func _refresh_prompt() -> void:
 	var prompt: String = ""
+	var verb_found: bool = false
 	if hud != null:
-		var value: Variant = hud.get("current_prompt")
-		if value is String:
-			prompt = str(value).strip_edges()
-	if prompt.begins_with("["):
+		# 02-65: the HUD owns the structured (action_id, verb) prompt state.
+		# Prefer its verbatim verb when present (never re-strip it); fall
+		# back to the legacy leading-[...] strip of current_prompt.
+		var verb_variant: Variant = hud.get("current_prompt_verb")
+		if verb_variant is String and str(verb_variant).strip_edges() != "":
+			prompt = str(verb_variant).strip_edges()
+			verb_found = true
+		if not verb_found:
+			var value: Variant = hud.get("current_prompt")
+			if value is String:
+				prompt = str(value).strip_edges()
+	if not verb_found and prompt.begins_with("["):
 		var end: int = prompt.find("]")
 		if end > 1:
 			prompt = prompt.substr(end + 1).strip_edges()
@@ -551,7 +665,5 @@ func _refresh_ability_label() -> void:
 			label.text = UIStringsScript.loc("Wire").to_upper() ## PORT COPY (no authored row)
 		"chameleon":
 			label.text = UIStringsScript.loc("Mask").to_upper() ## PORT COPY (no authored row)
-		"moth":
-			label.text = UIStringsScript.loc("Astral").to_upper() ## PORT COPY (no authored row)
 		_:
 			label.text = UIStringsScript.loc("Skill").to_upper() ## PORT COPY (no authored row)

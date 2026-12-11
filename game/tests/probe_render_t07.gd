@@ -21,7 +21,6 @@ const MobileProfile := preload("res://src/core/mobile_profile.gd")
 ## Loaded lazily: mission_controller.gd references the GameState/GameData
 ## autoload globals, which are not registered yet while this script is parsed.
 const MISSION_SCRIPT_PATH := "res://src/missions/mission_controller.gd"
-
 ## A room bubble is COVERED when at least this many authored lights from it are
 ## instanced. 1 is the fair-allocation promise itself: no authored room may end
 ## up with zero lights while another room takes many.
@@ -253,7 +252,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 				authored.size(),
 				kept.size(),
 				100.0 * float(kept.size()) / maxf(float(authored.size()), 1.0),
-				spawns.size()
+				spawns.size(),
 			]
 		)
 	)
@@ -268,7 +267,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 				covered,
 				100.0 * float(covered) / maxf(float(cells_auth.size()), 1.0),
 				covered_legacy,
-				100.0 * float(covered_legacy) / maxf(float(cells_auth.size()), 1.0)
+				100.0 * float(covered_legacy) / maxf(float(cells_auth.size()), 1.0),
 			]
 		)
 	)
@@ -281,7 +280,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 				covered_bubbles,
 				100.0 * float(covered_bubbles) / maxf(float(bubbles_auth.size()), 1.0),
 				covered_bubbles_legacy,
-				100.0 * float(covered_bubbles_legacy) / maxf(float(bubbles_auth.size()), 1.0)
+				100.0 * float(covered_bubbles_legacy) / maxf(float(bubbles_auth.size()), 1.0),
 			]
 		)
 	)
@@ -320,7 +319,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 					l_src.size(),
 					src_auth.size(),
 					_covered_cells(src_auth, f_src, coarse),
-					_covered_cells(src_auth, l_src, coarse)
+					_covered_cells(src_auth, l_src, coarse),
 				]
 			)
 		)
@@ -345,7 +344,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 					if not kept_intensity.is_empty()
 					else -1.0
 				),
-				kept_radius_ge6
+				kept_radius_ge6,
 			]
 		)
 	)
@@ -417,7 +416,7 @@ func _audit_map(map_id: String, ll: Node, order: int) -> void:
 					best_dist,
 					best_radius,
 					best_excess,
-					"SPILL" if best_excess <= 0.0 else "DARK"
+					"SPILL" if best_excess <= 0.0 else "DARK",
 				]
 			)
 		)
@@ -647,7 +646,7 @@ func _audit_presets() -> void:
 					moon.light_angular_distance,
 					str(env.ssil_enabled),
 					str(env.ssao_enabled),
-					str(env.sdfgi_enabled)
+					str(env.sdfgi_enabled),
 				]
 			)
 		)
@@ -657,7 +656,7 @@ func _audit_presets() -> void:
 				% [
 					str(ibl.get("cubemap_ue_path", "")),
 					str(ibl.get("cubemap_res_path", "")),
-					str(ibl.get("available", false))
+					str(ibl.get("available", false)),
 				]
 			)
 		)
@@ -674,7 +673,7 @@ func _audit_presets() -> void:
 					str(pp.get("gain_highlights")),
 					str(pp.get("gamma_highlights")),
 					float(pp.get("bloom_intensity", 0.0)),
-					str(pp.get("auto_exposure_bias"))
+					str(pp.get("auto_exposure_bias")),
 				]
 			)
 		)
@@ -709,9 +708,13 @@ func _audit_presets() -> void:
 				"moon takes the authored LightSourceAngle",
 				"angular_distance=%.1f" % moon.light_angular_distance
 			)
+			# Depth-1 closure: the authored daylight cubemap IS loadable in
+			# this env (available=true), so the sky contribution is the
+			# authored 1.0 (weather_profile IBL path). The old ==0.0 pin
+			# encoded the pre-staging fail-closed state.
 			_check(
-				env.ambient_light_sky_contribution == 0.0,
-				"sky contribution stays 0 until the authored cubemap is loadable",
+				is_equal_approx(env.ambient_light_sky_contribution, 1.0),
+				"sky contribution is the authored 1.0 when the cubemap is loadable",
 				(
 					"sky_contribution=%.2f available=%s"
 					% [env.ambient_light_sky_contribution, str(ibl.get("available", false))]
@@ -780,14 +783,28 @@ func _audit_presets() -> void:
 				float(sm.get_shader_parameter("cloud_haze")),
 				float(sm.get_shader_parameter("cloud_coverage")),
 				float(sm.get_shader_parameter("star_amount")),
-				float(den_sm.get_shader_parameter("haze_amount"))
+				float(den_sm.get_shader_parameter("haze_amount")),
 			]
 		)
 	)
+	# Sprint Wave-3 W2 (audit 04 P0): the warm veil is deleted (amount 0.0
+	# everywhere); the dome is the authored C_Sky_Gradient. The old pin
+	# required the invented veil > 0.
 	_check(
-		haze_amt > 0.0,
-		"Guildhall gets the documented warm sky haze (was dead code)",
+		haze_amt == 0.0,
+		"Guildhall warm sky veil deleted (authored gradient only)",
 		"haze_amount=%.2f" % haze_amt
+	)
+	_check(
+		float(sm.get_shader_parameter("sky_gradient_enabled")) == 1.0
+			and absf(float(sm.get_shader_parameter("horizon_falloff")) - 0.848437) < 0.0001
+			and absf(float(sm.get_shader_parameter("sky_radiance_scale")) - 1.0) < 0.0001,
+		"Guildhall sky samples authored C_Sky_Gradient + HorizonFalloff at identity scale",
+		"grad=%s falloff=%s scale=%s" % [
+			str(sm.get_shader_parameter("sky_gradient_enabled")),
+			str(sm.get_shader_parameter("horizon_falloff")),
+			str(sm.get_shader_parameter("sky_radiance_scale")),
+		]
 	)
 	_check(
 		float(den_sm.get_shader_parameter("haze_amount")) == 0.0,

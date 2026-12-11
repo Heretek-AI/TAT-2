@@ -212,7 +212,11 @@ def main() -> int:
         "escape_gate.gd covered by the dict/call-literal scan",
     )
     # Swarm #16: seventh Den script (authored desk-lamp toggle) joins the scan.
-    check(len(audit.DEN_INTERACTABLE_FILES) == 7, "seven den scripts scanned")
+    # Wave-4 closure (2026-12-09): the directory holds 9 authored .gd scripts
+    # at HEAD (candelabra, pedestal, desk_lamp, gramophone, ledger, map_table,
+    # telescope, wall_light, wardrobe); the ==7 pin predated the ledger/map/
+    # telescope additions and was already red at HEAD 73fceb0f (glob is dynamic).
+    check(len(audit.DEN_INTERACTABLE_FILES) == 9, "nine den scripts scanned")
     for p in audit.DEN_INTERACTABLE_FILES:
         check(p.is_file(), f"den script exists: {p.name}")
         check(
@@ -247,7 +251,7 @@ def main() -> int:
     m = re.search(r"invented=(\d+)", proc.stdout)
     check(m is not None and int(m.group(1)) <= 112, "live invented within 112")
     sys.path.insert(0, str(ROOT / "tools"))
-    import check_gate_ratchet as cgr  # noqa: PLC0415
+    import check_gate_ratchet as cgr
 
     ratchet = json.loads((ROOT / "tools/gate_ratchet.json").read_text())
     wave5_report = (ROOT / "docs/reports/wave5-20261205.md").read_text()
@@ -280,17 +284,20 @@ def main() -> int:
     )
     check(
         report_safe,
-        "gate_ratchet report resolves safely under docs/reports/ (got=%r)"
-        % report_rel,
+        "gate_ratchet report resolves safely under docs/reports/ (got=%r)" % report_rel,
     )
-    report_text = report_candidate.read_text() if report_safe and report_candidate else ""
+    report_text = (
+        report_candidate.read_text() if report_safe and report_candidate else ""
+    )
     report_measured_on = cgr._extract_measured_on(report_text) if report_text else None
     check(
         measured_on != "" and report_measured_on == measured_on,
         "measured_on matches explicit field in gate_ratchet.report (got=%r want=%r)"
         % (report_measured_on, measured_on),
     )
-    gates_obj = ratchet.get("gates", {}) if isinstance(ratchet.get("gates"), dict) else {}
+    gates_obj = (
+        ratchet.get("gates", {}) if isinstance(ratchet.get("gates"), dict) else {}
+    )
     compile_checked = int(gates_obj.get("compile", {}).get("checked", 0))
     run_tests_passes = int(gates_obj.get("run_tests", {}).get("passes", 0))
     check(

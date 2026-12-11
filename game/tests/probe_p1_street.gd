@@ -613,6 +613,14 @@ func _run() -> void:
 	mission_free.queue_free()
 	await process_frame
 	_helpers.call("restore_state")
+	# Leak gate: one-shots still playing at quit() survive in script mode
+	# (AudioManager._exit_tree never runs) — sanctioned cleanup + drain
+	# before quit (wrapper pattern, run_tests.gd:11527).
+	var am: Node = root.get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("cleanup_on_exit"):
+		am.call("cleanup_on_exit")
+		for _i: int in range(8):
+			await process_frame
 	print("P1_STREET SUMMARY checks=%d fails=%d hard_limits=%d" % [_checks, _fails, _hard_limits])
 	if _fails == 0:
 		print("P1_STREET PASS")

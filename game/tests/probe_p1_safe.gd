@@ -334,6 +334,14 @@ func _run() -> void:
 	dressing.queue_free()
 	gate.queue_free()
 	await process_frame
+	# Leak gate: one-shots still playing at quit() survive in script mode
+	# (AudioManager._exit_tree never runs) — sanctioned cleanup + drain
+	# before quit (wrapper pattern, run_tests.gd:11527).
+	var am: Node = root.get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("cleanup_on_exit"):
+		am.call("cleanup_on_exit")
+		for _i: int in range(8):
+			await process_frame
 	print("P1_SAFE %s checks=%d fails=%d skips=%d" % [
 		"PASS" if fails == 0 else "FAIL", checks, fails, skips])
 	quit(0 if fails == 0 else 1)

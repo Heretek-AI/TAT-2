@@ -12610,6 +12610,12 @@ func _initialize() -> void:
 			"Turret clinic sweep/lamp authored states (standalone re-verified green)",
 			"res://tests/probe_turret_clinic.gd",
 			"TURRET_CLINIC_SUMMARY: fails=0 passed=18",
+		],
+		[
+			"297",
+			"Stash confirm-show must not mark opened (standalone re-verified green)",
+			"res://tests/test_stash_confirm_opened.gd",
+			"SUMMARY: fails=0 checks=13",
 		]
 	]:
 		var w2_out: Array = []

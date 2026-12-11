@@ -153,6 +153,40 @@ func _run() -> void:
 	ivy_wall.queue_free()
 	await physics_frame
 
+	# -- T1-10-E regression: a raw SurfaceType12-tagged wall (the E2E shape)
+	# must resolve to Lattice (2.5 m/s / 120 s scramble), not the Stone
+	# fallback's base row (1.0 m/s / 0.25 s). Pre-fix _wall_climb_surface_name
+	# asked SurfaceResolver only, which cannot resolve the raw key, so the
+	# climb ran at base speed and detached after 0.25 s (climb_y=1.41 < 1.5).
+	# SurfaceType13 must likewise resolve to Ivy.
+	var st12_wall: StaticBody3D = _add_box(arena, Vector3(0.0, 2.0, -1.0), Vector3(6.0, 5.0, 1.0), "SurfaceType12")
+	await physics_frame
+	await physics_frame
+	player.global_position = Vector3(0.0, 0.5, 0.0)
+	player.rotation = Vector3.ZERO
+	player.velocity = Vector3(0.0, 0.0, 0.0)
+	player.set("stamina", 260.0)
+	var into_wall2: Vector3 = Vector3(0.0, 0.0, -1.0)
+	var lat_tick: bool = bool(player.call("test_tick_wall_climb", 0.05, into_wall2))
+	var lat_v: float = float((player.get("velocity") as Vector3).y)
+	# Second tick past the 0.25 s base duration: Lattice (120 s) must still
+	# be climbing at the authored 2.5 m/s ramp, never detached.
+	var lat_tick2: bool = bool(player.call("test_tick_wall_climb", 0.3, into_wall2))
+	var lat_v2: float = float((player.get("velocity") as Vector3).y)
+	var scr_lat: Dictionary = player.call("test_scramble_settings_for", "Lattice") as Dictionary
+	_check(lat_tick and lat_tick2 and absf(lat_v2 - 2.5) < 0.35 and _approx(scr_lat.get("scramble_speed_m_s"), 2.5) and _approx(scr_lat.get("duration_s"), 120.0),
+		"T1-10-E SurfaceType12 wall climbs at authored Lattice scramble 2.5 m/s past base duration (no Stone/base fallback)",
+		"T1-10-E raw ST12 fell back to base scramble: tick1=" + str(lat_tick) + " v1=" + str(lat_v) + " tick2=" + str(lat_tick2) + " v2=" + str(lat_v2) + " scr=" + str(scr_lat))
+	var st12_name: String = ""
+	if player.has_method("test_wall_climb_surface_name_for"):
+		var fake_hit: Dictionary = { "collider": st12_wall, "normal": Vector3(0.0, 0.0, 1.0), "position": Vector3(0.0, 0.5, -0.5), "shape": 0 }
+		st12_name = str(player.call("test_wall_climb_surface_name_for", fake_hit))
+	_check(st12_name == "Lattice",
+		"T1-10-E raw SurfaceType12 hit resolves to Lattice via authored raw->name pairing",
+		"T1-10-E raw ST12 resolved to '" + st12_name + "' (want Lattice)")
+	st12_wall.queue_free()
+	await physics_frame
+
 	# -- Item 4 (B3-17): zipwire bindings incl. CT_WireLength rank-0 datum +
 	# rank curve (1000->1600 cm over ranks 0..2) + authored max reach.
 	_check(_approx(player.get("_wire_range_m"), 20.0) and _approx(player.get("_wire_pull_speed_m_s"), 23.0)

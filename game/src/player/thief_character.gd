@@ -1319,9 +1319,29 @@ func _wall_climb_surface_allowed(hit: Dictionary) -> bool:
 
 
 ## Resolved surface name for per-surface climb-speed lookup ("Ivy", "Lattice",
-## "ClimbablePipe", ...). Falls back to the stone default when unknown.
+## "ClimbablePipe", ...). The authored allow-list pairs each raw
+## physmat key with its resolved name via wall_climbable_surface_names
+## (character_movement.json: SurfaceType12 -> Lattice, /13 -> Ivy,
+## /24 -> ClimbablePipe); a raw-tagged hit (raw "SurfaceType12" evidence
+## never resolves through SurfaceResolver, which answers Stone) must map
+## back to its authored name so the scramble lookup finds the override row
+## instead of silently taking the base 1.0 m/s / 0.25 s settings. Falls back
+## to the stone default when unknown.
 func _wall_climb_surface_name(hit: Dictionary) -> String:
-	return SurfaceResolver.surface_for_hit(hit)
+	var resolved: String = SurfaceResolver.surface_for_hit(hit)
+	if resolved != "Stone":
+		return resolved
+	var player: Dictionary = (_traversal_data.get("player", {}) as Dictionary) if _traversal_data is Dictionary else {}
+	var raw_v: Variant = player.get("wall_climbable_surfaces", WALL_CLIMBABLE_SURFACES_FALLBACK)
+	var names_v: Variant = player.get("wall_climbable_surface_names", WALL_CLIMBABLE_NAMES_FALLBACK)
+	var raw: Array = raw_v if raw_v is Array else WALL_CLIMBABLE_SURFACES_FALLBACK
+	var names: Array = names_v if names_v is Array else WALL_CLIMBABLE_NAMES_FALLBACK
+	for e_v: Variant in _wall_climb_evidence(hit):
+		var norm: String = _norm_token(str(e_v))
+		for i: int in range(raw.size()):
+			if i < names.size() and _norm_token(str(raw[i])) == norm:
+				return str(names[i])
+	return resolved
 
 
 ## Authored scramble settings for a resolved surface name (Cycle-4 consumer
@@ -7734,6 +7754,11 @@ func test_release_ledge_grab() -> void:
 
 func test_wall_climb_speeds_for(surface: String) -> Dictionary:
 	return _wall_climb_speeds(surface)
+
+
+## Test seam (T1-10-E): resolved climb surface name for a hit dictionary.
+func test_wall_climb_surface_name_for(hit: Dictionary) -> String:
+	return _wall_climb_surface_name(hit)
 
 
 ## Test seam: enter the wire-crank channel.

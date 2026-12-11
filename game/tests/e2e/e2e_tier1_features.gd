@@ -2748,17 +2748,29 @@ func _feat_23_surface_hearing_sprint() -> void:
 	g.set("sight_range", 12.0)
 	await h.step_process(2)
 	var dist: float = (g as Node3D).global_position.distance_to((p as Node3D).global_position)
-	# Sprint in place-adjacent: hold forward+shift so the real footstep cadence
+	# Sprint toward the guard-facing axis so the real footstep cadence
 	# fires (sprint noise_timer 0.28 s) while the guard is out of sight.
+	# vanilla DefaultGameUserSettings.ini SprintToggle=True: holding
+	# "sprint" alone only walks (toggle flips on the press edge in
+	# thief_character.gd _unhandled_input, never reached by
+	# Input.action_press alone), so pin hold mode (cf.
+	# probe_shift_tap_hold) and keep the key held.
+	if p.has_method("set"):
+		p.set("sprint_toggle_mode", false)
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	var saw_player: bool = false
+	var final_dist: float = dist
 	for _i: int in range(24):
 		await h.tree.physics_frame
+		final_dist = (g as Node3D).global_position.distance_to((p as Node3D).global_position)
+		if final_dist <= float(g.get("sight_range")):
+			break
 		if h.has_m(g, "can_see_player") and bool(g.call("can_see_player", p)):
 			saw_player = true
 	Input.action_release("sprint")
 	Input.action_release("move_forward")
+	dist = final_dist
 	await h.step_physics(4)
 	var stim: String = str(g.get("last_heard_stim_tag"))
 	var radius: float = float(g.get("last_heard_radius_m"))

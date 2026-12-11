@@ -257,6 +257,8 @@ def main():
                          "contains SUBSTR (requires --nav-file)")
     ap.add_argument("--nav-file", default="", metavar="FILE",
                     help="TAT2NAV1 .nav.bin (game/data/generated/nav/<map>.nav.bin)")
+    ap.add_argument("--nav-edges", default="", metavar="FILE",
+                    help="nav_tlinks.py output: extra cross-tile poly edges")
     ap.add_argument("--servo", default="", metavar="SUBSTR",
                     help="closed-loop walk-to-target in ONE process (resolve once, "
                          "then xdotool W holds; stops within --servo-stop cm)")
@@ -575,12 +577,20 @@ def main():
             return 5
         mesh = nav_load(args.nav_file)
         adj, cent = nav_adjacency(mesh)
+        tlink_count = 0
+        if args.nav_edges:
+            tl = json.loads(Path(args.nav_edges).read_text()).get("links") or []
+            for a, b in tl:
+                if 0 <= a < len(adj) and 0 <= b < len(adj):
+                    adj[a].add(b)
+                    adj[b].add(a)
+                    tlink_count += 1
         cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
         _o, tloc, tcls = min(targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
         cur_n, tloc_n = w2n(cur), w2n(tloc)
-        sp, sd = nav_nearest_poly(cent, cur_n)
+        sp, snap_d = nav_nearest_poly(cent, cur_n)
         if sp is None:
-            sp, sd = nav_nearest_poly(cent, cur_n, max_dz=4000.0)
+            sp, snap_d = nav_nearest_poly(cent, cur_n, max_dz=4000.0)
         gp, gd = nav_nearest_poly(cent, tloc_n)
         if gp is None:
             gp, gd = nav_nearest_poly(cent, tloc_n, max_dz=4000.0)
@@ -622,7 +632,7 @@ def main():
         ok = walk_towards(tloc, args.servo_stop, 8) if path else False
         print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
                           "target_class": tcls, "start_poly": sp, "goal_poly": gp,
-                          "path_polys": len(path), "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
+                          "path_polys": len(path), "tlinks": tlink_count, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
                           "waypoint_hits": reached, "final_in_range": ok,
                           "final_dist_cm": steps[-1]["dist"] if steps else None,
                           "steps": steps[-30:]}, indent=1))

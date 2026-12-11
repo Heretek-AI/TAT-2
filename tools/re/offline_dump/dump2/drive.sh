@@ -55,6 +55,7 @@ SERVO_EVENTS="${SERVO_EVENTS:-}"
 SERVO_STOP_CM="${SERVO_STOP_CM:-200}"
 AIM_EVENTS="${AIM_EVENTS:-}"
 NAV_FILE="${NAV_FILE:-}"
+NAV_EDGES="${NAV_EDGES:-}"
 NAV_SERVO_EVENTS="${NAV_SERVO_EVENTS:-}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
@@ -556,7 +557,7 @@ while :; do
         fired_nav[$ev]=1
         say "t=+$now NAV-SERVO substr=$sub nav=$(basename "$NAV_FILE")"
         timeout 240 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
-          "$EXE_PID" --servo-nav "$sub" --nav-file "$NAV_FILE" \
+          "$EXE_PID" --servo-nav "$sub" --nav-file "$NAV_FILE" ${NAV_EDGES:+--nav-edges "$NAV_EDGES"} \
           --servo-stop "$SERVO_STOP_CM" \
           >"$OUT/navservo_${at}.json" 2>"$OUT/navservo_${at}.log"
         say "navservo rc=$? $(python3 -c "

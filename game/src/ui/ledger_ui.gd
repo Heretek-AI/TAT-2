@@ -68,6 +68,11 @@ var _journal_notice: Label
 var _tables_row: HBoxContainer
 var _right_tables_row: HBoxContainer
 var _selected_id: String = ""
+## KF015: authored "Buy {item} for £{price}?" confirm step (ST_ThievesDen
+## Ledger.BlackMarket.ConfirmPurchase), shown before any Black Market charge.
+var _buy_confirm_root: Control = null
+var _buy_confirm_lbl: Label = null
+var _buy_confirm_active: bool = false
 
 
 func _ready() -> void:
@@ -103,6 +108,12 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _buy_confirm_active:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_ESCAPE):
+			FocusNavScript.mark_escape_consumed()
+			_hide_buy_confirm(true)
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		FocusNavScript.mark_escape_consumed()
@@ -503,7 +514,7 @@ func _build_preview_card() -> PanelContainer:
 	)
 	_buy_btn.custom_minimum_size = Vector2(150, 32)
 	ThemeScript.style_teal_button(_buy_btn, true, 24)
-	_buy_btn.pressed.connect(_on_buy_pressed)
+	_buy_btn.pressed.connect(_on_buy_button_pressed)
 	buy_row.add_child(_buy_btn)
 	return preview
 
@@ -635,10 +646,24 @@ func _collect_contracts() -> Array:
 				var cd: Dictionary = c as Dictionary
 				var order: int = int(cd.get("order", 0))
 				var disp: Dictionary = GameData.get_contract_display(order)
+				# KF012: the shipped journal cards carry the authored journal
+				# narrative (DT_Contracts_1_to_16 Intro/CompleteJournalEntry,
+				# emitted by parse_quests.py into quests.json), not the short
+				# Description. Completed contracts show the completion entry;
+				# active ones the intro entry. Description stays as fallback.
+				var journal_text: String = ""
+				if GameData.has_method("get_quest_contract"):
+					var qc: Dictionary = GameData.get_quest_contract(order) as Dictionary
+					var key: String = "complete_journal_text" if _is_contract_complete(order) else "intro_journal_text"
+					journal_text = str(qc.get(key, "")).strip_edges()
+					if journal_text == "":
+						journal_text = str(qc.get("intro_journal_text", "")).strip_edges()
+				if journal_text == "":
+					journal_text = str(disp.get("description", ""))
 				out.append({
 					"order": order,
 					"title": str(disp.get("title", cd.get("id", "Contract %d" % order))),
-					"description": str(disp.get("description", "")),
+					"description": journal_text,
 					"location": str(disp.get("location", cd.get("map_id", ""))),
 				})
 	else:
@@ -773,7 +798,7 @@ func _refresh_journal() -> void:
 		if loc != "" or desc != "":
 			var d: Label = Label.new()
 			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			d.text = ("Location: %s\n" % loc if loc != "" else "") + desc
+			d.text = desc
 			d.add_theme_font_size_override("font_size", 14)
 			d.add_theme_color_override("font_color", ThemeScript.TEAL_MUTED)
 			cv.add_child(d)
@@ -1092,6 +1117,139 @@ func _on_item_pressed(save_id: String) -> void:
 	if AudioManager != null and AudioManager.has_method("play_ui"):
 		AudioManager.play_ui("click")
 	_refresh_preview()
+
+
+## BUY button: open the KF015 authored confirm step before charging.
+## The purchase itself stays in _on_buy_pressed (the suite-facing executor).
+func _on_buy_button_pressed() -> void:
+	if _catalog == null or not _catalog.is_available() or _selected_id == "":
+		push_error("TAT-2 UI ledger BUY without an authored catalog row (res://src/ui/ledger_ui.gd); refusing silent continue.")
+		assert(false, "BUY requires an authored catalog row")
+		return
+	var entry: Dictionary = _catalog.entry(_selected_id)
+	if entry.is_empty() or not _catalog.conditions_met(entry):
+		return
+	if _catalog.state_of(entry) != CatalogScript.STATE_BUY:
+		return
+	show_buy_confirm()
+
+
+## KF015: centred confirm modal quoting the authored purchase row
+## ("Buy Mustache for £5,000?"). Confirm buys; cancel/ESC buys nothing.
+func show_buy_confirm() -> bool:
+	_ensure_buy_confirm_built()
+	if _buy_confirm_root == null or _buy_confirm_lbl == null:
+		return false
+	var entry: Dictionary = _catalog.entry(_selected_id) if _catalog != null else {}
+	if entry.is_empty():
+		return false
+	_buy_confirm_lbl.text = UIStringsScript.st_template(
+		"ST_ThievesDen",
+		"Ledger.BlackMarket.ConfirmPurchase",
+		"Buy {item} for £{price}?",
+		{
+			"item": CatalogScript.title_of(entry),
+			"price": _catalog.price_text(entry),
+		},
+	)
+	_buy_confirm_active = true
+	_buy_confirm_root.visible = true
+	FocusNavScript.remember()
+	FocusNavScript.install_and_focus(_buy_confirm_root)
+	return true
+
+
+func is_buy_confirm_open() -> bool:
+	return _buy_confirm_active
+
+
+func buy_confirm_text() -> String:
+	return str(_buy_confirm_lbl.text) if _buy_confirm_lbl != null else ""
+
+
+## Test/headless entry for the modal's confirm action.
+func confirm_buy() -> void:
+	if not _buy_confirm_active:
+		return
+	_hide_buy_confirm(false)
+	_on_buy_pressed()
+
+
+## Test/headless entry for the modal's cancel action.
+func cancel_buy() -> void:
+	if not _buy_confirm_active:
+		return
+	_hide_buy_confirm(true)
+
+
+func _hide_buy_confirm(play_sfx: bool) -> void:
+	if play_sfx and AudioManager != null and AudioManager.has_method("play_ui"):
+		AudioManager.play_ui("back")
+	_buy_confirm_active = false
+	if _buy_confirm_root != null:
+		FocusNavScript.release_if_inside(_buy_confirm_root)
+		_buy_confirm_root.visible = false
+		FocusNavScript.install(_panel)
+		FocusNavScript.restore()
+
+
+func _ensure_buy_confirm_built() -> void:
+	if _buy_confirm_root != null:
+		return
+	var dim: Control = Control.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	_buy_confirm_root = dim
+	var bg: ColorRect = ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.02, 0.62)
+	dim.add_child(bg)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(460, 0)
+	panel.add_theme_stylebox_override(
+		"panel",
+		ThemeScript.teal_panel_style(2, 6, ThemeScript.TEAL_PANEL_BG, 24),
+	)
+	center.add_child(panel)
+	ThemeScript.add_teal_filigree(panel)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+	_buy_confirm_lbl = Label.new()
+	_buy_confirm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_buy_confirm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_buy_confirm_lbl.add_theme_font_size_override("font_size", 20)
+	_buy_confirm_lbl.add_theme_color_override("font_color", ThemeScript.TEAL_TITLE)
+	var serif: Font = ThemeScript.font_serif()
+	if serif != null:
+		_buy_confirm_lbl.add_theme_font_override("font", serif)
+	vb.add_child(_buy_confirm_lbl)
+	vb.add_child(ThemeScript.teal_divider())
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	vb.add_child(row)
+	var go_btn: Button = Button.new()
+	go_btn.text = InputGlyphs.prompt(
+		"jump",
+		UIStringsScript.st_upper("ST_ThievesDen", "Ledger.BlackMarket.Purchase", "Purchase"),
+	)
+	go_btn.custom_minimum_size = Vector2(220, 44)
+	ThemeScript.style_teal_button(go_btn, true, 24)
+	go_btn.pressed.connect(confirm_buy)
+	row.add_child(go_btn)
+	var cancel_btn: Button = Button.new()
+	cancel_btn.text = InputGlyphs.prompt("pause", UIStringsScript.loc("CANCEL"))
+	cancel_btn.custom_minimum_size = Vector2(160, 44)
+	ThemeScript.style_teal_button(cancel_btn, false, 24)
+	cancel_btn.pressed.connect(cancel_buy)
+	row.add_child(cancel_btn)
+	dim.visible = false
+	if AudioManager != null and AudioManager.has_method("wire_hover_sfx"):
+		AudioManager.wire_hover_sfx(self)
 
 
 func _on_buy_pressed() -> void:

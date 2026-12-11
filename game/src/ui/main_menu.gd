@@ -14,6 +14,7 @@ const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const ProgressionScript := preload("res://src/core/progression.gd")
 const TutorialUIScript := preload("res://src/ui/tutorial_ui.gd")
 const LoadingScreenScript := preload("res://src/ui/loading_screen.gd")
+const AutoExposureControllerScript := preload("res://src/core/auto_exposure_controller.gd")
 const STARTSCREEN_GUARD_GLB: String = "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview.glb"
 const STARTSCREEN_GUARD_UE_MESH: String = "/Game/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview"
 ## The startscreen authors its own rain layer (NiagaraActor_8 / NS_Rain_BC in
@@ -102,6 +103,8 @@ var _quit_btn: Button = null
 ## UpdatePlayButtonVisibility predicate can toggle them after build.
 var _play_btn: Button = null
 var _tutorial_btn: Button = null
+var _settings_btn: Button = null
+var _credits_btn: Button = null
 
 
 func _ready() -> void:
@@ -533,6 +536,18 @@ func _bind_menu_env() -> void:
 		e.ssil_radius = 4.0
 		e.ssil_intensity = 1.1
 	_menu_cam.environment = e
+	# P4.1b/c parity with mission_controller: `TAT2_AEM=meter` attaches the
+	# live CompositorEffect meter here too, so the startscreen adapts to the
+	# authored AEM_Basic chain like missions do (fixed is byte-identical:
+	# wanted() false creates no node). The menu SubViewport's own-world
+	# camera is found by the controller's _ensure_camera().
+	if AutoExposureControllerScript.wanted():
+		var aem_controller := AutoExposureControllerScript.new()
+		if aem_controller.setup(e, _menu_preset, _menu_cam):
+			aem_controller.name = "AutoExposureController"
+			add_child(aem_controller)
+		else:
+			aem_controller.free()
 
 
 func _apply_startscreen_trim_specular(scene_root: Node3D) -> void:
@@ -798,6 +813,7 @@ func _build_ui() -> void:
 		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Settings", "SETTINGS"),
 		menu_font,
 	)
+	_settings_btn = settings_btn
 	settings_btn.pressed.connect(_on_settings_pressed)
 	menu_v.add_child(settings_btn)
 
@@ -805,6 +821,7 @@ func _build_ui() -> void:
 		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Credits", "CREDITS"),
 		menu_font,
 	)
+	_credits_btn = credits_btn
 	credits_btn.pressed.connect(_on_credits_pressed)
 	menu_v.add_child(credits_btn)
 
@@ -842,6 +859,16 @@ func _build_ui() -> void:
 	# no extractable neighbour table; the port reconstructs it as a tree-order
 	# ring and focuses the first row so a pad can enter the menu at all.
 	FocusNavScript.install_and_focus(menu_v)
+
+	# NUI1 (native recovery): authored entry point — on activation CommonUI
+	# asks BP_GetDesiredFocusTarget, which BPUI_MainMenu implements as
+	# GetFirstVisibleChild over ButtonsBox (dump ChildProperties carry
+	# CallFunc_GetFirstVisibleChild_ReturnValue). FocusNav grabs the first
+	# tree-order control; re-grab the authored first VISIBLE row so a hidden
+	# PlayTutorial (ftue != 0 ships) never eats the initial focus.
+	var desired: Control = desired_focus_target()
+	if desired != null and desired != get_viewport().gui_get_focus_owner():
+		desired.grab_focus()
 
 	# T9: no journal drawer. Contract selection, difficulty, and co-op deploy live
 	# only in the Den map table (contract_table_ui -> mission_prep_ui -> the T7
@@ -979,6 +1006,21 @@ func _apply_play_button_visibility(
 		_tutorial_btn.visible = (state == 0) or show_tut_after
 	if _play_btn != null:
 		_play_btn.visible = (state != 0) or show_normal_unstarted
+
+
+## NUI1: authored `BP_GetDesiredFocusTarget` (BPUI_MainMenu). The dump's
+## function carries `CallFunc_GetFirstVisibleChild_ReturnValue`: return the
+## first VISIBLE row of ButtonsBox in authored slot order
+## (VerticalBoxSlot_7 PlayTutorial, _8 Play, _10 Settings, _0 Credits,
+## _12 Quit — ButtonsBox Slots list order in BPUI_MainMenu.json). Hidden
+## rows (the C3-04 ftue predicate above) are skipped exactly as UMG's
+## GetFirstVisibleChild skips collapsed widgets. Null when no row shows.
+func desired_focus_target() -> Control:
+	for row: Button in [_tutorial_btn, _play_btn, _settings_btn, _credits_btn, _quit_btn]:
+		if row != null and is_instance_valid(row) and row.visible and row.is_visible_in_tree() \
+				and not row.disabled:
+			return row
+	return null
 
 
 ## Authored FTUE entry: the browser lists every ST_Tutorial row; its

@@ -85,7 +85,7 @@ const GEM_FRAME_TINT: Color = Color(0.082283, 0.109462, 0.686685, 1.0)
 ## published one: upper-left, the direction every lit reference frame shows.
 const GEM_DEFAULT_DIR: Vector3 = Vector3(-0.62, -0.58, 0.53)
 ## Authored widget fact: `BPUI_UniversalStealthBall.NumTexturesInArray = 21` and
-## `T_stealthball_Array.SizeZ = 21` (extracted/json/...). U-4 extracts the
+## `T_stealthball_Array` mip `SizeZ = 21` (`Mips[0]`, extracted/json/...). U-4 extracts the
 ## payload (`slice_00..20.png`); the derived mapping lives in
 ## `GEM_ARRAY_MANIFEST_PATH`. When that payload is absent the sphere falls back
 ## to the labelled PORT_APPROX shader below.
@@ -513,6 +513,11 @@ var _pip_tex_alert: AtlasTexture
 var _pip_tex_combat: AtlasTexture
 var _offscreen_tex: Texture2D
 # Lockpicking Timing Minigame (DA_LockpickMinigameVariations)
+## A2-I02 (audit_gameplay §2.1 #2): counted opt-in for suites/tests that
+## legitimately need the old headless auto-resolve. Default OFF: headless
+## start_lockpick_minigame stays open. Every bypass ticks this counter and
+## prints a line -- env-only bypass is counted/logged, never silent.
+static var _headless_lockpick_bypass_count: int = 0
 var _lockpick_db: Dictionary = {}
 var _lockpick_root: Control
 var _lockpick_dial: LockpickDialDraw
@@ -550,6 +555,12 @@ var _result_xp_btn: Button = null
 var _post_match_ui: CanvasLayer = null
 var _hint_map_key_lbl: Label = null
 var _hint_ping_key_lbl: Label = null
+## B2-12g (P5-4): the Map/Ping hint BADGES (PanelContainers holding those
+## labels), tracked so an unbound/touch glyph hides the badge instead of
+## drawing an empty padded box (authored BPUI_InputActionIcon hides on
+## KeyName "None"; port touch has no authored glyph, input_glyphs.gd:23-28).
+var _hint_map_badge: PanelContainer = null
+var _hint_ping_badge: PanelContainer = null
 var _pause_esc_key_lbl: Label = null
 var _map_foot_lbl: Label = null
 var _carried_used_seen: int = -1
@@ -1841,10 +1852,8 @@ func _refresh_letter_continue_text() -> void:
 ## W9-P3-C3: live glyph re-render on a device swap. The labels below are built
 ## once at HUD construction, so without this a pad player keeps reading [TAB].
 func _on_input_device_changed(_device: String) -> void:
-	if _hint_map_key_lbl != null:
-		_hint_map_key_lbl.text = InputGlyphs.text("map_toggle").to_upper()
-	if _hint_ping_key_lbl != null:
-		_hint_ping_key_lbl.text = InputGlyphs.text("ping_menu").to_upper()
+	_refresh_hotbar_keycap_text()
+	_refresh_hint_keycap_text()
 	if _pause_esc_key_lbl != null:
 		_pause_esc_key_lbl.text = InputGlyphs.bracket("pause")
 	if _map_foot_lbl != null:
@@ -2700,9 +2709,13 @@ func _build_tool_hotbar(root: Control) -> void:
 		slot.add_child(border_tr)
 		_slot_borders.append(border_tr)
 
-		# Crisp white square keycap badge at bottom-left of slot. The number is
-		# the authored slot index, so an empty slot 3 never renumbers slot 4.
-		var key_badge: PanelContainer = ThemeScript.white_keycap(default_keys[i], 11)
+		# Crisp white square keycap badge at bottom-left of slot. The glyph is the
+		# BOUND tool_N action (authored BPUI_HotbarItemInput renders an
+		# InputActionIcon per slot; IA_Ability03..06 -> tool_1..4), never a
+		# hardcoded digit — a rebind repaints it via _refresh_hotbar_keycap_text.
+		# Empty glyph (touch/unbound) falls back to the authored slot index so an
+		# empty slot 3 never renumbers slot 4.
+		var key_badge: PanelContainer = ThemeScript.white_keycap(_hotbar_slot_glyph(i, default_keys[i]), 11)
 		key_badge.position = Vector2(-2, 44)
 		key_badge.custom_minimum_size = Vector2(18, 18)
 		key_badge.visible = _slot_owned[i]
@@ -2743,6 +2756,7 @@ func _build_tool_hotbar(root: Control) -> void:
 		10,
 	)
 	_hint_map_key_lbl = map_key.get_child(0) as Label
+	_hint_map_badge = map_key
 	hint_row.add_child(map_key)
 	var map_lbl: Label = Label.new()
 	# T05 l10n: authored ST_HUD rows (source -> Loc translation), literal fallback.
@@ -2762,6 +2776,7 @@ func _build_tool_hotbar(root: Control) -> void:
 		10,
 	)
 	_hint_ping_key_lbl = ping_key.get_child(0) as Label
+	_hint_ping_badge = ping_key
 	hint_row.add_child(ping_key)
 	var ping_lbl: Label = Label.new()
 	# M3 #80: the authored ST_HUD row already carries the press verb
@@ -2779,6 +2794,9 @@ func _build_tool_hotbar(root: Control) -> void:
 	var hint_pad := Control.new()
 	hint_pad.custom_minimum_size = Vector2(24, 1)
 	hint_row.add_child(hint_pad)
+	# P5-4 / B2-12g: paint the hint badges through the same hide-on-empty
+	# path as a device swap, so a fresh HUD never draws an empty box.
+	_refresh_hint_keycap_text()
 
 
 ## Bottom-left stolen-key row, sitting just above the tool hotbar. Hidden when
@@ -4178,13 +4196,25 @@ func start_lockpick_minigame(lock_level: int, target_label: String, on_complete:
 	var p: Node = _get_player()
 	if p != null and p.has_method("set_lockpicking_active"):
 		p.call("set_lockpicking_active", true)
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" and Engine.has_meta("tat2_headless_lockpick_bypass"):
 		_headless_auto_resolve_lockpick()
 
 
+## A2-I02 audit surface: how many times the explicit headless test bypass
+## fired process-wide. The fail-closed default never increments it.
+static func headless_lockpick_bypass_total() -> int:
+	return _headless_lockpick_bypass_count
+
+
 func _headless_auto_resolve_lockpick() -> void:
+	# A2-I02: the ONLY headless unlock path left. Suites opt in explicitly
+	# (never silently) via the tat2_headless_lockpick_bypass Engine meta,
+	# mirroring the swinging_door/loot_container counted bypass: the call is
+	# counted and printed exactly once per use.
 	if not is_inside_tree():
 		return
+	_headless_lockpick_bypass_count += 1
+	print("[hud] A2-I02 explicit headless lockpick bypass #%d (counted test opt-in; authored pick owed)" % _headless_lockpick_bypass_count)
 	await get_tree().create_timer(0.5).timeout
 	if _lockpick_active:
 		_finish_lockpick(true)
@@ -5852,8 +5882,10 @@ func _update_compass_pois(p: Node3D) -> void:
 			continue
 		var dir: Vector3 = to_poi.normalized()
 		var angle_rad: float = atan2(dir.dot(right), dir.dot(fwd))
-		if absf(angle_rad) > deg_to_rad(85.0):
-			continue
+		# NUI3 (audit 02 row 499): POIs beyond the old 85deg drop cone are
+		# not dropped — the authored compass strip is 2500px wide and the
+		# port clamps the normalised offset to the strip edge instead, so a
+		# POI behind the player still pins to the nearer edge.
 		var norm_x: float = clampf(angle_rad / deg_to_rad(85.0), -1.0, 1.0)
 		var px: float = 40.0 + (norm_x * 0.5 + 0.5) * strip_w - 9.0
 		if str(poi.get("kind", "")) == "knockout":
@@ -6948,6 +6980,47 @@ func _tool_icon_for(tool_id: String) -> Texture2D:
 ## no tool is not drawn at all (the reference run carries 1, 2 and 4 and has no
 ## empty third octagon). Unknown ids are kept so a save cannot silently drop a
 ## tool; the icon resolves through TOOL_ICON_MAP.
+## NUI2: bound glyph for hotbar slot `i` (0-based): the authored per-slot
+## InputActionIcon renders the key bound to tool_(i+1) on the active device.
+## Empty (touch / unbound) falls back to the authored slot digit so slot 4
+## keeps its identity when slot 3 is unowned (KF14).
+static func _hotbar_slot_glyph(i: int, fallback: String) -> String:
+	var glyph: String = InputGlyphs.text("tool_%d" % (i + 1)).to_upper()
+	return glyph if glyph != "" else fallback
+
+
+## NUI2: repaint every slot keycap from its bound tool_N action. Called on
+## build (via _hotbar_slot_glyph) and on every device swap / rebind through
+## _on_input_device_changed — the authored _OnInputHardwareTypeChanged rule.
+func _refresh_hotbar_keycap_text() -> void:
+	var defaults: Array[String] = ["1", "2", "3", "4"]
+	for i: int in range(_slot_key_lbls.size()):
+		if _slot_key_lbls[i] != null and is_instance_valid(_slot_key_lbls[i]):
+			_slot_key_lbls[i].text = _hotbar_slot_glyph(i, defaults[i] if i < defaults.size() else "")
+
+
+## P5-4 / B2-12g: repaint the Map/Ping hint badges from their bound actions.
+## An empty glyph (unbound on the active device, or touch — the port-only
+## device with no authored glyph) hides the BADGE instead of leaving an
+## empty padded box (ThemeScript.white_keycap with ""). The authored
+## BPUI_MapInputBar pairs each badge with its text label; hiding only the
+## badge keeps "MAP" / "[HOLD] PING MENU" visible, matching the prompt()
+## correct pattern (input_glyphs.gd:211-214: drop the keycap, keep the verb).
+## Called on build (end of _build_tool_hotbar) and on every device swap /
+## rebind through _on_input_device_changed.
+func _refresh_hint_keycap_text() -> void:
+	var map_glyph: String = InputGlyphs.text("map_toggle").to_upper()
+	if _hint_map_key_lbl != null:
+		_hint_map_key_lbl.text = map_glyph
+	if _hint_map_badge != null:
+		_hint_map_badge.visible = map_glyph != ""
+	var ping_glyph: String = InputGlyphs.text("ping_menu").to_upper()
+	if _hint_ping_key_lbl != null:
+		_hint_ping_key_lbl.text = ping_glyph
+	if _hint_ping_badge != null:
+		_hint_ping_badge.visible = ping_glyph != ""
+
+
 func _loadout_tool_ids() -> Array[String]:
 	# 05-48: seed from the per-thief equipped loadout (the wardrobe-written
 	# `equipped_loadout[thief].tools`), not the never-written top-level

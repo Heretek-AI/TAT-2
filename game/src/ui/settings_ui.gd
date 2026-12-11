@@ -340,6 +340,13 @@ func reset_defaults() -> void:
 	s["music_volume"] = 1.0
 	s["sfx_volume"] = 1.0
 	s["dialogue_volume"] = 1.0
+	# Depth-2: schema-live keys with no UI row must also reset, or a
+	# hand-edited/poisoned save keeps them across a factory reset.
+	s["ambience_volume"] = 1.0
+	s["ui_volume"] = 1.0
+	s["display_monitor"] = -1
+	s["motion_blur"] = true # C10-3: authored MotionBlur=True; honest no-op key
+	s["gamepad_sensitivity"] = InputActions.MOUSE_RAD_PER_PX_BASE
 	s["fullscreen"] = false
 	s["window_mode"] = "windowed_fullscreen"  # H3-8: save-system factory default
 	s["resolution"] = DEFAULT_RESOLUTION

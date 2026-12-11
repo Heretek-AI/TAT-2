@@ -34,6 +34,9 @@ func _run() -> void:
 	await process_frame
 	_leg_bounce()
 	await _leg_defaults()
+	await _leg_sprint_guard()
+	await _leg_reset_completeness()
+	_leg_audio_fallback()
 	await _leg_crouch_hold()
 	_leg_persist_failure()
 	_leg_resolution_label()
@@ -116,6 +119,135 @@ func _leg_defaults() -> void:
 	await process_frame
 	for f: String in fixtures:
 		_remove_fixture(f)
+
+
+# ---------------------------------------------------------------------------
+# Depth-2 gap: sprint guard must not be consumed by its own internal apply.
+# apply_saved_settings() assigns sprint_toggle_mode (property setter marks
+# _sprint_mode_explicit=true), so a second apply (the per-frame call in
+# _physics_process) would skip later UI changes forever. The explicit flag
+# must only be set by a host/tests direct set — never by the save apply.
+# ---------------------------------------------------------------------------
+
+
+func _leg_sprint_guard() -> void:
+	var gs: Node = root.get_node_or_null("/root/GameState")
+	var saved_state: String = str(gs.get("state"))
+	gs.set("state", "playing")
+	var save_sys: Node = root.get_node_or_null("/root/SaveSystem")
+	var settings: Dictionary = save_sys.call("get_settings") as Dictionary
+	var orig_toggle: bool = bool(settings.get("sprint_toggle", true))
+	var p: Node = await _make_player()
+	_expect(p != null, "C10-SG: player fixture builds")
+	if p == null:
+		return
+	# First apply reads the saved setting (no explicit host set yet).
+	settings["sprint_toggle"] = true
+	p.call("apply_saved_settings")
+	_expect(bool(p.get("sprint_toggle_mode")),
+		"C10-SG: first apply adopts saved sprint_toggle=true")
+	_expect(not bool(p.get("_sprint_mode_explicit")),
+		"C10-SG: internal save apply does not mark sprint mode explicit (got %s)" % str(p.get("_sprint_mode_explicit")))
+	# A later UI change must still reach the player on the next apply.
+	settings["sprint_toggle"] = false
+	p.call("apply_saved_settings")
+	_expect(not bool(p.get("sprint_toggle_mode")),
+		"C10-SG: second apply adopts saved sprint_toggle=false (UI change not stomped)")
+	# A direct host set IS explicit and must survive later applies.
+	p.set("sprint_toggle_mode", true)
+	settings["sprint_toggle"] = false
+	p.call("apply_saved_settings")
+	_expect(bool(p.get("sprint_toggle_mode")),
+		"C10-SG: explicit host sprint set survives later apply_saved_settings")
+	settings["sprint_toggle"] = orig_toggle
+	p.queue_free()
+	await process_frame
+	gs.set("state", saved_state)
+
+
+# ---------------------------------------------------------------------------
+# Depth-2 gap: reset_defaults must restore EVERY persisted settings key to
+# its _defaults() value, not only the keys the UI rebuilds. Keys that are
+# schema-live but have no UI row (ambience/ui volumes, display_monitor,
+# motion_blur, gamepad_sensitivity legacy) must not survive a reset.
+# ---------------------------------------------------------------------------
+
+
+func _leg_reset_completeness() -> void:
+	# NOTE: SettingsUI._settings() reads the SaveSystem AUTOLOAD, not a
+	# throwaway node — so poison/reset/verify must all run against the
+	# autoload (writes redirected to a fixture via path_override).
+	var save_sys: Node = root.get_node_or_null("/root/SaveSystem")
+	_expect(save_sys != null, "C10-RST: SaveSystem autoload present")
+	if save_sys == null:
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://c10_settings"))
+	var orig_override: String = str(save_sys.get("path_override"))
+	var live: Dictionary = save_sys.get("data") as Dictionary
+	var orig_settings: Dictionary = (live.get("settings", {}) as Dictionary).duplicate(true)
+	save_sys.set("path_override", "user://c10_settings/reset.json")
+	_remove_fixture("user://c10_settings/reset.json")
+	var defaults: Dictionary = save_sys.call("_defaults") as Dictionary
+	var def_settings: Dictionary = defaults["settings"] as Dictionary
+	var settings: Dictionary = save_sys.call("get_settings") as Dictionary
+	# Poison every schema-live key (except the live rebind maps, which the
+	# reset path rebuilds through InputContext), then reset and demand the
+	# authored shape.
+	for key_v: Variant in def_settings.keys():
+		var key: String = str(key_v)
+		if key == "bindings" or key == "bindings_schema":
+			continue
+		settings[key] = "POISONED_%s" % key
+	settings["ambience_volume"] = 0.11
+	settings["ui_volume"] = 0.22
+	settings["display_monitor"] = 7
+	settings["motion_blur"] = false
+	settings["gamepad_sensitivity"] = 9.99
+	var ui: CanvasLayer = (load("res://src/ui/settings_ui.gd") as GDScript).new() as CanvasLayer
+	root.add_child(ui)
+	await process_frame
+	if ui.has_method("reset_defaults"):
+		ui.call("reset_defaults")
+		var after: Dictionary = save_sys.call("get_settings") as Dictionary
+		_expect(is_equal_approx(float(after.get("ambience_volume", -1.0)), 1.0),
+			"C10-RST: reset_defaults restores ambience_volume == 1.0 (got %s)" % str(after.get("ambience_volume")))
+		_expect(is_equal_approx(float(after.get("ui_volume", -1.0)), 1.0),
+			"C10-RST: reset_defaults restores ui_volume == 1.0 (got %s)" % str(after.get("ui_volume")))
+		_expect(int(after.get("display_monitor", -99)) == -1,
+			"C10-RST: reset_defaults restores display_monitor == -1 (got %s)" % str(after.get("display_monitor")))
+		_expect(bool(after.get("motion_blur", false)) == true,
+			"C10-RST: reset_defaults restores motion_blur == true (authored)")
+		_expect(is_equal_approx(float(after.get("gamepad_sensitivity", -1.0)), 0.0025),
+			"C10-RST: reset_defaults restores gamepad_sensitivity == 0.0025 (got %s)" % str(after.get("gamepad_sensitivity")))
+		_expect(is_equal_approx(float(after.get("master_volume", -1.0)), 1.0),
+			"C10-RST: reset_defaults keeps master_volume == 1.0")
+	else:
+		_expect(false, "C10-RST: reset_defaults seam exists on SettingsUI")
+	ui.queue_free()
+	await process_frame
+	# Restore the live profile the leg borrowed (autoload in-memory map +
+	# original path override); no write to the developer save.
+	var live2: Dictionary = save_sys.get("data") as Dictionary
+	live2["settings"] = orig_settings
+	save_sys.set("path_override", orig_override)
+	await process_frame
+	_remove_fixture("user://c10_settings/reset.json")
+
+
+# ---------------------------------------------------------------------------
+# Depth-2 gap: audio_manager fallback volumes must be the authored 1.0,
+# not the stale 0.8 (save_system.apply_saved_settings already uses 1.0).
+# A boot where AudioManager pulls first (empty settings dict guard aside)
+# must not silently drop every bus to 0.8.
+# ---------------------------------------------------------------------------
+
+
+func _leg_audio_fallback() -> void:
+	var src: String = FileAccess.get_file_as_string("res://src/core/audio_manager.gd")
+	_expect(src.contains("master_volume\", 1.0"),
+		"C10-AF: audio_manager master_volume fallback is authored 1.0")
+	_expect(not src.contains("master_volume\", 0.8"),
+		"C10-AF: audio_manager no longer falls back to stale 0.8")
 
 
 # ---------------------------------------------------------------------------

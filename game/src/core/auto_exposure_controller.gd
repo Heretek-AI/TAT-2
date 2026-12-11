@@ -49,7 +49,7 @@ static func wanted() -> bool:
 
 
 ## True when this node should be added to the tree.
-func setup(environment: Environment, weather_preset: Dictionary) -> bool:
+func setup(environment: Environment, weather_preset: Dictionary, explicit_camera: Camera3D = null) -> bool:
 	if environment == null:
 		return false
 	_meter_mode = AutoExposure.mode()
@@ -57,6 +57,9 @@ func setup(environment: Environment, weather_preset: Dictionary) -> bool:
 		return false
 	env = environment
 	preset = weather_preset
+	# Explicit camera (menu SubViewport own-world): get_viewport() there is
+	# the main window, which has no 3D camera. Null keeps the mission path.
+	camera = explicit_camera
 	model = AutoExposure.new()
 	model.configure(preset)
 	model.reset(ATTACH_SCENE_EV100)
@@ -107,6 +110,9 @@ func _process(delta: float) -> void:
 
 func _ensure_camera() -> bool:
 	if camera != null and is_instance_valid(camera):
+		# Explicit camera (menu own-world): attach here too — the early
+		# return used to skip _attach_meter entirely on this path.
+		_attach_meter()
 		return true
 	var vp: Viewport = get_viewport()
 	if vp == null:

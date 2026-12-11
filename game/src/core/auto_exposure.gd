@@ -88,19 +88,21 @@ static var _fallback_curve_warned: bool = false
 static var _mode_warned: bool = false
 
 
-## `TAT2_AEM=fixed|model|meter`. Unset/unknown -> fixed (today's behaviour).
-## DEFERRED (wave3-visual): flipping the default to model/meter needs GPU
-## capture proof of the adapted exposure; do not flip blindly.
+## `TAT2_AEM=fixed|model|meter`. Unset/unknown -> meter (GPU-verified:
+## the startscreen convergence run measured scene EV100 0.575 -> adapted
+## -3.93 -> exposure 0.137, matching the official night grade within the
+## calibration residual; `fixed` pinned 1.15 washed every night frame).
+## The env override still wins; unknown values warn once and use meter.
 static func mode() -> String:
 	var raw: String = OS.get_environment("TAT2_AEM").strip_edges().to_lower()
 	if raw == "":
-		return MODE_FIXED
+		return MODE_METER
 	if MODES.has(raw):
 		return raw
 	if not _mode_warned:
 		_mode_warned = true
-		push_warning("TAT2_AEM='%s' is not one of %s; using fixed" % [raw, str(MODES)])
-	return MODE_FIXED
+		push_warning("TAT2_AEM='%s' is not one of %s; using meter" % [raw, str(MODES)])
+	return MODE_METER
 
 
 ## Configure from one generated weather preset. The authored chain values are

@@ -145,7 +145,14 @@ static func _apply_vector_ops(out: Dictionary, vectors: Dictionary, unknown: Arr
 			var av: Vector4 = ad as Vector4
 			alb = Vector4(alb.x + av.x, alb.y + av.y, alb.z + av.z, alb.w)
 	out["albedo_linear"] = alb
-	var fh: Variant = _vec4(vectors, ["fresnelhighlight"])
+	# Fresnel rim colour: `Fresnel Highlight` (Xray family) and
+	# `FresnelColor` (Gem/GlassBulb/SecurityEye/goo families) are the same
+	# authored rim slot under two producer names; both feed
+	# `fresnel_highlight` so downstream meta/uniform consumers see one
+	# field. Highlight wins when both are authored (no record carries
+	# both today). The exponent scalars are extracted in
+	# _apply_scalar_ops (params live there).
+	var fh: Variant = _vec4(vectors, ["fresnelhighlight", "fresnelcolor"])
 	if fh is Vector4:
 		out["fresnel_highlight"] = fh
 	var em: Variant = _vec4(vectors, ["emissivecolor", "emissivecolorconst", "emissive"])
@@ -181,6 +188,14 @@ static func _apply_scalar_ops(out: Dictionary, params: Dictionary, vectors: Dict
 		"emissivemultiply", "emismultiply", "emissivepower"])
 	if estr != null:
 		out["emissive_strength"] = float(estr)
+	# Fresnel rim power (Gem FresnelExponentIn=4.5, LightBeam 1.0, Xray
+	# Fresnel Power=5.0): declared uniform only — no graph topology in
+	# the dumps proves how the master folds it, so the rim power stays
+	# STILL_UNVERIFIED beyond this hand-off.
+	var fexp: Variant = _lookup(params, [
+		"fresnelexponentin", "fresnelexponent", "fresnelexp", "fresnelpower"])
+	if fexp != null:
+		out["uniforms"]["fresnel_exponent"] = float(fexp)
 	var des: Variant = _lookup(params, ["desaturation"])
 	if des == null and vectors.has("desaturation"):
 		var dv: Variant = _vec4(vectors, ["desaturation"])

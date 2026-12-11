@@ -2491,6 +2491,19 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 			for s_var2: Variant in (out["shapes"] as Array):
 				if s_var2 is Shape3D:
 					(s_var2 as Shape3D).set_meta("ue_profile", ue_profile)
+	# B3-26: stamp the authored physical-material join (mesh->material->
+	# physmat, materials.json `phys_material`) as `surface_type` on the shared
+	# shapes, so the resolver's step-1 override wins over mesh-name tokens on
+	# real loads (`_add_collider` stamps the per-instance CS node the same
+	# way). "" (no material carries a physmat) stamps nothing — never guessed.
+	var phys_surface: String = AuthoredCollision.phys_material_for_mesh(ue_path)
+	if phys_surface != "":
+		if out.get("shape") is Shape3D:
+			(out["shape"] as Shape3D).set_meta("surface_type", phys_surface)
+		if out.has("shapes"):
+			for s_var3: Variant in (out["shapes"] as Array):
+				if s_var3 is Shape3D:
+					(s_var3 as Shape3D).set_meta("surface_type", phys_surface)
 	_mesh_res_cache[ue_path] = out
 	return out
 
@@ -6179,6 +6192,11 @@ func _add_collider(
 		var ue_profile: String = AuthoredCollision.collision_profile_for(label)
 		if ue_profile != "":
 			cs.set_meta("ue_profile", ue_profile)
+		# B3-26: authored physmat join as the resolver step-1 override
+		# (`surface_type` meta); "" stamps nothing (never guessed from name).
+		var phys_surface: String = AuthoredCollision.phys_material_for_mesh(label)
+		if phys_surface != "":
+			cs.set_meta("surface_type", phys_surface)
 	var sc: Vector3 = tr.basis.get_scale()
 	cs.transform = Transform3D(tr.basis.orthonormalized(), tr * shape_offset)
 	if bake_scale:

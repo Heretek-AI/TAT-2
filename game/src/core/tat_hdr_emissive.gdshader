@@ -31,7 +31,15 @@ void fragment() {
 	float core_mask = smoothstep(0.70, 0.98, ndv);
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
 	vec3 pale_gold = vec3(1.0, 0.84, 0.58) * lum;
-	col = mix(col, pale_gold, core_mask * 0.55);
+	// Hue gate (leaf neon): the pale-gold core was calibrated on the warm
+	// orange-gold MI_Neon tube (G/R=0.082). On saturated magenta/green/blue
+	// tubes it injects green toward white (MacNeish authored G/R=0.037 reads
+	// as pale pink). Gate the mix by authored warmth: only hues whose
+	// green fraction is warm (>0.06 of peak) desaturate to pale gold.
+	float authored_peak = max(hdr_color.r, max(hdr_color.g, hdr_color.b));
+	float authored_warmth = (authored_peak > 0.001) ? (hdr_color.g / authored_peak) : 0.0;
+	float warm_gate = smoothstep(0.055, 0.075, authored_warmth);
+	col = mix(col, pale_gold, core_mask * 0.55 * warm_gate);
 	float flick = 1.0;
 	if (flicker_amp > 0.001 && flicker_speed > 0.001) {
 		float slow = sin(TIME * 2.99 + NODE_POSITION_WORLD.x * 0.45 + NODE_POSITION_WORLD.z * 0.25);

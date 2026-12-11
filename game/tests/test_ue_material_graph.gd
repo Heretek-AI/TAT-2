@@ -17,6 +17,9 @@ const LOADER_PATH := "res://src/core/level_loader.gd"
 const MAT_DB := "res://data/generated/materials.json"
 const BUBBLE := "/Game/Art/Effects/MagicSlime/MI_PocketFairy_Bubble_InHand"
 const JAR := "/Game/Art/Gameplay/Gear/PickpocketFairy/MI_PickpocketFairy_Jar"
+const GEM := "/Game/ThirdParty/GemShader/Materials/MI_VistaraDiamond"
+const BULB := "/Game/Art/Gameplay/Turrets/BoltTurret/MI_TurretBulb"
+const XRAY_GUARD := "/Game/Graphics/MI_XrayGuard"
 const NPC_SHADER := "res://src/core/tat_npr.gdshader"
 const HDR_SHADER := "res://src/core/tat_hdr_emissive.gdshader"
 const XRAY_SHADER := "res://src/core/tat_xray.gdshader"
@@ -67,6 +70,7 @@ func _run() -> void:
 	Evaluator.reset_counters()
 	_fairy_bubble(db[BUBBLE] as Dictionary)
 	_fairy_jar(db[JAR] as Dictionary)
+	_fresnel_terms(db)
 	_unknown_class()
 	_composition()
 	_shader_uniforms(db)
@@ -107,6 +111,38 @@ func _fairy_jar(rec: Dictionary) -> void:
 		"jar: Roughness Low/High (0.4,1.0) got %s" % str(rr))
 	_check(r["desaturation"] != null and _close(float(r["desaturation"]), 0.2),
 		"jar: Desaturation param 0.2 got %s" % str(r["desaturation"]))
+
+
+## Leaf 8-4 (Fresnel/highlight): `fresnelcolor` is advertised in
+## GRAPH_VECTOR_OPS (line 32) but _apply_vector_ops never extracted it, so
+## all 20 FresnelColor records (GemShader, GlassBulb, SecurityEye, goo)
+## silently lost their rim colour while is_graph claimed coverage. The
+## evaluator must surface it in `fresnel_highlight` (the same slot
+## Fresnel Highlight uses) plus the authored exponent where present.
+## Ground truth: materials.json vectors/params above; dumps
+## MI_VistaraDiamond (FresnelColor (1.0,0.2159,0.3712), FresnelExponentIn
+## 4.5), MI_TurretBulb via M_GlassBulb (FresnelColor (0.3593,0.9713,1.0)),
+## MI_XrayGuard (Fresnel Highlight (5,0,0) — already extracted, pinned
+## as the regression control). Graph topology itself stays
+## STILL_UNVERIFIED (no MaterialExpression dumps); only the parameter
+## hand-off is pinned here.
+func _fresnel_terms(db: Dictionary) -> void:
+	var gem: Dictionary = db[GEM] as Dictionary
+	var gr: Dictionary = Evaluator.evaluate(gem)
+	_check(_v4_close(gr["fresnel_highlight"], 1.0, 0.2159, 0.3712),
+		"gem: FresnelColor authored (1.0,0.2159,0.3712) got %s" % str(gr["fresnel_highlight"]))
+	var gunifs: Dictionary = gr["uniforms"] as Dictionary
+	var gu: Variant = gunifs.get("fresnel_exponent", null)
+	_check(gu != null and _close(float(gu), 4.5),
+		"gem: FresnelExponentIn 4.5 got %s" % str(gu))
+	var bulb: Dictionary = db[BULB] as Dictionary
+	var br: Dictionary = Evaluator.evaluate(bulb)
+	_check(_v4_close(br["fresnel_highlight"], 0.3593, 0.9713, 1.0),
+		"bulb: FresnelColor authored (0.3593,0.9713,1.0) got %s" % str(br["fresnel_highlight"]))
+	var xray: Dictionary = db[XRAY_GUARD] as Dictionary
+	var xr: Dictionary = Evaluator.evaluate(xray)
+	_check(_v4_close(xr["fresnel_highlight"], 5.0, 0.0, 0.0),
+		"xray-guard control: Fresnel Highlight (5,0,0) still extracted got %s" % str(xr["fresnel_highlight"]))
 
 
 func _unknown_class() -> void:

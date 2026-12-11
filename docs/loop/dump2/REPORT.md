@@ -18,6 +18,16 @@ unparsed) are complete and independently recomputed; **Ghidra was unusable**
 (`DoorProject.gpr` absent) so native legs are **NEEDS-GHIDRA rows with exact
 questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 
+## 0. Rung status (definitive, evidence-bound)
+
+| Rung | Status | Evidence | Remaining leg / closer |
+|---|---|---|---|
+| 1. Mission tour | **PARTIAL — 2 maps + FTUE overlay** | OldManor: F9 + D2E44 `GU 128416 / objs 119075 / classes 7315 / ST 2875 rows, 500 run=0`; Guildhall: D2E3 `GU 146423 / 504 run=0`; FTUE overlay: D2E10/11 gate proven | **FTUE_P not entered.** CityMap renders no join for `Contract.Main.1` (empty `Map`), exit door inert (target below floor), journal shows Contract #1 Active after the write. Closer: engine-side mission-start call |
+| 2. Prompts/interactions | **PARTIAL — loot proven, door/clue/device not** | `[F] [HOLD] TAKE PURSE` at 131.7/134.1 cm → £45 (D2E48/D2E50); tutorials/CityMap/deco/contract prompts captured | door/clue: vault door `path_polys=0` (interior island), clue walker stalls 580.4/2849.6 cm; closer: blocked-normal steering or door-state-aware nav |
+| 3. Teleport POIs | **PARTIAL — one walked POI per run** | nav A* + TLinks reaches loot at 131.7/134.1 cm; raw `RelativeLocation` writes are memory-only (D2E24/25) | more POI categories; per-stop JSON already emitted (`actors_*.json`) |
+| 4. Static gaps | **MET** | 107 missing dispositioned; 86 unparsed dispositioned; **37/37** NEEDS-PRODUCER classes have producers (`extract_ai_graphs.py` 1/1/11/50 + `extract_class_assets.py` 33/33, 135 packages) | — |
+| 5. Native behaviours | **NEEDS-GHIDRA** | `DoorProject.gpr` absent (find empty); 0/2 queries used, no decompilation claimed | rebuild project (laneD §3 steps), then N1/N2/N7 |
+
 ## 1. Provenizance / launch discipline
 
 | Run | Map (identity evidence) | Result |

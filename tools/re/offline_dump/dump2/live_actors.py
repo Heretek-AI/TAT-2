@@ -588,13 +588,23 @@ def main():
         cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
         _o, tloc, tcls = min(targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
         cur_n, tloc_n = w2n(cur), w2n(tloc)
-        sp, snap_d = nav_nearest_poly(cent, cur_n)
-        if sp is None:
-            sp, snap_d = nav_nearest_poly(cent, cur_n, max_dz=4000.0)
-        gp, gd = nav_nearest_poly(cent, tloc_n)
-        if gp is None:
-            gp, gd = nav_nearest_poly(cent, tloc_n, max_dz=4000.0)
-        path = nav_astar(adj, cent, sp, gp)
+        # Start-poly flake fix (D2E49): rank start polys by distance and try the
+        # nearest 8; for each, also try the nearest 3 target candidates until a
+        # non-empty path is found. The chosen pair is recorded.
+        starts = sorted(range(len(cent)), key=lambda i: (
+            abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:8]
+        goals = sorted(range(len(cent)), key=lambda i: (
+            abs(cent[i][2] - tloc_n[2]) > 4000.0, math.dist(cent[i], tloc_n)))[:3]
+        sp = gp = None
+        path = []
+        for s_cand in starts:
+            for g_cand in goals:
+                cand_path = nav_astar(adj, cent, s_cand, g_cand)
+                if cand_path:
+                    sp, gp, path = s_cand, g_cand, cand_path
+                    break
+            if path:
+                break
         def wr_rot(rot):
             if ctrl_i is None:
                 return -1
@@ -610,6 +620,8 @@ def main():
                                           ctypes.c_size_t(1), ctypes.c_ulong(0))
         steps = []
         def walk_towards(pt, stop_cm, max_steps):
+            prev_d = None
+            stall = 0
             for s in range(max_steps):
                 c2 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
                 dx, dy = pt[0] - c2[0], pt[1] - c2[1]
@@ -621,15 +633,24 @@ def main():
                               "step": s})
                 if dist <= stop_cm:
                     return True
+                stalled = prev_d is not None and (prev_d - dist) < 25.0
+                stall = stall + 1 if stalled else 0
+                if stall >= 2:
+                    # doorway/wall: sidestep right then forward
+                    _sp2.run(["xdotool", "keydown", "d"], check=False)
+                    _t2.sleep(0.6)
+                    _sp2.run(["xdotool", "keyup", "d"], check=False)
+                    stall = 0
                 _sp2.run(["xdotool", "keydown", "w"], check=False)
-                _t2.sleep(0.8)
+                _t2.sleep(0.35)
                 _sp2.run(["xdotool", "keyup", "w"], check=False)
-                _t2.sleep(0.4)
+                prev_d = dist
+                _t2.sleep(0.2)
             return False
         reached = []
         for wp in path[:-1] if len(path) > 1 else []:
-            reached.append(walk_towards(n2w(cent[wp]), 130.0, 6))
-        ok = walk_towards(tloc, args.servo_stop, 8) if path else False
+            reached.append(walk_towards(n2w(cent[wp]), 90.0, 12))
+        ok = walk_towards(tloc, args.servo_stop, 14) if path else False
         print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
                           "target_class": tcls, "start_poly": sp, "goal_poly": gp,
                           "path_polys": len(path), "tlinks": tlink_count, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],

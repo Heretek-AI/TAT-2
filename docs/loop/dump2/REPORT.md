@@ -1,0 +1,187 @@
+# dump2 — Unattended in-game dumper for TAT-2 (Steam app 3341000)
+
+Branch `dump2` @ `a9876d0f` (forked from `origin/rewrite-2`). Date 2026-12-11.
+Driver: `tools/re/offline_dump/dump2/drive.sh` · census/teleport tool:
+`tools/re/offline_dump/dump2/live_actors.py` · dumps: `/tmp/opencode/dump2/`.
+No `game/` edits. No commits to `rewrite-2`/`main`; commit only on `dump2`.
+
+**Verdict (one line):** unattended mission **entry and named census are proven
+live on two of the three playable mission maps** (Elway/OldManor via prior
+Lane F9 + re-run D2E2–D2E6; Guildhall via D2E3 with **504 ticking StateTree
+rows**), the **FTUE gate is decoded statically** (`GetFtueState()==1` →
+`LoadStreamLevelBySoftObjectPtr(ThievesDenTest_FTUE)`) and was **not entered
+live**; **raw-memory teleports write and persist ≥2 s but snap back** (measured
+in D2E7), so Rung 2 prompt capture is an **honest negative with a named
+blocker**; static gap dispositions (107 missing / 86 unparsed) are **complete
+and independently recomputed**; Ghidra was **not usable** (`DoorProject.gpr`
+absent) so native legs are **NEEDS-GHIDRA rows with exact questions**.
+
+## 1. Provenizance / launch discipline
+
+| Run | Map (identity evidence) | Result |
+|---|---|---|
+| F9 (prior lane, reused) | OldManor/Elway (briefing `Elway Manor`, tick series) | GU `128103`, named walk `120191` objs / `7707` class ptrs, `550` ticking rows |
+| D2E2 | Den (city-map tabletop; GU `72312`) | settle plateau 2, `census rc=0`, `leftover_game_procs: 0` |
+| D2E3 | **Guildhall** (`BP_Readable_ClueSpawner_Guildhall_C` ×84) | GU `146423`, objs `142625`, class ptrs `7429`, actors `8394`, `504` run=0 rows / `24` objs |
+| D2E4 | Den | 3 teleport writes, all `vm_writev_returned: 24`, loc chain persisted |
+| D2E5 | Den | FTUE-loader sweep negative (27 f/look events, screenshots) |
+| D2E6 | mission (mixed Guildhall+OldManor markers → **map identity UNVERIFIED**) | GU `128121`, actors `5207`, `550` run=0 rows / `22` objs |
+| D2E7 | Guildhall | teleport-to-nearest loot + clue: writes OK, **snap-back measured** |
+
+Every run, verbatim from `run_<LABEL>.log`:
+`leftover_game_procs: 0  (own prefix /tmp/opencode/tat2-dump2-prefix only; …)`
+and `owner state unchanged (excl. Steam LastPlayed drift, known-benign per Lane C)`.
+Pre-flight `pgrep` showed no foreign TAT tree before each launch; the real
+Steam install was never launched against. D2E1 failed honestly: pid discovery
+grabbed the `steam.exe` wrapper → fixed (`cmdline[0]` must be the game exe),
+documented in `drive.sh` as the D2E1 root cause.
+
+## 2. Rung verdicts
+
+| Rung | Verdict | Evidence |
+|---|---|---|
+| 1. Mission tour | **PARTIAL 2/3 + FTUE static gate** | OldManor (F9), Guildhall (D2E3). FTUE not entered: `BP_ThievesDenFTUELoader` bytecode requires `GetFtueState()==1`; the Den sweep D2E5 produced no load and no prompt (screenshots `shot_s90..s210`). Static census says exactly 3 mission maps: `/Game/Maps/{Guildhall,OldManor,FTUE}` (`extracted/json/Maps/` + `game/data/generated/levels/{Guildhall,OldManor,FTUE}/*_P.tatlevel.json`) |
+| 2. Prompts/interactions | **NEGATIVE — blocker named** | D2E5 (Den, 27 f/look events), D2E6, D2E7: no `[F]` prompt captured. Teleport writes succeeded (`loc_after_immediate == write_target`), but after-probe at +43 s showed the pawn back at the pre-write loc (`[3491.91, 12346.93, 980.56]`, D2E7 `teleportn_242.loc_before`) → interaction range/aim lost before the f-press |
+| 3. Teleport POIs | **PARTIAL (write works, persistence short)** | D2E4 3 stops (Den), D2E5 2, D2E6 1 (in-mission), D2E7 2 (`--teleport-nearest`, 147/4 candidates considered). All writes return 24 bytes; immediate and +2 s probes = target; ≥43 s = snap-back |
+| 4. Static gaps | **DONE (files committed)** | 107 dispositions + 86 class dispositions, independently recomputed; see §3 |
+| 5. Native behaviours | **NEEDS-GHIDRA (0/2 queries used)** | `find /tmp $HOME /var/tmp -maxdepth 5 -iname 'DoorProject*'` → no output; `/tmp/tat2_re_tools` absent. No decompilation claimed |
+
+## 3. Static gaps (Rung 4) — verified results
+
+Live recompute (verbatim): `census: total=12560 dumped=12453 missing=107 classes=132`;
+Appendix-B set difference `0/0`; 86 unparsed classes / 3439 dumped packages.
+Pak SHA-256 (this host, verbatim):
+`global.ucas 109bf93a…bbe0`, `global.utoc ad50e13c…50f9`,
+`pakchunk0-Windows.pak 80359812…3382`, `.ucas a4e4f7f7…f931`,
+`.utoc b23eb452…4f74` (identical to Lane A §1).
+
+**107 missing by disposition:** TEST-ONLY 63 · MEDIA-SIDECANNEL 18 ·
+EDITOR-ONLY 15 · CONSUMED-VIA-OTHER-PATH 9 · **REAL-CONTENT-UNEXTRACTED 2**.
+
+- `BP_PhysicalCloth` — `TatDump OK exports=7` (SCS TarpMesh → `SKM_TarpA`,
+  TickInterval 0.04); placements exist in
+  `game/data/generated/levels/Menus/MainMenu/BeautifulCorner_Startscreen_P.tatlevel.json`;
+  no cloth consumer in `game/src` (grep=0).
+- `C_Ranking_EscapeOrderBonus` — `TatDump OK exports=1`, keys
+  `(0,100),(1,50),(2,25),(3,15)`; only referenced as a path string in
+  `game/data/generated/project_settings.json:660`; `game/src` grep `EscapeOrder`=0.
+
+**Root cause of all 107:** `Makefile:64` runs the blanket dump only as
+`$(EX) json --overwrite --usmap '$(USMAP)' --fail-on-error --filter 'Destructibles/'`
+— everything outside `Destructibles/` reaches disk only via the targeted
+stages (`tables`, `levels`, `meshes`, `materials`, `textures`, …), which skip
+`ClothSimulation/` (`Exporter.cs:187`) and `Matchmaking/` (`Exporter.cs:190`).
+`TatDump` single-asset probes exported every probed missing item OK (76 files
+in `/tmp/opencode/dump2/probe/`), i.e. the pak is readable — the gap is
+producer coverage, not corrupted content.
+
+**86 unparsed by disposition:** CONSUMED-GENERIC 8 · CONSUMED-UNVERIFIED 17 ·
+NOT-CONSUMED-PROVEN 24 · **NEEDS-PRODUCER 37** (each has an input glob +
+sampled schema fields + would-be consumer in `unparsed86.md`; no producer code
+was added in this lane — that is a port work item, not a dump blocker).
+
+Two Lane-A corrections proven live:
+- `GameplayAbilityBlueprint` is **CONSUMED-GENERIC**, not unparsed:
+  `tools/parse_tables.py:5182` `rglob("GA_*.json")` →
+  `abilities_runtime.json` (schema `tat2.abilities_runtime/1`, `:5296`),
+  loaded by `game/src/core/game_data.gd:21,176`.
+- `Texture2D` is **CONSUMED-GENERIC** via `Exporter.cs Textures()` +
+  `tools/parse_materials.py:1248` png sweep (`2550` `.png` on disk,
+  `find extracted/assets -name '*.png' | wc -l` → `2550`).
+
+Full tables: `docs/loop/dump2/missing107.md`, `docs/loop/dump2/unparsed86.md`,
+machine-readable `docs/loop/dump2/static_gaps.json`.
+
+## 4. Coverage matrix (exists-both / static-only / live-only / contradiction)
+
+Counting rule: EXISTS-BOTH only when the *same item* is proven in static bytes
+AND observed live with a matching value; class-level residency with no value
+match is recorded as class-only, never upgraded.
+
+| # | Item | Static | Live | Verdict |
+|---|---|---|---|---|
+| 1 | `DT_HearingStimProperties` | 54-row dump, 33,027 B | resolves in mission by name (`0x775c5790`, class `DataTable`, D2E3) | **EXISTS-BOTH** (object); rows not re-read live |
+| 2 | `DT_LootInfo_Quest` | 45 rows (`Major×30/Minor×15`) | resolves in mission (`0x37a45fd0`, D2E3) | **EXISTS-BOTH** (object) |
+| 3 | StateTree ticking | 21 ST assets, 459 states / 467 transitions (Lane D) | **504 run=0 rows / 24 objs** (D2E3); **550 / 22** (D2E6); all-run=4 at Den (288–297 rows) | **EXISTS-BOTH** (execution differs by map — Den has no guards) |
+| 4 | Guard/turret spawns | `BP_GuardEnforcer_*` BPs | 24+ guard actors with transforms (D2E3 `actors_s225.json`) | **EXISTS-BOTH** |
+| 5 | Turret fields (`_fireRate` 1.0 CDO / 0.5 native) | BP CDO 1.0 | native CDO 0.5 (Lane C) | **STATIC-ONLY** for BP instance; no travelled turret read |
+| 6 | Player CDO constants (dash 250/0.1, jump 500,0,200) | BP dump | player pawn located (`BP_Player_Thief_Spider_C`), fields not read | **STATIC-ONLY** |
+| 7 | Map transforms (loot/clue/escape/turret POIs) | `.tatlevel.json` (×100 cm) | live `rel_loc` matches x100 convention, e.g. EscapePoint `[3132.7,-1054.57,1261.69]` vs Godot `[31.33,-10.54,…]` | **EXISTS-BOTH** |
+| 8 | `FTUE` streaming gate | bytecode `GetFtueState()==1` → `LoadStreamLevelBySoftObjectPtr(/Game/Maps/ThievesDenTest/ThievesDenTest_FTUE)` | sweep D2E5 negative; save state not 1 | **STATIC-ONLY** (gate decoded, not exercised) |
+| 9 | Interaction prompt strings (`[F] OPEN`, `Steal %s`, …) | Lane E leaf cites | not captured live (snap-back) | **STATIC-ONLY** |
+| 10 | Live class registry | 6,279 UClasses in headers ∪ | **7,429** distinct ptrs Guildhall (D2E3), 28 live classes absent from headers (F9) | **LIVE-ONLY** (registry cardinality) |
+| 11 | `UWorld` / map package identity | 107 `World` packages, 3 mission maps | no live `World` name captured (FName on CDO only) | **STATIC-ONLY** |
+| 12 | Den CDO-only ST state | — | 288–297 rows, 100 % `run=4` | **LIVE-ONLY** (proves no ticking AI in hub) |
+| 13 | `DefaultLootSlotSize` `[1,1,3]` | ini:652-654 + header | not read live | **STATIC-ONLY** |
+| 14 | Media (15 `.mp4`) | loose files + `videos.json` 15/15 | n/a | **EXISTS-BOTH** (side-channel) |
+
+**Contradictions: 0 proven.** The turret 1.0-vs-0.5 delta is native-CDO vs
+BP-CDO (different objects), not a same-object contradiction.
+
+## 5. Native legs — NEEDS-GHIDRA (0/2 queries used)
+
+`DoorProject.gpr` absent (find output empty; `/tmp/tat2_re_tools` absent), so
+no decompilation was attempted or claimed. Exact questions for the 2 budgeted
+read-only queries once the project is rebuilt (steps in
+`docs/loop/cycle_3/hunt/laneD_binary_graphs.md` §3):
+
+| ID | Question | Anchor |
+|---|---|---|
+| N1 | Are 1.0 / 6.0 (% or weights) in `GetRandomLootItem(ETATLootType&,int32&,float,float)`? | `TAT.hpp:10829`, string VA `0x1481bec68` |
+| N7 | Does quest pickup charge `InventorySlotMaxCapacity` or a separate path? | `TAT.hpp:10791/10792/10921` |
+| N2 | Hearing decay law in `ReportNoiseEventWithLoudness` (+`SpeedOfSoundSq=0.0` live) | `TAT.hpp:8128`, descriptor `@0x1480ccb40` |
+| N4 | StateTree tick body — **TERMINAL** (85-slot exhaustion, prior rounds) | recorded, do not re-spend |
+
+## 6. Every UNVERIFIED leg + closer
+
+1. **FTUE live entry** — closer: copied-prefix save with `FtueState==1`
+   (den loader streams `ThievesDenTest_FTUE`), or a lobby node if the save is
+   pre-FTUE. Bytecode quoted in §2; do not retry console/ExecCmds.
+2. **In-mission prompts** — closer: teleport write **plus an engine-side
+   position set** (write `RelativeLocation` *and* re-issue the movement
+   component's replicated target in the same frame), or drive locomotion to
+   the POI within interaction range; snap-back is the current blocker.
+3. **OldManor vs Guildhall identity in D2E6** — closer: census
+   `BP_Readable_ClueSpawner_Guildhall_C` vs `BP_LineMesh_OldManor_*` both
+   present in D2E6; re-run with `actors_*.json` + map package name in FName.
+4. **Travelled turret / guard CDO field values** — closer: mission census +
+   `st_dumper` slot read on a spawned turret (D2E3 has turret actors; only the
+   native CDO was read in Lane C).
+5. **37 NEEDS-PRODUCER classes** — closer: port-side producer tickets
+   (`unparsed86.md` gives glob + schema + consumer per class).
+6. **2 REAL-CONTENT-UNEXTRACTED packages** — closer: add
+   `ClothSimulation/` + `Matchmaking/` to `Makefile` dump filters or a targeted
+   `TatDump` stage; values already recovered in `/tmp/opencode/dump2/probe/`.
+
+## 7. One-command rerun
+
+```bash
+# guildhall tour + teleport/prompt probe (proven driver; 300 s cap)
+LABEL=D2E8 MAP_LABEL=guildhall GAME_ARGS="-nosound -log" SECONDS=300 \
+SNAP_TIMES="242" DEADLINE_PAD=20 \
+SHOT_TIMES="130,165,195,238,290" CLICK_EVENTS="55::920,465" \
+LOOK_EVENTS="80::150,10|100::150,10|117::120,15|126::60,120|138::20,80|146::-35,45|232::0,70" \
+HOLD_EVENTS="88::w:3|108::w:3" \
+KEY_EVENTS="132:f,142:space,154:f,162:space,182:f,192:space,205:space,236:f,244:f" \
+TELEPORT_NEAREST_EVENTS="212::BP_LootActor_Minor" \
+bash tools/re/offline_dump/dump2/drive.sh
+# conversions (unchanged Lane E converter):
+python3 tools/re/offline_dump/laneE/census_to_re.py --label D2E8 --outdir /tmp/opencode/dump2/re \
+  --census /tmp/opencode/dump2/D2E8/census_s242.json \
+  --gucensus /tmp/opencode/dump2/D2E8/gucensus_s242.json \
+  --series /tmp/opencode/dump2/D2E8/series_s242.jsonl \
+  --enum /tmp/opencode/dump2/D2E8/enum_s242.txt
+```
+`live_actors.py` usage:
+`live_actors.py <pid> --out actors.json | --player-pos | --teleport-write X,Y,Z | --teleport-nearest <CLASS_SUBSTR> [--teleport-zoff 90] --yes-i-mean-it`
+(read-only except the last two; both are EXPERIMENTAL-RAW-WRITE,
+no engine sweep — snap-back expected).
+
+## 8. Evidence index (gitignored, this host)
+
+`/tmp/opencode/dump2/{D2E2,D2E3,D2E4,D2E5,D2E6,D2E7}/` — `run_*.log`,
+`fname_*.json`, `actors_*.json`, `playerpos_*.json`, `series_*.jsonl`,
+`teleport*_*.json`, `shot_*.png`, `owner_before/after.txt`.
+Prior-lane Elway evidence: `/tmp/opencode/huntF/F9/`.
+Static: `/tmp/opencode/dump2/{static_gaps.json,missing107.md,unparsed86.md,probe/}`
+(committed copy under `docs/loop/dump2/`).

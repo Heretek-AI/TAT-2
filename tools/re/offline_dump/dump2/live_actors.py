@@ -897,7 +897,8 @@ def main():
             prev_d = None
             stall = 0
             stall_total = 0
-            side = 1
+            forced_key = "w"
+            forced_left = 0
             for s in range(max_steps):
                 c2 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
                 dx, dy = pt[0] - c2[0], pt[1] - c2[1]
@@ -914,24 +915,36 @@ def main():
                 if stalled:
                     stall_total = stall_total + 1
                 if stall >= 2:
-                    # doorway/wall: alternate left/right sidesteps (fixed-right
-                    # steering wedged at the same wall in D2E55/D2E61) and try
-                    # opening a closed door with F after repeated stalls.
-                    nonlocal_side = 1 if side >= 0 else -1
-                    key = "d" if nonlocal_side > 0 else "a"
-                    steps.append({"action": f"strafe_{key}", "dist": round(dist, 1)})
-                    _sp2.run(["xdotool", "keydown", key], check=False)
-                    _t2.sleep(0.5)
-                    _sp2.run(["xdotool", "keyup", key], check=False)
-                    side = -nonlocal_side
+                    # 4-direction probe (D2E100 postmortem): try w/a/d/s for
+                    # 0.45 s each and commit to the direction that reduces the
+                    # distance to the waypoint the most (movement-feedback
+                    # steering; no collision queries available).
+                    best = None
+                    for key in ("w", "a", "d", "s"):
+                        _sp2.run(["xdotool", "keydown", key], check=False)
+                        _t2.sleep(0.45)
+                        _sp2.run(["xdotool", "keyup", key], check=False)
+                        _t2.sleep(0.15)
+                        c3 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+                        d3 = _m6.hypot(pt[0] - c3[0], pt[1] - c3[1])
+                        steps.append({"action": f"probe_{key}", "dist": round(d3, 1)})
+                        if best is None or d3 < best[1]:
+                            best = (key, d3)
+                    if best:
+                        forced_key = best[0]
+                        forced_left = 2
                     if stall_total >= 4:
                         steps.append({"action": "press_f_open_door", "dist": round(dist, 1)})
                         _sp2.run(["xdotool", "key", "f"], check=False)
                         _t2.sleep(0.8)
                     stall = 0
-                _sp2.run(["xdotool", "keydown", "w"], check=False)
+                walk_key = "w"
+                if forced_left > 0:
+                    walk_key = forced_key
+                    forced_left -= 1
+                _sp2.run(["xdotool", "keydown", walk_key], check=False)
                 _t2.sleep(0.35)
-                _sp2.run(["xdotool", "keyup", "w"], check=False)
+                _sp2.run(["xdotool", "keyup", walk_key], check=False)
                 prev_d = dist
                 _t2.sleep(0.2)
             return False

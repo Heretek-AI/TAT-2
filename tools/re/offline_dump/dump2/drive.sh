@@ -51,6 +51,9 @@ FTUE_POKE_AT="${FTUE_POKE_AT:-}"
 FTUE_POKE_STATE="${FTUE_POKE_STATE:-1}"
 GOTO_EVENTS="${GOTO_EVENTS:-}"
 GOTO_CITYMAP_AT="${GOTO_CITYMAP_AT:-}"
+SERVO_EVENTS="${SERVO_EVENTS:-}"
+SERVO_STOP_CM="${SERVO_STOP_CM:-200}"
+AIM_EVENTS="${AIM_EVENTS:-}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
   echo "BLOCKED: SECONDS=$SECONDS_RUN > 300 cap"
@@ -365,7 +368,7 @@ snapshot() {
 
 # --- event timeline ----------------------------------------------------------
 # fire due KEY/TYPE/CLICK/SNAP events until all snaps done or budget -50s
-declare -A fired_key=() fired_type=() fired_click=() fired_snap=() fired_shot=() fired_hold=() fired_look=() fired_tele=() fired_goto=()
+declare -A fired_key=() fired_type=() fired_click=() fired_snap=() fired_shot=() fired_hold=() fired_look=() fired_tele=() fired_goto=() fired_servo=() fired_aim=()
 snaps_done=0
 nsnap=0
 IFS=',' read -ra _snaps <<<"$SNAP_TIMES"
@@ -536,6 +539,60 @@ while :; do
         say "teleport_${at}_after rc=$? $(grep -o '"loc": \[[^]]*\]' "$OUT/teleport_${at}_after.json" 2>/dev/null | head -3 | tr '\n' ' ')"
         sleep 2
         shot "teleport_${at}"
+      }
+    done
+  fi
+  # dump2 AIM_EVENTS: pipe list AT::SUBSTR — write ControlRotation only,
+  # immediately before an f press where the prompt needs the crosshair on it.
+  if [[ -n "$AIM_EVENTS" ]]; then
+    IFS='|' read -ra _aev <<<"$AIM_EVENTS"
+    for ev in "${_aev[@]}"; do
+      [[ "$ev" == *::* ]] || { say "WARN: malformed AIM_EVENT skipped: $ev"; continue; }
+      at="${ev%%::*}"; sub="${ev#*::}"
+      [[ "$at" =~ ^[0-9]+$ && -n "$sub" ]] || { say "WARN: malformed AIM_EVENT skipped: $ev"; continue; }
+      [[ -z "${fired_aim[$ev]:-}" && $now -ge $at ]] && {
+        fired_aim[$ev]=1
+        timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+          "$EXE_PID" --aim-at "$sub" >"$OUT/aim_${at}.json" 2>"$OUT/aim_${at}.log"
+        say "aim_${at} rc=$? $(grep -o '"dist_cm": [0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1) $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1)"
+      }
+    done
+  fi
+  # dump2 SERVO_EVENTS: pipe list AT::SUBSTR:ITERATIONS[:HOLD_SEC] — closed
+  # loop: aim via ControlRotation, walk with a real W hold, re-probe distance.
+  # Stops early when distance <= SERVO_STOP_CM (default 200 cm).
+  if [[ -n "$SERVO_EVENTS" ]]; then
+    IFS='|' read -ra _sev <<<"$SERVO_EVENTS"
+    for ev in "${_sev[@]}"; do
+      [[ "$ev" == *::* ]] || { say "WARN: malformed SERVO_EVENT skipped: $ev"; continue; }
+      at="${ev%%::*}"; spec="${ev#*::}"
+      sub="${spec%%:*}"; rest="${spec#*:}"
+      iters="${rest%%:*}"; hold="${rest#*:}"
+      [[ "$hold" == "$rest" ]] && hold="1"
+      [[ "$iters" == "$sub" ]] && iters="8"
+      [[ "$at" =~ ^[0-9]+$ && -n "$sub" && "$iters" =~ ^[0-9]+$ ]] || {
+        say "WARN: malformed SERVO_EVENT skipped: $ev"; continue; }
+      [[ -z "${fired_servo[$ev]:-}" && $now -ge $at ]] && {
+        fired_servo[$ev]=1
+        say "t=+$now SERVO start substr=$sub iters=$iters hold=${hold}s stop<=${SERVO_STOP_CM}cm"
+        dist=""
+        for i in $(seq 1 "$iters"); do
+          timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+            "$EXE_PID" --aim-at "$sub" >"$OUT/servo_${at}_$i.json" 2>"$OUT/servo_${at}_$i.log"
+          d=$(grep -o '"dist_cm": [0-9.]*' "$OUT/servo_${at}_$i.json" 2>/dev/null | head -1 | grep -o '[0-9.]*')
+          say "servo[$i] aim rc=$? dist=${d:-?} $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/servo_${at}_$i.json" 2>/dev/null | head -1)"
+          [[ -n "$d" ]] && dist="$d"
+          if [[ -n "$dist" ]] && awk -v d="$dist" -v s="$SERVO_STOP_CM" 'BEGIN{exit !(d<=s)}'; then
+            say "servo: within range (${dist}cm <= ${SERVO_STOP_CM}cm) after $i iterations"
+            break
+          fi
+          xdotool keydown w 2>>"$LOG" || say "servo keydown w FAILED"
+          sleep "$hold"
+          xdotool keyup w 2>>"$LOG" || say "servo keyup w FAILED"
+          sleep 1
+        done
+        shot "servo_${at}"
+        say "servo done: last_dist=${dist:-?}"
       }
     done
   fi

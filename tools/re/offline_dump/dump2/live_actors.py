@@ -152,6 +152,9 @@ def main():
                     help="keep the pawn's current Z when teleporting (avoid floor clip)")
     ap.add_argument("--goto-citymap", action="store_true",
                     help="stand at the live BP_CityMap tabletop component and aim at it")
+    ap.add_argument("--aim-at", default="", metavar="SUBSTR",
+                    help="write only ControlRotation to face the nearest placed actor "
+                         "whose class contains SUBSTR; prints distance + bearing")
     ap.add_argument("--yes-i-mean-it", action="store_true")
     ap.add_argument("--root-off", type=lambda s: int(s, 0), default=None)
     args = ap.parse_args()
@@ -427,6 +430,59 @@ def main():
                                 "reads this gate (BP_ThievesDenFTUELoader bytecode)"})
         print(json.dumps(doc, indent=1))
         return 0
+
+    # --- aim-at: closed-loop servo primitive (rotate only, never translate) --
+    if args.aim_at:
+        import math as _m4
+        if not player:
+            print(json.dumps({"mode": "AIM-AT", "error": "no player pawn"}))
+            return 3
+        tgt = next((r for r in player
+                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        sub = args.aim_at
+        cand = []
+        for o in objs:
+            try:
+                cn = namer.name_of_obj(rd.u64(o + CLASS_OFF)) or ""
+            except OSError:
+                continue
+            if sub not in cn:
+                continue
+            r2, loc2 = root_and_loc(o, root_off)
+            if r2 is None or loc2 == [0.0, 0.0, 0.0]:
+                continue
+            cand.append((loc2, cn, o))
+        if not cand:
+            print(json.dumps({"mode": "AIM-AT", "substr": sub, "error": "no placed candidate"}))
+            return 5
+        root = int(tgt["root"], 16)
+        cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+        loc2, cn, o = min(cand, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[0], cur)))
+        dx, dy = loc2[0] - cur[0], loc2[1] - cur[1]
+        dist = _m4.hypot(dx, dy)
+        yaw = _m4.degrees(_m4.atan2(dy, dx))
+        # aim slightly below the target's origin (centre of a tabletop/node)
+        eye = cur[2] + 160.0
+        pitch = _m4.degrees(_m4.atan2((loc2[2] - eye), max(dist, 1.0)))
+        rot = [pitch, yaw, 0.0]
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        class IOV5(ctypes.Structure):
+            _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+        buf = ctypes.create_string_buffer(struct.pack("<3d", *rot), 24)
+        li = IOV5(ctypes.addressof(buf), 24)
+        ri = IOV5(int(tgt["controller"], 16) + 0x328 if tgt.get("controller") else 0, 24)
+        n = libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
+                                    ctypes.c_size_t(1), ctypes.byref(ri),
+                                    ctypes.c_size_t(1), ctypes.c_ulong(0)) if tgt.get("controller") else -1
+        print(json.dumps({"mode": "AIM-AT", "substr": sub, "chosen": cn,
+                          "player": [round(v, 1) for v in cur],
+                          "target": [round(v, 1) for v in loc2],
+                          "dist_cm": round(dist, 1),
+                          "bearing_deg": round(yaw, 1),
+                          "pitch_deg": round(pitch, 1),
+                          "ctrlrot_bytes": n}, indent=1, default=str))
+        return 0 if n == 24 else 4
 
     # --- goto-citymap: derive the stand from the live tabletop component ---
     if args.goto_citymap:

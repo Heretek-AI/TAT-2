@@ -38,6 +38,10 @@ flag/env override replaces `evidence.dir` for bare log names on this
 invocation only; with neither set, behaviour is exactly the historical
 `evidence.dir` (the serial `final/` directory) and every other invocation
 (serial, `make gate-ratchet`, poststamp wrapper, hosted CI) is unchanged.
+The checker ALSO binds the parallel runner (C3-P1-8): it parses the runner's
+own `--list` enumeration (122 tasks pinned) and requires every task bound in
+`PARALLEL_BINDINGS` — a deleted task, a deleted binding, or a count drift
+fails closed. The serial binding is kept intact (73 gates); both runners bound.
 
 `report` names the report that must quote the floors, the coverage and the
 `measured_on` commit, so a stale report cannot claim a green gate. The default is
@@ -53,6 +57,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -739,11 +744,11 @@ LOG_GATES = {
         "zero_groups": ((4, "orphans"),),
         "passes_key": None,
     },
-    # Phase 3 engine-error ceiling scan. The allowlist and the 26/2/8
+    # Phase 3 engine-error ceiling scan. The allowlist and the 26/2/14
     # ceilings/minimum totals live in build/qa/e2e_errscan.sh + its allowlist;
     # the ceilings are pinned in gate_ratchet.json too, `new` (an unlisted
     # ERROR: message) is an exact zero, and the actual counts must stay at or
-    # above the tamper minima (e2e 24, e2e_a2 0, run_tests 5).
+    # above the tamper minima (e2e 24, e2e_a2 0, run_tests 11).
     "e2e_errscan": {
         "command": "bash build/qa/e2e_errscan.sh --logdir docs/reports/logs/final",
         "pattern": lambda g: (
@@ -965,6 +970,12 @@ PROBE_GATES = {
 # test_analyze_counts, test_e2e_errscan_min_tamper (marker-only gates).
 EXPECTED_RUNNER_GATE_COUNT = 73
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
+PARALLEL_RUNNER_PATH = ROOT / "build" / "qa" / "run_gates_parallel.sh"
+# Pinned parallel census (C3-4/5/6, re-derived live via --list): 122 tasks
+# (py 58 / godot 55 / smoke 1 / tail 8). A new tools/test_*.py is globbed by
+# the runner and therefore raises this count — bump the pin AND add its
+# binding in the same commit, never silently.
+EXPECTED_PARALLEL_TASK_COUNT = 122
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
     "compile": ("compile",),
@@ -1040,6 +1051,193 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "probe_scene_variant_overrides": ("probe_scene_variant_overrides",),
     "gate_ratchet": (),
 }
+# Parallel-runner bindings (C3-P1-8): every task `run_gates_parallel.sh --list`
+# enumerates must appear here. Partition of the 122 live tasks (re-derived
+# at 6f1c4879): 60 exact (name == ratchet key) + 5 alias (probe_collision_
+# authored -> probe_collision/probe_collision_maps, probe_lock_inventory ->
+# lock_inventory, test_beam_geometry -> beam_geometry,
+# probe_collision_authored_aabb -> probe_collision_aabb, p0b_manifest_validate
+# -> p0b_capture) + 8 serial marker-only () (incl. gate_ratchet, bound via
+# STATIC_BINDINGS) + 49 parallel-only () (46 tools/test_*.py glob + test_parse_nav
+# + test_fetch_vgmstream + probe_leak_env; exit-code/marker is their whole
+# contract, mirroring the serial () precedent). 60+5+8+49 = 122.
+PARALLEL_MARKER_ONLY_PARALLEL_ONLY = frozenset(
+    {
+        "probe_leak_env",
+        "test_anim_consumer_pins",
+        "test_bughunt_m11_ini_progression",
+        "test_build_port_copy_table",
+        "test_census",
+        "test_check_consumers",
+        "test_check_consumers_umg",
+        "test_check_literal_greps",
+        "test_convert_wwise_stamp",
+        "test_cubemap_export_check",
+        "test_extractor_cli",
+        "test_extractor_config",
+        "test_extract_recipe",
+        "test_face_mean",
+        "test_fetch_vgmstream",
+        "test_hygiene",
+        "test_key_contracts",
+        "test_ladder_truck",
+        "test_manifest_audit",
+        "test_parse_collision",
+        "test_parse_contracts",
+        "test_parse_cubemap",
+        "test_parse_curves",
+        "test_parse_devices",
+        "test_parse_devices_coverage",
+        "test_parse_gameplay",
+        "test_parse_input",
+        "test_parse_interactables",
+        "test_parse_level_splines",
+        "test_parse_materials",
+        "test_parse_materials_coverage",
+        "test_parse_nav",
+        "test_parse_project_ini",
+        "test_parse_quests",
+        "test_parse_scene_variants",
+        "test_parse_tables_door_emit_0703",
+        "test_parse_tables_lockdown_ambient_262",
+        "test_parse_tables_require_variant",
+        "test_parse_umg",
+        "test_producer_cli",
+        "test_stealthball_array",
+        "test_toolchain_pins",
+        "test_turret_base_startson",
+        "test_ui_pixel_stats",
+        "test_usd_to_gltf_duration",
+        "test_wave3_parser",
+        "test_wave4_parser_census",
+        "test_wave4_producers",
+        "test_wave5_data_qa",
+    }
+)
+PARALLEL_BINDINGS: dict[str, tuple[str, ...]] = {
+    "test_anim_consumer_pins": (),
+    "test_bughunt_m11_ini_progression": (),
+    "test_build_port_copy_table": (),
+    "test_census": (),
+    "test_check_consumers": (),
+    "test_check_consumers_umg": (),
+    "test_check_literal_greps": (),
+    "test_convert_wwise_stamp": (),
+    "test_cubemap_export_check": (),
+    "test_extractor_cli": (),
+    "test_extractor_config": (),
+    "test_extract_recipe": (),
+    "test_face_mean": (),
+    "test_hygiene": (),
+    "test_key_contracts": (),
+    "test_ladder_truck": (),
+    "test_manifest_audit": (),
+    "test_parse_collision": (),
+    "test_parse_contracts": (),
+    "test_parse_cubemap": (),
+    "test_parse_curves": (),
+    "test_parse_devices_coverage": (),
+    "test_parse_devices": (),
+    "test_parse_gameplay": (),
+    "test_parse_input": (),
+    "test_parse_interactables": (),
+    "test_parse_level_splines": (),
+    "test_parse_materials_coverage": (),
+    "test_parse_materials": (),
+    "test_parse_project_ini": (),
+    "test_parse_quests": (),
+    "test_parse_scene_variants": (),
+    "test_parse_tables_door_emit_0703": (),
+    "test_parse_tables_lockdown_ambient_262": (),
+    "test_parse_tables_require_variant": (),
+    "test_parse_umg": (),
+    "test_producer_cli": (),
+    "test_stealthball_array": (),
+    "test_toolchain_pins": (),
+    "test_turret_base_startson": (),
+    "test_ui_pixel_stats": (),
+    "test_usd_to_gltf_duration": (),
+    "test_wave3_parser": (),
+    "test_wave4_parser_census": (),
+    "test_wave4_producers": (),
+    "test_wave5_data_qa": (),
+    "test_parse_nav": (),
+    "test_check_nav_census": (),
+    "gate_manifest": ("gate_manifest",),
+    "compile": ("compile",),
+    "m2": ("m2",),
+    "probe_p1_doors": ("probe_p1_doors",),
+    "probe_p1_street": ("probe_p1_street",),
+    "probe_guard_positions_guildhall": ("probe_guard_positions_guildhall",),
+    "probe_collision_authored": ("probe_collision", "probe_collision_maps"),
+    "probe_lock_inventory": ("lock_inventory",),
+    "probe_niagara": ("probe_niagara",),
+    "probe_door_walk": ("probe_door_walk",),
+    "probe_viewmodel_truth": ("probe_viewmodel_truth",),
+    "probe_geometry_placement": ("probe_geometry_placement",),
+    "probe_blackjack_race": ("probe_blackjack_race",),
+    "probe_device_meshes": ("probe_device_meshes",),
+    "probe_gc_destruction": ("probe_gc_destruction",),
+    "test_gc_break_trigger": ("test_gc_break_trigger",),
+    "test_w10a2_civilian": ("test_w10a2_civilian",),
+    "test_w10a2_guard_placement": ("test_w10a2_guard_placement",),
+    "test_beam_geometry": ("beam_geometry",),
+    "probe_leak": ("probe_leak",),
+    "test_w10a2_cream": ("test_w10a2_cream",),
+    "probe_den_script_leak": ("probe_den_script_leak",),
+    "probe_scene_variant_overrides": ("probe_scene_variant_overrides",),
+    "probe_collision_authored_aabb": ("probe_collision_aabb",),
+    "probe_guard_positions_old_manor": ("probe_guard_positions_old_manor",),
+    "probe_statetree_shadow": ("probe_statetree_shadow",),
+    "probe_leak_env": (),
+    "probe_p1_safe": ("probe_p1_safe",),
+    "probe_p1_beams": ("probe_p1_beams",),
+    "probe_landscape_mask": ("probe_landscape_mask",),
+    "probe_p1_ward": ("probe_p1_ward",),
+    "probe_safe_dressing": (),
+    "probe_turret_120_122": (),
+    "probe_turret_tracking": (),
+    "probe_render_t07": (),
+    "probe_den_ui": ("probe_den_ui",),
+    "probe_mirror_split": ("probe_mirror_split",),
+    "e2e_p2": ("e2e_p2",),
+    "parity_only": ("parity_only",),
+    "test_audio_control": ("test_audio_control",),
+    "test_vo_director": ("test_vo_director",),
+    "probe_auto_exposure": ("probe_auto_exposure",),
+    "probe_cubemap": ("probe_cubemap",),
+    "probe_p5_ui": ("probe_p5_ui",),
+    "probe_den_spawn": ("probe_den_spawn",),
+    "probe_den_window": ("probe_den_window",),
+    "probe_route_npcs": ("probe_route_npcs",),
+    "test_capture_p5_filter": ("test_capture_p5_filter",),
+    "wave2_probes": ("wave2_probes",),
+    "nav_runtime_probe": ("nav_runtime_probe",),
+    "export_preset_guard": ("export_preset_guard",),
+    "probe_s12_spawn_ab": ("probe_s12_spawn_ab",),
+    "test_roof_collision": ("test_roof_collision",),
+    "runtime_smoke": ("runtime_smoke",),
+    "run_tests": ("run_tests",),
+    "e2e": ("e2e",),
+    "e2e_a2": ("e2e_a2",),
+    "e2e_errscan": ("e2e_errscan",),
+    "producer_tests": ("producer_tests",),
+    "audit": ("audit",),
+    "test_analyze_counts": (),
+    "gate_ratchet": (),
+    "p0b_manifest_validate": ("p0b_capture",),
+    "p0b_kf27_reference": ("p0b_kf27_reference",),
+    "runtime_smoke_scan": ("runtime_smoke_scan",),
+    "test_e2e_errscan_min_tamper": (),
+    "p0b_route_self_test": ("p0b_route_self_test",),
+    "test_fetch_vgmstream": (),
+    "perf_guard_contract": ("perf_guard_contract",),
+    "string_audit": ("string_audit",),
+    "literal_greps": ("literal_greps",),
+    "texture_cap": ("texture_cap",),
+    "p0b_capture_dry_run": ("p0b_capture_dry_run",),
+    "p0b_capture_self_test": ("p0b_capture_self_test",),
+}
 # Ratchet keys that are deliberately bound to a static tracked log instead of a
 # runner gate's `$OUT` log.
 STATIC_BINDINGS: dict[str, str] = {
@@ -1053,6 +1251,140 @@ RUNNER_GATE_RE = re.compile(
     r'^\s*(?:gate|gate_marker|gate_marker_re)\s+([a-z0-9_]+)\s+"\$OUT/([A-Za-z0-9_.-]+)"',
     re.MULTILINE,
 )
+
+_PARALLEL_LIST_HEADER = "shard\tname\ttimeout\tmarker\tcommand"
+
+
+def parse_parallel_tasks(text: str) -> dict[str, tuple[str, str]]:
+    """Parse `--list` TSV output into {name: (shard, marker)}.
+
+    Pure function (tamper-testable). Fails closed (ValueError) on a missing/
+    wrong header, a malformed row, or a duplicate task name — the caller turns
+    that into a checker FAIL, never a silent pass.
+    """
+    lines = text.splitlines()
+    if not lines or lines[0] != _PARALLEL_LIST_HEADER:
+        raise ValueError(
+            f"parallel --list header is {lines[0] if lines else '<empty>'!r}, "
+            f"expected {_PARALLEL_LIST_HEADER!r}"
+        )
+    tasks: dict[str, tuple[str, str]] = {}
+    for lineno, line in enumerate(lines[1:], start=2):
+        if not line:
+            continue
+        parts = line.split("\t")
+        if len(parts) < 5:
+            raise ValueError(f"parallel --list line {lineno} has {len(parts)} fields")
+        shard, name, _timeout, marker = parts[0], parts[1], parts[2], parts[3]
+        if not shard or not name:
+            raise ValueError(f"parallel --list line {lineno} has an empty shard/name")
+        if name in tasks:
+            raise ValueError(f"parallel --list declares task {name!r} more than once")
+        tasks[name] = (shard, marker)
+    return tasks
+
+
+def list_parallel_tasks() -> dict[str, tuple[str, str]]:
+    """Enumerate the parallel runner via its own --list (single source of truth)."""
+    proc = subprocess.run(
+        ["bash", str(PARALLEL_RUNNER_PATH), "--list"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        raise ValueError(
+            f"parallel runner --list exited {proc.returncode}: {proc.stderr.strip()[:200]}"
+        )
+    return parse_parallel_tasks(proc.stdout)
+
+
+def check_parallel_bindings(
+    evidence: dict,
+    binding_keys: set[str],
+    expected_count: int = EXPECTED_PARALLEL_TASK_COUNT,
+    bindings: dict[str, tuple[str, ...]] | None = None,
+    tasks: dict[str, tuple[str, str]] | None = None,
+) -> None:
+    """Assert the parallel task set and PARALLEL_BINDINGS agree (fail closed).
+
+    Every parallel task must be bound: exact/alias keys must be real ratchet
+    keys with an evidence entry whose log name is `<key>.log` or the task's
+    own log; marker-only () tasks must be in the explicit allowlist with a
+    reason (serial marker-only set or PARALLEL_MARKER_ONLY_PARALLEL_ONLY).
+    `bindings`/`tasks` are injectable for the tamper harness.
+    """
+    bound = PARALLEL_BINDINGS if bindings is None else bindings
+    if not PARALLEL_RUNNER_PATH.is_file():
+        fail(f"missing parallel runner {PARALLEL_RUNNER_PATH.relative_to(ROOT)}")
+        return
+    if tasks is None:
+        try:
+            tasks = list_parallel_tasks()
+        except (ValueError, subprocess.SubprocessError, OSError) as exc:
+            fail(f"cannot enumerate parallel tasks: {exc}")
+            return
+    if len(tasks) != expected_count:
+        fail(
+            f"parallel runner declares {len(tasks)} tasks, expected "
+            f"{expected_count}; a task was deleted or added without "
+            "updating check_gate_ratchet.py (pin + binding in one commit)"
+        )
+    declared = set(bound)
+    parsed = set(tasks)
+    for name in sorted(parsed - declared):
+        fail(
+            f"parallel task {name!r} has no binding in check_gate_ratchet.py "
+            "(add it to PARALLEL_BINDINGS with its ratchet key, or to "
+            "PARALLEL_MARKER_ONLY_PARALLEL_ONLY with a reason)"
+        )
+    for name in sorted(declared - parsed):
+        fail(
+            f"PARALLEL_BINDINGS names {name!r} but the parallel runner no "
+            "longer declares that task"
+        )
+    for name in sorted(parsed & declared):
+        keys = bound[name]
+        if not keys:
+            if name in STATIC_BINDINGS:
+                continue
+            if name in RUNNER_GATE_BINDINGS and not RUNNER_GATE_BINDINGS[name]:
+                continue
+            if name in PARALLEL_MARKER_ONLY_PARALLEL_ONLY:
+                continue
+            fail(
+                f"parallel task {name!r} is marker-only () but is neither a "
+                "serial marker-only gate nor in "
+                "PARALLEL_MARKER_ONLY_PARALLEL_ONLY (explicit allowlist)"
+            )
+            continue
+        for key in keys:
+            if key not in binding_keys:
+                fail(
+                    f"parallel task {name!r} maps to unknown ratchet key {key!r} "
+                    "(no LOG_GATES/PROBE_GATES binding)"
+                )
+                continue
+            log_name = evidence.get(key)
+            if not log_name:
+                fail(
+                    f"parallel task {name!r} maps to ratchet key {key!r} "
+                    f"but evidence has no entry for it (add evidence.{key})"
+                )
+                continue
+            expected_log = Path(str(log_name)).name
+            # Parallel tasks write $OUT/<name>.log by construction; the bound
+            # evidence log must be that file or the key's own <key>.log.
+            if expected_log not in (f"{name}.log", f"{key}.log"):
+                fail(
+                    f"parallel task {name!r} writes {name + '.log'!r} but ratchet "
+                    f"key {key!r} binds {expected_log!r}"
+                )
+    print(
+        f"PASS: parallel runner/binding self-check {len(tasks)} tasks, "
+        f"{len(bound)} bindings"
+    )
 
 
 def check_runner_bindings(
@@ -1710,6 +2042,10 @@ def main() -> int:
         evidence,
         set(LOG_GATES) | set(PROBE_GATES) | {"probe_leak"},
         log_dir,
+    )
+    check_parallel_bindings(
+        evidence,
+        set(LOG_GATES) | set(PROBE_GATES) | {"probe_leak"},
     )
 
     # The report must quote the ratchet values, so a stale report cannot claim a

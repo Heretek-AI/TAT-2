@@ -57,9 +57,10 @@
 #   build/qa/run_gates_parallel.sh --dry-run   # print commands, run nothing
 #
 # Evidence: docs/reports/logs/final-parallel/<task>.log (same per-gate logs
-# the serial runner writes, plus <task>.time seconds). Exit 0 iff every
-# selected gate passed; first failure does not abort siblings (unlike the
-# serial runner) but the summary names every failure and exits nonzero.
+# the serial runner writes, plus <task>.time seconds and parallel_gates.log,
+# the persistent verdict file the start/PARALLEL_GATES summary lines tee to).
+# Exit 0 iff every selected gate passed; first failure does not abort siblings
+# (unlike the serial runner) but the summary names every failure and exits nonzero.
 #
 # Evidence-dir trap (C2-08-8): tools/gate_ratchet.json evidence.dir still
 # points at the SERIAL dir docs/reports/logs/final/; this runner writes
@@ -424,7 +425,9 @@ run_shard_serial() { # <shard>
   done
 }
 
-printf 'PARALLEL_GATES start jobs=%s timeout=%s out=%s\n' "$JOBS" "$TIMEOUT" "$OUT"
+VERDICT_LOG="$OUT/parallel_gates.log"
+: >"$VERDICT_LOG" 2>/dev/null || VERDICT_LOG=""
+printf 'PARALLEL_GATES start jobs=%s timeout=%s out=%s\n' "$JOBS" "$TIMEOUT" "$OUT" | tee -a "$VERDICT_LOG" 2>/dev/null || true
 run_shard_parallel py
 # The godot shard runs at jobs=1 BY DESIGN (Wave-4 closure fix): every launch
 # takes the shared flock, so fan-out is pure queueing and the per-task timeout
@@ -452,11 +455,13 @@ if [[ "$total" -ne "$expected_gates" ]]; then
   printf 'PARALLEL_GATES FATAL: results rows %s != selected gates %s (writes lost)\n' "$total" "$expected_gates" >&2
   exit 2
 fi
-printf 'PARALLEL_GATES wall_secs=%s gates=%s fails=%s\n' "$(($(date +%s) - PHASE_START))" "$total" "$fails"
+printf 'PARALLEL_GATES wall_secs=%s gates=%s fails=%s\n' "$(($(date +%s) - PHASE_START))" "$total" "$fails" | tee -a "$VERDICT_LOG" 2>/dev/null || true
 if [[ "$fails" -ne 0 ]]; then
   printf 'PARALLEL_GATES FAILURES:\n' >&2
   awk -F'\t' '$3 != 0 {printf "  %s shard=%s exit=%s secs=%s\n", $1, $2, $3, $4}' "$RESULTS" >&2
+  printf 'PARALLEL_GATES FAILURES:\n' >>"$VERDICT_LOG" 2>/dev/null || true
+  awk -F'\t' '$3 != 0 {printf "  %s shard=%s exit=%s secs=%s\n", $1, $2, $3, $4}' "$RESULTS" >>"$VERDICT_LOG" 2>/dev/null || true
   exit 1
 fi
-printf 'PARALLEL_GATES PASS gates=%s wall_secs=%s\n' "$total" "$(($(date +%s) - PHASE_START))"
+printf 'PARALLEL_GATES PASS gates=%s wall_secs=%s\n' "$total" "$(($(date +%s) - PHASE_START))" | tee -a "$VERDICT_LOG" 2>/dev/null || true
 exit 0

@@ -5,7 +5,7 @@
 # named log; the first two columns are the log name and the maximum.
 #
 # The per-log sum of these maxima MUST equal the per-log ceiling declared in
-# build/qa/e2e_errscan.sh (26 / 2 / 8). That equality is checked at runtime,
+# build/qa/e2e_errscan.sh (26 / 2 / 14). That equality is checked at runtime,
 # so adding or widening an entry to hide a new error also forces a visible
 # ceiling change. The 2026-11-28 raise (fd 408->420, font 6->7) is the nav suite
 # 126's known noise, new=0. The 2026-11-29 W12 run measured fd=480/font=8

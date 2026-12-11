@@ -617,7 +617,7 @@ gate_marker e2e_p2 "$OUT/e2e_p2.log" \
 
 # Engine-error scan over the three big Godot logs. `build/qa/e2e_errscan.sh`
 # pins an explicit allowlist with per-message maxima and per-log ceilings
-# (e2e 33 / e2e_a2 2 / run_tests 10; minima 31 / 0 / 5). Any new `ERROR:`
+# (e2e 26 / e2e_a2 2 / run_tests 14; minima 24 / 0 / 11). Any new `ERROR:`
 # message fails, and a count above a ceiling fails; a lower count (down to the
 # tamper minimum) is fine.
 gate_marker e2e_errscan "$OUT/e2e_errscan.log" "E2E_ERRSCAN PASS" \

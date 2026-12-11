@@ -27,6 +27,7 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const MapCluesOverlayScript := preload("res://src/ui/map_clues_overlay.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 const MobileProfile := preload("res://src/core/mobile_profile.gd")
+const LockpickTableScript := preload("res://src/interact/lockpick_table.gd")
 ## W9-P3: legacy "[KEY]" tokens in the HUD's own prompt lines -> port action ids,
 ## so `InputGlyphs.format_legend()` prints the live bound key on the active device.
 const LOCKPICK_LEGEND_ACTIONS: Dictionary = {
@@ -6127,11 +6128,15 @@ func _attempt_lockpick_strike() -> void:
 		if p != null:
 			var nb: Node = get_node_or_null("/root/NoiseBus")
 			if nb != null and nb.has_method("emit_noise"):
-				nb.call("emit_noise", p.global_position, 9.0, p, "lockpick_jam")
-			var dmg_tbl_v: Variant = _lockpick_db.get("jam_damage_by_lock_level", {})
-			if dmg_tbl_v is Dictionary and p.has_method("take_damage"):
-				var dmg: float = float((dmg_tbl_v as Dictionary).get(str(clampi(_lockpick_level, 1, 4)), 5.0))
-				p.call("take_damage", dmg)
+				# C3-1a/b (SD-07, cycle3_gates_inventory.md): authored tag at the
+				# DT MaxRange (LockJammed Light, 1000 cm = 10 m) — the old
+				# "lockpick_jam" at 9.0 m matched no HearingData map entry.
+				nb.call("emit_noise", p.global_position, 10.0, p, "lockpick_jammed")
+			# C3-1c: single-owner static damage (authored rows 1..4 = 5/10/20/40;
+			# levels 5/6 = 80/160 via FALLBACK doubling). The old HUD dict read
+			# clamped levels to 1..4, so Lv5/6 jams underpaid (40 vs 80/160).
+			if p.has_method("take_damage"):
+				p.call("take_damage", LockpickTableScript.jam_damage_for_level(_lockpick_level))
 		_sync_lockpick_dial(tr)
 
 

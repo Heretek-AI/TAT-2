@@ -19,6 +19,16 @@ extends SceneTree
 ## group (the HUD's `_get_player()`), so the production jam path runs headless.
 ## It is a decision test, not a balance change: no production code is edited.
 ##
+## C3-1a/b/c (Phase C Wave 2, SD-07): the HUD jam emit itself is pinned here —
+## authored tag `lockpick_jammed` resolving to AI.Stim.Hearing.LockPicking.
+## Jammed (DT_HearingStimProperties `LockJammed`: Light, MaxRange 1000 cm =
+## 10 m) at the authored 10 m, and damage routed through the single-owner
+## static `LockpickTable.jam_damage_for_level` (authored rows 1..4 =
+## 5/10/20/40; levels 5/6 = 80/160 labelled doubling inference, retained RE
+## per lockpick_table.gd header) instead of the HUD's own 1..4-clamped dict
+## read. The C3-2 emission-count leg (per-strike HUD vs door finish emit)
+## stays UNVERIFIED — no UE emitter graph read this wave; not faked here.
+##
 ## Run (never beside another Godot; thermal rule):
 ##   flock /tmp/opencode/tat2-godot.lock -c \
 ##     "timeout 900 tools/godot --headless --path game \
@@ -295,6 +305,91 @@ func _run() -> void:
 		"jam_damage_by_lock_level keys=%s" % str(per_level.keys()))
 	_check(str(table.get("curve_table", "")) == "CT_LockpickDamage",
 		"table provenance is CT_LockpickDamage", "curve_table=%s" % str(table.get("curve_table", "")))
+
+	# --- C3-1a/b/c: HUD jam tag/radius/damage routing ------------------------
+	# DT proof: DT_HearingStimProperties `LockJammed` -> tag
+	# AI.Stim.Hearing.LockPicking.Jammed, Severity Light, MaxRange 1000.0 cm
+	# (1000 cm = 10.0 m; generated hearing.json row LockJammed `max_range_m`
+	# 10.0, severity Light). hearing_data.gd PORT_TAG_TO_STIM already maps
+	# `lockpick_jammed` -> that tag; the HUD must emit it (not `lockpick_jam`).
+	var hd_scr: GDScript = load("res://src/ai/hearing_data.gd") as GDScript
+	var jam_row: Dictionary = hd_scr.call("resolve_stim", "lockpick_jammed") as Dictionary
+	_check(is_equal_approx(float(hd_scr.call("max_range_m", "lockpick_jammed")), 10.0)
+			and str(hd_scr.call("severity", "lockpick_jammed")) == "Light"
+			and str(jam_row.get("tag", "")) == "AI.Stim.Hearing.LockPicking.Jammed",
+		"C3-1a authored row: lockpick_jammed -> Jammed, Light, 10.0 m (DT MaxRange 1000 cm)",
+		"C3-1a row tag=%s severity=%s range=%.2f" % [
+			str(jam_row.get("tag", "")), str(hd_scr.call("severity", "lockpick_jammed")),
+			float(hd_scr.call("max_range_m", "lockpick_jammed"))])
+	var nb: Node = root.get_node_or_null("/root/NoiseBus")
+	_check(nb != null, "C3-1 NoiseBus autoload present for jam capture", "NoiseBus missing")
+	var jam_records: Array = []
+	var jam_cb: Callable = func(rec: Dictionary) -> void:
+		jam_records.append(rec)
+	if nb != null:
+		nb.connect("noise_record_emitted", jam_cb)
+	# Levels 1..4 = authored CT_LockpickDamage rows; 5/6 = labelled doubling
+	# inference in lockpick_table.gd (80/160, RE-retained). Damage is compared
+	# against the static itself, so the HUD jam block must route through it:
+	# Lv5 via the entry domain (start clamps 0..5) and Lv6 via a direct level
+	# set (the 0..5 entry clamp is deliberately NOT widened by C3-1 — the jam
+	# block's own 1..4 clamp is the bug, and the static clamps 1..6 itself).
+	var jam_wants: Array[float] = [5.0, 10.0, 20.0, 40.0, 80.0, 160.0]
+	for li: int in range(6):
+		var lvl2: int = li + 1
+		if bool(hud.get("_lockpick_active")):
+			hud.call("_finish_lockpick", true)
+		jam_records.clear()
+		dummy.health = 300.0
+		dummy.damage_events = 0
+		dummy.damage_total = 0.0
+		hud.call("start_lockpick_minigame", lvl2, "Door Lock", func(_s: bool = true) -> void:
+			pass)
+		hud.set("_lockpick_level", lvl2)
+		_force_cursor_outside(hud)
+		hud.set("_lockpick_jam_timer", 0.0)
+		hud.call("_attempt_lockpick_strike")
+		var static_want: float = float(door_scr.call("jam_damage_for_level", lvl2))
+		_check(is_equal_approx(dummy.damage_total, static_want)
+				and is_equal_approx(dummy.damage_total, jam_wants[li]),
+			"C3-1c HUD LV%d jam damage == static %.0f (door-path single owner)" % [lvl2, jam_wants[li]],
+			"C3-1c LV%d strike damage=%.1f static=%.1f want=%.0f (dict-read/clamp regression)" % [
+				lvl2, dummy.damage_total, static_want, jam_wants[li]])
+		var rec: Dictionary = jam_records[0] as Dictionary if jam_records.size() > 0 else {}
+		var rec_stim: Dictionary = (rec.get("stim", {}) as Dictionary) if not rec.is_empty() else {}
+		_check(jam_records.size() == 1
+				and str(rec.get("tag", "")) == "lockpick_jammed"
+				and str(rec.get("stim_tag", "")) == "AI.Stim.Hearing.LockPicking.Jammed"
+				and is_equal_approx(float(rec.get("base_loudness_m", -1.0)), 10.0)
+				and is_equal_approx(float(rec_stim.get("max_range_m", -1.0)), 10.0)
+				and str(rec_stim.get("severity", "")) == "Light",
+			"C3-1a/b HUD LV%d jam emits lockpick_jammed -> Jammed Light at authored 10.0 m" % lvl2,
+			"C3-1a/b LV%d records=%d tag=%s stim_tag=%s base=%.2f stim_range=%.2f severity=%s" % [
+				lvl2, jam_records.size(), str(rec.get("tag", "")), str(rec.get("stim_tag", "")),
+				float(rec.get("base_loudness_m", -1.0)), float(rec_stim.get("max_range_m", -1.0)),
+				str(rec_stim.get("severity", ""))])
+	# Lv0 clamp edge: the static clamps 0 -> row 1 (5.0); the HUD jam block
+	# must not invent a different floor.
+	if bool(hud.get("_lockpick_active")):
+		hud.call("_finish_lockpick", true)
+	jam_records.clear()
+	dummy.health = 300.0
+	dummy.damage_events = 0
+	dummy.damage_total = 0.0
+	hud.call("start_lockpick_minigame", 0, "Door Lock", func(_s: bool = true) -> void:
+		pass)
+	hud.set("_lockpick_level", 0)
+	_force_cursor_outside(hud)
+	hud.set("_lockpick_jam_timer", 0.0)
+	hud.call("_attempt_lockpick_strike")
+	var static0: float = float(door_scr.call("jam_damage_for_level", 0))
+	_check(is_equal_approx(dummy.damage_total, static0),
+		"C3-1c HUD LV0 jam damage == static(0) clamp edge (%.0f)" % static0,
+		"C3-1c LV0 strike damage=%.1f static=%.1f" % [dummy.damage_total, static0])
+	if bool(hud.get("_lockpick_active")):
+		hud.call("_finish_lockpick", true)
+	if nb != null:
+		nb.disconnect("noise_record_emitted", jam_cb)
 
 	var ok: bool = fails == 0
 	print("JAM_DAMAGE ", "PASS" if ok else "FAIL", " checks=%d" % checks)

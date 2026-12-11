@@ -306,6 +306,69 @@ def main() -> int:
         % (compile_checked, run_tests_passes),
     )
 
+    # ---------------------------------------------- parallel binding (C3-8) --
+    # Tamper-style legs for check_gate_ratchet.check_parallel_bindings: the
+    # injected-copy harness proves delete-task / deleted-binding / count-pin
+    # drift each FAIL closed, without touching the real runner or pins.
+    def _parallel_fails(**kw):
+        before = len(cgr.fails)
+        try:
+            cgr.check_parallel_bindings(
+                ratchet.get("evidence") or {},
+                set(cgr.LOG_GATES) | set(cgr.PROBE_GATES) | {"probe_leak"},
+                **kw,
+            )
+        finally:
+            got = list(cgr.fails[before:])
+            del cgr.fails[before:]
+        return got
+
+    list_text = subprocess.run(
+        ["bash", "build/qa/run_gates_parallel.sh", "--list"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        check=True,
+    ).stdout
+    real_tasks = cgr.parse_parallel_tasks(list_text)
+    check(
+        len(real_tasks) == cgr.EXPECTED_PARALLEL_TASK_COUNT == 122,
+        "parallel --list census pinned at 122 tasks (got=%d)" % len(real_tasks),
+    )
+    check(
+        set(real_tasks) <= set(cgr.PARALLEL_BINDINGS),
+        "every parallel task is bound in PARALLEL_BINDINGS",
+        str(sorted(set(real_tasks) - set(cgr.PARALLEL_BINDINGS))[:5]),
+    )
+    check(
+        _parallel_fails() == [],
+        "parallel binding happy path passes on the live runner",
+    )
+    _rows = list_text.splitlines()
+    _tampered_tasks = cgr.parse_parallel_tasks("\n".join([_rows[0]] + _rows[2:]) + "\n")
+    check(
+        len(_tampered_tasks) == 121 and _parallel_fails(tasks=_tampered_tasks) != [],
+        "delete-task tamper (121 tasks) fails the parallel binding check",
+    )
+    _shrunk = dict(cgr.PARALLEL_BINDINGS)
+    _victim = next(iter(real_tasks))
+    del _shrunk[_victim]
+    check(
+        _parallel_fails(bindings=_shrunk) != [],
+        f"deleted-binding tamper ({_victim}) fails the parallel binding check",
+    )
+    check(
+        _parallel_fails(expected_count=121) != [],
+        "count-pin mismatch tamper (pin 121 vs 122 tasks) fails closed",
+    )
+    _dup = _rows[0] + "\n" + _rows[1] + "\n" + _rows[1] + "\n"
+    try:
+        cgr.parse_parallel_tasks(_dup)
+        _dup_raised = False
+    except ValueError:
+        _dup_raised = True
+    check(_dup_raised, "duplicate parallel task name fails closed in the parser")
+
     # ------------------------------------------------------------- M28 ------
     level_files = {
         "guildhall": [

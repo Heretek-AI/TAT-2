@@ -277,6 +277,19 @@ read-only queries once the project is rebuilt (steps in
    `ServerInitiateTravelToWorld` with a valid 49-byte `TSoftObjectPtr<UWorld>`
    parms or Ghidra the early-out in `ServerInitiateTravel` (needs DoorProject).
 
+   **D2E82–D2E85 FName leg (negative + anchors)**: `ServerInitiateTravelToWorld`
+   was located (`0x7fffde71e600`, ParmsSize 49) and called with a hand-built
+   `TSoftObjectPtr<UWorld>`, but FName construction failed:
+   `Conv_StringToName` is `KismetStringLibrary` with **ParmsSize 24** (FString by
+   value + FName at +16); the corrected call **crashed the process**
+   (`signaled while in a function called from GDB`). Cleanup verified. Static
+   anchors for the safe route (objdump, this run): pool-referencing functions
+   near `FName::ToString` (`0x141137ca0`) are `0x1411372c0` (init guard
+   `0x1493bf3e7`, `lea 0x1493bf640`, `call 0x141137a60`, packs the index into
+   `(%rdi)`), `0x141137356`, `0x1411336cb`. Next step: derive the
+   `FName::FName(const TCHAR*)` ABI from `0x1411372c0` + `0x141137a60` and call
+   it directly (no FFrame, no by-value FString).
+
    **Static launch-path dead end (D2E66 follow-up)**: `DT_Missions_Tutorial`
    row `Mission.Tutorial.Single` has only `QuestGraph:
    /Game/Maps/FTUE/QG_FTUE_Single`; `QG_FTUE_Single.json` contains **no

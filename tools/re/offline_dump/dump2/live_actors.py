@@ -920,11 +920,13 @@ def main():
                     # distance to the waypoint the most (movement-feedback
                     # steering; no collision queries available).
                     best = None
-                    for key in ("w", "a", "d", "s"):
+                    # cheap probe (D2E101 postmortem): two sideway pulses only,
+                    # 0.2 s each, so a doorway costs "~0.6 s instead of 2.5 s.
+                    for key in ("a", "d"):
                         _sp2.run(["xdotool", "keydown", key], check=False)
-                        _t2.sleep(0.45)
+                        _t2.sleep(0.2)
                         _sp2.run(["xdotool", "keyup", key], check=False)
-                        _t2.sleep(0.15)
+                        _t2.sleep(0.1)
                         c3 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
                         d3 = _m6.hypot(pt[0] - c3[0], pt[1] - c3[1])
                         steps.append({"action": f"probe_{key}", "dist": round(d3, 1)})
@@ -933,6 +935,11 @@ def main():
                     if best:
                         forced_key = best[0]
                         forced_left = 2
+                    else:
+                        # no sideways progress: back off briefly
+                        _sp2.run(["xdotool", "keydown", "s"], check=False)
+                        _t2.sleep(0.3)
+                        _sp2.run(["xdotool", "keyup", "s"], check=False)
                     if stall_total >= 4:
                         steps.append({"action": "press_f_open_door", "dist": round(dist, 1)})
                         _sp2.run(["xdotool", "key", "f"], check=False)

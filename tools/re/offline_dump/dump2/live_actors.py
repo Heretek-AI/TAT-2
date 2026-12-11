@@ -1001,28 +1001,29 @@ def main():
         for step in range(160):
             c2 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
             # advance index while we are inside/next to the current poly
+            # all comparisons/aiming in WORLD coords (D2E110 postmortem: mixing
+            # nav centroids with world pawn positions sent the pawn backwards)
             while idx < len(path) - 1:
-                ccur = cent[path[idx]]
-                if _m6.hypot(c2[0] - ccur[0], c2[1] - ccur[1]) < 90.0:
+                ccur = n2w(cent[path[idx]])
+                if _m6.hypot(c2[0] - ccur[0], c2[1] - ccur[1]) < 180.0:
                     idx += 1
                 else:
                     break
-            # resync: if a farther path poly is closer, jump the index there
             best_i, best_d = idx, None
             for j in range(idx, min(idx + 4, len(path))):
-                cj = cent[path[j]]
+                cj = n2w(cent[path[j]])
                 dj = _m6.hypot(c2[0] - cj[0], c2[1] - cj[1])
                 if best_d is None or dj < best_d:
                     best_i, best_d = j, dj
             idx = best_i
-            tgt = cent[path[idx]] if idx < len(path) - 1 else w2n(tloc)
+            tgt = n2w(cent[path[idx]]) if idx < len(path) - 1 else tloc
             dx, dy = tgt[0] - c2[0], tgt[1] - c2[1]
             dist = _m6.hypot(dx, dy)
             yaw = _m6.degrees(_m6.atan2(dy, dx))
             pitch = _m6.degrees(_m6.atan2(tgt[2] - (c2[2] + 160.0), max(dist, 1.0)))
             wr_rot([pitch, yaw, 0.0])
             hop_steps.append({"step": step, "idx": idx, "dist": round(dist, 1),
-                              "tgt": [round(v) for v in n2w(tgt)]})
+                              "tgt": [round(v) for v in tgt]})
             if idx >= len(path) - 1 and dist <= args.servo_stop:
                 break
             stalled = prev_d is not None and (prev_d - dist) < 15.0

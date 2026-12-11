@@ -244,6 +244,15 @@ Two Lane-A corrections proven live:
 Full tables: `docs/loop/dump2/missing107.md`, `docs/loop/dump2/unparsed86.md`,
 machine-readable `docs/loop/dump2/static_gaps.json`.
 
+**Poly-hop world-coordinate fix (D2E109–D2E111)**: the first hop
+implementation mixed nav centroids with world pawn coordinates (pawn walked the
+wrong way, dist grew to 6,425 cm). After converting every comparison/aim to
+world coordinates: hop index advances 0 → 1 → 3 → 9 of 22, then the pawn wedges
+365.7 cm from poly 9 (a wall/door) and exhausts the 160-step budget —
+`final_dist=1814.8 cm` (vs 2,452–2,849 before). Door-aware aim/`f` did not clear
+that obstacle (no door within 900 cm or the aim is not on it). The walker needs
+real collision-aware following, not feedback probing.
+
 **BLOCKED-BY-OTHER-TREE (D2E106–D2E107)**: during the live poly-hop test a
 foreign `TAT-Win64-Shipping.exe` tree (ref-build exe, `WINEPREFIX` pointing at
 `/tmp/opencode/tat2-dump2-prefix-clean/pfx`, ppid reparented to systemd) was

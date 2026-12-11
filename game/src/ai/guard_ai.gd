@@ -100,9 +100,12 @@ const FOV_DEG: float = 80.0 # PeripheralVisionAngleDegrees 40 (UE half-angle) x 
 const WEATHER_SCOPE_PROBE_SEC: float = 1.0
 const WEATHER_SCOPE_MOVE_M: float = 2.0
 ## W6G escalation profiles (game/data/generated/gameplay/guard_ai.json
-## escalation_tables). AIC_Bouncer drives the Hauntstable guards, so the same
-## name hint guard_ai already uses for the Hauntstable skeleton selects the
-## bouncer row. The GuardBase rows are identical for Fresh/Mindful/Vigilant;
+## escalation_tables). Every BP_GuardEnforcer_Club-rooted pawn chain
+## (incl. all Lantern variants + KeyHolder) inherits AIC_Bouncer_C
+## (extracted/json/Character/Guards/BP_GuardEnforcer_Club.json:248-250);
+## only BP_Hauntstable declares AIC_Hauntstable_C. Bouncer Fresh sight=
+## 2500cm/lose=3000cm (extracted/json/AI/Controllers/AIC_Bouncer.json:360-372).
+## The GuardBase rows are identical for Fresh/Mindful/Vigilant;
 ## only Drowsy differs (30/35/60) and its vision range is scaled by the authored
 ## AI.Status.Escalation.Drowsy.Asleep x0.1 perception modifier.
 const ESCALATION_PROFILE_GUARD: String = "guardbase"
@@ -230,7 +233,9 @@ const DECAY_SECONDS_BY_STATE: Dictionary = {
 	Alertness.COMBAT: 10.0,
 }
 # Retained Godot state thresholds (no UE source; docs/reports/gameplay-constants.md
-# records "15/45/100 state thresholds"). The upward ramp branches and the
+# records "15/45/100 state thresholds"). STILL_UNVERIFIED RE gap (needs dump;
+# was PORT_DECISION — downgraded 2026-12-11, not an expansion/never-implemented
+# feature). The upward ramp branches and the
 # downward-transition clamp below both read these constants, so the numbers have
 # one source.
 const DETECTION_SUSPICIOUS_AT: float = 15.0

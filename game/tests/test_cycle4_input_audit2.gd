@@ -50,6 +50,10 @@ func _run() -> void:
 	await _leg_focus()
 	await _leg_glyphs()
 	await _leg_consumers()
+	await _leg_sprint_settings()
+	await _leg_rebinder_rollback()
+	await _leg_skipped_tables()
+	await _leg_dash_survival()
 	InputGlyphs.set_headless_joypad_events(false)
 	print("INPUT_AUDIT2_SUMMARY: fails=%d checks=%d" % [_fails, _checks])
 	quit(0 if _fails == 0 else 1)
@@ -307,3 +311,206 @@ func _leg_consumers() -> void:
 	# half a second; the scan interval is tightened or the sync is event-driven.
 	_expect(float(InputContext.HUD_SCAN_INTERVAL) <= 0.1,
 		"B2-07: modal sync interval tightened (was 0.5 s stale window)")
+
+
+# ---------------------------------------------------------------------------
+# Sprint explicit-set contract: a host-set sprint_toggle_mode must survive
+# apply_saved_settings (which runs per-frame), and the saved value must keep
+# tracking until a host sets it. The guard is `not _sprint_mode_explicit`
+# (thief_character.gd:1908); the setter marks explicit ONLY on a host write,
+# so apply_saved_settings itself must write the storage directly.
+# ---------------------------------------------------------------------------
+
+
+func _leg_sprint_settings() -> void:
+	var p: Node = await _make_player()
+	var ss: Node = get_root().get_node_or_null("SaveSystem")
+	_expect(ss != null, "sprint leg: SaveSystem autoload present")
+	if ss == null:
+		p.queue_free()
+		await process_frame
+		return
+	var sd: Dictionary = ss.get("data") as Dictionary
+	var settings: Dictionary = (sd.get("settings", {}) as Dictionary).duplicate(true)
+	# Fresh player: no explicit write yet -> saved value is adopted.
+	p.set("_sprint_mode_explicit", false)
+	p.set("_sprint_toggle_mode_storage", false)
+	sd["settings"] = {"sprint_toggle": true}
+	p.call("apply_saved_settings")
+	_expect(bool(p.get("sprint_toggle_mode")),
+		"sprint: saved sprint_toggle=true adopted when not explicit (got %s)" % str(p.get("sprint_toggle_mode")))
+	# A host/UI explicit write must survive later saved-settings re-reads
+	# (apply_saved_settings runs every physics tick).
+	p.set("sprint_toggle_mode", false)
+	_expect(bool(p.get("_sprint_mode_explicit")),
+		"sprint: direct set marks the mode explicit")
+	sd["settings"] = {"sprint_toggle": true}
+	p.call("apply_saved_settings")
+	_expect(not bool(p.get("sprint_toggle_mode")),
+		"sprint: explicit host choice survives apply_saved_settings (got %s)" % str(p.get("sprint_toggle_mode")))
+	# ...and the saved value must still track on a non-explicit player: a
+	# settings-UI change mid-session must reach the player, so the saved
+	# read must NOT poison the explicit flag on its first adoption.
+	var p2: Node = await _make_player()
+	p2.set("_sprint_mode_explicit", false)
+	p2.set("_sprint_toggle_mode_storage", false)
+	sd["settings"] = {"sprint_toggle": true}
+	p2.call("apply_saved_settings")
+	_expect(not bool(p2.get("_sprint_mode_explicit")),
+		"sprint: saved adoption must not poison _sprint_mode_explicit (got %s)" % str(p2.get("_sprint_mode_explicit")))
+	sd["settings"] = {"sprint_toggle": false}
+	p2.call("apply_saved_settings")
+	_expect(not bool(p2.get("sprint_toggle_mode")),
+		"sprint: later saved change still tracks on a non-explicit player (got %s)" % str(p2.get("sprint_toggle_mode")))
+	sd["settings"] = settings
+	p.queue_free()
+	p2.queue_free()
+	await process_frame
+
+
+# ---------------------------------------------------------------------------
+# Rebinder persist/rollback contract (B2-29/C10): a refused persist must
+# roll back the in-memory overrides AND the live InputMap, whether the
+# refusal comes from write_save failing or from a save node with no
+# write_save method at all. InputContext.rebind/reset_bindings already
+# roll back; set_overrides must roll back too when it persists now.
+# ---------------------------------------------------------------------------
+
+
+func _make_stub_save() -> Node:
+	var scr := GDScript.new()
+	scr.source_code = "extends Node\nvar data: Dictionary = {}\nvar settings_persist_failures: int = 0\n"
+	scr.reload()
+	return scr.new() as Node
+
+
+func _leg_rebinder_rollback() -> void:
+	var ctx: Node = get_root().get_node_or_null("InputContext")
+	_expect(ctx != null, "rebind leg: InputContext autoload present")
+	if ctx == null:
+		return
+	var ss: Node = get_root().get_node_or_null("SaveSystem")
+	_expect(ss != null, "rebind leg: SaveSystem autoload present")
+	if ss == null:
+		return
+	var before: Dictionary = ctx.call("overrides") as Dictionary
+	var sd: Dictionary = ss.get("data") as Dictionary
+	var prev_settings: Dictionary = (sd.get("settings", {}) as Dictionary).duplicate(true)
+	# Baseline: interact is authored F.
+	_expect(InputActions.bound_keys("interact").get("kb", []) == ["F"],
+		"rebind leg baseline: interact kb = F (got %s)" % str(InputActions.bound_keys("interact").get("kb", [])))
+	# Refused persist via the private _load_failed fixture (same seam the
+	# C10 leg uses): ctx.rebind must report ok=false and restore F.
+	ss.set("_load_failed", true)
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_G
+	var res: Dictionary = ctx.call("rebind", "interact", "kb", ev) as Dictionary
+	_expect(not bool(res.get("ok", false)) and str(res.get("message", "")) != "",
+		"rollback: ctx.rebind reports failure when persist is refused (got ok=%s msg=%s)" % [str(res.get("ok", false)), str(res.get("message", ""))])
+	_expect(InputActions.bound_keys("interact").get("kb", []) == ["F"],
+		"rollback: refused rebind restores authored F in the live InputMap (got %s)" % str(InputActions.bound_keys("interact").get("kb", [])))
+	_expect(not (ctx.call("overrides") as Dictionary).has("interact") or (ctx.call("overrides") as Dictionary) == before,
+		"rollback: refused rebind restores prior overrides in InputContext")
+	# set_overrides(persist_now=true) must roll back the same way instead
+	# of leaving the new binding live while warning "memory-only".
+	var attempted: Dictionary = before.duplicate(true)
+	attempted["interact"] = {"kb": ["G"]}
+	ctx.call("set_overrides", attempted, true)
+	_expect(InputActions.bound_keys("interact").get("kb", []) == ["F"],
+		"rollback: set_overrides(persist) restores F when persist is refused (got %s)" % str(InputActions.bound_keys("interact").get("kb", [])))
+	_expect((ctx.call("overrides") as Dictionary) == before,
+		"rollback: set_overrides(persist) restores prior overrides when refused")
+	# persist() against a node with NO write_save method must refuse (false)
+	# and leave its settings dict untouched: the documented harness seam is
+	# persist(overrides, save_node), and the headless path (no SaveSystem at
+	# all) refuses too. A silent in-memory-only "success" must never stand.
+	var stub: Node = _make_stub_save()
+	stub.set("data", {"settings": {"keep": 1}})
+	get_root().add_child(stub)
+	await process_frame
+	var stub_ok: bool = InputRebinder.persist({"jump": {"kb": ["SpaceBar"]}}, stub)
+	_expect(not stub_ok,
+		"rollback: persist refuses a save node without write_save (got %s)" % str(stub_ok))
+	var stub_settings: Dictionary = (stub.get("data") as Dictionary).get("settings", {}) as Dictionary
+	_expect(stub_settings == {"keep": 1}.duplicate(true) or str(stub_settings.get("keep", "")) == "1",
+		"rollback: refused persist leaves the stub settings untouched (got %s)" % str(stub_settings))
+	stub.queue_free()
+	await process_frame
+	ss.set("_load_failed", false)
+	sd["settings"] = prev_settings
+	ctx.call("set_overrides", before, false)
+	InputActions.apply_to_input_map([], before)
+
+
+# ---------------------------------------------------------------------------
+# Job 2/4 pins: the two dev-only IAs bind in NO shipping context, carry no
+# port id/note contract noise, and the authored pad values match the
+# generated JSON (IA_Move 0.18 / IA_LookGamepad 0.12 axial, 90/52, 0.95).
+# ---------------------------------------------------------------------------
+
+
+func _leg_skipped_tables() -> void:
+	var table: Dictionary = InputActions.load_table()
+	var dev_only: Array = table.get("skipped_only_actions", []) as Array
+	_expect(dev_only.size() == 2 and dev_only.has("IA_AbilityLoadout_01") and dev_only.has("IA_Ability_SpecialAttack"),
+		"skipped tables: only the two dev-only IAs are dropped (%s)" % str(dev_only))
+	for ia: String in ["IA_AbilityLoadout_01", "IA_Ability_SpecialAttack"]:
+		_expect(str(InputActions.PORT_ID_FOR_IA.get(ia, "")) == "",
+			"skipped tables: %s has no port id (coverage-only)" % ia)
+		_expect(not InputActions.AUTHORED_ACTIONS.has(ia),
+			"skipped tables: %s is not a shipping authored action" % ia)
+		_expect(InputActions.port_id_for_ia(ia) == "",
+			"skipped tables: %s resolves to no port action" % ia)
+	# No shipping row binds either IA (rows are the adapted table).
+	var leaked: Array[String] = []
+	for r: Dictionary in InputActions.rows():
+		if str(r.get("ia", "")) in ["IA_AbilityLoadout_01", "IA_Ability_SpecialAttack"]:
+			leaked.append(str(r.get("ia", "")))
+	_expect(leaked.is_empty(),
+		"skipped tables: no shipping row binds the dev-only IAs (leaked %s)" % str(leaked))
+	# UNBOUND contract: every UNBOUND_PORT_IDS key is absent from ids() and
+	# carries an evidence note keyed by its IA.
+	for dead_id: Variant in InputActions.UNBOUND_PORT_IDS.keys():
+		var did: String = str(dead_id)
+		_expect(not InputActions.ids().has(did),
+			"unbound contract: %s absent from port ids" % did)
+		_expect(InputActions.PORT_NOTES.has(str(InputActions.UNBOUND_PORT_IDS[did])),
+			"unbound contract: %s has an evidence note (%s)" % [did, str(InputActions.UNBOUND_PORT_IDS[did])])
+	# Authored pad values (constants mirror the generated JSON; the JSON is
+	# the producer truth and these pins fail if either side drifts alone).
+	_expect(InputActions.DEADZONE_MOVE == 0.18 and InputActions.DEADZONE_LOOK == 0.12,
+		"pad authored deadzones 0.18/0.12")
+	_expect(InputActions.row_for("move_forward").get("deadzone", 0.0) == 0.18
+			and InputActions.row_for("look_gamepad").get("deadzone", 0.0) == 0.12,
+		"pad row deadzones match generated JSON 0.18/0.12")
+	_expect(is_equal_approx(InputActions.gamepad_look_edge_threshold(), 0.95),
+		"edge boost threshold is the generated 0.95")
+	_expect(str(InputActions.row_for("look_gamepad").get("edge_boost_curve", "")) == "Curve_GamepadLookEdgeBoost",
+		"edge boost curve is Curve_GamepadLookEdgeBoost")
+
+
+# ---------------------------------------------------------------------------
+# Job 3 survival: rebinder rebuilds (apply_to_input_map) must not strand
+# tool_5 / thief_vision — _ensure_dash_binding re-registers both on every
+# _unhandled_input, and thief_character registers thief_vision
+# unconditionally (before the tool_5 guard).
+# ---------------------------------------------------------------------------
+
+
+func _leg_dash_survival() -> void:
+	var p: Node = await _make_player()
+	_expect(InputMap.has_action("thief_vision"),
+		"survival: thief_vision registered by the player (unconditional)")
+	_expect(InputMap.has_action("tool_5"),
+		"survival: tool_5 registered (authored IA_Ability07 -> Five)")
+	# A rebinder rebuild erases every action's events and rebinds from the
+	# table; the port-only actions must survive the rebuild cycle because
+	# _unhandled_input re-registers them before any action poll.
+	InputActions.apply_to_input_map([], {})
+	_expect(InputMap.has_action("thief_vision"),
+		"survival: thief_vision action survives a rebinder rebuild")
+	p.call("_ensure_dash_binding")
+	_expect(InputMap.has_action("tool_5") and InputMap.has_action("thief_vision"),
+		"survival: _ensure_dash_binding re-registration is idempotent after rebuild")
+	p.queue_free()
+	await process_frame

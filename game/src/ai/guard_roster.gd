@@ -79,7 +79,11 @@ const AUTHORED_BUCKETS: Dictionary = {
 	},
 	"DA_SpawnBucket_PrivateSecurity_Lanterns": {
 		"classes": ["/Game/Character/Guards/BP_GuardSecurity_ClubLantern.BP_GuardSecurity_ClubLantern_C"],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardSecurity_ClubLantern_C Super=BP_GuardEnforcer_Club_C
+		# (BP_GuardSecurity_ClubLantern.json:22-24); parent declares
+		# AIControllerClass=AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250)
+		# -- inherited Bouncer sight (25/30 m), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_LANTERN,
 		"model": MODEL_SECURITY,
 		"lantern": true,
@@ -101,7 +105,11 @@ const AUTHORED_BUCKETS: Dictionary = {
 			"/Game/Character/Guards/BP_GuardEnforcer_ClubLantern.BP_GuardEnforcer_ClubLantern_C",
 			"/Game/Character/Guards/BP_GuardEnforcer_ClubLanternB.BP_GuardEnforcer_ClubLanternB_C",
 		],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardEnforcer_ClubLantern{,B}_C Super=BP_GuardEnforcer_Club_C
+		# (ClubLantern:22-24, ClubLanternB:22-24); parent declares
+		# AIControllerClass=AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250)
+		# -- inherited Bouncer sight (25/30 m), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_LANTERN,
 		"model": MODEL_ENFORCER,
 		"lantern": true,
@@ -112,7 +120,10 @@ const AUTHORED_BUCKETS: Dictionary = {
 			"/Game/Character/Guards/BP_GuardSecurity_JasperingHall_ClubLantern.BP_GuardSecurity_JasperingHall_ClubLantern_C",
 			"/Game/Character/Guards/BP_GuardSecurity_JasperingHall_ClubLanternB.BP_GuardSecurity_JasperingHall_ClubLanternB_C",
 		],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: JasperingHall ClubLantern{,B} Super=HorseManor_Club
+		# (JasperingHall_ClubLantern{,B}.json:22-24), HorseManor Super=Club (:22-24);
+		# root declares AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_LANTERN,
 		"model": MODEL_SECURITY,
 		"lantern": true,

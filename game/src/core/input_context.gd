@@ -196,11 +196,14 @@ func overrides() -> Dictionary:
 
 
 func set_overrides(next: Dictionary, persist_now: bool = true) -> void:
+	var before: Dictionary = _overrides.duplicate(true)
 	_overrides = next.duplicate(true)
 	reload_bindings()
 	if persist_now:
 		if not InputRebinder.persist(_overrides):
-			push_warning("[input_context] set_overrides persist failed; bindings are memory-only this boot")
+			_overrides = before
+			reload_bindings()
+			push_warning("[input_context] set_overrides persist failed; previous bindings restored")
 
 
 ## Rebinds through the service so the InputMap and the save agree.

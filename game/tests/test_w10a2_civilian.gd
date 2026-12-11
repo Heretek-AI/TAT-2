@@ -329,6 +329,21 @@ func _run() -> void:
 	_check(default_white == 0, "D bind_stats.default_white == 0",
 		"D bind_stats.default_white %d != 0 (surfaces left glTF white)" % default_white)
 
+	# --- Case E: Visibility-transparent profile passes civilian sight --------
+	# SemiSolidWall ignores the Visibility channel (DefaultEngine.ini:728), so
+	# civilian _can_see must route through SurfaceResolver.ray_blocked like
+	# guard sight (B3-24), not a raw intersect_ray. RED pre-fix.
+	var base_e := Vector3(240.0, 0.0, 0.0)
+	_add_profile_wall(world, base_e + Vector3(0.0, 2.0, -2.0), "SemiSolidWall")
+	var civ_e := _make_civilian(world, body0, head0, base_e)
+	civ_e.set("_idle_ttl", 999.0)
+	var player_e := _make_player(world, base_e + Vector3(0.0, 0.0, -4.0))
+	await physics_frame
+	await physics_frame
+	var can_see_e: bool = bool(civ_e.call("_can_see", player_e))
+	_check(can_see_e, "E SemiSolidWall (Visibility Ignore) does not blind civilian sight (_can_see true)",
+		"E civilian sight raw ray blocked by SemiSolidWall (_can_see false)")
+
 	_summary()
 
 
@@ -359,6 +374,14 @@ func _add_wall(parent: Node3D, pos: Vector3) -> StaticBody3D:
 	sb.add_child(cs)
 	sb.position = pos
 	parent.add_child(sb)
+	return sb
+
+
+func _add_profile_wall(parent: Node3D, pos: Vector3, profile: String) -> StaticBody3D:
+	var sb: StaticBody3D = _add_wall(parent, pos)
+	var cs: CollisionShape3D = sb.get_child(0) as CollisionShape3D
+	if cs != null:
+		cs.set_meta("ue_profile", profile)
 	return sb
 
 

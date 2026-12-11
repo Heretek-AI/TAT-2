@@ -52,6 +52,7 @@ func _initialize() -> void:
 	await _test_portal_continuation()
 	await _test_broad_phase()
 	await _test_closed_door_extent()
+	await _test_profile_transparency()
 	_test_fail_open()
 	HearingOcclusion._portals = _saved_portals
 	HearingOcclusion._portals_loaded = _saved_portals_loaded
@@ -280,6 +281,46 @@ func _test_closed_door_extent() -> void:
 		"closed door: an open door was still reported blocking ('%s')" % open_name)
 	door.queue_free()
 	await process_frame
+
+
+## Authored collision-profile transparency for hearing (DefaultEngine.ini):
+## SemiSolidWall/SemiSolidWallDynamic ignore BOTH Visibility and AOE
+## ("sound/sight/AOE can travel through it", :728-729) and BlockAllExceptAOE
+## drops the AOE response (:701), so an acoustic segment passes those with no
+## portal needed. BlockAllExceptVision ignores ONLY Visibility (:725) while
+## keeping its AOE response, so it still blocks hearing even though sight
+## passes it via SurfaceResolver.ray_blocked. Unstamped/BlockAll still block.
+func _make_profile_wall(at: Vector3, profile: String) -> StaticBody3D:
+	var body: StaticBody3D = _make_wall(at, Vector3(4.0, 4.0, 0.2))
+	if profile != "":
+		body.set_meta("ue_profile", profile)
+	await physics_frame
+	return body
+
+
+func _test_profile_transparency() -> void:
+	_inject_portals([])
+	var c := Vector3(6000.0, 0.0, 6000.0)
+	var from: Vector3 = c + Vector3(0.0, 0.0, 5.0)
+	var to: Vector3 = c + Vector3(0.0, 0.0, -5.0)
+	var space: PhysicsDirectSpaceState3D = root.world_3d.direct_space_state
+	for profile: String in ["SemiSolidWall", "SemiSolidWallDynamic", "BlockAllExceptAOE"]:
+		var wall: StaticBody3D = await _make_profile_wall(c, profile)
+		var res: Dictionary = HearingOcclusion.path(space, from, to)
+		_check(bool(res.get("clear", false)),
+			"profile: %s passes hearing with no portal (AOE Ignore, ini:701/728-729)" % profile,
+			"profile: %s blocked hearing (clear=%s)" % [profile, str(res.get("clear"))])
+		wall.queue_free()
+		await physics_frame
+	for profile: String in ["BlockAllExceptVision", "BlockAllExceptVisionDynamic", "BlockAll", ""]:
+		var wall2: StaticBody3D = await _make_profile_wall(c, profile)
+		var res2: Dictionary = HearingOcclusion.path(space, from, to)
+		var label: String = profile if profile != "" else "(unstamped)"
+		_check(not bool(res2.get("clear", true)),
+			"profile: %s blocks hearing (keeps AOE response / fail-closed)" % label,
+			"profile: %s wrongly passed hearing" % label)
+		wall2.queue_free()
+		await physics_frame
 
 
 func _test_fail_open() -> void:

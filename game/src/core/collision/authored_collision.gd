@@ -370,8 +370,11 @@ static func resolve(ue_path: String, instances: int = 1) -> Dictionary:
 			# Authored BodySetup dump with no AggGeom. The producer resolved the
 			# authored flag/enabled pair: complex-as-simple is a real collision
 			# answer (render trimesh), NoCollision / SimpleAsComplex-without-
-			# shapes is not (no invented collider).
+			# shapes is not (no invented collider). The authored
+			# `collision_enabled` rides along unchanged (D10-3: a no-simple
+			# QueryOnly hedge must stay query-only, never a layer-1 solid).
 			out["reason"] = str(ns.get("reason", ""))
+			out["enabled"] = _enabled_name(_enabled_flag(str(ns.get("collision_enabled", ""))))
 			if str(ns.get("kind", "")) == "no_collision":
 				out["source"] = "no_collision"
 				out["class"] = "no_collision"
@@ -593,6 +596,7 @@ static func _ensure_loaded() -> void:
 		_no_simple[str(ns_key)] = {
 			"kind": str(ns_rec.get("kind", "")),
 			"reason": str(ns_rec.get("reason", "")),
+			"collision_enabled": str(ns_rec.get("collision_enabled", "")),
 		}
 		if ns_rec.has("collision_profile"):
 			_profiles[str(ns_key)] = str(ns_rec.get("collision_profile", ""))

@@ -17,6 +17,18 @@ extends RefCounted
 ## door at that crossing blocks it (the portal says "sound may pass through this
 ## doorway", the door says "the doorway is shut").
 ##
+## Shipped transparency exception (DefaultEngine.ini, verified live): the
+## collision profiles that ignore the AOE channel need no portal — SemiSolidWall
+## / SemiSolidWallDynamic (both AOE and Visibility, "sound/sight/AOE can travel
+## through it", :728-729) and BlockAllExceptAOE (:701). BlockAllExceptVision
+## ignores ONLY Visibility (:725) so sight passes it via
+## SurfaceResolver.ray_blocked while hearing still blocks — the two systems are
+## intentionally NOT shared (sight = visibility profiles, hearing = its own
+## acoustic-transparent profiles). Unauthored theory: shipped INI profiles.
+## INVENTED_IN_PORT: the binary transparent/opaque verdict (no per-profile
+## attenuation exists to recover). TERMINAL: whether native AkAudio
+## occlusion traces AOE or a dedicated acoustic trace.
+##
 ## Fail-open by construction: no physics space, a zero-length segment, or a
 ## listener/source outside the tree hears the stimulus as before. Every
 ## fail-open and every block is counted, so the condition is measurable.
@@ -40,6 +52,18 @@ extends RefCounted
 const HearingData = preload("res://src/ai/hearing_data.gd")
 ## World geometry layer the level loader builds (`level_loader._add_collider`).
 const WORLD_MASK := 1
+## Authored acoustic transparency (DefaultEngine.ini, verified live):
+## SemiSolidWall/SemiSolidWallDynamic ignore BOTH Visibility and AOE
+## ("sound/sight/AOE can travel through it", :728-729) and BlockAllExceptAOE
+## drops the AOE response (:701) — a segment crosses those with no portal.
+## BlockAllExceptVision ignores ONLY Visibility (:725) while keeping the AOE
+## response, so sight passes it (SurfaceResolver VISIBILITY_TRANSPARENT_PROFILES)
+## but hearing still blocks. Every other/unstamped profile blocks (fail-closed).
+const ACOUSTIC_TRANSPARENT_PROFILES: Array[String] = [
+	"SemiSolidWall",
+	"SemiSolidWallDynamic",
+	"BlockAllExceptAOE",
+]
 ## A closed door counts as blocking when its origin is this close to the crossing
 ## (cheap first gate; the authored leaf extent below widens it for wide doors).
 const DOOR_GATE_RADIUS_M := 1.6
@@ -51,6 +75,10 @@ const DOOR_EXTENT_MARGIN_M := 0.1
 ## (bounded: the loop can never spin or self-hit).
 const PORTAL_ADVANCE_M := 0.05
 const MAX_PORTAL_PASSES := 8
+## Transparent-geometry skip bound: a segment that keeps hitting
+## acoustically transparent bodies re-casts from just past each hit; this
+## caps those skips so coplanar transparent bodies cannot spin the loop.
+const MAX_TRANSPARENT_STEPS := 16
 
 static var _portals: Array = []
 static var _portals_loaded: bool = false
@@ -198,6 +226,7 @@ static func path(
 	var cursor: Vector3 = from
 	var last_rid := RID()
 	var passes_used: int = 0
+	var transparent_steps: int = 0
 	# #348: at most MAX_PORTAL_PASSES admitted crossings. Every admitted
 	# crossing — main-ray or gap-interval — charges the budget, so paired
 	# portal walls inside one advance cannot double-book a single pass.
@@ -222,6 +251,48 @@ static func path(
 			}
 		var at: Vector3 = hit.get("position", cursor) as Vector3
 		crossed = true
+		if _hit_is_acoustically_transparent(hit):
+			# Shipped acoustically transparent geometry (SemiSolidWall,
+			# BlockAllExceptAOE): sound travels through, no portal needed.
+			# A short remainder is swept directly (the verified tail path,
+			# which itself skips transparent hits); otherwise step just
+			# past the hit along the segment and re-cast. The step bound
+			# below keeps coplanar transparent bodies from spinning the
+			# loop, and `cursor` never advances past `to`.
+			var t_dir: Vector3 = to - at
+			if t_dir.length_squared() <= 0.000001:
+				_passes += 1
+				return {
+					"clear": true,
+					"crossed": true,
+					"blocked_at": Vector3.ZERO,
+					"through_portal": through_portal,
+					"door": "",
+				}
+			var t_fwd: Vector3 = t_dir.normalized()
+			if t_dir.length() <= PORTAL_ADVANCE_M:
+				return _inspect_tail(
+					space,
+					at,
+					to,
+					t_fwd,
+					through_portal,
+					last_rid,
+					exclude,
+					passes_used,
+				)
+			cursor = at + t_fwd * PORTAL_ADVANCE_M
+			transparent_steps += 1
+			if transparent_steps > MAX_TRANSPARENT_STEPS:
+				_blocks += 1
+				return {
+					"clear": false,
+					"crossed": true,
+					"blocked_at": at,
+					"through_portal": through_portal,
+					"door": "",
+				}
+			continue
 		if not point_in_portal(at):
 			_blocks += 1
 			return {
@@ -308,6 +379,15 @@ static func path(
 			if gap_hit.is_empty():
 				break
 			var gap_at: Vector3 = gap_hit.get("position", gap_end) as Vector3
+			if _hit_is_acoustically_transparent(gap_hit):
+				# Same shipped rule as the main ray: transparent
+				# geometry does not occlude; the advance sweep already
+				# verified the interval up to this hit, so resume from
+				# it without charging the portal pass budget.
+				gap_cursor = gap_at
+				gap_rid = _collider_rid(gap_hit)
+				last_rid = gap_rid
+				continue
 			if not point_in_portal(gap_at):
 				_blocks += 1
 				return {
@@ -410,6 +490,12 @@ static func _inspect_tail(
 		if tail_hit.is_empty():
 			break
 		var tail_at: Vector3 = tail_hit.get("position", to) as Vector3
+		if _hit_is_acoustically_transparent(tail_hit):
+			# Same shipped rule: transparent geometry does not occlude;
+			# resume the remainder sweep past it.
+			tail_cursor = tail_at
+			tail_rid = _collider_rid(tail_hit)
+			continue
 		if not point_in_portal(tail_at):
 			_blocks += 1
 			return {
@@ -452,6 +538,41 @@ static func _inspect_tail(
 		"through_portal": through,
 		"door": "",
 	}
+
+
+## Authored acoustic transparency of a segment hit. True when the hit
+## collider's UE collision profile lets shipped sound travel through it:
+## SemiSolidWall/Dynamic and BlockAllExceptAOE ignore the AOE channel
+## (DefaultEngine.ini:728-729, :701), the same channel the shipped acoustic
+## occlusion gates on (the occlusion check traces the AOE trace type, see
+## the RE-I-05 note at the file header). A transparent hit is treated like
+## open air: the ray continues from just past it with no portal needed, no
+## door check, and no pass-budget charge (it is not a portal crossing).
+##
+## The profile is read from the hit's CollisionShape3D `ue_profile` meta,
+## stamped by the level loader from the generated `collision_profile` field
+## (same stamp SurfaceResolver.profile_for_hit reads for sight). A hit with
+## no stamped profile is opaque (fail-closed: the pre-fix behaviour).
+static func _hit_is_acoustically_transparent(hit: Dictionary) -> bool:
+	var collider_v: Variant = hit.get("collider")
+	if not (collider_v is Node):
+		return false
+	var collider: Node = collider_v as Node
+	if not is_instance_valid(collider):
+		return false
+	var profile: String = ""
+	var co: CollisionObject3D = collider as CollisionObject3D
+	if co != null:
+		var idx: int = int(hit.get("shape", -1))
+		if idx >= 0:
+			var owner_id: int = co.shape_find_owner(idx)
+			if owner_id >= 0:
+				var owner_obj: Object = co.shape_owner_get_owner(owner_id)
+				if owner_obj != null and owner_obj.has_meta("ue_profile"):
+					profile = str(owner_obj.get_meta("ue_profile", ""))
+	if profile == "" and collider.has_meta("ue_profile"):
+		profile = str(collider.get_meta("ue_profile", ""))
+	return ACOUSTIC_TRANSPARENT_PROFILES.has(profile)
 
 
 ## RID of the wall just crossed, so interval/tail casts starting inside it can

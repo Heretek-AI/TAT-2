@@ -49,6 +49,7 @@ const HearingData := preload("res://src/ai/hearing_data.gd")
 const HearingOcclusion := preload("res://src/ai/hearing_occlusion.gd")
 const WeatherProfile := preload("res://src/core/weather_profile.gd")
 const SightModel := preload("res://src/ai/sight_model.gd")
+const SurfaceResolver := preload("res://src/stealth/surface_resolver.gd")
 const NavSteering := preload("res://src/ai/nav_steering.gd")
 ## Standalone prop material binding (W10-A2): the civilian GLBs ship no images,
 ## so an unbound body/head renders the glTF default white.
@@ -681,9 +682,16 @@ func _can_see(player: CharacterBody3D) -> bool:
 	# started the ray behind the head, so a wall 0.6 m behind the civilian
 	# blocked a player 4 m in front. The ray leaves the model head, same
 	# contract as guard_ai.
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		SightModel.head_position(self), SightModel.target_point(player), SIGHT_MASK, [get_rid(), player.get_rid()])
-	if not world.direct_space_state.intersect_ray(q).is_empty():
+	# B3-24 parity with guard_ai sight: profile-filtered occlusion, same
+	# SIGHT_MASK/exclusions (SemiSolid walls transparent, layer-32 hedges
+	# block, fail-closed). The ray still leaves the model head (see above).
+	if SurfaceResolver.ray_blocked(
+		world.direct_space_state,
+		SightModel.head_position(self),
+		SightModel.target_point(player),
+		[get_rid(), player.get_rid()],
+		SIGHT_MASK,
+	):
 		return false
 	last_sight_distance_m = global_position.distance_to(player.global_position)
 	return true

@@ -13,6 +13,13 @@ extends SceneTree
 ##
 ## Run:
 ##   tools/godot_locked.sh --headless --path game --script res://tests/test_cycle4_c7_perception.gd
+## Leg 6 (sight worker): civilian _can_see must route through
+## SurfaceResolver.ray_blocked (B3-24) like the guard paths — a proven
+## Visibility-transparent SemiSolidWall must NOT block civilian sight,
+## while a layer-32 HidingSpot hedge must. Live civilian+player in an
+## arena; the source pin alone is not the proof.
+
+const CIVILIAN_SCRIPT_PATH: String = "res://src/ai/civilian_npc.gd"
 
 var fails: int = 0
 var checks: int = 0
@@ -101,11 +108,104 @@ func _run() -> void:
 		"C7-4d bottle mapping still points elsewhere (ImpactGeo 10 m mis-map)")
 	# --- Leg 5: ladder 15/45/100 labelled or deleted ---------------------------
 	var ladder_ok: bool = guard_src.contains("DETECTION_SUSPICIOUS_AT")
-	var ladder_labelled: bool = guard_src.contains("PORT_DECISION") and guard_src.contains("15/45/100")
+	var ladder_labelled: bool = guard_src.contains("STILL_UNVERIFIED") and guard_src.contains("15/45/100")
 	_check((not ladder_ok) or ladder_labelled,
-		"C7-5 detection ladder deleted or labelled PORT_DECISION (no UE source)",
-		"C7-5 15/45/100 ladder present without PORT_DECISION label")
+		"C7-5 detection ladder deleted or labelled STILL_UNVERIFIED (no UE source)",
+		"C7-5 15/45/100 ladder present without STILL_UNVERIFIED label")
+	# --- Leg 6: civilian sight is profile-filtered (B3-24 parity) --------------
+	# Source pin: civilian _can_see routes via ray_blocked, never a raw
+	# intersect_ray (the guard precedent at guard_ai.gd:2161/2204/2410/3525).
+	_check(civ_src.contains("SurfaceResolver.ray_blocked"),
+		"C7-6 civilian _can_see routes through SurfaceResolver.ray_blocked",
+		"C7-6 civilian _can_see still uses a raw sight ray (SemiSolid blocks it)")
+	await _run_civilian_sight_leg()
 	_finish()
+
+
+## Live leg: a civilian at the origin facing -Z, a plain CharacterBody3D
+## player 4 m ahead (-Z), and a 4x4 m slab 2 m ahead of the civilian.
+## SemiSolidWall (layer 1, ue_profile meta on the shape): _can_see must be
+## true. HidingSpot hedge (layer 32): _can_see must be false. The civilian
+## physics process is disabled so _can_see cannot start a flee mid-leg.
+func _run_civilian_sight_leg() -> void:
+	var civ_script: GDScript = load(CIVILIAN_SCRIPT_PATH) as GDScript
+	_check(civ_script != null, "C7-6 civilian script loads for live sight leg",
+		"C7-6 civilian script failed to load")
+	if civ_script == null:
+		return
+	# Static census pin: the semi-slab body really carries the profile meta
+	# ray_blocked filters on (guards against a vacuous live pass).
+	var arena := Node3D.new()
+	arena.name = "C7Arena"
+	root.add_child(arena)
+	_add_box(arena, Vector3(0.0, -0.5, 0.0), Vector3(60.0, 1.0, 60.0), 1, "")
+	await physics_frame
+	await physics_frame
+	var civ: CharacterBody3D = civ_script.new() as CharacterBody3D
+	civ.call("setup", "", "", Vector3.ZERO)
+	civ.set_physics_process(false)
+	arena.add_child(civ)
+	civ.global_position = Vector3.ZERO
+	civ.rotation = Vector3.ZERO
+	var player := CharacterBody3D.new()
+	player.collision_layer = 2
+	player.collision_mask = 0
+	var pcol := CollisionShape3D.new()
+	var pcap := CapsuleShape3D.new()
+	pcap.radius = 0.35
+	pcap.height = 1.7
+	pcol.shape = pcap
+	pcol.position = Vector3(0.0, 0.85, 0.0)
+	player.add_child(pcol)
+	arena.add_child(player)
+	player.global_position = Vector3(0.0, 0.0, -4.0)
+	await physics_frame
+	await physics_frame
+	# Control: clear arena, civilian sees the player 4 m ahead.
+	var clear_see: bool = bool(civ.call("_can_see", player))
+	_check(clear_see, "C7-6 control: clear sightline _can_see true",
+		"C7-6 control failed: civilian cannot see player 4 m ahead on a clear arena")
+	if not clear_see:
+		arena.queue_free()
+		await process_frame
+		return
+	# SemiSolidWall slab between civilian and player: must NOT block.
+	var semi: StaticBody3D = _add_box(arena, Vector3(0.0, 1.0, -2.0), Vector3(4.0, 4.0, 1.0), 1, "SemiSolidWall")
+	await physics_frame
+	await physics_frame
+	var semi_see: bool = bool(civ.call("_can_see", player))
+	_check(semi_see, "C7-6 SemiSolidWall does not block civilian sight (B3-24)",
+		"C7-6 SemiSolidWall blocked civilian sight (raw intersect_ray still in _can_see)")
+	semi.queue_free()
+	await physics_frame
+	await physics_frame
+	# Layer-32 HidingSpot hedge: must block (fail-closed, non-transparent).
+	var hedge: StaticBody3D = _add_box(arena, Vector3(0.0, 1.0, -2.0), Vector3(4.0, 4.0, 1.0), 32, "HidingSpot")
+	await physics_frame
+	await physics_frame
+	var hedge_see: bool = bool(civ.call("_can_see", player))
+	_check(not hedge_see, "C7-6 layer-32 HidingSpot hedge blocks civilian sight",
+		"C7-6 layer-32 hedge did not block civilian sight (mask lost layer 32?)")
+	hedge.queue_free()
+	arena.queue_free()
+	await process_frame
+	await process_frame
+
+
+func _add_box(parent: Node, pos: Vector3, sz: Vector3, layer: int, profile_meta: String) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = layer
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = sz
+	cs.shape = bx
+	if profile_meta != "":
+		cs.set_meta("ue_profile", profile_meta)
+	sb.add_child(cs)
+	sb.position = pos
+	parent.add_child(sb)
+	return sb
 
 
 func _load_json(path: String) -> Dictionary:

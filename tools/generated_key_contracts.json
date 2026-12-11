@@ -102,8 +102,6 @@
       "contract_reward_fallback",
       "contract_rewards",
       "is_large_carry",
-      "kept_on_capture",
-      "kept_on_escape",
       "port_decisions",
       "prompts",
       "slot_cost_authored",
@@ -114,7 +112,8 @@
       "stash",
       "version",
       "xp",
-      "xp_authored_awards"
+      "xp_authored_awards",
+      "kept_ratio_status"
     ],
     "gameplay/player_tools.json": [
       "blackjack",
@@ -146,7 +145,8 @@
       "authored",
       "buckets",
       "civilian_meshes",
-      "sources"
+      "sources",
+      "spawn_data"
     ],
     "audio_events.json": [
       "counts",
@@ -166,7 +166,8 @@
     ],
     "scene_variants.json": [
       "count",
-      "variants"
+      "variants",
+      "scene_links"
     ],
     "vfx/systems.json": [
       "by_folder",
@@ -176,7 +177,9 @@
       "notes",
       "parameter_default_census",
       "system_count",
-      "systems"
+      "systems",
+      "dropped_system_files",
+      "dropped_systems"
     ],
     "weather/base.json": [
       "fog",
@@ -189,7 +192,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/base_skybox.json": [
       "fog",
@@ -202,7 +208,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/blood_moon.json": [
       "fog",
@@ -215,7 +224,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/dense_fog.json": [
       "fog",
@@ -228,7 +240,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/dense_fog_old_manor.json": [
       "fog",
@@ -241,7 +256,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/dusk_stormy.json": [
       "fog",
@@ -254,7 +272,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/example1.json": [
       "fog",
@@ -267,7 +288,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/example2.json": [
       "fog",
@@ -280,7 +304,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/example_rain_and_wind.json": [
       "fog",
@@ -293,7 +320,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/gloomy.json": [
       "fog",
@@ -306,7 +336,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/heavy_rain.json": [
       "fog",
@@ -319,7 +352,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/map_weather.json": [
       "maps"
@@ -335,7 +371,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/midnight_clear_mission_lobby.json": [
       "fog",
@@ -348,7 +387,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/midnight_clear_thieves_den.json": [
       "fog",
@@ -361,7 +403,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/stormy.json": [
       "fog",
@@ -374,7 +419,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ],
     "weather/sunrise_clear_skybox.json": [
       "fog",
@@ -387,7 +435,10 @@
       "source",
       "weather_tag",
       "camera_wetness",
-      "wind"
+      "wind",
+      "effects",
+      "lightning",
+      "tracked_surfaces"
     ]
   }
 }

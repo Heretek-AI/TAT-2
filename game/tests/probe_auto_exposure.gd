@@ -488,7 +488,7 @@ func _test_meter_reduction() -> void:
 
 func _test_mode_env() -> void:
 	OS.set_environment("TAT2_AEM", "bogus")
-	_check(AutoExposure.mode() == "fixed", "an unknown TAT2_AEM falls back to fixed")
+	_check(AutoExposure.mode() == "meter", "an unknown TAT2_AEM falls back to meter (GPU-verified default)")
 	OS.set_environment("TAT2_AEM", "meter")
 	_check(AutoExposure.mode() == "meter", "TAT2_AEM=meter selects the meter")
 

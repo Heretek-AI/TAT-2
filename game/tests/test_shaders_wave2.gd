@@ -12,7 +12,7 @@ const SYSTEMS_PATH: String = "res://data/generated/vfx/systems.json"
 ## NS_Candelabras_Flame_Out) bind the measured luminance density atlas via
 ## SubUV slicing (SpriteMasks.acceptable_luminance_subuv), NOT the alpha
 ## soft-mask band — counted separately in the census check below.
-const EXPECTED_CATALOGUE_SYSTEMS: int = 120
+const EXPECTED_CATALOGUE_SYSTEMS: int = 122
 const EXPECTED_BOUND_SPRITES: int = 20
 const EXPECTED_BOUND_SUBUV: int = 2
 const EXPECTED_ACCEPTABLE_MASKS: int = 6
@@ -470,7 +470,7 @@ func _test_sprite_mask_band() -> void:
 	)
 	_check(
 		int(stats.get("systems", 0)) == EXPECTED_CATALOGUE_SYSTEMS,
-		"catalogue system count unchanged (120)",
+		"catalogue system count unchanged (122 = 120 NS + 2 NE emitters)",
 	)
 	_check(
 		bound == EXPECTED_BOUND_SPRITES,

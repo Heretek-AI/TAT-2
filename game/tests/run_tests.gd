@@ -6901,14 +6901,14 @@ func _initialize() -> void:
 		var gx52_sys_v: Variant = gx52_vd.get("systems", [])
 		var gx52_notes_v: Variant = gx52_vd.get("notes", [])
 		var gx52_notes: String = " ".join(PackedStringArray(gx52_notes_v as Array)) if gx52_notes_v is Array else ""
-		if int(gx52_vd.get("system_count", 0)) == 120 and gx52_sys_v is Array and (gx52_sys_v as Array).size() == 120 \
+		if int(gx52_vd.get("system_count", 0)) == 122 and gx52_sys_v is Array and (gx52_sys_v as Array).size() == 122 \
 			and gx52_cls_v is Dictionary and int((gx52_cls_v as Dictionary).get("graph_heavy", 0)) == 21 \
-			and int((gx52_cls_v as Dictionary).get("mesh_or_ribbon", 0)) == 70 \
+			and int((gx52_cls_v as Dictionary).get("mesh_or_ribbon", 0)) == 72 \
 			and int((gx52_cls_v as Dictionary).get("sprite_only", 0)) == 29 \
 			and gx52_notes.find("ParameterData") >= 0:
 			gx52_vok = true
 	if not gx52_vok:
-		printerr("FAIL: 52 vfx catalogue boundary changed (120/21/70/29 + ParameterData note)")
+		printerr("FAIL: 52 vfx catalogue boundary changed (122/21/72/29 + ParameterData note)")
 		gx52_ok = false
 	var gx52_cfg := ConfigFile.new()
 	if gx52_cfg.load("res://export_presets.cfg") != OK or not gx52_cfg.has_section("preset.0") \
@@ -11094,13 +11094,19 @@ func _initialize() -> void:
 			w9_problems.append("guildhall exposure=%.3f (must stay at the measured night floor %.2f; a global cut regresses the gate)" % [e_gh.tonemap_exposure, W9_NIGHT_FLOOR_REFERENCE])
 		if not is_equal_approx(e_gh.ambient_light_energy, 0.16):
 			w9_problems.append("guildhall ambient=%.4f (must stay the authored 0.16)" % e_gh.ambient_light_energy)
-		# (b) The other night preset (lobby/prep stage) keeps the same floor.
+		# (b) The lobby night preset resolves through the authored AEM model
+		# (meter default since the GPU-verified flip): its exposure is the
+		# deterministic exposure_for_preset(preset, night anchor), NOT the
+		# 1.15 floor. The floor itself stays pinned above (NIGHT_EXPOSURE
+		# literal) and guildhall (bias 0.0) still floors at 1.15 in (a).
 		var w9_lob: Dictionary = w9_wp.preset_for_map("main_menu")
 		var e_lob := Environment.new()
 		var m_lob := DirectionalLight3D.new()
 		w9_wp.apply_environment(e_lob, m_lob, w9_lob)
-		if not is_equal_approx(e_lob.tonemap_exposure, W9_NIGHT_FLOOR_REFERENCE):
-			w9_problems.append("lobby night preset exposure=%.3f (expected the measured floor %.2f)" % [e_lob.tonemap_exposure, W9_NIGHT_FLOOR_REFERENCE])
+		var w9_aem: GDScript = load("res://src/core/auto_exposure.gd") as GDScript
+		var w9_lob_expected: float = float(w9_aem.call("exposure_for_preset", w9_lob, float(w9_wp.EV_CURVE_NIGHT_EV100))) if w9_aem != null else -1.0
+		if w9_aem == null or not is_equal_approx(e_lob.tonemap_exposure, w9_lob_expected):
+			w9_problems.append("lobby night preset exposure=%.3f (expected AEM model %.3f at the night anchor)" % [e_lob.tonemap_exposure, w9_lob_expected])
 		# (c) The Den keeps its authored bias + floor (its own hand grade runs
 		# later in mission_controller; this seam must not move).
 		var w9_den: Dictionary = w9_wp.preset_for_map("thieves_den")
@@ -11109,9 +11115,11 @@ func _initialize() -> void:
 		w9_wp.apply_environment(e_den, m_den, w9_den)
 		var w9_den_bias: float = float((w9_den.get("postprocess", {}) as Dictionary).get("auto_exposure_bias", 0.0))
 		# 04-55 (Depth-1 closure): bias is EV stops -> exposure = pow(2, bias)
-		# (weather_profile.gd:1054), floored. The old `1.0 + bias` linear form
-		# expected 1.500 where the authored conversion yields 1.414.
-		var w9_den_expected: float = maxf(pow(2.0, w9_den_bias), W9_NIGHT_FLOOR_REFERENCE)
+		# (weather_profile.gd:1054), floored. Under the meter default the Den
+		# (bias +0.5) resolves through exposure_for_preset at the night
+		# anchor instead of the floored pow(2,bias)=1.414; the floor literal
+		# above still guards a global cut.
+		var w9_den_expected: float = float(w9_aem.call("exposure_for_preset", w9_den, float(w9_wp.EV_CURVE_NIGHT_EV100))) if w9_aem != null else -1.0
 		if not is_equal_approx(e_den.tonemap_exposure, w9_den_expected):
 			w9_problems.append("Den exposure=%.3f (expected %.3f = authored bias + floor)" % [e_den.tonemap_exposure, w9_den_expected])
 		# (d) Old Manor is not re-graded (not a night preset).

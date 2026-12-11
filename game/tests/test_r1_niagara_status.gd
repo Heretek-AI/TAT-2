@@ -230,8 +230,8 @@ func _run() -> void:
 	_check(unrecorded.is_empty(),
 		"every placed renderer kind has a recorded fallback (kinds=%s)" % str(placed_kinds.keys()))
 	var unplaced: int = by_key.size() - placed.size()
-	_check(unplaced > 0 and by_key.size() == 120,
-		"%d/120 systems have no placement record (authored absence)" % unplaced)
+	_check(unplaced > 0 and by_key.size() == 122,
+		"%d/122 systems have no placement record (authored absence)" % unplaced)
 
 	# --- runtime library carries renderer_kinds (wave4-visual) -------------
 	# The loader censuses `niagara_fallback_<kind>` from

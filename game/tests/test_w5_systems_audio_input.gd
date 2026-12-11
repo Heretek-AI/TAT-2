@@ -266,8 +266,8 @@ func _check_m09_defaults_and_guard() -> void:
 	var ibl_backup: String = OS.get_environment("TAT2_IBL")
 	OS.unset_environment("TAT2_AEM")
 	OS.unset_environment("TAT2_IBL")
-	_check(AutoExposure.mode() == "fixed",
-		"M09 AEM default stays fixed (today's shipped look)",
+	_check(AutoExposure.mode() == "meter",
+		"M09 AEM default is meter (GPU-verified convergence; fixed washed night frames)",
 		"mode=%s" % AutoExposure.mode())
 	_check(CubemapLoader.mode() == "off",
 		"M09 IBL default stays off (today's shipped look)",

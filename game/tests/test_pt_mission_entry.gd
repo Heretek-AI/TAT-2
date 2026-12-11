@@ -112,7 +112,11 @@ func _run() -> void:
 	if am_node != null and am_node.has_method("cleanup_on_exit"):
 		am_node.call("cleanup_on_exit")
 		# Audio playbacks are released by the audio thread after the player is
-		# freed; 2 frames left Ogg playback refs alive at exit.
-		for _i: int in range(8):
+		# freed; a fixed frame count races it under bundle load (the wave2
+		# leak gate caught 4 ObjectDB instances still held at exit). Drain
+		# by wall time instead: up to ~2 s of frames for the thread to drop
+		# the Ogg playback refs.
+		var drain_deadline: int = Time.get_ticks_msec() + 2000
+		while Time.get_ticks_msec() < drain_deadline:
 			await process_frame
 	quit(1 if fails > 0 else 0)

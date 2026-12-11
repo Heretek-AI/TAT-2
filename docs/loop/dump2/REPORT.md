@@ -63,6 +63,8 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E64–D2E66 | Den, **contract-state write** | offsets fixed (`Contracts` @save`+0x110`, `LastActiveContract` @`+0x120`; entries `FTATContractWithStatus` tag@0x0/state@0x8 stride 0xC). D2E66 read the live save `0x414e200`: `Contract.Main.1 state 3 (Outro)` → write `2 (Objective)`, `write_bytes=1`, `set_active_bytes=8`. CityMap join still did not render (`GU 72593`, s160); `Contract.Main.1` has an **empty `Map`**, so it plausibly has no CityMap node — tutorial missions may be launched by the tutorial runner, not the map |
 | D2E80–D2E81 | FName pool scan | --find-fname walks pool blocks but finds **nothing** even for `Class`/`TATSaveGame` → scanner layout bug; discarded |
 | D2E89–D2E95 | CityMap join diagnostics | `--aim-zoff 40` makes the **`JOIN GAME` prompt appear reliably** (s120/s175); `TIMELINE_SLEEP=1` gives 1 s event granularity; keys are delivered (ESC opened the pause menu and later keys navigated to Return to Main Menu). `f` **tap and 2 s hold both fail to open the join modal** while the prompt is visible |
+| D2E97 | damaged-save confirmation | live save contract list is now **empty** (`num 0`), so no restore was possible; this explains every failed join after D2E66 |
+| D2E98 | **clean Lane F prefix** | fresh copy `/tmp/opencode/tat2-dump2-prefix-clean`; join works again (`nav-wait[1] numobj=128283`); clue nav servo `path_polys=24`, waypoint hits mixed, `final_dist=876.5 cm` (not in range) |
 | D2E96 | contract restore attempt | poke at +60 read the **template** save (`data 0x0`, num 0) before the live save was available → no restore. Correlation noted: joins succeeded **before** the contract poke (D2E36–D2E61) and failed after it (D2E66+) |
 | D2E86–D2E87 | map soft-path discovery | `BP_MapNode` carries its map `TSoftObjectPtr<UWorld>` at **+0x460**: `/Game/Maps/OldManor/OldManor_P` (asset `OldManor_P`) and `/Game/Maps/Guildhall/Guildhall_P` decoded from the live object. This bypasses FName construction for known maps |
 | D2E88 | travel with a **valid** copied soft path | 40 bytes copied from `BP_MapNode+0x460` (`softpath 68b20e00…24880600…`), parms built (`parms_ok`), ProcessEvent issued; **no completion line and no world change** (`GU 72706`, Den; no Manor markers). The game survived; cleanup `leftover_game_procs: 0` |
@@ -293,6 +295,13 @@ read-only queries once the project is rebuilt (steps in
    `(%rdi)`), `0x141137356`, `0x1411336cb`. Next step: derive the
    `FName::FName(const TCHAR*)` ABI from `0x1411372c0` + `0x141137a60` and call
    it directly (no FFrame, no by-value FString).
+
+   **Save-integrity finding (D2E96–D2E98)**: the `Contract.Main.1=Objective`
+   write eventually left the live save with an **empty contract list** (`num 0`),
+   and every join failed afterwards. A fresh copy of the Lane F prefix
+   (`tat2-dump2-prefix-clean`) restores joins (`nav-wait numobj=128283`) — so the
+   CityMap join itself is fine and our write was the cause. Rule for future
+   lanes: never contract-poke the only working prefix; keep a pristine copy.
 
    **Input findings (D2E89–D2E96)**: the CityMap prompt only renders with the
    crosshair on the building body (`--aim-zoff 40`); keys are delivered (ESC

@@ -47,7 +47,6 @@ extends SceneTree
 ##        --script res://tests/probe_s12_spawn_ab.gd -- --spawn=area7"
 
 const HelpersScript: GDScript = preload("res://tests/e2e/e2e_helpers.gd")
-
 const AREA6_START: Vector3 = Vector3(127.2747, 25.4694, -5.3296)
 const LINKED_START: Vector3 = Vector3(-15.109, 26.1198, 82.7748)
 ## build/qa/route_driver.gd:85-86 (owned by the route-instruments lane; copied
@@ -55,20 +54,19 @@ const LINKED_START: Vector3 = Vector3(-15.109, 26.1198, 82.7748)
 const KF15_ALLEY_CENTER: Vector3 = Vector3(-5.6, 24.46, 73.5)
 const KF16_CAR_POS: Vector3 = Vector3(19.0, 18.5304, 66.3382)
 const LEVELS_DIR: String = "res://data/generated/levels/Guildhall/"
-
 ## #46 negative/positive matrix for the test-only spawn override. Each row is
 ## `raw` (the exact env value), `expect` (null = default path, Vector3 = accepted)
 ## and a short `why`. The valid control must still parse so the hardening did
 ## not over-reject a legitimate authored pose.
 const OVERRIDE_CASES: Array = [
-	{"raw": "nan,nan,nan", "expect": null, "why": "NaN"},
-	{"raw": "inf,0,0", "expect": null, "why": "Inf"},
-	{"raw": "1e999,0,0", "expect": null, "why": "1e999 -> non-finite"},
-	{"raw": "abc,0,0", "expect": null, "why": "non-numeric"},
-	{"raw": "", "expect": null, "why": "empty"},
-	{"raw": "1,2", "expect": null, "why": "two fields"},
-	{"raw": "100000,0,0", "expect": null, "why": "out of sane range"},
-	{"raw": " 1 , 2 , 3 ", "expect": Vector3(1, 2, 3), "why": "valid control (spaced)"},
+	{ "raw": "nan,nan,nan", "expect": null, "why": "NaN" },
+	{ "raw": "inf,0,0", "expect": null, "why": "Inf" },
+	{ "raw": "1e999,0,0", "expect": null, "why": "1e999 -> non-finite" },
+	{ "raw": "abc,0,0", "expect": null, "why": "non-numeric" },
+	{ "raw": "", "expect": null, "why": "empty" },
+	{ "raw": "1,2", "expect": null, "why": "two fields" },
+	{ "raw": "100000,0,0", "expect": null, "why": "out of sane range" },
+	{ "raw": " 1 , 2 , 3 ", "expect": Vector3(1, 2, 3), "why": "valid control (spaced)" },
 ]
 
 var _h: RefCounted = null
@@ -127,7 +125,10 @@ func _run() -> void:
 			override = Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
 			_run_label = "custom"
 	if override != Vector3.INF:
-		OS.set_environment("TAT2_SPAWN_OVERRIDE", "%.4f,%.4f,%.4f" % [override.x, override.y, override.z])
+		OS.set_environment(
+			"TAT2_SPAWN_OVERRIDE",
+			"%.4f,%.4f,%.4f" % [override.x, override.y, override.z],
+		)
 	else:
 		OS.unset_environment("TAT2_SPAWN_OVERRIDE")
 
@@ -152,7 +153,10 @@ func _run() -> void:
 	# reads the env var; the already-spawned body is unaffected).
 	var matrix_fails: int = _override_matrix(mission)
 	if override != Vector3.INF:
-		OS.set_environment("TAT2_SPAWN_OVERRIDE", "%.4f,%.4f,%.4f" % [override.x, override.y, override.z])
+		OS.set_environment(
+			"TAT2_SPAWN_OVERRIDE",
+			"%.4f,%.4f,%.4f" % [override.x, override.y, override.z],
+		)
 	else:
 		OS.unset_environment("TAT2_SPAWN_OVERRIDE")
 
@@ -166,14 +170,29 @@ func _run() -> void:
 	if player is CollisionObject3D:
 		player_rid = [(player as CollisionObject3D).get_rid()]
 
-	var floor_under_player: float = _ray_floor(space, player_pos + Vector3(0, 0.5, 0), player_pos + Vector3(0, -6.0, 0), player_rid)
-	var player_floor_info: Dictionary = _ray_floor_info(space, player_pos + Vector3(0, 0.5, 0), player_pos + Vector3(0, -6.0, 0), player_rid)
+	var floor_under_player: float = _ray_floor(
+		space,
+		player_pos + Vector3(0, 0.5, 0),
+		player_pos + Vector3(0, -6.0, 0),
+		player_rid,
+	)
+	var player_floor_info: Dictionary = _ray_floor_info(
+		space,
+		player_pos + Vector3(0, 0.5, 0),
+		player_pos + Vector3(0, -6.0, 0),
+		player_rid,
+	)
 	print("S12_AB player_floor_mesh=%s body=%s" % [str(player_floor_info.get("mesh", "")), str(player_floor_info.get("body", ""))])
 	if OS.get_cmdline_user_args().has("--floor-grid"):
 		for gz: float in [-1.5, -0.75, 0.0, 0.75, 1.5]:
 			for gx: float in [-1.5, -0.75, 0.0, 0.75, 1.5]:
 				var gp: Vector3 = player_pos + Vector3(gx, 0.5, gz)
-				var gi: Dictionary = _ray_floor_info(space, gp, gp + Vector3(0, -6.0, 0), player_rid)
+				var gi: Dictionary = _ray_floor_info(
+					space,
+					gp,
+					gp + Vector3(0, -6.0, 0),
+					player_rid,
+				)
 				print("S12_GRID dx=%.2f dz=%.2f y=%.4f mesh=%s %s" % [
 					gx, gz, float(gi.get("y", -999.0)), str(gi.get("mesh", "")), str(gi.get("shape", ""))])
 	var dressing: Node3D = mission.get("_saferoom_dressing") as Node3D
@@ -189,7 +208,12 @@ func _run() -> void:
 	var reach_standable: bool = false
 	var reach_any: float = -1.0
 	if lantern != null:
-		lantern_floor = _ray_floor(space, lantern_pos + Vector3(0, 1.0, 0), lantern_pos + Vector3(0, -8.0, 0), player_rid)
+		lantern_floor = _ray_floor(
+			space,
+			lantern_pos + Vector3(0, 1.0, 0),
+			lantern_pos + Vector3(0, -8.0, 0),
+			player_rid,
+		)
 		lantern_height = lantern_pos.y - lantern_floor
 		# The room is out of the wall along the dressing's local -Z (the lantern
 		# spot's own "out of the wall" axis). Walk out 0.30..0.60 m, land on the
@@ -200,7 +224,12 @@ func _run() -> void:
 		for step_i: int in range(7):
 			var off: float = 0.30 + 0.05 * float(step_i)
 			var probe: Vector3 = lantern_pos + out * off
-			var fy: float = _ray_floor(space, probe + Vector3(0, 1.0, 0), probe + Vector3(0, -8.0, 0), player_rid)
+			var fy: float = _ray_floor(
+				space,
+				probe + Vector3(0, 1.0, 0),
+				probe + Vector3(0, -8.0, 0),
+				player_rid,
+			)
 			if fy < -900.0:
 				continue
 			var feet: Vector3 = Vector3(probe.x, fy, probe.z)
@@ -334,7 +363,10 @@ func _anchor_link_census() -> void:
 			map_id, (sets[map_id] as Array).size(), rooms.size(), links.size(), one_way.size(), str(links)])
 		if map_id == "guildhall":
 			_anchor_check(rooms.size() == 1 and links.size() == 1,
-				"guildhall carries exactly one safe room and one two-way link (rooms=%d links=%d)" % [rooms.size(), links.size()])
+				"guildhall carries exactly one safe room and one two-way link (rooms=%d links=%d)" % [
+					rooms.size(),
+					links.size(),
+				])
 			if links.size() == 1:
 				var link: Dictionary = links[0] as Dictionary
 				_anchor_check(str(link.get("room", "")) == "BP_TATSafeRoom_C_0"
@@ -348,7 +380,11 @@ func _anchor_link_census() -> void:
 				"guildhall has no one-way start->room records (loader would refuse them): %s" % str(one_way))
 		else:
 			_anchor_check(rooms.is_empty() and links.is_empty(),
-				"%s has no safe rooms and no links (anchor can never split): rooms=%d links=%d" % [map_id, rooms.size(), links.size()])
+				"%s has no safe rooms and no links (anchor can never split): rooms=%d links=%d" % [
+					map_id,
+					rooms.size(),
+					links.size(),
+				])
 			_anchor_check(one_way.is_empty(),
 				"%s has no one-way start->room records: %s" % [map_id, str(one_way)])
 
@@ -379,7 +415,7 @@ func _census_links(map_id: String, sublevels: Array) -> Dictionary:
 			if owned == "":
 				continue
 			rooms.append(rec.get("name", ""))
-			room_by_start[owned] = {"actor": str(rec.get("name", "")), "index": int(rec.get("safe_room_index", -1))}
+			room_by_start[owned] = { "actor": str(rec.get("name", "")), "index": int(rec.get("safe_room_index", -1)) }
 		for m_v: Variant in (data.get("markers", []) as Array):
 			if not (m_v is Dictionary):
 				continue
@@ -390,18 +426,19 @@ func _census_links(map_id: String, sublevels: Array) -> Dictionary:
 			if named == "":
 				continue
 			var pos_arr: Array = mk.get("pos", [0, 0, 0])
-			starts[str(mk.get("name", ""))] = {"room": named, "pos": Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))}
+			starts[str(mk.get("name", ""))] = { "room": named, "pos": Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2])) }
 	var links: Array = []
 	var one_way: Array = []
 	for start_name: String in starts.keys():
 		var entry: Dictionary = starts[start_name] as Dictionary
 		var link_v: Variant = room_by_start.get(start_name)
-		if link_v is Dictionary and str((link_v as Dictionary).get("actor", "")) == str(entry.get("room", "")):
+		if (link_v is Dictionary
+				and str((link_v as Dictionary).get("actor", "")) == str(entry.get("room", ""))):
 			links.append({"room": str(entry.get("room", "")), "start": start_name,
 				"index": int((link_v as Dictionary).get("index", -1)), "pos": entry.get("pos", Vector3.ZERO)})
 		else:
 			one_way.append(start_name)
-	return {"map": map_id, "rooms": rooms, "links": links, "one_way": one_way}
+	return { "map": map_id, "rooms": rooms, "links": links, "one_way": one_way }
 
 
 ## #46: run OVERRIDE_CASES through the mission's own
@@ -437,18 +474,28 @@ func _xz_dist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
 
 
-func _ray_floor(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array[RID]) -> float:
+func _ray_floor(
+	space: PhysicsDirectSpaceState3D,
+	from: Vector3,
+	to: Vector3,
+	exclude: Array[RID],
+) -> float:
 	return float(_ray_floor_info(space, from, to, exclude).get("y", -999.0))
 
 
 ## Floor hit plus the authored mesh the collider came from (shape meta).
-func _ray_floor_info(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array[RID]) -> Dictionary:
+func _ray_floor_info(
+	space: PhysicsDirectSpaceState3D,
+	from: Vector3,
+	to: Vector3,
+	exclude: Array[RID],
+) -> Dictionary:
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, 1)
 	q.hit_back_faces = true
 	q.exclude = exclude
 	var hit: Dictionary = space.intersect_ray(q)
 	if hit.is_empty():
-		return {"y": -999.0, "mesh": "", "body": ""}
+		return { "y": -999.0, "mesh": "", "body": "" }
 	var mesh_name: String = ""
 	var body_name: String = ""
 	var shape_desc: String = ""
@@ -465,7 +512,10 @@ func _ray_floor_info(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector
 			if owner_node is CollisionShape3D:
 				var cs: CollisionShape3D = owner_node as CollisionShape3D
 				if cs.shape is BoxShape3D:
-					shape_desc = "box size=%s xf=%s" % [str((cs.shape as BoxShape3D).size), str(cs.global_transform)]
+					shape_desc = "box size=%s xf=%s" % [
+						str((cs.shape as BoxShape3D).size),
+						str(cs.global_transform),
+					]
 				elif cs.shape is ConcavePolygonShape3D:
 					var faces: PackedVector3Array = (cs.shape as ConcavePolygonShape3D).get_faces()
 					if not faces.is_empty():
@@ -480,7 +530,12 @@ func _ray_floor_info(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector
 						shape_desc = "concave empty"
 				else:
 					shape_desc = "shape=%s xf=%s" % [cs.shape.get_class(), str(cs.global_transform)]
-	return {"y": float((hit["position"] as Vector3).y), "mesh": mesh_name, "body": body_name, "shape": shape_desc}
+	return {
+		"y": float((hit["position"] as Vector3).y),
+		"mesh": mesh_name,
+		"body": body_name,
+		"shape": shape_desc,
+	}
 
 
 ## Standing capsule (0.35 m radius, 1.7 m tall) at `feet`; true when clear.
@@ -498,7 +553,12 @@ func _capsule_clear(space: PhysicsDirectSpaceState3D, feet: Vector3, exclude: Ar
 
 
 ## Knee-height wall distance in `dir` (12 m layer-1 ray); 12.0 when nothing hit.
-func _ray_wall_dist(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3, exclude: Array[RID]) -> float:
+func _ray_wall_dist(
+	space: PhysicsDirectSpaceState3D,
+	from: Vector3,
+	dir: Vector3,
+	exclude: Array[RID],
+) -> float:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * 12.0, 1)
 	q.hit_back_faces = true
 	q.exclude = exclude
@@ -517,7 +577,12 @@ func _ray_wall_dist(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector
 ## sides of either axis), and a 240-frame drive in the clearest facing moves
 ## the body (>= 0.5 m, or >= 70% of the measured clearance when a wall is
 ## legitimately close). Probe-only: moves the player body, claims no route.
-func _spawn_box_checks(space: PhysicsDirectSpaceState3D, player: Node3D, settled: Vector3, exclude: Array[RID]) -> int:
+func _spawn_box_checks(
+	space: PhysicsDirectSpaceState3D,
+	player: Node3D,
+	settled: Vector3,
+	exclude: Array[RID],
+) -> int:
 	var fails: int = 0
 	var checks: int = 0
 	checks += 1

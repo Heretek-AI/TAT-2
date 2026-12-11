@@ -121,7 +121,7 @@ func _run() -> void:
 	_ldr.call("_apply_ue_emissive", synth, {
 		"path": "/Game/Test/EmissiveNoColour",
 		"texs": {},
-		"params": {"EmissiveStrength": 2.0},
+		"params": { "EmissiveStrength": 2.0 },
 		"vectors": {},
 		"switches": {},
 	})
@@ -129,7 +129,7 @@ func _run() -> void:
 		and synth.emission_texture == null and synth.emission_energy_multiplier > 0.0
 	_check(not invented_white and not synth.emission_enabled,
 		"_apply_ue_emissive invents no white for EmissiveStrength-only material (enabled=%s colour=%s energy=%.2f)" % [
-			str(synth.emission_enabled), str(synth.emission), synth.emission_energy_multiplier
+			str(synth.emission_enabled), str(synth.emission), synth.emission_energy_multiplier,
 		])
 
 	# 4. The census must be exposed AND must have counted case 3.
@@ -140,7 +140,7 @@ func _run() -> void:
 	var count: int = int(_ldr.call("invented_white_count")) if _ldr.has_method("invented_white_count") else -1
 	_check(has_counter and count >= 1,
 		"loader exposes a tat_invented_white counter and counted the suppression (count=%d, %d properties)" % [
-			count, names.size()
+			count, names.size(),
 		])
 
 	# 5. Negative control: an authored EmissiveColor still emits (the fix must
@@ -149,14 +149,14 @@ func _run() -> void:
 	_ldr.call("_apply_ue_emissive", authored, {
 		"path": "/Game/Test/EmissiveColour",
 		"texs": {},
-		"params": {"EmissiveStrength": 2.0},
-		"vectors": {"EmissiveColor": [1.0, 0.5, 0.2, 1.0]},
+		"params": { "EmissiveStrength": 2.0 },
+		"vectors": { "EmissiveColor": [1.0, 0.5, 0.2, 1.0] },
 		"switches": {},
 	})
 	_check(authored.emission_enabled and authored.emission.r > 0.9 \
 			and authored.emission.g < 0.7 and not _near_white(authored.emission),
 		"authored EmissiveColor still emits (enabled=%s colour=%s)" % [
-			str(authored.emission_enabled), str(authored.emission)
+			str(authored.emission_enabled), str(authored.emission),
 		])
 
 	if _ldr != null:

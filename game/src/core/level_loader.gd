@@ -12,6 +12,7 @@ const AuthoredCollision: GDScript = preload("res://src/core/collision/authored_c
 const NiagaraParams: GDScript = preload("res://src/core/vfx/niagara_params.gd")
 const NiagaraLibrary: GDScript = preload("res://src/core/vfx/niagara_library.gd")
 const NiagaraCuller: GDScript = preload("res://src/core/vfx/level_niagara_culler.gd")
+const MaterialGraphEvaluator: GDScript = preload("res://src/core/material_graph_evaluator.gd")
 const LANDSCAPE_SHADER: Shader = preload("res://src/core/tat_landscape.gdshader")
 const EMISSIVE_CPD_SHADER: Shader = preload("res://src/core/tat_emissive_cpd.gdshader")
 const GLASS_SHADER: Shader = preload("res://src/core/tat_glass.gdshader")
@@ -368,9 +369,14 @@ const MAX_TOTAL_SHAPES: int = 32_000
 ## peak. MAX_TOTAL_SHAPES stays 32,000 and the `run_tests` invariant
 ## (`col_shapes < 32000`) is unchanged. The FTUE map keeps its own pair below.
 const MAX_BUILDING_SHAPES: int = 31_400
-# FTUE is a whole-city tutorial map: 34,201 authored meshes against the 31,400
-# default. Raising the budget for this map (logged, never silent) keeps every
-# gameplay collider and the safe-room start instead of dropping 6,201 shapes.
+# FTUE is a whole-city tutorial map (measured, probe_collision_authored.log
+# COL_MAP map=ftue): 37,630 shapes emitted (34,680 placed instances, 549
+# placed meshes, coverage 0.869, dropped=0) — under the raised 40,000 building
+# cap with ~2,370 building shapes of headroom. The default 31,400/32,000 pair
+# cannot hold that demand, so the raise is per-map (logged at the split site,
+# "/FTUE/" path match) and keeps every gameplay collider. (The earlier
+# "34,201 authored meshes / dropping 6,201 shapes" rationale conflated the
+# mesh count with shape demand; shapes are the budgeted unit.)
 const MAX_BUILDING_SHAPES_FTUE: int = 40_000
 const MAX_TOTAL_SHAPES_FTUE: int = 44_000
 const MAX_CURB_SHAPES: int = 600
@@ -741,7 +747,10 @@ func _resolve_texture_budget() -> int:
 	var env_cap: String = OS.get_environment("TAT2_TEX_CAP")
 	if env_cap.is_valid_int():
 		return maxi(0, int(env_cap))
-	return TEX_BUDGET_MAX_DIM
+	# B5-02: on mobile the cap follows the quality tier (512/1024/2048);
+	# desktop texture_cap() returns the measured TEX_BUDGET_MAX_DIM, so this
+	# is a no-op there. The env override above always wins (QA A/B runs).
+	return MobileProfile.texture_cap()
 
 
 ## W1p: PeripheryA HLOD test range. 0/absent keeps the current draw distance;
@@ -2024,6 +2033,9 @@ func get_material_for_ue(ue_mat_path: String) -> Material:
 		return dmat
 	var mat := StandardMaterial3D.new()
 	mat.roughness = 0.78
+	var _graph_r: Dictionary = MaterialGraphEvaluator.apply_to_standard(mat, info)
+	if bool(_graph_r.get("is_graph", false)) and info.get("tint", null) != null:
+		mat.albedo_color = _graph_r["albedo_color"] as Color
 	_apply_ue_pbr_params(mat, info)
 	_apply_ue_render_flags(mat, info)
 	var texs: Dictionary = info.get("texs", {})
@@ -2469,6 +2481,16 @@ func _get_mesh_and_shape(ue_path: String) -> Dictionary:
 		for s_var: Variant in (out["shapes"] as Array):
 			if s_var is Shape3D:
 				(s_var as Shape3D).set_meta("ue_mesh", ue_path)
+	# B3-24: same profile stamp on Shape3D fallbacks (the shared resource
+	# carries it for every instance; `_add_collider` stamps the node meta).
+	var ue_profile: String = AuthoredCollision.collision_profile_for(ue_path)
+	if ue_profile != "":
+		if out.get("shape") is Shape3D:
+			(out["shape"] as Shape3D).set_meta("ue_profile", ue_profile)
+		if out.has("shapes"):
+			for s_var2: Variant in (out["shapes"] as Array):
+				if s_var2 is Shape3D:
+					(s_var2 as Shape3D).set_meta("ue_profile", ue_profile)
 	_mesh_res_cache[ue_path] = out
 	return out
 
@@ -3516,6 +3538,13 @@ func _new_accumulator() -> Dictionary:
 		# baked SplineMeshComponents contained 424 instances / 276 surplus
 		# draws at identical transforms (z-fighting / wall flicker).
 		"mesh_dedupe": {},
+		# C3-5: deco dedupe keys. Authored deco actor names seen (actors
+		# loop = single source) and snapped mesh-only positions (mesh
+		# scan). The mesh scan runs BEFORE the actors loop in
+		# _parse_sublevel_file, so it suppresses any record whose snapped
+		# position matches an actor anchor (mirror mesh_dedupe shape).
+		"deco_actor_names": {},
+		"deco_mesh_positions": {},
 		# Authored sublevel graph (RE-B-01). Keyed by the level key
 		# ("OldManor/OldManor_PathBlockers"), not the res:// path.
 		"sublevel_keys": {},
@@ -4626,6 +4655,18 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			if fpos_v is Array and (fpos_v as Array).size() >= 3:
 				var fpos: Array = fpos_v as Array
 				authored_flame_positions.append(Vector3(float(fpos[0]), float(fpos[1]), float(fpos[2])))
+	# C3-5: the mesh scan below runs before the actors loop, so pre-scan the
+	# authored deco actor names from this file's actors (the single source)
+	# and let the mesh scan append only mesh records never seen as actors.
+	# Positions dedupe mesh-only records against each other and against
+	# actor anchors sharing the record position.
+	var deco_actor_names: Dictionary = acc.get("deco_actor_names", {}) as Dictionary
+	for av: Variant in (data_dict.get("actors", []) as Array):
+		if av is Dictionary and str((av as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+			var anm: String = str((av as Dictionary).get("name", ""))
+			if anm != "":
+				deco_actor_names[anm] = true
+	acc["deco_actor_names"] = deco_actor_names
 	for m in data_dict.get("meshes", []):
 		if not (m is Dictionary):
 			continue
@@ -4881,8 +4922,33 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				if "phonographbase" in low_mp:
 					ph_arr[0] = prop_pos
 		if "testdeco" in low_mp or "decoarea" in low_mp:
-			var deco_arr: Array = result["deco_positions"]
-			deco_arr.append(prop_pos)
+			# C3-5: mesh-scan append ONLY for mesh records never seen as
+			# actors. The actors loop is the single source (names pre-scanned
+			# above); a mesh record counts only when its authored position
+			# matches no actor anchor and no earlier mesh-only row (keyed by
+			# snapped position, mesh_dedupe shape).
+			var deco_seen_pos: Dictionary = acc.get("deco_mesh_positions", {}) as Dictionary
+			var deco_pos_key: String = "%s|%s|%s" % [
+				str(snappedf(prop_pos.x, 0.001)),
+				str(snappedf(prop_pos.y, 0.001)),
+				str(snappedf(prop_pos.z, 0.001)),
+			]
+			var deco_is_actor_anchor: bool = false
+			for av2: Variant in (data_dict.get("actors", []) as Array):
+				if av2 is Dictionary and str((av2 as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+					var ap2_v: Variant = (av2 as Dictionary).get("pos", null)
+					if ap2_v is Array and (ap2_v as Array).size() >= 3:
+						var ap2: Array = ap2_v as Array
+						if snappedf(float(ap2[0]), 0.001) == snappedf(prop_pos.x, 0.001) \
+								and snappedf(float(ap2[1]), 0.001) == snappedf(prop_pos.y, 0.001) \
+								and snappedf(float(ap2[2]), 0.001) == snappedf(prop_pos.z, 0.001):
+							deco_is_actor_anchor = true
+							break
+			if not deco_is_actor_anchor and not deco_seen_pos.has(deco_pos_key):
+				deco_seen_pos[deco_pos_key] = true
+				acc["deco_mesh_positions"] = deco_seen_pos
+				var deco_arr: Array = result["deco_positions"]
+				deco_arr.append(prop_pos)
 		if "sm_luggage" in low_mp or "sm_crate" in low_mp:
 			# M4 #9: authored luggage/crate stack at the deco wall — no
 			# separate export; deco_positions stays the major-area anchor.
@@ -4940,10 +5006,24 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if str(a_rec.get("class", "")) == "BP_TestDecoArea_Interactable_C":
 			var apos_v: Variant = a_rec.get("pos", null)
 			if apos_v is Array and (apos_v as Array).size() >= 3:
+				# C3-5: dedupe by actor name (actors loop is the single
+				# source; the markers-loop deco branch is deleted). A
+				# nameless/duplicate record already counted via the mesh
+				# scan path never double-appends.
+				var aname: String = str(a_rec.get("name", ""))
+				var actor_names: Dictionary = acc.get("deco_actor_names", {}) as Dictionary
 				var ap: Array = apos_v as Array
-				(result["deco_positions"] as Array).append(
-					Vector3(float(ap[0]), float(ap[1]), float(ap[2]))
-				)
+				var apos3 := Vector3(float(ap[0]), float(ap[1]), float(ap[2]))
+				actor_names[aname] = true
+				acc["deco_actor_names"] = actor_names
+				var mesh_only: Dictionary = acc.get("deco_mesh_positions", {}) as Dictionary
+				var my_key: String = "%s|%s|%s" % [
+					str(snappedf(apos3.x, 0.001)),
+					str(snappedf(apos3.y, 0.001)),
+					str(snappedf(apos3.z, 0.001)),
+				]
+				if not mesh_only.has(my_key):
+					(result["deco_positions"] as Array).append(apos3)
 			else:
 				_malformed_transform_count += 1
 		if str(a_rec.get("class", "")).find("TATSafeRoom") < 0:
@@ -5011,12 +5091,10 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		elif "MissionSpawner_Health" in cls:
 			var hs: Array = result["health_spawns"]
 			hs.append(p)
-		elif cls == "BP_TestDecoArea_Interactable_C":
-			# Swarm #8/#9: the major deco areas exist ONLY as actor/marker
-			# records (no mesh records), so the mesh-name scan below could
-			# never populate deco_positions. Export their authored anchors.
-			var deco_arr: Array = result["deco_positions"]
-			deco_arr.append(p)
+		# C3-5: BP_TestDecoArea_Interactable_C markers are NOT appended
+		# here -- the actors loop above is the single source for
+		# deco_positions (same records exported as both actors+markers
+		# triple-counted before). Marker records fall through unmatched.
 		elif "MissionSpawner_Civilian" in cls:
 			var cs: Array = result["civilian_spawns"]
 			cs.append(p)
@@ -5042,6 +5120,9 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			# the authored mission pool is 116.
 			# P0a: the authored SpawnBucket + Layers travel with the record; the
 			# mission selection must never receive a position-only guard.
+			# C4 (BC-72): the authored SpawnType/SpawnGroup membership also
+			# travels -- guards are Always/ungrouped members (no cap); a
+			# record stripped of spawn data fails closed in GuardPlacement.
 			var gs: Array = result["guard_spawns"]
 			var spawn_layers: Array = []
 			var marker_layers_v: Variant = mk.get("spawn_layers", [])
@@ -5054,6 +5135,8 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				"class": cls,
 				"spawn_bucket": str(mk.get("spawn_bucket", "")),
 				"spawn_layers": spawn_layers,
+				"spawn_type": str(mk.get("spawn_type", "")),
+				"spawn_group": str(mk.get("spawn_group", "")),
 				"source_file": json_path,
 			})
 			_note_scene_element(result, "guard", mk, p)
@@ -6089,6 +6172,13 @@ func _add_collider(
 	cs.shape = shape
 	if label != "":
 		cs.set_meta("ue_mesh", label)
+		# B3-24: stamp the authored UE collision profile so profile-filtered
+		# sight rays (`SurfaceResolver.ray_blocked`) can pass through proven
+		# Visibility-transparent geometry (SemiSolidWall etc.). Consumer
+		# read only — "" when the producer emitted no collision_profile.
+		var ue_profile: String = AuthoredCollision.collision_profile_for(label)
+		if ue_profile != "":
+			cs.set_meta("ue_profile", ue_profile)
 	var sc: Vector3 = tr.basis.get_scale()
 	cs.transform = Transform3D(tr.basis.orthonormalized(), tr * shape_offset)
 	if bake_scale:
@@ -7733,8 +7823,17 @@ func _wall_query_for(parent: Node3D) -> Callable:
 ## whether the query is live (`stats.wall_aware`) so a probe can prove the live
 ## call sites passed it. `plan_light_selection` itself stays fail-open for the
 ## 3-argument test/perf callers.
-func _plan_lights(ordered: Array, max_lights: int, map_hint: String, parent: Node3D) -> Dictionary:
-	var wall_query: Callable = _wall_query_for(parent)
+func _plan_lights(
+	ordered: Array,
+	max_lights: int,
+	map_hint: String,
+	parent: Node3D,
+	generate_collision: bool = true,
+) -> Dictionary:
+	# Cycle-4 Phase D: a collisionless load (preview paths) builds no volume
+	# bodies, so stamping wall_aware over an empty world would lie. Such a
+	# load gets the invalid (fail-open) query and wall_aware=false.
+	var wall_query: Callable = _wall_query_for(parent) if generate_collision else Callable()
 	var plan: Dictionary = plan_light_selection(ordered, max_lights, map_hint, wall_query)
 	var stats: Dictionary = plan.get("stats", {}) as Dictionary
 	stats["wall_aware"] = wall_query.is_valid()
@@ -7753,7 +7852,9 @@ func _add_lights(
 ) -> void:
 	var ordered: Array = _prioritize_lights(pending_lights, focus_points)
 	var map_hint: String = str(ctx.get("map_hint", ""))
-	var plan: Dictionary = _plan_lights(ordered, max_lights, map_hint, parent)
+	var plan: Dictionary = _plan_lights(
+		ordered, max_lights, map_hint, parent, bool(ctx.get("generate_collision", true))
+	)
 	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
 	var selection: Array = plan["selection"] as Array
 	var stats: Dictionary = plan["stats"] as Dictionary
@@ -8525,6 +8626,16 @@ func _finalize(result: Dictionary, ctx: Dictionary, mesh_instances: int) -> Dict
 	# shipped data set; the index is authoritative).
 	result["slot_name_fallback_count"] = slot_name_fallback_count
 	result["slot_name_fallback_names"] = slot_name_fallback_names.duplicate()
+	# F1 (Cycle-4, loader_material_audit.md §4): export the C2-01-002 /
+	# C2-01-005 counters so a gate can read guess binds and DB load failures
+	# from the load result instead of scraping warning text. Until now the
+	# counts existed only inside per-bind push_warnings.
+	result["non_authored_albedo_count"] = non_authored_albedo_count
+	result["non_authored_albedo_materials"] = non_authored_albedo_materials.duplicate()
+	result["material_db_failure_count"] = material_db_failure_count
+	result["material_db_failures"] = material_db_failures.duplicate()
+	print("MATERIAL_ALBEDO non_authored=%d distinct=%d db_failures=%d" % [
+		non_authored_albedo_count, non_authored_albedo_materials.size(), material_db_failure_count])
 	result["den_window_splits"] = int(ctx.get("den_window_splits", 0))
 	result["den_window_unsplit"] = int(ctx.get("den_window_unsplit", 0))
 	result["den_window_clip_miss"] = int(ctx.get("den_window_clip_miss", 0))
@@ -8906,6 +9017,16 @@ func _build_rect_lights(
 ## NavMesh / NavModifier / Trigger / Tutorial volumes carry navigation or
 ## gameplay logic, not collision, and are counted as skipped.
 func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
+	# C3-11(a): honour the generate_collision gate (mirror :7552 sibling
+	# gate). A no-collision load spawns 0 bodies and spends ZERO budget
+	# (no collision_bodies/building_shapes increments).
+	if not bool(ctx.get("generate_collision", true)):
+		ctx["volume_collision_gated"] = int(ctx.get("volume_collision_gated", 0)) + 1
+		# Zero budget spent: counters stay at their current values (0 on a
+		# fresh ctx); never incremented on a gated call.
+		ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0))
+		ctx["building_shapes"] = int(ctx.get("building_shapes", 0))
+		return
 	var blocking: int = 0
 	var skipped: int = 0
 	for v_var in volumes:
@@ -8913,15 +9034,14 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 			skipped += 1
 			continue
 		var v: Dictionary = v_var
-		# 04-40(a): exact authored blocking classes only (generated-data census:
-		# TATBlockingVolume, BP_PathBlocker_*_C, BP_BlockingSpike_*_C,
-		# BP_WardZone_Blocker_C). The old "block" substring gate also admitted
-		# any class merely containing "block".
+		# 04-40(a) + C3-9: exact authored blocking class ONLY. Live census
+		# (12 files, 288 volumes): TATBlockingVolume x208, the rest are
+		# trigger/nav/tutorial classes; PathBlocker/Spike/Ward admitted
+		# ZERO records (producer parse_tables.py volume pass emits only
+		# Blocking/Trigger/Box/Physics/NavModifier/NavMeshBounds), so the
+		# three BP_* branches were dead gates under a false census comment.
 		var cls := str(v.get("class", "")).to_lower()
-		var is_blocking_class: bool = cls == "tatblockingvolume" \
-			or cls.begins_with("bp_pathblocker") \
-			or cls.begins_with("bp_blockingspike") \
-			or cls == "bp_wardzone_blocker_c"
+		var is_blocking_class: bool = cls == "tatblockingvolume"
 		if not is_blocking_class:
 			skipped += 1
 			continue
@@ -9006,8 +9126,10 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 		body.add_to_group("blocking_volume")
 		parent.add_child(body)
 		blocking += 1
-	ctx["blocking_volume_count"] = blocking
-	ctx["volume_skipped"] = skipped
+	# C3-11(b): counters ACCUMULATE across calls (was assign; harmless
+	# single-call, wrong on any second call).
+	ctx["blocking_volume_count"] = int(ctx.get("blocking_volume_count", 0)) + blocking
+	ctx["volume_skipped"] = int(ctx.get("volume_skipped", 0)) + skipped
 	# T6 accounting (04-40): the per-volume cap pre-check above is the emit
 	# gate; aggregation here still adds this call's emitted count once.
 	# Volumes consume world-integrity budget, so they count against the
@@ -9637,6 +9759,71 @@ static func _level_key_from_res(json_path: String) -> String:
 ## sits at the level's own origin (~220 m away for the FTUE jewelry store), and
 ## the mesh dedupe cannot collapse them because the transforms differ.
 ## The empty case is detected without a JSON parse so ordinary maps pay nothing.
+## Key-only extraction of the `level_instances` string array (audit3_streaming
+## §1.3): the prescan previously ran a full `JSON.parse_string` over every
+## supplied file with non-empty level_instances — incl. FTUE_Geometry
+## 11,981,151 B — and the real parse then re-read the same file, so those
+## payloads were parsed twice synchronously. This scans only the array's
+## string literals. Returns {"ok": bool, "keys": Array[String]}; ok=false on
+## any unexpected shape so the caller can fall back to the full parse (which
+## keeps the result identical to the pre-change behaviour).
+static func _extract_level_instance_keys(txt: String) -> Dictionary:
+	var keys: Array[String] = []
+	var ki: int = txt.find("\"level_instances\"")
+	if ki < 0:
+		return {"ok": true, "keys": keys}
+	var colon: int = txt.find(":", ki)
+	if colon < 0:
+		return {"ok": false, "keys": keys}
+	var bracket: int = txt.find("[", colon)
+	if bracket < 0:
+		return {"ok": false, "keys": keys}
+	var i: int = bracket + 1
+	var n: int = txt.length()
+	while i < n:
+		var c: String = txt.substr(i, 1)
+		if c == " " or c == "\t" or c == "\r" or c == "\n":
+			i += 1
+			continue
+		if c == "]":
+			return {"ok": true, "keys": keys}
+		if c == ",":
+			i += 1
+			continue
+		if c != "\"":
+			return {"ok": false, "keys": keys}
+		i += 1
+		var buf: String = ""
+		var closed: bool = false
+		while i < n:
+			var sc: String = txt.substr(i, 1)
+			if sc == "\\":
+				if i + 1 >= n:
+					return {"ok": false, "keys": keys}
+				var esc: String = txt.substr(i + 1, 1)
+				match esc:
+					"n":
+						buf += "\n"
+					"t":
+						buf += "\t"
+					"r":
+						buf += "\r"
+					_:
+						buf += esc
+				i += 2
+				continue
+			if sc == "\"":
+				closed = true
+				i += 1
+				break
+			buf += sc
+			i += 1
+		if not closed:
+			return {"ok": false, "keys": keys}
+		keys.append(buf)
+	return {"ok": false, "keys": keys}
+
+
 func _prescan_merged_sublevels(json_paths: Array) -> Dictionary:
 	var merged: Dictionary = {}
 	for jp_var: Variant in json_paths:
@@ -9646,6 +9833,13 @@ func _prescan_merged_sublevels(json_paths: Array) -> Dictionary:
 		var txt: String = FileAccess.get_file_as_string(jp)
 		if txt == "" or txt.find("\"level_instances\": []") >= 0:
 			continue
+		var extracted: Dictionary = _extract_level_instance_keys(txt)
+		if bool(extracted.get("ok", false)):
+			for key_var: Variant in (extracted["keys"] as Array):
+				merged[str(key_var)] = true
+			continue
+		# Malformed/unexpected array shape: full parse fallback (the exact
+		# pre-change behaviour) so the merged set can never shrink silently.
 		var parsed: Variant = JSON.parse_string(txt)
 		if not (parsed is Dictionary):
 			continue
@@ -10003,6 +10197,7 @@ func load_sublevels_async(
 		light_budget,
 		str(ctx.get("map_hint", "")),
 		parent,
+		bool(ctx.get("generate_collision", true)),
 	)
 	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
 	var selection: Array = plan["selection"] as Array

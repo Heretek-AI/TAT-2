@@ -28,31 +28,31 @@ extends RefCounted
 const PROFILE_GUARDBASE := "guardbase"
 const PROFILE_BOUNCER := "bouncer"
 const PROFILE_HAUNTSTABLE := "hauntstable"
-
 ## Weapon tokens accepted by animation_library.setup(): "club", "lantern",
 ## "hauntstable". Every non-Hauntstable guard reuses the club/ClubLantern sets.
 const WEAPON_CLUB := "club"
 const WEAPON_LANTERN := "lantern"
 const WEAPON_HAUNTSTABLE := "hauntstable"
-
 ## Guard body GLBs (same paths guard_ai resolved by name before).
 const MODEL_ENFORCER := "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/Dyn/SK_GuardEnforcer_Dyn__Body.glb"
 const MODEL_SECURITY := "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Security/SK_GuardSecurity_01_Body.glb"
 const MODEL_HAUNTSTABLE := "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Hauntstable/SK_Hauntstable__Body.glb"
-
 ## Authored patrol speed per guard class. DA_AIStatesToSpeed_Hauntstable authors
 ## one Neutral row at 75 cm/s (the Hauntstable's slow patrol); guards use
 ## DA_AIStatesToSpeed_Guard 150/170. Reported, not forced: guard_ai keeps its
 ## exports and the spawner may override.
 const PATROL_SPEED_GUARD_M_S := 1.5
 const PATROL_SPEED_HAUNTSTABLE_M_S := 0.75
-
 ## The seven authored guard buckets, transcribed from the seven bucket JSONs.
 ## `classes` are the `ClassToSpawn` asset paths with the `_C` suffix kept.
 const AUTHORED_BUCKETS: Dictionary = {
 	"DA_SpawnBucket_KeyHolder": {
 		"classes": ["/Game/Character/Guards/BP_GuardSecurity_KeyHolder.BP_GuardSecurity_KeyHolder_C"],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardSecurity_KeyHolder Super=BP_GuardEnforcer_Club_C
+		# (BP_GuardSecurity_KeyHolder.json:43-46); the parent declares
+		# AIControllerClass=AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250)
+		# -- inherited Bouncer sight (25/30 m), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_CLUB,
 		"model": MODEL_SECURITY,
 		"lantern": false,
@@ -68,7 +68,10 @@ const AUTHORED_BUCKETS: Dictionary = {
 	},
 	"DA_SpawnBucket_PrivateSecurity": {
 		"classes": ["/Game/Character/Guards/BP_GuardSecurity_Club.BP_GuardSecurity_Club_C"],
-		"profile": PROFILE_GUARDBASE,
+		# C7-1: BP_GuardSecurity_Club declares AIControllerClass=AIC_Bouncer_C
+		# (BP_GuardSecurity_Club.json:248-250) -- Bouncer sight (25/30 m,
+		# aspect 1.2, pitch -21), not GuardBase (20/25 m).
+		"profile": PROFILE_BOUNCER,
 		"weapon": WEAPON_CLUB,
 		"model": MODEL_SECURITY,
 		"lantern": false,
@@ -116,7 +119,6 @@ const AUTHORED_BUCKETS: Dictionary = {
 		"carries_key": false,
 	},
 }
-
 ## Fallback row for a guard with no bucket: no profile, no weapon/model override,
 ## so the legacy name heuristic stays in charge and `source` is "unbound" so the
 ## caller can report the gap. (A profile here would silently disable the
@@ -130,7 +132,6 @@ const UNBOUND_ROW: Dictionary = {
 	"lantern": false,
 	"carries_key": false,
 }
-
 ## Map id -> the stolen-key id the KeyHolder carries (GameState key ids; the
 ## mission controller's key pool names). Guildhall is the shipped "steal the
 ## constable's key" loop (RE-I-13).
@@ -150,7 +151,10 @@ static func _load_json_buckets() -> void:
 	_json_loaded = true
 	if not FileAccess.file_exists("res://data/generated/gameplay/spawners.json"):
 		return
-	var f: FileAccess = FileAccess.open("res://data/generated/gameplay/spawners.json", FileAccess.READ)
+	var f: FileAccess = FileAccess.open(
+		"res://data/generated/gameplay/spawners.json",
+		FileAccess.READ,
+	)
 	if f == null:
 		return
 	var parsed: Variant = JSON.parse_string(f.get_as_text())

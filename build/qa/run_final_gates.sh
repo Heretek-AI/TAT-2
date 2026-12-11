@@ -206,7 +206,10 @@ GATE_COUNT=0
 # `probe_render_t07` for 73. `tools/check_gate_ratchet.py` pins the
 # same 73 (`EXPECTED_RUNNER_GATE_COUNT`), so the textual gate set and the
 # executed count agree.
-EXPECTED_GATES=73
+# 74: Cycle-4 lane 08 re-registers the gdUnit4 pilot (`gdunit_pilot`, directory
+#     suite `res://tests/gdunit`) for 74. `tools/check_gate_ratchet.py` pins the
+#     same 74 (`EXPECTED_RUNNER_GATE_COUNT`).
+EXPECTED_GATES=74
 
 _open_log() { # <name> <log> <command...>
   local name="${1:?gate name}"
@@ -289,6 +292,18 @@ gate() { # gate <name> <log> <command...> — exit 0 required
   fi
 }
 
+gate_no_leaks() { # gate_no_leaks <name> <log>
+  # B5-04: a leaked-objects line at exit fails the gate even when the suite's
+  # own summary is green. Marker-only gates (probe_leak, test_vo_director,
+  # probe_p1_safe/ward, turret probes) previously passed while leaking
+  # 4-20 ObjectDB instances and 1-10 resources (audit2_perf B5-04 table).
+  local name="${1:?gate name}" log="${2:?gate log path}"
+  if grep -Eq "[0-9]+ ObjectDB instances were leaked|[0-9]+ resources still in use" "$log"; then
+    _fail_gate "$name" "$log" "leak line present: $(grep -E 'ObjectDB instances were leaked|resources still in use' "$log" | head -2 | tr '\n' ' ')" 5
+  fi
+  say "FINAL_NO_LEAK name=$name"
+}
+
 gate_marker() { # gate_marker <name> <log> <literal marker> <command...>
   local name="${1:?gate name}"
   local log="${2:?gate log path}"
@@ -341,6 +356,20 @@ gate_marker run_tests "$OUT/run_tests.log" "SUMMARY: fails=0" \
 gate_marker m2 "$OUT/m2.log" "M2_SUMMARY: fails=0" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/test_m2_player.gd
+
+# Cycle-4 lane 08: gdUnit4 pilot (docs/loop/cycle4_correctness/gdunit_pilot.md).
+# Headless cmdline tool, no editor plugin; prerequisite is one `--import`
+# after a fresh install (the `compile` gate above already imports via
+# check_scripts_compile.gd). The pilot's Statistics: line is the marker
+# (`N test cases | 0 errors | 0 failures`); ANSI colour codes sit between
+# `Statistics:` and the counts in the emitted line, hence the `.*` bridge.
+# The directory suite picks up future gdUnit suites automatically. GdUnit
+# writes reports under game/reports/ (gitignored) on every run.
+gate_marker_re gdunit_pilot "$OUT/gdunit_pilot.log" \
+  "Statistics:.*[0-9]+ test cases \| 0 errors \| 0 failures" \
+  flock "$LOCK" tools/godot --headless --path game \
+  --script res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
+  -a res://tests/gdunit
 # NOTE: no --fixed-fps pin (issue #81 / H-C06 / #341 item 5). M2.3 used to
 # sample the pre-blend idle pose on a fast host (idle z≈-0.037, bound -0.05;
 # fixed 10 fps measured z≈-0.094), so the runner pinned 10 fps. The test now
@@ -584,6 +613,7 @@ gate_marker test_roof_collision "$OUT/test_roof_collision.log" \
 gate_marker probe_leak "$OUT/probe_leak.log" "PROBE start" \
   env TAT2_NO_DEN_PROBE=1 flock "$LOCK" tools/godot --headless --path game \
   --script res://probe_leak.gd
+gate_no_leaks probe_leak "$OUT/probe_leak.log"
 
 # 6. Full E2E (all tiers, a2 included) and the standalone a2 tier.
 # e2e 311/311: +1 vs the Wave-1 310 is the new T2-04-C-suffix negative
@@ -617,7 +647,9 @@ gate_marker e2e_p2 "$OUT/e2e_p2.log" \
 
 # Engine-error scan over the three big Godot logs. `build/qa/e2e_errscan.sh`
 # pins an explicit allowlist with per-message maxima and per-log ceilings
-# (e2e 33 / e2e_a2 2 / run_tests 10; minima 31 / 0 / 5). Any new `ERROR:`
+# (e2e 26 / e2e_a2 2 / run_tests 14; minima 24 / 0 / 5 — 2026-12-11
+# Cycle-4 Phase D: run_tests_min 11->5, teardown classes fixed in
+# Cycle-3 Wave-1; see tools/gate_ratchet.json note). Any new `ERROR:`
 # message fails, and a count above a ceiling fails; a lower count (down to the
 # tamper minimum) is fine.
 gate_marker e2e_errscan "$OUT/e2e_errscan.log" "E2E_ERRSCAN PASS" \
@@ -651,6 +683,7 @@ gate_marker_re test_vo_director "$OUT/test_vo_director.log" \
   "VO_DIRECTOR_SUMMARY: fails=0 checks=[0-9]+" \
   flock "$LOCK" tools/godot --headless --path game \
   --script res://tests/test_vo_director.gd
+gate_no_leaks test_vo_director "$OUT/test_vo_director.log"
 
 gate_marker_re probe_auto_exposure "$OUT/probe_auto_exposure.log" \
   "AEM_PROBE: fails=0 passed=[0-9]+" \

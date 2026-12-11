@@ -514,6 +514,18 @@ static func make_sky(preset: Dictionary, moon: DirectionalLight3D) -> Sky:
 	else:
 		_note_falloff_default(preset)
 	mat.set_shader_parameter("horizon_falloff", _falloff_val)
+	# BP RefreshMaterial stmt10: sun-height t = MapRangeUnclamped(Pitch,
+	# 0,-90,0,1) when UseDirectionalLightAsSkyboxSun/Moon (04-45); the
+	# authored-var path ("Sun / Moon height" CDO: Gloomy 0.307198,
+	# HeavyRain 0.216001) is not emitted by parse_weather.py (no
+	# sun-height field in generated weather/*.json) — BLOCKER sub-leg,
+	# producer-emit gap. Pitch path available today via moon_light.
+	var _pitch_raw: Variant = (preset.get("moon_light", {}) as Dictionary).get("pitch") \
+		if preset.get("moon_light", {}) is Dictionary else null
+	var _sun_h: float = 0.0
+	if typeof(_pitch_raw) == TYPE_INT or typeof(_pitch_raw) == TYPE_FLOAT:
+		_sun_h = -float(_pitch_raw) / 90.0
+	mat.set_shader_parameter("sky_sun_height", _sun_h)
 	var _grad_v: Variant = sky_sec.get("horizon_curve_gradient")
 	if _grad_v is Dictionary and (_grad_v as Dictionary).get("channels_rgb") is Array:
 		var _chs: Array = (_grad_v as Dictionary)["channels_rgb"] as Array

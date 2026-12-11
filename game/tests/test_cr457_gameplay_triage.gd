@@ -1,6 +1,7 @@
 extends SceneTree
 ## PR #457 CodeRabbit gameplay triage (Depth-1 CR-V): regression pins for
-## the still-valid threads only -- disguise primary dispatch (CXcrA), #04 fairy guard-API theft, #05 slithersap
+## the still-valid threads only -- disguise primary dispatch (CXcrA), #04 fairy guard-API theft, #05
+## slithersap
 ## pre-collision impact gate, #31 smoke extents Godot axes, #32 secondary
 ## charge counts by tool ID, #39 downed-body registration retention,
 ## #40 power-source repair timer while broken, #41 overlapping slip
@@ -14,35 +15,6 @@ extends SceneTree
 const RR = preload("res://src/ai/reaction_roles.gd")
 
 var fails: int = 0
-
-
-class FakeThief:
-	extends Node3D
-	var speed_multiplier: float = 1.0
-	var jump_velocity: float = 5.0
-	signal speed_multiplier_changed(v: float)
-
-
-class FakeProxy:
-	extends Node3D
-	var proxied: bool = false
-	func interact(_actor: Node) -> void:
-		proxied = true
-
-
-class FakeGuard:
-	extends Node3D
-	var carried_item: Dictionary = {"kind": "key", "id": "key_vault", "value": 150}
-	var stolen_flag: bool = false
-	func has_carried_item() -> bool:
-		return not carried_item.is_empty()
-	func steal_carried_item() -> Dictionary:
-		if carried_item.is_empty():
-			return {}
-		stolen_flag = true
-		var s: Dictionary = carried_item.duplicate(true)
-		carried_item = {}
-		return s
 
 
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
@@ -148,11 +120,17 @@ func _test_slip_overlap() -> void:
 	pa.call("_on_body_exited", thief)
 	_check(is_equal_approx(thief.speed_multiplier, 1.6) and is_equal_approx(thief.jump_velocity, 0.0),
 		"#41 exit A keeps B's slippery effect + jump-off",
-		"#41 exit A restored early: speed=%.3f jump=%.2f" % [thief.speed_multiplier, thief.jump_velocity])
+		"#41 exit A restored early: speed=%.3f jump=%.2f" % [
+			thief.speed_multiplier,
+			thief.jump_velocity,
+		])
 	pb.call("_on_body_exited", thief)
 	_check(is_equal_approx(thief.speed_multiplier, 1.0) and is_equal_approx(thief.jump_velocity, 5.0),
 		"#41 exit B (last) restores baseline speed + jump",
-		"#41 exit B did not restore baseline: speed=%.3f jump=%.2f" % [thief.speed_multiplier, thief.jump_velocity])
+		"#41 exit B did not restore baseline: speed=%.3f jump=%.2f" % [
+			thief.speed_multiplier,
+			thief.jump_velocity,
+		])
 	pa.queue_free()
 	pb.queue_free()
 	thief.queue_free()
@@ -173,7 +151,10 @@ func _test_secondary_charges() -> void:
 	var smoke_count: int = int((by_slot.get(3, {}) as Dictionary).get("count", -99))
 	_check(sap_count == 4 and smoke_count == 1,
 		"#32 swapped seats report charges by tool ID (sap=4 smoke=1)",
-		"#32 swapped-seat counts wrong: seatA(sap)=%d seatB(smoke)=%d (want 4/1)" % [sap_count, smoke_count])
+		"#32 swapped-seat counts wrong: seatA(sap)=%d seatB(smoke)=%d (want 4/1)" % [
+			sap_count,
+			smoke_count,
+		])
 	player.free()
 
 
@@ -182,7 +163,7 @@ func _test_secondary_charges() -> void:
 func _test_reaction_body_retention() -> void:
 	var rr: Object = RR.new()
 	rr.call("reset")
-	var ev_id: int = 0x40000000 + 777001
+	var ev_id: int = 0x40000000 + 777_001
 	var r1: String = RR.claim_hearing(ev_id, "vision.guard_downed", "Heavy", 101, 0)
 	var r2: String = RR.claim_hearing(ev_id, "vision.guard_downed", "Heavy", 102, 0)
 	_check(r1 == RR.ROLE_INVESTIGATOR and r2 == RR.ROLE_INVESTIGATOR and RR.claim_count(ev_id) == 2,
@@ -192,14 +173,17 @@ func _test_reaction_body_retention() -> void:
 	var r3: String = RR.claim_hearing(ev_id, "vision.guard_downed", "Heavy", 103, 2000)
 	_check(r3 == RR.ROLE_STANDBY and RR.claim_count(ev_id) == 2,
 		"#39 prune keeps downed-body registration; third witness Standby",
-		"#39 third witness got %s count=%d after prune (cap reopened)" % [r3, RR.claim_count(ev_id)])
+		"#39 third witness got %s count=%d after prune (cap reopened)" % [
+			r3,
+			RR.claim_count(ev_id),
+		])
 	_check(rr.has_method("release_body_event"),
 		"#39 release_body_event exists for body recovery/scene exit",
 		"#39 release_body_event missing: retained body state can never be released")
 	if rr.has_method("release_body_event"):
 		rr.call("release_body_event", ev_id)
-		RR.prune(100000)
-		var r4: String = RR.claim_hearing(ev_id, "vision.guard_downed", "Heavy", 104, 100000)
+		RR.prune(100_000)
+		var r4: String = RR.claim_hearing(ev_id, "vision.guard_downed", "Heavy", 104, 100_000)
 		_check(r4 == RR.ROLE_INVESTIGATOR,
 			"#39 released body event frees the synthetic id for a fresh claim",
 			"#39 after release claim=%s (want investigator on fresh event)" % r4)
@@ -246,7 +230,7 @@ func _test_fairy_guard_api() -> void:
 	# Deterministic roll: find a seed whose first randf*100 passes the
 	# minor-key chance (1.0) used by the shared steal roll.
 	var found_seed: int = -1
-	for s in range(0, 20000):
+	for s in range(0, 20_000):
 		seed(s)
 		if randf() * 100.0 <= 1.0:
 			found_seed = s
@@ -347,3 +331,38 @@ func _run() -> void:
 	await _test_touch_map_action()
 	print("CR457_GAMEPLAY_TRIAGE SUMMARY: fails=", fails)
 	quit(0 if fails == 0 else 1)
+
+
+class FakeThief:
+	extends Node3D
+
+
+	signal speed_multiplier_changed(v: float)
+
+
+	var speed_multiplier: float = 1.0
+
+
+	var jump_velocity: float = 5.0
+
+
+class FakeProxy:
+	extends Node3D
+	var proxied: bool = false
+	func interact(_actor: Node) -> void:
+		proxied = true
+
+
+class FakeGuard:
+	extends Node3D
+	var carried_item: Dictionary = { "kind": "key", "id": "key_vault", "value": 150 }
+	var stolen_flag: bool = false
+	func has_carried_item() -> bool:
+		return not carried_item.is_empty()
+	func steal_carried_item() -> Dictionary:
+		if carried_item.is_empty():
+			return {}
+		stolen_flag = true
+		var s: Dictionary = carried_item.duplicate(true)
+		carried_item = {}
+		return s

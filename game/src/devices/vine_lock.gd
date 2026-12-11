@@ -46,7 +46,6 @@ signal shattered(source: Node)
 const VINE_SHADER: Shader = preload("res://src/core/tat_vine_lock.gdshader")
 const GLYPH_TEX: String = "res://assets/ue/Raw/Art/Effects/DoorWard/T_DoorWard_Glyph_Hand.png"
 const LINES_TEX: String = "res://assets/ue/Raw/Art/Effects/DoorWard/T_DoorWard_Lines.png"
-
 ## Authored BP_OneWayBarrier values (UE cm -> m).
 const PLANE_WIDTH_M: float = 2.6
 const PLANE_HEIGHT_M: float = 3.4
@@ -65,28 +64,34 @@ const VINE_COLOR: Color = Color(0.1334, 1.0, 0.0, 1.0)
 const IMPACT_DWELL_SECONDS: float = 0.35
 const WARD_BLOCKER_LAYER: int = 16
 const PLAYER_LAYER: int = 2
+## Lane C1 (#337, KF085): 3D thorny emerald vine meshes riding alongside
+## _visual (sibling _vine_3d_root, never inside it — the QuadMesh pins above
+## stay byte-exact for probe_p1_ward). Visibility toggles with active.
+const VINE_3D_COLOR := Color(0.18, 0.72, 0.26)
+const VINE_3D_EMISSION := Color(0.15, 0.85, 0.30)
 
 var active: bool = false
 var impact_seconds: float = 0.0
 var player: Node3D = null
 var device_id: String = ""
 var trigger_source: Node = null
-
 var _visual: MeshInstance3D = null
 var _blocker: StaticBody3D = null
 var _material: ShaderMaterial = null
 var _built: bool = false
-## Lane C1 (#337, KF085): 3D thorny emerald vine meshes riding alongside
-## _visual (sibling _vine_3d_root, never inside it — the QuadMesh pins above
-## stay byte-exact for probe_p1_ward). Visibility toggles with active.
-const VINE_3D_COLOR := Color(0.18, 0.72, 0.26)
-const VINE_3D_EMISSION := Color(0.15, 0.85, 0.30)
 var _vine_3d_root: Node3D = null
 
 
 func _ready() -> void:
 	add_to_group("vine_lock")
 	_build()
+
+
+## The vine lock is mission-owned (not a device-layer record), so it runs its
+## own contact tick while sealed. No per-frame work when hidden/inactive.
+func _physics_process(delta: float) -> void:
+	if active:
+		tick(delta)
 
 
 func configure(pos: Vector3, yaw: float) -> void:
@@ -242,13 +247,6 @@ func tick(delta: float) -> void:
 	impact_seconds += delta
 	if impact_seconds + 0.000001 >= IMPACT_DWELL_SECONDS:
 		shatter(self)
-
-
-## The vine lock is mission-owned (not a device-layer record), so it runs its
-## own contact tick while sealed. No per-frame work when hidden/inactive.
-func _physics_process(delta: float) -> void:
-	if active:
-		tick(delta)
 
 
 func is_sealed() -> bool:

@@ -1,11 +1,15 @@
 extends Area3D
+
 ## Thieves Den rolltop-desk ledger -> LedgerUI. Checked in (issue #4 /
 ## Phase 17 task 17.1): was a per-load dynamic GDScript source string.
 var mission_ctrl: Node = null
 
 
 func get_interact_prompt() -> String:
-	return InputGlyphs.prompt("interact", UIStrings.st_upper("ST_ThievesDen", "Ledger.Interact", "Read Ledger"))
+	return InputGlyphs.prompt(
+		"interact",
+		UIStrings.st_upper("ST_ThievesDen", "Ledger.Interact", "Read Ledger"),
+	)
 
 
 func interact(_actor: Node) -> void:

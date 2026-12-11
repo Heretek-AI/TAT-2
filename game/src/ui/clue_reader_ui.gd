@@ -8,10 +8,11 @@ extends Control
 
 signal closed()
 
-## D1 modal (Wave-2 Lane D): the reader never registered an InputContext modal, so movement/tools stayed live under the parchment. LETTER-shaped gate (move/look/tools/map), pushed on open, popped on close + exit.
+## D1 modal (Wave-2 Lane D): the reader never registered an InputContext modal, so movement/tools
+## stayed live under the parchment. LETTER-shaped gate (move/look/tools/map), pushed on open, popped
+## on close + exit.
 const CLUE_READER_MODAL_ID: String = "clue_reader"
 const CLUE_READER_DISABLED: Array[String] = ["move_forward", "move_backward", "move_left", "move_right", "jump", "crouch", "sprint", "lean_left", "lean_right", "interact", "secondary_interact", "tool_1", "tool_2", "tool_3", "tool_4", "primary_action", "secondary_action", "ping_menu", "ability", "thief_vision", "look_gamepad", "map_toggle"]
-
 const PAPER_TEX_PATH: String = "res://assets/ue/Raw/Art/UI/InGameScreens/T_Paper01.png"
 const PARCHMENT_CREAM: Color = Color(0.90, 0.85, 0.74, 0.98)
 const INK_DARK: Color = Color(0.12, 0.10, 0.08, 0.96)
@@ -24,6 +25,41 @@ var _sheet: Control = null
 var _title_lbl: Label = null
 var _body_lbl: Label = null
 var _continue_lbl: Label = null
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	visible = false
+	_ensure_built()
+
+
+func _exit_tree() -> void:
+	_pop_modal()
+
+
+func _input(event: InputEvent) -> void:
+	_handle_close_event(event)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Route joypad close buttons directly: a headless drive of _unhandled_input
+	# (no viewport dispatch) still needs the pad A/B close path, and the engine
+	# would route the same event here in live play.
+	if event is InputEventJoypadButton:
+		var jv2: InputEventJoypadButton = event as InputEventJoypadButton
+		if jv2.pressed and (jv2.button_index == JOY_BUTTON_A or jv2.button_index == JOY_BUTTON_B):
+			_stamp_escape()
+			close_reader()
+			_mark_handled()
+			return
+	_handle_close_event(event)
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("jump"):
+		_stamp_escape()
+		close_reader()
+		_mark_handled()
 
 
 ## Full reader body. Wave2 Lane E D9: a placed note's verbatim text wins
@@ -42,13 +78,6 @@ static func resolve_body(fact_ids: Array, fallback: String = "") -> String:
 	if parts.is_empty():
 		return fallback.strip_edges()
 	return "\n\n".join(parts)
-
-
-func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	visible = false
-	_ensure_built()
 
 
 func set_owner_hud(owner_hud: Node) -> void:
@@ -121,14 +150,6 @@ func _input_context() -> Node:
 	return tree.root.get_node_or_null("InputContext")
 
 
-func _exit_tree() -> void:
-	_pop_modal()
-
-
-func _input(event: InputEvent) -> void:
-	_handle_close_event(event)
-
-
 ## Shared close path so direct `_input` calls in tests behave like the engine
 ## callback (a previous version only closed from `_input`, so a direct
 ## `_unhandled_input` drive in headless tests never fired).
@@ -140,7 +161,9 @@ func _handle_close_event(event: InputEvent) -> void:
 		return
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
-		if kev.pressed and not kev.echo and (kev.keycode == KEY_SPACE or kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER or kev.keycode == KEY_ESCAPE):
+		if (kev.pressed
+				and not kev.echo
+				and (kev.keycode == KEY_SPACE or kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER or kev.keycode == KEY_ESCAPE)):
 			_stamp_escape()
 			close_reader()
 			_mark_handled()
@@ -152,26 +175,6 @@ func _handle_close_event(event: InputEvent) -> void:
 			close_reader()
 			_mark_handled()
 			return
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	# Route joypad close buttons directly: a headless drive of _unhandled_input
-	# (no viewport dispatch) still needs the pad A/B close path, and the engine
-	# would route the same event here in live play.
-	if event is InputEventJoypadButton:
-		var jv2: InputEventJoypadButton = event as InputEventJoypadButton
-		if jv2.pressed and (jv2.button_index == JOY_BUTTON_A or jv2.button_index == JOY_BUTTON_B):
-			_stamp_escape()
-			close_reader()
-			_mark_handled()
-			return
-	_handle_close_event(event)
-	if not visible:
-		return
-	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("jump"):
-		_stamp_escape()
-		close_reader()
-		_mark_handled()
 
 
 func _stamp_escape() -> void:
@@ -189,7 +192,10 @@ func _mark_handled() -> void:
 func _refresh_continue_hint() -> void:
 	if _continue_lbl == null:
 		return
-	_continue_lbl.text = InputGlyphs.prompt("jump", UIStrings.st_upper("ST_Screens", "Screen.Continue", "Continue"))
+	_continue_lbl.text = InputGlyphs.prompt(
+		"jump",
+		UIStrings.st_upper("ST_Screens", "Screen.Continue", "Continue"),
+	)
 
 
 func _ensure_built() -> void:

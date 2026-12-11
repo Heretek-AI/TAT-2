@@ -34,8 +34,9 @@ extends SceneTree
 ## stays `"none"`. A short segment is never labelled played.
 ##
 ## Output: `docs/reports/logs/p0b-route-driver/<tag>/manifest.json`
-##         (`tat2.route_driver/2`) and the audio sidecar under the git-ignored
-##         `build/qa/route_driver/<tag>/`.
+##         (`tat2.route_driver/2`) under the git-ignored
+##         `build/qa/route_driver/<tag>/`. The audio capture tap was removed
+##         (proof_census STRIP); the manifest records enabled=false.
 ##
 ## Run (headless, never beside another Godot):
 ##   build/qa/route_driver.sh --segment=cleanout_route --tag=cleanout_route
@@ -48,7 +49,6 @@ const SCHEMA: String = "tat2.route_driver/2"
 const DRIVER_VERSION: int = 2
 const MODE: String = "driver"
 const DEFAULT_SEED: int = 1025051536
-const AUDIO_SRC: String = "res://src/core/audio_capture.gd"
 const MENU_SCENE: String = "res://scenes/main_menu.tscn"
 const BEAT_IDS: Array[String] = [
 	"S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09",
@@ -202,7 +202,6 @@ var _beats: Array = []
 var _asserts: Array = []
 var _checks: int = 0
 var _fails: int = 0
-var _tap: Node = null
 var _mission: Node = null
 var _mark_calls: int = 0
 ## Teleport detector: consecutive process-frame player positions are compared
@@ -294,23 +293,6 @@ func _scrub_path(value: String) -> String:
 	if rel.begins_with("/"):
 		return "<outside-repo>"
 	return rel if rel != "" else "<outside-repo>"
-
-
-## Recursively scrub the audio sub-document (files[], wav, pcm, sidecar).
-func _scrub_audio(value: Variant) -> Variant:
-	if value is Dictionary:
-		var out: Dictionary = {}
-		for key: Variant in (value as Dictionary).keys():
-			out[key] = _scrub_audio((value as Dictionary)[key])
-		return out
-	if value is Array:
-		var arr: Array = []
-		for item: Variant in value as Array:
-			arr.append(_scrub_audio(item))
-		return arr
-	if value is String:
-		return _scrub_path(value as String)
-	return value
 
 
 func _now_iso() -> String:
@@ -579,11 +561,10 @@ func _press_f(pressed: bool) -> void:
 
 func _mark(id: String, label: String) -> Dictionary:
 	_mark_calls += 1
-	var ok: bool = false
-	if _tap != null and _tap.has_method("mark_beat"):
-		ok = bool(_tap.call("mark_beat", id, label))
-	print("ROUTE_DRIVER mark_beat id=%s ok=%s label=%s" % [id, str(ok), label])
-	return {"mark_beat_called": true, "mark_beat_ok": ok}
+	# The audio capture tap was removed (proof_census STRIP): no beat mark is
+	# recorded any more; the call is counted for manifest compatibility only.
+	print("ROUTE_DRIVER mark_beat id=%s ok=%s label=%s" % [id, str(false), label])
+	return {"mark_beat_called": true, "mark_beat_ok": false}
 
 
 func _current_mission() -> Node:
@@ -799,13 +780,6 @@ func _run() -> void:
 	rng.seed = _seed
 	m["driver_seed"] = _seed
 	m["rng_state"] = rng.state
-
-	var tap_script: GDScript = load(AUDIO_SRC) as GDScript
-	if tap_script != null:
-		_tap = tap_script.new() as Node
-		root.add_child(_tap)
-		_tap.call("start", 10.0)
-		_tap.call("mark", "route_driver_start", "")
 
 	_monitor_motion()
 
@@ -1882,16 +1856,7 @@ func _finish(m: Dictionary, evidence: Dictionary) -> void:
 		"note": "One process, one input driver, no instantiate() of a mission scene: the menu PLAY and the prep READY closures did the scene changes.",
 	}
 	m["evidence"] = evidence
-	if _tap != null:
-		var audio_res: Dictionary = _tap.call("stop_to", _media_dir, "audio") as Dictionary
-		audio_res["mark_kind"] = "mark_beat"
-		audio_res["route_claim"] = _route_claim
-		audio_res["note"] = "mark_beat() is called only for the beats this driver actually drove/captured."
-		m["audio"] = _scrub_audio(audio_res)
-		_tap.queue_free()
-		await _wait(2)
-	else:
-		m["audio"] = {"schema": "tat2.audio_capture/1", "enabled": false, "reason": "audio_script_missing", "marks": [], "route_claim": _route_claim}
+	m["audio"] = {"enabled": false, "reason": "capture_tap_removed", "marks": [], "route_claim": _route_claim}
 	m["finished_at_utc"] = _now_iso()
 	if _fails > 0:
 		m["status"] = "failed"

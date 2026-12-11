@@ -61,7 +61,9 @@ const SENSE_VISION_GUARD := "vision_guard"
 ## semantically are listed; the authored range replaces the emitter's hand
 ## tuned metre value for these tags.
 ##   takedown          player blackjack takedown          -> Takedown 2.5 m
-##   bottle            thrown-bottle impact (APPROX 10 m) -> ImpactGeo 10 m
+##   bottle            thrown-bottle impact -> ProjectileImpact 15 m
+##                     (DT_HearingStimProperties ProjectileImpact 1500 cm;
+##                     emitter thrown_bottle.gd:16 H-H25 IMPACT_NOISE_M=15.0)
 ##   door/lock         door swing / lock mechanism        -> OpeningCreak 5 m
 ##   lockpick          working pick tick                  -> LockPicking.Picked 3 m
 ##   lockpick_jammed   pick failure / jam                 -> LockPicking.Jammed 10 m
@@ -76,7 +78,7 @@ const SENSE_VISION_GUARD := "vision_guard"
 ## its own Takedown stim, and a one-shot KO would otherwise be heard at 10 m.
 const PORT_TAG_TO_STIM: Dictionary = {
 	"takedown": "AI.Stim.Hearing.Takedown",
-	"bottle": "AI.Stim.Hearing.ImpactGeo",
+	"bottle": "AI.Stim.Hearing.ProjectileImpact",
 	"door": "AI.Stim.Hearing.OpeningCreak",
 	"lock": "AI.Stim.Hearing.OpeningCreak",
 	"lockpick": "AI.Stim.Hearing.LockPicking.Picked",
@@ -88,6 +90,19 @@ const PORT_TAG_TO_STIM: Dictionary = {
 	# KF15/KF16 car alarm (BP_Automobile_AlarmBase StimTag). hearing.json row
 	# Car_Alarm: MaxRange 5000 cm (50 m), Heavy, Long investigation.
 	"car_alarm": "AI.Stim.Hearing.CarAlarm",
+	# C3-2 (cycle3_fairy_civilian.md): authored DT rows previously reachable
+	# only through guard_ai's local AUTHORED_EMITTER_TAGS duplicate (deleted;
+	# central map is the single owner, so NoiseBus records AND civilians
+	# resolve them now).
+	#   break       DT_HearingStimProperties HearBrokenObject (line 756):
+	#               AI.Stim.Hearing.BreakObject.Default, Heavy, MaxRange
+	#               2500 cm, HeardBy neutrals=true, QueryBitmask 127,
+	#               Investigate.Long. Emitted by loot_container ("break").
+	#   gramophone  DT row Phonograph (line 623): Device.Phonograph,
+	#               Light, MaxRange 2000 cm, all factions true, QBitmask 86.
+	#               Emitted by the gramophone player ("gramophone").
+	"break": "AI.Stim.Hearing.BreakObject.Default",
+	"gramophone": "AI.Stim.Hearing.Device.Phonograph",
 }
 ## One port tag, two authored rows. Crouch has no authored row of its own, so it
 ## uses Walking (the quietest authored footstep) rather than silencing it here:

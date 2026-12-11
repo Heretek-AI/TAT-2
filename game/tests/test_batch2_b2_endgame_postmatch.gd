@@ -274,7 +274,8 @@ func _save_breakdown_checks() -> void:
 	# H-H09 / KF104-KF105 + #383 + review U1: the Steam "Contract Inactive"
 	# (No Contract) getaway still earns XP; contracts/time XP are zero without
 	# a completion row, while mission XP is credited when objectives_complete
-	# is true (free-play objectives are trivially complete on LootTheRoom). This synthetic run is therefore the 80
+	# is true (free-play objectives are trivially complete on LootTheRoom). This synthetic run is
+	# therefore the 80
 	# getaway + 10 loot XP (1 major x 6 + 2 minor x 2) = 90, and writes no
 	# contract completion row.
 	var cc_before_free: Dictionary = (data.get("completed_contracts", {}) as Dictionary).duplicate(true)
@@ -350,6 +351,13 @@ func _gate_spectate_checks() -> void:
 		"B2.36 end_spectate parks the state")
 	_check(int(gate.call("cycle_spectate", 1)) == -1,
 		"B2.37 cycling while inactive returns -1")
+	# W-2 RELABEL: TatDump BPUI_SpectatorFollowedPlayerInfo was EXECUTED --
+	# it is only the followed-player display widget; no authored spectate
+	# roster/cycle graph shipped. Roster stays STILL_UNVERIFIED.
+	var gate_src: String = FileAccess.get_file_as_string(GATE_SCRIPT)
+	_check(gate_src.find("STILL_UNVERIFIED") >= 0 and gate_src.find("PORT_DECISION") < 0,
+		"B2.38 escape_gate.gd spectate roster labelled STILL_UNVERIFIED (no PORT_DECISION)",
+		"escape_gate STILL_UNVERIFIED label missing / PORT_DECISION present")
 	p1.queue_free()
 	p2.queue_free()
 	gate.queue_free()

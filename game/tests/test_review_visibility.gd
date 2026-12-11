@@ -88,30 +88,72 @@ func _test_synthetic_formula() -> void:
 	host.add_child(plate)
 	Tagger.apply_tags(host, "Unit")
 
-	_check(not Filters.authored_visible(authored_hidden), "1.1 tagger records authored-hidden as visible=false", "review_authored_visible missing/true")
-	_check(Filters.authored_visible(beam), "1.2 tagger records visible nodes as authored-visible", "beam authored_visible false")
+	_check(
+		not Filters.authored_visible(authored_hidden),
+		"1.1 tagger records authored-hidden as visible=false",
+		"review_authored_visible missing/true",
+	)
+	_check(
+		Filters.authored_visible(beam),
+		"1.2 tagger records visible nodes as authored-visible",
+		"beam authored_visible false",
+	)
 
 	var all_on: Dictionary = _all_toggles(false)
-	_check(not Filters.visible_after_toggles(authored_hidden, all_on), "1.3 all show-toggles on: authored-hidden stays hidden", "authored-hidden was revealed by show-toggles")
-	_check(Filters.visible_after_toggles(beam, all_on) and Filters.visible_after_toggles(plate, all_on), "1.4 all show-toggles on: normal nodes visible", "normal node hidden")
+	_check(
+		not Filters.visible_after_toggles(authored_hidden, all_on),
+		"1.3 all show-toggles on: authored-hidden stays hidden",
+		"authored-hidden was revealed by show-toggles",
+	)
+	_check(
+		Filters.visible_after_toggles(
+			beam,
+			all_on,
+		) and Filters.visible_after_toggles(plate, all_on),
+		"1.4 all show-toggles on: normal nodes visible",
+		"normal node hidden",
+	)
 	var beams_off: Dictionary = _all_toggles(false)
 	beams_off["Beams"] = false
 	beams_off["Emissive plates"] = false
-	_check(not Filters.visible_after_toggles(authored_hidden, beams_off), "1.5 Beams/Emissive off: authored-hidden still hidden", "authored-hidden revealed by Beams/Emissive toggle")
-	_check(not Filters.visible_after_toggles(beam, beams_off) and not Filters.visible_after_toggles(plate, beams_off), "1.6 Beams/Emissive off: beam and plate hidden", "beam/plate show-toggle failed")
+	_check(
+		not Filters.visible_after_toggles(authored_hidden, beams_off),
+		"1.5 Beams/Emissive off: authored-hidden still hidden",
+		"authored-hidden revealed by Beams/Emissive toggle",
+	)
+	_check(
+		not Filters.visible_after_toggles(
+			beam,
+			beams_off,
+		) and not Filters.visible_after_toggles(plate, beams_off),
+		"1.6 Beams/Emissive off: beam and plate hidden",
+		"beam/plate show-toggle failed",
+	)
 	var reveal: Dictionary = _all_toggles(true)
-	_check(Filters.visible_after_toggles(authored_hidden, reveal), "1.7 Hidden in game toggle reveals the authored fixture", "reveal toggle failed")
+	_check(
+		Filters.visible_after_toggles(authored_hidden, reveal),
+		"1.7 Hidden in game toggle reveals the authored fixture",
+		"reveal toggle failed",
+	)
 
 	# The in-game review path.
 	var review: Node = (load("res://src/ui/review_mode.gd") as GDScript).new()
 	review.set("_world_root", host)
 	review.set("_toggles", reveal)
 	review.call("_apply_toggles")
-	_check(authored_hidden.visible and beam.visible and plate.visible, "1.8 review_mode._apply_toggles: reveal-all state", "review mode reveal failed")
+	_check(
+		authored_hidden.visible and beam.visible and plate.visible,
+		"1.8 review_mode._apply_toggles: reveal-all state",
+		"review mode reveal failed",
+	)
 	var review_hide: Dictionary = _all_toggles(false)
 	review.set("_toggles", review_hide)
 	review.call("_apply_toggles")
-	_check(not authored_hidden.visible, "1.9 review_mode._apply_toggles: authored-hidden stays hidden with all toggles on", "review mode unhid authored fixture")
+	_check(
+		not authored_hidden.visible,
+		"1.9 review_mode._apply_toggles: authored-hidden stays hidden with all toggles on",
+		"review mode unhid authored fixture",
+	)
 	review.free()
 
 	# The editor dock path (state comes from root metadata).
@@ -127,10 +169,18 @@ func _test_synthetic_formula() -> void:
 	var dock: Node = (load("res://addons/tat2_review/dock.gd") as GDScript).new()
 	dock_root.set_meta("review_toggles", _all_toggles(false))
 	dock.call("_apply_to_scene", dock_root)
-	_check(not dock_node.visible, "1.10 dock._apply_to_scene hides authored-hidden with Hidden in game off", "dock unhid authored fixture")
+	_check(
+		not dock_node.visible,
+		"1.10 dock._apply_to_scene hides authored-hidden with Hidden in game off",
+		"dock unhid authored fixture",
+	)
 	dock_root.set_meta("review_toggles", _all_toggles(true))
 	dock.call("_apply_to_scene", dock_root)
-	_check(dock_node.visible, "1.11 dock._apply_to_scene reveals only when Hidden in game is on", "dock reveal failed")
+	_check(
+		dock_node.visible,
+		"1.11 dock._apply_to_scene reveals only when Hidden in game is on",
+		"dock reveal failed",
+	)
 	dock.free()
 	host.free()
 	dock_root.free()
@@ -142,8 +192,16 @@ func _test_real_loader_fixture() -> void:
 		return
 	var donut: Dictionary = _first_hidden_mesh(THIRD_JSON, "SM_DonutShell")
 	var sphere: Dictionary = _first_hidden_mesh(POI_JSON, "SM_Sphere4Count")
-	_check(not donut.is_empty(), "2.1 found authored-hidden SM_DonutShell in POI_3rdFloor", "no hidden SM_DonutShell entry")
-	_check(not sphere.is_empty(), "2.2 found authored-hidden SM_Sphere4Count in POI", "no hidden SM_Sphere4Count entry")
+	_check(
+		not donut.is_empty(),
+		"2.1 found authored-hidden SM_DonutShell in POI_3rdFloor",
+		"no hidden SM_DonutShell entry",
+	)
+	_check(
+		not sphere.is_empty(),
+		"2.2 found authored-hidden SM_Sphere4Count in POI",
+		"no hidden SM_Sphere4Count entry",
+	)
 	if donut.is_empty() or sphere.is_empty():
 		return
 	var fixture_path: String = "user://review_visibility_fixture.tatlevel.json"
@@ -162,7 +220,11 @@ func _test_real_loader_fixture() -> void:
 	await ll.call("load_sublevels_async", [fixture_path], host, null, 160, false)
 	Tagger.apply_tags(host)
 	var hidden: Array[Node3D] = _find_ue(host, ["SM_DonutShell", "SM_Sphere4Count"])
-	_check(hidden.size() >= 2, "2.3 real loader built hidden fixtures (nodes=%d)" % hidden.size(), "hidden fixture nodes missing: %d" % hidden.size())
+	_check(
+		hidden.size() >= 2,
+		"2.3 real loader built hidden fixtures (nodes=%d)" % hidden.size(),
+		"hidden fixture nodes missing: %d" % hidden.size(),
+	)
 	var all_hidden: bool = true
 	var authored_false: bool = true
 	for n: Node3D in hidden:
@@ -170,7 +232,11 @@ func _test_real_loader_fixture() -> void:
 			all_hidden = false
 		if not n.has_meta("review_authored_visible") or bool(n.get_meta("review_authored_visible")):
 			authored_false = false
-	_check(all_hidden and authored_false, "2.4 real loader hidden fixtures load visible=false with authored meta", "real fixture visible/authored meta wrong")
+	_check(
+		all_hidden and authored_false,
+		"2.4 real loader hidden fixtures load visible=false with authored meta",
+		"real fixture visible/authored meta wrong",
+	)
 	var toggle_names: Array[String] = ["Beams", "Emissive plates"]
 	for pass_name: String in ["all_on", "beams_emissive_off"]:
 		var toggles: Dictionary = _all_toggles(false)
@@ -181,15 +247,26 @@ func _test_real_loader_fixture() -> void:
 		for n: Node3D in hidden:
 			if Filters.visible_after_toggles(n, toggles):
 				still_hidden = false
-		_check(still_hidden, "2.5 %s: real SM_DonutShell/SM_Sphere4Count stay hidden" % pass_name, "real hidden fixture revealed (%s)" % pass_name)
+		_check(
+			still_hidden,
+			"2.5 %s: real SM_DonutShell/SM_Sphere4Count stay hidden" % pass_name,
+			"real hidden fixture revealed (%s)" % pass_name,
+		)
 	var revealed: int = 0
 	for n2: Node3D in hidden:
 		if Filters.visible_after_toggles(n2, _all_toggles(true)):
 			revealed += 1
-	_check(revealed == hidden.size(), "2.6 Hidden in game reveals all %d real fixtures" % hidden.size(), "revealed %d/%d" % [revealed, hidden.size()])
+	_check(
+		revealed == hidden.size(),
+		"2.6 Hidden in game reveals all %d real fixtures" % hidden.size(),
+		"revealed %d/%d" % [revealed, hidden.size()],
+	)
 	var stats: Dictionary = Tagger.collect_stats(host)
 	_check(int(stats.get("hidden_nodes", 0)) >= 2 and int(stats.get("hidden_records", 0)) >= 2,
-		"2.7 collect_stats reports hidden nodes=%d records=%d" % [int(stats.get("hidden_nodes", 0)), int(stats.get("hidden_records", 0))],
+		"2.7 collect_stats reports hidden nodes=%d records=%d" % [
+			int(stats.get("hidden_nodes", 0)),
+			int(stats.get("hidden_records", 0)),
+		],
 		"hidden stats missing: " + str(stats.get("hidden_nodes", -1)))
 	host.free()
 	ll.free()
@@ -209,11 +286,34 @@ func _test_authored_hidden_accounting() -> void:
 	var resolved_hidden: int = 0
 	for p: Variant in paths:
 		resolved_hidden += _count_hidden_flags(str(p))
-	print("AUTHORED_HIDDEN guildhall_family=", family, " resolved_sublevels=", paths.size(), " resolved_hidden=", resolved_hidden)
-	_check(paths.size() >= 15, "3.1 guildhall review resolves the full 15-sublevel base (%d resolved)" % paths.size(), "unexpected sublevel count %d" % paths.size())
-	_check(resolved_hidden == 697, "3.2 697 authored bHiddenInGame records in the 15 review sublevels", "resolved hidden=%d (expected 697)" % resolved_hidden)
-	_check(family == 710, "3.3 710 authored bHiddenInGame records across the Guildhall level family", "family hidden=%d (expected 710)" % family)
-	_check(family - resolved_hidden == 13, "3.4 the 13-record difference is the contract-scoped facade/teleporter files", "difference=%d" % (family - resolved_hidden))
+	print(
+		"AUTHORED_HIDDEN guildhall_family=",
+		family,
+		" resolved_sublevels=",
+		paths.size(),
+		" resolved_hidden=",
+		resolved_hidden,
+	)
+	_check(
+		paths.size() >= 15,
+		"3.1 guildhall review resolves the full 15-sublevel base (%d resolved)" % paths.size(),
+		"unexpected sublevel count %d" % paths.size(),
+	)
+	_check(
+		resolved_hidden == 697,
+		"3.2 697 authored bHiddenInGame records in the 15 review sublevels",
+		"resolved hidden=%d (expected 697)" % resolved_hidden,
+	)
+	_check(
+		family == 710,
+		"3.3 710 authored bHiddenInGame records across the Guildhall level family",
+		"family hidden=%d (expected 710)" % family,
+	)
+	_check(
+		family - resolved_hidden == 13,
+		"3.4 the 13-record difference is the contract-scoped facade/teleporter files",
+		"difference=%d" % (family - resolved_hidden),
+	)
 
 
 ## Headless proxy for "Foyer/Library are not black": review mode used to have
@@ -236,16 +336,40 @@ func _test_review_environment() -> void:
 			we = c as WorldEnvironment
 		elif c is DirectionalLight3D and str(c.name) == "ReviewMoon":
 			moon = c as DirectionalLight3D
-	_check(str(report.get("preset", "")) == str(WeatherProfile.preset_name_for_map("guildhall")), "5.1 guildhall review uses the map's authored weather preset (%s)" % str(report.get("preset", "")), "preset=" + str(report.get("preset", "")))
-	_check(we != null and we.environment != null, "5.2 review mode builds a WorldEnvironment", "no WorldEnvironment")
+	_check(
+		str(report.get("preset", "")) == str(WeatherProfile.preset_name_for_map("guildhall")),
+		"5.1 guildhall review uses the map's authored weather preset (%s)" % str(report.get("preset", "")),
+		"preset=" + str(report.get("preset", "")),
+	)
+	_check(
+		we != null and we.environment != null,
+		"5.2 review mode builds a WorldEnvironment",
+		"no WorldEnvironment",
+	)
 	if we != null and we.environment != null:
 		var env: Environment = we.environment
-		_check(env.background_mode == Environment.BG_SKY and env.sky != null, "5.3 Guildhall review env is BG_SKY with a real sky", "bg=%d sky=%s" % [env.background_mode, str(env.sky != null)])
-		_check(env.ambient_light_energy >= 0.02, "5.4 ambient floor >= 0.02 (%.3f)" % env.ambient_light_energy, "ambient_energy=%.4f" % env.ambient_light_energy)
-		_check(env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY or env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR, "5.5 ambient source is sky/color", "ambient_source=%d" % env.ambient_light_source)
+		_check(
+			env.background_mode == Environment.BG_SKY and env.sky != null,
+			"5.3 Guildhall review env is BG_SKY with a real sky",
+			"bg=%d sky=%s" % [env.background_mode, str(env.sky != null)],
+		)
+		_check(
+			env.ambient_light_energy >= 0.02,
+			"5.4 ambient floor >= 0.02 (%.3f)" % env.ambient_light_energy,
+			"ambient_energy=%.4f" % env.ambient_light_energy,
+		)
+		_check(
+			env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY or env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR,
+			"5.5 ambient source is sky/color",
+			"ambient_source=%d" % env.ambient_light_source,
+		)
 		_check(env.sky.sky_material != null and env.reflected_light_source == Environment.REFLECTION_SOURCE_SKY,
 			"5.6 sky material present + reflections from sky", "sky material/reflection source not set")
-	_check(moon != null and moon.light_energy >= 0.1, "5.7 review moon present with energy >= 0.1", "moon missing/dim")
+	_check(
+		moon != null and moon.light_energy >= 0.1,
+		"5.7 review moon present with energy >= 0.1",
+		"moon missing/dim",
+	)
 	host.free()
 
 

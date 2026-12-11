@@ -16,7 +16,6 @@ extends SceneTree
 
 const HearingData := preload("res://src/ai/hearing_data.gd")
 const LightProbeScript := preload("res://src/stealth/light_probe.gd")
-
 const GUARD_SOURCE := "res://src/ai/guard_ai.gd"
 
 var fails: int = 0
@@ -82,13 +81,19 @@ func _initialize() -> void:
 		gs.set("player_light_visibility", 0.95)
 	var lit_gain: float = float(guard.call("detection_gain_per_second", 10.0, false, false, 0.0))
 	_check(_approx(dark_gain, lit_gain) and dark_gain > 0.0,
-		"W6G-L.4 detection gain is light-independent at 10 m (dark %s/s = lit %s/s)" % [str(dark_gain), str(lit_gain)],
+		"W6G-L.4 detection gain is light-independent at 10 m (dark %s/s = lit %s/s)" % [
+			str(dark_gain),
+			str(lit_gain),
+		],
 		"W6G-L.4 ramp still reads light: dark=%s lit=%s" % [str(dark_gain), str(lit_gain)])
 
 	# ... while acquisition range still collapses in darkness.
 	var base_range: float = float(guard.call("effective_vision_range", false))
 	_check(base_range > 0.0 and base_range * dark_mult < base_range * lit_mult,
-		"W6G-L.5 acquisition range still scales with light (dark %.2f m < lit %.2f m)" % [base_range * dark_mult, base_range * lit_mult],
+		"W6G-L.5 acquisition range still scales with light (dark %.2f m < lit %.2f m)" % [
+			base_range * dark_mult,
+			base_range * lit_mult,
+		],
 		"W6G-L.5 acquisition range ignored light")
 
 	# Retained thresholds: 15 / 45 / 100 (no authored replacement exists).

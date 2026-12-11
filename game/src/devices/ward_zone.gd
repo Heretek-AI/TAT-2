@@ -35,6 +35,7 @@ signal power_state_changed(on: bool)
 signal ward_shattered(source: Node)
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
 const WARD_SHADER: Shader = preload("res://src/core/tat_ward.gdshader")
 const WARD_SHARD_SHADER: Shader = preload("res://src/core/tat_ward_shard.gdshader")
 ## Dedicated collision bit (bit 4, value 16). Player mask = 1 | 4 | 16.
@@ -423,6 +424,9 @@ func activate() -> void:
 		return
 	active = true
 	_sync_state()
+	# A5-01: BP_WardZone_Slow OnWardZoneActiveChanged(isActive=true) drives
+	# the authored NS_WardZone_Shards NiagaraComponent (bAutoActivate=false).
+	_VfxManager.request_niagara_system("NS_WardZone_Shards", self, global_position)
 	ward_activated.emit(self)
 	if AudioManager != null and AudioManager.has_method("play_cue"):
 		AudioManager.call("play_cue", "ward_activate", global_position)
@@ -439,6 +443,8 @@ func deactivate(source: Node = null) -> void:
 	_inside = false
 	_impact_cooldown = 0.0
 	_sync_state()
+	# A5-01 paired off (OnWardZoneActiveChanged isActive=false).
+	_VfxManager.set_niagara_system_active("NS_WardZone_Shards", false)
 	ward_deactivated.emit(self if source == null else source)
 
 
@@ -492,6 +498,8 @@ func shatter(source: Node = null) -> void:
 	# collapsed ward cannot suppress a real station behind it by proximity.
 	remove_from_group("interactables")
 	_sync_state()
+	# A5-01 paired off: a shattered ward is no longer active.
+	_VfxManager.set_niagara_system_active("NS_WardZone_Shards", false)
 	if AudioManager != null and AudioManager.has_method("play_cue"):
 		AudioManager.call("play_cue", "ward_end", global_position)
 	ward_shattered.emit(self if source == null else source)

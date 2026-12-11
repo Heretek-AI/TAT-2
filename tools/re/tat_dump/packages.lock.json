@@ -4,9 +4,9 @@
     "net10.0": {
       "CUE4Parse": {
         "type": "Direct",
-        "requested": "[1.2.2.202611, )",
-        "resolved": "1.2.2.202611",
-        "contentHash": "vQXCDutgh5bEeNCuBHsE+sCqlbLOCd8JdwZab7Zkxs20u5Q78KPMZRDOA4NOo8bzPHpIkvWx6vGFi8BQjNOL+Q==",
+        "requested": "[1.2.2.202612, )",
+        "resolved": "1.2.2.202612",
+        "contentHash": "URchyM6KqLLuRfBGERs0RUM5b5dcXz+hJbGCUH49zx/RDIqr06A9XVtp4DEEKWdd3Xi6mdbDvFoZqWvdHjlL5w==",
         "dependencies": {
           "Berrysoft.XXTea": "4.0.9",
           "Blake3": "3.0.2",
@@ -17,6 +17,7 @@
           "Infrablack.UE4Config": "0.7.2.97",
           "K4os.Compression.LZ4.Streams": "1.3.8",
           "LZMA-SDK": "22.1.1",
+          "Microsoft.Bcl.Memory": "11.0.0",
           "Newtonsoft.Json": "13.0.4",
           "OffiUtils": "3.2.0",
           "Oodle.NET": "2.2.0",
@@ -138,8 +139,8 @@
       },
       "Microsoft.Bcl.Memory": {
         "type": "Transitive",
-        "resolved": "9.0.0",
-        "contentHash": "bTUtGfpGyJnohQzjdXbtc7MqNzkv7CWUSRz54+ucNm0i32rZiIU0VdVPHDBShOl1qhVKRjW8mnEBz3d2vH93tQ=="
+        "resolved": "11.0.0",
+        "contentHash": "fDc1TyuzrRiOYC/236zhciksJFvjR8EtvT1wO1oSeBWfn9P1/FQ7eo+8DH0q1B/d+kk4k4dZMVwyaAsVilRWXQ=="
       },
       "Microsoft.NETCore.Platforms": {
         "type": "Transitive",

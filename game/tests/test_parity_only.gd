@@ -22,7 +22,6 @@ extends SceneTree
 ## (hosted tooling has no `game/data/generated`).
 
 const Governance := preload("res://src/core/parity_governance.gd")
-
 const TABLE_PATH: String = "res://data/expansion/content_overrides.json"
 const LEVELS_ROOT: String = "res://data/generated/levels"
 const LOOT_KINDS: Array[String] = ["loot", "minor_loot", "major_loot", "quest", "chest", "displaycase", "lockbox", "clue"]
@@ -33,7 +32,6 @@ const LOOT_KINDS: Array[String] = ["loot", "minor_loot", "major_loot", "quest", 
 var PersonalQuestScript: GDScript
 var NetManagerScript: GDScript
 var MissionPrepScript: GDScript
-
 var fails: int = 0
 var passes: int = 0
 var table: Dictionary = {}
@@ -243,7 +241,10 @@ func check_parity_only_excludes() -> void:
 		var ov: Dictionary = gd.get("briefing_overrides") as Dictionary
 		_check(ov.is_empty(), "briefing overrides excluded in parity-only",
 			"briefing overrides still load %d row(s) in parity-only" % ov.size())
-		var plan: Dictionary = gd.call("get_mission_plan", "Mission.Guildhall.LootTheRoom") as Dictionary
+		var plan: Dictionary = gd.call(
+			"get_mission_plan",
+			"Mission.Guildhall.LootTheRoom",
+		) as Dictionary
 		if not plan.is_empty():
 			var secs: float = float(gd.call("get_mission_endgame_seconds", "Mission.Guildhall.LootTheRoom", -1))
 			_check(is_equal_approx(secs, float(plan.get("endgame_duration", -1.0))),
@@ -268,11 +269,17 @@ func check_parity_only_excludes() -> void:
 			_check(Governance.rule_applies(rule),
 				"%s parity_restoration still applies in parity-only" % str(rule.get("id", "")),
 				"%s restoration was dropped in parity-only" % str(rule.get("id", "")))
-	var synthetic_expansion: Dictionary = {"id": "synthetic-expansion", "parity_class": Governance.TAT2_EXPANSION}
+	var synthetic_expansion: Dictionary = {
+		"id": "synthetic-expansion",
+		"parity_class": Governance.TAT2_EXPANSION,
+	}
 	_check(not Governance.rule_applies(synthetic_expansion),
 		"synthetic tat2_expansion rule is excluded in parity-only",
 		"synthetic tat2_expansion rule still applies in parity-only")
-	var synthetic_unknown: Dictionary = {"id": "synthetic-unclassified", "parity_class": "future_class"}
+	var synthetic_unknown: Dictionary = {
+		"id": "synthetic-unclassified",
+		"parity_class": "future_class",
+	}
 	_check(not Governance.rule_applies(synthetic_unknown),
 		"unclassified rule fails closed in parity-only (skipped, no crash)",
 		"unclassified rule still applies in parity-only")
@@ -295,7 +302,10 @@ func check_off_includes() -> void:
 		"flag off still excludes expansion nodes")
 	_check(Governance.coop_transport_allowed(), "flag off allows the co-op transport",
 		"flag off still blocks the co-op transport")
-	var synthetic_expansion: Dictionary = {"id": "synthetic-expansion", "parity_class": Governance.TAT2_EXPANSION}
+	var synthetic_expansion: Dictionary = {
+		"id": "synthetic-expansion",
+		"parity_class": Governance.TAT2_EXPANSION,
+	}
 	_check(Governance.rule_applies(synthetic_expansion),
 		"flag off applies a tat2_expansion rule",
 		"flag off still excludes a tat2_expansion rule")
@@ -330,11 +340,11 @@ func check_runtime_filter_contract() -> void:
 		"synthetic-expansion": Governance.TAT2_EXPANSION,
 	}
 	var synthetic: Dictionary = {
-		"markers": [{"name": "guard_a", "spawn_bucket": "StandardGuards_Bouncers"}],
-		"guard_spawn_meta": {"buckets": 4},
-		"gc": [{"owner": "BP_Chest"}],
-		"gc_leaves": [{"owner": "BP_Chest"}],
-		"spawn_elements": [{"kind": "loot", "name": "BP_Loot"}],
+		"markers": [{ "name": "guard_a", "spawn_bucket": "StandardGuards_Bouncers" }],
+		"guard_spawn_meta": { "buckets": 4 },
+		"gc": [{ "owner": "BP_Chest" }],
+		"gc_leaves": [{ "owner": "BP_Chest" }],
+		"spawn_elements": [{ "kind": "loot", "name": "BP_Loot" }],
 		"meshes": [
 			{"mesh": "/Game/Test/Graybox/GB_Floor_2x2", "content_rule": "poi-lounge-floor-tile",
 				"content_parity_class": Governance.PARITY_RESTORATION,
@@ -342,7 +352,7 @@ func check_runtime_filter_contract() -> void:
 			{"mesh": "/Game/Test/Graybox/GB_Floor_2x2", "content_rule": "synthetic-expansion",
 				"content_parity_class": Governance.TAT2_EXPANSION,
 				"override_material": "/Game/Mat.MI_Expansion"},
-			{"mesh": "/Game/Art/SM_Wall"},
+			{ "mesh": "/Game/Art/SM_Wall" },
 		],
 	}
 	_set_parity(true)
@@ -370,7 +380,7 @@ func check_runtime_filter_contract() -> void:
 		"flag off keeps the expansion mesh",
 		"flag off skipped %d mesh(es)" % int(off.get("skipped", -1)))
 	var unknown: Dictionary = Governance.mesh_decision(
-		{"content_rule": "future-rule"}, {"future-rule": "future_class"}, true)
+		{ "content_rule": "future-rule" }, { "future-rule": "future_class" }, true)
 	_check(bool(unknown.get("skip", false)) and str(unknown.get("reason", "")) == "unclassified",
 		"unknown class is skipped as unclassified in parity-only (no crash)",
 		"unknown class decision is %s" % str(unknown))

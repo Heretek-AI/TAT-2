@@ -198,7 +198,10 @@ func _test_t122_skip_branch() -> void:
 			for li: int in range(variant):
 				lines.append("PASS: synthetic probe line %d" % li)
 			lines.append("SUMMARY: fails=0")
-			var vf: FileAccess = FileAccess.open(probe_abs.path_join("run_tests.log"), FileAccess.WRITE)
+			var vf: FileAccess = FileAccess.open(
+				probe_abs.path_join("run_tests.log"),
+				FileAccess.WRITE,
+			)
 			vf.store_string("\n".join(lines) + "\n")
 			vf.close()
 			OS.set_environment("TAT2_GATE_RATCHET_EVIDENCE_DIR", probe_abs)

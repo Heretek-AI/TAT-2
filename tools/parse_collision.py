@@ -115,8 +115,9 @@ authored fields:
 
 * ``complex_as_simple`` - the default trace flag or
   ``CTF_UseComplexAsSimple``; UE collides with the render triangles, so the
-  render trimesh is the authored answer (310 packages: 289 no flag, 21
-  ``CTF_UseComplexAsSimple``);
+  render trimesh is the authored answer (A1-L4-02 recount: 334 packages
+  total — 293 complex_as_simple incl. 21 flagged CTF_UseComplexAsSimple,
+  41 no_collision; generated mesh_collision.json counts are authoritative);
 * ``no_collision`` - ``DefaultInstance.CollisionEnabled`` is explicitly
   ``NoCollision`` (44), or ``CTF_UseSimpleAsComplex`` leaves nothing simple to
   use (2 of the 9 SimpleAsComplex packages are enabled).
@@ -258,6 +259,19 @@ BODY_EXTRA_KEYS = {
     "PhysMaterial": "phys_material",
     "bDoubleSidedGeometry": "b_double_sided_geometry",
     "bGenerateMirroredCollision": "b_generate_mirrored_collision",
+    # A1-L4-01: live-censused (2 + 26 occurrences over 3511 bodies) and now
+    # emitted verbatim instead of silently dropped.
+    "bNeverNeedsCookedCollisionData": "b_never_needs_cooked_collision_data",
+    "WalkableSlopeOverride": "walkable_slope_override",
+}
+# Closed key set for body-export Properties (A1-L4-01): anything outside
+# this set fails closed in _body_flags, mirroring the AggGeom key check —
+# a future extractor BodySetup field must never vanish silently again.
+BODY_KNOWN_KEYS = {
+    "AggGeom",
+    "CollisionTraceFlag",
+    "DefaultInstance",
+    *BODY_EXTRA_KEYS,
 }
 
 
@@ -435,6 +449,9 @@ def _body_flags(
     props: dict[str, Any], path: Path
 ) -> tuple[str | None, dict[str, Any] | None, dict[str, Any]]:
     """(trace_flag, default_instance, extras) for one body export."""
+    unknown = set(props) - BODY_KNOWN_KEYS
+    if unknown:
+        raise CollisionError(f"{path}: unknown body props {sorted(unknown)}")
     trace_flag = None
     if "CollisionTraceFlag" in props:
         trace_flag = _str(props["CollisionTraceFlag"], f"{path}: CollisionTraceFlag")

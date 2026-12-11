@@ -233,11 +233,14 @@ func _process(delta: float) -> void:
 	if done:
 		_dir = 0
 		set_process(false)
-		# 07-79: fire the authored Stop_TruckLadder_ExtendLoop marker at
-		# timeline end (guarded; the marker carries no media, so this is a
-		# name-level stop recorded for QA like the play metas above).
+		# 07-79 + UE-AUDIO: dispatch the authored Stop_TruckLadder_ExtendLoop
+		# through the generic stop seam at timeline end (marker carries no
+		# media; stop_event counts the miss when nothing is playing and
+		# halts the tracked extend-loop player when it is).
 		var stop_played: bool = false
-		if AudioManager != null and AudioManager.has_method("fire_event"):
+		if AudioManager != null and AudioManager.has_method("stop_event"):
+			stop_played = bool(AudioManager.stop_event(STOP_LOOP_EVENT, global_position))
+		elif AudioManager != null and AudioManager.has_method("fire_event"):
 			stop_played = bool(AudioManager.fire_event(STOP_LOOP_EVENT, global_position))
 		set_meta("stop_loop_played", stop_played)
 

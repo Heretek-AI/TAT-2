@@ -3,6 +3,7 @@ extends SceneTree
 
 var fails: int = 0
 
+
 func _check(cond: bool, msg: String) -> void:
 	if cond:
 		print("PASS: ", msg)
@@ -10,12 +11,14 @@ func _check(cond: bool, msg: String) -> void:
 		printerr("FAIL: ", msg)
 		fails += 1
 
+
 func _initialize() -> void:
 	create_timer(20.0).timeout.connect(func() -> void:
 		printerr("WIRE_CRANK_CURVE TIMEOUT")
 		quit(2)
 	)
 	call_deferred("_run")
+
 
 func _run() -> void:
 	await process_frame
@@ -31,7 +34,10 @@ func _run() -> void:
 	var d2: float = float(gd.call("eval_curve", "CT_WireCrank", "CrankDuration", 2.0, 6.0))
 	_check(is_equal_approx(d0, 6.0), "crank dur @ level 0 = 6.0 (got %f)" % d0)
 	_check(is_equal_approx(d2, 4.0), "crank dur @ level 2 = 4.0 (got %f)" % d2)
-	_check(not is_equal_approx(d0, d2), "crank dur differs across curve levels (%f vs %f)" % [d0, d2])
+	_check(
+		not is_equal_approx(d0, d2),
+		"crank dur differs across curve levels (%f vs %f)" % [d0, d2],
+	)
 
 	# Pin GRAPPLE_ARRIVE_DIST to the authored value chosen (1.0 m).
 	var src: String = ""

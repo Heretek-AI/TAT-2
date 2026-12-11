@@ -28,15 +28,6 @@ var _loot_item_script: GDScript = null
 var _loot_inv: GDScript = null
 
 
-class StubLoader:
-	extends Node
-
-	func _get_mesh_and_shape(_ue_mesh: String) -> Dictionary:
-		var m := BoxMesh.new()
-		m.size = Vector3.ONE
-		return { "mesh": m }
-
-
 func _init() -> void:
 	call_deferred("_run")
 
@@ -153,12 +144,21 @@ func _run() -> void:
 	}, Vector3.ONE)
 
 	# --- L51 tier normalization ---
-	_note(int(_loot_inv.call("tier_slot_cost", "ETATLootType::MajorLoot")) == 3, "L51 raw ETATLootType::MajorLoot -> 3")
+	_note(
+		int(_loot_inv.call("tier_slot_cost", "ETATLootType::MajorLoot")) == 3,
+		"L51 raw ETATLootType::MajorLoot -> 3",
+	)
 	_note(int(_loot_inv.call("tier_slot_cost", "majorloot")) == 3, "L51 lowercase majorloot -> 3")
 	_note(int(_loot_inv.call("tier_slot_cost", "MajorLoot")) == 3, "L51 MajorLoot -> 3")
-	_note(int(_loot_inv.call("tier_slot_cost", "ETATLootType::MinorLoot")) == 1, "L51 raw ETATLootType::MinorLoot -> 1")
+	_note(
+		int(_loot_inv.call("tier_slot_cost", "ETATLootType::MinorLoot")) == 1,
+		"L51 raw ETATLootType::MinorLoot -> 1",
+	)
 	_note(int(_loot_inv.call("tier_slot_cost", "minorloot")) == 1, "L51 lowercase minorloot -> 1")
-	_note(int(_loot_inv.call("tier_slot_cost", "quest")) == 3, "L51 bare quest fallback -> majority Major 3")
+	_note(
+		int(_loot_inv.call("tier_slot_cost", "quest")) == 3,
+		"L51 bare quest fallback -> majority Major 3",
+	)
 
 	# --- L51 quest carry costs + persistence ---
 	gs.set("loot_value", 0)
@@ -169,20 +169,32 @@ func _run() -> void:
 	var q_major: Node = _make_quest_item("ETATLootType::MajorLoot", 1000)
 	var r1: Dictionary = _loot_inv.call("carry", q_major, null) as Dictionary
 	_note(bool(r1.get("ok", false)), "L51 quest Major(raw) pickup refused")
-	_note(int(gs.call("carried_slots_used")) == 3, "L51 quest Major(raw) used=%d want 3" % int(gs.call("carried_slots_used")))
+	_note(
+		int(gs.call("carried_slots_used")) == 3,
+		"L51 quest Major(raw) used=%d want 3" % int(gs.call("carried_slots_used")),
+	)
 	var bag: Array = gs.get("carried_loot") as Array
 	var entry1: Dictionary = bag[0] as Dictionary if not bag.is_empty() else {}
-	_note(str(entry1.get("authored_loot_type", "")) == "ETATLootType::MajorLoot", "L51 carried entry persists authored_loot_type (got '%s')" % str(entry1.get("authored_loot_type", "<missing>")))
+	_note(
+		str(entry1.get("authored_loot_type", "")) == "ETATLootType::MajorLoot",
+		"L51 carried entry persists authored_loot_type (got '%s')" % str(entry1.get("authored_loot_type", "<missing>")),
+	)
 	q_major.free()
 	var q_minor: Node = _make_quest_item("ETATLootType::MinorLoot", 100)
 	var r2: Dictionary = _loot_inv.call("carry", q_minor, null) as Dictionary
 	_note(bool(r2.get("ok", false)), "L51 quest Minor(raw) pickup refused")
-	_note(int(gs.call("carried_slots_used")) == 4, "L51 quest Minor(raw) used=%d want 4 (3+1)" % int(gs.call("carried_slots_used")))
+	_note(
+		int(gs.call("carried_slots_used")) == 4,
+		"L51 quest Minor(raw) used=%d want 4 (3+1)" % int(gs.call("carried_slots_used")),
+	)
 	q_minor.free()
 	var q_lower: Node = _make_quest_item("majorloot", 500)
 	var r3: Dictionary = _loot_inv.call("carry", q_lower, null) as Dictionary
 	_note(bool(r3.get("ok", false)), "L51 quest majorloot pickup refused")
-	_note(int(gs.call("carried_slots_used")) == 7, "L51 quest majorloot used=%d want 7 (4+3)" % int(gs.call("carried_slots_used")))
+	_note(
+		int(gs.call("carried_slots_used")) == 7,
+		"L51 quest majorloot used=%d want 7 (4+3)" % int(gs.call("carried_slots_used")),
+	)
 	q_lower.free()
 
 	# --- suite 89 targeted (real runner) ---
@@ -199,3 +211,12 @@ func _run() -> void:
 
 	print("C2_07_SUMMARY: fails=", _fails)
 	quit(0 if _fails == 0 else 1)
+
+
+class StubLoader:
+	extends Node
+
+	func _get_mesh_and_shape(_ue_mesh: String) -> Dictionary:
+		var m := BoxMesh.new()
+		m.size = Vector3.ONE
+		return { "mesh": m }

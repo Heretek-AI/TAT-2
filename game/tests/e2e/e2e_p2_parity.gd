@@ -37,7 +37,6 @@ extends RefCounted
 ##               ST_Interactables.PromptDestroyDeployable row ("Destroy")
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
-
 const GUILDHALL_GAMEPLAY := "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"
 const GUILDHALL_LOOT := "res://data/generated/levels/Guildhall/Guildhall_Loot.tatlevel.json"
 const GUILDHALL_POI := "res://data/generated/levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json"
@@ -46,14 +45,12 @@ const LEVELS_ROOT := "res://data/generated/levels/"
 const MESH_MATERIALS := "res://data/generated/mesh_materials.json"
 const MATERIALS := "res://data/generated/materials.json"
 const STRINGS_INTERACTABLES := "res://data/generated/tables/StringTables/ST_Interactables.json"
-
 const CIV_BODY := "/Game/Art/Animation/CivFemale/Skin/Common/SK_CivFemale_Common_01C"
 const CIV_HEAD := "/Game/Art/Animation/CivFemale/Skin/Heads/SK_CivFemale_Head_Abby_Short01"
 const CIV_PANTS := "/Game/Art/Character/CivFemale/Common_01/MI_CivFemale_Common_01_PantsC"
 const CIV_SHIRT := "/Game/Art/Character/CivFemale/Common_01/MI_CivFemale_Common_01_ShirtC"
 const CIV_HEAD_MAT := "/Game/Art/Character/CivFemale/Base/MI_CivFemale_Base_Head"
 const PANTS_ALBEDO_SUFFIX := "T_CivFemale_Common_01_Pants_D.png"
-
 const BEAM_MAT := "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM"
 const TURRET_PREFIX := "bp_securityturret"
 const TURRET_MESH_PREFIX := "/game/art/gameplay/turrets/"
@@ -93,7 +90,7 @@ func run() -> void:
 	_check_gc_label()
 	var self_fails: int = int(h.get("fails")) - fails_before
 	print("P2_SUMMARY: expected_fail=%d expected_delta=%d fixed=%d unexpected_fail=%d" % [
-		expected_fail, expected_delta, fixed, self_fails
+		expected_fail, expected_delta, fixed, self_fails,
 	])
 
 
@@ -101,7 +98,12 @@ func _expect_fail(ok: bool, id: String, detail: String) -> void:
 	expected_fail += 1
 	if ok:
 		fixed += 1
-		print("P2_FIXED: [", id, "] the recorded defect is gone; promote this expectation to a PASS check — ", detail)
+		print(
+			"P2_FIXED: [",
+			id,
+			"] the recorded defect is gone; promote this expectation to a PASS check — ",
+			detail,
+		)
 	else:
 		print("P2_EXPECTED_FAIL: [", id, "] ", detail)
 
@@ -110,12 +112,18 @@ func _expect_delta(unchanged: bool, id: String, detail: String) -> void:
 	expected_delta += 1
 	if unchanged:
 		fixed += 1
-		print("P2_FIXED: [", id, "] the port now matches the authored value; promote this delta to a PASS check — ", detail)
+		print(
+			"P2_FIXED: [",
+			id,
+			"] the port now matches the authored value; promote this delta to a PASS check — ",
+			detail,
+		)
 	else:
 		print("P2_EXPECTED_DELTA: [", id, "] ", detail)
 
 
 # --- guards ----------------------------------------------------------------
+
 
 func _check_guard_provenance() -> void:
 	var lvl: Dictionary = h.read_json(GUILDHALL_GAMEPLAY) as Dictionary
@@ -157,12 +165,13 @@ func _check_guard_provenance() -> void:
 			and layers.size() == 4 and str(layers[0]) == "Security_GroundFloor_Lounge_A",
 		"P2-GUARD-C20",
 		"Lounge marker C_20 authored bucket=Bouncers layers=%s (MissionSpawner_Character=%d)" % [
-			str(layers), character_markers
+			str(layers), character_markers,
 		]
 	)
 
 
 # --- civilians -------------------------------------------------------------
+
 
 func _check_civilian_slots() -> void:
 	var mm: Dictionary = h.read_json(MESH_MATERIALS) as Dictionary
@@ -176,7 +185,7 @@ func _check_civilian_slots() -> void:
 		body_ok and head_ok,
 		"P2-CIV-SLOTS",
 		"authored civilian slots body=%d head=%d (body PantsC/ShirtC/ArmsLegs; head slot 3 Base_Head)" % [
-			body.size(), head.size()
+			body.size(), head.size(),
 		]
 	)
 
@@ -190,7 +199,7 @@ func _check_civilian_slots() -> void:
 			and head_alb.ends_with("T_CivFemale_Base_Head_D.png"),
 		"P2-CIV-ALBEDO",
 		"authored shirt/head albedo resolve (shirt=%s head=%s)" % [
-			shirt_alb.get_file(), head_alb.get_file()
+			shirt_alb.get_file(), head_alb.get_file(),
 		]
 	)
 
@@ -206,19 +215,20 @@ func _check_civilian_slots() -> void:
 		pants_alb.ends_with(PANTS_ALBEDO_SUFFIX),
 		"P2-CIV-PANTS-ALBEDO",
 		"pants albedo='%s' expected='%s' (authored BaseColorOpacity)" % [
-			pants_alb.get_file(), PANTS_ALBEDO_SUFFIX
+			pants_alb.get_file(), PANTS_ALBEDO_SUFFIX,
 		]
 	)
 	h.require(
 		not pants_op.ends_with(PANTS_ALBEDO_SUFFIX),
 		"P2-CIV-PANTS-OPACITY",
 		"the authored pants colour map is no longer emitted in the opacity slot (opacity='%s')" % [
-			pants_op.get_file()
+			pants_op.get_file(),
 		]
 	)
 
 
 # --- beam ------------------------------------------------------------------
+
 
 func _check_beam() -> void:
 	var mats: Dictionary = h.read_json(MATERIALS) as Dictionary
@@ -299,6 +309,7 @@ func _check_beam() -> void:
 
 
 # --- turret / GC census ----------------------------------------------------
+
 
 func _collect_levels(dir_path: String, out: Array[String]) -> void:
 	var da: DirAccess = DirAccess.open(dir_path)
@@ -396,6 +407,7 @@ func _check_census() -> void:
 
 # --- G-1 / G-2 containers + bookcase static batch -------------------------
 
+
 ## Phase 2 G-1/G-2 provenance. Every number here is measured from the generated
 ## payload (2026-11-27) and the producer rows the integrator must regenerate:
 ##   * 8+ container classes, with the three K-06 rows carrying their authored
@@ -437,7 +449,7 @@ func _check_containers_and_bookcases() -> void:
 		classes.size() >= EXPECTED_CONTAINER_CLASSES and row_ok,
 		"P2-CENSUS-CONTAINERS",
 		"containers.json classes=%d (>=%d); K-06 rows: %s; loader allowlist=%d" % [
-			classes.size(), EXPECTED_CONTAINER_CLASSES, ", ".join(row_detail), allow.size()
+			classes.size(), EXPECTED_CONTAINER_CLASSES, ", ".join(row_detail), allow.size(),
 		]
 	)
 
@@ -523,7 +535,7 @@ func _one_to_one_match(level: Dictionary) -> Dictionary:
 			used[best_i] = true
 			matched += 1
 			max_d = maxf(max_d, best_d)
-	return {"glass": glass.size(), "gc": gc_pos.size(), "matched": matched, "max_d": max_d}
+	return { "glass": glass.size(), "gc": gc_pos.size(), "matched": matched, "max_d": max_d }
 
 
 func _vec(a: Variant) -> Vector3:
@@ -533,6 +545,7 @@ func _vec(a: Variant) -> Vector3:
 
 
 # --- GC interaction label --------------------------------------------------
+
 
 func _check_gc_label() -> void:
 	var strings: Dictionary = h.read_json(STRINGS_INTERACTABLES) as Dictionary

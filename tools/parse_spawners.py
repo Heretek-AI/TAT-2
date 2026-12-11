@@ -495,6 +495,9 @@ def _run(OUT: Path) -> int:
                     for p in sorted(BUCKET_DIR.glob("DA_SpawnBucket_*.json"))
                 ],
                 "buckets": entries,
+                # R-16: per-map DA_*_SpawnData (additive — game_data.gd
+                # reads spawners.json by key: buckets/civilian_meshes).
+                "spawn_data": collect_spawn_data(EX),
                 "civilian_meshes": civilian_meshes,
                 "authored": {
                     "health_heal": heal,
@@ -515,6 +518,59 @@ def _run(OUT: Path) -> int:
         f"wrote {OUT} ({len(entries)} bucket entries, {len(civilian_meshes)} civilian variants)"
     )
     return 0
+
+
+def _short_ref_name(ref) -> str:
+    """UE object ref -> short asset name (``TATSceneSetAsset'SS_X'`` -> ``SS_X``)."""
+    if not isinstance(ref, dict):
+        return ""
+    obj = ref.get("ObjectName")
+    if isinstance(obj, str) and "'" in obj:
+        return obj.rsplit("'", 2)[-2]
+    path = ref.get("ObjectPath") or ""
+    return Path(path.rsplit(".", 1)[0]).name
+
+
+def collect_spawn_data(json_root: Path) -> dict:
+    """DA_*_SpawnData maps (R-16): TATSpawnDataAsset SpawnGroups +
+    SceneSets (+ verbatim LayerSceneRequirements where authored).
+
+    Sources: extracted/json/Maps/**/DA_*_SpawnData.json (FTUE,
+    Guildhall, OldManor). spawn_groups ship as {tag, min, max,
+    modifiers} in authored order; scene_sets ship as short names.
+    Modifiers ride verbatim (authored structs, no interpretation).
+    """
+    out: dict = {}
+    for jf in sorted(Path(json_root).rglob("DA_*_SpawnData.json")):
+        doc = load_json(jf)
+        exp = None
+        for e in doc if isinstance(doc, list) else []:
+            if isinstance(e, dict) and e.get("Type") == "TATSpawnDataAsset":
+                exp = e
+                break
+        if exp is None:
+            continue
+        props = exp.get("Properties") or {}
+        groups = []
+        for g in props.get("SpawnGroups") or []:
+            if not isinstance(g, dict):
+                continue
+            count = g.get("SpawnCount") or {}
+            tag_block = g.get("SpawnGroupTag") or {}
+            groups.append(
+                {
+                    "tag": str(tag_block.get("TagName", "")),
+                    "min": count.get("min"),
+                    "max": count.get("max"),
+                    "modifiers": g.get("Modifiers") or [],
+                }
+            )
+        out[jf.stem] = {
+            "spawn_groups": groups,
+            "scene_sets": [_short_ref_name(s) for s in props.get("SceneSets") or []],
+            "layer_scene_requirements": props.get("LayerSceneRequirements"),
+        }
+    return out
 
 
 def _parse_args(argv: list[str] | None = None):

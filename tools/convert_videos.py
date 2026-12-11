@@ -38,6 +38,7 @@ def probe_duration(path: Path) -> float:
         capture_output=True,
         text=True,
         check=True,
+        timeout=60,  # B8-08: wedged ffprobe must not hang normalize
     )
     return float(out.stdout.strip() or 0.0)
 
@@ -100,6 +101,7 @@ def main() -> int:
                 ],
                 capture_output=True,
                 text=True,
+                timeout=600,  # B8-08: full encode budget, wedged ffmpeg fails instead of hanging
             )
             if result.returncode != 0:
                 failures += 1

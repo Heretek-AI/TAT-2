@@ -246,8 +246,10 @@ func _signatures() -> Array[String]:
 
 func _default_slots() -> Array[String]:
 	# Authored defaults (DA_CharactersMetadata): Spider Zipwire + Smoke,
-	# Chameleon Glamour + Smoke; secondary_b defaults to the authored sap
-	# (MagicSlime is the second SecondaryTool seat's shipped default tool).
+	# Chameleon Glamour + Smoke. DA DefaultLoadout length is 2, so the
+	# second Secondary seat ships EMPTY (authored); slither_sap is a
+	# 15,000-unit purchase and must never be seated by default on a fresh
+	# profile (C6-L3-02; save_system._default_loadout agrees).
 	var sigs: Array[String] = _signatures()
 	var out: Array[String] = ["", "", "", ""]
 	if sigs.size() >= 1:
@@ -255,7 +257,7 @@ func _default_slots() -> Array[String]:
 	if sigs.size() >= 2:
 		out[3] = sigs[sigs.size() - 1]
 	out[1] = "smoke_bomb"
-	out[2] = "slither_sap" # authored save_id (TOOL_SAVE_IDS MagicSlime)
+	out[2] = ""
 	return out
 
 
@@ -1848,6 +1850,10 @@ func _load_saved_loadout() -> void:
 ## slots are fixed to this thief's signature tools, and the swappable slots take
 ## the saved non-signature tools in order (a legacy loadout's arbitrary four
 ## tools therefore keep at most two swappable ones), defaulting to Smoke Bomb.
+## C6-L3-02: a saved tool the profile does not own is dropped (its seat
+## falls back to the authored default) -- ownership is the catalog state
+## (_is_tool_owned); the old membership test kept any catalogued tool,
+## including the unpurchased slither_sap, seated forever.
 func _normalize_slots(saved: Variant) -> Array[String]:
 	var defaults: Array[String] = _default_slots()
 	var sigs: Array[String] = _signatures()
@@ -1857,7 +1863,8 @@ func _normalize_slots(saved: Variant) -> Array[String]:
 			var id: String = str(id_v).strip_edges()
 			if id == "" or sigs.has(id) or swappable.has(id):
 				continue
-			if _tool(id).is_empty():
+			var tool: Dictionary = _tool(id)
+			if tool.is_empty() or not _is_tool_owned(tool):
 				continue
 			swappable.append(id)
 	var out: Array[String] = defaults.duplicate()

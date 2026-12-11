@@ -13,7 +13,6 @@ const POST_MATCH_SCRIPT := "res://src/ui/post_match_ui.gd"
 const GUARD_SCRIPT := "res://src/ai/guard_ai.gd"
 const BELT_SCRIPT := "res://src/ai/guard_carried_item.gd"
 const PING_SCRIPT := "res://src/ui/ping_radial_ui.gd"
-
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const InputGlyphsScript := preload("res://src/ui/input_glyphs.gd")
 
@@ -67,6 +66,7 @@ func _run() -> void:
 
 # --- 1. H-H15: re-read, title-only toast, cancellable timer --------------------
 
+
 func _clue_reread_checks() -> void:
 	var hud: CanvasLayer = (load(HUD_SCRIPT) as GDScript).new() as CanvasLayer
 	hud.name = "W4Hud"
@@ -98,13 +98,22 @@ func _clue_reread_checks() -> void:
 	var toast_txt: String = toast_lbl.text if toast_lbl != null else ""
 	_check(toast_lbl != null and toast_lbl.visible, "W4.4 first read shows the toast")
 	_check(toast_txt.find("Warburg Letter") >= 0, "W4.5 toast carries the title (%s)" % toast_txt)
-	_check(toast_txt.find("W4U_TOKEN_") < 0, "W4.6 toast carries no body text (no 110-char truncation, %s)" % toast_txt)
+	_check(
+		toast_txt.find("W4U_TOKEN_") < 0,
+		"W4.6 toast carries no body text (no 110-char truncation, %s)" % toast_txt,
+	)
 	hud.call("close_clue_reader")
 	await _wait(1)
 	clue.call("interact", stub)
 	await _wait(2)
-	_check(bool(hud.call("is_clue_reader_open")), "W4.7 re-read re-opens the reader (no one-shot block)")
-	_check(emitted.size() == 1, "W4.8 re-read stays silent: no second clue_collected (n=%d)" % emitted.size())
+	_check(
+		bool(hud.call("is_clue_reader_open")),
+		"W4.7 re-read re-opens the reader (no one-shot block)",
+	)
+	_check(
+		emitted.size() == 1,
+		"W4.8 re-read stays silent: no second clue_collected (n=%d)" % emitted.size(),
+	)
 	var toast_txt2: String = (hud.get("clue_toast_lbl") as Label).text
 	_check(toast_txt2.find("Warburg Letter") >= 0, "W4.9 re-read re-toasts the title hint")
 	# Cancellable hide: a stale token stands down, the current token hides.
@@ -114,9 +123,15 @@ func _clue_reread_checks() -> void:
 	var tok1: int = int(hud.get("_clue_toast_token"))
 	hud.call("show_toast", "second")
 	var tok2: int = int(hud.get("_clue_toast_token"))
-	_check(tok2 > tok1 and tok1 > tok0, "W4.11 every toast arms a fresh token (%d<%d<%d)" % [tok0, tok1, tok2])
+	_check(
+		tok2 > tok1 and tok1 > tok0,
+		"W4.11 every toast arms a fresh token (%d<%d<%d)" % [tok0, tok1, tok2],
+	)
 	hud.call("_hide_clue_toast_if_current", tok1)
-	_check((hud.get("clue_toast_lbl") as Label).visible, "W4.12 stale timer does not hide the fresh toast")
+	_check(
+		(hud.get("clue_toast_lbl") as Label).visible,
+		"W4.12 stale timer does not hide the fresh toast",
+	)
 	hud.call("_hide_clue_toast_if_current", tok2)
 	_check(not (hud.get("clue_toast_lbl") as Label).visible, "W4.13 current timer hides the toast")
 	clue.queue_free()
@@ -127,6 +142,7 @@ func _clue_reread_checks() -> void:
 
 
 # --- 2. H-H22: safe-room marker anchored ---------------------------------------
+
 
 func _marker_anchor_checks() -> void:
 	var hud: CanvasLayer = (load(HUD_SCRIPT) as GDScript).new() as CanvasLayer
@@ -140,7 +156,11 @@ func _marker_anchor_checks() -> void:
 		return
 	_check(marker.get_anchor(SIDE_LEFT) == 0.5 and marker.get_anchor(SIDE_RIGHT) == 0.5 \
 		and marker.get_anchor(SIDE_TOP) == 0.0,
-		"W4.15 marker is center-top anchored (l=%s r=%s t=%s)" % [str(marker.get_anchor(SIDE_LEFT)), str(marker.get_anchor(SIDE_RIGHT)), str(marker.get_anchor(SIDE_TOP))])
+		"W4.15 marker is center-top anchored (l=%s r=%s t=%s)" % [
+			str(marker.get_anchor(SIDE_LEFT)),
+			str(marker.get_anchor(SIDE_RIGHT)),
+			str(marker.get_anchor(SIDE_TOP)),
+		])
 	_check(marker.position != Vector2.ZERO,
 		"W4.16 marker is never at (0,0) (pos=%s)" % str(marker.position))
 	_check(marker.position.x > 290.0,
@@ -159,6 +179,7 @@ func _marker_anchor_checks() -> void:
 
 # --- 3. H-H23 + #346: No Contract earned rows ----------------------------------
 
+
 func _post_match_no_contract_checks() -> void:
 	var gs: Node = _gs()
 	var ss: Node = _ss()
@@ -168,26 +189,37 @@ func _post_match_no_contract_checks() -> void:
 	var free_snap: bool = bool(gs.get("free_play"))
 	var clean_snap: bool = bool(gs.get("cleanout_run"))
 	var xp_snap: Dictionary = ss.call("last_xp_award_detail") as Dictionary
-	var no_contract_label: String = UIStringsScript.raw("ST_PostMatch", "XP.Breakdown.Contract.NoContract", "No Contract")
-	var unsuccessful_label: String = UIStringsScript.raw("ST_PostMatch", "XP.Breakdown.Contract.Unsuccessful", "Contract Unsuccessful")
+	var no_contract_label: String = UIStringsScript.raw(
+		"ST_PostMatch",
+		"XP.Breakdown.Contract.NoContract",
+		"No Contract",
+	)
+	var unsuccessful_label: String = UIStringsScript.raw(
+		"ST_PostMatch",
+		"XP.Breakdown.Contract.Unsuccessful",
+		"Contract Unsuccessful",
+	)
 	# Credited free-play getaway: earned rows + No Contract label.
 	gs.set("free_play", true)
 	gs.set("cleanout_run", false)
 	ss.set("_last_xp_award", {"awarded": 131, "calculated": 131, "reason": "credited",
 		"difficulty": 1, "contract_xp": 21, "mission_xp": 22, "extraction_xp": 83,
 		"time_xp": 7, "difficulty_mult": 1.0, "ftue_xp": 0,
-		"major_loot": {"count": 1, "xp": 6}, "minor_loot": {"count": 2, "xp": 4},
+		"major_loot": { "count": 1, "xp": 6 }, "minor_loot": { "count": 2, "xp": 4 },
 		"matchmaking_bonus": 0, "coop_bonus": 0, "no_contract": true,
 		"xp_before": 1000, "xp_after": 1131, "level_before": 1, "level_after": 1})
 	var scr: CanvasLayer = (load(POST_MATCH_SCRIPT) as GDScript).new() as CanvasLayer
 	root.add_child(scr)
 	await _wait(3)
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 131)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 131)
 	await _wait(2)
 	scr.call("set_page", 2)
 	await _wait(2)
 	var text: String = _labels_text(scr)
-	_check(text.find(no_contract_label) >= 0, "W4.22 No Contract escape shows the '%s' label" % no_contract_label)
+	_check(
+		text.find(no_contract_label) >= 0,
+		"W4.22 No Contract escape shows the '%s' label" % no_contract_label,
+	)
 	for want: String in ["+21", "+22", "+83", "+7", "+6", "+4"]:
 		_check(text.find(want) >= 0, "W4.23 No Contract escape shows earned row %s" % want)
 	_check(text.find(unsuccessful_label) < 0, "W4.24 No Contract escape shows no Unsuccessful row")
@@ -197,10 +229,10 @@ func _post_match_no_contract_checks() -> void:
 	ss.set("_last_xp_award", {"awarded": 0, "reason": "cleanout", "difficulty": 1,
 		"base": 0, "contract_xp": 0, "mission_xp": 0, "extraction_xp": 0,
 		"time_xp": 0, "difficulty_mult": 1.0, "ftue_xp": 0,
-		"major_loot": {"count": 0, "xp": 0}, "minor_loot": {"count": 0, "xp": 0},
+		"major_loot": { "count": 0, "xp": 0 }, "minor_loot": { "count": 0, "xp": 0 },
 		"matchmaking_bonus": 0, "coop_bonus": 0, "no_contract": true,
 		"xp_before": 1000, "xp_after": 1000, "level_before": 1, "level_after": 1})
-	scr.call("open_result", true, 1200, {"contract_order": 2}, 0)
+	scr.call("open_result", true, 1200, { "contract_order": 2 }, 0)
 	await _wait(2)
 	scr.call("set_page", 2)
 	await _wait(2)
@@ -216,7 +248,7 @@ func _post_match_no_contract_checks() -> void:
 	ss.set("_last_xp_award", {"awarded": 131, "calculated": 131, "reason": "credited",
 		"difficulty": 1, "contract_xp": 21, "mission_xp": 22, "extraction_xp": 83,
 		"time_xp": 7, "difficulty_mult": 1.0, "ftue_xp": 0,
-		"major_loot": {"count": 1, "xp": 6}, "minor_loot": {"count": 2, "xp": 4},
+		"major_loot": { "count": 1, "xp": 6 }, "minor_loot": { "count": 2, "xp": 4 },
 		"matchmaking_bonus": 0, "coop_bonus": 0, "no_contract": true,
 		"xp_before": 1000, "xp_after": 1131, "level_before": 1, "level_after": 1})
 	scr.call("open_result", false, 0, {}, 0)
@@ -237,13 +269,14 @@ func _post_match_no_contract_checks() -> void:
 
 # --- 4. H-H12: device-glyph pickpocket prompt ----------------------------------
 
+
 func _prompt_glyph_checks() -> void:
 	var guard_script: GDScript = load(GUARD_SCRIPT) as GDScript
 	_check(guard_script != null, "W4.27 guard_ai.gd loads")
 	var device_snap: String = InputGlyphsScript.current_device()
 	InputGlyphsScript.set_device(InputGlyphsScript.DEVICE_KB)
 	var g: Node = guard_script.new() as Node
-	g.set("carried_item", {"kind": "loot", "name": "Coin Purse", "id": "coin1", "value": 5})
+	g.set("carried_item", { "kind": "loot", "name": "Coin Purse", "id": "coin1", "value": 5 })
 	var prompt: String = str(g.call("get_interact_prompt"))
 	_check(prompt == InputGlyphsScript.prompt("interact", "PICK POCKET"),
 		"W4.28 pickpocket prompt is device-wired (got '%s')" % prompt)
@@ -268,6 +301,7 @@ func _prompt_glyph_checks() -> void:
 
 
 # --- 5. H-H29: deferred hide survives freed nodes --------------------------------
+
 
 func _deferred_hide_checks() -> void:
 	var hud: CanvasLayer = (load(HUD_SCRIPT) as GDScript).new() as CanvasLayer
@@ -312,6 +346,7 @@ func _deferred_hide_checks() -> void:
 
 
 # --- 6. H-H24 pins: ping wheel ---------------------------------------------------
+
 
 func _ping_pin_checks() -> void:
 	var ping_script: GDScript = load(PING_SCRIPT) as GDScript

@@ -56,7 +56,6 @@ const GAMEPLAY_TAG_CHANGE: String = "StateTreeEvent.GameplayTagChange"
 ## #442: pushed by `guard_ai._hear()` when the accepted record carries the
 ## authored distraction-bottle tag ("bottle", BP_Tool_Throwable_Distraction_Base).
 const DISTRACTION_EVENT: String = "StateTreeEvent.DistractionEvent"
-
 ## tag -> the live port path that pushes it. One entry per measured emitter.
 const EMITTERS: Dictionary = {
 	STIM_CHANGE: "guard_ai._hear (NoiseBus hearing record, after the heard-by/query/range/occlusion filters) -- PORT INFERENCE, see the header",

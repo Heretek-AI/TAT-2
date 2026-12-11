@@ -146,12 +146,36 @@ func _check_provenance(host: Node, problems: Array[String]) -> void:
 	# fallback is the majority Major cost (3); the old quest=1 pin asserted
 	# the dead flat tier the audit flagged. Normalization pins: the raw
 	# producer strings (quests.json loot_type) must resolve centrally.
-	_expect(problems, LootInventoryScript.tier_slot_cost("quest") == 3, "89.5 bare quest fallback != majority-Major 3")
-	_expect(problems, LootInventoryScript.tier_slot_cost("ETATLootType::MajorLoot") == 3, "89.5b raw MajorLoot != 3")
-	_expect(problems, LootInventoryScript.tier_slot_cost("majorloot") == 3, "89.5c lowercase majorloot != 3")
-	_expect(problems, LootInventoryScript.tier_slot_cost("MajorLoot") == 3, "89.5d bare MajorLoot != 3")
-	_expect(problems, LootInventoryScript.tier_slot_cost("ETATLootType::MinorLoot") == 1, "89.5e raw MinorLoot != 1")
-	_expect(problems, LootInventoryScript.tier_slot_cost("minorloot") == 1, "89.5f lowercase minorloot != 1")
+	_expect(
+		problems,
+		LootInventoryScript.tier_slot_cost("quest") == 3,
+		"89.5 bare quest fallback != majority-Major 3",
+	)
+	_expect(
+		problems,
+		LootInventoryScript.tier_slot_cost("ETATLootType::MajorLoot") == 3,
+		"89.5b raw MajorLoot != 3",
+	)
+	_expect(
+		problems,
+		LootInventoryScript.tier_slot_cost("majorloot") == 3,
+		"89.5c lowercase majorloot != 3",
+	)
+	_expect(
+		problems,
+		LootInventoryScript.tier_slot_cost("MajorLoot") == 3,
+		"89.5d bare MajorLoot != 3",
+	)
+	_expect(
+		problems,
+		LootInventoryScript.tier_slot_cost("ETATLootType::MinorLoot") == 1,
+		"89.5e raw MinorLoot != 1",
+	)
+	_expect(
+		problems,
+		LootInventoryScript.tier_slot_cost("minorloot") == 1,
+		"89.5f lowercase minorloot != 1",
+	)
 	_expect(problems, LootInventoryScript.capacity_enforced(), "89.6 cap not enforced")
 	_expect(
 		problems,

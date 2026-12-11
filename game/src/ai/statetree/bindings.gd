@@ -22,23 +22,19 @@ extends RefCounted
 const STATUS_IMPLEMENTED: String = "implemented"
 const STATUS_MAPPED: String = "mapped-to-port"
 const STATUS_UNSUPPORTED: String = "unsupported"
-
 ## EStateTreeRunStatus mirror. UNSET means "this task cannot be driven".
 const RUNNING: int = 0
 const RUNNING_LATENT: int = 1
 const SUCCEEDED: int = 2
 const FAILED: int = 3
 const UNSET: int = 4
-
 ## Tri-state condition result.
 const COND_UNKNOWN: int = -1
 const COND_FALSE: int = 0
 const COND_TRUE: int = 1
-
 ## Sentinel for a value the payload/port cannot supply. Distinct from a JSON
 ## `false`/`0`: `resolve()` returns this instead of the template default.
 const VALUE_UNKNOWN: String = "UNKNOWN"
-
 ## `resolve()` sources, from most to least authoritative:
 ##   bound-authored-record  a `bound` target supplied from an authored runtime
 ##                          record (the patrol point);
@@ -56,7 +52,6 @@ const SOURCE_CONTEXT: String = "context"
 const SOURCE_LITERAL: String = "literal"
 const SOURCE_REF_ACCESS: String = "ref-access"
 const SOURCE_UNSET: String = "unset"
-
 ## The authored runtime records the port can supply a bound value from. Measured
 ## against the shipped level data (`patrol_paths[].points[]`): wait, wait
 ## deviation, facing flag, yaw, patrol point type and the point position are
@@ -70,7 +65,6 @@ const AUTHORED_RECORD_PATHS: Array = [
 	["PatrolPointData", "PatrolPointType"],
 	["CurrentPatrolWorldLocation"],
 ]
-
 const STATUS_NAMES: Dictionary = {
 	RUNNING: "running",
 	RUNNING_LATENT: "running_latent",
@@ -78,13 +72,11 @@ const STATUS_NAMES: Dictionary = {
 	FAILED: "failed",
 	UNSET: "unset",
 }
-
 const COND_NAMES: Dictionary = {
 	COND_UNKNOWN: "unknown",
 	COND_FALSE: "false",
 	COND_TRUE: "true",
 }
-
 ## The base binding owns exactly one task: `Delay Task` driven from the authored
 ## `Duration` (a literal template value or a bound value the subclass supplies).
 ## It needs no game state, so it belongs here; every other name is UNSUPPORTED.
@@ -126,7 +118,13 @@ func declaration(kind: String, name: String) -> Dictionary:
 			"kind": kind,
 			"name": name,
 		}
-	return {"status": STATUS_UNSUPPORTED, "parameter_blind": false, "note": "no binding declared", "kind": kind, "name": name}
+	return {
+		"status": STATUS_UNSUPPORTED,
+		"parameter_blind": false,
+		"note": "no binding declared",
+		"kind": kind,
+		"name": name,
+	}
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +240,9 @@ static func bag_value(node: Dictionary, binding: Dictionary, ctx: Dictionary) ->
 				return {"value": VALUE_UNKNOWN, "source": SOURCE_BOUND_UNKNOWN,
 					"reason": "bag has no '%s'" % str(segment)}
 			cursor = d[str(segment)]
-		if cursor is Dictionary and (cursor as Dictionary).has("value") and (cursor as Dictionary).has("source"):
+		if (cursor is Dictionary
+				and (cursor as Dictionary).has("value")
+				and (cursor as Dictionary).has("source")):
 			return cursor
 	return {"value": VALUE_UNKNOWN, "source": SOURCE_BOUND_UNKNOWN,
 		"reason": "owning state %d is not active" % source_state}
@@ -330,7 +330,13 @@ func condition_state(_node: Dictionary, _ctx: Dictionary) -> int:
 ## Per-instance coverage predicate for the coverage table. `node` is the
 ## normalised node (empty for a legacy caller); a binding that drives only some
 ## instances (e.g. `Delay Task` on a bound duration) narrows it here.
-func covers(_kind: String, name: String, _tree_name: String, _state_index: int, _node: Dictionary = {}) -> bool:
+func covers(
+	_kind: String,
+	name: String,
+	_tree_name: String,
+	_state_index: int,
+	_node: Dictionary = {},
+) -> bool:
 	return str(declaration(_kind, name).get("status", STATUS_UNSUPPORTED)) != STATUS_UNSUPPORTED
 
 

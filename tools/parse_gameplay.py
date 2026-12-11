@@ -100,6 +100,13 @@ def build_character_movement() -> dict:
     walk_crouch = float(req(move, "MaxWalkSpeedCrouched", "CharMoveComp"))
     inc_base = float(req(move, "SprintSpeedIncrementBase", "CharMoveComp"))
     inc_fwd = float(req(move, "SprintSpeedIncrementForward", "CharMoveComp"))
+    # B3-03 STILL_UNVERIFIED semantics: SprintSpeedIncrementBase /
+    # SprintSpeedIncrementForward values (90.0 each) are dump-proven
+    # (BP_Player_Base.json:10686-10687), but whether sprint = walk+base+
+    # forward in every direction vs forward-only is unproven — no
+    # bytecode/live read in the dumps proves the sum (V5). The emitted
+    # sprint_speed_m_s (5.4) is UNCHANGED pending native evidence;
+    # closer: bytecode/Ghidra or a live read of the sprint path.
     sprint = walk + inc_base + inc_fwd
     jump = float(req(move, "JumpZVelocity", "CharMoveComp"))
     crouch_half_cm = float(req(move, "CrouchedHalfHeight", "CharMoveComp"))
@@ -168,7 +175,13 @@ def build_character_movement() -> dict:
             "sprint_increment_forward_m_s": cm(inc_fwd),
             "sprint_speed_m_s": cm(sprint),
             "jump_z_velocity_m_s": cm(jump),
-            "gravity_m_s2": 9.8,
+            # Authored DefaultGravityZ=-1500 cm/s^2 (extracted/raw/TAT/Config/
+            # DefaultEngine.ini:654) = 15.0 m/s^2. V5 B3-01: the former 9.8
+            # "UE default" claim was false — CharMoveComp[133] has no
+            # GravityScale, and the INI overrides the engine default.
+            # Caveat: a native OSE PhysFalling override is unsearched
+            # (Ghidra-blocked); the INI-vs-producer contradiction is direct.
+            "gravity_m_s2": 15.0,
             "capsule_radius_m": cm(cap_radius_cm),
             "capsule_half_height_m": cap_half_m,
             "capsule_height_m": round(cap_half_m * 2.0, 6),
@@ -222,7 +235,7 @@ def build_character_movement() -> dict:
             "stamina_drain": "extracted/json/Gameplay/Tuning/CT_StaminaSystem.json (StaminaPerSecond.Sprint)",
             "stamina_regen": "extracted/json/Gameplay/Tuning/CT_PlayerStats.json (BaseStaminaRegenRate) x extracted/json/Gameplay/Abilities/Effects/Regen/Stamina/GE_Stamina_Regen.json (Period.Value 0.1s x Stamina AttributeBased Coefficient 0.25)",
             "scramble_ledge": "extracted/json/Character/Player/BP_Player_Base.json (CharMoveComp._scrambleEnabled/_scrambleSettings + _surfaceScrambleSettingOverrides [SurfaceType12/13] + _ledgeSettings.ClimbHeight.max 250 + _wallClimbSettings JumpEnabled/JumpPhysics Impulse 500,0,200 + TryToAutoMantleDuringScramble + _checkIfWallIsWideEnoughToClimb false)",
-            "gravity": "UE default gravity 980 cm/s^2 (no override in CharMoveComp)",
+            "gravity": "extracted/raw/TAT/Config/DefaultEngine.ini:654 DefaultGravityZ=-1500.000000 ([/Script/Engine.PhysicsSettings]); CharMoveComp[133] carries no GravityScale. Native OSE PhysFalling override unsearched (Ghidra-blocked).",
             "guard_movement": "extracted/json/Character/Guards/BP_Guard_Base.json (TATCharacterAIMovement MaxWalkSpeed + CollisionOverlayCapsuleComponent)",
         },
     }
@@ -313,6 +326,10 @@ def build_wall_climb_gate(move: dict) -> dict:
         # wall_climb_speed_m_s when absent; the producer/consumer key
         # contract is now explicit (Ivy sustained 125 cm/s authored).
         _sustained = cm(req(val, "WallClimbSpeed", f"override {key}"))
+        # Cycle4-05 T5 (05-20): ST13 gate/tuning beyond speeds, authored in
+        # BP_Player_Base CharMoveComp._surfaceWallClimbSettingOverrides
+        # SurfaceType13 Value (verified live in extracted dump): angles,
+        # braking/accel, corner traversal, cooldown, jump, camera scalars.
         rec = {
             "wall_climb_speed_m_s": _sustained,
             "sustained_speed_m_s": _sustained,
@@ -320,18 +337,112 @@ def build_wall_climb_gate(move: dict) -> dict:
             "dash_duration_s": float(
                 req(val, "WallClimbDashDuration", f"override {key}")
             ),
+            "min_climbable_wall_angle_deg": float(
+                req(val, "MinClimbableWallAngle", f"override {key}")
+            ),
+            "max_climbable_wall_angle_deg": float(
+                req(val, "MaxClimbableWallAngle", f"override {key}")
+            ),
+            "deflection_wall_angle_deg": float(
+                req(val, "DeflectionWallAngleDegrees", f"override {key}")
+            ),
+            "wall_movement_angle_deg": float(
+                req(val, "WallMovementAngleDegrees", f"override {key}")
+            ),
+            "wall_climb_braking_acceleration_m_s2": cm(
+                req(val, "WallClimbBrakingAcceleration", f"override {key}")
+            ),
+            "wall_climb_acceleration_m_s2": cm(
+                req(val, "WallClimbAcceleration", f"override {key}")
+            ),
+            "min_angle_corner_traversal_deg": float(
+                req(val, "MinAngleCornerTraversal", f"override {key}")
+            ),
+            "allow_horizontal_corner_traversal": bool(
+                req(val, "bAllowHorizontalCornerTraversal", f"override {key}")
+            ),
+            "allow_vertical_corner_traversal": bool(
+                req(val, "bAllowVerticalCornerTraversal", f"override {key}")
+            ),
+            "manual_cancel_cooldown_s": float(
+                req(val, "manuallyCanceledWallClimbCooldown", f"override {key}")
+            ),
+            "jump_enabled": bool(req(val, "JumpEnabled", f"override {key}")),
+            "jump_physics_m_s": _jump_physics_m_s(
+                req(val, "JumpPhysics", f"override {key}"),
+                f"override {key} JumpPhysics",
+            ),
+            "require_input_to_attach": bool(
+                req(val, "bRequireInputToAttach", f"override {key}")
+            ),
+            "no_walking_wall_attachment": bool(
+                req(val, "bNoWalkingWallAttachment", f"override {key}")
+            ),
+            "enable_camera_auto_turn": bool(
+                req(val, "bEnableCameraAutoTurn", f"override {key}")
+            ),
+            "minimum_camera_auto_turn_deg": float(
+                req(val, "minimumCameraAutoTurnDegrees", f"override {key}")
+            ),
+            "camera_look_towards_movement_min_scalar": float(
+                req(val, "CameraLookTowardsMovementMinimumScalar", f"override {key}")
+            ),
+            "camera_look_towards_movement_max_scalar": float(
+                req(val, "CameraLookTowardsMovementMaximumScalar", f"override {key}")
+            ),
+            "camera_look_towards_movement_radius_deg": float(
+                req(val, "CameraLookTowardsMovementRadiusDegrees", f"override {key}")
+            ),
+            "camera_look_towards_wall_min_scalar": float(
+                req(val, "CameraLookTowardsWallMinimumScalar", f"override {key}")
+            ),
+            "camera_look_towards_wall_max_scalar": float(
+                req(val, "CameraLookTowardsWallMaximumScalar", f"override {key}")
+            ),
+            "camera_look_towards_wall_radius_deg": float(
+                req(val, "CameraLookTowardsWallRadiusDegrees", f"override {key}")
+            ),
         }
         by_key[key] = rec
         hit = surf_map.get(key)
         if hit is not None and len(hit) == 1:
             by_name[hit[0]] = rec
-    # Anchor: the only shipped override is Ivy at 125 cm/s dash+sustained.
+    # Anchor: the only shipped override is Ivy at 125 cm/s dash+sustained
+    # plus Cycle4-05 T5 gate fields (45/135/25/90 deg, 1500/1200 accel,
+    # 70 deg corner, 1.0 s cooldown, JumpEnabled false, camera 0.4/1/40 +
+    # 1/2/70, auto-turn min 60 deg).
     ivy = by_key.get("SurfaceType13")
     if ivy != {
         "wall_climb_speed_m_s": 1.25,
         "sustained_speed_m_s": 1.25,
         "dash_speed_m_s": 1.25,
         "dash_duration_s": 0.1,
+        "min_climbable_wall_angle_deg": 45.0,
+        "max_climbable_wall_angle_deg": 135.0,
+        "deflection_wall_angle_deg": 25.0,
+        "wall_movement_angle_deg": 90.0,
+        "wall_climb_braking_acceleration_m_s2": 15.0,
+        "wall_climb_acceleration_m_s2": 12.0,
+        "min_angle_corner_traversal_deg": 70.0,
+        "allow_horizontal_corner_traversal": False,
+        "allow_vertical_corner_traversal": False,
+        "manual_cancel_cooldown_s": 1.0,
+        "jump_enabled": False,
+        "jump_physics_m_s": {
+            "velocity": [0.0, 0.0, 0.0],
+            "impulse": [0.0, 0.0, 0.0],
+            "acceleration": [0.0, 0.0, 0.0],
+        },
+        "require_input_to_attach": True,
+        "no_walking_wall_attachment": False,
+        "enable_camera_auto_turn": False,
+        "minimum_camera_auto_turn_deg": 60.0,
+        "camera_look_towards_movement_min_scalar": 0.4,
+        "camera_look_towards_movement_max_scalar": 1.0,
+        "camera_look_towards_movement_radius_deg": 40.0,
+        "camera_look_towards_wall_min_scalar": 1.0,
+        "camera_look_towards_wall_max_scalar": 2.0,
+        "camera_look_towards_wall_radius_deg": 70.0,
     }:
         raise Fail(f"SurfaceType13 wall-climb override drifted: {ivy}")
     return {

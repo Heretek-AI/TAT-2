@@ -15,7 +15,6 @@ signal valve_changed(device_id: String, active: bool)
 
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const SlipPuddleScript := preload("res://src/interact/slip_puddle.gd")
-
 const BODY_GLB := "res://assets/ue/Content/Art/Gameplay/GooValve/SM_GooValve_Body.glb"
 const VALVE_GLB := "res://assets/ue/Content/Art/Gameplay/GooValve/SM_GooValve_Valve.glb"
 const BODY_UE_MESH := "/Game/Art/Gameplay/GooValve/SM_GooValve_Body"
@@ -38,16 +37,20 @@ const FALLBACK_SPEED_MIN: float = 2.5
 const FALLBACK_SPEED_MAX: float = 6.0
 const GRAVITY: float = 9.8
 const BLOB_RADIUS: float = 0.08
-## Dome honesty (audit-20261207): shipped dressing is the TATPuddleCluster actor; the port does not instantiate it, so persistent domes stay unbuilt and blobs use the authored MagicSlime PuddleColor.
+## Dome honesty (audit-20261207): shipped dressing is the TATPuddleCluster actor; the port does not
+## instantiate it, so persistent domes stay unbuilt and blobs use the authored MagicSlime
+## PuddleColor.
 const BLOB_COLOR := Color(0.6035, 0.0943, 0.8177)
 
 var device_id: String = ""
 var family: String = "goo_pipe"
 var params: Dictionary = {}
+
 ## #278: authored crank timeline length (`BP_GooPipe_C` CrankTimeline = 1.0 s,
 ## 0 -> 1 NormalizedCrankAmount). Drives one full wheel turn per timeline
 ## second; the constant below is only the fallback when the payload is absent.
 const FALLBACK_CRANK_SECONDS: float = 1.0
+
 var crank_seconds: float = FALLBACK_CRANK_SECONDS
 var auto_off_seconds: float = FALLBACK_AUTO_OFF_SECONDS
 var spawn_interval_seconds: float = FALLBACK_SPAWN_INTERVAL_SECONDS
@@ -56,20 +59,17 @@ var trace_cone_deg: float = FALLBACK_CONE_DEG
 var speed_min: float = FALLBACK_SPEED_MIN
 var speed_max: float = FALLBACK_SPEED_MAX
 var puddle_radius_m: float = 2.0
-
 var player: Node3D = null
 var action_targets: Array = []
 var power_source: Node = null
 var awake: bool = true
 var alive: bool = true
-
 var active: bool = false
 var active_elapsed: float = 0.0
 var burst_timer: float = 0.0
 var bursts_fired: int = 0
 var blobs_fired: int = 0
 var puddles_spawned: int = 0
-
 var _built: bool = false
 var _valve: Node3D = null
 var _blobs: Array = []
@@ -84,6 +84,7 @@ static func _autoload(name: String) -> Node:
 	if loop is SceneTree:
 		return (loop as SceneTree).root.get_node_or_null(name)
 	return null
+
 
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
@@ -101,15 +102,36 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 			if rec_v is Dictionary and float((rec_v as Dictionary).get("length", 0.0)) > 0.0:
 				crank_seconds = float((rec_v as Dictionary)["length"])
 				break
-	spawn_interval_seconds = _num(metric, top, "spawn_interval_seconds", FALLBACK_SPAWN_INTERVAL_SECONDS, ["puddle_spawn_interval_seconds"])
-	trace_cone_deg = _num(metric, top, "trace_cone_deg", FALLBACK_CONE_DEG, ["puddle_trace_cone_deg"])
+	spawn_interval_seconds = _num(
+		metric,
+		top,
+		"spawn_interval_seconds",
+		FALLBACK_SPAWN_INTERVAL_SECONDS,
+		["puddle_spawn_interval_seconds"],
+	)
+	trace_cone_deg = _num(
+		metric,
+		top,
+		"trace_cone_deg",
+		FALLBACK_CONE_DEG,
+		["puddle_trace_cone_deg"],
+	)
 	puddle_radius_m = _num(metric, top, "puddle_radius_m", 2.0, ["puddle_radius_cm"], 0.01)
-	var count_v: Variant = metric.get("particle_count", top.get("particle_count", FALLBACK_PARTICLE_COUNT))
+	var count_v: Variant = metric.get(
+		"particle_count",
+		top.get("particle_count", FALLBACK_PARTICLE_COUNT),
+	)
 	if count_v is Dictionary:
 		particle_count = int((count_v as Dictionary).get("max", (count_v as Dictionary).get("min", FALLBACK_PARTICLE_COUNT)))
 	elif count_v is int or count_v is float:
 		particle_count = int(count_v)
-	var vel_v: Variant = metric.get("velocity_m_s", top.get("velocity_m_s", top.get("puddle_emitter_velocity_m_s", top.get("puddle_emitter_velocity_cm_s", {}))))
+	var vel_v: Variant = metric.get(
+		"velocity_m_s",
+		top.get(
+			"velocity_m_s",
+			top.get("puddle_emitter_velocity_m_s", top.get("puddle_emitter_velocity_cm_s", {})),
+		),
+	)
 	if vel_v is Dictionary:
 		speed_min = float((vel_v as Dictionary).get("min", FALLBACK_SPEED_MIN))
 		speed_max = float((vel_v as Dictionary).get("max", FALLBACK_SPEED_MAX))
@@ -119,7 +141,14 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_rng.seed = hash(device_id)
 
 
-func _num(metric: Dictionary, top: Dictionary, key: String, fallback: float, alt_keys: Array = [], alt_scale: float = 1.0) -> float:
+func _num(
+	metric: Dictionary,
+	top: Dictionary,
+	key: String,
+	fallback: float,
+	alt_keys: Array = [],
+	alt_scale: float = 1.0,
+) -> float:
 	if metric.has(key):
 		return float(metric[key])
 	for alt: Variant in alt_keys:
@@ -219,8 +248,14 @@ func is_active() -> bool:
 
 func get_interact_prompt() -> String:
 	if active:
-		return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptCloseValve", "Close Valve"))
-	return InputGlyphs.prompt("interact", UIStringsScript.st_upper("ST_Interactables", "PromptOpenValve", "Open Valve"))
+		return InputGlyphs.prompt(
+			"interact",
+			UIStringsScript.st_upper("ST_Interactables", "PromptCloseValve", "Close Valve"),
+		)
+	return InputGlyphs.prompt(
+		"interact",
+		UIStringsScript.st_upper("ST_Interactables", "PromptOpenValve", "Open Valve"),
+	)
 
 
 func get_interact_point() -> Vector3:
@@ -247,6 +282,15 @@ func _set_active(value: bool) -> void:
 	active_elapsed = 0.0
 	burst_timer = 0.0
 	_clear_blobs(value)
+	# A5-05: the valve state switches the authored Enabled/Trails systems.
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
+		if value:
+			VfxManagerRef.call("request_niagara_system", "NS_GooPipe_Enabled", self, global_position)
+			VfxManagerRef.call("request_niagara_system", "NS_GooTrails", self, global_position)
+		elif VfxManagerRef.has_method("set_niagara_system_active"):
+			VfxManagerRef.call("set_niagara_system_active", "NS_GooPipe_Enabled", false)
+			VfxManagerRef.call("set_niagara_system_active", "NS_GooTrails", false)
 	valve_changed.emit(device_id, active)
 	# #369: the valve erupts immediately on turn; the spawn interval only
 	# governs subsequent bursts (removes the authored 2.5 s dead delay).
@@ -289,7 +333,10 @@ func _fire_burst() -> void:
 	var landed: bool = false
 	for i: int in range(maxi(particle_count, 1)):
 		var dir: Vector3 = _cone_direction()
-		var speed: float = _rng.randf_range(maxf(speed_min, 0.01), maxf(speed_max, maxf(speed_min, 0.01)))
+		var speed: float = _rng.randf_range(
+			maxf(speed_min, 0.01),
+			maxf(speed_max, maxf(speed_min, 0.01)),
+		)
 		_spawn_blob(origin, dir * speed, floor_y, not landed)
 		blobs_fired += 1
 		if not landed:
@@ -323,7 +370,11 @@ func _floor_y(origin: Vector3) -> float:
 	if is_inside_tree():
 		var w3d: World3D = get_world_3d()
 		if w3d != null and w3d.direct_space_state != null:
-			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin + Vector3.UP * 0.5, origin + Vector3.DOWN * 10.0, 1)
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+				origin + Vector3.UP * 0.5,
+				origin + Vector3.DOWN * 10.0,
+				1,
+			)
 			var hit: Dictionary = w3d.direct_space_state.intersect_ray(q)
 			if not hit.is_empty() and (hit.get("position", null) is Vector3):
 				return (hit["position"] as Vector3).y
@@ -347,7 +398,7 @@ func _spawn_blob(origin: Vector3, velocity: Vector3, floor_y: float, spawns_pudd
 	blob.add_child(mesh_inst)
 	add_child(blob)
 	blob.global_position = origin
-	_blobs.append({"node": blob, "vel": velocity, "floor_y": floor_y, "spawns_puddle": spawns_puddle})
+	_blobs.append({ "node": blob, "vel": velocity, "floor_y": floor_y, "spawns_puddle": spawns_puddle })
 
 
 func _tick_blobs(delta: float) -> void:

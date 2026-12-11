@@ -33,7 +33,6 @@ extends SceneTree
 
 const MISSION_SCENE := "res://scenes/mission.tscn"
 const HUD_PATH := "res://src/ui/hud.gd"
-
 ## Measured opening (mission_controller.DEN_WEST_WINDOW_ANCHOR is the centre).
 const WALL_PLANE_X := -6.06
 const OPENING_Z_MIN := 270.4
@@ -115,7 +114,9 @@ func _run() -> void:
 	await _wait(20)
 	var player: Node3D = mission.get("player") as Node3D
 	var hud: Node = mission.get("hud") as Node
-	if hud != null and hud.has_method("is_mission_letter_open") and bool(hud.call("is_mission_letter_open")):
+	if (hud != null
+			and hud.has_method("is_mission_letter_open")
+			and bool(hud.call("is_mission_letter_open"))):
 		hud.call("_close_mission_letter")
 		await _wait(5)
 	_check(str(gs.get("active_map_id")) == "thieves_den",
@@ -149,7 +150,10 @@ func _run() -> void:
 	_check(bool(mission.get("_ponder_active")), "ponder enter sets _ponder_active")
 	_check(ponder_cam != null and is_instance_valid(ponder_cam) and ponder_cam.current,
 		"ponder enter makes DenTelescopeCam current",
-		"cam=%s current=%s" % [str(ponder_cam), str(ponder_cam.current) if ponder_cam != null else "null"])
+		"cam=%s current=%s" % [
+			str(ponder_cam),
+			str(ponder_cam.current) if ponder_cam != null else "null",
+		])
 	# M4 #10: with the world-space DenWindowVista staged, ponder keeps the
 	# authored world visible (full cull mask, no camera-space diorama);
 	# the diorama is a fallback only. Same intent as the old check: a vista
@@ -176,7 +180,10 @@ func _run() -> void:
 	await _wait(2)
 	var player_cam: Camera3D = player.get("cam") as Camera3D
 	_check(not bool(mission.get("_ponder_active")), "ponder exit clears _ponder_active")
-	_check(ponder_cam != null and not ponder_cam.current, "ponder exit clears DenTelescopeCam.current")
+	_check(
+		ponder_cam != null and not ponder_cam.current,
+		"ponder exit clears DenTelescopeCam.current",
+	)
 	_check(player_cam != null and player_cam.current, "ponder exit restores the player camera")
 	_check(mission.get("_ponder_vista") == null, "ponder exit leaves no diorama node")
 	_check(player.global_position.distance_to(pos_before) < 0.005,
@@ -263,7 +270,10 @@ func _run() -> void:
 	if _check(blocker != null, "DenWestWindowBlocker exists",
 			"DenWestWindowBlocker missing (west opening unguarded)"):
 		_check(blocker.collision_layer == 1 and blocker.collision_mask == 0,
-			"blocker is layer 1 / mask 0", "layer=%d mask=%d" % [blocker.collision_layer, blocker.collision_mask])
+			"blocker is layer 1 / mask 0", "layer=%d mask=%d" % [
+				blocker.collision_layer,
+				blocker.collision_mask,
+			])
 		_check(blocker.is_in_group("blocking_volume"),
 			"blocker is tagged blocking_volume (solid, never a mantle/ledge/climb anchor)",
 			"blocker missing the blocking_volume group")
@@ -283,18 +293,31 @@ func _run() -> void:
 			var top_y: float = blocker.global_position.y + half.y
 			var bottom_y: float = blocker.global_position.y - half.y
 			_check(absf(inner_x - WALL_PLANE_X) < 0.02,
-				"blocker inner face sits on the wall plane x=%.2f (inner=%.3f)" % [WALL_PLANE_X, inner_x],
+				"blocker inner face sits on the wall plane x=%.2f (inner=%.3f)" % [
+					WALL_PLANE_X,
+					inner_x,
+				],
 				"inner face x=%.3f want %.2f" % [inner_x, WALL_PLANE_X])
 			_check(absf(top_y - OPENING_Y_MAX) < 0.02,
 				"blocker top covers the opening top y=%.2f (top=%.3f)" % [OPENING_Y_MAX, top_y],
 				"top y=%.3f want %.2f" % [top_y, OPENING_Y_MAX])
 			_check(box.size.x >= 0.12 - 0.001 and box.size.y >= 4.1 - 0.001
 					and absf(box.size.z - 2.0) < 0.02,
-				"blocker box covers the opening (%.2f x %.2f x %.2f)" % [box.size.x, box.size.y, box.size.z],
+				"blocker box covers the opening (%.2f x %.2f x %.2f)" % [
+					box.size.x,
+					box.size.y,
+					box.size.z,
+				],
 				"blocker box too small: %s" % str(box.size))
 			_check(bottom_y <= floor_y + 0.2,
-				"blocker extends down to the floor (bottom=%.3f floor=%.3f) so the 0.30 m wall probe hits it" % [bottom_y, floor_y],
-				"blocker bottom %.3f is above the mantle wall probe (floor=%.3f)" % [bottom_y, floor_y])
+				"blocker extends down to the floor (bottom=%.3f floor=%.3f) so the 0.30 m wall probe hits it" % [
+					bottom_y,
+					floor_y,
+				],
+				"blocker bottom %.3f is above the mantle wall probe (floor=%.3f)" % [
+					bottom_y,
+					floor_y,
+				])
 			_check(absf(blocker.global_position.z - OPENING_Z_CENTRE) < 0.02,
 				"blocker is centred on the opening z=%.1f" % OPENING_Z_CENTRE,
 				"blocker z=%.3f" % blocker.global_position.z)
@@ -349,9 +372,15 @@ func _run() -> void:
 		str(walk_start), str(final_pos), min_x, max_y, str(mantled), WALK_PHYSICS_FRAMES])
 	_check(final_pos.x > WALL_PLANE_X and min_x > WALL_PLANE_X,
 		"held forward walk stays inside the Den (min_x=%.4f > x=%.2f)" % [min_x, WALL_PLANE_X],
-		"player left the Den through the west opening: min_x=%.4f final=%s" % [min_x, str(final_pos)])
+		"player left the Den through the west opening: min_x=%.4f final=%s" % [
+			min_x,
+			str(final_pos),
+		])
 	_check(final_pos.y < OPENING_Y_MAX and max_y < OPENING_Y_MAX,
-		"held forward walk never climbs past the opening top y=%.2f (max_y=%.4f)" % [OPENING_Y_MAX, max_y],
+		"held forward walk never climbs past the opening top y=%.2f (max_y=%.4f)" % [
+			OPENING_Y_MAX,
+			max_y,
+		],
 		"player climbed out: max_y=%.4f final=%s" % [max_y, str(final_pos)])
 	_check(not mantled, "no auto-mantle onto the 0.745 m sill",
 		"auto-mantle fired at the west opening")
@@ -386,7 +415,10 @@ func _run() -> void:
 		"forward+run stays inside the Den (min_x=%.4f > x=%.2f)" % [strong_min_x, WALL_PLANE_X],
 		"forward+run left the Den: min_x=%.4f final=%s" % [strong_min_x, str(strong_final)])
 	_check(strong_final.y < OPENING_Y_MAX and strong_max_y < OPENING_Y_MAX,
-		"forward+run never clears the opening top y=%.2f (max_y=%.4f)" % [OPENING_Y_MAX, strong_max_y],
+		"forward+run never clears the opening top y=%.2f (max_y=%.4f)" % [
+			OPENING_Y_MAX,
+			strong_max_y,
+		],
 		"forward+run climbed out: max_y=%.4f final=%s" % [strong_max_y, str(strong_final)])
 
 	# --- A/B: the pre-7939a61 state (glass collision absent) -----------------
@@ -467,8 +499,16 @@ func _run() -> void:
 		print("DEN_WINDOW pre_fix blocker_on min_x=%.4f max_y=%.4f final=%s" % [
 			on_min_x, on_max_y, str(player.global_position)])
 		_check(on_min_x > WALL_PLANE_X and on_max_y < OPENING_Y_MAX,
-			"the same pre-fix walk is contained with the blocker on (min_x=%.4f > %.2f, max_y=%.4f < %.2f)" % [on_min_x, WALL_PLANE_X, on_max_y, OPENING_Y_MAX],
-			"blocker failed to contain the pre-fix walk: min_x=%.4f max_y=%.4f" % [on_min_x, on_max_y])
+			"the same pre-fix walk is contained with the blocker on (min_x=%.4f > %.2f, max_y=%.4f < %.2f)" % [
+				on_min_x,
+				WALL_PLANE_X,
+				on_max_y,
+				OPENING_Y_MAX,
+			],
+			"blocker failed to contain the pre-fix walk: min_x=%.4f max_y=%.4f" % [
+				on_min_x,
+				on_max_y,
+			])
 	for cs: CollisionShape3D in glass_shapes:
 		if is_instance_valid(cs):
 			cs.disabled = false

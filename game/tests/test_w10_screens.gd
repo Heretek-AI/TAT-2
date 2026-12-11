@@ -37,7 +37,6 @@ const PROGRESSION_SCRIPT: String = "res://src/ui/progression_ui.gd"
 const MAIN_MENU_SCRIPT: String = "res://src/ui/main_menu.gd"
 const SETTINGS_SCRIPT: String = "res://src/ui/settings_ui.gd"
 const TUTORIAL_SCRIPT: String = "res://src/ui/tutorial_ui.gd"
-
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 
@@ -64,6 +63,7 @@ func _check(ok: bool, what: String, detail: String = "") -> void:
 
 
 # --- helpers ---------------------------------------------------------------
+
 
 func _script_path(node: Node) -> String:
 	var s: Script = node.get_script() as Script
@@ -127,6 +127,7 @@ func _release_pause_action() -> void:
 
 # --- 1. continue_requested has no consumer ---------------------------------
 
+
 func _continue_standalone_checks() -> void:
 	var script: GDScript = load(POST_MATCH_SCRIPT) as GDScript
 	_check(script != null, "INV-1a.0 post_match_ui.gd loads")
@@ -156,14 +157,17 @@ func _continue_standalone_checks() -> void:
 
 # --- 2. main-menu focus restore --------------------------------------------
 
+
 func _focus_owner() -> Control:
 	return root.gui_get_focus_owner()
 
 
 func _focus_restore_checks() -> void:
 	# The startscreen backdrop is ~2.7k meshes; the focus contract is about
-	# Controls (same documented test hook test_focus_walk.gd uses).
-	OS.set_environment("TAT2_UI_NO_STAGE", "1")
+	# Controls (C3-13 harness static flag replaces the deleted env gate).
+	var _mm0: GDScript = load(MAIN_MENU_SCRIPT) as GDScript
+	if _mm0 != null:
+		_mm0.set("skip_stage_for_test", true)
 	var script: GDScript = load(MAIN_MENU_SCRIPT) as GDScript
 	_check(script != null, "INV-1b.0 main_menu.gd loads")
 	if script == null:
@@ -216,6 +220,7 @@ func _focus_restore_checks() -> void:
 
 # --- 4. timeout / collapse status (PostMatchUI half) ------------------------
 
+
 func _post_match_timeout_checks() -> void:
 	var script: GDScript = load(POST_MATCH_SCRIPT) as GDScript
 	if script == null:
@@ -224,7 +229,7 @@ func _post_match_timeout_checks() -> void:
 	ui.name = "W10TimeoutScreen"
 	root.add_child(ui)
 	await _wait(3)
-	ui.call("open_result", false, 0, {"timed_out": true, "timeout_reason": "TIME EXPIRED"}, 0)
+	ui.call("open_result", false, 0, { "timed_out": true, "timeout_reason": "TIME EXPIRED" }, 0)
 	await _wait(3)
 	var text: String = _post_match_status(ui)
 	_check(text.find("TIME EXPIRED") >= 0,
@@ -233,7 +238,13 @@ func _post_match_timeout_checks() -> void:
 	_check(text.find("CAUGHT") < 0,
 		"INV-1d.2 PostMatchUI timeout does not render CAUGHT",
 		"status='%s'" % text)
-	ui.call("open_result", false, 0, {"timed_out": true, "timeout_reason": "MAGIC DOOR COLLAPSED"}, 0)
+	ui.call(
+		"open_result",
+		false,
+		0,
+		{ "timed_out": true, "timeout_reason": "MAGIC DOOR COLLAPSED" },
+		0,
+	)
 	await _wait(3)
 	text = _post_match_status(ui)
 	_check(text.find("MAGIC DOOR COLLAPSED") >= 0,
@@ -252,13 +263,14 @@ func _post_match_timeout_checks() -> void:
 
 # --- HUD-backed checks (4 HUD half, 3 ESC/pause, 5 stacking, 1 HUD half) ----
 
+
 func _hud_status_text(hud: CanvasLayer) -> String:
 	var lbl: Label = hud.get("result_lbl") as Label
 	return lbl.text if lbl != null else ""
 
 
 func _hud_timeout_checks(hud: CanvasLayer) -> void:
-	hud.call("show_result", false, 0, {"timed_out": true, "timeout_reason": "TIME EXPIRED"})
+	hud.call("show_result", false, 0, { "timed_out": true, "timeout_reason": "TIME EXPIRED" })
 	await _wait(1)
 	var text: String = _hud_status_text(hud)
 	_check(text.find("TIME EXPIRED") >= 0,
@@ -267,7 +279,12 @@ func _hud_timeout_checks(hud: CanvasLayer) -> void:
 	_check(text.find("CAUGHT") < 0,
 		"INV-1d.6 HUD result timeout does not render CAUGHT",
 		"status='%s'" % text)
-	hud.call("show_result", false, 0, {"timed_out": true, "timeout_reason": "MAGIC DOOR COLLAPSED"})
+	hud.call(
+		"show_result",
+		false,
+		0,
+		{ "timed_out": true, "timeout_reason": "MAGIC DOOR COLLAPSED" },
+	)
 	await _wait(1)
 	text = _hud_status_text(hud)
 	_check(text.find("MAGIC DOOR COLLAPSED") >= 0,
@@ -413,6 +430,7 @@ func _hud_continue_checks(hud: CanvasLayer) -> void:
 
 # --- run -------------------------------------------------------------------
 
+
 func _run() -> void:
 	await _continue_standalone_checks()
 	await _focus_restore_checks()
@@ -426,6 +444,8 @@ func _run() -> void:
 		await _hud_continue_checks(hud)
 		hud.queue_free()
 		await _wait(2)
-	OS.set_environment("TAT2_UI_NO_STAGE", "")
+	var _mm1: GDScript = load(MAIN_MENU_SCRIPT) as GDScript
+	if _mm1 != null:
+		_mm1.set("skip_stage_for_test", false)
 	print("W10_SCREENS_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails > 0 else 0)

@@ -52,13 +52,34 @@ func setup(pos: Vector3, probe: Node, now_sec: float) -> int:
 	light_probe = probe
 	_start_sec = now_sec
 	_build()
-	# 07-60: seed bodies already overlapping at spawn (no body_entered edge
-	# fires for them); deferred until the area is inside the tree/physics.
-	call_deferred("_seed_overlaps")
+	# 07-60 / A4-05: seed bodies already overlapping at spawn (no
+	# body_entered edge fires for them). The seed must wait for the PHYSICS
+	# frame, not an idle deferred flush: the slither path spawns from a
+	# physics callback mid-flush, and an idle flush runs before the next
+	# physics step computes area<->body pairs, so stationary occupants were
+	# permanently missed. _seed_overlaps_after_physics awaits twice (the
+	# first await lands before pairing; the second after it).
+	_seed_overlaps_after_physics()
 	inhibited_count = 0
 	if light_probe != null and light_probe.has_method("short_circuit_lights"):
 		inhibited_count = int(light_probe.call("short_circuit_lights", pos, INHIBITOR_RADIUS, INHIBITOR_LIFESPAN, now_sec))
 	return inhibited_count
+
+
+## A4-05: physics-frame seed. Two physics_frame awaits: the first resumes
+## before the step that pairs this area (spawned mid-flush); the second
+## resumes after that step's pairing, so get_overlapping_bodies() is
+## complete. A puddle freed during the wait simply never seeds.
+func _seed_overlaps_after_physics() -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().physics_frame
+	if not is_instance_valid(self):
+		return
+	await get_tree().physics_frame
+	if not is_instance_valid(self):
+		return
+	_seed_overlaps()
 
 
 func _seed_overlaps() -> void:
@@ -198,7 +219,7 @@ func _apply_player_slippery(body: Node, rec: Dictionary) -> void:
 	if prev_jump_v != null:
 		rec["slip_prev_jump"] = float(prev_jump_v)
 		body.set("jump_velocity", 0.0)
-	var new_owner: Dictionary = {"count": 1}
+	var new_owner: Dictionary = { "count": 1 }
 	if rec.has("slip_prev_speed"):
 		new_owner["prev_speed"] = float(rec["slip_prev_speed"])
 		new_owner["applied_speed"] = float(rec["slip_applied_speed"])

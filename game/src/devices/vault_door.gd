@@ -23,9 +23,14 @@ signal opened(door_id: String)
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 ## Authored vault mechanical SFX (#368): `Play_Prop_Int_Door_Vault_Open`
 ## fires when unlocking begins, `..._Close` when the leaf seats fully open
-## at completion. PORT_DECISION: the port has no authored closing timeline
-## (the door is one-shot open), so the Close event marks the leaf seating
-## into its recess instead of a closing animation.
+## at completion. The slide duration is authored and bound: TatDump
+## BP_VaultDoor_Sliding TimelineLength = 8.0 s (EXECUTED W-2; _metric_seconds
+## reads it via get_timelines, FALLBACK_SLIDE_SECONDS is the same value).
+## STILL_UNVERIFIED: the Close-fire site -- the port has no authored
+## closing timeline (the door is one-shot open), so the authored
+## Window_Close event marks the leaf seating into its recess instead of a
+## closing animation. Named closer: TatDump BP_VaultDoor_Sliding timeline
+## finish leg / live-read.
 const VAULT_OPEN_EVENT := "Play_Prop_Int_Door_Vault_Open"
 const VAULT_CLOSE_EVENT := "Play_Prop_Int_Door_Vault_Close"
 const SPIN_SECONDS: float = 1.2
@@ -54,9 +59,10 @@ const DOUBLE_APERTURE_CENTER := Vector3(-2.75, 2.1, 0.0)
 const DOUBLE_BLOCKER_OFFSET := Vector3(-2.75, 3.3, 0.0)
 const DOUBLE_BLOCKER_SIZE := Vector3(5.6, 6.6, 1.35)
 
-## PORT_DECISION: the runtime door builds leaves + blocker only. Static wall
+## STILL_UNVERIFIED: the runtime door builds leaves + blocker only. Static wall
 ## frames (`SM_VaultLargeA_Wall`, `SM_VaultDoor_B`) stay visible/collidable in
-## the batch, so a runtime frame would z-fight them.
+## the batch, so a runtime frame would z-fight them. Named closer:
+## frame-diff doorway (KF096).
 
 var device_id: String = ""
 var family: String = "vault_door"
@@ -96,6 +102,7 @@ static func _autoload(name: String) -> Node:
 	if loop is SceneTree:
 		return (loop as SceneTree).root.get_node_or_null(name)
 	return null
+
 
 func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: int = -1) -> void:
 	device_id = str(rec.get("id", ""))
@@ -454,7 +461,7 @@ func tick(delta: float) -> void:
 		is_open = true
 		locked = false
 		_update_blocker()
-		# #368: Close event as the leaf seats fully open (PORT_DECISION: no
+		# #368: Close event as the leaf seats fully open (STILL_UNVERIFIED: no
 		# authored closing timeline exists in the port; see consts above).
 		_play_vault_cue(VAULT_CLOSE_EVENT)
 		opened.emit(device_id)

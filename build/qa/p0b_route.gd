@@ -18,9 +18,8 @@ extends SceneTree
 ## `route_claim` is always "none". The official S01..S27 start/end times are
 ## provenance anchors from the reference clip (`KEYFRAME_INDEX.md` §2, mirrored
 ## by `build/qa/p0b_audio_stats.py` REFERENCE_BEATS). They are NOT wall-clock
-## targets: this run does not align to them. Staged frames call the audio tap's
-## generic mark() only; the tap's S01..S27 beat-marker entry point is never
-## called, so a fixed/staged frame cannot claim a played-beat alignment.
+## targets: this run does not align to them. The audio capture tap was removed
+## (proof_census STRIP); staged frames claim no audio measurement.
 ##
 ## Modes
 ## -----
@@ -48,7 +47,6 @@ const EYE_OFFSET: float = 1.67
 const SETTLE_FRAMES: int = 60
 const CAPTURE_FRAMES: int = 5
 const OFFICIAL_CLIP_SEED: int = 1025051536
-const AUDIO_SRC: String = "res://src/core/audio_capture.gd"
 const ROUTE_BEAT_COUNT: int = 27
 
 const BEAT_IDS: Array[String] = [
@@ -294,7 +292,7 @@ const BEATS := {
 		"label": "Pause menu",
 		"start": 221.90, "end": 225.64, "class": "ui", "ref": "KF30",
 		"plan": "staged",
-		"hook": "hud.toggle_pause() over the loaded Guildhall mission; the audio tap is switched to PROCESS_MODE_ALWAYS before the pause so marks keep draining",
+		"hook": "hud.toggle_pause() over the loaded Guildhall mission",
 		"reason": "",
 		"frames": [{"name": "pause", "ui": true}],
 	},
@@ -402,23 +400,6 @@ func _scrub_path(value: String) -> String:
 	var rel: String = _repo_rel(value)
 	return rel if rel != "" else "<outside-repo>"
 
-
-## Recursively scrub an audio sub-document (#47/A-1): the capture tap records
-## absolute /home/... media paths, which must not land in a tracked manifest.
-func _scrub_audio(value: Variant) -> Variant:
-	if value is Dictionary:
-		var out: Dictionary = {}
-		for key: Variant in (value as Dictionary).keys():
-			out[key] = _scrub_audio((value as Dictionary)[key])
-		return out
-	if value is Array:
-		var arr: Array = []
-		for item: Variant in value as Array:
-			arr.append(_scrub_audio(item))
-		return arr
-	if value is String:
-		return _scrub_path(value as String)
-	return value
 
 
 func _run_cmd(cmd: String, args: Array) -> Dictionary:
@@ -669,13 +650,13 @@ func _base_manifest(dry_run: bool, self_test: bool) -> Dictionary:
 			"This is a STAGED/MIXED capture, not a played route. route_claim=none.",
 			"13 of the 27 official beats are PLANNED to be staged through live UI/API hooks; 14 are deferred with an explicit reason. No beat is claimed as reached in a played run.",
 			"Official S01..S27 times and keyframes are provenance anchors from KEYFRAME_INDEX.md §2 (mirrored in p0b_audio_stats.py); the run does not align to them.",
-			"Staged frames use the audio tap's generic mark() only; the S01..S27 beat-marker entry point is never called, so a staged frame cannot claim a played-beat alignment.",
+			"Staged frames claim no audio measurement; the audio capture tap was removed (proof_census STRIP).",
 			"The Den stage is contract 1 (no free play). The Guildhall stage is a STAGED SUBSTITUTE: free play Mission.Guildhall.LootTheRoom on contract 2, used only to show the KF13 briefing letter over the live safe room. It is not the official mission selection (canonical contract-2 row: Mission.Guildhall.VaultHeist; historical 2026-11-24 baseline: LootTheRoom, free_play=false). The 120-row scorer must not treat it as official.",
 			"S05 enters the telescope view and never exits: the [F] EXIT path is L4-13 (player stranded on the Den roof).",
 			"S03 uses a synthetic camera (camera_source=synthetic); S12/S24 and the Lounge extra use the player camera (camera_source=player) at the authored eye/target.",
 			"S24 is the foyer only: upper_foyer + yaw180 + foyer_beam (KF27 cue aimed at the authored C_107 card). The p0b beam_close pose is the Lounge C_57 card and is recorded in extras[0], never as S24.",
 			"TAT2_PARITY_ONLY=1 is exported by the wrapper for every mode, so expansion content is excluded from the staged run.",
-			"Under a headless/Dummy audio driver the tap records enabled=false with a reason; that is not an audio measurement.",
+			"Audio is not captured: the manifest audio block records enabled=false with a reason; that is not an audio measurement.",
 			"A later lane maps these 27 rows onto docs/reference/clip_1795033698901/COMPARISON_PORT_20261124.md; this runner does not score the 120 rows.",
 		],
 	}
@@ -1186,11 +1167,9 @@ func _sampled_stats(img: Image) -> Dictionary:
 ## One staged frame: settle, capture 5, save the median-mean frame. A UI frame
 ## passes cam=null (no world pose); a world frame passes the camera that framed
 ## it so the manifest records the pose the pixels came from.
-func _shoot_frame(id: String, fname: String, tap: Node, cam: Camera3D, camera_source: String = "ui") -> Dictionary:
+func _shoot_frame(id: String, fname: String, cam: Camera3D, camera_source: String = "ui") -> Dictionary:
 	var t_s: float = float(Time.get_ticks_msec() - _capture_start_msec) / 1000.0
 	var frame_no: int = _frame_seq
-	if tap != null:
-		tap.call("mark", id + "_" + fname, "")
 	if cam != null and is_instance_valid(cam):
 		# Re-assert the camera that framed this pose so the saved pixels and the
 		# recorded eye/target cannot disagree if another camera went current.
@@ -1499,7 +1478,7 @@ func _clear_beat(rows: Array, id: String, reason: String) -> void:
 # Stage S01 / S02: front end
 # ---------------------------------------------------------------------------
 
-func _stage_s01(rows: Array, tap: Node) -> void:
+func _stage_s01(rows: Array) -> void:
 	var row: Dictionary = _row_by_id(rows, "S01")
 	var mm_script: GDScript = load("res://src/ui/main_menu.gd") as GDScript
 	if mm_script == null:
@@ -1513,14 +1492,14 @@ func _stage_s01(rows: Array, tap: Node) -> void:
 		_defer_row(rows, "S01", "main_menu Control is not visible after 20 frames")
 		mm.queue_free()
 		return
-	row = _add_frame(row, await _shoot_frame("S01", "startscreen", tap, null))
+	row = _add_frame(row, await _shoot_frame("S01", "startscreen", null))
 	await _wait(4)
 	mm.queue_free()
 	await _wait(4)
 	_finish_row(row, "main_menu.gd instantiated (real startscreen over its 3D backdrop); no menu input driven")
 
 
-func _stage_s02(rows: Array, tap: Node) -> void:
+func _stage_s02(rows: Array) -> void:
 	var row: Dictionary = _row_by_id(rows, "S02")
 	var ls_script: GDScript = load("res://src/ui/loading_screen.gd") as GDScript
 	if ls_script == null:
@@ -1541,7 +1520,7 @@ func _stage_s02(rows: Array, tap: Node) -> void:
 		_defer_row(rows, "S02", "loading_screen did not become visible after start_loading")
 		ls.queue_free()
 		return
-	row = _add_frame(row, await _shoot_frame("S02", "loading_1", tap, null))
+	row = _add_frame(row, await _shoot_frame("S02", "loading_1", null))
 	await _wait(4)
 	ls.queue_free()
 	await _wait(4)
@@ -1552,7 +1531,7 @@ func _stage_s02(rows: Array, tap: Node) -> void:
 # Stage S03/S04/S06/S08/S05: the Den, S05 last (no telescope exit)
 # ---------------------------------------------------------------------------
 
-func _stage_den(rows: Array, tap: Node) -> void:
+func _stage_den(rows: Array) -> void:
 	var mission: Node3D = await _mission("thieves_den", 1)
 	if mission == null:
 		for id: String in ["S03", "S04", "S06", "S08", "S05"]:
@@ -1569,7 +1548,7 @@ func _stage_den(rows: Array, tap: Node) -> void:
 	var f03: Dictionary = _frame_by_name("S03", "den_entry")
 	_aim(cam, f03.get("eye", Vector3.ZERO) as Vector3, f03.get("target", Vector3.FORWARD) as Vector3)
 	await _wait(20)
-	r03 = _add_frame(r03, await _shoot_frame("S03", "den_entry", tap, cam, "synthetic"))
+	r03 = _add_frame(r03, await _shoot_frame("S03", "den_entry", cam, "synthetic"))
 	_finish_row(r03, "mission.tscn order=1 map=thieves_den; synthetic Den-wide camera (camera_source=synthetic) at the capture_e2e_parity Den pose; HUD live")
 
 	# S04 Wardrobe.
@@ -1581,7 +1560,7 @@ func _stage_den(rows: Array, tap: Node) -> void:
 		if ward == null:
 			_defer_row(rows, "S04", "open_wardrobe_ui() did not add a wardrobe_ui.gd CanvasLayer")
 		else:
-			r04 = _add_frame(r04, await _shoot_frame("S04", "wardrobe", tap, null))
+			r04 = _add_frame(r04, await _shoot_frame("S04", "wardrobe", null))
 			_finish_row(r04, "mission_controller.open_wardrobe_ui() -> wardrobe_ui.open_customizer(); 3D Spider turntable + loadout panels")
 		_free_ui(mission, "wardrobe_ui.gd")
 		await _wait(6)
@@ -1604,11 +1583,11 @@ func _stage_den(rows: Array, tap: Node) -> void:
 			if ledger.has_method("_show_tab"):
 				ledger.call("_show_tab", 0)
 			await _wait(10)
-			r06 = _add_frame(r06, await _shoot_frame("S06", "journal", tap, null))
+			r06 = _add_frame(r06, await _shoot_frame("S06", "journal", null))
 			if ledger.has_method("_show_tab"):
 				ledger.call("_show_tab", 1)
 				await _wait(12)
-				r06 = _add_frame(r06, await _shoot_frame("S06", "black_market", tap, null))
+				r06 = _add_frame(r06, await _shoot_frame("S06", "black_market", null))
 			else:
 				_note_frame_error(r06, "black_market: ledger_ui._show_tab missing on the Control")
 			_finish_row(r06, "mission_controller.open_ledger_ui() -> LedgerUI Control _show_tab(0) journal + _show_tab(1) black market")
@@ -1639,11 +1618,11 @@ func _stage_den(rows: Array, tap: Node) -> void:
 		if table == null:
 			_defer_row(rows, "S08", "open_contract_table_ui() did not add a contract_table_ui.gd CanvasLayer")
 		else:
-			r08 = _add_frame(r08, await _shoot_frame("S08", "map_table", tap, null))
+			r08 = _add_frame(r08, await _shoot_frame("S08", "map_table", null))
 			if table.has_method("open_confirm"):
 				table.call("open_confirm")
 				await _wait(12)
-				r08 = _add_frame(r08, await _shoot_frame("S08", "confirm", tap, null))
+				r08 = _add_frame(r08, await _shoot_frame("S08", "confirm", null))
 			else:
 				_note_frame_error(r08, "confirm: contract_table_ui.open_confirm missing")
 			_finish_row(r08, "set_den_selected_map('guildhall') + open_contract_table_ui() + open_confirm(); difficulty=Novice mode=Solo kept")
@@ -1659,7 +1638,7 @@ func _stage_den(rows: Array, tap: Node) -> void:
 		await _wait(24)
 		var ponder: Camera3D = mission.get("_ponder_cam") as Camera3D
 		if ponder != null and is_instance_valid(ponder) and ponder.current:
-			r05 = _add_frame(r05, await _shoot_frame("S05", "telescope_sky", tap, ponder, "mission"))
+			r05 = _add_frame(r05, await _shoot_frame("S05", "telescope_sky", ponder, "mission"))
 			_finish_row(r05, "toggle_telescope_ponder(): mission _ponder_cam current, fov=%.1f; no exit call (L4-13)" % ponder.fov)
 		else:
 			_defer_row(rows, "S05", "toggle_telescope_ponder did not make _ponder_cam current")
@@ -1675,7 +1654,7 @@ func _stage_den(rows: Array, tap: Node) -> void:
 # Stage S09/S10: prep + second loading screen
 # ---------------------------------------------------------------------------
 
-func _stage_s09(rows: Array, tap: Node) -> void:
+func _stage_s09(rows: Array) -> void:
 	var row: Dictionary = _row_by_id(rows, "S09")
 	var mp_script: GDScript = load("res://src/ui/mission_prep_ui.gd") as GDScript
 	if mp_script == null:
@@ -1695,14 +1674,14 @@ func _stage_s09(rows: Array, tap: Node) -> void:
 		_defer_row(rows, "S09", "mission_prep_ui did not become visible after open_prep")
 		mp.queue_free()
 		return
-	row = _add_frame(row, await _shoot_frame("S09", "mission_prep", tap, null))
+	row = _add_frame(row, await _shoot_frame("S09", "mission_prep", null))
 	await _wait(4)
 	mp.queue_free()
 	await _wait(4)
 	_finish_row(row, "mission_prep_ui.open_prep('guildhall', 1, 'Solo', 2, true): MissionLobby stage, Novice/Solo, Contract Inactive")
 
 
-func _stage_s10(rows: Array, tap: Node) -> void:
+func _stage_s10(rows: Array) -> void:
 	var row: Dictionary = _row_by_id(rows, "S10")
 	var ls_script: GDScript = load("res://src/ui/loading_screen.gd") as GDScript
 	if ls_script == null:
@@ -1723,7 +1702,7 @@ func _stage_s10(rows: Array, tap: Node) -> void:
 		_defer_row(rows, "S10", "loading_screen did not become visible after start_loading")
 		ls.queue_free()
 		return
-	row = _add_frame(row, await _shoot_frame("S10", "loading_2", tap, null))
+	row = _add_frame(row, await _shoot_frame("S10", "loading_2", null))
 	await _wait(4)
 	ls.queue_free()
 	await _wait(4)
@@ -1734,7 +1713,7 @@ func _stage_s10(rows: Array, tap: Node) -> void:
 # Stage S11/S12/S24/S27: Guildhall
 # ---------------------------------------------------------------------------
 
-func _stage_guildhall(rows: Array, tap: Node) -> void:
+func _stage_guildhall(rows: Array) -> void:
 	var mission: Node3D = await _mission("guildhall", 2, true, "Mission.Guildhall.LootTheRoom")
 	if mission == null:
 		for id: String in ["S11", "S12", "S24", "S27"]:
@@ -1752,7 +1731,7 @@ func _stage_guildhall(rows: Array, tap: Node) -> void:
 		await process_frame
 	if letter_seen:
 		await _wait(20)
-		r11 = _add_frame(r11, await _shoot_frame("S11", "briefing_letter", tap, null))
+		r11 = _add_frame(r11, await _shoot_frame("S11", "briefing_letter", null))
 		_finish_row(r11, "GameState.request_mission_letter -> hud.show_mission_letter; KF13 parchment over the live safe-room view")
 		if hud.has_method("_close_mission_letter"):
 			hud.call("_close_mission_letter")
@@ -1790,7 +1769,7 @@ func _stage_guildhall(rows: Array, tap: Node) -> void:
 				_clear_beat(rows, "S12", "player camera rig missing (player/head/cam); S12 needs camera_source=player")
 			else:
 				await _wait(20)
-				r12 = _add_frame(r12, await _shoot_frame("S12", "safe_room", tap, cam12, "player"))
+				r12 = _add_frame(r12, await _shoot_frame("S12", "safe_room", cam12, "player"))
 				_finish_row(r12, "SafeRoomDressing present=true; SafeRoomLanternStation.set_lit(true) -> lit=true; player camera at the authored TATSafeRoomPlayerStart_0 eye (camera_source=player)")
 	print("P0B_ROUTE_S12 dressing=%s lantern=%s lantern_lit=%s" % [
 		str(dressing != null), str(lantern != null), str(lantern_lit),
@@ -1807,7 +1786,7 @@ func _stage_guildhall(rows: Array, tap: Node) -> void:
 			_clear_beat(rows, "S24", "player camera rig missing (player/head/cam); S24 needs camera_source=player")
 			break
 		await _wait(14)
-		r24 = _add_frame(r24, await _shoot_frame("S24", pose, tap, cam24, "player"))
+		r24 = _add_frame(r24, await _shoot_frame("S24", pose, cam24, "player"))
 	if str(r24.get("status", "")) != "deferred":
 		var fb: Dictionary = _frame_by_name("S24", "foyer_beam")
 		var beam_visible: bool = _beam_card_visible_near(FOYER_BEAM_CARD_POS)
@@ -1827,7 +1806,7 @@ func _stage_guildhall(rows: Array, tap: Node) -> void:
 				r24 = _add_frame(r24, {"name": "foyer_beam", "ok": false, "error": "player camera rig missing for the foyer_beam frame"})
 			else:
 				await _wait(14)
-				var fbf: Dictionary = await _shoot_frame("S24", "foyer_beam", tap, camf, "player")
+				var fbf: Dictionary = await _shoot_frame("S24", "foyer_beam", camf, "player")
 				fbf["beam_visible"] = true
 				r24 = _add_frame(r24, fbf)
 		_finish_row(r24, "S24 foyer poses upper_foyer/yaw180/foyer_beam via player camera (camera_source=player); the C_107 foyer beam card must be visible for the beam frame")
@@ -1847,7 +1826,7 @@ func _stage_guildhall(rows: Array, tap: Node) -> void:
 		})
 	else:
 		await _wait(14)
-		var lx: Dictionary = await _shoot_frame("extra_" + LOUNGE_BEAM_ID, "pose", tap, caml, "player")
+		var lx: Dictionary = await _shoot_frame("extra_" + LOUNGE_BEAM_ID, "pose", caml, "player")
 		_extra_poses.append({
 			"id": LOUNGE_BEAM_ID, "subject": "Lounge C_57 beam", "beat": "",
 			"ref_keyframe": null,
@@ -1864,7 +1843,7 @@ func _stage_guildhall(rows: Array, tap: Node) -> void:
 		LOUNGE_BEAM_ID, str((_extra_poses[_extra_poses.size() - 1] as Dictionary).get("status", "")),
 	])
 
-	# S27 Pause last: the tap must keep draining while the tree is paused.
+	# S27 Pause last.
 	# Put the player back on the upper_foyer backdrop first (the Lounge extra
 	# would otherwise be the paused view); this is staging, not an S24 claim.
 	var r27: Dictionary = _row_by_id(rows, "S27")
@@ -1874,15 +1853,13 @@ func _stage_guildhall(rows: Array, tap: Node) -> void:
 		if cam27 == null:
 			_defer_row(rows, "S27", "player camera rig missing for the upper_foyer backdrop")
 		else:
-			if tap != null:
-				tap.set("process_mode", Node.PROCESS_MODE_ALWAYS)
 			hud.call("toggle_pause")
 			await _wait(16)
 			if not paused:
 				_defer_row(rows, "S27", "hud.toggle_pause() did not pause the SceneTree")
 			else:
-				r27 = _add_frame(r27, await _shoot_frame("S27", "pause", tap, null, "player"))
-				_finish_row(r27, "hud.toggle_pause() over the loaded Guildhall mission; upper_foyer backdrop (player camera); audio tap PROCESS_MODE_ALWAYS; tree_paused=true")
+				r27 = _add_frame(r27, await _shoot_frame("S27", "pause", null, "player"))
+				_finish_row(r27, "hud.toggle_pause() over the loaded Guildhall mission; upper_foyer backdrop (player camera); tree_paused=true")
 				hud.call("toggle_pause")
 				await _wait(8)
 	else:
@@ -1902,23 +1879,14 @@ func _capture() -> void:
 	_capture_start_msec = Time.get_ticks_msec()
 	_frame_seq = 0
 	_extra_poses = []
-	# The tap is created before the first screen so its Master effect is the
-	# last element on the chain from the first staged frame.
-	var tap_script: GDScript = load(AUDIO_SRC) as GDScript
-	var tap: Node = null
-	if tap_script != null:
-		tap = tap_script.new() as Node
-		root.add_child(tap)
-		tap.call("start", 10.0)
-		tap.call("mark", "route_start", "")
 	var m: Dictionary = _base_manifest(false, false)
 	var rows: Array = _make_rows()
-	await _stage_s01(rows, tap)
-	await _stage_s02(rows, tap)
-	await _stage_den(rows, tap)
-	await _stage_s09(rows, tap)
-	await _stage_s10(rows, tap)
-	await _stage_guildhall(rows, tap)
+	await _stage_s01(rows)
+	await _stage_s02(rows)
+	await _stage_den(rows)
+	await _stage_s09(rows)
+	await _stage_s10(rows)
+	await _stage_guildhall(rows)
 	m["beats"] = rows
 	m["extras"] = _extra_poses
 	var counts: Dictionary = _counts(rows)
@@ -1932,17 +1900,10 @@ func _capture() -> void:
 		(m["settings"] as Dictionary)["active_contract_order"] = int(gs.get("active_contract_order"))
 		(m["settings"] as Dictionary)["free_play"] = bool(gs.get("free_play"))
 		(m["settings"] as Dictionary)["active_mission_id"] = str(gs.get("active_mission_id"))
-	if tap != null:
-		var audio_res: Dictionary = tap.call("stop_to", _out_dir, "audio") as Dictionary
-		audio_res["mark_kind"] = "mark"
-		audio_res["route_claim"] = ROUTE_CLAIM
-		audio_res["note"] = "Staged frames use mark() only; the S01..S27 beat-marker entry point is never called."
-		m["audio"] = _scrub_audio(audio_res)
-	else:
-		m["audio"] = {
-			"schema": "tat2.audio_capture/1", "enabled": false,
-			"reason": "audio_script_missing", "marks": [], "route_claim": ROUTE_CLAIM,
-		}
+	m["audio"] = {
+		"enabled": false,
+		"reason": "capture_tap_removed", "marks": [], "route_claim": ROUTE_CLAIM,
+	}
 	var captured: int = int(counts.get("captured", 0))
 	var deferred: int = int(counts.get("deferred", 0))
 	var partial: int = int(counts.get("partial", 0))
@@ -1961,8 +1922,6 @@ func _capture() -> void:
 			printerr("P0B_ROUTE_MANIFEST_INVALID ", str(e))
 	m["manifest_errors"] = errs
 	var ok: bool = _write_json(_manifest_path, m)
-	if tap != null:
-		tap.queue_free()
 	var exit_ok: bool = ok and errs.is_empty() and failed == 0 and partial == 0 and frame_errors == 0 and str(m.get("status", "")) == "captured"
 	print("P0B_ROUTE_CAPTURE_DONE status=%s beats=%d captured=%d deferred=%d partial=%d staged_failed=%d frame_errors=%d frames=%d errors=%d exit_ok=%s manifest=%s out=%s" % [
 		str(m.get("status", "")), rows.size(), captured, deferred, partial, failed,
@@ -1981,7 +1940,6 @@ func _dry_run() -> void:
 	m["counts"] = _counts(rows)
 	m["status"] = "planned"
 	m["audio"] = {
-		"schema": "tat2.audio_capture/1",
 		"enabled": false,
 		"reason": "dry_run",
 		"driver": AudioServer.get_driver_name(),
@@ -1992,7 +1950,7 @@ func _dry_run() -> void:
 		"marks": [],
 		"mark_kind": "mark",
 		"route_claim": ROUTE_CLAIM,
-		"note": "dry run: the tap was not started; a real capture records the WAV/PCM + per-mark dBFS windows or enabled=false with a reason.",
+		"note": "dry run: audio is not captured (capture tap removed); enabled=false with a reason is not an audio measurement.",
 	}
 	m["finished_at_utc"] = _now_iso()
 	var errs: Array = _validate_manifest(m)
@@ -2150,7 +2108,7 @@ func _self_test() -> void:
 	var rows: Array = _make_rows()
 	m["beats"] = rows
 	m["counts"] = _counts(rows)
-	m["audio"] = {"schema": "tat2.audio_capture/1", "enabled": false, "reason": "self_test", "marks": []}
+	m["audio"] = {"enabled": false, "reason": "self_test", "marks": []}
 	var errs: Array = _validate_manifest(m)
 	_check(errs.is_empty(), "dry-run manifest validates (%d errors)" % errs.size())
 	for e: Variant in errs:
@@ -2234,25 +2192,12 @@ func _self_test() -> void:
 	(bad12["counts"] as Dictionary)["planned"] = 12
 	_check(not _validate_manifest(bad12).is_empty(), "captured with frame_errors is rejected")
 
-	# 10. Audio tap: disabled under headless with a reason, never a crash.
-	var tap_script: GDScript = load(AUDIO_SRC) as GDScript
-	_check(tap_script != null, "audio_capture.gd loads")
-	if tap_script != null:
-		var tap: Node = tap_script.new() as Node
-		root.add_child(tap)
-		tap.call("start", 1.0)
-		await _wait(3)
-		tap.call("mark", "selftest", "")
-		var res: Dictionary = tap.call("stop_to", _repo_root.path_join("build/qa/p0b_route/selftest"), "selftest_audio") as Dictionary
-		var is_dummy: bool = AudioServer.get_driver_name().to_lower() == "dummy"
-		_check(typeof(res.get("enabled")) == TYPE_BOOL, "audio result has enabled")
-		_check(not str(res.get("reason", "")).is_empty() or bool(res.get("enabled")), "audio result explains a disabled tap")
-		if is_dummy:
-			_check(not bool(res.get("enabled", true)), "dummy driver -> disabled tap")
-			_check(str(res.get("reason", "")) == "dummy_audio_driver", "dummy reason is dummy_audio_driver")
-		_check(FileAccess.file_exists(str(res.get("sidecar", ""))), "audio sidecar written")
-		tap.queue_free()
-		await _wait(1)
+	# 10. Audio is not captured (tap removed, proof_census STRIP): the manifest
+	# audio block must validate as disabled-with-a-reason in every mode.
+	var audio_block: Dictionary = m.get("audio", {}) as Dictionary
+	_check(typeof(audio_block.get("enabled")) == TYPE_BOOL and not bool(audio_block.get("enabled", true)),
+		"audio block records enabled=false (tap removed)")
+	_check(not str(audio_block.get("reason", "")).is_empty(), "audio block explains the disabled tap")
 
 	print("P0B_ROUTE_SELFTEST_SUMMARY checks=%d fails=%d" % [_checks, _fails])
 	print("P0B_ROUTE_SELFTEST %s checks=%d fails=%d" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])

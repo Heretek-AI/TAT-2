@@ -2,14 +2,18 @@ extends CharacterBody3D
 ## Constabulary Guard AI: Neutral -> Suspicious -> Alerted -> Combat.
 ## Implements sight cone + light visibility scaling + smoke LOS blocking + NoiseBus hearing.
 ##
-## PORT_DECISION (Sprint Wave-3 W2, audit 06 P1 cutover decision): the
-## shipped guard brain is this hand FSM, permanently. The authored
-## 21-tree StateTree (459 states) runs shadow-only beside it
-## (statetree/shadow_runner.gd, default off; writer spike is patrol-only
-## and diverges: dwell/facing/EQS/knowledge/focus absent). No parity
-## claim is made for the FSM beyond the authored numbers it consumes
-## (sight rows, reaction caps, speeds). Issue #442 tracks the event-bus
-## gap (16 of 17 trees cannot emit) that blocks any honest cutover.
+## StateTree stance (#442; Cycle-4 rewrite, KEEP 0): hand FSM ships and the
+## authored 21-tree StateTree runs shadow-only beside it
+## (statetree/shadow_runner.gd, default off; the experimental writer spike
+## is deleted -- zero writer activation). STILL_UNVERIFIED permanent leg:
+## the shipped StateTree tick body has no static body to decompile (85-slot
+## / 35-distinct exhaustion, 0 tick bodies -- `_fresh_final_evidence6.md`
+## Task 2 / evidence9; INDEX:98 "tick is runtime `UBrainComponent`
+## dispatch"); tick semantics are verified live only
+## (`_fresh_runtime_tracing3.md` F08-18/25). No parity claim is made for
+## the FSM beyond the authored numbers it consumes (sight rows, reaction
+## caps, speeds). Issue #442 tracks the event-bus gap (16 of 17 trees
+## cannot emit) that blocks any honest cutover.
 
 enum Alertness {
 	NEUTRAL,
@@ -40,6 +44,8 @@ const ReactionRoles = preload("res://src/ai/reaction_roles.gd")
 const RangedAttack = preload("res://src/ai/ranged_attack.gd")
 const HearingOcclusion = preload("res://src/ai/hearing_occlusion.gd")
 const NavSteering = preload("res://src/ai/nav_steering.gd")
+## B3-24: profile-transparent sight rays (Visibility-Ignore profiles pass).
+const SurfaceResolver = preload("res://src/stealth/surface_resolver.gd")
 ## W9-P4 S1: the authored StateTree shadow interpreter (`TAT2_STATETREE=off|shadow`).
 ## `off` is one null check per frame; nothing is loaded until a guard exists.
 const StateTreeShadow = preload("res://src/ai/statetree/shadow_runner.gd")
@@ -85,7 +91,7 @@ const AnimNotifyScript = preload("res://src/player/anim_notify.gd")
 const CarriedItemScript = preload("res://src/ai/guard_carried_item.gd")
 const UIStringsScript = preload("res://src/ui/ui_strings.gd")
 const SIGHT_RANGE: float = 20.0 # AIC_GuardBase Fresh SightRadius 2000cm
-const LOSE_SIGHT_RANGE: float = 30.0 # Bouncer/Hauntstable Fresh LoseSightRadius 3000cm (GuardBase Fresh=2500, see report)
+const LOSE_SIGHT_RANGE: float = 25.0 # AIC_GuardBase Fresh/Mindful/Vigilant LoseSightRadius 2500cm (extracted/json/AI/Controllers/AIC_GuardBase.json:1449/1462/1475); Bouncer 3000cm (AIC_Bouncer.json:365) is its escalation row, not this default
 const HEARING_RANGE: float = 25.0 # AIC_GuardBase TATAISenseConfig_Hearing.HearingRange 2500cm
 const FOV_DEG: float = 80.0 # PeripheralVisionAngleDegrees 40 (UE half-angle) x 2
 ## W7H indoor weather scope: a listener's authored sound-carry side is decided by
@@ -101,6 +107,13 @@ const WEATHER_SCOPE_MOVE_M: float = 2.0
 ## AI.Status.Escalation.Drowsy.Asleep x0.1 perception modifier.
 const ESCALATION_PROFILE_GUARD: String = "guardbase"
 const ESCALATION_PROFILE_BOUNCER: String = "bouncer"
+## C7-2 sight-ray mask: layer 1 world + layers 2/4 bodies + layer 32
+## QueryOnly geometry. UE QueryOnly (HidingSpot hedges/bushes,
+## level_loader.gd:561 QUERY_ONLY_LAYER=32, assigned :6155) answers
+## traces but never blocks a pawn -- the player capsule excludes layer
+## 32, while every sight/light ray must include it or guards see
+## through authored hedges. Civilian layer 8 stays excluded (RE-I-09).
+const SIGHT_MASK: int = 1 | 2 | 4 | 32
 const ESCALATION_STATE_ROWS: Dictionary = {
 	Alertness.NEUTRAL: "Fresh",
 	Alertness.SUSPICIOUS: "Mindful",
@@ -126,17 +139,12 @@ const COMBAT_ROLE_RANGED: String = ReactionRoles.ROLE_RANGED
 ## guards do not scan eight bodies every physics frame.
 const BODY_SCAN_INTERVAL_S: float = 0.5
 const GUARD_BODY_GROUP: String = "guard_bodies"
-## C2-06-1/2 (#49): port emitter tags with authored DT rows that
-## HearingData.PORT_TAG_TO_STIM does not carry yet. The guard resolves the
-## empty-stim record against these before the legacy gate, so authored
-## break/gramophone reach the same heard-by/bitmask/range path as every
-## other authored stim instead of failing closed at the legacy gate.
-## dash/dodge have no authored row (0 DT rows, C2-06-19) and stay
-## fail-closed: PORT_DECISION (invented port tags, never authored audibility).
-const AUTHORED_EMITTER_TAGS: Dictionary = {
-	"break": "AI.Stim.Hearing.BreakObject.Default",
-	"gramophone": "AI.Stim.Hearing.Device.Phonograph",
-}
+## C3-2 (cycle3_fairy_civilian.md): break/gramophone authored tags live in
+## the central HearingData.PORT_TAG_TO_STIM (single owner); the guard-local
+## AUTHORED_EMITTER_TAGS duplicate is DELETED and the empty-stim re-resolve
+## below routes through HearingData.resolve_port_tag. dash/dodge have no
+## authored row (0 DT rows, C2-06-19) and stay fail-closed: PORT_DECISION
+## (invented port tags, never authored audibility).
 
 
 ## C2-06-3: the per-body synthetic stimulus id shared by every witness of a
@@ -395,12 +403,9 @@ var bodies_seen: int = 0
 var _roster_cache_key: String = ""
 ## W8 navigation: NavigationAgent3D consumer with documented degradation.
 var _nav: NavSteering = NavSteering.new()
-## W9-P4 S1 shadow runner (null unless TAT2_STATETREE=shadow, or =patrol with
-## the experimental TAT2_STATETREE_WRITER flag).
+## W9-P4 S1 shadow runner (null unless TAT2_STATETREE=shadow; patrol is
+## refused inert -- Cycle-4 deleted the writer spike, #442 shadow-only).
 var _st_shadow: RefCounted = null
-## Phase 3B.1 experimental writer (null unless the writer flag is on); when set it
-## replaces `_move_ai` for the NEUTRAL patrol branch. Not a cutover.
-var _st_writer: RefCounted = null
 var _nav_bound: bool = false
 ## Hearing diagnostics: stimuli refused by occlusion / by the role cap.
 var heard_blocked_by_wall: int = 0
@@ -415,6 +420,11 @@ var _attack_anim_lock: float = 0.0
 ## Authored hitbox clock for the swing in flight (null outside a swing).
 var _attack_clock = null
 var _attack_clip: String = ""
+## FX-PARSE F3: authored AkPlayerEvent payloads for the current swing,
+## {"event","time","duration"} dicts sorted by time; _attack_ak_idx is the
+## first unfired entry.
+var _attack_ak_events: Array = []
+var _attack_ak_idx: int = 0
 var _slip_anim: bool = false
 var _takedown_vic_anim: bool = false
 var visual_root: Node3D
@@ -569,10 +579,10 @@ func _ready() -> void:
 		]
 	# W9-P4 S1 shadow mode is attached after the patrol data exists so the first
 	# observation is the real path, not the seeded fallback. `attach` returns null
-	# when the mode is off (or when `patrol` is refused without the experimental
-	# writer flag), so the steady-state cost is one null check per frame.
+	# when the mode is off (or patrol, refused inert -- writer spike deleted),
+	# so the steady-state cost is one null check per frame. The runner is
+	# read-only: nothing writes movement back to this guard (#442).
 	_st_shadow = StateTreeShadow.attach(self)
-	_st_writer = _st_shadow.writer if _st_shadow != null else null
 
 
 ## Authored sense profile for this guard (RE-I-07). The roster bucket wins when
@@ -922,6 +932,11 @@ func _play_guard_attack() -> void:
 	# clip name for the notify lookup comes from the same weapon table.
 	_attack_clock = AnimNotifyScript.new()
 	_attack_clip = key
+	# FX-PARSE F3: the authored AkPlayerEvent payloads on this montage
+	# (e.g. Play_Weapon_Scourge_Swing at 0.839447 s) fire from the tick
+	# below at their authored times; hitbox arming is unchanged.
+	_attack_ak_events = AnimNotifyScript.ak_events_for(_attack_source_clip())
+	_attack_ak_idx = 0
 	if int(_attack_clock.arm(_attack_source_clip())) == 0:
 		# No authored hitbox for this clip: keep the legacy instant hit rather
 		# than silently dropping damage, and say so (a manifest/meta drift bug).
@@ -995,6 +1010,20 @@ func _tick_attack_hit_window() -> void:
 	if not _anim_can_play() or anim_player.current_animation != _attack_clip:
 		_attack_clock = null
 		return
+	# FX-PARSE F3: fire each authored AkPlayerEvent as its time crosses.
+	# The event clip resolves through the AudioManager events join
+	# (fire_event); an unresolvable name refuses there, never invented.
+	var pos_now: float = anim_player.current_animation_position
+	while _attack_ak_idx < _attack_ak_events.size():
+		var ak: Dictionary = _attack_ak_events[_attack_ak_idx] as Dictionary
+		if pos_now < float(ak.get("time", 0.0)):
+			break
+		var ev_name: String = str(ak.get("event", ""))
+		_attack_ak_idx += 1
+		if ev_name == "":
+			continue
+		if AudioManager != null and AudioManager.has_method("fire_event"):
+			AudioManager.call("fire_event", ev_name, global_position, true)
 	var window: Vector2 = _attack_clock.poll(anim_player.current_animation_position)
 	if window == Vector2.ZERO:
 		return
@@ -1007,6 +1036,8 @@ func _tick_attack_hit_window() -> void:
 ## through to the prone knockdown loop. Called by the tool wave; forces KO
 ## visuals if needed.
 func play_slip() -> void:
+	# A5-19: slip onset bark (Enforcer1 SlippingLosingBalance, 5 recordings).
+	_play_exertion_vo("slipping")
 	if state != Alertness.KNOCKED_OUT:
 		knock_out()
 	if not _anim_can_play():
@@ -1861,12 +1892,9 @@ func _physics_process(delta: float) -> void:
 	_emit_alert_state_if_needed(false)
 	_update_ally_wakeup(delta)
 	_scan_downed_guards(delta)
-	if _st_writer != null:
-		# Phase 3B.1 experimental spike: the interpreter's selected leaf drives the
-		# NEUTRAL patrol move instead of `_move_ai`. One authority per frame.
-		_st_writer.apply_step(delta)
-	else:
-		_move_ai(delta, player)
+	# The hand FSM is the sole movement authority (#442 shadow-only; the
+	# Phase 3B.1 writer spike is deleted -- zero writer activation).
+	_move_ai(delta, player)
 	_update_guard_anim(delta)
 	if _st_shadow != null:
 		_st_shadow.tick(delta)
@@ -2128,11 +2156,15 @@ func _los_to_player(player: CharacterBody3D) -> bool:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	if space == null:
 		return false
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+	# B3-24: same SIGHT_MASK/exclusions, profile-filtered (SemiSolid walls
+	# no longer block sight; everything else still does).
+	return not SurfaceResolver.ray_blocked(
+		space,
 		global_position + Vector3.UP * 1.5,
 		player.global_position + Vector3.UP * 1.0,
-		1 | 2 | 4, [get_rid(), player.get_rid()])
-	return space.intersect_ray(q).is_empty()
+		[get_rid(), player.get_rid()],
+		SIGHT_MASK,
+	)
 
 
 ## `GuardDowned` (RE-I-12): look for downed guards inside the authored sight
@@ -2168,13 +2200,14 @@ func _scan_downed_guards(delta: float) -> void:
 			# W10-A2: `eye` orients the frustum only (it sits behind the head by
 			# the authored POV offset); the occlusion ray leaves the model head,
 			# or a guard backed against a wall starts the ray inside it.
-			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			# B3-24: profile-filtered (same mask/exclusions).
+			if SurfaceResolver.ray_blocked(
+				space,
 				SightModel.head_position(self),
 				SightModel.target_point(body),
-				1 | 2 | 4,
 				[get_rid(), body.get_rid()],
-			)
-			if not space.intersect_ray(q).is_empty():
+				SIGHT_MASK,
+			):
 				continue
 		seen += 1
 		_on_downed_guard_noticed(body)
@@ -2372,14 +2405,15 @@ func _can_see_player(player: CharacterBody3D) -> bool:
 	# a corridor used to make a guard blind to the player, but the shipped AI
 	# treats civilians as detectable actors, not cover.
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+	# B3-24: profile-filtered (same SIGHT_MASK/exclusions; layer-32
+	# HidingSpot hedges still block, SemiSolid geometry no longer does).
+	return not SurfaceResolver.ray_blocked(
+		space,
 		global_position + Vector3.UP * 1.5,
 		player.global_position + Vector3.UP * 1.0,
-		1 | 2 | 4,
 		[get_rid(), player.get_rid()],
+		SIGHT_MASK,
 	)
-	var hit: Dictionary = space.intersect_ray(q)
-	return hit.is_empty()
 
 
 func _on_noise_emitted(origin: Vector3, loudness: float, source: Node, tag: String) -> void:
@@ -2421,13 +2455,15 @@ func _hear(record: Dictionary) -> void:
 	_update_weather_scope()
 	var sense_mult: float = hearing_sense_multiplier()
 	var stim: Dictionary = record.get("stim", {}) as Dictionary
-	# C2-06-1/2 (#49): an empty-stim record for an emitter tag with an authored
-	# DT row (break -> BreakObject.Default Heavy 25 m, gramophone ->
-	# Device.Phonograph Light 20 m) resolves HERE, through the same
+	# C2-06-1/2 (#49) + C3-2: an empty-stim record for an emitter tag with an
+	# authored DT row (break -> BreakObject.Default Heavy 25 m, gramophone ->
+	# Device.Phonograph Light 20 m) resolves HERE, through the central
+	# HearingData.PORT_TAG_TO_STIM (single owner; the former guard-local
+	# AUTHORED_EMITTER_TAGS duplicate is deleted) and the same
 	# heard-by/bitmask/range path below. The legacy-loudness gate must not
 	# swallow authored tags; unknown tags still fail closed (F06-38).
 	if stim.is_empty():
-		var authored_tag: String = str(AUTHORED_EMITTER_TAGS.get(tag.strip_edges().to_lower(), ""))
+		var authored_tag: String = HearingData.resolve_port_tag(tag)
 		if authored_tag != "":
 			stim = HearingData.stim(authored_tag)
 	var radius_m: float = 0.0
@@ -2578,6 +2614,15 @@ func _hear(record: Dictionary) -> void:
 	if role != ReactionRoles.ROLE_INVESTIGATOR:
 		heard_as_standby += 1
 		return
+	# A5-19: accepted-hearing bark. Severity follows the authored stim row
+	# (Heavy -> searching row, else the quiet row); the director owns
+	# cooldowns and refuses triples this speaker never recorded.
+	if AudioManager != null and AudioManager.has_method("play_vo_guard_beat"):
+		AudioManager.play_vo_guard_beat(
+			"noise_heard_loud" if severity == "Heavy" else "noise_heard_quiet",
+			vo_speaker(),
+			global_position,
+		)
 	# Every other stimulus raises alertness through the existing transition and
 	# leaves the meter to the sight ramp. Promotion only from NEUTRAL, so hearing
 	# can never de-escalate an alerted guard.
@@ -2622,6 +2667,9 @@ func take_knockout(dmg: float) -> void:
 		# priority window and the sight line stays for an actual sighting; the
 		# lethal path stays silent here and the KO bark owns it.
 		_play_exertion_vo("taking_damage")
+		# A5-19: the React row (14 Enforcer1 recordings) is the softer pain
+		# reaction; the director's cooldown keeps the two from stacking.
+		_play_exertion_vo("exertion_react")
 		investigate_pos = global_position
 		detection = maxf(detection, DETECTION_ALERTED_AT)
 		if state != Alertness.ALERTED and state != Alertness.COMBAT:
@@ -2640,6 +2688,10 @@ func apply_damage(dmg: float) -> void:
 func knock_out(duration_override: float = -1.0) -> void:
 	if state == Alertness.KNOCKED_OUT:
 		return
+	# UE-AUDIO takedown_impact pin (Play_Ability_TakeDown_BodyFall): the body
+	# fall lands on the KO transition itself, before any montage branch.
+	if AudioManager != null and AudioManager.has_method("play_cue"):
+		AudioManager.call("play_cue", "takedown_impact", global_position)
 	_release_combat_role()
 	_set_state(Alertness.KNOCKED_OUT)
 	# W8 `GuardDowned` (RE-I-12): a downed guard is a Heavy *visual* stimulus
@@ -3469,14 +3521,10 @@ func _update_disguise_viewcone(delta: float, player: CharacterBody3D) -> void:
 		return
 	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	# P1 body-transparent sight (disguise ray): same layer fix as _can_see_player.
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		guard_eye,
-		player_eye,
-		1 | 2 | 4,
-		[get_rid(), player.get_rid()],
-	)
-	var hit: Dictionary = space.intersect_ray(q)
-	if hit.is_empty():
+	# B3-24: profile-filtered (same mask/exclusions).
+	if not SurfaceResolver.ray_blocked(
+		space, guard_eye, player_eye, [get_rid(), player.get_rid()], SIGHT_MASK
+	):
 		player.call("apply_guard_viewcone_disguise_decay", delta, true)
 
 

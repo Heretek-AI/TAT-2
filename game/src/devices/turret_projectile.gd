@@ -21,7 +21,6 @@ extends Area3D
 
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-
 const AUTHORED_MESH_RES := "res://assets/ue/Content/Art/VFX/FluidNinja/WIP/Meshes/FireArrow_01_FireArrow_Shaft_01.glb"
 const AUTHORED_MESH_UE := "/Game/Art/VFX/FluidNinja/WIP/Meshes/FireArrow_01_FireArrow_Shaft_01"
 const AUTHORED_MATERIAL_UE := "/Game/Art/VFX/Materials/Objects/MI_MetalCleanA"
@@ -35,6 +34,20 @@ const FALLBACK_TINT := Color(0.698, 0.698, 0.698, 1.0)
 ## The port previously freed instantly on any hit. Life span stays 30.0.
 const DESTROY_SECONDS: float = 2.0
 const STUCK_TO_WALL_SECONDS: float = 2.0
+## Wave 4 H-H17: the in-flight bolt carries the authored cyan electric
+## recipe (KF052: emission Color(0.28, 0.90, 1.0) at energy 3.0 — the same
+## constants as `vfx_manager.spawn_electric_arc` and the guard baton arc),
+## layered over the MetalCleanA authored tint so the bolt is never invented
+## white. Per-instance overrides only; the shared imported Mesh is never
+## mutated.
+const ELECTRIC_EMISSION := Color(0.28, 0.90, 1.0)
+const ELECTRIC_ENERGY := 3.0
+
+## Authored shaft mesh shared read-only across projectiles (ResourceLoader
+## caches the import; the mesh is never mutated, only override materials are
+## set per instance). Null when the media is absent (records mesh_source).
+static var _shaft_cache: Mesh = null
+static var _shaft_miss: bool = false
 
 var speed_m_s: float = 40.0
 var damage_amount: float = 10.0
@@ -44,7 +57,6 @@ var shooter: Node = null
 ## Provenance for the gates: "authored:<ue path>" or "fallback:<kind>".
 var mesh_source: String = ""
 var material_source: String = ""
-
 var _ttl: float = 30.0
 var _done: bool = false
 var _stuck: bool = false
@@ -52,7 +64,51 @@ var _stuck_ttl: float = 0.0
 var _built: bool = false
 
 
-func configure(origin: Vector3, dir: Vector3, speed: float, damage: float, life: float, source: Node = null) -> void:
+func _ready() -> void:
+	_build()
+	_upgrade_material()
+
+
+func _physics_process(delta: float) -> void:
+	if _done:
+		return
+	if _stuck:
+		# Authored stuck-bolt persistence (StuckToWallSeconds 2.0): the bolt
+		# stays in the wall, then destroys. No motion, no re-impact.
+		_stuck_ttl -= delta
+		if _stuck_ttl <= 0.0:
+			queue_free()
+		return
+	_ttl -= delta
+	if _ttl <= 0.0:
+		queue_free()
+		return
+	var from: Vector3 = global_position
+	var to: Vector3 = from + direction * speed_m_s * delta
+	var mask: int = 1 | 2 | 4 | 8
+	if is_inside_tree():
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		var exclusions: Array[RID] = [get_rid()]
+		if is_instance_valid(shooter) and shooter is CollisionObject3D:
+			exclusions.append((shooter as CollisionObject3D).get_rid())
+		var q := PhysicsRayQueryParameters3D.create(from, to, mask, exclusions)
+		var hit: Dictionary = space.intersect_ray(q)
+		if not hit.is_empty():
+			var body_v: Variant = hit.get("collider")
+			if body_v is Node:
+				_impact(body_v as Node)
+				return
+	global_position = to
+
+
+func configure(
+	origin: Vector3,
+	dir: Vector3,
+	speed: float,
+	damage: float,
+	life: float,
+	source: Node = null,
+) -> void:
 	# configure() runs before add_child() in the turret, so only local
 	# position is safe here; the turret applies global_position after adding.
 	position = origin
@@ -63,11 +119,6 @@ func configure(origin: Vector3, dir: Vector3, speed: float, damage: float, life:
 	_ttl = life
 	shooter = source
 	_build()
-
-
-func _ready() -> void:
-	_build()
-	_upgrade_material()
 
 
 func _build() -> void:
@@ -104,13 +155,6 @@ func _build() -> void:
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 	_apply_fallback_material(mesh)
-
-
-## Authored shaft mesh shared read-only across projectiles (ResourceLoader
-## caches the import; the mesh is never mutated, only override materials are
-## set per instance). Null when the media is absent (records mesh_source).
-static var _shaft_cache: Mesh = null
-static var _shaft_miss: bool = false
 
 
 func _authored_shaft_mesh() -> Mesh:
@@ -178,16 +222,6 @@ func _orient_shaft(mesh: MeshInstance3D, shaft: Mesh) -> void:
 	mesh.transform = Transform3D(map, mesh.position)
 
 
-## Wave 4 H-H17: the in-flight bolt carries the authored cyan electric
-## recipe (KF052: emission Color(0.28, 0.90, 1.0) at energy 3.0 — the same
-## constants as `vfx_manager.spawn_electric_arc` and the guard baton arc),
-## layered over the MetalCleanA authored tint so the bolt is never invented
-## white. Per-instance overrides only; the shared imported Mesh is never
-## mutated.
-const ELECTRIC_EMISSION := Color(0.28, 0.90, 1.0)
-const ELECTRIC_ENERGY := 3.0
-
-
 ## Loader-less fallback (unit suite): metallic gray at the authored tint with
 ## the cyan electric emission, so a bolt with no loader live is never invented
 ## white and still reads as the authored lightning. Per-instance overrides
@@ -250,38 +284,6 @@ func _apply_electric_upgrade() -> void:
 			(dup as StandardMaterial3D).emission = ELECTRIC_EMISSION
 			(dup as StandardMaterial3D).emission_energy_multiplier = ELECTRIC_ENERGY
 		mi.set_surface_override_material(s, dup)
-
-
-func _physics_process(delta: float) -> void:
-	if _done:
-		return
-	if _stuck:
-		# Authored stuck-bolt persistence (StuckToWallSeconds 2.0): the bolt
-		# stays in the wall, then destroys. No motion, no re-impact.
-		_stuck_ttl -= delta
-		if _stuck_ttl <= 0.0:
-			queue_free()
-		return
-	_ttl -= delta
-	if _ttl <= 0.0:
-		queue_free()
-		return
-	var from: Vector3 = global_position
-	var to: Vector3 = from + direction * speed_m_s * delta
-	var mask: int = 1 | 2 | 4 | 8
-	if is_inside_tree():
-		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-		var exclusions: Array[RID] = [get_rid()]
-		if is_instance_valid(shooter) and shooter is CollisionObject3D:
-			exclusions.append((shooter as CollisionObject3D).get_rid())
-		var q := PhysicsRayQueryParameters3D.create(from, to, mask, exclusions)
-		var hit: Dictionary = space.intersect_ray(q)
-		if not hit.is_empty():
-			var body_v: Variant = hit.get("collider")
-			if body_v is Node:
-				_impact(body_v as Node)
-				return
-	global_position = to
 
 
 ## Test seam and shared impact path. Returns true when the projectile consumed

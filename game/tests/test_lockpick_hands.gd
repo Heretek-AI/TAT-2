@@ -110,7 +110,10 @@ func _run() -> void:
 
 	# --- Freed + restored after --------------------------------------------
 	player.call("set_lockpicking_active", false)
-	_check(not bool(player.get("is_lockpicking")), "set_lockpicking_active(false) clears is_lockpicking")
+	_check(
+		not bool(player.get("is_lockpicking")),
+		"set_lockpicking_active(false) clears is_lockpicking",
+	)
 	_check(player.get("_lockpick_standin") == null, "stand-in reference cleared on deactivate")
 	_check((player.get("fp_base_rig_pos") as Vector3).is_equal_approx(base_before),
 		"rig base transform restored after the cycle (%s)" % str(player.get("fp_base_rig_pos")))

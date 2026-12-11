@@ -1,22 +1,20 @@
 extends SceneTree
-## W9-P4 S1 — shadow-mode side-effect proof (suite 111), extended by Phase 3B.1.
+## W9-P4 S1 — shadow-mode side-effect proof (suite 111), Cycle-4 strip.
 ##
 ## Runs the SAME arena in one process under three arms:
 ##   off     - no runner; the FSM drives;
 ##   shadow  - a runner observes and traces, and writes nothing;
-##   patrol  - the EXPERIMENTAL writer spike (`TAT2_STATETREE_WRITER=on`) owns
-##             the NEUTRAL patrol movement (`writer_spike.gd`), so the trajectory
-##             is expected to differ from the FSM's.
+##   patrol  - REFUSED inert arm: `TAT2_STATETREE=patrol` never attaches
+##             (Cycle-4 deleted the experimental writer spike; #442 stance:
+##             hand FSM ships, StateTree shadow-only). The guard patrols via
+##             the FSM exactly as in `off`.
 ## Each arm ticks a live guard on a live physics floor for 240 frames and records
 ## every frame's planar position. The A/B metric is the MAX PER-FRAME PLANAR
 ## DEVIATION from the `off` trajectory (metres):
 ##   * off vs shadow  must be 0.000 m (identical, <= 1e-9 m);
-##   * patrol vs off  must be >= 0.05 m (different) and <= 5.657 m (bounded; the
-##     arena is the 4x4 m waypoint square whose diagonal is sqrt(32) = 5.657 m,
-##     so any two points on the same loop are at most the diagonal apart, and a
-##     divergent writer would exceed it), and the writer's own max planar step
-##     must be <= patrol_speed/60 * 1.5 + 0.01 m (one bounded `move_and_slide`,
-##     no teleport).
+##   * patrol vs off  must ALSO be identical (<= 1e-9 m): a refused patrol
+##     attaches no runner and writes nothing (fail-before C4 strip: the
+##     writer spike owned NEUTRAL patrol movement and diverged >= 0.05 m).
 ##
 ## One process, three arms, rather than four child engines: a child boot is
 ## ~150 s on this host, so the arms cannot each pay it and stay in the gate
@@ -31,19 +29,14 @@ const GUARD_SCRIPT := "res://src/ai/guard_ai.gd"
 const Trace = preload("res://src/ai/statetree/trace.gd")
 const ShadowRunner = preload("res://src/ai/statetree/shadow_runner.gd")
 const GuardBindings = preload("res://src/ai/statetree/guard_bindings.gd")
-const WriterSpike = preload("res://src/ai/statetree/writer_spike.gd")
 
 const FRAMES: int = 240
-## A/B tolerances (documented in the header and the 3B.1 report).
+## A/B tolerance: shadow and refused-patrol arms must be bit-identical to off.
 const IDENTICAL_TOLERANCE_M: float = 1e-9
-const DIFFERENT_MIN_M: float = 0.05
 ## The arena is the 4x4 m square below; any two points on that loop are at most
-## its diagonal apart: sqrt(4^2 + 4^2) = 5.657 m. This is the tight bound (the
-## round-1 6.0 m was 0.343 m loose).
+## its diagonal apart: sqrt(4^2 + 4^2) = 5.657 m. Kept as the arena sanity pin.
 const ARENA_SPAN_M: float = 4.0
 const BOUNDED_MAX_M: float = 5.657
-const STEP_SLACK_M: float = 0.01
-const STEP_FACTOR: float = 1.5
 
 var fails: int = 0
 var checks: int = 0
@@ -56,7 +49,7 @@ func _initialize() -> void:
 	await _check_event_negative_control()
 	var off: Dictionary = await _phase("off")
 	var shadow: Dictionary = await _phase("shadow")
-	var patrol: Dictionary = await _phase("patrol", true)
+	var patrol: Dictionary = await _phase("patrol")
 	_ok(bool(off.get("started", false)), "off phase ran the arena")
 	_ok(bool(shadow.get("started", false)), "shadow phase ran the arena")
 	_ok(bool(patrol.get("started", false)), "patrol+writer phase ran the arena")
@@ -81,24 +74,20 @@ func _initialize() -> void:
 		% [str(off.get("sig")), str(shadow.get("sig")), str(patrol.get("sig")), str(shadow.get("rows")),
 			str(shadow.get("ticks")), str(shadow.get("transitions")), str(shadow.get("visited")),
 			str(shadow.get("reached_patrol")), str(shadow.get("trees"))])
-	print("W9P4_AB metric=max_per_frame_planar_deviation_m identical_tolerance=%s different_min=%.2f bounded_max=%.1f dev_off_shadow=%.9f dev_patrol=%.3f writer_moves=%d writer_advances=%d writer_holds=%d writer_step_max=%.4f step_tolerance=%.4f"
-		% [str(IDENTICAL_TOLERANCE_M), DIFFERENT_MIN_M, BOUNDED_MAX_M,
-			float(patrol.get("dev_off_shadow", -1.0)), float(patrol.get("dev_from_off", -1.0)),
-			int(patrol.get("writer_moves", 0)), int(patrol.get("writer_advances", 0)),
-			int(patrol.get("writer_holds", 0)), float(patrol.get("writer_step_max", 0.0)),
-			float(patrol.get("step_tolerance", 0.0))])
+	print("W9P4_AB metric=max_per_frame_planar_deviation_m identical_tolerance=%s bounded_max=%.1f dev_off_shadow=%.9f dev_patrol=%.9f"
+		% [str(IDENTICAL_TOLERANCE_M), BOUNDED_MAX_M,
+			float(patrol.get("dev_off_shadow", -1.0)), float(patrol.get("dev_from_off", -1.0))])
 	print("W9P4_SHADOW_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(0 if fails == 0 else 1)
 
 
-## Phase 3B.1 mode contract: default off, unknown fails closed, and `patrol`
-## refuses to attach unless the explicit experimental writer flag is on.
+## C4 mode contract (#442): default off, unknown fails closed, and `patrol`
+## is REFUSED unconditionally -- the writer spike is deleted, no env flag
+## re-enables a writer, and the runner is shadow-only.
 func _check_env_flag() -> void:
 	var previous_mode: String = OS.get_environment(ShadowRunner.MODE_ENV)
-	var previous_writer: String = OS.get_environment(WriterSpike.WRITER_ENV)
 	# 1. Unset -> the resolver's default, which must be `off`.
 	OS.unset_environment(ShadowRunner.MODE_ENV)
-	WriterSpike.set_for_test("off")
 	ShadowRunner.set_mode_for_test("")
 	_ok(str(ShadowRunner.DEFAULT_MODE) == "off",
 		"the resolver default mode is off (got %s)" % ShadowRunner.DEFAULT_MODE)
@@ -115,40 +104,32 @@ func _check_env_flag() -> void:
 	ShadowRunner.set_mode_for_test("")
 	_ok(str(ShadowRunner.mode()) == "off", "an unknown TAT2_STATETREE value fails closed to off")
 	_ok(not ShadowRunner.enabled(), "an unknown TAT2_STATETREE attaches no runner")
-	# 4. `patrol` alone is REFUSED (not a warning-only shadow alias).
+	# 4. `patrol` is REFUSED inert (not a warning-only shadow alias, and no
+	# writer flag exists any more -- #442: hand FSM ships, StateTree shadow).
 	OS.set_environment(ShadowRunner.MODE_ENV, "patrol")
-	WriterSpike.set_for_test("off")
 	ShadowRunner.set_mode_for_test("")
 	_ok(str(ShadowRunner.mode()) == "patrol", "TAT2_STATETREE=patrol is recognised")
-	_ok(not ShadowRunner.enabled(), "patrol without the writer flag is not enabled")
+	_ok(not ShadowRunner.enabled(), "patrol is never enabled (shadow-only, #442)")
 	_ok(GuardBindings.new().mutates() == false,
 		"guard bindings do not mutate (that is why patrol must refuse)")
 	var refused_attach: RefCounted = ShadowRunner.attach(null)
 	_ok(refused_attach == null,
-		"TAT2_STATETREE=patrol refuses to attach when TAT2_STATETREE_WRITER is off")
+		"TAT2_STATETREE=patrol refuses to attach (writer spike deleted, #442)")
 	var refusal: Dictionary = ShadowRunner.patrol_refusal()
 	_ok(bool(refusal.get("refused", false)), "the patrol refusal is recorded")
 	_ok(str(refusal.get("reason", "")).find("mutates()") >= 0,
 		"the refusal names mutates() (got %s)" % str(refusal.get("reason", "")))
-	# 5. The writer flag is explicit and itself fails closed on an unknown value.
-	_ok(not WriterSpike.enabled(), "the writer is off by default")
-	_ok(str(WriterSpike._parse("nonsense")) == "off", "an unknown writer value fails closed to off")
-	WriterSpike.set_for_test("on")
-	_ok(WriterSpike.enabled(), "TAT2_STATETREE_WRITER=on enables the experimental spike")
-	_ok(ShadowRunner.enabled(), "patrol + writer is enabled")
-	var opened_attach: RefCounted = ShadowRunner.attach(null)
-	_ok(opened_attach != null and opened_attach.writer != null,
-		"patrol + writer attaches a runner with a writer spike")
+	# 5. The deleted writer env leg must be inert: setting the old flag
+	# changes nothing (fail-before C4: it enabled the experimental spike).
+	OS.set_environment("TAT2_STATETREE_WRITER", "on")
+	_ok(not ShadowRunner.enabled(), "the deleted TAT2_STATETREE_WRITER leg is inert")
+	_ok(ShadowRunner.attach(null) == null, "patrol still refuses with the old writer env set")
+	OS.unset_environment("TAT2_STATETREE_WRITER")
 	# 6. Restore the environment exactly.
 	if previous_mode == "":
 		OS.unset_environment(ShadowRunner.MODE_ENV)
 	else:
 		OS.set_environment(ShadowRunner.MODE_ENV, previous_mode)
-	if previous_writer == "":
-		OS.unset_environment(WriterSpike.WRITER_ENV)
-	else:
-		OS.set_environment(WriterSpike.WRITER_ENV, previous_writer)
-	WriterSpike.set_for_test("off")
 	ShadowRunner.set_mode_for_test("")
 
 
@@ -186,36 +167,27 @@ func _check_ab(off: Dictionary, shadow: Dictionary, patrol: Dictionary) -> void:
 	_ok(dev_shadow <= IDENTICAL_TOLERANCE_M,
 		"off and shadow trajectories are identical (max deviation %.9f m <= %s m)"
 			% [dev_shadow, str(IDENTICAL_TOLERANCE_M)])
-	_ok(dev_patrol >= DIFFERENT_MIN_M,
-		"the writer trajectory differs from the FSM (max deviation %.3f m >= %.2f m)"
-			% [dev_patrol, DIFFERENT_MIN_M])
+	# C4/#442: patrol is refused inert -- the FSM drives exactly as in `off`
+	# (fail-before strip: the writer spike diverged >= DIFFERENT_MIN_M).
+	_ok(dev_patrol <= IDENTICAL_TOLERANCE_M,
+		"refused patrol trajectory is identical to off (max deviation %.9f m <= %s m, #442 shadow-only)"
+			% [dev_patrol, str(IDENTICAL_TOLERANCE_M)])
 	_ok(dev_patrol <= BOUNDED_MAX_M,
-		"the writer trajectory is bounded (max deviation %.3f m <= %.1f m)"
+		"the patrol trajectory is bounded (max deviation %.3f m <= %.1f m)"
 			% [dev_patrol, BOUNDED_MAX_M])
-	# The writer actually drove the guard, and its steps stayed bounded.
-	_ok(int(patrol.get("writer_moves", 0)) > 0,
-		"the writer moved the guard (moves=%d)" % int(patrol.get("writer_moves", 0)))
-	_ok(int(patrol.get("writer_advances", 0)) > 0,
-		"the writer completed authored patrol segments (advances=%d)" % int(patrol.get("writer_advances", 0)))
-	_ok(int(patrol.get("writer_holds", 0)) > 0,
-		"the writer held on non-move leaves (holds=%d)" % int(patrol.get("writer_holds", 0)))
-	var speed: float = float(patrol.get("patrol_speed", 0.0))
-	var step_tolerance: float = speed / 60.0 * STEP_FACTOR + STEP_SLACK_M
-	patrol["step_tolerance"] = step_tolerance
-	_ok(float(patrol.get("writer_step_max", 999.0)) <= step_tolerance,
-		"the writer step is bounded (max step %.4f m <= %.4f m)"
-			% [float(patrol.get("writer_step_max", 999.0)), step_tolerance])
-	# No teleport: every recorded writer position is inside the 6x6 m arena + 1 m.
+	# No runner attached in the patrol arm (the spike's old attach leg).
+	_ok(int(patrol.get("rows", -1)) == 0,
+		"the refused patrol arm attaches no runner (rows=%s)" % str(patrol.get("rows")))
+	_ok(not bool(patrol.get("reached_patrol", true)),
+		"the refused patrol arm never runs the authored tree")
+	# No teleport: every recorded patrol position is inside the 6x6 m arena + 1 m.
 	var inside: bool = true
 	for p: Variant in patrol_track:
 		var v: Vector2 = p
 		if absf(v.x) > 5.0 or absf(v.y) > 5.0:
 			inside = false
 			break
-	_ok(inside, "the writer stayed inside the synthetic arena")
-	# The writer arm still runs the authored tree.
-	_ok(bool(patrol.get("reached_patrol", false)), "the writer arm reached ST_Patrol")
-	_ok(int(patrol.get("rows", 0)) > 0, "the writer arm records trace rows (got %s)" % str(patrol.get("rows")))
+	_ok(inside, "the patrol arm stayed inside the synthetic arena")
 
 
 func _max_deviation(a: Array, b: Array) -> float:
@@ -235,7 +207,6 @@ func _max_deviation(a: Array, b: Array) -> float:
 
 func _check_live_event() -> void:
 	ShadowRunner.set_mode_for_test("shadow")
-	WriterSpike.set_for_test("off")
 	Trace.reset_shared()
 	var root: Window = get_root()
 	var gs: Node = root.get_node_or_null("GameState")
@@ -310,7 +281,6 @@ func _check_live_event() -> void:
 ## the push is hoisted above the range/occlusion/KO filters.
 func _check_event_negative_control() -> void:
 	ShadowRunner.set_mode_for_test("shadow")
-	WriterSpike.set_for_test("off")
 	Trace.reset_shared()
 	var root: Window = get_root()
 	var gs: Node = root.get_node_or_null("GameState")
@@ -381,9 +351,8 @@ func _check_event_negative_control() -> void:
 # ---------------------------------------------------------------------------
 
 
-func _phase(mode: String, with_writer: bool = false) -> Dictionary:
+func _phase(mode: String) -> Dictionary:
 	ShadowRunner.set_mode_for_test(mode)
-	WriterSpike.set_for_test("on" if with_writer else "off")
 	Trace.reset_shared()
 	var root: Window = get_root()
 	var gs: Node = root.get_node_or_null("GameState")
@@ -409,10 +378,9 @@ func _phase(mode: String, with_writer: bool = false) -> Dictionary:
 	guard.set("patrol_loop_mode", "Loop")
 	root.add_child(guard)
 	var shadow_ref: RefCounted = guard.get("_st_shadow")
-	var writer_ref: RefCounted = guard.get("_st_writer")
-	if with_writer:
-		_ok(shadow_ref != null and writer_ref != null,
-			"patrol+writer attaches both a runner and the writer spike")
+	if mode == "patrol":
+		_ok(shadow_ref == null,
+			"C4: refused patrol attaches no shadow runner (writer spike deleted, #442)")
 	await physics_frame
 	var digest: int = 1469598103934665603  # FNV-1a offset basis (int64 wraps)
 	var samples: PackedStringArray = []
@@ -445,11 +413,9 @@ func _phase(mode: String, with_writer: bool = false) -> Dictionary:
 			reached_patrol = true
 	trees.sort()
 	var node: Node3D = guard
-	var writer_summary: Dictionary = writer_ref.summary() if writer_ref != null else {}
 	var result: Dictionary = {
 		"started": true,
 		"mode": mode,
-		"writer": with_writer,
 		"sig": str(digest),
 		"pos": "%.6f,%.6f,%.6f" % [node.global_position.x, node.global_position.y, node.global_position.z],
 		"yaw": "%.6f" % node.rotation.y,
@@ -467,20 +433,12 @@ func _phase(mode: String, with_writer: bool = false) -> Dictionary:
 		"samples": " ".join(samples),
 		"track": track,
 		"patrol_speed": float(guard.get("patrol_speed")),
-		"writer_moves": int(writer_summary.get("moves", 0)),
-		"writer_advances": int(writer_summary.get("advances", 0)),
-		"writer_holds": int(writer_summary.get("holds", 0)),
-		"writer_step_max": float(writer_summary.get("max_planar_step_m", 0.0)),
-		"writer_path_m": float(writer_summary.get("path_m", 0.0)),
 	}
-	print("SHADOW_PHASE mode=%s writer=%s sig=%s pos=%s state=%s detection=%s wp=%s ever=%s rows=%d ticks=%d transitions=%d trees=%s reached_patrol=%s samples=%s"
-		% [mode, "true" if with_writer else "false", str(digest), str(result["pos"]), str(result["state"]),
+	print("SHADOW_PHASE mode=%s sig=%s pos=%s state=%s detection=%s wp=%s ever=%s rows=%d ticks=%d transitions=%d trees=%s reached_patrol=%s samples=%s"
+		% [mode, str(digest), str(result["pos"]), str(result["state"]),
 			str(result["detection"]), str(result["wp"]), str(result["ever"]), rows, int(result["ticks"]),
 			int(result["transitions"]), str(result["trees"]), "true" if reached_patrol else "false",
 			str(result["samples"])])
-	print("SHADOW_WRITER mode=%s moves=%d advances=%d holds=%d step_max=%.4f path_m=%.3f"
-		% [mode, int(result["writer_moves"]), int(result["writer_advances"]),
-			int(result["writer_holds"]), float(result["writer_step_max"]), float(result["writer_path_m"])])
 	guard.queue_free()
 	floor_body.queue_free()
 	for _i: int in range(3):

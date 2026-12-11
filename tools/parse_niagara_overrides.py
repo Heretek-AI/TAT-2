@@ -197,6 +197,21 @@ def _asset_path(prop_asset) -> str:
     return ""
 
 
+PROBE_FIXTURES = (
+    "Art/Environment/Lights/Floor/BP_CandelabraFloorA.json",
+    "Art/Environment/Weather/BP_WeatherPreset_HeavyRain.json",
+    "Gameplay/Traps/Turrets/BP_SecurityTurret.json",
+    "Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json",
+    "Gameplay/Interactables/GooPipe/BP_GooPipe.json",
+)
+
+
+def level_source_count(sources: list[str]) -> int:
+    """Level-placement sources only (probe fixtures excluded)."""
+    probes = set(PROBE_FIXTURES)
+    return sum(1 for s in sources if s not in probes)
+
+
 def collect_sources() -> list[str]:
     sources: set[str] = set()
     for path in sorted(LEVELS.rglob("*.tatlevel.json")):
@@ -216,23 +231,25 @@ def collect_sources() -> list[str]:
                 sources.add(src)
     # Probe decode fixtures (probe_niagara.gd) that are not level placements
     # but must resolve identically from the versioned artifact.
-    for extra in (
-        "Art/Environment/Lights/Floor/BP_CandelabraFloorA.json",
-        "Art/Environment/Weather/BP_WeatherPreset_HeavyRain.json",
-        "Gameplay/Traps/Turrets/BP_SecurityTurret.json",
-        "Gameplay/Traps/Detectors/LightBeam/BP_Detector_LightBeam.json",
-        "Gameplay/Interactables/GooPipe/BP_GooPipe.json",
-    ):
+    for extra in PROBE_FIXTURES:
         sources.add(extra)
     return sorted(sources)
 
 
 def _run(OUT: Path) -> int:
+    # A1-L5-07: probe fixtures must never mask a missing/empty levels tree.
+    if not LEVELS.is_dir():
+        print(f"FAIL: levels dir missing: {LEVELS}; run make normalize (parse_tables) first")
+        return 1
     sources = collect_sources()
-    if not sources:
-        print("FAIL: no Niagara sources found in levels; run make normalize first")
+    if level_source_count(sources) == 0:
+        print(
+            "FAIL: no level Niagara placements found (probe fixtures alone do "
+            "not satisfy a normalize run); run make normalize first"
+        )
         return 1
     files: dict[str, list] = {}
+    missing_sources: list[str] = []
     total_comps = 0
     total_decoded = 0
     skipped: dict[tuple[str, str], int] = {}
@@ -243,6 +260,8 @@ def _run(OUT: Path) -> int:
             # empty list) so the runtime counts it as missing. An empty list
             # is reserved for a Blueprint that exists but has no components,
             # which the runtime treats as a known-empty generated result.
+            # A1-L5-06: counted in payload missing_sources[] (self-auditing).
+            missing_sources.append(rel)
             continue
         try:
             exports = json.loads(path.read_text(encoding="utf-8"))
@@ -289,6 +308,7 @@ def _run(OUT: Path) -> int:
     payload = {
         "schema": SCHEMA,
         "sources": len(sources),
+        "missing_sources": sorted(missing_sources),
         "components": total_comps,
         "decoded": total_decoded,
         "skipped": skipped_rows,

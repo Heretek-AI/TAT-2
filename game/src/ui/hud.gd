@@ -27,6 +27,7 @@ const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const MapCluesOverlayScript := preload("res://src/ui/map_clues_overlay.gd")
 const ClueReaderScript := preload("res://src/ui/clue_reader_ui.gd")
 const MobileProfile := preload("res://src/core/mobile_profile.gd")
+const LockpickTableScript := preload("res://src/interact/lockpick_table.gd")
 ## W9-P3: legacy "[KEY]" tokens in the HUD's own prompt lines -> port action ids,
 ## so `InputGlyphs.format_legend()` prints the live bound key on the active device.
 const LOCKPICK_LEGEND_ACTIONS: Dictionary = {
@@ -345,6 +346,10 @@ var slot_count_lbls: Array[Label] = []
 var disguise_vignette: TextureRect
 var thief_vision_overlay: ColorRect
 var clue_toast_lbl: Label
+## A5-16: HUD subtitle surface for AudioManager.subtitle_shown (functional VO
+## descriptor labels; no authored dialogue text exists). Bottom-center,
+## styled like the clue-toast label above it.
+var subtitle_lbl: Label
 ## H-H15: token arming the cancellable clue-toast hide (see _arm_clue_toast_hide).
 var _clue_toast_token: int = 0
 var downed_lbl: Label
@@ -1217,6 +1222,22 @@ func _ready() -> void:
 	clue_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clue_toast_lbl.visible = false
 	_root.add_child(clue_toast_lbl)
+
+	# A5-16 subtitle label (bottom-center; driven by subtitle_shown).
+	subtitle_lbl = Label.new()
+	subtitle_lbl.name = "SubtitleLabel"
+	subtitle_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	subtitle_lbl.offset_left = -320.0
+	subtitle_lbl.offset_top = -96.0
+	subtitle_lbl.offset_right = 320.0
+	subtitle_lbl.offset_bottom = -56.0
+	subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_lbl.add_theme_font_size_override("font_size", 15)
+	subtitle_lbl.add_theme_color_override("font_color", Color(0.65, 0.92, 1.0))
+	subtitle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_lbl.visible = false
+	_root.add_child(subtitle_lbl)
+	_bind_subtitle_signal()
 
 	# Downed countdown label.
 	downed_lbl = Label.new()
@@ -3420,7 +3441,7 @@ func _build_pause_menu(root: Control) -> void:
 	var quit_btn: Button = Button.new()
 	quit_btn.text = _loc_upper("Quit To Desktop")
 	ThemeScript.style_teal_button(quit_btn, false)
-	quit_btn.pressed.connect(func() -> void: get_tree().quit())
+	quit_btn.pressed.connect(func() -> void: _quit_to_desktop())
 	vb.add_child(quit_btn)
 	var esc_row: HBoxContainer = HBoxContainer.new()
 	esc_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -3518,6 +3539,25 @@ func set_steal_prompt(text: String) -> void:
 	_set_prompt(text)
 
 
+## A5-16: subscribe to the functional VO subtitle signal (was emitted to zero
+## listeners). Rebinds defensively: disconnects any stale callable first.
+func _bind_subtitle_signal() -> void:
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am == null or not am.has_signal("subtitle_shown"):
+		return
+	var cb: Callable = Callable(self, "_on_subtitle_shown")
+	if am.is_connected("subtitle_shown", cb):
+		am.disconnect("subtitle_shown", cb)
+	am.connect("subtitle_shown", cb)
+
+
+func _on_subtitle_shown(text: String) -> void:
+	if subtitle_lbl == null:
+		return
+	subtitle_lbl.text = text
+	subtitle_lbl.visible = not text.strip_edges().is_empty()
+
+
 func show_toast(text: String) -> void:
 	# Generic banner (loot prompts, KO/objective lines): full text, no
 	# truncation, on the shared cancellable toast token so it never races a
@@ -3594,15 +3634,12 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	# Payout: mission_controller banks before show_result, so SaveSystem's
 	# last_match is the authoritative record for this run.
 	var payout: Dictionary = SaveSystem.get_last_match()
-	if str(payout.get("match_id", "")) == "":
-		var score_only: int = maxi(0, score)
-		if score_only > 0:
-			payout = {
-				"kept": score_only,
-				"original": score_only,
-				"money_taken": score_only,
-				"stashed": 0,
-			}
+	# C3-01 (ADV 01/02 twin, INVENTED_IN_PORT): no score-derived fabrication.
+	# UE FMatchPersistentData has no score field (TAT.hpp:85-113) and the
+	# rackup builds amounts only from the persisted struct (Unset state takes
+	# the Invalid/zero path). A blank match_id therefore paints the haul
+	# header only — no kept/original/money_taken rows (mirror of
+	# post_match_ui.gd _payout()).
 	var mission_line: String = _post_match_mission_line(mission_success)
 	if mission_line != "":
 		_add_result_line(mission_line, ThemeScript.TEAL_TEXT, 18)
@@ -3615,34 +3652,36 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 		"Ill-Gotten Gains",
 	)
 	_add_result_line(haul_header.to_upper(), ThemeScript.GOLD, 18)
-	var kept: int = int(payout.get("kept", 0))
-	var original: int = int(payout.get("original", kept))
-	var cash: int = int(payout.get("money_taken", kept))
-	_add_result_line(
-		UIStringsScript.st_text(
-			"ST_Screens",
-			"Screen.PostMatch.LootEarned",
-			"Loot Earned: £{0}",
-		).replace("{0}", str(kept)),
-		ThemeScript.TEAL_TEXT,
-		16,
-	)
-	if original > kept:
+	# C3-01: amount rows only from a banked record (non-blank match_id).
+	if str(payout.get("match_id", "")) != "":
+		var kept: int = int(payout.get("kept", 0))
+		var original: int = int(payout.get("original", kept))
+		var cash: int = int(payout.get("money_taken", kept))
 		_add_result_line(
 			UIStringsScript.st_text(
 				"ST_Screens",
-				"Screen.PostMatch.LootLost",
-				"Loot Lost: £{0}",
-			).replace("{0}", str(original - kept)),
-			ThemeScript.RED_INSUFFICIENT,
+				"Screen.PostMatch.LootEarned",
+				"Loot Earned: £{0}",
+			).replace("{0}", str(kept)),
+			ThemeScript.TEAL_TEXT,
 			16,
 		)
-	var cash_label: String = UIStringsScript.st_text(
-		"ST_Screens",
-		"Screen.PostMatch.CashInHand",
-		"Cash in Hand",
-	)
-	_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
+		if original > kept:
+			_add_result_line(
+				UIStringsScript.st_text(
+					"ST_Screens",
+					"Screen.PostMatch.LootLost",
+					"Loot Lost: £{0}",
+				).replace("{0}", str(original - kept)),
+				ThemeScript.RED_INSUFFICIENT,
+				16,
+			)
+		var cash_label: String = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.PostMatch.CashInHand",
+			"Cash in Hand",
+		)
+		_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
 	_update_live_extraction_flow(won)
 
 
@@ -4078,12 +4117,17 @@ func _arm_clue_toast_hide() -> void:
 	var token: int = _clue_toast_token
 	if not is_inside_tree():
 		return
+	# A4-06: a lambda's first statement reads captured self's token, which is
+	# itself the freed access when the mission scene (and this HUD) is freed
+	# inside the 5.5 s window — SceneTreeTimer outlives the scene. Route the
+	# fire through a WeakRef-bound method instead (hud.gd:1740 pattern): a
+	# freed HUD resolves to null and the hide stands down silently.
+	var hud_ref: WeakRef = weakref(self)
 	get_tree().create_timer(5.5).timeout.connect(func() -> void:
-		if token != _clue_toast_token:
+		var hud: Variant = hud_ref.get_ref()
+		if hud == null or not is_instance_valid(hud):
 			return
-		if not is_inside_tree() or not is_instance_valid(clue_toast_lbl):
-			return
-		clue_toast_lbl.visible = false
+		(hud as Node).call("_hide_clue_toast_if_current", token)
 	)
 
 
@@ -4612,6 +4656,15 @@ func _input(event: InputEvent) -> void:
 			# #379 (KF103): live spectate -- RIGHT/TAB next, LEFT previous,
 			# ENTER/SPACE confirms through LOADING... into PostMatch.
 			if _spectate_live:
+				# C3-03 (UIH-03, A1 inert-consume): ESC/ui_cancel during live
+				# spectate is consumed here (stamp + handled) and stays
+				# spectating; the authored finish is Jump/Space/ENTER.
+				if (kev.keycode == KEY_ESCAPE
+						or kev.physical_keycode == KEY_ESCAPE
+						or event.is_action_pressed("ui_cancel")):
+					_pause_consumed_frame = Engine.get_process_frames()
+					_mark_input_handled()
+					return
 				if kev.keycode == KEY_RIGHT or kev.keycode == KEY_TAB:
 					cycle_spectate(1)
 					_mark_input_handled()
@@ -4766,6 +4819,11 @@ func _input(event: InputEvent) -> void:
 				return
 		# #379 (KF103): pad spectate -- RB next, LB previous, A confirms.
 		if jv.pressed and _spectate_live:
+			# C3-03 (A1): pad B during spectate is inert-consumed like KB ESC.
+			if jv.button_index == JOY_BUTTON_B:
+				_pause_consumed_frame = Engine.get_process_frames()
+				_mark_input_handled()
+				return
 			if jv.button_index == JOY_BUTTON_RIGHT_SHOULDER:
 				cycle_spectate(1)
 				_mark_input_handled()
@@ -4884,9 +4942,21 @@ func _mark_input_handled() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		# C3-02: WM-close takes the same settle-as-capture path as the pause
+		# menu's Quit To Desktop (PORT_DECISION, see _quit_to_desktop).
+		_quit_to_desktop()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_set_paused(not get_tree().paused)
 	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		# B2-21: desktop focus loss releases every held action (a release
+		# edge lost while unfocused froze sprint/crank/dodge mid-gesture).
+		# Mobile additionally pauses, as before. No authored focus-loss
+		# behaviour exists in the dumps (mobile-only pause was the shipped
+		# shape); release-all is the minimal safe desktop leg.
+		var ic: Node = get_node_or_null("/root/InputContext")
+		if ic != null and ic.has_method("on_focus_lost"):
+			ic.call("on_focus_lost")
 		if MobileProfile.is_mobile() and GameState.state == "playing" and not get_tree().paused:
 			_set_paused(true)
 
@@ -4908,6 +4978,8 @@ func _process(delta: float) -> void:
 	# INF-C01: a mission teardown can poison the shared theme fonts mid-session.
 	# Heal before any label shapes text this frame.
 	_heal_theme_fonts()
+	# A5-16: keep the subtitle subscription live across AudioManager rebuilds.
+	_bind_subtitle_signal()
 	if fps_overlay_enabled:
 		_fps_refresh += delta
 		if _fps_refresh >= 0.25:
@@ -4944,6 +5016,10 @@ func _process(delta: float) -> void:
 			toggle_map_overlay()
 		elif _ping_open:
 			close_ping_radial(false)
+		elif _spectate_live:
+			# C3-03 backup guard (A1): the pause poll never opens pause over
+			# a live spectate strip, even if _input did not stamp this frame.
+			pass
 		else:
 			_toggle_pause()
 
@@ -5100,10 +5176,14 @@ func _update_objectives_and_loot(is_hub: bool) -> void:
 
 
 ## Lane B2 (#335, KF083): endgame exit readout name (`2ND FLOOR EXIT MM:SS`).
-## PORT_DECISION: the extracted escape markers carry positions, not route keys,
-## so there is no authored marker->route-key join; the readout prefers the
-## active (summoned, unexpired) gate -- including basement gates -- and falls
-## back per map to authored ST_EscapeNames rows (Guildhall pins GH.secondfloor).
+## DATA (Cycle-4 W-1, S-A6): the extracted escape markers carry positions,
+## not route keys, so there is no authored marker->route-key join; the
+## readout prefers the active (summoned, unexpired) gate -- including
+## basement gates -- and falls back per map to authored ST_EscapeNames rows
+## (extracted/json/StringTables/ST_EscapeNames.json:11-24 — GH.secondfloor
+## "2nd Floor Exit" :24, GH.Basement :22, GH.FirstFloor :23, GH.ParadeSQ
+## :21, OM.* :11-20; mirrored in the generated table). The marker->route-key
+## census leg stays open (positions-only markers).
 func _endgame_escape_name() -> String:
 	var mission: Node = get_tree().get_first_node_in_group("mission") if is_inside_tree() else null
 	if mission != null and mission.has_method("active_escape_gate_name"):
@@ -6106,11 +6186,15 @@ func _attempt_lockpick_strike() -> void:
 		if p != null:
 			var nb: Node = get_node_or_null("/root/NoiseBus")
 			if nb != null and nb.has_method("emit_noise"):
-				nb.call("emit_noise", p.global_position, 9.0, p, "lockpick_jam")
-			var dmg_tbl_v: Variant = _lockpick_db.get("jam_damage_by_lock_level", {})
-			if dmg_tbl_v is Dictionary and p.has_method("take_damage"):
-				var dmg: float = float((dmg_tbl_v as Dictionary).get(str(clampi(_lockpick_level, 1, 4)), 5.0))
-				p.call("take_damage", dmg)
+				# C3-1a/b (SD-07, cycle3_gates_inventory.md): authored tag at the
+				# DT MaxRange (LockJammed Light, 1000 cm = 10 m) — the old
+				# "lockpick_jam" at 9.0 m matched no HearingData map entry.
+				nb.call("emit_noise", p.global_position, 10.0, p, "lockpick_jammed")
+			# C3-1c: single-owner static damage (authored rows 1..4 = 5/10/20/40;
+			# levels 5/6 = 80/160 via FALLBACK doubling). The old HUD dict read
+			# clamped levels to 1..4, so Lv5/6 jams underpaid (40 vs 80/160).
+			if p.has_method("take_damage"):
+				p.call("take_damage", LockpickTableScript.jam_damage_for_level(_lockpick_level))
 		_sync_lockpick_dial(tr)
 
 
@@ -6297,7 +6381,9 @@ func _add_ping(world_pos: Vector3, label: String, col: Color) -> void:
 		"pos": world_pos,
 		"label": label,
 		"color": col,
-		"ttl": 15.0,
+		# Authored PingDespawnTime 5.0 (BP_PingActor_ScreenSpaceWidget.json:137;
+		# AOSEPingActor.PingDespawnTime OSECore.hpp:1749) -- not the invented 15.0.
+		"ttl": 5.0,
 	})
 	while _active_pings.size() > 6:
 		_active_pings.pop_front()
@@ -6610,13 +6696,21 @@ func pause_return_scene_path() -> String:
 
 
 ## Leaving a live run for the Den is an abandonment: carried loot is lost, the
-## stashed haul is kept (authored kept_on_capture = 0.0). Every failure path owes
+## stashed haul is kept (kept_on_capture is STILL_UNVERIFIED — no dump source;
+## loot_inventory.gd KEPT_ON_CAPTURE fallback, closer: native payout leg).
+## Every failure path owes
 ## a payout (AGENTS.md), so settle once through the shared payout outbox before
 ## the scene change. save_system owns the bank; this only calls it.
 func _settle_run_for_exit() -> Dictionary:
-	# Hub exits (Den, contract order <= 1) have no run to settle; a live mission
-	# always owes exactly one payout.
-	if _payout_applied or GameState.state != "playing" or int(GameState.active_contract_order) <= 1:
+	# Hub exits have no run to settle. The hub is identified by MAP (Den =
+	# thieves_den), not by contract order: order 1 is a REAL contract (the
+	# default PLAY order) and order 0 is FTUE — both are live missions that
+	# owe exactly one payout on abandon (A4-04). The `state != "playing"`
+	# clause already covers the pre-run hub case; conflating order<=1 with
+	# the hub silently lost every Contract-1/FTUE abandon payout.
+	if _payout_applied or GameState.state != "playing":
+		return { "applied": false, "banked": 0 }
+	if str(GameState.active_map_id) == "thieves_den":
 		return { "applied": false, "banked": 0 }
 	var payout: Dictionary = LootInventoryScript.build_payout(
 		"capture",
@@ -6626,9 +6720,22 @@ func _settle_run_for_exit() -> Dictionary:
 		{ "objectives_complete": false, "match_id": GameState.loot_run_id },
 	)
 	var res: Dictionary = SaveSystem.bank_payout(payout)
-	_payout_applied = true
+	# A4-09: only a bank that actually applied (or was already ledgered as a
+	# duplicate by the other settler) may latch exactly-once; a failed write
+	# must not silently mark the run settled while the UI claims "banked".
+	_payout_applied = bool(res.get("applied", false)) or str(res.get("reason", "")) == "duplicate"
 	GameState.resolve_phase()
-	return { "applied": bool(res.get("applied", false)), "banked": int(res.get("banked", 0)) }
+	var out: Dictionary = {
+		"applied": bool(res.get("applied", false)),
+		"banked": int(res.get("banked", 0)),
+		"persisted": bool(res.get("persisted", true)),
+		"write_error": int(res.get("write_error", OK)),
+		"outbox_error": int(res.get("outbox_error", OK)),
+	}
+	if not bool(out["persisted"]):
+		push_error("[hud] abandon settle did not persist (write_error=%d outbox_error=%d); payout stays staged for next load" % [
+			int(out["write_error"]), int(out["outbox_error"])])
+	return out
 
 
 func _pause_return_to_den() -> void:
@@ -6636,6 +6743,24 @@ func _pause_return_to_den() -> void:
 	_set_paused(false)
 	reset_run_modes_for_hub()
 	get_tree().change_scene_to_file(pause_return_scene_path())
+
+
+## C3-02 (ADV03-01): Quit To Desktop / WM-close settle-as-capture.
+## PORT_DECISION (pending native dump): settle the live run as a capture
+## (stashed kept, carried forfeited via _settle_run_for_exit) before
+## disconnecting and quitting, instead of a bare get_tree().quit() that
+## banked 0 and lost the stashed haul too. UE evidence: the BP quit leg is
+## DestroySession-only (BP_TATGameInstance ubergraph QuitToMainMenu entry,
+## zero UpdateMoney/StashMatchData calls — authored no-bank shape at that
+## layer), while the native bodies (ReturnToThievesDen TAT.hpp:9866,
+## AuthorityOnEarlyDisconnect :4642) are declarations only, so whether
+## native code banks stashed on disconnect/quit is NEEDS UE5 DUMP. The
+## settle reuses the shared loot_run_id+ledger, so HUD/mission settles are
+## exactly-once at money level.
+func _quit_to_desktop() -> void:
+	_settle_run_for_exit()
+	NetManager.disconnect_net()
+	get_tree().quit()
 
 
 ## Post-match Continue: mission_controller has already banked the run, so this

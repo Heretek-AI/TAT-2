@@ -153,6 +153,12 @@ class Producer:
     command: str
     outputs: tuple[str, ...]
     metrics: tuple[str, ...] = ()
+    # REGEN-AT-MERGE producers (ai_graphs/gas/niagara_events): tests emit to
+    # temp paths, so a checkout without a post-merge normalize legitimately
+    # has no generated output. Their genesis stamp records exists:false, and
+    # _collect_outputs/_compare_baseline tolerate only that absent case —
+    # an empty file still fails closed.
+    regen_at_merge: bool = False
 
 
 # Output tokens: gen: -> --generated, assets: -> --assets, root: -> repo root.
@@ -365,7 +371,9 @@ PRODUCERS = (
     Producer(
         "tools/parse_vfx.py",
         "python3 tools/parse_vfx.py",
-        ("gen:vfx",),
+        # A1-L5-22: per-file digests (was the whole gen:vfx directory, whose
+        # digest included niagara_overrides.json owned by the next producer).
+        ("gen:vfx/systems.json", "gen:vfx/catalogue.md"),
     ),
     # RE Wave 2 (issue #245): 225 BPUI_* widget layouts, one JSON per widget.
     # The producer is in NORMALIZERS; the directory digest covers the whole
@@ -375,9 +383,10 @@ PRODUCERS = (
         "python3 tools/parse_umg.py",
         ("gen:ui/layouts",),
     ),
-    # BETA-08: versioned Niagara override parameters for the runtime. Shares
-    # gen:vfx with parse_vfx.py (the directory digest covers both outputs, like
-    # the parse_tables/parse_curves coupling): a refresh must regenerate both.
+    # BETA-08: versioned Niagara override parameters for the runtime.
+    # A1-L5-22: per-file digest — parse_vfx no longer claims the whole
+    # gen:vfx directory, so regenerating one producer cannot move the
+    # other's stamp (false credit / churn). Baseline restamp at merge.
     Producer(
         "tools/parse_niagara_overrides.py",
         "python3 tools/parse_niagara_overrides.py",
@@ -431,6 +440,30 @@ PRODUCERS = (
         "tools/parse_stealthball_array.py",
         "python3 tools/parse_stealthball_array.py",
         ("gen:ui/stealthball_array.json",),
+    ),
+    # REGEN-AT-MERGE producers (tests emit to temp paths; outputs land only
+    # via `make normalize` at merged HEAD). Genesis stamps record exists:false
+    # honestly — never a fabricated hash — and the refresh after that
+    # normalize stamps the real outputs. Presence here keeps
+    # _producer_coverage_failures honest (it scans tools/parse_*.py); the
+    # tolerant absent-output path is gated on regen_at_merge below.
+    Producer(
+        "tools/parse_ai_graphs.py",
+        "python3 tools/parse_ai_graphs.py",
+        ("gen:ai/ai_graphs.json",),
+        regen_at_merge=True,
+    ),
+    Producer(
+        "tools/parse_gas.py",
+        "python3 tools/parse_gas.py",
+        ("gen:gameplay/gas.json",),
+        regen_at_merge=True,
+    ),
+    Producer(
+        "tools/parse_niagara_events.py",
+        "python3 tools/parse_niagara_events.py",
+        ("gen:vfx/niagara_events.json",),
+        regen_at_merge=True,
     ),
 )
 
@@ -1667,6 +1700,14 @@ def _collect_outputs(producer: Producer, paths: Paths) -> tuple[dict, list[str]]
         digest = _digest_path(path)
         outputs[token] = digest
         if not digest["exists"]:
+            # REGEN-AT-MERGE: a genesis exists:false stamp is honest for a
+            # producer whose output lands only via `make normalize` at merged
+            # HEAD. Tolerate only the still-absent case; an empty file still
+            # fails below, and once the output exists content/hash gate
+            # normally. Bootstrap with --bootstrap-stamps, refresh with
+            # --refresh-stamps after the normalize (both need --approved-by).
+            if producer.regen_at_merge:
+                continue
             failures.append(
                 f"producer {producer.script}: output {token} is missing ({path}); "
                 f"regenerate with `{producer.command}`"
@@ -1772,6 +1813,19 @@ def _compare_baseline(
                         f"baseline: producer {producer.script} has no baseline for "
                         f"output {token}; run --refresh-stamps after regeneration"
                     )
+                continue
+            # REGEN-AT-MERGE genesis: still absent (exists:false) on both
+            # sides with no hash either side. Content/hash compare is a no-op
+            # ("" == ""); skip so a pre-normalize checkout does not fail on
+            # the honest genesis. The --refresh-stamps after the first
+            # normalize replaces it with the real digest.
+            if (
+                producer.regen_at_merge
+                and not digest["exists"]
+                and not old_digest.get("exists", True)
+                and not digest["sha256"]
+                and not old_digest.get("sha256")
+            ):
                 continue
             if digest["files"] < int(old_digest.get("files", 0)):
                 # The recorded migration decreases are accepted ONLY by an

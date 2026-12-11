@@ -213,7 +213,8 @@ func _run() -> void:
 						if tex != null and str(tex.resource_path).to_lower().find("puddle") >= 0:
 							puddle_decals += 1
 							break
-	# Exact: 20 authored in the load set (pinned by WET-PUDDLE-PLACED), 165 total decals < 256 cap, deterministic load.
+	# Exact: 20 authored in the load set (pinned by WET-PUDDLE-PLACED), 165 total decals < 256 cap,
+	# deterministic load.
 	_check(
 		puddle_decals == 20,
 		"WET-PUDDLE-SPAWNED",

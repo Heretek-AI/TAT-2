@@ -12,12 +12,14 @@ var device_id: String = ""
 var family: String = "junction"
 var params: Dictionary = {}
 var metric: Dictionary = {}
-
 var player: Node3D = null
 var action_targets: Array = []
 var power_source: Node = null
 var awake: bool = true
 var alive: bool = true
+var _powered_on: bool = false
+
+const _VfxManager := preload("res://src/core/vfx_manager.gd")
 
 
 func configure(rec: Dictionary, family_defaults: Dictionary, _difficulty_value: int = -1) -> void:
@@ -38,8 +40,36 @@ func set_action_targets(targets: Array) -> void:
 	action_targets = targets
 
 
+## A5-01: BP_PowerJunction binds PowerNetworkComponent.OnPoweredChanged(newPowered)
+## to its authored NS_PowerSupply_Electrify NiagaraComponent. The port junction
+## is data-only (no power edges in devices_runtime.json: source=null), so this
+## only forwards a wired supply's `powered` signal when device_layer connects
+## one via set_power_source; it never invents a powered state of its own.
+## NS_WireSpline_Electrify_Idle belongs to BP_PowerLine (no junction owner in
+## devices_runtime.json) and stays honestly unwired here.
 func set_power_source(src: Node) -> void:
+	if power_source != null and is_instance_valid(power_source) and power_source.has_signal("powered"):
+		if power_source.is_connected("powered", Callable(self, "_on_powered_changed")):
+			power_source.disconnect("powered", Callable(self, "_on_powered_changed"))
 	power_source = src
+	if src != null and src.has_signal("powered"):
+		if not src.is_connected("powered", Callable(self, "_on_powered_changed")):
+			src.connect("powered", Callable(self, "_on_powered_changed"))
+		_powered_on = bool(src.call("is_powered")) if src.has_method("is_powered") else false
+		_apply_electrify()
+
+
+func _on_powered_changed(on: bool) -> void:
+	_powered_on = on
+	_apply_electrify()
+
+
+func _apply_electrify() -> void:
+	if _powered_on:
+		_VfxManager.request_niagara_system(
+			"NS_PowerSupply_Electrify", self, global_position)
+	else:
+		_VfxManager.set_niagara_system_active("NS_PowerSupply_Electrify", false)
 
 
 func set_awake(value: bool) -> void:

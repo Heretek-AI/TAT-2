@@ -12,7 +12,7 @@ extends SceneTree
 ##
 ## Exit code 0 once the level built and the census printed, 1 on timeout.
 
-const TIMEOUT_MS: int = 900000
+const TIMEOUT_MS: int = 900_000
 
 
 func _initialize() -> void:
@@ -37,15 +37,69 @@ func _initialize() -> void:
 			stats = stats_v as Dictionary
 			break
 	if stats.is_empty():
-		printerr("PERF_PROBE FAIL: level_stats never populated (elapsed_ms=", Time.get_ticks_msec() - t0, ")")
+		printerr(
+			"PERF_PROBE FAIL: level_stats never populated (elapsed_ms=",
+			Time.get_ticks_msec() - t0,
+			")",
+		)
 		quit(1)
 		return
 	var census: Dictionary = stats.get("perf_census", {}) as Dictionary
 	print("PERF_PROBE elapsed_ms=", Time.get_ticks_msec() - t0)
-	print("PERF_PROBE env merge_cells=", OS.get_environment("TAT2_MERGE_CELLS"), " periph_range=", OS.get_environment("TAT2_PERIPH_RANGE"), " light_budget=", OS.get_environment("TAT2_LIGHT_BUDGET"), " shadow_heroes=", OS.get_environment("TAT2_SHADOW_HEROES"))
-	print("PERF_PROBE stats meshes=", int(stats.get("mesh_instances", 0)), " chunks=", int(stats.get("chunk_count", 0)), " lights=", int(stats.get("light_count", 0)), " occluders=", int(stats.get("occluder_count", 0)), " collision_bodies=", int(stats.get("collision_bodies", 0)), " collision_shapes=", int(stats.get("collision_shapes", 0)))
-	print("PERF_PROBE merge mode=", str(stats.get("merge_mode", "")), " candidates=", int(stats.get("merge_candidates", 0)), " cells=", int(stats.get("merge_cells", 0)), " nodes=", int(stats.get("merge_nodes", 0)), " surfaces_before=", int(stats.get("merge_surfaces_before", 0)), " surfaces_after=", int(stats.get("merge_surfaces_after", 0)), " skipped_visuals=", int(stats.get("merge_skipped_visuals", 0)), " skipped=", str(stats.get("merge_skipped", {})))
-	print("PERF_PROBE periph requested=", int(stats.get("periph_range", 0)), " applied=", int(stats.get("periph_range_applied", 0)), " kept_smaller=", int(stats.get("periph_range_kept_smaller", 0)), " skipped_mixed=", int(stats.get("periph_range_skipped_mixed", 0)), " skipped_other=", int(stats.get("periph_range_skipped_other", 0)))
+	print(
+		"PERF_PROBE env merge_cells=",
+		OS.get_environment("TAT2_MERGE_CELLS"),
+		" periph_range=",
+		OS.get_environment("TAT2_PERIPH_RANGE"),
+		" light_budget=",
+		OS.get_environment("TAT2_LIGHT_BUDGET"),
+		" shadow_heroes=",
+		OS.get_environment("TAT2_SHADOW_HEROES"),
+	)
+	print(
+		"PERF_PROBE stats meshes=",
+		int(stats.get("mesh_instances", 0)),
+		" chunks=",
+		int(stats.get("chunk_count", 0)),
+		" lights=",
+		int(stats.get("light_count", 0)),
+		" occluders=",
+		int(stats.get("occluder_count", 0)),
+		" collision_bodies=",
+		int(stats.get("collision_bodies", 0)),
+		" collision_shapes=",
+		int(stats.get("collision_shapes", 0)),
+	)
+	print(
+		"PERF_PROBE merge mode=",
+		str(stats.get("merge_mode", "")),
+		" candidates=",
+		int(stats.get("merge_candidates", 0)),
+		" cells=",
+		int(stats.get("merge_cells", 0)),
+		" nodes=",
+		int(stats.get("merge_nodes", 0)),
+		" surfaces_before=",
+		int(stats.get("merge_surfaces_before", 0)),
+		" surfaces_after=",
+		int(stats.get("merge_surfaces_after", 0)),
+		" skipped_visuals=",
+		int(stats.get("merge_skipped_visuals", 0)),
+		" skipped=",
+		str(stats.get("merge_skipped", {})),
+	)
+	print(
+		"PERF_PROBE periph requested=",
+		int(stats.get("periph_range", 0)),
+		" applied=",
+		int(stats.get("periph_range_applied", 0)),
+		" kept_smaller=",
+		int(stats.get("periph_range_kept_smaller", 0)),
+		" skipped_mixed=",
+		int(stats.get("periph_range_skipped_mixed", 0)),
+		" skipped_other=",
+		int(stats.get("periph_range_skipped_other", 0)),
+	)
 	print("PERF_PROBE census=", census)
 	scene.queue_free()
 	await process_frame

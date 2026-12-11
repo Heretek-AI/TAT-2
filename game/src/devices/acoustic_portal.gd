@@ -14,7 +14,6 @@ var params: Dictionary = {}
 var metric: Dictionary = {}
 ## Authored `params.authored_scale` ([x, y, z]); empty when the record has none.
 var authored_scale: Array = []
-
 var player: Node3D = null
 var action_targets: Array = []
 var power_source: Node = null

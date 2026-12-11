@@ -46,7 +46,6 @@ extends SceneTree
 
 const LOADER_PATH := "res://src/core/level_loader.gd"
 const MAT_DB := "res://data/generated/materials.json"
-
 const HORIZON_MI := "/Game/Art/Environment/Skybox/Buildings/MI_HorizonA"
 const HORIZON_MASK := "res://assets/ue/Raw/Art/Environment/Skybox/Buildings/T_HorizonA_BCO.png"
 const HORIZON_WRONG_ALBEDO := "res://assets/ue/Raw/MaterialLibrary/Environment/Metal/T_TrimMetalB_DA.png"
@@ -58,7 +57,6 @@ const MOUNTAIN_MESH := "/Game/Art/Environment/Skybox/Mountains/SM_Mountain02_Gra
 const MOUNTAIN_ALBEDO := "T_Mountain_16_Grass_BaseColor.png"
 const SPHERE_MESH := "/Game/Art/Environment/Utilities/SM_Sphere_100cm"
 const BAY_ROOF_MESH := "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_BayWindowA_6x8"
-
 ## W6L material pins (measured on the shipped materials.json).
 const PHONOGRAPH_MI := "/Game/Art/Environment/Props/Musical/Phonograph/ML/MI_Phonograph"
 const BRASS_MI := "/Game/MaterialLibrary/Environment/Metal/MI_TrimMetalA_brass"
@@ -177,7 +175,11 @@ func check_masked_opacity() -> void:
 			"MI_MagicSlime_Bubble composed alpha carries the bubble mask (%.1f %% masked)" % (composed_cut * 100.0),
 			"MI_MagicSlime_Bubble composed alpha has no cut-out (%.3f)" % composed_cut)
 	else:
-		_check(false, "MI_MagicSlime_Bubble builds a StandardMaterial3D", "MI_MagicSlime_Bubble not standard")
+		_check(
+			false,
+			"MI_MagicSlime_Bubble builds a StandardMaterial3D",
+			"MI_MagicSlime_Bubble not standard",
+		)
 	# A masked material with no texs.opacity must keep its own albedo alpha.
 	var pmat: Material = ll.call("get_material_for_ue", POSTER_MI)
 	if pmat is StandardMaterial3D:
@@ -217,7 +219,10 @@ func check_mountain_substitution() -> void:
 				all_mountain = false
 		_check(all_mountain,
 			"SM_Mountain02_Grass WorldGrid -> MI_Mountain17 (%s)" % MOUNTAIN_ALBEDO,
-			"SM_Mountain02_Grass surfaces are %s (expected only %s)" % [str(paths), MOUNTAIN_ALBEDO])
+			"SM_Mountain02_Grass surfaces are %s (expected only %s)" % [
+				str(paths),
+				MOUNTAIN_ALBEDO,
+			])
 		var any_grid: bool = false
 		for s: int in range(mmesh.get_surface_count()):
 			if bool(ll.call("_is_worldgrid_material", mmesh.surface_get_material(s))):
@@ -226,8 +231,8 @@ func check_mountain_substitution() -> void:
 			"SM_Mountain02_Grass still shows the WorldGrid placeholder")
 	# Negative controls: the placeholder stays where it is authored.
 	for rec: Dictionary in [
-		{"path": SPHERE_MESH, "label": "SM_Sphere_100cm"},
-		{"path": BAY_ROOF_MESH, "label": "SM_RoofUrbanB_Ext_BayWindowA_6x8"},
+		{ "path": SPHERE_MESH, "label": "SM_Sphere_100cm" },
+		{ "path": BAY_ROOF_MESH, "label": "SM_RoofUrbanB_Ext_BayWindowA_6x8" },
 	]:
 		var mp: String = str(rec["path"])
 		var info: Dictionary = ll.call("_get_mesh_and_shape", mp)
@@ -240,7 +245,10 @@ func check_mountain_substitution() -> void:
 			if bool(ll.call("_is_worldgrid_material", mesh.surface_get_material(s))):
 				grid_surfaces += 1
 		_check(grid_surfaces > 0,
-			"control: %s keeps its intentional WorldGrid surface (%d)" % [str(rec["label"]), grid_surfaces],
+			"control: %s keeps its intentional WorldGrid surface (%d)" % [
+				str(rec["label"]),
+				grid_surfaces,
+			],
 			"control: %s lost its WorldGrid surface (substitution not name-scoped)" % str(rec["label"]))
 
 
@@ -259,7 +267,10 @@ func check_poster_tint() -> void:
 			"MI_PosterWanted albedo tint is %s (DiffuseMaskTint leaked while its switch is off)" % str(sm.albedo_color))
 		_check(sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and is_equal_approx(sm.alpha_scissor_threshold, 0.3333),
 			"MI_PosterWanted is masked at the authored clip 0.3333",
-			"MI_PosterWanted mask clip is wrong (transparency=%d clip=%.4f)" % [sm.transparency, sm.alpha_scissor_threshold])
+			"MI_PosterWanted mask clip is wrong (transparency=%d clip=%.4f)" % [
+				sm.transparency,
+				sm.alpha_scissor_threshold,
+			])
 		_check(sm.cull_mode == BaseMaterial3D.CULL_DISABLED,
 			"MI_PosterWanted keeps two-sided (authored)", "MI_PosterWanted lost its two-sided flag")
 	# The authored vector exists in the DB and the switch is off for every MI.
@@ -273,7 +284,8 @@ func check_poster_tint() -> void:
 				continue
 			var switches: Dictionary = (info as Dictionary).get("switches", {})
 			for sk: Variant in switches.keys():
-				if str(sk).to_lower().replace("?", "") == "diffusecolormask" and switches[sk] == true:
+				if (str(sk).to_lower().replace("?", "") == "diffusecolormask"
+						and switches[sk] == true):
 					switch_on += 1
 			var vectors: Dictionary = (info as Dictionary).get("vectors", {})
 			if vectors.has("DiffuseMaskTint"):
@@ -284,25 +296,32 @@ func check_poster_tint() -> void:
 		"%d materials have DiffuseColorMask? on; re-measure the poster tint" % switch_on)
 	# The gate itself: off -> untouched, on -> linear_to_srgb converted once.
 	var off_info: Dictionary = {
-		"switches": {"DiffuseColorMask?": false},
-		"vectors": {"DiffuseMaskTint": [POSTER_MASK_TINT[0], POSTER_MASK_TINT[1], POSTER_MASK_TINT[2], 1.0]},
+		"switches": { "DiffuseColorMask?": false },
+		"vectors": { "DiffuseMaskTint": [POSTER_MASK_TINT[0], POSTER_MASK_TINT[1], POSTER_MASK_TINT[2], 1.0] },
 	}
 	var off_mat := StandardMaterial3D.new()
 	ll.call("_apply_diffuse_mask_tint", off_mat, off_info)
 	_check(off_mat.albedo_color.is_equal_approx(Color(1.0, 1.0, 1.0, 1.0)),
 		"switch off: DiffuseMaskTint is not applied", "switch off applied the tint: %s" % str(off_mat.albedo_color))
 	var on_info: Dictionary = {
-		"switches": {"DiffuseColorMask?": true},
-		"vectors": {"DiffuseMaskTint": [POSTER_MASK_TINT[0], POSTER_MASK_TINT[1], POSTER_MASK_TINT[2], 1.0]},
+		"switches": { "DiffuseColorMask?": true },
+		"vectors": { "DiffuseMaskTint": [POSTER_MASK_TINT[0], POSTER_MASK_TINT[1], POSTER_MASK_TINT[2], 1.0] },
 	}
 	var on_mat := StandardMaterial3D.new()
 	ll.call("_apply_diffuse_mask_tint", on_mat, on_info)
-	var want: Color = Color(POSTER_MASK_TINT[0], POSTER_MASK_TINT[1], POSTER_MASK_TINT[2]).linear_to_srgb()
+	var want: Color = Color(
+		POSTER_MASK_TINT[0],
+		POSTER_MASK_TINT[1],
+		POSTER_MASK_TINT[2],
+	).linear_to_srgb()
 	_check(on_mat.albedo_color.is_equal_approx(want),
 		"switch on: tint is linear_to_srgb(%s) once" % str(want),
 		"switch on tint is %s (expected %s)" % [str(on_mat.albedo_color), str(want)])
 	_check(absf(on_mat.albedo_color.r - POSTER_MASK_TINT[0]) > 0.05,
-		"switch on: the tint is not the raw linear value (%.3f vs %.3f)" % [on_mat.albedo_color.r, POSTER_MASK_TINT[0]],
+		"switch on: the tint is not the raw linear value (%.3f vs %.3f)" % [
+			on_mat.albedo_color.r,
+			POSTER_MASK_TINT[0],
+		],
 		"switch on tint equals the raw linear value (no sRGB conversion)")
 
 
@@ -347,7 +366,11 @@ func check_metallic_precedence() -> void:
 			"MI_Phonograph binds the ORM blue channel as the metallic map",
 			"MI_Phonograph lost its metallic map binding")
 	else:
-		_check(false, "MI_Phonograph builds a StandardMaterial3D", "MI_Phonograph not StandardMaterial3D")
+		_check(
+			false,
+			"MI_Phonograph builds a StandardMaterial3D",
+			"MI_Phonograph not StandardMaterial3D",
+		)
 	var brass: Material = ll.call("get_material_for_ue", BRASS_MI)
 	if brass is StandardMaterial3D:
 		var b := brass as StandardMaterial3D
@@ -355,7 +378,11 @@ func check_metallic_precedence() -> void:
 			"MI_TrimMetalA_brass is map-driven metal (metallic %.2f)" % b.metallic,
 			"MI_TrimMetalA_brass metallic %.2f < 0.8" % b.metallic)
 	else:
-		_check(false, "MI_TrimMetalA_brass builds a StandardMaterial3D", "brass not StandardMaterial3D")
+		_check(
+			false,
+			"MI_TrimMetalA_brass builds a StandardMaterial3D",
+			"brass not StandardMaterial3D",
+		)
 	var map_mat: Material = ll.call("get_material_for_ue", MAP_MI)
 	if map_mat is StandardMaterial3D:
 		var m := map_mat as StandardMaterial3D
@@ -363,7 +390,11 @@ func check_metallic_precedence() -> void:
 			"control: MI_Map_ThievesDen (Metallic Map? off) stays dielectric 0.0",
 			"control: MI_Map_ThievesDen metallic %.3f (map-off flat leaked)" % m.metallic)
 	else:
-		_check(false, "MI_Map_ThievesDen builds a StandardMaterial3D", "map material not StandardMaterial3D")
+		_check(
+			false,
+			"MI_Map_ThievesDen builds a StandardMaterial3D",
+			"map material not StandardMaterial3D",
+		)
 	# DB-wide: every map-on + ORM entry must resolve to 1.0, and map-off entries
 	# must keep their authored flat value.
 	var db := _db()
@@ -387,8 +418,15 @@ func check_metallic_precedence() -> void:
 			if not is_equal_approx(probe.metallic, 1.0):
 				on_bad.append("%s (%.3f)" % [str(key_v).get_file(), probe.metallic])
 		else:
-			var flat_v: Variant = ll.call("_ue_lookup", norm_params, ["metallic", "metalness", "flatmetallic"])
-			if flat_v != null and not is_equal_approx(probe.metallic, clampf(float(flat_v), 0.0, 1.0)):
+			var flat_v: Variant = ll.call(
+				"_ue_lookup",
+				norm_params,
+				["metallic", "metalness", "flatmetallic"],
+			)
+			if flat_v != null and not is_equal_approx(
+				probe.metallic,
+				clampf(float(flat_v), 0.0, 1.0),
+			):
 				off_bad.append("%s (%.3f vs %.3f)" % [str(key_v).get_file(), probe.metallic, float(flat_v)])
 	_check(on_count == METALLIC_MAP_ON_COUNT,
 		"metallic-map-on materials: %d generated (audit count)" % on_count,
@@ -414,7 +452,10 @@ func check_roughness_range() -> void:
 			"brass roughness scalar %.3f (not 1.0)" % b.roughness)
 		var mean: float = _mean_green(b.roughness_texture)
 		_check(absf(mean - BRASS_ROUGHNESS_MEAN) <= 0.02,
-			"brass baked roughness mean %.3f (target %.2f, old midpoint gave 0.17)" % [mean, BRASS_ROUGHNESS_MEAN],
+			"brass baked roughness mean %.3f (target %.2f, old midpoint gave 0.17)" % [
+				mean,
+				BRASS_ROUGHNESS_MEAN,
+			],
 			"brass baked roughness mean %.3f outside %.2f +/- 0.02" % [mean, BRASS_ROUGHNESS_MEAN])
 		var img: Image = b.roughness_texture.get_image() if b.roughness_texture != null else null
 		_check(img != null and img.get_format() == Image.FORMAT_L8,
@@ -430,10 +471,17 @@ func check_roughness_range() -> void:
 			"identity range allocated a remap or kept a midpoint scalar (%.3f)" % p.roughness)
 		var mean2: float = _mean_green(p.roughness_texture)
 		_check(absf(mean2 - PAPER_ROUGHNESS_MEAN) <= 0.03,
-			"paper-range roughness mean %.3f (target %.2f; old midpoint gave 0.35)" % [mean2, PAPER_ROUGHNESS_MEAN],
+			"paper-range roughness mean %.3f (target %.2f; old midpoint gave 0.35)" % [
+				mean2,
+				PAPER_ROUGHNESS_MEAN,
+			],
 			"paper roughness mean %.3f outside %.2f +/- 0.03" % [mean2, PAPER_ROUGHNESS_MEAN])
 	else:
-		_check(false, "paper material builds a StandardMaterial3D", "paper material not StandardMaterial3D")
+		_check(
+			false,
+			"paper material builds a StandardMaterial3D",
+			"paper material not StandardMaterial3D",
+		)
 	# DB-wide: only genuine low<high, non-identity ranges allocate a bake, and
 	# no-ORM ranges use the safe high end.
 	var db := _db()
@@ -484,16 +532,44 @@ func check_two_tone_emissive() -> void:
 			"MI_LightSmGlassA_Gold keeps the authored 2.2 multiplier",
 			"MI_LightSmGlassA_Gold energy %.3f (expected 2.2)" % g.emission_energy_multiplier)
 	else:
-		_check(false, "MI_LightSmGlassA_Gold builds a StandardMaterial3D", "gold lamp not StandardMaterial3D")
+		_check(
+			false,
+			"MI_LightSmGlassA_Gold builds a StandardMaterial3D",
+			"gold lamp not StandardMaterial3D",
+		)
 	for rec: Dictionary in [
-		{"path": BLUE_LAMP_MI, "label": "small blue lamp", "tint": Color(0.0723, 0.4125, 1.0), "cap": GLASS_CAP},
-		{"path": GLASS_LIGHT_MI, "label": "gold glass light", "tint": Color(1.0, 0.5788, 0.2292), "cap": GLASS_CAP},
-		{"path": GUARD_LANTERN_MI, "label": "guard lantern", "tint": Color(1.0, 0.7231, 0.4287), "cap": GUARD_LANTERN_CAP},
-		{"path": LARGE_LAMP_MI, "label": "large orange lamp", "tint": Color(0.2, 0.056, 0.0), "cap": LARGE_LAMP_CAP},
+		{
+			"path": BLUE_LAMP_MI,
+			"label": "small blue lamp",
+			"tint": Color(0.0723, 0.4125, 1.0),
+			"cap": GLASS_CAP,
+		},
+		{
+			"path": GLASS_LIGHT_MI,
+			"label": "gold glass light",
+			"tint": Color(1.0, 0.5788, 0.2292),
+			"cap": GLASS_CAP,
+		},
+		{
+			"path": GUARD_LANTERN_MI,
+			"label": "guard lantern",
+			"tint": Color(1.0, 0.7231, 0.4287),
+			"cap": GUARD_LANTERN_CAP,
+		},
+		{
+			"path": LARGE_LAMP_MI,
+			"label": "large orange lamp",
+			"tint": Color(0.2, 0.056, 0.0),
+			"cap": LARGE_LAMP_CAP,
+		},
 	]:
 		var mat: Material = ll.call("get_material_for_ue", str(rec["path"]))
 		if not (mat is StandardMaterial3D):
-			_check(false, "%s builds a StandardMaterial3D" % str(rec["label"]), "not StandardMaterial3D")
+			_check(
+				false,
+				"%s builds a StandardMaterial3D" % str(rec["label"]),
+				"not StandardMaterial3D",
+			)
 			continue
 		var sm := mat as StandardMaterial3D
 		var want: Color = rec["tint"] as Color
@@ -501,8 +577,16 @@ func check_two_tone_emissive() -> void:
 			"%s emits its authored lit tint %s (not white)" % [str(rec["label"]), str(want)],
 			"%s emission is %s (expected %s)" % [str(rec["label"]), str(sm.emission), str(want)])
 		_check(sm.emission_energy_multiplier <= float(rec["cap"]) + 0.001,
-			"%s energy %.2f <= %.1f" % [str(rec["label"]), sm.emission_energy_multiplier, float(rec["cap"])],
-			"%s energy %.2f above the %.1f family cap" % [str(rec["label"]), sm.emission_energy_multiplier, float(rec["cap"])])
+			"%s energy %.2f <= %.1f" % [
+				str(rec["label"]),
+				sm.emission_energy_multiplier,
+				float(rec["cap"]),
+			],
+			"%s energy %.2f above the %.1f family cap" % [
+				str(rec["label"]),
+				sm.emission_energy_multiplier,
+				float(rec["cap"]),
+			])
 
 
 ## W6L #6b: no material may emit pure white above 4 (authored strength included).
@@ -568,15 +652,22 @@ func check_den_pane() -> void:
 			"MI_GlassPanels opacity_scale capped at 1.0",
 			"MI_GlassPanels opacity_scale %.2f" % float(s2.get_shader_parameter("opacity_scale")))
 	else:
-		_check(false, "MI_GlassPanels builds the glass shader", "MI_GlassPanels not a ShaderMaterial")
+		_check(
+			false,
+			"MI_GlassPanels builds the glass shader",
+			"MI_GlassPanels not a ShaderMaterial",
+		)
 	# Scope: the cap only applies when an opacity map is bound.
-	var maskless := {"params": {"Opacity": 2.0}, "texs": {}}
+	var maskless := { "params": { "Opacity": 2.0 }, "texs": {} }
 	var mat_a: Material = ll.call("_build_glass_material", maskless, null, null)
 	if mat_a is ShaderMaterial:
 		_check(is_equal_approx(float((mat_a as ShaderMaterial).get_shader_parameter("opacity_scale")), 2.0),
 			"control: mask-less glass keeps its authored opacity 2.0",
 			"mask-less glass was capped: %.2f" % float((mat_a as ShaderMaterial).get_shader_parameter("opacity_scale")))
-	var op_tex: Texture2D = ll.call("_load_tex", "res://assets/ue/Raw/MaterialLibrary/Environment/Glass/WIndowPanels/T_DisplayGlass_O.png") as Texture2D
+	var op_tex: Texture2D = ll.call(
+		"_load_tex",
+		"res://assets/ue/Raw/MaterialLibrary/Environment/Glass/WIndowPanels/T_DisplayGlass_O.png",
+	) as Texture2D
 	var mat_b: Material = ll.call("_build_glass_material", maskless, null, op_tex)
 	if mat_b is ShaderMaterial:
 		_check(is_equal_approx(float((mat_b as ShaderMaterial).get_shader_parameter("opacity_scale")), 1.0),
@@ -587,10 +678,10 @@ func check_den_pane() -> void:
 ## W6L #8: backlight only for authored foliage, never flat subsurface cards.
 func check_foliage_backlight() -> void:
 	for rec: Dictionary in [
-		{"path": POSTER_MI, "label": "MI_PosterWanted"},
-		{"path": POSTER_A_MI, "label": "MI_PosterA"},
-		{"path": DECAL_POSTER_MI, "label": "MI_DecalPosters"},
-		{"path": COINS_MI, "label": "MI_Coins"},
+		{ "path": POSTER_MI, "label": "MI_PosterWanted" },
+		{ "path": POSTER_A_MI, "label": "MI_PosterA" },
+		{ "path": DECAL_POSTER_MI, "label": "MI_DecalPosters" },
+		{ "path": COINS_MI, "label": "MI_Coins" },
 	]:
 		var mat: Material = ll.call("get_material_for_ue", str(rec["path"]))
 		if mat is StandardMaterial3D:
@@ -598,11 +689,15 @@ func check_foliage_backlight() -> void:
 				"%s has no backlight (MSM_Subsurface is not foliage)" % str(rec["label"]),
 				"%s still has backlight_enabled" % str(rec["label"]))
 		else:
-			_check(false, "%s builds a StandardMaterial3D" % str(rec["label"]), "not StandardMaterial3D")
+			_check(
+				false,
+				"%s builds a StandardMaterial3D" % str(rec["label"]),
+				"not StandardMaterial3D",
+			)
 	for rec2: Dictionary in [
-		{"path": BIRCH_LEAVES_MI, "label": "MI_BirchLeaves", "want": true},
-		{"path": PINE_NEEDLES_MI, "label": "MI_ISMPineNeedles", "want": true},
-		{"path": BIRCH_BARK_MI, "label": "MI_BirchBark", "want": false},
+		{ "path": BIRCH_LEAVES_MI, "label": "MI_BirchLeaves", "want": true },
+		{ "path": PINE_NEEDLES_MI, "label": "MI_ISMPineNeedles", "want": true },
+		{ "path": BIRCH_BARK_MI, "label": "MI_BirchBark", "want": false },
 	]:
 		var mat2: Material = ll.call("get_material_for_ue", str(rec2["path"]))
 		if mat2 is StandardMaterial3D:
@@ -610,7 +705,11 @@ func check_foliage_backlight() -> void:
 				"%s backlight=%s (authored foliage rule)" % [str(rec2["label"]), str(rec2["want"])],
 				"%s backlight changed" % str(rec2["label"]))
 		else:
-			_check(false, "%s builds a StandardMaterial3D" % str(rec2["label"]), "not StandardMaterial3D")
+			_check(
+				false,
+				"%s builds a StandardMaterial3D" % str(rec2["label"]),
+				"not StandardMaterial3D",
+			)
 	var db := _db()
 	var poster_info: Dictionary = db.get(POSTER_MI, {})
 	var leaves_info: Dictionary = db.get(BIRCH_LEAVES_MI, {})
@@ -620,7 +719,10 @@ func check_foliage_backlight() -> void:
 	_check(bool(ll.call("_is_authored_foliage", leaves_info, "EMaterialShadingModel::MSM_Subsurface")),
 		"birch leaves MSM_Subsurface is classified as foliage",
 		"birch leaves lost the foliage classification")
-	var synth: Dictionary = {"path": "/Game/ThirdParty/Stylized_forest_2/Materials/Trees/M_FoliageBase", "texs": {}}
+	var synth: Dictionary = {
+		"path": "/Game/ThirdParty/Stylized_forest_2/Materials/Trees/M_FoliageBase",
+		"texs": {},
+	}
 	_check(bool(ll.call("_is_authored_foliage", synth, "EMaterialShadingModel::MSM_TwoSidedFoliage")),
 		"MSM_TwoSidedFoliage is foliage regardless of tokens",
 		"MSM_TwoSidedFoliage lost the foliage classification")

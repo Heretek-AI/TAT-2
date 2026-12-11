@@ -155,7 +155,12 @@ func _authored_meshes(level_path: String) -> Array:
 	return m
 
 
-func _authored_count_near(level_path: String, needle: String, center: Vector3, radius: float) -> int:
+func _authored_count_near(
+	level_path: String,
+	needle: String,
+	center: Vector3,
+	radius: float,
+) -> int:
 	var n: int = 0
 	for m_var: Variant in _authored_meshes(level_path):
 		if not (m_var is Dictionary):
@@ -217,7 +222,11 @@ func _run() -> void:
 	var res: Dictionary = await _helpers.call("instantiate_mission", CONTRACT_ORDER, 900, 1)
 	var mission: Node = res.get("mission") as Node
 	var timed_out: bool = bool(res.get("timed_out", true))
-	if not _check(mission != null and not timed_out, "BOOT", "real Contract 02 Guildhall mission loaded timed_out=%s" % str(timed_out)):
+	if not _check(
+		mission != null and not timed_out,
+		"BOOT",
+		"real Contract 02 Guildhall mission loaded timed_out=%s" % str(timed_out),
+	):
 		_helpers.call("restore_state")
 		print("P1_STREET FAIL checks=%d fails=%d" % [_checks, _fails])
 		quit(1)
@@ -232,25 +241,85 @@ func _run() -> void:
 	var periph: String = "res://data/generated/levels/Guildhall/Guildhall_PeripheryA.tatlevel.json"
 	var crates: int = _authored_count_near(periph, "/Props/Containers/Crates/", ALLEY_CENTER, 10.0)
 	var loaded_crates: int = _loaded_instance_count(mission, "/Props/Containers/Crates/")
-	_check(crates >= CRATE_MIN and loaded_crates >= crates, "KF15-CRATES", "authored_near_alley=%d min=%d loaded_map_instances=%d" % [crates, CRATE_MIN, loaded_crates])
-	var ladders: int = _authored_count_near(periph, "SM_Automobile_Truck_Ladder", Vector3(-1.7, 22.9, 69.2), 3.0)
+	_check(
+		crates >= CRATE_MIN and loaded_crates >= crates,
+		"KF15-CRATES",
+		"authored_near_alley=%d min=%d loaded_map_instances=%d" % [
+			crates,
+			CRATE_MIN,
+			loaded_crates,
+		],
+	)
+	var ladders: int = _authored_count_near(
+		periph,
+		"SM_Automobile_Truck_Ladder",
+		Vector3(-1.7, 22.9, 69.2),
+		3.0,
+	)
 	var loaded_ladders: int = _loaded_instance_count(mission, "SM_Automobile_Truck_Ladder")
-	_check(ladders == 2 and loaded_ladders >= ladders, "KF15-LADDER", "authored_near_alley=%d expected=2 loaded_map_instances=%d" % [ladders, loaded_ladders])
-	var weeds_spike: int = _authored_count_near(periph, "SM_SpikeFlowerA", Vector3(-0.5, 24.8, 75.0), 8.0)
-	var weeds_burdock: int = _authored_count_near(periph, "SM_sf2_burdock_02", Vector3(-0.5, 24.8, 75.0), 8.0)
-	var loaded_weeds: int = _loaded_instance_count(mission, "SM_SpikeFlowerA") + _loaded_instance_count(mission, "SM_sf2_burdock_02")
+	_check(
+		ladders == 2 and loaded_ladders >= ladders,
+		"KF15-LADDER",
+		"authored_near_alley=%d expected=2 loaded_map_instances=%d" % [ladders, loaded_ladders],
+	)
+	var weeds_spike: int = _authored_count_near(
+		periph,
+		"SM_SpikeFlowerA",
+		Vector3(-0.5, 24.8, 75.0),
+		8.0,
+	)
+	var weeds_burdock: int = _authored_count_near(
+		periph,
+		"SM_sf2_burdock_02",
+		Vector3(-0.5, 24.8, 75.0),
+		8.0,
+	)
+	var loaded_weeds: int = _loaded_instance_count(
+		mission,
+		"SM_SpikeFlowerA",
+	) + _loaded_instance_count(mission, "SM_sf2_burdock_02")
 	var weeds: int = weeds_spike + weeds_burdock
-	_check(weeds >= WEED_MIN and loaded_weeds >= weeds, "KF15-WEEDS", "authored_near_alley=%d (spike=%d burdock=%d) min=%d loaded_map_instances=%d" % [weeds, weeds_spike, weeds_burdock, WEED_MIN, loaded_weeds])
-	var wall_light: int = _authored_count_near(periph, "SM_LightSmC_Iron", Vector3(-6.18, 21.19, 75.05), 1.5)
+	_check(
+		weeds >= WEED_MIN and loaded_weeds >= weeds,
+		"KF15-WEEDS",
+		"authored_near_alley=%d (spike=%d burdock=%d) min=%d loaded_map_instances=%d" % [
+			weeds,
+			weeds_spike,
+			weeds_burdock,
+			WEED_MIN,
+			loaded_weeds,
+		],
+	)
+	var wall_light: int = _authored_count_near(
+		periph,
+		"SM_LightSmC_Iron",
+		Vector3(-6.18, 21.19, 75.05),
+		1.5,
+	)
 	var loaded_wall_lights: int = _loaded_instance_count(mission, "SM_LightSmC_Iron")
-	_check(wall_light >= 1 and loaded_wall_lights >= 1, "KF15-WALLLIGHT", "authored_near_alley=%d loaded_map_instances=%d" % [wall_light, loaded_wall_lights])
+	_check(
+		wall_light >= 1 and loaded_wall_lights >= 1,
+		"KF15-WALLLIGHT",
+		"authored_near_alley=%d loaded_map_instances=%d" % [wall_light, loaded_wall_lights],
+	)
 
 	# HARD_LIMIT: drums have no authored placement in the KF15 alley.
-	var drums_alley: int = _authored_count_near(periph, "/Props/Containers/Barrels/", ALLEY_CENTER, 12.0)
+	var drums_alley: int = _authored_count_near(
+		periph,
+		"/Props/Containers/Barrels/",
+		ALLEY_CENTER,
+		12.0,
+	)
 	drums_alley += _authored_count_near(periph, "/Props/Containers/Casks/", ALLEY_CENTER, 12.0)
 	var drums_map: int = _loaded_instance_count(mission, "SM_Metal_Barrel")
 	if drums_alley == 0:
-		_hard_limit("drums", "alley_records=0 authored_assets=SM_Metal_BarrelA/B/C (loaded_map_instances=%d) query=Containers/Barrels+Containers/Casks within 12 m of %s" % [drums_map, ALLEY_CENTER])
+		_hard_limit(
+			"drums",
+			"alley_records=0 authored_assets=SM_Metal_BarrelA/B/C (loaded_map_instances=%d) query=Containers/Barrels+Containers/Casks within 12 m of %s" % [
+				drums_map,
+				ALLEY_CENTER,
+			],
+		)
 
 	# HARD_LIMIT: BARRON'S DEMOLITION has no extracted mesh/material/texture.
 	var barron_hits: int = 0
@@ -274,27 +343,55 @@ func _run() -> void:
 	var banners: int = _loaded_instance_count(mission, "SM_BannerB")
 	banners += _loaded_instance_count(mission, "SM_BannerWall_IronBeam")
 	if barron_hits == 0:
-		_hard_limit("banner", "BARRON'S DEMOLITION absent: 0 name hits in 9 Guildhall level JSONs, banners_in_map=%d (SM_BannerB/SM_BannerWall_IronBeam are the KILCAIRN heraldic T_BannerSet_D set)" % banners)
+		_hard_limit(
+			"banner",
+			"BARRON'S DEMOLITION absent: 0 name hits in 9 Guildhall level JSONs, banners_in_map=%d (SM_BannerB/SM_BannerWall_IronBeam are the KILCAIRN heraldic T_BannerSet_D set)" % banners,
+		)
 
 	# --- KF16 car + authored interaction -----------------------------------
 	var lens: Array = _find_nearest_node(mission, "SM_Automobile_Lights_B", CAR_LENS_TARGET, 1.0)
 	var lens_ok: bool = not lens.is_empty() and lens[0] != null
-	_check(lens_ok, "KF16-CAR-LENS", "SM_Automobile_Lights_B dist=%s" % (("%.3f" % float(lens[2])) if lens_ok else "missing"))
-	var cabin: Array = _find_nearest_node(mission, "SM_Automobile_Cabin_A", Vector3(18.79, 20.15, 66.35), 1.0)
-	_check(not cabin.is_empty() and cabin[0] != null, "KF16-CAR-BODY", "SM_Automobile_Cabin_A dist=%s" % (("%.3f" % float(cabin[2])) if not cabin.is_empty() and cabin[0] != null else "missing"))
+	_check(
+		lens_ok,
+		"KF16-CAR-LENS",
+		"SM_Automobile_Lights_B dist=%s" % (("%.3f" % float(lens[2])) if lens_ok else "missing"),
+	)
+	var cabin: Array = _find_nearest_node(
+		mission,
+		"SM_Automobile_Cabin_A",
+		Vector3(18.79, 20.15, 66.35),
+		1.0,
+	)
+	_check(
+		not cabin.is_empty() and cabin[0] != null,
+		"KF16-CAR-BODY",
+		"SM_Automobile_Cabin_A dist=%s" % (("%.3f" % float(cabin[2])) if not cabin.is_empty() and cabin[0] != null else "missing"),
+	)
 	var cars: Array = get_nodes_in_group("street_car")
 	var car: Node = (cars[0] as Node) if cars.size() == 1 else null
 	_check(car != null, "KF16-CAR-INTERACT", "street_car nodes=%d expected=1" % cars.size())
 	if car != null:
 		var prompt: String = str(car.call("get_interact_prompt"))
 		_check(prompt == "[F] INTERACT", "KF16-CAR-PROMPT", "prompt=%s" % prompt)
-		_check(int(car.call("get_headlight_count")) == 2, "KF16-CAR-LIGHTS", "headlight_count=%d" % int(car.call("get_headlight_count")))
+		_check(
+			int(car.call("get_headlight_count")) == 2,
+			"KF16-CAR-LIGHTS",
+			"headlight_count=%d" % int(car.call("get_headlight_count")),
+		)
 		# Authored key sampling (CurveFloat_2) without waiting 10 s.
 		var f05: float = float(car.call("flash_value_at", 0.5))
 		var f15: float = float(car.call("flash_value_at", 1.5))
 		var f00: float = float(car.call("flash_value_at", 0.0))
-		_check(absf(f05 - 1.0) <= 0.001 and absf(f15) <= 0.001 and absf(f00) <= 0.001, "KF16-FLASH-CURVE", "curve 0.0=%.2f 0.5=%.2f 1.5=%.2f authored keys 0@0/1@0.2..1.0/0@1.1" % [f00, f05, f15])
-		_check(float(car.call("get_flash_energy")) > 1.6, "KF16-FLASH-LEVEL", "flash_energy=%.3f authored 50 lm via light_energy_for_intensity" % float(car.call("get_flash_energy")))
+		_check(
+			absf(f05 - 1.0) <= 0.001 and absf(f15) <= 0.001 and absf(f00) <= 0.001,
+			"KF16-FLASH-CURVE",
+			"curve 0.0=%.2f 0.5=%.2f 1.5=%.2f authored keys 0@0/1@0.2..1.0/0@1.1" % [f00, f05, f15],
+		)
+		_check(
+			float(car.call("get_flash_energy")) > 1.6,
+			"KF16-FLASH-LEVEL",
+			"flash_energy=%.3f authored 50 lm via light_energy_for_intensity" % float(car.call("get_flash_energy")),
+		)
 		var rest_lens: float = float(car.call("get_lens_emission_energy"))
 		_check(rest_lens <= 0.001, "KF16-LENS-OFF", "lens emission at rest=%.3f" % rest_lens)
 		var base_l: float = float(car.call("get_headlight_energy", 0))
@@ -309,27 +406,64 @@ func _run() -> void:
 		if am != null and am.has_method("has_real_clip"):
 			horn_ok = bool(am.call("has_real_clip", "car_horn"))
 		var horn_played: bool = bool(car.get_meta("horn_played", false))
-		_check(horn_ok and horn_played, "KF16-HORN-CLIP", "has_real_clip(car_horn)=%s play_car_horn=%s authored event=%s" % [str(horn_ok), str(horn_played), str(car.get_meta("last_horn_event", ""))])
-		_check(int(car.call("get_honk_count")) == 1, "KF16-HONK-COUNT", "honk_count=%d" % int(car.call("get_honk_count")))
+		_check(
+			horn_ok and horn_played,
+			"KF16-HORN-CLIP",
+			"has_real_clip(car_horn)=%s play_car_horn=%s authored event=%s" % [
+				str(horn_ok),
+				str(horn_played),
+				str(car.get_meta("last_horn_event", "")),
+			],
+		)
+		_check(
+			int(car.call("get_honk_count")) == 1,
+			"KF16-HONK-COUNT",
+			"honk_count=%d" % int(car.call("get_honk_count")),
+		)
 		var stim_ok: bool = false
 		for rec: Dictionary in _noise_records:
-			if str(rec.get("tag", "")) == "car_alarm" and str(rec.get("stim_tag", "")) == "AI.Stim.Hearing.CarAlarm":
+			if (str(rec.get("tag", "")) == "car_alarm"
+					and str(rec.get("stim_tag", "")) == "AI.Stim.Hearing.CarAlarm"):
 				stim_ok = true
-		_check(stim_ok, "KF16-CAR-STIM", "noise records=%d authored StimTag=AI.Stim.Hearing.CarAlarm" % _noise_records.size())
+		_check(
+			stim_ok,
+			"KF16-CAR-STIM",
+			"noise records=%d authored StimTag=AI.Stim.Hearing.CarAlarm" % _noise_records.size(),
+		)
 		var hd_scr: GDScript = load("res://src/ai/hearing_data.gd") as GDScript
 		var stim_range: float = -1.0
 		if hd_scr != null:
 			stim_range = float(hd_scr.call("max_range_m", "car_alarm"))
-		_check(absf(stim_range - 50.0) <= 0.01, "KF16-CAR-STIM-RANGE", "HearingData.max_range_m(car_alarm)=%.2f authored 50.0" % stim_range)
+		_check(
+			absf(stim_range - 50.0) <= 0.01,
+			"KF16-CAR-STIM-RANGE",
+			"HearingData.max_range_m(car_alarm)=%.2f authored 50.0" % stim_range,
+		)
 		if nb != null and nb.has_signal("noise_record_emitted"):
 			nb.disconnect("noise_record_emitted", Callable(self, "_on_noise"))
 		var lit_l: float = float(car.call("get_headlight_energy", 0))
 		var lit_lens: float = float(car.call("get_lens_emission_energy"))
-		_check(float(car.call("get_last_flash")) > 0.9, "KF16-FLASH-ON", "flash=%.3f after 0.5 s" % float(car.call("get_last_flash")))
-		_check(lit_l > base_l + 1.6, "KF16-HEADLIGHT-LIT", "spot energy %.3f -> %.3f" % [base_l, lit_l])
-		_check(lit_lens > 1.9, "KF16-LENS-FLASH", "lens emission %.3f -> %.3f authored 2.0" % [rest_lens, lit_lens])
+		_check(
+			float(car.call("get_last_flash")) > 0.9,
+			"KF16-FLASH-ON",
+			"flash=%.3f after 0.5 s" % float(car.call("get_last_flash")),
+		)
+		_check(
+			lit_l > base_l + 1.6,
+			"KF16-HEADLIGHT-LIT",
+			"spot energy %.3f -> %.3f" % [base_l, lit_l],
+		)
+		_check(
+			lit_lens > 1.9,
+			"KF16-LENS-FLASH",
+			"lens emission %.3f -> %.3f authored 2.0" % [rest_lens, lit_lens],
+		)
 		car.call("stop_alarm")
-		_check(float(car.call("get_headlight_energy", 0)) <= base_l + 0.001 and float(car.call("get_lens_emission_energy")) <= 0.001 and not bool(car.call("is_alarm_active")), "KF16-FLASH-OFF", "alarm stopped, base restored")
+		_check(
+			float(car.call("get_headlight_energy", 0)) <= base_l + 0.001 and float(car.call("get_lens_emission_energy")) <= 0.001 and not bool(car.call("is_alarm_active")),
+			"KF16-FLASH-OFF",
+			"alarm stopped, base restored",
+		)
 		# The two authored-placement beams must point down the gate approach.
 		var aim_ok: bool = true
 		var spots: Array = car.get("headlight_spots") as Array
@@ -350,13 +484,40 @@ func _run() -> void:
 		var gmesh: Mesh = _mesh_of(gate[0] as GeometryInstance3D)
 		if gmesh != null:
 			gate_surfaces = gmesh.get_surface_count()
-	_check(gate_ok and gate_surfaces == 4, "KF16-GATE-SIGN", "SM_Guildhall_Sign dist=%s surfaces=%d expected 4 (letters+crest)" % [("%.3f" % float(gate[2])) if gate_ok else "missing", gate_surfaces])
-	var griffins: int = _authored_count_near(periph, "SM_StatueGriffonA", Vector3(10.1, 23.45, 24.75), 6.0)
+	_check(
+		gate_ok and gate_surfaces == 4,
+		"KF16-GATE-SIGN",
+		"SM_Guildhall_Sign dist=%s surfaces=%d expected 4 (letters+crest)" % [
+			("%.3f" % float(gate[2])) if gate_ok else "missing",
+			gate_surfaces,
+		],
+	)
+	var griffins: int = _authored_count_near(
+		periph,
+		"SM_StatueGriffonA",
+		Vector3(10.1, 23.45, 24.75),
+		6.0,
+	)
 	var loaded_griffins: int = _loaded_instance_count(mission, "SM_StatueGriffonA")
-	_check(griffins == 2 and loaded_griffins >= 2, "KF18-GRIFFINS", "authored SM_StatueGriffonA=%d expected=2 loaded_map_instances=%d at x5.65/14.55 z24.75" % [griffins, loaded_griffins])
-	var transformers: int = _count_near(mission, "SM_ElectricalTransformer_Main", Vector3.ZERO, 100000.0)
+	_check(
+		griffins == 2 and loaded_griffins >= 2,
+		"KF18-GRIFFINS",
+		"authored SM_StatueGriffonA=%d expected=2 loaded_map_instances=%d at x5.65/14.55 z24.75" % [
+			griffins,
+			loaded_griffins,
+		],
+	)
+	var transformers: int = _count_near(
+		mission,
+		"SM_ElectricalTransformer_Main",
+		Vector3.ZERO,
+		100_000.0,
+	)
 	var mats: Dictionary = _read_json("res://data/generated/materials.json")
-	var xf_v: Variant = mats.get("/Game/Art/Gameplay/ElectricPowerSource/ElectricalTransformer/MI_ElectricalTransformer", null)
+	var xf_v: Variant = mats.get(
+		"/Game/Art/Gameplay/ElectricPowerSource/ElectricalTransformer/MI_ElectricalTransformer",
+		null,
+	)
 	var xf: Dictionary = {}
 	if xf_v is Dictionary:
 		xf = xf_v as Dictionary
@@ -365,12 +526,23 @@ func _run() -> void:
 	if xf_texs_v is Dictionary:
 		xf_texs = xf_texs_v as Dictionary
 	var xf_tex: String = str(xf_texs.get("albedo", ""))
-	_check(transformers > 0 and xf_tex.ends_with("T_ElectricalTransformer_D.png"), "KF18-GEAR-PLATE", "SM_ElectricalTransformer_Main=%d plate_albedo=%s" % [transformers, xf_tex])
+	_check(
+		transformers > 0 and xf_tex.ends_with("T_ElectricalTransformer_D.png"),
+		"KF18-GEAR-PLATE",
+		"SM_ElectricalTransformer_Main=%d plate_albedo=%s" % [transformers, xf_tex],
+	)
 
 	# --- KF23 MACLEOD -------------------------------------------------------
 	var mac: Array = _find_nearest_node(mission, "SM_SignMacleod", MACLEOD_KF23_POS, 2.0)
 	var mac_ok: bool = not mac.is_empty() and mac[0] != null
-	_check(mac_ok, "KF23-MACLEOD-PLACE", "SM_SignMacleod dist=%s authored KF23 pos=%s" % [("%.3f" % float(mac[2])) if mac_ok else "missing", MACLEOD_KF23_POS])
+	_check(
+		mac_ok,
+		"KF23-MACLEOD-PLACE",
+		"SM_SignMacleod dist=%s authored KF23 pos=%s" % [
+			("%.3f" % float(mac[2])) if mac_ok else "missing",
+			MACLEOD_KF23_POS,
+		],
+	)
 	var mac_emission: bool = false
 	var mac_color: Color = Color.BLACK
 	var mac_energy: float = -1.0
@@ -389,19 +561,38 @@ func _run() -> void:
 			mac_emission = sm.emission_enabled
 			mac_color = sm.emission
 			mac_energy = sm.emission_energy_multiplier
-	_check(mac_emission and _approx_color(mac_color, MACLEOD_TINT) and mac_energy >= MACLEOD_ENERGY - 0.01, "KF23-MACLEOD-EMISSIVE", "emission=%s colour=%s energy=%.2f authored tint=M_Crystal_Glow/Emissive Amount 2" % [str(mac_emission), str(mac_color), mac_energy])
+	_check(
+		mac_emission and _approx_color(
+			mac_color,
+			MACLEOD_TINT,
+		) and mac_energy >= MACLEOD_ENERGY - 0.01,
+		"KF23-MACLEOD-EMISSIVE",
+		"emission=%s colour=%s energy=%.2f authored tint=M_Crystal_Glow/Emissive Amount 2" % [
+			str(mac_emission),
+			str(mac_color),
+			mac_energy,
+		],
+	)
 
 	# --- Authored wet path --------------------------------------------------
 	var gloom: Dictionary = _read_json("res://data/generated/weather/gloomy.json")
 	var wet: Variant = (gloom.get("rain", {}) as Dictionary).get("ground_wetness", null)
-	_check(wet is float and absf(float(wet) - 1.0) <= 0.001, "WET-PRESET", "gloomy ground_wetness=%s authored" % str(wet))
+	_check(
+		wet is float and absf(float(wet) - 1.0) <= 0.001,
+		"WET-PRESET",
+		"gloomy ground_wetness=%s authored" % str(wet),
+	)
 	var land: Dictionary = _read_json("res://data/generated/levels/Guildhall/Guildhall_Landscape.tatlevel.json")
 	var puddle_components: int = 0
 	for comp: Variant in (land.get("landscapes", []) as Array):
 		for layer: Variant in ((comp as Dictionary).get("layers", []) as Array):
 			if str((layer as Dictionary).get("layer", "")) == "Puddle":
 				puddle_components += 1
-	_check(puddle_components > 0, "WET-PUDDLE-LAYERS", "Guildhall landscape Puddle layer bindings=%d" % puddle_components)
+	_check(
+		puddle_components > 0,
+		"WET-PUDDLE-LAYERS",
+		"Guildhall landscape Puddle layer bindings=%d" % puddle_components,
+	)
 	var landscape_mats: int = 0
 	for gi: GeometryInstance3D in _geo_nodes(mission):
 		if gi is MeshInstance3D:
@@ -412,7 +603,8 @@ func _run() -> void:
 				var m: Material = mi.get_active_material(s)
 				if m is ShaderMaterial:
 					var sh: Shader = (m as ShaderMaterial).shader
-					if sh != null and (str(sh.resource_path).contains("tat_landscape") or sh.code.contains("groundwet")):
+					if (sh != null
+							and (str(sh.resource_path).contains("tat_landscape") or sh.code.contains("groundwet"))):
 						landscape_mats += 1
 	_check(landscape_mats > 0, "WET-SHADER", "tat_landscape material instances=%d" % landscape_mats)
 

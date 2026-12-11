@@ -112,7 +112,10 @@ func _test_rows() -> void:
 	_check(str(block.get("severity", "")) == "Heavy" \
 		and str(block.get("behaviour", "")) == "long" \
 		and int(block.get("query_bitmask", -1)) == 127 \
-		and HearingData.heard_by(block, "hostiles") and HearingData.heard_by(block, "neutrals") and HearingData.heard_by(block, "friendlies"),
+		and HearingData.heard_by(
+			block,
+			"hostiles",
+		) and HearingData.heard_by(block, "neutrals") and HearingData.heard_by(block, "friendlies"),
 		"W6G.6 Combat.Block severity/heavy-long/bitmask 127/all factions",
 		"W6G.6 Combat.Block meta = %s" % str(block))
 	var glass: Dictionary = HearingData.stim("GlassBreak")
@@ -185,9 +188,18 @@ func _test_surfaces() -> void:
 
 func _test_weather_and_perception() -> void:
 	_check(_approx(HearingData.weather_sound_carry_multiplier("Weather.Type.MidnightClear", false), 1.0) \
-		and _approx(HearingData.weather_sound_carry_multiplier("Weather.Type.HeavyRain", false), 0.8) \
-		and _approx(HearingData.weather_sound_carry_multiplier("Weather.Type.DenseFog", false), 0.9) \
-		and _approx(HearingData.weather_sound_carry_multiplier("Weather.Type.HeavyRain", true), 1.0) \
+		and _approx(
+			HearingData.weather_sound_carry_multiplier("Weather.Type.HeavyRain", false),
+			0.8,
+		) \
+		and _approx(
+			HearingData.weather_sound_carry_multiplier("Weather.Type.DenseFog", false),
+			0.9,
+		) \
+		and _approx(
+			HearingData.weather_sound_carry_multiplier("Weather.Type.HeavyRain", true),
+			1.0,
+		) \
 		and _approx(HearingData.weather_sound_carry_multiplier("Weather.Type.Unknown", false), 1.0),
 		"W6G.17 weather SoundCarry: clear 1.0 / heavy rain outdoors 0.8 / dense fog 0.9 / indoors 1.0 / unknown 1.0",
 		"W6G.17 weather multipliers = %s" % str([
@@ -197,9 +209,27 @@ func _test_weather_and_perception() -> void:
 			HearingData.weather_sound_carry_multiplier("Weather.Type.HeavyRain", true),
 			HearingData.weather_sound_carry_multiplier("Weather.Type.Unknown", false)]))
 	_check(_approx(HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, ["Status.Nervous"]), 1.2) \
-		and _approx(HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, ["Weather.SoundCarry.Low"]), 0.8) \
-		and _approx(HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, ["Weather.SoundCarry.High_Extra"]), 1.25) \
-		and _approx(HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, ["Status.Nervous", "Weather.SoundCarry.Low"]), 0.96) \
+		and _approx(
+			HearingData.perception_range_multiplier(
+				HearingData.SENSE_HEARING,
+				["Weather.SoundCarry.Low"],
+			),
+			0.8,
+		) \
+		and _approx(
+			HearingData.perception_range_multiplier(
+				HearingData.SENSE_HEARING,
+				["Weather.SoundCarry.High_Extra"],
+			),
+			1.25,
+		) \
+		and _approx(
+			HearingData.perception_range_multiplier(
+				HearingData.SENSE_HEARING,
+				["Status.Nervous", "Weather.SoundCarry.Low"],
+			),
+			0.96,
+		) \
 		and _approx(HearingData.perception_range_multiplier(HearingData.SENSE_HEARING, []), 1.0),
 		"W6G.18 perception range modifiers multiply (Nervous 1.2 x Low 0.8 = 0.96)",
 		"W6G.18 perception multipliers wrong")
@@ -209,8 +239,13 @@ func _test_weather_and_perception() -> void:
 
 
 func _test_tag_resolution() -> void:
+	# W6G.20 bottle pin flipped (AGENTS.md rule 3): the old expectation
+	# encoded the consumer mis-map (ImpactGeo 10 m). Authored ground truth
+	# is DT ProjectileImpact 1500 cm = 15 m, matching the emitter's
+	# IMPACT_NOISE_M=15.0 (thrown_bottle.gd:16 H-H25). C7-4 rebinds the
+	# central map; this pin now asserts the authored row.
 	_check(HearingData.resolve_port_tag("noise_alarm") == "AI.Stim.Hearing.Trap.NoiseAlarm" \
-		and HearingData.resolve_port_tag("bottle") == "AI.Stim.Hearing.ImpactGeo" \
+		and HearingData.resolve_port_tag("bottle") == "AI.Stim.Hearing.ProjectileImpact" \
 		and HearingData.resolve_port_tag("takedown") == "AI.Stim.Hearing.Takedown" \
 		and HearingData.resolve_port_tag("door") == "AI.Stim.Hearing.OpeningCreak",
 		"W6G.20 port tag map resolves device/tool tags to authored stims",
@@ -253,7 +288,18 @@ func _test_noise_bus_records() -> void:
 		legacy.append([l, t])
 	nb.connect("noise_record_emitted", rec_cb)
 	nb.connect("noise_emitted", old_cb)
-	nb.call("emit_noise", Vector3.ZERO, 8.0, null, "footstep", "Glass")
+	# W6G.27 staging (corrected): gait resolves ONLY from emitter flags
+	# (06-16 -- loudness bands are invented and removed in noise_bus.gd),
+	# so the sprint leg needs a source carrying is_sprinting=true; the
+	# old null-source emit relied on the deleted >=6m band.
+	var sprinter: Node3D = Node3D.new()
+	# Scriptless stub: set() on a bare Node3D stores no flag the bus can
+	# read via get(), so attach a tiny flag carrier script instead.
+	var flag_script: GDScript = GDScript.new()
+	flag_script.source_code = "extends Node3D\nvar is_sprinting: bool = true\nvar is_crouching: bool = false\n"
+	flag_script.reload()
+	sprinter.set_script(flag_script)
+	nb.call("emit_noise", Vector3.ZERO, 8.0, sprinter, "footstep", "Glass")
 	nb.call("emit_noise", Vector3.ZERO, 15.0, null, "noise_alarm")
 	nb.call("emit_noise", Vector3.ZERO, 14.0, null, "guard_alert")
 	nb.disconnect("noise_record_emitted", rec_cb)
@@ -294,7 +340,13 @@ func _test_guard_hearing() -> void:
 	guard.set_physics_process(false)
 	await process_frame
 	# Authored 15 m trap stimulus: heard at 14 m, silent at 16 m.
-	nb.call("emit_noise", guard.global_position + Vector3(14.0, 0.0, 0.0), 15.0, null, "noise_alarm")
+	nb.call(
+		"emit_noise",
+		guard.global_position + Vector3(14.0, 0.0, 0.0),
+		15.0,
+		null,
+		"noise_alarm",
+	)
 	var heard_state: int = int(guard.get("state"))
 	var heard_detection: float = float(guard.get("detection"))
 	var heard_stim: String = str(guard.get("last_heard_stim_tag"))
@@ -304,18 +356,40 @@ func _test_guard_hearing() -> void:
 		"W6G.31 heard state=%d detection=%s" % [heard_state, str(heard_detection)])
 	_check(heard_stim == "AI.Stim.Hearing.Trap.NoiseAlarm" and _approx(heard_radius, 15.0 * guard.call("hearing_sense_multiplier")),
 		"W6G.32 heard stim/radius recorded (Trap.NoiseAlarm, authored 15 m x listener multiplier)",
-		"W6G.32 stim=%s radius=%s mult=%s" % [heard_stim, str(heard_radius), str(guard.call("hearing_sense_multiplier"))])
+		"W6G.32 stim=%s radius=%s mult=%s" % [
+			heard_stim,
+			str(heard_radius),
+			str(guard.call("hearing_sense_multiplier")),
+		])
 	guard.set("state", 0)
 	guard.set("last_heard_stim_tag", "")
-	nb.call("emit_noise", guard.global_position + Vector3(16.0, 0.0, 0.0), 15.0, null, "noise_alarm")
+	nb.call(
+		"emit_noise",
+		guard.global_position + Vector3(16.0, 0.0, 0.0),
+		15.0,
+		null,
+		"noise_alarm",
+	)
 	_check(int(guard.get("state")) == 0 and str(guard.get("last_heard_stim_tag")) == "",
 		"W6G.33 the same 15 m stim is silent at 16 m (authored MaxRange, not emitter loudness)",
-		"W6G.33 16 m state=%d stim=%s" % [int(guard.get("state")), str(guard.get("last_heard_stim_tag"))])
+		"W6G.33 16 m state=%d stim=%s" % [
+			int(guard.get("state")),
+			str(guard.get("last_heard_stim_tag")),
+		])
 	# guard_alert keeps its shout transition (authored call path).
-	nb.call("emit_noise", guard.global_position + Vector3(20.0, 0.0, 0.0), 25.0, null, "guard_alert")
+	nb.call(
+		"emit_noise",
+		guard.global_position + Vector3(20.0, 0.0, 0.0),
+		25.0,
+		null,
+		"guard_alert",
+	)
 	_check(int(guard.get("state")) == 2 and str(guard.get("last_investigation_kind")) == "long",
 		"W6G.34 guard_alert at 20 m enters ALERTED with a long investigation",
-		"W6G.34 guard_alert state=%d kind=%s" % [int(guard.get("state")), str(guard.get("last_investigation_kind"))])
+		"W6G.34 guard_alert state=%d kind=%s" % [
+			int(guard.get("state")),
+			str(guard.get("last_investigation_kind")),
+		])
 	# heard-by gate is real: a hostile-only=false row is ignored even at 1 m.
 	guard.call("_set_state", 0)
 	var gate_record: Dictionary = {
@@ -324,7 +398,7 @@ func _test_guard_hearing() -> void:
 		"stim_tag": "AI.Stim.Hearing.Landed",
 		"stim": {"tag": "AI.Stim.Hearing.Landed", "max_range_m": 30.0, "inner_range_m": 0.0,
 			"outer_range_m": 1.0, "behaviour": "short", "query_bitmask": 127,
-			"heard_by": {"hostiles": false, "neutrals": true, "friendlies": true}},
+			"heard_by": { "hostiles": false, "neutrals": true, "friendlies": true }},
 	}
 	guard.call("_on_noise_record", gate_record)
 	_check(int(guard.get("state")) == 0,

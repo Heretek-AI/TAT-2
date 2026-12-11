@@ -149,6 +149,23 @@ func _test_config_line() -> void:
 			and int(shadow.get("max_distance", -1)) == 80 \
 			and str(shadow.get("applied_in", "")) == "mission_controller",
 		"PERF_CONFIG exposes effective directional shadow (on/4/80, applied by mission_controller)")
+	# B8-02: shipped builds must never shell to bare PATH `git`. Provenance
+	# comes from TAT_GIT_SHA or the build-time embedded stamp only; the git
+	# fallback requires the explicit TAT_ALLOW_GIT_SHA=1 dev opt-in. Without
+	# either source the honest value is "unknown" (never fabricated).
+	OS.set_environment("TAT_GIT_SHA", "")
+	OS.set_environment("TAT_ALLOW_GIT_SHA", "")
+	_check(str(obj.get("git_sha", "")) == "unknown",
+		"B8-02 no env stamp and no dev opt-in => git_sha stays unknown (no bare git spawn)")
+	OS.set_environment("TAT_GIT_SHA", "deadbeefcafe")
+	_check(PerfProfile.git_sha() == "deadbeefcafe",
+		"B8-02 TAT_GIT_SHA env stamp wins without spawning git")
+	OS.set_environment("TAT_GIT_SHA", "")
+	OS.set_environment("TAT_ALLOW_GIT_SHA", "1")
+	var dev_sha: String = PerfProfile.git_sha()
+	_check(dev_sha != "" and dev_sha != "unknown",
+		"B8-02 explicit TAT_ALLOW_GIT_SHA=1 dev opt-in may use the git fallback")
+	OS.set_environment("TAT_ALLOW_GIT_SHA", "")
 
 
 func _test_apply_viewport() -> void:
@@ -158,8 +175,14 @@ func _test_apply_viewport() -> void:
 
 	var off_cfg: Dictionary = _parse(["--perf-occlusion=off", "--perf-mesh-lod=0.25"])
 	PerfProfile.apply(self, off_cfg, false)
-	_check(root_vp.use_occlusion_culling == false, "apply(occlusion=off) clears use_occlusion_culling")
-	_check(is_equal_approx(root_vp.mesh_lod_threshold, 0.25), "apply(mesh_lod=0.25) sets mesh_lod_threshold")
+	_check(
+		root_vp.use_occlusion_culling == false,
+		"apply(occlusion=off) clears use_occlusion_culling",
+	)
+	_check(
+		is_equal_approx(root_vp.mesh_lod_threshold, 0.25),
+		"apply(mesh_lod=0.25) sets mesh_lod_threshold",
+	)
 
 	var on_cfg: Dictionary = _parse(["--perf-occlusion=on", "--perf-mesh-lod=0"])
 	PerfProfile.apply(self, on_cfg, false)
@@ -200,12 +223,18 @@ func _test_mismatches() -> void:
 
 	root_vp.use_occlusion_culling = true
 	var occ_mismatch: Array[String] = PerfProfile.config_mismatches(self, cfg, cam)
-	_check(_has_mismatch(occ_mismatch, "use_occlusion_culling"), "mismatch: occlusion flipped under the run")
+	_check(
+		_has_mismatch(occ_mismatch, "use_occlusion_culling"),
+		"mismatch: occlusion flipped under the run",
+	)
 	root_vp.use_occlusion_culling = false
 
 	root_vp.mesh_lod_threshold = 0.5
 	var lod_mismatch: Array[String] = PerfProfile.config_mismatches(self, cfg, cam)
-	_check(_has_mismatch(lod_mismatch, "mesh_lod_threshold"), "mismatch: mesh lod threshold drifted")
+	_check(
+		_has_mismatch(lod_mismatch, "mesh_lod_threshold"),
+		"mismatch: mesh lod threshold drifted",
+	)
 	root_vp.mesh_lod_threshold = 0.25
 
 	cam.fov = 60.0

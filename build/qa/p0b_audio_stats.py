@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """P0b Lane I audio statistics: Master-bus WAV vs the official clip's dBFS.
 
-The capture tap (game/src/core/audio_capture.gd) writes a 16-bit stereo WAV, a
-raw PCM twin, and a JSON sidecar whose `marks` carry the per-window RMS/peak the
-tap measured live. This script re-measures those windows from the WAV (a
+The capture tap was removed (proof_census STRIP); this script now only
+re-measures windows from a legacy 16-bit stereo WAV + JSON sidecar produced
+before removal, whose `marks` carry the per-window RMS/peak the tap measured
+live. This script re-measures those windows from the WAV (a
 consistency check), prints the whole-capture level, and compares a mark that
 names a route beat (S01..S27) with the documented level for that segment.
 
@@ -41,7 +42,8 @@ import sys
 import wave
 from pathlib import Path
 
-SCHEMA = "tat2.audio_capture/1"
+# The capture tap was removed (proof_census STRIP); legacy sidecars from
+# pre-removal captures are accepted as-is, so no schema constant is kept.
 CLIP_INTEGRATED_LUFS = -43.9
 CLIP_LRA_LU = 16.7
 CLIP_TRUE_PEAK_DBFS = -20.2
@@ -417,12 +419,8 @@ def report(wav: Path, sidecar_path: Path | None, as_json: bool) -> int:
         return 2
     side_path = sidecar_path or sidecar_for(wav)
     side = load_sidecar(side_path)
-    if side and side.get("schema") and side.get("schema") != SCHEMA:
-        print(
-            f"P0B_AUDIO_FAIL {side_path}: schema {side.get('schema')} != {SCHEMA}",
-            file=sys.stderr,
-        )
-        return 2
+    # Legacy-sidecar schema guard removed with the tap: pre-removal sidecars
+    # are accepted as-is; enabled=false sidecars still short-circuit below.
     if side and side.get("enabled") is False:
         print(
             f"P0B_AUDIO_DISABLED wav={wav} reason={side.get('reason', '')} "

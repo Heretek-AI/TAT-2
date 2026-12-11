@@ -81,6 +81,15 @@ func _initialize() -> void:
 	_check(not norm.contains("max(horizon_falloff,"),
 		"SF-9 no max(horizon_falloff, ...) exponent guard remains",
 		"SF-9 exponent max-guard still present in tat_sky.gdshader")
+	# (c) Curve branch: BP RefreshMaterial stmts31/34/37 evaluate the
+	# gradient at SUN-HEIGHT (evidence11 DXIL funnel, single branch);
+	# the invented view-up remap mix(-0.788811,0.813163,gt) must stay gone.
+	_check(not norm.contains("mix(-0.788811,0.813163,"),
+		"SF-10 view-up remap mix(-0.788811,0.813163,gt) absent (DXIL evidence11 single funnel)",
+		"SF-10 view-up remap still present in tat_sky.gdshader")
+	_check(norm.contains("_sky_gradient(sky_sun_height)"),
+		"SF-11 gradient evaluated at sky_sun_height (BP stmt30 sun/moon height)",
+		"SF-11 no _sky_gradient(sky_sun_height) sun-height evaluation")
 
 	print("SKY_FALLOFF_SUMMARY: fails=", fails)
 	quit(1 if fails > 0 else 0)

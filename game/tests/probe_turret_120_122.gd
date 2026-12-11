@@ -235,7 +235,7 @@ func _run() -> void:
 	_check(switch_ok,
 		"activation emits switch cue=%s" % str(trig.get("_last_switch_cue")))
 	# Death stops the sustained loop handle.
-	gun.call("take_damage", 150.0)
+	gun.call("take_damage", 10.0) # C8 authored Defense_Small 10.0 (pre-C8 150)
 	gun.call("tick", 0.1)
 	var dead_ok: bool = not bool(gun.get("alive")) \
 		and not bool(gun.get("_alive_loop_started"))

@@ -543,6 +543,31 @@ func _authored_pin_safe_room() -> void:
 			lantern_bp >= 1,
 			"authored BP_ToggleableLanternA instances present in PeripheryA (%d)" % lantern_bp,
 		)
+		# W-2 RELABEL (census EXECUTED): Guildhall authors 14 BP_EscapePoint
+		# markers and 0 in Guildhall_PeripheryA; the dressing composition on
+		# the sconce wall stays STILL_UNVERIFIED (closer KF14 frame-diff),
+		# never PORT_DECISION. Pin the census live so the label cannot rot.
+		var dressing_src: String = FileAccess.get_file_as_string("res://src/missions/safe_room_dressing.gd")
+		_check(dressing_src.find("STILL_UNVERIFIED") >= 0 and dressing_src.find("PORT_DECISION") < 0,
+			"W2 safe_room_dressing.gd composition labelled STILL_UNVERIFIED (no PORT_DECISION)")
+		var guildhall_escapes: int = 0
+		var periph_escapes: int = 0
+		var gh_v: Variant = _json(LEVELS + "Guildhall/Guildhall_Gameplay.tatlevel.json")
+		if gh_v is Dictionary:
+			for m_v: Variant in (gh_v as Dictionary).get("markers", []):
+				if m_v is Dictionary and str((m_v as Dictionary).get("class", "")) == "BP_EscapePoint_C":
+					guildhall_escapes += 1
+		var gp_v: Variant = _json(LEVELS + "Guildhall/Guildhall_P.tatlevel.json")
+		if gp_v is Dictionary:
+			for m_v: Variant in (gp_v as Dictionary).get("markers", []):
+				if m_v is Dictionary and str((m_v as Dictionary).get("class", "")) == "BP_EscapePoint_C":
+					guildhall_escapes += 1
+		for m_v: Variant in (periph as Dictionary).get("markers", []):
+			if m_v is Dictionary and str((m_v as Dictionary).get("class", "")) == "BP_EscapePoint_C":
+				periph_escapes += 1
+		_check(periph_escapes == 0 and guildhall_escapes == 14,
+			"W2 census: 0 BP_EscapePoint in PeripheryA, 14 Guildhall escapes total (got %d/%d)"
+				% [periph_escapes, guildhall_escapes])
 		# The mesh/material join the lantern and flyer rely on.
 		var mm: Variant = _json("res://data/generated/mesh_materials.json")
 		if mm is Dictionary:

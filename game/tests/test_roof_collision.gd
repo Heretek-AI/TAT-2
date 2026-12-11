@@ -116,12 +116,18 @@ const PITCH_TOL_DEG: float = 2.0
 const MIN_EAVE_GAP_M: float = 3.0
 ## W6L End gable shells: 4.316 m (2x4x4) and 8.474 m (2x2x8) tall.
 const END_SHELLS: Array[Dictionary] = [
-	{"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndA_2x4x4", "height": 4.316},
-	{"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4", "height": 4.316},
-	{"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4_Mirror", "height": 4.316},
-	{"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_EndA_2x2x8", "height": 8.474},
-	{"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_EndB_2x2x8", "height": 8.474},
-	{"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_EndA_2x2x8_Mirror", "height": 8.474},
+	{ "path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndA_2x4x4", "height": 4.316 },
+	{ "path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4", "height": 4.316 },
+	{
+		"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4_Mirror",
+		"height": 4.316,
+	},
+	{ "path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_EndA_2x2x8", "height": 8.474 },
+	{ "path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_EndB_2x2x8", "height": 8.474 },
+	{
+		"path": "/Game/Art/Environment/Urban/Roofs/SM_RoofUrbanB_Ext_EndA_2x2x8_Mirror",
+		"height": 8.474,
+	},
 ]
 ## The audit's ridge bypass: a mirrored EndB at the PeripheryA ridge, next to a
 ## flipped Mid_4x4. Both are pitched; neither may keep a box.
@@ -302,14 +308,33 @@ func check_census() -> Dictionary:
 			unknown.append(mp2)
 	_check(instances == ROOF_INSTANCES and order.size() == ROOF_UNIQUE,
 		"roof census %d instances / %d unique meshes" % [instances, order.size()],
-		"roof census changed: %d instances / %d unique (expected %d / %d)" % [instances, order.size(), ROOF_INSTANCES, ROOF_UNIQUE])
-	_check(unknown.is_empty(), "every /roofs/ path has a collision policy", "no policy for: " + str(unknown))
+		"roof census changed: %d instances / %d unique (expected %d / %d)" % [
+			instances,
+			order.size(),
+			ROOF_INSTANCES,
+			ROOF_UNIQUE,
+		])
+	_check(
+		unknown.is_empty(),
+		"every /roofs/ path has a collision policy",
+		"no policy for: " + str(unknown),
+	)
 	_check(convex_i == ROOF_CONVEX_INSTANCES and convex_u == ROOF_CONVEX_UNIQUE,
 		"pitched roof cubes->convex: %d instances / %d unique meshes" % [convex_i, convex_u],
-		"convex split changed: %d instances / %d unique (expected %d / %d)" % [convex_i, convex_u, ROOF_CONVEX_INSTANCES, ROOF_CONVEX_UNIQUE])
+		"convex split changed: %d instances / %d unique (expected %d / %d)" % [
+			convex_i,
+			convex_u,
+			ROOF_CONVEX_INSTANCES,
+			ROOF_CONVEX_UNIQUE,
+		])
 	_check(box_i == ROOF_BOX_INSTANCES and box_u == ROOF_BOX_UNIQUE,
 		"flat roof pieces keep the box: %d instances / %d unique meshes" % [box_i, box_u],
-		"box split changed: %d instances / %d unique (expected %d / %d)" % [box_i, box_u, ROOF_BOX_INSTANCES, ROOF_BOX_UNIQUE])
+		"box split changed: %d instances / %d unique (expected %d / %d)" % [
+			box_i,
+			box_u,
+			ROOF_BOX_INSTANCES,
+			ROOF_BOX_UNIQUE,
+		])
 	return per_path
 
 
@@ -350,7 +375,9 @@ func check_policy_shapes() -> void:
 				# Over the element/cost cap: the loader names one coalesced
 				# trimesh of the element AABBs, never a silent hull set.
 				reduced_paths.append(mp2)
-				if source != "hull" or shapes.size() != 1 or not (shapes[0] is ConcavePolygonShape3D):
+				if (source != "hull"
+						or shapes.size() != 1
+						or not (shapes[0] is ConcavePolygonShape3D)):
 					convex_bad.append("%s (reduced: %s, %d shapes)" % [
 						mp2.get_file(), source, shapes.size()])
 			elif source == "hull":
@@ -365,7 +392,10 @@ func check_policy_shapes() -> void:
 						convex_bad.append("%s (hull %d offset %s)" % [mp2.get_file(), i,
 							str(offsets[i])])
 					else:
-						min_hull_points = mini(min_hull_points, (shapes[i] as ConvexPolygonShape3D).points.size())
+						min_hull_points = mini(
+							min_hull_points,
+							(shapes[i] as ConvexPolygonShape3D).points.size(),
+						)
 			elif source == "prims":
 				# No convex element in the authored record: the primitive set is
 				# tessellated into the one exact trimesh per instance.
@@ -404,7 +434,8 @@ func check_policy_shapes() -> void:
 				var baabb: AABB = u["aabb"]
 				if off.origin == Vector3.ZERO:
 					box_bad.append(mp2.get_file() + " (box without centre offset)")
-				elif shapes[0] is BoxShape3D and not (shapes[0] as BoxShape3D).size.is_equal_approx(baabb.size):
+				elif (shapes[0] is BoxShape3D
+						and not (shapes[0] as BoxShape3D).size.is_equal_approx(baabb.size)):
 					box_bad.append("%s (box %s != authored %s)" % [mp2.get_file(),
 						str((shapes[0] as BoxShape3D).size), str(baabb.size)])
 			elif source == "prims":
@@ -462,7 +493,10 @@ func check_occluders() -> void:
 		if bool(ll.call("_qualifies_as_occluder", mp2.to_lower(), mesh)):
 			bad.append("%s (%d instances)" % [mp2.get_file(), int(per_path[mp2])])
 	_check(bad.is_empty(),
-		"roof occluder count 0 across %d /roofs/ meshes (%d instances)" % [per_path.size(), ROOF_INSTANCES],
+		"roof occluder count 0 across %d /roofs/ meshes (%d instances)" % [
+			per_path.size(),
+			ROOF_INSTANCES,
+		],
 		"roof meshes still qualify as occluders: " + str(bad))
 	var wall_info: Dictionary = ll.call("_get_mesh_and_shape", WALL_MESH)
 	var wall_mesh: Mesh = wall_info.get("mesh") as Mesh
@@ -604,7 +638,9 @@ func check_ridge_instance() -> void:
 		var scale_v: Variant = rec.get("scale", [1.0, 1.0, 1.0])
 		if scale_v is Array and (scale_v as Array).size() >= 3:
 			var sc: Array = scale_v as Array
-			if absf(float(sc[0]) - 1.0) > 0.001 or absf(float(sc[1]) - 1.0) > 0.001 or absf(float(sc[2]) - 1.0) > 0.001:
+			if (absf(float(sc[0]) - 1.0) > 0.001
+					or absf(float(sc[1]) - 1.0) > 0.001
+					or absf(float(sc[2]) - 1.0) > 0.001):
 				bad_scale.append(mp.get_file() + " " + str(scale_v))
 	_check(found.size() == 2,
 		"ridge instance at %s carries the mirrored EndB and flipped Mid_4x4" % str(RIDGE_POS),
@@ -617,9 +653,15 @@ func check_ridge_instance() -> void:
 		var ok: bool = str(u["source"]) != "absent" and not (u["shapes"] as Array).is_empty()
 		var span_frac: float = -1.0
 		if ok:
-			span_frac = _hull_top_span_fraction(u["points"] as PackedVector3Array, u["aabb"] as AABB)
+			span_frac = _hull_top_span_fraction(
+				u["points"] as PackedVector3Array,
+				u["aabb"] as AABB,
+			)
 		_check(ok and span_frac >= 0.0 and span_frac < 0.20,
-			"ridge %s bypasses the box: authored union top coverage %.3f" % [mp2.get_file(), span_frac],
+			"ridge %s bypasses the box: authored union top coverage %.3f" % [
+				mp2.get_file(),
+				span_frac,
+			],
 			"ridge %s kept a box/plateau (source=%s span=%.3f)" % [mp2.get_file(),
 				str(u["source"]), span_frac])
 
@@ -695,7 +737,11 @@ func check_poi_census() -> void:
 ## trimesh) - never a rendered-AABB box plateau - and none is an occluder.
 func check_old_manor_census() -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(OLDMANOR_LEVEL_PATH))
-	_check(parsed is Dictionary, "Old Manor level JSON parses", "cannot read " + OLDMANOR_LEVEL_PATH)
+	_check(
+		parsed is Dictionary,
+		"Old Manor level JSON parses",
+		"cannot read " + OLDMANOR_LEVEL_PATH,
+	)
 	if not (parsed is Dictionary):
 		return
 	var per: Dictionary = {}
@@ -788,7 +834,10 @@ func check_occluder_census() -> void:
 	var first: Dictionary = _walk_occluders(include, clutter, max_occluders, qual)
 	var second: Dictionary = _walk_occluders(include, clutter, max_occluders, qual)
 	_check(int(first["raw"]) >= max_occluders,
-		"Guildhall authored sublevels yield %d qualifying occluder instances (cap %d)" % [int(first["raw"]), max_occluders],
+		"Guildhall authored sublevels yield %d qualifying occluder instances (cap %d)" % [
+			int(first["raw"]),
+			max_occluders,
+		],
 		"only %d qualifying occluder instances; the 768 cap is no longer reached" % int(first["raw"]))
 	_check(int(first["capped"]) == max_occluders,
 		"occluder selection caps at exactly %d" % max_occluders,
@@ -814,7 +863,12 @@ func check_occluder_census() -> void:
 		"occluder predicate changed for: " + str(mismatch))
 
 
-func _walk_occluders(include: Array, clutter: Array, max_occluders: int, qual: Dictionary) -> Dictionary:
+func _walk_occluders(
+	include: Array,
+	clutter: Array,
+	max_occluders: int,
+	qual: Dictionary,
+) -> Dictionary:
 	var raw: int = 0
 	var capped: int = 0
 	var seq: Array[String] = []
@@ -851,7 +905,7 @@ func _walk_occluders(include: Array, clutter: Array, max_occluders: int, qual: D
 			if capped < max_occluders:
 				capped += 1
 				seq.append(sub.get_file() + ":" + str(idx))
-	return {"raw": raw, "capped": capped, "seq": seq}
+	return { "raw": raw, "capped": capped, "seq": seq }
 
 
 ## 44 deg vs 62 deg hip sanity: the hull follows the authored pitch, so its
@@ -873,10 +927,16 @@ func check_synth_pitch_shapes() -> void:
 	var box_gap44: float = want44
 	var box_gap62: float = want62
 	_check(box_gap62 > box_gap44 + 1.0,
-		"box plateau grows with pitch: %.3f m at 62 deg vs %.3f m at 44 deg" % [box_gap62, box_gap44],
+		"box plateau grows with pitch: %.3f m at 62 deg vs %.3f m at 44 deg" % [
+			box_gap62,
+			box_gap44,
+		],
 		"pitch/plateau relation lost: 62 deg %.3f m vs 44 deg %.3f m" % [box_gap62, box_gap44])
 	_check(absf(box_gap62 / box_gap44 - tan(deg_to_rad(62.0)) / tan(deg_to_rad(44.0))) < 0.01,
-		"plateau ratio %.4f matches tan(62)/tan(44) %.4f" % [box_gap62 / box_gap44, tan(deg_to_rad(62.0)) / tan(deg_to_rad(44.0))],
+		"plateau ratio %.4f matches tan(62)/tan(44) %.4f" % [
+			box_gap62 / box_gap44,
+			tan(deg_to_rad(62.0)) / tan(deg_to_rad(44.0)),
+		],
 		"plateau ratio differs from tan(62)/tan(44)")
 
 
@@ -928,8 +988,8 @@ func hip_hull_height(half_span: float, pitch_deg: float) -> float:
 func check_real_roof_heights() -> void:
 	var counts: Dictionary = _roof_counts(LEVEL_PATH)
 	for rec: Dictionary in [
-		{"path": SHALLOW_ROOF, "pitch": 45.0, "label": "shallow"},
-		{"path": STEEP_ROOF, "pitch": 68.0, "label": "steep"},
+		{ "path": SHALLOW_ROOF, "pitch": 45.0, "label": "shallow" },
+		{ "path": STEEP_ROOF, "pitch": 68.0, "label": "steep" },
 	]:
 		var mp: String = str(rec["path"])
 		var info: Dictionary = ll.call("_get_mesh_and_shape", mp)
@@ -940,7 +1000,11 @@ func check_real_roof_heights() -> void:
 		var ok: bool = mesh != null and source != "absent" and not shapes.is_empty()
 		_check(ok,
 			"%s roof (%s) loads with the authored collision union" % [rec["label"], mp.get_file()],
-			"%s roof (%s) has no authored collision (source=%s)" % [rec["label"], mp.get_file(), source])
+			"%s roof (%s) has no authored collision (source=%s)" % [
+				rec["label"],
+				mp.get_file(),
+				source,
+			])
 		if not ok:
 			continue
 		var upts: PackedVector3Array = u["points"]
@@ -952,13 +1016,30 @@ func check_real_roof_heights() -> void:
 			continue
 		var pitch: float = rad_to_deg(atan(rise / run))
 		_check(absf(pitch - float(rec["pitch"])) <= PITCH_TOL_DEG,
-			"%s roof authored union pitch %.1f deg (rise %.2f m / run %.2f m)" % [rec["label"], pitch, rise, run],
-			"%s roof pitch %.1f deg outside %.1f +/- %.1f" % [rec["label"], pitch, float(rec["pitch"]), PITCH_TOL_DEG])
+			"%s roof authored union pitch %.1f deg (rise %.2f m / run %.2f m)" % [
+				rec["label"],
+				pitch,
+				rise,
+				run,
+			],
+			"%s roof pitch %.1f deg outside %.1f +/- %.1f" % [
+				rec["label"],
+				pitch,
+				float(rec["pitch"]),
+				PITCH_TOL_DEG,
+			])
 		var eave_top: float = -1e9
 		for p2: Vector3 in upts:
 			if p2.z >= uaabb.position.z + run - 0.15 * run:
 				eave_top = maxf(eave_top, p2.y)
 		var gap: float = mesh.get_aabb().position.y + mesh.get_aabb().size.y - eave_top
 		_check(gap >= MIN_EAVE_GAP_M,
-			"%s roof union eave band sits %.2f m below the AABB top the box used" % [rec["label"], gap],
-			"%s roof union eave band only %.2f m below the AABB top (want >= %.1f m)" % [rec["label"], gap, MIN_EAVE_GAP_M])
+			"%s roof union eave band sits %.2f m below the AABB top the box used" % [
+				rec["label"],
+				gap,
+			],
+			"%s roof union eave band only %.2f m below the AABB top (want >= %.1f m)" % [
+				rec["label"],
+				gap,
+				MIN_EAVE_GAP_M,
+			])

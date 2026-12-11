@@ -30,11 +30,41 @@ const Governance := preload("res://src/core/parity_governance.gd")
 const SCHEMA: String = "tat2.input_actions/1"
 ## The three shipping IMCs. The producer's per-context `shipping` flag is
 ## authoritative; this list is the fallback and documents what "shipping" means.
-## The two `*_ClimbTest` / `*_Testing` dev contexts are skipped and counted.
+## B2-01 CORRECTION (audit2): IMC_Character_ClimbTest/_Testing are NOT
+## dev-only-unreferenced — BP_Player_Base CDO lists _Testing in
+## AvailableBaseInputMappingContexts and ClimbTest at Items priority
+## (extracted/json/Character/Player/BP_Player_Base.json:1588-1619), and both
+## .uassets ship (Steam Manifest_UFSFiles_Win64.txt:13693,15068). The port
+## still binds only the Character (Default) versions — PORT_DECISION: the
+## Items-context runtime push is not resolvable from dumps, so modelling it
+## is a recorded spec, not implemented behaviour. The two contexts remain
+## skipped-and-counted below (146 rows); only the rationale changed.
 const SHIPPING_CONTEXTS: Array[String] = ["IMC_Character", "IMC_Radial", "IMC_MapTool"]
+## B2-07: authored Enhanced Input context priorities (OSECore_enums.hpp:164-173
+## Default=0, Items=1, Blueprint_0=90). Recorded, not simulated: the port
+## flattens the shipping IMCs into one always-live InputMap; the enforced
+## collision-safe subset is documented in input_context.gd (CONTEXT_PRIORITY,
+## modal gates). MapTool attaches at Items priority via BP_Map_Tool.
+const CONTEXT_PRIORITIES: Dictionary = {
+	"IMC_Character": 0,
+	"IMC_Character_ClimbTest": 1,
+	"IMC_MapTool": 1,
+	"IMC_Radial": 90,
+	"IMC_Character_Testing": 0,
+}
+## B2-03: port ids deliberately unbound (no granted-set consumer in the
+## dumps — see PORT_ID_FOR_IA / PORT_NOTES). apply_to_input_map erases any
+## stale project.godot fallback events for these at boot rebuild.
+const UNBOUND_PORT_IDS: Dictionary = {
+	"attack": "IA_Ability_Attack", "block": "IA_Ability_Block",
+	"ranged_attack": "IA_Ability_RangedAttack", "ranged_reload": "IA_Ability_RangedReload",
+	"traversal": "IA_Ability_Traversal", "melee_toggle": "IA_Ability_MeleeToggle",
+	"mission_panel": "IA_MissionPanelToggle",
+	"display_input_cycle": "IA_DisplayInputCycle", "display_input_debug": "IA_DisplayInputDebug",
+	"secondary_interact": "IA_Secondary_Interact",
+}
 const DEVICE_KB: String = "kb"
 const DEVICE_PAD: String = "pad"
-
 ## Authored deadzones (IMC subobjects InputModifierDeadZone_0/_2).
 const DEADZONE_MOVE: float = 0.18
 const DEADZONE_LOOK: float = 0.12
@@ -50,7 +80,6 @@ const HOLD_SECONDS: float = 0.2
 ## the documented fallbacks for a producer-less boot.
 const EDGE_BOOST_THRESHOLD_FALLBACK: float = 0.95
 const EDGE_BOOST_CURVE_FALLBACK: String = "Curve_GamepadLookEdgeBoost"
-
 ## UE key name -> Godot physical keycode. Values verified on this engine build
 ## (T06 dump, 4.7.2) rather than assumed from the docs.
 const KEY_CODES: Dictionary = {
@@ -64,7 +93,34 @@ const KEY_CODES: Dictionary = {
 	"Nine": KEY_9, "Zero": KEY_0,
 }
 ## Letters are one-to-one.
-const LETTER_KEYS: Dictionary = {"A": KEY_A, "B": KEY_B, "C": KEY_C, "D": KEY_D, "E": KEY_E, "F": KEY_F, "G": KEY_G, "H": KEY_H, "I": KEY_I, "J": KEY_J, "K": KEY_K, "L": KEY_L, "M": KEY_M, "N": KEY_N, "O": KEY_O, "P": KEY_P, "Q": KEY_Q, "R": KEY_R, "S": KEY_S, "T": KEY_T, "U": KEY_U, "V": KEY_V, "W": KEY_W, "X": KEY_X, "Y": KEY_Y, "Z": KEY_Z}
+const LETTER_KEYS: Dictionary = {
+	"A": KEY_A,
+	"B": KEY_B,
+	"C": KEY_C,
+	"D": KEY_D,
+	"E": KEY_E,
+	"F": KEY_F,
+	"G": KEY_G,
+	"H": KEY_H,
+	"I": KEY_I,
+	"J": KEY_J,
+	"K": KEY_K,
+	"L": KEY_L,
+	"M": KEY_M,
+	"N": KEY_N,
+	"O": KEY_O,
+	"P": KEY_P,
+	"Q": KEY_Q,
+	"R": KEY_R,
+	"S": KEY_S,
+	"T": KEY_T,
+	"U": KEY_U,
+	"V": KEY_V,
+	"W": KEY_W,
+	"X": KEY_X,
+	"Y": KEY_Y,
+	"Z": KEY_Z,
+}
 const MOUSE_BUTTONS: Dictionary = {
 	"LeftMouseButton": MOUSE_BUTTON_LEFT, "RightMouseButton": MOUSE_BUTTON_RIGHT,
 	"MiddleMouseButton": MOUSE_BUTTON_MIDDLE,
@@ -99,7 +155,6 @@ const JOY_AXES: Dictionary = {
 	"Gamepad_LeftTrigger": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 	"Gamepad_RightTrigger": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 }
-
 # ---------------------------------------------------------------------------
 # Authored sensitivity ladder
 # ---------------------------------------------------------------------------
@@ -131,59 +186,6 @@ const PAD_LOOK_CURVE: String = "GamepadLookSensitivityCurve"
 const MOUSE_LOOK_MULT: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
 const PAD_LOOK_MULT: Array[float] = [0.5, 0.75, 1.0, 1.25, 1.5]
 const PAD_MOVE_MULT: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
-## Cached GameData autoload for the curve reads (never a hard preload).
-static var _game_data: Node = null
-
-static func sensitivity_step_index(name: String) -> int:
-	var idx: int = SENSITIVITY_STEPS.find(name)
-	return idx if idx >= 0 else 2 # authored default: Normal
-
-
-static func sensitivity_step_name(index: int) -> String:
-	return SENSITIVITY_STEPS[clampi(index, 0, SENSITIVITY_STEPS.size() - 1)]
-
-
-static func mouse_rad_per_px(step_name: String) -> float:
-	return MOUSE_RAD_PER_PX_BASE * _sensitivity_multiplier(MOUSE_LOOK_CURVE, MOUSE_LOOK_MULT, sensitivity_step_index(step_name))
-
-
-static func pad_look_scale(step_name: String) -> float:
-	return _sensitivity_multiplier(PAD_LOOK_CURVE, PAD_LOOK_MULT, sensitivity_step_index(step_name))
-
-
-static func pad_move_scale(step_name: String) -> float:
-	return PAD_MOVE_MULT[sensitivity_step_index(step_name)]
-
-
-## One ladder step's multiplier from the shipped curve: the 5 steps map to evenly
-## spaced x positions across the curve's authored time range (clamped by
-## construction). `fallback` is the DefaultGame.ini ladder, used when the curve
-## index, its table or the GameData autoload is unavailable.
-static func _sensitivity_multiplier(curve_name: String, fallback: Array[float], index: int) -> float:
-	var idx: int = clampi(index, 0, SENSITIVITY_STEPS.size() - 1)
-	var gd: Node = _game_data_node()
-	if gd == null or not gd.has_method("eval_standalone_curve") or not gd.has_method("standalone_curve_range"):
-		return fallback[idx]
-	var span: Vector2 = gd.call("standalone_curve_range", curve_name) as Vector2
-	if is_equal_approx(span.x, span.y):
-		return fallback[idx]
-	var t: float = span.x + (float(idx) / float(SENSITIVITY_STEPS.size() - 1)) * (span.y - span.x)
-	var got: float = float(gd.call("eval_standalone_curve", curve_name, t, "Value", NAN))
-	return fallback[idx] if is_nan(got) else got
-
-
-## Nearest authored step for a legacy free-slider value (migration only).
-static func nearest_mouse_step(rad_per_px: float) -> String:
-	var best: String = "Normal"
-	var best_d: float = INF
-	for name: String in SENSITIVITY_STEPS:
-		var d: float = absf(mouse_rad_per_px(name) - rad_per_px)
-		if d < best_d:
-			best_d = d
-			best = name
-	return best
-
-
 ## Every authored `IA_*` in the three shipped contexts (52). Used by the coverage
 ## test so a dropped row fails loudly instead of shrinking the table silently.
 const AUTHORED_ACTIONS: Array[String] = [
@@ -206,7 +208,6 @@ const AUTHORED_ACTIONS: Array[String] = [
 	"IA_ToolSelect_EquipMap", "IA_ToolSelect_EquipNextWeapon",
 	"IA_ToolSelect_EquipPreviousWeapon", "IA_ToolSelect_EquipVistaraDiamond",
 ]
-
 ## Authored mapping categories the settings screen groups by (ST_Settings_Input).
 const CATEGORY_LABELS: Dictionary = {
 	"Movement": "InputSetting.Category.Movement",
@@ -241,7 +242,6 @@ const TWO_AXIS_KEYS: Dictionary = {
 	"Gamepad_Left2D": ["Gamepad_LeftX-", "Gamepad_LeftX+", "Gamepad_LeftY-", "Gamepad_LeftY+"],
 	"Gamepad_Right2D": ["Gamepad_RightX-", "Gamepad_RightX+", "Gamepad_RightY-", "Gamepad_RightY+"],
 }
-
 ## The port action each authored action feeds. This is the id vocabulary, not a
 ## binding transcription: no key, deadzone or trigger is repeated here (AGENTS
 ## rule 7 — these ids are runtime contracts). Authored actions absent from this
@@ -255,29 +255,37 @@ const PORT_ID_FOR_IA: Dictionary = {
 	"IA_Movement_Jump": "jump", "IA_Movement_Crouch": "crouch",
 	"IA_Movement_CrouchHold": "crouch_hold", "IA_Movement_Run": "sprint",
 	"IA_Ability_RunToggle": "sprint", "IA_Movement_Dodge": "dodge",
-	"IA_Interact": "interact", "IA_Ability_MeleeToggle": "melee_toggle",
+	"IA_Interact": "interact",
+	# B2-03: IA_Ability_MeleeToggle deliberately ABSENT — its only consumer is
+	# the Den-hub BP_TATThievesDenPlayerController debug handler (no granted
+	# ability-set binding); binding it silently did nothing. Unbound with
+	# evidence (see PORT_NOTES). Same for traversal/mission_panel below.
 	"IA_PreventLookGamepad": "prevent_look_gamepad",
 	"IA_PreventMoveGamepad": "prevent_move_gamepad",
-	"IA_LookMouseKeyboard": "look_mouse", "IA_MissionPanelToggle": "mission_panel",
-	"IA_Ability_Traversal": "traversal",
+	"IA_LookMouseKeyboard": "look_mouse",
+	# B2-03: IA_MissionPanelToggle / IA_Ability_Traversal ABSENT — no granted
+	# AbilitySet binds them (DA_EnhancedAbilityInputActions has no entries;
+	# AbilitySet_Player_*/Traversal/Combat dumps carry no such inputCommand)
+	# and no BP delegate binds them in shipped play. E stays lean_right.
 	"IA_Ability03": "tool_1", "IA_Ability04": "tool_2", "IA_Ability05": "tool_3",
 	"IA_Ability07": "tool_5",
 	"IA_ControllerLeftShoulder": "input_chord_lb",
 	"IA_ToolSelect_EquipNextWeapon": "tool_select_next",
 	"IA_ToolSelect_EquipPreviousWeapon": "tool_select_prev",
 	"IA_Ability_Lean_Left": "lean_left", "IA_Ability_Lean_Right": "lean_right",
-	"IA_LookGamepad": "look_gamepad", "IA_Ability_Attack": "attack",
-	"IA_Ability_Block": "block", "IA_Ability_RangedAttack": "ranged_attack",
-	"IA_Secondary_Interact": "secondary_interact",
-	"IA_Ability_RangedReload": "ranged_reload",
+	"IA_LookGamepad": "look_gamepad",
+	# B2-03: IA_Ability_Attack/Block/RangedAttack/RangedReload ABSENT —
+	# DA_EnhancedAbilityInputActions maps them but NO granted AbilitySet
+	# (Player_Base/Tools/Combat/Traversal dumps) binds those inputCommands;
+	# AbilitySet_Combat carries only GA_Melee_DealDamage (bBindToInput=false).
+	# IA_Secondary_Interact ABSENT for the same reason (debug-only Den
+	# handler). IA_DisplayInputDebug/Cycle ABSENT — consumed only by
+	# BP_InputDebugComponent (debug) and the empty BP_Player_Base handlers.
 	"IA_Ability_OpenRadial": "ping_menu", "IA_ToolSelect_EquipMap": "map_toggle",
 	"IA_Ability_OpenThiefsignRadial": "ability",
 	"IA_ChangeInputMapping": "change_input_mapping",
-	"IA_DisplayInputDebug": "display_input_debug",
-	"IA_DisplayInputCycle": "display_input_cycle",
 	"IA_ToolSelect_EquipVistaraDiamond": "tool_4",
 }
-
 ## file:line that polls each 1:1 port action ("" = bound for coverage/rebind but
 ## no current reader). The merge/pick/split rows carry theirs in PORT_DECISIONS.
 const PORT_CONSUMERS: Dictionary = {
@@ -296,18 +304,27 @@ const PORT_CONSUMERS: Dictionary = {
 	"ability": "thief_character.gd:931,1407",
 	"change_input_mapping": "input_context.gd:141",
 }
-
 ## Notes that explain an adaptation or a recorded shipped oddity. Keyed by port id
 ## for id rows and by authored IA for coverage rows.
 const PORT_NOTES: Dictionary = {
 	"ability": "EXPANSION: the port's per-thief signature ability takes the authored thiefsign slot (X); the shipped radial menu is unimplemented",
-	"crouch_hold": "no port consumer (crouch is a toggle); recorded",
-	"dodge": "no port consumer; the authored row double-binds L3 with IA_Ability_RunToggle",
-	"look_gamepad": "authored deadzone 0.12 Axial, turn 90/52 deg/s, edge boost curve above the modifier threshold",
-	"prevent_look_gamepad": "authored LB chord suppresses pad look while the chord is held",
-	"prevent_move_gamepad": "authored LB chord suppresses pad move while the chord is held",
-	"tool_select_next": "wheel up comes from the authored OSEEnhancedInputModifierRequireSign Positive (the IMC has no signed wheel key name)",
-	"tool_select_prev": "wheel down comes from OSEEnhancedInputModifierRequireSign with the Negative default",
+	"crouch_hold": "B2-26: consumer wired — GA_Traversal_CrouchHold_C (AbilitySet_Traversal) via thief_character.gd _unhandled_input; hold composes with the Ctrl toggle",
+	"dodge": "consumer: thief_character.gd (tap-vs-sprint disambiguation, PORT_DECISION); the authored row double-binds L3 with IA_Ability_RunToggle",
+	"look_gamepad": "authored deadzone 0.12 Axial, turn 90/52 deg/s, edge boost curve above the modifier threshold (consumer: _tick_gamepad_look, B2-23)",
+	"prevent_look_gamepad": "B2-06: authored LB chord suppresses pad look while engaged (InputContext._tick_chords; this row documents the authored IA, the pad rows are what is gated)",
+	"prevent_move_gamepad": "B2-06: authored LB chord suppresses pad move while engaged (InputContext._tick_chords)",
+	"tool_select_next": "B2-03: consumer wired — GA_CycleEquippedTool_Next_C (AbilitySet_Player_Tools) via thief_character.cycle_tool(); wheel up comes from the authored OSEEnhancedInputModifierRequireSign Positive (the IMC has no signed wheel key name)",
+	"tool_select_prev": "B2-03: consumer wired — GA_CycleEquippedTool_Prev_C (AbilitySet_Player_Tools) via thief_character.cycle_tool(); wheel down comes from OSEEnhancedInputModifierRequireSign with the Negative default",
+	"IA_Ability_Traversal": "B2-03 UNBOUND with evidence: no granted AbilitySet binds it (DA_EnhancedAbilityInputActions has no entry; Player_*/Traversal dumps carry no such inputCommand); E remains lean_right",
+	"IA_MissionPanelToggle": "B2-03 UNBOUND with evidence: no granted AbilitySet or BP delegate binds it in shipped play (CapsLock/View had no consumer)",
+	"IA_Ability_MeleeToggle": "B2-03 UNBOUND with evidence: only consumer is the Den-hub debug handler; no granted-set binding",
+	"IA_Ability_Attack": "B2-03 UNBOUND with evidence: DA maps it but no granted AbilitySet binds AbilityAttack (Combat set: GA_Melee_DealDamage bBindToInput=false)",
+	"IA_Ability_Block": "B2-03 UNBOUND with evidence: no granted AbilitySet binds AbilityBlock",
+	"IA_Ability_RangedAttack": "B2-03 UNBOUND with evidence: no granted AbilitySet binds AbilityRangedAttack (debug component only)",
+	"IA_Ability_RangedReload": "B2-03 UNBOUND with evidence: no granted AbilitySet binds AbilityRangedReload (debug component only)",
+	"IA_Secondary_Interact": "B2-03 UNBOUND with evidence: only consumer is the Den-hub debug handler; no granted-set binding (Ability_14 ungranted)",
+	"IA_DisplayInputCycle": "B2-03 UNBOUND: consumed only by BP_InputDebugComponent (debug build)",
+	"IA_DisplayInputDebug": "B2-03 UNBOUND: BP_Player_Base handlers are empty (Triggered/Completed stubs); debug-only",
 	"IA_Ability06": "Four is authored on both IA_Ability06 and the Vistara action; the port's tool_4 binds Vistara",
 	"IA_Ability07": "H-M12: authored slot 5 (Five, keyboard-only) equips the dash burst (thief_character.gd:1312); the dash hint shows the primary_action burst key (thief_character.gd:1662)", "IA_Ability08": "no consumer and no port slot",
 	"IA_Ability09": "no consumer and no port slot", "IA_Ability10": "no consumer and no port slot",
@@ -318,7 +335,6 @@ const PORT_NOTES: Dictionary = {
 	"IA_MapSwitch_Prev": "no port consumer (the port map has one page)",
 	"IA_MapSwitch_Next": "no port consumer (the port map has one page)",
 }
-
 # ---------------------------------------------------------------------------
 # Port decisions — the only block in this file that names a binding, and only
 # where the generated producer schema has no 1:1 representation. Every value is
@@ -328,10 +344,10 @@ const PORT_DECISIONS: Array[Dictionary] = [
 	{
 		"kind": "split", "ia": "IA_Move",
 		"ids": [
-			{"id": "move_forward", "kb": "W", "pad": "Gamepad_LeftY-"},
-			{"id": "move_backward", "kb": "S", "pad": "Gamepad_LeftY+"},
-			{"id": "move_left", "kb": "A", "pad": "Gamepad_LeftX-"},
-			{"id": "move_right", "kb": "D", "pad": "Gamepad_LeftX+"},
+			{ "id": "move_forward", "kb": "W", "pad": "Gamepad_LeftY-" },
+			{ "id": "move_backward", "kb": "S", "pad": "Gamepad_LeftY+" },
+			{ "id": "move_left", "kb": "A", "pad": "Gamepad_LeftX-" },
+			{ "id": "move_right", "kb": "D", "pad": "Gamepad_LeftX+" },
 		],
 		"consumer": "thief_character.gd:1442",
 		"note": "PORT DECISION: IA_Move is one swizzled 2D action in the IMC; the port polls four 1D actions (Input.get_vector) with the same authored keys and deadzone",
@@ -343,7 +359,11 @@ const PORT_DECISIONS: Array[Dictionary] = [
 	},
 	{
 		"kind": "merge", "id": "primary_action",
-		"ias": ["IA_Ability_Action_Primary", "IA_Ability_Action_Primary_Tap", "IA_Ability_Action_Primary_Hold"],
+		"ias": [
+			"IA_Ability_Action_Primary",
+			"IA_Ability_Action_Primary_Tap",
+			"IA_Ability_Action_Primary_Hold",
+		],
 		"trigger": "tap+hold:0.2",
 		"consumer": "thief_character.gd:949,1183,1407",
 		"note": "PORT DECISION: the port has one press action; the authored _Tap/_Hold variants share its keys (hold 0.2 s)",
@@ -365,6 +385,75 @@ const PORT_DECISIONS: Array[Dictionary] = [
 		"note": "PORT DECISION: Pause is a DefaultInput.ini ActionMapping, not Enhanced Input (Escape/Pause/Start; Global_Pause has no Godot key)",
 	},
 ]
+
+## Cached GameData autoload for the curve reads (never a hard preload).
+static var _game_data: Node = null
+# ---------------------------------------------------------------------------
+# Table loading: producer schema -> consumer rows (no transcription fallback)
+# ---------------------------------------------------------------------------
+static var _cache: Dictionary = {}
+static var _cache_loaded: bool = false
+static var _reported: bool = false
+
+
+static func sensitivity_step_index(name: String) -> int:
+	var idx: int = SENSITIVITY_STEPS.find(name)
+	return idx if idx >= 0 else 2 # authored default: Normal
+
+
+static func sensitivity_step_name(index: int) -> String:
+	return SENSITIVITY_STEPS[clampi(index, 0, SENSITIVITY_STEPS.size() - 1)]
+
+
+static func mouse_rad_per_px(step_name: String) -> float:
+	return MOUSE_RAD_PER_PX_BASE * _sensitivity_multiplier(
+		MOUSE_LOOK_CURVE,
+		MOUSE_LOOK_MULT,
+		sensitivity_step_index(step_name),
+	)
+
+
+static func pad_look_scale(step_name: String) -> float:
+	return _sensitivity_multiplier(PAD_LOOK_CURVE, PAD_LOOK_MULT, sensitivity_step_index(step_name))
+
+
+static func pad_move_scale(step_name: String) -> float:
+	return PAD_MOVE_MULT[sensitivity_step_index(step_name)]
+
+
+## One ladder step's multiplier from the shipped curve: the 5 steps map to evenly
+## spaced x positions across the curve's authored time range (clamped by
+## construction). `fallback` is the DefaultGame.ini ladder, used when the curve
+## index, its table or the GameData autoload is unavailable.
+static func _sensitivity_multiplier(
+	curve_name: String,
+	fallback: Array[float],
+	index: int,
+) -> float:
+	var idx: int = clampi(index, 0, SENSITIVITY_STEPS.size() - 1)
+	var gd: Node = _game_data_node()
+	if (gd == null
+			or not gd.has_method("eval_standalone_curve")
+			or not gd.has_method("standalone_curve_range")):
+		return fallback[idx]
+	var span: Vector2 = gd.call("standalone_curve_range", curve_name) as Vector2
+	if is_equal_approx(span.x, span.y):
+		return fallback[idx]
+	var t: float = span.x + (float(idx) / float(SENSITIVITY_STEPS.size() - 1)) * (span.y - span.x)
+	var got: float = float(gd.call("eval_standalone_curve", curve_name, t, "Value", NAN))
+	return fallback[idx] if is_nan(got) else got
+
+
+## Nearest authored step for a legacy free-slider value (migration only).
+static func nearest_mouse_step(rad_per_px: float) -> String:
+	var best: String = "Normal"
+	var best_d: float = INF
+	for name: String in SENSITIVITY_STEPS:
+		var d: float = absf(mouse_rad_per_px(name) - rad_per_px)
+		if d < best_d:
+			best_d = d
+			best = name
+	return best
 
 
 ## Deep copy of the adapted table (91 rows on the 2026-11-25 generated file: 90
@@ -445,15 +534,6 @@ static func port_id_for_ia(ia: String) -> String:
 
 static func is_pad_key(key_name: String) -> bool:
 	return key_name.begins_with("Gamepad_")
-
-
-# ---------------------------------------------------------------------------
-# Table loading: producer schema -> consumer rows (no transcription fallback)
-# ---------------------------------------------------------------------------
-
-static var _cache: Dictionary = {}
-static var _cache_loaded: bool = false
-static var _reported: bool = false
 
 
 ## Returns {source, rows, warnings, shipping, actions, skipped_contexts,
@@ -539,12 +619,22 @@ static func _load_once() -> Dictionary:
 			else:
 				warnings.append("generated input table is not valid JSON: %s" % GENERATED_PATH)
 	warnings.append("no generated input table at %s; leaving project.godot [input] untouched (no transcription fallback)" % GENERATED_PATH)
-	return {"source": "", "rows": [] as Array, "warnings": warnings, "shipping": 0, "actions": 0, "skipped_contexts": [], "skipped_mappings": 0, "skipped_only_actions": [] as Array}
+	return {
+		"source": "",
+		"rows": [] as Array,
+		"warnings": warnings,
+		"shipping": 0,
+		"actions": 0,
+		"skipped_contexts": [],
+		"skipped_mappings": 0,
+		"skipped_only_actions": [] as Array,
+	}
 
 
 ## Adapts the producer schema (`contexts[*].mappings`) to the consumer rows.
-## Shipping contexts only; the two `*_ClimbTest` / `*_Testing` dev contexts are
-## skipped and counted (they hold the other 146 mapping rows and only add
+## Shipping contexts only; the two shipped-referenced `*_ClimbTest` /
+## `*_Testing` contexts (B2-01 correction above) are skipped and counted
+## (they hold the other 146 mapping rows and only add
 ## `IA_AbilityLoadout_01` / `IA_Ability_SpecialAttack`, which no shipping context
 ## binds). The producer's `shipping` flag wins; the name list is the fallback.
 static func _adapt_generated(doc: Dictionary) -> Dictionary:
@@ -555,7 +645,7 @@ static func _adapt_generated(doc: Dictionary) -> Dictionary:
 	var contexts_v: Variant = doc.get("contexts", null)
 	if not (contexts_v is Dictionary):
 		warnings.append("generated input table has no contexts{...} object")
-		return {"rows": [], "warnings": warnings}
+		return { "rows": [], "warnings": warnings }
 	var groups: Dictionary = {} # IA -> Array[mapping] (shipping contexts only)
 	var order: Array[String] = []
 	var skipped_contexts: Array[String] = []
@@ -726,7 +816,11 @@ static func _owner_row(ia: String, maps: Array, id: String, decision: Dictionary
 
 ## A coverage row for one authored mapping beyond the first: its own key, its own
 ## IA (so the action vocabulary stays complete), but no id and no rebind cell.
-static func _extra_row(m: Dictionary, owner_label: String, note_override: String = "") -> Dictionary:
+static func _extra_row(
+	m: Dictionary,
+	owner_label: String,
+	note_override: String = "",
+) -> Dictionary:
 	var row: Dictionary = {
 		"id": "",
 		"ia": str(m.get("action", "")),
@@ -750,7 +844,11 @@ static func _extra_row(m: Dictionary, owner_label: String, note_override: String
 ## The `IA_Move` split: each declared port id takes its authored 1D key and one
 ## signed axis of the authored 2D stick key. A key the IMC no longer binds is
 ## reported, never invented.
-static func _split_rows(decision: Dictionary, maps: Array, warnings: Array[String]) -> Array[Dictionary]:
+static func _split_rows(
+	decision: Dictionary,
+	maps: Array,
+	warnings: Array[String],
+) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var ia: String = str(decision.get("ia", ""))
 	var first: Dictionary = maps[0] as Dictionary
@@ -812,6 +910,7 @@ static func _legacy_row(decision: Dictionary) -> Dictionary:
 # ---------------------------------------------------------------------------
 # Producer field helpers
 # ---------------------------------------------------------------------------
+
 
 ## One authored key -> the port key name(s). Wheel sign comes from the authored
 ## OSEEnhancedInputModifierRequireSign; 2D sticks expand to both signed axes.
@@ -918,7 +1017,7 @@ static func _mappable_of(m: Dictionary) -> Dictionary:
 	var category: String = str(m.get("display_category", ""))
 	if label == "" and category == "":
 		return {}
-	return {"category": category, "label": label}
+	return { "category": category, "label": label }
 
 
 static func _mappable_for_key(maps: Array, key_name: String) -> Dictionary:
@@ -953,6 +1052,7 @@ static func _edge_boost_of(m: Dictionary) -> Dictionary:
 # Gamepad look edge boost (Curve_GamepadLookEdgeBoost)
 # ---------------------------------------------------------------------------
 
+
 ## Authored edge-acceleration threshold read from the `look_gamepad` row (the
 ## generated modifier's `edge_threshold`); 0.95 is the documented fallback.
 static func gamepad_look_edge_threshold() -> float:
@@ -974,7 +1074,53 @@ static func gamepad_look_edge_boost(stick_magnitude: float, seconds_at_edge: flo
 	var gd: Node = _game_data_node()
 	if gd == null or not gd.has_method("eval_standalone_curve"):
 		return 1.0
-	return maxf(1.0, float(gd.call("eval_standalone_curve", curve_name, maxf(seconds_at_edge, 0.0), "Value", 1.0)))
+	return maxf(
+		1.0,
+		float(gd.call("eval_standalone_curve", curve_name, maxf(seconds_at_edge, 0.0), "Value", 1.0)),
+	)
+
+
+## Authored move stick response (B2-22): OSEInputModifierResponseCurveAbsolute
+## on the IA_Move Gamepad_Left2D row -> Curve_GamepadMoveThumbstickResponse
+## keys (0,0), (0.25,0.1), (0.5,0.2), (1,1) (`input_actions.json:618` modifier,
+## curve table under tables/Gameplay/Input/Character/). Strong mid-range
+## dampening: 50% deflection -> 0.2 output. Applied to the stick MAGNITUDE
+## after the authored 0.18 deadzone rescale (Godot get_vector already
+## deadzones), before the GamepadMoveSensitivity ladder. Falls back to the
+## authored key table when the curve index is unreadable (producer-less
+## boot), so the shaping never silently disappears.
+const MOVE_RESPONSE_CURVE: String = "Curve_GamepadMoveThumbstickResponse"
+const MOVE_RESPONSE_KEYS: Array = [[0.0, 0.0], [0.25, 0.1], [0.5, 0.2], [1.0, 1.0]]
+
+
+static func gamepad_move_response(magnitude: float) -> float:
+	var mag: float = clampf(absf(magnitude), 0.0, 1.0)
+	var gd: Node = _game_data_node()
+	if gd != null and gd.has_method("eval_standalone_curve"):
+		var got: float = float(gd.call("eval_standalone_curve", MOVE_RESPONSE_CURVE, mag, "Value", NAN))
+		if not is_nan(got):
+			return clampf(got, 0.0, 1.0)
+	# Fallback: the authored key table, linear between keys.
+	for i: int in range(MOVE_RESPONSE_KEYS.size() - 1):
+		var a: Array = MOVE_RESPONSE_KEYS[i] as Array
+		var b: Array = MOVE_RESPONSE_KEYS[i + 1] as Array
+		var t0: float = float(a[0])
+		var t1: float = float(b[0])
+		if mag <= t1:
+			var f: float = 0.0 if is_equal_approx(t1, t0) else (mag - t0) / (t1 - t0)
+			return clampf(lerpf(float(a[1]), float(b[1]), clampf(f, 0.0, 1.0)), 0.0, 1.0)
+	return 1.0
+
+
+## C10-1 wire-or-remove verdict: WIRE. `ReducedCameraBounce`
+## (`DefaultGameUserSettings.ini:3` `ReducedCameraBounce=False`) is an
+## authored, surfaced toggle; the port's bob seam is the honest
+## amplitude-scale semantics (kills the placebo: the thief rig consumes
+## this scaled amplitude, `thief_character.gd` bob block). Damping is
+## 50% and never zeroes the bob; off returns the full authored
+## amplitude unchanged.
+static func fp_bob_amplitude(full_amplitude: float, reduced: bool) -> float:
+	return full_amplitude * 0.5 if reduced else full_amplitude
 
 
 static func _game_data_node() -> Node:
@@ -990,6 +1136,7 @@ static func _game_data_node() -> Node:
 # ---------------------------------------------------------------------------
 # UE key name <-> Godot event
 # ---------------------------------------------------------------------------
+
 
 ## One event per binding name; a full axis name yields two opposite events, so the
 ## caller gets an array. `Mouse2D` yields none (mouse look is read as motion).
@@ -1074,6 +1221,7 @@ static func device_for_key(key_name: String) -> String:
 # InputMap builder
 # ---------------------------------------------------------------------------
 
+
 ## Rebuilds the port's actions from the table. `overrides` is
 ## {action: {"kb": ["G"], "pad": ["Gamepad_FaceButton_Top"]}} — a device key
 ## present in an override replaces that device's authored list; the other device
@@ -1082,12 +1230,25 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 	# With no loaded table there is nothing to bind: rows() is empty and the
 	# actions already in project.godot [input] stay untouched (no transcription).
 	var use_rows: Array = table_rows if not table_rows.is_empty() else rows()
-	var report: Dictionary = {"actions": 0, "events": 0, "unbound": [] as Array[String], "expansion_unbound": [] as Array[String], "source": ""}
+	var report: Dictionary = {
+		"actions": 0,
+		"events": 0,
+		"unbound": [] as Array[String],
+		"expansion_unbound": [] as Array[String],
+		"source": "",
+	}
 	# #447: a parity-only build must not put expansion content on an authored
 	# action slot. Governance is consulted per action, not once globally, so a
 	# build cannot silently rebind the shipped thiefsign slot.
 	var parity_only: bool = Governance.enabled()
 	var seen: Dictionary = {}
+	# B2-03: IA names deliberately without a port id (UNBOUND notes in
+	# PORT_NOTES) must have any stale project.godot fallback events erased,
+	# or the fallback keeps the dead action live after the boot rebuild.
+	# The port ids themselves are erased here too (attack/block/...).
+	for dead_id: Variant in UNBOUND_PORT_IDS.keys():
+		if InputMap.has_action(str(dead_id)):
+			InputMap.action_erase_events(str(dead_id))
 	for v: Variant in use_rows:
 		var r: Dictionary = v as Dictionary
 		var id: String = str(r.get("id", ""))
@@ -1135,7 +1296,7 @@ static func apply_to_input_map(table_rows: Array = [], overrides: Dictionary = {
 
 ## Snapshot of one action as key names, for drift tests and the settings screen.
 static func bound_keys(id: String) -> Dictionary:
-	var out: Dictionary = {"kb": [] as Array[String], "pad": [] as Array[String]}
+	var out: Dictionary = { "kb": [] as Array[String], "pad": [] as Array[String] }
 	if not InputMap.has_action(id):
 		return out
 	for ev: InputEvent in InputMap.action_get_events(id):

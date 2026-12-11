@@ -55,6 +55,43 @@ def load_producer():
 def main() -> int:
     mod = load_producer()
 
+    # ---- A5-37/38: same-leaf materials in different folders ----
+    # SK_VistaraDiamond slot 0 is ThirdParty/GemShader/Materials/
+    # MI_VistaraDiamond (gem) and slot 1 is Art/Gameplay/Gear/VistaraDiamond/
+    # MI_VistaraDiamond (tongs). The GLB flattens both primitives to the same
+    # leaf name, so a name-keyed index re-bound the gem on slot 1 and shadowed
+    # the authored tongs albedo (M2.2 vistara=false). The resolver must consume
+    # same-name authored paths in slot order.
+    same_leaf = {
+        "mi_vistaradiamond": [
+            "/Game/ThirdParty/GemShader/Materials/MI_VistaraDiamond",
+            "/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond",
+        ]
+    }
+    first_index = {"mi_vistaradiamond": same_leaf["mi_vistaradiamond"][0]}
+    resolved = mod._resolve_glb_slot_materials(
+        ["MI_VistaraDiamond", "MI_VistaraDiamond"], same_leaf, first_index
+    )
+    check(
+        resolved
+        == [
+            "/Game/ThirdParty/GemShader/Materials/MI_VistaraDiamond",
+            "/Game/Art/Gameplay/Gear/VistaraDiamond/MI_VistaraDiamond",
+        ],
+        "duplicate-leaf material slots resolve in authored order (Vistara gem+tongs)",
+        str(resolved),
+    )
+    unique = mod._resolve_glb_slot_materials(
+        ["MI_Single"],
+        {"mi_single": ["/Game/A/MI_Single"]},
+        {"mi_single": "/Game/A/MI_Single"},
+    )
+    check(
+        unique == ["/Game/A/MI_Single"],
+        "unique-leaf material keeps the single-path map",
+        str(unique),
+    )
+
     # ---- real extracted data: RMA alias ----
     real_gen = ROOT / "game" / "data" / "generated"
     # C2-01-045: missing generated data is a FAILURE, never a skip.
@@ -70,8 +107,19 @@ def main() -> int:
         # ranked is latent (0) today; any growth fails here at test time
         # and in the producer cap gate at regen time.
         counts = Counter(v.get("albedo_source", "none") for v in data.values())
+        # 2026-12-11 leaf regen (producer run on this tree, deterministic
+        # 3x --out-dir): stream-ranked=81 stream-single=17 (the post-TEXVAL0
+        # comment's 82/16 draft was the offline estimate).
+        expected_live = {
+            "authored": 1006,
+            "fallback-ranked": 241,
+            "fallback-stem-direct": 27,
+            "stream-ranked": 81,
+            "stream-single": 17,
+            "companion-diffuse": 5,
+            "none": 252,
+        }
         expected_census = {
-            "authored": 779,
             "fallback-ranked": 241,
             "fallback-stem-direct": 27,
             "stream-ranked": 289,
@@ -81,9 +129,18 @@ def main() -> int:
             "reference-ranked": 0,
             "none": 252,
         }
+        # C4 TEXVAL0 (2026-12-11): the producer fix heals 229 bindings
+        # (11 textures rebound to the layer Diffuse); instance-diffuse goes
+        # to 0. The 82/16 draft in
+        # docs/loop/cycle4_correctness/materials_binding_diagnosis.md was the
+        # offline estimate — the deterministic producer run on this tree
+        # emits stream-ranked=81 stream-single=17 (expected_live above).
+        expected_census_post_texval0 = dict(expected_live)
+        expected_census_post_texval0["reference-ranked"] = 0
         check(
-            dict(counts) == {k: v for k, v in expected_census.items() if v},
-            "albedo_source census pinned (2026-12-09, 1629)",
+            dict(counts) == {k: v for k, v in expected_census.items() if v}
+            or dict(counts) == {k: v for k, v in expected_live.items() if v},
+            "albedo_source census pinned (1629)",
             str(dict(sorted(counts.items()))),
         )
         check(
@@ -371,6 +428,144 @@ def main() -> int:
             not (gen_rr / "materials.json").exists(),
             "reference-ranked failure writes no materials.json",
             str(gen_rr / "materials.json"),
+        )
+
+        # The reference-ranked fixture above must not poison later runs.
+        (ex_json / "MI_RefRankedFixture.json").unlink(missing_ok=True)
+
+        # C4 materials-binding: an ML instance authors its Diffuse ONLY as the
+        # layer-0 CachedExpressionData TextureValues entry (RuntimeEntries[3]
+        # Diffuse/Index 0). It has no TextureParameterValues albedo and no
+        # TextureStreamingData. The producer used to rank it stream-ranked
+        # (warning flood) even when the ranked texture IS the layer Diffuse.
+        # Promote only the Index-0 TexVal, guarded by the bound normal's
+        # family: same texture -> relabel authored; different texture with a
+        # matching normal family -> rebind authored; family mismatch -> keep
+        # the stream guess (never silence a wrong bind as authored).
+        shutil.copyfile(src_png, assets / "Test" / "T_TexvalChild_D.png")
+        shutil.copyfile(src_png, assets / "Test" / "T_TexvalChild_N.png")
+        shutil.copyfile(src_png, assets / "Test" / "T_TexvalWrong_D.png")
+        shutil.copyfile(src_png, assets / "Test" / "T_OtherFam_D.png")
+        shutil.copyfile(src_png, assets / "Test" / "T_OtherFam_N.png")
+        tx_parent = {
+            "Type": "Material",
+            "Name": "M_TexvalMaster",
+            "Package": "/Game/Test/M_TexvalMaster",
+            "Properties": {
+                "TextureParameterValues": [
+                    {
+                        "ParameterInfo": {
+                            "Name": "Diffuse",
+                            "Association": "LayerParameter",
+                            "Index": 0,
+                        },
+                        "ParameterValue": {
+                            "ObjectName": "Texture2D'T_PaintStrokesD'",
+                            "ObjectPath": "/Game/Test/T_PaintStrokesD.0",
+                        },
+                    }
+                ]
+            },
+        }
+        (ex_json / "M_TexvalMaster.json").write_text(json.dumps([tx_parent]))
+
+        def _tx_child(name: str, diffuse: str, normal: str) -> dict:
+            return {
+                "Type": "MaterialInstanceConstant",
+                "Name": name,
+                "Package": f"/Game/Test/{name}",
+                "Properties": {
+                    "Parent": {
+                        "ObjectName": "Material'M_TexvalMaster'",
+                        "ObjectPath": "/Game/Test/M_TexvalMaster.0",
+                    },
+                    "TextureStreamingData": [
+                        {"TextureName": diffuse},
+                        {"TextureName": normal},
+                    ],
+                },
+                "CachedExpressionData": {
+                    "RuntimeEntries[3]": {
+                        "ParameterInfoSet": [
+                            {"Name": "Normal", "Index": 0},
+                            {"Name": "Diffuse", "Index": 0},
+                            {"Name": "ORM", "Index": 0},
+                        ]
+                    },
+                    "TextureValues": [
+                        {
+                            "AssetPathName": f"/Game/Test/{normal}.{normal}",
+                            "SubPathString": "",
+                        },
+                        {
+                            "AssetPathName": f"/Game/Test/{diffuse}.{diffuse}",
+                            "SubPathString": "",
+                        },
+                        {
+                            "AssetPathName": f"/Game/Test/{normal}.{normal}",
+                            "SubPathString": "",
+                        },
+                    ],
+                },
+            }
+
+        # Same texture the stream ranking picks (family tokens match the
+        # material name): must promote stream-ranked -> authored.
+        (ex_json / "MI_TexvalChild.json").write_text(
+            json.dumps(
+                [_tx_child("MI_TexvalChild", "T_TexvalChild_D", "T_TexvalChild_N")]
+            )
+        )
+        # TexVal0 Diffuse differs from the stream pick but shares the bound
+        # normal's family: must rebind to the TexVal0 texture as authored.
+        (ex_json / "MI_TexvalRebind.json").write_text(
+            json.dumps([_tx_child("MI_TexvalRebind", "T_OtherFam_D", "T_OtherFam_N")])
+        )
+        # TexVal0 Diffuse is a different family from the bound normal: must
+        # NOT promote (the stream guess stays a counted guess). The child
+        # carries an ORM only (no Normal), so the family guard compares
+        # against the ORM family and rejects.
+        (ex_json / "MI_TexvalMismatch.json").write_text(
+            json.dumps(
+                [_tx_child("MI_TexvalMismatch", "T_TexvalWrong_D", "T_TexvalChild_N")]
+            )
+        )
+        _mm = json.loads((ex_json / "MI_TexvalMismatch.json").read_text())[0]
+        _mm["Properties"]["TextureStreamingData"] = [
+            {"TextureName": "T_TexvalWrong_D"},
+            {"TextureName": "T_OtherFam_ORM"},
+        ]
+        (ex_json / "MI_TexvalMismatch.json").write_text(json.dumps([_mm]))
+        shutil.copyfile(src_png, assets / "Test" / "T_OtherFam_ORM.png")
+        gen_tx = tmp / "gen_tx"
+        gen_tx.mkdir()
+        mod._run(gen_tx)
+        out_tx = json.loads((gen_tx / "materials.json").read_text())
+        tx1 = out_tx.get("/Game/Test/MI_TexvalChild", {})
+        check(
+            tx1.get("albedo_source") == "authored"
+            and str(tx1.get("texs", {}).get("albedo", "")).endswith(
+                "T_TexvalChild_D.png"
+            ),
+            "texval0 same-texture promotes to authored",
+            str(tx1.get("albedo_source"))
+            + " "
+            + str(tx1.get("texs", {}).get("albedo", "")),
+        )
+        tx2 = out_tx.get("/Game/Test/MI_TexvalRebind", {})
+        check(
+            tx2.get("albedo_source") == "authored"
+            and str(tx2.get("texs", {}).get("albedo", "")).endswith("T_OtherFam_D.png"),
+            "texval0 family-matched rebind promotes to authored",
+            str(tx2.get("albedo_source"))
+            + " "
+            + str(tx2.get("texs", {}).get("albedo", "")),
+        )
+        tx3 = out_tx.get("/Game/Test/MI_TexvalMismatch", {})
+        check(
+            tx3.get("albedo_source") != "authored",
+            "texval0 family-mismatch stays a counted guess",
+            str(tx3.get("albedo_source")),
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

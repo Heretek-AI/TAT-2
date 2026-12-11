@@ -19,7 +19,12 @@ extends Node3D
 ## to patrol over SwivelResetTime (06-97). Difficulty swivel seconds/pause
 ## scale by _difficultyToSwivelSettingsMap multipliers (06-95).
 ##
-## Runtime-only breakable health is 50. A cheap emissive flash marks the alarm;
+## Authored breakable health (C8, dump-verified): BP_MagicAlarm [65]
+## _maxHealth {Value:5, Curve:CT_Prop_Breakables/Defense_Small} evaluates to
+## the constant 10.0, so the effective authored max is 10.0. configure()
+## reads the producer-emitted `breakable` record when present; the counted
+## fallback is the same authored 10.0 (pre-C8 50 was falsified on either
+## reading, audit3_devices.md §2). A cheap emissive flash marks the alarm;
 ## the authored camera mesh itself is level geometry and is never duplicated.
 
 signal alarm_triggered(source: Node)
@@ -33,7 +38,9 @@ const ALARM_LOUDNESS_M: float = 25.0
 ## claim_hearing Heavy policy (cap 2) and civilians hear it as neutrals.
 ## ALARM_LOUDNESS_M is kept for the NoiseBus call shape; the stim MaxRange governs.
 const ALARM_TAG: String = "AI.Stim.Hearing.SecurityDevice.Alarm.Triggered"
-const FALLBACK_HEALTH: float = 50.0
+## Authored fallback (C8): curve-effective Defense_Small = 10.0
+## (BP_MagicAlarm.json[65] _maxHealth {Value:5, Curve:Defense_Small}).
+const FALLBACK_HEALTH: float = 10.0
 ## Authored consumer defaults (BP_MagicAlarm [2] Properties). The producer does
 ## not emit these rows yet (06-94, Wave3/Lead01), so configure() reads them from
 ## params/metric when present and falls back to these authored values:
@@ -118,9 +125,13 @@ var _track_t: float = 0.0
 var _resuming: bool = false
 var _resume_from: float = 0.0
 var _resume_t: float = 0.0
-## PORT_DECISION (HL-3): the Kismet lockdown alarm holds longer than the
+## STILL_UNVERIFIED (HL-3): the Kismet lockdown alarm holds longer than the
 ## camera's 2 s sight reset, so the crimson wash survives the stair ascent
-## (KF29 shows it 03:38.20-03:39.60). Cleared by reset_alarm().
+## (KF29 shows it 03:38.20-03:39.60). Closer EXECUTED (W-2): TatDump
+## BP_MagicAlarm authors SwivelResetTime 2.0/1.0/1.0 and
+## AlarmStimRepeatDelay 10.0 -- no 6.0 s hold row. Named closer: TatDump
+## BP_MagicAlarm hold-timer graph (KF29 frame leg secondary). Cleared by
+## reset_alarm().
 var _alarm_hold_seconds: float = 0.0
 var _flash: MeshInstance3D = null
 var _flash_mat: StandardMaterial3D = null
@@ -269,8 +280,24 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 		fallback_delay = float((family_delays_v as Array)[0])
 	alarm_base_seconds = float(variant_metric.get("alarm_delay_seconds", fallback_delay))
 	alarm_delay_s = maxf(alarm_base_seconds * multiplier, 0.0)
-	health = FALLBACK_HEALTH
-	max_health = FALLBACK_HEALTH
+	# Authored breakable health (C8): per-record emitted `breakable` wins
+	# (max_health = evaluated curve constant 10.0); absent/null record uses
+	# the counted authored fallback (10.0) with one fail-loud warning.
+	var breakable_v3: Variant = rec.get("breakable", {})
+	var authored_health_e: float = FALLBACK_HEALTH
+	var health_source_e: String = "fallback"
+	if breakable_v3 is Dictionary:
+		var brk_e: Dictionary = breakable_v3 as Dictionary
+		var mh_e: Variant = brk_e.get("max_health", null)
+		if mh_e is float or mh_e is int:
+			authored_health_e = float(mh_e)
+			health_source_e = "authored"
+	if health_source_e == "fallback":
+		push_warning(
+			"[alarm_eye] %s: no authored breakable.max_health in record; counted fallback %.1f (authored Defense_Small curve)"
+			% [device_id, FALLBACK_HEALTH])
+	health = authored_health_e
+	max_health = authored_health_e
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
@@ -392,6 +419,9 @@ func tick(delta: float) -> void:
 		_write_rotation()
 		return
 	if _sees(target):
+		if _seen_seconds <= 0.0:
+			# A5-03: first sighting switches on the authored Spotted system.
+			_request_niagara("NS_SecurityEye_Spotted")
 		_seen_seconds += delta
 		# 06-93 Track mode: suspicion/alarm rotates the eye onto the target.
 		_update_tracking(target, delta)
@@ -410,8 +440,11 @@ func tick(delta: float) -> void:
 		_seen_seconds = maxf(0.0, _seen_seconds - delta)
 		_end_tracking()
 		if _seen_seconds <= 0.0:
+			# A5-03: sight lost switches the Spotted system back off.
+			_set_niagara("NS_SecurityEye_Spotted", false)
 			if _alarmed:
 				_stop_alarm_loop()
+				_set_niagara("NS_SecurityEye_Alerted", false)
 				# #55: clear the alarm flash with the alarm state. Leaving it
 				# visible stranded a bare red sphere at the eye forever after
 				# the first alarm (only reset_alarm()/death hid it).
@@ -568,11 +601,27 @@ func _has_los(target: Node3D, from: Vector3, to: Vector3) -> bool:
 	return hit.is_empty()
 
 
+## A5-03: authored eye state systems through the facade (scoped request when
+## on, explicit switch-off when the state clears; no culler = recorded only).
+func _request_niagara(system: String) -> void:
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
+		VfxManagerRef.call("request_niagara_system", system, self, global_position)
+
+
+func _set_niagara(system: String, on: bool) -> void:
+	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+	if VfxManagerRef != null and VfxManagerRef.has_method("set_niagara_system_active"):
+		VfxManagerRef.call("set_niagara_system_active", system, on)
+
+
 func _trigger_alarm() -> void:
 	_alarmed = true
 	_alarm_repeat_timer = 0.0
 	alarms += 1
 	alarm_triggered.emit(self)
+	# A5-03: alarm state switches on the authored Alerted system.
+	_request_niagara("NS_SecurityEye_Alerted")
 	_spawn_crimson_spot()
 	NoiseBus.emit_noise(global_position, ALARM_LOUDNESS_M, self, ALARM_TAG)
 	for target_v: Variant in action_targets:

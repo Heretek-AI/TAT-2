@@ -5,8 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- A1-L6-15: locked restore like tat-extract/tat_dump. packages.lock.json
+         must be regenerated (dotnet restore) before locked build; absent
+         lockfile + RestoreLockedMode fails closed by design. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode>true</RestoreLockedMode>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CUE4Parse" Version="1.2.2.202611" />
+    <PackageReference Include="CUE4Parse" Version="1.2.2.202612" />
   </ItemGroup>
 </Project>

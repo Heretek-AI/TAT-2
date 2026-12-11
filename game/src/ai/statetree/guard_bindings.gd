@@ -53,7 +53,6 @@ extends "res://src/ai/statetree/bindings.gd"
 
 const TreeModel = preload("res://src/ai/statetree/tree_model.gd")
 const BindingsBase = preload("res://src/ai/statetree/bindings.gd")
-
 ## Class-level declarations. `parameter_blind` is kept for compatibility with
 ## the W9 declaration table; the coverage table now derives per-instance
 ## `param_source`/`parity` from the node itself, so a class-level flag can no
@@ -132,7 +131,6 @@ const GUARD_TASK_DECL: Dictionary = {
 		"note": "PORT GAP (vacuous): no targeting-group registry",
 	},
 }
-
 const GUARD_COND_DECL: Dictionary = {
 	"Is Carrying Major Loot": {
 		"status": "mapped-to-port", "parameter_blind": false,
@@ -159,7 +157,6 @@ const GUARD_COND_DECL: Dictionary = {
 		"note": "false where the port has no smart object; otherwise UNKNOWN (the bound object is not serialized)",
 	},
 }
-
 ## Tasks whose completion is immediate and has no port effect.
 const VACUOUS_TASKS: Array[String] = [
 	"Complete Patrol Segment",
@@ -226,7 +223,13 @@ func declaration(kind: String, name: String) -> Dictionary:
 ## Narrow a class-level declaration to one authored INSTANCE. Everything not
 ## explicitly reachable is excluded, so the coverage table cannot claim a class
 ## is covered because one of its instances happens to be.
-func covers(kind: String, name: String, tree_name: String, state_index: int, node: Dictionary = {}) -> bool:
+func covers(
+	kind: String,
+	name: String,
+	tree_name: String,
+	state_index: int,
+	node: Dictionary = {},
+) -> bool:
 	var decl: Dictionary = declaration(kind, name)
 	if str(decl.get("status", STATUS_UNSUPPORTED)) == STATUS_UNSUPPORTED:
 		return false
@@ -251,7 +254,10 @@ func covers(kind: String, name: String, tree_name: String, state_index: int, nod
 			var source: String = BindingsBase.param_source(node) if not node.is_empty() else "literal"
 			if source == "bound-authored-record":
 				return tree_name == "ST_Patrol"
-			if source == "bound-port-fallback" or source == "bound-unknown" or source == "ref-access" or source == "inherited":
+			if (source == "bound-port-fallback"
+					or source == "bound-unknown"
+					or source == "ref-access"
+					or source == "inherited"):
 				return false
 			return true
 		return true
@@ -431,27 +437,27 @@ func state_bags(tree_name: String, state_index: int) -> Dictionary:
 		"HasFacing": _bag_leaf(bool(observed.get("has_facing", false)), authored),
 		"Facing": _bag_leaf(float(observed.get("facing_yaw", 0.0)), authored),
 		"PatrolPointType": _bag_leaf(str(observed.get("point_type", "UNKNOWN")), authored),
-		"SmartObjectComponent": {"value": VALUE_UNKNOWN, "source": SOURCE_BOUND_UNKNOWN},
+		"SmartObjectComponent": { "value": VALUE_UNKNOWN, "source": SOURCE_BOUND_UNKNOWN },
 	}
 	var slot_value: Dictionary = {
 		"PatrolPointData": point,
-		"CurrentPatrolWorldLocation": {"value": points[wp] as Vector3, "source": position_source},
+		"CurrentPatrolWorldLocation": { "value": points[wp] as Vector3, "source": position_source },
 		# Setup Patrol outputs: the payload carries them as RefAccessIndex slots.
-		"PatrolData": {"value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS},
-		"PatrolWorldLocation": {"value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS},
-		"PatrolWasInterrupted": {"value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS},
-		"PatrolBrokenLocation": {"value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS},
+		"PatrolData": { "value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS },
+		"PatrolWorldLocation": { "value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS },
+		"PatrolWasInterrupted": { "value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS },
+		"PatrolBrokenLocation": { "value": VALUE_UNKNOWN, "source": SOURCE_REF_ACCESS },
 	}
 	var by_slot: Dictionary = {}
 	for slot: Variant in _state_parameter_slots(tree_name, state_index):
 		by_slot[str(slot)] = slot_value
-	return {"StateParameterData": by_slot}
+	return { "StateParameterData": by_slot }
 
 
 func _bag_leaf(value: Variant, authored: bool) -> Dictionary:
 	if not authored:
-		return {"value": VALUE_UNKNOWN, "source": SOURCE_PORT_FALLBACK}
-	return {"value": value, "source": SOURCE_AUTHORED_RECORD}
+		return { "value": VALUE_UNKNOWN, "source": SOURCE_PORT_FALLBACK }
+	return { "value": value, "source": SOURCE_AUTHORED_RECORD }
 
 
 # ---------------------------------------------------------------------------
@@ -563,7 +569,8 @@ func task_tick(instance: Dictionary, delta: float) -> int:
 		"Move To":
 			if int(observed.get("wp_index", -1)) != int(instance.get("wp_at_enter", -1)):
 				return SUCCEEDED
-			if float(observed.get("dist_to_point", -1.0)) >= 0.0 and float(observed.get("dist_to_point", 1e9)) < 1.0:
+			if (float(observed.get("dist_to_point", -1.0)) >= 0.0
+					and float(observed.get("dist_to_point", 1e9)) < 1.0):
 				return SUCCEEDED
 			return RUNNING
 		"TATState Tree Task Rotate to Face":

@@ -41,7 +41,7 @@ def _histogram_magick(path: Path, resize: bool) -> list[int]:
     if resize:
         cmd += ["-resize", "480x"]
     cmd += ["-depth", "8", "gray:-"]
-    raw = subprocess.run(cmd, check=True, capture_output=True).stdout
+    raw = subprocess.run(cmd, check=True, capture_output=True, timeout=180).stdout  # B8-08
     hist = [0] * 256
     for byte in raw:
         hist[byte] += 1

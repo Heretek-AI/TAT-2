@@ -39,14 +39,11 @@ extends RefCounted
 const TreeModel = preload("res://src/ai/statetree/tree_model.gd")
 const Bindings = preload("res://src/ai/statetree/bindings.gd")
 const StateEvents = preload("res://src/ai/statetree/events.gd")
-
 const PARITY_AUTHORED: String = "authored"
 const PARITY_RUNTIME_FED: String = "runtime-fed"
 const PARITY_UNKNOWN: String = "unknown"
 const PARITY_UNCOVERED: String = "uncovered"
-
 const ROW_KEYS: Array[String] = ["status", "instances", "covered", "blind", "note"]
-
 ## The one structurally covered tree is an ALGEBRA result, not behaviour. It
 ## must be named as such wherever `fully_covered_trees=1` is quoted, so the
 ## number cannot be read as "the port runs a guard StateTree".
@@ -104,12 +101,45 @@ static func build(trees: Dictionary, bindings: RefCounted) -> Dictionary:
 		for i: int in range(TreeModel.state_count(tree)):
 			var state: Dictionary = TreeModel.state(tree, i)
 			for node: Dictionary in state.get("task_nodes", []):
-				_accumulate(tasks, node, "task", str(tree_name), i, str(state.get("name", "")), bindings, tree_row, true, instances)
+				_accumulate(
+					tasks,
+					node,
+					"task",
+					str(tree_name),
+					i,
+					str(state.get("name", "")),
+					bindings,
+					tree_row,
+					true,
+					instances,
+				)
 			for node: Dictionary in state.get("enter_condition_nodes", []):
-				_accumulate(conditions, node, "condition", str(tree_name), i, str(state.get("name", "")), bindings, tree_row, false, instances)
+				_accumulate(
+					conditions,
+					node,
+					"condition",
+					str(tree_name),
+					i,
+					str(state.get("name", "")),
+					bindings,
+					tree_row,
+					false,
+					instances,
+				)
 			for tr: Dictionary in state.get("transitions", []):
 				for node: Dictionary in tr.get("condition_nodes", []):
-					_accumulate(conditions, node, "condition", str(tree_name), i, str(state.get("name", "")), bindings, tree_row, false, instances)
+					_accumulate(
+						conditions,
+						node,
+						"condition",
+						str(tree_name),
+						i,
+						str(state.get("name", "")),
+						bindings,
+						tree_row,
+						false,
+						instances,
+					)
 		var row: Dictionary = per_tree[tree_name]
 		row["fully_covered"] = int(row["tasks_instances"]) == int(row["tasks_covered"]) \
 				and int(row["conditions_instances"]) == int(row["conditions_covered"])
@@ -176,7 +206,18 @@ static func build(trees: Dictionary, bindings: RefCounted) -> Dictionary:
 	}
 
 
-static func _accumulate(table: Dictionary, node: Dictionary, kind: String, tree: String, state_index: int, state_name: String, bindings: RefCounted, tree_row: Dictionary, is_task: bool, instances: Array) -> void:
+static func _accumulate(
+	table: Dictionary,
+	node: Dictionary,
+	kind: String,
+	tree: String,
+	state_index: int,
+	state_name: String,
+	bindings: RefCounted,
+	tree_row: Dictionary,
+	is_task: bool,
+	instances: Array,
+) -> void:
 	var name: String = str(node.get("name", ""))
 	var row: Dictionary = table.get(name, {})
 	if row.is_empty():
@@ -257,7 +298,10 @@ static func _parity(covered: bool, param_source: String) -> String:
 	# INVENTED port supplies, not authored data. The old fallthrough counted
 	# them as PARITY_AUTHORED, inflating fully_parity_covered. They are
 	# UNKNOWN parity (blind), like bound-unknown/ref-access/inherited.
-	if param_source == "bound-unknown" or param_source == "ref-access" or param_source == "inherited" or param_source == "bound-port-fallback":
+	if (param_source == "bound-unknown"
+			or param_source == "ref-access"
+			or param_source == "inherited"
+			or param_source == "bound-port-fallback"):
 		return PARITY_UNKNOWN
 	return PARITY_AUTHORED
 

@@ -43,7 +43,6 @@ extends SceneTree
 ## tests/test_m2_player.gd uses load()).
 const POI_RECORD: String = "res://data/generated/levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json"
 const INTERACTABLES: String = "res://data/generated/gameplay/interactables.json"
-
 ## The two S21 porch-door actors (8x8 = 3 m double doorway, 4 m leaves).
 const S21_ACTORS: Array[String] = ["BP_Manor_Porch_Door_8x8_C_0", "BP_Manor_Porch_Door_8x8_C_1"]
 ## Authored leaf mesh for those actors (producer: `swinging_doors[].leaves[].mesh`).
@@ -65,7 +64,6 @@ const SLOT_ORM: Array[String] = [
 ]
 ## Leaf extent of SM_Civic_DoorDouble_x4 (GLB bounds 1.5 x 4.0 x 0.26 m).
 const LEAF_SIZE: Vector3 = Vector3(1.5, 4.0, 0.26)
-
 ## KF24 verbatim copy (REFERENCE_BASELINE UI2-05); never reworded.
 const PROMPT_OPEN: String = "[F] OPEN"
 const PROMPT_LOCK: String = "[F] [HOLD] LOCK"
@@ -76,12 +74,8 @@ var fails: int = 0
 var checks: int = 0
 
 
-class DummyActor:
-	extends Node3D
-	var lockpicking_active: bool = false
-
-	func set_lockpicking_active(value: bool) -> void:
-		lockpicking_active = value
+func _init() -> void:
+	call_deferred("_run")
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -91,10 +85,6 @@ func _check(cond: bool, msg: String) -> void:
 	else:
 		fails += 1
 		print("  FAIL: ", msg)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 func _read_json(path: String) -> Variant:
@@ -177,7 +167,10 @@ func _run() -> void:
 		print("    record ", line)
 	_check(not records.is_empty() and str(records[0].get("max_lock_level", "")) != "",
 		"authored lock config present (min_lock_level=%s max_lock_level=%s on the first record)"
-			% [str(records[0].get("min_lock_level", "<none>")), str(records[0].get("max_lock_level", "<none>"))])
+			% [
+				str(records[0].get("min_lock_level", "<none>")),
+				str(records[0].get("max_lock_level", "<none>")),
+			])
 
 	# --- 2. runtime doors + authored material slots -------------------------
 	var loader: Node = LoaderScript.new()
@@ -279,17 +272,26 @@ func _run() -> void:
 		])
 	_check(slot_albedo.size() == 2 and slot_albedo[0] == SLOT_ALBEDO[0],
 		"slot 0 (mullions + twin pulls) = %s (got %s)"
-			% [SLOT_UE[0].get_file(), slot_albedo[0].get_file() if slot_albedo.size() > 0 else "<none>"])
+			% [
+				SLOT_UE[0].get_file(),
+				slot_albedo[0].get_file() if slot_albedo.size() > 0 else "<none>",
+			])
 	_check(slot_albedo.size() == 2 and slot_albedo[1] == SLOT_ALBEDO[1],
 		"slot 1 (painted slab) = %s (got %s)"
-			% [SLOT_UE[1].get_file(), slot_albedo[1].get_file() if slot_albedo.size() > 1 else "<none>"])
+			% [
+				SLOT_UE[1].get_file(),
+				slot_albedo[1].get_file() if slot_albedo.size() > 1 else "<none>",
+			])
 	_check(slot_albedo.size() == 2 and slot_albedo[0] != slot_albedo[1],
 		"slots are not collapsed/duplicated (order is real, not slot 0 twice)")
 	_check(slot_orm.size() == 2 and slot_orm[0] == SLOT_ORM[0] and slot_orm[1] == SLOT_ORM[1],
 		"each slot binds its own authored ORM map (AO + metallic + roughness input)")
 
-	# --- 3. authored prompt stack -----------------------------------------
 	var door0: Node3D = doors[0] as Node3D
+	var door1: Node3D = doors[1] as Node3D
+
+	# --- 3. authored prompt stack -----------------------------------------
+	# door0/door1 declared above (A2-I01 block rides the swing-complete check).
 	var actor := DummyActor.new()
 	holder.add_child(actor)
 	# Stand at the leaf: the R10 authored lockpick cancel radius (GA_Lockpick
@@ -312,21 +314,38 @@ func _run() -> void:
 	var mid_angle: float = float(door0.call("open_angle_deg"))
 	await _wait_frames(12)
 	var mid_angle2: float = float(door0.call("open_angle_deg"))
-	_check(mid_angle2 > mid_angle, "the leaf is swinging (angle %.1f -> %.1f deg)" % [mid_angle, mid_angle2])
+	_check(
+		mid_angle2 > mid_angle,
+		"the leaf is swinging (angle %.1f -> %.1f deg)" % [mid_angle, mid_angle2],
+	)
 	await _wait_frames(24)
 	_check(float(door0.call("open_angle_deg")) > 85.0,
 		"swing completes at the authored 90 deg (got %.1f)" % float(door0.call("open_angle_deg")))
+	# A2-I01 (r2 T2 PROVEN): primary swing drove the SecondPivot partner
+	# opposite-phase (native angle-offset subtract, 0x14504e230).
+	var piv0: Node3D = door0.get("pivot") as Node3D
+	var piv1: Node3D = door1.get("pivot") as Node3D
+	var yaw1_after: float = float(door1.call("open_angle_deg"))
+	_check(yaw1_after > 85.0,
+		"A2-I01 opening the primary drives the SecondPivot open opposite-phase (partner %.1f deg)" % yaw1_after)
+	_check(piv0 != null and piv1 != null and absf(piv0.rotation.y + piv1.rotation.y) < 0.02,
+		"A2-I01 pivot yaws are opposite-phase (sum %.4f rad; native angle-offset subtract)" % (absf(piv0.rotation.y + piv1.rotation.y) if piv0 != null and piv1 != null else -1.0))
 	_check(str(door0.call("get_interact_prompt")) == PROMPT_CLOSE and bool(door0.get("is_open")),
 		"open door stays on \"%s\"" % PROMPT_CLOSE)
 
 	door0.call("interact", actor)
 	var closing_prompt: String = str(door0.call("get_interact_prompt"))
 	var closing_secondary: String = str(door0.call("get_interact_secondary_prompt"))
-	_check(closing_prompt == PROMPT_OPEN, "while closing primary is \"%s\" (got \"%s\")" % [PROMPT_OPEN, closing_prompt])
+	_check(
+		closing_prompt == PROMPT_OPEN,
+		"while closing primary is \"%s\" (got \"%s\")" % [PROMPT_OPEN, closing_prompt],
+	)
 	_check(closing_secondary == "", "while closing the secondary stays withdrawn")
 	await _wait_frames(36)
 	_check(float(door0.call("open_angle_deg")) < 1.0,
 		"close returns the pivot to 0 deg (got %.1f)" % float(door0.call("open_angle_deg")))
+	_check(float(door1.call("open_angle_deg")) < 1.0,
+		"A2-I01 close returns the SecondPivot partner to 0 deg (got %.1f)" % float(door1.call("open_angle_deg")))
 	_check(str(door0.call("get_interact_prompt")) == PROMPT_OPEN
 			and str(door0.call("get_interact_secondary_prompt")) == PROMPT_LOCK,
 		"closed again restores \"%s\" + \"%s\"" % [PROMPT_OPEN, PROMPT_LOCK])
@@ -342,21 +361,36 @@ func _run() -> void:
 	_check(relock_lvl >= maxi(authored_min, 1) and relock_lvl <= authored_max,
 		"[HOLD] LOCK stays inside the authored band (lock_level=%d in %d..%d)"
 			% [relock_lvl, maxi(authored_min, 1), authored_max])
+	# W-2 RELABEL: the band is authored (TAT.hpp:1524-25) but no authored
+	# single relock level exists; floor choice stays STILL_UNVERIFIED.
+	var swing_src: String = FileAccess.get_file_as_string("res://src/interact/swinging_door.gd")
+	_check(swing_src.find("STILL_UNVERIFIED") >= 0 and swing_src.find("PORT_DECISION") < 0,
+		"W2 swinging_door.gd relock labelled STILL_UNVERIFIED (no PORT_DECISION)")
 	var pick_prompt: String = str(door0.call("get_interact_prompt"))
 	_check(pick_prompt == "%s (Lv %d)" % [PROMPT_PICK_PREFIX, relock_lvl],
-		"locked primary reads \"%s (Lv %d)\" (got \"%s\")" % [PROMPT_PICK_PREFIX, relock_lvl, pick_prompt])
+		"locked primary reads \"%s (Lv %d)\" (got \"%s\")" % [
+			PROMPT_PICK_PREFIX,
+			relock_lvl,
+			pick_prompt,
+		])
 	_check(str(door0.call("get_interact_secondary_prompt")) == "",
 		"locked door offers no second hold action")
 	print("    locked: \"%s\"" % pick_prompt)
 
+	# A2-I02 fail-closed (audit_gameplay §2.1 #2): with no HUD seam the
+	# authored interaction never completes, so the door must STAY locked.
+	# Pre-fix this pinned the fail-open timed unlock ("headless timed
+	# unlock ... then the swing"); the pin flips with this fix.
+	var bypass_before: int = int(door0.call("headless_lockpick_bypass_total"))
 	door0.call("interact", actor)
-	_check(bool(door0.get("is_lockpicking")), "interact on the locked door starts a pick")
-	_check(bool(actor.lockpicking_active), "the pick drives actor.set_lockpicking_active(true)")
-	await _wait_frames(120)  # headless timed unlock: track 3.0 s clamps to 1.2 s, then the swing
-	_check(not bool(door0.get("locked")), "the pick unlocks the door (locked=false)")
-	_check(bool(door0.get("is_open")) and float(door0.call("open_angle_deg")) > 70.0,
-		"a successful pick swings the door past the 70 deg leaf gate (angle %.1f)" % float(door0.call("open_angle_deg")))
-	_check(not bool(actor.lockpicking_active), "the unlock clears actor.set_lockpicking_active")
+	_check(not bool(door0.get("is_lockpicking")), "no-HUD interact starts no headless pick session (fail-closed)")
+	_check(not bool(actor.lockpicking_active), "no-HUD interact never drives set_lockpicking_active(true)")
+	await _wait_frames(120)
+	_check(bool(door0.get("locked")), "locked door stays locked after the no-HUD tick (locked=true)")
+	_check(not bool(door0.get("is_open")) and float(door0.call("open_angle_deg")) < 1.0,
+		"door never swings without the authored pick (angle %.1f)" % float(door0.call("open_angle_deg")))
+	_check(int(door0.call("headless_lockpick_bypass_total")) == bypass_before,
+		"counted bypass untouched on the fail-closed path (counted, never silent)")
 
 	# --- 5. HUD stacked-prompt layout (real HUD widgets) --------------------
 	var hud: CanvasLayer = HudScript.new()
@@ -419,20 +453,30 @@ func _run() -> void:
 	if inter is Dictionary and (inter as Dictionary).get("lockpick") is Dictionary:
 		lp = (inter as Dictionary)["lockpick"] as Dictionary
 	_check(not lp.is_empty(), "authored lockpick table present in interactables.json")
-	var variations: Dictionary = lp.get("variations_by_difficulty", {}) if lp.get("variations_by_difficulty", {}) is Dictionary else {}
+	var variations: Dictionary = lp.get(
+		"variations_by_difficulty",
+		{},
+	) if lp.get("variations_by_difficulty", {}) is Dictionary else {}
 	var first_variation: Dictionary = {}
 	if variations.get("0") is Array and not (variations["0"] as Array).is_empty():
 		first_variation = (variations["0"] as Array)[0] as Dictionary
 	var first_track: Dictionary = {}
-	if first_variation.get("tracks") is Array and not (first_variation["tracks"] as Array).is_empty():
+	if (first_variation.get("tracks") is Array
+			and not (first_variation["tracks"] as Array).is_empty()):
 		first_track = (first_variation["tracks"] as Array)[0] as Dictionary
 	_check(float(first_track.get("arc_angle_deg", 0.0)) > 0.0,
 		"authored minigame is ARC/circular: arc_angle_deg=%.0f deg, duration=%.1f s"
-			% [float(first_track.get("arc_angle_deg", 0.0)), float(first_track.get("duration_s", 0.0))])
+			% [
+				float(first_track.get("arc_angle_deg", 0.0)),
+				float(first_track.get("duration_s", 0.0)),
+			])
 	_check(not (lp.get("jam_damage_by_lock_level", {}) as Dictionary).is_empty()
 			and float(lp.get("distance_before_cancel", 0.0)) > 0.0,
 		"authored jam table + cancel radius present (jam=%s cancel=%.0f cm)"
-			% [str(lp.get("jam_damage_by_lock_level", {})), float(lp.get("distance_before_cancel", 0.0))])
+			% [
+				str(lp.get("jam_damage_by_lock_level", {})),
+				float(lp.get("distance_before_cancel", 0.0)),
+			])
 	_check(hud.has_method("start_lockpick_minigame") and hud.has_method("open_lockpick_minigame"),
 		"HUD owns the circular lockpick overlay entry points")
 	var dial: Node = ui_root.find_child("LockpickDial", true, false)
@@ -469,3 +513,11 @@ func _run() -> void:
 	holder.free()
 	loader.free()
 	quit(0 if fails == 0 else 1)
+
+
+class DummyActor:
+	extends Node3D
+	var lockpicking_active: bool = false
+
+	func set_lockpicking_active(value: bool) -> void:
+		lockpicking_active = value

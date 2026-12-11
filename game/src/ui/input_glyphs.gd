@@ -274,7 +274,24 @@ static func icon_name(id: String, device: String = "") -> String:
 	var key_name: String = key_name_for_action(id, device)
 	if key_name == "":
 		return ""
-	return str(_icons.get(key_name, ""))
+	var icon: String = str(_icons.get(key_name, ""))
+	if icon != "":
+		return icon
+	# B2-10(glyph): signed axis keys (Gamepad_RightX±) reverse-map from
+	# joypad-motion events, but the authored DT rows are unsigned
+	# (Gamepad_RightX/Y -> AnalogStick sprites). Strip the sign and retry.
+	var unsigned: String = key_name
+	if unsigned.ends_with("+") or unsigned.ends_with("-"):
+		unsigned = unsigned.substr(0, unsigned.length() - 1)
+		icon = str(_icons.get(unsigned, ""))
+		if icon != "":
+			return icon
+	# 2D stick actions (look_gamepad binds both axes): fall back to the
+	# authored 2D row for the same stick.
+	var two_d: String = unsigned.replace("RightX", "Right2D").replace("RightY", "Right2D") \
+		if unsigned.contains("Right") else unsigned.replace("LeftX", "Left2D").replace("LeftY", "Left2D")
+	var icon2: String = str(_icons.get(two_d, ""))
+	return icon2
 
 
 ## Authored display label ("Interact", "Slot 4", ...) from ST_Settings_Input.

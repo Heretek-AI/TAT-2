@@ -51,7 +51,9 @@ Port decisions (recorded in "port_decisions", not presented as authored):
   (no ETATLootType member) costs 1, retained from the DT quest rows,
   the cap is enforced at pickup with the authored INVENTORY FULL line,
   each secret stash is a one-use deposit-all,
-  kept-on-escape 1.0 / kept-on-capture 0.0 (stashed loot is always kept),
+  kept ratio has NO dump source (KeptRatio grep = 0 hits): keys omitted
+  from loot_settings.json; loot_inventory.gd keeps labelled
+  STILL_UNVERIFIED constants (closer: native payout leg),
   a completed contract pays the mission reward once on a successful getaway.
 
 Fails closed: any missing or unreadable source aborts with a non-zero exit.
@@ -432,8 +434,17 @@ def _run(OUT: Path) -> int:
             },
             "authored_slot_tables": loot_tables,
             "actor_linger_s": linger,
-            "kept_on_escape": 1.0,
-            "kept_on_capture": 0.0,
+            # A1 kept-ratio invention fix: NO dump source exists for a kept
+            # ratio (KeptRatio grep over extracted/json = 0 hits; only
+            # KeptCarriedLootValue=0 UI vars on 2 BPUI dumps). The keys are
+            # ABSENT (not 1.0/0.0 literals); loot_inventory.gd falls back to
+            # its labelled STILL_UNVERIFIED constants. Counted below.
+            "kept_ratio_status": {
+                "status": "STILL_UNVERIFIED",
+                "dump_hits": 0,
+                "closer": "native payout calc via TatDump payout graph (kept_ratio leg)",
+                "warnings_counted": 1,
+            },
             "contract_rewards": rewards,
             "contract_reward_fallback": reward_fallback,
             "stash": {
@@ -518,6 +529,14 @@ def _run(OUT: Path) -> int:
         f"wrote game/data/generated/gameplay/loot_settings.json "
         f"(slots={slots}, linger={linger}s, reward={reward_fallback}, "
         f"{len(categories)} XP categories)"
+    )
+    # A1: counted fail-closed warning — kept ratio has no dump source, so
+    # the payload omits the keys and the consumer's STILL_UNVERIFIED
+    # constants apply. Counted (warnings_counted) so the gap is data.
+    print(
+        "parse_settings: WARN kept_ratio STILL_UNVERIFIED "
+        "(KeptRatio dump grep = 0 hits; keys omitted, closer=native payout leg)",
+        file=sys.stderr,
     )
     return 0
 

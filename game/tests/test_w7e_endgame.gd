@@ -13,7 +13,6 @@ const VAULT_MISSION := "Mission.Guildhall.VaultHeist"
 const ESCAPE_SCRIPT := "res://src/interact/escape_gate.gd"
 const MISSION_SCRIPT := "res://src/missions/mission_controller.gd"
 const HUD_SCRIPT := "res://src/ui/hud.gd"
-
 const LEVEL_FILES := {
 	"guildhall": [
 		"res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json",
@@ -111,7 +110,11 @@ func _initialize() -> void:
 	await process_frame
 	gs = root.get_node_or_null("/root/GameState")
 	var gd: Node = root.get_node_or_null("/root/GameData")
-	_check(gs != null and gd != null, "S5.0 GameState/GameData autoloads present", "S5.0 autoloads missing")
+	_check(
+		gs != null and gd != null,
+		"S5.0 GameState/GameData autoloads present",
+		"S5.0 autoloads missing",
+	)
 	if gs == null or gd == null:
 		_finish()
 		return
@@ -128,12 +131,18 @@ func _initialize() -> void:
 	var clock: Dictionary = mc.call("_apply_run_clock", "guildhall") as Dictionary
 	_check(absf(float(gs.get("run_time_limit")) - 3300.0) < 0.5 and str(clock.get("main_source", "")) == "mission_row",
 		"S5.1a main clock=3300 s from the LootTheRoom mission row (not Guildhall 7200)",
-		"S5.1a main clock=%s source=%s (want 3300 mission_row)" % [str(gs.get("run_time_limit")), str(clock.get("main_source", ""))])
+		"S5.1a main clock=%s source=%s (want 3300 mission_row)" % [
+			str(gs.get("run_time_limit")),
+			str(clock.get("main_source", "")),
+		])
 	gs.set("active_mission_id", "")
 	clock = mc.call("_apply_run_clock", "guildhall") as Dictionary
 	_check(absf(float(gs.get("run_time_limit")) - 7200.0) < 0.5 and str(clock.get("main_source", "")) == "map_row",
 		"S5.1b legacy path with no mission id falls back to the map row (7200)",
-		"S5.1b main clock=%s source=%s (want 7200 map_row)" % [str(gs.get("run_time_limit")), str(clock.get("main_source", ""))])
+		"S5.1b main clock=%s source=%s (want 7200 map_row)" % [
+			str(gs.get("run_time_limit")),
+			str(clock.get("main_source", "")),
+		])
 	# S5.1c: a contract deploy never runs the side-mission row. Contract 2's
 	# prep default lands on LootTheRoom positionally; the clock must resolve the
 	# authored per-map contract row (VaultHeist, contract-flow.md §3).
@@ -176,13 +185,19 @@ func _initialize() -> void:
 	_check(absf(float(gd.call("get_mission_endgame_seconds", OUT_MISSION)) - 1200.0) < 0.5
 		and str(gd.call("get_mission_endgame_source", OUT_MISSION)) == "KF13",
 		"S5.2b runtime endgame=1200 s from the KF13 override",
-		"S5.2b runtime endgame=%s source=%s" % [str(gd.call("get_mission_endgame_seconds", OUT_MISSION)), str(gd.call("get_mission_endgame_source", OUT_MISSION))])
+		"S5.2b runtime endgame=%s source=%s" % [
+			str(gd.call("get_mission_endgame_seconds", OUT_MISSION)),
+			str(gd.call("get_mission_endgame_source", OUT_MISSION)),
+		])
 	gs.set("active_mission_id", OUT_MISSION)
 	gs.set("free_play", true) # the KF13 override belongs to the LootTheRoom row
 	clock = mc.call("_apply_run_clock", "guildhall") as Dictionary
 	_check(absf(float(gs.get("endgame_time_limit")) - 1200.0) < 0.5 and str(clock.get("endgame_source", "")) == "KF13",
 		"S5.2c run clock applies the 1200 s endgame (source KF13)",
-		"S5.2c endgame limit=%s source=%s" % [str(gs.get("endgame_time_limit")), str(clock.get("endgame_source", ""))])
+		"S5.2c endgame limit=%s source=%s" % [
+			str(gs.get("endgame_time_limit")),
+			str(clock.get("endgame_source", "")),
+		])
 	gs.set("active_mission_id", VAULT_MISSION)
 	gs.set("free_play", false)
 	clock = mc.call("_apply_run_clock", "guildhall") as Dictionary
@@ -193,7 +208,10 @@ func _initialize() -> void:
 	# the KF13 letter (S5.2b/c).
 	_check(absf(float(gs.get("endgame_time_limit")) - 1200.0) < 0.5 and str(clock.get("endgame_source", "")) == "project_settings",
 		"S5.2d VaultHeist uses the authored 1200 s Novice endgame ladder",
-		"S5.2d VaultHeist endgame=%s source=%s (want 1200 project_settings)" % [str(gs.get("endgame_time_limit")), str(clock.get("endgame_source", ""))])
+		"S5.2d VaultHeist endgame=%s source=%s (want 1200 project_settings)" % [
+			str(gs.get("endgame_time_limit")),
+			str(clock.get("endgame_source", "")),
+		])
 
 	# --- S5.3 phase transitions: only the active phase ticks ----------------
 	_reset_run()
@@ -205,11 +223,17 @@ func _initialize() -> void:
 	mc.call("_on_objective_completed")
 	_check(str(gs.get("phase")) == "endgame" and absf(float(gs.get("endgame_elapsed"))) < 0.001,
 		"S5.3b objective completion starts the endgame at elapsed 0",
-		"S5.3b phase=%s endgame_elapsed=%s" % [str(gs.get("phase")), str(gs.get("endgame_elapsed"))])
+		"S5.3b phase=%s endgame_elapsed=%s" % [
+			str(gs.get("phase")),
+			str(gs.get("endgame_elapsed")),
+		])
 	mc.call("_process", 10.0)
 	_check(absf(float(gs.get("endgame_elapsed")) - 10.0) < 0.001 and absf(float(gs.get("elapsed_sec"))) < 0.001,
 		"S5.3c endgame ticks endgame_elapsed and freezes the main clock",
-		"S5.3c endgame_elapsed=%s elapsed_sec=%s" % [str(gs.get("endgame_elapsed")), str(gs.get("elapsed_sec"))])
+		"S5.3c endgame_elapsed=%s elapsed_sec=%s" % [
+			str(gs.get("endgame_elapsed")),
+			str(gs.get("elapsed_sec")),
+		])
 	mc.call("_on_objective_completed")
 	_check(absf(float(gs.get("endgame_elapsed")) - 10.0) < 0.001,
 		"S5.3d repeated completion does not reset the endgame clock",
@@ -225,7 +249,11 @@ func _initialize() -> void:
 	_check(str(gs.get("state")) == "failed" and str(gs.get("phase")) == "resolved"
 		and str(mc.get("contract_info").get("timeout_reason", "")) == "TIME EXPIRED",
 		"S5.4 main window expiry fails with TIME EXPIRED and resolves the phase",
-		"S5.4 state=%s phase=%s reason=%s" % [str(gs.get("state")), str(gs.get("phase")), str(mc.get("contract_info").get("timeout_reason", ""))])
+		"S5.4 state=%s phase=%s reason=%s" % [
+			str(gs.get("state")),
+			str(gs.get("phase")),
+			str(mc.get("contract_info").get("timeout_reason", "")),
+		])
 
 	# --- S5.5 endgame expiry: door collapse, no letter grace ----------------
 	_reset_run()
@@ -241,12 +269,19 @@ func _initialize() -> void:
 	mc.call("_process", 1.0)
 	_check(absf(float(gs.get("endgame_elapsed")) - 1.0) < 0.001 and absf(float(gs.get("elapsed_sec"))) < 0.001,
 		"S5.5b endgame clock ticks immediately after the letter grace is cleared",
-		"S5.5b endgame_elapsed=%s elapsed_sec=%s" % [str(gs.get("endgame_elapsed")), str(gs.get("elapsed_sec"))])
+		"S5.5b endgame_elapsed=%s elapsed_sec=%s" % [
+			str(gs.get("endgame_elapsed")),
+			str(gs.get("elapsed_sec")),
+		])
 	mc.call("_process", 4.1)
 	_check(str(gs.get("state")) == "failed" and str(gs.get("phase")) == "resolved"
 		and str(mc.get("contract_info").get("timeout_reason", "")) == "MAGIC DOOR COLLAPSED",
 		"S5.5c endgame expiry fails with MAGIC DOOR COLLAPSED",
-		"S5.5c state=%s phase=%s reason=%s" % [str(gs.get("state")), str(gs.get("phase")), str(mc.get("contract_info").get("timeout_reason", ""))])
+		"S5.5c state=%s phase=%s reason=%s" % [
+			str(gs.get("state")),
+			str(gs.get("phase")),
+			str(mc.get("contract_info").get("timeout_reason", "")),
+		])
 
 	# --- S5.6 extraction is endgame-only and activation-gated --------------
 	var arena := Node3D.new()
@@ -274,7 +309,11 @@ func _initialize() -> void:
 	gate.call("_on_body_entered", body)
 	_check(emits.size() == 1 and bool(gate.get("activated")) and bool(gate.get("active")),
 		"S5.6b an activated door extracts in the endgame",
-		"S5.6b emits=%d activated=%s active=%s" % [emits.size(), str(gate.get("activated")), str(gate.get("active"))])
+		"S5.6b emits=%d activated=%s active=%s" % [
+			emits.size(),
+			str(gate.get("activated")),
+			str(gate.get("active")),
+		])
 	gs.set("phase", "main")
 	gate.set("use_count", 0)
 	gate.call("_on_body_entered", body)
@@ -299,12 +338,19 @@ func _initialize() -> void:
 	life_gate.call("_process", 239.0)
 	_check(bool(life_gate.get("active")) and not bool(life_gate.get("expired")),
 		"S5.7b door stays open through 239 s",
-		"S5.7b active=%s expired=%s" % [str(life_gate.get("active")), str(life_gate.get("expired"))])
+		"S5.7b active=%s expired=%s" % [
+			str(life_gate.get("active")),
+			str(life_gate.get("expired")),
+		])
 	life_gate.call("_process", 1.1)
 	var portal: MeshInstance3D = life_gate.get("portal_visual") as MeshInstance3D
 	_check(bool(life_gate.get("expired")) and not bool(life_gate.get("active")) and portal != null and not portal.visible,
 		"S5.7c door expires at 240 s and its portal is hidden",
-		"S5.7c expired=%s active=%s portal_visible=%s" % [str(life_gate.get("expired")), str(life_gate.get("active")), str(portal.visible if portal != null else false)])
+		"S5.7c expired=%s active=%s portal_visible=%s" % [
+			str(life_gate.get("expired")),
+			str(life_gate.get("active")),
+			str(portal.visible if portal != null else false),
+		])
 	life_gate.queue_free()
 	life_arena.queue_free()
 	await _wait(2)
@@ -329,21 +375,35 @@ func _initialize() -> void:
 	gs.set("mission_objectives", [])
 	gs.set("loot_goal", 0)
 	mc.call("_apply_run_clock", "guildhall")
-	gs.call("set_escape_markers", [{"gate": rearm_gate, "activated": false, "expired": false, "index": 0}])
+	gs.call(
+		"set_escape_markers",
+		[{ "gate": rearm_gate, "activated": false, "expired": false, "index": 0 }],
+	)
 	mc.call("_start_endgame", "suite_rearm")
 	_check(bool(rearm_gate.get("active")) and bool(rearm_gate.get("activated")),
 		"S5.11a the endgame summons the marker",
-		"S5.11a active=%s activated=%s" % [str(rearm_gate.get("active")), str(rearm_gate.get("activated"))])
+		"S5.11a active=%s activated=%s" % [
+			str(rearm_gate.get("active")),
+			str(rearm_gate.get("activated")),
+		])
 	rearm_gate.call("_process", 240.1)
 	_check(bool(rearm_gate.get("expired")) and not bool(rearm_gate.get("active")),
 		"S5.11b the authored 240 s cycle closes the portal",
-		"S5.11b expired=%s active=%s" % [str(rearm_gate.get("expired")), str(rearm_gate.get("active"))])
+		"S5.11b expired=%s active=%s" % [
+			str(rearm_gate.get("expired")),
+			str(rearm_gate.get("active")),
+		])
 	mc.call("_process", 1.0)
 	var rearm_rec: Dictionary = (gs.get("escape_markers") as Array)[0] as Dictionary
 	_check(bool(rearm_gate.get("active")) and not bool(rearm_gate.get("expired"))
 		and int(rearm_gate.get("rearm_count")) == 1 and rearm_rec.get("expired", true) == false,
 		"S5.11c the live endgame re-arms the portal (240 s cycle, rearm=1)",
-		"S5.11c active=%s expired=%s rearm=%d rec_expired=%s" % [str(rearm_gate.get("active")), str(rearm_gate.get("expired")), int(rearm_gate.get("rearm_count")), str(rearm_rec.get("expired", true))])
+		"S5.11c active=%s expired=%s rearm=%d rec_expired=%s" % [
+			str(rearm_gate.get("active")),
+			str(rearm_gate.get("expired")),
+			int(rearm_gate.get("rearm_count")),
+			str(rearm_rec.get("expired", true)),
+		])
 	# 16 minutes into a 20 minute endgame the door still extracts.
 	gs.set("endgame_elapsed", 1000.0)
 	rearm_gate.call("_process", 240.1)
@@ -362,7 +422,10 @@ func _initialize() -> void:
 	gs.set("quest_item_acquired", true)
 	mc.call("_apply_run_clock", "guildhall")
 	gs.set("endgame_time_limit", 0.1)
-	gs.call("set_escape_markers", [{"gate": rearm_gate, "activated": false, "expired": false, "index": 0}])
+	gs.call(
+		"set_escape_markers",
+		[{ "gate": rearm_gate, "activated": false, "expired": false, "index": 0 }],
+	)
 	mc.call("_start_endgame", "suite_collapse")
 	mc.call("_process", 0.2)
 	var revive: bool = bool(rearm_gate.call("activate"))
@@ -370,7 +433,12 @@ func _initialize() -> void:
 	_check(bool(rearm_gate.get("collapsed")) and not revive and not bool(rearm_gate.call("is_available"))
 		and rearm_emits.size() == 1,
 		"S5.11e MAGIC DOOR COLLAPSED is terminal: collapse blocks re-arm and extraction",
-		"S5.11e collapsed=%s revive=%s available=%s emits=%d" % [str(rearm_gate.get("collapsed")), str(revive), str(rearm_gate.call("is_available")), rearm_emits.size()])
+		"S5.11e collapsed=%s revive=%s available=%s emits=%d" % [
+			str(rearm_gate.get("collapsed")),
+			str(revive),
+			str(rearm_gate.call("is_available")),
+			rearm_emits.size(),
+		])
 	body_r.queue_free()
 	rearm_gate.queue_free()
 	rearm_arena.queue_free()
@@ -384,7 +452,11 @@ func _initialize() -> void:
 	_check(gh_markers.size() == 14 and om_markers.size() == 10 and ftue_markers.size() == 1
 		and gh_markers.size() + om_markers.size() + ftue_markers.size() == 25,
 		"S5.8a authored markers are Guildhall 14 + OldManor 10 + FTUE 1 = 25",
-		"S5.8a authored markers Guildhall=%d OldManor=%d FTUE=%d" % [gh_markers.size(), om_markers.size(), ftue_markers.size()])
+		"S5.8a authored markers Guildhall=%d OldManor=%d FTUE=%d" % [
+			gh_markers.size(),
+			om_markers.size(),
+			ftue_markers.size(),
+		])
 	var all_markers: Array[Vector3] = []
 	all_markers.append_array(gh_markers)
 	all_markers.append_array(om_markers)
@@ -409,7 +481,13 @@ func _initialize() -> void:
 			positioned += 1
 	_check(spawned == 25 and records.size() == 25 and grounded == 25 and connected == 25 and positioned == 25,
 		"S5.8b all 25 markers spawned, floor-grounded (+0.15 m) and connected",
-		"S5.8b spawned=%d records=%d grounded=%d connected=%d positioned=%d" % [spawned, records.size(), grounded, connected, positioned])
+		"S5.8b spawned=%d records=%d grounded=%d connected=%d positioned=%d" % [
+			spawned,
+			records.size(),
+			grounded,
+			connected,
+			positioned,
+		])
 	spawn_mc.free()
 	marker_world.queue_free()
 	gs.set("escape_markers", [])
@@ -432,7 +510,11 @@ func _initialize() -> void:
 			live_inactive += 1
 	_check(live != null and live_gates.size() == 14 and live_records.size() == 14 and live_inactive == 14,
 		"S5.8c live Guildhall run spawns 14 dormant authored gates (clock %.0f s)" % float(gs.get("run_time_limit")),
-		"S5.8c live gates=%d records=%d dormant=%d" % [live_gates.size(), live_records.size(), live_inactive])
+		"S5.8c live gates=%d records=%d dormant=%d" % [
+			live_gates.size(),
+			live_records.size(),
+			live_inactive,
+		])
 	if live != null:
 		live.call("_start_endgame", "suite")
 		var live_active: int = 0
@@ -441,7 +523,12 @@ func _initialize() -> void:
 				live_active += 1
 		_check(str(gs.get("phase")) == "endgame" and live_active == 14 and int(gs.call("active_escape_count")) == 14,
 			"S5.8d objective completion summons all 14 live doors",
-			"S5.8d phase=%s active=%d/%d state_active=%d" % [str(gs.get("phase")), live_active, live_gates.size(), int(gs.call("active_escape_count"))])
+			"S5.8d phase=%s active=%d/%d state_active=%d" % [
+				str(gs.get("phase")),
+				live_active,
+				live_gates.size(),
+				int(gs.call("active_escape_count")),
+			])
 		await h.free_node(live)
 	await _wait(2)
 	gs.set("escape_markers", [])
@@ -463,7 +550,7 @@ func _initialize() -> void:
 	await _wait(3)
 	var bank_mc: Node = _new_mission()
 	bank_mc.set("hud", hud)
-	bank_mc.set("contract_info", {"title": "Cleanout Heist"})
+	bank_mc.set("contract_info", { "title": "Cleanout Heist" })
 	bank_mc.call("_on_extracted")
 	await _wait(2)
 	var no_row: bool = (save_data.get("completed_contracts", {}) as Dictionary) == before_completed
@@ -506,13 +593,20 @@ func _initialize() -> void:
 		"S5.10b endgame='%s' warn='%s'" % [end_str, end_warn])
 	_check(door_lbl != null and door_lbl.visible and door_lbl.text == end_warn,
 		"S5.10c endgame door banner is visible with the warning text",
-		"S5.10c banner visible=%s text='%s'" % [str(door_lbl.visible if door_lbl != null else false), str(door_lbl.text if door_lbl != null else "")])
+		"S5.10c banner visible=%s text='%s'" % [
+			str(door_lbl.visible if door_lbl != null else false),
+			str(door_lbl.text if door_lbl != null else ""),
+		])
 	gs.set("endgame_elapsed", 60.0)
 	_check(str(hud.call("phase_countdown_text")) == "19:00",
 		"S5.10d endgame countdown ticks down (60 s -> 19:00)",
 		"S5.10d endgame='%s'" % str(hud.call("phase_countdown_text")))
 	hud.call("_update_phase_banner", true)
-	_check(not door_lbl.visible, "S5.10e door banner is hidden on the hub", "S5.10e door banner visible on hub")
+	_check(
+		not door_lbl.visible,
+		"S5.10e door banner is hidden on the hub",
+		"S5.10e door banner visible on hub",
+	)
 	hud.queue_free()
 	await _wait(2)
 

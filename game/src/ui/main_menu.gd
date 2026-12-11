@@ -11,6 +11,7 @@ const WeatherVisuals := preload("res://src/core/weather_visuals.gd")
 const PerfProfile := preload("res://src/core/perf_profile.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
 const FocusNavScript := preload("res://src/ui/focus_nav.gd")
+const ProgressionScript := preload("res://src/core/progression.gd")
 const TutorialUIScript := preload("res://src/ui/tutorial_ui.gd")
 const LoadingScreenScript := preload("res://src/ui/loading_screen.gd")
 const STARTSCREEN_GUARD_GLB: String = "res://assets/ue/Content/Art/Animation/GuardEnforcer/Skin/Base/SK_GuardEnforcer__Preview.glb"
@@ -63,6 +64,12 @@ const STARTSCREEN_CAM_PITCH_DEG: float = 13.8
 const STARTSCREEN_TRIM_SPECULAR_MAX := 0.30
 const STARTSCREEN_TRIM_ROUGHNESS_MIN := 0.55
 
+## C3-13: harness-only stage-skip flag (replaces the ship-code
+## TAT2_UI_NO_STAGE env twin at the backdrop gate below). Test suites
+## set this static on the script before building the menu; shipped
+## paths always build the backdrop.
+static var skip_stage_for_test: bool = false
+
 var _menu_cam: Camera3D
 var _menu_pp_settings: Dictionary
 var _menu_fog_vol: Dictionary
@@ -72,6 +79,12 @@ var _shop_glow: OmniLight3D
 var _menu_rain: Node3D = null
 var _sway_t: float = 0.0
 var selected_order: int = 1
+## A4-08: re-entry latch for the launch chain. The PLAY button stays live
+## across the preload-overlay awaits (3 process frames); without the latch
+## a second press queued a second deferred scene change, reloading the
+## freshly loading mission. Set on entry, cleared only by the deferred
+## scene change itself (a failed/aborted launch must re-arm).
+var _launching: bool = false
 ## W10-A INV-1b.4/1b.5/1b.8/1b.9: the menu column is the focus root a closing
 ## modal re-installs before `FocusNav.restore()`. It used to be a local in
 ## `_build_ui`, so the handlers had nothing to hand back to.
@@ -85,6 +98,10 @@ var _menu_spacer: Control = null
 ## ST_Screens Screen.MainMenu.Quit.Confirmation row; second press quits.
 var _quit_armed: bool = false
 var _quit_btn: Button = null
+## C3-04: PLAY / PlayTutorial rows, stored so the decoded
+## UpdatePlayButtonVisibility predicate can toggle them after build.
+var _play_btn: Button = null
+var _tutorial_btn: Button = null
 
 
 func _ready() -> void:
@@ -113,10 +130,12 @@ func _ready() -> void:
 			push_error("[perf] " + str(perf_err))
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	# QA hook (W9-P3): the focus-walk test needs the menu chrome without the
-	# ~2.7k-mesh startscreen backdrop. Headless-only instrumentation: the env
-	# var is unset in every shipped/run path, and only the 3D layer is skipped.
-	if not OS.has_environment("TAT2_UI_NO_STAGE"):
+	# C3-13 (02-56 removal): the ship-code TAT2_UI_NO_STAGE env gate is
+	# DELETED here too. Focus-walk style suites skip the ~2.7k-mesh
+	# startscreen backdrop via the static harness flag
+	# skip_stage_for_test (set on the script before building the menu);
+	# shipped paths always build the authored backdrop.
+	if not skip_stage_for_test:
 		_build_3d_backdrop()
 	_build_ui()
 	_maybe_autostart_contract()
@@ -487,18 +506,14 @@ func _bind_menu_env() -> void:
 		WeatherProfile.apply_environment(e, _menu_moon, _menu_preset)
 		WeatherVisuals.apply_sky(e, _menu_preset, _menu_moon)
 	if not MobileProfile.is_mobile():
-		# The startscreen lighting explicitly authors desktop volumetric mist,
-		# SSR and SSIL; these were lost in the 529b153 env refactor (E2E
-		# T1-03-C/T1-04-C/T2-03-D/T3-09/T4-01).
+		# C3-6 single-owner: volumetric fog density/albedo/anisotropy/
+		# length/sky_affect come ONLY from WeatherProfile.apply_environment
+		# above (authored lobby preset). The old second-writer stamps
+		# (0.0012 / (0.55,0.32,0.62) / 0.45 / 45.0 / 0.0) matched neither
+		# authored source and are deleted. Desktop still authors the
+		# startscreen volumetric enable + SSR/SSIL (E2E T1-03-C/T1-04-C/
+		# T2-03-D/T3-09/T4-01).
 		e.volumetric_fog_enabled = true
-		# The authored startscreen haze is a thin purple veil, not a white sheet.
-		# 0.016 with the headlights turned the right side into a fog wall; 0.0012
-		# keeps the beams readable and matches KF01's magenta mist.
-		e.volumetric_fog_density = 0.0012
-		e.volumetric_fog_albedo = Color(0.55, 0.32, 0.62)
-		e.volumetric_fog_anisotropy = 0.45
-		e.volumetric_fog_length = 45.0
-		e.volumetric_fog_sky_affect = 0.0
 		e.ssr_enabled = true
 		e.ssr_max_steps = 48
 		e.ssr_fade_in = 0.15
@@ -740,10 +755,27 @@ func _build_ui() -> void:
 	_menu_spacer = spacer
 	menu_v.add_child(spacer)
 
+	# RE-L-02/RE-L-27 + C3-04: the authored PlayTutorial entry
+	# (ST_Screens.Screen.MainMenu.PlayTutorial) occupies the FIRST slot of
+	# the menu column, before Play (BPUI_MainMenu ButtonsBox slot order).
+	# It opens the authored FTUE browser; START TUTORIAL boots the FTUE map
+	# set. Visibility is decided by the decoded predicate below
+	# (_update_play_button_visibility), applied after the rows are built.
+	var tutorial_btn := _make_menu_btn(
+		UIStringsScript.st_upper(
+			"ST_Screens",
+			"Screen.MainMenu.PlayTutorial",
+			"Play Tutorial",
+		), menu_font)
+	_tutorial_btn = tutorial_btn
+	tutorial_btn.pressed.connect(_on_tutorial_pressed)
+	menu_v.add_child(tutorial_btn)
+
 	var play_btn := _make_menu_btn(
 		UIStringsScript.st_upper("ST_Screens", "Screen.MainMenu.Play", "PLAY"),
 		menu_font,
 	)
+	_play_btn = play_btn
 	play_btn.pressed.connect(func():
 		selected_order = 1
 		if AudioManager != null and AudioManager.has_method("play_ui"):
@@ -778,30 +810,23 @@ func _build_ui() -> void:
 	quit_btn.focus_exited.connect(_disarm_quit)
 	menu_v.add_child(quit_btn)
 
-	# RE-L-02/RE-L-27: the authored startscreen has a PlayTutorial entry
-	# (ST_Screens.Screen.MainMenu.PlayTutorial) that the port dropped. It opens
-	# the authored FTUE browser; START TUTORIAL boots the FTUE map set.
-	var tutorial_btn := _make_menu_btn(
-		UIStringsScript.st_upper(
-			"ST_Screens",
-			"Screen.MainMenu.PlayTutorial",
-			"Play Tutorial",
-		), menu_font)
-	tutorial_btn.pressed.connect(_on_tutorial_pressed)
-	# 02-29: authored visibility comes from BPUI_MainMenu
-	# UpdatePlayButtonVisibility reading GetFtueState (BPUI_MainMenu.json
-	# :774-1016; predicate body not decoded). No FTUE-complete flag exists in
-	# GameState/SaveSystem to gate on (grep Ftue|FTUE|tutorial_done in
-	# game/src: only map/progression constants, no completion predicate), so
-	# the sanctioned fallback hides the row by default — KF001/KF002/KF003
-	# show PLAY/SETTINGS/CREDITS/QUIT only. The button and its signal stay;
-	# FocusNav skips hidden subtrees, so the pad ring is unaffected.
-	tutorial_btn.visible = false
-	menu_v.add_child(tutorial_btn)
+	# C3-04 (docs/re_validation/cycle3_hud_payout.md): the decoded
+	# BPUI_MainMenu UpdatePlayButtonVisibility predicate replaces the old
+	# unconditional tutorial hard-hide — tutorial visible iff
+	# ftue_state==Unstarted(0) OR Settings.ShowTutorialMapAfterComplete;
+	# play visible iff ftue_state!=0 OR
+	# Settings.ShowNormalPlayIfTutorialUnstarted (shipped flags both
+	# False in generated project_settings.json project.raw). Applied by
+	# _update_play_button_visibility() below, before FocusNav install so
+	# focus sees the final visibility (FocusNav skips hidden subtrees).
 
 	_apply_menu_responsive()
 	if not resized.is_connected(_on_menu_resized):
 		resized.connect(_on_menu_resized)
+
+	# C3-04: apply the decoded play/tutorial visibility predicate now that
+	# both rows exist (invalid save leaves them untouched).
+	_update_play_button_visibility()
 
 	# W9-P3-C3: the authored CommonUI focus model (BP_GetDesiredFocusTarget) has
 	# no extractable neighbour table; the port reconstructs it as a tree-order
@@ -903,6 +928,49 @@ func _on_modal_closed() -> void:
 	FocusNavScript.restore()
 
 
+## C3-04 decoded predicate (BPUI_MainMenu UpdatePlayButtonVisibility,
+## docs/re_validation/cycle3_hud_payout.md ticket C3-04): invalid save
+## leaves both rows untouched (bytecode jump before any SetVisibility);
+## otherwise tutorial visible iff ftue_state==Unstarted(0) OR
+## Settings.ShowTutorialMapAfterComplete, play visible iff
+## ftue_state!=0 OR Settings.ShowNormalPlayIfTutorialUnstarted (shipped
+## flags both False). SaveSystem access is defensive (autoload lookup +
+## has_method guards) so a missing/older save layer falls back to
+## Unstarted with both rows untouched only when the save is invalid.
+func _update_play_button_visibility() -> void:
+	if _play_btn == null or _tutorial_btn == null:
+		return
+	var ss: Node = get_node_or_null("/root/SaveSystem")
+	if ss == null:
+		return
+	if ss.has_method("has_load_failure") and bool(ss.call("has_load_failure")):
+		return
+	if "_load_failed" in ss and bool(ss.get("_load_failed")):
+		return
+	var state: int = 0
+	if ss.has_method("get_ftue_state"):
+		state = int(ss.call("get_ftue_state"))
+	var prog: RefCounted = ProgressionScript.new()
+	var tut_after: bool = bool(prog.call("show_tutorial_map_after_complete")) \
+		if prog.has_method("show_tutorial_map_after_complete") else false
+	var normal_unstarted: bool = bool(prog.call("show_normal_play_if_tutorial_unstarted")) \
+		if prog.has_method("show_normal_play_if_tutorial_unstarted") else false
+	_apply_play_button_visibility(state, tut_after, normal_unstarted)
+
+
+## Pure half of the C3-04 predicate: row visibility from (state, flags)
+## only, so the shipped-flags truth table can be pinned without a save.
+func _apply_play_button_visibility(
+	state: int,
+	show_tut_after: bool,
+	show_normal_unstarted: bool,
+) -> void:
+	if _tutorial_btn != null:
+		_tutorial_btn.visible = (state == 0) or show_tut_after
+	if _play_btn != null:
+		_play_btn.visible = (state != 0) or show_normal_unstarted
+
+
 ## Authored FTUE entry: the browser lists every ST_Tutorial row; its
 ## START TUTORIAL button boots the authored FTUE map set (GameData.get_ftue_sublevels,
 ## which mission_controller loads as active_map_id "ftue").
@@ -941,21 +1009,36 @@ func _show_preload_overlay(title: String, clue: String, map_id: String) -> void:
 	# runtime-smoke scan rejects that engine error).
 	get_tree().root.add_child.call_deferred(loading)
 	await get_tree().process_frame
+	# A4-08/A4-13: this coroutine can outlive the menu (autostart/second
+	# launch frees it): re-check self and the root-level overlay before
+	# every deref; a freed overlay is never touched again.
+	if not is_instance_valid(self) or not is_instance_valid(loading):
+		return
 	if loading.has_method("_watch_for_mission_ready"):
 		loading.call("_watch_for_mission_ready")
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_instance_valid(loading):
+		return
 	if loading.has_method("start_loading"):
 		loading.call("start_loading", title, clue, map_id)
 	if loading.has_method("set_progress"):
 		loading.call("set_progress", 0.05, "")
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_instance_valid(loading):
+		return
 
 
 func _change_to_mission_deferred() -> void:
+	# A4-08: deferred calls onto the SceneTree itself are never dropped on
+	# free; the _launching latch (not the free) is what guarantees exactly
+	# one queued scene change per launch entry.
 	get_tree().call_deferred("change_scene_to_file", "res://scenes/mission.tscn")
 
 
 func _start_tutorial_mission() -> void:
+	if _launching:
+		return
+	_launching = true
 	GameState.active_contract_order = 0
 	GameState.end_free_play()
 	GameState.end_cleanout()
@@ -966,6 +1049,8 @@ func _start_tutorial_mission() -> void:
 	GameState.cleanout_pending = false
 	GameState.pending_cleanout_mission_id = ""
 	await _show_preload_overlay("", "", "ftue")
+	if not is_instance_valid(self):
+		return
 	_change_to_mission_deferred()
 
 
@@ -973,6 +1058,9 @@ func _start_tutorial_mission() -> void:
 ## difficulty, thief, and co-op deploy live only in the Den map table, which
 ## threads active_mission_id + active_mission_mode across reset_run (T7).
 func _launch() -> void:
+	if _launching:
+		return
+	_launching = true
 	GameState.active_contract_order = selected_order
 	GameState.end_free_play()
 	GameState.end_cleanout()
@@ -989,6 +1077,8 @@ func _launch() -> void:
 		str(info.get("description", "")),
 		map_id,
 	)
+	if not is_instance_valid(self):
+		return
 	_change_to_mission_deferred()
 
 

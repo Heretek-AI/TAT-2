@@ -77,7 +77,11 @@ func _run() -> void:
 		var is_candelabra: bool = script_path.ends_with("den_candelabra_area.gd")
 		var is_wall_light: bool = script_path.ends_with("den_wall_light_area.gd")
 		var is_bare_verb: bool = up == "[F] TURN ON" or up == "[F] TURN OFF" or up == "TURN ON" or up == "TURN OFF"
-		if is_bare_verb and not is_gramophone and not is_desk_lamp and not is_candelabra and not is_wall_light:
+		if (is_bare_verb
+				and not is_gramophone
+				and not is_desk_lamp
+				and not is_candelabra
+				and not is_wall_light):
 			bare.append(str(n.name) + ":" + p)
 	_check(bare.is_empty(),
 		"no Den prompt is a bare ON/OFF (gramophone + authored desk lamp exempt: bare verbs)",
@@ -119,7 +123,11 @@ func _run() -> void:
 		var dn_path: String = "" if dn.get_script() == null else str(dn.get_script().resource_path)
 		if dn_path.ends_with("den_decoration_pedestal.gd"):
 			deco_count += 1
-	_check(deco_count == 4, "four authored deco pedestals spawned (actors export)", "count=%d" % deco_count)
+	_check(
+		deco_count == 4,
+		"four authored deco pedestals spawned (actors export)",
+		"count=%d" % deco_count,
+	)
 
 	# gramophone subject + cue request
 	var gram: Node = _find_by_script("interactables", "den_gramophone_area.gd")

@@ -69,6 +69,7 @@ void DumpExpr(StringBuilder sb, KismetExpression? e, int depth)
     }
 }
 
+var fails = 0;
 foreach (var asset in args.Skip(3))
 {
     var name = Sanitize(asset);
@@ -114,8 +115,10 @@ foreach (var asset in args.Skip(3))
     }
     catch (Exception ex)
     {
+        fails++;
         Console.Error.WriteLine($"FAIL {asset}: {ex.GetType().Name}: {ex.Message}");
         File.WriteAllText(Path.Combine(outDir, name + ".ERROR.txt"), ex.ToString());
     }
 }
-return 0;
+// A1-L6-17: never exit 0 after a failed probe — `&&` chains must see failure.
+return fails > 0 ? 1 : 0;

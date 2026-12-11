@@ -56,7 +56,6 @@ extends RefCounted
 ##   a playtest. It never changes the minimum radius or the horizontal cone.
 
 const HearingData = preload("res://src/ai/hearing_data.gd")
-
 ## Keys the producer must add to `escalation_tables`. Exposed so a test can
 ## assert the contract in one place.
 const CONTRACT_KEYS: Array[String] = [
@@ -66,7 +65,6 @@ const CONTRACT_KEYS: Array[String] = [
 	"frustum_aspect_ratio",
 	"frustum_pitch_deg",
 ]
-
 ## Authored values, transcribed from
 ## `extracted/json/AI/Controllers/AIC_{GuardBase,Bouncer,Hauntstable,Civilian}.json`
 ## `_EscalationStateToSettings[i].Value`. Rows are in asset order, which is the
@@ -80,39 +78,196 @@ const CONTRACT_KEYS: Array[String] = [
 ## complete row; the consumer prefers the JSON value whenever it is present.
 const AUTHORED_FALLBACK: Dictionary = {
 	"guardbase": {
-		"Drowsy": {"sight_radius_m": 30.0, "lose_sight_radius_m": 35.0, "peripheral_half_angle_deg": 60.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 0.5, "near_clipping_radius_m": 0.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
-		"Fresh": {"sight_radius_m": 20.0, "lose_sight_radius_m": 25.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
-		"Mindful": {"sight_radius_m": 20.0, "lose_sight_radius_m": 25.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
-		"Vigilant": {"sight_radius_m": 20.0, "lose_sight_radius_m": 25.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
+		"Drowsy": {
+			"sight_radius_m": 30.0,
+			"lose_sight_radius_m": 35.0,
+			"peripheral_half_angle_deg": 60.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 0.5,
+			"near_clipping_radius_m": 0.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
+		"Fresh": {
+			"sight_radius_m": 20.0,
+			"lose_sight_radius_m": 25.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
+		"Mindful": {
+			"sight_radius_m": 20.0,
+			"lose_sight_radius_m": 25.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
+		"Vigilant": {
+			"sight_radius_m": 20.0,
+			"lose_sight_radius_m": 25.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
 	},
 	"bouncer": {
-		"Drowsy": {"sight_radius_m": 25.0, "lose_sight_radius_m": 30.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 0.5, "near_clipping_radius_m": 0.5, "frustum_aspect_ratio": 1.2, "frustum_pitch_deg": -21.0},
-		"Fresh": {"sight_radius_m": 25.0, "lose_sight_radius_m": 30.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 0.5, "near_clipping_radius_m": 0.5, "frustum_aspect_ratio": 1.2, "frustum_pitch_deg": -21.0},
-		"Mindful": {"sight_radius_m": 25.0, "lose_sight_radius_m": 30.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 0.5, "near_clipping_radius_m": 0.5, "frustum_aspect_ratio": 1.2, "frustum_pitch_deg": -21.0},
-		"Vigilant": {"sight_radius_m": 25.0, "lose_sight_radius_m": 30.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 0.5, "near_clipping_radius_m": 0.5, "frustum_aspect_ratio": 1.2, "frustum_pitch_deg": -21.0},
+		"Drowsy": {
+			"sight_radius_m": 25.0,
+			"lose_sight_radius_m": 30.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 0.5,
+			"near_clipping_radius_m": 0.5,
+			"frustum_aspect_ratio": 1.2,
+			"frustum_pitch_deg": -21.0,
+		},
+		"Fresh": {
+			"sight_radius_m": 25.0,
+			"lose_sight_radius_m": 30.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 0.5,
+			"near_clipping_radius_m": 0.5,
+			"frustum_aspect_ratio": 1.2,
+			"frustum_pitch_deg": -21.0,
+		},
+		"Mindful": {
+			"sight_radius_m": 25.0,
+			"lose_sight_radius_m": 30.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 0.5,
+			"near_clipping_radius_m": 0.5,
+			"frustum_aspect_ratio": 1.2,
+			"frustum_pitch_deg": -21.0,
+		},
+		"Vigilant": {
+			"sight_radius_m": 25.0,
+			"lose_sight_radius_m": 30.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 0.5,
+			"near_clipping_radius_m": 0.5,
+			"frustum_aspect_ratio": 1.2,
+			"frustum_pitch_deg": -21.0,
+		},
 	},
 	"hauntstable": {
-		"Drowsy": {"sight_radius_m": 30.0, "lose_sight_radius_m": 35.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
-		"Fresh": {"sight_radius_m": 30.0, "lose_sight_radius_m": 35.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
-		"Mindful": {"sight_radius_m": 30.0, "lose_sight_radius_m": 35.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
-		"Vigilant": {"sight_radius_m": 30.0, "lose_sight_radius_m": 35.0, "peripheral_half_angle_deg": 40.0, "minimum_sight_radius_m": 1.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -22.0},
+		"Drowsy": {
+			"sight_radius_m": 30.0,
+			"lose_sight_radius_m": 35.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
+		"Fresh": {
+			"sight_radius_m": 30.0,
+			"lose_sight_radius_m": 35.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
+		"Mindful": {
+			"sight_radius_m": 30.0,
+			"lose_sight_radius_m": 35.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
+		"Vigilant": {
+			"sight_radius_m": 30.0,
+			"lose_sight_radius_m": 35.0,
+			"peripheral_half_angle_deg": 40.0,
+			"minimum_sight_radius_m": 1.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -22.0,
+		},
 	},
 	# AIC_Civilian rows in asset order. Row 0 (1000/1500/10 deg, pitch -10) is the
 	# calm/asleep row by position; only Mindful/Vigilant drive the flee reaction.
 	"civilian": {
-		"Drowsy": {"sight_radius_m": 10.0, "lose_sight_radius_m": 15.0, "peripheral_half_angle_deg": 10.0, "minimum_sight_radius_m": 0.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -10.0},
-		"Fresh": {"sight_radius_m": 15.0, "lose_sight_radius_m": 20.0, "peripheral_half_angle_deg": 50.0, "minimum_sight_radius_m": 0.0, "point_of_view_backward_offset_m": 1.2, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -20.0},
-		"Mindful": {"sight_radius_m": 20.0, "lose_sight_radius_m": 25.0, "peripheral_half_angle_deg": 50.0, "minimum_sight_radius_m": 0.0, "point_of_view_backward_offset_m": 1.0, "near_clipping_radius_m": 1.49, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": -2.0},
-		"Vigilant": {"sight_radius_m": 25.0, "lose_sight_radius_m": 30.0, "peripheral_half_angle_deg": 60.0, "minimum_sight_radius_m": 0.0, "point_of_view_backward_offset_m": 1.0, "near_clipping_radius_m": 1.5, "frustum_aspect_ratio": 2.0, "frustum_pitch_deg": 0.0},
+		"Drowsy": {
+			"sight_radius_m": 10.0,
+			"lose_sight_radius_m": 15.0,
+			"peripheral_half_angle_deg": 10.0,
+			"minimum_sight_radius_m": 0.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -10.0,
+		},
+		"Fresh": {
+			"sight_radius_m": 15.0,
+			"lose_sight_radius_m": 20.0,
+			"peripheral_half_angle_deg": 50.0,
+			"minimum_sight_radius_m": 0.0,
+			"point_of_view_backward_offset_m": 1.2,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -20.0,
+		},
+		"Mindful": {
+			"sight_radius_m": 20.0,
+			"lose_sight_radius_m": 25.0,
+			"peripheral_half_angle_deg": 50.0,
+			"minimum_sight_radius_m": 0.0,
+			"point_of_view_backward_offset_m": 1.0,
+			"near_clipping_radius_m": 1.49,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": -2.0,
+		},
+		"Vigilant": {
+			"sight_radius_m": 25.0,
+			"lose_sight_radius_m": 30.0,
+			"peripheral_half_angle_deg": 60.0,
+			"minimum_sight_radius_m": 0.0,
+			"point_of_view_backward_offset_m": 1.0,
+			"near_clipping_radius_m": 1.5,
+			"frustum_aspect_ratio": 2.0,
+			"frustum_pitch_deg": 0.0,
+		},
 	},
 }
-
 ## Authored eye height above the capsule origin used by the port's ray endpoint
 ## (guard_ai._can_see_player). Not a sense-config field: UE derives the POV from
 ## the pawn's eye socket, which the cooked assets do not expose.
 const EYE_HEIGHT_M: float = 1.5
 ## Player torso/eye sample the port aims at, same constant the ray endpoint uses.
 const TARGET_HEIGHT_M: float = 1.0
+## Asset provenance per profile: the shipped controller JSON and the exact
+## escalation row keys it carries. Suite 91a iterates this table, so adding a
+## profile or a row to the game means adding it here and the gate covers it;
+## a row-key change in the raw asset fails the gate instead of passing silently.
+## (Bouncer/Hauntstable carry no Drowsy row; see the AUTHORED_FALLBACK note.)
+const ASSET_CONTROLLERS: Dictionary = {
+	"guardbase": {
+		"file": "AIC_GuardBase.json",
+		"rows": ["Drowsy", "Fresh", "Mindful", "Vigilant"],
+	},
+	"bouncer": { "file": "AIC_Bouncer.json", "rows": ["Fresh", "Mindful", "Vigilant"] },
+	"hauntstable": { "file": "AIC_Hauntstable.json", "rows": ["Fresh", "Mindful", "Vigilant"] },
+	"civilian": { "file": "AIC_Civilian.json", "rows": ["Drowsy", "Fresh", "Mindful", "Vigilant"] },
+}
 
 static var _frustum_enabled: int = -1  # -1 unknown, 0 off, 1 on
 
@@ -142,19 +297,6 @@ static func row_is_produced(profile: String, state_name: String) -> bool:
 ## Profiles the producer builds today. Anything else is fallback-only.
 static func produced_profiles() -> Array[String]:
 	return ["guardbase", "bouncer"]
-
-
-## Asset provenance per profile: the shipped controller JSON and the exact
-## escalation row keys it carries. Suite 91a iterates this table, so adding a
-## profile or a row to the game means adding it here and the gate covers it;
-## a row-key change in the raw asset fails the gate instead of passing silently.
-## (Bouncer/Hauntstable carry no Drowsy row; see the AUTHORED_FALLBACK note.)
-const ASSET_CONTROLLERS: Dictionary = {
-	"guardbase": {"file": "AIC_GuardBase.json", "rows": ["Drowsy", "Fresh", "Mindful", "Vigilant"]},
-	"bouncer": {"file": "AIC_Bouncer.json", "rows": ["Fresh", "Mindful", "Vigilant"]},
-	"hauntstable": {"file": "AIC_Hauntstable.json", "rows": ["Fresh", "Mindful", "Vigilant"]},
-	"civilian": {"file": "AIC_Civilian.json", "rows": ["Drowsy", "Fresh", "Mindful", "Vigilant"]},
-}
 
 
 ## Probe entry point for suite 91a: the controller file + authored row keys
@@ -261,7 +403,13 @@ static func frustum_enabled() -> bool:
 
 ## One query: does the authored frustum admit a target at `dist` along `dir`?
 ## Returns true when seen. `dist` is measured from the perception eye.
-static func frustum_admits(sight_row: Dictionary, to_target: Vector3, forward: Vector3, min_radius_override: float = -1.0, check_vertical: bool = true) -> bool:
+static func frustum_admits(
+	sight_row: Dictionary,
+	to_target: Vector3,
+	forward: Vector3,
+	min_radius_override: float = -1.0,
+	check_vertical: bool = true,
+) -> bool:
 	var dist: float = to_target.length()
 	var min_radius: float = minimum_sight_radius_m(sight_row) if min_radius_override < 0.0 else maxf(0.0, min_radius_override)
 	if dist <= min_radius:

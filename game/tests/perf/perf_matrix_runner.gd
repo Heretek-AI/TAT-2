@@ -43,7 +43,6 @@ extends Node
 ##   ... --pose=spawn_overlook --frames=300 --warmup=180
 
 const PerfProfile: GDScript = preload("res://src/core/perf_profile.gd")
-
 const HOLD_SEC: float = 3.0
 const PAN_SEC: float = 4.0
 const PAN_DEG: float = 30.0
@@ -51,7 +50,6 @@ const DEFAULT_WARMUP: int = 180
 const DEFAULT_SETTLE: int = 30
 const DEFAULT_LOAD_TIMEOUT_SEC: int = 240
 const DEFAULT_DEADLINE_SEC: int = 2400
-
 ## `pos` is the player (feet) position from the capture script; `eye` is an
 ## exact camera position from a capture script and is converted to feet using
 ## the live player head offset so the player camera lands on the authored eye.
@@ -205,7 +203,16 @@ func _run() -> void:
 		printerr("PERF_ERROR mission_ready map mismatch want=", expected_map, " got=", _ready_map)
 		get_tree().quit(3)
 		return
-	printerr("PERF_READY map=", _ready_map, " meshes=", int(_ready_stats.get("mesh_instances", 0)), " lights=", int(_ready_stats.get("light_count", 0)), " chunks=", int(_ready_stats.get("chunk_count", 0)))
+	printerr(
+		"PERF_READY map=",
+		_ready_map,
+		" meshes=",
+		int(_ready_stats.get("mesh_instances", 0)),
+		" lights=",
+		int(_ready_stats.get("light_count", 0)),
+		" chunks=",
+		int(_ready_stats.get("chunk_count", 0)),
+	)
 
 	await _close_mission_letter()
 	_freeze_player()
@@ -259,7 +266,14 @@ func _run() -> void:
 		get_tree().quit(6)
 		return
 	_print_summary(pose_records, all_frames)
-	printerr("PERF_DONE poses=", pose_records.size(), " expected=", pose_ids.size(), " samples=", all_frames.size())
+	printerr(
+		"PERF_DONE poses=",
+		pose_records.size(),
+		" expected=",
+		pose_ids.size(),
+		" samples=",
+		all_frames.size(),
+	)
 	get_tree().quit(0)
 
 
@@ -318,7 +332,11 @@ func _apply_pose(pose: Dictionary) -> void:
 	var eye: Vector3 = pos + Vector3(0.0, _eye_offset, 0.0)
 	var diff: Vector3 = target - eye
 	_pose_start_yaw = atan2(-diff.x, -diff.z)
-	_pose_start_pitch = clampf(atan2(diff.y, maxf(Vector2(diff.x, diff.z).length(), 0.001)), deg_to_rad(-78.0), deg_to_rad(78.0))
+	_pose_start_pitch = clampf(
+		atan2(diff.y, maxf(Vector2(diff.x, diff.z).length(), 0.001)),
+		deg_to_rad(-78.0),
+		deg_to_rad(78.0),
+	)
 	_player.rotation = Vector3(0.0, _pose_start_yaw, 0.0)
 	if _head != null:
 		_head.rotation.x = _pose_start_pitch
@@ -367,14 +385,18 @@ func _measure_pose(pose_id: String, frame_limit: int) -> Dictionary:
 		draw_calls.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 		visible_objects.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)))
 		primitives.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
-		vram_mb.append(float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576.0)
+		vram_mb.append(float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1_048_576.0)
 		# Pan 30 deg linearly after the 3 s hold. Frame mode pan starts after
 		# the same 3/7 fraction so the pose still holds first.
 		var pan_frac: float = 0.0
 		if use_frames:
 			var hold_frames: int = int(float(total_frames) * (HOLD_SEC / (HOLD_SEC + PAN_SEC)))
 			if frame_index > hold_frames:
-				pan_frac = clampf(float(frame_index - hold_frames) / float(maxi(1, total_frames - hold_frames)), 0.0, 1.0)
+				pan_frac = clampf(
+					float(frame_index - hold_frames) / float(maxi(1, total_frames - hold_frames)),
+					0.0,
+					1.0,
+				)
 		else:
 			pan_frac = clampf(float(elapsed_us - hold_us) / float(pan_us), 0.0, 1.0)
 		if _player != null:
@@ -433,7 +455,7 @@ func _print_summary(records: Array[Dictionary], all_frames: Array[float]) -> voi
 
 func _stats(values: Array[float]) -> Dictionary:
 	if values.is_empty():
-		return {"p50": 0.0, "p95": 0.0, "p99": 0.0, "min": 0.0, "max": 0.0, "mean": 0.0}
+		return { "p50": 0.0, "p95": 0.0, "p99": 0.0, "min": 0.0, "max": 0.0, "mean": 0.0 }
 	var sorted: Array[float] = values.duplicate()
 	sorted.sort()
 	var total: float = 0.0
@@ -451,7 +473,7 @@ func _stats(values: Array[float]) -> Dictionary:
 
 func _fps_stats(frame_values: Array[float]) -> Dictionary:
 	if frame_values.is_empty():
-		return {"mean": 0.0, "p50": 0.0, "p95": 0.0, "p99": 0.0, "one_percent_low": 0.0}
+		return { "mean": 0.0, "p50": 0.0, "p95": 0.0, "p99": 0.0, "one_percent_low": 0.0 }
 	var sorted: Array[float] = frame_values.duplicate()
 	sorted.sort()
 	var p50: float = _percentile(sorted, 0.50)

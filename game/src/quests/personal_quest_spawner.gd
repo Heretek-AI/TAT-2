@@ -41,7 +41,6 @@ const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
 const ClueItemScript := preload("res://src/interact/clue_item.gd")
 const LootScript := preload("res://src/interact/loot_item.gd")
 const PersonalQuestNpcScript := preload("res://src/quests/npc_clue_actor.gd")
-
 ## NPC feet sit on the authored interior floor with the tighter W1S 0.02 m
 ## clearance (the general spawner path uses 0.03). Readables/quest items do not
 ## use it: they keep their authored pin.
@@ -182,7 +181,10 @@ func on_owl_taken(p_thief_id: String = "") -> Dictionary:
 		return {}
 	var spawned: Dictionary = spawn_anchor(anchor_rec, thief)
 	if not spawned.is_empty():
-		print("TAT-2 personal quest: courier spawned after Owl pickup at ", spawned.get("pos", Vector3.ZERO))
+		print(
+			"TAT-2 personal quest: courier spawned after Owl pickup at ",
+			spawned.get("pos", Vector3.ZERO),
+		)
 	return spawned
 
 
@@ -226,11 +228,11 @@ static func placement_position(kind: String, pin: Vector3, floor_y: float) -> Di
 	match kind:
 		"readable":
 			if authored:
-				return {"pos": pin, "y_source": PLACE_PIN}
+				return { "pos": pin, "y_source": PLACE_PIN }
 			return {}
 		"quest_item":
 			if authored:
-				return {"pos": pin, "y_source": PLACE_PIN}
+				return { "pos": pin, "y_source": PLACE_PIN }
 			return {}
 		"npc", "info_npc":
 			if floor_ok:
@@ -492,4 +494,9 @@ func _on_letter_read(title: String, body: String) -> void:
 		return
 	if hud != null and hud.has_method("show_clue_toast"):
 		hud.show_clue_toast(title, body)
-	print("TAT-2 personal quest: letter read thief=", thief_id, " stage=", PersonalQuestScript.stage_for(thief_id))
+	print(
+		"TAT-2 personal quest: letter read thief=",
+		thief_id,
+		" stage=",
+		PersonalQuestScript.stage_for(thief_id),
+	)

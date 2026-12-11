@@ -37,24 +37,74 @@ SCHEMA = "tat2.umg/1"
 # --------------------------------------------------------------------------- #
 
 WIDGET_KNOWN = {
-    "bIsVariable", "Visibility", "RenderOpacity", "RenderTransform",
-    "RenderTransformPivot", "Slots", "Slot", "Brush", "Text", "Font",
-    "ColorAndOpacity", "ShadowOffset", "ShadowColor", "bUsesDropShadow",
-    "Style", "WidthOverride", "HeightOverride", "Percent", "Value",
-    "MinValue", "MaxValue", "ToolTipText", "Cursor", "IsEnabled",
-    "FlowDirectionPreference", "Navigation", "Clipping",
+    "bIsVariable",
+    "Visibility",
+    "RenderOpacity",
+    "RenderTransform",
+    "RenderTransformPivot",
+    "Slots",
+    "Slot",
+    "Brush",
+    "Text",
+    "Font",
+    "ColorAndOpacity",
+    "ShadowOffset",
+    "ShadowColor",
+    "bUsesDropShadow",
+    "Style",
+    "WidthOverride",
+    "HeightOverride",
+    "Percent",
+    "Value",
+    "MinValue",
+    "MaxValue",
+    "ToolTipText",
+    "Cursor",
+    "IsEnabled",
+    "FlowDirectionPreference",
+    "Navigation",
+    "Clipping",
 }
 
 SLOT_KNOWN = {
-    "LayoutData", "Offsets", "Anchors", "Alignment", "Padding", "Size",
-    "Parent", "Content", "ZOrder", "bAutoSize", "AutoSize",
-    "HorizontalAlignment", "VerticalAlignment", "Row", "Column",
-    "RowSpan", "ColumnSpan", "WidthOverride", "HeightOverride",
+    "LayoutData",
+    "Offsets",
+    "Anchors",
+    "Alignment",
+    "Padding",
+    "Size",
+    "Parent",
+    "Content",
+    "ZOrder",
+    "bAutoSize",
+    "AutoSize",
+    "HorizontalAlignment",
+    "VerticalAlignment",
+    "Row",
+    "Column",
+    "RowSpan",
+    "ColumnSpan",
+    "WidthOverride",
+    "HeightOverride",
 }
 
-BRUSH_KEYS = ("ImageSize", "ResourceObject", "ImageType", "TintColor", "Margin",
-              "DrawAs", "Tiling", "Mirroring")
-TEXT_KEYS = ("TableId", "Key", "SourceString", "LocalizedString", "CultureInvariantString")
+BRUSH_KEYS = (
+    "ImageSize",
+    "ResourceObject",
+    "ImageType",
+    "TintColor",
+    "Margin",
+    "DrawAs",
+    "Tiling",
+    "Mirroring",
+)
+TEXT_KEYS = (
+    "TableId",
+    "Key",
+    "SourceString",
+    "LocalizedString",
+    "CultureInvariantString",
+)
 FONT_KEYS = ("FontObject", "TypefaceFontName", "Size", "FontMaterial")
 
 
@@ -91,12 +141,17 @@ def _extract_brush(brush) -> dict | None:
         sc = tc["SpecifiedColor"]
         if isinstance(sc, dict):
             out["tint_color"] = {
-                "r": sc.get("R"), "g": sc.get("G"), "b": sc.get("B"),
-                "a": sc.get("A"), "hex": sc.get("Hex"),
+                "r": sc.get("R"),
+                "g": sc.get("G"),
+                "b": sc.get("B"),
+                "a": sc.get("A"),
+                "hex": sc.get("Hex"),
             }
     if "Margin" in brush and isinstance(brush["Margin"], dict):
         m = brush["Margin"]
-        out["margin"] = {k.lower(): m.get(k) for k in ("Left", "Top", "Right", "Bottom") if k in m}
+        out["margin"] = {
+            k.lower(): m.get(k) for k in ("Left", "Top", "Right", "Bottom") if k in m
+        }
     return out if out else None
 
 
@@ -133,8 +188,13 @@ def _extract_color(co) -> dict | None:
         return None
     sc = co.get("SpecifiedColor")
     if isinstance(sc, dict):
-        return {"r": sc.get("R"), "g": sc.get("G"), "b": sc.get("B"),
-                "a": sc.get("A"), "hex": sc.get("Hex")}
+        return {
+            "r": sc.get("R"),
+            "g": sc.get("G"),
+            "b": sc.get("B"),
+            "a": sc.get("A"),
+            "hex": sc.get("Hex"),
+        }
     return None
 
 
@@ -183,11 +243,15 @@ def _extract_slot(slot_entry: dict) -> dict:
         out["size"] = size
     # other known scalars
     scalar_map = {
-        "ZOrder": "z_order", "bAutoSize": "auto_size", "AutoSize": "auto_size",
+        "ZOrder": "z_order",
+        "bAutoSize": "auto_size",
+        "AutoSize": "auto_size",
         "HorizontalAlignment": "horizontal_alignment",
         "VerticalAlignment": "vertical_alignment",
-        "Row": "row", "Column": "column",
-        "RowSpan": "row_span", "ColumnSpan": "column_span",
+        "Row": "row",
+        "Column": "column",
+        "RowSpan": "row_span",
+        "ColumnSpan": "column_span",
     }
     for src, dst in scalar_map.items():
         if src in props:
@@ -344,8 +408,12 @@ def _build_tree(root_ref, index: dict, visited: set) -> dict | None:
     if entry is None:
         return None
     if key in visited:
-        return {"type": entry.get("Type"), "name": entry.get("Name"),
-                "cycle": True, "children": []}
+        return {
+            "type": entry.get("Type"),
+            "name": entry.get("Name"),
+            "cycle": True,
+            "children": [],
+        }
     visited = visited | {key}
     node = _extract_widget(entry)
     # slot info for this node comes from its parent; here attach slots children
@@ -374,9 +442,21 @@ def _build_tree(root_ref, index: dict, visited: set) -> dict | None:
 ## is `reference_only` with the exact unsupported types recorded, so the gap is
 ## named rather than silently unread.
 UMG_BUILDABLE_TYPES: set[str] = {
-    "CanvasPanel", "Overlay", "VerticalBox", "HorizontalBox", "SizeBox",
-    "Border", "Image", "TextBlock", "CommonTextBlock", "ScaleBox", "Spacer",
-    "WidgetSwitcher", "GridPanel", "UniformGridPanel", "RichTextBlock",
+    "CanvasPanel",
+    "Overlay",
+    "VerticalBox",
+    "HorizontalBox",
+    "SizeBox",
+    "Border",
+    "Image",
+    "TextBlock",
+    "CommonTextBlock",
+    "ScaleBox",
+    "Spacer",
+    "WidgetSwitcher",
+    "GridPanel",
+    "UniformGridPanel",
+    "RichTextBlock",
 }
 
 
@@ -394,6 +474,31 @@ def widget_types(tree: dict) -> list[str]:
 
     walk(tree)
     return out
+
+
+def unknown_field_census(tree: dict) -> dict:
+    """field name -> count over a layout tree (widgets + slots).
+
+    A1-L3-12: unknown fields were counted per widget then deleted from the
+    emitted node; the aggregate now lands in the dispositions census so the
+    drop is gated data, not silence.
+    """
+    counts: dict[str, int] = {}
+
+    def walk(n):
+        if not isinstance(n, dict):
+            return
+        for f in n.get("unknown_fields") or []:
+            counts[str(f)] = counts.get(str(f), 0) + 1
+        slot = n.get("slot")
+        if isinstance(slot, dict):
+            for f in slot.get("unknown_fields") or []:
+                counts[str(f)] = counts.get(str(f), 0) + 1
+        for c in n.get("children") or []:
+            walk(c)
+
+    walk(tree or {})
+    return counts
 
 
 def disposition(tree: dict) -> dict:
@@ -457,7 +562,9 @@ def parse_widget(path: Path, extracted_root: Path) -> dict:
     # widget stem
     return {
         "schema": SCHEMA,
-        "source": str(path.relative_to(extracted_root)) if extracted_root in path.parents else str(path),
+        "source": str(path.relative_to(extracted_root))
+        if extracted_root in path.parents
+        else str(path),
         "widget": path.stem,
         "animations": animations,
         "tree": tree,
@@ -477,7 +584,9 @@ def main() -> int:
     if args.check:
         # validate: every output has schema, tree present
         if not out.exists():
-            print(f"parse_umg --check: not generated yet ({out}); run make normalize first")
+            print(
+                f"parse_umg --check: not generated yet ({out}); run make normalize first"
+            )
             return 0
         failures = []
         files = sorted(out.rglob("*.json"))
@@ -534,19 +643,39 @@ def main() -> int:
                 rel = Path(t.name)
         dest = out / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        dest.write_text(
+            json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         written += 1
         _dispo = disposition(doc.get("tree") or {})
         _dispo["file"] = str(rel).replace("\\", "/")
+        # A1-L3-12: per-widget unknown-field list rides the disposition so
+        # the aggregate census below is built from the same pass (no re-parse).
+        _dispo["unknown_fields"] = unknown_field_census(doc.get("tree") or {})
         dispositions[str(doc.get("widget", rel.stem))] = _dispo
 
-    consumable = sum(1 for d in dispositions.values() if d["disposition"] == "consumable")
+    consumable = sum(
+        1 for d in dispositions.values() if d["disposition"] == "consumable"
+    )
     reference = written - consumable
+    # A1-L3-12: aggregate unknown-field drops into the census (counted data
+    # with a gate consumer in test_parse_umg.py), instead of deleting the
+    # per-widget lists into silence.
+    unknown_fields: dict[str, int] = {}
+    for _d in dispositions.values():
+        for _f, _n in (_d.get("unknown_fields") or {}).items():
+            unknown_fields[_f] = unknown_fields.get(_f, 0) + int(_n)
     census = {
         "layouts": written,
         "consumable": consumable,
         "reference_only": reference,
-        "widget_types": len({t for d in dispositions.values() for t in d.get("widget_types", [])}),
+        "unknown_fields": dict(sorted(unknown_fields.items())),
+        "layouts": written,
+        "consumable": consumable,
+        "reference_only": reference,
+        "widget_types": len(
+            {t for d in dispositions.values() for t in d.get("widget_types", [])}
+        ),
     }
     # Keep the census OUT of the layouts tree: producer tests count every
     # JSON under ui/layouts/ as a layout (225), so a sibling file would read as
@@ -568,7 +697,9 @@ def main() -> int:
         encoding="utf-8",
     )
 
-    print(f"parse_umg: widgets={written} out={out} consumable={consumable} reference_only={reference}")
+    print(
+        f"parse_umg: widgets={written} out={out} consumable={consumable} reference_only={reference}"
+    )
     return 0
 
 

@@ -35,7 +35,6 @@ extends RefCounted
 const MODE_OFF := "off"
 const MODE_AMBIENT := "ambient"
 const MODES: Array[String] = [MODE_OFF, MODE_AMBIENT]
-
 const INDEX_PATH := "res://data/generated/ibl/cubemaps.json"
 const FACE_NAMES: Array[String] = ["px", "nx", "py", "ny", "pz", "nz"]
 ## Face name -> unit axis (see header; Godot/UE/D3D standard layout).
@@ -117,9 +116,9 @@ static func ambient_for_preset(preset: Dictionary) -> Dictionary:
 static func ambient_for_ue_path(ue_path: String) -> Dictionary:
 	var m: String = mode()
 	if m == MODE_OFF:
-		return {"available": false, "mode": m, "reason": "TAT2_IBL=off"}
+		return { "available": false, "mode": m, "reason": "TAT2_IBL=off" }
 	if ue_path == "":
-		return {"available": false, "mode": m, "reason": "preset authors no sky cubemap"}
+		return { "available": false, "mode": m, "reason": "preset authors no sky cubemap" }
 	var idx: Dictionary = load_index()
 	var by_path_v: Variant = idx.get("by_ue_path", {})
 	var by_path: Dictionary = by_path_v as Dictionary if by_path_v is Dictionary else {}
@@ -139,7 +138,11 @@ static func ambient_for_ue_path(ue_path: String) -> Dictionary:
 		return cached_v as Dictionary
 	var faces: Array = _load_faces(rec)
 	if faces.size() != 6:
-		return {"available": false, "mode": m, "reason": "cubemap %s: faces missing/unreadable" % id}
+		return {
+			"available": false,
+			"mode": m,
+			"reason": "cubemap %s: faces missing/unreadable" % id,
+		}
 	var transfer: String = str(rec.get("transfer", "linear"))
 	var amb: Dictionary = ambient(faces, transfer)
 	amb["available"] = true
@@ -158,9 +161,9 @@ static func ambient(faces: Array, transfer: String = "linear") -> Dictionary:
 	var e: Color = irradiance(faces, Vector3.UP, transfer)
 	var lum: float = 0.2126 * e.r + 0.7152 * e.g + 0.0722 * e.b
 	if lum <= 0.0:
-		return {"color": Color(0, 0, 0, 1), "energy": 0.0, "lum": 0.0, "irradiance": e}
+		return { "color": Color(0, 0, 0, 1), "energy": 0.0, "lum": 0.0, "irradiance": e }
 	var hue: Color = Color(e.r / lum, e.g / lum, e.b / lum, 1.0)
-	return {"color": hue, "energy": lum, "lum": lum, "irradiance": e}
+	return { "color": hue, "energy": lum, "lum": lum, "irradiance": e }
 
 
 ## Cosine-weighted diffuse irradiance / pi for `normal` (a uniform cube returns
@@ -199,7 +202,12 @@ static func irradiance(faces: Array, normal: Vector3, transfer: String = "linear
 				var cos_t: float = d.dot(n)
 				if cos_t <= 0.0:
 					continue
-				var omega: float = cell_solid_angle(2.0 * u0 - 1.0, 2.0 * u1 - 1.0, 2.0 * v0 - 1.0, 2.0 * v1 - 1.0)
+				var omega: float = cell_solid_angle(
+					2.0 * u0 - 1.0,
+					2.0 * u1 - 1.0,
+					2.0 * v0 - 1.0,
+					2.0 * v1 - 1.0,
+				)
 				var c: Color = _texel(img, u, v, transfer)
 				acc.r += c.r * cos_t * omega
 				acc.g += c.g * cos_t * omega

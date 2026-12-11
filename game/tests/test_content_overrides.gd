@@ -113,7 +113,11 @@ func check_rules() -> void:
 				"%s material missing from materials.json: %s" % [rid, mat])
 		var count: int = int(r.get("expect_count", -1))
 		var changed: int = int(r.get("expect_changed", count))
-		_check(count > 0, "%s expect_count=%d" % [rid, count], "%s expect_count is not positive" % rid)
+		_check(
+			count > 0,
+			"%s expect_count=%d" % [rid, count],
+			"%s expect_count is not positive" % rid,
+		)
 		_check(changed >= 0 and changed <= count, "%s expect_changed=%d <= %d" % [rid, changed, count],
 			"%s expect_changed %d is out of range for %d" % [rid, changed, count])
 		if changed == 0:
@@ -166,7 +170,11 @@ func check_applied_output() -> void:
 		print("SKIP: generated levels absent (private extract); table checks only")
 		return
 	var report_raw: Variant = _read_json(REPORT_PATH)
-	_check(report_raw is Dictionary, "applied report exists", "missing applied report %s" % REPORT_PATH)
+	_check(
+		report_raw is Dictionary,
+		"applied report exists",
+		"missing applied report %s" % REPORT_PATH,
+	)
 	if not (report_raw is Dictionary):
 		return
 	var rows := {}
@@ -189,11 +197,19 @@ func check_applied_output() -> void:
 			"%s matched %d != expect_count %d" % [rid, matched, int(rule.get("expect_count", -2))])
 		_check(changed == int(rule.get("expect_changed", -2)),
 			"%s applied changed=%d" % [rid, changed],
-			"%s changed %d != expect_changed %d" % [rid, changed, int(rule.get("expect_changed", -2))])
+			"%s changed %d != expect_changed %d" % [
+				rid,
+				changed,
+				int(rule.get("expect_changed", -2)),
+			])
 		var level_key: String = str((row as Dictionary).get("level", ""))
 		var payload: Variant = _read_json("%s/%s.tatlevel.json" % [LEVELS_ROOT, level_key])
 		if not (payload is Dictionary):
-			_check(false, "%s level present" % rid, "%s level payload missing: %s" % [rid, level_key])
+			_check(
+				false,
+				"%s level present" % rid,
+				"%s level payload missing: %s" % [rid, level_key],
+			)
 			continue
 		var tagged := 0
 		for mv: Variant in _arr((payload as Dictionary).get("meshes")):
@@ -205,7 +221,11 @@ func check_applied_output() -> void:
 			tagged += 1
 			_check(str(entry.get("override_material", "")) == str(rule.get("material", "")),
 				"%s tagged instance carries its authored material" % rid,
-				"%s leaf %s has %s" % [rid, str(entry.get("mesh", "")).get_file(), str(entry.get("override_material", ""))])
+				"%s leaf %s has %s" % [
+					rid,
+					str(entry.get("mesh", "")).get_file(),
+					str(entry.get("override_material", "")),
+				])
 			_check(_is_graybox(str(entry.get("mesh", ""))),
 				"%s rewrote a graybox mesh" % rid,
 				"%s rewrote non-graybox %s" % [rid, str(entry.get("mesh", ""))])

@@ -121,7 +121,10 @@ func _run() -> void:
 	_check(lifts.size() == 10, "candelabra flame records present (%d)" % lifts.size())
 	_check(
 		invalid_lifts == 0 and lifts.size() > 0,
-		"every flame record carries a valid wick_lift_y (invalid=%d/%d)" % [invalid_lifts, lifts.size()]
+		"every flame record carries a valid wick_lift_y (invalid=%d/%d)" % [
+			invalid_lifts,
+			lifts.size(),
+		]
 	)
 	var side_ok: bool = false
 	var center_ok: bool = false

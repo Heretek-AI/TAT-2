@@ -165,10 +165,21 @@ func _check_map(doc: Dictionary, layer: Node3D, map_id: String, expected: int) -
 		_check_data_only_example(doc, layer, "ftue", "acoustic_portal", 12)
 
 
-func _check_data_only_example(doc: Dictionary, layer: Node3D, map_id: String, family: String, expected: int) -> void:
+func _check_data_only_example(
+	doc: Dictionary,
+	layer: Node3D,
+	map_id: String,
+	family: String,
+	expected: int,
+) -> void:
 	_check(int(layer.call("family_count", family)) == expected,
 		"%s: %d %s data-only runtime nodes" % [map_id, expected, family],
-		"%s: %s count %d, expected %d" % [map_id, family, int(layer.call("family_count", family)), expected])
+		"%s: %s count %d, expected %d" % [
+			map_id,
+			family,
+			int(layer.call("family_count", family)),
+			expected,
+		])
 	var rec: Dictionary = _record_for_family(doc, map_id, family)
 	_check(not rec.is_empty(), "%s: authored %s record found" % [map_id, family],
 		"%s: no authored %s record" % [map_id, family])
@@ -186,27 +197,41 @@ func _check_data_only_example(doc: Dictionary, layer: Node3D, map_id: String, fa
 	var params: Dictionary = node.get("params") as Dictionary
 	_check(params == (rec.get("params", {}) as Dictionary),
 		"%s: %s carries the authored params verbatim" % [map_id, family],
-		"%s: %s params changed: %s != %s" % [map_id, family, str(params), str(rec.get("params", {}))])
+		"%s: %s params changed: %s != %s" % [
+			map_id,
+			family,
+			str(params),
+			str(rec.get("params", {})),
+		])
 	if family == "acoustic_portal":
 		var authored_scale: Array = node.get("authored_scale") as Array
 		var expected_scale: Array = (rec.get("params", {}) as Dictionary).get("authored_scale", []) as Array
 		_check(authored_scale == expected_scale and not authored_scale.is_empty(),
 			"%s: acoustic_portal keeps params.authored_scale %s" % [map_id, str(authored_scale)],
-			"%s: acoustic_portal authored_scale %s != %s" % [map_id, str(authored_scale), str(expected_scale)])
+			"%s: acoustic_portal authored_scale %s != %s" % [
+				map_id,
+				str(authored_scale),
+				str(expected_scale),
+			])
 
 
 ## magnetic_lock has no authored runtime records today, but the family must not
 ## fall through to the generic deferred marker if one ever appears.
 func _check_magnetic_lock_handler(layer_scr: GDScript) -> void:
 	var probe: Node3D = layer_scr.new() as Node3D
-	var rec: Dictionary = {"id": "probe/magnetic_lock_0", "family": "magnetic_lock", "pos": [0.0, 0.0, 0.0], "params": {"authored": true}}
+	var rec: Dictionary = {
+		"id": "probe/magnetic_lock_0",
+		"family": "magnetic_lock",
+		"pos": [0.0, 0.0, 0.0],
+		"params": { "authored": true },
+	}
 	var node_v: Variant = probe.call("_make_device", rec, {})
 	var node: Node3D = node_v as Node3D
 	_check(node != null and not bool(node.get_meta("device_deferred", false)) and node.get_script() != null,
 		"magnetic_lock maps to an explicit data-only handler (0 authored records today)",
 		"magnetic_lock still falls through to the deferred Node3D marker")
 	if node != null:
-		_check(node.is_in_group("device_action") and (node.get("params") as Dictionary) == {"authored": true},
+		_check(node.is_in_group("device_action") and (node.get("params") as Dictionary) == { "authored": true },
 			"magnetic_lock handler is registered in device_action and carries params",
 			"magnetic_lock handler registration/params wrong")
 		node.free()

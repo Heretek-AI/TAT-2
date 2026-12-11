@@ -92,6 +92,17 @@ EXPECTED_OBJECT_TEMPLATES = 139
 EXPECTED_INHERITED_TEMPLATES = 65
 EXPECTED_BOUND_BINDINGS = 676
 
+# R-17 leaf inventory, measured from the dump (fail closed on drift):
+# 9 DA_* targeting-consideration assets under AI/StateTrees/Targeting/
+# (ClueGiveablePlayer, ForcedAgroActors, Guard, HostileActor,
+# IncorrectOrBrokenActor, PlayerTool, Projectiles, SuspiciousActor,
+# UnconciousNPC) and zero unclassified "other" leaves. The
+# interpreter-not-reading-them gap is consumer-side (PORT_DECISION
+# shadow FSM); this pin makes a silent producer drop fail closed
+# instead of emitting an empty targeting_considerations array.
+EXPECTED_TARGETING_CONSIDERATIONS = 9
+EXPECTED_LEAF_OTHER = 0
+
 NO_INDEX = 65535
 # FStateTreeStateHandle special indices (UE MAX_uint16 - n).
 SPECIAL_HANDLES = {65535: "Invalid", 65534: "Succeeded", 65533: "Next"}
@@ -236,6 +247,16 @@ PORT_COVERAGE = (
         "missing",
         "no EQS search loop or escalation reset task",
         r"Vigilant Escalation|Run Env Query",
+        GUARD_GD,
+    ),
+    (
+        "Utility targeting considerations (9 DA_* assets)",
+        "Targeting considerations",
+        "missing",
+        "producer emits all 9 targeting_consideration leaves into "
+        "guard_behavior.json (R-17 pin); the interpreter never scores "
+        "MaxDistance/TargetAttitude/TagQuery — PORT_DECISION shadow FSM",
+        r"targeting_consideration",
         GUARD_GD,
     ),
     (
@@ -1369,6 +1390,21 @@ def _run(OUT_PATH: Path, REPORT_PATH: Path) -> int:
         ]
         if not conditionals or not tasks or not considerations:
             raise Fail("no STC_/STT_/targeting-consideration leaves recovered")
+        # R-17: pin the leaf inventory fail-closed. A targeting DA that
+        # stops matching build_leaf's Class test (e.g. a re-export that
+        # renames the input class) would otherwise vanish into "other"
+        # with only a count in the stats block — a silent drop.
+        if len(considerations) != EXPECTED_TARGETING_CONSIDERATIONS:
+            raise Fail(
+                f"targeting considerations: resolved {len(considerations)}, "
+                f"expected {EXPECTED_TARGETING_CONSIDERATIONS}"
+            )
+        if len(other) != EXPECTED_LEAF_OTHER:
+            raise Fail(
+                f"unclassified leaves: resolved {len(other)}, "
+                f"expected {EXPECTED_LEAF_OTHER}: "
+                + ", ".join(leaf["name"] for leaf in other)
+            )
 
         all_events = sorted(
             {event for tree in trees.values() for event in tree["stats"]["events"]}

@@ -15,8 +15,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="CUE4Parse" Version="1.2.2.202611" />
-    <PackageReference Include="CUE4Parse-Conversion" Version="1.2.2.202611" />
+    <!-- 202612: CUE4Parse now depends on Microsoft.Bcl.Memory 11.0.0, clearing
+         GHSA-73j8-2gch-69rq (9.0.0) without a direct override. The six
+         SixLabors.ImageSharp NU1902/NU1903 advisories remain BLOCKED: the
+         only patched 3.x (3.2.0) hard-fails Release builds without a license
+         key (this repo is Apache-2.0, so permission holds, but Six Labors
+         does not self-declare it — a free assembly-scoped Community key for
+         assembly tat-extract clears it; see
+         docs/loop/cycle4_correctness/receipt_imagesharp_options.md). -->
+    <PackageReference Include="CUE4Parse" Version="1.2.2.202612" />
+    <PackageReference Include="CUE4Parse-Conversion" Version="1.2.2.202612" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="2.88.9" />
   </ItemGroup>
 

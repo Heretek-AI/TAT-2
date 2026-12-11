@@ -58,14 +58,6 @@ func _fixture_mesh(min_y: float, height: float) -> ArrayMesh:
 	return m
 
 
-class _StubLoader:
-	extends Node
-	var mesh_by_ue: Dictionary = {}
-
-	func _get_mesh_and_shape(ue_mesh: String) -> Dictionary:
-		return { "mesh": mesh_by_ue.get(ue_mesh) }
-
-
 func _run() -> void:
 	await process_frame
 	var ped_script: GDScript = load(PED) as GDScript
@@ -113,13 +105,20 @@ func _run() -> void:
 		if kc is MeshInstance3D and kc.mesh == egg_mesh:
 			deco_mi = kc as MeshInstance3D
 			break
-	_check(deco_mi != null, "pedestal builds egg visual via loader mesh (misses=0: %s)" % str(ped.get("loader_miss_count")))
+	_check(
+		deco_mi != null,
+		"pedestal builds egg visual via loader mesh (misses=0: %s)" % str(ped.get("loader_miss_count")),
+	)
 	if deco_mi != null:
 		var eaabb: AABB = (deco_mi.mesh as Mesh).get_aabb()
 		var ebase: float = deco_mi.position.y + eaabb.position.y * deco_mi.scale.y
 		_check(
 			absf(ebase) < 0.001,
-			"centered-pivot mesh: AABB base on authored root (base_y=%.4f mesh_min_y=%.4f scale_y=%.3f)" % [ebase, eaabb.position.y, deco_mi.scale.y]
+			"centered-pivot mesh: AABB base on authored root (base_y=%.4f mesh_min_y=%.4f scale_y=%.3f)" % [
+				ebase,
+				eaabb.position.y,
+				deco_mi.scale.y,
+			]
 		)
 		_check(
 			deco_mi.position.y > 0.04,
@@ -138,7 +137,10 @@ func _run() -> void:
 		var obase: float = owl_mi.position.y + owl_mi.mesh.get_aabb().position.y * owl_mi.scale.y
 		_check(
 			absf(obase) < 0.001 and absf(owl_mi.position.y) < 0.001,
-			"base-pivot mesh: no-op lift, AABB base on authored root (base_y=%.4f position.y=%.4f)" % [obase, owl_mi.position.y]
+			"base-pivot mesh: no-op lift, AABB base on authored root (base_y=%.4f position.y=%.4f)" % [
+				obase,
+				owl_mi.position.y,
+			]
 		)
 	ped.queue_free()
 	stub.queue_free()
@@ -168,7 +170,10 @@ func _run() -> void:
 		)
 		var result: Dictionary = acc.get("result", {}) as Dictionary
 		var ph_arr: Array = result.get("phonograph_positions", []) as Array
-		_check(not ph_arr.is_empty(), "loader exports phonograph_positions (count=%d)" % ph_arr.size())
+		_check(
+			not ph_arr.is_empty(),
+			"loader exports phonograph_positions (count=%d)" % ph_arr.size(),
+		)
 		if not ph_arr.is_empty():
 			var exported: Vector3 = ph_arr[0] as Vector3
 			_check(
@@ -202,3 +207,11 @@ func _run() -> void:
 func _finish() -> void:
 	print("PROBE_DEN_ALIGN_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails > 0 else 0)
+
+
+class _StubLoader:
+	extends Node
+	var mesh_by_ue: Dictionary = {}
+
+	func _get_mesh_and_shape(ue_mesh: String) -> Dictionary:
+		return { "mesh": mesh_by_ue.get(ue_mesh) }

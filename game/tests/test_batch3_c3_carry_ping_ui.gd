@@ -173,6 +173,16 @@ func _run() -> void:
 	hud.call("open_ping_radial")
 	hud.call("close_ping_radial", true)
 	_check((hud.call("get_active_pings") as Array).size() == 1, "commit close adds one ping", "")
+	# Cycle4-05 T2 (BC-77/C2-02-19): ping TTL is the authored
+	# BP_PingActor_ScreenSpaceWidget PingDespawnTime=5.0
+	# (extracted/json/UI/PingSystem/BP_PingActor_ScreenSpaceWidget.json;
+	# AOSEPingActor.PingDespawnTime, OSECore.hpp:1749) — not the invented 15.0.
+	var ping_now: Array = hud.call("get_active_pings") as Array
+	var ping_ttl: float = float((ping_now[0] as Dictionary).get("ttl", -1.0)) \
+		if ping_now.size() == 1 else -1.0
+	_check(ping_now.size() == 1 and absf(ping_ttl - 5.0) < 0.01,
+		"ping ttl == authored PingDespawnTime 5.0",
+		"ping ttl=%.3f want 5.0 (BP_PingActor_ScreenSpaceWidget PingDespawnTime)" % ping_ttl)
 
 	# --- 5. SafeRoomMarker still driven solely by safe_room_linked. ---
 	var marker: Variant = hud.get("safe_room_marker")

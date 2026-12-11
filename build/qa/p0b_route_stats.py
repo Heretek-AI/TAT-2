@@ -438,7 +438,7 @@ def build_report(manifest: dict | None) -> dict:
             if r["pillar"] != "audio"
             and r["capture_status"] in ("driven", "driven_partial")
         ),
-        "audio_capture": {
+        "audio": {
             "enabled": bool((manifest or {}).get("audio", {}).get("enabled", False))
             if manifest
             else False,
@@ -447,7 +447,7 @@ def build_report(manifest: dict | None) -> dict:
             )
             if manifest
             else "no_manifest",
-            "note": "Headless runs use the Dummy audio driver: the tap records enabled=false and no WAV/PCM, so every AU row's beat coverage is frame-coverage only, never an audio measurement.",
+            "note": "The capture tap was removed (proof_census STRIP): manifests record enabled=false and no WAV/PCM, so every AU row's beat coverage is frame-coverage only, never an audio measurement.",
         },
         "npc_measurement": npc_data["measurement"],
         "tokens_emitted": tokens["tokens_emitted"],

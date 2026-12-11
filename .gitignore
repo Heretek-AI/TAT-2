@@ -1,6 +1,8 @@
 # Extracted game content - PRIVATE, never commit
 extracted/
-game/assets/ue/
+# B8-03: the whole extracted-assets tree is private (0 tracked files in
+# fresh clones too, not just via local .git/info/exclude).
+game/assets/
 game/data/generated/
 game/i18n/generated/
 # Review baker output is derived from extracted content: never commit it.
@@ -55,6 +57,9 @@ extracted.bak/*
 game/data/generated.bak/*
 # stray 0-byte `-1` shell artifact (never tracked; Phase 3 hygiene)
 /-1
+# gdUnit4 pilot reports (docs/loop/cycle4_correctness/gdunit_pilot.md): the
+# headless runner writes XML+HTML reports on every run; never commit them.
+game/reports/
 
 # Fleet-managed Agent Skills are tracked
 !.agents/
@@ -62,3 +67,7 @@ game/data/generated.bak/*
 # Godot import sidecars (generated; tracked ones stay tracked)
 *.uid
 docs/reports/logs/*
+# B8-05: live oracle dump is operator-generated evidence, never tracked;
+# the fixture directory itself stays committable via tracked .gitkeep files.
+docs/reference/oracle_fixtures/*
+!docs/reference/oracle_fixtures/.gitkeep

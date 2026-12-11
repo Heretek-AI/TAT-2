@@ -335,6 +335,26 @@ const VO_PINS := {
 		"VO_FairyTristan_597_Tutorial_Intro_01.wav",
 	],
 }
+## UE-AUDIO music ownership (effects_parse_assign §2): only kinds with a
+## proven owning lifecycle hook in this file may be started here. All other
+## authored kinds stay UNSTARTED until their owner wires the call (below).
+const MUSIC_KIND_OWNERS: Dictionary = {
+	"title": "audio_manager scene bed (MainMenu_C.MusicEvent_Play)",
+	"endgame": "audio_manager _on_phase_changed -> GameState.begin_endgame",
+	"end_escape": "audio_manager _on_phase_changed -> GameState.resolve_phase + victory",
+	"end_caught": "audio_manager _on_phase_changed -> GameState.resolve_phase + failed",
+	"guard_alerted": "mission_controller foyer lockdown break (existing caller)",
+}
+const MUSIC_KIND_UNSTARTED: Dictionary = {
+	"character_select": "UNSTARTED owner ticket: wardrobe lifecycle (no authored start/stop boundary in dump)",
+	"guard_search": "UNSTARTED owner ticket: guard-search music state machine (audio_mix mission_music disabled)",
+	"quest_complete": "UNSTARTED owner ticket: stinger bus 721991581 + mission-complete hook unproven",
+	"escape_riser": "UNSTARTED owner ticket: stinger bus 721991581 + escape-point hook unproven",
+	"mission": "UNSTARTED owner ticket: Play_Mus_TVT_Match_Generic_Mission_MX drive unresolved (audio_mix.json)",
+	"tutorial": "UNSTARTED owner ticket: tutorial-session music state machine unproven",
+	"tutorial_intro": "UNSTARTED owner ticket: finite 17.4s intro, FTUE boundary unproven",
+	"end_match_1m": "UNSTARTED owner ticket: finite 77.7s match-end event, end screen hook unproven",
+}
 ## T03 authored music events by kind. Literal authored names (extracted event
 ## assets), used when the generated control plane is absent; audio_wwise.json
 ## is the authority when present. Gameplay kinds are NOT started anywhere by
@@ -427,16 +447,14 @@ var _gramophone_auto_off_s: float = 0.0
 ## BP_Phonograph AiStim (ReportAiNoise graph-pinned in _fresh_final_evidence12
 ## Task 2): the StimSource anchor emits
 ## ReportNoiseEvent(self, AI.Stim.Hearing.Device.Phonograph, location, self,
-## false) every AiStimPeriod = 2.0 s (CDO) while playing. The DT_ReactionEvents
-## Phonograph magnitude row is 0.0/0 (fresh-06) and there is no Loudness field
-## on FTATHearingEventStimSettings, so the metres value below is a
-## PORT_DECISION magnitude (10.0 m, the combat_hit/guard_alert emit scale),
-## never cited as authored. Tag "gramophone" maps to no authored hearing row
-## yet, so guards take the legacy-loudness path.
+## false) every AiStimPeriod = 2.0 s (CDO) while playing. Tag "gramophone"
+## resolves to the authored DT_HearingStimProperties Phonograph row
+## (hearing_data.gd PORT_TAG_TO_STIM); its MaxRange 2000 cm = 20.0 m is the
+## emitted magnitude (hearing.json stimuli[32]).
 const GRAMOPHONE_AISTIM_PERIOD_S: float = 2.0
 const GRAMOPHONE_AISTIM_TAG: String = "gramophone"
-## PORT_DECISION: DT Phonograph row magnitude is 0.0/0 (see above).
-const GRAMOPHONE_AISTIM_LOUDNESS_M: float = 10.0
+## Authored DT_HearingStimProperties Phonograph MaxRange 2000 cm = 20.0 m.
+const GRAMOPHONE_AISTIM_LOUDNESS_M: float = 20.0
 ## Countdown to the next AiStim emission (0 = disarmed). Ticked in _process.
 var _gramophone_aistim_s: float = 0.0
 ## U3: scene-safe countdown. The old fire-and-forget loop held
@@ -454,6 +472,16 @@ var _bed_tweens: Array[Tween] = []
 ## car-horn blast, deferred VO) must not create a new playback after teardown.
 var _shutdown: bool = false
 var _named_clips: Dictionary = {}
+## UE-AUDIO generic-Stop seam state. `_stop_targets` joins Stop_* names to
+## their Play_* counterparts (audio_events.json); `_event_players` tracks
+## live fire_event one-shot players by event so stop_event() can halt the
+## sources a Stop_* addresses. Misses are counted, never silent.
+var _stop_targets: Dictionary = {}
+var _stop_event_ids: Dictionary = {}
+var _event_players: Dictionary = {}
+var _stop_misses: int = 0
+var _stop_hits: int = 0
+var _stop_stings: int = 0
 ## U4: one looped duplicate per unique bed/gramophone clip (see _bed_stream).
 var _bed_loop_cache: Dictionary = {}
 ## Bus linear levels are cached so the S27 pause duck can be applied on top of
@@ -518,6 +546,11 @@ var _last_scene_state_msec: int = -100_000
 ## Functional VO descriptor for the UI (no authored dialogue text exists in
 ## the extraction, so this is never presented as transcribed speech).
 signal subtitle_shown(text: String)
+
+## A5-15/16: a real Wwise event fired through the events join (authored event
+## name). Subscribers (HUD/tests) can witness the authored cue instead of the
+## old silent ui_click substitution; never emitted for a missing clip.
+signal wwise_event_fired(event_name: String)
 
 
 func _ready() -> void:
@@ -631,6 +664,9 @@ func cleanup_on_exit() -> void:
 	_foot_idx.clear()
 	_layer_pools.clear()
 	_layer_idx.clear()
+	_event_players.clear()
+	_stop_targets.clear()
+	_stop_event_ids.clear()
 
 
 func _ensure_buses() -> void:
@@ -871,6 +907,20 @@ func _on_phase_changed(phase: String) -> void:
 		var player: Node = get_tree().get_first_node_in_group("player") if get_tree() != null else null
 		var pos: Variant = (player as Node3D).global_position if player is Node3D else null
 		play_vo_cue("escape_phase", pos)
+		# UE-AUDIO: Play_Mus_EndGame_Start_MX is the authored endgame-window
+		# start (infinite, bus 1619831317); GameState.begin_endgame is its
+		# unique owning lifecycle hook (phase_changed PHASE_ENDGAME).
+		start_music("endgame")
+	elif phase == GameState.PHASE_RESOLVED:
+		# UE-AUDIO: the authored end-mission events split on the run outcome
+		# the caller already computed (GameState.state is set before
+		# resolve_phase() in mission_controller._finish_run). Infinite
+		# playback replaces any prior kind (one music player by design).
+		var outcome_state: String = str(GameState.state)
+		if outcome_state == "victory" or outcome_state == "escaped":
+			start_music("end_escape")
+		elif outcome_state == "failed":
+			start_music("end_caught")
 
 
 ## W11-A/W11-D: binds the live player's disguise signal, following the player
@@ -1142,8 +1192,8 @@ func _process(_delta: float) -> void:
 		if _gramophone_auto_off_s <= 0.0:
 			stop_gramophone()
 	# BP_Phonograph AiStim: ReportAiNoise every AiStimPeriod = 2.0 s from the
-	# StimSource anchor while the record plays (graph-pinned; tag/period
-	# authored, magnitude PORT_DECISION -- see GRAMOPHONE_AISTIM_LOUDNESS_M).
+	# StimSource anchor while the record plays (tag/period/magnitude authored;
+	# magnitude = DT Phonograph MaxRange 20.0 m, see GRAMOPHONE_AISTIM_LOUDNESS_M).
 	if _gramophone_aistim_s > 0.0:
 		_gramophone_aistim_s -= _delta
 		if _gramophone_aistim_s <= 0.0:
@@ -1392,6 +1442,7 @@ func start_map_emitters(map_id: String) -> int:
 		p.bus = BUS_AMBIENCE
 		p.position = pos_v as Vector3
 		p.volume_db = _ambience_trim_db(ev)
+		p.set_meta("wwise_event", ev)
 		_apply_authored_attenuation(p, ev)
 		add_child(p)
 		p.play()
@@ -1486,6 +1537,203 @@ func play_music_event(event_name: String, trim_db: float = NAN, fade_s: float = 
 	if not _event_clips.has(ev):
 		return false
 	return _start_music_event(ev, "event:" + ev, trim_db, fade_s)
+
+
+## A5-17: start a music kind from its authored state trigger. Closable legs
+## only (each kind maps to a port state that exists): mission kinds start on
+## mission begin, end kinds on mission end, tutorial on the FTUE mission,
+## character_select on the wardrobe/prep surface opening, guard_search next
+## to the already-wired guard_alerted. Kinds with no port state (endgame /
+## end_match_1m multiplayer phases, quest_complete/escape_riser stingers
+## without an authored hook) stay spec'd, never guessed.
+func start_music_for_state(state: String) -> bool:
+	match state.strip_edges().to_lower():
+		"mission_begin":
+			return start_music("mission")
+		"tutorial_begin":
+			return start_music("tutorial")
+		"tutorial_intro":
+			return start_music("tutorial_intro")
+		"mission_end_escape":
+			return start_music("end_escape")
+		"mission_end_caught":
+			return start_music("end_caught")
+		"guard_search":
+			return start_music("guard_search")
+		"character_select":
+			return start_music("character_select")
+	return false
+
+
+## UE-AUDIO generic Stop dispatch (effects_parse_assign §2, A5-22): resolves a
+## `Stop_*` event through the audio_events.json join and halts the matching
+## playing sources. The Play counterpart is `Play_` + the Stop suffix; sources
+## tracked by event name (fire_event one-shots, loop cues, gramophone, music,
+## beds, emitters) are stopped. A Stop_* carrying its own resolved media (13
+## of 84 in the join, e.g. the phonograph vinyl-stop sting) also plays that
+## sting once before the target is halted. Returns true when at least one
+## matching source was playing; a miss (unknown name, marker-only Stop with
+## nothing playing, or an unresolvable name) is counted in stop_state() and
+## returns false -- never silent. `Mute_*`/`UnMute_*` names are not Stop
+## targets and count as misses.
+func stop_event(event_name: String, pos: Variant = null) -> bool:
+	if _shutdown:
+		return false
+	var ev: String = event_name.strip_edges()
+	if not ev.begins_with("Stop_"):
+		_stop_misses += 1
+		return false
+	var play_name: String = _stop_targets.get(ev, "")
+	if play_name.is_empty():
+		_stop_misses += 1
+		return false
+	var stopped: int = 0
+	# Sustained loop cue for the Play counterpart (by pin or by event name).
+	for cue_v: Variant in _loop_players.keys():
+		var key: String = str(cue_v)
+		if not _loop_cue_matches(key, play_name):
+			continue
+		if pos is Vector3 and not key.ends_with("|" + _position_key(pos)):
+			continue
+		_stop_loop_key(key)
+		stopped += 1
+	# fire_event one-shots tracked under the Play name.
+	var tracked: Array = (_event_players.get(play_name, []) as Array).duplicate()
+	for pv: Variant in tracked:
+		var pl: Node = pv as Node
+		if pl != null and is_instance_valid(pl) and bool(pl.get("playing")):
+			pl.call("stop")
+			pl.set("stream", null)
+			pl.queue_free()
+			stopped += 1
+	if _event_players.has(play_name):
+		_event_players.erase(play_name)
+	# Dedicated single-player sources addressed by the event name.
+	if play_name == str(GRAMOPHONE_PIN[0]) and is_gramophone_playing():
+		stop_gramophone()
+		stopped += 1
+	if (str(_music_kind) == play_name or str(_music_kind) == "event:" + play_name) and is_music_playing():
+		stop_music(0.0)
+		stopped += 1
+	# Beds / emitters started from this event (bed keys are pin names, so the
+	# match goes through the bed pin table).
+	for bed_v: Variant in _beds.keys():
+		var bed_key: String = str(bed_v)
+		if BED_PINS.has(bed_key) and str((BED_PINS[bed_key] as Array)[0]) == play_name:
+			stop_bed(bed_key, 0.0)
+			stopped += 1
+	for em_v: Variant in _emitters.keys():
+		var em_key: String = str(em_v)
+		var em_player: Node = _emitters[em_key] as Node
+		if em_player != null and is_instance_valid(em_player) and bool(em_player.get("playing")):
+			if _emitter_event_for_key(em_key) == play_name:
+				em_player.call("stop")
+				em_player.set("stream", null)
+				em_player.queue_free()
+				_emitters.erase(em_key)
+				stopped += 1
+	if stopped == 0:
+		_stop_misses += 1
+		return false
+	_stop_hits += 1
+	# Authored Stop media sting (13 Stop_* events carry resolved media): play
+	# the first joined clip of the Stop event itself after halting the target.
+	if _event_clips.has(ev):
+		_stop_stings += 1
+		_play_stream_2d(_first_event_stream(ev), BUS_SFX, 0.0)
+	return true
+
+
+## Summary of the generic Stop seam for QA/tests: join coverage (84 named
+## Stop_* events, 13 with resolved media in audio_events.json), the resolved
+## targets, and the counted hits/misses/stings.
+func stop_state() -> Dictionary:
+	var with_media: int = 0
+	for stop_v: Variant in _stop_event_ids.keys():
+		if _event_clips.has(str(stop_v)):
+			with_media += 1
+	return {
+		"stop_events": _stop_event_ids.size(),
+		"stop_events_with_media": with_media,
+		"targets": _stop_targets.size(),
+		"hits": _stop_hits,
+		"misses": _stop_misses,
+		"stings": _stop_stings,
+		"tracked_players": _event_players.size(),
+	}
+
+
+## First resolvable stream of an authored event (the fire_event join rule).
+func _first_event_stream(ev: String) -> AudioStream:
+	var clips: Variant = _event_clips.get(ev, [])
+	if not (clips is Array):
+		return null
+	for c: Variant in clips:
+		if not (c is Dictionary):
+			continue
+		var clip: String = str((c as Dictionary).get("clip", ""))
+		if clip.is_empty() or not ResourceLoader.exists(clip):
+			continue
+		return ResourceLoader.load(clip) as AudioStream
+	return null
+
+
+## True when a sustained-cue handle key (`cue|position`) plays [param play_name]
+## (the cue pin's authored event, or the cue key itself for event-named cues).
+func _loop_cue_matches(key: String, play_name: String) -> bool:
+	var cue: String = key.split("|")[0]
+	if CUE_PINS.has(cue) and str((CUE_PINS[cue] as Array)[0]) == play_name:
+		return true
+	return cue == play_name
+
+
+## Authored event an emitter player was started from, tracked at spawn time in
+## the player meta; "" for untracked (legacy) players.
+func _emitter_event_for_key(em_key: String) -> String:
+	var em_player: Node = _emitters.get(em_key) as Node
+	if em_player == null or not is_instance_valid(em_player):
+		return ""
+	return str(em_player.get_meta("wwise_event", ""))
+
+
+## Whether [param kind] has a proven owning lifecycle hook that may start it.
+func music_kind_owner(kind: String) -> String:
+	return str(MUSIC_KIND_OWNERS.get(kind.to_lower().strip_edges(), ""))
+
+
+## Label for a kind that must stay unstarted, with its owner ticket. "" when
+## the kind is wired (or unknown).
+func music_kind_unstarted(kind: String) -> String:
+	return str(MUSIC_KIND_UNSTARTED.get(kind.to_lower().strip_edges(), ""))
+
+
+## Bus/snapshot verification for wired music kinds (C1-02/C1-04): the authored
+## Wwise bus of the kind's event, the port bus it routes to, and the authored
+## state-override rows recorded for the current Modal/Weather states. The 16
+## named Wwise buses are the VERB_* reverb buses; gameplay buses are unnamed
+## in the bank, so routing is the documented prefix map (Music/SFX/Ambience/
+## UI/Dialogue) and state rows targeting unnamed AudioBus ids are reported
+## deferred -- never applied to an invented global bus.
+func music_bus_report() -> Dictionary:
+	var kinds: Dictionary = {}
+	for kind_v: Variant in MUSIC_KIND_OWNERS.keys():
+		var kind: String = str(kind_v)
+		var ev: String = music_event_for(kind)
+		kinds[kind] = {
+			"event": ev,
+			"bus": BUS_MUSIC,
+			"wwise_bus_id": int(_ww_call("event_bus_id", [ev]) or 0),
+		}
+	var report: Dictionary = _c_call("state_override_report", [])
+	var deferred: Dictionary = {}
+	if report is Dictionary:
+		deferred = (report as Dictionary).get("deferred", {}) as Dictionary
+	return {
+		"kinds": kinds,
+		"snapshot_deferred_bus_rows": int(deferred.get("rows", 0)),
+		"snapshot_deferred_bus_nodes": int(deferred.get("unnamed_buses", 0)),
+		"snapshot_note": "state override rows target unnamed AudioBus ids; no global bus snapshot is invented (audio_control.gd state_override_report)",
+	}
 
 
 ## W11-B: the authored transition fade for a music event, in seconds; NAN when
@@ -1868,6 +2116,12 @@ func _load_events() -> void:
 				# B3a: the authored MediaId, the key audio_control.json selects on.
 				"media_id": int(md.get("media_id", 0)),
 			})
+		if ev_name.begins_with("Stop_"):
+			# UE-AUDIO stop join: every named Stop_* registers its event id
+			# and Play counterpart, even marker-only rows (no media), so
+			# stop_event() can count them as misses instead of unknown names.
+			_stop_event_ids[ev_name] = int(ed.get("event_id", 0))
+			_stop_targets[ev_name] = "Play_" + ev_name.substr(5)
 		if not clips.is_empty():
 			_event_clips[ev_name] = clips
 
@@ -2282,6 +2536,19 @@ func play_ui(cue: String = "click") -> bool:
 	var c := cue.to_lower().strip_edges()
 	if c == "countdown" or c == "ui_countdown":
 		return play_countdown_tick(0)
+	# A5-15: an authored Wwise event name (e.g. Play_ToastSystem_* from
+	# DT_ToastConfig, ui_toast.gd) goes through the events join directly.
+	# The old path lowercased it, missed every alias, and silently fell back
+	# to ui_click — the wrong clip. Unknown authored-looking names refuse.
+	if cue.begins_with("Play_") and _event_clips.has(cue.strip_edges()):
+		if _cue_duplicate(cue.strip_edges(), null):
+			return false
+		if fire_event(cue.strip_edges()):
+			wwise_event_fired.emit(cue.strip_edges())
+			return true
+		return false
+	if cue.strip_edges().begins_with("Play_"):
+		return false
 	var alias: String = c
 	if c == "hover" or c == "mouseover":
 		alias = "ui_hover"
@@ -2310,9 +2577,11 @@ func play_ui(cue: String = "click") -> bool:
 		key = alias
 	elif _sfx.has("ui_" + alias):
 		key = "ui_" + alias
-	elif _sfx.has("ui_click"):
+	elif alias == "ui_click" and _sfx.has("ui_click"):
 		key = "ui_click"
 	else:
+		# A5-15: never substitute ui_click for an unknown cue (the old silent
+		# wrong-clip path). An unresolved alias is a wiring bug, not a click.
 		return false
 	# W5D: duplicate UI fan-out (button pressed + menu confirm in one frame).
 	if _cue_duplicate(key, null):
@@ -2913,7 +3182,13 @@ func fire_event(event_name: String, pos: Vector3 = Vector3.ZERO, use_3d: bool = 
 	if _loading_silence:
 		return false
 	var ev := event_name.strip_edges()
-	if ev.is_empty() or not _event_clips.has(ev):
+	if ev.is_empty():
+		return false
+	# UE-AUDIO: a Stop_* name dispatched through fire_event halts its target
+	# instead of playing the stop sting as a one-shot (ladder_truck 07-79).
+	if ev.begins_with("Stop_"):
+		return stop_event(ev, pos)
+	if not _event_clips.has(ev):
 		return false
 	if ev == "Play_UI_MainMenu_Countdown":
 		return play_countdown_tick(0)
@@ -2956,6 +3231,7 @@ func fire_event(event_name: String, pos: Vector3 = Vector3.ZERO, use_3d: bool = 
 		_play_stream_3d(stream, pos, 0.0, bus, ev)
 	else:
 		_play_stream_2d(stream, BUS_SFX, 0.0)
+	_track_event_player(ev)
 	return true
 
 
@@ -3219,6 +3495,23 @@ func _play_stream_3d(
 	_active_voices += 1
 	player.finished.connect(_on_player_finished.bind(player))
 	player.play()
+	if not event_name.is_empty():
+		_track_event_player(event_name, player)
+
+
+## UE-AUDIO: register a just-started player under its authored event name so
+## stop_event() can halt it by name. Without an explicit player (the 2D
+## fire_event paths) the newest voice child is adopted.
+func _track_event_player(ev: String, player: Node = null) -> void:
+	var held: Node = player
+	if held == null:
+		var last: Node = _voice_players[_voice_players.size() - 1] as Node if not _voice_players.is_empty() else null
+		held = last
+	if held == null or not is_instance_valid(held):
+		return
+	var arr: Array = _event_players.get(ev, []) as Array
+	arr.append(held)
+	_event_players[ev] = arr
 
 
 func _play_stream_2d(stream: AudioStream, bus: String, volume_db: float) -> void:
@@ -3242,6 +3535,13 @@ func _play_stream_2d(stream: AudioStream, bus: String, volume_db: float) -> void
 func _on_player_finished(player: Node) -> void:
 	_active_voices = maxi(0, _active_voices - 1)
 	_voice_players.erase(player)
+	for ev_v: Variant in _event_players.keys():
+		var arr: Array = _event_players[ev_v] as Array
+		arr.erase(player)
+		if arr.is_empty():
+			_event_players.erase(ev_v)
+		else:
+			_event_players[str(ev_v)] = arr
 	player.queue_free()
 
 

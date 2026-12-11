@@ -16,7 +16,10 @@
 #     `WARN: <tool> not installed; skipping <check>` and that check is skipped, so a
 #     workstation without the full toolchain can still commit.
 #   * Export LEFTHOOK_STRICT=1 to turn every missing required tool into a hard failure.
-#     CI must set it, so a missing tool can never silently disable a gate.
+#     B7-09 (corrected): no CI workflow runs lefthook or sets LEFTHOOK_STRICT —
+#     lefthook is a local-advisory gate in this repo; the fleet hygiene/sonar/
+#     dead-code workflows are the real CI gates. Set LEFTHOOK_STRICT=1 locally
+#     only where the full toolchain is installed.
 #   * An installed tool that fails always fails the job, except the checks explicitly
 #     documented below as advisory (fallow/tach/skylos/cargo-machete/cargo-deny/cppcheck/qlty on pre-push).
 min_version: 2.2.4
@@ -118,6 +121,10 @@ pre-commit:
 
     - name: shellcheck
       glob: "*.sh"
+      exclude:
+        # Vendored upstream gdUnit4 runner (unmodified); first-party scripts
+        # under build/qa stay gated. Keep in sync with the pinned addon copy.
+        - "game/addons/gdUnit4/runtest.sh"
       run: |
         if command -v shellcheck >/dev/null 2>&1; then
           shellcheck {staged_files}
@@ -184,33 +191,37 @@ pre-push:
 
     - name: gdunit4
       run: |
-        # Advisory TAT-2 pilot only (see docs/godot.md). Runs the gdUnit4 test
-        # suites headless through the addon's own runner
-        # (addons/gdUnit4/runtest.sh), which drives
-        # `godot --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd`.
-        # Headless runs need gdUnit4 v7+ (v6 needs --ignoreHeadlessMode).
-        # The runner only executes suites passed via --add: discover the
-        # conventional suite dirs, and skip when none exists.
-        # Missing prerequisites always skip, even under LEFTHOOK_STRICT=1: this
-        # is an opt-in pilot, not a gate.
-        if [ ! -f addons/gdUnit4/runtest.sh ]; then
-          echo "WARN: addons/gdUnit4 not installed; skipping gdUnit4 tests."
+        # Advisory TAT-2 pilot only (see docs/godot.md +
+        # docs/loop/cycle4_correctness/gdunit_pilot.md). Lives under game/:
+        # invoke GdUnitCmdTool directly with --path game from the repo root
+        # (the vendored runtest.sh uses --path . and needs cwd=game/).
+        # Suites: game/tests/gdunit. Godot runs serialize through
+        # tools/godot_locked.sh (repo rule); bare `godot` is not on PATH
+        # here (AGENTS.md), tools/godot is. Reports go to a gitignored temp
+        # dir (-rd), never game/reports/ (untracked tree churn). Missing
+        # prerequisites always skip, even under LEFTHOOK_STRICT=1: this is
+        # an opt-in pilot, not a gate.
+        if [ ! -f game/addons/gdUnit4/bin/GdUnitCmdTool.gd ]; then
+          echo "WARN: game/addons/gdUnit4 not installed; skipping gdUnit4 tests."
           exit 0
         fi
-        if ! command -v godot >/dev/null 2>&1; then
-          echo "WARN: godot not on PATH; skipping gdUnit4 tests."
+        if [ -x tools/godot_locked.sh ]; then
+          GODOT_WRAPPER="tools/godot_locked.sh"
+        elif command -v godot >/dev/null 2>&1; then
+          GODOT_WRAPPER="$(command -v godot)"
+        else
+          echo "WARN: tools/godot_locked.sh and godot both unavailable; skipping gdUnit4 tests."
           exit 0
         fi
-        status=0
         found=0
-        for d in tests test; do
+        for d in game/tests/gdunit; do
           if [ -d "$d" ]; then
             found=1
-            GODOT_BIN="$(command -v godot)" sh addons/gdUnit4/runtest.sh --headless --audio-driver Dummy --continue --add "res://$d" || status=1
+            res="res://${d#game/}"
+            "$GODOT_WRAPPER" --headless --path game --script res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a "$res" -rd "/tmp/opencode/a8-gdunit-reports" || echo "WARN: gdUnit4 reported test failures (advisory)."
           fi
         done
         if [ "$found" -eq 0 ]; then
-          echo "WARN: no tests/ or test/ dir found; skipping gdUnit4 tests."
+          echo "WARN: no game/tests/gdunit dir found; skipping gdUnit4 tests."
           exit 0
         fi
-        if [ "$status" -ne 0 ]; then echo "WARN: gdUnit4 reported test failures (advisory)."; fi

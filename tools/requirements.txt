@@ -1,0 +1,17 @@
+# B7-13: Python deps for the tracked tools/ suites and build/qa pixel
+# helpers. Everything else under tools/ + build/qa is stdlib-only (audit2
+# AST census). Install: python3 -m pip install -r tools/requirements.txt
+#
+# Pillow: hard import at build/qa/pixel_stats.py:9 (`from PIL import
+# Image`); optional fallbacks at build/qa/w9_frame_stats.py:52 and
+# build/qa/p0b_roi_stats.py:188. Pinned to 13.0.0 — proven importable on
+# this host (/usr/bin/python3 reports Pillow 13.0.0; fresh py3.15 venv
+# pip-installs and imports it). NOTE: the host default `python3` (brew
+# 3.15) does NOT have PIL installed — this file is what makes
+# pixel_stats.py runnable there.
+Pillow==13.0.0
+# pytest: imported by tools/test_parse_producer_re.py:15,
+# tools/test_parse_gas.py:13, tools/test_parse_ai_graphs.py:28 and
+# tools/test_a5_vo_rows_pytest.py:14. Pinned to the version proven
+# working on this host (python3 -c "import pytest" -> 9.1.1).
+pytest==9.1.1

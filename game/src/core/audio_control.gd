@@ -58,13 +58,11 @@ extends RefCounted
 const SCHEMA: String = "tat2.audio_control/1"
 const DEFAULT_PATH: String = "res://data/generated/audio_control.json"
 const ENV_OVERRIDE: String = "TAT2_AUDIO_CONTROL_JSON"
-
 ## Wwise filter properties are a 0..100 "percent" where 100 = 20 kHz and each
 ## unit is 1/10 octave: hz = 20 * 2^(percent / 10).  Both endpoints are exact
 ## (0 -> 20 Hz, 100 -> 20480 Hz).
 const FILTER_OCTAVES: float = 10.0
 const FILTER_HZ_FLOOR: float = 20.0
-
 ## Param names the producer emits (Wwise AkPropID). Only these are applied.
 const PARAM_VOLUME: String = "volume_db"
 const PARAM_PITCH: String = "pitch_cents"
@@ -74,7 +72,6 @@ const PARAM_HIGH_PASS: String = "high_pass"
 var _loaded: bool = false
 var _reason: String = ""
 var _path: String = ""
-
 var _counts: Dictionary = {}
 var _switch_blocks: Array = []
 var _state_blocks: Array = []
@@ -86,7 +83,6 @@ var _events: Dictionary = {}
 ## predates W11-B or the document has no music block.
 var _music_containers: Array = []
 var _music_by_id: Dictionary = {}
-
 ## name/id -> block
 var _switch_by_name: Dictionary = {}
 var _switch_by_id: Dictionary = {}
@@ -100,12 +96,10 @@ var _state_values: Dictionary = {}
 ## group id -> {value id: name}
 var _switch_value_names: Dictionary = {}
 var _state_value_names: Dictionary = {}
-
 ## Runtime state: group id -> value id, rtpc id -> value.
 var _switch_state: Dictionary = {}
 var _state_state: Dictionary = {}
 var _rtpc_state: Dictionary = {}
-
 ## Curve evaluation counters (approximation disclosure, never a gate).
 var _curve_calls: int = 0
 var _curve_approx_calls: int = 0
@@ -345,6 +339,7 @@ func rtpc_names() -> Array:
 ## Switches
 ## ---------------------------------------------------------------------------
 
+
 ## Sets [param group] to [param value]. Both accept the authored name
 ## (case-insensitive) or the numeric id. Returns false and changes nothing when
 ## either side is unknown, so a typo can never silently select a default.
@@ -402,6 +397,7 @@ func has_switch_group(group: Variant) -> bool:
 ## ---------------------------------------------------------------------------
 ## States
 ## ---------------------------------------------------------------------------
+
 
 ## Sets [param group] to [param value] (name or id). Returns false on unknown.
 ## States drive authored property overrides, not media selection.
@@ -485,6 +481,7 @@ func state_override_rows(group: Variant) -> Array:
 ## ---------------------------------------------------------------------------
 ## RTPCs
 ## ---------------------------------------------------------------------------
+
 
 ## Sets an RTPC by authored name or numeric id. Returns false when the id is not
 ## in the document (an id the bank never references cannot be set).
@@ -589,12 +586,13 @@ func evaluate_curve(points: Array, interpolation: Array, x: float) -> float:
 ## What the curve evaluator actually did, for QA. `approximated` counts segments
 ## whose authored shape (Exp/Log/SCurve) was evaluated linearly.
 func curve_report() -> Dictionary:
-	return {"calls": _curve_calls, "approximated": _curve_approx_calls}
+	return { "calls": _curve_calls, "approximated": _curve_approx_calls }
 
 
 ## ---------------------------------------------------------------------------
 ## Music switch containers (W11-B)
 ## ---------------------------------------------------------------------------
+
 
 ## The authored MusicSwitchContainers (2 in the shipped bank), copied.
 func music_containers() -> Array:
@@ -641,7 +639,7 @@ func music_container_for_event(event_name: String) -> int:
 ## `{found: false, reason: ...}`. No value name is invented and the 3 unresolved
 ## keys stay id-only.
 func music_select(group: Variant, value: Variant) -> Dictionary:
-	var out: Dictionary = {"found": false, "reason": "no_music_block"}
+	var out: Dictionary = { "found": false, "reason": "no_music_block" }
 	if _music_containers.is_empty():
 		return out
 	var container_id: int = music_container_for_group(group)
@@ -707,11 +705,11 @@ func music_select(group: Variant, value: Variant) -> Dictionary:
 func music_transition(container_id: int) -> Dictionary:
 	var container_v: Variant = _music_by_id.get(int(container_id), null)
 	if not (container_v is Dictionary):
-		return {"found": false, "reason": "unknown_container", "container_id": int(container_id)}
+		return { "found": false, "reason": "unknown_container", "container_id": int(container_id) }
 	var container: Dictionary = container_v as Dictionary
 	var rules: Array = container.get("transitions", []) as Array
 	if rules.is_empty():
-		return {"found": false, "reason": "no_transition", "container_id": int(container_id)}
+		return { "found": false, "reason": "no_transition", "container_id": int(container_id) }
 	var rule: Dictionary = rules[0] as Dictionary
 	var src: Dictionary = rule.get("src", {}) as Dictionary
 	var dest: Dictionary = rule.get("dest", {}) as Dictionary
@@ -810,8 +808,6 @@ func state_override_report() -> Dictionary:
 	}
 
 
-
-
 ## Control surface an event reaches, straight from the document: {event_id,
 ## containers, switch_groups, state_groups, rtpcs}. Empty for an event with no
 ## authored control.
@@ -825,6 +821,7 @@ func event_control(event_name: String) -> Dictionary:
 ## ---------------------------------------------------------------------------
 ## Media selection
 ## ---------------------------------------------------------------------------
+
 
 ## Filters [param media_ids] (MediaIds from audio_events.json) down to what the
 ## current switch values can play. Identity when the event has no control data

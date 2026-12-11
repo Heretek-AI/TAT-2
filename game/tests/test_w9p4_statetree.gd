@@ -164,79 +164,14 @@ func _check_validator_fails_closed() -> void:
 # ---------------------------------------------------------------------------
 
 
-## A recording binding: counts condition/task calls and lets the test drive the
-## flags. Not a game binding -- it proves the interpreter's own semantics.
-## B2.1 signature: conditions/tasks receive the NODE and a ctx dictionary.
-class SynthBinding extends RefCounted:
-	const COND_TRUE: int = 1
-	const COND_FALSE: int = 0
-	const COND_UNKNOWN: int = -1
-	const RUNNING: int = 0
-	const SUCCEEDED: int = 2
-	const FAILED: int = 3
-
-	var flags: Dictionary = {}
-	var own_tick: int = 0
-	var cond_calls: Dictionary = {}
-	var cond_keys: Array = []
-	var task_ticks: Dictionary = {}
-	var task_enters: Dictionary = {}
-	var task_nodes: Array = []
-
-	func mutates() -> bool:
-		return false
-
-	func declaration(kind: String, name: String) -> Dictionary:
-		return {"status": "implemented", "parameter_blind": false, "note": "synthetic", "kind": kind, "name": name}
-
-	func covers(_kind: String, _name: String, _tree_name: String, _state_index: int, _node: Dictionary = {}) -> bool:
-		return true
-
-	func state_bags(_tree_name: String, _state_index: int) -> Dictionary:
-		return {}
-
-	func condition_state(node: Dictionary, ctx: Dictionary) -> int:
-		var name: String = str(node.get("name", ""))
-		cond_calls[name] = int(cond_calls.get(name, 0)) + 1
-		cond_keys.append(str(node.get("key", "")))
-		# Prove the interpreter passes node identity + ctx, not just a name.
-		if not ctx.has("frames") or str(ctx.get("tree", "")) == "":
-			return COND_UNKNOWN
-		if name == "SYN_TRUE":
-			return COND_TRUE
-		if name == "SYN_FALSE":
-			return COND_FALSE
-		if name == "SYN_FLAG":
-			return COND_TRUE if int(flags.get("flag", 0)) == 1 else COND_FALSE
-		return COND_UNKNOWN
-
-	func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
-		var name: String = str(node.get("name", ""))
-		task_enters[name] = int(task_enters.get(name, 0)) + 1
-		task_ticks[name] = 0
-		task_nodes.append(node)
-		return {"task": name, "node": node, "tree": str(ctx.get("tree", "")), "status": RUNNING}
-
-	func task_exit(_instance: Dictionary) -> void:
-		pass
-
-	func task_tick(instance: Dictionary, _delta: float) -> int:
-		var name: String = str(instance.get("task", ""))
-		task_ticks[name] = int(task_ticks.get(name, 0)) + 1
-		if name == "SYN_TICK2":
-			return SUCCEEDED if int(task_ticks[name]) >= 2 else RUNNING
-		if name == "SYN_NEVER":
-			return RUNNING
-		return SUCCEEDED
-
-	func event_matches(transition: Dictionary, event: Dictionary) -> int:
-		return COND_TRUE if str(transition.get("required_event", "")) == str(event.get("tag", "")) else COND_FALSE
-
-	func after_tick(_interpreter: RefCounted) -> void:
-		own_tick += 1
-
-
-func _run(tree_name: String, ticks: int, delta: float = 0.05, flag_at: int = -1, event_at: int = -1, event_tag: String = "StateTreeEvent.Test") -> Dictionary:
+func _run(
+	tree_name: String,
+	ticks: int,
+	delta: float = 0.05,
+	flag_at: int = -1,
+	event_at: int = -1,
+	event_tag: String = "StateTreeEvent.Test",
+) -> Dictionary:
 	var lib: Dictionary = TreeModel.parse_payload(_base_payload(), "<synth>")
 	var binding: RefCounted = SynthBinding.new()
 	var trace: RefCounted = Trace.new()
@@ -249,7 +184,7 @@ func _run(tree_name: String, ticks: int, delta: float = 0.05, flag_at: int = -1,
 		if event_at >= 0 and i == event_at:
 			interp.push_event(event_tag)
 		interp.tick(delta)
-	return {"interp": interp, "binding": binding, "trace": trace, "started": started}
+	return { "interp": interp, "binding": binding, "trace": trace, "started": started }
 
 
 func _check_selector_and_task() -> void:
@@ -266,9 +201,15 @@ func _check_selector_and_task() -> void:
 	var fired: Array = interp.transitions_fired
 	_ok(fired.size() >= 1 and str((fired[0] as Dictionary)["trigger"]) == "OnStateCompleted",
 		"first transition is OnStateCompleted")
-	_ok(int((fired[0] as Dictionary)["to_state_index"] if fired.size() > 0 else -1) == 2, "it targets B")
+	_ok(
+		int((fired[0] as Dictionary)["to_state_index"] if fired.size() > 0 else -1) == 2,
+		"it targets B",
+	)
 	# TryEnterState leaf: the tree stays in B (its OnTick needs SYN_FLAG).
-	_ok(int(interp.current_state()) == 2, "after A completes the leaf is B (got %d)" % interp.current_state())
+	_ok(
+		int(interp.current_state()) == 2,
+		"after A completes the leaf is B (got %d)" % interp.current_state(),
+	)
 
 
 func _check_priority() -> void:
@@ -281,7 +222,10 @@ func _check_priority() -> void:
 	_ok(fired.size() == 1, "exactly one candidate fires (got %d)" % fired.size())
 	_ok(fired.size() == 1 and int((fired[0] as Dictionary)["to_state_index"]) == 3,
 		"Critical beats Normal (target=%s)" % str((fired[0] as Dictionary)["to_state_index"] if fired.size() > 0 else -1))
-	_ok(fired.size() == 1 and str((fired[0] as Dictionary)["priority"]) == "Critical", "the fired transition is Critical")
+	_ok(
+		fired.size() == 1 and str((fired[0] as Dictionary)["priority"]) == "Critical",
+		"the fired transition is Critical",
+	)
 
 
 ## UE 5.5 enum order is None(0) < Low(1) < Normal(2) < Medium(3) < High(4) <
@@ -299,19 +243,31 @@ func _check_observer_tick() -> void:
 	var run: Dictionary = _run("SYN_SELECTOR", 12, 0.05, 5)
 	var interp: RefCounted = run["interp"]
 	var binding: RefCounted = run["binding"]
-	_ok(int(binding.cond_calls.get("SYN_FLAG", 0)) >= 3, "OnTick condition observed while B was selected (%d)" % int(binding.cond_calls.get("SYN_FLAG", 0)))
+	_ok(
+		int(binding.cond_calls.get("SYN_FLAG", 0)) >= 3,
+		"OnTick condition observed while B was selected (%d)" % int(binding.cond_calls.get("SYN_FLAG", 0)),
+	)
 	var entered: Array = _kinds(run["trace"], "enter", "state")
 	_ok(entered.has(3), "the OnTick transition entered C (got %s)" % str(entered))
-	_ok(int(interp.tree_status) == int(Interpreter.SUCCEEDED), "the Succeeded handle ended the tree (status=%d)" % int(interp.tree_status))
+	_ok(
+		int(interp.tree_status) == int(Interpreter.SUCCEEDED),
+		"the Succeeded handle ended the tree (status=%d)" % int(interp.tree_status),
+	)
 
 
 func _check_event() -> void:
 	var run: Dictionary = _run("SYN_EVENT", 6, 0.05, -1, 2)
 	var interp: RefCounted = run["interp"]
 	var entered_before: Array = _kinds(run["trace"], "enter", "state")
-	_ok(entered_before.has(2), "the OnEvent transition entered the event target (got %s)" % str(entered_before))
+	_ok(
+		entered_before.has(2),
+		"the OnEvent transition entered the event target (got %s)" % str(entered_before),
+	)
 	var fired: Array = interp.transitions_fired
-	_ok(fired.size() == 1 and str((fired[0] as Dictionary)["trigger"]) == "OnEvent", "the fired transition is OnEvent")
+	_ok(
+		fired.size() == 1 and str((fired[0] as Dictionary)["trigger"]) == "OnEvent",
+		"the fired transition is OnEvent",
+	)
 	# And the same tree without the event never leaves the first state.
 	var idle: Dictionary = _run("SYN_EVENT", 6)
 	_ok(int(idle["interp"].current_state()) == 1, "no event -> the state stays selected")
@@ -330,9 +286,18 @@ func _check_fallback() -> void:
 		"the fired transition carries the authored fallback")
 	var run2: Dictionary = _run("SYN_NOFALLBACK", 3)
 	var entered2: Array = _kinds(run2["trace"], "enter", "state")
-	_ok(not entered2.has(2) and not entered2.has(3), "without a fallback the candidate is skipped (got %s)" % str(entered2))
-	_ok(int((run2["interp"] as RefCounted).current_state()) == 1, "the state stays selected without a fallback")
-	_ok(int((run2["interp"] as RefCounted).stats["unknown_transition_votes"]) == 0, "no unknown votes on a plain false")
+	_ok(
+		not entered2.has(2) and not entered2.has(3),
+		"without a fallback the candidate is skipped (got %s)" % str(entered2),
+	)
+	_ok(
+		int((run2["interp"] as RefCounted).current_state()) == 1,
+		"the state stays selected without a fallback",
+	)
+	_ok(
+		int((run2["interp"] as RefCounted).stats["unknown_transition_votes"]) == 0,
+		"no unknown votes on a plain false",
+	)
 
 
 ## 71 authored transitions target an ancestor or their own state. The re-entry
@@ -345,9 +310,18 @@ func _check_ancestor_transition() -> void:
 	var states: Array = []
 	for frame: Dictionary in frames:
 		states.append(int(frame.get("state", -1)))
-	_ok(states == [0, 1, 2], "no duplicate frame after an ancestor transition (got %s)" % str(states))
-	_ok(int(interp.transitions_fired.size()) == 4, "the ancestor transition fired once per tick (got %d)" % interp.transitions_fired.size())
-	_ok(int(interp.stats["max_frames"]) == 3, "the stack never exceeded 3 frames (max %d)" % int(interp.stats["max_frames"]))
+	_ok(
+		states == [0, 1, 2],
+		"no duplicate frame after an ancestor transition (got %s)" % str(states),
+	)
+	_ok(
+		int(interp.transitions_fired.size()) == 4,
+		"the ancestor transition fired once per tick (got %d)" % interp.transitions_fired.size(),
+	)
+	_ok(
+		int(interp.stats["max_frames"]) == 3,
+		"the stack never exceeded 3 frames (max %d)" % int(interp.stats["max_frames"]),
+	)
 
 
 ## The flat per-tree `transitions[]` join: the real payload and its failure modes.
@@ -358,8 +332,14 @@ func _check_flat_join() -> void:
 	var by_index: Dictionary = {}
 	for tr: Dictionary in tree["transitions"]:
 		by_index[int(tr["index"])] = tr
-	_ok(str(by_index[3].get("fallback", "")) == "NextSelectableSibling", "ST_Patrol t3 joined the authored fallback")
-	_ok(is_equal_approx(float(by_index[3].get("delay_s", -1.0)), 0.0), "ST_Patrol t3 joined the authored delay")
+	_ok(
+		str(by_index[3].get("fallback", "")) == "NextSelectableSibling",
+		"ST_Patrol t3 joined the authored fallback",
+	)
+	_ok(
+		is_equal_approx(float(by_index[3].get("delay_s", -1.0)), 0.0),
+		"ST_Patrol t3 joined the authored delay",
+	)
 	var total: int = 0
 	var next_sibling: int = 0
 	var none: int = 0
@@ -371,31 +351,53 @@ func _check_flat_join() -> void:
 			elif str(tr.get("fallback", "")) == "None":
 				none += 1
 	_ok(total == 467 and next_sibling == 39 and none == 428,
-		"join reaches all 467 transitions (39 fallback / 428 none, got %d/%d/%d)" % [total, next_sibling, none])
+		"join reaches all 467 transitions (39 fallback / 428 none, got %d/%d/%d)" % [
+			total,
+			next_sibling,
+			none,
+		])
 	# Failure modes.
 	var payload: Dictionary = _base_payload()
 	((payload["trees"]["SYN_SELECTOR"] as Dictionary)["transitions"] as Array).pop_back()
-	_ok(not bool(TreeModel.parse_payload(payload, "<missing-flat>")["ok"]), "a missing flat record fails closed")
+	_ok(
+		not bool(TreeModel.parse_payload(payload, "<missing-flat>")["ok"]),
+		"a missing flat record fails closed",
+	)
 	payload = _base_payload()
 	(((payload["trees"]["SYN_SELECTOR"] as Dictionary)["transitions"] as Array)[0] as Dictionary)["from_state_index"] = 99
-	_ok(not bool(TreeModel.parse_payload(payload, "<foreign-from>")["ok"]), "a foreign from_state_index fails closed")
+	_ok(
+		not bool(TreeModel.parse_payload(payload, "<foreign-from>")["ok"]),
+		"a foreign from_state_index fails closed",
+	)
 	payload = _base_payload()
 	(((payload["trees"]["SYN_SELECTOR"] as Dictionary)["transitions"] as Array)[0] as Dictionary)["fallback"] = "Bogus"
-	_ok(not bool(TreeModel.parse_payload(payload, "<bad-fallback>")["ok"]), "an unknown fallback fails closed")
+	_ok(
+		not bool(TreeModel.parse_payload(payload, "<bad-fallback>")["ok"]),
+		"an unknown fallback fails closed",
+	)
 	payload = _base_payload()
 	var flats: Array = (payload["trees"]["SYN_SELECTOR"] as Dictionary)["transitions"]
 	flats.append((flats[0] as Dictionary).duplicate(true))
-	_ok(not bool(TreeModel.parse_payload(payload, "<dup-flat>")["ok"]), "a duplicate flat record fails closed")
+	_ok(
+		not bool(TreeModel.parse_payload(payload, "<dup-flat>")["ok"]),
+		"a duplicate flat record fails closed",
+	)
 	payload = _base_payload()
 	(((payload["trees"]["SYN_SELECTOR"] as Dictionary)["transitions"] as Array)[0] as Dictionary)["to_state_index"] = 3
-	_ok(not bool(TreeModel.parse_payload(payload, "<diverged>")["ok"]), "a flat/nested target divergence fails closed")
+	_ok(
+		not bool(TreeModel.parse_payload(payload, "<diverged>")["ok"]),
+		"a flat/nested target divergence fails closed",
+	)
 
 
 func _check_delay() -> void:
 	# 0.05 s ticks; a 0.20 s delay must not fire before tick 4.
 	var run: Dictionary = _run("SYN_DELAY", 3, 0.05)
 	var interp: RefCounted = run["interp"]
-	_ok(int(interp.current_state()) == 1, "delay transition not fired early (state=%d)" % interp.current_state())
+	_ok(
+		int(interp.current_state()) == 1,
+		"delay transition not fired early (state=%d)" % interp.current_state(),
+	)
 	_ok(int(interp.transitions_fired.size()) == 0, "no transition before the delay elapses")
 	run = _run("SYN_DELAY", 8, 0.05)
 	interp = run["interp"]
@@ -477,7 +479,8 @@ func _check_node_model() -> void:
 			for tr: Dictionary in state.get("transitions", []):
 				condition_nodes += (tr["condition_nodes"] as Array).size()
 				condition_names += (tr["conditions"] as Array).size()
-			if condition_nodes != (state["condition_nodes"] as Array).size() or condition_names != (state["condition_nodes"] as Array).size():
+			if (condition_nodes != (state["condition_nodes"] as Array).size()
+					or condition_names != (state["condition_nodes"] as Array).size()):
 				lockstep = false
 	_ok(total_nodes == 566, "566 node keys measured (got %d)" % total_nodes)
 	_ok(total_referenced == 559, "559 referenced nodes (got %d)" % total_referenced)
@@ -489,19 +492,40 @@ func _check_node_model() -> void:
 	_ok(inherited == 65, "65 inherited class-default templates (got %d)" % inherited)
 	_ok(bindings == 676, "676 bound bindings (got %d)" % bindings)
 	_ok(gated == 3, "3 required_event_to_enter states (got %d)" % gated)
-	_ok(consume_false_states == 2, "2 consume_event_on_select=false states (got %d)" % consume_false_states)
-	_ok(consume_false_transitions == 5, "5 consume_event_on_select=false transitions (got %d)" % consume_false_transitions)
+	_ok(
+		consume_false_states == 2,
+		"2 consume_event_on_select=false states (got %d)" % consume_false_states,
+	)
+	_ok(
+		consume_false_transitions == 5,
+		"5 consume_event_on_select=false transitions (got %d)" % consume_false_transitions,
+	)
 	_ok(lockstep, "node arrays and legacy name arrays are in lockstep")
 	_ok(sources_agree, "per-tree binding_sources match the payload stats")
 	# The modelled gate records carry the authored tag and payload struct.
 	var patrol: Dictionary = trees["ST_Patrol"]
 	var gate: Dictionary = TreeModel.state(patrol, 21).get("required_event_to_enter", {})
-	_ok(str(gate.get("tag", "")) == "StateTreeEvent.DistractionEvent", "ST_Patrol[21] requires DistractionEvent (got %s)" % str(gate.get("tag", "")))
-	_ok(str(gate.get("payload_struct", "")) == "TATAITargetingEvent_DistractionEvent", "ST_Patrol[21] payload struct")
-	_ok(not bool(TreeModel.state(patrol, 21).get("consume_event_on_select", true)), "ST_Patrol[21] does not consume on select")
+	_ok(
+		str(gate.get("tag", "")) == "StateTreeEvent.DistractionEvent",
+		"ST_Patrol[21] requires DistractionEvent (got %s)" % str(gate.get("tag", "")),
+	)
+	_ok(
+		str(gate.get("payload_struct", "")) == "TATAITargetingEvent_DistractionEvent",
+		"ST_Patrol[21] payload struct",
+	)
+	_ok(
+		not bool(TreeModel.state(patrol, 21).get("consume_event_on_select", true)),
+		"ST_Patrol[21] does not consume on select",
+	)
 	var into_distraction: Dictionary = TreeModel.state(patrol, 3).get("transitions", [])[1]
-	_ok(int(into_distraction.get("index", -1)) == 2 and str(into_distraction.get("trigger", "")) == "OnEvent", "ST_Patrol[3] transition 2 is the DistractionEvent OnEvent transition")
-	_ok(not bool(into_distraction.get("consume_event_on_select", true)), "ST_Patrol[3] t2 also keeps the event (authored false)")
+	_ok(
+		int(into_distraction.get("index", -1)) == 2 and str(into_distraction.get("trigger", "")) == "OnEvent",
+		"ST_Patrol[3] transition 2 is the DistractionEvent OnEvent transition",
+	)
+	_ok(
+		not bool(into_distraction.get("consume_event_on_select", true)),
+		"ST_Patrol[3] t2 also keeps the event (authored false)",
+	)
 	# Node identity is the class, not the display name.
 	var patrol_type_node: Dictionary = _enter_node(patrol, 11, "Patrol Point Is Of Type")
 	_ok(str(patrol_type_node.get("class", "")) == "STC_PatrolPathPointIsOfType_C",
@@ -510,7 +534,10 @@ func _check_node_model() -> void:
 		"ST_Patrol[11] authored PatrolPathType")
 	var inherited_node: Dictionary = _enter_node(patrol, 13, "Patrol Point Is Of Type")
 	_ok(bool(inherited_node.get("inherited", false)), "ST_Patrol[13] template is inherited")
-	_ok((inherited_node.get("parameters", {}) as Dictionary).is_empty(), "ST_Patrol[13] has no overrides")
+	_ok(
+		(inherited_node.get("parameters", {}) as Dictionary).is_empty(),
+		"ST_Patrol[13] has no overrides",
+	)
 	print("P4NODES nodes=%d referenced=%d unreferenced=%d keys=%d parameters=%d objects=%d inherited=%d bindings=%d gated=%d consume_false_states=%d consume_false_transitions=%d"
 		% [total_nodes, total_referenced, total_unreferenced, all_keys.size(), with_parameters,
 			object_templates, inherited, bindings, gated, consume_false_states, consume_false_transitions])
@@ -539,17 +566,36 @@ func _check_binding_precedence() -> void:
 	var lib: Dictionary = TreeModel.load_library()
 	var patrol: Dictionary = lib["trees"]["ST_Patrol"]
 	var base: RefCounted = BindingsBase.new()
-	var ctx: Dictionary = {"tree": "ST_Patrol", "state": 17, "transition": {}, "tick": 0, "time": 0.0, "frames": []}
+	var ctx: Dictionary = {
+		"tree": "ST_Patrol",
+		"state": 17,
+		"transition": {},
+		"tick": 0,
+		"time": 0.0,
+		"frames": [],
+	}
 	var delay: Dictionary = _task_node(patrol, 17, "Delay Task")
 	_ok(not delay.is_empty(), "ST_Patrol[17] Delay Task node exists")
 	var duration: Dictionary = base.resolve(delay, "Duration", ctx)
 	_ok(bool(duration["template_present"]), "Duration template is present")
 	_ok(duration["template"] is float and is_equal_approx(float(duration["template"]), 1.0),
 		"the template value is the 1.0 s default (got %s)" % str(duration["template"]))
-	_ok(str(duration["value"]) == BindingsBase.VALUE_UNKNOWN, "a bound Duration with no bag resolves UNKNOWN (got %s)" % str(duration["value"]))
-	_ok(str(duration["source"]) == BindingsBase.SOURCE_BOUND_UNKNOWN, "source is bound-unknown (got %s)" % str(duration["source"]))
-	_ok(str(duration["path"]) == str(["PatrolPointData", "WaitSeconds"]), "the bound path is PatrolPointData.WaitSeconds (got %s)" % str(duration["path"]))
-	_ok(BindingsBase.param_source(delay) == "bound-authored-record", "Delay Task param_source is the authored patrol record")
+	_ok(
+		str(duration["value"]) == BindingsBase.VALUE_UNKNOWN,
+		"a bound Duration with no bag resolves UNKNOWN (got %s)" % str(duration["value"]),
+	)
+	_ok(
+		str(duration["source"]) == BindingsBase.SOURCE_BOUND_UNKNOWN,
+		"source is bound-unknown (got %s)" % str(duration["source"]),
+	)
+	_ok(
+		str(duration["path"]) == str(["PatrolPointData", "WaitSeconds"]),
+		"the bound path is PatrolPointData.WaitSeconds (got %s)" % str(duration["path"]),
+	)
+	_ok(
+		BindingsBase.param_source(delay) == "bound-authored-record",
+		"Delay Task param_source is the authored patrol record",
+	)
 	# The case difference is real: `parameters.duration` vs `bound.Duration`.
 	_ok((delay["parameters"] as Dictionary).has("duration") and not (delay["parameters"] as Dictionary).has("Duration"),
 		"Delay Task template key is lowercase 'duration'")
@@ -560,48 +606,95 @@ func _check_binding_precedence() -> void:
 	var frames: Array = [{
 		"tree": "ST_Patrol", "state": 3,
 		"bags": {"StateParameterData": {"3": {"PatrolPointData": {
-			"WaitSeconds": {"value": 10.0, "source": BindingsBase.SOURCE_AUTHORED_RECORD},
+			"WaitSeconds": { "value": 10.0, "source": BindingsBase.SOURCE_AUTHORED_RECORD },
 		}}}},
 	}]
-	var ctx_bag: Dictionary = {"tree": "ST_Patrol", "state": 17, "transition": {}, "tick": 0, "time": 0.0, "frames": frames}
+	var ctx_bag: Dictionary = {
+		"tree": "ST_Patrol",
+		"state": 17,
+		"transition": {},
+		"tick": 0,
+		"time": 0.0,
+		"frames": frames,
+	}
 	var authored: Dictionary = base.resolve(delay, "Duration", ctx_bag)
-	_ok(is_equal_approx(float(authored["value"]), 10.0), "the bag's WaitSeconds wins (got %s)" % str(authored["value"]))
-	_ok(str(authored["source"]) == BindingsBase.SOURCE_AUTHORED_RECORD, "source is bound-authored-record (got %s)" % str(authored["source"]))
+	_ok(
+		is_equal_approx(float(authored["value"]), 10.0),
+		"the bag's WaitSeconds wins (got %s)" % str(authored["value"]),
+	)
+	_ok(
+		str(authored["source"]) == BindingsBase.SOURCE_AUTHORED_RECORD,
+		"source is bound-authored-record (got %s)" % str(authored["source"]),
+	)
 	# A bag that lacks WaitSeconds still must not fall back to 1.0.
-	var empty_frames: Array = [{"tree": "ST_Patrol", "state": 3, "bags": {"StateParameterData": {"3": {"PatrolPointData": {}}}}}]
-	var ctx_empty: Dictionary = {"tree": "ST_Patrol", "state": 17, "transition": {}, "tick": 0, "time": 0.0, "frames": empty_frames}
+	var empty_frames: Array = [{ "tree": "ST_Patrol", "state": 3, "bags": { "StateParameterData": { "3": { "PatrolPointData": {} } } } }]
+	var ctx_empty: Dictionary = {
+		"tree": "ST_Patrol",
+		"state": 17,
+		"transition": {},
+		"tick": 0,
+		"time": 0.0,
+		"frames": empty_frames,
+	}
 	var missing: Dictionary = base.resolve(delay, "Duration", ctx_empty)
 	_ok(str(missing["value"]) == BindingsBase.VALUE_UNKNOWN,
 		"a missing bag value stays UNKNOWN, never the 1.0 template (got %s)" % str(missing["value"]))
 	# The 100.0 literal.
 	var failed: Dictionary = _task_node(patrol, 19, "Delay Task")
 	var literal: Dictionary = base.resolve(failed, "Duration", ctx)
-	_ok(str(literal["source"]) == BindingsBase.SOURCE_LITERAL, "ST_Patrol[19] Duration is a literal (got %s)" % str(literal["source"]))
-	_ok(is_equal_approx(float(literal["value"]), 100.0), "ST_Patrol[19] Duration is 100.0 (got %s)" % str(literal["value"]))
+	_ok(
+		str(literal["source"]) == BindingsBase.SOURCE_LITERAL,
+		"ST_Patrol[19] Duration is a literal (got %s)" % str(literal["source"]),
+	)
+	_ok(
+		is_equal_approx(float(literal["value"]), 100.0),
+		"ST_Patrol[19] Duration is 100.0 (got %s)" % str(literal["value"]),
+	)
 	_ok((failed["bound"] as Dictionary).is_empty(), "ST_Patrol[19] has no bindings")
 	# Bool Compare.bLeft <- ResetAlertness is UNKNOWN; bRight is authored.
 	var compare: Dictionary = _enter_node(patrol, 1, "Bool Compare")
 	var left: Dictionary = base.resolve(compare, "bLeft", ctx)
 	var right: Dictionary = base.resolve(compare, "bRight", ctx)
-	_ok(str(left["value"]) == BindingsBase.VALUE_UNKNOWN, "Bool Compare.bLeft is UNKNOWN (got %s)" % str(left["value"]))
+	_ok(
+		str(left["value"]) == BindingsBase.VALUE_UNKNOWN,
+		"Bool Compare.bLeft is UNKNOWN (got %s)" % str(left["value"]),
+	)
 	_ok(str(left["source"]) == BindingsBase.SOURCE_BOUND_UNKNOWN, "bLeft source is bound-unknown")
-	_ok(str(left["path"]) == str(["ResetAlertness"]), "bLeft is GlobalParameterData.ResetAlertness (got %s)" % str(left["path"]))
-	_ok(left["template"] is bool and bool(left["template"]) == false, "bLeft has a false template that is NOT used")
+	_ok(
+		str(left["path"]) == str(["ResetAlertness"]),
+		"bLeft is GlobalParameterData.ResetAlertness (got %s)" % str(left["path"]),
+	)
+	_ok(
+		left["template"] is bool and bool(left["template"]) == false,
+		"bLeft has a false template that is NOT used",
+	)
 	_ok(right["value"] is bool and bool(right["value"]) == true, "bRight is the authored true")
 	# Move To.Destination is bound to CurrentPatrolWorldLocation.
 	var move: Dictionary = _task_node(patrol, 14, "Move To")
 	var destination: Dictionary = base.resolve(move, "Destination", ctx)
 	_ok(str(destination["source"]) == BindingsBase.SOURCE_BOUND_UNKNOWN or str(destination["source"]) == BindingsBase.SOURCE_AUTHORED_RECORD,
 		"Move To.Destination is bound (source %s)" % str(destination["source"]))
-	_ok(str(destination["path"]) == str(["CurrentPatrolWorldLocation"]), "Destination is CurrentPatrolWorldLocation (got %s)" % str(destination["path"]))
-	_ok(destination["template"] is Dictionary, "Destination has a zero-vector template that is NOT used")
+	_ok(
+		str(destination["path"]) == str(["CurrentPatrolWorldLocation"]),
+		"Destination is CurrentPatrolWorldLocation (got %s)" % str(destination["path"]),
+	)
+	_ok(
+		destination["template"] is Dictionary,
+		"Destination has a zero-vector template that is NOT used",
+	)
 	# Setup Patrol outputs are RefAccessIndex slots, not values.
 	var setup: Dictionary = _task_node(patrol, 4, "TATState Tree Task Setup Patrol")
 	_ok(setup["ref_access"] == ["PatrolBrokenLocation", "PatrolData", "PatrolWasInterrupted", "PatrolWorldLocation"],
 		"Setup Patrol exposes four RefAccessIndex outputs (got %s)" % str(setup["ref_access"]))
 	var patrol_data: Dictionary = base.resolve(setup, "PatrolData", ctx)
-	_ok(str(patrol_data["source"]) == BindingsBase.SOURCE_REF_ACCESS, "PatrolData is ref-access (got %s)" % str(patrol_data["source"]))
-	_ok(str(patrol_data["value"]) == BindingsBase.VALUE_UNKNOWN, "PatrolData is not a value (got %s)" % str(patrol_data["value"]))
+	_ok(
+		str(patrol_data["source"]) == BindingsBase.SOURCE_REF_ACCESS,
+		"PatrolData is ref-access (got %s)" % str(patrol_data["source"]),
+	)
+	_ok(
+		str(patrol_data["value"]) == BindingsBase.VALUE_UNKNOWN,
+		"PatrolData is not a value (got %s)" % str(patrol_data["value"]),
+	)
 	# The four worked-example values in one line for the report.
 	print("P4BIND delay_template=%s delay_bound=%s delay_bag=%s failed_literal=%s bLeft=%s bRight=%s destination=%s patrol_data=%s"
 		% [str(duration["template"]), str(duration["value"]), str(authored["value"]),
@@ -617,8 +710,14 @@ func _check_event_gates() -> void:
 	var blocked_interp: RefCounted = blocked["interp"]
 	var blocked_enters: Array = _kinds(blocked["trace"], "enter", "state")
 	_ok(bool(blocked["started"]), "a tree whose first child is gated still starts")
-	_ok(not blocked_enters.has(1), "the gated state is not entered without an event (got %s)" % str(blocked_enters))
-	_ok(blocked_enters.has(2), "selection falls through to the plain sibling (got %s)" % str(blocked_enters))
+	_ok(
+		not blocked_enters.has(1),
+		"the gated state is not entered without an event (got %s)" % str(blocked_enters),
+	)
+	_ok(
+		blocked_enters.has(2),
+		"selection falls through to the plain sibling (got %s)" % str(blocked_enters),
+	)
 	_ok(int(blocked_interp.stats["event_gate_blocked"]) >= 1, "the blocked gate is counted")
 	# b) A live event opens the gate; transition + state consume it once.
 	var opened: Dictionary = _run("SYN_GATE_EVENT", 1, 0.05, -1, 0, "StateTreeEvent.Gate")
@@ -626,58 +725,62 @@ func _check_event_gates() -> void:
 	_ok(int(opened_interp.current_state()) >= 0, "the gated tree starts")
 	var opened_enters: Array = _kinds(opened["trace"], "enter", "state")
 	_ok(opened_enters.has(2), "the event enters the gated state (got %s)" % str(opened_enters))
-	_ok(int(opened_interp.stats["event_gate_enters"]) == 1, "one gated enter (got %d)" % int(opened_interp.stats["event_gate_enters"]))
-	_ok(int(opened_interp.stats["events_consumed"]) == 1, "the event is consumed once (got %d)" % int(opened_interp.stats["events_consumed"]))
+	_ok(
+		int(opened_interp.stats["event_gate_enters"]) == 1,
+		"one gated enter (got %d)" % int(opened_interp.stats["event_gate_enters"]),
+	)
+	_ok(
+		int(opened_interp.stats["events_consumed"]) == 1,
+		"the event is consumed once (got %d)" % int(opened_interp.stats["events_consumed"]),
+	)
 	_ok((opened_interp.tick_events as Array).is_empty(), "the consumed event is gone")
 	# c) consume_event_on_select=false on both transition and state keeps it.
 	var kept: Dictionary = _run("SYN_GATE_KEEP", 1, 0.05, -1, 0, "StateTreeEvent.Gate")
 	var kept_interp: RefCounted = kept["interp"]
-	_ok(int(kept_interp.stats["events_consumed"]) == 0, "a kept event is not consumed (got %d)" % int(kept_interp.stats["events_consumed"]))
-	_ok(int(kept_interp.stats["events_kept"]) == 2, "the transition and the state each keep the event (got %d)" % int(kept_interp.stats["events_kept"]))
+	_ok(
+		int(kept_interp.stats["events_consumed"]) == 0,
+		"a kept event is not consumed (got %d)" % int(kept_interp.stats["events_consumed"]),
+	)
+	_ok(
+		int(kept_interp.stats["events_kept"]) == 2,
+		"the transition and the state each keep the event (got %d)" % int(kept_interp.stats["events_kept"]),
+	)
 	_ok((kept_interp.tick_events as Array).size() == 1, "the kept event is still live for the tick")
-	_ok((_kinds(kept["trace"], "enter", "state") as Array).has(2), "the kept event still entered the gated state")
+	_ok(
+		(_kinds(kept["trace"], "enter", "state") as Array).has(2),
+		"the kept event still entered the gated state",
+	)
 	# d) A gated parent with a gated child: the child selects before the parent
 	# consumes (port decision 3), so both enter and the event is consumed once.
 	var nested: Dictionary = _run("SYN_GATE_NESTED", 1, 0.05, -1, 0, "StateTreeEvent.Gate")
 	var nested_interp: RefCounted = nested["interp"]
 	var nested_enters: Array = _kinds(nested["trace"], "enter", "state")
-	_ok(nested_enters.has(2) and nested_enters.has(3), "both gated states enter (got %s)" % str(nested_enters))
-	_ok(int(nested_interp.stats["event_gate_enters"]) == 2, "two gated enters (got %d)" % int(nested_interp.stats["event_gate_enters"]))
-	_ok(int(nested_interp.stats["events_consumed"]) == 1, "the event is consumed once after the subtree (got %d)" % int(nested_interp.stats["events_consumed"]))
-	_ok((nested_interp.tick_events as Array).is_empty(), "the event is gone after the subtree selected")
+	_ok(
+		nested_enters.has(2) and nested_enters.has(3),
+		"both gated states enter (got %s)" % str(nested_enters),
+	)
+	_ok(
+		int(nested_interp.stats["event_gate_enters"]) == 2,
+		"two gated enters (got %d)" % int(nested_interp.stats["event_gate_enters"]),
+	)
+	_ok(
+		int(nested_interp.stats["events_consumed"]) == 1,
+		"the event is consumed once after the subtree (got %d)" % int(nested_interp.stats["events_consumed"]),
+	)
+	_ok(
+		(nested_interp.tick_events as Array).is_empty(),
+		"the event is gone after the subtree selected",
+	)
 	# e) A wrong tag never opens the gate.
 	var wrong: Dictionary = _run("SYN_GATE_EVENT", 2, 0.05, -1, 0, "StateTreeEvent.Other")
-	_ok(int((wrong["interp"] as RefCounted).current_state()) == 1, "a different event tag does not open the gate")
+	_ok(
+		int((wrong["interp"] as RefCounted).current_state()) == 1,
+		"a different event tag does not open the gate",
+	)
 	print("P4GATES blocked=%d gate_enters=%d consumed=%d kept=%d nested_enters=%d"
 		% [int(blocked_interp.stats["event_gate_blocked"]), int(opened_interp.stats["event_gate_enters"]),
 			int(opened_interp.stats["events_consumed"]), int(kept_interp.stats["events_kept"]),
 			int(nested_interp.stats["event_gate_enters"])])
-
-
-## The generic base `Delay Task` driver: an authored literal duration is fully
-## drivable with no game binding. This is what makes
-## ST_Subtree_IntruderNoLongerSuspicious structurally covered.
-class LiteralDelayBinding extends "res://src/ai/statetree/bindings.gd":
-	func condition_state(_node: Dictionary, _ctx: Dictionary) -> int:
-		return COND_TRUE
-
-
-## A minimal stand-in for `guard_ai.gd`: only the fields `GuardBindings.observe`
-## reads, so the bag test needs no world, no physics and no autoload.
-class FakeGuard extends Node3D:
-	var patrol_points: Array = []
-	var patrol_waits: Array = []
-	var patrol_yaws: Array = []
-	var patrol_facing: Array = []
-	var patrol_types: Array = []
-	var patrol_wait_deviations: Array = []
-	var wp_index: int = 0
-	var state: int = 0
-	var detection: float = 0.0
-	var health: float = 100.0
-
-	func patrol_wait_remaining() -> float:
-		return 0.0
 
 
 ## `PatrolPointData` comes from the AUTHORED patrol record: the real ST_Patrol[17]
@@ -693,7 +796,10 @@ func _check_guard_bag() -> void:
 	guard.set("patrol_waits", [0.0, 10.0])
 	guard.set("patrol_yaws", [0.0, 90.0])
 	guard.set("patrol_facing", [false, true])
-	guard.set("patrol_types", ["EPatrolPointType::PatrolToLocation", "EPatrolPointType::PatrolToLocation"])
+	guard.set(
+		"patrol_types",
+		["EPatrolPointType::PatrolToLocation", "EPatrolPointType::PatrolToLocation"],
+	)
 	guard.set("patrol_wait_deviations", [0.0, 2.0])
 	guard.set("wp_index", 1)
 	var bindings: RefCounted = GuardBindings.new()
@@ -708,7 +814,10 @@ func _check_guard_bag() -> void:
 		"WaitSeconds comes from the authored record (got %s)" % str((point.get("WaitSeconds", {}) as Dictionary).get("value")))
 	_ok(is_equal_approx(float((point.get("WaitDeviation", {}) as Dictionary).get("value", -1.0)), 2.0),
 		"WaitDeviation comes from the authored record (got %s)" % str((point.get("WaitDeviation", {}) as Dictionary).get("value")))
-	_ok(str((point.get("HasFacing", {}) as Dictionary).get("value", "")) == "true", "HasFacing is the authored true")
+	_ok(
+		str((point.get("HasFacing", {}) as Dictionary).get("value", "")) == "true",
+		"HasFacing is the authored true",
+	)
 	_ok(str((point.get("PatrolPointType", {}) as Dictionary).get("value", "")) == "EPatrolPointType::PatrolToLocation",
 		"PatrolPointType comes from the authored record")
 	_ok(str((point.get("SmartObjectComponent", {}) as Dictionary).get("source", "")) == BindingsBase.SOURCE_BOUND_UNKNOWN,
@@ -719,12 +828,28 @@ func _check_guard_bag() -> void:
 		"CurrentPatrolWorldLocation is the authored point")
 	# The real Delay Task resolves through that bag.
 	var delay: Dictionary = _task_node(patrol, 17, "Delay Task")
-	var frames: Array = [{"tree": "ST_Patrol", "state": 3, "bags": bags}]
-	var ctx: Dictionary = {"tree": "ST_Patrol", "state": 17, "transition": {}, "tick": 0, "time": 0.0, "frames": frames}
+	var frames: Array = [{ "tree": "ST_Patrol", "state": 3, "bags": bags }]
+	var ctx: Dictionary = {
+		"tree": "ST_Patrol",
+		"state": 17,
+		"transition": {},
+		"tick": 0,
+		"time": 0.0,
+		"frames": frames,
+	}
 	var duration: Dictionary = bindings.resolve(delay, "Duration", ctx)
-	_ok(is_equal_approx(float(duration["value"]), 10.0), "ST_Patrol[17] resolves WaitSeconds through the bag (got %s)" % str(duration["value"]))
-	_ok(str(duration["source"]) == BindingsBase.SOURCE_AUTHORED_RECORD, "the bag source is bound-authored-record")
-	_ok(bool(bindings.covers("task", "Delay Task", "ST_Patrol", 17, delay)), "the bound ST_Patrol Delay Task is covered")
+	_ok(
+		is_equal_approx(float(duration["value"]), 10.0),
+		"ST_Patrol[17] resolves WaitSeconds through the bag (got %s)" % str(duration["value"]),
+	)
+	_ok(
+		str(duration["source"]) == BindingsBase.SOURCE_AUTHORED_RECORD,
+		"the bag source is bound-authored-record",
+	)
+	_ok(
+		bool(bindings.covers("task", "Delay Task", "ST_Patrol", 17, delay)),
+		"the bound ST_Patrol Delay Task is covered",
+	)
 	_ok(not bool(bindings.covers("task", "Delay Task", "ST_Guard", 68, _task_node(trees["ST_Guard"], 68, "Delay Task"))),
 		"a Delay Task bound to a GlobalParameterData bag is not covered")
 	# A synthetic 6x6 m fallback has patrol_points but no waits: the record fields
@@ -761,7 +886,10 @@ func _check_literal_delay() -> void:
 	# 0.05 s ticks: 0.15 s < 0.20 s, so the task must still be RUNNING at tick 3.
 	for _i: int in range(3):
 		interp.tick(0.05)
-	_ok(int(interp.current_state()) == 1, "the 0.20 s literal delay has not completed at 0.15 s (state %d)" % int(interp.current_state()))
+	_ok(
+		int(interp.current_state()) == 1,
+		"the 0.20 s literal delay has not completed at 0.15 s (state %d)" % int(interp.current_state()),
+	)
 	for _i: int in range(3):
 		interp.tick(0.05)
 	var entered: Array = _kinds(trace, "enter", "state")
@@ -796,8 +924,14 @@ func _check_coverage() -> void:
 	_ok(int(totals["task_instances"]) == _sum_values(tasks), "coverage counts every task instance")
 	_ok(int(totals["condition_instances"]) == _sum_values(conds),
 		"coverage counts every condition instance (enter + transition)")
-	_ok(int(totals["task_covered"]) <= int(totals["task_instances"]), "covered <= instances (tasks)")
-	_ok(int(totals["condition_covered"]) <= int(totals["condition_instances"]), "covered <= instances (conditions)")
+	_ok(
+		int(totals["task_covered"]) <= int(totals["task_instances"]),
+		"covered <= instances (tasks)",
+	)
+	_ok(
+		int(totals["condition_covered"]) <= int(totals["condition_instances"]),
+		"covered <= instances (conditions)",
+	)
 	# W10-A: absolute ceilings for the numbers the wave reports. The relational
 	# assertions above prove the table is internally consistent; these pin the
 	# measured payload so a change that quietly moves one of the figures fails
@@ -843,7 +977,10 @@ func _check_coverage() -> void:
 				bad_status.append("%s=%s" % [str(name), status])
 			if str(row.get("note", "")).strip_edges() == "":
 				bad_status.append("%s has no note" % str(name))
-	_ok(bad_status.is_empty(), "every row has a valid status and a note (%s)" % str(bad_status.slice(0, 4)))
+	_ok(
+		bad_status.is_empty(),
+		"every row has a valid status and a note (%s)" % str(bad_status.slice(0, 4)),
+	)
 	# Structural coverage vs data parity are different numbers.
 	var fully: Array = []
 	var fully_parity: Array = []
@@ -882,7 +1019,8 @@ func _check_coverage() -> void:
 		"ST_Patrol[19] Delay Task parity (got %s)" % str(delay_19.get("parity", "")))
 	var intruder_delay: Dictionary = {}
 	for row: Dictionary in instances:
-		if str(row["tree"]) == "ST_Subtree_IntruderNoLongerSuspicious" and str(row["name"]) == "Delay Task":
+		if (str(row["tree"]) == "ST_Subtree_IntruderNoLongerSuspicious"
+				and str(row["name"]) == "Delay Task"):
 			intruder_delay = row
 	_ok(not intruder_delay.is_empty(), "the intruder tree's Delay Task has an instance row")
 	_ok(bool(intruder_delay.get("covered", false)) and intruder_delay.get("parity", "") == "authored",
@@ -897,7 +1035,10 @@ func _check_coverage() -> void:
 			bad_rows.append(str(row.get("key", "")))
 		if str(row.get("parity", "")) == "unknown":
 			unknown_rows += 1
-	_ok(bad_rows.is_empty(), "every instance has a valid param_source/parity (%s)" % str(bad_rows.slice(0, 4)))
+	_ok(
+		bad_rows.is_empty(),
+		"every instance has a valid param_source/parity (%s)" % str(bad_rows.slice(0, 4)),
+	)
 	_ok(unknown_rows == int(totals["task_parity_unknown"]) + int(totals["condition_parity_unknown"]),
 		"instance parity unknown rows == the class totals (%d)" % unknown_rows)
 	print(Coverage.summary_line(coverage))
@@ -930,7 +1071,10 @@ func _check_vacuous_and_events() -> void:
 		"the declared vacuous state count matches the payload (%s)" % str(totals["vacuous_state_mismatch"]))
 	# Pin the structural-vs-parity split the plan quotes: 1 structurally covered
 	# tree, 0 of 21 data-parity covered.
-	_ok(int(totals["trees_total"]) == 21, "the coverage table has 21 trees (got %d)" % int(totals["trees_total"]))
+	_ok(
+		int(totals["trees_total"]) == 21,
+		"the coverage table has 21 trees (got %d)" % int(totals["trees_total"]),
+	)
 	_ok((totals["fully_covered_trees"] as Array) == ["ST_Subtree_IntruderNoLongerSuspicious"],
 		"exactly one structurally covered tree (got %s)" % str(totals["fully_covered_trees"]))
 	_ok((totals["fully_parity_covered_trees"] as Array).is_empty(),
@@ -1072,7 +1216,10 @@ func _raw_payload_event_gates() -> Dictionary:
 func _check_all_tree_traces() -> void:
 	var result: Dictionary = ShadowRunner.trace_all_trees(4)
 	var traces: Dictionary = result["traces"]
-	_ok(traces.size() == 21, "structural harness produced a trace for all 21 trees (got %d)" % traces.size())
+	_ok(
+		traces.size() == 21,
+		"structural harness produced a trace for all 21 trees (got %d)" % traces.size(),
+	)
 	var empty: Array = []
 	for tree_name: Variant in traces.keys():
 		if (traces[tree_name] as Array).is_empty():
@@ -1111,7 +1258,18 @@ func _transition_condition_instances(trees: Dictionary) -> int:
 # ---------------------------------------------------------------------------
 
 
-func _state(index: int, name: String, parent: int, children: Array, tasks: Array = [], enter: Array = [], transitions: Array = [], selection: String = "TrySelectChildrenInOrder", required_event: Dictionary = {}, consume: bool = true) -> Dictionary:
+func _state(
+	index: int,
+	name: String,
+	parent: int,
+	children: Array,
+	tasks: Array = [],
+	enter: Array = [],
+	transitions: Array = [],
+	selection: String = "TrySelectChildrenInOrder",
+	required_event: Dictionary = {},
+	consume: bool = true,
+) -> Dictionary:
 	return {
 		"index": index,
 		"name": name,
@@ -1134,7 +1292,19 @@ func _state(index: int, name: String, parent: int, children: Array, tasks: Array
 	}
 
 
-func _tr(index: int, to_state: int, trigger: String, conditions: Array = [], priority: String = "None", event: String = "", to_kind: String = "state", to_index: int = -1, delay: float = 0.0, fallback: String = "None", consume: bool = true) -> Dictionary:
+func _tr(
+	index: int,
+	to_state: int,
+	trigger: String,
+	conditions: Array = [],
+	priority: String = "None",
+	event: String = "",
+	to_kind: String = "state",
+	to_index: int = -1,
+	delay: float = 0.0,
+	fallback: String = "None",
+	consume: bool = true,
+) -> Dictionary:
 	return {
 		"index": index,
 		"to_state": "state_%d" % to_state if to_kind == "state" else null,
@@ -1145,7 +1315,7 @@ func _tr(index: int, to_state: int, trigger: String, conditions: Array = [], pri
 		"required_event": event,
 		"consume_event_on_select": consume,
 		"conditions": conditions,
-		"delay": {"duration": delay, "RandomVariance": 0},
+		"delay": { "duration": delay, "RandomVariance": 0 },
 		"fallback": fallback,
 		"enabled": true,
 	}
@@ -1188,9 +1358,12 @@ func _base_payload() -> Dictionary:
 			_state(1, "A", 0, [], ["SYN_TICK2"], ["SYN_TRUE"],
 				[_tr(0, 2, "OnStateCompleted")]),
 			_state(2, "B", 0, [], ["SYN_NEVER"], ["SYN_TRUE"],
-				[_tr(1, 3, "OnTick", ["SYN_FLAG"]), _tr(2, 4, "OnEvent", [], "Normal", "StateTreeEvent.Test")]),
+				[
+					_tr(1, 3, "OnTick", ["SYN_FLAG"]),
+					_tr(2, 4, "OnEvent", [], "Normal", "StateTreeEvent.Test"),
+				]),
 			_state(3, "C", 0, [], ["SYN_DONE"], ["SYN_TRUE"],
-				[_tr(3, -1, "OnStateCompleted", [], "None", "", "Succeeded", 65534)]),
+				[_tr(3, -1, "OnStateCompleted", [], "None", "", "Succeeded", 65_534)]),
 			_state(4, "D", 0, [], ["SYN_DONE"], ["SYN_TRUE"],
 				[_tr(4, 0, "OnStateCompleted")]),
 		],
@@ -1203,7 +1376,10 @@ func _base_payload() -> Dictionary:
 		"states": [
 			_state(0, "Root", -1, [1], [], [], []),
 			_state(1, "P", 0, [], ["SYN_NEVER"], ["SYN_TRUE"],
-				[_tr(0, 2, "OnTick", ["SYN_TRUE"], "Normal"), _tr(1, 3, "OnTick", ["SYN_TRUE"], "Critical")]),
+				[
+					_tr(0, 2, "OnTick", ["SYN_TRUE"], "Normal"),
+					_tr(1, 3, "OnTick", ["SYN_TRUE"], "Critical"),
+				]),
 			_state(2, "Low", 0, [], ["SYN_DONE"], ["SYN_TRUE"], []),
 			_state(3, "High", 0, [], ["SYN_DONE"], ["SYN_TRUE"], []),
 		],
@@ -1216,7 +1392,10 @@ func _base_payload() -> Dictionary:
 		"states": [
 			_state(0, "Root", -1, [1], [], [], []),
 			_state(1, "P2", 0, [], ["SYN_NEVER"], ["SYN_TRUE"],
-				[_tr(0, 2, "OnTick", ["SYN_TRUE"], "Normal"), _tr(1, 3, "OnTick", ["SYN_TRUE"], "Medium")]),
+				[
+					_tr(0, 2, "OnTick", ["SYN_TRUE"], "Normal"),
+					_tr(1, 3, "OnTick", ["SYN_TRUE"], "Medium"),
+				]),
 			_state(2, "N", 0, [], ["SYN_DONE"], ["SYN_TRUE"], []),
 			_state(3, "M", 0, [], ["SYN_DONE"], ["SYN_TRUE"], []),
 		],
@@ -1292,20 +1471,33 @@ func _base_payload() -> Dictionary:
 			_state(0, "Root", -1, [1, 2], [], [], []),
 			_state(1, "X", 0, [], ["SYN_DONE"], ["SYN_UNKNOWN_COND"], []),
 			_state(2, "Y", 0, [], ["SYN_DONE"], ["SYN_TRUE"],
-				[_tr(0, -1, "OnStateCompleted", [], "None", "", "Succeeded", 65534)]),
+				[_tr(0, -1, "OnStateCompleted", [], "None", "", "Succeeded", 65_534)]),
 		],
 		"transitions": [], "tasks": [], "conditions": [], "subtree_links": [],
 		"stats": {},
 	}
 	# B2.1 event gates. `STATE_GATE` is the tag all of these use; the real
 	# payload's three gated states carry the same shape.
-	var gate_event: Dictionary = {"tag": "StateTreeEvent.Gate", "payload_struct": "SynthGatePayload"}
+	var gate_event: Dictionary = {
+		"tag": "StateTreeEvent.Gate",
+		"payload_struct": "SynthGatePayload",
+	}
 	trees["SYN_GATE_BLOCK"] = {
 		"name": "SYN_GATE_BLOCK", "package": "<synthetic>", "asset": "/Synth/GATE_BLOCK",
 		"roots": ["Root"],
 		"states": [
 			_state(0, "Root", -1, [1, 2], [], [], []),
-			_state(1, "Gated", 0, [], ["SYN_NEVER"], [], [], "TrySelectChildrenInOrder", gate_event),
+			_state(
+				1,
+				"Gated",
+				0,
+				[],
+				["SYN_NEVER"],
+				[],
+				[],
+				"TrySelectChildrenInOrder",
+				gate_event,
+			),
 			_state(2, "Plain", 0, [], ["SYN_NEVER"], [], []),
 		],
 		"transitions": [], "tasks": [], "conditions": [], "subtree_links": [],
@@ -1319,7 +1511,17 @@ func _base_payload() -> Dictionary:
 			_state(0, "Root", -1, [1], [], [], []),
 			_state(1, "Idle", 0, [], ["SYN_NEVER"], ["SYN_TRUE"],
 				[_tr(0, 2, "OnEvent", [], "Normal", "StateTreeEvent.Gate")]),
-			_state(2, "Gated", 0, [], ["SYN_NEVER"], [], [], "TrySelectChildrenInOrder", gate_event),
+			_state(
+				2,
+				"Gated",
+				0,
+				[],
+				["SYN_NEVER"],
+				[],
+				[],
+				"TrySelectChildrenInOrder",
+				gate_event,
+			),
 		],
 		"transitions": [], "tasks": [], "conditions": [], "subtree_links": [],
 		"stats": {},
@@ -1332,7 +1534,18 @@ func _base_payload() -> Dictionary:
 			_state(0, "Root", -1, [1], [], [], []),
 			_state(1, "Idle", 0, [], ["SYN_NEVER"], ["SYN_TRUE"],
 				[_tr(0, 2, "OnEvent", [], "Normal", "StateTreeEvent.Gate", "state", -1, 0.0, "None", false)]),
-			_state(2, "Gated", 0, [], ["SYN_NEVER"], [], [], "TrySelectChildrenInOrder", gate_event, false),
+			_state(
+				2,
+				"Gated",
+				0,
+				[],
+				["SYN_NEVER"],
+				[],
+				[],
+				"TrySelectChildrenInOrder",
+				gate_event,
+				false,
+			),
 		],
 		"transitions": [], "tasks": [], "conditions": [], "subtree_links": [],
 		"stats": {},
@@ -1347,7 +1560,17 @@ func _base_payload() -> Dictionary:
 			_state(1, "Idle", 0, [], ["SYN_NEVER"], ["SYN_TRUE"],
 				[_tr(0, 2, "OnEvent", [], "Normal", "StateTreeEvent.Gate", "state", -1, 0.0, "None", false)]),
 			_state(2, "GatedParent", 0, [3], [], [], [], "TrySelectChildrenInOrder", gate_event),
-			_state(3, "GatedChild", 2, [], ["SYN_NEVER"], [], [], "TrySelectChildrenInOrder", gate_event),
+			_state(
+				3,
+				"GatedChild",
+				2,
+				[],
+				["SYN_NEVER"],
+				[],
+				[],
+				"TrySelectChildrenInOrder",
+				gate_event,
+			),
 		],
 		"transitions": [], "tasks": [], "conditions": [], "subtree_links": [],
 		"stats": {},
@@ -1361,11 +1584,15 @@ func _base_payload() -> Dictionary:
 			_state(1, "Wait", 0, [], [
 				{"name": "Delay Task", "node_index": 0, "template_index": 0,
 					"data_source": "ActiveInstanceData", "inherited": false,
-					"parameters": {"duration": 0.20, "RandomDeviation": 0.0, "bRunForever": false},
+					"parameters": {
+						"duration": 0.20,
+						"RandomDeviation": 0.0,
+						"bRunForever": false,
+					},
 					"bound": {}},
 			], ["SYN_TRUE"], [_tr(0, 2, "OnStateCompleted")]),
 			_state(2, "Done", 0, [], ["SYN_DONE"], ["SYN_TRUE"],
-				[_tr(1, -1, "OnStateCompleted", [], "None", "", "Succeeded", 65534)]),
+				[_tr(1, -1, "OnStateCompleted", [], "None", "", "Succeeded", 65_534)]),
 		],
 		"transitions": [], "tasks": [], "conditions": [], "subtree_links": [],
 		"stats": {},
@@ -1375,7 +1602,7 @@ func _base_payload() -> Dictionary:
 	return {
 		"schema": TreeModel.SCHEMA,
 		"game_version": "synthetic",
-		"source": {"state_trees": "<synthetic>"},
+		"source": { "state_trees": "<synthetic>" },
 		"units": {},
 		"roots": ["SYN_SELECTOR"],
 		"stats": {},
@@ -1385,3 +1612,113 @@ func _base_payload() -> Dictionary:
 		"targeting_considerations": [],
 		"other_blueprints": [],
 	}
+
+
+## A recording binding: counts condition/task calls and lets the test drive the
+## flags. Not a game binding -- it proves the interpreter's own semantics.
+## B2.1 signature: conditions/tasks receive the NODE and a ctx dictionary.
+class SynthBinding extends RefCounted:
+	const COND_TRUE: int = 1
+	const COND_FALSE: int = 0
+	const COND_UNKNOWN: int = -1
+	const RUNNING: int = 0
+	const SUCCEEDED: int = 2
+	const FAILED: int = 3
+
+	var flags: Dictionary = {}
+	var own_tick: int = 0
+	var cond_calls: Dictionary = {}
+	var cond_keys: Array = []
+	var task_ticks: Dictionary = {}
+	var task_enters: Dictionary = {}
+	var task_nodes: Array = []
+
+	func mutates() -> bool:
+		return false
+
+	func declaration(kind: String, name: String) -> Dictionary:
+		return {
+			"status": "implemented",
+			"parameter_blind": false,
+			"note": "synthetic",
+			"kind": kind,
+			"name": name,
+		}
+
+	func covers(
+		_kind: String,
+		_name: String,
+		_tree_name: String,
+		_state_index: int,
+		_node: Dictionary = {},
+	) -> bool:
+		return true
+
+	func state_bags(_tree_name: String, _state_index: int) -> Dictionary:
+		return {}
+
+	func condition_state(node: Dictionary, ctx: Dictionary) -> int:
+		var name: String = str(node.get("name", ""))
+		cond_calls[name] = int(cond_calls.get(name, 0)) + 1
+		cond_keys.append(str(node.get("key", "")))
+		# Prove the interpreter passes node identity + ctx, not just a name.
+		if not ctx.has("frames") or str(ctx.get("tree", "")) == "":
+			return COND_UNKNOWN
+		if name == "SYN_TRUE":
+			return COND_TRUE
+		if name == "SYN_FALSE":
+			return COND_FALSE
+		if name == "SYN_FLAG":
+			return COND_TRUE if int(flags.get("flag", 0)) == 1 else COND_FALSE
+		return COND_UNKNOWN
+
+	func task_enter(node: Dictionary, ctx: Dictionary) -> Dictionary:
+		var name: String = str(node.get("name", ""))
+		task_enters[name] = int(task_enters.get(name, 0)) + 1
+		task_ticks[name] = 0
+		task_nodes.append(node)
+		return { "task": name, "node": node, "tree": str(ctx.get("tree", "")), "status": RUNNING }
+
+	func task_exit(_instance: Dictionary) -> void:
+		pass
+
+	func task_tick(instance: Dictionary, _delta: float) -> int:
+		var name: String = str(instance.get("task", ""))
+		task_ticks[name] = int(task_ticks.get(name, 0)) + 1
+		if name == "SYN_TICK2":
+			return SUCCEEDED if int(task_ticks[name]) >= 2 else RUNNING
+		if name == "SYN_NEVER":
+			return RUNNING
+		return SUCCEEDED
+
+	func event_matches(transition: Dictionary, event: Dictionary) -> int:
+		return COND_TRUE if str(transition.get("required_event", "")) == str(event.get("tag", "")) else COND_FALSE
+
+	func after_tick(_interpreter: RefCounted) -> void:
+		own_tick += 1
+
+
+## The generic base `Delay Task` driver: an authored literal duration is fully
+## drivable with no game binding. This is what makes
+## ST_Subtree_IntruderNoLongerSuspicious structurally covered.
+class LiteralDelayBinding extends "res://src/ai/statetree/bindings.gd":
+	func condition_state(_node: Dictionary, _ctx: Dictionary) -> int:
+		return COND_TRUE
+
+
+## A minimal stand-in for `guard_ai.gd`: only the fields `GuardBindings.observe`
+## reads, so the bag test needs no world, no physics and no autoload.
+class FakeGuard extends Node3D:
+	var patrol_points: Array = []
+	var patrol_waits: Array = []
+	var patrol_yaws: Array = []
+	var patrol_facing: Array = []
+	var patrol_types: Array = []
+	var patrol_wait_deviations: Array = []
+	var wp_index: int = 0
+	var state: int = 0
+	var detection: float = 0.0
+	var health: float = 100.0
+
+	func patrol_wait_remaining() -> float:
+		return 0.0

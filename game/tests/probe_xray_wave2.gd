@@ -109,7 +109,10 @@ func _test_belt_key_icon() -> void:
 	root.add_child(guard)
 	XrayOverlay.set_belt_key_icon(guard, true)
 	var icon: MeshInstance3D = guard.get_node_or_null("BeltKeyIcon") as MeshInstance3D
-	if not _check(icon != null and icon.visible, "Vistara belt-key billboard shows on a key carrier"):
+	if not _check(
+		icon != null and icon.visible,
+		"Vistara belt-key billboard shows on a key carrier",
+	):
 		guard.queue_free()
 		return
 	var quad: QuadMesh = icon.mesh as QuadMesh

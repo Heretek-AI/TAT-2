@@ -21,27 +21,25 @@ extends Node
 const LOCALE_DIR: String = "res://data/generated/localization"
 const EN_CSV_PATH: String = LOCALE_DIR + "/en.csv"
 const FALLBACK_LOCALE: String = "en"
-
 ## The 8 locales shipped in game/data/generated/localization. `code` is the
 ## stable save/settings value; `locale` is the exact Translation resource
 ## locale; `label` is the language selector text (a language's own name, not
 ## game copy).
 const LANGUAGES: Array[Dictionary] = [
-	{"code": "en", "locale": "en", "label": "English"},
-	{"code": "de_DE", "locale": "de_DE", "label": "Deutsch"},
-	{"code": "es_ES", "locale": "es_ES", "label": "Español"},
-	{"code": "fr_FR", "locale": "fr_FR", "label": "Français"},
-	{"code": "ja_JP", "locale": "ja_JP", "label": "日本語"},
-	{"code": "pt_BR", "locale": "pt_BR", "label": "Português (BR)"},
-	{"code": "zh_Hans", "locale": "zh_Hans", "label": "简体中文"},
-	{"code": "zh_Hant", "locale": "zh_Hant", "label": "繁體中文"},
+	{ "code": "en", "locale": "en", "label": "English" },
+	{ "code": "de_DE", "locale": "de_DE", "label": "Deutsch" },
+	{ "code": "es_ES", "locale": "es_ES", "label": "Español" },
+	{ "code": "fr_FR", "locale": "fr_FR", "label": "Français" },
+	{ "code": "ja_JP", "locale": "ja_JP", "label": "日本語" },
+	{ "code": "pt_BR", "locale": "pt_BR", "label": "Português (BR)" },
+	{ "code": "zh_Hans", "locale": "zh_Hans", "label": "简体中文" },
+	{ "code": "zh_Hant", "locale": "zh_Hant", "label": "繁體中文" },
 ]
 
 var _source_to_key: Dictionary = {}
 var _en_key_count: int = 0
 var _translation_count: int = 0
 var _current_code: String = "en"
-
 ## W9-P3 coverage instrumentation. Every `t()` call records whether the source
 ## resolved through the authored reverse map; `t_stats()` is what the string
 ## audit and `tests/test_w9p3_localization.gd` report. Counters only — no
@@ -51,6 +49,7 @@ var _t_calls: int = 0
 var _t_resolved: int = 0
 var _t_passthrough: int = 0
 var _t_missing: Dictionary = {}
+
 const MAX_MISSING_DIAGNOSTICS: int = 256
 
 
@@ -67,7 +66,16 @@ func _ready() -> void:
 		var settings: Dictionary = ss.call("get_settings") as Dictionary
 		saved_code = str(settings.get("locale", FALLBACK_LOCALE))
 	set_locale(saved_code)
-	print("TAT-2 Loc: ", _translation_count, " translations, reverse map ", _source_to_key.size(), "/", _en_key_count, " en.csv keys, locale=", _current_code)
+	print(
+		"TAT-2 Loc: ",
+		_translation_count,
+		" translations, reverse map ",
+		_source_to_key.size(),
+		"/",
+		_en_key_count,
+		" en.csv keys, locale=",
+		_current_code,
+	)
 
 
 func languages() -> Array[Dictionary]:
@@ -191,7 +199,11 @@ func _load_reverse_map() -> void:
 		# FileAccess path. Build the same reverse map from the English resource.
 		if _load_reverse_map_from_translation():
 			return
-		push_warning("[loc] missing English source table: ", EN_CSV_PATH, " and no en.en.translation fallback (all strings pass through)")
+		push_warning(
+			"[loc] missing English source table: ",
+			EN_CSV_PATH,
+			" and no en.en.translation fallback (all strings pass through)",
+		)
 		return
 	var f: FileAccess = FileAccess.open(EN_CSV_PATH, FileAccess.READ)
 	if f == null:

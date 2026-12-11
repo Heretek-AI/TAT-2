@@ -22,6 +22,7 @@ const THIEF_SCRIPT := "res://src/player/thief_character.gd"
 const HOLD_SEC: float = 0.45
 const REACH_M: float = 2.2
 const OLD_BYPASS_M: float = 3.5
+
 ## F-ALPHA-04 reach contract (Phase C pins it): the shared 1.75 m
 ## capsule-centre interact predicate (INTERACT_RANGE) vs the intentional 2.4 m
 ## takedown combat exception (BLACKJACK_REACH_M: a melee swing reaches past the
@@ -113,7 +114,17 @@ func _phase_a_geometry(root: Node) -> void:
 	var ramp_rate: float = 100.0 / (0.4 * dist)
 	var seconds_to_alerted: float = 45.0 / ramp_rate
 	print("[phase A] pose: dist=%.2f m angle=%.1f deg fov=%.1f" % [dist, angle, fov])
-	print("[phase A] inhabited 3.5 m bypass -> seen=", old_seen, " (ramp ", snappedf(ramp_rate, 0.1), " pts/s, ALERTED at ", snappedf(seconds_to_alerted, 0.001), " s vs hold ", HOLD_SEC, " s)")
+	print(
+		"[phase A] inhabited 3.5 m bypass -> seen=",
+		old_seen,
+		" (ramp ",
+		snappedf(ramp_rate, 0.1),
+		" pts/s, ALERTED at ",
+		snappedf(seconds_to_alerted, 0.001),
+		" s vs hold ",
+		HOLD_SEC,
+		" s)",
+	)
 	print("[phase A] authored frustum    -> seen=", sees_now)
 	if old_seen and seconds_to_alerted < HOLD_SEC:
 		print("[phase A] reproduced: the invented gate sees the rear approach and the ramp wins the race")
@@ -252,7 +263,7 @@ func _check_boundary_point(root: Node, at: Vector3, d: float,
 	var h: float = origin.y - player.position.y
 	var horiz: float = sqrt(maxf(d * d - h * h, 0.01))
 	player.position = at + Vector3(0, 0, horiz)
-	guard.call("set_carried_item", {"name": "C Key", "kind": "key", "id": "c_key", "value": 5})
+	guard.call("set_carried_item", { "name": "C Key", "kind": "key", "id": "c_key", "value": 5 })
 	guard.set("state", 0)
 	guard.set("detection", 0.0)
 	await physics_frame
@@ -303,6 +314,8 @@ func _check_boundary_point(root: Node, at: Vector3, d: float,
 	player.queue_free()
 	guard.queue_free()
 	await process_frame
+
+
 ## Phase D: wind-up race for the contact gate (F-ALPHA-04 complement). Queue a
 ## swing with the guard at 2.39 m (inside: prompt selects, strike queues), move
 ## the guard out to ~2.42 m before the contact tick, and verify NO KO — the
@@ -336,7 +349,7 @@ func _windup_case(root: Node, at: Vector3, move_out: bool) -> bool:
 	var h: float = origin.y - player.position.y
 	var horiz: float = sqrt(maxf(2.39 * 2.39 - h * h, 0.01))
 	player.position = at + Vector3(0, 0, horiz)
-	guard.call("set_carried_item", {"name": "C Key", "kind": "key", "id": "c_key", "value": 5})
+	guard.call("set_carried_item", { "name": "C Key", "kind": "key", "id": "c_key", "value": 5 })
 	guard.set("state", 0)
 	guard.set("detection", 0.0)
 	await physics_frame

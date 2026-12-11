@@ -20,7 +20,6 @@ extends Node
 
 const AutoExposure := preload("res://src/core/auto_exposure.gd")
 const AutoExposureMeter := preload("res://src/core/auto_exposure_meter.gd")
-
 ## Scene EV100 the model starts from (the documented shipped-night anchor; the
 ## authored V3 curve then resolves the -7 EV100 / 1.15 exposure baseline).
 const ATTACH_SCENE_EV100 := -3.0
@@ -35,7 +34,6 @@ var model = null
 var meter = null
 var camera: Camera3D = null
 var attached: bool = false
-
 var _compositor: Compositor = null
 var _owns_compositor: bool = false
 var _log_accum: float = 0.0

@@ -8,7 +8,6 @@ extends RigidBody3D
 ##   BP_SmokeBomb_WorldActor.InitialLifeSpan = 25.0 s
 
 const VfxManager = preload("res://src/core/vfx_manager.gd")
-
 const INITIAL_SPEED_M_S: float = 30.0
 const BOUNCINESS: float = 0.064
 const FRICTION: float = 1.0
@@ -27,35 +26,6 @@ var thrower: Node = null
 var level_ctrl: Node = null
 var _impact_started: bool = false
 var _detonated: bool = false
-
-
-static func throw_from(
-	parent: Node,
-	origin: Vector3,
-	direction: Vector3,
-	p_thrower: Node,
-	p_level_ctrl: Node = null
-) -> RigidBody3D:
-	var ScriptRes := load("res://src/player/smoke_projectile.gd") as GDScript
-	var proj := ScriptRes.new() as RigidBody3D
-	proj.thrower = p_thrower
-	proj.level_ctrl = p_level_ctrl
-	if parent != null:
-		parent.add_child(proj)
-	if proj.is_inside_tree():
-		proj.global_position = origin
-	else:
-		proj.position = origin
-	var dir: Vector3 = direction.normalized() if direction.length() > 0.01 else Vector3.FORWARD
-	proj.linear_velocity = dir * INITIAL_SPEED_M_S
-	proj.angular_velocity = Vector3(6.0, 2.0, 4.0)
-	# S18: smoke-bomb equip/throw foley (real Wwise Eqp_SmokeBomb_Cast).
-	var loop: MainLoop = Engine.get_main_loop()
-	if loop is SceneTree:
-		var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
-		if am != null and am.has_method("play_cue"):
-			am.call("play_cue", "smoke_cast", origin)
-	return proj
 
 
 func _ready() -> void:
@@ -102,6 +72,35 @@ func _ready() -> void:
 	var tree := get_tree()
 	if tree != null:
 		tree.create_timer(FAILSAFE_LIFETIME_S).timeout.connect(_on_failsafe_timeout)
+
+
+static func throw_from(
+	parent: Node,
+	origin: Vector3,
+	direction: Vector3,
+	p_thrower: Node,
+	p_level_ctrl: Node = null
+) -> RigidBody3D:
+	var ScriptRes := load("res://src/player/smoke_projectile.gd") as GDScript
+	var proj := ScriptRes.new() as RigidBody3D
+	proj.thrower = p_thrower
+	proj.level_ctrl = p_level_ctrl
+	if parent != null:
+		parent.add_child(proj)
+	if proj.is_inside_tree():
+		proj.global_position = origin
+	else:
+		proj.position = origin
+	var dir: Vector3 = direction.normalized() if direction.length() > 0.01 else Vector3.FORWARD
+	proj.linear_velocity = dir * INITIAL_SPEED_M_S
+	proj.angular_velocity = Vector3(6.0, 2.0, 4.0)
+	# S18: smoke-bomb equip/throw foley (real Wwise Eqp_SmokeBomb_Cast).
+	var loop: MainLoop = Engine.get_main_loop()
+	if loop is SceneTree:
+		var am: Node = (loop as SceneTree).root.get_node_or_null("AudioManager")
+		if am != null and am.has_method("play_cue"):
+			am.call("play_cue", "smoke_cast", origin)
+	return proj
 
 
 func _apply_smoke_mat(root_node: Node) -> void:
@@ -156,12 +155,23 @@ func _detonate() -> void:
 		return
 	_detonated = true
 	var parent_node: Node = get_parent()
-	if level_ctrl != null and is_instance_valid(level_ctrl) and level_ctrl.has_method("spawn_smoke"):
+	if (level_ctrl != null
+			and is_instance_valid(level_ctrl)
+			and level_ctrl.has_method("spawn_smoke")):
 		level_ctrl.call("spawn_smoke", global_position, SMOKE_TTL_S)
 	elif parent_node != null and parent_node.is_inside_tree():
 		# CR457 #31: authored UE BoxExtent (250,250,200) cm -> Godot (X,Z,Y)
 		# half (2.5, 2.0, 2.5) m (parse_tables._uu_vec_to_godot_m swap).
-		VfxManager.spawn_smoke_cloud(parent_node, global_position, Vector3(2.5, 2.0, 2.5), SMOKE_TTL_S)
+		VfxManager.spawn_smoke_cloud(
+			parent_node,
+			global_position,
+			Vector3(2.5, 2.0, 2.5),
+			SMOKE_TTL_S,
+		)
+	# A5-10: authored dynamic leg — the smoke cloud requests NS_KnockoutGas
+	# (systems.json 23/23 emitters) through the facade; the procedural cloud
+	# above stays the visible stand-in until per-instance Niagara spawning.
+	VfxManager.request_niagara_system("NS_KnockoutGas", parent_node, global_position)
 	# Sprint Wave-3 W2 (audit 06/appendix 6b): authored smoke is SILENT --
 	# the invented 7 m detonation noise is deleted. Perception effect is
 	# the vision-blocking cloud + Status.InSmoke, not an acoustic stimulus.

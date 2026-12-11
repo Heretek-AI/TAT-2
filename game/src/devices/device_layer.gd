@@ -14,6 +14,10 @@ extends Node3D
 ## supplies, wards and data-only markers stay resident but do no per-frame work.
 
 signal layer_spawned(map_id: String, count: int)
+## C8: noise_alarm.alarm_fired counted-drop deliveries (diagnostic-only
+## signal; the NoiseBus reaction leg needs no listener -- see
+## noise_alarm.gd header). Incremented once per fired alarm.
+var alarm_fired_drops: int = 0
 
 const RUNTIME_PATH := "res://data/generated/gameplay/devices_runtime.json"
 const Geometry := preload("res://src/devices/device_geometry.gd")
@@ -168,6 +172,13 @@ func spawn_for_map(
 		node.set_meta("device_family", str(rec.get("family", "")))
 		node.transform = Geometry.transform_from_record(rec)
 		add_child(node)
+		# C8 counted-drop: noise_alarm.alarm_fired is diagnostic-only (the
+		# NoiseBus reaction leg needs no listener); count every delivery
+		# instead of inventing a lockdown consumer (audit3_devices.md §9).
+		if str(rec.get("family", "")) == "noise_alarm" and node.has_signal("alarm_fired"):
+			var on_alarm: Callable = Callable(self, "_on_noise_alarm_fired")
+			if not node.is_connected("alarm_fired", on_alarm):
+				node.connect("alarm_fired", on_alarm)
 		devices[id] = node
 		device_order.append(id)
 		_record_by_id[id] = rec
@@ -435,6 +446,12 @@ func _make_device(rec: Dictionary, family_defaults: Dictionary) -> Node3D:
 		if ACTION_FAMILIES.has(family) and not node.is_in_group("device_action"):
 			node.add_to_group("device_action")
 	return node
+
+
+func _on_noise_alarm_fired(_source: Node) -> void:
+	# Counted drop: the authored reaction leg already consumed the NoiseBus
+	# emission in this same tick (guard_ai._hear); nothing else is wired.
+	alarm_fired_drops += 1
 
 
 func _resolve_graph() -> void:

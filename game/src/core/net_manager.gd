@@ -19,6 +19,11 @@ extends Node
 signal peer_connected(id: int)
 signal peer_disconnected(id: int)
 signal connection_failed()
+## C3-02: the server went away under a client (MultiplayerAPI
+## server_disconnected). Gameplay listeners settle the live run once as a
+## capture (PORT_DECISION); the host's own peer_disconnected stays
+## despawn-only and never emits this.
+signal server_disconnected()
 signal remote_state_updated(peer_id: int)
 ## Legacy raw notification, emitted only after host validation (or after the
 ## authoritative broadcast reaches a client). Local listeners that need the
@@ -103,6 +108,7 @@ func _ready() -> void:
 	# N1: a failed join must never leave is_coop true (broadcasts would RPC
 	# into the void). The local reset runs alongside the public signal.
 	multiplayer.connection_failed.connect(_on_connection_failed_reset)
+	multiplayer.server_disconnected.connect(_on_server_disconnected_reset)
 	multiplayer.peer_connected.connect(_on_peer_connected_spawn)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected_despawn)
 
@@ -144,6 +150,16 @@ func _on_connection_failed_reset() -> void:
 	if is_coop:
 		push_warning("[net_manager] connection_failed; is_coop reset to false (N1: no optimistic coop)")
 	is_coop = false
+
+
+## C3-02: server_disconnected (client-side host loss) resets the flag like
+## connection_failed, then notifies gameplay so a live client run settles
+## once as a capture instead of stranding in "playing" behind a dead peer.
+func _on_server_disconnected_reset() -> void:
+	if is_coop:
+		push_warning("[net_manager] server_disconnected; is_coop reset to false (C3-02 client host loss)")
+	is_coop = false
+	server_disconnected.emit()
 
 
 func disconnect_net() -> void:
@@ -319,11 +335,14 @@ func _host_accept_run_request(outcome: String, sender: int) -> bool:
 ## run_resolved. A client caller gets false (the host is the only authority).
 func broadcast_run_resolved(outcome: String, payout: Dictionary) -> bool:
 	if not is_host():
+		run_resolved_reject_count += 1
 		return false
 	if not RUN_OUTCOMES.has(outcome):
+		run_resolved_reject_count += 1
 		return false
 	var payout_json: String = JSON.stringify(payout)
 	if payout_json.length() > MAX_PAYOUT_JSON_LEN:
+		run_resolved_reject_count += 1
 		return false
 	run_resolved_send_count += 1
 	if multiplayer.multiplayer_peer != null:

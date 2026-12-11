@@ -20,7 +20,6 @@ extends "res://src/ai/civilian_npc.gd"
 const PersonalQuestScript := preload("res://src/quests/personal_quest.gd")
 const NpcClueDialogueScript := preload("res://src/quests/npc_clue_dialogue.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-
 ## Torso/chest target: the civilian origin is the floor and the body is about
 ## 1.7 m tall, so +1.2 m sits inside the chest for the interaction LOS ray.
 const INTERACT_HEIGHT_M: float = 1.2
@@ -32,14 +31,6 @@ var _dialogue: Node = null
 ## Frame of the last talk; the press that opens the panel must not immediately
 ## re-enter this actor after the panel closes in the same event dispatch.
 var _last_talk_frame: int = -1
-
-
-## Must be called before add_child (CivilianNPC.setup contract).
-func setup_npc(p_anchor_id: String, p_thief_id: String, body: String, head: String, spawn: Vector3) -> void:
-	anchor_id = p_anchor_id
-	thief_id = p_thief_id.strip_edges() if p_thief_id.strip_edges() != "" else str(PersonalQuestScript.character_id())
-	setup(body, head, spawn)
-	set_meta("personal_quest_anchor", anchor_id)
 
 
 func _ready() -> void:
@@ -60,8 +51,25 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
+## Must be called before add_child (CivilianNPC.setup contract).
+func setup_npc(
+	p_anchor_id: String,
+	p_thief_id: String,
+	body: String,
+	head: String,
+	spawn: Vector3,
+) -> void:
+	anchor_id = p_anchor_id
+	thief_id = p_thief_id.strip_edges() if p_thief_id.strip_edges() != "" else str(PersonalQuestScript.character_id())
+	setup(body, head, spawn)
+	set_meta("personal_quest_anchor", anchor_id)
+
+
 func get_interact_prompt() -> String:
-	return InputGlyphs.prompt("interact", UIStringsScript.st_text("ST_Interactables", "PromptTalk", "Talk"))
+	return InputGlyphs.prompt(
+		"interact",
+		UIStringsScript.st_text("ST_Interactables", "PromptTalk", "Talk"),
+	)
 
 
 func get_interact_point() -> Vector3:
@@ -94,7 +102,14 @@ func resolve_talk() -> Dictionary:
 				return _payload(false, "info", closed)
 			if stage == "complete":
 				return _payload(false, "info", {})
-	return {"ok": false, "first": false, "text": "", "stage": stage, "previous": stage, "granted": []}
+	return {
+		"ok": false,
+		"first": false,
+		"text": "",
+		"stage": stage,
+		"previous": stage,
+		"granted": [],
+	}
 
 
 func _payload(first: bool, beat_stage: String, advance: Dictionary) -> Dictionary:

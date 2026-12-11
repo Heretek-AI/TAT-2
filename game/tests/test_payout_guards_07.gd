@@ -225,10 +225,24 @@ func _run() -> void:
 	sv36b.free()
 
 	# ------------------------------------------------------- 07F-38 label
+	# W-2 RELABEL: the kept-ratio closer (TatDump payout graph) was EXECUTED
+	# this wave -- BP_TATGameState/BP_TATPlayerState show no kept-ratio
+	# graph and dump grep KeptRatio = 0 (only the producer hardcodes at
+	# parse_settings.py:435-436 mirror into loot_settings.json). The token
+	# is therefore STILL_UNVERIFIED + named closer, never PORT_DECISION.
 	var src: String = _read_source("res://src/interact/loot_inventory.gd")
-	_check(src.find("PORT_DECISION") >= 0,
-		"07F-38 loot_inventory.gd labels the kept-ratio table PORT_DECISION",
-		"no PORT_DECISION label in loot_inventory.gd")
+	_check(src.find("STILL_UNVERIFIED") >= 0 and src.find("PORT_DECISION") < 0,
+		"07F-38 loot_inventory.gd labels the kept-ratio table STILL_UNVERIFIED (no PORT_DECISION)",
+		"kept-ratio STILL_UNVERIFIED label missing / PORT_DECISION still present")
+	# Ghost/Shadow stealth multipliers (game_state.gd compute_stealth_bonus):
+	# same executed negative -- ST_PostMatch authors XP categories only and
+	# no 1.25/1.10 row exists in DefaultGame.ini loot settings. Scoped pin:
+	# the header above compute_stealth_bonus_multiplier must carry the label.
+	var gs_src: String = _read_source("res://src/core/game_state.gd")
+	var ghost_idx: int = gs_src.find("Ghost 1.25 / Shadow 1.10")
+	_check(ghost_idx >= 0 and gs_src.substr(ghost_idx, 600).find("STILL_UNVERIFIED") >= 0,
+		"game_state Ghost/Shadow header labelled STILL_UNVERIFIED",
+		"Ghost/Shadow STILL_UNVERIFIED label missing")
 	_check(src.find("KEPT_ON_ESCAPE") >= 0 and src.find("KEPT_ON_CAPTURE") >= 0
 			and src.find("kept_ratio") >= 0,
 		"07F-38 kept-ratio constants and kept_ratio() still defined",

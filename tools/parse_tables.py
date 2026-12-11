@@ -343,8 +343,8 @@ def extract_datatables():
 def build_bp_mesh_templates():
     """Index Blueprint CDO/SCS component -> StaticMesh mappings from all Blueprints & BPP_*_PLA."""
     templates = {}
-    scan_files = list((EX / "json" / "Maps").rglob("BPP_*.json"))
-    for jf in (EX / "json").rglob("*.json"):
+    scan_files = sorted((EX / "json" / "Maps").rglob("BPP_*.json"))
+    for jf in sorted((EX / "json").rglob("*.json")):
         if "/Maps/" in str(jf) or "\\Maps\\" in str(jf):
             continue
         scan_files.append(jf)
@@ -465,7 +465,8 @@ def build_bp_file_index():
     if _bp_file_index is not None:
         return _bp_file_index
     idx = {}
-    for jf in (EX / "json").rglob("*.json"):
+    # A1-L1-17: sorted scan so duplicate-stem first-wins is lexicographic.
+    for jf in sorted((EX / "json").rglob("*.json")):
         s = str(jf)
         if ("/Maps/" in s or "\\Maps\\" in s) and not jf.name.startswith("BPP_"):
             continue
@@ -4906,6 +4907,68 @@ def copy_fonts():
     print(f"Copied {n} .ufont -> .ttf in {OUT_FONTS}")
 
 
+def _short_ref_name(ref) -> str:
+    """UE object ref -> short asset name (``TATSceneAsset'SC_X'`` -> ``SC_X``)."""
+    if not isinstance(ref, dict):
+        return ""
+    obj = ref.get("ObjectName")
+    if isinstance(obj, str) and "'" in obj:
+        return obj.rsplit("'", 2)[-2]
+    path = ref.get("ObjectPath") or ""
+    return Path(path.rsplit(".", 1)[0]).name
+
+
+def collect_scene_links(json_root: Path) -> dict:
+    """SC_*/SS_* link graph (R-15): TATSceneAsset.Variants and
+    TATSceneSetAsset.Scenes membership, previously unread by the
+    SV_-only sweep.
+
+    Sources: extracted/json/**/SC_*.json (Type TATSceneAsset, property
+    Variants -> TATSceneVariantConfig refs) and SS_*.json (Type
+    TATSceneSetAsset, property Scenes -> TATSceneAsset refs). Selection
+    phases ship verbatim where authored. Returns the additive
+    ``scene_links`` block: scene -> ordered variant names, set ->
+    ordered scene names (+ selection phases).
+    """
+
+    def _export_of(doc, want_type):
+        if not isinstance(doc, list):
+            return None
+        for e in doc:
+            if isinstance(e, dict) and e.get("Type") == want_type:
+                return e
+        return None
+
+    scenes = []
+    for jf in sorted(Path(json_root).rglob("SC_*.json")):
+        doc = _load_dump(jf, "scene-links")
+        exp = _export_of(doc, "TATSceneAsset")
+        if exp is None:
+            continue
+        props = exp.get("Properties") or {}
+        scenes.append(
+            {
+                "id": jf.stem,
+                "variants": [_short_ref_name(v) for v in props.get("Variants") or []],
+            }
+        )
+    scene_sets = []
+    for jf in sorted(Path(json_root).rglob("SS_*.json")):
+        doc = _load_dump(jf, "scene-links")
+        exp = _export_of(doc, "TATSceneSetAsset")
+        if exp is None:
+            continue
+        props = exp.get("Properties") or {}
+        scene_sets.append(
+            {
+                "id": jf.stem,
+                "scenes": [_short_ref_name(s) for s in props.get("Scenes") or []],
+                "selection_phases": props.get("SelectionPhases") or [],
+            }
+        )
+    return {"scenes": scenes, "scene_sets": scene_sets}
+
+
 def write_scene_variants():
     """Emit TATSceneVariantConfig (SV_*) assets as a deterministic dataset.
 
@@ -4961,7 +5024,13 @@ def write_scene_variants():
                 "overrides": overrides,
             }
         )
-    payload = {"count": len(variants), "variants": variants}
+    payload = {
+        "count": len(variants),
+        "variants": variants,
+        # R-15: SC_/SS_ membership graph (additive — level_loader.gd
+        # reads only .get("variants")).
+        "scene_links": collect_scene_links(EX / "json"),
+    }
     out = OUT_DATA / "scene_variants.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, separators=(",", ":")))
@@ -4970,8 +5039,8 @@ def write_scene_variants():
 
 def build_bp_timelines():
     """Return {bp_class: [timeline_records]} from every Blueprint dump."""
-    scan_files = list((EX / "json" / "Maps").rglob("BPP_*.json"))
-    for jf in (EX / "json").rglob("*.json"):
+    scan_files = sorted((EX / "json" / "Maps").rglob("BPP_*.json"))
+    for jf in sorted((EX / "json").rglob("*.json")):
         if "/Maps/" in str(jf) or "\\Maps\\" in str(jf):
             continue
         scan_files.append(jf)
@@ -5106,6 +5175,37 @@ def _tag_list(v) -> list:
     return out
 
 
+def _tag_value(v) -> str:
+    """Single gameplay-tag value -> tag name ('' when absent/empty).
+
+    A1-L1-01: dumps carry ToolUsageTag/ThrowEventTag as {"TagName": ...}
+    dicts (8 + 6 live GA dumps), never str. The old isinstance-str gate
+    silently dropped every dict-form tag (emitted throw_event_tag=0/122).
+    """
+    if isinstance(v, str):
+        return v if v != "None" else ""
+    if isinstance(v, dict):
+        name = str(v.get("TagName", ""))
+        return name if name != "None" else ""
+    return ""
+
+
+def _assert_ability_census(
+    ga_scanned: int, ga_emitted: int, ge_scanned: int, ge_emitted: int
+) -> None:
+    """A1-L1-02 fail-closed census gate: every scanned GA/GE dump must emit.
+
+    Records the producer previously dropped wholesale (181 GA scanned ->
+    122 emitted) surface here as a hard error instead of a shrunk payload.
+    """
+    if ga_scanned != ga_emitted or ge_scanned != ge_emitted:
+        raise SystemExit(
+            "parse_tables: abilities census mismatch (fail-closed, "
+            f"A1-L1-02): GA scanned={ga_scanned} emitted={ga_emitted}; "
+            f"GE scanned={ge_scanned} emitted={ge_emitted}"
+        )
+
+
 def _class_ref(v) -> str:
     """'BlueprintGeneratedClass\'GE_X_C\'' -> 'GE_X_C' (empty when absent)."""
     if not isinstance(v, dict):
@@ -5219,8 +5319,11 @@ def write_ability_payload() -> None:
                 ("ToolUsageTag", "tool_usage_tag"),
                 ("ThrowEventTag", "throw_event_tag"),
             ):
-                v = props.get(field)
-                if isinstance(v, str) and v and v != "None":
+                # A1-L1-01: tag fields arrive dict-form ({"TagName": ...});
+                # unwrap via _tag_value instead of the old str-only gate.
+                # Policy fields are plain enums and pass _tag_value as str.
+                v = _tag_value(props.get(field))
+                if v:
                     rec[key] = v
             triggers = []
             for t in props.get("AbilityTriggers") or []:
@@ -5240,8 +5343,11 @@ def write_ability_payload() -> None:
                     )
             if triggers:
                 rec["triggers"] = triggers
-            if rec:
-                ga_by_class[cls] = rec
+            # A1-L1-02: emit a record for EVERY scanned GA dump ({} when the
+            # CDO authors nothing this schema reads); the census gate below
+            # fails closed if emitted != scanned instead of silently
+            # shrinking the payload (live pre-fix: 181 scanned -> 122).
+            ga_by_class[cls] = rec
     for jf in (EX / "json").rglob("GE_*.json"):
         exps = _load_dump(jf, "ability-ge")
         if exps is None:
@@ -5288,8 +5394,9 @@ def write_ability_payload() -> None:
                         granted.append(nm)
             if granted:
                 rec["grant_components"] = granted
-            if rec:
-                ge_by_class[cls] = rec
+            # A1-L1-02: same always-emit rule as GA (pre-fix live: 180 -> 170).
+            ge_by_class[cls] = rec
+    _assert_ability_census(ga_scanned, len(ga_by_class), ge_scanned, len(ge_by_class))
     payload = {
         "source": "extracted/json GA_/GE_ CDO dumps (Steam 1.5.193.148559)",
         "generated_by": "tools/parse_tables.py",

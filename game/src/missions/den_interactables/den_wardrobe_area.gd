@@ -1,4 +1,5 @@
 extends Area3D
+
 ## Thieves Den bureau/wardrobe -> WardrobeUI. Checked in (issue #4 / Phase 17
 ## task 17.1): was a per-load dynamic GDScript source string.
 var mission_ctrl: Node = null

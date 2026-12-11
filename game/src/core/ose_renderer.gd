@@ -1,5 +1,5 @@
-extends Node3D
 class_name OSERenderer
+extends Node3D
 ## C1 OSE.NPR / OSE.SNN screen-space renderer.
 ##
 ## A camera-child quad at the near plane samples the screen, depth and
@@ -28,6 +28,18 @@ var _last_fov: float = -1.0
 var _last_view_size: Vector2 = Vector2.ZERO
 
 
+## H-H06: the fullscreen NPR/SNN quad must track a camera FOV change (zoom,
+## FOV kick, ADS). Poll the camera rather than wait for a signal Godot 4.7
+## does not emit on Camera3D.
+func _process(_delta: float) -> void:
+	if _camera == null or _quad == null:
+		return
+	var vp: Viewport = get_viewport()
+	var size: Vector2 = vp.get_visible_rect().size if vp != null else Vector2.ZERO
+	if not is_equal_approx(_camera.fov, _last_fov) or size != _last_view_size:
+		_resize()
+
+
 static func attach(camera: Camera3D) -> OSERenderer:
 	var renderer := OSERenderer.new()
 	renderer.name = "OSERenderer"
@@ -51,7 +63,7 @@ func _build() -> void:
 	_quad.material_override = _mat
 	_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_quad.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	_quad.extra_cull_margin = 16384.0
+	_quad.extra_cull_margin = 16_384.0
 	_quad.position = Vector3(0.0, 0.0, QUAD_Z)
 	_quad.visible = false
 	add_child(_quad)
@@ -78,18 +90,6 @@ func _resize() -> void:
 	var w: float = h * aspect * QUAD_MARGIN
 	var quad := _quad.mesh as QuadMesh
 	quad.size = Vector2(w, h)
-
-
-## H-H06: the fullscreen NPR/SNN quad must track a camera FOV change (zoom,
-## FOV kick, ADS). Poll the camera rather than wait for a signal Godot 4.7
-## does not emit on Camera3D.
-func _process(_delta: float) -> void:
-	if _camera == null or _quad == null:
-		return
-	var vp: Viewport = get_viewport()
-	var size: Vector2 = vp.get_visible_rect().size if vp != null else Vector2.ZERO
-	if not is_equal_approx(_camera.fov, _last_fov) or size != _last_view_size:
-		_resize()
 
 
 func set_npr(enabled: bool) -> void:

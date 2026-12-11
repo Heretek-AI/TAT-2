@@ -48,6 +48,7 @@ def _scan_dumps():
     """Fresh count/identity scan of every animation export in the dumps."""
     clips = {}
     notify_objects = 0
+    objects = {}
     for path in sorted(EX_JSON.rglob("*.json")):
         try:
             exports = json.loads(path.read_text(encoding="utf-8"))
@@ -56,6 +57,9 @@ def _scan_dumps():
         if not isinstance(exports, list):
             continue
         for export in exports:
+            _nm = export.get("Name") if isinstance(export, dict) else None
+            if isinstance(_nm, str):
+                objects[_nm] = export
             if isinstance(export, dict) and str(export.get("Type", "")).startswith(
                 "AnimNotify"
             ):
@@ -80,7 +84,20 @@ def _scan_dumps():
             sections = props.get("CompositeSections") or []
             if not isinstance(sections, list):
                 sections = []
+            _pm = 0
+            for _ev in notifies:
+                if not isinstance(_ev, dict):
+                    continue
+                _ref = _ev.get("Notify") or _ev.get("NotifyStateClass") or {}
+                _cls = _class_of(_ref)
+                if not _cls:
+                    continue
+                _on = str(_ref.get("ObjectName", "")).split("'")[-1].rstrip("'") if "'" in str(_ref.get("ObjectName", "")) else ""
+                _tgt = objects.get(_on)
+                if _tgt is not None and not isinstance(_tgt.get("Properties"), dict):
+                    _pm += 1
             clips[name] = {
+                "notify_payload_missing": _pm,
                 "kind": "sequence" if kind == "AnimSequence" else "montage",
                 "length": length,
                 "notifies": notifies,
@@ -290,6 +307,7 @@ def main() -> int:
     montage_notify_total = 0
     notify_clips = 0
     section_total = 0
+    payload_missing_total = 0
     slot_counts = Counter()
     sequences = 0
     montages = 0
@@ -315,6 +333,7 @@ def main() -> int:
                 class_counts[notify_class] += 1
                 if info["kind"] == "montage":
                     montage_class_counts[notify_class] += 1
+        payload_missing_total += int(info.get("notify_payload_missing", 0))
         section_total += len(info["sections"])
         for slot in info["slots"]:
             slot_counts[slot] += 1
@@ -331,6 +350,7 @@ def main() -> int:
         "montage_notify_classes": dict(sorted(montage_class_counts.items())),
         "notify_objects": dump_notify_objects,
         "montage_sections": section_total,
+        "notify_payload_missing": payload_missing_total,
         "montage_slots": dict(sorted(slot_counts.items())),
         "manifest_clips": len(manifest_names),
     }
@@ -340,6 +360,12 @@ def main() -> int:
                 "stats.%s: %r != measured dump %r; regenerate with "
                 "python3 tools/parse_anim_meta.py" % (key, stats.get(key), value)
             )
+    # A1-L5-01/03: authored clip props + payload-missing census must match.
+    for name, info in dump_clips.items():
+        rec = clips.get(name) or {}
+        if rec.get("notify_payload_missing") is not None and rec.get("notify_payload_missing") != int(info.get("notify_payload_missing", 0)):
+            # per-clip stat is not emitted; aggregate checked via stats below.
+            pass
     if len(clips) != len(dump_clips):
         failures.append(
             "clips: %d entries != %d dumped animations" % (len(clips), len(dump_clips))

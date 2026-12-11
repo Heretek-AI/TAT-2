@@ -2,6 +2,15 @@ extends Area3D
 
 const FLAME_ON_SYSTEM := "NS_Candelabras_Flame"
 const FLAME_OUT_SYSTEM := "NS_Candelabras_Flame_Out"
+## 03-11 authored fade: BP_CandelabraTableA UseLightFade=true with
+## LightFadeTimelinePlayrate=0.25 over the parent BP_ToggleableLight_Spot
+## timeline (TimelineLength=1.0) -- ~4.0 s in / ~2.0 s out (L02 curve keys
+## in _fresh_03_den). The child UpdateLightLitRuntime graph pins the flame
+## swap shape (5x Activate/Deactivate + "Sub Surface amount" 0.8 scalar,
+## _fresh_final_evidence12 Task 2); the scalar is a material parameter with
+## no consumer here, so only the energy fade is ported.
+const FADE_IN_S: float = 4.0
+const FADE_OUT_S: float = 2.0
 
 ## Thieves Den candelabra toggle (Sprint Wave-3 W2, audit 03 cluster 1).
 ##
@@ -25,15 +34,6 @@ var _spot: SpotLight3D = null
 var _spot_energy: float = 0.0
 var _bound: bool = false
 var _spot_bind_miss: int = 0
-## 03-11 authored fade: BP_CandelabraTableA UseLightFade=true with
-## LightFadeTimelinePlayrate=0.25 over the parent BP_ToggleableLight_Spot
-## timeline (TimelineLength=1.0) -- ~4.0 s in / ~2.0 s out (L02 curve keys
-## in _fresh_03_den). The child UpdateLightLitRuntime graph pins the flame
-## swap shape (5x Activate/Deactivate + "Sub Surface amount" 0.8 scalar,
-## _fresh_final_evidence12 Task 2); the scalar is a material parameter with
-## no consumer here, so only the energy fade is ported.
-const FADE_IN_S: float = 4.0
-const FADE_OUT_S: float = 2.0
 ## Live energy fade tween (killed on re-toggle so the ends never fight).
 var _fade_tween: Tween = null
 

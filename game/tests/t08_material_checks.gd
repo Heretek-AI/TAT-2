@@ -22,6 +22,9 @@ extends RefCounted
 ##     MI_Default_White no longer spawns as flat white geometry, and a colour
 ##     with no albedo map is counted (near-white named).
 ##  5. Producer-side fixes (BPO blend/shading, master texture slots, tint pick).
+##  6. F1: _finalize exports the C2-01-002 counters (non-authored albedo +
+##     material DB failures) so gates can read guess binds from the load
+##     result instead of scraping warnings (loader_material_audit.md §4).
 ##     These depend on regenerated `game/data/generated/materials.json`; when
 ##     the tree still carries pre-T08 data the suite FAILS (fail closed, #455) —
 ##     a missing integrator step must never read as a pass.
@@ -50,6 +53,7 @@ const WARD_DOOR_ALBEDO := "t_doorward_glyph_hand.png"
 const BLOCKER_WARD_MI := "/Game/Art/Gameplay/Wards/MI_BlockerWard"
 const SPRUCE_MI := "/Game/ThirdParty/Stylized_forest_2/Materials/Trees/UpdatedMaterials/MI_ISMSpruceNeedles"
 const STAINED_MI := "/Game/Art/Environment/Lights/LightModules/LightsGlass/MI_LightsStainedGlass_Yellow"
+const NEWSPAPER_MI := "/Game/Art/Environment/Props/Debris/DebrisNanite/ML/MI_Newspaper"
 const DATA_MARKER := SPRUCE_MI
 
 
@@ -71,6 +75,7 @@ static func run(ll: Node, db: Dictionary) -> Array[String]:
 	_slot_index(ll, p)
 	_prop_glb(ll, p)
 	_debug_and_flat(ll, p)
+	_finalize_counters(ll, p)
 	if producer_data_current(db):
 		_producer_output(ll, db, p)
 	else:
@@ -250,3 +255,55 @@ static func _producer_output(ll: Node, db: Dictionary, p: Array[String]) -> void
 			p.append("MI_CatStatueA lost its albedo map")
 		if cs.albedo_color.r > 1.0:
 			p.append("MI_CatStatueA albedo_color.r=%.1f is still an HDR albedo multiplier" % cs.albedo_color.r)
+
+
+## --- 6. F1: _finalize exports the non-authored / DB-failure counters ---------
+## Runs after _debug_and_flat (which bound MI_Default_White, source "none")
+## and _producer-independent binds above: the runner's loader has already
+## built several materials, so the check is delta-based, not absolute.
+## A stream-ranked bind must move the counter by exactly one and appear in
+## the exported list and the _finalize result; an authored bind must not
+## move it. DB failures are injected deterministically via the counter's
+## own recorder so the export is proven non-vacuously.
+static func _finalize_counters(ll: Node, p: Array[String]) -> void:
+	var before_n: int = int(ll.get("non_authored_albedo_count"))
+	# In the run_tests suite context the loader may already have built this
+	# material during an earlier suite: then the call is a cache hit and the
+	# count must not move (membership assertions below still pin the export).
+	var was_named: bool = (ll.get("non_authored_albedo_materials") as Array).has(NEWSPAPER_MI)
+	var news: Material = ll.call("get_material_for_ue", NEWSPAPER_MI) as Material
+	if news == null:
+		p.append("MI_Newspaper (stream-ranked) did not build a material")
+		return
+	var after_n: int = int(ll.get("non_authored_albedo_count"))
+	var want_n: int = before_n if was_named else before_n + 1
+	if after_n != want_n:
+		p.append("stream-ranked bind did not count exactly once (before=%d after=%d want=%d cached=%s)" % [
+			before_n, after_n, want_n, str(was_named)])
+	var ll_names: Array = ll.get("non_authored_albedo_materials") as Array
+	if not ll_names.has(NEWSPAPER_MI):
+		p.append("MI_Newspaper missing from non_authored_albedo_materials after its bind")
+	# Authored binds are never counted (CAT_MI is "authored" in materials.json;
+	# it may already be cache-built by _producer_output ordering in run_tests,
+	# so a cache hit also satisfies the no-move assertion).
+	var before_a: int = int(ll.get("non_authored_albedo_count"))
+	ll.call("get_material_for_ue", CAT_MI)
+	if int(ll.get("non_authored_albedo_count")) != before_a:
+		p.append("authored bind (MI_CatStatueA) moved non_authored_albedo_count")
+	# Export: _finalize must carry both counters into the load result.
+	ll.call("_note_material_db_failure", "res://data/generated/materials.json", "F1 test injection")
+	var result: Dictionary = ll.call("_finalize", {}, {}, 0) as Dictionary
+	if int(result.get("non_authored_albedo_count", -1)) != int(ll.get("non_authored_albedo_count")):
+		p.append("_finalize did not export non_authored_albedo_count (result=%s loader=%d)" % [
+			str(result.get("non_authored_albedo_count", "<absent>")),
+			int(ll.get("non_authored_albedo_count"))])
+	var fin_names: Array = result.get("non_authored_albedo_materials", []) as Array
+	if not fin_names.has(NEWSPAPER_MI):
+		p.append("_finalize non_authored_albedo_materials lacks MI_Newspaper")
+	if int(result.get("material_db_failure_count", -1)) != int(ll.get("material_db_failure_count")):
+		p.append("_finalize did not export material_db_failure_count (result=%s loader=%d)" % [
+			str(result.get("material_db_failure_count", "<absent>")),
+			int(ll.get("material_db_failure_count"))])
+	var fin_fails: Array = result.get("material_db_failures", []) as Array
+	if not fin_fails.has("res://data/generated/materials.json"):
+		p.append("_finalize material_db_failures lacks the injected materials.json failure")

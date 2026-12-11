@@ -375,7 +375,7 @@ def main() -> int:
     try:
         tracked = subprocess.run(
             ["git", "-C", str(ROOT), "ls-files", "*.sh"],
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, timeout=60,  # B8-08
         ).stdout
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f"LITERAL_GREPS FAIL cannot list tracked *.sh ({exc})")

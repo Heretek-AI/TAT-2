@@ -39,7 +39,6 @@ const LEVEL_FOR_MAP: Dictionary = {
 	"ftue": "res://data/generated/levels/FTUE/FTUE_P.tatlevel.json",
 	"thieves_den": "res://data/generated/levels/ThievesDenTest/ThievesDenTest_P.tatlevel.json",
 }
-
 ## Authored map render texture size (the anchors are 0..2048 px in the dump;
 ## Guildhall 315,621 -> 1712,1679 and OldManor 451,577 -> 1598,1724).
 const MAP_TEXTURE_SIZE: float = 2048.0

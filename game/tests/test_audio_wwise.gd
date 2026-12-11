@@ -52,7 +52,10 @@ func _fixture_group() -> void:
 
 	var stats: Dictionary = aw.stats()
 	_check(int(stats["buses"]) == 3 and int(stats["named_buses"]) == 2,
-		"fixture parses 3 buses (2 named): %d/%d" % [int(stats["buses"]), int(stats["named_buses"])],
+		"fixture parses 3 buses (2 named): %d/%d" % [
+			int(stats["buses"]),
+			int(stats["named_buses"]),
+		],
 		"fixture bus counts wrong: %s" % str(stats))
 	_check(int(stats["attenuations"]) == 2 and int(stats["events"]) == 4,
 		"fixture parses 2 attenuations, 4 events",
@@ -160,7 +163,11 @@ func _fixture_group() -> void:
 	var applied: bool = aw.apply_attenuation(player, "Play_Prop_Int_Door_Wood_Open")
 	_check(applied and is_equal_approx(player.max_distance, 75.0) and is_equal_approx(player.unit_size, 5.31749486923218) and is_equal_approx(player.max_db, 0.0),
 		"apply_attenuation stamps max_distance/unit_size/max_db on a 3D player",
-		"apply_attenuation wrong: max=%s unit=%s max_db=%s" % [player.max_distance, player.unit_size, player.max_db])
+		"apply_attenuation wrong: max=%s unit=%s max_db=%s" % [
+			player.max_distance,
+			player.unit_size,
+			player.max_db,
+		])
 	var applied_2d: bool = aw.apply_attenuation(player, "Play_UI_Menu_Press")
 	_check(applied_2d and player.attenuation_model == AudioStreamPlayer3D.ATTENUATION_DISABLED,
 		"apply_attenuation disables distance attenuation for a 2D-authored event",
@@ -171,7 +178,7 @@ func _fixture_group() -> void:
 	player.free()
 
 	# -- occlusion ---------------------------------------------------------
-	_check(is_equal_approx(aw.occlusion_cutoff_hz(1.0), 20000.0),
+	_check(is_equal_approx(aw.occlusion_cutoff_hz(1.0), 20_000.0),
 		"occlusion_cutoff_hz(1.0) == 20000.0 (authored unity does not muffle)",
 		"occlusion_cutoff_hz(1.0) = %f" % aw.occlusion_cutoff_hz(1.0))
 	_check(is_equal_approx(aw.occlusion_gain_db(1.0), 0.0),
@@ -182,9 +189,12 @@ func _fixture_group() -> void:
 		"occlusion_gain_db(0.5) = %f" % aw.occlusion_gain_db(0.5))
 	var occluded: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
 	var occluded_db: float = aw.apply_occlusion(occluded, true, 1.0)
-	_check(is_equal_approx(occluded_db, -12.0) and is_equal_approx(occluded.attenuation_filter_cutoff_hz, 20000.0),
+	_check(is_equal_approx(occluded_db, -12.0) and is_equal_approx(occluded.attenuation_filter_cutoff_hz, 20_000.0),
 		"apply_occlusion(blocked, loss=1.0) adds the documented -12 dB without muffling",
-		"apply_occlusion wrong: db=%f cutoff=%f" % [occluded_db, occluded.attenuation_filter_cutoff_hz])
+		"apply_occlusion wrong: db=%f cutoff=%f" % [
+			occluded_db,
+			occluded.attenuation_filter_cutoff_hz,
+		])
 	var open_db: float = aw.apply_occlusion(occluded, false, 1.0)
 	_check(is_equal_approx(open_db, 0.0) and is_equal_approx(occluded.attenuation_filter_db, 0.0),
 		"apply_occlusion(unblocked) clears the filter and adds 0 dB",

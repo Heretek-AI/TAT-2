@@ -69,7 +69,9 @@ func _run() -> void:
 		"QG EndgameDuration when no index published (300/quest_graph)",
 		"VaultHeist no-idx secs=%.0f src=%s want 300/quest_graph" % [qg_secs, qg_src])
 
-	# 4. Nothing resolves -> PORT_DECISION 480 s backstop in begin_endgame.
+	# 4. Nothing resolves -> DATA census 480 s backstop in begin_endgame
+	# (Cycle-4 W-1: the 480.0 value is the authored QG EndgameDuration mode,
+	# 7 of 8 shipped quest graphs; game_state.gd:660/:674).
 	var prev_phase: String = str(gs.get("phase"))
 	var prev_limit: float = float(gs.get("endgame_time_limit"))
 	gs.set("phase", "main") # PHASE_MAIN (game_state.gd const)
@@ -77,7 +79,7 @@ func _run() -> void:
 	var began: bool = bool(gs.call("begin_endgame"))
 	var fb_limit: float = float(gs.get("endgame_time_limit"))
 	_check(began and is_equal_approx(fb_limit, 480.0),
-		"sourceless begin_endgame applies PORT_DECISION 480 s fallback (got %.0f)" % fb_limit,
+		"sourceless begin_endgame applies DATA census 480 s fallback (got %.0f)" % fb_limit,
 		"begin_endgame=%s limit=%.0f want true/480" % [str(began), fb_limit])
 	gs.set("phase", prev_phase)
 	gs.set("endgame_time_limit", prev_limit)
@@ -85,8 +87,8 @@ func _run() -> void:
 	# Tags + no-drift source pin.
 	var gs_src: String = FileAccess.get_file_as_string("res://src/core/game_state.gd")
 	var mc_src: String = FileAccess.get_file_as_string("res://src/missions/mission_controller.gd")
-	_check(gs_src.find("PORT_DECISION (H3-2") >= 0, "game_state 480 s fallback tagged PORT_DECISION (H3-2)",
-		"game_state PORT_DECISION tag missing")
+	_check(gs_src.find("DATA (Cycle-4 W-1 census") >= 0, "game_state 480 s fallback tagged DATA (Cycle-4 W-1 census)",
+		"game_state DATA (Cycle-4 W-1 census) tag missing")
 	_check(mc_src.find("PORT_DECISION (H3-2") >= 0 and mc_src.find("ENDGAME_FALLBACK_SEC: float = 480.0") >= 0,
 		"mission_controller fallback tagged PORT_DECISION at 480.0",
 		"mission_controller PORT_DECISION/480 pin missing")

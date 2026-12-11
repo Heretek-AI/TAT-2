@@ -3,6 +3,7 @@ extends SceneTree
 ## SM_Urban_Ext_FrontDoorA_Glass pivot. A 0.30 m capsule at x=20 must hit the
 ## closed leaf and pass the same aperture once the leaf has swung past 70 deg.
 
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -67,7 +68,8 @@ func _run() -> void:
 	var mission: Node = (load("res://scenes/mission.tscn") as PackedScene).instantiate()
 	root.add_child(mission)
 	var waited: int = 0
-	while (mission.get("player") == null or get_nodes_in_group("swinging_doors").is_empty()) and waited < 1200:
+	while ((mission.get("player") == null or get_nodes_in_group("swinging_doors").is_empty())
+			and waited < 1200):
 		await process_frame
 		waited += 1
 	await process_frame
@@ -87,7 +89,16 @@ func _run() -> void:
 		printerr("DOORWALK FAIL no door")
 		quit(1)
 		return
-	print("DOORWALK nearest=", nearest.global_position, " dist=", best, " locked=", nearest.get("locked"), " open=", nearest.get("is_open"))
+	print(
+		"DOORWALK nearest=",
+		nearest.global_position,
+		" dist=",
+		best,
+		" locked=",
+		nearest.get("locked"),
+		" open=",
+		nearest.get("is_open"),
+	)
 	var space: PhysicsDirectSpaceState3D = nearest.get_world_3d().direct_space_state
 	for xq: float in [19.0, 20.0, 21.0, 21.5, 22.0, 22.5, 23.0]:
 		var hs: Array = _query(space, xq)
@@ -96,7 +107,10 @@ func _run() -> void:
 	for yy: float in [20.75, 21.25, 22.0]:
 		var row: String = ""
 		for xx: float in [18.5, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0]:
-			var q := PhysicsRayQueryParameters3D.create(Vector3(xx, yy, 125.5), Vector3(xx, yy, 128.5))
+			var q := PhysicsRayQueryParameters3D.create(
+				Vector3(xx, yy, 125.5),
+				Vector3(xx, yy, 128.5),
+			)
 			q.collision_mask = 1
 			var hit: Dictionary = space.intersect_ray(q)
 			row += "X" if not hit.is_empty() else "."

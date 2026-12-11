@@ -5,7 +5,7 @@ extends SceneTree
 ## exact-value pins so a silent drift fails the gate instead of the prose.
 ##
 ##   pgrep -a -i godot  # must be empty first
-##   TMPDIR=/home/john/.tmp-w5 tools/godot --headless --path game --script res://tests/test_w5_systems_audio_input.gd
+##   TMPDIR=/tmp/w5 tools/godot --headless --path game --script res://tests/test_w5_systems_audio_input.gd
 ##
 ## Prints `W5_SYSTEMS_SUMMARY: fails=<N> passed=<M>` and exits non-zero on failure.
 
@@ -101,8 +101,8 @@ func _check_m06_settings_carry() -> void:
 	_check(int(settings.get("display_monitor", -2)) == -1,
 		"M06 defaults carry display_monitor=-1 (unset sentinel: keep current screen)",
 		"got %s" % str(settings.get("display_monitor", "<missing>")))
-	_check(bool(settings.get("motion_blur", true)) == false,
-		"M06 defaults carry motion_blur=false (no Godot 4 effect to drive)",
+	_check(bool(settings.get("motion_blur", false)) == true,
+		"C10-3 defaults carry motion_blur=true (authored MotionBlur=True, DefaultGameUserSettings.ini:14; honest no-op key, no Godot 4 effect)",
 		"got %s" % str(settings.get("motion_blur", "<missing>")))
 	# Boot application must not crash headless with an out-of-range monitor
 	# (the DisplayServer branch is headless-skipped; the clamp must hold).

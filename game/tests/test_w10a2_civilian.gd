@@ -19,13 +19,6 @@ extends SceneTree
 
 const SightModel := preload("res://src/ai/sight_model.gd")
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
-
-## Loaded at run time, not preloaded: `--script` compiles the main loop before
-## the autoload globals are registered, and civilian_npc.gd references the
-## NoiseBus autoload, so a compile-time preload fails with
-## "Identifier not found: NoiseBus".
-var _civ_script: GDScript = null
-
 ## The female rig the albedo assertions are authored against:
 ## spawners.json BP_CivilianGeneratorFemale_LowerClass1_C.
 const FEMALE_BODY := "res://assets/ue/Content/Art/Animation/CivFemale/Skin/Common/SK_CivFemale_Common_01C.glb"
@@ -33,13 +26,17 @@ const FEMALE_HEAD := "res://assets/ue/Content/Art/Animation/CivFemale/Skin/Heads
 const SHIRT_ALBEDO_SUFFIX := "T_CivFemale_Common_01_Shirt_D.png"
 const PANTS_ALBEDO_SUFFIX := "T_CivFemale_Common_01_Pants_D.png"
 const HEAD_ALBEDO_SUFFIX := "T_CivFemale_Base_Head_D.png"
-
 ## Authored counts pinned by mesh_materials.json:
 ##   /Game/Art/Animation/CivFemale/Skin/Common/SK_CivFemale_Common_01C      -> 3
 ##   /Game/Art/Animation/CivFemale/Skin/Heads/SK_CivFemale_Head_Abby_Short01 -> 6
 const BODY_SLOTS: int = 3
 const HEAD_SLOTS: int = 6
 
+## Loaded at run time, not preloaded: `--script` compiles the main loop before
+## the autoload globals are registered, and civilian_npc.gd references the
+## NoiseBus autoload, so a compile-time preload fails with
+## "Identifier not found: NoiseBus".
+var _civ_script: GDScript = null
 var fails: int = 0
 var checks: int = 0
 
@@ -156,7 +153,10 @@ func _run() -> void:
 			break
 	var yelps_a: int = int(civ_a.get("yelps"))
 	_check(fled and yelps_a >= 1, "A civilian flees/yelps at a player 4 m in front (state=flee yelps=%d)" % yelps_a,
-		"A civilian did not flee/yelp (state=%s yelps=%d)" % [str(civ_a.call("state_name")), yelps_a])
+		"A civilian did not flee/yelp (state=%s yelps=%d)" % [
+			str(civ_a.call("state_name")),
+			yelps_a,
+		])
 
 	# --- Case B: negative control, wall 2 m in FRONT ------------------------
 	var base_b := Vector3(60.0, 0.0, 0.0)
@@ -261,9 +261,15 @@ func _run() -> void:
 	_check(body_over == BODY_SLOTS, "D body %d/%d surfaces carry authored overrides" % [body_over, BODY_SLOTS],
 		"D body overrides %d != %d (head slots applied to the body?)" % [body_over, BODY_SLOTS])
 	_check(head_over == HEAD_SLOTS, "D female head %d/%d surfaces carry authored overrides" % [head_over, HEAD_SLOTS],
-		"D female head overrides %d != %d (body slot list applied to the head?)" % [head_over, HEAD_SLOTS])
+		"D female head overrides %d != %d (body slot list applied to the head?)" % [
+			head_over,
+			HEAD_SLOTS,
+		])
 	_check(all_std and all_dressed, "D every surface is a StandardMaterial3D that is textured or tinted",
-		"D a surface is not StandardMaterial3D or is the default white (std=%s dressed=%s)" % [all_std, all_dressed])
+		"D a surface is not StandardMaterial3D or is the default white (std=%s dressed=%s)" % [
+			all_std,
+			all_dressed,
+		])
 
 	var shirt_path: String = ""
 	if body_mi != null:
@@ -292,7 +298,11 @@ func _run() -> void:
 		"D head slot 3 albedo is '%s' (want suffix %s)" % [head_path, HEAD_ALBEDO_SUFFIX])
 
 	var has_stats: bool = civ_d.has_method("material_bind_stats")
-	_check(has_stats, "D material_bind_stats() present", "D material_bind_stats() missing (no surface census)")
+	_check(
+		has_stats,
+		"D material_bind_stats() present",
+		"D material_bind_stats() missing (no surface census)",
+	)
 	var stats: Dictionary = civ_d.call("material_bind_stats") as Dictionary if has_stats else {}
 	if stats == null:
 		stats = {}
@@ -300,7 +310,16 @@ func _run() -> void:
 	var bound: int = int(stats.get("bound", -1))
 	var textured: int = int(stats.get("textured", -1))
 	var default_white: int = int(stats.get("default_white", -1))
-	print("W10A2_CIV: bind_stats total=", total, " bound=", bound, " textured=", textured, " default_white=", default_white)
+	print(
+		"W10A2_CIV: bind_stats total=",
+		total,
+		" bound=",
+		bound,
+		" textured=",
+		textured,
+		" default_white=",
+		default_white,
+	)
 	_check(total == BODY_SLOTS + HEAD_SLOTS, "D bind_stats.total == %d" % (BODY_SLOTS + HEAD_SLOTS),
 		"D bind_stats.total %d != %d" % [total, BODY_SLOTS + HEAD_SLOTS])
 	_check(bound == BODY_SLOTS + HEAD_SLOTS, "D bind_stats.bound == %d" % (BODY_SLOTS + HEAD_SLOTS),

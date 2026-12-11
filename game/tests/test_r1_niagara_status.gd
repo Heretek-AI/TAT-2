@@ -20,7 +20,6 @@ extends SceneTree
 
 const NiagaraParams := preload("res://src/core/vfx/niagara_params.gd")
 const NiagaraLibrary := preload("res://src/core/vfx/niagara_library.gd")
-
 const OVERRIDES := "res://data/generated/vfx/niagara_overrides.json"
 const SYSTEMS := "res://data/generated/vfx/systems.json"
 const LOADER_SRC := "res://src/core/level_loader.gd"
@@ -30,6 +29,10 @@ var fails: int = 0
 var checks: int = 0
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, label: String) -> void:
 	checks += 1
 	if cond:
@@ -37,10 +40,6 @@ func _check(cond: bool, label: String) -> void:
 	else:
 		fails += 1
 		printerr("R1_NIAGARA FAIL ", label)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 func _json(path: String) -> Variant:
@@ -108,13 +107,19 @@ func _run() -> void:
 		if not artifact_keys.has(k2):
 			unlisted.append(k2)
 	_check(missing.is_empty() and unlisted.is_empty(),
-		"PARAM_STATUS enumerates exactly the %d producer keys (missing=%s unlisted=%s)" % [artifact_keys.size(), str(missing), str(unlisted)])
+		"PARAM_STATUS enumerates exactly the %d producer keys (missing=%s unlisted=%s)" % [
+			artifact_keys.size(),
+			str(missing),
+			str(unlisted),
+		])
 	var uses: Dictionary = {"read-tint": 0, "read-size": 0, "read-note": 0, "fixture": 0,
 		"ignored-emitter": 0, "ignored-motion": 0, "ignored-timing": 0, "ignored-band": 0, "ignored-seed": 0}
 	var bad_use: Array = []
 	for k3: String in table.keys():
 		var rec: Variant = table[k3]
-		if not (rec is Dictionary) or not (rec as Dictionary).has("use") or str((rec as Dictionary).get("reason", "")) == "":
+		if (not (rec is Dictionary)
+				or not (rec as Dictionary).has("use")
+				or str((rec as Dictionary).get("reason", "")) == ""):
 			bad_use.append(k3)
 			continue
 		var u: String = str((rec as Dictionary)["use"])
@@ -122,7 +127,10 @@ func _run() -> void:
 			uses[u] = int(uses[u]) + 1
 		else:
 			bad_use.append(k3)
-	_check(bad_use.is_empty(), "every status entry has a known use + reason (bad=%s)" % str(bad_use))
+	_check(
+		bad_use.is_empty(),
+		"every status entry has a known use + reason (bad=%s)" % str(bad_use),
+	)
 	_check(int(uses.get("read-tint", 0)) == 8 and int(uses.get("read-size", 0)) == 3,
 		"tint chain reads 8 colours, size path reads 3 keys (uses=%s)" % str(uses))
 	_check(int(uses.get("read-tint", 0)) + int(uses.get("read-size", 0)) + int(uses.get("read-note", 0)) + int(uses.get("fixture", 0)) == 15,
@@ -148,9 +156,13 @@ func _run() -> void:
 	if doc is Dictionary and (doc as Dictionary).has("skipped"):
 		var uncovered: Array = []
 		for row_v: Variant in ((doc as Dictionary).get("skipped", []) as Array):
-			if row_v is Dictionary and not skip_table.has(str((row_v as Dictionary).get("type", ""))):
+			if (row_v is Dictionary
+					and not skip_table.has(str((row_v as Dictionary).get("type", "")))):
 				uncovered.append(str((row_v as Dictionary).get("type", "")))
-		_check(uncovered.is_empty(), "producer skipped rows use only documented typedefs (bad=%s)" % str(uncovered))
+		_check(
+			uncovered.is_empty(),
+			"producer skipped rows use only documented typedefs (bad=%s)" % str(uncovered),
+		)
 	else:
 		_check(true, "artifact predates the skipped table (regen at merge adds it)")
 
@@ -201,7 +213,10 @@ func _run() -> void:
 		else:
 			for rk_v: Variant in ((by_key[_asset_key(asset)] as Dictionary).get("renderer_kinds", []) as Array):
 				placed_kinds[str(rk_v)] = true
-	_check(dropped.is_empty(), "no placed system is missing from the catalogue (dropped=%s)" % str(dropped))
+	_check(
+		dropped.is_empty(),
+		"no placed system is missing from the catalogue (dropped=%s)" % str(dropped),
+	)
 	var unrecorded: Array = []
 	for pk: String in placed_kinds.keys():
 		if not fallbacks.has(pk):
@@ -280,10 +295,19 @@ func _run() -> void:
 				if str(re2.get("material", "<null>")) == "":
 					payload_bad.append(str(srec.get("name", "")) + ":ribbon")
 	_check(want_mesh == 85 and got_mesh == want_mesh,
-		"Wave-3 slice: all %d authored mesh renderers carried with mesh+scale (got %d)" % [want_mesh, got_mesh])
+		"Wave-3 slice: all %d authored mesh renderers carried with mesh+scale (got %d)" % [
+			want_mesh,
+			got_mesh,
+		])
 	_check(want_ribbon == 35 and got_ribbon == want_ribbon,
-		"Wave-3 slice: all %d authored ribbon renderers carried with material (got %d)" % [want_ribbon, got_ribbon])
-	_check(payload_bad.is_empty(), "Wave-3 slice: carried mesh/ribbon payload well-formed (bad=%s)" % str(payload_bad))
+		"Wave-3 slice: all %d authored ribbon renderers carried with material (got %d)" % [
+			want_ribbon,
+			got_ribbon,
+		])
+	_check(
+		payload_bad.is_empty(),
+		"Wave-3 slice: carried mesh/ribbon payload well-formed (bad=%s)" % str(payload_bad),
+	)
 	_check(str(NiagaraLibrary.renderer_fallback("mesh").get("handling", "")) == "authored_mesh" \
 		and str(NiagaraLibrary.renderer_fallback("ribbon").get("handling", "")) == "billboard",
 		"mesh is honoured as the authored mesh; ribbon trail remains a recorded billboard fallback")

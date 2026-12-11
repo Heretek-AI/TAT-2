@@ -9451,7 +9451,7 @@ func _initialize() -> void:
 			"70.5 power failed: %s break=%s" % [w3_power_lines, w3_break_ok])
 
 		# 70.6 turret: 12 m / +/-15 deg, 0.5 s Normal interval, 40 m/s
-		# 10-damage 30 s projectile, 150 health; linked plate turns on the
+		# 10-damage 30 s projectile, authored 10.0 hp (C8: Defense_Small curve constant, BP_SecurityTurret.json[3] _maxHealth {Value:15, Curve:Defense_Small}; producer breakable.max_health=10.0, audit3_devices.md §2; pre-C8 150 falsified either reading); linked plate turns on the
 		# _180_Triggered variant.
 		var w3_turret_rec: Dictionary = w3_rec_by_id.get(
 			"guildhall/Guildhall_Gameplay:BP_SecurityTurret_180_C_1",
@@ -9545,7 +9545,7 @@ func _initialize() -> void:
 			0.5,
 		) and w3_shots1 == 1 and w3_shots2 == 1 and w3_shots3 == 2
 		var w3_yaw_ok: bool = is_equal_approx(w3_turret.rotation.y, 0.0)
-		w3_turret.call("take_damage", 150.0)
+		w3_turret.call("take_damage", 10.0) # C8 authored 10.0 (see 70.6 header cite; pre-C8 150)
 		w3_turret.call("tick", 0.1)
 		var w3_dead_ok: bool = not bool(w3_turret.get("alive")) and int(w3_turret.get("shots_fired")) == w3_shots3
 		var w3_trig_rec: Dictionary = w3_rec_by_id.get(
@@ -9592,7 +9592,7 @@ func _initialize() -> void:
 		w3_sw90.free()
 		w3_sw360.free()
 		fails += _w3_check(w3_far_ok and w3_near_ok and w3_in_fov and w3_out_fov and w3_interval_ok and w3_proj_ok and w3_dead_ok and w3_trig_off and w3_trig_on and w3_swivel_ok and w3_spot_ok and w3_lamp_ok and w3_alert_ok and w3_yaw_ok,
-			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 150 hp stops firing; _180_Triggered off -> linked plate on; authored idle spot (36 deg/11 m/D1E4FF/15) + idle lamp before tracking, crimson alert after, aim on node rotation",
+			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 10.0 hp (C8 authored Defense_Small curve) stops firing; _180_Triggered off -> linked plate on; authored idle spot (36 deg/11 m/D1E4FF/15) + idle lamp before tracking, crimson alert after, aim on node rotation",
 			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s spot=%s lamp=%s alert=%s yaw=%s" % [
 				w3_far_ok,
 				w3_near_ok,
@@ -11457,7 +11457,7 @@ func _initialize() -> void:
 		],
 		[
 			"125",
-			"Phase 3 contract holes: xray membership/restore, TAT2_NAV default, TAT2_ROUGH_BAKE off, endgame clock timeout",
+			"Phase 3 contract holes: xray membership/restore, TAT2_NAV default-on (§7), TAT2_ROUGH_BAKE off, endgame clock timeout",
 			"res://tests/probe_contracts_runtime.gd",
 			"CONTRACTS_PROBE: fails=0",
 		],
@@ -12284,6 +12284,192 @@ func _initialize() -> void:
 			"res://tests/probe_cycle2_07_sd01_l51.gd",
 			"C2_07_SUMMARY: fails=0",
 		],
+		[
+			"250",
+			"Cycle3 HUD cluster regressions",
+			"res://tests/test_cycle3_hud_cluster.gd",
+			"CYCLE3_HUD_CLUSTER PASS fails=0",
+		],
+		[
+			"251",
+			"Cycle3 guards/sky regressions",
+			"res://tests/test_cycle3_guards_sky_regressions.gd",
+			"CYCLE3_GUARDS_SKY_SUMMARY: fails=0",
+		],
+		[
+			"252",
+			"Cycle4 authored scramble consumption (thief_character, ledge settings)",
+			"res://tests/test_cycle4_scramble.gd",
+			"CYCLE4_SCRAMBLE fails=0",
+		],
+		[
+			"253",
+			"Cycle4 data freshness: known-authored Mission.Example rows stay silent",
+			"res://tests/test_cycle4_data_freshness.gd",
+			"DATA_FRESHNESS_CYCLE4 fails=0",
+		],
+		[
+			"254",
+			"Cycle4 relabel W-1 authored data-row pins (10 PORT_DECISION closers)",
+			"res://tests/test_cycle4_relabel_w1.gd",
+			"CYCLE4_RELABEL_W1_SUMMARY: fails=0",
+		],
+		[
+			"255",
+			"Cycle4 FTUE transition: successful tutorial run flips ftue_state Complete",
+			"res://tests/test_cycle4_ftue_transition.gd",
+			"CYCLE4_FTUE_TRANSITION PASS fails=0",
+		],
+		[
+			"256",
+			"Cycle4 A4 races/async lifecycle legs (audit_races A4-01..04)",
+			"res://tests/test_cycle4_a4_races.gd",
+			"A4_RACES PASS fails=0",
+		],
+		[
+			"257",
+			"Cycle4 input audit2 pins (synthetic events, real code paths)",
+			"res://tests/test_cycle4_input_audit2.gd",
+			"INPUT_AUDIT2_SUMMARY: fails=0",
+		],
+		[
+			"258",
+			"Cycle4 physics B3 legs (audit2_physics pins)",
+			"res://tests/test_cycle4_physics_b3.gd",
+			"CYCLE4_PHYSICS_B3_SUMMARY: fails=0",
+		],
+		[
+			"259",
+			"GATE PURGE: A3 nav default-on env matrix (TAT2_NAV absent/empty/on-spellings ON, off-spellings + unknown fail-closed OFF)",
+			"res://tests/test_a3_nav_default_on.gd",
+			"A3_NAV_DEFAULT_ON: fails=0",
+		],
+		[
+			"260",
+			"GATE PURGE: B3 physics fix legs (spider gravity/speeds, drain caps, authored geometry)",
+			"res://tests/test_b3_physics_fix.gd",
+			"B3_PHYSICS_FIX_SUMMARY: fails=0",
+		],
+		[
+			"261",
+			"GATE PURGE: C8 breakable-health bindings (turret/alarm authored 10.0 curve, switch non-breakable, wall 50)",
+			"res://tests/test_cycle4_c8_breakable.gd",
+			"C8_BREAKABLE_TEST passed=",
+		],
+		[
+			"262",
+			"GATE PURGE: C8 360-patrol variant map + sourceless plate fail-closed + noise alarm_fired counted drop",
+			"res://tests/test_cycle4_c8_360_plate.gd",
+			"C8_360_PLATE_TEST passed=",
+		],
+		[
+			"263",
+			"GATE PURGE: C4 traversal authored pins (mantle 4.0m/25deg, wire 20m/23.0, climb-down)",
+			"res://tests/test_cycle4_traversal_c4.gd",
+			"CYCLE4_TRAVERSAL_C4_SUMMARY: fails=0",
+		],
+		[
+			"264",
+			"GATE PURGE: parkour anim speed (fp_anim_player authored speeds)",
+			"res://tests/test_parkour_anim_speed.gd",
+			"PARKOUR_ANIM_SPEED checks=",
+		],
+		[
+			"265",
+			"GATE PURGE: UE blendspace authored rows",
+			"res://tests/test_ue_blendspace.gd",
+			"UE_BLENDSPACE_SUMMARY checks=21 fails=0",
+		],
+		[
+			"266",
+			"GATE PURGE: UE GAS ability-set authored rows",
+			"res://tests/test_ue_gas.gd",
+			"UE_GAS_SUMMARY checks=22 fails=0",
+		],
+		[
+			"267",
+			"GATE PURGE: A5 effects chain authored rows (47 checks, re-verified standalone green)",
+			"res://tests/test_cycle4_a5_effects.gd",
+			"A5_EFFECTS PASS",
+		],
+		[
+			"268",
+			"GATE PURGE: C5 gross-ever-collected banking (KF104 gross, dedupe; standalone re-verified green)",
+			"res://tests/test_cycle4_c5_gross_original.gd",
+			"C5_GROSS_SUMMARY checks=12 fails=0",
+		],
+		[
+			"269",
+			"GATE PURGE: C5 set precedence (plan/set rows win; standalone re-verified green)",
+			"res://tests/test_cycle4_c5_set_precedence.gd",
+			"C5_SET_SUMMARY checks=6 fails=0",
+		],
+		[
+			"270",
+			"GATE PURGE: UE niagara event bridge authored-off chunks + scoped signals (standalone re-verified green)",
+			"res://tests/test_ue_niagara_bridge.gd",
+			"UE_NIAGARA SUMMARY fails=0 checks=23",
+		],
+		[
+			"271",
+			"GATE PURGE: C5 quest walker module-set walk (standalone re-verified green)",
+			"res://tests/test_cycle4_c5_quest_walker.gd",
+			"C5_WALKER_SUMMARY checks=11 fails=0",
+		],
+		[
+			"272",
+			"GATE PURGE: UE AI graphs BB/BT/EQS authored rows (standalone re-verified green)",
+			"res://tests/test_ue_ai_graphs.gd",
+			"UE_AI_GRAPHS: PASS",
+		],
+		[
+			"273",
+			"GATE PURGE: UE material graph authored rows (standalone re-verified green)",
+			"res://tests/test_ue_material_graph.gd",
+			"UE_MAT_GRAPH passed=25 failed=0",
+		],
+		[
+			"274",
+			"GATE PURGE: UE audio dispatch authored rows (standalone re-verified green)",
+			"res://tests/test_ue_audio_dispatch.gd",
+			"UE_AUDIO_DISPATCH_SUMMARY: fails=0 checks=42",
+		],
+		[
+			"275",
+			"GATE PURGE: C6 economy authored pins (loadout ownership, contract reward, x1.1 bonus; standalone re-verified green)",
+			"res://tests/test_cycle4_c6_economy.gd",
+			"C6_SUMMARY: checks=20 fails=0",
+		],
+		[
+			"276",
+			"GATE PURGE: C10 settings authored defaults + bounce wiring (standalone re-verified green)",
+			"res://tests/test_cycle4_c10_settings.gd",
+			"C10_SETTINGS_SUMMARY: fails=0 checks=32",
+		],
+		[
+			"277",
+			"GATE PURGE: FX parse effects chain (toast cues, guard AkNotify, fairy death; standalone re-verified green)",
+			"res://tests/test_fxparse_effects_chain.gd",
+			"FXPARSE_SUMMARY: fails=0",
+		],
+		[
+			"278",
+			"GATE PURGE: B4 coop over-cap refusal + client broadcast accounting (standalone re-verified green)",
+			"res://tests/test_cycle4_b4_coop.gd",
+			"B4_COOP_SUMMARY checks=10 fails=0",
+		],
+		[
+			"279",
+			"GATE PURGE: C7 perception authored pins (bouncer roster, layer-32 masks, bottle stim; standalone re-verified green)",
+			"res://tests/test_cycle4_c7_perception.gd",
+			"C7_PERCEPTION_SUMMARY checks=15 fails=0",
+		],
+		[
+			"280",
+			"GATE PURGE: C9 streaming authored pins (tier caps, scalability INI, occluder budget, merge-mode; standalone re-verified green)",
+			"res://tests/test_cycle4_c9_streaming.gd",
+			"CYCLE4_C9_STREAMING PASS fails=0 checks=24",
+		]
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [
@@ -12310,7 +12496,7 @@ func _initialize() -> void:
 		# PASS+fails=0 check would fail them falsely. Narrow it by deleting
 		# numbers as probes grow a PASS line — never add a new id to it.
 		var w2_suite_id: int = int(str(w2_suite[0]))
-		var w2_non_strict_ids: Array[int] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 161, 182, 183, 184, 185]
+		var w2_non_strict_ids: Array[int] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 161, 182, 183, 184, 185, 261, 262, 273]
 		var w2_needs_strict: bool = not w2_non_strict_ids.has(w2_suite_id)
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \

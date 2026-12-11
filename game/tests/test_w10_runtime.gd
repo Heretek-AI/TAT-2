@@ -42,7 +42,6 @@ const TRACE_FILE_PUSH: int = 9000
 const TRACE_FILE_EXTRA: int = 6000
 const TRACE_FAT_ROWS: int = 400
 const TRACE_FAT_ROW_CHARS: int = 64 * 1024
-
 const WARD_ZONE: String = "/Game/Art/Effects/WardZones/SM_SlowWardZone_Quad"
 const FX_CENTER: String = "/Game/Art/VFX/Meshes/FXSHAPES_1_FXQuadPivotCenter"
 const FX_DOWN_EDGE: String = "/Game/Art/VFX/Meshes/FXSHAPES_1_FXQuadPivotDownEdge"
@@ -55,7 +54,6 @@ const DOORWAY_MESH: String = "/Game/Art/Environment/OldManor/SM_OldManor_Doorway
 const DOORWAY_ELEMENTS: int = 14
 const DOORWAY_INSTANCES: int = 37
 const MESH_COLLISION: String = "res://data/generated/mesh_collision.json"
-
 ## A hull whose smallest point-set extent is below this is a sheet, not a
 ## solid: 1e-5 m = 0.01 mm. The authored flat quads measure ~1e-18 m (float
 ## residue of exactly 0); the next-flattest convex in the whole dump is
@@ -67,7 +65,6 @@ const FLAT_EPS_M: float = 1e-5
 ## float residue). Only /Engine/BasicShapes/Plane is a true zero.
 const ZERO_EPS_M: float = 1e-9
 const GUILDHALL_LEVEL: String = "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"
-
 const STAIR_PATHS: Array[String] = [
 	"/Game/Art/Environment/Civic/Stairs/SM_Stairs_Civic_3x150cm",
 	"/Game/Art/Environment/Urban/Industrial/Stairs/SM_Stairs_Industrial_3x150cm",
@@ -80,7 +77,6 @@ const ROOF_PATHS: Array[String] = [
 	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4",
 	"/Game/Art/Environment/Urban/Roofs/SM_RoofUrban_Ext_EndB_2x4x4_Mirror",
 ]
-
 const AC: GDScript = preload("res://src/core/collision/authored_collision.gd")
 
 var fails: int = 0
@@ -123,6 +119,7 @@ func _cleanup() -> void:
 
 # ------------------------------------------------------------------ D6 trace
 
+
 func _count_lines(path: String) -> int:
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -154,7 +151,7 @@ func _check_trace_cap() -> void:
 	var trace: RefCounted = (load("res://src/ai/statetree/trace.gd") as GDScript).new()
 	trace.configure(TRACE_PATH)
 	for i: int in range(TRACE_PUSH_ROWS):
-		trace.push({"kind": "tick", "tick": i, "t": float(i) / 60.0})
+		trace.push({ "kind": "tick", "tick": i, "t": float(i) / 60.0 })
 	trace.flush()
 	var ring: int = int(trace.count())
 	var dropped: int = int(trace.dropped)
@@ -170,7 +167,11 @@ func _check_trace_cap() -> void:
 		"trace counts %d rows dropped past the ring" % dropped,
 		"trace dropped counter is %d, expected %d" % [dropped, TRACE_PUSH_ROWS - TRACE_MAX_ROWS])
 	_check(lines <= TRACE_MAX_ROWS,
-		"trace NDJSON file honours the %d-row cap (%d lines, %d bytes)" % [TRACE_MAX_ROWS, lines, bytes],
+		"trace NDJSON file honours the %d-row cap (%d lines, %d bytes)" % [
+			TRACE_MAX_ROWS,
+			lines,
+			bytes,
+		],
 		"trace NDJSON file is unbounded: %d lines written for %d pushed rows (cap %d); ring=%d dropped=%d" % [
 			lines, TRACE_PUSH_ROWS, TRACE_MAX_ROWS, ring, dropped])
 
@@ -191,7 +192,7 @@ func _check_trace_file_budget() -> void:
 	var trace: RefCounted = script_res.new()
 	trace.configure(TRACE_FILE_PATH)
 	for i: int in range(TRACE_FILE_PUSH):
-		trace.push({"kind": "tick", "tick": i, "t": float(i) / 60.0})
+		trace.push({ "kind": "tick", "tick": i, "t": float(i) / 60.0 })
 	trace.flush()
 	var rows: int = int(trace.file_rows)
 	var bytes: int = int(trace.file_bytes)
@@ -217,7 +218,7 @@ func _check_trace_file_budget() -> void:
 		"file_bytes=%d but the file is %d bytes" % [bytes, disk])
 	# The sink must STOP, not slow down: another 6000 rows add no line.
 	for i2: int in range(TRACE_FILE_EXTRA):
-		trace.push({"kind": "tick", "tick": TRACE_FILE_PUSH + i2, "t": 0.0})
+		trace.push({ "kind": "tick", "tick": TRACE_FILE_PUSH + i2, "t": 0.0 })
 	trace.flush()
 	var total: int = TRACE_FILE_PUSH + TRACE_FILE_EXTRA
 	var lines2: int = _count_lines(TRACE_FILE_PATH)
@@ -238,7 +239,7 @@ func _check_trace_file_budget() -> void:
 	var trace2: RefCounted = script_res.new()
 	trace2.configure(TRACE_BYTES_PATH)
 	for i3: int in range(TRACE_FAT_ROWS):
-		trace2.push({"kind": "tick", "tick": i3, "pad": fat_row})
+		trace2.push({ "kind": "tick", "tick": i3, "pad": fat_row })
 	trace2.flush()
 	var fat_rows: int = int(trace2.file_rows)
 	var fat_bytes: int = int(trace2.file_bytes)
@@ -251,7 +252,11 @@ func _check_trace_file_budget() -> void:
 		"the byte budget binds before the row budget (%d of %d rows)" % [fat_rows, TRACE_FAT_ROWS],
 		"the byte budget never bound: %d of %d rows written" % [fat_rows, TRACE_FAT_ROWS])
 	_check(fat_bytes <= file_max_bytes and fat_disk <= file_max_bytes,
-		"the huge-row sink stays inside %d bytes (accounted %d, disk %d)" % [file_max_bytes, fat_bytes, fat_disk],
+		"the huge-row sink stays inside %d bytes (accounted %d, disk %d)" % [
+			file_max_bytes,
+			fat_bytes,
+			fat_disk,
+		],
 		"the huge-row sink exceeded the byte budget: accounted %d, disk %d, cap %d" % [
 			fat_bytes, fat_disk, file_max_bytes])
 	_check(fat_dropped == TRACE_FAT_ROWS - fat_rows,
@@ -260,6 +265,7 @@ func _check_trace_file_budget() -> void:
 
 
 # ------------------------------------------------------- D7 authored data
+
 
 func _element_min_extent(el: Dictionary) -> float:
 	# Box: authored full extents in UE cm. Convex: baked-in vertex AABB is the
@@ -314,7 +320,7 @@ func _measure_collision_data() -> Dictionary:
 			if etype != "box" and etype != "convex":
 				continue
 			var min_ext: float = _element_min_extent(el)
-			var row: Dictionary = {"path": path, "index": i, "min_ext_m": min_ext}
+			var row: Dictionary = { "path": path, "index": i, "min_ext_m": min_ext }
 			if etype == "box":
 				if min_ext < ZERO_EPS_M:
 					row["profile"] = str(rec.get("collision_profile", ""))
@@ -379,6 +385,7 @@ func _check_collision_data(data: Dictionary) -> void:
 
 # ---------------------------------------------------- D7 shape + Jolt probe
 
+
 func _points_aabb(pts: PackedVector3Array) -> AABB:
 	if pts.is_empty():
 		return AABB()
@@ -401,7 +408,7 @@ func _degenerate_hulls(shapes: Array) -> Array:
 		var a: AABB = _points_aabb(pts)
 		var mn: float = minf(minf(a.size.x, a.size.y), a.size.z)
 		if mn < FLAT_EPS_M:
-			out.append({"points": pts.size(), "extent_m": mn, "aabb": a})
+			out.append({ "points": pts.size(), "extent_m": mn, "aabb": a })
 	return out
 
 
@@ -508,19 +515,40 @@ func _check_planar_rule() -> void:
 		"ward zone at 160 placements emits no shape",
 		"ward zone at 160 placements emits %d shape(s)" % s160.size())
 	_check(after160 == after1 + 1,
-		"a second placement count is one more resolve, one more skip (%d -> %d)" % [after1, after160],
+		"a second placement count is one more resolve, one more skip (%d -> %d)" % [
+			after1,
+			after160,
+		],
 		"planar counter moved %d -> %d, expected +1" % [after1, after160])
 	var st: Dictionary = AC.stats() as Dictionary
 	var paths: Array = st.get("planar_skipped_paths", []) as Array
-	_check(paths.has(WARD_ZONE), "the ward path is listed in planar_skipped_paths", "ward path missing from %s" % str(paths))
-	_check(paths.has(FX_CENTER), "the FX quad path is listed in planar_skipped_paths", "FX path missing from %s" % str(paths))
-	_check(paths.size() <= 32, "the reported path list is capped at 32 (%d)" % paths.size(), "path list is unbounded: %d" % paths.size())
+	_check(
+		paths.has(WARD_ZONE),
+		"the ward path is listed in planar_skipped_paths",
+		"ward path missing from %s" % str(paths),
+	)
+	_check(
+		paths.has(FX_CENTER),
+		"the FX quad path is listed in planar_skipped_paths",
+		"FX path missing from %s" % str(paths),
+	)
+	_check(
+		paths.size() <= 32,
+		"the reported path list is capped at 32 (%d)" % paths.size(),
+		"path list is unbounded: %d" % paths.size(),
+	)
 
 	var fx: Dictionary = AC.resolve(FX_CENTER, 6) as Dictionary
 	var fx_shapes: Array = fx["shapes"] as Array
 	_check(fx_shapes.is_empty() and int(fx.get("planar_convex_skipped", 0)) == 1,
-		"FXSHAPES_1_FXQuadPivotCenter emits no shape (%d shapes, planar=%d)" % [fx_shapes.size(), int(fx.get("planar_convex_skipped", 0))],
-		"FX quad still emits %d shape(s), planar=%d" % [fx_shapes.size(), int(fx.get("planar_convex_skipped", 0))])
+		"FXSHAPES_1_FXQuadPivotCenter emits no shape (%d shapes, planar=%d)" % [
+			fx_shapes.size(),
+			int(fx.get("planar_convex_skipped", 0)),
+		],
+		"FX quad still emits %d shape(s), planar=%d" % [
+			fx_shapes.size(),
+			int(fx.get("planar_convex_skipped", 0)),
+		])
 	var fx2: Dictionary = AC.resolve(FX_DOWN_EDGE, 6) as Dictionary
 	_check((fx2["shapes"] as Array).is_empty() and int(fx2.get("planar_convex_skipped", 0)) == 1,
 		"FXSHAPES_1_FXQuadPivotDownEdge emits no shape",
@@ -665,13 +693,19 @@ func _check_ward_grounding() -> void:
 		"cannot rebuild the pre-fix ward hull: %d points" % pts.size())
 	_check(resolved.is_empty() and resolved_offsets.is_empty(),
 		"the loader's ward set is empty: 0 shapes, 0 offsets",
-		"the loader's ward set is not empty: %d shapes, %d offsets" % [resolved.size(), resolved_offsets.size()])
+		"the loader's ward set is not empty: %d shapes, %d offsets" % [
+			resolved.size(),
+			resolved_offsets.size(),
+		])
 	_check(not fixed_hit.is_empty() and absf(fixed_y) <= 0.02,
 		"a downward ray from y=2.0 reaches the floor at y=%.3f with the resolved set" % fixed_y,
 		"the grounding ray was stopped at y=%.3f (expected the floor at y~0)" % fixed_y)
 	_check(not pre_hit.is_empty() and absf(pre_y - 1.0) <= 0.1,
 		"the synthetic pre-fix hull answers the same ray at y=%.3f (control: the defect was real)" % pre_y,
-		"the control sheet did not answer the ray at y=1.0 (hit=%s y=%.3f)" % [str(not pre_hit.is_empty()), pre_y])
+		"the control sheet did not answer the ray at y=1.0 (hit=%s y=%.3f)" % [
+			str(not pre_hit.is_empty()),
+			pre_y,
+		])
 	control.queue_free()
 	floor_body.queue_free()
 	await physics_frame
@@ -752,7 +786,11 @@ func _probe_placed_ward_sheet(hull: Shape3D) -> void:
 	var tr: Transform3D = loader.call("_dict_to_transform", rec) as Transform3D
 	loader.free()
 	var sc: Vector3 = tr.basis.get_scale()
-	var scaled: Dictionary = AC.scaled_variant("w10_placed_ward", {"shapes": [hull]}, sc) as Dictionary
+	var scaled: Dictionary = AC.scaled_variant(
+		"w10_placed_ward",
+		{ "shapes": [hull] },
+		sc,
+	) as Dictionary
 	var placed: Shape3D = (scaled["shapes"] as Array)[0] as Shape3D
 	var body := StaticBody3D.new()
 	body.name = "W10PlacedWardSheet"
@@ -807,6 +845,7 @@ func _probe_placed_ward_sheet(hull: Shape3D) -> void:
 
 
 # ------------------------------------------------------------ D10 diagnostic
+
 
 func _dump_d10() -> void:
 	var loader: Node = (load("res://src/core/level_loader.gd") as GDScript).new()
@@ -917,13 +956,13 @@ func _probe_roof_union(loader: Node) -> void:
 
 
 func _roof_field_probe(mesh: Mesh, shapes: Array, offsets: Array, scale: Vector3) -> Dictionary:
-	var base := Vector3(40000.0, 0.0, 40000.0)
+	var base := Vector3(40_000.0, 0.0, 40_000.0)
 	var use_shapes: Array = shapes
 	var body_scale: Vector3 = Vector3.ONE
 	if not scale.is_equal_approx(Vector3.ONE):
 		# Jolt refuses a non-uniform CollisionShape3D.scale for convex shapes;
 		# `_add_collider_shapes` bakes it, so the probe must too.
-		use_shapes = (AC.scaled_variant("w10_roof_probe", {"shapes": shapes}, scale)["shapes"]) as Array
+		use_shapes = (AC.scaled_variant("w10_roof_probe", { "shapes": shapes }, scale)["shapes"]) as Array
 	else:
 		body_scale = scale
 	var rig := Node3D.new()
@@ -947,14 +986,22 @@ func _roof_field_probe(mesh: Mesh, shapes: Array, offsets: Array, scale: Vector3
 	var pts: Array[Dictionary] = []
 	for ix: int in range(5):
 		for iz: int in range(5):
-			var x: float = lerpf(aabb.position.x, aabb.position.x + aabb.size.x, (float(ix) + 0.5) / 5.0) * scale.x
-			var z: float = lerpf(aabb.position.z, aabb.position.z + aabb.size.z, (float(iz) + 0.5) / 5.0) * scale.z
+			var x: float = lerpf(
+				aabb.position.x,
+				aabb.position.x + aabb.size.x,
+				(float(ix) + 0.5) / 5.0,
+			) * scale.x
+			var z: float = lerpf(
+				aabb.position.z,
+				aabb.position.z + aabb.size.z,
+				(float(iz) + 0.5) / 5.0,
+			) * scale.z
 			var from: Vector3 = base + Vector3(x, top * scale.y + 2.0, z)
 			var to: Vector3 = base + Vector3(x, top * scale.y - 12.0, z)
 			var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
 			if hit.is_empty():
 				continue
-			pts.append({"x": x, "z": z, "y": (hit["position"] as Vector3).y - base.y})
+			pts.append({ "x": x, "z": z, "y": (hit["position"] as Vector3).y - base.y })
 	var apex: float = -INF
 	var eave: float = INF
 	for p: Dictionary in pts:
@@ -965,11 +1012,13 @@ func _roof_field_probe(mesh: Mesh, shapes: Array, offsets: Array, scale: Vector3
 		for j: int in range(i + 1, pts.size()):
 			var a: Dictionary = pts[i] as Dictionary
 			var b: Dictionary = pts[j] as Dictionary
-			var run: float = Vector2(float(b["x"]) - float(a["x"]), float(b["z"]) - float(a["z"])).length()
+			var run: float = Vector2(
+				float(b["x"]) - float(a["x"]),
+				float(b["z"]) - float(a["z"]),
+			).length()
 			if run < 0.25:
 				continue
 			pitch = maxf(pitch, rad_to_deg(atan2(absf(float(b["y"]) - float(a["y"])), run)))
 	rig.queue_free()
 	await physics_frame
-	return {"n": pts.size(), "apex": apex, "eave": eave, "pitch": pitch}
-
+	return { "n": pts.size(), "apex": apex, "eave": eave, "pitch": pitch }

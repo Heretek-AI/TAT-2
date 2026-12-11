@@ -285,7 +285,7 @@ def build_icons(out: Path) -> bool:
     branding.mkdir(parents=True, exist_ok=True)
 
     def run(args: list[str]) -> None:
-        subprocess.run([magick, *args], check=True)
+        subprocess.run([magick, *args], check=True, timeout=120)  # B8-08
 
     run(
         [
@@ -340,7 +340,7 @@ def run_import(out: Path) -> None:
         "--import",
     ]
     print("  running:", " ".join(cmd))
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)  # B8-08
     tail = "\n".join((result.stdout + result.stderr).splitlines()[-8:])
     print(tail)
     if result.returncode != 0:
@@ -413,8 +413,17 @@ def main() -> None:
         build_icons(out)
 
     print("[5/6] manifest")
+    # B5-02: the runtime cap follows MobileProfile.texture_cap() per tier
+    # (512/1024/2048); --texture-cap remains the import-time size_limit for
+    # this project build. Record the full table so the manifest states the
+    # shipped ceilings, not one flat number.
     manifest = {
         "texture_cap": args.texture_cap,
+        "texture_caps_by_tier": {
+            "performance": 512,
+            "balanced": 1024,
+            "quality": 2048,
+        },
         "renderer": args.renderer,
         "abi": args.abi,
         "levels": level_count,

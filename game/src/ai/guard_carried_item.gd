@@ -1,4 +1,5 @@
 extends Node3D
+
 ## Carried-item (pickpocket) proxy on a guard's belt. Checked in (issue #4 /
 ## Phase 17 task 17.1): guard_ai used to compile this per process through a
 ## static dynamic-GDScript cache; it is now a preloaded script resource, so the

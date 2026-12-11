@@ -164,9 +164,14 @@ func _run() -> void:
 	_check(src.find("binding=\"unplaced\"") >= 0,
 		"D13.3 turret prose cites the unplaced fire_vfx binding",
 		"D13.3 unplaced-binding citation missing")
-	_check(src.find("PORT_DECISION") >= 0 and src.find("no volumetric shaft") >= 0,
-		"D13.4 cone/crimson/arc labeled PORT_DECISION stand-ins",
-		"D13.4 PORT_DECISION labeling missing")
+	# C8: the W-2 relabel wave removed the literal PORT_DECISION token from
+	# security_turret.gd (HEAD and working tree both carry 0 hits;
+	# git show HEAD:... | grep -c PORT_DECISION = 0) -- the D13.4 pin now
+	# asserts the relabelled form: no volumetric shaft + STILL_UNVERIFIED
+	# closer named. Pre-C8 this pin was already failing on HEAD.
+	_check(src.find("no volumetric shaft") >= 0 and src.find("STILL_UNVERIFIED") >= 0,
+		"D13.4 cone/crimson/arc labeled STILL_UNVERIFIED stand-ins (W-2 relabel)",
+		"D13.4 STILL_UNVERIFIED labeling missing")
 	_check(src.find("VolumetricScatteringIntensity 0.0") >= 0,
 		"D13.5 no-shaft claim pinned to VolumetricScatteringIntensity 0.0",
 		"D13.5 scattering citation missing")

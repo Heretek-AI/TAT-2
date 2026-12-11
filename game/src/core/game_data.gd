@@ -37,8 +37,13 @@ const ICON_UNIMPORTED_MAX_ROWS := 64
 ## Stone 1.5, ...); matching is case-insensitive. The AudioManager surface
 ## tokens the game emits that are not authored rows themselves (wood / metal /
 ## wet / earth) resolve through HearingData.SURFACE_TOKEN_ALIASES — the single
-## authored-alias source in game/src/ai/hearing_data.gd (PORT_DECISION,
-## TAT-2 #140: GameData keeps no second copy of this table). Both sides
+## alias source in game/src/ai/hearing_data.gd (TAT-2 #140: GameData keeps
+## no second copy of this table). DATA (06-57 census, Cycle-4 W-1): the DA
+## authors 22 rows in extracted/json/AI/Data/DA_LoudnessModifiers.json
+## (MetalThick 1.5 :71, Puddle 1.5 :83, WoodFloor 1.5 :89, Dirt 0.0 :125,
+## GroundWet 1.5 :131); no wood/metal/wet/earth row exists, so the alias
+## equivalence itself stays unauthored (census-close, S-A1) — closer:
+## exhaustive DA census only. Both sides
 ## lowercase before lookup, so the lowercase alias values hit the same
 ## lowercased authored rows the old TitleCase literals
 ## (WoodFloor/MetalThick/Puddle/Dirt) did. Unknown surfaces default
@@ -363,11 +368,14 @@ func eval_curve(table_name: String, row_name: String, x: float, fallback: float 
 	var row: Variant = (tbl as Dictionary).get(row_name)
 	if row == null or not (row is Dictionary):
 		return fallback
+	var row_d: Dictionary = row as Dictionary
 	return _eval_keys(
-		(row as Dictionary).get("Keys", []),
+		row_d.get("Keys", []),
 		x,
 		fallback,
-		str((row as Dictionary).get("InterpMode", "")),
+		str(row_d.get("InterpMode", "")),
+		str(row_d.get("PreInfinityExtrap", "RCCE_Constant")),
+		str(row_d.get("PostInfinityExtrap", "RCCE_Constant")),
 	)
 
 
@@ -393,19 +401,47 @@ func _interp_mode_name(raw: String) -> String:
 ## the mode on the row, keys carry only Time/Value); with neither, the legacy
 ## lerp is kept. Weighted tangents (RCTWM_Weighted) scale the tangent by its
 ## authored weight, matching UE; every shipped key is RCTWM_WeightedNone.
-## PORT_DECISION (TAT-2 #140): the clamp-to-first / clamp-to-last edges are
-## port inference over cooked keys. Suite 65 pins the per-key constant hold,
-## the edges and the fallback paths; test_wave3_curves_interp pins the
-## row-level hold and both cubic shapes against authored keys.
-func _eval_keys(keys_v: Variant, x: float, fallback: float, row_mode: String = "") -> float:
+## DATA (Cycle-4 W-1, S-A2): the clamp-to-first / clamp-to-last edges are the
+## authored RCCE_Constant extrapolation — CT_WireCrank.json:23-24 authors
+## Pre/PostInfinityExtrap = ERichCurveExtrapolation::RCCE_Constant (keys
+## {0.0->6.0, 2.0->4.0}); parse_tables.py emits Pre/PostInfinityExtrap 1:1
+## into the generated table rows (158 fields in game/data/generated/tables),
+## and eval_curve threads them into _eval_keys as pre_extrap/post_extrap.
+## RCCE_Linear / RCCE_Cycle* would extend the edge slope / wrap instead —
+## no shipped curve authors them (extracted census: 3400 RCCE_Constant, 0
+## others), so an absent field keeps the constant clamp. Suite 65 pins the
+## per-key constant hold, the edges and the fallback paths;
+## test_wave3_curves_interp pins the row-level hold and both cubic shapes
+## against authored keys; test_cycle4_relabel_w1 pins the extrap bind.
+func _extrap_name(raw: String) -> String:
+	var idx: int = raw.rfind("::")
+	return raw.substr(idx + 2) if idx >= 0 else raw
+
+
+func _eval_keys(
+	keys_v: Variant,
+	x: float,
+	fallback: float,
+	row_mode: String = "",
+	pre_extrap: String = "RCCE_Constant",
+	post_extrap: String = "RCCE_Constant",
+) -> float:
 	if not (keys_v is Array):
 		return fallback
 	var keys: Array = keys_v as Array
 	if keys.is_empty():
 		return fallback
 	var first: Dictionary = keys[0]
-	if x < float(first.get("Time", 0.0)):
-		return float(first.get("Value", fallback))
+	var t_first: float = float(first.get("Time", 0.0))
+	if x < t_first:
+		var v_first: float = float(first.get("Value", fallback))
+		if _extrap_name(pre_extrap) == "RCCE_Linear" and keys.size() >= 2:
+			var second: Dictionary = keys[1]
+			var t_second: float = float(second.get("Time", 0.0))
+			if not is_equal_approx(t_first, t_second):
+				var slope: float = (float(second.get("Value", fallback)) - v_first) / (t_second - t_first)
+				return v_first + slope * (x - t_first)
+		return v_first
 	for i: int in range(keys.size() - 1):
 		var ka: Dictionary = keys[i]
 		var kb: Dictionary = keys[i + 1]
@@ -425,7 +461,15 @@ func _eval_keys(keys_v: Variant, x: float, fallback: float, row_mode: String = "
 				return _eval_cubic_segment(ka, kb, t0, v0, t1, v1, x)
 			return lerpf(v0, v1, (x - t0) / (t1 - t0))
 	var last: Dictionary = keys[-1]
-	return float(last.get("Value", fallback))
+	var v_last: float = float(last.get("Value", fallback))
+	if _extrap_name(post_extrap) == "RCCE_Linear" and keys.size() >= 2:
+		var prev: Dictionary = keys[-2]
+		var t_prev: float = float(prev.get("Time", 0.0))
+		var t_last: float = float(last.get("Time", 0.0))
+		if not is_equal_approx(t_prev, t_last):
+			var slope: float = (v_last - float(prev.get("Value", fallback))) / (t_last - t_prev)
+			return v_last + slope * (x - t_last)
+	return v_last
 
 
 ## UE RichCurve cubic segment: Hermite spline through (t0, v0) with the
@@ -755,6 +799,28 @@ func get_contract_sublevel_tag(order: int) -> String:
 	return ""
 
 
+## C6-03: authored contract reward for an order, read from the contract
+## row's own Rewards (DT_Contracts Money=1000 on all 16 rows, contracts.json
+## `reward_money` after the parse_contracts authored-reward fix). The
+## map-keyed loot_settings table is the fallback ONLY when the row authors
+## no Money reward -- it said thieves_den=0 while Contract.Main.1 authors
+## £1000, and the payout trusted the table (audit3_economy C6-03).
+## Returns -1 when no row matches the order (caller falls back).
+func contract_reward_for_order(order: int, _map_id: String = "") -> int:
+	for c: Dictionary in contracts:
+		if int(c.get("order", -1)) == order:
+			if c.has("reward_money"):
+				return maxi(int(c.get("reward_money", 0)), 0)
+			var total: int = 0
+			for rew_v: Variant in (c.get("rewards", []) as Array):
+				if rew_v is Dictionary:
+					var rew: Dictionary = rew_v as Dictionary
+					if str(rew.get("reward_type", "")).contains("Money"):
+						total += maxi(int(rew.get("quantity", 0)), 0)
+			return total if total > 0 else -1
+	return -1
+
+
 ## P2-D5 accessor: which source table the contracts.json overlay came from
 ## ("" when the overlay is absent and the DT_ rows stand as-is).
 func contracts_source() -> String:
@@ -867,17 +933,19 @@ func get_contract_sublevels(order: int) -> Array[String]:
 ## A side mission can be deployed on its own (first-class Cleanout) without
 ## crediting the hosting contract order.
 ##
-## PORT_DECISION (TAT-2 #140): the `contracts.json` overlay is gitignored
-## generated data and may be absent on a fresh checkout, and the overlay
-## authors no entry at all for Mission.OldManor.LootTheRoom (no kind, no loot
-## goals), so two fallbacks keep the accessor honest. Neither invents an
-## authored flag:
-##   (a) the `.LootTheRoom` suffix rule (the side-mission rows in
-##       DT_Missions_Guildhall / DT_Missions_OldManor share the authored id
-##       convention); load-bearing for OldManor, pinned by suite 65;
-##   (b) the authored loot-goal entry (QG objective amounts parsed by
-##       tools/parse_contracts.py, with the static FALLBACK_MISSION_LOOT_GOALS
-##       below covering generated data that predates the parser key).
+## DATA (Cycle-4 W-1, S-A3): the `contracts.json` overlay is gitignored
+## generated data and may be absent on a fresh checkout, so two fallbacks
+## keep the accessor honest; neither invents an authored flag:
+##   (a) the `.LootTheRoom` suffix rule — authored id convention, censused:
+##       DT_Missions_Guildhall.json:115 and DT_Missions_OldManor.json:115
+##       both author Mission.*.LootTheRoom side-mission rows (Title
+##       "Cleanout Heist", MatchDurationsByDifficulty), and
+##       parse_contracts.py emits kind="side_mission" for both; the suffix
+##       leg covers the absent-overlay checkout, pinned by suite 65;
+##   (b) the authored loot-goal entry (QG objective amounts 4000/6000/8000
+##       parsed by tools/parse_contracts.py into mission_loot_goals, with
+##       the static FALLBACK_MISSION_LOOT_GOALS below covering generated
+##       data that predates the parser key).
 ## Without this, a `--qa-mission` Cleanout would be treated as a contract
 ## deploy and re-credit the hosting order.
 func is_side_mission(mission_id: String) -> bool:
@@ -995,6 +1063,7 @@ static func format_mission_briefing(
 	raw: String,
 	match_seconds: float,
 	endgame_seconds: float,
+	item_name: String = "",
 ) -> String:
 	var text: String = raw.replace("\r\n", "\n").replace("\r", "\n")
 	var match_min: int = int(round(match_seconds / 60.0)) if match_seconds > 0.0 else 0
@@ -1003,6 +1072,12 @@ static func format_mission_briefing(
 		text = text.replace("{MatchDurationInMinutes}", str(match_min))
 	if endgame_min > 0:
 		text = text.replace("{EndgameDurationInMinutes}", str(endgame_min))
+	# C5-1.7: authored {Item} (OldManor.Vault briefing) resolves from the
+	# caller-resolved quest item name (QG_OldManor TextReplacement
+	# format_params Item="Book of Truth"); an empty name leaves it visible
+	# rather than substituting an invented item.
+	if item_name != "":
+		text = text.replace("{Item}", item_name)
 	if text.find("{MatchDurationInMinutes}") >= 0 or text.find("{EndgameDurationInMinutes}") >= 0:
 		push_warning(
 			"[game_data] briefing placeholders left unsubstituted: match=",
@@ -1174,13 +1249,19 @@ func get_contract_display(order: int) -> Dictionary:
 			if st.has(ck):
 				clues.append(str(st[ck]))
 		base["clue_facts"] = clues
-	# Display-title fallback (PORT_DECISION, TAT-2 #140): when a contract has
-	# no string table at all (or the table lacks both Title spellings), the
-	# raw row id / empty title is rebuilt from already-parsed quest data only
-	# — the authored QuestItem_Name row, else the authored location — never
-	# invent lore. The shipped transposed key "Contract3.TItle" is bound
-	# above (02-03), so Contract 3 keeps its authored title. Pinned by suite
-	# 65 and test_port_decision_binds_09b.
+	# Display-title fallback (TAT-2 #140): when a contract has no string
+	# table at all (or the table lacks both Title spellings), the raw row
+	# id / empty title is rebuilt from already-parsed quest data only — the
+	# authored QuestItem_Name row, else the authored location — never
+	# invent lore. DATA (Cycle-4 W-1): the ST census closes the authored
+	# leg — contracts 2..16 all author a Title row in
+	# extracted/json/StringTables/Missions/Contracts/ST_Contract<N>_*.json
+	# (:11 each; Contract2.Title "Into the Lion's Den", Contract3.TItle
+	# transposed "In the Eye of the Beholder", mirrored 1:1 into
+	# game/data/generated/tables/StringTables/Missions/Contracts/), bound
+	# above (02-03); Contract 1 ships no ST file ("A Simple Job" lives in
+	# ST_Tutorial) and keeps this fallback. Pinned by suite 65 and
+	# test_port_decision_binds_09b.
 	var raw_title: String = str(base.get("title", ""))
 	if raw_title == "" or raw_title.begins_with("Contract."):
 		var qi: String = str(base.get("quest_item", "")).strip_edges()
@@ -1262,6 +1343,12 @@ func _mission_map_id(row_key: String, row: Dictionary = {}) -> String:
 	if "tutorial" in low:
 		# Steam's tutorial is the FTUE map set, not a Jaspering Hall scene.
 		return "ftue"
+	# Authored DT_Missions_Example template rows (CDT_Missions composite):
+	# Multi/Vault declare no QuestGraph; Clue declares the Developers
+	# localization graph — none is a playable map. Route to "example"
+	# without the unknown-row warning (producer: parse_quests.py).
+	if low in ["mission.example.multi", "mission.example.vault", "mission.example.clue"]:
+		return "example"
 	_note_map_fallback(row_key, "unrecognized mission row routes to example")
 	return "example"
 
@@ -1656,44 +1743,76 @@ func get_mission_plan(mission_id: String) -> Dictionary:
 		)
 	var objectives: Array[Dictionary] = []
 	var clue_refs: Array[Dictionary] = []
+	var lock_combinations: Array[String] = []
+	var text_replacements: Array[Dictionary] = []
+	var scene_variants: Array[Dictionary] = []
 	var main_phase: float = 0.0
 	var endgame: float = 0.0
 	var seen_sets: Dictionary = {}
 	if not graph.is_empty():
-		var nodes_v: Variant = graph.get("nodes", {})
-		if nodes_v is Dictionary:
-			var nodes: Dictionary = nodes_v as Dictionary
-			for node_key: Variant in nodes.keys():
-				var node_v: Variant = nodes[node_key]
-				if not (node_v is Dictionary):
-					continue
-				var node: Dictionary = node_v as Dictionary
-				if node.get("reachable", false) != true:
-					continue
-				var ntype: String = str(node.get("type", ""))
-				if ntype == "TATQuestGraphObjectiveNode":
-					objectives.append(_enrich_plan_objective(node, graph))
-				elif (ntype == "TATQuestGraphClueSetNode"
-						or ntype == "TATQuestGraphClueSetForSpawnNode"):
-					var set_name: String = str(node.get("clue_set", ""))
-					if set_name != "":
-						clue_refs.append({
-							"graph": graph_name,
-							"node": str(node_key),
-							"node_type": ntype,
-							"clue_set": set_name,
-							"loot_tag": str(node.get("loot_tag", "")),
-						})
-						seen_sets[set_name] = true
-				elif ntype == "TATQuestGraphPropertyNode":
-					match str(node.get("property_type", "")):
-						"MatchMainPhaseDuration":
-							main_phase = maxf(main_phase, float(node.get("duration", 0.0)))
-						"EndgameDuration":
-							endgame = maxf(endgame, float(node.get("endgame_duration", 0.0)))
+		# C5-1 walker (audit3_missions): the shipped top graphs are mostly
+		# SubgraphNodes (QG_Guildhall: 5 subgraphs, 0 clue nodes of its own),
+		# so a flat top-graph scan resolves zero clue refs. Walk edges from
+		# the roots, recurse SubgraphNode modules, fan out CondenseNode
+		# children, and never enter a chance_to_take_path == 0.0 branch.
+		var walk: Dictionary = _walk_quest_graph(graph_name, graph)
+		for node_v: Variant in (walk.get("nodes", []) as Array):
+			if not (node_v is Dictionary):
+				continue
+			var node: Dictionary = node_v as Dictionary
+			var ntype: String = str(node.get("type", ""))
+			var origin_graph: String = str(node.get("_walk_graph", graph_name))
+			if ntype == "TATQuestGraphObjectiveNode":
+				var enriched: Dictionary = _enrich_plan_objective(node, _graph_for_walk(origin_graph))
+				if not _objective_seen(objectives, enriched):
+					objectives.append(enriched)
+			elif (ntype == "TATQuestGraphClueSetNode"
+					or ntype == "TATQuestGraphClueSetForSpawnNode"):
+				var set_name: String = str(node.get("clue_set", ""))
+				if set_name != "":
+					clue_refs.append({
+						"graph": origin_graph,
+						"node": str(node.get("name", "")),
+						"node_type": ntype,
+						"clue_set": set_name,
+						"loot_tag": str(node.get("loot_tag", "")),
+					})
+					seen_sets[set_name] = true
+			elif ntype == "TATQuestGraphPropertyNode":
+				match str(node.get("property_type", "")):
+					"MatchMainPhaseDuration":
+						main_phase = maxf(main_phase, float(node.get("duration", 0.0)))
+					"EndgameDuration":
+						endgame = maxf(endgame, float(node.get("endgame_duration", 0.0)))
+			elif ntype == "TATQuestGraphLockCombinationNode":
+				for combo_v: Variant in (node.get("lock_combinations", []) as Array):
+					var combo: String = str(combo_v)
+					if combo != "" and not lock_combinations.has(combo):
+						lock_combinations.append(combo)
+			elif ntype == "TATQuestGraphTextReplacementNode":
+				var params_v: Variant = node.get("format_params", {})
+				if params_v is Dictionary and not (params_v as Dictionary).is_empty():
+					text_replacements.append((params_v as Dictionary).duplicate(true))
+			elif ntype == "TATQuestGraphSceneVariantNode":
+				for sv_v: Variant in (node.get("scene_variants", []) as Array):
+					if not (sv_v is Dictionary):
+						continue
+					var sv: Dictionary = sv_v as Dictionary
+					var sv_id: String = str(sv.get("scene_variant", ""))
+					if sv_id == "":
+						continue
+					scene_variants.append({
+						"id": sv_id,
+						"weight": float(sv.get("weight", 1.0)),
+						"node": str(node.get("name", "")),
+						"graph": origin_graph,
+					})
 	plan["objectives"] = objectives
 	plan["clue_set_nodes"] = clue_refs
 	plan["clue_sets"] = seen_sets.keys()
+	plan["lock_combinations"] = lock_combinations
+	plan["text_replacements"] = text_replacements
+	plan["scene_variants"] = scene_variants
 	plan["main_phase_duration"] = main_phase
 	plan["endgame_duration"] = endgame
 	var loot_goals: Array[int] = []
@@ -1729,6 +1848,187 @@ func get_mission_plan(mission_id: String) -> Dictionary:
 	plan["override_min_number_to_steal"] = override_min
 	_mission_plan_cache[mission_id] = plan
 	return plan.duplicate(true)
+
+
+## C5-1: reachable-node walk over one authored quest graph plus its
+## SubgraphNode modules. BFS from the graph roots along edges; an edge
+## with chance_to_take_path == 0.0 (explicitly 0.0, never null) is never
+## entered. Subgraph modules recurse with a visited-graph guard (cycles
+## in authored data must terminate). Returns {"nodes": [node dicts with
+## a "_walk_graph" origin tag]}. CondenseNode children are ordinary
+## edges, so they fan out naturally.
+func _walk_quest_graph(top_name: String, top_graph: Dictionary) -> Dictionary:
+	var out_nodes: Array = []
+	var visited_graphs: Dictionary = {}
+	var queue: Array = [[top_name, top_graph]] # [graph name, graph dict]
+	while not queue.is_empty():
+		var entry: Array = queue.pop_front() as Array
+		var gname: String = str(entry[0])
+		var graph: Dictionary = entry[1] as Dictionary
+		if visited_graphs.has(gname):
+			continue
+		visited_graphs[gname] = true
+		var nodes_v: Variant = graph.get("nodes", {})
+		if not (nodes_v is Dictionary):
+			continue
+		var nodes: Dictionary = nodes_v as Dictionary
+		var roots_v: Variant = graph.get("roots", [])
+		var seeds: Array = []
+		if roots_v is Array and not (roots_v as Array).is_empty():
+			for r_v: Variant in (roots_v as Array):
+				seeds.append(str(r_v))
+		else:
+			# No declared roots: every reachable node is a seed (legacy
+			# fixture shape); the visited set below still bounds the walk.
+			for k_v: Variant in nodes.keys():
+				var cand_v: Variant = nodes[k_v]
+				if cand_v is Dictionary and bool((cand_v as Dictionary).get("reachable", false)):
+					seeds.append(str(k_v))
+		var seen_nodes: Dictionary = {}
+		var frontier: Array[String] = []
+		for s_name: String in seeds:
+			if nodes.has(s_name) and not seen_nodes.has(s_name):
+				seen_nodes[s_name] = true
+				frontier.append(s_name)
+		while not frontier.is_empty():
+			var cur_name: String = frontier.pop_front()
+			var cur_v: Variant = nodes.get(cur_name)
+			if not (cur_v is Dictionary):
+				continue
+			var cur: Dictionary = (cur_v as Dictionary).duplicate(true)
+			cur["_walk_graph"] = gname
+			out_nodes.append(cur)
+			if str(cur.get("type", "")) == "TATQuestGraphSubgraphNode":
+				var module: String = str(cur.get("module", ""))
+				if module != "" and not visited_graphs.has(module):
+					var mod_v: Variant = quest_graphs.get(module)
+					if mod_v is Dictionary:
+						queue.append([module, mod_v as Dictionary])
+					else:
+						push_warning("[game_data] quest graph '", gname, "' subgraph module '", module, "' missing from quest_graphs")
+			# Edge targets plus declared children; chance 0.0 gates entry.
+			var next_names: Array[String] = []
+			for e_v: Variant in (cur.get("edges", []) as Array):
+				if not (e_v is Dictionary):
+					continue
+				var edge: Dictionary = e_v as Dictionary
+				var chance_v: Variant = edge.get("chance_to_take_path", null)
+				if chance_v != null and is_equal_approx(float(chance_v), 0.0):
+					continue
+				var target: String = str(edge.get("target", ""))
+				if target != "":
+					next_names.append(target)
+			for c_v: Variant in (cur.get("children", []) as Array):
+				next_names.append(str(c_v))
+			for nxt: String in next_names:
+				if seen_nodes.has(nxt) or not nodes.has(nxt):
+					continue
+				var nxt_v: Variant = nodes[nxt]
+				if nxt_v is Dictionary and (nxt_v as Dictionary).get("reachable", false) != true:
+					continue
+				seen_nodes[nxt] = true
+				frontier.append(nxt)
+	return {"nodes": out_nodes}
+
+
+func _graph_for_walk(graph_name: String) -> Dictionary:
+	var g_v: Variant = quest_graphs.get(graph_name)
+	return g_v as Dictionary if g_v is Dictionary else {}
+
+
+func _objective_seen(objectives: Array, candidate: Dictionary) -> bool:
+	for existing_v: Variant in objectives:
+		if existing_v is Dictionary:
+			var existing: Dictionary = existing_v as Dictionary
+			if str(existing.get("node", "")) == str(candidate.get("node", "")) \
+					and str(existing.get("kind", "")) == str(candidate.get("kind", "")):
+				return true
+	return false
+
+
+## C5-2: weighted scene-variant request emission from a mission plan.
+## One pick per authored SceneVariantNode group: the candidate set is the
+## plan's weighted entries for that node; total weight 0 picks nothing;
+## weight-0.0 variants are never emitted. Deterministic per seed (the
+## run seed, same source as LevelLoader.select_scene_variants).
+func pick_scene_variant_requests(plan: Dictionary, seed_value: int) -> Array[String]:
+	var out: Array[String] = []
+	var by_node: Dictionary = {}
+	for sv_v: Variant in (plan.get("scene_variants", []) as Array):
+		if not (sv_v is Dictionary):
+			continue
+		var sv: Dictionary = sv_v as Dictionary
+		var node_key: String = str(sv.get("node", sv.get("id", "")))
+		if not by_node.has(node_key):
+			by_node[node_key] = []
+		(by_node[node_key] as Array).append(sv)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for node_key: Variant in by_node.keys():
+		var group: Array = by_node[node_key] as Array
+		var total: float = 0.0
+		for sv_v2: Variant in group:
+			total += maxf(float((sv_v2 as Dictionary).get("weight", 1.0)), 0.0)
+		if total <= 0.0:
+			continue
+		var roll: float = rng.randf_range(0.0, total)
+		var acc: float = 0.0
+		for sv_v3: Variant in group:
+			var entry: Dictionary = sv_v3 as Dictionary
+			acc += maxf(float(entry.get("weight", 1.0)), 0.0)
+			if roll <= acc:
+				var chosen: String = str(entry.get("id", ""))
+				if chosen != "" and not out.has(chosen):
+					out.append(chosen)
+				break
+	return out
+
+
+## C5-Set (audit3_missions §2): deploy objective resolution shared by the
+## contract-table hand-off and tests. Free play / Cleanout read the
+## mission row's QG plan. A contract deploy keeps the contract row's
+## objective UNLESS the resolved mission row's plan carries a kind=set
+## objective -- a prep-selected Set mission must play its Set QG, not the
+## hosting contract's single-item objective. Returns
+## {"source": "plan"|"contract", "objective": {...}}.
+func get_deploy_objective(
+		mission_id: String, order: int, difficulty: int, free_play: bool, cleanout: bool,
+) -> Dictionary:
+	if free_play or cleanout:
+		var plan: Dictionary = get_mission_plan(mission_id)
+		var plan_obj: Dictionary = _plan_objective_for_difficulty(plan, difficulty)
+		if not plan_obj.is_empty():
+			return {"source": "plan", "objective": plan_obj, "plan": plan}
+	var plan2: Dictionary = get_mission_plan(mission_id)
+	var set_obj: Dictionary = _plan_set_objective(plan2, difficulty)
+	if not set_obj.is_empty():
+		return {"source": "plan", "objective": set_obj, "plan": plan2}
+	var contract: Dictionary = get_quest_contract(order)
+	var obj_v: Variant = contract.get("objective", {})
+	if obj_v is Dictionary and not (obj_v as Dictionary).is_empty():
+		return {"source": "contract", "objective": enrich_quest_objective(obj_v as Dictionary), "plan": plan2}
+	return {"source": "", "objective": {}, "plan": plan2}
+
+
+func _plan_objective_for_difficulty(plan: Dictionary, difficulty: int) -> Dictionary:
+	var objs_v: Variant = plan.get("objectives", [])
+	if not (objs_v is Array) or (objs_v as Array).is_empty():
+		return {}
+	var objs: Array = objs_v as Array
+	for node_v: Variant in objs:
+		if node_v is Dictionary and int((node_v as Dictionary).get("difficulty", 0)) == difficulty:
+			return node_v as Dictionary
+	for node_v2: Variant in objs:
+		if node_v2 is Dictionary and int((node_v2 as Dictionary).get("difficulty", 0)) == 0:
+			return node_v2 as Dictionary
+	return objs[0] as Dictionary if objs[0] is Dictionary else {}
+
+
+func _plan_set_objective(plan: Dictionary, _difficulty: int) -> Dictionary:
+	for node_v: Variant in (plan.get("objectives", []) as Array):
+		if node_v is Dictionary and str((node_v as Dictionary).get("kind", "")) == "set":
+			return node_v as Dictionary
+	return {}
 
 
 ## Enrich an authored objective dictionary: loot rows, display names, actor

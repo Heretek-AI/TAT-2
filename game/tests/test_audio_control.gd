@@ -57,12 +57,11 @@ const DETECTION_RTPC: String = "Character_Enemy_Detection_Level_RTPC"
 const DETECTION_MUSIC_NODE: String = "MusicRandomSequenceContainer:248405997"
 ## Authored id-only RTPC with a low-pass curve (no AkRtpc dump, so it is emitted
 ## by id under unnamed_rtpcs; its curve is points [-90,44] ... [90,0]).
-const LPF_RTPC: int = 2141048674
+const LPF_RTPC: int = 2_141_048_674
 ## W11-C: the surface resolver owns the FS_Layers mapping.
 const SurfaceResolverScript := preload("res://src/stealth/surface_resolver.gd")
 ## Phase 3B.3: the ONE preset -> RTPC/visual rain converter lives in WeatherProfile.
 const WeatherProfileScript := preload("res://src/core/weather_profile.gd")
-
 ## Surface families that must NOT survive FS_Material=Stone.
 const NOT_STONE: Array[String] = ["carpet", "tile", "dirt", "mud", "grassrustle",
 	"shallowwater", "puddle_walk", "slime", "metalgrate", "metalpipe",
@@ -206,12 +205,18 @@ func _test_groups(ctl: AudioControl) -> void:
 		if str(row.get("param", "")) == "volume_db":
 			volume_rows += 1
 	_check(well_formed and volume_rows > 0,
-		"AUD2.7 Listening exposes %d authored override rows (%d volume)" % [rows.size(), volume_rows],
+		"AUD2.7 Listening exposes %d authored override rows (%d volume)" % [
+			rows.size(),
+			volume_rows,
+		],
 		"AUD2.7 override rows malformed: %s" % str(rows.slice(0, 2)))
 	ctl.set_state("Player_HeightenedSenses", "Normal")
 	var normal_rows: Array = ctl.state_override_rows("Player_HeightenedSenses")
 	_check(normal_rows.size() != rows.size(),
-		"AUD2.7 a different state exposes a different row set (%d vs %d)" % [normal_rows.size(), rows.size()],
+		"AUD2.7 a different state exposes a different row set (%d vs %d)" % [
+			normal_rows.size(),
+			rows.size(),
+		],
 		"AUD2.7 Normal and Listening expose the same rows")
 
 
@@ -237,7 +242,7 @@ func _test_fail_closed(ctl: AudioControl) -> void:
 	_check(not ctl.set_rtpc("NoSuchRtpc", 1.0),
 		"AUD3.4 unknown RTPC name is refused",
 		"AUD3.4 set_rtpc accepted an unknown name")
-	_check(not ctl.set_rtpc(123456789, 1.0),
+	_check(not ctl.set_rtpc(123_456_789, 1.0),
 		"AUD3.5 unknown RTPC id is refused",
 		"AUD3.5 set_rtpc accepted an unknown id")
 
@@ -344,7 +349,10 @@ func _test_curves(ctl: AudioControl) -> void:
 		"AUD5.2 gain at 0 = %f dB (want -1.0)" % ctl.gain_db(DETECTION_RTPC, DETECTION_MUSIC_NODE))
 	_check(_approx(ctl.pitch_scale(DETECTION_RTPC, "MusicRandomSequenceContainer:405990808"), 1.0),
 		"AUD5.2 authored music-node pitch at 0 is unity",
-		"AUD5.2 pitch at 0 = %f" % ctl.pitch_scale(DETECTION_RTPC, "MusicRandomSequenceContainer:405990808"))
+		"AUD5.2 pitch at 0 = %f" % ctl.pitch_scale(
+			DETECTION_RTPC,
+			"MusicRandomSequenceContainer:405990808",
+		))
 	ctl.set_rtpc(DETECTION_RTPC, 0.6)
 	var want_gain: float = -1.0 + (0.6 - 0.20189) / (1.0 - 0.20189)
 	_check(_approx(ctl.gain_db(DETECTION_RTPC, DETECTION_MUSIC_NODE), want_gain, 0.002),
@@ -412,14 +420,14 @@ func _test_music(ctl: AudioControl) -> void:
 	_check(ctl.music_containers().size() == 2,
 		"AUD7.1 music_containers() exposes both containers",
 		"AUD7.1 music_containers()=%d" % ctl.music_containers().size())
-	_check(ctl.music_container_for_group("Music_Switch_Phase") == 369450896
-		and ctl.music_container_for_group("Music_Switch_Escape") == 1052896423,
+	_check(ctl.music_container_for_group("Music_Switch_Phase") == 369_450_896
+		and ctl.music_container_for_group("Music_Switch_Escape") == 1_052_896_423,
 		"AUD7.2 the two authored groups map to their container ids",
 		"AUD7.2 Phase=%d Escape=%d" % [
 			ctl.music_container_for_group("Music_Switch_Phase"),
 			ctl.music_container_for_group("Music_Switch_Escape")])
-	_check(ctl.music_container_for_event("Play_Mus_TVT_Match_Generic_Mission_MX") == 369450896
-		and ctl.music_container_for_event("Play_Mus_EndMission_Escape") == 1052896423,
+	_check(ctl.music_container_for_event("Play_Mus_TVT_Match_Generic_Mission_MX") == 369_450_896
+		and ctl.music_container_for_event("Play_Mus_EndMission_Escape") == 1_052_896_423,
 		"AUD7.2 the authored play events bind to their containers",
 		"AUD7.2 event bindings=%d/%d" % [
 			ctl.music_container_for_event("Play_Mus_TVT_Match_Generic_Mission_MX"),
@@ -427,20 +435,20 @@ func _test_music(ctl: AudioControl) -> void:
 	# A resolved key selects the authored value and its audio node.
 	var early: Dictionary = ctl.music_select("Music_Switch_Phase", "Music_Switch_Phase_Early")
 	_check(bool(early.get("found", false))
-		and int(early.get("key", 0)) == 3143687845
-		and int(early.get("audio_node_id", 0)) == 664990907
+		and int(early.get("key", 0)) == 3_143_687_845
+		and int(early.get("audio_node_id", 0)) == 664_990_907
 		and (early.get("play_events", []) as Array).has("Play_Mus_TVT_Match_Generic_Mission_MX"),
 		"AUD7.3 Phase=Early resolves key 3143687845 -> node 664990907",
 		"AUD7.3 Phase=Early=%s" % str(early))
 	var mid: Dictionary = ctl.music_select("Music_Switch_Escape", "Escape_Mid")
-	_check(bool(mid.get("found", false)) and int(mid.get("key", 0)) == 1699409647,
+	_check(bool(mid.get("found", false)) and int(mid.get("key", 0)) == 1_699_409_647,
 		"AUD7.3 Escape=Mid resolves key 1699409647",
 		"AUD7.3 Escape=Mid=%s" % str(mid))
 	# The three unresolved keys stay id-only: selecting by id is refused.
-	var unresolved: Dictionary = ctl.music_select("Music_Switch_Phase", 1363461318)
+	var unresolved: Dictionary = ctl.music_select("Music_Switch_Phase", 1_363_461_318)
 	_check(not bool(unresolved.get("found", false))
 		and str(unresolved.get("reason", "")) == "unresolved_key"
-		and int(unresolved.get("key", 0)) == 1363461318,
+		and int(unresolved.get("key", 0)) == 1_363_461_318,
 		"AUD7.4 an unresolved decision key is refused with its id (no invented name)",
 		"AUD7.4 unresolved=%s" % str(unresolved))
 	var unknown_group: Dictionary = ctl.music_select("Music_Switch_NoSuch", "Whatever")
@@ -454,39 +462,39 @@ func _test_music(ctl: AudioControl) -> void:
 		"AUD7.4 an unknown music value is refused",
 		"AUD7.4 unknown value=%s" % str(unknown_value))
 	# Transitions: the authored fade is exact (2000 ms on the Phase container).
-	var phase_rule: Dictionary = ctl.music_transition(369450896)
+	var phase_rule: Dictionary = ctl.music_transition(369_450_896)
 	_check(bool(phase_rule.get("found", false))
 		and _approx(float(phase_rule.get("fade_ms", 0.0)), 2000.0)
 		and str(phase_rule.get("fade_source", "")) == "src"
 		and str(phase_rule.get("fade_curve", "")) == "Linear",
 		"AUD7.5 the Phase container authors a 2000 ms Linear transition",
 		"AUD7.5 phase transition=%s" % str(phase_rule))
-	var escape_rule: Dictionary = ctl.music_transition(1052896423)
+	var escape_rule: Dictionary = ctl.music_transition(1_052_896_423)
 	_check(bool(escape_rule.get("found", false))
 		and _approx(float(escape_rule.get("fade_ms", -1.0)), 0.0)
 		and str(escape_rule.get("fade_source", "")) == "none"
 		and str(escape_rule.get("src_sync", "")) == "ExitMarker",
 		"AUD7.5 the Escape container authors a 0 ms ExitMarker transition",
 		"AUD7.5 escape transition=%s" % str(escape_rule))
-	_check(not bool(ctl.music_transition(123456).get("found", false)),
+	_check(not bool(ctl.music_transition(123_456).get("found", false)),
 		"AUD7.6 an unknown music container has no transition",
 		"AUD7.6 unknown container returned a transition")
 	# Stingers: one authored row, trigger id-only, segment duration from the bank.
-	var stingers: Array = ctl.music_stingers(369450896)
+	var stingers: Array = ctl.music_stingers(369_450_896)
 	var stinger_ok: bool = stingers.size() == 1
 	if stinger_ok:
 		var row: Dictionary = stingers[0] as Dictionary
-		stinger_ok = int(row.get("trigger_id", 0)) == 547253114 \
-			and int(row.get("segment_id", 0)) == 797529307 \
+		stinger_ok = int(row.get("trigger_id", 0)) == 547_253_114 \
+			and int(row.get("segment_id", 0)) == 797_529_307 \
 			and _approx(float(row.get("segment_duration_ms", 0.0)), 8000.0) \
 			and str(row.get("sync_play_at", "")) == "NextBeat" \
 			and row.get("trigger_name", "") == null
 	_check(stinger_ok,
 		"AUD7.7 the Phase container authors 1 stinger (trigger id-only, 8 s segment, NextBeat)",
 		"AUD7.7 stingers=%s" % str(stingers))
-	_check(ctl.music_stingers(1052896423).is_empty(),
+	_check(ctl.music_stingers(1_052_896_423).is_empty(),
 		"AUD7.7 the Escape container authors no stinger",
-		"AUD7.7 Escape stingers=%s" % str(ctl.music_stingers(1052896423)))
+		"AUD7.7 Escape stingers=%s" % str(ctl.music_stingers(1_052_896_423)))
 
 
 ## 7. W11-C: the authored FS_Layers value per surface.
@@ -556,7 +564,11 @@ func _test_layers(ctl: AudioControl) -> void:
 			glass_lost += 1
 	_check(glass.size() == base.size() + 5 and glass_lost == 0,
 		"AUD8.5 FS_Layers=Glass is additive (+5 recordings, 0 lost): a layer never bans material media",
-		"AUD8.5 Glass selection=%d lost=%d (want %d / 0)" % [glass.size(), glass_lost, base.size() + 5])
+		"AUD8.5 Glass selection=%d lost=%d (want %d / 0)" % [
+			glass.size(),
+			glass_lost,
+			base.size() + 5,
+		])
 	# The container-side census: the four zero-media values own no recording on
 	# this event, so producing them could not change playback; Glass owns 5.
 	var census_wrong: Array = []
@@ -680,19 +692,19 @@ func _test_rain_converter(ctl: AudioControl) -> void:
 	var wrong: Array = []
 	for pair: Array in cases:
 		var got: Variant = WeatherProfileScript.rain_intensity_01(
-			{"preset": "case", "rain": {"intensity": float(pair[0])}})
+			{ "preset": "case", "rain": { "intensity": float(pair[0]) } })
 		if got == null or not _approx(float(got), float(pair[1]), 0.000001):
 			wrong.append("%s->%s" % [str(pair[0]), str(got)])
 	_check(wrong.is_empty(),
 		"AUD9.8 the converter maps 0->0, 1->1, 0.5->0.5 and 0.65->0.65 (in-domain unchanged)",
 		"AUD9.8 wrong in-domain conversions: %s" % str(wrong))
 	# A preset without the field stays null (the caller keeps its default).
-	_check(WeatherProfileScript.rain_intensity_01({"preset": "no_rain"}) == null,
+	_check(WeatherProfileScript.rain_intensity_01({ "preset": "no_rain" }) == null,
 		"AUD9.8 a preset with no rain.intensity converts to null",
-		"AUD9.8 a missing field produced %s" % str(WeatherProfileScript.rain_intensity_01({"preset": "no_rain"})))
+		"AUD9.8 a missing field produced %s" % str(WeatherProfileScript.rain_intensity_01({ "preset": "no_rain" })))
 	# A negative value saturates at the low endpoint and is reported too.
 	var neg: Variant = WeatherProfileScript.rain_intensity_01(
-		{"preset": "negative_case", "rain": {"intensity": -2.0}})
+		{ "preset": "negative_case", "rain": { "intensity": -2.0 } })
 	_check(neg != null and _approx(float(neg), 0.0, 0.000001),
 		"AUD9.8 a negative intensity saturates at 0.0",
 		"AUD9.8 negative converted to %s" % str(neg))
@@ -701,7 +713,7 @@ func _test_rain_converter(ctl: AudioControl) -> void:
 	var before: int = WeatherProfileScript.rain_domain_warnings()
 	WeatherProfileScript.rain_intensity_01(blood_moon)
 	WeatherProfileScript.rain_intensity_01(blood_moon)
-	WeatherProfileScript.rain_intensity_01({"preset": "ten_again", "rain": {"intensity": 10.0}})
+	WeatherProfileScript.rain_intensity_01({ "preset": "ten_again", "rain": { "intensity": 10.0 } })
 	var after: int = WeatherProfileScript.rain_domain_warnings()
 	var warned: Array = WeatherProfileScript.rain_domain_warned_presets()
 	_check(after - before == 3 and warned.has("blood_moon") and warned.has("ten_again"),
@@ -790,43 +802,44 @@ func _test_totals(ctl: AudioControl) -> void:
 ## Group 6559238 is the first id-only switch group (12 containers); group
 ## 354100577 is an id-only state group (pitch override on 7 nodes).
 func _test_unnamed(ctl: AudioControl) -> void:
-	_check(ctl.set_switch(6559238, 102415349),
+	_check(ctl.set_switch(6_559_238, 102_415_349),
 		"AUD12.1 the id-only switch group accepts an authored value id",
 		"AUD12.1 set_switch(6559238, 102415349) refused")
-	_check(ctl.switch_id(6559238) == 102415349,
+	_check(ctl.switch_id(6_559_238) == 102_415_349,
 		"AUD12.1 the id-only value id reads back",
-		"AUD12.1 switch_id()=%d" % ctl.switch_id(6559238))
-	_check(ctl.switch_value(6559238) == "",
+		"AUD12.1 switch_id()=%d" % ctl.switch_id(6_559_238))
+	_check(ctl.switch_value(6_559_238) == "",
 		"AUD12.2 an id-only value reports no name (none is invented)",
-		"AUD12.2 switch_value()=%s" % ctl.switch_value(6559238))
-	_check(ctl.switch_value_names(6559238).is_empty(),
+		"AUD12.2 switch_value()=%s" % ctl.switch_value(6_559_238))
+	_check(ctl.switch_value_names(6_559_238).is_empty(),
 		"AUD12.2 the name index carries no invented names for the id-only group",
-		"AUD12.2 switch_value_names()=%s" % str(ctl.switch_value_names(6559238)))
-	_check(not ctl.set_switch(6559238, 42424242),
+		"AUD12.2 switch_value_names()=%s" % str(ctl.switch_value_names(6_559_238)))
+	_check(not ctl.set_switch(6_559_238, 42_424_242),
 		"AUD12.3 a value id the bank never references is still refused",
 		"AUD12.3 set_switch accepted an un-authored value id")
-	_check(ctl.set_state(354100577, 1437348949),
+	_check(ctl.set_state(354_100_577, 1_437_348_949),
 		"AUD12.4 the id-only state group accepts its authored override state",
 		"AUD12.4 set_state(354100577, 1437348949) refused")
-	_check(ctl.state_id(354100577) == 1437348949,
+	_check(ctl.state_id(354_100_577) == 1_437_348_949,
 		"AUD12.4 the id-only state id reads back",
-		"AUD12.4 state_id()=%d" % ctl.state_id(354100577))
-	var pitch_rows: Array = ctl.state_override_rows(354100577)
+		"AUD12.4 state_id()=%d" % ctl.state_id(354_100_577))
+	var pitch_rows: Array = ctl.state_override_rows(354_100_577)
 	var pitch_ok: bool = not pitch_rows.is_empty()
 	for row_v: Variant in pitch_rows:
-		if not (row_v is Dictionary) or str((row_v as Dictionary).get("param", "")) != "pitch_cents":
+		if (not (row_v is Dictionary)
+				or str((row_v as Dictionary).get("param", "")) != "pitch_cents"):
 			pitch_ok = false
 			break
 	_check(pitch_ok,
 		"AUD12.5 the id-only state exposes its %d authored pitch rows" % pitch_rows.size(),
 		"AUD12.5 id-only override rows malformed: %s" % str(pitch_rows.slice(0, 2)))
-	_check(not ctl.set_state(354100577, 42424242),
+	_check(not ctl.set_state(354_100_577, 42_424_242),
 		"AUD12.5 an un-authored state id is still refused",
 		"AUD12.5 set_state accepted an un-authored state id")
 	# The degenerate group: the bank references state group 1573576247 on one
 	# node but authors no values and no override state for it, so nothing can
 	# select it. Fail-closed and counted (AUD11.1), never modelled.
-	_check(not ctl.set_state(1573576247, 1),
+	_check(not ctl.set_state(1_573_576_247, 1),
 		"AUD12.6 the stateless id-only group stays fail-closed",
 		"AUD12.6 set_state selected a group with no authored states")
 	# The QA snapshot keys an id-only selection by its id, never by "".
@@ -877,7 +890,7 @@ func _test_downed(ctl: AudioControl) -> void:
 	_check(ctl.set_state("Player_Downed", "Downed"),
 		"AUD14.1 Player_Downed accepts the Downed state",
 		"AUD14.1 set_state(Downed) refused")
-	_check(ctl.state_id("Player_Downed") == 966261518,
+	_check(ctl.state_id("Player_Downed") == 966_261_518,
 		"AUD14.1 Downed is the authored state id 966261518",
 		"AUD14.1 state_id()=%d" % ctl.state_id("Player_Downed"))
 	var downed_rows: Array = ctl.state_override_rows("Player_Downed")
@@ -887,7 +900,7 @@ func _test_downed(ctl: AudioControl) -> void:
 	_check(ctl.set_state("Player_Downed", "Normal"),
 		"AUD14.3 Player_Downed accepts the Normal state",
 		"AUD14.3 set_state(Normal) refused")
-	_check(ctl.state_id("Player_Downed") == 1160234136,
+	_check(ctl.state_id("Player_Downed") == 1_160_234_136,
 		"AUD14.3 Normal is the authored state id 1160234136",
 		"AUD14.3 state_id()=%d" % ctl.state_id("Player_Downed"))
 	var normal_rows: Array = ctl.state_override_rows("Player_Downed")
@@ -1076,7 +1089,7 @@ func _test_runtime(ctl: AudioControl) -> void:
 	mix = am.call("mix_state") as Dictionary
 	var music: Dictionary = mix.get("music", {}) as Dictionary
 	_check(_approx(float(music.get("fade_s", -1.0)), 2.0)
-		and int(music.get("container_id", 0)) == 369450896,
+		and int(music.get("container_id", 0)) == 369_450_896,
 		"AUD6.10 the runtime music player uses the authored 2.0 s fade",
 		"AUD6.10 mix_state().music=%s" % str(music))
 	# #101: the authored music-playing flag tracks real playback.

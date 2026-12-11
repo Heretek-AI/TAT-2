@@ -139,7 +139,6 @@ func _read_all(path: String) -> String:
 	return out
 
 
-
 func _finish() -> void:
 	var ictx: Node = get_root().get_node_or_null("InputContext")
 	if ictx != null and ictx.has_method("set_overrides") and not _saved_overrides.is_empty():

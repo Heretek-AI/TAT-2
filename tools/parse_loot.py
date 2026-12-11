@@ -197,17 +197,19 @@ def loot_info_rows() -> dict[str, dict[str, dict]]:
     return out
 
 
-def carry_fields(row: dict | None) -> dict:
-    """Authored carry metadata for one loot row."""
+def carry_fields(row: dict | None, row_id: str = "") -> dict:
+    """Authored carry metadata for one loot row.
+
+    A1-L2-05: a missing row is a hard error (fail-closed), never a silent
+    default. Pre-fix this returned is_large_carry=False /
+    slot_size_override=1 on any tier/row mismatch, so emitted loot actors
+    showed zero large carries despite authored IsLargeCarry rows.
+    """
     if not isinstance(row, dict):
-        return {
-            "is_large_carry": False,
-            "slot_size_override": 1,
-            "use_slot_size_override": False,
-            "carry_mesh_res": "",
-            "carry_mesh_exists": False,
-            "carry_mesh_ue_path": "",
-        }
+        raise SystemExit(
+            "parse_loot: loot info row not found for "
+            f"{row_id or '<unknown>'} (fail-closed, A1-L2-05)"
+        )
     carried = row.get("CarriedLootMeshData") or {}
     tool_mesh = (carried.get("ToolMesh") or {}) if isinstance(carried, dict) else {}
     mesh_ue = (
@@ -301,7 +303,11 @@ def _run(OUT: Path) -> int:
                 "bp_source": str(bp_file.relative_to(ROOT)),
                 "bucket_source": str(bucket_file.relative_to(ROOT)),
             }
-            actors[cls].update(carry_fields(info_rows.get(tier_of, {}).get(row)))
+            actors[cls].update(
+                carry_fields(
+                    info_rows.get(tier_of, {}).get(row), f"{tier_of}:{row} ({cls})"
+                )
+            )
 
     # Quest actors: every Quest-named loot Blueprint carrying a LootRowHandle.
     quest_files = sorted(EX.rglob("BP_LootActor_Quest*.json")) + sorted(
@@ -339,7 +345,11 @@ def _run(OUT: Path) -> int:
             "value": row_entry.get("value", 0),
             "bp_source": str(bp_file.relative_to(ROOT)),
         }
-        quest_actors[cls].update(carry_fields(info_rows.get(tier_of, {}).get(row)))
+        quest_actors[cls].update(
+            carry_fields(
+                info_rows.get(tier_of, {}).get(row), f"{tier_of}:{row} ({cls})"
+            )
+        )
 
     # loot_tag -> class wherever the RowName matches an interactables row.
     tag_to_row: dict[str, tuple[str, str]] = {}

@@ -52,7 +52,7 @@ analyzeHeadless <projectDir> <projectName> -process TAT-Win64-Shipping.exe \
 
 - **CUE4Parse vendor checkout** (scratch tree, ~156 MB): `tat_dump` and
   `cue4parse_probe` reference the pinned NuGet package
-  `CUE4Parse 1.2.2.202611`, exactly like `tools/tat-extract/`.
+  `CUE4Parse 1.2.2.202612`, exactly like `tools/tat-extract/`.
 - **DXC binaries** (~35 MB): install via `fetch_dxc.sh` (SHA-256 pinned).
 - **Ghidra project database + logs, extracted assets, generated dumps**:
   scratch/`extracted/`-only, gitignored, never committed.

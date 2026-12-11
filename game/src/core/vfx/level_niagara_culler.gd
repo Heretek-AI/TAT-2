@@ -72,10 +72,13 @@ func add_chunk(node: Node3D, radius: float, system: String = "", source_actor: S
 	# H-H02: the loader spawns event-gated systems hidden and records the
 	# switch before/after the chunk loop; a chunk added while its system is
 	# already off must not flash on until the next cull tick.
-	if (_system_on.has(_key_for(key, source_actor))
-			and not bool(_system_on[_key_for(key, source_actor)])):
-		node.visible = false
-	elif source_actor == "" and _system_on.has(key) and not bool(_system_on[key]):
+	# INSTALL fix (Depth-1): mirror update_for_position/is_system_active's
+	# scoped-then-system-wide fallback. The staged check only consulted the
+	# scoped key, so a scoped chunk added after a system-wide off switch
+	# (loader records bAutoActivate=false system-wide) stayed visible —
+	# authored-off systems flashed on until the first cull tick.
+	var scoped_on: bool = bool(_system_on.get(_key_for(key, source_actor), _system_on.get(key, true)))
+	if not scoped_on:
 		node.visible = false
 
 

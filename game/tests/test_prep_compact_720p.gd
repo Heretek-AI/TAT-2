@@ -24,7 +24,10 @@ func _check(ok: bool, what: String, detail: String = "") -> void:
 
 
 func _run() -> void:
-	OS.set_environment("TAT2_UI_NO_STAGE", "1")
+	# C3-13: harness static flag replaces the deleted TAT2_UI_NO_STAGE env.
+	var _prep0: GDScript = load("res://src/ui/mission_prep_ui.gd") as GDScript
+	if _prep0 != null:
+		_prep0.set("skip_stage_for_test", true)
 	root.size = Vector2i(1280, 720)
 	var prep_script: GDScript = load("res://src/ui/mission_prep_ui.gd") as GDScript
 	_check(prep_script != null, "compact720 mission_prep_ui.gd loads")
@@ -61,14 +64,22 @@ func _run() -> void:
 			if cc == null:
 				continue
 			var r: Rect2 = cc.get_global_rect()
-			measured += " %s[top=%.1f h=%.1f bottom=%.1f]" % [cc.name, r.position.y, r.size.y, r.end.y]
+			measured += " %s[top=%.1f h=%.1f bottom=%.1f]" % [
+				cc.name,
+				r.position.y,
+				r.size.y,
+				r.end.y,
+			]
 			_check(r.position.x >= -0.5 and r.position.y >= -0.5 and r.end.x <= 1280.5 and r.end.y <= 720.5,
 				"compact720 card %s fully inside 1280x720 viewport (rect=%s)" % [cc.name, str(r)],
 				"rect=%s viewport=%s" % [str(r), str(vp_rect)])
 		print("MEASURE720 cards:%s stack_h=%.1f scroll_h=%.1f stack_rect=%s scroll_rect=%s" % [
 			measured, stack.size.y, scroll.size.y, str(stack.get_global_rect()), str(scroll.get_global_rect())])
 		_check(stack.size.y <= scroll.size.y + 0.5,
-			"compact720 content height <= scroll viewport height (content=%.1f viewport=%.1f)" % [stack.size.y, scroll.size.y],
+			"compact720 content height <= scroll viewport height (content=%.1f viewport=%.1f)" % [
+				stack.size.y,
+				scroll.size.y,
+			],
 			"content=%.1f viewport=%.1f" % [stack.size.y, scroll.size.y])
 
 	mp.queue_free()

@@ -56,11 +56,10 @@ const LOOT_SHEET: String = "res://assets/ue/Raw/Art/UI/Icons/T_Icon_Loot.png"
 ## on T_Icon_Loot (S_LootItem_Artifact_Chalice.json).
 const CHALICE_REGION: Rect2 = Rect2(1024, 768, 256, 256)
 ## Per-row authored cues (DT_ToastConfig SoundEffect, 02-81; the dead
-## LOOT_SOUND const is deleted). The port's AudioManager has no arbitrary
-## Wwise-event API: `play_ui()` lowercases the name and no-ops unknown cues
-## (audio_manager.gd play_ui), so these authored names are passed through
-## for a future Wwise/UI registration and are not claimed audible; rows
-## without a known cue keep the legacy `play_ui("toast")` channel.
+## LOOT_SOUND const is deleted). A5-15: `AudioManager.play_ui` routes an
+## authored `Play_*` event name through the audio_events.json join
+## (fire_event) and refuses unknown names instead of substituting ui_click;
+## the vault stinger is a music event and goes through play_music_event.
 const CUE_LOOT_TAKEN: String = "Play_ToastSystem_LootDeposited_Message_FlyIn" ## NewRow_12 Loot.Taken
 const CUE_GENERIC: String = "Play_ToastSystem_Generic_Message_FlyIn" ## NewRow_0 Loot.Deposited, NewRow_13 Loot.Dropped
 const CUE_KNOCKOUT_GUARD: String = "Play_ToastSystem_Knockout_ByNPC_Message_FlyIn" ## NewRow_7 Knockout.ByGuard
@@ -437,11 +436,14 @@ func show_text(
 	# Autoload identifiers are not resolvable when this script is `preload`ed by
 	# a `--script` test (autoloads register after parse), so look the node up.
 	var am: Node = get_node_or_null("/root/AudioManager")
-	if am != null and am.has_method("play_ui"):
-		# Authored DT cue is a Wwise event name; play_ui is the port's
-		# registered channel (audio_manager maps unknown cues to a no-op).
-		# Empty cue keeps the legacy generic "toast" channel (02-81).
-		am.call("play_ui", cue if cue != "" else "toast")
+	if am != null and cue != "":
+		# A5-15: the authored DT cue is a Wwise event name; play_ui routes it
+		# through the events join (ui_click is reachable only via the literal
+		# "click" alias). The vault cue is an authored music stinger.
+		if cue.begins_with("Play_Mus_") and am.has_method("play_music_event"):
+			am.call("play_music_event", cue)
+		elif am.has_method("play_ui"):
+			am.call("play_ui", cue)
 	return {
 		"shown": true,
 		"text": text,

@@ -84,7 +84,7 @@ const FOYER_STATUS_ICON_SECONDS: float = 8.0
 
 var light_probe: Node
 var level_loader: Node
-## N-P1 authored navmesh runtime; null when `TAT2_NAV` is off (default).
+## N-P1 authored navmesh runtime; null when `TAT2_NAV` opts out (off spellings).
 ## Untyped on purpose: the node's script is preloaded, and the dynamic calls
 ## keep this file compilable when the nav lane is absent from an older tree.
 var nav_runtime = null
@@ -153,8 +153,9 @@ var patrol_paths_assigned: int = 0
 const PATROL_MATCH_RADIUS_M: float = 30.0
 ## A2 guard placement. A marker is usable only when its own downward cast lands
 ## within GUARD_GROUND_SKIP_M of it (a ceiling one storey up is not a floor).
-## P0a replaces the old 5 m storey-first pick with the authored
-## SpawnBucket/Layers rule in GuardPlacement.pick(); the cast itself is one ray
+## P0a replaced the old 5 m storey-first pick; Cycle-4 (BC-72) replaced the
+## capped layer pick with GuardPlacement.pick() Always/ungrouped membership;
+## the cast itself is one ray
 ## from +0.05 m to -30 m: the old +8 m origin took the FIRST hit, so 52 of 119
 ## Guildhall markers spawned a guard one storey above its authored room.
 const GUARD_GROUND_SKIP_M: float = 2.0
@@ -326,6 +327,26 @@ func _connect_coop_listener() -> void:
 	if (NetManager.has_signal("run_resolved")
 			and not NetManager.run_resolved.is_connected(_on_coop_run_resolved)):
 		NetManager.run_resolved.connect(_on_coop_run_resolved)
+	# C3-02: client-side host loss (server_disconnected) settles a live run
+	# once as capture through _on_coop_connection_lost below.
+	if (NetManager.has_signal("server_disconnected")
+			and not NetManager.server_disconnected.is_connected(_on_coop_connection_lost)):
+		NetManager.server_disconnected.connect(_on_coop_connection_lost)
+
+
+## C3-02 PORT_DECISION settle-as-capture (docs/re_validation/
+## cycle3_hud_payout.md ticket C3-02): a client whose server disconnects
+## mid-run settles once as capture through the single _finish_run finisher
+## (stashed kept, carried lost; _payout_applied/bank/phase handled there),
+## instead of stranding state=="playing" behind a dead host. The UE native
+## AuthorityOnEarlyDisconnect body is STILL_UNVERIFIED (declaration only,
+## TAT.hpp:4642), so settle-as-capture is the labelled port decision pending
+## the native dump. The host peer_disconnected despawn path is untouched.
+func _on_coop_connection_lost() -> void:
+	if _payout_applied or GameState.state != "playing":
+		return
+	push_warning("[mission_controller] co-op connection lost during a playing run; settling once as capture (C3-02 PORT_DECISION)")
+	_finish_run("capture")
 
 
 func _on_world_event_applied(kind: String, target: Node, _from_peer: int) -> void:
@@ -1352,13 +1373,17 @@ func start_contract(order: int) -> void:
 	# `_spawn_player` recorded the legacy first-with-floor pose, so the authored
 	# population is unchanged by the safe-room fix.
 	var anchor: Vector3 = spawn_anchor if spawn_anchor_valid else (player.global_position if player != null else Vector3.ZERO)
-	# N-P1: the nav region is built after the sublevels AND the swinging doors,
-	# then the mission waits for the navigation server to commit it before any
-	# guard spawns. Door links can therefore be registered immediately. Doors
-	# are independent of guards, so spawning them one step earlier is inert;
-	# the Den hub has no generated navmesh and skips the runtime.
 	_spawn_swinging_doors(ue_level_data)
-	await _start_nav_runtime(map_id)
+	# N-P1: the nav region is built after the sublevels AND the swinging doors,
+	# then the mission waits for the navigation server to commit it.
+	# Depth-1 (e2e_a2 zero-population): the population calls below live behind
+	# this await — when the nav commit never resolves ready (guildhall
+	# wait_ready hit the READY_MAX_FRAMES timeout in the harness), the frame
+	# wait released instantiate_mission's "swinging doors present" gate and the
+	# harness measured a door-only mission (0 guards/civilians, empty
+	# contract_intro/escapes). Guard/AI movement needs the map; population
+	# does not, so spawn population first and let only the optional door-link
+	# registration wait on the nav commit.
 	if not is_inside_tree(): return
 	if map_id == "thieves_den":
 		_setup_thieves_den_hub(anchor, ue_level_data)
@@ -1385,6 +1410,13 @@ func start_contract(order: int) -> void:
 	_spawn_spawner_content(ue_level_data)
 	_spawn_devices()
 
+	# N-P1: nav region + door links AFTER population (see the depth-1 note
+	# above): the region steers guard movement, nothing about spawning.
+	await _start_nav_runtime(map_id)
+	if nav_runtime != null and is_instance_valid(nav_runtime) \
+			and nav_runtime.status() == "ready":
+		nav_runtime.register_swinging_doors()
+
 	if hud.has_method("set_contract_info"):
 		hud.set_contract_info(contract_info)
 
@@ -1400,6 +1432,12 @@ func start_contract(order: int) -> void:
 	if AudioManager != null:
 		if AudioManager.has_method("play_bed_scene"):
 			AudioManager.play_bed_scene(map_id)
+		# A5-17: authored music kind for this mission begin (mission/tutorial);
+		# no-ops for the Den/free-play surfaces with no authored loop.
+		if AudioManager.has_method("start_music_for_state"):
+			AudioManager.call(
+				"start_music_for_state",
+				"tutorial_begin" if map_id == "ftue" else "mission_begin")
 		if not _is_thieves_den:
 			if AudioManager.has_method("play_vo_after_loading"):
 				AudioManager.play_vo_after_loading("fairy_intro")
@@ -5070,29 +5108,23 @@ func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 	]
 
 
-## PORT_DECISION (#434, measured 2026-12-08): 4 Novice / 6 Thief / 8 Master
-## Thief concurrent guards. There is **no authored concurrency cap** in the
-## shipped data: Guildhall carries 116 BP_MissionSpawner_Character_C markers,
-## every one with SpawnCollisionHandlingMethod=AlwaysSpawn, difficulty encoded
-## in their Layers (e.g. "Security_Basement_Kitchen_A" vs
-## "Security_Basement_Kitchen_A_Easy"), and neither TATSpawnerComponent nor the
-## spawner CDO carries a count/limit/active field. So this number is port
-## tuning, retained until a live Contract 02 capture settles the real count;
-## do not describe it as authored. Eligibility below IS authored (10-120 m
-## anchor band + guard SpawnBucket), and the Novice pool is 113 of the 116
-## markers (3 are gated by SV_Security_SecondFloorC / Difficulty.MasterThief).
-const GUARD_LIMIT_NOVICE: int = 4
-const GUARD_LIMIT_THIEF: int = 6
-const GUARD_LIMIT_MASTER_THIEF: int = 8
+## Authored guard spawning (Cycle-4 BC-72 strip): there is NO concurrency
+## cap. Guildhall authors 116 BP_MissionSpawner_Character markers, every one
+## SpawnType=Always with SpawnGroup=None (extracted Guildhall_Gameplay.json;
+## generated tatlevel markers: `spawn_type='always'` x116, no spawn_group),
+## and DA_Guildhall_SpawnData's 90 SpawnGroups (OldManor 83, FTUE 5) govern
+## ITEM groups only (`FTATSpawnGroup{SpawnGroupTag, SpawnCount, Modifiers}`,
+## `tools/ue4ss/output/CXXHeaderDump/TAT.hpp:2754-2760`). Difficulty gating
+## rides `require_variant` (loader-applied; Novice pool = 113 of 116, the 3
+## MasterThief-gated SV_Security_SecondFloorC markers suppressed there).
+## Selection is therefore spawn-group membership (GuardPlacement.is_
+## always_ungrouped) with NO 4/6/8 cap and no layer dedupe; a record with
+## missing authored spawn data fails closed below (counted error, 0 spawns
+## for that record) -- never invented spawns. Eligibility (10-120 m anchor
+## band + guard SpawnBucket) is unchanged.
 
 
 func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) -> void:
-	var limit: int = GUARD_LIMIT_THIEF
-	match GameState.difficulty:
-		GameState.Difficulty.NOVICE:
-			limit = GUARD_LIMIT_NOVICE
-		GameState.Difficulty.MASTER_THIEF:
-			limit = GUARD_LIMIT_MASTER_THIEF
 	# P0a authored eligibility: 10-120 m from the anchor and a guard SpawnBucket
 	# (StandardGuards_*, PrivateSecurity_*, KeyHolder). Hauntstable, civilians and
 	# SmartObject posts never enter the pool. The loader hands us full records;
@@ -5101,6 +5133,7 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 	# the legacy synthetic-test call form (no loader path produces it).
 	var eligible: Array[Dictionary] = []
 	var legacy_positions_skipped: int = 0
+	var missing_spawn_data_skipped: int = 0
 	# Compatibility for direct synthetic callers (the patrol suite passes bare
 	# positions). A real load always sends records; if even one record is
 	# present, position-only entries are refused so the bucket cannot be lost.
@@ -5115,6 +5148,9 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 		var bucket: String = ""
 		var layers: Array = []
 		var marker_name: String = ""
+		var spawn_type: String = ""
+		var spawn_group: String = ""
+		var has_spawn_group_keys: bool = false
 		var legacy_position: bool = false
 		if spawn_v is Dictionary:
 			var srec: Dictionary = spawn_v as Dictionary
@@ -5128,6 +5164,11 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 				for layer_v: Variant in (layers_v as Array):
 					layers.append(str(layer_v))
 			marker_name = str(srec.get("name", ""))
+			# C4 membership (BC-72): authored SpawnType/SpawnGroup keys ride
+			# the record; any record present without them is missing data.
+			has_spawn_group_keys = srec.has("spawn_type") or srec.has("spawn_group")
+			spawn_type = str(srec.get("spawn_type", ""))
+			spawn_group = str(srec.get("spawn_group", ""))
 		elif spawn_v is Vector3:
 			if has_records:
 				legacy_positions_skipped += 1
@@ -5141,22 +5182,35 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			if (legacy_dist <= GuardPlacementScript.SPAWN_MIN_M
 					or legacy_dist >= GuardPlacementScript.SPAWN_MAX_M):
 				continue
-		elif not GuardPlacementScript.eligible_spawn(marker, bucket, anchor):
-			continue
+		else:
+			# C4 fail-closed: a record without authored spawn-group data is
+			# never a member (never invented spawns); counted below. Legacy
+			# synthetic Vector3 calls carry no record and stay governed by
+			# the annulus alone above.
+			if not has_spawn_group_keys:
+				missing_spawn_data_skipped += 1
+				continue
+			if not GuardPlacementScript.eligible_spawn(marker, bucket, anchor):
+				continue
 		eligible.append({
 			"marker": marker,
 			"order": i,
 			"name": marker_name,
 			"spawn_bucket": bucket,
 			"spawn_layers": layers,
+			"spawn_type": spawn_type,
+			"spawn_group": spawn_group,
 		})
 	if legacy_positions_skipped > 0:
 		push_warning("[mission_controller] guard spawn: %d position-only guard marker(s) refused (no authored spawn bucket); regenerate level data" % legacy_positions_skipped)
+	if missing_spawn_data_skipped > 0:
+		set_meta("guard_spawn_error_count", int(get_meta("guard_spawn_error_count", 0)) + 1)
+		push_error("[mission_controller] guard spawn: %d guard marker(s) lack authored spawn-group data (spawn_type/spawn_group); failing closed -- regenerate level data (BC-72)" % missing_spawn_data_skipped)
 	# A2 prepared list. Ground every eligible marker with the single downward
 	# cast and keep only markers whose own floor is within GUARD_GROUND_SKIP_M;
-	# a skipped marker never consumes a selection slot. The skipped rows are kept
-	# for back-fill: a map whose authored floors are mostly missing (Old Manor)
-	# must not silently lose its difficulty count.
+	# a skipped marker never consumes a selection slot and is NEVER reinstated
+	# (C3-2, RE cycle3_guards_sky.md: UE AuthorityOnNotSpawn terminates a failed
+	# marker as not-spawned; no back-fill/reinstate symbol exists).
 	var prepared: Array[Dictionary] = []
 	var skipped: Array[Dictionary] = []
 	for i: int in range(eligible.size()):
@@ -5174,6 +5228,10 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			"name": str(elig.get("name", "")),
 			"spawn_bucket": str(elig.get("spawn_bucket", "")),
 			"spawn_layers": (elig.get("spawn_layers", []) as Array).duplicate(),
+			# Legacy synthetic Vector3 calls carry no authored keys; stamp
+			# the Always/ungrouped membership the annulus leg admitted.
+			"spawn_type": str(elig.get("spawn_type", "always" if not elig.has("spawn_type") else "")),
+			"spawn_group": str(elig.get("spawn_group", "")),
 		}
 		if not ok or not GuardPlacementScript.ground_delta_ok(
 			marker.y,
@@ -5188,60 +5246,19 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			continue
 		prepared.append(rec)
 
-	var plan: Array[Dictionary] = GuardPlacementScript.pick(prepared, limit)
+	# C3-1/C3-2 (RE cycle3_guards_sky.md, ADV03-02): plan = prepared pick ONLY.
+	# No skipped-marker back-fill and no invented anchor-offset rows: UE spawner
+	# classes (ATATActorSpawner/UTATSpawnerComponent, TAT.hpp) have an explicit
+	# not-spawn terminal and no fallback-offset/synthetic-marker concept.
+	# C4 (BC-72): pick is Always/ungrouped spawn-group membership -- no cap.
+	var plan: Array[Dictionary] = GuardPlacementScript.pick(prepared)
 	var from_prepared: int = plan.size()
-	var backfilled: int = 0
-	if plan.size() < limit and not skipped.is_empty():
-		var fill: int = mini(limit - plan.size(), skipped.size())
-		if prepared.is_empty():
-			push_warning("[mission_controller] guard prepared pool empty (%d eligible marker(s), all skipped); restoring the previous marker list for %d guard(s)" % [skipped.size(), fill])
-		else:
-			push_warning("[mission_controller] guard back-fill: %d prepared, %d skipped; %d slot(s) fall back to skipped markers" % [prepared.size(), skipped.size(), fill])
-		for k: int in range(fill):
-			plan.append(skipped[k])
-		backfilled = fill
 	if plan.is_empty():
-		plan = [
-			{
-				"marker": anchor + Vector3(12, 0, 0),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 0,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-			{
-				"marker": anchor + Vector3(-12, 0, -10),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 1,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-			{
-				"marker": anchor + Vector3(0, 0, -18),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 2,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-			{
-				"marker": anchor + Vector3(16, 0, -16),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 3,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-		]
-	print("TAT-2 guard spawn: selection=parity_approx_layer_bucket eligible=%d prepared=%d skipped=%d selected=%d from_prepared=%d backfilled=%d" % [
+		set_meta("guard_spawn_error_count", int(get_meta("guard_spawn_error_count", 0)) + 1)
+		push_error("[mission_controller] guard spawn plan EMPTY (eligible=%d prepared=%d skipped=%d); spawning 0 guards fail-closed (C3-1: no invented fallback rows)" % [eligible.size(), prepared.size(), skipped.size()])
+	print("TAT-2 guard spawn: selection=authored_always_ungrouped eligible=%d prepared=%d skipped=%d selected=%d from_prepared=%d backfilled=0" % [
 		eligible.size(), prepared.size(), skipped.size(), plan.size(),
-		from_prepared, backfilled,
+		from_prepared,
 	])
 
 	var key_pool: Array[Dictionary] = _key_pool_for_map(str(GameState.active_map_id))
@@ -5989,7 +6006,7 @@ func _spawn_loot_containers(stats: Dictionary) -> void:
 	print("TAT-2 loot containers: ", order)
 
 
-## N-P1: build the authored navmesh region (TAT2_NAV=off by default) and wait
+## N-P1: build the authored navmesh region (TAT2_NAV on by default) and wait
 ## for the navigation server to commit it. A missing/failed asset is logged and
 ## leaves `nav_steering` on its documented straight-line fallback; it never
 ## blocks the mission.
@@ -5999,6 +6016,11 @@ func _start_nav_runtime(map_id: String) -> void:
 	if map_id == "thieves_den":
 		print("NAV_RUNTIME map=thieves_den state=skipped (hub has no generated navmesh)")
 		return
+	# N-P1 relocation: door links are registered by the caller AFTER the
+	# commit, so this function only builds the region and waits for the
+	# navigation server. A missing/failed asset is logged and leaves
+	# `nav_steering` on its documented straight-line fallback; it never
+	# blocks the mission.
 	nav_runtime = NavRuntimeScript.new()
 	nav_runtime.name = "NavRuntime"
 	add_child(nav_runtime)
@@ -6011,15 +6033,12 @@ func _start_nav_runtime(map_id: String) -> void:
 	var ready: bool = await nav_runtime.wait_ready()
 	if nav_runtime == null or not is_instance_valid(nav_runtime):
 		return
-	var doors: int = 0
-	if ready:
-		doors = nav_runtime.register_swinging_doors()
 	var rep: Dictionary = nav_runtime.report()
 	print("NAV_RUNTIME map=%s state=%s ready=%s polys=%d verts=%d links=%d bidir=%d oneway=%d door_links=%d door_skipped=%d build_ms=%d ready_frames=%d ready_ms=%d" % [
 		map_id, str(rep.get("state", "")), str(ready), int(rep.get("polys", 0)),
 		int(rep.get("verts", 0)), int(rep.get("links", 0)),
 		int(rep.get("links_bidirectional", 0)), int(rep.get("links_one_way", 0)),
-		doors, int(rep.get("door_skipped", 0)), int(rep.get("build_ms", 0)),
+		-1, int(rep.get("door_skipped", 0)), int(rep.get("build_ms", 0)),
 		int(rep.get("ready_frames", 0)), int(rep.get("ready_ms", 0))])
 	if not ready:
 		_clear_nav_runtime()
@@ -6913,6 +6932,8 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 			objectives_done,
 		)
 		GameState.state = "victory" if objectives_done else "escaped"
+		if objectives_done:
+			_mark_ftue_complete_if_tutorial()
 		_begin_escape_spectate()
 	else:
 		GameState.state = "failed"
@@ -6941,6 +6962,25 @@ func _finish_run(outcome: String, reason: String = "", peer_id: int = -1) -> voi
 			and NetManager.has_method("broadcast_run_resolved")
 			and NetManager.is_host()):
 		NetManager.broadcast_run_resolved(outcome, GameState.last_payout)
+
+
+## B1 (cycle4 audit2_save_load): a victorious FTUE-map run completes the
+## tutorial (DA_Tutorial_ThievesDen action 31:
+## TATTutorialAction_SetSavedFtueState NewState=Complete). Without this the
+## persisted ftue_state stays Unstarted=0 forever and the main-menu
+## UpdatePlayButtonVisibility predicate (shipped flags False/False) keeps
+## PLAY collapsed on a fresh profile. Only the authored identity counts:
+## map "ftue" (main_menu._start_tutorial_mission) or the staged tutorial
+## mission row, and only on the victory axis (escape + objectives_done) --
+## capture / incomplete escape never mark it. SetSavedFtueState carries no
+## OnlyIfLower in the asset, so the write is unconditional on this path.
+func _mark_ftue_complete_if_tutorial() -> void:
+	var is_tutorial: bool = str(GameState.active_map_id) == "ftue" \
+		or str(GameState.active_mission_id) == "Mission.Tutorial.Single"
+	if not is_tutorial:
+		return
+	if SaveSystem != null and SaveSystem.has_method("set_ftue_state"):
+		SaveSystem.call("set_ftue_state", 2)
 
 
 ## Lane B2 (#335): live extraction -> spectate handoff. The first available gate
@@ -7028,9 +7068,14 @@ const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
 ## re-collected, KF101) and opens the hold-to-respawn window at the safe room
 ## (KF055, blocked while an enemy is inside the safe room, KF068). The run only
 ## fails on timeout / door collapse; `_finish_run("capture")` stays available
-## for those explicit failure paths. PORT_DECISION: hold duration.
+## for those explicit failure paths. DATA (Cycle-4 W-1, S-A5): the hold window
+## is the authored GA_RespawnRitual_SafeRoom.HoldDuration (2.0 s,
+## extracted/json/Gameplay/Tools/PrimaryTools/AstralProjection/Abilities/
+## RespawnRitual/GA_RespawnRitual_SafeRoom.json:477; base CDO authors 5.0 at
+## GA_RespawnRitual_SingleCharacter_Base.json:963, overridden to 2.0 by the
+## SafeRoom ability).
 const RESPAWN_COUNTDOWN_S: float = 5.0 ## Steam `Time Until Respawn: 0:04..0:00` (S18/S22).
-const RESPAWN_HOLD_S: float = 2.0 ## Authored GA_RespawnRitual_SafeRoom.HoldDuration (swarm #45).
+const RESPAWN_HOLD_S: float = 2.0 ## Authored GA_RespawnRitual_SafeRoom.HoldDuration 2.0 (:477, S-A5).
 const SAFE_ROOM_CLEAR_RADIUS_M: float = 8.0 ## Enemy-disperse check radius around the safe-room spawn.
 ## H-H20: the 8 m check must not reach through a wall or down a storey. Guards
 ## on a different floor are never an "enemy inside the safe room" (KF068).

@@ -1,4 +1,22 @@
 extends SceneTree
+
+const PLACE_PIN := "pin"
+const PLACE_FLOOR := "floor"
+const PLACE_PIN_NO_FLOOR := "pin_no_floor"
+const EXPANSION_PATH := "res://data/expansion/personal_spider.json"
+## W2P measured walk-surface tops under each authored pin.
+const FLOOR_LETTER: float = 28.000
+const FLOOR_OWL: float = 35.500
+const FLOOR_COURIER: float = 26.000
+const FLOOR_INFORMANT: float = 10.050
+const CLEARANCE: float = 0.02
+const TOL: float = 0.0001
+## W4O RE evidence: `SM_Manor_BookcasePedestal` (Guildhall_Gameplay) world top
+## under the Owl pin (~36.4645). The pin is 1 mm above it; the walk floor is
+## 0.965 m below. The real-map subset probe gates the same value.
+const PEDESTAL_TOP_Y: float = 36.4645
+const PEDESTAL_TOL_M: float = 0.10
+
 ## W3O standalone test for the Spider personal-chain placement policy.
 ##
 ## Pure: it never loads a map, spawns an actor or starts a second engine. It
@@ -25,24 +43,6 @@ extends SceneTree
 ## Exits non-zero when a check fails.
 
 var SpawnerScript: GDScript
-const PLACE_PIN := "pin"
-const PLACE_FLOOR := "floor"
-const PLACE_PIN_NO_FLOOR := "pin_no_floor"
-const EXPANSION_PATH := "res://data/expansion/personal_spider.json"
-
-## W2P measured walk-surface tops under each authored pin.
-const FLOOR_LETTER: float = 28.000
-const FLOOR_OWL: float = 35.500
-const FLOOR_COURIER: float = 26.000
-const FLOOR_INFORMANT: float = 10.050
-const CLEARANCE: float = 0.02
-const TOL: float = 0.0001
-## W4O RE evidence: `SM_Manor_BookcasePedestal` (Guildhall_Gameplay) world top
-## under the Owl pin (~36.4645). The pin is 1 mm above it; the walk floor is
-## 0.965 m below. The real-map subset probe gates the same value.
-const PEDESTAL_TOP_Y: float = 36.4645
-const PEDESTAL_TOL_M: float = 0.10
-
 var fails: int = 0
 var checks: int = 0
 
@@ -130,15 +130,30 @@ func _run() -> void:
 	_check(_same_xz(owl_r, owl), "Owl keeps the authored XZ")
 	# The authored surface is the Vault bookcase pedestal, not the walk floor.
 	_check(absf(owl.y - PEDESTAL_TOP_Y) <= PEDESTAL_TOL_M,
-		"Owl pin rests on the SM_Manor_BookcasePedestal top (%.4f +/- %.2f m)" % [PEDESTAL_TOP_Y, PEDESTAL_TOL_M],
-		"Owl pin y=%.4f vs pedestal top %.4f (tolerance %.2f)" % [owl.y, PEDESTAL_TOP_Y, PEDESTAL_TOL_M])
+		"Owl pin rests on the SM_Manor_BookcasePedestal top (%.4f +/- %.2f m)" % [
+			PEDESTAL_TOP_Y,
+			PEDESTAL_TOL_M,
+		],
+		"Owl pin y=%.4f vs pedestal top %.4f (tolerance %.2f)" % [
+			owl.y,
+			PEDESTAL_TOP_Y,
+			PEDESTAL_TOL_M,
+		])
 
 	# --- quest_item has no invented floor fallback (W4O) ------------------
 	var owl_no_surface := Vector3(owl.x, NAN, owl.z)
-	var owl_quiet: Dictionary = SpawnerScript.placement_position("quest_item", owl_no_surface, FLOOR_OWL)
+	var owl_quiet: Dictionary = SpawnerScript.placement_position(
+		"quest_item",
+		owl_no_surface,
+		FLOOR_OWL,
+	)
 	_check(owl_quiet.is_empty(), "quest_item with no authored surface is refused (no floor fallback)",
 		"quest_item invented a position: %s" % str(owl_quiet))
-	var owl_no_floor: Dictionary = SpawnerScript.placement_position("quest_item", owl_no_surface, NAN)
+	var owl_no_floor: Dictionary = SpawnerScript.placement_position(
+		"quest_item",
+		owl_no_surface,
+		NAN,
+	)
 	_check(owl_no_floor.is_empty(), "quest_item with neither surface nor floor is refused",
 		"quest_item invented a position with neither surface nor floor: %s" % str(owl_no_floor))
 
@@ -162,7 +177,11 @@ func _run() -> void:
 	_check(absf(_placed(note_r).y - note.y) <= TOL and _same_xz(note_r, note),
 		"letter y == authored pin y (%.4f) with the authored XZ" % note.y,
 		"letter pos=%s expected pin=%s" % [_placed(note_r), note])
-	var note_no_surface: Dictionary = SpawnerScript.placement_position("readable", Vector3(note.x, NAN, note.z), FLOOR_LETTER)
+	var note_no_surface: Dictionary = SpawnerScript.placement_position(
+		"readable",
+		Vector3(note.x, NAN, note.z),
+		FLOOR_LETTER,
+	)
 	_check(note_no_surface.is_empty(), "readable never falls back to the floor",
 		"readable invented a floor position: %s" % str(note_no_surface))
 
@@ -177,7 +196,11 @@ func _run() -> void:
 		"courier is not left at its ~1 m spawner origin",
 		"courier y=%.4f still equals the pin y=%.4f" % [_placed(courier_r).y, courier.y])
 	var inf_r: Dictionary = SpawnerScript.placement_position("npc", informant, FLOOR_INFORMANT)
-	var inf_alias: Dictionary = SpawnerScript.placement_position("info_npc", informant, FLOOR_INFORMANT)
+	var inf_alias: Dictionary = SpawnerScript.placement_position(
+		"info_npc",
+		informant,
+		FLOOR_INFORMANT,
+	)
 	_check(absf(_placed(inf_r).y - (FLOOR_INFORMANT + CLEARANCE)) <= TOL and _same_xz(inf_r, informant),
 		"04 informant y == floor + 0.02 (%.4f) with the authored XZ" % (FLOOR_INFORMANT + CLEARANCE),
 		"informant pos=%s" % _placed(inf_r))

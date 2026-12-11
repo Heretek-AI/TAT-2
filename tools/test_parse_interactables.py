@@ -88,6 +88,64 @@ def main() -> int:
     check(mod._vec3_cm({"X": "1", "Y": 2, "Z": 3}) is None, "_vec3_cm str axis -> None")
     check(mod._vec3_cm(None) is None, "_vec3_cm non-dict -> None")
 
+    # A1-L2-04: every authored DT_LootInfo field must reach the emitted
+    # entry (18-field union on live dumps; pre-fix only 7 keys emitted and
+    # IsLargeCarry was lost entirely).
+    from pathlib import Path as _P
+
+    major_entries, _raw = mod.parse_loot_table(
+        _P(mod.EX) / "Gameplay" / "Loot" / "Data" / "DT_LootInfo_Major.json",
+        "DT_LootInfo_Major",
+    )
+    by_key = {e["key"]: e for e in major_entries}
+    piety = by_key["PietyNotQuest"]
+    check(
+        piety.get("is_large_carry") is True,
+        "A1-L2-04: Major PietyNotQuest emits is_large_carry=true",
+        str(piety.get("is_large_carry")),
+    )
+    check(
+        piety.get("pickup_gameplay_cue") == "GameplayCue.Loot.Pickup.Major.VO",
+        "A1-L2-04: PickupGameplayCueOverride tag emitted",
+        str(piety.get("pickup_gameplay_cue")),
+    )
+    check(
+        piety.get("quest_location_tag") == "QuestLocation.ArtGallery",
+        "A1-L2-04: QuestLocationTag emitted",
+        str(piety.get("quest_location_tag")),
+    )
+    check(
+        "BP_LootActor_Quest_Abbessford_Northgate_60_PietyNotQuest"
+        in str(piety.get("actor_class_ue_path", "")),
+        "A1-L2-04: ActorClass UE path emitted",
+        str(piety.get("actor_class_ue_path")),
+    )
+    for tier_entries, tier_name in ((major_entries, "major"),):
+        for e in tier_entries:
+            for field in (
+                "use_slot_size_override",
+                "slot_size_override",
+                "display_sprite_ue_path",
+                "loot_static_mesh_ue_path",
+                "material_overrides_ue_paths",
+                "relative_transform",
+                "carried_loot_mesh_data",
+                "pickup_gameplay_cue",
+                "carried_gameplay_effect_ue_path",
+                "actor_class_ue_path",
+                "auto_convert_to_money",
+                "is_large_carry",
+                "quest_location_tag",
+                "clue_set_ue_path",
+            ):
+                if field not in e:
+                    check(
+                        False,
+                        f"A1-L2-04: {tier_name} entry {e['key']} carries '{field}'",
+                        f"keys={sorted(e)}",
+                    )
+    check(True, "A1-L2-04: every Major entry carries all 18 authored fields")
+
     print(f"PARSE_INTERACTABLES_ESCAPE_TEST PASS checks={PASSED}")
     return 0
 

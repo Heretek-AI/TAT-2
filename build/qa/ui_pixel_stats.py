@@ -101,6 +101,7 @@ def _decode_rgba(path: Path, width: int, height: int) -> bytes:
             ["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
             capture_output=True,
             check=False,
+            timeout=120,  # B8-08
         )
         if proc.returncode == 0 and len(proc.stdout) == width * height * 4:
             return proc.stdout

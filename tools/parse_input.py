@@ -28,9 +28,21 @@ Output
   <out-dir>/gameplay/input_actions.json
 
 Shipping policy is the one hand-authored fact here: IMC_Character, IMC_Radial
-and IMC_MapTool ship; IMC_Character_ClimbTest and IMC_Character_Testing are dev
-contexts. No shipped asset references the two dev contexts, so the dumps carry
-no machine-readable shipping flag. All counts are computed from the dumps.
+and IMC_MapTool are the contexts the port binds; IMC_Character_ClimbTest and
+IMC_Character_Testing are emitted with ``"shipping": false`` but are
+SHIPPED-REFERENCED (B2-01 correction, audit2): ``BP_Player_Base.json``
+lists ``IMC_Character_Testing`` in ``AvailableBaseInputMappingContexts``
+(:1588-1596) and ``IMC_Character_ClimbTest`` at Items priority (:1614-1619),
+and both ``.uasset``\\ s appear in the shipped Steam manifest
+(``Manifest_UFSFiles_Win64.txt:13693,15068``). The previous "dev context,
+nothing references them" rationale was false. Whether BP ubergraphs push
+the Items context at runtime is not resolvable from dumps, so the port
+binds only the Default (IMC_Character) versions — recorded as PORT_DECISION
+in the consumer, with the evidence emitted per context below
+(``shipped_referenced`` / ``context_priority``). All counts are computed
+from the dumps. NOTE: regenerating ``input_actions.json`` is a merge-time
+step (``make normalize``); this producer change ships its evidence fields
+additively and consumers ignore unknown keys.
 
 ``value_type``: the dump omits properties that equal the UE class default, so
 57 of 65 actions carry no ``ValueType``. UInputAction's engine default is
@@ -179,6 +191,18 @@ REL_SOURCE = "extracted/json/Gameplay/Input/**"
 
 # Hand-authored shipping policy (see module docstring).
 SHIPPING_CONTEXTS = frozenset({"IMC_Character", "IMC_Radial", "IMC_MapTool"})
+# B2-01: contexts referenced by shipped assets despite shipping=false, with
+# their authored EOSEEnhancedInputContextPriority (OSECore_enums.hpp:164-173).
+SHIPPED_REFERENCED_CONTEXTS = frozenset(
+    {"IMC_Character_ClimbTest", "IMC_Character_Testing"}
+)
+CONTEXT_PRIORITIES = {
+    "IMC_Character": 0,
+    "IMC_Character_ClimbTest": 1,
+    "IMC_Character_Testing": 0,
+    "IMC_MapTool": 1,
+    "IMC_Radial": 90,
+}
 EXPECTED_CONTEXTS = frozenset(
     {
         "IMC_Character",
@@ -385,6 +409,120 @@ class AssetIndex:
                     raise Fail(f"{kind} {name} appears in two packages")
                 found[name] = (package, item)
         return found
+
+
+# R-07: the two DA_* binding assets the AssetIndex sweep already loads
+# but build() never emitted. Paths are package-absolute; the resolved
+# InputAction is validated against the index so a dangling ref fails
+# closed instead of shipping a name the consumer cannot resolve.
+CHARACTER_BINDINGS_ASSET = "/Game/Gameplay/Input/DA_CharacterInputActions"
+ABILITY_BINDINGS_ASSET = "/Game/Gameplay/Input/DA_EnhancedAbilityInputActions"
+CHARACTER_BINDINGS_TYPE = "OSECharacterInputActionsAsset"
+ABILITY_BINDINGS_TYPE = "EnhancedAbilityInputActionsAsset"
+# Authored inventory, measured from the dumps (fail closed on drift):
+# DA_CharacterInputActions authors 5 InputAction slots; the ability
+# mapping authors 38 EAbilityInputType rows.
+EXPECTED_CHARACTER_BINDINGS = 5
+EXPECTED_ABILITY_MAPPING_ROWS = 38
+
+
+def _da_export(index: AssetIndex, package: str, want_type: str) -> dict[str, Any]:
+    """The single export of want_type in package, or Fail."""
+    table = index.tables.get(package)
+    if table is None:
+        raise Fail(f"{want_type} package {package} has no dump under {index.root}")
+    matches = [
+        table[i]
+        for i in sorted(table)
+        if isinstance(table[i], dict) and table[i].get("Type") == want_type
+    ]
+    if len(matches) != 1:
+        raise Fail(
+            f"{package}: expected exactly one {want_type} export, found {len(matches)}"
+        )
+    props = matches[0].get("Properties")
+    if not isinstance(props, dict):
+        raise Fail(f"{package}: {want_type} Properties is not an object")
+    return matches[0]
+
+
+def _binding_action(index: AssetIndex, value: Any, role: str) -> dict[str, Any]:
+    """Validate an InputAction ref against the index; return its slot row."""
+    if not is_ref(value):
+        raise Fail(f"{role}: malformed InputAction reference")
+    resolved = index.resolve(value["ObjectPath"], role=role, allowed={"InputAction"})
+    name = resolved.get("Name")
+    if not isinstance(name, str) or not name:
+        raise Fail(f"{role}: resolved InputAction has no Name")
+    return {"action": name, "action_path": value["ObjectPath"]}
+
+
+def collect_ability_bindings(index: AssetIndex) -> dict[str, Any]:
+    """Emit the DA_CharacterInputActions / DA_EnhancedAbilityInputActions
+    bindings (R-07).
+
+    Character slots ship in authored order as {slot: {action,
+    action_path}}; the ability asset ships its
+    AbilityInputToEnhancedInputActionMapping (38 rows) verbatim as a
+    key-sorted mapping plus the Confirm/Cancel refs.
+    """
+    char = _da_export(index, CHARACTER_BINDINGS_ASSET, CHARACTER_BINDINGS_TYPE)
+    char_props = char.get("Properties") or {}
+    # Property order is insertion order in the dump JSON; keep it.
+    character = {
+        slot: _binding_action(index, ref, f"DA_CharacterInputActions.{slot}")
+        for slot, ref in char_props.items()
+    }
+    if len(character) != EXPECTED_CHARACTER_BINDINGS:
+        raise Fail(
+            f"DA_CharacterInputActions: resolved {len(character)} character "
+            f"bindings, expected {EXPECTED_CHARACTER_BINDINGS}"
+        )
+
+    ability = _da_export(index, ABILITY_BINDINGS_ASSET, ABILITY_BINDINGS_TYPE)
+    ability_props = ability.get("Properties") or {}
+    rows = ability_props.get("AbilityInputToEnhancedInputActionMapping")
+    if not isinstance(rows, list):
+        raise Fail("DA_EnhancedAbilityInputActions: mapping is not a list")
+    mapping: dict[str, Any] = {}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("Key"), str):
+            raise Fail("DA_EnhancedAbilityInputActions: malformed mapping row")
+        key = row["Key"]
+        if key in mapping:
+            raise Fail(f"DA_EnhancedAbilityInputActions: duplicate key {key}")
+        if row.get("Value") is None:
+            # EAbilityInputType::None authors a null Value (the enum's
+            # zero slot); counted in the row total below, bound to null.
+            mapping[key] = None
+            continue
+        bound = _binding_action(
+            index, row.get("Value"), f"DA_EnhancedAbilityInputActions.{key}"
+        )
+        mapping[key] = bound["action"]
+    if len(mapping) != EXPECTED_ABILITY_MAPPING_ROWS:
+        raise Fail(
+            f"DA_EnhancedAbilityInputActions: resolved {len(mapping)} mapping "
+            f"rows, expected {EXPECTED_ABILITY_MAPPING_ROWS}"
+        )
+    return {
+        "character_asset": CHARACTER_BINDINGS_ASSET,
+        "ability_asset": ABILITY_BINDINGS_ASSET,
+        "character": character,
+        "ability": {
+            "mapping": dict(sorted(mapping.items())),
+            "confirm": _binding_action(
+                index,
+                ability_props.get("ConfirmInputAction"),
+                "DA_EnhancedAbilityInputActions.ConfirmInputAction",
+            )["action"],
+            "cancel": _binding_action(
+                index,
+                ability_props.get("CancelInputAction"),
+                "DA_EnhancedAbilityInputActions.CancelInputAction",
+            )["action"],
+        },
+    }
 
 
 def describe(
@@ -732,6 +870,9 @@ def build(extracted: Path) -> dict[str, Any]:
         contexts[name] = {
             "asset": package,
             "shipping": name in SHIPPING_CONTEXTS,
+            # B2-01: additive evidence fields (consumers ignore unknown keys).
+            "shipped_referenced": name in SHIPPED_REFERENCED_CONTEXTS,
+            "context_priority": CONTEXT_PRIORITIES.get(name),
             "source": path.relative_to(extracted).as_posix(),
             "mappings": rows,
         }
@@ -768,6 +909,9 @@ def build(extracted: Path) -> dict[str, Any]:
         "contexts": contexts,
         "actions": actions,
         "curves": curves,
+        # R-07: DA_* ability/character bindings (additive; consumers
+        # ignore unknown top-level keys).
+        "ability_bindings": collect_ability_bindings(index),
         "unresolved": [],
     }
 

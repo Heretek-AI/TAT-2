@@ -176,7 +176,7 @@ func _run() -> void:
 	# remote event even though is_open already matches.
 	var ident_basis: Array = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
 	var mk_entry := func(nm: String) -> Dictionary:
-		return {"name": nm, "class": "BP_Door_C", "pos": [0.0, 0.0, 0.0], "basis": ident_basis}
+		return { "name": nm, "class": "BP_Door_C", "pos": [0.0, 0.0, 0.0], "basis": ident_basis }
 	var lat_door: Node3D = door_script.new() as Node3D
 	lat_door.name = "Wave2LaneECR457Lat"
 	lat_door.call("configure", mk_entry.call("Wave2LaneECR457Lat"), root)

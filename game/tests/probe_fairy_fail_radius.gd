@@ -161,7 +161,13 @@ func _phase_runtime(root: Window) -> void:
 		printerr("[runtime] FAIL: pickpocket_fairy.gd does not load")
 		fails += 1
 	else:
-		var fairy: Node3D = fairy_script.call("deploy", root, player.global_position, guard, player) as Node3D
+		var fairy: Node3D = fairy_script.call(
+			"deploy",
+			root,
+			player.global_position,
+			guard,
+			player,
+		) as Node3D
 		if fairy == null:
 			printerr("[runtime] FAIL: fairy deploy returned null")
 			fails += 1

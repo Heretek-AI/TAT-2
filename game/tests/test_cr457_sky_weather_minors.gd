@@ -53,7 +53,10 @@ func _initialize() -> void:
 
 	# --- (2) authored false is valid, not invalid data ---
 	var base: int = WeatherProfile.invalid_value_total()
-	var p_false: Dictionary = {"preset": "cm7_false", "sky": {"volumetric_cloud_visible": false}}
+	var p_false: Dictionary = {
+		"preset": "cm7_false",
+		"sky": { "volumetric_cloud_visible": false },
+	}
 	var clouds_false: bool = WeatherProfile.sky_clouds_visible(p_false)
 	_check(not clouds_false, "CM7-5 authored false -> clouds not visible",
 		"CM7-5 authored false wrongly reports clouds visible")
@@ -62,7 +65,7 @@ func _initialize() -> void:
 		"CM7-6 authored false not counted invalid (total %d)" % base,
 		"CM7-6 authored false counted invalid: %d -> %d" % [base, after_false])
 
-	var p_moon_false: Dictionary = {"preset": "cm7_moon_false", "moon": {"visible": false}}
+	var p_moon_false: Dictionary = { "preset": "cm7_moon_false", "moon": { "visible": false } }
 	var moon_false: bool = WeatherProfile.moon_disc_visible(p_moon_false)
 	_check(not moon_false, "CM7-7 authored moon false -> disc not visible",
 		"CM7-7 authored moon false wrongly reports disc visible")
@@ -71,14 +74,14 @@ func _initialize() -> void:
 		"CM7-8 authored moon false counted invalid: total %d" % WeatherProfile.invalid_value_total())
 
 	# Absent/invalid still fail closed AND count (guard against overcorrection).
-	var p_absent: Dictionary = {"preset": "cm7_absent", "sky": {}}
+	var p_absent: Dictionary = { "preset": "cm7_absent", "sky": {} }
 	_check(not WeatherProfile.sky_clouds_visible(p_absent),
 		"CM7-9 absent cloud visibility fails closed",
 		"CM7-9 absent cloud visibility not fail-closed")
 	_check(WeatherProfile.invalid_value_total() == base + 1,
 		"CM7-10 absent cloud visibility still counted invalid",
 		"CM7-10 absent cloud visibility not counted: total %d" % WeatherProfile.invalid_value_total())
-	var p_bad: Dictionary = {"preset": "cm7_bad", "sky": {"volumetric_cloud_visible": "yes"}}
+	var p_bad: Dictionary = { "preset": "cm7_bad", "sky": { "volumetric_cloud_visible": "yes" } }
 	_check(not WeatherProfile.sky_clouds_visible(p_bad),
 		"CM7-11 invalid cloud visibility fails closed",
 		"CM7-11 invalid cloud visibility not fail-closed")

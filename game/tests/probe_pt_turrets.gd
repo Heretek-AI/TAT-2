@@ -35,8 +35,10 @@ const GUILDHALL_SUBLEVELS: Array[String] = [
 var _fails: int = 0
 var _checks: int = 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _check(ok: bool, line: String) -> void:
 	_checks += 1
@@ -45,6 +47,7 @@ func _check(ok: bool, line: String) -> void:
 	else:
 		_fails += 1
 		printerr("PT_TURRETS FAIL ", line)
+
 
 func _run() -> void:
 	await process_frame
@@ -119,12 +122,24 @@ func _run() -> void:
 	# M10 #42: 229 authored records - 1 exact-duplicate turret deduped = 228.
 	_check(turret_count == 228, "turret devices = 228 (got %d)" % turret_count)
 	_check(heads.size() == 229, "authored batch turret heads = 229 (got %d)" % heads.size())
-	_check(heads_after.size() == 228, "visible turret heads after dedupe = 228 (got %d)" % heads_after.size())
-	_check(int(layer.get("turret_heads_adopted")) == 228, "adopted = 228 (got %d)" % int(layer.get("turret_heads_adopted")))
+	_check(
+		heads_after.size() == 228,
+		"visible turret heads after dedupe = 228 (got %d)" % heads_after.size(),
+	)
+	_check(
+		int(layer.get("turret_heads_adopted")) == 228,
+		"adopted = 228 (got %d)" % int(layer.get("turret_heads_adopted")),
+	)
 	_check(turrets_with_zero == 0, "no turret with 0 heads (got %d)" % turrets_with_zero)
 	_check(turrets_with_multi == 0, "no turret with >1 head (got %d)" % turrets_with_multi)
 	_check(remaining_heads == 0, "no unmatched heads (got %d)" % remaining_heads)
-	_check(total_head_children == turret_count, "one head per turret (%d vs %d)" % [total_head_children, turret_count])
-	_check(turrets_with_valid_head == turret_count, "valid _head per turret (%d vs %d)" % [turrets_with_valid_head, turret_count])
+	_check(
+		total_head_children == turret_count,
+		"one head per turret (%d vs %d)" % [total_head_children, turret_count],
+	)
+	_check(
+		turrets_with_valid_head == turret_count,
+		"valid _head per turret (%d vs %d)" % [turrets_with_valid_head, turret_count],
+	)
 	print("PT_TURRETS_SUMMARY: fails=%d passed=%d" % [_fails, _checks])
 	quit(0 if _fails == 0 else 1)

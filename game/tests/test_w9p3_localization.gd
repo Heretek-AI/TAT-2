@@ -90,7 +90,11 @@ func _check_source_count(loc: Node) -> void:
 	var count: int = int(loc.call("source_count"))
 	print("W9P3_LOC: source_count=%d (pre-W9 documented=%d)" % [count, EXPECTED_SOURCE_COUNT])
 	_check(count >= SOURCE_COUNT_MIN and count <= SOURCE_COUNT_MAX,
-		"reverse map size unchanged", "%d not in [%d, %d]" % [count, SOURCE_COUNT_MIN, SOURCE_COUNT_MAX])
+		"reverse map size unchanged", "%d not in [%d, %d]" % [
+			count,
+			SOURCE_COUNT_MIN,
+			SOURCE_COUNT_MAX,
+		])
 	if count == EXPECTED_SOURCE_COUNT:
 		print("W9P3_LOC: reverse map exactly %d sources (matches the pre-W9 count)" % EXPECTED_SOURCE_COUNT)
 
@@ -125,17 +129,28 @@ func _check_german(loc: Node) -> void:
 	var de_play: String = str(loc.call("t", "Play"))
 	print("W9P3_LOC: Loc.t('Play') under de_DE = '%s'" % de_play)
 	_check(de_play != "Play", "Loc.t('Play') is translated under de_DE", de_play)
-	_check(de_play == csv_value, "Loc.t('Play') equals the authored de-DE row", "'%s' vs '%s'" % [de_play, csv_value])
+	_check(
+		de_play == csv_value,
+		"Loc.t('Play') equals the authored de-DE row",
+		"'%s' vs '%s'" % [de_play, csv_value],
+	)
 	_check(de_play == "Spielen", "authored de-DE value is 'Spielen'", de_play)
 	# A menu label the port uppercases still translates (reverse lookup normalises).
 	var de_play_upper: String = str(loc.call("t", "PLAY"))
 	print("W9P3_LOC: Loc.t('PLAY') under de_DE = '%s'" % de_play_upper)
-	_check(de_play_upper != "PLAY", "Loc.t('PLAY') (the port's caps label) is translated", de_play_upper)
+	_check(
+		de_play_upper != "PLAY",
+		"Loc.t('PLAY') (the port's caps label) is translated",
+		de_play_upper,
+	)
 	# Unknown copy is not translated, and a second locale restores English.
 	var unknown: String = str(loc.call("t", "__no such source__"))
 	_check(unknown == "__no such source__", "unknown source passes through under de_DE", unknown)
 	loc.call("set_locale", "en")
-	_check(str(loc.call("t", "Play")) == "Play", "Loc.t('Play') is English again after set_locale('en')")
+	_check(
+		str(loc.call("t", "Play")) == "Play",
+		"Loc.t('Play') is English again after set_locale('en')",
+	)
 
 
 ## Value column of one CSV row (`key,value`, comma-joined for multi-comma values).

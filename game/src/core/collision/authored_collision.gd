@@ -55,12 +55,10 @@ const KIND_BOX: int = 0
 const KIND_SPHERE: int = 1
 const KIND_CAPSULE: int = 2
 const KIND_CONVEX: int = 3
-
 ## `ECollisionEnabled::` states that the Guildhall load set actually contains.
 const ENABLED_PHYSICS: int = 0
 const ENABLED_QUERY_ONLY: int = 1
 const ENABLED_NONE: int = 2
-
 const DATA_PATH: String = "res://data/generated/mesh_collision.json"
 const CM_TO_M: float = 0.01
 ## A package with a BodySetup dump but no authored simple geometry is classified
@@ -73,7 +71,6 @@ const CM_TO_M: float = 0.01
 ## all (measured: 10 in the Guildhall load set; they have no package in
 ## `extracted/json`). [re-a1 §B6, W10-P2 correction]
 const ABSENT_NO_DUMP_PREFIX: String = "/game/test/"
-
 ## Per-mesh element cap: above this a convex set coalesces to one hull of
 ## element AABBs. 16 keeps every door frame / arch / stair flight / pitched roof
 ## in the load set per-element; the meshes it touches are 20+ hull detail props.
@@ -83,7 +80,6 @@ const MAX_CONVEX_ELEMENTS_PER_MESH: int = 16
 ## 400 -> 32.2 k (over MAX_TOTAL_SHAPES). Single-element meshes cost 0 here, so
 ## a one-hull mesh with 1,000 instances is never degraded.
 const MAX_ELEMENT_SHAPE_COST: int = 250
-
 ## Fixed, documented tessellation for the coalesced/primitive trimeshes. A box
 ## needs 12 triangles exactly; spheres/capsules are tessellated finely enough to
 ## keep the authored AABB within a millimetre of the true surface.
@@ -121,6 +117,21 @@ const PLANAR_PATH_REPORT_MAX: int = 32
 
 ## Compact DB: ue_path -> {enabled:int, complex:bool, elements:Array[Dictionary]}.
 static var _records: Dictionary = {}
+## B3-24: ue_path -> authored `collision_profile` (producer field on the
+## mesh record; "" when the producer emitted none). The loader stamps it
+## as the `ue_profile` meta so sight rays can pass through proven
+## Visibility-transparent geometry — fail-closed when absent.
+static var _profiles: Dictionary = {}
+## B3-26: mesh_materials.json (ue_path -> [material paths]) joined through
+## materials.json `phys_material` -> surface-type name. Read lazily on
+## first `phys_material_for_mesh` call; a mesh whose materials carry no
+## `phys_material` resolves "" (never invented).
+const MESH_MATERIALS_PATH: String = "res://data/generated/mesh_materials.json"
+const MATERIALS_PATH: String = "res://data/generated/materials.json"
+static var _mesh_materials: Dictionary = {}
+static var _materials: Dictionary = {}
+static var _phys_cache: Dictionary = {}
+static var _phys_loaded: bool = false
 ## `no_simple_collision` map: ue_path -> {"kind": String, "reason": String}.
 ## These packages have a BodySetup dump and no AggGeom; `resolve()` needs them to
 ## tell an authored complex-as-simple mesh from a package with no record at all.
@@ -184,7 +195,11 @@ static func _scaled_shape(sh: Shape3D, s: Vector3) -> Shape3D:
 	var az: float = absf(s.z)
 	if sh is BoxShape3D:
 		var box := BoxShape3D.new()
-		box.size = Vector3((sh as BoxShape3D).size.x * ax, (sh as BoxShape3D).size.y * ay, (sh as BoxShape3D).size.z * az)
+		box.size = Vector3(
+			(sh as BoxShape3D).size.x * ax,
+			(sh as BoxShape3D).size.y * ay,
+			(sh as BoxShape3D).size.z * az,
+		)
 		return box
 	if sh is SphereShape3D:
 		var sph := SphereShape3D.new()
@@ -250,6 +265,56 @@ static func is_loaded() -> bool:
 	return _loaded
 
 
+## Authored UE collision profile for one mesh ("BlockAll", "SemiSolidWall",
+## ...), "" when the producer emitted no `collision_profile` for the path.
+## Consumer side of the B3-24 stamp: the loader copies this onto each
+## created CollisionShape3D as the `ue_profile` meta.
+static func collision_profile_for(ue_path: String) -> String:
+	_ensure_loaded()
+	return str(_profiles.get(ue_path, ""))
+
+
+## B3-26 mesh -> material -> physmat join: the authored physical-material
+## (DA_LoudnessModifiers surface) name for a UE mesh path. Joins
+## mesh_materials.json slot materials through materials.json
+## `phys_material`; the FIRST material (GLB slot order) carrying one wins
+## — the scaffolding pin (`SM_Scaffolding_6x6`: trim-metal material first)
+## resolves MetalSheet. Returns "" when no material carries a physmat or
+## the DBs are absent; never guesses from the mesh name.
+static func phys_material_for_mesh(ue_path: String) -> String:
+	_ensure_phys_loaded()
+	if _phys_cache.has(ue_path):
+		return str(_phys_cache[ue_path])
+	var out: String = ""
+	var mats_v: Variant = _mesh_materials.get(ue_path)
+	if mats_v is Array:
+		for m_v: Variant in (mats_v as Array):
+			var rec_v: Variant = _materials.get(str(m_v))
+			if rec_v is Dictionary:
+				var p: String = str((rec_v as Dictionary).get("phys_material", ""))
+				if p != "":
+					out = p
+					break
+	_phys_cache[ue_path] = out
+	return out
+
+
+static func _ensure_phys_loaded() -> void:
+	if _phys_loaded:
+		return
+	_phys_loaded = true
+	var mm_txt: String = FileAccess.get_file_as_string(MESH_MATERIALS_PATH)
+	var mm_parsed: Variant = JSON.parse_string(mm_txt) if not mm_txt.is_empty() else null
+	mm_txt = ""
+	if mm_parsed is Dictionary:
+		_mesh_materials = mm_parsed as Dictionary
+	var mat_txt: String = FileAccess.get_file_as_string(MATERIALS_PATH)
+	var mat_parsed: Variant = JSON.parse_string(mat_txt) if not mat_txt.is_empty() else null
+	mat_txt = ""
+	if mat_parsed is Dictionary:
+		_materials = mat_parsed as Dictionary
+
+
 ## Resolve one UE package path to its Godot collision encoding.
 ##
 ## Returns:
@@ -290,6 +355,7 @@ static func resolve(ue_path: String, instances: int = 1) -> Dictionary:
 		"elements": 0,
 		"reduced": false,
 		"enabled": "QueryAndPhysics",
+		"collision_profile": str(_profiles.get(ue_path, "")),
 		"planar_convex_skipped": 0,
 		# W10-A investigation field name, kept so the red proof reads the same
 		# number after the D7 correction (coplanar convex is the only class that
@@ -516,6 +582,8 @@ static func _ensure_loaded() -> void:
 			"complex": bool(rec.get("complex_as_simple", false)),
 			"elements": els_out,
 		}
+		if rec.has("collision_profile"):
+			_profiles[ue_path] = str(rec.get("collision_profile", ""))
 	_mesh_count = _records.size()
 	# BodySetups with no AggGeom: the producer resolves complex-as-simple vs
 	# authored no-collision, so a package with no record is never guessed.
@@ -526,6 +594,8 @@ static func _ensure_loaded() -> void:
 			"kind": str(ns_rec.get("kind", "")),
 			"reason": str(ns_rec.get("reason", "")),
 		}
+		if ns_rec.has("collision_profile"):
+			_profiles[str(ns_key)] = str(ns_rec.get("collision_profile", ""))
 	parsed = null
 	meshes = {}
 	_json_ms = Time.get_ticks_msec() - t0
@@ -548,13 +618,21 @@ static func _decode_element(el: Dictionary) -> Dictionary:
 			var min_edge: float = MIN_HALF_EXTENT_M * 2.0
 			return {
 				"kind": KIND_BOX,
-				"size": Vector3(maxf(raw.x, min_edge), maxf(raw.y, min_edge), maxf(raw.z, min_edge)),
+				"size": Vector3(
+					maxf(raw.x, min_edge),
+					maxf(raw.y, min_edge),
+					maxf(raw.z, min_edge),
+				),
 				"raw_size": raw,
 				"clamped": raw.x < min_edge or raw.y < min_edge or raw.z < min_edge,
 				"xf": Transform3D(_rotator_basis(el.get("rotation")), center),
 			}
 		"sphere":
-			return {"kind": KIND_SPHERE, "radius": maxf(float(el.get("radius", 0.0)) * CM_TO_M, MIN_HALF_EXTENT_M), "xf": Transform3D(Basis(), center)}
+			return {
+				"kind": KIND_SPHERE,
+				"radius": maxf(float(el.get("radius", 0.0)) * CM_TO_M, MIN_HALF_EXTENT_M),
+				"xf": Transform3D(Basis(), center),
+			}
 		"sphyl":
 			# UE: axis = element-local Z, Length = cylinder segment only, total =
 			# Length + 2*Radius == Godot `CapsuleShape3D.height` (re-a1 §3.3).
@@ -567,9 +645,9 @@ static func _decode_element(el: Dictionary) -> Dictionary:
 				"xf": Transform3D(_rotator_basis(el.get("rotation")), center),
 			}
 		"convex":
-			return {"kind": KIND_CONVEX, "points": _baked_points(el), "xf": Transform3D.IDENTITY}
+			return { "kind": KIND_CONVEX, "points": _baked_points(el), "xf": Transform3D.IDENTITY }
 	push_warning("[authored_collision] unknown element type '%s'; replaced by an empty hull" % kind)
-	return {"kind": KIND_CONVEX, "points": PackedVector3Array(), "xf": Transform3D.IDENTITY}
+	return { "kind": KIND_CONVEX, "points": PackedVector3Array(), "xf": Transform3D.IDENTITY }
 
 
 ## `v' = R_quat · (scale3d ⊙ v) + translation` in UE space, then P(·) * 0.01.
@@ -580,11 +658,24 @@ static func _baked_points(el: Dictionary) -> PackedVector3Array:
 		return out
 	var t: Dictionary = el.get("transform", {}) as Dictionary
 	var r: Dictionary = t.get("rotation", {}) as Dictionary
-	var q := Quaternion(float(r.get("X", 0.0)), float(r.get("Y", 0.0)), float(r.get("Z", 0.0)), float(r.get("W", 1.0))).normalized()
+	var q := Quaternion(
+		float(r.get("X", 0.0)),
+		float(r.get("Y", 0.0)),
+		float(r.get("Z", 0.0)),
+		float(r.get("W", 1.0)),
+	).normalized()
 	var s: Array = t.get("scale3d", [1.0, 1.0, 1.0]) as Array
-	var sc := Vector3(float(s[0]) if s.size() == 3 else 1.0, float(s[1]) if s.size() == 3 else 1.0, float(s[2]) if s.size() == 3 else 1.0)
+	var sc := Vector3(
+		float(s[0]) if s.size() == 3 else 1.0,
+		float(s[1]) if s.size() == 3 else 1.0,
+		float(s[2]) if s.size() == 3 else 1.0,
+	)
 	var tr: Array = t.get("translation", [0.0, 0.0, 0.0]) as Array
-	var tv := Vector3(float(tr[0]) if tr.size() == 3 else 0.0, float(tr[1]) if tr.size() == 3 else 0.0, float(tr[2]) if tr.size() == 3 else 0.0)
+	var tv := Vector3(
+		float(tr[0]) if tr.size() == 3 else 0.0,
+		float(tr[1]) if tr.size() == 3 else 0.0,
+		float(tr[2]) if tr.size() == 3 else 0.0,
+	)
 	var n: int = flat.size() / 3
 	out.resize(n)
 	for i: int in range(n):
@@ -673,7 +764,12 @@ static func _tessellate_elements(els: Array) -> ConcavePolygonShape3D:
 			_:
 				# Defensive: a convex element reaching this path is encoded by its
 				# element-space AABB so the mesh is never left with a hole.
-				_append_box(tris, xf, Vector3.ZERO, aabb_half_extent(el["points"] as PackedVector3Array))
+				_append_box(
+					tris,
+					xf,
+					Vector3.ZERO,
+					aabb_half_extent(el["points"] as PackedVector3Array),
+				)
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(tris)
 	# Closed authored solids: collide from both sides so a winding slip can
@@ -741,8 +837,17 @@ static func _planar_extent(pts: PackedVector3Array) -> float:
 
 
 ## 12 triangles, outward winding (Godot front faces are clockwise).
-static func _append_box(tris: PackedVector3Array, xf: Transform3D, center: Vector3, half: Vector3) -> void:
-	var h := Vector3(maxf(absf(half.x), MIN_HALF_EXTENT_M), maxf(absf(half.y), MIN_HALF_EXTENT_M), maxf(absf(half.z), MIN_HALF_EXTENT_M))
+static func _append_box(
+	tris: PackedVector3Array,
+	xf: Transform3D,
+	center: Vector3,
+	half: Vector3,
+) -> void:
+	var h := Vector3(
+		maxf(absf(half.x), MIN_HALF_EXTENT_M),
+		maxf(absf(half.y), MIN_HALF_EXTENT_M),
+		maxf(absf(half.z), MIN_HALF_EXTENT_M),
+	)
 	var c: Vector3 = center
 	# 8 corners in Godot mesh space: 0..3 bottom (-y) CCW seen from +y, 4..7 top.
 	var v: Array[Vector3] = [
@@ -793,7 +898,12 @@ static func _append_sphere(tris: PackedVector3Array, xf: Transform3D, r: float) 
 ## (`S` = the Y/Z swap), so the authored UE-Z capsule axis lands on local **Y**
 ## — which is also `CapsuleShape3D`'s own axis, so `xf` needs no extra ±90°.
 ## `height` is the TOTAL length including both caps.
-static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float, height: float) -> void:
+static func _append_capsule(
+	tris: PackedVector3Array,
+	xf: Transform3D,
+	r: float,
+	height: float,
+) -> void:
 	var segs: int = CAPSULE_SEGMENTS
 	var caps: int = CAPSULE_CAP_RINGS
 	var hy: float = maxf(height * 0.5 - r, 0.0)
@@ -809,24 +919,62 @@ static func _append_capsule(tris: PackedVector3Array, xf: Transform3D, r: float,
 		for k: int in range(caps):
 			var q0: float = PI * 0.5 * (float(k) / float(caps))
 			var q1: float = PI * 0.5 * (float(k + 1) / float(caps))
-			var c00: Vector3 = xf * Vector3(cos(q0) * cos(a0) * r, hy + sin(q0) * r, cos(q0) * sin(a0) * r)
-			var c01: Vector3 = xf * Vector3(cos(q0) * cos(a1) * r, hy + sin(q0) * r, cos(q0) * sin(a1) * r)
-			var c10: Vector3 = xf * Vector3(cos(q1) * cos(a0) * r, hy + sin(q1) * r, cos(q1) * sin(a0) * r)
-			var c11: Vector3 = xf * Vector3(cos(q1) * cos(a1) * r, hy + sin(q1) * r, cos(q1) * sin(a1) * r)
+			var c00: Vector3 = xf * Vector3(
+				cos(q0) * cos(a0) * r,
+				hy + sin(q0) * r,
+				cos(q0) * sin(a0) * r,
+			)
+			var c01: Vector3 = xf * Vector3(
+				cos(q0) * cos(a1) * r,
+				hy + sin(q0) * r,
+				cos(q0) * sin(a1) * r,
+			)
+			var c10: Vector3 = xf * Vector3(
+				cos(q1) * cos(a0) * r,
+				hy + sin(q1) * r,
+				cos(q1) * sin(a0) * r,
+			)
+			var c11: Vector3 = xf * Vector3(
+				cos(q1) * cos(a1) * r,
+				hy + sin(q1) * r,
+				cos(q1) * sin(a1) * r,
+			)
 			_append_quad(tris, c01, c00, c10, c11)
 		# Bottom cap (mirrored).
 		for k2: int in range(caps):
 			var d0: float = PI * 0.5 * (float(k2) / float(caps))
 			var d2: float = PI * 0.5 * (float(k2 + 1) / float(caps))
-			var e00: Vector3 = xf * Vector3(cos(d0) * cos(a0) * r, -hy - sin(d0) * r, cos(d0) * sin(a0) * r)
-			var e01: Vector3 = xf * Vector3(cos(d0) * cos(a1) * r, -hy - sin(d0) * r, cos(d0) * sin(a1) * r)
-			var e10: Vector3 = xf * Vector3(cos(d2) * cos(a0) * r, -hy - sin(d2) * r, cos(d2) * sin(a0) * r)
-			var e11: Vector3 = xf * Vector3(cos(d2) * cos(a1) * r, -hy - sin(d2) * r, cos(d2) * sin(a1) * r)
+			var e00: Vector3 = xf * Vector3(
+				cos(d0) * cos(a0) * r,
+				-hy - sin(d0) * r,
+				cos(d0) * sin(a0) * r,
+			)
+			var e01: Vector3 = xf * Vector3(
+				cos(d0) * cos(a1) * r,
+				-hy - sin(d0) * r,
+				cos(d0) * sin(a1) * r,
+			)
+			var e10: Vector3 = xf * Vector3(
+				cos(d2) * cos(a0) * r,
+				-hy - sin(d2) * r,
+				cos(d2) * sin(a0) * r,
+			)
+			var e11: Vector3 = xf * Vector3(
+				cos(d2) * cos(a1) * r,
+				-hy - sin(d2) * r,
+				cos(d2) * sin(a1) * r,
+			)
 			_append_quad(tris, e10, e00, e01, e11)
 
 
 ## Quad -> 2 triangles, Godot's clockwise front-face order.
-static func _append_quad(tris: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+static func _append_quad(
+	tris: PackedVector3Array,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	d: Vector3,
+) -> void:
 	tris.append(a)
 	tris.append(c)
 	tris.append(b)

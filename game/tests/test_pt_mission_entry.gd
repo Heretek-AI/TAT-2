@@ -39,12 +39,18 @@ func _run() -> void:
 	var seed_before_fp: int = gs.active_map_seed
 	gs.begin_free_play()
 	var expected_fp: int = gs._run_seed_for("guildhall", gs.FREE_PLAY_CONTRACT_ORDER)
-	_check(gs.active_map_seed == expected_fp, "F6 begin_free_play seed=%d (want %d)" % [gs.active_map_seed, expected_fp])
+	_check(
+		gs.active_map_seed == expected_fp,
+		"F6 begin_free_play seed=%d (want %d)" % [gs.active_map_seed, expected_fp],
+	)
 	gs.end_free_play()
 	gs.reset_run(5, "guildhall")
 	gs.begin_cleanout()
 	var expected_co: int = gs._run_seed_for("guildhall", gs.FREE_PLAY_CONTRACT_ORDER)
-	_check(gs.active_map_seed == expected_co, "F6 begin_cleanout seed=%d (want %d)" % [gs.active_map_seed, expected_co])
+	_check(
+		gs.active_map_seed == expected_co,
+		"F6 begin_cleanout seed=%d (want %d)" % [gs.active_map_seed, expected_co],
+	)
 	gs.end_cleanout()
 
 	# F1: same-map redeploy clears stale mission id (no pending).
@@ -53,13 +59,19 @@ func _run() -> void:
 	gs.free_play_pending = false
 	gs.cleanout_pending = false
 	gs.reset_run(1, "guildhall")
-	_check(gs.active_mission_id == "", "F1 same-map reset clears mission id (got %s)" % gs.active_mission_id)
+	_check(
+		gs.active_mission_id == "",
+		"F1 same-map reset clears mission id (got %s)" % gs.active_mission_id,
+	)
 
 	# F3: serial advances exactly once per reset.
 	var before_serial: int = gs._loot_run_serial
 	gs.reset_run(2, "guildhall")
 	var after_serial: int = gs._loot_run_serial
-	_check(after_serial == before_serial + 1, "F3 serial +1 (before=%d after=%d)" % [before_serial, after_serial])
+	_check(
+		after_serial == before_serial + 1,
+		"F3 serial +1 (before=%d after=%d)" % [before_serial, after_serial],
+	)
 
 	# Timeout-then-resolve race: a resolved run must not be re-finished by _on_time_expired.
 	var mc_script: GDScript = load("res://src/missions/mission_controller.gd") as GDScript
@@ -87,7 +99,10 @@ func _run() -> void:
 	_check(gs.state == "failed", "timeout race: state stays failed (got %s)" % gs.state)
 	if ss != null:
 		var after_currency: int = int((ss.data as Dictionary).get("currency", 0))
-		_check(after_currency == before_currency, "timeout race: no bank (before=%d after=%d)" % [before_currency, after_currency])
+		_check(
+			after_currency == before_currency,
+			"timeout race: no bank (before=%d after=%d)" % [before_currency, after_currency],
+		)
 	mc.free()
 
 	print("PT_SUMMARY: fails=%d checks=%d" % [fails, checks])

@@ -12,8 +12,14 @@ extends Node3D
 ## base BP_SecurityTurret_C CDO serializes no State; the 90/180/360 variants
 ## author starts_on=true). Null is never coalesced to ON.
 ##
-## Runtime-only breakable health is 150 (the cooked breakable component is not
-## part of the runtime export); at zero the turret stops firing. Detection is
+## Authored breakable health (C8, dump-verified): BP_SecurityTurret [3]
+## _maxHealth {Value:15, Curve:CT_Prop_Breakables/Defense_Small}; Defense_Small
+## evaluates to the constant 10.0, so the effective authored max is 10.0.
+## configure() reads the producer-emitted `breakable` record
+## (max_health/fallback_value/curve_row/curve_value/is_breakable) and uses it
+## when present; the counted fallback is the same authored 10.0 (Curve wins
+## per corpus pattern, audit3_devices.md §2; the pre-C8 150 was falsified on
+## either reading). At zero the turret stops firing. Detection is
 ## a point/FOV/LOS test against the player's authored body aim point, never a
 ## distance-only radius.
 ##
@@ -36,7 +42,10 @@ signal power_state_changed(on: bool)
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const ProjectileScript := preload("res://src/devices/turret_projectile.gd")
 const UIStringsScript := preload("res://src/ui/ui_strings.gd")
-const FALLBACK_HEALTH: float = 150.0
+## Authored fallback (C8): curve-effective Defense_Small = 10.0
+## (BP_SecurityTurret.json[3] _maxHealth {Value:15, Curve:Defense_Small};
+## _eval_curve constant 10.0, tools/parse_devices.py scalable_float_effective).
+const FALLBACK_HEALTH: float = 10.0
 ## Authored camera lamp (BP_SecurityTurret CameraViewLight_GEN_VARIABLE):
 ## 36 deg outer cone (30 inner), D1E4FF = (209, 228, 255), intensity 15,
 ## 11 m range (AttenuationRadius 1100 cm), 0.523 m forward / 0.194 m up.
@@ -47,11 +56,12 @@ const FALLBACK_HEALTH: float = 150.0
 ## VolumetricScatteringIntensity 0.0 means no volumetric shaft. KF053 cyan is the guard baton strike
 ## (BREAKDOWN S18 08:42.3), the turret finishes the KO (08:45.3). No volumetric
 ## SearchCone exists (06-17/06-21: VolumetricScatteringIntensity 0.0, no cone
-## mesh); the invented per-shot cyan arc was removed in Wave-3 (H2-2).
-## CONE_IDLE_COLOR / ALERT_COLOR below remain PORT_DECISION stand-in constants
-## (declared-but-null cone poke-safety, 06-17); the Friendly-grade trigger
-## mapping (friendly_detected: no production producer yet) is likewise a
-## PORT_DECISION over the authored grade tuples.
+## mesh); the invented per-shot cyan arc was removed in Wave-3 (H2-2), and the
+## dead CONE_IDLE_COLOR / ALERT_COLOR stand-ins are deleted in Cycle-4 (the
+## _cone/_cone_mat poke-safety nulls remain, colourless). The Friendly-grade
+## trigger mapping (friendly_detected: no production producer yet) is
+## STILL_UNVERIFIED over the authored grade tuples (06-65; closer bytecode
+## grade-producer graph, evidence12) -- not a port decision.
 const SPOT_COLOR := Color(0.82, 0.894, 1.0)
 const SPOT_ENERGY := 15.0
 const SPOT_ANGLE_DEG := 36.0
@@ -85,13 +95,10 @@ const LAMP_COLOR_NORMAL := Color(0.479167, 0.378829, 0.26454, 1.0)
 const LAMP_COLOR_FRIENDLY := Color(0.0, 0.875, 0.0, 1.0)
 const LAMP_COLOR_WARNING := Color(1.0, 0.74902, 0.12549, 1.0)
 const LAMP_COLOR_TRIGGERED := Color(0.960784, 0.152941, 0.145098, 1.0)
-## Lane C1 (#337): the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05) was dead
-## (0 references in the tree). This file now has ONE crimson source, ALERT_COLOR
-## (the former CONE_ALERT_COLOR alpha variant died with the SearchCone per
-## 06-21) - #446: that is a per-file single owner, NOT a port-wide shared
-## colour. alarm_eye.gd and vfx_manager.gd use their own documented
-## (1.0, 0.07, 0.05) alarm crimson, and the two hues are intentionally
-## distinct stand-ins pending a frame measurement.
+## Lane C1 (#337) / Cycle-4: the earlier LAMP_SPOTTED_COLOR (1.0, 0.07, 0.05)
+## and ALERT_COLOR (0.95, 0.14, 0.14) were dead stand-ins beside the authored
+## UpdateLightColor bytecode colours below and are deleted; the Triggered
+## crimson sole source is now LAMP_COLOR_TRIGGERED.
 ## 06-67: authored off (UpdateLightColor Suppressed/Destroyed/Paused
 ## (0,0,0,0); CDO CameraViewLight off 00000000).
 const LAMP_OFF_COLOR := Color(0.0, 0.0, 0.0, 0.0)
@@ -102,8 +109,21 @@ const LAMP_RADIUS_M := 0.035
 ## shaft (and its idle/alert colours) are deleted; the spot + lens lamp
 ## carry the state. _cone/_cone_mat below stay declared-but-null so any
 ## external poke reads absent instead of crashing.
-const CONE_IDLE_COLOR := Color(1.0, 0.96, 0.84, 0.20)
-const ALERT_COLOR := Color(0.95, 0.14, 0.14)
+## Authored tracking restrictions (BP_SecurityTurret CDO): `_trackingRestrictions`
+## = 22 (bitmask; semantics not in the dumps -- carried verbatim, yaw angle
+## honoured like alarm_eye), `_trackingAngleRestrictionYaw` = 110.0 deg,
+## `_targetLeadingAmount` = 0.33 (`extracted/json/Gameplay/Traps/Turrets/
+## BP_SecurityTurret.json:1471/:1472/:1397`; CXX fields `TAT.hpp:6830`
+## 0x0405, `:6832` 0x040C, `:6075` 0x0588). Per-instance params win when
+## present; the CDO values are the authored fallback (object discipline:
+## BP-CDO values here, never the travelled native-instance reads -- 0.5
+## leading / 1.0 fireRate instances are a different object, dump2 H1-H6).
+const TRACKING_RESTRICTIONS: int = 22
+const TRACKING_YAW_RESTRICTION_DEG: float = 110.0
+const TARGET_LEADING_AMOUNT: float = 0.33
+var tracking_restrictions: int = TRACKING_RESTRICTIONS
+var tracking_yaw_restriction_deg: float = TRACKING_YAW_RESTRICTION_DEG
+var target_leading_amount: float = TARGET_LEADING_AMOUNT
 ## Authored perception memory (TATAISenseConfig_Sight_0): MaxAge 5.0 s and
 ## AutoSuccessRangeFromLastSeenLocation 5.0 m. A recently seen player keeps
 ## the gun tracking through brief occlusion; firing still needs can_see().
@@ -265,12 +285,37 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	# snaps to the trapezoid instead of easing from yaw 0.
 	_was_tracking = false
 	_resume_t = swivel_reset_seconds
+	# Authored tracking restrictions (Cycle-4): per-instance params win,
+	# then the variant metric, then the BP CDO constants (22 / 110.0 / 0.33).
+	tracking_restrictions = int(_param_or_metric(
+		"_trackingRestrictions", "tracking_restrictions", variant_metric,
+		float(TRACKING_RESTRICTIONS)))
+	tracking_yaw_restriction_deg = _param_or_metric(
+		"_trackingAngleRestrictionYaw", "tracking_yaw_restriction_deg",
+		variant_metric, TRACKING_YAW_RESTRICTION_DEG)
+	target_leading_amount = _param_or_metric(
+		"_targetLeadingAmount", "target_leading_amount", variant_metric,
+		TARGET_LEADING_AMOUNT)
 	swivel_type = str(params.get("_swivelType", variant_metric.get("swivel_type", "")))
 	# A 360 variant carries the rotation type but no per-instance seconds; use
-	# the authored difficulty swivel table (12/10/8 s) instead of inventing a
-	# speed. A zero-second non-360 row keeps its authored static pose.
+	# the authored difficulty swivel table instead of inventing a speed
+	# (C8/B7-09 producer fix: rows come from the VARIANT's own map
+	# (32/24/16 s at 360 per BP_SecurityTurret_360 CDO), never the base-class
+	# family map (12/10/8 s) -- audit3_devices.md §5 verdict: the difficulty
+	# map is the authored authority for the 360 patrol rate; direct-field
+	# precedence for NON-360 rows (_90 direct 1.0 s vs map 8/6/4) stays
+	# STILL_UNVERIFIED (native _OnMatchSettingsUpdated bytecode not in the
+	# dumps) and their direct-field values are kept until that closer lands.
+	# Rows ride the variant def (family_defaults.turret.variants[class]) and
+	# the per-instance record (regenerated devices_runtime.json); the base
+	# family row is used ONLY when the variant carries none (degenerate
+	# fixture), never to override a variant's own authored map.
 	if swivel_seconds <= 0.0 and swivel_type.find("ThreeSixty") >= 0:
-		var swivel_rows_v: Variant = defaults.get("_difficultyToSwivelSettingsMap", [])
+		var swivel_rows_v: Variant = variant_def.get("_difficultyToSwivelSettingsMap", null)
+		if swivel_rows_v == null:
+			swivel_rows_v = rec.get("_difficultyToSwivelSettingsMap", null)
+		if swivel_rows_v == null:
+			swivel_rows_v = defaults.get("_difficultyToSwivelSettingsMap", [])
 		if swivel_rows_v is Array and not (swivel_rows_v as Array).is_empty():
 			var rows: Array = swivel_rows_v as Array
 			var diff_idx: int = clampi(
@@ -280,9 +325,19 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 			)
 			var row_v: Variant = rows[diff_idx]
 			if row_v is Dictionary:
-				var value_v: Variant = (row_v as Dictionary).get("Value", {})
+				var row_d: Dictionary = row_v as Dictionary
+				# Producer regeneration may emit the row as the raw dump Value
+				# (nested under "Value") or normalized flat; both are authored.
+				var value_v: Variant = row_d.get("Value", row_d)
 				if value_v is Dictionary:
-					swivel_seconds = float((value_v as Dictionary).get("SwivelSeconds", 0.0))
+					var secs_v: Variant = (value_v as Dictionary).get("SwivelSeconds", null)
+					if secs_v is float or secs_v is int:
+						if float(secs_v) > 0.0:
+							swivel_seconds = float(secs_v)
+						else:
+							push_warning(
+								"[security_turret] %s (%s): authored 360 %s SwivelSeconds is 0; keeping 0 (static) -- no speed invented"
+								% [class_name_hint, device_id, ["easy", "normal", "hard"][diff_idx]])
 	# 06-63 fail-closed resolution: per-instance bool starts_on wins; then
 	# per-instance State.bIsOn (06-64: a null bIsOn does NOT resolve and
 	# falls through); then the variant metric bool. Null/absent at every
@@ -306,8 +361,24 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	_tracking = false
 	alarm_raised = false
 	_alarm_hold = 0.0
-	health = FALLBACK_HEALTH
-	max_health = FALLBACK_HEALTH
+	# Authored breakable health (C8): per-record emitted `breakable` wins
+	# (max_health = evaluated curve constant 10.0); absent/null record uses
+	# the counted authored fallback (10.0) with one fail-loud warning.
+	var breakable_v2: Variant = rec.get("breakable", {})
+	var authored_health: float = FALLBACK_HEALTH
+	var health_source: String = "fallback"
+	if breakable_v2 is Dictionary:
+		var brk_d: Dictionary = breakable_v2 as Dictionary
+		var mh_v: Variant = brk_d.get("max_health", null)
+		if mh_v is float or mh_v is int:
+			authored_health = float(mh_v)
+			health_source = "authored"
+	if health_source == "fallback":
+		push_warning(
+			"[security_turret] %s (%s): no authored breakable.max_health in record; counted fallback %.1f (authored Defense_Small curve)"
+			% [class_name_hint, device_id, FALLBACK_HEALTH])
+	health = authored_health
+	max_health = authored_health
 	var power_v: Variant = rec.get("power", {})
 	var power: Dictionary = power_v as Dictionary if power_v is Dictionary else {}
 	var req_v: Variant = power.get("require", null)
@@ -549,7 +620,10 @@ func deactivate_from(_source: Node = null) -> void:
 	_update_light_state()
 	_play_one_shot(CUE_SWITCH, "_last_switch_cue")
 	var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
-	if VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
+	if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
+		# A5-01/02: switch the authored placed system on (records + activates).
+		VfxManagerRef.call("request_niagara_system", "NS_SecurityTurret_Desactivated", self, global_position)
+	elif VfxManagerRef != null and VfxManagerRef.has_method("record_vfx_request"):
 		VfxManagerRef.call("record_vfx_request", "NS_SecurityTurret_Desactivated")
 
 
@@ -852,8 +926,28 @@ func _apply_sweep(delta: float) -> void:
 const HEAD_PITCH_CLAMP_RAD: float = 0.7853981853071796
 
 
+## Authored target leading (`_targetLeadingAmount` 0.33, BP CDO): shift the
+## aim point toward the target's motion by `amount * (distance /
+## projectile_speed) * velocity` -- the intercept fraction of one projectile
+## flight. A stationary/null-velocity/no-projectile-speed target is unchanged.
+func _lead_point(point: Vector3) -> Vector3:
+	if projectile_speed_m_s <= 0.0 or target_leading_amount == 0.0:
+		return point
+	var target: Node3D = player if player != null and is_instance_valid(player) else _resolve_player()
+	if target == null:
+		return point
+	var vel_v: Variant = target.get("velocity")
+	if not (vel_v is Vector3):
+		return point
+	var vel: Vector3 = vel_v as Vector3
+	if vel.length_squared() < 0.000001:
+		return point
+	var flight_s: float = global_position.distance_to(point) / projectile_speed_m_s
+	return point + vel * (target_leading_amount * flight_s)
+
+
 func _aim_at(point: Vector3) -> void:
-	var to: Vector3 = point - global_position
+	var to: Vector3 = _lead_point(point) - global_position
 	if to.length_squared() < 0.000001:
 		return
 	# Pitch = asin(dir.y) aims the gun at elevated/depressed targets, but it
@@ -915,7 +1009,13 @@ func _clamp_sweep_yaw(want: float) -> float:
 	if swivel_type.find("ThreeSixty") >= 0:
 		return want
 	var amp: float = deg_to_rad(swivel_angle_deg * 0.5)
-	return clampf(want, _base_yaw - amp, _base_yaw + amp)
+	var clamped: float = clampf(want, _base_yaw - amp, _base_yaw + amp)
+	# Authored tracking yaw restriction (110 deg CDO): the aim yaw may not
+	# leave the +-110 deg cone about the base yaw. Intersection with the
+	# sweep arc above (the 45/90/180 variants author narrower arcs; this
+	# leg binds only where the sweep arc is wider than the restriction).
+	var restriction_rad: float = deg_to_rad(tracking_yaw_restriction_deg)
+	return clampf(clamped, _base_yaw - restriction_rad, _base_yaw + restriction_rad)
 
 
 ## Camera lamp state: the lens lamp follows the trap switch state (alive +
@@ -944,7 +1044,9 @@ func _update_light_state() -> void:
 	if _cone != null and is_instance_valid(_cone):
 		_cone.visible = switched and awake
 	if _cone_mat != null:
-		_cone_mat.set_shader_parameter("beam_color", CONE_IDLE_COLOR)
+		# No authored cone colour exists (VolumetricScatteringIntensity 0.0,
+		# 06-17); the poke-safety cone keeps the authored spot colour.
+		_cone_mat.set_shader_parameter("beam_color", SPOT_COLOR)
 	if _lamp_mat == null:
 		return
 	if not switched:
@@ -1055,6 +1157,11 @@ func take_damage(amount: float, _source: String = "") -> void:
 		_alarm_hold = 0.0
 		alarm_raised = false
 		_stop_alive_loop()
+		# A5-01/02: destruction switches on the authored Destruction system
+		# (478 placed instances); a dead turret never comes back.
+		var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+		if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
+			VfxManagerRef.call("request_niagara_system", "NS_SecurityTurret_Destruction", self, global_position)
 	_update_light_state()
 
 

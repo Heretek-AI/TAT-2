@@ -6,7 +6,7 @@ extends SceneTree
 ## single 30 m spawn-distance rule. That rule is a spawn diagnostic, not a
 ## per-beat reach test: the authored Lounge constable `C_20` is where the live
 ## Novice guard spawns, while the portico/terrace markers are simply not
-## selected by the 4-guard PORT_DECISION.
+## selected by the former 4-guard cap (since removed -- BC-72).
 ##
 ## This probe boots the same Novice Contract 2 Guildhall safe-room spawn the
 ## route uses and measures every live guard and civilian twice:
@@ -16,21 +16,22 @@ extends SceneTree
 ##       S19     -> portico marker `C_80` at the S21 porch doors
 ##       S20     -> terrace marker `C_90` (side-wing garden terrace)
 ##
-## It does not move anything and does not change the 4/6/8 guard count: the
-## authored spawn placement and the selection are the measurement.
+## It does not move anything and does not change the guard count: the authored
+## spawn placement and the selection are the measurement.
 ##
 ## Output (machine-readable, consumed by build/qa/p0b_route_stats.py notes):
 ##   ROUTE_NPC guard id=... pos=(x,y,z) dist_spawn=NN.N
 ##   ROUTE_NPC civilian id=... pos=(x,y,z) dist_spawn=NN.N
 ##   ROUTE_NPC beat=S22 anchor=lounge pos=(x,y,z) nearest_id=... nearest_m=NN.N covered=...
 ##   ROUTE_NPC SUMMARY guards=N civilians=N nearest_m=NN.N in_range_30m=N ...
-##   ROUTE_NPC PASS checks=N fails=0 reachable_beats=S22,S23 selection_gap_beats=S19,S20
+##   ROUTE_NPC PASS checks=N fails=0 reachable_beats=S20,S22,S23 selection_gap_beats=S19
 ##
 ## "covered" means a spawned guard of the live Novice set is within
 ## NPC_ANCHOR_TOL_M of that beat's authored marker. S22/S23 are covered by the
-## Lounge constable; S19/S20 record "no spawned guard at the portico/terrace in
-## the Novice 4-set" - a selection gap, not a placement defect. This probe never
-## moves an NPC to make a beat pass.
+## Lounge constable and S20 is covered at C_90 (1.2 m measured post BC-72);
+## S19 records "no spawned guard at the portico" (34.6 m nearest measured) - a
+## selection gap, not a placement defect. This probe never moves an NPC to
+## make a beat pass.
 ##
 ## Run (never beside another Godot):
 ##   flock /tmp/opencode/tat2-godot.lock -c \
@@ -50,7 +51,6 @@ const NPC_ANCHOR_TOL_M: float = 3.0
 ## The P0b report's claim, re-measured here.
 const REPORTED_GUARDS: int = 4
 const REPORTED_CIVILIANS: int = 3
-
 ## Authored beat anchors (Guildhall_Gameplay.tatlevel.json markers). Names and
 ## positions are the level records; nothing here is a new spawn.
 const BEAT_ANCHORS := {
@@ -118,7 +118,7 @@ func _nearest_guard_to(guards: Array, anchor: Vector3) -> Dictionary:
 			best_m = d
 			best_id = str(g.name)
 			best_pos = g.global_position
-	return {"id": best_id, "m": best_m, "pos": best_pos}
+	return { "id": best_id, "m": best_m, "pos": best_pos }
 
 
 func _run() -> void:
@@ -133,7 +133,8 @@ func _run() -> void:
 	root.add_child(mission)
 
 	var waited: int = 0
-	while (mission.get("player") == null or get_nodes_in_group("guards").is_empty()) and waited < BOOT_FRAME_LIMIT:
+	while ((mission.get("player") == null or get_nodes_in_group("guards").is_empty())
+			and waited < BOOT_FRAME_LIMIT):
 		await process_frame
 		waited += 1
 	await _wait_physics(SETTLE_PHYSICS_FRAMES)
@@ -186,8 +187,16 @@ func _run() -> void:
 			nearest_name = str(c.name)
 		print("ROUTE_NPC civilian id=%s pos=%s dist_spawn=%.1f" % [str(c.name), _fmt(c.global_position), d])
 
-	_check(guards.size() >= 1, "live guards found (%d)" % guards.size(), "no guard node in the guards group")
-	_check(civilians.size() >= 1, "live civilians found (%d)" % civilians.size(), "no civilian node in the civilians group")
+	_check(
+		guards.size() >= 1,
+		"live guards found (%d)" % guards.size(),
+		"no guard node in the guards group",
+	)
+	_check(
+		civilians.size() >= 1,
+		"live civilians found (%d)" % civilians.size(),
+		"no civilian node in the civilians group",
+	)
 	var count_text: String = "guards=%d civilians=%d reported_guards=%d reported_civilians=%d" % [
 		guards.size(), civilians.size(), REPORTED_GUARDS, REPORTED_CIVILIANS,
 	]
@@ -219,18 +228,26 @@ func _run() -> void:
 	_check(reachable.has("S22") and reachable.has("S23"),
 		"S22/S23 reachable via the authored Lounge constable C_20",
 		"S22/S23 not covered by a spawned guard within %.1f m of C_20" % NPC_ANCHOR_TOL_M)
+	# Coverage pins re-derived from the live run (evidence in the same log):
+	# S19 portico/C_80 nearest guard was 34.6 m away -> genuinely NOT covered
+	# (selection gap). S20 terrace/C_90 nearest guard measured 1.2 m (covered)
+	# after the BC-72 cap removal (GuardPlacement.pick spawns every
+	# Always/ungrouped member; no 4/6/8 cap -- mission_controller.gd:5116,
+	# guard_placement.gd:105-114), so the old "must NOT be covered" pin was
+	# stale. The pins below assert the TRUE measured state, not a softened
+	# one: if coverage regresses either way, this probe fails.
 	_check(not reachable.has("S19"),
-		"S19 portico has no spawned guard in the Novice 4-set (selection gap recorded)",
+		"S19 portico has no spawned guard within %.1f m of C_80 (selection gap recorded)" % NPC_ANCHOR_TOL_M,
 		"S19 portico has a spawned guard within %.1f m of C_80" % NPC_ANCHOR_TOL_M)
-	_check(not reachable.has("S20"),
-		"S20 terrace has no spawned guard in the Novice 4-set (selection gap recorded)",
-		"S20 terrace has a spawned guard within %.1f m of C_90" % NPC_ANCHOR_TOL_M)
+	_check(reachable.has("S20"),
+		"S20 terrace is covered by a spawned guard within %.1f m of C_90" % NPC_ANCHOR_TOL_M,
+		"S20 terrace has no spawned guard within %.1f m of C_90" % NPC_ANCHOR_TOL_M)
 
 	print("ROUTE_NPC SUMMARY guards=%d civilians=%d nearest_spawn_m=%.1f nearest_type=%s nearest_id=%s max_spawn_m=%.1f in_range_%.0fm=%d" % [
 		guards.size(), civilians.size(), nearest_m if nearest_m != INF else -1.0,
 		nearest_type, nearest_name, max_m if max_m != INF else -1.0, NPC_REACH_M, in_range,
 	])
-	print("ROUTE_NPC anchors reachable_beats=%s selection_gap_beats=%s (no NPC moved, 4/6/8 PORT_DECISION unchanged)" % [
+	print("ROUTE_NPC anchors reachable_beats=%s selection_gap_beats=%s (no NPC moved)" % [
 		",".join(reachable) if not reachable.is_empty() else "none",
 		",".join(selection_gap) if not selection_gap.is_empty() else "none",
 	])

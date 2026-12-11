@@ -41,7 +41,11 @@ func _shader_block(src: String, start_marker: String, end_marker: String) -> Str
 func _initialize() -> void:
 	await process_frame
 	var src: String = FileAccess.get_file_as_string(HUD_PATH)
-	var orb_shader: String = _shader_block(src, "const STEALTH_ORB_SHADER", "const THIEF_VISION_VIGNETTE_SHADER")
+	var orb_shader: String = _shader_block(
+		src,
+		"const STEALTH_ORB_SHADER",
+		"const THIEF_VISION_VIGNETTE_SHADER",
+	)
 	_check(not orb_shader.is_empty(),
 		"W5D.1 STEALTH_ORB_SHADER found in hud.gd",
 		"W5D.1 STEALTH_ORB_SHADER block missing")
@@ -124,7 +128,10 @@ func _initialize() -> void:
 		and compass != null and compass.text == heading_w and compass.text.length() <= 2 \
 		and ribbon_lbl != null and ribbon_lbl.text == ""
 	_check(single_heading,
-		"W5D.10 update_compass_heading writes one short heading (%s then %s)" % [heading_ne, heading_w],
+		"W5D.10 update_compass_heading writes one short heading (%s then %s)" % [
+			heading_ne,
+			heading_w,
+		],
 		"W5D.10 heading write wrong: ne=%s w=%s label=%s" % [
 			heading_ne, heading_w, compass.text if compass != null else "<null>"])
 

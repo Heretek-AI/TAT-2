@@ -80,12 +80,10 @@ const SCHEMA: String = "tat2.guard_behavior/2"
 ## node objects, so the loader normalises both to the same name-only model.
 const SCHEMA_V1: String = "tat2.guard_behavior/1"
 const DEFAULT_PATH: String = "res://data/generated/gameplay/guard_behavior.json"
-
 ## `FStateTreeStateHandle` special indices (UE MAX_uint16 - n).
-const HANDLE_INVALID: int = 65535
-const HANDLE_SUCCEEDED: int = 65534
-const HANDLE_NEXT: int = 65533
-
+const HANDLE_INVALID: int = 65_535
+const HANDLE_SUCCEEDED: int = 65_534
+const HANDLE_NEXT: int = 65_533
 ## `EStateTreeTransitionPriority` order, low to high. The payload preserves the
 ## authored enum name, so the interpreter ranks by this table and never by the
 ## string. UE 5.5's numeric order is `None(0), Low(1), Normal(2), Medium(3),
@@ -102,12 +100,10 @@ const PRIORITY_RANK: Dictionary = {
 	"High": 4,
 	"Critical": 5,
 }
-
 ## Rank for an enum name this model does not know. Sorts above every authored
 ## value so a future engine addition cannot be silently demoted; the parser
 ## records it as a validation error too.
 const PRIORITY_UNKNOWN_RANK: int = 99
-
 const TRIGGERS: Array[String] = [
 	"OnStateCompleted",
 	"OnStateSucceeded",
@@ -115,10 +111,8 @@ const TRIGGERS: Array[String] = [
 	"OnTick",
 	"OnEvent",
 ]
-
 ## A `Linked` state whose LinkedAsset is null names a root *inside* the same asset.
 const LOCAL_LINK_TYPES: Array[String] = ["Linked", "Subtree"]
-
 ## Normalised node kinds.
 const NODE_TASK: String = "task"
 const NODE_ENTER: String = "enter_condition"
@@ -167,7 +161,15 @@ static func parse_payload(payload: Dictionary, path: String = "<memory>") -> Dic
 	var trees_raw: Variant = payload.get("trees", {})
 	if not (trees_raw is Dictionary):
 		errors.append("trees is not an object")
-		return {"ok": false, "path": path, "schema": schema, "trees": {}, "errors": errors, "warnings": warnings, "stats": {}}
+		return {
+			"ok": false,
+			"path": path,
+			"schema": schema,
+			"trees": {},
+			"errors": errors,
+			"warnings": warnings,
+			"stats": {},
+		}
 	var trees: Dictionary = {}
 	var names: Array = (trees_raw as Dictionary).keys()
 	names.sort()
@@ -196,7 +198,9 @@ static func parse_payload(payload: Dictionary, path: String = "<memory>") -> Dic
 			if not trees.has(target):
 				errors.append("%s: state %d links unknown asset '%s'" % [tree_name, int(state["index"]), target])
 			var entry: int = int(state.get("linked_state_index", -1))
-			if entry != -1 and entry != HANDLE_INVALID and not (entry >= 0 and entry < (tree["states"] as Array).size()):
+			if (entry != -1
+					and entry != HANDLE_INVALID
+					and not (entry >= 0 and entry < (tree["states"] as Array).size())):
 				errors.append("%s: state %d has invalid linked entry %d" % [tree_name, int(state["index"]), entry])
 	return {
 		"ok": errors.is_empty(),
@@ -351,7 +355,8 @@ static func _join_flat_transitions(tree: Dictionary, flat_raw: Variant) -> void:
 			# mix a nested target with a flat fallback. JSON numbers arrive as
 			# floats, so the index compares numerically and a null `to_state`
 			# (Succeeded/Next handles) normalises to the empty string.
-			if flat.has("to_state_index") and int(flat["to_state_index"]) != int(tr.get("to_state_index", -1)):
+			if (flat.has("to_state_index")
+					and int(flat["to_state_index"]) != int(tr.get("to_state_index", -1))):
 				errors.append("transition %d flat to_state_index=%d != nested %d"
 					% [index, int(flat["to_state_index"]), int(tr.get("to_state_index", -1))])
 			if flat.has("enabled") and bool(flat["enabled"]) != bool(tr.get("enabled", true)):
@@ -376,7 +381,8 @@ static func _join_flat_transitions(tree: Dictionary, flat_raw: Variant) -> void:
 				if flat_ids != nested_ids:
 					errors.append("transition %d flat conditions differ from nested (identity %s != %s)"
 						% [index, str(flat_ids), str(nested_ids)])
-				elif (flat["conditions"] as Array).size() > 0 and (flat["conditions"] as Array)[0] is Dictionary:
+				elif ((flat["conditions"] as Array).size() > 0
+						and (flat["conditions"] as Array)[0] is Dictionary):
 					# Same identity list: the authored values must agree too.
 					var flat_full: Array = []
 					for c: Variant in (flat["conditions"] as Array):
@@ -386,9 +392,14 @@ static func _join_flat_transitions(tree: Dictionary, flat_raw: Variant) -> void:
 						nested_full.append([(c as Dictionary).get("parameters", {}), (c as Dictionary).get("bound", {})])
 					if flat_full != nested_full:
 						errors.append("transition %d flat conditions carry different parameters/bindings" % index)
-			if flat.has("consume_event_on_select") and bool(flat["consume_event_on_select"]) != bool(tr.get("consume_event_on_select", true)):
+			if (flat.has("consume_event_on_select")
+					and bool(flat["consume_event_on_select"]) != bool(tr.get("consume_event_on_select", true))):
 				errors.append("transition %d flat consume_event_on_select=%s != nested %s"
-					% [index, str(flat["consume_event_on_select"]), str(tr.get("consume_event_on_select", true))])
+					% [
+						index,
+						str(flat["consume_event_on_select"]),
+						str(tr.get("consume_event_on_select", true)),
+					])
 			tr["fallback"] = fallback
 			tr["delay_s"] = float(flat.get("delay_seconds", 0.0))
 			tr["delay_variance_s"] = float(flat.get("delay_random_variance", 0.0))
@@ -404,7 +415,14 @@ static func _join_flat_transitions(tree: Dictionary, flat_raw: Variant) -> void:
 		errors.append("flat array has %d entries for %d per-state transitions" % [flat_count, total])
 
 
-static func _empty_tree(tree_name: String, raw: Dictionary, path: String, roots: Array, errors: Array, warnings: Array) -> Dictionary:
+static func _empty_tree(
+	tree_name: String,
+	raw: Dictionary,
+	path: String,
+	roots: Array,
+	errors: Array,
+	warnings: Array,
+) -> Dictionary:
 	return {
 		"name": tree_name,
 		"package": str(raw.get("package", "")),
@@ -536,7 +554,12 @@ static func _is_ref_access(value: Variant) -> bool:
 ## Payload /2 node object (or /1 bare name) -> the normalised node the
 ## interpreter and bindings consume. `parameters`/`bound` are kept by reference:
 ## the parsed payload is read-only after `load_library()`.
-static func _normalise_node(entry: Variant, kind: String, tree_name: String, state_index: int) -> Dictionary:
+static func _normalise_node(
+	entry: Variant,
+	kind: String,
+	tree_name: String,
+	state_index: int,
+) -> Dictionary:
 	var out: Dictionary = {
 		"name": "",
 		"class": "",
@@ -609,7 +632,7 @@ static func _normalise_required_event(raw: Variant) -> Dictionary:
 			"payload_struct": str(d.get("payload_struct", "")),
 		}
 	if raw is String and str(raw) != "":
-		return {"tag": str(raw), "payload_struct": ""}
+		return { "tag": str(raw), "payload_struct": "" }
 	return {}
 
 
@@ -669,7 +692,11 @@ static func _normalise_state(index: int, raw: Dictionary, tree_name: String = ""
 	return out
 
 
-static func _normalise_transition(owner_state: int, raw: Dictionary, tree_name: String = "") -> Dictionary:
+static func _normalise_transition(
+	owner_state: int,
+	raw: Dictionary,
+	tree_name: String = "",
+) -> Dictionary:
 	var priority: String = str(raw.get("priority", "None"))
 	var conditions: Array = []
 	var condition_nodes: Array = []

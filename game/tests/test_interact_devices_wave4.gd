@@ -93,6 +93,7 @@ func _run() -> void:
 	_run_bolt()
 	await _run_plate()
 	await _run_cone_alert()
+	_run_w2_labels()
 	_finish()
 
 
@@ -578,6 +579,22 @@ func _run_cone_alert() -> void:
 	_check((spot as SpotLight3D).light_color.is_equal_approx(consts.get("SPOT_COLOR", Color.MAGENTA)),
 		"tracking keeps spot D1E4FF (alert is bulb-localized)",
 		"alert shift wrong (spot=%s)" % str((spot as SpotLight3D).light_color))
+
+
+func _run_w2_labels() -> void:
+	# W-2 RELABEL pins. TatDump was EXECUTED this wave: BP_AmmoRefill_Pickup
+	# bytecode serializes no refill amounts (ubergraph is jump scaffolding
+	# only), and BP_SwingingDoor's authored Min/MaxLockLevel band (TAT.hpp:
+	# 1524-25) authors no single relock level. Both legs stay
+	# STILL_UNVERIFIED with named closers; no PORT_DECISION may remain.
+	var pickup_src: String = FileAccess.get_file_as_string(PICKUP_SCRIPT)
+	_check(pickup_src.find("STILL_UNVERIFIED") >= 0 and pickup_src.find("PORT_DECISION") < 0,
+		"W2 world_pickup.gd refill labelled STILL_UNVERIFIED (no PORT_DECISION)",
+		"world_pickup STILL_UNVERIFIED label missing / PORT_DECISION present")
+	var door_src: String = FileAccess.get_file_as_string(DOOR_SCRIPT)
+	_check(door_src.find("STILL_UNVERIFIED") >= 0 and door_src.find("PORT_DECISION") < 0,
+		"W2 swinging_door.gd relock labelled STILL_UNVERIFIED (no PORT_DECISION)",
+		"swinging_door STILL_UNVERIFIED label missing / PORT_DECISION present")
 
 
 func _finish() -> void:

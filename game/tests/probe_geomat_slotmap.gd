@@ -6,9 +6,11 @@ extends SceneTree
 const MM_PATH := "res://data/generated/mesh_materials.json"
 const PROV_PATH := "res://data/generated/mesh_materials_provenance.json"
 
+
 func _init() -> void:
 	print("GEOMAT_SLOTMAP starting")
 	call_deferred("_run")
+
 
 func _run() -> void:
 	await process_frame
@@ -73,6 +75,7 @@ func _run() -> void:
 	else:
 		print("GEOMAT_SLOTMAP FAIL fails=%d" % fails)
 		quit(1)
+
 
 func _json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):

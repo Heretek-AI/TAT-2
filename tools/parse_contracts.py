@@ -144,6 +144,25 @@ def money_reward(row: dict) -> int:
     return total
 
 
+def authored_money_reward(row: dict) -> int | None:
+    """Authored Money total for a row, or None when it authors no Money entry.
+
+    A1-L3-01: every live DT_Contracts row authors Rewards Money=1000, so the
+    authored value must win over the map-mission substitute (which emitted 0
+    for Contract.Main.1 / thieves_den). None (no Money entry authored) is the
+    only case where the caller falls back to the map mission reward."""
+    total = 0
+    saw_money = False
+    for entry in row.get("Rewards") or []:
+        if not isinstance(entry, dict):
+            continue
+        rtype = str((entry.get("RewardType") or {}).get("ObjectName", ""))
+        if "RewardType_Money" in rtype:
+            saw_money = True
+            total += int(entry.get("Quantity", 0))
+    return total if saw_money else None
+
+
 def load_contract_rows() -> tuple[dict, str]:
     for cand in (CONTRACTS_TABLE, CONTRACTS_FALLBACK):
         if cand.exists():
@@ -348,14 +367,24 @@ def _run(OUT: Path) -> int:
                 f"WARN: {mission_id} loot goal ladder incomplete ({goals}); runtime fallback applies"
             )
 
-    # Authored money reward per contract, resolved from the mission row of its
-    # map (the contract row itself carries no Rewards entries). A map with no
-    # authored reward (Thieves' Den tutorial) stays 0; the runtime falls back to
-    # the shared authored mission reward only for unknown maps.
+    # A1-L3-01: authored money reward per contract. Live DT rows author
+    # Rewards Money=1000 (16/16), so the contract row's own value wins;
+    # the map mission reward is only the fallback for rows that author no
+    # Money entry. (The old comment claimed contract rows carry no Rewards
+    # entries — false on live data; it emitted 0 for Contract.Main.1.)
+    authored_rewards = {
+        str(c["id"]): authored_money_reward(rows.get(str(c["id"])) or {})
+        for c in contracts
+    }
     for contract in contracts:
-        reward_rec = mission_rewards.get(str(contract.get("map_id", "")), {})
-        contract["reward_money"] = int(reward_rec.get("money", 0))
-        contract["reward_source"] = str(reward_rec.get("source_table", ""))
+        authored = authored_rewards.get(str(contract.get("id", "")))
+        if authored is not None:
+            contract["reward_money"] = int(authored)
+            contract["reward_source"] = source_rel
+        else:
+            reward_rec = mission_rewards.get(str(contract.get("map_id", "")), {})
+            contract["reward_money"] = int(reward_rec.get("money", 0))
+            contract["reward_source"] = str(reward_rec.get("source_table", ""))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(

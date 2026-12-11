@@ -63,7 +63,7 @@ func _major_stats() -> Dictionary:
 		"loot_spawns": [Vector3(1, 9, 0)] as Array[Vector3],
 		"door_spawns": [] as Array[Vector3],
 		"civilian_spawns": [] as Array[Vector3],
-		"major_loot_spawns": [{"pos": [1.0, 9.0, 0.0]}] as Array,
+		"major_loot_spawns": [{ "pos": [1.0, 9.0, 0.0] }] as Array,
 		"minor_loot_spawns": [] as Array,
 		"swinging_doors": [] as Array,
 		"scene_element_spawns":
@@ -104,7 +104,7 @@ func _run() -> void:
 			"probe",
 			SEED,
 			[] as Array[String],
-			{"quest_active": false}
+			{ "quest_active": false }
 		)
 		as Array
 	)
@@ -120,13 +120,13 @@ func _run() -> void:
 			"probe",
 			SEED,
 			[] as Array[String],
-			{"quest_active": true}
+			{ "quest_active": true }
 		)
 		as Array
 	)
 	_expect(_ids(yesq).has("SV_FX_QuestOnly_On"), "quest-open", str(_ids(yesq)))
 	# Difficulty gate.
-	var nov_ctx: Dictionary = {"difficulty": "Novice"}
+	var nov_ctx: Dictionary = { "difficulty": "Novice" }
 	var nov: Array = (
 		ll_scr.call("select_scene_variants_from", fx, "probe", SEED, [] as Array[String], nov_ctx)
 		as Array
@@ -143,7 +143,7 @@ func _run() -> void:
 			"probe",
 			SEED,
 			[] as Array[String],
-			{"difficulty": "Master Thief"}
+			{ "difficulty": "Master Thief" }
 		)
 		as Array
 	)
@@ -152,7 +152,7 @@ func _run() -> void:
 	var req_ids: Array[String] = ["SV_FX_QuestOnly_On"]
 	var req: Array = (
 		ll_scr.call(
-			"select_scene_variants_from", fx, "probe", SEED, req_ids, {"quest_active": false}
+			"select_scene_variants_from", fx, "probe", SEED, req_ids, { "quest_active": false }
 		)
 		as Array
 	)
@@ -249,7 +249,7 @@ func _run() -> void:
 	]
 	var doors: Array = []
 	for i: int in range(4):
-		doors.append({"name": "Door_%d" % i, "actor": "Actor_%d" % i, "pos": [float(i), 0.0, 0.0]})
+		doors.append({ "name": "Door_%d" % i, "actor": "Actor_%d" % i, "pos": [float(i), 0.0, 0.0] })
 	var s_door: Dictionary = _major_stats()
 	s_door["swinging_doors"] = doors
 	var o_door: Dictionary = (

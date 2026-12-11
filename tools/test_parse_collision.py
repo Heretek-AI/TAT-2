@@ -443,6 +443,64 @@ def main() -> int:
             bad.stderr.strip(),
         )
 
+        # -- A1-L4-01: unknown BODY-level props fail closed ---------------
+        # Body props were allowlist-copied with unknowns ignored (the only
+        # uncensused drop channel among the five producers): live dumps
+        # carried WalkableSlopeOverride (x2) and bNeverNeedsCookedCollisionData
+        # (x26) never emitted. Both are now emitted BODY_EXTRA_KEYS; any
+        # NEW unknown body prop must fail closed like unknown AggGeom keys.
+        body_fixture = tmpdir / "badbody"
+        bad_body = body_export(
+            "BodySetup_0", "/Game/Test/SM_BadBody", 1, {"BoxElems": [box_element()]}
+        )
+        bad_body["Properties"]["BrandNewBodyProp"] = 1
+        write_dump(
+            body_fixture,
+            "Props/SM_BadBody.json",
+            [bad_body],
+        )
+        bad_body_run = run_producer(body_fixture, tmpdir / "badbody-out")
+        check(
+            bad_body_run.returncode != 0
+            and "unknown body props" in bad_body_run.stderr
+            and "BrandNewBodyProp" in bad_body_run.stderr,
+            "A1-L4-01: unknown body prop fails closed",
+            bad_body_run.stderr.strip(),
+        )
+
+        # -- A1-L4-01: ledgered body props emit verbatim ------------------
+        ok_body_fixture = tmpdir / "okbody"
+        ok_body = body_export(
+            "BodySetup_0", "/Game/Test/SM_OkBody", 1, {"BoxElems": [box_element()]}
+        )
+        ok_body["Properties"]["bNeverNeedsCookedCollisionData"] = True
+        ok_body["Properties"]["WalkableSlopeOverride"] = {
+            "WalkableSlopeBehavior": "EWalkableSlopeBehavior::WalkableSlope_Increase",
+            "WalkableSlopeAngle": 70.0,
+        }
+        write_dump(ok_body_fixture, "Props/SM_OkBody.json", [ok_body])
+        ok_body_run = run_producer(ok_body_fixture, tmpdir / "okbody-out")
+        ok_doc = (
+            json.loads((tmpdir / "okbody-out" / "mesh_collision.json").read_text())
+            if ok_body_run.returncode == 0
+            else {}
+        )
+        _meshes = ok_doc.get("meshes") or {}
+        _mesh_rec = (
+            next(iter(_meshes.values()), {}) if isinstance(_meshes, dict) else {}
+        )
+        ok_body_rec = (_mesh_rec.get("body_setups") or [{}])[0] if ok_doc else {}
+        check(
+            ok_body_run.returncode == 0
+            and ok_body_rec.get("b_never_needs_cooked_collision_data") is True
+            and (ok_body_rec.get("walkable_slope_override") or {}).get(
+                "WalkableSlopeAngle"
+            )
+            == 70.0,
+            "A1-L4-01: ledgered body props (bNeverNeedsCookedCollisionData, WalkableSlopeOverride) emit",
+            f"rc={ok_body_run.returncode} rec={ok_body_rec} err={ok_body_run.stderr.strip()}",
+        )
+
         missing = run_producer(tmpdir / "does-not-exist", tmpdir / "missing-out")
         check(
             missing.returncode != 0

@@ -169,5 +169,3 @@ func _count_control(n: Node) -> int:
 	for c: Node in n.get_children():
 		total += _count_control(c)
 	return total
-
-

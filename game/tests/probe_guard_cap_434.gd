@@ -1,19 +1,22 @@
 extends SceneTree
-## #434: guard concurrency cap is a recorded PORT_DECISION, not invented data.
+## #434 / Cycle-4 strip: guard concurrency caps 4/6/8 are REMOVED.
 ##
-## Measured 2026-12-08 on the shipped extract:
+## Measured on the shipped extract (re-verified Cycle-4):
 ##   * Guildhall carries 116 `BP_MissionSpawner_Character_C` markers, all
-##     `SpawnCollisionHandlingMethod = AlwaysSpawn`.
-##   * Difficulty is encoded in their `Layers` (e.g. "Security_Basement_Kitchen_A"
-##     vs "Security_Basement_Kitchen_A_Easy").
-##   * Neither TATSpawnerComponent nor the spawner CDO carries a count/limit/
-##     active field — so there is NO authored concurrency cap.
-##   * 3 markers are gated by SV_Security_SecondFloorC (Difficulty.MasterThief),
-##     leaving 113 eligible on Novice.
+##     `SpawnType=Always`, `SpawnGroup=None` (generated tatlevel markers:
+##     `spawn_type='always'` x116, no `spawn_group` key).
+##   * `DA_Guildhall_SpawnData.json` authors 90 SpawnGroups (OldManor 83,
+##     FTUE 5) governing ITEM groups only (`TAT.hpp:2754-2760`
+##     `FTATSpawnGroup{SpawnGroupTag, SpawnCount{FInt32Interval}, Modifiers}`);
+##     no guard-tagged SpawnGroup exists (sole "Guard" hit is the item group
+##     `...GH_SlithersapValves_CeremonialGuardpost 1-1`).
+##   * Difficulty gating rides `require_variant` (loader-applied), leaving
+##     113 of the 116 markers eligible on Novice (3 MasterThief-gated).
 ##
-## The 4/6/8 limit is therefore port tuning and must stay tagged as such. This
-## probe fails if the tag disappears, if the numbers drift from the documented
-## decision, or if the measured marker census changes.
+## There is therefore NO authored guard cap and no spawn-group count for
+## guards: every Always/None marker spawns. This probe fails if any
+## GUARD_LIMIT_* constant returns, if the #434 port-tuning tag returns, or
+## if the measured marker census changes.
 ##
 ## Run: tools/godot --headless --path game --script res://tests/probe_guard_cap_434.gd
 
@@ -41,17 +44,12 @@ func _run() -> void:
 	await process_frame
 	var src: String = FileAccess.get_file_as_string(MC)
 	_check(src != "", "mission_controller readable", "cannot read " + MC)
-	_check(src.find("PORT_DECISION (#434") >= 0,
-		"cap carries its #434 PORT_DECISION tag with the measured evidence",
-		"#434 PORT_DECISION tag missing")
-	_check(src.find("no authored concurrency cap") >= 0,
-		"tag states that no authored cap exists",
-		"tag does not state the authored absence")
-	_check(src.find("const GUARD_LIMIT_NOVICE: int = 4") >= 0 \
-			and src.find("const GUARD_LIMIT_THIEF: int = 6") >= 0 \
-			and src.find("const GUARD_LIMIT_MASTER_THIEF: int = 8") >= 0,
-		"named constants hold the documented 4/6/8 decision",
-		"guard limit constants missing or changed value")
+	_check(src.find("GUARD_LIMIT") < 0,
+		"C4: no GUARD_LIMIT_* cap constant remains (authored Always/None, no cap)",
+		"a GUARD_LIMIT_* cap returned to mission_controller.gd")
+	_check(src.find("PORT_DECISION (#434") < 0,
+		"C4: the #434 port-tuning cap tag is deleted",
+		"#434 PORT_DECISION cap tag returned")
 
 	# Measured marker census must not drift silently.
 	var doc: Variant = null
@@ -76,6 +74,7 @@ func _run() -> void:
 	var markers: int = 0
 	var eligible_novice: int = 0
 	var suppressed: int = 0
+	var always_ungrouped: int = 0
 	for a_v: Variant in ((doc as Dictionary).get("actors", []) as Array):
 		if not (a_v is Dictionary):
 			continue
@@ -83,6 +82,9 @@ func _run() -> void:
 		if str(a.get("class", "")) != "BP_MissionSpawner_Character_C":
 			continue
 		markers += 1
+		if str(a.get("spawn_type", "")).strip_edges().to_lower() == "always" \
+				and str(a.get("spawn_group", "")).strip_edges() in ["", "None"]:
+			always_ungrouped += 1
 		var rv: String = str(a.get("require_variant", ""))
 		var tr: Array = traits_by_id.get(rv, []) as Array
 		var master_only: bool = false
@@ -93,9 +95,12 @@ func _run() -> void:
 			suppressed += 1
 		else:
 			eligible_novice += 1
-	print("GUARD_CAP_434 markers=%d eligible_novice=%d suppressed=%d" % [markers, eligible_novice, suppressed])
+	print("GUARD_CAP_434 markers=%d eligible_novice=%d suppressed=%d always_ungrouped=%d" % [markers, eligible_novice, suppressed, always_ungrouped])
 	_check(markers == 116, "Guildhall authors 116 character spawners (measured)",
 		"marker census drifted: %d (want 116)" % markers)
+	_check(always_ungrouped == 116,
+		"C4: all 116 character spawners are SpawnType=Always + SpawnGroup=None (authored census)",
+		"always_ungrouped=%d (want 116)" % always_ungrouped)
 	_check(suppressed == 3 and eligible_novice == 113,
 		"exactly 3 markers are MasterThief-gated (SV_Security_SecondFloorC), pool 113 on Novice",
 		"suppressed=%d eligible=%d (want 3/113)" % [suppressed, eligible_novice])

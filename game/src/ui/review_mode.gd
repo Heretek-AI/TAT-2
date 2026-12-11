@@ -40,7 +40,6 @@ const MapData: GDScript = preload("res://addons/tat2_review/review_map_data.gd")
 const Tagger: GDScript = preload("res://addons/tat2_review/review_tagger.gd")
 const Filters: GDScript = preload("res://addons/tat2_review/review_filters.gd")
 const ReviewEnvironment: GDScript = preload("res://addons/tat2_review/review_environment.gd")
-
 const MOVE_SPEED: float = 12.0
 const FAST_MULT: float = 4.0
 const LOOK_SENSITIVITY: float = 0.0022
@@ -137,6 +136,8 @@ func _load_world() -> void:
 	loader.name = "ReviewLevelLoader"
 	add_child(loader)
 	await get_tree().process_frame
+	if not is_instance_valid(self):
+		return
 
 	var index: int = 0
 	var existing: Array[String] = []
@@ -160,8 +161,22 @@ func _load_world() -> void:
 	_world_root.add_child(container)
 	_status("Loading %d sublevels in one LevelLoader call..." % existing.size())
 	_update_hud()
-	var load_res: Variant = await loader.call("load_sublevels_async", existing, container, null, MobileProfile.max_lights(), true)
-	if load_res is Dictionary and (bool((load_res as Dictionary).get("aborted", false)) or not bool((load_res as Dictionary).get("valid", true))):
+	var load_res: Variant = await loader.call(
+		"load_sublevels_async",
+		existing,
+		container,
+		null,
+		MobileProfile.max_lights(),
+		true,
+	)
+	# A4-01: the load is the longest awaited call in game/src; a free/quit
+	# during it must abort before ANY self/container deref (mirrors the
+	# level_loader _async_parent_alive pattern). The loader already aborts
+	# its own work; the caller must not resume on the freed scene.
+	if not is_instance_valid(self) or not is_instance_valid(container):
+		return
+	if (load_res is Dictionary
+			and (bool((load_res as Dictionary).get("aborted", false)) or not bool((load_res as Dictionary).get("valid", true)))):
 		push_warning("REVIEW load aborted/invalid for map=%s" % map_id)
 		_loading = false
 		return
@@ -171,7 +186,18 @@ func _load_world() -> void:
 	_containers.append(container)
 
 	_stats = Tagger.collect_stats(_world_root)
-	print("REVIEW stats nodes=", int(_stats.get("nodes", 0)), " draws=", int((_stats.get("kinds", {}) as Dictionary).get("mesh", 0)) + int((_stats.get("kinds", {}) as Dictionary).get("multimesh", 0)), " lights=", int(_stats.get("lights", 0)), " hidden_nodes=", int(_stats.get("hidden_nodes", 0)), " hidden_records=", int(_stats.get("hidden_records", 0)))
+	print(
+		"REVIEW stats nodes=",
+		int(_stats.get("nodes", 0)),
+		" draws=",
+		int((_stats.get("kinds", {}) as Dictionary).get("mesh", 0)) + int((_stats.get("kinds", {}) as Dictionary).get("multimesh", 0)),
+		" lights=",
+		int(_stats.get("lights", 0)),
+		" hidden_nodes=",
+		int(_stats.get("hidden_nodes", 0)),
+		" hidden_records=",
+		int(_stats.get("hidden_records", 0)),
+	)
 	set_meta("review_authored_hidden_nodes", int(_stats.get("hidden_nodes", 0)))
 	set_meta("review_authored_hidden_records", int(_stats.get("hidden_records", 0)))
 	_setup_review_environment()
@@ -182,25 +208,46 @@ func _load_world() -> void:
 	_update_hud()
 	var leaked: int = _visible_authored_hidden_count()
 	set_meta("review_hidden_visible", leaked)
-	print("REVIEW ready map=", map_id, " bookmarks=", _bookmarks.size(), " review_only=1 env=", review_env_mode, " hidden_visible=", leaked)
+	print(
+		"REVIEW ready map=",
+		map_id,
+		" bookmarks=",
+		_bookmarks.size(),
+		" review_only=1 env=",
+		review_env_mode,
+		" hidden_visible=",
+		leaked,
+	)
 	if quit_after_load:
 		await get_tree().process_frame
+		if not is_instance_valid(self):
+			return
 		get_tree().quit()
 		return
 	if capture_dir != "":
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 		for i: int in range(_bookmarks.size()):
+			if not is_instance_valid(self):
+				return
 			_go_bookmark(i)
 			await get_tree().process_frame
+			if not is_instance_valid(self):
+				return
 			await get_tree().process_frame
+			if not is_instance_valid(self):
+				return
 			var bm: Dictionary = _bookmarks[i]
 			var label: String = str(bm.get("name", "bm%d" % i)).to_lower().replace(" ", "_")
 			var out: String = capture_dir.path_join("review_%s_%02d_%s.png" % [map_id, i + 1, label])
 			await _capture(out)
+			if not is_instance_valid(self):
+				return
 		if capture_quit:
 			get_tree().quit()
 	elif capture_path != "":
 		await _capture(capture_path)
+		if not is_instance_valid(self):
+			return
 		if capture_quit:
 			get_tree().quit()
 
@@ -328,13 +375,26 @@ func _capture(path: String) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	for _i: int in range(3):
 		await get_tree().process_frame
+		if not is_instance_valid(self):
+			return
 	await RenderingServer.frame_post_draw
+	if not is_instance_valid(self):
+		return
 	var img: Image = get_viewport().get_texture().get_image()
 	if img == null or img.is_empty():
 		print("REVIEW capture failed empty path=", path)
 		return
 	var err: int = img.save_png(path)
-	print("REVIEW capture path=", path, " size=", img.get_size(), " err=", err, " review_only=1 env=", review_env_mode)
+	print(
+		"REVIEW capture path=",
+		path,
+		" size=",
+		img.get_size(),
+		" err=",
+		err,
+		" review_only=1 env=",
+		review_env_mode,
+	)
 	_write_capture_label(path)
 
 
@@ -395,7 +455,10 @@ func _visible_authored_hidden_count() -> int:
 		return 0
 	var count: int = 0
 	for node: Node in _iter_nodes(_world_root):
-		if node is Node3D and node.has_meta("review_authored_visible") and not bool(node.get_meta("review_authored_visible")) and (node as Node3D).visible:
+		if (node is Node3D
+				and node.has_meta("review_authored_visible")
+				and not bool(node.get_meta("review_authored_visible"))
+				and (node as Node3D).visible):
 			count += 1
 	return count
 
@@ -455,7 +518,10 @@ func _status(text: String) -> void:
 func _update_hud() -> void:
 	if _hud_title == null:
 		return
-	_hud_title.text = "TAT-2 review  |  map=%s  |  %s" % [map_id, "loading..." if _loading else "ready"]
+	_hud_title.text = "TAT-2 review  |  map=%s  |  %s" % [
+		map_id,
+		"loading..." if _loading else "ready",
+	]
 	if _stats.is_empty():
 		_hud_counts.text = ""
 		_hud_toggles.text = ""
@@ -493,4 +559,7 @@ func _update_hud() -> void:
 			active.append(line)
 		else:
 			hidden.append(line)
-	_hud_toggles.text = "on:  %s\noff: %s" % [", ".join(active), ", ".join(hidden) if not hidden.is_empty() else "(none)"]
+	_hud_toggles.text = "on:  %s\noff: %s" % [
+		", ".join(active),
+		", ".join(hidden) if not hidden.is_empty() else "(none)",
+	]

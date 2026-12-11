@@ -24,18 +24,6 @@ var fails: int = 0
 var checks: int = 0
 
 
-## Only the player surface the HUD and the container touch.
-class PlayerStub extends Node3D:
-	var lockpicking_calls: Array = []
-	var damage_taken: float = 0.0
-
-	func set_lockpicking_active(active: bool) -> void:
-		lockpicking_calls.append(active)
-
-	func take_damage(amount: float) -> void:
-		damage_taken += amount
-
-
 func _check(cond: bool, msg: String) -> void:
 	checks += 1
 	if cond:
@@ -168,3 +156,15 @@ func _run() -> void:
 	else:
 		print("LOCKPICK_CANCEL FAIL checks=%d fails=%d" % [checks, fails])
 	quit(0 if fails == 0 else 1)
+
+
+## Only the player surface the HUD and the container touch.
+class PlayerStub extends Node3D:
+	var lockpicking_calls: Array = []
+	var damage_taken: float = 0.0
+
+	func set_lockpicking_active(active: bool) -> void:
+		lockpicking_calls.append(active)
+
+	func take_damage(amount: float) -> void:
+		damage_taken += amount

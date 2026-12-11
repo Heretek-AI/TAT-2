@@ -22,7 +22,6 @@ extends RefCounted
 const SETTINGS_KEY: String = "bindings"
 const SCHEMA_KEY: String = "bindings_schema"
 const BINDINGS_SCHEMA_VERSION: int = 1
-
 const CONFLICT_TEMPLATE_FALLBACK: String = "{InKey} is already bound to {ActionNames}."
 const STRINGS_PATH: String = "res://data/generated/tables/StringTables/ST_Settings_Input.json"
 
@@ -32,6 +31,7 @@ static var _conflict_template: String = ""
 # ---------------------------------------------------------------------------
 # Persistence contract
 # ---------------------------------------------------------------------------
+
 
 ## Reads the persisted overrides out of a settings dictionary, dropping anything
 ## that no longer matches the table (unknown action, unknown key name, malformed).
@@ -96,9 +96,21 @@ static func persist(overrides: Dictionary, save_node: Node = null) -> bool:
 	var data: Dictionary = data_v as Dictionary
 	if not (data.get("settings") is Dictionary):
 		data["settings"] = {}
+	var prev_settings: Dictionary = (data["settings"] as Dictionary).duplicate(true)
 	write_overrides(data["settings"] as Dictionary, overrides)
 	if ss.has_method("write_save"):
-		ss.call("write_save")
+		var err: Error = int(ss.call("write_save")) as Error
+		if err != OK:
+			# B2-29: roll the stored bindings back so a failed persist
+			# leaves the settings dict exactly as it stood.
+			data["settings"] = prev_settings
+			# B2-29: never claim a rebind persisted when write_save
+			# refused (corrupt-save gate). Count it on the save node;
+			# the settings UI surfaces the count instead of BOUND.
+			var failures: int = int(ss.get("settings_persist_failures")) + 1
+			ss.set("settings_persist_failures", failures)
+			push_warning("[input_rebinder] persist failed (%s); rebind is memory-only this boot (failures=%d)" % [error_string(err), failures])
+			return false
 		return true
 	return false
 
@@ -107,9 +119,14 @@ static func persist(overrides: Dictionary, save_node: Node = null) -> bool:
 # Effective bindings and conflicts
 # ---------------------------------------------------------------------------
 
+
 ## Effective key names for one action/device: the override when present, else the
 ## authored table.
-static func effective_keys(action: String, device: String, overrides: Dictionary = {}) -> Array[String]:
+static func effective_keys(
+	action: String,
+	device: String,
+	overrides: Dictionary = {},
+) -> Array[String]:
 	if overrides.has(action) and overrides[action] is Dictionary:
 		var entry: Dictionary = overrides[action] as Dictionary
 		if entry.has(device) and entry[device] is Array:
@@ -122,7 +139,12 @@ static func effective_keys(action: String, device: String, overrides: Dictionary
 
 ## Actions (other than `except_action`) whose effective binding on `device`
 ## already uses `key_name`.
-static func conflicts_for(key_name: String, device: String, except_action: String, overrides: Dictionary = {}) -> Array[String]:
+static func conflicts_for(
+	key_name: String,
+	device: String,
+	except_action: String,
+	overrides: Dictionary = {},
+) -> Array[String]:
 	var out: Array[String] = []
 	if key_name == "":
 		return out
@@ -166,11 +188,24 @@ static func conflict_message(key_text: String, labels: Array) -> String:
 # Mutations (in-memory; caller persists)
 # ---------------------------------------------------------------------------
 
+
 ## Binds `event` to `action` on `device`. Returns
 ## {ok, key_name, message, conflicts[], labels[]}. A conflict is a refusal: the
 ## shipped build never silently steals another action's key.
-static func rebind(action: String, device: String, event: InputEvent, overrides: Dictionary, key_text: String = "") -> Dictionary:
-	var result: Dictionary = {"ok": false, "key_name": "", "message": "", "conflicts": [] as Array[String], "labels": [] as Array[String]}
+static func rebind(
+	action: String,
+	device: String,
+	event: InputEvent,
+	overrides: Dictionary,
+	key_text: String = "",
+) -> Dictionary:
+	var result: Dictionary = {
+		"ok": false,
+		"key_name": "",
+		"message": "",
+		"conflicts": [] as Array[String],
+		"labels": [] as Array[String],
+	}
 	if InputActions.row_for(action).is_empty():
 		result["message"] = "Unknown action: " + action
 		return result

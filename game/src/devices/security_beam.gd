@@ -33,6 +33,8 @@ signal power_state_changed(on: bool)
 const Geometry := preload("res://src/devices/device_geometry.gd")
 const BEAM_SHADER: Shader = preload("res://src/core/tat_beam.gdshader")
 const CUE_TRIP: String = "lightbeam_trip"
+## UE-AUDIO: sustained beam hum (LOOP_CUES pin Play_Obj_LightBeam_Beam_Loop).
+const CUE_HUM: String = "lightbeam_hum"
 ## Authored centre line is 0.015 m thick (MI_LightBeam_SM Center Line
 ## Thickness), so the fallback cylinder's radius is half of it. The authored
 ## card core mesh is 0.014 m across.
@@ -64,6 +66,10 @@ var _dwell: float = 0.0
 var _cooldown: float = 0.0
 var _inside: bool = false
 var _built: bool = false
+## Last in-tree hum position/handle state, so _exit_tree can stop the loop
+## without querying global_position while the node is leaving the tree.
+var _hum_pos: Vector3 = Vector3.ZERO
+var _hum_active: bool = false
 
 
 func _ready() -> void:
@@ -252,6 +258,7 @@ func _sync_card() -> void:
 ## cylinder. Both follow power; only the stand-in is distance-culled with the
 ## device (the authored card is level geometry and stays visible at range).
 func _update_visual() -> void:
+	_sync_hum_loop()
 	var dark: bool = (not alive) or (power_required and not _powered)
 	if _visual != null:
 		_visual.visible = awake and not dark and not has_beam_card()
@@ -327,6 +334,37 @@ func tick(delta: float) -> void:
 
 func is_player_inside() -> bool:
 	return _inside
+
+
+## UE-AUDIO: the beam hum sounds exactly while the beam is live and powered
+## (can_trigger()); it stops on power loss, awake-off, teardown and death.
+func _sync_hum_loop() -> void:
+	if AudioManager == null or not AudioManager.has_method("play_cue"):
+		return
+	# configure() runs before device_layer sets the transform/add_child, so
+	# global_position is invalid pre-tree (engine ERROR + identity transform,
+	# and the hum would start at the world origin). The sync resumes on the
+	# in-tree _update_visual paths (_ready build, awake/power changes).
+	if not is_inside_tree():
+		return
+	if can_trigger():
+		_hum_pos = global_position
+		_hum_active = true
+		AudioManager.call("play_cue", CUE_HUM, _hum_pos)
+	elif AudioManager.has_method("stop_cue"):
+		if _hum_active:
+			AudioManager.call("stop_cue", CUE_HUM, _hum_pos)
+			_hum_active = false
+		else:
+			AudioManager.call("stop_cue", CUE_HUM, global_position)
+
+
+func _exit_tree() -> void:
+	# No global_position query here: it is unreliable while leaving the tree.
+	# Stop through the cached hum handle position instead (no-op if silent).
+	if AudioManager != null and AudioManager.has_method("stop_cue") and _hum_active:
+		AudioManager.call("stop_cue", CUE_HUM, _hum_pos)
+		_hum_active = false
 
 
 func _fire() -> void:

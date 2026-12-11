@@ -83,9 +83,16 @@ func _spawn_deco_pedestals(host: Node3D, anchor: Vector3, ue_level_data: Diction
 		stats["deco_pedestals"] = 1
 		return
 	if deco_arr.size() != 4:
-		push_warning(
-			"[thieves_den_hub] deco_positions count=%d (authored major areas = 4)" % deco_arr.size()
+		# C3-5: fail-closed refusal (mirror the empty case above). A
+		# count other than the 4 authored major areas spawns ZERO
+		# pedestals; a 5th would be unsavable (save defaults cover only
+		# active_decoration_0..3) and a short export is a producer bug.
+		push_error(
+			"[thieves_den_hub] deco_positions count=%d REFUSED (authored major areas = 4); spawning 0 pedestals" % deco_arr.size()
 		)
+		set_meta("deco_refused_count", int(get_meta("deco_refused_count", 0)) + 1)
+		stats["deco_pedestals"] = 0
+		return
 	for i: int in range(deco_arr.size()):
 		var authored_deco: Vector3 = deco_arr[i] as Vector3
 		# Authored actor root AND DecoPosition arrow share the CDO relative

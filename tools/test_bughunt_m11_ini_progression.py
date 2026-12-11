@@ -248,18 +248,28 @@ def main() -> int:
         "Progression.looting_player_xp_multiplier",
         "Progression.contract_complete_bonus",
         "Progression.mission_complete_bonus",
+    ]
+    wired_keys = [
         "Progression.stashed_loot_value_multiplier_bonus",
         "Progression.carried_loot_value_multiplier_bonus",
     ]
     check(
         all("inert" in str(reviewed.get(key, "")).lower() for key in inert_keys),
-        "ledger documents the five inert scoring/looting getters",
+        "ledger documents the three inert scoring/looting getters",
         repr({k: reviewed.get(k) for k in inert_keys}),
     )
-    # Live verification of the inert claim: the getters exist in
-    # progression.gd and no other game/src file calls them.
+    check(
+        all(
+            "loot_inventory" in str(reviewed.get(key, "")).lower() for key in wired_keys
+        ),
+        "ledger documents the two wired loot-multiplier getters (C6-L2-02)",
+        repr({k: reviewed.get(k) for k in wired_keys}),
+    )
+    # Live verification: the getters exist in progression.gd; the three
+    # inert ones still have zero runtime callers, the two loot-multiplier
+    # bonuses are wired by loot_inventory.gd (C6-L2-02).
     gd = PROGRESSION_GD.read_text(encoding="utf-8")
-    getter_names = [key.split(".", 1)[1] for key in inert_keys]
+    getter_names = [key.split(".", 1)[1] for key in inert_keys + wired_keys]
     check(
         all(f"static func {name}(" in gd for name in getter_names),
         "progression.gd defines the five scoring/looting getters",
@@ -273,10 +283,20 @@ def main() -> int:
         ]
         for name in getter_names
     }
+    inert_names = [key.split(".", 1)[1] for key in inert_keys]
+    wired_names = [key.split(".", 1)[1] for key in wired_keys]
     check(
-        all(not hits for hits in callers.values()),
-        "five getters have zero runtime callers in game/src",
-        repr(callers),
+        all(not callers[name] for name in inert_names),
+        "three inert getters have zero runtime callers in game/src",
+        repr({n: callers[n] for n in inert_names}),
+    )
+    check(
+        all(
+            "game/src/interact/loot_inventory.gd" in callers[name]
+            for name in wired_names
+        ),
+        "two loot-multiplier getters are wired by loot_inventory.gd",
+        repr({n: callers[n] for n in wired_names}),
     )
 
     # -- end-to-end producer run is deterministic ---------------------------

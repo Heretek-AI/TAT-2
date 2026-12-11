@@ -23,6 +23,9 @@ extends RefCounted
 ##   if window != Vector2.ZERO and in_reach: apply_damage()
 
 const HITBOX_CLASS := "AnimNotifyState_CombatHitbox"
+## Authored Wwise events carried on montages (FX-PARSE F3): payload Event
+## names are the shipped event assets, never invented here.
+const AK_EVENT_CLASS := "AnimNotify_AkPlayerEvent"
 ## Authored foot-contact events: the only per-foot timing the extract carries.
 const FOOTSTEP_CLASSES: Array[String] = [
 	"AnimNotify_Footstep_Previewable_C", "AnimNotify_Footstep",
@@ -31,7 +34,6 @@ const FOOTSTEP_CLASSES: Array[String] = [
 var clip: String = ""
 ## Windows this clock watches, sorted by start. Empty when the clip has none.
 var windows: Array[Vector2] = []
-
 var _next: int = 0
 var _last_pos: float = -1.0
 
@@ -102,6 +104,44 @@ static func hit_span(clip_name: String) -> Vector2:
 	for win: Vector2 in w:
 		last_end = maxf(last_end, win.y)
 	return Vector2(w[0].x, last_end)
+
+
+## Authored AkPlayerEvent entries for a clip, sorted by time, as
+## {"event", "time", "duration"} dicts. `event` is the payload's authored
+## Event property (empty when the notify authors only a BlueprintEvent --
+## those resolve through other seams and are skipped here, never guessed).
+## Same _Montage-to-sequence fallback as windows_for.
+static func ak_events_for(clip_name: String) -> Array:
+	var out: Array = []
+	if clip_name == "":
+		return out
+	out = _ak_events_once(clip_name)
+	if out.is_empty() and clip_name.ends_with("_Montage"):
+		out = _ak_events_once(clip_name.trim_suffix("_Montage"))
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("time", 0.0)) < float(b.get("time", 0.0)))
+	return out
+
+
+static func _ak_events_once(clip_name: String) -> Array:
+	var out: Array = []
+	for n: Variant in GuardAnimationLibrary.get_notifies(clip_name):
+		if not (n is Dictionary):
+			continue
+		var notify: Dictionary = n as Dictionary
+		if str(notify.get("class", "")) != AK_EVENT_CLASS:
+			continue
+		var payload_v: Variant = notify.get("payload", {})
+		if not (payload_v is Dictionary):
+			continue
+		var ev: String = str((payload_v as Dictionary).get("Event", ""))
+		if ev == "":
+			continue
+		out.append({
+			"event": ev,
+			"time": float(notify.get("time", 0.0)),
+			"duration": float(notify.get("duration", 0.0)),
+		})
+	return out
 
 
 ## Arms the clock for `clip_name`. Returns the number of windows it will watch

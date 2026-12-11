@@ -36,7 +36,6 @@ var kind: String = ""
 var duration: float = 0.0
 var remaining: float = 0.0
 var active: bool = false
-
 var _vp_container: SubViewportContainer = null
 var _pivot: Node3D = null
 var _time: float = 0.0
@@ -49,6 +48,49 @@ func _ready() -> void:
 	set_process(false)
 	if kind in KINDS_WITH_MESHES and DisplayServer.get_name() != "headless":
 		_build_mesh_icon()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	if remaining > 0.0:
+		remaining = maxf(0.0, remaining - delta)
+		queue_redraw()
+	if _pivot != null:
+		_pivot.rotation.y = sin(_time * 0.9) * 0.55
+
+
+func _draw() -> void:
+	var centre: Vector2 = Vector2(ICON_SIZE * 0.5, ICON_SIZE * 0.5)
+	var ring: Color = ring_color()
+	draw_circle(centre, RING_RADIUS - 2.0, Color(0.02, 0.02, 0.04, 0.55))
+	if kind == "unconscious":
+		_draw_unconscious_glyph(centre)
+	# Countdown ring: full at spawn, empty at zero. When the duration is 0 the
+	# ring stays full (state icon, no timer).
+	var frac: float = 1.0
+	if duration > 0.0:
+		frac = clampf(remaining / duration, 0.0, 1.0)
+	var start_angle: float = -PI * 0.5
+	draw_arc(
+		centre,
+		RING_RADIUS,
+		start_angle,
+		start_angle + TAU * frac,
+		48,
+		Color(ring.r, ring.g, ring.b, 0.95),
+		RING_WIDTH,
+		true,
+	)
+	draw_arc(
+		centre,
+		RING_RADIUS,
+		start_angle + TAU * frac,
+		start_angle + TAU,
+		48,
+		Color(ring.r, ring.g, ring.b, 0.20),
+		1.0,
+		true,
+	)
 
 
 ## Countdown-arc colour for the current kind (probe + HUD diagnostics).
@@ -71,7 +113,9 @@ func show_icon(kind_value: String, seconds: float) -> void:
 	# beneath the new icon (CodeRabbit review thread).
 	if _vp_container != null and kind_value not in KINDS_WITH_MESHES:
 		_free_mesh_icon()
-	if kind_value in KINDS_WITH_MESHES and _vp_container == null and DisplayServer.get_name() != "headless":
+	if (kind_value in KINDS_WITH_MESHES
+			and _vp_container == null
+			and DisplayServer.get_name() != "headless"):
 		_build_mesh_icon()
 	set_process(true)
 	queue_redraw()
@@ -98,31 +142,6 @@ func state() -> Dictionary:
 	}
 
 
-func _process(delta: float) -> void:
-	_time += delta
-	if remaining > 0.0:
-		remaining = maxf(0.0, remaining - delta)
-		queue_redraw()
-	if _pivot != null:
-		_pivot.rotation.y = sin(_time * 0.9) * 0.55
-
-
-func _draw() -> void:
-	var centre: Vector2 = Vector2(ICON_SIZE * 0.5, ICON_SIZE * 0.5)
-	var ring: Color = ring_color()
-	draw_circle(centre, RING_RADIUS - 2.0, Color(0.02, 0.02, 0.04, 0.55))
-	if kind == "unconscious":
-		_draw_unconscious_glyph(centre)
-	# Countdown ring: full at spawn, empty at zero. When the duration is 0 the
-	# ring stays full (state icon, no timer).
-	var frac: float = 1.0
-	if duration > 0.0:
-		frac = clampf(remaining / duration, 0.0, 1.0)
-	var start_angle: float = -PI * 0.5
-	draw_arc(centre, RING_RADIUS, start_angle, start_angle + TAU * frac, 48, Color(ring.r, ring.g, ring.b, 0.95), RING_WIDTH, true)
-	draw_arc(centre, RING_RADIUS, start_angle + TAU * frac, start_angle + TAU, 48, Color(ring.r, ring.g, ring.b, 0.20), 1.0, true)
-
-
 ## KF28 unconscious head (PORT_DECISION: no authored 2D art recovered): a pale
 ## disc with crossed-out eyes. Drawn with lines only, never a font, so the
 ## headless probe and every locale render the same glyph.
@@ -141,7 +160,6 @@ func _free_mesh_icon() -> void:
 	if _vp_container != null:
 		_vp_container.queue_free()
 		_vp_container = null
-
 
 
 func _build_mesh_icon() -> void:

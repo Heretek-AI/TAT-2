@@ -29,7 +29,6 @@ extends SceneTree
 
 const LevelLoaderScript := preload("res://src/core/level_loader.gd")
 const FoyerDressingScript := preload("res://src/core/foyer_dressing.gd")
-
 const BEAM_SHADER_PATH := "res://src/core/tat_beam.gdshader"
 const BEAM_MAT := "/Game/Gameplay/Traps/Detectors/LightBeam/MI_LightBeam_SM"
 const BEAM_CARD_MESH := "/Game/Art/Effects/LightBeam/SM_LightBeam"
@@ -37,7 +36,6 @@ const MATERIALS := "res://data/generated/materials.json"
 const GUILDHALL_GAMEPLAY := "res://data/generated/levels/Guildhall/Guildhall_Gameplay.tatlevel.json"
 const OLDMANOR_GAMEPLAY := "res://data/generated/levels/OldManor/OldManor_Gameplay.tatlevel.json"
 const POI_LEVEL := "res://data/generated/levels/Buildings/Guildhall/Building_Guildhall_POI.tatlevel.json"
-
 const BULB_UE := "/Game/Art/Gameplay/LightBeam/SM_LightBeam_Bulb"
 const NODE_UE := "/Game/Art/Environment/Lights/LightModules/EmissiveShapes/SM_Sphere2Count"
 const NODE_POS := Vector3(28.8973, 30.4025, -58.002)
@@ -342,22 +340,139 @@ func _check_profile(values: Dictionary) -> void:
 	var glow_p: float = float(values.get("glow_power", 1.1))
 	var fade: float = float(values.get("fade", 25.0))
 
-	var a_core: float = _beam_alpha(0.0, 8.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
-	var a_half: float = _beam_alpha(thickness * 0.5, 8.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
-	var a_1cm: float = _beam_alpha(0.01, 8.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
-	var a_25cm: float = _beam_alpha(0.25, 8.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
-	var a_shell: float = _beam_alpha(0.50, 8.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
-	var a_near: float = _beam_alpha(0.0, 8.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
-	var a_mid: float = _beam_alpha(0.0, 20.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
-	var a_far: float = _beam_alpha(0.0, 25.0, thickness, line_a, falloff, glow_a, glow_thick, glow_w, glow_cp, glow_p, fade)
+	var a_core: float = _beam_alpha(
+		0.0,
+		8.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
+	var a_half: float = _beam_alpha(
+		thickness * 0.5,
+		8.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
+	var a_1cm: float = _beam_alpha(
+		0.01,
+		8.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
+	var a_25cm: float = _beam_alpha(
+		0.25,
+		8.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
+	var a_shell: float = _beam_alpha(
+		0.50,
+		8.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
+	var a_near: float = _beam_alpha(
+		0.0,
+		8.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
+	var a_mid: float = _beam_alpha(
+		0.0,
+		20.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
+	var a_far: float = _beam_alpha(
+		0.0,
+		25.0,
+		thickness,
+		line_a,
+		falloff,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+		fade,
+	)
 
 	# P4.5 core: the authored 2 cm thickness / 2.0 centre power must show up in
 	# the glow-only profile (the 1.5 cm centre line would otherwise mask it).
 	var g_zero: float = _beam_glow(0.0, glow_a, glow_thick, glow_w, glow_cp, glow_p)
-	var g_plateau: float = _beam_glow(glow_thick * 0.25, glow_a, glow_thick, glow_w, glow_cp, glow_p)
-	var g_core_edge: float = _beam_glow(glow_thick * 0.5, glow_a, glow_thick, glow_w, glow_cp, glow_p)
+	var g_plateau: float = _beam_glow(
+		glow_thick * 0.25,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+	)
+	var g_core_edge: float = _beam_glow(
+		glow_thick * 0.5,
+		glow_a,
+		glow_thick,
+		glow_w,
+		glow_cp,
+		glow_p,
+	)
 	var g_cp4: float = _beam_glow(glow_thick * 0.4, glow_a, glow_thick, glow_w, 4.0, glow_p)
-	var g_thick2x: float = _beam_glow(glow_thick * 0.4, glow_a, glow_thick * 2.0, glow_w, glow_cp, glow_p)
+	var g_thick2x: float = _beam_glow(
+		glow_thick * 0.4,
+		glow_a,
+		glow_thick * 2.0,
+		glow_w,
+		glow_cp,
+		glow_p,
+	)
 	var g_tail: float = _beam_glow(0.05, glow_a, glow_thick, glow_w, glow_cp, glow_p)
 	var g_end: float = _beam_glow(glow_w, glow_a, glow_thick, glow_w, glow_cp, glow_p)
 	var core_ok: bool = absf(g_zero - glow_a) < 0.0001 \
@@ -463,7 +578,12 @@ func _check_foyer_records() -> void:
 		var m: Dictionary = m_v as Dictionary
 		var p: Array = m.get("pos", [0, 0, 0]) as Array
 		var pos := Vector3(float(p[0]), float(p[1]), float(p[2]))
-		if pos.x < 18.0 or pos.x > 36.0 or pos.y < 27.0 or pos.y > 34.0 or pos.z < -62.0 or pos.z > -42.0:
+		if (pos.x < 18.0
+				or pos.x > 36.0
+				or pos.y < 27.0
+				or pos.y > 34.0
+				or pos.z < -62.0
+				or pos.z > -42.0):
 			continue
 		var mp: String = str(m.get("mesh", ""))
 		var key: String = mp.get_file()
@@ -478,7 +598,12 @@ func _check_foyer_records() -> void:
 		var m2: Dictionary = m_v2 as Dictionary
 		var p2: Array = m2.get("pos", [0, 0, 0]) as Array
 		var pos2 := Vector3(float(p2[0]), float(p2[1]), float(p2[2]))
-		if pos2.x < 18.0 or pos2.x > 36.0 or pos2.y < 27.0 or pos2.y > 34.0 or pos2.z < -62.0 or pos2.z > -42.0:
+		if (pos2.x < 18.0
+				or pos2.x > 36.0
+				or pos2.y < 27.0
+				or pos2.y > 34.0
+				or pos2.z < -62.0
+				or pos2.z > -42.0):
 			continue
 		var k2: String = str(m2.get("mesh", "")).get_file()
 		if k2 in ["SM_LightBeam_Base", "SM_LightBeam_Bulb", "SM_LightBeam_Lens"]:

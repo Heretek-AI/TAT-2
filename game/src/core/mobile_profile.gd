@@ -7,7 +7,11 @@ extends RefCounted
 ## renderer, ETC2/ASTC import and landscape orientation in project.godot; this
 ## script only tunes runtime cost.
 
-enum Tier { PERFORMANCE, BALANCED, QUALITY }
+enum Tier {
+	PERFORMANCE,
+	BALANCED,
+	QUALITY,
+}
 
 const TIER_KEYS: Array[String] = ["performance", "balanced", "quality"]
 const TIER_LABELS: Array[String] = ["Performance", "Balanced", "Quality"]
@@ -28,6 +32,14 @@ const DESKTOP_HERO_SHADOWS: int = 6
 ## environment explicitly asks for it.
 const ENV_LIGHT_BUDGET: String = "TAT2_LIGHT_BUDGET"
 const ENV_SHADOW_HEROES: String = "TAT2_SHADOW_HEROES"
+## B5-02: per-tier texture long-edge caps (px). UE authors sg.TextureQuality
+## at 4 levels (DefaultEngine.ini:849) but ships NO [TextureQuality@N]
+## sections — full pool + streaming, no authored px cap. The port has no
+## streaming, so the loader caps at runtime (level_loader PG-1, measured
+## 1024 px desktop: 631 Guildhall textures = 5.95 GB at 2048 vs 2.04 GB at
+## 1024). Tiers scale that measured cap: PERFORMANCE 512 / BALANCED 1024 /
+## QUALITY 2048. Desktop always returns the measured 1024 (never tiered).
+const TEXTURE_CAPS: Array[int] = [512, 1024, 2048]
 
 static var _force_mobile: bool = false
 ## QA perf overrides (`--perf-lights=N`, `--perf-shadows=N`). -1 keeps the
@@ -50,6 +62,23 @@ static func is_mobile() -> bool:
 static func set_force_mobile(value: bool) -> void:
 	_force_mobile = value
 	_tier_dirty = true
+
+
+static func texture_cap_for_tier(tier: int) -> int:
+	return TEXTURE_CAPS[clampi(tier, 0, TEXTURE_CAPS.size() - 1)]
+
+
+static func texture_cap() -> int:
+	if not is_mobile():
+		return 1024
+	return texture_cap_for_tier(current_tier())
+
+
+## D10 test isolation: set the tier without a SaveSystem (suites drive the
+## profile directly). Production paths use set_tier(tier, save_system).
+static func set_tier_for_test(tier: int) -> void:
+	_cached_tier = clampi(tier, 0, TIER_KEYS.size() - 1)
+	_tier_dirty = false
 
 
 ## D10: test isolation. _force_mobile is static and persists across scene
@@ -92,7 +121,11 @@ static func current_tier() -> int:
 		_cached_tier = tier_from_key(str(_settings().get("mobile_quality", "balanced")))
 		_tier_dirty = false
 		if _cached_tier < 0 or _cached_tier >= TIER_KEYS.size():
-			push_warning("[mobile_profile] current_tier cache out of range: ", _cached_tier, "; falling back to BALANCED")
+			push_warning(
+				"[mobile_profile] current_tier cache out of range: ",
+				_cached_tier,
+				"; falling back to BALANCED",
+			)
 			_cached_tier = int(Tier.BALANCED)
 	return _cached_tier
 
@@ -105,14 +138,21 @@ static func tier_label(tier: int) -> String:
 ## non-dictionary save data warns instead of silently dropping the write.
 static func set_tier(tier: int, save_system: Node) -> void:
 	if save_system == null:
-		push_warning("[mobile_profile] set_tier called with null save_system; tier unchanged")
+		# C10-5: no-save callers (headless harnesses) still need the tier
+		# to stick for this boot; production passes the real SaveSystem.
+		set_tier_for_test(tier)
 		return
 	var data_variant: Variant = save_system.get("data")
 	if not (data_variant is Dictionary):
 		push_warning("[mobile_profile] set_tier: save data is not a Dictionary; tier unchanged")
 		return
 	if tier < 0 or tier >= TIER_KEYS.size():
-		push_warning("[mobile_profile] set_tier: tier ", tier, " out of range; clamping to ", clampi(tier, 0, TIER_KEYS.size() - 1))
+		push_warning(
+			"[mobile_profile] set_tier: tier ",
+			tier,
+			" out of range; clamping to ",
+			clampi(tier, 0, TIER_KEYS.size() - 1),
+		)
 	var data: Dictionary = data_variant
 	var settings: Variant = data.get("settings", {})
 	if not (settings is Dictionary):
@@ -143,7 +183,8 @@ static func _env_int_override(name: String, minimum: int) -> int:
 
 
 ## W1p: the loader passes its caller-requested budget here (mission_controller
-## asks for 160, menu previews ask for less). TAT2_LIGHT_BUDGET=0 means "off"
+## asks for MobileProfile.max_lights() — DESKTOP_MAX_LIGHTS=193 owner raise,
+## audit3_streaming §2; menu previews ask for less). TAT2_LIGHT_BUDGET=0 means "off"
 ## for the perf harness, not "zero lights", so only positive values override.
 static func light_budget(fallback: int) -> int:
 	var override: int = _env_int_override(ENV_LIGHT_BUDGET, 1)

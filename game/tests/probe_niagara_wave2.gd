@@ -26,6 +26,10 @@ var fails: int = 0
 var checks: int = 0
 
 
+func _init() -> void:
+	call_deferred("_run")
+
+
 func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
 	checks += 1
 	if cond:
@@ -33,10 +37,6 @@ func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
 	else:
 		fails += 1
 		printerr("FAIL: ", fail_msg)
-
-
-func _init() -> void:
-	call_deferred("_run")
 
 
 func _json_files(dir: String, out: Array[String]) -> void:
@@ -96,8 +96,8 @@ func _run() -> void:
 	var ll_script: GDScript = load(LOADER_SCRIPT) as GDScript
 	var ll: Node = ll_script.new() as Node
 	root.add_child(ll)
-	var ctx: Dictionary = {"parent": host, "niagara_log": true}
-	ll.call("_spawn_level_niagara", {"niagara": records}, ctx)
+	var ctx: Dictionary = { "parent": host, "niagara_log": true }
+	ll.call("_spawn_level_niagara", { "niagara": records }, ctx)
 
 	var spawned: int = int(ctx.get("niagara_spawned", -1))
 	var systems: int = int(ctx.get("niagara_systems", -1))

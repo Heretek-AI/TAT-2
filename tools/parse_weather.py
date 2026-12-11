@@ -147,6 +147,10 @@ def _num(v):
     return None
 
 
+def _bool_or_none(v):
+    return v if isinstance(v, bool) else None
+
+
 def _ref_path(v):
     """UE object reference dict -> asset path string, or None."""
     if isinstance(v, dict):
@@ -421,6 +425,7 @@ def parse_preset(path: Path) -> dict:
             "size": _num(cdo.get("Moon Size")),
             "distance_offset": _num(cdo.get("Moon Distance Offset")),
             "brightness": _num(cdo.get("Moon Brightness")),
+            "position": _num(cdo.get("Sun / Moon Position")),
             "sun_brightness": _num(cdo.get("Sun brightness")),
             "color": _cdo_color(cdo, structs, "Sun / Moon Color"),
             "emissive": _cdo_color(cdo, structs, "MoonlightEmissiveColor"),
@@ -438,6 +443,17 @@ def parse_preset(path: Path) -> dict:
             # preset (gloomy 0.848437) and feeds M_Sky's RefreshMaterial;
             # it was dropped entirely, so the consumer invented exponents.
             "horizon_falloff": _num(cdo.get("Horizon Falloff")),
+            # Authored-variable sky gradient sample height (BP stmt30 var
+            # path): CDO "Sun / Moon height" — Base_Skybox 0.25
+            # (extracted/json/Art/Environment/Weather/BP_WeatherPreset_Base_Skybox.json
+            # Default__ CDO), Gloomy 0.307198, HeavyRain 0.216001. The pitch
+            # path (-pitch/90) stays in weather_visuals.gd as fallback when
+            # this is null; the shader prefers the authored value.
+            "sun_height": _num(cdo.get("Sun / Moon height")),
+            # A1-L3-05: formerly dropped CDO fields, now emitted data.
+            "cloud_speed": _num(cdo.get("Cloud speed")),
+            "layer_height": _num(cdo.get("LayerHeight")),
+            "layer_bottom_altitude": _num(cdo.get("LayerBottomAltitude")),
             "horizon_curve_gradient": _sky_gradient_keys(),
             "volumetric_cloud_material": cloud_material,
             "volumetric_cloud_visible": cdo.get("VolumetricCloudVisibility")
@@ -528,6 +544,16 @@ def parse_preset(path: Path) -> dict:
                 else None
             ),
             "direction": _norm_vec(cdo.get("windDirection")),
+            "intensity_rtpc": _ref_path(cdo.get("WindIntensityRTPC")),
+            "turbulence": (
+                {
+                    "frequency": _num((cdo.get("WindStrengthTurbulence") or {}).get("Frequency")),
+                    "min_amplitude": _num((cdo.get("WindStrengthTurbulence") or {}).get("MinAmplitude")),
+                    "max_amplitude": _num((cdo.get("WindStrengthTurbulence") or {}).get("MaxAmplitude")),
+                }
+                if isinstance(cdo.get("WindStrengthTurbulence"), dict)
+                else None
+            ),
             "debris_amount": _num(cdo.get("WindDebrisAmount")),
         },
         "camera_wetness": _num(cdo.get("CameraWetness")),
@@ -567,11 +593,37 @@ def parse_preset(path: Path) -> dict:
             "enabled": enable_rain,
             "intensity": rain_intensity,
             "ground_wetness": _num(cdo.get("GroundWetness")),
+            "intensity_rtpc": _ref_path(cdo.get("RainIntensityRTPC")),
+            "wet_surfaces_only": _bool_or_none(cdo.get("WetSurfacesOnly")),
             "niagara_asset": _ref_path(
                 (rain_niagara.get("Asset") or {})
                 if isinstance(rain_niagara.get("Asset"), dict)
                 else {}
             ),
+        },
+        # A1-L3-05: lightning + visibility/effects CDO fields present on live
+        # presets (16/16 chain) but dropped by the old allowlist entirely.
+        "lightning": {
+            "delay_s": _num(cdo.get("LightningDelay")),
+            "intensity": _num(cdo.get("LightningIntensity")),
+            "delay_next_s": _num(cdo.get("DelayNextLightning")),
+            "color": _cdo_color(cdo, structs, "LightningColor"),
+        },
+        "effects": {
+            "chimney_smoke_color": _cdo_color(cdo, structs, "ChimneySmokeColor"),
+            "aurora_borealis_visible": _bool_or_none(cdo.get("AuroraBorealisVisibility")),
+            "guard_airships_visible": _bool_or_none(cdo.get("GuardAirshipsVisibility")),
+            "skysearch_spotlights_visible": _bool_or_none(cdo.get("SkysearchSpotlightsVisibility")),
+            "weather_ak_event": _ref_path(cdo.get("WeatherAkEvent")),
+            "mpc_weather_parameters": _ref_path(cdo.get("MPC_WeatherParameters")),
+        },
+        "tracked_surfaces": {
+            "surface_types": [
+                _ref_path(t)
+                for t in (cdo.get("TrackNearbyPhysicalSurfaceTypes") or [])
+                if isinstance(t, dict)
+            ],
+            "max_distance_cm": _num(cdo.get("MaxDistanceToNearbyPhysicalSurface")),
         },
     }
 

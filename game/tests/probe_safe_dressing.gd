@@ -27,16 +27,15 @@ extends SceneTree
 ## Prints `SAFE_DRESSING PASS` / `SAFE_DRESSING FAIL fails=<n>` and exits 0 / 1.
 
 const LevelLoaderScript: GDScript = preload("res://src/core/level_loader.gd")
+const LEVELS := "res://data/generated/levels/"
+
 ## Runtime-loaded, NOT preloaded: the dressing preloads `escape_gate.gd`,
 ## which references the `GameState` autoload, and in a `--script` SceneTree
 ## run a preload compiles before the autoloads exist (see probe_p1_safe.gd).
 var DressingScript: GDScript = null
-
-const LEVELS := "res://data/generated/levels/"
 ## The extracted UE dumps live beside the Godot project (game/), not inside
 ## res://; globalize the project root and step out one level.
 var _extracted_root: String = ProjectSettings.globalize_path("res://").path_join("../extracted/json")
-
 var fails: int = 0
 var checks: int = 0
 
@@ -111,7 +110,10 @@ func _mesh_aabb(loader: Node, ue_path: String) -> Vector3:
 func _run() -> void:
 	print("SAFE_DRESSING probe: issue-#97 authored presence + offset derivation")
 	DressingScript = load("res://src/missions/safe_room_dressing.gd") as GDScript
-	_check(DressingScript != null and DressingScript.can_instantiate(), "safe_room_dressing.gd compiles")
+	_check(
+		DressingScript != null and DressingScript.can_instantiate(),
+		"safe_room_dressing.gd compiles",
+	)
 	var loader: Node = LevelLoaderScript.new()
 	root.add_child(loader)
 	await process_frame
@@ -143,8 +145,13 @@ func _run() -> void:
 			var pos: Variant = m.get("pos", [])
 			if not (pos is Array and (pos as Array).size() >= 3):
 				continue
-			var p := Vector3(float((pos as Array)[0]), float((pos as Array)[1]), float((pos as Array)[2]))
-			if mesh_path.ends_with("SM_WallLightB") and str(m.get("override_material", "")).ends_with("MI_LightsSetB"):
+			var p := Vector3(
+				float((pos as Array)[0]),
+				float((pos as Array)[1]),
+				float((pos as Array)[2]),
+			)
+			if (mesh_path.ends_with("SM_WallLightB")
+					and str(m.get("override_material", "")).ends_with("MI_LightsSetB")):
 				if _near(p.x, -13.3649) and _near(p.y, 28.3694) and _near(p.z, 78.842):
 					sconce_pos = p
 			elif mesh_path.ends_with("SM_PosterGraham") and _near(p.z, 78.8, 0.05):
@@ -175,9 +182,15 @@ func _run() -> void:
 		"dressing anchor y is the authored Area7 floor top 24.4509 (GB_Floor_6x6 23.9509 + 0.5)")
 	_check(graham1_pos.x < 9000.0 and graham2_pos.x < 9000.0 and e_pos.x < 9000.0,
 		"authored poster row present (Graham1/Graham2/WantedE on the safe-room wall)")
-	_check(panel_west_x > -9000.0, "authored wall panel origin west of the poster run found (x=%.4f)" % panel_west_x)
+	_check(
+		panel_west_x > -9000.0,
+		"authored wall panel origin west of the poster run found (x=%.4f)" % panel_west_x,
+	)
 
-	var graham_aabb: Vector3 = _mesh_aabb(loader, "/Game/Art/Environment/Props/Posters/SM_PosterGraham")
+	var graham_aabb: Vector3 = _mesh_aabb(
+		loader,
+		"/Game/Art/Environment/Props/Posters/SM_PosterGraham",
+	)
 	var e_aabb: Vector3 = _mesh_aabb(loader, "/Game/Art/Environment/Props/Posters/SM_PosterWantedE")
 	var flyer_aabb: Vector3 = _mesh_aabb(loader, DressingScript.POSTER_UE_MESH)
 	_check(graham_aabb.x > 0.4 and e_aabb.x > 0.4 and flyer_aabb.x > 0.4,
@@ -185,9 +198,15 @@ func _run() -> void:
 
 	# --- B. authored doorway volume ------------------------------------------
 	var trigger: Area3D = dressing.get_node_or_null("SafeRoomPortalTrigger") as Area3D
-	_check(trigger != null and trigger is Area3D, "SafeRoomPortalTrigger node exists and is an Area3D")
+	_check(
+		trigger != null and trigger is Area3D,
+		"SafeRoomPortalTrigger node exists and is an Area3D",
+	)
 	if trigger != null:
-		_check(not trigger.monitoring, "trigger is inert: monitoring off (detects nothing, extracts nothing)")
+		_check(
+			not trigger.monitoring,
+			"trigger is inert: monitoring off (detects nothing, extracts nothing)",
+		)
 		_check(trigger.collision_layer == 0 and trigger.collision_mask == 0,
 			"trigger is inert: layer/mask 0")
 		_check(not trigger.is_in_group("escape_points"),
@@ -203,7 +222,11 @@ func _run() -> void:
 			for p: Dictionary in _bp_props(bp, "BoxComponent"):
 				var ext: Variant = p.get("BoxExtent")
 				if ext is Dictionary:
-					var want := Vector3(float(ext.get("X", 0.0)), float(ext.get("Z", 0.0)), float(ext.get("Y", 0.0))) * 2.0 / 100.0
+					var want := Vector3(
+						float(ext.get("X", 0.0)),
+						float(ext.get("Z", 0.0)),
+						float(ext.get("Y", 0.0)),
+					) * 2.0 / 100.0
 					if box.size.distance_to(want) < 0.001:
 						extent_ok = true
 		_check(box != null and extent_ok,
@@ -223,7 +246,10 @@ func _run() -> void:
 					subtree_clear = false
 				for c: Node in n.get_children():
 					stack.append(c)
-		_check(subtree_clear, "no dressing-subtree node joins escape_points (S5.8c pins 14 live gates)")
+		_check(
+			subtree_clear,
+			"no dressing-subtree node joins escape_points (S5.8c pins 14 live gates)",
+		)
 
 	# --- C. authored offset derivation ----------------------------------------
 	var rows_ok: bool = graham1_pos.x < 9000.0 and graham2_pos.x < 9000.0 and e_pos.x < 9000.0 \
@@ -236,11 +262,22 @@ func _run() -> void:
 		var graham1_west: float = graham1_pos.x - _tilted_halfwidth(graham_aabb, graham1_basis)
 		var want_flyer_x: float = (panel_west_x + graham1_west) * 0.5
 		_check(_near(flyer.global_position.x, want_flyer_x, 0.011),
-			"flyer x is the poster-free run midpoint (panel %.4f / Graham1w %.4f -> %.4f, got %.4f)" % [panel_west_x, graham1_west, want_flyer_x, flyer.global_position.x])
+			"flyer x is the poster-free run midpoint (panel %.4f / Graham1w %.4f -> %.4f, got %.4f)" % [
+				panel_west_x,
+				graham1_west,
+				want_flyer_x,
+				flyer.global_position.x,
+			])
 		_check(_near(flyer.global_position.y, e_pos.y, 0.011),
-			"flyer y is authored WantedE's centre height (%.4f, got %.4f)" % [e_pos.y, flyer.global_position.y])
+			"flyer y is authored WantedE's centre height (%.4f, got %.4f)" % [
+				e_pos.y,
+				flyer.global_position.y,
+			])
 		_check(_near(flyer.global_position.z, e_pos.z, 0.011),
-			"flyer z is authored WantedE's poster plane (%.4f, got %.4f)" % [e_pos.z, flyer.global_position.z])
+			"flyer z is authored WantedE's poster plane (%.4f, got %.4f)" % [
+				e_pos.z,
+				flyer.global_position.z,
+			])
 		var flyer_hw: float = flyer_aabb.x * 0.5
 		_check(flyer.global_position.x - flyer_hw - panel_west_x >= 0.15 \
 				and graham1_west - (flyer.global_position.x + flyer_hw) >= 0.15,
@@ -248,7 +285,10 @@ func _run() -> void:
 	if rows_ok and lantern != null and e_aabb.x > 0.0:
 		var e_top: float = _tilted_top(e_pos.y, e_aabb, e_basis)
 		_check(_near(lantern.global_position.y, e_top + 0.005, 0.011),
-			"lamp cage base is 5 mm above tilted E's top (E-top %.4f, lamp %.4f)" % [e_top, lantern.global_position.y])
+			"lamp cage base is 5 mm above tilted E's top (E-top %.4f, lamp %.4f)" % [
+				e_top,
+				lantern.global_position.y,
+			])
 		_check(lantern.global_position.y - e_top >= 0.003,
 			"lamp cage clears the poster row (no clip)")
 	if rows_ok and graham_aabb.x > 0.0:
@@ -258,9 +298,15 @@ func _run() -> void:
 			var graham2_east: float = graham2_pos.x + _tilted_halfwidth(graham_aabb, graham2_basis)
 			var portal_west: float = portal2.global_position.x - quad.size.x * 0.5
 			_check(portal_west - graham2_east >= 0.04,
-				"portal west edge stands >= 0.04 m east of tilted Graham2's east edge (%.4f vs %.4f)" % [portal_west, graham2_east])
+				"portal west edge stands >= 0.04 m east of tilted Graham2's east edge (%.4f vs %.4f)" % [
+					portal_west,
+					graham2_east,
+				])
 
-	_check(str(dressing.call("report")).find("trigger") >= 0, "dressing report() covers the trigger")
+	_check(
+		str(dressing.call("report")).find("trigger") >= 0,
+		"dressing report() covers the trigger",
+	)
 
 	loader.queue_free()
 	dressing.queue_free()

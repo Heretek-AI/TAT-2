@@ -932,6 +932,191 @@ def _by_difficulty(entries: dict[str, dict], field: str) -> list:
     ]
 
 
+# ---------------------------------------------------------------------------
+# Breakable components (C8): authored _maxHealth/_isBreakable per family.
+# UE FScalableFloat {Value, Curve}: with a valid Curve handle the evaluated
+# curve value wins and Value is the no-curve fallback (V5 C8-b/c:
+# CT_Prop_Breakables Defense_Small is a single-key constant 10.0, so the
+# level argument cannot change the result). Curve rows are evaluated at
+# t=1.0 with constant extrapolation (RCCE_Constant on every shipped row).
+# ---------------------------------------------------------------------------
+_CURVE_TABLE_CACHE: dict[str, dict] = {}
+
+_BREAKABLE_CLASS_BY_FAMILY = {
+    "turret": "BP_SecurityTurret_C",
+    "alarm_eye": "BP_MagicAlarm_C",
+    "power_switch": "BP_PowerSupply_LightSwitch_C",
+    "power_wall": "BP_PowerSupply_Wall_C",
+    "goo_pipe": "BP_GooPipe_C",
+    "vault_door": "BP_VaultDoor_Sliding_C",
+    "light_beam": "BP_Detector_LightBeam_C",
+    "pressure_plate": "BP_Detector_PressurePlate_C",
+    "noise_alarm": "BP_Trap_Action_NoiseAlarm_C",
+    "ward_slow": "BP_WardZone_Slow_C",
+    "ward_blocker": "BP_WardZone_Blocker_C",
+    "junction": "BP_PowerJunction_C",
+    "acoustic_portal": "BP_TATAcousticPortal_C",
+    "magnetic_lock": "BP_MagneticLockComponent_C",
+    # Street-prop car (not a devices_runtime family; consumed by
+    # game/src/interact/street_car.gd). Pinned so the 5000 claim and the
+    # curve evaluator cannot drift apart silently (V5 C8-e).
+    "automobile_alarm": "BP_Automobile_AlarmBase_C",
+}
+
+
+def _load_curve_table(table_name: str) -> dict:
+    if table_name in _CURVE_TABLE_CACHE:
+        return _CURVE_TABLE_CACHE[table_name]
+    path = GAMEPLAY_DIR / "Tuning" / f"{table_name}.json"
+    if not path.is_file():
+        raise SystemExit(f"[devices] curve table dump missing: {path}")
+    doc = load_json(path)
+    rows: dict = {}
+    entries = doc if isinstance(doc, list) else [doc]
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("Rows"), dict):
+            rows = entry["Rows"]
+    _CURVE_TABLE_CACHE[table_name] = rows
+    return rows
+
+
+def _eval_curve_at_one(row: dict) -> float | None:
+    keys = [
+        k
+        for k in row.get("Keys") or []
+        if isinstance(k, dict) and "Time" in k and "Value" in k
+    ]
+    if not keys:
+        return None
+    pts = sorted((float(k["Time"]), float(k["Value"])) for k in keys)
+    if len(pts) == 1 or 1.0 <= pts[0][0]:
+        return _round(pts[0][1])
+    if 1.0 >= pts[-1][0]:
+        return _round(pts[-1][1])
+    for (t0, v0), (t1, v1) in zip(pts, pts[1:]):
+        if t0 <= 1.0 <= t1:
+            if t1 == t0:
+                return _round(v0)
+            return _round(v0 + (v1 - v0) * (1.0 - t0) / (t1 - t0))
+    return _round(pts[-1][1])
+
+
+def scalable_float_effective(sf) -> dict:
+    """FScalableFloat dump dict -> effective/fallback/curve decomposition."""
+    out = {
+        "effective": None,
+        "fallback_value": None,
+        "curve_row": None,
+        "curve_value": None,
+    }
+    if not isinstance(sf, dict):
+        return out
+    fallback = sf.get("Value")
+    if isinstance(fallback, (int, float)):
+        out["fallback_value"] = _round(float(fallback))
+        out["effective"] = out["fallback_value"]
+    curve = sf.get("Curve")
+    if isinstance(curve, dict):
+        row_name = str(curve.get("RowName") or "")
+        ct = curve.get("CurveTable") or {}
+        table_name = ""
+        if isinstance(ct, dict):
+            obj_path = str(ct.get("ObjectPath", ""))
+            table_name = obj_path.split("/")[-1].split(".")[0]
+        if row_name and row_name != "None" and table_name:
+            rows = _load_curve_table(table_name)
+            row = rows.get(row_name)
+            if row is None:
+                raise SystemExit(
+                    f"[devices] curve row {table_name}/{row_name} not in dump"
+                )
+            curve_value = _eval_curve_at_one(row)
+            out["curve_row"] = row_name
+            out["curve_value"] = curve_value
+            if curve_value is not None:
+                out["effective"] = curve_value
+    return out
+
+
+def _breakable_component(bp: BlueprintIndex, cls: str) -> tuple[str | None, dict]:
+    """(component type, props) for the first Breakable component in the
+    class chain (most-derived first). Falls back to a raw dump scan because
+    BlueprintIndex drops empty-props components (goo pipe ships {})."""
+    for c in reversed(bp.class_chain(cls)):
+        entry = bp.by_class.get(c)
+        if not entry:
+            continue
+        for comp_type, props_list in entry["components"].items():
+            if "Breakable" in comp_type:
+                for props in props_list:
+                    if props:
+                        return comp_type, props
+    for c in reversed(bp.class_chain(cls)):
+        entry = bp.by_class.get(c)
+        if not entry:
+            continue
+        try:
+            doc = load_json(Path(entry["path"]))
+        except Exception:
+            continue
+        if not isinstance(doc, list):
+            continue
+        for export in doc:
+            if isinstance(export, dict) and "Breakable" in str(export.get("Type", "")):
+                props = export.get("Properties")
+                return str(export.get("Type")), props if isinstance(props, dict) else {}
+    return None, {}
+
+
+_BREAKABLE_CACHE: dict[str, dict] = {}
+
+
+def breakable_for_family(bp: BlueprintIndex, family: str) -> dict:
+    """Authored breakable record for one device family (additive emission;
+    replaces the former unconditional ``"breakable": None``). Never invents:
+    an absent component emits is_breakable=False, an empty-props component
+    (goo) emits component_present=True with null values."""
+    if family in _BREAKABLE_CACHE:
+        return dict(_BREAKABLE_CACHE[family])
+    result = _breakable_for_family_uncached(bp, family)
+    _BREAKABLE_CACHE[family] = result
+    return dict(result)
+
+
+def _breakable_for_family_uncached(bp: BlueprintIndex, family: str) -> dict:
+    cls = _BREAKABLE_CLASS_BY_FAMILY.get(family)
+    base = {
+        "max_health": None,
+        "fallback_value": None,
+        "curve_row": None,
+        "curve_value": None,
+        "is_breakable": None,
+        "component_present": False,
+        "component": None,
+        "source": None,
+    }
+    if cls is None or cls not in bp.by_class:
+        base["is_breakable"] = False
+        base["source"] = f"no BP class indexed for family {family}"
+        return base
+    comp_type, props = _breakable_component(bp, cls)
+    base["source"] = str(bp.by_class[cls]["path"])
+    if comp_type is None:
+        base["is_breakable"] = False
+        base["source"] += ": no BreakableComponent in CDO chain"
+        return base
+    base["component_present"] = True
+    base["component"] = comp_type
+    raw_breakable = props.get("_isBreakable")
+    base["is_breakable"] = raw_breakable if isinstance(raw_breakable, bool) else None
+    eff = scalable_float_effective(props.get("_maxHealth"))
+    base["max_health"] = eff["effective"]
+    base["fallback_value"] = eff["fallback_value"]
+    base["curve_row"] = eff["curve_row"]
+    base["curve_value"] = eff["curve_value"]
+    return base
+
+
 def numeric_summary(values: list) -> dict | None:
     if not values:
         return None
@@ -1366,6 +1551,9 @@ def family_defaults(bp: BlueprintIndex, table: dict[str, dict]) -> dict:
             "_swivelPauseSeconds": _round(merged.get("_swivelPauseSeconds")),
             "_swivelResetTime": _round(merged.get("_swivelResetTime")),
             "_swivelType": merged.get("_swivelType"),
+            "_difficultyToSwivelSettingsMap": merged.get(
+                "_difficultyToSwivelSettingsMap"
+            ),
             "perception": {
                 "SightRadius": _round(escalation.get("SightRadius")),
                 "LoseSightRadius": _round(escalation.get("LoseSightRadius")),
@@ -2290,7 +2478,7 @@ def _run(OUT_PATH: Path) -> int:
                         "edges": len(edges),
                     },
                     "actions": actions,
-                    "breakable": None,
+                    "breakable": breakable_for_family(bp, rec.family),
                 }
                 if rec.instance:
                     record["level_instance"] = rec.instance

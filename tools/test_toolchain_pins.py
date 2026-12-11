@@ -214,8 +214,8 @@ def main() -> None:
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     deps = lock["dependencies"]["net10.0"]
     for name, version in (
-        ("CUE4Parse", "1.2.2.202611"),
-        ("CUE4Parse-Conversion", "1.2.2.202611"),
+        ("CUE4Parse", "1.2.2.202612"),
+        ("CUE4Parse-Conversion", "1.2.2.202612"),
         ("SkiaSharp.NativeAssets.Linux.NoDependencies", "2.88.9"),
     ):
         check(

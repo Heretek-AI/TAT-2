@@ -48,7 +48,6 @@ const FTUE_PATHS: Array[String] = [
 ## `make normalize` output) without editing the test:
 ##   TAT2_LEVELS_DIR=/tmp/t09_proof/out/levels tools/godot --headless ...
 var _levels_root: String = "res://data/generated/levels/"
-
 var _fails: int = 0
 var _checks: int = 0
 var _pending: int = 0
@@ -98,11 +97,11 @@ func _spline_census() -> Dictionary:
 		"spline_records": 0,
 		"spline_files": 0,
 		"families": {
-			"SM_OldManor_GardenWall_Fence_6x4": {"records": 0, "distinct_pos": {}},
-			"SM_MonorailTrack": {"records": 0, "distinct_pos": {}},
-			"SM_OldManor_Railing_2": {"records": 0, "distinct_pos": {}},
-			"SM_Chain_2m": {"records": 0, "distinct_pos": {}},
-			"SM_OldManor_DrivewayA_x6": {"records": 0, "distinct_pos": {}},
+			"SM_OldManor_GardenWall_Fence_6x4": { "records": 0, "distinct_pos": {} },
+			"SM_MonorailTrack": { "records": 0, "distinct_pos": {} },
+			"SM_OldManor_Railing_2": { "records": 0, "distinct_pos": {} },
+			"SM_Chain_2m": { "records": 0, "distinct_pos": {} },
+			"SM_OldManor_DrivewayA_x6": { "records": 0, "distinct_pos": {} },
 		},
 		"rigid_dupes": 0,
 	}
@@ -164,7 +163,7 @@ func _collect_levels(dir_path: String, out: Array[String]) -> void:
 ## Number of authored sublevels each loaded set pulls in, before vs after the
 ## authored streaming graph is consumed.
 func _graph_census() -> Dictionary:
-	var out := {"always": {}, "total_always": 0}
+	var out := { "always": {}, "total_always": 0 }
 	for p: String in ["Guildhall/Guildhall_P", "OldManor/OldManor_P", "FTUE/FTUE_P",
 			"ThievesDenTest/ThievesDenTest_P", "MissionLobby/MissionLobby_P"]:
 		var d: Dictionary = _read_json(_levels_root + p + ".tatlevel.json")
@@ -262,7 +261,13 @@ func _run() -> void:
 		if base2 == null:
 			print("GEOM_PROBE real_spline mesh=%s (mesh missing, loft unproven)" % real_mesh_path)
 		else:
-			var loft2: Mesh = _ll.call("_get_spline_mesh", real_mesh_path, base2, real_sp, "") as Mesh
+			var loft2: Mesh = _ll.call(
+				"_get_spline_mesh",
+				real_mesh_path,
+				base2,
+				real_sp,
+				"",
+			) as Mesh
 			var norm2: Dictionary = _ll.call("normalize_spline", real_sp) as Dictionary
 			var q0: Vector3 = norm2["p0"] as Vector3
 			var q1: Vector3 = norm2["p1"] as Vector3
@@ -318,7 +323,11 @@ func _run() -> void:
 		str(jewelry_merged), str(standalone_listed), (jewelry.get("meshes", []) as Array).size()])
 	_check(jewelry_merged and standalone_listed,
 		"RE-B-03 double-load detected and skippable",
-		"merged=%s standalone=%s standalone_meshes=%d" % [str(jewelry_merged), str(standalone_listed), (jewelry.get("meshes", []) as Array).size()])
+		"merged=%s standalone=%s standalone_meshes=%d" % [
+			str(jewelry_merged),
+			str(standalone_listed),
+			(jewelry.get("meshes", []) as Array).size(),
+		])
 
 	# 5. RE-P-08/09/10 — the three silent filters are counted on real records.
 	# The expectation is re-derived HERE from the flat basis/scale payload
@@ -343,7 +352,11 @@ func _run() -> void:
 			var is_beam: bool = str(m.get("mesh", "")) == "/Game/Art/Effects/LightBeam/SM_LightBeam"
 			if sc.size() >= 3 and not is_beam:
 				var raw := Vector3(float(sc[0]), float(sc[1]), float(sc[2]))
-				cl = Vector3(clampf(raw.x, 0.05, 40.0), clampf(raw.y, 0.05, 40.0), clampf(raw.z, 0.05, 40.0))
+				cl = Vector3(
+					clampf(raw.x, 0.05, 40.0),
+					clampf(raw.y, 0.05, 40.0),
+					clampf(raw.z, 0.05, 40.0),
+				)
 				if cl != raw:
 					clamp_n += 1
 					for ax: int in range(3):
@@ -399,7 +412,10 @@ func _run() -> void:
 				continue
 			door_markers += 1
 			var p: Array = mk.get("pos", []) as Array
-			if p.size() >= 3 and is_zero_approx(float(p[0])) and is_zero_approx(float(p[1])) and is_zero_approx(float(p[2])):
+			if (p.size() >= 3
+					and is_zero_approx(float(p[0]))
+					and is_zero_approx(float(p[1]))
+					and is_zero_approx(float(p[2]))):
 				origins += 1
 	print("GEOM_PROBE origin_markers door_markers=%d at_origin=%d" % [door_markers, origins])
 
@@ -408,7 +424,9 @@ func _run() -> void:
 	#    markers at the origin. Opt-in (`--load-map`): it materialises 571 GLBs,
 	#    and AGENTS rule 4 forbids stacking that on another team's gate run.
 	var args: PackedStringArray = OS.get_cmdline_user_args()
-	if not args.has("--load-map") and not args.has("--load-spline-map") and not args.has("--load-graph-map"):
+	if (not args.has("--load-map")
+			and not args.has("--load-spline-map")
+			and not args.has("--load-graph-map")):
 		print("GEOM_PROBE SKIP real-map section: RE-P-05 origin guard behaviour and")
 		print("GEOM_PROBE SKIP the exported reconciliation counters need --load-map (571 GLBs)")
 		_ll.queue_free()
@@ -445,14 +463,21 @@ func _run() -> void:
 			if not ("Door" in str(gm.get("class", ""))):
 				continue
 			var gp: Array = gm.get("pos", []) as Array
-			if gp.size() >= 3 and is_zero_approx(float(gp[0])) and is_zero_approx(float(gp[1])) and is_zero_approx(float(gp[2])):
+			if (gp.size() >= 3
+					and is_zero_approx(float(gp[0]))
+					and is_zero_approx(float(gp[1]))
+					and is_zero_approx(float(gp[2]))):
 				payload_origin += 1
 		print("GEOM_PROBE origin_guard geometry: door_spawns=%d at_origin=%d skipped=%d payload_origin=%d recon=%s" % [
 			(geom_res.get("door_spawns", []) as Array).size(), zero_doors, origin_skipped, payload_origin,
 			str(geom_res.has("mirrored_bases") and geom_res.has("clamped_scales"))])
 		_check(zero_doors == 0 and origin_skipped == payload_origin,
 			"RE-P-05 origin door markers refused",
-			"skipped=%d payload_origin=%d at_origin_spawned=%d" % [origin_skipped, payload_origin, zero_doors])
+			"skipped=%d payload_origin=%d at_origin_spawned=%d" % [
+				origin_skipped,
+				payload_origin,
+				zero_doors,
+			])
 		_check(bool(geom_res.has("mirrored_bases")) and bool(geom_res.has("clamped_scales")) \
 			and bool(geom_res.has("duplicate_meshes")) and bool(geom_res.has("name_skipped")),
 			"RE-P-09/16 reconciliation counters exported",
@@ -477,7 +502,14 @@ func _run() -> void:
 		var host2 := Node3D.new()
 		root.add_child(host2)
 		var vault_paths: Array[String] = [vault_path]
-		var vres: Dictionary = _ll.call("load_sublevels", vault_paths, host2, null, 8, true) as Dictionary
+		var vres: Dictionary = _ll.call(
+			"load_sublevels",
+			vault_paths,
+			host2,
+			null,
+			8,
+			true,
+		) as Dictionary
 		var got: int = 0
 		var got_nodes: int = 0
 		var nodes: Array[Node] = host2.find_children("*", "GeometryInstance3D", true, false)
@@ -496,7 +528,12 @@ func _run() -> void:
 			str(vres.get("meshes_ok", false))])
 		_check(want > 0 and got >= want and int(vres.get("missing_mesh_count", -1)) == 0,
 			"RE-B-04 spline pieces keep their own placement",
-			"records=%d instances=%d nodes=%d missing=%d" % [want, got, got_nodes, int(vres.get("missing_mesh_count", -1))])
+			"records=%d instances=%d nodes=%d missing=%d" % [
+				want,
+				got,
+				got_nodes,
+				int(vres.get("missing_mesh_count", -1)),
+			])
 		host2.queue_free()
 
 	# 9. RE-B-01 end-to-end: load a regeneration payload that carries the graph
@@ -509,7 +546,14 @@ func _run() -> void:
 		var host3 := Node3D.new()
 		root.add_child(host3)
 		var den_paths: Array[String] = [den_path]
-		var dres: Dictionary = _ll.call("load_sublevels", den_paths, host3, null, 8, false) as Dictionary
+		var dres: Dictionary = _ll.call(
+			"load_sublevels",
+			den_paths,
+			host3,
+			null,
+			8,
+			false,
+		) as Dictionary
 		print("GEOM_PROBE graph_map payload_streaming=%d from_graph=%d graph_missing=%d skipped_merged=%d meshes=%d" % [
 			(den_payload.get("streaming_levels", []) as Array).size(),
 			int(dres.get("sublevels_from_graph", -1)), int(dres.get("sublevels_graph_missing", -1)),

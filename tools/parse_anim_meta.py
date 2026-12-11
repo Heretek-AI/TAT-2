@@ -172,6 +172,12 @@ def _notifies(props: dict, length: float, objects: dict, clip: str, warnings: li
             )
         elif obj is not None:
             obj_props = obj.get("Properties")
+            if not isinstance(obj_props, dict):
+                # A1-L5-03: counted + warned (was a silent payload={}).
+                warnings.append(
+                    "%s: notify %r (%s) object exported no Properties; payload empty (counted notify_payload_missing)"
+                    % (clip, notify_name or notify_class, notify_class)
+                )
             if isinstance(obj_props, dict):
                 for key in sorted(obj_props):
                     value = _norm_payload_value(
@@ -254,6 +260,50 @@ def _slots(props: dict):
     return out
 
 
+def _clip_props(props: dict) -> dict:
+    """Authored clip-level fields (A1-L5-01), emitted only when present.
+
+    Pre-fix only {asset,kind,length,notifies,sections,slots,source_file}
+    emitted; Skeleton (995), bEnableRootMotion (414), BlendIn (99),
+    BlendOut (62), AdditiveAnimType (60), bLoop (6), RateScale (2) and
+    SyncGroup (1) were dropped wholesale over live dumps.
+    """
+    out: dict = {}
+    skeleton = _ref_object_name(props.get("Skeleton") or {})
+    if skeleton:
+        out["skeleton"] = skeleton
+    if isinstance(props.get("bEnableRootMotion"), bool):
+        out["root_motion"] = props["bEnableRootMotion"]
+    blend_in = props.get("BlendIn")
+    if isinstance(blend_in, dict) and isinstance(
+        blend_in.get("BlendTime"), (int, float)
+    ):
+        out["blend_in_s"] = round(float(blend_in["BlendTime"]), 6)
+    blend_out = props.get("BlendOut")
+    if isinstance(blend_out, dict) and isinstance(
+        blend_out.get("BlendTime"), (int, float)
+    ):
+        out["blend_out_s"] = round(float(blend_out["BlendTime"]), 6)
+    additive = props.get("AdditiveAnimType")
+    if isinstance(additive, str) and additive:
+        out["additive_type"] = additive.replace("EAdditiveAnimationType::", "")
+    if isinstance(props.get("bLoop"), bool):
+        out["loop"] = props["bLoop"]
+    if isinstance(props.get("RateScale"), (int, float)) and not isinstance(
+        props.get("RateScale"), bool
+    ):
+        out["rate_scale"] = round(float(props["RateScale"]), 6)
+    sync_group = props.get("SyncGroup")
+    if isinstance(sync_group, str) and sync_group and sync_group != "None":
+        out["sync_group"] = sync_group
+    return out
+
+
+def _notify_payload_missing(notify: dict) -> bool:
+    """Classed notify whose object exported no dict Properties (A1-L5-03)."""
+    return bool(notify.get("class")) and not (notify.get("payload") or {})
+
+
 def _scan_dumps():
     """Every animation export plus the notify objects exported beside it."""
     clips = {}
@@ -324,6 +374,7 @@ def _scan_dumps():
                     % (path.relative_to(ROOT), name)
                 )
             clips[name] = {
+                **_clip_props(props),
                 "asset": asset,
                 "kind": "sequence" if kind == "AnimSequence" else "montage",
                 "length": round(length, 6),
@@ -360,6 +411,7 @@ def _stats(clips: dict, notify_objects: int, manifest_names, warnings: list) -> 
     clips_with_notifies = 0
     sections = 0
     slots = Counter()
+    payload_missing = 0
     for clip in clips.values():
         if clip["notifies"]:
             clips_with_notifies += 1
@@ -373,6 +425,9 @@ def _stats(clips: dict, notify_objects: int, manifest_names, warnings: list) -> 
                 class_counts[notify["class"]] += 1
                 if clip["kind"] == "montage":
                     montage_class_counts[notify["class"]] += 1
+        payload_missing += sum(
+            1 for n in clip["notifies"] if _notify_payload_missing(n)
+        )
         sections += len(clip["sections"])
         for slot in clip["slots"]:
             slots[slot] += 1
@@ -389,6 +444,7 @@ def _stats(clips: dict, notify_objects: int, manifest_names, warnings: list) -> 
         "montage_notifies": montage_notifies,
         "montage_notify_classes": dict(sorted(montage_class_counts.items())),
         "notify_objects": notify_objects,
+        "notify_payload_missing": payload_missing,
         "montage_sections": sections,
         "montage_slots": dict(sorted(slots.items())),
     }
@@ -414,8 +470,13 @@ def _run(OUT: Path) -> int:
         raise SystemExit("no AnimSequence/AnimMontage exports found under %s" % EX_JSON)
     manifest_names = _manifest_names()
     if manifest_names is None:
-        warnings.append(
-            "anims_manifest.json missing or malformed; manifest coverage not checked"
+        # A1-L5-23: fail closed. anims_manifest.json comes from `make anims`
+        # (Blender), outside the NORMALIZERS loop that runs this producer
+        # last; exiting 0 warning-only shipped metadata with no manifest
+        # coverage and conditional stats keys (schema churn).
+        raise SystemExit(
+            "parse_anim_meta: REFUSING to run without anims_manifest.json "
+            "(missing/malformed; run `make anims` first) (A1-L5-23)"
         )
     stats = _stats(clips, notify_objects, manifest_names, warnings)
 

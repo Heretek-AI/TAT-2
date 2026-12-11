@@ -66,7 +66,11 @@ func _run() -> void:
 	var tokens: Variant = mission.get("_den_tokens")
 	_check(tokens is Dictionary, "den tokens exist on mission")
 	var has_both: bool = tokens is Dictionary and (tokens as Dictionary).has("guildhall") and (tokens as Dictionary).has("old_manor")
-	_check(has_both, "both Guildhall + Old Manor tokens exist", str(tokens.keys() if tokens is Dictionary else tokens))
+	_check(
+		has_both,
+		"both Guildhall + Old Manor tokens exist",
+		str(tokens.keys() if tokens is Dictionary else tokens),
+	)
 	if not has_both:
 		_finish()
 		return
@@ -81,7 +85,16 @@ func _run() -> void:
 		if gh.scale.x > gh_base * 1.10 and om.scale.x <= om_base * 1.02:
 			settled = true
 			break
-	_check(settled, "Guildhall token highlights above Manor on select", "gh=%s (base %s) om=%s (base %s)" % [str(gh.scale), str(gh_base), str(om.scale), str(om_base)])
+	_check(
+		settled,
+		"Guildhall token highlights above Manor on select",
+		"gh=%s (base %s) om=%s (base %s)" % [
+			str(gh.scale),
+			str(gh_base),
+			str(om.scale),
+			str(om_base),
+		],
+	)
 	mission.call("set_den_selected_map", "old_manor")
 	# Same poll shape as the GH check above: the flip kills the in-flight GH
 	# tween and starts a fresh 0.25 s OM tween, so sample until the settled
@@ -95,7 +108,11 @@ func _run() -> void:
 	# Each token grows to 1.15x its OWN base when selected: GH 0.276->0.317,
 	# OM 0.399->0.459. Absolute cross-comparison is meaningless since OM's
 	# base exceeds GH's grown size by authorship.
-	_check(settled, "Manor token grows to its own 1.15x while Guildhall returns to base", "gh=%s om=%s" % [str(gh.scale), str(om.scale)])
+	_check(
+		settled,
+		"Manor token grows to its own 1.15x while Guildhall returns to base",
+		"gh=%s om=%s" % [str(gh.scale), str(om.scale)],
+	)
 	# Symmetry: both tokens return to base when deselected path exists; at
 	# minimum the previously-highlighted token must shrink back.
 	mission.call("set_den_selected_map", "guildhall")
@@ -105,7 +122,11 @@ func _run() -> void:
 		if gh.scale.x > gh_base * 1.10 and om.scale.x <= om_base * 1.02:
 			settled = true
 			break
-	_check(settled, "highlight flips back symmetrically", "gh=%s om=%s" % [str(gh.scale), str(om.scale)])
+	_check(
+		settled,
+		"highlight flips back symmetrically",
+		"gh=%s om=%s" % [str(gh.scale), str(om.scale)],
+	)
 	mission.queue_free()
 	_finish()
 

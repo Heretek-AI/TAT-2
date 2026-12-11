@@ -57,9 +57,10 @@
 #   build/qa/run_gates_parallel.sh --dry-run   # print commands, run nothing
 #
 # Evidence: docs/reports/logs/final-parallel/<task>.log (same per-gate logs
-# the serial runner writes, plus <task>.time seconds). Exit 0 iff every
-# selected gate passed; first failure does not abort siblings (unlike the
-# serial runner) but the summary names every failure and exits nonzero.
+# the serial runner writes, plus <task>.time seconds and parallel_gates.log,
+# the persistent verdict file the start/PARALLEL_GATES summary lines tee to).
+# Exit 0 iff every selected gate passed; first failure does not abort siblings
+# (unlike the serial runner) but the summary names every failure and exits nonzero.
 #
 # Evidence-dir trap (C2-08-8): tools/gate_ratchet.json evidence.dir still
 # points at the SERIAL dir docs/reports/logs/final/; this runner writes
@@ -133,14 +134,39 @@ command -v setsid >/dev/null 2>&1 || {
 declare -a TASKS=()
 add_task() { TASKS+=("$(printf '%s\t%s\t%s\t%s\t%s' "$1" "$2" "$3" "$4" "$5")"); }
 
-# -- python shard (producer tests: no pytest exists in this repo; every
-#    tools/test_*.py is a script, run directly — same set make test-producers
-#    runs, fanned out) --
+# -- python shard (producer tests: every tools/test_*.py is run directly
+#    as a script — same set make test-producers runs, fanned out. Files that
+#    are pytest-shaped carry a `__main__` pytest bridge so `python3 <file>`
+#    actually executes them (test_parse_producer_re / test_parse_ai_graphs /
+#    test_parse_gas, proven: 8/12/6 passed live); script-style files keep
+#    their __main__ and print their own summary. Marker `none` = exit-code
+#    only for the remaining glob tasks (each prints a counted SUMMARY and
+#    exits non-zero on failure -- verified by executed-count sweep, see
+#    docs/loop/cycle4_correctness/gate_purge_receipt.md). The three bridged
+#    files + test_parse_niagara_events get NUMERIC markers so a
+#    zero-collected run (pytest exit 5 / gutted script) can never pass. --
+declare -A PY_MARKERS=(
+  [test_parse_producer_re]="R:[0-9]+ passed"
+  [test_parse_ai_graphs]="R:[0-9]+ passed"
+  [test_parse_gas]="R:[0-9]+ passed"
+  [test_a5_vo_rows_pytest]="R:[0-9]+ passed"
+  [test_parse_niagara_events]="R:ALL PASS \([0-9]+ checks\)"
+)
 for f in tools/test_*.py; do
-  add_task py "$(basename "$f" .py)" 180 "none" "python3 $f"
+  _n="$(basename "$f" .py)"
+  add_task py "$_n" 180 "${PY_MARKERS[$_n]:-none}" "python3 $f"
 done
+unset PY_MARKERS
 add_task py test_parse_nav 180 "none" "python3 build/qa/test_parse_nav.py"
 add_task py test_check_nav_census 180 "L:CHECK_NAV_CENSUS_TEST PASS" "python3 build/qa/test_check_nav_census.py"
+# Cycle-4 Lane G (gate_hardening_plan.md G3/G2): anti-vacuity static lint +
+# offline oracle diff. Both markers require emitted NUMERIC counts (never
+# marker-only) and both fail closed: oracle_gate exits 1 UNRESIDENT while
+# the live dump (docs/reference/oracle_fixtures/oracle_live_dump.jsonl) is
+# absent — a residency ticket, never a skip/pass.
+add_task py test_anti_vacuity 180 "R:ANTI_VACUITY PASS suites=[0-9]+ vacuous=0" "python3 build/qa/test_anti_vacuity.py"
+add_task py visual_gate 300 "R:VISUAL_GATE_SELFTEST PASS checks=[0-9]+ fails=0" "python3 build/qa/visual_gate.py --self-test"
+add_task py oracle_gate 180 "R:ORACLE_DIFF: checks=[0-9]+ contradictions=0 unresident=0 wrong_object=0" "python3 build/qa/oracle_gate.py"
 # test_analyze_counts is NOT a py-shard task: its happy_path validates the
 # evidence logs (compile/run_tests/e2e/manifest) produced by this very run,
 # so it runs in the tail shard after producer_tests/audit, before
@@ -214,6 +240,13 @@ add_task godot nav_runtime_probe 300 "R:NAV_RUNTIME_PROBE checks=[0-9]+ fails=0"
 add_task godot export_preset_guard 180 "R:EXPORT_PRESET_GUARD SELFTEST PASS checks=[0-9]+ fails=0" "bash -c 'flock $LOCK $ROOT/tools/godot --headless --path $ROOT/game --script $ROOT/build/qa/check_export_presets.gd && flock $LOCK $ROOT/tools/godot --headless --path $ROOT/game --script $ROOT/build/qa/check_export_presets.gd -- --selftest'"
 add_task godot probe_s12_spawn_ab 180 "R:S12_OVERRIDE_MATRIX PASS checks=[0-9]+ fails=0" "flock $LOCK $ROOT/tools/godot --headless --path $ROOT/game --script res://tests/probe_s12_spawn_ab.gd -- --spawn=area7 --floor-grid"
 add_task godot test_roof_collision 300 "L:ROOF_COLLISION_MODES PASS authored=0 aabb=0" "bash -c 'for m in authored aabb; do env TAT2_COLLISION=\$m flock $LOCK $ROOT/tools/godot --headless --path $ROOT/game --script res://tests/test_roof_collision.gd || exit 1; done; echo ROOF_COLLISION_MODES PASS authored=0 aabb=0'"
+
+# Cycle-4 lane 08: gdUnit4 pilot (docs/loop/cycle4_correctness/gdunit_pilot.md).
+# Headless cmdline tool over the whole gdunit directory; the Statistics:
+# regex requires 0 errors / 0 failures (the ratchet pins test_cases >= 4).
+# Prerequisite: one `--import` after a fresh install (the compile task above
+# already imports via check_scripts_compile.gd).
+add_task godot gdunit_pilot 180 "R:Statistics:.*[0-9]+ test cases \| 0 errors \| 0 failures" "flock $LOCK $GODOT --script res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests/gdunit"
 
 # -- gpu shard: SERIALIZED one at a time under the flock. Zero gates today
 #    (the serial 73-set is all headless); capture work MUST declare itself
@@ -348,6 +381,21 @@ run_one() { # <shard> <name> <timeout> <marker> <command>
       R:*) grep -Eq -- "${marker#R:}" "$log" || rc=4 ;;
       none) : ;;
       esac
+      # B5-04 no-leak binding: suites measured leaking in audit2_perf must
+      # fail here when Godot prints a teardown leak line, instead of passing
+      # on their marker alone. Scoped to the measured set; run_tests/e2e*
+      # stay under e2e_errscan ceilings (their leak classes are allowlisted
+      # there with measured maxima, not zero here).
+      if [[ "$rc" -eq 0 ]]; then
+        case "$name" in
+        probe_leak | probe_leak_env | test_vo_director | probe_p1_safe | probe_p1_ward | probe_p1_doors | probe_turret_tracking | probe_turret_120_122 | probe_blackjack_race | probe_den_spawn | probe_route_npcs | wave2_probes)
+          if grep -Eq "[0-9]+ ObjectDB instances were leaked|[0-9]+ resources still in use" "$log"; then
+            printf '%s\n' "LEAK_GATE FAIL name=$name: $(grep -E 'ObjectDB instances were leaked|resources still in use' "$log" | head -2 | tr '\n' ' ')" >>"$log"
+            rc=5
+          fi
+          ;;
+        esac
+      fi
     fi
   fi
   t1=$(date +%s)
@@ -424,7 +472,9 @@ run_shard_serial() { # <shard>
   done
 }
 
-printf 'PARALLEL_GATES start jobs=%s timeout=%s out=%s\n' "$JOBS" "$TIMEOUT" "$OUT"
+VERDICT_LOG="$OUT/parallel_gates.log"
+: >"$VERDICT_LOG" 2>/dev/null || VERDICT_LOG=""
+printf 'PARALLEL_GATES start jobs=%s timeout=%s out=%s\n' "$JOBS" "$TIMEOUT" "$OUT" | tee -a "$VERDICT_LOG" 2>/dev/null || true
 run_shard_parallel py
 # The godot shard runs at jobs=1 BY DESIGN (Wave-4 closure fix): every launch
 # takes the shared flock, so fan-out is pure queueing and the per-task timeout
@@ -452,11 +502,13 @@ if [[ "$total" -ne "$expected_gates" ]]; then
   printf 'PARALLEL_GATES FATAL: results rows %s != selected gates %s (writes lost)\n' "$total" "$expected_gates" >&2
   exit 2
 fi
-printf 'PARALLEL_GATES wall_secs=%s gates=%s fails=%s\n' "$(($(date +%s) - PHASE_START))" "$total" "$fails"
+printf 'PARALLEL_GATES wall_secs=%s gates=%s fails=%s\n' "$(($(date +%s) - PHASE_START))" "$total" "$fails" | tee -a "$VERDICT_LOG" 2>/dev/null || true
 if [[ "$fails" -ne 0 ]]; then
   printf 'PARALLEL_GATES FAILURES:\n' >&2
   awk -F'\t' '$3 != 0 {printf "  %s shard=%s exit=%s secs=%s\n", $1, $2, $3, $4}' "$RESULTS" >&2
+  printf 'PARALLEL_GATES FAILURES:\n' >>"$VERDICT_LOG" 2>/dev/null || true
+  awk -F'\t' '$3 != 0 {printf "  %s shard=%s exit=%s secs=%s\n", $1, $2, $3, $4}' "$RESULTS" >>"$VERDICT_LOG" 2>/dev/null || true
   exit 1
 fi
-printf 'PARALLEL_GATES PASS gates=%s wall_secs=%s\n' "$total" "$(($(date +%s) - PHASE_START))"
+printf 'PARALLEL_GATES PASS gates=%s wall_secs=%s\n' "$total" "$(($(date +%s) - PHASE_START))" | tee -a "$VERDICT_LOG" 2>/dev/null || true
 exit 0

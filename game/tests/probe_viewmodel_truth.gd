@@ -4,6 +4,7 @@ extends SceneTree
 ##    when Emissive On? is false.
 ## 2. The visible zipwire crank mesh is weighted to crank_arm, not crank_handle.
 
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -35,12 +36,18 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	var zip_mat: ShaderMaterial = _find_shader_with_tex(player.get("fp_tool_root") as Node, "T_Zipwire_D")
+	var zip_mat: ShaderMaterial = _find_shader_with_tex(
+		player.get("fp_tool_root") as Node,
+		"T_Zipwire_D",
+	)
 	var zip_use_em: bool = zip_mat != null and zip_mat.get_shader_parameter("use_emission_tex") == true
 	var zip_em_tex: Variant = zip_mat.get_shader_parameter("emission_tex") if zip_mat != null else null
 	var zip_clean: bool = zip_mat != null and not zip_use_em \
 		and (zip_em_tex == null or not (zip_em_tex is Texture2D) or (zip_em_tex as Texture2D).resource_path.find("T_LightWallCastleSm_E") < 0)
-	var top_mat: ShaderMaterial = _find_shader_with_tex(player.get("_fp_arm_holder") as Node, "T_ThiefNisha_Top_D")
+	var top_mat: ShaderMaterial = _find_shader_with_tex(
+		player.get("_fp_arm_holder") as Node,
+		"T_ThiefNisha_Top_D",
+	)
 	var top_use_em: bool = top_mat != null and top_mat.get_shader_parameter("use_emission_tex") == true
 	var top_em_tex: Variant = top_mat.get_shader_parameter("emission_tex") if top_mat != null else null
 	var top_clean: bool = top_mat != null and not top_use_em \
@@ -68,7 +75,16 @@ func _run() -> void:
 		crank_ok = not posed.is_equal_approx(Quaternion.IDENTITY) and rest.is_equal_approx(Quaternion.IDENTITY)
 
 	if not zip_clean or not top_clean or not crank_ok:
-		printerr("VIEWMODEL_TRUTH FAIL zip=", zip_clean, " top=", top_clean, " crank=", crank_ok, " arm_idx=", arm_idx)
+		printerr(
+			"VIEWMODEL_TRUTH FAIL zip=",
+			zip_clean,
+			" top=",
+			top_clean,
+			" crank=",
+			crank_ok,
+			" arm_idx=",
+			arm_idx,
+		)
 		quit(1)
 		return
 	print("VIEWMODEL_TRUTH PASS zip_emissive=off top_emissive=off crank_bone=crank_arm posed=true reset=true")

@@ -146,6 +146,35 @@ def main() -> int:
             print(
                 f"  DIAG: persisted validation.ok={payload.get('validation', {}).get('ok')}"
             )
+
+        # ---- A1-L2-06: contract journal/post-match/tag fields emitted ----
+        mod2 = load_producer()
+        contracts = mod2.load_contracts(mod2.LocTable(), [])
+        c1 = contracts["Contract.Main.1"]
+        check(
+            c1.get("quest_tag") == "Contract.Main.1",
+            "A1-L2-06: QuestTag emitted",
+            str(c1.get("quest_tag")),
+        )
+        check(
+            bool(c1.get("intro_journal_text")),
+            "A1-L2-06: IntroJournalEntry text emitted",
+            str(c1.get("intro_journal_text"))[:80],
+        )
+        check(
+            bool(c1.get("complete_journal_text")),
+            "A1-L2-06: CompleteJournalEntry text emitted",
+            str(c1.get("complete_journal_text"))[:80],
+        )
+        check(
+            bool(c1.get("post_match_success_text")),
+            "A1-L2-06: PostMatchSuccessText emitted",
+            str(c1.get("post_match_success_text"))[:80],
+        )
+        check(
+            "objective_failed_encounter_text" in c1,
+            "A1-L2-06: ObjectiveFailedEncounterText key present (authored empty on live data)",
+        )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

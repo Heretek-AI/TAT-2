@@ -82,7 +82,31 @@ def loot_tag(row: dict) -> str:
     return str(tag.get("TagName", ""))
 
 
+def _tag_name(value) -> str:
+    """GameplayTag dict -> TagName ('' for None/absent)."""
+    if isinstance(value, dict):
+        return str(value.get("TagName", ""))
+    return ""
+
+
+def _asset_path(value) -> str:
+    """Soft-asset dict -> AssetPathName ('' for None/absent)."""
+    if isinstance(value, dict):
+        return str(value.get("AssetPathName", ""))
+    return ""
+
+
 def norm_loot_entry(key: str, row: dict) -> dict:
+    # A1-L2-04: emit ALL 18 authored DT_LootInfo fields (pre-fix emitted 7;
+    # DisplaySprite/LootStaticMesh/PickupGameplayCueOverride/
+    # CarriedGameplayEffect/IsLargeCarry/... were dropped everywhere).
+    # Nested blocks (transforms, mesh data) pass through verbatim so no
+    # authored sub-field can vanish behind a new allowlist.
+    static_mesh = row.get("LootStaticMesh") or {}
+    mesh_ref = static_mesh.get("StaticMesh") if isinstance(static_mesh, dict) else {}
+    overrides = (
+        static_mesh.get("MaterialOverrides") if isinstance(static_mesh, dict) else []
+    )
     return {
         "key": key,
         "name": display_name(row),
@@ -91,6 +115,28 @@ def norm_loot_entry(key: str, row: dict) -> dict:
         "steal_time_s": row.get("TimeTakenToSteal"),
         "loot_tag": loot_tag(row),
         "loot_type": str(row.get("lootType", "")),
+        "use_slot_size_override": bool(row.get("UseSlotSizeOverride", False)),
+        "slot_size_override": row.get("SlotSizeOverride"),
+        "display_sprite_ue_path": _asset_path(row.get("DisplaySprite")),
+        "loot_static_mesh_ue_path": _asset_path(mesh_ref),
+        "material_overrides_ue_paths": [
+            _asset_path(m) for m in (overrides or []) if isinstance(m, dict)
+        ],
+        "relative_transform": (
+            static_mesh.get("RelativeTransform")
+            if isinstance(static_mesh, dict)
+            else None
+        ),
+        "carried_loot_mesh_data": row.get("CarriedLootMeshData"),
+        "pickup_gameplay_cue": _tag_name(row.get("PickupGameplayCueOverride")),
+        "carried_gameplay_effect_ue_path": _asset_path(
+            row.get("CarriedGameplayEffect")
+        ),
+        "actor_class_ue_path": _asset_path(row.get("ActorClass")),
+        "auto_convert_to_money": bool(row.get("AutoConvertToMoney", False)),
+        "is_large_carry": bool(row.get("IsLargeCarry", False)),
+        "quest_location_tag": _tag_name(row.get("QuestLocationTag")),
+        "clue_set_ue_path": _asset_path(row.get("ClueSet")),
     }
 
 

@@ -461,7 +461,10 @@ def link_census(doc: dict, source: Path) -> tuple[list[dict], dict, list[dict]]:
             one_way += 1
         forward_records += forward
         reverse_records += reverse
-        # Authored radius/height: highest count, then smallest, deterministic.
+        # Authored radius/height: smallest (radius,height,flags) wins,
+        # deterministic. (A1-L4-07: comment previously claimed majority-
+        # then-smallest; code always took the smallest and live clusters
+        # never disagree, so behavior is unchanged — comment fixed.)
         rep = sorted(
             (r for i in members for r in pairs[keys[i]]),
             key=lambda r: (r["radius"], r["height"], r["flags"]),

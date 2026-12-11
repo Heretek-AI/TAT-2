@@ -1,0 +1,647 @@
+{
+ "assets": [
+  {
+   "asset": "ST_Civilian",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/ST_Civilian.json",
+   "states": 73,
+   "transitions": 82,
+   "nodes": 90,
+   "tasks": 47,
+   "conditions": 43,
+   "linked": [
+    {
+     "state": 3,
+     "name": "Clue Giving",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_ClueGiving.0",
+     "present": true
+    },
+    {
+     "state": 4,
+     "name": "Patrolling",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Patrol.0",
+     "present": true
+    },
+    {
+     "state": 26,
+     "name": "React to Stims (Civilian)",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_InvestigateStims_Civilian.0",
+     "present": true
+    },
+    {
+     "state": 35,
+     "name": "Move to intruder",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 56,
+     "name": "Trigger Flee",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_TriggerFlee_Civilian.0",
+     "present": true
+    },
+    {
+     "state": 58,
+     "name": "Trigger Flee",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_TriggerFlee_Civilian.0",
+     "present": true
+    },
+    {
+     "state": 62,
+     "name": "Trigger Flee",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_TriggerFlee_Civilian.0",
+     "present": true
+    },
+    {
+     "state": 63,
+     "name": "Flee Behavior",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_Flee.0",
+     "present": true
+    },
+    {
+     "state": 67,
+     "name": "Flee Behavior",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_Flee.0",
+     "present": true
+    },
+    {
+     "state": 72,
+     "name": "Flee Behavior",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_TriggerFlee_Civilian.0",
+     "present": true
+    }
+   ],
+   "flags": [
+    "NO-PARAMETERS"
+   ],
+   "params": []
+  },
+  {
+   "asset": "ST_Guard",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/ST_Guard.json",
+   "states": 126,
+   "transitions": 148,
+   "nodes": 160,
+   "tasks": 79,
+   "conditions": 80,
+   "linked": [
+    {
+     "state": 5,
+     "name": "Locked Down",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_Lockdown.0",
+     "present": true
+    },
+    {
+     "state": 17,
+     "name": "Patrolling",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Patrol.0",
+     "present": true
+    },
+    {
+     "state": 39,
+     "name": "Move to intruder",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 51,
+     "name": "React to Stims (Guard)",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_InvestigateStims_Guard.0",
+     "present": true
+    },
+    {
+     "state": 52,
+     "name": "React to Downed NPC",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_ReviveNPC.0",
+     "present": true
+    },
+    {
+     "state": 55,
+     "name": "Search Area around incapacitate",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 58,
+     "name": "Search Area",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 80,
+     "name": "Move To Last Known Position",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 82,
+     "name": "Move To Last Known Position",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 87,
+     "name": "Move to intruder",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 88,
+     "name": "React to spotting Intruder",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_SpottedIntruderReaction.0",
+     "present": true
+    },
+    {
+     "state": 89,
+     "name": "Intruder no longer suspicious",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_IntruderNoLongerSuspicious.0",
+     "present": true
+    },
+    {
+     "state": 91,
+     "name": "Intruder Reaction",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_SpottedIntruderReaction.0",
+     "present": true
+    },
+    {
+     "state": 92,
+     "name": "Intruder no longer suspicious (Spotted)",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_IntruderNoLongerSuspicious.0",
+     "present": true
+    },
+    {
+     "state": 105,
+     "name": "Search Near Damage Location",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 113,
+     "name": "Combat",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_Combat.0",
+     "present": true
+    },
+    {
+     "state": 125,
+     "name": "Combat",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_Combat.0",
+     "present": true
+    }
+   ],
+   "flags": [],
+   "params": [
+    "ShouldReactToIncorrectObjects",
+    "ShouldReviveNPCs"
+   ]
+  },
+  {
+   "asset": "ST_OffNavLink",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/ST_OffNavLink.json",
+   "states": 3,
+   "transitions": 2,
+   "nodes": 2,
+   "tasks": 2,
+   "conditions": 0,
+   "linked": [],
+   "flags": [
+    "NO-PARAMETERS",
+    "NO-SHARED-INSTANCE-DATA"
+   ],
+   "params": []
+  },
+  {
+   "asset": "ST_ClueGiving",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_ClueGiving.json",
+   "states": 9,
+   "transitions": 4,
+   "nodes": 12,
+   "tasks": 8,
+   "conditions": 4,
+   "linked": [],
+   "flags": [],
+   "params": []
+  },
+  {
+   "asset": "ST_InvestigateStims_Civilian",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_InvestigateStims_Civilian.json",
+   "states": 6,
+   "transitions": 3,
+   "nodes": 10,
+   "tasks": 2,
+   "conditions": 8,
+   "linked": [
+    {
+     "state": 3,
+     "name": "React To Generic Light Stim",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 4,
+     "name": "React To Generic Heavy Stim",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_TriggerFlee_Civilian.0",
+     "present": true
+    },
+    {
+     "state": 5,
+     "name": "React to Share Knowledge",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    }
+   ],
+   "flags": [],
+   "params": [
+    "StimInfo",
+    "Behaviors"
+   ]
+  },
+  {
+   "asset": "ST_InvestigateStims_Guard",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_InvestigateStims_Guard.json",
+   "states": 17,
+   "transitions": 22,
+   "nodes": 17,
+   "tasks": 7,
+   "conditions": 10,
+   "linked": [
+    {
+     "state": 11,
+     "name": "Long Investigation",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 12,
+     "name": "Short Investigation",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 13,
+     "name": "React To Guard Calling For Help",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 14,
+     "name": "React To Touch Stim",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 15,
+     "name": "React to Share Knowledge",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 16,
+     "name": "Standby Behavior",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Standby_Guards.0",
+     "present": true
+    }
+   ],
+   "flags": [],
+   "params": [
+    "Behaviors",
+    "OutOuterSearchRadius",
+    "OutInnerSearchRadius"
+   ]
+  },
+  {
+   "asset": "ST_Patrol",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Patrol.json",
+   "states": 23,
+   "transitions": 22,
+   "nodes": 28,
+   "tasks": 19,
+   "conditions": 9,
+   "linked": [],
+   "flags": [],
+   "params": [
+    "ResetAlertness"
+   ]
+  },
+  {
+   "asset": "ST_SmartObject_DefensiveSpot",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_SmartObject_DefensiveSpot.json",
+   "states": 3,
+   "transitions": 2,
+   "nodes": 3,
+   "tasks": 2,
+   "conditions": 1,
+   "linked": [],
+   "flags": [
+    "NO-PARAMETERS"
+   ],
+   "params": []
+  },
+  {
+   "asset": "ST_Standby_Guards",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Standby_Guards.json",
+   "states": 4,
+   "transitions": 4,
+   "nodes": 4,
+   "tasks": 4,
+   "conditions": 0,
+   "linked": [],
+   "flags": [
+    "NO-SHARED-INSTANCE-DATA"
+   ],
+   "params": [
+    "Location",
+    "InitialDelayDuration",
+    "StandbyPointActor"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_Combat",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_Combat.json",
+   "states": 52,
+   "transitions": 57,
+   "nodes": 73,
+   "tasks": 36,
+   "conditions": 37,
+   "linked": [
+    {
+     "state": 22,
+     "name": "Light Attack",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_Combat_ActivateAttack.0",
+     "present": true
+    },
+    {
+     "state": 47,
+     "name": "Activate an alarm",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_TryActivateAlarm.0",
+     "present": true
+    },
+    {
+     "state": 48,
+     "name": "Find Target after Evasion",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 50,
+     "name": "Search Around Current Location",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    }
+   ],
+   "flags": [],
+   "params": [
+    "TargetingTag",
+    "ShouldCheckIfTargetIdentified"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_Combat_ActivateAttack",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_Combat_ActivateAttack.json",
+   "states": 4,
+   "transitions": 4,
+   "nodes": 6,
+   "tasks": 4,
+   "conditions": 2,
+   "linked": [],
+   "flags": [],
+   "params": [
+    "Target",
+    "AbilityInput",
+    "DistanceToActivate",
+    "CombatPosition"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_Combat_Hauntstable",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_Combat_Hauntstable.json",
+   "states": 22,
+   "transitions": 21,
+   "nodes": 27,
+   "tasks": 15,
+   "conditions": 12,
+   "linked": [
+    {
+     "state": 19,
+     "name": "Find Target after Evasion",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 20,
+     "name": "Search Around Current Location",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    }
+   ],
+   "flags": [],
+   "params": [
+    "TargetingTag",
+    "ShouldCheckIfTargetIdentified"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_Flee",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_Flee.json",
+   "states": 32,
+   "transitions": 26,
+   "nodes": 51,
+   "tasks": 32,
+   "conditions": 19,
+   "linked": [],
+   "flags": [],
+   "params": []
+  },
+  {
+   "asset": "ST_Subtree_GeneralInvestigateStim",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.json",
+   "states": 23,
+   "transitions": 26,
+   "nodes": 20,
+   "tasks": 19,
+   "conditions": 1,
+   "linked": [],
+   "flags": [],
+   "params": [
+    "AlertnessToRaiseTo",
+    "InitialDelayDuration",
+    "DelayDuration",
+    "LoopCount",
+    "InitialInvestigationVOLine",
+    "InvestigationSearchingVOLine",
+    "InvestigationGiveUpVOLine",
+    "InitialSearchLocation",
+    "InnerSearchRadius",
+    "OuterSearchRadius"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_IntruderNoLongerSuspicious",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_IntruderNoLongerSuspicious.json",
+   "states": 4,
+   "transitions": 3,
+   "nodes": 3,
+   "tasks": 3,
+   "conditions": 0,
+   "linked": [],
+   "flags": [
+    "NO-SHARED-INSTANCE-DATA"
+   ],
+   "params": [
+    "Target",
+    "VoiceLineToPlay"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_Lockdown",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_Lockdown.json",
+   "states": 13,
+   "transitions": 12,
+   "nodes": 9,
+   "tasks": 9,
+   "conditions": 0,
+   "linked": [
+    {
+     "state": 5,
+     "name": "Move to and use spot",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    }
+   ],
+   "flags": [
+    "NO-SHARED-INSTANCE-DATA"
+   ],
+   "params": []
+  },
+  {
+   "asset": "ST_Subtree_ReviveNPC",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_ReviveNPC.json",
+   "states": 16,
+   "transitions": 15,
+   "nodes": 16,
+   "tasks": 11,
+   "conditions": 5,
+   "linked": [
+    {
+     "state": 10,
+     "name": "Search Area around incapacitate",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    },
+    {
+     "state": 14,
+     "name": "Search Area around incapacitate",
+     "path": "/Game/AI/StateTrees/SubTrees/ST_Subtree_GeneralInvestigateStim.0",
+     "present": true
+    }
+   ],
+   "flags": [],
+   "params": [
+    "Target",
+    "ShouldActuallyRevive"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_SpottedIntruderReaction",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_SpottedIntruderReaction.json",
+   "states": 4,
+   "transitions": 3,
+   "nodes": 3,
+   "tasks": 3,
+   "conditions": 0,
+   "linked": [],
+   "flags": [
+    "NO-SHARED-INSTANCE-DATA"
+   ],
+   "params": [
+    "ResultActor"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_SpottedIntruderReaction_Hauntstable",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_SpottedIntruderReaction_Hauntstable.json",
+   "states": 4,
+   "transitions": 3,
+   "nodes": 3,
+   "tasks": 3,
+   "conditions": 0,
+   "linked": [],
+   "flags": [
+    "NO-SHARED-INSTANCE-DATA"
+   ],
+   "params": [
+    "Target"
+   ]
+  },
+  {
+   "asset": "ST_Subtree_TryActivateAlarm",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_Subtree_TryActivateAlarm.json",
+   "states": 4,
+   "transitions": 3,
+   "nodes": 2,
+   "tasks": 2,
+   "conditions": 0,
+   "linked": [],
+   "flags": [
+    "NO-PARAMETERS",
+    "NO-SHARED-INSTANCE-DATA"
+   ],
+   "params": []
+  },
+  {
+   "asset": "ST_TriggerFlee_Civilian",
+   "kind": "StateTree",
+   "source": "extracted/json/AI/StateTrees/SubTrees/ST_TriggerFlee_Civilian.json",
+   "states": 17,
+   "transitions": 5,
+   "nodes": 27,
+   "tasks": 19,
+   "conditions": 8,
+   "linked": [],
+   "flags": [],
+   "params": [
+    "TargetActor",
+    "TargetLocation"
+   ]
+  },
+  {
+   "asset": "BT_WaitInfinite",
+   "kind": "BehaviorTree",
+   "source": "extracted/json/AI/BehaviorTrees/Trees/Utility/BT_WaitInfinite.json",
+   "states": 0,
+   "transitions": 0,
+   "nodes": 3,
+   "tasks": 1,
+   "conditions": 0,
+   "linked": [
+    {
+     "state": 0,
+     "name": "BlackboardAsset",
+     "path": "/Game/AI/Blackboards/BB_NPC_Base.0",
+     "present": true
+    }
+   ],
+   "flags": [],
+   "params": []
+  }
+ ],
+ "failures": []
+}

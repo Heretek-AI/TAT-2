@@ -55,6 +55,15 @@ const OPEN_DIR_BOTH: int = 3
 ## swing is the noise; the base value is only the mirror for the legacy path,
 ## the authored row supplies the radius the guard actually gets.
 const OPENING_CREAK_M: float = 5.0
+## A2-I01 (r2 T2, VA 0x14504e230 PROVEN; appendix_native_door ctor
+## 0x14502e8e8: `_secondaryAngleOffset = 180.0` @+0x4a4, `_swingAxis = 3`
+## @+0x4c8): the secondary pivot's target angle is `angle - offset` along
+## the swing axis. Port model: the primary door drives its SecondPivot
+## partner by the local negation of its own pivot yaw delta (the 180-deg
+## offset itself is realised by the partner record's authored basis,
+## which the producer already hands us; subtracting it again here would
+## double-apply into a closed-door offset error).
+const SECONDARY_ANGLE_OFFSET_DEG: float = 180.0
 ## W10-A defect 8 (NOT REPRODUCED — the port is already faithful): the authored
 ## value of `_lockConfig.CanBeLockpicked` when a record authors no such key.
 ## The dump serialises a DELTA against the archetype, so an absent property
@@ -149,6 +158,16 @@ var _lockpick_actor: Node = null
 ## Leaf movers toggled by open angle (frame/jamb stay static level bodies).
 var _leaf_bodies: Array = []
 var _leaf_disabled: bool = false
+## A2-I01: SecondPivot partner (same `actor`, name `*.SecondPivot`), resolved
+## lazily by tree sibling lookup and cached as a WeakRef (freed -> re-resolve).
+## Only the primary (non-SecondPivot) record drives; a peer applying a host
+## swing resolves it identically, so no new transport field is needed.
+var _partner_ref: WeakRef = null
+## A2-I02 (audit_gameplay §2.1 #2): counted opt-in for suites/tests that
+## legitimately need the old headless timed unlock. Default OFF: no-HUD
+## interact fails closed. Every bypass ticks this counter and prints a
+## line -- env-only bypass is counted/logged, never silent.
+static var _headless_lockpick_bypass_count: int = 0
 
 ## W9-P2 B2: authored locks this port deliberately does not apply, counted per
 ## reason+class (printed once per class). Reasons: `unpickable` (explicit
@@ -212,6 +231,11 @@ func set_locked(p_locked: bool, p_lock_level: int = 1) -> void:
 ## _begin_swing already scales duration by BROKEN_SWING_MULTIPLIER.
 func set_broken(v: bool) -> void:
 	is_broken = v
+	# A5-04: breaking switches on the authored DoorBreakDust (283 placed).
+	if v:
+		var VfxManagerRef: GDScript = load("res://src/core/vfx_manager.gd") as GDScript
+		if VfxManagerRef != null and VfxManagerRef.has_method("request_niagara_system"):
+			VfxManagerRef.call("request_niagara_system", "NS_DoorBreakDust", self, global_position)
 
 
 func get_minigame_variation() -> Dictionary:
@@ -415,10 +439,10 @@ func _ready() -> void:
 	# generated records) and must stay out of interaction selection.
 	if not _window_class:
 		add_to_group("interactables")
-	# SD-02 (C2-07-02) DEFERRED Cycle2 Phase C: 141 SecondPivot records
-	# pair with Pivot records by actor, but the secondary swing sign
-	# (angle+/-offset) is unresolved pending Ghidra G-A1; coupling the
-	# pivots now would guess. Pairing belongs in the spawner + swing path.
+	# SD-02 / A2-I01: 141 SecondPivot records pair with Pivot records by
+	# actor. The sign is PROVEN (r2 T2, VA 0x14504e230: secondary target =
+	# base - offset, axis @+0x4c8, offset 180.0 @+0x4a4). The primary drives
+	# its partner from _begin_swing (see _partner_yaw_for).
 	pivot = Node3D.new()
 	pivot.name = "DoorPivot"
 	add_child(pivot)
@@ -764,9 +788,12 @@ func get_interact_secondary_prompt() -> String:
 ## The level stays inside the record's authored `_lockConfig` band: an
 ## authored `MinLockLevel` is honoured (the old `maxi(lock_level, 1)` fallback
 ## re-locked S21's 2..3 porch doors at Lv1). With no authored band the legacy
-## Lv1 fallback stands. PORT_DECISION: the band's floor is used, not its cap,
+## Lv1 fallback stands. STILL_UNVERIFIED: the band's floor is used, not its cap,
 ## because neither authored value is "the" level and the floor is the cheaper
-## authored lock; an already-locked door keeps its level.
+## authored lock; an already-locked door keeps its level. The Min/MaxLockLevel
+## band itself is authored exact (TAT.hpp:1524-25). Named closer: TatDump
+## relock graph (EXECUTED W-2: BP_SwingingDoor ubergraph carries no readable
+## relock-level computation; native toggle leg owed).
 func relock_level() -> int:
 	if authored_max_lock_level > 0:
 		return clampi(maxi(lock_level, authored_min_lock_level),
@@ -923,6 +950,81 @@ func _emit_swing_creak() -> void:
 	NoiseBus.emit_noise(global_position, OPENING_CREAK_M, _noise_source(), "door")
 
 
+## True when this record is the SecondPivot half of a double door
+## (producer name `%s.SecondPivot`, parse_tables swinging_doors).
+func _is_secondary_pivot() -> bool:
+	return str(door_entry.get("name", "")).ends_with("SecondPivot")
+
+
+## The partnered double-door leaf (A2-I01), or null when single. Cached as a
+## WeakRef; a freed partner re-resolves. Lookup is tree-sibling only (the
+## spawner parents paired records adjacently and names them by authored
+## order), so headless leafless fixtures keep today's behaviour.
+func _find_partner() -> Node:
+	if _is_secondary_pivot():
+		return null
+	if _partner_ref != null:
+		var cached: Variant = _partner_ref.get_ref()
+		if cached is Node and is_instance_valid(cached):
+			return cached as Node
+	if not is_inside_tree():
+		return null
+	var actor_name: String = str(door_entry.get("actor", ""))
+	if actor_name == "":
+		return null
+	var base_name: String = actor_name + ".SecondPivot"
+	var parent: Node = get_parent()
+	if parent == null:
+		return null
+	for child: Node in parent.get_children():
+		if child == self or not (child is Node3D):
+			continue
+		var entry_v: Variant = child.get("door_entry")
+		if entry_v is Dictionary and str((entry_v as Dictionary).get("name", "")) == base_name:
+			_partner_ref = weakref(child)
+			# Pair the partner back so test/spawner order cannot double-drive.
+			if child.get("_partner_ref") == null:
+				child.set("_partner_ref", weakref(self))
+			return child
+	return null
+
+
+## A2-I01 sign coupling (r2 T2 PROVEN subtract): the partner's pivot yaw is
+## the negation of this door's *local* yaw delta from its closed angle.
+## With the partner's authored 180-deg-offset basis this is
+## `target - 180.0` realised in pivot-local space (appendix table:
+## "_secondaryAngleOffset 180.0 ... double-door second leaf swings
+## opposite"), i.e. opposite phase about the shared swing axis, closing
+## back to 0 together. Pure so probes can pin the sign without a tween.
+func _partner_yaw_for(primary_yaw: float) -> float:
+	return -primary_yaw
+
+
+## Drive the SecondPivot partner to the opposite-phase yaw over the same
+## swing (A2-I01). Called for every primary swing path (local toggle and
+## remote apply); the partner's _tweening guard is respected so a peer
+## mid-swing is retargeted, never double-tweened.
+func _drive_partner(target: float, dur: float) -> void:
+	if _is_secondary_pivot() or pivot == null:
+		return
+	var partner: Node = _find_partner()
+	if partner == null:
+		return
+	var ppiv: Variant = partner.get("pivot")
+	if not (ppiv is Node3D):
+		return
+	var partner_yaw: float = _partner_yaw_for(target)
+	var ptween: Tween = partner.get("_tween") as Tween
+	if partner.get("_tweening") == true and ptween != null and ptween.is_valid():
+		ptween.kill()
+	partner.set("_tweening", true)
+	partner.set("is_open", is_open)
+	var tw: Tween = partner.create_tween()
+	partner.set("_tween", tw)
+	tw.tween_property(ppiv, "rotation:y", partner_yaw, dur).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(Callable(partner, "_on_swing_finished"))
+
+
 ## Starts the authored swing toward the current is_open state. Shared by local
 ## interaction and host-authoritative remote application (which never echoes).
 func _begin_swing() -> void:
@@ -937,6 +1039,10 @@ func _begin_swing() -> void:
 	var dur: float = SWING_SEC / (BROKEN_SWING_MULTIPLIER if is_broken else 1.0)
 	_tween.tween_property(pivot, "rotation:y", target, dur).set_trans(Tween.TRANS_SINE)
 	_tween.tween_callback(_on_swing_finished)
+	# A2-I01: the SecondPivot partner swings opposite-phase on the same
+	# tween (r2 T2 subtract). No-op for single doors and for the partner
+	# record itself, so co-op remote application stays single-source.
+	_drive_partner(target, dur)
 
 
 ## W6b: a successful local interaction announces the new swing state. Solo play
@@ -992,9 +1098,13 @@ func apply_remote_swing(p_open: bool, p_front_side: bool = false) -> void:
 
 func _on_lockpick_finished(success: bool, actor: Node) -> void:
 	is_lockpicking = false
+	# A4-07: the actor may already be freed (WeakRef-resolved to null at the
+	# call sites); never compare/deref a dangling _lockpick_actor directly.
 	if actor != null and is_instance_valid(actor) and actor.has_method("set_lockpicking_active"):
 		actor.call("set_lockpicking_active", false)
-	if _lockpick_actor == actor:
+	if _lockpick_actor != null and not is_instance_valid(_lockpick_actor):
+		_lockpick_actor = null
+	elif _lockpick_actor == actor:
 		_lockpick_actor = null
 	if not is_inside_tree():
 		return
@@ -1057,34 +1167,60 @@ func interact(actor: Node) -> void:
 		if actor != null and hud_node != null and hud_node.has_method("start_lockpick_minigame"):
 			is_lockpicking = true
 			lockpick_updated.emit(true, lockpick_progress, lvl)
-			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
+			NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
+			# A4-07: hand the completion a WeakRef, not the raw actor: a freed
+			# capture fails typed conversion at the call site before the
+			# validity guard in _on_lockpick_finished can run. The WeakRef
+			# degrades to null ("no actor") instead — hud.gd:1740 pattern.
+			var actor_ref: WeakRef = weakref(actor)
 			hud_node.call("start_lockpick_minigame", lvl, "Door Lock", func(success: bool = true) -> void:
-				_on_lockpick_finished(success, actor)
+				_on_lockpick_finished(success, actor_ref.get_ref() as Node)
 			)
 			return
 		if actor != null and is_inside_tree():
-			# Headless fallback: timed unlock so Status.Lockpicking (5.0/s) ticks.
-			is_lockpicking = true
-			lockpick_updated.emit(true, lockpick_progress, lvl)
-			_VfxManager.spawn_lockpick_sparks(
-				get_parent(),
-				global_position + Vector3(0.0, 1.1, 0.0),
-			)
-			NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
-			var dur: float = clampf(get_track_duration(), 0.35, 1.2)
-			get_tree().create_timer(dur).timeout.connect(func() -> void:
-				if is_instance_valid(self) and is_lockpicking:
-					_on_lockpick_finished(true, actor)
-			)
+			# A2-I02 fail-closed: no HUD seam -> no authored completion rule
+			# exists -> locked stays locked. The old timed auto-success
+			# (clampf(track,0.35,1.2) -> _on_lockpick_finished(true)) was a
+			# fail-open invented rule; suites that need it opt in via
+			# _headless_test_bypass_unlock (counted + printed, never silent).
+			if Engine.has_meta("tat2_headless_lockpick_bypass"):
+				is_lockpicking = true
+				lockpick_updated.emit(true, lockpick_progress, lvl)
+				NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
+				_headless_test_bypass_unlock(actor)
+				return
+			# Fail closed loudly (A2-I02): clear the phantom pick so the
+			# player is not frozen set_lockpicking_active with no session.
+			if actor != null and actor.has_method("set_lockpicking_active"):
+				actor.call("set_lockpicking_active", false)
+			_lockpick_actor = null
+			lockpick_updated.emit(false, lockpick_progress, lvl)
 			return
+		# A2-I02: off-tree/no-actor picks tick progress but NEVER complete
+		# (the old `5.0/dmg` numerator auto-unlocked at progress 1.0).
 		var dmg: float = LockableDoorScript.jam_damage_for_level(lvl)
-		lockpick_progress = minf(1.0, lockpick_progress + 5.0 / maxf(dmg, 1.0))
-		NoiseBus.emit_noise(global_position, 4.0, _noise_source(), "lockpick")
+		lockpick_progress = minf(0.99, lockpick_progress + 5.0 / maxf(dmg, 1.0))
+		NoiseBus.emit_noise(global_position, 3.0, _noise_source(), "lockpick") # authored LockPicking.Picked MaxRange 300cm (DT_HearingStimProperties LockPicked)
 		lockpick_updated.emit(true, lockpick_progress, lvl)
-		if lockpick_progress >= 1.0:
-			_on_lockpick_finished(true, actor)
 		return
 	_start_swing_toggle(actor)
+
+
+## A2-I02 audit surface: how many times the explicit headless test bypass
+## fired process-wide. The fail-closed default never increments it.
+static func headless_lockpick_bypass_total() -> int:
+	return _headless_lockpick_bypass_count
+
+
+## A2-I02: the ONLY headless unlock path left. Suites opt in explicitly
+## (never silently): the call is counted and printed exactly once per use.
+func _headless_test_bypass_unlock(actor: Node) -> void:
+	_headless_lockpick_bypass_count += 1
+	print("[swinging_door] A2-I02 explicit headless lockpick bypass #%d (counted test opt-in; authored pick owed)" % _headless_lockpick_bypass_count)
+	var wr: WeakRef = weakref(actor)
+	await get_tree().create_timer(0.35).timeout
+	if is_instance_valid(self) and is_lockpicking:
+		_on_lockpick_finished(true, wr.get_ref() as Node)
 
 
 func _on_swing_finished() -> void:

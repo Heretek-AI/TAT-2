@@ -57,6 +57,11 @@ AIM_EVENTS="${AIM_EVENTS:-}"
 NAV_FILE="${NAV_FILE:-}"
 NAV_EDGES="${NAV_EDGES:-}"
 NAV_WAIT_MISSION="${NAV_WAIT_MISSION:-0}"
+CONTRACTS_AT="${CONTRACTS_AT:-}"
+CONTRACT_POKE_AT="${CONTRACT_POKE_AT:-}"
+CONTRACT_POKE_TAG="${CONTRACT_POKE_TAG:-}"
+CONTRACT_POKE_STATE="${CONTRACT_POKE_STATE:-}"
+CONTRACT_SET_ACTIVE="${CONTRACT_SET_ACTIVE:-0}"
 NAV_SERVO_EVENTS="${NAV_SERVO_EVENTS:-}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
@@ -599,6 +604,23 @@ print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
         say "aim_${at} rc=$? $(grep -o '"dist_cm": [0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1) $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1)"
       }
     done
+  fi
+  # dump2 CONTRACTS_AT / CONTRACT_POKE_AT: read or write saved contract state.
+  if [[ -n "$CONTRACTS_AT" && -z "${fired_contracts:-}" && $now -ge $CONTRACTS_AT ]]; then
+    fired_contracts=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-contracts --out "$OUT/contracts_${CONTRACTS_AT}.json" \
+      >"$OUT/contracts_${CONTRACTS_AT}.stdout" 2>"$OUT/contracts_${CONTRACTS_AT}.log"
+    say "contracts rc=$? $(head -c 300 "$OUT/contracts_${CONTRACTS_AT}.stdout" 2>/dev/null | tr '\n' ' ')"
+  fi
+  if [[ -n "$CONTRACT_POKE_AT" && -z "${fired_contract_poke:-}" && $now -ge $CONTRACT_POKE_AT ]]; then
+    fired_contract_poke=1
+    say "t=+$now CONTRACT-POKE tag=$CONTRACT_POKE_TAG state=$CONTRACT_POKE_STATE active=$CONTRACT_SET_ACTIVE"
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --contract-poke "$CONTRACT_POKE_TAG" --contract-state "$CONTRACT_POKE_STATE" \
+      ${CONTRACT_SET_ACTIVE:+--set-active} \
+      >"$OUT/contractpoke_${CONTRACT_POKE_AT}.json" 2>"$OUT/contractpoke_${CONTRACT_POKE_AT}.log" || true
+    say "contract-poke rc=$? $(head -c 400 "$OUT/contractpoke_${CONTRACT_POKE_AT}.json" 2>/dev/null | tr '\n' ' ')"
   fi
   # dump2 SERVO_EVENTS: pipe list AT::SUBSTR:ITERATIONS[:HOLD_SEC] — closed
   # loop: aim via ControlRotation, walk with a real W hold, re-probe distance.

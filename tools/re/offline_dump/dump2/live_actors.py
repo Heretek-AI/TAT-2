@@ -238,6 +238,14 @@ def main():
                          "requires --yes-i-mean-it")
     ap.add_argument("--find-save", action="store_true",
                     help="print TATSaveGame addr + current FtueState byte")
+    ap.add_argument("--find-contracts", action="store_true",
+                    help="list saved contracts (tag, state) from TATSaveGame")
+    ap.add_argument("--contract-poke", default="", metavar="TAG",
+                    help="set a saved contract's state (needs --contract-state)")
+    ap.add_argument("--contract-state", type=int, default=None,
+                    help="ETATContractState value: 0 Unstarted .. 4 Complete")
+    ap.add_argument("--set-active", action="store_true",
+                    help="also write the tag into LastActiveContract")
     ap.add_argument("--goto-actor", default="", metavar="SUBSTR",
                     help="teleport to a stand-off point facing the nearest actor "
                          "whose class contains SUBSTR (writes loc+rot; experimental)")
@@ -487,6 +495,79 @@ def main():
                 default=str,
             )
         )
+        return 0
+
+    # --- contracts: FTATPlayerProgression.Contracts (TArray @save+0x108)
+    # entries are FTATContractWithStatus{tag @0x0, State @0x8}, stride 0xC;
+    # LastActiveContract tag @save+0x118. Layout from TAT.hpp:922,2125,12291.
+    CONTRACTS_OFF = 0x110   # 0x0E0 _playerSaveData + 0x08 PlayerProgression + 0x28
+    ACTIVE_OFF = 0x120      # + 0x38 LastActiveContract
+    if args.find_contracts or args.contract_poke:
+        saves = [o for o in objs if namer.name_of_obj(o) == "TATSaveGame"]
+        if not saves:
+            print(json.dumps({"mode": "CONTRACTS", "error": "no TATSaveGame"}))
+            return 6
+        # Prefer the live instance: one whose contract array is non-empty or
+        # whose Outer is not a package (D2E65 read the template, num=0).
+        def _rank(o):
+            try:
+                n = rd.u32(o + CONTRACTS_OFF + 8)
+            except OSError:
+                n = 0
+            try:
+                outer = rd.u64(o + 0x20)
+                ocls = namer.name_of_obj(rd.u64(outer + CLASS_OFF)) if outer else None
+            except OSError:
+                ocls = None
+            return (n == 0, ocls in (None, "Package", "Class"), hex(o))
+        saves.sort(key=_rank)
+        o = saves[0]
+        data_ptr = rd.u64(o + CONTRACTS_OFF)
+        num = rd.u32(o + CONTRACTS_OFF + 8)
+        maxn = rd.u32(o + CONTRACTS_OFF + 0xC)
+        rows = []
+        for i in range(min(num, 128)):
+            base = data_ptr + i * 0xC
+            idx = rd.u32(base)
+            try:
+                tag = fr.decode_entry(rd, blocks, idx & 0x7FFFFFFF)
+            except OSError:
+                tag = None
+            state = rd.read(base + 0x8, 1)[0]
+            rows.append({"i": i, "addr": hex(base), "tag": tag, "state": state})
+        doc = {"mode": "CONTRACTS", "save": hex(o), "data": hex(data_ptr),
+               "num": num, "max": maxn, "rows": rows}
+        if args.contract_poke:
+            want = args.contract_poke
+            hit = next((r for r in rows if (r["tag"] or "").split(".")[-1] == want.split(".")[-1]
+                        and (r["tag"] or "") == want), None) or next(
+                (r for r in rows if want in (r["tag"] or "")), None)
+            if hit is None:
+                doc["poke_error"] = f"tag {want!r} not in saved contracts"
+                print(json.dumps(doc, indent=1))
+                return 7
+            if args.contract_state is None:
+                doc["poke_error"] = "--contract-state required"
+                print(json.dumps(doc, indent=1))
+                return 2
+            import ctypes
+            libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            class IOV8(ctypes.Structure):
+                _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+            def wr(addr, payload):
+                buf = ctypes.create_string_buffer(payload, len(payload))
+                li = IOV8(ctypes.addressof(buf), len(payload))
+                ri = IOV8(addr, len(payload))
+                return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
+                                              ctypes.c_size_t(1), ctypes.byref(ri),
+                                              ctypes.c_size_t(1), ctypes.c_ulong(0))
+            n1 = wr(int(hit["addr"], 16) + 8, bytes([args.contract_state & 0xFF]))
+            doc["poke"] = {"tag": hit["tag"], "state_after": rd.read(int(hit["addr"], 16) + 8, 1)[0],
+                           "write_bytes": n1}
+            if args.set_active:
+                n2 = wr(o + ACTIVE_OFF, rd.read(int(hit["addr"], 16), 8))
+                doc["poke"]["set_active_bytes"] = n2
+        print(json.dumps(doc, indent=1))
         return 0
 
     # --- FTUE save poke: UTATSaveGame._playerSaveData(0x0E0).FtueState(0x80)

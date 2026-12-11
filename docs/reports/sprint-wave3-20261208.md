@@ -110,8 +110,9 @@ HUD code was changed; pixel adjudication needs the GPU P5 capture (**not verifie
 
 ## Final gate measurement (end-of-port pass)
 
-Measured on `21fba3a0bd99314ca6fb8a8301bb700f1bc79957` with `build/qa/run_final_gates.sh` (71/72 gates exit 0; the 72nd is the
-in-run ratchet, which is green after the poststamp below).
+Measured on `c9442f18023537c9498c622bb56f04c743c33cc0` with `build/qa/run_gates_parallel.sh`
+(`PARALLEL_GATES wall_secs=1750 gates=122 fails=0`, exit 0; logs in
+`docs/reports/logs/final-parallel/`).
 
 | gate | value |
 |---|---|
@@ -123,7 +124,7 @@ in-run ratchet, which is green after the poststamp below).
 | string_audit | routed 347 / authored 273 / invented 76 |
 | probe_niagara | 3695 / 3695 |
 
-`measured_on` = `21fba3a0bd99314ca6fb8a8301bb700f1bc79957`.
+`measured_on` = `c9442f18023537c9498c622bb56f04c743c33cc0`.
 
 **Floor sync (Cycle-2 Phase D unblock, 2026-12-10).** The `compile` and
 `run_tests` rows above were re-synced by hand from `tools/gate_ratchet.json`
@@ -144,6 +145,17 @@ log by the `right(3000)` failure dump on the mid-flight `fails=3` log
 1 line each in the latest green log; `--verbose` attribution (7 leaked
 ObjectDB instances, no single owning suite) filed as debt in the ratchet
 note. `measured_on` untouched.
+
+**Cycle-2 Phase D rerun restamp (2026-12-10, at c9442f18).** Full parallel
+run green (`PARALLEL_GATES wall_secs=1750 gates=122 fails=0`, exit 0,
+wall 1750s). Floors re-measured from this run's `final-parallel/` logs:
+`texture_cap.capped` 802 → 810, `literal_greps.sh_files` 62 → 67,
+`gate_manifest` tracked/reachable/retired 227/190/37 → 245/207/38,
+`e2e_errscan.run_tests_min` 5 → 11 (measured 11 lines; ceiling 14 exact,
+unchanged). All other checker floors captured == floor (compile 391/0,
+run_tests 466, M2 22, E2E 311/311, e2e_a2 22/22, audit 12664/12703,
+string_audit 347/273/76). No floor lowered. `measured_on` restamped to
+`c9442f18023537c9498c622bb56f04c743c33cc0`.
 
 **String floors re-baselined by owner decision.** The previous floors (routed 397, authored
 292) were measured on `8c51c107` and no longer match the tree: the base commit `00c1e58b`

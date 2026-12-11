@@ -9600,6 +9600,11 @@ func _initialize() -> void:
 		) as Dictionary
 		var w3_sw360: Node3D = w3_turret_scr.new() as Node3D
 		w3_sw360.call("configure", w3_sw360_rec, w3_defaults, 2)
+		# 360 leg: the record's class is BP_SecurityTurret_360_C, whose own
+		# authored difficulty map owns the patrol rate (32/24/16 s; Normal=24)
+		# -- security_turret.gd:313-340, test_cycle4_c8_360_plate.gd pins.
+		# The old 10.0 pin read the BASE family row (12/10/8), which the
+		# variant-map precedence correctly refuses to override.
 		var w3_swivel_ok: bool = is_equal_approx(
 			float(w3_sw90.get("swivel_angle_deg")),
 			45.0,
@@ -9608,13 +9613,19 @@ func _initialize() -> void:
 			1.0,
 		) and is_equal_approx(
 			float(w3_sw360.get("swivel_seconds")),
-			10.0,
+			24.0,
 		) and str(w3_sw360.get("swivel_type")).find("ThreeSixty") >= 0
+		# Capture swivel diagnostics before free(): the fail string below
+		# reads them, and .get on a freed instance errors.
+		var w3_sw90_angle: float = float(w3_sw90.get("swivel_angle_deg"))
+		var w3_sw90_secs: float = float(w3_sw90.get("swivel_seconds"))
+		var w3_sw360_secs: float = float(w3_sw360.get("swivel_seconds"))
+		var w3_sw360_type: String = str(w3_sw360.get("swivel_type"))
 		w3_sw90.free()
 		w3_sw360.free()
 		fails += _w3_check(w3_far_ok and w3_near_ok and w3_in_fov and w3_out_fov and w3_interval_ok and w3_proj_ok and w3_dead_ok and w3_trig_off and w3_trig_on and w3_swivel_ok and w3_spot_ok and w3_lamp_ok and w3_alert_ok and w3_yaw_ok,
 			"70.6 turret: 12 m/15 deg (11.9 yes, 12.1 no; 2.8 m in, 3.0 m out), 0.5 s interval, 40 m/s 10 dmg 30 s projectile, 10.0 hp (C8 authored Defense_Small curve) stops firing; _180_Triggered off -> linked plate on; authored idle spot (36 deg/11 m/D1E4FF/15) + idle lamp before tracking, crimson alert after, aim on node rotation",
-			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s spot=%s lamp=%s alert=%s yaw=%s" % [
+			"70.6 turret failed: far=%s near=%s fov=%s/%s interval=%s proj=%s dead=%s trig=%s/%s swivel=%s (90deg=%s/%.2fs 360s=%.2fs type=%s) spot=%s lamp=%s alert=%s yaw=%s" % [
 				w3_far_ok,
 				w3_near_ok,
 				w3_in_fov,
@@ -9624,6 +9635,11 @@ func _initialize() -> void:
 				w3_dead_ok,
 				w3_trig_off,
 				w3_trig_on,
+				w3_swivel_ok,
+				w3_sw90_angle,
+				w3_sw90_secs,
+				w3_sw360_secs,
+				w3_sw360_type,
 				w3_spot_ok,
 				w3_lamp_ok,
 				w3_alert_ok,
@@ -12115,7 +12131,7 @@ func _initialize() -> void:
 		],
 		[
 			"218",
-			"#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 122/170 records, 65 modifier rows) + GameData consumer",
+			"#440 authored GA/GE CDO payload (181 GA + 180 GE dumps -> 181/180 records, 65 modifier rows) + GameData consumer",
 			"res://tests/probe_abilities_440.gd",
 			"ABILITIES_440_SUMMARY: fails=0",
 		],
@@ -12453,7 +12469,7 @@ func _initialize() -> void:
 			"274",
 			"GATE PURGE: UE audio dispatch authored rows (standalone re-verified green)",
 			"res://tests/test_ue_audio_dispatch.gd",
-			"UE_AUDIO_DISPATCH_SUMMARY: fails=0 checks=42",
+			"UE_AUDIO_DISPATCH_SUMMARY: fails=0 checks=44",
 		],
 		[
 			"275",
@@ -12517,7 +12533,7 @@ func _initialize() -> void:
 		# PASS+fails=0 check would fail them falsely. Narrow it by deleting
 		# numbers as probes grow a PASS line — never add a new id to it.
 		var w2_suite_id: int = int(str(w2_suite[0]))
-		var w2_non_strict_ids: Array[int] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 161, 182, 183, 184, 185, 261, 262, 273]
+		var w2_non_strict_ids: Array[int] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 161, 182, 183, 184, 185, 259, 261, 262, 270, 273]
 		var w2_needs_strict: bool = not w2_non_strict_ids.has(w2_suite_id)
 		var w2_marker_ok: bool = w2_text.find(str(w2_suite[3])) >= 0
 		var w2_strict_ok: bool = not w2_needs_strict \

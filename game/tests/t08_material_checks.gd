@@ -54,6 +54,12 @@ const BLOCKER_WARD_MI := "/Game/Art/Gameplay/Wards/MI_BlockerWard"
 const SPRUCE_MI := "/Game/ThirdParty/Stylized_forest_2/Materials/Trees/UpdatedMaterials/MI_ISMSpruceNeedles"
 const STAINED_MI := "/Game/Art/Environment/Lights/LightModules/LightsGlass/MI_LightsStainedGlass_Yellow"
 const NEWSPAPER_MI := "/Game/Art/Environment/Props/Debris/DebrisNanite/ML/MI_Newspaper"
+## Stream-ranked exemplar for _finalize_counters: its materials.json
+## albedo_source is "stream-ranked" (producer binds the authored stream
+## texture, not the CDO-declared slot), so a fresh build must count it.
+## MI_Newspaper itself is now "authored" in regenerated materials.json,
+## which correctly does NOT count -- it was the previous exemplar.
+const STREAM_RANKED_MI := "/Game/Art/Effects/Detect/MI_ElectricWire"
 const DATA_MARKER := SPRUCE_MI
 
 
@@ -270,10 +276,10 @@ static func _finalize_counters(ll: Node, p: Array[String]) -> void:
 	# In the run_tests suite context the loader may already have built this
 	# material during an earlier suite: then the call is a cache hit and the
 	# count must not move (membership assertions below still pin the export).
-	var was_named: bool = (ll.get("non_authored_albedo_materials") as Array).has(NEWSPAPER_MI)
-	var news: Material = ll.call("get_material_for_ue", NEWSPAPER_MI) as Material
+	var was_named: bool = (ll.get("non_authored_albedo_materials") as Array).has(STREAM_RANKED_MI)
+	var news: Material = ll.call("get_material_for_ue", STREAM_RANKED_MI) as Material
 	if news == null:
-		p.append("MI_Newspaper (stream-ranked) did not build a material")
+		p.append("MI_ElectricWire (stream-ranked) did not build a material")
 		return
 	var after_n: int = int(ll.get("non_authored_albedo_count"))
 	var want_n: int = before_n if was_named else before_n + 1
@@ -281,8 +287,8 @@ static func _finalize_counters(ll: Node, p: Array[String]) -> void:
 		p.append("stream-ranked bind did not count exactly once (before=%d after=%d want=%d cached=%s)" % [
 			before_n, after_n, want_n, str(was_named)])
 	var ll_names: Array = ll.get("non_authored_albedo_materials") as Array
-	if not ll_names.has(NEWSPAPER_MI):
-		p.append("MI_Newspaper missing from non_authored_albedo_materials after its bind")
+	if not ll_names.has(STREAM_RANKED_MI):
+		p.append("MI_ElectricWire missing from non_authored_albedo_materials after its bind")
 	# Authored binds are never counted (CAT_MI is "authored" in materials.json;
 	# it may already be cache-built by _producer_output ordering in run_tests,
 	# so a cache hit also satisfies the no-move assertion).
@@ -298,8 +304,8 @@ static func _finalize_counters(ll: Node, p: Array[String]) -> void:
 			str(result.get("non_authored_albedo_count", "<absent>")),
 			int(ll.get("non_authored_albedo_count"))])
 	var fin_names: Array = result.get("non_authored_albedo_materials", []) as Array
-	if not fin_names.has(NEWSPAPER_MI):
-		p.append("_finalize non_authored_albedo_materials lacks MI_Newspaper")
+	if not fin_names.has(STREAM_RANKED_MI):
+		p.append("_finalize non_authored_albedo_materials lacks MI_ElectricWire")
 	if int(result.get("material_db_failure_count", -1)) != int(ll.get("material_db_failure_count")):
 		p.append("_finalize did not export material_db_failure_count (result=%s loader=%d)" % [
 			str(result.get("material_db_failure_count", "<absent>")),

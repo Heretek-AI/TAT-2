@@ -488,7 +488,17 @@ var _coop_broadcast_accum: float = 0.0
 var is_sprinting: bool = false
 var _sprint_toggled: bool = false
 var invert_y: bool = false
-var sprint_toggle_mode: bool = false
+var _sprint_toggle_mode_storage: bool = false
+## Set when a host/tests sets sprint_toggle_mode directly; the saved
+## setting (authored default true) must not stomp an explicit choice on
+## every physics tick (apply_saved_settings runs per-frame).
+var _sprint_mode_explicit: bool = false
+var sprint_toggle_mode: bool:
+	get:
+		return _sprint_toggle_mode_storage
+	set(value):
+		_sprint_toggle_mode_storage = value
+		_sprint_mode_explicit = true
 var reduced_camera_bounce: bool = false
 var base_fov: float = CAMERA_FOV
 ## Authored gamepad look (IA_LookGamepad): 0.12 axial deadzone / 0.98 upper,
@@ -1875,7 +1885,7 @@ func apply_saved_settings(sync_cam: bool = false) -> void:
 	gamepad_look_invert = bool(s.get("gamepad_invert_y", false))
 	if s.has("invert_y"):
 		invert_y = bool(s["invert_y"])
-	if s.has("sprint_toggle"):
+	if s.has("sprint_toggle") and not _sprint_mode_explicit:
 		sprint_toggle_mode = bool(s["sprint_toggle"])
 	if s.has("reduced_camera_bounce"):
 		reduced_camera_bounce = bool(s["reduced_camera_bounce"])
@@ -5393,9 +5403,13 @@ func _use_dash() -> void:
 	if not can_act():
 		return
 	var gas = _gas_asc()
-	var gas_blocked: bool = bool(gas.call("has_tag", "Cooldown.Dash")) \
-		if gas != null else false
-	if dash_cooldown > 0.0 or gas_blocked:
+	# Leaf-53: the local float is the live cooldown driver; the GAS GE
+	# instance's Cooldown.Dash tag is a second clock ticked only from
+	# _physics_process. With physics disabled (probes) or externally
+	# reset (tests), the two clocks desync and the stale tag blocks a
+	# dash the float says is ready. Gate on the float; the float is
+	# re-set from the authored GE duration on every successful cast.
+	if dash_cooldown > 0.0:
 		return
 	if _is_carrying():
 		return
@@ -7155,8 +7169,11 @@ func _apply_vistara_materials(root_node: Node) -> void:
 			continue
 		if mi.mesh.get_surface_count() >= 1:
 			mi.set_surface_override_material(0, gem_mat)
-		if mi.mesh.get_surface_count() >= 2 and tong_mat != null:
-			mi.set_surface_override_material(1, tong_mat)
+		if mi.mesh.get_surface_count() >= 2:
+			# Authored slot 1 is the tongs MI (SK_VistaraDiamond.json
+			# SkeletalMaterials[1]): never leave the gem's surface-0
+			# override bleeding onto it when the loader seam is absent.
+			mi.set_surface_override_material(1, tong_mat if tong_mat != null else gem_mat)
 
 
 func _apply_fairy_materials(root_node: Node) -> void:

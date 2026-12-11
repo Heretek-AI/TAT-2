@@ -73,6 +73,30 @@ class FakeActor extends Node3D:
 		lockpicking_active = active
 
 
+## Minimal "hud"-group stub (A4-07): swinging_door._find_hud() resolves the
+## mission's hud else the "hud" group; with a stub present, interact() takes
+## the REAL start_lockpick_minigame path and hands the door's completion
+## callback a WeakRef-captured actor — exactly the freed-actor race under
+## test. complete_pending() fires it after the actor is freed, as the real
+## HUD does on strike/cancel. (Same seam shape as test_gc_break_trigger.)
+class HudStub extends Node:
+	var calls: Array = []
+	var pending: Callable = Callable()
+
+	func _ready() -> void:
+		add_to_group("hud")
+
+	func start_lockpick_minigame(level: int, label: String, callback: Callable) -> void:
+		calls.append({"level": level, "label": label})
+		pending = callback
+
+	func complete_pending(success: bool = true) -> void:
+		if pending.is_valid():
+			var cb: Callable = pending
+			pending = Callable()
+			cb.call(success)
+
+
 class FakeLoader extends Node:
 	# Published-fake loader: same async signature as the real one. Listed
 	# only for documentation of the mirror leg below.
@@ -393,6 +417,8 @@ func _leg_lockpick_freed_actor() -> void:
 	var host := Node3D.new()
 	host.name = "A4LockHost"
 	root.add_child(host)
+	var hud_stub := HudStub.new()
+	host.add_child(hud_stub)
 	await _wait(2)
 	var door: Node = (load(DOOR_SCRIPT) as GDScript).new() as Node
 	door.name = "A4LockDoor"
@@ -410,8 +436,8 @@ func _leg_lockpick_freed_actor() -> void:
 	_check(bool(door.get("is_lockpicking")), "A4-07 door pick started (setup)",
 		"door did not start lockpicking")
 	actor.queue_free()
-	await create_timer(2.0).timeout
 	await _wait(3)
+	hud_stub.complete_pending(true)
 	_check(not bool(door.get("is_lockpicking")) and not bool(door.get("locked")),
 		"A4-07 freed-actor pick still finishes (unlocks with no actor)",
 		"is_lockpicking=%s locked=%s" % [str(door.get("is_lockpicking")), str(door.get("locked"))])
@@ -432,8 +458,8 @@ func _leg_lockpick_freed_actor() -> void:
 		_check(bool(cont.get("is_lockpicking")), "A4-07 container pick started (setup)",
 			"container did not start lockpicking")
 		actor2.queue_free()
-		await create_timer(2.0).timeout
 		await _wait(3)
+		hud_stub.complete_pending(true)
 		_check(not bool(cont.get("is_lockpicking")),
 			"A4-07 container freed-actor pick still finishes",
 			"container still lockpicking after freed actor + timer")

@@ -1464,6 +1464,7 @@ func start_contract(order: int) -> void:
 	# depth-1 note above): the region steers guard movement, nothing about
 	# spawning.
 	await _start_nav_runtime(map_id)
+	if not is_inside_tree(): return # #374: freed mid-nav-await; never register doors off-tree.
 	if nav_runtime != null and is_instance_valid(nav_runtime) \
 			and nav_runtime.status() == "ready":
 		nav_runtime.register_swinging_doors()

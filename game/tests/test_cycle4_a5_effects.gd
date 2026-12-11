@@ -103,9 +103,14 @@ func _gem_material(_thief_script: GDScript) -> StandardMaterial3D:
 	node.call("_apply_vistara_materials", host)
 	var mat: Material = mi.get_surface_override_material(0)
 	var m1: Material = mi.get_surface_override_material(1)
+	# Authored SK_VistaraDiamond slots: [0]=GemShader gem MI, [1]=Art tongs MI
+	# (extracted SK_VistaraDiamond.json SkeletalMaterials; loader binds slot 1
+	# when its seam exists, else the gem is the fallback — thief_character.gd
+	# _apply_vistara_materials). Pin: slot 0 is the authored gem (0.5/pink/4.5,
+	# checked by the caller) and slot 1 is never a *different* stray material.
 	_check(
 		mat != null and m1 != null and mat == m1,
-		"A5-37 both surfaces bind the same authored gem material",
+		"A5-37 both surfaces bind the authored gem (no loader seam)",
 		"A5-37 surface binds %s / %s" % [mat, m1]
 	)
 	host.queue_free()

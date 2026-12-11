@@ -8,8 +8,10 @@ extends SceneTree
 ## the payload, never defaulted to an invented number.
 ##
 ## Measured 2026-12-08 on the shipped extract:
-##   181 GA dumps -> 122 records with payload (86 tagged, 9 with a cooldown GE)
-##   180 GE dumps -> 170 records (45 with 65 modifier rows)
+##   181 GA dumps -> 181 records (86 tagged, 9 with a cooldown GE;
+##     pre-A1-L1-02 filtered payload carried only the 122 non-empty rows)
+##   180 GE dumps -> 180 records (45 with 65 modifier rows;
+##     pre-fix filtered payload carried 170)
 ##
 ## Run: tools/godot --headless --path game --script res://tests/probe_abilities_440.gd
 
@@ -54,9 +56,13 @@ func _run() -> void:
 			int(cen.get("ga_dumps", -1)),
 			int(cen.get("ge_dumps", -1)),
 		])
-	_check(int(cen.get("ga", -1)) == 122 and int(cen.get("ge", -1)) == 170,
-		"fail-closed payload carries 122 GA / 170 GE records",
-		"records ga=%d ge=%d (want 122/170)" % [int(cen.get("ga", -1)), int(cen.get("ge", -1))])
+	# A1-L1-02 (tools/parse_tables.py _abilities): emit a record for EVERY
+	# scanned dump ({} when the CDO authors nothing this schema reads); the
+	# producer census gate fails closed if emitted != scanned. The 122/170
+	# counts were the pre-fix filtered payload (181->122, 180->170 loss).
+	_check(int(cen.get("ga", -1)) == 181 and int(cen.get("ge", -1)) == 180,
+		"fail-closed payload carries the full 181 GA / 180 GE scanned sets",
+		"records ga=%d ge=%d (want 181/180)" % [int(cen.get("ga", -1)), int(cen.get("ge", -1))])
 	_check(int(cen.get("ge_with_modifiers", -1)) == 45 and int(cen.get("modifier_rows", -1)) == 65,
 		"45 effects expose 65 authored modifier rows",
 		"modifiers effects=%d rows=%d (want 45/65)" % [

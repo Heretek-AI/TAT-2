@@ -5,16 +5,18 @@ Driver: `tools/re/offline_dump/dump2/drive.sh` · census/teleport tool:
 `tools/re/offline_dump/dump2/live_actors.py` · dumps: `/tmp/opencode/dump2/`.
 No `game/` edits. No commits to `rewrite-2`/`main`; commit only on `dump2`.
 
-**Verdict (one line):** unattended mission **entry and named census are proven
-live on two of the three playable mission maps** (Elway/OldManor via prior
-Lane F9 + re-run D2E2–D2E6; Guildhall via D2E3 with **504 ticking StateTree
-rows**), the **FTUE gate is decoded statically** (`GetFtueState()==1` →
-`LoadStreamLevelBySoftObjectPtr(ThievesDenTest_FTUE)`) and was **not entered
-live**; **raw-memory teleports write and persist ≥2 s but snap back** (measured
-in D2E7), so Rung 2 prompt capture is an **honest negative with a named
-blocker**; static gap dispositions (107 missing / 86 unparsed) are **complete
-and independently recomputed**; Ghidra was **not usable** (`DoorProject.gpr`
-absent) so native legs are **NEEDS-GHIDRA rows with exact questions**.
+**Verdict (one line):** unattended entry is proven on **both mission maps of
+this save** (Elway/OldManor via prior Lane F9; Guildhall via D2E3 with **504
+ticking StateTree rows**) plus the **FTUE tutorial overlay live** (D2E10/D2E11:
+save `FtueState` poked 2→1 → `ThievesDenTest_FTUE` streams, 7 waypoints appear,
+tutorial prompts captured verbatim — `[SPACE] CONTINUE`, `Looks like there's a
+note for ye.`), while the separate **FTUE mission map** (`FTUE_P`,
+`Mission.Tutorial.Single`) was **not entered** (no lobby node in this save);
+in-mission **loot/clue `[F]` prompts remain the honest wall** (teleports write
+but snap back by +43 s, D2E7); static gap dispositions (107 missing / 86
+unparsed) are complete and independently recomputed; **Ghidra was unusable**
+(`DoorProject.gpr` absent) so native legs are **NEEDS-GHIDRA rows with exact
+questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 
 ## 1. Provenizance / launch discipline
 

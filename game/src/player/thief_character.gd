@@ -921,6 +921,15 @@ func _ready() -> void:
 ## tool_1..4, so the port still registers tool_5 at runtime from the same
 ## table shape instead of editing the shipped input map.
 func _ensure_dash_binding() -> void:
+	# B2-09: register the port-only manual-senses action so the touch button
+	# and the toggle branch have a real action (no shipped key binds it — no
+	# authored senses IA exists; HeightenedSenses is an ability and sight
+	# comes from equipping Vistara, tool_4). Registered UNCONDITIONALLY w.r.t.
+	# tool_5: the tool_5 guard below must not starve it (dead registration
+	# made every _unhandled_input event error on the missing action).
+	if not InputMap.has_action("thief_vision"):
+		InputMap.add_action("thief_vision")
+		InputMap.action_set_deadzone("thief_vision", 0.2)
 	# B2-10(map): the generated table binds tool_5 (IA_Ability07 -> Five);
 	# this fallback only fires when the generated table is missing, which is
 	# exactly the fail-closed case — warn instead of silently inventing a key.
@@ -929,11 +938,6 @@ func _ensure_dash_binding() -> void:
 	push_warning("[thief] tool_5 unbound: generated input table missing (no transcription fallback)")
 	InputMap.add_action("tool_5")
 	InputMap.action_set_deadzone("tool_5", 0.2)
-	# B2-09: register the port-only manual-senses action so the touch button
-	# and the toggle branch have a real action (no shipped key binds it).
-	if not InputMap.has_action("thief_vision"):
-		InputMap.add_action("thief_vision")
-		InputMap.action_set_deadzone("thief_vision", 0.2)
 
 
 func _exit_tree() -> void:
@@ -2457,6 +2461,12 @@ func equip_tool(tool_id: String) -> void:
 func is_tool_available(tool_id: String) -> bool:
 	var tid: String = _gameplay_tool_id(tool_id)
 	if tid == "":
+		# T2-09-A: an empty/unknown id must never match a seat. The
+		# authored Secondary-B seat ships EMPTY (""), so an unbridged ""
+		# would collide with that seat-default-empty value and wrongly
+		# report available; reject before any seat/roster check.
+		if tool_id.strip_edges() == "":
+			return false
 		tid = tool_id
 	if STARTER_TOOLS.has(tid) or tid == "vistara_diamond":
 		return true

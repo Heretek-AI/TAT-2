@@ -7,7 +7,8 @@ extends RefCounted
 ## This is the acceptance check the P0a probes did not cover end-to-end:
 ##   A2-01..05  boot identity: guildhall / Mission.Guildhall.VaultHeist /
 ##              Novice / not free play / phase=main / authored run clock /
-##              4 guards from ONE mission load;
+##              every Always/ungrouped authored guard in the anchor band
+##              from ONE mission load (BC-72 no-cap, see below);
 ##   A2-GUARD-* every guard carries its own `spawn_marker` meta (<= 2 m), sits
 ##              <= 0.5 m off that marker's floor ray, selected through an
 ##              authored guard `spawn_bucket` (never Hauntstable), and is
@@ -36,7 +37,12 @@ extends RefCounted
 ## civilians or loot.
 
 const SightModel := preload("res://src/ai/sight_model.gd")
-const EXPECTED_GUARDS: int = 4
+## Authored guard selection (BC-72 no-cap, guard_placement.gd:96-114:
+## Always/ungrouped membership, no 4/6/8 cap): the Novice count is whatever
+## the eligible authored markers in the 10-120 m anchor band yield — computed
+## below from the live mission level_stats pool, never capped. The former
+## `EXPECTED_GUARDS = 4 (PORT_DECISION 4/6/8)` pin is deleted as refuted
+## authored data (mission_controller.gd:5116 + guard_placement.gd:105-114).
 const EXPECTED_CIVILIANS: int = 3
 ## A2 acceptance thresholds (docs/REWRITE_SUMMARY.md §3).
 const SPAWN_MARKER_MAX_M: float = 2.0
@@ -138,10 +144,35 @@ func run() -> void:
 			authored_limit,
 		]
 	)
+	# BC-72 no-cap: every Always/ungrouped guard-bucket marker inside the
+	# 10-120 m band around the contract anchor spawns (guard_placement.gd:
+	# 85-114); the count is computed from the live mission's level_stats pool
+	# (the authored rows the loader handed _spawn_guards), not capped.
+	var band_anchor: Vector3 = mission.get("spawn_anchor") as Vector3 \
+		if bool(mission.get("spawn_anchor_valid")) else mission.get("player").global_position
+	var authored_expect: int = 0
+	var stats_v: Variant = mission.get("level_stats")
+	if stats_v is Dictionary:
+		for rec_v: Variant in ((stats_v as Dictionary).get("guard_spawns", []) as Array):
+			if not (rec_v is Dictionary):
+				continue
+			var rec: Dictionary = rec_v as Dictionary
+			if str(rec.get("spawn_type", "")).strip_edges().to_lower() != "always":
+				continue
+			if str(rec.get("spawn_group", "")).strip_edges() not in ["", "None"]:
+				continue
+			if not _is_guard_bucket(str(rec.get("spawn_bucket", ""))):
+				continue
+			var pos_v: Variant = rec.get("pos", null)
+			if not (pos_v is Vector3):
+				continue
+			var d: float = (pos_v as Vector3).distance_to(band_anchor)
+			if d > 10.0 and d < 120.0:
+				authored_expect += 1
 	h.require(
-		guards.size() == EXPECTED_GUARDS,
+		authored_expect > 0 and guards.size() == authored_expect,
 		"A2-05",
-		"Novice guard count %d == %d (PORT_DECISION 4/6/8)" % [guards.size(), EXPECTED_GUARDS]
+		"Novice guard count %d == %d (BC-72 authored Always/ungrouped pool, no cap)" % [guards.size(), authored_expect]
 	)
 	guards.sort_custom(func(a: Node, b: Node) -> bool: return str(a.name) < str(b.name))
 

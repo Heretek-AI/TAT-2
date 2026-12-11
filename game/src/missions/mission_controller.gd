@@ -1410,13 +1410,14 @@ func start_contract(order: int) -> void:
 	_spawn_spawner_content(ue_level_data)
 	_spawn_devices()
 
-	# N-P1: nav region + door links AFTER population (see the depth-1 note
-	# above): the region steers guard movement, nothing about spawning.
-	await _start_nav_runtime(map_id)
-	if nav_runtime != null and is_instance_valid(nav_runtime) \
-			and nav_runtime.status() == "ready":
-		nav_runtime.register_swinging_doors()
-
+	# Depth-1 (e2e_a2 zero-population): the mission letter + ready boundary
+	# publish BEFORE the optional nav await. The nav commit steers patrol
+	# movement; it never gates population/letter/readiness — when the
+	# guildhall commit resolved slowly, the harness's frame gate released on
+	# "doors present" and measured a half-built mission (guards/civilians/
+	# intro/escapes all 0 even though the population calls were queued
+	# behind the await). Population + letter + ready publish first; nav
+	# region + door links finish after (see below).
 	if hud.has_method("set_contract_info"):
 		hud.set_contract_info(contract_info)
 
@@ -1460,6 +1461,14 @@ func start_contract(order: int) -> void:
 			int(level_stats.get("chunk_count", 0)),
 		)
 		mission_ready.emit(map_id, level_stats)
+
+	# N-P1: nav region + door links AFTER the ready boundary (see the
+	# depth-1 note above): the region steers guard movement, nothing about
+	# spawning.
+	await _start_nav_runtime(map_id)
+	if nav_runtime != null and is_instance_valid(nav_runtime) \
+			and nav_runtime.status() == "ready":
+		nav_runtime.register_swinging_doors()
 
 
 ## W7E: resolve and publish the two-phase run clock. The main window prefers
@@ -5230,7 +5239,11 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			"spawn_layers": (elig.get("spawn_layers", []) as Array).duplicate(),
 			# Legacy synthetic Vector3 calls carry no authored keys; stamp
 			# the Always/ungrouped membership the annulus leg admitted.
-			"spawn_type": str(elig.get("spawn_type", "always" if not elig.has("spawn_type") else "")),
+			# The eligible row ALWAYS carries the key ("" for those legacy
+			# calls), so preserve any non-empty authored value and stamp
+			# "always" only when it is absent or empty.
+			"spawn_type": str(elig.get("spawn_type", "")).strip_edges() \
+					if str(elig.get("spawn_type", "")).strip_edges() != "" else "always",
 			"spawn_group": str(elig.get("spawn_group", "")),
 		}
 		if not ok or not GuardPlacementScript.ground_delta_ok(

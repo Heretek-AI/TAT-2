@@ -137,6 +137,7 @@ def nav_load(path):
     """TAT2NAV1 reader: magic/ver/nverts/npolys/nlinks, verts i32x3, polys u8+u16,
     areas u8, links (a i32x3, b i32x3, r u16, h u16, bi u8, flags u8, rec u16)."""
     import struct as _s
+
     b = Path(path).read_bytes()
     if b[:8] != b"TAT2NAV1":
         raise SystemExit(f"nav: bad magic in {path}")
@@ -151,19 +152,33 @@ def nav_load(path):
         off += 1
         polys.append([_s.unpack_from("<H", b, off + 2 * k)[0] for k in range(n)])
         off += 2 * n
-    areas = list(b[off:off + npoly])
+    areas = list(b[off : off + npoly])
     off += npoly
     links = []
     for _ in range(nlink):
-        ax, ay, az, bx, by, bz, r, h, bi, fl, rec = _s.unpack_from("<iiiiiiHHBBH", b, off)
-        off += 30
-        links.append({"a": (ax, ay, az), "b": (bx, by, bz), "r": r, "h": h,
-                      "bi": bool(bi), "flags": fl, "records": rec})
+        ax, ay, az, bx, by, bz, r, h, bi, fl, rec = _s.unpack_from(
+            "<iiiiiiHHBBH", b, off
+        )
+        # <iiiiiiHHBBH is 32 bytes (parse_nav.write_bin); a 30-byte stride
+        # corrupted every link after the first (RE-2 wedge root cause).
+        off += 32
+        links.append(
+            {
+                "a": (ax, ay, az),
+                "b": (bx, by, bz),
+                "r": r,
+                "h": h,
+                "bi": bool(bi),
+                "flags": fl,
+                "records": rec,
+            }
+        )
     return {"verts": verts, "polys": polys, "areas": areas, "links": links}
 
 
 def nav_adjacency(mesh):
     import math as _m
+
     polys, verts = mesh["polys"], mesh["verts"]
     edge_map = {}
     for pi, poly in enumerate(polys):
@@ -180,11 +195,35 @@ def nav_adjacency(mesh):
     for poly in polys:
         xs = [verts[i] for i in poly]
         cent.append(tuple(sum(c[axis] for c in xs) / len(xs) for axis in range(3)))
+    # Wire the authored off-mesh links (parse_nav link_census -> .nav.bin):
+    # each endpoint attaches to its nearest poly (dz<=4000 guard mirrors the
+    # servo-nav target selection). Without these the extracted mesh reads
+    # 765 components / largest 1302 polys and A* cannot cross door cuts or
+    # window/ladder jumps the game itself routes over (RE-2 wedge root
+    # cause; measured 718 components / largest 2771 with them).
+    for lk in mesh.get("links") or []:
+        ends = []
+        for pt in (lk["a"], lk["b"]):
+            best, bd = None, None
+            for i, c in enumerate(cent):
+                if abs(c[2] - pt[2]) > 4000.0:
+                    continue
+                d = _m.dist(c, pt)
+                if bd is None or d < bd:
+                    best, bd = i, d
+            ends.append(best)
+        if ends[0] is not None and ends[1] is not None and ends[0] != ends[1]:
+            # One-way authored links keep direction (parse_nav census);
+            # a bidirectional link connects both ways.
+            adj[ends[0]].add(ends[1])
+            if lk.get("bi"):
+                adj[ends[1]].add(ends[0])
     return adj, cent
 
 
 def nav_nearest_poly(cent, pt, max_dz=400.0):
     import math as _m
+
     best, bd = None, None
     for i, c in enumerate(cent):
         if abs(c[2] - pt[2]) > max_dz:
@@ -198,6 +237,7 @@ def nav_nearest_poly(cent, pt, max_dz=400.0):
 def nav_astar(adj, cent, start, goal):
     import heapq as _h
     import math as _m
+
     if start is None or goal is None:
         return []
     openq = [(0.0, start)]
@@ -228,70 +268,172 @@ def main():
     ap.add_argument("--max-actors", type=int, default=20000)
     ap.add_argument("--player-pos", action="store_true")
     ap.add_argument("--teleport-write", default="", metavar="X,Y,Z")
-    ap.add_argument("--teleport-nearest", default="", metavar="SUBSTR",
-                    help="teleport to nearest placed actor whose class contains SUBSTR")
-    ap.add_argument("--teleport-zoff", type=float, default=90.0,
-                    help="Z offset above target root (cm); capsule half-height ~91")
-    ap.add_argument("--ftue-poke", type=int, default=None, metavar="STATE",
-                    help="EXPERIMENTAL: write ETATSavedFtueState byte into the live "
-                         "TATSaveGame (UTATSaveGame+0x160, proven struct offsets); "
-                         "requires --yes-i-mean-it")
-    ap.add_argument("--find-save", action="store_true",
-                    help="print TATSaveGame addr + current FtueState byte")
-    ap.add_argument("--find-ufunction", default="", metavar="NAME",
-                    help="locate a live UFunction object by name and print offsets")
-    ap.add_argument("--fname-bytes", default="", metavar="STRING",
-                    help="byte-search FName pool blocks for STRING; returns comp index")
-    ap.add_argument("--mapnode-map", action="store_true",
-                    help="locate the TSoftObjectPtr<UWorld> map path inside live BP_MapNode objects")
-    ap.add_argument("--find-fname", default="", metavar="STRING",
-                    help="scan the FName pool for STRING and return its comp index")
-    ap.add_argument("--find-object", default="", metavar="CLASSNAME",
-                    help="list live instances whose class name equals CLASSNAME")
-    ap.add_argument("--list-ufunctions", default="", metavar="SUBSTR",
-                    help="list live UFunction objects whose name contains SUBSTR")
-    ap.add_argument("--find-contracts", action="store_true",
-                    help="list saved contracts (tag, state) from TATSaveGame")
-    ap.add_argument("--contract-poke", default="", metavar="TAG",
-                    help="set a saved contract's state (needs --contract-state)")
-    ap.add_argument("--contract-state", type=int, default=None,
-                    help="ETATContractState value: 0 Unstarted .. 4 Complete")
-    ap.add_argument("--set-active", action="store_true",
-                    help="also write the tag into LastActiveContract")
-    ap.add_argument("--goto-actor", default="", metavar="SUBSTR",
-                    help="teleport to a stand-off point facing the nearest actor "
-                         "whose class contains SUBSTR (writes loc+rot; experimental)")
-    ap.add_argument("--goto-dist", type=float, default=120.0,
-                    help="horizontal stand-off distance (cm) for --goto-actor")
-    ap.add_argument("--goto-pitch", type=float, default=-35.0,
-                    help="pitch (deg) to write; negative looks down")
-    ap.add_argument("--goto-keepz", action="store_true",
-                    help="keep the pawn's current Z when teleporting (avoid floor clip)")
-    ap.add_argument("--goto-citymap", action="store_true",
-                    help="stand at the live BP_CityMap tabletop component and aim at it")
-    ap.add_argument("--aim-zoff", type=float, default=0.0,
-                    help="aim this many cm above the target root (building body)")
-    ap.add_argument("--aim-at", default="", metavar="SUBSTR",
-                    help="write only ControlRotation to face the nearest placed actor "
-                         "whose class contains SUBSTR; prints distance + bearing")
-    ap.add_argument("--servo-nav", default="", metavar="SUBSTR",
-                    help="navmesh A* waypoint walk to the nearest actor whose class "
-                         "contains SUBSTR (requires --nav-file)")
-    ap.add_argument("--nav-file", default="", metavar="FILE",
-                    help="TAT2NAV1 .nav.bin (game/data/generated/nav/<map>.nav.bin)")
-    ap.add_argument("--nav-edges", default="", metavar="FILE",
-                    help="nav_tlinks.py output: extra cross-tile poly edges")
-    ap.add_argument("--servo", default="", metavar="SUBSTR",
-                    help="closed-loop walk-to-target in ONE process (resolve once, "
-                         "then xdotool W holds; stops within --servo-stop cm)")
+    ap.add_argument(
+        "--teleport-nearest",
+        default="",
+        metavar="SUBSTR",
+        help="teleport to nearest placed actor whose class contains SUBSTR",
+    )
+    ap.add_argument(
+        "--teleport-zoff",
+        type=float,
+        default=90.0,
+        help="Z offset above target root (cm); capsule half-height ~91",
+    )
+    ap.add_argument(
+        "--ftue-poke",
+        type=int,
+        default=None,
+        metavar="STATE",
+        help="EXPERIMENTAL: write ETATSavedFtueState byte into the live "
+        "TATSaveGame (UTATSaveGame+0x160, proven struct offsets); "
+        "requires --yes-i-mean-it",
+    )
+    ap.add_argument(
+        "--find-save",
+        action="store_true",
+        help="print TATSaveGame addr + current FtueState byte",
+    )
+    ap.add_argument(
+        "--find-ufunction",
+        default="",
+        metavar="NAME",
+        help="locate a live UFunction object by name and print offsets",
+    )
+    ap.add_argument(
+        "--fname-bytes",
+        default="",
+        metavar="STRING",
+        help="byte-search FName pool blocks for STRING; returns comp index",
+    )
+    ap.add_argument(
+        "--mapnode-map",
+        action="store_true",
+        help="locate the TSoftObjectPtr<UWorld> map path inside live BP_MapNode objects",
+    )
+    ap.add_argument(
+        "--find-fname",
+        default="",
+        metavar="STRING",
+        help="scan the FName pool for STRING and return its comp index",
+    )
+    ap.add_argument(
+        "--find-object",
+        default="",
+        metavar="CLASSNAME",
+        help="list live instances whose class name equals CLASSNAME",
+    )
+    ap.add_argument(
+        "--list-ufunctions",
+        default="",
+        metavar="SUBSTR",
+        help="list live UFunction objects whose name contains SUBSTR",
+    )
+    ap.add_argument(
+        "--find-contracts",
+        action="store_true",
+        help="list saved contracts (tag, state) from TATSaveGame",
+    )
+    ap.add_argument(
+        "--contract-poke",
+        default="",
+        metavar="TAG",
+        help="set a saved contract's state (needs --contract-state)",
+    )
+    ap.add_argument(
+        "--contract-state",
+        type=int,
+        default=None,
+        help="ETATContractState value: 0 Unstarted .. 4 Complete",
+    )
+    ap.add_argument(
+        "--set-active",
+        action="store_true",
+        help="also write the tag into LastActiveContract",
+    )
+    ap.add_argument(
+        "--goto-actor",
+        default="",
+        metavar="SUBSTR",
+        help="teleport to a stand-off point facing the nearest actor "
+        "whose class contains SUBSTR (writes loc+rot; experimental)",
+    )
+    ap.add_argument(
+        "--goto-dist",
+        type=float,
+        default=120.0,
+        help="horizontal stand-off distance (cm) for --goto-actor",
+    )
+    ap.add_argument(
+        "--goto-pitch",
+        type=float,
+        default=-35.0,
+        help="pitch (deg) to write; negative looks down",
+    )
+    ap.add_argument(
+        "--goto-keepz",
+        action="store_true",
+        help="keep the pawn's current Z when teleporting (avoid floor clip)",
+    )
+    ap.add_argument(
+        "--goto-citymap",
+        action="store_true",
+        help="stand at the live BP_CityMap tabletop component and aim at it",
+    )
+    ap.add_argument(
+        "--aim-zoff",
+        type=float,
+        default=0.0,
+        help="aim this many cm above the target root (building body)",
+    )
+    ap.add_argument(
+        "--aim-at",
+        default="",
+        metavar="SUBSTR",
+        help="write only ControlRotation to face the nearest placed actor "
+        "whose class contains SUBSTR; prints distance + bearing",
+    )
+    ap.add_argument(
+        "--servo-nav",
+        default="",
+        metavar="SUBSTR",
+        help="navmesh A* waypoint walk to the nearest actor whose class "
+        "contains SUBSTR (requires --nav-file)",
+    )
+    ap.add_argument(
+        "--nav-file",
+        default="",
+        metavar="FILE",
+        help="TAT2NAV1 .nav.bin (game/data/generated/nav/<map>.nav.bin)",
+    )
+    ap.add_argument(
+        "--nav-edges",
+        default="",
+        metavar="FILE",
+        help="nav_tlinks.py output: extra cross-tile poly edges",
+    )
+    ap.add_argument(
+        "--servo",
+        default="",
+        metavar="SUBSTR",
+        help="closed-loop walk-to-target in ONE process (resolve once, "
+        "then xdotool W holds; stops within --servo-stop cm)",
+    )
     ap.add_argument("--servo-iters", type=int, default=12)
     ap.add_argument("--servo-hold", type=float, default=1.0)
     ap.add_argument("--servo-stop", type=float, default=150.0)
-    ap.add_argument("--servo-strafe", action="store_true",
-                    help="strafe after two iterations without >=50 cm progress")
-    ap.add_argument("--cache", default="", metavar="FILE",
-                    help="session cache for the pawn/controller (aim-at only): "
-                         "reuse a previous resolve when the pid matches")
+    ap.add_argument(
+        "--servo-strafe",
+        action="store_true",
+        help="strafe after two iterations without >=50 cm progress",
+    )
+    ap.add_argument(
+        "--cache",
+        default="",
+        metavar="FILE",
+        help="session cache for the pawn/controller (aim-at only): "
+        "reuse a previous resolve when the pid matches",
+    )
     ap.add_argument("--yes-i-mean-it", action="store_true")
     ap.add_argument("--root-off", type=lambda s: int(s, 0), default=None)
     args = ap.parse_args()
@@ -324,7 +466,10 @@ def main():
                         name_to_ptr[nm] = o
             except OSError:
                 continue
-        print(f"fast-naming: metaclass={_meta:#x} named={len(name_to_ptr)}", file=sys.stderr)
+        print(
+            f"fast-naming: metaclass={_meta:#x} named={len(name_to_ptr)}",
+            file=sys.stderr,
+        )
     except OSError as e:
         print(f"fast-naming failed ({e}); legacy scan", file=sys.stderr)
         name_to_ptr = {}
@@ -524,19 +669,36 @@ def main():
                 if "Function" not in cname:
                     continue
                 outer = rd.u64(o + 0x20)
-                rows.append({"name": nm, "addr": hex(o), "outer": namer.name_of_obj(outer),
-                             "parms_size": struct.unpack("<H", rd.read(o + 0xB6, 2))[0]})
+                rows.append(
+                    {
+                        "name": nm,
+                        "addr": hex(o),
+                        "outer": namer.name_of_obj(outer),
+                        "parms_size": struct.unpack("<H", rd.read(o + 0xB6, 2))[0],
+                    }
+                )
             except OSError:
                 continue
         rows.sort(key=lambda r: (r["outer"] or "", r["name"]))
-        print(json.dumps({"mode": "UFUNCTIONS", "substr": sub, "count": len(rows),
-                          "rows": rows[:400]}, indent=1))
+        print(
+            json.dumps(
+                {
+                    "mode": "UFUNCTIONS",
+                    "substr": sub,
+                    "count": len(rows),
+                    "rows": rows[:400],
+                },
+                indent=1,
+            )
+        )
         return 0
 
     if args.fname_bytes:
         want = args.fname_bytes
-        forms = {"ascii": want.encode("utf-8") + b"\x00",
-                 "wide": (want + "\x00").encode("utf-16-le")}
+        forms = {
+            "ascii": want.encode("utf-8") + b"\x00",
+            "wide": (want + "\x00").encode("utf-16-le"),
+        }
         hits = []
         for bi in range(512):
             try:
@@ -552,9 +714,19 @@ def main():
             for kind, pat in forms.items():
                 pos = data.find(pat)
                 if pos >= 2:
-                    hits.append({"index": (bi << 16) | ((pos - 2) // 2),
-                                 "block": bi, "off": pos, "kind": kind})
-        print(json.dumps({"mode": "FNAME-BYTES", "string": want, "hits": hits[:8]}, indent=1))
+                    hits.append(
+                        {
+                            "index": (bi << 16) | ((pos - 2) // 2),
+                            "block": bi,
+                            "off": pos,
+                            "kind": kind,
+                        }
+                    )
+        print(
+            json.dumps(
+                {"mode": "FNAME-BYTES", "string": want, "hits": hits[:8]}, indent=1
+            )
+        )
         return 0
 
     if args.mapnode_map:
@@ -614,21 +786,29 @@ def main():
                     body = ln * (2 if wide else 1)
                     step = (2 + body + 1 + 1) & ~1
                     if off + step <= len(data):
-                        raw = data[off + 2: off + 2 + ln * (2 if wide else 1)]
+                        raw = data[off + 2 : off + 2 + ln * (2 if wide else 1)]
                         try:
                             s = raw.decode("utf-16-le" if wide else "utf-8", "replace")
                         except Exception:  # noqa: BLE001
                             s = ""
                         if s in hits and len(hits[s]) < 8:
                             idx = (bi << 16) | (off // 2)
-                            hits[s].append({"index": idx, "block": bi, "off": off,
-                                            "wide": bool(wide)})
+                            hits[s].append(
+                                {
+                                    "index": idx,
+                                    "block": bi,
+                                    "off": off,
+                                    "wide": bool(wide),
+                                }
+                            )
                         off += step
                         continue
                 off += 2
             if all(hits[w] for w in want_list):
                 break
-        print(json.dumps({"mode": "FNAME", "strings": want_list, "hits": hits}, indent=1))
+        print(
+            json.dumps({"mode": "FNAME", "strings": want_list, "hits": hits}, indent=1)
+        )
         return 0
 
     if args.find_object:
@@ -648,8 +828,17 @@ def main():
             except OSError:
                 pass
             rows.append({"addr": hex(o), "name": namer.name_of_obj(o), "outer": outer})
-        print(json.dumps({"mode": "FIND-OBJECT", "class": want, "count": len(rows),
-                          "rows": rows[:50]}, indent=1))
+        print(
+            json.dumps(
+                {
+                    "mode": "FIND-OBJECT",
+                    "class": want,
+                    "count": len(rows),
+                    "rows": rows[:50],
+                },
+                indent=1,
+            )
+        )
         return 0
 
     # --- UFunction locator (for in-process ProcessEvent calls) -------------
@@ -667,26 +856,30 @@ def main():
             if "Function" not in cname:
                 continue
             outer = rd.u64(o + 0x20)
-            rows.append({
-                "addr": hex(o), "class": cname,
-                "outer": hex(outer),
-                "outer_name": namer.name_of_obj(outer),
-                "parms_size": struct.unpack("<H", rd.read(o + 0xB6, 2))[0],
-                "func_ptr": hex(rd.u64(o + 0xD8)),
-            })
+            rows.append(
+                {
+                    "addr": hex(o),
+                    "class": cname,
+                    "outer": hex(outer),
+                    "outer_name": namer.name_of_obj(outer),
+                    "parms_size": struct.unpack("<H", rd.read(o + 0xB6, 2))[0],
+                    "func_ptr": hex(rd.u64(o + 0xD8)),
+                }
+            )
         print(json.dumps({"mode": "UFUNCTION", "name": want, "rows": rows}, indent=1))
         return 0
 
     # --- contracts: FTATPlayerProgression.Contracts (TArray @save+0x108)
     # entries are FTATContractWithStatus{tag @0x0, State @0x8}, stride 0xC;
     # LastActiveContract tag @save+0x118. Layout from TAT.hpp:922,2125,12291.
-    CONTRACTS_OFF = 0x110   # 0x0E0 _playerSaveData + 0x08 PlayerProgression + 0x28
-    ACTIVE_OFF = 0x120      # + 0x38 LastActiveContract
+    CONTRACTS_OFF = 0x110  # 0x0E0 _playerSaveData + 0x08 PlayerProgression + 0x28
+    ACTIVE_OFF = 0x120  # + 0x38 LastActiveContract
     if args.find_contracts or args.contract_poke:
         saves = [o for o in objs if namer.name_of_obj(o) == "TATSaveGame"]
         if not saves:
             print(json.dumps({"mode": "CONTRACTS", "error": "no TATSaveGame"}))
             return 6
+
         # Prefer the live instance: one whose contract array is non-empty or
         # whose Outer is not a package (D2E65 read the template, num=0).
         def _rank(o):
@@ -700,6 +893,7 @@ def main():
             except OSError:
                 ocls = None
             return (n == 0, ocls in (None, "Package", "Class"), hex(o))
+
         saves.sort(key=_rank)
         o = saves[0]
         data_ptr = rd.u64(o + CONTRACTS_OFF)
@@ -715,13 +909,25 @@ def main():
                 tag = None
             state = rd.read(base + 0x8, 1)[0]
             rows.append({"i": i, "addr": hex(base), "tag": tag, "state": state})
-        doc = {"mode": "CONTRACTS", "save": hex(o), "data": hex(data_ptr),
-               "num": num, "max": maxn, "rows": rows}
+        doc = {
+            "mode": "CONTRACTS",
+            "save": hex(o),
+            "data": hex(data_ptr),
+            "num": num,
+            "max": maxn,
+            "rows": rows,
+        }
         if args.contract_poke:
             want = args.contract_poke
-            hit = next((r for r in rows if (r["tag"] or "").split(".")[-1] == want.split(".")[-1]
-                        and (r["tag"] or "") == want), None) or next(
-                (r for r in rows if want in (r["tag"] or "")), None)
+            hit = next(
+                (
+                    r
+                    for r in rows
+                    if (r["tag"] or "").split(".")[-1] == want.split(".")[-1]
+                    and (r["tag"] or "") == want
+                ),
+                None,
+            ) or next((r for r in rows if want in (r["tag"] or "")), None)
             if hit is None:
                 doc["poke_error"] = f"tag {want!r} not in saved contracts"
                 print(json.dumps(doc, indent=1))
@@ -731,19 +937,31 @@ def main():
                 print(json.dumps(doc, indent=1))
                 return 2
             import ctypes
+
             libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
             class IOV8(ctypes.Structure):
                 _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
             def wr(addr, payload):
                 buf = ctypes.create_string_buffer(payload, len(payload))
                 li = IOV8(ctypes.addressof(buf), len(payload))
                 ri = IOV8(addr, len(payload))
-                return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
-                                              ctypes.c_size_t(1), ctypes.byref(ri),
-                                              ctypes.c_size_t(1), ctypes.c_ulong(0))
+                return libc.process_vm_writev(
+                    ctypes.c_int(args.pid),
+                    ctypes.byref(li),
+                    ctypes.c_size_t(1),
+                    ctypes.byref(ri),
+                    ctypes.c_size_t(1),
+                    ctypes.c_ulong(0),
+                )
+
             n1 = wr(int(hit["addr"], 16) + 8, bytes([args.contract_state & 0xFF]))
-            doc["poke"] = {"tag": hit["tag"], "state_after": rd.read(int(hit["addr"], 16) + 8, 1)[0],
-                           "write_bytes": n1}
+            doc["poke"] = {
+                "tag": hit["tag"],
+                "state_after": rd.read(int(hit["addr"], 16) + 8, 1)[0],
+                "write_bytes": n1,
+            }
             if args.set_active:
                 n2 = wr(o + ACTIVE_OFF, rd.read(int(hit["addr"], 16), 8))
                 doc["poke"]["set_active_bytes"] = n2
@@ -771,39 +989,60 @@ def main():
             except OSError:
                 pass
             live = ocls not in (None, "Package", "Class", "BlueprintGeneratedClass")
-            cand.append({"addr": hex(o), "outer": hex(outer) if outer else None,
-                         "outer_class": ocls, "live_preferred": live})
+            cand.append(
+                {
+                    "addr": hex(o),
+                    "outer": hex(outer) if outer else None,
+                    "outer_class": ocls,
+                    "live_preferred": live,
+                }
+            )
         cand.sort(key=lambda c: (not c["live_preferred"], c["addr"]))
-        doc = {"mode": "FTUE-SAVE", "save_objects": [hex(o) for o in saves],
-               "save_candidates": cand}
+        doc = {
+            "mode": "FTUE-SAVE",
+            "save_objects": [hex(o) for o in saves],
+            "save_candidates": cand,
+        }
         if not saves:
             doc["error"] = "no TATSaveGame object resident in this state"
             print(json.dumps(doc, indent=1))
             return 6
         o = int(cand[0]["addr"], 16)
         cur = rd.read(o + FTUE_OFF, 1)[0]
-        doc.update({"save": hex(o), "off": hex(FTUE_OFF),
-                    "ftue_state_before": cur})
+        doc.update({"save": hex(o), "off": hex(FTUE_OFF), "ftue_state_before": cur})
         if args.ftue_poke is not None:
             if not args.yes_i_mean_it:
                 print("refusing save poke without --yes-i-mean-it", file=sys.stderr)
                 return 2
             import ctypes
+
             libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
             class IOV2(ctypes.Structure):
                 _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
             payload = bytes([args.ftue_poke & 0xFF])
             lbuf = ctypes.create_string_buffer(payload, 1)
             li = IOV2(ctypes.addressof(lbuf), 1)
             ri = IOV2(o + FTUE_OFF, 1)
             got = libc.process_vm_writev(
-                ctypes.c_int(args.pid), ctypes.byref(li), ctypes.c_size_t(1),
-                ctypes.byref(ri), ctypes.c_size_t(1), ctypes.c_ulong(0))
+                ctypes.c_int(args.pid),
+                ctypes.byref(li),
+                ctypes.c_size_t(1),
+                ctypes.byref(ri),
+                ctypes.c_size_t(1),
+                ctypes.c_ulong(0),
+            )
             after = rd.read(o + FTUE_OFF, 1)[0]
-            doc.update({"vm_writev_returned": got, "ftue_state_requested": args.ftue_poke,
-                        "ftue_state_after": after,
-                        "note": "write into our own copied prefix only; loader BeginPlay "
-                                "reads this gate (BP_ThievesDenFTUELoader bytecode)"})
+            doc.update(
+                {
+                    "vm_writev_returned": got,
+                    "ftue_state_requested": args.ftue_poke,
+                    "ftue_state_after": after,
+                    "note": "write into our own copied prefix only; loader BeginPlay "
+                    "reads this gate (BP_ThievesDenFTUELoader bytecode)",
+                }
+            )
         print(json.dumps(doc, indent=1))
         return 0
 
@@ -812,14 +1051,17 @@ def main():
         import math as _m6
         import subprocess as _sp2
         import time as _t2
+
         if not args.nav_file:
             print(json.dumps({"mode": "SERVO-NAV", "error": "--nav-file required"}))
             return 2
         if not player:
             print(json.dumps({"mode": "SERVO-NAV", "error": "no player pawn"}))
             return 3
-        tgt = next((r for r in player
-                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        tgt = next(
+            (r for r in player if "BP_Player_Base_C" in (r.get("class_chain") or [])),
+            player[0],
+        )
         root = int(tgt["root"], 16)
         ctrl_i = int(tgt["controller"], 16) if tgt.get("controller") else None
         sub = args.servo_nav
@@ -847,7 +1089,11 @@ def main():
             if r2 is not None and loc2 != [0.0, 0.0, 0.0]:
                 doors.append((loc2, cn))
         if not targets:
-            print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "error": "no placed candidate"}))
+            print(
+                json.dumps(
+                    {"mode": "SERVO-NAV", "substr": sub, "error": "no placed candidate"}
+                )
+            )
             return 5
         mesh = nav_load(args.nav_file)
         adj, cent = nav_adjacency(mesh)
@@ -860,13 +1106,20 @@ def main():
                     adj[b].add(a)
                     tlink_count += 1
         cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
-        _o, tloc, tcls = min(targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
+        _o, tloc, tcls = min(
+            targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur))
+        )
         cur_n, tloc_n = w2n(cur), w2n(tloc)
         # Start-poly flake fix (D2E49): rank start polys by distance and try the
         # nearest 8; for each, also try the nearest 3 target candidates until a
         # non-empty path is found. The chosen pair is recorded.
-        starts = sorted(range(len(cent)), key=lambda i: (
-            abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:8]
+        starts = sorted(
+            range(len(cent)),
+            key=lambda i: (
+                abs(cent[i][2] - cur_n[2]) > 4000.0,
+                math.dist(cent[i], cur_n),
+            ),
+        )[:8]
         # Choose a *reachable* target: iterate all placed instances (cap 8),
         # for each compute its 3 goal polys and try the 8 start polys.
         # Runtime-bounded selection (D2E60 rc=124 postmortem): one goal poly
@@ -880,14 +1133,25 @@ def main():
         for _attempt in range(3):
             cur = comp_loc(rd, root) or cur
             cur_n = w2n(cur)
-            starts = sorted(range(len(cent)), key=lambda i: (
-                abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:8]
+            starts = sorted(
+                range(len(cent)),
+                key=lambda i: (
+                    abs(cent[i][2] - cur_n[2]) > 4000.0,
+                    math.dist(cent[i], cur_n),
+                ),
+            )[:8]
             path_retries = _attempt
             for t_obj, t_loc, t_cls in sorted(
-                    targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))[:8]:
+                targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur))
+            )[:8]:
                 t_n = w2n(t_loc)
-                g_cand = min(range(len(cent)), key=lambda i: (
-                    abs(cent[i][2] - t_n[2]) > 4000.0, math.dist(cent[i], t_n)))
+                g_cand = min(
+                    range(len(cent)),
+                    key=lambda i: (
+                        abs(cent[i][2] - t_n[2]) > 4000.0,
+                        math.dist(cent[i], t_n),
+                    ),
+                )
                 for s_cand in starts:
                     astar_attempts += 1
                     cand_path = nav_astar(adj, cent, s_cand, g_cand)
@@ -900,23 +1164,35 @@ def main():
             if path:
                 break
             import time as _t3
+
             _t3.sleep(1.5)
         if chosen:
             _o, tloc, tcls = chosen
+
         def wr_rot(rot):
             if ctrl_i is None:
                 return -1
             import ctypes
+
             libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
             class IOV7(ctypes.Structure):
                 _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
             buf = ctypes.create_string_buffer(struct.pack("<3d", *rot), 24)
             li = IOV7(ctypes.addressof(buf), 24)
             ri = IOV7(ctrl_i + 0x328, 24)
-            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
-                                          ctypes.c_size_t(1), ctypes.byref(ri),
-                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+            return libc.process_vm_writev(
+                ctypes.c_int(args.pid),
+                ctypes.byref(li),
+                ctypes.c_size_t(1),
+                ctypes.byref(ri),
+                ctypes.c_size_t(1),
+                ctypes.c_ulong(0),
+            )
+
         steps = []
+
         def walk_towards(pt, stop_cm, max_steps):
             prev_d = None
             stall = 0
@@ -930,8 +1206,9 @@ def main():
                 yaw = _m6.degrees(_m6.atan2(dy, dx))
                 pitch = _m6.degrees(_m6.atan2(pt[2] - (c2[2] + 160.0), max(dist, 1.0)))
                 wr_rot([pitch, yaw, 0.0])
-                steps.append({"to": [round(v) for v in pt], "dist": round(dist, 1),
-                              "step": s})
+                steps.append(
+                    {"to": [round(v) for v in pt], "dist": round(dist, 1), "step": s}
+                )
                 if dist <= stop_cm:
                     return True
                 stalled = prev_d is not None and (prev_d - dist) < 25.0
@@ -968,16 +1245,20 @@ def main():
                         # aim at the nearest door before pressing f
                         c4 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
                         dloc, dcls = min(
-                            doors, key=lambda d: sum((a - b) ** 2 for a, b in zip(d[0], c4)))
+                            doors,
+                            key=lambda d: sum((a - b) ** 2 for a, b in zip(d[0], c4)),
+                        )
                         ddx, ddy = dloc[0] - c4[0], dloc[1] - c4[1]
                         ddist = _m6.hypot(ddx, ddy)
                         if ddist < 900.0:
                             dyaw = _m6.degrees(_m6.atan2(ddy, ddx))
-                            dpitch = _m6.degrees(_m6.atan2(
-                                dloc[2] - (c4[2] + 160.0), max(ddist, 1.0)))
+                            dpitch = _m6.degrees(
+                                _m6.atan2(dloc[2] - (c4[2] + 160.0), max(ddist, 1.0))
+                            )
                             wr_rot([dpitch, dyaw, 0.0])
-                            steps.append({"action": f"aim_door_{dcls}",
-                                          "dist": round(ddist, 1)})
+                            steps.append(
+                                {"action": f"aim_door_{dcls}", "dist": round(ddist, 1)}
+                            )
                             _sp2.run(["xdotool", "key", "f"], check=False)
                             _t2.sleep(0.8)
                     stall = 0
@@ -991,6 +1272,7 @@ def main():
                 prev_d = dist
                 _t2.sleep(0.2)
             return False
+
         # Poly-hop controller (D2E104 postmortem): each step recompute the
         # nearest path polygon and aim at the NEXT polygon's centroid, so drift
         # cannot accumulate across waypoints. Entry = within 90 cm of centroid.
@@ -1022,8 +1304,14 @@ def main():
             yaw = _m6.degrees(_m6.atan2(dy, dx))
             pitch = _m6.degrees(_m6.atan2(tgt[2] - (c2[2] + 160.0), max(dist, 1.0)))
             wr_rot([pitch, yaw, 0.0])
-            hop_steps.append({"step": step, "idx": idx, "dist": round(dist, 1),
-                              "tgt": [round(v) for v in tgt]})
+            hop_steps.append(
+                {
+                    "step": step,
+                    "idx": idx,
+                    "dist": round(dist, 1),
+                    "tgt": [round(v) for v in tgt],
+                }
+            )
             if idx >= len(path) - 1 and dist <= args.servo_stop:
                 break
             stalled = prev_d is not None and (prev_d - dist) < 15.0
@@ -1035,13 +1323,23 @@ def main():
                     _sp2.run(["xdotool", "keyup", key], check=False)
                 if doors:
                     c4 = comp_loc(rd, root) or c2
-                    dloc, dcls = min(doors, key=lambda d: sum(
-                        (a - b) ** 2 for a, b in zip(d[0], c4)))
+                    dloc, dcls = min(
+                        doors, key=lambda d: sum((a - b) ** 2 for a, b in zip(d[0], c4))
+                    )
                     ddx, ddy = dloc[0] - c4[0], dloc[1] - c4[1]
                     ddist = _m6.hypot(ddx, ddy)
                     if ddist < 900.0:
-                        wr_rot([_m6.degrees(_m6.atan2(dloc[2] - (c4[2] + 160.0), max(ddist, 1.0))),
-                                _m6.degrees(_m6.atan2(ddy, ddx)), 0.0])
+                        wr_rot(
+                            [
+                                _m6.degrees(
+                                    _m6.atan2(
+                                        dloc[2] - (c4[2] + 160.0), max(ddist, 1.0)
+                                    )
+                                ),
+                                _m6.degrees(_m6.atan2(ddy, ddx)),
+                                0.0,
+                            ]
+                        )
                         _sp2.run(["xdotool", "key", "f"], check=False)
                         _t2.sleep(0.6)
                 stall = 0
@@ -1053,15 +1351,30 @@ def main():
         final = comp_loc(rd, root) or [0.0, 0.0, 0.0]
         final_d = _m6.hypot(tloc[0] - final[0], tloc[1] - final[1])
         ok = final_d <= args.servo_stop
-        reached = [s["idx"] for s in hop_steps[::max(1, len(hop_steps) // 10)]]
-        print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
-                          "target_class": tcls, "start_poly": sp, "goal_poly": gp,
-                          "path_polys": len(path), "path_retries": path_retries, "tlinks": tlink_count,
-                          "doors_count": len(doors),
-                          "astar_attempts": astar_attempts, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
-                          "waypoint_hits": reached, "final_in_range": ok,
-                          "final_dist_cm": round(final_d, 1),
-                          "steps": hop_steps[-30:]}, indent=1))
+        reached = [s["idx"] for s in hop_steps[:: max(1, len(hop_steps) // 10)]]
+        print(
+            json.dumps(
+                {
+                    "mode": "SERVO-NAV",
+                    "substr": sub,
+                    "target": tloc,
+                    "target_class": tcls,
+                    "start_poly": sp,
+                    "goal_poly": gp,
+                    "path_polys": len(path),
+                    "path_retries": path_retries,
+                    "tlinks": tlink_count,
+                    "doors_count": len(doors),
+                    "astar_attempts": astar_attempts,
+                    "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
+                    "waypoint_hits": reached,
+                    "final_in_range": ok,
+                    "final_dist_cm": round(final_d, 1),
+                    "steps": hop_steps[-30:],
+                },
+                indent=1,
+            )
+        )
         return 0 if ok else 4
 
     # --- servo: resolve once, then loop aim+walk with xdotool (fast) --------
@@ -1069,11 +1382,14 @@ def main():
         import math as _m5
         import subprocess as _sp
         import time as _t
+
         if not player:
             print(json.dumps({"mode": "SERVO", "error": "no player pawn"}))
             return 3
-        tgt = next((r for r in player
-                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        tgt = next(
+            (r for r in player if "BP_Player_Base_C" in (r.get("class_chain") or [])),
+            player[0],
+        )
         root = int(tgt["root"], 16)
         ctrl = tgt.get("controller")
         ctrl_i = int(ctrl, 16) if ctrl else None
@@ -1090,41 +1406,72 @@ def main():
                 if r2 is not None and loc2 != [0.0, 0.0, 0.0]:
                     targets.append((o, loc2, cn))
         if not targets:
-            print(json.dumps({"mode": "SERVO", "substr": sub, "error": "no placed candidate"}))
+            print(
+                json.dumps(
+                    {"mode": "SERVO", "substr": sub, "error": "no placed candidate"}
+                )
+            )
             return 5
         prev = None
         stall = 0
         out = []
+
         def wr_rot(rot):
             if ctrl_i is None:
                 return -1
             import ctypes
+
             libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
             class IOV6(ctypes.Structure):
                 _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
             buf = ctypes.create_string_buffer(struct.pack("<3d", *rot), 24)
             li = IOV6(ctypes.addressof(buf), 24)
             ri = IOV6(ctrl_i + 0x328, 24)
-            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
-                                          ctypes.c_size_t(1), ctypes.byref(ri),
-                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+            return libc.process_vm_writev(
+                ctypes.c_int(args.pid),
+                ctypes.byref(li),
+                ctypes.c_size_t(1),
+                ctypes.byref(ri),
+                ctypes.c_size_t(1),
+                ctypes.c_ulong(0),
+            )
+
         for i in range(1, args.servo_iters + 1):
             cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
-            o, loc2, cn = min(targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
+            o, loc2, cn = min(
+                targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur))
+            )
             dx, dy = loc2[0] - cur[0], loc2[1] - cur[1]
             dist = _m5.hypot(dx, dy)
             yaw = _m5.degrees(_m5.atan2(dy, dx))
             eye = cur[2] + 160.0
             pitch = _m5.degrees(_m5.atan2(loc2[2] - eye, max(dist, 1.0)))
             wr_rot([pitch, yaw, 0.0])
-            rec = {"i": i, "dist_cm": round(dist, 1), "bearing": round(yaw, 1),
-                   "pitch": round(pitch, 1), "class": cn}
+            rec = {
+                "i": i,
+                "dist_cm": round(dist, 1),
+                "bearing": round(yaw, 1),
+                "pitch": round(pitch, 1),
+                "class": cn,
+            }
             if dist <= args.servo_stop:
                 out.append(rec)
-                print(json.dumps({"mode": "SERVO", "substr": sub, "iterations": out,
-                                  "stop": args.servo_stop, "in_range": True}, indent=1))
+                print(
+                    json.dumps(
+                        {
+                            "mode": "SERVO",
+                            "substr": sub,
+                            "iterations": out,
+                            "stop": args.servo_stop,
+                            "in_range": True,
+                        },
+                        indent=1,
+                    )
+                )
                 return 0
-            stalled = (prev is not None and (prev - dist) < 50.0)
+            stalled = prev is not None and (prev - dist) < 50.0
             stall = stall + 1 if stalled else 0
             if args.servo_strafe and stall >= 2:
                 rec["action"] = "strafe"
@@ -1143,13 +1490,24 @@ def main():
             prev = dist
             out.append(rec)
             _t.sleep(0.5)
-        print(json.dumps({"mode": "SERVO", "substr": sub, "iterations": out,
-                          "stop": args.servo_stop, "in_range": False}, indent=1))
+        print(
+            json.dumps(
+                {
+                    "mode": "SERVO",
+                    "substr": sub,
+                    "iterations": out,
+                    "stop": args.servo_stop,
+                    "in_range": False,
+                },
+                indent=1,
+            )
+        )
         return 0
 
     # --- aim-at: closed-loop servo primitive (rotate only, never translate) --
     if args.aim_at:
         import math as _m4
+
         cache_doc = None
         if args.cache:
             try:
@@ -1160,19 +1518,34 @@ def main():
                 cache_doc = None
         if not player and cache_doc:
             # reconstruct a minimal player record from the cache
-            player = [{"root": cache_doc["root"], "controller": cache_doc.get("controller"),
-                       "class_chain": ["BP_Player_Base_C"], "pawn_name": "cached",
-                       "pawn": cache_doc.get("pawn")}]
+            player = [
+                {
+                    "root": cache_doc["root"],
+                    "controller": cache_doc.get("controller"),
+                    "class_chain": ["BP_Player_Base_C"],
+                    "pawn_name": "cached",
+                    "pawn": cache_doc.get("pawn"),
+                }
+            ]
         if not player:
             print(json.dumps({"mode": "AIM-AT", "error": "no player pawn"}))
             return 3
-        tgt = next((r for r in player
-                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        tgt = next(
+            (r for r in player if "BP_Player_Base_C" in (r.get("class_chain") or [])),
+            player[0],
+        )
         if args.cache and not cache_doc:
             try:
-                Path(args.cache).write_text(json.dumps({
-                    "pid": args.pid, "root": tgt["root"],
-                    "controller": tgt.get("controller"), "pawn": tgt.get("pawn")}))
+                Path(args.cache).write_text(
+                    json.dumps(
+                        {
+                            "pid": args.pid,
+                            "root": tgt["root"],
+                            "controller": tgt.get("controller"),
+                            "pawn": tgt.get("pawn"),
+                        }
+                    )
+                )
             except OSError:
                 pass
         sub = args.aim_at
@@ -1189,11 +1562,17 @@ def main():
                 continue
             cand.append((loc2, cn, o))
         if not cand:
-            print(json.dumps({"mode": "AIM-AT", "substr": sub, "error": "no placed candidate"}))
+            print(
+                json.dumps(
+                    {"mode": "AIM-AT", "substr": sub, "error": "no placed candidate"}
+                )
+            )
             return 5
         root = int(tgt["root"], 16)
         cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
-        loc2, cn, o = min(cand, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[0], cur)))
+        loc2, cn, o = min(
+            cand, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[0], cur))
+        )
         dx, dy = loc2[0] - cur[0], loc2[1] - cur[1]
         dist = _m4.hypot(dx, dy)
         yaw = _m4.degrees(_m4.atan2(dy, dx))
@@ -1202,35 +1581,62 @@ def main():
         pitch = _m4.degrees(_m4.atan2((loc2[2] + args.aim_zoff) - eye, max(dist, 1.0)))
         rot = [pitch, yaw, 0.0]
         import ctypes
+
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
         class IOV5(ctypes.Structure):
             _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
         buf = ctypes.create_string_buffer(struct.pack("<3d", *rot), 24)
         li = IOV5(ctypes.addressof(buf), 24)
-        ri = IOV5(int(tgt["controller"], 16) + 0x328 if tgt.get("controller") else 0, 24)
-        n = libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
-                                    ctypes.c_size_t(1), ctypes.byref(ri),
-                                    ctypes.c_size_t(1), ctypes.c_ulong(0)) if tgt.get("controller") else -1
-        print(json.dumps({"mode": "AIM-AT", "substr": sub, "chosen": cn,
-                          "player": [round(v, 1) for v in cur],
-                          "target": [round(v, 1) for v in loc2],
-                          "dist_cm": round(dist, 1),
-                          "bearing_deg": round(yaw, 1),
-                          "pitch_deg": round(pitch, 1),
-                          "ctrlrot_bytes": n}, indent=1, default=str))
+        ri = IOV5(
+            int(tgt["controller"], 16) + 0x328 if tgt.get("controller") else 0, 24
+        )
+        n = (
+            libc.process_vm_writev(
+                ctypes.c_int(args.pid),
+                ctypes.byref(li),
+                ctypes.c_size_t(1),
+                ctypes.byref(ri),
+                ctypes.c_size_t(1),
+                ctypes.c_ulong(0),
+            )
+            if tgt.get("controller")
+            else -1
+        )
+        print(
+            json.dumps(
+                {
+                    "mode": "AIM-AT",
+                    "substr": sub,
+                    "chosen": cn,
+                    "player": [round(v, 1) for v in cur],
+                    "target": [round(v, 1) for v in loc2],
+                    "dist_cm": round(dist, 1),
+                    "bearing_deg": round(yaw, 1),
+                    "pitch_deg": round(pitch, 1),
+                    "ctrlrot_bytes": n,
+                },
+                indent=1,
+                default=str,
+            )
+        )
         return 0 if n == 24 else 4
 
     # --- goto-citymap: derive the stand from the live tabletop component ---
     if args.goto_citymap:
         import math as _m3
+
         if not args.yes_i_mean_it:
             print("refusing goto-citymap without --yes-i-mean-it", file=sys.stderr)
             return 2
         if not player:
             print("no player pawn found; refusing", file=sys.stderr)
             return 3
-        tgt = next((r for r in player
-                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        tgt = next(
+            (r for r in player if "BP_Player_Base_C" in (r.get("class_chain") or [])),
+            player[0],
+        )
         actor = None
         for o in objs:
             try:
@@ -1240,7 +1646,11 @@ def main():
             except OSError:
                 continue
         if actor is None:
-            print(json.dumps({"mode": "GOTO-CITYMAP", "error": "BP_CityMap_C not resident"}))
+            print(
+                json.dumps(
+                    {"mode": "GOTO-CITYMAP", "error": "BP_CityMap_C not resident"}
+                )
+            )
             return 5
         acl = rd.u64(actor + CLASS_OFF)
         aroot, aloc = root_and_loc(actor, root_off)
@@ -1253,7 +1663,10 @@ def main():
                 cname = namer.name_of_obj(ccls) or ""
             except OSError:
                 continue
-            if "StaticMeshComponent" not in " ".join(chain_names(ccls)) and "StaticMeshComponent" not in cname:
+            if (
+                "StaticMeshComponent" not in " ".join(chain_names(ccls))
+                and "StaticMeshComponent" not in cname
+            ):
                 continue
             loc = comp_loc(rd, o)
             if loc is None:
@@ -1264,9 +1677,18 @@ def main():
                 scl = [1, 1, 1]
             comps.append({"comp": o, "class": cname, "rel": loc, "scale": scl})
         if not comps:
-            print(json.dumps({"mode": "GOTO-CITYMAP", "error": "no StaticMeshComponent children",
-                              "actor": hex(actor), "actor_loc": aloc}))
+            print(
+                json.dumps(
+                    {
+                        "mode": "GOTO-CITYMAP",
+                        "error": "no StaticMeshComponent children",
+                        "actor": hex(actor),
+                        "actor_loc": aloc,
+                    }
+                )
+            )
             return 5
+
         # Some children carry world-space coords in RelativeLocation
         # (bAbsoluteLocation); normalise, keep the ones near the actor, then
         # pick the highest surface = the parchment/table top (D2E24 postmortem:
@@ -1276,8 +1698,13 @@ def main():
             if abs(r[0] - aloc[0]) < 1 and abs(r[1] - aloc[1]) < 1:
                 return list(r)  # absolute-space component
             return [aloc[0] + r[0], aloc[1] + r[1], aloc[2] + r[2]]
-        near = [c for c in comps
-                if abs(world_of(c)[0] - aloc[0]) < 400 and abs(world_of(c)[1] - aloc[1]) < 400]
+
+        near = [
+            c
+            for c in comps
+            if abs(world_of(c)[0] - aloc[0]) < 400
+            and abs(world_of(c)[1] - aloc[1]) < 400
+        ]
         pool = near or comps
         pool.sort(key=lambda c: world_of(c)[2], reverse=True)
         top = pool[0]
@@ -1291,43 +1718,75 @@ def main():
         pitch = _m3.degrees(_m3.atan2(tz - eye, max(args.goto_dist, 1.0)))
         rot = [pitch, yaw, 0.0]
         import ctypes
+
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
         class IOV4(ctypes.Structure):
             _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
         def wr4(addr, payload):
             buf = ctypes.create_string_buffer(payload, len(payload))
             li = IOV4(ctypes.addressof(buf), len(payload))
             ri = IOV4(addr, len(payload))
-            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
-                                          ctypes.c_size_t(1), ctypes.byref(ri),
-                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+            return libc.process_vm_writev(
+                ctypes.c_int(args.pid),
+                ctypes.byref(li),
+                ctypes.c_size_t(1),
+                ctypes.byref(ri),
+                ctypes.c_size_t(1),
+                ctypes.c_ulong(0),
+            )
+
         root = int(tgt["root"], 16)
         n1 = wr4(root + SCENE_LOC, struct.pack("<3d", sx, sy, sz))
         n2 = wr4(root + SCENE_ROT, struct.pack("<3d", *rot))
         ctrl = tgt.get("controller")
         n3 = wr4(int(ctrl, 16) + 0x328, struct.pack("<3d", *rot)) if ctrl else None
-        print(json.dumps({
-            "mode": "GOTO-CITYMAP", "actor": hex(actor), "actor_loc": aloc,
-            "components": [{**{k: v for k, v in c.items() if k != "comp"},
-                            "comp": hex(c["comp"])} for c in comps[:8]],
-            "chosen_tabletop": {"class": top["class"], "world": world,
-                                "rule": "highest near-actor surface"},
-            "stand": [sx, sy, sz], "rot_written": rot, "write_loc": n1,
-            "write_rot": n2, "write_ctrlrot": n3, "loc_after": comp_loc(rd, root),
-        }, indent=1, default=str))
+        print(
+            json.dumps(
+                {
+                    "mode": "GOTO-CITYMAP",
+                    "actor": hex(actor),
+                    "actor_loc": aloc,
+                    "components": [
+                        {
+                            **{k: v for k, v in c.items() if k != "comp"},
+                            "comp": hex(c["comp"]),
+                        }
+                        for c in comps[:8]
+                    ],
+                    "chosen_tabletop": {
+                        "class": top["class"],
+                        "world": world,
+                        "rule": "highest near-actor surface",
+                    },
+                    "stand": [sx, sy, sz],
+                    "rot_written": rot,
+                    "write_loc": n1,
+                    "write_rot": n2,
+                    "write_ctrlrot": n3,
+                    "loc_after": comp_loc(rd, root),
+                },
+                indent=1,
+                default=str,
+            )
+        )
         return 0 if n1 == 24 else 4
 
     # --- goto-actor: write loc AND rot so the camera faces the target ------
     if args.goto_actor:
         import math as _m
+
         if not args.yes_i_mean_it:
             print("refusing goto-actor without --yes-i-mean-it", file=sys.stderr)
             return 2
         if not player:
             print("no player pawn found; refusing", file=sys.stderr)
             return 3
-        tgt = next((r for r in player
-                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        tgt = next(
+            (r for r in player if "BP_Player_Base_C" in (r.get("class_chain") or [])),
+            player[0],
+        )
         sub = args.goto_actor
         cand = []
         for o in objs:
@@ -1342,32 +1801,51 @@ def main():
                 continue
             cand.append((o, loc2, cn))
         if not cand:
-            print(json.dumps({"mode": "GOTO-ACTOR", "substr": sub,
-                              "error": "no placed candidate"}))
+            print(
+                json.dumps(
+                    {
+                        "mode": "GOTO-ACTOR",
+                        "substr": sub,
+                        "error": "no placed candidate",
+                    }
+                )
+            )
             return 5
         root = int(tgt["root"], 16)
         cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
         # deterministic tie-break: nearest to current pawn position
-        o, loc2, cn = min(cand, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
+        o, loc2, cn = min(
+            cand, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur))
+        )
         sz = cur[2] if (args.goto_keepz and cur) else loc2[2] - 50.0
         sx, sy = loc2[0] + args.goto_dist, loc2[1]
         yaw = _m.degrees(_m.atan2(loc2[1] - sy, loc2[0] - sx))
         rot = [args.goto_pitch, yaw, 0.0]
         import ctypes
+
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
         class IOV3(ctypes.Structure):
             _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
         def wr(addr, payload):
             buf = ctypes.create_string_buffer(payload, len(payload))
             li = IOV3(ctypes.addressof(buf), len(payload))
             ri = IOV3(addr, len(payload))
-            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
-                                          ctypes.c_size_t(1), ctypes.byref(ri),
-                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+            return libc.process_vm_writev(
+                ctypes.c_int(args.pid),
+                ctypes.byref(li),
+                ctypes.c_size_t(1),
+                ctypes.byref(ri),
+                ctypes.c_size_t(1),
+                ctypes.c_ulong(0),
+            )
+
         n1 = wr(root + SCENE_LOC, struct.pack("<3d", sx, sy, sz))
         # pitch re-derived from the actual eye height when --goto-keepz is set
         if args.goto_keepz and cur:
             import math as _m2
+
             # target - eye (negative when target is below eye => look down)
             dz = loc2[2] - (cur[2] + 160.0)  # eye ~ root+160
             if args.goto_dist > 1.0:
@@ -1380,28 +1858,47 @@ def main():
         ctrl_hex = tgt.get("controller")
         if ctrl_hex:
             n3 = wr(int(ctrl_hex, 16) + 0x328, struct.pack("<3d", *rot))
-        print(json.dumps({
-            "mode": "GOTO-ACTOR", "substr": sub, "chosen": hex(o), "class": cn,
-            "target_loc": loc2, "stand": [sx, sy, sz], "rot_written": rot,
-            "dist_h": args.goto_dist, "write_loc_bytes": n1, "write_rot_bytes": n2,
-            "write_ctrlrot_bytes": n3, "controller": ctrl_hex,
-            "loc_after": comp_loc(rd, root),
-            "note": "raw writes; no engine sweep. Calls: follow with f press.",
-        }, indent=1, default=str))
+        print(
+            json.dumps(
+                {
+                    "mode": "GOTO-ACTOR",
+                    "substr": sub,
+                    "chosen": hex(o),
+                    "class": cn,
+                    "target_loc": loc2,
+                    "stand": [sx, sy, sz],
+                    "rot_written": rot,
+                    "dist_h": args.goto_dist,
+                    "write_loc_bytes": n1,
+                    "write_rot_bytes": n2,
+                    "write_ctrlrot_bytes": n3,
+                    "controller": ctrl_hex,
+                    "loc_after": comp_loc(rd, root),
+                    "note": "raw writes; no engine sweep. Calls: follow with f press.",
+                },
+                indent=1,
+                default=str,
+            )
+        )
         return 0 if (n1 == 24 and n2 == 24) else 4
 
     # --- teleport (shared): --teleport-write XYZ | --teleport-nearest SUB ---
     if args.teleport_write or args.teleport_nearest:
         if not args.yes_i_mean_it:
-            print("refusing raw teleport write without --yes-i-mean-it", file=sys.stderr)
+            print(
+                "refusing raw teleport write without --yes-i-mean-it", file=sys.stderr
+            )
             return 2
         if not player:
             print("no player pawn found; refusing", file=sys.stderr)
             return 3
         tgt = next(
-            (r for r in player
-             if "BP_Player_Base_C" in (r.get("class_chain") or [])
-             or "Player" in (r.get("pawn_name") or "")),
+            (
+                r
+                for r in player
+                if "BP_Player_Base_C" in (r.get("class_chain") or [])
+                or "Player" in (r.get("pawn_name") or "")
+            ),
             player[0],
         )
         root = int(tgt["root"], 16)
@@ -1427,42 +1924,70 @@ def main():
                 d2 = sum((a - b) ** 2 for a, b in zip(loc2, before))
                 cand.append((d2, o, nm, cn, loc2))
             if not cand:
-                print(json.dumps({"mode": "TELEPORT-NEAREST", "substr": sub,
-                                  "error": "no placed candidate found"}))
+                print(
+                    json.dumps(
+                        {
+                            "mode": "TELEPORT-NEAREST",
+                            "substr": sub,
+                            "error": "no placed candidate found",
+                        }
+                    )
+                )
                 return 5
             cand.sort(key=lambda c: c[0])
             d2, o, nm, cn, loc2 = cand[0]
             tx, ty, tz = loc2[0], loc2[1], loc2[2] + args.teleport_zoff
-            near_doc = {"substr": sub, "chosen": hex(o), "name": nm, "class": cn,
-                        "target_loc": loc2, "dist_cm": round(d2 ** 0.5, 1),
-                        "write_target": [tx, ty, tz], "zoff": args.teleport_zoff,
-                        "candidates_considered": len(cand)}
+            near_doc = {
+                "substr": sub,
+                "chosen": hex(o),
+                "name": nm,
+                "class": cn,
+                "target_loc": loc2,
+                "dist_cm": round(d2**0.5, 1),
+                "write_target": [tx, ty, tz],
+                "zoff": args.teleport_zoff,
+                "candidates_considered": len(cand),
+            }
         else:
             tx, ty, tz = (float(v) for v in args.teleport_write.split(","))
         # EXPERIMENTAL raw write via process_vm_writev (same libc mechanism).
         import ctypes
+
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
+
         class IOV(ctypes.Structure):
             _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+
         payload = struct.pack("<3d", tx, ty, tz)
         lbuf = ctypes.create_string_buffer(payload, 24)
         li = IOV(ctypes.addressof(lbuf), 24)
         ri = IOV(root + SCENE_LOC, 24)
         got = libc.process_vm_writev(
-            ctypes.c_int(args.pid), ctypes.byref(li), ctypes.c_size_t(1),
-            ctypes.byref(ri), ctypes.c_size_t(1), ctypes.c_ulong(0))
+            ctypes.c_int(args.pid),
+            ctypes.byref(li),
+            ctypes.c_size_t(1),
+            ctypes.byref(ri),
+            ctypes.c_size_t(1),
+            ctypes.c_ulong(0),
+        )
         after = comp_loc(rd, root)
-        print(json.dumps({
-            "mode": "EXPERIMENTAL-RAW-WRITE",
-            "target": tgt,
-            "write_target": [tx, ty, tz],
-            "vm_writev_returned": got,
-            "errno": ctypes.get_errno() if got < 0 else 0,
-            "loc_before": before,
-            "loc_after_immediate": after,
-            **({"nearest": near_doc} if near_doc else {}),
-            "note": "no engine teleport/sweep; caller must re-probe after ticks (snap-back possible)",
-        }, indent=1, default=str))
+        print(
+            json.dumps(
+                {
+                    "mode": "EXPERIMENTAL-RAW-WRITE",
+                    "target": tgt,
+                    "write_target": [tx, ty, tz],
+                    "vm_writev_returned": got,
+                    "errno": ctypes.get_errno() if got < 0 else 0,
+                    "loc_before": before,
+                    "loc_after_immediate": after,
+                    **({"nearest": near_doc} if near_doc else {}),
+                    "note": "no engine teleport/sweep; caller must re-probe after ticks (snap-back possible)",
+                },
+                indent=1,
+                default=str,
+            )
+        )
         return 0 if got == 24 else 4
 
     # --- full actor census ---------------------------------------------------

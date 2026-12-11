@@ -15,6 +15,12 @@ Usage:
   nav_doorlinks.py --level-json game/data/generated/levels/OldManor/OldManor_P.tatlevel.json \
                    --nav-bin game/data/generated/nav/old_manor.nav.bin \
                    --out /tmp/opencode/dump2/nav/old_manor.doorlinks.json
+
+Frame: level JSON `pos` is UE world (metres); nav centroids are in Recast
+nav coords (x, z, -y) — the same (x,z,-y) map live_actors.w2n applies.
+Door positions are converted at load; the emitted `door` field is nav
+coords. (Pre-fix the raw UE point was compared against nav centroids:
+115/178 doors matched 0 polys and links bridged wrong polys.)
 """
 
 import argparse
@@ -48,10 +54,12 @@ def nav_load(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--level-json", default="",
-                    help="single level JSON (optional)")
-    ap.add_argument("--levels-dir", default="",
-                    help="directory of *.tatlevel.json to merge (streamed sublevels)")
+    ap.add_argument("--level-json", default="", help="single level JSON (optional)")
+    ap.add_argument(
+        "--levels-dir",
+        default="",
+        help="directory of *.tatlevel.json to merge (streamed sublevels)",
+    )
     ap.add_argument("--nav-bin", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -71,12 +79,19 @@ def main():
             cls = a.get("class") or ""
             pos = a.get("pos")
             if "Door" in cls and pos:
-                doors.append((pos[0] * 100.0, pos[1] * 100.0, pos[2] * 100.0, cls))
+                # UE world metres -> cm, then UE (x,y,z) -> nav (x,z,-y).
+                doors.append((pos[0] * 100.0, pos[2] * 100.0, -pos[1] * 100.0, cls))
         for d in level.get("swinging_doors") or []:
             pos = d.get("pos") or d.get("location")
             if pos:
-                doors.append((pos[0] * 100.0, pos[1] * 100.0, pos[2] * 100.0,
-                              d.get("class") or "swinging_door"))
+                doors.append(
+                    (
+                        pos[0] * 100.0,
+                        pos[2] * 100.0,
+                        -pos[1] * 100.0,
+                        d.get("class") or "swinging_door",
+                    )
+                )
 
     verts, polys = nav_load(args.nav_bin)
     cent = []

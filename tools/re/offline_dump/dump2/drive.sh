@@ -586,9 +586,29 @@ while :; do
             say "servo: within range (${dist}cm <= ${SERVO_STOP_CM}cm) after $i iterations"
             break
           fi
-          xdotool keydown w 2>>"$LOG" || say "servo keydown w FAILED"
-          sleep "$hold"
-          xdotool keyup w 2>>"$LOG" || say "servo keyup w FAILED"
+          # stall detector: 2 iterations without >=50 cm progress -> strafe
+          if [[ -n "$prev_dist" && -n "$dist" ]]; then
+            if awk -v a="$prev_dist" -v b="$dist" 'BEGIN{exit !((a-b)<50)}'; then
+              stall=$((stall + 1))
+            else
+              stall=0
+            fi
+          fi
+          if [[ "${stall:-0}" -ge 2 ]]; then
+            say "servo: stalled ${stall}x at ${dist}cm -> strafe/step"
+            xdotool keydown d 2>>"$LOG" || true
+            sleep 1
+            xdotool keyup d 2>>"$LOG" || true
+            xdotool keydown w 2>>"$LOG" || true
+            sleep 1
+            xdotool keyup w 2>>"$LOG" || true
+            stall=0
+          else
+            xdotool keydown w 2>>"$LOG" || say "servo keydown w FAILED"
+            sleep "$hold"
+            xdotool keyup w 2>>"$LOG" || say "servo keyup w FAILED"
+          fi
+          prev_dist="$dist"
           sleep 1
         done
         shot "servo_${at}"

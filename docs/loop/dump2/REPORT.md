@@ -244,6 +244,14 @@ Two Lane-A corrections proven live:
 Full tables: `docs/loop/dump2/missing107.md`, `docs/loop/dump2/unparsed86.md`,
 machine-readable `docs/loop/dump2/static_gaps.json`.
 
+**Navmesh graph work (D2E46–D2E105)**: `nav_tlinks.py` adds Detour-style border
+links (OldManor 1,487 at 90 cm) and `nav_doorlinks.py` adds links through
+authored doorways (`doors=178 with_polys=63 links=284`), taking the graph from
+18,538 to 20,852 edges (components 765 → 733; A* clue 22 polys / 5,926 cm,
+purse 17 / 6,258 cm). The **poly-hop** servo (nearest path poly recomputed each
+step, next poly centroid targeted, entry ≤90 cm) is implemented but not yet
+live-tested.
+
 ## 4. Coverage matrix (exists-both / static-only / live-only / contradiction)
 
 Counting rule: EXISTS-BOTH only when the *same item* is proven in static bytes

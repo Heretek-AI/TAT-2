@@ -40,6 +40,8 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E15 | Guildhall (fast teleport→f) | mission not loaded this ladder run (lobby READY timing miss): teleport-nearest returned `no placed candidate found`; no new prompt data |
 | D2E16–D2E18 | Den, FTUE state, CityMap node | teleport/camera probes: pawn rotation does not move the camera (D2E17); writing `AController::ControlRotation`+0x328 DOES (D2E18) |
 | D2E19–D2E23 | Den, FTUE state, CityMap table | stand-height/pitch sign fixes; final run walked into the table volume (camera inside parchment), no `[F]` prompt; FTUE_P still not entered |
+| D2E32 | Den, tutorial **persisted in save** | ladder blocked by the tutorial modal (servo stalls at 537.2 cm); Den prompt **`CHANGE DECORATION [F]`** captured; no mission |
+| D2E33 | Den, `FtueState` reverted 1→2 | servo works again (537.2 → 192.9 → 116.3 cm); second servo 670.7 → 325.8 → **19.9 cm**; `f` **activated** `CHANGE DECORATION` — the deco ornament changed between `shot_s262.png` (purple orb) and `shot_s280.png` (blue-green box). First proven interactable activation (Den, not mission) |
 | D2E31 | Den, FTUE state, modal read | `f` at +200: `JOIN GAME` prompt still visible at s202 **and** s212 (no confirmation window), SPACE at +219 clears it — activation blocked while tutorial step 2 is active |
 | D2E27–D2E30 | Den, FTUE state, **closed-loop servo** | `--aim-at` + `SERVO_EVENTS`: distance `537.2 → 197.4 → 117.0 cm`, bearing `-114.0°` then `-104.8°`; live prompt **`JOIN GAME [F]` / `TOGGLE MODE [R]` / `TOGGLE DIFFICULTY [H]`** captured (D2E28 `shot_servo_160.png`, D2E30 `shot_s197.png`); `f` consumes the prompt but **no join modal/lobby appears** (D2E30 s225→s285 still the table) |
 | D2E26 | Den, FTUE state, locomotion-only | modal dismissed +150 s, then 2×W bursts with the F9 look chain: camera moved by **real input** (rug/chest area), but not onto the node; `f` fired nothing; FTUE_P not entered |
@@ -181,7 +183,14 @@ read-only queries once the project is rebuilt (steps in
    surface once its class/function offsets are decoded, or (c) a pre-FTUE save
    where the Tutorial contract is offered in the mission lobby. The FTUE
    *tutorial overlay* itself is proven live (D2E10/11).
-   **New capability**: `live_actors.py --goto-actor` writes loc + ControlRotation
+   **Save-state note (operational)**: the `--ftue-poke` write persists into the
+prefix save — later runs start with the tutorial active even without a poke
+(D2E32: servo stalled at 537.2 cm under the modal). Revert is proven:
+`--find-save --ftue-poke 2 --yes-i-mean-it` (D2E33) restores free movement.
+Save file `…/Saved/SaveGames/TAT_ETS.sav` 25,553 B, mtime 03:54:31, contains
+`Ftue`.
+
+**New capability**: `live_actors.py --goto-actor` writes loc + ControlRotation
    (0x328) so the camera can be aimed deterministically; the remaining miss is
    the stand point in the attic (MapNode/table geometry), not aim.
 2. **In-mission interaction prompts** — blocker refined (D2E17–D2E25): a raw

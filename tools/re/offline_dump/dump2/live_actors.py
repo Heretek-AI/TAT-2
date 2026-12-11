@@ -863,20 +863,31 @@ def main():
         path = []
         chosen = None
         astar_attempts = 0
-        for t_obj, t_loc, t_cls in sorted(
-                targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))[:8]:
-            t_n = w2n(t_loc)
-            g_cand = min(range(len(cent)), key=lambda i: (
-                abs(cent[i][2] - t_n[2]) > 4000.0, math.dist(cent[i], t_n)))
-            for s_cand in starts:
-                astar_attempts += 1
-                cand_path = nav_astar(adj, cent, s_cand, g_cand)
-                if cand_path:
-                    sp, gp, path = s_cand, g_cand, cand_path
-                    chosen = (t_obj, t_loc, t_cls)
+        path_retries = 0
+        for _attempt in range(3):
+            cur = comp_loc(rd, root) or cur
+            cur_n = w2n(cur)
+            starts = sorted(range(len(cent)), key=lambda i: (
+                abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:8]
+            path_retries = _attempt
+            for t_obj, t_loc, t_cls in sorted(
+                    targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))[:8]:
+                t_n = w2n(t_loc)
+                g_cand = min(range(len(cent)), key=lambda i: (
+                    abs(cent[i][2] - t_n[2]) > 4000.0, math.dist(cent[i], t_n)))
+                for s_cand in starts:
+                    astar_attempts += 1
+                    cand_path = nav_astar(adj, cent, s_cand, g_cand)
+                    if cand_path:
+                        sp, gp, path = s_cand, g_cand, cand_path
+                        chosen = (t_obj, t_loc, t_cls)
+                        break
+                if path:
                     break
             if path:
                 break
+            import time as _t3
+            _t3.sleep(1.5)
         if chosen:
             _o, tloc, tcls = chosen
         def wr_rot(rot):
@@ -961,7 +972,7 @@ def main():
         ok = walk_towards(tloc, args.servo_stop, 12) if path else False
         print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
                           "target_class": tcls, "start_poly": sp, "goal_poly": gp,
-                          "path_polys": len(path), "tlinks": tlink_count,
+                          "path_polys": len(path), "path_retries": path_retries, "tlinks": tlink_count,
                           "astar_attempts": astar_attempts, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
                           "waypoint_hits": reached, "final_in_range": ok,
                           "final_dist_cm": steps[-1]["dist"] if steps else None,

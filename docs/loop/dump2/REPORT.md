@@ -36,6 +36,7 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E12 | Den + FTUE state 1 | FTUE modal still gates input; CityMap/lobby never reached (snapshots s130–s285 all Den) |
 | D2E13 | Den + FTUE note step | teleport to fairy / 3 waypoints + f: prompt stays `Looks like there's a note for ye.`; no F prompt appears |
 | D2E14 | Den + FTUE note step, walking | 4×W bursts + 2 look nudges + 4×f: player moves (s160 telescope area, s210 wall), note text persists; no interaction fires |
+| D2E15 | Guildhall (fast teleport→f) | mission not loaded this ladder run (lobby READY timing miss): teleport-nearest returned `no placed candidate found`; no new prompt data |
 
 Every run, verbatim from `run_<LABEL>.log`:
 `leftover_game_procs: 0  (own prefix /tmp/opencode/tat2-dump2-prefix only; …)`

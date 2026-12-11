@@ -175,10 +175,28 @@ func _check_m07_horn_tree() -> void:
 	_check(am != null, "M07 live AudioManager autoload present")
 	if am == null:
 		return
+	# G-04 (was a vacuous true-check): the replay must spawn no voice player and bump
+	# no counter. The vacuous check passed even if the null guard
+	# (audio_manager.gd:3185 `horn != null`) broke and a stream played.
+	# Discriminating observables: _voice_players size, _active_voices,
+	# stream-player children. _play_stream_3d returns early on null stream,
+	# so a guard regression that calls it with null stays silent here but
+	# would crash; a guard regression that drops the null test and plays
+	# the (null) stream's sibling path inflates these counts.
+	var voices_before: int = (am.get("_voice_players") as Array).size()
+	var active_before: int = int(am.get("_active_voices"))
+	var audio_children_before: int = am.get_child_count()
 	am.call("_horn_second_blast", null, Vector3.ZERO)
 	for i: int in range(30):
 		await process_frame
-	_check(true, "M07 null-horn replay on the captured tree is a silent no-op")
+	_check((am.get("_voice_players") as Array).size() == voices_before
+			and int(am.get("_active_voices")) == active_before
+			and am.get_child_count() == audio_children_before,
+		"M07 null-horn replay on the captured tree is a silent no-op (no voice spawned)",
+		"voices %d->%d active %d->%d children %d->%d" % [
+			voices_before, (am.get("_voice_players") as Array).size(),
+			active_before, int(am.get("_active_voices")),
+			audio_children_before, am.get_child_count()])
 
 
 # ---------------------------------------------------------------------------

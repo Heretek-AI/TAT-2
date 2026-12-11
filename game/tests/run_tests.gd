@@ -12475,7 +12475,7 @@ func _initialize() -> void:
 			"275",
 			"GATE PURGE: C6 economy authored pins (loadout ownership, contract reward, x1.1 bonus; standalone re-verified green)",
 			"res://tests/test_cycle4_c6_economy.gd",
-			"C6_SUMMARY: checks=20 fails=0",
+			"C6_SUMMARY: checks=36 fails=0",
 		],
 		[
 			"276",

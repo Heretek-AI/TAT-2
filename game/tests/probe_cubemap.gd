@@ -195,7 +195,33 @@ func _test_off_matches_today() -> void:
 		_check(not bool(cm2.get("available", true)), "ambient without the converted index is a no-op",
 			str(cm2.get("reason", "")))
 	else:
-		_check(true, "converted cubemap index present", INDEX_PATH)
+		# G-04: the index exists (above), so ambient MUST resolve the gloomy
+		# preset to its converted cubemap. Pinning only "index present" let a
+		# broken by_ue_path binding or an unreadable face pass vacuously.
+		# Discriminating: authored gloomy cubemap (weather/gloomy.json
+		# sky.cubemap) + its `cubemaps` record's six face paths. Fails if the
+		# loader drops the binding or any face fails to load.
+		var ue_path: String = str(preset.get("sky", {}).get("cubemap", ""))
+		var cm3: Dictionary = CubemapLoader.ambient_for_ue_path(ue_path)
+		var idx3: Dictionary = _read_json(INDEX_PATH)
+		var by_path3: Dictionary = idx3.get("by_ue_path", {}) as Dictionary
+		var rec3: Dictionary = (idx3.get("cubemaps", {}) as Dictionary).get(
+			str(by_path3.get(ue_path, "")), {}) as Dictionary
+		var faces3: Dictionary = rec3.get("faces", {}) as Dictionary
+		var faces_ok: bool = ue_path != "" and by_path3.has(ue_path) and faces3.size() == 6
+		for face_name: String in ["px", "nx", "py", "ny", "pz", "nz"]:
+			faces_ok = faces_ok and FileAccess.file_exists(str(faces3.get(face_name, "")))
+		_check(bool(cm3.get("available", false))
+				and str(cm3.get("cubemap", "")) == str(by_path3.get(ue_path, ""))
+				and str(cm3.get("ue_path", "")) == ue_path
+				and str(cm3.get("mode", "")) == "ambient"
+				and is_equal_approx(float(cm3.get("energy", 0.0)), float(cm3.get("lum", -1.0)))
+				and float(cm3.get("energy", 0.0)) > 0.0
+				and faces_ok,
+			"ambient with converted index resolves the preset cubemap (available+bound+six faces)",
+			"%s -> available=%s id=%s faces_ok=%s energy=%s" % [
+				ue_path, str(cm3.get("available", false)), str(cm3.get("cubemap", "")),
+				str(faces_ok), str(cm3.get("energy", "<missing>"))])
 
 
 ## P3-3A.4 units: the IBL ambient energy is

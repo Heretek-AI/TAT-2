@@ -164,7 +164,13 @@ func _run() -> void:
 			"producer skipped rows use only documented typedefs (bad=%s)" % str(uncovered),
 		)
 	else:
-		_check(true, "artifact predates the skipped table (regen at merge adds it)")
+		# G-04: the shipped artifact DOES carry `skipped` (5 rows), so the
+		# vacuous branch masked nothing today — but it would silently pass
+		# if the table ever vanished. The producer is fail-closed
+		# (tools/parse_niagara_overrides.py emits `skipped`), so a missing
+		# table is a producer regression: count it as a failure, not a pass.
+		# Closer: regen via `make normalize` (parse_niagara_overrides.py).
+		_check(false, "artifact carries the skipped table (producer regression; regen at merge)")
 
 	# --- renderer fallbacks ---------------------------------------------------
 	var fallbacks: Dictionary = NiagaraLibrary.renderer_fallbacks()

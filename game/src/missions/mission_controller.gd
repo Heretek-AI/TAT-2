@@ -163,6 +163,11 @@ const GUARD_GROUND_UP_M: float = 0.05
 const GUARD_GROUND_DOWN_M: float = 30.0
 
 var _is_thieves_den: bool = false
+## PR#459 #53: a co-op disconnect settled the run while start_contract was
+## still awaiting load_sublevels_async; the continuation then spawned the
+## player and opened the briefing over the result screen. Set on that
+## settle; checked by the pending-startup continuation below.
+var _start_cancelled: bool = false
 var _letter_grace_sec: float = 0.0 # P1 timer-during-letter: run-clock hold after the start letter (see _process).
 ## W7S-S2: one payout bank per match (a repeated escape/downed signal is a no-op).
 var _payout_applied: bool = false
@@ -1464,7 +1469,7 @@ func start_contract(order: int) -> void:
 	# depth-1 note above): the region steers guard movement, nothing about
 	# spawning.
 	await _start_nav_runtime(map_id)
-	if not is_inside_tree(): return # #374: freed mid-nav-await; never register doors off-tree.
+	if not is_inside_tree(): return
 	if nav_runtime != null and is_instance_valid(nav_runtime) \
 			and nav_runtime.status() == "ready":
 		nav_runtime.register_swinging_doors()

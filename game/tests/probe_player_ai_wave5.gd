@@ -144,7 +144,21 @@ func _run_m12(player: CharacterBody3D) -> void:
 	if tool_root != null:
 		_check(tool_root.get_child_count() == 0, "M12 dash builds no fallback mesh")
 	else:
-		_check(true, "M12 dash builds no fallback mesh (no tool root headless)")
+		# G-04: no tool root headless, so the mesh assertion cannot run
+		# against children. The authored contract (thief_character.gd:7058
+		# _fp_set_tool early-return + 7078-7081 dash `pass`) is still
+		# assertable: the dash branch must build NOTHING. Prove it by
+		# absence in the live source. Discriminating: a dash fallback mesh
+		# builder added to the match (the regression this pins) fails here.
+		var src: String = FileAccess.get_file_as_string("res://src/player/thief_character.gd")
+		var body: String = src.substr(src.find("func _fp_set_tool(tool_id: String)"), 1200)
+		var dash_at: int = body.find('"dash":')
+		var default_at: int = body.find("\n\t\t_:", dash_at)
+		_check(dash_at >= 0 and default_at >= 0
+				and body.find("_build_fp_", dash_at + 7) >= default_at
+				and body.find("pass", dash_at) >= 0
+				and body.find("pass", dash_at) < default_at,
+			"M12 dash builds no fallback mesh (no tool root headless; dash branch is pass-only)")
 	# Dash is reachable end to end: secondary seat -> LMB primary -> burst.
 	player.set("dash_cooldown", 0.0)
 	player.set("dash_active", false)
@@ -224,8 +238,12 @@ func _run_m13(player: CharacterBody3D) -> void:
 func _run_m14(consts: Dictionary) -> void:
 	var path: String = "res://data/generated/gameplay/player_tools.json"
 	if not FileAccess.file_exists(path):
-		print("[W5-M14] SKIP: generated player_tools.json absent, live census not verified")
-		_check(true, "M14 live census skipped (no generated data)")
+		# G-04: a missing generated artifact is a FAILURE, never a pass
+		# (AGENTS.md rule 3). The live census cannot run without it, so fail
+		# loudly instead of the vacuous skip-pass. Closer: regenerate via
+		# `make normalize` (tools/parse_player_tools.py producer).
+		print("[W5-M14] FAIL: generated player_tools.json absent, live census unverified")
+		_check(false, "M14 live census: generated player_tools.json present (regen via make normalize)")
 		return
 	var data: Variant = JSON.parse_string(FileAccess.open(path, FileAccess.READ).get_as_text())
 	_check(data is Dictionary, "M14 player_tools.json parses")

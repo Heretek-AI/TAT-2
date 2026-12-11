@@ -244,6 +244,16 @@ Two Lane-A corrections proven live:
 Full tables: `docs/loop/dump2/missing107.md`, `docs/loop/dump2/unparsed86.md`,
 machine-readable `docs/loop/dump2/static_gaps.json`.
 
+**BLOCKED-BY-OTHER-TREE (D2E106–D2E107)**: during the live poly-hop test a
+foreign `TAT-Win64-Shipping.exe` tree (ref-build exe, `WINEPREFIX` pointing at
+`/tmp/opencode/tat2-dump2-prefix-clean/pfx`, ppid reparented to systemd) was
+alive; per the live rules the lane waited the full 10-minute budget and launched
+nothing (never killed another tree). D2E107's edge regeneration succeeded
+(`tlinks90` 1,487 + `doorlinks` 284 → merged 1,765 links) but the game runs for
+this round are blocked by that tree. Ghidra analysis (CPU-only) was relaunched
+on `/home/john/tat2_re_tools/ghidra_door` after the first project hit
+`Disk quota exceeded` on the 32 GB tmpfs `/tmp`.
+
 **Navmesh graph work (D2E46–D2E105)**: `nav_tlinks.py` adds Detour-style border
 links (OldManor 1,487 at 90 cm) and `nav_doorlinks.py` adds links through
 authored doorways (`doors=178 with_polys=63 links=284`), taking the graph from

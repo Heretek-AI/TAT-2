@@ -56,6 +56,14 @@ func _initialize() -> void:
 	await _phase_c_boundary(root)
 	await _phase_d_windup(root)
 	print("BLACKJACK_PROBE ", "PASS" if fails == 0 else "FAIL", " fails=", fails)
+	# Leak gate: one-shots still playing at quit() survive in script mode
+	# (AudioManager._exit_tree never runs) — sanctioned cleanup + drain
+	# (30 frames: 8 raced on this host; wrapper pattern, run_tests.gd:11527).
+	var am: Node = root.get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("cleanup_on_exit"):
+		am.call("cleanup_on_exit")
+		for _i: int in range(30):
+			await process_frame
 	quit(0 if fails == 0 else 1)
 
 

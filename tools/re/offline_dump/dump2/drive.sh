@@ -74,6 +74,10 @@ LIST_UFN_AT="${LIST_UFN_AT:-}"
 LIST_UFN_SUBSTR="${LIST_UFN_SUBSTR:-}"
 FNAME_AT="${FNAME_AT:-}"
 FNAME_STRING="${FNAME_STRING:-}"
+MAPNODE_AT="${MAPNODE_AT:-}"
+FNAME_BYTES_AT="${FNAME_BYTES_AT:-}"
+FNAME_BYTES_STRING="${FNAME_BYTES_STRING:-}"
+GDB_TRAVEL_COPY_AT="${GDB_TRAVEL_COPY_AT:-}"
 CONTRACT_POKE_AT="${CONTRACT_POKE_AT:-}"
 CONTRACT_POKE_TAG="${CONTRACT_POKE_TAG:-}"
 CONTRACT_POKE_STATE="${CONTRACT_POKE_STATE:-}"
@@ -620,6 +624,58 @@ print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
         say "aim_${at} rc=$? $(grep -o '"dist_cm": [0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1) $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1)"
       }
     done
+  fi
+  # dump2 FNAME_BYTES_AT / GDB_TRAVEL_COPY_AT: byte-search FNames and call
+  # travel with a TSoftObjectPtr copied verbatim from a live BP_MapNode.
+  if [[ -n "$FNAME_BYTES_AT" && -n "$FNAME_BYTES_STRING" && -z "${fired_fnb:-}" && $now -ge $FNAME_BYTES_AT ]]; then
+    fired_fnb=1
+    timeout 180 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --fname-bytes "$FNAME_BYTES_STRING" >"$OUT/fnb_${FNAME_BYTES_AT}.json" 2>"$OUT/fnb_${FNAME_BYTES_AT}.log"
+    say "fname-bytes rc=$? $(head -c 200 "$OUT/fnb_${FNAME_BYTES_AT}.json" 2>/dev/null | tr '\n' ' ')"
+  fi
+  if [[ -n "$GDB_TRAVEL_COPY_AT" && -z "${fired_tc:-}" && $now -ge $GDB_TRAVEL_COPY_AT ]]; then
+    fired_tc=1
+    python3 - "$OUT/mapnode_${MAPNODE_AT:-0}.json" <<'PYX' >"$OUT/tc_src.env" 2>/dev/null || true
+import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+for r in d.get("rows") or []:
+    m=r.get("map") or {}
+    if m.get("offset"):
+        print(f"SRC={r['obj']}"); print(f"SOFF={m['offset']}"); break
+PYX
+    # locate the travel mgr + UFunction in THIS run (not a previous one)
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-object TATTravelMgr >"$OUT/tw_mgr.json" 2>"$OUT/tw_mgr.log" || true
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction ServerInitiateTravelToWorld >"$OUT/tw_ufn_ServerInitiateTravelToWorld.json" 2>"$OUT/tw_ufn.log" || true
+    SRC=$(grep -m1 '^SRC=' "$OUT/tc_src.env" 2>/dev/null | cut -d= -f2-)
+    SOFF=$(grep -m1 '^SOFF=' "$OUT/tc_src.env" 2>/dev/null | cut -d= -f2-)
+    export SRC SOFF
+    mgr=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/tw_mgr.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    tu=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/tw_ufn_ServerInitiateTravelToWorld.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    if [[ -n "${SRC:-}" && -n "${SOFF:-}" && -n "$mgr" && -n "$tu" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_travel_copy.sh" \
+        "$EXE_PID" "$mgr" "$tu" "$SRC" "$SOFF" 0 >"$OUT/gdbtravelcopy.log" 2>&1 || true
+      say "gdb-travel-copy rc=$? $(grep -E 'softpath|travel_copy_done|error' "$OUT/gdbtravelcopy.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 MAPNODE_AT: locate the soft map path inside live BP_MapNode objects.
+  if [[ -n "$MAPNODE_AT" && -z "${fired_mapnode:-}" && $now -ge $MAPNODE_AT ]]; then
+    fired_mapnode=1
+    timeout 180 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --mapnode-map >"$OUT/mapnode_${MAPNODE_AT}.json" 2>"$OUT/mapnode_${MAPNODE_AT}.log"
+    say "mapnode rc=$? $(head -c 300 "$OUT/mapnode_${MAPNODE_AT}.json" 2>/dev/null | tr '\n' ' ')"
   fi
   # dump2 FNAME_AT: resolve a string to an FName pool index (for soft paths).
   if [[ -n "$FNAME_AT" && -n "$FNAME_STRING" && -z "${fired_fname:-}" && $now -ge $FNAME_AT ]]; then

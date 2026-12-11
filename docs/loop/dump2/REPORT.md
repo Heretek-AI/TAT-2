@@ -62,6 +62,8 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E49 | nav run (flake) | mission loaded (`GU 128104`) but `path_polys=0` (start-poly selection) — recorded as flake, not a pass |
 | D2E64–D2E66 | Den, **contract-state write** | offsets fixed (`Contracts` @save`+0x110`, `LastActiveContract` @`+0x120`; entries `FTATContractWithStatus` tag@0x0/state@0x8 stride 0xC). D2E66 read the live save `0x414e200`: `Contract.Main.1 state 3 (Outro)` → write `2 (Objective)`, `write_bytes=1`, `set_active_bytes=8`. CityMap join still did not render (`GU 72593`, s160); `Contract.Main.1` has an **empty `Map`**, so it plausibly has no CityMap node — tutorial missions may be launched by the tutorial runner, not the map |
 | D2E80–D2E81 | FName pool scan | --find-fname walks pool blocks but finds **nothing** even for `Class`/`TATSaveGame` → scanner layout bug; discarded |
+| D2E86–D2E87 | map soft-path discovery | `BP_MapNode` carries its map `TSoftObjectPtr<UWorld>` at **+0x460**: `/Game/Maps/OldManor/OldManor_P` (asset `OldManor_P`) and `/Game/Maps/Guildhall/Guildhall_P` decoded from the live object. This bypasses FName construction for known maps |
+| D2E88 | travel with a **valid** copied soft path | 40 bytes copied from `BP_MapNode+0x460` (`softpath 68b20e00…24880600…`), parms built (`parms_ok`), ProcessEvent issued; **no completion line and no world change** (`GU 72706`, Den; no Manor markers). The game survived; cleanup `leftover_game_procs: 0` |
 | D2E85 | Conv_StringToName (ParmsSize 24) | corrected: `KismetStringLibrary`, FString **by value** + FName at +16, static self = class CDO; the call **crashed the game** (`The program being debugged was signaled while in a function called from GDB`). Cleanup verified: `leftover_game_procs: 0`, `owner state unchanged`. Faking by-value FString parms through gdb is unsafe |
 | D2E82–D2E84 | `ServerInitiateTravelToWorld` (49 B) | UFunction found (`0x7fffde71e600`); FNames attempted via `KismetSystemLibrary::Conv_StringToName` (`const FString&` + FName return, static self = class CDO); call executes, but **both FNames return `0/0`**, so the travel parms carry null names and the call no-ops (world stays Den) |
 | D2E71–D2E72 | **in-process UFunction call** | `GetFtueState` UFunction located (`0x7fffde41a078`, ParmsSize 1); gdb `ProcessEvent@0x14135d0b0` call executed and returned (`ret_byte=0`, no crash) — first proven engine-side call capability |
@@ -298,7 +300,11 @@ read-only queries once the project is rebuilt (steps in
    from these snippets alone; doing so needs a decompiler (Ghidra), which is
    forbidden while `DoorProject.gpr` is absent. This leg is therefore
    **BLOCKED-BY-TOOLING**, not by missing effort: every input/memory/call route
-   has been tried and evidenced.
+   has been tried and evidenced. A **valid** soft path (copied from
+   `BP_MapNode+0x460`, D2E87–D2E88) was used for `ServerInitiateTravelToWorld`
+   and the call still neither completes nor travels — so the early-out is inside
+   the travel function/loading-screen path, and reading it needs Ghidra
+   (forbidden while `DoorProject.gpr` is absent).
 
    **Static launch-path dead end (D2E66 follow-up)**: `DT_Missions_Tutorial`
    row `Mission.Tutorial.Single` has only `QuestGraph:

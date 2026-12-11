@@ -240,6 +240,10 @@ def main():
                     help="print TATSaveGame addr + current FtueState byte")
     ap.add_argument("--find-ufunction", default="", metavar="NAME",
                     help="locate a live UFunction object by name and print offsets")
+    ap.add_argument("--fname-bytes", default="", metavar="STRING",
+                    help="byte-search FName pool blocks for STRING; returns comp index")
+    ap.add_argument("--mapnode-map", action="store_true",
+                    help="locate the TSoftObjectPtr<UWorld> map path inside live BP_MapNode objects")
     ap.add_argument("--find-fname", default="", metavar="STRING",
                     help="scan the FName pool for STRING and return its comp index")
     ap.add_argument("--find-object", default="", metavar="CLASSNAME",
@@ -525,6 +529,60 @@ def main():
         rows.sort(key=lambda r: (r["outer"] or "", r["name"]))
         print(json.dumps({"mode": "UFUNCTIONS", "substr": sub, "count": len(rows),
                           "rows": rows[:400]}, indent=1))
+        return 0
+
+    if args.fname_bytes:
+        want = args.fname_bytes
+        forms = {"ascii": want.encode("utf-8") + b"\x00",
+                 "wide": (want + "\x00").encode("utf-16-le")}
+        hits = []
+        for bi in range(512):
+            try:
+                block = rd.u64(blocks + 8 * bi)
+            except OSError:
+                break
+            if not block:
+                break
+            try:
+                data = rd.read(block, 0x10000)
+            except OSError:
+                continue
+            for kind, pat in forms.items():
+                pos = data.find(pat)
+                if pos >= 2:
+                    hits.append({"index": (bi << 16) | ((pos - 2) // 2),
+                                 "block": bi, "off": pos, "kind": kind})
+        print(json.dumps({"mode": "FNAME-BYTES", "string": want, "hits": hits[:8]}, indent=1))
+        return 0
+
+    if args.mapnode_map:
+        rows = []
+        for o in objs:
+            try:
+                if (namer.name_of_obj(rd.u64(o + CLASS_OFF)) or "") != "BP_MapNode_C":
+                    continue
+            except OSError:
+                continue
+            found = None
+            samples = []
+            for off in range(0, 0x2000, 4):
+                try:
+                    idx = rd.u32(o + off)
+                    nm = namer.name_of_idx(idx & 0x7FFFFFFF)
+                except (OSError, Exception):  # noqa: BLE001
+                    continue
+                if nm and ("Maps" in nm or nm.startswith("/Game")) and len(samples) < 8:
+                    samples.append({"offset": hex(off), "name": nm})
+                if nm and ("Maps/" in nm) and "/" in nm:
+                    try:
+                        idx2 = rd.u32(o + off + 8)
+                        nm2 = namer.name_of_idx(idx2 & 0x7FFFFFFF)
+                    except (OSError, Exception):  # noqa: BLE001
+                        nm2 = None
+                    found = {"offset": hex(off), "package": nm, "asset": nm2}
+                    break
+            rows.append({"obj": hex(o), "map": found, "samples": samples})
+        print(json.dumps({"mode": "MAPNODE-MAP", "rows": rows[:20]}, indent=1))
         return 0
 
     if args.find_fname:

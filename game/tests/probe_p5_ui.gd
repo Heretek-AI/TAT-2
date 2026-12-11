@@ -489,7 +489,13 @@ func _initialize() -> void:
 		"P5.22 loot line and objective line do not overlap",
 		"P5.22 loot=%s obj=%s" % [str(loot_re), str(obj_re)])
 
-	var kf14_slots: Array[int] = [1, 2, 3, 4]
+	# Authored default (save_system.gd:471): tools=["zipwire","smoke_bomb","",
+	# "vistara_diamond"] — seat-3 (tools[2]) ships EMPTY/unowned (DA
+	# DefaultLoadout len 2; thief_character.gd:1046-1049 secondary_b=""), and
+	# the C6-L3 sanitizer (save_system.gd:651-656) resets an unowned seat-B
+	# to "", so the CR457 seed at :122-124 cannot seat slot 3 on a fresh
+	# profile. Owned seats are 1/2/4; slot 3 draws only once owned.
+	var kf14_slots: Array[int] = [1, 2, 4]
 	var visible_slots: Array[int] = []
 	var visible_keys: Array[String] = []
 	var count_visible: int = 0
@@ -512,8 +518,11 @@ func _initialize() -> void:
 	_check(visible_slots == kf14_slots,
 		"P5.23 hotbar draws only owned loadout slots (05-48 seed; 05-44 no slot 5)",
 		"P5.23 visible slots = %s" % str(visible_slots))
-	_check(visible_keys == ["1", "2", "3", "4"],
-		"P5.24 visible keycaps are 1/2/3/4 (no slot-5 tile, 05-44)",
+	# Keycaps mirror the owned seats above (save_system.gd:471 default
+	# tools[2]=""; sanitizer :651-656 keeps unowned seat-B empty), so the
+	# drawn keycaps are 1/2/4 — no slot-3 keycap until seat-3 is owned.
+	_check(visible_keys == ["1", "2", "4"],
+		"P5.24 visible keycaps are 1/2/4 (seat-3 unowned by default; no slot-5 tile, 05-44)",
 		"P5.24 visible keycaps = %s" % str(visible_keys))
 	_check(count_visible == 0,
 		"P5.25 no ammo/count text is drawn on the hotbar",

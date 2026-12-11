@@ -771,6 +771,9 @@ func interact(actor: Node) -> void:
 		# A2-I02: off-tree/no-actor interact NEVER opens instantly (the old
 		# tail set locked=false + progress 1.0 + _open_container()).
 		return
+	# Unlocked (and not key-locked): open once. The `opened` gate above is
+	# the only once-gate, so a second press spawns nothing (T2-19-A).
+	_open_container()
 
 
 func _deposit_stash(actor: Node) -> void:

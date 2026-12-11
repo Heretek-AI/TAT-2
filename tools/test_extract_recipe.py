@@ -164,12 +164,16 @@ def main() -> None:
         # CR457 USMAP pass-through: Program.cs fail-closes decoding
         # commands without --usmap and Opts.Parse ignores Make's USMAP,
         # so every decoding stage must receive the resolved mapping.
+        # Makefile `extract` (current): every decoding stage carries
+        # --fail-on-error (CR457 usmap pass-through, extended so a partial
+        # dump cannot exit 0) and the recipe ends with the A1-L6-03 census
+        # stage (--fail-on-error makes a missing AssetRegistry exit non-zero).
         expected = [
             ["cubemaps", "--overwrite", "--usmap", str(usmap), "--fail-on-error"],
             ["list"],
             ["raw"],
-            ["tables", "--usmap", str(usmap)],
-            ["levels", "--usmap", str(usmap)],
+            ["tables", "--usmap", str(usmap), "--fail-on-error"],
+            ["levels", "--usmap", str(usmap), "--fail-on-error"],
             [
                 "nav",
                 "--overwrite",
@@ -177,12 +181,14 @@ def main() -> None:
                 str(usmap),
                 "--filter",
                 "Maps/(Guildhall|OldManor|FTUE)/.*\\.umap$",
+                "--fail-on-error",
             ],
-            ["meshes", "--usmap", str(usmap)],
-            ["materials", "--overwrite", "--usmap", str(usmap)],
+            ["meshes", "--usmap", str(usmap), "--fail-on-error"],
+            ["materials", "--overwrite", "--usmap", str(usmap), "--fail-on-error"],
             ["audio", "--overwrite", "--usmap", str(usmap), "--fail-on-error"],
-            ["textures", "--usmap", str(usmap)],
-            ["anims", "--usmap", str(usmap)],
+            ["textures", "--usmap", str(usmap), "--fail-on-error"],
+            ["anims", "--usmap", str(usmap), "--fail-on-error"],
+            ["census", "--fail-on-error"],
         ]
         check(rows == expected, "make extract runs the exact command order", f"{rows}")
         check(
@@ -200,12 +206,13 @@ def main() -> None:
         )
         log.unlink()
 
-        # 2. The nav regex is one argv with its closing quote intact.
+        # 2. The nav regex is one argv with its closing quote intact
+        #    (followed by --fail-on-error in the current Makefile recipe).
         nav = next(r for r in rows if r and r[0] == "nav")
         check(
-            nav[-1] == "Maps/(Guildhall|OldManor|FTUE)/.*\\.umap$",
+            "Maps/(Guildhall|OldManor|FTUE)/.*\\.umap$" in nav,
             "the nav filter arrives closed and unmodified",
-            nav[-1],
+            str(nav),
         )
 
         # 3. The cubemaps post-check refuses an 8-bit/PNG tree (the measured

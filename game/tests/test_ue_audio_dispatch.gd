@@ -213,6 +213,36 @@ func _run() -> void:
 		"UEA.C1 ladder timeline end dispatches Stop_TruckLadder via stop_event",
 		"UEA.C1 ladder stop seam call missing")
 
+	# Lane D regression (runtime_smoke 134x "!is_inside_tree()" ERRORs):
+	# device_layer calls configure() BEFORE transform/add_child, so the
+	# pre-tree hum sync must not start a loop at the identity origin.
+	# The loop starts on the in-tree sync instead.
+	var pre_script: GDScript = load("res://src/devices/security_beam.gd") as GDScript
+	var pre_beam: Node3D = pre_script.new() as Node3D
+	pre_beam.call("configure", {"id": "laneD_pre_tree", "family": "light_beam",
+			"params": {"BeamLength": 500.0}, "power": {"require": false}},
+			{"light_beam": {"metric": {"radius_m": 0.1, "trigger_seconds": 0.5, "reset_seconds": 0.2}}})
+	pre_beam.call("_update_visual")
+	var pre_keys: Array = am.call("active_loop_cues") as Array
+	var pre_hum: bool = false
+	for hk: Variant in pre_keys:
+		if str(hk).begins_with("lightbeam_hum|"):
+			pre_hum = true
+	_check(not pre_hum, "UEA.C1 pre-tree configure starts no lightbeam_hum loop",
+		"UEA.C1 pre-tree beam hum handle at origin (keys=%s)" % str(pre_keys))
+	root.add_child(pre_beam)
+	await process_frame
+	pre_beam.call("_update_visual")
+	var in_keys: Array = am.call("active_loop_cues") as Array
+	var in_hum: bool = false
+	for hk: Variant in in_keys:
+		if str(hk).begins_with("lightbeam_hum|"):
+			in_hum = true
+	_check(in_hum, "UEA.C1 in-tree beam starts lightbeam_hum loop",
+		"UEA.C1 in-tree beam has no hum handle (keys=%s)" % str(in_keys))
+	pre_beam.queue_free()
+	await process_frame
+
 	# Lightbeam hum fixture: live powered beam hums, unpowered beam stops.
 	var beam_script: GDScript = load("res://src/devices/security_beam.gd") as GDScript
 	var beam: Node3D = beam_script.new() as Node3D

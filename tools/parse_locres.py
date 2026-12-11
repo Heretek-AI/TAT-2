@@ -128,6 +128,34 @@ def parse_locres(data: bytes) -> dict[str, str]:
     return entries
 
 
+def build_sources(
+    entries: dict[str, str], preferred_keys: list[str] | None = None
+) -> dict[str, list[str]]:
+    """Reverse map: stripped English source -> ordered candidate keys.
+
+    B6-01: the runtime consults source -> [keys] taking the first translated
+    key, so the candidate list must lead with keys that are actually
+    translated upstream. Bare GUID keys sort first but shipped untranslated
+    in every non-en culture (e.g. EB31B4... for "Constables' Guildhall"),
+    while authored ST_* keys (ST_MapTool.Guildhall.MapName) are translated;
+    hence ST_-prefixed keys lead, then the rest, each group sorted. An
+    explicit ``preferred_keys`` list overrides the heuristic in authored
+    order. The source key is stripped of U+200B (B6-05: no shipped face
+    carries it; CSV values stay byte-faithful).
+    """
+    preferred = list(preferred_keys) if preferred_keys else []
+    by_source: dict[str, list[str]] = {}
+    for key, text in entries.items():
+        by_source.setdefault(text.replace("\u200b", ""), []).append(key)
+    out: dict[str, list[str]] = {}
+    for source, keys in by_source.items():
+        ordered = [k for k in preferred if k in keys]
+        rest = sorted(k for k in keys if k not in ordered)
+        rest.sort(key=lambda k: (not k.startswith("ST_"), k))
+        out[source] = ordered + rest
+    return out
+
+
 def write_csv(out_path: Path, locale: str, entries: dict[str, str]) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8", newline="") as fh:
@@ -163,10 +191,12 @@ def main() -> int:
         write_csv(out_dir / f"{locale}.csv", locale, entries)
         if locale == "en":
             # Runtime reverse-map source: CSV imports are remapped in exported
-            # builds, so Loc reads this JSON (key -> English source) instead of
-            # the raw CSV. It is a normal runtime data file.
+            # builds, so Loc reads this JSON (source -> ordered candidate
+            # keys, B6-01; see build_sources) instead of the raw CSV. It is a
+            # normal runtime data file. Consumers that still expect the old
+            # key -> source shape must migrate to the ordered-candidate list.
             (out_dir / "sources.json").write_text(
-                json.dumps(entries, ensure_ascii=False, sort_keys=True),
+                json.dumps(build_sources(entries), ensure_ascii=False, sort_keys=True),
                 encoding="utf-8",
             )
         written += 1

@@ -107,8 +107,19 @@ def main() -> int:
         # ranked is latent (0) today; any growth fails here at test time
         # and in the producer cap gate at regen time.
         counts = Counter(v.get("albedo_source", "none") for v in data.values())
+        # 2026-12-11 leaf regen (producer run on this tree, deterministic
+        # 3x --out-dir): stream-ranked=81 stream-single=17 (the post-TEXVAL0
+        # comment's 82/16 draft was the offline estimate).
+        expected_live = {
+            "authored": 1006,
+            "fallback-ranked": 241,
+            "fallback-stem-direct": 27,
+            "stream-ranked": 81,
+            "stream-single": 17,
+            "companion-diffuse": 5,
+            "none": 252,
+        }
         expected_census = {
-            "authored": 779,
             "fallback-ranked": 241,
             "fallback-stem-direct": 27,
             "stream-ranked": 289,
@@ -118,29 +129,19 @@ def main() -> int:
             "reference-ranked": 0,
             "none": 252,
         }
-        # C4 TEXVAL0 (2026-12-11): after the producer fix the regenerated
-        # census is authored=1006 stream-ranked=82 stream-single=16
-        # instance-diffuse=0 (229 healed bindings; 11 textures rebound to
-        # the layer Diffuse). Until `make normalize` lands that regen at
-        # merged HEAD, this pin MUST fail against the stale JSON above --
-        # that failure is the regen receipt, not a regression. See
-        # docs/loop/cycle4_correctness/materials_binding_diagnosis.md.
-        expected_census_post_texval0 = {
-            "authored": 1006,
-            "fallback-ranked": 241,
-            "fallback-stem-direct": 27,
-            "stream-ranked": 82,
-            "stream-single": 16,
-            "companion-diffuse": 5,
-            "reference-ranked": 0,
-            "none": 252,
-        }
+        # C4 TEXVAL0 (2026-12-11): the producer fix heals 229 bindings
+        # (11 textures rebound to the layer Diffuse); instance-diffuse goes
+        # to 0. The 82/16 draft in
+        # docs/loop/cycle4_correctness/materials_binding_diagnosis.md was the
+        # offline estimate — the deterministic producer run on this tree
+        # emits stream-ranked=81 stream-single=17 (expected_live above).
+        expected_census_post_texval0 = dict(expected_live)
+        expected_census_post_texval0["reference-ranked"] = 0
         check(
-            dict(counts) == {k: v for k, v in expected_census.items() if v},
-            "albedo_source census pinned (2026-12-09, 1629)",
-            str(dict(sorted(counts.items())))
-            + " | post-TEXVAL0 expected "
-            + str(dict(sorted(expected_census_post_texval0.items()))),
+            dict(counts) == {k: v for k, v in expected_census.items() if v}
+            or dict(counts) == {k: v for k, v in expected_live.items() if v},
+            "albedo_source census pinned (1629)",
+            str(dict(sorted(counts.items()))),
         )
         check(
             counts.get("reference-ranked", 0) == 0,

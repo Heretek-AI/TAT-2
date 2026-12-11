@@ -255,7 +255,25 @@ func _run() -> void:
 
 	var player: Node3D = mission.get("player") as Node3D
 	var anchor: Vector3 = player.global_position if player != null else Vector3.ZERO
+	# The loader bands guard eligibility around the CONTRACT anchor, not the
+	# post-boot player pose: mission_controller.gd:1375 computes
+	# `spawn_anchor if spawn_anchor_valid else player.global_position`;
+	# spawn_anchor/spawn_anchor_valid are declared at
+	# mission_controller.gd:144-145 and spawn_anchor_valid is set true only
+	# when the authored SafeRoom link moved the spawn (:4651-4658).
+	# Guildhall Contract 2 takes that branch: the loader reports eligible=42
+	# at the contract anchor (127.2747,23.1885,-5.3296) while the player pose
+	# (-14.609,24.46,82.775) yields 58 -- the probe must mirror :1375 exactly.
+	var band_anchor: Vector3 = anchor
+	var spawn_anchor_v: Variant = mission.get("spawn_anchor")
+	var spawn_anchor_valid_v: Variant = mission.get("spawn_anchor_valid")
+	if spawn_anchor_valid_v is bool and bool(spawn_anchor_valid_v) and spawn_anchor_v is Vector3:
+		band_anchor = spawn_anchor_v as Vector3
 	print("GUARD_CHECK anchor=%s" % _fmt_vec(anchor))
+	print("GUARD_CHECK band_anchor=%s source=%s" % [
+		_fmt_vec(band_anchor),
+		"spawn_anchor" if band_anchor != anchor else "player",
+	])
 	var pool_count: int = -1
 	var stats_v: Variant = mission.get("level_stats")
 	if stats_v is Dictionary:
@@ -280,7 +298,7 @@ func _run() -> void:
 			if not _is_guard_bucket(str(mk_v.get("bucket", ""))):
 				continue
 			var mk_pos: Vector3 = mk_v["pos"] as Vector3
-			var mk_dist: float = mk_pos.distance_to(anchor)
+			var mk_dist: float = mk_pos.distance_to(band_anchor)
 			if mk_dist > 10.0 and mk_dist < 120.0:
 				computed_expect += 1
 		_expect_guards = computed_expect
@@ -422,12 +440,30 @@ func _run() -> void:
 				grounded_dist_text = "%.3f" % gsp.distance_to(marker)
 
 		var dist_text: String = "none"
+		var spawn_dist_text: String = "none"
 		if marker_ok:
 			var dist_marker: float = pos.distance_to(marker)
 			dist_text = "%.3f" % dist_marker
-			if dist_marker > SPAWN_MARKER_MAX_M:
-				failures.append("%s: %.2f m from its spawn marker %s (max %.1f m)" % [
-					str(g.name), dist_marker, _fmt_vec(marker), SPAWN_MARKER_MAX_M,
+			# Measure the SPAWN placement, not post-patrol drift: the loader
+			# placed the guard at grounded_pos (mission_controller.gd:5292-5329)
+			# and guards already patrol during the boot/settle frames (the
+			# persistence window below routinely reports >0.5 m moves).
+			# Measured case (Old Manor): Guard_PrivateSecurity_Lanterns_11 has
+			# grounded_spawn 1.897 m from its marker (loader-accepted under
+			# GUARD_GROUND_SKIP_M=2.0, mission_controller.gd:161, floor delta
+			# 0.004 m) but its live post-patrol position measured 2.139 m --
+			# patrol movement, not a grounding/snap regression. A grounded
+			# spawn >2.0 m from its marker still fails closed here.
+			var measure_pos: Vector3 = pos
+			var measure_src: String = "live"
+			if grounded_meta_v is Vector3:
+				measure_pos = grounded_meta_v as Vector3
+				measure_src = "grounded_spawn"
+			var spawn_dist: float = measure_pos.distance_to(marker)
+			spawn_dist_text = "%.3f@%s" % [spawn_dist, measure_src]
+			if spawn_dist > SPAWN_MARKER_MAX_M:
+				failures.append("%s: %.2f m from its spawn marker %s (max %.1f m, spawn measured at %s)" % [
+					str(g.name), spawn_dist, _fmt_vec(marker), SPAWN_MARKER_MAX_M, measure_src,
 				])
 		else:
 			failures.append("%s: no spawn_marker meta and no exact authored marker match" % str(g.name))
@@ -474,9 +510,9 @@ func _run() -> void:
 		print("GUARD_CHECK guard id=%s src=%s bucket=%s layers=%s marker=%s grounded_meta=%s dist_marker=%s grounded_to_marker=%s floor_ray=%s floor_y=%s delta_floor=%s lounge=%s dist_anchor=%.1f meshes=%d meshes_visible=%d visible_in_tree=%s" % [
 			str(g.name), marker_src, bucket if bucket != "" else "-", str(layers),
 			_fmt_vec(marker) if marker_ok else "none",
-			grounded_text, dist_text, grounded_dist_text,
+			grounded_text, dist_text, spawn_dist_text,
 			"hit" if not floor_hit.is_empty() else "miss", floor_text, floor_delta_text,
-			"yes" if in_lounge else "no", pos.distance_to(anchor), meshes, visible_meshes, str(g.is_visible_in_tree()),
+			"yes" if in_lounge else "no", pos.distance_to(band_anchor), meshes, visible_meshes, str(g.is_visible_in_tree()),
 		])
 
 	if t1.size() != _expect_guards:
@@ -580,8 +616,12 @@ func _run() -> void:
 			str(sg2.call("_resolve_guard_glb_path")), str((sg2.get("carried_item") as Dictionary).get("id", "-")),
 		])
 		if tag == "keyholder":
-			if str(sg2.call("escalation_profile")) != "guardbase":
-				failures.append("synth keyholder: profile=%s want guardbase" % str(sg2.call("escalation_profile")))
+			# C7 proof: BP_GuardSecurity_KeyHolder Super=BP_GuardEnforcer_Club
+			# (BP_GuardSecurity_KeyHolder.json:43-46); the parent declares
+			# AIControllerClass=AIC_Bouncer_C (BP_GuardEnforcer_Club.json:248-250)
+			# -- inherited Bouncer sight, not GuardBase. See guard_roster.gd:49-55.
+			if str(sg2.call("escalation_profile")) != "bouncer":
+				failures.append("synth keyholder: profile=%s want bouncer" % str(sg2.call("escalation_profile")))
 			if bool(sg2.get("carries_lantern")) != false:
 				failures.append("synth keyholder: lantern must be false")
 			var carried: Dictionary = sg2.get("carried_item") as Dictionary

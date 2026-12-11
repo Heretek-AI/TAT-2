@@ -66,9 +66,14 @@ GDB_TRAVEL_MAP="${GDB_TRAVEL_MAP:-/Game/Maps/FTUE/FTUE_P}"
 GDB_TRAVEL_TYPE="${GDB_TRAVEL_TYPE:-0}"
 GDB_CTRAVEL_AT="${GDB_CTRAVEL_AT:-}"
 GDB_CTRAVEL_URL="${GDB_CTRAVEL_URL:-/Game/Maps/FTUE/FTUE_P}"
+GDB_TRAVEL_WORLD_AT="${GDB_TRAVEL_WORLD_AT:-}"
+GDB_TW_PKG="${GDB_TW_PKG:-/Game/Maps/FTUE/FTUE_P}"
+GDB_TW_ASSET="${GDB_TW_ASSET:-FTUE_P}"
 GDB_UFN_NAME="${GDB_UFN_NAME:-GetFtueState}"
 LIST_UFN_AT="${LIST_UFN_AT:-}"
 LIST_UFN_SUBSTR="${LIST_UFN_SUBSTR:-}"
+FNAME_AT="${FNAME_AT:-}"
+FNAME_STRING="${FNAME_STRING:-}"
 CONTRACT_POKE_AT="${CONTRACT_POKE_AT:-}"
 CONTRACT_POKE_TAG="${CONTRACT_POKE_TAG:-}"
 CONTRACT_POKE_STATE="${CONTRACT_POKE_STATE:-}"
@@ -616,6 +621,13 @@ print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
       }
     done
   fi
+  # dump2 FNAME_AT: resolve a string to an FName pool index (for soft paths).
+  if [[ -n "$FNAME_AT" && -n "$FNAME_STRING" && -z "${fired_fname:-}" && $now -ge $FNAME_AT ]]; then
+    fired_fname=1
+    timeout 180 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-fname "$FNAME_STRING" >"$OUT/fnameidx_${FNAME_AT}.json" 2>"$OUT/fnameidx_${FNAME_AT}.log"
+    say "fname rc=$? $(head -c 240 "$OUT/fnameidx_${FNAME_AT}.json" 2>/dev/null | tr '\n' ' ')"
+  fi
   # dump2 LIST_UFN_AT: enumerate live UFunction names containing SUBSTR.
   if [[ -n "$LIST_UFN_AT" && -n "$LIST_UFN_SUBSTR" && -z "${fired_listufn:-}" && $now -ge $LIST_UFN_AT ]]; then
     fired_listufn=1
@@ -623,6 +635,41 @@ print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
       "$EXE_PID" --list-ufunctions "$LIST_UFN_SUBSTR" \
       >"$OUT/ufnlist_${LIST_UFN_AT}.json" 2>"$OUT/ufnlist_${LIST_UFN_AT}.log"
     say "ufnlist rc=$? count=$(grep -c '"name":' "$OUT/ufnlist_${LIST_UFN_AT}.json" 2>/dev/null)"
+  fi
+  # dump2 GDB_TRAVEL_WORLD_AT: Conv_StringToName + ServerInitiateTravelToWorld.
+  if [[ -n "$GDB_TRAVEL_WORLD_AT" && -z "${fired_tw:-}" && $now -ge $GDB_TRAVEL_WORLD_AT ]]; then
+    fired_tw=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-object TATTravelMgr >"$OUT/tw_mgr.json" 2>"$OUT/tw_mgr.log" || true
+    mgr=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/tw_mgr.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    for fn in ServerInitiateTravelToWorld Conv_StringToName; do
+      timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+        "$EXE_PID" --find-ufunction "$fn" >"$OUT/tw_ufn_$fn.json" 2>"$OUT/tw_ufn_$fn.log" || true
+    done
+    tu=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/tw_ufn_ServerInitiateTravelToWorld.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    cu=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/tw_ufn_Conv_StringToName.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    say "gdb-travel-world mgr=${mgr:-?} tufn=${tu:-?} cufn=${cu:-?} pkg=$GDB_TW_PKG"
+    if [[ -n "$mgr" && -n "$tu" && -n "$cu" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_travel_world.sh" \
+        "$EXE_PID" "$mgr" "$tu" "$cu" "$GDB_TW_PKG" "$GDB_TW_ASSET" 0 \
+        >"$OUT/gdbtravelworld.log" 2>&1 || true
+      say "gdb-travel-world rc=$? $(grep -E 'fnames|parms built|travel_world_done|error' "$OUT/gdbtravelworld.log" | tr '\n' ' ')"
+    fi
   fi
   # dump2 GDB_CTRAVEL_AT: ProcessEvent APlayerController::ClientTravel.
   if [[ -n "$GDB_CTRAVEL_AT" && -z "${fired_gdbctravel:-}" && $now -ge $GDB_CTRAVEL_AT ]]; then

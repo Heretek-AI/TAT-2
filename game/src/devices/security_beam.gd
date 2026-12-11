@@ -66,6 +66,10 @@ var _dwell: float = 0.0
 var _cooldown: float = 0.0
 var _inside: bool = false
 var _built: bool = false
+## Last in-tree hum position/handle state, so _exit_tree can stop the loop
+## without querying global_position while the node is leaving the tree.
+var _hum_pos: Vector3 = Vector3.ZERO
+var _hum_active: bool = false
 
 
 func _ready() -> void:
@@ -337,15 +341,30 @@ func is_player_inside() -> bool:
 func _sync_hum_loop() -> void:
 	if AudioManager == null or not AudioManager.has_method("play_cue"):
 		return
+	# configure() runs before device_layer sets the transform/add_child, so
+	# global_position is invalid pre-tree (engine ERROR + identity transform,
+	# and the hum would start at the world origin). The sync resumes on the
+	# in-tree _update_visual paths (_ready build, awake/power changes).
+	if not is_inside_tree():
+		return
 	if can_trigger():
-		AudioManager.call("play_cue", CUE_HUM, global_position)
+		_hum_pos = global_position
+		_hum_active = true
+		AudioManager.call("play_cue", CUE_HUM, _hum_pos)
 	elif AudioManager.has_method("stop_cue"):
-		AudioManager.call("stop_cue", CUE_HUM, global_position)
+		if _hum_active:
+			AudioManager.call("stop_cue", CUE_HUM, _hum_pos)
+			_hum_active = false
+		else:
+			AudioManager.call("stop_cue", CUE_HUM, global_position)
 
 
 func _exit_tree() -> void:
-	if AudioManager != null and AudioManager.has_method("stop_cue"):
-		AudioManager.call("stop_cue", CUE_HUM, global_position)
+	# No global_position query here: it is unreliable while leaving the tree.
+	# Stop through the cached hum handle position instead (no-op if silent).
+	if AudioManager != null and AudioManager.has_method("stop_cue") and _hum_active:
+		AudioManager.call("stop_cue", CUE_HUM, _hum_pos)
+		_hum_active = false
 
 
 func _fire() -> void:

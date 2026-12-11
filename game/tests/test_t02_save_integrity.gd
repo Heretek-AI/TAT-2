@@ -506,15 +506,28 @@ func _check_bank_persisted(problems: Array[String]) -> void:
 	)
 	_expect(problems, int(sv.call("get_currency")) == 5300, "T02-06 replay changed currency")
 	# A bank whose writes cannot land must still report applied:true (the
-	# in-memory profile is updated) but never persisted:true.
+	# in-memory profile is updated) but never persisted:true. The staged
+	# record is on disk and settles on the next load; callers that need a
+	# hard settle guarantee use get_pending_payout()/reason instead of the
+	# applied flag.
 	var broken: Node = _new_save(TEST_DIR + "/no_such_dir/bank.json")
 	var broken_data: Dictionary = broken.get("data") as Dictionary
 	broken_data["currency"] = 10
 	var failed: Dictionary = broken.call("bank_payout", _payout("bank-2", 400)) as Dictionary
+	# A4-09 footnote (audit_races.md:65): the C6-cycle bank now rolls back the
+	# in-memory apply when BOTH writes fail (nothing reached disk; applied
+	# would lie -- the HUD/micro paths treat applied=true as "banked" and
+	# quit whatever the outbox says). A single-failed write is still
+	# applied-in-memory with persisted=false because the staged record lands
+	# on disk and settles on next load. The old pin below asserted the
+	# blanket "always applied in memory" contract the C6 fix supersedes.
+	# Here both writes fail: applied MUST be false, currency stays 10 (only
+	# the staged-settle contract banks later), persisted/oubox report the
+	# failures, and the failed-write counter moves.
 	_expect(
 		problems,
-		bool(failed.get("applied", false)),
-		"T02-06 a failed-write bank was not applied in memory",
+		not bool(failed.get("applied", true)),
+		"T02-06 a double-failed bank must not report applied=true (would bank in memory with nothing on disk)",
 	)
 	_expect(
 		problems,
@@ -533,8 +546,13 @@ func _check_bank_persisted(problems: Array[String]) -> void:
 	)
 	_expect(
 		problems,
-		int(broken.call("get_currency")) == 410,
-		"T02-06 failed-write bank currency=%d (want 410 in memory)" % int(broken.call("get_currency")),
+		str(failed.get("reason", "")) == "write_failed",
+		"T02-06 a double-failed bank reason=%s (want write_failed)" % str(failed.get("reason", "")),
+	)
+	_expect(
+		problems,
+		int(broken.call("get_currency")) == 10,
+		"T02-06 double-failed bank currency=%d (want 10: rolled back, settles later via pending)" % int(broken.call("get_currency")),
 	)
 	_expect(
 		problems,

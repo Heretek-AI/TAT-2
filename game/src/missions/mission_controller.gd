@@ -1373,13 +1373,17 @@ func start_contract(order: int) -> void:
 	# `_spawn_player` recorded the legacy first-with-floor pose, so the authored
 	# population is unchanged by the safe-room fix.
 	var anchor: Vector3 = spawn_anchor if spawn_anchor_valid else (player.global_position if player != null else Vector3.ZERO)
-	# N-P1: the nav region is built after the sublevels AND the swinging doors,
-	# then the mission waits for the navigation server to commit it before any
-	# guard spawns. Door links can therefore be registered immediately. Doors
-	# are independent of guards, so spawning them one step earlier is inert;
-	# the Den hub has no generated navmesh and skips the runtime.
 	_spawn_swinging_doors(ue_level_data)
-	await _start_nav_runtime(map_id)
+	# N-P1: the nav region is built after the sublevels AND the swinging doors,
+	# then the mission waits for the navigation server to commit it.
+	# Depth-1 (e2e_a2 zero-population): the population calls below live behind
+	# this await — when the nav commit never resolves ready (guildhall
+	# wait_ready hit the READY_MAX_FRAMES timeout in the harness), the frame
+	# wait released instantiate_mission's "swinging doors present" gate and the
+	# harness measured a door-only mission (0 guards/civilians, empty
+	# contract_intro/escapes). Guard/AI movement needs the map; population
+	# does not, so spawn population first and let only the optional door-link
+	# registration wait on the nav commit.
 	if not is_inside_tree(): return
 	if map_id == "thieves_den":
 		_setup_thieves_den_hub(anchor, ue_level_data)
@@ -1405,6 +1409,13 @@ func start_contract(order: int) -> void:
 		_spawn_escape(escape_src, anchor)
 	_spawn_spawner_content(ue_level_data)
 	_spawn_devices()
+
+	# N-P1: nav region + door links AFTER population (see the depth-1 note
+	# above): the region steers guard movement, nothing about spawning.
+	await _start_nav_runtime(map_id)
+	if nav_runtime != null and is_instance_valid(nav_runtime) \
+			and nav_runtime.status() == "ready":
+		nav_runtime.register_swinging_doors()
 
 	if hud.has_method("set_contract_info"):
 		hud.set_contract_info(contract_info)
@@ -6005,6 +6016,11 @@ func _start_nav_runtime(map_id: String) -> void:
 	if map_id == "thieves_den":
 		print("NAV_RUNTIME map=thieves_den state=skipped (hub has no generated navmesh)")
 		return
+	# N-P1 relocation: door links are registered by the caller AFTER the
+	# commit, so this function only builds the region and waits for the
+	# navigation server. A missing/failed asset is logged and leaves
+	# `nav_steering` on its documented straight-line fallback; it never
+	# blocks the mission.
 	nav_runtime = NavRuntimeScript.new()
 	nav_runtime.name = "NavRuntime"
 	add_child(nav_runtime)
@@ -6017,15 +6033,12 @@ func _start_nav_runtime(map_id: String) -> void:
 	var ready: bool = await nav_runtime.wait_ready()
 	if nav_runtime == null or not is_instance_valid(nav_runtime):
 		return
-	var doors: int = 0
-	if ready:
-		doors = nav_runtime.register_swinging_doors()
 	var rep: Dictionary = nav_runtime.report()
 	print("NAV_RUNTIME map=%s state=%s ready=%s polys=%d verts=%d links=%d bidir=%d oneway=%d door_links=%d door_skipped=%d build_ms=%d ready_frames=%d ready_ms=%d" % [
 		map_id, str(rep.get("state", "")), str(ready), int(rep.get("polys", 0)),
 		int(rep.get("verts", 0)), int(rep.get("links", 0)),
 		int(rep.get("links_bidirectional", 0)), int(rep.get("links_one_way", 0)),
-		doors, int(rep.get("door_skipped", 0)), int(rep.get("build_ms", 0)),
+		-1, int(rep.get("door_skipped", 0)), int(rep.get("build_ms", 0)),
 		int(rep.get("ready_frames", 0)), int(rep.get("ready_ms", 0))])
 	if not ready:
 		_clear_nav_runtime()

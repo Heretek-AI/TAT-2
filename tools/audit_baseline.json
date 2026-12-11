@@ -176,6 +176,20 @@
       },
       "sha256": "10f96bf9147adf945b8a4b5912a397af4ee2e4b4b0ade34ca1759cdb0bb7933e"
     },
+    "tools/parse_ai_graphs.py": {
+      "command": "python3 tools/parse_ai_graphs.py",
+      "metrics": {},
+      "outputs": {
+        "gen:ai/ai_graphs.json": {
+          "bytes": 42136,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1796996459.9772503,
+          "sha256": "b59ce8abc37473e957f20fb4bedbe551ce95ad29eca4d7800a990ba3f0f4b380"
+        }
+      },
+      "sha256": "2ed3660fc3593ff7c5cb2eac3d39ab35f2d186a9d0f40dd64757497a874ae406"
+    },
     "tools/parse_anim_meta.py": {
       "command": "python3 tools/parse_anim_meta.py",
       "metrics": {},
@@ -332,6 +346,20 @@
       },
       "sha256": "5558c5565ba576824e4397c95c4b7a0763b91badae1ee382b80d372a47193694"
     },
+    "tools/parse_gas.py": {
+      "command": "python3 tools/parse_gas.py",
+      "metrics": {},
+      "outputs": {
+        "gen:gameplay/gas.json": {
+          "bytes": 266141,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1796996459.2303033,
+          "sha256": "b211167daaadaeb1e53bdf19c9f0d2941dfd9ac2c89b9ea206b010a668bf923c"
+        }
+      },
+      "sha256": "7fe4626fc6c00b9c93ac994d6aaf7b05a0a0771d0193940eb8bd3e1bf7725b7e"
+    },
     "tools/parse_hearing.py": {
       "command": "python3 tools/parse_hearing.py",
       "metrics": {},
@@ -456,6 +484,20 @@
         }
       },
       "sha256": "3de41641af8b32d9e46497f4b2600d0e35d8fd565efa4762852ec50a8a8d0e47"
+    },
+    "tools/parse_niagara_events.py": {
+      "command": "python3 tools/parse_niagara_events.py",
+      "metrics": {},
+      "outputs": {
+        "gen:vfx/niagara_events.json": {
+          "bytes": 11364,
+          "exists": true,
+          "files": 1,
+          "newest_mtime": 1796996459.9319208,
+          "sha256": "641e11f13232b3de70bb1771eb7da1a69df9cf8ba61f69abfb58a832feaf31d2"
+        }
+      },
+      "sha256": "45499534cba1bcea16d1ed53f211506ebbc8ddc959e19b79f29991b46ad68769"
     },
     "tools/parse_niagara_overrides.py": {
       "command": "python3 tools/parse_niagara_overrides.py",

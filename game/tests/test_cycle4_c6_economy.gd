@@ -22,12 +22,15 @@ extends SceneTree
 ##     present it beats the map-keyed loot_settings table; loot_settings
 ##     is the fallback ONLY when no Rewards entry is authored. Fixture
 ##     row (thieves_den, settings=0) proves the path without regen.
-##   Item 4 (C6-L2-02 stash/carried leg): UTATScoringSettings
+##   Item 4 (bonus fields): UTATScoringSettings
 ##     Stashed/CarriedLootValueMultiplierBonus (+0x38/+0x3C, ini 0.1/0.1)
-##     multiply their payout legs by (1 + bonus). The pre-bonus pins in
-##     test_w7s_loot_inventory (89.65-89.80) are flipped with the dump
-##     cite at each pin (AGENTS.md rule 3: the assertions encoded a port
-##     composition over authored fields that existed and were never read).
+##     parse (progression.gd) but do NOT scale the payout legs -- the live
+##     KF104 frame (Cash in Hand £2,845 + Stashed £790 + £1,000 = £4,635)
+##     forbids an x(1+0.1) leg multiplier, and no native payout body or BP
+##     consumer was ever isolated (r2_receipts.md T3; audit3_economy A2-I03
+##     NEEDS-DEEPER). Counted-only. The legacy pins in
+##     test_w7s_loot_inventory (89.65-89.80) encoded this face x difficulty
+##     composition throughout.
 ##
 ## Run (never beside another Godot):
 ##   tools/godot_locked.sh --headless --path game \
@@ -400,12 +403,18 @@ func _check_item3_rewards() -> void:
 
 
 # ---------------------------------------------------------------- item 4 ---
-## UTATScoringSettings (TAT.hpp:12440-12441): StashedLootValueMultiplierBonus
-## +0x38, CarriedLootValueMultiplierBonus +0x3C; DefaultGame.ini scoring
-## 0.1/0.1 (project_settings.json:scoring). The port parsed both and read
-## neither (C6-L2-02). Composition wired: each leg x (1 + bonus), applied
-## with the difficulty multiplier at payout time; Original (gross display)
-## is NOT bonused. Tested at NOVICE (loot_mult 1) with staged face values.
+## UTATScoringSettings fields (TAT.hpp:12440-12441): StashedLootValue-
+## MultiplierBonus +0x38 / CarriedLootValueMultiplierBonus +0x3C;
+## DefaultGame.ini scoring 0.1/0.1 (project_settings.json:scoring). The port
+## parses them (progression.gd:521-536) but does NOT apply them to the
+## payout legs -- the only live-shipped composition observer (KF104,
+## BREAKDOWN.md:219, Cash in Hand £2,845 + Stashed £790 + £1,000 = £4,635
+## with the carried HUD sum £2,845 intact at escape) forbids an x(1+0.1)
+## leg multiplier (~+£285 on that run). r2 (r2_receipts.md T3) proves the
+## fields exist and the values are CDO/BP-side but isolates no native
+## payout body or BP ubergraph consumer; audit3_economy.md A2-I03 records
+## composition as NEEDS-DEEPER, so payout stays face x difficulty only
+## (counted-only). Tested at NOVICE (loot_mult 1) with staged face values.
 func _check_item4_bonus() -> void:
 	await _wait(1)
 	_snapshot_run()
@@ -431,27 +440,31 @@ func _check_item4_bonus() -> void:
 
 	var ghost: Dictionary = LootInventoryScript.call("build_payout", "escape",
 		{"objectives_complete": true, "match_id": "c6-bonus-ghost"}) as Dictionary
-	_check(int(ghost.get("kept", -1)) == 1100,
-		"C6-L2-02 carried leg x1.1: kept 1000 -> 1100",
-		"ghost kept = %d (want 1100 = 1000 x (1+0.1))" % int(ghost.get("kept", -1)))
-	_check(int(ghost.get("stashed", -1)) == 275,
-		"C6-L2-02 stashed leg x1.1: 250 -> 275",
-		"ghost stashed = %d (want 275 = 250 x (1+0.1))" % int(ghost.get("stashed", -1)))
-	_check(int(ghost.get("score", -1)) == 1375,
-		"C6-L2-02 ghost score = 1100 x 1.25 = 1375",
+	_check(int(ghost.get("kept", -1)) == 1000,
+		"payout legs carry face value (no bonus composition): kept 1000",
+		"ghost kept = %d (want 1000 = face, per KF104 exact-sum composition)" % int(ghost.get("kept", -1)))
+	_check(int(ghost.get("stashed", -1)) == 250,
+		"payout legs carry face value (no bonus composition): stashed 250",
+		"ghost stashed = %d (want 250 = face)" % int(ghost.get("stashed", -1)))
+	_check(int(ghost.get("score", -1)) == 1250,
+		"ghost score = 1000 x 1.25 = 1250",
 		"ghost score = %d" % int(ghost.get("score", -1)))
-	_check(int(ghost.get("money_taken", -1)) == 2650,
-		"C6-L2-02 ghost MoneyTaken = 1375 + 275 + 1000 = 2650",
+	_check(int(ghost.get("money_taken", -1)) == 2500,
+		"ghost MoneyTaken = 1250 + 250 + 1000 = 2500 (KF104 composition)",
 		"ghost money_taken = %d" % int(ghost.get("money_taken", -1)))
 	_check(int(ghost.get("original", -1)) == 1000,
-		"C6-L2-02 Original (gross display) is not bonused: 1000",
+		"Original (gross display) is face value: 1000",
 		"ghost original = %d (want 1000)" % int(ghost.get("original", -1)))
+	_check(float(ghost.get("stashed_bonus", -1.0)) == 0.1 and float(ghost.get("carried_bonus", -1.0)) == 0.1 \
+		and not bool(ghost.get("bonus_applied", true)),
+		"bonus fields parse 0.1/0.1 but are counted-only (bonus_applied=false)",
+		"bonus fields = %s/%s applied=%s" % [str(ghost.get("stashed_bonus", null)), str(ghost.get("carried_bonus", null)), str(ghost.get("bonus_applied", null))])
 
 	var capture: Dictionary = LootInventoryScript.call("build_payout", "capture",
 		{"objectives_complete": true, "match_id": "c6-bonus-capture"}) as Dictionary
-	_check(int(capture.get("money_taken", -1)) == 275,
-		"C6-L2-02 capture keeps bonused stashed only: 275",
-		"capture money_taken = %d (want 275)" % int(capture.get("money_taken", -1)))
+	_check(int(capture.get("money_taken", -1)) == 250,
+		"capture keeps face stashed only: 250",
+		"capture money_taken = %d (want 250)" % int(capture.get("money_taken", -1)))
 	_restore_run()
 
 

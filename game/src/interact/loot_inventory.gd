@@ -604,16 +604,23 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 	if gs == null:
 		return {}
 	var loot_mult: float = ProgressionScript.difficulty_loot_multiplier(int(gs.get("difficulty")))
-	# C6-L2-02: authored UTATScoringSettings multiplier bonuses
-	# (Stashed/CarriedLootValueMultiplierBonus +0x38/+0x3C, DefaultGame.ini
-	# 0.1/0.1; parsed at progression.gd:521-536, previously read by no
-	# payout leg). Each leg scales by (1 + bonus) under the difficulty
-	# multiplier; Original (gross display) is never bonused. NOTE: this
-	# flips the A2-I03 counted-only recording below (KF104 exact-sum
-	# dispute) per the C6 suite pins -- see test_cycle4_c6_economy.gd item 4.
-	var stashed_bonus_mult: float = 1.0 + ProgressionScript.stashed_loot_value_multiplier_bonus()
-	var carried_bonus_mult: float = 1.0 + ProgressionScript.carried_loot_value_multiplier_bonus()
-	var stashed: int = int(round(float(maxi(int(gs.get("stashed_loot_value")), 0)) * loot_mult * stashed_bonus_mult))
+	# Multiplier-bonus fields (UTATScoringSettings
+	# Stashed/CarriedLootValueMultiplierBonus +0x38/+0x3C, DefaultGame.ini
+	# 0.1/0.1, parsed at progression.gd:521-536) stay OUT of the payout
+	# composition: the live-shipped observer (KF104, BREAKDOWN.md:219,
+	# CALLOUT KF104_37m16s jpg) records Cash in Hand £2,845 + Stashed £790
+	# + £1,000 = £4,635 with the carried HUD sum £2,845 intact at escape --
+	# an applied x(1+0.1) leg multiplier would inflate Cash in Hand to
+	# ~£3,130 and break the frame by hundreds. r2 (r2_receipts.md T3)
+	# proves the fields exist and the values are CDO/BP-side, but no
+	# native payout body or BP ubergraph consumer was ever isolated, and
+	# the no-composition audit recording (audit3_economy.md: A2-I03,
+	# "mechanism ... composition in native payout NEEDS-DEEPER") stands.
+	# Read the fields only to assert they parse (counted-only), exactly as
+	# pre-C6 builds did; see test_cycle4_c6_economy.gd item 4.
+	var stashed_bonus: float = ProgressionScript.stashed_loot_value_multiplier_bonus()
+	var carried_bonus: float = ProgressionScript.carried_loot_value_multiplier_bonus()
+	var stashed: int = int(round(float(maxi(int(gs.get("stashed_loot_value")), 0)) * loot_mult))
 	# Sprint Wave-3 W2 (audit 07 #14): Original = gross ever-collected
 	# (never shrunk by KO drop); legacy staged runs without the counter
 	# fall back to loot_value.
@@ -629,14 +636,12 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		# Legacy/staged runs (and the headless suites) set loot_value directly:
 		# treat the gross counter as the carried haul instead of dropping it.
 		carried_total = maxi(int(gs.get("loot_value")), 0)
-	carried_total = int(round(float(carried_total) * loot_mult * carried_bonus_mult))
+	carried_total = int(round(float(carried_total) * loot_mult))
 	var ratio: float = kept_ratio(outcome)
 	var kept: int = int(round(float(carried_total) * ratio))
 	var stealth: float = float(gs.call("compute_stealth_bonus_multiplier"))
-	# C6-L2-02: the +0.1 bonuses are folded into kept/stashed above (the
-	# previous counted-only recording is superseded by the C6 pins).
-	var stashed_bonus: float = stashed_bonus_mult - 1.0
-	var carried_bonus: float = carried_bonus_mult - 1.0
+	# Multiplier bonuses stay counted-only (see above); kept/stashed ride
+	# the difficulty multiplier alone.
 	var score: int = int(round(float(kept) * stealth))
 	var free_play: bool = bool(gs.get("free_play"))
 	var complete: bool = bool(opts.get("objectives_complete", false))
@@ -699,10 +704,11 @@ static func build_payout(outcome: String, opts: Dictionary = {}) -> Dictionary:
 		"money_taken": money_taken,
 		"stealth_mult": stealth,
 		"loot_mult": loot_mult,
-		# C6-L2-02: authored +0.1 bonuses folded into kept/stashed above.
+		# Counted-only: the authored bonus fields parse (0.1/0.1) but do not
+		# scale the payout legs (KF104 exact-sum composition).
 		"stashed_bonus": stashed_bonus,
 		"carried_bonus": carried_bonus,
-		"bonus_applied": true,
+		"bonus_applied": false,
 		"objectives_complete": complete,
 		# Sprint Wave-3 W2 (audit 07): record the outcome faithfully. The old
 		# `outcome != "escape"` mislabelled every non-escape (timeout, door

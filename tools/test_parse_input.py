@@ -359,6 +359,88 @@ def _build_fixture(base: Path) -> Path:
     )
     _json(map_dir / "IA_MapSwitch_Prev.json", _action("IA_MapSwitch_Prev", MAP))
 
+    # DA_* binding assets (R-07 in parse_input.py: collect_ability_bindings
+    # fail-closes when either package has no dump). Synthetic mirrors of the
+    # shipped DA_CharacterInputActions (5 slots) and
+    # DA_EnhancedAbilityInputActions (38 rows incl. the None row) shapes;
+    # every non-null ref resolves to an InputAction export above.
+    _da_primary = _ref(
+        "InputAction",
+        "IA_Ability_Action_Primary",
+        f"{CHAR}/IA_Ability_Action_Primary.0",
+    )
+    _da_hold = _ref(
+        "InputAction",
+        "IA_Ability_Action_Primary_Hold",
+        f"{CHAR}/IA_Ability_Action_Primary_Hold.0",
+    )
+    _json(
+        inp / "DA_CharacterInputActions.json",
+        [
+            {
+                "Type": "OSECharacterInputActionsAsset",
+                "Name": "DA_CharacterInputActions",
+                "Class": "UScriptClass'OSECharacterInputActionsAsset'",
+                "Package": "/Game/Gameplay/Input/DA_CharacterInputActions",
+                "Properties": {
+                    "Move": _ref("InputAction", "IA_Move", f"{CHAR}/IA_Move.0"),
+                    "PreventLook": _ref(
+                        "InputAction",
+                        "IA_PreventLookGamepad",
+                        f"{CHAR}/IA_PreventLookGamepad.0",
+                    ),
+                    "Shoulder": _ref(
+                        "InputAction",
+                        "IA_ControllerLeftShoulder",
+                        f"{CHAR}/IA_ControllerLeftShoulder.0",
+                    ),
+                    "Primary": _da_primary,
+                    "PrimaryHold": _da_hold,
+                },
+            }
+        ],
+    )
+    _da_targets = [
+        _da_primary,
+        _da_hold,
+        _ref("InputAction", "IA_Move", f"{CHAR}/IA_Move.0"),
+        _ref("InputAction", "IA_PreventLookGamepad", f"{CHAR}/IA_PreventLookGamepad.0"),
+        _ref(
+            "InputAction",
+            "IA_ControllerLeftShoulder",
+            f"{CHAR}/IA_ControllerLeftShoulder.0",
+        ),
+        _ref("InputAction", "IA_TestingThing", f"{CHAR}/IA_TestingThing.0"),
+        _ref(
+            "InputAction", "IA_Radial_Directional", f"{RADIAL}/IA_Radial_Directional.0"
+        ),
+        _ref("InputAction", "IA_MapSwitch_Prev", f"{MAP}/IA_MapSwitch_Prev.0"),
+    ]
+    _da_rows = [
+        {
+            "Key": f"EAbilityInputType::Fixture{i:02d}",
+            "Value": _da_targets[i % len(_da_targets)],
+        }
+        for i in range(37)
+    ]
+    _da_rows.append({"Key": "EAbilityInputType::None", "Value": None})
+    _json(
+        inp / "DA_EnhancedAbilityInputActions.json",
+        [
+            {
+                "Type": "EnhancedAbilityInputActionsAsset",
+                "Name": "DA_EnhancedAbilityInputActions",
+                "Class": "UScriptClass'EnhancedAbilityInputActionsAsset'",
+                "Package": "/Game/Gameplay/Input/DA_EnhancedAbilityInputActions",
+                "Properties": {
+                    "AbilityInputToEnhancedInputActionMapping": _da_rows,
+                    "ConfirmInputAction": _da_primary,
+                    "CancelInputAction": _da_hold,
+                },
+            }
+        ],
+    )
+
     _json(
         character / "Curve_GamepadMoveThumbstickResponse.json",
         [

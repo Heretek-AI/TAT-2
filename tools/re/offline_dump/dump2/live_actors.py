@@ -240,6 +240,8 @@ def main():
                     help="print TATSaveGame addr + current FtueState byte")
     ap.add_argument("--find-ufunction", default="", metavar="NAME",
                     help="locate a live UFunction object by name and print offsets")
+    ap.add_argument("--find-fname", default="", metavar="STRING",
+                    help="scan the FName pool for STRING and return its comp index")
     ap.add_argument("--find-object", default="", metavar="CLASSNAME",
                     help="list live instances whose class name equals CLASSNAME")
     ap.add_argument("--list-ufunctions", default="", metavar="SUBSTR",
@@ -523,6 +525,50 @@ def main():
         rows.sort(key=lambda r: (r["outer"] or "", r["name"]))
         print(json.dumps({"mode": "UFUNCTIONS", "substr": sub, "count": len(rows),
                           "rows": rows[:400]}, indent=1))
+        return 0
+
+    if args.find_fname:
+        wants = [w for w in args.find_fname.split("|") if w]
+        hits = {w: [] for w in wants}
+        want_list = list(wants)
+        # FNameEntry: u16 Header (len = hdr>>6, wide = hdr&1), chars at +2.
+        # Blocks live at pool+0x10; each block is 0x10000 bytes.
+        for bi in range(512):
+            try:
+                block = rd.u64(blocks + 8 * bi)
+            except OSError:
+                break
+            if not block:
+                break
+            try:
+                data = rd.read(block, 0x10000)
+            except OSError:
+                continue
+            off = 0
+            while off + 2 <= len(data):
+                hdr = struct.unpack_from("<H", data, off)[0]
+                ln = hdr >> 6
+                wide = hdr & 1
+                if 0 < ln < 1024:
+                    # header + chars + NUL, padded to 2-byte alignment
+                    body = ln * (2 if wide else 1)
+                    step = (2 + body + 1 + 1) & ~1
+                    if off + step <= len(data):
+                        raw = data[off + 2: off + 2 + ln * (2 if wide else 1)]
+                        try:
+                            s = raw.decode("utf-16-le" if wide else "utf-8", "replace")
+                        except Exception:  # noqa: BLE001
+                            s = ""
+                        if s in hits and len(hits[s]) < 8:
+                            idx = (bi << 16) | (off // 2)
+                            hits[s].append({"index": idx, "block": bi, "off": off,
+                                            "wide": bool(wide)})
+                        off += step
+                        continue
+                off += 2
+            if all(hits[w] for w in want_list):
+                break
+        print(json.dumps({"mode": "FNAME", "strings": want_list, "hits": hits}, indent=1))
         return 0
 
     if args.find_object:

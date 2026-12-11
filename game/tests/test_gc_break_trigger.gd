@@ -132,6 +132,17 @@ func _run() -> void:
 	_arena.name = "GCTriggerArena"
 	root.add_child(_arena)
 	_add_floor(_arena)
+	# loot_container.interact needs a HUD with start_lockpick_minigame for
+	# the production lockpick seam (A2-I02 fail-closed); none exists in
+	# this arena, so section 4 could never start the minigame. Stub records
+	# the call and holds the callback pending (like the real HUD minigame,
+	# which stays open until the player strikes/cancels) so the still-
+	# locked / still-picking checks hold at assertion time.
+	var hud_stub := HudStub.new()
+	hud_stub.name = "GCTriggerHudStub"
+	_arena.add_child(hud_stub)
+	hud_stub.add_to_group("hud")
+	await process_frame
 	var thief_scr: GDScript = load(THIEF_SCRIPT) as GDScript
 	_player = thief_scr.new() as CharacterBody3D
 	_arena.add_child(_player)
@@ -242,3 +253,22 @@ func _run() -> void:
 	print("GC_TRIGGER checks=%d fails=%d" % [_checks, _fails])
 	print("GC_TRIGGER ", "PASS" if _fails == 0 else "FAIL")
 	quit(0 if _fails == 0 else 1)
+
+
+## Minimal HUD in group "hud" for loot_container._find_hud(): records each
+## start_lockpick_minigame call and holds the completion callback pending
+## (the real HUD minigame stays open until struck/cancelled; the pick is
+## never completed here, matching the still-locked state section 4 reads).
+class HudStub extends Node:
+	var calls: Array = []
+	var _pending: Callable = Callable()
+
+	func start_lockpick_minigame(level: int, label: String, callback: Callable) -> void:
+		calls.append({"level": level, "label": label})
+		_pending = callback
+
+	func complete_pending(success: bool = true) -> void:
+		if _pending.is_valid():
+			var cb: Callable = _pending
+			_pending = Callable()
+			cb.call(success)

@@ -111,6 +111,111 @@ func _run() -> void:
 	decoy.queue_free()
 	turret.queue_free()
 
+	# --- F06-90 discriminating leg (C3-4): the vacuous leg above passes
+	# under BOTH branches (stale dist 14.14 > 5 m AutoSuccess -> sweep, and
+	# sweep target yaw 0 == stale +X == default forward). This leg separates
+	# them: base yaw PI/2 (base forward -Z), stale +Z (opposite the base),
+	# live target 2.83 m from stale (INSIDE the 5 m AutoSuccess radius) but
+	# >15 deg off the base forward axis so can_see() is false. Memory branch
+	# must aim at stale (+Z, dot_z>0.99 -- live-aim bug gives dot_z~0.97,
+	# sweep gives dot_z=-1) and fire NO shot. ThreeSixty swivel with 0 s
+	# period: _swivel_offset_rad==0 (sweep target == base yaw) while
+	# _aim_at clamp is bypassed, so the two branches are observable.
+	var turret2: Node3D = turret_scr.new() as Node3D
+	var stale2: Vector3 = Vector3(0.0, 1.0, 10.0)
+	var live2: Vector3 = Vector3(2.0, 1.0, 8.0)
+	var decoy2: Node3D = Node3D.new()
+	root.add_child(decoy2)
+	decoy2.global_position = live2
+	root.add_child(turret2)
+	turret2.set_physics_process(false)
+	turret2.set_process(false)
+	turret2.global_position = Vector3.ZERO
+	turret2.rotation.y = PI / 2.0
+	turret2.set("player", null)
+	await process_frame
+	turret2.set("player", decoy2)
+	turret2.set("_last_seen_pos", stale2)
+	turret2.set("_last_seen_time", 0.0)
+	turret2.set("_time", 1.0)
+	turret2.set("alive", true)
+	turret2.set("awake", true)
+	turret2.set("is_on", true)
+	turret2.set("_powered", true)
+	turret2.set("sight_m", 12.0)
+	turret2.set("lose_sight_m", 12.0)
+	turret2.set("half_fov_deg", 15.0)
+	turret2.set("swivel_type", "ThreeSixty")
+	turret2.set("swivel_seconds", 0.0)
+	turret2.call("tick", 0.016)
+	await process_frame
+	var fwd2: Vector3 = turret2.call("forward_direction") as Vector3
+	_check(fwd2.dot(Vector3(0.0, 0.0, 1.0)) > 0.99 and int(turret2.get("shots_fired")) == 0,
+		"C3-4/F06-90 discriminating: memory aim tracks stale +Z (not sweep -Z, not live) and no shot fired (fwd=%s dot_z=%.4f shots=%d)"
+		% [str(fwd2), fwd2.dot(Vector3(0.0, 0.0, 1.0)), int(turret2.get("shots_fired"))])
+	decoy2.queue_free()
+	turret2.queue_free()
+	await process_frame
+
+	# --- C3-2: break/gramophone resolve centrally; civilian heavy path ----
+	# Production emitter path: NoiseBus.build_record (the same record
+	# loot_container/gramophone emit live) must now carry the authored stim
+	# for "break"/"gramophone" (central PORT_TAG_TO_STIM), and a Heavy
+	# neutrals-heard break at 15 m must drive a production civilian into
+	# FLEE with exactly one yelp; at 30 m (> authored 25 m MaxRange) and for
+	# Light gramophone / unmapped tags the civilian must stay WANDER
+	# (fail-closed; civilian_npc.gd unchanged per spec).
+	var hd2: GDScript = load("res://src/ai/hearing_data.gd") as GDScript
+	if hd2 != null:
+		var break_row: Dictionary = hd2.call("resolve_stim", "break") as Dictionary
+		var gram_row: Dictionary = hd2.call("resolve_stim", "gramophone") as Dictionary
+		_check(not break_row.is_empty() and str(break_row.get("severity", "")).to_lower() == "heavy"
+				and bool(hd2.call("heard_by", break_row, "neutrals"))
+				and not gram_row.is_empty() and str(gram_row.get("severity", "")).to_lower() == "light",
+			"C3-2 central map: break=Heavy neutrals-heard, gramophone=Light (break=%s gram=%s)"
+			% [str(break_row.get("tag", "")), str(gram_row.get("tag", ""))])
+		var noise_bus: Node = root.get_node_or_null("NoiseBus")
+		var civ_script: GDScript = load("res://src/ai/civilian_npc.gd") as GDScript
+		if noise_bus != null and civ_script != null:
+			var civ: CharacterBody3D = civ_script.new() as CharacterBody3D
+			var civ_pos: Vector3 = Vector3(0.0, 0.0, 900.0)
+			root.add_child(civ)
+			await process_frame
+			await process_frame
+			civ.global_position = civ_pos
+			civ.set_physics_process(false)
+			civ.set_process(false)
+			var break15: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(15.0, 0.0, 0.0), 6.0, null, "break", "") as Dictionary
+			civ.call("_on_noise_record", break15)
+			await process_frame
+			_check(int(civ.get("mode")) == 1 and int(civ.get("yelps")) == 1,
+				"C3-2 civilian break@15m flees+yelps once (mode=%d yelps=%d)"
+				% [int(civ.get("mode")), int(civ.get("yelps"))])
+			civ.set("mode", 0)
+			var break30: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(30.0, 0.0, 0.0), 6.0, null, "break", "") as Dictionary
+			civ.call("_on_noise_record", break30)
+			await process_frame
+			_check(int(civ.get("mode")) == 0 and int(civ.get("yelps")) == 1,
+				"C3-2 civilian break@30m out of authored 25m: stays WANDER (mode=%d yelps=%d)"
+				% [int(civ.get("mode")), int(civ.get("yelps"))])
+			var gram5: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(5.0, 0.0, 0.0), 6.0, null, "gramophone", "") as Dictionary
+			civ.call("_on_noise_record", gram5)
+			await process_frame
+			_check(int(civ.get("mode")) == 0,
+				"C3-2 civilian gramophone Light: no flee (mode=%d)" % int(civ.get("mode")))
+			var unmapped: Dictionary = noise_bus.call("build_record", civ_pos + Vector3(2.0, 0.0, 0.0), 10.0, null, "test_unmapped_tag_xyz", "") as Dictionary
+			civ.call("_on_noise_record", unmapped)
+			await process_frame
+			_check(int(civ.get("mode")) == 0 and int(civ.get("yelps")) == 1,
+				"C3-2 civilian unmapped tag fail-closed: no flee (mode=%d yelps=%d)"
+				% [int(civ.get("mode")), int(civ.get("yelps"))])
+			civ.queue_free()
+			await process_frame
+		else:
+			_check(false, "C3-2 NoiseBus/civilian reachable for production-path leg")
+	else:
+		_check(false, "C3-2 HearingData reachable for central-map leg")
+
 	# --- F06-37: load latch only after a successful hearing.json read -------
 	# Static probes: latch must not be set before the hearing read, and the
 	# guard_ai read must warn on failure (the row's prescribed fix).

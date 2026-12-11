@@ -649,9 +649,11 @@ func _initialize() -> void:
 	# =====================================================================
 	# The prep screen otherwise builds the 2,107-mesh MissionLobby stage; the
 	# same QA hook the W9-P3 focus-walk test uses skips only that SubViewport.
-	var had_no_stage: bool = OS.has_environment("TAT2_UI_NO_STAGE")
-	var prev_no_stage: String = OS.get_environment("TAT2_UI_NO_STAGE")
-	OS.set_environment("TAT2_UI_NO_STAGE", "1")
+	# C3-13: harness static flag replaces the deleted TAT2_UI_NO_STAGE env.
+	var prep_flag_scr: GDScript = load(PREP_PATH) as GDScript
+	var prev_skip_stage: bool = bool(prep_flag_scr.get("skip_stage_for_test")) if prep_flag_scr != null else false
+	if prep_flag_scr != null:
+		prep_flag_scr.set("skip_stage_for_test", true)
 	var prep_scr: GDScript = load(PREP_PATH) as GDScript
 	var prep: Control = prep_scr.new() as Control
 	prep.size = Vector2(1280, 720)
@@ -691,10 +693,8 @@ func _initialize() -> void:
 		"P5.41 prep mission selector names the authored heist, never the mission id",
 		"P5.41 selector items leak ids: %s" % str(_selector_items(selector)))
 	prep.queue_free()
-	if had_no_stage:
-		OS.set_environment("TAT2_UI_NO_STAGE", prev_no_stage)
-	else:
-		OS.unset_environment("TAT2_UI_NO_STAGE")
+	if prep_flag_scr != null:
+		prep_flag_scr.set("skip_stage_for_test", prev_skip_stage)
 	await _wait(2)
 
 	# =====================================================================

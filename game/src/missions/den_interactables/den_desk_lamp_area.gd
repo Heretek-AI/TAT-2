@@ -46,9 +46,12 @@ func interact(_actor: Node) -> void:
 
 
 func _bind_authored_nodes() -> void:
-	if _bound or mission_ctrl == null:
+	if mission_ctrl == null:
 		return
-	_bound = true
+	# C3-4 (RE cycle3_guards_sky.md): _bound is set ONLY on a spot hit (end of
+	# this func), mirroring den_candelabra_area.gd:111-112; glass/shape retry
+	# per-section via _glass_bind_ok/_emissive_shape in _apply_lit_state. The
+	# old pre-search `_bound = true` made a first miss permanently unbound.
 	# Desk spot: same authored position the KF10 aim pass uses.
 	var spot_pos: Vector3 = Vector3(3.6446, 41.803, 267.8289)
 	var best_d: float = 0.35
@@ -77,7 +80,9 @@ func _bind_authored_nodes() -> void:
 	# get_active_material (toggleable_lantern pattern). The old code only
 	# duplicated StandardMaterial3D sources; a ShaderMaterial glass was
 	# silently non-toggleable (bind miss counted below, never silent).
-	if _lamp_mi != null and _lamp_mi.mesh.get_surface_count() > 2:
+	if _glass_bind_ok:
+		pass # C3-4: lazy retry must not re-duplicate an already-bound glass.
+	elif _lamp_mi != null and _lamp_mi.mesh.get_surface_count() > 2:
 		var src: Material = _lamp_mi.get_active_material(2)
 		if src is StandardMaterial3D:
 			var dup: StandardMaterial3D = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -128,9 +133,13 @@ func _bind_authored_nodes() -> void:
 			_emissive_shape = gi
 	if _emissive_shape == null:
 		push_warning("den_desk_lamp: no SM_Sphere2Count within 0.5 m of desk sphere pos")
+	if _spot != null:
+		_bound = true
 
 
 func _apply_lit_state() -> void:
+	if not _bound or not _glass_bind_ok or _emissive_shape == null:
+		_bind_authored_nodes()
 	if _emissive_shape != null and is_instance_valid(_emissive_shape):
 		_emissive_shape.visible = lit
 	if _spot != null and is_instance_valid(_spot):

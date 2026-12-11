@@ -157,11 +157,10 @@ const PREP_SKYLINE_TOP_MAX: float = 0.46
 ## < 8 — the same global mean with the wrong distribution (7.1 % black floor
 ## versus 18.8 %, because the frame was a rain-streaked wall, not a night city).
 ##
-## TAT2_PREP_STAGE=legacy reproduces the pre-W9 full-lobby frame for A/B; any
-## other value (default authored) applies the rule.
-## PORT_DECISION (02-55): legacy bypass is a QA A/B hook only; unset in
-## every shipped path (default authored composition applies).
-const LOBBY_STAGE_ENV: String = "TAT2_PREP_STAGE"
+## C3-13 (02-55 removal): the TAT2_PREP_STAGE=legacy A/B bypass is DELETED
+## from ship code. The authored radius rule below is unconditional; an
+## exported env can no longer swap the prep composition. (The historical
+## legacy measurement above remains as the A/B record only.)
 const LOBBY_STAGE_KEEP_RADIUS_M: float = 9.0
 ## Named exclusions for nodes the radius keeps but that do not belong to the
 ## authored ledge (matched case-insensitively against a node's `ue_mesh` meta or
@@ -198,6 +197,11 @@ var free_play: bool = false
 ## (Mission.Guildhall.LootTheRoom). READY stages GameState.begin_cleanout():
 ## free_play stays false, the haul banks, the hosting contract is not credited.
 var side_mission_id: String = ""
+## C3-13 (02-56 removal): harness-only switch replacing the ship-code
+## TAT2_UI_NO_STAGE env gate. Test suites set this STATIC flag on the
+## script before building prep (never an exported env in shipped paths);
+## unset/false builds the authored stage unconditionally.
+static var skip_stage_for_test: bool = false
 var _location_body: Label
 var _location_title_lbl: Label
 var _location_art: TextureRect
@@ -476,12 +480,11 @@ func _build_all() -> void:
 	offset_bottom = 0.0
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# QA hook (W9-P3): the focus-walk test builds the prep chrome without the
-	# 2,107-mesh MissionLobby stage. Unset in every shipped/run path; only the
-	# SubViewport stage is skipped, never a Control.
-	# PORT_DECISION (02-56): env-gated stage skip lives in ship code for the
-	# test harness; unset in every shipped path.
-	if not OS.has_environment("TAT2_UI_NO_STAGE"):
+	# C3-13 (02-56 removal): the ship-code TAT2_UI_NO_STAGE env gate is
+	# DELETED. Test suites skip the 2,107-mesh MissionLobby stage via the
+	# static harness flag skip_stage_for_test (set on the script before
+	# building prep); shipped paths always build the authored stage.
+	if not skip_stage_for_test:
 		var stage_box: SubViewportContainer = SubViewportContainer.new()
 		stage_box.name = "PrepBackdropContainer"
 		stage_box.set_anchors_preset(Control.PRESET_FULL_RECT, false)
@@ -988,14 +991,8 @@ func _apply_stage_grade(env: Environment, preset: Dictionary) -> void:
 ## exists to reveal, and `_grade_skyline_material` already excludes it from fog).
 ## One summary line is printed so a capture log proves which rule ran.
 func _apply_stage_composition(stage_root: Node3D) -> void:
-	var mode: String = OS.get_environment(LOBBY_STAGE_ENV).strip_edges().to_lower()
-	if mode == "legacy":
-		var all_n: int = 0
-		for n: Node in _stage_draw_nodes(stage_root):
-			if (n as GeometryInstance3D).is_visible_in_tree():
-				all_n += 1
-		print("TAT-2 prep stage: kept=%d hid=0 radius=%.1f legacy=1" % [all_n, LOBBY_STAGE_KEEP_RADIUS_M])
-		return
+	# C3-13: the TAT2_PREP_STAGE=legacy branch is DELETED (ship code).
+	# The authored radius rule runs unconditionally.
 	var kept: int = 0
 	var hid: int = 0
 	var excluded: int = 0

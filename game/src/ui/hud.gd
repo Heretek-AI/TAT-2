@@ -3420,7 +3420,7 @@ func _build_pause_menu(root: Control) -> void:
 	var quit_btn: Button = Button.new()
 	quit_btn.text = _loc_upper("Quit To Desktop")
 	ThemeScript.style_teal_button(quit_btn, false)
-	quit_btn.pressed.connect(func() -> void: get_tree().quit())
+	quit_btn.pressed.connect(func() -> void: _quit_to_desktop())
 	vb.add_child(quit_btn)
 	var esc_row: HBoxContainer = HBoxContainer.new()
 	esc_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -3594,15 +3594,12 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 	# Payout: mission_controller banks before show_result, so SaveSystem's
 	# last_match is the authoritative record for this run.
 	var payout: Dictionary = SaveSystem.get_last_match()
-	if str(payout.get("match_id", "")) == "":
-		var score_only: int = maxi(0, score)
-		if score_only > 0:
-			payout = {
-				"kept": score_only,
-				"original": score_only,
-				"money_taken": score_only,
-				"stashed": 0,
-			}
+	# C3-01 (ADV 01/02 twin, INVENTED_IN_PORT): no score-derived fabrication.
+	# UE FMatchPersistentData has no score field (TAT.hpp:85-113) and the
+	# rackup builds amounts only from the persisted struct (Unset state takes
+	# the Invalid/zero path). A blank match_id therefore paints the haul
+	# header only — no kept/original/money_taken rows (mirror of
+	# post_match_ui.gd _payout()).
 	var mission_line: String = _post_match_mission_line(mission_success)
 	if mission_line != "":
 		_add_result_line(mission_line, ThemeScript.TEAL_TEXT, 18)
@@ -3615,34 +3612,36 @@ func show_result(won: bool, score: int, info: Dictionary) -> void:
 		"Ill-Gotten Gains",
 	)
 	_add_result_line(haul_header.to_upper(), ThemeScript.GOLD, 18)
-	var kept: int = int(payout.get("kept", 0))
-	var original: int = int(payout.get("original", kept))
-	var cash: int = int(payout.get("money_taken", kept))
-	_add_result_line(
-		UIStringsScript.st_text(
-			"ST_Screens",
-			"Screen.PostMatch.LootEarned",
-			"Loot Earned: £{0}",
-		).replace("{0}", str(kept)),
-		ThemeScript.TEAL_TEXT,
-		16,
-	)
-	if original > kept:
+	# C3-01: amount rows only from a banked record (non-blank match_id).
+	if str(payout.get("match_id", "")) != "":
+		var kept: int = int(payout.get("kept", 0))
+		var original: int = int(payout.get("original", kept))
+		var cash: int = int(payout.get("money_taken", kept))
 		_add_result_line(
 			UIStringsScript.st_text(
 				"ST_Screens",
-				"Screen.PostMatch.LootLost",
-				"Loot Lost: £{0}",
-			).replace("{0}", str(original - kept)),
-			ThemeScript.RED_INSUFFICIENT,
+				"Screen.PostMatch.LootEarned",
+				"Loot Earned: £{0}",
+			).replace("{0}", str(kept)),
+			ThemeScript.TEAL_TEXT,
 			16,
 		)
-	var cash_label: String = UIStringsScript.st_text(
-		"ST_Screens",
-		"Screen.PostMatch.CashInHand",
-		"Cash in Hand",
-	)
-	_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
+		if original > kept:
+			_add_result_line(
+				UIStringsScript.st_text(
+					"ST_Screens",
+					"Screen.PostMatch.LootLost",
+					"Loot Lost: £{0}",
+				).replace("{0}", str(original - kept)),
+				ThemeScript.RED_INSUFFICIENT,
+				16,
+			)
+		var cash_label: String = UIStringsScript.st_text(
+			"ST_Screens",
+			"Screen.PostMatch.CashInHand",
+			"Cash in Hand",
+		)
+		_add_result_line("%s   £ %d" % [cash_label, cash], ThemeScript.TEAL_TITLE, 16)
 	_update_live_extraction_flow(won)
 
 
@@ -4612,6 +4611,15 @@ func _input(event: InputEvent) -> void:
 			# #379 (KF103): live spectate -- RIGHT/TAB next, LEFT previous,
 			# ENTER/SPACE confirms through LOADING... into PostMatch.
 			if _spectate_live:
+				# C3-03 (UIH-03, A1 inert-consume): ESC/ui_cancel during live
+				# spectate is consumed here (stamp + handled) and stays
+				# spectating; the authored finish is Jump/Space/ENTER.
+				if (kev.keycode == KEY_ESCAPE
+						or kev.physical_keycode == KEY_ESCAPE
+						or event.is_action_pressed("ui_cancel")):
+					_pause_consumed_frame = Engine.get_process_frames()
+					_mark_input_handled()
+					return
 				if kev.keycode == KEY_RIGHT or kev.keycode == KEY_TAB:
 					cycle_spectate(1)
 					_mark_input_handled()
@@ -4766,6 +4774,11 @@ func _input(event: InputEvent) -> void:
 				return
 		# #379 (KF103): pad spectate -- RB next, LB previous, A confirms.
 		if jv.pressed and _spectate_live:
+			# C3-03 (A1): pad B during spectate is inert-consumed like KB ESC.
+			if jv.button_index == JOY_BUTTON_B:
+				_pause_consumed_frame = Engine.get_process_frames()
+				_mark_input_handled()
+				return
 			if jv.button_index == JOY_BUTTON_RIGHT_SHOULDER:
 				cycle_spectate(1)
 				_mark_input_handled()
@@ -4884,7 +4897,11 @@ func _mark_input_handled() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		# C3-02: WM-close takes the same settle-as-capture path as the pause
+		# menu's Quit To Desktop (PORT_DECISION, see _quit_to_desktop).
+		_quit_to_desktop()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_set_paused(not get_tree().paused)
 	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if MobileProfile.is_mobile() and GameState.state == "playing" and not get_tree().paused:
@@ -4944,6 +4961,10 @@ func _process(delta: float) -> void:
 			toggle_map_overlay()
 		elif _ping_open:
 			close_ping_radial(false)
+		elif _spectate_live:
+			# C3-03 backup guard (A1): the pause poll never opens pause over
+			# a live spectate strip, even if _input did not stamp this frame.
+			pass
 		else:
 			_toggle_pause()
 
@@ -6636,6 +6657,24 @@ func _pause_return_to_den() -> void:
 	_set_paused(false)
 	reset_run_modes_for_hub()
 	get_tree().change_scene_to_file(pause_return_scene_path())
+
+
+## C3-02 (ADV03-01): Quit To Desktop / WM-close settle-as-capture.
+## PORT_DECISION (pending native dump): settle the live run as a capture
+## (stashed kept, carried forfeited via _settle_run_for_exit) before
+## disconnecting and quitting, instead of a bare get_tree().quit() that
+## banked 0 and lost the stashed haul too. UE evidence: the BP quit leg is
+## DestroySession-only (BP_TATGameInstance ubergraph QuitToMainMenu entry,
+## zero UpdateMoney/StashMatchData calls — authored no-bank shape at that
+## layer), while the native bodies (ReturnToThievesDen TAT.hpp:9866,
+## AuthorityOnEarlyDisconnect :4642) are declarations only, so whether
+## native code banks stashed on disconnect/quit is NEEDS UE5 DUMP. The
+## settle reuses the shared loot_run_id+ledger, so HUD/mission settles are
+## exactly-once at money level.
+func _quit_to_desktop() -> void:
+	_settle_run_for_exit()
+	NetManager.disconnect_net()
+	get_tree().quit()
 
 
 ## Post-match Continue: mission_controller has already banked the run, so this

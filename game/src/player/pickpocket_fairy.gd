@@ -137,33 +137,35 @@ func _arrive() -> void:
 	# has_carried_item()/steal_carried_item() API, and the CarriedItemNode
 	# proxy lives under visual_root (never a direct child). Steal through
 	# the API when the mark exposes it.
-	# C2-05-01 (CR457 #51): ROLL BEFORE ANY TRANSFER. UE proof
-	# (tat_dump BP_PickpocketFairy_FollowActor.TryPickpocketLoot):
-	# GetRandomLootItem(chances) -> JumpIfNot -> AuthorityMoveLootToOther
-	# Inventory ONLY on success; the key leg (FindRandomItemOfCategory
-	# .Item.Key -> add -> remove) is deterministic transfer, no chance
-	# gate. The old order called steal_carried_item() FIRST -- awarding
-	# cash/key, freeing the proxy, alerting the guard and emitting
-	# carried_item_stolen -- and only then rolled; the fail branch merely
-	# re-merged the pocket dict, so the player kept the goods on a
-	# "failed" steal AND the restored pocket could be lifted a second
-	# time (duplication). Peek the pocket to derive the chance, roll,
-	# and call the awarding API exactly once on success; a failed roll
-	# leaves the mark's pocket (and belt icon) untouched.
+	# C3-1 (cycle3_fairy_civilian.md): bytecode flow of
+	# BP_PickpocketFairy_FollowActor.TryPickpocketLoot (export .28):
+	# GetRandomLootItem(Minor/Major Loot Chance) is rolled FOUR times
+	# (stmts 5/6, 11, 20->JumpIfNot[892]); EVERY fail path jumps to
+	# stmt24 @892 TryPickpocketKey, whose FindRandomItemOfCategory
+	# (Item.Key, params tag+stackId only -- NO chance arg) transfers the
+	# key deterministically. So: loot pockets roll the authored chances
+	# (Minor 1.0 / Major 6.0, C3-3 percent semantics still PORT_DECISION),
+	# a failed loot roll falls through to the key try, and key pockets
+	# never roll at all. Port single-slot pocket fold: kind dispatch --
+	# _try_loot_leg declines key pockets untouched (no randf consumed),
+	# _try_key_leg then awards the key unconditionally. A failed loot
+	# roll on a non-key pocket finds no key and transfers NOTHING
+	# (DropOnGroundBySource in UE is only the AuthorityMoveLoot failure
+	# disposition argument, never a failed-roll drop; GotLoot=false just
+	# plays NoLoot cues). steal_carried_item() is called at most once.
 	if mark != null and mark.has_method("has_carried_item") and mark.has_method("steal_carried_item"):
 		if bool(mark.call("has_carried_item")):
-			var peek: Dictionary = mark.get("carried_item") as Dictionary
-			var is_major_pocket: bool = str(peek.get("kind", "")) != "key" and int(peek.get("value", 0)) > 0
-			var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
-			if randf() * 100.0 <= pocket_chance or pocket_chance >= 100.0:
-				mark.call("steal_carried_item")
+			if not _try_loot_leg():
+				_try_key_leg()
 		queue_free()
 		return
 	# Steal from the mark's INVENTORY (authored): key/loot the mark carries.
 	# Non-guard marks keep the direct-child loot proxy path below. Chance
 	# rolls use the authored thresholds (Minor 1.0 / Major 6.0 percent);
-	# a failed roll drops the item on the ground by source (authored
-	# failure mode) instead of vanishing it.
+	# C3-1: a failed proxy roll transfers NOTHING and drops NOTHING --
+	# the pre-fix DropOnGroundBySource detach-on-fail was invented (UE
+	# uses that mode only as the AuthorityMoveLootToOtherInventory
+	# failure disposition, never as a failed-roll drop).
 	var stolen: Node3D = _find_mark_inventory_item()
 	if stolen != null:
 		var is_major: bool = bool(stolen.get_meta("is_major_loot", false))
@@ -172,16 +174,39 @@ func _arrive() -> void:
 		if roll <= chance or chance >= 100.0:
 			if stolen.has_method("interact") and thief != null:
 				stolen.call("interact", thief)
-		else:
-			# DropOnGroundBySource: detach to the world at the mark's feet.
-			var p: Node = stolen.get_parent()
-			if p != null:
-				p.remove_child(stolen)
-				var host: Node = get_parent()
-				if host != null:
-					host.add_child(stolen)
-					stolen.global_position = mark.global_position + Vector3(0.0, 0.3, 0.0)
 	queue_free()
+
+
+func _try_loot_leg() -> bool:
+	# Bytecode TryPickpocketLoot: roll the authored loot chance on the
+	# mark's loot pocket; transfer ONLY on a pass. Key pockets are not
+	# loot -- decline WITHOUT consuming randf so the caller falls through
+	# to the deterministic key leg (JumpIfNot[892] shape).
+	var peek: Dictionary = mark.get("carried_item") as Dictionary
+	if str(peek.get("kind", "")) == "key":
+		return false
+	var is_major_pocket: bool = int(peek.get("value", 0)) > 0
+	var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
+	if randf() * 100.0 <= pocket_chance or pocket_chance >= 100.0:
+		mark.call("steal_carried_item")
+		return true
+	return false
+
+
+func _try_key_leg() -> bool:
+	# Bytecode TryPickpocketKey (stmt24 @892 fallthrough_target too):
+	# FindRandomItemOfCategory(Item.Key) -> AuthorityAddItem ->
+	# AuthorityRemoveItem. Deterministic: NO chance roll, no randf.
+	# Single-slot port pocket: succeeds only when the carried item IS
+	# the key; a loot pocket that failed its roll finds no key here
+	# and nothing transfers (authored NoLoot outcome, no drop).
+	if mark == null or not bool(mark.call("has_carried_item")):
+		return false
+	var peek: Dictionary = mark.get("carried_item") as Dictionary
+	if str(peek.get("kind", "")) != "key":
+		return false
+	mark.call("steal_carried_item")
+	return true
 
 
 func _find_toggleable_by_fairy() -> Node:

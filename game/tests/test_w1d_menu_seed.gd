@@ -27,10 +27,14 @@ func _check(ok: bool, what: String, detail: String = "") -> void:
 
 
 func _run() -> void:
-	OS.set_environment("TAT2_UI_NO_STAGE", "1")
+	# C3-13: harness static flag replaces the deleted TAT2_UI_NO_STAGE env.
+	var _menu0: GDScript = load("res://src/ui/main_menu.gd") as GDScript
+	if _menu0 != null:
+		_menu0.set("skip_stage_for_test", true)
 	await _menu_checks()
 	await _seed_checks()
-	OS.set_environment("TAT2_UI_NO_STAGE", "")
+	if _menu0 != null:
+		_menu0.set("skip_stage_for_test", false)
 	print("W1D_MENU_SEED_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	print("W1D_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	print("SUMMARY: fails=%d" % fails)

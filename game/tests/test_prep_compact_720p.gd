@@ -24,7 +24,10 @@ func _check(ok: bool, what: String, detail: String = "") -> void:
 
 
 func _run() -> void:
-	OS.set_environment("TAT2_UI_NO_STAGE", "1")
+	# C3-13: harness static flag replaces the deleted TAT2_UI_NO_STAGE env.
+	var _prep0: GDScript = load("res://src/ui/mission_prep_ui.gd") as GDScript
+	if _prep0 != null:
+		_prep0.set("skip_stage_for_test", true)
 	root.size = Vector2i(1280, 720)
 	var prep_script: GDScript = load("res://src/ui/mission_prep_ui.gd") as GDScript
 	_check(prep_script != null, "compact720 mission_prep_ui.gd loads")

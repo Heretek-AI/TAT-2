@@ -445,6 +445,12 @@ func _defaults() -> Dictionary:
 		# new profile starts with the Thieves' Den minimum, not 0. Existing
 		# profiles are raised once by _migrate_progression().
 		"currency": Progression.ftue_min_thieves_den_money(),
+		# C3-04 (docs/re_validation/cycle3_hud_payout.md): persisted FTUE state
+		# mirroring UTATSaveGame FtueState (ETATSavedFtueState 0=Unstarted,
+		# 1=InThievesDen, 2=Complete). Zero-default == Unstarted (struct
+		# zero-default assumption flagged in C3-04; CDO default not dumped).
+		# Schema-known so _merge_into keeps it across loads.
+		"ftue_state": 0,
 		"progression_schema": PROGRESSION_SCHEMA_VERSION,
 		"progression_migrated": false,
 		"player_name": DEFAULT_PLAYER_NAME,
@@ -1743,6 +1749,23 @@ func get_currency() -> int:
 
 func add_currency(amount: int) -> void:
 	data["currency"] = int(data.get("currency", 0)) + amount
+	write_save()
+
+
+## C3-04: FTUE state mirroring UTATSaveGame Set/GetFtueState
+## (TAT.hpp:12312/:12334, storage FTATPlayerSaveData.FtueState). Valid
+## values are ETATSavedFtueState 0=Unstarted, 1=InThievesDen, 2=Complete;
+## out-of-range stored values clamp into 0..2, a missing key reads
+## Unstarted (0). No transition is wired here: the single authored
+## Complete=2 setter precedent is DA_Tutorial_ThievesDen (SetSavedFtueState
+## NewState=Complete); who sets InThievesDen/reset remains native
+## OnlyIfLower semantics (out of gate scope, C3-04).
+func get_ftue_state() -> int:
+	return clampi(int(data.get("ftue_state", 0)), 0, 2)
+
+
+func set_ftue_state(v: int) -> void:
+	data["ftue_state"] = clampi(v, 0, 2)
 	write_save()
 
 

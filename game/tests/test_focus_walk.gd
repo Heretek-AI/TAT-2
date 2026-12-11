@@ -45,13 +45,22 @@ func _check(ok: bool, what: String, detail: String = "") -> void:
 
 func _run() -> void:
 	# The startscreen backdrop and the prep 3D stage are ~5k meshes; the focus
-	# contract is about Controls, not pixels (documented test hook).
-	OS.set_environment("TAT2_UI_NO_STAGE", "1")
+	# contract is about Controls, not pixels (C3-13 harness static flags
+	# replace the deleted TAT2_UI_NO_STAGE env gate).
+	var _menu0: GDScript = load("res://src/ui/main_menu.gd") as GDScript
+	if _menu0 != null:
+		_menu0.set("skip_stage_for_test", true)
+	var _prep0: GDScript = load("res://src/ui/mission_prep_ui.gd") as GDScript
+	if _prep0 != null:
+		_prep0.set("skip_stage_for_test", true)
 	await _build_screens()
 	await _walk_all()
 	await _modal_close_check()
 	await _rebind_glyph_check()
-	OS.set_environment("TAT2_UI_NO_STAGE", "")
+	if _menu0 != null:
+		_menu0.set("skip_stage_for_test", false)
+	if _prep0 != null:
+		_prep0.set("skip_stage_for_test", false)
 	print("FOCUS_WALK_SUMMARY: fails=%d checks=%d screens=%d" % [fails, checks, screens.size()])
 	quit(1 if fails > 0 else 0)
 

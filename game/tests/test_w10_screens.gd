@@ -162,8 +162,10 @@ func _focus_owner() -> Control:
 
 func _focus_restore_checks() -> void:
 	# The startscreen backdrop is ~2.7k meshes; the focus contract is about
-	# Controls (same documented test hook test_focus_walk.gd uses).
-	OS.set_environment("TAT2_UI_NO_STAGE", "1")
+	# Controls (C3-13 harness static flag replaces the deleted env gate).
+	var _mm0: GDScript = load(MAIN_MENU_SCRIPT) as GDScript
+	if _mm0 != null:
+		_mm0.set("skip_stage_for_test", true)
 	var script: GDScript = load(MAIN_MENU_SCRIPT) as GDScript
 	_check(script != null, "INV-1b.0 main_menu.gd loads")
 	if script == null:
@@ -426,6 +428,8 @@ func _run() -> void:
 		await _hud_continue_checks(hud)
 		hud.queue_free()
 		await _wait(2)
-	OS.set_environment("TAT2_UI_NO_STAGE", "")
+	var _mm1: GDScript = load(MAIN_MENU_SCRIPT) as GDScript
+	if _mm1 != null:
+		_mm1.set("skip_stage_for_test", false)
 	print("W10_SCREENS_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	quit(1 if fails > 0 else 0)

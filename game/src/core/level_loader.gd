@@ -3516,6 +3516,13 @@ func _new_accumulator() -> Dictionary:
 		# baked SplineMeshComponents contained 424 instances / 276 surplus
 		# draws at identical transforms (z-fighting / wall flicker).
 		"mesh_dedupe": {},
+		# C3-5: deco dedupe keys. Authored deco actor names seen (actors
+		# loop = single source) and snapped mesh-only positions (mesh
+		# scan). The mesh scan runs BEFORE the actors loop in
+		# _parse_sublevel_file, so it suppresses any record whose snapped
+		# position matches an actor anchor (mirror mesh_dedupe shape).
+		"deco_actor_names": {},
+		"deco_mesh_positions": {},
 		# Authored sublevel graph (RE-B-01). Keyed by the level key
 		# ("OldManor/OldManor_PathBlockers"), not the res:// path.
 		"sublevel_keys": {},
@@ -4626,6 +4633,18 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 			if fpos_v is Array and (fpos_v as Array).size() >= 3:
 				var fpos: Array = fpos_v as Array
 				authored_flame_positions.append(Vector3(float(fpos[0]), float(fpos[1]), float(fpos[2])))
+	# C3-5: the mesh scan below runs before the actors loop, so pre-scan the
+	# authored deco actor names from this file's actors (the single source)
+	# and let the mesh scan append only mesh records never seen as actors.
+	# Positions dedupe mesh-only records against each other and against
+	# actor anchors sharing the record position.
+	var deco_actor_names: Dictionary = acc.get("deco_actor_names", {}) as Dictionary
+	for av: Variant in (data_dict.get("actors", []) as Array):
+		if av is Dictionary and str((av as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+			var anm: String = str((av as Dictionary).get("name", ""))
+			if anm != "":
+				deco_actor_names[anm] = true
+	acc["deco_actor_names"] = deco_actor_names
 	for m in data_dict.get("meshes", []):
 		if not (m is Dictionary):
 			continue
@@ -4881,8 +4900,33 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 				if "phonographbase" in low_mp:
 					ph_arr[0] = prop_pos
 		if "testdeco" in low_mp or "decoarea" in low_mp:
-			var deco_arr: Array = result["deco_positions"]
-			deco_arr.append(prop_pos)
+			# C3-5: mesh-scan append ONLY for mesh records never seen as
+			# actors. The actors loop is the single source (names pre-scanned
+			# above); a mesh record counts only when its authored position
+			# matches no actor anchor and no earlier mesh-only row (keyed by
+			# snapped position, mesh_dedupe shape).
+			var deco_seen_pos: Dictionary = acc.get("deco_mesh_positions", {}) as Dictionary
+			var deco_pos_key: String = "%s|%s|%s" % [
+				str(snappedf(prop_pos.x, 0.001)),
+				str(snappedf(prop_pos.y, 0.001)),
+				str(snappedf(prop_pos.z, 0.001)),
+			]
+			var deco_is_actor_anchor: bool = false
+			for av2: Variant in (data_dict.get("actors", []) as Array):
+				if av2 is Dictionary and str((av2 as Dictionary).get("class", "")) == "BP_TestDecoArea_Interactable_C":
+					var ap2_v: Variant = (av2 as Dictionary).get("pos", null)
+					if ap2_v is Array and (ap2_v as Array).size() >= 3:
+						var ap2: Array = ap2_v as Array
+						if snappedf(float(ap2[0]), 0.001) == snappedf(prop_pos.x, 0.001) \
+								and snappedf(float(ap2[1]), 0.001) == snappedf(prop_pos.y, 0.001) \
+								and snappedf(float(ap2[2]), 0.001) == snappedf(prop_pos.z, 0.001):
+							deco_is_actor_anchor = true
+							break
+			if not deco_is_actor_anchor and not deco_seen_pos.has(deco_pos_key):
+				deco_seen_pos[deco_pos_key] = true
+				acc["deco_mesh_positions"] = deco_seen_pos
+				var deco_arr: Array = result["deco_positions"]
+				deco_arr.append(prop_pos)
 		if "sm_luggage" in low_mp or "sm_crate" in low_mp:
 			# M4 #9: authored luggage/crate stack at the deco wall — no
 			# separate export; deco_positions stays the major-area anchor.
@@ -4940,10 +4984,24 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		if str(a_rec.get("class", "")) == "BP_TestDecoArea_Interactable_C":
 			var apos_v: Variant = a_rec.get("pos", null)
 			if apos_v is Array and (apos_v as Array).size() >= 3:
+				# C3-5: dedupe by actor name (actors loop is the single
+				# source; the markers-loop deco branch is deleted). A
+				# nameless/duplicate record already counted via the mesh
+				# scan path never double-appends.
+				var aname: String = str(a_rec.get("name", ""))
+				var actor_names: Dictionary = acc.get("deco_actor_names", {}) as Dictionary
 				var ap: Array = apos_v as Array
-				(result["deco_positions"] as Array).append(
-					Vector3(float(ap[0]), float(ap[1]), float(ap[2]))
-				)
+				var apos3 := Vector3(float(ap[0]), float(ap[1]), float(ap[2]))
+				actor_names[aname] = true
+				acc["deco_actor_names"] = actor_names
+				var mesh_only: Dictionary = acc.get("deco_mesh_positions", {}) as Dictionary
+				var my_key: String = "%s|%s|%s" % [
+					str(snappedf(apos3.x, 0.001)),
+					str(snappedf(apos3.y, 0.001)),
+					str(snappedf(apos3.z, 0.001)),
+				]
+				if not mesh_only.has(my_key):
+					(result["deco_positions"] as Array).append(apos3)
 			else:
 				_malformed_transform_count += 1
 		if str(a_rec.get("class", "")).find("TATSafeRoom") < 0:
@@ -5011,12 +5069,10 @@ func _parse_sublevel_file(json_path: String, acc: Dictionary, parent: Node3D) ->
 		elif "MissionSpawner_Health" in cls:
 			var hs: Array = result["health_spawns"]
 			hs.append(p)
-		elif cls == "BP_TestDecoArea_Interactable_C":
-			# Swarm #8/#9: the major deco areas exist ONLY as actor/marker
-			# records (no mesh records), so the mesh-name scan below could
-			# never populate deco_positions. Export their authored anchors.
-			var deco_arr: Array = result["deco_positions"]
-			deco_arr.append(p)
+		# C3-5: BP_TestDecoArea_Interactable_C markers are NOT appended
+		# here -- the actors loop above is the single source for
+		# deco_positions (same records exported as both actors+markers
+		# triple-counted before). Marker records fall through unmatched.
 		elif "MissionSpawner_Civilian" in cls:
 			var cs: Array = result["civilian_spawns"]
 			cs.append(p)
@@ -8906,6 +8962,16 @@ func _build_rect_lights(
 ## NavMesh / NavModifier / Trigger / Tutorial volumes carry navigation or
 ## gameplay logic, not collision, and are counted as skipped.
 func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
+	# C3-11(a): honour the generate_collision gate (mirror :7552 sibling
+	# gate). A no-collision load spawns 0 bodies and spends ZERO budget
+	# (no collision_bodies/building_shapes increments).
+	if not bool(ctx.get("generate_collision", true)):
+		ctx["volume_collision_gated"] = int(ctx.get("volume_collision_gated", 0)) + 1
+		# Zero budget spent: counters stay at their current values (0 on a
+		# fresh ctx); never incremented on a gated call.
+		ctx["collision_bodies"] = int(ctx.get("collision_bodies", 0))
+		ctx["building_shapes"] = int(ctx.get("building_shapes", 0))
+		return
 	var blocking: int = 0
 	var skipped: int = 0
 	for v_var in volumes:
@@ -8913,15 +8979,14 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 			skipped += 1
 			continue
 		var v: Dictionary = v_var
-		# 04-40(a): exact authored blocking classes only (generated-data census:
-		# TATBlockingVolume, BP_PathBlocker_*_C, BP_BlockingSpike_*_C,
-		# BP_WardZone_Blocker_C). The old "block" substring gate also admitted
-		# any class merely containing "block".
+		# 04-40(a) + C3-9: exact authored blocking class ONLY. Live census
+		# (12 files, 288 volumes): TATBlockingVolume x208, the rest are
+		# trigger/nav/tutorial classes; PathBlocker/Spike/Ward admitted
+		# ZERO records (producer parse_tables.py volume pass emits only
+		# Blocking/Trigger/Box/Physics/NavModifier/NavMeshBounds), so the
+		# three BP_* branches were dead gates under a false census comment.
 		var cls := str(v.get("class", "")).to_lower()
-		var is_blocking_class: bool = cls == "tatblockingvolume" \
-			or cls.begins_with("bp_pathblocker") \
-			or cls.begins_with("bp_blockingspike") \
-			or cls == "bp_wardzone_blocker_c"
+		var is_blocking_class: bool = cls == "tatblockingvolume"
 		if not is_blocking_class:
 			skipped += 1
 			continue
@@ -9006,8 +9071,10 @@ func _build_volumes(volumes: Array, parent: Node3D, ctx: Dictionary) -> void:
 		body.add_to_group("blocking_volume")
 		parent.add_child(body)
 		blocking += 1
-	ctx["blocking_volume_count"] = blocking
-	ctx["volume_skipped"] = skipped
+	# C3-11(b): counters ACCUMULATE across calls (was assign; harmless
+	# single-call, wrong on any second call).
+	ctx["blocking_volume_count"] = int(ctx.get("blocking_volume_count", 0)) + blocking
+	ctx["volume_skipped"] = int(ctx.get("volume_skipped", 0)) + skipped
 	# T6 accounting (04-40): the per-volume cap pre-check above is the emit
 	# gate; aggregation here still adds this call's emitted count once.
 	# Volumes consume world-integrity budget, so they count against the

@@ -126,17 +126,12 @@ const COMBAT_ROLE_RANGED: String = ReactionRoles.ROLE_RANGED
 ## guards do not scan eight bodies every physics frame.
 const BODY_SCAN_INTERVAL_S: float = 0.5
 const GUARD_BODY_GROUP: String = "guard_bodies"
-## C2-06-1/2 (#49): port emitter tags with authored DT rows that
-## HearingData.PORT_TAG_TO_STIM does not carry yet. The guard resolves the
-## empty-stim record against these before the legacy gate, so authored
-## break/gramophone reach the same heard-by/bitmask/range path as every
-## other authored stim instead of failing closed at the legacy gate.
-## dash/dodge have no authored row (0 DT rows, C2-06-19) and stay
-## fail-closed: PORT_DECISION (invented port tags, never authored audibility).
-const AUTHORED_EMITTER_TAGS: Dictionary = {
-	"break": "AI.Stim.Hearing.BreakObject.Default",
-	"gramophone": "AI.Stim.Hearing.Device.Phonograph",
-}
+## C3-2 (cycle3_fairy_civilian.md): break/gramophone authored tags live in
+## the central HearingData.PORT_TAG_TO_STIM (single owner); the guard-local
+## AUTHORED_EMITTER_TAGS duplicate is DELETED and the empty-stim re-resolve
+## below routes through HearingData.resolve_port_tag. dash/dodge have no
+## authored row (0 DT rows, C2-06-19) and stay fail-closed: PORT_DECISION
+## (invented port tags, never authored audibility).
 
 
 ## C2-06-3: the per-body synthetic stimulus id shared by every witness of a
@@ -2421,13 +2416,15 @@ func _hear(record: Dictionary) -> void:
 	_update_weather_scope()
 	var sense_mult: float = hearing_sense_multiplier()
 	var stim: Dictionary = record.get("stim", {}) as Dictionary
-	# C2-06-1/2 (#49): an empty-stim record for an emitter tag with an authored
-	# DT row (break -> BreakObject.Default Heavy 25 m, gramophone ->
-	# Device.Phonograph Light 20 m) resolves HERE, through the same
+	# C2-06-1/2 (#49) + C3-2: an empty-stim record for an emitter tag with an
+	# authored DT row (break -> BreakObject.Default Heavy 25 m, gramophone ->
+	# Device.Phonograph Light 20 m) resolves HERE, through the central
+	# HearingData.PORT_TAG_TO_STIM (single owner; the former guard-local
+	# AUTHORED_EMITTER_TAGS duplicate is deleted) and the same
 	# heard-by/bitmask/range path below. The legacy-loudness gate must not
 	# swallow authored tags; unknown tags still fail closed (F06-38).
 	if stim.is_empty():
-		var authored_tag: String = str(AUTHORED_EMITTER_TAGS.get(tag.strip_edges().to_lower(), ""))
+		var authored_tag: String = HearingData.resolve_port_tag(tag)
 		if authored_tag != "":
 			stim = HearingData.stim(authored_tag)
 	var radius_m: float = 0.0

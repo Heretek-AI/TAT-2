@@ -326,6 +326,26 @@ func _connect_coop_listener() -> void:
 	if (NetManager.has_signal("run_resolved")
 			and not NetManager.run_resolved.is_connected(_on_coop_run_resolved)):
 		NetManager.run_resolved.connect(_on_coop_run_resolved)
+	# C3-02: client-side host loss (server_disconnected) settles a live run
+	# once as capture through _on_coop_connection_lost below.
+	if (NetManager.has_signal("server_disconnected")
+			and not NetManager.server_disconnected.is_connected(_on_coop_connection_lost)):
+		NetManager.server_disconnected.connect(_on_coop_connection_lost)
+
+
+## C3-02 PORT_DECISION settle-as-capture (docs/re_validation/
+## cycle3_hud_payout.md ticket C3-02): a client whose server disconnects
+## mid-run settles once as capture through the single _finish_run finisher
+## (stashed kept, carried lost; _payout_applied/bank/phase handled there),
+## instead of stranding state=="playing" behind a dead host. The UE native
+## AuthorityOnEarlyDisconnect body is STILL_UNVERIFIED (declaration only,
+## TAT.hpp:4642), so settle-as-capture is the labelled port decision pending
+## the native dump. The host peer_disconnected despawn path is untouched.
+func _on_coop_connection_lost() -> void:
+	if _payout_applied or GameState.state != "playing":
+		return
+	push_warning("[mission_controller] co-op connection lost during a playing run; settling once as capture (C3-02 PORT_DECISION)")
+	_finish_run("capture")
 
 
 func _on_world_event_applied(kind: String, target: Node, _from_peer: int) -> void:
@@ -5078,7 +5098,10 @@ func _key_pool_for_map(map_id: String) -> Array[Dictionary]:
 ## "Security_Basement_Kitchen_A_Easy"), and neither TATSpawnerComponent nor the
 ## spawner CDO carries a count/limit/active field. So this number is port
 ## tuning, retained until a live Contract 02 capture settles the real count;
-## do not describe it as authored. Eligibility below IS authored (10-120 m
+## do not describe it as authored (C3-12, RE cycle3_guards_sky.md: the label
+## STANDS — Always+Layers gating proven, cap value still needs a live count;
+## the one-per-layer pick replacement belongs to guard_placement.gd, not here).
+## Eligibility below IS authored (10-120 m
 ## anchor band + guard SpawnBucket), and the Novice pool is 113 of the 116
 ## markers (3 are gated by SV_Security_SecondFloorC / Difficulty.MasterThief).
 const GUARD_LIMIT_NOVICE: int = 4
@@ -5154,9 +5177,9 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 		push_warning("[mission_controller] guard spawn: %d position-only guard marker(s) refused (no authored spawn bucket); regenerate level data" % legacy_positions_skipped)
 	# A2 prepared list. Ground every eligible marker with the single downward
 	# cast and keep only markers whose own floor is within GUARD_GROUND_SKIP_M;
-	# a skipped marker never consumes a selection slot. The skipped rows are kept
-	# for back-fill: a map whose authored floors are mostly missing (Old Manor)
-	# must not silently lose its difficulty count.
+	# a skipped marker never consumes a selection slot and is NEVER reinstated
+	# (C3-2, RE cycle3_guards_sky.md: UE AuthorityOnNotSpawn terminates a failed
+	# marker as not-spawned; no back-fill/reinstate symbol exists).
 	var prepared: Array[Dictionary] = []
 	var skipped: Array[Dictionary] = []
 	for i: int in range(eligible.size()):
@@ -5188,60 +5211,18 @@ func _spawn_guards(ue_spawns: Array, anchor: Vector3, patrol_paths: Array = []) 
 			continue
 		prepared.append(rec)
 
+	# C3-1/C3-2 (RE cycle3_guards_sky.md, ADV03-02): plan = prepared pick ONLY.
+	# No skipped-marker back-fill and no invented anchor-offset rows: UE spawner
+	# classes (ATATActorSpawner/UTATSpawnerComponent, TAT.hpp) have an explicit
+	# not-spawn terminal and no fallback-offset/synthetic-marker concept.
 	var plan: Array[Dictionary] = GuardPlacementScript.pick(prepared, limit)
 	var from_prepared: int = plan.size()
-	var backfilled: int = 0
-	if plan.size() < limit and not skipped.is_empty():
-		var fill: int = mini(limit - plan.size(), skipped.size())
-		if prepared.is_empty():
-			push_warning("[mission_controller] guard prepared pool empty (%d eligible marker(s), all skipped); restoring the previous marker list for %d guard(s)" % [skipped.size(), fill])
-		else:
-			push_warning("[mission_controller] guard back-fill: %d prepared, %d skipped; %d slot(s) fall back to skipped markers" % [prepared.size(), skipped.size(), fill])
-		for k: int in range(fill):
-			plan.append(skipped[k])
-		backfilled = fill
 	if plan.is_empty():
-		plan = [
-			{
-				"marker": anchor + Vector3(12, 0, 0),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 0,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-			{
-				"marker": anchor + Vector3(-12, 0, -10),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 1,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-			{
-				"marker": anchor + Vector3(0, 0, -18),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 2,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-			{
-				"marker": anchor + Vector3(16, 0, -16),
-				"grounded": null,
-				"hit_y": NAN,
-				"order": 3,
-				"name": "",
-				"spawn_bucket": "",
-				"spawn_layers": [],
-			},
-		]
-	print("TAT-2 guard spawn: selection=parity_approx_layer_bucket eligible=%d prepared=%d skipped=%d selected=%d from_prepared=%d backfilled=%d" % [
+		set_meta("guard_spawn_error_count", int(get_meta("guard_spawn_error_count", 0)) + 1)
+		push_error("[mission_controller] guard spawn plan EMPTY (eligible=%d prepared=%d skipped=%d); spawning 0 guards fail-closed (C3-1: no invented fallback rows)" % [eligible.size(), prepared.size(), skipped.size()])
+	print("TAT-2 guard spawn: selection=parity_approx_layer_bucket eligible=%d prepared=%d skipped=%d selected=%d from_prepared=%d backfilled=0" % [
 		eligible.size(), prepared.size(), skipped.size(), plan.size(),
-		from_prepared, backfilled,
+		from_prepared,
 	])
 
 	var key_pool: Array[Dictionary] = _key_pool_for_map(str(GameState.active_map_id))

@@ -330,6 +330,40 @@ static func ftue_min_thieves_den_money() -> int:
 	return maxi(0, _int(_section("project"), "ftue_min_thieves_den_money", FALLBACK_FTUE_MIN_THIEVES_DEN_MONEY, "project.ftue_min_thieves_den_money"))
 
 
+## Bool from project.raw (the generated file keeps the shipped project
+## settings' raw string map under project.raw, e.g. "False"/"True").
+## Handles a real bool or a "True"/"False" string; anything else records
+## the shipped fallback (false) once, mirroring the bool getter above.
+static func _project_raw_bool(key: String, qualified: String) -> bool:
+	var raw_v: Variant = _section("project").get("raw", null)
+	if raw_v is Dictionary:
+		var v: Variant = (raw_v as Dictionary).get(key, null)
+		if v is bool:
+			return bool(v)
+		if v is String:
+			match str(v).to_lower():
+				"true":
+					return true
+				"false":
+					return false
+	_note("%s missing or not a bool; using false (shipped)" % qualified)
+	return false
+
+
+## C3-04: UTATProjectSettings.ShowTutorialMapAfterComplete (shipped
+## "False", generated project_settings.json project.raw) — gates the
+## main-menu PlayTutorial row after FTUE completion.
+static func show_tutorial_map_after_complete() -> bool:
+	return _project_raw_bool("ShowTutorialMapAfterComplete", "project.raw.ShowTutorialMapAfterComplete")
+
+
+## C3-04: UTATProjectSettings.ShowNormalPlayIfTutorialUnstarted (shipped
+## "False", generated project_settings.json project.raw) — gates the
+## main-menu Play row while FTUE is still Unstarted.
+static func show_normal_play_if_tutorial_unstarted() -> bool:
+	return _project_raw_bool("ShowNormalPlayIfTutorialUnstarted", "project.raw.ShowNormalPlayIfTutorialUnstarted")
+
+
 # --- endgame ladder --------------------------------------------------------
 
 ## Authored endgame (magic door) window in seconds by difficulty index:

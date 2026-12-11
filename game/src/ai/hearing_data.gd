@@ -88,6 +88,19 @@ const PORT_TAG_TO_STIM: Dictionary = {
 	# KF15/KF16 car alarm (BP_Automobile_AlarmBase StimTag). hearing.json row
 	# Car_Alarm: MaxRange 5000 cm (50 m), Heavy, Long investigation.
 	"car_alarm": "AI.Stim.Hearing.CarAlarm",
+	# C3-2 (cycle3_fairy_civilian.md): authored DT rows previously reachable
+	# only through guard_ai's local AUTHORED_EMITTER_TAGS duplicate (deleted;
+	# central map is the single owner, so NoiseBus records AND civilians
+	# resolve them now).
+	#   break       DT_HearingStimProperties HearBrokenObject (line 756):
+	#               AI.Stim.Hearing.BreakObject.Default, Heavy, MaxRange
+	#               2500 cm, HeardBy neutrals=true, QueryBitmask 127,
+	#               Investigate.Long. Emitted by loot_container ("break").
+	#   gramophone  DT row Phonograph (line 623): Device.Phonograph,
+	#               Light, MaxRange 2000 cm, all factions true, QBitmask 86.
+	#               Emitted by the gramophone player ("gramophone").
+	"break": "AI.Stim.Hearing.BreakObject.Default",
+	"gramophone": "AI.Stim.Hearing.Device.Phonograph",
 }
 ## One port tag, two authored rows. Crouch has no authored row of its own, so it
 ## uses Walking (the quietest authored footstep) rather than silencing it here:

@@ -68,6 +68,8 @@ def main():
     ap.add_argument("--map-json", required=True)
     ap.add_argument("--nav-bin", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--border-cm", type=float, default=BORDER_CM,
+                    help="border proximity threshold (cm); doorways need >25")
     args = ap.parse_args()
 
     raw = json.loads(Path(args.map_json).read_text())
@@ -155,7 +157,7 @@ def main():
                             for i in range(len(pa))
                             for j in range(len(pb))
                         )
-                        if best <= BORDER_CM:
+                        if best <= args.border_cm:
                             links.add((min(a, b), max(a, b)))
     out = {
         "schema": "tat2.dump2.nav_tlinks/1",
@@ -177,7 +179,7 @@ def main():
     dest = Path(args.out)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out))
-    print(f"wrote {dest}: links={len(links)} checked={checked} polys={len(gpolys)}")
+    print(f"wrote {dest}: links={len(links)} checked={checked} polys={len(gpolys)} border={args.border_cm}")
     return 0
 
 

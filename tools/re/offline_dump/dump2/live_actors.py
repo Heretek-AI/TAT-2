@@ -622,6 +622,7 @@ def main():
         def walk_towards(pt, stop_cm, max_steps):
             prev_d = None
             stall = 0
+            stall_total = 0
             for s in range(max_steps):
                 c2 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
                 dx, dy = pt[0] - c2[0], pt[1] - c2[1]
@@ -635,11 +636,19 @@ def main():
                     return True
                 stalled = prev_d is not None and (prev_d - dist) < 25.0
                 stall = stall + 1 if stalled else 0
+                if stalled:
+                    stall_total = stall_total + 1
                 if stall >= 2:
-                    # doorway/wall: sidestep right then forward
+                    # doorway/wall: sidestep right then forward; after repeated
+                    # stalls try opening a closed door with F (OldManor doors
+                    # are interactables and the navmesh has no door state).
                     _sp2.run(["xdotool", "keydown", "d"], check=False)
                     _t2.sleep(0.6)
                     _sp2.run(["xdotool", "keyup", "d"], check=False)
+                    if stall_total >= 4:
+                        steps.append({"action": "press_f_open_door", "dist": round(dist, 1)})
+                        _sp2.run(["xdotool", "key", "f"], check=False)
+                        _t2.sleep(0.8)
                     stall = 0
                 _sp2.run(["xdotool", "keydown", "w"], check=False)
                 _t2.sleep(0.35)

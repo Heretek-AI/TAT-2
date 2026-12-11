@@ -45,17 +45,11 @@ else
   echo "PASS missing_minima_fail_closed"
 fi
 
-# Normal run on local logs when all 3 exist; otherwise validate synthetic valid logs (CI/logless mode).
-if [ -f "$ROOT/docs/reports/logs/final/run_tests.log" ] &&
-  [ -f "$ROOT/docs/reports/logs/final/e2e.log" ] &&
-  [ -f "$ROOT/docs/reports/logs/final/e2e_a2.log" ]; then
-  if "$SCAN" --logdir "$ROOT/docs/reports/logs/final" >/dev/null 2>&1; then
-    ok
-    echo "PASS normal_run"
-  else
-    fail "normal run failed"
-  fi
-else
+# Normal run always validates synthetic valid logs (no stale serial-dir
+# dependency: docs/reports/logs/final/ is the serial runner's dir and may be
+# absent or stale -- trap C2-08-8; the synthetic legs still prove
+# reject/accept behaviour).
+{
   mkdir -p "$TMP/valid_logs"
   {
     for _ in $(seq 1 5); do
@@ -82,18 +76,14 @@ else
   else
     fail "synthetic normal run failed"
   fi
-fi
+}
 
 # #349 T9 + round-2 marker-gated acceptance: a 310-passed/311-total summary (one
 # documented T1-22-E skip) passes only with the `SKIP: [T1-22-E]` marker line
 # in the same log; the same summary without the marker is rejected, while
 # truncated logs (missing SUMMARY or missing FINISHED/EXIT footer) still fail.
-SRC_LOGS=""
-if [ -d "$TMP/valid_logs" ]; then
-  SRC_LOGS="$TMP/valid_logs"
-elif [ -f "$ROOT/docs/reports/logs/final/e2e.log" ]; then
-  SRC_LOGS="$ROOT/docs/reports/logs/final"
-fi
+# Marker/truncation legs source the synthetic dir only (no stale final/ leg).
+SRC_LOGS="$TMP/valid_logs"
 if [ -n "$SRC_LOGS" ]; then
   mkdir -p "$TMP/nomarker_logs"
   cp "$SRC_LOGS/e2e.log" "$SRC_LOGS/e2e_a2.log" "$SRC_LOGS/run_tests.log" "$TMP/nomarker_logs/"

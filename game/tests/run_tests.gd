@@ -12284,6 +12284,18 @@ func _initialize() -> void:
 			"res://tests/probe_cycle2_07_sd01_l51.gd",
 			"C2_07_SUMMARY: fails=0",
 		],
+		[
+			"250",
+			"Cycle3 HUD cluster regressions",
+			"res://tests/test_cycle3_hud_cluster.gd",
+			"CYCLE3_HUD_CLUSTER PASS fails=0",
+		],
+		[
+			"251",
+			"Cycle3 guards/sky regressions",
+			"res://tests/test_cycle3_guards_sky_regressions.gd",
+			"CYCLE3_GUARDS_SKY_SUMMARY: fails=0",
+		],
 	]:
 		var w2_out: Array = []
 		var w2_args: PackedStringArray = [

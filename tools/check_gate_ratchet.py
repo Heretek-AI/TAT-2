@@ -39,7 +39,7 @@ invocation only; with neither set, behaviour is exactly the historical
 `evidence.dir` (the serial `final/` directory) and every other invocation
 (serial, `make gate-ratchet`, poststamp wrapper, hosted CI) is unchanged.
 The checker ALSO binds the parallel runner (C3-P1-8): it parses the runner's
-own `--list` enumeration (122 tasks pinned) and requires every task bound in
+own `--list` enumeration (124 tasks pinned) and requires every task bound in
 `PARALLEL_BINDINGS` — a deleted task, a deleted binding, or a count drift
 fails closed. The serial binding is kept intact (73 gates); both runners bound.
 
@@ -744,6 +744,37 @@ LOG_GATES = {
         "zero_groups": ((4, "orphans"),),
         "passes_key": None,
     },
+    # Cycle-4 Lane G G3 (gate_hardening_plan.md §3): anti-vacuity static lint
+    # over game/tests/**/*.gd. `suites` is a floor (a new suite must be
+    # classified by the lint, never silently dropped); `vacuous` is an
+    # exact-zero pin. Parallel py shard only (PARALLEL_ONLY_BINDINGS).
+    "test_anti_vacuity": {
+        "command": "python3 build/qa/test_anti_vacuity.py",
+        "pattern": lambda g: r"ANTI_VACUITY PASS suites=(\d+) vacuous=(\d+)",
+        "minimums": [(1, "suites")],
+        "zero_groups": ((2, "vacuous"),),
+        "passes_key": None,
+    },
+    # Cycle-4 Lane G G2: Lane-O offline oracle diff over the tracked claim
+    # corpus vs the saved live dump. `checks` floor = diffable claim census
+    # (252 claims - 9 PORT_ONLY/BP_BYTECODE_CONST = 243 at 8c19e124);
+    # contradictions/unresident/wrong_object are exact-zero pins. Fail-closed:
+    # while the live dump is absent the script emits an UNRESIDENT FAIL line
+    # that cannot match this pattern. Parallel py shard only.
+    "oracle_gate": {
+        "command": "python3 build/qa/oracle_gate.py",
+        "pattern": lambda g: (
+            r"ORACLE_DIFF: checks=(\d+) contradictions=(\d+) "
+            r"unresident=(\d+) wrong_object=(\d+)"
+        ),
+        "minimums": [(1, "checks")],
+        "zero_groups": (
+            (2, "contradictions"),
+            (3, "unresident"),
+            (4, "wrong_object"),
+        ),
+        "passes_key": None,
+    },
     # Phase 3 engine-error ceiling scan. The allowlist and the 26/2/14
     # ceilings/minimum totals live in build/qa/e2e_errscan.sh + its allowlist;
     # the ceilings are pinned in gate_ratchet.json too, `new` (an unlisted
@@ -971,11 +1002,12 @@ PROBE_GATES = {
 EXPECTED_RUNNER_GATE_COUNT = 73
 RUNNER_PATH = ROOT / "build/qa" / "run_final_gates.sh"
 PARALLEL_RUNNER_PATH = ROOT / "build" / "qa" / "run_gates_parallel.sh"
-# Pinned parallel census (C3-4/5/6, re-derived live via --list): 122 tasks
-# (py 58 / godot 55 / smoke 1 / tail 8). A new tools/test_*.py is globbed by
+# Pinned parallel census (C3-4/5/6, re-derived live via --list): 124 tasks
+# (py 60 / godot 55 / smoke 1 / tail 8; +2 Cycle-4 Lane G py tasks:
+# test_anti_vacuity, oracle_gate). A new tools/test_*.py is globbed by
 # the runner and therefore raises this count — bump the pin AND add its
 # binding in the same commit, never silently.
-EXPECTED_PARALLEL_TASK_COUNT = 122
+EXPECTED_PARALLEL_TASK_COUNT = 124
 RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_manifest": ("gate_manifest",),
     "compile": ("compile",),
@@ -1052,15 +1084,15 @@ RUNNER_GATE_BINDINGS: dict[str, tuple[str, ...]] = {
     "gate_ratchet": (),
 }
 # Parallel-runner bindings (C3-P1-8): every task `run_gates_parallel.sh --list`
-# enumerates must appear here. Partition of the 122 live tasks (re-derived
-# at 6f1c4879): 60 exact (name == ratchet key) + 5 alias (probe_collision_
+# enumerates must appear here. Partition of the 124 live tasks (re-derived
+# at 6f1c4879, +2 Cycle-4 Lane G exact bindings): 62 exact (name == ratchet key) + 5 alias (probe_collision_
 # authored -> probe_collision/probe_collision_maps, probe_lock_inventory ->
 # lock_inventory, test_beam_geometry -> beam_geometry,
 # probe_collision_authored_aabb -> probe_collision_aabb, p0b_manifest_validate
 # -> p0b_capture) + 8 serial marker-only () (incl. gate_ratchet, bound via
 # STATIC_BINDINGS) + 49 parallel-only () (46 tools/test_*.py glob + test_parse_nav
 # + test_fetch_vgmstream + probe_leak_env; exit-code/marker is their whole
-# contract, mirroring the serial () precedent). 60+5+8+49 = 122.
+# contract, mirroring the serial () precedent). 62+5+8+49 = 124.
 PARALLEL_MARKER_ONLY_PARALLEL_ONLY = frozenset(
     {
         "probe_leak_env",
@@ -1115,6 +1147,8 @@ PARALLEL_MARKER_ONLY_PARALLEL_ONLY = frozenset(
     }
 )
 PARALLEL_BINDINGS: dict[str, tuple[str, ...]] = {
+    "test_anti_vacuity": ("test_anti_vacuity",),
+    "oracle_gate": ("oracle_gate",),
     "test_anim_consumer_pins": (),
     "test_bughunt_m11_ini_progression": (),
     "test_build_port_copy_table": (),
@@ -1244,6 +1278,25 @@ STATIC_BINDINGS: dict[str, str] = {
     "gate_ratchet": (
         "the runner truncates gate_ratchet.log before this checker reads it; "
         "bound to the static tracked gate_ratchet_poststamp.log run"
+    ),
+}
+# Ratchet keys bound ONLY to parallel-runner tasks (no serial
+# run_final_gates.sh gate exists for them), mirroring STATIC_BINDINGS: the
+# serial-used check in check_runner_bindings exempts exactly these names,
+# and check_parallel_bindings still requires each to be a real parallel
+# task mapped to a LOG_GATES/PROBE_GATES key with a matching evidence log.
+# Cycle-4 Lane G: G3 anti-vacuity lint + G2 oracle diff (numeric floors,
+# never marker-only). Adding a name here without a parallel task fails
+# closed in check_parallel_bindings; adding a LOG_GATES key without naming
+# it here (or binding it serially) fails closed in check_runner_bindings.
+PARALLEL_ONLY_BINDINGS: dict[str, str] = {
+    "test_anti_vacuity": (
+        "parallel py-shard task test_anti_vacuity (gate_hardening_plan.md G3); "
+        "no serial gate"
+    ),
+    "oracle_gate": (
+        "parallel py-shard task oracle_gate (gate_hardening_plan.md G2); "
+        "no serial gate, fail-closed UNRESIDENT while the live dump is absent"
     ),
 }
 
@@ -1449,13 +1502,17 @@ def check_runner_bindings(
                 )
 
     used = {key for keys in RUNNER_GATE_BINDINGS.values() for key in keys}
-    for key in sorted(binding_keys - used - set(STATIC_BINDINGS)):
+    for key in sorted(
+        binding_keys - used - set(STATIC_BINDINGS) - set(PARALLEL_ONLY_BINDINGS)
+    ):
         fail(
             f"ratchet binding {key!r} is not bound to any runner gate "
-            "and is not a declared static binding"
+            "and is not a declared static/parallel-only binding"
         )
     for key in sorted(set(STATIC_BINDINGS) - binding_keys):
         fail(f"static binding {key!r} is not a LOG_GATES/PROBE_GATES key")
+    for key in sorted(set(PARALLEL_ONLY_BINDINGS) - binding_keys):
+        fail(f"parallel-only binding {key!r} is not a LOG_GATES/PROBE_GATES key")
 
     # Static bindings must stay inside the repo root (existence is checked in
     # the log-verification phase when logs are present or required; the

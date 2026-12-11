@@ -142,6 +142,13 @@ for f in tools/test_*.py; do
 done
 add_task py test_parse_nav 180 "none" "python3 build/qa/test_parse_nav.py"
 add_task py test_check_nav_census 180 "L:CHECK_NAV_CENSUS_TEST PASS" "python3 build/qa/test_check_nav_census.py"
+# Cycle-4 Lane G (gate_hardening_plan.md G3/G2): anti-vacuity static lint +
+# offline oracle diff. Both markers require emitted NUMERIC counts (never
+# marker-only) and both fail closed: oracle_gate exits 1 UNRESIDENT while
+# the live dump (docs/reference/oracle_fixtures/oracle_live_dump.jsonl) is
+# absent — a residency ticket, never a skip/pass.
+add_task py test_anti_vacuity 180 "R:ANTI_VACUITY PASS suites=[0-9]+ vacuous=0" "python3 build/qa/test_anti_vacuity.py"
+add_task py oracle_gate 180 "R:ORACLE_DIFF: checks=[0-9]+ contradictions=0 unresident=0 wrong_object=0" "python3 build/qa/oracle_gate.py"
 # test_analyze_counts is NOT a py-shard task: its happy_path validates the
 # evidence logs (compile/run_tests/e2e/manifest) produced by this very run,
 # so it runs in the tail shard after producer_tests/audit, before

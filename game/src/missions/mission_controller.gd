@@ -76,7 +76,9 @@ const FOYER_ALARM_ID: String = "guildhall/Guildhall_Gameplay:BP_MagicAlarm_LongR
 ## south of the plaque so the plaque stays screen-left (KF28), facing west.
 const FOYER_VINE_POS: Vector3 = Vector3(30.70, 28.0, -47.1)
 const FOYER_VINE_YAW: float = -PI * 0.5
-## PORT_DECISION (HL-3): contact dwell for the unrecoverable Kismet shatter.
+## STILL_UNVERIFIED RE gap (HL-3, needs dump; was the old port-decision label — downgraded
+## 2026-12-11): contact dwell for the unrecoverable Kismet shatter. Closer:
+## Kismet/bytecode dump of the foyer-vine shatter trigger (native path).
 ## #446: the number has ONE owner - VineLockScript.IMPACT_DWELL_SECONDS - so the
 ## device and the foyer mission tick cannot drift apart.
 const FOYER_IMPACT_DWELL_SECONDS: float = VineLockScript.IMPACT_DWELL_SECONDS
@@ -175,13 +177,16 @@ var _payout_applied: bool = false
 ## also mirrored in GameState.escape_markers for HUD/QA state).
 var _escape_gates: Array[Node] = []
 
-## PORT_DECISION (H3-2, Wave-3): sourceless bounded fallback, applied only
+## STILL_UNVERIFIED RE gap (H3-2, Wave-3, needs dump; was the old port-decision label —
+## downgraded 2026-12-11): sourceless bounded fallback, applied only
 ## when the mission resolves no authored endgame window at all. Precedence:
 ## KF13 briefing override (1200) > authored difficulty ladder
 ## [1200/600/300] > QG EndgameDuration node (480 LootTheRoom/OldManor,
 ## 300 VaultHeist) > this fallback (game_data.gd
 ## get_mission_endgame_seconds). Native precedence between ladder and QG is
 ## UNPROVEN (GOALS G6); the ladder-over-QG order is the W9-P1 port decision
+## (STILL_UNVERIFIED RE gap; closer: native endgame-window resolution dump /
+## footage pinning ladder vs QG precedence)
 ## documented there. Pinned in tests/test_endgame_precedence.gd.
 ## #446: one owner for the value — GameState.ENDGAME_FALLBACK_SEC. This alias
 ## exists only so existing call sites keep their name; it is not a second
@@ -259,7 +264,9 @@ var _ponder_cheese: Node3D = null
 ## Issue #255: the vista cheese wedge rotates while pondering. Authored data
 ## carries no rotation speed (the vista is port-authored, not extracted), so
 ## this uses the loot-item idle-spin convention (delta * 1.4) as the
-## documented interaction convention. PORT_DECISION.
+## documented interaction convention. STILL_UNVERIFIED RE gap (needs dump;
+## was the old port-decision label — downgraded 2026-12-11; closer: BP_CoolThing/
+## vista idle-spin authoring dump).
 const PONDER_CHEESE_SPIN_RAD_S: float = 1.4
 
 var _ponder_vista: Node3D = null
@@ -339,14 +346,16 @@ func _connect_coop_listener() -> void:
 		NetManager.server_disconnected.connect(_on_coop_connection_lost)
 
 
-## C3-02 PORT_DECISION settle-as-capture (docs/re_validation/
+## C3-02 STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label — downgraded
+## 2026-12-11) settle-as-capture (docs/re_validation/
 ## cycle3_hud_payout.md ticket C3-02): a client whose server disconnects
 ## mid-run settles once as capture through the single _finish_run finisher
 ## (stashed kept, carried lost; _payout_applied/bank/phase handled there),
 ## instead of stranding state=="playing" behind a dead host. The UE native
 ## AuthorityOnEarlyDisconnect body is STILL_UNVERIFIED (declaration only,
 ## TAT.hpp:4642), so settle-as-capture is the labelled port decision pending
-## the native dump. The host peer_disconnected despawn path is untouched.
+## the native dump (closer: AuthorityOnEarlyDisconnect native body dump).
+## The host peer_disconnected despawn path is untouched.
 func _on_coop_connection_lost() -> void:
 	# PR#459 #52: the Den hub keeps the co-op connection across the scene
 	# swap; a host drop there must not settle a capture for a run that does
@@ -1022,7 +1031,9 @@ func _add_guildhall_saferoom_fill() -> void:
 ## caged lantern station the player switches on and the "SPIDER" flyer beside
 ## it. Built from authored assets through the live loader; see
 ## `safe_room_dressing.gd` for the authored/approximated split and why the
-## transform is a PORT_DECISION (the extract authors no lantern/escape marker
+## transform is a STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label —
+## downgraded 2026-12-11; closer: frame-diff KF14 composition pin; the
+## extract authors no lantern/escape marker
 ## in this room). Runs after `_setup_environment` has a live loader (its
 ## material DBs load in `_ready`) and before the sublevels build, so the props
 ## are in the tree with the rest of the safe room.
@@ -1628,13 +1639,15 @@ func _setup_thieves_den_env(map_id: String) -> void:
 			if wenv.environment != null:
 				var den_env: Environment = wenv.environment
 				den_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-				# W1-C #241 / PORT_DECISION: warm amber floor (was blue/teal
+				# W1-C #241 / STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label —
+				# downgraded 2026-12-11): warm amber floor (was blue/teal
 				# (0.06,0.08,0.12)). The authored MidnightClear_ThievesDen
 				# sky.overall_color is near-zero (0.001,0.001,0.001) and
 				# sky.light_color is a cool skylight; the hand-tuned blue
 				# ambient produced the teal shadow wash. Warm amber floor so
 				# b < r (Suite 34b energy <= 0.15 kept). This value is a
-				# PORT_DECISION (authored data carries no warm skylight).
+				# STILL_UNVERIFIED RE gap (authored data carries no warm skylight;
+				# closer: MidnightClear_ThievesDen sky/ambient dump pin).
 				den_env.ambient_light_color = Color(0.10, 0.07, 0.05)
 				den_env.ambient_light_energy = 0.12
 				den_env.background_color = Color(0.012, 0.016, 0.032)
@@ -3053,7 +3066,8 @@ func _spawn_ponder_vista() -> void:
 	root.name = "PonderVista"
 	_ponder_cam.add_child(root)
 	_ponder_vista = root
-	# PORT_DECISION (M4 #10 fallback): camera-space diorama, only when no
+	# PORT_DECISION (M4 #10 fallback, engine-bridge render fallback — no gameplay
+	# value claim): camera-space diorama, only when no
 	# world-space DenWindowVista was staged. Render only the diorama while
 	# pondering: the room/ceiling is layer 1 and would otherwise occlude
 	# the camera-space vista at close range.
@@ -4970,7 +4984,9 @@ func _loot_centroid(stats: Dictionary) -> Variant:
 ## takes the nearest headroom-clear floor pose. 3.0 m covers the measured
 ## enclosure (wall faces 0.14-1.26 m; walkable floor 0.75 m out) without
 ## wandering to another room; the step keeps the displacement minimal.
-## PORT_DECISION bounds, not authored data.
+## STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label — downgraded
+## 2026-12-11): bounds, not authored data. Closer: authored spawn-snap
+## / Contract-02 safe-room standable dump pin.
 const SPAWN_STANDABLE_SEARCH_RADIUS_M: float = 3.0
 const SPAWN_STANDABLE_SEARCH_STEP_M: float = 0.25
 
@@ -6250,7 +6266,8 @@ func _spawn_devices() -> void:
 ## devices_runtime.json. The green door ward (BP_OneWayBarrier, a Kismet spawn
 ## with no level record) is added as one more action target, so the same beam
 ## signal seals both barriers. The lockdown raises the jaw-trap status icon.
-## Breaking either barrier (contact dwell, PORT_DECISION) triggers the authored
+## Breaking either barrier (contact dwell, STILL_UNVERIFIED RE gap — see
+## HL-3 below) triggers the authored
 ## stairwell alarm eye's crimson spotlight and the alert music sting.
 func _spawn_foyer_lockdown(layer: Node) -> void:
 	if layer == null:
@@ -6348,7 +6365,8 @@ func _on_foyer_vine_shattered(_source: Node) -> void:
 	_complete_foyer_lockdown_break()
 
 
-## PORT_DECISION (HL-3): the cooked shatter trigger is Kismet. The port uses a
+## STILL_UNVERIFIED RE gap (HL-3, needs dump; was the old port-decision label — downgraded
+## 2026-12-11): the cooked shatter trigger is Kismet. The port uses a
 ## short body-contact dwell on the active ward, matching the reference walk-up
 ## at 03:37.7-03:38.2. No per-frame cost before the lockdown or after the break.
 func _tick_foyer_lockdown(delta: float) -> void:
@@ -7125,7 +7143,9 @@ func _on_player_downed_started(seconds: float) -> void:
 ## Guard melee passes `"melee"` and the ranged attack `"guard_ranged"`; every
 ## other downing (fall, slip, ward, turret, lockpick jam — all pass `""`) stays
 ## silent, as does a guard-caused downing with nobody hunting (no invented
-## attribution). PORT_DECISION: the nearest hunting guard voices it.
+## attribution). STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label —
+## downgraded 2026-12-11): the nearest hunting guard voices it. Closer:
+## guard KO-gloat source/attribution dump.
 const GUARD_DAMAGE_SOURCES: Array[String] = ["melee", "guard_ranged"]
 ## RE-N-08 thin wrapper: capture keeps only the stashed value, no reward, and
 ## is now guarded exactly like every other failure path.
@@ -7393,7 +7413,9 @@ func try_respawn() -> bool:
 
 
 ## H-H19: horizontal search bounds when every grid slot is blocked (KO right
-## against a wall). PORT_DECISION: 0.3 m steps to 1.5 m around the KO point.
+## against a wall). STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label —
+## downgraded 2026-12-11): 0.3 m steps to 1.5 m around the KO point.
+## Closer: dropped-loot/KO placement search dump.
 const DROPPED_LOOT_SEARCH_STEP_M: float = 0.3
 const DROPPED_LOOT_SEARCH_RADIUS_M: float = 1.5
 

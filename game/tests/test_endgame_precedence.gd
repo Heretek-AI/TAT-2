@@ -89,9 +89,9 @@ func _run() -> void:
 	var mc_src: String = FileAccess.get_file_as_string("res://src/missions/mission_controller.gd")
 	_check(gs_src.find("DATA (Cycle-4 W-1 census") >= 0, "game_state 480 s fallback tagged DATA (Cycle-4 W-1 census)",
 		"game_state DATA (Cycle-4 W-1 census) tag missing")
-	_check(mc_src.find("PORT_DECISION (H3-2") >= 0 and mc_src.find("ENDGAME_FALLBACK_SEC: float = 480.0") >= 0,
-		"mission_controller fallback tagged PORT_DECISION at 480.0",
-		"mission_controller PORT_DECISION/480 pin missing")
+	_check(mc_src.find("STILL_UNVERIFIED RE gap (H3-2") >= 0 and mc_src.find("ENDGAME_FALLBACK_SEC: float = 480.0") >= 0,
+		"mission_controller fallback tagged STILL_UNVERIFIED RE gap at 480.0",
+		"mission_controller RE-gap/480 pin missing")
 
 	# #444, decided from shipped footage 2026-12-08: the reference full-mission
 	# capture (Vault Heist) shows `2ND FLOOR EXIT 19:57` on the Warburg Effigy

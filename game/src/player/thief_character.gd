@@ -94,7 +94,8 @@ const MAX_ACCELERATION_M_S2: float = 20.48 # 2048 cm/s^2
 const BRAKING_DECELERATION_WALKING_M_S2: float = 20.48 # 2048 cm/s^2
 const BRAKING_DECELERATION_FALLING_M_S2: float = 10.24 # 1024 cm/s^2
 ## Port steer rate (1/s) for the ground lerp; air = rate * AIR_CONTROL.
-## STILL_UNVERIFIED RE gap (needs dump; was PORT_DECISION — downgraded
+## STILL_UNVERIFIED RE gap (needs dump; was the old port-decision label —
+## downgraded
 ## 2026-12-11, not an expansion/never-implemented feature): no native source
 ## yet — the BP serializes no ground-accel field and the binary FProperty
 ## table (TAT-Win64-Shipping.exe .rdata) confirms the fields exist but
@@ -189,11 +190,13 @@ const WIRE_RANGE: float = 20.0 # DA_StandardToolSettings "Hotwire Range" 2000cm
 const WIRE_PULL_SPEED: float = 23.0 # DA_StandardToolSettings "Hotwire Speed" 2300cm/s
 const WIRE_CRANK_MIN_TIME: float = 0.5 # GA_Hotwire_Crank.MinimumCrankTime
 const WIRE_CRANK_DURATION_FALLBACK: float = 6.0 # CT_WireCrank.CrankDuration (lvl 0)
-## PORT_DECISION (#280): CT_WireCrank.CrankDuration is keyed on the
+## STILL_UNVERIFIED RE gap (#280, needs dump; was the old port-decision
+## label — downgraded 2026-12-11): CT_WireCrank.CrankDuration is keyed on the
 ## Upgrade.Wire.CrankTime upgrade rank (0..2 -> 6.0/5.0/4.0 s). The port has no
 ## upgrade-rank tracking, so the level is not derivable from authored port data;
 ## base rank 0 (6.0 s) is used. Authored levels 1/2 (5.0/4.0 s) are unreachable
-## until upgrade tracking lands. Extracted row:
+## until upgrade tracking lands. Closer: Upgrade.Wire.CrankTime rank-
+## source dump (upgrade tracking). Extracted row:
 ## extracted/json/Gameplay/Tools/PrimaryTools/Hotwire/CT_WireCrank.json
 ## CrankDuration Keys [{Time 0.0, Value 6.0}, {Time 2.0, Value 4.0}].
 const WIRE_CRANK_LEVEL: float = 0.0
@@ -751,13 +754,14 @@ var step_down_query_shrink_m: float = STEP_DOWN_QUERY_SHRINK_M
 ## back down and stall a climb after one step. Measured on the authored civic
 ## flight: without this guard the shrink stops the ascent at 0.32 m.
 var _step_up_guard: float = 0.0
-## M2 (PORT_DECISION): coyote + jump-buffer timers. No Coyote/JumpBuffer
+## M2 STILL_UNVERIFIED RE gap (needs dump): coyote + jump-buffer timers.
+## No Coyote/JumpBuffer
 ## fields exist in the UE dumps (CharMoveComp[133] has neither); 0.10 s
 ## windows match the traversal feel of the authored jump. See _fresh_05 M2.
 ## B3-05 STILL_UNVERIFIED: re-checked live — grep Coyote in
 ## extracted/json/Character/Player + CXX headers = 0 hits, and the
 ## 28-key CharMoveComp[133] list carries neither field. Values stay
-## 0.10 s as an honest PORT_DECISION, never authored. Closer:
+## 0.10 s as an honest unlabelled port stand-in, never authored. Closer:
 ## bytecode/Ghidra dump of the native jump path.
 const COYOTE_SEC: float = 0.10
 const JUMP_BUFFER_SEC: float = 0.10
@@ -847,10 +851,11 @@ var dash_cooldown: float = 0.0
 var dash_active: bool = false
 var dash_timer: float = 0.0
 
-## PORT_DECISION (05-02/03): DASH_DURATION 0.2 s and DASH_SPEED_BOOST
+## STILL_UNVERIFIED RE gap (05-02/03, needs dump; downgraded 2026-12-11):
+## DASH_DURATION 0.2 s and DASH_SPEED_BOOST
 ## 8.0 m/s are INVENTED_IN_PORT / terminal-undecidable — no Duration,
 ## Speed or MaxEndSpeed value in the GA_Dash / BP_Dash_Tool /
-## DT_GearMetadata dumps. Retained as explicit PORT_DECISION pending a GA
+## DT_GearMetadata dumps. Retained as labelled stand-in pending a GA
 ## ubergraph dump or Steam footage measurement (values unchanged).
 const DASH_DURATION: float = 0.2
 const DASH_SPEED_BOOST: float = 8.0
@@ -1103,7 +1108,8 @@ func _apply_tuning() -> void:
 	health = max_health
 	# Per-thief GE stat mods (05-12/13/16): GE_Nisha_StatMods (Spider) adds
 	# StaminaMax +20, Stamina +20, StaminaRegenRate +1.5; GE_Cotter_StatMods
-	# (Chameleon) adds StaminaRegenRate +1.0 only. PORT_DECISION (05-14):
+	# (Chameleon) adds StaminaRegenRate +1.0 only. STILL_UNVERIFIED RE gap
+	# (05-14, needs dump; downgraded 2026-12-11):
 	# GE duration policy is terminal-unverified in the dumps, so permanence
 	# is retained and no 30s expiry is invented.
 	# GE_Stamina_Regen: 0.25 x StaminaRegenRate per 0.1s tick -> rate x 2.5/s.
@@ -1679,7 +1685,9 @@ func _enter_downed() -> void:
 	_hold_target = null
 	_hold_required_sec = 0.0
 	interact_hold_progress = 0.0
-	# PORT_DECISION #338: a held prop cannot ride the KO presentation; drop it.
+	# STILL_UNVERIFIED RE gap #338 (needs dump; downgraded 2026-12-11): a held
+	# prop cannot ride the KO presentation; drop it. Closer: KO-presentation
+	# held-prop carry dump/footage pin.
 	if carried_prop != null:
 		drop_carried_prop()
 	downed_timer = _downed_duration
@@ -1725,9 +1733,11 @@ const REVIVE_MAX_FRACTION: float = 0.3 ## GE_SetPlayerAttributesAfterRecoverFrom
 
 ## Swarm #45: authored downed presentation — 3P body visible under a temp
 ## elevated camera (KF054/KF055 detached framing), AN_Knockdown_Prone fall
-## then crawl-idle hold. PORT_DECISION: exact camera offset/orbit and the
+## then crawl-idle hold. STILL_UNVERIFIED RE gap (needs dump; downgraded
+## 2026-12-11): exact camera offset/orbit and the
 ## prone-vs-crawl hold are ambiguous in the dump (frames prove the result,
-## not the driver); clip choice is the authored Base set.
+## not the driver); clip choice is the authored Base set. Closer:
+## AN_Knockdown_Prone/KF054-KF055 camera-driver dump.
 var _downed_presenting: bool = false
 var _down_yaw_deg: float = 0.0
 var _down_pitch_deg: float = 28.0
@@ -2478,7 +2488,8 @@ func equip_tool(tool_id: String) -> void:
 	# DA DefaultLoadout/AvailableLoadout. An unseated dash may take ONLY an
 	# EMPTY secondary seat (prefer B, the authored-empty seat); a non-empty
 	# authored seat is NEVER overwritten. Both occupied -> refused.
-	# PORT_DECISION (C2-05-15): the prefer-B / refuse-when-both-occupied
+	# STILL_UNVERIFIED RE gap (C2-05-15, needs dump; downgraded 2026-12-11):
+	# the prefer-B / refuse-when-both-occupied
 	# seating ORDER below is invented in port. UE proof covers category
 	# ONLY (DT_GearMetadata: Dash SlotCategory=Loadout.Slot.SecondaryTool;
 	# DA Available/Default Loadout contain Dash in NEITHER, MovementAbility
@@ -2756,7 +2767,8 @@ func get_active_reticle_state() -> Dictionary:
 			hints.append({ "key": InputGlyphs.bracket("primary_action"), "label": FAIRY_ACQUIRE_HINT_LABEL, "enabled": pickpocket_cooldown <= 0.0 })
 		"vistara_diamond":
 			target_valid = true
-			# PORT_DECISION (#283): authored input is IA_ToolSelect_EquipVistaraDiamond
+			# STILL_UNVERIFIED RE gap (#283, needs dump; downgraded 2026-12-11):
+			# authored input is IA_ToolSelect_EquipVistaraDiamond
 			# (Ability_17 -> GA_ToggleVistaraDiamondTool) which equips the diamond and
 			# grants Status.ThiefVision (GE_VistaraDiamond_Equipped, infinite duration);
 			# the authored description/FTUE infographic both describe vision ("see traps
@@ -4154,8 +4166,10 @@ func try_auto_mantle() -> bool:
 ## and at/below mantle MaxHeight catches a hang instead of an instant mantle
 ## when reached airborne (DAM_LedgeGrab_* hang sets; AN_Climb_Ledge_Idle).
 ## Grounded walk-in keeps the direct-mantle pin (probe_mantle_clips). Hang
-## origin (feet at ledge_top - standing capsule height) is a PORT_DECISION:
-## no authored hang-offset constant exists in the dumps. Jump/crouch in the
+## origin (feet at ledge_top - standing capsule height) is a
+## STILL_UNVERIFIED RE gap (needs dump; downgraded 2026-12-11):
+## no authored hang-offset constant exists in the dumps. Closer: authored
+## hang-offset constant dump (DAM_LedgeGrab_*). Jump/crouch in the
 ## grab tick transitions to mantle/drop.
 func _try_ledge_grab() -> bool:
 	if not can_act() or is_grappling or is_wire_hanging or is_mantling or is_ledge_grabbing or is_wall_climbing or not is_inside_tree():
@@ -4350,8 +4364,10 @@ func _tick_wall_climb(delta: float, wish: Vector3) -> bool:
 		if _cdp_point_active:
 			# C4 (B3-22): placed-point descent drives toward the authored
 			# IntermediatePoint then FinalPoint. The 2.0 m/s rate is retained
-			# PORT_DECISION: GA_ClimbDown/BP_ClimbDownPoint dumps author no
-			# descent-speed constant (only GE_ImmuneToFallDamage).
+			# STILL_UNVERIFIED RE gap (needs dump; downgraded 2026-12-11):
+			# GA_ClimbDown/BP_ClimbDownPoint dumps author no
+			# descent-speed constant (only GE_ImmuneToFallDamage). Closer:
+			# GA_ClimbDown descent-speed dump.
 			var cdp_tgt: Vector3 = _cdp_intermediate_pos
 			if global_position.distance_to(_cdp_intermediate_pos) <= 0.05:
 				cdp_tgt = _cdp_final_pos
@@ -5511,7 +5527,8 @@ func _use_dash() -> void:
 		gas.call("try_activate", "GA_Dash_C") # applies GE_Dash_Cooldown_C (10.0 s)
 	_fp_play_action("dash")
 	tool_used.emit("dash", int(charges.get("dash", 0)))
-	# PORT_DECISION (05-02/03): 3.0 m "dash" noise is invented (no Noise
+	# STILL_UNVERIFIED RE gap (05-02/03, needs dump; downgraded 2026-12-11):
+	# 3.0 m "dash" noise is invented (no Noise
 	# property in GA_Dash/BP_Dash_Tool/DT_GearMetadata dumps); retained
 	# pending GA ubergraph dump or Steam footage measurement.
 	NoiseBus.emit_noise(global_position, 3.0, self, "dash")
@@ -5631,7 +5648,8 @@ func _end_climb_down() -> void:
 ## C4 (B3-22): nearest authored ClimbDownPoint (meta-tagged node carrying
 ## cdp_intermediate_pos/cdp_final_pos, shaped from BP_ClimbDownPoint_Base
 ## IntermediatePoint/FinalPoint transforms) within interaction reach.
-## Search radius 2.5 m is a PORT_DECISION stand-in for the authored
+## Search radius 2.5 m is a STILL_UNVERIFIED RE gap stand-in (needs dump;
+## downgraded 2026-12-11) for the authored
 ## InteractionBoxTrigger volume until level serialization stamps it.
 func _find_climb_down_point() -> Node3D:
 	if not is_inside_tree():

@@ -592,27 +592,27 @@ def main():
         # nearest 8; for each, also try the nearest 3 target candidates until a
         # non-empty path is found. The chosen pair is recorded.
         starts = sorted(range(len(cent)), key=lambda i: (
-            abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:30]
-        goals = sorted(range(len(cent)), key=lambda i: (
-            abs(cent[i][2] - tloc_n[2]) > 4000.0, math.dist(cent[i], tloc_n)))[:5]
+            abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:8]
         # Choose a *reachable* target: iterate all placed instances (cap 8),
         # for each compute its 3 goal polys and try the 8 start polys.
+        # Runtime-bounded selection (D2E60 rc=124 postmortem): one goal poly
+        # per target (nearest, dz<=4000) and at most 8 start polys; A* attempts
+        # are counted and recorded so a time-out is attributable.
         sp = gp = None
         path = []
         chosen = None
+        astar_attempts = 0
         for t_obj, t_loc, t_cls in sorted(
                 targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))[:8]:
-            goals = sorted(range(len(cent)), key=lambda i: (
-                abs(cent[i][2] - w2n(t_loc)[2]) > 4000.0,
-                math.dist(cent[i], w2n(t_loc))))[:5]
+            t_n = w2n(t_loc)
+            g_cand = min(range(len(cent)), key=lambda i: (
+                abs(cent[i][2] - t_n[2]) > 4000.0, math.dist(cent[i], t_n)))
             for s_cand in starts:
-                for g_cand in goals:
-                    cand_path = nav_astar(adj, cent, s_cand, g_cand)
-                    if cand_path:
-                        sp, gp, path = s_cand, g_cand, cand_path
-                        chosen = (t_obj, t_loc, t_cls)
-                        break
-                if path:
+                astar_attempts += 1
+                cand_path = nav_astar(adj, cent, s_cand, g_cand)
+                if cand_path:
+                    sp, gp, path = s_cand, g_cand, cand_path
+                    chosen = (t_obj, t_loc, t_cls)
                     break
             if path:
                 break
@@ -671,11 +671,12 @@ def main():
             return False
         reached = []
         for wp in path[:-1] if len(path) > 1 else []:
-            reached.append(walk_towards(n2w(cent[wp]), 90.0, 12))
-        ok = walk_towards(tloc, args.servo_stop, 14) if path else False
+            reached.append(walk_towards(n2w(cent[wp]), 90.0, 6))
+        ok = walk_towards(tloc, args.servo_stop, 10) if path else False
         print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
                           "target_class": tcls, "start_poly": sp, "goal_poly": gp,
-                          "path_polys": len(path), "tlinks": tlink_count, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
+                          "path_polys": len(path), "tlinks": tlink_count,
+                          "astar_attempts": astar_attempts, "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
                           "waypoint_hits": reached, "final_in_range": ok,
                           "final_dist_cm": steps[-1]["dist"] if steps else None,
                           "steps": steps[-30:]}, indent=1))

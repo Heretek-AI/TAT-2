@@ -201,7 +201,13 @@ func _try_loot_leg() -> bool:
 	var peek: Dictionary = mark.get("carried_item") as Dictionary
 	if str(peek.get("kind", "")) == "key":
 		return false
-	var is_major_pocket: bool = int(peek.get("value", 0)) > 0
+	# Authored selector is the pocket's loot TYPE (GetRandomLootItem out
+	# ETATLootType), carried on the guard pocket as tier/authored type or an
+	# explicit major flag. Cash value never selects the chance; an untyped
+	# pocket fails closed to the minor chance.
+	var loot_type: String = str(peek.get("authored_loot_type", peek.get("tier", peek.get("loot_type", "")))).to_lower()
+	var is_major_pocket: bool = bool(peek.get("is_major", peek.get("is_major_loot", false))) \
+		or loot_type == "major" or loot_type.ends_with("majorloot")
 	var pocket_chance: float = MAJOR_LOOT_CHANCE if is_major_pocket else MINOR_LOOT_CHANCE
 	if randf() * 100.0 <= pocket_chance or pocket_chance >= 100.0:
 		# PR#459 #54: propagate the actual transfer result — a refused lift

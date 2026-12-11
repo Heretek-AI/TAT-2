@@ -15,7 +15,7 @@ extends SceneTree
 ## a failed roll (invented disposition).
 ##
 ## Legs (production path: REAL guard_ai via GuardScript.new(), wave5 pattern):
-##   L1 loot (major derivation, 6.0%) forced-fail -> pocket intact, zero
+##   L1 loot (major tier pocket, 6.0%) forced-fail -> pocket intact, zero
 ##      emit, GameState loot unchanged, detection unchanged, proxy intact;
 ##      a later manual lift awards exactly once (no duplication).
 ##   L2 loot forced-pass -> awarded exactly once (double _arrive).
@@ -25,7 +25,7 @@ extends SceneTree
 ##   L4 key leg seed-independence + no-randf: fairy key _arrive consumes no
 ##      global randf beyond the steal call itself (manual-lift control),
 ##      and keys award under multiple forced-fail seeds.
-##   L5 minor loot leg: value-0 pocket rolls the 1.0% MINOR threshold
+##   L5 minor loot leg: minor-tier pocket rolls the 1.0% MINOR threshold
 ##      (pass awards once; fail leaves pocket intact).
 ##   L6 proxy loot path (minimal double): failed roll -> interact never
 ##      called and the proxy is NOT dropped/detached (UE fail = no move).
@@ -112,10 +112,13 @@ func _run() -> void:
 	_gs = root.get_node_or_null("GameState")
 	_check(_gs != null, "C3-1 GameState autoload reachable", "C3-1 GameState autoload MISSING")
 
-	# Leg 1: loot pocket (major derivation value>0 -> 6.0%), forced-fail roll
+	# Leg 1: loot pocket (major tier -> 6.0%), forced-fail roll
 	# -> bytecode fallthrough to the key try finds no key (single-slot loot
 	# pocket): nothing transfers, nothing drops, no dup on a later lift.
-	var cash: Dictionary = { "kind": "cash", "id": "c3f_cash1", "value": 100, "name": "Cash" }
+	# The authored selector is the pocket's loot TYPE (GetRandomLootItem
+	# out ETATLootType), carried as tier -- never the cash value (the old
+	# value>0 derivation was invented; see test_fairy_major_flag_0612).
+	var cash: Dictionary = { "kind": "cash", "id": "c3f_cash1", "value": 100, "name": "Cash", "tier": "major" }
 	var fx1: Array = await _make_fixture(cash)
 	var guard1: Node = fx1[1]
 	var fairy1: Node = fx1[2]
@@ -212,12 +215,13 @@ func _run() -> void:
 	)
 	await _teardown(fx4[0] as Node)
 
-	# Leg 5: minor loot pocket (value 0 -> MINOR 1.0% derivation stays).
+	# Leg 5: minor loot pocket (tier minor -> MINOR 1.0%).
 	var minor_pocket: Dictionary = {
 		"kind": "loot",
 		"id": "c3f_minor",
 		"value": 0,
 		"name": "Trinket",
+		"tier": "minor",
 	}
 	var fx5: Array = await _make_fixture(minor_pocket)
 	var guard5: Node = fx5[1]

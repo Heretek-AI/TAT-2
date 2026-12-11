@@ -84,6 +84,22 @@ const LEAN_WALL_CHECK_DIST: float = 0.6
 # game/data/generated/gameplay/*.json "sources"). Curve-table overrides via
 # GameData.eval_curve are kept only for rows the real data defines.
 const AIR_CONTROL: float = 0.5 # TATCharacterMovement CharMoveComp.AirControl
+## Native UCharacterMovementComponent equation defaults (UE 5.5 engine ctor;
+## tools/ue4ss/output/CXXHeaderDump/Engine.hpp:13135-13144: MaxAcceleration
+## 0x027C, BrakingDecelerationWalking 0x0290, BrakingDecelerationFalling
+## 0x0294). CharMoveComp[133] serializes none of them (BP_Player_Base.json,
+## 28 keys), so no BP override exists; cited for the accel-model audit. The
+## shipped port steers by lerp (GROUND_STEER_RATE), NOT by these rates.
+const MAX_ACCELERATION_M_S2: float = 20.48 # 2048 cm/s^2
+const BRAKING_DECELERATION_WALKING_M_S2: float = 20.48 # 2048 cm/s^2
+const BRAKING_DECELERATION_FALLING_M_S2: float = 10.24 # 1024 cm/s^2
+## Port steer rate (1/s) for the ground lerp; air = rate * AIR_CONTROL.
+## STILL_UNVERIFIED RE gap (needs dump; was PORT_DECISION — downgraded
+## 2026-12-11, not an expansion/never-implemented feature): no native source
+## yet — the BP serializes no ground-accel field and the binary FProperty
+## table (TAT-Win64-Shipping.exe .rdata) confirms the fields exist but
+## carries no defaults; the shipped 14.0 is retained pending RE.
+const GROUND_STEER_RATE: float = 14.0
 ## CharMoveComp.WalkableFloorAngle is authored 60.0. The port had retuned it to
 ## 50.0 to hide the missing step-up on the 37 deg civic flight; with the real
 ## step-up in place the authored 60 is safe again (W5A: 55 deg rally slopes stay
@@ -758,6 +774,21 @@ var _jump_buffer_t: float = 0.0
 func _clear_jump_windows() -> void:
 	_coyote_t = 0.0
 	_jump_buffer_t = 0.0
+
+
+## Horizontal steer step for the grounded/airborne lerp. Clamps the blend
+## factor to [0,1] so a large delta (hitch, time-scale spike) can never
+## overshoot the target velocity and reverse it; at 60 Hz physics the
+## factor is 14/60 on the ground, so this is identity for shipped rates.
+## Y is carried through untouched (gravity owns Y).
+func _steer_velocity(current: Vector3, desired: Vector3, delta: float, on_floor: bool) -> Vector3:
+	var rate: float = GROUND_STEER_RATE if on_floor else GROUND_STEER_RATE * AIR_CONTROL
+	var t: float = clampf(delta * rate, 0.0, 1.0)
+	return Vector3(
+		lerpf(current.x, desired.x, t),
+		current.y,
+		lerpf(current.z, desired.z, t),
+	)
 ## W7H D5 telemetry: real landings (drop above LANDING_COALESCE_M) since spawn,
 ## with the drop that caused the last one. Step-down re-seats are silent and are
 ## never counted, so a debug overlay or a test can tell a hop from a walk.
@@ -796,6 +827,9 @@ var charges: Dictionary = {
 	"dash": 999,
 }
 var pickpocket_cooldown: float = 0.0
+## Authored Ability.Pickpocket.Deployed (Infinite GE): while a fairy is
+## live, a second deploy is blocked even after the 0.5 s cooldown expires.
+var _pickpocket_fairy_deployed: bool = false
 ## Lane C3 (issue #338, KF091): physically carried world prop (bottle). While
 ## set, secondary_action drops it ([LT] DROP / [RMB] DROP) instead of throwing
 ## a bottle charge, and _is_carrying() reports true (dash/dodge stay blocked).
@@ -3137,7 +3171,6 @@ func _physics_process(delta: float) -> void:
 			_fp_play_action("jump_inair")
 			_jump_buffer_t = 0.0
 			_coyote_t = 0.0
-		var steer: float = 14.0 if is_on_floor() else 14.0 * AIR_CONTROL
 		if staggered or stagger_active:
 			# A stagger is an authored movement lock: the body cannot steer or
 			# slide while it is active.
@@ -3145,10 +3178,9 @@ func _physics_process(delta: float) -> void:
 			velocity.z = 0.0
 		elif not dash_active and not dodge_active:
 			# Dash/dodge set their horizontal impulse once in _use_dash() /
-			# _do_dodge(); the steer lerp must not overwrite it on the next
+			# _do_dodge(); the steer step must not overwrite it on the next
 			# physics frame. Every other state steers normally.
-			velocity.x = lerpf(velocity.x, wish.x * speed, delta * steer)
-			velocity.z = lerpf(velocity.z, wish.z * speed, delta * steer)
+			velocity = _steer_velocity(velocity, Vector3(wish.x * speed, 0.0, wish.z * speed), delta, is_on_floor())
 	# W5A UE-shaped step-up (CharMoveComp.MaxStepHeight 45 cm), evaluated before
 	# the slide so the horizontal move runs from the raised pose. This is the
 	# traversal the authored stair flights were built for; auto-mantle must not
@@ -5833,6 +5865,8 @@ func _use_pickpocket_fairy() -> void:
 func _deploy_fairy_now() -> void:
 	if not can_act():
 		return
+	if _pickpocket_fairy_deployed:
+		return
 	if pickpocket_cooldown > 0.0:
 		return
 	pickpocket_cooldown = PICKPOCKET_COOLDOWN
@@ -5865,8 +5899,17 @@ func _deploy_fairy_now() -> void:
 	_fairy_seq += 1
 	# 05-39: invented 3.0 m "fairy" spawn emit deleted with the fail radius
 	# (no Noise source in the Pickpocket CDOs); deploy is silent.
-	PickpocketFairyScript.deploy(get_parent(), global_position, mark, self)
+	var fairy: Node3D = PickpocketFairyScript.deploy(get_parent(), global_position, mark, self) as Node3D
+	if fairy != null:
+		_pickpocket_fairy_deployed = true
+		fairy.tree_exited.connect(_on_pickpocket_fairy_tree_exited, CONNECT_ONE_SHOT)
 	tool_used.emit("pickpocket_fairy", PICKPOCKET_INFINITE_DISPLAY)
+
+
+## Deployed gate release: the live fairy ended (arrived/failed/freed), so
+## the Infinite GE lifts and a new deploy is allowed again.
+func _on_pickpocket_fairy_tree_exited() -> void:
+	_pickpocket_fairy_deployed = false
 
 
 ## 05-39: _on_fairy_arrived retired (the follow-actor in pickpocket_fairy.gd

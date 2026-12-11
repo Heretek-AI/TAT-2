@@ -290,6 +290,16 @@ read-only queries once the project is rebuilt (steps in
    `FName::FName(const TCHAR*)` ABI from `0x1411372c0` + `0x141137a60` and call
    it directly (no FFrame, no by-value FString).
 
+   **objdump follow-up (this run)**: `0x141137a60` is FNamePool **Store
+   internals** — it hashes (`and 0xe0000000`/`and 0x1fffffff`), walks buckets at
+   `+0x10`, compares `FNameEntry` headers and calls string compares
+   (`0x140fdbd60`/`0x140fdbf00`); it is **not** a callable
+   `FName(const TCHAR*)` ctor. The ctor wrapper's ABI cannot be derived safely
+   from these snippets alone; doing so needs a decompiler (Ghidra), which is
+   forbidden while `DoorProject.gpr` is absent. This leg is therefore
+   **BLOCKED-BY-TOOLING**, not by missing effort: every input/memory/call route
+   has been tried and evidenced.
+
    **Static launch-path dead end (D2E66 follow-up)**: `DT_Missions_Tutorial`
    row `Mission.Tutorial.Single` has only `QuestGraph:
    /Game/Maps/FTUE/QG_FTUE_Single`; `QG_FTUE_Single.json` contains **no

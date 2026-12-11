@@ -40,6 +40,7 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E15 | Guildhall (fast teleport→f) | mission not loaded this ladder run (lobby READY timing miss): teleport-nearest returned `no placed candidate found`; no new prompt data |
 | D2E16–D2E18 | Den, FTUE state, CityMap node | teleport/camera probes: pawn rotation does not move the camera (D2E17); writing `AController::ControlRotation`+0x328 DOES (D2E18) |
 | D2E19–D2E23 | Den, FTUE state, CityMap table | stand-height/pitch sign fixes; final run walked into the table volume (camera inside parchment), no `[F]` prompt; FTUE_P still not entered |
+| D2E26 | Den, FTUE state, locomotion-only | modal dismissed +150 s, then 2×W bursts with the F9 look chain: camera moved by **real input** (rug/chest area), but not onto the node; `f` fired nothing; FTUE_P not entered |
 | D2E24–D2E25 | Den, tabletop-derived stand | `--goto-citymap` reads BP_CityMap children (parchment at world `[276.90, 26802.07, 4111.37]`), writes stand `[396.90, 26802.07, 4102.37]` + ControlRotation `[-49.60, 180.0, 0.0]`; rendered frame is **unchanged** from every prior write |
 
 Every run, verbatim from `run_<LABEL>.log`:
@@ -93,15 +94,26 @@ producer coverage, not corrupted content.
 NOT-CONSUMED-PROVEN 24 · **NEEDS-PRODUCER 37** (each has an input glob +
 sampled schema fields + would-be consumer in `unparsed86.md`).
 
-Why the 37 are **not** closed with shipped producers here: every producer in
-this repo writes `game/data/generated/**` (`Makefile:132-140` NORMALIZERS),
-and this lane is chartered **no `game/` edits**. Authoring a producer without
-wiring it would be dead code, and wiring it would mutate `game/`. They are
-therefore handed off as NEEDS-PRODUCER rows with the exact input glob, 2-3
-verbatim schema fields from a sampled dump, and the Godot consumer each would
-feed — the actionable form the next (fix-lane) session needs. Top targets are
-the AI/anim graphs: `BehaviorTree` 1, `BlackboardData` 1, `EnvQuery` 13,
-`AnimBlueprint` 50 (`unparsed86.md`).
+**Producer written for the four headline classes** (`tools/re/offline_dump/dump2/extract_ai_graphs.py`,
+standalone because wiring would write `game/data/generated/**` → forbidden in
+this lane). Verbatim run on the shipped dumps:
+
+```
+counts: {'behavior_trees': 1, 'blackboards': 1, 'env_queries': 11, 'anim_blueprints': 50} errors: 0
+```
+
+Output `/tmp/opencode/dump2/static_extract/ai_graphs.json` (schema
+`tat2.dump2.ai_graphs/1`): blackboard keys carry real types
+(`BlackboardKeyType_Object`/`_Vector`), EQS options resolve, ABP entries carry
+`target_skeleton`, `graph_node_classes`, `saved_pose_groups`. Blackboard key
+counts match the censused 1/1/13/50 class totals within the EQS typing split
+(11 `EnvQuery`-typed dumps found; 2 of the 13 census entries are not
+`Type=EnvQuery` in their first entry — recorded, not guessed).
+
+The remaining 33 of 37 NEEDS-PRODUCER classes stay handed off with input glob
++ sampled schema + consumer (`unparsed86.md`): producers write
+`game/data/generated/**` (`Makefile:132-140` NORMALIZERS) and this lane is
+chartered **no `game/` edits**, so wiring is a fix-lane ticket.
 
 Two Lane-A corrections proven live:
 - `GameplayAbilityBlueprint` is **CONSUMED-GENERIC**, not unparsed:

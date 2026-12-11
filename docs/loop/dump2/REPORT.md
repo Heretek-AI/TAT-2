@@ -66,6 +66,17 @@ documented in `drive.sh` as the D2E1 root cause.
 | 4. Static gaps | **DONE (files committed)** | 107 dispositions + 86 class dispositions, independently recomputed; see §3 |
 | 5. Native behaviours | **NEEDS-GHIDRA (0/2 queries used)** | `find /tmp $HOME /var/tmp -maxdepth 5 -iname 'DoorProject*'` → no output; `/tmp/tat2_re_tools` absent. No decompilation claimed |
 
+## 2a. Live prompt / activation coverage (cumulative)
+
+| Prompt (verbatim) | Where | Evidence | Activation proven |
+|---|---|---|---|
+| `[SPACE] CONTINUE` + welcome text | Den FTUE overlay | D2E10/D2E11 | modal advanced |
+| `Looks like there's a note for ye.` | Den FTUE step 2 | D2E11 | flavor prompt; step exits on Contract.Main.1 Complete |
+| `JOIN GAME` / `TOGGLE MODE` / `TOGGLE DIFFICULTY` | CityMap node | D2E28 `shot_servo_160.png`, D2E30 `shot_s197.png` | **no** — `f` does not open the confirmation window under FTUE (D2E31) |
+| `CHANGE DECORATION` | Den deco area | D2E32/D2E33 | **yes** — ornament changed between `shot_s262.png` and `shot_s280.png` |
+| `[F] COMPLETE CONTRACT` | Den contract desk | D2E34 `shot_servo_168.png` | **yes** — contract outro letter modal (`shot_s240.png`) |
+| in-mission loot/clue/door | Guildhall/OldManor | none yet | **no** — straight-line servo blocks at 206.4 cm from the loot actor (D2E34); needs pathing or a nearer POI |
+
 ## 3. Static gaps (Rung 4) — verified results
 
 Live recompute (verbatim): `census: total=12560 dumped=12453 missing=107 classes=132`;

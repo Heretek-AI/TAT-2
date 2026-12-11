@@ -56,6 +56,7 @@ SERVO_STOP_CM="${SERVO_STOP_CM:-200}"
 AIM_EVENTS="${AIM_EVENTS:-}"
 NAV_FILE="${NAV_FILE:-}"
 NAV_EDGES="${NAV_EDGES:-}"
+NAV_WAIT_MISSION="${NAV_WAIT_MISSION:-0}"
 NAV_SERVO_EVENTS="${NAV_SERVO_EVENTS:-}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
@@ -555,6 +556,19 @@ while :; do
         say "WARN: NAV_SERVO_EVENT needs AT::SUBSTR and NAV_FILE: $ev"; continue; }
       [[ -z "${fired_nav[$ev]:-}" && $now -ge $at ]] && {
         fired_nav[$ev]=1
+        # Mission-load gate (D2E56/57): the walker must not start in the lobby /
+        # while GU is still the hub ceiling. Poll st_dumper until numobj >= 100000.
+        if [[ "$NAV_WAIT_MISSION" = 1 ]]; then
+          for try in $(seq 1 18); do
+            timeout 60 python3 "$REPO_ROOT/tools/re/st_dumper.py" "$EXE_PID" --enumerate-only \
+              >"$OUT/navwait_$try.txt" 2>&1
+            n=$(grep -o "'numobj': [0-9]*" "$OUT/navwait_$try.txt" | grep -o "[0-9]*" | head -1)
+            say "nav-wait[$try] numobj=${n:-?}"
+            if [[ -n "$n" && "$n" -ge 100000 ]]; then break; fi
+            kill -0 "$EXE_PID" 2>/dev/null || { say "nav-wait: game died"; break; }
+            sleep 5
+          done
+        fi
         say "t=+$now NAV-SERVO substr=$sub nav=$(basename "$NAV_FILE")"
         timeout 240 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
           "$EXE_PID" --servo-nav "$sub" --nav-file "$NAV_FILE" ${NAV_EDGES:+--nav-edges "$NAV_EDGES"} \

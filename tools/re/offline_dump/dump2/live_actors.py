@@ -592,19 +592,32 @@ def main():
         # nearest 8; for each, also try the nearest 3 target candidates until a
         # non-empty path is found. The chosen pair is recorded.
         starts = sorted(range(len(cent)), key=lambda i: (
-            abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:8]
+            abs(cent[i][2] - cur_n[2]) > 4000.0, math.dist(cent[i], cur_n)))[:30]
         goals = sorted(range(len(cent)), key=lambda i: (
-            abs(cent[i][2] - tloc_n[2]) > 4000.0, math.dist(cent[i], tloc_n)))[:3]
+            abs(cent[i][2] - tloc_n[2]) > 4000.0, math.dist(cent[i], tloc_n)))[:5]
+        # Choose a *reachable* target: iterate all placed instances (cap 8),
+        # for each compute its 3 goal polys and try the 8 start polys.
         sp = gp = None
         path = []
-        for s_cand in starts:
-            for g_cand in goals:
-                cand_path = nav_astar(adj, cent, s_cand, g_cand)
-                if cand_path:
-                    sp, gp, path = s_cand, g_cand, cand_path
+        chosen = None
+        for t_obj, t_loc, t_cls in sorted(
+                targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))[:8]:
+            goals = sorted(range(len(cent)), key=lambda i: (
+                abs(cent[i][2] - w2n(t_loc)[2]) > 4000.0,
+                math.dist(cent[i], w2n(t_loc))))[:5]
+            for s_cand in starts:
+                for g_cand in goals:
+                    cand_path = nav_astar(adj, cent, s_cand, g_cand)
+                    if cand_path:
+                        sp, gp, path = s_cand, g_cand, cand_path
+                        chosen = (t_obj, t_loc, t_cls)
+                        break
+                if path:
                     break
             if path:
                 break
+        if chosen:
+            _o, tloc, tcls = chosen
         def wr_rot(rot):
             if ctrl_i is None:
                 return -1

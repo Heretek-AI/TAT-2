@@ -28,10 +28,14 @@ const FAIRY_LIFE_S: float = 20.0  # authored
 const BLOCK_ANGLE_DEG: float = 30.0  # authored MaximumFacingAngleToBlock
 const DELAYED_START_S: float = 0.2  # authored DelayedStartTime
 const MINOR_LOOT_CHANCE: float = 1.0  # authored roll threshold (%)
-# 05-38: STATE UNVERIFIED / PORT_DECISION pending -- owner undecided
-# (fairy CDO Major 6.0 vs GA_Pickpocket_AcquireTarget Major 3.0 conflict;
-# percent-roll semantics stay as-is, unverified: neither JSON carries a
-# RandFloat/FRand node, only FindRandomItemOfCategory).
+# 05-38 / N1 (dump2 REPORT §5): STILL_UNVERIFIED -- percent-vs-weight
+# semantics live only in the native UTATLootInventoryComponent::
+# GetRandomLootItem body (TAT.hpp:10829); bytecode passes both floats in
+# (TryPickpocketLoot stmt5 @172), neither JSON carries a RandFloat/FRand
+# node, and minor/major precedence + empty-bucket behaviour are native.
+# Owner values ARE proven: fairy CDO Major 6.0 (GA Major 3.0 is dead --
+# 0 GetRandomLootItem calls in GA bytecode). Named closer: Ghidra query 1
+# (DoorProject; string VA 0x1481bec68), then flip the roll if weights.
 const MAJOR_LOOT_CHANCE: float = 6.0  # authored roll threshold (%)
 
 var mark: Node3D = null

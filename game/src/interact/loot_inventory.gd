@@ -97,6 +97,14 @@ static func max_slots() -> int:
 	return maxi(n, 1)
 
 
+## STILL_UNVERIFIED (N7, dump2 REPORT §5): whether a quest pickup charges
+## InventorySlotMaxCapacity (12, BP_TATPlayerState.json:1588) or a separate
+## path is native-only (TAT.hpp:10791 UseInventorySlotMaxCapacity / :10792
+## InventorySlotMaxCapacity on UTATLootInventoryComponent; parse_settings.py
+## hardcodes cap_enforced=True with no dump source). Port charges ALL tiers
+## including quest against the cap as its labelled fallback. Named closer:
+## Ghidra decompile of AuthorityTryPickupLootItem/BP_HasRoomForLootIdentifier
+## bodies (DoorProject analysis in flight; GHIDRA_QUEUE query set).
 static func capacity_enforced() -> bool:
 	var v: Variant = settings().get("cap_enforced", CAP_ENFORCED)
 	return bool(v) if v is bool else CAP_ENFORCED

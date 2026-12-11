@@ -222,6 +222,13 @@ read-only queries once the project is rebuilt (steps in
    surface once its class/function offsets are decoded, or (c) a pre-FTUE save
    where the Tutorial contract is offered in the mission lobby. The FTUE
    *tutorial overlay* itself is proven live (D2E10/11).
+   **Static launch-path dead end (D2E66 follow-up)**: `DT_Missions_Tutorial`
+   row `Mission.Tutorial.Single` has only `QuestGraph:
+   /Game/Maps/FTUE/QG_FTUE_Single`; `QG_FTUE_Single.json` contains **no
+   map/level reference at all** (grep "Map" returns only substring noise), so
+   the map is chosen by the contract/mission manager, not a retargetable data
+   asset. CityMap join after `Contract.Main.1=Objective + LastActiveContract`
+   still rendered no prompt (s185–s230).
    **Save-state note (operational)**: the `--ftue-poke` write persists into the
 prefix save — later runs start with the tutorial active even without a poke
 (D2E32: servo stalled at 537.2 cm under the modal). Revert is proven:

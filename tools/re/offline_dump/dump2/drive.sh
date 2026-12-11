@@ -576,6 +576,8 @@ while :; do
         fired_servo[$ev]=1
         say "t=+$now SERVO start substr=$sub iters=$iters hold=${hold}s stop<=${SERVO_STOP_CM}cm"
         dist=""
+        prev_dist=""
+        stall=0
         for i in $(seq 1 "$iters"); do
           timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
             "$EXE_PID" --aim-at "$sub" >"$OUT/servo_${at}_$i.json" 2>"$OUT/servo_${at}_$i.log"

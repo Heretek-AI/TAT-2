@@ -7789,8 +7789,17 @@ func _wall_query_for(parent: Node3D) -> Callable:
 ## whether the query is live (`stats.wall_aware`) so a probe can prove the live
 ## call sites passed it. `plan_light_selection` itself stays fail-open for the
 ## 3-argument test/perf callers.
-func _plan_lights(ordered: Array, max_lights: int, map_hint: String, parent: Node3D) -> Dictionary:
-	var wall_query: Callable = _wall_query_for(parent)
+func _plan_lights(
+	ordered: Array,
+	max_lights: int,
+	map_hint: String,
+	parent: Node3D,
+	generate_collision: bool = true,
+) -> Dictionary:
+	# Cycle-4 Phase D: a collisionless load (preview paths) builds no volume
+	# bodies, so stamping wall_aware over an empty world would lie. Such a
+	# load gets the invalid (fail-open) query and wall_aware=false.
+	var wall_query: Callable = _wall_query_for(parent) if generate_collision else Callable()
 	var plan: Dictionary = plan_light_selection(ordered, max_lights, map_hint, wall_query)
 	var stats: Dictionary = plan.get("stats", {}) as Dictionary
 	stats["wall_aware"] = wall_query.is_valid()
@@ -7809,7 +7818,9 @@ func _add_lights(
 ) -> void:
 	var ordered: Array = _prioritize_lights(pending_lights, focus_points)
 	var map_hint: String = str(ctx.get("map_hint", ""))
-	var plan: Dictionary = _plan_lights(ordered, max_lights, map_hint, parent)
+	var plan: Dictionary = _plan_lights(
+		ordered, max_lights, map_hint, parent, bool(ctx.get("generate_collision", true))
+	)
 	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
 	var selection: Array = plan["selection"] as Array
 	var stats: Dictionary = plan["stats"] as Dictionary
@@ -10070,6 +10081,7 @@ func load_sublevels_async(
 		light_budget,
 		str(ctx.get("map_hint", "")),
 		parent,
+		bool(ctx.get("generate_collision", true)),
 	)
 	ctx["light_wall_aware"] = bool((plan.get("stats", {}) as Dictionary).get("wall_aware", false))
 	var selection: Array = plan["selection"] as Array

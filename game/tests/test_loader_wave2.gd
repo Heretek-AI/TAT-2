@@ -362,7 +362,11 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 		sync_host,
 		null,
 		2,
-		false,
+		# Cycle-4 Phase D (suite-171 adjudication): this leg proves the plan
+		# runs after collision exists, so the load must generate collision.
+		# false spawned 0 volume bodies since the C3-11 gate (6f1c4879),
+		# making blind==live the correct output of a no-collision load.
+		true,
 	) as Dictionary
 	var sync_positions: Array = (sync_res.get("light_allocation", {}) as Dictionary).get("selected_positions", []) as Array
 	_check(bool(sync_res.get("light_wall_aware", false)),
@@ -388,7 +392,7 @@ func _check_hh05_live_wall(ll: Node, host: Node3D) -> void:
 		async_host,
 		null,
 		2,
-		false,
+		true,  # see (1a): collision-bearing load is the leg's intent
 	)
 	var async_res: Dictionary = async_res_v as Dictionary
 	var async_positions: Array = (async_res.get("light_allocation", {}) as Dictionary).get("selected_positions", []) as Array

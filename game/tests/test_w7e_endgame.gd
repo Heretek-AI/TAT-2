@@ -533,7 +533,7 @@ func _initialize() -> void:
 	await _wait(2)
 	gs.set("escape_markers", [])
 
-	# --- S5.9 free play banks nothing but credits No Contract XP ------------
+	# --- S5.9 free play banks the haul but credits No Contract XP (KF104) ---
 	var ss: Node = root.get_node_or_null("/root/SaveSystem")
 	var save_data: Dictionary = ss.get("data") as Dictionary
 	var before_completed: Dictionary = (save_data.get("completed_contracts", {}) as Dictionary).duplicate(true)
@@ -554,16 +554,23 @@ func _initialize() -> void:
 	bank_mc.call("_on_extracted")
 	await _wait(2)
 	var no_row: bool = (save_data.get("completed_contracts", {}) as Dictionary) == before_completed
-	var no_currency: bool = int(save_data.get("currency", 0)) == before_currency
+	# KF104: free play BANKS the haul. Fixture arithmetic (live code):
+	# loot_value 500 at difficulty 1 (loot mult 1.0) x kept-ratio 1.0 (escape)
+	# x Ghost stealth 1.25 (reset clears ever_spotted/ever_chased) = £625
+	# score; stashed 0; reward £0 because objectives are incomplete
+	# (empty objectives + quest_item_acquired=false -> complete=false, so
+	# the £1,000 KF104 reward leg does not fire on this fixture).
+	var banked_delta: int = int(save_data.get("currency", 0)) - before_currency
+	var banks_haul: bool = banked_delta == 625
 	var xp_detail: Dictionary = ss.call("last_xp_award_detail") as Dictionary
 	var credited: bool = int(save_data.get("xp", 0)) > before_xp \
 		and int(xp_detail.get("awarded", 0)) == int(save_data.get("xp", 0)) - before_xp \
 		and bool(xp_detail.get("no_contract", false)) \
 		and str(xp_detail.get("reason", "")) == "credited"
-	_check(no_row and no_currency and credited,
-		"S5.9 free-play extraction writes no contract, banks no currency, and credits No Contract XP (KF104-KF105)",
-		"S5.9 free-play no_contract_row=%s no_currency_bank=%s xp %d -> %d detail=%s" % [
-			str(no_row), str(no_currency), before_xp, int(save_data.get("xp", 0)), str(xp_detail)])
+	_check(no_row and banks_haul and credited,
+		"S5.9 free-play extraction writes no contract, banks the £625 stealth-adjusted haul, and credits No Contract XP (KF104-KF105)",
+		"S5.9 free-play no_contract_row=%s banked_delta=%d (want 625) xp %d -> %d detail=%s" % [
+			str(no_row), banked_delta, before_xp, int(save_data.get("xp", 0)), str(xp_detail)])
 	bank_mc.free()
 
 	# --- S5.10 HUD countdown + door warning --------------------------------

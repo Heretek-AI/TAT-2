@@ -35,15 +35,27 @@ func _run() -> void:
 	if nm == null:
 		_finish()
 		return
-	# --- Leg 1: match_id mismatch no-apply (mission_controller guard) -------
-	# The client must refuse a host resolution whose match_id != its own
-	# loot_run_id. Drive the controller handler shape via its live predicate:
-	# _on_coop_run_resolved applies SaveSystem.bank_payout(payout) only when
-	# payout.match_id == GameState.loot_run_id (B4-06 sibling 1).
-	var guard_src: String = FileAccess.get_file_as_string("res://src/missions/mission_controller.gd")
-	_check(guard_src.contains("loot_run_id") and guard_src.contains("match_id"),
-		"B4-1 controller resolves on loot_run_id/match_id",
-		"B4-1 controller has no loot_run_id match_id guard")
+	# --- Leg 1: payout banks exactly once per match_id (behavioural) -------
+	# The real contract (no match_id==loot_run_id comparison exists in
+	# _on_coop_run_resolved): the controller's _payout_applied one-shot +
+	# state gate stop a second local settle, and SaveSystem.bank_payout's
+	# applied_matches ledger dedupes the same match_id across paths (host
+	# finisher and client resolved handler share the id via loot_run_id).
+	# Behavioural pin: bank a probe payout twice -- first banks, second is
+	# rejected as "duplicate" and currency moves exactly once.
+	var ss: Node = root.get_node_or_null("/root/SaveSystem")
+	_check(ss != null, "B4-1 SaveSystem autoload present", "B4-1 SaveSystem autoload missing")
+	if ss != null:
+		var funds0: int = int(ss.call("get_currency"))
+		var probe: Dictionary = {"match_id": "b4-dedupe-probe", "money_taken": 37, "score": 37}
+		var first: Dictionary = ss.call("bank_payout", probe) as Dictionary
+		var second: Dictionary = ss.call("bank_payout", probe) as Dictionary
+		var funds1: int = int(ss.call("get_currency"))
+		_check(bool(first.get("applied", false)) and str(first.get("reason", "")) == "banked"
+				and not bool(second.get("applied", true)) and str(second.get("reason", "")) == "duplicate"
+				and funds1 == funds0 + 37,
+			"B4-1 same match_id banks once: second settle is duplicate, currency moves once",
+			"B4-1 dedupe broken: first=%s second=%s funds %d->%d" % [str(first), str(second), funds0, funds1])
 	var nm_src: String = FileAccess.get_file_as_string("res://src/core/net_manager.gd")
 	_check(nm_src.contains("MAX_PAYOUT_JSON_LEN"),
 		"B4-2 net_manager carries the authored payout cap const",

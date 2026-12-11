@@ -196,6 +196,29 @@ func _run() -> void:
 		"C5-2.1 weighted pick emits weight-1 variants, never weight-0",
 		"C5-2.1 requests=%s" % str(req))
 
+	# C5-2b: picker output feeds LevelLoader selection (deploy wiring shape)
+	# on a REAL plan: a non-empty request list bypasses map/trait filters, so
+	# every picked id with a record in scene_variants.json survives selection
+	# verbatim. (The synthetic SV_C5_* fixture ids above have no records --
+	# selection correctly returns nothing for unknown ids, so drive the real
+	# LootTheRoom plan whose 170 authored ids all exist in the table.)
+	var ll: GDScript = load("res://src/core/level_loader.gd") as GDScript
+	var real_plan: Dictionary = gd.call("get_mission_plan", "Mission.Guildhall.LootTheRoom") as Dictionary
+	var real_req_v: Variant = gd.call("pick_scene_variant_requests", real_plan, 42)
+	var real_req: Array = real_req_v as Array if real_req_v is Array else []
+	var sel_v: Variant = ll.call("select_scene_variants", "guildhall", 42, real_req)
+	var sel_ids: Array[String] = []
+	for rec_v: Variant in (sel_v as Array):
+		if rec_v is Dictionary:
+			sel_ids.append(str((rec_v as Dictionary).get("id", "")))
+	var sv_missing: Array = []
+	for rid: Variant in real_req:
+		if not sel_ids.has(str(rid)):
+			sv_missing.append(str(rid))
+	_check(not real_req.is_empty() and sv_missing.is_empty(),
+		"C5-2b every real-plan QG pick survives LevelLoader selection",
+		"C5-2b requests=%s missing=%s selected=%s" % [str(real_req), str(sv_missing), str(sel_ids)])
+
 	# Real authored graph: VaultHeist clue refs must resolve > 0 (audit §3:
 	# top-level plan had 0 clue refs because all sets live in submodules).
 	var vh: Dictionary = gd.call("get_mission_plan", "Mission.Guildhall.VaultHeist") as Dictionary

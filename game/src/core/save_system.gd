@@ -2257,7 +2257,7 @@ func purchase_item(category: String, item_id: String, cost: int) -> bool:
 	if not UNLOCK_CATEGORY_KEYS.has(key):
 		return false
 	var clean_id: String = item_id.strip_edges()
-	if clean_id == "" or cost < 0:
+	if clean_id == "" or cost <= 0:
 		return false
 	if is_unlocked(key, clean_id):
 		return false

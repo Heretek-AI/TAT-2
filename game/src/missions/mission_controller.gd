@@ -1192,8 +1192,26 @@ func start_contract(order: int) -> void:
 		"quest_active": not GameState.free_play,
 		"difficulty": GameState.difficulty_label(),
 	}
+	# QG scene-variant requests (C5-2): resolve the deploy mission exactly as
+	# _setup_mission_objectives does (staged id validated against the map,
+	# legacy first-row fallback, R10 side-mission substitution), then emit
+	# the plan's weighted picks at the run seed. A non-empty request list
+	# bypasses the map/trait filters in select_scene_variants_from -- the
+	# authored explicit id always wins (level_loader.gd contract).
+	var sv_mid: String = _resolve_deploy_mission_id(map_id, GameState.active_mission_id)
+	if sv_mid == "" or not GameData.missions_by_id.has(sv_mid) \
+			or str((GameData.missions_by_id[sv_mid] as Dictionary).get("map_id", "")) != map_id:
+		var matching: Array = GameData.get_missions_for_map(map_id)
+		sv_mid = str((matching[0] as Dictionary).get("id", "")) if not matching.is_empty() else ""
+	if sv_mid != "":
+		sv_mid = str(_resolve_deploy_mission_row(map_id, GameData.missions_by_id[sv_mid] as Dictionary).get("id", sv_mid))
+	var sv_requests: Array[String] = []
+	if sv_mid != "":
+		var sv_plan: Dictionary = GameData.get_mission_plan(sv_mid)
+		if not sv_plan.is_empty():
+			sv_requests = GameData.pick_scene_variant_requests(sv_plan, GameState.active_map_seed)
 	var sv_selected: Array = LevelLoaderScript.select_scene_variants(
-		map_id, GameState.active_map_seed, [] as Array[String], sv_context
+		map_id, GameState.active_map_seed, sv_requests, sv_context
 	)
 	var sv_ids: Array[String] = []
 	for sv_rec_v: Variant in sv_selected:

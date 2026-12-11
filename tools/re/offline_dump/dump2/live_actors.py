@@ -155,6 +155,17 @@ def main():
     ap.add_argument("--aim-at", default="", metavar="SUBSTR",
                     help="write only ControlRotation to face the nearest placed actor "
                          "whose class contains SUBSTR; prints distance + bearing")
+    ap.add_argument("--servo", default="", metavar="SUBSTR",
+                    help="closed-loop walk-to-target in ONE process (resolve once, "
+                         "then xdotool W holds; stops within --servo-stop cm)")
+    ap.add_argument("--servo-iters", type=int, default=12)
+    ap.add_argument("--servo-hold", type=float, default=1.0)
+    ap.add_argument("--servo-stop", type=float, default=150.0)
+    ap.add_argument("--servo-strafe", action="store_true",
+                    help="strafe after two iterations without >=50 cm progress")
+    ap.add_argument("--cache", default="", metavar="FILE",
+                    help="session cache for the pawn/controller (aim-at only): "
+                         "reuse a previous resolve when the pid matches")
     ap.add_argument("--yes-i-mean-it", action="store_true")
     ap.add_argument("--root-off", type=lambda s: int(s, 0), default=None)
     args = ap.parse_args()
@@ -431,14 +442,117 @@ def main():
         print(json.dumps(doc, indent=1))
         return 0
 
+    # --- servo: resolve once, then loop aim+walk with xdotool (fast) --------
+    if args.servo:
+        import math as _m5
+        import subprocess as _sp
+        import time as _t
+        if not player:
+            print(json.dumps({"mode": "SERVO", "error": "no player pawn"}))
+            return 3
+        tgt = next((r for r in player
+                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        root = int(tgt["root"], 16)
+        ctrl = tgt.get("controller")
+        ctrl_i = int(ctrl, 16) if ctrl else None
+        sub = args.servo
+        # resolve the target class ptr set ONCE
+        targets = []
+        for o in objs:
+            try:
+                cn = namer.name_of_obj(rd.u64(o + CLASS_OFF)) or ""
+            except OSError:
+                continue
+            if sub in cn:
+                r2, loc2 = root_and_loc(o, root_off)
+                if r2 is not None and loc2 != [0.0, 0.0, 0.0]:
+                    targets.append((o, loc2, cn))
+        if not targets:
+            print(json.dumps({"mode": "SERVO", "substr": sub, "error": "no placed candidate"}))
+            return 5
+        prev = None
+        stall = 0
+        out = []
+        def wr_rot(rot):
+            if ctrl_i is None:
+                return -1
+            import ctypes
+            libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            class IOV6(ctypes.Structure):
+                _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+            buf = ctypes.create_string_buffer(struct.pack("<3d", *rot), 24)
+            li = IOV6(ctypes.addressof(buf), 24)
+            ri = IOV6(ctrl_i + 0x328, 24)
+            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
+                                          ctypes.c_size_t(1), ctypes.byref(ri),
+                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+        for i in range(1, args.servo_iters + 1):
+            cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+            o, loc2, cn = min(targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
+            dx, dy = loc2[0] - cur[0], loc2[1] - cur[1]
+            dist = _m5.hypot(dx, dy)
+            yaw = _m5.degrees(_m5.atan2(dy, dx))
+            eye = cur[2] + 160.0
+            pitch = _m5.degrees(_m5.atan2(loc2[2] - eye, max(dist, 1.0)))
+            wr_rot([pitch, yaw, 0.0])
+            rec = {"i": i, "dist_cm": round(dist, 1), "bearing": round(yaw, 1),
+                   "pitch": round(pitch, 1), "class": cn}
+            if dist <= args.servo_stop:
+                out.append(rec)
+                print(json.dumps({"mode": "SERVO", "substr": sub, "iterations": out,
+                                  "stop": args.servo_stop, "in_range": True}, indent=1))
+                return 0
+            stalled = (prev is not None and (prev - dist) < 50.0)
+            stall = stall + 1 if stalled else 0
+            if args.servo_strafe and stall >= 2:
+                rec["action"] = "strafe"
+                _sp.run(["xdotool", "keydown", "d"], check=False)
+                _t.sleep(1.0)
+                _sp.run(["xdotool", "keyup", "d"], check=False)
+                _sp.run(["xdotool", "keydown", "w"], check=False)
+                _t.sleep(1.0)
+                _sp.run(["xdotool", "keyup", "w"], check=False)
+                stall = 0
+            else:
+                rec["action"] = "walk"
+                _sp.run(["xdotool", "keydown", "w"], check=False)
+                _t.sleep(args.servo_hold)
+                _sp.run(["xdotool", "keyup", "w"], check=False)
+            prev = dist
+            out.append(rec)
+            _t.sleep(0.5)
+        print(json.dumps({"mode": "SERVO", "substr": sub, "iterations": out,
+                          "stop": args.servo_stop, "in_range": False}, indent=1))
+        return 0
+
     # --- aim-at: closed-loop servo primitive (rotate only, never translate) --
     if args.aim_at:
         import math as _m4
+        cache_doc = None
+        if args.cache:
+            try:
+                cache_doc = json.loads(Path(args.cache).read_text())
+                if cache_doc.get("pid") != args.pid:
+                    cache_doc = None
+            except Exception:  # noqa: BLE001 - cache miss is normal
+                cache_doc = None
+        if not player and cache_doc:
+            # reconstruct a minimal player record from the cache
+            player = [{"root": cache_doc["root"], "controller": cache_doc.get("controller"),
+                       "class_chain": ["BP_Player_Base_C"], "pawn_name": "cached",
+                       "pawn": cache_doc.get("pawn")}]
         if not player:
             print(json.dumps({"mode": "AIM-AT", "error": "no player pawn"}))
             return 3
         tgt = next((r for r in player
                     if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        if args.cache and not cache_doc:
+            try:
+                Path(args.cache).write_text(json.dumps({
+                    "pid": args.pid, "root": tgt["root"],
+                    "controller": tgt.get("controller"), "pawn": tgt.get("pawn")}))
+            except OSError:
+                pass
         sub = args.aim_at
         cand = []
         for o in objs:

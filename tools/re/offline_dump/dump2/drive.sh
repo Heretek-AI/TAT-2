@@ -553,7 +553,7 @@ while :; do
       [[ -z "${fired_aim[$ev]:-}" && $now -ge $at ]] && {
         fired_aim[$ev]=1
         timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
-          "$EXE_PID" --aim-at "$sub" >"$OUT/aim_${at}.json" 2>"$OUT/aim_${at}.log"
+          "$EXE_PID" --aim-at "$sub" --cache "$OUT/pawn_cache.json" >"$OUT/aim_${at}.json" 2>"$OUT/aim_${at}.log"
         say "aim_${at} rc=$? $(grep -o '"dist_cm": [0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1) $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1)"
       }
     done
@@ -575,44 +575,25 @@ while :; do
       [[ -z "${fired_servo[$ev]:-}" && $now -ge $at ]] && {
         fired_servo[$ev]=1
         say "t=+$now SERVO start substr=$sub iters=$iters hold=${hold}s stop<=${SERVO_STOP_CM}cm"
-        dist=""
-        prev_dist=""
-        stall=0
-        for i in $(seq 1 "$iters"); do
-          timeout 90 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
-            "$EXE_PID" --aim-at "$sub" >"$OUT/servo_${at}_$i.json" 2>"$OUT/servo_${at}_$i.log"
-          d=$(grep -o '"dist_cm": [0-9.]*' "$OUT/servo_${at}_$i.json" 2>/dev/null | head -1 | grep -o '[0-9.]*')
-          say "servo[$i] aim rc=$? dist=${d:-?} $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/servo_${at}_$i.json" 2>/dev/null | head -1)"
-          [[ -n "$d" ]] && dist="$d"
-          if [[ -n "$dist" ]] && awk -v d="$dist" -v s="$SERVO_STOP_CM" 'BEGIN{exit !(d<=s)}'; then
-            say "servo: within range (${dist}cm <= ${SERVO_STOP_CM}cm) after $i iterations"
-            break
-          fi
-          # stall detector: 2 iterations without >=50 cm progress -> strafe
-          if [[ -n "$prev_dist" && -n "$dist" ]]; then
-            if awk -v a="$prev_dist" -v b="$dist" 'BEGIN{exit !((a-b)<50)}'; then
-              stall=$((stall + 1))
-            else
-              stall=0
-            fi
-          fi
-          if [[ "${stall:-0}" -ge 2 ]]; then
-            say "servo: stalled ${stall}x at ${dist}cm -> strafe/step"
-            xdotool keydown d 2>>"$LOG" || true
-            sleep 1
-            xdotool keyup d 2>>"$LOG" || true
-            xdotool keydown w 2>>"$LOG" || true
-            sleep 1
-            xdotool keyup w 2>>"$LOG" || true
-            stall=0
-          else
-            xdotool keydown w 2>>"$LOG" || say "servo keydown w FAILED"
-            sleep "$hold"
-            xdotool keyup w 2>>"$LOG" || say "servo keyup w FAILED"
-          fi
-          prev_dist="$dist"
-          sleep 1
-        done
+        timeout 240 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+          "$EXE_PID" --servo "$sub" --servo-iters "$iters" --servo-hold "$hold" \
+          --servo-stop "$SERVO_STOP_CM" --servo-strafe \
+          >"$OUT/servo_${at}.json" 2>"$OUT/servo_${at}.log"
+        rc=$?
+        say "servo rc=$rc $(python3 - "$OUT/servo_${at}.json" <<'PYEOF'
+import json,sys
+try:
+    d=json.load(open(sys.argv[1]))
+except Exception as e:
+    print("error:",e); raise SystemExit
+its=d.get("iterations") or []
+last=its[-1] if its else {}
+print("in_range=%s iters=%d last=%scm last_action=%s" % (
+    d.get("in_range"), len(its), last.get("dist_cm"), last.get("action")))
+for r in its[:12]:
+    print("  [%d] %scm bearing=%s %s" % (r.get("i"), r.get("dist_cm"), r.get("bearing"), r.get("action")))
+PYEOF
+)"
         shot "servo_${at}"
         say "servo done: last_dist=${dist:-?}"
       }

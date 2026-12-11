@@ -116,7 +116,7 @@ in-run ratchet, which is green after the poststamp below).
 | gate | value |
 |---|---|
 | compile | 391 / 0 |
-| run_tests | 501 |
+| run_tests | 466 |
 | M2 | 22 |
 | E2E | 311 / 311 |
 | audit coverage | 12664 / 12703 |
@@ -131,6 +131,19 @@ in-run ratchet, which is green after the poststamp below).
 `run_tests.passes` 461 → 501, the Phase-D floors re-based from final-parallel
 evidence logs. `measured_on` is intentionally unchanged — it restamps only
 from a full green rerun, not from this sync.
+
+**Floor/ceiling adjudication (Cycle-2 Phase D, 2026-12-10, at 55f9c8ce).**
+`run_tests.passes` 501 → **466**: census proved 501 was a red-log counting
+artifact, never attainable green under the checker rule
+(`grep -c '^PASS'` = `grep -c 'PASS:'` = 466 on the green final-parallel log
+and on a live `--verbose` rerun; suite PASS-print sites unchanged since
+21fba3a0). The inflator was suite 181's own PASS lines dumped into the parent
+log by the `right(3000)` failure dump on the mid-flight `fails=3` log
+(463 + ~38 = 501). Full census in the `tools/gate_ratchet.json` note.
+`e2e_errscan` run_tests ceiling 8 → **14**: 6 teardown classes measured at
+1 line each in the latest green log; `--verbose` attribution (7 leaked
+ObjectDB instances, no single owning suite) filed as debt in the ratchet
+note. `measured_on` untouched.
 
 **String floors re-baselined by owner decision.** The previous floors (routed 397, authored
 292) were measured on `8c51c107` and no longer match the tree: the base commit `00c1e58b`

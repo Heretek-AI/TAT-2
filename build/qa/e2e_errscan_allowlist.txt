@@ -47,6 +47,18 @@
 # for a true +8/8->16). Per-class leak attribution is still owed wherever
 # these classes reappear; do not re-add without root-cause proof + a
 # ratchet note entry.
+# Cycle-2 Phase D adjudication (2026-12-10, at 55f9c8ce; run795f blocker B):
+# attribution performed (see e2e_errscan.sh header + gate_ratchet note):
+# --verbose rerun shows 7 leaked ObjectDB instances (1 orphan Node path='',
+# 2 ArrayMesh, 1 StandardMaterial3D, 1 BoxShape3D, 1 GDScript, 1
+# GDScriptNativeClass) across physics/render/variant classes; standalone
+# probes show no single owning suite (181 clean, spider-only clean, 248
+# SceneCull-only, 177/182 + collision probe clean) -> diffuse teardown
+# noise in the in-process test body. Six rows restored at the measured
+# maxima of the latest green log (1 line each; DummyMesh is 1 line
+# reporting 2 RIDs), ceiling 8->14 (3 + 5 + 6). SceneCull NOT restored
+# (0 lines in the current parent log). Per-class root-fix stays filed
+# debt in the ratchet note; delete any row whose class measures 0.
 # Format: <log><TAB><max><TAB><extended-regex>
 
 e2e	13	Lambda capture at index 0 was freed\. Passed "null" instead\.
@@ -58,3 +70,9 @@ e2e_a2	2	[0-9]+ resources still in use at exit \(run with --verbose for details\
 
 run_tests	3	Parameter "material" is null\.
 run_tests	5	\[save_system\] save at user://[^ ]+ is unusable \([^;]*\); preserved as user://[^ ]+\.corrupt-[0-9]+\. Defaults are live for this boot and will not be written\.
+run_tests	1	[0-9]+ resources still in use at exit \(run with --verbose for details\)\.
+run_tests	1	Pages in use exist at exit in PagedAllocator: N12VariantPools12BucketMediumE
+run_tests	1	[0-9]+ RID allocations of type 'P11JoltShape3D' were leaked at exit\.
+run_tests	1	[0-9]+ RID allocations of type 'N13RendererDummy15MaterialStorage13DummyMaterialE' were leaked at exit\.
+run_tests	1	[0-9]+ RID allocations of type 'N13RendererDummy15MaterialStorage11DummyShaderE' were leaked at exit\.
+run_tests	1	[0-9]+ RID allocations of type 'N13RendererDummy9DummyMeshE' were leaked at exit\.

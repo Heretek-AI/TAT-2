@@ -2,15 +2,19 @@
 """UE GAS census -> data: gameplay tags, abilities, effects, attributes.
 
 Emits game/data/generated/gameplay/gas.json (schema tat2.gas/1) from the
-extracted UE JSON dumps. Fail-closed: every scanned GA_/GE_/AbilitySet_
-dump produces a record; absent source rows are counted in the census and
-listed in `fail_closed`, never invented. Template-inherited GE properties
-are resolved through the Template chain; values that exist nowhere in
-the dump stay null with a STILL_UNVERIFIED blocker (see MMC census).
+extracted UE JSON dumps. Fail-closed: every scanned GA_/GE_/AbilitySet_/
+EffectSet_ dump produces a record; absent source rows are counted in the
+census and listed in `fail_closed`, never invented. Template-inherited
+GE properties are resolved through the Template chain; values that
+exist nowhere in the dump stay null with a STILL_UNVERIFIED blocker
+(see MMC census).
 
 Usage:
-  python3 tools/parse_gas.py [--extracted extracted/json] [--out PATH]
+  python3 tools/parse_gas.py [--extracted extracted/json] [--out PATH] [--check]
 Defaults: extracted/json -> game/data/generated/gameplay/gas.json.
+Wired into Makefile NORMALIZERS (RE-5 Top-2, 2026-12-11): `make
+normalize` regenerates it. `--check` rebuilds in memory and
+byte-compares against --out (exit 1 on missing/drift, writes nothing).
 Tests pass --out /tmp/... so the tree is never mutated by a test run.
 """
 
@@ -235,6 +239,7 @@ def build_payload(extracted_json: Path) -> dict:
     ga_files = sorted(extracted_json.rglob("GA_*.json"))
     ge_files = sorted(extracted_json.rglob("GE_*.json"))
     set_files = sorted(extracted_json.rglob("*AbilitySet*.json"))
+    effect_set_files = sorted(extracted_json.rglob("*EffectSet*.json"))
     curve_files = sorted(extracted_json.rglob("CT_*.json"))
     mmc_files = sorted(extracted_json.rglob("MMC_*.json"))
 
@@ -439,6 +444,52 @@ def build_payload(extracted_json: Path) -> dict:
                     "abilities": rows,
                 }
 
+    # --- Effect sets (OSEGameplayEffectSet assets, RE-5 Top-2): the
+    # authored EffectEntries are an effect class ref plus per-entry
+    # gating (custom stack count / requirements). Every field present
+    # in the dump is carried verbatim: tag refs to their TagName
+    # ("None" -> null, matching _tag_value), scalable-float blocks to
+    # the same {value, curve_table, curve_row} shape GE MMCs use.
+    # Entries are emitted in authored order; nothing is deduplicated
+    # or resolved -- set membership only, no application semantics.
+    effect_sets: dict[str, dict] = {}
+    for path in effect_set_files:
+        exports = _load(path)
+        for e in exports:
+            if e.get("Type") != "OSEGameplayEffectSet":
+                continue
+            rows = []
+            for entry in (e.get("Properties") or {}).get("EffectEntries") or []:
+                if not isinstance(entry, dict):
+                    continue
+                req = entry.get("Requirements") or {}
+                outer = entry.get("StackCount") or {}
+                stack = _scalable(outer.get("StackCount") or {})
+                rows.append(
+                    {
+                        "effect_class": _class_name(entry.get("Effect")),
+                        "use_custom_stack_count": entry.get("UseCustomStackCount"),
+                        "stack_count": {
+                            "value": stack["value"],
+                            "curve_table": stack["curve_table"],
+                            "curve_row": stack["curve_row"],
+                            "upgrade_tag": _tag_value(
+                                outer.get("StackCountUpgradeTag")
+                            ),
+                        },
+                        "use_requirements": entry.get("UseRequirements"),
+                        "required_upgrade_tag": _tag_value(req.get("UpgradeTag")),
+                        "required_upgrade_level": req.get("RequiredUpgradeLevel"),
+                        "use_upgrade_level_as_effect_level": req.get(
+                            "UseUpgradeLevelAsEffectLevel"
+                        ),
+                    }
+                )
+            effect_sets[str(e.get("Name"))] = {
+                "source": str(path.relative_to(extracted_json)),
+                "effects": rows,
+            }
+
     # --- Tag hierarchy: dotted parent implied by authored child tag ---
     tags: dict[str, dict] = {}
     for tag in sorted(tags_seen):
@@ -462,6 +513,7 @@ def build_payload(extracted_json: Path) -> dict:
         "ga_scanned": len(ga_files),
         "ge_scanned": len(ge_files),
         "ability_sets_scanned": len(ability_sets),
+        "effect_sets_scanned": len(effect_sets),
         "abilities": len(abilities),
         "effects": len(effects),
         "ga_without_cdo": ga_without_cdo,
@@ -483,10 +535,11 @@ def build_payload(extracted_json: Path) -> dict:
 
     payload = {
         "schema": SCHEMA,
-        "source": "extracted/json GA_/GE_/AbilitySet_/CT_/MMC_ CDO dumps",
+        "source": "extracted/json GA_/GE_/AbilitySet_/EffectSet_/CT_/MMC_ CDO dumps",
         "tags": tags,
         "abilities": abilities,
         "ability_sets": ability_sets,
+        "effect_sets": effect_sets,
         "effects": effects,
         "attributes": {
             "rows": attribute_rows,
@@ -501,10 +554,14 @@ def build_payload(extracted_json: Path) -> dict:
     return {"payload": payload, "fail_closed": fail_closed}
 
 
+def serialize_payload(result: dict) -> str:
+    return json.dumps(result["payload"], indent=1, sort_keys=True) + "\n"
+
+
 def write_payload(result: dict, out: Path) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result["payload"], indent=1, sort_keys=True) + "\n")
+    out.write_text(serialize_payload(result))
     return out
 
 
@@ -512,16 +569,54 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--extracted", type=Path, default=DEFAULT_EXTRACTED_JSON)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="rebuild in memory and byte-compare against --out; "
+        "exit 1 on missing/drift (writes nothing)",
+    )
     args = parser.parse_args(argv)
     result = build_payload(args.extracted)
+    if args.check:
+        expected = serialize_payload(result)
+        if not args.out.is_file():
+            print(
+                f"parse_gas --check: FAIL missing {args.out}; "
+                "regenerate with `python3 tools/parse_gas.py`",
+                file=sys.stderr,
+            )
+            return 1
+        if args.out.read_text() != expected:
+            print(
+                f"parse_gas --check: FAIL drift at {args.out} "
+                "(output does not match a fresh rebuild from extracted/json)",
+                file=sys.stderr,
+            )
+            return 1
+        cen = result["payload"]["census"]
+        print(
+            "parse_gas --check PASS ga={ga} ge={ge} ability_sets={aset} "
+            "effect_sets={eset} tags={tags} mmc={mmc} -> {out}".format(
+                ga=cen["ga_scanned"],
+                ge=cen["ge_scanned"],
+                aset=cen["ability_sets_scanned"],
+                eset=cen["effect_sets_scanned"],
+                tags=cen["tags_distinct"],
+                mmc=cen["mmc_rows"],
+                out=args.out,
+            )
+        )
+        return 0
     write_payload(result, args.out)
     cen = result["payload"]["census"]
     print(
-        "parse_gas: ga={ga} ge={ge} ability_sets={ability_sets} tags={tags} "
+        "parse_gas: ga={ga} ge={ge} ability_sets={ability_sets} "
+        "effect_sets={effect_sets} tags={tags} "
         "attribute_rows={attribute_rows} mmc={mmc} -> {out}".format(
             ga=cen["abilities"],
             ge=cen["effects"],
             ability_sets=cen["ability_sets_scanned"],
+            effect_sets=cen["effect_sets_scanned"],
             tags=cen["tags_distinct"],
             attribute_rows=cen["attribute_rows"],
             mmc=cen["mmc_rows"],

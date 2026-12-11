@@ -153,12 +153,14 @@ class Producer:
     command: str
     outputs: tuple[str, ...]
     metrics: tuple[str, ...] = ()
-    # REGEN-AT-MERGE producers (ai_graphs/gas/niagara_events): tests emit to
-    # temp paths, so a checkout without a post-merge standalone regenerate
-    # legitimately has no generated output (NOT in Makefile NORMALIZERS
-    # :142-150 -- `make normalize` never runs them). Their genesis stamp records exists:false, and
-    # _collect_outputs/_compare_baseline tolerate only that absent case —
-    # an empty file still fails closed.
+    # REGEN-AT-MERGE producers (niagara_events only since RE-5): tests emit
+    # to temp paths, so a checkout without a post-merge standalone
+    # regenerate legitimately has no generated output (NOT in Makefile
+    # NORMALIZERS -- `make normalize` never runs it). Its genesis stamp
+    # records exists:false, and _collect_outputs/_compare_baseline tolerate
+    # only that absent case — an empty file still fails closed.
+    # parse_ai_graphs / parse_gas left this class at RE-5 (2026-12-11):
+    # both now run in `make normalize` and gate like every other producer.
     regen_at_merge: bool = False
 
 
@@ -442,25 +444,18 @@ PRODUCERS = (
         "python3 tools/parse_stealthball_array.py",
         ("gen:ui/stealthball_array.json",),
     ),
-    # REGEN-AT-MERGE producers (tests emit to temp paths; outputs land only
-    # via a standalone run -- a standalone run (`python3 tools/parse_*.py`;
-    # NOT in Makefile NORMALIZERS :142-150, so `make normalize` never
-    # refreshes them) at merged HEAD). Genesis stamps record exists:false
-    # honestly — never a fabricated hash — and the refresh after that
-    # standalone regenerate stamps the real outputs. Presence here keeps
-    # _producer_coverage_failures honest (it scans tools/parse_*.py); the
-    # tolerant absent-output path is gated on regen_at_merge below.
+    # RE-5 (2026-12-11): parse_ai_graphs / parse_gas are NORMALIZERS
+    # producers now (standalone-only before); they gate like every other
+    # producer. parse_niagara_events stays REGEN-AT-MERGE (wiring deferred).
     Producer(
         "tools/parse_ai_graphs.py",
         "python3 tools/parse_ai_graphs.py",
         ("gen:ai/ai_graphs.json",),
-        regen_at_merge=True,
     ),
     Producer(
         "tools/parse_gas.py",
         "python3 tools/parse_gas.py",
         ("gen:gameplay/gas.json",),
-        regen_at_merge=True,
     ),
     Producer(
         "tools/parse_niagara_events.py",

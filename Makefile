@@ -147,7 +147,7 @@ NORMALIZERS := parse_materials parse_tables parse_curves parse_gameplay \
                parse_umg \
                parse_nav parse_collision parse_wwise extract_audio convert_wwise \
                parse_audio_control convert_videos parse_anim_meta \
-               parse_stealthball_array
+               parse_stealthball_array parse_ai_graphs parse_gas
 
 normalize:
 	@if [ -L game/data/generated ]; then \

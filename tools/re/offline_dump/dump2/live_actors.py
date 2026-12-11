@@ -937,8 +937,8 @@ def main():
             return False
         reached = []
         for wp in path[:-1] if len(path) > 1 else []:
-            reached.append(walk_towards(n2w(cent[wp]), 90.0, 6))
-        ok = walk_towards(tloc, args.servo_stop, 10) if path else False
+            reached.append(walk_towards(n2w(cent[wp]), 70.0, 10))
+        ok = walk_towards(tloc, args.servo_stop, 12) if path else False
         print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
                           "target_class": tcls, "start_poly": sp, "goal_poly": gp,
                           "path_polys": len(path), "tlinks": tlink_count,

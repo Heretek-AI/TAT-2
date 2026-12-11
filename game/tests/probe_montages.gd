@@ -140,7 +140,7 @@ func _run() -> void:
 		var crank_len: float = ap.get_animation(crank).length if ap.has_animation(crank) else 0.0
 		_check(crank_len > 0.0, "crank wired montage length > 0 (" + str(crank_len) + ")")
 	var census: Dictionary = thief_anim_lib.PLAYED_MONTAGE_LENGTHS
-	_check(census.size() == 14, "played-montage census has 14 entries (got %d)" % census.size())
+	_check(census.size() == 15, "played-montage census has 15 entries (got %d)" % census.size())
 	for clip_key: Variant in census.keys():
 		var meta: Dictionary = thief_anim_lib.get_clip_meta(str(clip_key))
 		_check(

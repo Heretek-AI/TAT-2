@@ -142,6 +142,7 @@ func _suite_bound_roles(man: Dictionary) -> void:
 	var missing_roles: Array[String] = []
 	var checked_roles: int = 0
 	# Tables with a fallback list: at least one candidate must ship.
+	var dead_candidates: Array[String] = []
 	for table_name: String in ["CLUB_CLIPS", "HA_CLIPS", "LANTERN_CLIPS"]:
 		var table: Dictionary = consts.get(table_name, {}) as Dictionary
 		for role: Variant in table:
@@ -151,6 +152,8 @@ func _suite_bound_roles(man: Dictionary) -> void:
 				for c: Variant in (cands as Array):
 					if shipped.has(str(c)):
 						ok = true
+					else:
+						dead_candidates.append("%s.%s -> %s" % [table_name, str(role), str(c)])
 			elif cands is String:
 				ok = shipped.has(str(cands))
 			checked_roles += 1
@@ -190,6 +193,9 @@ func _suite_bound_roles(man: Dictionary) -> void:
 			run_rate,
 		],
 		"lantern run speed wrong: clip=%s speed=%.3f rate=%.3f" % [run_clip, run_speed, run_rate])
+	_check(dead_candidates.is_empty(),
+		"no fallback candidate names a clip outside the manifest (%d dead)" % dead_candidates.size(),
+		"dead clip candidates: " + ", ".join(dead_candidates))
 	_check(missing_roles.is_empty(),
 		"every runtime clip role resolves to a shipped clip (%d roles, %d clips in the manifest)" % [
 			checked_roles,

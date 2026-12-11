@@ -75,7 +75,6 @@ const LANTERN_CLIPS := {
 	"search": [
 		"AN_GuardEnforcer_Lantern_VigilantAlert_Search",
 		"AN_GuardEnforcer_Lantern_MindfulSuspicious_Search",
-		"AN_GuardEnforcer_Lantern_VigilantSuspicious_Search",
 	],
 	"knockdown": ["AN_GuardEnforcer_Club_Knockdown_Prone__Idle"],
 	"slip": ["AN_GuardEnforcer_Slip_MagicSlime_Montage"],
@@ -176,6 +175,14 @@ const FP_TOOL_CLIPS := {
 	# forward montage — authored clip, no invented motion.
 	"dodge": { "clip": "AN_BlackJack_Dodge_F_Montage", "loop": false },
 	"jump_dodge": { "clip": "AN_BlackJack_Dodge_F_Montage", "loop": false },
+	# A11 dash: the FP caller in _use_dash passes the bare "dash" role.
+	# GA_Dash plays via PlayMontageAndWait the authored AN_Thief_Dash_F_
+	# Montage (0.283333 s; section Dash; AnimPlayRate 1.0; slot DefaultSlot;
+	# FOVBoost_C notify 15.0 over 0.22541317 s; linked sequence
+	# AN_Thief_Dash_F__Move 0.35 s root-motion on) — same pattern as "dodge"
+	# above (FP caller, mounted form already in the manifest), so bind the
+	# mounted stand-in; authored clip, no invented motion. Rate 1.0 default.
+	"dash": { "clip": "AN_Thief_Dash_F_Montage", "loop": false },
 	"zipwire_travel_up": { "clip": "AN_Zipwire_Travel_Up", "loop": true },
 	"zipwire_travel_up_start": { "clip": "AN_Zipwire_Travel_Up_Start", "loop": false },
 	"zipwire_travel_start": { "clip": "AN_Zipwire_Travel_Start_1P", "loop": false },
@@ -290,6 +297,7 @@ const PLAYED_MONTAGE_LENGTHS := {
 	"AN_GuardEnforcer_Club_Attack_Ranged_Montage": 2.0,
 	"AN_ThiefNisha_Zipwire__Reload_Montage": 4.353333,
 	"AN_TakedownOverhead_Front_Montage": 1.66667,
+	"AN_Thief_Dash_F_Montage": 0.283333,
 }
 ## #277 explicitly-unplayed montage families (reason recorded, not silent).
 ## DATA (Cycle-4 W-1 census): the authored *_Montage rows exist per family in
@@ -475,6 +483,62 @@ static func notify_at(clip_name: String, time: float, tolerance: float = 0.05) -
 			best = notify
 			best_delta = delta
 	return best
+
+
+## --- Native recovery: authored clip-level fields from anims_meta.json ---
+## Producer (tools/parse_anim_meta.py:_clip_props) emits these only when the
+## dump authors them: root_motion (414 sequences, bEnableRootMotion),
+## rate_scale (2 montages), blend_in_s/blend_out_s (99/60 montages).
+## Absent field == UE default (false / 1.0 / 0.0); unknown clip is refused
+## (-1.0 length, "" kind) so callers keep their procedural fallback.
+
+static func clip_kind(clip_name: String) -> String:
+	return str(get_clip_meta(clip_name).get("kind", ""))
+
+
+static func clip_root_motion(clip_name: String) -> bool:
+	var m: Variant = get_clip_meta(clip_name).get("root_motion", null)
+	return m is bool and bool(m)
+
+
+static func clip_rate_scale(clip_name: String) -> float:
+	var m: Variant = get_clip_meta(clip_name).get("rate_scale", null)
+	if m is float or m is int:
+		return float(m)
+	return 1.0
+
+
+static func clip_blend(clip_name: String) -> Dictionary:
+	var meta: Dictionary = get_clip_meta(clip_name)
+	var bi: Variant = meta.get("blend_in_s", 0.0)
+	var bo: Variant = meta.get("blend_out_s", 0.0)
+	return {
+		"blend_in_s": float(bi) if (bi is float or bi is int) else 0.0,
+		"blend_out_s": float(bo) if (bo is float or bo is int) else 0.0,
+	}
+
+
+static func clip_length_meta(clip_name: String) -> float:
+	var meta: Dictionary = get_clip_meta(clip_name)
+	if meta.is_empty():
+		return -1.0
+	return float(meta.get("length", -1.0))
+
+
+## Root-translation strip rule (proven consumers only): guard in-place
+## locomotion (STRIP_ROOT_TRANSLATION) and every FP 1P clip strip the
+## `root` bone translation because scripted velocity drives displacement;
+## traversal/mantle/climb/takedown clips KEEP it (authored displacement is
+## the movement). `role` is the port role key when known; the clip's
+## authored root_motion flag alone never forces a strip.
+static func should_strip_root_translation(role: String, _clip_name: String = "") -> bool:
+	if STRIP_ROOT_TRANSLATION.has(role):
+		return true
+	# FP viewmodel roles are always in-place (see FP_CLIPS header): the
+	# 1P arms must not translate the camera rig.
+	if FP_CLIPS.has(role) or FP_TOOL_CLIPS.has(role):
+		return true
+	return false
 
 
 func _role_table() -> Dictionary:

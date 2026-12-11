@@ -36,6 +36,12 @@ var clip: String = ""
 var windows: Array[Vector2] = []
 var _next: int = 0
 var _last_pos: float = -1.0
+## Generic Ak dispatch state (native recovery): authored AkPlayerEvent
+## entries armed by arm_ak, fired once each by poll_ak. Separate cursor
+## from the hitbox clock so one clock can arm both seams.
+var _ak_events: Array = []
+var _ak_next: int = 0
+var _ak_last: float = -1.0
 
 
 ## Authored length in seconds for a clip basename from anims_meta.json, or
@@ -184,3 +190,65 @@ func reset() -> void:
 	windows = []
 	_next = 0
 	_last_pos = -1.0
+	_ak_events = []
+	_ak_next = 0
+	_ak_last = -1.0
+
+
+## --- Generic Ak dispatch (native recovery) ---
+## The guard attack tick already fires its montage Ak events inline; this
+## is the reusable clock seam every other played montage/clip polls the
+## same way: arm with the source clip (montage preferred via ak_events_for
+## fallback), poll once per frame with the player position, fire the
+## returned authored events. Nothing fires on arm (first event is at its
+## authored time), and a backward position (loop/seek) rewinds the cursor
+## on the Ak cursor's own last position (independent of the hitbox clock).
+func arm_ak(clip_name: String) -> int:
+	clip = clip_name
+	_ak_events = ak_events_for(clip_name)
+	_ak_next = 0
+	return _ak_events.size()
+
+
+## Authored footstep-contact times (Footstep_Previewable_C / Footstep)
+## for a clip, sorted; empty when unauthored. Same _Montage fallback.
+static func footstep_times_for(clip_name: String) -> Array[float]:
+	var out: Array[float] = []
+	if clip_name == "":
+		return out
+	out = _footstep_times_once(clip_name)
+	if out.is_empty() and clip_name.ends_with("_Montage"):
+		out = _footstep_times_once(clip_name.trim_suffix("_Montage"))
+	out.sort()
+	return out
+
+
+static func _footstep_times_once(clip_name: String) -> Array[float]:
+	var out: Array[float] = []
+	for n: Variant in GuardAnimationLibrary.get_notifies(clip_name):
+		if not (n is Dictionary):
+			continue
+		var notify: Dictionary = n as Dictionary
+		if not FOOTSTEP_CLASSES.has(str(notify.get("class", ""))):
+			continue
+		out.append(float(notify.get("time", 0.0)))
+	return out
+
+
+## Returns every authored Ak event whose time was crossed since the last
+## poll (in time order). Empty array == fire nothing. Backward position
+## rewinds (loop restart / seek), matching poll().
+func poll_ak(position: float) -> Array:
+	var fired: Array = []
+	if _ak_events.is_empty():
+		return fired
+	if position < _ak_last:
+		_ak_next = 0
+	_ak_last = position
+	while _ak_next < _ak_events.size():
+		var ak: Dictionary = _ak_events[_ak_next] as Dictionary
+		if position < float(ak.get("time", 0.0)):
+			break
+		fired.append(ak)
+		_ak_next += 1
+	return fired

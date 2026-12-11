@@ -100,16 +100,24 @@ static func evaluate_1d(samples: Array, value: float) -> Dictionary:
 				weights[str(sorted[i].get("clip", ""))] = 1.0 - t
 				weights[str(sorted[i + 1].get("clip", ""))] = t
 				break
+	# Rate resolves over clip names (weights keys), not rows: authored
+	# assets repeat the same clip on several samples (BS_Slide_* repeats
+	# AN_Slide_F__Loop on X=0/+45, BS_Zipwire_WalkJog repeats walk/run on
+	# three angles each). Row iteration would count the clip once per row.
 	var rate: float = 0.0
 	var dominant: String = ""
 	var best: float = -1.0
+	var seen: Dictionary = {}
 	for s in sorted:
-		var clip: String = str(s.get("clip", ""))
-		var w: float = float(weights.get(clip, 0.0))
+		var clip2: String = str(s.get("clip", ""))
+		if seen.has(clip2):
+			continue
+		seen[clip2] = true
+		var w: float = float(weights.get(clip2, 0.0))
 		rate += w * float(s.get("rate_scale", 1.0))
 		if w > best:
 			best = w
-			dominant = clip
+			dominant = clip2
 	return { "weights": weights, "rate_scale": rate, "dominant": dominant }
 
 
@@ -151,8 +159,12 @@ static func evaluate_2d(samples: Array, x: float, y: float) -> Dictionary:
 	var rate: float = 0.0
 	var dominant: String = ""
 	var best: float = -1.0
+	var seen: Dictionary = {}
 	for s in samples:
 		var clip: String = str(s.get("clip", ""))
+		if seen.has(clip):
+			continue
+		seen[clip] = true
 		var w2: float = float(weights.get(clip, 0.0))
 		rate += w2 * float(s.get("rate_scale", 1.0))
 		if w2 > best:
@@ -244,6 +256,70 @@ static func _aim_offset_names() -> Dictionary:
 	}
 
 
+## --- Recovered assets (native recovery lane) ---
+## Rows quoted from the raw dumps (SampleValue X/Y, RateScale):
+##   BS_Slide_Loop  BS_Slide_Loop.json: BlendParameters FloorPitch -45..45,
+##     samples X=-45 AN_Slide_D_045__Loop, X=0/+45 AN_Slide_F__Loop, all 1.0.
+##   BS_Zipwire_Travel BS_Zipwire_Travel.json: MovementAngle -180..180,
+##     samples X=0 AN_Zipwire_Travel_Fwd, X=90 AN_Zipwire_Travel_Up,
+##     X=-15 AN_Zipwire_Travel_Down, all 1.0.
+##   BS_Crawl BS_Crawl.json: Move_Angle_H -180..180, Move_Speed_H 0..100;
+##     Y=0 all AN_Crawl_Idle, Y=100 AN_Crawl_F (X -90..90) / AN_Crawl_B
+##     (X 135..180/-180..-135), all 1.0. Reduced to the speed axis here:
+##     the direction-owned F/B split is the dominant sample.
+##   BS_Zipwire_WalkJog BS_Zipwire_WalkJog.json: Move_Angle_H -30..30,
+##     Move_Speed_H 150.4..472; Y=150.4 AN_Zipwire_Walk_F_1P, Y=472
+##     AN_Zipwire_Run_F_1P (X -30/0/30 each), all 1.0. Reduced to the
+##     speed axis (angle only rotates the walk/run pair).
+const SLIDE_LOOP_SAMPLES: Array = [
+	{ "clip": "AN_Slide_D_045__Loop", "x": -45.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Slide_F__Loop", "x": 0.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Slide_F__Loop", "x": 45.0, "rate_scale": 1.0 },
+]
+const ZIPWIRE_TRAVEL_SAMPLES: Array = [
+	{ "clip": "AN_Zipwire_Travel_Down", "x": -15.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Zipwire_Travel_Fwd", "x": 0.0, "rate_scale": 1.0 },
+	{ "clip": "AN_Zipwire_Travel_Up", "x": 90.0, "rate_scale": 1.0 },
+]
+const CRAWL_F_SAMPLE: Dictionary = { "clip": "AN_Crawl_F", "rate_scale": 1.0 }
+const CRAWL_B_SAMPLE: Dictionary = { "clip": "AN_Crawl_B", "rate_scale": 1.0 }
+const CRAWL_IDLE_WEIGHT: Dictionary = { "weights": { "AN_Crawl_Idle": 1.0 }, "rate_scale": 1.0, "dominant": "AN_Crawl_Idle" }
+const ZIPWIRE_WALKJOG_SPEED_SAMPLES: Array = [
+	{ "clip": "AN_Zipwire_Walk_F_1P", "x": 150.4, "rate_scale": 1.0 },
+	{ "clip": "AN_Zipwire_Run_F_1P", "x": 472.0, "rate_scale": 1.0 },
+]
+## Authored BlendParameters limits per asset (dump BlendParameters min/max).
+## Vertical axis (index 1) for BS_Ladder/BS_Pipe is the Up/Down parameter
+## the 1D evaluator blends on; X is the first parameter.
+const BLEND_PARAM_LIMITS: Dictionary = {
+	"BS_Ladder": { "x_min": -333.0, "x_max": 333.0, "y_min": -333.0, "y_max": 333.0 },
+	"BS_Pipe": { "x_min": -333.0, "x_max": 333.0, "y_min": -333.0, "y_max": 333.0 },
+	"BS_HitReactAdd": { "x_min": -1.0, "x_max": 1.0, "y_min": -1.0, "y_max": 1.0 },
+	"BS_Slide_Loop": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Slide_In": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Slide_Out": { "x_min": -45.0, "x_max": 45.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Zipwire_Travel": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Zipwire_Travel_Start": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 0.0 },
+	"BS_Zipwire_WalkJog": { "x_min": -30.0, "x_max": 30.0, "y_min": 150.4, "y_max": 472.0 },
+	"BS_Crawl": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 100.0 },
+	"BS_Lean": { "x_min": -20.0, "x_max": 20.0, "y_min": -1.0, "y_max": 1.0 },
+	"BS_Zipwire_Cast": { "x_min": -180.0, "x_max": 180.0, "y_min": -180.0, "y_max": 180.0 },
+	"BS_Zipwire_Dangle": { "x_min": -180.0, "x_max": 180.0, "y_min": 0.0, "y_max": 600.0 },
+	"AimOffset": { "x_min": -180.0, "x_max": 180.0, "y_min": -90.0, "y_max": 90.0 },
+}
+
+
+static func blend_param_limits(asset: String) -> Dictionary:
+	var lim: Variant = BLEND_PARAM_LIMITS.get(asset, null)
+	if lim is Dictionary:
+		return lim as Dictionary
+	_unknown_count += 1
+	push_warning(
+		"BlendspaceEvaluator: unknown blendspace asset '" + asset
+		+ "' limits (counted)")
+	return {}
+
+
 ## Named-asset lookup used by consumers: unknown asset is counted, never
 ## silently defaulted.
 static func evaluate_named(asset: String, x: float, y: float = 0.0) -> Dictionary:
@@ -256,6 +332,30 @@ static func evaluate_named(asset: String, x: float, y: float = 0.0) -> Dictionar
 			return evaluate_hit_react(x, y)
 		"AimOffset":
 			return evaluate_aim_offset(x, y)
+		"BS_Slide_Loop":
+			return evaluate_1d(SLIDE_LOOP_SAMPLES, x)
+		"BS_Zipwire_Travel":
+			return evaluate_1d(ZIPWIRE_TRAVEL_SAMPLES, x)
+		"BS_Crawl":
+			# x = direction X (Move_Angle_H), y = speed Y (Move_Speed_H
+			# 0..100). Y=0 is the authored AN_Crawl_Idle row; a moving
+			# body resolves to the F/B row by authored direction band.
+			if y <= 0.0:
+				return CRAWL_IDLE_WEIGHT
+			if absf(x) <= 90.0:
+				return {
+					"weights": { "AN_Crawl_F": 1.0 },
+					"rate_scale": float(CRAWL_F_SAMPLE.get("rate_scale", 1.0)),
+					"dominant": str(CRAWL_F_SAMPLE.get("clip", "")),
+				}
+			return {
+				"weights": { "AN_Crawl_B": 1.0 },
+				"rate_scale": float(CRAWL_B_SAMPLE.get("rate_scale", 1.0)),
+				"dominant": str(CRAWL_B_SAMPLE.get("clip", "")),
+			}
+		"BS_Zipwire_WalkJog":
+			# x = angle (ignored, rotates the pair), y = speed 150.4..472.
+			return evaluate_1d(ZIPWIRE_WALKJOG_SPEED_SAMPLES, y)
 		_:
 			_unknown_count += 1
 			push_warning(

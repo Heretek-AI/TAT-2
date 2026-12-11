@@ -430,7 +430,7 @@ func _spawn_puddle(pos: Vector3) -> void:
 	if host == null:
 		host = self
 	host.add_child(puddle)
-	puddle.call("setup", pos, null, GameState.elapsed_sec)
+	puddle.call("setup", pos, null, GameState.elapsed_sec, puddle_radius_m)
 	puddles_spawned += 1
 
 

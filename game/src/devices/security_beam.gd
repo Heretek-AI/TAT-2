@@ -275,13 +275,23 @@ func set_action_targets(targets: Array) -> void:
 
 
 func set_power_source(src: Node) -> void:
+	# Detach the old source first: on a detached/null path a require=true
+	# device FAILS CLOSED (sourceless beam stays dark). Ungated
+	# (require=false) devices stay live. Mirror of pressure_plate.gd.
+	var old: Node = power_source
+	if old != null and is_instance_valid(old) and old.has_signal("powered"):
+		var cb := Callable(self, "_on_power_changed")
+		if old.is_connected("powered", cb):
+			old.disconnect("powered", cb)
 	power_source = src
 	if src != null and src.has_signal("powered"):
 		if not src.is_connected("powered", Callable(self, "_on_power_changed")):
 			src.connect("powered", Callable(self, "_on_power_changed"))
 		_powered = bool(src.call("is_powered")) if src.has_method("is_powered") else true
-	else:
+	elif src != null:
 		_powered = true
+	else:
+		_powered = not power_required
 	_update_visual()
 
 

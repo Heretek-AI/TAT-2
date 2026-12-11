@@ -200,13 +200,26 @@ func set_action_targets(targets: Array) -> void:
 
 
 func set_power_source(src: Node) -> void:
+	# Detach the old source first: on a detached/null path a require=true
+	# device FAILS CLOSED (the OldManor sourceless placement fires nothing
+	# with no source). Ungated (require=false) devices stay live.
+	var old: Node = power_source
+	if old != null and is_instance_valid(old) and old.has_signal("powered"):
+		var cb := Callable(self, "_on_power_changed")
+		if old.is_connected("powered", cb):
+			old.disconnect("powered", cb)
 	power_source = src
 	if src != null and src.has_signal("powered"):
 		if not src.is_connected("powered", Callable(self, "_on_power_changed")):
 			src.connect("powered", Callable(self, "_on_power_changed"))
 		_powered = bool(src.call("is_powered")) if src.has_method("is_powered") else true
-	else:
+	elif src != null:
 		_powered = true
+	else:
+		# Detach: no source means no power for a gated device. A
+		# require=true plate with its source removed still fails CLOSED;
+		# an ungated (require=false) plate stays live.
+		_powered = not power_required
 
 
 func _on_power_changed(on: bool) -> void:

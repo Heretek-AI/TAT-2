@@ -47,11 +47,14 @@ func _ready() -> void:
 	_build()
 
 
-func setup(pos: Vector3, probe: Node, now_sec: float) -> int:
+func setup(pos: Vector3, probe: Node, now_sec: float, radius_m: float = -1.0) -> int:
 	global_position = pos
 	light_probe = probe
 	_start_sec = now_sec
+	if radius_m > 0.0:
+		radius = radius_m
 	_build()
+	_apply_radius()
 	# 07-60 / A4-05: seed bodies already overlapping at spawn (no
 	# body_entered edge fires for them). The seed must wait for the PHYSICS
 	# frame, not an idle deferred flush: the slither path spawns from a
@@ -116,7 +119,7 @@ func _build() -> void:
 	var col := CollisionShape3D.new()
 	col.name = "PuddleOverlap"
 	var sph := SphereShape3D.new()
-	sph.radius = PUDDLE_RADIUS
+	sph.radius = radius
 	col.shape = sph
 	add_child(col)
 	# Flat solid-colour decal derived from the real PuddleColor. The cooked
@@ -124,8 +127,8 @@ func _build() -> void:
 	var decal := MeshInstance3D.new()
 	decal.name = "PuddleDecal"
 	var disc := CylinderMesh.new()
-	disc.top_radius = PUDDLE_RADIUS
-	disc.bottom_radius = PUDDLE_RADIUS
+	disc.top_radius = radius
+	disc.bottom_radius = radius
 	disc.height = 0.02
 	disc.radial_segments = 32
 	var mat := StandardMaterial3D.new()
@@ -142,6 +145,23 @@ func _build() -> void:
 	add_child(decal)
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
+
+
+## Setup-after-ready fix: _ready() builds with PUDDLE_RADIUS before
+## setup() sets the authored value (goo_pipe adds the child, then calls
+## setup()). Re-apply the live radius to the already-built shape/decal.
+func _apply_radius() -> void:
+	var col: Node = get_node_or_null("PuddleOverlap")
+	if col is CollisionShape3D:
+		var sph: Shape3D = (col as CollisionShape3D).shape
+		if sph is SphereShape3D:
+			(sph as SphereShape3D).radius = radius
+	var decal: Node = get_node_or_null("PuddleDecal")
+	if decal is MeshInstance3D:
+		var mesh: Mesh = (decal as MeshInstance3D).mesh
+		if mesh is CylinderMesh:
+			(mesh as CylinderMesh).top_radius = radius
+			(mesh as CylinderMesh).bottom_radius = radius
 
 
 ## Sprint Wave-3 W2 (audit 05 P2): velocity-banded overlap effects.

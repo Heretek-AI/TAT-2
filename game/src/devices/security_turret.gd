@@ -147,6 +147,11 @@ var variant: String = "base"
 var sight_m: float = 12.0
 var lose_sight_m: float = 12.0
 var half_fov_deg: float = 15.0
+## Authored NearClippingRadius 150 cm (BP_SecurityTurret[114]
+## TATAISenseConfig_Sight_0; native recovery lane): inside the near clip the
+## turret is blind however centred the target, mirroring alarm_eye 06-100i.
+## configure() reads near_clip_m from the variant/family metric (1.5 m).
+var near_clip_m: float = 1.5
 var sight_origin_height_m: float = 0.6
 var fire_interval_s: float = 0.5
 var projectile_speed_m_s: float = 40.0
@@ -196,6 +201,12 @@ var power_required: bool = false
 var _powered: bool = true
 var _fire_cooldown: float = 0.0
 var _time: float = 0.0
+## Significance tick cadence (native recovery lane): authored
+## _significanceThresholds (BP_SecurityTurret[4], identical in BP_MagicAlarm[2])
+## band the perception tick by viewer distance. _sig_accum carries gated
+## sub-band time so far devices process perception on the band cadence.
+var _sig_accum: float = 0.0
+var _sig_started: bool = false
 var _built: bool = false
 ## Sweep/tracking pose. The authored spawn basis is captured lazily on the
 ## first tick (configure() runs before device_layer sets node.transform, so
@@ -265,6 +276,8 @@ func configure(rec: Dictionary, family_defaults: Dictionary, difficulty_value: i
 	sight_m = float(metric.get("sight_m", 12.0))
 	lose_sight_m = float(metric.get("lose_sight_m", sight_m))
 	half_fov_deg = float(metric.get("half_fov_deg", 15.0))
+	near_clip_m = float(variant_metric.get("near_clip_m", metric.get("near_clip_m", 1.5)))
+	_sig_accum = 0.0
 	sight_origin_height_m = float(metric.get("pov_backward_m", 0.5))
 	fire_interval_s = _difficulty_interval(metric, difficulty_value)
 	alarm_delay_s = _difficulty_alarm_delay(defaults, difficulty_value)
@@ -665,10 +678,50 @@ func set_awake(value: bool) -> void:
 	_update_light_state()
 
 
+## Authored significance band (BP_SecurityTurret[4] _significanceThresholds,
+## identical in BP_MagicAlarm[2]): viewer-distance -> TickInterval seconds.
+## No live camera (headless/unit paths) reads full rate 0.0 -- the suite's
+## logic paths must stay deterministic at every distance.
+func _significance_interval_s() -> float:
+	if not is_inside_tree():
+		return 0.0
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return 0.0
+	var cam: Camera3D = vp.get_camera_3d()
+	if cam == null:
+		return 0.0
+	var d: float = global_position.distance_to(cam.global_position)
+	if d <= 15.0:
+		return 0.0
+	if d <= 30.0:
+		return 0.03
+	if d <= 60.0:
+		return 0.05
+	if d <= 100.0:
+		return 0.1
+	return 0.2
+
+
 func tick(delta: float) -> void:
 	_time += delta
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	# Significance cadence: sub-band ticks skip the perception pass (the
+	# first tick in a far band always processes, so acquisition is never
+	# starved). Fire cooldown above stays on the real clock.
+	var _sig_band: float = _significance_interval_s()
+	if _sig_band > 0.0:
+		if not _sig_started:
+			_sig_started = true
+		else:
+			_sig_accum += delta
+			if _sig_accum < _sig_band:
+				return
+			_sig_accum = 0.0
+	else:
+		_sig_accum = 0.0
+		_sig_started = false
 	if not can_fire():
 		_tracking = false
 		_stop_alive_loop()
@@ -747,6 +800,10 @@ func can_see(target: Node3D) -> bool:
 	var to_target: Vector3 = aim - from
 	var distance: float = to_target.length()
 	if distance <= 0.0001 or distance > sight_m:
+		return false
+	# Authored NearClippingRadius (150 cm): inside the near clip the turret
+	# is blind however centred the target (mirror of alarm_eye 06-100i).
+	if distance < near_clip_m:
 		return false
 	var fwd: Vector3 = forward_direction()
 	var angle_deg: float = rad_to_deg(fwd.angle_to(to_target / distance))

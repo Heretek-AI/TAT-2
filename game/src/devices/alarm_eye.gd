@@ -136,6 +136,11 @@ var _alarm_hold_seconds: float = 0.0
 var _flash: MeshInstance3D = null
 var _flash_mat: StandardMaterial3D = null
 var _built: bool = false
+## Significance tick cadence (native recovery lane): authored
+## _significanceThresholds (BP_MagicAlarm[2], identical in BP_SecurityTurret[4])
+## band the perception tick by viewer distance.
+var _sig_accum: float = 0.0
+var _sig_started: bool = false
 ## W5D: this eye's sustained alarm_loop handle (cue|position), so a reset or
 ## teardown stops only its own loop and not another camera's.
 var _alarm_loop_pos: Vector3 = Vector3.ZERO
@@ -388,8 +393,47 @@ func set_awake(value: bool) -> void:
 	awake = value
 
 
+## Authored significance band (BP_MagicAlarm[2] _significanceThresholds,
+## identical in BP_SecurityTurret[4]): viewer-distance -> TickInterval
+## seconds. No live camera (headless/unit paths) reads full rate 0.0.
+func _significance_interval_s() -> float:
+	if not is_inside_tree():
+		return 0.0
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return 0.0
+	var cam: Camera3D = vp.get_camera_3d()
+	if cam == null:
+		return 0.0
+	var d: float = global_position.distance_to(cam.global_position)
+	if d <= 15.0:
+		return 0.0
+	if d <= 30.0:
+		return 0.03
+	if d <= 60.0:
+		return 0.05
+	if d <= 100.0:
+		return 0.1
+	return 0.2
+
+
 func tick(delta: float) -> void:
 	_time += delta
+	# Significance cadence: sub-band ticks skip the perception pass (the
+	# first tick in a far band always processes). Tracking/resume/seen
+	# timers advance only on processed ticks.
+	var _sig_band: float = _significance_interval_s()
+	if _sig_band > 0.0:
+		if not _sig_started:
+			_sig_started = true
+		else:
+			_sig_accum += delta
+			if _sig_accum < _sig_band:
+				return
+			_sig_accum = 0.0
+	else:
+		_sig_accum = 0.0
+		_sig_started = false
 	# Advance the 06-97 return-to-patrol blend (turret _resume_t pattern).
 	if _resuming and not _tracking:
 		_resume_t += delta

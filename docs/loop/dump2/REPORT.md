@@ -270,6 +270,10 @@ BP-CDO (different objects), not a same-object contradiction.
 
 ## 5. Native legs — NEEDS-GHIDRA (0/2 queries used)
 
+Exact restore + the two read-only queries are written up in
+`docs/loop/dump2/GHIDRA_QUEUE.md` (anchors `0x14501d6b0`, `0x1411372c0`,
+`0x141137a60`, `0x141137ca0`; nothing run).
+
 `DoorProject.gpr` absent (find output empty; `/tmp/tat2_re_tools` absent), so
 no decompilation was attempted or claimed. Exact questions for the 2 budgeted
 read-only queries once the project is rebuilt (steps in

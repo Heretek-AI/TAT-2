@@ -123,6 +123,103 @@ def comp_loc(rd, comp):
         return None
 
 
+def w2n(pt):
+    """UE world -> Recast nav coords used by tat2 nav dumps: (x, z, -y)."""
+    return (pt[0], pt[2], -pt[1])
+
+
+def n2w(pt):
+    """Recast nav coords -> UE world: (x, -z, y)."""
+    return (pt[0], -pt[2], pt[1])
+
+
+def nav_load(path):
+    """TAT2NAV1 reader: magic/ver/nverts/npolys/nlinks, verts i32x3, polys u8+u16,
+    areas u8, links (a i32x3, b i32x3, r u16, h u16, bi u8, flags u8, rec u16)."""
+    import struct as _s
+    b = Path(path).read_bytes()
+    if b[:8] != b"TAT2NAV1":
+        raise SystemExit(f"nav: bad magic in {path}")
+    off = 8
+    _ver, nv, npoly, nlink = _s.unpack_from("<IIII", b, off)
+    off += 16
+    verts = [_s.unpack_from("<iii", b, off + 12 * i) for i in range(nv)]
+    off += 12 * nv
+    polys = []
+    for _ in range(npoly):
+        n = b[off]
+        off += 1
+        polys.append([_s.unpack_from("<H", b, off + 2 * k)[0] for k in range(n)])
+        off += 2 * n
+    areas = list(b[off:off + npoly])
+    off += npoly
+    links = []
+    for _ in range(nlink):
+        ax, ay, az, bx, by, bz, r, h, bi, fl, rec = _s.unpack_from("<iiiiiiHHBBH", b, off)
+        off += 30
+        links.append({"a": (ax, ay, az), "b": (bx, by, bz), "r": r, "h": h,
+                      "bi": bool(bi), "flags": fl, "records": rec})
+    return {"verts": verts, "polys": polys, "areas": areas, "links": links}
+
+
+def nav_adjacency(mesh):
+    import math as _m
+    polys, verts = mesh["polys"], mesh["verts"]
+    edge_map = {}
+    for pi, poly in enumerate(polys):
+        for k in range(len(poly)):
+            a, b = poly[k], poly[(k + 1) % len(poly)]
+            edge_map.setdefault(frozenset((a, b)), []).append(pi)
+    adj = [set() for _ in polys]
+    for _edge, owners in edge_map.items():
+        for i in range(len(owners)):
+            for j in range(i + 1, len(owners)):
+                adj[owners[i]].add(owners[j])
+                adj[owners[j]].add(owners[i])
+    cent = []
+    for poly in polys:
+        xs = [verts[i] for i in poly]
+        cent.append(tuple(sum(c[axis] for c in xs) / len(xs) for axis in range(3)))
+    return adj, cent
+
+
+def nav_nearest_poly(cent, pt, max_dz=400.0):
+    import math as _m
+    best, bd = None, None
+    for i, c in enumerate(cent):
+        if abs(c[2] - pt[2]) > max_dz:
+            continue
+        d = _m.dist(c, pt)
+        if bd is None or d < bd:
+            best, bd = i, d
+    return best, bd
+
+
+def nav_astar(adj, cent, start, goal):
+    import heapq as _h
+    import math as _m
+    if start is None or goal is None:
+        return []
+    openq = [(0.0, start)]
+    g = {start: 0.0}
+    prev = {}
+    while openq:
+        _f, cur = _h.heappop(openq)
+        if cur == goal:
+            path = [cur]
+            while cur in prev:
+                cur = prev[cur]
+                path.append(cur)
+            return list(reversed(path))
+        for nb in adj[cur]:
+            ng = g[cur] + _m.dist(cent[cur], cent[nb])
+            if ng < g.get(nb, 1e18):
+                g[nb] = ng
+                prev[nb] = cur
+                _h.heappush(openq, (ng + _m.dist(cent[nb], cent[goal]), nb))
+    return []
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("pid", type=int)
@@ -155,6 +252,11 @@ def main():
     ap.add_argument("--aim-at", default="", metavar="SUBSTR",
                     help="write only ControlRotation to face the nearest placed actor "
                          "whose class contains SUBSTR; prints distance + bearing")
+    ap.add_argument("--servo-nav", default="", metavar="SUBSTR",
+                    help="navmesh A* waypoint walk to the nearest actor whose class "
+                         "contains SUBSTR (requires --nav-file)")
+    ap.add_argument("--nav-file", default="", metavar="FILE",
+                    help="TAT2NAV1 .nav.bin (game/data/generated/nav/<map>.nav.bin)")
     ap.add_argument("--servo", default="", metavar="SUBSTR",
                     help="closed-loop walk-to-target in ONE process (resolve once, "
                          "then xdotool W holds; stops within --servo-stop cm)")
@@ -441,6 +543,90 @@ def main():
                                 "reads this gate (BP_ThievesDenFTUELoader bytecode)"})
         print(json.dumps(doc, indent=1))
         return 0
+
+    # --- servo-nav: A* over the extracted navmesh, then waypoint walking ----
+    if args.servo_nav:
+        import math as _m6
+        import subprocess as _sp2
+        import time as _t2
+        if not args.nav_file:
+            print(json.dumps({"mode": "SERVO-NAV", "error": "--nav-file required"}))
+            return 2
+        if not player:
+            print(json.dumps({"mode": "SERVO-NAV", "error": "no player pawn"}))
+            return 3
+        tgt = next((r for r in player
+                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        root = int(tgt["root"], 16)
+        ctrl_i = int(tgt["controller"], 16) if tgt.get("controller") else None
+        sub = args.servo_nav
+        targets = []
+        for o in objs:
+            try:
+                cn = namer.name_of_obj(rd.u64(o + CLASS_OFF)) or ""
+            except OSError:
+                continue
+            if sub in cn:
+                r2, loc2 = root_and_loc(o, root_off)
+                if r2 is not None and loc2 != [0.0, 0.0, 0.0]:
+                    targets.append((o, loc2, cn))
+        if not targets:
+            print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "error": "no placed candidate"}))
+            return 5
+        mesh = nav_load(args.nav_file)
+        adj, cent = nav_adjacency(mesh)
+        cur = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+        _o, tloc, tcls = min(targets, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1], cur)))
+        cur_n, tloc_n = w2n(cur), w2n(tloc)
+        sp, sd = nav_nearest_poly(cent, cur_n)
+        if sp is None:
+            sp, sd = nav_nearest_poly(cent, cur_n, max_dz=4000.0)
+        gp, gd = nav_nearest_poly(cent, tloc_n)
+        if gp is None:
+            gp, gd = nav_nearest_poly(cent, tloc_n, max_dz=4000.0)
+        path = nav_astar(adj, cent, sp, gp)
+        def wr_rot(rot):
+            if ctrl_i is None:
+                return -1
+            import ctypes
+            libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            class IOV7(ctypes.Structure):
+                _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+            buf = ctypes.create_string_buffer(struct.pack("<3d", *rot), 24)
+            li = IOV7(ctypes.addressof(buf), 24)
+            ri = IOV7(ctrl_i + 0x328, 24)
+            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
+                                          ctypes.c_size_t(1), ctypes.byref(ri),
+                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+        steps = []
+        def walk_towards(pt, stop_cm, max_steps):
+            for s in range(max_steps):
+                c2 = comp_loc(rd, root) or [0.0, 0.0, 0.0]
+                dx, dy = pt[0] - c2[0], pt[1] - c2[1]
+                dist = _m6.hypot(dx, dy)
+                yaw = _m6.degrees(_m6.atan2(dy, dx))
+                pitch = _m6.degrees(_m6.atan2(pt[2] - (c2[2] + 160.0), max(dist, 1.0)))
+                wr_rot([pitch, yaw, 0.0])
+                steps.append({"to": [round(v) for v in pt], "dist": round(dist, 1),
+                              "step": s})
+                if dist <= stop_cm:
+                    return True
+                _sp2.run(["xdotool", "keydown", "w"], check=False)
+                _t2.sleep(0.8)
+                _sp2.run(["xdotool", "keyup", "w"], check=False)
+                _t2.sleep(0.4)
+            return False
+        reached = []
+        for wp in path[:-1] if len(path) > 1 else []:
+            reached.append(walk_towards(n2w(cent[wp]), 130.0, 6))
+        ok = walk_towards(tloc, args.servo_stop, 8) if path else False
+        print(json.dumps({"mode": "SERVO-NAV", "substr": sub, "target": tloc,
+                          "target_class": tcls, "start_poly": sp, "goal_poly": gp,
+                          "path_polys": len(path), "waypoints": [[round(v) for v in n2w(cent[p])] for p in path[:40]],
+                          "waypoint_hits": reached, "final_in_range": ok,
+                          "final_dist_cm": steps[-1]["dist"] if steps else None,
+                          "steps": steps[-30:]}, indent=1))
+        return 0 if ok else 4
 
     # --- servo: resolve once, then loop aim+walk with xdotool (fast) --------
     if args.servo:

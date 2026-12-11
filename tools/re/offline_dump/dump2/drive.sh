@@ -54,6 +54,8 @@ GOTO_CITYMAP_AT="${GOTO_CITYMAP_AT:-}"
 SERVO_EVENTS="${SERVO_EVENTS:-}"
 SERVO_STOP_CM="${SERVO_STOP_CM:-200}"
 AIM_EVENTS="${AIM_EVENTS:-}"
+NAV_FILE="${NAV_FILE:-}"
+NAV_SERVO_EVENTS="${NAV_SERVO_EVENTS:-}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
   echo "BLOCKED: SECONDS=$SECONDS_RUN > 300 cap"
@@ -368,7 +370,7 @@ snapshot() {
 
 # --- event timeline ----------------------------------------------------------
 # fire due KEY/TYPE/CLICK/SNAP events until all snaps done or budget -50s
-declare -A fired_key=() fired_type=() fired_click=() fired_snap=() fired_shot=() fired_hold=() fired_look=() fired_tele=() fired_goto=() fired_servo=() fired_aim=()
+declare -A fired_key=() fired_type=() fired_click=() fired_snap=() fired_shot=() fired_hold=() fired_look=() fired_tele=() fired_goto=() fired_servo=() fired_aim=() fired_nav=()
 snaps_done=0
 nsnap=0
 IFS=',' read -ra _snaps <<<"$SNAP_TIMES"
@@ -539,6 +541,31 @@ while :; do
         say "teleport_${at}_after rc=$? $(grep -o '"loc": \[[^]]*\]' "$OUT/teleport_${at}_after.json" 2>/dev/null | head -3 | tr '\n' ' ')"
         sleep 2
         shot "teleport_${at}"
+      }
+    done
+  fi
+  # dump2 NAV_SERVO_EVENTS: pipe list AT::SUBSTR — A* over NAV_FILE then walk.
+  if [[ -n "$NAV_SERVO_EVENTS" ]]; then
+    IFS='|' read -ra _nsev <<<"$NAV_SERVO_EVENTS"
+    for ev in "${_nsev[@]}"; do
+      [[ "$ev" == *::* ]] || { say "WARN: malformed NAV_SERVO_EVENT skipped: $ev"; continue; }
+      at="${ev%%::*}"; sub="${ev#*::}"
+      [[ "$at" =~ ^[0-9]+$ && -n "$sub" && -n "$NAV_FILE" ]] || {
+        say "WARN: NAV_SERVO_EVENT needs AT::SUBSTR and NAV_FILE: $ev"; continue; }
+      [[ -z "${fired_nav[$ev]:-}" && $now -ge $at ]] && {
+        fired_nav[$ev]=1
+        say "t=+$now NAV-SERVO substr=$sub nav=$(basename "$NAV_FILE")"
+        timeout 240 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+          "$EXE_PID" --servo-nav "$sub" --nav-file "$NAV_FILE" \
+          --servo-stop "$SERVO_STOP_CM" \
+          >"$OUT/navservo_${at}.json" 2>"$OUT/navservo_${at}.log"
+        say "navservo rc=$? $(python3 -c "
+import json,sys
+try: d=json.load(open('$OUT/navservo_${at}.json'))
+except Exception as e: print('error',e); raise SystemExit
+print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
+ d.get('path_polys'), d.get('waypoint_hits'), d.get('final_in_range'), d.get('final_dist_cm')))" 2>/dev/null)"
+        shot "navservo_${at}"
       }
     done
   fi

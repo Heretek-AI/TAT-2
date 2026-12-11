@@ -1195,9 +1195,11 @@ func start_contract(order: int) -> void:
 	# QG scene-variant requests (C5-2): resolve the deploy mission exactly as
 	# _setup_mission_objectives does (staged id validated against the map,
 	# legacy first-row fallback, R10 side-mission substitution), then emit
-	# the plan's weighted picks at the run seed. A non-empty request list
-	# bypasses the map/trait filters in select_scene_variants_from -- the
-	# authored explicit id always wins (level_loader.gd contract).
+	# the plan's weighted picks at the run seed. Composition (A/B-proven):
+	# the seeded map selection runs FIRST with requested=[] (trait-filtered
+	# defaults); QG picks then ADD to it -- passing them as `requested`
+	# would bypass the map/trait filters and replace the whole set,
+	# starving RequireVariant-gated spawns (pool 113 -> 74, guards 42->28).
 	var sv_mid: String = _resolve_deploy_mission_id(map_id, GameState.active_mission_id)
 	if sv_mid == "" or not GameData.missions_by_id.has(sv_mid) \
 			or str((GameData.missions_by_id[sv_mid] as Dictionary).get("map_id", "")) != map_id:
@@ -1211,12 +1213,28 @@ func start_contract(order: int) -> void:
 		if not sv_plan.is_empty():
 			sv_requests = GameData.pick_scene_variant_requests(sv_plan, GameState.active_map_seed)
 	var sv_selected: Array = LevelLoaderScript.select_scene_variants(
-		map_id, GameState.active_map_seed, sv_requests, sv_context
+		map_id, GameState.active_map_seed, [] as Array[String], sv_context
 	)
 	var sv_ids: Array[String] = []
 	for sv_rec_v: Variant in sv_selected:
 		if sv_rec_v is Dictionary:
 			sv_ids.append(str((sv_rec_v as Dictionary).get("id", "")))
+	# Union the QG picks that pass the trait gate (records only; a pick with
+	# no record or a gated trait at this difficulty is skipped, never
+	# invented -- e.g. SV_Security_SecondFloorC is Difficulty.MasterThief
+	# and must not satisfy RequireVariant at Novice). Seeded ids keep their
+	# slots; surviving picks append.
+	if not sv_requests.is_empty():
+		var sv_records: Array = LevelLoaderScript.load_scene_variants()
+		var sv_by_id: Dictionary = {}
+		for rec_v: Variant in sv_records:
+			if rec_v is Dictionary:
+				sv_by_id[str((rec_v as Dictionary).get("id", ""))] = rec_v
+		for rid: String in sv_requests:
+			if sv_by_id.has(rid) and not sv_ids.has(rid):
+				var rec: Dictionary = sv_by_id[rid] as Dictionary
+				if LevelLoaderScript._sv_trait_allows(rec.get("traits", []) as Array, sv_context):
+					sv_ids.append(rid)
 	GameState.active_scene_variants = sv_ids
 	if not sv_ids.is_empty():
 		print("TAT-2 scene variants selected=", sv_ids.size(), " seed=", GameState.active_map_seed)

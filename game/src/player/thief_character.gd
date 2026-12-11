@@ -1940,7 +1940,10 @@ func apply_saved_settings(sync_cam: bool = false) -> void:
 	if s.has("invert_y"):
 		invert_y = bool(s["invert_y"])
 	if s.has("sprint_toggle") and not _sprint_mode_explicit:
-		sprint_toggle_mode = bool(s["sprint_toggle"])
+		# Write storage directly: the property setter marks the mode
+		# explicit, which would freeze this first adoption and ignore
+		# every later Settings-UI change for the rest of the session.
+		_sprint_toggle_mode_storage = bool(s["sprint_toggle"])
 	if s.has("reduced_camera_bounce"):
 		reduced_camera_bounce = bool(s["reduced_camera_bounce"])
 	if s.has("fov"):

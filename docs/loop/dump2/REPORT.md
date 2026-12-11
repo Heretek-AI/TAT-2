@@ -81,8 +81,17 @@ producer coverage, not corrupted content.
 
 **86 unparsed by disposition:** CONSUMED-GENERIC 8 · CONSUMED-UNVERIFIED 17 ·
 NOT-CONSUMED-PROVEN 24 · **NEEDS-PRODUCER 37** (each has an input glob +
-sampled schema fields + would-be consumer in `unparsed86.md`; no producer code
-was added in this lane — that is a port work item, not a dump blocker).
+sampled schema fields + would-be consumer in `unparsed86.md`).
+
+Why the 37 are **not** closed with shipped producers here: every producer in
+this repo writes `game/data/generated/**` (`Makefile:132-140` NORMALIZERS),
+and this lane is chartered **no `game/` edits**. Authoring a producer without
+wiring it would be dead code, and wiring it would mutate `game/`. They are
+therefore handed off as NEEDS-PRODUCER rows with the exact input glob, 2-3
+verbatim schema fields from a sampled dump, and the Godot consumer each would
+feed — the actionable form the next (fix-lane) session needs. Top targets are
+the AI/anim graphs: `BehaviorTree` 1, `BlackboardData` 1, `EnvQuery` 13,
+`AnimBlueprint` 50 (`unparsed86.md`).
 
 Two Lane-A corrections proven live:
 - `GameplayAbilityBlueprint` is **CONSUMED-GENERIC**, not unparsed:

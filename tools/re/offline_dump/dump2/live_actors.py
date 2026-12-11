@@ -135,6 +135,12 @@ def main():
                     help="teleport to nearest placed actor whose class contains SUBSTR")
     ap.add_argument("--teleport-zoff", type=float, default=90.0,
                     help="Z offset above target root (cm); capsule half-height ~91")
+    ap.add_argument("--ftue-poke", type=int, default=None, metavar="STATE",
+                    help="EXPERIMENTAL: write ETATSavedFtueState byte into the live "
+                         "TATSaveGame (UTATSaveGame+0x160, proven struct offsets); "
+                         "requires --yes-i-mean-it")
+    ap.add_argument("--find-save", action="store_true",
+                    help="print TATSaveGame addr + current FtueState byte")
     ap.add_argument("--yes-i-mean-it", action="store_true")
     ap.add_argument("--root-off", type=lambda s: int(s, 0), default=None)
     args = ap.parse_args()
@@ -352,6 +358,63 @@ def main():
                 default=str,
             )
         )
+        return 0
+
+    # --- FTUE save poke: UTATSaveGame._playerSaveData(0x0E0).FtueState(0x80)
+    # FTATPlayerSaveData.FtueState is FTATSavedFtueState{State @0x0 size 1}
+    # (TAT.hpp:2137,2491-2493); UTATSaveGame::_playerSaveData @0x0E0 (:8580 area)
+    # => State byte at savegame+0x160. Statically decoded from the
+    # BP_ThievesDenFTUELoader bytecode gate GetFtueState()==1.
+    FTUE_OFF = 0x160
+    if args.find_save or args.ftue_poke is not None:
+        saves = [o for o in objs if namer.name_of_obj(o) == "TATSaveGame"]
+        # D2E8 postmortem: the first TATSaveGame object can be a template/CDO
+        # (Outer = package/class). The live save is the one whose Outer chain
+        # reaches GameInstance (or any non-Package/Class outer). Rank, then
+        # record every candidate + its outer class so the choice is auditable.
+        cand = []
+        for o in saves:
+            outer, ocls = 0, None
+            try:
+                outer = rd.u64(o + 0x20)
+                ocls = namer.name_of_obj(rd.u64(outer + CLASS_OFF)) if outer else None
+            except OSError:
+                pass
+            live = ocls not in (None, "Package", "Class", "BlueprintGeneratedClass")
+            cand.append({"addr": hex(o), "outer": hex(outer) if outer else None,
+                         "outer_class": ocls, "live_preferred": live})
+        cand.sort(key=lambda c: (not c["live_preferred"], c["addr"]))
+        doc = {"mode": "FTUE-SAVE", "save_objects": [hex(o) for o in saves],
+               "save_candidates": cand}
+        if not saves:
+            doc["error"] = "no TATSaveGame object resident in this state"
+            print(json.dumps(doc, indent=1))
+            return 6
+        o = int(cand[0]["addr"], 16)
+        cur = rd.read(o + FTUE_OFF, 1)[0]
+        doc.update({"save": hex(o), "off": hex(FTUE_OFF),
+                    "ftue_state_before": cur})
+        if args.ftue_poke is not None:
+            if not args.yes_i_mean_it:
+                print("refusing save poke without --yes-i-mean-it", file=sys.stderr)
+                return 2
+            import ctypes
+            libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            class IOV2(ctypes.Structure):
+                _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+            payload = bytes([args.ftue_poke & 0xFF])
+            lbuf = ctypes.create_string_buffer(payload, 1)
+            li = IOV2(ctypes.addressof(lbuf), 1)
+            ri = IOV2(o + FTUE_OFF, 1)
+            got = libc.process_vm_writev(
+                ctypes.c_int(args.pid), ctypes.byref(li), ctypes.c_size_t(1),
+                ctypes.byref(ri), ctypes.c_size_t(1), ctypes.c_ulong(0))
+            after = rd.read(o + FTUE_OFF, 1)[0]
+            doc.update({"vm_writev_returned": got, "ftue_state_requested": args.ftue_poke,
+                        "ftue_state_after": after,
+                        "note": "write into our own copied prefix only; loader BeginPlay "
+                                "reads this gate (BP_ThievesDenFTUELoader bytecode)"})
+        print(json.dumps(doc, indent=1))
         return 0
 
     # --- teleport (shared): --teleport-write XYZ | --teleport-nearest SUB ---

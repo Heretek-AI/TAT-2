@@ -27,6 +27,10 @@ absent) so native legs are **NEEDS-GHIDRA rows with exact questions**.
 | D2E5 | Den | FTUE-loader sweep negative (27 f/look events, screenshots) |
 | D2E6 | mission (mixed Guildhall+OldManor markers → **map identity UNVERIFIED**) | GU `128121`, actors `5207`, `550` run=0 rows / `22` objs |
 | D2E7 | Guildhall | teleport-to-nearest loot + clue: writes OK, **snap-back measured** |
+| D2E8 | Den (FTUE poke) | wrote save `FtueState` 2→1 on a **template** object; Den loaded, game exited at +134 s (cause UNVERIFIED) |
+| D2E9 | — | game died +12 s (corrupt prefix after D2E8); prefix refreshed from origin, kept as `tat2-dump2-prefix.crashed-D2E8` |
+| D2E10 | Den + **FTUE tutorial overlay** | save poke 2→1 on live instance; **7 tutorial waypoints + `BP_TutorialFairy_C`** present (D2E2: 0), GU `72708` vs `72247`; screenshot `shot_s190.png` = tutorial modal |
+| D2E11 | Den + FTUE tutorial advance | 7 SPACE presses advanced the tutorial: captured **two live prompt strings** (below) |
 
 Every run, verbatim from `run_<LABEL>.log`:
 `leftover_game_procs: 0  (own prefix /tmp/opencode/tat2-dump2-prefix only; …)`
@@ -40,8 +44,8 @@ documented in `drive.sh` as the D2E1 root cause.
 
 | Rung | Verdict | Evidence |
 |---|---|---|
-| 1. Mission tour | **PARTIAL 2/3 + FTUE static gate** | OldManor (F9), Guildhall (D2E3). FTUE not entered: `BP_ThievesDenFTUELoader` bytecode requires `GetFtueState()==1`; the Den sweep D2E5 produced no load and no prompt (screenshots `shot_s90..s210`). Static census says exactly 3 mission maps: `/Game/Maps/{Guildhall,OldManor,FTUE}` (`extracted/json/Maps/` + `game/data/generated/levels/{Guildhall,OldManor,FTUE}/*_P.tatlevel.json`) |
-| 2. Prompts/interactions | **NEGATIVE — blocker named** | D2E5 (Den, 27 f/look events), D2E6, D2E7: no `[F]` prompt captured. Teleport writes succeeded (`loc_after_immediate == write_target`), but after-probe at +43 s showed the pawn back at the pre-write loc (`[3491.91, 12346.93, 980.56]`, D2E7 `teleportn_242.loc_before`) → interaction range/aim lost before the f-press |
+| 1. Mission tour | **2/3 mission maps + FTUE overlay** | OldManor (F9), Guildhall (D2E3), **FTUE tutorial overlay live** (D2E10/D2E11: `BP_ThievesDenFTUELoader` gate `GetFtueState()==1` proven by save poke 2→1 → `ThievesDenTest_FTUE` streamed: 7 `BP_TutorialFairy_Waypoint_C` vs 0 in D2E2). The separate **FTUE mission map** `/Game/Maps/FTUE/FTUE_P` (mission `Mission.Tutorial.Single`) was not entered — no lobby node for it in this save |
+| 2. Prompts/interactions | **PARTIAL: tutorial prompts captured; interaction prompts negative** | Live UI strings captured (D2E10 `shot_s190.png`, D2E11 `shot_s100/s150.png`): `Welcome tae your Thief's Den. Ye can relax here, change yer clothes, an' switch yer tools. The Guild'll also call ye on that Electogram with any Contracts they want ye tae do.` + `[SPACE] CONTINUE`; then `Looks like there's a note for ye.` — advanced by synthesized SPACE. In-mission loot/clue `[F]` prompts: not captured (D2E5/D2E6/D2E7); teleport writes persist ≥2 s but snap back by +43 s (`teleportn_242.loc_before [3491.91, 12346.93, 980.56]`) → range/aim lost before the keypress |
 | 3. Teleport POIs | **PARTIAL (write works, persistence short)** | D2E4 3 stops (Den), D2E5 2, D2E6 1 (in-mission), D2E7 2 (`--teleport-nearest`, 147/4 candidates considered). All writes return 24 bytes; immediate and +2 s probes = target; ≥43 s = snap-back |
 | 4. Static gaps | **DONE (files committed)** | 107 dispositions + 86 class dispositions, independently recomputed; see §3 |
 | 5. Native behaviours | **NEEDS-GHIDRA (0/2 queries used)** | `find /tmp $HOME /var/tmp -maxdepth 5 -iname 'DoorProject*'` → no output; `/tmp/tat2_re_tools` absent. No decompilation claimed |
@@ -107,8 +111,8 @@ match is recorded as class-only, never upgraded.
 | 5 | Turret fields (`_fireRate` 1.0 CDO / 0.5 native) | BP CDO 1.0 | native CDO 0.5 (Lane C) | **STATIC-ONLY** for BP instance; no travelled turret read |
 | 6 | Player CDO constants (dash 250/0.1, jump 500,0,200) | BP dump | player pawn located (`BP_Player_Thief_Spider_C`), fields not read | **STATIC-ONLY** |
 | 7 | Map transforms (loot/clue/escape/turret POIs) | `.tatlevel.json` (×100 cm) | live `rel_loc` matches x100 convention, e.g. EscapePoint `[3132.7,-1054.57,1261.69]` vs Godot `[31.33,-10.54,…]` | **EXISTS-BOTH** |
-| 8 | `FTUE` streaming gate | bytecode `GetFtueState()==1` → `LoadStreamLevelBySoftObjectPtr(/Game/Maps/ThievesDenTest/ThievesDenTest_FTUE)` | sweep D2E5 negative; save state not 1 | **STATIC-ONLY** (gate decoded, not exercised) |
-| 9 | Interaction prompt strings (`[F] OPEN`, `Steal %s`, …) | Lane E leaf cites | not captured live (snap-back) | **STATIC-ONLY** |
+| 8 | `FTUE` streaming gate | bytecode `GetFtueState()==1` → `LoadStreamLevelBySoftObjectPtr(/Game/Maps/ThievesDenTest/ThievesDenTest_FTUE)`; save byte at `UTATSaveGame+0x160` (`_playerSaveData` 0x0E0 + `FtueState` 0x80, TAT.hpp:2137/2491/8580) | poke 2→1 readback 1; 7 waypoints + fairy appear; tutorial modal live | **EXISTS-BOTH** |
+| 9 | Tutorial prompt strings | `ST_Screens`/`DA_Tutorial_*` static strings | live modal text + `[SPACE] CONTINUE` captured (D2E10/11) | **EXISTS-BOTH** (2 strings) |
 | 10 | Live class registry | 6,279 UClasses in headers ∪ | **7,429** distinct ptrs Guildhall (D2E3), 28 live classes absent from headers (F9) | **LIVE-ONLY** (registry cardinality) |
 | 11 | `UWorld` / map package identity | 107 `World` packages, 3 mission maps | no live `World` name captured (FName on CDO only) | **STATIC-ONLY** |
 | 12 | Den CDO-only ST state | — | 288–297 rows, 100 % `run=4` | **LIVE-ONLY** (proves no ticking AI in hub) |
@@ -134,13 +138,14 @@ read-only queries once the project is rebuilt (steps in
 
 ## 6. Every UNVERIFIED leg + closer
 
-1. **FTUE live entry** — closer: copied-prefix save with `FtueState==1`
-   (den loader streams `ThievesDenTest_FTUE`), or a lobby node if the save is
-   pre-FTUE. Bytecode quoted in §2; do not retry console/ExecCmds.
-2. **In-mission prompts** — closer: teleport write **plus an engine-side
-   position set** (write `RelativeLocation` *and* re-issue the movement
-   component's replicated target in the same frame), or drive locomotion to
-   the POI within interaction range; snap-back is the current blocker.
+1. **FTUE *mission map* entry** (`/Game/Maps/FTUE/FTUE_P`, `Mission.Tutorial.Single`) —
+   closer: mission-lobby node for the Tutorial contract in a pre-FTUE save
+   (the FTUE *tutorial overlay* is now proven live, D2E10/11).
+2. **In-mission interaction prompts** — closer: teleport write **plus an
+   engine-side position set** (write `RelativeLocation` *and* re-issue the
+   movement component's replicated target in the same frame), or drive
+   locomotion to the POI within interaction range; snap-back is the blocker.
+   Tutorial prompts are already captured (D2E10/11).
 3. **OldManor vs Guildhall identity in D2E6** — closer: census
    `BP_Readable_ClueSpawner_Guildhall_C` vs `BP_LineMesh_OldManor_*` both
    present in D2E6; re-run with `actors_*.json` + map package name in FName.
@@ -152,6 +157,20 @@ read-only queries once the project is rebuilt (steps in
 6. **2 REAL-CONTENT-UNEXTRACTED packages** — closer: add
    `ClothSimulation/` + `Matchmaking/` to `Makefile` dump filters or a targeted
    `TatDump` stage; values already recovered in `/tmp/opencode/dump2/probe/`.
+
+## 6b. FTUE gate — decoded + proven live (D2E8–D2E11)
+
+`BP_ThievesDenFTUELoader` bytecode (TatDump, `--read-script-data` default):
+`GetTATSaveGame()` → `IsValid` → `GetFtueState()` → `EqualEqual_ByteByte(...,1)`
+→ `LoadStreamLevelBySoftObjectPtr("/Game/Maps/ThievesDenTest/ThievesDenTest_FTUE")`.
+Live save byte = `UTATSaveGame + 0x160` (D2E10 `ftue_state_before: 2`,
+`vm_writev_returned: 1`, `ftue_state_after: 1`). Post-poke Den census:
+`GU 72708` vs baseline `72247`, `BP_TutorialFairy_Waypoint_C ×7` vs `0`
+(D2E2), `BP_TutorialFairy_C` present. Honest caveats: D2E8 poked a template
+object and the run exited at +134 s (cause UNVERIFIED); D2E9 died +12 s on the
+stale prefix; prefix was refreshed from `compatdata/3341000` and the crashed
+copy kept as `/tmp/opencode/tat2-dump2-prefix.crashed-D2E8`. Every later run
+again reports `leftover_game_procs: 0`.
 
 ## 7. One-command rerun
 
@@ -179,7 +198,7 @@ no engine sweep — snap-back expected).
 
 ## 8. Evidence index (gitignored, this host)
 
-`/tmp/opencode/dump2/{D2E2,D2E3,D2E4,D2E5,D2E6,D2E7}/` — `run_*.log`,
+`/tmp/opencode/dump2/{D2E2,D2E3,D2E4,D2E5,D2E6,D2E7,D2E8,D2E10,D2E11}/` — `run_*.log`,
 `fname_*.json`, `actors_*.json`, `playerpos_*.json`, `series_*.jsonl`,
 `teleport*_*.json`, `shot_*.png`, `owner_before/after.txt`.
 Prior-lane Elway evidence: `/tmp/opencode/huntF/F9/`.

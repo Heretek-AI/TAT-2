@@ -47,6 +47,8 @@ ACTOR_SNAP_TIMES="${ACTOR_SNAP_TIMES:-}"
 ACTOR_ONLY_CLASSES="${ACTOR_ONLY_CLASSES:-}"
 TELEPORT_EVENTS="${TELEPORT_EVENTS:-}"
 TELEPORT_NEAREST_EVENTS="${TELEPORT_NEAREST_EVENTS:-}"
+FTUE_POKE_AT="${FTUE_POKE_AT:-}"
+FTUE_POKE_STATE="${FTUE_POKE_STATE:-1}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
   echo "BLOCKED: SECONDS=$SECONDS_RUN > 300 cap"
@@ -166,8 +168,15 @@ stat -c '%Y %n' "$ORIG_PREFIX/pfx/system.reg" "$ORIG_PREFIX/pfx/user.reg" >>"$OU
 
 # --- private Xvfb on :$DNUM -------------------------------------------------
 if [[ -e "/tmp/.X${DNUM}-lock" ]]; then
-  say "BLOCKER: display :$DNUM already in use (/tmp/.X${DNUM}-lock exists)"
-  exit 3
+  # dump2: a previous run can leave a stale lock after its Xvfb died with the
+  # game (D2E8 XIO postmortem). Stale = lock file exists but no Xvfb owns it.
+  # -x Xvfb avoids self-matching this script's own command line
+  if pgrep -a -x Xvfb 2>/dev/null | grep -q ":${DNUM} "; then
+    say "BLOCKER: display :$DNUM in use by a live Xvfb"
+    exit 3
+  fi
+  say "WARN: removing stale /tmp/.X${DNUM}-lock (no Xvfb :$DNUM alive)"
+  rm -f "/tmp/.X${DNUM}-lock" "/tmp/.X11-unix/X${DNUM}"
 fi
 Xvfb ":$DNUM" -screen 0 1280x720x24 -nolisten tcp -ac >"$OUT/xvfb.log" 2>&1 &
 XVFB_PID=$!
@@ -527,6 +536,21 @@ while :; do
         shot "teleport_${at}"
       }
     done
+  fi
+  # dump2 FTUE_POKE_AT: at AT sec, write ETATSavedFtueState into the live
+  # TATSaveGame (copied prefix only). Purpose: prove the decoded FTUE gate
+  # (BP_ThievesDenFTUELoader: GetFtueState()==1 -> stream ThievesDenTest_FTUE).
+  if [[ -n "$FTUE_POKE_AT" && -z "${fired_ftue:-}" && $now -ge $FTUE_POKE_AT ]]; then
+    fired_ftue=1
+    say "t=+$now FTUE-POKE state=$FTUE_POKE_STATE"
+    timeout 120 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-save --ftue-poke "$FTUE_POKE_STATE" --yes-i-mean-it \
+      >"$OUT/ftuepoke_${FTUE_POKE_AT}.json" 2>"$OUT/ftuepoke_${FTUE_POKE_AT}.log"
+    say "ftuepoke rc=$? $(head -c 400 "$OUT/ftuepoke_${FTUE_POKE_AT}.json" 2>/dev/null | tr '\n' ' ')"
+    sleep 2
+    timeout 120 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-save >"$OUT/ftuesave_${FTUE_POKE_AT}.json" 2>&1
+    say "ftuesave rc=$? $(head -c 220 "$OUT/ftuesave_${FTUE_POKE_AT}.json" 2>/dev/null | tr '\n' ' ')"
   fi
   # dump2 TELEPORT_NEAREST_EVENTS: pipe list AT::CLASS_SUBSTR[:ZOFF]
   if [[ -n "$TELEPORT_NEAREST_EVENTS" ]]; then

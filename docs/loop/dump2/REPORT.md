@@ -33,6 +33,9 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E9 | — | game died +12 s (corrupt prefix after D2E8); prefix refreshed from origin, kept as `tat2-dump2-prefix.crashed-D2E8` |
 | D2E10 | Den + **FTUE tutorial overlay** | save poke 2→1 on live instance; **7 tutorial waypoints + `BP_TutorialFairy_C`** present (D2E2: 0), GU `72708` vs `72247`; screenshot `shot_s190.png` = tutorial modal |
 | D2E11 | Den + FTUE tutorial advance | 7 SPACE presses advanced the tutorial: captured **two live prompt strings** (below) |
+| D2E12 | Den + FTUE state 1 | FTUE modal still gates input; CityMap/lobby never reached (snapshots s130–s285 all Den) |
+| D2E13 | Den + FTUE note step | teleport to fairy / 3 waypoints + f: prompt stays `Looks like there's a note for ye.`; no F prompt appears |
+| D2E14 | Den + FTUE note step, walking | 4×W bursts + 2 look nudges + 4×f: player moves (s160 telescope area, s210 wall), note text persists; no interaction fires |
 
 Every run, verbatim from `run_<LABEL>.log`:
 `leftover_game_procs: 0  (own prefix /tmp/opencode/tat2-dump2-prefix only; …)`
@@ -46,7 +49,7 @@ documented in `drive.sh` as the D2E1 root cause.
 
 | Rung | Verdict | Evidence |
 |---|---|---|
-| 1. Mission tour | **2/3 mission maps + FTUE overlay** | OldManor (F9), Guildhall (D2E3), **FTUE tutorial overlay live** (D2E10/D2E11: `BP_ThievesDenFTUELoader` gate `GetFtueState()==1` proven by save poke 2→1 → `ThievesDenTest_FTUE` streamed: 7 `BP_TutorialFairy_Waypoint_C` vs 0 in D2E2). The separate **FTUE mission map** `/Game/Maps/FTUE/FTUE_P` (mission `Mission.Tutorial.Single`) was not entered — no lobby node for it in this save |
+| 1. Mission tour | **2/3 mission maps + FTUE overlay** | OldManor (F9), Guildhall (D2E3), **FTUE tutorial overlay live** (D2E10/D2E11: `BP_ThievesDenFTUELoader` gate `GetFtueState()==1` proven by save poke 2→1 → `ThievesDenTest_FTUE` streamed: 7 `BP_TutorialFairy_Waypoint_C` vs 0 in D2E2). The separate **FTUE mission map** `/Game/Maps/FTUE/FTUE_P` (mission `Mission.Tutorial.Single`) was **not entered**: with state 1 the tutorial modal gates input, and the note step (`Looks like there's a note for ye.`) never produced an `[F]` prompt across teleports (D2E13) or 4 walked bursts with aim nudges (D2E14), so the CityMap/lobby flow was never reachable |
 | 2. Prompts/interactions | **PARTIAL: tutorial prompts captured; interaction prompts negative** | Live UI strings captured (D2E10 `shot_s190.png`, D2E11 `shot_s100/s150.png`): `Welcome tae your Thief's Den. Ye can relax here, change yer clothes, an' switch yer tools. The Guild'll also call ye on that Electogram with any Contracts they want ye tae do.` + `[SPACE] CONTINUE`; then `Looks like there's a note for ye.` — advanced by synthesized SPACE. In-mission loot/clue `[F]` prompts: not captured (D2E5/D2E6/D2E7); teleport writes persist ≥2 s but snap back by +43 s (`teleportn_242.loc_before [3491.91, 12346.93, 980.56]`) → range/aim lost before the keypress |
 | 3. Teleport POIs | **PARTIAL (write works, persistence short)** | D2E4 3 stops (Den), D2E5 2, D2E6 1 (in-mission), D2E7 2 (`--teleport-nearest`, 147/4 candidates considered). All writes return 24 bytes; immediate and +2 s probes = target; ≥43 s = snap-back |
 | 4. Static gaps | **DONE (files committed)** | 107 dispositions + 86 class dispositions, independently recomputed; see §3 |
@@ -150,8 +153,15 @@ read-only queries once the project is rebuilt (steps in
 ## 6. Every UNVERIFIED leg + closer
 
 1. **FTUE *mission map* entry** (`/Game/Maps/FTUE/FTUE_P`, `Mission.Tutorial.Single`) —
-   closer: mission-lobby node for the Tutorial contract in a pre-FTUE save
-   (the FTUE *tutorial overlay* is now proven live, D2E10/11).
+   exact wall (D2E12–D2E14): with `FtueState==1` the Den tutorial modal owns
+   input; the note step never produced an interactable prompt under teleport
+   (no overlap/aim notification from a raw `RelativeLocation` write) or under
+   4 blind W bursts. Closer: (a) advance the tutorial by driving the player
+   *through the tutorial trigger/overlap* with engine-side movement (not a raw
+   write), or (b) invoke the tutorial runner's advance action via its UActorComponent
+   surface once its class/function offsets are decoded, or (c) a pre-FTUE save
+   where the Tutorial contract is offered in the mission lobby. The FTUE
+   *tutorial overlay* itself is proven live (D2E10/11).
 2. **In-mission interaction prompts** — closer: teleport write **plus an
    engine-side position set** (write `RelativeLocation` *and* re-issue the
    movement component's replicated target in the same frame), or drive
@@ -209,7 +219,7 @@ no engine sweep — snap-back expected).
 
 ## 8. Evidence index (gitignored, this host)
 
-`/tmp/opencode/dump2/{D2E2,D2E3,D2E4,D2E5,D2E6,D2E7,D2E8,D2E10,D2E11}/` — `run_*.log`,
+`/tmp/opencode/dump2/{D2E2,D2E3,D2E4,D2E5,D2E6,D2E7,D2E8,D2E10,D2E11,D2E12,D2E13,D2E14}/` — `run_*.log`,
 `fname_*.json`, `actors_*.json`, `playerpos_*.json`, `series_*.jsonl`,
 `teleport*_*.json`, `shot_*.png`, `owner_before/after.txt`.
 Prior-lane Elway evidence: `/tmp/opencode/huntF/F9/`.

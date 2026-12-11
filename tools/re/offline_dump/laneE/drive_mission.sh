@@ -1,0 +1,409 @@
+#!/usr/bin/env bash
+# Lane E (cycle3 IN-GAME DRIVER) — unattended mission driver for Thick As
+# Thieves (app 3341000). Adapted from Lane B cycle3 coverage_run.sh
+# (tools/re/offline_dump/laneB/coverage_run.sh) + Lane C hardened cleanup
+# (laneC_snapshot.sh): setsid group launch, plateau-gated settle, scripted
+# xdotool input synthesis on a private Xvfb, per-stop census snapshots
+# (st_dumper poll + LaneB live_census + LaneC gu_census), ffmpeg screenshots,
+# TERM/KILL -PGID + prefix-scoped wineserver -k, 10x2s scoped confirm-loop.
+#
+# SERIALISATION (hard): refuses to launch while ANOTHER lane's prefix tree
+# (tat2-lanec/laneb/laneA-prefix) is alive; wait-polls up to WAIT_S (default
+# 600) and exits 4 rather than ever disturb it. Own prefix only:
+# /tmp/opencode/tat2-lanee-prefix. Copied install ~/tat2-ref-build only;
+# the real Steam install is never launched against.
+#
+# Env:
+#   LABEL       run label (default E1) -> OUT subdir + evidence tag
+#   MAP_LABEL   human map name for reports (default: none = menu boot)
+#   GAME_ARGS   full exe args, word-split intentionally
+#               (default: -nosound -log ; add "-NullRHI -RenderOffScreen"
+#                for headless-only, or a bare map arg first for travel)
+#   SECONDS     outer timeout, hard cap 300 (default 270)
+#   WAIT_S      other-lane wait-poll budget (default 600)
+#   SNAP_TIMES  comma secs after pid-discovery for census snapshots
+#               (default "120,200")
+#   KEY_EVENTS  comma list AT:KEY  e.g. "80:Return,95:grave,97:Return"
+#               (xdotool key names; fired on the private Xvfb display)
+#   TYPE_EVENTS pipe list AT::TEXT e.g. "72::open /Game/Maps/X?listen"
+#               (xdotool type; TEXT may contain spaces, not '|')
+#   CLICK_EVENTS pipe list AT::X,Y  e.g. "75::640,360|95::640,500" (focus + click 1)
+# Exit: 0 snapshots done; 3 steam/infra missing; 4 refused (other lane);
+#       1 other failure. Cleanup always runs; prints leftover_game_procs: N.
+set -u
+
+LABEL="${LABEL:-E1}"
+MAP_LABEL="${MAP_LABEL:-menu-boot}"
+GAME_ARGS="${GAME_ARGS:--nosound -log}"
+SECONDS_RUN="${SECONDS:-270}"
+WAIT_S="${WAIT_S:-600}"
+SNAP_TIMES="${SNAP_TIMES:-120,200}"
+KEY_EVENTS="${KEY_EVENTS:-}"
+TYPE_EVENTS="${TYPE_EVENTS:-}"
+CLICK_EVENTS="${CLICK_EVENTS:-}"
+[[ "$SECONDS_RUN" -le 300 ]] || {
+  echo "BLOCKED: SECONDS=$SECONDS_RUN > 300 cap"
+  exit 2
+}
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+REF_BUILD="${TAT_REF_BUILD:-$HOME/tat2-ref-build}"
+PREFIX="${TAT_PREFIX:-/tmp/opencode/tat2-lanee-prefix}"
+OUT="${TAT_OUT:-/tmp/opencode/huntE}/$LABEL"
+EXE="$REF_BUILD/TAT/Binaries/Win64/TAT-Win64-Shipping.exe"
+PROTON="$HOME/.steam/steam/steamapps/common/Proton - Experimental/proton"
+ORIG_PREFIX="$HOME/.steam/steam/steamapps/compatdata/3341000"
+APPACF="$HOME/.steam/steam/steamapps/appmanifest_3341000.acf"
+OWNER_EXE="$HOME/.steam/steam/steamapps/common/Thick As Thieves/TAT/Binaries/Win64/TAT-Win64-Shipping.exe"
+DNUM=98
+mkdir -p "$OUT"
+LOG="$OUT/run_$LABEL.log"
+say() { printf '%s\n' "$*" | tee -a "$LOG"; }
+
+# --- pre-flight: another lane active? wait-poll, never kill theirs ---------
+other_lane_active() {
+  pgrep -a -f "tat2-lanec-prefix|tat2-laneb-prefix|tat2-laneA-prefix" 2>/dev/null |
+    grep -v "drive_mission" | grep -v "$$" || true
+}
+waited=0
+while [[ -n "$(other_lane_active)" ]]; do
+  if [[ waited -ge WAIT_S ]]; then
+    say "BLOCKED-BY-LANE: another lane prefix still active after ${WAIT_S}s wait:"
+    other_lane_active | tee -a "$LOG"
+    exit 4
+  fi
+  say "other lane active, wait-poll ${waited}/${WAIT_S}s ..."
+  sleep 15
+  waited=$((waited + 15))
+done
+say "preflight: no other-lane prefix active (waited ${waited}s) $(date -Is)"
+
+# E2 root-cause (fixed): bare maps-match counted OTHER lanes' exes (all
+# lanes share ~/tat2-ref-build). Survivor 1840816 was Lane B's exe; E2's own
+# exe had already died. Scope to OUR recorded EXE_PID / own PGID tree only.
+own_survivors() {
+  local cand pgid
+  cand=""
+  [[ -n "${EXE_PID:-}" ]] && cand="$cand $EXE_PID"
+  if [[ -n "${PGID:-}" ]]; then
+    for p in $(pgrep -g "$PGID" 2>/dev/null); do cand="$cand $p"; done
+  fi
+  for p in $cand; do
+    [[ -r "/proc/$p/cmdline" ]] || continue
+    tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -q "TAT-Win64-Shipping" || continue
+    pgid=$(ps -o pgid= -p "$p" 2>/dev/null | tr -d ' ')
+    if [[ "$p" = "${EXE_PID:-}" || "$pgid" = "${PGID:-}" ]]; then echo "$p"; fi
+  done
+}
+# Informational only: other lanes' trees (never killed by this driver).
+# shellcheck disable=SC2329 # invoked from cleanup() below
+other_lane_procs() {
+  pgrep -af "TAT-Win64-Shipping.exe" 2>/dev/null | grep -v "bash -c" || true
+}
+if [[ -n "$(own_survivors)" ]]; then
+  say "own-prefix leftovers found, scoped wineserver -k + kill: $(own_survivors)"
+  WINEPREFIX="$PREFIX/pfx" wineserver -k 2>/dev/null || true
+  for p in $(own_survivors); do kill -KILL "$p" 2>/dev/null || true; done
+  sleep 3
+fi
+[[ -z "$(own_survivors)" ]] || {
+  say "REFUSED: own leftovers remain: $(own_survivors)"
+  exit 4
+}
+say "preflight: own-prefix survivors 0"
+
+pgrep -f "steamwebhelper" >/dev/null 2>&1 || {
+  say "BLOCKER: Steam client not running (A path needs online auth; no login improvised)"
+  exit 3
+}
+[[ -x "$EXE" && -x "$PROTON" ]] || {
+  say "BLOCKER: exe/proton missing"
+  exit 3
+}
+printf '3341000' >"$REF_BUILD/TAT/Binaries/Win64/steam_appid.txt" 2>/dev/null || true
+if [[ ! -d "$PREFIX/pfx" ]]; then
+  say "copying prefix $ORIG_PREFIX -> $PREFIX ..."
+  rm -rf "$PREFIX"
+  mkdir -p "$PREFIX"
+  cp -a "$ORIG_PREFIX/." "$PREFIX/" || {
+    say "BLOCKER: prefix copy failed"
+    exit 3
+  }
+fi
+sha256sum "$OWNER_EXE" >"$OUT/owner_before.txt" 2>&1
+grep -E '"(buildid|StateFlags|TargetBuildID|SizeOnDisk|LastPlayed)"' "$APPACF" >>"$OUT/owner_before.txt" 2>&1
+stat -c '%Y %n' "$ORIG_PREFIX/pfx/system.reg" "$ORIG_PREFIX/pfx/user.reg" >>"$OUT/owner_before.txt" 2>&1
+
+# --- private Xvfb on :98 -----------------------------------------------------
+if [[ -e "/tmp/.X${DNUM}-lock" ]]; then
+  say "BLOCKER: display :$DNUM already in use (/tmp/.X${DNUM}-lock exists)"
+  exit 3
+fi
+Xvfb ":$DNUM" -screen 0 1280x720x24 -nolisten tcp -ac >"$OUT/xvfb.log" 2>&1 &
+XVFB_PID=$!
+sleep 2
+kill -0 "$XVFB_PID" 2>/dev/null || {
+  say "BLOCKER: Xvfb :$DNUM died (see xvfb.log)"
+  exit 3
+}
+export DISPLAY=":$DNUM"
+
+PGID=""
+EXE_PID=""
+# shellcheck disable=SC2329 # cleanup is invoked indirectly via the EXIT trap below
+cleanup() {
+  say "== cleanup =="
+  local EP="${EXE_PID:-}" PG="${PGID:-}"
+  # Kill our launcher group AND the exe's own group (exe reparents to init
+  # when the launcher dies; group-only kill misses it — Lane C root-cause).
+  [[ -n "$PG" ]] && kill -TERM -- "-$PG" 2>/dev/null
+  if [[ -n "$EP" ]] && kill -0 "$EP" 2>/dev/null; then
+    local epgid
+    epgid=$(ps -o pgid= -p "$EP" 2>/dev/null | tr -d ' ')
+    [[ -n "$epgid" && "$epgid" != "$PG" ]] && kill -TERM -- "-$epgid" 2>/dev/null
+    kill -TERM "$EP" 2>/dev/null
+  fi
+  WINEPREFIX="$PREFIX/pfx" wineserver -k 2>/dev/null || true
+  for i in $(seq 1 10); do
+    sleep 2
+    EXE_PID="$EP" PGID="$PG"
+    [[ -n "$PG" ]] && kill -KILL -- "-$PG" 2>/dev/null
+    if [[ -n "$EP" ]] && kill -0 "$EP" 2>/dev/null; then
+      local e2
+      e2=$(ps -o pgid= -p "$EP" 2>/dev/null | tr -d ' ')
+      [[ -n "$e2" ]] && kill -KILL -- "-$e2" 2>/dev/null
+      kill -KILL "$EP" 2>/dev/null
+    fi
+    WINEPREFIX="$PREFIX/pfx" wineserver -k 2>/dev/null || true
+    # zombie-aware: Z-state pids are dead (init reaps); do not loop forever
+    local alive=""
+    for p in $(own_survivors); do
+      [[ "$(ps -o stat= -p "$p" 2>/dev/null | cut -c1)" != "Z" ]] && alive="$alive $p"
+    done
+    [[ -z "$alive" ]] && break
+    say "cleanup[$i] (10x2s confirm): own survivors remain:$alive"
+  done
+  EXE_PID="$EP" PGID="$PG"
+  local N=0
+  for p in $(own_survivors); do
+    [[ "$(ps -o stat= -p "$p" 2>/dev/null | cut -c1)" != "Z" ]] && N=$((N + 1))
+  done
+  say "leftover_game_procs: $N  (own prefix $PREFIX only; EXE_PID=${EP:-none} PGID=${PG:-none})"
+  say "other-lane TAT procs (untouched, informational):"
+  other_lane_procs | tee -a "$LOG" || say "pgrep TAT-Win64-Shipping.exe: (none)"
+  [[ -n "${XVFB_PID:-}" ]] && kill "$XVFB_PID" 2>/dev/null
+  sha256sum "$OWNER_EXE" >"$OUT/owner_after.txt" 2>&1
+  grep -E '"(buildid|StateFlags|TargetBuildID|SizeOnDisk|LastPlayed)"' "$APPACF" >>"$OUT/owner_after.txt" 2>&1
+  stat -c '%Y %n' "$ORIG_PREFIX/pfx/system.reg" "$ORIG_PREFIX/pfx/user.reg" >>"$OUT/owner_after.txt" 2>&1
+  if cmp -s <(grep -v LastPlayed "$OUT/owner_before.txt") <(grep -v LastPlayed "$OUT/owner_after.txt"); then
+    say "owner state unchanged (excl. Steam LastPlayed drift, known-benign per Lane C)"
+  else
+    say "WARN: owner state differs (see owner_before/after.txt):"
+    diff "$OUT/owner_before.txt" "$OUT/owner_after.txt" | tee -a "$LOG" || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+say "== LaneE drive $LABEL map=$MAP_LABEL $(date -Is) budget=${SECONDS_RUN}s args: $GAME_ARGS =="
+say "events: snaps=[$SNAP_TIMES] keys=[$KEY_EVENTS] types=[$TYPE_EVENTS] clicks=[$CLICK_EVENTS]"
+# shellcheck disable=SC2016 # $6 must expand inside the child bash -c; positional args are passed explicitly after _
+setsid bash -c '
+  exec timeout -k 10s "$1" env DISPLAY=:98 \
+    STEAM_COMPAT_CLIENT_INSTALL_PATH="$HOME/.steam/steam" \
+    STEAM_COMPAT_DATA_PATH="$2" STEAM_COMPAT_INSTALL_PATH="$3" \
+    SteamAppId=3341000 SteamGameId=3341000 \
+    "$4" run "$5" $6
+' _ "${SECONDS_RUN}s" "$PREFIX" "$REF_BUILD" "$PROTON" "$EXE" "$GAME_ARGS" \
+  >"$OUT/proton.log" 2>&1 &
+BPID=$!
+PGID=$(ps -o pgid= -p "$BPID" 2>/dev/null | tr -d ' ')
+say "launcher bgpid=$BPID pgid=${PGID:-unresolved}"
+
+for _ in $(seq 1 90); do
+  for p in $(pgrep -f "TAT-Win64-Shipping.exe" 2>/dev/null); do
+    if [[ -r "/proc/$p/maps" ]] && grep -aqF "$EXE" "/proc/$p/maps" 2>/dev/null; then
+      EXE_PID="$p"
+      break 2
+    fi
+  done
+  kill -0 "$BPID" 2>/dev/null || break
+  sleep 1
+done
+[[ -n "$EXE_PID" ]] || {
+  say "FAIL: game pid not discovered in 90s (see proton.log)"
+  tail -20 "$OUT/proton.log" | tee -a "$LOG"
+  exit 1
+}
+say "game pid: $EXE_PID"
+ps -o pid=,etime=,pcpu=,stat=,cmd= -p "$EXE_PID" | tee -a "$LOG"
+T_DISC=$(date +%s)
+
+shot() { timeout 20 ffmpeg -y -f x11grab -video_size 1280x720 -i ":$DNUM" -frames:v 1 "$OUT/shot_$1.png" >/dev/null 2>&1 || say "screenshot $1 FAILED"; }
+winlist() { xdotool search --onlyvisible --name '.*' getwindowname %@ 2>/dev/null | head -10 | tee -a "$LOG" || true; }
+
+# --- settle: plateau-gated enumerate poll (Lane B method) --------------------
+SETTLED=0
+prev=""
+plateau=0
+for i in $(seq 1 12); do
+  timeout 60 python3 "$REPO_ROOT/tools/re/st_dumper.py" "$EXE_PID" --enumerate-only \
+    >"$OUT/enumerate_settle_$i.txt" 2>&1
+  rc=$?
+  numobj=$(grep -o "'numobj': [0-9]*" "$OUT/enumerate_settle_$i.txt" | grep -o "[0-9]*" | head -1)
+  ncomp=$(grep -o "StateTreeComponents found: [0-9]*" "$OUT/enumerate_settle_$i.txt" | grep -o "[0-9]*" | tail -1)
+  say "settle try $i rc=$rc numobj=${numobj:-?} components=${ncomp:-?}"
+  if [[ $rc = 0 && -n "$numobj" ]]; then
+    if [[ -n "$prev" && "$numobj" -gt 0 ]]; then
+      delta=$((numobj > prev ? numobj - prev : prev - numobj))
+      [[ $delta -lt $((numobj / 100 + 1)) ]] && plateau=$((plateau + 1)) || plateau=0
+    fi
+    prev="$numobj"
+    if [[ $plateau -ge 2 && "${ncomp:-0}" -ge 8 ]]; then
+      SETTLED=1
+      break
+    fi
+  fi
+  kill -0 "$EXE_PID" 2>/dev/null || {
+    say "FAIL: game died during settle"
+    break
+  }
+  sleep 10
+done
+cp "$OUT/enumerate_settle_$i.txt" "$OUT/enumerate_settled.txt" 2>/dev/null || true
+tail -15 "$OUT/enumerate_settled.txt" 2>/dev/null | tee -a "$LOG"
+shot "settle"
+winlist
+[[ "$SETTLED" = 1 ]] || say "WARN: settle plateau not confirmed in poll window (snapshots still attempted)"
+
+# --- snapshot helper ---------------------------------------------------------
+snapshot() {
+  local tag="$1"
+  say "snapshot $tag at +$(($(date +%s) - T_DISC))s"
+  timeout 60 python3 "$REPO_ROOT/tools/re/st_dumper.py" "$EXE_PID" --enumerate-only \
+    >"$OUT/enum_$tag.txt" 2>&1
+  say "enum_$tag rc=$?"
+  timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/laneB/live_census.py" "$EXE_PID" \
+    "$OUT/census_$tag.json" >"$OUT/census_$tag.log" 2>&1
+  say "census_$tag rc=$? $(head -c 300 "$OUT/census_$tag.log" 2>/dev/null | tr '\n' ' ')"
+  timeout 120 python3 "$REPO_ROOT/tools/re/offline_dump/laneC/gu_census.py" "$EXE_PID" \
+    --out "$OUT/gucensus_$tag.json" >"$OUT/gucensus_$tag.log" 2>&1
+  say "gucensus_$tag rc=$?"
+  timeout 60 python3 "$REPO_ROOT/tools/re/st_dumper.py" "$EXE_PID" \
+    --duration-s 12 --interval-ms 250 --out "$OUT/series_$tag.jsonl" \
+    >"$OUT/poll_$tag.log" 2>&1
+  say "poll_$tag rc=$? rows=$(wc -l <"$OUT/series_$tag.jsonl" 2>/dev/null || echo 0)"
+  shot "$tag"
+  winlist
+  ps -o pid=,etime=,pcpu=,stat= -p "$EXE_PID" 2>/dev/null | tee -a "$LOG" || say "game pid gone at $tag"
+}
+
+# --- event timeline ----------------------------------------------------------
+# fire due KEY/TYPE/CLICK/SNAP events until all snaps done or budget -50s
+declare -A fired_key=() fired_type=() fired_click=() fired_snap=()
+snaps_done=0
+nsnap=0
+IFS=',' read -ra _snaps <<<"$SNAP_TIMES"
+nsnap=${#_snaps[@]}
+deadline=$((SECONDS_RUN - 55))
+while :; do
+  now=$(($(date +%s) - T_DISC))
+  [[ $now -ge $deadline ]] && {
+    say "timeline budget reached at +${now}s"
+    break
+  }
+  kill -0 "$EXE_PID" 2>/dev/null || {
+    say "FAIL: game died at +${now}s"
+    break
+  }
+  if [[ -n "$KEY_EVENTS" ]]; then
+    for ev in ${KEY_EVENTS//,/ }; do
+      at="${ev%%:*}"
+      key="${ev#*:}"
+      [[ "$at" =~ ^[0-9]+$ && -n "$key" ]] || {
+        say "WARN: malformed KEY_EVENT skipped (want AT:KEY): $ev"
+        continue
+      }
+      [[ -z "${fired_key[$ev]:-}" && $now -ge $at ]] && {
+        fired_key[$ev]=1
+        say "t=+$now xdotool key $key"
+        xdotool key --delay 80 "$key" 2>>"$LOG" || say "key $key FAILED"
+        sleep 2
+        shot "key_$key"
+      }
+    done
+  fi
+  if [[ -n "$CLICK_EVENTS" ]]; then
+    # CLICK_EVENTS format: pipe-separated AT::X,Y entries, e.g. "75::640,360|95::640,500"
+    IFS='|' read -ra _cev <<<"$CLICK_EVENTS"
+    for ev in "${_cev[@]}"; do
+      [[ "$ev" == *::* ]] || {
+        say "WARN: malformed CLICK_EVENT skipped (want AT::X,Y): $ev"
+        continue
+      }
+      at="${ev%%::*}"
+      xy="${ev#*::}"
+      x="${xy%%,*}"
+      y="${xy##*,}"
+      [[ "$at" =~ ^[0-9]+$ && "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ ]] || {
+        say "WARN: malformed CLICK_EVENT skipped: $ev"
+        continue
+      }
+      [[ -z "${fired_click[$ev]:-}" && $now -ge $at ]] && {
+        fired_click[$ev]=1
+        say "t=+$now xdotool mousemove $x $y click 1"
+        xdotool mousemove "$x" "$y" click 1 2>>"$LOG" || say "click FAILED"
+        sleep 2
+        shot "click_${at}"
+      }
+    done
+  fi
+  if [[ -n "$TYPE_EVENTS" ]]; then
+    IFS='|' read -ra _tev <<<"$TYPE_EVENTS"
+    for ev in "${_tev[@]}"; do
+      # E4 root-cause (fixed): TYPE_EVENTS carried "92:grave" style entries
+      # (no ::), so ${ev%%::*} yielded the whole "92:grave" and
+      # [[ $now -ge $at ]] hit arithmetic syntax error. Validate: skip
+      # malformed entries with a loud log line instead of breaking.
+      [[ "$ev" == *::* ]] || {
+        say "WARN: malformed TYPE_EVENT skipped (want AT::TEXT): $ev"
+        continue
+      }
+      at="${ev%%::*}"
+      txt="${ev#*::}"
+      [[ "$at" =~ ^[0-9]+$ ]] || {
+        say "WARN: non-numeric TYPE_EVENT time skipped: $ev"
+        continue
+      }
+      [[ -z "${fired_type[$ev]:-}" && $now -ge $at ]] && {
+        fired_type[$ev]=1
+        say "t=+$now xdotool type: $txt"
+        xdotool type --delay 60 -- "$txt" 2>>"$LOG" || say "type FAILED"
+        sleep 2
+        shot "type_${at}"
+      }
+    done
+  fi
+  for at in "${_snaps[@]}"; do
+    [[ -z "${fired_snap[$at]:-}" && $now -ge $at ]] && {
+      fired_snap[$at]=1
+      snapshot "s${at}"
+      snaps_done=$((snaps_done + 1))
+    }
+  done
+  [[ $snaps_done -ge $nsnap ]] && {
+    say "all $nsnap snapshots done"
+    break
+  }
+  sleep 5
+done
+
+# --- UE log evidence ---------------------------------------------------------
+{
+  find "$PREFIX" "$REF_BUILD" -name "TAT*.log" -mmin -15 2>/dev/null | head -5
+  for f in $(find "$PREFIX" "$REF_BUILD" -name "TAT*.log" -mmin -15 2>/dev/null | head -3); do
+    echo "== $f ($(wc -l <"$f") lines)"
+    grep -iE "LoadMap|Bringing World|LogInit|Travel|open |Console|Teleport|appError|Fatal" "$f" | tail -30
+  done
+} | tee "$OUT/uelog.txt" | tee -a "$LOG"
+say "done: LABEL=$LABEL map=$MAP_LABEL settled=$SETTLED plateau=$plateau snaps=$snaps_done/$nsnap out=$OUT"
+exit 0

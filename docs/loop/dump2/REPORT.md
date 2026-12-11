@@ -153,10 +153,36 @@ counts match the censused 1/1/13/50 class totals within the EQS typing split
 (11 `EnvQuery`-typed dumps found; 2 of the 13 census entries are not
 `Type=EnvQuery` in their first entry — recorded, not guessed).
 
-The remaining 33 of 37 NEEDS-PRODUCER classes stay handed off with input glob
-+ sampled schema + consumer (`unparsed86.md`): producers write
-`game/data/generated/**` (`Makefile:132-140` NORMALIZERS) and this lane is
-chartered **no `game/` edits**, so wiring is a fix-lane ticket.
+**All 37 NEEDS-PRODUCER classes now have producers.** The other 33 are covered
+by `tools/re/offline_dump/dump2/extract_class_assets.py`:
+
+```
+classes_with_data=33/33 packages=135 missing=[]
+```
+
+Verbatim per-class counts (from the run): AimOffsetBlendSpace 1, BlendSpace 8,
+BlendSpace1D 5, InteractMontageMappingAsset 4, OSEGameplayAbilitySet 39,
+OSEGameplayEffectSet 11, OSELedgeAnimSet 4, OSEMantleAnimSet 7,
+OSEPingSystemInfoAsset 1, OSERadialSettingsAsset 1, OSESyncedAnimationDataAsset
+10, SyncedAnimationCharacterMontagesAsset 4, TATAICombatCombosAsset 1,
+TATAlertnessSettingsAsset 1, TATAnimSetMapping 6, TATAnimSetTagTriggerSet 1,
+TATCameraBobConfig 1, TATCameraDipConfig 1, TATCharacterAnimationMappingAsset 4,
+TATEscalationDataAsset 4, TATLocationLagConfig 1, TATMapSpriteDataAsset 1,
+TATMatchQuestDescription 2, TATPeriodicChirpEmitterToolSettings 2,
+TATPitchOffsetConfig 1, TATPlayerGlobalMaterialParameterConfig 1,
+TATPostMatchFeedbackTipDataAsset 1, TATRotationLagConfig 1,
+TATTransientMapActorDataAsset 1, TATTutorialScript 7, TATUIColorsData 1,
+UtilityBehaviorSet 1, UtilityStateEvaluator 1.
+
+Output `/tmp/opencode/dump2/static_extract/class_assets.json` (schema
+`tat2.dump2.class_assets/1`): per package, the class entry's `Properties`
+(bounded depth/array caps) plus a per-class `consumer_hits` grep over
+`game/src/**/*.gd` (all 33 report 0 files — matching Lane A's substring finding;
+generic-sweep consumption remains UNVERIFIED, as recorded in `unparsed86.md`).
+Spot checks: `TATAlertnessSettingsAsset` carries `DetectionAlertnessInfluences`
+and `DecaySettings`; `TATTutorialScript` (7) carries `Steps`; `TATCameraBobConfig`
+carries `LeftRightCurve/UpDownCurve/RollCurve`; `OSEGameplayAbilitySet` (39)
+carries `Abilities`.
 
 Two Lane-A corrections proven live:
 - `GameplayAbilityBlueprint` is **CONSUMED-GENERIC**, not unparsed:

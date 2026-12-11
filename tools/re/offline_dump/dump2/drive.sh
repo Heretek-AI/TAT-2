@@ -58,6 +58,17 @@ NAV_FILE="${NAV_FILE:-}"
 NAV_EDGES="${NAV_EDGES:-}"
 NAV_WAIT_MISSION="${NAV_WAIT_MISSION:-0}"
 CONTRACTS_AT="${CONTRACTS_AT:-}"
+UFUNCTION_AT="${UFUNCTION_AT:-}"
+UFUNCTION_NAME="${UFUNCTION_NAME:-}"
+GDB_CALL_AT="${GDB_CALL_AT:-}"
+GDB_TRAVEL_AT="${GDB_TRAVEL_AT:-}"
+GDB_TRAVEL_MAP="${GDB_TRAVEL_MAP:-/Game/Maps/FTUE/FTUE_P}"
+GDB_TRAVEL_TYPE="${GDB_TRAVEL_TYPE:-0}"
+GDB_CTRAVEL_AT="${GDB_CTRAVEL_AT:-}"
+GDB_CTRAVEL_URL="${GDB_CTRAVEL_URL:-/Game/Maps/FTUE/FTUE_P}"
+GDB_UFN_NAME="${GDB_UFN_NAME:-GetFtueState}"
+LIST_UFN_AT="${LIST_UFN_AT:-}"
+LIST_UFN_SUBSTR="${LIST_UFN_SUBSTR:-}"
 CONTRACT_POKE_AT="${CONTRACT_POKE_AT:-}"
 CONTRACT_POKE_TAG="${CONTRACT_POKE_TAG:-}"
 CONTRACT_POKE_STATE="${CONTRACT_POKE_STATE:-}"
@@ -604,6 +615,102 @@ print('path_polys=%s waypoint_hits=%s final_in_range=%s final_dist=%s' % (
         say "aim_${at} rc=$? $(grep -o '"dist_cm": [0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1) $(grep -o '"bearing_deg": [-0-9.]*' "$OUT/aim_${at}.json" 2>/dev/null | head -1)"
       }
     done
+  fi
+  # dump2 LIST_UFN_AT: enumerate live UFunction names containing SUBSTR.
+  if [[ -n "$LIST_UFN_AT" && -n "$LIST_UFN_SUBSTR" && -z "${fired_listufn:-}" && $now -ge $LIST_UFN_AT ]]; then
+    fired_listufn=1
+    timeout 180 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --list-ufunctions "$LIST_UFN_SUBSTR" \
+      >"$OUT/ufnlist_${LIST_UFN_AT}.json" 2>"$OUT/ufnlist_${LIST_UFN_AT}.log"
+    say "ufnlist rc=$? count=$(grep -c '"name":' "$OUT/ufnlist_${LIST_UFN_AT}.json" 2>/dev/null)"
+  fi
+  # dump2 GDB_CTRAVEL_AT: ProcessEvent APlayerController::ClientTravel.
+  if [[ -n "$GDB_CTRAVEL_AT" && -z "${fired_gdbctravel:-}" && $now -ge $GDB_CTRAVEL_AT ]]; then
+    fired_gdbctravel=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-object BP_TATThievesDenPlayerController_C \
+      >"$OUT/gdbctravel_pc.json" 2>"$OUT/gdbctravel_pc.log" || true
+    pc=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/gdbctravel_pc.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "ClientTravel" >"$OUT/gdbctravel_ufn.json" 2>"$OUT/gdbctravel_ufn.log" || true
+    ufn=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/gdbctravel_ufn.json'))
+except Exception: raise SystemExit
+r=[x for x in (d.get('rows') or []) if x.get('class')=='Function']
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    say "gdb-ctravel pc=${pc:-?} ufn=${ufn:-?} url=$GDB_CTRAVEL_URL"
+    if [[ -n "$pc" && -n "$ufn" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_clienttravel.sh" \
+        "$EXE_PID" "$pc" "$ufn" "$GDB_CTRAVEL_URL" 0 >"$OUT/gdbctravel.log" 2>&1 || true
+      say "gdb-ctravel rc=$? $(grep -E 'parms_ok|clienttravel_done|error' "$OUT/gdbctravel.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 GDB_TRAVEL_AT: ProcessEvent UTATTravelMgr::ServerInitiateTravel.
+  if [[ -n "$GDB_TRAVEL_AT" && -z "${fired_gdbtravel:-}" && $now -ge $GDB_TRAVEL_AT ]]; then
+    fired_gdbtravel=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-object TATTravelMgr >"$OUT/gdbtravel_mgr.json" 2>"$OUT/gdbtravel_mgr.log" || true
+    mgr=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/gdbtravel_mgr.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "ServerInitiateTravel" >"$OUT/gdbtravel_ufn.json" 2>"$OUT/gdbtravel_ufn.log" || true
+    ufn=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/gdbtravel_ufn.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    say "gdb-travel mgr=${mgr:-?} ufn=${ufn:-?} map=$GDB_TRAVEL_MAP type=$GDB_TRAVEL_TYPE"
+    if [[ -n "$mgr" && -n "$ufn" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_travel.sh" \
+        "$EXE_PID" "$mgr" "$ufn" "$GDB_TRAVEL_MAP" "$GDB_TRAVEL_TYPE" \
+        >"$OUT/gdbtravel.log" 2>&1 || true
+      say "gdb-travel rc=$? $(grep -E 'parms_ok|travel_call_done|error' "$OUT/gdbtravel.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 GDB_CALL_AT: locate the live save + UFunction, then ProcessEvent-call
+  # it in-process through gdb (experimental; may crash the game).
+  if [[ -n "$GDB_CALL_AT" && -z "${fired_gdbcall:-}" && $now -ge $GDB_CALL_AT ]]; then
+    fired_gdbcall=1
+    timeout 120 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-save >"$OUT/gdbsave.json" 2>"$OUT/gdbsave.log" || true
+    save=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/gdbsave.json'))
+except Exception: raise SystemExit
+print(max((c['addr'] for c in d.get('save_candidates') or []), key=lambda a:int(a,16)))" 2>/dev/null)
+    timeout 120 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "$GDB_UFN_NAME" >"$OUT/gdbufn.json" 2>"$OUT/gdbufn.log" || true
+    ufn=$(python3 -c "
+import json
+try: d=json.load(open('$OUT/gdbufn.json'))
+except Exception: raise SystemExit
+r=d.get('rows') or []
+print(r[0]['addr'] if r else '')" 2>/dev/null)
+    say "gdb-call save=${save:-?} ufn=${ufn:-?}"
+    if [[ -n "$save" && -n "$ufn" ]]; then
+      bash "$REPO_ROOT/tools/re/offline_dump/dump2/gdb_call_ufunction.sh" \
+        "$EXE_PID" "$save" "$ufn" 32 >"$OUT/gdbcall.log" 2>&1 || true
+      say "gdb-call rc=$? $(grep -E 'buf=|ret_byte=' "$OUT/gdbcall.log" | tr '\n' ' ')"
+    fi
+  fi
+  # dump2 UFUNCTION_AT: locate a live UFunction object for ProcessEvent calls.
+  if [[ -n "$UFUNCTION_AT" && -n "$UFUNCTION_NAME" && -z "${fired_ufn:-}" && $now -ge $UFUNCTION_AT ]]; then
+    fired_ufn=1
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --find-ufunction "$UFUNCTION_NAME" \
+      >"$OUT/ufn_${UFUNCTION_AT}.json" 2>"$OUT/ufn_${UFUNCTION_AT}.log"
+    say "ufn rc=$? $(head -c 400 "$OUT/ufn_${UFUNCTION_AT}.json" 2>/dev/null | tr '\n' ' ')"
   fi
   # dump2 CONTRACTS_AT / CONTRACT_POKE_AT: read or write saved contract state.
   if [[ -n "$CONTRACTS_AT" && -z "${fired_contracts:-}" && $now -ge $CONTRACTS_AT ]]; then

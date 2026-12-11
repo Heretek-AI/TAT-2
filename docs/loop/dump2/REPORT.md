@@ -61,6 +61,10 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E48 | **OldManor, nav A* live** | ladder + `--servo-nav`: `path_polys=14`, waypoints `[[880,11115,748],…]`, `final_in_range=True final_dist=131.7`; screenshot shows **`[F] [HOLD] TAKE PURSE`** in-mission |
 | D2E49 | nav run (flake) | mission loaded (`GU 128104`) but `path_polys=0` (start-poly selection) — recorded as flake, not a pass |
 | D2E64–D2E66 | Den, **contract-state write** | offsets fixed (`Contracts` @save`+0x110`, `LastActiveContract` @`+0x120`; entries `FTATContractWithStatus` tag@0x0/state@0x8 stride 0xC). D2E66 read the live save `0x414e200`: `Contract.Main.1 state 3 (Outro)` → write `2 (Objective)`, `write_bytes=1`, `set_active_bytes=8`. CityMap join still did not render (`GU 72593`, s160); `Contract.Main.1` has an **empty `Map`**, so it plausibly has no CityMap node — tutorial missions may be launched by the tutorial runner, not the map |
+| D2E71–D2E72 | **in-process UFunction call** | `GetFtueState` UFunction located (`0x7fffde41a078`, ParmsSize 1); gdb `ProcessEvent@0x14135d0b0` call executed and returned (`ret_byte=0`, no crash) — first proven engine-side call capability |
+| D2E73–D2E76 | travel via `UTATTravelMgr::ServerInitiateTravel` | UFunction found (ParmsSize 25); parms built in-process (FString `/Game/Maps/FTUE/FTUE_P`, TravelType 0) and ProcessEvent called (`parms_ok … travel_call_done`); **no world change** (`GU 72243`, Den classes) |
+| D2E77–D2E78 | travel via `PlayerController::ClientTravel` and `TravelType=1` | both calls execute cleanly (`clienttravel_done`), **no world change** (`GU 72243`) |
+| D2E79 | UFunction census (`Server*`) | 160 live functions; only travel entries are `TATTravelMgr::ServerInitiateTravel(25)` / `ServerInitiateTravelToWorld(49)`; no `UWorld::ServerTravel` UFunction registered |
 | D2E69 | Den, test-contract interactable | servo `205.7 cm` (target on an upper shelf, z 5164 vs floor 4011); `f` inert; saved `Contract.Main.1` unchanged (`state 3`, readback). Heuristic disproven as an input route |
 | D2E70 | OldManor, clue + alternating strafe | ladder missed the join this run (`nav-wait numobj=72719` repeatedly = Den), so the nav servo never had a mission — invalid run, no clue data |
 | D2E68 | Den, contract Active + node join retry | with `Contract.Main.1=Objective + LastActiveContract` (readback verified), the CityMap **`JOIN GAME F` prompt renders again** (`shot_s180.png`), but `f` produces **no modal and no travel** (`shot_s195/s210/s235.png`; `GU` stays `72593`) — silent rejection consistent with the contract's empty `Map` |
@@ -262,6 +266,14 @@ read-only queries once the project is rebuilt (steps in
    surface once its class/function offsets are decoded, or (c) a pre-FTUE save
    where the Tutorial contract is offered in the mission lobby. The FTUE
    *tutorial overlay* itself is proven live (D2E10/11).
+   **Engine-side call capability (D2E71–D2E79)**: `ProcessEvent@0x14135d0b0`
+   is callable from gdb with hand-built parms (proven on `GetFtueState`). Both
+   travel entries (`ServerInitiateTravel` 25 B, `ClientTravel` 36 B) execute and
+   return cleanly but leave the world unchanged (`GU 72243`, Den classes), and no
+   `UWorld::ServerTravel` UFunction is registered. Closer: call
+   `ServerInitiateTravelToWorld` with a valid 49-byte `TSoftObjectPtr<UWorld>`
+   parms or Ghidra the early-out in `ServerInitiateTravel` (needs DoorProject).
+
    **Static launch-path dead end (D2E66 follow-up)**: `DT_Missions_Tutorial`
    row `Mission.Tutorial.Single` has only `QuestGraph:
    /Game/Maps/FTUE/QG_FTUE_Single`; `QG_FTUE_Single.json` contains **no

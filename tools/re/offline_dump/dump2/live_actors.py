@@ -238,6 +238,12 @@ def main():
                          "requires --yes-i-mean-it")
     ap.add_argument("--find-save", action="store_true",
                     help="print TATSaveGame addr + current FtueState byte")
+    ap.add_argument("--find-ufunction", default="", metavar="NAME",
+                    help="locate a live UFunction object by name and print offsets")
+    ap.add_argument("--find-object", default="", metavar="CLASSNAME",
+                    help="list live instances whose class name equals CLASSNAME")
+    ap.add_argument("--list-ufunctions", default="", metavar="SUBSTR",
+                    help="list live UFunction objects whose name contains SUBSTR")
     ap.add_argument("--find-contracts", action="store_true",
                     help="list saved contracts (tag, state) from TATSaveGame")
     ap.add_argument("--contract-poke", default="", metavar="TAG",
@@ -495,6 +501,74 @@ def main():
                 default=str,
             )
         )
+        return 0
+
+    if args.list_ufunctions:
+        sub = args.list_ufunctions
+        rows = []
+        for o in objs:
+            try:
+                nm = namer.name_of_obj(o) or ""
+                if sub not in nm:
+                    continue
+                cls = rd.u64(o + CLASS_OFF)
+                cname = namer.name_of_obj(cls) or ""
+                if "Function" not in cname:
+                    continue
+                outer = rd.u64(o + 0x20)
+                rows.append({"name": nm, "addr": hex(o), "outer": namer.name_of_obj(outer),
+                             "parms_size": struct.unpack("<H", rd.read(o + 0xB6, 2))[0]})
+            except OSError:
+                continue
+        rows.sort(key=lambda r: (r["outer"] or "", r["name"]))
+        print(json.dumps({"mode": "UFUNCTIONS", "substr": sub, "count": len(rows),
+                          "rows": rows[:400]}, indent=1))
+        return 0
+
+    if args.find_object:
+        want = args.find_object
+        rows = []
+        for o in objs:
+            try:
+                cls = rd.u64(o + CLASS_OFF)
+                cname = namer.name_of_obj(cls) or ""
+            except OSError:
+                continue
+            if cname != want:
+                continue
+            outer = None
+            try:
+                outer = namer.name_of_obj(rd.u64(o + 0x20))
+            except OSError:
+                pass
+            rows.append({"addr": hex(o), "name": namer.name_of_obj(o), "outer": outer})
+        print(json.dumps({"mode": "FIND-OBJECT", "class": want, "count": len(rows),
+                          "rows": rows[:50]}, indent=1))
+        return 0
+
+    # --- UFunction locator (for in-process ProcessEvent calls) -------------
+    if args.find_ufunction:
+        want = args.find_ufunction
+        rows = []
+        for o in objs:
+            try:
+                if (namer.name_of_obj(o) or "") != want:
+                    continue
+                cls = rd.u64(o + CLASS_OFF)
+                cname = namer.name_of_obj(cls) or ""
+            except OSError:
+                continue
+            if "Function" not in cname:
+                continue
+            outer = rd.u64(o + 0x20)
+            rows.append({
+                "addr": hex(o), "class": cname,
+                "outer": hex(outer),
+                "outer_name": namer.name_of_obj(outer),
+                "parms_size": struct.unpack("<H", rd.read(o + 0xB6, 2))[0],
+                "func_ptr": hex(rd.u64(o + 0xD8)),
+            })
+        print(json.dumps({"mode": "UFUNCTION", "name": want, "rows": rows}, indent=1))
         return 0
 
     # --- contracts: FTATPlayerProgression.Contracts (TArray @save+0x108)

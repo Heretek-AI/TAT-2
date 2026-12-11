@@ -29,6 +29,7 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E5 | Den | FTUE-loader sweep negative (27 f/look events, screenshots) |
 | D2E6 | mission (mixed Guildhall+OldManor markers → **map identity UNVERIFIED**) | GU `128121`, actors `5207`, `550` run=0 rows / `22` objs |
 | D2E7 | Guildhall | teleport-to-nearest loot + clue: writes OK, **snap-back measured** |
+| D2E7–D2E25 | (all maps) | **camera finding**: distinct written positions (e.g. D2E4 `[100,27050,4102]`, D2E25 `[396.9,26802,4102]`) render the *same* view; only `ControlRotation` writes move the camera. Raw `RelativeLocation` writes are memory-only |
 | D2E8 | Den (FTUE poke) | wrote save `FtueState` 2→1 on a **template** object; Den loaded, game exited at +134 s (cause UNVERIFIED) |
 | D2E9 | — | game died +12 s (corrupt prefix after D2E8); prefix refreshed from origin, kept as `tat2-dump2-prefix.crashed-D2E8` |
 | D2E10 | Den + **FTUE tutorial overlay** | save poke 2→1 on live instance; **7 tutorial waypoints + `BP_TutorialFairy_C`** present (D2E2: 0), GU `72708` vs `72247`; screenshot `shot_s190.png` = tutorial modal |
@@ -39,6 +40,7 @@ questions**. Everything unrun is marked UNVERIFIED; no measurement is guessed.
 | D2E15 | Guildhall (fast teleport→f) | mission not loaded this ladder run (lobby READY timing miss): teleport-nearest returned `no placed candidate found`; no new prompt data |
 | D2E16–D2E18 | Den, FTUE state, CityMap node | teleport/camera probes: pawn rotation does not move the camera (D2E17); writing `AController::ControlRotation`+0x328 DOES (D2E18) |
 | D2E19–D2E23 | Den, FTUE state, CityMap table | stand-height/pitch sign fixes; final run walked into the table volume (camera inside parchment), no `[F]` prompt; FTUE_P still not entered |
+| D2E24–D2E25 | Den, tabletop-derived stand | `--goto-citymap` reads BP_CityMap children (parchment at world `[276.90, 26802.07, 4111.37]`), writes stand `[396.90, 26802.07, 4102.37]` + ControlRotation `[-49.60, 180.0, 0.0]`; rendered frame is **unchanged** from every prior write |
 
 Every run, verbatim from `run_<LABEL>.log`:
 `leftover_game_procs: 0  (own prefix /tmp/opencode/tat2-dump2-prefix only; …)`
@@ -54,7 +56,7 @@ documented in `drive.sh` as the D2E1 root cause.
 |---|---|---|
 | 1. Mission tour | **2/3 mission maps + FTUE overlay** | OldManor (F9), Guildhall (D2E3), **FTUE tutorial overlay live** (D2E10/D2E11: `BP_ThievesDenFTUELoader` gate `GetFtueState()==1` proven by save poke 2→1 → `ThievesDenTest_FTUE` streamed: 7 `BP_TutorialFairy_Waypoint_C` vs 0 in D2E2). The separate **FTUE mission map** `/Game/Maps/FTUE/FTUE_P` (mission `Mission.Tutorial.Single`) was **not entered**. Step-graph decode (`DA_Tutorial_ThievesDen.json`, 14 steps): the `note for ye` prompt is step 2 *Complete Contract*, whose **ExitCondition is `Contract.Main.1 == Complete`** — the prompt is flavor; the intended route is the CityMap. `Contract.Main.1` = `A Simple Job` with **empty `Map`** and `Loot.Quest.Tutorial.Jewel` → the tutorial mission. Camera aim is now solved (`AController::ControlRotation`+0x328; pawn-rotation writes are inert, D2E17/D2E18), but D2E19–D2E23 could not place the stand point correctly in the attic (final run ended inside the table volume), so the node prompt never fired |
 | 2. Prompts/interactions | **PARTIAL: tutorial prompts captured; interaction prompts negative** | Live UI strings captured (D2E10 `shot_s190.png`, D2E11 `shot_s100/s150.png`): `Welcome tae your Thief's Den. Ye can relax here, change yer clothes, an' switch yer tools. The Guild'll also call ye on that Electogram with any Contracts they want ye tae do.` + `[SPACE] CONTINUE`; then `Looks like there's a note for ye.` — advanced by synthesized SPACE. In-mission loot/clue `[F]` prompts: not captured (D2E5/D2E6/D2E7); teleport writes persist ≥2 s but snap back by +43 s (`teleportn_242.loc_before [3491.91, 12346.93, 980.56]`) → range/aim lost before the keypress |
-| 3. Teleport POIs | **PARTIAL (write works, persistence short)** | D2E4 3 stops (Den), D2E5 2, D2E6 1 (in-mission), D2E7 2 (`--teleport-nearest`, 147/4 candidates considered). All writes return 24 bytes; immediate and +2 s probes = target; ≥43 s = snap-back |
+| 3. Teleport POIs | **MEMORY-ONLY — camera does not follow** | D2E4 3 stops (Den), D2E5 2, D2E6 1 (in-mission), D2E7 2 (`--teleport-nearest`, 147/4 candidates considered). All writes return 24 bytes; immediate and +2 s probes = target; ≥43 s = snap-back |
 | 4. Static gaps | **DONE (files committed)** | 107 dispositions + 86 class dispositions, independently recomputed; see §3 |
 | 5. Native behaviours | **NEEDS-GHIDRA (0/2 queries used)** | `find /tmp $HOME /var/tmp -maxdepth 5 -iname 'DoorProject*'` → no output; `/tmp/tat2_re_tools` absent. No decompilation claimed |
 
@@ -168,10 +170,12 @@ read-only queries once the project is rebuilt (steps in
    **New capability**: `live_actors.py --goto-actor` writes loc + ControlRotation
    (0x328) so the camera can be aimed deterministically; the remaining miss is
    the stand point in the attic (MapNode/table geometry), not aim.
-2. **In-mission interaction prompts** — closer: teleport write **plus an
-   engine-side position set** (write `RelativeLocation` *and* re-issue the
-   movement component's replicated target in the same frame), or drive
-   locomotion to the POI within interaction range; snap-back is the blocker.
+2. **In-mission interaction prompts** — blocker refined (D2E17–D2E25): a raw
+   `RelativeLocation` write moves the pawn's memory but **not the rendered
+   camera/view target**, so a teleported-to POI is never actually framed;
+   `ControlRotation` (0x328) is the only camera control that works. Closer:
+   engine-side movement (synthesized W/A/S/D + mouse to the POI, as Lane F did
+   for the CityMap table) or a movement-component target write, then `f`.
    Tutorial prompts are already captured (D2E10/11).
 3. **OldManor vs Guildhall identity in D2E6** — closer: census
    `BP_Readable_ClueSpawner_Guildhall_C` vs `BP_LineMesh_OldManor_*` both

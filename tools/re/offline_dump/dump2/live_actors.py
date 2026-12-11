@@ -150,6 +150,8 @@ def main():
                     help="pitch (deg) to write; negative looks down")
     ap.add_argument("--goto-keepz", action="store_true",
                     help="keep the pawn's current Z when teleporting (avoid floor clip)")
+    ap.add_argument("--goto-citymap", action="store_true",
+                    help="stand at the live BP_CityMap tabletop component and aim at it")
     ap.add_argument("--yes-i-mean-it", action="store_true")
     ap.add_argument("--root-off", type=lambda s: int(s, 0), default=None)
     args = ap.parse_args()
@@ -425,6 +427,103 @@ def main():
                                 "reads this gate (BP_ThievesDenFTUELoader bytecode)"})
         print(json.dumps(doc, indent=1))
         return 0
+
+    # --- goto-citymap: derive the stand from the live tabletop component ---
+    if args.goto_citymap:
+        import math as _m3
+        if not args.yes_i_mean_it:
+            print("refusing goto-citymap without --yes-i-mean-it", file=sys.stderr)
+            return 2
+        if not player:
+            print("no player pawn found; refusing", file=sys.stderr)
+            return 3
+        tgt = next((r for r in player
+                    if "BP_Player_Base_C" in (r.get("class_chain") or [])), player[0])
+        actor = None
+        for o in objs:
+            try:
+                if (namer.name_of_obj(rd.u64(o + CLASS_OFF)) or "") == "BP_CityMap_C":
+                    actor = o
+                    break
+            except OSError:
+                continue
+        if actor is None:
+            print(json.dumps({"mode": "GOTO-CITYMAP", "error": "BP_CityMap_C not resident"}))
+            return 5
+        acl = rd.u64(actor + CLASS_OFF)
+        aroot, aloc = root_and_loc(actor, root_off)
+        comps = []
+        for o in objs:
+            try:
+                if rd.u64(o + 0x20) != actor:
+                    continue
+                ccls = rd.u64(o + CLASS_OFF)
+                cname = namer.name_of_obj(ccls) or ""
+            except OSError:
+                continue
+            if "StaticMeshComponent" not in " ".join(chain_names(ccls)) and "StaticMeshComponent" not in cname:
+                continue
+            loc = comp_loc(rd, o)
+            if loc is None:
+                continue
+            try:
+                scl = read_vec3(rd, o + SCENE_SCALE)
+            except OSError:
+                scl = [1, 1, 1]
+            comps.append({"comp": o, "class": cname, "rel": loc, "scale": scl})
+        if not comps:
+            print(json.dumps({"mode": "GOTO-CITYMAP", "error": "no StaticMeshComponent children",
+                              "actor": hex(actor), "actor_loc": aloc}))
+            return 5
+        # Some children carry world-space coords in RelativeLocation
+        # (bAbsoluteLocation); normalise, keep the ones near the actor, then
+        # pick the highest surface = the parchment/table top (D2E24 postmortem:
+        # the +100 cm child at world z 4111 is the map surface).
+        def world_of(c):
+            r = c["rel"]
+            if abs(r[0] - aloc[0]) < 1 and abs(r[1] - aloc[1]) < 1:
+                return list(r)  # absolute-space component
+            return [aloc[0] + r[0], aloc[1] + r[1], aloc[2] + r[2]]
+        near = [c for c in comps
+                if abs(world_of(c)[0] - aloc[0]) < 400 and abs(world_of(c)[1] - aloc[1]) < 400]
+        pool = near or comps
+        pool.sort(key=lambda c: world_of(c)[2], reverse=True)
+        top = pool[0]
+        world = world_of(top)
+        # capsule centre stands on the attic floor (~root z + 91)
+        sz = aloc[2] + 91.0
+        sx, sy = world[0] + args.goto_dist, world[1]
+        tz = world[2] + 10.0
+        yaw = _m3.degrees(_m3.atan2(world[1] - sy, world[0] - sx))
+        eye = sz + 160.0
+        pitch = _m3.degrees(_m3.atan2(tz - eye, max(args.goto_dist, 1.0)))
+        rot = [pitch, yaw, 0.0]
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        class IOV4(ctypes.Structure):
+            _fields_ = [("iov_base", ctypes.c_void_p), ("iov_len", ctypes.c_size_t)]
+        def wr4(addr, payload):
+            buf = ctypes.create_string_buffer(payload, len(payload))
+            li = IOV4(ctypes.addressof(buf), len(payload))
+            ri = IOV4(addr, len(payload))
+            return libc.process_vm_writev(ctypes.c_int(args.pid), ctypes.byref(li),
+                                          ctypes.c_size_t(1), ctypes.byref(ri),
+                                          ctypes.c_size_t(1), ctypes.c_ulong(0))
+        root = int(tgt["root"], 16)
+        n1 = wr4(root + SCENE_LOC, struct.pack("<3d", sx, sy, sz))
+        n2 = wr4(root + SCENE_ROT, struct.pack("<3d", *rot))
+        ctrl = tgt.get("controller")
+        n3 = wr4(int(ctrl, 16) + 0x328, struct.pack("<3d", *rot)) if ctrl else None
+        print(json.dumps({
+            "mode": "GOTO-CITYMAP", "actor": hex(actor), "actor_loc": aloc,
+            "components": [{**{k: v for k, v in c.items() if k != "comp"},
+                            "comp": hex(c["comp"])} for c in comps[:8]],
+            "chosen_tabletop": {"class": top["class"], "world": world,
+                                "rule": "highest near-actor surface"},
+            "stand": [sx, sy, sz], "rot_written": rot, "write_loc": n1,
+            "write_rot": n2, "write_ctrlrot": n3, "loc_after": comp_loc(rd, root),
+        }, indent=1, default=str))
+        return 0 if n1 == 24 else 4
 
     # --- goto-actor: write loc AND rot so the camera faces the target ------
     if args.goto_actor:

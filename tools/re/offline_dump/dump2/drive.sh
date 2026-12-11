@@ -50,6 +50,7 @@ TELEPORT_NEAREST_EVENTS="${TELEPORT_NEAREST_EVENTS:-}"
 FTUE_POKE_AT="${FTUE_POKE_AT:-}"
 FTUE_POKE_STATE="${FTUE_POKE_STATE:-1}"
 GOTO_EVENTS="${GOTO_EVENTS:-}"
+GOTO_CITYMAP_AT="${GOTO_CITYMAP_AT:-}"
 DEADLINE_PAD="${DEADLINE_PAD:-55}"
 [[ "$SECONDS_RUN" -le 300 ]] || {
   echo "BLOCKED: SECONDS=$SECONDS_RUN > 300 cap"
@@ -537,6 +538,16 @@ while :; do
         shot "teleport_${at}"
       }
     done
+  fi
+  # dump2 GOTO_CITYMAP_AT: stand at the live BP_CityMap tabletop and aim at it
+  if [[ -n "$GOTO_CITYMAP_AT" && -z "${fired_citymap:-}" && $now -ge $GOTO_CITYMAP_AT ]]; then
+    fired_citymap=1
+    say "t=+$now GOTO-CITYMAP (tabletop-derived stand)"
+    timeout 150 python3 "$REPO_ROOT/tools/re/offline_dump/dump2/live_actors.py" \
+      "$EXE_PID" --goto-citymap --yes-i-mean-it >"$OUT/goto_citymap.json" 2>"$OUT/goto_citymap.log"
+    say "goto_citymap rc=$? $(head -c 500 "$OUT/goto_citymap.json" 2>/dev/null | tr '\n' ' ')"
+    sleep 1
+    shot "citymap"
   fi
   # dump2 GOTO_EVENTS: pipe list AT::CLASS_SUBSTR[:DIST[:PITCH]] — writes
   # RelativeLocation AND RelativeRotation so the camera faces the target.

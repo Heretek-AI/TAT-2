@@ -650,7 +650,35 @@ func cleanup_on_exit() -> void:
 			(bed as Node).set("stream", null)
 			(bed as Node).free()
 	_beds.clear()
+	# Fading-out beds were erased from _beds by stop_bed but stay children
+	# until their tween callback frees them; kill any still tracked here.
+	for fade_v: Variant in _fading_beds.values():
+		if fade_v is Dictionary:
+			var fade_player: Node = (fade_v as Dictionary).get("player") as Node
+			if fade_player != null and is_instance_valid(fade_player):
+				fade_player.call("stop")
+				fade_player.set("stream", null)
+				fade_player.free()
 	_fading_beds.clear()
+	# Sustained loop cues (_loop_players) are children too, so the child
+	# loop above already freed every one still in the tree. Any handle
+	# pointing at an unadded player (never a child, so never freed above)
+	# is stopped+freed here. `is`/`as` on a freed Variant throws in
+	# Godot 4.7.2, so liveness is probed with is_instance_valid() on the
+	# Variant itself (the one non-throwing check) before any `is` test.
+	for loop_key_k: Variant in _loop_players.keys():
+		var loop_held: Variant = _loop_players[loop_key_k]
+		var loop_player: Node = null
+		if loop_held is Dictionary:
+			var loop_pv: Variant = (loop_held as Dictionary).get("player")
+			if is_instance_valid(loop_pv) and loop_pv is Node:
+				loop_player = loop_pv as Node
+		elif is_instance_valid(loop_held) and loop_held is Node:
+			loop_player = loop_held as Node
+		if loop_player != null:
+			loop_player.call("stop")
+			loop_player.set("stream", null)
+			loop_player.free()
 	_loop_players.clear()
 	_cue_last_msec.clear()
 	_bed_loop_cache.clear()
@@ -3414,9 +3442,15 @@ func _stop_loop_key(key: String) -> void:
 	var held: Variant = _loop_players[key]
 	_loop_players.erase(key)
 	var player: Node = null
+	# The child loop in cleanup_on_exit frees loop players before this
+	# map is cleared; a freed handle must read as absent, not error.
+	# `is` on a freed Variant throws in Godot 4.7.2, so liveness is
+	# probed with is_instance_valid() first (the one non-throwing check).
 	if held is Dictionary:
-		player = (held as Dictionary).get("player") as Node
-	elif held is Node:
+		var held_player: Variant = (held as Dictionary).get("player")
+		if is_instance_valid(held_player) and held_player is Node:
+			player = held_player as Node
+	elif is_instance_valid(held) and held is Node:
 		player = held as Node
 	if player != null and is_instance_valid(player):
 		player.call("stop")

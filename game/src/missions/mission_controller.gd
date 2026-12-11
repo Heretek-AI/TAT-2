@@ -1374,16 +1374,14 @@ func start_contract(order: int) -> void:
 	# population is unchanged by the safe-room fix.
 	var anchor: Vector3 = spawn_anchor if spawn_anchor_valid else (player.global_position if player != null else Vector3.ZERO)
 	_spawn_swinging_doors(ue_level_data)
-	# N-P1: the nav region is built after the sublevels AND the swinging doors,
-	# then the mission waits for the navigation server to commit it.
-	# Depth-1 (e2e_a2 zero-population): the population calls below live behind
-	# this await — when the nav commit never resolves ready (guildhall
-	# wait_ready hit the READY_MAX_FRAMES timeout in the harness), the frame
-	# wait released instantiate_mission's "swinging doors present" gate and the
-	# harness measured a door-only mission (0 guards/civilians, empty
-	# contract_intro/escapes). Guard/AI movement needs the map; population
-	# does not, so spawn population first and let only the optional door-link
-	# registration wait on the nav commit.
+	# Depth-1 (e2e_a2 zero-population): population/letter/ready publish
+	# BEFORE the optional nav await. The nav commit steers patrol movement;
+	# it never gates population/letter/readiness — when the guildhall commit
+	# resolved slowly, the harness's frame gate released on "doors present"
+	# and measured a half-built mission (guards/civilians/intro/escapes all
+	# 0 even though the population calls were queued behind the await).
+	# Population + letter + ready publish first; nav region + door links
+	# finish after (see below).
 	if not is_inside_tree(): return
 	if map_id == "thieves_den":
 		_setup_thieves_den_hub(anchor, ue_level_data)

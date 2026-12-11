@@ -7124,6 +7124,20 @@ func _initialize() -> void:
 	await process_frame
 	# 53g. An authored locked door (level 3, inside the authored 4 cap) opens
 	# through the lockpick path. No spawn index participates any more.
+	# HUD seam (swinging_door.gd:1166-1179): interact(null) with no HUD takes
+	# the off-tree/no-actor branch (:1199-1205) and progress caps at 0.99, so
+	# it can never unlock. Mirror test_gc_break_trigger.gd's HudStub: record
+	# the minigame call and hold its callback pending (like the real HUD,
+	# open until struck/cancelled) until this leg completes the pick below.
+	var dr53_hud := Dr53HudStub.new()
+	dr53_hud.name = "Suite53HudStub"
+	root.add_child(dr53_hud)
+	dr53_hud.add_to_group("hud")
+	var dr53_actor := Node3D.new()
+	dr53_actor.name = "Suite53LockpickActor"
+	dr53_actor.position = dr53_base + Vector3(10.0, 0.0, 1.0)
+	root.add_child(dr53_actor)
+	await process_frame
 	var dr53_lock: Node = dr53_swing.new() as Node
 	var dr53_lbase := dr53_base + Vector3(10.0, 0.0, 0.0)
 	dr53_lock.call(
@@ -7153,8 +7167,13 @@ func _initialize() -> void:
 	else:
 		var dr53_spins := 0
 		while bool(dr53_lock.get("locked")) and dr53_spins < 12:
-			dr53_lock.call("interact", null)
+			dr53_lock.call("interact", dr53_actor)
 			dr53_spins += 1
+			if bool(dr53_lock.get("is_lockpicking")):
+				# The stub held the callback pending; the player has now
+				# struck the pick (count5 source of the 12-attempt cap).
+				# The callback resolves synchronously, so no frame await.
+				dr53_hud.complete_pending(true)
 		if bool(dr53_lock.get("locked")):
 			printerr("FAIL: 53 lockpick path never unlocked after ", dr53_spins, " attempts")
 			dr53_ok = false
@@ -7171,6 +7190,8 @@ func _initialize() -> void:
 				printerr("FAIL: 53 lockpicked door did not swing open")
 				dr53_ok = false
 	dr53_lock.queue_free()
+	dr53_actor.queue_free()
+	dr53_hud.queue_free()
 	await process_frame
 	if not dr53_ok:
 		fails += 1
@@ -13115,9 +13136,14 @@ func _run_suite95(host: Node) -> Array[String]:
 					problems.append("mantle band %s missing from data or table" % band)
 					continue
 				var authored: float = float((clips[clip_name] as Dictionary).get("length", 0.0))
+				# AN_Mantle_300CM_Montage authors RateScale 1.5 (dump :535;
+				# FP_ROLE_RATES animation_library.gd:193-194), so the 2.583333 s
+				# clip plays in 1.722222 s wall-time; every other band authors
+				# no RateScale (== 1.0). The table stores wall-time.
+				var authored_wall: float = authored / 1.5 if band == "mantle_300" else authored
 				var used: float = float(table[band])
-				if absf(authored - used) > 0.01:
-					problems.append("mantle band %s uses %.3fs, authored %.3fs" % [band, used, authored])
+				if absf(authored_wall - used) > 0.01:
+					problems.append("mantle band %s uses %.3fs, authored %.3fs (rate-adjusted %.3fs)" % [band, used, authored, authored_wall])
 	else:
 		problems.append("anims_meta.json missing; mantle duration cannot be checked")
 
@@ -13557,7 +13583,11 @@ func _run_suite97(host: Node) -> Array[String]:
 	key_guard.call("interact", thief_stub)
 	if not bool(gs.call("has_stolen_key", "key_guildhall")):
 		problems.append("91h pickpocket did not grant the Guildhall Key (keys %d -> %d)" % [keys_before, (gs.get("stolen_keys") as Array).size()])
-	if str(key_guard.call("escalation_profile")) != "guardbase":
+	# Rule-3 flip (authored truth): BP_GuardSecurity_KeyHolder_C inherits
+	# BP_GuardEnforcer_Club_C (KeyHolder.json:43-46 Super), whose controller is
+	# AIC_Bouncer_C (Club.json:248-250); guard_roster.gd:50-55 maps the bucket
+	# to PROFILE_BOUNCER. The old guardbase pin contradicted the authored chain.
+	if str(key_guard.call("escalation_profile")) != "bouncer":
 		problems.append("91h KeyHolder profile=%s" % str(key_guard.call("escalation_profile")))
 	key_guard.queue_free()
 	thief_stub.queue_free()
@@ -13958,6 +13988,26 @@ func _ai_damage_stub(host: Node, at: Vector3) -> CharacterBody3D:
 	body.position = at
 	host.add_child(body)
 	return body
+
+
+## Suite 53g HUD stub for the swinging_door lockpick seam: records each
+## start_lockpick_minigame call and holds the completion callback pending
+## (the real HUD minigame stays open until the player strikes/cancels;
+## complete_pending plays the strike). Mirrors HudStub in
+## test_gc_break_trigger.gd.
+class Dr53HudStub extends Node:
+	var calls: Array = []
+	var _pending: Callable = Callable()
+
+	func start_lockpick_minigame(level: int, label: String, callback: Callable) -> void:
+		calls.append({ "level": level, "label": label })
+		_pending = callback
+
+	func complete_pending(success: bool = true) -> void:
+		if _pending.is_valid():
+			var cb: Callable = _pending
+			_pending = Callable()
+			cb.call(success)
 
 
 ## W3 device suite mocks: a body with the authored standing/crouch heights and

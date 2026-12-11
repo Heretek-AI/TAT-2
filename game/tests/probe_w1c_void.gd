@@ -7,6 +7,7 @@ extends SceneTree
 const MISSION_SCRIPT_PATH := "res://src/missions/mission_controller.gd"
 
 var fails: int = 0
+var _orphan_probe: Node = null
 
 
 func _init() -> void:
@@ -20,8 +21,16 @@ func _make_mc() -> Node:
 	var LightProbeScript: GDScript = load("res://src/stealth/light_probe.gd") as GDScript
 	var MissionScript: GDScript = load(MISSION_SCRIPT_PATH) as GDScript
 	var mc: Node = MissionScript.new() as Node
+	var orphan_probe: Node = null
 	if LightProbeScript != null:
-		mc.light_probe = LightProbeScript.new()
+		# add_child runs _ready, which replaces mc.light_probe with its
+		# own instance (mission_controller.gd:277-278): this pre-made
+		# probe is never in the tree, so nothing frees it later. Keep
+		# the handle and free it in _run's teardown (orphan Node +
+		# GDScript + GDScriptNativeClass leaked at exit otherwise).
+		orphan_probe = LightProbeScript.new() as Node
+		mc.light_probe = orphan_probe
+	_orphan_probe = orphan_probe
 	root.add_child(mc)
 	mc.call("_setup_environment")
 	return mc
@@ -140,5 +149,16 @@ func _run() -> void:
 		_check(false, "environment present")
 	print("W1C_VOID_SAMPLE checks done fails=", fails)
 	if mc != null:
+		# queue_free(mc) releases only the in-tree light_probe that
+		# _ready created; the pre-made probe from _make_mc is a separate
+		# never-added instance, so free it explicitly or it leaks at
+		# exit (orphan Node + its GDScript/GDScriptNativeClass).
+		if mc.light_probe != null and is_instance_valid(mc.light_probe) \
+				and (mc.light_probe as Node) != _orphan_probe:
+			mc.light_probe = null
+		if _orphan_probe != null and is_instance_valid(_orphan_probe):
+			_orphan_probe.free()
+			_orphan_probe = null
 		mc.queue_free()
+		await process_frame
 	quit(1 if fails > 0 else 0)

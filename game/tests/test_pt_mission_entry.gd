@@ -108,4 +108,11 @@ func _run() -> void:
 	print("PT_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	print("PT_MISSION_ENTRY_SUMMARY: fails=%d checks=%d" % [fails, checks])
 	print("SUMMARY: fails=%d" % fails)
+	var am_node: Node = root.get_node_or_null("/root/AudioManager")
+	if am_node != null and am_node.has_method("cleanup_on_exit"):
+		am_node.call("cleanup_on_exit")
+		# Audio playbacks are released by the audio thread after the player is
+		# freed; 2 frames left Ogg playback refs alive at exit.
+		for _i: int in range(8):
+			await process_frame
 	quit(1 if fails > 0 else 0)

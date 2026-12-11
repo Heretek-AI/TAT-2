@@ -2371,10 +2371,13 @@ func _feat_19_lockable_doors_safes() -> void:
 		lc2.set("locked", true)
 		lc2.set("lock_level", 1)
 	var before_loot: int = h.tree.get_nodes_in_group("loot").size()
-	if h.has_m(lc2, "complete_lockpick"):
-		lc2.call("complete_lockpick")
-	else:
-		lc2.call("interact", null)
+	# A2-I02 fail-closed (loot_container.gd:756-770): a locked container
+	# interact(null) never opens — the old "off-tree tail auto-opens" rule
+	# was deleted as invented. The authored completion rule is the HUD
+	# lockpick callback -> _on_lockpick_finished(true, actor) (676-680),
+	# which unlocks + opens + spawns. Drive that exact rule, not a bypass.
+	if h.has_m(lc2, "_on_lockpick_finished"):
+		lc2.call("_on_lockpick_finished", true, null)
 	await h.step_process(1)
 	var after_loot: int = h.tree.get_nodes_in_group("loot").size()
 	var safe_unlocked: bool = (not h.is_true(h.get_prop(lc2, "locked", true))) and after_loot > before_loot

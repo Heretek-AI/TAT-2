@@ -36,7 +36,11 @@ def to_name(s):
     write(fstr, bytes(64))
     fstring(fstr, s)
     write(p, struct.pack('<Q', fstr))
-    call_pe(${SELF}, ${CUFN}, p)
+    # static UFUNCTION: Self must be an instance of the declaring class; use
+    # its ClassDefaultObject (UClass+0x110) instead of the TravelMgr.
+    outer_cls = struct.unpack('<Q', inf.read_memory(${CUFN} + 0x20, 8))[0]
+    cdo = struct.unpack('<Q', inf.read_memory(outer_cls + 0x110, 8))[0]
+    call_pe(cdo if cdo else ${SELF}, ${CUFN}, p)
     idx, num = struct.unpack_from('<II', inf.read_memory(p + 8, 8))
     return idx, num
 

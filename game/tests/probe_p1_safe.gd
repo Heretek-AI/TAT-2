@@ -340,7 +340,7 @@ func _run() -> void:
 	var am: Node = root.get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("cleanup_on_exit"):
 		am.call("cleanup_on_exit")
-		for _i: int in range(8):
+		for _i: int in range(30):
 			await process_frame
 	print("P1_SAFE %s checks=%d fails=%d skips=%d" % [
 		"PASS" if fails == 0 else "FAIL", checks, fails, skips])
